@@ -50,7 +50,8 @@ static func available() -> bool:
 
 # the "ads removed" purchase is owned
 static func removed(save: Dictionary) -> bool:
-	return save.get("no_ads", false) == true
+	var v = save.get("no_ads", false)
+	return typeof(v) == TYPE_BOOL and v
 
 static func _num(v) -> float:
 	return float(v) if typeof(v) == TYPE_INT or typeof(v) == TYPE_FLOAT else 0.0
