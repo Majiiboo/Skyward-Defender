@@ -42,7 +42,8 @@ From Google's pages. These are the ones that get listings refused.
 **Do not**
 - No words about rank, awards, price or promotion: "best", "#1", "top", "new", "free", "sale", "discount", "million downloads".
 - No calls to act on the store: "download now", "install now", "play now", "try now".
-- No phone frames around the screenshot, no Google Play badge, no other companies' names or logos.
+- No phone frames around the screenshot, no badge of any store, no other companies' names or logos.
+- Nothing that names or shows a particular store or phone platform. The pictures are meant for both stores, and one of them forbids other platforms' names, icons and imagery in an app's pictures.
 - Nothing that will be out of date soon ("Christmas update").
 - Nothing that is not in the game.
 - No bloody or frightening picture in the icon or the feature graphic. (The game has none.)
@@ -51,6 +52,8 @@ From Google's pages. These are the ones that get listings refused.
 - **Do not make it look like a children's game.** Google may refuse a listing that looks aimed at children when the game is not made for under-13s (see CONTENT-RATING.md). The heroes are small and cartoon-like. So lead with action, bosses, the base and the sci-fi worlds. Use Ember, Nyx, Hollow or Rook as the face of the listing. Keep Cpt. Frost the penguin as one hero among six, not as the icon.
 - **Nothing from the developer side.** No "DEV MODE" switch, no "1.0-dev369" build label, no frame counter.
 - **No money prices.** Do not capture the Store page while it still shows the crystal packs with dollar prices.
+- **No ads, and no sign-in screens.** Once the game has ads, never capture one: an ad is someone else's picture, and it will be gone tomorrow. Do not capture the platform's sign-in or achievement pop-ups either: they show a platform's name and look.
+- **No caption about ads, accounts or playing without a connection.** The launch build has ads and sign-in. The eight captions below say nothing about any of it. Keep it so.
 - **No stand-in art.** If a card still shows a borrowed picture, pick another card for the shot.
 
 ---
@@ -135,6 +138,7 @@ Change an alt text if the picture ends up showing something else (another boss, 
 - [ ] The first three show real play.
 - [ ] No "best", "new", "free", "#1", no "play now", no phone frame, no store badge.
 - [ ] No developer switch, no build number, no dollar prices in any picture.
+- [ ] No ad, no sign-in pop-up, no store or platform name in any picture.
 - [ ] Nothing in a picture that is not in the game.
 - [ ] The listing does not look like a children's game.
 - [ ] The icon on the phone is the same picture as the icon in the store.
