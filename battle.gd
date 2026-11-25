@@ -1773,7 +1773,7 @@ func _update_bullets(delta: float) -> void:
 					dmg *= _crit_dmg
 					b.lucky = true
 				stat_pilot_dmg += minf(dmg, maxf(e.hp, 0.0))
-				_count_dmg("drone" if b.get("drone", false) else "hero", dmg, e)
+				_hevo_count(b, dmg, e)   # the hero s row, the drone s, or the evolution that fired it
 				_show_dmg(e, dmg, bool(b.get("lucky", false)), emult)
 				# HOW IT LANDS (Shots.FEEL): a pellet a small sharp spark, a snowball a wide soft puff,
 				# the stream a light spatter (not on every bolt), the cannon a blast in his element
@@ -1820,6 +1820,8 @@ func _update_bullets(delta: float) -> void:
 				if float(b.get("splash", 0.0)) > 0.0:
 					for o in enemies:
 						if o != e and o.pos.distance_to(b.pos) < float(b.splash):
+							if _can_hurt(o):
+								_hevo_count(b, dmg * float(b.get("splash_share", 0.6)), o)   # the blast counts too (the damage list)
 							o.hp -= (dmg * float(b.get("splash_share", 0.6))) if _can_hurt(o) else 0.0
 							if _can_hurt(o):
 								o.hit_t = HIT_FLINCH_T   # the bugs caught in the blast flinch too
@@ -1878,6 +1880,8 @@ func _update_bullets(delta: float) -> void:
 						rb["ttl"] = 0.6
 						rb["lane"] = 60 + int(b.rico)
 						rb["split"] = true
+						if _prism:   # (the damage list: with Prism Shot the bounces go under its name)
+							rb["evo"] = "prism_shot"
 						if r_n > 1:   # each split carries half and has one bounce left at most
 							rb.dmg = float(rb.dmg) * 0.5
 							rb.rico = mini(int(rb.rico), 1)
@@ -2205,7 +2209,7 @@ func _update_enemies(delta: float) -> void:
 				var bd: float = float(e.get("burn_dps", 0.0)) * delta
 				e.hp -= bd
 				stat_pilot_dmg += bd
-				_count_dmg("hero", bd, e)
+				_count_dmg(String(e.burn_by) if float(e.get("burn_by_t", 0.0)) > time_alive else "hero", bd, e)   # a fire an evolution lit (the wake, the fire ring) goes under its name
 				_show_dmg(e, bd, false, _elem_mult)
 			if rng.randf() < delta * 10.0:
 				sparks.append({"pos": e.pos + Vector2(rng.randf_range(-8, 8), rng.randf_range(-8, 8)), "vel": Vector2(rng.randf_range(-20, 20), rng.randf_range(-70, -30)), "life": 0.35, "col": Color(1.0, 0.55, 0.2)})
@@ -2333,6 +2337,7 @@ func _kill(e: Dictionary) -> void:
 	if _shatter and float(e.get("slow_t", 0.0)) > 0.0 and not _is_boss(e):
 		for o in enemies:
 			if o != e and o.hp > 0.0 and o.pos.distance_to(e.pos) < 90.0 and _can_hurt(o):
+				_count_dmg("hero", 0.35 * float(e.hp_max), o)   # (the damage list: a shatter is the hero s)
 				o.hp -= 0.35 * float(e.hp_max)
 				stat_pilot_dmg += 0.35 * float(e.hp_max)
 		_fx_add("nova", e.pos, 55.0, 0.3, 0.0, 1.6, Color(0.7, 0.9, 1.0))
@@ -2385,6 +2390,7 @@ func _kill(e: Dictionary) -> void:
 				cs["seek"] = 7.0
 				cs["ttl"] = 0.75
 				cs["col"] = "gold"
+				cs["evo"] = "cluster_storm"   # (the damage list)
 			_fx_add("nova", Vector2(e.pos), 46.0, 0.25, 0.0, 1.5, Color(1.0, 0.8, 0.35, 0.8))
 		if _bonds.has("fallout"):   # the shards carry what the dead bug was suffering, and the hero's element
 			for fi in s_n:
@@ -2914,7 +2920,7 @@ func _dmg_rows(compact: bool = false) -> Control:
 	var elapsed: float = maxf(time_alive, 1.0)
 	for k in keys.slice(0, 5 if compact else 8):
 		var d: float = float(_dmg_by[k])
-		var name := "Drone" if k == "drone" else (String(Heroes.ROSTER.get(_hero_id, {}).get("name", "Hero")) if k == "hero" else String(k).capitalize())
+		var name := "Drone" if k == "drone" else (String(Heroes.ROSTER.get(_hero_id, {}).get("name", "Hero")) if k == "hero" else (String(Cards.FUSIONS[k].name) if Cards.FUSIONS.has(k) else String(k).capitalize()))   # an evolution: under its own name
 		var col: Color = Heroes.element_color(Heroes.element_of(_hero_id)) if k == "hero" else (Color(0.8, 0.6, 1.0) if k == "drone" else UIKit.SOFT)
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 6)
@@ -3654,15 +3660,15 @@ func _overcharge(id: String) -> void:
 func _fuse(id: String) -> void:
 	match id:
 		"storm_volley":
-			burst_count += 2
-			fire_rate_mult *= 1.15
+			burst_count += STORM_BURST
+			fire_rate_mult *= STORM_RATE
 			_storm = true
 		"railstorm": _railstorm = true
 		"thunder_lance":
 			_thunder = true
 			pierce_level += 1   # it works through bugs a shot passes, so it brings a pierce of its own
 		"flak_wall":
-			_split_n += 2
+			_split_n += FLAK_SIDES
 			_mirror = maxi(_mirror, 3)
 			_flak = true
 		"gem_barrage": _hunters = true
@@ -3676,14 +3682,15 @@ func _fuse(id: String) -> void:
 			_shrap_n = maxi(_shrap_n, 4)
 			_shrap_dmg = maxf(_shrap_dmg, 0.35)
 		"guardian_wing":
-			_drone_mult *= 1.6
+			_drone_mult *= WM_DRONE
 			_shield_rate += 0.01
 			_wingmen = true
 		_:
 			if id.begins_with("sig_"):   # a hero s signature: he hits harder and is harder to hurt
-				damage_mult *= 1.25
+				damage_mult *= SIG_DMG
 				_def = minf(_def + 0.15, 0.75)
 				_sig_aura = Heroes.element_of(_hero_id)
+				_sig_id = id
 	if _replaying:
 		return
 	var pink: Color = Cards.COLOR.fusion
@@ -3750,6 +3757,8 @@ func _chain(from: Dictionary, count: int, dmg: float) -> void:
 	near.sort_custom(func(a, b): return a.pos.distance_squared_to(from.pos) < b.pos.distance_squared_to(from.pos))
 	for i in mini(count, near.size()):
 		var o: Dictionary = near[i]
+		if _can_hurt(o):
+			_hevo_own(dmg, o)   # a chain spark counts as the hero s (the damage list)
 		o.hp -= dmg if _can_hurt(o) else 0.0
 		stat_pilot_dmg += dmg
 		zaps.append({"a": from.pos, "b": o.pos, "life": 0.22, "seed": rng.randf() * 100.0})
@@ -5927,6 +5936,84 @@ var _prism := false               # Prism Shot: the first bounce of a shot split
 var _wake_pts: Array = []         # {"pos", "life"}
 var _wake_k := 0.0
 
+# WHO DID THE DAMAGE (2026-11-25, the evolution balance pass, REVIEW-evolutions.md). Every evolution has
+# its own row in the damage list of the end screen (_dmg_by, keyed by its card id): a shot an evolution
+# FIRES carries that id as "evo" (the fan, a wingman s shot, a homing shard, a split), what it does by
+# itself goes through _hevo_hurt, and the fire of the wake / the fire ring is marked on the bug ("burn_by").
+# _dmg_lift is read by the test player only (tools/balance_sim.gd): what an evolution s PLAIN NUMBERS
+# (a signature s damage, Storm Volley s faster trigger, Flak Wall s side shots, Thunder Lance s pierce,
+# Guardian Wing s stronger drone, Afterburner s longer Overdrive, the crits of the dark ring) added to
+# hits that stay in the hero s or the drone s own row.
+const STORM_BURST := 2            # Storm Volley: the shots it adds to a burst...
+const STORM_RATE := 1.15          # ...and its fire rate
+const FLAK_SIDES := 2             # Flak Wall: the side shots it adds
+const WM_DRONE := 1.6             # Guardian Wing: the drone s damage
+const SIG_DMG := 1.25             # a signature: the hero s damage
+const WAKE_OD := 1.5              # Afterburner: the seconds it adds to an Overdrive (the number itself is in _kill)
+const SPLIT_CARD_N := [0, 1, 1, 2, 2, 2]   # the side shots the Split Shot card gives by its level (as in _pick_card)
+var _dmg_lift := {}
+var _sig_id := ""                 # the signature taken: its card id = the key of its damage row
+var _sig_fed := 0.0               # health the void ring gave back (for the test player)
+
+func _lift(k: String, v: float) -> void:
+	_dmg_lift[k] = float(_dmg_lift.get(k, 0.0)) + v
+
+# One of our shots has hit (the bullet loop calls this in place of the plain count): whose row it goes under.
+func _hevo_count(b: Dictionary, dmg: float, e: Dictionary) -> void:
+	if b.has("evo"):
+		_count_dmg(String(b.evo), dmg, e)
+	elif b.get("drone", false):
+		if _wingmen:
+			_lift("guardian_wing", minf(dmg, maxf(float(e.hp), 0.0)) * (1.0 - 1.0 / WM_DRONE))
+		_count_dmg("drone", dmg, e)
+	else:
+		var lane: int = int(b.get("lane", 0))
+		var own: float = _hevo_own(dmg, e, lane < 70)
+		if _flak and lane >= 20 and lane < 30:   # a side shot: the share of them Flak Wall added
+			_lift("flak_wall", own * clampf(float(_split_n - int(SPLIT_CARD_N[clampi(int(card_levels.get("split_shot", 0)), 0, 5)])) / maxf(float(_split_n), 1.0), 0.0, 1.0))
+		if _thunder and lane < 60 and int(b.get("pierce_left", 0)) == 0 and not b.get("pierce", false) and b.has("hits") and not b.hits.is_empty():   # the last bug a shot can pass to: the pierce Thunder Lance brought
+			_lift("thunder_lance", own)
+		if float(e.get("mark_by_t", 0.0)) > time_alive and b.get("lucky", false):   # the dark ring marked it: this crit is (nearly always) the ring s
+			_lift(_sig_id, own * (1.0 - 1.0 / maxf(_crit_dmg, 1.0)) * (1.0 - clampf(_crit_rate, 0.0, 1.0)))
+
+# A hit of the hero s own (a shot, its blast, its chain spark): his row. Returns what is left of it once
+# the evolutions plain numbers have had their share (`shots`: it came off the trigger, so more shots = more of it).
+func _hevo_own(dmg: float, e: Dictionary, shots: bool = true) -> float:
+	var got: float = minf(dmg, maxf(float(e.hp), 0.0))
+	_count_dmg("hero", dmg, e)
+	if _sig_aura != "":
+		_lift(_sig_id, got * (1.0 - 1.0 / SIG_DMG))
+		got /= SIG_DMG
+	if _storm and shots:
+		var f: float = _storm_share()
+		_lift("storm_volley", got * f)
+		got *= 1.0 - f
+	if _wake and shots and _od_t > 0.0:   # Afterburner: the seconds it adds to an Overdrive (half of a doubled shot, for that share of its time)
+		_lift("afterburner", got * 0.5 * WAKE_OD / (_od_len + WAKE_OD))
+	return got
+
+# Storm Volley s two burst shots and its fire rate: the share of his shots that are its doing (the same
+# sums as _aim_and_fire and _fire: the pistol and the rifle fire more often, the twins throw more balls
+# at once, the launcher adds small shells).
+func _storm_share() -> float:
+	var n: float = float(burst_count)
+	var m: float = maxf(n - float(STORM_BURST), 1.0)
+	var a := 1.0
+	var z := 1.0
+	match _shot_shape:
+		"boulder":
+			var s: float = 0.45 if _burst_pen > 0.3 else 0.6
+			a = 1.0 + s * (n - 1.0)
+			z = 1.0 + s * (m - 1.0)
+		"ball":
+			var p: float = float(int(_weapon().projectiles) + extra_projectiles)
+			a = (p + n - 1.0) / (1.0 + _burst_pen * (n - 1.0))
+			z = (p + m - 1.0) / (1.0 + _burst_pen * (m - 1.0))
+		_:
+			a = n / (1.0 + _burst_pen * (n - 1.0))
+			z = m / (1.0 + _burst_pen * (m - 1.0))
+	return clampf(1.0 - z / maxf(a * STORM_RATE, 0.001), 0.0, 0.95)
+
 func _hero_evo_reset() -> void:
 	_hunters = false
 	_cluster = false
@@ -5940,8 +6027,12 @@ func _hero_evo_reset() -> void:
 	_wake = false
 	_prism = false
 	_wake_pts = []
+	_dmg_lift = {}
+	_sig_id = ""
+	_sig_fed = 0.0
 
-func _hevo_hurt(e: Dictionary, d: float) -> void:
+func _hevo_hurt(e: Dictionary, d: float, src: String = "hero") -> void:
+	_count_dmg(src, d, e)
 	e.hp -= d
 	e.hit_t = HIT_FLINCH_T * 0.5
 	stat_pilot_dmg += d
@@ -5957,7 +6048,7 @@ func _hevo_tick2(delta: float) -> void:
 				var bx: float = _muzzle_world().x
 				for e in enemies:
 					if float(e.hp) > 0.0 and _can_hurt(e) and float(e.pos.y) < soldier_pos.y and absf(float(e.pos.x) - bx) < BEAM_W + float(e.r):
-						_hevo_hurt(e, _hevo_shot() * 0.8)
+						_hevo_hurt(e, _hevo_shot() * 0.8, "railstorm")
 		elif busy:
 			_beam_cd -= delta
 			if _beam_cd <= 0.0:
@@ -5975,7 +6066,7 @@ func _hevo_tick2(delta: float) -> void:
 				_wall_k = 0.0
 				for e in enemies:
 					if float(e.hp) > 0.0 and _can_hurt(e) and absf(float(e.pos.y) - _wall_at.y) < float(e.r) + 10.0 and absf(float(e.pos.x) - _wall_at.x) < WALL_HALF + float(e.r):
-						_hevo_hurt(e, _hevo_shot() * 0.6)
+						_hevo_hurt(e, _hevo_shot() * 0.6, "flak_wall")
 						if not _is_boss(e):
 							e.slow_t = maxf(float(e.get("slow_t", 0.0)), 0.5)
 							e.slow = maxf(float(e.get("slow", 0.0)), 0.5)
@@ -6004,8 +6095,12 @@ func _hevo_tick2(delta: float) -> void:
 				continue
 			for e in enemies:
 				if float(e.hp) > 0.0 and e.type != "spore" and _can_hurt(e) and Vector2(e.pos).distance_to(p.pos) < WAKE_R + float(e.r):
+					var wd: float = (0.006 if _is_boss(e) else 0.05) * float(e.hp_max)
+					if float(e.get("burn_t", 0.0)) <= 0.0 or float(e.get("burn_dps", 0.0)) <= wd:   # this fire is the wake s (for the damage list)
+						e["burn_by"] = "afterburner"
+						e["burn_by_t"] = time_alive + 2.0
 					e.burn_t = maxf(float(e.get("burn_t", 0.0)), 2.0)
-					e.burn_dps = maxf(float(e.get("burn_dps", 0.0)), (0.006 if _is_boss(e) else 0.05) * float(e.hp_max))
+					e.burn_dps = maxf(float(e.get("burn_dps", 0.0)), wd)
 		_wake_pts = keep
 
 func _hevo_draw2() -> void:
@@ -6070,6 +6165,7 @@ func _hevo_tick(delta: float) -> void:
 			var d: float = _hevo_shot() * 0.3
 			for o in enemies:
 				if o.id != e.id and float(o.hp) > 0.0 and _can_hurt(o) and Vector2(o.pos).distance_to(e.pos) < ROD_R:
+					_count_dmg("thunder_lance", d, o)
 					o.hp -= d
 					o.hit_t = HIT_FLINCH_T
 					stat_pilot_dmg += d
@@ -6105,6 +6201,7 @@ func _hevo_tick(delta: float) -> void:
 			l.k = 0.0
 			var ld: float = _hevo_shot() * 0.3
 			if _can_hurt(h):
+				_count_dmg("gem_barrage", ld, h)
 				h.hp -= ld
 				h.hit_t = HIT_FLINCH_T * 0.5
 				stat_pilot_dmg += ld
@@ -6147,7 +6244,7 @@ func _hevo_tick3(delta: float) -> void:
 				var ang: float = -PI / 2.0 + _fan_dir * deg_to_rad(lerpf(-58.0, 58.0, u))
 				_shard_q.append({"pos": _muzzle_world(), "vel": Vector2.RIGHT.rotated(ang) * 700.0, "dmg": _hevo_shot() * 0.9, "r": 10.0, "tid": -2, "col": "cyan",
 					"big": true, "pierce": false, "hits": [], "spark": 0, "pierce_left": 1, "frost": false, "rail": false, "lucky": false, "shape": "pellet", "sn": 0,
-					"born": time_alive, "lane": 81, "ttl": 1.3, "weld": 0})
+					"born": time_alive, "lane": 81, "ttl": 1.3, "weld": 0, "evo": "storm_volley"})
 				_bond_flavour(_shard_q[-1])
 				_fan_left -= 1
 		elif busy:
@@ -6177,6 +6274,7 @@ func _hevo_tick3(delta: float) -> void:
 			_wm_t[i] = 0.7
 			_wm_flash[i] = 0.1
 			_bc_shot(Vector2(_wm_p[i]) + Vector2(0.0, -10.0), best, _hevo_shot() * 0.6 * _drone_mult, true, false)
+			_shard_q[-1]["evo"] = "guardian_wing"
 
 func _hevo_draw3() -> void:
 	if not _wingmen or not _tex.has("body_scout"):
@@ -6225,17 +6323,24 @@ func _hevo_tick4(delta: float) -> void:
 					e.slow = maxf(float(e.get("slow", 0.0)), 0.4)
 			"solar":
 				if e.type != "spore":
+					var sd: float = (0.005 if _is_boss(e) else 0.04) * float(e.hp_max)
+					if float(e.get("burn_t", 0.0)) <= 0.0 or float(e.get("burn_dps", 0.0)) <= sd:   # this fire is the ring s (for the damage list)
+						e["burn_by"] = _sig_id
+						e["burn_by_t"] = time_alive + 1.5
 					e.burn_t = maxf(float(e.get("burn_t", 0.0)), 1.5)
-					e.burn_dps = maxf(float(e.get("burn_dps", 0.0)), (0.005 if _is_boss(e) else 0.04) * float(e.hp_max))
+					e.burn_dps = maxf(float(e.get("burn_dps", 0.0)), sd)
 			"ion":
-				_hevo_hurt(e, _hevo_shot() * 0.35)
+				_hevo_hurt(e, _hevo_shot() * 0.35, _sig_id)
 			"void":
-				_hevo_hurt(e, _hevo_shot() * 0.15)
+				_hevo_hurt(e, _hevo_shot() * 0.15, _sig_id)
+				_sig_fed += minf(pilot_hp_max * 0.004, pilot_hp_max - pilot_hp)
 				pilot_hp = minf(pilot_hp + pilot_hp_max * 0.004, pilot_hp_max)
 			"nightmare":
+				if float(e.get("mark_t", 0.0)) < 1.0:   # this mark is the ring s (for the test player s count)
+					e["mark_by_t"] = time_alive + 1.0
 				e.mark_t = maxf(float(e.get("mark_t", 0.0)), 1.0)
 	if _sig_aura == "scavenger" and near != null:
-		_hevo_hurt(near, _hevo_shot() * 1.2)
+		_hevo_hurt(near, _hevo_shot() * 1.2, _sig_id)
 		zaps.append({"a": soldier_pos, "b": Vector2(near.pos), "life": 0.16, "seed": rng.randf() * 100.0})
 
 func _hevo_draw4() -> void:
