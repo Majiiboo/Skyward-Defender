@@ -305,6 +305,7 @@ var _drone_guard := 0.0
 var _drone_beam := {}
 static var XP_STEEP := 18           # past this run level each pick costs half as much again (a dial for the simulator: SIM_STEEP)
 # THE CROWD (Rudy 2026-11-18: pressure by MORE ENEMIES ON SCREEN, not harder hits). Eased in over stages 6-15 (_crowd).
+static var COINS_ON_SCREEN := false   # false = coins are banked at once and never drawn (set true to bring the pickups back)
 static var CROWD := 1.5           # how many bugs a wave brings (bosses not counted); XP and coins a kill are divided by it
 static var CROWD_HP := 0.8        # the health of each of them
 static var CROWD_PACE := 1.8      # how fast a wave arrives: bigger groups, shorter gaps
@@ -2476,6 +2477,12 @@ func _update_gems(delta: float) -> void:
 			_parts_got[g.part] = int(_parts_got.get(g.part, 0)) + 1
 			_float_text(soldier_pos + Vector2(0, -40), "+1 %s" % Parts.KINDS[g.part].name, Parts.KINDS[g.part].color)
 			_fx_add("spark", g.pos, 26.0, 0.25, 0.0, 1.8, Parts.KINDS[g.part].color)
+			continue
+		# COINS STAY OFF THE SCREEN (Rudy 2026-11-25: they filled it and hid the bugs): a coin is banked the
+		# moment it would have dropped, and the end screen shows the total. Only the XP gems are on the field.
+		if g.get("coin", false) and not COINS_ON_SCREEN:
+			_coins_f += float(g.get("value", 1.0)) * _coin_mult * _evo_lode(g)
+			coins_earned = int(_coins_f)
 			continue
 		if d < 16.0 and g.get("coin", false):
 			_coins_f += float(g.get("value", 1.0)) * _coin_mult * _evo_lode(g)   # Mother Lode: every 10th is worth five
