@@ -1,58 +1,160 @@
 class_name Talents
 extends RefCounted
-# The PILOT TALENT MAP (Rudy, queue 16 e, dev197): a path of 40 nodes bought IN ORDER, each a
-# small permanent bonus for every hero (bolt damage, turret damage, HP, crit, coins, base,
-# fire rate, gem XP, crit damage, magnet). Every 10th node also unlocks a NEW power card for
-# runs (Cards "talent" key). Costs rise: coins first, then cores, then essences, then Prime
-# Coils; and node N opens at pilot level N (a talent a level: the brake on money, DESIGN-stars.md).
-# Save: "talents" = how many nodes are bought (they are a path, so a number is enough).
+# THE STAR CHART (2026-11-25, Rudy: "the constellation upgrades need a major overhaul"). It was the
+# pilot talent map of dev197: ONE path of forty nodes bought in a fixed order. Now it is FOUR
+# CONSTELLATIONS, each with its own theme and its own track of ten stars:
+#   THE RIFLE  attack   ·   THE DOME  defence   ·   THE WATCHER  tempo   ·   THE HIVE MOTHER  the hunt
+# The player chooses which constellation to advance; inside one the stars are charted in order,
+# and the tenth is its CAPSTONE (a bigger star, a bigger bonus). Every bonus is permanent and
+# counts for every hero. What the page says is what you get: a stat's stars simply add up.
+# COST and DOOR follow the number of stars charted OVERALL, never the constellation: the k-th
+# star costs cost(k) and opens at pilot level door(k) (a star a level: the brake on money,
+# DESIGN-stars.md). Coins first, then cores, then essences, then Prime Coils.
+# POWER CARDS hang on the TOTAL as well: 10 / 20 / 30 / 40 stars unlock a card for the fights
+# (CARD_AT; cards.gd "talent"), so count() is the total, as it always was.
+# Save: "talents" = the total (an int, as before) and "talent_tracks" = {rifle, dome, watcher,
+# hive}. An OLD save has no "talent_tracks": its N stars are read in the old map's order, the
+# first ten in rifle, the next ten in watcher (it was THE SENTRY), then hive, then dome.
+# The page is star_chart.gd.
 
-const SIZE := 40
-# the ten-node cycle: stat, the bonus one node gives, the short tag on its tile
-const CYCLE := [
-	{"stat": "damage",     "per": 0.015, "tag": "ATK",   "name": "Bolt damage",   "fmt": "+%.1f%%", "x": 100.0},
-	{"stat": "turret_dmg", "per": 0.02,  "tag": "TUR",   "name": "Turret damage", "fmt": "+%.0f%%", "x": 100.0},
-	{"stat": "hp_mult",    "per": 0.02,  "tag": "HP",    "name": "Hero HP",       "fmt": "+%.0f%%", "x": 100.0},
-	{"stat": "crit_rate",  "per": 0.005, "tag": "CRIT",  "name": "Crit rate",     "fmt": "+%.1f%%", "x": 100.0},
-	{"stat": "coins",      "per": 0.03,  "tag": "COIN",  "name": "Coins",         "fmt": "+%.0f%%", "x": 100.0},
-	{"stat": "fortress",   "per": 0.02,  "tag": "BASE",  "name": "Base HP",       "fmt": "+%.0f%%", "x": 100.0},
-	{"stat": "fire_rate",  "per": 0.01,  "tag": "RATE",  "name": "Fire rate",     "fmt": "+%.0f%%", "x": 100.0},
-	{"stat": "gem_xp",     "per": 0.03,  "tag": "XP",    "name": "Gem XP",        "fmt": "+%.0f%%", "x": 100.0},
-	{"stat": "crit_dmg",   "per": 0.04,  "tag": "CRIT+", "name": "Crit damage",   "fmt": "+%.0f%%", "x": 100.0},
-	{"stat": "magnet",     "per": 6.0,   "tag": "CARD",  "name": "Magnet",        "fmt": "+%.0f px", "x": 1.0},
-]
-# every 10th node: a new power card (cards.gd "talent": node)
+const SIZE := 40         # stars in all
+const TRACK_SIZE := 10   # stars a constellation; the last one is the capstone
+const ORDER := ["rifle", "dome", "watcher", "hive"]       # the page's tabs
+const OLD_ORDER := ["rifle", "watcher", "hive", "dome"]   # the single path of the old map
+
+# What a star can give. "per" = what ONE ordinary star adds, "tag" = the short word, "icon" =
+# icons/<icon>.png, "show" = how the amount reads (pct "+1.5%", faster "2% faster", px "+10 px"),
+# "mult" = Heroes.stats multiplies by 1 + the sum (else it adds the sum).
+const STATS := {
+	"damage":        {"name": "Bolt damage",      "per": 0.015, "tag": "ATK",   "icon": "st_atk",    "show": "pct",    "mult": true},
+	"crit_rate":     {"name": "Crit rate",        "per": 0.005, "tag": "CRIT",  "icon": "st_aim",    "show": "pct",    "mult": false},
+	"crit_dmg":      {"name": "Crit damage",      "per": 0.04,  "tag": "CRIT+", "icon": "st_crit",   "show": "pct",    "mult": false},
+	"hp_mult":       {"name": "Hero health",      "per": 0.02,  "tag": "HP",    "icon": "st_hp",     "show": "pct",    "mult": false},
+	"fortress":      {"name": "Base health",      "per": 0.02,  "tag": "BASE",  "icon": "ic_base",   "show": "pct",    "mult": true},
+	"fire_rate":     {"name": "Fire rate",        "per": 0.01,  "tag": "RATE",  "icon": "st_rate",   "show": "pct",    "mult": true},
+	"ability_haste": {"name": "Ability recharge", "per": 0.02,  "tag": "ABIL",  "icon": "ic_energy", "show": "faster", "mult": false},
+	"coins":         {"name": "Coins",            "per": 0.03,  "tag": "COIN",  "icon": "ic_coin",   "show": "pct",    "mult": false},
+	"gem_xp":        {"name": "Gem XP",           "per": 0.03,  "tag": "XP",    "icon": "st_xp",     "show": "pct",    "mult": false},
+	"magnet":        {"name": "Pickup reach",     "per": 10.0,  "tag": "REACH", "icon": "st_magnet", "show": "px",     "mult": false},
+}
+const STAT_ORDER := ["damage", "crit_rate", "crit_dmg", "hp_mult", "fortress", "fire_rate", "ability_haste", "coins", "gem_xp", "magnet"]
+
+# The four constellations. "stars" = the stat of stars 1 to 9 (no two neighbours the same),
+# "cap" = the tenth star, "sky" = the artist's picture talents/nebula_<sky>.png and the figure
+# the page draws its stars on (star_chart.gd SHAPES).
+const TRACKS := {
+	"rifle": {"name": "The Rifle", "theme": "Attack", "col": Color(0.2, 0.85, 1.0), "sky": 0,
+		"lore": "Every cadet of the Guard learns to shoot before learning to fly.",
+		"stars": ["damage", "crit_rate", "damage", "crit_dmg", "damage", "crit_rate", "damage", "crit_dmg", "crit_rate"],
+		"cap": {"stat": "damage", "per": 0.03}},
+	"dome": {"name": "The Dome", "theme": "Defence", "col": Color(1.0, 0.8, 0.3), "sky": 3,
+		"lore": "Home. Everything the Guard has ever defended.",
+		"stars": ["hp_mult", "fortress", "hp_mult", "fortress", "hp_mult", "fortress", "hp_mult", "fortress", "hp_mult"],
+		"cap": {"stat": "fortress", "per": 0.04}},
+	"watcher": {"name": "The Watcher", "theme": "Tempo", "col": Color(0.45, 1.0, 0.5), "sky": 1,
+		"lore": "The first eye over the deck. It never blinks.",
+		"stars": ["fire_rate", "ability_haste", "fire_rate", "ability_haste", "fire_rate", "ability_haste", "fire_rate", "ability_haste", "fire_rate"],
+		"cap": {"stat": "fire_rate", "per": 0.02}},
+	"hive": {"name": "The Hive Mother", "theme": "The hunt", "col": Color(0.75, 0.5, 1.0), "sky": 2,
+		"lore": "She came out of the dark once. The Guard has hunted her since.",
+		"stars": ["gem_xp", "coins", "gem_xp", "coins", "magnet", "coins", "gem_xp", "coins", "gem_xp"],
+		"cap": {"stat": "coins", "per": 0.05}},
+}
+# every 10 stars IN TOTAL: a new power card (cards.gd "talent": the total it needs)
 const CARD_AT := {10: "focus_fire", 20: "salvage", 30: "second_wind", 40: "mirror_shell"}
 const ELEMENTS := ["ion", "scavenger", "frost", "void", "nightmare", "solar"]
 
+# ------------------------------------------------------------------ what is charted
+
+# the four tracks of a save: {rifle, dome, watcher, hive}, each 0..10
+static func tracks(save: Dictionary) -> Dictionary:
+	var out := {}
+	var t = save.get("talent_tracks", null)
+	if typeof(t) == TYPE_DICTIONARY:
+		for id in ORDER:
+			out[id] = clampi(int(t.get(id, 0)), 0, TRACK_SIZE)
+		return out
+	# an old save: one number, spent in the old map's order
+	var n := clampi(int(save.get("talents", 0)), 0, SIZE)
+	for id in ORDER:
+		out[id] = 0
+	for id in OLD_ORDER:
+		out[id] = mini(n, TRACK_SIZE)
+		n -= int(out[id])
+	return out
+
+# the stars charted in one constellation, 0..10
+static func have(save: Dictionary, track: String) -> int:
+	return int(tracks(save).get(track, 0))
+
+# the stars charted in all (what the power cards and the price look at)
 static func count(save: Dictionary) -> int:
-	return clampi(int(save.get("talents", 0)), 0, SIZE)
+	var t := tracks(save)
+	var n := 0
+	for id in ORDER:
+		n += int(t[id])
+	return n
 
-# node `n` (1-based)
-static func node(n: int) -> Dictionary:
-	var c: Dictionary = CYCLE[(n - 1) % CYCLE.size()].duplicate()
-	c["n"] = n
-	c["card"] = String(CARD_AT.get(n, ""))
-	return c
+# the star that would be charted next is the k-th overall (SIZE + 1 when the chart is done)
+static func next_k(save: Dictionary) -> int:
+	return count(save) + 1
 
-static func bonus_text(n: int) -> String:
-	var c := node(n)
-	return String(c.fmt) % (float(c.per) * float(c.x))
+# ------------------------------------------------------------------ the stars
 
-# "Bolt damage +1.5%" (+ "unlocks the Focus Fire card")
-static func text(n: int) -> String:
-	var c := node(n)
-	var t := "%s %s" % [c.name, bonus_text(n)]
-	if String(c.card) != "":
-		t += "  ·  unlocks the %s card" % String(Cards.CARDS[c.card].name)
-	return t
+# star `i` (1..10) of a constellation: {track, i, stat, per, name, tag, icon, capstone}
+static func star(track: String, i: int) -> Dictionary:
+	var t: Dictionary = TRACKS[track]
+	var cap: bool = i >= TRACK_SIZE
+	var stat := String(t.cap.stat) if cap else String(t.stars[clampi(i, 1, TRACK_SIZE - 1) - 1])
+	var s: Dictionary = STATS[stat]
+	return {"track": track, "i": i, "stat": stat, "per": float(t.cap.per) if cap else float(s.per),
+		"name": String(s.name), "tag": String(s.tag), "icon": String(s.icon), "capstone": cap}
 
-# the pilot level node `n` opens at
+static func _n(v: float) -> String:
+	return str(roundi(v)) if absf(v - roundf(v)) < 0.05 else "%.1f" % v
+
+# an amount of a stat in words: "+1.5%", "2% faster", "+10 px"
+static func value_text(stat: String, v: float) -> String:
+	match String(STATS[stat].show):
+		"px":
+			return "+%d px" % roundi(v)
+		"faster":
+			return "%s%% faster" % _n(v * 100.0)
+	return "+%s%%" % _n(v * 100.0)
+
+# "Bolt damage +1.5%"
+static func star_text(track: String, i: int) -> String:
+	var s := star(track, i)
+	return "%s %s" % [s.name, value_text(String(s.stat), float(s.per))]
+
+# what the charted stars add up to, per stat: the whole chart, or one constellation
+static func totals(save: Dictionary, track: String = "") -> Dictionary:
+	var out := {}
+	var t := tracks(save)
+	for id in ORDER:
+		if track != "" and id != track:
+			continue
+		for i in range(1, int(t[id]) + 1):
+			var s := star(id, i)
+			out[s.stat] = float(out.get(s.stat, 0.0)) + float(s.per)
+	return out
+
+# "Bolt damage +3%  ·  Crit rate +0.5%" ("" while nothing is charted)
+static func totals_text(save: Dictionary, track: String = "") -> String:
+	var tot := totals(save, track)
+	var bits := PackedStringArray()
+	for stat in STAT_ORDER:
+		if tot.has(stat):
+			bits.append("%s %s" % [String(STATS[stat].name), value_text(stat, float(tot[stat]))])
+	return "  ·  ".join(bits)
+
+# ------------------------------------------------------------------ the price
+
+# the pilot level the k-th star opens at
 static func door(n: int) -> int:
 	return n
 
-# what node `n` costs: coins always; cores from 11, an essence (the node's element) from 21,
-# Prime Coils from 31
+# what the k-th star costs: coins always; cores from 11, an essence from 21, Prime Coils from 31
 static func cost(n: int) -> Dictionary:
 	var coins := roundi(300.0 * n * (1.0 + n / 10.0))
 	var mats := {}
@@ -72,61 +174,124 @@ static func cost_text(n: int) -> String:
 		bits.append(Parts.text(c.mats))
 	return " + ".join(bits)
 
-# the next node to buy (SIZE + 1 when the map is done)
-static func next(save: Dictionary) -> int:
-	return count(save) + 1
-
-# why the next node cannot be bought ("" = it can)
-static func why_not(save: Dictionary) -> String:
-	var n := next(save)
-	if n > SIZE:
-		return "Map complete"
-	if not DevTools.on and Turrets.pilot_level(int(save.get("pilot_xp", 0))) < door(n):
-		return "Pilot Lv.%d first" % door(n)
-	if DevTools.on:
-		return ""
-	var c := cost(n)
-	if int(save.get("coins", 0)) < int(c.coins):
-		return "%s coins needed" % UIKit.num(int(c.coins))
-	if not Parts.has_all(Parts.read(save), c.mats):
-		return "Short of %s" % Parts.text(c.mats)
+# the constellation the old single path would be in: the first one of the old order that is
+# not complete ("" when all four are)
+static func open_track(save: Dictionary) -> String:
+	var t := tracks(save)
+	for id in OLD_ORDER:
+		if int(t[id]) < TRACK_SIZE:
+			return String(id)
 	return ""
 
-static func affordable(save: Dictionary) -> bool:
-	return why_not(save) == ""
+# what stands in the way of the next star of `track`: "" nothing, "all" the chart is complete,
+# "full" this constellation is, "level" the pilot level, "coins", "mats"
+static func blocked_by(save: Dictionary, track: String = "") -> String:
+	if count(save) >= SIZE:
+		return "all"
+	if track == "":
+		track = open_track(save)
+	if not TRACKS.has(track) or have(save, track) >= TRACK_SIZE:
+		return "full"
+	if DevTools.on:
+		return ""
+	var k := next_k(save)
+	if Turrets.pilot_level(int(save.get("pilot_xp", 0))) < door(k):
+		return "level"
+	var c := cost(k)
+	if int(save.get("coins", 0)) < int(c.coins):
+		return "coins"
+	if not Parts.has_all(Parts.read(save), c.mats):
+		return "mats"
+	return ""
 
-# buy the next node; "" on success. Changes `save` in place.
-static func buy(save: Dictionary) -> String:
-	var why := why_not(save)
+# the same in words ("" = the next star of that constellation can be charted now)
+static func why_not(save: Dictionary, track: String = "") -> String:
+	var k := next_k(save)
+	match blocked_by(save, track):
+		"all":
+			return "Chart complete"
+		"full":
+			return "Constellation complete"
+		"level":
+			return "Pilot Lv.%d first" % door(k)
+		"coins":
+			return "%s coins needed" % UIKit.num(int(cost(k).coins))
+		"mats":
+			return "Short of %s" % Parts.text(cost(k).mats)
+	return ""
+
+# some constellation can be advanced now (the red dot): the price and the door are the same for
+# all four, so any one that is not complete answers for them all
+static func affordable(save: Dictionary) -> bool:
+	return blocked_by(save, open_track(save)) == ""
+
+# chart the next star of `track`; "" on success. Changes `save` in place.
+static func buy(save: Dictionary, track: String = "") -> String:
+	if track == "":
+		track = open_track(save)
+	var why := why_not(save, track)
 	if why != "":
 		return why
-	var n := next(save)
-	var c := cost(n)
+	var k := next_k(save)
+	var c := cost(k)
 	why = Parts.pay(save, int(c.coins), c.mats, false)
 	if why != "":
 		return why
-	save["talents"] = n
+	var t := tracks(save)
+	t[track] = int(t[track]) + 1
+	save["talent_tracks"] = t
+	save["talents"] = k
 	return ""
 
-# the bonuses of every node bought, as the keys Heroes.stats applies: multipliers for damage,
-# turret_dmg, fortress and fire_rate; additions for hp_mult, crit_rate, coins, gem_xp, crit_dmg,
-# magnet
+# ------------------------------------------------------------------ what the fight gets
+
+# every charted star as the keys Heroes.stats applies: multipliers (1 + the sum) for damage,
+# fortress and fire_rate; plain sums for hp_mult, crit_rate, crit_dmg, coins, gem_xp, magnet (px)
+# and ability_haste (the share taken off the ability's cooldown)
 static func bonus(save: Dictionary) -> Dictionary:
-	var b := {"damage": 1.0, "turret_dmg": 1.0, "fortress": 1.0, "fire_rate": 1.0,
-		"hp_mult": 0.0, "crit_rate": 0.0, "coins": 0.0, "gem_xp": 0.0, "crit_dmg": 0.0, "magnet": 0.0}
-	for n in range(1, count(save) + 1):
-		var c := node(n)
-		var k := String(c.stat)
-		if ["damage", "turret_dmg", "fortress", "fire_rate"].has(k):
-			b[k] = float(b[k]) * (1.0 + float(c.per))
-		else:
-			b[k] = float(b[k]) + float(c.per)
+	var tot := totals(save)
+	var b := {}
+	for stat in STATS:
+		var v := float(tot.get(stat, 0.0))
+		b[stat] = 1.0 + v if bool(STATS[stat].mult) else v
 	return b
 
-# the cards the map has unlocked so far
+# the power cards the chart has unlocked so far
 static func cards(save: Dictionary) -> Array:
 	var out: Array = []
 	for n in CARD_AT:
 		if count(save) >= int(n):
 			out.append(String(CARD_AT[n]))
 	return out
+
+# the next power card: {id, at, left} ({} when all four are unlocked)
+static func next_card(save: Dictionary) -> Dictionary:
+	var n := count(save)
+	var ats: Array = CARD_AT.keys()
+	ats.sort()
+	for at in ats:
+		if n < int(at):
+			return {"id": String(CARD_AT[at]), "at": int(at), "left": int(at) - n}
+	return {}
+
+# ------------------------------------------------------------------ the old single path
+# The old Star Map (gear.gd StarMap / _talents_screen) asks in these words until its button
+# points at star_chart.tscn: star n of 40 in the old order (rifle, watcher, hive, dome).
+
+static func next(save: Dictionary) -> int:
+	return next_k(save)
+
+static func node(n: int) -> Dictionary:
+	var k := clampi(n, 1, SIZE)
+	var s := star(String(OLD_ORDER[(k - 1) / TRACK_SIZE]), (k - 1) % TRACK_SIZE + 1)
+	s["n"] = n
+	s["card"] = String(CARD_AT.get(n, ""))
+	return s
+
+static func bonus_text(n: int) -> String:
+	var s := node(n)
+	return value_text(String(s.stat), float(s.per))
+
+static func text(n: int) -> String:
+	var s := node(n)
+	return "%s %s" % [s.name, value_text(String(s.stat), float(s.per))]

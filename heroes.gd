@@ -519,10 +519,9 @@ static func stats(save: Dictionary) -> Dictionary:
 	st["weapon_form"] = GearData.weapon_form(wlv)   # its shape: II from Lv.10, III from Lv.20
 	st["weapon_level"] = wlv
 	# (the weapon's level milestones are its own now: WeaponSteps, applied in battle)
-	# the pilot talent map (Talents, dev197): small permanent bonuses for every hero
+	# the star chart (Talents; four constellations since 2026-11-25): small permanent bonuses for every hero
 	var tb := Talents.bonus(save)
 	st.damage *= float(tb.damage)
-	st.turret_dmg *= float(tb.turret_dmg)
 	st.fortress *= float(tb.fortress)
 	st.fire_rate *= float(tb.fire_rate)
 	st.hp_mult += float(tb.hp_mult)
@@ -531,6 +530,7 @@ static func stats(save: Dictionary) -> Dictionary:
 	st.gem_xp += float(tb.gem_xp)
 	st.crit_dmg += float(tb.crit_dmg)
 	st.magnet += float(tb.magnet)
+	st.ability_cd = float(st.ability_cd) * (1.0 - float(tb.ability_haste))   # THE WATCHER: the ability recharges sooner
 	# pilot rank (Promotion)
 	st.hp = roundf(float(st.hp) * float(st.hp_mult))   # milestones and Ember's passive
 	var pr := Promotion.rank(save)
