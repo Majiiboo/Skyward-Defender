@@ -31,7 +31,7 @@ const WEAPONS := {
 	# Solar set: fast, long-range bolts
 	"laser_rifle": {"name": "Sun Rifle", "interval": 0.3, "speed": 620.0, "damage": 0.62, "projectiles": 3, "spread": 0.5, "hit_radius": 20.0, "range": 340.0},   # Fire: a FAN of three short-range bolts: fly close and it hits hardest
 	# Frost set: rapid small bolts
-	"frost_rifle": {"name": "Frost Rifle", "interval": 0.1, "speed": 620.0, "damage": 0.56, "projectiles": 1, "spread": 0.0, "hit_radius": 20.0, "frost": true, "range": 420.0},   # Ice: a rapid stream that SLOWS what it hits
+	"frost_rifle": {"name": "Frost Rifle", "interval": 0.1, "speed": 620.0, "damage": 0.56, "rate_per_level": 0.015, "projectiles": 1, "spread": 0.0, "hit_radius": 20.0, "frost": true, "range": 420.0},   # Ice: a rapid stream that SLOWS what it hits; a little faster every level (2026-11-25: it fell behind against the late crowd, REVIEW-heroes-weapons.md)
 }
 var weapon_id := "laser_pistol"
 var weapon_form := 1            # the weapon's shape (GearData.WEAPON_FORMS): II from Lv.10, III from Lv.20

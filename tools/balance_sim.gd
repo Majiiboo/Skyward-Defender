@@ -170,10 +170,17 @@ func _read_sim_save() -> Dictionary:
 # - THE REAL INCOME. The old coin table (ECONOMY.md, dev109) was from before the wave bounty, the
 #   salvage coins and the longer stages: a stage pays about four times that today. INCOME below
 #   was measured with this script (the "earned:" line of every run), 2 runs a stage, 2026-11-18.
-# - HOW HE SPENDS: an ascend as soon as he is at his level cap and can pay for it, a new building as
-#   soon as a slot is free and he can pay for it; otherwise always
-#   the CHEAPEST next step among a hero level, a level of the weapon in hand, a new building, a
-#   building level. That keeps everything growing together, the way the upgrade buttons tempt a player.
+# - HOW HE SPENDS (changed 2026-11-25, REVIEW-heroes-weapons.md): he plays the stages IN ORDER and
+#   KEEPS what he bought, so the kit of a stage is never weaker in any part than the kit of the stage
+#   before. (Until then the kit was rebuilt from nothing for every stage with everything earned so
+#   far, and an ascend was paid first: at stages 13, 22, 35 and 50 the weapon fell by 2 to 10 levels
+#   and the buildings by one or two.) After every stage the coins he just earned are split:
+#   HERO_SHARE of them are the hero s (his next level; at his level cap they are SAVED for the
+#   ascend, which he takes when the savings cover it and the stage has given him the shards), the
+#   rest is for the weapon in hand and the base, which TAKE TURNS (one weapon level, then the
+#   cheapest next building level), so neither stands still while the other climbs. A new building is
+#   bought the moment a slot is free and his whole wallet covers it, savings included.
+#   So an ascend is paid out of savings, never out of the weapon s or the base s coins.
 # - Parts are a wallet too (alloy, cells, cores, 3 merge into 1 of the next; barrels are crafted).
 # - His pilot level is the one his XP so far gives (it used to be the maximum).
 # Still ASSUMED, not derived: WEALTH (x1.5 on first-clear income, for replays, lost fights, Patrol,
@@ -191,6 +198,10 @@ const OFF_BOSS_PARTS := 0.15    # and almost no cells or cores (measured 0 at st
 const WEALTH := 1.5             # SIM_WEALTH overrides (1.0 = first clears only, nothing else)
 # the stage from which he has the shards and essences for his 2nd .. 5th step (as the old kit assumed)
 const STAR_FROM := [10, 20, 35, 50]
+# the hero s part of every stage s coins (levels, then savings for the ascend); the rest is the weapon s and the
+# base s. SIM_HERO_SHARE overrides (0.65 = a player who puts his hero first: Rook is Legendary at stage 56,
+# with 3 to 4 weapon levels less on the way; at 0.5 he has 28,000 of its 40,000 coins saved at stage 60)
+const HERO_SHARE := 0.5
 # THE BASE HE FIELDS, in the order he builds it (SIM_BASE="a,b,c,d" overrides, "none" = no base).
 # Everything about the base is in _base_start / _base_options / _base_write, so when buildings
 # become cards taken during the fight only those three need to change.
@@ -216,25 +227,34 @@ static func _income(stage: int) -> Dictionary:
 		"cell": lerpf(a[3], z[3], k) * (1.0 if boss else OFF_BOSS_PARTS), "core": lerpf(a[4], z[4], k) * (1.0 if boss else OFF_BOSS_PARTS),
 		"xp": lerpf(a[5], z[5], k)}
 
+static func _wealth_mult() -> float:
+	return float(OS.get_environment("SIM_WEALTH")) if OS.get_environment("SIM_WEALTH") != "" else WEALTH
+
+# what clearing `st` puts in his pocket: coins, parts, materials (all x `mult`) and "xp"; `rng` must be
+# the one seeded generator, called in stage order
+static func _stage_pay(st: int, mult: float, rng: RandomNumberGenerator) -> Dictionary:
+	var inc := _income(st)
+	var got := {"xp": float(inc.xp)}   # no multiplier: most of it is the first-clear bonus
+	for k in ["coins", "alloy", "cell", "core"]:
+		got[k] = float(inc[k]) * mult
+	var drop := Materials.stage_drop(st, false, rng)   # barrels, rotors, essences: the game s own rule
+	for k in drop:
+		got[k] = float(got.get(k, 0.0)) + float(drop[k]) * mult
+	return got
+
 # everything earned before meeting `stage`, as a wallet: coins, parts, materials, and "xp"
 static func _wealth_before(stage: int) -> Dictionary:
-	var mult := float(OS.get_environment("SIM_WEALTH")) if OS.get_environment("SIM_WEALTH") != "" else WEALTH
+	var mult := _wealth_mult()
 	var w := {"coins": 0.0, "alloy": 0.0, "cell": 0.0, "core": 0.0, "xp": 0.0}
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7
-	var mats := {}
 	for st in range(1, stage):
-		var inc := _income(st)
-		for k in ["coins", "alloy", "cell", "core"]:
-			w[k] += float(inc[k]) * mult
-		w.xp += float(inc.xp)   # no multiplier: most of it is the first-clear bonus
-		var drop := Materials.stage_drop(st, false, rng)   # barrels, rotors, essences: the game s own rule
-		for k in drop:
-			mats[k] = float(mats.get(k, 0.0)) + float(drop[k]) * mult
-	for k in ["coins", "alloy", "cell", "core"]:
-		w[k] = floorf(w[k])
-	for k in mats:
-		w[k] = floorf(float(mats[k]))
+		var got := _stage_pay(st, mult, rng)
+		for k in got:
+			w[k] = float(w.get(k, 0.0)) + float(got[k])
+	for k in w:
+		if k != "xp":
+			w[k] = floorf(float(w[k]))
 	return w
 
 # make sure the wallet holds `n` of `k`, merging parts (3 into 1) or crafting (Materials.RECIPES) on the way
@@ -287,6 +307,13 @@ static func _pay(w: Dictionary, coins: float, need: Dictionary) -> bool:
 
 static func _rank(k: String) -> int:
 	return 3 if Materials.is_material(k) else Parts.ORDER.find(k)
+
+# the coins `coins` + `need` would really take out of the wallet (the price and any crafting on the way),
+# or -1 when the parts cannot be had whatever he pays
+static func _price(w: Dictionary, coins: float, need: Dictionary) -> float:
+	var t := w.duplicate()
+	t.coins = 1.0e9
+	return (1.0e9 - float(t.coins)) if _pay(t, coins, need) else -1.0
 
 # ---- the base of the kit (the only part that knows how buildings are owned and placed)
 func _base_want() -> Array:
@@ -344,9 +371,9 @@ func _base_write(d: Dictionary, base: Dictionary) -> String:
 
 func _auto_kit(d: Dictionary, stage: int) -> void:
 	stage += int(OS.get_environment("SIM_KIT_PLUS")) if OS.get_environment("SIM_KIT_PLUS") != "" else 0
-	var w := _wealth_before(stage)
-	var plevel := Turrets.pilot_level(int(w.xp))
-	d["pilot_xp"] = int(w.xp)
+	var total := _wealth_before(stage)   # his pilot XP, and the check that the walk below was paid exactly this much
+	var plevel := Turrets.pilot_level(int(total.xp))
+	d["pilot_xp"] = int(total.xp)
 	# SIM_HERO / SIM_WEAPON: any hero with any of his four weapon classes (default: Rook, the pistol he comes with)
 	var hid := OS.get_environment("SIM_HERO")
 	if not Heroes.ROSTER.has(hid):
@@ -356,47 +383,108 @@ func _auto_kit(d: Dictionary, stage: int) -> void:
 		cls = String(Arsenal.first(hid))
 	var el := Heroes.element_of(hid)
 	# his step: he starts on his grade s step and ascends when he is at the cap, the stage has given
-	# him the shards (STAR_FROM), his pilot level opens the door (Gates.door) and he can pay
+	# him the shards (STAR_FROM), his pilot level opens the door (Gates.door) and his savings cover it
 	var star := Heroes.grade(hid)
-	var star_max := star
-	for i in STAR_FROM.size():
-		if stage >= int(STAR_FROM[i]) and plevel >= Gates.door(i + 2):
-			star_max = maxi(star_max, i + 2)
+	var star_top := maxi(star, STAR_FROM.size() + 1)   # the last step this kit climbs
 	if OS.get_environment("SIM_STAR") != "":   # a forced step costs nothing
 		star = int(OS.get_environment("SIM_STAR"))
-		star_max = star
+		star_top = star
 	var hl := 1
 	var wl := 1
-	var base := _base_start(stage)
-	var guard := 0
-	while guard < 2000:
-		guard += 1
-		if hl >= Gates.level_cap("hero", star) and star < star_max:
-			var nd := Gates.need("hero", star + 1, el)
-			if _pay(w, float(nd.coins), {}):   # the shards and essences are what STAR_FROM stands for
-				star += 1
+	var base := _base_start(1)
+	# THE WALK: he clears stage 1, 2, .. stage - 1, is paid for each, and spends before the next one.
+	# What he bought stays bought.
+	var w := {"coins": 0.0, "alloy": 0.0, "cell": 0.0, "core": 0.0}
+	var hero_pot := 0.0      # the part of w.coins that is the hero s (HERO_SHARE of every stage s coins)
+	var turn := "weapon"     # whose turn it is in the other part: the weapon s or the base s
+	var xp := 0.0
+	var earned := 0.0
+	var share := float(OS.get_environment("SIM_HERO_SHARE")) if OS.get_environment("SIM_HERO_SHARE") != "" else HERO_SHARE
+	var mult := _wealth_mult()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	for st in range(1, stage):
+		var got := _stage_pay(st, mult, rng)
+		xp += float(got.xp)
+		earned += float(got.coins)
+		for k in got:
+			if k != "xp":
+				w[k] = float(w.get(k, 0.0)) + float(got[k])
+		var now := st + 1   # the stage he meets next: what is open to him now
+		var plv := Turrets.pilot_level(int(xp))
+		var star_max := star
+		for i in STAR_FROM.size():
+			if now >= int(STAR_FROM[i]) and plv >= Gates.door(i + 2):
+				star_max = maxi(star_max, i + 2)
+		star_max = mini(star_max, star_top)
+		if hl < Gates.level_cap("hero", star) or star < star_top:
+			hero_pot += float(got.coins) * share
+		var guard := 0
+		while guard < 400:
+			guard += 1
+			var hcap := Gates.level_cap("hero", star)
+			# a new building first (a big step a player takes as soon as he can): the whole wallet pays, his savings too
+			var build: Variant = null
+			var blevel: Variant = null
+			for o in _base_options(base, now):
+				if String(o.kind) == "build":
+					build = o
+				elif blevel == null or float(o.coins) < float(blevel.coins):
+					blevel = o
+			if build != null and _pay(w, float(build.coins), {}):
+				_base_buy(base, build)
+				hero_pot = minf(hero_pot, float(w.coins))
 				continue
-		var opts: Array = _base_options(base, stage)
-		if hl < Gates.level_cap("hero", star):
-			opts.append({"coins": float(Heroes.level_cost(hl)), "parts": {}, "kind": "hero"})
-		if wl < mini(int(Arsenal.CAPS[clampi(star, 1, Arsenal.CAPS.size()) - 1]), GearData.MAX_LEVEL):
-			var need := Parts.need(wl)
-			need.merge(Materials.weapon_need(wl, el))
-			opts.append({"coins": float(GearData.upgrade_cost(wl)), "parts": need, "kind": "weapon"})
-		# a new building goes first when a slot is free (a big step a player takes as soon as he can);
-		# after that, the cheapest next level of anything
-		opts.sort_custom(func(x, y): return (float(x.coins) if String(x.kind) != "build" else -1.0) < (float(y.coins) if String(y.kind) != "build" else -1.0))
-		var bought := false
-		for o in opts:
-			if _pay(w, float(o.coins), o.parts):
-				match String(o.kind):
-					"hero": hl += 1
-					"weapon": wl += 1
-					_: _base_buy(base, o)
-				bought = true
+			# the hero s part: his next level; at his cap the ascend, out of what he has saved
+			var room := 1.0e12   # the most the hero s part can use now
+			if hl < hcap:
+				if hero_pot >= float(Heroes.level_cost(hl)) and _pay(w, float(Heroes.level_cost(hl)), {}):
+					hero_pot -= float(Heroes.level_cost(hl))
+					hl += 1
+					continue
+			elif star < star_top:
+				var nd := Gates.need("hero", star + 1, el)   # the shards and essences are what STAR_FROM stands for
+				if star < star_max and hero_pot >= float(nd.coins) and _pay(w, float(nd.coins), {}):
+					hero_pot -= float(nd.coins)
+					star += 1
+					continue
+				room = float(nd.coins)   # he saves no more than the ascend costs
+			else:
+				room = 0.0   # nothing left for the hero to buy: his coins are the weapon s and the base s
+			hero_pot = minf(hero_pot, room)
+			if build != null:
+				break   # the rest is held back for the building
+			# the other part: the weapon and the base take turns
+			var wopt: Variant = null
+			if wl < mini(int(Arsenal.CAPS[clampi(star, 1, Arsenal.CAPS.size()) - 1]), GearData.MAX_LEVEL):
+				var need := Parts.need(wl)
+				need.merge(Materials.weapon_need(wl, el))
+				wopt = {"coins": float(GearData.upgrade_cost(wl)), "parts": need, "kind": "weapon"}
+			if wopt == null and blevel == null:   # neither can grow: these coins are the hero s too
+				if hero_pot < minf(float(w.coins), room):
+					hero_pot = minf(float(w.coins), room)
+					continue
 				break
-		if not bought:
-			break
+			var bought := false
+			for part in (["weapon", "base"] if turn == "weapon" else ["base", "weapon"]):
+				var o: Variant = wopt if part == "weapon" else blevel
+				if o == null:
+					continue   # it cannot grow now (its cap): the other one goes
+				var p := _price(w, float(o.coins), o.parts)
+				if p < 0.0:
+					continue   # short of parts whatever he pays: the other one goes meanwhile
+				if p <= float(w.coins) - hero_pot and _pay(w, float(o.coins), o.parts):
+					if part == "weapon":
+						wl += 1
+					else:
+						_base_buy(base, o)
+					turn = "base" if part == "weapon" else "weapon"
+					bought = true
+				break   # only coins are missing: he waits for them
+			if not bought:
+				break
+	if absf(floorf(earned) - float(total.coins)) > 0.5:   # honest: not a coin more than _wealth_before says he earned
+		push_error("balance_sim: the kit walk was paid %d coins, the income table says %d" % [int(earned), int(total.coins)])
 	if OS.get_environment("SIM_WLV") != "":
 		wl = int(OS.get_environment("SIM_WLV"))
 	# the save: "tiers" holds the steps climbed (1 = none), Heroes.tier adds his grade
@@ -424,7 +512,8 @@ func _auto_kit(d: Dictionary, stage: int) -> void:
 			d["special_test"] = true   # the Specialty chip without earning the mastery
 	var btxt := _base_write(d, base)
 	# the same opening as the old kit line ("hero Lv.n n-star DEF n, weapon Lv.n, ..."), the base in the turrets place
-	r_kit = "hero Lv.%d %d-star DEF 1, weapon Lv.%d, %s, pilot Lv.%d, %d coins spare" % [hl, star, wl, btxt, plevel, int(w.coins)] + _wkit
+	r_kit = "hero Lv.%d %d-star DEF 1, weapon Lv.%d, %s, pilot Lv.%d, %d coins spare%s" % [hl, star, wl, btxt, plevel, int(w.coins),
+		(" (%d saved for his next step)" % int(hero_pot)) if (hl >= Gates.level_cap("hero", star) and star < star_top and hero_pot >= 1.0) else ""] + _wkit
 
 func _next() -> void:
 	if b:
