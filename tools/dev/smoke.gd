@@ -550,31 +550,87 @@ func _check_gates() -> void:
 	var ph := Heroes.read(ps)
 	_expect(Heroes.unlock(ps, ph, "ember", false) == "Crystals only" and Heroes.unlock(ps, ph, "ember", true) == "" and Heroes.owned(ph, "ember") and int(ps.crystals) == 50 and Heroes.tier(ph, "ember") == 4, "Ember: coins refused, 650 crystals accepted, arrives Epic (her start step)")
 
-# the pilot talent map (Talents, queue 16 e, dev197)
+# the star chart (Talents: the talent map of dev197, rebuilt 2026-11-25 as four constellations of
+# ten stars; the price, the door and the power cards follow the TOTAL)
 func _check_talents() -> void:
-	_expect(Talents.count({}) == 0 and Talents.next({}) == 1 and Talents.SIZE == 40, "a fresh save: no nodes, node 1 next")
-	_expect(String(Talents.node(10).card) == "focus_fire" and String(Talents.node(40).card) == "mirror_shell" and String(Talents.node(5).card) == "", "cards at nodes 10 and 40")
-	_expect(int(Talents.cost(1).coins) == 330 and Talents.cost(1).mats.is_empty() and int(Talents.cost(15).mats.get("core", 0)) == 2 and Talents.cost(25).mats.has("ess_ion") and Talents.cost(29).mats.has("ess_nightmare") and int(Talents.cost(35).mats.get("coil", 0)) == 2, "costs: coins, then cores, essences, coils (node 25 asks for %s)" % Parts.text(Talents.cost(25).mats))
-	_expect(Talents.door(7) == 7 and Talents.text(1) == "Bolt damage +1.5%" and Talents.text(10).contains("Focus Fire"), "doors and texts: " + Talents.text(10))
+	_expect(Talents.count({}) == 0 and Talents.next_k({}) == 1 and Talents.SIZE == 40 and Talents.ORDER.size() == 4 and Talents.TRACK_SIZE == 10, "a fresh save: no stars, star 1 next, four constellations of ten")
+	# the four tracks as designed: what each gives when complete, the tenth a capstone, neighbours
+	# never alike, and no star that gives nothing (the old map's turret stars did)
+	var full := {"rifle": {"damage": 0.09, "crit_rate": 0.015, "crit_dmg": 0.08}, "dome": {"hp_mult": 0.10, "fortress": 0.12},
+		"watcher": {"fire_rate": 0.07, "ability_haste": 0.08}, "hive": {"coins": 0.17, "gem_xp": 0.12, "magnet": 10.0}}
+	var none := Heroes.stats({})
+	for tr in Talents.ORDER:
+		var tot := Talents.totals({"talent_tracks": {tr: 10}}, tr)
+		var same: bool = tot.size() == Dictionary(full[tr]).size()
+		for k in full[tr]:
+			same = same and is_equal_approx(float(tot.get(k, -1.0)), float(full[tr][k]))
+		_expect(same and Array(Talents.TRACKS[tr].stars).size() == 9, "%s complete gives %s" % [tr, Talents.totals_text({"talent_tracks": {tr: 10}}, tr)])
+		for i in range(1, 11):
+			var sd := Talents.star(tr, i)
+			_expect(float(sd.per) > 0.0 and UIKit.ic(String(sd.icon)) != null and bool(sd.capstone) == (i == 10), "%s star %d: a bonus, a painted icon, the tenth is the capstone" % [tr, i])
+			_expect(i == 1 or i == 10 or String(sd.stat) != String(Talents.star(tr, i - 1).stat), "%s: stars %d and %d give different things" % [tr, i - 1, i])
+			var a := Heroes.stats({"talent_tracks": {tr: i - 1}})
+			var b := Heroes.stats({"talent_tracks": {tr: i}})
+			var moved := false
+			for key in ["damage", "crit_rate", "crit_dmg", "hp", "fortress", "fire_rate", "ability_cd", "coins", "gem_xp", "magnet"]:
+				moved = moved or not is_equal_approx(float(a[key]), float(b[key]))
+			_expect(moved, "%s star %d changes a number the fight reads" % [tr, i])
+	_expect(Talents.star_text("rifle", 1) == "Bolt damage +1.5%" and Talents.star_text("rifle", 10) == "Bolt damage +3%" and Talents.star_text("watcher", 2) == "Ability recharge 2% faster" and Talents.star_text("hive", 5) == "Pickup reach +10 px" and Talents.star_text("hive", 10) == "Coins +5%", "star texts: " + Talents.star_text("watcher", 2))
+	_expect(Talents.totals_text({"talent_tracks": {"rifle": 3}}, "rifle") == "Bolt damage +3%  ·  Crit rate +0.5%" and Talents.totals_text({}, "rifle") == "", "a constellation's total so far: " + Talents.totals_text({"talent_tracks": {"rifle": 3}}, "rifle"))
+	# the price and the door follow the TOTAL, whichever constellation the star is in
+	_expect(int(Talents.cost(1).coins) == 330 and Talents.cost(1).mats.is_empty() and int(Talents.cost(15).mats.get("core", 0)) == 2 and Talents.cost(25).mats.has("ess_ion") and Talents.cost(29).mats.has("ess_nightmare") and int(Talents.cost(35).mats.get("coil", 0)) == 2 and Talents.door(7) == 7, "costs: coins, then cores, essences, coils (star 25 asks for %s); star k opens at pilot level k" % Parts.text(Talents.cost(25).mats))
 	var s := {"pilot_xp": 0, "coins": 0}
-	_expect(Talents.why_not(s) == "330 coins needed", "node 1: coins first (got %s)" % Talents.why_not(s))
+	_expect(Talents.why_not(s, "dome") == "330 coins needed" and not Talents.affordable(s), "star 1: coins first (got %s)" % Talents.why_not(s, "dome"))
 	s["coins"] = 330
-	_expect(Talents.buy(s) == "" and Talents.count(s) == 1 and int(s.coins) == 0, "node 1 bought")
-	_expect(Talents.why_not(s) == "Pilot Lv.2 first", "node 2 waits for pilot level 2 (got %s)" % Talents.why_not(s))
+	_expect(Talents.affordable(s) and Talents.buy(s, "dome") == "" and Talents.count(s) == 1 and Talents.have(s, "dome") == 1 and int(s.coins) == 0 and int(s.talents) == 1, "star 1 charted in the Dome")
+	_expect(Talents.why_not(s, "rifle") == "Pilot Lv.2 first" and Talents.why_not(s, "dome") == "Pilot Lv.2 first" and Talents.buy(s, "rifle") != "" and Talents.count(s) == 1, "star 2 waits for pilot level 2 in every constellation (got %s)" % Talents.why_not(s, "rifle"))
 	s["pilot_xp"] = Turrets.xp_for_level(3)
 	s["coins"] = 100000
-	_expect(Talents.buy(s) == "" and Talents.buy(s) == "" and Talents.count(s) == 3 and Talents.why_not(s) == "Pilot Lv.4 first", "nodes 2 and 3 at pilot level 3, node 4 waits")
-	var b := Talents.bonus(s)
-	_expect(is_equal_approx(float(b.damage), 1.015) and is_equal_approx(float(b.turret_dmg), 1.02) and is_equal_approx(float(b.hp_mult), 0.02), "three nodes: ATK +1.5%, turret +2%, HP +2%")
-	var st0 := Heroes.stats({"pilot_xp": 0})
+	var paid := int(s.coins)
+	_expect(Talents.buy(s, "hive") == "" and paid - int(s.coins) == int(Talents.cost(2).coins), "the 2nd star costs cost(2) in the Hive Mother")
+	paid = int(s.coins)
+	_expect(Talents.buy(s, "watcher") == "" and paid - int(s.coins) == int(Talents.cost(3).coins) and Talents.count(s) == 3 and Talents.why_not(s, "rifle") == "Pilot Lv.4 first", "the 3rd star costs cost(3) in the Watcher; the 4th waits for pilot level 4")
+	_expect(Talents.tracks(s) == {"rifle": 0, "dome": 1, "watcher": 1, "hive": 1}, "one star in three constellations (got %s)" % str(Talents.tracks(s)))
+	var bn := Talents.bonus(s)
+	_expect(is_equal_approx(float(bn.hp_mult), 0.02) and is_equal_approx(float(bn.gem_xp), 0.03) and is_equal_approx(float(bn.fire_rate), 1.01) and is_equal_approx(float(bn.damage), 1.0) and not bn.has("turret_dmg"), "three stars: hero health +2%, gem XP +3%, fire rate +1%; no turret bonus is left")
+	var s0 := s.duplicate(true)
+	s0.erase("talent_tracks")
+	s0["talents"] = 0
+	var st0 := Heroes.stats(s0)
 	var st3 := Heroes.stats(s)
-	_expect(is_equal_approx(float(st3.damage), float(st0.damage) * 1.015) and is_equal_approx(float(st3.turret_dmg), float(st0.turret_dmg) * 1.02), "the hero stats carry the talents")
+	_expect(is_equal_approx(float(st3.fire_rate), float(st0.fire_rate) * 1.01) and is_equal_approx(float(st3.gem_xp), float(st0.gem_xp) + 0.03) and float(st3.hp) > float(st0.hp) and is_equal_approx(float(st3.turret_dmg), float(st0.turret_dmg)), "the hero stats carry the stars")
+	# THE WATCHER: its four Ability stars take 8% off the ability's cooldown
+	var hw := Heroes.stats({"talent_tracks": {"watcher": 9}})
+	_expect(is_equal_approx(float(Talents.bonus({"talent_tracks": {"watcher": 2}}).ability_haste), 0.02) and is_equal_approx(float(hw.ability_cd), float(none.ability_cd) * 0.92), "the ability recharges sooner: %.1f s -> %.1f s" % [float(none.ability_cd), float(hw.ability_cd)])
+	# an OLD save (one number) is read in the old map's order; charting writes the four tracks back
+	var old := {"talents": 23, "pilot_xp": Turrets.xp_for_level(40), "coins": 999999, "materials": {"ess_solar": 9}}
+	_expect(Talents.tracks(old) == {"rifle": 10, "dome": 0, "watcher": 10, "hive": 3} and Talents.count(old) == 23 and Talents.count({"talents": 99}) == 40, "an old save of 23 stars reads rifle 10, watcher 10, hive 3 (got %s)" % str(Talents.tracks(old)))
+	_expect(Talents.buy(old, "dome") == "" and Talents.count(old) == 24 and int(old.talents) == 24 and old.talent_tracks == {"rifle": 10, "dome": 1, "watcher": 10, "hive": 3}, "the 24th star goes where the player says, and the tracks are saved")
+	_expect(Talents.why_not(old, "rifle") == "Constellation complete" and Talents.buy(old, "rifle") != "" and Talents.count(old) == 24, "a complete constellation takes no more stars")
+	_expect(Talents.blocked_by({"talents": 40}, "hive") == "all" and not Talents.affordable({"talents": 40, "coins": 999999}), "a complete chart has nothing to buy")
+	# the power cards hang on the total, however it is spread
+	var spread := {"talent_tracks": {"rifle": 3, "dome": 3, "watcher": 2, "hive": 1}}
+	_expect(Talents.count(spread) == 9 and Talents.cards(spread).is_empty() and String(Talents.next_card(spread).id) == "focus_fire" and int(Talents.next_card(spread).left) == 1, "nine stars over four constellations: no card yet, one star to go")
+	spread.talent_tracks["hive"] = 2
+	_expect(Talents.count(spread) == 10 and Talents.cards(spread) == ["focus_fire"] and String(Talents.next_card(spread).id) == "salvage", "the tenth star IN TOTAL unlocks Focus Fire")
+	_expect(Talents.cards({"talents": 20}) == ["focus_fire", "salvage"] and Talents.next_card({"talents": 40}).is_empty(), "cards unlocked so far")
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7
-	_expect(not Cards.draw({}, 99, rng, 99, true, [], "rook", 0).has("focus_fire") and Cards.draw({}, 99, rng, 99, true, [], "rook", 10).has("focus_fire") and not Cards.draw({}, 99, rng, 99, true, [], "rook", 10).has("salvage") and Cards.draw({}, 99, rng, 99, true, [], "rook", 40).has("mirror_shell"), "talent cards are offered only once their node is bought")
+	_expect(not Cards.draw({}, 99, rng, 99, true, [], "rook", 0).has("focus_fire") and Cards.draw({}, 99, rng, 99, true, [], "rook", 10).has("focus_fire") and not Cards.draw({}, 99, rng, 99, true, [], "rook", 10).has("salvage") and Cards.draw({}, 99, rng, 99, true, [], "rook", 40).has("mirror_shell"), "talent cards are offered only once their total is charted")
 	for id in Talents.CARD_AT.values():
 		_expect(Cards.CARDS.has(id) and Cards.OVERCHARGE.has(id) and ResourceLoader.exists(String(Cards.CARDS[id].pic)), "talent card %s: card, overcharge text, picture" % id)
-	_expect(Talents.cards(s).is_empty() and Talents.cards({"talents": 20}) == ["focus_fire", "salvage"], "cards unlocked so far")
+	# a loadout week (Events.kit_save) fights without the stars; the player's own save keeps them
+	var real := {"stage_unlocked": 13, "event_theme_test": "glass_arsenal", "talents": 12, "talent_tracks": {"rifle": 6, "dome": 6}}
+	var kit := Events.kit_save(real, 12)
+	_expect(Talents.count(kit) == 0 and Talents.count(real) == 12, "a loadout week's kit carries no stars (got %d)" % Talents.count(kit))
+	Events.open({})   # (the test week is no longer forced)
+	# the old single path, as gear.gd's old Star Map still asks for it
+	var leg := {"pilot_xp": 0, "coins": 330}
+	_expect(Talents.next(leg) == 1 and String(Talents.node(10).card) == "focus_fire" and String(Talents.node(5).card) == "" and Talents.text(1) == "Bolt damage +1.5%" and Talents.bonus_text(11) == "+1%" and Talents.buy(leg) == "" and Talents.have(leg, "rifle") == 1, "the old path still answers: star n of 40 in the old order")
+	# the page and what it draws with
+	_expect(ResourceLoader.exists("res://star_chart.tscn"), "the Star Chart page exists")
+	for tr in Talents.ORDER:
+		_expect(ResourceLoader.exists("res://talents/nebula_%d.png" % int(Talents.TRACKS[tr].sky)), "%s has its sky picture" % tr)
 
 # the Scrap Belt family (Luna, dev198; queue 17 b): machines join from stage 11, the Wrecker and
 # the Salvage Queen are planet 2's bosses, every piece is cut

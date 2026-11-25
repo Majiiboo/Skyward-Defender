@@ -181,6 +181,7 @@ static func kit_save(real: Dictionary, stage_n: int) -> Dictionary:
 	if d.get("chips") is Dictionary and d.chips.get("fit") is Dictionary:
 		d.chips.fit.erase(key)   # the weapon wears its own chips (Chips.defaults)
 	d["talents"] = 0
+	d.erase("talent_tracks")   # the star chart's four tracks (Talents reads them before the total)
 	d.erase("research")
 	d["promotion"] = 0
 	d.erase("drone")
