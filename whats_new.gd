@@ -16,6 +16,14 @@ const NOTES := [
 	["Card pictures", "Every card, base card, bond and evolution has its own emblem now."],
 ]
 
+# a NEW player has never seen any build: he is not shown a list of changes (the first-hour review found
+# "What is new" as the first thing Home ever showed). His build is noted quietly; true when it was.
+static func settle(save: Dictionary) -> bool:
+	if save.has("seen_build"):
+		return false
+	save["seen_build"] = BuildInfo.BUILD
+	return true
+
 static func due(save: Dictionary) -> bool:
 	return String(save.get("seen_build", "")) != BuildInfo.BUILD and int(save.get("stage_unlocked", 1)) > 1
 

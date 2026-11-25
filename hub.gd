@@ -150,6 +150,8 @@ func _ready() -> void:
 	var back := Welcome.check(ws)
 	Progress.write(ws)
 	# WHAT IS NEW (WhatsNew): once per build, a short list of what changed and where it is
+	if WhatsNew.settle(ws):
+		Progress.write(ws)
 	var news: bool = back.is_empty() and WhatsNew.due(ws)
 	# NEVER TWO SHEETS IN A ROW (Rudy 2026-11-18): when What is new or Welcome back takes this visit,
 	# a stage offer that was due is not saved up for the next one: it goes straight to

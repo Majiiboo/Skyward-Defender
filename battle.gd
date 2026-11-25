@@ -2831,6 +2831,8 @@ func _end_run(won: bool) -> void:
 	if won and not _is_trial() and not elite:   # a trial never unlocks stages; Elite has its own ladder
 		patch["stage_unlocked"] = maxi(stage + 1, was)
 		stage_unlocked = patch["stage_unlocked"]
+		if stage + 1 > was and stage + 1 <= StageData.MAX_STAGE:   # a first clear: Home moves on to the new stage (it kept offering the one just beaten)
+			patch["selected_stage"] = stage + 1
 	_write_save(patch)
 	var ncards := 0
 	for k in card_levels:
