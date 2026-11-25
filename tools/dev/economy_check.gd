@@ -1,0 +1,1075 @@
+extends SceneTree
+# ECONOMY CHECK (2026-11-25, dev369): can a player who never pays reach everything?
+#
+# Run it with a SEPARATE save folder (it writes a made-up save while it plays its test players):
+#   printf '[application]\nconfig/use_custom_user_dir=true\nconfig/custom_user_dir_name="skybound_side_econ"\n' > override.cfg
+#   godot --headless --path . --script res://tools/dev/economy_check.gd > economy.txt
+#   rm override.cfg
+# It refuses to run without that override (the real save is never touched).
+# Settings (environment): ECON_DAYS (30) days printed one by one; ECON_MAX (240) days the test
+# players go on for after that, to find the day stage 30 and stage 60 fall; ECON_ONLY=light|regular|heavy|bare|lost.
+#
+# What it prints:
+#   A  what one fight pays, stage 1 to 60 (first clear and replay)
+#   B  what every sink costs
+#   C  crystals: what comes in by playing, what is priced in crystals, days of play for each
+#   D  every part and material: who needs it, where it comes from (a need with no source = a soft lock)
+#   E  three test players for 30 days (light / regular / heavy), day by day, then their milestones;
+#      and two what-ifs on the regular one: "bare" (fights and quests only) and "lost" (he never
+#      finds Trials or the Workshop, the only two sources of Rook's essence)
+#
+# RULES ARE NEVER COPIED: every price, reward, drop and timer is read from the game's own tables and
+# static functions (Heroes, Gates, Parts, Materials, Arsenal, Base, Research, Talents, Mastery,
+# Chips, Energy, Patrol, Progress, Season, Spin, Deals, StageOffers, Events, Bounties, Contracts,
+# Campaign, Promotion, BossRush, Runs, Welcome, store.gd). Time passes for the test players by
+# moving the save's own time stamps back, so Energy / Patrol / Research / the free chests refill
+# exactly as the game refills them.
+#
+# TWO THINGS ARE MEASURED, NOT RULES (they live inside a running fight and cannot be called):
+#   MEASURED  what a WON fight paid and how long it took: tools/balance_sim.gd, SIM_KIT=auto
+#             SIM_PILOT=human, 3 runs a stage, dev369, 2026-11-25 ("earned:" lines). Stages between
+#             the measured ones are read off the nearest measured stages of the same zone.
+#   D_REQ     how strong a kit must be to win a stage: the same sim with the hero held on one
+#             rarity step (SIM_STAR=1..5) and with less income (SIM_WEALTH=1.0 / 0.5), 3 runs each.
+# Re-measure both after any change to waves, bug health or coin drops.
+# What a test player does NOT do (so the timelines are on the careful side): Elite, Horde, Boss
+# Rush, the Expedition, rank trials, a second hero, the drone, chips. He keeps Rook, the hero
+# every player has, who is also the one hero with no shard or essence drop on any planet.
+
+const MENU_S := 25.0   # seconds between two fights (end screen, an upgrade, the next start)
+# stage: [seconds, kills, card picks, coins, alloy, cells, cores, pilot XP] of one won first clear
+const MEASURED := {
+	1: [56, 25, 4, 25, 3, 0.0, 0.0, 130], 2: [44, 49, 4, 96, 3, 0.0, 0.0, 187], 3: [45, 50, 5, 172, 3, 0.0, 0.0, 209],
+	4: [81, 92, 7, 136, 6, 0.0, 0.0, 304], 5: [95, 102, 8, 336, 8, 2.0, 0.0, 373], 6: [119, 203, 11, 463, 8, 0.0, 0.0, 555],
+	7: [118, 233, 11, 525, 12, 0.0, 0.0, 622], 8: [126, 273, 12, 428, 12, 0.0, 0.0, 709], 9: [135, 322, 13, 647, 11, 0.0, 0.0, 818],
+	10: [150, 341, 13, 728, 18, 3.0, 0.0, 913], 12: [131, 427, 14, 647, 17, 0.0, 0.0, 1120], 15: [151, 716, 17, 1290, 37, 2.0, 0.0, 1785],
+	18: [172, 869, 19, 1251, 46, 0.0, 0.0, 2152], 20: [190, 1017, 20, 1924, 47, 3.0, 0.3, 2534], 22: [152, 831, 19, 1360, 45, 8.3, 0.0, 2205],
+	25: [144, 832, 17, 1684, 45, 7.7, 0.0, 2282], 28: [192, 1314, 20, 2428, 68, 12.0, 0.0, 3361], 30: [187, 1235, 20, 2317, 71, 10.0, 0.7, 3267],
+	35: [149, 980, 18, 2093, 55, 12.3, 0.0, 2862], 40: [188, 1602, 21, 2991, 87, 18.7, 0.3, 4377], 45: [139, 1215, 19, 2212, 83, 14.0, 0.0, 3671],
+	50: [160, 1955, 21, 2970, 132, 19.8, 0.8, 5520], 55: [139, 1419, 20, 3012, 103, 17.0, 0.0, 4405], 60: [156, 2171, 21, 3715, 175, 21.7, 0.7, 6207],
+}
+# the kit a stage needs (see _kit): [stage, kit number]; and the average level of the buildings fielded
+const D_REQ := [[1, 1.0], [10, 1.45], [15, 1.9], [20, 2.3], [25, 2.9], [30, 3.5], [35, 4.1], [40, 4.6], [45, 5.5], [50, 6.0], [55, 6.6], [60, 7.2]]
+const B_REQ := [[1, 0.0], [6, 0.5], [12, 1.0], [20, 2.0], [30, 3.0], [45, 4.0], [60, 5.0]]
+const TRIAL_K := [0.85, 0.96, 1.05, 1.12, 1.2]   # an element trial step against the stage it is built from (steps 1 and 2 measured)
+const TRIAL_S := [210.0, 270.0, 280.0, 290.0, 300.0]
+const BASE_WANT := ["shield_gen", "repair_bay", "armory", "medbay"]   # what the test player builds, in order (the sim's order)
+const PROFILES := [
+	{"id": "light", "name": "LIGHT: one sitting of 20 minutes a day", "sessions": 1, "minutes": 20.0, "events": 1},
+	{"id": "regular", "name": "REGULAR: one sitting a day, until the power runs out (an hour at most)", "sessions": 1, "minutes": 60.0, "events": 2},
+	{"id": "heavy", "name": "HEAVY: three sittings a day, two hours in all", "sessions": 3, "minutes": 40.0, "events": 4},
+	# two what-ifs on the regular player: how much do the free things carry, and what if he never finds the two places Rook's essence comes from
+	{"id": "bare", "name": "FIGHTS ONLY: the regular player, but no Store freebies, no Patrol, no Daily Challenge, no event (quests claimed; he does use Trials and the Workshop)", "sessions": 1, "minutes": 60.0, "events": 0, "bare": true},
+	{"id": "lost", "name": "NEVER FINDS TRIALS OR THE WORKSHOP: the regular player with every free thing, but no element trial, no merging, no crafting", "sessions": 1, "minutes": 60.0, "events": 2, "nocraft": true},
+]
+
+var STORE: GDScript = load("res://store.gd")
+var rng := RandomNumberGenerator.new()
+var sv := {}
+var frac := {}
+var notes: Array = []
+var day_n := 0
+var _spent := {}
+var _got_crystals := {}
+var _nocraft := false
+var _bare := false
+
+func _initialize() -> void:
+	var custom := bool(ProjectSettings.get_setting("application/config/use_custom_user_dir", false))
+	if not custom or String(ProjectSettings.get_setting("application/config/custom_user_dir_name", "")) == "":
+		push_error("economy_check: no override.cfg with a custom user dir (see the top of this file); refusing to run on the real save")
+		quit(1)
+		return
+	rng.seed = 369
+	print("ECONOMY CHECK  build %s  save folder %s" % [BuildInfo.BUILD, OS.get_user_data_dir()])
+	Promotion.TWISTS = false
+	_section_income()
+	_section_costs()
+	_section_crystals()
+	_section_materials()
+	var only := OS.get_environment("ECON_ONLY")
+	for pf in PROFILES:
+		if only == "" or only == String(pf.id):
+			_simulate(pf)
+	quit()
+
+# ------------------------------------------------------------------ helpers
+static func _lin(table: Array, x: float) -> float:
+	if x <= float(table[0][0]):
+		return float(table[0][1])
+	for i in table.size() - 1:
+		if x <= float(table[i + 1][0]):
+			var k := (x - float(table[i][0])) / maxf(float(table[i + 1][0]) - float(table[i][0]), 0.001)
+			return lerpf(float(table[i][1]), float(table[i + 1][1]), k)
+	return float(table[-1][1])
+
+static func _zone(stage: int) -> int:
+	return 0 if stage <= 10 else (1 if StageData.area_stage(stage) <= 5 else 2)   # planet 1; a 13-wave stage; a 16-wave stage
+
+# what a won first clear of `stage` paid, measured: {s, kills, picks, coins, alloy, cell, core, xp, exact}
+func _meas(stage: int) -> Dictionary:
+	var keys := ["s", "kills", "picks", "coins", "alloy", "cell", "core", "xp"]
+	var lo := -1
+	var hi := -1
+	for m in MEASURED:
+		if _zone(int(m)) != _zone(stage):
+			continue
+		if int(m) <= stage and (lo < 0 or int(m) > lo):
+			lo = int(m)
+		if int(m) >= stage and (hi < 0 or int(m) < hi):
+			hi = int(m)
+	if lo < 0:
+		lo = hi
+	if hi < 0:
+		hi = lo
+	var k := 0.0 if hi == lo else float(stage - lo) / float(hi - lo)
+	var out := {"exact": MEASURED.has(stage)}
+	for i in keys.size():
+		out[keys[i]] = lerpf(float(MEASURED[lo][i]), float(MEASURED[hi][i]), k)
+	return out
+
+func _mc_drop(stage: int, elite: bool, n: int) -> Dictionary:
+	var sum := {}
+	for i in n:
+		var d := Materials.stage_drop(stage, elite, rng)
+		for k in d:
+			sum[k] = float(sum.get(k, 0.0)) + float(d[k]) / n
+	return sum
+
+func _salvage_ev(stage: int, elite: bool) -> float:
+	var t := 0.0
+	for i in 400:
+		t += GearData.drop_coins(String(GearData.roll_drop(stage, rng).rarity))
+	return t / 400.0 * GearData.drop_chance(stage, elite)
+
+static func _short(d: Dictionary) -> String:
+	var bits: Array = []
+	for k in d:
+		var v: float = float(d[k])
+		if v >= 0.005:
+			bits.append("%s %s" % [("%.2f" % v) if v < 10.0 and v != floorf(v) else str(int(v)), String(k)])
+	return ", ".join(bits) if not bits.is_empty() else "-"
+
+static func _n(v: float) -> String:
+	var s := str(int(round(v)))
+	var out := ""
+	while s.length() > 3:
+		out = "," + s.substr(s.length() - 3) + out
+		s = s.substr(0, s.length() - 3)
+	return s + out
+
+# ------------------------------------------------------------------ A: what a fight pays
+func _section_income() -> void:
+	print("\n==== A. WHAT ONE WON FIGHT PAYS (Standard). kill-coin floor = bugs x their coin value from the wave list; measured = a real fight (~ = read off neighbours)")
+	print("stage waves  bugs  floor  salvage  | measured: sec  coins  alloy  cell  core  XP first / replay | power | drops every win (average)")
+	var total := {"coins": 0.0, "xp": 0.0, "alloy": 0.0, "cell": 0.0, "core": 0.0, "s": 0.0}
+	for s in range(1, StageData.MAX_STAGE + 1):
+		var bugs := 0
+		var floor_c := 0
+		for wave in StageData.waves(s):
+			for spec in wave:
+				bugs += int(spec[1])
+				floor_c += int(spec[1]) * int(StageData.ENEMIES[spec[0]].get("coins", 0))
+		var m := _meas(s)
+		var drop := _mc_drop(s, false, 300)
+		if StageData.boss_kind(s) != "":
+			drop["shards for " + Heroes.hero_for_planet(s)] = 3.0 if StageData.boss_kind(s) == "boss" else 2.0
+		for k in total:
+			total[k] += float(m[k])
+		print("%5d %5d %5d %6d %8.0f  | %s%4.0f %6.0f %6.0f %5.1f %5.1f %6.0f / %-6.0f | %5d | %s" % [s, StageData.wave_count(s), bugs, floor_c, _salvage_ev(s, false),
+			" " if m.exact else "~", m.s, m.coins, m.alloy, m.cell, m.core, m.xp, float(m.xp) - Turrets.first_clear_bonus(s), Energy.cost(false, s), _short(drop)])
+	print("ALL 60 FIRST CLEARS TOGETHER: %s coins, %s pilot XP (pilot Lv.%d), %s alloy, %s cells, %s cores, %.1f hours of fighting" % [_n(total.coins), _n(total.xp),
+		Turrets.pilot_level(int(total.xp)), _n(total.alloy), _n(total.cell), _n(total.core), float(total.s) / 3600.0])
+	print("There is NO coin bonus for a first clear and NO cut for a replay: a replay pays the same coins, parts and drops; only the first-clear pilot XP is missing.")
+	print("A LOST fight keeps the coins and parts picked up (battle _end_run) and the pilot XP of its kills; it pays no drops.")
+	print("ELITE (8 power, from pilot Lv.10): every win drops salvage and 3 shards (4 on a boss stage); a 5th stage an Epic key and 2 essences. Example drops:")
+	for s in [5, 10, 15, 25, 35, 45, 55]:
+		print("   Elite %2d: salvage %4.0f coins, %s, shards for %s" % [s, _salvage_ev(s, true), _short(_mc_drop(s, true, 400)), Heroes.hero_for_planet(s)])
+
+# ------------------------------------------------------------------ B: what things cost
+func _sum_needs(into: Dictionary, need: Dictionary) -> void:
+	for k in need:
+		into[k] = int(into.get(k, 0)) + int(need[k])
+
+# everything in `need` counted back to alloy and coins through the merges and recipes (what a player without drops would pay)
+func _as_alloy(need: Dictionary) -> Dictionary:
+	var out := {"alloy": 0.0, "coins": 0.0}
+	var todo := need.duplicate()
+	var guard := 0
+	while not todo.is_empty() and guard < 200:
+		guard += 1
+		var k: String = todo.keys()[0]
+		var n: float = float(todo[k])
+		todo.erase(k)
+		if k == "alloy":
+			out.alloy += n
+			continue
+		var done := false
+		for src in Parts.MERGE:
+			if String(Parts.MERGE[src]) == k:
+				todo[src] = float(todo.get(src, 0.0)) + n * Parts.MERGE_COST
+				done = true
+		if done:
+			continue
+		for rc in Materials.RECIPES:
+			if Materials.makes(rc, k.trim_prefix("ess_")).has(k) and String(rc.id) != "key_e":
+				out.coins += n * float(rc.coins)
+				for nk in rc.needs:
+					todo[nk] = float(todo.get(nk, 0.0)) + n * float(rc.needs[nk])
+				done = true
+				break
+		if not done:
+			out[k] = float(out.get(k, 0.0)) + n   # no way to make it
+	return out
+
+func _section_costs() -> void:
+	print("\n==== B. WHAT EVERY SINK COSTS")
+	print("-- HERO LEVELS (coins, Heroes.level_cost). The level cap is 10 a rarity step.")
+	var acc := 0
+	for lv in range(1, Heroes.MAX_LEVEL):
+		acc += Heroes.level_cost(lv)
+		if (lv + 1) % 10 == 0:
+			print("   to Lv.%3d: %9s coins in all (the last level %d)" % [lv + 1, _n(acc), Heroes.level_cost(lv)])
+	print("-- ASCEND, the rarity steps (Gates.need 'hero'): coins + his shards + essences of his element + Prime Coils; the door is a PILOT level")
+	var tot := {"coins": 0, "shards": 0, "ess": 0, "coil": 0}
+	for star in range(2, Gates.MAX_STAR + 1):
+		var nd := Gates.need("hero", star, "ion")
+		tot.coins += int(nd.coins)
+		tot.shards += int(nd.shards)
+		tot.ess += int(nd.mats.get("ess_ion", 0))
+		tot.coil += int(nd.mats.get("coil", 0))
+		print("   %-10s (step %2d): %7s coins, %3d shards, %2d essences, %d coils; pilot Lv.%2d (%s pilot XP); cap Lv.%d, weapon cap Lv.%d  | so far: %s coins, %d shards, %d essences, %d coils" % [
+			Gates.step_name(star), star, _n(nd.coins), int(nd.shards), int(nd.mats.get("ess_ion", 0)), int(nd.mats.get("coil", 0)), Gates.door(star), _n(Turrets.xp_for_level(Gates.door(star))),
+			Gates.level_cap("hero", star), int(Arsenal.CAPS[clampi(star, 1, Arsenal.CAPS.size()) - 1]), _n(tot.coins), tot.shards, tot.ess, tot.coil])
+	print("   ability upgrades: %s shards of his own (three, bought in order)" % str(Heroes.ABILITY_UP_COST))
+	print("-- HEROES TO UNLOCK (Heroes.ROSTER): the coin price, or the crystal price")
+	for id in Heroes.ORDER:
+		var hero: Dictionary = Heroes.ROSTER[id]
+		var aa := _as_alloy(Heroes.parts_needed(id))
+		print("   %-10s starts %-9s element %-9s: %s | or %d crystals%s   [parts counted back: %.0f alloy + %s craft coins]" % [String(hero.name), Heroes.grade_name(id), String(hero.element),
+			"CRYSTALS ONLY" if Heroes.premium(id) else Heroes.cost_text(id), Heroes.crystal_price(id), "  (premium flag)" if Heroes.premium(id) else "", aa.alloy, _n(aa.coins)])
+	print("-- WEAPONS: the 2nd / 3rd / 4th of a hero open at hero Lv.%s for %s coins. Levels (GearData.upgrade_cost + Parts.need + Materials.weapon_need):" % [str(Arsenal.OPEN_LEVEL.slice(1)), str(Arsenal.OPEN_COST.slice(1))])
+	acc = 0
+	var needs := {}
+	for wl in range(1, GearData.MAX_LEVEL):
+		acc += GearData.upgrade_cost(wl)
+		var nd2 := Parts.need(wl)
+		nd2.merge(Materials.weapon_need(wl, "ion"))
+		_sum_needs(needs, nd2)
+		if Arsenal.CAPS.has(wl + 1):
+			var aa2 := _as_alloy(needs)
+			print("   to Lv.%2d (cap of step %d): %7s coins + %s   [= %.0f alloy + %s craft coins if nothing dropped]" % [wl + 1, Arsenal.CAPS.find(wl + 1) + 1, _n(acc), _short(needs), aa2.alloy, _n(aa2.coins)])
+	print("   mastery, per weapon: kills %s, coins %s" % [str(Mastery.KILLS), str(Mastery.COST)])
+	var chip_line: Array = []
+	var chip_total := 0
+	for id in Chips.ORDER:
+		chip_total += Chips.cost(id)
+	for r in Chips.RARITIES:
+		chip_line.append("%s %s coins after stage %d" % [String(Chips.RARITY[r].name), _n(Chips.RARITY[r].cost), int(Chips.RARITY[r].stage)])
+	print("   chips (bought once, coins): %s; all %d general chips: %s coins" % ["; ".join(chip_line), Chips.ORDER.size(), _n(chip_total)])
+	print("-- BASE: slots open after stage %s. Build costs: %s" % [str(Base.SLOT_OPENS_AFTER), ", ".join(Base.ORDER.map(func(id): return "%s %d (after stage %d)" % [String(Base.BUILDINGS[id].name), Base.build_cost(id), int(Base.BUILDINGS[id].from)]))])
+	acc = 0
+	needs = {}
+	for lv in range(1, Base.MAX_LEVEL):
+		acc += Base.level_cost(lv)
+		_sum_needs(needs, Base.level_parts(lv))
+		if [3, 5, 7, 10].has(lv + 1):
+			print("   one building to Lv.%2d: %6s coins + %s   [= %.0f alloy]" % [lv + 1, _n(acc), _short(needs), _as_alloy(needs).alloy])
+	print("-- RESEARCH (after stage %d): 8 projects x 5 levels; a level costs %s coins and takes %s hours; all of it %s coins and %.0f days of lab time; a rush is 1 crystal per %d minutes" % [
+		Research.RESEARCH_FROM, str(Research.COST), str(Research.TIME_S.map(func(t): return snappedf(t / 3600.0, 0.1))), _n(8 * Research.COST.reduce(func(a, b): return a + b, 0)),
+		8.0 * Research.TIME_S.reduce(func(a, b): return a + b, 0) / 86400.0, Research.RUSH_MIN])
+	print("-- TALENT MAP: node N needs pilot Lv.N")
+	acc = 0
+	needs = {}
+	for n in range(1, Talents.SIZE + 1):
+		var c := Talents.cost(n)
+		acc += int(c.coins)
+		_sum_needs(needs, c.mats)
+		if n % 10 == 0:
+			print("   nodes 1-%2d: %8s coins + %s (node %d alone: %s)" % [n, _n(acc), _short(needs), n, Talents.cost_text(n)])
+	var dead: Array = []
+	for n in range(1, Talents.SIZE + 1):
+		if String(Talents.node(n).stat) == "turret_dmg":
+			dead.append(n)
+	print("   NOTE nodes %s give 'Turret damage': turrets left the game on 2026-11-10 and nothing reads that number." % str(dead))
+	print("-- DRONE (pilot Lv.%d): level cap 2 a step; level cost 140 x level; its steps (Gates.need 'drone') ask the BODY's essence:" % DroneData.UNLOCK_LEVEL)
+	for star in [2, 3, 4, 5]:
+		var dn := Gates.need("drone", star, DroneData.body_element("scout"))
+		print("   step %d: %s coins + %s, pilot Lv.%d" % [star, _n(dn.coins), _short(dn.mats), Gates.door(star)])
+	for id in DroneData.BODIES:
+		if DroneData.is_bought(id):
+			print("   body %-10s %s | or %d crystals" % [String(DroneData.BODIES[id].name), DroneData.cost_text(id), DroneData.crystal_price(id)])
+	print("-- POWER: %d at most, +1 every %d minutes (empty to full in %.0f hours, %d a day); a stage %d, Elite %d, a Patrol collect %d; stages 1-%d free; %d power for %d crystals" % [
+		Energy.MAX, int(Energy.REGEN_S / 60.0), Energy.MAX * Energy.REGEN_S / 3600.0, int(86400.0 / Energy.REGEN_S), Energy.STAGE_COST, Energy.ELITE_COST, Energy.PATROL_COST, Energy.FREE_STAGES, Energy.REFILL, Energy.REFILL_PRICE])
+
+# ------------------------------------------------------------------ C: crystals
+func _chest_ev(tier: String, n: int) -> Dictionary:
+	var s := {"crystals": 2000000000, "selected_stage": 1}
+	var sum := {}
+	for i in n:
+		var r: Dictionary = STORE.chest_open_in(s, tier, "crystals", rng)
+		for k in r:
+			if typeof(r[k]) == TYPE_INT or typeof(r[k]) == TYPE_FLOAT:
+				sum[k] = float(sum.get(k, 0.0)) + float(r[k]) / n
+	return sum
+
+func _section_crystals() -> void:
+	print("\n==== C. CRYSTALS")
+	var ev := {}
+	for t in STORE.CHEST_ORDER:
+		ev[t] = _chest_ev(String(t), 4000)
+		print("   one %s open pays on average (pity counted): %s   [crystal price %d%s]" % [String(STORE.KEY_CHESTS[t].name), _short(ev[t]), int(STORE.KEY_CHESTS[t].crystals), ", one free open a day" if bool(STORE.KEY_CHESTS[t].free) else ""])
+	var daily := {}
+	var q := 0.0
+	for m in Progress.DAILY_POOL:
+		q += float(Dictionary(m.reward).get("crystals", 0)) * Progress.DAILY_COUNT / Progress.DAILY_POOL.size()
+	daily["daily quests (all five done)"] = q + float(Progress.DAILY_ALL_BONUS.crystals)
+	daily["Daily Challenge (after stage %d)" % Promotion.DAILY_FROM] = float(Promotion.daily_reward({"stage_unlocked": 20}).crystals) + float(ev["u"].get("crystals", 0.0))
+	var att := 0.0
+	for a in Progress.ATTEND:
+		att += float(a.get("crystals", 0)) / Progress.ATTEND.size()
+	daily["attendance calendar"] = att
+	var sp := 0.0
+	for i in Spin.SEGMENTS.size():
+		var rw: Dictionary = Spin.SEGMENTS[i].reward
+		sp += Spin.chance(i) * (float(rw.get("crystals", 0)) + float(rw.get("key_u", 0)) * float(ev["u"].get("crystals", 0.0)) + float(rw.get("key_e", 0)) * float(ev["e"].get("crystals", 0.0)))
+	daily["free spin (after stage %d)" % Spin.SPIN_FROM] = sp
+	daily["free Uncommon chest"] = float(ev["u"].get("crystals", 0.0))
+	daily["free Epic chest"] = float(ev["e"].get("crystals", 0.0))
+	daily["Daily Pack key + Weekly Pack Epic key + Monthly Pack"] = float(ev["u"].get("crystals", 0.0)) + float(ev["e"].get("crystals", 0.0)) / 7.0 + float(STORE.PACKS_FREE[2].free.get("crystals", 0)) / 30.0
+	daily["welcome-back gift (a day away)"] = float(Welcome.GIFT_DAY.crystals)
+	var tr := 0.0
+	for t in Events.TRACK:
+		tr += float(Dictionary(t.reward).get("crystals", 0)) + float(Dictionary(t.reward).get("key_e", 0)) * float(ev["e"].get("crystals", 0.0)) + float(Dictionary(t.reward).get("key_u", 0)) * float(ev["u"].get("crystals", 0.0))
+	var shop_c := 0.0
+	for it in Events.SHOP:
+		if Dictionary(it.give).has("crystals"):
+			shop_c += float(it.give.crystals) * int(it.limit)
+	daily["weekly event, whole track (%d points = about %d wins a week) + its store" % [int(Events.TRACK[-1].points), int(ceil(float(Events.TRACK[-1].points) / 25.0))]] = (tr + shop_c) / 7.0
+	var se := 0.0
+	for t in range(1, Season.TIERS + 1):
+		se += float(Season.reward(t, false).get("crystals", 0))
+	daily["Season free track (all %d tiers = %d season XP in 30 days)" % [Season.TIERS, Season.TIERS * Season.TIER_XP]] = se / 30.0
+	var sum := 0.0
+	print("-- COMING IN EVERY DAY (average crystals a day; keys counted as the crystals their chest pays)")
+	for k in daily:
+		sum += float(daily[k])
+		print("   %5.1f  %s" % [float(daily[k]), k])
+	print("   %5.1f  A DAY, everything claimed (%.1f without the weekly event)" % [sum, sum - (tr + shop_c) / 7.0])
+	print("-- ONE TIME")
+	var once := {}
+	var c := 0
+	for m in Progress.CAREER:
+		c += int(Dictionary(m.reward).get("crystals", 0))
+	once["career quests"] = c
+	c = 0
+	for r in Progress.TROPHY_REWARD:
+		c += int(r.crystals)
+	once["trophies (%d x three tiers; gold tiers are months away)" % Progress.TROPHIES.size()] = c * Progress.TROPHIES.size()
+	c = 0
+	for x in Codex.CRYSTALS:
+		c += int(x)
+	once["collection book (%d pages)" % Codex.CATS.size()] = c * Codex.CATS.size()
+	c = 0
+	for a in StageData.AREAS.size():
+		for k in 3:
+			c += int(Campaign.chest_reward(a, k).crystals)
+	once["campaign star chests (the third of a planet needs all 30 stars)"] = c
+	c = 0
+	for s in range(Bounties.BOUNTY_FROM, StageData.MAX_STAGE + 1):
+		c += int(Bounties.reward(s).crystals)
+	once["stage bounties (55 of them)"] = c
+	c = 0
+	for n in range(2, BossRush.MAX_BOSSES + 1):
+		c += 15 * n
+	once["Boss Rush, first win of each length"] = c
+	once["element trials, last step x %d elements" % Heroes.ELEMENTS.size()] = Promotion.ETRIAL_CRYSTALS_LAST * Heroes.ELEMENTS.size()
+	c = 0
+	for code in STORE.CODES:
+		c += int(Dictionary(STORE.CODES[code]).get("crystals", 0))
+	once["redeem codes in store.gd CODES (%s)" % ", ".join(STORE.CODES.keys())] = c
+	var osum := 0
+	for k in once:
+		osum += int(once[k])
+		print("   %5d  %s" % [int(once[k]), k])
+	print("   %5d  in all" % osum)
+	print("-- REPEATABLE WITHOUT A DAILY LIMIT")
+	for p in [0, 2, 5]:
+		var run := {"planet": p, "cleared": Runs.STEPS, "won": true}
+		var rr := Runs.reward(run)
+		print("   a WON Expedition on planet %d (one start = %d power for all %d stops): %s  -> about %.0f crystals with its keys opened" % [p + 1, Energy.STAGE_COST, Runs.STEPS, _short(rr),
+			float(rr.get("crystals", 0)) + float(rr.get("key_e", 0)) * float(ev["e"].get("crystals", 0.0)) + float(rr.get("key_u", 0)) * float(ev["u"].get("crystals", 0.0))])
+	var m5 := _meas(5)
+	var per_h := 3600.0 / (float(m5.s) + MENU_S)
+	print("   stage 5 again and again (0 power, %.0f s a win): every win an Uncommon key, an essence, 2 shards, a cell and sure salvage -> %.0f wins an hour = %.0f keys = %.0f crystals an hour as Uncommon chests, %.0f an hour if three keys are crafted into an Epic key (500 coins); plus about %s coins an hour" % [
+		float(m5.s), per_h, per_h, per_h * float(ev["u"].get("crystals", 0.0)), per_h / 3.0 * float(ev["e"].get("crystals", 0.0)), _n(per_h * (float(m5.coins) + float(ev["u"].get("coins", 0.0))))])
+	print("   an Elite boss stage (8 power): an Epic key every win = %.0f crystals" % float(ev["e"].get("crystals", 0.0)))
+	for s in [30, 60]:
+		var mb := _meas(s)
+		var kept: float = (float(mb.coins) - _salvage_ev(s, false)) * 0.8   # four fifths of the stage fought, no salvage (that needs a win)
+		var tries: float = 3600.0 / (float(mb.s) * 0.8 + MENU_S + 20.0)
+		print("   a stage %d bounty LOST on purpose near the end (battle _end_run gives the %d power back; the coins, parts and XP picked up stay): about %s coins a try, %.0f tries an hour = %s coins an hour for 0 power" % [
+			s, Energy.cost(false, s), _n(kept), tries, _n(kept * tries)])
+	print("-- PRICED IN CRYSTALS (days of play at %.0f a day, a regular player without the event; and at %.0f)" % [sum - (tr + shop_c) / 7.0, sum])
+	var prices := {}
+	for id in Heroes.ORDER:
+		if Heroes.crystal_price(id) > 0:
+			prices["hero %s%s" % [String(Heroes.ROSTER[id].name), " (crystals only)" if Heroes.premium(id) else ""]] = Heroes.crystal_price(id)
+	prices["Season premium track (pays back %d crystals over its 30 tiers)" % _season_prem_crystals()] = Season.PREMIUM_COST
+	for t in STORE.CHEST_ORDER:
+		prices["%s, one open" % String(STORE.KEY_CHESTS[t].name)] = int(STORE.KEY_CHESTS[t].crystals)
+	for o in STORE.OFFERS:
+		prices["Store: %s (%s)" % [String(o.name), String(o.text)]] = int(o.price)
+	prices["an extra spin (%d a day)" % Spin.EXTRA_MAX] = Spin.EXTRA_COST
+	prices["%d power" % Energy.REFILL] = Energy.REFILL_PRICE
+	prices["rushing a 12-hour research level"] = int(ceil(float(Research.TIME_S[-1]) / 60.0 / Research.RUSH_MIN))
+	for id in DroneData.BODIES:
+		if DroneData.is_bought(id):
+			prices["drone body %s" % String(DroneData.BODIES[id].name)] = DroneData.crystal_price(id)
+	c = 0
+	for k in range(1, StageData.MAX_STAGE / StageOffers.EVERY + 1):
+		c += int(StageOffers.offer(k * StageOffers.EVERY).cost)
+	prices["all 12 stage offers (stage 5: %d ... stage 60: %d)" % [int(StageOffers.offer(5).cost), int(StageOffers.offer(60).cost)]] = c
+	for p in Deals.POOL:
+		if String(p.cur) == "crystals":
+			prices["daily deal: %s" % String(p.name)] = int(p.cost)
+	prices["one missing essence in an upgrade"] = int(Materials.KINDS["ess_ion"].crystals)
+	prices["one missing Prime Coil"] = int(Materials.KINDS["coil"].crystals)
+	var base_rate := sum - (tr + shop_c) / 7.0
+	for k in prices:
+		print("   %5d crystals = %5.1f days / %5.1f days   %s" % [int(prices[k]), float(prices[k]) / base_rate, float(prices[k]) / sum, k])
+	print("-- REAL MONEY (store.gd PACKS: shown on the Store page today with a price, a tap says 'Opens with the Google Play release')")
+	for p in STORE.PACKS:
+		print("   %-16s %-28s %s" % [String(p[0]), String(p[1]), String(p[2])])
+	for p in STORE.PACKS_FREE:
+		print("   %s: the free part is real; its PAID part ('%s') is a 'SOON' tile / line" % [String(p.name), String(p.paid)])
+
+func _season_prem_crystals() -> int:
+	var n := 0
+	for t in range(1, Season.TIERS + 1):
+		n += int(Season.reward(t, true).get("crystals", 0))
+	return n
+
+# ------------------------------------------------------------------ D: materials, needs against sources
+func _section_materials() -> void:
+	print("\n==== D. EVERY PART AND MATERIAL: where it comes from (a need with no source is a soft lock)")
+	var weak := {}
+	for f in Heroes.FAMILIES:
+		weak[Materials.essence_of(String(f.weak))] = true
+	for k in Parts.all_order():
+		var src: Array = []
+		var first_n := 0
+		var first_e := 0
+		var rate_n := 0.0
+		for s in range(1, StageData.MAX_STAGE + 1):
+			var dn := _mc_drop(s, false, 120)
+			if float(dn.get(k, 0.0)) > 0.0 and first_n == 0:
+				first_n = s
+				rate_n = float(dn[k])
+			if first_e == 0 and float(_mc_drop(s, true, 60).get(k, 0.0)) > 0.0:
+				first_e = s
+		if Parts.KINDS.has(k):
+			src.append("bugs and stage clears (see table A)")
+		if first_n > 0:
+			src.append("stage wins from stage %d (%.2f a win there)" % [first_n, rate_n])
+		if first_e > 0:
+			src.append("Elite wins from stage %d" % first_e)
+		for s in range(1, StageData.MAX_STAGE + 1):
+			if float(Patrol.per_wave(s).get(k, 0.0)) > 0.0:
+				src.append("Patrol from stage %d (%.2f an hour at full speed)" % [s, float(Patrol.per_wave(s)[k]) * Patrol.WAVES_PER_HOUR])
+				break
+		for rc in Materials.RECIPES:
+			if Materials.makes(rc, String(k).trim_prefix("ess_")).has(k):
+				src.append("CRAFT: %s + %d coins" % [_short(rc.needs), int(rc.coins)])
+		for src_k in Parts.MERGE:
+			if String(Parts.MERGE[src_k]) == k:
+				src.append("MERGE: %d %s" % [Parts.MERGE_COST, String(src_k)])
+		for s in range(Bounties.BOUNTY_FROM, StageData.MAX_STAGE + 1):
+			if Bounties.reward(s).has(k):
+				src.append("bounties from stage %d" % s)
+				break
+		if String(k).begins_with("ess_"):
+			var el := String(k).trim_prefix("ess_")
+			src.append("the %s trial ladder: 2 a step, 5 steps, once, needs a %s hero (%s)" % [Heroes.element_name(el), Heroes.element_name(el), Promotion.etrial_hero(el)])
+			if weak.has(k):
+				src.append("chests / Store / Monthly Pack 'essence' while a planet weak to it is selected")
+			else:
+				src.append("NOT in any chest, pack or Store essence (those follow the selected planet's weakness, and no planet is weak to %s)" % Heroes.element_name(el))
+		var who: Array = []
+		for id in Heroes.ORDER:
+			if Materials.essence_of(Heroes.element_of(id)) == k:
+				who.append("%s's steps" % String(Heroes.ROSTER[id].name))
+			if Heroes.parts_needed(id).has(k):
+				who.append("unlocking %s (%d)" % [String(Heroes.ROSTER[id].name), int(Heroes.parts_needed(id)[k])])
+		for id in DroneData.BODIES:
+			if Materials.essence_of(DroneData.body_element(id)) == k:
+				who.append("the %s drone's steps" % String(DroneData.BODIES[id].name))
+		var tn := 0
+		for n in range(1, Talents.SIZE + 1):
+			tn += int(Talents.cost(n).mats.get(k, 0))
+		if tn > 0:
+			who.append("talent map (%d in all)" % tn)
+		if Materials.weapon_need(29, "ion").has(k) or Parts.need(29).has(k):
+			who.append("weapon levels")
+		if Materials.drone_need(19).has(k):
+			who.append("drone levels")
+		if Parts.need(9).has(k):
+			who.append("base levels")
+		print("   %-14s needed by: %s\n                  sources: %s" % [Parts.kind(k).name, ", ".join(who) if not who.is_empty() else "(chest keys)" if String(k).begins_with("key") else "NOTHING", "; ".join(src) if not src.is_empty() else "NONE"])
+	print("   hero shards: boss stages (2 on a 5th, 3 on a 10th) and every Elite win (+1) pay shards of the hero that PLANET is weak to:")
+	var per := {}
+	for a in StageData.AREAS.size():
+		var hid := Heroes.hero_for_planet(a * 10 + 1)
+		per[hid] = Array(per.get(hid, [])) + [String(StageData.AREAS[a].name)]
+	for id in Heroes.ORDER:
+		var ct := 0
+		for kk in Contracts.KINDS:
+			for x in Contracts.KINDS[kk].shards:
+				ct += int(x)
+		var tt := 0
+		for x in Promotion.ETRIAL_SHARDS:
+			tt += int(x)
+		print("      %-10s planets: %-28s | contracts %d + his trial ladder %d, once | needs %d to the top step" % [String(Heroes.ROSTER[id].name), ", ".join(per.get(id, ["NONE"])), ct, tt, _shards_to_top(id)])
+	print("      for the hero on duty: event store %d a week, daily deal 12 for 90 crystals (some days), stage offers, Season premium" % (10 * 3))
+
+static func _shards_to_top(id: String) -> int:
+	var n := 0
+	for star in range(Heroes.grade(id) + 1, Gates.MAX_STAR + 1):
+		n += int(Gates.need("hero", star, "ion").shards)
+	return n
+
+# ------------------------------------------------------------------ E: the test players
+func _out() -> void:
+	Progress.write(sv)
+
+func _shift(seconds: float) -> void:   # time passes: every time stamp in the save moves back
+	if seconds <= 0.0:
+		return
+	if sv.has("energy_t"):
+		sv["energy_t"] = float(sv.energy_t) - seconds
+	if sv.get("patrol") is Dictionary and sv.patrol.has("since"):
+		sv.patrol["since"] = float(sv.patrol.since) - seconds
+	if sv.get("store_free") is Dictionary:
+		for k in sv.store_free:
+			sv.store_free[k] = int(sv.store_free[k]) - int(seconds)
+	if sv.get("research") is Dictionary and sv.research.has("done_at"):
+		sv.research["done_at"] = int(sv.research.done_at) - int(seconds)
+
+func _new_day() -> void:   # midnight: every day-numbered counter in the save moves back one day
+	for key in ["spin", "deals", "patrol"]:
+		if sv.get(key) is Dictionary and sv[key].has("day"):
+			sv[key]["day"] = int(sv[key].day) - 1
+	if sv.get("attend") is Dictionary:
+		sv.attend["last"] = int(sv.attend.get("last", -1)) - 1
+	if sv.has("daily_day"):
+		sv["daily_day"] = int(sv.daily_day) - 1
+	if day_n % 7 == 1 and day_n > 1:
+		for key in ["event", "event_shop"]:
+			if sv.get(key) is Dictionary:
+				sv[key]["week"] = int(sv[key].get("week", 0)) - 1
+	if day_n % 30 == 1 and day_n > 1 and sv.get("season") is Dictionary:
+		sv.season["n"] = int(sv.season.get("n", 0)) - 1
+
+func _bump(key: String, n: int = 1) -> void:
+	var s: Dictionary = sv.get("stats", {})
+	s[key] = float(s.get(key, 0.0)) + n
+	sv["stats"] = s
+
+func _add_frac(k: String, v: float) -> void:
+	frac[k] = float(frac.get(k, 0.0)) + v
+	var whole := int(floor(float(frac[k])))
+	if whole > 0:
+		frac[k] = float(frac[k]) - whole
+		Parts.add(sv, k, whole)
+
+func _grant(tag: String, reward: Dictionary) -> void:
+	_got_crystals[tag] = int(_got_crystals.get(tag, 0)) + int(reward.get("crystals", 0))
+	Progress.grant(sv, reward)
+
+func _hid() -> String:
+	return Heroes.selected(Heroes.read(sv))
+
+func _wkey() -> String:
+	var hid := _hid()
+	return Arsenal.key(hid, Arsenal.equipped(Arsenal.read(sv), hid))
+
+# THE KIT NUMBER: the hero's damage as the game works it out (level, step, weapon level, talents,
+# rank) with the Armory, the Ammunition research and the weapon's mastery on top
+func _kit() -> float:
+	var st := Heroes.stats(sv)
+	return float(st.damage) * (1.0 + float(Base.stats(sv).damage)) * (1.0 + float(Research.bonus(sv).damage)) * (1.0 + float(Mastery.bonus(sv, _wkey()).atk))
+
+func _base_avg() -> float:
+	var b := Base.read(sv)
+	var n := 0
+	var t := 0.0
+	for i in Base.SLOTS:
+		if Base.slot_open(i, int(sv.get("stage_unlocked", 1))):
+			n += 1
+			t += Base.level(b, String(b.slots[i])) if String(b.slots[i]) != "" else 0.0
+	return t / maxf(n, 1.0)
+
+func _can_win(stage: int, k: float = 1.0) -> bool:
+	return _kit() >= _lin(D_REQ, stage) * k and _base_avg() >= _lin(B_REQ, stage) - 0.01
+
+func _kills_by(stage: int, kills: float) -> Dictionary:
+	var by := {}
+	var total := 0.0
+	for wave in StageData.waves(stage):
+		for spec in wave:
+			by[spec[0]] = float(by.get(spec[0], 0.0)) + float(spec[1])
+			total += float(spec[1])
+	for k in by:
+		by[k] = roundf(float(by[k]) / maxf(total, 1.0) * kills)
+	return by
+
+# the bookkeeping every fight does (battle _end_run): mastery, contracts, season, the lifetime stats
+func _after(stage: int, m: Dictionary, share: float, coins: int, special: bool, counts_boss: bool) -> void:
+	var kills := float(m.kills) * share
+	Mastery.add_kills(sv, _wkey(), int(kills))
+	if Contracts.open(sv):
+		Contracts.add(sv, _hid(), true, int(kills), int(float(m.s) / Heroes.ABILITY_CD) if int(sv.get("stage_unlocked", 1)) > 2 else 0)
+	if Season.open(sv):
+		Season.add_xp(sv, Season.XP_WIN + (Season.XP_SPECIAL if special else 0))
+	_out()
+	Progress.record_run({"kills": int(kills), "kills_by_type": _kills_by(stage, kills), "won": true, "stage": stage, "boss": StageData.boss_kind(stage) if counts_boss else "",
+		"perfect": counts_boss and (stage <= 9 or _kit() >= 2.0 * _lin(D_REQ, stage)), "gems": int(kills * 0.9), "cards": int(m.picks), "seconds": float(m.s), "coins": coins})
+	sv = Progress.read()
+
+func _coin_k() -> float:
+	return float(Heroes.stats(sv).coins) * (1.0 + float(Base.stats(sv).coins)) * (1.0 + float(Research.bonus(sv).coins))
+
+func _win_stage(stage: int) -> float:
+	var first := stage >= int(sv.get("stage_unlocked", 1))
+	var m := _meas(stage)
+	var coins := int(float(m.coins) * _coin_k())
+	sv["coins"] = int(sv.get("coins", 0)) + coins
+	for k in ["alloy", "cell", "core"]:
+		_add_frac(k, float(m[k]))
+	var drop := Materials.stage_drop(stage, false, rng)
+	for k in drop:
+		Materials.add(sv, String(k), int(drop[k]))
+	if StageData.boss_kind(stage) != "":
+		var h := Heroes.read(sv)
+		Heroes.add_shards(h, Heroes.hero_for_planet(stage), 3 if StageData.boss_kind(stage) == "boss" else 2)
+		sv["hero"] = Heroes.write(h)
+	sv["pilot_xp"] = int(sv.get("pilot_xp", 0)) + int(m.xp) - (0 if first else Turrets.first_clear_bonus(stage))
+	var perfect := stage <= 9 or _kit() >= 2.0 * _lin(D_REQ, stage)
+	var stars: Dictionary = sv.get("stars", {})
+	stars[str(stage)] = maxi(int(stars.get(str(stage), 0)), 3 if perfect else 2)
+	sv["stars"] = stars
+	if first:
+		sv["stage_unlocked"] = stage + 1
+		sv["selected_stage"] = mini(stage + 1, StageData.MAX_STAGE)
+		if stage == 30 or stage == 60 or stage == 10 or stage == 20:
+			notes.append("day %d: stage %d cleared" % [day_n, stage])
+	_after(stage, m, 1.0, coins, false, true)
+	return float(m.s)
+
+# a fight in a special mode on `stage`: the bugs' coins only (no salvage, no drops), fewer bugs (no crowd)
+func _win_special(stage: int, seconds: float) -> float:
+	var m := _meas(stage)
+	var coins := int(float(m.coins) * 0.6 * _coin_k())
+	sv["coins"] = int(sv.get("coins", 0)) + coins
+	_add_frac("alloy", float(m.alloy) * 0.5)
+	sv["pilot_xp"] = int(sv.get("pilot_xp", 0)) + int((float(m.xp) - Turrets.first_clear_bonus(stage)) * 0.6)
+	m["s"] = seconds if seconds > 0.0 else float(m.s)
+	_after(stage, m, 0.6, coins, true, false)
+	return float(m.s)
+
+func _obtain(k: String, n: int) -> bool:   # make sure the save holds n of k: merge and craft with the game's own functions
+	if _nocraft:
+		return int(Parts.read(sv).get(k, 0)) >= n
+	var guard := 0
+	while int(Parts.read(sv).get(k, 0)) < n and guard < 400:
+		guard += 1
+		var made := false
+		for src in Parts.MERGE:
+			if String(Parts.MERGE[src]) == k and _obtain(String(src), Parts.MERGE_COST) and Parts.merge(sv, String(src), 1) > 0:
+				_bump("merges")
+				made = true
+		if not made:
+			for rc in Materials.RECIPES:
+				var el := k.trim_prefix("ess_")
+				if not Materials.makes(rc, el).has(k) or int(sv.get("coins", 0)) < int(rc.coins):
+					continue
+				var ok := true
+				var keys: Array = Dictionary(rc.needs).keys()
+				keys.sort_custom(func(x, y): return _rank(String(x)) > _rank(String(y)))
+				for nk in keys:
+					if not _obtain(String(nk), int(rc.needs[nk])):
+						ok = false
+						break
+				if ok and Materials.craft(sv, rc, el) == "":
+					_spent["crafting"] = int(_spent.get("crafting", 0)) + int(rc.coins)
+					_bump("merges")
+					made = true
+					break
+		if not made:
+			return false
+	return int(Parts.read(sv).get(k, 0)) >= n
+
+static func _rank(k: String) -> int:
+	return 3 if Materials.is_material(k) else Parts.ORDER.find(k)
+
+func _obtain_all(need: Dictionary) -> bool:
+	var keys: Array = need.keys()
+	keys.sort_custom(func(x, y): return _rank(String(x)) > _rank(String(y)))
+	for k in keys:
+		if not _obtain(String(k), int(need[k])):
+			return false
+	return true
+
+func _pay_note(tag: String, coins: int) -> void:
+	_spent[tag] = int(_spent.get(tag, 0)) + coins
+
+# THE SENSIBLE PLAYER (what the Home goal line and the upgrade buttons push): an Ascend the moment
+# it can be paid, a new building when a slot is free, otherwise always the cheapest next step
+func _spend() -> void:
+	var guard := 0
+	while guard < 500:
+		guard += 1
+		var h := Heroes.read(sv)
+		var hid := Heroes.selected(h)
+		var el := Heroes.element_of(hid)
+		var coins := int(sv.get("coins", 0))
+		if Heroes.level(h, hid) >= Heroes.level_cap(h, hid) and Heroes.tier(h, hid) < Gates.MAX_STAR:
+			var nd := Heroes.star_need(h, hid)
+			if Gates.door_open(sv, Heroes.tier(h, hid) + 1) and coins >= int(nd.coins):
+				if Heroes.shards(h, hid) < int(nd.shards) and Events.open(sv) and Events.shop_why_not(sv, "shards") == "":
+					Events.shop_buy(sv, "shards")
+					continue
+				if Heroes.shards(h, hid) >= int(nd.shards):
+					_obtain_all(nd.mats)
+				h = Heroes.read(sv)
+				if Heroes.can_evolve(h, hid, sv) and Heroes.evolve(h, hid, sv):
+					sv["hero"] = Heroes.write(h)
+					_pay_note("ascend", int(nd.coins))
+					notes.append("day %d: %s is %s (stage %d)" % [day_n, String(Heroes.ROSTER[hid].name), Gates.step_name(Heroes.tier(h, hid)), int(sv.get("stage_unlocked", 1)) - 1])
+					continue
+		var b := Base.read(sv)
+		var built := false
+		for i in Base.SLOTS:
+			if not Base.slot_open(i, int(sv.get("stage_unlocked", 1))) or String(b.slots[i]) != "":
+				continue
+			for id in BASE_WANT:
+				if Base.owned(b, id) or not Base.can_build(sv, id):
+					continue
+				if Base.build(sv, b, id) == "":
+					Base.place(b, i, id)
+					sv["base"] = Base.write(b)
+					_pay_note("base", Base.build_cost(id))
+					_bump("turret_upgrades")
+					built = true
+				break
+			break
+		if built:
+			continue
+		var opts: Array = []
+		if Heroes.level(h, hid) < Heroes.level_cap(h, hid):
+			opts.append({"c": Heroes.level_cost(Heroes.level(h, hid)), "k": "hero"})
+		var a := Arsenal.read(sv)
+		var cls := Arsenal.equipped(a, hid)
+		var wl := Arsenal.level(a, hid, cls)
+		if wl < mini(Arsenal.cap(sv, hid), GearData.MAX_LEVEL):
+			opts.append({"c": GearData.upgrade_cost(wl), "k": "weapon"})
+		for i in Base.SLOTS:
+			var id := String(b.slots[i])
+			if id != "" and Base.level(b, id) < Base.MAX_LEVEL:
+				opts.append({"c": Base.level_cost(Base.level(b, id)), "k": "blevel", "id": id})
+		if Talents.next(sv) <= Talents.SIZE and Turrets.pilot_level(int(sv.get("pilot_xp", 0))) >= Talents.door(Talents.next(sv)):
+			opts.append({"c": int(Talents.cost(Talents.next(sv)).coins), "k": "talent"})
+		if Research.idle(sv):
+			var rr := Research.read(sv)
+			for id in Research.ORDER:
+				if Research.level(rr, String(id)) < Research.MAX_LEVEL:
+					opts.append({"c": Research.cost(Research.level(rr, String(id))), "k": "research", "id": String(id)})
+		var ms := Mastery.next_step(sv, _wkey())
+		if not ms.is_empty() and Mastery.kills(sv, _wkey()) >= int(ms.kills):
+			opts.append({"c": int(ms.cost), "k": "mastery"})
+		opts.sort_custom(func(x, y): return int(x.c) < int(y.c))
+		var bought := false
+		for o in opts:
+			if coins < int(o.c):
+				break
+			match String(o.k):
+				"hero":
+					if Heroes.level_up(sv, h, hid):
+						sv["hero"] = Heroes.write(h)
+						_bump("upgrades")
+						bought = true
+				"weapon":
+					var need := Parts.need(wl)
+					need.merge(Materials.weapon_need(wl, el))
+					if _obtain_all(need) and Parts.pay(sv, int(o.c), need, false) == "":
+						a = Arsenal.read(sv)
+						a[hid].levels[cls] = wl + 1
+						Arsenal.write(sv, a)
+						_bump("upgrades")
+						bought = true
+				"blevel":
+					if _obtain_all(Base.level_parts(Base.level(b, String(o.id)))) and Base.level_up(sv, b, String(o.id)) == "":
+						sv["base"] = Base.write(b)
+						_bump("turret_upgrades")
+						bought = true
+				"talent":
+					if _obtain_all(Talents.cost(Talents.next(sv)).mats) and Talents.buy(sv) == "":
+						bought = true
+				"research":
+					bought = Research.start(sv, String(o.id)) == ""
+				"mastery":
+					bought = Mastery.buy(sv, _wkey())
+			if bought:
+				_pay_note(String(o.k), int(o.c))
+				break
+		if not bought:
+			break
+
+func _free_things(away_s: float) -> void:
+	if _bare:
+		_claims()
+		return
+	var gift := Welcome.gift_for(int(away_s)) if int(sv.get("stage_unlocked", 1)) > 3 else {}
+	if not gift.is_empty():
+		_grant("welcome back", gift)
+	var att := Progress.claim_attend(sv)
+	_got_crystals["attendance"] = int(_got_crystals.get("attendance", 0)) + int(att.get("crystals", 0))
+	for t in ["u", "e"]:
+		if STORE.free_left_s(sv, "chest_" + t, STORE.DAY_S) == 0:
+			var r: Dictionary = STORE.chest_open_in(sv, t, "free", rng)
+			_got_crystals["chests"] = int(_got_crystals.get("chests", 0)) + int(r.get("crystals", 0))
+	for p in STORE.PACKS_FREE:
+		if STORE.free_left_s(sv, "pack_" + String(p.id), int(p.every)) == 0:
+			var c0 := int(sv.get("crystals", 0))
+			STORE.claim_pack_in(sv, p)
+			_got_crystals["packs"] = int(_got_crystals.get("packs", 0)) + int(sv.get("crystals", 0)) - c0
+	if Spin.free_ready(sv):
+		var c1 := int(sv.get("crystals", 0))
+		Spin.spin(sv, rng)
+		_got_crystals["spin"] = int(_got_crystals.get("spin", 0)) + int(sv.get("crystals", 0)) - c1
+	_open_keys()
+	if Unlocks.open(sv, "patrol"):
+		var p := Patrol.tick(sv)
+		if float(p.stored_s) >= Patrol.DOT_S and Patrol.collects_left(p) > 0 and Energy.try_spend(sv, Energy.PATROL_COST):
+			Patrol.claim(sv)
+	if Research.ready(sv):
+		Research.collect(sv)
+	_claims()
+
+func _open_keys() -> void:
+	for t in ["u", "e"]:
+		var key := String(STORE.KEY_CHESTS[t].key)
+		var guard := 0
+		while int(Materials.read(sv).get(key, 0)) > 0 and guard < 200:
+			guard += 1
+			var r: Dictionary = STORE.chest_open_in(sv, t, "key", rng)
+			_got_crystals["chests"] = int(_got_crystals.get("chests", 0)) + int(r.get("crystals", 0))
+
+func _claims() -> void:
+	if Research.ready(sv):
+		Research.collect(sv)
+	if Season.claimable(sv):
+		for r in Season.claim_all(sv):
+			_got_crystals["season"] = int(_got_crystals.get("season", 0)) + int(Dictionary(r).get("crystals", 0))
+	for a in StageData.AREAS.size():
+		while Campaign.chest_ready(sv, a):
+			_got_crystals["star chests"] = int(_got_crystals.get("star chests", 0)) + int(Campaign.claim(sv, a).get("crystals", 0))
+	if Events.open(sv):
+		while Events.claimable(sv):
+			_got_crystals["event"] = int(_got_crystals.get("event", 0)) + int(Events.claim_next(sv).get("crystals", 0))
+		while Events.shop_why_not(sv, "crystals") == "":
+			Events.shop_buy(sv, "crystals")
+			_got_crystals["event"] = int(_got_crystals.get("event", 0)) + 40
+	var hid := _hid()
+	var again := true
+	while again and Contracts.open(sv):
+		again = false
+		for c in Contracts.list(sv, hid):
+			if c.done:
+				Contracts.claim(sv, hid, String(c.kind))
+				again = true
+	for m in Progress.career(sv):
+		if m.done and not m.claimed:
+			_out()
+			var c0 := int(sv.get("crystals", 0))
+			sv = Progress.claim_career(String(m.def.id))
+			_got_crystals["career"] = int(_got_crystals.get("career", 0)) + int(sv.get("crystals", 0)) - c0
+	for t in Progress.trophies(sv):
+		if int(t.claimed) < int(t.reached):
+			_out()
+			var c1 := int(sv.get("crystals", 0))
+			sv = Progress.claim_trophy(String(t.def.id))
+			_got_crystals["trophies"] = int(_got_crystals.get("trophies", 0)) + int(sv.get("crystals", 0)) - c1
+	if Unlocks.open(sv, "repeat"):
+		var guard := 0
+		var more := true
+		while more and guard < 60:
+			guard += 1
+			more = false
+			for m in Progress.repeat(sv):
+				if m.done:
+					_out()
+					var c2 := int(sv.get("crystals", 0))
+					sv = Progress.claim_repeat(String(m.def.id))
+					_got_crystals["repeat quests"] = int(_got_crystals.get("repeat quests", 0)) + int(sv.get("crystals", 0)) - c2
+					more = true
+					break
+	_open_keys()
+
+func _waiting() -> String:
+	var next := int(sv.get("stage_unlocked", 1))
+	if next > StageData.MAX_STAGE:
+		return "nothing: the campaign is finished"
+	if _can_win(next):
+		return "time or power (the next stage is within reach)"
+	var h := Heroes.read(sv)
+	var hid := Heroes.selected(h)
+	var why := ""
+	if Heroes.level(h, hid) >= Heroes.level_cap(h, hid):
+		why = "ASCEND: " + Heroes.why_not_evolve(h, hid, sv)
+	else:
+		why = "coins for levels"
+	if _base_avg() < _lin(B_REQ, next) - 0.01:
+		why += " + base levels"
+	return "stage %d needs kit %.2f, has %.2f: %s" % [next, _lin(D_REQ, next), _kit(), why]
+
+func _simulate(pf: Dictionary) -> void:
+	var days := int(OS.get_environment("ECON_DAYS")) if OS.get_environment("ECON_DAYS") != "" else 30
+	var max_days := int(OS.get_environment("ECON_MAX")) if OS.get_environment("ECON_MAX") != "" else 240
+	var now := Time.get_unix_time_from_system()
+	sv = {"coins": 0, "crystals": 0, "stage_unlocked": 1, "selected_stage": 1, "pilot_xp": 0, "energy": Energy.MAX, "energy_t": now, "seen_new": []}
+	frac = {}
+	notes = []
+	_spent = {}
+	_got_crystals = {}
+	_bare = bool(pf.get("bare", false))
+	_nocraft = bool(pf.get("nocraft", false))
+	var dq := RandomNumberGenerator.new()
+	var fights_total := 0
+	var dry_first := -1
+	var first_session_dry := false
+	var stage30 := -1
+	var stage60 := -1
+	print("\n==== E. TEST PLAYER  %s" % String(pf.name))
+	print("day | stage hero                 wpn  base levels        pilot |   coins crystals | fights power left | crystals in today | waiting on")
+	day_n = 0
+	while day_n < max_days:
+		day_n += 1
+		if day_n > 1:
+			_new_day()
+		# today's five daily quests: the game's own pick (five out of the pool, without repeats), rolled per test day
+		dq.seed = day_n * 7919
+		var pool: Array = Progress.DAILY_POOL.duplicate()
+		var five: Array = []
+		while five.size() < Progress.DAILY_COUNT and not pool.is_empty():
+			five.append(pool.pop_at(dq.randi() % pool.size()))
+		var base_stat := {}
+		for m in Progress.DAILY_POOL:
+			base_stat[m.stat] = Progress.stat(sv, String(m.stat))
+		var c_day0 := int(sv.get("crystals", 0))
+		var fights := 0
+		var events_left := int(pf.events)
+		var ran_dry := false
+		for si in int(pf.sessions):
+			var gap := 86400.0 / float(pf.sessions)
+			var budget := float(pf.minutes) * 60.0
+			var played := 0.0
+			_shift(gap if day_n > 1 or si > 0 else 0.0)
+			_free_things(gap - float(pf.minutes) * 60.0 if day_n > 1 or si > 0 else 0.0)
+			_spend()
+			var n_in_session := 0
+			while played < budget:
+				var next := int(sv.get("stage_unlocked", 1))
+				var kind := ""
+				var stage := 0
+				var k_et := Promotion.etrial_steps(sv, Heroes.element_of(_hid()))
+				if not _bare and Promotion.daily_open(sv) and not Promotion.daily_done(sv) and _can_win(Promotion.daily_stage(sv), 1.05):
+					kind = "daily"
+					stage = Promotion.daily_stage(sv)
+				elif not _nocraft and Unlocks.open(sv, "promotion") and k_et < Promotion.ETRIAL_STEPS and _can_win(int(Promotion.ETRIAL_STAGES[k_et]), float(TRIAL_K[k_et])):
+					kind = "trial"
+					stage = int(Promotion.ETRIAL_STAGES[k_et])
+				elif Events.open(sv) and events_left > 0 and n_in_session % 3 == 2 and _can_win(Events.stage(sv), 1.05):
+					kind = "event"
+					stage = Events.stage(sv)
+				elif next <= StageData.MAX_STAGE and _can_win(next):
+					kind = "stage"
+					stage = next
+				else:
+					kind = "stage"
+					stage = clampi(next - 1, 1, StageData.MAX_STAGE)
+				var cost: int = Energy.cost(false, stage) if kind == "stage" else Energy.STAGE_COST
+				if cost > 0 and not Energy.try_spend(sv, cost):
+					ran_dry = true
+					if dry_first < 0:
+						dry_first = day_n
+						first_session_dry = day_n == 1 and si == 0
+					break
+				var secs := 0.0
+				match kind:
+					"stage":
+						secs = _win_stage(stage)
+					"daily":
+						secs = _win_special(stage, 0.0)
+						if Promotion.daily_won(sv):
+							_grant("daily challenge", Promotion.daily_reward(sv))
+					"trial":
+						secs = _win_special(stage, float(TRIAL_S[k_et]))
+						var el := Heroes.element_of(_hid())
+						var first := Promotion.etrial_won(sv, el, k_et)
+						_grant("trials", Promotion.etrial_reward(k_et, first, el))
+						notes.append("day %d: %s trial step %d won (stage %d)" % [day_n, Heroes.element_name(el), k_et + 1, next - 1])
+					"event":
+						secs = _win_special(stage, 0.0)
+						Events.add_points(sv, Events.points_for(true, 1.0, 1.0))
+						events_left -= 1
+				fights += 1
+				n_in_session += 1
+				played += secs + MENU_S
+				_shift(secs + MENU_S)
+				_spend()
+			_claims()
+			_spend()
+		# the day's quests
+		var done := 0
+		for m in five:
+			if Progress.stat(sv, String(m.stat)) - float(base_stat[m.stat]) >= float(m.goal):
+				done += 1
+				_grant("daily quests", m.reward)
+				Season.add_xp(sv, Season.XP_QUEST)
+		if done == Progress.DAILY_COUNT:
+			_grant("daily quests", Progress.DAILY_ALL_BONUS)
+		_claims()
+		_spend()
+		fights_total += fights
+		var cleared := int(sv.get("stage_unlocked", 1)) - 1
+		if stage30 < 0 and cleared >= 30:
+			stage30 = day_n
+		if stage60 < 0 and cleared >= 60:
+			stage60 = day_n
+		if day_n <= days:
+			var h := Heroes.read(sv)
+			var hid := Heroes.selected(h)
+			var b := Base.read(sv)
+			var bl: Array = []
+			for i in Base.SLOTS:
+				if String(b.slots[i]) != "":
+					bl.append(str(Base.level(b, String(b.slots[i]))))
+			var a := Arsenal.read(sv)
+			print("%3d | %5d %-4s Lv.%-3d %-9s %3d  %-18s %5d | %7s %8d | %6d %10d | %17d | %s%s" % [day_n, cleared, String(Heroes.ROSTER[hid].name), Heroes.level(h, hid), Gates.step_name(Heroes.tier(h, hid)),
+				Arsenal.level(a, hid, Arsenal.equipped(a, hid)), "/".join(bl), Turrets.pilot_level(int(sv.get("pilot_xp", 0))), _n(sv.get("coins", 0)), int(sv.get("crystals", 0)), fights, Energy.update(sv),
+				int(sv.get("crystals", 0)) - c_day0, _waiting(), "  [5 of 5 quests]" if done == Progress.DAILY_COUNT else ""])
+		if stage60 > 0 and day_n >= days:
+			break
+	var h2 := Heroes.read(sv)
+	print("-- AFTER %d DAYS (%d fights): stage %d cleared, Rook Lv.%d %s, pilot Lv.%d, %s coins, %d crystals, talents %d, research levels %d" % [day_n, fights_total, int(sv.get("stage_unlocked", 1)) - 1,
+		Heroes.level(h2, "rook"), Gates.step_name(Heroes.tier(h2, "rook")), Turrets.pilot_level(int(sv.get("pilot_xp", 0))), _n(sv.get("coins", 0)), int(sv.get("crystals", 0)), Talents.count(sv),
+		Research.read(sv).levels.values().reduce(func(x, y): return x + y, 0)])
+	print("   stage 30 cleared on day %s; stage 60 on day %s; power first ran out on day %s%s" % [str(stage30) if stage30 > 0 else "- (not in %d days)" % max_days, str(stage60) if stage60 > 0 else "- (not in %d days)" % max_days,
+		str(dry_first) if dry_first > 0 else "-", " (in the very first sitting)" if first_session_dry else ""])
+	print("   coins spent on: %s" % _short(_spent))
+	print("   crystals came from: %s   (none were spent)" % _short(_got_crystals))
+	print("   materials in hand: %s" % _short(Parts.read(sv)))
+	print("   shards in hand: %s" % _short(h2.shards))
+	for nline in notes:
+		print("   " + String(nline))
