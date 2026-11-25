@@ -13,22 +13,22 @@ extends RefCounted
 const HOLD := 9.0
 const HINTS := {
 	# Heroes
-	"ability":   {"title": "Ability upgrades", "text": "The Ability square: three upgrades for his special move, bought with his own shards."},
+	"ability":   {"title": "Ability upgrades", "text": "Three upgrades for his special move, bought with his own shards. Shards come from Quests > Career."},
 	"wingmate":  {"title": "Wingmate", "text": "A second hero you own flies in support: half his passive, and his ability fires by itself."},
 	"weapon":    {"title": "Chip slots", "text": "Lv.10, 20 and 30 each open a slot under the weapon. Tap one to fit a chip; Try shows it at work."},
-	"base":      {"title": "Your base", "text": "Field four buildings. Each gives a bonus, a perk at Lv.5, and some pairs link for more."},
+	"base":      {"title": "Your base", "text": "Up to four buildings; slots open at stages 5, 10 and 18. Each gives a bonus and a perk at Lv.5."},
 	"research":  {"title": "Research Lab", "text": "One project at a time. It keeps running while the game is closed."},
 	"support":   {"title": "Support drone", "text": "With a Hangar on the base, a second drone guards, heals or collects for you."},
 	# Store
-	"spin":      {"title": "Daily Spin", "text": "One free spin a day, under Offers."},
-	"deals":     {"title": "Today's deals", "text": "Shop > Today: three offers a day, a third or more off, each once."},
+	"spin":      {"title": "Daily Spin", "text": "Offers > Daily: one free spin a day."},
+	"deals":     {"title": "Today's deals", "text": "Offers > Daily: three deals a day, a third or more off, each once."},
 	# Modes
 	"daily":     {"title": "Daily Challenge", "text": "Your best stage with three twists. One reward a day."},
 	"event":     {"title": "Weekly event", "text": "A themed week. Every fight earns points toward ten rewards."},
 	"run":       {"title": "Expedition", "text": "Eight stops across a planet. Cards, health and the base carry from fight to fight."},
 	"bossrush":  {"title": "Boss Rush", "text": "Every boss you have beaten, in a row, against the clock."},
 	# Quests
-	"contracts": {"title": "Hero contracts", "text": "Career: fight with a hero to fill his contracts. They pay his own shards."},
+	"contracts": {"title": "Hero contracts", "text": "Career: fight with a hero to fill his contracts. They pay his own shards, which his Ascend needs."},
 	"codex":     {"title": "Collection", "text": "Everything you have met. Each quarter of a category pays crystals."},
 	# pages of their own
 	"season":    {"title": "Season Pass", "text": "Fights and daily quests earn season XP. Every 100 XP is a tier with a reward."},
