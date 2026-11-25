@@ -603,6 +603,9 @@ func _start_stage() -> void:
 	zaps.clear()
 	_boss_bar_max = 0.0
 	_boss_bar_in = 0.0
+	stat_boss = {}
+	_boss_ghosts.clear()
+	_boss_trophy = {}
 	fire_rate_mult = 1.0
 	damage_mult = 1.0
 	extra_projectiles = 0
@@ -890,8 +893,8 @@ func _spawn(id: String, at: Vector2 = Vector2.INF) -> void:
 		e.pos = Vector2(FIELD_W * 0.5, 40.0)
 		# bosses last much longer (Rudy, dev209: a strong kit went straight through the Hive Mother):
 		# BOSS_HP on every boss, more layers on the bar (_boss_layers)
-		e.hp *= BOSS_HP
-		e.hp_max *= BOSS_HP
+		e.hp *= _boss_hp()   # (BOSS_HP; on a boss stage BOSS_STAGE_HP by the stage: a boss that dies in four seconds is not a boss)
+		e.hp_max *= _boss_hp()
 		# a younger, smaller Hive Mother: the zone-A mini-boss, or one arriving mid-stage
 		if StageData.boss_kind(stage) == "mini" or wave_index < waves.size() - 1:
 			e.mini = true
@@ -904,6 +907,7 @@ func _spawn(id: String, at: Vector2 = Vector2.INF) -> void:
 			e.hp_max *= BOSS_WALL
 		e.r = float(e.r) * (1.4 if e.get("mini", false) else 1.8)   # drawn much bigger now (dev108)
 		_boss_bar_max = e.hp_max
+		_boss_arrives(e)   # BOSS ENTRANCE AND DEFEAT: a planet boss makes an entrance, a mini-boss gets a short introduction
 	_meet(id)
 	enemies.append(e)
 	stat_peak = maxi(stat_peak, enemies.size())
@@ -1387,6 +1391,8 @@ func _ai_threat(p0: Vector2, target_x: float) -> float:
 				worst = minf(worst, p.distance_to(s.pos) - STRIKE_R + 24.0)
 		for eb in enemy_bullets:
 			worst = minf(worst, (eb.pos + eb.vel * t).distance_to(p))
+		for m in _boss_marks():   # a boss's target mark that has stopped following him: the shot is coming there
+			worst = minf(worst, p.distance_to(m) - BOSS_MARK_R)
 		for e in enemies:
 			if e.type == "diver" and e.state != "fly":
 				worst = minf(worst, (e.pos + e.vel * t).distance_to(p) - 8.0)
@@ -2125,61 +2131,7 @@ func _update_enemies(delta: float) -> void:
 				e.vel.x = float(e.vel.x) * exp(-2.0 * delta)
 				e.pos += e.vel * delta + Vector2(sin(e.t * 2.3 + e.ph) * 14.0 * delta, 0.0)
 			"boss":
-				var enraged: bool = e.hp < e.hp_max * 0.5
-				var hover_y := 210.0 + (80.0 if enraged else 0.0)
-				if e.pos.y < hover_y:
-					e.pos.y += e.speed * delta
-				else:
-					e.arrived = true   # settled on screen: only now can she be hurt (Rudy, dev163)
-					Sfx.play("boss")
-					var want_x: float = FIELD_W * 0.5 + sin(e.t * (0.8 if enraged else 0.5)) * (FIELD_W * 0.28)
-					if enraged and absf(soldier_pos.x - e.pos.x) < 60.0:
-						want_x += 120.0 * (1.0 if e.pos.x < FIELD_W * 0.5 else -1.0)
-					e.pos.x = lerpf(e.pos.x, want_x, delta * (1.5 if enraged else 0.9))
-				# angry: now and then she launches a Diver from her back
-				if enraged and e.pos.y >= 160.0:
-					e.launch_t = float(e.get("launch_t", 2.0)) - delta
-					if e.launch_t <= 0.0:
-						e.launch_t = float(def.launch_every)
-						var d := _make_enemy(String(def.get("launches", "diver")), e.pos + Vector2(rng.randf_range(-30.0, 30.0), -10.0))   # the Queen launches Darts
-						d.lock_y = (e.pos.y + 60.0) / FIELD_H
-						live.append(d)
-						_burst(e.pos, 16.0, Color(1.0, 0.75, 0.3), 6)
-				if e.type == "hive_mother" and e.get("arrived", false):   # she shoots as well as hatches (Rudy, dev265)
-					_boss_attack(e, delta)
-				if e.laying > 0.0:
-					e.laying -= delta
-				else:
-					e.lay_t -= delta
-					if e.lay_t <= 0.0 and e.pos.y >= 160.0:
-						e.lay_t = float(def.lay_every) * (0.66 if e.hp < e.hp_max * 0.5 else 1.0)
-						e.laying = 3.0
-						e.hatched = false
-				if e.laying > 0.0 and e.laying < 2.2 and not e.get("hatched", false):
-					# the sac bursts: scouts crawl out of it, unfold, then fly; the Salvage Queen's
-					# hold opens and Mites fly out of it instead
-					e.hatched = true
-					var brood: String = String(def.get("spawns", "scout"))
-					for k in (4 if e.hp < e.hp_max * 0.5 else 3):
-						if brood == "scout":
-							var s := {"id": next_enemy_id, "type": "scout", "pos": e.pos + Vector2(float(k - 1) * 36.0, -54.0),
-								"hp": 2.0 * _hp_mult(), "hp_max": 2.0 * _hp_mult(),
-								"speed": 62.0 * StageData.speed_mult(stage), "r": 13.6, "ph": rng.randf() * TAU,
-								"state": "hatch", "t": 0.0, "vel": Vector2(float(k - 1) * 45.0, -70.0), "fire_t": 9.0, "lay_t": 0.0, "laying": 0.0,
-								"hatchling": true, "fold": 1.0}
-							next_enemy_id += 1
-							live.append(s)
-						else:
-							var pours: bool = String(StageData.ENEMIES[brood].move) == "spore"   # the Smelter pours Hot Coals from its mouth, downward
-							var m := _make_enemy(brood, e.pos + (Vector2(float(k - 1) * 26.0, 46.0) if pours else Vector2(float(k - 1) * 30.0, -54.0)))
-							m.state = "hatch"
-							m.vel = Vector2(float(k - 1) * 60.0, 30.0) if pours else Vector2(float(k - 1) * 50.0, -60.0)
-							live.append(m)
-					var bcol := (Color(1.0, 0.55, 0.15) if StageData.MAGMA.has(brood) else Color(0.3, 0.9, 1.0)) if brood != "scout" else Color(0.71, 0.55, 1.0)
-					_burst(e.pos + Vector2(0, -58), 40.0, bcol, 22)   # the sacs on her back burst / the hold doors fly open
-					_fx_add("nova", e.pos + Vector2(0, -58), 60.0, 0.5, 0.0, 1.8, Color(bcol, 0.9))
-					_float_text(e.pos + Vector2(0, -110), ("POURING!" if brood == "coal" else ("ERUPTING!" if brood == "cinder" else "RELEASING!")) if brood != "scout" else "HATCHING!", bcol.lightened(0.3), true)
-					shake = maxf(shake, 0.35)
+				_boss_move(e, def, delta, live)   # the whole boss move lives in the BOSS ENTRANCE AND DEFEAT block now
 		# frozen solid: it does not move (or shoot) until the ice breaks
 		if float(e.get("freeze_t", 0.0)) > 0.0:
 			e.freeze_t = float(e.freeze_t) - delta
@@ -2231,6 +2183,9 @@ func _update_enemies(delta: float) -> void:
 		var want_fold: float = 1.0 if _lunging(e) or (e.state == "hatch" and e.t < 0.45) else 0.0
 		e.fold = move_toward(float(e.get("fold", want_fold)), want_fold, delta * 5.0)
 		if _is_boss(e):
+			_boss_stat(e, delta)   # what the test player measures about a boss fight
+			if _boss_defeat_step(e, delta, live):   # BOSS ENTRANCE AND DEFEAT: a planet boss goes down in a sequence of its own
+				continue
 			# the white chunk trails the real health, then catches up
 			if _boss_bar_hp < e.hp or _boss_bar_hp > e.hp_max:
 				_boss_bar_hp = e.hp
@@ -2760,8 +2715,14 @@ func _end_run(won: bool) -> void:
 		if score > int(d.get("best_horde_score", 0)):   # the Modes card shows it (style pass, 2026-11-09)
 			_write_save({"best_horde_score": score})
 			d["best_horde_score"] = score
+	# THE BOSS TROPHY: the first Standard clear of a planet boss stage pays once, on top of everything (boss_trophy_take)
+	_boss_trophy = boss_trophy_take(d, stage) if won and not elite and not horde and not _is_trial() else {}
 	var patch := {"coins": int(d.get("coins", 0)) + coins_earned, "best_score": maxi(score, int(d.get("best_score", 0))),
 		"best_kills": maxi(kills, int(d.get("best_kills", 0))), "pilot_xp": old_xp + _xp_gain}
+	if not _boss_trophy.is_empty():   # (its coins and parts are already in d: the lines above and below carry them)
+		patch["boss_trophies"] = d.boss_trophies
+		patch["crystals"] = int(d.get("crystals", 0))
+		patch["materials"] = Materials.read(d)
 	# stars for the stage map = the 3 stage objectives (_objectives): cleared, base hull
 	# above half, the pilot untouched (dev172: HP instead of hearts; a hit is a hit)
 	if won and not elite and not _is_trial():
@@ -4117,6 +4078,8 @@ func _show_end(won: bool) -> void:
 			suit_l.add_theme_font_override("font", title_font)
 			v.add_child(suit_l)
 			v.add_child(UIKit.label("Switch suits in Gear", 11, UIKit.MUTED, HORIZONTAL_ALIGNMENT_CENTER))
+	if not _boss_trophy.is_empty():   # the first clear of a planet boss: its trophy, a gold line of its own
+		v.add_child(_boss_trophy_row())
 	# rewards on glass tiles
 	var rw := HBoxContainer.new()
 	rw.add_theme_constant_override("separation", 8)
@@ -4415,6 +4378,10 @@ func _draw_enemy(e: Dictionary) -> void:
 		draw_arc(Vector2.ZERO, 10.0 + 4.0 * sin(time_alive * 10.0), 0.0, TAU, 20, Color(1.0, 0.3, 0.3, 0.7 * la), 1.2, true)
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	var size: float = float(def.size) * 1.35
+	if _is_boss(e):
+		if _boss_scene_draw(e):   # BOSS ENTRANCE AND DEFEAT: the sky dims behind her entrance; she is gone once she has burst
+			return
+		size *= _boss_grow(e)   # larger than life while she comes in
 	var ang: float = float(e.get("tilt_s", _enemy_tilt(e)))
 	var fold: float = float(e.get("fold", 0.0))
 	# the flinch (dev147): a hit bug shrinks for a tenth of a second and springs back
@@ -4426,7 +4393,7 @@ func _draw_enemy(e: Dictionary) -> void:
 		bright = 1.0 + 1.8 * fk   # and it flashes white for the same blink (dev156)
 	if e.get("hatchling", false):
 		size *= lerpf(0.6, 1.0, smoothstep(0.2, 1.2, float(e.t)))   # grows out of the sac
-	var a: float = clampf((e.pos.y - 60.0) / 50.0, 0.15, 1.0)   # fades in as it enters
+	var a: float = clampf((e.pos.y - 60.0) / 50.0, 0.15, 1.0) if not e.has("enter") else 1.0   # fades in as it enters (a planet boss making her entrance is solid from the start)
 	EnemyRig.tint = _status_tint(e)   # icy blue when slowed or frozen, red-orange when burning (dev209)
 	var sac_k := -1.0   # the Spitter's sac / the Rivet Gun's pod: fills over the cycle, empties on the shot
 	if e.type == "spitter" or e.type == "rivet" or e.type == "spitfire":
@@ -4453,6 +4420,8 @@ func _draw_enemy(e: Dictionary) -> void:
 		# the Scrap Belt machines from Luna's pieces (dev198); the bosses a little bigger
 		var msz: float = size * ((0.68 if e.get("mini", false) else 0.9) if _is_boss(e) else 1.0)
 		EnemyRig.draw_machine(self, e.type, e.pos, msz, time_alive, float(e.ph), ang, a, bright, sac_k, float(e.get("ext", 0.0)), float(e.get("laying", 0.0)), float(e.get("stretch_s", 0.0)), e.vel.angle())
+		if _is_boss(e):
+			_draw_boss_warn(e, size)   # the Queens warn before they fire, like the Hive Mother
 	elif e.get("hatchling", false) and fold > 0.01:
 		# Luna's crumpled hatchling cross-fades into the flying Scout as its wings open
 		var ht: Texture2D = _tex["hive_hatchling"]
@@ -4897,12 +4866,13 @@ func _boss_layers(e: Dictionary) -> int:
 	return 5 if e.get("mini", false) else 8   # was 3 / 5 (dev209: bosses last longer)
 
 func _draw_boss_bar(e: Dictionary) -> void:
+	_boss_scene_hud(e)   # BOSS ENTRANCE AND DEFEAT: the warning stripes, her name, the white flash
 	var a: float = smoothstep(0.0, 1.0, _boss_bar_in)
 	if a <= 0.0:
 		return
 	var layers := _boss_layers(e)
-	var f := clampf(e.hp / e.hp_max, 0.0, 1.0)
-	var lag := clampf(_boss_bar_hp / e.hp_max, 0.0, 1.0)
+	var f := clampf(e.hp / e.hp_max, 0.0, 1.0) * float(e.get("bar_fill", 1.0))   # the bar fills as she comes in
+	var lag := clampf(_boss_bar_hp / e.hp_max, 0.0, 1.0) * float(e.get("bar_fill", 1.0))
 	var cur := maxi(ceili(f * layers - 0.0001), 1)        # layers left, counting the one in use
 	var fill := clampf(f * layers - (cur - 1), 0.0, 1.0)
 	var lag_fill := clampf(lag * layers - (cur - 1), 0.0, 1.0)
@@ -5160,9 +5130,9 @@ func _hp_mult() -> float:
 # list, cycling through it with more bugs each lap and bug health up HORDE_HP_PER_WAVE a wave; a
 # boss every 10th wave. The run ends when you fall; the score is the wave count.
 const HORDE_HP_PER_WAVE := 0.04
-const BOSS_WALL := 1.5   # the planet boss (stage 10, 20, ...): a soft wall (16 g, dev198)
-const BOSS_HP := 3.4   # was 2.5 until the visible weak point (WEAK_MULT 2.5, open about a third of the time, Rudy 2026-11-10: "then they need more health so you do not eat through them")    # every boss (dev209); a mini-boss keeps MINI_HP of that (2.5 x 0.48 = 1.2, twice the old 0.6)
-const MINI_HP := 0.48
+static var BOSS_WALL := 1.5   # the planet boss (stage 10, 20, ...): a soft wall (16 g, dev198); a dial for the simulator (SIM_BOSS_WALL)
+static var BOSS_HP := 3.4   # (a dial for the simulator: SIM_BOSS_HP) was 2.5 until the visible weak point (WEAK_MULT 2.5, open about a third of the time, Rudy 2026-11-10: "then they need more health so you do not eat through them")    # every boss (dev209); a mini-boss keeps MINI_HP of that (2.5 x 0.48 = 1.2, twice the old 0.6)
+static var MINI_HP := 0.48   # (SIM_MINI_HP)
 const WRECKER_HOLD_MAX := 6.0   # the Wrecker lets a turret go after this long whatever happens
 func _horde_wave(k: int) -> Array:
 	var src: Array = StageData.waves(stage)
@@ -5211,7 +5181,7 @@ func _draw_hurt_edge() -> void:
 # A boss cannot be hurt until she has fully arrived and can act (Rudy, dev163): the Hive
 # Mother (and the young one mid-stage) is untouchable while she descends to her hover height.
 func _can_hurt(e: Dictionary) -> bool:
-	return not _is_boss(e) or bool(e.get("arrived", false))
+	return not _is_boss(e) or (bool(e.get("arrived", false)) and not e.has("dying"))   # nor while she is going down (_boss_defeat_step)
 
 # ---- ENEMY VARIANTS (queue item 17 a, dev172): the same bugs with a twist, mixed in by stage ----
 # armoured: a plated shell, nearly double health, slower (trait "armoured": the Lance eats it)
@@ -7552,7 +7522,7 @@ func _wave_kind_for(w: int) -> String:
 # boss only) a slow POISON glob: a lighter hit that then eats at him for POISON_T seconds. Her
 # mouth lights up HM_WARN seconds before each attack. Angry (under half health) she attacks
 # sooner and with more. The young one (mini) only knows the smaller fan and burst.
-const HM_EVERY := 3.6
+const HM_EVERY := 2.7   # was 3.6 while only the Hive Mother attacked, and she lived eight seconds
 const HM_WARN := 0.6
 const POISON_T := 4.0
 const POISON_DPS := 0.025     # share of the hero's max health a second (never the last point)
@@ -7561,69 +7531,170 @@ var _poison_t := 0.0
 func _boss_mouth(e: Dictionary) -> Vector2:
 	return e.pos + Vector2(0.0, float(e.r) * 0.85)
 
-func _boss_glob(e: Dictionary, dir: Vector2, kind: String, speed: float) -> void:
+func _boss_glob(e: Dictionary, dir: Vector2, kind: String, speed: float, at_base: bool = false) -> void:
 	var mouth := _boss_mouth(e)
-	enemy_bullets.append({"pos": mouth + dir * 6.0, "vel": dir * speed, "kind": "bossgoo" if kind == "goo" else kind, "ph": rng.randf() * TAU, "boss": true})
+	enemy_bullets.append({"pos": mouth + dir * 6.0, "vel": dir * speed, "kind": "bossgoo" if kind == "goo" else kind, "ph": rng.randf() * TAU, "boss": true, "base": at_base})   # only a shot AIMED at the base hurts it (_boss_shots_fizzle)
 	for k in 3:
 		sparks.append({"pos": mouth, "vel": dir.rotated(rng.randf_range(-0.8, 0.8)) * rng.randf_range(30, 90), "life": 0.3,
 			"col": Color(0.5, 1.0, 0.35) if kind == "poison" else Color(0.75, 0.4, 1.0)})
 
+# WHAT A BOSS FIRES (2026-11-25: every boss attacks the hero now, not only the Hive Mother; and, Rudy:
+# "they can put a target on you and shoot you specifically no matter where you are ... their shots
+# should be calculated"). Between broods a boss works through a round of attacks, in turn:
+#   AIM     a target mark closes on the hero and follows him for BOSS_LOCK seconds (shorter on later
+#           planets), then stops where he is heading; BOSS_LOCK_HOLD later she fires fast shots at that
+#           spot. Moving once the mark has stopped dodges it.
+#   FAN     a spread of slower shots
+#   SPECIAL the Hive Mother's poison, the Salvage Queen's rivet burst, the Caldera Queen's wide lava rain
+#   BASE    the same mark, on the dome: a volley at the base (so the player sometimes has to choose)
+# A young boss or a mini-boss knows a small fan and, now and then, one aimed shot.
+const BOSS_SHOT := {"hive_mother": "goo", "queen": "rivet", "caldera": "lava", "smelter": "lava", "wrecker": "rivet"}
+const BOSS_ROUND := ["aim", "fan", "aim", "special", "base", "fan"]
+const BOSS_ROUND_MINI := ["fan", "aim", "fan"]
+const BOSS_LOCK := [1.15, 1.0, 0.9, 0.85, 0.8, 0.8]   # seconds the mark follows him, by planet
+const BOSS_LOCK_HOLD := 0.3     # then it stands still this long before she fires
+const BOSS_LOCK_LEAD := 0.22    # the mark stops this many seconds ahead of him, on the way he is moving
+const BOSS_AIM_SPEED := 470.0   # an aimed shot is fast: it is the mark you dodge, not the shot
+const BOSS_MARK_R := 34.0       # how far from a stopped mark the autopilot and the test players keep
+static var BOSS_ATK := 1.0      # how often bosses attack (a dial for the simulator: SIM_BOSS_ATK; above 1 = more often)
+
+func _boss_col(id: String) -> Color:
+	return Color(0.3, 0.9, 1.0) if StageData.SCRAP.has(id) else (Color(1.0, 0.55, 0.15) if StageData.MAGMA.has(id) else Color(1.0, 0.45, 0.75))
+
+# the marks that have stopped following: [Vector2] (the autopilot and the test players move out of them)
+func _boss_marks() -> Array:
+	var out: Array = []
+	for e in enemies:
+		if e.has("lock") and float(e.lock.t) <= 0.0 and not bool(e.lock.base):
+			out.append(Vector2(e.lock.at))
+	return out
+
 func _boss_attack(e: Dictionary, delta: float) -> void:
 	if float(e.get("laying", 0.0)) > 0.0 or float(e.get("freeze_t", 0.0)) > 0.0:
+		e.erase("lock")
 		return   # busy hatching, or frozen
 	var mini: bool = e.get("mini", false)
 	var enraged: bool = e.hp < e.hp_max * 0.5
+	var shot: String = String(BOSS_SHOT.get(String(e.type), "goo"))
 	var aim: Vector2 = (soldier_pos - _boss_mouth(e)).normalized()
+	# the target mark: it follows, it stops, she fires
+	if e.has("lock"):
+		var lk: Dictionary = e.lock
+		if float(lk.t) > 0.0:
+			lk.t = float(lk.t) - delta
+			if not bool(lk.base):
+				lk.vel = Vector2(lk.vel).lerp((soldier_pos - Vector2(lk.last)) / maxf(delta, 0.001), minf(1.0, delta * 8.0))
+				lk.last = soldier_pos
+				lk.at = soldier_pos
+				if float(lk.t) <= 0.0:   # it stops: a little ahead of him, on the way he is moving
+					var led: Vector2 = soldier_pos + Vector2(lk.vel).limit_length(260.0) * BOSS_LOCK_LEAD
+					lk.at = Vector2(clampf(led.x, 24.0, FIELD_W - 24.0), led.y)
+			if float(lk.t) <= 0.0:
+				Sfx.play("spit", 1.6)
+			return
+		lk.hold = float(lk.hold) - delta
+		if float(lk.hold) > 0.0:
+			return
+		var to: Vector2 = (Vector2(lk.at) - _boss_mouth(e)).normalized()
+		var vn: int = 5 if bool(lk.base) else ((1 if mini else 2) + (1 if enraged else 0))
+		_boss_glob(e, to, shot, BOSS_AIM_SPEED, bool(lk.base))
+		e.atk_base = bool(lk.base)
+		e.atk_left = vn - 1
+		e.atk_gap = 0.12
+		e.atk_dir = to
+		e.erase("lock")
+		Sfx.play("spit", 1.2)
+		return
 	# the rest of a burst
 	if int(e.get("atk_left", 0)) > 0:
 		e.atk_gap = float(e.get("atk_gap", 0.0)) - delta
 		if float(e.atk_gap) <= 0.0:
-			e.atk_gap = 0.22
 			e.atk_left = int(e.atk_left) - 1
-			_boss_glob(e, aim.rotated(rng.randf_range(-0.06, 0.06)), "goo", 170.0)
+			if e.has("atk_dir"):   # the rest of an aimed volley: the same line
+				e.atk_gap = 0.12
+				_boss_glob(e, Vector2(e.atk_dir), shot, BOSS_AIM_SPEED, bool(e.get("atk_base", false)))
+			else:
+				e.atk_gap = 0.22
+				_boss_glob(e, aim.rotated(rng.randf_range(-0.06, 0.06)), shot, 170.0)
 			Sfx.play("spit", rng.randf_range(1.0, 1.15))
 		return
-	var before: float = float(e.get("atk_t", 2.6))
-	e.atk_t = before - delta
+	e.erase("atk_dir")
+	var before: float = float(e.get("atk_t", 2.2))
+	e.atk_t = before - delta * BOSS_ATK
 	if before > HM_WARN and float(e.atk_t) <= HM_WARN:
 		Sfx.play("spit", 0.8)   # the warning starts
 	if float(e.atk_t) > 0.0:
 		return
 	e.atk_t = HM_EVERY * (1.3 if mini else 1.0) * (0.72 if enraged else 1.0)
+	var seq: Array = BOSS_ROUND_MINI if mini else BOSS_ROUND
+	var kind: String = seq[int(e.get("atk_n", 0)) % seq.size()]
 	e.atk_n = int(e.get("atk_n", 0)) + 1
-	var kinds: int = 2 if mini else 3
-	match int(e.atk_n) % kinds:
-		1:   # the fan
+	match kind:
+		"aim", "base":
+			var at_base: bool = kind == "base"
+			var lt: float = float(BOSS_LOCK[clampi(StageData.area_index(stage), 0, BOSS_LOCK.size() - 1)]) * (1.15 if mini else 1.0)
+			e.lock = {"t": lt, "max": lt, "hold": BOSS_LOCK_HOLD, "base": at_base, "last": soldier_pos, "vel": Vector2.ZERO,
+				"at": Vector2(FIELD_W * 0.5 + rng.randf_range(-150.0, 150.0), BASE_Y - DOME_RY * 0.55) if at_base else soldier_pos}
+			Sfx.play("spit", 1.4)
+		"fan":
 			var n: int = 3 if mini else (7 if enraged else 5)
 			var spread: float = 0.55 if mini else 0.95
 			for i in n:
-				_boss_glob(e, aim.rotated(lerpf(-spread * 0.5, spread * 0.5, float(i) / float(n - 1))), "goo", 135.0)
+				_boss_glob(e, aim.rotated(lerpf(-spread * 0.5, spread * 0.5, float(i) / float(n - 1))), shot, 135.0)
 			Sfx.play("spit")
-		0 when not mini:   # poison: one slow glob, two when angry
-			_boss_glob(e, aim, "poison", 112.0)
-			if enraged:
-				_boss_glob(e, aim.rotated(0.4 if rng.randf() < 0.5 else -0.4), "poison", 112.0)
-			Sfx.play("spit", 0.7)
-		_:   # the burst: the first now, the rest a beat apart
-			_boss_glob(e, aim, "goo", 170.0)
-			e.atk_left = (1 if mini else 2) + (1 if enraged else 0)
-			e.atk_gap = 0.22
-			Sfx.play("spit", 1.1)
+		_:   # the special
+			if e.type == "hive_mother":   # poison: one slow glob, two when angry
+				_boss_glob(e, aim, "poison", 112.0)
+				if enraged:
+					_boss_glob(e, aim.rotated(0.4 if rng.randf() < 0.5 else -0.4), "poison", 112.0)
+				Sfx.play("spit", 0.7)
+			elif e.type == "caldera":   # a wide rain of lava across the whole sky
+				var rn: int = 9 if enraged else 7
+				for i in rn:
+					_boss_glob(e, Vector2.DOWN.rotated(lerpf(-1.0, 1.0, float(i) / float(rn - 1)) + rng.randf_range(-0.05, 0.05)), shot, 120.0)
+				Sfx.play("spit", 0.7)
+			else:   # the burst: the first now, the rest a beat apart
+				_boss_glob(e, aim, shot, 170.0)
+				e.atk_left = 3 + (1 if enraged else 0)
+				e.atk_gap = 0.22
+				Sfx.play("spit", 1.1)
 
-# her mouth lights before an attack: a ring closing on it, green before poison
+# her mouth lights before an attack: a ring closing on it, green before poison. The target mark: a thin
+# ring closing on the hero (or on the dome) and a thin line from her, in her own colour; no words.
 func _draw_boss_warn(e: Dictionary, _size: float) -> void:
-	if not e.get("arrived", false) or float(e.get("laying", 0.0)) > 0.0 or int(e.get("atk_left", 0)) > 0:
+	if not e.get("arrived", false) or e.has("dying") or float(e.get("laying", 0.0)) > 0.0:
+		return
+	var col := _boss_col(String(e.type))
+	var m := _boss_mouth(e)
+	if e.has("lock"):
+		var lk: Dictionary = e.lock
+		var follow: bool = float(lk.t) > 0.0
+		var k: float = 1.0 - clampf(float(lk.t) / maxf(float(lk.max), 0.01), 0.0, 1.0)   # 0 -> 1 while it follows
+		var at: Vector2 = lk.at
+		var hot := col.lerp(Color.WHITE, 0.0 if follow else 0.6)
+		var a: float = (0.45 + 0.4 * k) if follow else 1.0
+		draw_line(m, at, Color(hot, (0.22 + 0.3 * k) if follow else 0.7), 1.0 if follow else 1.6, true)
+		draw_arc(at, 46.0 - 24.0 * k, 0.0, TAU, 36, Color(hot, a), 1.6, true)   # the ring closes on him
+		draw_arc(at, 9.0, 0.0, TAU, 20, Color(hot, a), 1.4, true)
+		for i in 4:   # four ticks, turning while it follows, square once it has stopped
+			var ta: float = (time_alive * 2.5 if follow else 0.0) + i * PI * 0.5
+			var d := Vector2(cos(ta), sin(ta))
+			draw_line(at + d * (14.0 if follow else 12.0), at + d * (24.0 if follow else 28.0), Color(hot, a), 1.6, true)
+		draw_circle(m, 8.0 + 5.0 * k, Color(col, 0.2 + 0.25 * k))
+		return
+	if int(e.get("atk_left", 0)) > 0:
 		return
 	var t: float = float(e.get("atk_t", 9.0))
 	if t > HM_WARN or t <= 0.0:
 		return
-	var k: float = 1.0 - t / HM_WARN
-	var kinds: int = 2 if e.get("mini", false) else 3
-	var poison: bool = kinds == 3 and (int(e.get("atk_n", 0)) + 1) % 3 == 0
-	var col := Color(0.5, 1.0, 0.35) if poison else Color(1.0, 0.45, 0.75)
-	var m := _boss_mouth(e)
-	draw_circle(m, 10.0 + 6.0 * k, Color(col, 0.18 + 0.2 * k))
-	draw_arc(m, 34.0 - 22.0 * k, 0.0, TAU, 28, Color(col, 0.35 + 0.5 * k), 2.0, true)
+	var k2: float = 1.0 - t / HM_WARN
+	var seq: Array = BOSS_ROUND_MINI if e.get("mini", false) else BOSS_ROUND
+	var nxt: String = seq[int(e.get("atk_n", 0)) % seq.size()]
+	if nxt == "aim" or nxt == "base":
+		return   # the mark is its own warning
+	var wcol := Color(0.5, 1.0, 0.35) if (nxt == "special" and e.type == "hive_mother") else col
+	draw_circle(m, 10.0 + 6.0 * k2, Color(wcol, 0.18 + 0.2 * k2))
+	draw_arc(m, 34.0 - 22.0 * k2, 0.0, TAU, 28, Color(wcol, 0.35 + 0.5 * k2), 2.0, true)
 
 func _update_poison(delta: float) -> void:
 	if _poison_t <= 0.0:
@@ -7653,6 +7724,500 @@ func _dbg_boss_attack() -> void:
 		if e.type == "hive_mother":
 			e.arrived = true
 			e.atk_t = 0.01
+
+# ------------------------------------------------------------------ BOSS ENTRANCE AND DEFEAT (Rudy 2026-11-25:
+# "make sure the bosses are actual bosses ... they are a challenge ... an animation of them when they
+# first come in"). Everything about a boss as an EVENT lives in this block: what the test player
+# measures (stat_boss), the entrance of a planet boss, the little introduction of a mini-boss, the
+# defeat, and the one-time boss trophy.
+
+# THE MEASURE (tools/balance_sim.gd prints it): how long the boss itself was in the fight (from the
+# moment it could be hurt), and what the hero and the base lost in that time.
+var stat_boss := {}
+
+func _boss_stat(e: Dictionary, delta: float) -> void:
+	if not e.get("arrived", false) or bool(stat_boss.get("dead", false)) and int(stat_boss.get("eid", -1)) == int(e.id):
+		return
+	if int(stat_boss.get("eid", -1)) != int(e.id):
+		stat_boss = {"eid": int(e.id), "id": String(e.type), "mini": bool(e.get("mini", false)), "secs": 0.0, "hero": 0.0, "base": 0.0, "dead": false,
+			"hp_was": pilot_hp, "base_was": shield + hull, "min_hp": pilot_hp / maxf(pilot_hp_max, 1.0), "min_shield": shield / maxf(shield_max, 1.0), "weak": 0.0}
+	stat_boss.secs = float(stat_boss.secs) + delta
+	if pilot_hp < float(stat_boss.hp_was):
+		stat_boss.hero = float(stat_boss.hero) + float(stat_boss.hp_was) - pilot_hp
+	stat_boss.hp_was = pilot_hp
+	if shield + hull < float(stat_boss.base_was):
+		stat_boss.base = float(stat_boss.base) + float(stat_boss.base_was) - (shield + hull)
+	stat_boss.base_was = shield + hull
+	stat_boss.min_hp = minf(float(stat_boss.min_hp), pilot_hp / maxf(pilot_hp_max, 1.0))
+	stat_boss.min_shield = minf(float(stat_boss.min_shield), shield / maxf(shield_max, 1.0))
+	if _boss_weak(e):
+		stat_boss.weak = float(stat_boss.weak) + delta   # seconds its weak point stood open
+	if float(e.hp) <= 0.0:
+		stat_boss.dead = true
+
+
+static var BOSS_LAY := 1.0      # how long between broods, against the old pace (a dial for the simulator: SIM_BOSS_LAY; above 1 = rarer)
+
+# HOW TOUGH THE BOSS OF A BOSS STAGE IS (every 5th stage). Measured 2026-11-25 with the fair test kit:
+# at the old BOSS_HP 3.4 the planet bosses went down in 1 to 9 seconds and the mini-bosses in 1 to 4,
+# because the hero ends a stage with a dozen cards and two or three evolutions. On a boss stage the
+# boss now has BOSS_STAGE_HP times its listed health, times BOSS_CURVE for the stage (the hero's
+# end-of-stage firepower grows faster than bug health does), and the planet boss BOSS_WALL on top.
+# A young boss in the middle of an ordinary stage, in Horde and in Boss Rush keeps the old BOSS_HP:
+# how hard an ordinary stage is stays the owner's dial.
+static var BOSS_STAGE_HP := 25.0   # (a dial for the simulator: SIM_BOSS_STAGE_HP)
+const BOSS_CURVE := [[1, 0.8], [5, 0.8], [10, 0.95], [20, 2.3], [30, 2.55], [40, 3.8], [50, 3.6], [60, 3.4]]
+
+func _boss_stage_fight() -> bool:
+	return StageData.boss_kind(stage) != "" and not horde and not boss_rush and not _preview and (not _is_trial() or bounty != "")
+
+func _boss_hp() -> float:
+	if not _boss_stage_fight():
+		return BOSS_HP
+	var f: float = float(BOSS_CURVE[BOSS_CURVE.size() - 1][1])
+	for i in BOSS_CURVE.size() - 1:
+		if stage <= int(BOSS_CURVE[i + 1][0]):
+			f = lerpf(float(BOSS_CURVE[i][1]), float(BOSS_CURVE[i + 1][1]), clampf(float(stage - int(BOSS_CURVE[i][0])) / float(int(BOSS_CURVE[i + 1][0]) - int(BOSS_CURVE[i][0])), 0.0, 1.0))
+			break
+	return BOSS_STAGE_HP * f
+
+# A boss shot aimed at the HERO that misses him dies on the force field without hurting the base
+# (measured: with every missed shot of a fan landing on the dome, the Hive Mother alone took the whole
+# shield in a minute while the hero was never touched). Only a volley she AIMED at the base hurts it.
+func _boss_shots_fizzle() -> void:
+	var centre := Vector2(FIELD_W * 0.5, BASE_Y)
+	var keep: Array = []
+	for eb in enemy_bullets:
+		if eb.get("boss", false) and not eb.get("base", false) and Backdrop.inside_field(centre, DOME_RX + 22.0, DOME_RY + 22.0, eb.pos):
+			_burst(eb.pos, 5.0, Color(0.18, 0.9, 1.0), 3)
+			continue
+		keep.append(eb)
+	enemy_bullets = keep
+
+# THE BOSS MOVE (the "boss" arm of _update_enemies): she comes down, sways over the field, launches
+# kamikazes when angry, attacks between broods (_boss_attack) and lays / releases her brood.
+func _boss_move(e: Dictionary, def: Dictionary, delta: float, live: Array) -> void:
+	_boss_shots_fizzle()
+	if e.has("dying"):
+		return   # going down (_boss_defeat_step): she does nothing more
+	if e.has("enter"):
+		_boss_enter_step(e, delta)
+		return
+	var enraged: bool = e.hp < e.hp_max * 0.5
+	var hover_y := 210.0 + (80.0 if enraged else 0.0)
+	if e.pos.y < hover_y:
+		e.pos.y += e.speed * delta
+	else:
+		if not e.get("arrived", false):
+			e.arrived = true   # settled on screen: only now can she be hurt (Rudy, dev163)
+			Sfx.play("boss")   # (it used to play again on every frame she hovered)
+		var want_x: float = FIELD_W * 0.5 + sin(e.t * (0.8 if enraged else 0.5)) * (FIELD_W * 0.28)
+		if enraged and absf(soldier_pos.x - e.pos.x) < 60.0:
+			want_x += 120.0 * (1.0 if e.pos.x < FIELD_W * 0.5 else -1.0)
+		e.pos.x = lerpf(e.pos.x, want_x, delta * (1.5 if enraged else 0.9))
+	# angry: now and then she launches a Diver from her back
+	if enraged and e.pos.y >= 160.0:
+		e.launch_t = float(e.get("launch_t", 2.0)) - delta
+		if e.launch_t <= 0.0:
+			e.launch_t = float(def.launch_every)
+			var d := _make_enemy(String(def.get("launches", "diver")), e.pos + Vector2(rng.randf_range(-30.0, 30.0), -10.0))   # the Queen launches Darts
+			d.lock_y = (e.pos.y + 60.0) / FIELD_H
+			live.append(d)
+			_burst(e.pos, 16.0, Color(1.0, 0.75, 0.3), 6)
+	if e.get("arrived", false):   # every boss shoots as well as hatches now (the Hive Mother since dev265)
+		_boss_attack(e, delta)
+	if e.laying > 0.0:
+		e.laying -= delta
+	else:
+		e.lay_t -= delta
+		if e.lay_t <= 0.0 and e.pos.y >= 160.0 and not e.has("lock") and int(e.get("atk_left", 0)) <= 0:
+			e.lay_t = float(def.lay_every) * BOSS_LAY * (0.66 if e.hp < e.hp_max * 0.5 else 1.0)
+			e.laying = 3.0
+			e.hatched = false
+	if e.laying > 0.0 and e.laying < 2.2 and not e.get("hatched", false):
+		# the sac bursts: scouts crawl out of it, unfold, then fly; the Salvage Queen's
+		# hold opens and Mites fly out of it instead
+		e.hatched = true
+		var brood: String = String(def.get("spawns", "scout"))
+		for k in (4 if e.hp < e.hp_max * 0.5 else 3):
+			if brood == "scout":
+				var s := {"id": next_enemy_id, "type": "scout", "pos": e.pos + Vector2(float(k - 1) * 36.0, -54.0),
+					"hp": 2.0 * _hp_mult(), "hp_max": 2.0 * _hp_mult(),
+					"speed": 62.0 * StageData.speed_mult(stage), "r": 13.6, "ph": rng.randf() * TAU,
+					"state": "hatch", "t": 0.0, "vel": Vector2(float(k - 1) * 45.0, -70.0), "fire_t": 9.0, "lay_t": 0.0, "laying": 0.0,
+					"hatchling": true, "fold": 1.0}
+				next_enemy_id += 1
+				live.append(s)
+			else:
+				var pours: bool = String(StageData.ENEMIES[brood].move) == "spore"   # the Smelter pours Hot Coals from its mouth, downward
+				var m := _make_enemy(brood, e.pos + (Vector2(float(k - 1) * 26.0, 46.0) if pours else Vector2(float(k - 1) * 30.0, -54.0)))
+				m.state = "hatch"
+				m.vel = Vector2(float(k - 1) * 60.0, 30.0) if pours else Vector2(float(k - 1) * 50.0, -60.0)
+				live.append(m)
+		var bcol := (Color(1.0, 0.55, 0.15) if StageData.MAGMA.has(brood) else Color(0.3, 0.9, 1.0)) if brood != "scout" else Color(0.71, 0.55, 1.0)
+		_burst(e.pos + Vector2(0, -58), 40.0, bcol, 22)   # the sacs on her back burst / the hold doors fly open
+		_fx_add("nova", e.pos + Vector2(0, -58), 60.0, 0.5, 0.0, 1.8, Color(bcol, 0.9))
+		_float_text(e.pos + Vector2(0, -110), ("POURING!" if brood == "coal" else ("ERUPTING!" if brood == "cinder" else "RELEASING!")) if brood != "scout" else "HATCHING!", bcol.lightened(0.3), true)
+		shake = maxf(shake, 0.35)
+
+# THE ENTRANCE of a planet boss (every 10th stage). For BOSS_ENTER_T seconds the fight stops being
+# ordinary: the bugs on the field scatter out of her way (they come back with the rest of the wave),
+# every shot in the air is gone, the sky dims, she comes down slowly and larger than life while the
+# screen trembles and the phone buzzes, warning stripes slide across top and bottom, her NAME shows
+# once, and her health bar slides in and fills. She cannot be hurt until it is over (e.arrived), and
+# nothing can hurt the hero meanwhile: nothing is left on the field to do it. A mini-boss or a young
+# boss only gets a second of one stripe with its name; the fight goes on.
+const BOSS_ENTER_T := 2.6
+const BOSS_ENTER_FROM := -170.0
+const BOSS_INTRO_T := 1.3
+var _boss_ghosts: Array = []    # the bugs that scattered: {type, pos, vel, t0, ph} (a picture only, for a moment)
+
+func _boss_planet(e: Dictionary) -> bool:
+	return not e.get("mini", false) and StageData.boss_kind(stage) == "boss" and not horde and not boss_rush and not _preview
+
+func _boss_arrives(e: Dictionary) -> void:
+	e.erase("variant")
+	e["shield_hp"] = 0.0
+	if not _boss_planet(e):
+		e["intro"] = true
+		return
+	e["enter"] = true
+	e["bar_fill"] = 0.0
+	e.pos = Vector2(FIELD_W * 0.5, BOSS_ENTER_FROM)
+	_boss_bar_in = 0.0
+	var keep: Array = []
+	for o in enemies:
+		if _is_boss(o) or o.type == "crate" or o.has("dummy"):
+			keep.append(o)
+			continue
+		var odef: Dictionary = StageData.ENEMIES[o.type]
+		if String(odef.move) != "spore":
+			var away: Vector2 = Vector2(-1.0 if o.pos.x < FIELD_W * 0.5 else 1.0, -0.45).normalized()
+			_boss_ghosts.append({"type": String(o.type), "pos": Vector2(o.pos), "vel": away * rng.randf_range(520.0, 700.0), "t0": time_alive, "ph": float(o.ph)})
+			if not o.has("runner") and not o.get("hatchling", false):
+				wave_queue.append(String(o.type))   # it comes back with the rest of the wave
+		_burst(o.pos, 8.0, _boss_col(String(e.type)), 3)
+	enemies = keep
+	for eb in enemy_bullets:
+		_burst(eb.pos, 5.0, Color(1.0, 0.6, 0.9), 2)
+	enemy_bullets.clear()
+	_strikes.clear()
+	_strike_cd = maxf(_strike_cd, BOSS_ENTER_T + 3.0)
+	_lanes.clear()
+	for i in _runner_due.size():
+		_runner_due[i] = float(_runner_due[i]) + BOSS_ENTER_T + 1.5
+	wave_spawn_t = maxf(wave_spawn_t, BOSS_ENTER_T + 0.4)
+	shake = maxf(shake, 0.6)
+	_buzz(120)
+
+func _boss_enter_step(e: Dictionary, delta: float) -> void:
+	if not _intro.is_empty() and String(_intro.get("id", "")) == String(e.type) and not e.has("card"):
+		e["card"] = _intro   # the first-meeting card waits until she is in
+		_intro = {}
+	var k: float = clampf(float(e.t) / BOSS_ENTER_T, 0.0, 1.0)
+	e.pos = Vector2(FIELD_W * 0.5, lerpf(BOSS_ENTER_FROM, 210.0, 1.0 - pow(1.0 - k, 2.2)))
+	shake = maxf(shake, 0.42)   # a steady, gentle tremble
+	if int(float(e.t) / 0.4) != int((float(e.t) - delta) / 0.4):
+		_buzz(45)
+	enemy_bullets.clear()
+	wave_spawn_t = maxf(wave_spawn_t, 0.4)
+	_boss_bar_in = smoothstep(0.5, 0.7, k)
+	e.bar_fill = smoothstep(0.64, 0.96, k)
+	if k >= 1.0:
+		e.erase("enter")
+		e.bar_fill = 1.0
+		e.arrived = true
+		_boss_bar_in = 1.0
+		_boss_bar_hp = e.hp
+		Sfx.play("boss")
+		shake = maxf(shake, 0.7)
+		_buzz(90)
+		_fx_add("nova", e.pos, 150.0, 0.5, 0.0, 2.4, Color(_boss_col(String(e.type)), 0.9))
+		rings.append({"pos": Vector2(e.pos), "life": 0.6, "max": 0.6, "r": 300.0, "col": _boss_col(String(e.type))})
+		if e.has("card"):
+			_intro = e.card
+			_intro.t = 0.0
+			e.erase("card")
+
+# how much bigger than usual she is drawn: larger than life coming in, a shudder going down
+func _boss_grow(e: Dictionary) -> float:
+	if e.has("enter"):
+		return lerpf(1.42, 1.0, smoothstep(0.5, 1.0, clampf(float(e.t) / BOSS_ENTER_T, 0.0, 1.0)))
+	if e.has("dying"):
+		return 1.0 + 0.035 * sin(float(e.dying) * 55.0)
+	return 1.0
+
+# drawn just before the boss herself (under her, over the world). true = do not draw her at all.
+func _boss_scene_draw(e: Dictionary) -> bool:
+	if e.has("boom"):
+		return true   # she has burst: only her pieces are left
+	if not e.has("enter"):
+		return false
+	var k: float = clampf(float(e.t) / BOSS_ENTER_T, 0.0, 1.0)
+	var env: float = smoothstep(0.0, 0.12, k) * (1.0 - smoothstep(0.84, 1.0, k))
+	var col := _boss_col(String(e.type))
+	draw_rect(Rect2(0.0, -_safe_top - 20.0, FIELD_W, FIELD_H + _safe_top + 40.0), Color(0.0, 0.004, 0.03, 0.66 * env))   # the sky dims
+	# a shaft of light from the top of the sky falls on her, in her colour
+	var foot: float = float(e.pos.y) + 190.0
+	draw_polygon(PackedVector2Array([Vector2(FIELD_W * 0.5 - 46.0, -_safe_top - 20.0), Vector2(FIELD_W * 0.5 + 46.0, -_safe_top - 20.0), Vector2(FIELD_W * 0.5 + 210.0, foot), Vector2(FIELD_W * 0.5 - 210.0, foot)]),
+		PackedColorArray([Color(col, 0.24 * env), Color(col, 0.24 * env), Color(col, 0.0), Color(col, 0.0)]))
+	# the bugs that scattered, flying off to the sides
+	for g in _boss_ghosts:
+		var gt: float = time_alive - float(g.t0)
+		if gt < 0.0 or gt > 0.7:
+			continue
+		var gp: Vector2 = Vector2(g.pos) + Vector2(g.vel) * gt
+		var ga: float = 1.0 - gt / 0.7
+		var gsz: float = float(StageData.ENEMIES[g.type].size) * 1.35
+		if EnemyRig.is_machine(String(g.type)):
+			EnemyRig.draw_machine(self, String(g.type), gp, gsz, time_alive, float(g.ph), Vector2(g.vel).angle() - PI * 0.5, ga, 1.0, -1.0, 0.0, 0.0, 0.14, Vector2(g.vel).angle())
+		elif EnemyRig.PARTS.has(String(g.type)):
+			EnemyRig.draw_bug(self, String(g.type), gp, gsz, time_alive, float(g.ph), Vector2(g.vel).angle() - PI * 0.5, 0.6, 1.0, ga, 0.14, Vector2(g.vel).angle())
+	return false
+
+# a band of warning stripes on the HUD layer: `slide` -1..1 = where it is on its way across (0 = in place)
+func _boss_stripe(y: float, h: float, col: Color, a: float, slide: float, dir: float) -> void:
+	if a <= 0.01:
+		return
+	var x0: float = slide * FIELD_W
+	_hc.draw_rect(Rect2(x0, y, FIELD_W, h), Color(0.02, 0.02, 0.05, 0.82 * a))
+	var step := 30.0
+	var off: float = fposmod(time_alive * 110.0 * dir, step)
+	var x: float = x0 - step * 2.0 + off
+	while x < x0 + FIELD_W:
+		var l: float = maxf(x, x0)
+		var r: float = minf(x + 13.0, x0 + FIELD_W - h * 0.7)
+		if r > l:
+			_hc.draw_colored_polygon(PackedVector2Array([Vector2(l + h * 0.7, y + 2.0), Vector2(r + h * 0.7, y + 2.0), Vector2(r, y + h - 2.0), Vector2(l, y + h - 2.0)]), Color(col, 0.9 * a))
+		x += step
+	_hc.draw_line(Vector2(x0, y), Vector2(x0 + FIELD_W, y), Color(col, a), 1.0)
+	_hc.draw_line(Vector2(x0, y + h), Vector2(x0 + FIELD_W, y + h), Color(col, a), 1.0)
+
+func _boss_name(e: Dictionary) -> String:
+	var bname: String = String(StageData.ENEMIES[e.type].get("name", String(e.type).replace("_", " "))).to_upper()
+	if e.get("mini", false) and e.type != "wrecker" and e.type != "smelter":
+		bname = "YOUNG " + bname
+	return bname
+
+# on the HUD layer (called with the boss bar): the stripes and her name as she enters, the one stripe
+# of a mini-boss, the white flash as she bursts
+func _boss_scene_hud(e: Dictionary) -> void:
+	var col := _boss_col(String(e.type))
+	if e.has("boom"):
+		var fa: float = 1.0 - (float(e.dying) - float(e.boom)) / 0.5
+		if fa > 0.0:
+			_hc.draw_rect(Rect2(0.0, -_safe_top - 20.0, FIELD_W, FIELD_H + _safe_top + 40.0), Color(1, 1, 1, 0.9 * fa * fa))
+		return
+	if e.has("intro") and float(e.t) < BOSS_INTRO_T and not _preview:
+		# the little introduction: one stripe slides in, the name on it, and it is gone
+		var ik: float = float(e.t) / BOSS_INTRO_T
+		var ia: float = smoothstep(0.0, 0.12, ik) * (1.0 - smoothstep(0.8, 1.0, ik))
+		var iy: float = HUD_H + 150.0
+		_boss_stripe(iy, 30.0, col, ia, 1.0 - smoothstep(0.0, 0.2, ik), 1.0)
+		var nm := _boss_name(e)
+		var nw: float = title_font.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x + 36.0
+		_hc.draw_rect(Rect2(FIELD_W * 0.5 - nw * 0.5, iy + 1.0, nw, 28.0), Color(0.02, 0.02, 0.05, 0.95 * ia))
+		_hc.draw_string(title_font, Vector2(0.0, iy + 21.0), nm, HORIZONTAL_ALIGNMENT_CENTER, FIELD_W, 16, Color(1, 1, 1, ia))
+		return
+	if not e.has("enter"):
+		return
+	var k: float = clampf(float(e.t) / BOSS_ENTER_T, 0.0, 1.0)
+	var sa: float = 1.0 - smoothstep(0.86, 1.0, k)
+	var slide: float = 1.0 - smoothstep(0.0, 0.16, k)
+	_boss_stripe(HUD_H + 112.0, 22.0, col, sa, slide, 1.0)            # across the top, running right
+	_boss_stripe(BASE_Y - 196.0, 22.0, col, sa, -slide, -1.0)        # across the bottom, running left
+	# her name, once, large: it lands between two thin lines and is gone before control returns
+	var na: float = smoothstep(0.26, 0.38, k) * (1.0 - smoothstep(0.82, 0.94, k))
+	if na <= 0.01:
+		return
+	var nm2 := _boss_name(e)
+	var fs := 42
+	var w: float = title_font.get_string_size(nm2, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	if w > 430.0:
+		fs = int(42.0 * 430.0 / w)
+		w = title_font.get_string_size(nm2, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	var ny: float = FIELD_H * 0.56
+	var land: float = smoothstep(0.26, 0.42, k)
+	var band := Color(0.0, 0.0, 0.02, 0.0)
+	var band_mid := Color(0.0, 0.0, 0.02, 0.72 * na)
+	_hc.draw_polygon(PackedVector2Array([Vector2(0, ny - 62.0), Vector2(FIELD_W, ny - 62.0), Vector2(FIELD_W, ny - 20.0), Vector2(0, ny - 20.0)]), PackedColorArray([band, band, band_mid, band_mid]))
+	_hc.draw_polygon(PackedVector2Array([Vector2(0, ny - 20.0), Vector2(FIELD_W, ny - 20.0), Vector2(FIELD_W, ny + 30.0), Vector2(0, ny + 30.0)]), PackedColorArray([band_mid, band_mid, band, band]))
+	var sx: float = lerpf(1.35, 1.0, land)
+	_hc.draw_set_transform(Vector2(FIELD_W * 0.5, ny), 0.0, Vector2(sx, 1.0))
+	_hc.draw_string(title_font, Vector2(-w * 0.5 + 2.0, 2.0), nm2, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(col.darkened(0.6), 0.8 * na))
+	_hc.draw_string(title_font, Vector2(-w * 0.5, 0.0), nm2, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1, 1, 1, na))
+	_hc.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	var lw: float = (w * 0.5 + 18.0) * land
+	_hc.draw_line(Vector2(FIELD_W * 0.5 - lw, ny - 44.0), Vector2(FIELD_W * 0.5 + lw, ny - 44.0), Color(col, na), 1.5)
+	_hc.draw_line(Vector2(FIELD_W * 0.5 - lw, ny + 14.0), Vector2(FIELD_W * 0.5 + lw, ny + 14.0), Color(col, na), 1.5)
+
+# THE DEFEAT of a planet boss. Her last health goes: a beat of slow motion, a chain of bursts runs
+# across her body for BOSS_DIE_T seconds, then she bursts in a white flash; every small bug left
+# dies with her, and a rain of coins and gems flies to the hero. Then the stage ends as it always did.
+# true = this function has dealt with her this frame (she stays on the field while it plays).
+const BOSS_DIE_T := 1.3
+const BOSS_DIE_LOOT := 1.9      # seconds after the burst for the rain to fly in
+
+func _boss_defeat_step(e: Dictionary, delta: float, live: Array) -> bool:
+	if not e.has("dying"):
+		if float(e.hp) > 0.0 or not _boss_planet(e) or not e.get("arrived", false):
+			return false
+		e["dying"] = 0.0
+		e["burst_t"] = 0.0
+		e.erase("lock")
+		e.laying = 0.0
+		enemy_bullets.clear()
+		hitstop = 0.4   # the beat
+		shake = maxf(shake, 0.7)
+		_buzz(160)
+		Sfx.play("boss_kill", 0.7)
+		_flush_dmg(int(e.id))
+		live.append(e)
+		return true
+	e.dying = float(e.dying) + delta
+	if not e.has("boom"):
+		e.pos += Vector2(rng.randf_range(-1.6, 1.6), 14.0 * delta)   # she shudders and sinks
+		shake = maxf(shake, 0.4)
+		e.burst_t = float(e.burst_t) - delta
+		if float(e.burst_t) <= 0.0:   # the chain of bursts across her body, quickening
+			e.burst_t = lerpf(0.2, 0.07, clampf(float(e.dying) / BOSS_DIE_T, 0.0, 1.0))
+			var bp: Vector2 = e.pos + Vector2(rng.randf_range(-1.0, 1.0) * float(e.r) * 1.1, rng.randf_range(-1.0, 1.0) * float(e.r) * 0.8)
+			var bc: Color = [Color(1.0, 0.8, 0.4), Color(1.0, 0.55, 0.3), Color(1, 1, 1), _boss_col(String(e.type))][rng.randi() % 4]
+			_burst(bp, rng.randf_range(12.0, 22.0), bc, 8)
+			_fx_add(["nova", "impact", "prism_burst", "pop"][rng.randi() % 4], bp, rng.randf_range(46.0, 80.0), 0.35, rng.randf() * TAU, 1.8, bc)
+			Sfx.play("kill", rng.randf_range(0.7, 1.2))
+			_buzz(20)
+		if float(e.dying) < BOSS_DIE_T:
+			live.append(e)
+			return true
+		# the burst
+		e["boom"] = float(e.dying)
+		var def: Dictionary = StageData.ENEMIES[e.type]
+		for o in enemies:   # every small bug left dies with her
+			if not _is_boss(o) and o.type != "crate" and float(o.hp) > 0.0:
+				o.hp = 0.0
+		wave_queue.clear()
+		_runner_due.clear()
+		_lanes.clear()
+		_strikes.clear()
+		enemy_bullets.clear()
+		_kill(e)   # her worth, her shards, her gems and coins, her parts
+		_spawn_shards(e, def)   # twice the pieces of an ordinary kill
+		_boss_pieces(e, def)
+		for i in 5:
+			_fx_add("nova", e.pos + Vector2(rng.randf_range(-40, 40), rng.randf_range(-30, 30)), 120.0 + 60.0 * i, 0.55 + 0.08 * i, rng.randf() * TAU, 2.6, Color(1, 1, 1) if i % 2 == 0 else _boss_col(String(e.type)))
+		for i in 3:
+			rings.append({"pos": Vector2(e.pos), "life": 0.5 + 0.2 * i, "max": 0.5 + 0.2 * i, "r": 180.0 + 120.0 * i, "col": Color(1.0, 0.9, 0.7)})
+		_burst(e.pos, float(e.r) * 1.6, Color(1.0, 0.85, 0.5), 40)
+		# the rain: more coins and gems than an ordinary boss kill throws, thrown high and wide
+		for i in 16:
+			gems.append({"pos": e.pos + Vector2(rng.randf_range(-60, 60), rng.randf_range(-40, 40)), "tier": 0, "coin": true, "life": 16.0,
+				"value": (20.0 + 3.0 * stage) / 16.0, "vel": Vector2(rng.randf_range(-230, 230), rng.randf_range(-300, -60))})
+		for i in 8:
+			gems.append({"pos": e.pos + Vector2(rng.randf_range(-60, 60), rng.randf_range(-40, 40)), "tier": 1 + i % 3, "life": 16.0,
+				"vel": Vector2(rng.randf_range(-200, 200), rng.randf_range(-280, -60))})
+		hitstop = 0.3
+		shake = 1.0
+		_buzz(260)
+		live.append(e)
+		return true
+	_boss_bar_in = maxf(_boss_bar_in - delta * 3.0, 0.0)
+	var since: float = float(e.dying) - float(e.boom)
+	if since > 0.6:
+		_vacuum_t = maxf(_vacuum_t, 0.3)   # the rain flies to him
+	if since < BOSS_DIE_LOOT and not (since > 1.0 and gems.is_empty()):
+		live.append(e)
+	return true   # (not kept once the rain is in: the wave is over and the stage ends as it does today)
+
+# her own big pieces thrown out with the chunks: wings, claws, arms (the artist's pictures, as they are)
+func _boss_pieces(e: Dictionary, def: Dictionary) -> void:
+	var list: Array = []
+	var sc: float = float(def.size) * 1.35 * 0.9 / 220.0
+	match String(e.type):
+		"hive_mother":
+			sc = float(def.size) * 1.35 * 0.9 / 300.0
+			for n in ["hive_wing", "hive_wing", "hive_claw_l", "hive_claw_r", "hive_sacs_empty"]:
+				list.append(EnemyRig._t(n))
+			var body: Texture2D = EnemyRig._t("hive_body")
+			for gy in 2:
+				for gx in 2:
+					var at := AtlasTexture.new()
+					at.atlas = body
+					at.region = Rect2(body.get_width() * gx * 0.5, body.get_height() * gy * 0.5, body.get_width() * 0.5, body.get_height() * 0.5)
+					list.append(at)
+		"queen":
+			list = [EnemyRig._m("queen_arm_l"), EnemyRig._m("queen_arm_r")]
+		"caldera":
+			list = [EnemyRig._m("caldera_arm_l"), EnemyRig._m("caldera_arm_r")]
+	for i in list.size():
+		var tex: Texture2D = list[i]
+		var dir := Vector2.from_angle(TAU * i / float(list.size()) + rng.randf_range(-0.3, 0.3))
+		_shards.append({"at": tex, "sz": tex.get_size() * sc, "pos": e.pos + dir * float(e.r) * 0.5, "vel": dir * rng.randf_range(160.0, 300.0) + Vector2(0, -90.0),
+			"rot": rng.randf_range(-0.5, 0.5), "spin": rng.randf_range(-5.0, 5.0), "life": SHARD_LIFE * 1.5})
+
+# THE MILESTONE: the first time each planet boss stage (10, 20 ... 60) is cleared in Standard, a boss
+# trophy on top of everything else, once. Save "boss_trophies" = the stages already paid.
+var _boss_trophy := {}          # what this win paid (the end screen's gold line)
+
+static func boss_trophy_reward(stage_n: int) -> Dictionary:
+	if StageData.boss_kind(stage_n) != "boss":
+		return {}
+	if stage_n >= 60:
+		return {"crystals": 100, "coins": 6000, "core": 2, "lens": 1}   # a Legendary chest's worth (Store.KEY_CHESTS "l": its best roll and a lens)
+	if stage_n >= 40:
+		return {"crystals": 60, "key_e": 1}
+	return {"crystals": 40, "key_e": 1}
+
+# pays it into `d` (Progress.grant) and notes the stage; {} when it is not a boss stage or was paid before
+static func boss_trophy_take(d: Dictionary, stage_n: int) -> Dictionary:
+	var rw := boss_trophy_reward(stage_n)
+	if rw.is_empty():
+		return {}
+	var got = d.get("boss_trophies", [])
+	if typeof(got) != TYPE_ARRAY:
+		got = []
+	for g in got:
+		if int(g) == stage_n:
+			return {}
+	got.append(stage_n)
+	d["boss_trophies"] = got
+	Progress.grant(d, rw)
+	return rw
+
+# the end screen's line: the words in gold, then what it paid as icons
+func _boss_trophy_row() -> Control:
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 8)
+	var l := UIKit.label("BOSS\nTROPHY", 14, UIKit.GOLD, HORIZONTAL_ALIGNMENT_CENTER)
+	l.add_theme_font_override("font", title_font)
+	l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(l)
+	for k in _boss_trophy:
+		var tex: Texture2D
+		if k == "crystals":
+			tex = UIKit.ic("ic_crystal", "ui_crystal")
+		elif k == "coins":
+			tex = UIKit.ic("ic_coin")
+		elif Parts.ORDER.has(k):
+			tex = Parts.icon(k)
+		else:
+			tex = Materials.icon(String(k))
+		row.add_child(_loot_tile(tex, "+%s" % UIKit.num(int(_boss_trophy[k])), UIKit.GOLD))
+	return row
+
+# capture hooks: the boss of this stage, now (CAP_CALL="_dbg_boss_now"); her last health gone ("_dbg_boss_die")
+func _dbg_boss_now() -> void:
+	wave_index = waves.size() - 1
+	wave_queue.clear()
+	_spawn(StageData.boss_id(stage, StageData.boss_kind(stage) == "mini"))
+
+func _dbg_boss_die() -> void:
+	for e in enemies:
+		if _is_boss(e):
+			e.erase("enter")
+			e.arrived = true
+			e.hp = 0.0
 
 # TOUGHER BUGS (Rudy, dev271 playtest: "you shoot them a few times and your weapons drill right
 # through", "I can get shot multiple times and my health just goes down a little"). Three dials, all

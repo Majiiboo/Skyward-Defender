@@ -79,6 +79,8 @@ func _initialize() -> void:
 	if OS.get_environment("SIM_AUTO_LATE") != "": bs.AUTO_LATE = float(OS.get_environment("SIM_AUTO_LATE"))
 	if OS.get_environment("SIM_AUTO_LEVEL") != "": bs.AUTO_LEVEL = float(OS.get_environment("SIM_AUTO_LEVEL"))
 	if OS.get_environment("SIM_AUTO_CONE") != "": bs.AUTO_CONE = float(OS.get_environment("SIM_AUTO_CONE"))
+	for bk in ["BOSS_HP", "BOSS_STAGE_HP", "BOSS_WALL", "MINI_HP", "BOSS_ATK", "BOSS_LAY"]:   # the boss dials (REVIEW-bosses.md): SIM_BOSS_HP, SIM_BOSS_WALL, SIM_MINI_HP, SIM_BOSS_ATK, SIM_BOSS_LAY
+		if OS.get_environment("SIM_" + bk) != "": bs.set(bk, float(OS.get_environment("SIM_" + bk)))
 	if OS.get_environment("SIM_STEEP") != "":
 		load("res://battle.gd").XP_STEEP = int(OS.get_environment("SIM_STEEP"))
 	var _ud := OS.get_user_data_dir().to_lower()
@@ -707,6 +709,8 @@ func _threat_dist(p0: Vector2, target_x: float) -> float:
 				worst = minf(worst, p.distance_to(s.pos) - b.STRIKE_R + 24.0)
 		for eb in b.enemy_bullets:
 			worst = minf(worst, (eb.pos + eb.vel * t).distance_to(p))
+		for m in b._boss_marks():   # a boss's target mark that has stopped following him: the shot is coming there
+			worst = minf(worst, p.distance_to(m) - b.BOSS_MARK_R)
 		for e in b.enemies:
 			if e.type == "diver" and e.state != "fly":
 				worst = minf(worst, (e.pos + e.vel * t).distance_to(p) - 8.0)
@@ -806,6 +810,13 @@ func _finish() -> void:
 		str(r.first_heart_wave), str(r.first_base_wave), r.kills, r.lvl,
 		100.0 * r.pilot_dmg / maxf(r.pilot_dmg + r.turret_dmg, 0.001), ",".join(r.cards.slice(0, 6))])
 	print("    shield min %3.0f%%  hero health min %3.0f%%  runners caught %d, hits on the base %d, most on screen %d" % [float(r.get("min_shield", 100.0)), float(r.get("min_hp", 100.0)), b._runners_caught, r.base_hits, b.stat_peak])
+	var sb: Dictionary = b.stat_boss   # the boss fight itself (battle.gd _boss_stat, REVIEW-bosses.md)
+	if not sb.is_empty():
+		print("    boss %s%s: %s after %.0fs in the fight (weak point open %.0fs); meanwhile the hero lost %.0f%% of his health and the base %.0f%% of shield + hull; lowest then: hero %.0f%%, shield %.0f%%" % [
+			"young " if bool(sb.mini) and String(sb.id) == "hive_mother" else "", String(sb.id), "DOWN" if bool(sb.dead) else "still alive", float(sb.secs), float(sb.weak),
+			100.0 * float(sb.hero) / maxf(b.pilot_hp_max, 1.0), 100.0 * float(sb.base) / maxf(b.shield_max + b.hull_max, 1.0), 100.0 * float(sb.min_hp), 100.0 * float(sb.min_shield)])
+		r["boss"] = {"secs": float(sb.secs), "dead": bool(sb.dead), "hero": 100.0 * float(sb.hero) / maxf(b.pilot_hp_max, 1.0), "base": 100.0 * float(sb.base) / maxf(b.shield_max + b.hull_max, 1.0),
+			"min_hp": 100.0 * float(sb.min_hp), "min_shield": 100.0 * float(sb.min_shield)}
 	r["kit"] = r_kit
 	r["built"] = b._base_slots.filter(func(sid): return String(sid) != "").size()   # buildings standing at the end
 	r["evos"] = 0
@@ -857,6 +868,13 @@ func _summary() -> void:
 			lh += 1 if String(x.get("why", "")) == "hp" else 0
 			lb += 1 if String(x.get("why", "")) == "hull" else 0
 		print("       shield min avg %3.0f%% (worst %3.0f%%)  hull worst %3.0f  hero health min avg %3.0f%% (worst %3.0f%%)  evolutions avg %.1f  buildings built avg %.1f, building cards %.1f, building evolutions %.1f  lost: hero %d, base %d  kit: %s" % [sm / n, sw, hw, hm2 / n, hw2, ev / n, bs / n, bc / n, be / n, lh, lb, String(rs[0].get("kit", ""))])
+		var bn := 0; var bsec := 0.0; var bdead := 0; var bhero := 0.0; var bbase := 0.0; var bmh := 0.0; var bms := 0.0   # the boss fight itself (REVIEW-bosses.md)
+		for x in rs:
+			if x.has("boss"):
+				bn += 1; bsec += float(x.boss.secs); bdead += 1 if bool(x.boss.dead) else 0; bhero += float(x.boss.hero); bbase += float(x.boss.base)
+				bmh += float(x.boss.min_hp); bms += float(x.boss.min_shield)
+		if bn > 0:
+			print("       BOSS reached in %d of %d runs, beaten %d; in the fight avg %.0fs; meanwhile hero lost avg %.0f%% of his health, base avg %.0f%% of shield + hull; lowest then avg: hero %.0f%%, shield %.0f%%" % [bn, rs.size(), bdead, bsec / bn, bhero / bn, bbase / bn, bmh / bn, bms / bn])
 
 # ---- per-wave log (SIM_WAVELOG=1), written for REVIEW-base-collapse.md: what arrived in each wave,
 # how fast the hero dealt with it, where he stood, and what the base and he had left at its end.
