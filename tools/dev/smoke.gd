@@ -471,12 +471,10 @@ func _check_materials() -> void:
 	s["pilot_xp"] = Turrets.xp_for_level(5)
 	_expect(Heroes.why_not_evolve(h, "rook", s) == "Lv.10 first", "then the level cap (got %s)" % Heroes.why_not_evolve(h, "rook", s))
 	h.levels["rook"] = 10
-	_expect(Heroes.why_not_evolve(h, "rook", s) == "Short of 2 Energy Spark", "then the essences (got %s)" % Heroes.why_not_evolve(h, "rook", s))
-	Materials.add(s, "ess_ion", 2)
 	s["coins"] = 1999
 	_expect(Heroes.why_not_evolve(h, "rook", s) == "2000 coins needed" and not Heroes.can_evolve(h, "rook", s), "then the coins (got %s)" % Heroes.why_not_evolve(h, "rook", s))
 	s["coins"] = 2000
-	_expect(Heroes.evolve(h, "rook", s) and Heroes.tier(h, "rook") == 2 and int(Materials.read(s).ess_ion) == 0 and int(s.coins) == 0 and Heroes.shards(h, "rook") == 25 and Heroes.level_cap(h, "rook") == 20, "2 stars: pays 5 shards, the sparks and the coins; the cap is Lv.20 now")
+	_expect(Heroes.evolve(h, "rook", s) and Heroes.tier(h, "rook") == 2 and int(s.coins) == 0 and Heroes.shards(h, "rook") == 25 and Heroes.level_cap(h, "rook") == 20, "the first step asks for no essence (no stage drops one that early): 5 shards and the coins; the cap is Lv.20 now")
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 3
 	_expect(int(Materials.stage_drop(30, false, rng).get("ess_frost", 0)) == 1 and int(Materials.stage_drop(30, true, rng).get("ess_frost", 0)) == 2, "stage 30 (Magma, weak to Ice) drops a Frost Core, two in Elite")
@@ -523,12 +521,12 @@ func _check_gates() -> void:
 	_expect(Heroes.MAX_LEVEL == 100 and Turrets.MAX_TRACK == 40 and DroneData.MAX_LEVEL == 20, "the track maxima match red 5")
 	_expect(Gates.door(2) == 5 and Gates.door(5) == 28 and Gates.door(6) == 35 and Gates.door(10) == 55, "pilot-level doors: money buys speed, play buys the ceiling")
 	var n2 := Gates.need("hero", 2, "solar")
-	_expect(int(n2.coins) == 2000 and int(n2.shards) == 5 and int(n2.mats.get("ess_solar", 0)) == 2 and not n2.mats.has("coil"), "2 stars: 5 shards + 2 Solar Flare + 2,000 coins")
+	_expect(int(n2.coins) == 2000 and int(n2.shards) == 5 and int(n2.mats.get("ess_solar", 0)) == 0 and not n2.mats.has("coil"), "2 stars: 5 shards + 2,000 coins, no essence")
 	var n5 := Gates.need("hero", 5, "ion")
 	_expect(int(n5.shards) == 100 and int(n5.mats.get("coil", 0)) == 1 and int(n5.coins) == 40000, "5 stars: 100 shards + 20 essences + a Prime Coil + 40,000")
 	var n10 := Gates.need("hero", 10, "ion")
 	_expect(int(n10.shards) == 500 and int(n10.mats.get("ess_ion", 0)) == 80 and int(n10.mats.get("coil", 0)) == 6, "red 5: 500 shards + 80 essences + 6 coils")
-	_expect(Gates.need_text(n2) == "5 shards + 2 Solar Flare + 2000 coins", "need text: " + Gates.need_text(n2))
+	_expect(Gates.need_text(n2) == "5 shards + 2000 coins", "need text: " + Gates.need_text(n2))
 	_expect(Gates.need("drone", 2, "ion").mats.has("rotor") and Gates.need("drone", 3, "ion").mats.has("gyro") and Gates.need("drone", 4, "ion").mats.has("flightcore") and not Gates.need("turret", 2, "ion").mats.has("rotor"), "the drone line for drone stars, nothing of it for turrets")
 	_expect(Heroes.gate("nyx") == 0 and Heroes.gate_open({"stage_unlocked": 1}, "ember") and Turrets.gate("prism") == 0 and DroneData.gate("bat") == 0, "no stage gates anywhere")
 	# a hero: the level cap holds at Lv.10 until 2 stars

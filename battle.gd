@@ -2742,6 +2742,9 @@ func _end_run(won: bool) -> void:
 	# a stage bounty: a win under the restriction pays its reward, once (Bounties.finish)
 	_bounty = {}
 	if bounty != "" and not won:   # a LOST bounty gives its power tokens back (Rudy 2026-11-18): trying a hard one costs nothing
+		coins_earned = 0   # and it pays nothing, so losing on purpose is not a free coin farm (economy audit)
+		_coins_f = 0.0
+		_parts_got = {}
 		var back: int = Energy.cost(false, stage)
 		if back > 0:
 			Energy.update(d)

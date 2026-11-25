@@ -28,7 +28,7 @@ const FAMILIES := [
 	{"name": "Magma creatures", "weak": "frost",     "resist": "solar"},
 	{"name": "Crystal shards",  "weak": "void",      "resist": "scavenger"},
 	{"name": "Plasma beings",   "weak": "nightmare", "resist": "frost"},
-	{"name": "Sentinel AI",     "weak": "scavenger", "resist": "nightmare"},
+	{"name": "Sentinel AI",     "weak": "ion", "resist": "nightmare"},
 ]
 const WEAK_MULT := 1.35
 const RESIST_MULT := 0.75
