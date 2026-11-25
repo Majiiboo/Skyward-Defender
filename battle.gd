@@ -474,7 +474,9 @@ func _load() -> void:
 		stage = bst
 		elite = false
 	if not etrial.is_empty():
+		_write_save({"selected_mode": "normal"})   # the ask is used once, like every other mode (it stayed in the save: Home's PLAY then started the same trial again)
 		stage = int(Promotion.ETRIAL_STAGES[int(etrial.step)])
+		elite = false   # never fought in Elite because Home has Elite picked
 	if promo >= 0:
 		_write_save({"selected_mode": "normal"})
 		stage = int(Promotion.RANKS[promo].stage)
@@ -2692,7 +2694,7 @@ func _end_run(won: bool) -> void:
 		_etrial_first = Promotion.etrial_won(d, String(etrial.el), int(etrial.step))
 		_etrial_reward = Promotion.etrial_reward(int(etrial.step), _etrial_first, String(etrial.el))
 		Progress.grant(d, _etrial_reward)
-		_write_save({"etrials": d.get("etrials", {}), "coins": int(d.coins), "crystals": int(d.get("crystals", 0)), "hero": d.get("hero", {})})
+		_write_save({"etrials": d.get("etrials", {}), "coins": int(d.coins), "crystals": int(d.get("crystals", 0)), "hero": d.get("hero", {}), "materials": d.get("materials", {})})   # the materials too: the step's essence was shown on the end screen but never saved
 	if run_mode:   # an Expedition fight: the run takes the result (Runs.fight_done)
 		_run_end(won)
 	# the kills of this fight count toward the mastery of the weapon class he carried (Mastery)
@@ -2753,6 +2755,7 @@ func _end_run(won: bool) -> void:
 	_level_before = Turrets.pilot_level(old_xp)
 	_level_after = Turrets.pilot_level(old_xp + _xp_gain)
 	if horde:   # the wave count is the score; a new best is saved
+		_horde_best = maxi(_horde_best, int(d.get("best_horde", 0)))   # the best in the save counts: after Retry a shorter run used to overwrite it (and said NEW BEST)
 		_horde_new_best = wave_index + 1 > _horde_best
 		if _horde_new_best:
 			_write_save({"best_horde": wave_index + 1})
@@ -3132,6 +3135,10 @@ func _open_cards() -> void:
 	sub.size = Vector2(FIELD_W, 20)
 	_card_panel.add_child(sub)
 	var picks := _offer()
+	if picks.is_empty():   # every card he can be offered is at its top (a level-1 hero late in a long stage): no pick. The screen used to open with no card to tap and no way out.
+		picking = false
+		_card_panel.visible = false
+		return
 	var cw := 144.0
 	var ch := 238.0
 	var gap := 8.0
