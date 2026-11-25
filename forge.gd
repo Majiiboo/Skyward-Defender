@@ -1,0 +1,1524 @@
+extends Control
+# THE FORGE (2026-11-25). Rudy: "The merge menu area, I hate how it merges right now. It kind of does
+# like a quick thing where it merges and it tells you what you have. ... you can click certain items,
+# or whatever you want to merge, you can add as many as you can. And then there's an animation on the
+# top, like a big box where the animation happens."
+#
+# One page, top to bottom: Back / FORGE / coins; THE FORGE (class ForgeBox below: Luna's merge chamber
+# breathing in a big box, four round slots beside it, a line under it saying what will come out); two
+# tabs, Merge and Craft; THE SHELF (big square tiles, four across; it scrolls); ONE gold button.
+#   MERGE: tap a part = one more in the forge (hold = many), tap its slot = one back. Three of a kind
+#     make one of the next (Parts.MERGE / MERGE_COST); what does not fill a set stays in its slot and
+#     goes back to the shelf afterwards.
+#   CRAFT: tap a recipe (Materials.RECIPES), tap it again or plus / minus = how many; the slots show
+#     what it takes as have / need, red when short.
+# THE MOMENT: the button changes the save FIRST (Parts.merge / Materials.craft_many, Progress.write,
+# then Progress.bump("merges") once per merge or craft, as the Workshop did) and only then plays what
+# happened inside the forge box: the pictures fly from their slots into the chamber one after another,
+# it spins up, a white flash and a shock ring, rays, and each thing made rises out large with its name
+# and a count that runs up, then flies down to its tile on the shelf. A tap skips it. Leaving the page
+# in the middle loses nothing, because nothing is waiting on the animation.
+# The rules live in parts.gd and materials.gd; this page only asks them.
+# Root metas read on open: "forge_tab" (0 Merge, 1 Craft), "forge_back" (the scene Back returns to).
+# Capture hooks: _dbg_tab(i), _dbg_fill(), _dbg_recipe(id, n), _dbg_go(hold_at_second, recipe, n).
+
+const COIN := "coins"                        # a recipe's price sits in a forge slot like any ingredient
+const ALL := "*all"                          # the shelf's last Merge tile: everything that makes a set
+const WHERE := "Parts drop in fights. Patrol and chests bring more."
+const TILE_H := 112.0
+
+var d := {}                 # the save as last read
+var _have := {}             # what he owns (Parts.read: parts and materials)
+var _disp := {}             # what the shelf shows: it runs behind the save while the moment plays
+var _pend := {}             # tile key -> how many of a landing are still ticking in
+var _coins_shown := 0
+var _tab := 0               # 0 Merge, 1 Craft
+var _in := {}               # MERGE: what is in the forge {kind: n} ...
+var _order: Array = []      # ... and the slot each kind sits in (its index)
+var _recipe := ""           # CRAFT: the recipe picked ("" = none) ...
+var _qty := 1               # ... how many of it ...
+var _el := "ion"            # ... and the element, for the essence recipe
+var _busy := false          # the moment is playing
+var _made: Array = []       # the moment: what was made [{k, n, tile}]
+var _back_to := "res://hub.tscn"
+
+var _box: ForgeBox
+var _coin_lbl: Label
+var _tabs_slot: VBoxContainer
+var _scroll: ScrollContainer
+var _grid: GridContainer
+var _note: Label
+var _tiles := {}            # key -> {btn, pic, name, count, badge, col}
+var _go_btn: Button
+var _go_title: Label
+var _go_cost: HBoxContainer
+var _minus: Button
+var _plus: Button
+var _clear: Button
+var _fly_layer: Control
+var _catch: Control = null
+
+# hold a tile, a slot or plus / minus: it repeats, faster and faster, while the finger stays down
+var _hold_btn: BaseButton = null
+var _hold_step := Callable()
+var _hold_t := 0.0
+var _hold_wait := 0.0
+var _held := false          # the hold repeated: the release that follows adds nothing more
+
+func _ready() -> void:
+	set_anchors_preset(Control.PRESET_FULL_RECT)
+	MenuBackdrop.add_to(self)
+	var tr := get_tree().root
+	if tr.has_meta("forge_tab"):
+		_tab = clampi(int(tr.get_meta("forge_tab")), 0, 1)
+		tr.remove_meta("forge_tab")
+	if tr.has_meta("forge_back"):
+		_back_to = String(tr.get_meta("forge_back"))
+		tr.remove_meta("forge_back")
+	var root := MarginContainer.new()
+	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	for m in ["margin_left", "margin_right"]:
+		root.add_theme_constant_override(m, 12)
+	root.add_theme_constant_override("margin_top", 10 + int(SafeAreaMargin.top_inset(get_viewport())))
+	root.add_theme_constant_override("margin_bottom", 16)
+	add_child(root)
+	var outer := VBoxContainer.new()
+	outer.add_theme_constant_override("separation", 10)
+	root.add_child(outer)
+	# 1. Back, the title, the coins
+	var top := HBoxContainer.new()
+	top.add_theme_constant_override("separation", 10)
+	var back := UIKit.ghost_button("Back")
+	back.custom_minimum_size = Vector2(70, 32)
+	back.pressed.connect(func(): get_tree().change_scene_to_file(_back_to))
+	top.add_child(back)
+	var ttl := UIKit.screen_title("FORGE")
+	ttl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(ttl)
+	var coin_row := UIKit.iconed(UIKit.ic("ic_coin", "ui_coin"), "0", 13, UIKit.TEXT, 18.0)
+	coin_row.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_coin_lbl = coin_row.get_child(coin_row.get_child_count() - 1)
+	top.add_child(coin_row)
+	outer.add_child(top)
+	# 2. the forge: everything happens in this box
+	_box = ForgeBox.new()
+	_box.slot_down.connect(_on_slot_down)
+	_box.result_out.connect(_on_result_out)
+	_box.left_out.connect(_on_left_out)
+	_box.finished.connect(_end_moment)
+	outer.add_child(_box)
+	_fit_box()
+	resized.connect(_fit_box)
+	# "Clear": a small text button in the box's corner (plain words, no outline, so it stays out of the way)
+	_clear = Button.new()
+	_clear.text = "Clear"
+	_clear.add_theme_font_size_override("font_size", 13)
+	for stn in ["normal", "hover", "pressed", "disabled", "focus"]:
+		_clear.add_theme_stylebox_override(stn, StyleBoxEmpty.new())
+	for cn in ["font_color", "font_hover_color"]:
+		_clear.add_theme_color_override(cn, UIKit.SOFT)
+	_clear.add_theme_color_override("font_pressed_color", UIKit.TEXT)
+	_clear.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_clear.offset_left = -68.0
+	_clear.offset_right = -6.0
+	_clear.offset_top = 4.0
+	_clear.offset_bottom = 38.0
+	_clear.pressed.connect(_clear_forge)
+	UIKit.press_fx(_clear)
+	_box.add_child(_clear)
+	# 3. Merge | Craft
+	_tabs_slot = VBoxContainer.new()
+	outer.add_child(_tabs_slot)
+	# 4. the shelf
+	_scroll = ScrollContainer.new()
+	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER   # a finger scrolls it; no bar over the tiles
+	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	outer.add_child(_scroll)
+	UIKit.smooth_scroll(_scroll)   # a drag scrolls from anywhere, a tile still takes a tap
+	var sv := VBoxContainer.new()
+	sv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sv.add_theme_constant_override("separation", 10)
+	_scroll.add_child(sv)
+	_grid = GridContainer.new()
+	_grid.columns = 4
+	_grid.add_theme_constant_override("h_separation", 8)
+	_grid.add_theme_constant_override("v_separation", 8)
+	sv.add_child(_grid)
+	_note = UIKit.label("", 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
+	_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	sv.add_child(_note)
+	# 5. the one gold button (Craft: minus and plus beside it)
+	var bot := HBoxContainer.new()
+	bot.add_theme_constant_override("separation", 8)
+	_minus = _step_btn(false)
+	_minus.button_down.connect(func():
+		_qty_step(-1)
+		_hold_start(_minus, func(): return _qty_step(-1)))
+	bot.add_child(_minus)
+	_go_btn = UIKit.gold_button("", 17)
+	_go_btn.custom_minimum_size = Vector2(0, 54)
+	_go_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var gh := HBoxContainer.new()
+	gh.set_anchors_preset(Control.PRESET_FULL_RECT)
+	gh.alignment = BoxContainer.ALIGNMENT_CENTER
+	gh.add_theme_constant_override("separation", 12)
+	gh.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_go_title = UIKit.title("MERGE", 18, UIKit.GOLD_INK)
+	gh.add_child(_go_title)
+	_go_cost = UIKit.iconed(UIKit.ic("ic_coin", "ui_coin"), "0", 15, UIKit.GOLD_INK, 20.0)
+	_go_cost.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	(_go_cost.get_child(_go_cost.get_child_count() - 1) as Label).add_theme_font_override("font", UIKit.title_font())
+	UIKit.on_gold(_go_cost)   # a gold coin on a gold button: tinted dark so it shows
+	gh.add_child(_go_cost)
+	_go_btn.add_child(gh)
+	_go_btn.pressed.connect(_go)
+	bot.add_child(_go_btn)
+	_plus = _step_btn(true)
+	_plus.button_down.connect(func():
+		_qty_step(1)
+		_hold_start(_plus, func(): return _qty_step(1)))
+	bot.add_child(_plus)
+	outer.add_child(bot)
+	# what flies between the forge and the shelf rides above the page
+	_fly_layer = Control.new()
+	_fly_layer.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_fly_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_fly_layer)
+	_read()
+	_paint_tabs()
+	_build_shelf()
+	_paint()
+	UIKit.enter(self)
+
+func _process(delta: float) -> void:
+	if _hold_btn == null:
+		return
+	if not is_instance_valid(_hold_btn) or not _hold_btn.button_pressed or _busy:
+		_hold_btn = null
+		return
+	_hold_t -= delta
+	while _hold_t <= 0.0 and _hold_btn != null:   # a slow frame can owe more than one step
+		_held = true
+		if not bool(_hold_step.call()):
+			_hold_btn = null
+			break
+		_hold_wait = maxf(_hold_wait * 0.86, 0.03)
+		_hold_t += _hold_wait
+
+# the forge box is 300 tall on a short screen and takes some of the spare height of a tall one
+func _fit_box() -> void:
+	var h: float = maxf(size.y, get_viewport_rect().size.y)
+	_box.custom_minimum_size = Vector2(0, clampf(h * 0.36, ForgeBox.BOX_H, ForgeBox.BOX_H_MAX))
+
+func _hold_start(b: BaseButton, step: Callable) -> void:
+	_hold_btn = b
+	_hold_step = step
+	_hold_t = 0.38
+	_hold_wait = 0.11
+	_held = false
+
+# ------------------------------------------------------------------ small helpers
+
+func _tex(k: String) -> Texture2D:
+	if k == COIN:
+		return UIKit.ic("ic_coin", "ui_coin")
+	return Materials.icon(k) if Materials.is_material(k) else Parts.icon(k)
+
+func _col(k: String) -> Color:
+	if k == COIN:
+		return UIKit.GOLD
+	if Materials.is_material(k):
+		return Materials.color_of(k)
+	return Parts.KINDS[k].color if Parts.KINDS.has(k) else UIKit.CYAN
+
+# "9 Alloy", "3 Cells", "1 Core"
+func _n_name(k: String, n: int) -> String:
+	var s := Parts.text({k: n})
+	if n != 1 and Parts.KINDS.has(k) and k != "alloy":
+		s += "s"
+	return s
+
+# a point inside `node`, in this page's own coordinates
+func _at(node: Control, local: Vector2) -> Vector2:
+	return node.global_position + local - global_position
+
+func _step_btn(plus: bool) -> Button:
+	var b := UIKit.teal_button("", 14)
+	b.custom_minimum_size = Vector2(54, 54)
+	b.draw.connect(func():
+		var c := b.size * 0.5
+		var col := Color(UIKit.TEXT, 0.3 if b.disabled else 1.0)
+		b.draw_line(c - Vector2(9, 0), c + Vector2(9, 0), col, 3.0, true)
+		if plus:
+			b.draw_line(c - Vector2(0, 9), c + Vector2(0, 9), col, 3.0, true))
+	return b
+
+func _toast(text: String) -> void:
+	var old := get_node_or_null("Toast")
+	if old:
+		old.name = "ToastOld"
+		old.queue_free()
+	var l := UIKit.label(text, 13, UIKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var p := PanelContainer.new()
+	p.name = "Toast"
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p.add_theme_stylebox_override("panel", UIKit.pill(Color(0.02, 0.04, 0.09, 0.95), 16, Vector2(16, 10)))
+	p.add_child(l)
+	p.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	p.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	p.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	p.offset_bottom = -86.0   # clear of the gold button
+	p.custom_minimum_size = Vector2(300, 0)
+	add_child(p)
+	var tw := p.create_tween()
+	tw.tween_interval(2.2)
+	tw.tween_property(p, "modulate:a", 0.0, 0.4)
+	tw.tween_callback(p.queue_free)
+
+# ------------------------------------------------------------------ the save
+
+func _read() -> void:
+	d = Progress.read()
+	_have = Parts.read(d)
+	_disp = _have.duplicate()
+	_coins_shown = int(d.get("coins", 0))
+	# never more in the forge than he owns
+	for k in _order.duplicate():
+		_in[k] = mini(int(_in.get(k, 0)), int(_have.get(k, 0)))
+		if int(_in[k]) <= 0:
+			_in.erase(k)
+			_order.erase(k)
+
+func _can_merge_any() -> bool:
+	for k in Parts.MERGE:
+		if int(_have.get(k, 0)) >= Parts.MERGE_COST:
+			return true
+	return false
+
+# how many sets the forge holds right now
+func _sets_in() -> int:
+	var n := 0
+	for k in _order:
+		n += int(_in.get(k, 0)) / Parts.MERGE_COST
+	return n
+
+# "" when the picked recipe can be made `_qty` times, else why not (asked of the rules, on a copy)
+func _why_not_craft() -> String:
+	if _recipe == "":
+		return "Pick a recipe"
+	return Materials.craft_many(d.duplicate(true), Materials.recipe(_recipe), _el, _qty)
+
+# ------------------------------------------------------------------ the tabs and the shelf
+
+func _paint_tabs() -> void:
+	for c in _tabs_slot.get_children():
+		_tabs_slot.remove_child(c)
+		c.queue_free()
+	_tabs_slot.add_child(UIKit.sub_tabs(["Merge", "Craft"], _tab, func(i: int): _set_tab.call_deferred(i)))
+
+func _set_tab(i: int) -> void:
+	i = clampi(i, 0, 1)
+	if _busy or i == _tab:
+		return
+	_tab = i
+	_hold_btn = null
+	_read()
+	_paint_tabs()
+	_build_shelf()
+	_scroll.scroll_vertical = 0
+	_box.pulse()
+	_paint()
+
+func _build_shelf() -> void:
+	for c in _grid.get_children():
+		_grid.remove_child(c)
+		c.queue_free()
+	_tiles = {}
+	_pend = {}
+	if _tab == 0:
+		for k in Parts.ORDER:
+			_tiles[k] = _tile(String(k))
+			_tiles[k].pic.texture = _tex(String(k))
+			_tiles[k].name.text = String(Parts.KINDS[k].name)
+			_tiles[k]["col"] = _col(String(k))
+		_tiles[ALL] = _tile(ALL)
+		_tiles[ALL].name.text = "All in"
+		var ap: TextureRect = _tiles[ALL].pic
+		ap.draw.connect(_draw_all_pic.bind(ap))
+	else:
+		for r in Materials.RECIPES:
+			_tiles[String(r.id)] = _tile(String(r.id))   # its picture and name follow the element (_paint_tiles)
+	# the new tiles fade in together (UIKit.reveal moves each child, and can read their places before
+	# the grid has laid them out when the tab changes and the frame draws in the same breath)
+	_grid.modulate.a = 0.0
+	create_tween().tween_property(_grid, "modulate:a", 1.0, 0.2)
+
+# one square of the shelf: a picture, a name, and how many he has on a pill in the corner
+func _tile(key: String) -> Dictionary:
+	var b := Button.new()
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.custom_minimum_size = Vector2(0, TILE_H)
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	var v := VBoxContainer.new()
+	v.set_anchors_preset(Control.PRESET_FULL_RECT)
+	v.offset_left = 6.0
+	v.offset_right = -6.0
+	v.offset_top = 14.0
+	v.offset_bottom = -7.0
+	v.add_theme_constant_override("separation", 2)
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var pic := TextureRect.new()
+	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	pic.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(pic)
+	var nm := UIKit.label("", 11, UIKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
+	UIKit.fit(nm, 10)   # a long name steps its size down instead of touching the edge
+	v.add_child(nm)
+	b.add_child(v)
+	var badge := PanelContainer.new()
+	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	badge.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	badge.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	badge.offset_right = -6.0
+	badge.offset_top = 6.0
+	var cnt := UIKit.title("", 12, Color(0.04, 0.07, 0.13), HORIZONTAL_ALIGNMENT_CENTER)
+	badge.add_child(cnt)
+	b.add_child(badge)
+	UIKit.press_fx(b)
+	b.button_down.connect(func(): _hold_start(b, func(): return _tile_step(key)))
+	b.pressed.connect(func():
+		if _held:   # the hold already added: the release is not one more
+			_held = false
+			return
+		_tile_step(key, true))
+	_grid.add_child(b)
+	return {"btn": b, "pic": pic, "name": nm, "count": cnt, "badge": badge, "col": UIKit.CYAN}
+
+# a tap (or one beat of a hold) on a shelf tile; false = it can do no more
+func _tile_step(key: String, tap: bool = false) -> bool:
+	if _tab == 1:
+		return _pick(key, tap)
+	if key == ALL:
+		return _add_all() if tap else false
+	return _add(key, tap)
+
+func _tile_look(tl: Dictionary, col: Color, lit: bool, dim: bool, n_text: String, n_zero: bool) -> void:
+	var b: Button = tl.btn
+	var sb := UIKit.box(Color(UIKit.CARD, 0.94), Color(col, 0.95) if lit else Color(1, 1, 1, 0.05), 18, 2 if lit else 1)
+	if lit:
+		sb.bg_color = Color(0.04 + col.r * 0.1, 0.07 + col.g * 0.1, 0.12 + col.b * 0.1, 0.96)
+	sb.set_content_margin_all(0)
+	for st in ["normal", "hover", "pressed", "disabled"]:
+		b.add_theme_stylebox_override(st, sb)
+	(tl.pic as TextureRect).modulate = Color(0.45, 0.48, 0.6, 0.75) if dim else Color.WHITE
+	(tl.name as Label).add_theme_color_override("font_color", UIKit.SOFT if dim else UIKit.TEXT)
+	(tl.count as Label).text = n_text
+	(tl.badge as PanelContainer).visible = n_text != ""
+	(tl.badge as PanelContainer).add_theme_stylebox_override("panel", UIKit.pill(Color(0.42, 0.47, 0.58, 0.9) if n_zero else Color(col, 0.92), 8, Vector2(6, 0)))
+
+# what a tile's corner says: what is left on the shelf, less what is still ticking in
+func _tile_n(key: String, kind: String) -> int:
+	var n := int(_disp.get(kind, 0)) - int(ceil(float(_pend.get(key, 0.0))))
+	if _tab == 0:
+		n -= int(_in.get(kind, 0))
+	return maxi(n, 0)
+
+func _paint_tiles() -> void:
+	if _tab == 0:
+		var spare := 0   # what "All in" would still add
+		for k in Parts.ORDER:
+			if not _tiles.has(k):
+				continue
+			var left := _tile_n(String(k), String(k))
+			_tile_look(_tiles[k], _col(String(k)), int(_in.get(k, 0)) > 0, left <= 0, "x%s" % UIKit.num(left), left <= 0)
+			if Parts.MERGE.has(k):
+				spare += left / Parts.MERGE_COST
+		if _tiles.has(ALL):
+			_tile_look(_tiles[ALL], UIKit.CYAN, false, spare <= 0, "", true)
+		return
+	for r in Materials.RECIPES:
+		var id := String(r.id)
+		if not _tiles.has(id):
+			continue
+		var mk := Materials.makes(r, _el)
+		var pk := String(mk.keys()[0])
+		var tl: Dictionary = _tiles[id]
+		tl["col"] = _col(pk)
+		(tl.pic as TextureRect).texture = _tex(pk)
+		(tl.name as Label).text = Materials.name_of(pk)
+		var own := _tile_n(id, pk)
+		_tile_look(tl, _col(pk), id == _recipe, not Materials.can_craft(d, r), "x%s" % UIKit.num(own), own <= 0)
+
+# the "All in" tile has no picture of its own: three small rings closing on one (drawn, not painted)
+func _draw_all_pic(pic: TextureRect) -> void:
+	var c := pic.size * 0.5
+	var col := Color(UIKit.CYAN, 0.9)
+	for i in 3:
+		var a := -PI * 0.5 + TAU * i / 3.0
+		var p := c + Vector2(cos(a), sin(a)) * 19.0
+		pic.draw_arc(p, 7.0, 0.0, TAU, 20, col, 2.0, true)
+		pic.draw_line(p - Vector2(cos(a), sin(a)) * 9.0, c + Vector2(cos(a), sin(a)) * 7.0, Color(col, 0.6), 1.5, true)
+	pic.draw_circle(c, 6.0, col)
+
+# ------------------------------------------------------------------ painting the page
+
+func _paint() -> void:
+	_paint_tiles()
+	if not _busy:
+		_paint_box()
+	_paint_button()
+	_coin_lbl.text = UIKit.num(_coins_shown)
+	if _tab == 0:
+		var names: Array = []
+		for k in Parts.ORDER:
+			names.append(String(Parts.KINDS[k].name))
+		_note.text = "%d of a kind make 1 of the next: %s." % [Parts.MERGE_COST, ", then ".join(names)]
+	elif _recipe != "":
+		_note.text = String(Materials.recipe(_recipe).get("desc", ""))
+	else:
+		_note.text = "Recipes turn parts into the materials high levels ask for. " + WHERE
+
+# what the forge box holds and promises, from the page's state
+func _paint_box() -> void:
+	var slots: Array = []
+	var ghosts: Array = []
+	var units := 0
+	if _tab == 0:
+		for k in _order:
+			var n := int(_in.get(k, 0))
+			slots.append({"k": k, "tex": _tex(String(k)), "n": n, "need": -1, "col": _col(String(k)), "minus": true})
+			var sets := n / Parts.MERGE_COST
+			if sets > 0:
+				var to := String(Parts.MERGE[k])
+				ghosts.append({"k": to, "tex": _tex(to), "n": sets, "col": _col(to)})
+			units += sets
+	elif _recipe != "":
+		var r := Materials.recipe(_recipe)
+		for k in r.needs:
+			slots.append({"k": k, "tex": _tex(String(k)), "n": int(_disp.get(k, 0)), "need": int(r.needs[k]) * _qty, "col": _col(String(k)), "minus": false})
+		var cost := int(r.get("coins", 0)) * _qty
+		if cost > 0:
+			slots.append({"k": COIN, "tex": _tex(COIN), "n": _coins_shown, "need": cost, "col": UIKit.GOLD, "minus": false})
+		var mk := Materials.makes(r, _el)
+		var pk := String(mk.keys()[0])
+		ghosts.append({"k": pk, "tex": _tex(pk), "n": int(mk[pk]) * _qty, "col": _col(pk)})
+		units = _qty if _why_not_craft() == "" else 0
+	_box.slots = slots.slice(0, ForgeBox.SLOTS)
+	_box.ghosts = ghosts
+	_box.tint = ghosts[0].col if not ghosts.is_empty() else UIKit.CYAN
+	_box.charge = 0.0 if units <= 0 else clampf(0.45 + 0.07 * units, 0.0, 1.0)
+	_box.set_foot(_foot_merge() if _tab == 0 else _foot_craft())
+	_clear.visible = (not _order.is_empty()) if _tab == 0 else _recipe != ""
+
+func _paint_button() -> void:
+	var title := ""
+	var cost := 0
+	var can := false
+	if _tab == 0:
+		if _sets_in() > 0:
+			title = "MERGE"
+			can = true
+		elif _order.is_empty():
+			title = "PUT PARTS IN" if _can_merge_any() else "NEED %d OF A KIND" % Parts.MERGE_COST
+		elif _order.size() == 1:
+			title = "ADD %d MORE" % (Parts.MERGE_COST - int(_in.get(_order[0], 0)))
+		else:
+			title = "NEED %d OF A KIND" % Parts.MERGE_COST
+	elif _recipe == "":
+		title = "PICK A RECIPE"
+	else:
+		var why := _why_not_craft()
+		if why == "":
+			title = "CRAFT x%d" % _qty
+			cost = int(Materials.recipe(_recipe).get("coins", 0)) * _qty
+			can = true
+		else:
+			title = why.to_upper()
+	if _busy:   # the moment is playing: a tap anywhere jumps to its end
+		title = "TAP TO SKIP"
+		can = false
+	_go_title.text = title
+	_go_cost.visible = can and cost > 0
+	(_go_cost.get_child(_go_cost.get_child_count() - 1) as Label).text = UIKit.num(cost)
+	_go_btn.disabled = not can or _busy
+	_minus.visible = _tab == 1
+	_plus.visible = _tab == 1
+	if _tab == 1:
+		_minus.disabled = _busy or _recipe == "" or _qty <= 1
+		_plus.disabled = _busy or _recipe == "" or _qty >= Materials.craft_max(d, Materials.recipe(_recipe), _el)
+		_minus.queue_redraw()
+		_plus.queue_redraw()
+	if _busy:
+		_clear.visible = false
+
+# ---- the line under the chamber
+
+func _foot_text(head: String, line: String) -> Control:
+	var v := VBoxContainer.new()
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.add_theme_constant_override("separation", 3)
+	if head != "":
+		v.add_child(UIKit.title(head, 15, UIKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER))
+	var l := UIKit.label(line, 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.custom_minimum_size = Vector2(_box.foot_width(), 0)
+	v.add_child(l)
+	return v
+
+func _arrow() -> Control:
+	var a := Control.new()
+	a.custom_minimum_size = Vector2(16, 12)
+	a.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	a.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	a.draw.connect(func():
+		var y := a.size.y * 0.5
+		a.draw_line(Vector2(0, y), Vector2(15, y), UIKit.SOFT, 1.6, true)
+		a.draw_line(Vector2(15, y), Vector2(10, y - 4), UIKit.SOFT, 1.6, true)
+		a.draw_line(Vector2(15, y), Vector2(10, y + 4), UIKit.SOFT, 1.6, true))
+	return a
+
+# MERGE: "9 Alloy -> 3 Cells", one chip per kind in the forge
+func _foot_merge() -> Control:
+	if _order.is_empty():
+		if _can_merge_any():
+			return _foot_text("", "Tap a part below to put it in. Hold to add fast.")
+		return _foot_text("Nothing to merge yet", WHERE)
+	var flow := HFlowContainer.new()
+	flow.alignment = FlowContainer.ALIGNMENT_CENTER
+	flow.add_theme_constant_override("h_separation", 8)
+	flow.add_theme_constant_override("v_separation", 6)
+	flow.custom_minimum_size = Vector2(_box.foot_width(), 0)
+	for k in _order:
+		var n := int(_in.get(k, 0))
+		var sets := n / Parts.MERGE_COST
+		var over := n - sets * Parts.MERGE_COST
+		var p := PanelContainer.new()
+		p.add_theme_stylebox_override("panel", UIKit.pill(Color(UIKit.CARD_HI, 0.9), 13, Vector2(10, 4)))
+		var h := HBoxContainer.new()
+		h.add_theme_constant_override("separation", 6)
+		if sets > 0:
+			h.add_child(UIKit.label(_n_name(String(k), sets * Parts.MERGE_COST), 12, UIKit.TEXT))
+			h.add_child(_arrow())
+			h.add_child(UIKit.label(_n_name(String(Parts.MERGE[k]), sets), 12, _col(String(Parts.MERGE[k]))))
+			if over > 0:
+				h.add_child(UIKit.label("· %d left over" % over, 12, UIKit.SOFT))
+		else:
+			h.add_child(UIKit.label(_n_name(String(k), n), 12, UIKit.TEXT))
+			h.add_child(UIKit.label("· add %d more" % (Parts.MERGE_COST - n), 12, UIKit.SOFT))
+		p.add_child(h)
+		flow.add_child(p)
+	return flow
+
+# CRAFT: "x3 Focus Lens", and for the essence the six elements to pick from
+func _foot_craft() -> Control:
+	if _recipe == "":
+		return _foot_text("", "Pick a recipe below.")
+	var r := Materials.recipe(_recipe)
+	var mk := Materials.makes(r, _el)
+	var pk := String(mk.keys()[0])
+	var v := VBoxContainer.new()
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.add_theme_constant_override("separation", 5)
+	var h := HBoxContainer.new()
+	h.alignment = BoxContainer.ALIGNMENT_CENTER
+	h.add_theme_constant_override("separation", 8)
+	h.add_child(UIKit.title("x%d" % (int(mk[pk]) * _qty), 17, UIKit.TEXT))
+	h.add_child(UIKit.title(Materials.name_of(pk), 17, _col(pk)))
+	v.add_child(h)
+	if bool(r.get("pick", false)):
+		var erow := HBoxContainer.new()
+		erow.alignment = BoxContainer.ALIGNMENT_CENTER
+		erow.add_theme_constant_override("separation", 6)
+		for el in Heroes.ELEMENTS:
+			var eb := Button.new()
+			eb.custom_minimum_size = Vector2(46, 32)
+			eb.icon = UIKit.element_icon(String(el))
+			eb.expand_icon = true
+			eb.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			var on: bool = String(el) == _el
+			var es := UIKit.pill(UIKit.CARD_HI if on else Color(UIKit.CARD, 0.6), 14, Vector2(6, 3))
+			for st in ["normal", "hover", "pressed"]:
+				eb.add_theme_stylebox_override(st, es)
+			eb.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+			eb.modulate = Color(1, 1, 1, 1.0 if on else 0.5)
+			var elid := String(el)
+			eb.pressed.connect(func(): _set_el(elid))
+			UIKit.press_fx(eb)
+			erow.add_child(eb)
+		v.add_child(erow)
+	return v
+
+# ------------------------------------------------------------------ what a tap does
+
+# MERGE: one more `k` into the forge. False when there is none left (or it cannot be merged).
+func _add(k: String, tap: bool = true) -> bool:
+	if _busy or _tab != 0:
+		return false
+	if not Parts.MERGE.has(k):
+		if tap:
+			Sfx.play("locked")
+			_toast("%s is the top part. The Craft tab uses it." % String(Parts.kind(k).name))
+		return false
+	if int(_disp.get(k, 0)) - int(_in.get(k, 0)) <= 0:
+		if tap:
+			Sfx.play("locked")
+		return false
+	if not _in.has(k):
+		if _order.size() >= ForgeBox.SLOTS:
+			if tap:
+				_toast("The forge is full. Merge or clear it first.")
+			return false
+		_order.append(k)
+	_in[k] = int(_in.get(k, 0)) + 1
+	Sfx.play_rising("gem", 0.035, 600, 16)
+	_box.punch(_order.find(k))
+	_hop(k, true)
+	_paint()
+	return true
+
+# MERGE: everything that makes a set, in one tap (the Workshop's old "All")
+func _add_all() -> bool:
+	if _busy or _tab != 0:
+		return false
+	var any := false
+	for k in Parts.ORDER:
+		if not Parts.MERGE.has(k):
+			continue
+		var sets := int(_disp.get(k, 0)) / Parts.MERGE_COST
+		if sets <= 0 or int(_in.get(k, 0)) >= sets * Parts.MERGE_COST:
+			continue
+		if not _in.has(k):
+			if _order.size() >= ForgeBox.SLOTS:
+				continue
+			_order.append(k)
+		_in[k] = sets * Parts.MERGE_COST
+		_box.punch(_order.find(k))
+		_hop(String(k), true)
+		any = true
+	if not any:
+		Sfx.play("locked")
+		return false
+	Sfx.play("upgrade")
+	_paint()
+	return true
+
+# MERGE: one `k` back to the shelf
+func _take(k: String) -> bool:
+	if _busy or _tab != 0 or not _in.has(k):
+		return false
+	_hop(k, false)
+	_in[k] = int(_in[k]) - 1
+	if int(_in[k]) <= 0:
+		_in.erase(k)
+		_order.erase(k)
+	Sfx.play("tap", 0.8)
+	_paint()
+	return _in.has(k)
+
+func _on_slot_down(i: int) -> void:
+	if _busy or _tab != 0 or i >= _order.size():
+		return
+	var k := String(_order[i])
+	_take(k)
+	_hold_start(_box.slot_btn(i), func(): return _take(k))
+
+func _clear_forge() -> void:
+	if _busy:
+		return
+	if _tab == 0:
+		_in = {}
+		_order = []
+	else:
+		_recipe = ""
+		_qty = 1
+	_hold_btn = null
+	_paint()
+
+# CRAFT: pick a recipe; the one already picked = one more of it
+func _pick(id: String, tap: bool = true) -> bool:
+	if _busy or _tab != 1 or Materials.recipe(id).is_empty():
+		return false
+	if _recipe != id:
+		_recipe = id
+		_qty = 1
+		Sfx.play_rising("gem", 0.035, 600, 16)
+		_box.pulse()
+		_paint()
+		return true
+	return _qty_step(1, tap)
+
+func _qty_step(dir: int, tap: bool = false) -> bool:
+	if _busy or _tab != 1 or _recipe == "":
+		return false
+	var top := maxi(Materials.craft_max(d, Materials.recipe(_recipe), _el), 1)
+	var q := clampi(_qty + dir, 1, top)
+	if q == _qty:
+		if tap:
+			Sfx.play("locked")
+		return false
+	_qty = q
+	Sfx.play_rising("gem", 0.035, 600, 16)
+	_box.punch(0)
+	_paint()
+	return true
+
+func _set_el(el: String) -> void:
+	if _busy or not Heroes.ELEMENTS.has(el):
+		return
+	_el = el
+	_qty = clampi(_qty, 1, maxi(Materials.craft_max(d, Materials.recipe(_recipe), _el), 1))
+	_box.pulse()
+	_paint()
+
+# a picture hops between its shelf tile and its slot (a flourish: the counts have already changed)
+func _hop(k: String, up: bool) -> void:
+	var i := _order.find(k)
+	if i < 0 or not _tiles.has(k) or _fly_layer.get_child_count() > 8:
+		return
+	var a := _tile_pos(k)
+	var b := _at(_box, _box.slot_pos(i))
+	if up:
+		_fly(_tex(k), a, b, 46.0, 34.0, 0.16)
+	else:
+		_fly(_tex(k), b, a, 34.0, 46.0, 0.16)
+
+func _tile_pos(key: String) -> Vector2:
+	if not _tiles.has(key):
+		return _at(_scroll, _scroll.size * 0.5)
+	var b: Button = _tiles[key].btn
+	var p := _at(b, Vector2(b.size.x * 0.5, b.size.y * 0.5 - 6.0))
+	var top := _at(_scroll, Vector2.ZERO).y
+	p.y = clampf(p.y, top + 16.0, top + maxf(_scroll.size.y - 16.0, 16.0))   # a tile scrolled out of sight: its edge of the shelf
+	return p
+
+func _fly(tex: Texture2D, from: Vector2, to: Vector2, px0: float, px1: float, secs: float, done: Callable = Callable()) -> void:
+	if tex == null or not is_inside_tree():
+		if done.is_valid():
+			done.call()
+		return
+	var tr := TextureRect.new()
+	tr.texture = tex
+	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tr.size = Vector2(px0, px0)
+	tr.pivot_offset = tr.size * 0.5
+	tr.position = from - tr.size * 0.5
+	_fly_layer.add_child(tr)
+	var tw := tr.create_tween()
+	tw.tween_property(tr, "position", to - tr.size * 0.5, secs).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	tw.parallel().tween_property(tr, "scale", Vector2.ONE * (px1 / px0), secs)
+	tw.tween_callback(func():
+		if done.is_valid():
+			done.call()
+		tr.queue_free())
+
+func _pop_tile(key: String) -> void:
+	if not _tiles.has(key):
+		return
+	var b: Button = _tiles[key].btn
+	b.pivot_offset = b.size * 0.5
+	var tw := b.create_tween()
+	tw.tween_property(b, "scale", Vector2(1.12, 1.12), 0.08)
+	tw.tween_property(b, "scale", Vector2.ONE, 0.26).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+# ------------------------------------------------------------------ the button: the save first, then the moment
+
+func _go() -> void:
+	if _busy:
+		return
+	_hold_btn = null
+	if _tab == 0:
+		_go_merge()
+	else:
+		_go_craft()
+
+func _go_merge() -> void:
+	d = Progress.read()
+	var before := Parts.read(d)
+	var feeds: Array = []
+	var lefts: Array = []
+	var results: Array = []
+	var plan: Array = []
+	var total := 0
+	for i in _order.size():
+		var k := String(_order[i])
+		var n := mini(int(_in.get(k, 0)), int(before.get(k, 0)))
+		var made := Parts.merge(d, k, n / Parts.MERGE_COST)   # only what was put in, by that part's own rule
+		var used := made * Parts.MERGE_COST
+		total += made
+		plan.append({"k": k, "used": used, "left": n - used})
+		feeds.append({"slot": i, "n": used, "drop": used})
+		if n - used > 0:
+			lefts.append(i)
+		if made > 0:
+			var to := String(Parts.MERGE[k])
+			results.append({"k": to, "n": made, "tile": to})
+	if total <= 0:
+		Sfx.play("locked")
+		_read()
+		_paint()
+		return
+	Progress.write(d)                  # the save is done before anything moves on screen
+	Progress.bump("merges", total)     # one per merge, as the Workshop counted them
+	d = Progress.read()
+	_have = Parts.read(d)
+	# the shelf runs behind the save: a tile's number moves when its picture lands on it
+	for p in plan:
+		_disp[p.k] = int(before.get(p.k, 0)) - int(p.used)
+		_in[p.k] = int(p.left)
+	_start_moment(feeds, results, lefts)
+
+func _go_craft() -> void:
+	if _recipe == "":
+		return
+	d = Progress.read()
+	var r := Materials.recipe(_recipe)
+	var before := Parts.read(d)
+	var coins0 := int(d.get("coins", 0))
+	var why := Materials.craft_many(d, r, _el, _qty)   # all of them or none
+	if why != "":
+		Sfx.play("locked")
+		_toast(why)
+		_read()
+		_paint()
+		return
+	Progress.write(d)                  # the save is done before anything moves on screen
+	Progress.bump("merges", _qty)      # one per craft, as the Workshop counted them
+	d = Progress.read()
+	_have = Parts.read(d)
+	var coins1 := int(d.get("coins", 0))
+	var mk := Materials.makes(r, _el)
+	var pk := String(mk.keys()[0])
+	# the forge slots as they stand (what it takes, the coins last), and how far each one falls
+	var feeds: Array = []
+	for i in _box.slots.size():
+		var k := String(_box.slots[i].k)
+		var fell: int = coins0 - coins1 if k == COIN else int(before.get(k, 0)) - int(_have.get(k, 0))
+		feeds.append({"slot": i, "n": int(_box.slots[i].need), "drop": fell})
+	_disp = _have.duplicate()
+	_disp[pk] = int(before.get(pk, 0))   # what was made waits for its landing
+	var paint_coins := func(v: int):
+		_coins_shown = v
+		_coin_lbl.text = UIKit.num(v)
+	UIKit.count_up(self, coins0, coins1, paint_coins, 0.5)
+	_start_moment(feeds, [{"k": pk, "n": int(mk[pk]) * _qty, "tile": _recipe}], [])
+
+func _start_moment(feeds: Array, results: Array, lefts: Array) -> void:
+	_busy = true
+	_made = results
+	for s in _box.slots:
+		s["minus"] = false
+	_paint_tiles()
+	_paint_button()
+	# a tap anywhere skips to the end
+	_catch = Control.new()
+	_catch.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_catch.mouse_filter = Control.MOUSE_FILTER_STOP
+	_catch.gui_input.connect(func(e: InputEvent):
+		if (e is InputEventMouseButton and e.pressed) or (e is InputEventScreenTouch and e.pressed):
+			_box.skip())
+	add_child(_catch)
+	var show: Array = []
+	for r in results:
+		show.append({"tex": _tex(String(r.k)), "name": String(Parts.kind(String(r.k)).name), "n": int(r.n), "col": _col(String(r.k))})
+	_box.play(feeds, show, lefts)
+
+# a thing that was made leaves the chamber for its tile; the tile's number runs up as it lands
+func _on_result_out(i: int) -> void:
+	if i >= _made.size():
+		return
+	var r: Dictionary = _made[i]
+	var key := String(r.tile)
+	var kind := String(r.k)
+	var n := int(r.n)
+	var tick := func(v: float):
+		_pend[key] = v
+		_paint_tiles()
+	var land := func():
+		_disp[kind] = int(_disp.get(kind, 0)) + n
+		_pend[key] = float(n)
+		Sfx.play("claim")
+		_pop_tile(key)
+		create_tween().tween_method(tick, float(n), 0.0, 0.35)
+	_fly(_tex(kind), _at(_box, _box.result_pos()), _tile_pos(key), 108.0, 46.0, 0.34, land)
+
+# what did not fill a set goes back to the shelf
+func _on_left_out(slot: int) -> void:
+	if slot >= _order.size():
+		return
+	var k := String(_order[slot])
+	var land := func():
+		_in[k] = 0
+		Sfx.play("tap", 0.8)
+		_pop_tile(k)
+		_paint_tiles()
+	_fly(_tex(k), _at(_box, _box.slot_pos(slot)), _tile_pos(k), 34.0, 46.0, 0.28, land)
+
+func _end_moment() -> void:
+	if is_instance_valid(_catch):
+		_catch.queue_free()
+	_catch = null
+	for c in _fly_layer.get_children():
+		c.queue_free()
+	_busy = false
+	_made = []
+	_pend = {}
+	if _tab == 0:
+		_in = {}
+		_order = []
+	else:
+		_qty = 1
+	_read()
+	_paint()
+
+# ------------------------------------------------------------------ capture hooks (tools/dev/capture.gd CAP_CALL)
+
+func _dbg_tab(i = 0) -> void:
+	_set_tab(int(i))
+
+# Merge: 10 Alloy and 6 Cells (or what he has); Craft: the Prime Coil recipe
+func _dbg_fill() -> void:
+	if _tab == 0:
+		for i in mini(10, int(_disp.get("alloy", 0))):
+			_add("alloy", false)
+		for i in mini(6, int(_disp.get("cell", 0))):
+			_add("cell", false)
+	else:
+		_dbg_recipe("coil", 1)
+
+func _dbg_recipe(id = "coil", n = 1) -> void:
+	_set_tab(1)
+	_pick(String(id), false)
+	for i in int(n) - 1:
+		_qty += 1   # past what he can pay, on purpose: the red numbers are what a capture wants to see
+	_paint()
+
+# press the button (filling the forge first when it is empty). `at`: a number holds the moment at
+# that second ("" = let it run); `id`, `n`: craft that recipe that many times instead of merging
+func _dbg_go(at = "", id = "", n = 1) -> void:
+	if String(id) != "":
+		_dbg_recipe(id, n)
+	elif (_tab == 0 and _order.is_empty()) or (_tab == 1 and _recipe == ""):
+		_dbg_fill()
+	if String(at) != "":
+		_box.freeze = float(String(at))
+	_go()
+
+# ------------------------------------------------------------------ the forge box
+# Luna's merge layers (fx/merge_*.png; the drawing follows gear.gd's MergeFX): her chamber (solid) under
+# the light, her swirl / ring / flash / shock / rays as white light tinted to the colour of what is being
+# made. The slots, the feed lines, the counts and the glow behind are lines and light drawn in code.
+# At rest the chamber breathes and shows a see-through picture of what would come out; play() runs
+# the moment on its own clock (st), so a capture can hold it at any second (freeze).
+class ForgeBox extends Control:
+	signal slot_down(i: int)        # a filled Merge slot was pressed: one back
+	signal result_out(i: int)       # result i leaves the chamber for the shelf
+	signal left_out(slot: int)      # the leftover in this slot goes back to the shelf
+	signal finished
+
+	const FX_CHAMBER := preload("res://fx/merge_chamber.png")
+	const FX_SWIRL := preload("res://fx/merge_swirl.png")
+	const FX_RING := preload("res://fx/merge_ring.png")
+	const FX_FLASH := preload("res://fx/merge_flash.png")
+	const FX_SHOCK := preload("res://fx/merge_shock.png")
+	const FX_RAYS := preload("res://fx/merge_rays.png")
+	const BOX_H := 300.0         # the box at its smallest (a short screen) ...
+	const BOX_H_MAX := 380.0     # ... and at its tallest; chamber and slots grow with it (_k)
+	const SLOTS := 4
+	const SLOT_OFF: Array[Vector2] = [Vector2(-166, -46), Vector2(166, -46), Vector2(-166, 46), Vector2(166, 46)]   # from the chamber's centre, in a 300-tall box
+	const SLOT_BOX := Vector2(88, 88)     # a slot's touch box ...
+	const SLOT_AT := Vector2(44, 36)      # ... and where its ring sits in it
+	const FOOT_H := 60.0         # the strip under the chamber: what will come out, in words
+	const FOOT_PAD := 8.0
+	const RED := Color(1.0, 0.55, 0.55)
+	const FLY_T := 0.26          # a picture's flight from its slot into the chamber
+	const FLY_MAX := 8           # 99 Alloy do not fly one by one: at most this many pictures a slot
+	const FLASH_AT := 1.2        # the flash comes no sooner than this
+	const SHOW_T := 0.62         # a result stands this long before it leaves for the shelf
+	const NEXT_T := 0.66         # ... and the next one rises this long after it
+	const END_T := 0.4           # the last flight down
+
+	var slots: Array = []        # [{k, tex, n, need (-1 = a plain count), col, minus}], at most SLOTS
+	var ghosts: Array = []       # what would come out now: [{tex, n, col}]
+	var tint: Color = UIKit.CYAN
+	var charge := 0.0            # 0..1: how awake the chamber is at rest
+	var playing := false
+	var t := 0.0                 # the idle clock
+	var st := 0.0                # the moment's clock
+	var freeze := -1.0           # captures: hold the moment at this second
+
+	var foot: CenterContainer    # the line under the chamber (the page fills it)
+	var _res: CenterContainer    # ... and, in the moment, the count and name of what was made
+	var _res_n: Label
+	var _res_name: Label
+	var _stage: Control
+	var _back: Control
+	var _glow: Control
+	var _front: Control
+	var _wash: Control
+	var _btns: Array = []
+	var _card: StyleBoxFlat
+	var _pill: StyleBoxFlat
+	var _wash_sb: StyleBoxFlat
+	var _punch: Array = [0.0, 0.0, 0.0, 0.0]
+	var _kick := 0.0
+	var _heat := 0.0
+	var _heat0 := 0.0
+	var _idle_a := 1.0
+	var _ghost_a := 1.0
+	var _spin_ring := 0.0
+	var _spin_swirl := 0.0
+	var _fly: Array = []         # [{slot, drop, tex, t0, done}]
+	var _results: Array = []     # [{tex, name, n, col, t0, t1, up, out}]
+	var _lefts: Array = []
+	var _sparks: Array = []      # when a picture reached the chamber
+	var _t_flash := FLASH_AT
+	var _t_left := 0.0
+	var _t_end := 0.0
+	var _snd := false
+	var _flashed := false
+	var _lefts_done := false
+	var _cur := -1
+	var _shown_n := 0
+	var _ray_col: Color = UIKit.CYAN
+
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_card = UIKit.glass(22.0)
+		_card.bg_color = Color(0.035, 0.06, 0.11, 0.96)
+		_pill = UIKit.pill(Color(0.07, 0.11, 0.19, 0.98), 10, Vector2.ZERO)
+		_wash_sb = UIKit.pill(Color.WHITE, 22, Vector2.ZERO)
+		var clip := Control.new()
+		clip.set_anchors_preset(Control.PRESET_FULL_RECT)
+		clip.clip_contents = true
+		clip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(clip)
+		_stage = Control.new()
+		_stage.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		clip.add_child(_stage)
+		_back = _layer(false)
+		_back.draw.connect(_draw_back)
+		_glow = _layer(true)
+		_glow.draw.connect(_draw_glow)
+		_front = _layer(false)
+		_front.draw.connect(_draw_front)
+		for i in SLOTS:
+			var b := Button.new()
+			b.size = SLOT_BOX
+			for stn in ["normal", "hover", "pressed", "disabled", "focus"]:
+				b.add_theme_stylebox_override(stn, StyleBoxEmpty.new())
+			b.draw.connect(_draw_slot.bind(b, i))
+			b.button_down.connect(func(): slot_down.emit(i))
+			UIKit.press_fx(b)
+			_stage.add_child(b)
+			_btns.append(b)
+		_wash = _layer(true)
+		_wash.draw.connect(_draw_wash)
+		foot = CenterContainer.new()
+		foot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(foot)
+		_res = CenterContainer.new()
+		_res.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_res.visible = false
+		var rh := HBoxContainer.new()
+		rh.add_theme_constant_override("separation", 10)
+		rh.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_res_n = UIKit.title("x1", 30, UIKit.TEXT)
+		_res_name = UIKit.title("", 19, UIKit.TEXT)
+		_res_name.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		rh.add_child(_res_n)
+		rh.add_child(_res_name)
+		_res.add_child(rh)
+		add_child(_res)
+		resized.connect(_layout)
+
+	func _layer(additive: bool) -> Control:
+		var c := Control.new()
+		c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		if additive:
+			var m := CanvasItemMaterial.new()
+			m.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+			c.material = m
+		_stage.add_child(c)
+		return c
+
+	func _ready() -> void:
+		_layout()
+
+	func _layout() -> void:
+		_stage.size = size
+		for c in [_back, _glow, _front, _wash]:
+			(c as Control).size = size
+		for i in _btns.size():
+			(_btns[i] as Button).position = slot_pos(i) - SLOT_AT
+			(_btns[i] as Button).pivot_offset = SLOT_AT
+		for f in [foot, _res]:
+			(f as Control).position = Vector2(12.0, size.y - FOOT_H - FOOT_PAD)
+			(f as Control).size = Vector2(maxf(size.x - 24.0, 10.0), FOOT_H)
+
+	# 1.0 in a 300-tall box, up to 1.3 in a taller one: the chamber and the slots grow with the box
+	func _k() -> float:
+		return clampf((size.y - FOOT_H - FOOT_PAD) / 232.0, 1.0, 1.3)
+
+	func chamber_px() -> float:
+		return 232.0 * _k()
+
+	func slot_r() -> float:
+		return 28.0 * minf(_k(), 1.15)
+
+	func centre() -> Vector2:
+		return Vector2(size.x * 0.5, (size.y - FOOT_H - FOOT_PAD) * 0.5 + 6.0)
+
+	func slot_pos(i: int) -> Vector2:
+		var o: Vector2 = SLOT_OFF[clampi(i, 0, SLOTS - 1)]
+		return centre() + Vector2(o.x, o.y * _k())
+
+	func slot_btn(i: int) -> Button:
+		return _btns[clampi(i, 0, SLOTS - 1)]
+
+	func result_pos() -> Vector2:
+		return centre() + Vector2(0, -6)
+
+	func foot_width() -> float:
+		return maxf(size.x - 24.0, 200.0) if size.x > 0.0 else 432.0
+
+	# the page's line under the chamber (one Control; the last one is let go)
+	func set_foot(c: Control) -> void:
+		for old in foot.get_children():
+			foot.remove_child(old)
+			old.queue_free()
+		if c != null:
+			foot.add_child(c)
+
+	func punch(i: int) -> void:   # one more went into slot i
+		if i >= 0 and i < SLOTS:
+			_punch[i] = 1.0
+		_kick = maxf(_kick, 0.5)
+
+	func pulse() -> void:
+		_kick = 1.0
+
+	# ---- the moment
+	# feeds: [{slot, n = how many go in (their pictures fly), drop = how far the slot's number falls}]
+	# results: [{tex, name, n, col}], shown one after another; lefts: slots whose leftovers go back
+	func play(feeds: Array, results: Array, lefts: Array) -> void:
+		_reset()
+		playing = true
+		st = 0.0
+		_heat0 = _heat
+		var lines: Array = []
+		for f in feeds:
+			var slot := int(f.slot)
+			var n := int(f.get("n", 0))
+			var drop := int(f.get("drop", n))
+			var v := clampi(n, 0, FLY_MAX)
+			var line: Array = []
+			for j in v:
+				line.append({"slot": slot, "drop": drop / v + (drop % v if j == v - 1 else 0),
+					"tex": slots[slot].tex if slot < slots.size() else null, "done": false})
+			lines.append(line)
+		var j := 0   # the slots take turns: one picture from each, then the next from each
+		var more := true
+		while more:
+			more = false
+			for line in lines:
+				if j < (line as Array).size():
+					_fly.append(line[j])
+					more = true
+			j += 1
+		var gap := clampf(0.62 / maxf(float(_fly.size()), 1.0), 0.045, 0.17)
+		for i in _fly.size():
+			_fly[i]["t0"] = 0.06 + gap * i
+		_t_flash = maxf(FLASH_AT, 0.06 + gap * maxi(_fly.size() - 1, 0) + FLY_T + 0.22)
+		for i in results.size():
+			var r: Dictionary = (results[i] as Dictionary).duplicate()
+			r["t0"] = _t_flash + NEXT_T * i
+			r["t1"] = _t_flash + NEXT_T * i + SHOW_T
+			r["up"] = false
+			r["out"] = false
+			_results.append(r)
+		_lefts = lefts.duplicate()
+		var t_last: float = _t_flash + 0.3 if _results.is_empty() else float(_results[-1].t1)
+		_t_left = t_last
+		_t_end = t_last + END_T
+		_ray_col = results[0].col if not results.is_empty() else tint
+		foot.visible = false
+
+	func skip() -> void:
+		if not playing:
+			return
+		playing = false
+		_reset()
+		finished.emit()
+
+	func _reset() -> void:
+		_fly = []
+		_results = []
+		_lefts = []
+		_sparks = []
+		_snd = false
+		_flashed = false
+		_lefts_done = false
+		_cur = -1
+		_shown_n = 0
+		_res.visible = false
+		foot.visible = true
+		_stage.position = Vector2.ZERO
+
+	func _process(delta: float) -> void:
+		t += delta
+		for i in SLOTS:
+			_punch[i] = maxf(0.0, float(_punch[i]) - delta * 5.0)
+		_kick = maxf(0.0, _kick - delta * 3.5)
+		if playing:
+			_advance(delta)
+		else:
+			_heat = lerpf(_heat, charge * 0.42, minf(1.0, delta * 5.0))
+			_idle_a = minf(1.0, _idle_a + delta * 2.5)
+			_ghost_a = minf(1.0, _ghost_a + delta * 4.0)
+			if Perf.lite() and Engine.get_process_frames() % 3 != 0:
+				return   # battery saver: at rest the forge redraws a few times a second less
+		_spin_ring += delta * (0.3 + 5.0 * _heat)
+		_spin_swirl -= delta * (0.45 + 13.0 * _heat * _heat)
+		_back.queue_redraw()
+		_glow.queue_redraw()
+		_front.queue_redraw()
+		_wash.queue_redraw()
+		for b in _btns:
+			(b as Button).queue_redraw()
+		queue_redraw()
+
+	func _advance(delta: float) -> void:
+		st += delta
+		if freeze >= 0.0:
+			st = minf(st, freeze)
+		_ghost_a = maxf(0.0, _ghost_a - delta * 6.0)
+		# a picture reaches the chamber: its slot counts down, a spark, a note one step higher
+		for f in _fly:
+			if not bool(f.done) and st >= float(f.t0) + FLY_T:
+				f["done"] = true
+				var slot := int(f.slot)
+				if slot < slots.size():
+					slots[slot]["n"] = int(slots[slot].n) - int(f.drop)
+				_sparks.append(float(f.t0) + FLY_T)
+				_kick = 1.0
+				Sfx.play_rising("gem", 0.06, 500, 14)
+		if not _snd and st >= _t_flash - 0.4:   # the merge sound's last note lands on the flash
+			_snd = true
+			Sfx.play("merge")
+		if not _flashed and st >= _t_flash:
+			_flashed = true
+			Sfx.play("boom", 1.35, -9.0)
+		_cur = -1
+		for i in _results.size():
+			var r: Dictionary = _results[i]
+			if not bool(r.up) and st >= float(r.t0):
+				r["up"] = true
+				_shown_n = 0
+				_ray_col = r.col
+				if i > 0:
+					Sfx.play("upgrade")
+			if not bool(r.out) and st >= float(r.t1):
+				r["out"] = true
+				result_out.emit(i)
+			if bool(r.up) and not bool(r.out):
+				_cur = i
+		if _cur >= 0:   # its name, and the count running up
+			var r: Dictionary = _results[_cur]
+			var u := clampf((st - float(r.t0) - 0.08) / 0.3, 0.0, 1.0)
+			var n := clampi(roundi(lerpf(1.0, float(int(r.n)), u)), 1, maxi(int(r.n), 1))
+			if n != _shown_n:
+				_shown_n = n
+				Sfx.play("coin", 1.0 + 0.5 * u)
+			_res_n.text = "x%s" % UIKit.num(n)
+			_res_name.text = String(r.name)
+			_res_name.add_theme_color_override("font_color", (r.col as Color).lightened(0.15))
+			_res.modulate.a = clampf((st - float(r.t0)) / 0.12, 0.0, 1.0)
+		_res.visible = _cur >= 0
+		if not _lefts_done and st >= _t_left:
+			_lefts_done = true
+			for s in _lefts:
+				if int(s) < slots.size():
+					slots[int(s)]["n"] = 0
+				left_out.emit(int(s))
+		# the heat: up to the flash, gone right after it (the rays take over)
+		if st < _t_flash:
+			var k := clampf((st - 0.1) / (_t_flash - 0.1), 0.0, 1.0)
+			_heat = lerpf(_heat0, 1.0, k * k * (3.0 - 2.0 * k))
+			_idle_a = 1.0
+		else:
+			_heat = maxf(0.0, 1.0 - (st - _t_flash) / 0.3)
+			_idle_a = 0.0
+		# the box shakes very slightly as it spins up, and jolts once at the flash
+		var amp := 1.7 * _heat * _heat if st < _t_flash else 3.5 * maxf(0.0, 1.0 - (st - _t_flash) / 0.16)
+		_stage.position = Vector2(sin(st * 71.0), cos(st * 93.0)) * amp
+		if st >= _t_end and freeze < 0.0:
+			playing = false
+			_reset()
+			finished.emit()
+
+	# ---- drawing
+
+	func _put(layer: CanvasItem, tex: Texture2D, c: Vector2, px: float, mod: Color, rot: float = 0.0) -> void:
+		if tex == null or px <= 0.5 or mod.a <= 0.004:
+			return
+		var s := px / maxf(tex.get_width(), tex.get_height())
+		layer.draw_set_transform(c, rot, Vector2(s, s))
+		layer.draw_texture(tex, -tex.get_size() * 0.5, mod)
+		layer.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+	# the card itself: its edge takes the colour of what is being made, brighter as it heats
+	func _draw() -> void:
+		_card.border_color = Color(tint, 0.14 + 0.5 * _heat)
+		draw_style_box(_card, Rect2(Vector2.ZERO, size))
+
+	# under the light: a pool of colour, the feed lines, the chamber (solid), breathing
+	func _draw_back() -> void:
+		var c := centre()
+		var px := chamber_px()
+		var k := _k()
+		for i in 4:
+			_back.draw_circle(c, (168.0 - 30.0 * i) * k, Color(tint, 0.022 + 0.014 * i + 0.03 * _heat))
+		# two thin broken rings turning round the machine, one each way: brighter as it heats
+		var reach: float = (slot_pos(0) - c).length() - slot_r() - 7.0
+		for j in 2:
+			var rad: float = minf(px * (0.458 + 0.05 * j), reach - 9.0 * (1 - j))
+			var turn: float = t * (0.16 + 0.9 * _heat) * (1.0 if j == 0 else -1.0)
+			for s in 3:
+				var a0: float = turn + TAU * s / 3.0 + j * 0.5
+				_back.draw_arc(c, rad, a0, a0 + TAU * (0.2 if j == 0 else 0.12), 24, Color(tint, 0.13 + 0.07 * j + 0.45 * _heat), 1.2, true)
+		for i in SLOTS:
+			var sp := slot_pos(i)
+			var dir := (c - sp).normalized()
+			var a := sp + dir * (slot_r() + 3.0)
+			var b := c - dir * (px * 0.405)
+			var on: bool = i < slots.size() and (int(slots[i].get("n", 0)) > 0 or int(slots[i].get("need", -1)) >= 0)
+			var lc: Color = slots[i].get("col", tint) if on else Color(1, 1, 1, 0.1)
+			_back.draw_line(a, b, Color(lc, 0.55 if on else 0.1), 2.0 if on else 1.0, true)
+			_back.draw_circle(b, 3.0, Color(lc, 0.8 if on else 0.18))
+			if on:   # a bead of light running down the line into the chamber
+				var u := fposmod(t * (0.9 + 1.6 * _heat) + i * 0.27, 1.0)
+				_back.draw_circle(a.lerp(b, u), 2.4, Color(lc.lightened(0.5), sin(u * PI)))
+		var br := 1.0 + 0.012 * sin(t * 1.7) + 0.02 * _kick + 0.03 * _heat
+		_back.draw_circle(c, px * 0.275 * br, Color(0.008, 0.016, 0.04, 0.92))   # the dark of its mouth
+		_put(_back, FX_CHAMBER, c, px * br, Color.WHITE)
+
+	# the light (additive): ring and swirl, the sparks, the flash, the shock ring, the rays
+	func _draw_glow() -> void:
+		var c := centre()
+		var px := chamber_px()
+		var k := _k()
+		var h := _heat
+		var ring_a := (0.2 + 0.07 * sin(t * 2.1)) * _idle_a + 0.85 * h + 0.25 * _kick * _idle_a
+		_put(_glow, FX_RING, c, px * lerpf(0.9, 0.66, h * h), Color(tint, minf(ring_a, 1.0)), _spin_ring)   # it tightens as it charges
+		var swirl_a := (0.1 + 0.04 * sin(t * 1.3)) * _idle_a + 0.85 * minf(h * 1.5, 1.0)
+		_put(_glow, FX_SWIRL, c, px * lerpf(0.5, 0.8, h), Color(tint, minf(swirl_a, 1.0)), _spin_swirl)
+		if not playing:
+			return
+		for s0 in _sparks:
+			var u := (st - float(s0)) / 0.18
+			if u >= 0.0 and u < 1.0:
+				_put(_glow, FX_FLASH, c, (50.0 + 70.0 * u) * k, Color(1, 1, 1, 0.9 * (1.0 - u)), float(s0) * 3.0)
+		if st >= _t_flash:
+			var f := (st - _t_flash) / 0.45
+			if f < 1.0:
+				_put(_glow, FX_FLASH, c, (120.0 + 380.0 * f) * k, Color(1, 1, 1, 1.0 - f * f), f * 0.3)
+			var n := (st - _t_flash) / 0.7
+			if n < 1.0:
+				_put(_glow, FX_SHOCK, c, (90.0 + 430.0 * n) * k, Color(_ray_col, 1.0 - n))
+			# a smaller flash and ring as each further result rises
+			for i in range(1, _results.size()):
+				var u2 := (st - float(_results[i].t0)) / 0.4
+				if u2 >= 0.0 and u2 < 1.0:
+					var rc: Color = _results[i].col
+					_put(_glow, FX_FLASH, c, (100.0 + 240.0 * u2) * k, Color(1, 1, 1, 0.8 * (1.0 - u2 * u2)), 0.4)
+					_put(_glow, FX_SHOCK, c, (80.0 + 300.0 * u2) * k, Color(rc, 0.8 * (1.0 - u2)))
+			var t_gone: float = _t_end - END_T if not _results.is_empty() else _t_end
+			var rays_a := clampf((st - _t_flash - 0.05) / 0.25, 0.0, 1.0) * clampf(1.0 - (st - t_gone) / 0.25, 0.0, 1.0)
+			_put(_glow, FX_RAYS, c, (292.0 + sin(t * 3.0) * 12.0) * k, Color(_ray_col, 0.62 * rays_a), t * 0.35)
+
+	# over the light: what would come out (at rest), the pictures in flight, the thing made
+	func _draw_front() -> void:
+		var c := centre()
+		var k := _k()
+		if _ghost_a > 0.01 and not ghosts.is_empty():
+			# a see-through picture of what would come out, floating in the chamber's mouth
+			var n := mini(ghosts.size(), 4)
+			var px := (62.0 if n == 1 else (46.0 if n == 2 else 34.0)) * k
+			var f := UIKit.title_font()
+			for i in n:
+				var g: Dictionary = ghosts[i]
+				var off := Vector2.ZERO
+				if n == 2:
+					off = Vector2(-27.0 + 54.0 * i, 0.0) * k
+				elif n >= 3:
+					off = Vector2(-22.0 + 44.0 * (i % 2), -22.0 + 44.0 * (i / 2)) * k
+				var p := c + off + Vector2(0.0, -9.0 * k + sin(t * 2.0 + i * 1.3) * 2.0)
+				_put(_front, g.tex, p, px, Color(1, 1, 1, (0.72 + 0.1 * sin(t * 2.6 + i)) * _ghost_a))
+				if n <= 2:
+					_front.draw_string(f, Vector2(p.x - 40.0, p.y + px * 0.5 + 15.0), "x%s" % UIKit.num(int(g.n)), HORIZONTAL_ALIGNMENT_CENTER, 80.0, 15, Color((g.col as Color).lightened(0.25), _ghost_a))
+		if not playing:
+			return
+		var rs := slot_r() / 28.0
+		for fl in _fly:
+			var u := (st - float(fl.t0)) / FLY_T
+			if u < 0.0 or u >= 1.0:
+				continue
+			var e := u * u   # slow off the slot, fast into the chamber
+			var a := slot_pos(int(fl.slot))
+			var mid := (a + c) * 0.5 + Vector2(0.0, -30.0 if int(fl.slot) < 2 else 30.0)
+			var p := a.lerp(mid, e).lerp(mid.lerp(c, e), e)
+			_put(_front, fl.tex, p, lerpf(44.0, 20.0, e) * rs, Color(1, 1, 1, 1.0 - 0.6 * maxf(0.0, (u - 0.75) / 0.25)), e * 2.4)
+		if _cur >= 0:
+			var r: Dictionary = _results[_cur]
+			var p := clampf((st - float(r.t0)) / 0.24, 0.0, 1.0)
+			var pop := 1.0 + 2.7 * pow(p - 1.0, 3) + 1.7 * pow(p - 1.0, 2)   # overshoot, then settle
+			var at := c + Vector2(0.0, 18.0 * (1.0 - p) - 6.0 + sin(t * 2.4) * 3.0 * p)   # it rises out of the chamber
+			var rc: Color = r.col
+			for i in 3:
+				_front.draw_circle(at, (66.0 - 15.0 * i) * k, Color(rc, (0.06 + 0.05 * i) * p))
+			_put(_front, r.tex, at, 116.0 * k * pop, Color.WHITE)
+
+	# the white flash over the whole box
+	func _draw_wash() -> void:
+		if not playing or st < _t_flash:
+			return
+		var f := (st - _t_flash) / 0.26
+		if f < 1.0:
+			_wash_sb.bg_color = Color(1, 1, 1, 0.85 * (1.0 - f) * (1.0 - f))
+			_wash.draw_style_box(_wash_sb, Rect2(Vector2.ZERO, size))   # the card's own rounded shape
+
+	# a slot: a dim ring when empty; filled, the picture in a ring of its colour and its count on a pill
+	func _draw_slot(b: Button, i: int) -> void:
+		var c := SLOT_AT
+		var r := slot_r()
+		var s: Dictionary = slots[i] if i < slots.size() else {}
+		var n := int(s.get("n", 0))
+		var need := int(s.get("need", -1))
+		var filled: bool = not s.is_empty() and (n > 0 or need >= 0)
+		b.mouse_filter = Control.MOUSE_FILTER_STOP if (filled and bool(s.get("minus", false)) and not playing) else Control.MOUSE_FILTER_IGNORE
+		if not filled:
+			b.draw_circle(c, r, Color(0.0, 0.0, 0.0, 0.22))
+			b.draw_arc(c, r, 0.0, TAU, 48, Color(1, 1, 1, 0.14), 1.5, true)
+			return
+		var col: Color = s.get("col", tint)
+		var short: bool = need >= 0 and n < need and not playing
+		b.draw_circle(c, r, Color(0.025, 0.045, 0.09, 0.96))
+		b.draw_arc(c, r, 0.0, TAU, 48, RED if short else Color(col, 0.9), 2.0, true)
+		_put(b, s.get("tex"), c, r * 1.4 * (1.0 + 0.25 * float(_punch[i])), Color.WHITE)
+		var txt := ("x%s" % UIKit.num(n)) if need < 0 else "%s/%s" % [UIKit.num(n), UIKit.num(need)]
+		var f := UIKit.title_font()
+		var pw := maxf(f.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x + 14.0, 36.0)
+		var pr := Rect2(c.x - pw * 0.5, c.y + r - 8.0, pw, 20.0)
+		b.draw_style_box(_pill, pr)
+		b.draw_string(f, Vector2(pr.position.x, pr.position.y + 14.5), txt, HORIZONTAL_ALIGNMENT_CENTER, pw, 12, RED if short else UIKit.TEXT)
+		if bool(s.get("minus", false)) and not playing:   # the small minus: a tap takes one back
+			var m := c + Vector2(r * 0.75, -r * 0.75)
+			b.draw_circle(m, 10.0, Color(0.14, 0.2, 0.31))
+			b.draw_arc(m, 10.0, 0.0, TAU, 24, Color(1, 1, 1, 0.3), 1.0, true)
+			b.draw_line(m - Vector2(4.5, 0), m + Vector2(4.5, 0), UIKit.TEXT, 2.0, true)

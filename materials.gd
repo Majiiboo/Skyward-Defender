@@ -164,6 +164,30 @@ static func craft(save: Dictionary, r: Dictionary, el: String = "ion") -> String
 		add(save, k, int(makes(r, el)[k]))
 	return ""
 
+# The Forge page (forge.gd) makes several at once. Both helpers only ask craft() itself, on a copy.
+# How many of `r` this save can pay for, up to `cap`.
+static func craft_max(save: Dictionary, r: Dictionary, el: String = "ion", cap: int = 99) -> int:
+	if r.is_empty():
+		return 0
+	var copy: Dictionary = save.duplicate(true)
+	var n := 0
+	while n < cap and craft(copy, r, el) == "":
+		n += 1
+	return n
+
+# Craft `times` of `r`: all of them or none. Changes `save` in place; returns "" or why not.
+static func craft_many(save: Dictionary, r: Dictionary, el: String, times: int) -> String:
+	if times <= 0:
+		return "Nothing to make"
+	var copy: Dictionary = save.duplicate(true)
+	for i in times:
+		var why := craft(copy, r, el)
+		if why != "":
+			return why
+	for i in times:
+		craft(save, r, el)
+	return ""
+
 # ------------------------------------------------------------------ drops
 # what a won stage pays: a boss stage (every 5th) or an Elite win drops the essence of the
 # element that planet is weak to (so you farm an essence where its hero shines); Elite and
