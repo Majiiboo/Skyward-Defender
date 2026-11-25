@@ -278,7 +278,7 @@ func _build() -> void:
 		stats_btn.visible = false
 		_talent_btn.visible = false
 		var tal := _side_square("Talents", "talents")
-		tal.pressed.connect(_talents_screen)
+		tal.pressed.connect(func(): UIKit.go(self, "res://star_chart.tscn"))
 		stage.add_child(tal)
 		_talent_btn = tal
 		var sts := _side_square("Stats", "stats")
