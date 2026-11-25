@@ -56,6 +56,7 @@ func _initialize() -> void:
 	_check_campaign()
 	_check_stage_intel()
 	_check_bounties()
+	_check_boss_trophy()
 	_check_works()
 	_check_hints()
 	_check_hero_fight()
@@ -1507,6 +1508,34 @@ func _check_bounties() -> void:
 	var b2 := Bounties.finish(s, 8, 100.0)
 	_expect(not bool(b2.paid) and int(s.crystals) == int(Bounties.reward(8).crystals), "it pays once")
 	_expect(Bounties.waiting(s) == 5, "five of the six open bounties still wait")
+
+# THE BOSS TROPHY (battle.gd boss_trophy_reward / boss_trophy_take): the first clear of each planet
+# boss stage pays once, in keys Progress.grant understands; and every boss stage has a boss with a
+# name for its entrance, tougher than the bugs round it
+func _check_boss_trophy() -> void:
+	var B = load("res://battle.gd")
+	var paid := 0
+	for st in range(1, StageData.MAX_STAGE + 1):
+		var r: Dictionary = B.boss_trophy_reward(st)
+		_expect(r.is_empty() == (st % 10 != 0), "stage %d: a trophy on planet boss stages only" % st)
+		for k in r:
+			_expect(["crystals", "coins"].has(String(k)) or Parts.all_order().has(String(k)), "stage %d trophy '%s' is something Progress.grant pays" % [st, k])
+		if not r.is_empty():
+			paid += 1
+			_expect(int(r.crystals) >= 40 and Progress.reward_text(r) != "", "stage %d trophy pays crystals and reads as a reward" % st)
+	_expect(paid == 6, "six planet bosses, six trophies")
+	_expect(int(B.boss_trophy_reward(10).crystals) == 40 and int(B.boss_trophy_reward(10).key_e) == 1 and int(B.boss_trophy_reward(50).crystals) == 60 and int(B.boss_trophy_reward(60).crystals) == 100, "40 / 60 / 100 crystals by planet")
+	var s := {"crystals": 5, "coins": 0}
+	_expect(B.boss_trophy_take(s, 9).is_empty() and not s.has("boss_trophies"), "an ordinary stage pays no trophy")
+	var a: Dictionary = B.boss_trophy_take(s, 20)
+	_expect(not a.is_empty() and int(s.crystals) == 45 and int(Materials.read(s).get("key_e", 0)) == 1 and Array(s.boss_trophies).has(20), "the first clear pays 40 crystals and an Epic key")
+	var again: Dictionary = B.boss_trophy_take(JSON.parse_string(JSON.stringify(s)), 20)   # through a save and a load: the list comes back as numbers
+	_expect(again.is_empty() and B.boss_trophy_take(s, 20).is_empty() and int(s.crystals) == 45 and int(Materials.read(s).get("key_e", 0)) == 1, "it can never be paid twice")
+	_expect(not B.boss_trophy_take(s, 60).is_empty() and int(s.crystals) == 145 and int(s.coins) == 6000 and Array(s.boss_trophies).size() == 2, "stage 60 pays 100 crystals and a Legendary chest's worth")
+	for st in range(5, StageData.MAX_STAGE + 1, 5):
+		var id := StageData.boss_id(st, st % 10 == 5)
+		_expect(StageData.is_boss(id) and String(StageData.ENEMIES[id].get("name", "")) != "", "stage %d: its boss has a name for its entrance" % st)
+	_expect(B.BOSS_STAGE_HP > B.BOSS_HP and B.BOSS_LOCK.size() == StageData.AREAS.size() and B.BOSS_ROUND.has("aim") and B.BOSS_ROUND_MINI.has("aim"), "boss stages have their own health dial, and every boss has an aimed attack")
 
 # what a stage throws at you (stage_intel.gd): every stage lists at least one enemy with a real
 # picture, shares add up, bosses come last, tags and suggestions stay in bounds
