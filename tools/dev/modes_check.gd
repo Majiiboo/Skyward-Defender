@@ -620,7 +620,8 @@ func _tick_hero() -> void:
 	if _first("start", 0.0):
 		_expect(String(b._hero_id) == hid, "the fight has hero %s" % String(b._hero_id))
 		_expect(String(GearData.WEAPON_CLASS.get(b.weapon_id, "")) == String(c.cls), "the fight has weapon %s, not his %s" % [String(b.weapon_id), String(c.cls)])
-		_expect(String(b._wing_id) != "", "no wingmate in the fight")
+		# the wingmate is switched off in the game (Heroes.WINGMATE): then nobody may ride along, even with one saved
+		_expect((String(b._wing_id) != "") == Heroes.WINGMATE, "the wingmate is %s but Heroes.WINGMATE is %s" % ["in the fight" if String(b._wing_id) != "" else "missing", str(Heroes.WINGMATE)])
 	if t >= 2.0 and t < 19.0 and steps % 60 == 0:
 		b._gain_xp(b._xp_need())   # a card pick every two seconds, so evolution picks come up inside the 25 s
 	if t >= 3.0 and hc != "" and steps % 20 == 0:
@@ -920,7 +921,8 @@ func _fight_over() -> void:
 		"hero":
 			_expect(evos >= 1, "no evolution pick came up in %d card picks" % picks)
 			_expect(picks >= 6, "only %d card picks in the fight" % picks)
-			_expect(b._wing_t > 0.0, "the wingmate never fired (%d bugs on the field at the end)" % b.enemies.size())
+			if Heroes.WINGMATE:
+				_expect(b._wing_t > 0.0, "the wingmate never fired (%d bugs on the field at the end)" % b.enemies.size())
 			_expect(b.card_levels.has("sig_" + String(c.hero)), "his signature evolution is not in the fight")
 			var hc := Cards.hero_card(String(c.hero))
 			_expect(int(b.card_levels.get(hc, 0)) == int(Cards.CARDS[hc].max), "his own card %s stopped at level %d" % [hc, int(b.card_levels.get(hc, 0))])
