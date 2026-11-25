@@ -3,9 +3,14 @@ config_version=5
 
 [application]
 config/name="Skybound Defender"
-config/description="Godot v1.0: Hub + battle, layered character, idle auto-aim. Gear/Modes/Quests/Store screens next, one at a time."
+config/description="Skybound Defender: a portrait shooter. A small armoured pilot defends a base you build, across six planets."
 run/main_scene="res://hub.tscn"
+config/quit_on_go_back=false
 config/features=PackedStringArray("4.7", "GL Compatibility")
+
+[autoload]
+
+AppGuard="*res://app_guard.gd"
 
 [display]
 window/size/viewport_width=480

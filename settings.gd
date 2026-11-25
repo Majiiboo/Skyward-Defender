@@ -51,27 +51,29 @@ func _build() -> void:
 func _fill() -> void:
 	for c in _page.get_children():
 		c.queue_free()
-	# ---- DEV MODE (Rudy, dev172): one switch, everything open and free, for trying things out
-	var dev_p := UIKit.panel(12)
-	if DevTools.on:
-		dev_p.add_theme_stylebox_override("panel", UIKit.box(Color(1.0, 0.6, 0.2, 0.14), Color(1.0, 0.6, 0.2, 0.7), 20))
-	var dh := HBoxContainer.new()
-	dh.add_theme_constant_override("separation", 10)
-	var dv := VBoxContainer.new()
-	dv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	dv.add_theme_constant_override("separation", 1)
-	dv.add_child(UIKit.title("DEV MODE  ·  UNLOCK EVERYTHING", 15, Color(1.0, 0.75, 0.3) if DevTools.on else UIKit.TEXT))
-	dv.add_child(UIKit.label("Every hero, building, drone, weapon, mode and trial open; upgrades and unlocks free; no power cost. Your real progress stays as it is.", 11, UIKit.MUTED))
-	dv.get_child(1).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	dh.add_child(dv)
-	dh.add_child(_toggle(DevTools.on, func():
-		d = Progress.read()
-		d["dev_mode"] = not DevTools.on
-		DevTools.on = bool(d.dev_mode)
-		Progress.write(d)
-		_fill(), Color(1.0, 0.6, 0.2)))
-	dev_p.add_child(dh)
-	_page.add_child(dev_p)
+	# ---- DEV MODE (Rudy, dev172): one switch, everything open and free, for trying things out.
+	# Never in a store build (BuildInfo.store(): the "Android Play" export preset).
+	if not BuildInfo.store():
+		var dev_p := UIKit.panel(12)
+		if DevTools.on:
+			dev_p.add_theme_stylebox_override("panel", UIKit.box(Color(1.0, 0.6, 0.2, 0.14), Color(1.0, 0.6, 0.2, 0.7), 20))
+		var dh := HBoxContainer.new()
+		dh.add_theme_constant_override("separation", 10)
+		var dv := VBoxContainer.new()
+		dv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		dv.add_theme_constant_override("separation", 1)
+		dv.add_child(UIKit.title("DEV MODE  ·  UNLOCK EVERYTHING", 15, Color(1.0, 0.75, 0.3) if DevTools.on else UIKit.TEXT))
+		dv.add_child(UIKit.label("Every hero, building, drone, weapon, mode and trial open; upgrades and unlocks free; no power cost. Your real progress stays as it is.", 11, UIKit.MUTED))
+		dv.get_child(1).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		dh.add_child(dv)
+		dh.add_child(_toggle(DevTools.on, func():
+			d = Progress.read()
+			d["dev_mode"] = not DevTools.on
+			DevTools.on = bool(d.dev_mode)
+			Progress.write(d)
+			_fill(), Color(1.0, 0.6, 0.2)))
+		dev_p.add_child(dh)
+		_page.add_child(dev_p)
 	# ---- performance: three cards, the chosen one lit
 	_page.add_child(UIKit.header("PERFORMANCE"))
 	var cur := Perf.read(d)
@@ -105,18 +107,19 @@ func _fill() -> void:
 		h.add_child(b)
 		p.add_child(h)
 		_page.add_child(p)
-	_page.add_child(_switch("New hero motion", "The penguin from above, in moving parts. Off = the old look", bool(d.get("hero_new", true)), func(v: bool):
-		d = Progress.read()
-		d["hero_new"] = v
-		Progress.write(d)
-		HeroFight.on = v
-		_fill()))
+	if not BuildInfo.store():   # a test switch: the store build always uses the new hero
+		_page.add_child(_switch("New hero motion", "The penguin from above, in moving parts. Off = the old look", bool(d.get("hero_new", true)), func(v: bool):
+			d = Progress.read()
+			d["hero_new"] = v
+			Progress.write(d)
+			HeroFight.on = v
+			_fill()))
 	_page.add_child(_switch("Left-handed", "Swaps the AUTO and ability buttons in a fight", bool(d.get("left_hand", false)), func(v: bool):
 		d = Progress.read()
 		d["left_hand"] = v
 		Progress.write(d)
 		_fill()))
-	_page.add_child(_switch("Show frame counter", "A small fps number in battle, for testing", bool(d.get("show_fps", false)), func(v: bool):
+	_page.add_child(_switch("Show frame counter", "A small fps number in a fight", bool(d.get("show_fps", false)), func(v: bool):
 		d = Progress.read()
 		d["show_fps"] = v
 		Perf.show_fps = v
@@ -236,13 +239,26 @@ func _fill() -> void:
 	_page.add_child(UIKit.header("ABOUT"))
 	var ab := UIKit.panel(12)
 	var av := VBoxContainer.new()
-	av.add_theme_constant_override("separation", 1)
+	av.add_theme_constant_override("separation", 6)
 	av.add_child(UIKit.label("Skybound Defender  ·  build %s%s" % [BuildInfo.BUILD, "  ·  developer build" if BuildInfo.DEV else ""], 13, Color.WHITE))
-	av.add_child(UIKit.label("Art: Luna  ·  Design: Rudy  ·  Draws at your phone's own resolution", 11, UIKit.MUTED))
+	av.add_child(UIKit.label("Art: Luna  ·  Design: Rudy  ·  Made with Godot Engine", 11, UIKit.MUTED))
 	var wn := UIKit.teal_button("What is new in this build", 13)
 	wn.custom_minimum_size = Vector2(0, 38)
 	wn.pressed.connect(func(): WhatsNew.show(self))
 	av.add_child(wn)
+	# what a store build must carry: what happens to the player's data, and the engine's and fonts' notices
+	var lr := HBoxContainer.new()
+	lr.add_theme_constant_override("separation", 8)
+	for spec in [["Privacy", Legal.show_privacy], ["Licences", Legal.show_licences]]:
+		var lb := UIKit.ghost_button(String(spec[0]), 13)
+		lb.custom_minimum_size = Vector2(0, 38)
+		lb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var open: Callable = spec[1]
+		lb.pressed.connect(func(): open.call(self))
+		lr.add_child(lb)
+	av.add_child(lr)
+	if BuildInfo.SUPPORT_EMAIL != "":
+		av.add_child(UIKit.label("Help: %s" % BuildInfo.SUPPORT_EMAIL, 11, UIKit.MUTED))
 	ab.add_child(av)
 	_page.add_child(ab)
 	UIKit.reveal(_page)
@@ -318,3 +334,10 @@ func _choice(name: String, help: String, options: Array, current: float, on_pick
 	v.add_child(h)
 	p.add_child(v)
 	return p
+
+# capture hooks (tools/dev/capture.gd CAP_CALL="_dbg_licences" / "_dbg_privacy")
+func _dbg_licences() -> void:
+	Legal.show_licences(self)
+
+func _dbg_privacy() -> void:
+	Legal.show_privacy(self)

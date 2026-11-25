@@ -47,6 +47,11 @@ const PACKS_FREE := [
 	{"id": "weekly", "name": "Weekly Pack", "every": 7 * DAY_S, "free": {"cell": 3, "key_e": 1}, "paid": "Cores + an Epic key", "color": "epic"},
 	{"id": "monthly", "name": "Monthly Pack", "every": 30 * DAY_S, "free": {"crystals": 30, "core": 1, "ess": 1}, "paid": "Crystals x300 + a Legendary chest", "color": "legendary"},
 ]
+# THE LAUNCH BUILD SELLS NOTHING FOR REAL MONEY (2026-11-25, for the Google Play release): while this is
+# false the real-money packs below, the "paid part" of the weekly pack and every "opens with the Google
+# Play release" line are not shown at all. A store page must not show prices nobody can pay. Set it true
+# only once Google Play Billing is wired in.
+const REAL_MONEY := false
 const PACKS := [   # placeholder prices until Google Play Billing; one of Luna's five crystal piles per size
 	["Starter Pack", "1,500 coins + 100 crystals", "$1.99"], ["Crystals x80", "premium currency", "$0.99"],
 	["Crystals x300", "premium currency", "$4.99"], ["Crystals x650", "premium currency", "$9.99"],
@@ -1591,8 +1596,9 @@ func _fill_main() -> void:
 			b.pressed.connect(func(): _buy(oo))
 		cg.add_child(b)
 		n += 1
-	_page.add_child(UIKit.header("Crystals"))
-	_fill_crystals_clean()
+	if REAL_MONEY:
+		_page.add_child(UIKit.header("Crystals"))
+		_fill_crystals_clean()
 	_page.add_child(UIKit.header("Supplies"))
 	var names: Array = ["Keys", "Special"]
 	var lists: Array = [KEY_DEALS, SPECIALTY]
@@ -1745,8 +1751,9 @@ func _fill_offers2() -> void:
 		1:
 			var g := _wide_grid()
 			g.add_child(_pack_square(PACKS_FREE[1], 0))
-			g.add_child(_item_square(UIKit.ic("pack_weekly", "ic_pack"), "Weekly bundle", "", _state_pill("SOON", "plain", null, UIKit.SOFT), _small(String(PACKS_FREE[1].paid)), 206.0, 84.0, 0.4, true))
-			_page.add_child(_small("The paid bundle opens with the Google Play release."))
+			if REAL_MONEY:
+				g.add_child(_item_square(UIKit.ic("pack_weekly", "ic_pack"), "Weekly bundle", "", _state_pill("SOON", "plain", null, UIKit.SOFT), _small(String(PACKS_FREE[1].paid)), 206.0, 84.0, 0.4, true))
+				_page.add_child(_small("The paid bundle opens with the Google Play release."))
 		2:
 			var g := _wide_grid()
 			g.add_child(_pack_square(PACKS_FREE[2], 0))

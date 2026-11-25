@@ -15,3 +15,6 @@ Thumbs.db
 _*_tmp.gd
 _*_tmp.gd.uid
 out/
+
+# Local build output (test APKs and the store bundle)
+build/
