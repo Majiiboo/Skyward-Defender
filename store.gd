@@ -708,7 +708,7 @@ func _chest_sheet(tier: String) -> void:
 	ds.bg_color = Color(0.01, 0.024, 0.055, 0.62)
 	for st in ["normal", "hover", "pressed", "focus"]:
 		dim.add_theme_stylebox_override(st, ds)
-	dim.pressed.connect(layer.queue_free)
+	dim.pressed.connect(func(): UIKit.close_sheet(layer))
 	layer.add_child(dim)
 	dim.modulate.a = 0.0
 	dim.create_tween().tween_property(dim, "modulate:a", 1.0, 0.2)
@@ -743,7 +743,7 @@ func _chest_sheet(tier: String) -> void:
 	head.add_child(sp)
 	var x := UIKit.ghost_button("Close", 13)
 	x.custom_minimum_size = Vector2(80, 34)
-	x.pressed.connect(layer.queue_free)
+	x.pressed.connect(func(): UIKit.close_sheet(layer))
 	head.add_child(x)
 	v.add_child(head)
 	v.add_child(_floating(UIKit.ic("chest2_%s_closed" % tier, String(c.icon)), 150.0, 0.0))
@@ -1430,7 +1430,7 @@ func _code_popup() -> void:
 	var close := UIKit.ghost_button("Close", 14)
 	close.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	close.custom_minimum_size = Vector2(0, 42)
-	close.pressed.connect(layer.queue_free)
+	close.pressed.connect(func(): UIKit.close_sheet(layer))
 	row.add_child(close)
 	var go := UIKit.gold_button("Redeem", 14)
 	go.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1533,7 +1533,7 @@ func _toast(text: String) -> void:
 	tw.chain().tween_callback(l.queue_free)
 
 func _on_back_pressed() -> void:
-	get_tree().change_scene_to_file("res://hub.tscn")
+	UIKit.go(self, "res://hub.tscn")
 
 # the page rises and fades in over the world (UIKit.enter, dev157); no more black cut
 func _fade_in_overlay() -> void:
@@ -1760,7 +1760,7 @@ func _fill_offers2() -> void:
 			var ss := _item_square(UIKit.ic("tab_trophies", "ic_rank"), "Season Pass", "", _state_pill("OPEN", "plain", null, UIKit.TEXT) if Season.open(d) else _state_pill("Stage %d" % Season.SEASON_FROM, "plain", null, UIKit.SOFT), _small("Thirty tiers every 30 days"), 206.0, 84.0, 0.4, not Season.open(d))
 			ss.pressed.connect(func():
 				if Season.open(d):
-					get_tree().change_scene_to_file("res://season_page.tscn"))
+					UIKit.go(self, "res://season_page.tscn"))
 			g.add_child(ss)
 		3:
 			if bool(d.get("stage_offer_dot", false)):   # seen: the red dot that stood in for the Home sheet goes

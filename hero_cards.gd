@@ -216,7 +216,7 @@ static func show(host: Control, hero_id: String, save: Dictionary) -> Control:
 	ds.bg_color = Color(0.01, 0.024, 0.055, 0.66)
 	for st in ["normal", "hover", "pressed", "focus"]:
 		dim.add_theme_stylebox_override(st, ds)
-	dim.pressed.connect(layer.queue_free)
+	dim.pressed.connect(func(): UIKit.close_sheet(layer))
 	layer.add_child(dim)
 	var slider := Control.new()
 	slider.set_anchors_preset(Control.PRESET_FULL_RECT)

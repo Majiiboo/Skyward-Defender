@@ -201,7 +201,7 @@ func _clean_card(id: String, locked: bool) -> Button:
 			line2_col = UIKit.GOLD if not rr.is_empty() else UIKit.SOFT
 			pic = UIKit.ic("ic_rank")
 			pic_bg = Color(0.06, 0.16, 0.2)
-			action = func(): get_tree().change_scene_to_file("res://run_map.tscn")
+			action = func(): UIKit.go(self, "res://run_map.tscn")
 		"bossrush":
 			# Boss Rush (BossRush): every boss you have beaten, in a row, against the clock
 			var rb := BossRush.best(_save)
@@ -302,7 +302,7 @@ func _thousands(n: int) -> String:
 func _open_campaign(elite: bool) -> void:
 	get_tree().root.set_meta("campaign_elite", elite)
 	get_tree().root.set_meta("campaign_back", "res://modes.tscn")
-	get_tree().change_scene_to_file("res://stage_map.tscn")
+	UIKit.go(self, "res://stage_map.tscn")
 
 # Campaign / Elite Campaign: the selected stage (clamped to that ladder), as the old Play buttons did
 func _play(elite: bool) -> void:
@@ -310,22 +310,22 @@ func _play(elite: bool) -> void:
 	var top: int = StageData.elite_top(sv) if elite else stage_unlocked
 	_save_patch({"selected_elite": elite, "selected_stage": clampi(int(sv.get("selected_stage", 1)), 1, top)})
 	if Energy.try_play(self, elite, int(Progress.read().get("selected_stage", 1))):   # a stage costs power tokens (stages 1-5 free)
-		get_tree().change_scene_to_file("res://battle.tscn")
+		UIKit.go(self, "res://battle.tscn")
 
 func _play_daily() -> void:
 	if Energy.try_play(self, false, 99):
 		_save_patch({"selected_mode": "daily"})   # your best stage with today's three twists (battle daily); set only once the fight is paid for
-		get_tree().change_scene_to_file("res://battle.tscn")
+		UIKit.go(self, "res://battle.tscn")
 
 func _play_bossrush() -> void:
 	if Energy.try_play(self, false, 99):
 		_save_patch({"selected_mode": "bossrush"})   # set only once the fight is paid for
-		get_tree().change_scene_to_file("res://battle.tscn")
+		UIKit.go(self, "res://battle.tscn")
 
 func _play_horde() -> void:
 	_save_patch({"selected_mode": "horde"})   # endless waves from your best Standard stage (battle horde)
 	if Energy.try_play(self, false, 99):
-		get_tree().change_scene_to_file("res://battle.tscn")
+		UIKit.go(self, "res://battle.tscn")
 
 func _card(m: Dictionary) -> Control:
 	var locked: bool = player_level < int(m.unlock) and not DevTools.on
@@ -420,11 +420,11 @@ func _card(m: Dictionary) -> Control:
 			if m.id == "horde":   # endless waves from your best Standard stage (battle horde)
 				_save_patch({"selected_mode": "horde"})
 				if Energy.try_play(self, false, 99):
-					get_tree().change_scene_to_file("res://battle.tscn")
+					UIKit.go(self, "res://battle.tscn")
 				return
 			_save_patch({"selected_elite": elite, "selected_stage": clampi(int(sv.get("selected_stage", 1)), 1, top)})
 			if Energy.try_play(self, elite, int(Progress.read().get("selected_stage", 1))):   # a stage costs power tokens (stages 1-5 free)
-				get_tree().change_scene_to_file("res://battle.tscn"))
+				UIKit.go(self, "res://battle.tscn"))
 	b.custom_minimum_size = Vector2(110, 38)
 	row.add_child(b)
 	v.add_child(row)
@@ -473,7 +473,7 @@ func _promotion_row(row: HBoxContainer) -> Control:
 				var s := Progress.read()
 				Promotion.start(s, nxt)
 				Progress.write(s)
-				get_tree().change_scene_to_file("res://battle.tscn"))
+				UIKit.go(self, "res://battle.tscn"))
 	_promo_btn = b
 	b.custom_minimum_size = Vector2(94, 38)
 	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -493,7 +493,7 @@ func _sheet(title_text: String, sub: String = "") -> Array:
 	ds.bg_color = Color(0.01, 0.024, 0.055, 0.62)
 	for s in ["normal", "hover", "pressed", "focus"]:
 		dim.add_theme_stylebox_override(s, ds)
-	dim.pressed.connect(layer.queue_free)
+	dim.pressed.connect(func(): UIKit.close_sheet(layer))
 	layer.add_child(dim)
 	var slider := Control.new()
 	slider.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -522,7 +522,7 @@ func _sheet(title_text: String, sub: String = "") -> Array:
 	head.add_child(tl)
 	var x := UIKit.ghost_button("Close", 13)
 	x.custom_minimum_size = Vector2(80, 34)
-	x.pressed.connect(layer.queue_free)
+	x.pressed.connect(func(): UIKit.close_sheet(layer))
 	head.add_child(x)
 	v.add_child(head)
 	if sub != "":
@@ -590,7 +590,7 @@ func _ladder() -> void:
 				var s := Progress.read()
 				Promotion.start(s, nxt)
 				Progress.write(s)
-				get_tree().change_scene_to_file("res://battle.tscn"))
+				UIKit.go(self, "res://battle.tscn"))
 	cb.custom_minimum_size = Vector2(0, 56)
 	v.add_child(cb)
 	if DevTools.on:   # dev mode: fight any rank straight from here (Rudy)
@@ -605,12 +605,12 @@ func _ladder() -> void:
 					var s2 := Progress.read()
 					Promotion.start(s2, idx)
 					Progress.write(s2)
-					get_tree().change_scene_to_file("res://battle.tscn"))
+					UIKit.go(self, "res://battle.tscn"))
 			drow.add_child(fb)
 		v.add_child(drow)
 
 func _on_back_pressed() -> void:
-	get_tree().change_scene_to_file("res://hub.tscn")
+	UIKit.go(self, "res://hub.tscn")
 
 # the page rises and fades in over the world (UIKit.enter, dev157); no more black cut
 func _fade_in_overlay() -> void:
@@ -771,7 +771,7 @@ func _etrials() -> void:
 					var s := Progress.read()
 					Promotion.start_etrial(s, elid, step)
 					Progress.write(s)
-					get_tree().change_scene_to_file("res://battle.tscn"))
+					UIKit.go(self, "res://battle.tscn"))
 			UIKit.press_fx(b)
 		else:
 			b.disabled = true
@@ -784,7 +784,7 @@ func _etrials() -> void:
 func _play_event() -> void:
 	if Energy.try_play(self, false, 99):
 		_save_patch({"selected_mode": "event"})   # your best stage under the week's twists (battle event_run)
-		get_tree().change_scene_to_file("res://battle.tscn")
+		UIKit.go(self, "res://battle.tscn")
 
 func _event_sheet() -> void:
 	_save = Progress.read()
@@ -801,7 +801,7 @@ func _event_sheet() -> void:
 	ds.bg_color = Color(0.01, 0.024, 0.055, 0.62)
 	for s in ["normal", "hover", "pressed", "focus"]:
 		dim.add_theme_stylebox_override(s, ds)
-	dim.pressed.connect(layer.queue_free)
+	dim.pressed.connect(func(): UIKit.close_sheet(layer))
 	layer.add_child(dim)
 	var slider := Control.new()
 	slider.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -842,7 +842,7 @@ func _event_sheet() -> void:
 	var x := UIKit.ghost_button("Close", 13)
 	x.custom_minimum_size = Vector2(80, 34)
 	x.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	x.pressed.connect(layer.queue_free)
+	x.pressed.connect(func(): UIKit.close_sheet(layer))
 	head.add_child(x)
 	v.add_child(head)
 	var tl := UIKit.label(String(th.text), 13, Color(0.85, 0.9, 0.97))

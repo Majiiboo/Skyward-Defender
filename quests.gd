@@ -388,7 +388,7 @@ func _toast(text: String) -> void:
 	tw.chain().tween_callback(l.queue_free)
 
 func _on_back_pressed() -> void:
-	get_tree().change_scene_to_file("res://hub.tscn")
+	UIKit.go(self, "res://hub.tscn")
 
 # the page rises and fades in over the world (UIKit.enter, dev157); no more black cut
 func _fade_in_overlay() -> void:
@@ -425,12 +425,12 @@ const GO := {
 func _go(stat: String) -> void:
 	var where: String = GO.get(stat, "battle")
 	if where == "map":
-		get_tree().change_scene_to_file("res://stage_map.tscn")
+		UIKit.go(self, "res://stage_map.tscn")
 	elif where.begins_with("gear:"):
 		get_tree().root.set_meta("gear_page", int(where.get_slice(":", 1)))
-		get_tree().change_scene_to_file("res://gear.tscn")
+		UIKit.go(self, "res://gear.tscn")
 	elif Energy.try_play(self, bool(Progress.read().get("selected_elite", false)), int(Progress.read().get("selected_stage", 1))):   # power tokens (stages 1-5 free)
-		get_tree().change_scene_to_file("res://battle.tscn")
+		UIKit.go(self, "res://battle.tscn")
 
 # ---- the COLLECTION tab (Codex, 2026-11-10) ----
 # Four pills pick the category (a dot on one with a reward waiting). One card: how many you have,

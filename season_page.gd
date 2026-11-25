@@ -74,7 +74,7 @@ func _fill() -> void:
 	top.add_theme_constant_override("separation", 10)
 	var back := UIKit.ghost_button("Back")
 	back.custom_minimum_size = Vector2(70, 32)
-	back.pressed.connect(func(): get_tree().change_scene_to_file("res://hub.tscn"))
+	back.pressed.connect(func(): UIKit.go(self, "res://hub.tscn"))
 	top.add_child(back)
 	top.add_child(UIKit.screen_title("SEASON"))
 	_col.add_child(top)

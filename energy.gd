@@ -108,7 +108,7 @@ static func show_short(parent: Control, need: int) -> void:
 	v.add_child(buy)
 	var ok := UIKit.ghost_button("OK", 14)
 	ok.custom_minimum_size = Vector2(0, 38)
-	ok.pressed.connect(layer.queue_free)
+	ok.pressed.connect(func(): UIKit.close_sheet(layer))
 	v.add_child(ok)
 	p.add_child(v)
 	layer.add_child(p)

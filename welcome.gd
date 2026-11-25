@@ -70,7 +70,7 @@ static func show(host: Control, info: Dictionary) -> void:
 	ds.bg_color = Color(0.01, 0.024, 0.055, 0.66)
 	for st in ["normal", "hover", "pressed", "focus"]:
 		dim.add_theme_stylebox_override(st, ds)
-	dim.pressed.connect(layer.queue_free)
+	dim.pressed.connect(func(): UIKit.close_sheet(layer))
 	layer.add_child(dim)
 	var slider := Control.new()
 	slider.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -139,5 +139,5 @@ static func show(host: Control, info: Dictionary) -> void:
 		v.add_child(row)
 	var go := UIKit.gold_button("LET'S GO", 17)
 	go.custom_minimum_size = Vector2(0, 52)
-	go.pressed.connect(layer.queue_free)
+	go.pressed.connect(func(): UIKit.close_sheet(layer))
 	v.add_child(go)

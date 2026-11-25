@@ -954,3 +954,36 @@ static func count_up(host: Node, a: int, b: int, paint: Callable, secs: float = 
 	var tw := host.create_tween()
 	tw.tween_method(func(v: float): paint.call(roundi(v)), float(a), float(b), secs).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	tw.tween_callback(func(): paint.call(b))
+
+# ---- FLOW (2026-11-25): one way to change screens and one way to close a sheet ----
+# Change to another screen through the Flow node (a veil closes, the screen swaps under it, the veil opens).
+static func go(from: Node, path: String) -> void:
+	var tree: SceneTree = from.get_tree() if from != null and from.is_inside_tree() else (Engine.get_main_loop() as SceneTree)
+	if tree == null:
+		return
+	var flow := tree.root.get_node_or_null("Flow")
+	if flow != null:
+		flow.call("go", path)
+	else:
+		tree.change_scene_to_file(path)
+
+# Close a sheet or pop-up the house way: its dim (the first child) fades, everything else sinks and fades,
+# then it is freed. Safe to call twice.
+static func close_sheet(layer: Node) -> void:
+	if layer == null or not is_instance_valid(layer) or layer.is_queued_for_deletion() or layer.has_meta("closing"):
+		return
+	layer.set_meta("closing", true)
+	if not layer.is_inside_tree() or DisplayServer.get_name() == "headless":
+		layer.queue_free()
+		return
+	var tw := layer.create_tween().set_parallel(true)
+	var i := 0
+	for c in layer.get_children():
+		if c is Control:
+			var ctl: Control = c
+			ctl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			tw.tween_property(ctl, "modulate:a", 0.0, 0.16)
+			if i > 0:
+				tw.tween_property(ctl, "position:y", ctl.position.y + 46.0, 0.18).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+		i += 1
+	tw.chain().tween_callback(layer.queue_free)

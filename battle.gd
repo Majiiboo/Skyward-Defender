@@ -3086,12 +3086,12 @@ func _confirm_leave() -> void:
 	var stay := UIKit.teal_button("Stay", 15)
 	stay.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	stay.custom_minimum_size = Vector2(0, 44)
-	stay.pressed.connect(layer.queue_free)
+	stay.pressed.connect(func(): UIKit.close_sheet(layer))
 	row.add_child(stay)
 	var go := UIKit.ghost_button("Leave", 15)
 	go.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	go.custom_minimum_size = Vector2(0, 44)
-	go.pressed.connect(func(): get_tree().change_scene_to_file("res://hub.tscn"))
+	go.pressed.connect(func(): UIKit.go(self, "res://hub.tscn"))
 	row.add_child(go)
 	v.add_child(row)
 	p.add_child(v)
@@ -4210,7 +4210,7 @@ func _show_end(won: bool) -> void:
 	if run_mode:   # an Expedition fight ends on the map, never on Next stage / Play again
 		var cont := UIKit.gold_button("Continue" if won and not Runs.over(_run) else "See the run", 17)
 		cont.custom_minimum_size = Vector2(0, 50)
-		cont.pressed.connect(func(): get_tree().change_scene_to_file("res://run_map.tscn"))
+		cont.pressed.connect(func(): UIKit.go(self, "res://run_map.tscn"))
 		v.add_child(cont)
 		p.add_child(v)
 		_end_panel.add_child(p)
@@ -4226,7 +4226,7 @@ func _show_end(won: bool) -> void:
 	var home := UIKit.ghost_button("Home", 14)
 	home.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	home.custom_minimum_size = Vector2(0, 40)
-	home.pressed.connect(func(): get_tree().change_scene_to_file("res://hub.tscn"))
+	home.pressed.connect(func(): UIKit.go(self, "res://hub.tscn"))
 	brow.add_child(home)
 	v.add_child(brow)
 	p.add_child(v)

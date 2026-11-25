@@ -671,7 +671,7 @@ func _show_stats() -> void:
 	v.add_child(UIKit.label("Power cards in a run add to these", 11, UIKit.MUTED, HORIZONTAL_ALIGNMENT_CENTER))
 	var close := UIKit.ghost_button("Close", 14)
 	close.custom_minimum_size = Vector2(0, 40)
-	close.pressed.connect(layer.queue_free)
+	close.pressed.connect(func(): UIKit.close_sheet(layer))
 	v.add_child(close)
 	p.add_child(v)
 	layer.add_child(p)
@@ -970,7 +970,7 @@ func _stack_box(s: Dictionary) -> void:
 	if nxt != "" and int(s.n) < GearData.MERGE_COST:
 		v.add_child(UIKit.label("Need %d copies (you have %d)" % [GearData.MERGE_COST, int(s.n)], 11, UIKit.MUTED, HORIZONTAL_ALIGNMENT_CENTER))
 	var close := UIKit.ghost_button("Close", 13)
-	close.pressed.connect(layer.queue_free)
+	close.pressed.connect(func(): UIKit.close_sheet(layer))
 	v.add_child(close)
 	p.add_child(v)
 	layer.add_child(p)
@@ -1154,7 +1154,7 @@ func _loadout_box(i: int) -> void:
 		_toast("%s saved" % Loadouts.read(d2)[i].name))
 	v.add_child(over)
 	var close := UIKit.ghost_button("Cancel", 13)
-	close.pressed.connect(layer.queue_free)
+	close.pressed.connect(func(): UIKit.close_sheet(layer))
 	v.add_child(close)
 	p.add_child(v)
 	layer.add_child(p)
@@ -1598,7 +1598,7 @@ func _confirm(title: String, body: String, yes_text: String, yes_ok: bool) -> bo
 	return ans
 
 func _on_back_pressed() -> void:
-	get_tree().change_scene_to_file("res://hub.tscn")
+	UIKit.go(self, "res://hub.tscn")
 
 # the page rises and fades in over the world (UIKit.enter, dev157); no more black cut
 func _fade_in_overlay() -> void:
@@ -2758,7 +2758,7 @@ func _talents_screen() -> void:
 	head.add_theme_constant_override("separation", 8)
 	var back := UIKit.ghost_button("Back", 12)
 	back.custom_minimum_size = Vector2(70, 34)
-	back.pressed.connect(layer.queue_free)
+	back.pressed.connect(func(): UIKit.close_sheet(layer))
 	head.add_child(back)
 	var title := UIKit.popup_title("STAR MAP  ·  %d / %d" % [have, Talents.SIZE])
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -2889,7 +2889,7 @@ func _weapons_screen() -> void:
 	head.add_theme_constant_override("separation", 8)
 	var back := UIKit.ghost_button("Back", 12)
 	back.custom_minimum_size = Vector2(64, 36)
-	back.pressed.connect(layer.queue_free)
+	back.pressed.connect(func(): UIKit.close_sheet(layer))
 	head.add_child(back)
 	var nm := UIKit.title(GearData.weapon_name(eq, hid), 20, UIKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
 	nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -3379,7 +3379,7 @@ func _level_sheet() -> void:
 	ds.bg_color = Color(0.01, 0.024, 0.055, 0.62)
 	for st in ["normal", "hover", "pressed", "focus"]:
 		dim.add_theme_stylebox_override(st, ds)
-	dim.pressed.connect(layer.queue_free)
+	dim.pressed.connect(func(): UIKit.close_sheet(layer))
 	layer.add_child(dim)
 	dim.modulate.a = 0.0
 	dim.create_tween().tween_property(dim, "modulate:a", 1.0, 0.2)
@@ -3434,7 +3434,7 @@ func _level_sheet() -> void:
 	var x := UIKit.ghost_button("Close", 13)
 	x.custom_minimum_size = Vector2(80, 34)
 	x.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	x.pressed.connect(layer.queue_free)
+	x.pressed.connect(func(): UIKit.close_sheet(layer))
 	head.add_child(x)
 	v.add_child(head)
 	# the ladder: ten pips, Common to Mythic V, his step ringed
@@ -4267,7 +4267,7 @@ func _refresh_base() -> void:
 		var ltext := "Research  ·  the lab is free" if lleft < 0 else ("Research  ·  done, collect it" if lleft == 0 else "Research  ·  %s left" % Research.time_text(lleft))
 		var rb := UIKit.teal_button(ltext, 13)
 		rb.custom_minimum_size = Vector2(0, 40)
-		rb.pressed.connect(func(): get_tree().change_scene_to_file("res://research_page.tscn"))
+		rb.pressed.connect(func(): UIKit.go(self, "res://research_page.tscn"))
 		box.add_child(rb)
 		UIKit.dot(rb, lleft <= 0)
 	var intro := UIKit.label("Tap a pod, then a building. The base stands from the first second of a fight.", 12, UIKit.SOFT)
@@ -4590,7 +4590,7 @@ func _ability_sheet(slide: bool = true) -> void:
 	ds.bg_color = Color(0.01, 0.024, 0.055, 0.62)
 	for st in ["normal", "hover", "pressed", "focus"]:
 		dim.add_theme_stylebox_override(st, ds)
-	dim.pressed.connect(layer.queue_free)
+	dim.pressed.connect(func(): UIKit.close_sheet(layer))
 	layer.add_child(dim)
 	var slider := Control.new()
 	slider.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -4639,7 +4639,7 @@ func _ability_sheet(slide: bool = true) -> void:
 	var x := UIKit.ghost_button("Close", 13)
 	x.custom_minimum_size = Vector2(80, 34)
 	x.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	x.pressed.connect(layer.queue_free)
+	x.pressed.connect(func(): UIKit.close_sheet(layer))
 	head.add_child(x)
 	v.add_child(head)
 	var what := UIKit.label(String(ab.get("text", "")), 13, UIKit.TEXT)
@@ -5177,7 +5177,7 @@ func _try_window(wlayer: Control, hid: String, item: String, chips: Array) -> vo
 	ds.bg_color = Color(0.01, 0.02, 0.05, 0.82)
 	for st in ["normal", "hover", "pressed", "focus"]:
 		dim.add_theme_stylebox_override(st, ds)
-	dim.pressed.connect(layer.queue_free)
+	dim.pressed.connect(func(): UIKit.close_sheet(layer))
 	layer.add_child(dim)
 	var mid := CenterContainer.new()
 	mid.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -5206,7 +5206,7 @@ func _try_window(wlayer: Control, hid: String, item: String, chips: Array) -> vo
 	head.add_child(sp)
 	var x := UIKit.ghost_button("✕", 13)
 	x.custom_minimum_size = Vector2(36, 32)
-	x.pressed.connect(layer.queue_free)
+	x.pressed.connect(func(): UIKit.close_sheet(layer))
 	head.add_child(x)
 	v.add_child(head)
 	var w := minf(size.x - 56.0, (size.y * 0.74 - 70.0) * FightPreview.VIEW.x / float(FightPreview.VIEW.y))

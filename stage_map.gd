@@ -552,9 +552,7 @@ func _go_home() -> void:
 func _leave(path: String) -> void:
 	if get_tree().root.has_meta("campaign_elite"):   # the next visit starts on Standard unless Modes says Elite
 		get_tree().root.remove_meta("campaign_elite")
-	var tw := create_tween()
-	tw.tween_property(self, "modulate:a", 0.0, 0.2)
-	tw.tween_callback(func(): get_tree().change_scene_to_file(path))
+	UIKit.go(self, path)
 
 # capture hooks (tools/dev/capture.gd passes strings)
 func _dbg_card(s) -> void:

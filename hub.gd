@@ -1408,19 +1408,7 @@ func _spawn_spark_burst(btn: Button) -> void:
 func _smooth_change_scene(path: String) -> void:
 	if _transitioning: return
 	_transitioning = true
-	# Fade WHOLE screen to black (overlay), not just MainVBox — fading
-	# only MainVBox left Background/AFK/side icons visible, then the new
-	# scene popped in, which looked like an overlay flash in dev34 video.
-	var overlay = ColorRect.new()
-	overlay.color = Color(0, 0, 0, 1)
-	overlay.size = size
-	overlay.modulate.a = 0.0
-	add_child(overlay)
-	var tw := create_tween()
-	tw.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
-	tw.tween_property(overlay, "modulate:a", 1.0, 0.25)
-	await tw.finished
-	get_tree().change_scene_to_file(path)
+	UIKit.go(self, path)   # the shared veil (Flow) covers the whole screen
 
 func _hide_panels() -> void:
 	if _popup_layer != null and is_instance_valid(_popup_layer):
@@ -1868,7 +1856,7 @@ func _chest_popup() -> void:
 			actions.append(["Open %s  ·  %d crystals" % [c.name, int(c.crystals)], func(): _open_home_chest(t2, "crystals")])
 	actions.append(["All chests and odds", func():
 		get_tree().root.set_meta("store_tab", 0)
-		get_tree().change_scene_to_file("res://store.tscn")])
+		UIKit.go(self, "res://store.tscn")])
 	_side_popup("CHEST", "\n".join(lines) + "\nYou have %d crystals." % int(sv.get("crystals", 0)), actions)
 
 func _open_home_chest(tier: String, how: String) -> void:
@@ -1991,7 +1979,7 @@ func _intel_sheet() -> void:
 	ds.bg_color = Color(0.01, 0.024, 0.055, 0.66)
 	for st in ["normal", "hover", "pressed", "focus"]:
 		dim.add_theme_stylebox_override(st, ds)
-	dim.pressed.connect(layer.queue_free)
+	dim.pressed.connect(func(): UIKit.close_sheet(layer))
 	layer.add_child(dim)
 	var sheet := PanelContainer.new()
 	var ss := UIKit.box(UIKit.CARD, Color(1, 1, 1, 0.06), 28)
@@ -2116,7 +2104,7 @@ func _intel_sheet() -> void:
 		v.add_child(gr)
 	var close := UIKit.ghost_button("Close", 13)
 	close.custom_minimum_size = Vector2(0, 38)
-	close.pressed.connect(layer.queue_free)
+	close.pressed.connect(func(): UIKit.close_sheet(layer))
 	v.add_child(close)
 
 # capture hook (tools/dev/capture.gd CAP_CALL="_dbg_intel"): the "This stage" sheet

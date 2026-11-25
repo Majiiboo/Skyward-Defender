@@ -137,7 +137,7 @@ static func _sheet(host: Control, title: String, sub: String) -> VBoxContainer:
 	ds.bg_color = Color(0.01, 0.024, 0.055, 0.7)
 	for st in ["normal", "hover", "pressed", "focus"]:
 		dim.add_theme_stylebox_override(st, ds)
-	dim.pressed.connect(layer.queue_free)
+	dim.pressed.connect(func(): UIKit.close_sheet(layer))
 	layer.add_child(dim)
 	var slider := Control.new()
 	slider.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -175,6 +175,6 @@ static func _sheet(host: Control, title: String, sub: String) -> VBoxContainer:
 	UIKit.smooth_scroll(sc)
 	var ok := UIKit.gold_button("CLOSE", 15)
 	ok.custom_minimum_size = Vector2(0, 48)
-	ok.pressed.connect(layer.queue_free)
+	ok.pressed.connect(func(): UIKit.close_sheet(layer))
 	v.add_child(ok)
 	return list

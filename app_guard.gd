@@ -98,7 +98,7 @@ func go_back() -> void:
 	# a page opened as its own scene (Settings, Campaign, Season, Research, Expedition ...)
 	if close_top_sheet(sc):
 		return
-	get_tree().change_scene_to_file("res://hub.tscn")
+	UIKit.go(self, "res://hub.tscn")
 
 # a fight: Back opens the pause menu, and closes it again; it never skips a card pick or an end screen
 func _back_in_fight(b: Node) -> void:

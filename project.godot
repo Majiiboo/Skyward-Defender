@@ -11,6 +11,7 @@ config/features=PackedStringArray("4.7", "GL Compatibility")
 [autoload]
 
 AppGuard="*res://app_guard.gd"
+Flow="*res://flow.gd"
 
 [display]
 window/size/viewport_width=480

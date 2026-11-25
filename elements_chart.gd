@@ -25,7 +25,7 @@ static func show(host: Control, stage: int) -> void:
 	ds.bg_color = Color(0.01, 0.024, 0.055, 0.66)
 	for st in ["normal", "hover", "pressed", "focus"]:
 		dim.add_theme_stylebox_override(st, ds)
-	dim.pressed.connect(layer.queue_free)
+	dim.pressed.connect(func(): UIKit.close_sheet(layer))
 	layer.add_child(dim)
 	var sheet := PanelContainer.new()
 	var ss := UIKit.box(UIKit.CARD, Color(1, 1, 1, 0.06), 28)
@@ -120,5 +120,5 @@ static func show(host: Control, stage: int) -> void:
 	v.add_child(mine)
 	var close := UIKit.ghost_button("Close", 13)
 	close.custom_minimum_size = Vector2(0, 38)
-	close.pressed.connect(layer.queue_free)
+	close.pressed.connect(func(): UIKit.close_sheet(layer))
 	v.add_child(close)

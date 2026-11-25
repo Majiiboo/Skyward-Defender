@@ -43,7 +43,7 @@ func _fill() -> void:
 	top.add_theme_constant_override("separation", 10)
 	var back := UIKit.ghost_button("Back")
 	back.custom_minimum_size = Vector2(70, 32)
-	back.pressed.connect(func(): get_tree().change_scene_to_file("res://hub.tscn"))
+	back.pressed.connect(func(): UIKit.go(self, "res://hub.tscn"))
 	top.add_child(back)
 	top.add_child(UIKit.screen_title("EXPEDITION"))
 	_col.add_child(top)
@@ -258,7 +258,7 @@ func _take(kind: String) -> void:
 		d["selected_mode"] = "run"
 		Progress.write(d)
 		Sfx.play("tap")
-		get_tree().change_scene_to_file("res://battle.tscn")
+		UIKit.go(self, "res://battle.tscn")
 		return
 	if kind == "rest":
 		Runs.take_rest(run)
