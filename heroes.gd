@@ -557,14 +557,25 @@ static func _apply_passive(st: Dictionary, id: String, star: int, share: float) 
 		"nyx": st.crit_rate += 0.05 * pm
 		"ember": st.hp_mult += 0.2 * pm
 
+# THE WINGMATE IS SWITCHED OFF (Rudy 2026-11-25: "I don't want to put that in now ... save it as a thing
+# that maybe later we can implement"). Everything about it is kept: the save key hero.wing, the half-strength
+# passive, his ability firing by itself in the fight, the Wingmate square on the hero page. While WINGMATE is
+# false nobody rides along: wing() answers "" and wing_choices() answers nothing, so the square, its hint and
+# the chip in the fight never show. Set it true to bring the whole thing back.
+static var WINGMATE := false
+
 # the wingmate: an owned hero other than the one on duty ("" = none)
 static func wing(h: Dictionary) -> String:
+	if not WINGMATE:
+		return ""
 	var w := String(h.get("wing", ""))
 	return w if w != "" and ROSTER.has(w) and w != selected(h) and owned(h, w) else ""
 
 # the heroes that can ride along: owned, not on duty
 static func wing_choices(h: Dictionary) -> Array:
 	var out: Array = []
+	if not WINGMATE:
+		return out
 	for id in ORDER:
 		if owned(h, String(id)) and String(id) != selected(h):
 			out.append(String(id))

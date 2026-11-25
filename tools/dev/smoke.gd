@@ -701,6 +701,7 @@ func _check_codex() -> void:
 
 # the wingmate (2026-11-10): a second owned hero lends half his passive
 func _check_wing() -> void:
+	Heroes.WINGMATE = true   # the wingmate is switched off in the game (Heroes.WINGMATE); its rules are still checked here
 	var s := {"pilot_xp": 0, "hero": {"selected": "rook", "owned": ["rook", "nyx", "hollow"], "levels": {}, "def": {}, "tiers": {}, "shards": {}}}
 	var h := Heroes.read(s)
 	_expect(Heroes.wing(h) == "" and Heroes.wing_choices(h) == ["hollow", "nyx"], "no wingmate at first; the owned heroes not on duty can ride along (%s)" % str(Heroes.wing_choices(h)))
@@ -722,6 +723,8 @@ func _check_wing() -> void:
 	_expect(Heroes.wing(h) == "", "the hero on duty cannot be his own wingmate")
 	h["wing"] = "ember"
 	_expect(Heroes.wing(h) == "", "a hero you do not own cannot ride along")
+	Heroes.WINGMATE = false
+	_expect(Heroes.wing({"selected": "rook", "owned": ["rook", "nyx"], "wing": "nyx"}) == "" and Heroes.wing_choices({"selected": "rook", "owned": ["rook", "nyx"]}).is_empty(), "switched off: nobody rides along and the page offers nobody")
 
 # the weekly event (Events, 2026-11-10): a theme a week, points, a track of ten rewards
 func _check_events() -> void:
@@ -927,7 +930,9 @@ func _check_ability_ups() -> void:
 	_expect(Heroes.ability_up(h, "rook") == "40 more shards" and Heroes.ability_ups(h, "rook") == 2, "the third is refused without the shards (%s)" % Heroes.why_not_ability_up(h, "rook"))
 	_expect(Heroes.why_not_ability_up(h, "ember") == "Unlock him first", "not for a hero you do not own")
 	s["hero"] = Heroes.write(h)
+	Heroes.WINGMATE = true   # (switched off in the game; its numbers are still checked)
 	var st := Heroes.stats(s)
+	Heroes.WINGMATE = false
 	_expect(int(st.ability_ups) == 2 and int(st.wing_ups) == 2, "the fight is told: the duty hero's two and the wingmate's two")
 	h.ability["frost"] = 3
 	_expect(Heroes.why_not_ability_up(h, "frost") == "All three bought" and Heroes.ability_up_cost(h, "frost") == 0, "nothing after the third")
