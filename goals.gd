@@ -48,7 +48,7 @@ static func next(save: Dictionary) -> Dictionary:
 		return {"text": "%s: %s" % [hname, Heroes.why_not_evolve(h, id, save)], "go": ["NavGear", "gear_page", 0]}
 	return {"text": "Beat your best in Horde", "go": ["NavModes", "", 0]}
 
-# the nearest thing a stage clear opens: "Clear stage 5: Turrets"
+# the nearest thing a stage clear opens: "Clear stage 5: The Base"
 static func stage_goal(stage_unlocked: int) -> Dictionary:
 	var opens := {}   # stage -> what it opens
 	for s in STAGE_OPENS:

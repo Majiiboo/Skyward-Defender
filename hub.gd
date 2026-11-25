@@ -371,7 +371,7 @@ func _build_home() -> void:
 	_coin_btn.pressed.connect(func(): _side_popup("COINS", "Coins: earned by defeating enemies.\nYou keep them between runs."))
 	dockL.add_child(_coin_btn)
 	_crystal_btn = _pill_button("CrystalButton", "ui_crystal", _fmt(crystals))
-	_crystal_btn.pressed.connect(func(): _side_popup("CRYSTALS", "Premium currency. Earned from missions, trophies, the daily gift and chests; crystal packs come with the Google Play release.", [["Open the Store", func():
+	_crystal_btn.pressed.connect(func(): _side_popup("CRYSTALS", "Premium currency. Earned from quests, trophies, the daily gift, bounties and chests.", [["Open the Store", func():
 		get_tree().root.set_meta("store_tab", 0)
 		_on_nav_tap("NavStore", NAV_PATHS["NavStore"])]]))
 	dockL.add_child(_crystal_btn)

@@ -3057,7 +3057,7 @@ func _fill_pause() -> void:
 	resume.custom_minimum_size = Vector2(0, 46)
 	resume.pressed.connect(_toggle_pause)
 	v.add_child(resume)
-	var quit_b := UIKit.ghost_button("Back to Hub", 14)
+	var quit_b := UIKit.ghost_button("Home", 14)
 	quit_b.custom_minimum_size = Vector2(0, 42)
 	quit_b.pressed.connect(_confirm_leave)   # asks first (Rudy, dev209)
 	v.add_child(quit_b)
@@ -4223,7 +4223,7 @@ func _show_end(won: bool) -> void:
 	again.custom_minimum_size = Vector2(0, 40)
 	again.pressed.connect(func(): if Energy.try_play(_end_panel, elite, stage): _start_stage())
 	brow.add_child(again)
-	var home := UIKit.ghost_button("Back to Hub", 14)
+	var home := UIKit.ghost_button("Home", 14)
 	home.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	home.custom_minimum_size = Vector2(0, 40)
 	home.pressed.connect(func(): get_tree().change_scene_to_file("res://hub.tscn"))

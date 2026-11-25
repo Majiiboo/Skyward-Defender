@@ -29,15 +29,15 @@ const UNLOCKS := {
 	"run":       {"stage": 5,  "name": "Expedition", "go": ["NavModes", "", 0], "pic": "ic_rank",
 		"text": "A run of eight stops across a planet. Your cards and health carry from fight to fight; the boss waits at the end."},
 	"patrol":    {"stage": 6,  "name": "Patrol",    "go": [], "pic": "res://drone/body_scout.png",
-		"text": "Patrol farms a stage you have cleared while you are away: coins, parts, spare gear."},
+		"text": "Patrol farms your furthest stage while you are away: coins, parts and materials."},
 	"workshop":  {"stage": 8,  "name": "Workshop",  "go": ["NavGear", "gear_page", 3], "pic": "ic_cell",
 		"text": "Merge parts into better parts and craft materials."},
-	"repeat":    {"stage": 3,  "name": "Repeat quests", "go": ["NavQuests", "quests_tab", 3],
-		"text": "Goals that come back bigger every time you claim them."},
+	"repeat":    {"stage": 3,  "name": "Repeat quests", "go": ["NavQuests", "quests_tab", 1],
+		"text": "In Quests > Career: goals that come back bigger every time you claim them."},
 	"promotion": {"level": 5,  "name": "Promotion", "go": ["NavModes", "", 0], "pic": "ic_rank",
 		"text": "Rank trials in Modes: one very hard stage each. Win once and you are stronger for good."},
 	"drone":     {"level": 8,  "name": "Drone",     "go": ["NavGear", "gear_page", 2], "pic": "res://drone/body_scout.png",
-		"text": "A sidekick that flies with you. Pick one and level it in Gear > Drone."},
+		"text": "A sidekick that flies with you. Pick one and level it in Heroes > Drone."},
 	"elite":     {"level": 10, "name": "Elite",     "go": ["NavModes", "", 0], "pic": "ic_elite",
 		"text": "A second ladder from stage 1 with far tougher bugs and better drops."},
 	"twists":    {"stage": 10, "name": "Daily twists", "go": [], "pic": "tw_rapid",
@@ -45,7 +45,7 @@ const UNLOCKS := {
 	"event":     {"stage": 10, "name": "Weekly event", "go": ["NavModes", "", 0], "pic": "ic_gift",
 		"text": "A themed week: its own twists, and a track of ten rewards you fill by fighting in it."},
 	"loadouts":  {"stage": 12, "name": "Loadouts",  "go": ["NavGear", "gear_page", 0],
-		"text": "Save three kits of gear, turrets and drone and switch in one tap."},
+		"text": "Save three kits (hero, weapon, base and drone) and switch in one tap."},
 }
 
 # is this system shown yet?

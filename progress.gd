@@ -24,9 +24,9 @@ const DAILY_POOL := [
 	{"id": "d_time10", "text": "Fight for 10 minutes", "stat": "seconds", "goal": 600, "reward": {"coins": 100, "pilot_xp": 100}},
 	{"id": "d_boss1", "text": "Defeat a boss or mini-boss", "stat": "bosses_any", "goal": 1, "reward": {"coins": 150, "crystals": 5}},
 	# Gear page tasks (dev140; their Go buttons open the right Gear tab): gear.gd calls bump()
-	{"id": "d_upgrade2", "text": "Upgrade gear 2 times", "stat": "upgrades", "goal": 2, "reward": {"coins": 80, "pilot_xp": 60}},
-	{"id": "d_turret1", "text": "Build or level a base building", "stat": "turret_upgrades", "goal": 1, "reward": {"coins": 80, "pilot_xp": 60}},
-	{"id": "d_merge1", "text": "Merge in the Workshop", "stat": "merges", "goal": 1, "reward": {"coins": 60, "crystals": 3}},
+	{"id": "d_upgrade2", "text": "Buy 2 upgrades", "stat": "upgrades", "goal": 2, "reward": {"coins": 80, "pilot_xp": 60}},
+	{"id": "d_turret1", "text": "Build or level a base building", "needs": "turrets", "stat": "turret_upgrades", "goal": 1, "reward": {"coins": 80, "pilot_xp": 60}},
+	{"id": "d_merge1", "text": "Merge in the Workshop", "needs": "workshop", "stat": "merges", "goal": 1, "reward": {"coins": 60, "crystals": 3}},
 ]
 const DAILY_COUNT := 5
 const DAILY_ALL_BONUS := {"coins": 200, "crystals": 10}   # for finishing all five
@@ -210,7 +210,10 @@ static func _roll_daily(d: Dictionary) -> void:
 		return
 	var rng := RandomNumberGenerator.new()
 	rng.seed = day * 7919
-	var pool := DAILY_POOL.duplicate()
+	var pool: Array = []   # only tasks whose page is open to this player ("needs" = an Unlocks id)
+	for m0 in DAILY_POOL:
+		if not m0.has("needs") or Unlocks.open(d, String(m0.needs)):
+			pool.append(m0)
 	var ids: Array = []
 	while ids.size() < DAILY_COUNT and not pool.is_empty():
 		var m: Dictionary = pool.pop_at(rng.randi() % pool.size())
