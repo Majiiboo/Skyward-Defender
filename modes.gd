@@ -14,8 +14,6 @@ const MODES := [
 		"desc": "Ten rank trials · win once, stronger for good"},
 	{"id": "horde", "name": "Horde", "banner": "magma", "tint": Color(1.0, 0.55, 0.25), "unlock": 5,
 		"desc": "Endless waves from your best stage · a boss every 10th · beat your best"},
-	{"id": "boss", "name": "Boss Rush", "banner": "plasma", "tint": Color(1.0, 0.35, 0.5), "unlock": 20, "soon": true,
-		"desc": "Every boss you beat, back to back"},
 ]
 var player_level := 1
 var selected_stage := 1

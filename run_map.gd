@@ -171,8 +171,19 @@ func _fill_run(run: Dictionary) -> void:
 		num.custom_minimum_size = Vector2(22, 0)
 		num.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		row.add_child(num)
+		# the choices at YOUR stop sit one under the other, full width: side by side their one line
+		# of words was cut off ("Build an upgra")
+		var box: BoxContainer = row
+		if s == step and kinds.size() > 1:
+			box = VBoxContainer.new()
+			box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			box.add_theme_constant_override("separation", 6)
+			row.add_child(box)
 		for k in kinds:
-			row.add_child(_node_square(run, s, String(k)))
+			var sq := _node_square(run, s, String(k))
+			if box != row:
+				sq.custom_minimum_size.y = 58
+			box.add_child(sq)
 		if s < step:
 			row.modulate = Color(1, 1, 1, 0.35)
 		_col.add_child(row)

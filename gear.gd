@@ -787,8 +787,6 @@ func _refresh_ws_parts(pop: String = "") -> void:
 		h.add_child(all)
 		p.add_child(h)
 		_ws_parts_box.add_child(p)
-	if not UIKit.CLEAN:
-		_ws_parts_box.add_child(UIKit.label("Gear copies: the Gear tab  ·  turret modules: coming soon", 12, UIKit.MUTED, HORIZONTAL_ALIGNMENT_CENTER))
 	if pop != "" and _ws_icons.has(pop):
 		var tr: TextureRect = _ws_icons[pop]
 		await get_tree().process_frame
@@ -2113,7 +2111,8 @@ func _side_square(text: String, kind: String) -> Button:
 					b.draw_style_box(UIKit.box((Cards.TYPE_COLOR.off if k == 0 else Cards.COLOR.fusion).darkened(0.25), Color(1, 1, 1, 0.85), 4.0, 1), cr)
 				b.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 			"loadout":
-				var n := str(Loadouts.active(_read()) + 1)
+				var act_kit := Loadouts.active(_read())
+				var n := str(act_kit + 1) if act_kit >= 0 else "-"   # no kit in use yet: a dash, not "0"
 				b.draw_string(UIKit.title_font(), Vector2(0, c.y + 9.0), n, HORIZONTAL_ALIGNMENT_CENTER, 56.0, 26, UIKit.CYAN)
 		b.draw_string(get_theme_default_font(), Vector2(0, 70.0), text, HORIZONTAL_ALIGNMENT_CENTER, 56.0, 11, UIKit.SOFT))
 	UIKit.press_fx(b)
