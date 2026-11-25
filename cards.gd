@@ -230,7 +230,7 @@ const OVERCHARGE := {
 # next pick: a new named form on top of the card (battle.gd _fuse). Defensive cards do not evolve.
 const FUSIONS := {
 	"storm_volley":  {"name": "Storm Volley",  "parts": ["burst_fire", "rapid_pulse"], "rarity": "fusion", "max": 1,
-		"desc": "Bursts grow by two shots, and every 6 seconds a fan of bolts sweeps the sky"},
+		"desc": "Bursts grow by one shot, and every 6 seconds a fan of bolts sweeps the sky"},
 	"railstorm":     {"name": "Railshot",      "parts": ["piercing_rounds", "killer_instinct"], "rarity": "fusion", "max": 1,
 		"desc": "Every 5 seconds he holds a beam: it burns every bug in the column above him"},
 	"thunder_lance": {"name": "Thunder Lance", "parts": ["chain_spark", "heavy_bolts"], "rarity": "fusion", "max": 1,

@@ -542,6 +542,7 @@ func _next() -> void:
 	_sim_owed = false
 	_dry_snap = 2
 	_evo_taken = 0
+	_evo_from = {}
 	steps = 0
 	r = {"stage": cur[0], "won": false, "t": 0.0, "wave": 0, "waves": 0, "hearts_lost": 0.0, "min_hull": 100.0,
 		"first_heart_wave": -1, "first_base_wave": -1, "kills": 0, "lvl": 1, "cards": [], "pilot_dmg": 0.0, "turret_dmg": 0.0,
@@ -648,6 +649,16 @@ var _evo_want := OS.get_environment("SIM_EVO")
 var _evo_skip: Array = Array(OS.get_environment("SIM_EVO_SKIP").split(",", false))
 var _evo_locked_said := false
 const EARLY_PICKS := 4          # "early in a stage": damage first
+
+# for the "damage:" line of a run (who did the damage): all the damage dealt so far, and what had been
+# dealt when each evolution was taken
+var _evo_from := {}
+
+func _dmg_all() -> float:
+	var t := 0.0
+	for k in b._dmg_by:
+		t += float(b._dmg_by[k])
+	return t
 
 func _evo_score(id: String) -> float:
 	var v := 10.0 if id.begins_with("sig_") else 8.0 - float(maxi(EVO_ORDER.find(id), 0))
@@ -767,6 +778,7 @@ func _pick() -> void:
 		_evo_taken += 1
 	if Cards.is_evo(best):
 		_pk_log.append("EVOLVE %s at %ds/w%d" % [best, int(b.time_alive), b.wave_index + 1])
+		_evo_from[best] = _dmg_all()   # (for the "damage:" line only) the damage dealt before it was taken
 	if _pick_mode == "dmg" and not Cards.is_evo(best) and top < 100.0:
 		var di := 99
 		for id in offer:
@@ -906,6 +918,24 @@ func _finish() -> void:
 			100.0 * float(sb.hero) / maxf(b.pilot_hp_max, 1.0), 100.0 * float(sb.base) / maxf(b.shield_max + b.hull_max, 1.0), 100.0 * float(sb.min_hp), 100.0 * float(sb.min_shield)])
 		r["boss"] = {"secs": float(sb.secs), "dead": bool(sb.dead), "hero": 100.0 * float(sb.hero) / maxf(b.pilot_hp_max, 1.0), "base": 100.0 * float(sb.base) / maxf(b.shield_max + b.hull_max, 1.0),
 			"min_hp": 100.0 * float(sb.min_hp), "min_shield": 100.0 * float(sb.min_shield)}
+	# WHO DID THE DAMAGE (2026-11-25, REVIEW-evolutions.md; battle _dmg_by = the list of the end screen). Each
+	# evolution of this fight: what it did itself as a share of ALL the damage dealt, "+ n%" = what its plain
+	# numbers added to the hero s and the drone s own shots (battle _dmg_lift), and in brackets both together
+	# as a share of the damage dealt since it was taken.
+	var d_all := maxf(_dmg_all(), 0.001)
+	var d_bits: Array = []
+	r["evo_share"] = {}
+	for c in r.cards:
+		if not Cards.FUSIONS.has(c):
+			continue
+		var d_own: float = float(b._dmg_by.get(c, 0.0))
+		var d_lift: float = float(b._dmg_lift.get(c, 0.0))
+		var d_since: float = maxf(d_all - float(_evo_from.get(c, 0.0)), 0.001)
+		d_bits.append("%s %.1f%%%s (%.1f%% since taken)" % [c, 100.0 * d_own / d_all, (" + %.1f%%" % (100.0 * d_lift / d_all)) if d_lift > 0.0 else "", 100.0 * (d_own + d_lift) / d_since])
+		r.evo_share[c] = [100.0 * d_own / d_all, 100.0 * d_lift / d_all, 100.0 * (d_own + d_lift) / d_since]
+	print("    damage: %s  | all %d in %ds: hero %.1f%%, drone %.1f%%, base %.1f%%%s" % [", ".join(d_bits) if not d_bits.is_empty() else "no evolution", int(d_all), int(b.time_alive),
+		100.0 * float(b._dmg_by.get("hero", 0.0)) / d_all, 100.0 * float(b._dmg_by.get("drone", 0.0)) / d_all, 100.0 * float(b._dmg_by.get("base", 0.0)) / d_all,
+		("  | the void ring gave back %d health (%.0f%% of his full health)" % [int(b._sig_fed), 100.0 * b._sig_fed / maxf(b.pilot_hp_max, 1.0)]) if b._sig_fed > 0.0 else ""])
 	r["kit"] = r_kit
 	r["built"] = b._base_slots.filter(func(sid): return String(sid) != "").size()   # buildings standing at the end
 	r["evos"] = 0
@@ -964,6 +994,22 @@ func _summary() -> void:
 				bmh += float(x.boss.min_hp); bms += float(x.boss.min_shield)
 		if bn > 0:
 			print("       BOSS reached in %d of %d runs, beaten %d; in the fight avg %.0fs; meanwhile hero lost avg %.0f%% of his health, base avg %.0f%% of shield + hull; lowest then avg: hero %.0f%%, shield %.0f%%" % [bn, rs.size(), bdead, bsec / bn, bhero / bn, bbase / bn, bmh / bn, bms / bn])
+		# who did the damage, averaged over the runs in which each evolution was taken (see the "damage:" line of a run)
+		var es := {}
+		for x in rs:
+			var sh: Dictionary = x.get("evo_share", {})
+			for c in sh:
+				if not es.has(c):
+					es[c] = [0.0, 0.0, 0.0, 0]
+				for i in 3:
+					es[c][i] += float(sh[c][i])
+				es[c][3] += 1
+		var eb: Array = []
+		for c in es:
+			var en := float(es[c][3])
+			eb.append("%s %.1f%% + %.1f%% = %.1f%% (%.1f%% since taken, %d runs)" % [c, es[c][0] / en, es[c][1] / en, (es[c][0] + es[c][1]) / en, es[c][2] / en, int(es[c][3])])
+		if not eb.is_empty():
+			print("       damage share avg: " + "   ".join(eb))
 
 # ---- per-wave log (SIM_WAVELOG=1), written for REVIEW-base-collapse.md: what arrived in each wave,
 # how fast the hero dealt with it, where he stood, and what the base and he had left at its end.
