@@ -310,6 +310,10 @@ static func _mote_sparks(c: CanvasItem, pos: Vector2, s: float, t: float, phase:
 # size = the machine's on-screen scale (like draw_bug: 220 picture px = `size`); sac = the
 # Rivet pod 0 empty .. 1 full (-1 = none); ext = the Wrecker's arm reach 0..1; lay = the Queen's
 # hold cycle (seconds left, 0 = closed), like the Hive Mother's
+# The Sentinel s ring turns only once Luna s ring picture is whole (2026-11-26: five plates at its foot came
+# cut short, and a chewed patch travelled round as it turned). Until then it rests as she painted it.
+const PRIME_RING_TURN := false
+
 static func draw_machine(c: CanvasItem, kind: String, pos: Vector2, size: float, t: float, phase: float, tilt: float = 0.0, alpha: float = 1.0, bright: float = 1.0, sac: float = -1.0, ext: float = 0.0, lay: float = 0.0, stretch: float = 0.0, stretch_ang: float = 0.0) -> void:
 	var spec: Dictionary = MACHINES[kind]
 	var s: float = size / 220.0
@@ -504,7 +508,7 @@ static func draw_machine(c: CanvasItem, kind: String, pos: Vector2, size: float,
 				_draw_tex(c, _m("prime_shoulder_l"), at.call(spec.shoulders[0]), s, tilt, Vector2(0.5, 0.5), false, alpha, pre, bright)
 				_draw_tex(c, _m("prime_shoulder_r"), at.call(spec.shoulders[1]), s, tilt, Vector2(0.5, 0.5), false, alpha, pre, bright)
 				# the ring of plates turns slowly on its charcoal track, like a wheel
-				_draw_tex(c, _m("prime_ring"), at.call(spec.ring), s, tilt + t * 0.25 + phase, Vector2(0.5, 0.5), false, alpha, pre, bright)
+				_draw_tex(c, _m("prime_ring"), at.call(spec.ring), s, tilt + ((t * 0.25 + phase) if PRIME_RING_TURN else 0.0), Vector2(0.5, 0.5), false, alpha, pre, bright)
 			# the bay in the Overseer's nose / the Sentinel's dome opens while it lets its brood out
 			# (lay > 0): Luna's open picture fades in over the closed one, lit hard red inside
 			var zname: String = "overseer_bay_open" if kind == "overseer" else "prime_core_open"
