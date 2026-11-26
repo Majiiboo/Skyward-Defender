@@ -1607,6 +1607,8 @@ func _fire(origin: Vector2, dir: Vector2, target_id: int = -2, pierce: bool = fa
 			var s_side := -1.0 if k % 2 == 0 else 1.0
 			small_b.vel = (dir * Vector2(big_b.vel).length() * 1.1).rotated(s_side * 0.13 * float(1 + k / 2))
 			small_b.dmg = float(small_b.dmg) * (0.45 if _burst_pen > 0.3 else 0.6)
+			if _storm and k == burst_count - 2:   # the shell Storm Volley added (STORM_SHELL)
+				small_b.dmg = float(small_b.dmg) * STORM_SHELL
 			small_b.shape = "ball"
 			small_b.big = false
 			small_b.splash = float(small_b.splash) * 0.6
@@ -1614,13 +1616,20 @@ func _fire(origin: Vector2, dir: Vector2, target_id: int = -2, pierce: bool = fa
 			small_b["lane"] = 30 + k
 			bullets.append(small_b)
 	# Split Shot (card): some volleys throw extra shots out to the sides
-	if _split_n > 0 and _volley_n % _split_every == 0 and not bullets.is_empty():
+	if _split_n > 0 and not bullets.is_empty():
 		var main_b: Dictionary = bullets[-1]
 		for k in _split_n:
+			# Flak Wall s own two side shots (the last two) keep their own rhythm, every FLAK_EVERY volleys,
+			# whatever the Split Shot card s level (on the card s faster rhythm they did 21% of all damage)
+			var flak_own: bool = _flak and k >= _split_n - FLAK_SIDES
+			if _volley_n % (FLAK_EVERY if flak_own else _split_every) != 0:
+				continue
 			var side_b: Dictionary = main_b.duplicate(true)
 			var side := -1.0 if k % 2 == 0 else 1.0
 			side_b.vel = (dir * Vector2(main_b.vel).length()).rotated(side * 0.2 * float(1 + k / 2))
 			side_b.dmg = float(side_b.dmg) * _split_dmg
+			if flak_own:   # by weapon (EVO_CLASS)
+				side_b.dmg = float(side_b.dmg) * _evo_k("flak_wall")
 			side_b["lane"] = 20 + k
 			if _bonds.has("mending_volley"):
 				side_b["heal"] = 0.003
@@ -1904,7 +1913,7 @@ func _update_bullets(delta: float) -> void:
 						if _prism:   # (the damage list: with Prism Shot the bounces go under its name)
 							rb["evo"] = "prism_shot"
 						if r_n > 1:   # each split carries a quarter and has one bounce left at most
-							rb.dmg = float(rb.dmg) * 0.25
+							rb.dmg = float(rb.dmg) * 0.25 * _evo_k("prism_shot")
 							rb.rico = mini(int(rb.rico), 1)
 						rb.erase("seek")
 						if String(rb.get("shape", "")) == "stream":   # a bounce is a single bolt, not part of the ribbon
@@ -2361,7 +2370,7 @@ func _kill(e: Dictionary) -> void:
 				cs["ttl"] = 0.75
 				cs["col"] = "gold"
 				cs["evo"] = "cluster_storm"   # (the damage list)
-				cs["dmg"] = float(cs.dmg) * CLUSTER_DMG
+				cs["dmg"] = float(cs.dmg) * CLUSTER_DMG * _evo_k("cluster_storm")
 			_fx_add("nova", Vector2(e.pos), 46.0, 0.25, 0.0, 1.5, Color(1.0, 0.8, 0.35, 0.8))
 		if _bonds.has("fallout"):   # the shards carry what the dead bug was suffering, and the hero's element
 			for fi in s_n:
@@ -3547,7 +3556,7 @@ func _pick_card(id: String) -> void:
 			elif lv == 3:
 				damage_mult *= 1.06
 		"split_shot":
-			_split_n = [1, 1, 2, 2, 2][clampi(lv - 1, 0, 4)]
+			_split_n = [1, 1, 2, 2, 2][clampi(lv - 1, 0, 4)] + (FLAK_SIDES if _flak else 0)   # Flak Wall keeps its own two (a later Split Shot pick used to wipe them)
 			_split_every = [4, 3, 3, 2, 2][clampi(lv - 1, 0, 4)]
 		"seeker":
 			_seek = [1.2, 1.8, 2.4, 3.0, 3.6][clampi(lv - 1, 0, 4)]
@@ -3654,7 +3663,8 @@ func _fuse(id: String) -> void:
 	match id:
 		"storm_volley":
 			burst_count += STORM_BURST
-			fire_rate_mult *= STORM_RATE
+			_storm_rate = STORM_RATE * (STORM_TWIN_RATE if _shot_shape == "ball" else 1.0)
+			fire_rate_mult *= _storm_rate
 			_storm = true
 		"railstorm": _railstorm = true
 		"thunder_lance":
@@ -5985,7 +5995,8 @@ var _wake_k := 0.0
 # hits that stay in the hero s or the drone s own row.
 const STORM_BURST := 1            # Storm Volley: the shots it adds to a burst (was 2)...
 const STORM_RATE := 1.0           # ...and its fire rate (was 1.15, a bonus the card never mentioned)
-const FLAK_SIDES := 2             # Flak Wall: the side shots it adds
+const FLAK_SIDES := 2             # Flak Wall: the side shots it adds...
+const FLAK_EVERY := 4             # ...every Nth volley (the rhythm of a Split Shot card at level 1, where they have always been)
 const WM_DRONE := 1.6             # Guardian Wing: the drone s damage
 const WM_SHOT := 0.96             # a wingman s shot, as a share of one of the hero s (the drone s bonuses are applied once, on the hit; it was 0.6 with those bonuses applied twice)
 const WM_MEND := 0.005            # the share of the shield it mends a second (was 0.01)
@@ -5993,6 +6004,28 @@ const CLUSTER_DMG := 0.85         # Cluster Storm: a homing shard s hit, as a sh
 const SIG_DMG := 1.25             # a signature: the hero s damage
 const WAKE_OD := 1.5              # Afterburner: the seconds it adds to an Overdrive (the number itself is in _kill)
 const SPLIT_CARD_N := [0, 1, 1, 2, 2, 2]   # the side shots the Split Shot card gives by its level (as in _pick_card)
+# BY WEAPON (2026-11-25, REVIEW-evolutions-weapons.md). The numbers above were set with the pistol in hand.
+# An evolution s own effect is measured in "one of the hero s shots", and one shot is a very different
+# thing on each weapon (a twin ball is small, a launcher shell is huge), so the same evolution was a dead
+# pick on one weapon and the best pick on another. Each evolution has a factor per weapon (keyed by its
+# shot shape: pellet = pistol, ball = twin pistols, stream = rifle, boulder = launcher; left out = 1) on what it
+# does ITSELF: the beam, the fan, Flak Wall s own two side shots, a hunter s drilling, a wingman s shot,
+# a homing shard, a split bounce. The weapons themselves are not touched.
+const EVO_CLASS := {
+	"railstorm":     {"ball": 2.6, "stream": 1.8},
+	"storm_volley":  {"ball": 1.5},
+	"flak_wall":     {"pellet": 0.65, "ball": 4.5, "boulder": 2.0},   # (the pistol too: a later Split Shot pick used to wipe its two side shots in about half the fights; kept every time they did 20% of all damage)
+	"gem_barrage":   {"boulder": 0.6},
+	"guardian_wing": {"ball": 1.6, "stream": 1.3, "boulder": 0.75},
+	"cluster_storm": {"ball": 1.8, "stream": 1.4, "boulder": 0.6},
+	"prism_shot":    {"boulder": 0.75},
+}
+const STORM_SHELL := 0.5          # Storm Volley on the launcher: the small shell it adds hits at this share of a Burst Fire shell (it was a quarter of all his damage)
+const STORM_TWIN_RATE := 1.1      # Storm Volley on the twin pistols: one ball more among three is little and it slows the trigger, so they also fire this much faster
+var _storm_rate := 1.0            # Storm Volley s fire rate in this fight
+
+func _evo_k(id: String) -> float:
+	return float(EVO_CLASS.get(id, {}).get(_shot_shape, 1.0))
 var _dmg_lift := {}
 var _sig_id := ""                 # the signature taken: its card id = the key of its damage row
 var _sig_fed := 0.0               # health the void ring gave back (for the test player)
@@ -6012,7 +6045,8 @@ func _hevo_count(b: Dictionary, dmg: float, e: Dictionary) -> void:
 		var lane: int = int(b.get("lane", 0))
 		var own: float = _hevo_own(dmg, e, lane < 70)
 		if _flak and lane >= 20 and lane < 30:   # a side shot: the share of them Flak Wall added
-			_lift("flak_wall", own * clampf(float(_split_n - int(SPLIT_CARD_N[clampi(int(card_levels.get("split_shot", 0)), 0, 5)])) / maxf(float(_split_n), 1.0), 0.0, 1.0))
+			if lane - 20 >= _split_n - FLAK_SIDES:   # its own two are the last two thrown
+				_lift("flak_wall", own)
 		if _thunder and lane < 60 and int(b.get("pierce_left", 0)) == 0 and not b.get("pierce", false) and b.has("hits") and not b.hits.is_empty():   # the last bug a shot can pass to: the pierce Thunder Lance brought
 			_lift("thunder_lance", own)
 		if float(e.get("mark_by_t", 0.0)) > time_alive and b.get("lucky", false):   # the dark ring marked it: this crit is (nearly always) the ring s
@@ -6045,8 +6079,8 @@ func _storm_share() -> float:
 	match _shot_shape:
 		"boulder":
 			var s: float = 0.45 if _burst_pen > 0.3 else 0.6
-			a = 1.0 + s * (n - 1.0)
 			z = 1.0 + s * (m - 1.0)
+			a = z + s * STORM_SHELL * (n - m)
 		"ball":
 			var p: float = float(int(_weapon().projectiles) + extra_projectiles)
 			a = (p + n - 1.0) / (1.0 + _burst_pen * (n - 1.0))
@@ -6054,7 +6088,7 @@ func _storm_share() -> float:
 		_:
 			a = n / (1.0 + _burst_pen * (n - 1.0))
 			z = m / (1.0 + _burst_pen * (m - 1.0))
-	return clampf(1.0 - z / maxf(a * STORM_RATE, 0.001), 0.0, 0.95)
+	return clampf(1.0 - z / maxf(a * _storm_rate, 0.001), 0.0, 0.95)
 
 func _hero_evo_reset() -> void:
 	_hunters = false
@@ -6090,7 +6124,7 @@ func _hevo_tick2(delta: float) -> void:
 				var bx: float = _muzzle_world().x
 				for e in enemies:
 					if float(e.hp) > 0.0 and _can_hurt(e) and float(e.pos.y) < soldier_pos.y and absf(float(e.pos.x) - bx) < BEAM_W + float(e.r):
-						_hevo_hurt(e, _hevo_shot() * 0.8, "railstorm")
+						_hevo_hurt(e, _hevo_shot() * 0.8 * _evo_k("railstorm"), "railstorm")
 		elif busy:
 			_beam_cd -= delta
 			if _beam_cd <= 0.0:
@@ -6241,7 +6275,7 @@ func _hevo_tick(delta: float) -> void:
 		l.k = float(l.k) + delta
 		if float(l.k) >= LEECH_EVERY:
 			l.k = 0.0
-			var ld: float = _hevo_shot() * 0.3
+			var ld: float = _hevo_shot() * 0.3 * _evo_k("gem_barrage")
 			if _can_hurt(h):
 				_count_dmg("gem_barrage", ld, h)
 				h.hp -= ld
@@ -6270,6 +6304,7 @@ var _wm_flash := [0.0, 0.0]
 
 func _hevo3_reset() -> void:
 	_storm = false
+	_storm_rate = 1.0
 	_fan_cd = 3.0
 	_fan_left = 0
 	_wingmen = false
@@ -6284,7 +6319,7 @@ func _hevo_tick3(delta: float) -> void:
 				_fan_k += 0.05
 				var u: float = 1.0 - float(_fan_left - 1) / float(FAN_N - 1)   # 0 .. 1 across the sweep
 				var ang: float = -PI / 2.0 + _fan_dir * deg_to_rad(lerpf(-58.0, 58.0, u))
-				_shard_q.append({"pos": _muzzle_world(), "vel": Vector2.RIGHT.rotated(ang) * 700.0, "dmg": _hevo_shot() * 0.9, "r": 10.0, "tid": -2, "col": "cyan",
+				_shard_q.append({"pos": _muzzle_world(), "vel": Vector2.RIGHT.rotated(ang) * 700.0, "dmg": _hevo_shot() * 0.9 * _evo_k("storm_volley"), "r": 10.0, "tid": -2, "col": "cyan",
 					"big": true, "pierce": false, "hits": [], "spark": 0, "pierce_left": 1, "frost": false, "rail": false, "lucky": false, "shape": "pellet", "sn": 0,
 					"born": time_alive, "lane": 81, "ttl": 1.3, "weld": 0, "evo": "storm_volley"})
 				_bond_flavour(_shard_q[-1])
@@ -6315,7 +6350,7 @@ func _hevo_tick3(delta: float) -> void:
 				continue
 			_wm_t[i] = 0.7
 			_wm_flash[i] = 0.1
-			_bc_shot(Vector2(_wm_p[i]) + Vector2(0.0, -10.0), best, _hevo_shot() * WM_SHOT, true, false)
+			_bc_shot(Vector2(_wm_p[i]) + Vector2(0.0, -10.0), best, _hevo_shot() * WM_SHOT * _evo_k("guardian_wing"), true, false)
 			_shard_q[-1]["evo"] = "guardian_wing"
 
 func _hevo_draw3() -> void:
@@ -7290,7 +7325,7 @@ func _bc_tick(delta: float) -> void:
 		if low != null and _bc_gun_t >= 0.55:
 			_bc_gun_t = 0.0
 			_gw_flash = 0.12
-			_bc_shot(gp + Vector2.from_angle(_gw_aim) * 10.0, low, float(_weapon().damage) * damage_mult * 0.6 * _drone_mult, true, false)
+			_bc_shot(gp + Vector2.from_angle(_gw_aim) * 10.0, low, float(_weapon().damage) * damage_mult * 0.72, true, false)   # the drone s bonuses are applied once, on the hit (they were in here too, so they counted twice; 0.72 = the old 0.6 with a plain Hangar)
 
 # GUARD WING's drone (2026-11-18): a small second drone over the Hangar pod, so the card has a body.
 # Luna's Scout picture at about 60% of the hero's drone, tinted a little gold; it bobs, turns to its
@@ -7420,7 +7455,7 @@ func _bond_carrier() -> void:
 	var pod := _base_slots.find("hangar")
 	var from: Vector2 = Backdrop.pod_pos(maxi(pod, 0), FIELD_W, BASE_Y)
 	for k in 4:
-		_bc_shot(from, targets[k % targets.size()], float(_weapon().damage) * damage_mult * 2.5 * _drone_mult, true, true)
+		_bc_shot(from, targets[k % targets.size()], float(_weapon().damage) * damage_mult * 3.0, true, true)   # the drone s bonuses once, on the hit (3.0 = the old 2.5 with a plain Hangar)
 		_bond_flavour(_shard_q[-1])
 		_shard_q[-1]["ttl"] = 2.0
 	_fx_add("nova", from, 30.0, 0.35, 0.0, 2.2, BOND_GOLD)   # the launch: a gold ring off the Hangar pod
