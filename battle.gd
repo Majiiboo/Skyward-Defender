@@ -1985,7 +1985,7 @@ func _update_bullets(delta: float) -> void:
 			_hurt_pilot(GOO_DMG * 0.5)
 			_burst(b.pos, 14.0, Color(0.5, 1.0, 0.35), 10)
 			continue
-		if b.pos.distance_to(soldier_pos) < (14.0 if String(b.get("kind", "")) != "orb" else ((ORB_BIG_R if b.get("big", false) else ORB_R) + 7.0)):
+		if _eb_hit(b):
 			if inv_t <= 0.0:
 				stat_hit_bullet += 1
 			_hurt_pilot(GOO_DMG)
@@ -4454,6 +4454,9 @@ func _draw() -> void:
 				var ztip: Vector2 = eb.pos + zd * 6.0 * zl
 				draw_colored_polygon(PackedVector2Array([ztip + zd * 9.0, ztip + zn * 5.5, ztip - zd * 6.0, ztip - zn * 5.5]), Color(1.0, 0.9, 0.92))
 				draw_polyline(PackedVector2Array([ztip + zd * 9.0, ztip + zn * 5.5, ztip - zd * 6.0, ztip - zn * 5.5, ztip + zd * 9.0]), Color(1.0, 0.16, 0.24, 0.95), 1.4, true)
+			continue
+		if eb.get("kind", "") == "crescent":
+			_draw_crescent(eb.pos, Vector2(eb.vel).normalized(), 1.0)
 			continue
 		if eb.get("kind", "") == "orb":
 			_draw_orb(eb.pos, ORB_BIG_R if eb.get("big", false) else ORB_R, float(eb.ph), 1.0)
@@ -8094,7 +8097,7 @@ const BOSS_HANDS := {
 	"stormheart": [Vector2(0.11, 0.9), Vector2(0.89, 0.9)],     # the two claws
 	"monolith":   [Vector2(0.17, 0.8), Vector2(0.83, 0.8)],     # the tips of her blade arms
 	"caldera":    [Vector2(0.13, 0.68), Vector2(0.87, 0.68)],   # her two fists of rock
-	"queen":      [Vector2(0.2, 0.82), Vector2(0.8, 0.82)],     # the Salvage Queen's arms
+	"queen":      [Vector2(0.38, 0.76), Vector2(0.62, 0.76)],   # the Salvage Queen: the two gun ports low on her hull (her arms are folded in while she fires)
 	"prime":      [Vector2(0.07, 0.93), Vector2(0.93, 0.93)],   # the ends of the Sentinel's shield arms
 	"overseer":   [Vector2(0.23, 0.96), Vector2(0.77, 0.96)],   # its two grippers
 }
@@ -8144,7 +8147,7 @@ const ORB_SPEED := 165.0
 const ORB_BIG_SPEED := 105.0
 const ORB_R := 11.0            # a plasma ball's size on screen; the big one is ORB_BIG_R
 const ORB_BIG_R := 21.0
-const BOSS_ROUND_MINI := ["fan", "aim", "fan"]
+const BOSS_ROUND_MINI := ["fan", "aim", "fan", "special"]   # a mini-boss has its own move too (2026-11-26)
 const BOSS_LOCK := [1.15, 1.0, 0.9, 0.85, 0.8, 0.8]   # seconds the mark follows him, by planet
 const BOSS_LOCK_HOLD := 0.3     # then it stands still this long before she fires
 const BOSS_LOCK_LEAD := 0.22    # the mark stops this many seconds ahead of him, on the way he is moving
@@ -8161,6 +8164,13 @@ func _boss_marks() -> Array:
 	for e in enemies:
 		if e.has("lock") and float(e.lock.t) <= 0.0 and not bool(e.lock.base):
 			out.append(Vector2(e.lock.at))
+		if e.has("sig") and String(e.sig.kind) == "beam":   # the Sentinel s beam: where it is at his height, and the side it has come from, so he flees ahead of it
+			var bo: Vector2 = _beam_eye(e)
+			var bd: Vector2 = Vector2.DOWN.rotated(_beam_ang(e.sig) if float(e.sig.sweep) >= 0.0 else -BEAM_SIG_ARC * float(e.sig.dir))
+			if bd.y > 0.05:
+				var bx: float = bo.x + bd.x * (soldier_pos.y - bo.y) / bd.y
+				for off in [0.0, 45.0, 90.0]:
+					out.append(Vector2(bx + off * float(e.sig.dir), soldier_pos.y))
 	return out
 
 func _boss_attack(e: Dictionary, delta: float) -> void:
@@ -8171,6 +8181,8 @@ func _boss_attack(e: Dictionary, delta: float) -> void:
 	var enraged: bool = e.hp < e.hp_max * 0.5
 	var shot: String = String(BOSS_SHOT.get(String(e.type), "goo"))
 	var aim: Vector2 = (soldier_pos - _boss_mouth(e)).normalized()
+	if _boss_sig(e, delta, shot):
+		return
 	if e.has("charge"):   # THE STORMHEART'S THROW: the balls grow in his claws, then leave one by one
 		var ch: Dictionary = e.charge
 		ch.t = float(ch.t) - delta
@@ -8260,7 +8272,9 @@ func _boss_attack(e: Dictionary, delta: float) -> void:
 				_boss_glob(e, aim.rotated(lerpf(-spread * 0.5, spread * 0.5, float(i) / float(n - 1))), shot, 135.0)
 			Sfx.play("spit")
 		_:   # the special
-			if e.type == "hive_mother":   # poison: one slow glob, two when angry
+			if _boss_sig_start(e, enraged, shot):
+				pass
+			elif e.type == "hive_mother" and not mini:   # poison: one slow glob, two when angry
 				_boss_glob(e, aim, "poison", 112.0)
 				if enraged:
 					_boss_glob(e, aim.rotated(0.4 if rng.randf() < 0.5 else -0.4), "poison", 112.0)
@@ -8278,6 +8292,220 @@ func _boss_attack(e: Dictionary, delta: float) -> void:
 				e.atk_left = 3 + (1 if enraged else 0)
 				e.atk_gap = 0.22
 				Sfx.play("spit", 1.1)
+
+# ------------------------------------------------------------------ SIGNATURE MOVES
+# Every boss has ONE move that is its own (Rudy 2026-11-26: "someone feels like they're facing a boss and
+# not just a static image that shoots"). It takes the SPECIAL place in the round (BOSS_ROUND), is fired
+# from the boss's own parts, and always shows before it comes. e.sig = its state while it runs.
+#   Monolith Queen  SLASH    a blade lights, then throws a wide crescent at where the hero stood: fly aside
+#   Refractor       SPIRAL   its turning plates fire one after the other: the shots leave as a spiral
+#   Tempest         SPOKES   lightning runs round the plates, then all six fire outward at once, twice
+#   Salvage Queen   SWEEP    a fast volley of rivets, arm by arm, raked across the hero
+#   The Sentinel    BEAM     a thin line from the eye shows where it starts, then a beam sweeps the sky once
+#   Overseer        PINCER   both grippers fire at once, one shot either side of the hero, then both at him
+#   Smelter         GOUT     a tight clump of lava at different speeds
+#   Stormheart      (e.charge, above: a ball of plasma from each claw)
+#   Hive Mother poison, Caldera Queen lava rain, Wrecker burst: as before.
+const SIG_WARN := 0.7
+const CRES_W := 150.0          # how wide the Monolith's crescent is (the screen is 480)
+const CRES_SPEED := 175.0
+const BEAM_SIG_WARN := 0.9
+const BEAM_SIG_T := 1.6        # the Sentinel's beam crosses the sky in this long
+const BEAM_SIG_ARC := 0.72     # ... from this far out on the hero s side of straight down (radians) ...
+const BEAM_SIG_END := 0.2      # ... to this far past it: about a third of the sky stays safe
+
+func _boss_sig_start(e: Dictionary, enraged: bool, shot: String) -> bool:
+	match String(e.type):
+		"monolith":
+			e.sig = {"kind": "slash", "t": SIG_WARN, "max": SIG_WARN, "left": 3 if enraged else 2, "side": 0 if rng.randf() < 0.5 else 1, "cx": soldier_pos.x}
+		"refractor":
+			e.sig = {"kind": "spiral", "t": 0.5, "max": 0.5, "left": 18 if enraged else 12, "i": 0}
+		"tempest":
+			e.sig = {"kind": "spokes", "t": SIG_WARN, "max": SIG_WARN, "left": 3 if enraged else 2}
+		"queen":
+			var qn: int = 10 if enraged else 8
+			e.sig = {"kind": "sweep", "t": 0.45, "max": 0.45, "left": qn, "n": qn, "dir": 1.0 if rng.randf() < 0.5 else -1.0}
+		"prime":
+			e.sig = {"kind": "beam", "t": BEAM_SIG_WARN, "max": BEAM_SIG_WARN, "dir": 1.0 if soldier_pos.x > e.pos.x else -1.0, "sweep": -1.0, "hit": false}
+		"overseer":
+			e.sig = {"kind": "pincer", "t": SIG_WARN, "max": SIG_WARN, "left": 2}
+		"smelter":
+			var ga: Vector2 = (soldier_pos - _boss_mouth(e)).normalized()
+			for i in 6:
+				_boss_glob(e, ga.rotated(rng.randf_range(-0.17, 0.17)), shot, rng.randf_range(105.0, 195.0))
+			Sfx.play("spit", 0.7)
+			return true
+		_:
+			return false
+	Sfx.play("spit", 0.5)
+	return true
+
+# true while the move is running (the boss does nothing else meanwhile)
+func _boss_sig(e: Dictionary, delta: float, shot: String) -> bool:
+	if not e.has("sig"):
+		return false
+	var sg: Dictionary = e.sig
+	sg.t = float(sg.t) - delta
+	var hs := _boss_hands(e)
+	match String(sg.kind):
+		"slash":
+			if float(sg.t) > 0.0:
+				return true
+			var from: Vector2 = hs[int(sg.side) % hs.size()] if not hs.is_empty() else _boss_mouth(e)
+			var to := Vector2(clampf(float(sg.cx), CRES_W * 0.4, FIELD_W - CRES_W * 0.4), soldier_pos.y)
+			enemy_bullets.append({"pos": from, "vel": (to - from).normalized() * CRES_SPEED, "kind": "crescent", "ph": 0.0, "boss": true, "base": false})
+			Sfx.play("spit", 0.75)
+			sg.left = int(sg.left) - 1
+			sg.side = 1 - int(sg.side)
+			sg.cx = soldier_pos.x
+			sg.t = SIG_WARN * 0.85
+			sg.max = SIG_WARN * 0.85
+		"spiral":
+			if float(sg.t) > 0.0:
+				return true
+			if not hs.is_empty():
+				var c: Vector2 = EnemyRig.machine_anchor(String(e.type), "hold", e.pos, float(e.get("dsz", 0.0)))
+				var p: Vector2 = hs[int(sg.i) % hs.size()]
+				enemy_bullets.append({"pos": p, "vel": (p - c).normalized() * 135.0, "kind": shot, "ph": rng.randf() * TAU, "boss": true, "base": false})
+				Sfx.play("spit", 1.3)
+			sg.i = int(sg.i) + 1
+			sg.left = int(sg.left) - 1
+			sg.t = 0.085
+			sg.max = 0.085
+		"spokes":
+			if float(sg.t) > 0.0:
+				return true
+			if not hs.is_empty():
+				var c2: Vector2 = EnemyRig.machine_anchor(String(e.type), "hold", e.pos, float(e.get("dsz", 0.0)))
+				for p2 in hs:
+					enemy_bullets.append({"pos": p2, "vel": (Vector2(p2) - c2).normalized() * 150.0, "kind": shot, "ph": rng.randf() * TAU, "boss": true, "base": false})
+				Sfx.play("spit", 0.8)
+			sg.left = int(sg.left) - 1
+			sg.t = 0.6
+			sg.max = 0.6
+		"sweep":
+			if float(sg.t) > 0.0:
+				return true
+			var k: float = float(int(sg.n) - int(sg.left)) / maxf(float(int(sg.n) - 1), 1.0)
+			var sa: Vector2 = (soldier_pos - _boss_mouth(e)).normalized()
+			_boss_glob(e, sa.rotated(lerpf(-0.42, 0.42, k) * float(sg.dir)), shot, 215.0)
+			Sfx.play("spit", 1.25)
+			sg.left = int(sg.left) - 1
+			sg.t = 0.1
+			sg.max = 0.1
+		"beam":
+			if float(sg.sweep) < 0.0:
+				if float(sg.t) > 0.0:
+					return true
+				sg.sweep = 0.0
+				Sfx.play("spit", 0.45)
+				return true
+			sg.sweep = float(sg.sweep) + delta / BEAM_SIG_T
+			var o: Vector2 = _beam_eye(e)
+			var d: Vector2 = Vector2.DOWN.rotated(_beam_ang(sg))
+			var rel: Vector2 = soldier_pos - o
+			var along: float = rel.dot(d)
+			if not bool(sg.hit) and along > 0.0 and absf(rel.dot(Vector2(-d.y, d.x))) < 13.0:
+				sg.hit = true   # the beam passes over him once: one hit, not one a frame
+				if inv_t <= 0.0:
+					stat_hit_bullet += 1
+				_hurt_pilot(GOO_DMG)
+			if float(sg.sweep) >= 1.0:
+				e.erase("sig")
+			return true
+		"pincer":
+			if float(sg.t) > 0.0:
+				return true
+			var wide: bool = int(sg.left) == 2
+			for i in mini(hs.size(), 2):
+				var tgt: Vector2 = soldier_pos + Vector2((-46.0 if i == 0 else 46.0) if wide else 0.0, 0.0)
+				enemy_bullets.append({"pos": hs[i], "vel": (tgt - Vector2(hs[i])).normalized() * 290.0, "kind": shot, "ph": rng.randf() * TAU, "boss": true, "base": false})
+			Sfx.play("spit", 1.1)
+			sg.left = int(sg.left) - 1
+			sg.t = 0.45
+			sg.max = 0.45
+	if int(sg.get("left", 1)) <= 0:
+		e.erase("sig")
+	return true
+
+func _beam_eye(e: Dictionary) -> Vector2:
+	return EnemyRig.machine_anchor(String(e.type), "hold", e.pos, float(e.get("dsz", 0.0)))
+
+func _beam_ang(sg: Dictionary) -> float:
+	return lerpf(-BEAM_SIG_ARC, BEAM_SIG_END, clampf(float(sg.sweep), 0.0, 1.0)) * float(sg.dir)   # it starts on the hero s side and stops a little past the middle: the far side is safe
+
+# does this enemy shot touch the hero? (a plasma ball is bigger than a shot; a crescent is a wide thin bar)
+func _eb_hit(b: Dictionary) -> bool:
+	var kind := String(b.get("kind", ""))
+	if kind == "crescent":
+		var d: Vector2 = Vector2(b.vel).normalized()
+		var rel: Vector2 = soldier_pos - Vector2(b.pos)
+		return absf(rel.dot(d)) < 13.0 and absf(rel.dot(Vector2(-d.y, d.x))) < CRES_W * 0.5
+	if kind == "orb":
+		return b.pos.distance_to(soldier_pos) < (ORB_BIG_R if b.get("big", false) else ORB_R) + 7.0
+	return b.pos.distance_to(soldier_pos) < 14.0
+
+# the Monolith's crescent: a wide thin bow of violet light, bulging the way it flies
+func _draw_crescent(p: Vector2, d: Vector2, a: float) -> void:
+	var rad: float = CRES_W * 0.62
+	var c: Vector2 = p - d * rad * 0.59   # so the ends of the bow are CRES_W apart and its front is at p + a little
+	var mid: float = d.angle()
+	var half: float = asin(clampf(CRES_W * 0.5 / rad, 0.0, 1.0))
+	draw_arc(c, rad, mid - half, mid + half, 28, Color(1.0, 0.27, 0.78, 0.3 * a), 9.0, true)
+	draw_arc(c, rad, mid - half, mid + half, 28, Color(0.72, 0.36, 1.0, 0.95 * a), 4.0, true)
+	draw_arc(c, rad, mid - half * 0.94, mid + half * 0.94, 28, Color(1.0, 0.93, 1.0, a), 1.5, true)
+
+# what shows while a signature move builds and runs (called from _draw_boss_warn)
+func _draw_boss_sig(e: Dictionary, col: Color) -> void:
+	var sg: Dictionary = e.sig
+	var hs := _boss_hands(e)
+	var k: float = 1.0 - clampf(float(sg.t) / maxf(float(sg.max), 0.01), 0.0, 1.0)
+	var hot := col.lerp(Color.WHITE, 0.5)
+	match String(sg.kind):
+		"slash":
+			if hs.is_empty():
+				return
+			var from: Vector2 = hs[int(sg.side) % hs.size()]
+			var to := Vector2(clampf(float(sg.cx), CRES_W * 0.4, FIELD_W - CRES_W * 0.4), soldier_pos.y)
+			draw_circle(from, 7.0 + 9.0 * k, Color(col, 0.25 + 0.3 * k))
+			draw_circle(from, 3.0 + 3.0 * k, Color(hot, 0.9))
+			draw_line(from, to, Color(col, 0.12 + 0.2 * k), 1.0, true)
+			_draw_crescent(to, (to - from).normalized(), 0.12 + 0.3 * k)   # a ghost of it where it is going
+		"spiral":
+			if not hs.is_empty():
+				draw_circle(hs[int(sg.i) % hs.size()], 9.0, Color(hot, 0.7))
+		"spokes":
+			for i in hs.size():   # lightning running round the ring before it fires
+				var a0: Vector2 = hs[i]
+				var b0: Vector2 = hs[(i + 1) % hs.size()]
+				var jit: float = 5.0 * (1.0 if fmod(time_alive * 18.0 + float(i), 2.0) < 1.0 else -1.0)
+				var mid2: Vector2 = (a0 + b0) * 0.5 + (b0 - a0).orthogonal().normalized() * jit
+				draw_polyline(PackedVector2Array([a0, mid2, b0]), Color(hot, 0.35 + 0.55 * k), 1.6, true)
+				draw_circle(a0, 4.0 + 4.0 * k, Color(col, 0.5))
+		"sweep":
+			for h in hs:
+				draw_circle(h, 6.0 + 5.0 * k, Color(col, 0.3 + 0.3 * k))
+		"pincer":
+			var wide: bool = int(sg.left) == 2
+			for i in mini(hs.size(), 2):
+				var tgt: Vector2 = soldier_pos + Vector2((-46.0 if i == 0 else 46.0) if wide else 0.0, 0.0)
+				draw_circle(hs[i], 5.0 + 5.0 * k, Color(col, 0.35 + 0.3 * k))
+				draw_line(hs[i], tgt, Color(col, 0.15 + 0.3 * k), 1.0, true)
+				draw_arc(tgt, 16.0 - 8.0 * k, 0.0, TAU, 20, Color(hot, 0.4 + 0.5 * k), 1.4, true)
+		"beam":
+			var o: Vector2 = _beam_eye(e)
+			if float(sg.sweep) < 0.0:   # the thin line where it will start, growing harder
+				var d0: Vector2 = Vector2.DOWN.rotated(-BEAM_SIG_ARC * float(sg.dir))
+				draw_line(o, o + d0 * 1200.0, Color(col, 0.2 + 0.5 * k), 1.2 + 1.2 * k, true)
+				draw_circle(o, 8.0 + 8.0 * k, Color(col, 0.3 + 0.3 * k))
+			else:
+				var d1: Vector2 = Vector2.DOWN.rotated(_beam_ang(sg))
+				var fl: float = 1.0 + 0.12 * sin(time_alive * 50.0)
+				draw_line(o, o + d1 * 1200.0, Color(col, 0.22), 22.0 * fl, true)
+				draw_line(o, o + d1 * 1200.0, Color(col, 0.85), 9.0 * fl, true)
+				draw_line(o, o + d1 * 1200.0, Color(1.0, 0.92, 0.94), 3.0, true)
+				draw_circle(o, 15.0 * fl, Color(col, 0.6))
+				draw_circle(o, 7.0, Color(1.0, 0.95, 0.96))
 
 # a ball of plasma (the Stormheart's): a white-hot middle in a yellow shell, forks of lightning crawling
 # over it and jumping off; drawn in code like the other shots (no picture of Luna's is redrawn)
@@ -8304,6 +8532,9 @@ func _draw_boss_warn(e: Dictionary, _size: float) -> void:
 	if not e.get("arrived", false) or e.has("dying") or float(e.get("laying", 0.0)) > 0.0:
 		return
 	var col := _boss_col(String(e.type))
+	if e.has("sig"):
+		_draw_boss_sig(e, col)
+		return
 	if e.has("charge"):   # the balls growing in his claws (the ones not thrown yet)
 		var ch: Dictionary = e.charge
 		var hs := _boss_hands(e)
