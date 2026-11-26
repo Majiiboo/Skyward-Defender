@@ -614,7 +614,7 @@ func _show_page(i: int) -> void:
 	_drone_box.visible = i == 2
 	_workshop_box.visible = i == 3
 	if i == 1:
-		_refresh_base()   # the base you build took the turrets place (Base, 2026-11-10)
+		_refresh_base(true)   # the base you build took the turrets place (Base, 2026-11-10)
 	elif i == 2:
 		_refresh_drone()
 	elif i == 3:
@@ -1177,9 +1177,15 @@ func _paint_dots() -> void:
 func _paint_wallet() -> void:
 	if _wallet_box == null:
 		return
+	var cr := int(_read().get("crystals", 0))
+	var sig := "%d|%d" % [coins, cr]
+	if String(_wallet_box.get_meta("sig", "")) == sig:
+		return   # nothing spent: the wallet stays as it is (it was made again on every tap)
+	_wallet_box.set_meta("sig", sig)
 	for c in _wallet_box.get_children():
+		_wallet_box.remove_child(c)
 		c.queue_free()
-	_wallet_box.add_child(UIKit.wallet(coins, int(_read().get("crystals", 0))))
+	_wallet_box.add_child(UIKit.wallet(coins, cr))
 
 func _write_data(data: Dictionary) -> void:
 	var out := FileAccess.open("user://skybound_save.json", FileAccess.WRITE)
@@ -3780,12 +3786,7 @@ func _pick_square(tex: Texture2D, name: String, h: float, selected: bool, col: C
 	var b := Button.new()
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b.custom_minimum_size = Vector2(0, h)
-	var nb := UIKit.box(Color(UIKit.CARD, 0.94), Color(col, 0.95) if selected else Color(1, 1, 1, 0.05), 18, 2 if selected else 1)
-	if selected:
-		nb.bg_color = Color(0.04 + col.r * 0.14, 0.07 + col.g * 0.14, 0.12 + col.b * 0.14, 0.96)
-	nb.set_content_margin_all(0)
-	for st in ["normal", "hover", "pressed", "disabled"]:
-		b.add_theme_stylebox_override(st, nb)
+	_pick_square_mark(b, selected, col)
 	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	var v := VBoxContainer.new()
 	v.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -3816,6 +3817,19 @@ func _pick_square(tex: Texture2D, name: String, h: float, selected: bool, col: C
 	b.add_child(v)
 	UIKit.press_fx(b)
 	return b
+
+# the border and fill of a pick square, on its own, so a tap can move the selection without making the
+# tile again (Rudy 2026-11-26: nothing on a page is rebuilt for a tap)
+func _pick_square_mark(b: Button, selected: bool, col: Color) -> void:
+	if b.has_meta("sel") and bool(b.get_meta("sel")) == selected:
+		return
+	b.set_meta("sel", selected)
+	var nb := UIKit.box(Color(UIKit.CARD, 0.94), Color(col, 0.95) if selected else Color(1, 1, 1, 0.05), 18, 2 if selected else 1)
+	if selected:
+		nb.bg_color = Color(0.04 + col.r * 0.14, 0.07 + col.g * 0.14, 0.12 + col.b * 0.14, 0.96)
+	nb.set_content_margin_all(0)
+	for st in ["normal", "hover", "pressed", "disabled"]:
+		b.add_theme_stylebox_override(st, nb)
 
 func _mat_icon(k: String) -> Texture2D:
 	if k == "coins":
@@ -4270,7 +4284,19 @@ func _on_wing() -> void:
 var b_slot := 0
 var b_focus := ""
 
-func _refresh_base() -> void:
+# SMOOTH (Rudy 2026-11-26: "the page feels like it refreshes every time you click something"). The page
+# is BUILT once, when you arrive on the tab (_show_page asks with arrive = true: only then do the tiles
+# rise in). Every tap after that only CHANGES what changed: the deck keeps running and gets new pod data
+# (a pod that just got a building flashes), the one card in focus is swapped, a tile changes its border,
+# and only a tile whose words changed (bought, levelled, placed) is made again, with a small pop.
+var _b_deck: BaseDeck = null
+var _b_card_slot: VBoxContainer = null
+var _b_grid: GridContainer = null
+var _b_lab: Button = null
+var _b_tiles := {}          # building id -> its tile
+var _b_lv_label: Label = null   # the "Lv.n" on the card (pops when it goes up)
+
+func _refresh_base(arrive: bool = false) -> void:
 	_power_label.text = ""
 	var data := _read()
 	var back := Base.migrate(data)
@@ -4285,56 +4311,87 @@ func _refresh_base() -> void:
 	if b_focus == "" or not Base.BUILDINGS.has(b_focus):
 		b_focus = String(b.slots[b_slot]) if String(b.slots[b_slot]) != "" else "shield_gen"
 	var box := _turret_box
-	for c in box.get_children():
-		box.remove_child(c)
-		c.queue_free()
-	if Research.open(data):   # the Research Lab (Research): its own page
+	var fresh: bool = arrive or not is_instance_valid(_b_deck) or _b_deck.get_parent() != box
+	if fresh:
+		for c in box.get_children():
+			box.remove_child(c)
+			c.queue_free()
+		_b_tiles = {}
+		_b_lab = null
+		if Research.open(data):   # the Research Lab (Research): its own page
+			_b_lab = UIKit.teal_button("", 13)
+			_b_lab.custom_minimum_size = Vector2(0, 44)
+			_b_lab.pressed.connect(func(): UIKit.go(self, "res://research_page.tscn"))
+			box.add_child(_b_lab)
+		var intro := UIKit.label("Tap a pod, then a building. The base stands from the first second of a fight.", 12, UIKit.SOFT)
+		intro.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		box.add_child(intro)
+		# the base itself, as it stands in the fight (BaseDeck): tap a pod to pick that slot
+		_b_deck = BaseDeck.new()
+		_b_deck.pod_tapped.connect(func(si: int):
+			b_slot = si
+			var here := String(Base.read(_read()).slots[si])
+			if here != "":
+				b_focus = here
+			Sfx.play("tap")
+			_refresh_base())
+		box.add_child(_b_deck)
+		_b_card_slot = VBoxContainer.new()
+		box.add_child(_b_card_slot)
+		_b_grid = GridContainer.new()
+		_b_grid.columns = 3
+		_b_grid.add_theme_constant_override("h_separation", 8)
+		_b_grid.add_theme_constant_override("v_separation", 8)
+		box.add_child(_b_grid)
+	if is_instance_valid(_b_lab):
 		var lab := Research.read(data)
 		var lleft := Research.left_s(lab)
-		var ltext := "Research  ·  the lab is free" if lleft < 0 else ("Research  ·  done, collect it" if lleft == 0 else "Research  ·  %s left" % Research.time_text(lleft))
-		var rb := UIKit.teal_button(ltext, 13)
-		rb.custom_minimum_size = Vector2(0, 40)
-		rb.pressed.connect(func(): UIKit.go(self, "res://research_page.tscn"))
-		box.add_child(rb)
-		UIKit.dot(rb, lleft <= 0)
-	var intro := UIKit.label("Tap a pod, then a building. The base stands from the first second of a fight.", 12, UIKit.SOFT)
-	intro.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	box.add_child(intro)
-	# the base itself, as it stands in the fight (BaseDeck): tap a pod to pick that slot
-	var deck := BaseDeck.new()
+		_b_lab.text = "Research  ·  the lab is free" if lleft < 0 else ("Research  ·  done, collect it" if lleft == 0 else "Research  ·  %s left" % Research.time_text(lleft))
+		UIKit.dot(_b_lab, lleft <= 0)
+	# the deck: new pod data on the same deck, so its motion never restarts
+	var deck := _b_deck
+	var was: Array = deck.pods
+	var pods: Array = []
+	var locked: Array = []
 	var live_pairs: Array = []
 	for i in Base.SLOTS:
 		var id := String(b.slots[i])
 		var open: bool = Base.slot_open(i, t_unlocked) or DevTools.on
-		var pd := {"open": open, "level": Base.level(b, id) if id != "" else 0, "flash": 0.0}
+		var pd := {"open": open, "level": Base.level(b, id) if id != "" else 0, "flash": 0.0, "id": id}
 		if id != "" and open:
 			pd["col"] = Base.BUILDINGS[id].col
 			pd["tex"] = Base.pic(id)
 			pd["evo"] = Base.has_evo(b, id)
-		deck.pods.append(pd)
-		deck.locked.append("" if open else "Stage %d" % Base.SLOT_OPENS_AFTER[i])
+		if not fresh and i < was.size() and id != "" and open:
+			var old: Dictionary = was[i]
+			if String(old.get("id", "")) != id or int(old.get("level", 0)) != int(pd.level):
+				pd["flash"] = 1.0   # this pod just got its building, or a level: it flashes (BaseDeck fades it)
+			else:
+				pd["flash"] = float(old.get("flash", 0.0))
+		pods.append(pd)
+		locked.append("" if open else "Stage %d" % Base.SLOT_OPENS_AFTER[i])
 	for l in Base.links(data):   # a gold line between two linked pods, as in the fight
 		var pair: Array = []
 		for part in [String(Base.LINKS[l].a), String(Base.LINKS[l].b)]:
 			pair.append(b.slots.find(part))
 		live_pairs.append(pair)
+	deck.pods = pods
+	deck.locked = locked
 	deck.links = live_pairs
 	deck.sel = b_slot
 	deck.pulse = "on" if Base.pulse_open(data) else "off"
-	deck.pod_tapped.connect(func(si: int):
-		b_slot = si
-		var here := String(Base.read(_read()).slots[si])
-		if here != "":
-			b_focus = here
-		Sfx.play("tap")
-		_refresh_base())
-	box.add_child(deck)
-	box.add_child(_base_card(data, b))
-	# every building
-	var grid := GridContainer.new()
-	grid.columns = 3
-	grid.add_theme_constant_override("h_separation", 8)
-	grid.add_theme_constant_override("v_separation", 8)
+	# the card in focus: the one card is swapped, nothing else moves
+	var old_lv := _b_lv_label.text if is_instance_valid(_b_lv_label) else ""
+	var old_card_id := String(_b_card_slot.get_meta("id", ""))
+	for c in _b_card_slot.get_children():
+		_b_card_slot.remove_child(c)
+		c.queue_free()
+	_b_lv_label = null
+	_b_card_slot.add_child(_base_card(data, b))
+	_b_card_slot.set_meta("id", b_focus)
+	if not fresh and old_card_id == b_focus and is_instance_valid(_b_lv_label) and old_lv != "" and old_lv != _b_lv_label.text:
+		_pop(_b_lv_label, 1.5)   # the level went up: the number pops
+	# every building: a tile is made again only when its words changed
 	for bid in Base.ORDER:
 		var id := String(bid)
 		var def: Dictionary = Base.BUILDINGS[id]
@@ -4342,16 +4399,43 @@ func _refresh_base() -> void:
 		var sub := ""
 		if not own:
 			sub = ("Stage %d" % int(def.from)) if not Base.can_build(data, id) else (UIKit.num(Base.build_cost(id)) if Base.build_cost(id) > 0 else "Free")
-		var sq := _pick_square(Base.pic(id), String(def.name), 104.0, id == b_focus, def.col, not own, sub)
+		var badge := ""
 		if own:
-			_num_badge(sq, def.col, ("Lv.%d" % Base.level(b, id)) if not b.slots.has(id) else ("%d · Lv.%d" % [b.slots.find(id) + 1, Base.level(b, id)]))
+			badge = ("Lv.%d" % Base.level(b, id)) if not b.slots.has(id) else ("%d · Lv.%d" % [b.slots.find(id) + 1, Base.level(b, id)])
+		var sig := "%s|%s|%s" % [own, sub, badge]
+		var sq: Button = _b_tiles.get(id, null)
+		if is_instance_valid(sq) and String(sq.get_meta("sig", "")) == sig:
+			_pick_square_mark(sq, id == b_focus, def.col)
+			continue
+		var at := -1
+		if is_instance_valid(sq):
+			at = sq.get_index()
+			_b_grid.remove_child(sq)
+			sq.queue_free()
+		sq = _pick_square(Base.pic(id), String(def.name), 104.0, id == b_focus, def.col, not own, sub)
+		sq.set_meta("sig", sig)
+		if badge != "":
+			_num_badge(sq, def.col, badge)
 		var pick := id
 		sq.pressed.connect(func():
 			b_focus = pick
 			_refresh_base())
-		grid.add_child(sq)
-	box.add_child(grid)
-	UIKit.reveal(grid, 0.02, 8.0)
+		_b_grid.add_child(sq)
+		if at >= 0:
+			_b_grid.move_child(sq, at)
+			_pop(sq, 1.08)
+		_b_tiles[id] = sq
+	if fresh:
+		UIKit.reveal(_b_grid, 0.02, 8.0)   # an entrance plays when you ARRIVE, never after a tap
+
+# a small accent on ONE thing that just changed: it swells and settles
+func _pop(c: Control, k: float = 1.15) -> void:
+	if not is_instance_valid(c):
+		return
+	c.pivot_offset = (c.size if c.size != Vector2.ZERO else c.get_combined_minimum_size()) * 0.5
+	c.scale = Vector2(k, k)
+	var tw := c.create_tween()
+	tw.tween_property(c, "scale", Vector2.ONE, 0.28).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 func _base_card(data: Dictionary, b: Dictionary) -> PanelContainer:
 	var p := UIKit.panel(22)
@@ -4381,7 +4465,8 @@ func _base_card(data: Dictionary, b: Dictionary) -> PanelContainer:
 	tags.add_theme_constant_override("separation", 8)
 	tags.add_child(UIKit.chip(String(def.kind), def.col))
 	if own:
-		tags.add_child(UIKit.title("Lv.%d" % lv, 13, UIKit.TEXT))
+		_b_lv_label = UIKit.title("Lv.%d" % lv, 13, UIKit.TEXT)
+		tags.add_child(_b_lv_label)
 	nv.add_child(tags)
 	var now := UIKit.label(Base.text(id, maxi(lv, 1)), 13, UIKit.TEXT)
 	now.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART

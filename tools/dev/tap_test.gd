@@ -9,12 +9,12 @@ extends SceneTree
 #   TAP_MODE   "count" (default): every button on the page in turn, the page loaded fresh for each
 #              "open":  the page is opened through Flow (UIKit.go) and ONE button is tapped TAP_AFTER
 #                       frames after the new page is first in the tree (a tap right after arriving)
-#              "seq":   one tap on the TAP_PICK-th target at frame 40 (use with --write-movie to see the
-#                       frames around it); TAP_PICK2 = a second target tapped at frame 70
+#              "seq":   taps one after the other on the targets in TAP_PICK ("pod 2;Repair;LEVEL UP"), the
+#                       first at frame 40 (use with --write-movie to see the frames around each)
 #   TAP_SCENE, TAP_SAVE, TAP_META ("gear_page=1,store_tab=2")
 #   TAP_SLIDE  pixels the finger slides while down (default 6)
 #   TAP_DZ     force every list's scroll_deadzone to this (0 = as the game was before UIKit.tap_fix)
-#   TAP_PICK / TAP_PICK2  index into the target list, or a piece of the target's printed name
+#   TAP_PICK   index into the target list, or a piece of the target's printed name
 #   TAP_AFTER  (open) frames to wait after the page arrives before the tap (default 2)
 #   TAP_LIST=1 print the targets and stop
 
@@ -59,8 +59,15 @@ func _write_save() -> void:
 		return
 	var f := FileAccess.open(sv, FileAccess.READ)
 	if f:
+		var txt := f.get_as_text()
+		var d = JSON.parse_string(txt)
+		if typeof(d) == TYPE_DICTIONARY:   # TAP_HINTS=1 keeps the first-time hint cards (they cover the bottom of a page)
+			d["hints_on"] = OS.get_environment("TAP_HINTS") == "1"
+			for kv in OS.get_environment("TAP_COINS").split(",", false):
+				d["coins"] = int(kv)
+			txt = JSON.stringify(d)
 		var out := FileAccess.open("user://skybound_save.json", FileAccess.WRITE)
-		out.store_string(f.get_as_text())
+		out.store_string(txt)
 		out.close()
 
 func _metas() -> void:
@@ -102,6 +109,13 @@ func _targets() -> Array:
 			nm = (b as Button).text.replace("\n", " ")
 		elif b.tooltip_text != "":
 			nm = b.tooltip_text
+		else:   # a button built from pieces: the words of its first labels
+			var words: Array = []
+			for l in b.find_children("*", "Label", true, false):
+				if (l as Label).text != "" and words.size() < 3:
+					words.append((l as Label).text)
+			if not words.is_empty():
+				nm = " / ".join(words)
 		out.append({"node": b, "pos": c, "name": "%s %dx%d @%d,%d" % [nm, int(r.size.x), int(r.size.y), int(c.x), int(c.y)], "sig": "pressed", "size": r.size})
 	return out
 
@@ -242,23 +256,26 @@ func _open() -> bool:
 			return true
 	return false
 
+# TAP_PICK="pod 2;Repair;LEVEL UP": one tap after the other, the first at frame 40, the next TAP_GAP
+# (30) frames after the one before; each line says the movie frame the finger went down on
+var _total := 0
 func _seq() -> bool:
-	if _state == "settle" and _f == 40:
+	_total += 1
+	var picks := _env("TAP_PICK", "0").split(";")
+	if _state == "settle" and _seq_done < picks.size() and _f == (40 if _seq_done == 0 else int(_env("TAP_GAP", "30"))):
 		_dz()
 		var ts := _targets()
-		var k := _pick(ts, _env("TAP_PICK", "0"))
-		if k < 0:
-			print("SEQ: no target"); return true
+		var k := _pick(ts, picks[_seq_done])
+		_seq_done += 1
+		if k < 0 or k >= ts.size():
+			print("SEQ: no target '%s' among:" % picks[_seq_done - 1])
+			for t in ts:
+				print("SEQ      ", t.name)
+			_f = 0
+			return false
 		_arm(ts[k])
-		print("SEQ tap 1 on ", ts[k].name)
-		_state = "tap"; _f = 0; _seq_done = 1
-	elif _state == "settle" and _f == 30 and _seq_done == 1 and OS.get_environment("TAP_PICK2") != "":
-		var ts2 := _targets()
-		var k2 := _pick(ts2, OS.get_environment("TAP_PICK2"))
-		if k2 >= 0:
-			_arm(ts2[k2])
-			print("SEQ tap 2 on ", ts2[k2].name)
-			_state = "tap"; _f = 0; _seq_done = 2
+		print("SEQ frame %d: tap %d on %s" % [_total, _seq_done, ts[k].name])
+		_state = "tap"; _f = 0
 	elif _state == "tap":
 		if _tap_step(_f - 1):
 			print("SEQ tap ", "landed" if _got else "LOST")

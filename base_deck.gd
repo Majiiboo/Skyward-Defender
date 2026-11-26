@@ -22,6 +22,9 @@ func _init() -> void:
 
 func _process(delta: float) -> void:
 	_t += delta
+	for pd in pods:   # a pod that just got a building or a level flashes once and settles (gear.gd sets "flash")
+		if float(pd.get("flash", 0.0)) > 0.0:
+			pd["flash"] = maxf(0.0, float(pd.flash) - delta * 2.4)
 	queue_redraw()
 
 func _pod(i: int) -> Vector2:
