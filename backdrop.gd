@@ -267,12 +267,19 @@ static func inside_field(centre: Vector2, rx: float, ry: float, p: Vector2) -> b
 	var dy := (p.y - centre.y) / ry
 	return dx * dx + dy * dy <= 1.0
 
-static func draw_force_field(c: CanvasItem, centre: Vector2, rx: float, ry: float, shield: float, hull: float, t: float, elite: bool = false, hit_t: float = 0.0) -> void:
+static func draw_force_field(c: CanvasItem, centre: Vector2, rx: float, ry: float, shield: float, hull: float, t: float, elite: bool = false, hit_t: float = 0.0, shell: Texture2D = null) -> void:
 	# The base's force field: a wide translucent dome (half ellipse rx by ry) with
 	# a hex lattice, an outer arc that shortens as the shield drains (symmetric
 	# from the top) and an inner warm arc for the hull. shield/hull are 0..1.
 	var col := PURPLE if elite else CYAN
-	if shield > 0.0:
+	if shield > 0.0 and shell != null:
+		# Luna s dome shell (effects pack 2, painted white): coloured here, dimmer as the shield is lost,
+		# breathing a little, flashing white when the base is hit
+		var sr := Rect2(centre.x - rx, centre.y - ry, rx * 2.0, ry)
+		c.draw_texture_rect(shell, sr, false, Color(col.lerp(Color.WHITE, 0.15), (0.4 + 0.6 * shield) * (0.9 + 0.1 * sin(t * 2.0))))
+		if hit_t >= 0.0 and hit_t < 0.5:
+			c.draw_texture_rect(shell, sr, false, Color(1, 1, 1, (1.0 - hit_t / 0.5) * 0.8))
+	elif shield > 0.0:
 		var fill := _ell_pts(centre, rx, ry, PI, TAU)
 		c.draw_colored_polygon(fill, Color(col, 0.05 + 0.05 * shield))
 		var hs := 15.0

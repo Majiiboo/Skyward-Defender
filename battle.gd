@@ -17,6 +17,12 @@ const PILOT_HEIGHT := 60.0
 const P1_NAMES := ["fire_patch_0", "fire_patch_1", "fire_patch_2", "fire_patch_3", "bug_burning_0", "bug_burning_1", "bug_burning_2", "bug_burning_3",
 	"arc_bolts_0", "arc_bolts_1", "arc_bolts_2", "arc_bolts_3", "ice_patch", "bug_chilled", "bug_frozen", "burst_ring", "beam_flare", "fire_trail", "beam", "flak_wall"]
 var _p1 := {}          # name -> texture, only what has been delivered
+# Luna s effects pack 2 (tools/cut_fx2.gd -> fx/pack2/): the same rule, every use guarded by _p2.has(..)
+const P2_NAMES := ["aura_ring", "mark", "rod", "hunter", "armour_plate_0", "armour_plate_1", "armour_plate_2", "shield_bubble", "field", "lava_pool",
+	"shot_bossgoo", "shot_poison", "shot_lava", "shot_rivet", "spore_pod", "lane", "runner_streak",
+	"strike_scrap", "strike_eruption", "strike_shards", "strike_lightning", "strike_laser", "dome_shell", "coolant_mist"]
+var _p2 := {}
+var _drone_el := ""    # the drone body s own element: its bolts wear that colour, not the hero s
 var _nova_k := 1.0     # how much wider the burst ring picture is than its ring
 const FX_NAMES := ["sentry_tracer", "spark", "lance_flare", "lance_beam", "storm_zap", "gravity_ring", "crush", "drone", "pop", "prism_beam", "prism_burst", "bolt", "impact", "nova", "bolt_rail", "bolt_spark", "bolt_heavy", "bolt_twin"]
 const SAVE := "user://skybound_save.json"
@@ -421,6 +427,11 @@ func _ready() -> void:
 	if _p1.has("burst_ring"):   # her new ring is a true circle with nothing cut off; the ring is 0.57 of the picture
 		_fx_tex["nova"] = _p1["burst_ring"]
 		_nova_k = 1.75
+	for n in P2_NAMES:
+		if ResourceLoader.exists("res://fx/pack2/%s.png" % n):
+			_p2[n] = load("res://fx/pack2/%s.png" % n)
+			if n.begins_with("strike_"):   # a planet hazard landing: played through the effect list (_fx_add)
+				_fx_tex[n] = _p2[n]
 	# effects (shots, hits, glows) are drawn on their own layer with additive light
 	_fx = Node2D.new()
 	var fx_mat := CanvasItemMaterial.new()
@@ -664,7 +675,8 @@ func _start_stage() -> void:
 	_elem_mult = Heroes.element_mult(String(gs.element), stage)   # his element against this planet's family
 	_hero_id = String(gs.get("hero", "rook"))
 	_hero_lv = 99 if DevTools.on else Heroes.level(Heroes.read(sv), _hero_id)
-	_drone_mult = Heroes.element_mult(DroneData.body_element(String(DroneData.read(sv).body)), stage)
+	_drone_el = DroneData.body_element(String(DroneData.read(sv).body))
+	_drone_mult = Heroes.element_mult(_drone_el, stage)
 	# the trial twists (Promotion.MODS): advantages and disadvantages of this fight
 	_mods = Promotion.mods_for(promo, etrial)
 	if daily:
@@ -4260,7 +4272,7 @@ func _draw() -> void:
 		Backdrop.draw_sky_palette(self, fsize, _stars, time_alive, sec.sky_top, sec.sky_bot, sec.glow, soldier_pos.x / FIELD_W - 0.5)
 		Backdrop.draw_horizon(self, fsize, BASE_Y, elite, _city, time_alive, sec.rim)
 	Backdrop.draw_base_shade(self, Vector2(FIELD_W * 0.5, BASE_Y), DOME_RX, DOME_RY)
-	Backdrop.draw_force_field(self, Vector2(FIELD_W * 0.5, BASE_Y), DOME_RX, DOME_RY, clampf(shield / shield_max, 0.0, 1.0), clampf(hull / hull_max, 0.0, 1.0), time_alive, elite, hit_t)
+	Backdrop.draw_force_field(self, Vector2(FIELD_W * 0.5, BASE_Y), DOME_RX, DOME_RY, clampf(shield / shield_max, 0.0, 1.0), clampf(hull / hull_max, 0.0, 1.0), time_alive, elite, hit_t, _p2.get("dome_shell"))
 	_draw_core_base()
 	_draw_pulse()
 	_draw_lanes()   # a runner is coming down this lane
@@ -4348,6 +4360,9 @@ func _draw() -> void:
 		draw_circle(_muzzle_world(), 3.0 + 4.0 * heat, Color(1.0, 0.75, 0.5, 0.25 + 0.35 * heat))
 	for eb in enemy_bullets:
 		if eb.get("kind", "") == "bossgoo":
+			if _p2.has("shot_bossgoo"):
+				_p2_shot("shot_bossgoo", eb, 24.0, 0.34)
+				continue
 			# the Hive Mother's own goo: bigger and brighter than a Spitter's, with a hard white rim (it cannot be shot down)
 			var bd: Vector2 = eb.vel.normalized()
 			draw_line(eb.pos - bd * 18.0, eb.pos, Color(1.0, 0.35, 0.8, 0.3), 7.0, true)
@@ -4356,6 +4371,9 @@ func _draw() -> void:
 			draw_arc(eb.pos, 8.5 + 1.0 * sin(time_alive * 14.0 + float(eb.ph)), 0.0, TAU, 18, Color(1, 1, 1, 0.75), 1.4, true)
 			continue
 		if eb.get("kind", "") == "poison":
+			if _p2.has("shot_poison"):   # (her glob sits at the BOTTOM of the picture with the mist rising off it: the bottom leads)
+				_p2_shot("shot_poison", eb, 30.0, 0.74, true)
+				continue
 			# the Hive Mother's poison glob: a big green drop with a bubbling skin and a trail
 			var pd: Vector2 = eb.vel.normalized()
 			var pw: float = 1.0 + 0.12 * sin(time_alive * 12.0 + float(eb.ph))
@@ -4365,6 +4383,9 @@ func _draw() -> void:
 			draw_arc(eb.pos, 12.5 * pw, 0.0, TAU, 20, Color(0.6, 1.0, 0.4, 0.6), 1.5, true)
 			continue
 		if eb.get("kind", "") == "lava":
+			if _p2.has("shot_lava"):
+				_p2_shot("shot_lava", eb, 19.0, 0.42)
+				continue
 			# a Spitfire's lava glob (2026-11-10): a white-hot drop with an orange skin and a short trail
 			var ld: Vector2 = eb.vel.normalized()
 			draw_line(eb.pos - ld * 16.0, eb.pos, Color(1.0, 0.45, 0.1, 0.35), 6.0, true)
@@ -4372,6 +4393,9 @@ func _draw() -> void:
 			draw_circle(eb.pos + ld * 1.5, 3.4, Color(1.0, 0.92, 0.6))
 			continue
 		if eb.get("kind", "") == "rivet":
+			if _p2.has("shot_rivet"):
+				_p2_shot("shot_rivet", eb, 13.0, 0.3, false, 0.0)
+				continue
 			# a Rivet Gun's rivet (dev198): a short steel dart with a cyan tail, flying straight
 			var rd: Vector2 = eb.vel.normalized()
 			draw_line(eb.pos - rd * 14.0, eb.pos + rd * 4.0, Color(0.3, 0.9, 1.0, 0.35), 5.0, true)
@@ -4391,6 +4415,7 @@ func _draw() -> void:
 		else:
 			draw_circle(eb.pos, 5, Color(1.0, 0.2, 0.6, 0.5))
 			draw_circle(eb.pos, 2.5, Color(1.0, 0.8, 0.9))
+	_draw_lava_pools()
 	_draw_fire_patches()   # burning patches under the bugs (dev209)
 	_draw_poison()
 	_draw_special_solid()
@@ -4413,12 +4438,30 @@ func _draw() -> void:
 	_hc.queue_redraw()   # the top bar lives on its own layer above the pilot (_hc)
 	_fx.queue_redraw()
 
+# an enemy shot from Luna s effects pack 2: painted flying UP its picture, turned to the way it flies;
+# `anchor` = how far down the picture the shot s middle sits; `flip` = the picture s bottom leads
+func _p2_shot(name: String, eb: Dictionary, w: float, anchor: float, flip: bool = false, wobble: float = 0.07) -> void:
+	var t: Texture2D = _p2[name]
+	var h: float = w * t.get_height() / t.get_width()
+	var wob: float = wobble * sin(time_alive * 14.0 + float(eb.get("ph", 0.0)))
+	draw_set_transform(eb.pos, Vector2(eb.vel).angle() + (-PI / 2.0 if flip else PI / 2.0), Vector2(1.0 - wob, 1.0 + wob))
+	draw_texture_rect(t, Rect2(-w * 0.5, -h * anchor, w, h), false)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
 func _draw_enemy(e: Dictionary) -> void:
 	if e.type == "crate":   # a supply drop
 		_draw_crate(e)
 		return
 	var def: Dictionary = StageData.ENEMIES[e.type]
 	if e.type == "spore":
+		if _p2.has("spore_pod"):   # Luna s pod, slowly turning and pulsing, a faint violet light under it
+			var sw: float = float(def.size) * 1.75 * (1.0 + 0.07 * sin(e.t * 7.0 + e.ph))
+			var fl: float = clampf(1.45 + 1.5 * float(e.get("hit_t", 0.0)) / HIT_FLINCH_T, 1.0, 3.0)
+			draw_circle(e.pos, sw * 0.62, Color(0.7, 0.35, 1.0, 0.12))
+			draw_set_transform(e.pos, e.t * 0.9 + e.ph, Vector2.ONE)
+			draw_texture_rect(_p2["spore_pod"], Rect2(-sw * 0.5, -sw * 0.5, sw, sw), false, Color(fl, fl, fl))
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+			return
 		# spore pod (code-drawn until it has art): a glowing purple seed that pulses
 		var pr: float = float(def.size) * 0.5 * (1.0 + 0.08 * sin(e.t * 7.0 + e.ph))
 		draw_circle(e.pos, pr * 2.0, Color(0.7, 0.35, 1.0, 0.14))
@@ -4496,6 +4539,7 @@ func _draw_enemy(e: Dictionary) -> void:
 	_draw_status(e, size)
 	_draw_variant(e, size)
 	_draw_runner(e, size)
+	_draw_mark(e, size)
 	_draw_weak(e, size)
 	if e.hp < e.hp_max and not _is_boss(e):
 		var w := size * 0.9
@@ -4624,12 +4668,36 @@ func _update_patches(delta: float) -> void:
 				e.slow = maxf(float(e.get("slow", 0.0)), 0.4)
 	_ice_patches = keep
 
+# LAVA POOLS (the fire cannon s Lv.30 chip): Luna s pool of molten rock (0.83 of her picture), on the normal
+# layer UNDER the bugs, its glow breathing; the code disc in _draw_patches stays the fallback
+func _draw_lava_pools() -> void:
+	if not _p2.has("lava_pool"):
+		return
+	for p in _ice_patches:
+		if not p.get("burn", false):
+			continue
+		var k := clampf(float(p.t) / 0.6, 0.0, 1.0) * clampf((float(p.max) - float(p.t)) / 0.25, 0.0, 1.0)
+		var lw: float = float(p.r) * 2.0 / 0.83
+		var hot: float = 1.0 + 0.12 * sin(time_alive * 5.0 + float(p.pos.x))
+		draw_set_transform(Vector2(p.pos), float(p.pos.x) * 0.37, Vector2.ONE)
+		draw_texture_rect(_p2["lava_pool"], Rect2(-lw * 0.5, -lw * 0.5, lw, lw), false, Color(hot, hot, hot, 0.92 * k))
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
 func _draw_patches() -> void:
 	var col: Color = Shots.colours(_bolt_set)[1]
 	_fx.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	for p in _ice_patches:
 		var k := clampf(float(p.t) / 0.6, 0.0, 1.0) * clampf((float(p.max) - float(p.t)) / 0.25, 0.0, 1.0)
-		if _p1.has("ice_patch"):   # Luna s sheet of cracked ice (the sheet is 0.8 of her picture)
+		if p.get("burn", false) and _p2.has("lava_pool"):   # a Lava pool is lava (Luna, pack 2): drawn under the bugs by _draw_lava_pools
+			continue
+		if _bolt_set != "frost" and not p.get("burn", false) and _p2.has("field"):   # the other heroes slow fields: her white rings (0.88 of the picture) in his colour, two layers turning against each other
+			var fw: float = float(p.r) * 2.0 / 0.88
+			for j in 2:
+				_fx.draw_set_transform(Vector2(p.pos), time_alive * (0.25 if j == 0 else -0.4), Vector2.ONE * (1.0 if j == 0 else 0.72))
+				_fx.draw_texture_rect(_p2["field"], Rect2(-fw * 0.5, -fw * 0.5, fw, fw), false, Color(col.lerp(Color.WHITE, 0.15), (0.5 if j == 0 else 0.3) * k))
+			_fx.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+			continue
+		if _p1.has("ice_patch") and not p.get("burn", false) and _bolt_set == "frost":   # Luna s sheet of cracked ice (the sheet is 0.8 of her picture)
 			var pw: float = float(p.r) * 2.5
 			_fx.draw_texture_rect(_p1["ice_patch"], Rect2(Vector2(p.pos) - Vector2(pw, pw) * 0.5, Vector2(pw, pw)), false, Color(1, 1, 1, 0.6 * k))
 			continue
@@ -4707,7 +4775,7 @@ func _draw_fx() -> void:
 	# the pilot's bolts: Luna's energy bolt, its bright head on the bullet (Heavy Bolts:
 	# bigger and brighter)
 	var bt0: Texture2D = _fx_tex["bolt"]
-	var bw: float = 1.0 + (damage_mult - 1.0) * 1.6
+	var bw: float = minf(1.0 + (damage_mult - 1.0) * 1.6, 2.0)   # capped (it had no limit: at a high hero level the drone s bolt was a smear across the screen)
 	for bl in bullets:
 		if bl.col == "tracer" or bl.col == "purple" or bl.col == "shell":
 			continue
@@ -4738,6 +4806,11 @@ func _draw_fx() -> void:
 			var LL: float = {"bolt_rail": 38.0, "bolt_spark": 32.0, "bolt_heavy": 24.0 + 6.0 * bw, "bolt_twin": 28.0}[look] * big
 			var lh: float = LL * lt.get_height() / lt.get_width()
 			_fx.draw_texture_rect(lt, Rect2(-LL * 0.8, -lh * 0.5, LL, lh), false, tint)
+			continue
+		if bl.get("drone", false):   # the drone s own bolt: a plain bolt in the DRONE s element colour, never fattened by the hero s damage or his cards
+			var dL: float = 24.0 * big
+			var dh: float = dL * bt0.get_height() / bt0.get_width()
+			_fx.draw_texture_rect(PilotRig.tinted(bt0, _drone_el if _drone_el != "" else _bolt_set), Rect2(-dL * 0.85, -dh * 0.5, dL, dh), false, Color.WHITE)
 			continue
 		var BL := 26.0 * (0.85 + 0.15 * bw) * big
 		var bth: float = BL * bt0.get_height() / bt0.get_width() * bw * (1.2 if big > 1.3 else 1.0)
@@ -5356,6 +5429,14 @@ func _draw_variant(e: Dictionary, size: float) -> void:
 			var bw: float = size * 0.27
 			var bh: float = size * 0.085
 			draw_set_transform(e.pos, ang, Vector2.ONE)
+			if _p2.has("armour_plate_0"):   # ONE of Luna s steel plates as a small badge on its shoulder (Rudy: nothing big over the enemies; the steel cast on the body already says armoured); it flickers when the next third is about to go
+				var pt: Texture2D = _p2["armour_plate_0"]
+				var pw: float = size * 0.44
+				var ph2: float = pw * pt.get_height() / pt.get_width()
+				var weak: bool = fmod(k * 3.0, 1.0) > 0.0 and fmod(k * 3.0, 1.0) < 0.5
+				var sh2: float = (0.65 + 0.35 * absf(sin(time_alive * 9.0))) if weak else 1.0
+				draw_texture_rect(pt, Rect2(-pw * 0.5, -size * 0.3 - ph2 * 0.5, pw, ph2), false, Color(1.6, 1.6, 1.7, 0.9 * sh2))
+				plates = 0   # (the code bands below draw nothing; the count for the break-off is taken again)
 			for i in plates:
 				var y: float = (float(i) - 1.0) * size * 0.15 - size * 0.04
 				var top := PackedVector2Array()
@@ -5376,6 +5457,7 @@ func _draw_variant(e: Dictionary, size: float) -> void:
 				if i == plates - 1 and fmod(k * 3.0, 1.0) > 0.0 and fmod(k * 3.0, 1.0) < 0.5:
 					draw_polyline(PackedVector2Array([Vector2(-bw * 0.4, y - bh * 0.5), Vector2(-bw * 0.1, y + bh * 0.1), Vector2(bw * 0.15, y - bh * 0.3), Vector2(bw * 0.35, y + bh * 0.5)]), Color(0.05, 0.05, 0.07, 0.95), 1.2, true)
 			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+			plates = ceili(k * 3.0 - 0.001)
 			var was: int = int(e.get("plates", 3))
 			if plates < was:
 				e.plates = plates
@@ -5387,15 +5469,22 @@ func _draw_variant(e: Dictionary, size: float) -> void:
 				var k: float = sh / maxf(float(e.get("shield_max", 1.0)), 1.0)
 				var r := size * 0.72
 				var flick: float = 0.85 + 0.15 * sin(time_alive * 9.0 + float(e.ph))
-				draw_circle(e.pos, r, Color(col, (0.06 + 0.06 * k) * flick))
-				for i in 7:
-					var hc: Vector2 = e.pos if i == 0 else e.pos + Vector2.from_angle(float(i) * TAU / 6.0 + 0.5) * r * 0.52
-					var hp := PackedVector2Array()
-					for j in 7:
-						hp.append(hc + Vector2.from_angle(float(j) * TAU / 6.0) * r * 0.25)
-					draw_polyline(hp, Color(col, (0.12 + 0.2 * k) * flick), 1.0, true)
-				draw_arc(e.pos, r, 0.0, TAU, 40, Color(col, (0.3 + 0.35 * k) * flick), 1.4, true)
-				draw_arc(e.pos, r, PI * 1.12, PI * 1.88, 16, Color(col.lightened(0.5), 0.6 * k + 0.2), 2.4, true)
+				if _p2.has("shield_bubble"):   # Luna s hex bubble (its rim is 0.88 of the picture), flickering, dimmer as the shield weakens
+					var bw2: float = r * 2.0 / 0.88
+					draw_set_transform(e.pos, 0.15 * sin(time_alive * 0.8 + float(e.ph)), Vector2.ONE)
+					draw_texture_rect(_p2["shield_bubble"], Rect2(-bw2 * 0.5, -bw2 * 0.5, bw2, bw2), false, Color(1, 1, 1, (0.3 + 0.25 * k) * flick))
+					draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+					r = -1.0
+				if r > 0.0:
+					draw_circle(e.pos, r, Color(col, (0.06 + 0.06 * k) * flick))
+					for i in 7:
+						var hc: Vector2 = e.pos if i == 0 else e.pos + Vector2.from_angle(float(i) * TAU / 6.0 + 0.5) * r * 0.52
+						var hp := PackedVector2Array()
+						for j in 7:
+							hp.append(hc + Vector2.from_angle(float(j) * TAU / 6.0) * r * 0.25)
+						draw_polyline(hp, Color(col, (0.12 + 0.2 * k) * flick), 1.0, true)
+					draw_arc(e.pos, r, 0.0, TAU, 40, Color(col, (0.3 + 0.35 * k) * flick), 1.4, true)
+					draw_arc(e.pos, r, PI * 1.12, PI * 1.88, 16, Color(col.lightened(0.5), 0.6 * k + 0.2), 2.4, true)
 		"booster":
 			# orange speed chevrons above it, and links to the bugs it is speeding up
 			for i in 3:
@@ -5612,6 +5701,11 @@ func _draw_lanes() -> void:
 		var k: float = 1.0 - float(l.t) / (RUNNER_WARN * _warn_mult)
 		var x: float = float(l.x)
 		var gold := Color(1.0, 0.82, 0.3)
+		if _p2.has("lane"):   # Luna s lane of gold light, its arrows running DOWN the screen, brighter as the runner nears
+			draw_set_transform(Vector2(x, BASE_Y - 150.0), 0.0, Vector2.ONE)
+			_p1_strip(_p2["lane"], BASE_Y - 150.0 - HUD_H, 46.0, time_alive * 240.0, Color(1, 1, 1, 0.45 + 0.5 * clampf(k, 0.0, 1.0)), 40.0)
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+			continue
 		draw_rect(Rect2(x - 15.0, HUD_H, 30.0, BASE_Y - 150.0 - HUD_H), Color(gold, 0.05 + 0.06 * k))
 		var off: float = fmod(time_alive * 260.0, 36.0)
 		var y: float = HUD_H + off
@@ -5622,11 +5716,28 @@ func _draw_lanes() -> void:
 			var cy: float = HUD_H + 26.0 + c * 12.0 + sin(time_alive * 10.0) * 2.0
 			draw_polyline(PackedVector2Array([Vector2(x - 9.0, cy - 6.0), Vector2(x, cy + 3.0), Vector2(x + 9.0, cy - 6.0)]), Color(gold, 0.9), 2.5, true)
 
+# a MARKED bug (every hit on it is a crit): Luna s reticle on it, small, slowly turning, red-pink.
+# Nothing showed on a marked bug before effects pack 2; without the picture nothing is drawn still.
+func _draw_mark(e: Dictionary, size: float) -> void:
+	var mt: float = float(e.get("mark_t", 0.0))
+	if mt <= 0.0 or not _p2.has("mark"):
+		return
+	var w: float = clampf(size * 0.75, 20.0, 80.0) * (1.0 + 0.05 * sin(time_alive * 6.0 + float(e.ph)))
+	draw_set_transform(e.pos, time_alive * 0.9 + float(e.ph), Vector2.ONE)
+	draw_texture_rect(_p2["mark"], Rect2(-w * 0.5, -w * 0.5, w, w), false, Color(1.0, 0.25, 0.4, 0.75 * clampf(mt / 0.3, 0.0, 1.0)))
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
 # on the bug: gold streaks trailing behind it (it is moving down the screen, so they trail up)
 func _draw_runner(e: Dictionary, size: float) -> void:
 	if not e.has("runner"):
 		return
 	var gold := Color(1.0, 0.82, 0.3)
+	if _p2.has("runner_streak"):   # Luna s comet tail: the bug at its foot, the streaks streaming up behind it, flickering
+		var st: Texture2D = _p2["runner_streak"]
+		var sw: float = size * 1.5
+		var sh: float = sw * st.get_height() / st.get_width() * (1.0 + 0.08 * sin(time_alive * 23.0 + float(e.ph)))
+		draw_texture_rect(st, Rect2(e.pos.x - sw * 0.5, e.pos.y + size * 0.25 - sh, sw, sh), false, Color(1, 1, 1, 0.9))
+		return
 	# long streaks behind it, bright near the bug and fading out
 	for i in 3:
 		var dx: float = (i - 1) * size * 0.3
@@ -6321,6 +6432,7 @@ func _hevo_tick(delta: float) -> void:
 			by_id[int(best.id)] = best
 		var h: Dictionary = by_id[int(l.eid)]
 		l["at"] = Vector2(h.pos)
+		l["hr"] = float(h.r)
 		l.k = float(l.k) + delta
 		if float(l.k) >= LEECH_EVERY:
 			l.k = 0.0
@@ -6410,8 +6522,7 @@ func _hevo_draw3() -> void:
 	for i in 2:
 		if _wm_p[i] == Vector2.ZERO:
 			continue
-		draw_circle(Vector2(_wm_p[i]), WM_W * 0.75, Color(1.0, 0.82, 0.45, 0.16))   # a soft gold light: the drone art is dark on a dark sky
-		draw_arc(Vector2(_wm_p[i]), WM_W * 0.75, 0.0, TAU, 28, Color(1.0, 0.82, 0.45, 0.55), 1.0, true)
+		Backdrop.soft_glow(self, Vector2(_wm_p[i]), WM_W * 0.95, Color(1.0, 0.82, 0.4, 0.3 + 0.06 * sin(time_alive * 3.0 + i * 2.0)))   # a soft gold light under it, as under the base s guard drone (a flat disc and a ring stood here and washed the drone out)
 		draw_texture_rect(tx, Rect2(Vector2(_wm_p[i]) - Vector2(WM_W, h) * 0.5, Vector2(WM_W, h)), false, Color(1.6, 1.5, 1.3))
 		if float(_wm_flash[i]) > 0.0:
 			draw_circle(Vector2(_wm_p[i]) + Vector2(0.0, -h * 0.5), 5.0, Color(1, 1, 1, 0.8))
@@ -6474,6 +6585,12 @@ func _hevo_draw4() -> void:
 		return
 	var col: Color = Heroes.element_color(_sig_aura)
 	var br: float = 0.5 + 0.5 * sin(time_alive * 2.6)
+	if _p2.has("aura_ring"):   # Luna s white ring of power (the ring is 0.82 of her picture), coloured for the hero, turning slowly, breathing
+		var aw: float = SIG_R * 2.0 / 0.82 * (1.0 + 0.02 * br)
+		draw_set_transform(soldier_pos, time_alive * 0.35, Vector2.ONE)
+		draw_texture_rect(_p2["aura_ring"], Rect2(-aw * 0.5, -aw * 0.5, aw, aw), false, Color(col.lerp(Color.WHITE, 0.2), 0.6 + 0.25 * br))
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		return
 	draw_circle(soldier_pos, SIG_R, Color(col, 0.05 + 0.03 * br))
 	draw_arc(soldier_pos, SIG_R, 0.0, TAU, 64, Color(col, 0.35 + 0.2 * br), 1.5, true)
 	for i in 6:   # six short arcs turning on the ring
@@ -6488,17 +6605,45 @@ func _hevo_draw() -> void:
 			if rt <= 0.0:
 				continue
 			var top: Vector2 = Vector2(e.pos) + Vector2(0.0, -float(e.r) - 14.0)
-			draw_line(Vector2(e.pos), top, gold, 3.0, true)   # the rod: a thin gold pin with a ball on top
-			draw_circle(top, 3.5 + 1.2 * sin(time_alive * 18.0), gold)
+			if _p2.has("rod"):   # Luna s rod: small, leaning a little, the ball on top catching a spark of light
+				var rtx: Texture2D = _p2["rod"]
+				var rh: float = 16.0   # a small pin at the top edge of the bug, not across its body (Rudy)
+				var rw: float = rh * rtx.get_width() / rtx.get_height()
+				draw_set_transform(Vector2(e.pos) + Vector2(float(e.r) * 0.35, -float(e.r) * 0.7), 0.22 + 0.05 * sin(time_alive * 5.0 + float(e.ph)), Vector2.ONE)
+				draw_texture_rect(rtx, Rect2(-rw * 0.5, -rh, rw, rh), false, Color(1.7, 1.6, 1.35))
+				draw_circle(Vector2(0.0, -rh + 1.5), 1.6 + 0.8 * absf(sin(time_alive * 18.0)), Color(1.0, 0.95, 0.7, 0.85))
+				draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+			else:
+				draw_line(Vector2(e.pos), top, gold, 3.0, true)   # the rod: a thin gold pin with a ball on top
+				draw_circle(top, 3.5 + 1.2 * sin(time_alive * 18.0), gold)
 			draw_arc(Vector2(e.pos), ROD_R, 0.0, TAU, 48, Color(gold, 0.22 + 0.16 * (rt / ROD_T)), 1.5, true)
 	for l in _leeches:
 		if not l.has("at"):
 			continue
 		var ang: float = time_alive * 9.0 + float(l.ph)
+		if _p2.has("hunter"):   # Luna s hunter machine clinging to the bug: nose in, crawling slowly round it, shaking as it drills
+			var ha: float = time_alive * 2.2 + float(l.ph)
+			var hp2: Vector2 = Vector2(l.at) + Vector2.RIGHT.rotated(ha) * (float(l.get("hr", 12.0)) * 0.85 + 4.0 + 1.0 * sin(time_alive * 40.0 + float(l.ph)))
+			_draw_hunter(hp2, ha + PI, HUNTER_LEN)
+			continue
 		var p: Vector2 = Vector2(l.at) + Vector2.RIGHT.rotated(ang) * 13.0
 		draw_circle(p, 8.0, Color(gold, 0.25))
 		draw_circle(p, 4.5, gold)
 		draw_line(p, p - Vector2.RIGHT.rotated(ang + PI / 2.0) * 10.0, Color(gold, 0.6), 2.5, true)
+	if _p2.has("hunter"):   # a hunter still in flight: the machine itself rides its bolt of light
+		for bl in bullets:
+			if bl.get("hunter", false):
+				_draw_hunter(Vector2(bl.pos), Vector2(bl.vel).angle(), HUNTER_LEN)
+
+# one hunter (Luna, effects pack 2; painted nose UP), its nose pointing along `ang`, `len` px long
+const HUNTER_LEN := 15.0   # small: nothing big over the enemies (Rudy)
+func _draw_hunter(at: Vector2, ang: float, length: float) -> void:
+	var ht: Texture2D = _p2["hunter"]
+	var hw: float = length * ht.get_width() / ht.get_height()
+	Backdrop.soft_glow(self, at, length * 0.75, Color(1.0, 0.85, 0.4, 0.5))   # a little gold light under it: it is dark brass on a dark sky
+	draw_set_transform(at, ang + PI / 2.0, Vector2.ONE)
+	draw_texture_rect(ht, Rect2(-hw * 0.5, -length * 0.5, hw, length), false, Color(1.9, 1.8, 1.5))
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 func _draw_overdrive() -> void:
 	if _od_need <= 0:
@@ -6530,11 +6675,11 @@ func _draw_streak() -> void:
 # bugs into it. More often on later planets. Luna art can replace the code circle per planet later.
 const HAZARDS := [
 	{},
-	{"name": "FALLING SCRAP", "col": Color(0.75, 0.8, 0.9)},
-	{"name": "ERUPTION", "col": Color(1.0, 0.5, 0.2)},
-	{"name": "SHARD RAIN", "col": Color(0.75, 0.55, 1.0)},
-	{"name": "LIGHTNING", "col": Color(0.45, 0.9, 1.0)},
-	{"name": "TARGETING LASER", "col": Color(1.0, 0.3, 0.35)},
+	{"name": "FALLING SCRAP", "col": Color(0.75, 0.8, 0.9), "fx": "strike_scrap"},
+	{"name": "ERUPTION", "col": Color(1.0, 0.5, 0.2), "fx": "strike_eruption"},
+	{"name": "SHARD RAIN", "col": Color(0.75, 0.55, 1.0), "fx": "strike_shards"},
+	{"name": "LIGHTNING", "col": Color(0.45, 0.9, 1.0), "fx": "strike_lightning"},
+	{"name": "TARGETING LASER", "col": Color(1.0, 0.3, 0.35), "fx": "strike_laser"},
 ]
 const STRIKE_WARN := 1.7
 const STRIKE_R := 48.0
@@ -6571,7 +6716,12 @@ func _update_strikes(delta: float) -> void:
 			continue
 		# it lands
 		var col: Color = hz.col
-		_fx_add("nova", s.pos, STRIKE_R * 1.6, 0.4, 0.0, 1.6, col)
+		var sfx: String = String(hz.get("fx", ""))
+		if _fx_tex.has(sfx):   # this planet s own danger lands (Luna, effects pack 2): her burst in its own colours, turned at random, growing fast
+			_fx_add(sfx, s.pos, STRIKE_R * 2.1, 0.6, rng.randf() * TAU, 1.35, Color.WHITE)
+			_fx_add(sfx, s.pos, STRIKE_R * 1.3, 0.3, rng.randf() * TAU, 1.9, Color(1, 1, 1, 0.7))
+		else:
+			_fx_add("nova", s.pos, STRIKE_R * 1.6, 0.4, 0.0, 1.6, col)
 		_burst(s.pos, STRIKE_R * 0.8, col, 18)
 		shake = maxf(shake, 0.35)
 		Sfx.play("hull", 1.2)
@@ -7235,6 +7385,13 @@ func _draw_core_base() -> void:
 		draw_line(Vector2(FIELD_W * 0.5, BASE_Y - 34.0), soldier_pos, Color(1.0, 0.85, 0.4, 0.3 + 0.15 * sin(time_alive * 9.0)), 1.5, true)
 	if _bcards.has("coolant_vent"):   # Coolant Vent: a cold line marks where bugs slow down, with specks of frost drifting down from it
 		var cy: float = BASE_Y - BC_ZONE
+		if _p2.has("coolant_mist"):   # Luna s band of freezing mist laid on its side along that line, two layers drifting against each other
+			draw_set_transform(Vector2(-30.0, cy + 6.0), PI * 0.5, Vector2.ONE)
+			_p1_strip(_p2["coolant_mist"], FIELD_W + 60.0, 64.0, time_alive * 9.0, Color(0.85, 0.97, 1.0, 0.95))
+			draw_set_transform(Vector2(-30.0, cy + 20.0), PI * 0.5, Vector2(-1.0, 1.0))
+			_p1_strip(_p2["coolant_mist"], FIELD_W + 60.0, 96.0, -time_alive * 6.0 + 71.0, Color(0.85, 0.97, 1.0, 0.6))
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+			return
 		var seg: float = 14.0
 		var off: float = fmod(time_alive * 10.0, seg * 2.0)
 		var x: float = -off
@@ -7716,7 +7873,10 @@ func _draw_pulse() -> void:
 		var pts := Backdrop._ell_pts(c, DOME_RX + 4.0, DOME_RY + 4.0, PI, TAU)
 		draw_polyline(pts, Color(1, 1, 1, 0.35 + 0.4 * k), 5.0, true)
 		draw_polyline(pts, Color(cyan, 0.9), 2.0, true)
-		draw_colored_polygon(Backdrop._ell_pts(c, DOME_RX, DOME_RY, PI, TAU), Color(cyan, 0.06 + 0.06 * sin(time_alive * 12.0)))
+		if _p2.has("dome_shell"):   # the wall while the pulse holds: Luna s shell lit up bright over the dome
+			draw_texture_rect(_p2["dome_shell"], Rect2(c.x - DOME_RX - 4.0, c.y - DOME_RY - 4.0, DOME_RX * 2.0 + 8.0, DOME_RY + 4.0), false, Color(cyan.lerp(Color.WHITE, 0.5), 0.55 + 0.25 * sin(time_alive * 12.0)))
+		else:
+			draw_colored_polygon(Backdrop._ell_pts(c, DOME_RX, DOME_RY, PI, TAU), Color(cyan, 0.06 + 0.06 * sin(time_alive * 12.0)))
 	if _pulse_flash > 0.0:
 		draw_arc(eye, 21.0 + 150.0 * (1.0 - _pulse_flash), 0.0, TAU, 64, Color(cyan, _pulse_flash), 3.0, true)
 
@@ -8950,3 +9110,72 @@ func _dbg_fx1b() -> void:
 	_wall_at = soldier_pos + Vector2(0.0, -WALL_UP)
 	for i in 14:
 		_wake_pts.append({"pos": Vector2(60.0 + 26.0 * i, 610.0 + 14.0 * sin(i * 0.7)), "life": WAKE_T * (0.3 + 0.05 * i)})
+
+# capture hooks: Luna s effects pack 2 (tools/dev/capture.gd CAP_CALL="_dbg_fx2" / "_dbg_fx2b")
+# what sits ON the bugs and round the hero: plates, bubbles, marks, a rod, hunters, pods, the four enemy
+# shots, the lane and a runner, the aura, the wingmen
+func _dbg_fx2() -> void:
+	wave_spawn_t = 999.0   # the stage s own bugs hold off
+	var kinds := ["drifter", "scout", "drifter", "spitter", "scout", "spitter"]
+	for i in 6:
+		var e := _make_enemy(kinds[i], Vector2(60.0 + 62.0 * i, 190.0 + 46.0 * (i % 2)))
+		e.erase("variant")
+		e.erase("shield_hp")
+		e.hp_max = 999999.0
+		e.hp = 999999.0
+		e["dummy"] = 90 + i
+		e["home"] = Vector2(e.pos)
+		if i < 2:
+			e["variant"] = "armoured"
+			e.hp = e.hp_max * (1.0 if i == 0 else 0.55)
+			e["plates"] = 3 if i == 0 else 2
+		elif i < 4:
+			e["variant"] = "shielded"
+			e["shield_max"] = 999999.0
+			e["shield_hp"] = 999999.0 if i == 2 else 250000.0
+		else:
+			e["mark_t"] = 99.0
+		if i == 5 or i == 1:
+			e["rod_t"] = 99.0
+			e["rod_k"] = 0.0
+		enemies.append(e)
+		if i == 4 or i == 0:
+			_leeches.append({"eid": int(e.id), "life": 99.0, "k": 0.0, "ph": float(i)})
+			_leeches.append({"eid": int(e.id), "life": 99.0, "k": 0.0, "ph": float(i) + 2.6})
+	_thunder = true
+	for i in 4:
+		var sp := _make_enemy("spore", Vector2(70.0 + 44.0 * i, 330.0 + 14.0 * (i % 2)))
+		sp.hp = 999999.0
+		sp["dummy"] = 80 + i
+		sp["home"] = Vector2(sp.pos)
+		enemies.append(sp)
+	var shots := ["bossgoo", "poison", "lava", "rivet"]
+	for i in 4:
+		enemy_bullets.append({"pos": Vector2(60.0 + 60.0 * i, 420.0), "vel": Vector2(0.0, 4.0), "kind": shots[i], "ph": float(i), "boss": true, "base": false})
+		enemy_bullets.append({"pos": Vector2(90.0 + 60.0 * i, 480.0), "vel": Vector2(4.0, 3.0) if i % 2 == 0 else Vector2(-4.0, 3.0), "kind": shots[i], "ph": float(i) + 1.0, "boss": true, "base": false})
+	_lanes.append({"x": 345.0, "t": 99.0})
+	_lanes.append({"x": 430.0, "t": 4.7})
+	_sig_aura = Heroes.element_of(_hero_id)
+	_wingmen = true
+
+# what lies on the GROUND and at the base: a lava pool, a slow field, the five planet dangers landing, the
+# dome shell (always there), the Coolant Vent mist. `set_id` = whose colour the slow field wears
+func _dbg_fx2b(set_id: String = "scavenger") -> void:
+	wave_spawn_t = 999.0
+	_bolt_set = set_id
+	_ice_patches.append({"pos": Vector2(110, 250), "r": 62.0, "t": 50.0, "max": 99.0, "burn": true})
+	_ice_patches.append({"pos": Vector2(350, 250), "r": 62.0, "t": 50.0, "max": 99.0, "burn": false})
+	for i in 2:
+		var e := _make_enemy("scout", Vector2(110.0 + 240.0 * i, 240.0))
+		e.erase("variant")
+		e.hp_max = 999999.0
+		e.hp = 999999.0
+		e["dummy"] = 90 + i
+		e["home"] = Vector2(e.pos)
+		enemies.append(e)
+	var names := ["strike_scrap", "strike_eruption", "strike_shards", "strike_lightning", "strike_laser"]
+	for i in 5:
+		if _fx_tex.has(names[i]):
+			_fx_add(names[i], Vector2(80.0 + 160.0 * (i % 3), 420.0 + 130.0 * (i / 3)) + Vector2(80.0 if i >= 3 else 0.0, 0.0), STRIKE_R * 2.1, 40.0, 0.0, 1.35, Color.WHITE)
+	if not _bcards.has("coolant_vent"):
+		_bcards.append("coolant_vent")
