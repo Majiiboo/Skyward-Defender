@@ -14,6 +14,10 @@ var BASE_Y := 786.0
 const DOME_RX := 300.0
 const DOME_RY := 112.0
 const PILOT_HEIGHT := 60.0
+const P1_NAMES := ["fire_patch_0", "fire_patch_1", "fire_patch_2", "fire_patch_3", "bug_burning_0", "bug_burning_1", "bug_burning_2", "bug_burning_3",
+	"arc_bolts_0", "arc_bolts_1", "arc_bolts_2", "arc_bolts_3", "ice_patch", "bug_chilled", "bug_frozen", "burst_ring", "beam_flare", "fire_trail", "beam", "flak_wall"]
+var _p1 := {}          # name -> texture, only what has been delivered
+var _nova_k := 1.0     # how much wider the burst ring picture is than its ring
 const FX_NAMES := ["sentry_tracer", "spark", "lance_flare", "lance_beam", "storm_zap", "gravity_ring", "crush", "drone", "pop", "prism_beam", "prism_burst", "bolt", "impact", "nova", "bolt_rail", "bolt_spark", "bolt_heavy", "bolt_twin"]
 const SAVE := "user://skybound_save.json"
 
@@ -409,6 +413,14 @@ func _ready() -> void:
 			_tex["part_" + k] = load("res://parts/%s.png" % k)
 	for n in FX_NAMES:
 		_fx_tex[n] = load("res://fx/%s.png" % n)
+	# Luna s effects pack 1 (tools/cut_fx1.gd -> fx/pack1/): each picture replaces a code-drawn shape
+	# when it is there; the code shapes stay as the fallback
+	for n in P1_NAMES:
+		if ResourceLoader.exists("res://fx/pack1/%s.png" % n):
+			_p1[n] = load("res://fx/pack1/%s.png" % n)
+	if _p1.has("burst_ring"):   # her new ring is a true circle with nothing cut off; the ring is 0.57 of the picture
+		_fx_tex["nova"] = _p1["burst_ring"]
+		_nova_k = 1.75
 	# effects (shots, hits, glows) are drawn on their own layer with additive light
 	_fx = Node2D.new()
 	var fx_mat := CanvasItemMaterial.new()
@@ -3969,6 +3981,15 @@ func _draw_zaps() -> void:
 	_fx.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	for z in zaps:
 		var a: float = clampf(z.life / 0.22, 0.0, 1.0)
+		if _p1.has("arc_bolts_0"):   # Luna s lightning: one of four bolts, stretched from end to end
+			var zd: Vector2 = Vector2(z.b) - Vector2(z.a)
+			var zl: float = zd.length()
+			var zw: float = clampf(zl * 0.7, 30.0, 110.0)
+			var zt: Texture2D = _p1["arc_bolts_%d" % ((int(float(z.seed)) + int(time_alive * 16.0)) % 4)]
+			_fx.draw_set_transform(z.a, zd.angle() - PI * 0.5, Vector2.ONE)
+			_fx.draw_texture_rect(zt, Rect2(-zw * 0.5, 0.0, zw, zl), false, Color(z.get("col", Color(0.75, 0.9, 1.0)), a))
+			_fx.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+			continue
 		var pts := PackedVector2Array()
 		var n := 6
 		for k in n + 1:
@@ -4598,6 +4619,10 @@ func _draw_patches() -> void:
 	_fx.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	for p in _ice_patches:
 		var k := clampf(float(p.t) / 0.6, 0.0, 1.0) * clampf((float(p.max) - float(p.t)) / 0.25, 0.0, 1.0)
+		if _p1.has("ice_patch"):   # Luna s sheet of cracked ice (the sheet is 0.8 of her picture)
+			var pw: float = float(p.r) * 2.5
+			_fx.draw_texture_rect(_p1["ice_patch"], Rect2(Vector2(p.pos) - Vector2(pw, pw) * 0.5, Vector2(pw, pw)), false, Color(1, 1, 1, 0.6 * k))
+			continue
 		_fx.draw_circle(p.pos, float(p.r), Color(col, 0.13 * k))
 		_fx.draw_circle(p.pos, float(p.r) * 0.66, Color(col, 0.1 * k))
 		_fx.draw_arc(p.pos, float(p.r), 0.0, TAU, 40, Color(col.lerp(Color.WHITE, 0.5), 0.5 * k), 1.5, true)
@@ -4628,6 +4653,8 @@ func _draw_fx() -> void:
 		var k: float = 1.0 - f.life / f.max
 		var tex: Texture2D = _fx_tex[f.tex]
 		var w: float = float(f.size) * lerpf(1.0, float(f.grow), 1.0 - (1.0 - k) * (1.0 - k))
+		if String(f.tex) == "nova":
+			w *= _nova_k
 		var h: float = w * tex.get_height() / tex.get_width()
 		var col: Color = f.col
 		_fx.draw_set_transform(f.pos, f.rot, Vector2.ONE)
@@ -5402,7 +5429,14 @@ func _status_tint(e: Dictionary) -> Color:
 func _draw_status(e: Dictionary, size: float) -> void:
 	var frozen: bool = float(e.get("freeze_t", 0.0)) > 0.0
 	var slowed: bool = float(e.get("slow_t", 0.0)) > 0.0
-	if frozen or slowed:
+	if (frozen and _p1.has("bug_frozen")) or (slowed and not frozen and _p1.has("bug_chilled")):
+		# Luna s ice: a frost ring on a slowed bug, a block of ice round a frozen one
+		var it: Texture2D = _p1["bug_frozen"] if frozen else _p1["bug_chilled"]
+		var iw: float = size * (1.25 if frozen else 1.35)
+		draw_set_transform(e.pos, float(e.ph) * 7.0, Vector2.ONE)
+		draw_texture_rect(it, Rect2(-iw * 0.5, -iw * 0.5, iw, iw), false, Color(1, 1, 1, 0.8 if frozen else 0.75))
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	elif frozen or slowed:
 		# frost crystals round the body: a few while slowed, a full crust when frozen
 		var n: int = 8 if frozen else (2 + int(clampf(float(e.get("slow", 0.0)) / 0.15, 1.0, 3.0)))
 		var ph: float = float(e.ph) * 7.0
@@ -5420,7 +5454,9 @@ func _draw_status(e: Dictionary, size: float) -> void:
 			draw_circle(e.pos, size * 0.44, Color(0.72, 0.9, 1.0, 0.22))
 			draw_arc(e.pos, size * 0.44, 0.0, TAU, 28, Color(0.85, 0.96, 1.0, 0.55), 1.5, true)
 			draw_line(e.pos + Vector2(-size * 0.2, -size * 0.26), e.pos + Vector2(size * 0.04, -size * 0.34), Color(1, 1, 1, 0.7), 2.0, true)
-	if float(e.get("burn_t", 0.0)) > 0.0:
+	if float(e.get("burn_t", 0.0)) > 0.0 and _p1.has("bug_burning_0"):
+		_p1_frames("bug_burning", e.pos, size * 1.5, time_alive * 9.0 + float(e.ph), 0.95, float(e.ph) * 5.0)
+	elif float(e.get("burn_t", 0.0)) > 0.0:
 		# flames licking up off the bug: four tongues that flicker and sway
 		for i in 4:
 			var a: float = PI + float(i) * PI / 3.0 + 0.3 * sin(float(e.ph) + float(i))
@@ -5454,12 +5490,25 @@ func _update_fire_patches(delta: float) -> void:
 		live.append(fp)
 	_fire_patches = live
 
+# four painted frames of one fire (Luna pack 1), played in a loop, each fading into the next
+func _p1_frames(name: String, at: Vector2, w: float, clock: float, a: float, rot: float = 0.0) -> void:
+	var i: int = int(floor(clock)) % 4
+	var f: float = clock - floor(clock)
+	draw_set_transform(at, rot, Vector2.ONE)
+	var r := Rect2(-w * 0.5, -w * 0.5, w, w)
+	draw_texture_rect(_p1["%s_%d" % [name, i]], r, false, Color(1, 1, 1, a))
+	draw_texture_rect(_p1["%s_%d" % [name, (i + 1) % 4]], r, false, Color(1, 1, 1, a * f))
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
 func _draw_fire_patches() -> void:
 	for fp in _fire_patches:
 		var k: float = clampf(float(fp.life) / float(fp.max), 0.0, 1.0)
 		var a: float = minf(1.0, k * 3.0)
 		var c: Vector2 = fp.pos
 		var r: float = float(fp.r)
+		if _p1.has("fire_patch_0"):   # the fire is 0.8 of her frame
+			_p1_frames("fire_patch", c, r * 2.5, time_alive * 7.0 + float(fp.ph) * 4.0, a, float(fp.ph))
+			continue
 		draw_set_transform(c, 0.0, Vector2(1.0, 0.45))
 		draw_circle(Vector2.ZERO, r, Color(1.0, 0.35, 0.08, 0.16 * a))
 		draw_circle(Vector2.ZERO, r * 0.6, Color(1.0, 0.6, 0.15, 0.18 * a))
@@ -8786,3 +8835,25 @@ func _range_step(delta: float) -> void:
 		e.hp = float(e.hp) * 3.0   # tough enough that a chip s trick is seen landing
 		e.hp_max = e.hp
 		enemies.append(e)
+
+# capture hook: Luna s effects pack 1 all on screen at once (tools/dev/capture.gd CAP_CALL)
+func _dbg_fx1() -> void:
+	var kinds := ["drifter", "scout", "spitter", "drifter", "scout", "spitter"]
+	for i in 6:
+		_spawn(kinds[i], Vector2(70.0 + 68.0 * i, 250.0 + 40.0 * (i % 2)))
+		var e: Dictionary = enemies[enemies.size() - 1]
+		e.hp = 99999.0
+		e.hp_max = 99999.0
+		e.freeze_t = 99.0 if i < 2 else 0.0
+		if i == 2 or i == 3:
+			e.slow_t = 99.0
+			e.slow = 0.3
+		if i >= 4:
+			e.burn_t = 99.0
+			e.burn_dps = 0.0
+	_fire_patches.append({"pos": Vector2(120, 430), "life": 99.0, "max": 99.0, "r": 60.0, "ph": 1.0})
+	_fire_patches.append({"pos": Vector2(215, 440), "life": 99.0, "max": 99.0, "r": 44.0, "ph": 2.2})
+	_ice_patches.append({"pos": Vector2(360, 430), "r": 95.0, "t": 50.0, "max": 99.0, "burn": false})
+	zaps.append({"a": Vector2(90, 520), "b": Vector2(240, 560), "life": 9.0, "seed": 3.0})
+	zaps.append({"a": Vector2(240, 560), "b": Vector2(400, 520), "life": 9.0, "seed": 8.0, "col": Color(0.4, 1.0, 0.5)})
+	_fx_add("nova", Vector2(240, 640), 150.0, 6.0, 0.0, 1.2, Color(0.31, 0.88, 1.0))
