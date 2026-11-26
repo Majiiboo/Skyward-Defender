@@ -18,6 +18,7 @@ func _initialize() -> void:
 	_check_energy()
 	_check_gear()
 	_check_attend()
+	_check_monthly()
 	_check_promotion()
 	_check_repeat()
 	_check_cards()
@@ -1623,3 +1624,31 @@ func _check_stage_intel() -> void:
 	for k in StageIntel.ANSWERS:
 		for id in StageIntel.ANSWERS[k]:
 			_expect(Base.BUILDINGS.has(id), "answer %s to %s is a building" % [id, k])
+
+# the 30-day track (Monthly, 2026-11-25): a daily gift is a day; 7 / 14 / 21 / 30 leave a prize
+func _check_monthly() -> void:
+	var d := {"coins": 0, "crystals": 0}
+	for i in 30:
+		d["attend"] = {"day": (i % 7) + 1, "last": Progress.today() - 1}
+		Progress.claim_attend(d)
+	var st := Monthly.state(d)
+	_expect(int(st.n) == 30 and st.owed == [7, 14, 21, 30], "thirty gifts leave four prizes waiting")
+	_expect(Monthly.claim(d, 7).has("text") and int(Materials.read(d).get("key_e", 0)) == 3, "day 7 pays keys")
+	_expect(Monthly.claim(d, 7).has("why"), "a prize pays once")
+	_expect(Monthly.claim(d, 14).has("why"), "day 14 wants a choice")
+	var chip := String(Monthly.options(d, 14)[0].id)
+	_expect(Monthly.claim(d, 14, chip).has("text") and Chips.read(d).owned.has(chip), "day 14 gives the chosen chip")
+	_expect(Monthly.claim(d, 21).has("chest"), "day 21 opens a Legendary chest")
+	var hid := String(Monthly.options(d, 30)[0].id)
+	_expect(hid != Heroes.DEFAULT and Monthly.claim(d, 30, hid).has("text") and Heroes.read(d).owned.has(hid), "day 30 gives the chosen hero")
+	_expect(not Monthly.waiting(d), "nothing left waiting")
+	var h := Heroes.read(d)
+	for id in Heroes.ROSTER:
+		if not h.owned.has(id):
+			h.owned.append(id)
+	d["hero"] = Heroes.write(h)
+	d["month"] = {"n": 30, "owed": [30]}
+	_expect(Monthly.options(d, 30).size() == Heroes.ROSTER.size() and Monthly.claim(d, 30, "frost").has("text") and Heroes.shards(Heroes.read(d), "frost") >= Monthly.HERO_SHARDS, "all heroes owned: day 30 pays shards")
+	d["attend"] = {"day": 1, "last": Progress.today() - 1}
+	Progress.claim_attend(d)
+	_expect(int(Monthly.state(d).n) == 1, "after day 30 the track starts over")

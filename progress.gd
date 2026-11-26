@@ -324,6 +324,7 @@ static func claim_attend(d: Dictionary) -> Dictionary:
 	var reward: Dictionary = ATTEND[int(st.next) - 1]
 	grant(d, reward)
 	d["attend"] = {"day": (int(st.next) % ATTEND.size()) + 1, "last": today()}
+	Monthly.note_claim(d)   # a day on the 30-day track
 	return reward
 
 # ------------------------------------------------------------------ attention (red dots)
@@ -364,7 +365,7 @@ static func attention(d: Dictionary) -> Dictionary:
 	if not Unlocks.open(d, "repeat"):
 		q[3] = false
 	q.append(Codex.claimable(d))   # the Collection tab: a category reward is waiting
-	return {"quests": q[0] or q[1] or q[2] or q[3] or q[4], "quests_tabs": q, "store": bool(attend(d).claimable) or Spin.free_ready(d) or bool(d.get("stage_offer_dot", false)),
+	return {"quests": q[0] or q[1] or q[2] or q[3] or q[4], "quests_tabs": q, "store": bool(attend(d).claimable) or Monthly.waiting(d) or Spin.free_ready(d) or bool(d.get("stage_offer_dot", false)),
 		"gear": parts_merge or Arsenal.ready(d, Arsenal.raw_selected(d)) or Talents.affordable(d) or Research.ready(d), "gear_ws": [parts_merge, gear_merge], "patrol": patrol}   # a talent node ready to buy (dev197)
 
 # anything waiting to be claimed (for a red dot on Home)

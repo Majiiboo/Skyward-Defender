@@ -169,6 +169,8 @@ static func chest_open_in(save: Dictionary, tier: String, how: String, rng: Rand
 		if not c.free or free_left_s(save, "chest_" + tier, DAY_S) > 0:
 			return {"why": "The free open is not ready"}
 		_mark_free(save, "chest_" + tier)
+	elif how == "gift":   # a prize (Monthly day 21): nothing to pay
+		pass
 	elif how == "key":
 		if String(c.key) == "" or int(Materials.read(save).get(c.key, 0)) <= 0:
 			return {"why": "No %s" % Materials.name_of(String(c.key))}
@@ -550,8 +552,130 @@ func _gift_strip() -> void:
 			cell.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		cells.add_child(cell)
 	v.add_child(cells)
+	_month_row(v)
 	p.add_child(v)
 	_page.add_child(p)
+
+# THE 30-DAY TRACK (Monthly): a thin bar of the days claimed and the four prizes; a waiting prize is
+# gold and pulses, a taken one is ticked, the rest are dim with their day.
+func _month_row(v: VBoxContainer) -> void:
+	var ms := Monthly.state(d)
+	var n: int = int(ms.n)
+	var line := HBoxContainer.new()
+	var lt := UIKit.label("30-day track", 12, UIKit.SOFT)
+	lt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	line.add_child(lt)
+	line.add_child(UIKit.label("Day %d of %d" % [n, Monthly.DAYS], 12, UIKit.SOFT))
+	v.add_child(line)
+	var bar := Control.new()
+	bar.custom_minimum_size = Vector2(0, 6)
+	var share := float(n) / Monthly.DAYS
+	bar.draw.connect(func():
+		bar.draw_style_box(UIKit.pill(Color(1, 1, 1, 0.08), 3, Vector2.ZERO), Rect2(Vector2.ZERO, bar.size))
+		if share > 0.0:
+			bar.draw_style_box(UIKit.pill(UIKit.GOLD, 3, Vector2.ZERO), Rect2(0, 0, maxf(bar.size.x * share, 6.0), bar.size.y)))
+	v.add_child(bar)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
+	for mark in Monthly.MARKS:
+		var owed: bool = ms.owed.has(mark)
+		var done: bool = n >= mark and not owed
+		var b := Button.new()
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.custom_minimum_size = Vector2(0, 50)
+		var hero_day: bool = mark == Monthly.DAYS
+		var fill: Color = UIKit.GOLD if owed else (Color(0.11, 0.086, 0.25) if hero_day else Color(0.075, 0.122, 0.208))
+		var bs := UIKit.box(fill, Color(0.63, 0.48, 1.0) if hero_day and not owed else Color(0, 0, 0, 0), 12, 1 if hero_day and not owed else 0)
+		for st in ["normal", "hover", "pressed", "disabled"]:
+			b.add_theme_stylebox_override(st, bs)
+		b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+		var bv := VBoxContainer.new()
+		bv.set_anchors_preset(Control.PRESET_FULL_RECT)
+		bv.alignment = BoxContainer.ALIGNMENT_CENTER
+		bv.add_theme_constant_override("separation", 0)
+		bv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var ink: Color = UIKit.GOLD_INK if owed else UIKit.TEXT
+		bv.add_child(UIKit.title("✓" if done else ("CLAIM" if owed else "Day %d" % mark), 13, Color(0.44, 0.94, 0.72) if done else ink, HORIZONTAL_ALIGNMENT_CENTER))
+		var nm := UIKit.label(String(Monthly.NAMES[mark]), 10, UIKit.GOLD_INK if owed else UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
+		UIKit.fit(nm)
+		bv.add_child(nm)
+		b.add_child(bv)
+		if done:
+			b.modulate.a = 0.55
+		if owed:
+			var mk: int = mark
+			b.pressed.connect(func(): _month_claim(mk))
+			UIKit.press_fx(b)
+			b.pivot_offset = Vector2(50, 25)
+			var tw := b.create_tween().set_loops()
+			tw.tween_property(b, "scale", Vector2(1.05, 1.05), 0.8).set_trans(Tween.TRANS_SINE)
+			tw.tween_property(b, "scale", Vector2.ONE, 0.8).set_trans(Tween.TRANS_SINE)
+		else:
+			b.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_child(b)
+	v.add_child(row)
+
+func _month_claim(mark: int, pick: String = "") -> void:
+	d = Progress.read()
+	var opts := Monthly.options(d, mark)
+	if pick == "" and not opts.is_empty():
+		_month_pick(mark, opts)
+		return
+	var got := Monthly.claim(d, mark, pick)
+	if got.has("why"):
+		_toast(String(got.why))
+		return
+	Progress.write(d)
+	Sfx.play("claim")
+	if got.has("chest"):
+		_chest_fx(got.chest, "l")
+	else:
+		_toast("+ " + String(got.text))
+	_fill()
+
+# choose one: the Epic chip of day 14, the hero of day 30
+func _month_pick(mark: int, opts: Array) -> void:
+	var layer := Control.new()
+	layer.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(layer)
+	var dim := Button.new()
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	var ds := StyleBoxFlat.new()
+	ds.bg_color = Color(0.01, 0.024, 0.055, 0.62)
+	for st in ["normal", "hover", "pressed", "focus"]:
+		dim.add_theme_stylebox_override(st, ds)
+	dim.pressed.connect(func(): UIKit.close_sheet(layer))
+	layer.add_child(dim)
+	var cc := CenterContainer.new()
+	cc.set_anchors_preset(Control.PRESET_FULL_RECT)
+	cc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(cc)
+	var box := UIKit.popup_panel()
+	box.custom_minimum_size = Vector2(340, 0)
+	cc.add_child(box)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 8)
+	box.add_child(v)
+	v.add_child(UIKit.popup_title("Day %d  ·  choose one" % mark))
+	for o in opts:
+		var b := UIKit.ghost_button("", 13)
+		b.custom_minimum_size = Vector2(0, 52)
+		var bv := VBoxContainer.new()
+		bv.set_anchors_preset(Control.PRESET_FULL_RECT)
+		bv.alignment = BoxContainer.ALIGNMENT_CENTER
+		bv.add_theme_constant_override("separation", 0)
+		bv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		bv.add_child(UIKit.title(String(o.name), 15, UIKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER))
+		var tl := UIKit.label(String(o.text), 11, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
+		UIKit.fit(tl)
+		bv.add_child(tl)
+		b.add_child(bv)
+		var oid := String(o.id)
+		b.pressed.connect(func():
+			UIKit.close_sheet(layer)
+			_month_claim(mark, oid))
+		v.add_child(b)
+	UIKit.pop_in(box)
 
 # a big square: the button, a chest picture that floats, keys held, the pity bar, the state
 func _square() -> Button:
@@ -1905,3 +2029,6 @@ func _fill_event() -> void:
 			_fill())
 		g.add_child(sq)
 		i += 1
+
+func _dbg_month_pick() -> void:
+	_month_claim(14)
