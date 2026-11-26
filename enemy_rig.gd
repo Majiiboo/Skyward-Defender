@@ -241,16 +241,18 @@ const MACHINES := {
 	# matt black joints, one red eye. MACHINES, so nothing beats: the Probe's wings are held swept like a
 	# jet's ("fins" = their joints), banking with its turns and folding back when it darts; the Bulwark's
 	# armour plates ("plates") slide apart and close; the Gunner's power cell ("pod") lights before it
-	# fires; the Lancet's jet starts at its tail ("flame"). The Overseer and the Sentinel are drawn from
-	# their whole pictures (their body / arm / ring renders could not be used, see cut_sentinel.gd):
-	# "hold" = the bay in the nose / the dome, where the open picture is laid over.
+	# fires; the Lancet's jet starts at its tail ("flame"). The Overseer's two forearms swing from their
+	# elbows ("arms" = the elbows; the upper tubes are on its body); the Sentinel's ring of plates turns
+	# on its track ("ring" = its centre) and its two shields swing from the hinges under its shoulders
+	# ("arms" = the hinges, "shoulders" = the fixed blocks). "hold" = the bay in the nose / the dome, where the open picture is laid over. Both body
+	# pictures are cut on the whole picture's box (see cut_sentinel.gd), so "whole" is their size too.
 	"probe":    {"dir": "sentinel", "whole": Vector2(256, 211), "fins": [Vector2(0.311, 0.471), Vector2(0.689, 0.471)], "muzzle": Vector2(0.5, 0.95)},
 	"bulwark":  {"dir": "sentinel", "whole": Vector2(250, 256), "plates": [Vector2(0.266, 0.431), Vector2(0.739, 0.431)]},
 	"gunner":   {"dir": "sentinel", "whole": Vector2(156, 256), "pod": Vector2(0.498, 0.149), "muzzle": Vector2(0.5, 0.98)},
 	"lancet":   {"dir": "sentinel", "whole": Vector2(75, 256), "flame": Vector2(0.5, 0.25)},
 	"nanite":   {"dir": "sentinel", "whole": Vector2(117, 128)},
-	"overseer": {"dir": "sentinel", "whole": Vector2(359, 400), "hold": Vector2(0.501, 0.874), "muzzle": Vector2(0.5, 0.97)},
-	"prime":    {"dir": "sentinel", "whole": Vector2(471, 480), "hold": Vector2(0.501, 0.5), "muzzle": Vector2(0.5, 0.9)},
+	"overseer": {"dir": "sentinel", "whole": Vector2(359, 400), "arms": [Vector2(0.201, 0.854), Vector2(0.799, 0.854)], "hold": Vector2(0.501, 0.874), "muzzle": Vector2(0.5, 0.97)},
+	"prime":    {"dir": "sentinel", "whole": Vector2(471, 480), "arms": [Vector2(0.072, 0.595), Vector2(0.929, 0.595)], "shoulders": [Vector2(0.103, 0.515), Vector2(0.897, 0.510)], "ring": Vector2(0.501, 0.433), "hold": Vector2(0.501, 0.5), "muzzle": Vector2(0.5, 0.9)},
 }
 static var _mex := {}
 
@@ -315,6 +317,8 @@ static func draw_machine(c: CanvasItem, kind: String, pos: Vector2, size: float,
 	var pre := Transform2D.IDENTITY
 	if stretch > 0.001:
 		pre = Transform2D(0.0, pos) * Transform2D(stretch_ang, Vector2.ZERO) * Transform2D(0.0, Vector2(1.0 + stretch, 1.0 - stretch * 0.5), 0.0, Vector2.ZERO) * Transform2D(-stretch_ang, Vector2.ZERO) * Transform2D(0.0, -pos)
+	if kind == "overseer" and _mhas("overseer_body"):   # the great disc sways a touch as it floats (a machine: slow and even)
+		tilt += sin(t * 0.9 + phase) * 0.02
 	var at := func(a: Vector2) -> Vector2:
 		return pos + ((a - Vector2(0.5, 0.5)) * wsz).rotated(tilt)
 	if not _mhas(kind + "_body"):
@@ -468,10 +472,47 @@ static func draw_machine(c: CanvasItem, kind: String, pos: Vector2, size: float,
 				var swing: float = sin(t * 1.3 + phase + float(i) * 1.7) * 0.18 + (0.35 if lay > 1.8 else 0.0) * (1.0 if i == 0 else -1.0)
 				_draw_tex(c, tx, at.call(a), s, tilt + (-0.35 if i == 0 else 0.35) + swing, Vector2(0.5, 0.06), false, alpha, pre, bright)
 				i += 1
+		"prime":
+			# the Sentinel's two shields hang from the black hinges under its shoulder blocks ("arms" = the
+			# hinges' axles). A machine: they swing a little, out and in together, slow and even, and part
+			# while the dome is open. The shoulder blocks themselves are fixed (drawn over the body, below).
+			var popen: float = smoothstep(3.0, 2.4, lay) * smoothstep(0.0, 0.4, lay) if lay > 0.0 else 0.0
+			var pi2 := 0
+			for a in spec.arms:
+				var ptx: Texture2D = _m("prime_shield_l" if pi2 == 0 else "prime_shield_r")
+				var psw: float = sin(t * 0.8 + phase + float(pi2) * PI) * 0.06 + 0.2 * popen * (1.0 if pi2 == 0 else -1.0)
+				_draw_tex(c, ptx, at.call(a), s, tilt + psw, Vector2(0.449 if pi2 == 0 else 0.551, 0.071), false, alpha, pre, bright)
+				pi2 += 1
 	# the body
 	_draw_tex(c, _m(kind + "_body"), pos, s, tilt, Vector2(0.5, 0.5), false, alpha, pre, bright)
 	# pieces IN FRONT of the body
 	match kind:
+		"overseer", "prime":
+			var zopen: float = smoothstep(3.0, 2.4, lay) * smoothstep(0.0, 0.4, lay) if lay > 0.0 else 0.0
+			if kind == "overseer":
+				# its two forearms swing from the elbows (the upper tubes are part of the body), out and
+				# in together, slow and even; they part while the bay is open
+				var oi := 0
+				for a in spec.arms:
+					var otx: Texture2D = _m("overseer_arm_l" if oi == 0 else "overseer_arm_r")
+					var osw: float = sin(t * 0.9 + phase + float(oi) * PI) * 0.09 + 0.16 * zopen * (1.0 if oi == 0 else -1.0)
+					_draw_tex(c, otx, at.call(a), s, tilt + osw, Vector2(0.138 if oi == 0 else 0.847, 0.058), false, alpha, pre, bright)
+					oi += 1
+			else:
+				# the shoulders (the lower half of each wing, the block under it and the hull corner beside
+				# it): Luna's body picture has a square cut out there, her arm pictures hold what belongs in it
+				_draw_tex(c, _m("prime_shoulder_l"), at.call(spec.shoulders[0]), s, tilt, Vector2(0.5, 0.5), false, alpha, pre, bright)
+				_draw_tex(c, _m("prime_shoulder_r"), at.call(spec.shoulders[1]), s, tilt, Vector2(0.5, 0.5), false, alpha, pre, bright)
+				# the ring of plates turns slowly on its charcoal track, like a wheel
+				_draw_tex(c, _m("prime_ring"), at.call(spec.ring), s, tilt + t * 0.25 + phase, Vector2(0.5, 0.5), false, alpha, pre, bright)
+			# the bay in the Overseer's nose / the Sentinel's dome opens while it lets its brood out
+			# (lay > 0): Luna's open picture fades in over the closed one, lit hard red inside
+			var zname: String = "overseer_bay_open" if kind == "overseer" else "prime_core_open"
+			if zopen > 0.0 and _mhas(zname):
+				var z_at: Vector2 = at.call(spec.hold)
+				_draw_tex(c, _m(zname), z_at, s, tilt, Vector2(0.5, 0.5), false, alpha * zopen, pre, 1.0)
+				if zopen > 0.5:
+					c.draw_circle(z_at, (30.0 if kind == "prime" else 12.0) * s * (1.0 + 0.2 * sin(t * 9.0)), Color(1.0, 0.16, 0.24, 0.2 * zopen * alpha))
 		"geode":
 			# the two shell halves lie over the crystal heart and breathe apart, showing it glow between them
 			var ggap: float = (0.5 + 0.5 * sin(t * 2.0 + phase)) * 0.035
