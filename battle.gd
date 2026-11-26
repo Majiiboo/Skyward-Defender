@@ -1910,6 +1910,9 @@ func _update_bullets(delta: float) -> void:
 					r_c.sort_custom(func(x, y): return Vector2(x.pos).distance_to(e.pos) < Vector2(y.pos).distance_to(e.pos))
 					# Prism Shot (evolution): the first bounce splits to TWO bugs at a quarter strength each (was half); a split bounces on once at most
 					var r_n: int = mini(r_c.size(), 2 if _prism and not b.get("split", false) else 1)
+					if r_n == 0 and _prism and _is_boss(e) and float(e.hp) > 0.0 and not b.get("split", false):   # Prism Shot against a boss alone: the shot splits inside it
+						_hevo_hurt(e, float(b.dmg) * _rico_keep * BOSS_PRISM * _evo_k("prism_shot"), "prism_shot")
+						zaps.append({"a": Vector2(b.pos), "b": Vector2(e.pos) + Vector2(rng.randf_range(-0.5, 0.5), rng.randf_range(-0.5, 0.2)) * float(e.r), "life": 0.1, "seed": rng.randf() * 100.0})
 					for r_i in r_n:
 						var r_best = r_c[r_i]
 						var rb: Dictionary = b.duplicate(true)
@@ -3811,6 +3814,9 @@ func _bastion_blast() -> void:
 var _drone_p := Vector2.ZERO        # where the drone is now
 var _drone_v := Vector2.ZERO        # and how fast it is going
 var _drone_bank := 0.0              # lean from its sideways speed
+# HELPERS STAY SMALL (Rudy 2026-11-26): the drone must read as an extension of the hero, not a bulky
+# thing on his side that overshadows him. One dial for the drone s whole picture; it also flies closer in.
+const DRONE_SCALE := 0.7
 const DRONE_K := 60.0               # spring stiffness
 const DRONE_DAMP := 10.0            # damping (a little under critical: a small overshoot)
 
@@ -3818,7 +3824,7 @@ func _drone_pos() -> Vector2:
 	return _drone_p
 
 func _drone_target() -> Vector2:
-	return soldier_pos + Vector2(-54.0, 6.0 + sin(time_alive * 3.0) * 4.0)
+	return soldier_pos + Vector2(-42.0, 12.0 + sin(time_alive * 3.0) * 3.0)
 
 func _update_drone(delta: float) -> void:
 	_drone_flash = maxf(_drone_flash - delta, 0.0)
@@ -3917,9 +3923,9 @@ func _draw_drone() -> void:
 	var rot := _drone_aim + PI / 2.0   # the painted drones face up
 	var pt: Texture2D = _tex["pod_" + DroneData.pod_art(String(_drone.pod))]
 	var bt: Texture2D = _tex["body_" + String(_drone.body)]
-	var bw := 46.0
+	var bw := 46.0 * DRONE_SCALE
 	var bh: float = bw * bt.get_height() / bt.get_width()
-	var pw := 18.0
+	var pw := 18.0 * DRONE_SCALE
 	var ph: float = pw * pt.get_height() / pt.get_width()
 	var sq := Vector2(1.0 - absf(_drone_bank) * 0.25, 1.0)
 	var hull_key := "hull_" + String(_drone.body)
@@ -3928,12 +3934,12 @@ func _draw_drone() -> void:
 		# hull's bank a beat late (follow-through) and their props spin.
 		var look: Dictionary = DRONE_PARTS[_drone.body]
 		var ht: Texture2D = _tex[hull_key]
-		var hw: float = float(look.hull_w)
+		var hw: float = float(look.hull_w) * DRONE_SCALE
 		var hh: float = hw * ht.get_height() / ht.get_width()
 		var base := Transform2D(rot + _drone_bank, sq, 0.0, p)
 		for side in [-1.0, 1.0]:
 			var tt: Texture2D = _tex["thruster_%s_%s" % ["l" if side < 0.0 else "r", String(_drone.body)]]
-			var th: float = float(look.thr_h)
+			var th: float = float(look.thr_h) * DRONE_SCALE
 			var tw: float = th * tt.get_width() / tt.get_height()
 			var at := Vector2(side * (hw * 0.5 + tw * float(look.thr_out)), float(look.thr_y) * hh)
 			# lagging tilt, plus a spin for the ring props (the picture turns round its centre)
@@ -3979,7 +3985,7 @@ func _draw_drone_light() -> void:
 	if _drone_on and _tex.has("glow_" + String(_drone.body)) and _tex.has("hull_" + String(_drone.body)):
 		var gt: Texture2D = _tex["glow_" + String(_drone.body)]
 		var ht2: Texture2D = _tex["hull_" + String(_drone.body)]
-		var k: float = float(DRONE_PARTS[_drone.body].hull_w) / ht2.get_width()
+		var k: float = float(DRONE_PARTS[_drone.body].hull_w) * DRONE_SCALE / ht2.get_width()
 		var gs := gt.get_size() * k
 		var ga: float = 0.55 + 0.25 * sin(time_alive * 3.0) + 0.6 * _drone_flash / 0.12
 		_fx.draw_set_transform(_drone_pos(), _drone_aim + PI / 2.0 + _drone_bank, Vector2(1.0 - absf(_drone_bank) * 0.25, 1.0))
@@ -6111,6 +6117,17 @@ const FLAK_EVERY := 4             # ...every Nth volley (the rhythm of a Split S
 const WM_DRONE := 1.6             # Guardian Wing: the drone s damage
 const WM_SHOT := 0.96             # a wingman s shot, as a share of one of the hero s (the drone s bonuses are applied once, on the hit; it was 0.6 with those bonuses applied twice)
 const WM_MEND := 0.005            # the share of the shield it mends a second (was 0.01)
+# AGAINST A BOSS (Rudy 2026-11-26: "can we make it so each does something against a boss"). Six evolutions
+# lived off a crowd (bounces, bursts on a kill, arcs to neighbours) and did nothing to a boss alone, which
+# since the long boss fights is a big part of a stage. Each now has a boss half; the dials, in hero shots:
+const BOSS_BEAM := 1.8            # Railshot: the beam bores into a boss this much harder
+const BOSS_ROD := 3.0             # Thunder Lance: a rod in a boss discharges INTO it, this x its arc, every ROD_EVERY
+const BOSS_WING := 1.5            # Guardian Wing: the wingmen s shots at a boss
+const BOSS_CLUSTER_EVERY := 6     # Cluster Storm: every Nth hero hit on a boss chips a burst out of it:
+const BOSS_CLUSTER := 1.5         #   this much to the boss, and four shards fly off after its brood
+const BOSS_PRISM := 0.5           # Prism Shot: with nothing to bounce to, the shot splits INSIDE the boss (this x the bounce)
+const BOSS_HUNTER := 1.0          # Hunter Swarm already drills a boss well (REVIEW-evolutions.md): left as it is
+var _boss_hits := 0
 const CLUSTER_DMG := 0.85         # Cluster Storm: a homing shard s hit, as a share of a plain shard s (they nearly always land; was 1.0; 0.7 broke the chain of bursts at stage 30)
 const SIG_DMG := 1.25             # a signature: the hero s damage
 const WAKE_OD := 1.5              # Afterburner: the seconds it adds to an Overdrive (the number itself is in _kill)
@@ -6235,7 +6252,7 @@ func _hevo_tick2(delta: float) -> void:
 				var bx: float = _muzzle_world().x
 				for e in enemies:
 					if float(e.hp) > 0.0 and _can_hurt(e) and float(e.pos.y) < soldier_pos.y and absf(float(e.pos.x) - bx) < BEAM_W + float(e.r):
-						_hevo_hurt(e, _hevo_shot() * 0.8 * _evo_k("railstorm"), "railstorm")
+						_hevo_hurt(e, _hevo_shot() * 0.8 * _evo_k("railstorm") * (BOSS_BEAM if _is_boss(e) else 1.0), "railstorm")
 		elif busy:
 			_beam_cd -= delta
 			if _beam_cd <= 0.0:
@@ -6384,6 +6401,19 @@ func _hevo_hit(b: Dictionary, e: Dictionary) -> void:
 			_rod_cd = 0.7
 			_fx_add("nova", Vector2(e.pos), 30.0, 0.22, 0.0, 1.6, Color(1.0, 0.85, 0.4))
 			Sfx.play("spit", 1.8)
+	if _cluster and _is_boss(e) and float(e.hp) > 0.0 and not b.get("shrap", false):   # Cluster Storm against a boss
+		_boss_hits += 1
+		if _boss_hits >= BOSS_CLUSTER_EVERY:
+			_boss_hits = 0
+			_hevo_hurt(e, _hevo_shot() * BOSS_CLUSTER * _evo_k("cluster_storm"), "cluster_storm")
+			_fx_add("nova", Vector2(b.pos), 40.0, 0.25, 0.0, 1.5, Color(1.0, 0.8, 0.35, 0.8))
+			var c_turn: float = rng.randf() * TAU
+			for ci in 4:
+				if _shard_q.size() >= 40:
+					break
+				_shard_q.append({"pos": Vector2(b.pos), "vel": Vector2.RIGHT.rotated(c_turn + TAU * ci / 4.0) * 440.0, "dmg": _hevo_shot() * maxf(_shrap_dmg, 0.35) * CLUSTER_DMG * _evo_k("cluster_storm"), "r": 9.0, "tid": -2, "col": "gold",
+					"big": false, "pierce": false, "hits": [e.id], "spark": 0, "pierce_left": 0, "frost": false, "rail": false, "lucky": false, "shape": "pellet", "sn": ci,
+					"born": time_alive, "lane": 70 + ci, "ttl": 0.75, "weld": 0, "shrap": true, "seek": 7.0, "evo": "cluster_storm"})
 	if b.get("hunter", false) and float(e.hp) > 0.0 and _leeches.size() < 8:
 		_leeches.append({"eid": int(e.id), "life": LEECH_T, "k": 0.0, "ph": rng.randf() * TAU})
 
@@ -6399,6 +6429,9 @@ func _hevo_tick(delta: float) -> void:
 				continue
 			e.rod_k = 0.0
 			var d: float = _hevo_shot() * 0.3
+			if _is_boss(e) and float(e.hp) > 0.0 and _can_hurt(e):   # a rod in a boss grounds itself in the boss
+				_hevo_hurt(e, d * BOSS_ROD, "thunder_lance")
+				zaps.append({"a": Vector2(e.pos) + Vector2(0.0, -float(e.r) - 12.0), "b": Vector2(e.pos) + Vector2(rng.randf_range(-0.5, 0.5), rng.randf_range(-0.2, 0.5)) * float(e.r), "life": 0.16, "seed": rng.randf() * 100.0})
 			for o in enemies:
 				if o.id != e.id and float(o.hp) > 0.0 and _can_hurt(o) and Vector2(o.pos).distance_to(e.pos) < ROD_R:
 					_count_dmg("thunder_lance", d, o)
@@ -6451,8 +6484,8 @@ func _hevo_tick(delta: float) -> void:
 # shoot the nearest bug.
 const FAN_CD := 6.0
 const FAN_N := 11
-const WM_OFF := 46.0
-const WM_W := 32.0
+const WM_OFF := 40.0
+const WM_W := 24.0
 var _storm := false
 var _fan_cd := 3.0
 var _fan_left := 0
@@ -6511,7 +6544,7 @@ func _hevo_tick3(delta: float) -> void:
 				continue
 			_wm_t[i] = 0.7
 			_wm_flash[i] = 0.1
-			_bc_shot(Vector2(_wm_p[i]) + Vector2(0.0, -10.0), best, _hevo_shot() * WM_SHOT * _evo_k("guardian_wing"), true, false)
+			_bc_shot(Vector2(_wm_p[i]) + Vector2(0.0, -10.0), best, _hevo_shot() * WM_SHOT * _evo_k("guardian_wing") * (BOSS_WING if _is_boss(best) else 1.0), true, false)
 			_shard_q[-1]["evo"] = "guardian_wing"
 
 func _hevo_draw3() -> void:
@@ -7287,7 +7320,7 @@ func _update_support(delta: float) -> void:
 	if _sup == "":
 		return
 	_sup_flash = maxf(_sup_flash - delta * 2.5, 0.0)
-	var tgt := soldier_pos + Vector2(54.0, 2.0 + sin(time_alive * 3.0 + 1.6) * 4.0)
+	var tgt := soldier_pos + Vector2(42.0, 12.0 + sin(time_alive * 3.0 + 1.6) * 3.0)
 	_sup_p = tgt if _sup_p == Vector2.ZERO else _sup_p.lerp(tgt, minf(1.0, delta * 7.0))
 	match _sup:
 		"shield":
@@ -7318,7 +7351,7 @@ func _draw_support() -> void:
 		return
 	var tx: Texture2D = _tex["sup"]
 	var col: Color = DroneData.SUPPORT[_sup].col
-	var s := 38.0
+	var s := 26.0
 	var h: float = s * tx.get_height() / tx.get_width()
 	draw_set_transform(_sup_p, sin(time_alive * 1.3) * 0.08, Vector2.ONE)
 	draw_texture_rect(tx, Rect2(-s * 0.5, -h * 0.5, s, h), false)
