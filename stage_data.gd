@@ -20,7 +20,7 @@ const AREAS := [
 		"brief": "Frozen seas and crystal spires. Beautiful, and full of things that want you gone."},
 	{"name": "Plasma Storm", "boss": "Stormheart",
 		"brief": "A gas giant wrapped in lightning. The storm charges them up: stay sharp."},
-	{"name": "Sentinel World", "boss": "Hive Mother",
+	{"name": "Sentinel World", "boss": "Sentinel",
 		"brief": "A dead machine planet. Something here is still awake, and it has been waiting for us."},
 ]
 
@@ -224,7 +224,34 @@ const ENEMIES := {
 		"xp_tier": 3, "coins": 52, "traits": ["boss", "armoured"], "lay_every": 6.0, "base_dmg": 0.0, "launch_every": 6.5,
 		"spawns": "mote", "launches": "flash",
 		"intro": "Its cage opens to let Spark Motes out. Hit it while it is open: it is weak then!"},
+	# THE SENTINEL WORLD FAMILY (Luna, 2026-11-26): white armour, matt black joints, one red eye, planet 6
+	# (the last). Each takes a role the game already knows (EnemyRig.MACHINES draws them from enemies/sentinel/).
+	"probe":   {"tex": "", "family": "sentinel", "name": "Probe", "size": 42.0, "hp": 1.9, "speed": 78.0, "move": "flit",
+		"xp_tier": 0, "coins": 1, "traits": ["swarm", "fast"], "base_dmg": 10.0,
+		"intro": "A small white pod on two swept wings. Fast, weak and many: keep firing!"},
+	"bulwark": {"tex": "", "family": "sentinel", "name": "Bulwark", "size": 54.0, "hp": 7.4, "speed": 34.0, "move": "scurve",
+		"xp_tier": 0, "coins": 2, "traits": ["armoured"], "base_dmg": 15.0, "spores": 3, "spawns_on_death": "nanite",
+		"intro": "A slow slab of white armour. Bursts into three Nanites when it dies: shoot those too!"},
+	"gunner":  {"tex": "", "family": "sentinel", "name": "Gunner", "size": 48.0, "hp": 4.8, "speed": 40.0, "move": "hover",
+		"xp_tier": 0, "coins": 2, "traits": ["shooter"], "fire_every": 3.5, "base_dmg": 14.0, "shot": "laser",
+		"intro": "A floating gun. The cell on its back lights up red before it fires: move!"},
+	"lancet":  {"tex": "", "family": "sentinel", "name": "Lancet", "size": 52.0, "hp": 3.6, "speed": 62.0, "move": "dive",
+		"xp_tier": 1, "coins": 2, "traits": ["fast"], "base_dmg": 16.0, "dive_mult": 2.8,
+		"intro": "A white needle with a red tip. Locks on, then dives at your base. Shoot it first!"},
+	"nanite":  {"tex": "", "family": "sentinel", "name": "Nanite", "size": 24.0, "hp": 1.4, "speed": 40.0, "move": "spore",
+		"xp_tier": -1, "coins": 0, "traits": ["swarm"], "base_dmg": 5.0, "intro": ""},
+	# the mini-boss: a great white disc with one eye; the bay in its nose opens to let Nanites out
+	"overseer": {"tex": "", "family": "sentinel", "name": "Overseer", "size": 106.0, "hp": 70.0, "speed": 24.0, "move": "boss",
+		"xp_tier": 2, "coins": 32, "traits": ["boss", "armoured"], "lay_every": 5.5, "base_dmg": 0.0, "launch_every": 8.0,
+		"spawns": "nanite", "launches": "lancet",
+		"intro": "The bay in its nose opens to let Nanites out. Hit it while it is open: it is weak then!"},
+	# the LAST boss: the machine mind itself; its dome opens on the red core to let Probes out; angry, it sends Lancets
+	"prime":   {"tex": "", "family": "sentinel", "name": "Sentinel", "size": 130.0, "hp": 84.0, "speed": 22.0, "move": "boss",
+		"xp_tier": 3, "coins": 56, "traits": ["boss", "armoured"], "lay_every": 6.0, "base_dmg": 0.0, "launch_every": 6.5,
+		"spawns": "probe", "launches": "lancet",
+		"intro": "Its dome opens on a red core to let Probes out. Hit it while it is open: it is weak then!"},
 }
+const SENTINEL := ["probe", "bulwark", "gunner", "lancet", "nanite", "overseer", "prime"]
 const PLASMA := ["mote", "nimbus", "arcer", "flash", "static", "tempest", "stormheart"]
 const SCRAP := ["mite", "hulk", "rivet", "dart", "bolt", "wrecker", "queen"]
 const MAGMA := ["cinder", "crust", "spitfire", "comet", "coal", "smelter", "caldera"]
@@ -244,6 +271,8 @@ static func boss_id(stage: int, mini: bool) -> String:
 		return "refractor" if mini else "monolith"
 	if area_index(stage) == 4 and PLASMA_ON:   # the Plasma Storm
 		return "tempest" if mini else "stormheart"
+	if area_index(stage) == 5 and SENTINEL_ON:   # the Sentinel World
+		return "overseer" if mini else "prime"
 	return "hive_mother"
 
 const GEM_XP := [2, 4, 7, 12]
@@ -331,6 +360,7 @@ static func waves(stage: int) -> Array:
 		var share := machine_share(stage)
 		var mshare := magma_share(stage)   # THE MAGMA WORLD (2026-11-10): from stage 21 a third family takes its share of each role
 		var pshare := plasma_share(stage)
+		var sshare := sentinel_share(stage)   # THE SENTINEL WORLD (2026-11-26): from stage 51 the sixth and last family takes its share first
 		var cshare := crystal_share(stage)   # THE CRYSTAL WORLD (2026-11-26): from stage 31 a fourth family takes its share of each role
 		if share > 0.0:
 			var mixed: Array = []
@@ -343,6 +373,19 @@ static func waves(stage: int) -> Array:
 					g = ""
 				# the crystal creatures first (the Lancer from stage 32, the Dagger from stage 35), out of
 				# the whole role; the older families then share what is left in their old proportions
+				# THE SENTINEL WORLD (2026-11-26): from stage 51 the sixth family takes its share out of the
+				# whole role first (the Gunner from stage 52, the Lancet from stage 55); the five older ones
+				# share the rest as before
+				var sn: String = SENTINEL_FOR.get(id, "") if sshare > 0.0 else ""
+				if sn == "gunner" and stage < 52 or sn == "lancet" and stage < 55:
+					sn = ""
+				var sk: int = mini(roundi(total * sshare), total) if sn != "" else 0
+				if sk > 0:
+					mixed.append([sn, sk])
+					total -= sk
+					spec = [id, total]
+					if total <= 0:
+						continue
 				# THE PLASMA STORM (2026-11-26): from stage 41 a fifth family takes its share first (the Arc
 				# Caster from stage 42, the Flash from stage 45); the four older ones share the rest as before
 				var pl: String = PLASMA_FOR.get(id, "") if pshare > 0.0 else ""
@@ -395,6 +438,22 @@ const MACHINE_FOR := {"scout": "mite", "drifter": "hulk", "spitter": "rivet", "d
 const MAGMA_FOR := {"scout": "cinder", "drifter": "crust", "spitter": "spitfire", "diver": "comet"}
 const CRYSTAL_FOR := {"scout": "sliver", "drifter": "geode", "spitter": "lancer", "diver": "spike"}
 const PLASMA_FOR := {"scout": "mote", "drifter": "nimbus", "spitter": "arcer", "diver": "flash"}
+
+const SENTINEL_FOR := {"scout": "probe", "drifter": "bulwark", "spitter": "gunner", "diver": "lancet"}
+
+# the share of each wave that is Sentinel machines (0 before planet 6): small at stage 51, half by
+# stage 60 (the last stage; a stage number past it would keep a fifth, like the families before).
+# Six families share the sky: the other five split what the Sentinel leaves, as before.
+static var SENTINEL_ON: bool = OS.get_environment("SIM_SENTINEL") != "0"   # a dial for the simulator: SIM_SENTINEL=0 = the game as it was before the family came
+
+static func sentinel_share(stage: int) -> float:
+	if not SENTINEL_ON:
+		return 0.0
+	if stage <= 50:
+		return 0.0
+	if stage <= 60:
+		return lerpf(0.15, 0.5, float(stage - 51) / 9.0)
+	return 0.2
 
 # the share of each wave that is Plasma creatures (0 before planet 5): small at stage 41, half by
 # stage 50, a fifth from planet 6 on (five families share the sky: the other four split what the

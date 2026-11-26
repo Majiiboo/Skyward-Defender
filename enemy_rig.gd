@@ -237,6 +237,20 @@ const MACHINES := {
 	"static":     {"dir": "plasma", "whole": Vector2(128, 125)},
 	"tempest":    {"dir": "plasma", "whole": Vector2(376, 400), "hold": Vector2(0.499, 0.499), "plate": Vector2(0.483, 0.109), "muzzle": Vector2(0.5, 0.8)},
 	"stormheart": {"dir": "plasma", "whole": Vector2(480, 477), "arms": [Vector2(0.092, 0.399), Vector2(0.909, 0.399)], "hold": Vector2(0.499, 0.443), "muzzle": Vector2(0.5, 0.95)},
+	# THE SENTINEL WORLD family (Luna, 2026-11-26; tools/cut_sentinel.gd prints the anchors): white armour,
+	# matt black joints, one red eye. MACHINES, so nothing beats: the Probe's wings are held swept like a
+	# jet's ("fins" = their joints), banking with its turns and folding back when it darts; the Bulwark's
+	# armour plates ("plates") slide apart and close; the Gunner's power cell ("pod") lights before it
+	# fires; the Lancet's jet starts at its tail ("flame"). The Overseer and the Sentinel are drawn from
+	# their whole pictures (their body / arm / ring renders could not be used, see cut_sentinel.gd):
+	# "hold" = the bay in the nose / the dome, where the open picture is laid over.
+	"probe":    {"dir": "sentinel", "whole": Vector2(256, 211), "fins": [Vector2(0.311, 0.471), Vector2(0.689, 0.471)], "muzzle": Vector2(0.5, 0.95)},
+	"bulwark":  {"dir": "sentinel", "whole": Vector2(250, 256), "plates": [Vector2(0.266, 0.431), Vector2(0.739, 0.431)]},
+	"gunner":   {"dir": "sentinel", "whole": Vector2(156, 256), "pod": Vector2(0.498, 0.149), "muzzle": Vector2(0.5, 0.98)},
+	"lancet":   {"dir": "sentinel", "whole": Vector2(75, 256), "flame": Vector2(0.5, 0.25)},
+	"nanite":   {"dir": "sentinel", "whole": Vector2(117, 128)},
+	"overseer": {"dir": "sentinel", "whole": Vector2(359, 400), "hold": Vector2(0.501, 0.874), "muzzle": Vector2(0.5, 0.97)},
+	"prime":    {"dir": "sentinel", "whole": Vector2(471, 480), "hold": Vector2(0.501, 0.5), "muzzle": Vector2(0.5, 0.9)},
 }
 static var _mex := {}
 
@@ -305,10 +319,22 @@ static func draw_machine(c: CanvasItem, kind: String, pos: Vector2, size: float,
 		return pos + ((a - Vector2(0.5, 0.5)) * wsz).rotated(tilt)
 	if not _mhas(kind + "_body"):
 		# no pieces: the whole picture (the Junk Bolt tumbles)
-		var spin: float = t * 2.4 + phase if (kind == "bolt" or kind == "coal" or kind == "shardling" or kind == "static") else 0.0
+		var spin: float = t * 2.4 + phase if (kind == "bolt" or kind == "coal" or kind == "shardling" or kind == "static" or kind == "nanite") else 0.0
 		if kind == "smelter":   # the crab rocks a little on its claws
 			spin = sin(t * 1.6 + phase) * 0.035
+		if kind == "overseer":   # the great disc sways a touch as it floats (a machine: slow and even)
+			spin = sin(t * 0.9 + phase) * 0.02
 		_draw_tex(c, _m(kind + "_whole"), pos, s, tilt + spin, Vector2(0.5, 0.5), false, alpha, pre, bright)
+		if kind == "overseer" or kind == "prime":
+			# the bay in the Overseer's nose / the Sentinel's dome opens while it lets its brood out
+			# (lay > 0): Luna's open picture fades in over the closed one, lit hard red inside
+			var oname: String = "overseer_bay_open" if kind == "overseer" else "prime_core_open"
+			var h_at: Vector2 = pos + ((Vector2(spec.hold) - Vector2(0.5, 0.5)) * wsz).rotated(tilt + spin)
+			if lay > 0.0 and _mhas(oname):
+				var zopen: float = smoothstep(3.0, 2.4, lay) * smoothstep(0.0, 0.4, lay)
+				_draw_tex(c, _m(oname), h_at, s, tilt + spin, Vector2(0.5, 0.5), false, alpha * zopen, pre, 1.0)
+				if zopen > 0.5:
+					c.draw_circle(h_at, (30.0 if kind == "prime" else 12.0) * s * (1.0 + 0.2 * sin(t * 9.0)), Color(1.0, 0.16, 0.24, 0.2 * zopen * alpha))
 		if kind == "smelter":
 			# the furnace mouth: always a breathing glow; it gapes white-hot while it pours (lay > 0)
 			var m_at: Vector2 = pos + ((Vector2(spec.mouth) - Vector2(0.5, 0.5)) * wsz).rotated(tilt + spin)
@@ -361,6 +387,25 @@ static func draw_machine(c: CanvasItem, kind: String, pos: Vector2, size: float,
 				var fts := ftr.get_size() * s
 				c.draw_texture_rect(ftr, Rect2(-fts.x * 0.35, -fts.y * 0.97, fts.x, fts.y), false, Color(1, 1, 1, alpha * clampf(0.6 + 0.25 * sin(t * 31.0 + phase * 2.0) + 2.0 * stretch, 0.0, 0.95)))
 				c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		"probe":
+			# two swept wings held like a jet's (one picture, mirrored). A machine: they never beat. They
+			# bank a little against its turn (both the same way), trim slowly, and fold back toward the
+			# tail when it darts (stretch)
+			var pwt: Texture2D = _m("probe_wing")
+			var pbank: float = clampf(-tilt * 0.45, -0.22, 0.22) + sin(t * 1.3 + phase) * 0.02
+			var pfold: float = clampf(stretch * 1.6, 0.0, 0.42)
+			_draw_tex(c, pwt, at.call(spec.fins[0]), s, tilt + pbank + pfold, Vector2(0.94, 0.9), false, alpha, pre, bright)
+			_draw_tex(c, pwt, at.call(spec.fins[1]), s, tilt + pbank - pfold, Vector2(0.94, 0.9), true, alpha, pre, bright)
+		"lancet":
+			# the Lancet's jet: a thin straight flame behind its tail, flickering, long when it dives
+			# (stretch). Luna painted it far larger than the machine: drawn at a third of its length.
+			var lfl: Texture2D = _m("lancet_flame")
+			var lk: float = 0.3 * (1.0 + 0.14 * absf(sin(t * 23.0 + phase)) + 1.4 * stretch)
+			c.draw_set_transform_matrix(pre * Transform2D(tilt, Vector2(0.8, lk), 0.0, at.call(spec.flame)))
+			var lfs := lfl.get_size() * s
+			for _lp in 2:   # laid twice: the picture is mostly soft light, once reads too faint on the sky
+				c.draw_texture_rect(lfl, Rect2(-lfs.x * 0.5, -lfs.y, lfs.x, lfs.y), false, Color(1, 1, 1, alpha * 0.95))
+			c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 		"mote":
 			# its two sparks circle the ball like charges round an atom (Rudy 2026-11-26: fins that flap read
 			# as a bug); here the one on the far side of its orbit, the near one is drawn over the body
@@ -448,6 +493,19 @@ static func draw_machine(c: CanvasItem, kind: String, pos: Vector2, size: float,
 				_draw_tex(c, _m(kind + "_core_open"), at.call(spec.hold), s, tilt, Vector2(0.5, 0.5), false, alpha * copen, pre, 1.0)
 				if copen > 0.5:
 					c.draw_circle(at.call(spec.hold), 26.0 * s * (1.0 + 0.2 * sin(t * 9.0)), Color(1.0, 0.27, 0.78, 0.2 * copen * alpha))
+		"bulwark":
+			# the two armour plates lie on its back and slide a little apart and back, slowly, so the red
+			# bar between them widens and narrows
+			var bgap: float = (0.5 + 0.5 * sin(t * 1.4 + phase)) * 0.03
+			_draw_tex(c, _m("bulwark_plate_l"), at.call(Vector2(spec.plates[0]) - Vector2(bgap, 0.0)), s, tilt, Vector2(0.5, 0.5), false, alpha, pre, bright)
+			_draw_tex(c, _m("bulwark_plate_r"), at.call(Vector2(spec.plates[1]) + Vector2(bgap, 0.0)), s, tilt, Vector2(0.5, 0.5), false, alpha, pre, bright)
+		"gunner":
+			# the power cell on its back: dark, lighting up hard red before it fires (the same cell, same
+			# size: only its window changes)
+			var gk: float = smoothstep(0.5, 0.95, sac)
+			var cell_at: Vector2 = at.call(spec.pod)
+			_draw_tex(c, _m("gunner_cell_empty"), cell_at, s, tilt, Vector2(0.5, 0.5), false, alpha, pre, bright)
+			_draw_tex(c, _m("gunner_cell_full"), cell_at, s, tilt, Vector2(0.5, 0.5), false, alpha * gk, pre, bright)
 		"mote":
 			_mote_sparks(c, pos, s, t, phase, tilt, alpha, pre, true)
 		"nimbus":

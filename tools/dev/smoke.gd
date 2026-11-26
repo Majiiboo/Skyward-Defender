@@ -74,6 +74,7 @@ func _initialize() -> void:
 	_check_magma()
 	_check_crystal()
 	_check_plasma()
+	_check_sentinel()
 	_check_etrials()
 	_check_mods()
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
@@ -644,7 +645,7 @@ func _check_scrap() -> void:
 	for id in ["mite", "hulk", "rivet", "dart", "queen"]:
 		_expect(ResourceLoader.exists("res://enemies/parts/%s_chunk_0.png" % id), "machine %s: death chunks" % id)
 	_expect(StageData.is_boss("queen") and StageData.is_boss("wrecker") and StageData.is_boss("hive_mother") and not StageData.is_boss("mite"), "bosses by trait")
-	_expect(StageData.boss_id(15, true) == "wrecker" and StageData.boss_id(20, false) == "queen" and StageData.boss_id(10, false) == "hive_mother" and StageData.boss_id(55, true) == "hive_mother", "planet 2: the Wrecker at 15, the Queen at 20; the Hive Mother on planets without a family yet")
+	_expect(StageData.boss_id(15, true) == "wrecker" and StageData.boss_id(20, false) == "queen" and StageData.boss_id(10, false) == "hive_mother" and StageData.boss_id(5, true) == "hive_mother", "planet 2: the Wrecker at 15, the Queen at 20; the Hive Mother on planet 1")
 	_expect(is_zero_approx(StageData.machine_share(10)) and StageData.machine_share(11) > 0.3 and StageData.machine_share(20) > 0.55 and is_equal_approx(StageData.machine_share(40), 0.33), "machine share: none before planet 2, growing over it, a third once three families share the sky")
 	var kinds := func(stage: int) -> Array:
 		var out: Array = []
@@ -1303,7 +1304,7 @@ func _check_crystal() -> void:
 		var wt: Texture2D = load("res://enemies/crystal/%s_whole.png" % id)
 		_expect(wt != null and (wt.get_size() - Vector2(EnemyRig.MACHINES[id].whole)).length() < 3.0, "crystal %s: the rig knows its picture size" % id)
 	_expect(StageData.boss_id(35, true) == "refractor" and StageData.boss_id(40, false) == "monolith" and StageData.is_boss("refractor") and StageData.is_boss("monolith"), "planet 4: the Refractor at 35, the Monolith Queen at 40")
-	_expect(StageData.boss_id(30, false) == "caldera" and StageData.boss_id(55, true) == "hive_mother", "planets 3 and 6 keep their bosses")
+	_expect(StageData.boss_id(30, false) == "caldera" and StageData.boss_id(5, true) == "hive_mother", "planets 3 and 1 keep their bosses")
 	_expect(is_zero_approx(StageData.crystal_share(30)) and StageData.crystal_share(31) > 0.15 and StageData.crystal_share(31) < 0.3 and StageData.crystal_share(40) >= 0.5 and StageData.crystal_share(45) > 0.2, "crystal share: none before planet 4, small at 31, growing over it, staying after")
 	var count := func(stage: int) -> Dictionary:
 		var out := {}
@@ -1353,7 +1354,7 @@ func _check_plasma() -> void:
 		var wt: Texture2D = load("res://enemies/plasma/%s_whole.png" % id)
 		_expect(wt != null and (wt.get_size() - Vector2(EnemyRig.MACHINES[id].whole)).length() < 3.0, "plasma %s: the rig knows its picture size" % id)
 	_expect(StageData.boss_id(45, true) == "tempest" and StageData.boss_id(50, false) == "stormheart" and StageData.is_boss("tempest") and StageData.is_boss("stormheart"), "planet 5: the Tempest at 45, the Stormheart at 50")
-	_expect(StageData.boss_id(40, false) == "monolith" and StageData.boss_id(55, true) == "hive_mother", "planets 4 and 6 keep their bosses")
+	_expect(StageData.boss_id(40, false) == "monolith" and StageData.boss_id(5, true) == "hive_mother", "planets 4 and 1 keep their bosses")
 	_expect(String(StageData.ENEMIES.arcer.shot) == "arc" and String(preload("res://battle.gd").BOSS_SHOT.stormheart) == "arc", "the Arc Caster and the Stormheart throw arcs")
 	_expect(is_zero_approx(StageData.plasma_share(40)) and StageData.plasma_share(41) > 0.1 and StageData.plasma_share(41) < 0.25 and StageData.plasma_share(50) >= 0.5 and StageData.plasma_share(55) > 0.15, "plasma share: none before planet 5, small at 41, growing over it, staying after")
 	var count := func(stage: int) -> Dictionary:
@@ -1763,3 +1764,60 @@ func _check_monthly() -> void:
 	d["attend"] = {"day": 1, "last": Progress.today() - 1}
 	Progress.claim_attend(d)
 	_expect(int(Monthly.state(d).n) == 1, "after day 30 the track starts over")
+
+# THE SENTINEL WORLD family (Luna, 2026-11-26): planet 6, the last.
+func _check_sentinel() -> void:
+	for id in StageData.SENTINEL:
+		_expect(StageData.ENEMIES.has(id) and String(StageData.ENEMIES[id].get("family", "")) == "sentinel", "sentinel %s in the enemy table" % id)
+		_expect(ResourceLoader.exists("res://enemies/sentinel/%s_whole.png" % id) and EnemyRig.is_machine(id), "sentinel %s: whole picture + rig entry" % id)
+		_expect(Codex.enemy_tex(id) != null, "sentinel %s has a Collection picture" % id)
+		_expect(ResourceLoader.exists(StageIntel.pic_path(id)), "sentinel %s has a stage-intel picture" % id)
+	for id in ["probe", "bulwark", "gunner", "lancet", "overseer", "prime"]:
+		for i in 6:
+			_expect(ResourceLoader.exists("res://enemies/parts/%s_chunk_%d.png" % [id, i]), "sentinel %s: death chunk %d" % [id, i])
+	for p in ["probe_body", "probe_wing", "bulwark_body", "bulwark_plate_l", "bulwark_plate_r", "gunner_body", "gunner_cell_full", "gunner_cell_empty", "lancet_body", "lancet_flame", "overseer_bay_open", "prime_core_open", "prime_arm_l", "prime_arm_r"]:
+		_expect(ResourceLoader.exists("res://enemies/sentinel/%s.png" % p), "sentinel piece %s" % p)
+	for id in StageData.SENTINEL:   # the rig's picture sizes are the cut pictures' sizes
+		var wt: Texture2D = load("res://enemies/sentinel/%s_whole.png" % id)
+		_expect(wt != null and (wt.get_size() - Vector2(EnemyRig.MACHINES[id].whole)).length() < 3.0, "sentinel %s: the rig knows its picture size" % id)
+	_expect(StageData.boss_id(55, true) == "overseer" and StageData.boss_id(60, false) == "prime" and StageData.is_boss("overseer") and StageData.is_boss("prime"), "planet 6: the Overseer at 55, the Sentinel at 60")
+	_expect(StageData.boss_id(50, false) == "stormheart" and StageData.boss_id(45, true) == "tempest", "planet 5 keeps its bosses")
+	_expect(String(StageData.AREAS[5].boss) == String(StageData.ENEMIES.prime.name), "planet 6 names its boss (%s)" % String(StageData.AREAS[5].boss))
+	_expect(String(StageData.ENEMIES.gunner.shot) == "laser" and String(preload("res://battle.gd").BOSS_SHOT.prime) == "laser" and String(preload("res://battle.gd").BOSS_SHOT.overseer) == "laser", "the Gunner, the Overseer and the Sentinel fire lasers")
+	_expect(is_zero_approx(StageData.sentinel_share(50)) and StageData.sentinel_share(51) > 0.1 and StageData.sentinel_share(51) < 0.25 and StageData.sentinel_share(60) >= 0.5, "sentinel share: none before planet 6, small at 51, half by 60")
+	var count := func(stage: int) -> Dictionary:
+		var out := {}
+		for w in StageData.waves(stage):
+			for spec in w:
+				out[spec[0]] = int(out.get(spec[0], 0)) + int(spec[1])
+		return out
+	var tot := func(c: Dictionary) -> int:
+		var n := 0
+		for k in c:
+			n += int(c[k])
+		return n
+	var c50: Dictionary = count.call(50)
+	var c51: Dictionary = count.call(51)
+	var c55: Dictionary = count.call(55)
+	var c60: Dictionary = count.call(60)
+	var none := true
+	for id in StageData.SENTINEL:
+		none = none and not c50.has(id)
+	_expect(none, "stage 50: no Sentinel machines yet")
+	_expect(c51.has("probe") and c51.has("bulwark") and c51.has("scout") and c51.has("mite") and c51.has("cinder") and c51.has("sliver") and c51.has("mote") and not c51.has("gunner") and not c51.has("lancet"), "stage 51: Probes and Bulwarks beside the five older families (got %s)" % str(c51.keys()))
+	_expect(count.call(52).has("gunner"), "stage 52: the first Gunners")
+	_expect(c55.has("gunner") and c55.has("lancet") and c55.has("overseer") and not c55.has("hive_mother"), "stage 55: Gunners, the first Lancets, the Overseer (got %s)" % str(c55.keys()))
+	_expect(c60.has("prime") and not c60.has("hive_mother") and int(c60.get("probe", 0)) > int(c60.get("scout", 0)), "stage 60: the Sentinel, more Probes than Scouts (got %s)" % str(c60))
+	for st in [52, 54, 56, 58]:   # the last boss is not shown early: no young Sentinel halfway through a stage
+		_expect(not count.call(st).has("prime"), "stage %d: no young Sentinel" % st)
+	# the same number of enemies as before the family came: it takes shares, it adds nothing
+	for st in [51, 53, 55, 58, 60]:
+		var c: Dictionary = count.call(st)
+		var n6 := 0
+		for id in StageData.SENTINEL:
+			n6 += int(c.get(id, 0))
+		StageData.SENTINEL_ON = false
+		var before: int = tot.call(count.call(st))
+		StageData.SENTINEL_ON = true
+		_expect(before == tot.call(c), "stage %d: as many enemies with the Sentinel family as without (%d / %d)" % [st, tot.call(c), before])
+		print("  stage %d: %d enemies, %d of them sentinel" % [st, tot.call(c), n6])
