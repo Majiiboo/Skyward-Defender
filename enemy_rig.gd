@@ -353,13 +353,13 @@ static func draw_machine(c: CanvasItem, kind: String, pos: Vector2, size: float,
 				c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 		"flash":
 			# the Flash's lightning trail streams up behind its tail and flickers: short while it hangs,
-			# long and bright when it strikes (stretch). Luna painted it large: drawn at a third.
+			# long and bright when it strikes (stretch). Luna painted it large: drawn at a third. (Her redo of 2026-11-26: its foot is in the middle of the picture.)
 			if _mhas("flash_trail"):
 				var ftr: Texture2D = _m("flash_trail")
 				var fk: float = 0.3 * (1.0 + 0.12 * sin(t * 23.0 + phase) + 1.6 * stretch)
 				c.draw_set_transform_matrix(pre * Transform2D(tilt, Vector2(0.3, fk), 0.0, at.call(spec.flame)))
 				var fts := ftr.get_size() * s
-				c.draw_texture_rect(ftr, Rect2(-fts.x * 0.35, -fts.y * 0.97, fts.x, fts.y), false, Color(1, 1, 1, alpha * clampf(0.6 + 0.25 * sin(t * 31.0 + phase * 2.0) + 2.0 * stretch, 0.0, 0.95)))
+				c.draw_texture_rect(ftr, Rect2(-fts.x * 0.46, -fts.y * 0.97, fts.x, fts.y), false, Color(1, 1, 1, alpha * clampf(0.6 + 0.25 * sin(t * 31.0 + phase * 2.0) + 2.0 * stretch, 0.0, 0.95)))
 				c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 		"mote":
 			# its two sparks circle the ball like charges round an atom (Rudy 2026-11-26: fins that flap read
