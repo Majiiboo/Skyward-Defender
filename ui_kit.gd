@@ -241,9 +241,15 @@ static func press_fx(b: Button) -> void:
 
 # Entrance (dev145): the children of a container rise and fade in one after another, so a
 # page or a tab's content arrives instead of appearing. Call after filling the container.
-static func reveal(box: Node, stagger: float = 0.035, rise: float = 14.0) -> void:
+# RULE (Rudy 2026-11-26, "the page feels like it refreshes every time you click something"): an entrance
+# plays when you ARRIVE at a page or a tab, never after a tap inside it. A handler that changed something
+# updates that thing; it does not call this. `from` = only the children from that index on (the part
+# under a row of sub-tabs, when a sub-tab is switched: reveal_under).
+static func reveal(box: Node, stagger: float = 0.035, rise: float = 14.0, from: int = 0) -> void:
 	var items: Array = []
 	for c in box.get_children():
+		if c.get_index() < from:
+			continue
 		if c is Control and c.visible:
 			c.modulate.a = 0.0
 			items.append(c)
@@ -262,6 +268,40 @@ static func reveal(box: Node, stagger: float = 0.035, rise: float = 14.0) -> voi
 		ctl.position.y = y0 + rise
 		tw.tween_property(ctl, "position:y", y0, 0.28).set_delay(i * stagger).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 		i += 1
+
+# A sub-tab was switched: only what sits UNDER the row of sub-tabs arrives (quickly); everything above it,
+# and the row itself, stays where it is. With no sub-tab row in the box nothing is animated.
+static func reveal_under(box: Node) -> void:
+	var at := -1
+	for c in box.get_children():
+		if c.has_meta("sub_tabs"):
+			at = c.get_index()
+	if at >= 0:
+		reveal(box, 0.02, 8.0, at + 1)
+
+# Empty a container for refilling WITHOUT the old and the new children sharing it for a frame (queue_free
+# alone leaves the old ones in the layout until the end of the frame).
+static func clear(box: Node) -> void:
+	for c in box.get_children():
+		box.remove_child(c)
+		c.queue_free()
+
+# Keep a scrolling list where it is across a refill of its content: call before the refill.
+static func hold_scroll(n: Node) -> void:
+	var up := n
+	while up != null and not (up is ScrollContainer):
+		up = up.get_parent()
+	if up == null or not up.is_inside_tree():
+		return
+	var sc: ScrollContainer = up
+	var at := sc.scroll_vertical
+	if at <= 0:
+		return
+	for i in 2:
+		await sc.get_tree().process_frame
+		if not is_instance_valid(sc):
+			return
+		sc.scroll_vertical = at
 
 # A light sweep across a gold button every few seconds (dev145): a thin bright band
 # slides over it, clipped to the button, so the main action catches the eye.
@@ -313,7 +353,7 @@ static func wallet(coins: int, crystals: int) -> HBoxContainer:
 
 static func gold_button(text: String, size_px: int = 16) -> Button:
 	# The main action (Claim, Upgrade, Go).
-	var b := Button.new()
+	var b := TapButton.new()
 	b.text = text
 	b.add_theme_font_size_override("font_size", size_px)
 	b.custom_minimum_size = Vector2(0, 40)
@@ -332,7 +372,7 @@ static func gold_button(text: String, size_px: int = 16) -> Button:
 
 static func teal_button(text: String, size_px: int = 14) -> Button:
 	# Secondary action (Enter, Open, Equip).
-	var b := Button.new()
+	var b := TapButton.new()
 	b.text = text
 	b.add_theme_font_size_override("font_size", size_px)
 	b.custom_minimum_size = Vector2(0, 36)
@@ -347,7 +387,7 @@ static func teal_button(text: String, size_px: int = 14) -> Button:
 	return b
 
 static func ghost_button(text: String, size_px: int = 13) -> Button:
-	var b := Button.new()
+	var b := TapButton.new()
 	b.text = text
 	b.add_theme_font_size_override("font_size", size_px)
 	b.custom_minimum_size = Vector2(0, 32)
@@ -487,7 +527,7 @@ static func tabs(names: Array, on_pick: Callable, selected: int = 0, dots: Array
 	for i in names.size():
 		if hidden.has(i):
 			continue
-		var b := Button.new()
+		var b := TapButton.new()
 		b.text = names[i]
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.custom_minimum_size = Vector2(0, 34)
@@ -530,7 +570,7 @@ static func _clean_tabs(row: HBoxContainer, names: Array, on_pick: Callable, sel
 	for i in names.size():
 		if hidden.has(i):
 			continue
-		var b := Button.new()
+		var b := TapButton.new()
 		b.text = names[i]
 		b.set_meta("tab_name", names[i])
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -856,7 +896,7 @@ static func sub_tabs(names: Array, selected: int, on_pick: Callable, dots: Array
 	row.add_theme_constant_override("separation", 8)
 	var map: Array = []
 	for i in names.size():
-		var b := Button.new()
+		var b := TapButton.new()
 		b.text = String(names[i])
 		b.custom_minimum_size = Vector2(0, 36)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -874,6 +914,7 @@ static func sub_tabs(names: Array, selected: int, on_pick: Callable, dots: Array
 		row.add_child(b)
 		map.append(i)
 	row.set_meta("tab_map", map)
+	row.set_meta("sub_tabs", true)   # (reveal_under looks for it)
 	tab_dots(row, dots)
 	return row
 

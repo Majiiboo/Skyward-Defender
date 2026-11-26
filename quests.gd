@@ -61,7 +61,7 @@ func _build() -> void:
 		if tab == 3:
 			tab = 1
 	tab = UIKit.tab_shown([0, 1, 2, 3, 4], tab, hidden)
-	_tabs_row = UIKit.tabs(["Daily", "Career", "Trophies", "Repeat", "Collection"], func(i): tab = i; _fill(), tab, [], hidden, [UIKit.ic("tab_daily"), UIKit.ic("tab_career"), UIKit.ic("tab_trophies"), UIKit.ic("tab_repeat"), UIKit.ic("ic_pack")])
+	_tabs_row = UIKit.tabs(["Daily", "Career", "Trophies", "Repeat", "Collection"], func(i): tab = i; _fill("arrive"), tab, [], hidden, [UIKit.ic("tab_daily"), UIKit.ic("tab_career"), UIKit.ic("tab_trophies"), UIKit.ic("tab_repeat"), UIKit.ic("ic_pack")])
 	col.add_child(_tabs_row)
 	_note = UIKit.label("", 12, UIKit.MUTED)
 	_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -69,15 +69,18 @@ func _build() -> void:
 	_list = VBoxContainer.new()
 	_list.add_theme_constant_override("separation", 8)
 	col.add_child(_list)
-	_fill()
+	_fill("arrive")
 
-func _fill() -> void:
+# `how` (Rudy 2026-11-26, "the page feels like it refreshes"): "arrive" = the page or one of its tabs was
+# opened, the list rises in; "sub" = a Collection category, only what is under the category row comes in;
+# "tap" (a claim) = nothing is animated and the list stays where it was scrolled.
+func _fill(how: String = "tap") -> void:
 	if _hold_fill:   # a claim settling in place (no rebuild under the finger)
 		return
-	for c in _list.get_children():
-		c.queue_free()
-	for c in _wallet.get_children():
-		c.queue_free()
+	if how != "arrive":
+		UIKit.hold_scroll(_list)
+	UIKit.clear(_list)
+	UIKit.clear(_wallet)
 	_wallet.add_child(UIKit.wallet(int(d.get("coins", 0)), int(d.get("crystals", 0))))
 	UIKit.tab_dots(_tabs_row, Progress.attention(d).quests_tabs)   # a dot on each tab with a claim
 	match tab:
@@ -126,7 +129,10 @@ func _fill() -> void:
 		4:   # the collection book (Codex)
 			_note.visible = false
 			_collection()
-	UIKit.reveal(_list)
+	if how == "arrive":
+		UIKit.reveal(_list)
+	elif how == "sub":
+		UIKit.reveal_under(_list)
 
 # ---- the CLEAN Quests look (Rudy, 2026-11-09, mock-up "Round 2 · Clean") ----
 # The day's progress as one card: done / 5, five segments, and the chest the fifth one opens.
@@ -446,7 +452,7 @@ func _collection() -> void:
 		cat_dots.append(Codex.claimable(d, String(c)))
 	_list.add_child(UIKit.sub_tabs(cat_names, Codex.CATS.find(_book_cat), func(i: int):   # the shared sub-tab row
 		_book_cat = String(Codex.CATS[i])
-		_fill(), cat_dots))
+		_fill("sub"), cat_dots))
 	# the progress card
 	var cnt := Codex.count(d, _book_cat)
 	var goal := Codex.next_goal(d, _book_cat)

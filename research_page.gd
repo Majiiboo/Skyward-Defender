@@ -27,7 +27,7 @@ func _ready() -> void:
 	_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_col.add_theme_constant_override("separation", 10)
 	scroll.add_child(_col)
-	_fill()
+	_fill(true)
 	UIKit.enter(self)
 	Hints.show(self, ["research"])
 
@@ -43,7 +43,8 @@ func _process(delta: float) -> void:
 	elif left > 0 and is_instance_valid(_clock):
 		_clock.text = Research.time_text(left)
 
-func _fill() -> void:
+# (an entrance plays when you ARRIVE, never after a tap: Rudy 2026-11-26, "the page feels like it refreshes")
+func _fill(arrive: bool = false) -> void:
 	d = Progress.read()
 	_clock = null
 	for c in _col.get_children():
@@ -123,7 +124,8 @@ func _fill() -> void:
 	for pid in Research.ORDER:
 		grid.add_child(_project(String(pid), r))
 	_col.add_child(grid)
-	UIKit.reveal(_col)
+	if arrive:
+		UIKit.reveal(_col)
 
 func _project(id: String, r: Dictionary) -> Button:
 	var def: Dictionary = Research.PROJECTS[id]

@@ -147,18 +147,26 @@ static func card(title: String, text: String, mood: String = "calm", hold: float
 		if not is_instance_valid(wrap) or wrap.has_meta("closing"):
 			return
 		wrap.set_meta("closing", true)
+		b.mouse_filter = Control.MOUSE_FILTER_IGNORE   # on its way out: what is under it can be tapped at once
 		var tw := wrap.create_tween().set_parallel(true)
 		tw.tween_property(wrap, "modulate:a", 0.0, 0.2)
 		tw.tween_property(wrap, "position:y", wrap.position.y + 20.0, 0.2)
 		tw.chain().tween_callback(wrap.queue_free)
 	b.pressed.connect(close)
 	wrap.modulate.a = 0.0
+	# Until the card can be SEEN it takes no touches (Rudy 2026-11-26, "I have to click more than once"):
+	# it waits half a second, invisible, over the bottom 84 px of the page, and a tap there in that time
+	# was eaten by a card nobody had seen yet (and the hint was gone before it showed).
+	b.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	wrap.ready.connect(func():
 		var y0 := wrap.position.y
 		wrap.position.y = y0 + 30.0
 		var tw := wrap.create_tween().set_parallel(true)
 		tw.tween_interval(0.5)
-		tw.chain().tween_property(wrap, "modulate:a", 1.0, 0.25)
+		tw.chain().tween_callback(func():
+			if not wrap.has_meta("closing"):
+				b.mouse_filter = Control.MOUSE_FILTER_STOP)
+		tw.parallel().tween_property(wrap, "modulate:a", 1.0, 0.25)
 		tw.parallel().tween_property(wrap, "position:y", y0, 0.3).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 		# she arrives a beat after the card, with a small bounce
 		who.pivot_offset = Vector2(who.size.x * 0.5, who.size.y)
