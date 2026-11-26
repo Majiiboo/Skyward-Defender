@@ -26,7 +26,7 @@ const KINDS := {
 	"supply": {"name": "Supply cache", "text": "Take one of two", "icon": "ic_pack", "col": Color(1.0, 0.78, 0.27)},
 	"works":  {"name": "Field works", "text": "Build an upgrade onto the base", "icon": "ic_base", "col": Color(0.55, 0.8, 1.0)},
 	"card":   {"name": "Signal beacon", "text": "Take one of three power cards", "icon": "st_xp", "col": Color(1.0, 0.56, 0.78)},
-	"boss":   {"name": "Boss", "text": "The planet's boss", "icon": "ic_rank", "col": Color(1.0, 0.4, 0.45)},
+	"boss":   {"name": "Boss", "text": "The planet's boss", "icon": "ic_trial", "col": Color(1.0, 0.4, 0.45)},
 }
 const WAVES := {"fight": 4, "elite": 5, "boss": 3}
 const ELITE_HP := 1.35
