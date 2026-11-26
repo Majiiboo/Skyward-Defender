@@ -43,7 +43,7 @@ const CACHE := {
 # end. Crystals are NOT scaled (the economy review flagged Expedition crystals; Rudy decides).
 const ROUTES := 3
 const ROUTE_NAMES := ["I", "II", "III"]
-const ROUTE_HP := [1.0, 1.2, 1.4]
+const ROUTE_HP := [1.0, 1.35, 1.75]
 const ROUTE_COINS := [1.0, 1.5, 2.0]
 
 static func route_of(run: Dictionary) -> int:

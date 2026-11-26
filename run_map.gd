@@ -54,6 +54,7 @@ var _ping_at := Vector2.ZERO   # a ring where he landed
 var _ping_t := -9.0
 var _tick_t := -9.0            # the tick of the platform he stands on pops when he arrives
 var _press_pos := Vector2.ZERO
+var _press_t := 0.0
 var _planet_tex: Texture2D
 var _tex := {}                 # icons and card pictures, loaded before they are drawn
 var _route_pick := {}          # planet -> the route picked on the start screen
@@ -675,6 +676,7 @@ func _on_map_input(ev: InputEvent) -> void:
 		return
 	if ev.pressed:
 		_press_pos = ev.position
+		_press_t = _t
 		return
 	if ev.position.distance_to(_press_pos) >= 12.0 or _busy:
 		return
@@ -682,7 +684,10 @@ func _on_map_input(ev: InputEvent) -> void:
 	for r in m.size():
 		for i in m[r].size():
 			if ev.position.distance_to(_ppos(r, i)) < _prad(r) + 13.0:
-				_tap(r, i)
+				if _t - _press_t > 0.35:   # a HOLD only asks what it is, on any platform
+					_say(r, i)
+				else:
+					_tap(r, i)
 				return
 
 func _tap(r: int, i: int) -> void:
@@ -1120,3 +1125,7 @@ func _dbg_works() -> void:
 func _dbg_scroll(px) -> void:
 	if _scroll != null:
 		_scroll.scroll_vertical = int(px)
+
+func _dbg_station(kind) -> void:   # use a station a lane leads to, as a tap and its gold button would
+	_take(String(kind))
+	_dbg_pick(0)
