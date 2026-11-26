@@ -1339,6 +1339,7 @@ class PilotShowcase extends Control:
 	var view: PilotRigView
 	var plat   # HeroStand: where his feet go
 	var t := 0.0
+	const SWIVEL_ON := false   # Rudy 2026-11-26: dragging him round showed two pictures fading over each other (blurry): he faces you now
 	var swivel := 0.0          # -1 facing right .. 0 the camera .. 1 facing left; past 1 or -1 round the back (dev188), wraps at 2
 	var _drag := false
 	var _idle := 0.0           # seconds since the finger left
@@ -1355,7 +1356,7 @@ class PilotShowcase extends Control:
 			_drag = ev.pressed
 			if not ev.pressed:
 				_idle = 0.0
-		elif (ev is InputEventScreenDrag or ev is InputEventMouseMotion) and _drag:
+		elif (ev is InputEventScreenDrag or ev is InputEventMouseMotion) and _drag and SWIVEL_ON:
 			if UIKit.CLEAN:
 				# only a slight turn left or right, never his back (Rudy, 2026-11-09)
 				swivel = clampf(swivel - ev.relative.x * 0.008, -0.35, 0.35)
@@ -1388,7 +1389,8 @@ class PilotShowcase extends Control:
 			return
 		var a: float = _hint * (0.45 + 0.25 * sin(t * 3.0))
 		var y := size.y - 14.0
-		draw_string(ThemeDB.fallback_font, Vector2(0, y), "<  drag to turn  >" if UIKit.CLEAN else "<  drag to spin  >", HORIZONTAL_ALIGNMENT_CENTER, size.x, 11, Color(0.6, 0.85, 1.0, a))
+		if SWIVEL_ON:
+			draw_string(ThemeDB.fallback_font, Vector2(0, y), "<  drag to turn  >" if UIKit.CLEAN else "<  drag to spin  >", HORIZONTAL_ALIGNMENT_CENTER, size.x, 11, Color(0.6, 0.85, 1.0, a))
 
 # The round platform he stands on: Luna's two layers (gear/platform_floor.png + the
 # buildings on the back rim, platform_rim.png), else her single picture (platform.png),
@@ -1885,8 +1887,7 @@ func _paint_roster_clean() -> void:
 			var c := b.size * 0.5
 			b.draw_circle(c, 28.0, Color(0.086, 0.141, 0.239))
 			if face != null:
-				var fs := Vector2(46, 46)
-				b.draw_texture_rect(face, Rect2(c - fs * 0.5, fs), false, Color(1, 1, 1, 1.0 if own else 0.35))
+				_round_face(b, face, c, 25.5, 1.0 if own else 0.35)
 			b.draw_arc(c, 27.0, 0.0, TAU, 48, UIKit.CYAN if duty else (Color.WHITE if looking else Color(gc, 0.55)), 3.0 if duty or looking else 1.5, true)
 			if not own:   # a padlock
 				b.draw_arc(c + Vector2(0, -4), 6.0, PI, TAU, 12, Color.WHITE, 2.4, true)
@@ -1897,6 +1898,27 @@ func _paint_roster_clean() -> void:
 		row.add_child(b)
 	scroll.add_child(row)
 	_roster_row.add_child(scroll)
+
+# A portrait cut to a circle (Rudy 2026-11-26: the faces went outside their circles, and Rook was only
+# a close-up of his helmet). The picture is laid on a round polygon: the widest square that fits, taken
+# from the TOP of the portrait, so every hero shows head and shoulders at the same size.
+func _round_face(ci: CanvasItem, tex: Texture2D, c: Vector2, r: float, alpha: float) -> void:
+	var base: Texture2D = tex
+	var reg := Rect2(Vector2.ZERO, tex.get_size())
+	if tex is AtlasTexture:
+		base = (tex as AtlasTexture).atlas
+		reg = (tex as AtlasTexture).region
+	var side: float = minf(reg.size.x, reg.size.y)
+	var sq := Rect2(reg.position.x + (reg.size.x - side) * 0.5, reg.position.y, side, side)
+	var bs: Vector2 = base.get_size()
+	var pts := PackedVector2Array()
+	var uvs := PackedVector2Array()
+	for i in 40:
+		var a := TAU * float(i) / 40.0
+		var d := Vector2(cos(a), sin(a))
+		pts.append(c + d * r)
+		uvs.append((sq.position + (d * 0.5 + Vector2(0.5, 0.5)) * sq.size) / bs)
+	ci.draw_colored_polygon(pts, Color(1, 1, 1, alpha), uvs, base)
 
 # Luna's portrait when it exists, else his weapon picture as a stand-in
 func _hero_portrait(id: String) -> Texture2D:
@@ -1914,7 +1936,7 @@ func _hero_portrait(id: String) -> Texture2D:
 		var at := AtlasTexture.new()
 		at.atlas = tf
 		var s := tf.get_size()
-		at.region = Rect2(s.x * 0.18, 0.0, s.x * 0.64, s.y * 0.42)
+		at.region = Rect2(s.x * 0.08, 0.0, s.x * 0.84, s.y * 0.6)   # head AND shoulders, like the other portraits
 		return at
 	return _pic(String(Heroes.ROSTER[id].weapon))
 

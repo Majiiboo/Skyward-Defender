@@ -607,6 +607,8 @@ static func screen_title(text: String) -> Label:
 # A page arrives: it rises a little and fades in over the world behind it (the Home
 # wallpaper or its own MenuBackdrop). Replaces the old fade-from-black overlays.
 static func enter(page: Control) -> void:
+	if page.is_inside_tree():
+		tap_fix(page.get_tree())
 	page.modulate.a = 0.0
 	page.position.y += 28.0
 	var tw := page.create_tween().set_parallel(true)
@@ -884,6 +886,7 @@ static func sub_tabs(names: Array, selected: int, on_pick: Callable, dots: Array
 static func smooth_scroll(sc: ScrollContainer) -> void:
 	if sc == null or not sc.is_inside_tree():
 		return
+	tap_fix(sc.get_tree())
 	var fix := func(n: Node):
 		if not is_instance_valid(sc) or not (n is Control) or n == sc or not sc.is_ancestor_of(n):
 			return
@@ -906,6 +909,29 @@ static func smooth_scroll(sc: ScrollContainer) -> void:
 		var n: Node = walk.pop_back()
 		for ch in n.get_children():
 			fix.call(ch)
+			walk.append(ch)
+
+# TAPS THAT NEED A SECOND TRY (Rudy 2026-11-26, on his phone: "on every page I have to click more than
+# once to select something"). A finger never lands perfectly still: it slides a few pixels while it is
+# down. A scrolling list took any such slide as the start of a scroll and cancelled the button under
+# the finger (ScrollContainer.scroll_deadzone is 0 unless set). Every list now waits for TAP_SLOP pixels
+# of travel before it scrolls, so a tap stays a tap. Hooked once on the tree: it reaches every list of
+# every page from then on, however it is built. Called from UIKit.enter and smooth_scroll.
+const TAP_SLOP := 14
+
+static func tap_fix(tree: SceneTree) -> void:
+	if tree == null or tree.root.has_meta("tap_fix"):
+		return
+	tree.root.set_meta("tap_fix", true)
+	var fix := func(n: Node):
+		if n is ScrollContainer:
+			(n as ScrollContainer).scroll_deadzone = TAP_SLOP
+	tree.node_added.connect(fix)
+	var walk: Array = [tree.root]
+	while not walk.is_empty():
+		var n: Node = walk.pop_back()
+		fix.call(n)
+		for ch in n.get_children():
 			walk.append(ch)
 
 # ---- a reward that FLIES to your total (Rudy, dev265) ----

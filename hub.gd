@@ -106,6 +106,7 @@ var _nav3 := false
 var _nav_icons := {}    # tab name -> NavIcon
 
 func _ready() -> void:
+	UIKit.tap_fix(get_tree())   # a tap that slides a few pixels stays a tap, on every list of every page
 	size = get_viewport_rect().size
 	var th := load("res://game_theme.tres")
 	if th: theme = th
@@ -688,6 +689,13 @@ func _build_home_clean() -> void:
 		_dot_btns["SeasonButton"] = sbtn
 		sbtn.pressed.connect(func(): _smooth_change_scene("res://season_page.tscn"))
 		col.add_child(sbtn)
+	if Research.open(Progress.read()):   # the Research Lab on Home (Rudy 2026-11-26: he never found it on the Base page)
+		var rpic: Texture2D = Unlocks.pic("research")
+		var rbtn := _round_button("ResearchButton", rpic if rpic != null else UIKit.ic("tab_trophies"), 54.0, 36)
+		_add_dot(rbtn)
+		_dot_btns["ResearchButton"] = rbtn
+		rbtn.pressed.connect(func(): _smooth_change_scene("res://research_page.tscn"))
+		col.add_child(rbtn)
 	for d in LEFT_RAIL + RIGHT_RAIL:
 		if not d.get("hidden", false):
 			col.add_child(_round_rail(d))
@@ -1662,7 +1670,7 @@ func _refresh_dots(s: Dictionary) -> void:
 	UIKit.dot(_nav_btn("NavQuests"), at.quests)
 	UIKit.dot(_nav_btn("NavStore"), at.store)
 	UIKit.dot(_nav_btn("NavGear"), at.gear)
-	var want := {"DailyButton": at.quests, "GiftsButton": at.store, "PatrolButton": at.patrol, "SeasonButton": Season.claimable(s)}
+	var want := {"DailyButton": at.quests, "GiftsButton": at.store, "PatrolButton": at.patrol, "SeasonButton": Season.claimable(s), "ResearchButton": Research.ready(s) or Research.idle(s)}
 	for id in want:
 		if _dot_btns.has(id) and is_instance_valid(_dot_btns[id]):
 			UIKit.dot(_dot_btns[id], want[id])
