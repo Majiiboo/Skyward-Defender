@@ -4407,7 +4407,11 @@ func _draw() -> void:
 			draw_line(eb.pos - sd * 9.0 * sl, eb.pos + sd * 6.0 * sl, Color(0.65, 0.3, 1.0), 2.4 + 0.8 * sl, true)
 			draw_line(eb.pos - sd * 2.0, eb.pos + sd * 7.0 * sl, Color(1.0, 0.88, 0.97), 1.6, true)
 			if eb.get("boss", false):
-				draw_arc(eb.pos, 9.0, 0.0, TAU, 16, Color(1.0, 0.9, 1.0, 0.7), 1.2, true)
+				# a hard white-pink crystal point at its head in place of the plain circle (it still reads as "cannot be shot down")
+				var sn := Vector2(-sd.y, sd.x)
+				var tip: Vector2 = eb.pos + sd * 5.0
+				draw_colored_polygon(PackedVector2Array([tip + sd * 9.0, tip + sn * 5.5, tip - sd * 6.0, tip - sn * 5.5]), Color(1.0, 0.8, 0.96))
+				draw_polyline(PackedVector2Array([tip + sd * 9.0, tip + sn * 5.5, tip - sd * 6.0, tip - sn * 5.5, tip + sd * 9.0]), Color(1, 1, 1, 0.9), 1.2, true)
 			continue
 		if eb.get("kind", "") == "rivet":
 			if _p2.has("shot_rivet"):
