@@ -353,7 +353,7 @@ static func wallet(coins: int, crystals: int) -> HBoxContainer:
 
 static func gold_button(text: String, size_px: int = 16) -> Button:
 	# The main action (Claim, Upgrade, Go).
-	var b := Button.new()
+	var b := TapButton.new()
 	b.text = text
 	b.add_theme_font_size_override("font_size", size_px)
 	b.custom_minimum_size = Vector2(0, 40)
@@ -372,7 +372,7 @@ static func gold_button(text: String, size_px: int = 16) -> Button:
 
 static func teal_button(text: String, size_px: int = 14) -> Button:
 	# Secondary action (Enter, Open, Equip).
-	var b := Button.new()
+	var b := TapButton.new()
 	b.text = text
 	b.add_theme_font_size_override("font_size", size_px)
 	b.custom_minimum_size = Vector2(0, 36)
@@ -387,7 +387,7 @@ static func teal_button(text: String, size_px: int = 14) -> Button:
 	return b
 
 static func ghost_button(text: String, size_px: int = 13) -> Button:
-	var b := Button.new()
+	var b := TapButton.new()
 	b.text = text
 	b.add_theme_font_size_override("font_size", size_px)
 	b.custom_minimum_size = Vector2(0, 32)
@@ -527,7 +527,7 @@ static func tabs(names: Array, on_pick: Callable, selected: int = 0, dots: Array
 	for i in names.size():
 		if hidden.has(i):
 			continue
-		var b := Button.new()
+		var b := TapButton.new()
 		b.text = names[i]
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.custom_minimum_size = Vector2(0, 34)
@@ -570,7 +570,7 @@ static func _clean_tabs(row: HBoxContainer, names: Array, on_pick: Callable, sel
 	for i in names.size():
 		if hidden.has(i):
 			continue
-		var b := Button.new()
+		var b := TapButton.new()
 		b.text = names[i]
 		b.set_meta("tab_name", names[i])
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -896,7 +896,7 @@ static func sub_tabs(names: Array, selected: int, on_pick: Callable, dots: Array
 	row.add_theme_constant_override("separation", 8)
 	var map: Array = []
 	for i in names.size():
-		var b := Button.new()
+		var b := TapButton.new()
 		b.text = String(names[i])
 		b.custom_minimum_size = Vector2(0, 36)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL

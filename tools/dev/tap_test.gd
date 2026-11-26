@@ -116,7 +116,12 @@ func _targets() -> Array:
 					words.append((l as Label).text)
 			if not words.is_empty():
 				nm = " / ".join(words)
-		out.append({"node": b, "pos": c, "name": "%s %dx%d @%d,%d" % [nm, int(r.size.x), int(r.size.y), int(c.x), int(c.y)], "sig": "pressed", "size": r.size})
+		var at := c
+		if OS.get_environment("TAP_AT") == "edge":   # a finger that lands 3 px ABOVE a low button (under 44 px tall)
+			if r.size.y >= 44.0:
+				continue
+			at = Vector2(c.x, r.position.y - 3.0)
+		out.append({"node": b, "pos": at, "name": "%s %dx%d @%d,%d" % [nm, int(r.size.x), int(r.size.y), int(c.x), int(c.y)], "sig": "pressed", "size": r.size})
 	return out
 
 func _touch(pos: Vector2, down: bool) -> void:
@@ -214,6 +219,11 @@ func _count() -> bool:
 			_i += 1
 			if _i >= _n:
 				return _report()
+			_state = "cool"
+			_f = 0
+	elif _state == "cool":
+		# a tap that landed on Back (or a tab that leaves) starts a change of screen: let it finish first
+		if _f > 14 and not bool(root.get_node("Flow").get("busy")):
 			_reload()
 	return false
 

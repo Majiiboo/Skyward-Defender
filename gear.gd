@@ -616,7 +616,9 @@ func _show_page(i: int) -> void:
 	if i == 1:
 		_refresh_base(true)   # the base you build took the turrets place (Base, 2026-11-10)
 	elif i == 2:
+		_drone_arrive = true
 		_refresh_drone()
+		_drone_arrive = false
 	elif i == 3:
 		_refresh_workshop()
 	else:
@@ -1196,9 +1198,12 @@ func _write_data(data: Dictionary) -> void:
 # ------------------------------------------------------------------ drone page
 # The drone sidekick (DroneData): a big preview, its body and weapon pod to choose,
 # what it does, and Upgrade (coins). Locked until pilot level 8.
+var _drone_arrive := false   # true only while _show_page fills the Drone tab (the tiles rise in then, never after a tap)
+
 func _refresh_drone() -> void:
-	for c in _drone_box.get_children():
-		c.queue_free()
+	if not _drone_arrive:
+		UIKit.hold_scroll(_drone_box)
+	UIKit.clear(_drone_box)   # out at once: the old and the new page never share the box for a frame
 	if not DroneData.unlocked(pilot_level):
 		var lp := UIKit.panel(14)
 		var lv := VBoxContainer.new()
@@ -4072,7 +4077,8 @@ func _refresh_drone_clean() -> void:
 					_refresh_drone())
 			grid.add_child(sq)
 		box.add_child(grid)
-		UIKit.reveal(grid, 0.02, 8.0)
+		if _drone_arrive:
+			UIKit.reveal(grid, 0.02, 8.0)
 	# the support drone: a second drone with a job, flown while a Hangar stands on the base
 	box.add_child(UIKit.header("Support drone"))
 	var sdata := _read()
