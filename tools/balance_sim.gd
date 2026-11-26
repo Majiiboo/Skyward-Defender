@@ -648,6 +648,8 @@ const EVO_ORDER := ["storm_volley", "railstorm", "thunder_lance", "flak_wall", "
 var _evo_want := OS.get_environment("SIM_EVO")
 var _evo_skip: Array = Array(OS.get_environment("SIM_EVO_SKIP").split(",", false))
 var _evo_locked_said := false
+# SIM_EVO_FORCE=1: SIM_EVO is taken even when the hero s level has not unlocked it yet (to measure it at any stage)
+var _evo_force := OS.get_environment("SIM_EVO_FORCE") == "1"
 const EARLY_PICKS := 4          # "early in a stage": damage first
 
 # for the "damage:" line of a run (who did the damage): all the damage dealt so far, and what had been
@@ -761,7 +763,7 @@ func _pick() -> void:
 		if s > top:
 			top = s
 			best = id
-	if hero_evo and _evo_want != "" and Cards.evos_open(b._hero_id, b._hero_lv, b.card_levels, b._drone_on).has(_evo_want):
+	if hero_evo and _evo_want != "" and (Cards.evos_open(b._hero_id, b._hero_lv, b.card_levels, b._drone_on).has(_evo_want) or (_evo_force and not b.card_levels.has(_evo_want))):
 		best = _evo_want
 	elif hero_evo and _evo_want != "" and not b.card_levels.has(_evo_want) and not _evo_locked_said:
 		_evo_locked_said = true
