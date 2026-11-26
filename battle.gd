@@ -1985,7 +1985,7 @@ func _update_bullets(delta: float) -> void:
 			_hurt_pilot(GOO_DMG * 0.5)
 			_burst(b.pos, 14.0, Color(0.5, 1.0, 0.35), 10)
 			continue
-		if b.pos.distance_to(soldier_pos) < 14.0:
+		if b.pos.distance_to(soldier_pos) < (14.0 if String(b.get("kind", "")) != "orb" else ((ORB_BIG_R if b.get("big", false) else ORB_R) + 7.0)):
 			if inv_t <= 0.0:
 				stat_hit_bullet += 1
 			_hurt_pilot(GOO_DMG)
@@ -4455,6 +4455,9 @@ func _draw() -> void:
 				draw_colored_polygon(PackedVector2Array([ztip + zd * 9.0, ztip + zn * 5.5, ztip - zd * 6.0, ztip - zn * 5.5]), Color(1.0, 0.9, 0.92))
 				draw_polyline(PackedVector2Array([ztip + zd * 9.0, ztip + zn * 5.5, ztip - zd * 6.0, ztip - zn * 5.5, ztip + zd * 9.0]), Color(1.0, 0.16, 0.24, 0.95), 1.4, true)
 			continue
+		if eb.get("kind", "") == "orb":
+			_draw_orb(eb.pos, ORB_BIG_R if eb.get("big", false) else ORB_R, float(eb.ph), 1.0)
+			continue
 		if eb.get("kind", "") == "arc":
 			# an Arc Caster's bolt (2026-11-26): a short yellow-white lightning dart, three kinks that
 			# jitter as it flies; a boss's is longer with a hard white-hot head (it cannot be shot down)
@@ -4618,6 +4621,7 @@ func _draw_enemy(e: Dictionary) -> void:
 		var msz: float = size * ((0.68 if e.get("mini", false) else 0.9) if _is_boss(e) else 1.0)
 		EnemyRig.draw_machine(self, e.type, e.pos, msz, time_alive, float(e.ph), ang, a, bright, sac_k, float(e.get("ext", 0.0)), float(e.get("laying", 0.0)), float(e.get("stretch_s", 0.0)), e.vel.angle())
 		if _is_boss(e):
+			e["dsz"] = msz   # where its hands are: _boss_hands
 			_draw_boss_warn(e, size)   # the Queens warn before they fire, like the Hive Mother
 	elif e.get("hatchling", false) and fold > 0.01:
 		# Luna's crumpled hatchling cross-fades into the flying Scout as its wings open
@@ -8077,11 +8081,48 @@ const POISON_DPS := 0.025     # share of the hero's max health a second (never t
 var _poison_t := 0.0
 
 func _boss_mouth(e: Dictionary) -> Vector2:
+	var hs := _boss_hands(e)
+	if not hs.is_empty():
+		return hs[int(e.get("hand", 0)) % hs.size()]
 	return e.pos + Vector2(0.0, float(e.r) * 0.85)
+
+# WHERE A BOSS FIRES FROM (Rudy 2026-11-26: "not just from a random place on his face"; each boss fires its
+# own way). A boss with arms fires from its HANDS, one after the other; a boss with a ring of plates fires
+# from the plates as they turn, so its shots leave in a spiral. The others keep the mouth. The places are
+# shares of the boss's whole picture (EnemyRig.MACHINES whole); e.dsz = its drawn size, noted in _draw_enemy.
+const BOSS_HANDS := {
+	"stormheart": [Vector2(0.11, 0.9), Vector2(0.89, 0.9)],     # the two claws
+	"monolith":   [Vector2(0.17, 0.8), Vector2(0.83, 0.8)],     # the tips of her blade arms
+	"caldera":    [Vector2(0.13, 0.68), Vector2(0.87, 0.68)],   # her two fists of rock
+	"queen":      [Vector2(0.2, 0.82), Vector2(0.8, 0.82)],     # the Salvage Queen's arms
+	"prime":      [Vector2(0.07, 0.93), Vector2(0.93, 0.93)],   # the ends of the Sentinel's shield arms
+	"overseer":   [Vector2(0.23, 0.96), Vector2(0.77, 0.96)],   # its two grippers
+}
+const BOSS_RING := {"tempest": 156.0, "refractor": 165.0}     # plates turning round the middle: the ring's radius on the whole picture, in its pixels
+const BOSS_RING_N := 6
+
+func _boss_hands(e: Dictionary) -> Array:
+	var k := String(e.type)
+	var sz: float = float(e.get("dsz", 0.0))
+	if sz <= 0.0 or not EnemyRig.is_machine(k):
+		return []
+	var s: float = sz / 220.0
+	var out: Array = []
+	if BOSS_RING.has(k):
+		var c: Vector2 = EnemyRig.machine_anchor(k, "hold", e.pos, sz)
+		for i in BOSS_RING_N:
+			var a: float = time_alive * 0.35 + float(e.ph) + float(i) * TAU / float(BOSS_RING_N)
+			out.append(c + Vector2(cos(a), sin(a)) * float(BOSS_RING[k]) * s)
+	elif BOSS_HANDS.has(k):
+		var whole: Vector2 = EnemyRig.MACHINES[k].whole
+		for h in BOSS_HANDS[k]:
+			out.append(e.pos + (Vector2(h) - Vector2(0.5, 0.5)) * whole * s)
+	return out
 
 func _boss_glob(e: Dictionary, dir: Vector2, kind: String, speed: float, at_base: bool = false) -> void:
 	var mouth := _boss_mouth(e)
 	enemy_bullets.append({"pos": mouth + dir * 6.0, "vel": dir * speed, "kind": "bossgoo" if kind == "goo" else kind, "ph": rng.randf() * TAU, "boss": true, "base": at_base})   # only a shot AIMED at the base hurts it (_boss_shots_fizzle)
+	e.hand = int(e.get("hand", 0)) + 1   # the next shot leaves the next hand / plate
 	for k in 3:
 		sparks.append({"pos": mouth, "vel": dir.rotated(rng.randf_range(-0.8, 0.8)) * rng.randf_range(30, 90), "life": 0.3,
 			"col": Color(0.5, 1.0, 0.35) if kind == "poison" else Color(0.75, 0.4, 1.0)})
@@ -8098,6 +8139,11 @@ func _boss_glob(e: Dictionary, dir: Vector2, kind: String, speed: float, at_base
 # A young boss or a mini-boss knows a small fan and, now and then, one aimed shot.
 const BOSS_SHOT := {"hive_mother": "goo", "queen": "rivet", "caldera": "lava", "smelter": "lava", "wrecker": "rivet", "monolith": "shard", "refractor": "shard", "stormheart": "arc", "tempest": "arc", "prime": "laser", "overseer": "laser"}
 const BOSS_ROUND := ["aim", "fan", "aim", "special", "base", "fan"]
+const ORB_CHARGE := 0.9        # the Stormheart's plasma balls grow in his claws this long before the first throw
+const ORB_SPEED := 165.0
+const ORB_BIG_SPEED := 105.0
+const ORB_R := 11.0            # a plasma ball's size on screen; the big one is ORB_BIG_R
+const ORB_BIG_R := 21.0
 const BOSS_ROUND_MINI := ["fan", "aim", "fan"]
 const BOSS_LOCK := [1.15, 1.0, 0.9, 0.85, 0.8, 0.8]   # seconds the mark follows him, by planet
 const BOSS_LOCK_HOLD := 0.3     # then it stands still this long before she fires
@@ -8125,6 +8171,27 @@ func _boss_attack(e: Dictionary, delta: float) -> void:
 	var enraged: bool = e.hp < e.hp_max * 0.5
 	var shot: String = String(BOSS_SHOT.get(String(e.type), "goo"))
 	var aim: Vector2 = (soldier_pos - _boss_mouth(e)).normalized()
+	if e.has("charge"):   # THE STORMHEART'S THROW: the balls grow in his claws, then leave one by one
+		var ch: Dictionary = e.charge
+		ch.t = float(ch.t) - delta
+		if float(ch.t) > 0.0:
+			return
+		var hs := _boss_hands(e)
+		var left: int = int(ch.left)
+		var big: bool = left == 1 and int(ch.n) == 3   # angry: a third, big and slow, from both claws together
+		var from: Vector2 = _boss_mouth(e)
+		if big and hs.size() >= 2:
+			from = (Vector2(hs[0]) + Vector2(hs[1])) * 0.5 + Vector2(0.0, 14.0)
+		elif not hs.is_empty():
+			from = hs[(int(ch.n) - left) % hs.size()]
+		var od: Vector2 = (soldier_pos - from).normalized()
+		enemy_bullets.append({"pos": from, "vel": od * (ORB_BIG_SPEED if big else ORB_SPEED), "kind": "orb", "big": big, "ph": rng.randf() * TAU, "boss": true, "base": false})
+		Sfx.play("spit", 0.6 if big else 0.9)
+		ch.left = left - 1
+		ch.t = 0.75 if (left - 1 == 1 and int(ch.n) == 3) else 0.4
+		if int(ch.left) <= 0:
+			e.erase("charge")
+		return
 	# the target mark: it follows, it stops, she fires
 	if e.has("lock"):
 		var lk: Dictionary = e.lock
@@ -8150,6 +8217,7 @@ func _boss_attack(e: Dictionary, delta: float) -> void:
 		e.atk_left = vn - 1
 		e.atk_gap = 0.12
 		e.atk_dir = to
+		e.atk_at = Vector2(lk.at)
 		e.erase("lock")
 		Sfx.play("spit", 1.2)
 		return
@@ -8160,13 +8228,14 @@ func _boss_attack(e: Dictionary, delta: float) -> void:
 			e.atk_left = int(e.atk_left) - 1
 			if e.has("atk_dir"):   # the rest of an aimed volley: the same line
 				e.atk_gap = 0.12
-				_boss_glob(e, Vector2(e.atk_dir), shot, BOSS_AIM_SPEED, bool(e.get("atk_base", false)))
+				_boss_glob(e, (Vector2(e.get("atk_at", _boss_mouth(e) + Vector2(e.atk_dir))) - _boss_mouth(e)).normalized(), shot, BOSS_AIM_SPEED, bool(e.get("atk_base", false)))
 			else:
 				e.atk_gap = 0.22
 				_boss_glob(e, aim.rotated(rng.randf_range(-0.06, 0.06)), shot, 170.0)
 			Sfx.play("spit", rng.randf_range(1.0, 1.15))
 		return
 	e.erase("atk_dir")
+	e.erase("atk_at")
 	var before: float = float(e.get("atk_t", 2.2))
 	e.atk_t = before - delta * BOSS_ATK
 	if before > HM_WARN and float(e.atk_t) <= HM_WARN:
@@ -8201,11 +8270,33 @@ func _boss_attack(e: Dictionary, delta: float) -> void:
 				for i in rn:
 					_boss_glob(e, Vector2.DOWN.rotated(lerpf(-1.0, 1.0, float(i) / float(rn - 1)) + rng.randf_range(-0.05, 0.05)), shot, 120.0)
 				Sfx.play("spit", 0.7)
+			elif e.type == "stormheart":   # a ball of plasma in each claw, thrown left then right
+				e.charge = {"t": ORB_CHARGE, "max": ORB_CHARGE, "n": 3 if enraged else 2, "left": 3 if enraged else 2}
+				Sfx.play("spit", 0.5)
 			else:   # the burst: the first now, the rest a beat apart
 				_boss_glob(e, aim, shot, 170.0)
 				e.atk_left = 3 + (1 if enraged else 0)
 				e.atk_gap = 0.22
 				Sfx.play("spit", 1.1)
+
+# a ball of plasma (the Stormheart's): a white-hot middle in a yellow shell, forks of lightning crawling
+# over it and jumping off; drawn in code like the other shots (no picture of Luna's is redrawn)
+func _draw_orb(p: Vector2, r: float, ph: float, a: float) -> void:
+	draw_circle(p, r * 1.7, Color(1.0, 0.91, 0.23, 0.12 * a))
+	draw_circle(p, r * 1.25, Color(1.0, 0.91, 0.23, 0.22 * a))
+	draw_circle(p, r, Color(1.0, 0.86, 0.2, 0.95 * a))
+	draw_circle(p, r * 0.68, Color(1.0, 0.97, 0.72, a))
+	draw_circle(p, r * 0.36, Color(1, 1, 1, a))
+	draw_arc(p, r, 0.0, TAU, 28, Color(1.0, 0.99, 0.9, 0.9 * a), 1.2, true)
+	var step: float = floorf(time_alive * 16.0)
+	for i in 4:   # forks: each a three-point kink that jumps to a new place sixteen times a second
+		var h: float = fposmod(sin((step + float(i) * 7.3 + ph) * 12.9898) * 43758.5453, 1.0)
+		var ang: float = h * TAU
+		var d := Vector2(cos(ang), sin(ang))
+		var n := Vector2(-d.y, d.x)
+		var p0: Vector2 = p + d * r * 0.5
+		var pts := PackedVector2Array([p0, p0 + d * r * 0.55 + n * r * 0.3 * (1.0 if i % 2 == 0 else -1.0), p0 + d * r * (1.0 + 0.5 * h)])
+		draw_polyline(pts, Color(1.0, 0.99, 0.85, 0.9 * a), 1.3, true)
 
 # her mouth lights before an attack: a ring closing on it, green before poison. The target mark: a thin
 # ring closing on the hero (or on the dome) and a thin line from her, in her own colour; no words.
@@ -8213,6 +8304,15 @@ func _draw_boss_warn(e: Dictionary, _size: float) -> void:
 	if not e.get("arrived", false) or e.has("dying") or float(e.get("laying", 0.0)) > 0.0:
 		return
 	var col := _boss_col(String(e.type))
+	if e.has("charge"):   # the balls growing in his claws (the ones not thrown yet)
+		var ch: Dictionary = e.charge
+		var hs := _boss_hands(e)
+		var grown: float = (1.0 - clampf(float(ch.t) / float(ch.max), 0.0, 1.0)) if int(ch.left) == int(ch.n) else 1.0
+		var thrown: int = int(ch.n) - int(ch.left)
+		for i in mini(hs.size(), 2):
+			if i >= thrown:
+				_draw_orb(hs[i], ORB_R * (0.25 + 0.75 * grown), float(e.ph) + float(i) * 2.0, 0.5 + 0.5 * grown)
+		return
 	var m := _boss_mouth(e)
 	if e.has("lock"):
 		var lk: Dictionary = e.lock
