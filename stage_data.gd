@@ -200,7 +200,7 @@ const ENEMIES := {
 		"intro": "Her core opens to let Slivers out. Hit her while it is open: she is weak then!"},
 	# THE PLASMA STORM FAMILY (Luna, 2026-11-26): dark blue storm-glass and yellow-white lightning, planet 5
 	# on. Each takes a role the game already knows (EnemyRig.MACHINES draws them from enemies/plasma/).
-	"mote":    {"tex": "", "family": "plasma", "name": "Spark Mote", "size": 40.0, "hp": 1.8, "speed": 76.0, "move": "flit",
+	"mote":    {"tex": "", "family": "plasma", "name": "Spark Mote", "size": 40.0, "hp": 1.8, "speed": 76.0, "move": "blink",
 		"xp_tier": 0, "coins": 1, "traits": ["swarm", "fast"], "base_dmg": 10.0,
 		"intro": "A glass ball on two bright fins. Fast, weak and many: keep firing!"},
 	"nimbus":  {"tex": "", "family": "plasma", "name": "Nimbus", "size": 52.0, "hp": 7.0, "speed": 36.0, "move": "scurve",

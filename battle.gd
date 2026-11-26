@@ -1086,6 +1086,10 @@ func _process(delta: float) -> void:
 	for z in zaps:
 		z.life -= delta
 	zaps = zaps.filter(func(z): return z.life > 0.0)
+	if not _blinks.is_empty():
+		for z in _blinks:
+			z.life -= delta
+		_blinks = _blinks.filter(func(z): return z.life > 0.0)
 	_spawn_step(delta)
 	_update_runners(delta)
 	_update_strikes(delta)
@@ -2030,6 +2034,29 @@ func _update_enemies(delta: float) -> void:
 				else:
 					e.pos.y += e.speed * delta
 				e.pos.x += sin(e.t * 1.6 + e.ph) * 8.0 * delta
+			"blink":
+				# a Spark Mote (Rudy 2026-11-26: a charged particle, not an insect): it hangs still for a
+				# beat, then snaps a short hop sideways and down, leaving a streak of lightning. A hop
+				# covers what it would have flown in the wait, so its pace down the screen is its speed.
+				if e.state != "hatch" and not hive_brains:
+					e.pos.y += e.speed * delta
+				elif e.state != "hatch":
+					if not e.has("blink_t"):
+						e.blink_len = rng.randf_range(0.35, 0.6)
+						e.blink_t = float(e.blink_len) * rng.randf()
+					e.blink_t = float(e.blink_t) - delta
+					if e.blink_t <= 0.0:
+						var bside: float = -1.0 if rng.randf() < 0.5 else 1.0
+						if e.pos.x < 70.0: bside = 1.0
+						elif e.pos.x > FIELD_W - 70.0: bside = -1.0
+						var bfrom: Vector2 = e.pos
+						e.pos += Vector2(bside * rng.randf_range(30.0, 50.0), float(e.speed) * float(e.blink_len))
+						e.pos.x = clampf(e.pos.x, 20.0, FIELD_W - 20.0)
+						if bfrom.y > 0.0 and _blinks.size() < 40:
+							_blinks.append({"a": bfrom, "b": Vector2(e.pos), "life": BLINK_T, "seed": rng.randf() * 100.0})
+						prev = e.pos   # a hop is not speed: no lean, no stretch
+						e.blink_len = rng.randf_range(0.35, 0.6)
+						e.blink_t = float(e.blink_len)
 			"flit":
 				# Scouts dart sideways in quick bursts, then drift, like flies
 				if e.state != "hatch" and not hive_brains:
@@ -4004,9 +4031,25 @@ func _draw_drone_light() -> void:
 		_fx.draw_texture_rect(ft, Rect2(0, -fw * ft.get_height() / ft.get_width() * 0.5, fw, fw * ft.get_height() / ft.get_width()), false, Color(1, 1, 1, _drone_flash / 0.12))
 		_fx.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
+# the streak a Spark Mote leaves when it hops ("blink" move): three thin jagged segments from where it
+# was to where it is, yellow with a white middle, gone in BLINK_T seconds
+const BLINK_T := 0.12
+var _blinks: Array = []   # {a, b, life, seed}
+
+func _draw_blinks() -> void:
+	for z in _blinks:
+		var a: float = clampf(float(z.life) / BLINK_T, 0.0, 1.0)
+		var d: Vector2 = Vector2(z.b) - Vector2(z.a)
+		var nrm: Vector2 = d.orthogonal().normalized()
+		var k1: float = 5.0 + 3.0 * sin(float(z.seed))
+		var pts := PackedVector2Array([z.a, Vector2(z.a) + d * 0.36 + nrm * k1, Vector2(z.a) + d * 0.64 - nrm * k1 * 0.8, z.b])
+		_fx.draw_polyline(pts, Color(1.0, 0.91, 0.23, 0.7 * a), 2.6, true)
+		_fx.draw_polyline(pts, Color(1.0, 0.99, 0.91, a), 1.1, true)
+
 # spark arcs: short jagged lines on the light layer
 func _draw_zaps() -> void:
 	_fx.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	_draw_blinks()
 	for z in zaps:
 		var a: float = clampf(z.life / 0.22, 0.0, 1.0)
 		if _p1.has("arc_bolts_0"):   # Luna s lightning: one of four bolts, stretched from end to end

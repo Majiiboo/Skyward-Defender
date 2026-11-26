@@ -268,6 +268,29 @@ static func machine_anchor(kind: String, name: String, pos: Vector2, size: float
 	var a: Vector2 = spec[name]
 	return pos + ((a - Vector2(0.5, 0.5)) * Vector2(spec.whole) * s).rotated(tilt)
 
+# The Spark Mote's two sparks (Luna's fin picture, its glowing blade only: the sliver of ball painted at
+# its root is left out). Each circles the ball on its own tilted ellipse, one each way, turned along its
+# path and flickering; `front` picks the half of the orbit drawn now (behind the body, or over it).
+static func _mote_sparks(c: CanvasItem, pos: Vector2, s: float, t: float, phase: float, tilt: float, alpha: float, pre: Transform2D, front: bool) -> void:
+	var ft: Texture2D = _m("mote_fin")
+	var fsz := ft.get_size()
+	var src := Rect2(0.0, 0.0, fsz.x * 0.7, fsz.y * 0.62)   # the blade: tip top left, root bottom right
+	var dsz := src.size * s
+	for i in 2:
+		var dir: float = 1.0 if i == 0 else -1.0
+		var th: float = dir * t * (5.6 if i == 0 else 4.4) + phase * (1.0 + float(i)) + float(i) * 2.1
+		if (sin(th) > 0.0) != front:
+			continue
+		var etilt: float = tilt + (0.5 if i == 0 else -0.6)
+		var rx: float = (104.0 if i == 0 else 118.0) * s
+		var ry: float = (36.0 if i == 0 else 30.0) * s
+		var p: Vector2 = pos + Vector2(cos(th) * rx, sin(th) * ry).rotated(etilt)
+		var tg: Vector2 = (Vector2(-sin(th) * rx, cos(th) * ry) * dir).rotated(etilt)
+		var fa: float = alpha * (0.78 + 0.22 * sin(t * (37.0 + 9.0 * float(i)) + phase * 3.0)) * (1.0 if front else 0.85)
+		c.draw_set_transform_matrix(pre * Transform2D(tg.angle() - 3.6, p))   # the tip leads
+		c.draw_texture_rect_region(ft, Rect2(-dsz * 0.5, dsz), src, Color(tint.r, tint.g, tint.b, fa))
+		c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
 # size = the machine's on-screen scale (like draw_bug: 220 picture px = `size`); sac = the
 # Rivet pod 0 empty .. 1 full (-1 = none); ext = the Wrecker's arm reach 0..1; lay = the Queen's
 # hold cycle (seconds left, 0 = closed), like the Hive Mother's
@@ -339,11 +362,9 @@ static func draw_machine(c: CanvasItem, kind: String, pos: Vector2, size: float,
 				c.draw_texture_rect(ftr, Rect2(-fts.x * 0.35, -fts.y * 0.97, fts.x, fts.y), false, Color(1, 1, 1, alpha * clampf(0.6 + 0.25 * sin(t * 31.0 + phase * 2.0) + 2.0 * stretch, 0.0, 0.95)))
 				c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 		"mote":
-			# two short fins of glowing glass hinged at the ball (one picture, mirrored), beating fast
-			var mft: Texture2D = _m("mote_fin")
-			var mflap: float = sin(t * 24.0 + phase) * 0.32
-			_draw_tex(c, mft, at.call(spec.fins[0]), s, tilt + mflap, Vector2(0.8, 0.6), false, alpha, pre, bright)
-			_draw_tex(c, mft, at.call(spec.fins[1]), s, tilt - mflap, Vector2(0.8, 0.6), true, alpha, pre, bright)
+			# its two sparks circle the ball like charges round an atom (Rudy 2026-11-26: fins that flap read
+			# as a bug); here the one on the far side of its orbit, the near one is drawn over the body
+			_mote_sparks(c, pos, s, t, phase, tilt, alpha, pre, false)
 		"tempest":
 			# six plates (one picture, six times) turn slowly round the hub like a storm seen from above;
 			# they swing out while the eye is open
@@ -427,6 +448,8 @@ static func draw_machine(c: CanvasItem, kind: String, pos: Vector2, size: float,
 				_draw_tex(c, _m(kind + "_core_open"), at.call(spec.hold), s, tilt, Vector2(0.5, 0.5), false, alpha * copen, pre, 1.0)
 				if copen > 0.5:
 					c.draw_circle(at.call(spec.hold), 26.0 * s * (1.0 + 0.2 * sin(t * 9.0)), Color(1.0, 0.27, 0.78, 0.2 * copen * alpha))
+		"mote":
+			_mote_sparks(c, pos, s, t, phase, tilt, alpha, pre, true)
 		"nimbus":
 			# the two shell halves lie over the three beads and breathe apart, so the gap opens and closes
 			var ngap: float = (0.5 + 0.5 * sin(t * 1.8 + phase)) * 0.035
