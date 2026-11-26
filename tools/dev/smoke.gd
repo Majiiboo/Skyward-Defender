@@ -59,6 +59,7 @@ func _initialize() -> void:
 	_check_bounties()
 	_check_boss_trophy()
 	_check_works()
+	_check_route()
 	_check_hints()
 	_check_hero_fight()
 	_check_weapon_classes()
@@ -854,14 +855,12 @@ func _check_runs() -> void:
 	s["stage_unlocked"] = 13
 	_expect(Runs.open(s) and Runs.planets_open(s) == 1, "planet 2 reached, but its expedition waits for a win on planet 1")
 	var run := Runs.new_run(0, 4242)
-	_expect(Runs.nodes(run, 0) == ["fight"] and Runs.nodes(run, Runs.STEPS - 1) == ["boss"], "a run starts with a fight and ends with the boss")
-	for st in range(1, Runs.STEPS - 1):
+	_expect(Runs.nodes(run, 0).has("fight") and Runs.nodes(run, Runs.STEPS - 1) == ["boss"], "a run starts with a fight on offer and ends with the boss")
+	for st in range(0, Runs.STEPS - 1):
 		var ks: Array = Runs.nodes(run, st)
-		var uniq := {}
 		for k in ks:
-			uniq[k] = true
 			_expect(Runs.KINDS.has(k), "stop %d: %s is a known kind" % [st, k])
-		_expect(ks.size() >= 2 and ks.size() <= 3 and uniq.size() == ks.size() and ks == Runs.nodes(run, st), "stop %d offers 2 or 3 different things, the same every time it is asked (%s)" % [st, str(ks)])
+		_expect(ks.size() >= 1 and ks.size() <= 3 and ks == Runs.nodes(run, st), "stop %d offers up to 3 things, the same every time it is asked (%s)" % [st, str(ks)])
 	_expect(Runs.stage_for(run, "fight") == 1 and Runs.stage_for(run, "boss") == 10 and Runs.stage_for(Runs.new_run(1, 1), "boss") == 20, "fights climb through the planet; the boss is the planet's boss stage")
 	var w: Array = StageData.waves(10)
 	_expect(Runs.trim_waves(w, "fight").size() == 4 and Runs.trim_waves(w, "boss").size() == 3 and Runs.trim_waves(w, "boss")[-1] == w[-1], "a fight is the first 4 waves, the boss fight the last 3")
@@ -1821,3 +1820,133 @@ func _check_sentinel() -> void:
 		StageData.SENTINEL_ON = true
 		_expect(before == tot.call(c), "stage %d: as many enemies with the Sentinel family as without (%d / %d)" % [st, tot.call(c), before])
 		print("  stage %d: %d enemies, %d of them sentinel" % [st, tot.call(c), n6])
+
+# THE STAR ROUTE (Runs map, 2026-11-26): 200 seeds on each of the three routes hold the map's rules,
+# then the walking rules, the Signal beacon (card stop), an old save without a map, and the route tiers
+func _check_route() -> void:
+	var stations := ["rest", "supply", "works", "card"]
+	for route in Runs.ROUTES:
+		for sd in range(1, 201):
+			var seed_n: int = sd * 7919 + 13
+			var m: Array = Runs.build_map(seed_n, route)
+			var bad := ""
+			if m.size() != Runs.STEPS + 1 or m[0].size() != 1 or m[Runs.STEPS].size() != 1 or String(m[Runs.STEPS][0].k) != "boss":
+				bad = "shape"
+			elif str(m) != str(Runs.build_map(seed_n, route)):
+				bad = "not the same map twice"
+			else:
+				var reach := {"0:0": true}
+				for r in range(m.size() - 1):
+					var n: int = m[r].size()
+					var nn: int = m[r + 1].size()
+					if r >= 1 and (n < 2 or n > 3):
+						bad = "row %d has %d platforms" % [r, n]
+					var into := {}
+					var prev_max := -1
+					for i in n:
+						var to: Array = m[r][i].to
+						if to.is_empty() or (r > 0 and to.size() > 2):
+							bad = "row %d platform %d has %d lanes onward" % [r, i, to.size()]
+						var own_last := -1
+						for j in to:
+							if int(j) < prev_max or int(j) <= own_last or int(j) >= nn:
+								bad = "row %d: lanes cross" % r
+							own_last = int(j)
+							into[int(j)] = true
+							if reach.has("%d:%d" % [r, i]):
+								reach["%d:%d" % [r + 1, int(j)]] = true
+						prev_max = maxi(prev_max, own_last)
+					if into.size() != nn:
+						bad = "row %d has a platform no lane leads to" % (r + 1)
+				for r in m.size():
+					var kinds: Array = []
+					for i in m[r].size():
+						kinds.append(String(m[r][i].k))
+						if not reach.has("%d:%d" % [r, i]):
+							bad = "row %d platform %d cannot be reached" % [r, i]
+					if r == 0 or r == Runs.STEPS:
+						continue
+					var fights := 0
+					var elites := 0
+					for k in kinds:
+						fights += 1 if Runs.is_fight(k) else 0
+						elites += 1 if k == "elite" else 0
+						if stations.has(k) and kinds.count(k) > 1:
+							bad = "row %d holds two %s" % [r, k]
+						if not Runs.KINDS.has(k) or k == "boss" or k == "start":
+							bad = "row %d holds a %s" % [r, k]
+					if elites == kinds.size():
+						bad = "row %d is all elites" % r
+					if r == 1 and not kinds.has("fight"):
+						bad = "row 1 has no plain fight"
+					if Runs.ROW_COMBAT.has(r) and fights != kinds.size():
+						bad = "row %d should be fights only (%s)" % [r, str(kinds)]
+					if (r == 2 or r == 5) and fights == 0:
+						bad = "row %d has nothing to fight" % r
+					var need := "works" if Runs.ROW_WORKS.has(r) else ("rest" if r == Runs.ROW_REST else "")
+					if need != "":
+						for i in m[r - 1].size():   # from EVERY platform of the row before
+							var got := false
+							for j in m[r - 1][i].to:
+								got = got or String(m[r][int(j)].k) == need
+							if not got:
+								bad = "row %d: platform %d of the row before has no lane to the %s" % [r, i, need]
+			if bad != "":
+				_expect(false, "the Star Route map, route %d seed %d: %s" % [route, seed_n, bad])
+				return
+	# walking it: only along a lane; the hero ends on the platform he flew to
+	var s := {"stage_unlocked": 13, "coins": 0, "crystals": 0}
+	var run := Runs.new_run(0, 4242)
+	_expect(int(run.at) == 0 and Runs.links(run).size() == Runs.rows(run)[1].size(), "he starts on the pad with a lane to every platform of row 1")
+	var back: Dictionary = JSON.parse_string(JSON.stringify(run))   # as the save file hands it back
+	_expect(not Runs.ensure_map(back) and Runs.links(back) == Runs.links(run) and Runs.nodes(back, 0) == Runs.nodes(run, 0), "a run read back from the save has the same map")
+	run["map"][1][0]["k"] = "card"
+	_expect(Runs.go(run, 7) == "" and Runs.go(run, 0) == "card" and String(run.node) == "card", "no lane, no flight; a lane takes him to the stop")
+	var offers := Runs.card_offers(s, run)
+	var uniq := {}
+	var hero_now := Heroes.selected(Heroes.read(s))
+	for id in offers:
+		uniq[id] = true
+		_expect(Cards.CARDS.has(id) and not Cards.is_evo(id) and not Cards.CARDS[id].has("building") and (not Cards.CARDS[id].has("hero") or String(Cards.CARDS[id].hero) == hero_now), "the beacon offers %s: a plain card this hero may hold" % id)
+		_expect(Cards.unlock_level(id) <= Heroes.level(Heroes.read(s), hero_now), "the beacon offers %s only when the hero's level has opened it" % id)
+	_expect(offers.size() == 3 and uniq.size() == 3 and offers == Runs.card_offers(s, run), "a Signal beacon offers three different cards, the same each time asked")
+	Runs.take_card(run, String(offers[0]))
+	_expect(int(run.cards[offers[0]]) == 1 and int(run.step) == 1 and int(run.at) == 0 and Array(run.path) == [0, 0] and not run.has("to"), "the card is carried like one picked in a fight, and he stands on the beacon")
+	var top := Runs.new_run(0, 9)
+	top["cards"] = {"magnet": int(Cards.CARDS["magnet"].max)}
+	Runs.take_card(top, "magnet")
+	_expect(int(top.cards.magnet) == int(Cards.CARDS["magnet"].max), "a card is never carried past its top level")
+	var nxt: Array = Runs.links(run)
+	var other := -1
+	for i in Runs.rows(run)[2].size():
+		if not nxt.has(i):
+			other = i
+	_expect(other < 0 or not Runs.can_go(run, other), "a platform without a lane from his own cannot be flown to")
+	Runs.go(run, int(nxt[-1]))
+	Runs.take_rest(run)
+	_expect(int(run.at) == int(nxt[-1]) and int(run.step) == 2, "a station moves him onto its platform")
+	# an old save: a run under way with no map
+	var old := Runs.new_run(1, 555)
+	old.erase("map")
+	old.erase("at")
+	old.erase("path")
+	old["step"] = 3
+	_expect(Runs.ensure_map(old) and Array(old.path).size() == 4 and not Runs.links(old).is_empty() and Runs.rows(old)[3].size() > int(old.at), "an old run without a map gets one, the hero on the row his step says")
+	# the three routes of a planet
+	_expect(Runs.routes_open(s, 0) == 1, "Route II waits for Route I")
+	for rt in Runs.ROUTES:
+		var w := Runs.new_run(0, 77, rt)
+		w["step"] = Runs.STEPS - 1
+		w["cleared"] = Runs.STEPS - 1
+		w["at"] = 0
+		w["node"] = "boss"
+		Runs.fight_done(w, true, 0.5, 0.5, 0.5, {})
+		var pay := Runs.reward(w)
+		_expect(int(pay.crystals) == 30, "route %d: the crystals of a win are the same on every route" % rt)
+		_expect(int(pay.coins) == roundi(960 * float(Runs.ROUTE_COINS[rt])) and int(pay.key_e) == 1 + rt, "route %d pays more coins and keys" % rt)
+		_expect(Runs.step_hp(Runs.new_run(0, 1, rt)) >= Runs.step_hp(Runs.new_run(0, 1, maxi(rt - 1, 0))), "route %d is no gentler than the one before" % rt)
+		s["run"] = w
+		Runs.collect(s)
+		_expect(Runs.wins(s, 0, rt) == 1 and Runs.routes_open(s, 0) == mini(rt + 2, Runs.ROUTES), "winning route %d opens the next" % rt)
+		_expect(Runs.planets_open(s) == 2, "Route I opened planet 2; the other routes change nothing there")
+	_expect(is_equal_approx(Runs.step_hp(Runs.new_run(0, 1, 0)), Runs.RUN_HP), "Route I is the Expedition's old difficulty")
