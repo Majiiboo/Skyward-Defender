@@ -39,7 +39,7 @@ func _initialize() -> void:
 			_save(_scaled(img, ps), "res://enemies/scrap/%s_%s.png" % [id, p])
 	for id in CHUNKS:
 		_chunks(id)
-	for n in ["commander_calm", "commander_urgent"]:
+	for n in []:   # the old commander: replaced by tools/cut_commander.gd (2026-11-26)
 		_save(_fit(_trim(_solid(_img(SRC2 + n + ".webp")), 2), 256), "res://ui/%s.png" % n)
 	quit()
 

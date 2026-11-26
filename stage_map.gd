@@ -480,6 +480,8 @@ func _open_note(a: int, i: int) -> void:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 14)
 	var who := "res://ui/commander_%s.png" % ("urgent" if int(note.at) == 5 else "calm")
+	if int(note.at) == 10 and ResourceLoader.exists("res://ui/commander_helmet_calm.png"):   # the note before the planet s boss: helmet on
+		who = "res://ui/commander_helmet_calm.png"
 	if ResourceLoader.exists(who):
 		var frame := PanelContainer.new()
 		frame.add_theme_stylebox_override("panel", UIKit.box(UIKit.CARD_HI, Color(CYAN, 0.5), 16, 1))
