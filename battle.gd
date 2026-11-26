@@ -6649,7 +6649,7 @@ func _hevo_draw() -> void:
 			else:
 				draw_line(Vector2(e.pos), top, gold, 3.0, true)   # the rod: a thin gold pin with a ball on top
 				draw_circle(top, 3.5 + 1.2 * sin(time_alive * 18.0), gold)
-			draw_arc(Vector2(e.pos), ROD_R, 0.0, TAU, 48, Color(gold, 0.22 + 0.16 * (rt / ROD_T)), 1.5, true)
+			pass   # (the big gold ring that showed the rod s reach is gone, Rudy 2026-11-26: the pin and its arcs say enough)
 	for l in _leeches:
 		if not l.has("at"):
 			continue
