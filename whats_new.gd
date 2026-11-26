@@ -65,8 +65,7 @@ static func show(host: Control) -> void:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 7)
 	sheet.add_child(v)
-	v.add_child(UIKit.popup_title("What's new"))
-	v.add_child(UIKit.label("Build %s" % BuildInfo.BUILD, 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
+	v.add_child(Commander.header("What's new", "Build %s" % BuildInfo.BUILD))
 	# big, easy text; the list scrolls (Rudy, dev265: small writing in a lot of boxes)
 	var sc := ScrollContainer.new()
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED

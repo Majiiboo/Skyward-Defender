@@ -77,7 +77,11 @@ static func show(host: Control, o: Dictionary) -> Control:
 		var out := layer.create_tween()
 		out.tween_property(layer, "modulate:a", 0.0, 0.2)
 		out.tween_callback(layer.queue_free)
-	var items: Array = [chip_row, title, text, gap]
+	# "say": true = the commander tells it (the unlock moments on Home): her tile beside the line
+	var told: Control = Commander.line(String(o.get("text", "")), String(o.get("mood", "calm"))) if bool(o.get("say", false)) else text
+	if told != text:
+		text.free()
+	var items: Array = [chip_row, title, told, gap]
 	var go: Callable = o.get("go", Callable())
 	if go.is_valid():
 		var gb := UIKit.gold_button(String(o.get("go_text", "SHOW ME")), 20)

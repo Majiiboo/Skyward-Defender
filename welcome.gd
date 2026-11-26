@@ -95,8 +95,7 @@ static func show(host: Control, info: Dictionary) -> void:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 8)
 	sheet.add_child(v)
-	v.add_child(UIKit.popup_title("Welcome back"))
-	v.add_child(UIKit.label("You were away %s" % away_text(int(info.away_s)), 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
+	v.add_child(Commander.header("Welcome back", "You were away %s" % away_text(int(info.away_s))))
 	var gift: Dictionary = info.get("gift", {})
 	if not gift.is_empty():
 		var gp := PanelContainer.new()

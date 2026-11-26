@@ -1904,14 +1904,17 @@ func _announce_new() -> void:
 		actions.append(["Show me", _patrol_open])
 	if UIKit.CLEAN:   # the full-screen unlock moment (moment.gd): the picture, the name, one line, one gold button
 		var act: Callable = actions[0][1] if not actions.is_empty() else Callable()
-		Moment.show(self, {"title": String(u.name), "text": String(u.text), "tex": Unlocks.pic(id), "go": act})
+		Moment.show(self, {"title": String(u.name), "text": String(u.text), "tex": Unlocks.pic(id), "go": act, "say": true})
 		return
 	_side_popup("NEW: %s" % String(u.name).to_upper(), String(u.text), actions)
 
 # capture hook (tools/dev/capture.gd CAP_CALL="_dbg_moment|daily"): the unlock moment for one id
+func _dbg_whats_new() -> void:
+	WhatsNew.show(self)
+
 func _dbg_moment(id: String) -> void:
 	var u: Dictionary = Unlocks.UNLOCKS[id]
-	Moment.show(self, {"title": String(u.name), "text": String(u.text), "tex": Unlocks.pic(id), "go": (func(): pass) if not Array(u.get("go", [])).is_empty() else Callable()})
+	Moment.show(self, {"title": String(u.name), "text": String(u.text), "tex": Unlocks.pic(id), "say": true, "go": (func(): pass) if not Array(u.get("go", [])).is_empty() else Callable()})
 
 # capture hook: the Elements chart
 func _dbg_elements() -> void:

@@ -2,6 +2,7 @@ class_name Hints
 extends RefCounted
 # HINTS (2026-11-10): the first-time tips, redone the way Rudy asked after dev166 ("tip boxes are
 # huge, the spotlight sat on a random area, a tip pops the moment the game opens": tips went OFF).
+# Since 2026-11-26 the COMMANDER says every hint (Commander.card).
 # A hint is ONE small card that slides up at the bottom of a page the first time you open it once
 # its feature is yours: a gold name and one line. It never dims the screen, never blocks a tap,
 # never appears on Home, goes away on a tap or after HOLD seconds, and shows once (save "hints":
@@ -78,7 +79,7 @@ static func show(host: Control, ids: Array) -> String:
 		return ""
 	mark(d, id)
 	Progress.write(d)
-	var card := _card(id)
+	var card := Commander.card(String(HINTS[id].title), String(HINTS[id].text), "calm", HOLD)   # the commander says it (commander.gd)
 	host.add_child(card)
 	host.set_meta("hint_card", card)
 	# a sheet or pop-up opened over the page (a new child of the page) sends the hint away, so the
@@ -89,75 +90,3 @@ static func show(host: Control, ids: Array) -> String:
 			card.queue_free())
 	return id
 
-static func _card(id: String) -> Control:
-	var def: Dictionary = HINTS[id]
-	var wrap := Control.new()
-	wrap.name = "Hint"
-	wrap.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	wrap.offset_left = 12.0
-	wrap.offset_right = -12.0
-	wrap.offset_top = -90.0
-	wrap.offset_bottom = -14.0
-	wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	wrap.z_index = 20
-	var b := Button.new()
-	b.set_anchors_preset(Control.PRESET_FULL_RECT)
-	var sb := UIKit.box(Color(0.055, 0.09, 0.16, 0.97), Color(UIKit.GOLD, 0.55), 18, 1)
-	for st in ["normal", "hover", "pressed"]:
-		b.add_theme_stylebox_override(st, sb)
-	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
-	wrap.add_child(b)
-	var h := HBoxContainer.new()
-	h.set_anchors_preset(Control.PRESET_FULL_RECT)
-	h.offset_left = 14.0
-	h.offset_right = -12.0
-	h.offset_top = 8.0
-	h.offset_bottom = -8.0
-	h.add_theme_constant_override("separation", 10)
-	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	b.add_child(h)
-	var bar := ColorRect.new()   # a gold mark at the left: this is a hint, not a button
-	bar.color = UIKit.GOLD
-	bar.custom_minimum_size = Vector2(3, 0)
-	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	h.add_child(bar)
-	var v := VBoxContainer.new()
-	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	v.alignment = BoxContainer.ALIGNMENT_CENTER
-	v.add_theme_constant_override("separation", 2)
-	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	v.add_child(UIKit.title(String(def.title), 14, UIKit.GOLD))
-	var body := UIKit.label(String(def.text), 12, UIKit.TEXT)
-	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	body.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	v.add_child(body)
-	h.add_child(v)
-	var x := UIKit.label("OK", 12, UIKit.SOFT)
-	x.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	x.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	h.add_child(x)
-	# slides up, waits, slides away; a tap sends it away at once
-	var close := func():
-		if not is_instance_valid(wrap) or wrap.has_meta("closing"):
-			return
-		wrap.set_meta("closing", true)
-		var tw := wrap.create_tween().set_parallel(true)
-		tw.tween_property(wrap, "modulate:a", 0.0, 0.2)
-		tw.tween_property(wrap, "position:y", wrap.position.y + 20.0, 0.2)
-		tw.chain().tween_callback(wrap.queue_free)
-	b.pressed.connect(close)
-	wrap.modulate.a = 0.0
-	wrap.ready.connect(func():
-		var y0 := wrap.position.y
-		wrap.position.y = y0 + 30.0
-		var tw := wrap.create_tween().set_parallel(true)
-		tw.tween_interval(0.5)
-		tw.chain().tween_property(wrap, "modulate:a", 1.0, 0.25)
-		tw.parallel().tween_property(wrap, "position:y", y0, 0.3).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-		var tm := Timer.new()
-		tm.one_shot = true
-		tm.wait_time = HOLD
-		tm.autostart = true
-		tm.timeout.connect(close)
-		wrap.add_child(tm))
-	return wrap
