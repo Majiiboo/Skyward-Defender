@@ -1810,12 +1810,23 @@ var _def_btn: Button           # the DEF track (HP instead of hearts, dev172)
 func _hero_id() -> String:
 	return Heroes.selected(hero)
 
+var _roster_faces: Array = []   # the round portraits of the clean roster, kept (see _paint_roster)
+
 # The roster under the platform (Rudy's layout): one row per star grade (Common, Uncommon,
 # Epic ...), scrolling sideways, every hero a tile: name, "Lv.N · T2" when yours, else what
 # he needs (price, or the stage first); locked ones dimmed; the hero on duty lit.
 func _paint_roster() -> void:
+	if UIKit.CLEAN and not _roster_faces.is_empty() and is_instance_valid(_roster_faces[0]) and _roster_faces.size() == Heroes.ORDER.size():
+		# SMOOTH (Rudy 2026-11-26): the row is built once. A tap only asks the portraits to draw themselves
+		# again (who is on duty, who you are looking at, who is yours): no button is made again, so the row
+		# keeps its place and the face you tapped springs back under your finger.
+		for b in _roster_faces:
+			b.queue_redraw()
+		return
 	for c in _roster_row.get_children():
+		_roster_row.remove_child(c)
 		c.queue_free()
+	_roster_faces = []
 	var data := _read()
 	if UIKit.CLEAN:
 		_paint_roster_clean()
@@ -1879,17 +1890,19 @@ func _paint_roster_clean() -> void:
 	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	for hid in Heroes.ORDER:
 		var id := String(hid)
-		var own: bool = Heroes.owned(hero, id)
-		var duty: bool = id == _hero_id()
-		var looking: bool = id == _view_id and not duty
-		var gc: Color = Gates.step_color(Heroes.tier(hero, id))   # his rarity step (ASCEND)
-		var face: Texture2D = _hero_portrait(id)
 		var b := Button.new()
 		b.custom_minimum_size = Vector2(58, 58)
 		b.tooltip_text = String(Heroes.ROSTER[id].name)
 		for st in ["normal", "hover", "pressed", "focus"]:
 			b.add_theme_stylebox_override(st, StyleBoxEmpty.new())
 		b.draw.connect(func():
+			# read at draw time, so the same button shows a change (on duty, looked at, unlocked, ascended)
+			var own: bool = Heroes.owned(hero, id)
+			var duty: bool = id == _hero_id()
+			var looking: bool = id == _view_id and not duty
+			var gc: Color = Gates.step_color(Heroes.tier(hero, id))   # his rarity step (ASCEND)
+			var face: Texture2D = _hero_portrait(id)
+			b.set_meta("face", face)   # held by the button: a picture nobody holds is freed before it is drawn
 			var c := b.size * 0.5
 			b.draw_circle(c, 28.0, Color(0.086, 0.141, 0.239))
 			if face != null:
@@ -1902,6 +1915,7 @@ func _paint_roster_clean() -> void:
 		b.pressed.connect(func(): _tap_hero(tap))
 		UIKit.press_fx(b)
 		row.add_child(b)
+		_roster_faces.append(b)
 	scroll.add_child(row)
 	_roster_row.add_child(scroll)
 
@@ -2042,7 +2056,12 @@ func _paint_hero_clean(id: String, own: bool) -> void:
 	_hero_name.add_theme_color_override("font_color", UIKit.TEXT)
 	for box in [_hero_tags, _hero_chips, _hero_bar]:
 		for c in box.get_children():
+			box.remove_child(c)   # out at once, so the old and the new chips never share the row for a frame
 			c.queue_free()
+	for sq in [_abl_btn, _wing_btn, _kit_btn]:   # the side squares draw from the hero in view
+		if is_instance_valid(sq):
+			sq.queue_redraw()
+	call_deferred("_hold_hero_panel")
 	var ei := TextureRect.new()
 	ei.texture = UIKit.element_icon(el)
 	ei.custom_minimum_size = Vector2(24, 24)
@@ -2100,6 +2119,16 @@ func _paint_hero_clean(id: String, own: bool) -> void:
 	var ms := Heroes.milestone_at(next_lv)
 	if not ms.is_empty():
 		_stars_l.text += "   ·   Lv.%d: %s" % [next_lv, ms.text]
+
+# The hero panel never gets shorter (Rudy 2026-11-26: the page "refreshes"): a locked hero's panel is a
+# few lines shorter than an owned one's, so tapping along the roster made the roster itself jump up and
+# down under the finger. The panel keeps the tallest height it has had on this visit.
+func _hold_hero_panel() -> void:
+	if not is_instance_valid(_hero_panel) or not _hero_panel.is_visible_in_tree():
+		return
+	await get_tree().process_frame
+	if is_instance_valid(_hero_panel):
+		_hero_panel.custom_minimum_size.y = maxf(_hero_panel.custom_minimum_size.y, _hero_panel.size.y)
 
 # a square side button on the hero page (Talents, Stats, Loadout): a dark rounded square with a
 # drawn icon (the loadout's number) and its name under it
