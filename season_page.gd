@@ -29,7 +29,7 @@ func _ready() -> void:
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	outer.add_child(_scroll)
-	_fill()
+	_fill(true)
 	UIKit.enter(self)
 	Hints.show(self, ["season"])
 
@@ -59,7 +59,8 @@ func _reward_box(reward: Dictionary, dim: bool) -> HBoxContainer:
 		h.modulate = Color(1, 1, 1, 0.55)
 	return h
 
-func _fill() -> void:
+# (an entrance plays when you ARRIVE, never after a claim: Rudy 2026-11-26, "the page feels like it refreshes")
+func _fill(arrive: bool = false) -> void:
 	d = Progress.read()
 	for c in _col.get_children():
 		_col.remove_child(c)
@@ -195,7 +196,8 @@ func _fill() -> void:
 		list.add_child(row)
 		if t == clampi(tier, 1, Season.TIERS):
 			_here = row
-	UIKit.reveal(_col)
+	if arrive:
+		UIKit.reveal(_col)
 	await get_tree().process_frame
 	await get_tree().process_frame
 	if is_instance_valid(_here):

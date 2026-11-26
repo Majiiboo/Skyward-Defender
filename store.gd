@@ -306,7 +306,7 @@ func _build() -> void:
 		_supply_tab = int(get_tree().root.get_meta("supply_tab"))
 		get_tree().root.remove_meta("supply_tab")
 	tab = clampi(tab, 0, TAB_NAMES.size() - 1)
-	_tabs_row = UIKit.tabs(TAB_NAMES, func(i): tab = i; _fill(), tab, [], [],
+	_tabs_row = UIKit.tabs(TAB_NAMES, func(i): tab = i; _fill("arrive"), tab, [], [],
 		[UIKit.ic("ic_chest_e"), UIKit.ic("ic_gift"), UIKit.ic("ic_token", "ic_exchange")])
 	col.add_child(_tabs_row)
 	var psc := ScrollContainer.new()   # every tab scrolls; a drag works from anywhere (UIKit.smooth_scroll)
@@ -323,14 +323,22 @@ func _build() -> void:
 	code.custom_minimum_size = Vector2(0, 32)
 	code.pressed.connect(_code_popup)
 	col.add_child(code)
-	_fill()
+	_fill("arrive")
 
-func _fill() -> void:
-	for c in _page.get_children():
-		c.queue_free()
-	for c in _wallet.get_children():
-		c.queue_free()
-	_wallet.add_child(UIKit.wallet(int(d.get("coins", 0)), int(d.get("crystals", 0))))
+# SMOOTH (Rudy 2026-11-26: "the page feels like it refreshes every time you click something"): `how` says
+# why the page is being filled. "arrive" = you opened the Store or one of its three tabs: the content
+# rises in. "sub" = a sub-tab (Daily / Weekly ..., Coins / Keys ...): only what is under the sub-tab row
+# comes in, the rest stays put. "tap" (every buy, claim and chest) = nothing is animated and the list
+# stays where you scrolled it: the page just shows the new state.
+func _fill(how: String = "tap") -> void:
+	if how != "arrive":
+		UIKit.hold_scroll(_page)
+	UIKit.clear(_page)
+	var wsig := "%d|%d" % [int(d.get("coins", 0)), int(d.get("crystals", 0))]
+	if String(_wallet.get_meta("sig", "")) != wsig:
+		_wallet.set_meta("sig", wsig)
+		UIKit.clear(_wallet)
+		_wallet.add_child(UIKit.wallet(int(d.get("coins", 0)), int(d.get("crystals", 0))))
 	var chest_free := free_left_s(d, "chest_u", DAY_S) == 0 or free_left_s(d, "chest_e", DAY_S) == 0
 	var pack_free := false
 	for p in PACKS_FREE:
@@ -340,7 +348,10 @@ func _fill() -> void:
 		0: _fill_main()
 		1: _fill_offers2()
 		_: _fill_event()
-	UIKit.reveal(_page)
+	if how == "arrive":
+		UIKit.reveal(_page)
+	elif how == "sub":
+		UIKit.reveal_under(_page)
 	if tab == (0 if UIKit.CLEAN else 1):   # the daily gift's tip, wherever the gift is
 		call_deferred("_tips")
 
@@ -1414,7 +1425,7 @@ func _fill_shop_clean() -> void:
 		names.insert(0, "Today")
 		lists.insert(0, [])
 	_shop_tab = clampi(_shop_tab, 0, names.size() - 1)
-	_page.add_child(UIKit.sub_tabs(names, _shop_tab, func(i): _shop_tab = i; _fill()))
+	_page.add_child(UIKit.sub_tabs(names, _shop_tab, func(i): _shop_tab = i; _fill("sub")))
 	var g := _wide_grid()
 	if deals_on and _shop_tab == 0:
 		var di := 0
@@ -1730,7 +1741,7 @@ func _fill_main() -> void:
 		names.insert(1, "Parts")
 		lists.insert(1, PART_DEALS)
 	_supply_tab = clampi(_supply_tab, 0, names.size() - 1)
-	_page.add_child(UIKit.sub_tabs(names, _supply_tab, func(i): _supply_tab = i; _fill()))
+	_page.add_child(UIKit.sub_tabs(names, _supply_tab, func(i): _supply_tab = i; _fill("sub")))
 	var sg := _wide_grid()
 	sg.columns = 3
 	var have := Parts.read(d)
@@ -1841,7 +1852,7 @@ func _fill_offers2() -> void:
 		return free_left_s(d, "pack_" + id, every) == 0
 	var dots: Array = [pack_ready.call("daily", DAY_S) or Spin.free_ready(d), pack_ready.call("weekly", 7 * DAY_S), pack_ready.call("monthly", 30 * DAY_S), bool(d.get("stage_offer_dot", false)) and _offers_tab != 3]
 	_offers_tab = clampi(_offers_tab, 0, 3)
-	_page.add_child(UIKit.sub_tabs(["Daily", "Weekly", "Monthly", "Stage"], _offers_tab, func(i): _offers_tab = i; _fill(), dots))
+	_page.add_child(UIKit.sub_tabs(["Daily", "Weekly", "Monthly", "Stage"], _offers_tab, func(i): _offers_tab = i; _fill("sub"), dots))
 	match _offers_tab:
 		0:
 			var g := _wide_grid()
