@@ -72,6 +72,7 @@ func _initialize() -> void:
 	_check_talents()
 	_check_scrap()
 	_check_magma()
+	_check_crystal()
 	_check_etrials()
 	_check_mods()
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
@@ -642,7 +643,7 @@ func _check_scrap() -> void:
 	for id in ["mite", "hulk", "rivet", "dart", "queen"]:
 		_expect(ResourceLoader.exists("res://enemies/parts/%s_chunk_0.png" % id), "machine %s: death chunks" % id)
 	_expect(StageData.is_boss("queen") and StageData.is_boss("wrecker") and StageData.is_boss("hive_mother") and not StageData.is_boss("mite"), "bosses by trait")
-	_expect(StageData.boss_id(15, true) == "wrecker" and StageData.boss_id(20, false) == "queen" and StageData.boss_id(10, false) == "hive_mother" and StageData.boss_id(35, true) == "hive_mother", "planet 2: the Wrecker at 15, the Queen at 20; the Hive Mother on planets without a family yet")
+	_expect(StageData.boss_id(15, true) == "wrecker" and StageData.boss_id(20, false) == "queen" and StageData.boss_id(10, false) == "hive_mother" and StageData.boss_id(45, true) == "hive_mother", "planet 2: the Wrecker at 15, the Queen at 20; the Hive Mother on planets without a family yet")
 	_expect(is_zero_approx(StageData.machine_share(10)) and StageData.machine_share(11) > 0.3 and StageData.machine_share(20) > 0.55 and is_equal_approx(StageData.machine_share(40), 0.33), "machine share: none before planet 2, growing over it, a third once three families share the sky")
 	var kinds := func(stage: int) -> Array:
 		var out: Array = []
@@ -1282,6 +1283,59 @@ func _check_magma() -> void:
 			n += int(c[k])
 		return n
 	print("  stage 25 mix: %s (%d)   stage 30 mix: %s (%d)" % [str(c25), tot.call(c25), str(c30), tot.call(c30)])
+
+# THE CRYSTAL WORLD family (Luna, 2026-11-26): planet 4. Some pictures arrive later (chunk rows,
+# the Monolith's open core): those are checked only for "the game does not need them".
+func _check_crystal() -> void:
+	for id in StageData.CRYSTAL:
+		_expect(StageData.ENEMIES.has(id) and String(StageData.ENEMIES[id].get("family", "")) == "crystal", "crystal %s in the enemy table" % id)
+		_expect(ResourceLoader.exists("res://enemies/crystal/%s_whole.png" % id) and EnemyRig.is_machine(id), "crystal %s: whole picture + rig entry" % id)
+		_expect(Codex.enemy_tex(id) != null, "crystal %s has a Collection picture" % id)
+		_expect(ResourceLoader.exists(StageIntel.pic_path(id)), "crystal %s has a stage-intel picture" % id)
+	for id in ["sliver", "geode"]:
+		_expect(ResourceLoader.exists("res://enemies/parts/%s_chunk_0.png" % id), "crystal %s: death chunks" % id)
+	for id in ["lancer", "spike", "refractor", "monolith"]:   # no chunk row yet: the shards are cut from the body picture
+		_expect(ResourceLoader.exists("res://enemies/parts/%s_chunk_0.png" % id) or ResourceLoader.exists("res://enemies/crystal/%s_body.png" % id), "crystal %s: chunks or a body to cut them from" % id)
+	for p in ["sliver_body", "sliver_fin", "geode_body", "geode_shell_l", "geode_shell_r", "lancer_body", "lancer_bud_full", "lancer_bud_empty", "spike_body", "spike_trail", "refractor_body", "refractor_ring", "refractor_plate", "refractor_core_open", "monolith_body", "monolith_arm_l", "monolith_arm_r"]:
+		_expect(ResourceLoader.exists("res://enemies/crystal/%s.png" % p), "crystal piece %s" % p)
+	for id in StageData.CRYSTAL:   # the rig's picture sizes are the cut pictures' sizes
+		var wt: Texture2D = load("res://enemies/crystal/%s_whole.png" % id)
+		_expect(wt != null and (wt.get_size() - Vector2(EnemyRig.MACHINES[id].whole)).length() < 3.0, "crystal %s: the rig knows its picture size" % id)
+	_expect(StageData.boss_id(35, true) == "refractor" and StageData.boss_id(40, false) == "monolith" and StageData.is_boss("refractor") and StageData.is_boss("monolith"), "planet 4: the Refractor at 35, the Monolith Queen at 40")
+	_expect(StageData.boss_id(30, false) == "caldera" and StageData.boss_id(45, true) == "hive_mother", "planets 3 and 5 keep their bosses")
+	_expect(is_zero_approx(StageData.crystal_share(30)) and StageData.crystal_share(31) > 0.15 and StageData.crystal_share(31) < 0.3 and StageData.crystal_share(40) >= 0.5 and StageData.crystal_share(45) > 0.2, "crystal share: none before planet 4, small at 31, growing over it, staying after")
+	var count := func(stage: int) -> Dictionary:
+		var out := {}
+		for w in StageData.waves(stage):
+			for spec in w:
+				out[spec[0]] = int(out.get(spec[0], 0)) + int(spec[1])
+		return out
+	var tot := func(c: Dictionary) -> int:
+		var n := 0
+		for k in c:
+			n += int(c[k])
+		return n
+	var c30: Dictionary = count.call(30)
+	var c31: Dictionary = count.call(31)
+	var c35: Dictionary = count.call(35)
+	var c40: Dictionary = count.call(40)
+	var c45: Dictionary = count.call(45)
+	var none := true
+	for id in StageData.CRYSTAL:
+		none = none and not c30.has(id)
+	_expect(none, "stage 30: no Crystal creatures yet")
+	_expect(c31.has("sliver") and c31.has("geode") and c31.has("scout") and c31.has("mite") and c31.has("cinder") and not c31.has("lancer") and not c31.has("spike"), "stage 31: Slivers and Geodes beside the three older families (got %s)" % str(c31.keys()))
+	_expect(c35.has("lancer") and c35.has("spike") and c35.has("refractor") and not c35.has("hive_mother") and not c35.has("smelter"), "stage 35: Lancers, the first Daggers, the Refractor (got %s)" % str(c35.keys()))
+	_expect(c40.has("monolith") and int(c40.get("sliver", 0)) > int(c40.get("scout", 0)), "stage 40: the Monolith Queen, more Slivers than Scouts (got %s)" % str(c40))
+	_expect(c45.has("sliver") and c45.has("cinder") and c45.has("mite") and c45.has("scout"), "stage 45: four families in the sky")
+	# the same number of enemies as before the family came: it takes shares, it adds nothing
+	for st in [31, 35, 40, 45]:
+		var c: Dictionary = count.call(st)
+		var n4 := 0
+		for id in StageData.CRYSTAL:
+			n4 += int(c.get(id, 0))
+		print("  stage %d: %d enemies, %d of them crystal" % [st, tot.call(c), n4])
+	_expect(BossRush.bosses({"stage_unlocked": 41}).has("monolith") and BossRush.bosses({"stage_unlocked": 41}).has("refractor"), "Boss Rush lines up the Refractor and the Monolith Queen after 40 stages (%s)" % str(BossRush.bosses({"stage_unlocked": 41})))
 
 # Hints: the small one-line first-time pointers
 func _check_hints() -> void:

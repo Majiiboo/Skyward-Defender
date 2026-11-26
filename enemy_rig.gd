@@ -212,6 +212,18 @@ const MACHINES := {
 	"coal":     {"dir": "magma", "whole": Vector2(126, 128)},
 	"smelter":  {"dir": "magma", "whole": Vector2(400, 374), "mouth": Vector2(0.52, 0.81), "muzzle": Vector2(0.52, 0.9)},
 	"caldera":  {"dir": "magma", "whole": Vector2(480, 419), "arms": [Vector2(0.19, 0.2), Vector2(0.81, 0.2)], "hold": Vector2(0.49, 0.30), "muzzle": Vector2(0.5, 0.92)},
+	# THE CRYSTAL WORLD family (Luna, 2026-11-26; tools/cut_crystal.gd prints the anchors): violet crystal,
+	# a pink heart. The Sliver's fins are hinged at the body ("fins" = the two hinges); the Geode's shell
+	# halves lie over its heart; the Lancer's bud ("pod") opens before it fires; the Dagger's trail starts
+	# at its tail ("flame"); the Refractor's ring of six plates turns round its core ("hold"); the Monolith
+	# Queen's blade arms hang beside her ("arms" = their top ends), her core is "hold".
+	"sliver":    {"dir": "crystal", "whole": Vector2(236, 256), "fins": [Vector2(0.338, 0.46), Vector2(0.662, 0.46)], "muzzle": Vector2(0.5, 0.95)},
+	"geode":     {"dir": "crystal", "whole": Vector2(229, 256), "plates": [Vector2(0.248, 0.5), Vector2(0.759, 0.5)]},
+	"lancer":    {"dir": "crystal", "whole": Vector2(205, 256), "pod": Vector2(0.502, 0.21), "muzzle": Vector2(0.5, 0.97)},
+	"spike":     {"dir": "crystal", "whole": Vector2(105, 256), "flame": Vector2(0.5, 0.13)},
+	"shardling": {"dir": "crystal", "whole": Vector2(119, 128)},
+	"refractor": {"dir": "crystal", "whole": Vector2(400, 332), "hold": Vector2(0.5, 0.5), "muzzle": Vector2(0.5, 0.82)},
+	"monolith":  {"dir": "crystal", "whole": Vector2(409, 480), "arms": [Vector2(0.127, 0.39), Vector2(0.873, 0.39)], "hold": Vector2(0.5, 0.31), "muzzle": Vector2(0.5, 0.95)},
 }
 static var _mex := {}
 
@@ -257,7 +269,7 @@ static func draw_machine(c: CanvasItem, kind: String, pos: Vector2, size: float,
 		return pos + ((a - Vector2(0.5, 0.5)) * wsz).rotated(tilt)
 	if not _mhas(kind + "_body"):
 		# no pieces: the whole picture (the Junk Bolt tumbles)
-		var spin: float = t * 2.4 + phase if (kind == "bolt" or kind == "coal") else 0.0
+		var spin: float = t * 2.4 + phase if (kind == "bolt" or kind == "coal" or kind == "shardling") else 0.0
 		if kind == "smelter":   # the crab rocks a little on its claws
 			spin = sin(t * 1.6 + phase) * 0.035
 		_draw_tex(c, _m(kind + "_whole"), pos, s, tilt + spin, Vector2(0.5, 0.5), false, alpha, pre, bright)
@@ -293,6 +305,34 @@ static func draw_machine(c: CanvasItem, kind: String, pos: Vector2, size: float,
 			var fs := fl.get_size() * s * (0.7 if kind == "comet" else 1.0)
 			c.draw_texture_rect(fl, Rect2(-fs.x * 0.5, -fs.y * 0.86, fs.x, fs.y), false, Color(1, 1, 1, alpha * 0.95))
 			c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		"spike":
+			# the Dagger's trail of light streams up behind its tail: faint while it hangs, long and
+			# bright when it falls (stretch)
+			if _mhas("spike_trail"):
+				var tr: Texture2D = _m("spike_trail")
+				var tk: float = 0.6 + 0.08 * sin(t * 17.0 + phase) + 1.2 * stretch
+				c.draw_set_transform_matrix(pre * Transform2D(tilt, Vector2(1.0, tk), 0.0, at.call(spec.flame)))
+				var ts := tr.get_size() * s
+				c.draw_texture_rect(tr, Rect2(-ts.x * 0.5, -ts.y * 0.9, ts.x, ts.y), false, Color(1, 1, 1, alpha * clampf(0.5 + 2.0 * stretch, 0.0, 0.95)))
+				c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		"sliver":
+			# two thin fins hinged at the body (one picture, mirrored): they tremble, and flick now and then
+			var ft: Texture2D = _m("sliver_fin")
+			var flick: float = sin(t * 11.0 + phase) * 0.12 + pow(maxf(sin(t * 3.3 + phase * 1.7), 0.0), 10.0) * 0.55
+			_draw_tex(c, ft, at.call(spec.fins[0]), s, tilt + flick, Vector2(0.97, 0.45), false, alpha, pre, bright)
+			_draw_tex(c, ft, at.call(spec.fins[1]), s, tilt - flick, Vector2(0.97, 0.45), true, alpha, pre, bright)
+		"refractor":
+			# the ring of six plates floats round the core and turns slowly; it spreads while the core is open
+			var ropen: float = smoothstep(3.0, 2.4, lay) * smoothstep(0.0, 0.4, lay) if lay > 0.0 else 0.0
+			_draw_tex(c, _m("refractor_ring"), pos, s * (1.0 + 0.14 * ropen), tilt + t * 0.35 + phase, Vector2(0.5, 0.5), false, alpha, pre, bright)
+		"monolith":
+			# her two blade arms float beside her and sway from their top ends; they open wide while her core is open
+			var mi := 0
+			for a in spec.arms:
+				var mtx: Texture2D = _m("monolith_arm_l" if mi == 0 else "monolith_arm_r")
+				var msw: float = sin(t * 1.0 + phase + float(mi) * 1.7) * 0.07 + (0.22 if lay > 1.8 else 0.0) * (1.0 if mi == 0 else -1.0)
+				_draw_tex(c, mtx, at.call(a), s, tilt + msw, Vector2(0.5, 0.06), false, alpha, pre, bright)
+				mi += 1
 		"cinder":
 			# two wings of lava-glass hinged at the body, beating fast (one picture, mirrored)
 			var wt: Texture2D = _m("cinder_wing")
@@ -319,6 +359,27 @@ static func draw_machine(c: CanvasItem, kind: String, pos: Vector2, size: float,
 	_draw_tex(c, _m(kind + "_body"), pos, s, tilt, Vector2(0.5, 0.5), false, alpha, pre, bright)
 	# pieces IN FRONT of the body
 	match kind:
+		"geode":
+			# the two shell halves lie over the crystal heart and breathe apart, showing it glow between them
+			var ggap: float = (0.5 + 0.5 * sin(t * 2.0 + phase)) * 0.035
+			_draw_tex(c, _m("geode_shell_l"), at.call(Vector2(spec.plates[0]) - Vector2(ggap, 0.0)), s, tilt, Vector2(0.5, 0.5), false, alpha, pre, bright)
+			_draw_tex(c, _m("geode_shell_r"), at.call(Vector2(spec.plates[1]) + Vector2(ggap, 0.0)), s, tilt, Vector2(0.5, 0.5), false, alpha, pre, bright)
+		"lancer":
+			# the bud on its back: a closed knob, opening into a bright star before it fires
+			var bk: float = clampf(sac, 0.0, 1.0)
+			var bud_at: Vector2 = at.call(spec.pod)
+			if _mhas("lancer_bud_empty"):
+				_draw_tex(c, _m("lancer_bud_empty"), at.call(Vector2(spec.pod) + Vector2(0.0, 0.015)), s, tilt, Vector2(0.5, 0.5), false, alpha * (1.0 - bk), pre, bright)
+			if _mhas("lancer_bud_full"):
+				_draw_tex(c, _m("lancer_bud_full"), bud_at, s * (0.7 + 0.3 * bk), tilt, Vector2(0.5, 0.5), false, alpha * bk, pre, bright)
+		"refractor", "monolith":
+			# the core opens while it lets its brood out (lay > 0), white-pink inside (the Monolith's open
+			# core is drawn as soon as Luna's picture is there)
+			if lay > 0.0 and _mhas(kind + "_core_open"):
+				var copen: float = smoothstep(3.0, 2.4, lay) * smoothstep(0.0, 0.4, lay)
+				_draw_tex(c, _m(kind + "_core_open"), at.call(spec.hold), s, tilt, Vector2(0.5, 0.5), false, alpha * copen, pre, 1.0)
+				if copen > 0.5:
+					c.draw_circle(at.call(spec.hold), 26.0 * s * (1.0 + 0.2 * sin(t * 9.0)), Color(1.0, 0.27, 0.78, 0.2 * copen * alpha))
 		"crust":
 			# the two shell plates lie on its back and breathe apart, showing the lava between them
 			var gap: float = (0.5 + 0.5 * sin(t * 2.2 + phase)) * 0.03

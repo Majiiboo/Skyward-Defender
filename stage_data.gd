@@ -16,7 +16,7 @@ const AREAS := [
 		"brief": "A ring of wrecked ships. The bugs nest in the junk: watch for anything that moves in the debris."},
 	{"name": "Magma World", "boss": "Caldera Queen",
 		"brief": "The crust is cracking. Heat haze, ash and bugs that thrive in it. Keep your shield up."},
-	{"name": "Crystal World", "boss": "Hive Mother",
+	{"name": "Crystal World", "boss": "Monolith Queen",
 		"brief": "Frozen seas and crystal spires. Beautiful, and full of things that want you gone."},
 	{"name": "Plasma Storm", "boss": "Hive Mother",
 		"brief": "A gas giant wrapped in lightning. The storm charges them up: stay sharp."},
@@ -172,9 +172,36 @@ const ENEMIES := {
 		"xp_tier": 3, "coins": 44, "traits": ["boss", "armoured"], "lay_every": 6.0, "base_dmg": 0.0, "launch_every": 6.5,
 		"spawns": "cinder", "launches": "comet",
 		"intro": "Her crater erupts with Cinder Flies. Hit her while it is open: she is weak then!"},
+	# THE CRYSTAL WORLD FAMILY (Luna, 2026-11-26): living violet crystal with a pink heart, planet 4 on.
+	# Each takes a role the game already knows (EnemyRig.MACHINES draws them from enemies/crystal/).
+	"sliver":  {"tex": "", "family": "crystal", "name": "Sliver", "size": 34.0, "hp": 1.8, "speed": 72.0, "move": "flit",
+		"xp_tier": 0, "coins": 1, "traits": ["swarm", "fast"], "base_dmg": 10.0,
+		"intro": "A small shard on two fins. Fast, weak and many: keep firing!"},
+	"geode":   {"tex": "", "family": "crystal", "name": "Geode", "size": 50.0, "hp": 6.6, "speed": 38.0, "move": "scurve",
+		"xp_tier": 0, "coins": 2, "traits": ["armoured"], "base_dmg": 15.0, "spores": 3, "spawns_on_death": "shardling",
+		"intro": "A slow ball of stone. Bursts into three Shardlings when it dies: shoot those too!"},
+	"lancer":  {"tex": "", "family": "crystal", "name": "Lancer", "size": 42.0, "hp": 4.6, "speed": 40.0, "move": "hover",
+		"xp_tier": 0, "coins": 2, "traits": ["shooter"], "fire_every": 3.8, "base_dmg": 14.0, "shot": "shard",
+		"intro": "Fires fast shards from its spike. The bud on its back opens before it shoots: move!"},
+	"spike":   {"tex": "", "family": "crystal", "name": "Dagger", "size": 44.0, "hp": 3.6, "speed": 60.0, "move": "dive",
+		"xp_tier": 1, "coins": 2, "traits": ["fast"], "base_dmg": 16.0, "dive_mult": 2.6,
+		"intro": "A blade of crystal. Locks on, then falls on your base point first. Shoot it first!"},
+	"shardling": {"tex": "", "family": "crystal", "name": "Shardling", "size": 18.0, "hp": 1.4, "speed": 40.0, "move": "spore",
+		"xp_tier": -1, "coins": 0, "traits": ["swarm"], "base_dmg": 5.0, "intro": ""},
+	# the mini-boss: a core inside a turning ring of six plates; the core opens to pour Shardlings on the base
+	"refractor": {"tex": "", "family": "crystal", "name": "Refractor", "size": 100.0, "hp": 62.0, "speed": 24.0, "move": "boss",
+		"xp_tier": 2, "coins": 28, "traits": ["boss", "armoured"], "lay_every": 5.5, "base_dmg": 0.0, "launch_every": 8.0,
+		"spawns": "shardling", "launches": "spike",
+		"intro": "Its core opens to pour Shardlings on your base. Hit it while it is open: it is weak then!"},
+	# the boss: the biggest crystal of the planet; her core opens to let Slivers out; angry, she throws Daggers
+	"monolith": {"tex": "", "family": "crystal", "name": "Monolith Queen", "size": 122.0, "hp": 72.0, "speed": 22.0, "move": "boss",
+		"xp_tier": 3, "coins": 48, "traits": ["boss", "armoured"], "lay_every": 6.0, "base_dmg": 0.0, "launch_every": 6.5,
+		"spawns": "sliver", "launches": "spike",
+		"intro": "Her core opens to let Slivers out. Hit her while it is open: she is weak then!"},
 }
 const SCRAP := ["mite", "hulk", "rivet", "dart", "bolt", "wrecker", "queen"]
 const MAGMA := ["cinder", "crust", "spitfire", "comet", "coal", "smelter", "caldera"]
+const CRYSTAL := ["sliver", "geode", "lancer", "spike", "shardling", "refractor", "monolith"]
 
 static func is_boss(id: String) -> bool:
 	return ENEMIES.has(id) and Array(ENEMIES[id].traits).has("boss")
@@ -186,6 +213,8 @@ static func boss_id(stage: int, mini: bool) -> String:
 		return "wrecker" if mini else "queen"
 	if area_index(stage) == 2:   # the Magma World
 		return "smelter" if mini else "caldera"
+	if area_index(stage) == 3 and CRYSTAL_ON:   # the Crystal World
+		return "refractor" if mini else "monolith"
 	return "hive_mother"
 
 const GEM_XP := [2, 4, 7, 12]
@@ -272,6 +301,7 @@ static func waves(stage: int) -> Array:
 		# from planet 3 on (families stack); the Rivet Gun from stage 13, the Dart from stage 15
 		var share := machine_share(stage)
 		var mshare := magma_share(stage)   # THE MAGMA WORLD (2026-11-10): from stage 21 a third family takes its share of each role
+		var cshare := crystal_share(stage)   # THE CRYSTAL WORLD (2026-11-26): from stage 31 a fourth family takes its share of each role
 		if share > 0.0:
 			var mixed: Array = []
 			for spec in wave:
@@ -281,6 +311,18 @@ static func waves(stage: int) -> Array:
 				var g: String = MAGMA_FOR.get(id, "") if mshare > 0.0 else ""
 				if g == "spitfire" and stage < 23 or g == "comet" and stage < 25:
 					g = ""
+				# the crystal creatures first (the Lancer from stage 32, the Dagger from stage 35), out of
+				# the whole role; the older families then share what is left in their old proportions
+				var cr: String = CRYSTAL_FOR.get(id, "") if cshare > 0.0 else ""
+				if cr == "lancer" and stage < 32 or cr == "spike" and stage < 35:
+					cr = ""
+				var ck: int = mini(roundi(total * cshare), total) if cr != "" else 0
+				if ck > 0:
+					mixed.append([cr, ck])
+					total -= ck
+					spec = [id, total]
+					if total <= 0:
+						continue
 				var gk: int = roundi(total * mshare) if g != "" else 0
 				if gk > 0:
 					mixed.append([g, gk])
@@ -303,12 +345,27 @@ static func waves(stage: int) -> Array:
 		# from planet 3 (stage 22): a young boss turns up halfway through, every other stage; the
 		# Queen and the Hive Mother take turns
 		if stage >= 22 and stage % 2 == 0 and stage % 5 != 0 and w == n / 2:
-			wave.append(["queen" if stage % 4 == 0 else ("caldera" if stage > 30 and stage % 6 == 2 else "hive_mother"), 1])
+			wave.append(["queen" if stage % 4 == 0 else ("caldera" if stage > 30 and stage % 6 == 2 else ("monolith" if stage > 40 and stage % 6 == 4 and CRYSTAL_ON else "hive_mother")), 1])
 		out.append(wave)
 	return out
 
 const MACHINE_FOR := {"scout": "mite", "drifter": "hulk", "spitter": "rivet", "diver": "dart"}
 const MAGMA_FOR := {"scout": "cinder", "drifter": "crust", "spitter": "spitfire", "diver": "comet"}
+const CRYSTAL_FOR := {"scout": "sliver", "drifter": "geode", "spitter": "lancer", "diver": "spike"}
+
+# the share of each wave that is Crystal creatures (0 before planet 4): a fifth at stage 31, half
+# by stage 40, a quarter from planet 5 on (four families share the sky: the other three split
+# what the crystal leaves, as before)
+static var CRYSTAL_ON: bool = OS.get_environment("SIM_CRYSTAL") != "0"   # a dial for the simulator: SIM_CRYSTAL=0 = the game as it was before the family came
+
+static func crystal_share(stage: int) -> float:
+	if not CRYSTAL_ON:
+		return 0.0
+	if stage <= 30:
+		return 0.0
+	if stage <= 40:
+		return lerpf(0.2, 0.5, float(stage - 31) / 9.0)
+	return 0.25
 
 # the share of each wave that is Magma creatures (0 before planet 3): a third at stage 21, over
 # half by stage 30, a third from planet 4 on (three families share the sky)
