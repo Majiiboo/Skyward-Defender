@@ -6179,28 +6179,77 @@ func _hevo_tick2(delta: float) -> void:
 					e.burn_dps = maxf(float(e.get("burn_dps", 0.0)), wd)
 		_wake_pts = keep
 
+# a painted strip (Luna pack 1) repeated along -y from the current origin for `length` px, `width` wide,
+# sliding along itself by `scroll` px; the strip s top and bottom meet without a seam (tools/cut_fx1.gd)
+# `ends` > 0: the two ends fade out over that many px (the strip is then laid in short slices)
+func _p1_strip(tex: Texture2D, length: float, width: float, scroll: float, col: Color, ends: float = 0.0) -> void:
+	var th: float = width * tex.get_height() / tex.get_width()
+	if th < 2.0 or length <= 0.0:
+		return
+	var ph: float = fposmod(scroll, th)   # where in the strip the first piece starts
+	var d := 0.0
+	for _i in 96:   # never more pieces than this, whatever the numbers
+		if d >= length:
+			break
+		var seg: float = maxf(minf(th - ph, length - d), 0.5)
+		var c2 := col
+		if ends > 0.0:
+			seg = minf(seg, 8.0)
+			c2.a *= clampf(minf(d + seg * 0.5, length - d - seg * 0.5) / ends, 0.0, 1.0)
+		draw_texture_rect_region(tex, Rect2(-width * 0.5, -(d + seg), width, seg), Rect2(0.0, tex.get_height() * (1.0 - minf((ph + seg) / th, 1.0)), tex.get_width(), tex.get_height() * seg / th), c2)
+		d += seg
+		ph = fposmod(ph + seg, th) if ph + seg < th - 0.01 else 0.0
+
 func _hevo_draw2() -> void:
 	if _beam_t > 0.0:
 		var m: Vector2 = _muzzle_world()
 		var k: float = clampf(_beam_t / BEAM_T, 0.0, 1.0)
 		var w: float = BEAM_W * (0.55 + 0.45 * sin(k * PI)) * (1.0 + 0.12 * sin(time_alive * 40.0))
 		var el: Color = Heroes.element_color(Heroes.element_of(_hero_id))
-		draw_rect(Rect2(m.x - w * 1.6, 0.0, w * 3.2, m.y), Color(el, 0.16))
-		draw_rect(Rect2(m.x - w, 0.0, w * 2.0, m.y), Color(el, 0.45))
-		draw_rect(Rect2(m.x - w * 0.35, 0.0, w * 0.7, m.y), Color(1, 1, 1, 0.9))
-		draw_circle(m, w * 1.5, Color(1, 1, 1, 0.7))
+		if _p1.has("beam"):   # Luna s white beam strip, coloured for the hero, running up the screen; her flare at the gun
+			draw_set_transform(m, 0.0, Vector2.ONE)
+			_p1_strip(_p1["beam"], m.y + 20.0, w * 6.5, time_alive * 900.0, Color(el.lerp(Color.WHITE, 0.25), 0.95))
+			_p1_strip(_p1["beam"], m.y + 20.0, w * 3.2, time_alive * 1300.0, Color(1, 1, 1, 0.9))
+			if _p1.has("beam_flare"):
+				var fw: float = w * 7.0
+				draw_texture_rect(_p1["beam_flare"], Rect2(-fw * 0.5, -fw * 0.5, fw, fw), false, el.lerp(Color.WHITE, 0.5))
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		else:
+			draw_rect(Rect2(m.x - w * 1.6, 0.0, w * 3.2, m.y), Color(el, 0.16))
+			draw_rect(Rect2(m.x - w, 0.0, w * 2.0, m.y), Color(el, 0.45))
+			draw_rect(Rect2(m.x - w * 0.35, 0.0, w * 0.7, m.y), Color(1, 1, 1, 0.9))
+			draw_circle(m, w * 1.5, Color(1, 1, 1, 0.7))
 	elif _railstorm and _beam_cd < 0.6 and not enemies.is_empty():   # the half second before: a thin line shows where it will go
 		var m2: Vector2 = _muzzle_world()
 		draw_line(m2, Vector2(m2.x, 0.0), Color(1, 1, 1, 0.25), 1.0)
 	if _wall_t > 0.0:
 		var a: float = clampf(_wall_t / 0.4, 0.0, 1.0) * clampf((WALL_T - _wall_t) / 0.2, 0.0, 1.0)
 		var col := Color(1.0, 0.72, 0.3)
+		if _p1.has("flak_wall"):   # Luna s wall of flak bursts, laid on its side and drifting along itself
+			draw_set_transform(_wall_at + Vector2(-WALL_HALF - 20.0, 0.0), PI * 0.5, Vector2.ONE)
+			_p1_strip(_p1["flak_wall"], WALL_HALF * 2.0 + 40.0, 96.0, time_alive * 30.0, Color(1, 1, 1, a), 44.0)
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+			a = 0.0   # the code wall below draws nothing
 		draw_rect(Rect2(_wall_at.x - WALL_HALF, _wall_at.y - 9.0, WALL_HALF * 2.0, 18.0), Color(col, 0.2 * a))
 		draw_line(_wall_at - Vector2(WALL_HALF, 0.0), _wall_at + Vector2(WALL_HALF, 0.0), Color(col, 0.95 * a), 3.0, true)
 		for i in 13:   # flak puffs popping along it
 			var u: float = fposmod(i * 0.618 + time_alive * (0.9 + 0.13 * (i % 4)), 1.0)
 			var px: float = _wall_at.x - WALL_HALF + (i + 0.5) * (WALL_HALF * 2.0 / 13.0)
 			draw_circle(Vector2(px, _wall_at.y + sin(i * 2.4) * 5.0), 3.0 + 9.0 * u, Color(col, (1.0 - u) * 0.8 * a))
+	if _p1.has("fire_trail") and _wake_pts.size() > 1:   # Luna s line of fire, laid as one ribbon along the wake
+		var run := 0.0
+		for i in range(1, _wake_pts.size()):
+			var pa: Vector2 = _wake_pts[i - 1].pos
+			var pb: Vector2 = _wake_pts[i].pos
+			var dl: float = pa.distance_to(pb)
+			if dl < 0.5 or dl > 120.0:
+				continue
+			var lk2: float = clampf(float(_wake_pts[i].life) / WAKE_T, 0.0, 1.0)
+			draw_set_transform(pa, (pb - pa).angle() + PI * 0.5, Vector2.ONE)
+			_p1_strip(_p1["fire_trail"], dl + 1.0, WAKE_R * 3.6 * (0.6 + 0.4 * lk2), run - time_alive * 40.0, Color(1, 1, 1, 0.9 * minf(lk2 * 2.0, 1.0)))
+			run += dl
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		return
 	for p in _wake_pts:
 		var lk: float = clampf(float(p.life) / WAKE_T, 0.0, 1.0)
 		var fl: float = 0.85 + 0.15 * sin(time_alive * 22.0 + float(p.pos.x))
@@ -8892,3 +8941,12 @@ func _dbg_fx1() -> void:
 	zaps.append({"a": Vector2(90, 520), "b": Vector2(240, 560), "life": 9.0, "seed": 3.0})
 	zaps.append({"a": Vector2(240, 560), "b": Vector2(400, 520), "life": 9.0, "seed": 8.0, "col": Color(0.4, 1.0, 0.5)})
 	_fx_add("nova", Vector2(240, 640), 150.0, 6.0, 0.0, 1.2, Color(0.31, 0.88, 1.0))
+
+func _dbg_fx1b() -> void:
+	_railstorm = true
+	_beam_t = BEAM_T
+	_beam_cd = 99.0
+	_wall_t = WALL_T * 0.8
+	_wall_at = soldier_pos + Vector2(0.0, -WALL_UP)
+	for i in 14:
+		_wake_pts.append({"pos": Vector2(60.0 + 26.0 * i, 610.0 + 14.0 * sin(i * 0.7)), "life": WAKE_T * (0.3 + 0.05 * i)})

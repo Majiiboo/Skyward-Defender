@@ -11,7 +11,7 @@ const FLOOR := 0.03
 const FRAMES := {"fire_patch": 256, "bug_burning": 256, "arc_bolts": 256}
 const SINGLES := {"ice_patch": 384, "bug_chilled": 256, "bug_frozen": 256, "burst_ring": 512, "beam_flare": 256}
 # strip: [x of the left edge, width kept (of 1024), width out, height out]
-const STRIPS := {"fire_trail": [262, 500, 125, 256], "beam": [372, 280, 70, 256], "flak_wall": [312, 400, 100, 256]}
+const STRIPS := {"fire_trail": [212, 600, 150, 256, 0.3], "beam": [372, 280, 70, 256, 0.12], "flak_wall": [262, 500, 125, 256, 0.45]}
 const SEAM := 40   # rows cross-faded at a strip's ends
 
 func _light(im: Image) -> void:
@@ -26,7 +26,7 @@ func _light(im: Image) -> void:
 				im.set_pixel(x, y, Color(1, 1, 1, 0))
 
 func _load(name: String) -> Image:
-	var src := ProjectSettings.globalize_path("res://art_src/fx/fx_%s.webp" % name)
+	var src := ProjectSettings.globalize_path("res://art_src/fx/fx_%s.webp" % name)   # (fx_fire_patch_v1_face.webp = her first try, kept, not cut)
 	if not FileAccess.file_exists(src):
 		print("fx_%s: not delivered yet" % name)
 		return null
@@ -84,7 +84,7 @@ func _initialize() -> void:
 					var k := float(y) / SEAM
 					var c2 := strip.get_pixel(x, y + h)
 					c = Color(lerpf(c2.r, c.r, k), lerpf(c2.g, c.g, k), lerpf(c2.b, c.b, k), lerpf(c2.a, c.a, k))
-				c.a *= clampf(minf(float(x), float(w - 1 - x)) / (w * 0.12), 0.0, 1.0)
+				c.a *= clampf(minf(float(x), float(w - 1 - x)) / (w * float(d[4])), 0.0, 1.0)
 				out.set_pixel(x, y, c)
 		_save(out, name)
 	quit()
