@@ -1104,9 +1104,10 @@ func _process(_delta: float) -> void:
 		$Safe.add_theme_constant_override("margin_bottom", pad)
 	# Menu screens fill the area above the nav bar.
 	if _view_container != null:
-		var inset := SafeAreaMargin.top_inset(get_viewport())   # below the notch / camera cutout
-		_view_container.position = Vector2(0, inset)
-		_view_container.size = Vector2(size.x, nb.get_global_rect().position.y - inset)
+		# the page fills the screen right to the top, behind the cutout (Rudy 2026-11-26: it was cut off in a
+		# box under the camera); each page keeps its own buttons below the cutout (its top margin)
+		_view_container.position = Vector2.ZERO
+		_view_container.size = Vector2(size.x, nb.get_global_rect().position.y)
 	if _frame != null:
 		_frame.visible = $Safe.visible
 		_frame.line_top_y = $Safe/Home.get_node("TopBar").get_global_rect().end.y + 10.0

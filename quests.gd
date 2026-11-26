@@ -28,7 +28,7 @@ func _build() -> void:
 	root.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	for m in ["margin_left", "margin_right"]:
 		root.add_theme_constant_override(m, 12)
-	root.add_theme_constant_override("margin_top", 10)
+	root.add_theme_constant_override("margin_top", 10 + int(SafeAreaMargin.top_inset(get_viewport())))   # the page's picture runs up behind the camera cutout; its buttons start below it
 	root.add_theme_constant_override("margin_bottom", 16)
 	scroll.add_child(root)
 	var col := VBoxContainer.new()

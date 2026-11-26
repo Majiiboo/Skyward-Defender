@@ -13,6 +13,8 @@ extends MarginContainer
 # (0 on phones without one, or on PC). Android draws the game behind the cutout
 # (export: screen/edge_to_edge), so screens keep their top buttons below this line.
 static func top_inset(vp: Viewport) -> float:
+	if OS.has_environment("SAFE_TEST"):   # a pretend cutout, for captures on the PC
+		return float(OS.get_environment("SAFE_TEST"))
 	var safe: Rect2i = DisplayServer.get_display_safe_area()
 	var win: Vector2i = DisplayServer.window_get_size()
 	if win.y <= 0 or safe.size.y <= 0:

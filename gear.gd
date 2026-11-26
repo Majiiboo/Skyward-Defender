@@ -170,7 +170,7 @@ func _build() -> void:
 	root.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	for m in ["margin_left", "margin_right"]:
 		root.add_theme_constant_override(m, 12)
-	root.add_theme_constant_override("margin_top", 10)
+	root.add_theme_constant_override("margin_top", 10 + int(SafeAreaMargin.top_inset(get_viewport())))   # the page's picture runs up behind the camera cutout; its buttons start below it
 	root.add_theme_constant_override("margin_bottom", 16)
 	scroll.add_child(root)
 	var col := VBoxContainer.new()
@@ -1946,7 +1946,25 @@ func _tap_hero(id: String) -> void:
 		_select_hero(id)
 	else:
 		_view_id = id
+		_show_locked(id)
 		_paint_hero()
+
+# A hero you do not own yet, tapped in the roster: the big picture shows HIM (Rudy 2026-11-26: Hollow, Nyx
+# and Ember kept showing Rook). The showcase draws whoever PilotRig holds, so it is handed a copy of the
+# save with him on duty; nothing is saved. Leaving the page, or picking an owned hero, puts it back.
+func _show_locked(id: String) -> void:
+	var copy: Dictionary = _read().duplicate(true)
+	var h := Heroes.read(copy)
+	if not h.owned.has(id):
+		h.owned.append(id)
+	h.selected = id
+	copy["hero"] = Heroes.write(h)
+	PilotRig.set_gear(copy)
+	if _showcase != null and is_instance_valid(_showcase):
+		_showcase.queue_redraw()
+
+func _exit_tree() -> void:
+	PilotRig.set_gear(_read())   # the hero on duty again, wherever the showcase was left
 
 func _select_hero(id: String) -> void:
 	hero.selected = id
