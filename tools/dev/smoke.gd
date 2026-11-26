@@ -1775,7 +1775,7 @@ func _check_sentinel() -> void:
 	for id in ["probe", "bulwark", "gunner", "lancet", "overseer", "prime"]:
 		for i in 6:
 			_expect(ResourceLoader.exists("res://enemies/parts/%s_chunk_%d.png" % [id, i]), "sentinel %s: death chunk %d" % [id, i])
-	for p in ["probe_body", "probe_wing", "bulwark_body", "bulwark_plate_l", "bulwark_plate_r", "gunner_body", "gunner_cell_full", "gunner_cell_empty", "lancet_body", "lancet_flame", "overseer_bay_open", "prime_core_open", "prime_arm_l", "prime_arm_r"]:
+	for p in ["probe_body", "probe_wing", "bulwark_body", "bulwark_plate_l", "bulwark_plate_r", "gunner_body", "gunner_cell_full", "gunner_cell_empty", "lancet_body", "lancet_flame", "overseer_bay_open", "prime_core_open", "prime_arm_l", "prime_arm_r", "overseer_body", "overseer_arm_l", "overseer_arm_r", "prime_body", "prime_ring", "prime_shield_l", "prime_shield_r", "prime_shoulder_l", "prime_shoulder_r"]:
 		_expect(ResourceLoader.exists("res://enemies/sentinel/%s.png" % p), "sentinel piece %s" % p)
 	for id in StageData.SENTINEL:   # the rig's picture sizes are the cut pictures' sizes
 		var wt: Texture2D = load("res://enemies/sentinel/%s_whole.png" % id)
