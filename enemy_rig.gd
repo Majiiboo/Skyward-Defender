@@ -224,6 +224,19 @@ const MACHINES := {
 	"shardling": {"dir": "crystal", "whole": Vector2(119, 128)},
 	"refractor": {"dir": "crystal", "whole": Vector2(400, 332), "hold": Vector2(0.5, 0.5), "muzzle": Vector2(0.5, 0.82)},
 	"monolith":  {"dir": "crystal", "whole": Vector2(409, 480), "arms": [Vector2(0.127, 0.39), Vector2(0.873, 0.39)], "hold": Vector2(0.5, 0.31), "muzzle": Vector2(0.5, 0.95)},
+	# THE PLASMA STORM family (Luna, 2026-11-26; tools/cut_plasma.gd prints the anchors): dark blue
+	# storm-glass, yellow-white lightning. The Spark Mote's fins are hinged at the ball ("fins"); the
+	# Nimbus's shell halves lie over its three beads ("plates"); the Arc Caster's charge sac ("pod")
+	# swells before it throws; the Flash's trail starts at its tail ("flame"); the Tempest's six plates
+	# ("plate" = the top one's centre) turn round its eye ("hold"); the Stormheart's arms hang from
+	# their shoulders ("arms"), its cage is "hold".
+	"mote":       {"dir": "plasma", "whole": Vector2(256, 164), "fins": [Vector2(0.201, 0.476), Vector2(0.799, 0.476)], "muzzle": Vector2(0.5, 0.95)},
+	"nimbus":     {"dir": "plasma", "whole": Vector2(256, 254), "plates": [Vector2(0.25, 0.5), Vector2(0.75, 0.5)]},
+	"arcer":      {"dir": "plasma", "whole": Vector2(150, 256), "pod": Vector2(0.503, 0.229), "muzzle": Vector2(0.5, 0.97)},
+	"flash":      {"dir": "plasma", "whole": Vector2(79, 256), "flame": Vector2(0.72, 0.13)},
+	"static":     {"dir": "plasma", "whole": Vector2(128, 125)},
+	"tempest":    {"dir": "plasma", "whole": Vector2(376, 400), "hold": Vector2(0.499, 0.499), "plate": Vector2(0.483, 0.109), "muzzle": Vector2(0.5, 0.8)},
+	"stormheart": {"dir": "plasma", "whole": Vector2(480, 477), "arms": [Vector2(0.092, 0.399), Vector2(0.909, 0.399)], "hold": Vector2(0.499, 0.443), "muzzle": Vector2(0.5, 0.95)},
 }
 static var _mex := {}
 
@@ -269,7 +282,7 @@ static func draw_machine(c: CanvasItem, kind: String, pos: Vector2, size: float,
 		return pos + ((a - Vector2(0.5, 0.5)) * wsz).rotated(tilt)
 	if not _mhas(kind + "_body"):
 		# no pieces: the whole picture (the Junk Bolt tumbles)
-		var spin: float = t * 2.4 + phase if (kind == "bolt" or kind == "coal" or kind == "shardling") else 0.0
+		var spin: float = t * 2.4 + phase if (kind == "bolt" or kind == "coal" or kind == "shardling" or kind == "static") else 0.0
 		if kind == "smelter":   # the crab rocks a little on its claws
 			spin = sin(t * 1.6 + phase) * 0.035
 		_draw_tex(c, _m(kind + "_whole"), pos, s, tilt + spin, Vector2(0.5, 0.5), false, alpha, pre, bright)
@@ -315,6 +328,40 @@ static func draw_machine(c: CanvasItem, kind: String, pos: Vector2, size: float,
 				var ts := tr.get_size() * s
 				c.draw_texture_rect(tr, Rect2(-ts.x * 0.5, -ts.y * 0.9, ts.x, ts.y), false, Color(1, 1, 1, alpha * clampf(0.5 + 2.0 * stretch, 0.0, 0.95)))
 				c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		"flash":
+			# the Flash's lightning trail streams up behind its tail and flickers: short while it hangs,
+			# long and bright when it strikes (stretch). Luna painted it large: drawn at a third.
+			if _mhas("flash_trail"):
+				var ftr: Texture2D = _m("flash_trail")
+				var fk: float = 0.3 * (1.0 + 0.12 * sin(t * 23.0 + phase) + 1.6 * stretch)
+				c.draw_set_transform_matrix(pre * Transform2D(tilt, Vector2(0.3, fk), 0.0, at.call(spec.flame)))
+				var fts := ftr.get_size() * s
+				c.draw_texture_rect(ftr, Rect2(-fts.x * 0.35, -fts.y * 0.97, fts.x, fts.y), false, Color(1, 1, 1, alpha * clampf(0.6 + 0.25 * sin(t * 31.0 + phase * 2.0) + 2.0 * stretch, 0.0, 0.95)))
+				c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		"mote":
+			# two short fins of glowing glass hinged at the ball (one picture, mirrored), beating fast
+			var mft: Texture2D = _m("mote_fin")
+			var mflap: float = sin(t * 24.0 + phase) * 0.32
+			_draw_tex(c, mft, at.call(spec.fins[0]), s, tilt + mflap, Vector2(0.8, 0.6), false, alpha, pre, bright)
+			_draw_tex(c, mft, at.call(spec.fins[1]), s, tilt - mflap, Vector2(0.8, 0.6), true, alpha, pre, bright)
+		"tempest":
+			# six plates (one picture, six times) turn slowly round the hub like a storm seen from above;
+			# they swing out while the eye is open
+			var topen: float = smoothstep(3.0, 2.4, lay) * smoothstep(0.0, 0.4, lay) if lay > 0.0 else 0.0
+			var pt: Texture2D = _m("tempest_plate")
+			var poff: Vector2 = (Vector2(spec.plate) - Vector2(spec.hold)) * wsz * (1.0 + 0.16 * topen)
+			var hub: Vector2 = at.call(spec.hold)
+			for pi in 6:
+				var pa: float = tilt + t * 0.3 + phase + TAU * float(pi) / 6.0
+				_draw_tex(c, pt, hub + poff.rotated(pa), s, pa, Vector2(0.5, 0.5), false, alpha, pre, bright)
+		"stormheart":
+			# its two arms hang from their shoulders and sway; they swing wide while the cage is open
+			var si := 0
+			for a in spec.arms:
+				var stx: Texture2D = _m("stormheart_arm_l" if si == 0 else "stormheart_arm_r")
+				var ssw: float = sin(t * 1.1 + phase + float(si) * 1.7) * 0.07 + (0.2 if lay > 1.8 else 0.0) * (1.0 if si == 0 else -1.0)
+				_draw_tex(c, stx, at.call(a), s, tilt + ssw, Vector2(0.4 if si == 0 else 0.6, 0.08), false, alpha, pre, bright)
+				si += 1
 		"sliver":
 			# two thin fins hinged at the body (one picture, mirrored): they tremble, and flick now and then
 			var ft: Texture2D = _m("sliver_fin")
@@ -380,6 +427,25 @@ static func draw_machine(c: CanvasItem, kind: String, pos: Vector2, size: float,
 				_draw_tex(c, _m(kind + "_core_open"), at.call(spec.hold), s, tilt, Vector2(0.5, 0.5), false, alpha * copen, pre, 1.0)
 				if copen > 0.5:
 					c.draw_circle(at.call(spec.hold), 26.0 * s * (1.0 + 0.2 * sin(t * 9.0)), Color(1.0, 0.27, 0.78, 0.2 * copen * alpha))
+		"nimbus":
+			# the two shell halves lie over the three beads and breathe apart, so the gap opens and closes
+			var ngap: float = (0.5 + 0.5 * sin(t * 1.8 + phase)) * 0.035
+			_draw_tex(c, _m("nimbus_shell_l"), at.call(Vector2(spec.plates[0]) - Vector2(ngap, 0.0)), s, tilt, Vector2(0.5, 0.5), false, alpha, pre, bright)
+			_draw_tex(c, _m("nimbus_shell_r"), at.call(Vector2(spec.plates[1]) + Vector2(ngap, 0.0)), s, tilt, Vector2(0.5, 0.5), false, alpha, pre, bright)
+		"arcer":
+			# the charge sac on its back: small and dim, swelling bright before it throws
+			var ak: float = clampf(sac, 0.0, 1.0)
+			var asac_at: Vector2 = at.call(spec.pod)
+			_draw_tex(c, _m("arcer_sac_empty"), asac_at, s, tilt, Vector2(0.5, 0.5), false, alpha * (1.0 - ak), pre, bright)
+			_draw_tex(c, _m("arcer_sac_full"), asac_at, s * (0.67 + 0.33 * ak), tilt, Vector2(0.5, 0.5), false, alpha * ak, pre, bright)
+		"tempest", "stormheart":
+			# the eye of the storm / the cage opens while it lets its brood out (lay > 0), white-hot inside
+			var oname: String = "tempest_eye_open" if kind == "tempest" else "stormheart_cage_open"
+			if lay > 0.0 and _mhas(oname):
+				var sopen: float = smoothstep(3.0, 2.4, lay) * smoothstep(0.0, 0.4, lay)
+				_draw_tex(c, _m(oname), at.call(spec.hold), s, tilt, Vector2(0.5, 0.5), false, alpha * sopen, pre, 1.0)
+				if sopen > 0.5:
+					c.draw_circle(at.call(spec.hold), 26.0 * s * (1.0 + 0.2 * sin(t * 9.0)), Color(1.0, 0.92, 0.3, 0.18 * sopen * alpha))
 		"crust":
 			# the two shell plates lie on its back and breathe apart, showing the lava between them
 			var gap: float = (0.5 + 0.5 * sin(t * 2.2 + phase)) * 0.03
