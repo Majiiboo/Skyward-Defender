@@ -1,9 +1,24 @@
 extends Control
-# Settings (dev159, queue 27). Opened from Home's menu button. Performance mode (Perf),
-# a frame counter switch, the sound switch (Sfx; music greyed until it exists), the build and
-# links to the Stage Map. Same glass look and planet wallpaper as every page.
+# Settings. Opened from Home's menu button. REBUILT 2026-11-26 (Rudy: "overpopulated, busy, a lot of
+# words, a lot of numbers ... make some sub menus"; and the list sometimes would not scroll):
+#   - sub-tabs General / Fight / About (+ Dev on a test build); the title and the tabs stay put,
+#     only the tab's content sits in the scroll list;
+#   - one short row a setting: its name, and a switch or a row of pills at the right. No help line
+#     under every row: where one is needed it sits behind a small "i" (one open at a time);
+#   - THE SCROLL FIX: the list goes through UIKit.smooth_scroll, which this page never called. Every
+#     row was a card that swallowed the finger, so only a drag that began in the thin gap between two
+#     cards moved the page.
+# Save keys and what each control does are the same as before.
+
+const TABS := ["General", "Fight", "About"]
+const ROW_H := 52.0
+const SIDE := 16
 
 var d := {}
+var _tab := 0
+var _help := ""          # the row whose "i" is open ("" = none)
+var _tabs_box: Control
+var _scroll: ScrollContainer
 var _page: VBoxContainer
 var _fps: Label
 
@@ -11,23 +26,36 @@ func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	MenuBackdrop.add_to(self)
 	d = Progress.read()
+	# a caller (or a capture) can ask for a tab: "settings_tab" on the tree root
+	if get_tree().root.has_meta("settings_tab"):
+		_tab = int(get_tree().root.get_meta("settings_tab"))
+		get_tree().root.remove_meta("settings_tab")
+	_tab = clampi(_tab, 0, _tab_names().size() - 1)
 	_build()
 	UIKit.enter(self)
 
+# the Dev tab: the DEV MODE switch and the test switches on a test build (never in a store build),
+# the developer shortcuts while BuildInfo.DEV is true
+func _has_dev() -> bool:
+	return not BuildInfo.store() or BuildInfo.DEV
+
+func _tab_names() -> Array:
+	var names: Array = TABS.duplicate()
+	if _has_dev():
+		names.append("Dev")
+	return names
+
 func _build() -> void:
-	var scroll := ScrollContainer.new()
-	scroll.set_anchors_preset(Control.PRESET_FULL_RECT)
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	add_child(scroll)
 	var root := MarginContainer.new()
-	root.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	for m in ["margin_left", "margin_right"]:
-		root.add_theme_constant_override(m, 12)
+		root.add_theme_constant_override(m, SIDE)
 	root.add_theme_constant_override("margin_top", 10)
-	root.add_theme_constant_override("margin_bottom", 16)
-	scroll.add_child(root)
+	root.add_theme_constant_override("margin_bottom", 0)
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(root)
 	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 10)
+	col.add_theme_constant_override("separation", 12)
 	root.add_child(col)
 	var top := HBoxContainer.new()
 	top.add_theme_constant_override("separation", 10)
@@ -36,190 +64,194 @@ func _build() -> void:
 	back.custom_minimum_size = Vector2(70, 32)
 	back.pressed.connect(func(): UIKit.go(self, "res://hub.tscn"))
 	top.add_child(back)
-	top.add_child(UIKit.screen_title("SETTINGS"))
+	top.add_child(UIKit.screen_title("Settings"))
 	var sp := Control.new()
 	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(sp)
-	_fps = UIKit.label("", 12, UIKit.MUTED, HORIZONTAL_ALIGNMENT_RIGHT)
+	_fps = UIKit.label("", 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_RIGHT)
 	top.add_child(_fps)
 	col.add_child(top)
+	_tabs_box = VBoxContainer.new()
+	col.add_child(_tabs_box)
+	_scroll = ScrollContainer.new()
+	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	col.add_child(_scroll)
+	UIKit.smooth_scroll(_scroll)   # a drag scrolls from anywhere: a card, a switch, a pill (this was the freeze)
+	var pad := MarginContainer.new()
+	pad.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pad.add_theme_constant_override("margin_top", 2)
+	pad.add_theme_constant_override("margin_bottom", 20)
+	_scroll.add_child(pad)
 	_page = VBoxContainer.new()
-	_page.add_theme_constant_override("separation", 10)
-	col.add_child(_page)
-	_fill()
+	_page.add_theme_constant_override("separation", 12)
+	pad.add_child(_page)
+	_paint_tabs()
+	_fill(true)
 
-func _fill() -> void:
-	for c in _page.get_children():
+func _paint_tabs() -> void:
+	for c in _tabs_box.get_children():
+		_tabs_box.remove_child(c)
 		c.queue_free()
-	# ---- DEV MODE (Rudy, dev172): one switch, everything open and free, for trying things out.
-	# Never in a store build (BuildInfo.store(): the "Android Play" export preset).
+	_tabs_box.add_child(UIKit.sub_tabs(_tab_names(), _tab, _pick_tab))
+
+func _pick_tab(i: int) -> void:
+	if i == _tab:
+		return
+	_tab = i
+	_help = ""
+	_paint_tabs()
+	_scroll.scroll_vertical = 0
+	_fill(true)
+
+# rebuild the open tab. `arrive` = the cards rise in (a tab was opened); a switch only repaints.
+func _fill(arrive: bool = false) -> void:
+	for c in _page.get_children():
+		_page.remove_child(c)
+		c.queue_free()
+	match String(_tab_names()[_tab]):
+		"General": _fill_general()
+		"Fight": _fill_fight()
+		"About": _fill_about()
+		"Dev": _fill_dev()
+	if arrive:
+		UIKit.reveal(_page)
+
+# one save key flipped or set, then the tab repainted
+func _save(key: String, v: Variant) -> void:
+	d = Progress.read()
+	d[key] = v
+	Progress.write(d)
+
+# ---- General: what you hear and feel, and the helpers
+func _fill_general() -> void:
+	_page.add_child(_card([
+		_switch("Sound", "", bool(d.get("sound_on", true)), func(v: bool):
+			_save("sound_on", v)
+			Sfx.set_on(v)
+			_fill()),
+		_choice("Volume", "", [["Quiet", 0.3], ["Medium", 0.6], ["Full", 1.0]], float(d.get("sfx_vol", 1.0)), func(v):
+			_save("sfx_vol", float(v))
+			Sfx.set_volume(float(v))
+			Sfx.play("coin")
+			_fill()),
+		_switch("Music", "", bool(d.get("music_on", true)), func(v: bool):
+			_save("music_on", v)
+			Music.set_on(v)
+			if v:
+				Music.play("menu")
+			_fill()),
+		_switch("Vibration", "", bool(d.get("haptics", true)), func(v: bool):
+			_save("haptics", v)
+			if v:
+				Input.vibrate_handheld(40)
+			_fill()),
+	]))
+	var reset := UIKit.teal_button("Reset", 13)
+	reset.custom_minimum_size = Vector2(76, 34)
+	reset.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	reset.pressed.connect(func():
+		Tips.reset()
+		Hints.reset()
+		reset.text = "Done"
+		reset.disabled = true)
+	_page.add_child(_card([
+		_switch("Left-handed", "Swaps the AUTO and ability buttons in a fight.", bool(d.get("left_hand", false)), func(v: bool):
+			_save("left_hand", v)
+			_fill()),
+		_switch("Hints", "One line the first time a new screen opens.", Hints.on(d), func(v: bool):
+			_save("hints_on", v)
+			_fill()),
+		_row("Show hints again", reset),
+	]))
+
+# ---- Fight: how a fight looks and runs (battle.gd reads these at the stage start)
+func _fill_fight() -> void:
+	_page.add_child(_card([
+		_switch("Damage numbers", "", bool(d.get("dmg_numbers", true)), func(v: bool):
+			_save("dmg_numbers", v)
+			_fill()),
+		_choice("Screen shake", "", [["Off", 0.0], ["Less", 0.5], ["Full", 1.0]], float(d.get("shake", 1.0)), func(v):
+			_save("shake", float(v))
+			_fill()),
+		_switch("Auto next stage", "After a win the next stage starts by itself.", bool(d.get("auto_next", false)), func(v: bool):
+			_save("auto_next", v)
+			_fill()),
+	]))
+	_page.add_child(_card([
+		_choice("Performance", "Saver is the easiest on the battery. Balanced is smooth with every effect on. Full is the smoothest on a fast screen and uses the most battery.",
+			[["Saver", "saver"], ["Balanced", "balanced"], ["Full", "full"]], Perf.read(d), func(v):
+			d = Progress.read()
+			Perf.set_mode(d, String(v))
+			Progress.write(d)
+			_fill()),
+		_switch("Frame counter", "A small speed number in the corner of a fight, and here at the top.", bool(d.get("show_fps", false)), func(v: bool):
+			_save("show_fps", v)
+			Perf.show_fps = v
+			_fill()),
+	]))
+
+# ---- About: the build, what is new, and what a store build must carry (privacy, licences)
+func _fill_about() -> void:
+	var sb := _card_box()
+	sb.content_margin_top = 18
+	sb.content_margin_bottom = 18
+	var head := PanelContainer.new()
+	head.add_theme_stylebox_override("panel", sb)
+	var hv := VBoxContainer.new()
+	hv.add_theme_constant_override("separation", 4)
+	hv.add_child(UIKit.title("Skybound Defender", 20, UIKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER))
+	hv.add_child(UIKit.label("Build %s%s" % [BuildInfo.BUILD, "  ·  developer build" if BuildInfo.DEV else ""], 13, UIKit.CYAN, HORIZONTAL_ALIGNMENT_CENTER))
+	hv.add_child(UIKit.label("Art: Luna  ·  Design: Rudy  ·  Made with Godot Engine", 11, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
+	head.add_child(hv)
+	_page.add_child(head)
+	_page.add_child(_card([
+		_link("What is new", func(): WhatsNew.show(self)),
+		_link("Privacy", func(): Legal.show_privacy(self)),
+		_link("Licences", func(): Legal.show_licences(self)),
+	]))
+	if BuildInfo.SUPPORT_EMAIL != "":
+		_page.add_child(UIKit.label("Help: %s" % BuildInfo.SUPPORT_EMAIL, 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
+
+# ---- Dev: DEV MODE (Rudy, dev172: one switch, everything open and free, for trying things out) and
+# the test switches, never in a store build (BuildInfo.store(): the "Android Play" export preset);
+# the developer shortcuts (DevTools) only while BuildInfo.DEV is true
+func _fill_dev() -> void:
 	if not BuildInfo.store():
-		var dev_p := UIKit.panel(12)
-		if DevTools.on:
-			dev_p.add_theme_stylebox_override("panel", UIKit.box(Color(1.0, 0.6, 0.2, 0.14), Color(1.0, 0.6, 0.2, 0.7), 20))
-		var dh := HBoxContainer.new()
-		dh.add_theme_constant_override("separation", 10)
-		var dv := VBoxContainer.new()
-		dv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		dv.add_theme_constant_override("separation", 1)
-		dv.add_child(UIKit.title("DEV MODE  ·  UNLOCK EVERYTHING", 15, Color(1.0, 0.75, 0.3) if DevTools.on else UIKit.TEXT))
-		dv.add_child(UIKit.label("Every hero, building, drone, weapon, mode and trial open; upgrades and unlocks free; no power cost. Your real progress stays as it is.", 11, UIKit.MUTED))
-		dv.get_child(1).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		dh.add_child(dv)
-		dh.add_child(_toggle(DevTools.on, func():
+		var orange := Color(1.0, 0.6, 0.2)
+		var dev_row := _row("Dev mode", _toggle(DevTools.on, func():
 			d = Progress.read()
 			d["dev_mode"] = not DevTools.on
 			DevTools.on = bool(d.dev_mode)
 			Progress.write(d)
-			_fill(), Color(1.0, 0.6, 0.2)))
-		dev_p.add_child(dh)
-		_page.add_child(dev_p)
-	# ---- performance: three cards, the chosen one lit
-	_page.add_child(UIKit.header("PERFORMANCE"))
-	var cur := Perf.read(d)
-	for m in Perf.MODES:
-		var info: Dictionary = Perf.INFO[m]
-		var on: bool = m == cur
-		var p := UIKit.panel(12)
-		if on:
-			p.add_theme_stylebox_override("panel", UIKit.box(Color(UIKit.CYAN, 0.12), Color(UIKit.CYAN, 0.7), 20) if UIKit.CLEAN else (UIKit.nine("panel_gold", 22.0, Vector2(12, 9)) if UIKit.kit_ready("panel_gold") else UIKit.lift(UIKit.box(Color(UIKit.CYAN, 0.16), UIKit.CYAN, 12))))
-		var h := HBoxContainer.new()
-		h.add_theme_constant_override("separation", 10)
-		var v := VBoxContainer.new()
-		v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		v.add_theme_constant_override("separation", 1)
-		v.add_child(UIKit.label(info.name, 15, Color.WHITE if on else Color(0.85, 0.9, 1.0)))
-		v.add_child(UIKit.label(info.desc, 11, UIKit.MUTED))
-		h.add_child(v)
-		var b: Button
-		if on:
-			b = UIKit.ghost_button("On", 13)
-			b.disabled = true
-		else:
-			b = UIKit.teal_button("Use", 13)
-			var pick: String = m
-			b.pressed.connect(func():
-				d = Progress.read()
-				Perf.set_mode(d, pick)
-				Progress.write(d)
-				_fill())
-		b.custom_minimum_size = Vector2(70, 34)
-		h.add_child(b)
-		p.add_child(h)
-		_page.add_child(p)
-	if not BuildInfo.store():   # a test switch: the store build always uses the new hero
-		_page.add_child(_switch("New hero motion", "The penguin from above, in moving parts. Off = the old look", bool(d.get("hero_new", true)), func(v: bool):
-			d = Progress.read()
-			d["hero_new"] = v
-			Progress.write(d)
-			HeroFight.on = v
-			_fill()))
-	_page.add_child(_switch("Left-handed", "Swaps the AUTO and ability buttons in a fight", bool(d.get("left_hand", false)), func(v: bool):
-		d = Progress.read()
-		d["left_hand"] = v
-		Progress.write(d)
-		_fill()))
-	_page.add_child(_switch("Show frame counter", "A small fps number in a fight", bool(d.get("show_fps", false)), func(v: bool):
-		d = Progress.read()
-		d["show_fps"] = v
-		Perf.show_fps = v
-		Progress.write(d)
-		_fill()))
-	# ---- sound (Sfx, dev168: synthesized placeholders until a sound pack exists; music later)
-	_page.add_child(UIKit.header("SOUND"))
-	_page.add_child(_switch("Sound effects", "Shots, hits, pickups, cards and menu taps", bool(d.get("sound_on", true)), func(v: bool):
-		d = Progress.read()
-		d["sound_on"] = v
-		Sfx.set_on(v)
-		Progress.write(d)
-		_fill()))
-	_page.add_child(_choice("Volume", "How loud the sound effects are", [["Quiet", 0.3], ["Medium", 0.6], ["Full", 1.0]], float(d.get("sfx_vol", 1.0)), func(v):
-		d = Progress.read()
-		d["sfx_vol"] = float(v)
-		Sfx.set_volume(float(v))
-		Progress.write(d)
-		Sfx.play("coin")
-		_fill()))
-	_page.add_child(_switch("Music", "A calm loop in the menus, a driving one in a fight", bool(d.get("music_on", true)), func(v: bool):
-		d = Progress.read()
-		d["music_on"] = v
-		Music.set_on(v)
-		if v:
-			Music.play("menu")
-		Progress.write(d)
-		_fill()))
-	# ---- the fight: how it feels (battle.gd reads these at the stage start)
-	_page.add_child(UIKit.header("FIGHT"))
-	_page.add_child(_switch("Vibration", "A short buzz when you or the base are hit", bool(d.get("haptics", true)), func(v: bool):
-		d = Progress.read()
-		d["haptics"] = v
-		Progress.write(d)
-		if v:
-			Input.vibrate_handheld(40)
-		_fill()))
-	_page.add_child(_choice("Screen shake", "How hard the screen shakes on big hits", [["Off", 0.0], ["Less", 0.5], ["Full", 1.0]], float(d.get("shake", 1.0)), func(v):
-		d = Progress.read()
-		d["shake"] = float(v)
-		Progress.write(d)
-		_fill()))
-	_page.add_child(_switch("Damage numbers", "Numbers over the bugs you hit", bool(d.get("dmg_numbers", true)), func(v: bool):
-		d = Progress.read()
-		d["dmg_numbers"] = v
-		Progress.write(d)
-		_fill()))
-	_page.add_child(_switch("Auto-advance", "After a win the next stage starts by itself", bool(d.get("auto_next", false)), func(v: bool):
-		d = Progress.read()
-		d["auto_next"] = v
-		Progress.write(d)
-		_fill()))
-	# ---- game
-	_page.add_child(UIKit.header("GAME"))
-	_page.add_child(_switch("Hints", "One line the first time a new screen opens", Hints.on(d), func(v: bool):
-		d = Progress.read()
-		d["hints_on"] = v
-		Progress.write(d)
-		_fill()))
-	var tp := UIKit.panel(12)
-	var th := HBoxContainer.new()
-	th.add_theme_constant_override("separation", 10)
-	var tv := VBoxContainer.new()
-	tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	tv.add_theme_constant_override("separation", 1)
-	tv.add_child(UIKit.label("Show the hints again", 15, Color(0.85, 0.9, 1.0)))
-	tv.add_child(UIKit.label("Every hint shows once more", 11, UIKit.MUTED))
-	th.add_child(tv)
-	var tb := UIKit.teal_button("Reset", 13)
-	tb.custom_minimum_size = Vector2(70, 34)
-	tb.pressed.connect(func():
-		Tips.reset()
-		Hints.reset()
-		tb.text = "Done"
-		tb.disabled = true)
-	th.add_child(tb)
-	tp.add_child(th)
-	_page.add_child(tp)
-	# ---- developer shortcuts (DevTools), only while BuildInfo.DEV is true
+			_fill(), orange),
+			"Everything open and free: every hero, building, drone, weapon, mode and trial, with no power cost. Your real progress stays as it is.",
+			Color(1.0, 0.75, 0.3) if DevTools.on else UIKit.TEXT)
+		var card := _card([
+			dev_row,
+			# a test switch: the store build always uses the new hero
+			_switch("New hero motion", "The penguin from above, in moving parts. Off is the old look.", bool(d.get("hero_new", true)), func(v: bool):
+				_save("hero_new", v)
+				HeroFight.on = v
+				_fill()),
+		])
+		if DevTools.on:
+			var sb := _card_box()
+			sb.bg_color = Color(0.16, 0.11, 0.07, 0.94)
+			sb.border_color = Color(orange, 0.55)
+			card.add_theme_stylebox_override("panel", sb)
+		_page.add_child(card)
 	if BuildInfo.DEV:
-		_page.add_child(UIKit.header("DEVELOPER  ·  this build only"))
+		var rows: Array = []
 		for spec in [
-			["Rich wallet", "+500k coins, +20k crystals, 999 Alloy, 500 Cells, 200 Cores, 999 power", DevTools.rich],
-			["Unlock everything", "All 60 stages with 3 stars, pilot level 40, Commander suit, Elite, every turret and trial", DevTools.unlock_all],
-			["Gear copies to merge", "9 Common, 3 Uncommon, 3 Rare, 3 Epic copies of every piece you own", DevTools.gear_copies],
-			["Fresh save", "Deletes the save: a brand-new player, tips and all (tap twice)", DevTools.fresh],
+			["Rich wallet", "A big pile of coins, crystals, parts and power.", DevTools.rich],
+			["Unlock everything", "All 60 stages with 3 stars, pilot level 40, Commander suit, Elite, every trial.", DevTools.unlock_all],
+			["Gear copies", "Copies of every piece you own, to try merging: 9 Common and 3 each of Uncommon, Rare and Epic.", DevTools.gear_copies],
+			["Fresh save", "Deletes the save: a brand-new player, hints and all. Tap twice.", DevTools.fresh],
 		]:
-			var p := UIKit.panel(12)
-			var h := HBoxContainer.new()
-			h.add_theme_constant_override("separation", 10)
-			var v := VBoxContainer.new()
-			v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			v.add_theme_constant_override("separation", 1)
-			v.add_child(UIKit.label(spec[0], 15, Color(1.0, 0.85, 0.6)))
-			var hl := UIKit.label(spec[1], 11, UIKit.MUTED)
-			hl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			v.add_child(hl)
-			h.add_child(v)
 			var b := UIKit.gold_button("Do it", 13)
 			b.custom_minimum_size = Vector2(76, 34)
+			b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			var fn: Callable = spec[2]
 			var armed := [false]
 			var fresh: bool = spec[0] == "Fresh save"
@@ -232,42 +264,89 @@ func _fill() -> void:
 				b.text = "Done"
 				b.disabled = true
 				d = Progress.read())
-			h.add_child(b)
-			p.add_child(h)
-			_page.add_child(p)
-	# ---- about
-	_page.add_child(UIKit.header("ABOUT"))
-	var ab := UIKit.panel(12)
-	var av := VBoxContainer.new()
-	av.add_theme_constant_override("separation", 6)
-	av.add_child(UIKit.label("Skybound Defender  ·  build %s%s" % [BuildInfo.BUILD, "  ·  developer build" if BuildInfo.DEV else ""], 13, Color.WHITE))
-	av.add_child(UIKit.label("Art: Luna  ·  Design: Rudy  ·  Made with Godot Engine", 11, UIKit.MUTED))
-	var wn := UIKit.teal_button("What is new in this build", 13)
-	wn.custom_minimum_size = Vector2(0, 38)
-	wn.pressed.connect(func(): WhatsNew.show(self))
-	av.add_child(wn)
-	# what a store build must carry: what happens to the player's data, and the engine's and fonts' notices
-	var lr := HBoxContainer.new()
-	lr.add_theme_constant_override("separation", 8)
-	for spec in [["Privacy", Legal.show_privacy], ["Licences", Legal.show_licences]]:
-		var lb := UIKit.ghost_button(String(spec[0]), 13)
-		lb.custom_minimum_size = Vector2(0, 38)
-		lb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var open: Callable = spec[1]
-		lb.pressed.connect(func(): open.call(self))
-		lr.add_child(lb)
-	av.add_child(lr)
-	if BuildInfo.SUPPORT_EMAIL != "":
-		av.add_child(UIKit.label("Help: %s" % BuildInfo.SUPPORT_EMAIL, 11, UIKit.MUTED))
-	ab.add_child(av)
-	_page.add_child(ab)
-	UIKit.reveal(_page)
+			rows.append(_row(String(spec[0]), b, String(spec[1])))
+		_page.add_child(_card(rows))
 
-# a row with a name, one line of help and an On / Off switch (greyed when not built)
-# an on/off switch (the clean look): a pill track, coloured when on, with a white knob that sits right
+# ---- the pieces ----
+
+func _card_box() -> StyleBoxFlat:
+	var sb := UIKit.glass(20.0)
+	sb.content_margin_left = 16
+	sb.content_margin_right = 14
+	sb.content_margin_top = 4
+	sb.content_margin_bottom = 4
+	return sb
+
+# a flat card of rows, a hairline between two rows
+func _card(rows: Array) -> PanelContainer:
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", _card_box())
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 0)
+	for i in rows.size():
+		if i > 0:
+			var line := ColorRect.new()
+			line.color = Color(1, 1, 1, 0.06)
+			line.custom_minimum_size = Vector2(0, 1)
+			line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			v.add_child(line)
+		v.add_child(rows[i])
+	p.add_child(v)
+	return p
+
+# one row: a short name, a small "i" when there is something to explain, the control at the right.
+# The help line shows under the row only while its "i" is open.
+func _row(name: String, control: Control, help: String = "", name_col: Color = UIKit.TEXT) -> Control:
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 0)
+	var h := HBoxContainer.new()
+	h.custom_minimum_size = Vector2(0, ROW_H)
+	h.add_theme_constant_override("separation", 6)
+	var l := UIKit.label(name, 15, name_col)
+	l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	h.add_child(l)
+	if help != "":
+		h.add_child(_info_btn(name))
+	var sp := Control.new()
+	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sp.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	h.add_child(sp)
+	if control != null:
+		h.add_child(control)
+	v.add_child(h)
+	if help != "" and _help == name:
+		var hl := UIKit.label(help, 12, UIKit.SOFT)
+		hl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART   # a long line would push the card past the right edge
+		var hm := MarginContainer.new()
+		hm.add_theme_constant_override("margin_bottom", 12)
+		hm.add_theme_constant_override("margin_right", 6)
+		hm.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		hm.add_child(hl)
+		v.add_child(hm)
+	return v
+
+# the small "i": a thin ring with the letter, cyan while its line is open. A thumb-sized target.
+func _info_btn(id: String) -> Button:
+	var b := Button.new()
+	b.custom_minimum_size = Vector2(38, ROW_H)
+	for st in ["normal", "hover", "pressed", "disabled", "focus"]:
+		b.add_theme_stylebox_override(st, StyleBoxEmpty.new())
+	var open: bool = _help == id
+	b.draw.connect(func():
+		var c := Vector2(15.0, b.size.y * 0.5)
+		var col: Color = UIKit.CYAN if open else Color(UIKit.SOFT, 0.75)
+		b.draw_arc(c, 9.0, 0.0, TAU, 28, col, 1.5, true)
+		b.draw_circle(c + Vector2(0, -4.0), 1.3, col)
+		b.draw_line(c + Vector2(0, -1.5), c + Vector2(0, 4.5), col, 1.8, true))
+	b.pressed.connect(func():
+		_help = "" if open else id
+		_fill())
+	return b
+
+# an on/off switch: a pill track, coloured when on, with a white knob that sits right
 func _toggle(on: bool, on_press: Callable, col: Color = UIKit.CYAN) -> Button:
 	var b := Button.new()
-	b.custom_minimum_size = Vector2(58, 34)
+	b.custom_minimum_size = Vector2(58, 44)
 	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	for st in ["normal", "hover", "pressed", "disabled", "focus"]:
 		b.add_theme_stylebox_override(st, StyleBoxEmpty.new())
@@ -280,62 +359,67 @@ func _toggle(on: bool, on_press: Callable, col: Color = UIKit.CYAN) -> Button:
 	UIKit.press_fx(b)
 	return b
 
+# a row with a name and an On / Off switch (greyed when not built yet)
 func _switch(name: String, help: String, on: bool, on_change: Callable, soon: bool = false) -> Control:
-	var p := UIKit.panel(12)
-	var h := HBoxContainer.new()
-	h.add_theme_constant_override("separation", 10)
-	var v := VBoxContainer.new()
-	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	v.add_theme_constant_override("separation", 1)
-	v.add_child(UIKit.label(name, 15, Color(0.85, 0.9, 1.0) if not soon else UIKit.MUTED))
-	var help_l := UIKit.label(help, 11, UIKit.MUTED)
-	help_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART   # a long line used to push every card past the right edge
-	v.add_child(help_l)
-	h.add_child(v)
 	var b := _toggle(on, func(): on_change.call(not on))
 	b.disabled = soon
-	h.add_child(b)
-	p.add_child(h)
+	var r := _row(name, b, help, UIKit.TEXT if not soon else UIKit.MUTED)
 	if soon:
-		p.modulate.a = 0.6
-	return p
+		r.modulate.a = 0.6
+	return r
 
-func _process(_delta: float) -> void:
-	if _fps:
-		_fps.text = "%d fps  ·  %s" % [Engine.get_frames_per_second(), Perf.INFO[Perf.mode].name]
-
-# a row with a name, one line of help and a few pills to choose from: options = [[label, value], ...]
-func _choice(name: String, help: String, options: Array, current: float, on_pick: Callable) -> Control:
-	var p := UIKit.panel(12)
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 6)
-	v.add_child(UIKit.label(name, 15, Color(0.85, 0.9, 1.0)))
-	var help_l := UIKit.label(help, 11, UIKit.MUTED)
-	help_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART   # a long line used to push every card past the right edge
-	v.add_child(help_l)
+# a row with a name and a few pills to choose from: options = [[label, value], ...] (numbers or words)
+func _choice(name: String, help: String, options: Array, current: Variant, on_pick: Callable) -> Control:
 	var h := HBoxContainer.new()
-	h.add_theme_constant_override("separation", 8)
+	h.add_theme_constant_override("separation", 6)
+	h.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	for o in options:
-		var on: bool = is_equal_approx(float(o[1]), current)
+		var on: bool = String(o[1]) == String(current) if o[1] is String else is_equal_approx(float(o[1]), float(current))
 		var b := Button.new()
 		b.text = String(o[0])
-		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		b.custom_minimum_size = Vector2(0, 36)
+		b.custom_minimum_size = Vector2(64, 36)
 		b.add_theme_font_size_override("font_size", 13)
-		b.add_theme_color_override("font_color", UIKit.GOLD_INK if on else UIKit.TEXT)
-		b.add_theme_color_override("font_pressed_color", UIKit.GOLD_INK if on else UIKit.TEXT)
-		b.add_theme_color_override("font_hover_color", UIKit.GOLD_INK if on else UIKit.TEXT)
-		var sb := UIKit.pill(UIKit.CYAN if on else Color(UIKit.CARD_HI, 0.8), 14, Vector2(8, 4))
+		for c in ["font_color", "font_pressed_color", "font_hover_color", "font_focus_color"]:
+			b.add_theme_color_override(c, UIKit.GOLD_INK if on else UIKit.SOFT)
+		var sb := UIKit.pill(UIKit.CYAN if on else Color(UIKit.CARD_HI, 0.8), 18, Vector2(10, 4))
 		for st in ["normal", "hover", "pressed", "focus"]:
 			b.add_theme_stylebox_override(st, sb)
 		var val = o[1]
 		b.pressed.connect(func(): on_pick.call(val))
+		UIKit.press_fx(b)
 		h.add_child(b)
-	v.add_child(h)
-	p.add_child(v)
-	return p
+	return _row(name, h, help)
 
-# capture hooks (tools/dev/capture.gd CAP_CALL="_dbg_licences" / "_dbg_privacy")
+# a row that opens something: the whole row is the button, a chevron at the right
+func _link(name: String, open: Callable) -> Button:
+	var b := Button.new()
+	b.custom_minimum_size = Vector2(0, ROW_H)
+	for st in ["normal", "hover", "pressed", "disabled", "focus"]:
+		b.add_theme_stylebox_override(st, StyleBoxEmpty.new())
+	var l := UIKit.label(name, 15, UIKit.TEXT)
+	l.set_anchors_preset(Control.PRESET_FULL_RECT)
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	b.add_child(l)
+	b.draw.connect(func():
+		var c := Vector2(b.size.x - 10.0, b.size.y * 0.5)
+		b.draw_polyline(PackedVector2Array([c + Vector2(-4, -6), c + Vector2(2, 0), c + Vector2(-4, 6)]), UIKit.SOFT, 1.8, true))
+	b.pressed.connect(open)
+	UIKit.press_fx(b)
+	return b
+
+func _process(_delta: float) -> void:
+	if _fps:
+		_fps.text = "%d fps" % Engine.get_frames_per_second() if bool(d.get("show_fps", false)) else ""
+
+# capture hooks (tools/dev/capture.gd CAP_CALL="_dbg_tab|2", "_dbg_help|1|Performance", "_dbg_licences", "_dbg_privacy")
+func _dbg_tab(i: String) -> void:
+	_pick_tab(clampi(int(i), 0, _tab_names().size() - 1))
+
+func _dbg_help(i: String, id: String) -> void:
+	_dbg_tab(i)
+	_help = id
+	_fill()
+
 func _dbg_licences() -> void:
 	Legal.show_licences(self)
 
