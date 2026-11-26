@@ -393,7 +393,7 @@ func _process(_d: float) -> bool:
 					return false
 		"wait_page":   # the Expedition: the map page is the current scene once the change has gone through
 			_wait += 1
-			if current_scene != null and current_scene.has_method("_works_popup"):
+			if current_scene != null and current_scene.has_method("_works_sheet"):
 				_run_page(current_scene)
 			elif _wait > 120:
 				_fail("the Expedition map page never opened")
@@ -1083,7 +1083,7 @@ func _run_page(page: Node) -> void:
 		return
 	var kinds: Array = Runs.nodes(run, int(run.get("step", 0)))
 	var kind := String(kinds[0])
-	for want in ["works", "supply", "rest", "elite"]:   # every kind of stop once, when the map offers it
+	for want in ["card", "works", "supply", "rest", "elite"]:   # every kind of stop once, when the map offers it
 		if kinds.has(want) and not _run_seen.has(want):
 			kind = want
 			break
@@ -1097,16 +1097,19 @@ func _run_page(page: Node) -> void:
 		_state = "wait_battle"
 		_wait = 0
 		return
-	if kind != "rest":   # a supply cache or a Field works: a pop-up with the offers; take the first
-		var layer: Node = page.get_child(page.get_child_count() - 1)
-		var pressed := false
-		for ch in layer.get_children():
-			if ch is Button:
-				(ch as Button).pressed.emit()
-				pressed = true
-				break
-		_expect(pressed, "the %s pop-up has no offer to tap" % kind)
+	# a station (the Star Route, 2026-11-26): its bottom sheet is up; pick the first offer and press its one gold button
+	_expect(page._sheet_take.is_valid(), "the %s sheet has no button to take it" % kind)
+	_expect(kind == "rest" or page._sheet_pick.size() >= 2, "the %s sheet has no offers to pick from" % kind)
+	var cards0 := 0
+	for id in Runs.card_levels(run):
+		cards0 += int(Runs.card_levels(run)[id])
+	page._dbg_pick(0)
 	var r2: Dictionary = Runs.active(_read())
+	if kind == "card":
+		var cards1 := 0
+		for id in Runs.card_levels(r2):
+			cards1 += int(Runs.card_levels(r2)[id])
+		_expect(cards1 == cards0 + 1, "the Signal beacon did not add a card to the run (%d -> %d)" % [cards0, cards1])
 	_expect(int(r2.get("step", -1)) == step0 + 1, "the %s stop did not move the run on (step %d -> %d)" % [kind, step0, int(r2.get("step", -1))])
 	if not fails.is_empty():
 		_end_case()
