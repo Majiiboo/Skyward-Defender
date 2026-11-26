@@ -1005,7 +1005,7 @@ class ChartView extends Control:
 		if track == "" or _pts.size() < N:
 			return
 		draw_style_box(_bg, Rect2(Vector2.ZERO, size))
-		_sky_pass(self, Color(1, 1, 1, 1.0))
+		_sky_pass(self, Color(1, 1, 1, 0.7 if _tall < 1.2 else 1.0))   # the new skies are a cloud across the whole picture: drawn a little quieter so the unlit stars still show
 		for dot in _dots:
 			var p: Vector2 = dot.u * size
 			if _inside_round(p):
@@ -1090,7 +1090,7 @@ class ChartView extends Control:
 			if i == N and _cap_white:
 				_pic(_glow, _tex["cap_dim"], _pts[i - 1], 50.0, Color(1, 1, 1, 0.65))
 			elif i < N and _dim_light:
-				_pic(_glow, _tex["dim"], _pts[i - 1], 30.0, Color(1, 1, 1, 0.6))
+				_pic(_glow, _tex["dim"], _pts[i - 1], 40.0, Color(1, 1, 1, 1.0))
 		if lit < N:
 			# the NEXT star pulses gold, and a gold ripple leaves it
 			var i := lit + 1
