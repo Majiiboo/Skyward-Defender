@@ -18,7 +18,7 @@ const AREAS := [
 		"brief": "The crust is cracking. Heat haze, ash and bugs that thrive in it. Keep your shield up."},
 	{"name": "Crystal World", "boss": "Monolith Queen",
 		"brief": "Frozen seas and crystal spires. Beautiful, and full of things that want you gone."},
-	{"name": "Plasma Storm", "boss": "Hive Mother",
+	{"name": "Plasma Storm", "boss": "Stormheart",
 		"brief": "A gas giant wrapped in lightning. The storm charges them up: stay sharp."},
 	{"name": "Sentinel World", "boss": "Hive Mother",
 		"brief": "A dead machine planet. Something here is still awake, and it has been waiting for us."},
@@ -198,7 +198,34 @@ const ENEMIES := {
 		"xp_tier": 3, "coins": 48, "traits": ["boss", "armoured"], "lay_every": 6.0, "base_dmg": 0.0, "launch_every": 6.5,
 		"spawns": "sliver", "launches": "spike",
 		"intro": "Her core opens to let Slivers out. Hit her while it is open: she is weak then!"},
+	# THE PLASMA STORM FAMILY (Luna, 2026-11-26): dark blue storm-glass and yellow-white lightning, planet 5
+	# on. Each takes a role the game already knows (EnemyRig.MACHINES draws them from enemies/plasma/).
+	"mote":    {"tex": "", "family": "plasma", "name": "Spark Mote", "size": 40.0, "hp": 1.8, "speed": 76.0, "move": "blink",
+		"xp_tier": 0, "coins": 1, "traits": ["swarm", "fast"], "base_dmg": 10.0,
+		"intro": "A glass ball on two bright fins. Fast, weak and many: keep firing!"},
+	"nimbus":  {"tex": "", "family": "plasma", "name": "Nimbus", "size": 52.0, "hp": 7.0, "speed": 36.0, "move": "scurve",
+		"xp_tier": 0, "coins": 2, "traits": ["armoured"], "base_dmg": 15.0, "spores": 3, "spawns_on_death": "static",
+		"intro": "A slow, heavy thundercloud. Bursts into three Static Beads when it dies: shoot those too!"},
+	"arcer":   {"tex": "", "family": "plasma", "name": "Arc Caster", "size": 46.0, "hp": 4.8, "speed": 40.0, "move": "hover",
+		"xp_tier": 0, "coins": 2, "traits": ["shooter"], "fire_every": 3.6, "base_dmg": 14.0, "shot": "arc",
+		"intro": "Throws lightning from its prong. The bulb on its back swells before it throws: move!"},
+	"flash":   {"tex": "", "family": "plasma", "name": "Flash", "size": 50.0, "hp": 3.6, "speed": 62.0, "move": "dive",
+		"xp_tier": 1, "coins": 2, "traits": ["fast"], "base_dmg": 16.0, "dive_mult": 2.7,
+		"intro": "A living lightning bolt. Locks on, then strikes your base. Shoot it first!"},
+	"static":  {"tex": "", "family": "plasma", "name": "Static Bead", "size": 24.0, "hp": 1.4, "speed": 40.0, "move": "spore",
+		"xp_tier": -1, "coins": 0, "traits": ["swarm"], "base_dmg": 5.0, "intro": ""},
+	# the mini-boss: six plates turning round the eye of the storm; the eye opens to throw Static Beads at the base
+	"tempest": {"tex": "", "family": "plasma", "name": "Tempest", "size": 104.0, "hp": 66.0, "speed": 24.0, "move": "boss",
+		"xp_tier": 2, "coins": 30, "traits": ["boss", "armoured"], "lay_every": 5.5, "base_dmg": 0.0, "launch_every": 8.0,
+		"spawns": "static", "launches": "flash",
+		"intro": "Its eye opens to throw Static Beads at your base. Hit it while it is open: it is weak then!"},
+	# the boss: a ball of lightning in a cage of storm-glass; the cage opens to let Spark Motes out; angry, it throws Flashes
+	"stormheart": {"tex": "", "family": "plasma", "name": "Stormheart", "size": 126.0, "hp": 78.0, "speed": 22.0, "move": "boss",
+		"xp_tier": 3, "coins": 52, "traits": ["boss", "armoured"], "lay_every": 6.0, "base_dmg": 0.0, "launch_every": 6.5,
+		"spawns": "mote", "launches": "flash",
+		"intro": "Its cage opens to let Spark Motes out. Hit it while it is open: it is weak then!"},
 }
+const PLASMA := ["mote", "nimbus", "arcer", "flash", "static", "tempest", "stormheart"]
 const SCRAP := ["mite", "hulk", "rivet", "dart", "bolt", "wrecker", "queen"]
 const MAGMA := ["cinder", "crust", "spitfire", "comet", "coal", "smelter", "caldera"]
 const CRYSTAL := ["sliver", "geode", "lancer", "spike", "shardling", "refractor", "monolith"]
@@ -215,6 +242,8 @@ static func boss_id(stage: int, mini: bool) -> String:
 		return "smelter" if mini else "caldera"
 	if area_index(stage) == 3 and CRYSTAL_ON:   # the Crystal World
 		return "refractor" if mini else "monolith"
+	if area_index(stage) == 4 and PLASMA_ON:   # the Plasma Storm
+		return "tempest" if mini else "stormheart"
 	return "hive_mother"
 
 const GEM_XP := [2, 4, 7, 12]
@@ -301,6 +330,7 @@ static func waves(stage: int) -> Array:
 		# from planet 3 on (families stack); the Rivet Gun from stage 13, the Dart from stage 15
 		var share := machine_share(stage)
 		var mshare := magma_share(stage)   # THE MAGMA WORLD (2026-11-10): from stage 21 a third family takes its share of each role
+		var pshare := plasma_share(stage)
 		var cshare := crystal_share(stage)   # THE CRYSTAL WORLD (2026-11-26): from stage 31 a fourth family takes its share of each role
 		if share > 0.0:
 			var mixed: Array = []
@@ -313,6 +343,18 @@ static func waves(stage: int) -> Array:
 					g = ""
 				# the crystal creatures first (the Lancer from stage 32, the Dagger from stage 35), out of
 				# the whole role; the older families then share what is left in their old proportions
+				# THE PLASMA STORM (2026-11-26): from stage 41 a fifth family takes its share first (the Arc
+				# Caster from stage 42, the Flash from stage 45); the four older ones share the rest as before
+				var pl: String = PLASMA_FOR.get(id, "") if pshare > 0.0 else ""
+				if pl == "arcer" and stage < 42 or pl == "flash" and stage < 45:
+					pl = ""
+				var pk: int = mini(roundi(total * pshare), total) if pl != "" else 0
+				if pk > 0:
+					mixed.append([pl, pk])
+					total -= pk
+					spec = [id, total]
+					if total <= 0:
+						continue
 				var cr: String = CRYSTAL_FOR.get(id, "") if cshare > 0.0 else ""
 				if cr == "lancer" and stage < 32 or cr == "spike" and stage < 35:
 					cr = ""
@@ -345,13 +387,28 @@ static func waves(stage: int) -> Array:
 		# from planet 3 (stage 22): a young boss turns up halfway through, every other stage; the
 		# Queen and the Hive Mother take turns
 		if stage >= 22 and stage % 2 == 0 and stage % 5 != 0 and w == n / 2:
-			wave.append(["queen" if stage % 4 == 0 else ("caldera" if stage > 30 and stage % 6 == 2 else ("monolith" if stage > 40 and stage % 6 == 4 and CRYSTAL_ON else "hive_mother")), 1])
+			wave.append(["queen" if stage % 4 == 0 else ("caldera" if stage > 30 and stage % 6 == 2 else ("monolith" if stage > 40 and stage % 6 == 4 and CRYSTAL_ON else ("stormheart" if stage > 50 and stage % 6 == 0 and PLASMA_ON else "hive_mother"))), 1])
 		out.append(wave)
 	return out
 
 const MACHINE_FOR := {"scout": "mite", "drifter": "hulk", "spitter": "rivet", "diver": "dart"}
 const MAGMA_FOR := {"scout": "cinder", "drifter": "crust", "spitter": "spitfire", "diver": "comet"}
 const CRYSTAL_FOR := {"scout": "sliver", "drifter": "geode", "spitter": "lancer", "diver": "spike"}
+const PLASMA_FOR := {"scout": "mote", "drifter": "nimbus", "spitter": "arcer", "diver": "flash"}
+
+# the share of each wave that is Plasma creatures (0 before planet 5): small at stage 41, half by
+# stage 50, a fifth from planet 6 on (five families share the sky: the other four split what the
+# plasma leaves, as before)
+static var PLASMA_ON: bool = OS.get_environment("SIM_PLASMA") != "0"   # a dial for the simulator: SIM_PLASMA=0 = the game as it was before the family came
+
+static func plasma_share(stage: int) -> float:
+	if not PLASMA_ON:
+		return 0.0
+	if stage <= 40:
+		return 0.0
+	if stage <= 50:
+		return lerpf(0.15, 0.5, float(stage - 41) / 9.0)
+	return 0.2
 
 # the share of each wave that is Crystal creatures (0 before planet 4): a fifth at stage 31, half
 # by stage 40, a quarter from planet 5 on (four families share the sky: the other three split

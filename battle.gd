@@ -889,7 +889,7 @@ func _start_wave() -> void:
 			wave_queue.append(entry[0])
 	wave_queue.shuffle()
 	# the boss always comes last
-	for bid in ["hive_mother", "queen", "wrecker", "caldera", "smelter", "monolith", "refractor"]:
+	for bid in ["hive_mother", "queen", "wrecker", "caldera", "smelter", "monolith", "refractor", "stormheart", "tempest"]:
 		if not wave_queue.has(bid):
 			continue
 		wave_queue.erase(bid)
@@ -1086,6 +1086,10 @@ func _process(delta: float) -> void:
 	for z in zaps:
 		z.life -= delta
 	zaps = zaps.filter(func(z): return z.life > 0.0)
+	if not _blinks.is_empty():
+		for z in _blinks:
+			z.life -= delta
+		_blinks = _blinks.filter(func(z): return z.life > 0.0)
 	_spawn_step(delta)
 	_update_runners(delta)
 	_update_strikes(delta)
@@ -2030,6 +2034,29 @@ func _update_enemies(delta: float) -> void:
 				else:
 					e.pos.y += e.speed * delta
 				e.pos.x += sin(e.t * 1.6 + e.ph) * 8.0 * delta
+			"blink":
+				# a Spark Mote (Rudy 2026-11-26: a charged particle, not an insect): it hangs still for a
+				# beat, then snaps a short hop sideways and down, leaving a streak of lightning. A hop
+				# covers what it would have flown in the wait, so its pace down the screen is its speed.
+				if e.state != "hatch" and not hive_brains:
+					e.pos.y += e.speed * delta
+				elif e.state != "hatch":
+					if not e.has("blink_t"):
+						e.blink_len = rng.randf_range(0.35, 0.6)
+						e.blink_t = float(e.blink_len) * rng.randf()
+					e.blink_t = float(e.blink_t) - delta
+					if e.blink_t <= 0.0:
+						var bside: float = -1.0 if rng.randf() < 0.5 else 1.0
+						if e.pos.x < 70.0: bside = 1.0
+						elif e.pos.x > FIELD_W - 70.0: bside = -1.0
+						var bfrom: Vector2 = e.pos
+						e.pos += Vector2(bside * rng.randf_range(30.0, 50.0), float(e.speed) * float(e.blink_len))
+						e.pos.x = clampf(e.pos.x, 20.0, FIELD_W - 20.0)
+						if bfrom.y > 0.0 and _blinks.size() < 40:
+							_blinks.append({"a": bfrom, "b": Vector2(e.pos), "life": BLINK_T, "seed": rng.randf() * 100.0})
+						prev = e.pos   # a hop is not speed: no lean, no stretch
+						e.blink_len = rng.randf_range(0.35, 0.6)
+						e.blink_t = float(e.blink_len)
 			"flit":
 				# Scouts dart sideways in quick bursts, then drift, like flies
 				if e.state != "hatch" and not hive_brains:
@@ -2072,7 +2099,7 @@ func _update_enemies(delta: float) -> void:
 					# a goo glob leaves the mouth of the sac on the art; a Rivet Gun fires a faster rivet
 					var mouth := _muzzle_of(e, float(def.size) * 1.35, float(e.get("tilt_s", 0.0)))
 					var shot: String = String(def.get("shot", "goo"))
-					var shot_v: float = 200.0 if shot == "rivet" else (170.0 if shot == "shard" else (150.0 if shot == "lava" else 135.0))
+					var shot_v: float = 200.0 if shot == "rivet" else (185.0 if shot == "arc" else (170.0 if shot == "shard" else (150.0 if shot == "lava" else 135.0)))
 					var dir: Vector2 = (aim_at - mouth).normalized()
 					enemy_bullets.append({"pos": mouth + dir * 4.0, "vel": dir * shot_v, "kind": shot, "ph": rng.randf() * TAU})
 					# from stage 25 a Spitter sometimes spits two globs in a small V
@@ -4004,9 +4031,25 @@ func _draw_drone_light() -> void:
 		_fx.draw_texture_rect(ft, Rect2(0, -fw * ft.get_height() / ft.get_width() * 0.5, fw, fw * ft.get_height() / ft.get_width()), false, Color(1, 1, 1, _drone_flash / 0.12))
 		_fx.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
+# the streak a Spark Mote leaves when it hops ("blink" move): three thin jagged segments from where it
+# was to where it is, yellow with a white middle, gone in BLINK_T seconds
+const BLINK_T := 0.12
+var _blinks: Array = []   # {a, b, life, seed}
+
+func _draw_blinks() -> void:
+	for z in _blinks:
+		var a: float = clampf(float(z.life) / BLINK_T, 0.0, 1.0)
+		var d: Vector2 = Vector2(z.b) - Vector2(z.a)
+		var nrm: Vector2 = d.orthogonal().normalized()
+		var k1: float = 5.0 + 3.0 * sin(float(z.seed))
+		var pts := PackedVector2Array([z.a, Vector2(z.a) + d * 0.36 + nrm * k1, Vector2(z.a) + d * 0.64 - nrm * k1 * 0.8, z.b])
+		_fx.draw_polyline(pts, Color(1.0, 0.91, 0.23, 0.7 * a), 2.6, true)
+		_fx.draw_polyline(pts, Color(1.0, 0.99, 0.91, a), 1.1, true)
+
 # spark arcs: short jagged lines on the light layer
 func _draw_zaps() -> void:
 	_fx.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	_draw_blinks()
 	for z in zaps:
 		var a: float = clampf(z.life / 0.22, 0.0, 1.0)
 		if _p1.has("arc_bolts_0"):   # Luna s lightning: one of four bolts, stretched from end to end
@@ -4398,6 +4441,22 @@ func _draw() -> void:
 			draw_circle(eb.pos, 6.5 + 0.8 * sin(time_alive * 16.0 + float(eb.ph)), Color(1.0, 0.42, 0.1, 0.85))
 			draw_circle(eb.pos + ld * 1.5, 3.4, Color(1.0, 0.92, 0.6))
 			continue
+		if eb.get("kind", "") == "arc":
+			# an Arc Caster's bolt (2026-11-26): a short yellow-white lightning dart, three kinks that
+			# jitter as it flies; a boss's is longer with a hard white-hot head (it cannot be shot down)
+			var ad: Vector2 = eb.vel.normalized()
+			var an := Vector2(-ad.y, ad.x)
+			var al: float = 1.6 if eb.get("boss", false) else 1.0
+			var aj: float = 1.0 if fmod(time_alive * 14.0 + float(eb.ph), 2.0) < 1.0 else -1.0
+			var apts := PackedVector2Array([eb.pos - ad * 17.0 * al, eb.pos - ad * 10.0 * al + an * 4.0 * aj, eb.pos - ad * 4.0 * al - an * 4.0 * aj, eb.pos + ad * 3.0 * al + an * 2.5 * aj, eb.pos + ad * 8.0 * al])
+			draw_polyline(apts, Color(1.0, 0.91, 0.23, 0.35), 5.5 + al, true)
+			draw_polyline(apts, Color(1.0, 0.91, 0.23), 2.6 + 0.6 * al, true)
+			draw_polyline(apts, Color(1.0, 0.99, 0.91), 1.2, true)
+			if eb.get("boss", false):
+				var atip: Vector2 = eb.pos + ad * 8.0 * al
+				draw_colored_polygon(PackedVector2Array([atip + ad * 8.0, atip + an * 5.5, atip - ad * 6.0, atip - an * 5.5]), Color(1.0, 0.99, 0.88))
+				draw_polyline(PackedVector2Array([atip + ad * 8.0, atip + an * 5.5, atip - ad * 6.0, atip - an * 5.5, atip + ad * 8.0]), Color(1.0, 0.91, 0.23, 0.95), 1.4, true)
+			continue
 		if eb.get("kind", "") == "shard":
 			# a Lancer's shard (2026-11-26): a thin violet splinter with a white-pink point and a pink tail,
 			# flying straight; a boss's is longer (it cannot be shot down)
@@ -4520,10 +4579,10 @@ func _draw_enemy(e: Dictionary) -> void:
 	var a: float = clampf((e.pos.y - 60.0) / 50.0, 0.15, 1.0) if not e.has("enter") else 1.0   # fades in as it enters (a planet boss making her entrance is solid from the start)
 	EnemyRig.tint = _status_tint(e)   # icy blue when slowed or frozen, red-orange when burning (dev209)
 	var sac_k := -1.0   # the Spitter's sac / the Rivet Gun's pod: fills over the cycle, empties on the shot
-	if e.type == "spitter" or e.type == "rivet" or e.type == "spitfire" or e.type == "lancer":
+	if e.type == "spitter" or e.type == "rivet" or e.type == "spitfire" or e.type == "lancer" or e.type == "arcer":
 		# the sac swells before it spits and settles right after, on smooth ramps
 		var every: float = float(def.fire_every)
-		var scol := Color(0.3, 0.9, 1.0) if e.type == "rivet" else (Color(1.0, 0.55, 0.15) if e.type == "spitfire" else (Color(1.0, 0.27, 0.78) if e.type == "lancer" else Color(0.8, 0.4, 1.0)))
+		var scol := Color(0.3, 0.9, 1.0) if e.type == "rivet" else (Color(1.0, 0.55, 0.15) if e.type == "spitfire" else (Color(1.0, 0.27, 0.78) if e.type == "lancer" else (Color(1.0, 0.92, 0.3) if e.type == "arcer" else Color(0.8, 0.4, 1.0))))
 		sac_k = 1.0 - smoothstep(0.15, every * 0.8, float(e.fire_t))
 		var swell: float = maxf(smoothstep(0.8, 0.2, e.fire_t), smoothstep(every - 0.3, every, e.fire_t))
 		if swell > 0.01:
@@ -4577,7 +4636,7 @@ var _shards: Array = []
 var _shard_atlas := {}   # enemy type -> [Texture2D]: Luna's chunk pieces (enemies/parts/<bug>_chunk_N.png, dev160), else six cuts of the body
 
 func _spawn_shards(e: Dictionary, def: Dictionary) -> void:
-	if not ["scout", "drifter", "spitter", "diver", "mite", "hulk", "rivet", "dart", "queen", "cinder", "crust", "spitfire", "comet", "smelter", "caldera", "sliver", "geode", "lancer", "spike", "refractor", "monolith"].has(String(e.type)) or _shards.size() > 90:
+	if not ["scout", "drifter", "spitter", "diver", "mite", "hulk", "rivet", "dart", "queen", "cinder", "crust", "spitfire", "comet", "smelter", "caldera", "sliver", "geode", "lancer", "spike", "refractor", "monolith", "mote", "nimbus", "arcer", "flash", "tempest", "stormheart"].has(String(e.type)) or _shards.size() > 90:
 		return
 	if not _shard_atlas.has(e.type):
 		var list: Array = []
@@ -5057,7 +5116,7 @@ func _draw_boss_bar(e: Dictionary) -> void:
 	var edge := Color(1, 1, 1, a).lerp(Color(col, a), 1.0 - _boss_flash)
 	_hc.draw_polyline(frame, Color(edge, (0.6 + 0.4 * _boss_flash) * a), 1.0 + _boss_flash, true)
 	var bname: String = String(StageData.ENEMIES[e.type].get("name", String(e.type).replace("_", " "))).to_upper()
-	if e.get("mini", false) and e.type != "wrecker" and e.type != "smelter" and e.type != "refractor":
+	if e.get("mini", false) and e.type != "wrecker" and e.type != "smelter" and e.type != "refractor" and e.type != "tempest":
 		bname = "YOUNG " + bname   # a mid-stage or zone-A young boss (the Wrecker is its own thing)
 	_hc.draw_string(title_font, Vector2(r.position.x, by - 7), bname, HORIZONTAL_ALIGNMENT_LEFT, bw - 40, 11, Color(1, 0.85, 0.9, a))
 	_hc.draw_string(title_font, Vector2(r.end.x - 40, by - 7), "x%d" % cur, HORIZONTAL_ALIGNMENT_RIGHT, 40, 12 + int(4.0 * _boss_flash), Color(col.lightened(0.3), a))
@@ -5363,7 +5422,7 @@ static var VANGUARD := 0.3        # the share of a wave that leads it as a vangu
 var _vanguard := 0                # vanguard bugs still to come this wave
 
 func _roll_variant(e: Dictionary) -> void:
-	if not ["scout", "drifter", "spitter", "diver", "mite", "hulk", "rivet", "dart", "cinder", "crust", "spitfire", "comet", "sliver", "geode", "lancer", "spike"].has(String(e.type)) or e.has("hatchling"):
+	if not ["scout", "drifter", "spitter", "diver", "mite", "hulk", "rivet", "dart", "cinder", "crust", "spitfire", "comet", "sliver", "geode", "lancer", "spike", "mote", "nimbus", "arcer", "flash"].has(String(e.type)) or e.has("hatchling"):
 		return
 	var pool: Array = []
 	for v in VARIANTS:
@@ -5708,6 +5767,8 @@ func _update_runners(delta: float) -> void:
 			kind = "cinder"   # on the Magma World the runners are Cinder Flies as often as not
 		if stage >= 31 and rng.randf() < StageData.crystal_share(stage):
 			kind = "sliver"   # and from the Crystal World on, Slivers take their share
+		if stage >= 41 and rng.randf() < StageData.plasma_share(stage):
+			kind = "mote"   # and in the Plasma Storm, Spark Motes
 		var e := _make_enemy(kind, Vector2(float(l.x), 30.0))
 		e.erase("variant")
 		e.runner = true
@@ -8019,7 +8080,7 @@ func _boss_glob(e: Dictionary, dir: Vector2, kind: String, speed: float, at_base
 #   SPECIAL the Hive Mother's poison, the Salvage Queen's rivet burst, the Caldera Queen's wide lava rain
 #   BASE    the same mark, on the dome: a volley at the base (so the player sometimes has to choose)
 # A young boss or a mini-boss knows a small fan and, now and then, one aimed shot.
-const BOSS_SHOT := {"hive_mother": "goo", "queen": "rivet", "caldera": "lava", "smelter": "lava", "wrecker": "rivet", "monolith": "shard", "refractor": "shard"}
+const BOSS_SHOT := {"hive_mother": "goo", "queen": "rivet", "caldera": "lava", "smelter": "lava", "wrecker": "rivet", "monolith": "shard", "refractor": "shard", "stormheart": "arc", "tempest": "arc"}
 const BOSS_ROUND := ["aim", "fan", "aim", "special", "base", "fan"]
 const BOSS_ROUND_MINI := ["fan", "aim", "fan"]
 const BOSS_LOCK := [1.15, 1.0, 0.9, 0.85, 0.8, 0.8]   # seconds the mark follows him, by planet
@@ -8030,7 +8091,7 @@ const BOSS_MARK_R := 34.0       # how far from a stopped mark the autopilot and 
 static var BOSS_ATK := 1.0      # how often bosses attack (a dial for the simulator: SIM_BOSS_ATK; above 1 = more often)
 
 func _boss_col(id: String) -> Color:
-	return Color(0.3, 0.9, 1.0) if StageData.SCRAP.has(id) else (Color(1.0, 0.55, 0.15) if StageData.MAGMA.has(id) else (Color(0.78, 0.45, 1.0) if StageData.CRYSTAL.has(id) else Color(1.0, 0.45, 0.75)))
+	return Color(0.3, 0.9, 1.0) if StageData.SCRAP.has(id) else (Color(1.0, 0.55, 0.15) if StageData.MAGMA.has(id) else (Color(0.78, 0.45, 1.0) if StageData.CRYSTAL.has(id) else (Color(1.0, 0.9, 0.3) if StageData.PLASMA.has(id) else Color(1.0, 0.45, 0.75))))
 
 # the marks that have stopped following: [Vector2] (the autopilot and the test players move out of them)
 func _boss_marks() -> Array:
@@ -8325,10 +8386,10 @@ func _boss_move(e: Dictionary, def: Dictionary, delta: float, live: Array) -> vo
 				m.state = "hatch"
 				m.vel = Vector2(float(k - 1) * 60.0, 30.0) if pours else Vector2(float(k - 1) * 50.0, -60.0)
 				live.append(m)
-		var bcol := (Color(1.0, 0.55, 0.15) if StageData.MAGMA.has(brood) else (Color(1.0, 0.27, 0.78) if StageData.CRYSTAL.has(brood) else Color(0.3, 0.9, 1.0))) if brood != "scout" else Color(0.71, 0.55, 1.0)
+		var bcol := (Color(1.0, 0.55, 0.15) if StageData.MAGMA.has(brood) else (Color(1.0, 0.27, 0.78) if StageData.CRYSTAL.has(brood) else (Color(1.0, 0.9, 0.3) if StageData.PLASMA.has(brood) else Color(0.3, 0.9, 1.0)))) if brood != "scout" else Color(0.71, 0.55, 1.0)
 		_burst(e.pos + Vector2(0, -58), 40.0, bcol, 22)   # the sacs on her back burst / the hold doors fly open
 		_fx_add("nova", e.pos + Vector2(0, -58), 60.0, 0.5, 0.0, 1.8, Color(bcol, 0.9))
-		_float_text(e.pos + Vector2(0, -110), ("POURING!" if (brood == "coal" or brood == "shardling") else ("ERUPTING!" if brood == "cinder" else "RELEASING!")) if brood != "scout" else "HATCHING!", bcol.lightened(0.3), true)
+		_float_text(e.pos + Vector2(0, -110), ("POURING!" if (brood == "coal" or brood == "shardling" or brood == "static") else ("ERUPTING!" if brood == "cinder" else "RELEASING!")) if brood != "scout" else "HATCHING!", bcol.lightened(0.3), true)
 		shake = maxf(shake, 0.35)
 
 # THE ENTRANCE of a planet boss (every 10th stage). For BOSS_ENTER_T seconds the fight stops being
@@ -8466,7 +8527,7 @@ func _boss_stripe(y: float, h: float, col: Color, a: float, slide: float, dir: f
 
 func _boss_name(e: Dictionary) -> String:
 	var bname: String = String(StageData.ENEMIES[e.type].get("name", String(e.type).replace("_", " "))).to_upper()
-	if e.get("mini", false) and e.type != "wrecker" and e.type != "smelter" and e.type != "refractor":
+	if e.get("mini", false) and e.type != "wrecker" and e.type != "smelter" and e.type != "refractor" and e.type != "tempest":
 		bname = "YOUNG " + bname
 	return bname
 
@@ -8622,6 +8683,12 @@ func _boss_pieces(e: Dictionary, def: Dictionary) -> void:
 			list = [EnemyRig._m("caldera_arm_l"), EnemyRig._m("caldera_arm_r")]
 		"monolith":
 			list = [EnemyRig._m("monolith_arm_l"), EnemyRig._m("monolith_arm_r")]
+		"stormheart":
+			list = [EnemyRig._m("stormheart_arm_l"), EnemyRig._m("stormheart_arm_r")]
+		"tempest":   # its six plates fly apart
+			sc = float(def.size) * 1.35 * 0.68 / 220.0
+			for i in 6:
+				list.append(EnemyRig._m("tempest_plate"))
 		"refractor":
 			if EnemyRig._mhas("refractor_plate"):   # its six plates fly apart
 				sc = float(def.size) * 1.35 * 0.68 / 220.0
