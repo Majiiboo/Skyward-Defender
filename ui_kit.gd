@@ -884,8 +884,9 @@ static func sub_tabs(names: Array, selected: int, on_pick: Callable, dots: Array
 # drops its press when the list starts to move), drags scroll from anywhere.
 # A control inside a Button keeps STOP, or its tap would press the Button under it as well.
 static func smooth_scroll(sc: ScrollContainer) -> void:
-	if sc == null or not sc.is_inside_tree():
+	if sc == null or not is_instance_valid(sc) or not sc.is_inside_tree() or sc.has_meta("smooth"):
 		return
+	sc.set_meta("smooth", true)
 	tap_fix(sc.get_tree())
 	var fix := func(n: Node):
 		if not is_instance_valid(sc) or not (n is Control) or n == sc or not sc.is_ancestor_of(n):
@@ -895,7 +896,7 @@ static func smooth_scroll(sc: ScrollContainer) -> void:
 			return
 		var up := c.get_parent()
 		while up != null and up != sc:
-			if up is BaseButton:
+			if up is BaseButton and not (c is BaseButton):   # a button INSIDE a button (a card with its own FREE button) must pass the drag on too
 				return
 			up = up.get_parent()
 		c.mouse_filter = Control.MOUSE_FILTER_PASS
@@ -926,6 +927,12 @@ static func tap_fix(tree: SceneTree) -> void:
 	var fix := func(n: Node):
 		if n is ScrollContainer:
 			(n as ScrollContainer).scroll_deadzone = TAP_SLOP
+			# ... and EVERY list scrolls from any spot (Rudy 2026-11-26: "the screen freezes while I am scrolling,
+			# I have to lift my finger and put it down again"): a card or a row under the finger swallowed the drag
+			# on every list that had not been given smooth_scroll by hand (the Campaign trail, lists on the Heroes
+			# page, What is new). Deferred: the list must be in the tree first.
+			if not n.has_meta("smooth"):
+				UIKit.smooth_scroll.call_deferred(n)
 	tree.node_added.connect(fix)
 	var walk: Array = [tree.root]
 	while not walk.is_empty():

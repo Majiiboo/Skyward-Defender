@@ -1960,8 +1960,15 @@ func _show_locked(id: String) -> void:
 	h.selected = id
 	copy["hero"] = Heroes.write(h)
 	PilotRig.set_gear(copy)
-	if _showcase != null and is_instance_valid(_showcase):
-		_showcase.queue_redraw()
+	_shade_showcase(true)
+
+# a hero you do not own stands there as a dark shape with a thin pale edge (Rudy 2026-11-26: "a darkened
+# shadow"), so you see who he is without seeing him; owning him lights him up
+func _shade_showcase(on: bool) -> void:
+	if _showcase == null or not is_instance_valid(_showcase) or _showcase.view == null:
+		return
+	_showcase.view.modulate = Color(0.05, 0.075, 0.13) if on else Color.WHITE
+	_showcase.queue_redraw()
 
 func _exit_tree() -> void:
 	PilotRig.set_gear(_read())   # the hero on duty again, wherever the showcase was left
@@ -1974,6 +1981,7 @@ func _select_hero(id: String) -> void:
 	_write_data(data)
 	gear = GearData.read(data)   # his own weapons (the Weapon slot is a view of his arsenal)
 	PilotRig.set_gear(data)   # the showcase swaps to him at once
+	_shade_showcase(false)
 	_paint_roster()
 	_paint_hero()
 	_paint_suit()
