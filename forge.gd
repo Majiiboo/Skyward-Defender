@@ -4,8 +4,9 @@ extends Control
 # or whatever you want to merge, you can add as many as you can. And then there's an animation on the
 # top, like a big box where the animation happens."
 #
-# One page, top to bottom: Back / FORGE / coins; THE FORGE (class ForgeBox below: Luna's merge chamber
-# breathing in a big box, four round slots beside it, a line under it saying what will come out); two
+# One page, top to bottom: Back / FORGE / coins; THE FORGE (class ForgeBox below: Luna's forge machine
+# (forge/*.png, tools/cut_forge.gd) across the page: the parts sit in its four sockets, a ball of energy
+# lives in its mouth, its blank screen says what will come out); two
 # tabs, Merge and Craft; THE SHELF (big square tiles, four across; it scrolls); ONE gold button.
 #   MERGE: tap a part = one more in the forge (hold = many), tap its slot = one back. Three of a kind
 #     make one of the next (Parts.MERGE / MERGE_COST); what does not fill a set stays in its slot and
@@ -126,6 +127,7 @@ func _ready() -> void:
 	_clear.pressed.connect(_clear_forge)
 	UIKit.press_fx(_clear)
 	_box.add_child(_clear)
+	_box.resized.connect(_place_clear)
 	# 3. Merge | Craft
 	_tabs_slot = VBoxContainer.new()
 	outer.add_child(_tabs_slot)
@@ -206,10 +208,20 @@ func _process(delta: float) -> void:
 		_hold_wait = maxf(_hold_wait * 0.86, 0.03)
 		_hold_t += _hold_wait
 
-# the forge box is 300 tall on a short screen and takes some of the spare height of a tall one
+# the forge box: Luna's machine across the page's width at its own shape (about 291 tall on a 480-wide
+# phone, short or tall). Without her pictures: 300 tall, and some of the spare height of a tall screen.
 func _fit_box() -> void:
-	var h: float = maxf(size.y, get_viewport_rect().size.y)
-	_box.custom_minimum_size = Vector2(0, clampf(h * 0.36, ForgeBox.BOX_H, ForgeBox.BOX_H_MAX))
+	var vp := get_viewport_rect().size
+	_box.custom_minimum_size = Vector2(0, _box.height_for(maxf(size.x, vp.x) - 24.0, maxf(size.y, vp.y)))
+
+# "Clear" sits in the plain corner Luna left at the machine's top right
+func _place_clear() -> void:
+	var r: Rect2 = _box.corner_rect()
+	if r.size.x <= 0.0:
+		return
+	_clear.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	_clear.position = r.position - Vector2(4.0, 2.0)
+	_clear.size = r.size + Vector2(4.0, 8.0)   # a little more to touch than the corner itself
 
 func _hold_start(b: BaseButton, step: Callable) -> void:
 	_hold_btn = b
@@ -622,7 +634,7 @@ func _foot_craft() -> Control:
 	var pk := String(mk.keys()[0])
 	var v := VBoxContainer.new()
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
-	v.add_theme_constant_override("separation", 5)
+	v.add_theme_constant_override("separation", 1 if _box.corner_rect().size.x > 0.0 else 5)
 	var h := HBoxContainer.new()
 	h.alignment = BoxContainer.ALIGNMENT_CENTER
 	h.add_theme_constant_override("separation", 8)
@@ -635,7 +647,7 @@ func _foot_craft() -> Control:
 		erow.add_theme_constant_override("separation", 6)
 		for el in Heroes.ELEMENTS:
 			var eb := Button.new()
-			eb.custom_minimum_size = Vector2(46, 32)
+			eb.custom_minimum_size = Vector2(46, 28 if _box.corner_rect().size.x > 0.0 else 32)   # the machine's screen is a little lower than the old strip
 			eb.icon = UIKit.element_icon(String(el))
 			eb.expand_icon = true
 			eb.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -1015,6 +1027,16 @@ func _dbg_go(at = "", id = "", n = 1) -> void:
 # made. The slots, the feed lines, the counts and the glow behind are lines and light drawn in code.
 # At rest the chamber breathes and shows a see-through picture of what would come out; play() runs
 # the moment on its own clock (st), so a capture can hold it at any second (freeze).
+#
+# LUNA'S FORGE MACHINE (2026-11-26, forge/*.png cut by tools/cut_forge.gd; `_new` when every file is
+# there, else everything above still stands as the fallback): ONE solid picture of the machine across
+# the box at its own shape replaces the old chamber and the code-drawn slots, feed lines and foot strip.
+# Everything is placed by her picture's own pixels (M_* below, _mp): the parts sit in the four sockets,
+# fly along the pipes into the mouth, the ghost and the thing made stand in the mouth, the words sit in
+# the blank screen, the page's "Clear" in the plain corner top right. Over it, as light tinted to the
+# colour of what is being made: the machine's lights (breathing, brighter with the charge), the ball of
+# energy in the mouth (eight frames, cross-faded), her sparks as each part lands and at the flash, her
+# new rays. The old swirl, flash and shock ring still play inside the mouth.
 class ForgeBox extends Control:
 	signal slot_down(i: int)        # a filled Merge slot was pressed: one back
 	signal result_out(i: int)       # result i leaves the chamber for the shelf
@@ -1027,6 +1049,18 @@ class ForgeBox extends Control:
 	const FX_FLASH := preload("res://fx/merge_flash.png")
 	const FX_SHOCK := preload("res://fx/merge_shock.png")
 	const FX_RAYS := preload("res://fx/merge_rays.png")
+	# her machine, in the pixels of forge_machine.webp (1536 x 1024; measured by tools/cut_forge.gd)
+	const M_DIR := "res://forge/"
+	const M_CROP := Rect2(28, 44, 1480, 944)          # what machine.png holds of it (cut_forge CROP)
+	const M_MOUTH := Vector2(767.0, 410.5)            # the mouth's centre ...
+	const M_MOUTH_D := 400.0                          # ... and how far across its dark is
+	const M_RING_R := 300.0                           # where a pipe meets the ring, from the mouth's centre
+	const M_SOCKETS: Array[Vector2] = [Vector2(210, 256), Vector2(1326, 256), Vector2(210, 566), Vector2(1326, 566)]
+	const M_SOCKET_D := 117.0                         # a socket's dark hole (its rim: 190)
+	const M_SCREEN := Rect2(52, 796, 1432, 176)       # the blank screen, inside its frame
+	const M_CORNER := Rect2(1306, 44, 202, 82)        # the plain corner, top right
+	const CORE_N := 8
+	const SPARK_N := 6
 	const BOX_H := 300.0         # the box at its smallest (a short screen) ...
 	const BOX_H_MAX := 380.0     # ... and at its tallest; chamber and slots grow with it (_k)
 	const SLOTS := 4
@@ -1086,8 +1120,62 @@ class ForgeBox extends Control:
 	var _cur := -1
 	var _shown_n := 0
 	var _ray_col: Color = UIKit.CYAN
+	var _new := false            # Luna's machine pictures are all there
+	var _m_tex: Texture2D
+	var _m_light: Texture2D
+	var _m_mask: Texture2D
+	var _m_rays: Texture2D
+	var _m_core: Array = []
+	var _m_sparks: Array = []
+	var _core_f := 0.0           # which frame of the ball of energy is showing (it runs on)
+
+	# every picture of the machine, or none of it (then the old chamber is drawn)
+	func _load_machine() -> void:
+		var names: Array = ["machine", "machine_light", "machine_mask", "rays"]
+		for i in CORE_N:
+			names.append("core_%d" % i)
+		for i in SPARK_N:
+			names.append("sparks_%d" % i)
+		for n in names:
+			if not ResourceLoader.exists(M_DIR + String(n) + ".png"):
+				return
+		_m_tex = load(M_DIR + "machine.png")
+		_m_light = load(M_DIR + "machine_light.png")
+		_m_mask = load(M_DIR + "machine_mask.png")
+		_m_rays = load(M_DIR + "rays.png")
+		for i in CORE_N:
+			_m_core.append(load(M_DIR + "core_%d.png" % i))
+		for i in SPARK_N:
+			_m_sparks.append(load(M_DIR + "sparks_%d.png" % i))
+		_new = true
+
+	# how tall the box wants to be on a page `w` wide and `h` tall
+	func height_for(w: float, h: float) -> float:
+		if _new:
+			return clampf(w * M_CROP.size.y / M_CROP.size.x, 200.0, maxf(h * 0.42, 200.0))
+		return clampf(h * 0.36, BOX_H, BOX_H_MAX)
+
+	# where the machine's picture lies in the box (as wide as the box, or as tall, at its own shape) ...
+	func _mrect() -> Rect2:
+		var asp := M_CROP.size.x / M_CROP.size.y
+		var w := minf(size.x, size.y * asp)
+		return Rect2((size.x - w) * 0.5, (size.y - w / asp) * 0.5, w, w / asp)
+
+	func _ms() -> float:   # ... screen pixels for one of her pixels ...
+		return _mrect().size.x / M_CROP.size.x
+
+	func _mp(p: Vector2) -> Vector2:   # ... and a point of her picture, in the box
+		return _mrect().position + (p - M_CROP.position) * _ms()
+
+	func _mr(r: Rect2) -> Rect2:
+		return Rect2(_mp(r.position), r.size * _ms())
+
+	# the plain corner of the machine for a small word of the page (no size without the machine)
+	func corner_rect() -> Rect2:
+		return _mr(M_CORNER) if _new else Rect2()
 
 	func _init() -> void:
+		_load_machine()
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_card = UIKit.glass(22.0)
 		_card.bg_color = Color(0.035, 0.06, 0.11, 0.96)
@@ -1157,24 +1245,36 @@ class ForgeBox extends Control:
 		for i in _btns.size():
 			(_btns[i] as Button).position = slot_pos(i) - SLOT_AT
 			(_btns[i] as Button).pivot_offset = SLOT_AT
+		var fr := Rect2(12.0, size.y - FOOT_H - FOOT_PAD, maxf(size.x - 24.0, 10.0), FOOT_H)
+		if _new:   # the words sit inside the machine's blank screen
+			fr = _mr(M_SCREEN)
 		for f in [foot, _res]:
-			(f as Control).position = Vector2(12.0, size.y - FOOT_H - FOOT_PAD)
-			(f as Control).size = Vector2(maxf(size.x - 24.0, 10.0), FOOT_H)
+			(f as Control).position = fr.position
+			(f as Control).size = fr.size
 
 	# 1.0 in a 300-tall box, up to 1.3 in a taller one: the chamber and the slots grow with the box
+	# (the machine: 1.0 when its mouth is as wide on screen as the old chamber's was, 128 px)
 	func _k() -> float:
+		if _new:
+			return maxf(M_MOUTH_D * _ms() / 128.0, 0.3)
 		return clampf((size.y - FOOT_H - FOOT_PAD) / 232.0, 1.0, 1.3)
 
 	func chamber_px() -> float:
 		return 232.0 * _k()
 
 	func slot_r() -> float:
+		if _new:
+			return M_SOCKET_D * 0.5 * _ms()
 		return 28.0 * minf(_k(), 1.15)
 
 	func centre() -> Vector2:
+		if _new:
+			return _mp(M_MOUTH)
 		return Vector2(size.x * 0.5, (size.y - FOOT_H - FOOT_PAD) * 0.5 + 6.0)
 
 	func slot_pos(i: int) -> Vector2:
+		if _new:
+			return _mp(M_SOCKETS[clampi(i, 0, SLOTS - 1)])
 		var o: Vector2 = SLOT_OFF[clampi(i, 0, SLOTS - 1)]
 		return centre() + Vector2(o.x, o.y * _k())
 
@@ -1182,9 +1282,11 @@ class ForgeBox extends Control:
 		return _btns[clampi(i, 0, SLOTS - 1)]
 
 	func result_pos() -> Vector2:
-		return centre() + Vector2(0, -6)
+		return centre() + Vector2(0, 0 if _new else -6)
 
 	func foot_width() -> float:
+		if _new:
+			return maxf(M_SCREEN.size.x * _ms() - 10.0, 200.0) if size.x > 0.0 else 430.0
 		return maxf(size.x - 24.0, 200.0) if size.x > 0.0 else 432.0
 
 	# the page's line under the chamber (one Control; the last one is let go)
@@ -1285,6 +1387,7 @@ class ForgeBox extends Control:
 				return   # battery saver: at rest the forge redraws a few times a second less
 		_spin_ring += delta * (0.3 + 5.0 * _heat)
 		_spin_swirl -= delta * (0.45 + 13.0 * _heat * _heat)
+		_core_f = fposmod(_core_f + delta * (9.0 + 14.0 * _heat), float(CORE_N))
 		_back.queue_redraw()
 		_glow.queue_redraw()
 		_front.queue_redraw()
@@ -1374,11 +1477,16 @@ class ForgeBox extends Control:
 
 	# the card itself: its edge takes the colour of what is being made, brighter as it heats
 	func _draw() -> void:
+		if _new:
+			return   # the machine is the box
 		_card.border_color = Color(tint, 0.14 + 0.5 * _heat)
 		draw_style_box(_card, Rect2(Vector2.ZERO, size))
 
 	# under the light: a pool of colour, the feed lines, the chamber (solid), breathing
 	func _draw_back() -> void:
+		if _new:
+			_back.draw_texture_rect(_m_tex, _mrect(), false)   # her machine, as she painted it
+			return
 		var c := centre()
 		var px := chamber_px()
 		var k := _k()
@@ -1414,6 +1522,9 @@ class ForgeBox extends Control:
 		var px := chamber_px()
 		var k := _k()
 		var h := _heat
+		if _new:
+			_draw_glow_machine(c, px, k, h)
+			return
 		var ring_a := (0.2 + 0.07 * sin(t * 2.1)) * _idle_a + 0.85 * h + 0.25 * _kick * _idle_a
 		_put(_glow, FX_RING, c, px * lerpf(0.9, 0.66, h * h), Color(tint, minf(ring_a, 1.0)), _spin_ring)   # it tightens as it charges
 		var swirl_a := (0.1 + 0.04 * sin(t * 1.3)) * _idle_a + 0.85 * minf(h * 1.5, 1.0)
@@ -1441,6 +1552,81 @@ class ForgeBox extends Control:
 			var t_gone: float = _t_end - END_T if not _results.is_empty() else _t_end
 			var rays_a := clampf((st - _t_flash - 0.05) / 0.25, 0.0, 1.0) * clampf(1.0 - (st - t_gone) / 0.25, 0.0, 1.0)
 			_put(_glow, FX_RAYS, c, (292.0 + sin(t * 3.0) * 12.0) * k, Color(_ray_col, 0.62 * rays_a), t * 0.35)
+
+	# two neighbouring frames of a sheet, one fading into the next, so the light never jumps
+	func _put_frames(frames: Array, f: float, loop: bool, c: Vector2, px: float, mod: Color, rot: float = 0.0) -> void:
+		var n := frames.size()
+		var i0 := int(floor(f))
+		var fr := f - float(i0)
+		var i1 := i0 + 1
+		if loop:
+			i0 = posmod(i0, n)
+			i1 = posmod(i1, n)
+		if i0 >= 0 and i0 < n:
+			_put(_glow, frames[i0], c, px, Color(mod, mod.a * (1.0 - fr)), rot)
+		if i1 >= 0 and i1 < n:
+			_put(_glow, frames[i1], c, px, Color(mod, mod.a * fr), rot)
+
+	# the machine's light (additive): its own lights, the beads in the pipes, the ball of energy in the
+	# mouth, the sparks, the flash, the shock ring, the rays
+	func _draw_glow_machine(c: Vector2, px: float, k: float, h: float) -> void:
+		var ms := _ms()
+		var after: bool = playing and st >= _t_flash
+		var col: Color = _ray_col if after else tint
+		# her lights: breathing at rest, brighter with the charge, blazing as it spins up
+		var work := 1.0 if playing else 0.4  # at rest the charge only wakes it; the moment drives it hard
+		var la := (0.2 + 0.07 * sin(t * 1.7)) * _idle_a + 1.3 * h * work + 0.25 * _kick * _idle_a
+		if after:
+			la += 0.55 + 0.45 * maxf(0.0, 1.0 - (st - _t_flash) / 0.5)
+		_glow.draw_texture_rect(_m_light, _mrect(), false, Color(col, minf(la, 1.0)))
+		if la > 1.0:
+			_glow.draw_texture_rect(_m_light, _mrect(), false, Color(col, minf(la - 1.0, 1.0)))
+		# beads of light running down the pipes of the sockets in use, into the mouth
+		for i in SLOTS:
+			if i >= slots.size() or (int(slots[i].get("n", 0)) <= 0 and int(slots[i].get("need", -1)) < 0):
+				continue
+			var sp := slot_pos(i)
+			var dir := (c - sp).normalized()
+			var a := sp + dir * (98.0 * ms)
+			var b := c - dir * (M_RING_R * ms)
+			var lc: Color = slots[i].get("col", tint)
+			for j in 2:
+				var u := fposmod(t * (0.8 + 1.8 * h) + i * 0.27 + j * 0.5, 1.0)
+				_glow.draw_circle(a.lerp(b, u), 2.6, Color(lc.lightened(0.4), sin(u * PI)))
+		# the ball of energy: small and dim at rest, growing with the charge, filling the mouth before the flash
+		var mouth := M_MOUTH_D * ms
+		var core_a := (0.26 + 0.06 * sin(t * 2.3)) * _idle_a + 1.6 * h * work + 0.25 * _kick * _idle_a
+		var core_px := mouth * (0.5 + 0.95 * h + 0.05 * _kick)
+		_put_frames(_m_core, _core_f, true, c, core_px, Color(tint.lightened(0.25 * h), minf(core_a, 1.0)), _spin_ring * 0.4)
+		var swirl_a := 0.8 * minf(h * 1.5, 1.0)
+		_put(_glow, FX_SWIRL, c, mouth * lerpf(0.7, 1.05, h), Color(tint, minf(swirl_a, 1.0)), _spin_swirl)
+		if not playing:
+			return
+		for s0 in _sparks:   # a part dropped into the mouth
+			var u := (st - float(s0)) / 0.24
+			if u >= 0.0 and u < 1.0:
+				_put_frames(_m_sparks, u * (SPARK_N - 1), false, c, mouth * 1.1, Color(1, 1, 1, 0.95), float(s0) * 3.0)
+		if not after:
+			return
+		var f := (st - _t_flash) / 0.45
+		if f < 1.0:
+			_put(_glow, FX_FLASH, c, (120.0 + 380.0 * f) * k, Color(1, 1, 1, 1.0 - f * f), f * 0.3)
+		var sb := (st - _t_flash) / 0.5
+		if sb < 1.0:   # her sparks, once, wide
+			_put_frames(_m_sparks, sb * (SPARK_N - 1), false, c, mouth * 2.6, Color(1, 1, 1, 1.0), 0.5)
+		var n := (st - _t_flash) / 0.7
+		if n < 1.0:
+			_put(_glow, FX_SHOCK, c, (90.0 + 430.0 * n) * k, Color(_ray_col, 1.0 - n))
+		for i in range(1, _results.size()):   # a smaller flash, burst and ring as each further result rises
+			var u2 := (st - float(_results[i].t0)) / 0.4
+			if u2 >= 0.0 and u2 < 1.0:
+				var rc: Color = _results[i].col
+				_put(_glow, FX_FLASH, c, (100.0 + 240.0 * u2) * k, Color(1, 1, 1, 0.8 * (1.0 - u2 * u2)), 0.4)
+				_put_frames(_m_sparks, u2 * (SPARK_N - 1), false, c, mouth * 1.8, Color(1, 1, 1, 0.9), 1.3)
+				_put(_glow, FX_SHOCK, c, (80.0 + 300.0 * u2) * k, Color(rc, 0.8 * (1.0 - u2)))
+		var t_gone: float = _t_end - END_T if not _results.is_empty() else _t_end
+		var rays_a := clampf((st - _t_flash - 0.05) / 0.25, 0.0, 1.0) * clampf(1.0 - (st - t_gone) / 0.25, 0.0, 1.0)
+		_put(_glow, _m_rays, c, (320.0 + sin(t * 3.0) * 12.0) * k, Color(_ray_col, 0.8 * rays_a), t * 0.35)
 
 	# over the light: what would come out (at rest), the pictures in flight, the thing made
 	func _draw_front() -> void:
@@ -1473,6 +1659,9 @@ class ForgeBox extends Control:
 			var a := slot_pos(int(fl.slot))
 			var mid := (a + c) * 0.5 + Vector2(0.0, -30.0 if int(fl.slot) < 2 else 30.0)
 			var p := a.lerp(mid, e).lerp(mid.lerp(c, e), e)
+			if _new:   # straight down its pipe into the mouth
+				_put(_front, fl.tex, a.lerp(c, e), lerpf(2.2, 1.2, e) * slot_r(), Color(1, 1, 1, 1.0 - 0.6 * maxf(0.0, (u - 0.75) / 0.25)), e * 1.6)
+				continue
 			_put(_front, fl.tex, p, lerpf(44.0, 20.0, e) * rs, Color(1, 1, 1, 1.0 - 0.6 * maxf(0.0, (u - 0.75) / 0.25)), e * 2.4)
 		if _cur >= 0:
 			var r: Dictionary = _results[_cur]
@@ -1490,6 +1679,9 @@ class ForgeBox extends Control:
 			return
 		var f := (st - _t_flash) / 0.26
 		if f < 1.0:
+			if _new:   # the machine's own shape, white
+				_wash.draw_texture_rect(_m_mask, _mrect(), false, Color(1, 1, 1, 0.8 * (1.0 - f) * (1.0 - f)))
+				return
 			_wash_sb.bg_color = Color(1, 1, 1, 0.85 * (1.0 - f) * (1.0 - f))
 			_wash.draw_style_box(_wash_sb, Rect2(Vector2.ZERO, size))   # the card's own rounded shape
 
@@ -1503,22 +1695,29 @@ class ForgeBox extends Control:
 		var filled: bool = not s.is_empty() and (n > 0 or need >= 0)
 		b.mouse_filter = Control.MOUSE_FILTER_STOP if (filled and bool(s.get("minus", false)) and not playing) else Control.MOUSE_FILTER_IGNORE
 		if not filled:
-			b.draw_circle(c, r, Color(0.0, 0.0, 0.0, 0.22))
-			b.draw_arc(c, r, 0.0, TAU, 48, Color(1, 1, 1, 0.14), 1.5, true)
+			if not _new:   # the machine's socket is its own empty ring
+				b.draw_circle(c, r, Color(0.0, 0.0, 0.0, 0.22))
+				b.draw_arc(c, r, 0.0, TAU, 48, Color(1, 1, 1, 0.14), 1.5, true)
 			return
 		var col: Color = s.get("col", tint)
 		var short: bool = need >= 0 and n < need and not playing
-		b.draw_circle(c, r, Color(0.025, 0.045, 0.09, 0.96))
-		b.draw_arc(c, r, 0.0, TAU, 48, RED if short else Color(col, 0.9), 2.0, true)
-		_put(b, s.get("tex"), c, r * 1.4 * (1.0 + 0.25 * float(_punch[i])), Color.WHITE)
+		if _new:   # the part lies in her socket; a thin ring of its colour (red when short) round the hole
+			b.draw_arc(c, r + 1.0, 0.0, TAU, 48, RED if short else Color(col, 0.85), 1.5, true)
+			_put(b, s.get("tex"), c, r * 2.1 * (1.0 + 0.25 * float(_punch[i])), Color.WHITE)
+		else:
+			b.draw_circle(c, r, Color(0.025, 0.045, 0.09, 0.96))
+			b.draw_arc(c, r, 0.0, TAU, 48, RED if short else Color(col, 0.9), 2.0, true)
+			_put(b, s.get("tex"), c, r * 1.4 * (1.0 + 0.25 * float(_punch[i])), Color.WHITE)
 		var txt := ("x%s" % UIKit.num(n)) if need < 0 else "%s/%s" % [UIKit.num(n), UIKit.num(need)]
 		var f := UIKit.title_font()
 		var pw := maxf(f.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x + 14.0, 36.0)
-		var pr := Rect2(c.x - pw * 0.5, c.y + r - 8.0, pw, 20.0)
+		var pr := Rect2(c.x - pw * 0.5, c.y + r + (4.0 if _new else -8.0), pw, 20.0)
 		b.draw_style_box(_pill, pr)
 		b.draw_string(f, Vector2(pr.position.x, pr.position.y + 14.5), txt, HORIZONTAL_ALIGNMENT_CENTER, pw, 12, RED if short else UIKit.TEXT)
 		if bool(s.get("minus", false)) and not playing:   # the small minus: a tap takes one back
 			var m := c + Vector2(r * 0.75, -r * 0.75)
+			if _new:
+				m = c + Vector2(r + 6.0, -r - 6.0)
 			b.draw_circle(m, 10.0, Color(0.14, 0.2, 0.31))
 			b.draw_arc(m, 10.0, 0.0, TAU, 24, Color(1, 1, 1, 0.3), 1.0, true)
 			b.draw_line(m - Vector2(4.5, 0), m + Vector2(4.5, 0), UIKit.TEXT, 2.0, true)
