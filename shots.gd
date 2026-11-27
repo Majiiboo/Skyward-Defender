@@ -142,7 +142,7 @@ static func is_hero(key: String) -> bool:
 # the Weapon page for the second six: [style word, one line, tag, tag] per class (the twins' line is
 # their trick, HERO "trick")
 const HERO_STYLE := {
-	"orbit": {"sidearm": ["Needle", "A fast, slim feather that flies far; every 5th is charged", "Long range", "5th charged"],
+	"orbit": {"sidearm": ["Needle", "A fast, slim feather that flies far and on through one bug; every 5th is charged", "Long range", "Pierces 1"],
 		"twin": ["", "", "Crossing", "3rd: Pierce"],
 		"main": ["Focus ray", "A thin, long ray through one bug; the longer it stays on a bug the more it crits", "Long range", "Focus crits"],
 		"heavy": ["Moon drop", "A disc that rises, hangs a moment, then drops on the toughest bug", "Slow", "Hits the toughest"]},

@@ -9787,10 +9787,10 @@ func _dbg_fx2b(set_id: String = "scavenger") -> void:
 const _NO_BUGS: Array = []
 const HERO_WPN := {
 	"orbit": {   # feathers of light: fast, slim, far
-		"sidearm": {"interval": 0.33, "damage": 1.3, "speed": 900.0, "hit_radius": 19.0},
+		"sidearm": {"interval": 0.3, "damage": 1.15, "speed": 900.0, "hit_radius": 19.0, "pierce1": 1},   # (a needle goes through one bug: as a plain slow shot it let the base shield fall to nothing at stage 30)
 		"twin": {"speed": 700.0, "cross": 0.085},
 		"main": {"damage": 0.4, "speed": 900.0, "range": 600.0, "hit_radius": 13.0, "pierce1": 1, "focus_max": 10},
-		"heavy": {"moon": true, "speed": 640.0, "damage": 2.45, "splash": 62.0},
+		"heavy": {"moon": true, "speed": 640.0, "damage": 2.1, "splash": 62.0},   # (it never misses and always lands on the toughest bug: at 2.7 it cleared stages 20 s faster than any other launcher)
 	},
 	"gizmo": {   # thrown junk
 		"sidearm": {"speed": 480.0, "hit_radius": 26.0, "charge_splash": 44.0},
