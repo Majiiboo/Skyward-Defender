@@ -1,4 +1,4 @@
-# Luna: SUPPLY PODS and KEYCARDS, in place of the chests and keys (12 pictures)
+# Luna: SUPPLY PODS and KEYCARDS, in place of the chests and keys (18 pictures)
 
 The prize chests and the keys that open them are painted well, but they look like treasure from a
 castle: a strongbox with a lid, a key with teeth. The game is set in space. So the chests become
@@ -25,7 +25,7 @@ This brief stands on its own. Everything you need is in this folder.
 | Epic | `e` | purple `#A56BFF` | dark charcoal |
 | Legendary | `l` | gold `#FFC845` | black with gold trim |
 
-## Rules for all twelve
+## Rules for all eighteen
 
 - Rendered 3D look. **Plain pure BLACK background.** I cut the black away.
 - Seen from in front and a little above, the same angle as your old chests.
@@ -37,44 +37,51 @@ This brief stands on its own. Everything you need is in this folder.
 
 ---
 
-## Part 1: three SUPPLY PODS, each as three pictures (9 pictures, each 512 x 512)
+## Part 1: three SUPPLY PODS, each as five pictures (15 pictures, each 512 x 512)
 
 **What a supply pod is:** a squat sealed capsule, a little wider than it is tall, like a fat
-barrel standing upright with rounded top and bottom. Its shell is made of **four curved panels**
-that meet in the middle of the front like the petals of a closed flower. Where the panels meet
-there is a round **lock disc** about a fifth of the pod's width, with a thin horizontal **card slot**
-in it and a ring of light round it. Thin lines of light run along the seams between the panels.
-It stands on three short stubby feet.
+barrel standing upright with rounded top and bottom. Its shell is in **two halves, a left one and a
+right one**, that meet in a straight seam down the middle of the front. On the seam sits a round
+**lock disc** about a fifth of the pod's width, with a thin horizontal **card slot** in it and a ring
+of light round it. A thin line of light runs down the seam. Under the shell is a low round
+**base** on three short stubby feet.
 
-**How it opens:** the four panels slide apart, two to the left and two to the right, like a
-flower opening, but they stay attached. Inside, where the shell was, sits a bright glowing
-**core**: a ball of light in the tier's colour, held in a small cradle.
+**How it opens (the game moves the pieces, so it is smooth):** the two shell halves slide apart
+sideways, one to the left and one to the right. Between them, standing on the base, is a bright
+glowing **core**: a ball of light in the tier's colour, held in a small cradle.
 
-Each pod comes as three pictures on the SAME 512 x 512 canvas, with the pod's feet in exactly the
-same place in all three, so I can lay one over the other:
+So that I can slide the halves myself, each pod comes as FIVE pictures, like your healing pod
+came as base, cross and ring. All five on the SAME 512 x 512 canvas, with every piece painted
+exactly where it sits when the pod is CLOSED:
 
 | Picture | What it shows |
 |---|---|
-| `_closed` | The pod sealed. All four panels shut, lock disc glowing softly. |
-| `_open` | The SAME pod, panels slid apart, the glowing core visible in the middle. No beam of light rising out of it: only the core and its glow on the inside of the panels. |
-| `_burst` | ONLY LIGHT, no pod at all: a burst of light rays and a few sparkles in the tier's colour, rising and spreading from where the core is, on black. I add this over the open pod. |
+| `_whole` | The pod sealed and complete. This is the picture shown in the Store, and my guide for putting the pieces together. |
+| `_base` | The pod with BOTH shell halves taken away: only the base on its feet, the cradle and the glowing core. |
+| `_left` | ONLY the left shell half, where it sits when closed. Nothing else: no base, no core, no right half. It carries the left half of the lock disc. |
+| `_right` | ONLY the right shell half, where it sits when closed, with the right half of the lock disc. |
+| `_burst` | ONLY LIGHT, no pod at all: a burst of light rays and a few sparkles in the tier's colour, rising and spreading from where the core is, on black. |
+
+The test: if I lay `_left` and `_right` over `_base`, the result must look like `_whole`.
+
+The easiest way to make them: render `_whole` first, then ask for "the same pod with its left
+shell half removed", "with its right shell half removed", and so on, at the same angle and size.
 
 The three pods are the same idea at three levels of richness:
 
-### Uncommon: `pod_u_closed.webp`, `pod_u_open.webp`, `pod_u_burst.webp`
-A plain field canister. Brushed steel panels with a few scuffs, simple shapes, teal-green light in
-the seams and the lock ring. The smallest of the three: it fills about 60% of the picture's width
-when closed.
+### Uncommon: `pod_u_whole.webp`, `pod_u_base.webp`, `pod_u_left.webp`, `pod_u_right.webp`, `pod_u_burst.webp`
+A plain field canister. Brushed steel shell with a few scuffs, simple shapes, teal-green light in
+the seams and the lock ring. The smallest of the three: it fills about 50% of the picture's width.
 
-### Epic: `pod_e_closed.webp`, `pod_e_open.webp`, `pod_e_burst.webp`
-A heavier armoured capsule. Dark charcoal panels with an extra raised armour plate on each, purple
-light in the seams, and a small round **window** above the lock disc through which the purple core
-can be seen glowing even when the pod is closed. It fills about 70% of the picture's width closed.
+### Epic: `pod_e_whole.webp`, `pod_e_base.webp`, `pod_e_left.webp`, `pod_e_right.webp`, `pod_e_burst.webp`
+A heavier armoured capsule. Dark charcoal shell halves with an extra raised armour plate on each, purple
+light in the seams, and a narrow **window slit** on each half beside the seam, through which the purple core
+can be seen glowing even when the pod is closed. It fills about 55% of the picture's width.
 
-### Legendary: `pod_l_closed.webp`, `pod_l_open.webp`, `pod_l_burst.webp`
-A vault pod. Glossy black panels edged in gold, gold light in the seams, and **two thin gold rings**
-floating round its middle, tilted, like the rings of a planet. When open, the rings are still
-there, a little wider. A few small gold specks of light float near it. It fills about 75% of the
+### Legendary: `pod_l_whole.webp`, `pod_l_base.webp`, `pod_l_left.webp`, `pod_l_right.webp`, `pod_l_burst.webp`
+A vault pod. Glossy black shell halves edged in gold, gold light in the seams, and **two thin gold rings**
+floating round its middle, tilted, like the rings of a planet. The rings belong to the `_base`
+picture (and show in `_whole`), not to the shell halves. A few small gold specks of light float near it. It fills about 75% of the
 picture's width closed (the rings may reach a little further, but must not touch the edge).
 
 ---
@@ -103,14 +110,15 @@ bright dot, a strong clear outline. Each card fills about 80% of its picture.
 
 ## Checklist
 
-Twelve pictures to Rudy as `.webp`, on plain black, with exactly these names:
+Eighteen pictures to Rudy as `.webp`, on plain black, with exactly these names:
 
-- [ ] `pod_u_closed.webp`, `pod_u_open.webp`, `pod_u_burst.webp` (512 x 512, same canvas, feet in the same place)
-- [ ] `pod_e_closed.webp`, `pod_e_open.webp`, `pod_e_burst.webp`
-- [ ] `pod_l_closed.webp`, `pod_l_open.webp`, `pod_l_burst.webp`
+- [ ] `pod_u_whole.webp`, `pod_u_base.webp`, `pod_u_left.webp`, `pod_u_right.webp`, `pod_u_burst.webp`
+      (512 x 512, same canvas, every piece where it sits when the pod is closed)
+- [ ] `pod_e_whole.webp`, `pod_e_base.webp`, `pod_e_left.webp`, `pod_e_right.webp`, `pod_e_burst.webp`
+- [ ] `pod_l_whole.webp`, `pod_l_base.webp`, `pod_l_left.webp`, `pod_l_right.webp`, `pod_l_burst.webp`
 - [ ] `keycard_u.webp`, `keycard_e.webp`, `keycard_l.webp` (256 x 256)
 
-If time is short: the Uncommon pod's three pictures first, so Rudy can say yes to the idea before
+If time is short: the Uncommon pod's five pictures first, so Rudy can say yes to the idea before
 the other two are painted.
 
 Thank you!
