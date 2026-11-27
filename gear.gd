@@ -4705,7 +4705,7 @@ func _on_base_build(id: String) -> void:
 	coins = int(data.get("coins", 0))
 	Sfx.play("buy")
 	Progress.bump("turret_upgrades")
-	_rarity_fx_plain(String(Base.BUILDINGS[id].name), Base.pic(id), Base.BUILDINGS[id].col, "BUILT", Base.text(id, 1))
+	_toast("%s built" % String(Base.BUILDINGS[id].name))   # (the full-screen BUILT moment is out, Rudy 2026-11-27: keep things flowing; full screens are for big things)
 	_refresh_base()
 
 func _on_base_level(id: String) -> void:
