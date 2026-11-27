@@ -9146,7 +9146,7 @@ func _tough() -> float:
 	return lerpf(1.0, lerpf(TOUGH_HP, TOUGH_LATE, clampf((stage - 20) / 10.0, 0.0, 1.0)), _ease_in()) if TOUGH_ON else 1.0
 
 func _enemy_hit() -> float:
-	return lerpf(1.0, HIT_HERO, _ease_in()) * (1.0 + HIT_HERO_STAGE * maxi(stage - 6, 0)) if TOUGH_ON else 1.0
+	return (lerpf(1.0, HIT_HERO, _ease_in()) * (1.0 + HIT_HERO_STAGE * maxi(stage - 6, 0)) if TOUGH_ON else 1.0) * (Runs.hit_ease(_run) if run_mode else 1.0)   # (an Expedition: the families with faster shots are eased, Runs.FAMILY_HIT)
 
 func _base_hit() -> float:
 	return lerpf(1.0, lerpf(HIT_BASE, 1.0, clampf((stage - 20) / 10.0, 0.0, 1.0)), _ease_in()) if TOUGH_ON else 1.0   # back to 1 by stage 30: the base is already the tight spot there

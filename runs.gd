@@ -258,6 +258,14 @@ static func family_ease(run: Dictionary) -> float:
 	var s := second_share(run)
 	return lerpf(a, float(FAMILY_EASE[family2(run)]), s) if s > 0.0 else a
 
+# and their shots fly faster (goo 135 px a second, a Sentinel laser 230), so they hit the hero more
+# often: FAMILY_HIT takes that out of what an enemy hit does to him (battle _enemy_hit, run mode only)
+static var FAMILY_HIT := [1.0, 0.9, 0.95, 0.9, 0.7, 0.6]
+static func hit_ease(run: Dictionary) -> float:
+	var a := float(FAMILY_HIT[family(run)])
+	var s := second_share(run)
+	return lerpf(a, float(FAMILY_HIT[family2(run)]), s) if s > 0.0 else a
+
 # THE WAVES OF A FIGHT (battle run mode): the role waves of the difficulty stage (StageData.role_waves:
 # how many of each role, no family yet), a slice of them (a fight WAVES long, starting where the seed
 # says: vary; the final platform its last ones, the very last made BIG_WAVE bigger), each role then
