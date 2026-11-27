@@ -349,6 +349,12 @@ func _build_run() -> void:
 	# pictures, loaded before the first draw (a texture first loaded while drawing shows white)
 	for k in Runs.KINDS:
 		_tex["k_" + String(k)] = UIKit.ic(String(Runs.KINDS[k].icon))
+		var em := "res://route/emblem_%s.png" % String(EMBLEM_OF.get(String(k), k))   # Luna's emblem for this kind of stop
+		if ResourceLoader.exists(em):
+			_tex["k_" + String(k)] = load(em)
+	for pn in ["platform", "platform_boss", "pad_start", "tick"]:
+		var pp := "res://route/%s.png" % pn
+		_tex["r_" + pn] = load(pp) if ResourceLoader.exists(pp) else null
 	for n in ["st_hp", "st_def", "ic_base"]:
 		_tex[n] = UIKit.ic(n)
 	for id in Runs.UPGRADES:
@@ -588,6 +594,7 @@ func _draw_platform_code(p: Vector2, r: float, kind: String, state: String, col:
 		_map.draw_texture_rect(ic, Rect2(p - Vector2(s, s) * 0.5, Vector2(s, s)), false, Color(1, 1, 1, al if state != "done" else 0.5))
 
 # her platform, loaded once (null while it is not delivered)
+const EMBLEM_OF := {"rest": "heal", "card": "beacon"}   # a stop's kind -> her emblem's name, where they differ
 const PLAT_TOP_Y := 0.43     # the middle of the deck's top oval, as a share of the cut picture's height
 const PLAT_SQUASH := 0.52    # how flat that oval is (its height over its width)
 const PLAT_LIFT := 1.55      # her deck is dark graphite on a dark sky: drawn this much brighter
@@ -609,19 +616,20 @@ func _draw_platform(p: Vector2, r: float, kind: String, state: String) -> void:
 		_map.draw_arc(p, r + 6.0 + 2.5 * breathe, 0.0, TAU, 48, Color(col, 0.75 - 0.35 * breathe), 2.0, true)
 	elif state != "gone":
 		Backdrop.soft_glow(_map, p, r * 1.7, Color(col, 0.08 * al))
-	var plat: Texture2D = _plat_tex()
-	if plat != null and kind != "boss" and kind != "start":
+	var plat: Texture2D = _tex.get("r_platform_boss" if kind == "boss" else ("r_pad_start" if kind == "start" else "r_platform"))
+	if plat != null:
 		# LUNA'S PLATFORM (route/platform.png): her deck, seen from above and a little in front; the game
 		# lights its rim in the stop's colour (an oval, the shape of her deck's top) and floats the icon over it
-		var pw: float = r * 2.9
+		var pw: float = r * (2.5 if kind == "boss" else (2.3 if kind == "start" else 2.9))
 		var ph: float = pw * float(plat.get_height()) / float(plat.get_width())
 		_map.draw_texture_rect(plat, Rect2(p.x - pw * 0.5, p.y - ph * PLAT_TOP_Y, pw, ph), false, Color(PLAT_LIFT, PLAT_LIFT, PLAT_LIFT * 1.06, al))
 		_map.draw_set_transform(p, 0.0, Vector2(1.0, PLAT_SQUASH))
-		_map.draw_arc(Vector2.ZERO, pw * 0.485, 0.0, TAU, 56, Color(col, (0.95 if state == "open" or state == "here" or state == "landed" else 0.65) * al), 2.2 / PLAT_SQUASH * 0.7, true)
+		if kind == "platform" or (kind != "boss" and kind != "start"):
+			_map.draw_arc(Vector2.ZERO, pw * 0.485, 0.0, TAU, 56, Color(col, (0.95 if state == "open" or state == "here" or state == "landed" else 0.65) * al), 2.2 / PLAT_SQUASH * 0.7, true)
 		_map.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 		var ic2: Texture2D = _tex.get("k_" + kind)
-		if ic2 != null:
-			var s2 := r * 1.2
+		if ic2 != null and kind != "start":
+			var s2 := r * (1.25 if kind == "boss" else 1.3)
 			var bob2: float = sin(_t * 2.0 + p.x * 0.05) * 1.5
 			_map.draw_texture_rect(ic2, Rect2(p - Vector2(s2, s2) * 0.5 + Vector2(0, -r * 0.34 + bob2), Vector2(s2, s2)), false, Color(1, 1, 1, al if state != "done" else 0.5))
 	else:
@@ -631,6 +639,11 @@ func _draw_platform(p: Vector2, r: float, kind: String, state: String) -> void:
 		if state == "here":
 			k2 = 1.0 + 0.9 * maxf(1.0 - (_t - _tick_t) / 0.3, 0.0)
 		var tp := p + Vector2(r * 0.74, -r * 0.74)
+		var tk: Texture2D = _tex.get("r_tick")
+		if tk != null:   # Luna's tick, tinted green on a dark disc
+			_map.draw_circle(tp, 9.0 * k2, Color(0.03, 0.06, 0.1))
+			_map.draw_texture_rect(tk, Rect2(tp - Vector2(9.5, 9.5) * k2, Vector2(19, 19) * k2), false, Color(0.45, 0.95, 0.68))
+			return
 		_map.draw_circle(tp, 8.5 * k2, Color(0.03, 0.06, 0.1))
 		_map.draw_circle(tp, 7.0 * k2, Color(0.36, 0.86, 0.6))
 		_map.draw_polyline(PackedVector2Array([tp + Vector2(-3.4, 0.2) * k2, tp + Vector2(-0.9, 2.8) * k2, tp + Vector2(3.6, -2.6) * k2]), Color(0.02, 0.1, 0.06), 2.0 * k2, true)
