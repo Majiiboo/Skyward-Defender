@@ -189,8 +189,9 @@ func _biggest(k2: Image, share: float = 0.03) -> Image:
 const FRAG_GAP := 12                      # empty rows between the rim crescent and the forearm (there are about 38)
 const OVERSEER_ELBOW := {"arm_l": Vector2(303, 788), "arm_r": Vector2(721, 788)}   # the top end of each forearm, on her 1024 picture
 const RING_C := Vector2i(512, 460)        # the ring's centre on her picture (circle fitted to its inner edge: 512.2, 460.3)
-const RING_R := 232.5                     # the plates end at about 230; beyond lie slivers of hull edge
-const RING_HALF := 234                    # the square that is cut round the centre
+const RING_R := 241.5                     # her corrected ring (2026-11-27) is a true circle: plates and rim end at 240
+const RING_IN := 166.0                    # inside this the ring is empty (its plates begin at about 169)
+const RING_HALF := 242                   # the square that is cut round the centre
 const SHOULDER_LAP := 5                   # px (on her 1024 picture) the shoulder piece laps over the edge of the hole in the body
 const SHIELD_SPLIT := 281                 # on her 512 arm pictures: the shoulder block ends above this row, the black hinge starts under it
 const SHIELD_PIVOT := {"arm_l": Vector2(92, 293), "arm_r": Vector2(420, 293)}   # the hinge's axle
@@ -253,9 +254,15 @@ func _prime(wb: Rect2i, s: float, out: String) -> void:
 	var cropped := 0
 	for y in ring.get_height():
 		for x in ring.get_width():
-			if ring.get_pixel(x, y).a > 0.0 and Vector2(x - RING_C.x, y - RING_C.y).length() > RING_R:
+			var rc := ring.get_pixel(x, y)
+			var rd := Vector2(x - RING_C.x, y - RING_C.y).length()
+			if rc.a > 0.0 and rd > RING_R:
 				ring.set_pixel(x, y, Color(0, 0, 0, 0))
 				cropped += 1
+			# her corrected ring (2026-11-27) is a closed circle, so the black seen THROUGH it is closed in
+			# and the border key leaves it solid: it would cover the dome and the eye. It is background.
+			elif rd < RING_IN or (rd < RING_IN + 10.0 and maxf(rc.r, maxf(rc.g, rc.b)) < 0.06):
+				ring.set_pixel(x, y, Color(0, 0, 0, 0))
 	var sq := Rect2i(RING_C - Vector2i(RING_HALF, RING_HALF), Vector2i(RING_HALF, RING_HALF) * 2)
 	_save6(_scaled(ring.get_region(sq), s), out + "prime_ring.png")
 	print("  prime_ring: %d px beyond r %.1f cropped; centre on the whole: (%.3f, %.3f)" % [cropped, RING_R,

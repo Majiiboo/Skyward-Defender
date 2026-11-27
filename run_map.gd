@@ -500,9 +500,20 @@ func _build_run() -> void:
 		var em := "res://route/emblem_%s.png" % String(EMBLEM_OF.get(String(k), k))   # Luna's emblem for this kind of stop
 		if ResourceLoader.exists(em):
 			_tex["k_" + String(k)] = load(em)
-	for pn in ["platform", "platform_boss", "pad_start", "tick"]:
+	for pn in ["platform", "platform_boss", "pad_start", "tick", "land_ring", "stone", "stone_broken"] + ST_PIECES:
 		var pp := "res://route/%s.png" % pn
 		_tex["r_" + pn] = load(pp) if ResourceLoader.exists(pp) else null
+	_debris_tex.clear()
+	_clutter_tex.clear()
+	for kind in ["rock", "wreck"]:   # Luna's debris: [texture, how much brighter it is drawn]
+		for n in range(1, 5):
+			var dp := "res://route/debris_%s_%d.png" % [kind, n]
+			if ResourceLoader.exists(dp):
+				_debris_tex.append([load(dp), DEBRIS_LIFT_WRECK if kind == "wreck" else DEBRIS_LIFT_ROCK])
+	for n in 8:
+		var cp := "res://route/clutter_%d.png" % n
+		if ResourceLoader.exists(cp):
+			_clutter_tex.append(load(cp))
 	for n in ["st_hp", "st_def", "ic_base"]:
 		_tex[n] = UIKit.ic(n)
 	for id in Runs.UPGRADES:
@@ -784,7 +795,11 @@ func _draw_map() -> void:
 			_draw_platform(_ppos(r, i), _prad(r), String(m[r][i].get("k", "fight")), state, r)
 	# a ring where he landed
 	var pa := _t - _ping_t
-	if pa >= 0.0 and pa < 0.5:
+	var lring: Texture2D = _tex.get("r_land_ring")
+	if pa >= 0.0 and pa < 0.5 and lring != null:   # Luna's ring of light, flat on the deck, opening out
+		var ls := 104.0 + pa * 190.0   # (her oval is 0.82 of the picture: it opens from the deck's own rim outward)
+		_map.draw_texture_rect(lring, Rect2(_ping_at - Vector2(ls, ls) * 0.5, Vector2(ls, ls)), false, Color(1, 1, 1, 0.9 * (1.0 - pa / 0.5)))
+	elif pa >= 0.0 and pa < 0.5:
 		_map.draw_arc(_ping_at, 24.0 + pa * 70.0, 0.0, TAU, 40, Color(1, 1, 1, 0.5 * (1.0 - pa / 0.5)), 2.0, true)
 	_draw_hero()
 
@@ -877,7 +892,7 @@ func _draw_board(step: int, can: Array) -> void:
 				state = "here"
 			elif r == step and can.has(k):
 				state = "open"
-			_draw_stone(_spos(r, k), state)
+			_draw_stone(_spos(r, k), state, Runs._gap_dead(g, k))
 	# the way back a retreat would take: a small amber ring with a back arrow
 	if back >= -1:
 		var bp := _spos(step, back) if back >= 0 else _ppos(step, clampi(int(run.get("at", 0)), 0, m[step].size() - 1))
@@ -886,14 +901,32 @@ func _draw_board(step: int, can: Array) -> void:
 		for q in 8:
 			_map.draw_arc(bp, br, q * TAU / 8.0 + _t * 0.5, q * TAU / 8.0 + _t * 0.5 + 0.45, 6, amber, 1.8, true)
 
-func _draw_stone(p: Vector2, state: String) -> void:
+# Luna's stepping stone (route/stone.png) and its wrecked twin for a dead end (route/stone_broken.png):
+# both cut on one box, so the disc sits in the same place on each
+const STONE_W := 50.0          # how wide her stone is drawn
+const STONE_TOP_Y := 0.43      # the middle of the disc's top, down the cut picture
+const STONE_SQUASH := 0.44     # how flat that top is
+func _draw_stone(p: Vector2, state: String, dead: bool = false) -> void:
 	var al := 0.24 if state == "gone" else (1.0 if state == "open" or state == "here" else 0.8)
 	var breathe := 0.5 + 0.5 * sin(_t * 3.4 + p.x * 0.02)
 	if state == "open":
 		Backdrop.soft_glow(_map, p, STONE_R * 2.4, Color(0.75, 0.93, 1.0, 0.14 + 0.12 * breathe))
 		_map.draw_arc(p, STONE_R + 5.0 + 2.0 * breathe, 0.0, TAU, 36, Color(0.8, 0.95, 1.0, 0.8 - 0.4 * breathe), 1.6, true)
+	var stone: Texture2D = _tex.get("r_stone_broken" if dead else "r_stone")
+	if stone == null:
+		stone = _tex.get("r_stone")
 	var plat: Texture2D = _tex.get("r_platform")
-	if plat != null:
+	if stone != null:
+		var sw := STONE_W
+		var sh: float = sw * float(stone.get_height()) / float(stone.get_width())
+		var lit: bool = state == "open" or state == "here"
+		var sl := (0.95 if lit else 0.58) * (0.9 if dead else 1.0)   # her stone is pale: drawn down to the decks' own darkness, bright only when he may hop to it
+		_map.draw_texture_rect(stone, Rect2(p.x - sw * 0.5, p.y - sh * STONE_TOP_Y, sw, sh), false, Color(sl, sl, sl * 1.06, al))
+		if lit and not dead:   # a rim of light on the one he may hop to / stands on
+			_map.draw_set_transform(p, 0.0, Vector2(1.0, STONE_SQUASH))
+			_map.draw_arc(Vector2.ZERO, sw * 0.47, 0.0, TAU, 40, Color(0.75, 0.9, 1.0, 0.55 * al), 1.5, true)
+			_map.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	elif plat != null:
 		var pw := R_PLAT * 2.9 * 0.55
 		var ph: float = pw * float(plat.get_height()) / float(plat.get_width())
 		var lift := 1.25 if state == "open" or state == "here" else 0.95
@@ -907,7 +940,38 @@ func _draw_stone(p: Vector2, state: String) -> void:
 		_map.draw_arc(p, STONE_R - 1.0, 0.0, TAU, 32, Color(0.7, 0.8, 0.95, 0.55 * al), 1.6, true)
 
 # DEBRIS, a stand-in: three dark irregular chunks with a faint rim, slowly turning: "you cannot pass here"
+# LUNA'S DEBRIS (route/debris_rock_1..4, debris_wreck_1..4): one big piece and one small one a spot,
+# picked by the run's seed so a field is mixed and the same every time, drifting and slowly turning.
+# Her wreck pieces are dark graphite on a dark sky: drawn brighter, like the platforms.
+const DEBRIS_LIFT_WRECK := 1.25
+const DEBRIS_LIFT_ROCK := 1.15
+const DEBRIS_K := 0.3          # screen px a pixel of the cut picture
+var _debris_tex: Array = []    # [[Texture2D, lift]]
+var _clutter_tex: Array = []
+func _hash01(n: int) -> float:
+	return fposmod(sin(float(n) * 12.9898 + 4.1414) * 43758.5453, 1.0)
+
 func _draw_debris(p: Vector2, sd: int, al: float) -> void:
+	if _scroll != null and (p.y < _scroll.scroll_vertical - 60.0 or p.y > _scroll.scroll_vertical + _scroll.size.y + 60.0):
+		return   # off the screen
+	if not _debris_tex.is_empty():
+		var base: int = int(run.get("seed", 1)) * 131 + sd * 7919
+		for n in 2:
+			var h0 := _hash01(base + n * 17)
+			var h1 := _hash01(base + n * 17 + 5)
+			var h2 := _hash01(base + n * 17 + 11)
+			var pick: Array = _debris_tex[int(h0 * 997.0) % _debris_tex.size()]
+			var dt: Texture2D = pick[0]
+			var k := DEBRIS_K * (1.0 if n == 0 else 0.52) * (0.85 + 0.3 * h1)
+			var off := Vector2.ZERO if n == 0 else Vector2(lerpf(-13.0, 13.0, h1), lerpf(-9.0, 9.0, h2)) + Vector2(4.0 if h1 > 0.5 else -4.0, 0.0)
+			var c := p + off + Vector2(sin(_t * 0.5 + sd + n), cos(_t * 0.4 + sd * 0.7 + n)) * 1.5
+			var spin := lerpf(0.1, 0.26, h2) * (1.0 if h1 < 0.5 else -1.0)
+			var ds: Vector2 = dt.get_size() * k
+			var lf: float = float(pick[1])
+			_map.draw_set_transform(c, h0 * TAU + _t * spin, Vector2.ONE)
+			_map.draw_texture_rect(dt, Rect2(-ds * 0.5, ds), false, Color(lf, lf, lf, al))
+		_map.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		return
 	var rng := RandomNumberGenerator.new()
 	rng.seed = int(run.get("seed", 1)) * 131 + sd * 7919
 	for n in 3:
@@ -1185,6 +1249,143 @@ func _draw_foes(p: Vector2, r: float, kind: String, row: int, al: float) -> void
 		_map.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 		EnemyRig.draw_any(_map, id, at, sz, _t, ph, al)
 
+# ------------------------------------------------------------------ LUNA'S STATIONS (2026-11-27,
+# LUNA-BRIEF-star-route-stations.md; tools/cut_route.gd -> route/st_<station>_<piece>.png)
+# A real little object stands on the deck of a rest / card / supply / works platform in place of the
+# flat emblem, and it MOVES. Every piece of one station was cut on ONE box, so the pieces are laid in
+# one rectangle and line up; the numbers below are places on that cut picture, in ITS pixels (her
+# canvas px less the box's corner, halved). "k" = screen px a pixel of the cut picture.
+#   heal    the capsule; the cross pulses; the ring of light at its foot pulses and turns in its plane
+#   cards   the pedestal; the glow breathes; her ONE card drawn three times in a fan, each bobbing
+#   supply  the closed pile; now and then the lid lifts and the open crate shows (her "crates" picture)
+#   works   the bench plate lies ON the deck (it is a round floor: laid just inside the deck's rim so it
+#           is the deck's own floor, not a second platform); the arm swings from its knuckle, a spark at the tip
+# A USED station (he stands there / has been there) is switched off: dimmed, its lights out, nothing moves.
+const STATION_OF := {"rest": "heal", "card": "cards", "supply": "supply", "works": "works"}
+const ST_PIECES := ["st_heal_base", "st_heal_cross", "st_heal_ring", "st_cards_base", "st_cards_card", "st_cards_glow",
+	"st_supply_whole", "st_supply_crates", "st_supply_lid", "st_works_bench", "st_works_post", "st_works_arm"]
+const ST := {
+	"heal": {"k": 0.27, "foot": Vector2(86, 191), "lift": 1.35, "cross": Vector2(86, 85.5), "ring": Vector2(86, 202), "ring_sq": 0.42},
+	"cards": {"k": 0.3, "foot": Vector2(57, 187), "lift": 1.3, "dish": Vector2(57, 99), "card": Rect2(19, 27.5, 77.5, 115),
+		"fan": [Vector2(-45, -85), Vector2(0, -92), Vector2(44, -85)], "card_k": 0.68},
+	"supply": {"k": 0.27, "foot": Vector2(100, 158), "lift": 1.0, "lid": Rect2(45.5, 63.5, 108.5, 41.5), "lid_up": -30.0},
+	"works": {"k": 0.34, "foot": Vector2(105, 81.5), "lift": 1.2, "knuckle": Vector2(83, 17.5), "tip": Vector2(171, 136.5)},
+}
+
+func _st_piece(tex: Texture2D, origin: Vector2, k: float, mod: Color, pivot: Vector2 = Vector2.ZERO, rot: float = 0.0, scl: Vector2 = Vector2.ONE) -> void:
+	_map.draw_set_transform(origin + pivot * k, rot, scl)
+	_map.draw_texture_rect(tex, Rect2(-pivot * k, tex.get_size() * k), false, mod)
+
+func _draw_station(p: Vector2, r: float, kind: String, state: String, al: float) -> bool:
+	var id := String(STATION_OF[kind])
+	var base: Texture2D = _tex.get("r_st_%s_%s" % [id, {"heal": "base", "cards": "base", "supply": "whole", "works": "bench"}[id]])
+	if base == null:
+		return false
+	if _scroll != null and (p.y < _scroll.scroll_vertical - 110.0 or p.y > _scroll.scroll_vertical + _scroll.size.y + 110.0):
+		return true   # off the screen
+	var s: Dictionary = ST[id]
+	var k: float = float(s.k)
+	var used: bool = state == "done" or state == "here" or state == "landed"
+	var live: bool = not used and state != "gone"
+	var lf: float = float(s.lift) * (0.55 if used else 1.0)
+	var mod := Color(lf, lf, lf * 1.04, al if not used else maxf(al, 0.85))
+	var ph: float = p.x * 0.05 + p.y * 0.013
+	var foot := p + Vector2(0.0, r * 0.1)
+	if id == "works":
+		foot = p + Vector2(0.0, 1.0)
+	else:   # he lands in the middle of the deck: the station stands aside for him
+		var near: float = clampf(1.0 - (_hero_pos + Vector2(0, HERO_UP)).distance_to(p) / (r * 1.5), 0.0, 1.0)
+		foot += Vector2(-r * 0.78, -r * 0.14) * near
+	var o: Vector2 = foot - Vector2(s.foot) * k
+	match id:
+		"heal":
+			var ring: Texture2D = _tex.get("r_st_heal_ring")
+			if ring != null and live:   # the ring of light lying round its foot: pulsing, turning in the deck's plane
+				var sq: float = float(s.ring_sq)
+				var pulse: float = 0.5 + 0.5 * sin(_t * 2.6 + ph)
+				var c: Vector2 = o + Vector2(s.ring) * k
+				var m := Transform2D(0.0, Vector2(1.0 + 0.06 * pulse, (1.0 + 0.06 * pulse) * sq), 0.0, c) * Transform2D(_t * 0.7 + ph, Vector2.ZERO) * Transform2D(0.0, Vector2(1.0, 1.0 / sq), 0.0, Vector2.ZERO)
+				_map.draw_set_transform_matrix(m)
+				_map.draw_texture_rect(ring, Rect2(-Vector2(s.ring) * k, ring.get_size() * k), false, Color(1, 1, 1, (0.55 + 0.45 * pulse) * al))
+			_st_piece(base, o, k, mod)
+			var cross: Texture2D = _tex.get("r_st_heal_cross")
+			if cross != null:
+				if live:
+					var cp: float = 0.5 + 0.5 * sin(_t * 3.2 + ph)
+					Backdrop.soft_glow(_map, o + Vector2(s.cross) * k, 20.0, Color(0.44, 0.94, 0.72, (0.18 + 0.2 * cp) * al))
+					_map.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+					_st_piece(cross, o, k, Color(1.0 + 0.5 * cp, 1.0 + 0.5 * cp, 1.0 + 0.5 * cp, al), Vector2(s.cross), 0.0, Vector2.ONE * (1.0 + 0.1 * cp))
+				else:
+					_st_piece(cross, o, k, Color(0.3, 0.34, 0.33, mod.a))
+		"cards":
+			_st_piece(base, o, k, mod)
+			var glow: Texture2D = _tex.get("r_st_cards_glow")
+			var card: Texture2D = _tex.get("r_st_cards_card")
+			if live:
+				if glow != null:
+					_st_piece(glow, o, k, Color(1, 1, 1, (0.6 + 0.35 * sin(_t * 2.2 + ph)) * al))
+				if card != null:
+					var cr: Rect2 = s.card
+					var ck: float = k * float(s.card_k)
+					for n in [0, 2, 1]:   # the middle card in front
+						var bob: float = sin(_t * 1.9 + ph + n * 2.1) * 2.2
+						_map.draw_set_transform(o + (Vector2(s.dish) + Vector2(s.fan[n])) * k + Vector2(0.0, bob), (n - 1) * 0.46 + 0.05 * sin(_t * 1.3 + n * 1.7 + ph), Vector2.ONE)
+						_map.draw_texture_rect_region(card, Rect2(-cr.size * ck * 0.5, cr.size * ck), cr, Color(1, 1, 1, al))
+		"supply":
+			var crates: Texture2D = _tex.get("r_st_supply_crates")
+			var lid: Texture2D = _tex.get("r_st_supply_lid")
+			if used and crates != null:   # opened and emptied
+				_st_piece(crates, o, k, mod)
+			else:
+				_st_piece(base, o, k, mod)
+				var u: float = fmod(_t + ph * 3.0, 6.5)
+				if live and u < 1.8 and crates != null:   # now and then the lid lifts: the open crate and its gold glow show
+					var op: float = sin(PI * u / 1.8)
+					var show: float = clampf(op * 2.4 - 0.5, 0.0, 1.0)
+					_st_piece(crates, o, k, Color(mod.r, mod.g, mod.b, al * show))
+					if lid != null and show < 1.0:
+						var lr: Rect2 = s.lid
+						_map.draw_set_transform(o + (lr.get_center() + Vector2(0.0, float(s.lid_up) - op * 26.0)) * k, -0.35 * op, Vector2.ONE)
+						_map.draw_texture_rect_region(lid, Rect2(-lr.size * k * 0.5, lr.size * k), lr, Color(mod.r, mod.g, mod.b, al * (1.0 - show)))
+		"works":
+			_st_piece(base, o, k, Color(lf, lf, lf * 1.04, mod.a))
+			var post: Texture2D = _tex.get("r_st_works_post")
+			var arm: Texture2D = _tex.get("r_st_works_arm")
+			var alf: float = 1.25 * (0.55 if used else 1.0)
+			var amod := Color(alf, alf, alf * 1.04, mod.a)
+			if post != null:
+				_st_piece(post, o, k, amod)
+			if arm != null:
+				var sw: float = (0.11 * sin(_t * 1.6 + ph) + 0.03 * sin(_t * 4.3 + ph)) if live else -0.1
+				_st_piece(arm, o, k, amod, Vector2(s.knuckle), sw)
+				if live and sin(_t * 1.6 + ph) > 0.55:   # welding: a spark at the tip while the arm is down on the part
+					var tip: Vector2 = o + (Vector2(s.knuckle) + (Vector2(s.tip) - Vector2(s.knuckle)).rotated(sw)) * k
+					var fl: float = 0.5 + 0.5 * sin(_t * 37.0 + ph)
+					_map.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+					Backdrop.soft_glow(_map, tip, 9.0 + 4.0 * fl, Color(0.55, 0.8, 1.0, 0.45 * al))
+					_map.draw_circle(tip, 1.4 + 0.9 * fl, Color(0.9, 0.97, 1.0, al))
+	_map.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	return true
+
+# CLUTTER (route/clutter_0..7, Luna's eight small deck objects): one at the edge of a platform, sometimes
+# two, often none; picked by the run's seed, the row and the platform's place, so a board is the same every
+# time. The three places are on the deck's rim, clear of the enemies, the station, the hero and the tick.
+const CLUTTER_K := 0.22
+const CLUTTER_AT := [Vector2(-1.04, 0.3), Vector2(1.04, 0.3), Vector2(-1.0, -0.3)]   # in platform radii: front left, front right, back left
+func _draw_clutter(p: Vector2, r: float, row: int, al: float) -> void:
+	if _clutter_tex.is_empty() or (_scroll != null and (p.y < _scroll.scroll_vertical - 60.0 or p.y > _scroll.scroll_vertical + _scroll.size.y + 60.0)):
+		return
+	var base: int = int(run.get("seed", 1)) * 31 + row * 977 + int(p.x) * 13
+	var roll := _hash01(base)
+	var n := 0 if roll < 0.45 else (1 if roll < 0.87 else 2)
+	var first := int(_hash01(base + 3) * 3.0) % 3
+	for q in n:
+		var ct: Texture2D = _clutter_tex[int(_hash01(base + 7 + q * 5) * 997.0) % _clutter_tex.size()]
+		var at: Vector2 = CLUTTER_AT[(first + q) % 3]
+		var cs: Vector2 = ct.get_size() * CLUTTER_K
+		var c := p + at * r
+		_map.draw_texture_rect(ct, Rect2(c.x - cs.x * 0.5, c.y - cs.y + 3.0, cs.x, cs.y), false, Color(0.92, 0.94, 1.0, al))
+
 var _foe_cache := {}
 func _draw_platform(p: Vector2, r: float, kind: String, state: String, row: int = -1) -> void:
 	var col: Color = Runs.KINDS.get(kind, Runs.KINDS["fight"]).col
@@ -1210,8 +1411,12 @@ func _draw_platform(p: Vector2, r: float, kind: String, state: String, row: int 
 		if kind == "platform" or (kind != "boss" and kind != "start"):
 			_map.draw_arc(Vector2.ZERO, pw * 0.485, 0.0, TAU, 56, Color(col, (0.95 if state == "open" or state == "here" or state == "landed" else 0.65) * al), 2.2 / PLAT_SQUASH * 0.7, true)
 		_map.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		if kind != "boss" and kind != "start" and kind != "works" and state != "gone":
+			_draw_clutter(p, r, row, al)
 		var ic2: Texture2D = _tex.get("k_" + kind)
-		if ic2 != null and kind != "start" and not Runs.is_fight(kind):   # (a fight shows who waits there: _draw_foes)
+		if STATION_OF.has(kind) and _draw_station(p, r, kind, state, al):
+			pass   # Luna's station stands on the deck (the flat emblem below is the fallback)
+		elif ic2 != null and kind != "start" and not Runs.is_fight(kind):   # (a fight shows who waits there: _draw_foes)
 			var s2 := r * (1.25 if kind == "boss" else 1.3)
 			var bob2: float = sin(_t * 2.0 + p.x * 0.05) * 1.5
 			_map.draw_texture_rect(ic2, Rect2(p - Vector2(s2, s2) * 0.5 + Vector2(0, -r * 0.34 + bob2), Vector2(s2, s2)), false, Color(1, 1, 1, al if state != "done" else 0.5))

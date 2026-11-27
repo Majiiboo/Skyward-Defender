@@ -311,8 +311,9 @@ static func _mote_sparks(c: CanvasItem, pos: Vector2, s: float, t: float, phase:
 # Rivet pod 0 empty .. 1 full (-1 = none); ext = the Wrecker's arm reach 0..1; lay = the Queen's
 # hold cycle (seconds left, 0 = closed), like the Hive Mother's
 # The Sentinel s ring turns only once Luna s ring picture is whole (2026-11-26: five plates at its foot came
-# cut short, and a chewed patch travelled round as it turned). Until then it rests as she painted it.
-const PRIME_RING_TURN := false
+# cut short, and a chewed patch travelled round as it turned). Her corrected ring came 2026-11-27 (a true
+# circle, every plate whole; the old one is art_src/sentinel/prime_ring_v2_ragged.webp): it turns now.
+const PRIME_RING_TURN := true
 
 static func draw_machine(c: CanvasItem, kind: String, pos: Vector2, size: float, t: float, phase: float, tilt: float = 0.0, alpha: float = 1.0, bright: float = 1.0, sac: float = -1.0, ext: float = 0.0, lay: float = 0.0, stretch: float = 0.0, stretch_ang: float = 0.0) -> void:
 	var spec: Dictionary = MACHINES[kind]
