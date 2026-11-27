@@ -143,6 +143,7 @@ var bounty := ""                  # a STAGE BOUNTY fight (Bounties): the restric
 var _bounty := {}                 # what the win paid (Bounties.finish; end screen)
 var _horde_best := 0              # the best wave count before this run
 var _horde_new_best := false
+var _horde_pay := {}              # the milestones this run paid for the first time (Horde.finish; end screen)
 var etrial := {}                  # an element trial (Promotion.take_etrial): {"el", "step"}; {} = none
 var _etrial_first := false        # this win cleared the step for the first time
 var _etrial_reward := {}          # what it paid (end screen)
@@ -548,7 +549,7 @@ func _start_stage() -> void:
 	if run_mode:
 		waves = Runs.fight_waves(_run, _run_kind())   # WHO he faces is the run s roll (its families, its boss); `stage` is only HOW TOUGH (Runs.diff_stage)
 	if horde:
-		waves = [_horde_wave(0)]
+		waves = [Horde.wave(stage, 0)]
 	wave_index = 0
 	_wave_kind = ""
 	stage_cleared = false
@@ -954,6 +955,11 @@ func _spawn(id: String, at: Vector2 = Vector2.INF) -> void:
 						others += 1
 				e["side"] = -1.0 if others == 0 else 1.0
 				e.pos.x = FIELD_W * (0.5 + 0.24 * float(e.side))
+		elif horde and not Horde.boss_at(stage, wave_index).is_empty():   # Horde: the young boss, then the grown one, of each family met
+			if bool(Horde.boss_at(stage, wave_index)[1]):
+				e.mini = true
+				e.hp *= MINI_HP
+				e.hp_max *= MINI_HP
 		elif ((Runs.boss_mini(_run) or _run_kind() == "champ") if run_mode else (StageData.boss_kind(stage) == "mini" or wave_index < waves.size() - 1)):
 			e.mini = true
 			e.hp *= MINI_HP
@@ -1154,7 +1160,7 @@ func _process(delta: float) -> void:
 			waves.append(BossRush.wave(wave_index))
 			_start_wave()
 		elif horde:
-			waves.append(_horde_wave(wave_index))   # endless: the next wave is built as it comes
+			waves.append(Horde.wave(stage, wave_index))   # endless: the next wave is built as it comes
 			_coins_f += 20.0 + 4.0 * wave_index   # a bounty per wave cleared
 			coins_earned = int(_coins_f)
 			_start_wave()
@@ -2856,6 +2862,9 @@ func _end_run(won: bool) -> void:
 		if score > int(d.get("best_horde_score", 0)):   # the Modes card shows it (style pass, 2026-11-09)
 			_write_save({"best_horde_score": score})
 			d["best_horde_score"] = score
+		_horde_pay = Horde.finish(d, wave_index)   # the milestones reached for the first time (waves CLEARED)
+		if int(_horde_pay.miles) > 0:
+			_write_save({"horde": d.horde, "crystals": int(d.get("crystals", 0)), "materials": d.get("materials", {})})
 	# THE BOSS TROPHY: the first Standard clear of a planet boss stage pays once, on top of everything (boss_trophy_take)
 	_boss_trophy = boss_trophy_take(d, stage) if won and not elite and not horde and not _is_trial() else {}
 	var patch := {"coins": int(d.get("coins", 0)) + coins_earned, "best_score": maxi(score, int(d.get("best_score", 0))),
@@ -4232,6 +4241,10 @@ func _show_end(won: bool) -> void:
 	else:
 		if horde:
 			v.add_child(UIKit.label("HORDE  ·  WAVE %d REACHED  ·  BEST %d" % [wave_index + 1, maxi(_horde_best, wave_index + 1)], 13, Color(1.0, 0.6, 0.3), HORIZONTAL_ALIGNMENT_CENTER))
+			if int(_horde_pay.get("miles", 0)) > 0:
+				v.add_child(UIKit.label("MILESTONE:  " + Progress.reward_text(_horde_pay.reward), 12, UIKit.GOLD, HORIZONTAL_ALIGNMENT_CENTER))
+			else:
+				v.add_child(UIKit.label("Next prize: clear wave %d" % Horde.next_mile(_read_save()), 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
 		else:
 			v.add_child(UIKit.label(("%s  ·  STAGE %d OF %d" % [Runs.exp_name(int(_run.get("exp", 1))).to_upper(), _run_stage0 + 1, int(_run.get("stages", 1))]) if run_mode else "%s %d  ·  %s" % ["ELITE" if elite else "STAGE", stage, StageData.stage_name(stage).to_upper()], 13, UIKit.CYAN, HORIZONTAL_ALIGNMENT_CENTER))
 	if _promoted:
@@ -5471,37 +5484,14 @@ func _part_drops(e: Dictionary, def: Dictionary) -> Array:
 
 # bug health for this run: the stage's scaling, Elite, and a promotion trial on top
 func _hp_mult() -> float:
-	return StageData.hp_mult(stage, false) * (StageData.elite_mult(wave_index) if elite else 1.0) * (Promotion.hp_mult(promo) if promo >= 0 else 1.0) * (Promotion.etrial_hp(int(etrial.step)) if not etrial.is_empty() else 1.0) * (1.25 if _mods.has("thick_shells") else 1.0) * (Promotion.DAILY_HP if daily else 1.0) * (BossRush.hp(wave_index) if boss_rush else 1.0) * (Events.EVENT_HP if event_run else 1.0) * (Runs.ELITE_HP if run_mode and _run_kind() == "elite" else 1.0) * (Runs.step_hp(_run) if run_mode else 1.0) * _no_turret_hp() * _tough() * ((1.0 + HORDE_HP_PER_WAVE * wave_index) if horde else 1.0) * (Events.ANOMALY_HP if _kit_on else 1.0)
+	return StageData.hp_mult(stage, false) * (StageData.elite_mult(wave_index) if elite else 1.0) * (Promotion.hp_mult(promo) if promo >= 0 else 1.0) * (Promotion.etrial_hp(int(etrial.step)) if not etrial.is_empty() else 1.0) * (1.25 if _mods.has("thick_shells") else 1.0) * (Promotion.DAILY_HP if daily else 1.0) * (BossRush.hp(wave_index) if boss_rush else 1.0) * (Events.EVENT_HP if event_run else 1.0) * (Runs.ELITE_HP if run_mode and _run_kind() == "elite" else 1.0) * (Runs.step_hp(_run) if run_mode else 1.0) * _no_turret_hp() * _tough() * (Horde.hp(wave_index) if horde else 1.0) * (Events.ANOMALY_HP if _kit_on else 1.0)
 
-# HORDE (Rudy's Modes card, dev172): endless waves built from your best Standard stage's wave
-# list, cycling through it with more bugs each lap and bug health up HORDE_HP_PER_WAVE a wave; a
-# boss every 10th wave. The run ends when you fall; the score is the wave count.
-const HORDE_HP_PER_WAVE := 0.04
+# HORDE: endless waves from your best Standard stage's wave list, every wave tougher and bigger, a boss
+# every tenth (horde.gd Horde: the climb, the bosses, the milestones). The wave reached is the score.
 static var BOSS_WALL := 1.5   # the planet boss (stage 10, 20, ...): a soft wall (16 g, dev198); a dial for the simulator (SIM_BOSS_WALL)
 static var BOSS_HP := 3.4   # (a dial for the simulator: SIM_BOSS_HP) was 2.5 until the visible weak point (WEAK_MULT 2.5, open about a third of the time, Rudy 2026-11-10: "then they need more health so you do not eat through them")    # every boss (dev209); a mini-boss keeps MINI_HP of that (2.5 x 0.48 = 1.2, twice the old 0.6)
 static var MINI_HP := 0.48   # (SIM_MINI_HP)
 const WRECKER_HOLD_MAX := 6.0   # the Wrecker lets a turret go after this long whatever happens
-func _horde_wave(k: int) -> Array:
-	var src: Array = StageData.waves(stage)
-	var body: Array = []
-	for w in src:
-		var has_boss := false
-		for spec in w:
-			if StageData.is_boss(String(spec[0])):
-				has_boss = true
-		if not has_boss:
-			body.append(w)
-	if body.is_empty():
-		body = src
-	var base: Array = body[k % body.size()]
-	var lap := k / body.size()
-	var out: Array = []
-	for spec in base:
-		out.append([spec[0], int(ceil(int(spec[1]) * (1.0 + 0.15 * lap)))])
-	if k > 0 and (k + 1) % 10 == 0:
-		out.append([StageData.boss_id(stage, false) if (k + 1) % 20 == 0 else "hive_mother", 1])   # the planet's boss every other time
-	return out
-
 # a rank trial or an element trial: no stars, no stage unlocks, no drops; the trial pays
 func _is_trial() -> bool:
 	return promo >= 0 or not etrial.is_empty() or daily or event_run or run_mode or boss_rush or bounty != ""

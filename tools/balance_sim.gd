@@ -31,7 +31,7 @@ extends SceneTree
 # Prints one line per run and a summary per stage.
 
 const DT := 1.0 / 30.0
-const MAX_T := 600.0
+static var MAX_T := 600.0   # (SIM_MAXT: an endless mode needs longer)
 
 var stages: Array = []
 var runs := 3
@@ -81,6 +81,12 @@ func _initialize() -> void:
 	if OS.get_environment("SIM_AUTO_CONE") != "": bs.AUTO_CONE = float(OS.get_environment("SIM_AUTO_CONE"))
 	for bk in ["BOSS_HP", "BOSS_STAGE_HP", "BOSS_WALL", "MINI_HP", "BOSS_ATK", "BOSS_LAY"]:   # the boss dials (REVIEW-bosses.md): SIM_BOSS_HP, SIM_BOSS_WALL, SIM_MINI_HP, SIM_BOSS_ATK, SIM_BOSS_LAY
 		if OS.get_environment("SIM_" + bk) != "": bs.set(bk, float(OS.get_environment("SIM_" + bk)))
+	if OS.get_environment("SIM_HORDE") != "":   # the Horde climb: step,late,count,from
+		var hd := OS.get_environment("SIM_HORDE").split(",")
+		Horde.HP_STEP = float(hd[0])
+		Horde.HP_LATE = float(hd[1])
+		Horde.COUNT_STEP = float(hd[2])
+		Horde.LATE_FROM = int(hd[3])
 	if OS.get_environment("SIM_STEEP") != "":
 		load("res://battle.gd").XP_STEEP = int(OS.get_environment("SIM_STEEP"))
 	var _ud := OS.get_user_data_dir().to_lower()
@@ -143,6 +149,10 @@ func _write_save(stage: int) -> void:
 	d["auto_play"] = pilot == "auto"   # in the save too: the stage start reads it back (a first run used to fall to manual, standing still)
 	if kit_auto:
 		_auto_kit(d, stage)
+	if OS.get_environment("SIM_MODE") != "":   # an endless mode (horde, bossrush) at this stage s kit: the wave reached is the result
+		d["selected_mode"] = OS.get_environment("SIM_MODE")
+		d["stage_unlocked"] = stage + 1
+		MAX_T = float(OS.get_environment("SIM_MAXT")) if OS.get_environment("SIM_MAXT") != "" else 3600.0
 	if promo >= 0:
 		Promotion.start(d, promo)
 		d["promotion"] = promo

@@ -214,10 +214,10 @@ func _clean_card(id: String, locked: bool) -> Button:
 			action = func(): _play_bossrush()
 		"horde":
 			var bw := int(_save.get("best_horde", 0))
-			var hs := int(_save.get("best_horde_score", 0))
 			title_txt = "Horde"
 			line1 = "Best wave %d" % bw if bw > 0 else "Endless waves"
-			line2 = "High score %s" % _thousands(hs) if hs > 0 else "Beat your best"
+			line2 = ("Next prize: clear wave %d" % Horde.next_mile(_save)) if bw > 0 else "A prize every %d waves" % Horde.MILE
+			line2_col = UIKit.GOLD if bw > 0 else UIKit.SOFT
 			pic = load("res://enemies/spitter.png")
 			pic_bg = Color(0.16, 0.08, 0.08)
 			action = func(): _play_horde()
