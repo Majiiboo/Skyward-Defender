@@ -1629,7 +1629,7 @@ static func collect(save: Dictionary) -> Dictionary:
 # the moment it was lost; the next run there has a new seed, so a new layout. A WON run does not lock
 # (LOCK_ON_WIN: one line to change). Dev mode ignores the lockout.
 const LIVES := 3
-const LOCK_HOURS := 24
+const LOCK_HOURS := 8    # (Rudy 2026-11-27: 8, was 24: losing already costs the attempt and its cards; "come back tonight")
 static var NOW := -1   # (the checks set a clock; -1 = the real one)
 
 static func now() -> int:
