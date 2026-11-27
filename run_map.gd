@@ -382,6 +382,7 @@ func _build_run() -> void:
 	var pk := Backdrop.planet_of(String(StageData.sector(int(run.planet) * 10 + 1).get("bg", "hive_a")))
 	_planet_tex = load("res://skies/%s_planet.webp" % pk) if ResourceLoader.exists("res://skies/%s_planet.webp" % pk) else null
 	_hero_face = _portrait()
+	_laned = Runs.lane_col(run, "d") >= 0
 	PilotRig.set_gear(Progress.read())   # the hero on duty, his element and his weapon
 	HeroFight.warm(PilotRig.hero)
 	_rig = PilotRigView.new()
@@ -448,7 +449,12 @@ func _place_hero(arrive: bool) -> void:
 		_squash()
 		if int(run.get("step", 0)) > 0:
 			_tick_t = _t
-		if int(st[0]) > int(run.get("step", 0)):   # a station he landed on before the page closed: its sheet again
+		if Runs.prize_due(run):   # back from a won elite (or the page was closed with the prize sheet up): the prize
+			_busy = true
+			get_tree().create_timer(0.55).timeout.connect(func():
+				if is_instance_valid(self) and _sheets.get_child_count() == 0:
+					_prize_sheet())
+		elif int(st[0]) > int(run.get("step", 0)):   # a station he landed on before the page closed: its sheet again
 			_busy = true
 			get_tree().create_timer(0.4).timeout.connect(func():
 				if is_instance_valid(self) and _sheets.get_child_count() == 0:
@@ -482,6 +488,9 @@ func _ppos(r: int, i: int) -> Vector2:
 		var hsh: int = absi(hash(int(run.get("seed", 1)) * 31 + r * 131 + i * 17))
 		jx = float(hsh % 23) - 11.0
 		jy = float((hsh / 23) % 19) - 9.0
+		if _laned:   # three lanes: three straight columns, the platforms barely out of line
+			jx *= 0.3
+			jy *= 0.55
 	return Vector2(w * fx + jx, _map_h() - MAP_BOT - r * ROW_H + jy)
 
 func _prad(r: int) -> float:
@@ -549,6 +558,7 @@ func _draw_map() -> void:
 	var path: Array = run.get("path", [0])
 	# a red glow where the boss waits, at the top of the route
 	Backdrop.soft_glow(_map, _ppos(Runs.STEPS, 0), 150.0, Color(1.0, 0.3, 0.3, 0.1 + 0.03 * sin(_t * 1.7)))
+	_draw_lanes()
 	var open: Array = Runs.links(run) if here_r == step and not _busy and bool(run.get("alive", true)) else []
 	# the lanes
 	for r in range(m.size() - 1):
@@ -576,6 +586,36 @@ func _draw_map() -> void:
 	if pa >= 0.0 and pa < 0.5:
 		_map.draw_arc(_ping_at, 24.0 + pa * 70.0, 0.0, TAU, 40, Color(1, 1, 1, 0.5 * (1.0 - pa / 0.5)), 2.0, true)
 	_draw_hero()
+
+# THE THREE LANES (2026-11-27), told apart without a word on the platforms: a faint column of light
+# behind each outer lane in its own colour (danger = the elite's violet running to red at the top,
+# safe = the healing green), with the lane's emblem small at its foot. The standard lane has none.
+const LANE_COL := {"d": Color(0.78, 0.45, 1.0), "s": Color(0.44, 0.94, 0.72)}
+const LANE_ICON := {"d": "k_elite", "s": "k_rest"}
+var _laned := false            # this run's map has lanes (a run from before them has not)
+func _draw_lanes() -> void:
+	if not _laned:
+		return
+	for ln in ["d", "s"]:
+		var c := Runs.lane_col(run, ln)
+		if c < 0:
+			continue
+		var col: Color = LANE_COL[ln]
+		var x := _map.size.x * (0.17 + 0.33 * c)
+		var y_top := _ppos(Runs.STEPS - 1, c).y - 46.0
+		var y_bot := _ppos(1, c).y + 50.0
+		var hw := 43.0
+		var top_col := Color(1.0, 0.4, 0.45) if ln == "d" else col
+		var pts := PackedVector2Array([Vector2(x - hw, y_top), Vector2(x + hw, y_top), Vector2(x + hw, y_bot), Vector2(x - hw, y_bot)])
+		_map.draw_polygon(pts, PackedColorArray([Color(top_col, 0.0), Color(top_col, 0.0), Color(col, 0.13), Color(col, 0.13)]))
+		for sx in [-hw, hw]:   # its two edges, thin, fading upward
+			_map.draw_polyline_colors(PackedVector2Array([Vector2(x + sx, y_top), Vector2(x + sx, y_bot)]), PackedColorArray([Color(top_col, 0.05), Color(col, 0.34)]), 1.0, true)
+		_map.draw_line(Vector2(x - hw, y_bot), Vector2(x + hw, y_bot), Color(col, 0.34), 1.0, true)
+		var ic: Texture2D = _tex.get(LANE_ICON[ln])
+		if ic != null:
+			_map.draw_circle(Vector2(x, y_bot), 13.0, Color(0.03, 0.05, 0.1, 0.95))
+			_map.draw_arc(Vector2(x, y_bot), 13.0, 0.0, TAU, 32, Color(col, 0.6), 1.2, true)
+			_map.draw_texture_rect(ic, Rect2(x - 10.0, y_bot - 10.0, 20.0, 20.0), false, Color(1, 1, 1, 0.95))
 
 func _draw_lane(a: Vector2, b: Vector2, ra: float, rb: float, state: String) -> void:
 	var dist := a.distance_to(b)
@@ -880,9 +920,10 @@ func _close_sheet() -> void:
 		UIKit.close_sheet(c)
 
 # a bottom sheet in the colour of its station; it stays until he takes what it offers (he has landed)
+const PRIZE_DEF := {"name": "Elite prize", "icon": "ic_elite", "col": Color(1.0, 0.82, 0.36)}
 func _sheet(kind: String) -> VBoxContainer:
 	_close_sheet()
-	var def: Dictionary = Runs.KINDS[kind]
+	var def: Dictionary = PRIZE_DEF if kind == "prize" else Runs.KINDS[kind]
 	var col: Color = def.col
 	_sheets.mouse_filter = Control.MOUSE_FILTER_STOP
 	var layer := Control.new()
@@ -1102,6 +1143,42 @@ func _card_sheet() -> void:
 			Progress.write(d)
 		_station_done("card"))
 
+# ELITE PRIZE: after a won elite fight, three cards; the one taken is carried at two levels at once.
+# It waits in the save (run.prize) until it is taken: the sheet cannot be closed any other way.
+func _prize_sheet() -> void:
+	var offers := Runs.prize_offers(d, run)
+	if offers.is_empty():   # nothing left to offer (every card at its top): the prize is spent, he flies on
+		d = Progress.read()
+		var r0 := Runs.active(d)
+		if not r0.is_empty():
+			Runs.take_prize(d, r0, "")
+			d["run"] = r0
+			Progress.write(d)
+			run = r0
+		_busy = false
+		return
+	_busy = true
+	var have := Runs.card_levels(run)
+	var shape := Shots.shape(String(GearData.WEAPON_CLASS.get(String(Heroes.stats(d).get("weapon", "")), "main")))
+	var items: Array = []
+	for id in offers:
+		var cid := String(id)
+		var lv := int(have.get(cid, 0))
+		var gain := Runs.prize_gain(run, cid)
+		var def: Dictionary = Cards.def(cid)
+		var tc: Color = Cards.TYPE_COLOR.get(Cards.type_of(cid), Color(1.0, 0.56, 0.78))
+		var last := lv + gain - 1   # the text of the last level it brings
+		items.append({"tex": _card_tex(cid), "name": String(def.name), "text": Cards.over_text(cid, shape) if Cards.overcharges(cid, last) else Cards.pick_text(cid, last, shape),
+			"tag": ("MAX" if lv + gain >= int(def.max) else "Lv.%d" % (lv + gain)) + ("  +%d" % gain), "col": tc})
+	_choice_sheet("prize", items, "TAKE", func(i: int):
+		d = Progress.read()
+		var r := Runs.active(d)
+		if not r.is_empty():
+			Runs.take_prize(d, r, String(offers[i]) if i < offers.size() else "")
+			d["run"] = r
+			Progress.write(d)
+		_station_done("card"))
+
 # ------------------------------------------------------------------ the run is over
 func _build_over() -> void:
 	var col := _frame()
@@ -1186,6 +1263,9 @@ func _dbg_sheet(kind) -> void:   # a station sheet as it would open (nothing is 
 		"supply": _cache_sheet()
 		"works": _works_sheet()
 		"card": _card_sheet()
+
+func _dbg_prize() -> void:   # the prize sheet as it opens after a won elite (the save must hold run.prize)
+	_prize_sheet()
 
 func _dbg_cache() -> void:
 	_dbg_sheet("supply")

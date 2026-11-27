@@ -99,6 +99,7 @@ var _t0 := 0
 var _fight_s := 0.0
 var _outcome := ""
 var _run_seen: Array = []
+var _prize_wait := 0
 var _file0 := ""
 var _host: Control = null
 var _real_bonds := 0
@@ -1081,9 +1082,35 @@ func _run_page(page: Node) -> void:
 			_fail("the run is over but the page has no COLLECT button")
 			_end_case()
 		return
+	if Runs.prize_due(run):   # THE ELITE PRIZE (2026-11-27): its sheet opens by itself half a second after the page; take the first card
+		if not page._sheet_take.is_valid():
+			_prize_wait += 1
+			if _prize_wait > 240:
+				_fail("a won elite left a prize, but its sheet never opened on the map page")
+				_end_case()
+			return
+		_prize_wait = 0
+		_expect(page._sheet_pick.size() >= 2, "the elite prize sheet has no cards to pick from")
+		var offers: Array = Runs.prize_offers(d, run)
+		var gain: int = Runs.prize_gain(run, String(offers[0])) if not offers.is_empty() else 0
+		var lv0 := int(Runs.card_levels(run).get(String(offers[0]), 0)) if not offers.is_empty() else 0
+		page._dbg_pick(0)
+		var rp: Dictionary = Runs.active(_read())
+		_expect(not Runs.prize_due(rp), "taking the elite prize left it waiting")
+		_expect(offers.is_empty() or int(Runs.card_levels(rp).get(String(offers[0]), 0)) == lv0 + gain, "the elite prize did not add %d levels of %s" % [gain, str(offers)])
+		_expect(int(rp.get("step", -1)) == int(run.get("step", 0)), "taking the elite prize moved the run on")
+		notes.append("elite prize: %s +%d" % [str(offers[0]) if not offers.is_empty() else "none", gain])
+		if not fails.is_empty():
+			_end_case()
+		return
 	var kinds: Array = Runs.nodes(run, int(run.get("step", 0)))
-	var kind := String(kinds[0])
-	for want in ["card", "works", "supply", "rest", "elite"]:   # every kind of stop once, when the map offers it
+	# straight up his own lane (the standard lane from the pad) unless a kind not yet seen is on offer
+	var own := 1 if int(run.get("step", 0)) == 0 else int(run.get("at", 0))
+	var kind := Runs.kind_at(run, int(run.get("step", 0)) + 1, own) if Runs.links(run).has(own) else String(kinds[0])
+	var wants := ["card", "works", "supply", "rest"]
+	if int(run.get("step", 0)) >= 3:
+		wants.append("elite")   # an elite only once he carries some cards: it is a real risk now, and this case is here to play a WHOLE run
+	for want in wants:   # every kind of stop once, when the map offers it
 		if kinds.has(want) and not _run_seen.has(want):
 			kind = want
 			break

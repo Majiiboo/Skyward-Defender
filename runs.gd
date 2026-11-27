@@ -7,12 +7,13 @@ extends RefCounted
 # boss opens the next planet's expedition.
 # THE STAR ROUTE (2026-11-26, Rudy: "a traveller mode ... stepping stones ... choose which path to
 # take"): the stops are PLATFORMS on a branching map made once from the run's seed (run.map): a start
-# platform, STEPS - 1 rows of two or three platforms and one boss platform. A platform links to one
-# or two platforms of the next row, the lanes never cross, and from where he stands the hero may fly
-# only along a lane. Kinds: fight, elite fight, healing station (rest), supply cache, field works,
-# signal beacon (card: one of three power cards, carried like a card picked in a fight), boss.
+# platform, STEPS - 1 rows of three platforms (THREE LANES: danger, standard, safe; see THE MAP) and
+# one boss platform. A platform links straight up its lane and, at a few places, across to the lane
+# beside it; from where he stands the hero may fly only along a link. Kinds: fight, elite fight (a
+# win pays an ELITE PRIZE), healing station (rest; ONE a map), supply cache, field works, signal
+# beacon (card: one of three power cards, carried like a card picked in a fight), boss.
 # Each planet has ROUTES routes (I, II, III), each opened by winning the one before: tougher bugs,
-# more elites, more coins and keys. Winning Route I opens the next planet (as before).
+# more coins and keys. Winning Route I opens the next planet (as before).
 # It is a MODE beside the campaign (battle `run_mode`, counted as a trial: no stars, no stage unlocks).
 # Save "run": the state below. Save "runs_won": {"<planet>": wins of Route I, "<planet>_<route>": wins}.
 
@@ -21,25 +22,31 @@ const STEPS := 8             # stops in a run; the last one is the boss
 const KINDS := {
 	"start":  {"name": "Landing pad", "text": "Where the route begins", "icon": "ic_base", "col": Color(0.6, 0.68, 0.8)},
 	"fight":  {"name": "Fight", "text": "A short battle", "icon": "role_striker", "col": Color(0.31, 0.88, 1.0)},
-	"elite":  {"name": "Elite fight", "text": "Tougher bugs, a card refresh if you win", "icon": "ic_elite", "col": Color(0.71, 0.55, 1.0)},
-	"rest":   {"name": "Healing station", "text": "Hero +40% health, shield and hull +30%", "icon": "st_hp", "col": Color(0.44, 0.94, 0.72)},
+	"elite":  {"name": "Elite fight", "text": "Tougher bugs. Win: a prize card, +2 levels", "icon": "ic_elite", "col": Color(0.71, 0.55, 1.0)},
+	"rest":   {"name": "Healing station", "text": "The only one. Hero +40%, base +30%", "icon": "st_hp", "col": Color(0.44, 0.94, 0.72)},
 	"supply": {"name": "Supply cache", "text": "Take one of two", "icon": "ic_pack", "col": Color(1.0, 0.78, 0.27)},
 	"works":  {"name": "Field works", "text": "Build an upgrade onto the base", "icon": "ic_base", "col": Color(0.55, 0.8, 1.0)},
 	"card":   {"name": "Signal beacon", "text": "Take one of three power cards", "icon": "st_xp", "col": Color(1.0, 0.56, 0.78)},
 	"boss":   {"name": "Boss", "text": "The planet's boss", "icon": "ic_trial", "col": Color(1.0, 0.4, 0.45)},
 }
 const WAVES := {"fight": 4, "elite": 5, "boss": 3}
-const ELITE_HP := 1.35
-# what a supply cache offers on the map (two of these)
+static var ELITE_HP := 2.7          # tuned with ELITE_UP and BOSS_HP by whole-route autopilot runs, 2026-11-27 (was 1.35: an elite never cost a run)
+# what a supply cache offers on the map (two of these). HEALING IS RARE (2026-11-27): the two mending
+# offers are PARTIAL (they were "to full") and a cache never offers both of them: the one Healing
+# station stays the only big mend on a route.
+const CACHE_HEAL := 0.25     # Medkit: this share of the hero's health back
+const CACHE_PATCH := 0.2     # Repair crew: this share of the shield and of the hull back
+const REST_HP := 0.4         # the Healing station
+const REST_BASE := 0.3
 const CACHE := {
-	"heal":    {"name": "Medkit", "text": "Hero heals to full", "icon": "st_hp"},
-	"patch":   {"name": "Repair crew", "text": "Shield and hull to full", "icon": "st_def"},
+	"heal":    {"name": "Medkit", "text": "Hero +25% health", "icon": "st_hp"},
+	"patch":   {"name": "Repair crew", "text": "Shield and hull +20%", "icon": "st_def"},
 	"refresh": {"name": "Spare deck", "text": "+2 card refreshes for the rest of the run", "icon": "ic_pack"},
 	"coins":   {"name": "Bounty", "text": "A purse of coins", "icon": "ic_coin"},
 }
 
 # ROUTES PER WORLD: Route I is the Expedition as it was; II and III are the same planet with tougher
-# bugs (ROUTE_HP on top of step_hp), more elite platforms on the map, and more coins and keys at the
+# bugs (ROUTE_HP on top of step_hp), a danger lane that opens with an elite more often, and more coins and keys at the
 # end. Crystals are NOT scaled (the economy review flagged Expedition crystals; Rudy decides).
 const ROUTES := 3
 const ROUTE_NAMES := ["I", "II", "III"]
@@ -51,7 +58,7 @@ static func route_of(run: Dictionary) -> int:
 
 # FIELD WORKS (2026-11-10): the base is built up DURING a run. A Field works stop offers three
 # of these; the one you take is bolted on for the rest of the run (run.boosts {id: n}, each up
-# to UPGRADE_MAX times) and applied by battle _run_begin. Every route passes one in rows 3 and 6.
+# to UPGRADE_MAX times) and applied by battle _run_begin. They stand in the danger and standard lanes.
 const UPGRADE_MAX := 3
 const UPGRADES := {
 	"bulwark":   {"name": "Bulwark", "text": "Shield +20%", "icon": "st_def", "per": 0.2},
@@ -136,150 +143,169 @@ static func active(save: Dictionary) -> Dictionary:
 	return r if typeof(r) == TYPE_DICTIONARY and r.has("planet") and not bool(r.get("claimed", false)) else {}
 
 # ------------------------------------------------------------------ THE MAP
-# run.map = rows, bottom to top: row 0 = [start], rows 1 .. STEPS - 1 = two or three platforms, row
-# STEPS = [boss]. A platform = {"k": kind, "to": [indexes in the next row]}. The hero stands on
+# run.map = rows, bottom to top: row 0 = [start], rows 1 .. STEPS - 1 = THREE platforms, row STEPS =
+# [boss]. A platform = {"k": kind, "to": [indexes in the next row], "l": its lane}. The hero stands on
 # platform run.at of row run.step (step = stops cleared); run.path = the index he stood on in each row.
-# RULES (smoke checks them over 200 seeds):
-#   - lanes never cross; a platform has one or two lanes onward (the start: one to every platform of row 1)
-#     and every platform has a lane into it: every path reaches the boss
-#   - row 1 has a plain fight; rows 1 and 4 are fights only (so every path fights at least three times)
-#   - rows 3 and 6 hold a Field works and row 7 a Healing station, each linked from EVERY platform of
-#     the row before, so no path loses the choice
-#   - rows 2 and 5 hold something to fight; no row is made only of elites; a station kind is never
-#     twice in one row
-const ROW_WORKS := [3, 6]
-const ROW_REST := 7
-const ROW_COMBAT := [1, 4]
+# THREE LANES WITH CHARACTER (2026-11-27, Rudy: "the pathway is by choice ... if you face an elite wave
+# you get something really worth it ... a way where it's safe and you can heal, but you don't get as
+# much power-ups by the time you reach the end boss"). The three columns of the map are three lanes
+# running up it; the seed puts DANGER on one side and SAFE on the other, STANDARD is the middle:
+#   danger "d"    elite fights (each pays an ELITE PRIZE), one Signal beacon, one Field works
+#   standard "m"  plain fights, one or two of Signal beacon / Field works
+#   safe "s"      fewer fights, two supply caches and the map's ONLY Healing station (rows HEAL_ROWS)
+# RULES (smoke checks them over 200 seeds a route):
+#   - row 1 is a fight in every lane (the danger lane's may be an elite); every lane reaches the boss
+#   - a platform always links straight up its own lane. CROSSINGS to the neighbouring lane exist at 2 to
+#     4 places a map, each one-way (a single diagonal, so two never cross), never danger <-> safe, at
+#     most one leaving a platform. One of them always leads standard -> safe at or below the Healing
+#     station, one always joins danger and standard (either way)
+#   - HEALING IS RARE: exactly one Healing station a map, on every route (Route III keeps it: without it
+#     the safe lane would be a standard lane with worse stations; what makes III hard is its bugs)
+#   - no path, lanes changed or not, fights fewer than MIN_FIGHTS times, the boss counted
+# A run begun before the lanes keeps the map it has (two or three platforms a row, no "l"): everything
+# below reads a map by its links only.
+const LANES := 3
+const HEAL_ROWS := [4, 5, 6]
+const MIN_FIGHTS := 4
+const DANGER_FIRST_ELITE := [0.5, 0.6, 0.7]   # the chance that the danger lane OPENS with an elite, by route
+const DANGER_PLAIN := [1, 0, 0]                # plain fights among the danger lane's later fights, by route
+const CROSS_MIN := 2
+const CROSS_MAX := 4
 
 static func build_map(run_seed: int, route: int = 0) -> Array:
+	for attempt in 40:
+		var m := _build_try(run_seed, route, attempt)
+		if min_fights(m) >= MIN_FIGHTS:
+			return m
+	# (never reached in 200 seeds x 3 routes: rows 2 and 7 made fights wherever no Healing station stands)
+	var fb := _build_try(run_seed, route, 0)
+	for r in [2, STEPS - 1]:
+		for p in fb[r]:
+			p["k"] = "elite" if String(p.l) == "d" else "fight"
+	return fb
+
+static func _pick_rows(pool: Array, n: int, rng: RandomNumberGenerator, apart: bool = false) -> Array:
+	var left := pool.duplicate()
+	var out: Array = []
+	while out.size() < n and not left.is_empty():
+		var r: int = left[rng.randi() % left.size()]
+		left.erase(r)
+		if apart:
+			left.erase(r - 1)
+			left.erase(r + 1)
+		out.append(r)
+	return out
+
+static func _build_try(run_seed: int, route: int, attempt: int) -> Array:
 	var rng := RandomNumberGenerator.new()
-	rng.seed = run_seed * 9176 + route * 486187 + 17
-	var sizes: Array = [1]
+	rng.seed = run_seed * 9176 + route * 486187 + 17 + attempt * 104729
+	route = clampi(route, 0, ROUTES - 1)
+	var last := STEPS - 1
+	var dcol := 0 if rng.randf() < 0.5 else 2   # which side is the danger lane
+	var scol := 2 - dcol
+	var later: Array = range(2, last + 1)
+	# the danger lane
+	var dk: Array = []
+	for r in STEPS:
+		dk.append("elite")
+	dk[1] = "elite" if rng.randf() < float(DANGER_FIRST_ELITE[route]) else "fight"
+	var dst := _pick_rows(later, 2, rng, true)
+	dk[dst[0]] = "card"
+	dk[dst[1]] = "works"
+	var dfree: Array = later.filter(func(r): return not dst.has(r))
+	for r in _pick_rows(dfree, int(DANGER_PLAIN[route]), rng):
+		dk[r] = "fight"
+	# the standard lane
+	var mk: Array = []
+	for r in STEPS:
+		mk.append("fight")
+	var two := rng.randf() < 0.5
+	var mst := _pick_rows(later, 2 if two else 1, rng, true)
+	var first_works := rng.randf() < 0.5
+	mk[mst[0]] = "works" if first_works else "card"
+	if mst.size() > 1:
+		mk[mst[1]] = "card" if first_works else "works"
+	# the safe lane
+	var sk: Array = []
+	for r in STEPS:
+		sk.append("fight")
+	var heal: int = HEAL_ROWS[rng.randi() % HEAL_ROWS.size()]
+	sk[heal] = "rest"
+	for r in _pick_rows(later.filter(func(r): return r != heal), 2, rng):
+		sk[r] = "supply"
+	var by_col := {dcol: [dk, "d"], 1: [mk, "m"], scol: [sk, "s"]}
+	var rows: Array = [[{"k": "start", "to": [0, 1, 2], "l": ""}]]
 	for r in range(1, STEPS):
-		sizes.append(3 if rng.randf() < 0.55 else 2)
-	sizes.append(1)
-	var rows: Array = []
-	var hubs: Array = []
-	for r in sizes.size():
-		var n: int = sizes[r]
-		var hub := -1
-		if ROW_WORKS.has(r) or r == ROW_REST:
-			hub = 1 if n == 3 else rng.randi() % 2
-		hubs.append(hub)
-		var kinds := _row_kinds(r, n, hub, rng, route)
 		var row: Array = []
-		for k in kinds:
-			row.append({"k": k, "to": []})
+		for c in LANES:
+			row.append({"k": String(by_col[c][0][r]), "to": [c] if r < last else [0], "l": String(by_col[c][1])})
 		rows.append(row)
-	for r in range(sizes.size() - 1):
-		var tos := _link(int(sizes[r]), int(sizes[r + 1]), int(hubs[r + 1]), rng)
-		for i in tos.size():
-			rows[r][i]["to"] = tos[i]
+	rows.append([{"k": "boss", "to": [], "l": ""}])
+	# the crossings: [row it leaves, from column, to column]
+	var cross: Array = []
+	var want := CROSS_MIN + rng.randi() % (CROSS_MAX - CROSS_MIN + 1)
+	_add_cross(cross, 1 + rng.randi() % (heal - 1), 1, scol)            # standard -> safe, landing at or below the Healing station
+	var r2 := 1 + rng.randi() % (last - 1)
+	if rng.randf() < 0.5:                                               # danger and standard meet somewhere
+		_add_cross(cross, r2, dcol, 1)
+	elif not _add_cross(cross, r2, 1, dcol):
+		_add_cross(cross, r2, dcol, 1)
+	var guard := 0
+	while cross.size() < want and guard < 60:
+		guard += 1
+		var out_col := dcol if rng.randf() < 0.5 else scol
+		var r3 := 1 + rng.randi() % (last - 1)
+		if rng.randf() < 0.5:
+			_add_cross(cross, r3, 1, out_col)
+		else:
+			_add_cross(cross, r3, out_col, 1)
+	for cr in cross:
+		var to: Array = rows[int(cr[0])][int(cr[1])].to
+		to.append(int(cr[2]))
+		to.sort()
 	return rows
 
-static func _row_kinds(r: int, n: int, hub: int, rng: RandomNumberGenerator, route: int) -> Array:
-	if r == 0:
-		return ["start"]
-	if r >= STEPS:
-		return ["boss"]
-	var out: Array = []
-	for i in n:
-		out.append("")
-	var pool: Array
-	if ROW_COMBAT.has(r):
-		pool = ["fight", "fight", "elite"]
-	elif r == ROW_REST:
-		pool = ["elite", "elite", "supply", "card", "fight"]
-	elif ROW_WORKS.has(r):
-		pool = ["fight", "fight", "elite", "supply", "card", "rest"]
-	else:
-		pool = ["fight", "fight", "elite", "rest", "supply", "card"]
-	for i in route:   # the harder routes carry more elites
-		pool.append("elite")
-	var lead := ""
-	if hub >= 0:
-		out[hub] = "works" if ROW_WORKS.has(r) else "rest"
-	else:
-		lead = "fight" if (r == 1 or rng.randf() < 0.65) else "elite"   # there is always something to fight
-		out[rng.randi() % n] = lead
-	for i in n:
-		if String(out[i]) != "":
-			continue
-		var guard := 0
-		var k := "fight"
-		while guard < 30:
-			guard += 1
-			k = String(pool[rng.randi() % pool.size()])
-			if is_fight(k) or not out.has(k):   # a station kind once a row; fights may repeat
-				break
-			k = "fight"
-		out[i] = k
-	var fights := 0
-	var elites := 0
-	for k in out:
-		if String(k) == "elite":
-			elites += 1
-		if String(k) == "fight":
-			fights += 1
-	if ROW_COMBAT.has(r) and fights == 0:
-		out[rng.randi() % n] = "fight"
-	elif elites == n:
-		out[rng.randi() % n] = "fight"
-	return out
+# a crossing is added when it breaks no rule: one leaving a platform, one a gap between two lanes
+static func _add_cross(cross: Array, r: int, from: int, to: int) -> bool:
+	if absi(from - to) != 1 or r < 1 or r >= STEPS - 1:
+		return false
+	for cr in cross:
+		if int(cr[0]) == r and (int(cr[1]) == from or (int(cr[1]) == to and int(cr[2]) == from)):
+			return false
+	cross.append([r, from, to])
+	return true
 
-# the lanes from a row of `a` platforms to a row of `b`: a staircase walk from (0, 0) to (a - 1, b - 1)
-# so that no two lanes cross and every platform is on one. `hub` >= 0: every platform of the lower row
-# gets a lane to that one.
-static func _link(a: int, b: int, hub: int, rng: RandomNumberGenerator) -> Array:
-	var out: Array = []
-	for i in a:
-		out.append([])
-	if a == 1:
-		for j in b:
-			out[0].append(j)
-		return out
-	if b == 1:
-		for i in a:
-			out[i].append(0)
-		return out
-	if hub >= 0:
-		for j in range(0, hub + 1):
-			out[0].append(j)
-		for i in range(1, a):
-			out[i].append(hub)
-		for j in range(hub + 1, b):
-			out[a - 1].append(j)
-		return out
-	for attempt in 60:
-		for i in a:
-			out[i] = []
-		var ci := 0
-		var cj := 0
-		out[0].append(0)
-		var edges := 1
-		while ci < a - 1 or cj < b - 1:
-			var can_d := ci < a - 1 and cj < b - 1
-			var roll := rng.randf()
-			if can_d and roll < 0.34:
-				ci += 1
-				cj += 1
-			elif ci < a - 1 and (cj >= b - 1 or roll < 0.67):
-				ci += 1
-			else:
-				cj += 1
-			out[ci].append(cj)
-			edges += 1
-		var ok := edges > maxi(a, b)   # at least one platform with a real choice, or one reached two ways
-		for i2 in a:
-			if out[i2].size() > 2:
-				ok = false
-		if ok:
-			return out
-	for i in a:   # (never reached in 200 seeds x 3 routes: a plain fallback that keeps the rules)
-		out[i] = [mini(i, b - 1)]
-	if b > a:
-		out[a - 1].append(b - 1)
-	return out
+# the fewest fights any path of a map meets, the boss counted
+static func min_fights(m: Array) -> int:
+	var best: Array = [0]
+	for r in range(m.size() - 1, -1, -1):
+		var row: Array = []
+		for p in m[r]:
+			var least := 0
+			var tos: Array = p.get("to", [])
+			if r < m.size() - 1 and not tos.is_empty():
+				least = 99
+				for j in tos:
+					least = mini(least, int(best[int(j)]))
+			row.append(least + (1 if is_fight(String(p.get("k", "fight"))) else 0))
+		best = row
+	return int(best[0])
+
+# the lane of a platform: "d" danger, "m" standard, "s" safe ("" = the pad, the boss, or a map from
+# before the lanes)
+static func lane_at(run: Dictionary, row: int, i: int) -> String:
+	var m := rows(run)
+	if row < 0 or row >= m.size() or i < 0 or i >= m[row].size():
+		return ""
+	return String(m[row][i].get("l", ""))
+
+# the column of a lane on this run's map (-1 = a map without lanes)
+static func lane_col(run: Dictionary, lane: String) -> int:
+	var m := rows(run)
+	for i in m[1].size():
+		if String(m[1][i].get("l", "")) == lane:
+			return i
+	return -1
 
 # the map of a run, made if it is missing (an old save with a run under way: the hero is put on the
 # row his step says, on a platform a path from the start reaches). Returns true when it changed the run.
@@ -321,7 +347,7 @@ static func links(run: Dictionary) -> Array:
 	return out
 
 static func can_go(run: Dictionary, i: int) -> bool:
-	return bool(run.get("alive", true)) and links(run).has(i)
+	return bool(run.get("alive", true)) and not prize_due(run) and links(run).has(i)   # an elite prize is taken before he flies on
 
 # he flies to platform i of the next row: the stop is his now (run.to, run.node). Returns its kind, "" = no lane
 static func go(run: Dictionary, i: int) -> String:
@@ -364,14 +390,20 @@ static func stage_for(run: Dictionary, kind: String) -> int:
 	var s := base + 1 + int(run.get("step", 0))
 	if s - base >= 5:
 		s += 1   # the 5th stage of a planet is its mini-boss stage: skipped, so no two stops share a stage
+	if kind == "elite":   # an elite is fought further up the planet: more bugs and its later kinds, not only more health
+		s = mini(s + ELITE_UP, base + 9)
+		if s - base == 5:
+			s += 1
 	return clampi(s, 1, StageData.MAX_STAGE)
 
+static var ELITE_UP := 4
+
 # the bugs toughen as the run goes on, because your cards do too: +STEP_HP a stop
-const STEP_HP := 0.17
-const RUN_HP := 1.1          # and a run's bugs start tougher than the campaign's: it was too gentle (2026-11-10)
-const WORKS_STEP := 2        # this stop and the one three later (0-based) always offer a Field works (= ROW_WORKS - 1)
+static var STEP_HP := 0.17
+static var RUN_HP := 1.1          # and a run's bugs start tougher than the campaign's: it was too gentle (2026-11-10)
+static var BOSS_HP := 2.2    # the boss stop's bugs on top of that (a var, like ELITE_HP: the route sims turn them)
 static func step_hp(run: Dictionary) -> float:
-	return RUN_HP * (1.0 + STEP_HP * int(run.get("step", 0))) * float(ROUTE_HP[route_of(run)])
+	return RUN_HP * (1.0 + STEP_HP * int(run.get("step", 0))) * float(ROUTE_HP[route_of(run)]) * (BOSS_HP if String(run.get("node", "")) == "boss" else 1.0)
 
 # a run's fights are short: the first waves of the stage; the boss fight is its last waves
 static func trim_waves(waves: Array, kind: String) -> Array:
@@ -387,20 +419,24 @@ static func cache_offers(run: Dictionary) -> Array:
 	var ids: Array = CACHE.keys()
 	var a: int = rng.randi() % ids.size()
 	var b: int = (a + 1 + rng.randi() % (ids.size() - 1)) % ids.size()
+	if MENDS.has(ids[a]) and MENDS.has(ids[b]):   # never both mending offers: the second becomes a plain one
+		b = ids.find("refresh") if rng.randf() < 0.5 else ids.find("coins")
 	return [ids[a], ids[b]]
 
+const MENDS := ["heal", "patch"]
+
 static func take_rest(run: Dictionary) -> void:
-	run["hp"] = minf(float(run.get("hp", 1.0)) + 0.4, 1.0)
-	run["shield"] = minf(float(run.get("shield", 1.0)) + 0.3, 1.0)
-	run["hull"] = minf(float(run.get("hull", 1.0)) + 0.3, 1.0)
+	run["hp"] = minf(float(run.get("hp", 1.0)) + REST_HP, 1.0)
+	run["shield"] = minf(float(run.get("shield", 1.0)) + REST_BASE, 1.0)
+	run["hull"] = minf(float(run.get("hull", 1.0)) + REST_BASE, 1.0)
 	_advance(run)
 
 static func take_cache(save: Dictionary, run: Dictionary, id: String) -> void:
 	match id:
-		"heal": run["hp"] = 1.0
+		"heal": run["hp"] = minf(float(run.get("hp", 1.0)) + CACHE_HEAL, 1.0)
 		"patch":
-			run["shield"] = 1.0
-			run["hull"] = 1.0
+			run["shield"] = minf(float(run.get("shield", 1.0)) + CACHE_PATCH, 1.0)
+			run["hull"] = minf(float(run.get("hull", 1.0)) + CACHE_PATCH, 1.0)
 		"refresh": run["refreshes"] = int(run.get("refreshes", 0)) + 2
 		"coins": Progress.grant(save, {"coins": cache_coins(run)})
 	_advance(run)
@@ -463,12 +499,55 @@ static func fight_done(run: Dictionary, won: bool, hp_share: float, shield_share
 	run["shield"] = clampf(shield_share, 0.0, 1.0)
 	run["hull"] = clampf(hull_share, 0.05, 1.0)
 	run["cards"] = cards.duplicate()
-	if String(run.get("node", "")) == "elite":
+	var elite := String(run.get("node", "")) == "elite"
+	if elite:
 		run["refreshes"] = int(run.get("refreshes", 0)) + 1
 	if String(run.get("node", "")) == "boss":
 		run["won"] = true
 		run["alive"] = false
 	_advance(run)
+	if elite:
+		run["prize"] = int(run.get("step", 0))   # an ELITE PRIZE waits on the map (the stop it was won at)
+
+# ELITE PRIZE (2026-11-27, Rudy: "if you face an elite wave, then you get something really worth it"):
+# a won elite fight leaves run.prize in the save; back on the map a prize sheet offers three cards
+# (the Signal beacon's rules: plain cards this hero may hold, never an evolution, a bond or a base
+# card) and the one taken is carried at PRIZE_LEVELS levels at once, never past its top level. It
+# waits in the save until it is taken (the page opens the sheet again; he cannot fly on before, see
+# can_go) and take_prize erases it, so it is paid once.
+const PRIZE_LEVELS := 2
+
+static func prize_due(run: Dictionary) -> bool:
+	return run.has("prize") and bool(run.get("alive", true))
+
+static func prize_offers(save: Dictionary, run: Dictionary) -> Array:
+	if not prize_due(run):
+		return []
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(run.get("seed", 1)) * 211 + int(run.get("prize", 0)) * 3371 + int(run.get("at", 0)) * 7 + 5
+	var h := Heroes.read(save)
+	var hero := Heroes.selected(h)
+	var lvl := 99 if DevTools.on else Heroes.level(h, hero)
+	return Cards.draw(card_levels(run), 3, rng, 1 + mini(int(run.get("step", 0)), 6), false, [], hero, Talents.count(save), lvl)
+
+# how many levels a prize card would add now (PRIZE_LEVELS, fewer near its top level)
+static func prize_gain(run: Dictionary, id: String) -> int:
+	if not Cards.CARDS.has(id):
+		return 0
+	return clampi(int(Cards.CARDS[id].max) - int(card_levels(run).get(id, 0)), 0, PRIZE_LEVELS)
+
+# take the prize ("" or a card not on offer = nothing, but the prize is still spent: an empty offer
+# must not hold the run up). Returns the levels added; false-y 0 also when no prize was due.
+static func take_prize(save: Dictionary, run: Dictionary, id: String) -> int:
+	if not prize_due(run):
+		return 0
+	var gain := prize_gain(run, id) if prize_offers(save, run).has(id) else 0
+	if gain > 0:
+		var c: Dictionary = run.get("cards", {}) if run.get("cards") is Dictionary else {}
+		c[id] = int(c.get(id, 0)) + gain
+		run["cards"] = c
+	run.erase("prize")
+	return gain
 
 static func over(run: Dictionary) -> bool:
 	return not run.is_empty() and not bool(run.get("alive", true))
