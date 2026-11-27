@@ -569,19 +569,9 @@ func _draw_lane(a: Vector2, b: Vector2, ra: float, rb: float, state: String) -> 
 # A platform. STAND-IN, drawn in code until Luna paints it: a small disc of dark metal with a lit rim
 # in the colour of its kind, its kind as ONE icon. States: here / done (a tick) / open (he may fly
 # there now: it breathes) / far (ahead) / gone (passed by).
-func _draw_platform(p: Vector2, r: float, kind: String, state: String) -> void:
-	var col: Color = Runs.KINDS.get(kind, Runs.KINDS["fight"]).col
-	var al := 1.0
-	match state:
-		"far": al = 0.82
-		"done": al = 0.6
-		"gone": al = 0.24
-	var breathe := 0.5 + 0.5 * sin(_t * 3.4)
-	if state == "open":
-		Backdrop.soft_glow(_map, p, r * 2.1, Color(col, 0.16 + 0.12 * breathe))
-		_map.draw_arc(p, r + 6.0 + 2.5 * breathe, 0.0, TAU, 48, Color(col, 0.75 - 0.35 * breathe), 2.0, true)
-	elif state != "gone":
-		Backdrop.soft_glow(_map, p, r * 1.7, Color(col, 0.08 * al))
+# the stand-in platform drawn in code (the boss platform and the start pad until Luna's arrive; all of them
+# if route/platform.png is missing)
+func _draw_platform_code(p: Vector2, r: float, kind: String, state: String, col: Color, al: float) -> void:
 	# the underside, the deck, the lit rim
 	_map.draw_circle(p + Vector2(0, 6.0), r * 0.94, Color(0.02, 0.03, 0.06, al))
 	_map.draw_circle(p + Vector2(0, 3.0), r, Color(0.05, 0.075, 0.13, al))
@@ -596,6 +586,46 @@ func _draw_platform(p: Vector2, r: float, kind: String, state: String) -> void:
 	if ic != null and kind != "start":
 		var s := r * (1.2 if kind == "boss" else 1.26)
 		_map.draw_texture_rect(ic, Rect2(p - Vector2(s, s) * 0.5, Vector2(s, s)), false, Color(1, 1, 1, al if state != "done" else 0.5))
+
+# her platform, loaded once (null while it is not delivered)
+const PLAT_TOP_Y := 0.43     # the middle of the deck's top oval, as a share of the cut picture's height
+const PLAT_SQUASH := 0.52    # how flat that oval is (its height over its width)
+const PLAT_LIFT := 1.55      # her deck is dark graphite on a dark sky: drawn this much brighter
+func _plat_tex() -> Texture2D:
+	if not _tex.has("plat"):
+		_tex["plat"] = load("res://route/platform.png") if ResourceLoader.exists("res://route/platform.png") else null
+	return _tex["plat"]
+
+func _draw_platform(p: Vector2, r: float, kind: String, state: String) -> void:
+	var col: Color = Runs.KINDS.get(kind, Runs.KINDS["fight"]).col
+	var al := 1.0
+	match state:
+		"far": al = 0.82
+		"done": al = 0.6
+		"gone": al = 0.24
+	var breathe := 0.5 + 0.5 * sin(_t * 3.4)
+	if state == "open":
+		Backdrop.soft_glow(_map, p, r * 2.1, Color(col, 0.16 + 0.12 * breathe))
+		_map.draw_arc(p, r + 6.0 + 2.5 * breathe, 0.0, TAU, 48, Color(col, 0.75 - 0.35 * breathe), 2.0, true)
+	elif state != "gone":
+		Backdrop.soft_glow(_map, p, r * 1.7, Color(col, 0.08 * al))
+	var plat: Texture2D = _plat_tex()
+	if plat != null and kind != "boss" and kind != "start":
+		# LUNA'S PLATFORM (route/platform.png): her deck, seen from above and a little in front; the game
+		# lights its rim in the stop's colour (an oval, the shape of her deck's top) and floats the icon over it
+		var pw: float = r * 2.9
+		var ph: float = pw * float(plat.get_height()) / float(plat.get_width())
+		_map.draw_texture_rect(plat, Rect2(p.x - pw * 0.5, p.y - ph * PLAT_TOP_Y, pw, ph), false, Color(PLAT_LIFT, PLAT_LIFT, PLAT_LIFT * 1.06, al))
+		_map.draw_set_transform(p, 0.0, Vector2(1.0, PLAT_SQUASH))
+		_map.draw_arc(Vector2.ZERO, pw * 0.485, 0.0, TAU, 56, Color(col, (0.95 if state == "open" or state == "here" or state == "landed" else 0.65) * al), 2.2 / PLAT_SQUASH * 0.7, true)
+		_map.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		var ic2: Texture2D = _tex.get("k_" + kind)
+		if ic2 != null:
+			var s2 := r * 1.2
+			var bob2: float = sin(_t * 2.0 + p.x * 0.05) * 1.5
+			_map.draw_texture_rect(ic2, Rect2(p - Vector2(s2, s2) * 0.5 + Vector2(0, -r * 0.34 + bob2), Vector2(s2, s2)), false, Color(1, 1, 1, al if state != "done" else 0.5))
+	else:
+		_draw_platform_code(p, r, kind, state, col, al)
 	if (state == "done" or state == "here") and kind != "start":   # cleared: a tick (it pops when he arrives)
 		var k2 := 1.0
 		if state == "here":
