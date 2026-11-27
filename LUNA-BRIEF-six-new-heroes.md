@@ -12,7 +12,8 @@ This brief stands on its own. Everything you need is in this folder.
   pictures. The six new ones must be in exactly this style, at this size, in this pose: the same
   chibi proportions (a big head, about two and a half heads tall), the same rendered 3D look, the
   same camera.
-- `THE_SIX_today.png`: the six heroes you already painted, side by side. Each new hero is the
+- `THE_SIX_today.png`: five of the heroes you already painted, side by side (the sixth is Rook,
+  the human pilot in the dark suit). Each new hero is the
   second hero of one of these elements, and must NOT look like his partner: a different animal, a
   different outline, a different way of standing.
 
