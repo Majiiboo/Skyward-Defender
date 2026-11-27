@@ -423,6 +423,7 @@ func _ready() -> void:
 			_tex["part_" + k] = load("res://parts/%s.png" % k)
 	for n in FX_NAMES:
 		_fx_tex[n] = load("res://fx/%s.png" % n)
+	_bfx_load()   # Luna s boss shots (fx/boss/)
 	# Luna s effects pack 1 (tools/cut_fx1.gd -> fx/pack1/): each picture replaces a code-drawn shape
 	# when it is there; the code shapes stay as the fallback
 	for n in P1_NAMES:
@@ -4488,6 +4489,8 @@ func _draw() -> void:
 			draw_circle(eb.pos + ld * 1.5, 3.4, Color(1.0, 0.92, 0.6))
 			continue
 		if eb.get("kind", "") == "laser":
+			if _bfx_shot("laser", eb):   # Luna s bar of red light (fx/boss/laser.png), on the light layer
+				continue
 			# a Gunner's shot (2026-11-26): a short straight red dart with a pale pink-white middle, no
 			# wobble (a machine's shot); a boss's is longer with a hard pale head (it cannot be shot down)
 			var zd: Vector2 = eb.vel.normalized()
@@ -4508,6 +4511,8 @@ func _draw() -> void:
 			_draw_orb(eb.pos, ORB_BIG_R if eb.get("big", false) else ORB_R, float(eb.ph), 1.0)
 			continue
 		if eb.get("kind", "") == "arc":
+			if _bfx_shot("arc", eb):   # Luna s bolt (fx/boss/arc.png)
+				continue
 			# an Arc Caster's bolt (2026-11-26): a short yellow-white lightning dart, three kinks that
 			# jitter as it flies; a boss's is longer with a hard white-hot head (it cannot be shot down)
 			var ad: Vector2 = eb.vel.normalized()
@@ -4524,6 +4529,8 @@ func _draw() -> void:
 				draw_polyline(PackedVector2Array([atip + ad * 8.0, atip + an * 5.5, atip - ad * 6.0, atip - an * 5.5, atip + ad * 8.0]), Color(1.0, 0.91, 0.23, 0.95), 1.4, true)
 			continue
 		if eb.get("kind", "") == "shard":
+			if _bfx_shot("shard", eb):   # Luna s splinter of crystal light (fx/boss/shard.png)
+				continue
 			# a Lancer's shard (2026-11-26): a thin violet splinter with a white-pink point and a pink tail,
 			# flying straight; a boss's is longer (it cannot be shot down)
 			var sd: Vector2 = eb.vel.normalized()
@@ -4874,6 +4881,7 @@ func _draw_fx() -> void:
 	_draw_guard_light()
 	_draw_patches()
 	_draw_special()
+	_draw_bossfx()   # Luna s boss shots: noted by the fight s drawing, drawn here as light
 	for f in fxs:
 		var k: float = 1.0 - f.life / f.max
 		var tex: Texture2D = _fx_tex[f.tex]
@@ -8521,6 +8529,9 @@ func _eb_hit(b: Dictionary) -> bool:
 
 # the Monolith's crescent: a wide thin bow of violet light, bulging the way it flies
 func _draw_crescent(p: Vector2, d: Vector2, a: float) -> void:
+	if _bfx.has("crescent"):   # Luna s bow of light, on the light layer
+		_bfx_add({"k": "cres", "pos": p, "dir": d, "a": a})
+		return
 	var rad: float = CRES_W * 0.62
 	var c: Vector2 = p - d * rad * 0.59   # so the ends of the bow are CRES_W apart and its front is at p + a little
 	var mid: float = d.angle()
@@ -8541,12 +8552,13 @@ func _draw_boss_sig(e: Dictionary, col: Color) -> void:
 				return
 			var from: Vector2 = hs[int(sg.side) % hs.size()]
 			var to := Vector2(clampf(float(sg.cx), CRES_W * 0.4, FIELD_W - CRES_W * 0.4), soldier_pos.y)
-			draw_circle(from, 7.0 + 9.0 * k, Color(col, 0.25 + 0.3 * k))
-			draw_circle(from, 3.0 + 3.0 * k, Color(hot, 0.9))
+			if not _bfx_charge(from, k, col, 70.0):
+				draw_circle(from, 7.0 + 9.0 * k, Color(col, 0.25 + 0.3 * k))
+				draw_circle(from, 3.0 + 3.0 * k, Color(hot, 0.9))
 			draw_line(from, to, Color(col, 0.12 + 0.2 * k), 1.0, true)
 			_draw_crescent(to, (to - from).normalized(), 0.12 + 0.3 * k)   # a ghost of it where it is going
 		"spiral":
-			if not hs.is_empty():
+			if not hs.is_empty() and not _bfx_charge(hs[int(sg.i) % hs.size()], 0.7, col, 50.0):
 				draw_circle(hs[int(sg.i) % hs.size()], 9.0, Color(hot, 0.7))
 		"spokes":
 			for i in hs.size():   # lightning running round the ring before it fires
@@ -8555,15 +8567,18 @@ func _draw_boss_sig(e: Dictionary, col: Color) -> void:
 				var jit: float = 5.0 * (1.0 if fmod(time_alive * 18.0 + float(i), 2.0) < 1.0 else -1.0)
 				var mid2: Vector2 = (a0 + b0) * 0.5 + (b0 - a0).orthogonal().normalized() * jit
 				draw_polyline(PackedVector2Array([a0, mid2, b0]), Color(hot, 0.35 + 0.55 * k), 1.6, true)
-				draw_circle(a0, 4.0 + 4.0 * k, Color(col, 0.5))
+				if not _bfx_charge(a0, k, col, 40.0):
+					draw_circle(a0, 4.0 + 4.0 * k, Color(col, 0.5))
 		"sweep":
 			for h in hs:
-				draw_circle(h, 6.0 + 5.0 * k, Color(col, 0.3 + 0.3 * k))
+				if not _bfx_charge(h, k, col, 52.0):
+					draw_circle(h, 6.0 + 5.0 * k, Color(col, 0.3 + 0.3 * k))
 		"pincer":
 			var wide: bool = int(sg.left) == 2
 			for i in mini(hs.size(), 2):
 				var tgt: Vector2 = soldier_pos + Vector2((-46.0 if i == 0 else 46.0) if wide else 0.0, 0.0)
-				draw_circle(hs[i], 5.0 + 5.0 * k, Color(col, 0.35 + 0.3 * k))
+				if not _bfx_charge(hs[i], k, col, 48.0):
+					draw_circle(hs[i], 5.0 + 5.0 * k, Color(col, 0.35 + 0.3 * k))
 				draw_line(hs[i], tgt, Color(col, 0.15 + 0.3 * k), 1.0, true)
 				draw_arc(tgt, 16.0 - 8.0 * k, 0.0, TAU, 20, Color(hot, 0.4 + 0.5 * k), 1.4, true)
 		"beam":
@@ -8571,19 +8586,122 @@ func _draw_boss_sig(e: Dictionary, col: Color) -> void:
 			if float(sg.sweep) < 0.0:   # the thin line where it will start, growing harder
 				var d0: Vector2 = Vector2.DOWN.rotated(-BEAM_SIG_ARC * float(sg.dir))
 				draw_line(o, o + d0 * 1200.0, Color(col, 0.2 + 0.5 * k), 1.2 + 1.2 * k, true)
-				draw_circle(o, 8.0 + 8.0 * k, Color(col, 0.3 + 0.3 * k))
+				if not _bfx_charge(o, k, col, 76.0):
+					draw_circle(o, 8.0 + 8.0 * k, Color(col, 0.3 + 0.3 * k))
 			else:
 				var d1: Vector2 = Vector2.DOWN.rotated(_beam_ang(sg))
 				var fl: float = 1.0 + 0.12 * sin(time_alive * 50.0)
+				if _bfx.has("deathbeam"):   # Luna s beam, laid end to end from the eye, and her flare on the eye
+					_bfx_add({"k": "beam", "pos": o, "dir": d1, "fl": fl})
+					return
 				draw_line(o, o + d1 * 1200.0, Color(col, 0.22), 22.0 * fl, true)
 				draw_line(o, o + d1 * 1200.0, Color(col, 0.85), 9.0 * fl, true)
 				draw_line(o, o + d1 * 1200.0, Color(1.0, 0.92, 0.94), 3.0, true)
 				draw_circle(o, 15.0 * fl, Color(col, 0.6))
 				draw_circle(o, 7.0, Color(1.0, 0.95, 0.96))
 
+# ------------------------------------------------------------------ LUNA'S BOSS SHOTS (2026-11-27,
+# LUNA-BRIEF-boss-shots.md, tools/cut_bossfx.gd -> fx/boss/): her painted light in place of the code
+# shapes for the plasma ball, the crescent, the three family shots (arc, shard, laser), the glow that
+# gathers before a boss fires, and the Sentinel s beam with the flare at its eye. They are LIGHT, so
+# they go on the additive layer (_fx): the drawing code of the fight notes what to draw (_bfx_add)
+# and _draw_bossfx, called from _draw_fx, draws the notes. A picture that is missing leaves its code
+# shape in place (every _bfx_* helper answers false then). Loaded in _ready, never inside a draw.
+const BFX_NAMES := ["orb_0", "orb_1", "orb_2", "orb_3", "charge_0", "charge_1", "charge_2", "charge_3", "arc", "shard", "laser", "crescent", "deathbeam", "deathbeam_eye"]
+const BFX_TIP := {"arc": 0.953, "shard": 0.943, "laser": 0.949}   # where the hot tip sits down the cut picture (the front is at the bottom)
+const BFX_LEN := {"arc": 40.0, "shard": 40.0, "laser": 38.0}       # an ordinary shot's length on screen; a boss's is half as long again
+var _bfx := {}
+var _bfx_q: Array = []
+var _bfx_stamp := -1
+
+func _bfx_load() -> void:
+	for n in BFX_NAMES:
+		if ResourceLoader.exists("res://fx/boss/%s.png" % n):
+			_bfx[n] = load("res://fx/boss/%s.png" % n)
+
+func _bfx_add(item: Dictionary) -> void:
+	var f: int = Engine.get_process_frames()
+	if f != _bfx_stamp:   # a new frame of the fight: the old notes go
+		_bfx_q.clear()
+		_bfx_stamp = f
+	_bfx_q.append(item)
+
+# one of the three family shots, flying; false = no picture, draw the code shape
+func _bfx_shot(name: String, eb: Dictionary) -> bool:
+	if not _bfx.has(name):
+		return false
+	_bfx_add({"k": "shot", "n": name, "pos": eb.pos, "dir": Vector2(eb.vel).normalized(), "len": float(BFX_LEN[name]) * (1.5 if eb.get("boss", false) else 1.0)})
+	return true
+
+# the glow that gathers where a shot will leave (k 0 -> 1 as it builds), in the boss s colour
+func _bfx_charge(p: Vector2, k: float, col: Color, size: float) -> bool:
+	if not _bfx.has("charge_0"):
+		return false
+	_bfx_add({"k": "charge", "pos": p, "t": clampf(k, 0.0, 1.0), "col": col, "size": size})
+	return true
+
+func _draw_bossfx() -> void:
+	if _bfx_q.is_empty():
+		return
+	if Engine.get_process_frames() - _bfx_stamp > 1:   # the fight has stopped drawing them
+		_bfx_q.clear()
+		return
+	var tick: int = int(time_alive * 12.0)
+	for it in _bfx_q:
+		match String(it.k):
+			"shot":
+				var st: Texture2D = _bfx[String(it.n)]
+				var sh: float = float(it.len) * 1.12
+				var sw: float = sh * st.get_width() / st.get_height()
+				_fx.draw_set_transform(Vector2(it.pos) + Vector2(it.dir) * 7.0, Vector2(it.dir).angle() - PI * 0.5, Vector2.ONE)
+				_fx.draw_texture_rect(st, Rect2(-sw * 0.5, -sh * float(BFX_TIP[String(it.n)]), sw, sh), false)
+				_fx.draw_texture_rect(st, Rect2(-sw * 0.5, -sh * float(BFX_TIP[String(it.n)]), sw, sh), false, Color(1, 1, 1, 0.6))   # twice: a thin shot must read over a bright sky
+			"orb":
+				var ot: Texture2D = _bfx["orb_%d" % ((tick + int(float(it.ph) * 3.0)) % 4)]
+				var os: float = float(it.r) * 4.2   # her ball is 300 of its 512 square: drawn a little over the size that hits, so her forks can be seen
+				_fx.draw_set_transform(Vector2(it.pos), float(it.ph), Vector2.ONE)
+				_fx.draw_texture_rect(ot, Rect2(-os * 0.5, -os * 0.5, os, os), false, Color(1, 1, 1, float(it.a)))
+			"cres":
+				var ct: Texture2D = _bfx["crescent"]
+				var cw: float = CRES_W / 0.88   # her tips are 900 apart on the 1024 picture
+				var chh: float = cw * ct.get_height() / ct.get_width()
+				_fx.draw_set_transform(Vector2(it.pos) + Vector2(it.dir) * 13.0, Vector2(it.dir).angle() - PI * 0.5, Vector2.ONE)
+				_fx.draw_texture_rect(ct, Rect2(-cw * 0.5, -chh * 0.8, cw, chh), false, Color(1, 1, 1, float(it.a)))   # the front of the bow is 0.8 down her picture
+				if float(it.a) > 0.9:
+					_fx.draw_texture_rect(ct, Rect2(-cw * 0.5, -chh * 0.8, cw, chh), false, Color(1, 1, 1, 0.5))
+			"charge":
+				var f4: float = float(it.t) * 3.0
+				var fi: int = clampi(int(f4), 0, 2)
+				var cs: float = float(it.size)
+				var cc: Color = Color(it.col).lerp(Color.WHITE, 0.35)
+				_fx.draw_set_transform(Vector2(it.pos), 0.0, Vector2.ONE)
+				_fx.draw_texture_rect(_bfx["charge_%d" % fi], Rect2(-cs * 0.5, -cs * 0.5, cs, cs), false, Color(cc, 1.0 - (f4 - float(fi))))
+				_fx.draw_texture_rect(_bfx["charge_%d" % (fi + 1)], Rect2(-cs * 0.5, -cs * 0.5, cs, cs), false, Color(cc, f4 - float(fi)))
+			"beam":
+				var bt: Texture2D = _bfx["deathbeam"]
+				var bw: float = 40.0 * float(it.fl)
+				var seg: float = 40.0 * bt.get_height() / bt.get_width()
+				var off: float = fmod(time_alive * 520.0, seg)   # the light runs outward from the eye
+				_fx.draw_set_transform(Vector2(it.pos), Vector2(it.dir).angle() - PI * 0.5, Vector2.ONE)
+				var th: float = bt.get_height()
+				_fx.draw_texture_rect_region(bt, Rect2(-bw * 0.5, 0.0, bw, off), Rect2(0.0, th * (1.0 - off / seg), bt.get_width(), th * off / seg))
+				var by: float = off
+				while by < 1200.0:
+					_fx.draw_texture_rect(bt, Rect2(-bw * 0.5, by, bw, seg), false)
+					by += seg
+				if _bfx.has("deathbeam_eye"):
+					var es: float = 84.0 * float(it.fl)
+					_fx.draw_set_transform(Vector2(it.pos), time_alive * 0.6, Vector2.ONE)
+					_fx.draw_texture_rect(_bfx["deathbeam_eye"], Rect2(-es * 0.5, -es * 0.5, es, es), false)
+	_fx.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
 # a ball of plasma (the Stormheart's): a white-hot middle in a yellow shell, forks of lightning crawling
-# over it and jumping off; drawn in code like the other shots (no picture of Luna's is redrawn)
+# over it and jumping off. Luna s painted ball when it is there (fx/boss/orb_0..3, on the light layer);
+# the code shape below is the fallback
 func _draw_orb(p: Vector2, r: float, ph: float, a: float) -> void:
+	if _bfx.has("orb_0"):
+		_bfx_add({"k": "orb", "pos": p, "r": r, "ph": ph, "a": a})
+		return
 	draw_circle(p, r * 1.7, Color(1.0, 0.91, 0.23, 0.12 * a))
 	draw_circle(p, r * 1.25, Color(1.0, 0.91, 0.23, 0.22 * a))
 	draw_circle(p, r, Color(1.0, 0.86, 0.2, 0.95 * a))
@@ -8633,7 +8751,8 @@ func _draw_boss_warn(e: Dictionary, _size: float) -> void:
 			var ta: float = (time_alive * 2.5 if follow else 0.0) + i * PI * 0.5
 			var d := Vector2(cos(ta), sin(ta))
 			draw_line(at + d * (14.0 if follow else 12.0), at + d * (24.0 if follow else 28.0), Color(hot, a), 1.6, true)
-		draw_circle(m, 8.0 + 5.0 * k, Color(col, 0.2 + 0.25 * k))
+		if not _bfx_charge(m, k if follow else 1.0, col, 56.0):
+			draw_circle(m, 8.0 + 5.0 * k, Color(col, 0.2 + 0.25 * k))
 		return
 	if int(e.get("atk_left", 0)) > 0:
 		return
@@ -8646,6 +8765,8 @@ func _draw_boss_warn(e: Dictionary, _size: float) -> void:
 	if nxt == "aim" or nxt == "base":
 		return   # the mark is its own warning
 	var wcol := Color(0.5, 1.0, 0.35) if (nxt == "special" and e.type == "hive_mother") else col
+	if _bfx_charge(m, k2, wcol, 64.0):   # Luna s gathering glow in place of the closing ring
+		return
 	draw_circle(m, 10.0 + 6.0 * k2, Color(wcol, 0.18 + 0.2 * k2))
 	draw_arc(m, 34.0 - 22.0 * k2, 0.0, TAU, 28, Color(wcol, 0.35 + 0.5 * k2), 2.0, true)
 
