@@ -1499,6 +1499,9 @@ func _choice_sheet(kind: String, items: Array, button: String, on_take: Callable
 	v.add_child(row)
 	var tiles: Array = []
 	var picked: Array = [0] if picks <= 1 else Array(range(mini(picks, items.size())))
+	var tall := false   # a long line (a legendary says what its evolution does): taller tiles
+	for it0 in items:
+		tall = tall or String(it0.get("text", "")).length() > 56
 	var go := UIKit.gold_button(button, 19)
 	go.custom_minimum_size = Vector2(0, 54)
 	var paint := func():
@@ -1513,7 +1516,7 @@ func _choice_sheet(kind: String, items: Array, button: String, on_take: Callable
 		var it: Dictionary = items[k]
 		var b := Button.new()
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		b.custom_minimum_size = Vector2(0, 196)
+		b.custom_minimum_size = Vector2(0, 250 if tall else 196)
 		b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 		var tv := VBoxContainer.new()
 		tv.set_anchors_preset(Control.PRESET_FULL_RECT)

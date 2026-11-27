@@ -2520,7 +2520,7 @@ func _check_route_cards() -> void:
 	RouteCards.take(hr, "u_heal")
 	hr["node"] = "fight"
 	Runs.fight_done(hr, true, 0.5, 0.4, 0.9, {"heavy_bolts": 3})
-	_expect(is_equal_approx(float(hr.hp), 0.66) and hr.cards.is_empty(), "two Field Dressings heal 16% after a won fight; nothing picked in a fight is carried")
+	_expect(is_equal_approx(float(hr.hp), 0.7) and is_equal_approx(float(hr.shield), 0.6) and hr.cards.is_empty(), "two Field Dressings mend 20% of his health and of the shield after a won fight; nothing picked in a fight is carried")
 	# the pick a won fight pays
 	_expect(Runs.prize_due(hr) and String(hr.prize_k) == "fight" and Runs.prize_picks(s, hr) == 1 and not Runs.can_go(hr, int(Runs.links(hr)[0])), "a won fight leaves a pick; he cannot fly on before it is taken")
 	var po := Runs.prize_offers(s, hr)
