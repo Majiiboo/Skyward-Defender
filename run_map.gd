@@ -47,6 +47,12 @@ var _shown := {"hp": 1.0, "shield": 1.0, "hull": 1.0}   # the bars as drawn (the
 var _hero_pos := Vector2.ZERO
 var _hero_sq := Vector2.ONE    # squash / stretch of the token
 var _hero_face: Texture2D
+var _rig: PilotRigView          # THE HERO HIMSELF on the map (Rudy 2026-11-27: "the actual hero, not just an image of his head"):
+                               # the moving top-down figure the fights use (HeroFight), flying from platform to platform
+var _rig_last := Vector2.ZERO
+var _rig_lean := 0.0
+const RIG_H := 66.0            # how tall he is on the map
+const RIG_UP := 10.0           # his middle sits this far above the token's old place (he stands ON the deck)
 var _flying := false
 var _trail: Array = []         # [pos, born]
 var _busy := false             # a flight or a sheet is on: taps wait
@@ -82,6 +88,19 @@ func _process(delta: float) -> void:
 	_t += delta
 	if _map != null and is_instance_valid(_map):
 		_map.queue_redraw()
+		if _rig != null and is_instance_valid(_rig):
+			# he hovers over his deck and leans into a flight; his legs and jets trail by themselves
+			# (HeroFight's springs follow the place he is given)
+			var at := _hero_pos + Vector2(0.0, -RIG_UP + (0.0 if _flying else sin(_t * 2.1) * 2.2))
+			var vx: float = (at.x - _rig_last.x) / maxf(delta, 0.001)
+			_rig_last = at
+			_rig_lean = lerpf(_rig_lean, clampf(vx / 260.0, -1.0, 1.0), minf(1.0, delta * 9.0))
+			_rig.visible = _hero_ok()
+			_rig.update(delta, at, -PI * 0.5 + _rig_lean * 0.35, _rig_lean, 1.7 if _flying else 1.0, 0.0)
+
+# true when the hero on duty has his moving top-down figure (all six do); else the round portrait token shows
+func _hero_ok() -> bool:
+	return _rig != null and is_instance_valid(_rig) and HeroFight.ready()
 
 # ------------------------------------------------------------------ which state
 func _show_state(fade: bool = true) -> void:
@@ -363,6 +382,12 @@ func _build_run() -> void:
 	var pk := Backdrop.planet_of(String(StageData.sector(int(run.planet) * 10 + 1).get("bg", "hive_a")))
 	_planet_tex = load("res://skies/%s_planet.webp" % pk) if ResourceLoader.exists("res://skies/%s_planet.webp" % pk) else null
 	_hero_face = _portrait()
+	PilotRig.set_gear(Progress.read())   # the hero on duty, his element and his weapon
+	HeroFight.warm(PilotRig.hero)
+	_rig = PilotRigView.new()
+	_rig.fight = true
+	_rig.height = RIG_H
+	_map.add_child(_rig)
 	_refresh_run(false)
 	_place_hero.call_deferred(true)
 
@@ -663,6 +688,9 @@ func _draw_hero() -> void:
 	if not _flying:   # his shadow on the deck
 		_map.draw_set_transform(_hero_pos + Vector2(0, HERO_UP + 2.0), 0.0, Vector2(1.0, 0.42))
 		_map.draw_circle(Vector2.ZERO, HERO_R * (0.86 - bob * 0.02), Color(0, 0, 0, 0.34))
+	if _hero_ok():   # the hero himself is drawn by _rig, over the map
+		_map.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		return
 	_map.draw_set_transform(p, 0.0, _hero_sq)
 	Backdrop.soft_glow(_map, Vector2.ZERO, HERO_R * 2.0, Color(0.31, 0.88, 1.0, 0.2))
 	_map.draw_circle(Vector2.ZERO, HERO_R + 2.5, Color(0.03, 0.05, 0.1))
