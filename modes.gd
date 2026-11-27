@@ -206,8 +206,8 @@ func _clean_card(id: String, locked: bool) -> Button:
 			# Boss Rush (BossRush): every boss you have beaten, in a row, against the clock
 			var rb := BossRush.best(_save)
 			title_txt = "Boss Rush"
-			line1 = "%d bosses in a row" % BossRush.bosses(_save).size()
-			line2 = ("Best: %d bosses in %s" % [int(rb.n), BossRush.time_text(float(rb.t))]) if int(rb.n) > 0 else "Beat the clock"
+			line1 = "Endless: all 12 bosses, then pairs"
+			line2 = ("Best: %d rounds  ·  next prize at %d" % [int(rb.n), BossRush.next_mile(_save)]) if int(rb.n) > 0 else "A prize every %d rounds" % BossRush.MILE
 			line2_col = UIKit.GOLD if int(rb.n) > 0 else UIKit.SOFT
 			pic = load("res://enemies/hive_mother.png") if ResourceLoader.exists("res://enemies/hive_mother.png") else UIKit.ic("ic_elite")
 			pic_bg = Color(0.18, 0.07, 0.1)

@@ -34,6 +34,7 @@ const STALL_S := 60.0             # nothing killed, hurt, spawned or cleared for
 const SPEED := 420.0              # how fast a thumb slides him (the manual bot, as in balance_sim)
 const SAVE := "user://skybound_save.json"
 const HORDE_TO := 12              # Horde is played to this wave, then ended
+const RUSH_TO := 3                # Boss Rush (endless) is played until this many rounds are cleared, then ended
 const GEN_EVOS := ["storm_volley", "railstorm", "thunder_lance", "flak_wall", "gem_barrage", "guardian_wing", "afterburner", "prism_shot", "cluster_storm"]
 # four buildings at a time: every building once in slot 1 (it shapes the Core Pulse), every link at least once
 const BASE_SETS := [
@@ -591,6 +592,9 @@ func _tick() -> void:
 		"lose", "lose_bounty":
 			if phase == 0 and _first("down", 8.0):
 				_base_down()
+		"bossrush":
+			if b.wave_index >= RUSH_TO and _first("down", 0.0):
+				_base_down()
 		"horde":
 			if phase == 0 and b.wave_index >= HORDE_TO - 1 and _first("down", 0.0):
 				_base_down()
@@ -859,17 +863,15 @@ func _fight_over() -> void:
 				_same(before, after, "daily_day", "a lost daily challenge marked the day as won")
 		"bossrush":
 			_special(after, su0, su1, kind)
-			var n: int = b.waves.size()
+			# the endless ladder: it only ends by falling; the rounds cleared are the score
+			var n: int = int(b.wave_index)
 			var br: Dictionary = after.get("bossrush", {}) if after.get("bossrush") is Dictionary else {}
-			_expect(n == BossRush.bosses(before).size(), "the rush had %d bosses, the save earns %d" % [n, BossRush.bosses(before).size()])
-			if won:
-				_expect(int(br.get("n", 0)) == n and int(br.get("paid", 0)) == n and float(br.get("t", 0.0)) > 0.0, "a won rush of %d saved %s" % [n, str(br)])
-				_expect(int(after.get("crystals", 0)) == int(before.get("crystals", 0)) + 15 * n, "the first full rush: crystals %d -> %d" % [int(before.get("crystals", 0)), int(after.get("crystals", 0))])
-				_expect(_mat(after, "key_e") == _mat(before, "key_e") + 1, "the first full rush: no Epic key")
-				_expect(int(after.get("coins", 0)) >= int(before.get("coins", 0)) + 250 * n, "a won rush: coins %d -> %d" % [int(before.get("coins", 0)), int(after.get("coins", 0))])
-			else:
-				_expect(int(br.get("paid", 0)) == 0, "a lost rush was paid as a full line")
-				notes.append("rush lost at boss %d of %d" % [int(b.wave_index) + 1, n])
+			_expect(not won, "an endless Boss Rush ended as a win")
+			if n < RUSH_TO:
+				notes.append("the hero fell by himself after %d rounds (the driver ends it at %d)" % [n, RUSH_TO])
+			_expect(int(br.get("n", 0)) == n and (n == 0 or float(br.get("t", 0.0)) > 0.0), "a rush of %d rounds saved %s" % [n, str(br)])
+			_expect(int(br.get("paid", 0)) == (n / BossRush.MILE) * BossRush.MILE, "milestones paid to %d after %d rounds" % [int(br.get("paid", 0)), n])
+			_expect(int(after.get("coins", 0)) >= int(before.get("coins", 0)) + BossRush.COINS * n, "a rush of %d: coins %d -> %d" % [n, int(before.get("coins", 0)), int(after.get("coins", 0))])
 		"horde":
 			_special(after, su0, su1, kind)
 			var reached: int = int(b.wave_index) + 1

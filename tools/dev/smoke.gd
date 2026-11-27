@@ -1196,16 +1196,30 @@ func _check_bossrush() -> void:
 	var s := {"stage_unlocked": 12}
 	_expect(not BossRush.open(s), "closed before stage %d" % BossRush.RUSH_FROM)
 	s["stage_unlocked"] = 31
-	_expect(BossRush.open(s) and BossRush.bosses(s) == ["hive_mother", "hive_mother", "wrecker", "queen", "smelter", "caldera"], "30 stages cleared: six bosses in campaign order (%s)" % str(BossRush.bosses(s)))
-	_expect(BossRush.waves(s).size() == 6, "one wave a boss")
-	var lost := BossRush.finish(s, false, 2, 6, 80.0)
-	_expect(int(lost.reward.coins) == 200 and not bool(lost.new_best) and int(BossRush.best(s).n) == 0, "a loss pays for the bosses down, no record")
-	var won := BossRush.finish(s, true, 6, 6, 200.0)
-	_expect(bool(won.first) and bool(won.new_best) and int(won.reward.crystals) == 90, "the first full line: crystals and a record")
-	var again := BossRush.finish(s, true, 6, 6, 230.0)
-	_expect(not bool(again.first) and not bool(again.new_best) and not again.reward.has("crystals"), "slower and already paid: coins only")
-	var faster := BossRush.finish(s, true, 6, 6, 180.0)
-	_expect(bool(faster.new_best) and is_equal_approx(float(BossRush.best(s).t), 180.0), "a faster run is the new best")
+	# THE ENDLESS LADDER (2026-11-27): all twelve bosses in campaign order, then pairs of small ones
+	_expect(BossRush.open(s) and BossRush.bosses(s).size() == 12 and BossRush.bosses(s).slice(0, 4) == ["hive_mother", "hive_mother", "wrecker", "queen"] and String(BossRush.bosses(s)[11]) == "prime", "the line is all twelve bosses in campaign order (%s)" % str(BossRush.bosses(s)))
+	for k in 40:
+		var rb := BossRush.round_bosses(k)
+		_expect(rb.size() == (1 if k < 12 else 2), "round %d: one boss in the first lap, a pair after" % k)
+		_expect(rb.size() < 2 or (String(rb[0][0]) != String(rb[1][0]) and bool(rb[0][1]) and bool(rb[1][1])), "round %d: a pair is two DIFFERENT small bosses (%s)" % [k, str(rb)])
+		var wv := BossRush.wave(k)
+		for spec in wv:
+			_expect(StageData.ENEMIES.has(String(spec[0])), "round %d: %s is not an enemy" % [k, String(spec[0])])
+		_expect(k == 0 or BossRush.hp(k) > BossRush.hp(k - 1), "round %d is tougher than the one before" % k)
+	var none := BossRush.finish(s, 0, 20.0)
+	_expect(int(none.reward.coins) == 0 and not bool(none.new_best) and int(BossRush.best(s).n) == 0, "no round cleared: nothing, no record")
+	var two := BossRush.finish(s, 2, 80.0)
+	_expect(int(two.reward.coins) == 2 * BossRush.COINS and bool(two.new_best) and not bool(two.first) and int(BossRush.best(s).n) == 2, "two rounds: coins and a record, no milestone yet")
+	var nine := BossRush.finish(s, 9, 300.0)
+	_expect(bool(nine.first) and int(nine.miles) == 2 and int(BossRush.best(s).paid) == 8 and int(nine.reward.crystals) == 15 + 20 and int(nine.reward.key_u) == 2, "nine rounds: the milestones at 4 and 8 are paid at once (%s)" % str(nine.reward))
+	var again := BossRush.finish(s, 9, 330.0)
+	_expect(not bool(again.first) and not bool(again.new_best) and not again.reward.has("crystals"), "the same again, slower: coins only")
+	var faster := BossRush.finish(s, 9, 250.0)
+	_expect(bool(faster.new_best) and is_equal_approx(float(BossRush.best(s).t), 250.0), "as far but faster is the new best")
+	var lapd := BossRush.finish(s, 12, 500.0)
+	_expect(int(lapd.reward.get("key_e", 0)) == 1 and BossRush.next_mile(s) == 16, "a whole lap pays an Epic key; the next prize is at 16")
+	var old := {"stage_unlocked": 31, "bossrush": {"n": 6, "t": 200.0, "paid": 6}}   # a save from the old Boss Rush
+	_expect(BossRush.next_mile(old) == 8 and int(BossRush.finish(old, 8, 400.0).miles) == 1, "an old save carries on from where it was paid")
 
 func _check_spin() -> void:
 	var s := {"stage_unlocked": 2, "crystals": 40}
@@ -1481,7 +1495,7 @@ func _check_crystal() -> void:
 		for id in StageData.CRYSTAL:
 			n4 += int(c.get(id, 0))
 		print("  stage %d: %d enemies, %d of them crystal" % [st, tot.call(c), n4])
-	_expect(BossRush.bosses({"stage_unlocked": 41}).has("monolith") and BossRush.bosses({"stage_unlocked": 41}).has("refractor"), "Boss Rush lines up the Refractor and the Monolith Queen after 40 stages (%s)" % str(BossRush.bosses({"stage_unlocked": 41})))
+	_expect(BossRush.bosses().has("monolith") and BossRush.bosses().has("refractor"), "Boss Rush lines up the Refractor and the Monolith Queen (%s)" % str(BossRush.bosses()))
 
 # THE PLASMA STORM family (Luna, 2026-11-26): planet 5.
 func _check_plasma() -> void:

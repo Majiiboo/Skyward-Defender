@@ -540,7 +540,7 @@ func _start_stage() -> void:
 	stat_peak = 0
 	waves = Promotion.waves(promo) if promo >= 0 else (Promotion.etrial_waves(int(etrial.step)) if not etrial.is_empty() else StageData.waves(stage))
 	if boss_rush:
-		waves = BossRush.waves(_read_save())
+		waves = [BossRush.wave(0)]   # endless: each next round is built as it comes
 	if run_mode:
 		waves = Runs.fight_waves(_run, _run_kind())   # WHO he faces is the run s roll (its families, its boss); `stage` is only HOW TOUGH (Runs.diff_stage)
 	if horde:
@@ -930,7 +930,25 @@ func _spawn(id: String, at: Vector2 = Vector2.INF) -> void:
 		e.hp *= _boss_hp()   # (BOSS_HP; on a boss stage BOSS_STAGE_HP by the stage: a boss that dies in four seconds is not a boss)
 		e.hp_max *= _boss_hp()
 		# a younger, smaller Hive Mother: the zone-A mini-boss, or one arriving mid-stage
-		if ((Runs.boss_mini(_run) or _run_kind() == "champ") if run_mode else (StageData.boss_kind(stage) == "mini" or wave_index < waves.size() - 1)):
+		if boss_rush:   # Boss Rush: the line says who is young; a pair is two small ones, one a side of the sky
+			var small := BossRush.is_pair(wave_index)
+			for rb in BossRush.round_bosses(wave_index):
+				if String(rb[0]) == id and bool(rb[1]):
+					small = true
+			if small:
+				e.mini = true
+				e.hp *= MINI_HP
+				e.hp_max *= MINI_HP
+			if BossRush.is_pair(wave_index):
+				e.hp *= BossRush.PAIR_HP
+				e.hp_max *= BossRush.PAIR_HP
+				var others := 0
+				for o in enemies:
+					if _is_boss(o):
+						others += 1
+				e["side"] = -1.0 if others == 0 else 1.0
+				e.pos.x = FIELD_W * (0.5 + 0.24 * float(e.side))
+		elif ((Runs.boss_mini(_run) or _run_kind() == "champ") if run_mode else (StageData.boss_kind(stage) == "mini" or wave_index < waves.size() - 1)):
 			e.mini = true
 			e.hp *= MINI_HP
 			e.hp_max *= MINI_HP
@@ -1123,9 +1141,12 @@ func _process(delta: float) -> void:
 		_end_run(false)
 	elif wave_queue.is_empty() and enemies.is_empty() and _lanes.is_empty() and not stage_cleared and _outro_t < 0.0 and not _preview:
 		wave_index += 1
-		if horde or wave_index < waves.size():
+		if horde or boss_rush or wave_index < waves.size():
 			_vacuum_t = 1.4   # between waves what is left flies to him (gems feed the next cards)
-		if horde:
+		if boss_rush:   # THE ENDLESS LADDER: the next boss (from the second lap, the next pair)
+			waves.append(BossRush.wave(wave_index))
+			_start_wave()
+		elif horde:
 			waves.append(_horde_wave(wave_index))   # endless: the next wave is built as it comes
 			_coins_f += 20.0 + 4.0 * wave_index   # a bounty per wave cleared
 			coins_earned = int(_coins_f)
@@ -2767,7 +2788,7 @@ func _end_run(won: bool) -> void:
 	# a Boss Rush: coins for every boss down, the first full line of each length pays more (BossRush.finish)
 	_rush = {}
 	if boss_rush:
-		_rush = BossRush.finish(d, won, waves.size() if won else wave_index, waves.size(), time_alive)
+		_rush = BossRush.finish(d, wave_index, time_alive)   # (it only ever ends by falling: the rounds cleared are the score)
 		_write_save({"bossrush": d.bossrush, "coins": int(d.coins), "crystals": int(d.get("crystals", 0)), "materials": d.get("materials", {})})
 	# the daily challenge: the first win of the day pays its reward
 	_daily_reward = {}
@@ -4145,7 +4166,7 @@ func _show_end(won: bool) -> void:
 	if not etrial.is_empty():   # an element trial (Promotion)
 		title = "STEP CLEARED" if won else "TRIAL FAILED"
 	if boss_rush:
-		title = "RUSH CLEARED" if won else "RUSH OVER"
+		title = "NEW BEST!" if bool(_rush.get("new_best", false)) else "RUSH OVER"
 	if daily:
 		title = "CHALLENGE CLEARED" if won else "CHALLENGE FAILED"
 	if bounty != "":
@@ -4164,8 +4185,8 @@ func _show_end(won: bool) -> void:
 	if event_run:
 		v.add_child(UIKit.label("%s  ·  +%d event points  (%d)" % [String(Events.theme().name).to_upper(), _event_points, int(Events.state(_read_save()).points)], 13, UIKit.GOLD, HORIZONTAL_ALIGNMENT_CENTER))
 	if boss_rush and not _rush.is_empty():
-		v.add_child(UIKit.label("%d of %d bosses  ·  %s%s" % [waves.size() if won else wave_index, waves.size(), BossRush.time_text(time_alive), "  ·  NEW BEST" if bool(_rush.new_best) else ""], 13, UIKit.GOLD if won else UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
-		v.add_child(UIKit.label(("FIRST CLEAR:  " if bool(_rush.first) else "") + Progress.reward_text(_rush.reward), 12, UIKit.GOLD if bool(_rush.first) else UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
+		v.add_child(UIKit.label("%d %s cleared  ·  %s  ·  best %d" % [wave_index, "round" if wave_index == 1 else "rounds", BossRush.time_text(time_alive), int(BossRush.best(_read_save()).n)], 13, UIKit.GOLD if bool(_rush.new_best) else UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
+		v.add_child(UIKit.label(("MILESTONE:  " if bool(_rush.first) else "") + Progress.reward_text(_rush.reward), 12, UIKit.GOLD if bool(_rush.first) else UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
 	if daily:
 		if not _daily_reward.is_empty():
 			v.add_child(UIKit.label("TODAY'S REWARD:  " + Progress.reward_text(_daily_reward), 12, UIKit.GOLD, HORIZONTAL_ALIGNMENT_CENTER))
@@ -5038,14 +5059,14 @@ func _draw_hud() -> void:
 		PackedColorArray([Color(navy, 0.9), Color(navy, 0.9), Color(navy, 0.0), Color(navy, 0.0)]))
 	# row 1: stage number (white) and name (cyan), then the run time
 	# the stage title and the clock are built once per change, not per frame (efficiency pass, 27)
-	var hud_key: int = (wave_index if horde else 0) * 1000 + stage   # rebuilt on a new stage too (Next stage keeps the scene)
+	var hud_key: int = (wave_index if horde or boss_rush else 0) * 1000 + stage   # rebuilt on a new stage too (Next stage keeps the scene)
 	if _hud_title == "" or _hud_title_key != hud_key:
 		_hud_title_key = hud_key
 		_hud_num = "" if run_mode else "%d " % stage
 		_hud_nx = 16.0 + title_font.get_string_size(_hud_num, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x
 		_hud_title = (("TRIAL · " + String(Promotion.RANKS[promo].name)) if promo >= 0 else (("%s TRIAL %d" % [Heroes.element_name(String(etrial.el)), int(etrial.step) + 1]) if not etrial.is_empty() else (("HORDE · WAVE %d" % (wave_index + 1)) if horde else ("DAILY CHALLENGE" if daily else (("BOUNTY · " + Bounties.name_of(stage)) if bounty != "" else (String(Events.theme().name) if event_run else (("EXPEDITION · " + String(Runs.KINDS[_run_kind()].name)) if run_mode else StageData.stage_name(stage)))))))).to_upper()
 		if boss_rush:
-			_hud_title = "BOSS RUSH"
+			_hud_title = "BOSS RUSH · %d" % (wave_index + 1)
 	_hc.draw_string(title_font, Vector2(16, 34), _hud_num, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color.WHITE)
 	_hc.draw_string(title_font, Vector2(_hud_nx, 33), _hud_title, HORIZONTAL_ALIGNMENT_LEFT, CARDS_RECT.position.x - 64.0 - _hud_nx, 13, UIKit.GOLD if _is_trial() else (Color(1.0, 0.6, 0.3) if horde else cyan))
 	var whole_s := int(time_alive)
@@ -5144,8 +5165,11 @@ func _draw_hud() -> void:
 	_draw_streak()
 	_draw_overdrive()
 	_draw_move_tip()
+	var bar_n := 0
 	for e in enemies:
 		if _is_boss(e):
+			e["bar_slot"] = bar_n   # two bosses (a Boss Rush pair): the second bar sits under the first
+			bar_n += 1
 			_draw_boss_bar(e)
 	_draw_objectives_banner()
 	_draw_intro()
@@ -5171,7 +5195,7 @@ func _draw_boss_bar(e: Dictionary) -> void:
 	var fill := clampf(f * layers - (cur - 1), 0.0, 1.0)
 	var lag_fill := clampf(lag * layers - (cur - 1), 0.0, 1.0)
 	var bw := 260.0
-	var by := HUD_H + 56.0 - 8.0 * (1.0 - a)
+	var by := HUD_H + 56.0 - 8.0 * (1.0 - a) + 26.0 * float(e.get("bar_slot", 0))
 	var r := Rect2(FIELD_W * 0.5 - bw * 0.5, by, bw, 8)
 	var cut := 5.0
 	var frame := PackedVector2Array([r.position + Vector2(-cut - 3, 4), r.position + Vector2(-3, -3), Vector2(r.end.x + 3, r.position.y - 3),
@@ -5418,7 +5442,7 @@ func _part_drops(e: Dictionary, def: Dictionary) -> Array:
 
 # bug health for this run: the stage's scaling, Elite, and a promotion trial on top
 func _hp_mult() -> float:
-	return StageData.hp_mult(stage, false) * (StageData.elite_mult(wave_index) if elite else 1.0) * (Promotion.hp_mult(promo) if promo >= 0 else 1.0) * (Promotion.etrial_hp(int(etrial.step)) if not etrial.is_empty() else 1.0) * (1.25 if _mods.has("thick_shells") else 1.0) * (Promotion.DAILY_HP if daily else 1.0) * (BossRush.RUSH_HP * (1.0 + BossRush.RUSH_STEP * wave_index) if boss_rush else 1.0) * (Events.EVENT_HP if event_run else 1.0) * (Runs.ELITE_HP if run_mode and _run_kind() == "elite" else 1.0) * (Runs.step_hp(_run) if run_mode else 1.0) * _no_turret_hp() * _tough() * ((1.0 + HORDE_HP_PER_WAVE * wave_index) if horde else 1.0) * (Events.ANOMALY_HP if _kit_on else 1.0)
+	return StageData.hp_mult(stage, false) * (StageData.elite_mult(wave_index) if elite else 1.0) * (Promotion.hp_mult(promo) if promo >= 0 else 1.0) * (Promotion.etrial_hp(int(etrial.step)) if not etrial.is_empty() else 1.0) * (1.25 if _mods.has("thick_shells") else 1.0) * (Promotion.DAILY_HP if daily else 1.0) * (BossRush.hp(wave_index) if boss_rush else 1.0) * (Events.EVENT_HP if event_run else 1.0) * (Runs.ELITE_HP if run_mode and _run_kind() == "elite" else 1.0) * (Runs.step_hp(_run) if run_mode else 1.0) * _no_turret_hp() * _tough() * ((1.0 + HORDE_HP_PER_WAVE * wave_index) if horde else 1.0) * (Events.ANOMALY_HP if _kit_on else 1.0)
 
 # HORDE (Rudy's Modes card, dev172): endless waves built from your best Standard stage's wave
 # list, cycling through it with more bugs each lap and bug health up HORDE_HP_PER_WAVE a wave; a
@@ -8886,6 +8910,8 @@ func _boss_move(e: Dictionary, def: Dictionary, delta: float, live: Array) -> vo
 			e.arrived = true   # settled on screen: only now can she be hurt (Rudy, dev163)
 			Sfx.play("boss")   # (it used to play again on every frame she hovered)
 		var want_x: float = FIELD_W * 0.5 + sin(e.t * (0.8 if enraged else 0.5)) * (FIELD_W * 0.28)
+		if e.has("side"):   # one of a Boss Rush pair: it keeps to its own half of the sky
+			want_x = FIELD_W * (0.5 + 0.24 * float(e.side)) + sin(e.t * (0.8 if enraged else 0.5) + float(e.side)) * (FIELD_W * 0.13)
 		if enraged and absf(soldier_pos.x - e.pos.x) < 60.0:
 			want_x += 120.0 * (1.0 if e.pos.x < FIELD_W * 0.5 else -1.0)
 		e.pos.x = lerpf(e.pos.x, want_x, delta * (1.5 if enraged else 0.9))
@@ -9847,3 +9873,12 @@ func _dbg_fx2b(set_id: String = "scavenger") -> void:
 			_fx_add(names[i], Vector2(80.0 + 160.0 * (i % 3), 420.0 + 130.0 * (i / 3)) + Vector2(80.0 if i >= 3 else 0.0, 0.0), STRIKE_R * 2.1, 40.0, 0.0, 1.35, Color.WHITE)
 	if not _bcards.has("coolant_vent"):
 		_bcards.append("coolant_vent")
+
+# captures: jump a Boss Rush to round k (12+ = a pair)
+func _dbg_rush(k) -> void:
+	wave_index = int(k)
+	while waves.size() <= wave_index:
+		waves.append(BossRush.wave(waves.size()))
+	enemies.clear()
+	wave_queue.clear()
+	_start_wave()

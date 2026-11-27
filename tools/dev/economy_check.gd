@@ -380,9 +380,9 @@ func _section_crystals() -> void:
 		c += int(Bounties.reward(s).crystals)
 	once["stage bounties (55 of them)"] = c
 	c = 0
-	for n in range(2, BossRush.MAX_BOSSES + 1):
-		c += 15 * n
-	once["Boss Rush, first win of each length"] = c
+	for n in range(BossRush.MILE, 25, BossRush.MILE):   # the endless ladder: its milestones through two laps
+		c += int(BossRush.mile_reward(n).crystals)
+	once["Boss Rush, milestones through 24 rounds"] = c
 	once["element trials, last step x %d elements" % Heroes.ELEMENTS.size()] = Promotion.ETRIAL_CRYSTALS_LAST * Heroes.ELEMENTS.size()
 	c = 0
 	for code in STORE.CODES:
