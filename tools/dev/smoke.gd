@@ -60,6 +60,7 @@ func _initialize() -> void:
 	_check_boss_trophy()
 	_check_works()
 	_check_route()
+	_check_board()
 	_check_hints()
 	_check_hero_fight()
 	_check_weapon_classes()
@@ -2039,6 +2040,7 @@ func _check_route() -> void:
 	_expect(Runs.ensure_map(old) and Array(old.path).size() == 4 and not Runs.links(old).is_empty() and Runs.rows(old)[3].size() > int(old.at), "an old run without a map gets one, the hero on the row his step says")
 	# a run begun before the lanes: its map (two or three platforms a row, no lane marks) still walks
 	var pre := Runs.new_run(0, 31)
+	pre.erase("board")
 	pre["map"] = [[{"k": "start", "to": [0, 1]}], [{"k": "fight", "to": [0]}, {"k": "elite", "to": [0, 1]}], [{"k": "rest", "to": [0]}, {"k": "fight", "to": [0]}]]
 	for r in range(3, Runs.STEPS):
 		pre["map"].append([{"k": "fight", "to": [0]}])
@@ -2063,3 +2065,147 @@ func _check_route() -> void:
 		_expect(Runs.wins(s, 0, rt) == 1 and Runs.routes_open(s, 0) == mini(rt + 2, Runs.ROUTES), "winning route %d opens the next" % rt)
 		_expect(Runs.planets_open(s) == 2, "Route I opened planet 2; the other routes change nothing there")
 	_expect(is_equal_approx(Runs.step_hp(Runs.new_run(0, 1, 0)), Runs.RUN_HP), "Route I is the Expedition's old difficulty at its first stop")
+
+# THE BOARD (stepping stones and debris, 2026-11-27): the rules of one map's board, read from the raw
+# data (not through Runs.hops): "" = fine
+func _board_bad(m: Array, b: Array, seed_n: int, route: int) -> String:
+	if b.size() != Runs.STEPS:
+		return "the board has %d gaps" % b.size()
+	if str(b) != str(Runs.build_board(m, seed_n, route)):
+		return "not the same board twice"
+	var deads := 0
+	for r in b.size():
+		var g: Dictionary = b[r]
+		var n := 0
+		for k in Runs.SLOTS:
+			if int(g.s[k]) == 0:
+				if not Array(g.i[k]).is_empty() or not Array(g.o[k]).is_empty():
+					return "gap %d: a missing stone has ways" % r
+				continue
+			n += 1
+			if Array(g.i[k]).is_empty():
+				return "gap %d stone %d: no stop can hop onto it" % [r, k]
+			for c in Array(g.i[k]) + Array(g.o[k]):
+				if int(c) != k - 1 and int(c) != k:
+					return "gap %d stone %d: a way to a stop that is not beside it" % [r, k]
+			var side: bool = (k > 0 and int(g.x[k - 1]) == 1) or (k < Runs.SLOTS - 1 and int(g.x[k]) == 1)
+			if Array(g.o[k]).is_empty() and not side:
+				deads += 1
+		for k in Runs.SLOTS - 1:
+			if int(g.x[k]) == 1 and (int(g.s[k]) == 0 or int(g.s[k + 1]) == 0):
+				return "gap %d: a sideways hop to a missing stone" % r
+		if n < 2 or n > Runs.SLOTS:
+			return "gap %d has %d stones" % [r, n]
+		# what each stop reaches through this gap is exactly its links on the map: so a lane change exists
+		# only where the map has one, danger and safe are never joined, and the Healing station is not one
+		# gap away from the danger lane
+		for i in m[r].size():
+			var c: int = 1 if m[r].size() == 1 else i
+			var seen := {}
+			var todo: Array = []
+			for k in [c, c + 1]:
+				if int(g.s[k]) == 1 and Array(g.i[k]).has(c):
+					todo.append(k)
+			var got := {}
+			while not todo.is_empty():
+				var s: int = todo.pop_back()
+				if seen.has(s):
+					continue
+				seen[s] = true
+				for a in g.o[s]:
+					got[0 if m[r + 1].size() == 1 else int(a)] = true
+				for nb in [s - 1, s + 1]:
+					if nb >= 0 and nb < Runs.SLOTS and int(g.s[nb]) == 1 and int(g.x[mini(s, nb)]) == 1:
+						todo.append(nb)
+			var reach: Array = got.keys()
+			reach.sort()
+			var want: Array = []
+			for j in m[r][i].to:
+				want.append(int(j))
+			want.sort()
+			if reach != want:
+				return "gap %d: stop %d reaches %s through the stones, the map says %s" % [r, i, str(reach), str(want)]
+	if deads < Runs.DEAD_MIN or deads > Runs.DEAD_MAX:
+		return "%d dead ends" % deads
+	return ""
+
+func _check_board() -> void:
+	var dead_seen := 0
+	for route in Runs.ROUTES:
+		for sd in range(1, 201):
+			var seed_n: int = sd * 7919 + 13
+			var run := Runs.new_run(0, seed_n, route)
+			var bad := _board_bad(run.map, run.board, seed_n, route)
+			# every lane walks from the pad to the boss, hop by hop, without a retreat
+			for lane in ["d", "m", "s"]:
+				if bad != "":
+					break
+				var w: Dictionary = JSON.parse_string(JSON.stringify(run))   # as the save hands it back
+				var col := Runs.lane_col(w, lane)
+				while int(w.step) < Runs.STEPS and bad == "":
+					var to: int = col if int(w.step) + 1 < Runs.STEPS else 0
+					if not Runs.links(w).has(to):
+						bad = "lane %s: no way straight on from row %d" % [lane, int(w.step)]
+						break
+					var way := Runs.route_to(w, to)
+					if way.is_empty():
+						bad = "lane %s: no stones lead on from row %d" % [lane, int(w.step)]
+						break
+					for k in way:
+						if Runs.is_dead_end(w, int(w.step), int(k)) or not Runs.hop(w, int(k)):
+							bad = "lane %s row %d: the hop onto stone %d was refused" % [lane, int(w.step), int(k)]
+					if bad == "" and (not Runs.hops(w).stops.has(to) or Runs.go(w, to) == ""):
+						bad = "lane %s row %d: the stop is not beside the last stone" % [lane, int(w.step)]
+					Runs._advance(w)
+				if bad == "" and (Runs.retreats_left(w) != Runs.RETREATS or Array(w.stones).size() != Runs.STEPS):
+					bad = "lane %s: the walk used a retreat or lost its trail" % lane
+			# every dead end: he can hop onto it, nothing leads on, ONE retreat frees him and another way is open
+			for r in Runs.STEPS:
+				for k in Runs.SLOTS:
+					if bad != "" or not Runs.is_dead_end(run, r, k):
+						continue
+					dead_seen += 1
+					var t: Dictionary = run.duplicate(true)
+					t["step"] = r
+					t["at"] = 0 if t.map[r].size() == 1 else int(t.board[r].i[k][0])
+					var before: Dictionary = Runs.hops(t)
+					if not Runs.hop(t, k) or not Runs.hops(t).stones.is_empty() or not Runs.hops(t).stops.is_empty() or not Runs.links(t).is_empty():
+						bad = "gap %d stone %d: not a dead end he can hop onto" % [r, k]
+					elif not Runs.retreat(t) or Runs.on_stone(t) != -1 or Runs.retreats_left(t) != Runs.RETREATS - 1 or str(Runs.hops(t)) != str(before) or before.stones.size() < 2:
+						bad = "gap %d stone %d: one retreat does not free him" % [r, k]
+					t["retreats"] = 0
+					if bad == "" and Runs.hops(t).stones.has(k):
+						bad = "gap %d stone %d: a dead end is offered with no retreat left" % [r, k]
+			if bad != "":
+				_expect(false, "the Star Route board, route %d seed %d: %s" % [route, seed_n, bad])
+				return
+	_expect(dead_seen >= 600, "every map has a dead end (%d on 600 maps)" % dead_seen)
+	# hop by hop
+	var run := Runs.new_run(0, 4242)
+	var h0: Dictionary = Runs.hops(run)
+	_expect(Runs.has_board(run) and Runs.on_stone(run) == -1 and h0.stops.is_empty() and not h0.stones.is_empty(), "from a stop he can hop only onto stepping stones")
+	_expect(not Runs.can_retreat(run) and not Runs.retreat(run), "there is no retreat from a stop")
+	var far := -1
+	for k in Runs.SLOTS:
+		if not h0.stones.has(k):
+			far = k
+	_expect(far < 0 or not Runs.hop(run, far), "a stone that is not beside him, missing, or behind debris cannot be hopped onto")
+	var k0: int = h0.stones[0]
+	_expect(Runs.hop(run, k0) and Runs.on_stone(run) == k0 and int(run.step) == 0 and int(run.get("cleared", 0)) == 0, "a stone costs nothing and triggers nothing")
+	var h1: Dictionary = Runs.hops(run)
+	_expect(not h1.stops.is_empty() and Runs.nodes(run, 0).size() == Runs.links(run).size() and not Runs.links(run).is_empty(), "from a stone: the stops beside it; nodes() answers with the stops it leads to")
+	var saved: Dictionary = JSON.parse_string(JSON.stringify(run))
+	_expect(Runs.on_stone(saved) == k0 and str(Runs.hops(saved)) == str(h1) and Runs.links(saved) == Runs.links(run), "where he stands on the board survives the save")
+	_expect(Runs.can_retreat(run) and Runs.retreat_to(run) == -1 and Runs.retreat(run) and Runs.on_stone(run) == -1 and Runs.retreats_left(run) == Runs.RETREATS - 1 and str(Runs.hops(run)) == str(h0), "a retreat steps him back one hop and is spent")
+	Runs.hop(run, k0)
+	Runs.retreat(run)
+	Runs.hop(run, k0)
+	_expect(Runs.retreats_left(run) == 0 and not Runs.can_retreat(run) and not Runs.retreat(run), "two retreats a run, then none")
+	var to_i: int = Runs.hops(run).stops[0]
+	var kind := Runs.go(run, to_i)
+	_expect(kind != "" and Runs.hops(run).stones.is_empty() and Runs.hops(run).stops.is_empty() and not Runs.can_retreat(run), "landed on a stop: no hop and no retreat until it is done")
+	Runs.fight_done(run, true, 1.0, 1.0, 1.0, {})
+	_expect(int(run.step) == 1 and int(run.at) == to_i and Runs.on_stone(run) == -1 and not run.has("trail") and Array(run.stones) == [[k0]], "the stop done: he stands on it, the stones he walked are his trail")
+	var old := Runs.new_run(0, 31)
+	old.erase("board")
+	_expect(Runs.ensure_map(old) and Runs.has_board(old) and str(old.board) == str(Runs.new_run(0, 31).board), "a laned run saved before the board gets its board")

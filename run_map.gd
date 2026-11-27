@@ -4,10 +4,14 @@ extends Control
 # within a game"). Three states, each built when you arrive at it:
 #   no run     - pick a planet and one of its three routes, START (one stage's worth of power, once)
 #   a run      - what he carries on top (health, shield, hull as thin bars, the cards and field works),
-#                under it the MAP: platforms floating over the planet's sky, joined by dotted lanes.
-#                The hero on duty stands on his platform. Tap a platform a lane leads to: he flies
-#                there, lands, and the stop opens (a fight starts; a station slides a sheet up).
-#                Tap any other platform: a small line says what it is.
+#                under it the MAP: THREE LANES of platforms floating over the planet's sky (a faint
+#                column of light marks the danger lane and the safe lane). NO LINES between them: it
+#                is a BOARD (2026-11-27) of small stepping stones with debris in the gaps that cannot
+#                be hopped. The hero on duty stands on his platform. Tap a glowing stone: he hops
+#                there; tap a glowing stop beside his stone: he lands and it opens (a fight starts; a
+#                station slides a sheet up; after a won elite the ELITE PRIZE sheet). Two RETREATS a
+#                run (the pips at the top, or tap where he came from). Tap anything else: a small
+#                line says what it is. (A run saved before the board keeps its dotted lanes.)
 #   run over   - how far he got, the reward, COLLECT
 # Motion rule: entrances play when you arrive; a tap changes only what changed (the map redraws from
 # the run, the bars glide, the sheet slides): the page is never rebuilt inside a run.
@@ -306,6 +310,22 @@ func _build_run() -> void:
 	var sp := Control.new()
 	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(sp)
+	_boarded = Runs.has_board(run)
+	if _boarded:   # THE RETREATS: a back arrow and a pip for each one left; a tap steps him back one hop
+		_pips = Button.new()
+		_pips.flat = true
+		_pips.custom_minimum_size = Vector2(62, 32)
+		_pips.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		_pips.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+		_pips.draw.connect(_draw_pips)
+		_pips.pressed.connect(func():
+			if _busy:
+				return
+			if Runs.can_retreat(run):
+				_retreat()
+			else:
+				_say_text(null, "Retreats  %d / %d" % [Runs.retreats_left(run), Runs.RETREATS], UIKit.CYAN, "Step back one hop from a stepping stone"))
+		top.add_child(_pips)
 	_stop_label = UIKit.title("", 15, UIKit.SOFT)
 	_stop_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	top.add_child(_stop_label)
@@ -436,6 +456,13 @@ func _stand() -> Array:
 		return [step + 1, int(run.to)]
 	return [step, clampi(int(run.get("at", 0)), 0, maxi(Runs.rows(run)[mini(step, Runs.STEPS)].size() - 1, 0))]
 
+# where he is on the map: on his stop, or on the stepping stone he hopped to
+func _home_pos() -> Vector2:
+	var st := _stand()
+	if _boarded and Runs.on_stone(run) >= 0 and int(st[0]) == int(run.get("step", 0)):
+		return _spos(int(run.get("step", 0)), Runs.on_stone(run)) + Vector2(0, -STONE_UP)
+	return _ppos(int(st[0]), int(st[1])) + Vector2(0, -HERO_UP)
+
 func _place_hero(arrive: bool) -> void:
 	if _map == null or not is_instance_valid(_map):
 		return
@@ -443,7 +470,7 @@ func _place_hero(arrive: bool) -> void:
 	if _map == null or not is_instance_valid(_map):
 		return
 	var st := _stand()
-	_hero_pos = _ppos(int(st[0]), int(st[1])) + Vector2(0, -HERO_UP)
+	_hero_pos = _home_pos()
 	_scroll.scroll_vertical = _scroll_for(_hero_pos.y)
 	if arrive:   # the entrance: he settles onto his platform; back from a won fight its tick pops
 		_squash()
@@ -483,7 +510,7 @@ func _ppos(r: int, i: int) -> Vector2:
 	if n == 2:
 		fx = 0.31 if i == 0 else 0.69
 	elif n >= 3:
-		fx = 0.17 + 0.33 * i
+		fx = (0.2 + 0.3 * i) if _boarded else (0.17 + 0.33 * i)   # the board keeps room at the sides for the outer stones
 	if n > 1:   # a little out of line, the same every time
 		var hsh: int = absi(hash(int(run.get("seed", 1)) * 31 + r * 131 + i * 17))
 		jx = float(hsh % 23) - 11.0
@@ -492,6 +519,12 @@ func _ppos(r: int, i: int) -> Vector2:
 			jx *= 0.3
 			jy *= 0.55
 	return Vector2(w * fx + jx, _map_h() - MAP_BOT - r * ROW_H + jy)
+
+# stepping stone k of the gap after row r: half a row up, half a lane to the left of column k
+func _spos(r: int, k: int) -> Vector2:
+	var w := maxf(_map.size.x if _map != null else size.x, 320.0)
+	var hsh: int = absi(hash(int(run.get("seed", 1)) * 57 + r * 211 + k * 29))
+	return Vector2(w * (0.5 + (k - 1.5) * 0.3) + float(hsh % 7) - 3.0, _map_h() - MAP_BOT - (r + 0.5) * ROW_H + float((hsh / 7) % 9) - 4.0)
 
 func _prad(r: int) -> float:
 	return R_START if r == 0 else (R_BOSS if r >= Runs.STEPS else R_PLAT)
@@ -560,8 +593,12 @@ func _draw_map() -> void:
 	Backdrop.soft_glow(_map, _ppos(Runs.STEPS, 0), 150.0, Color(1.0, 0.3, 0.3, 0.1 + 0.03 * sin(_t * 1.7)))
 	_draw_lanes()
 	var open: Array = Runs.links(run) if here_r == step and not _busy and bool(run.get("alive", true)) else []
-	# the lanes
-	for r in range(m.size() - 1):
+	if _boarded:   # THE BOARD: no lanes drawn; the stops he may hop to now are the ones beside his stone
+		var hp: Dictionary = Runs.hops(run) if not _busy else {"stones": [], "stops": []}
+		open = hp.stops
+		_draw_board(step, hp.stones)
+	# the lanes (a run from before the board)
+	for r in range(m.size() - 1 if not _boarded else 0):
 		for i in m[r].size():
 			for j in m[r][i].get("to", []):
 				var a := _ppos(r, i)
@@ -601,7 +638,7 @@ func _draw_lanes() -> void:
 		if c < 0:
 			continue
 		var col: Color = LANE_COL[ln]
-		var x := _map.size.x * (0.17 + 0.33 * c)
+		var x := _map.size.x * ((0.2 + 0.3 * c) if _boarded else (0.17 + 0.33 * c))
 		var y_top := _ppos(Runs.STEPS - 1, c).y - 46.0
 		var y_bot := _ppos(1, c).y + 50.0
 		var hw := 43.0
@@ -616,6 +653,183 @@ func _draw_lanes() -> void:
 			_map.draw_circle(Vector2(x, y_bot), 13.0, Color(0.03, 0.05, 0.1, 0.95))
 			_map.draw_arc(Vector2(x, y_bot), 13.0, 0.0, TAU, 32, Color(col, 0.6), 1.2, true)
 			_map.draw_texture_rect(ic, Rect2(x - 10.0, y_bot - 10.0, 20.0, 20.0), false, Color(1, 1, 1, 0.95))
+
+# ------------------------------------------------------------------ THE BOARD (Runs.board, 2026-11-27)
+# No lines between platforms: the route is an AREA. Between two rows of stops lie small empty STEPPING
+# STONES; DEBRIS drifts in every gap between neighbours that cannot be hopped. What he can hop to now
+# breathes with a soft ring; where he has been is a faint cyan trail. Stones and debris are code-drawn
+# STAND-INS (the stone = Luna's platform small and dim) until she paints them.
+const STONE_R := 15.0
+const STONE_UP := 12.0
+const HOP_T := 0.35
+var _boarded := false          # this run has a board (a run from before it flies along dotted lanes)
+var _pips: Button
+
+func _draw_board(step: int, can: Array) -> void:
+	var m := Runs.rows(run)
+	var path: Array = run.get("path", [0])
+	var walked: Array = run.get("stones", []) if run.get("stones") is Array else []
+	# where he has been: a faint cyan trail, stop to stones to stop
+	var pts := PackedVector2Array()
+	for r in range(mini(step + 1, path.size())):
+		pts.append(_ppos(r, int(path[r])))
+		var here: Array = walked[r] if r < walked.size() and walked[r] is Array else []
+		if r == step:
+			here = []
+			for s in (run.get("trail", []) if run.get("trail") is Array else []):
+				if int(s) >= 0:
+					here.append(int(s))
+			if Runs.on_stone(run) >= 0:
+				here.append(Runs.on_stone(run))
+		for s in here:
+			pts.append(_spos(r, int(s)))
+	if pts.size() >= 2:
+		_map.draw_polyline(pts, Color(0.31, 0.88, 1.0, 0.22), 5.0, true)
+		_map.draw_polyline(pts, Color(0.6, 0.95, 1.0, 0.4), 1.5, true)
+	var back := Runs.retreat_to(run) if not _busy else -2
+	for r in Runs.STEPS:
+		var g: Dictionary = Runs.gap(run, r)
+		var al := 0.3 if r < step else 1.0
+		# the debris: every gap between two neighbours that is not open
+		for k in Runs.SLOTS:
+			if int(g.s[k]) == 0:
+				continue
+			var sp := _spos(r, k)
+			for c in [k - 1, k]:
+				if c < 0 or c >= Runs.LANES:
+					continue
+				if (m[r].size() > 1 or c == 1) and not Runs._has(g.i[k], c):
+					_draw_debris(sp.lerp(_ppos(r, 0 if m[r].size() == 1 else c), 0.5), r * 97 + k * 13 + c, al)
+				if (m[r + 1].size() > 1 or c == 1) and not Runs._has(g.o[k], c):
+					_draw_debris(sp.lerp(_ppos(r + 1, 0 if m[r + 1].size() == 1 else c), 0.5), r * 89 + k * 17 + c + 40, al)
+			if k < Runs.SLOTS - 1 and int(g.s[k + 1]) == 1 and int(g.x[k]) == 0:
+				_draw_debris(sp.lerp(_spos(r, k + 1), 0.5), r * 83 + k * 19 + 80, al)
+		for k in Runs.SLOTS:
+			if int(g.s[k]) == 0:
+				continue
+			var state := "far"
+			if r < step:
+				state = "gone"
+			elif r == step and Runs.on_stone(run) == k:
+				state = "here"
+			elif r == step and can.has(k):
+				state = "open"
+			_draw_stone(_spos(r, k), state)
+	# the way back a retreat would take: a small amber ring with a back arrow
+	if back >= -1:
+		var bp := _spos(step, back) if back >= 0 else _ppos(step, clampi(int(run.get("at", 0)), 0, m[step].size() - 1))
+		var br := STONE_R + 7.0 if back >= 0 else _prad(step) + 8.0
+		var amber := Color(1.0, 0.72, 0.3, 0.55 + 0.25 * sin(_t * 3.0))
+		for q in 8:
+			_map.draw_arc(bp, br, q * TAU / 8.0 + _t * 0.5, q * TAU / 8.0 + _t * 0.5 + 0.45, 6, amber, 1.8, true)
+
+func _draw_stone(p: Vector2, state: String) -> void:
+	var al := 0.24 if state == "gone" else (1.0 if state == "open" or state == "here" else 0.8)
+	var breathe := 0.5 + 0.5 * sin(_t * 3.4 + p.x * 0.02)
+	if state == "open":
+		Backdrop.soft_glow(_map, p, STONE_R * 2.4, Color(0.75, 0.93, 1.0, 0.14 + 0.12 * breathe))
+		_map.draw_arc(p, STONE_R + 5.0 + 2.0 * breathe, 0.0, TAU, 36, Color(0.8, 0.95, 1.0, 0.8 - 0.4 * breathe), 1.6, true)
+	var plat: Texture2D = _tex.get("r_platform")
+	if plat != null:
+		var pw := R_PLAT * 2.9 * 0.55
+		var ph: float = pw * float(plat.get_height()) / float(plat.get_width())
+		var lift := 1.25 if state == "open" or state == "here" else 0.95
+		_map.draw_texture_rect(plat, Rect2(p.x - pw * 0.5, p.y - ph * PLAT_TOP_Y, pw, ph), false, Color(lift, lift, lift * 1.06, al))
+		_map.draw_set_transform(p, 0.0, Vector2(1.0, PLAT_SQUASH))
+		_map.draw_arc(Vector2.ZERO, pw * 0.485, 0.0, TAU, 40, Color(0.7, 0.8, 0.95, (0.6 if state == "open" or state == "here" else 0.3) * al), 1.6, true)
+		_map.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	else:
+		_map.draw_circle(p + Vector2(0, 3.0), STONE_R, Color(0.03, 0.05, 0.09, al))
+		_map.draw_circle(p, STONE_R, Color(0.1, 0.14, 0.22, al))
+		_map.draw_arc(p, STONE_R - 1.0, 0.0, TAU, 32, Color(0.7, 0.8, 0.95, 0.55 * al), 1.6, true)
+
+# DEBRIS, a stand-in: three dark irregular chunks with a faint rim, slowly turning: "you cannot pass here"
+func _draw_debris(p: Vector2, sd: int, al: float) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(run.get("seed", 1)) * 131 + sd * 7919
+	for n in 3:
+		var rad := (11.5 if n == 0 else 6.0) + rng.randf() * 2.5
+		var off := Vector2.ZERO if n == 0 else Vector2(rng.randf_range(-11.0, 11.0), rng.randf_range(-8.0, 8.0))
+		var spin := rng.randf_range(0.12, 0.3) * (1.0 if rng.randf() < 0.5 else -1.0)
+		var c := p + off + Vector2(sin(_t * 0.5 + sd + n), cos(_t * 0.4 + sd * 0.7 + n)) * 1.5
+		var poly := PackedVector2Array()
+		var nv := 6 + rng.randi() % 2
+		for v in nv:
+			var a := TAU * v / nv + _t * spin
+			poly.append(c + Vector2(cos(a), sin(a) * 0.82) * rad * rng.randf_range(0.62, 1.0))
+		_map.draw_colored_polygon(poly, Color(0.2, 0.165, 0.16, 0.97 * al))
+		poly.append(poly[0])
+		_map.draw_polyline(poly, Color(0.86, 0.66, 0.56, 0.8 * al), 1.3, true)
+		_map.draw_line(poly[0], poly[2], Color(0.05, 0.04, 0.05, 0.55 * al), 1.2, true)
+
+func _draw_pips() -> void:
+	var left := Runs.retreats_left(run)
+	var on := Runs.can_retreat(run)
+	var col := Color(1.0, 0.72, 0.3) if on else UIKit.CYAN
+	var c := Vector2(13.0, 16.0)
+	_pips.draw_arc(c, 6.5, -PI * 0.2, PI * 1.25, 14, col, 1.8, true)   # a back arrow
+	var tip := c + Vector2(cos(PI * 1.25), sin(PI * 1.25)) * 6.5
+	_pips.draw_colored_polygon(PackedVector2Array([tip + Vector2(-4.5, 1.0), tip + Vector2(2.5, -3.5), tip + Vector2(2.0, 4.0)]), col)
+	for n in Runs.RETREATS:
+		var pc := Vector2(31.0 + n * 14.0, 16.0)
+		if n < left:
+			_pips.draw_circle(pc, 4.5, col)
+		else:
+			_pips.draw_arc(pc, 4.0, 0.0, TAU, 20, Color(1, 1, 1, 0.3), 1.3, true)
+
+# one hop onto a stone (or back, a retreat): he flies it, the save has it when he lands
+func _hop(k: int, is_retreat: bool = false) -> void:
+	_busy = true
+	_flying = true
+	if _info != null:
+		_info.visible = false
+	var step := int(run.get("step", 0))
+	var from := _hero_pos
+	var to := (_spos(step, k) + Vector2(0, -STONE_UP)) if k >= 0 else (_ppos(step, clampi(int(run.get("at", 0)), 0, Runs.rows(run)[step].size() - 1)) + Vector2(0, -HERO_UP))
+	Sfx.play("tap")
+	var tw := create_tween().set_parallel(true)
+	tw.tween_method(_fly_step.bind(from, to), 0.0, 1.0, HOP_T)
+	tw.tween_property(_scroll, "scroll_vertical", _scroll_for(to.y), HOP_T + 0.1).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	tw.chain().tween_callback(func():
+		_flying = false
+		_hero_pos = to
+		_squash()
+		_write_hop(k, is_retreat)
+		_busy = false)
+
+func _write_hop(k: int, is_retreat: bool) -> bool:
+	d = Progress.read()
+	var r := Runs.active(d)
+	if r.is_empty() or Runs.over(r):
+		return false
+	var ok := Runs.retreat(r) if is_retreat else Runs.hop(r, k)
+	if ok:
+		d["run"] = r
+		Progress.write(d)
+		run = r
+	if _pips != null and is_instance_valid(_pips):
+		_pips.queue_redraw()
+	return ok
+
+func _retreat() -> void:
+	var back := Runs.retreat_to(run)
+	if back >= -1:
+		_hop(back, true)
+
+func _tap_stone(r: int, k: int) -> void:
+	if _busy:
+		return
+	var step := int(run.get("step", 0))
+	if r == step and Runs.hops(run).stones.has(k):
+		_hop(k)
+	elif r == step and Runs.retreat_to(run) == k:
+		_retreat()
+	elif r == step and Runs.on_stone(run) == k:
+		_say_text(null, "Stepping stone", Color(0.8, 0.9, 1.0), "You are here")
+	elif r == step and Runs.on_stone(run) < 0 and Runs.is_dead_end(run, r, k) and Runs.retreats_left(run) <= 0:
+		_say_text(null, "Dead end", Color(1.0, 0.72, 0.3), "No retreat left to come back from it")
+	else:
+		_say_text(null, "Stepping stone", Color(0.8, 0.9, 1.0), "Behind you" if r < step else ("Debris blocks the way" if r == step else "An empty platform on the way"))
 
 func _draw_lane(a: Vector2, b: Vector2, ra: float, rb: float, state: String) -> void:
 	var dist := a.distance_to(b)
@@ -794,17 +1008,34 @@ func _on_map_input(ev: InputEvent) -> void:
 	var m := Runs.rows(run)
 	for r in m.size():
 		for i in m[r].size():
-			if ev.position.distance_to(_ppos(r, i)) < _prad(r) + 13.0:
+			if ev.position.distance_to(_ppos(r, i)) < _prad(r) + (6.0 if _boarded else 13.0):
 				if _t - _press_t > 0.35:   # a HOLD only asks what it is, on any platform
 					_say(r, i)
 				else:
 					_tap(r, i)
 				return
+	if _boarded:
+		for r in Runs.STEPS:
+			for k in Runs.SLOTS:
+				if int(Runs.gap(run, r).s[k]) == 1 and ev.position.distance_to(_spos(r, k)) < STONE_R + 13.0:
+					_tap_stone(r, k)
+					return
 
 func _tap(r: int, i: int) -> void:
 	if _busy:
 		return
-	if r == int(run.get("step", 0)) + 1 and Runs.can_go(run, i) and _stand()[0] == int(run.get("step", 0)):
+	var step := int(run.get("step", 0))
+	if _boarded:   # the board: one hop at a time, onto a stop only from a stone beside it
+		if r == step + 1 and Runs.hops(run).stops.has(i):
+			_fly(i)
+		elif r == step and Runs.retreat_to(run) == -1 and i == int(run.get("at", 0)):
+			_retreat()
+		elif r == step + 1 and Runs.on_stone(run) < 0 and not run.has("to") and not Runs.prize_due(run):
+			_say_text(UIKit.ic(String(Runs.KINDS[Runs.kind_at(run, r, i)].icon)), String(Runs.KINDS[Runs.kind_at(run, r, i)].name), Runs.KINDS[Runs.kind_at(run, r, i)].col, "Hop to a stepping stone first")
+		else:
+			_say(r, i)
+		return
+	if r == step + 1 and Runs.can_go(run, i) and _stand()[0] == step:
 		_fly(i)
 	else:
 		_say(r, i)
@@ -815,16 +1046,22 @@ func _say(r: int, i: int) -> void:
 	if not Runs.KINDS.has(kind):
 		return
 	var def: Dictionary = Runs.KINDS[kind]
-	for c in _info_box.get_children():
-		_info_box.remove_child(c)
-		c.queue_free()
 	var st := _stand()
 	var line := String(def.text)
-	if r == int(st[0]) and i == int(st[1]):
+	if r == int(st[0]) and i == int(st[1]) and not (_boarded and Runs.on_stone(run) >= 0):
 		line = "You are here"
 	elif r <= int(run.get("step", 0)):
 		line = "Behind you"
-	_info_box.add_child(UIKit.iconed(UIKit.ic(String(def.icon)), String(def.name), 14, def.col, 22.0))
+	_say_text(UIKit.ic(String(def.icon)), String(def.name), def.col, line)
+
+func _say_text(icon: Texture2D, title: String, col: Color, line: String) -> void:
+	for c in _info_box.get_children():
+		_info_box.remove_child(c)
+		c.queue_free()
+	if icon != null:
+		_info_box.add_child(UIKit.iconed(icon, title, 14, col, 22.0))
+	else:
+		_info_box.add_child(UIKit.title(title, 14, col))
 	_info_box.add_child(UIKit.label(line, 12, UIKit.SOFT))
 	_info.visible = true
 	_info.reset_size()
@@ -849,8 +1086,9 @@ func _fly(i: int) -> void:
 	var to := _ppos(int(run.get("step", 0)) + 1, i) + Vector2(0, -HERO_UP)
 	Sfx.play("tap")
 	var tw := create_tween().set_parallel(true)
-	tw.tween_method(_fly_step.bind(from, to), 0.0, 1.0, FLY_T)
-	tw.tween_property(_scroll, "scroll_vertical", _scroll_for(to.y), FLY_T + 0.1).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	var ft := HOP_T if _boarded else FLY_T   # a hop from a stone is short and quick
+	tw.tween_method(_fly_step.bind(from, to), 0.0, 1.0, ft)
+	tw.tween_property(_scroll, "scroll_vertical", _scroll_for(to.y), ft + 0.1).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	tw.chain().tween_callback(func(): _land(i, to))
 
 func _land(i: int, to: Vector2) -> void:
@@ -905,6 +1143,9 @@ func _take(kind: String) -> void:
 	var i := Runs.link_of_kind(run, kind)
 	if i < 0:
 		return
+	for k in Runs.route_to(run, i):   # the board: hop by hop over the stones that lead there (each written as a tap writes it)
+		if not _write_hop(int(k), false):
+			return
 	if _map != null:
 		_hero_pos = _ppos(int(run.get("step", 0)) + 1, i) + Vector2(0, -HERO_UP)
 	_open_stop(_commit(i))
@@ -1263,6 +1504,12 @@ func _dbg_sheet(kind) -> void:   # a station sheet as it would open (nothing is 
 		"supply": _cache_sheet()
 		"works": _works_sheet()
 		"card": _card_sheet()
+
+func _dbg_hop(k) -> void:   # tap stepping stone k of the gap he is in
+	_tap_stone(int(run.get("step", 0)), int(k))
+
+func _dbg_retreat() -> void:
+	_retreat()
 
 func _dbg_prize() -> void:   # the prize sheet as it opens after a won elite (the save must hold run.prize)
 	_prize_sheet()

@@ -307,11 +307,287 @@ static func lane_col(run: Dictionary, lane: String) -> int:
 			return i
 	return -1
 
+# ------------------------------------------------------------------ THE BOARD: stepping stones and debris
+# (2026-11-27, Rudy: "I don't like the lines in between the platforms. I want to build it like it's
+# an area ... obstacles: debris that's blocking this or blocking that, and you have to maze through
+# it ... empty platforms that you have to travel to in order to get to a certain one ... once you go
+# forward, you can't go back, [except] an amount of times that you retrace your steps".)
+# Between each row of stops and the next lies a GAP with a half-row of small empty STONES, staggered
+# between the lanes like bricks: SLOTS places, slot k half a lane to the left of column k (so a stop in
+# column c touches stones c and c + 1, and stone k touches the stops of columns k - 1 and k ahead of
+# it). The hero moves ONE HOP at a time: stop -> a stone diagonally ahead, stone -> the stone beside
+# it, stone -> a stop diagonally ahead. A stone costs nothing and triggers nothing.
+# run.board = one gap after each row 0 .. STEPS - 1:
+#   {"s": [1/0 x SLOTS]  the stone is there,
+#    "i": [[columns] x SLOTS]  the stops BELOW that may hop onto the stone (every other touching gap: DEBRIS),
+#    "o": [[columns] x SLOTS]  the stops AHEAD the stone may hop to,
+#    "x": [1/0 x SLOTS - 1]    stone k and stone k + 1 may hop to each other}
+# The board is the map made solid: the stops a platform can REACH through its gap are exactly its
+# links of THE MAP (a lane change is possible where an open stone joins two lanes, nowhere else;
+# never danger <-> safe). On top of that a map has DEAD_MIN .. DEAD_MAX DEAD-END stones: a stone a
+# stop can hop onto with every way on blocked (no stop ahead, no stone beside). Nothing is hidden:
+# the debris round it is on the board to see.
+# NO GOING BACK, EXCEPT RETREATS: he has RETREATS a run; one steps him back one hop the way he came
+# (from a stone to the stone or the stop before it; a stop already used stays used, and there is no
+# retreat from a stop: its row is behind him). A dead end cannot be hopped onto without a retreat left.
+# Where he stands: run.on = the stone's slot (absent = on the stop run.at), run.trail = where he was
+# before each hop of this gap (-1 = the stop), run.stones = the stones walked in each gap behind him.
+# A run from before the board (no run.board) flies stop to stop along its links as it always did.
+const SLOTS := 4
+const RETREATS := 2
+const DEAD_MIN := 1
+const DEAD_MAX := 2
+
+# (a board read back from the save holds floats: compare as whole numbers)
+static func _has(arr: Array, c: int) -> bool:
+	for v in arr:
+		if int(v) == c:
+			return true
+	return false
+
+static func _col(m: Array, r: int, i: int) -> int:
+	return 1 if m[r].size() == 1 else i
+
+static func _idx(m: Array, r: int, c: int) -> int:
+	return 0 if m[r].size() == 1 else c
+
+# the lane changes and straight hops a gap must allow: {column below: [columns ahead]}
+static func _gap_want(m: Array, r: int) -> Dictionary:
+	var out := {}
+	for i in m[r].size():
+		var tos: Array = []
+		for j in m[r][i].get("to", []):
+			tos.append(_col(m, r + 1, int(j)))
+		tos.sort()
+		out[_col(m, r, i)] = tos
+	return out
+
+# the columns ahead a stone leads to, the stones beside it walked through
+static func _stone_reach(g: Dictionary, k: int) -> Array:
+	var seen := {k: true}
+	var todo: Array = [k]
+	var out: Array = []
+	while not todo.is_empty():
+		var s: int = todo.pop_back()
+		for c in g.o[s]:
+			if not out.has(int(c)):
+				out.append(int(c))
+		for n in [s - 1, s + 1]:
+			if n >= 0 and n < SLOTS and not seen.has(n) and int(g.s[n]) == 1 and int(g.x[mini(s, n)]) == 1:
+				seen[n] = true
+				todo.append(n)
+	out.sort()
+	return out
+
+static func _gap_dead(g: Dictionary, k: int) -> bool:
+	return int(g.s[k]) == 1 and _stone_reach(g, k).is_empty()
+
+# a gap holds the rules: what each stop reaches is what the map says, every stone can be hopped onto
+# from a stop, a dead end is a plain cul-de-sac, and there are `dead` of them
+static func _gap_ok(g: Dictionary, want: Dictionary, dead: int) -> bool:
+	var n := 0
+	var deads := 0
+	for k in SLOTS:
+		if int(g.s[k]) == 0:
+			continue
+		n += 1
+		if Array(g.i[k]).is_empty():
+			return false
+		if _stone_reach(g, k).is_empty():
+			deads += 1
+			if (k > 0 and int(g.x[k - 1]) == 1) or (k < SLOTS - 1 and int(g.x[k]) == 1):
+				return false
+	if n < 2 or deads != dead:
+		return false
+	for c in want:
+		var got: Array = []
+		for k in [int(c), int(c) + 1]:
+			if int(g.s[k]) == 1 and Array(g.i[k]).has(int(c)):
+				for a in _stone_reach(g, k):
+					if not got.has(a):
+						got.append(a)
+		got.sort()
+		if got != want[c]:
+			return false
+	return true
+
+static func _gap_blank() -> Dictionary:
+	return {"s": [0, 0, 0, 0], "i": [[], [], [], []], "o": [[], [], [], []], "x": [0, 0, 0]}
+
+# the plain gap that always holds the rules: outer lanes over their outer stones, the standard lane
+# over stone 1, a lane change over the stone between its two lanes
+static func _gap_plain(want: Dictionary) -> Dictionary:
+	var g := _gap_blank()
+	for c in want:
+		for a in want[c]:
+			var k: int = maxi(int(c), int(a))
+			if int(a) == int(c):
+				k = 0 if int(c) == 0 else (SLOTS - 1 if int(c) == LANES - 1 else 1)
+			g.s[k] = 1
+			if not g.i[k].has(int(c)):
+				g.i[k].append(int(c))
+			if not g.o[k].has(int(a)):
+				g.o[k].append(int(a))
+	return g
+
+static func _gap_random(want: Dictionary, ahead: Array, rng: RandomNumberGenerator) -> Dictionary:
+	var g := _gap_blank()
+	for k in SLOTS:
+		if rng.randf() < 0.78:
+			g.s[k] = 1
+			for c in [k - 1, k]:
+				if want.has(c) and rng.randf() < 0.6:
+					g.i[k].append(c)
+				if ahead.has(c) and rng.randf() < 0.55:
+					g.o[k].append(c)
+	for k in SLOTS - 1:
+		if int(g.s[k]) == 1 and int(g.s[k + 1]) == 1 and rng.randf() < 0.3:
+			g.x[k] = 1
+	return g
+
+static func build_board(m: Array, run_seed: int, route: int = 0) -> Array:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = run_seed * 5413 + route * 92821 + 71
+	var gaps := m.size() - 1
+	var n_dead := DEAD_MIN + rng.randi() % (DEAD_MAX - DEAD_MIN + 1)
+	var dead_gaps := _pick_rows(range(1, gaps), n_dead, rng, true)
+	var board: Array = []
+	var placed := 0
+	for r in gaps:
+		var want := _gap_want(m, r)
+		var ahead: Array = []
+		for j in m[r + 1].size():
+			ahead.append(_col(m, r + 1, j))
+		var need := 1 if (dead_gaps.has(r) or (placed < DEAD_MIN and r == gaps - 1)) else 0
+		var g := {}
+		for attempt in 400:
+			var t := _gap_random(want, ahead, rng)
+			if _gap_ok(t, want, need):
+				g = t
+				break
+		if g.is_empty():
+			g = _gap_plain(want)
+			if need == 1:   # a dead end on a free slot beside a stop, when the plain gap leaves one
+				for k in SLOTS:
+					if int(g.s[k]) == 0 and (want.has(k - 1) or want.has(k)):
+						g.s[k] = 1
+						g.i[k].append(k - 1 if want.has(k - 1) else k)
+						break
+				if not _gap_ok(g, want, 1):
+					g = _gap_plain(want)
+					need = 0
+		placed += need
+		board.append(g)
+	return board
+
+static func has_board(run: Dictionary) -> bool:
+	return run.get("board") is Array and run.board.size() == STEPS
+
+static func gap(run: Dictionary, r: int) -> Dictionary:
+	return run.board[r] if has_board(run) and r >= 0 and r < STEPS else {}
+
+# the stone he stands on (-1 = he stands on a stop)
+static func on_stone(run: Dictionary) -> int:
+	return int(run.get("on", -1)) if has_board(run) else -1
+
+static func retreats_left(run: Dictionary) -> int:
+	return clampi(int(run.get("retreats", RETREATS)), 0, RETREATS)
+
+static func is_dead_end(run: Dictionary, r: int, k: int) -> bool:
+	var g := gap(run, r)
+	return not g.is_empty() and k >= 0 and k < SLOTS and _gap_dead(g, k)
+
+# THE HOPS open to him now: {"stones": [slots of this gap], "stops": [indexes in the next row]}
+static func hops(run: Dictionary) -> Dictionary:
+	var out := {"stones": [], "stops": []}
+	var step := int(run.get("step", 0))
+	if not has_board(run) or not bool(run.get("alive", true)) or prize_due(run) or step >= STEPS or run.has("to"):
+		return out
+	var m := rows(run)
+	var g := gap(run, step)
+	var k := on_stone(run)
+	if k < 0:
+		var c := _col(m, step, clampi(int(run.get("at", 0)), 0, m[step].size() - 1))
+		for s in [c, c + 1]:
+			if s >= 0 and s < SLOTS and int(g.s[s]) == 1 and _has(g.i[s], c) and (retreats_left(run) > 0 or not _gap_dead(g, s)):
+				out.stones.append(s)
+		return out
+	for n in [k - 1, k + 1]:
+		if n >= 0 and n < SLOTS and int(g.s[n]) == 1 and int(g.x[mini(k, n)]) == 1:
+			out.stones.append(n)
+	for c in g.o[k]:
+		out.stops.append(_idx(m, step + 1, int(c)))
+	return out
+
+# he hops onto stone k of the gap ahead (or beside him). False = debris, no stone, or not a neighbour
+static func hop(run: Dictionary, k: int) -> bool:
+	if not hops(run).stones.has(k):
+		return false
+	var trail: Array = run.get("trail", []) if run.get("trail") is Array else []
+	trail.append(on_stone(run))
+	run["trail"] = trail
+	run["on"] = k
+	return true
+
+static func can_retreat(run: Dictionary) -> bool:
+	return has_board(run) and on_stone(run) >= 0 and retreats_left(run) > 0 and bool(run.get("alive", true)) and not run.has("to") and run.get("trail") is Array and not run.trail.is_empty()
+
+# where a retreat would put him: a stone's slot, or -1 = back on the stop he left
+static func retreat_to(run: Dictionary) -> int:
+	return int(run.trail[-1]) if can_retreat(run) else -2
+
+static func retreat(run: Dictionary) -> bool:
+	if not can_retreat(run):
+		return false
+	var back := int(run.trail.pop_back())
+	if back < 0:
+		run.erase("on")
+	else:
+		run["on"] = back
+	run["retreats"] = retreats_left(run) - 1
+	return true
+
+# the stones to hop over, in order, to reach stop i of the next row from where he stands ([] and he
+# is beside it already, or there is no way): the shortest way, never through a dead end
+static func route_to(run: Dictionary, i: int) -> Array:
+	if not has_board(run):
+		return []
+	var m := rows(run)
+	var step := int(run.get("step", 0))
+	var g := gap(run, step)
+	if g.is_empty() or step + 1 >= m.size():
+		return []
+	var goal := _col(m, step + 1, i)
+	var todo: Array = []
+	var k0 := on_stone(run)
+	if k0 >= 0:
+		todo.append([k0, []])
+	else:
+		for s in hops(run).stones:
+			todo.append([int(s), [int(s)]])
+	var seen := {}
+	while not todo.is_empty():
+		var cur: Array = todo.pop_front()
+		var s: int = cur[0]
+		if seen.has(s):
+			continue
+		seen[s] = true
+		for c in g.o[s]:
+			if int(c) == goal:
+				return cur[1]
+		for n in [s - 1, s + 1]:
+			if n >= 0 and n < SLOTS and int(g.s[n]) == 1 and int(g.x[mini(s, n)]) == 1 and not seen.has(n):
+				todo.append([n, cur[1] + [n]])
+	return []
+
 # the map of a run, made if it is missing (an old save with a run under way: the hero is put on the
 # row his step says, on a platform a path from the start reaches). Returns true when it changed the run.
 static func ensure_map(run: Dictionary) -> bool:
 	var m = run.get("map")
 	if m is Array and m.size() == STEPS + 1 and run.has("at") and run.get("path") is Array:
+		if not has_board(run) and m[1] is Array and m[1].size() == LANES and String(m[1][0].get("l", "")) != "":
+			run["board"] = build_board(m, int(run.get("seed", 1)), route_of(run))   # a laned map from the day before the board
+			return true
 		return false
 	run["map"] = build_map(int(run.get("seed", 1)), route_of(run))
 	var path: Array = [0]
@@ -322,6 +598,9 @@ static func ensure_map(run: Dictionary) -> bool:
 		path.append(at)
 	run["at"] = at
 	run["path"] = path
+	run["board"] = build_board(run.map, int(run.get("seed", 1)), route_of(run))
+	run.erase("on")
+	run.erase("trail")
 	return true
 
 static func rows(run: Dictionary) -> Array:
@@ -342,6 +621,10 @@ static func links(run: Dictionary) -> Array:
 		return []
 	var at := clampi(int(run.get("at", 0)), 0, m[step].size() - 1)
 	var out: Array = []
+	if on_stone(run) >= 0:   # on a stepping stone: the stops it leads to, the stones beside it walked through
+		for c in _stone_reach(gap(run, step), on_stone(run)):
+			out.append(_idx(m, step + 1, int(c)))
+		return out
 	for j in m[step][at].get("to", []):
 		out.append(int(j))   # (a save read back from JSON holds floats)
 	return out
@@ -485,6 +768,19 @@ static func _advance(run: Dictionary) -> void:
 		path.append(to)
 		run["path"] = path
 	run.erase("to")
+	if has_board(run):   # the stones he walked in this gap are behind him now (the page draws the trail)
+		var walked: Array = run.get("stones", []) if run.get("stones") is Array else []
+		var here: Array = []
+		if run.get("trail") is Array:
+			for s in run.trail:
+				if int(s) >= 0:
+					here.append(int(s))
+		if on_stone(run) >= 0:
+			here.append(on_stone(run))
+		walked.append(here)
+		run["stones"] = walked
+	run.erase("on")
+	run.erase("trail")
 	run["step"] = int(run.get("step", 0)) + 1
 	run["cleared"] = int(run.get("cleared", 0)) + 1
 	run["node"] = ""
