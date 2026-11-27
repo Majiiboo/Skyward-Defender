@@ -614,3 +614,14 @@ static func draw_machine(c: CanvasItem, kind: String, pos: Vector2, size: float,
 				_draw_tex(c, _m("queen_hold_open"), at.call(spec.hold), s, tilt, Vector2(0.5, 0.5), false, alpha * open, pre, bright)
 				if open > 0.5:
 					c.draw_circle(at.call(spec.hold), 16.0 * s * (1.0 + 0.2 * sin(t * 9.0)), Color(0.3, 0.9, 1.0, 0.25 * open * alpha))
+
+# ANY enemy by its id, standing still (the Expedition board shows who waits on a platform, Rudy
+# 2026-11-27: "they would actually be like the enemy figures ... hovering in place, flapping their
+# wings"). `size` is the fight's own (def.size x 1.35, a boss x 0.68 young / x 0.9 grown).
+static func draw_any(c: CanvasItem, kind: String, pos: Vector2, size: float, t: float, phase: float, alpha: float = 1.0) -> void:
+	if kind == "hive_mother":
+		draw_hive_mother(c, pos, size, t, 0.0)
+	elif is_machine(kind):
+		draw_machine(c, kind, pos, size, t, phase, 0.0, alpha)
+	else:
+		draw_bug(c, kind, pos, size, t, phase, 0.0, 0.0, 1.0, alpha)

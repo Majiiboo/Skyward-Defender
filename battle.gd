@@ -924,7 +924,7 @@ func _spawn(id: String, at: Vector2 = Vector2.INF) -> void:
 		e.hp *= _boss_hp()   # (BOSS_HP; on a boss stage BOSS_STAGE_HP by the stage: a boss that dies in four seconds is not a boss)
 		e.hp_max *= _boss_hp()
 		# a younger, smaller Hive Mother: the zone-A mini-boss, or one arriving mid-stage
-		if (Runs.boss_mini(_run) if run_mode else (StageData.boss_kind(stage) == "mini" or wave_index < waves.size() - 1)):
+		if ((Runs.boss_mini(_run) or _run_kind() == "champ") if run_mode else (StageData.boss_kind(stage) == "mini" or wave_index < waves.size() - 1)):
 			e.mini = true
 			e.hp *= MINI_HP
 			e.hp_max *= MINI_HP
@@ -1155,6 +1155,8 @@ func _spawn_formation(half: float = 0.0) -> void:   # half: -1 = the left half o
 	var shape: String = FORM_SHAPES[rng.randi() % FORM_SHAPES.size()]
 	if shape == _form_last:   # never the same shape twice running
 		shape = FORM_SHAPES[(FORM_SHAPES.find(shape) + 1) % FORM_SHAPES.size()]
+	if run_mode and Runs.eff_step(_run) <= 0:   # an Expedition board's FIRST row: plain lines of them (Rudy 2026-11-27), the other shapes come further up
+		shape = "row"
 	_form_last = shape
 	var offs: Array = []
 	var mid: float = (n - 1) * 0.5

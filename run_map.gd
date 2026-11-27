@@ -57,8 +57,10 @@ var _rig: PilotRigView          # THE HERO HIMSELF on the map (Rudy 2026-11-27: 
                                # the moving top-down figure the fights use (HeroFight), flying from platform to platform
 var _rig_last := Vector2.ZERO
 var _rig_lean := 0.0
-const RIG_H := 66.0            # how tall he is on the map
-const RIG_UP := 10.0           # his middle sits this far above the token's old place (he stands ON the deck)
+var _rig_thrust := 0.4         # how hard his jets burn (0.2 sinking .. 1.7 climbing)
+var _jets: Node2D              # the light of his jets, under him
+const RIG_H := 60.0            # how tall he is on the map
+const RIG_UP := 22.0           # his middle sits this far above the token's old place (his feet hover just over the deck)
 var _flying := false
 var _trail: Array = []         # [pos, born]
 var _busy := false             # a flight or a sheet is on: taps wait
@@ -93,18 +95,49 @@ func _process(delta: float) -> void:
 	if _map != null and is_instance_valid(_map):
 		_map.queue_redraw()
 		if _rig != null and is_instance_valid(_rig):
-			# he hovers over his deck and leans into a flight; his legs and jets trail by themselves
-			# (HeroFight's springs follow the place he is given)
+			# HE FACES YOU (Rudy 2026-11-27: "he doesn't need to shoot, so the player can have a better look
+			# at the hero ... not a flat image ... his jetpack kind of works"): Luna's front frame, turning a
+			# little toward where he flies and leaning into it; his jets burn under him, harder as he climbs
+			# (_draw_jets), and trail away from where he is going
 			var at := _hero_pos + Vector2(0.0, -RIG_UP + (0.0 if _flying else sin(_t * 2.1) * 2.2))
-			var vx: float = (at.x - _rig_last.x) / maxf(delta, 0.001)
+			var vel: Vector2 = (at - _rig_last) / maxf(delta, 0.001)
 			_rig_last = at
-			_rig_lean = lerpf(_rig_lean, clampf(vx / 260.0, -1.0, 1.0), minf(1.0, delta * 9.0))
-			_rig.visible = _hero_ok()
-			_rig.update(delta, at, -PI * 0.5 + _rig_lean * 0.35, _rig_lean, 1.7 if _flying else 1.0, 0.0)
+			_rig_lean = lerpf(_rig_lean, clampf(vel.x / 230.0, -1.0, 1.0), minf(1.0, delta * 9.0))
+			_rig_thrust = lerpf(_rig_thrust, clampf(0.4 - vel.y / 220.0 + absf(vel.x) / 420.0, 0.2, 1.7) if _flying else 0.4, minf(1.0, delta * 10.0))
+			_rig.visible = true
+			_rig.spin_override = 0.25 + _rig_lean * 0.09
+			_rig.update(delta, at, -PI * 0.5, _rig_lean, 1.0 + _rig_thrust, vel.y if _flying else 0.0)
+			if _jets != null and is_instance_valid(_jets):
+				_jets.queue_redraw()
 
-# true when the hero on duty has his moving top-down figure (all six do); else the round portrait token shows
+# true when the hero himself stands on the map (always, since he faces the player); else the round portrait token shows
 func _hero_ok() -> bool:
-	return _rig != null and is_instance_valid(_rig) and HeroFight.ready()
+	return _rig != null and is_instance_valid(_rig)
+
+# HIS JETS (a layer of light under him): two flames from his pack, longer as he climbs, shorter as he
+# sinks, swept back from where he flies. Luna's own flame for the hero (heroes/<id>/fight/flame.png).
+# A hero who drifts or flies on wings (Hollow, Ember) has no jets: a soft light under him instead.
+func _draw_jets() -> void:
+	if _rig == null or not is_instance_valid(_rig) or not _rig.visible:
+		return
+	var h := RIG_H * PilotRig.SIZE
+	var at := _rig.pos
+	var col: Color = Heroes.element_color(Heroes.element_of(PilotRig.hero))
+	var kit: Dictionary = HeroFight.SETS.get(PilotRig.hero, {})
+	var tx: Texture2D = _tex.get("jet")
+	if (kit.get("jets", []) as Array).is_empty() or tx == null:
+		Backdrop.soft_glow(_jets, at + Vector2(0, h * 0.5), h * (0.34 + 0.12 * _rig_thrust), Color(col, 0.22 + 0.1 * sin(_t * 3.0)))
+		return
+	var ang := -_rig_lean * 0.5
+	for k in 2:
+		var s := -1.0 if k == 0 else 1.0
+		var flick := 0.86 + 0.14 * sin(_t * 31.0 + k * 2.1) + 0.06 * sin(_t * 53.0 + k)
+		var ln := h * (0.2 + 0.5 * _rig_thrust) * flick
+		var wd := h * 0.2
+		_jets.draw_set_transform(at + Vector2(s * h * 0.115 - _rig_lean * h * 0.04, h * 0.3), ang, Vector2.ONE)
+		_jets.draw_texture_rect(tx, Rect2(-wd * 0.5, -ln * 0.04, wd, ln), false, Color(1, 1, 1, 0.75 + 0.25 * flick))
+	_jets.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	Backdrop.soft_glow(_jets, at + Vector2(0, h * 0.42), h * 0.3 * (0.7 + 0.5 * _rig_thrust), Color(col, 0.16))
 
 # ------------------------------------------------------------------ which state
 func _show_state(fade: bool = true) -> void:
@@ -478,9 +511,17 @@ func _build_run() -> void:
 	_hero_face = _portrait()
 	PilotRig.set_gear(Progress.read())   # the hero on duty, his element and his weapon
 	HeroFight.warm(PilotRig.hero)
+	var jp := "res://heroes/%s/fight/flame.png" % PilotRig.hero
+	_tex["jet"] = load(jp) if ResourceLoader.exists(jp) else null
+	_jets = Node2D.new()
+	var jm := CanvasItemMaterial.new()
+	jm.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+	_jets.material = jm
+	_jets.draw.connect(_draw_jets)
+	_map.add_child(_jets)
 	_rig = PilotRigView.new()
-	_rig.fight = true
 	_rig.height = RIG_H
+	_rig.spin_override = 0.25   # facing the player
 	_map.add_child(_rig)
 	_refresh_run(false)
 	_place_hero.call_deferred(true)
@@ -740,7 +781,7 @@ func _draw_map() -> void:
 				state = "done" if on_path else "gone"
 			elif r == step + 1 and open.has(i):
 				state = "open"
-			_draw_platform(_ppos(r, i), _prad(r), String(m[r][i].get("k", "fight")), state)
+			_draw_platform(_ppos(r, i), _prad(r), String(m[r][i].get("k", "fight")), state, r)
 	# a ring where he landed
 	var pa := _t - _ping_t
 	if pa >= 0.0 and pa < 0.5:
@@ -1096,7 +1137,56 @@ func _plat_tex() -> Texture2D:
 		_tex["plat"] = load("res://route/platform.png") if ResourceLoader.exists("res://route/platform.png") else null
 	return _tex["plat"]
 
-func _draw_platform(p: Vector2, r: float, kind: String, state: String) -> void:
+# WHO WAITS THERE (Rudy 2026-11-27: "they wouldn't just be images on the platforms. They would actually
+# be like the enemy figures ... 2 or 3 bugs hovering in place, flapping their wings. If it's the hive
+# mother as the final boss, she can be on the platform as well, hovering"). The fight's own figures
+# (EnemyRig), of this stage's families: a fight = scouts (a shooter with them from row 2, a fourth from
+# row 4), an elite = a heavy between two divers, a champion = its mini-boss, the final platform = the
+# stage's boss. [[id, dx, dy, scale]], dx / dy in platform radii, back to front.
+const FOE_K := 0.6             # how big they are beside the fight's own size
+func _foes(kind: String, row: int) -> Array:
+	var key := "%d:%s:%d" % [Runs.stage_i(run), kind, row]
+	if _foe_cache.has(key):
+		return _foe_cache[key]
+	var lead := Runs.family(run)
+	var sec := Runs.family2(run) if Runs.family2(run) >= 0 else lead
+	var out: Array = []
+	match kind:
+		"boss":
+			out = [[Runs.boss_id(run), 0.0, -0.5, 0.68 if Runs.boss_mini(run) else 0.9]]
+		"champ":
+			out = [[Runs.champ_boss(run), 0.0, -0.62, 0.62]]
+		"elite":
+			out = [[StageData.family_unit(lead, "drifter"), 0.0, -0.86, 1.05], [StageData.family_unit(lead, "diver"), -0.74, -0.34, 0.95], [StageData.family_unit(sec, "diver"), 0.74, -0.34, 0.95]]
+		"fight":
+			if row >= 2:
+				out.append([StageData.family_unit(lead, "spitter"), 0.0, -0.92, 0.95])
+			out.append([StageData.family_unit(lead, "scout"), -0.62, -0.42, 0.95])
+			out.append([StageData.family_unit(sec, "scout"), 0.62, -0.42, 0.95])
+			if row >= 4:
+				out.append([StageData.family_unit(sec, "scout"), 0.0, -0.2, 0.9])
+	_foe_cache[key] = out
+	return out
+
+func _draw_foes(p: Vector2, r: float, kind: String, row: int, al: float) -> void:
+	if _scroll != null and (p.y < _scroll.scroll_vertical - 110.0 or p.y > _scroll.scroll_vertical + _scroll.size.y + 110.0):
+		return   # off the screen
+	var n := 0
+	for f in _foes(kind, row):
+		n += 1
+		var id := String(f[0])
+		var ph: float = p.x * 0.07 + n * 1.9
+		var sz: float = float(StageData.ENEMIES[id].size) * 1.35 * float(f[3]) * FOE_K
+		if kind == "boss" or kind == "champ":   # a boss fits its deck
+			sz = minf(sz, r * ((1.75 if Runs.boss_mini(run) else 1.3) if kind == "boss" else 1.9))   # (a grown boss spreads its arms well past its size)
+		var at := p + Vector2(float(f[1]) * r, float(f[2]) * r + sin(_t * 2.3 + ph) * 2.0)
+		_map.draw_set_transform(Vector2(at.x, p.y + float(f[2]) * r * 0.25 + r * 0.1), 0.0, Vector2(1.0, 0.4))   # its shadow on the deck
+		_map.draw_circle(Vector2.ZERO, sz * 0.3, Color(0, 0, 0, 0.3 * al))
+		_map.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		EnemyRig.draw_any(_map, id, at, sz, _t, ph, al)
+
+var _foe_cache := {}
+func _draw_platform(p: Vector2, r: float, kind: String, state: String, row: int = -1) -> void:
 	var col: Color = Runs.KINDS.get(kind, Runs.KINDS["fight"]).col
 	var al := 1.0
 	match state:
@@ -1121,7 +1211,7 @@ func _draw_platform(p: Vector2, r: float, kind: String, state: String) -> void:
 			_map.draw_arc(Vector2.ZERO, pw * 0.485, 0.0, TAU, 56, Color(col, (0.95 if state == "open" or state == "here" or state == "landed" else 0.65) * al), 2.2 / PLAT_SQUASH * 0.7, true)
 		_map.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 		var ic2: Texture2D = _tex.get("k_" + kind)
-		if ic2 != null and kind != "start":
+		if ic2 != null and kind != "start" and not Runs.is_fight(kind):   # (a fight shows who waits there: _draw_foes)
 			var s2 := r * (1.25 if kind == "boss" else 1.3)
 			var bob2: float = sin(_t * 2.0 + p.x * 0.05) * 1.5
 			_map.draw_texture_rect(ic2, Rect2(p - Vector2(s2, s2) * 0.5 + Vector2(0, -r * 0.34 + bob2), Vector2(s2, s2)), false, Color(1, 1, 1, al if state != "done" else 0.5))
@@ -1138,6 +1228,8 @@ func _draw_platform(p: Vector2, r: float, kind: String, state: String) -> void:
 			var tdir := Vector2(cos(ta), sin(ta))
 			_map.draw_colored_polygon(PackedVector2Array([tdir * r * 0.98 + tdir.orthogonal() * 4.0, tdir * r * 0.98 - tdir.orthogonal() * 4.0, tdir * (r * 0.98 + 8.0)]), cr)
 		_map.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	if Runs.is_fight(kind) and state != "done" and state != "here":   # cleared = they are gone
+		_draw_foes(p, r, kind, row, al)
 	if (state == "done" or state == "here") and kind != "start":   # cleared: a tick (it pops when he arrives)
 		var k2 := 1.0
 		if state == "here":
@@ -1450,7 +1542,7 @@ func _station_done(sfx: String) -> void:
 # HEALING STATION: the three bars as they are and as they will be, one button
 func _rest_sheet() -> void:
 	var v := _sheet("rest")
-	var rows := [["hp", "st_hp", COL_HP, 0.4], ["shield", "st_def", COL_SHIELD, 0.3], ["hull", "ic_base", COL_HULL, 0.3]]
+	var rows := [["hp", "st_hp", COL_HP, Runs.REST_HP], ["shield", "st_def", COL_SHIELD, Runs.REST_BASE], ["hull", "ic_base", COL_HULL, Runs.REST_BASE]]
 	for row in rows:
 		var now := clampf(float(run.get(row[0], 1.0)), 0.0, 1.0)
 		var then := minf(now + float(row[3]), 1.0)
@@ -1477,18 +1569,43 @@ func _rest_sheet() -> void:
 		num.custom_minimum_size = Vector2(52, 0)
 		h.add_child(num)
 		v.add_child(h)
-	var go := UIKit.gold_button("HEAL", 19)
-	go.custom_minimum_size = Vector2(0, 54)
-	_sheet_take = func():
+	# THE HERO OR THE BASE (Rudy 2026-11-27): one of the two. Whole already = nothing to mend, and the
+	# stop is spent all the same ("you kind of wasted a turn by going that way")
+	var hero_full := float(run.get("hp", 1.0)) >= 0.995
+	var base_full := float(run.get("shield", 1.0)) >= 0.995 and float(run.get("hull", 1.0)) >= 0.995
+	var take := func(what: String):
 		d = Progress.read()
 		var r := Runs.active(d)
 		if not r.is_empty():
-			Runs.take_rest(r)
+			Runs.take_rest(r, what)
 			d["run"] = r
 			Progress.write(d)
 		_station_done("claim")
-	go.pressed.connect(_sheet_take)
-	v.add_child(go)
+	if hero_full and base_full:
+		var none := UIKit.label("Hero and base are whole: nothing to mend here.", 13, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
+		none.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		v.add_child(none)
+		var on := UIKit.gold_button("MOVE ON", 19)
+		on.custom_minimum_size = Vector2(0, 54)
+		_sheet_take = take.bind("hero")
+		on.pressed.connect(_sheet_take)
+		v.add_child(on)
+		return
+	var two := HBoxContainer.new()
+	two.add_theme_constant_override("separation", 10)
+	var bh := UIKit.gold_button("HEAL HERO", 16)
+	var bb := UIKit.gold_button("REPAIR BASE", 16)
+	for pair in [[bh, hero_full, "hero"], [bb, base_full, "base"]]:
+		var b: Button = pair[0]
+		b.custom_minimum_size = Vector2(0, 54)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.disabled = bool(pair[1])
+		if bool(pair[1]):
+			b.text = "HERO IS WHOLE" if String(pair[2]) == "hero" else "BASE IS WHOLE"
+		b.pressed.connect(take.bind(String(pair[2])))
+		two.add_child(b)
+	_sheet_take = take.bind("base" if hero_full else "hero")
+	v.add_child(two)
 
 # a sheet of two or three tiles and one gold button: tap a tile to pick it, the button takes it.
 # items: [{tex, name, text, tag, col}]; on_take(i)

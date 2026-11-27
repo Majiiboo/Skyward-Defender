@@ -43,14 +43,14 @@ const KINDS := {
 	"start":  {"name": "Landing pad", "text": "Where the route begins", "icon": "ic_base", "col": Color(0.6, 0.68, 0.8)},
 	"fight":  {"name": "Fight", "text": "A short battle. Win: a card", "icon": "role_striker", "col": Color(0.31, 0.88, 1.0)},
 	"elite":  {"name": "Elite fight", "text": "Tougher bugs. Win: take TWO of three cards", "icon": "ic_elite", "col": Color(0.71, 0.55, 1.0)},
-	"champ":  {"name": "Champion", "text": "A brutal fight. Win: a LEGENDARY card", "icon": "ic_elite", "col": Color(1.0, 0.36, 0.3)},
-	"rest":   {"name": "Healing station", "text": "The only one. Hero +40%, base +30%", "icon": "st_hp", "col": Color(0.44, 0.94, 0.72)},
+	"champ":  {"name": "Champion", "text": "Three waves, then a mini-boss. Win: a LEGENDARY card", "icon": "ic_elite", "col": Color(1.0, 0.36, 0.3)},
+	"rest":   {"name": "Healing station", "text": "Mend the hero OR the base. Nothing if you are whole", "icon": "st_hp", "col": Color(0.44, 0.94, 0.72)},
 	"supply": {"name": "Supply cache", "text": "Take one of two", "icon": "ic_pack", "col": Color(1.0, 0.78, 0.27)},
 	"works":  {"name": "Field works", "text": "Build an upgrade onto the base", "icon": "ic_base", "col": Color(0.55, 0.8, 1.0)},
 	"card":   {"name": "Signal beacon", "text": "A free card: take one of three", "icon": "st_xp", "col": Color(1.0, 0.56, 0.78)},
 	"boss":   {"name": "Final platform", "text": "The biggest wave and a boss", "icon": "ic_trial", "col": Color(1.0, 0.4, 0.45)},
 }
-const WAVES := {"fight": 4, "elite": 5, "champ": 5, "boss": 3}
+const WAVES := {"fight": 4, "elite": 5, "champ": 3, "boss": 3}   # (a champion: three short waves, then its mini-boss arrives with a last one)
 static var ELITE_HP := 1.5          # with the Expedition cards (2026-11-27): an elite is met with the few cards the platforms have paid, not a stage s worth (was 2.7 when cards were picked inside the fights)
 # what a supply cache offers on the map (two of these). HEALING IS RARE (2026-11-27): the two mending
 # offers are PARTIAL (they were "to full") and a cache never offers both of them: the one Healing
@@ -219,6 +219,15 @@ static func boss_mini(run: Dictionary) -> bool:
 static func boss_id(run: Dictionary) -> String:
 	return StageData.family_boss(family(run), boss_mini(run))
 
+# THE CHAMPION'S MINI-BOSS (Rudy 2026-11-27: "a few short waves, and then there's a mini boss at the end ...
+# one of the harder stages"): the young boss of the stage's SECOND family, or of another family the seed
+# picks, so it is never the one waiting on the final platform.
+static func champ_boss(run: Dictionary) -> String:
+	var f := family2(run)
+	if f < 0 or f == family(run):
+		f = (family(run) + 1 + absi(int(run.get("seed", 1)) * 7 + stage_i(run)) % (FAMILIES - 1)) % FAMILIES
+	return StageData.family_boss(f, true)
+
 # a runner (battle: the bug that streaks down a lane) of this stage's families
 static func runner_kind(run: Dictionary, rng: RandomNumberGenerator) -> String:
 	var f := family2(run) if rng.randf() < second_share(run) else family(run)
@@ -294,6 +303,8 @@ static func fight_waves(run: Dictionary, kind: String = "") -> Array:
 		if big:
 			wave.append([boss_id(run), 1])
 		out.append(wave)
+	if kind == "champ":   # its mini-boss, with a small escort
+		out.append([[StageData.family_unit(lead, "scout"), 4], [champ_boss(run), 1]])
 	return out
 
 # FIELD WORKS (2026-11-10): the base is built up DURING a run. A Field works stop offers three
@@ -1349,10 +1360,14 @@ static func cache_offers(run: Dictionary) -> Array:
 
 const MENDS := ["heal", "patch"]
 
-static func take_rest(run: Dictionary) -> void:
-	run["hp"] = minf(float(run.get("hp", 1.0)) + REST_HP, 1.0)
-	run["shield"] = minf(float(run.get("shield", 1.0)) + REST_BASE, 1.0)
-	run["hull"] = minf(float(run.get("hull", 1.0)) + REST_BASE, 1.0)
+# what: "hero" or "base" (Rudy 2026-11-27: "a chance to heal your hero or heal your shield for the base";
+# whole already = it does nothing, the turn is spent), "both" = the old station
+static func take_rest(run: Dictionary, what: String = "both") -> void:
+	if what != "base":
+		run["hp"] = minf(float(run.get("hp", 1.0)) + REST_HP, 1.0)
+	if what != "hero":
+		run["shield"] = minf(float(run.get("shield", 1.0)) + REST_BASE, 1.0)
+		run["hull"] = minf(float(run.get("hull", 1.0)) + REST_BASE, 1.0)
 	_advance(run)
 
 static func take_cache(save: Dictionary, run: Dictionary, id: String) -> void:
