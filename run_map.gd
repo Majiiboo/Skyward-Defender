@@ -176,7 +176,7 @@ func _fly_on() -> void:
 	tw.set_parallel(false)
 	tw.tween_callback(func():
 		veil.queue_free()
-		_busy = false
+		_busy = _sheets.get_child_count() > 0   # (the prize of the final platform he just won may be up)
 		d = Progress.read()
 		var r := Runs.active(d)
 		if not r.is_empty():
@@ -402,6 +402,16 @@ func _build_run() -> void:
 	_carry.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_carry.draw.connect(_draw_carry)
 	col.add_child(_carry)
+	_carry_btn = Button.new()   # a tap on the cards he carries: the list of them (the build)
+	_carry_btn.flat = true
+	_carry_btn.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	_carry_btn.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_carry_btn.offset_top = 26.0
+	_carry_btn.visible = false
+	_carry_btn.pressed.connect(func():
+		if not _busy:
+			_list_sheet())
+	_carry.add_child(_carry_btn)
 	# the map
 	_scroll = ScrollContainer.new()
 	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -478,6 +488,30 @@ func _build_run() -> void:
 func _load_cards() -> void:
 	for id in Runs.card_levels(run):
 		_card_tex(String(id))
+	for id in RouteCards.held(run):
+		_rc_tex(String(id))
+
+func _hero_id() -> String:
+	return Heroes.selected(Heroes.read(d))
+
+# an Expedition card's picture, loaded before it is drawn
+func _rc_tex(id: String) -> Texture2D:
+	if not _tex.has("rc_" + id):
+		_tex["rc_" + id] = RouteCards.tex_of(id, _hero_id())
+	return _tex["rc_" + id]
+
+# THE CARDS HE CARRIES, as the strip draws them: [{tex, n, col}] (an attempt from before the Expedition
+# cards: the campaign cards it picked in its fights, no rim)
+func _carried() -> Array:
+	var out: Array = []
+	if RouteCards.on(run):
+		for e in RouteCards.list(run):
+			out.append({"tex": _tex.get("rc_" + String(e.id)), "n": int(e.n), "col": RouteCards.tier_color(String(e.tier))})
+		return out
+	var cards := Runs.card_levels(run)
+	for id in cards:
+		out.append({"tex": _tex.get("c_" + String(id)), "n": int(cards[id]), "col": Color(1, 1, 1, 0.14)})
+	return out
 
 func _card_tex(id: String) -> Texture2D:
 	if not _tex.has("c_" + id):
@@ -488,8 +522,11 @@ func _card_tex(id: String) -> Texture2D:
 func _refresh_run(glide: bool = true) -> void:
 	if _carry == null:
 		return
-	var has_row := not Runs.card_levels(run).is_empty() or not Runs.boosts(run).is_empty()
+	_load_cards()
+	var has_row := not _carried().is_empty() or not Runs.boosts(run).is_empty()
 	_carry.custom_minimum_size = Vector2(0, 62 if has_row else 28)
+	if _carry_btn != null and is_instance_valid(_carry_btn):
+		_carry_btn.visible = RouteCards.on(run) and RouteCards.count(run) > 0
 	_stop_label.text = "Stage %d of %d" % [Runs.stage_i(run) + 1, int(run.get("stages", 1))]
 	var left := Runs.time_left(run)
 	if left < CLOCK_SHOW_S:   # THE CLOCK: said only when the attempt is running out
@@ -533,10 +570,10 @@ func _home_pos() -> Vector2:
 	return _ppos(int(st[0]), int(st[1])) + Vector2(0, -HERO_UP)
 
 func _place_hero(arrive: bool) -> void:
-	if _map == null or not is_instance_valid(_map):
+	if _map == null or not is_instance_valid(_map) or not is_inside_tree():
 		return
 	await get_tree().process_frame   # the map has its size now
-	if _map == null or not is_instance_valid(_map):
+	if _map == null or not is_instance_valid(_map) or not is_inside_tree():
 		return
 	var st := _stand()
 	_hero_pos = _home_pos()
@@ -547,13 +584,13 @@ func _place_hero(arrive: bool) -> void:
 			_tick_t = _t
 		if Runs.prize_due(run):   # back from a won elite (or the page was closed with the prize sheet up): the prize
 			_busy = true
-			get_tree().create_timer(0.55).timeout.connect(func():
-				if is_instance_valid(self) and _sheets.get_child_count() == 0:
+			get_tree().create_timer(1.8 if int(run.get("flew", 0)) > 0 else 0.55).timeout.connect(func():
+				if is_instance_valid(self) and is_inside_tree() and _sheets.get_child_count() == 0:
 					_prize_sheet())
 		elif int(st[0]) > int(run.get("step", 0)):   # a station he landed on before the page closed: its sheet again
 			_busy = true
 			get_tree().create_timer(0.4).timeout.connect(func():
-				if is_instance_valid(self) and _sheets.get_child_count() == 0:
+				if is_instance_valid(self) and is_inside_tree() and _sheets.get_child_count() == 0:
 					_open_stop(String(run.get("node", ""))))
 		elif Runs.slip_to(run) >= 0:   # the page was closed on a launcher: it throws him now
 			get_tree().create_timer(0.4).timeout.connect(func():
@@ -637,7 +674,7 @@ func _draw_carry() -> void:
 			_carry.draw_style_box(UIKit.pill(c, 3, Vector2.ZERO), Rect2(bx, 11.0, maxf(bw * v, 6.0), 6.0))
 		_carry.draw_string(_title_font, Vector2(bx + bw + 5.0, 19.0), "%d%%" % roundi(v * 100.0), HORIZONTAL_ALIGNMENT_LEFT, 40.0, 13, c)
 	# the cards carried (their pictures, the level when above one), then the field works
-	var cards := Runs.card_levels(run)
+	var cards := _carried()   # each with the rim of its tier (RouteCards)
 	var works := Runs.boosts(run)
 	if cards.is_empty() and works.is_empty():
 		return
@@ -648,14 +685,14 @@ func _draw_carry() -> void:
 	var px := slot - 4.0
 	var x0 := 10.0
 	var y0 := 30.0 + (26.0 - px) * 0.5
-	for id in cards:
-		var tex: Texture2D = _tex.get("c_" + String(id))
-		_carry.draw_style_box(UIKit.box(Color(0.03, 0.05, 0.1, 0.9), Color(1, 1, 1, 0.14), 6), Rect2(x0, y0, px, px))
+	for cd in cards:
+		var tex: Texture2D = cd.tex
+		_carry.draw_style_box(UIKit.box(Color(0.03, 0.05, 0.1, 0.9), cd.col, 6, 2 if RouteCards.on(run) else 1), Rect2(x0, y0, px, px))
 		if tex != null:
 			_carry.draw_texture_rect(tex, Rect2(x0 + 2.0, y0 + 2.0, px - 4.0, px - 4.0), false)
-		if int(cards[id]) > 1:
+		if int(cd.n) > 1:
 			_carry.draw_circle(Vector2(x0 + px - 2.0, y0 + px - 3.0), 6.5, Color(0.02, 0.04, 0.08))
-			_carry.draw_string(_title_font, Vector2(x0 + px - 8.0, y0 + px + 1.0), str(int(cards[id])), HORIZONTAL_ALIGNMENT_CENTER, 12.0, 10, UIKit.GOLD)
+			_carry.draw_string(_title_font, Vector2(x0 + px - 8.0, y0 + px + 1.0), str(int(cd.n)), HORIZONTAL_ALIGNMENT_CENTER, 12.0, 10, UIKit.GOLD)
 		x0 += slot
 	x0 = w - 10.0 - wn * 44.0 + 4.0
 	for id in works:
@@ -743,6 +780,7 @@ const HOP_T := 0.35
 var _boarded := false          # this run has a board (a run from before it flies along dotted lanes)
 var _pips: Button
 var _lives: Button
+var _carry_btn: Button
 
 func _draw_board(step: int, can: Array) -> void:
 	var m := Runs.rows(run)
@@ -1049,7 +1087,7 @@ func _draw_platform_code(p: Vector2, r: float, kind: String, state: String, col:
 		_map.draw_texture_rect(ic, Rect2(p - Vector2(s, s) * 0.5, Vector2(s, s)), false, Color(1, 1, 1, al if state != "done" else 0.5))
 
 # her platform, loaded once (null while it is not delivered)
-const EMBLEM_OF := {"rest": "heal", "card": "beacon"}   # a stop's kind -> her emblem's name, where they differ
+const EMBLEM_OF := {"rest": "heal", "card": "beacon", "champ": "elite"}   # a stop's kind -> her emblem's name, where they differ
 const PLAT_TOP_Y := 0.43     # the middle of the deck's top oval, as a share of the cut picture's height
 const PLAT_SQUASH := 0.52    # how flat that oval is (its height over its width)
 const PLAT_LIFT := 1.55      # her deck is dark graphite on a dark sky: drawn this much brighter
@@ -1089,6 +1127,17 @@ func _draw_platform(p: Vector2, r: float, kind: String, state: String) -> void:
 			_map.draw_texture_rect(ic2, Rect2(p - Vector2(s2, s2) * 0.5 + Vector2(0, -r * 0.34 + bob2), Vector2(s2, s2)), false, Color(1, 1, 1, al if state != "done" else 0.5))
 	else:
 		_draw_platform_code(p, r, kind, state, col, al)
+	if kind == "champ" and state != "gone":   # A CHAMPION: the elite emblem inside a red ring with four teeth, slowly turning
+		var cr := Color(1.0, 0.3, 0.26, (0.95 if state != "done" else 0.5) * al)
+		_map.draw_set_transform(p + Vector2(0, -r * 0.34), 0.0, Vector2.ONE)
+		_map.draw_arc(Vector2.ZERO, r * 0.98, 0.0, TAU, 48, cr, 2.6, true)
+		_map.draw_arc(Vector2.ZERO, r * 1.14, _t * 0.6, _t * 0.6 + PI * 0.6, 16, Color(cr, cr.a * 0.7), 1.6, true)
+		_map.draw_arc(Vector2.ZERO, r * 1.14, _t * 0.6 + PI, _t * 0.6 + PI * 1.6, 16, Color(cr, cr.a * 0.7), 1.6, true)
+		for q in 4:
+			var ta := q * PI * 0.5 + PI * 0.25
+			var tdir := Vector2(cos(ta), sin(ta))
+			_map.draw_colored_polygon(PackedVector2Array([tdir * r * 0.98 + tdir.orthogonal() * 4.0, tdir * r * 0.98 - tdir.orthogonal() * 4.0, tdir * (r * 0.98 + 8.0)]), cr)
+		_map.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	if (state == "done" or state == "here") and kind != "start":   # cleared: a tick (it pops when he arrives)
 		var k2 := 1.0
 		if state == "here":
@@ -1338,9 +1387,9 @@ func _close_sheet() -> void:
 
 # a bottom sheet in the colour of its station; it stays until he takes what it offers (he has landed)
 const PRIZE_DEF := {"name": "Elite prize", "icon": "ic_elite", "col": Color(1.0, 0.82, 0.36)}
-func _sheet(kind: String) -> VBoxContainer:
+func _sheet(kind: String, hdef: Dictionary = {}) -> VBoxContainer:
 	_close_sheet()
-	var def: Dictionary = PRIZE_DEF if kind == "prize" else Runs.KINDS[kind]
+	var def: Dictionary = hdef if not hdef.is_empty() else (PRIZE_DEF if kind == "prize" else Runs.KINDS[kind])
 	var col: Color = def.col
 	_sheets.mouse_filter = Control.MOUSE_FILTER_STOP
 	var layer := Control.new()
@@ -1443,18 +1492,18 @@ func _rest_sheet() -> void:
 
 # a sheet of two or three tiles and one gold button: tap a tile to pick it, the button takes it.
 # items: [{tex, name, text, tag, col}]; on_take(i)
-func _choice_sheet(kind: String, items: Array, button: String, on_take: Callable) -> void:
-	var v := _sheet(kind)
+func _choice_sheet(kind: String, items: Array, button: String, on_take: Callable, picks: int = 1, head: Dictionary = {}) -> void:
+	var v := _sheet(kind, head)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
 	v.add_child(row)
 	var tiles: Array = []
-	var picked := [0]
+	var picked: Array = [0] if picks <= 1 else Array(range(mini(picks, items.size())))
 	var go := UIKit.gold_button(button, 19)
 	go.custom_minimum_size = Vector2(0, 54)
 	var paint := func():
 		for k in tiles.size():
-			var on: bool = k == picked[0]
+			var on: bool = picked.has(k)
 			var tc: Color = items[k].col
 			var sb := UIKit.box(Color(tc, 0.14) if on else Color(UIKit.CARD_HI, 0.7), Color(tc, 0.95) if on else Color(1, 1, 1, 0.08), 20, 2 if on else 1)
 			sb.set_content_margin_all(0)
@@ -1491,9 +1540,29 @@ func _choice_sheet(kind: String, items: Array, button: String, on_take: Callable
 		if String(it.get("tag", "")) != "":
 			tv.add_child(UIKit.title(String(it.tag), 12, it.col, HORIZONTAL_ALIGNMENT_CENTER))
 		b.add_child(tv)
+		if bool(it.get("halo", false)):   # A LEGENDARY STANDS OUT: the halo of the campaign s evolution pick, gold into pink, swelling and fading
+			var halo := Control.new()
+			halo.set_anchors_preset(Control.PRESET_FULL_RECT)
+			halo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			halo.show_behind_parent = true
+			halo.draw.connect(func():
+				for q in 6:
+					var grow := 3.0 + q * 3.0
+					var hc: Color = Color(1.0, 0.82, 0.3).lerp(Color(1.0, 0.45, 0.75), q / 5.0)
+					halo.draw_style_box(UIKit.box(Color(hc, 0.17 - 0.02 * q), Color(0, 0, 0, 0), 20.0 + grow, 0), Rect2(Vector2(-grow, -grow), halo.size + Vector2(grow, grow) * 2.0)))
+			b.add_child(halo)
+			b.move_child(halo, 0)
+			var htw := halo.create_tween().set_loops()
+			htw.tween_property(halo, "modulate:a", 0.4, 0.7).set_trans(Tween.TRANS_SINE)
+			htw.tween_property(halo, "modulate:a", 1.0, 0.7).set_trans(Tween.TRANS_SINE)
 		var idx: int = k
 		var pick := func():
-			picked[0] = idx
+			if picks <= 1:
+				picked[0] = idx
+			elif not picked.has(idx):   # TAKE TWO: the two he tapped last
+				picked.append(idx)
+				while picked.size() > picks:
+					picked.remove_at(0)
 			paint.call()
 		b.pressed.connect(func():
 			Sfx.play("tap")
@@ -1502,7 +1571,7 @@ func _choice_sheet(kind: String, items: Array, button: String, on_take: Callable
 		tiles.append(b)
 		row.add_child(b)
 	paint.call()
-	_sheet_take = func(): on_take.call(picked[0])
+	_sheet_take = func(): on_take.call(picked[0] if picks <= 1 else picked.duplicate())
 	go.pressed.connect(_sheet_take)
 	v.add_child(go)
 
@@ -1540,6 +1609,9 @@ func _works_sheet() -> void:
 
 # SIGNAL BEACON: three power cards, take one; it rides along like a card picked in a fight
 func _card_sheet() -> void:
+	if RouteCards.on(run):   # EXPEDITION CARDS: the beacon's free pick
+		_rc_card_sheet()
+		return
 	var offers := Runs.card_offers(d, run)
 	var have := Runs.card_levels(run)
 	var shape := Shots.shape(String(GearData.WEAPON_CLASS.get(String(Heroes.stats(d).get("weapon", "")), "main")))
@@ -1563,6 +1635,9 @@ func _card_sheet() -> void:
 # ELITE PRIZE: after a won elite fight, three cards; the one taken is carried at two levels at once.
 # It waits in the save (run.prize) until it is taken: the sheet cannot be closed any other way.
 func _prize_sheet() -> void:
+	if RouteCards.on(run):   # EXPEDITION CARDS: the pick a won fight pays
+		_rc_prize_sheet()
+		return
 	var offers := Runs.prize_offers(d, run)
 	if offers.is_empty():   # nothing left to offer (every card at its top): the prize is spent, he flies on
 		d = Progress.read()
@@ -1595,6 +1670,138 @@ func _prize_sheet() -> void:
 			d["run"] = r
 			Progress.write(d)
 		_station_done("card"))
+
+# ------------------------------------------------------------------ EXPEDITION CARDS (RouteCards, 2026-11-27)
+# The pick a won fight pays, the beacon's free pick, and the list of what he carries. A tile wears the
+# colour of its tier (rim, tier word); a legendary has the campaign evolution pick's halo.
+const PRIZE_HEAD := {
+	"fight": {"name": "Take a card", "icon": "st_xp"},
+	"card":  {"name": "A card to start with", "icon": "st_xp"},
+	"elite": {"name": "Elite prize  ·  take two", "icon": "ic_elite"},
+	"boss":  {"name": "Stage prize", "icon": "ic_trial"},
+	"champ": {"name": "Champion prize", "icon": "ic_elite"},
+}
+func _rc_items(offers: Array) -> Array:
+	var hero := _hero_id()
+	var have := RouteCards.held(run)
+	var items: Array = []
+	for id in offers:
+		var cid := String(id)
+		var tier := RouteCards.tier_of(cid)
+		items.append({"tex": _rc_tex(cid), "name": RouteCards.name_of(cid, hero), "text": RouteCards.text_of(cid, hero),
+			"tag": String(RouteCards.TIER_NAME[tier]).to_upper() + ("  ·  x%d" % (int(have.get(cid, 0)) + 1) if int(have.get(cid, 0)) > 0 else ""),
+			"col": RouteCards.tier_color(tier), "halo": tier == "legendary"})
+	return items
+
+func _best_tier_col(offers: Array) -> Color:
+	var best := 0
+	for id in offers:
+		best = maxi(best, RouteCards.TIERS.find(RouteCards.tier_of(String(id))))
+	return RouteCards.tier_color(String(RouteCards.TIERS[best]))
+
+func _rc_prize_sheet() -> void:
+	var offers := Runs.prize_offers(d, run)
+	if offers.is_empty():   # the deck has nothing left to give: the prize is spent, he flies on
+		d = Progress.read()
+		var r0 := Runs.active(d)
+		if not r0.is_empty():
+			Runs.take_prizes(d, r0, [])
+			d["run"] = r0
+			Progress.write(d)
+			run = r0
+		_busy = false
+		return
+	_busy = true
+	var picks := Runs.prize_picks(d, run)
+	var head: Dictionary = PRIZE_HEAD.get(String(run.get("prize_k", "fight")), PRIZE_HEAD["fight"]).duplicate()
+	if picks < 2:
+		head["name"] = String(head.name).replace("  ·  take two", "")
+	head["col"] = _best_tier_col(offers)
+	_choice_sheet("prize", _rc_items(offers), "TAKE" if picks < 2 else "TAKE BOTH", func(sel):
+		d = Progress.read()
+		var r := Runs.active(d)
+		if not r.is_empty():
+			var ids: Array = []
+			for i in (sel if sel is Array else [sel]):
+				if int(i) < offers.size():
+					ids.append(String(offers[int(i)]))
+			Runs.take_prizes(d, r, ids)
+			d["run"] = r
+			Progress.write(d)
+		_station_done("card"), picks, head)
+
+func _rc_card_sheet() -> void:
+	var offers := Runs.card_offers(d, run)
+	var head: Dictionary = Runs.KINDS["card"].duplicate()
+	_choice_sheet("card", _rc_items(offers), "TAKE", func(i: int):
+		d = Progress.read()
+		var r := Runs.active(d)
+		if not r.is_empty():
+			Runs.take_card(r, String(offers[i]) if i < offers.size() else "")
+			d["run"] = r
+			Progress.write(d)
+		_station_done("card"), 1, head)
+
+# THE BUILD: every card he carries (name in its tier's colour, the tier, its one line, how many), best tier first
+func _list_sheet() -> void:
+	_busy = true
+	var v := _sheet("list", {"name": "Your cards", "icon": "st_xp", "col": UIKit.CYAN})
+	var hero := _hero_id()
+	var sc := ScrollContainer.new()
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	var rows := RouteCards.list(run)
+	sc.custom_minimum_size = Vector2(0, minf(rows.size() * 58.0, 440.0))
+	v.add_child(sc)
+	var list := VBoxContainer.new()
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	list.add_theme_constant_override("separation", 6)
+	sc.add_child(list)
+	for e in rows:
+		var cid := String(e.id)
+		var tc := RouteCards.tier_color(String(e.tier))
+		var row := PanelContainer.new()
+		var sb := UIKit.box(Color(UIKit.CARD_HI, 0.7), Color(tc, 0.8), 14, 1)
+		sb.content_margin_left = 10
+		sb.content_margin_right = 12
+		sb.content_margin_top = 6
+		sb.content_margin_bottom = 6
+		row.add_theme_stylebox_override("panel", sb)
+		var h := HBoxContainer.new()
+		h.add_theme_constant_override("separation", 10)
+		row.add_child(h)
+		var tr := TextureRect.new()
+		tr.texture = _rc_tex(cid)
+		tr.custom_minimum_size = Vector2(38, 38)
+		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		h.add_child(tr)
+		var tv := VBoxContainer.new()
+		tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tv.add_theme_constant_override("separation", 0)
+		var top := HBoxContainer.new()
+		top.add_theme_constant_override("separation", 8)
+		top.add_child(UIKit.title(RouteCards.name_of(cid, hero), 14, tc))
+		top.add_child(UIKit.label(String(RouteCards.TIER_NAME[String(e.tier)]), 11, Color(tc, 0.75)))
+		tv.add_child(top)
+		var tl := UIKit.label(RouteCards.text_of(cid, hero), 12, UIKit.SOFT)
+		tl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		tv.add_child(tl)
+		h.add_child(tv)
+		var cnt := UIKit.title("x%d" % int(e.n), 15, UIKit.GOLD if int(e.n) > 1 else Color(1, 1, 1, 0.35))
+		cnt.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		h.add_child(cnt)
+		list.add_child(row)
+	UIKit.smooth_scroll(sc)
+	var close := UIKit.ghost_button("Close", 15)
+	close.custom_minimum_size = Vector2(0, 46)
+	_sheet_take = func():
+		_close_sheet()
+		_busy = false
+	close.pressed.connect(_sheet_take)
+	v.add_child(close)
+
+func _dbg_list() -> void:
+	_list_sheet()
 
 # ------------------------------------------------------------------ the attempt is over
 # Beaten: the prize, and when the next one opens. Failed (out of lives, out of time, abandoned): what

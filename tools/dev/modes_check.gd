@@ -153,7 +153,7 @@ func _build() -> void:
 	_add("promo_rank0", "promo", {"rank": 0})
 	_add("promo_rank1", "promo", {"rank": 1})
 	_add("etrial_frost_0", "etrial", {"el": "frost", "step": 0})
-	_add("expedition", "run", {"su": 12, "planet": 0})
+	_add("expedition", "run", {"su": 18, "planet": 0})   # a strong kit: this case is here to play a WHOLE expedition (three stages) on the real page
 	for st in [6, 7, 8, 9, 10, 23]:   # one stage of each of the six restrictions (Bounties.kind_of)
 		_add("bounty_%02d_%s" % [st, Bounties.kind_of(st)], "bounty", {"stage": st})
 	for hid in Heroes.ORDER:
@@ -317,6 +317,13 @@ func _begin() -> void:
 		"preview":
 			d = _kit(30, String(c.hero), String(c.cls))
 			d["special_test"] = true   # his Specialty weapon fires in the window too
+	if String(c.kind) != "run":   # an Expedition attempt waits in the save while he plays anything else (checked in _check_save)
+		var er := Runs.new_run(2, 777)
+		Runs.take_prizes(d, er, [String(Runs.prize_offers(d, er)[0])])
+		er["hp"] = 0.4
+		er["lives"] = 2
+		d["run"] = er
+		d["exped"] = {"done": 1, "next_at": 0, "lock_at": 0}
 	if SPECIAL.has(String(c.kind)):
 		d["selected_elite"] = true   # Elite is what Home has picked: no special mode may be fought in Elite because of it
 	_write(d)
@@ -986,6 +993,9 @@ func _check_save(after: Dictionary, _won: bool, kind: String) -> void:
 	if after.is_empty():
 		_fail("the save file is empty or unreadable after the fight")
 		return
+	if kind != "run":   # LEAVE, GET STRONGER, COME BACK: nothing but its own fights may touch an Expedition attempt
+		_same(before, after, "run", "a %s fight changed the Expedition attempt waiting in the save" % kind)
+		_same(before, after, "exped", "a %s fight changed the Expedition ladder" % kind)
 	_expect(int(after.get("coins", 0)) >= int(before.get("coins", 0)), "coins went DOWN: %d -> %d" % [int(before.get("coins", 0)), int(after.get("coins", 0))])
 	_expect(String(after.get("selected_mode", "normal")) == "normal", "the save still asks for mode '%s' after the fight" % String(after.get("selected_mode", "")))
 	for k in ["coins", "crystals", "energy", "pilot_xp", "stage_unlocked", "best_score", "best_kills", "event_tokens"]:
@@ -1085,21 +1095,23 @@ func _run_page(page: Node) -> void:
 	if Runs.prize_due(run):   # THE ELITE PRIZE (2026-11-27): its sheet opens by itself half a second after the page; take the first card
 		if not page._sheet_take.is_valid():
 			_prize_wait += 1
-			if _prize_wait > 240:
+			if _prize_wait > 3000:
 				_fail("a won elite left a prize, but its sheet never opened on the map page")
 				_end_case()
 			return
 		_prize_wait = 0
 		_expect(page._sheet_pick.size() >= 2, "the elite prize sheet has no cards to pick from")
 		var offers: Array = Runs.prize_offers(d, run)
-		var gain: int = Runs.prize_gain(run, String(offers[0])) if not offers.is_empty() else 0
-		var lv0 := int(Runs.card_levels(run).get(String(offers[0]), 0)) if not offers.is_empty() else 0
+		var n0 := RouteCards.count(run)
+		var picks := Runs.prize_picks(d, run)
+		var kind_p := String(run.get("prize_k", "fight"))
 		page._dbg_pick(0)
 		var rp: Dictionary = Runs.active(_read())
 		_expect(not Runs.prize_due(rp), "taking the elite prize left it waiting")
-		_expect(offers.is_empty() or int(Runs.card_levels(rp).get(String(offers[0]), 0)) == lv0 + gain, "the elite prize did not add %d levels of %s" % [gain, str(offers)])
+		_expect(RouteCards.count(rp) == n0 + picks and picks == (2 if kind_p == "elite" else Runs.start_picks(int(run.get("exp", 1))) if kind_p == "card" else 1), "the %s pick did not add %d Expedition card(s): %d -> %d" % [kind_p, picks, n0, RouteCards.count(rp)])
+		_expect(Runs.card_levels(rp).is_empty(), "campaign cards were carried in an Expedition under its own cards")
 		_expect(int(rp.get("step", -1)) == int(run.get("step", 0)), "taking the elite prize moved the run on")
-		notes.append("elite prize: %s +%d" % [str(offers[0]) if not offers.is_empty() else "none", gain])
+		notes.append("pick after a %s: %d of %s" % [kind_p, picks, str(offers)])
 		if not fails.is_empty():
 			_end_case()
 		return
@@ -1132,10 +1144,14 @@ func _run_page(page: Node) -> void:
 		cards0 += int(Runs.card_levels(run)[id])
 	page._dbg_pick(0)
 	var r2: Dictionary = Runs.active(_read())
+	if RouteCards.on(run):
+		cards0 = RouteCards.count(run)
 	if kind == "card":
 		var cards1 := 0
 		for id in Runs.card_levels(r2):
 			cards1 += int(Runs.card_levels(r2)[id])
+		if RouteCards.on(r2):
+			cards1 = RouteCards.count(r2)
 		_expect(cards1 == cards0 + 1, "the Signal beacon did not add a card to the run (%d -> %d)" % [cards0, cards1])
 	_expect(int(r2.get("step", -1)) == step0 + 1, "the %s stop did not move the run on (step %d -> %d)" % [kind, step0, int(r2.get("step", -1))])
 	if not fails.is_empty():

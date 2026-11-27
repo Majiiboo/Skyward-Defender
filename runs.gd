@@ -37,20 +37,21 @@ const RUN_FROM := 5          # opens once this stage is cleared
 const ROWS := 4              # rows of stops on a board before its final platform
 const STEPS := ROWS + 1      # stops on a board; the last one is the final platform
 const NEXT_OPENS_HOURS := 24 # the next expedition opens this long after a win (48, 72, 168: the ladder reads well at any)
-const ATTEMPT_HOURS := 48    # an attempt must be finished within this, from its start
+const ATTEMPT_HOURS := 24    # an attempt must be finished within this, counted from when it STARTED (Rudy 2026-11-27: "if after the 24 hours you still do not beat it, it resets completely")
 const SECOND_FROM := 3       # from this expedition on a stage also rolls a second enemy family
 const KINDS := {
 	"start":  {"name": "Landing pad", "text": "Where the route begins", "icon": "ic_base", "col": Color(0.6, 0.68, 0.8)},
-	"fight":  {"name": "Fight", "text": "A short battle", "icon": "role_striker", "col": Color(0.31, 0.88, 1.0)},
-	"elite":  {"name": "Elite fight", "text": "Tougher bugs. Win: a prize card, +2 levels", "icon": "ic_elite", "col": Color(0.71, 0.55, 1.0)},
+	"fight":  {"name": "Fight", "text": "A short battle. Win: a card", "icon": "role_striker", "col": Color(0.31, 0.88, 1.0)},
+	"elite":  {"name": "Elite fight", "text": "Tougher bugs. Win: take TWO of three cards", "icon": "ic_elite", "col": Color(0.71, 0.55, 1.0)},
+	"champ":  {"name": "Champion", "text": "A brutal fight. Win: a LEGENDARY card", "icon": "ic_elite", "col": Color(1.0, 0.36, 0.3)},
 	"rest":   {"name": "Healing station", "text": "The only one. Hero +40%, base +30%", "icon": "st_hp", "col": Color(0.44, 0.94, 0.72)},
 	"supply": {"name": "Supply cache", "text": "Take one of two", "icon": "ic_pack", "col": Color(1.0, 0.78, 0.27)},
 	"works":  {"name": "Field works", "text": "Build an upgrade onto the base", "icon": "ic_base", "col": Color(0.55, 0.8, 1.0)},
-	"card":   {"name": "Signal beacon", "text": "Take one of three power cards", "icon": "st_xp", "col": Color(1.0, 0.56, 0.78)},
+	"card":   {"name": "Signal beacon", "text": "A free card: take one of three", "icon": "st_xp", "col": Color(1.0, 0.56, 0.78)},
 	"boss":   {"name": "Final platform", "text": "The biggest wave and a boss", "icon": "ic_trial", "col": Color(1.0, 0.4, 0.45)},
 }
-const WAVES := {"fight": 4, "elite": 5, "boss": 3}
-static var ELITE_HP := 2.7          # tuned with ELITE_UP and BOSS_HP by whole-route autopilot runs, 2026-11-27 (was 1.35: an elite never cost a run)
+const WAVES := {"fight": 4, "elite": 5, "champ": 5, "boss": 3}
+static var ELITE_HP := 1.5          # with the Expedition cards (2026-11-27): an elite is met with the few cards the platforms have paid, not a stage s worth (was 2.7 when cards were picked inside the fights)
 # what a supply cache offers on the map (two of these). HEALING IS RARE (2026-11-27): the two mending
 # offers are PARTIAL (they were "to full") and a cache never offers both of them: the one Healing
 # station stays the only big mend on a route.
@@ -246,8 +247,8 @@ static func diff_stage(run: Dictionary, kind: String = "") -> int:
 	if kind == "boss":
 		return clampi(d + FINAL_UP, 1, StageData.MAX_STAGE)
 	d += eff_step(run) / 2 + int(vary(run).stage)
-	if kind == "elite":
-		d += ELITE_UP
+	if kind == "elite" or kind == "champ":
+		d += ELITE_UP + (CHAMP_UP if kind == "champ" else 0)
 	return clampi(d, 1, StageData.MAX_STAGE)
 
 # the later families are tougher bug for bug (a Bulwark has nearly twice a Drifter's health and bursts
@@ -271,6 +272,7 @@ static func hit_ease(run: Dictionary) -> float:
 # says: vary; the final platform its last ones, the very last made BIG_WAVE bigger), each role then
 # given to the stage's families, and on the final platform the stage's boss with the last wave.
 static var BIG_WAVE := 1.3
+static var FINAL_FROM := 0.45
 static func fight_waves(run: Dictionary, kind: String = "") -> Array:
 	if kind == "":
 		kind = String(run.get("node", "fight"))
@@ -344,11 +346,23 @@ static func take_works(run: Dictionary, id: String) -> void:
 static func open(save: Dictionary) -> bool:
 	return DevTools.on or int(save.get("stage_unlocked", 1)) > RUN_FROM
 
+# THE CARDS HE STARTS WITH: one of three on expeditions 1-4, two of three on 5-8, all three from 9 (a
+# later expedition s first fights are thick with bugs: he does not meet them with a single card)
+static var START_STEP := 4
+static func start_picks(n: int) -> int:
+	return clampi(1 + (maxi(n, 1) - 1) / maxi(START_STEP, 1), 1, 3)
+
+static var RC_NEW := true   # (the checks turn it off to test an attempt from before the Expedition cards)
 # an attempt at expedition n (1 ..): its first stage's board is made, its families rolled, its clock started
 static func new_run(n: int, run_seed: int, _route: int = 0) -> Dictionary:
 	n = maxi(n, 1)
 	var run := {"exp": n, "stage": 0, "stages": stages_of(n), "seed0": run_seed, "seed": run_seed, "step": 0, "hp": 1.0, "shield": 1.0, "hull": 1.0, "cards": {}, "boosts": {},
 		"refreshes": 0, "alive": true, "won": false, "cleared": 0, "stages_done": 0, "node": "", "claimed": false, "lives": LIVES, "start": now()}
+	if RC_NEW:
+		run["prize"] = 0   # A CARD TO START WITH: the attempt opens with a free pick (the beacon s kind), so he never meets the first fight with nothing
+		run["prize_k"] = "card"
+		run["prize_n"] = start_picks(n)
+		run["rc"] = {}   # EXPEDITION CARDS (RouteCards): this attempt plays by them
 	_roll_families(run)
 	ensure_map(run)
 	return run
@@ -647,8 +661,36 @@ static func _build_try(run_seed: int, route: int, attempt: int) -> Array:
 	if rng.randf() >= float(NO_HEAL[route]):
 		put.call(sl, 1, ["rest"], HEAL_ROWS)
 	put.call(sl, 2 if sl.size() >= 5 else (1 if sl.size() >= 2 else 0), ["supply"], [])
+	_place_champ(rows, rng)
 	return rows
 
+
+# A CHAMPION (2026-11-27, Expedition cards): on some boards ONE elite of the riskier way, late in the
+# board, is a CHAMPION: much harder (CHAMP_HP on top of an elite, CHAMP_UP stages further up), paying a
+# LEGENDARY pick. Never forced: its row has another stop, and every platform that leads to it has
+# another way on.
+static var CHAMP_CHANCE := 0.6
+static var CHAMP_HP := 1.5
+static var CHAMP_UP := 2
+static func _place_champ(m: Array, rng: RandomNumberGenerator) -> void:
+	if rng.randf() >= CHAMP_CHANCE:
+		return
+	var opts: Array = []
+	for r in range(maxi(ROWS - 1, 2), ROWS + 1):
+		if m[r].size() < 2:
+			continue
+		for j in m[r].size():
+			if String(m[r][j].k) != "elite" or String(m[r][j].get("l", "")) != "d":
+				continue
+			var free := true
+			for p in m[r - 1]:
+				if _has(p.get("to", []), j) and Array(p.get("to", [])).size() < 2:
+					free = false
+			if free:
+				opts.append([r, j])
+	if not opts.is_empty():
+		var o: Array = opts[rng.randi() % opts.size()]
+		m[int(o[0])][int(o[1])]["k"] = "champ"
 static func _want_of(lk: Array, na: int) -> Dictionary:
 	var want := {}
 	for i in na:
@@ -1229,7 +1271,7 @@ static func is_fight(kind: String) -> bool:
 static func stage_for(run: Dictionary, kind: String) -> int:
 	return diff_stage(run, kind)
 
-static var ELITE_UP := 3   # an elite is fought this many stages further up: more bugs, not only more health
+static var ELITE_UP := 2   # an elite is fought this many stages further up: more bugs, not only more health
 
 # WHO YOU FACE VARIES (2026-11-27, Rudy: "an RNG mixes and matches ... where the battles are, who
 # you're facing"): fixed by the run's seed and the stop (so a fight tried again after a lost life is
@@ -1246,9 +1288,9 @@ static func vary(run: Dictionary) -> Dictionary:
 	return {"stage": 0 if row <= 1 else st, "wave": wv}
 
 # the bugs toughen as the run goes on, because your cards do too: +STEP_HP a stop
-static var STEP_HP := 0.17
-static var RUN_HP := 1.1          # and a run's bugs start tougher than the campaign's: it was too gentle (2026-11-10)
-static var BOSS_HP := 2.2    # the boss stop's bugs on top of that (a var, like ELITE_HP: the route sims turn them)
+static var STEP_HP := 0.12
+static var RUN_HP := 0.6           # EXPEDITION CARDS (2026-11-27): no cards are picked inside a fight, so the first stop s bugs are well under the campaign s (it was 1.1 when they were); the rows, stages and stops then climb past it
+static var BOSS_HP := 1.0     # the final platform s bugs on top of that
 # THE BOSS AND THE ELITES GROW WITH THE CARDS CARRIED (tried 2026-11-27 for the later planets, where a
 # high-level hero collects so many cards that every way beats the boss): their bugs gain CARD_HP of
 # health for every card level carried beyond CARD_FREE, up to x CARD_HP_CAP. CARD_HP 0 = off.
@@ -1265,9 +1307,21 @@ static func card_hp(run: Dictionary) -> float:
 
 # (the ladder: + STAGE_HP for every stage of the expedition behind him, on top of the row's; the
 # family's ease; the gentle rise past expedition 12)
-static var STAGE_HP := 0.3
+static var STAGE_HP := 0.0
+# THE STAGES CLIMB BY MULTIPLYING (x STAGE_MULT a stage), because the Expedition cards stack by multiplying:
+# a hero who fought everything keeps ahead of it, one who took the safe way falls behind stage by stage.
+static var STAGE_MULT := 1.6
+# and a later expedition s bugs are tougher from its first stop: + EXP_HP an expedition (through 12; late_hp carries on from there).
+# A late-game kit is strong enough that the first stop s ease (RUN_HP) would make the high expeditions a walk.
+static var EXP_HP := 0.06
+static var EXP_LATE := 0.25   # and this much more for every expedition past EXP_LATE_FROM: the kit of a late-game hero is far stronger
+const EXP_LATE_FROM := 8
+static func exp_hp(n: int) -> float:
+	n = clampi(n, 1, DIFF.size())
+	return 1.0 + EXP_HP * (n - 1) + EXP_LATE * maxi(n - EXP_LATE_FROM, 0)
 static func step_hp(run: Dictionary) -> float:
-	return card_hp(run) * RUN_HP * (1.0 + STEP_HP * eff_step(run) + STAGE_HP * stage_i(run)) * family_ease(run) * late_hp(int(run.get("exp", 1))) * (BOSS_HP if String(run.get("node", "")) == "boss" else 1.0)
+	var node := String(run.get("node", ""))
+	return card_hp(run) * RUN_HP * (1.0 + STEP_HP * eff_step(run) + STAGE_HP * stage_i(run)) * pow(STAGE_MULT, stage_i(run)) * family_ease(run) * late_hp(int(run.get("exp", 1))) * exp_hp(int(run.get("exp", 1))) * (BOSS_HP if node == "boss" else 1.0) * (ELITE_HP * CHAMP_HP if node == "champ" else 1.0)
 
 # a run's fights are short: the first waves of the stage; the boss fight is its last waves
 static func trim_waves(waves: Array, kind: String, run: Dictionary = {}) -> Array:
@@ -1275,7 +1329,8 @@ static func trim_waves(waves: Array, kind: String, run: Dictionary = {}) -> Arra
 	if waves.size() <= n:
 		return waves
 	if kind == "boss":
-		return waves.slice(waves.size() - n)
+		var ff := clampi(int(waves.size() * FINAL_FROM), 0, waves.size() - n)   # the final platform: waves from the thick of the stage (its last ones are built for a hero with a whole stage of cards)
+		return waves.slice(ff, ff + n)
 	var from := 0
 	if not run.is_empty():   # the slice of the stage this stop fights (never its last wave: that is the stage's own finale)
 		from = clampi(mini(int(vary(run).wave), 1 if kind == "elite" else 2), 0, maxi(waves.size() - 1 - n, 0))
@@ -1327,6 +1382,8 @@ static func card_levels(run: Dictionary) -> Dictionary:
 	return out
 
 static func card_offers(save: Dictionary, run: Dictionary) -> Array:
+	if RouteCards.on(run):
+		return RouteCards.offers(save, run, "card", _offer_seed(run, 131, 2203))
 	var rng := RandomNumberGenerator.new()
 	rng.seed = _offer_seed(run, 131, 2203)
 	var h := Heroes.read(save)
@@ -1335,6 +1392,10 @@ static func card_offers(save: Dictionary, run: Dictionary) -> Array:
 	return Cards.draw(card_levels(run), 3, rng, 1 + mini(int(run.get("step", 0)), 6), false, [], hero, Talents.count(save), lvl)
 
 static func take_card(run: Dictionary, id: String) -> void:
+	if RouteCards.on(run):   # EXPEDITION CARDS: the beacon's free pick
+		RouteCards.take(run, id)
+		_advance(run)
+		return
 	if Cards.CARDS.has(id):
 		var c := card_levels(run)
 		if int(c.get(id, 0)) < int(Cards.CARDS[id].max):
@@ -1389,8 +1450,14 @@ static func fight_done(run: Dictionary, won: bool, hp_share: float, shield_share
 	run["hp"] = clampf(hp_share, 0.05, 1.0)
 	run["shield"] = clampf(shield_share, 0.0, 1.0)
 	run["hull"] = clampf(hull_share, 0.05, 1.0)
-	run["cards"] = cards.duplicate()
-	var elite := String(run.get("node", "")) == "elite"
+	if RouteCards.on(run):   # EXPEDITION CARDS: nothing is picked inside a fight; what the cards mend after a win
+		var mend := RouteCards.after(run)
+		run["hp"] = minf(float(run.hp) + float(mend.hp), 1.0)
+		run["shield"] = minf(float(run.shield) + float(mend.shield), 1.0)
+	else:
+		run["cards"] = cards.duplicate()
+	var kind0 := String(run.get("node", ""))
+	var elite := kind0 == "elite" and not RouteCards.on(run)
 	if elite:
 		run["refreshes"] = int(run.get("refreshes", 0)) + 1
 	var final := String(run.get("node", "")) == "boss"
@@ -1404,6 +1471,10 @@ static func fight_done(run: Dictionary, won: bool, hp_share: float, shield_share
 		next_stage(run)
 	if elite:
 		run["prize"] = int(run.get("step", 0))   # an ELITE PRIZE waits on the map (the stop it was won at)
+	if RouteCards.on(run) and bool(run.get("alive", true)):   # EXPEDITION CARDS: every won fight pays a pick (prize_offers)
+		run["prize"] = int(run.get("step", 0)) + 100 * int(run.get("cleared", 0))
+		run["prize_k"] = kind0
+		run.erase("prize_n")
 
 # ELITE PRIZE (2026-11-27, Rudy: "if you face an elite wave, then you get something really worth it"):
 # a won elite fight leaves run.prize in the save; back on the map a prize sheet offers three cards
@@ -1419,6 +1490,8 @@ static func prize_due(run: Dictionary) -> bool:
 static func prize_offers(save: Dictionary, run: Dictionary) -> Array:
 	if not prize_due(run):
 		return []
+	if RouteCards.on(run):
+		return RouteCards.offers(save, run, String(run.get("prize_k", "fight")), int(run.get("seed", 1)) * 211 + int(run.get("prize", 0)) * 3371 + 5)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = int(run.get("seed", 1)) * 211 + int(run.get("prize", 0)) * 3371 + int(run.get("at", 0)) * 7 + 5
 	var h := Heroes.read(save)
@@ -1437,6 +1510,8 @@ static func prize_gain(run: Dictionary, id: String) -> int:
 static func take_prize(save: Dictionary, run: Dictionary, id: String) -> int:
 	if not prize_due(run):
 		return 0
+	if RouteCards.on(run):
+		return take_prizes(save, run, [id])
 	var gain := prize_gain(run, id) if prize_offers(save, run).has(id) else 0
 	if gain > 0:
 		var c: Dictionary = run.get("cards", {}) if run.get("cards") is Dictionary else {}
@@ -1444,6 +1519,28 @@ static func take_prize(save: Dictionary, run: Dictionary, id: String) -> int:
 		run["cards"] = c
 	run.erase("prize")
 	return gain
+
+# EXPEDITION CARDS (RouteCards): every won fight leaves a pick (run.prize, run.prize_k = the stop it was:
+# fight / elite / champ / boss). prize_picks = how many of the three he takes (an elite: TWO);
+# take_prizes takes them (cards not on offer are ignored) and the prize is spent.
+static func prize_picks(save: Dictionary, run: Dictionary) -> int:
+	if not prize_due(run):
+		return 0
+	return mini(int(run.get("prize_n", RouteCards.picks_for(String(run.get("prize_k", "fight"))))), prize_offers(save, run).size()) if RouteCards.on(run) else 1
+
+static func take_prizes(save: Dictionary, run: Dictionary, ids: Array) -> int:
+	if not prize_due(run):
+		return 0
+	var offers := prize_offers(save, run)
+	var left := prize_picks(save, run)
+	var got := 0
+	for id in ids:
+		if got < left and offers.has(String(id)) and RouteCards.take(run, String(id)):
+			got += 1
+	run.erase("prize")
+	run.erase("prize_k")
+	run.erase("prize_n")
+	return got
 
 static func over(run: Dictionary) -> bool:
 	return not run.is_empty() and not bool(run.get("alive", true))

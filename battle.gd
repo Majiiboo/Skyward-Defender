@@ -474,6 +474,7 @@ func _load() -> void:
 	if run_mode:   # an Expedition fight (Runs): the map page chose the stop
 		_write_save({"selected_mode": "normal"})
 		_run = Runs.active(d)
+		_rc_on = RouteCards.on(_run)   # EXPEDITION CARDS: no XP gems, no card picks in this fight; the run s cards are put on in _run_begin
 		stage = Runs.stage_for(_run, _run_kind())
 		elite = false
 	event_run = String(d.get("selected_mode", "normal")) == "event"
@@ -2462,7 +2463,7 @@ func _kill(e: Dictionary) -> void:
 	var count: int = 1
 	if _is_boss(e):
 		count = 6
-	if tier < 0:
+	if tier < 0 or _rc_on:   # (an Expedition under its own cards drops no XP gems)
 		count = 0
 	for i in count:
 		gems.append({"pos": e.pos + Vector2(rng.randf_range(-16, 16), rng.randf_range(-10, 10)), "tier": tier, "life": 16.0,
@@ -2535,6 +2536,8 @@ func _update_gems(delta: float) -> void:
 	gems = live
 
 func _gain_xp(amount: float) -> void:
+	if _rc_on:   # an Expedition under its own cards: nothing levels inside a fight
+		return
 	run_xp += amount
 	var need := _xp_need()
 	if run_xp >= need:
@@ -5072,8 +5075,8 @@ func _draw_hud() -> void:
 	var need := _xp_need()
 	var xp := clampf(run_xp / need, 0.0, 1.0)
 	var track := Rect2(70, HUD_H + 7, FIELD_W - 84, 5)
-	_hc.draw_style_box(UIKit.pill(Color(0.1, 0.153, 0.25, 0.9), 3, Vector2.ZERO), track)
-	if xp > 0.02:
+	if not _rc_on: _hc.draw_style_box(UIKit.pill(Color(0.1, 0.153, 0.25, 0.9), 3, Vector2.ZERO), track)
+	if xp > 0.02 and not _rc_on:   # (an Expedition has no XP bar: nothing levels in its fights)
 		var fr := Rect2(track.position, Vector2(track.size.x * xp, track.size.y))
 		var pts := Glass.box(fr, 2.5).slice(0, -1)
 		var cols := PackedColorArray()
@@ -5081,8 +5084,8 @@ func _draw_hud() -> void:
 			cols.append(Glass.CYAN.lerp(Glass.PURPLE, clampf((q.x - track.position.x) / track.size.x, 0.0, 1.0)))
 		_hc.draw_polygon(pts, cols)
 	var chip := Rect2(14, HUD_H, 48, 19)
-	_hc.draw_style_box(UIKit.pill(Color(0.094, 0.145, 0.239, 0.95), 9, Vector2.ZERO), chip)
-	_hc.draw_string(title_font, Vector2(chip.position.x, chip.position.y + 14), "LV %d" % run_level, HORIZONTAL_ALIGNMENT_CENTER, chip.size.x, 11, Color(0.9, 0.84, 1.0))
+	if not _rc_on: _hc.draw_style_box(UIKit.pill(Color(0.094, 0.145, 0.239, 0.95), 9, Vector2.ZERO), chip)
+	if not _rc_on: _hc.draw_string(title_font, Vector2(chip.position.x, chip.position.y + 14), "LV %d" % run_level, HORIZONTAL_ALIGNMENT_CENTER, chip.size.x, 11, Color(0.9, 0.84, 1.0))
 	_draw_card_row(Vector2(14.0, HUD_H + 24.0))   # its own row under the XP bar
 	_draw_auto_btn()
 	_draw_ult_btn()
@@ -5868,7 +5871,8 @@ func _runner_caught(e: Dictionary) -> void:
 	for i in 4:
 		gems.append({"pos": e.pos + Vector2(rng.randf_range(-14, 14), rng.randf_range(-8, 8)), "tier": 0, "coin": true, "life": 16.0,
 			"value": worth / 4.0, "vel": Vector2(rng.randf_range(-70, 70), rng.randf_range(-110, -40))})
-	gems.append({"pos": e.pos, "tier": 2, "life": 16.0, "vel": Vector2(0, -60)})
+	if not _rc_on:   # (an Expedition: no XP gems)
+		gems.append({"pos": e.pos, "tier": 2, "life": 16.0, "vel": Vector2(0, -60)})
 	hitstop = maxf(hitstop, 0.05)
 
 func _wave_patch() -> void:
@@ -7117,6 +7121,7 @@ var run_mode := false
 var _run := {}
 var _replaying := false   # cards being put back at the start of a run fight: no sound, no shouts
 
+var _rc_on := false       # this Expedition fight plays by the EXPEDITION CARDS (RouteCards): see _run_begin
 var _run_node0 := ""      # the stop this fight was (the run's node is cleared when the fight is reported)
 var _run_stage0 := 0      # and the stage of the expedition it belonged to
 
@@ -7131,7 +7136,7 @@ func _cstage() -> int:
 
 # after the stage is set up: put the run's state back
 func _run_begin() -> void:
-	var cards: Dictionary = _run.get("cards", {})
+	var cards: Dictionary = RouteCards.fight_cards(_run, _hero_id) if _rc_on else _run.get("cards", {})
 	_replaying = true
 	for id in cards:
 		for i in int(cards[id]):
@@ -7142,6 +7147,19 @@ func _run_begin() -> void:
 	if _card_panel:
 		_card_panel.visible = false
 	run_level = 1 + mini(int(_run.get("step", 0)), 6)   # a run is already under way: the first pick is not far off
+	if _rc_on:   # EXPEDITION CARDS: the numbers the run s cards give (RouteCards.stats; its caps are there)
+		var rs := RouteCards.stats(_run)
+		damage_mult *= float(rs.dmg)
+		fire_rate_mult *= float(rs.rate)
+		pilot_hp_max = roundf(pilot_hp_max * float(rs.hp))
+		shield_max *= float(rs.shield)
+		hull_max *= float(rs.hull)
+		_crit_rate += float(rs.crit)
+		_coin_mult *= float(rs.coins)
+		_ult_cd *= float(rs.ult)
+		_pulse_cd_mult *= float(rs.pulse)
+		_base_dr = clampf(_base_dr + float(rs.dr), 0.0, 0.6)
+		_second_wind = maxi(_second_wind, int(rs.wind))
 	refreshes += int(_run.get("refreshes", 0))
 	# FIELD WORKS: what was bolted onto the base during this run (Runs.UPGRADES)
 	shield_max *= 1.0 + 0.2 * Runs.boost(_run, "bulwark")
@@ -9005,7 +9023,7 @@ func _boss_defeat_step(e: Dictionary, delta: float, live: Array) -> bool:
 		for i in 16:
 			gems.append({"pos": e.pos + Vector2(rng.randf_range(-60, 60), rng.randf_range(-40, 40)), "tier": 0, "coin": true, "life": 16.0,
 				"value": (20.0 + 3.0 * stage) / 16.0, "vel": Vector2(rng.randf_range(-230, 230), rng.randf_range(-300, -60))})
-		for i in 8:
+		for i in (0 if _rc_on else 8):   # (the boss s XP gems: none in an Expedition)
 			gems.append({"pos": e.pos + Vector2(rng.randf_range(-60, 60), rng.randf_range(-40, 40)), "tier": 1 + i % 3, "life": 16.0,
 				"vel": Vector2(rng.randf_range(-200, 200), rng.randf_range(-280, -60))})
 		hitstop = 0.3

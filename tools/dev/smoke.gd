@@ -36,6 +36,7 @@ func _initialize() -> void:
 	_check_wing()
 	_check_events()
 	_check_event_loadout()
+	Runs.RC_NEW = false   # the Expedition checks test an attempt from before the Expedition cards; _check_route_cards tests the new ones
 	_check_runs()
 	_check_base()
 	_check_support()
@@ -62,6 +63,7 @@ func _initialize() -> void:
 	_check_route()
 	_check_board()
 	_check_lives()
+	_check_route_cards()
 	_check_hints()
 	_check_hero_fight()
 	_check_weapon_classes()
@@ -1391,7 +1393,7 @@ func _check_works() -> void:
 	sh["fams"] = [0, 0, 0]
 	var hp_a := Runs.step_hp(sh)
 	sh["stage"] = 1
-	_expect(is_equal_approx(hp_a, Runs.RUN_HP) and hp_a > 1.0 and Runs.step_hp(sh) > hp_a, "an expedition starts tougher than the campaign, and each stage of it tougher still")
+	_expect(is_equal_approx(hp_a, Runs.RUN_HP) and Runs.step_hp(sh) > hp_a * 1.3, "each stage of an expedition is tougher than the one before, by multiplying")
 
 # THE MAGMA WORLD family (Luna, 2026-11-10): planet 3
 func _check_magma() -> void:
@@ -2448,3 +2450,205 @@ func _check_lives() -> void:
 	var first := Runs.new_run(2, 99)
 	first["to"] = 0
 	_expect(int(Runs.vary(first).stage) == 0 and Runs.stage_for(first, "fight") == Runs.diff_base(2), "the first row is never moved: a gentle start")
+
+# EXPEDITION CARDS (RouteCards, 2026-11-27): the deck, what each card gives the fight, stacking and
+# caps, who gives what, pick-two, the champion, the list; and that an attempt from before them still works
+func _check_route_cards() -> void:
+	Runs.RC_NEW = true
+	var s := {"stage_unlocked": 13, "coins": 0, "crystals": 0}
+	var by := {"common": 0, "uncommon": 0, "epic": 0, "legendary": 0}
+	for id in RouteCards.CARDS:
+		var c: Dictionary = RouteCards.CARDS[id]
+		by[String(c.tier)] += 1
+		_expect(RouteCards.TIERS.has(String(c.tier)) and int(c.max) >= 1 and (c.has("stat") or c.has("card") or c.has("after") or c.has("wind") or c.has("life")), "the card %s has a tier, a max and an effect" % id)
+		_expect(RouteCards.name_of(String(id), "rook") != "" and RouteCards.text_of(String(id), "rook") != "" and RouteCards.tex_of(String(id), "rook") != null, "the card %s has a name, a line and a picture" % id)
+		for k in c.get("card", {}):
+			var g := "sig_rook" if String(k) == "sig_*" else String(k)
+			_expect(Cards.CARDS.has(g) or Cards.FUSIONS.has(g), "%s grants %s, which the fight knows" % [id, g])
+			_expect(not Cards.CARDS.has(g) or int(c.card[k]) <= int(Cards.CARDS[g].max), "%s grants no more levels of %s than it has" % [id, g])
+		_expect(String(c.tier) != "legendary" or int(c.max) == 1, "a legendary is held once (%s)" % id)
+	_expect(int(by.common) >= 8 and int(by.uncommon) >= 8 and int(by.epic) >= 6 and int(by.legendary) >= 6, "four tiers: %s" % str(by))
+	for hid in ["rook", "sparks", "frost", "hollow", "nyx", "ember"]:
+		_expect(RouteCards.grant_id("l_sig", hid) == "sig_" + hid and RouteCards.name_of("l_sig", hid) == String(Cards.FUSIONS["sig_" + hid].name), "the signature legendary is %s's own" % hid)
+	# a new attempt plays by them; numbers stack by multiplying, with caps
+	var run := Runs.new_run(1, 4242)
+	_expect(RouteCards.on(run) and RouteCards.count(run) == 0 and is_equal_approx(float(RouteCards.stats(run).dmg), 1.0), "a new attempt holds no cards")
+	RouteCards.take(run, "c_dmg")
+	RouteCards.take(run, "c_dmg")
+	_expect(is_equal_approx(float(RouteCards.stats(run).dmg), 1.44), "two Sharpened Rounds: damage x1.2 x1.2")
+	RouteCards.take(run, "u_dmg")
+	_expect(is_equal_approx(float(RouteCards.stats(run).dmg), 1.44 * 1.4) and RouteCards.count(run) == 3, "and a Heavy Rounds on top: x1.4")
+	for i in 9:
+		RouteCards.take(run, "c_dmg")
+	_expect(int(RouteCards.held(run).c_dmg) == int(RouteCards.CARDS.c_dmg.max) and not RouteCards.can_take(run, "c_dmg", s) and not RouteCards.take(run, "c_dmg"), "a card stops at its max")
+	for i in 6:
+		RouteCards.take(run, "c_rate")
+		RouteCards.take(run, "u_rate")
+		RouteCards.take(run, "c_crit")
+		RouteCards.take(run, "u_guard")
+		RouteCards.take(run, "c_ult")
+	var st := RouteCards.stats(run)
+	_expect(is_equal_approx(float(st.rate), RouteCards.RATE_CAP) and float(st.crit) <= RouteCards.CRIT_CAP + 0.001 and is_equal_approx(float(st.dr), RouteCards.DR_CAP) and float(st.ult) >= RouteCards.ULT_CAP - 0.001, "the caps hold: fire rate, crit, base hits, ability (%s)" % str(st))
+	for k in ["c_hp", "c_shield", "c_hull", "c_coins"]:
+		var one := Runs.new_run(1, 5)
+		RouteCards.take(one, k)
+		var key: String = RouteCards.CARDS[k].stat.keys()[0]
+		_expect(is_equal_approx(float(RouteCards.stats(one)[key]), float(RouteCards.CARDS[k].stat[key])) and float(RouteCards.stats(one)[key]) > 1.0, "%s raises %s" % [k, key])
+	# campaign cards and evolutions for the fight
+	var fc := Runs.new_run(1, 6)
+	RouteCards.take(fc, "u_pierce")
+	_expect(int(RouteCards.fight_cards(fc, "rook").piercing_rounds) == 2, "Piercing Rounds: two levels at once")
+	RouteCards.take(fc, "u_pierce")
+	RouteCards.take(fc, "e_pierce")
+	_expect(int(RouteCards.fight_cards(fc, "rook").piercing_rounds) == int(Cards.CARDS.piercing_rounds.max) and not RouteCards.can_take(fc, "u_pierce", s), "never past the campaign card's top level; nothing more of it is offered")
+	RouteCards.take(fc, "e_medic")
+	RouteCards.take(fc, "u_mend")
+	RouteCards.take(fc, "l_storm")
+	RouteCards.take(fc, "l_sig")
+	var got := RouteCards.fight_cards(fc, "frost")
+	_expect(int(got.field_medic) == 3 and int(got.shield_recharge) == 1 and int(got.storm_volley) == 1 and int(got.get("sig_frost", 0)) == 1 and not got.has("sig_rook"), "an epic is the card's top level; a legendary is the evolution; the signature is the hero's own")
+	_expect(not RouteCards.can_take(fc, "l_storm", s) and not RouteCards.take(fc, "l_storm"), "a legendary is never held twice")
+	RouteCards.take(fc, "e_wind")
+	_expect(int(RouteCards.stats(fc).wind) == 1, "Second Wind")
+	var l0 := Runs.lives_left(fc)
+	RouteCards.take(fc, "e_life")
+	_expect(int(fc.lives) == l0 + 1 and not RouteCards.take(fc, "e_life") and int(fc.lives) == l0 + 1, "Spare Wings: one more life, once")
+	_expect(not RouteCards.can_take(fc, "e_pulse", {"stage_unlocked": 6}) and RouteCards.can_take(fc, "e_pulse", {"stage_unlocked": 9}), "a Core Pulse card waits for the Core Pulse")
+	# healing between fights
+	var hr := Runs.new_run(1, 4242)
+	RouteCards.take(hr, "u_heal")
+	RouteCards.take(hr, "u_heal")
+	hr["node"] = "fight"
+	Runs.fight_done(hr, true, 0.5, 0.4, 0.9, {"heavy_bolts": 3})
+	_expect(is_equal_approx(float(hr.hp), 0.66) and hr.cards.is_empty(), "two Field Dressings heal 16% after a won fight; nothing picked in a fight is carried")
+	# the pick a won fight pays
+	_expect(Runs.prize_due(hr) and String(hr.prize_k) == "fight" and Runs.prize_picks(s, hr) == 1 and not Runs.can_go(hr, int(Runs.links(hr)[0])), "a won fight leaves a pick; he cannot fly on before it is taken")
+	var po := Runs.prize_offers(s, hr)
+	_expect(po.size() == 3 and po == Runs.prize_offers(s, hr) and po == Runs.prize_offers(s, JSON.parse_string(JSON.stringify(hr))), "three cards, the same each time asked and after the save")
+	var n0 := RouteCards.count(hr)
+	_expect(Runs.take_prizes(s, hr, [po[0], po[1]]) == 1 and RouteCards.count(hr) == n0 + 1 and not Runs.prize_due(hr) and Runs.take_prizes(s, hr, [po[2]]) == 0, "a plain fight: ONE of the three, once")
+	var er := Runs.new_run(1, 4242)
+	er["node"] = "elite"
+	Runs.fight_done(er, true, 1.0, 1.0, 1.0, {})
+	var eo := Runs.prize_offers(s, er)
+	_expect(Runs.prize_picks(s, er) == 2 and Runs.take_prizes(s, er, [eo[0], "not_a_card", eo[2]]) == 2 and RouteCards.count(er) == 2 and int(er.get("refreshes", 0)) == 0, "an elite: TWO of the three")
+	var sp := Runs.new_run(1, 4242)
+	_expect(Runs.prize_due(sp) and String(sp.prize_k) == "card" and Runs.prize_picks(s, sp) == 1 and not Runs.can_go(sp, int(Runs.links(sp)[0])), "an attempt opens with a card to start with: one of three, before he flies")
+	_expect(Runs.prize_picks(s, Runs.new_run(6, 4242)) == 2 and Runs.prize_picks(s, Runs.new_run(9, 4242)) == 3 and Runs.prize_picks(s, Runs.new_run(30, 4242)) == 3, "two to start with from expedition 5, all three from 9")
+	var so := Runs.prize_offers(s, sp)
+	_expect(Runs.take_prizes(s, sp, [so[1]]) == 1 and RouteCards.count(sp) == 1 and not Runs.prize_due(sp) and Runs.can_go(sp, int(Runs.links(sp)[0])), "taken, he flies")
+	var lost := Runs.new_run(1, 4242)
+	Runs.take_prizes(s, lost, [])
+	lost["node"] = "elite"
+	Runs.fight_done(lost, false, 0.0, 0.0, 0.0, {})
+	_expect(not Runs.prize_due(lost), "a lost fight pays nothing")
+	var fin := Runs.new_run(1, 4242)
+	fin["step"] = Runs.STEPS - 1
+	fin["node"] = "boss"
+	Runs.fight_done(fin, true, 1.0, 1.0, 1.0, {})
+	_expect(Runs.prize_due(fin) and String(fin.prize_k) == "boss" and int(fin.stage) == 1, "a stage's final platform pays its pick on the next board")
+	fin["stage"] = 2
+	fin["step"] = Runs.STEPS - 1
+	fin["node"] = "boss"
+	fin.erase("prize")
+	Runs.fight_done(fin, true, 1.0, 1.0, 1.0, {})
+	_expect(bool(fin.won) and not Runs.prize_due(fin), "the last one beats the expedition: no pick")
+	# the beacon
+	var br := Runs.new_run(1, 4242)
+	br["map"][1][0]["k"] = "card"
+	Runs.go(br, 0)
+	var bo := Runs.card_offers(s, br)
+	_expect(bo.size() == 3 and RouteCards.CARDS.has(bo[0]), "the Signal beacon offers Expedition cards")
+	Runs.take_card(br, String(bo[0]))
+	_expect(RouteCards.count(br) == 1 and int(br.step) == 1, "its free pick is carried, and he stands on the beacon")
+	# who gives what: tiers by the kind of stop
+	var seen := {"fight_up": 0, "elite_up": 0, "boss_up": 0, "card_u": 0, "card_c": 0}
+	var fresh := Runs.new_run(1, 9)
+	for sd in 300:
+		for kind in ["fight", "elite", "boss", "champ", "card"]:
+			var off := RouteCards.offers(s, fresh, kind, sd * 97 + 11)
+			var tiers: Array = []
+			var uniq := {}
+			for id in off:
+				tiers.append(RouteCards.tier_of(String(id)))
+				uniq[id] = true
+			var base: String = {"fight": "common", "elite": "uncommon", "boss": "epic", "champ": "legendary", "card": ""}[kind]
+			var up: String = {"fight": "uncommon", "elite": "epic", "boss": "legendary", "champ": "", "card": ""}[kind]
+			var bad: bool = off.size() != 3 or uniq.size() != 3
+			if kind == "card":
+				bad = bad or tiers.has("epic") or tiers.has("legendary")
+				seen["card_u"] += tiers.count("uncommon")
+				seen["card_c"] += tiers.count("common")
+			else:
+				bad = bad or tiers.count(base) + tiers.count(up) != 3 or tiers.count(up) > 1
+				if up != "" and tiers.has(up):
+					seen[kind + "_up"] += 1
+			if bad:
+				_expect(false, "seed %d: a %s offered %s" % [sd, kind, str(tiers)])
+	_expect(int(seen.fight_up) > 60 and int(seen.fight_up) < 150 and int(seen.elite_up) > 50 and int(seen.elite_up) < 140 and int(seen.boss_up) > 20 and int(seen.boss_up) < 80, "a fight sometimes shows an uncommon, an elite an epic, a final platform a legendary (%s)" % str(seen))
+	_expect(int(seen.card_u) > int(seen.card_c) * 1.5, "the beacon leans uncommon")
+	_expect(RouteCards.picks_for("elite") == 2 and RouteCards.picks_for("fight") == 1 and RouteCards.picks_for("boss") == 1 and RouteCards.picks_for("champ") == 1, "only an elite is pick-two")
+	# never a legendary already held, never a card at its max
+	var full := Runs.new_run(1, 9)
+	for id in RouteCards.CARDS:
+		if RouteCards.tier_of(String(id)) == "legendary" and String(id) != "l_prism":
+			RouteCards.take(full, String(id))
+	for i in 9:
+		RouteCards.take(full, "c_dmg")
+	for sd in 60:
+		var ch := RouteCards.offers(s, full, "champ", sd)
+		_expect(ch.has("l_prism") and ch.size() == 3, "the one legendary left is offered, the other slots fall to the tier below")
+		for id in ch + RouteCards.offers(s, full, "fight", sd):
+			_expect(RouteCards.can_take(full, String(id), s), "never offered: %s, which he cannot take" % id)
+	_expect(RouteCards.list(full).size() == RouteCards.held(full).size() and String(RouteCards.list(full)[0].tier) == "legendary" and int(RouteCards.tiers_held(full).legendary) == 6, "the list: every card held, best tier first")
+	# the champion: at most one a board, late, never forced
+	var with_champ := 0
+	for sd in range(1, 301):
+		var m := Runs.build_map(sd * 7919 + 13)
+		var n := 0
+		for r in m.size():
+			for j in m[r].size():
+				if String(m[r][j].k) != "champ":
+					continue
+				n += 1
+				var ok: bool = r >= Runs.ROWS - 1 and r <= Runs.ROWS and m[r].size() >= 2 and String(m[r][j].l) == "d"
+				for p in m[r - 1]:
+					if Runs._has(p.to, j) and Array(p.to).size() < 2:
+						ok = false
+				if not ok:
+					_expect(false, "seed %d: a champion in row %d that is forced or misplaced" % [sd, r])
+		_expect(n <= 1, "seed %d: %d champions on one board" % [sd, n])
+		with_champ += 1 if n == 1 else 0
+	_expect(with_champ > 40 and with_champ < 260, "some boards have a champion, some none (%d of 300)" % with_champ)
+	var cr := Runs.new_run(1, 4242)
+	cr["node"] = "champ"
+	cr["fams"] = [0, 0, 0]
+	_expect(Runs.is_fight("champ") and is_equal_approx(Runs.step_hp(cr), Runs.RUN_HP * Runs.ELITE_HP * Runs.CHAMP_HP) and Runs.diff_stage(cr, "champ") == Runs.diff_stage(cr, "elite") + Runs.CHAMP_UP, "a champion is much harder than an elite")
+	Runs.fight_done(cr, true, 1.0, 1.0, 1.0, {})
+	var co := Runs.prize_offers(s, cr)
+	_expect(String(cr.prize_k) == "champ" and co.size() == 3 and RouteCards.tier_of(String(co[0])) == "legendary" and RouteCards.tier_of(String(co[2])) == "legendary" and Runs.prize_picks(s, cr) == 1, "and pays a LEGENDARY pick")
+	# an attempt from before the cards keeps levelling in its fights
+	Runs.RC_NEW = false
+	var old := Runs.new_run(1, 4242)
+	old["node"] = "fight"
+	Runs.fight_done(old, true, 0.5, 0.5, 0.5, {"heavy_bolts": 2})
+	_expect(not RouteCards.on(old) and int(old.cards.heavy_bolts) == 2 and not Runs.prize_due(old), "an attempt from before the Expedition cards keeps the cards it picks in its fights")
+	# LEAVE, GET STRONGER, COME BACK (Rudy 2026-11-27): the attempt holds no copy of the hero. It carries
+	# SHARES (health, shield, hull) and cards; every fight reads his upgrades from the save as they are then.
+	Runs.RC_NEW = true
+	var gs := {"stage_unlocked": 13, "coins": 0, "crystals": 0}
+	var hsel := Heroes.selected(Heroes.read(gs))
+	var att := Runs.start(gs)
+	Runs.take_prizes(gs, att, ["c_dmg"] if Runs.prize_offers(gs, att).has("c_dmg") else [String(Runs.prize_offers(gs, att)[0])])
+	att["hp"] = 0.5
+	gs["run"] = att
+	var hp0 := float(Heroes.stats(gs).hp)
+	var snap := JSON.stringify(att)
+	for k in att:
+		_expect(not (String(k) in ["hero", "level", "atk", "damage", "weapon", "base", "talents", "stats"]), "the attempt keeps a copy of the hero's '%s'" % String(k))
+	var hd := Heroes.read(gs)
+	hd.levels[hsel] = int(hd.levels.get(hsel, 1)) + 9
+	gs["hero"] = hd
+	_expect(float(Heroes.stats(gs).hp) > hp0 and JSON.stringify(Runs.active(gs)) == snap, "levelling the hero between two fights of an attempt: the next fight reads the stronger hero, the attempt is untouched")
+	_expect(is_equal_approx(float(Runs.active(gs).hp), 0.5) and float(Heroes.stats(gs).hp) * 0.5 > hp0 * 0.5 and RouteCards.count(Runs.active(gs)) == 1, "his health is carried as a SHARE (half of more is more), and his cards are still his")
+	Runs.RC_NEW = false
