@@ -10,7 +10,10 @@ extends RefCounted
 #   COINS for every wave cleared (battle), a barrel + a rotor + a key per ten waves every run
 #   (Materials.horde_drop), and the FIRST time you reach each milestone (every MILE waves) crystals and a key.
 # Not a trial (battle `horde`): it pays like a fight, but gives no stars and opens no stage.
-# Save "best_horde" (the best wave), "best_horde_score", "horde": {"paid": the furthest milestone paid}.
+# Save "best_horde" (the best wave), "best_horde_score", "horde": {"paid": the furthest milestone paid,
+# "runs": runs played, "kills": the most kills in one run}. THE SHEET (modes.gd _horde_sheet, Rudy 2026-11-27):
+# tapping Horde opens your best wave, the prize track, three numbers and START. No continue: a run always
+# starts from nothing, that is the mode.
 
 static var HP_STEP := 0.08     # bug health, a wave (was 0.04); dials for the simulator: SIM_HORDE="step,late,count,from"
 static var HP_LATE := 1.09     # and from LATE_FROM this much again, wave on wave
@@ -64,6 +67,13 @@ static func paid(save: Dictionary) -> int:
 	var h = save.get("horde", {})
 	return maxi(int(h.get("paid", 0)), 0) if typeof(h) == TYPE_DICTIONARY else 0
 
+# the numbers of the Horde sheet: runs played and the most kills in one run (counted from 2026-11-27)
+static func stats(save: Dictionary) -> Dictionary:
+	var h = save.get("horde", {})
+	if typeof(h) != TYPE_DICTIONARY:
+		h = {}
+	return {"runs": maxi(int(h.get("runs", 0)), 0), "kills": maxi(int(h.get("kills", 0)), 0)}
+
 # what the milestone at wave `m` pays the first time: more the further up, an Epic key at every twentieth
 static func mile_reward(m: int) -> Dictionary:
 	var r := {"crystals": 5 + 5 * (m / MILE)}
@@ -78,8 +88,9 @@ static func next_mile(save: Dictionary) -> int:
 
 # settle a run that CLEARED `cleared` waves: pays every milestone reached for the first time.
 # Returns {"reward", "miles"} (reward {} when none was new)
-static func finish(save: Dictionary, cleared: int) -> Dictionary:
+static func finish(save: Dictionary, cleared: int, kills: int = 0) -> Dictionary:
 	var p := paid(save)
+	var st := stats(save)
 	var reward := {}
 	var miles := 0
 	var m := (p / MILE + 1) * MILE
@@ -90,7 +101,7 @@ static func finish(save: Dictionary, cleared: int) -> Dictionary:
 		p = m
 		miles += 1
 		m += MILE
+	save["horde"] = {"paid": p, "runs": int(st.runs) + 1, "kills": maxi(int(st.kills), kills)}
 	if miles > 0:
-		save["horde"] = {"paid": p}
 		Progress.grant(save, reward)
 	return {"reward": reward, "miles": miles}

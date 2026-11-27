@@ -2862,8 +2862,8 @@ func _end_run(won: bool) -> void:
 		if score > int(d.get("best_horde_score", 0)):   # the Modes card shows it (style pass, 2026-11-09)
 			_write_save({"best_horde_score": score})
 			d["best_horde_score"] = score
-		_horde_pay = Horde.finish(d, wave_index)   # the milestones reached for the first time (waves CLEARED)
-		if int(_horde_pay.miles) > 0:
+		_horde_pay = Horde.finish(d, wave_index, kills)   # the milestones reached for the first time (waves CLEARED)
+		if true:
 			_write_save({"horde": d.horde, "crystals": int(d.get("crystals", 0)), "materials": d.get("materials", {})})
 	# THE BOSS TROPHY: the first Standard clear of a planet boss stage pays once, on top of everything (boss_trophy_take)
 	_boss_trophy = boss_trophy_take(d, stage) if won and not elite and not horde and not _is_trial() else {}

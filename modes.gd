@@ -220,7 +220,7 @@ func _clean_card(id: String, locked: bool) -> Button:
 			line2_col = UIKit.GOLD if bw > 0 else UIKit.SOFT
 			pic = load("res://enemies/spitter.png")
 			pic_bg = Color(0.16, 0.08, 0.08)
-			action = func(): _play_horde()
+			action = func(): _horde_sheet()
 	if locked:
 		line1 = "Locked"
 		line2 = {"elite": "Opens at pilot Lv.10", "horde": "Opens at pilot Lv.5", "bossrush": "Opens after stage %d" % BossRush.RUSH_FROM, "daily": "Opens after stage %d" % Promotion.DAILY_FROM, "event": "Opens after stage %d" % Events.EVENT_FROM, "run": "Opens after stage %d" % Runs.RUN_FROM}.get(id, "Opens as you play")
@@ -321,6 +321,114 @@ func _play_bossrush() -> void:
 	if Energy.try_play(self, false, 99):
 		_save_patch({"selected_mode": "bossrush"})   # set only once the fight is paid for
 		UIKit.go(self, "res://battle.tscn")
+
+# THE HORDE SHEET (Rudy 2026-11-27): your best wave, the prize track (a prize the first time you clear
+# every fifth wave: Horde.mile_reward), three numbers, START. A run always starts from nothing.
+func _horde_sheet() -> void:
+	_save = Progress.read()
+	var orange := Color(1.0, 0.6, 0.3)
+	var sh := _sheet("Horde", "Start from nothing and see how far you get. Every wave is tougher than the last, with a boss every tenth.")
+	var layer: Control = sh[0]
+	layer.name = "HordeSheet"
+	var v: VBoxContainer = sh[1]
+	var best := int(_save.get("best_horde", 0))
+	var bl := UIKit.title(("WAVE %d" % best) if best > 0 else "NO RUN YET", 34, UIKit.GOLD if best > 0 else UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
+	var bv := VBoxContainer.new()
+	bv.add_theme_constant_override("separation", -4)
+	bv.add_child(bl)
+	if best > 0:
+		bv.add_child(UIKit.label("your best", 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
+	v.add_child(bv)
+	# the prize track: six milestones, the next one third from the left
+	var paid := Horde.paid(_save)
+	var first := maxi(paid - Horde.MILE, Horde.MILE)
+	var n := 6
+	var card := PanelContainer.new()
+	var cs := UIKit.box(UIKit.CARD_HI, Color(orange, 0.4), 18, 1)
+	cs.set_content_margin_all(12)
+	card.add_theme_stylebox_override("panel", cs)
+	var cv := VBoxContainer.new()
+	cv.add_theme_constant_override("separation", 4)
+	card.add_child(cv)
+	cv.add_child(UIKit.label("PRIZES  ·  the first time you clear the wave", 11, UIKit.SOFT))
+	var top := HBoxContainer.new()
+	var bot := HBoxContainer.new()
+	for i in n:
+		var m := first + i * Horde.MILE
+		var rw := Horde.mile_reward(m)
+		var done := m <= paid
+		var col := Color(1, 1, 1, 0.35) if done else Color.WHITE
+		var pv := VBoxContainer.new()
+		pv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		pv.alignment = BoxContainer.ALIGNMENT_END
+		pv.add_theme_constant_override("separation", 2)
+		var kt := TextureRect.new()
+		kt.texture = Materials.icon("key_e" if rw.has("key_e") else "key_u")
+		kt.custom_minimum_size = Vector2(26, 26)
+		kt.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		kt.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		kt.modulate = col
+		pv.add_child(kt)
+		var cr := UIKit.iconed(UIKit.ic("ic_crystal", "ui_crystal"), str(int(rw.crystals)), 12, col, 14.0)
+		cr.alignment = BoxContainer.ALIGNMENT_CENTER
+		cr.modulate.a = col.a
+		pv.add_child(cr)
+		top.add_child(pv)
+		var wl := UIKit.label("%d" % m, 12, UIKit.GOLD if m == paid + Horde.MILE else (UIKit.SOFT if done else UIKit.TEXT), HORIZONTAL_ALIGNMENT_CENTER)
+		wl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		bot.add_child(wl)
+	cv.add_child(top)
+	var line := Control.new()
+	line.custom_minimum_size = Vector2(0, 26)
+	line.draw.connect(func():
+		var w := line.size.x / n
+		var y := 13.0
+		line.draw_line(Vector2(w * 0.5, y), Vector2(line.size.x - w * 0.5, y), Color(1, 1, 1, 0.14), 4.0)
+		var reached := 0
+		for i in n:
+			if first + i * Horde.MILE <= paid:
+				reached = i
+		if first <= paid:
+			line.draw_line(Vector2(w * 0.5, y), Vector2(w * (reached + 0.5), y), orange, 4.0)
+		for i in n:
+			var m := first + i * Horde.MILE
+			var c := Vector2(w * (i + 0.5), y)
+			if m <= paid:
+				line.draw_circle(c, 9.0, orange)
+				line.draw_polyline(PackedVector2Array([c + Vector2(-4, 0), c + Vector2(-1, 3.5), c + Vector2(4.5, -3.5)]), Color(0.05, 0.08, 0.14), 2.2)
+			elif m == paid + Horde.MILE:
+				line.draw_circle(c, 11.0, Color(UIKit.GOLD, 0.25))
+				line.draw_circle(c, 8.0, UIKit.GOLD)
+			else:
+				line.draw_circle(c, 7.0, Color(0.16, 0.22, 0.34))
+				line.draw_arc(c, 7.0, 0.0, TAU, 20, Color(1, 1, 1, 0.3), 1.2))
+	cv.add_child(line)
+	cv.add_child(bot)
+	v.add_child(card)
+	# three numbers
+	var st := Horde.stats(_save)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	for it in [["High score", _thousands(int(_save.get("best_horde_score", 0))) if int(_save.get("best_horde_score", 0)) > 0 else "-"], ["Most kills", _thousands(int(st.kills)) if int(st.kills) > 0 else "-"], ["Runs", str(int(st.runs))]]:
+		var tp := PanelContainer.new()
+		var ts := UIKit.box(UIKit.CARD_HI, Color(1, 1, 1, 0.06), 14, 1)
+		ts.set_content_margin_all(8)
+		tp.add_theme_stylebox_override("panel", ts)
+		tp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var tv := VBoxContainer.new()
+		tv.add_theme_constant_override("separation", 0)
+		tv.add_child(UIKit.title(String(it[1]), 20, UIKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER))
+		tv.add_child(UIKit.label(String(it[0]), 11, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
+		tp.add_child(tv)
+		row.add_child(tp)
+	v.add_child(row)
+	var go := UIKit.gold_button("START", 18)
+	go.custom_minimum_size = Vector2(0, 54)
+	go.pressed.connect(func(): _play_horde())
+	v.add_child(go)
+
+func _dbg_horde() -> void:
+	_horde_sheet()
 
 func _play_horde() -> void:
 	_save_patch({"selected_mode": "horde"})   # endless waves from your best Standard stage (battle horde)
