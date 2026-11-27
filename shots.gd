@@ -108,14 +108,99 @@ static func _draw_stream_tex(c: CanvasItem, line: PackedVector2Array, t2: Textur
 static func shape(cls: String) -> String:
 	return String(SHAPE.get(cls, "pellet"))
 
+# THE SECOND SIX (2026-11-27, Rudy: "I don't want them to have the same firing style"). Every function
+# here takes a KEY: an element (the first six, who each have an element to themselves in look) or the
+# id of a hero with his own firing style (Heroes.style_of). A hero key has its own material ("kind"),
+# its own stream effect, its own twin trick and its own words; Luna's pictures for it are looked up as
+# fx/shots/<hero id>_<piece>.png, exactly like an element's.
+#   stream "focus" = a thin ray; the longer it stays on one bug the more it crits (Orbit)
+#   "coin"  = now and then a rivet knocks a coin out of a bug (Gizmo)
+#   "slow"  = the old chill, here as a short wide blizzard (Tundra)
+#   "coat"  = coats a bug in ink: slowed, and it takes more damage (Inkwell)
+#   "ghost" = bugs it touches keep burning in ghost-flame for a moment (Mirage)
+#   "haze"  = a cone of heat, strongest up close (Blaze)
+#   "look"  = how the rifle's stream is DRAWN: "ray" one thin line, "bits" loose pieces (no ribbon),
+#             "cone" a short wide cone from the barrel, "" the flowing ribbon
+const HERO := {
+	"orbit": {"kind": "feather", "stream_fx": "focus", "look": "ray", "trick": ["Pierce", "Twin feathers that cross; every 3rd pair flies on through a bug"],
+		"words": {"pellet": "Needle feathers", "ball": "Crossing feathers", "stream": "Focus ray", "boulder": "Moon disc"}},
+	"gizmo": {"kind": "junk", "stream_fx": "coin", "look": "bits", "trick": ["Ricochet", "Twin bolts; each bounces on to a second bug"],
+		"words": {"pellet": "Spinning nuts", "ball": "Bouncing bolts", "stream": "Rivet stream", "boulder": "Rolling gear"}},
+	"tundra": {"kind": "ice", "stream_fx": "slow", "look": "cone", "trick": ["Cold burst", "Twin snow lumps that burst; every 3rd burst slows the bugs around it"],
+		"words": {"pellet": "Icicles", "ball": "Snow lumps", "stream": "Blizzard cone", "boulder": "Icicle boulder"}},
+	"inkwell": {"kind": "ink", "stream_fx": "coat", "look": "", "trick": ["Puddle", "Twin blobs; every 3rd leaves a small puddle that slows"],
+		"words": {"pellet": "Ink blobs", "ball": "Twin blobs", "stream": "Ink jet", "boulder": "Ink bomb"}},
+	"mirage": {"kind": "wisp", "stream_fx": "ghost", "look": "", "trick": ["Ghost-flame", "Twin wisps that weave; every 3rd sets its bug burning in ghost-flame"],
+		"words": {"pellet": "Homing wisps", "ball": "Weaving wisps", "stream": "Foxfire ribbon", "boulder": "Great wisp"}},
+	"blaze": {"kind": "claw", "stream_fx": "haze", "look": "cone", "trick": ["Shove", "Crossing claws, short range; every 3rd pair shoves its bug back"],
+		"words": {"pellet": "Claw swipes", "ball": "Crossing claws", "stream": "Heat haze", "boulder": "Small sun"}},
+}
+
+static func is_hero(key: String) -> bool:
+	return HERO.has(key)
+
+# the Weapon page for the second six: [style word, one line, tag, tag] per class (the twins' line is
+# their trick, HERO "trick")
+const HERO_STYLE := {
+	"orbit": {"sidearm": ["Needle", "A fast, slim feather that flies far; every 5th is charged", "Long range", "5th charged"],
+		"twin": ["", "", "Crossing", "3rd: Pierce"],
+		"main": ["Focus ray", "A thin, long ray through one bug; the longer it stays on a bug the more it crits", "Long range", "Focus crits"],
+		"heavy": ["Moon drop", "A disc that rises, hangs a moment, then drops on the toughest bug", "Slow", "Hits the toughest"]},
+	"gizmo": {"sidearm": ["Nut", "A fat spinning nut; every 5th is charged and bursts", "Wide", "5th bursts"],
+		"twin": ["", "", "Pairs", "Ricochet"],
+		"main": ["Rivets", "A rattling stream; now and then a rivet knocks a coin out of a bug", "Stream", "Coins"],
+		"heavy": ["Gear", "Rolls through the first bug and bursts into shrapnel on the second", "Rolls through", "Shrapnel"]},
+	"tundra": {"sidearm": ["Icicle", "Slow, heavy and chilling; every 5th freezes its bug", "Slow", "Chills"],
+		"twin": ["", "", "Bursts", "3rd: Cold burst"],
+		"main": ["Blizzard", "A short, wide cone of snow that slows hard", "Very short", "Slows hard"],
+		"heavy": ["Icicle boulder", "A blast, then a ring of icicles", "Blast", "Icicle ring"]},
+	"inkwell": {"sidearm": ["Splat", "A blob that splats and slows the bugs around it", "Splats", "Slows"],
+		"twin": ["", "", "Pairs", "3rd: Puddle"],
+		"main": ["Ink jet", "Coats a bug: slowed, and it takes 15% more damage", "Stream", "Coats"],
+		"heavy": ["Ink bomb", "A blast that leaves a large pool that slows", "Blast", "Slow pool"]},
+	"mirage": {"sidearm": ["Wisp", "A wisp that curves toward a bug; every 5th is charged", "Homing", "5th charged"],
+		"twin": ["", "", "Weaving", "3rd: Ghost-flame"],
+		"main": ["Foxfire", "A ribbon that curves; bugs it touches keep burning in ghost-flame", "Curves", "Ghost-flame"],
+		"heavy": ["Great wisp", "Splits into three seekers where it lands", "Splits", "3 seekers"]},
+	"blaze": {"sidearm": ["Claw", "A wide swipe that cuts through a bug; short range", "Short range", "Cuts through"],
+		"twin": ["", "", "Short range", "3rd: Shove"],
+		"main": ["Heat haze", "A short cone of heat, far stronger up close", "Very short", "Close = strong"],
+		"heavy": ["Small sun", "Flies slowly and scorches everything it passes", "Slow", "Scorches a path"]},
+}
+
+# {style, text} of a class for a hero key ({} for an element: the page uses the class's own line)
+static func hero_style(key: String, cls: String) -> Dictionary:
+	if not HERO_STYLE.has(key) or not HERO_STYLE[key].has(cls):
+		return {}
+	var r: Array = HERO_STYLE[key][cls]
+	if cls == "twin":
+		return {"style": String(HERO[key].trick[0]), "text": String(HERO[key].trick[1])}
+	return {"style": String(r[0]), "text": String(r[1])}
+
+static func hero_tags(key: String, cls: String) -> Array:
+	if not HERO_STYLE.has(key) or not HERO_STYLE[key].has(cls):
+		return []
+	return [String(HERO_STYLE[key][cls][2]), String(HERO_STYLE[key][cls][3])]
+
 static func kind(element: String) -> String:
+	if HERO.has(element):
+		return String(HERO[element].kind)
 	return String(KIND.get(element, "energy"))
 
 static func stream_fx(element: String) -> String:
+	if HERO.has(element):
+		return String(HERO[element].stream_fx)
 	return String(STREAM_FX.get(element, "slow"))
+
+# how the rifle's stream is drawn for this key ("" = the ribbon)
+static func stream_look(element: String) -> String:
+	return String(HERO[element].look) if HERO.has(element) else ""
 
 # [core, glow] colours
 static func colours(element: String) -> Array:
+	if HERO.has(element):
+		var hc: Color = Heroes.hero_color(element)
+		return [hc.lerp(Color.WHITE, 0.72), hc]
 	match kind(element):
 		"crystal":
 			return [Color(0.93, 0.98, 1.0), Color(0.45, 0.8, 1.0)]
@@ -126,6 +211,8 @@ static func colours(element: String) -> Array:
 
 # one line for the Weapons screen
 static func text(element: String, cls: String) -> String:
+	if HERO.has(element):
+		return String(HERO[element].words[shape(cls)])
 	var k := kind(element)
 	var words := {
 		"crystal": {"pellet": "Ice pellets", "ball": "Snowballs", "stream": "Freeze stream", "boulder": "Ice boulder"},
@@ -201,6 +288,213 @@ static func _draw_kind(c: CanvasItem, sh: String, k: String, core: Color, glow: 
 			return true
 	return false
 
+# STAND-IN LOOKS FOR THE SECOND SIX (2026-11-27), until Luna paints their shots. Each hero has a
+# silhouette of his own: feathers (Orbit), nuts / bolts / gears (Gizmo), chunks of ice (Tundra), ink
+# (Inkwell), foxfire wisps (Mirage), claw crescents and a small sun (Blaze). Light only, x = the way it flies.
+static func _ngon(n: int, r: float, rot: float, r2: float = -1.0) -> PackedVector2Array:
+	var pts := PackedVector2Array()
+	for i in n:
+		var a := rot + TAU * i / float(n)
+		pts.append(Vector2(cos(a), sin(a)) * (r if r2 < 0.0 or i % 2 == 0 else r2))
+	return pts
+
+static func _draw_hero_kind(c: CanvasItem, sh: String, k: String, core: Color, glow: Color, big: float, seed: int, t: float, age: float) -> bool:
+	match k:
+		"feather":
+			match sh:
+				"pellet", "ball":   # a slim feather of light: a long leaf, a bright quill, two barbs at the back
+					var L := (25.0 if sh == "pellet" else 17.0) * big
+					var W := (3.4 if sh == "pellet" else 4.2) * big
+					c.draw_line(Vector2(-L * 1.3, 0), Vector2(-L * 0.5, 0), Color(glow, 0.3), 1.6)
+					c.draw_colored_polygon(PackedVector2Array([Vector2(L * 0.5, 0), Vector2(L * 0.05, -W), Vector2(-L * 0.5, -W * 0.55), Vector2(-L * 0.36, 0), Vector2(-L * 0.5, W * 0.55), Vector2(L * 0.05, W)]), Color(glow, 0.62))
+					c.draw_line(Vector2(-L * 0.42, 0), Vector2(L * 0.5, 0), core, 1.3 * big)
+					c.draw_line(Vector2(-L * 0.2, 0), Vector2(-L * 0.46, -W * 1.25), Color(core, 0.75), 1.0)
+					c.draw_line(Vector2(-L * 0.2, 0), Vector2(-L * 0.46, W * 1.25), Color(core, 0.75), 1.0)
+				"boulder":   # a moon disc: a bright round with a crescent of shade and a thin ring
+					var R := 11.5 * big
+					c.draw_circle(Vector2.ZERO, R * 1.8, Color(glow, 0.14))
+					c.draw_circle(Vector2.ZERO, R, Color(glow.lerp(core, 0.55), 0.95))
+					c.draw_circle(Vector2(R * 0.32, -R * 0.2), R * 0.72, core)
+					c.draw_arc(Vector2.ZERO, R * 1.45, t * 2.0 + seed, t * 2.0 + seed + PI * 1.5, 22, Color(core, 0.6), 1.3, true)
+				_:
+					c.draw_circle(Vector2.ZERO, 1.6 * big, Color(core, 0.8))   # the ray is one line (draw_stream)
+			return true
+		"junk":
+			var sp := t * 13.0 + seed * 1.3
+			match sh:
+				"pellet":   # a hex nut, spinning
+					var r := 6.2 * big
+					c.draw_circle(Vector2.ZERO, r * 1.5, Color(glow, 0.16))
+					c.draw_colored_polygon(_ngon(6, r, sp), Color(glow.lerp(core, 0.35), 0.9))
+					c.draw_arc(Vector2.ZERO, r * 0.42, 0.0, TAU, 12, core, 1.6 * big, true)
+				"ball":     # a bolt: a shaft and a hex head, tumbling end over end
+					var d := Vector2(cos(sp * 0.8), sin(sp * 0.8))
+					var L := 8.5 * big
+					c.draw_line(-d * L, d * L * 0.6, Color(glow, 0.85), 3.4 * big)
+					c.draw_line(-d * L, d * L * 0.6, core, 1.2 * big)
+					for p in _ngon(6, 4.4 * big, sp * 0.8):
+						c.draw_line(d * L * 0.75, d * L * 0.75 + p, Color(core, 0.9), 1.4)
+					c.draw_circle(d * L * 0.75, 3.4 * big, Color(glow.lerp(core, 0.5), 0.95))
+				"boulder":  # a gear: a toothed wheel with a hub, rolling
+					var R := 12.5 * big
+					c.draw_circle(Vector2.ZERO, R * 1.7, Color(glow, 0.14))
+					c.draw_colored_polygon(_ngon(20, R * 1.2, sp * 0.5, R * 0.88), Color(glow.lerp(core, 0.25), 0.92))
+					c.draw_arc(Vector2.ZERO, R * 0.55, 0.0, TAU, 20, core, 2.2, true)
+					for i in 4:
+						var a := sp * 0.5 + TAU * i / 4.0
+						c.draw_line(Vector2.ZERO, Vector2(cos(a), sin(a)) * R * 0.55, core, 1.6)
+				_:          # a rivet: a round head and a short pin, each a little off the line
+					var off := sin(seed * 2.7) * 3.0
+					c.draw_line(Vector2(-7.0 * big, off), Vector2(0, off), Color(glow, 0.8), 2.4 * big)
+					c.draw_circle(Vector2(1.5, off), 3.2 * big, Color(glow.lerp(core, 0.6), 0.95))
+			return true
+		"ice":
+			match sh:
+				"pellet":   # an icicle: long, thick at the back, a hard white point
+					var L := 22.0 * big
+					var W := 5.4 * big
+					c.draw_colored_polygon(PackedVector2Array([Vector2(L * 0.6, 0), Vector2(-L * 0.4, -W), Vector2(-L * 0.52, 0), Vector2(-L * 0.4, W)]), Color(glow, 0.7))
+					c.draw_colored_polygon(PackedVector2Array([Vector2(L * 0.6, 0), Vector2(-L * 0.3, -W * 0.4), Vector2(-L * 0.3, W * 0.4)]), core)
+				"ball":     # a lump of snow: three packed rounds, not a neat ball
+					var r := 5.6 * big
+					c.draw_circle(Vector2.ZERO, r * 1.9, Color(glow, 0.16))
+					for i in 3:
+						var a := seed * 1.9 + TAU * i / 3.0 + t * 2.0
+						c.draw_circle(Vector2(cos(a), sin(a)) * r * 0.55, r * 0.8, Color(glow.lerp(core, 0.6), 0.9))
+					c.draw_circle(Vector2.ZERO, r * 0.6, core)
+				"boulder":  # a block of ice bristling with icicles
+					var R := 12.0 * big
+					var spin := t * 1.8 + seed
+					c.draw_circle(Vector2.ZERO, R * 1.8, Color(glow, 0.14))
+					for i in 8:
+						var a := spin + TAU * i / 8.0
+						var d := Vector2(cos(a), sin(a))
+						c.draw_colored_polygon(PackedVector2Array([d * R * 1.75, d * R * 0.7 + d.orthogonal() * R * 0.24, d * R * 0.7 - d.orthogonal() * R * 0.24]), Color(core, 0.85))
+					c.draw_colored_polygon(_ngon(6, R, spin), Color(glow.lerp(core, 0.3), 0.92))
+					c.draw_colored_polygon(_ngon(6, R * 0.55, spin + 0.5), core)
+				_:          # the blizzard: a puff of snow that swells as it flies (the cone is drawn by draw_cone)
+					var g := 1.0 + age * 4.5
+					var a2 := clampf(1.0 - age * 2.6, 0.0, 1.0)
+					c.draw_circle(Vector2.ZERO, 5.0 * g * big, Color(glow, 0.2 * a2))
+					for i in 3:
+						var fa := seed * 2.1 + i * 2.1 + t * 5.0
+						c.draw_circle(Vector2(cos(fa), sin(fa)) * 5.0 * g, 1.4, Color(core, 0.85 * a2))
+			return true
+		"ink":
+			var wob := sin(t * 17.0 + seed * 2.3)
+			match sh:
+				"pellet", "ball":   # a blob of ink: a wobbling drop with droplets strung out behind it
+					var r := (5.0 if sh == "pellet" else 6.4) * big
+					c.draw_circle(Vector2.ZERO, r * 1.7, Color(glow, 0.16))
+					c.draw_colored_polygon(PackedVector2Array([Vector2(r * (1.0 + 0.12 * wob), 0), Vector2(r * 0.3, -r * (0.95 - 0.12 * wob)), Vector2(-r * 2.1, 0), Vector2(r * 0.3, r * (0.95 - 0.12 * wob))]), Color(glow, 0.85))
+					c.draw_circle(Vector2(r * 0.2, 0), r * 0.85, Color(glow.lerp(core, 0.25), 0.95))
+					c.draw_circle(Vector2(r * 0.45, -r * 0.3), r * 0.28, core)
+					c.draw_circle(Vector2(-r * 2.7, wob * 1.5), r * 0.34, Color(glow, 0.7))
+					c.draw_circle(Vector2(-r * 3.6, -wob * 1.8), r * 0.22, Color(glow, 0.5))
+				"boulder":  # an ink bomb: a fat wobbling ball, bubbles on it, a drip trail
+					var R := 12.5 * big
+					c.draw_circle(Vector2.ZERO, R * 1.7, Color(glow, 0.15))
+					var pts := PackedVector2Array()
+					for i in 16:
+						var a := TAU * i / 16.0
+						pts.append(Vector2(cos(a), sin(a)) * R * (1.0 + 0.1 * sin(a * 3.0 + t * 9.0 + seed)))
+					c.draw_colored_polygon(pts, Color(glow.lerp(Color(0.05, 0.2, 0.3), 0.35), 0.95))
+					for i in 3:
+						var ba := seed + i * 2.2 + t * 1.5
+						c.draw_circle(Vector2(cos(ba), sin(ba)) * R * 0.45, R * (0.2 - 0.04 * i), Color(core, 0.85))
+					for i in 3:
+						c.draw_circle(Vector2(-R * (1.4 + 0.8 * i), sin(t * 8.0 + i + seed) * 3.0), R * (0.3 - 0.07 * i), Color(glow, 0.6 - 0.15 * i))
+				_:
+					c.draw_circle(Vector2(0, wob * 2.0), 2.6 * big, Color(glow, 0.75))   # droplets riding the jet
+			return true
+		"wisp":
+			var fl := 0.8 + 0.2 * sin(t * 26.0 + seed * 1.9)
+			match sh:
+				"pellet", "ball":   # a wisp of foxfire: a round head and a tail that flickers and curls
+					var r := (4.8 if sh == "pellet" else 5.6) * big
+					var curl := sin(t * 12.0 + seed) * r * 0.9
+					c.draw_circle(Vector2.ZERO, r * 2.0, Color(glow, 0.16))
+					c.draw_colored_polygon(PackedVector2Array([Vector2(r * 0.5, -r * 0.85), Vector2(-r * 1.7, curl * 0.35), Vector2(r * 0.5, r * 0.85)]), Color(glow, 0.7))   # (two plain triangles: a five-point tail folded over itself when it curled)
+					c.draw_colored_polygon(PackedVector2Array([Vector2(-r * 0.8, -r * 0.5), Vector2(-r * 3.4 * fl, curl), Vector2(-r * 0.8, r * 0.5)]), Color(glow, 0.5))
+					c.draw_circle(Vector2.ZERO, r, Color(glow.lerp(core, 0.5), 0.95))
+					c.draw_circle(Vector2(r * 0.15, 0), r * 0.5, core)
+				"boulder":  # a great wisp with three small ones circling it
+					var R := 11.0 * big
+					c.draw_circle(Vector2.ZERO, R * 1.9, Color(glow, 0.16))
+					c.draw_colored_polygon(PackedVector2Array([Vector2(R * 0.4, -R * 0.95), Vector2(-R * 3.0 * fl, sin(t * 9.0 + seed) * R * 0.5), Vector2(R * 0.4, R * 0.95)]), Color(glow, 0.6))
+					c.draw_circle(Vector2.ZERO, R, Color(glow.lerp(core, 0.4), 0.95))
+					c.draw_circle(Vector2.ZERO, R * 0.5, core)
+					for i in 3:
+						var a := t * 6.0 + seed + TAU * i / 3.0
+						c.draw_circle(Vector2(cos(a), sin(a) * 0.8) * R * 1.5, R * 0.3, Color(core, 0.9))
+				_:
+					c.draw_circle(Vector2(0, sin(t * 20.0 + seed) * 2.0), 2.2 * big * fl, Color(core, 0.75))
+			return true
+		"claw":
+			match sh:
+				"pellet", "ball":   # a claw swipe: three crescents side by side, bowed the way they fly
+					var R := (25.0 if sh == "pellet" else 17.0) * big
+					var slant := 0.0 if sh == "pellet" else (0.5 if seed % 2 == 0 else -0.5)
+					for i in 3:
+						var o := Vector2(-R * 0.75 - 4.0 * i * big, 0)
+						var w0 := 0.62 - 0.1 * i
+						c.draw_arc(o, R, slant - w0, slant + w0, 12, Color(glow, 0.7 - 0.2 * i), (4.4 - 1.0 * i) * big, true)
+						if i == 0:
+							c.draw_arc(o, R, slant - w0 * 0.8, slant + w0 * 0.8, 12, core, 1.6 * big, true)
+				"boulder":  # a small sun: a hot disc, a ring of rays turning slowly
+					var R := 13.0 * big
+					c.draw_circle(Vector2.ZERO, R * 2.6, Color(glow, 0.1))
+					c.draw_circle(Vector2.ZERO, R * 1.7, Color(glow, 0.18))
+					c.draw_colored_polygon(_ngon(24, R * 1.5, t * 1.2 + seed, R * 1.02), Color(glow.lerp(core, 0.2), 0.85))
+					c.draw_circle(Vector2.ZERO, R, Color(glow.lerp(core, 0.5), 0.97))
+					c.draw_circle(Vector2.ZERO, R * 0.6, core)
+				_:          # heat haze: a shimmering bow of hot air that widens and thins
+					var g := 1.0 + age * 5.0
+					var a2 := clampf(1.0 - age * 2.4, 0.0, 1.0)
+					c.draw_arc(Vector2(-9.0 * g, 0), 9.0 * g, -0.7, 0.7, 8, Color(glow, 0.55 * a2), 2.6, true)
+					c.draw_arc(Vector2(-9.0 * g + 3.0, sin(t * 30.0 + seed) * 1.5), 9.0 * g, -0.45, 0.45, 8, Color(core, 0.5 * a2), 1.2, true)
+			return true
+	return false
+
+# ONE STRAIGHT RAY from the barrel (Orbit's rifle): thin, steady, bright at the mouth, fading at its
+# reach. A ribbon through the bolts bent whenever the aim moved; a sniper's ray must not.
+static func draw_ray(c: CanvasItem, from: Vector2, dir: Vector2, reach: float, element: String, t: float, alpha: float = 1.0) -> void:
+	var cols := colours(element)
+	var core: Color = cols[0]
+	var glow: Color = cols[1]
+	var n := 10
+	var side := dir.orthogonal()
+	var w := 5.5 + 0.8 * sin(t * 40.0)
+	for i in n:
+		var u0 := float(i) / n
+		var u1 := float(i + 1) / n
+		var a0 := 1.0 - smoothstep(0.6, 1.0, u0)
+		var a1 := 1.0 - smoothstep(0.6, 1.0, u1)
+		var p0 := from + dir * reach * u0
+		var p1 := from + dir * reach * u1
+		c.draw_primitive(PackedVector2Array([p0 - side * w, p1 - side * w, p1 + side * w, p0 + side * w]), PackedColorArray([Color(glow, 0.3 * a0 * alpha), Color(glow, 0.3 * a1 * alpha), Color(glow, 0.3 * a1 * alpha), Color(glow, 0.3 * a0 * alpha)]), PackedVector2Array([Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO]))
+		c.draw_line(p0, p1, Color(core, 0.95 * a0 * alpha), 1.8, true)
+	for g in 3:   # glints running up the ray
+		var u := fposmod(t * 2.2 + g / 3.0, 1.0)
+		c.draw_circle(from + dir * reach * u, 2.2, Color(1, 1, 1, 0.9 * alpha * (1.0 - smoothstep(0.6, 1.0, u))))
+	c.draw_circle(from, 4.0, Color(core, 0.9 * alpha))
+
+# a short wide CONE from the barrel (Tundra's blizzard, Blaze's heat haze): a soft fan of light that
+# flickers, drawn once per frame under the loose bolts. `dir` = where the gun points, `reach` in px.
+static func draw_cone(c: CanvasItem, from: Vector2, dir: Vector2, half: float, reach: float, element: String, t: float) -> void:
+	var cols := colours(element)
+	var glow: Color = cols[1]
+	var n := 9
+	for layer in 2:
+		var rr := reach * (1.0 if layer == 0 else 0.62) * (0.96 + 0.04 * sin(t * 23.0 + layer))
+		var pts := PackedVector2Array([from])
+		var cl := PackedColorArray([Color(glow, 0.26 if layer == 0 else 0.3)])
+		for i in n + 1:
+			var a := lerpf(-half, half, float(i) / n)
+			pts.append(from + dir.rotated(a) * rr * (0.93 + 0.07 * sin(t * 17.0 + i * 1.7 + layer)))
+			cl.append(Color(glow, 0.0))
+		c.draw_polygon(pts, cl)
+
 # the painted piece a shape uses (fx/shots/<element>_<piece>.png), "" for none
 static func piece(sh: String, k: String, big: float) -> String:
 	match sh:
@@ -215,13 +509,15 @@ static func piece(sh: String, k: String, big: float) -> String:
 # Draws one hero bullet. `sh` = its shape, `big` = 1 or more (charged, crit), `seed` = its own
 # number, `t` = the battle clock. Returns false when this element + shape has no look of its own
 # (the caller then draws Luna's bolt as before).
-static func draw(c: CanvasItem, sh: String, element: String, big: float, seed: int, t: float) -> bool:
+static func draw(c: CanvasItem, sh: String, element: String, big: float, seed: int, t: float, age: float = 0.0) -> bool:
 	var k := kind(element)
 	var painted := piece(sh, k, big) != "" and tex(element, piece(sh, k, big)) != null   # Luna has painted this one
 	var cols := colours(element)
 	var core: Color = cols[0]
 	var glow: Color = cols[1]
 	var fl := 0.85 + 0.15 * sin(t * 31.0 + seed * 1.7)   # flicker
+	if HERO.has(element) and not painted and _draw_hero_kind(c, sh, k, core, glow, big, seed, t, age):
+		return true
 	if (k == "volt" or k == "dark" or k == "shade") and not painted and _draw_kind(c, sh, k, core, glow, big, seed, t):
 		return true
 	match sh:
@@ -310,6 +606,9 @@ static func draw(c: CanvasItem, sh: String, element: String, big: float, seed: i
 static func draw_stream(c: CanvasItem, pts: PackedVector2Array, element: String, t: float, reach: float) -> void:
 	if pts.size() < 2:
 		return
+	var look := stream_look(element)
+	if look == "bits" or look == "cone" or look == "ray":   # loose rivets / a cone / one straight ray: no ribbon (the bolts draw themselves, battle draws the cone or the ray)
+		return
 	var k := kind(element)
 	var cols := colours(element)
 	var core: Color = cols[0]
@@ -348,6 +647,13 @@ static func draw_stream(c: CanvasItem, pts: PackedVector2Array, element: String,
 		if k == "energy" or k == "dark":   # a beam: narrow and steady
 			w *= 0.62
 			wave *= 0.3
+		if k == "feather":   # Orbit's ray: one thin, dead-straight line of light
+			w = 3.2 * (1.0 - 0.3 * smoothstep(0.8, 1.0, u))
+			wave = 0.0
+		elif k == "wisp":    # foxfire: a ribbon that sways like a flame
+			wave = sin(along * 0.045 - t * 9.0) * 5.5 * u
+		elif k == "ink":     # a fat jet of ink
+			w *= 1.2
 		var p: Vector2 = line[i] + nrm * wave
 		w *= 0.9 + 0.1 * sin(along * 0.21 - t * 23.0)
 		left.append(p - nrm * w)
@@ -402,4 +708,6 @@ const TWIN_TRICK := {
 }
 
 static func twin_trick(element: String) -> Array:
+	if HERO.has(element):
+		return HERO[element].trick
 	return TWIN_TRICK.get(element, TWIN_TRICK["scavenger"])

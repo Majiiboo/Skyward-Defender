@@ -21,7 +21,8 @@ extends RefCounted
 # what it fires (his element). The SPECIALTY slot (a unique weapon, not in the game yet) is
 # earned: all four of his weapons at mastery step SPECIAL_STEP.
 const ORDER := ["sidearm", "twin", "main", "heavy"]
-const SETS := {"rook": ORDER, "sparks": ORDER, "frost": ORDER, "hollow": ORDER, "nyx": ORDER, "ember": ORDER}
+const SETS := {"rook": ORDER, "sparks": ORDER, "frost": ORDER, "hollow": ORDER, "nyx": ORDER, "ember": ORDER,
+	"orbit": ORDER, "gizmo": ORDER, "tundra": ORDER, "inkwell": ORDER, "mirage": ORDER, "blaze": ORDER}   # the second six (2026-11-27)
 const OPEN_LEVEL := [1, 5, 10, 15]          # the hero level that opens his 1st .. 4th weapon
 const OPEN_COST := [0, 2000, 5000, 10000]   # and its price in coins
 const SPECIAL_STEP := 3                     # mastery step on all four that earns the Specialty slot
@@ -280,6 +281,13 @@ const SPECIALS := {
 	"rook": {"name": "Orbital Strike", "text": "Marks the toughest bug and calls a beam down on it", "cd": 9.0},
 	"hollow": {"name": "Rift", "text": "Opens a rift that drags bugs in and swallows the weak ones", "cd": 12.0},
 	"nyx": {"name": "Glaive", "text": "Throws a glaive that cuts through bugs and flies back", "cd": 6.0},
+	# the second six (2026-11-27)
+	"orbit": {"name": "Satellite", "text": "A small moon orbits him for a while and fires at the nearest bug", "cd": 11.0},
+	"gizmo": {"name": "Magnet Mine", "text": "Tosses a mine that pulls bugs together, then blows", "cd": 11.0},
+	"tundra": {"name": "Ice Wall", "text": "Raises a wall in front of the base that stops enemy shots", "cd": 14.0},
+	"inkwell": {"name": "Tentacle", "text": "Grabs the toughest bug and holds it still", "cd": 9.0},
+	"mirage": {"name": "Fox Ring", "text": "A ring of foxfire circles him and burns what it touches", "cd": 10.0},
+	"blaze": {"name": "Solar Flare", "text": "A burst of light round him that scorches every bug near", "cd": 7.0},
 }
 
 static func special(hid: String) -> Dictionary:

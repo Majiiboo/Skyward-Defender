@@ -24,6 +24,7 @@ func _initialize() -> void:
 	_check_cards()
 	_check_unlocks()
 	_check_heroes()
+	_check_second_six()
 	_check_hero_cards()
 	_check_materials()
 	_check_store()
@@ -752,12 +753,12 @@ func _check_codex() -> void:
 		_expect(es.size() >= 5, "the %s page has entries (%d)" % [cat, es.size()])
 		for e in es:
 			_expect(e.tex != null and String(e.name) != "", "%s / %s has a picture and a name" % [cat, e.id])
-	_expect(Codex.count(s, "heroes")[0] == 1 and Codex.count(s, "heroes")[1] == Heroes.ORDER.size(), "a fresh save owns one hero of six")
+	_expect(Codex.count(s, "heroes")[0] == 1 and Codex.count(s, "heroes")[1] == Heroes.ORDER.size(), "a fresh save owns one hero of twelve")
 	_expect(not Codex.claimable(s), "a fresh save has no collection reward waiting")
-	s["hero"] = {"selected": "rook", "owned": ["rook", "sparks"], "levels": {}, "def": {}, "tiers": {}, "shards": {}}
-	_expect(Codex.reached(s, "heroes") == 1 and Codex.claimable(s, "heroes") and Codex.next_goal(s, "heroes").need == 2, "two heroes of six: the first quarter is reached")
+	s["hero"] = {"selected": "rook", "owned": ["rook", "sparks", "frost"], "levels": {}, "def": {}, "tiers": {}, "shards": {}}
+	_expect(Codex.reached(s, "heroes") == 1 and Codex.claimable(s, "heroes") and Codex.next_goal(s, "heroes").need == 3, "three heroes of twelve: the first quarter is reached")
 	_expect(Codex.claim(s, "heroes") == 10 and int(s.crystals) == 10 and not Codex.claimable(s, "heroes") and Codex.claim(s, "heroes") == 0, "the reward pays 10 crystals, once")
-	_expect(Codex.next_goal(s, "heroes").need == 3 and Codex.next_goal(s, "heroes").crystals == 15, "next: three heroes for 15 crystals")
+	_expect(Codex.next_goal(s, "heroes").need == 6 and Codex.next_goal(s, "heroes").crystals == 15, "next: six heroes for 15 crystals")
 	_expect(Codex.note_card(s, "heavy_bolts") and not Codex.note_card(s, "heavy_bolts") and not Codex.note_card(s, "no_such_card") and Codex.count(s, "cards")[0] == 1, "a card goes into the book the first time it is picked")
 	s["seen_enemies"] = ["scout", "drifter", "spitter", "runner"]
 	_expect(Codex.count(s, "enemies")[0] == 3, "enemies met count; the runner tip is not an entry")
@@ -2652,3 +2653,97 @@ func _check_route_cards() -> void:
 	_expect(float(Heroes.stats(gs).hp) > hp0 and JSON.stringify(Runs.active(gs)) == snap, "levelling the hero between two fights of an attempt: the next fight reads the stronger hero, the attempt is untouched")
 	_expect(is_equal_approx(float(Runs.active(gs).hp), 0.5) and float(Heroes.stats(gs).hp) * 0.5 > hp0 * 0.5 and RouteCards.count(Runs.active(gs)) == 1, "his health is carried as a SHARE (half of more is more), and his cards are still his")
 	Runs.RC_NEW = false
+
+# THE SECOND SIX (2026-11-27): twelve heroes, two per element. Every hero has every table entry, every
+# picture lookup resolves (a hero without art borrows through Heroes.art_id), each has all four weapon
+# classes with his own steps, and each of the new six differs from the first hero of his element.
+func _check_second_six() -> void:
+	_expect(Heroes.ORDER.size() == 12 and Heroes.SECOND.size() == 6 and Heroes.ROSTER.size() == 12, "twelve heroes on the roster")
+	var per_el := {}
+	var bt = load("res://battle.gd")
+	for id in Heroes.ORDER:
+		var hid := String(id)
+		var h: Dictionary = Heroes.ROSTER[hid]
+		per_el[String(h.element)] = int(per_el.get(String(h.element), 0)) + 1
+		for k in ["name", "title", "element", "grade", "weapon", "passive", "cost", "crystals", "build", "blurb"]:
+			_expect(h.has(k), "hero %s has %s" % [hid, k])
+		_expect(Heroes.PASSIVES.has(hid) and Heroes.passive_text(hid, 1) != "" and not Heroes.passive_text(hid, 5).contains("%d") and not Heroes.passive_text(hid, 10).contains("%s"), "hero %s: his passive reads at every step" % hid)
+		_expect(Heroes.ABILITIES.has(hid) and Heroes.ABILITY_UPS.has(hid) and Array(Heroes.ABILITY_UPS[hid]).size() == 3, "hero %s: an ability and three upgrades" % hid)
+		var card := Cards.hero_card(hid)
+		_expect(card != "" and int(Cards.CARDS[card].max) == 5 and Cards.type_of(card) == "off" and Cards.STEPS5.has(card) and Array(Cards.STEPS5[card]).size() == 4 and Cards.OVERCHARGE.has(card), "hero %s: his own five-level card with every line" % hid)
+		_expect(Cards.FUSIONS.has("sig_" + hid) and String(Cards.FUSIONS["sig_" + hid].parts[0]) == card, "hero %s: his signature evolution grows from his card" % hid)
+		_expect(Cards.evos_open(hid, 1, {}).has("sig_" + hid) and Cards.draw({}, 60, null, 99, false, [], hid).has(card), "hero %s: his card and signature are on offer for him" % hid)
+		_expect(Arsenal.SETS.has(hid) and Arsenal.classes(hid) == Arsenal.ORDER and String(Arsenal.special(hid).get("name", "")) != "" and float(Arsenal.special(hid).get("cd", 0.0)) > 0.0, "hero %s: four weapons and a Specialty" % hid)
+		var key := Heroes.style_of(hid)
+		for cls in Arsenal.ORDER:
+			var item := String(GearData.CLASS_ITEM[cls])
+			_expect(String(GearData.HERO_WEAPONS.get(hid, {}).get(cls, "")) != "" and GearData.weapon_name(item, hid) == String(GearData.HERO_WEAPONS[hid][cls]), "hero %s names his %s" % [hid, cls])
+			_expect(Shots.text(key, String(cls)) != "", "hero %s: his %s fires something with a name" % [hid, cls])
+			for i in WeaponSteps.LEVELS.size():
+				var st: Dictionary = WeaponSteps.step(item, key, i)
+				_expect(String(st.get("name", "")) != "" and String(st.get("text", "")) != "", "hero %s %s: milestone %d has a name and a line" % [hid, cls, i])
+			_expect(WeaponSteps.step(item, key, 5) != WeaponSteps.PEAK, "hero %s %s: his own Lv.30 capstone" % [hid, cls])
+			var b30: Dictionary = WeaponSteps.bonus(String(cls), key, 30)
+			_expect(b30.has("atk") and b30.has("trick_all"), "hero %s %s: the Lv.30 bonus adds up" % [hid, cls])
+			for cid in ["shape2", "shape3", "cap"]:
+				_expect(Chips.chip_name(cid, hid, item) != "" and Chips.text(cid, hid, item) != "", "hero %s %s: chip %s has a name and a line" % [hid, cls, cid])
+		_expect(Shots.twin_trick(key).size() == 2 and Shots.stream_fx(key) != "" and Shots.colours(key).size() == 2, "hero %s: a twin trick, a stream effect, colours" % hid)
+		# pictures: every lookup resolves (his own art, or the art he borrows)
+		var aid := Heroes.art_id(hid)
+		_expect(Heroes.ROSTER.has(aid), "hero %s: his pictures come from a hero that exists (%s)" % [hid, aid])
+		_expect(Codex.hero_tex(hid) != null, "hero %s: a face for the collection book" % hid)
+		_expect(HeroFight.has(aid), "hero %s: fight pieces (%s)" % [hid, aid])
+		_expect(aid == "rook" or ResourceLoader.exists("res://heroes/%s/turn_3.png" % aid), "hero %s: menu frames (%s)" % [hid, aid])
+		_expect(aid == "rook" or ResourceLoader.exists("res://heroes/%s/portrait.png" % aid), "hero %s: a portrait (%s)" % [hid, aid])
+		_expect(Contracts.list({"stage_unlocked": 10}, hid).size() == 3, "hero %s: three contracts" % hid)
+		# on duty: the battle's numbers are all there
+		var s := {"coins": 0, "stage_unlocked": 30, "hero": {"selected": hid, "owned": ["rook", hid], "levels": {hid: 10}, "def": {}, "tiers": {}, "shards": {}}}
+		var gs := Heroes.stats(s)
+		_expect(String(gs.hero) == hid and float(gs.hp) > 0.0 and float(gs.damage) > 0.0 and String(gs.element) == String(h.element), "hero %s on duty: stats" % hid)
+		PilotRig.set_gear(s)
+		_expect(PilotRig.hero == aid and (PilotRig.hero_tint != Color.WHITE) == Heroes.stand_in(hid), "hero %s: the rig draws %s%s" % [hid, aid, ", tinted" if Heroes.stand_in(hid) else ""])
+	for el in Heroes.ELEMENTS:
+		_expect(int(per_el.get(el, 0)) == 2, "two heroes of %s" % el)
+	PilotRig.set_gear({})
+	# the new six are NOT the first hero of their element in another colour
+	for id in Heroes.SECOND:
+		var hid := String(id)
+		var el := Heroes.element_of(hid)
+		var first := String(Heroes.ART_OF[hid])
+		_expect(Heroes.element_of(first) == el and not Heroes.SECOND.has(first), "%s stands in for by a first-six hero of his element" % hid)
+		_expect(Heroes.stand_in(hid) == (not ResourceLoader.exists("res://heroes/%s/turn_1.png" % hid) and not ResourceLoader.exists("res://heroes/%s/portrait.png" % hid) and not ResourceLoader.exists("res://heroes/%s/fight/body.png" % hid)), "%s: a stand-in exactly while he has no art" % hid)
+		_expect(Shots.is_hero(hid) and Heroes.style_of(hid) == hid and Heroes.style_of(first) == el, "%s has his own firing style" % hid)
+		_expect(Shots.kind(hid) != Shots.kind(el) and Shots.colours(hid)[1] == Heroes.hero_color(hid) and Heroes.hero_color(hid) != Heroes.element_color(el), "%s: his own shot material and colour" % hid)
+		_expect(Shots.stream_fx(hid) != Shots.stream_fx(el) or Shots.stream_look(hid) != "", "%s: his rifle does not do what %s's does" % [hid, first])
+		_expect(String(Shots.twin_trick(hid)[0]) != String(Shots.twin_trick(el)[0]), "%s: his own twin trick" % hid)
+		_expect(String(Heroes.ABILITIES[hid].name) != String(Heroes.ABILITIES[first].name) and String(Arsenal.special(hid).name) != String(Arsenal.special(first).name) and String(Heroes.PASSIVES[hid].text) != String(Heroes.PASSIVES[first].text), "%s: his own ability, Specialty and passive" % hid)
+		for cls in Arsenal.ORDER:
+			var item := String(GearData.CLASS_ITEM[cls])
+			_expect(Shots.text(hid, String(cls)) != Shots.text(el, String(cls)), "%s: his %s fires something else than %s's" % [hid, cls, first])
+			_expect(String(WeaponSteps.step(item, hid, 5).name) != String(WeaponSteps.step(item, el, 5).name), "%s %s: another capstone than %s's" % [hid, cls, first])
+			_expect(bt.HERO_WPN.has(hid) and Dictionary(bt.HERO_WPN[hid]).has(cls) and not Dictionary(bt.HERO_WPN[hid][cls]).is_empty(), "%s: the fight has his own %s" % [hid, cls])
+			_expect(Shots.hero_style(hid, String(cls)).has("text") and Shots.hero_tags(hid, String(cls)).size() == 2, "%s %s: a line and two tags for the Weapon page" % [hid, cls])
+		for cls in ["twin", "main", "heavy"]:
+			var item := String(GearData.CLASS_ITEM[cls])
+			for f in [2, 3]:
+				var fi: Dictionary = WeaponSteps.form(item, hid, f)
+				_expect(String(fi.get("name", "")) != "" and not Dictionary(fi.get("mods", {})).is_empty() and String(fi.name) != String(WeaponSteps.form(item, el, f).get("name", "")), "%s %s: his own shape %d" % [hid, cls, f])
+	# their passives reach the battle
+	var keys := {"orbit": "far_sight", "inkwell": "arms", "mirage": "dodge", "blaze": "pride"}
+	for hid in keys:
+		var s2 := {"hero": {"selected": hid, "owned": ["rook", hid], "levels": {}, "def": {}, "tiers": {}, "shards": {}}}
+		_expect(float(Heroes.stats(s2).get(keys[hid], 0.0)) > 0.0, "%s: his passive is in the stats (%s)" % [hid, keys[hid]])
+	var sg := {"hero": {"selected": "gizmo", "owned": ["rook", "gizmo"], "levels": {}, "def": {}, "tiers": {}, "shards": {}}}
+	var sr := {"hero": {"selected": "rook", "owned": ["rook"], "levels": {}, "def": {}, "tiers": {}, "shards": {}}}
+	_expect(float(Heroes.stats(sg).coins) > float(Heroes.stats(sr).coins) and float(Heroes.stats(sg).magnet) > float(Heroes.stats(sr).magnet), "Gizmo: more coins, a wider magnet")
+	var st2 := {"hero": {"selected": "tundra", "owned": ["rook", "tundra"], "levels": {}, "def": {}, "tiers": {}, "shards": {}}}
+	_expect(float(Heroes.stats(st2).def) >= 0.15 and float(Heroes.stats(st2).hp) > float(Heroes.stats(sr).hp) * 1.3 and float(Heroes.stats(st2).speed) < 1.0, "Tundra: tough, slow, takes less")
+	# an old save (six heroes, an arsenal of six) reads on: nothing lost, the new six simply not owned
+	var old := {"coins": 5000, "parts": {"alloy": 20}, "stage_unlocked": 20, "hero": {"selected": "frost", "owned": ["rook", "frost"], "levels": {"frost": 12}, "def": {}, "tiers": {"frost": 2}, "shards": {"frost": 7}},
+		"arsenal": {"frost": {"equipped": "main", "owned": ["sidearm", "main"], "levels": {"main": 9}}, "rook": {"equipped": "sidearm", "owned": ["sidearm"], "levels": {}}}}
+	var oh := Heroes.read(old)
+	var oa := Arsenal.read(old)
+	_expect(Heroes.selected(oh) == "frost" and Heroes.level(oh, "frost") == 12 and Heroes.shards(oh, "frost") == 7 and not Heroes.owned(oh, "tundra"), "an old save keeps its heroes; the new six are not owned")
+	_expect(oa.has("orbit") and String(oa["orbit"].equipped) == "sidearm" and int(Arsenal.level(oa, "frost", "main")) == 9, "an old arsenal gains the new heroes' rows and keeps its levels")
+	_expect(Heroes.unlock(old, oh, "orbit", false) == "" and Heroes.owned(oh, "orbit") and int(old.coins) == 2000, "Orbit is bought like any hero")
+	_expect(Heroes.hero_for_planet(15) == "sparks" and Heroes.hero_for_planet_of(15, "gizmo") == "gizmo" and Heroes.hero_for_planet_of(15, "orbit") == "sparks", "planet shards go to the hero on duty when the planet is weak to his element")

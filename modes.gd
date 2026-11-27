@@ -872,7 +872,7 @@ func _event_sheet() -> void:
 		var kr := HBoxContainer.new()
 		kr.add_theme_constant_override("separation", 8)
 		var face := TextureRect.new()
-		var fp := "res://heroes/%s/portrait.png" % String(kit.hero)
+		var fp := "res://heroes/%s/portrait.png" % Heroes.art_id(String(kit.hero))
 		face.texture = load(fp) if ResourceLoader.exists(fp) else UIKit.element_icon(Heroes.element_of(String(kit.hero)))
 		face.custom_minimum_size = Vector2(46, 46)
 		face.expand_mode = TextureRect.EXPAND_IGNORE_SIZE

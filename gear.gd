@@ -109,7 +109,7 @@ func _pic(id: String) -> Texture2D:
 # heroes/<id>/fight/top_<class>.png) when Luna has made it, else the shared picture
 func _weapon_pic(id: String) -> Texture2D:
 	var cls := GearData.weapon_class(id)
-	var p := "res://heroes/%s/fight/top_%s.png" % [_hero_id(), "sidearm" if cls == "twin" else cls]
+	var p := "res://heroes/%s/fight/top_%s.png" % [Heroes.art_id(_hero_id()), "sidearm" if cls == "twin" else cls]
 	return load(p) if ResourceLoader.exists(p) else _pic(id)
 
 
@@ -117,7 +117,7 @@ func _weapon_pic(id: String) -> Texture2D:
 # that class when Luna has painted one (heroes/<id>/side_<class>.png, or his signature weapon.png
 # for its class), else his top-view picture, else the shared one
 func _weapon_show_pic(id: String) -> Array:
-	var hid := _hero_id()
+	var hid := Heroes.art_id(_hero_id())   # (a hero without art of his own shows the pictures he borrows: Heroes.ART_OF)
 	var cls := GearData.weapon_class(id)
 	var one := "sidearm" if cls == "twin" else cls
 	var tries: Array = ["res://heroes/%s/side_%s.png" % [hid, one]]
@@ -1885,18 +1885,19 @@ func _paint_roster() -> void:
 # (clean) the roster as one row of round portraits: the hero on duty ringed in cyan, the one you are
 # looking at in white, locked ones dimmed with a padlock; the grade colour as a thin ring
 func _paint_roster_clean() -> void:
-	var scroll := ScrollContainer.new()
-	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
-	scroll.custom_minimum_size = Vector2(0, 66)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 12)
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	# TWELVE HEROES (2026-11-27): a grid of two rows of six, no scrolling. The second six sit under the
+	# first six, each under the other hero of his element, so a column is an element. A little smaller
+	# than the single row was (52 px), so both rows take about the height one row and its gap took.
+	var rk := 0.9   # the faces, against the old 58 px row
+	var row := GridContainer.new()
+	row.columns = 6
+	row.add_theme_constant_override("h_separation", 14)
+	row.add_theme_constant_override("v_separation", 4)
+	row.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	for hid in Heroes.ORDER:
 		var id := String(hid)
 		var b := Button.new()
-		b.custom_minimum_size = Vector2(58, 58)
+		b.custom_minimum_size = Vector2(58, 58) * rk
 		b.tooltip_text = String(Heroes.ROSTER[id].name)
 		for st in ["normal", "hover", "pressed", "focus"]:
 			b.add_theme_stylebox_override(st, StyleBoxEmpty.new())
@@ -1909,10 +1910,10 @@ func _paint_roster_clean() -> void:
 			var face: Texture2D = _hero_portrait(id)
 			b.set_meta("face", face)   # held by the button: a picture nobody holds is freed before it is drawn
 			var c := b.size * 0.5
-			b.draw_circle(c, 28.0, Color(0.086, 0.141, 0.239))
+			b.draw_circle(c, 28.0 * rk, Color(0.086, 0.141, 0.239))
 			if face != null:
-				_round_face(b, face, c, 25.5, 1.0 if own else 0.35)
-			b.draw_arc(c, 27.0, 0.0, TAU, 48, UIKit.CYAN if duty else (Color.WHITE if looking else Color(gc, 0.55)), 3.0 if duty or looking else 1.5, true)
+				_round_face(b, face, c, 25.5 * rk, 1.0 if own else 0.35, Heroes.tint(id))
+			b.draw_arc(c, 27.0 * rk, 0.0, TAU, 48, UIKit.CYAN if duty else (Color.WHITE if looking else Color(gc, 0.55)), 3.0 if duty or looking else 1.5, true)
 			if not own:   # a padlock
 				b.draw_arc(c + Vector2(0, -4), 6.0, PI, TAU, 12, Color.WHITE, 2.4, true)
 				b.draw_rect(Rect2(c + Vector2(-8, -3), Vector2(16, 12)), Color.WHITE))
@@ -1921,13 +1922,14 @@ func _paint_roster_clean() -> void:
 		UIKit.press_fx(b)
 		row.add_child(b)
 		_roster_faces.append(b)
-	scroll.add_child(row)
-	_roster_row.add_child(scroll)
+	var mid := CenterContainer.new()
+	mid.add_child(row)
+	_roster_row.add_child(mid)
 
 # A portrait cut to a circle (Rudy 2026-11-26: the faces went outside their circles, and Rook was only
 # a close-up of his helmet). The picture is laid on a round polygon: the widest square that fits, taken
 # from the TOP of the portrait, so every hero shows head and shoulders at the same size.
-func _round_face(ci: CanvasItem, tex: Texture2D, c: Vector2, r: float, alpha: float) -> void:
+func _round_face(ci: CanvasItem, tex: Texture2D, c: Vector2, r: float, alpha: float, tint: Color = Color.WHITE) -> void:
 	var base: Texture2D = tex
 	var reg := Rect2(Vector2.ZERO, tex.get_size())
 	if tex is AtlasTexture:
@@ -1943,20 +1945,20 @@ func _round_face(ci: CanvasItem, tex: Texture2D, c: Vector2, r: float, alpha: fl
 		var d := Vector2(cos(a), sin(a))
 		pts.append(c + d * r)
 		uvs.append((sq.position + (d * 0.5 + Vector2(0.5, 0.5)) * sq.size) / bs)
-	ci.draw_colored_polygon(pts, Color(1, 1, 1, alpha), uvs, base)
+	ci.draw_colored_polygon(pts, Color(tint.r, tint.g, tint.b, alpha), uvs, base)   # tint: a borrowed face in the new hero s colour (Heroes.tint)
 
 # Luna's portrait when it exists, else his weapon picture as a stand-in
 func _hero_portrait(id: String) -> Texture2D:
 	# an evolved hero shows his tier portrait when Luna has painted it (dev189)
 	for k in range(PilotRig.look_tier(Heroes.tier(hero, id)), 1, -1):   # tier 2 portrait from 2 stars, tier 3 from 5 (Rudy)
-		var tp := "res://heroes/%s/portrait_t%d.png" % [id, k]
+		var tp := "res://heroes/%s/portrait_t%d.png" % [Heroes.art_id(id), k]   # (a hero without art borrows: Heroes.ART_OF)
 		if ResourceLoader.exists(tp):
 			return load(tp)
-	var p := "res://heroes/%s/portrait.png" % id
+	var p := "res://heroes/%s/portrait.png" % Heroes.art_id(id)
 	if ResourceLoader.exists(p):
 		return load(p)
 	# Rook: head and shoulders cut from his turn frame (no portrait render yet)
-	if id == Heroes.DEFAULT and ResourceLoader.exists("res://pilot_turn/commander_3.png"):
+	if Heroes.art_id(id) == Heroes.DEFAULT and ResourceLoader.exists("res://pilot_turn/commander_3.png"):
 		var tf: Texture2D = load("res://pilot_turn/commander_3.png")
 		var at := AtlasTexture.new()
 		at.atlas = tf
@@ -2102,6 +2104,10 @@ func _paint_hero_clean(id: String, own: bool) -> void:
 	# his rarity step (ASCEND): one chip in the step's colour; a locked hero shows where he starts
 	var hs := Heroes.tier(hero, id)
 	_hero_tags.add_child(UIKit.chip(Gates.step_name(hs), Gates.step_color(hs)))
+	if h.has("role"):   # the second six: what he is for, in one word
+		_hero_tags.add_child(UIKit.chip(String(h.role), Heroes.hero_color(id)))
+	if Heroes.stand_in(id):   # his picture is borrowed until Luna paints him: say so
+		_hero_tags.add_child(UIKit.chip("ART COMING", UIKit.SOFT))
 	_hero_line.visible = not own   # a locked hero: his passive and price stay as text
 	_evolve_btn.visible = false   # ASCEND lives in the LEVEL UP sheet
 	_hero_chips.visible = own
@@ -3027,7 +3033,7 @@ func _weapons_screen() -> void:
 	ws.muz_up = 0.2 if (eq_cls == "sidearm" or eq_cls == "twin") else 0.0   # a pistol s barrel sits high in its picture
 	if LIVE_ON_PAGE:
 		ws.shot = Shots.shape(eq_cls)   # the live firing preview: his real shots at a hologram target
-	ws.element = eq_el
+	ws.element = Heroes.style_of(hid)
 	for cid in Chips.fitted(sdata, hid, eq_cls, _lvl(eq)):
 		if String(cid) != "":
 			ws.chip_cols.append(Chips.color(String(cid)))
@@ -3044,7 +3050,7 @@ func _weapons_screen() -> void:
 	for sst in ["normal", "hover", "pressed", "focus"]:
 		shot_b.add_theme_stylebox_override(sst, shot_sb)
 	shot_b.focus_mode = Control.FOCUS_NONE
-	shot_b.text = "%s  ›" % Shots.text(eq_el, eq_cls)
+	shot_b.text = "%s  ›" % Shots.text(Heroes.style_of(hid), eq_cls)
 	shot_b.add_theme_font_size_override("font_size", 12)
 	for fc in ["font_color", "font_hover_color", "font_pressed_color"]:
 		shot_b.add_theme_color_override(fc, el_col)
@@ -3054,7 +3060,7 @@ func _weapons_screen() -> void:
 	shot_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	shot_row.add_theme_constant_override("separation", 6)
 	shot_row.add_child(shot_b)
-	for tg in _shot_tags(eq_el, eq_cls):
+	for tg in _shot_tags(Heroes.style_of(hid), eq_cls):
 		var tgc := UIKit.chip(String(tg), el_col)
 		tgc.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		shot_row.add_child(tgc)
@@ -3260,10 +3266,12 @@ func _weapon_info(wlayer: Control, hid: String, eq: String) -> void:
 	var eq_cls := GearData.weapon_class(eq)
 	v.add_child(UIKit.popup_title("Weapon mastery  ·  %d / %d" % [Mastery.level(_read(), Arsenal.key(hid, eq_cls)), Mastery.STEPS]))
 	var est: Dictionary = GearData.weapon_style(eq)
-	if eq_cls == "twin":   # the twins trick is by element (Shots.TWIN_TRICK)
-		est = {"style": String(Shots.twin_trick(eq_el)[0]), "text": String(Shots.twin_trick(eq_el)[1])}
+	if Shots.is_hero(Heroes.style_of(hid)):   # the second six: HIS way with this class
+		est = Shots.hero_style(Heroes.style_of(hid), eq_cls)
+	elif eq_cls == "twin":   # the twins trick is by element (Shots.TWIN_TRICK)
+		est = {"style": String(Shots.twin_trick(Heroes.style_of(hid))[0]), "text": String(Shots.twin_trick(Heroes.style_of(hid))[1])}
 	if not est.is_empty():
-		var now_fi: Dictionary = WeaponSteps.form(eq, eq_el, int(Chips.live(_read(), hid, eq_cls, _lvl(eq)).form))
+		var now_fi: Dictionary = WeaponSteps.form(eq, Heroes.style_of(hid), int(Chips.live(_read(), hid, eq_cls, _lvl(eq)).form))
 		var sl := UIKit.label("%s: %s" % [String(est.style), String(now_fi.get("text", est.text))], 12, UIKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
 		sl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		var trait_box := PanelContainer.new()   # how the weapon fires right now, set apart from the steps
@@ -5299,6 +5307,8 @@ func _dbg_winfo() -> void:
 # how a weapon behaves in two short tags (the Weapon page, beside what it fires)
 const STREAM_TAG := {"slow": "Slows", "burn": "Burns", "ramp": "Ramps up", "arc": "Chains", "drain": "Heals you", "mark": "Marks"}
 func _shot_tags(el: String, cls: String) -> Array:
+	if Shots.is_hero(el):   # the second six have their own two tags per class
+		return Shots.hero_tags(el, cls)
 	match cls:
 		"sidearm":
 			return ["Fast", "5th charged"]

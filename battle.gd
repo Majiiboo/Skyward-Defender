@@ -65,7 +65,11 @@ func _weapon() -> Dictionary:
 	var key := "%s/%d" % [weapon_id, weapon_form]
 	if key != _wpn_key:
 		_wpn = Dictionary(WEAPONS[weapon_id]).duplicate()
-		_wpn.merge(WeaponSteps.form_mods(weapon_id, _bolt_set, weapon_form), true)   # its shape (by element where the hero has his own)
+		if _hk != "":   # the second six: HIS version of this class (HERO_WPN), then his shapes
+			_wpn.merge(Dictionary(HERO_WPN[_hk].get(String(GearData.WEAPON_CLASS.get(weapon_id, "main")), {})), true)
+		_wpn.merge(WeaponSteps.form_mods(weapon_id, _shot_key, weapon_form), true)   # its shape (by element where the hero has his own)
+		if int(_wpn.get("spark_every", 1)) <= 0:
+			_wpn.erase("spark_every")   # a hero whose twins have no every-3rd trick (Gizmo: they ricochet instead)
 		if _wpn.has("rate_per_level"):   # the cannon: slow because it hits hard, a little faster every level
 			_wpn["interval"] = float(_wpn.interval) / (1.0 + float(_wpn.rate_per_level) * (_weapon_lv - 1))
 		if not _steps.is_empty():   # level milestones: reach, blast, the charged shot, a wider stream
@@ -606,6 +610,7 @@ func _start_stage() -> void:
 	_od_need = 0
 	_bc_reset()
 	_hero_evo_reset()
+	_hk_reset()   # the second six: their cards, passives and timed effects
 	_hevo3_reset()
 	_sig_aura = ""
 	_od_len = 4.0
@@ -680,6 +685,7 @@ func _start_stage() -> void:
 	HeroFight.warm(PilotRig.hero)
 	_elem_mult = Heroes.element_mult(String(gs.element), _cstage())   # his element against this planet's family
 	_hero_id = String(gs.get("hero", "rook"))
+	_hk_setup(gs)   # the second six (their own firing style, passives)
 	_hero_lv = 99 if DevTools.on else Heroes.level(Heroes.read(sv), _hero_id)
 	_drone_el = DroneData.body_element(String(DroneData.read(sv).body))
 	_drone_mult = Heroes.element_mult(_drone_el, _cstage())
@@ -784,7 +790,7 @@ func _start_stage() -> void:
 	_shot_shape = Shots.shape(String(GearData.WEAPON_CLASS.get(weapon_id, "main")))
 	_weapon_lv = int(gs.get("weapon_level", 1))
 	_wpn_key = ""   # rebuilt with the level in
-	_stream_fx = Shots.stream_fx(String(gs.get("element", "ion")))
+	_stream_fx = Shots.stream_fx(_shot_key)
 	_mastery = Mastery.bonus(sv, _mastery_cls)
 	damage_mult *= 1.0 + float(_mastery.atk)
 	fire_rate_mult *= 1.0 + float(_mastery.rate)
@@ -793,7 +799,7 @@ func _start_stage() -> void:
 	_mastery_pierce = int(_mastery.pierce_every)
 	var chip_live: Dictionary = Chips.live(sv, String(gs.get("hero", "rook")), String(GearData.WEAPON_CLASS.get(weapon_id, "main")), _weapon_lv)   # the chips embedded in the weapon in hand (its shape and capstone are chips too)
 	# the weapon's own LEVEL MILESTONES (WeaponSteps): every 5 levels, by class; Lv.30 by element
-	_steps = WeaponSteps.bonus(String(GearData.WEAPON_CLASS.get(weapon_id, "main")), String(gs.get("element", "ion")), _weapon_lv, bool(chip_live.cap))
+	_steps = WeaponSteps.bonus(String(GearData.WEAPON_CLASS.get(weapon_id, "main")), _shot_key, _weapon_lv, bool(chip_live.cap))
 	damage_mult *= 1.0 + float(_steps.atk)
 	fire_rate_mult *= 1.0 + float(_steps.rate)
 	_crit_rate += float(_steps.crit)
@@ -1101,6 +1107,7 @@ func _process(delta: float) -> void:
 	_update_strikes(delta)
 	_update_patches(delta)
 	_update_special(delta)
+	_hk_tick(delta)   # the second six: ghost-flame, timed abilities, the sun
 	_update_supply(delta)
 	_update_support(delta)
 	_update_streak(delta)
@@ -1377,7 +1384,7 @@ func _aim_and_fire(delta: float) -> void:
 			_:
 				interval *= 1.0 + _burst_pen * (burst_count - 1)
 	if _ult_live > 0.0:
-		interval *= 0.7 if _ult_kind == "phase" else 0.4   # Phase Storm / Volley (hero abilities)
+		interval *= 0.7 if _ult_kind == "phase" else (0.4 if _ult_kind == "volley" else 1.0)   # Phase Storm / Volley (hero abilities); Night Watch and Mirror Image keep his own pace
 	if _overdrive and fmod(time_alive, 8.0) < 3.0:
 		interval *= 0.5   # Rapid Pulse overcharged: overdrive window
 	if auto:
@@ -1522,7 +1529,7 @@ func _fire(origin: Vector2, dir: Vector2, target_id: int = -2, pierce: bool = fa
 	var feel: Dictionary = Shots.feel(_shot_shape)
 	Sfx.play(String(feel.snd), rng.randf_range(0.95, 1.05))
 	if float(feel.flash) > 0.0:
-		var fcol: Color = Shots.colours(_bolt_set)[1]
+		var fcol: Color = Shots.colours(_shot_key)[1]
 		_fx_add("impact", origin + dir * 6.0, float(feel.flash), 0.11, rng.randf() * TAU, 1.5, fcol.lerp(Color.WHITE, 0.35))
 	shake = maxf(shake, float(feel.shake))
 	var count: int = int(w.projectiles) + extra_projectiles
@@ -1560,7 +1567,7 @@ func _fire(origin: Vector2, dir: Vector2, target_id: int = -2, pierce: bool = fa
 		bullets.append({"pos": origin, "vel": dir.rotated(off) * float(w.speed) * (1.4 if rail else 1.0),
 			"dmg": float(w.damage) * damage_mult * (1.3 if _ult_live > 0.0 and _live_ups >= 2 else 1.0) * ((float(w.get("charge_mult", 3.0)) if w_charged else 3.0) if crit else 1.0) * (2.0 if rail else 1.0) * (_crit_dmg if lucky else 1.0),
 			"r": float(w.hit_radius), "tid": target_id, "col": "cyan", "big": w.get("big", false) or crit or rail or lucky,
-			"pierce": pierce or rail or rail_gun or (w_charged and bool(w.get("charge_pierce", false))) or (_ult_live > 0.0 and (_ult_kind == "phase" or _live_ups >= 3)) or (_pierce5 and _shot_n % maxi(_pierce_every, 2) == 0) or (_mastery_pierce > 0 and _shot_n % _mastery_pierce == 0), "hits": [],
+			"pierce": pierce or rail or rail_gun or (w_charged and bool(w.get("charge_pierce", false))) or (_ult_live > 0.0 and (_ult_kind == "phase" or _ult_kind == "watch" or (_live_ups >= 3 and _ult_kind == "volley"))) or (_pierce5 and _shot_n % maxi(_pierce_every, 2) == 0) or (_mastery_pierce > 0 and _shot_n % _mastery_pierce == 0), "hits": [],
 			"spark": chain_level if chain_level > 0 and _shot_n % _chain_every == 0 else (1 if int(w.get("spark_every", 0)) > 0 and _shot_n % int(w.spark_every) == 0 else 0), "pierce_left": pierce_level,
 			"frost": frost_level > 0 or (bool(w.get("frost", false)) and _stream_fx == "slow"), "rail": rail or rail_gun, "lucky": lucky,
 			"shape": _shot_shape, "sn": _shot_n, "born": time_alive, "lane": i, "burn": (bool(w.get("frost", false)) and _stream_fx == "burn") or int(_steps.get("burn_hit", 0)) > 0,
@@ -1578,7 +1585,12 @@ func _fire(origin: Vector2, dir: Vector2, target_id: int = -2, pierce: bool = fa
 		if w_charged and int(_steps.get("charged_spark", 0)) > 0:
 			nb.spark = maxi(int(nb.spark), 1)
 		# the twins' every-3rd trick by element (Shots.TWIN_TRICK): only the electric hero arcs
-		if _shot_shape == "ball" and int(w.get("spark_every", 0)) > 0 and _bolt_set != "scavenger" and _shot_n % int(w.spark_every) == 0:
+		if _hk != "" and _shot_shape == "ball" and int(w.get("spark_every", 0)) > 0:   # the second six: each has his OWN trick (Shots.HERO)
+			if not (chain_level > 0 and _shot_n % _chain_every == 0):
+				nb.spark = 0
+			if _shot_n % int(w.spark_every) == 0 or int(_steps.get("trick_all", 0)) > 0:
+				_hk_trick(nb)
+		elif _shot_shape == "ball" and int(w.get("spark_every", 0)) > 0 and _bolt_set != "scavenger" and _shot_n % int(w.spark_every) == 0:
 			if not (chain_level > 0 and _shot_n % _chain_every == 0):
 				nb.spark = 0
 			match _bolt_set:
@@ -1612,6 +1624,7 @@ func _fire(origin: Vector2, dir: Vector2, target_id: int = -2, pierce: bool = fa
 			nb["seek"] = _seek
 		if _burst_pierce and ((_shot_shape == "ball" and i >= count - burst_extra) or (_shot_shape == "stream" and burst_count > 1 and _shot_n % 4 == 0)):
 			nb.pierce = true   # Burst Fire at its top level: the extra balls pierce / every 4th stream shot pierces
+		_hk_shot(nb, w, i, count, dir, w_charged)   # the second six: what HIS weapon puts on the shot; their passives, cards and abilities
 		_chip_shot(nb)   # WEAPON CHIPS: every Nth shot carries its chip s trick
 		if int(nb.spark) > 0 and int(w.get("spark_every", 0)) > 0:
 			nb.spark = int(nb.spark) + int(_steps.get("spark_add", 0))
@@ -1660,6 +1673,7 @@ func _fire(origin: Vector2, dir: Vector2, target_id: int = -2, pierce: bool = fa
 				side_b["mend"] = true
 				_bond_flavour(side_b)
 			bullets.append(side_b)
+	_hk_volley(origin, dir)   # the second six: Eight Arms, the phantoms of Mirror Image, the second moon
 	# BONDS that ride on a volley
 	if _bonds.has("lightning_rod") and not _echo:
 		_rod_n += 1
@@ -1733,6 +1747,8 @@ func _update_bullets(delta: float) -> void:
 				var s_vel: Vector2 = b.vel
 				var s_max: float = float(b.seek) * delta
 				b.vel = s_vel.rotated(clampf(s_vel.angle_to(Vector2(s_best.pos) - Vector2(b.pos)), -s_max, s_max))
+		if b.has("hk"):   # the second six: a moon disc that hangs and drops, wisps that weave, a small sun that scorches as it passes
+			_hk_move(b, delta)
 		b.pos += b.vel * delta
 		var hit := false
 		if b.has("ttl"):   # a short-range bolt (the Sun Rifle's fan) fades out
@@ -1740,7 +1756,7 @@ func _update_bullets(delta: float) -> void:
 			if float(b.ttl) <= 0.0:
 				continue
 				continue
-		for e in enemies:
+		for e in (_NO_BUGS if b.get("ghost", false) else enemies):   # (a "ghost" shot touches nothing itself: the rising moon disc, the sun)
 			if b.has("hits") and Array(b.hits).has(e.id):
 				continue   # a piercing bolt hits each bug once
 			if not _can_hurt(e):
@@ -1751,6 +1767,7 @@ func _update_bullets(delta: float) -> void:
 					dmg *= WEAK_MULT   # her weak point is open (_boss_weak): a reticle shows it
 				var emult: float = _drone_mult if b.get("drone", false) else _elem_mult   # the drone has its own element
 				dmg *= emult
+				dmg = _hk_pre(b, e, dmg)   # the second six: Far Sight, ink, haze, focus, their cards
 				if float(_steps.get("chill_dmg", 0.0)) > 0.0 and (float(e.get("slow_t", 0.0)) > 0.0 or float(e.get("freeze_t", 0.0)) > 0.0):
 					dmg *= 1.0 + float(_steps.chill_dmg)   # Frostbite (the rifle's Lv.30): chilled bugs take more
 				if float(_steps.get("burn_dmg", 0.0)) > 0.0 and float(e.get("burn_t", 0.0)) > 0.0:
@@ -1835,7 +1852,7 @@ func _update_bullets(delta: float) -> void:
 				var hfeel: Dictionary = Shots.feel(hsh)
 				var hcol: Color = Color(0.7, 0.92, 1.0) if b.get("frost", false) else Color.WHITE
 				if hsh != "":
-					hcol = Color(Shots.colours(_bolt_set)[1]).lerp(Color.WHITE, 0.45)
+					hcol = Color(Shots.colours(_shot_key)[1]).lerp(Color.WHITE, 0.45)
 				if hsh == "" or int(b.get("sn", 0)) % int(hfeel.hit_every) == 0:
 					var hpic := _shot_fx("hit") if hsh != "" else ""   # Luna's frost splash when it is painted
 					var hsize: float = (float(hfeel.hit) if hsh != "" else 26.0) * (1.35 if b.get("big", false) and hsh == "pellet" else 1.0)
@@ -1848,6 +1865,7 @@ func _update_bullets(delta: float) -> void:
 				e.hp -= dmg
 				e.hit_t = HIT_FLINCH_T
 				_hevo_hit(b, e)
+				_hk_post(b, e, dmg)   # the second six: coins, icicle rings, puddles, ghost-flame, seekers
 				if b.get("shrap", false):
 					e["by_shrap"] = true
 				if (_shove or (_bonds.has("bastion_rounds") and (bool(b.get("pierce", false)) or bool(b.get("rail", false)) or int(b.get("pierce_left", 0)) > 0))) and not _is_boss(e) and not b.get("drone", false) and not b.get("shrap", false):   # Heavy Caliber / Bastion Rounds: the hit shoves it back up
@@ -1905,6 +1923,10 @@ func _update_bullets(delta: float) -> void:
 					_chain(e, int(b.spark), dmg * (0.5 + (float(_steps.get("arc_dmg", 0.0)) if b.get("arc", false) else 0.0)) * _chain_mult)
 				# Void set bonus: every 5th bolt flies on through
 				hit = not b.get("pierce", false)
+				if b.has("pass_splash"):   # Gizmo s gear: it rolled through this bug, the burst waits for the next
+					hit = false
+					b.splash = float(b.pass_splash)
+					b.erase("pass_splash")
 				# Piercing Rounds: passes through this bug if it still has passes left
 				if hit and int(b.get("pierce_left", 0)) > 0:
 					b.pierce_left = int(b.pierce_left) - 1
@@ -1929,7 +1951,7 @@ func _update_bullets(delta: float) -> void:
 						var r_best = r_c[r_i]
 						var rb: Dictionary = b.duplicate(true)
 						rb.rico = int(b.rico) - 1
-						rb.dmg = float(b.dmg) * _rico_keep
+						rb.dmg = float(b.dmg) * float(b.get("rico_keep", _rico_keep))
 						rb.pos = Vector2(e.pos)
 						rb.vel = (Vector2(r_best.pos) - Vector2(e.pos)).normalized() * maxf(Vector2(b.vel).length(), 520.0)
 						rb.tid = int(r_best.id)
@@ -2097,7 +2119,7 @@ func _update_enemies(delta: float) -> void:
 					e.pos.y += e.speed * 1.3 * delta   # done hovering: comes down for the base
 				if e.fire_t > SPIT_WARN and e.fire_t - delta <= SPIT_WARN and e.pos.y > 40.0:
 					Sfx.play("spit")   # the telegraph starts (drawn in _draw_enemy)
-				if float(e.get("freeze_t", 0.0)) <= 0.0:   # frozen bugs hold their fire
+				if float(e.get("freeze_t", 0.0)) <= 0.0 and not _hk_blind(e):   # frozen bugs hold their fire; so do bugs in an Ink Cloud or coated in blinding ink
 					e.fire_t -= delta
 				if e.fire_t <= 0.0 and e.pos.y > 40.0:
 					e.fire_t = float(def.fire_every) * _spit_mult
@@ -2610,6 +2632,10 @@ func _hurt_pilot(amount: float = GOO_DMG) -> void:
 		return
 	if _ult_live > 0.0 and _ult_kind == "phase" and _live_ups >= 3:   # Out of Phase (Hollow s third upgrade)
 		return
+	if _dodge > 0.0 and rng.randf() < _dodge:   # Decoy (Mirage): this one hit the wrong fox
+		inv_t = 0.35
+		_fx_add("impact", soldier_pos + Vector2(rng.randf_range(-26.0, 26.0), rng.randf_range(-10.0, 10.0)), 30.0, 0.3, rng.randf() * TAU, 1.6, Shots.colours(_shot_key)[1])
+		return
 	if _support_blocks():   # the Guard drone takes this one
 		return
 	inv_t = 1.0 * _recovery
@@ -2861,7 +2887,7 @@ func _end_run(won: bool) -> void:
 	# planet is weak to (Heroes.hero_for_planet), so stars come from playing where he shines
 	_shards_got = {}
 	if won and not _is_trial() and (StageData.boss_kind(stage) != "" or elite):
-		var hid := Heroes.hero_for_planet(stage)
+		var hid := Heroes.hero_for_planet_of(stage, _hero_id)   # the hero on duty when the planet is weak to HIS element, else the first of it
 		var sn := (3 if StageData.boss_kind(stage) == "boss" else 2) + (1 if elite else 0)
 		var hh := Heroes.read(d)
 		Heroes.add_shards(hh, hid, sn)
@@ -3677,6 +3703,7 @@ func _pick_card(id: String) -> void:
 				_crit_rate += 0.08
 				_crit_dmg += 0.15
 		"ember_burn": _burn_level += 1
+		"orbit_sight", "gizmo_scrap", "tundra_paw", "inkwell_stain", "mirage_wisp", "blaze_fury": _hk_card(id, lv)   # the second six
 		"nova_burst":
 			for e in enemies.duplicate():
 				if not _is_boss(e):
@@ -3740,6 +3767,7 @@ func _overcharge(id: String) -> void:
 		"hollow_phase": _phase_bonus = true
 		"nyx_mark": _crit_dmg += 1.0
 		"ember_burn": _burn_spread = true
+		"orbit_sight", "gizmo_scrap", "tundra_paw", "inkwell_stain", "mirage_wisp", "blaze_fury": _hk_card(id, 5)   # the second six: the top pick
 	var gold := Color(1.0, 0.82, 0.32)
 	pass   # (a shout text stood here: trimmed, Rudy 2026-11-18: less clutter)
 	_burst(soldier_pos, 34.0, gold, 18)
@@ -3780,7 +3808,7 @@ func _fuse(id: String) -> void:
 			if id.begins_with("sig_"):   # a hero s signature: he hits harder and is harder to hurt
 				damage_mult *= SIG_DMG
 				_def = minf(_def + 0.15, 0.75)
-				_sig_aura = Heroes.element_of(_hero_id)
+				_sig_aura = _hk if _hk != "" else Heroes.element_of(_hero_id)   # the second six: the ring does what HE does
 				_sig_id = id
 	if _replaying:
 		return
@@ -4275,7 +4303,7 @@ func _show_end(won: bool) -> void:
 		loot.add_child(_loot_tile(UIKit.ic("ic_coin"), "+%s" % UIKit.num(GearData.drop_coins(String(_gear_got.rarity))), GearData.rarity_color(_gear_got.rarity)))
 	if not _shards_got.is_empty():
 		var sid: String = _shards_got.id
-		var pp := "res://heroes/%s/portrait.png" % sid
+		var pp := "res://heroes/%s/portrait.png" % Heroes.art_id(sid)
 		loot.add_child(_loot_tile(load(pp) if ResourceLoader.exists(pp) else UIKit.ic("mat_shard", "ic_shard"), "+%d" % int(_shards_got.n), Heroes.element_color(Heroes.element_of(sid))))
 	for mk in _mats_got:
 		if int(_mats_got[mk]) > 0:
@@ -4771,12 +4799,12 @@ func _draw_shards() -> void:
 # name to give _fx_add, or "" while that piece is not painted (the old spark then).
 var _shot_fx_miss := {}
 func _shot_fx(piece: String) -> String:
-	var key := _bolt_set + "_" + piece
+	var key := _shot_key + "_" + piece
 	if _fx_tex.has(key):
 		return key
 	if _shot_fx_miss.has(key):
 		return ""
-	var t2 := Shots.tex(_bolt_set, piece)
+	var t2 := Shots.tex(_shot_key, piece)
 	if t2 == null:
 		_shot_fx_miss[key] = true
 		return ""
@@ -4831,7 +4859,7 @@ func _draw_lava_pools() -> void:
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 func _draw_patches() -> void:
-	var col: Color = Shots.colours(_bolt_set)[1]
+	var col: Color = Shots.colours(_shot_key)[1]
 	_fx.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	for p in _ice_patches:
 		var k := clampf(float(p.t) / 0.6, 0.0, 1.0) * clampf((float(p.max) - float(p.t)) / 0.25, 0.0, 1.0)
@@ -4874,6 +4902,7 @@ func _draw_fx() -> void:
 	_draw_guard_light()
 	_draw_patches()
 	_draw_special()
+	_hk_draw()   # the second six: cones, ability effects
 	for f in fxs:
 		var k: float = 1.0 - f.life / f.max
 		var tex: Texture2D = _fx_tex[f.tex]
@@ -4915,10 +4944,10 @@ func _draw_fx() -> void:
 				run.append(_muzzle_world())
 			for bl in arr:
 				if run.size() > 0 and run[run.size() - 1].distance_to(bl.pos) > Shots.STREAM_GAP:
-					Shots.draw_stream(_fx, run, _bolt_set, time_alive, reach)
+					Shots.draw_stream(_fx, run, _shot_key, time_alive, reach)
 					run = PackedVector2Array()
 				run.append(bl.pos)
-			Shots.draw_stream(_fx, run, _bolt_set, time_alive, reach)
+			Shots.draw_stream(_fx, run, _shot_key, time_alive, reach)
 	# the pilot's bolts: Luna's energy bolt, its bright head on the bullet (Heavy Bolts:
 	# bigger and brighter)
 	var bt0: Texture2D = _fx_tex["bolt"]
@@ -4934,7 +4963,7 @@ func _draw_fx() -> void:
 		# WHAT THE WEAPON FIRES (Shots): pellets, balls, a stream or one big shot, in the hero's element
 		if bl.has("shape"):
 			_fx.draw_set_transform(bl.pos, bl.vel.angle(), Vector2.ONE)
-			if Shots.draw(_fx, String(bl.shape), _bolt_set, (1.0 + (big - 1.0) * 0.7) * (0.9 + 0.1 * minf(bw, 2.0)), int(bl.get("sn", 0)), time_alive):
+			if Shots.draw(_fx, String(bl.shape), _shot_key, (1.0 + (big - 1.0) * 0.7) * (0.9 + 0.1 * minf(bw, 2.0)), int(bl.get("sn", 0)), time_alive, time_alive - float(bl.get("born", time_alive))):
 				continue
 		# the cards change how a bolt LOOKS (Luna's bolt designs): a needle with a ring for
 		# rail / piercing shots, a crackling bolt for Chain Spark, a fat slug for Heavy Bolts,
@@ -5781,6 +5810,8 @@ func _start_hero_card() -> void:
 		"hollow_phase": pierce_level += 1
 		"nyx_mark": _crit_rate += 0.08
 		"ember_burn": _burn_level += 1
+		_:
+			_hk_card(id, 1)   # the second six
 
 # ------------------------------------------------------------------ RUNNERS + the wave patch (2026-11-10)
 # The sweep in REVIEW-2026-11-10.md: bug health alone is a knife edge (untouched, or a wall). So
@@ -6096,6 +6127,8 @@ func _ability_effect(hid: String, assist: bool) -> void:
 			for i in patches:
 				if _fire_patches.size() < 10:
 					_fire_patches.append({"pos": Vector2(FIELD_W * (0.5 + (float(i) - (patches - 1) * 0.5) * (0.25 if patches == 3 else 0.18)), FIELD_H * 0.42), "life": 4.0, "max": 4.0, "r": 60.0, "ph": rng.randf() * TAU})
+		"orbit", "gizmo", "tundra", "inkwell", "mirage", "blaze":
+			_hk_ability(hid, ups, base, assist)   # the second six
 		"hollow":
 			# Phase Storm: bolts that pass through everything (5 s; 7 with 1; harder bolts with 2; nothing can hurt him with 3)
 			_ult_live = 7.0 if ups >= 1 else 5.0
@@ -6736,6 +6769,9 @@ func _hevo_tick4(delta: float) -> void:
 		if d < nd:
 			nd = d
 			near = e
+		if _hk != "":   # the second six: his own ring
+			_hk_sig(e)
+			continue
 		match _sig_aura:
 			"frost":
 				if not _is_boss(e):
@@ -6759,6 +6795,8 @@ func _hevo_tick4(delta: float) -> void:
 				if float(e.get("mark_t", 0.0)) < 1.0:   # this mark is the ring s (for the test player s count)
 					e["mark_by_t"] = time_alive + 1.0
 				e.mark_t = maxf(float(e.get("mark_t", 0.0)), 1.0)
+	if _hk != "":
+		_hk_sig_end(near)
 	if _sig_aura == "scavenger" and near != null:
 		_hevo_hurt(near, _hevo_shot() * 1.2, _sig_id)
 		zaps.append({"a": soldier_pos, "b": Vector2(near.pos), "life": 0.16, "seed": rng.randf() * 100.0})
@@ -6766,7 +6804,7 @@ func _hevo_tick4(delta: float) -> void:
 func _hevo_draw4() -> void:
 	if _sig_aura == "" or pilot_hp <= 0.0:
 		return
-	var col: Color = Heroes.element_color(_sig_aura)
+	var col: Color = Shots.colours(_shot_key)[1] if _hk != "" else Heroes.element_color(_sig_aura)
 	var br: float = 0.5 + 0.5 * sin(time_alive * 2.6)
 	if _p2.has("aura_ring"):   # Luna s white ring of power (the ring is 0.82 of her picture), coloured for the hero, turning slowly, breathing
 		var aw: float = SIG_R * 2.0 / 0.82 * (1.0 + 0.02 * br)
@@ -9295,6 +9333,8 @@ func _update_special(delta: float) -> void:
 	var born: Array = []
 	for o in _sp_objs:
 		o.t = float(o.t) - delta
+		if String(o.kind).begins_with("hk_"):   # the second six
+			_hk_sp_update(o, delta, born)
 		match String(o.kind):
 			"globe":   # in the air; lands, freezes
 				if float(o.t) <= 0.0:
@@ -9396,6 +9436,8 @@ func _update_special(delta: float) -> void:
 	if not _sp_said:
 		_sp_said = true
 		pass   # (a shout text stood here: trimmed, Rudy 2026-11-18: less clutter)
+	if _hk != "":   # the second six
+		_hk_sp_fire(crowd, from0)
 	match _sp_id:
 		"frost":
 			_sp_objs.append({"kind": "globe", "pos": from0, "from": from0, "to": Vector2(crowd.pos), "t": 0.5, "dur": 0.5})
@@ -9429,12 +9471,15 @@ func _update_special(delta: float) -> void:
 func _draw_special() -> void:
 	if _sp_objs.is_empty():
 		return
-	var cols: Array = Shots.colours(_bolt_set)
+	var cols: Array = Shots.colours(_shot_key)
 	var core: Color = cols[0]
 	var glow: Color = cols[1]
 	for o in _sp_objs:
 		_fx.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 		var k: float = clampf(1.0 - float(o.t) / maxf(float(o.get("dur", 1.0)), 0.01), 0.0, 1.0)
+		if String(o.kind).begins_with("hk_"):   # the second six
+			_hk_sp_draw(o, k, core, glow)
+			continue
 		match String(o.kind):
 			"globe":
 				var p: Vector2 = Vector2(o.from).lerp(o.to, k) + Vector2(0, -60.0 * sin(PI * k))
@@ -9447,7 +9492,7 @@ func _draw_special() -> void:
 				var from := _muzzle_world()
 				var dir: Vector2 = o.dir
 				var a := clampf(k * 6.0, 0.0, 1.0) * clampf(float(o.t) * 5.0, 0.0, 1.0)
-				var se := Shots.tex(_bolt_set, "stream_end")
+				var se := Shots.tex(_shot_key, "stream_end")
 				if se != null:
 					var ex := dir * 330.0
 					var ey := dir.orthogonal() * 170.0 * (0.92 + 0.08 * sin(time_alive * 30.0))
@@ -9710,6 +9755,7 @@ func _dbg_fx2() -> void:
 func _dbg_fx2b(set_id: String = "scavenger") -> void:
 	wave_spawn_t = 999.0
 	_bolt_set = set_id
+	_shot_key = set_id
 	_ice_patches.append({"pos": Vector2(110, 250), "r": 62.0, "t": 50.0, "max": 99.0, "burn": true})
 	_ice_patches.append({"pos": Vector2(350, 250), "r": 62.0, "t": 50.0, "max": 99.0, "burn": false})
 	for i in 2:
@@ -9726,3 +9772,946 @@ func _dbg_fx2b(set_id: String = "scavenger") -> void:
 			_fx_add(names[i], Vector2(80.0 + 160.0 * (i % 3), 420.0 + 130.0 * (i / 3)) + Vector2(80.0 if i >= 3 else 0.0, 0.0), STRIKE_R * 2.1, 40.0, 0.0, 1.35, Color.WHITE)
 	if not _bcards.has("coolant_vent"):
 		_bcards.append("coolant_vent")
+
+# ================================================================== THE SECOND SIX (2026-11-27)
+# Orbit (ion, the sniper), Gizmo (scavenger, the collector), Tundra (frost, the tank), Inkwell (void, the
+# controller), Mirage (nightmare, the trickster), Blaze (solar, the brawler). Rudy: "I don't want them to
+# have the same firing style", so each has HIS version of the four weapon classes: HERO_WPN is laid over
+# the class's WEAPONS row (in _weapon()), and the keys it adds are read here:
+#   _hk_shot   what the weapon puts on a shot as it leaves the barrel (+ the passives, cards, abilities)
+#   _hk_trick  the twin pistols' every-3rd trick, per hero        _hk_volley  what rides on a whole volley
+#   _hk_move   shots that do not fly straight (the moon disc, weaving wisps, the small sun)
+#   _hk_pre    what changes the damage of a hit                    _hk_post    what a hit leaves behind
+#   _hk_tick / _hk_draw   everything timed: ghost-flame, the abilities, their stand-in looks
+# The looks are code stand-ins on the light layer until Luna paints them. No text is ever put on screen.
+const _NO_BUGS: Array = []
+const HERO_WPN := {
+	"orbit": {   # feathers of light: fast, slim, far
+		"sidearm": {"interval": 0.33, "damage": 1.3, "speed": 900.0, "hit_radius": 19.0},
+		"twin": {"speed": 700.0, "cross": 0.085},
+		"main": {"damage": 0.4, "speed": 900.0, "range": 600.0, "hit_radius": 13.0, "pierce1": 1, "focus_max": 10},
+		"heavy": {"moon": true, "speed": 640.0, "damage": 2.45, "splash": 62.0},
+	},
+	"gizmo": {   # thrown junk
+		"sidearm": {"speed": 480.0, "hit_radius": 26.0, "charge_splash": 44.0},
+		"twin": {"damage": 0.5, "spark_every": 0, "rico": 1, "rico_keep": 0.6},
+		"main": {"damage": 0.6, "range": 400.0, "coin_every": 16, "jitter": 0.05},
+		"heavy": {"gear": 1, "speed": 380.0, "damage": 2.2, "splash": 56.0, "shrap": 6},
+	},
+	"tundra": {   # chunks of ice, heavy and slow
+		"sidearm": {"interval": 0.32, "damage": 1.16, "speed": 420.0, "hit_radius": 24.0, "frost": true, "frost_slow": 0.2, "charge_freeze": 0.7},
+		"twin": {"damage": 0.44, "speed": 440.0, "splash": 30.0, "splash_share": 0.4},
+		"main": {"projectiles": 3, "spread": 0.5, "damage": 0.32, "range": 270.0, "speed": 520.0, "frost_slow": 0.4, "hit_radius": 28.0, "cone_pierce": true},   # (a blizzard blows THROUGH the bugs: at 0.24 a lane, 210 px and stopping on the first bug it lost stages 20 and 30 every time)
+		"heavy": {"speed": 380.0, "damage": 2.4, "splash": 50.0, "ring": 8},
+	},
+	"inkwell": {   # ink
+		"sidearm": {"damage": 0.8, "speed": 480.0, "hit_radius": 24.0, "splash": 30.0, "splash_share": 0.3, "splash_slow": 0.2},
+		"twin": {"damage": 0.56, "puddle_r": 40.0},
+		"main": {"damage": 0.5, "range": 400.0, "coat_slow": 0.25},
+		"heavy": {"damage": 2.3, "splash": 58.0, "splash_share": 0.45, "pool": 3.5},
+	},
+	"mirage": {   # foxfire: wisps that curve toward a bug
+		"sidearm": {"damage": 0.76, "speed": 470.0, "seek": 2.6, "hit_radius": 20.0},
+		"twin": {"damage": 0.5, "weave": true, "seek": 1.6},
+		"main": {"damage": 0.46, "range": 420.0, "seek": 1.8, "ghost_t": 1.0},
+		"heavy": {"damage": 1.6, "splash": 0.0, "speed": 400.0, "wisps": 3, "wisp_dmg": 0.3},
+	},
+	"blaze": {   # sun-claws: wide, short
+		"sidearm": {"damage": 1.0, "speed": 560.0, "range": 380.0, "hit_radius": 34.0, "claw": 1},
+		"twin": {"damage": 0.62, "speed": 560.0, "range": 360.0, "hit_radius": 26.0, "cross": 0.16},
+		"main": {"projectiles": 3, "spread": 0.5, "damage": 0.3, "range": 280.0, "speed": 500.0, "hit_radius": 28.0, "cone_pierce": true},
+		"heavy": {"sun": true, "speed": 170.0, "damage": 0.55, "splash": 0.0, "sun_r": 62.0, "range": 580.0},
+	},
+}
+var _hk := ""                 # the hero on duty when he is one of the second six, else ""
+var _shot_key := "ion"        # what Shots / WeaponSteps are asked under: his id (second six) or his element
+var _far_sight := 0.0         # Orbit: more damage to bugs in the top half of the sky
+var _arms := 0.0              # Inkwell: every 4th volley two side shots at this share
+var _dodge := 0.0             # Mirage: this share of hits on him miss
+var _pride := 0.0             # Blaze: damage per ten kills of the streak
+# their hero cards (Cards "hero"; _hk_card)
+var _far_card := 0
+var _far_crit := false
+var _screw_every := 0
+var _screw_rico := false
+var _screw_dmg := 0.5
+var _paw_every := 0
+var _paw_slow := false
+var _paw_freeze := false
+var _stain := 0.0
+var _stain_slow := false
+var _stain_blind := false
+var _wisp_every := 0
+var _wisp_dmg := 0.5
+var _wisp_jump := false
+var _fury := 0.0
+var _fury_shove := false
+var _fury_burn := false
+# their signature rings and abilities
+var _sig_bonus := 0.0         # Blaze s Corona: his damage for every bug inside the ring
+var _sig_cnt := 0
+var _sig_n := 0
+var _ink_t := 0.0             # Ink Cloud running
+var _ink_slow := 0.35
+var _ink_vuln := false
+var _phantoms := 0            # Mirror Image: how many copies fire beside him
+var _hk_ab: Array = []        # timed ability effects: {kind, t, dur, ...}
+var _hk_fire_t := -9.0        # when he last fired, and which way (the cone is drawn while he fires)
+var _hk_dir := Vector2.UP
+var _hk_patch_k := 0.0
+
+func _hk_reset() -> void:
+	_far_card = 0
+	_far_crit = false
+	_screw_every = 0
+	_screw_rico = false
+	_screw_dmg = 0.5
+	_paw_every = 0
+	_paw_slow = false
+	_paw_freeze = false
+	_stain = 0.0
+	_stain_slow = false
+	_stain_blind = false
+	_wisp_every = 0
+	_wisp_dmg = 0.5
+	_wisp_jump = false
+	_fury = 0.0
+	_fury_shove = false
+	_fury_burn = false
+	_sig_bonus = 0.0
+	_sig_cnt = 0
+	_sig_n = 0
+	_ink_t = 0.0
+	_ink_vuln = false
+	_phantoms = 0
+	_hk_ab.clear()
+	_hk_fire_t = -9.0
+
+func _hk_setup(gs: Dictionary) -> void:
+	_hk = _hero_id if HERO_WPN.has(_hero_id) else ""
+	_shot_key = Heroes.style_of(_hero_id)
+	_far_sight = float(gs.get("far_sight", 0.0))
+	_arms = float(gs.get("arms", 0.0))
+	_dodge = clampf(float(gs.get("dodge", 0.0)), 0.0, 0.5)
+	_pride = float(gs.get("pride", 0.0))
+
+# a plain copy of a shot: none of the special things the weapon put on it
+func _hk_plain(b: Dictionary) -> Dictionary:
+	var c: Dictionary = b.duplicate(true)
+	for k in ["hk", "moon", "ghost", "sun", "gear", "shrapn", "ring", "pool", "wisps", "puddle", "coin", "pin", "weave", "pass_splash", "hunter", "marks", "heal", "mend", "evo", "paw", "shove", "ghost_f", "seek", "rico"]:
+		c.erase(k)
+	c.chip = []
+	c.charged = false
+	c.big = false
+	c.pierce = false
+	c.pierce_left = 0
+	c.splash = 0.0
+	c.spark = 0
+	c.weld = 0
+	c.hits = []
+	c.tid = -2
+	c.col = "cyan"
+	return c
+
+func _hk_shot(nb: Dictionary, w: Dictionary, i: int, count: int, dir: Vector2, charged: bool) -> void:
+	_hk_fire_t = time_alive
+	_hk_dir = dir
+	# passives, cards and abilities (kept apart from the weapon so a wingmate could lend them)
+	if _pride > 0.0 and _streak >= 10:   # Pride (Blaze): the longer the kill streak, the harder he hits
+		nb.dmg = float(nb.dmg) * (1.0 + _pride * float(mini(_streak / 10, 5)))
+	if _sig_bonus > 0.0:   # Corona (Blaze s signature)
+		nb.dmg = float(nb.dmg) * (1.0 + _sig_bonus)
+	if _ult_live > 0.0 and _ult_kind == "watch":   # Night Watch (Orbit): every shot a piercing sure crit
+		if not nb.lucky:
+			nb.lucky = true
+			nb.big = true
+			nb.dmg = float(nb.dmg) * _crit_dmg
+		if _live_ups >= 3:
+			nb["marks"] = 2.0
+	if _paw_every > 0 and _shot_n % _paw_every == 0:   # Heavy Paw (Tundra s card)
+		nb.dmg = float(nb.dmg) * 2.0
+		nb.big = true
+		nb["paw"] = true
+	if _hk != "":
+		var speed: float = Vector2(nb.vel).length()
+		if w.has("cross") and count >= 2:   # a pair that starts apart and crosses
+			var side: float = lerpf(-1.0, 1.0, float(i) / float(count - 1))
+			nb.pos = Vector2(nb.pos) + dir.orthogonal() * side * 11.0
+			nb.vel = dir.rotated(side * float(w.cross)) * speed
+		if w.get("cone_pierce", false):   # a cone (blizzard, heat haze) blows through everything in it
+			nb.pierce = true
+		if int(w.get("pierce1", 0)) > 0:
+			nb.pierce_left = int(nb.pierce_left) + int(w.pierce1)
+		if int(w.get("claw", 0)) > 0:   # a claw swipe cuts through
+			nb.pierce_left = int(nb.pierce_left) + int(w.claw) + int(_steps.get("claw_add", 0))
+		if w.get("moon", false):   # the moon disc: up, a moment hanging, then down on the toughest bug
+			nb["hk"] = true
+			nb["moon"] = 0.0
+			nb["ghost"] = true
+			nb.tid = -2
+		if charged:
+			if float(w.get("charge_splash", 0.0)) > 0.0:
+				nb.splash = maxf(float(nb.splash), float(w.charge_splash))
+				nb.splash_share = 0.5
+			if float(w.get("charge_freeze", 0.0)) > 0.0:
+				nb["pin"] = float(w.charge_freeze) + float(_steps.get("pin_add", 0.0))
+			if int(_steps.get("charge_coin", 0)) > 0:
+				nb["coin"] = true
+			if int(_steps.get("charged_wisps", 0)) > 0:
+				nb["wisps"] = int(_steps.charged_wisps)
+				nb["wisp_dmg"] = 0.3
+		if int(w.get("rico", 0)) > 0:   # bolts that bounce on
+			nb["rico"] = maxi(int(nb.get("rico", 0)), int(w.rico) + int(_steps.get("rico_add", 0)))
+			nb["rico_keep"] = maxf(float(w.get("rico_keep", 0.6)), _rico_keep if _rico_n > 0 else 0.0)
+		if _shot_shape == "stream" and int(w.get("coin_every", 0)) > 0:
+			if _shot_n % maxi(roundi(float(w.coin_every) / (1.0 + float(_steps.get("coin_x", 0.0)))), 3) == 0:
+				nb["coin"] = true
+		if float(w.get("jitter", 0.0)) > 0.0:   # rivets rattle out, never quite on one line
+			nb.vel = Vector2(nb.vel).rotated(rng.randf_range(-float(w.jitter), float(w.jitter)))
+		if int(w.get("rivet_burst", 0)) > 0 and _shot_n % int(w.rivet_burst) == 0:
+			nb.splash = 34.0
+			nb.splash_share = 0.5
+		if int(w.get("gear", 0)) > 0:   # the gear rolls through, then bursts
+			nb["gear"] = int(w.gear)
+			nb["gear_dmg"] = float(w.get("gear_dmg", 1.0))
+			nb["shrapn"] = int(w.get("shrap", 6)) + int(_steps.get("shrap_add", 0))
+		if int(w.get("ring", 0)) > 0:
+			nb["ring"] = int(w.ring) + int(_steps.get("ring_add", 0))
+			nb["ring_pierce"] = bool(w.get("ring_pierce", false))
+		if float(w.get("pool", 0.0)) > 0.0:
+			nb["pool"] = float(w.pool) + float(_steps.get("pool_add", 0.0))
+			nb["pool_r"] = float(w.get("pool_r", 1.0))
+			nb["pool_hurt"] = bool(w.get("pool_hurt", false))
+		if float(w.get("seek", 0.0)) > 0.0:
+			nb["seek"] = maxf(float(nb.get("seek", 0.0)), float(w.seek))
+		if w.get("weave", false):
+			nb["hk"] = true
+			nb["weave"] = -1.0 if i % 2 == 0 else 1.0
+		if int(w.get("wisps", 0)) > 0:
+			nb["wisps"] = int(w.wisps) + int(_steps.get("wisp_add", 0))
+			nb["wisp_dmg"] = float(w.get("wisp_dmg", 0.3))
+		if w.get("sun", false):   # the small sun: slow, touches nothing, scorches what it passes
+			nb["hk"] = true
+			nb["sun"] = true
+			nb["ghost"] = true
+			nb["tick"] = 0.0
+			nb["sun_r"] = float(w.get("sun_r", 62.0)) * (1.0 + float(_steps.get("sun_r_add", 0.0)))
+			nb["sun_grow"] = bool(w.get("sun_grow", false))
+			nb.big = true
+			nb.tid = -2
+	# the cards that throw something extra
+	if _screw_every > 0 and _shot_n % _screw_every == 0:   # Loose Screws (Gizmo)
+		var sb := _hk_plain(nb)
+		sb.vel = dir.rotated(rng.randf_range(0.22, 0.5) * (1.0 if rng.randf() < 0.5 else -1.0)) * maxf(Vector2(nb.vel).length(), 440.0)
+		sb.dmg = float(nb.dmg) * _screw_dmg
+		sb.shape = "ball"
+		sb["lane"] = 40
+		sb["ttl"] = 1.4
+		if _screw_rico:
+			sb["rico"] = 1
+			sb["rico_keep"] = 0.7
+		bullets.append(sb)
+	if _wisp_every > 0 and _shot_n % _wisp_every == 0:   # Fox Wisps (Mirage)
+		var wb := _hk_plain(nb)
+		wb.vel = dir.rotated(rng.randf_range(-0.6, 0.6)) * 420.0
+		wb.dmg = float(nb.dmg) * _wisp_dmg
+		wb.shape = "pellet"
+		wb["seek"] = 5.5
+		wb["lane"] = 41
+		wb["ttl"] = 1.6
+		if _wisp_jump:
+			wb["rico"] = 1
+			wb["rico_keep"] = 0.8
+		bullets.append(wb)
+
+# the twin pistols every-3rd trick, per hero (Shots.HERO "trick")
+func _hk_trick(nb: Dictionary) -> void:
+	match _hk:
+		"orbit":
+			nb.pierce_left = int(nb.pierce_left) + 1
+		"tundra":
+			nb["splash_slow"] = 0.3
+			nb.frost = true
+			nb.fslow = maxf(float(nb.get("fslow", 0.0)), 0.3)
+		"inkwell":
+			nb["puddle"] = true
+		"mirage":
+			nb["ghost_f"] = 1.5
+		"blaze":
+			nb["shove"] = 14.0
+
+# what rides on a whole volley: Eight Arms, the phantoms of Mirror Image, the second moon
+func _hk_volley(origin: Vector2, dir: Vector2) -> void:
+	if bullets.is_empty():
+		return
+	var last: Dictionary = bullets[-1]
+	var w: Dictionary = _weapon()
+	if w.get("moon2", false) and last.has("moon"):   # Twin moons: a smaller disc for the second toughest bug
+		var mb: Dictionary = last.duplicate(true)
+		mb.dmg = float(last.dmg) * 0.5
+		mb.splash = float(last.splash) * 0.7
+		mb.vel = Vector2(last.vel).rotated(0.3)
+		mb["moon_pick"] = 1
+		mb["lane"] = 46
+		mb.big = false
+		bullets.append(mb)
+	if _arms > 0.0 and _volley_n % 4 == 0:   # Eight Arms (Inkwell): two more shots out to the sides
+		for s in [-1.0, 1.0]:
+			var sb := _hk_plain(last)
+			sb.vel = dir.rotated(s * 0.3) * maxf(Vector2(last.vel).length(), 440.0)
+			sb.dmg = float(last.dmg) * _arms
+			sb["lane"] = 44 if s < 0.0 else 45
+			if String(sb.get("shape", "")) == "stream" or String(sb.get("shape", "")) == "boulder":
+				sb.shape = "pellet"
+			bullets.append(sb)
+	if _phantoms > 0 and _ult_live > 0.0 and _ult_kind == "mirror":   # Mirror Image (Mirage): each copy fires the shot again at half strength
+		for p in _phantoms:
+			var pb: Dictionary = last.duplicate(true)
+			pb.pos = origin + _phantom_off(p)
+			pb.dmg = float(last.dmg) * 0.5
+			pb.hits = []
+			pb["lane"] = 50 + p
+			if String(pb.get("shape", "")) == "stream":
+				pb.shape = "pellet"
+			bullets.append(pb)
+
+func _phantom_off(p: int) -> Vector2:
+	return [Vector2(-52.0, 10.0), Vector2(52.0, 10.0), Vector2(0.0, -58.0)][p % 3] + Vector2(sin(time_alive * 3.0 + p * 2.0) * 5.0, cos(time_alive * 2.3 + p) * 4.0)
+
+# shots that do not fly straight
+func _hk_move(b: Dictionary, delta: float) -> void:
+	if b.has("moon"):
+		b.moon = float(b.moon) + delta
+		var m: float = float(b.moon)
+		if m < 0.5:     # it rises, slowing
+			b.vel = Vector2(b.vel) * exp(-3.2 * delta)
+		elif m < 0.75:  # and hangs
+			b.vel = Vector2(b.vel) * exp(-14.0 * delta)
+		else:           # then drops on the toughest bug there is (the second toughest for the small twin moon)
+			var best = null
+			var second = null
+			for e in enemies:
+				if not _can_hurt(e) or float(e.hp) <= 0.0 or String(e.type) == "crate" or float(e.pos.y) < 20.0:
+					continue
+				if best == null or float(e.hp) > float(best.hp):
+					second = best
+					best = e
+				elif second == null or float(e.hp) > float(second.hp):
+					second = e
+			if int(b.get("moon_pick", 0)) == 1 and second != null:
+				best = second
+			if best != null:
+				var to: Vector2 = Vector2(best.pos) - Vector2(b.pos)
+				b.vel = to.normalized() * 820.0
+				b.tid = int(best.id)
+				if to.length() < float(b.r) + float(best.r) * 0.5 + 14.0:
+					b.erase("ghost")   # it has arrived: now it can land
+				else:
+					b["ghost"] = true
+			else:
+				b.erase("ghost")
+				if Vector2(b.vel).length() < 200.0:
+					b.vel = Vector2(0.0, -620.0)   # nothing to drop on: it flies off
+	if b.has("weave"):   # two wisps weaving round each other
+		var age: float = time_alive - float(b.get("born", time_alive))
+		b.pos = Vector2(b.pos) + Vector2(b.vel).orthogonal().normalized() * float(b.weave) * cos(age * 11.0) * 95.0 * delta
+	if b.get("sun", false):
+		b.tick = float(b.tick) - delta
+		if float(b.tick) <= 0.0:
+			b.tick = 0.25
+			var grow: float = 1.0
+			if b.get("sun_grow", false):
+				grow += 0.5 * clampf((time_alive - float(b.get("born", time_alive))) / 3.0, 0.0, 1.0)
+			for e in enemies:
+				if _can_hurt(e) and float(e.hp) > 0.0 and Vector2(e.pos).distance_to(b.pos) < float(b.sun_r) + float(e.r) * 0.5:
+					_hk_hurt(e, float(b.dmg) * grow * _elem_mult * (WEAK_MULT if _boss_weak(e) else 1.0), bool(b.get("lucky", false)))
+					if e.type != "spore":
+						e.burn_t = maxf(float(e.get("burn_t", 0.0)), 0.8)
+						e.burn_dps = maxf(float(e.get("burn_dps", 0.0)), (0.003 if _is_boss(e) else 0.015) * float(e.hp_max))
+
+# a hit of the hero s own that is not a bullet striking (the sun s scorch, an acid pool, an ability)
+func _hk_hurt(e: Dictionary, dmg: float, crit: bool = false) -> void:
+	if not _can_hurt(e):
+		return
+	var d: float = _through_shield(e, dmg)
+	stat_pilot_dmg += minf(d, maxf(float(e.hp), 0.0))
+	_count_dmg("hero", d, e)
+	_show_dmg(e, d, crit, _elem_mult)
+	e.hp -= d
+	e.hit_t = HIT_FLINCH_T * 0.5
+
+# what changes the damage of a hit
+func _hk_pre(b: Dictionary, e: Dictionary, dmg: float) -> float:
+	if b.get("drone", false) or b.has("src"):
+		return dmg
+	if _far_sight > 0.0 and float(e.pos.y) < BASE_Y * 0.5:   # Far Sight (Orbit)
+		dmg *= 1.0 + _far_sight
+	var d: float = soldier_pos.distance_to(e.pos)
+	if _far_card > 0:   # Long Shot (Orbit s card)
+		dmg *= 1.0 + 0.08 * float(_far_card) * clampf((d - 140.0) / 260.0, 0.0, 1.0)
+		if _far_crit and d > 420.0 and not b.get("lucky", false):
+			b.lucky = true
+			dmg *= _crit_dmg
+	if _fury > 0.0 and d < 210.0:   # Fury (Blaze s card)
+		dmg *= 1.0 + _fury
+		if _fury_shove and not _is_boss(e):
+			e.pos = Vector2(e.pos) + Vector2(0.0, -6.0)
+		if _fury_burn and e.type != "spore":
+			e.burn_t = maxf(float(e.get("burn_t", 0.0)), 1.5)
+			e.burn_dps = maxf(float(e.get("burn_dps", 0.0)), (0.004 if _is_boss(e) else 0.03) * float(e.hp_max))
+	if float(e.get("coat_until", 0.0)) > time_alive:   # coated in ink: it takes more
+		dmg *= 1.0 + float(e.get("coat_amt", 0.0))
+	if _ink_t > 0.0 and _ink_vuln:
+		dmg *= 1.2
+	if b.get("paw", false):   # Heavy Paw
+		if not _is_boss(e):
+			e.pos = Vector2(e.pos) + Vector2(0.0, -14.0)
+			if _paw_freeze:
+				e.freeze_t = maxf(float(e.get("freeze_t", 0.0)), 0.7)
+		if _paw_slow:
+			e.slow_t = maxf(float(e.get("slow_t", 0.0)), 1.5)
+			e.slow = maxf(float(e.get("slow", 0.0)), 0.4)
+	if _hk != "" and String(b.get("shape", "")) == "stream":
+		match _stream_fx:
+			"focus":   # Orbit s ray: the longer it stays on one bug, the more of its hits are crits
+				if time_alive - float(e.get("ramp_at", -9.0)) > 0.6:
+					e["ramp"] = 0
+				var f: int = int(e.get("ramp", 0))
+				if not b.get("lucky", false) and rng.randf() < 0.04 * float(f):
+					b.lucky = true
+					dmg *= _crit_dmg
+				e["ramp"] = mini(f + 1, int(_weapon().get("focus_max", 10)) + int(_steps.get("focus_add", 0)))
+				e["ramp_at"] = time_alive
+			"haze":    # Blaze s heat: strongest at the barrel
+				var hw: Dictionary = _weapon()
+				var hk: float = clampf(soldier_pos.distance_to(b.pos) / maxf(float(hw.get("range", 250.0)), 1.0), 0.0, 1.0)
+				dmg *= lerpf(1.6 + float(_steps.get("haze_add", 0.0)), 0.55, hk)
+				if hw.get("haze_burn", false) and hk < 0.5 and e.type != "spore":
+					e.burn_t = maxf(float(e.get("burn_t", 0.0)), 1.2)
+					e.burn_dps = maxf(float(e.get("burn_dps", 0.0)), (0.004 if _is_boss(e) else 0.02) * float(e.hp_max))
+	return dmg
+
+# what a hit leaves behind
+func _hk_post(b: Dictionary, e: Dictionary, dmg: float) -> void:
+	if b.get("drone", false) or b.has("src"):
+		return
+	var w: Dictionary = _weapon()
+	var coat: float = _stain
+	if _hk != "" and String(b.get("shape", "")) == "stream":
+		match _stream_fx:
+			"coat":    # Inkwell s jet
+				_hk_coat(e, 0.15 + float(_steps.get("coat_add", 0.0)) + _stain, float(w.get("coat_slow", 0.25)), bool(w.get("coat_blind", false)) or _stain_blind)
+				coat = 0.0
+			"ghost":   # Mirage s ribbon: the bug keeps burning in ghost-flame
+				_hk_ghost(e, float(b.dmg) * 3.0 * (1.0 + float(_steps.get("ghost_add", 0.0))), float(w.get("ghost_t", 1.0)), bool(w.get("ghost_spread", false)))
+	if coat > 0.0:   # Ink Stain (card)
+		_hk_coat(e, coat, 0.15 if _stain_slow else 0.0, _stain_blind)
+	if float(b.get("ghost_f", 0.0)) > 0.0:
+		_hk_ghost(e, float(b.dmg) * 0.6, float(b.ghost_f), false)
+	if b.get("coin", false):
+		_hk_coin(e.pos)
+		b.erase("coin")
+	if float(b.get("pin", 0.0)) > 0.0 and not _is_boss(e):
+		e.freeze_t = maxf(float(e.get("freeze_t", 0.0)), float(b.pin))
+	if float(b.get("shove", 0.0)) > 0.0 and not _is_boss(e):
+		e.pos = Vector2(e.pos) + Vector2(0.0, -float(b.shove))
+	if b.get("puddle", false):
+		_hk_patch(b.pos, float(w.get("puddle_r", 40.0)), 2.5 + float(_steps.get("puddle_add", 0.0)), false)
+		b.erase("puddle")
+	if int(b.get("gear", 0)) > 0 and not _is_boss(e):   # the gear rolls on through this one
+		b.gear = int(b.gear) - 1
+		b["pass_splash"] = float(b.splash)
+		b.splash = 0.0
+		if float(b.get("gear_dmg", 1.0)) > 1.0:
+			_hk_hurt(e, dmg * (float(b.gear_dmg) - 1.0))
+		return
+	if int(b.get("shrapn", 0)) > 0:   # ... and bursts into shrapnel on the next
+		_hk_burst_ring(b, e, int(b.shrapn), 0.2, 0.4, "ball", false, false)
+		b.erase("shrapn")
+	if int(b.get("ring", 0)) > 0:     # Tundra s boulder: a ring of icicles
+		_hk_burst_ring(b, e, int(b.ring), 0.18, 0.45, "pellet", bool(b.get("ring_pierce", false)), true)
+		b.erase("ring")
+	if int(b.get("wisps", 0)) > 0:    # Mirage s great wisp: seekers
+		var n: int = int(b.wisps)
+		for si in n:
+			var sb := _hk_plain(b)
+			sb.pos = Vector2(e.pos)
+			sb.vel = Vector2.UP.rotated((float(si) - float(n - 1) * 0.5) * 0.9) * 400.0
+			sb.dmg = float(b.dmg) * float(b.get("wisp_dmg", 0.3))
+			sb.hits = [e.id]
+			sb.shape = "pellet"
+			sb["seek"] = 6.0
+			sb["ttl"] = 1.5
+			sb["lane"] = 48
+			_shard_q.append(sb)
+		b.erase("wisps")
+	if float(b.get("pool", 0.0)) > 0.0:   # Inkwell s bomb: a pool that slows
+		_hk_patch(b.pos, maxf(float(b.splash), 58.0) * 1.25 * float(b.get("pool_r", 1.0)), float(b.pool), bool(b.get("pool_hurt", false)))
+		b.erase("pool")
+
+func _hk_burst_ring(b: Dictionary, e: Dictionary, n: int, share: float, ttl: float, shape: String, pierce: bool, frost: bool) -> void:
+	for si in n:
+		var sb := _hk_plain(b)
+		sb.pos = Vector2(e.pos)
+		sb.vel = Vector2.RIGHT.rotated(TAU * float(si) / float(n) + 0.3) * 430.0
+		sb.dmg = float(b.dmg) * share
+		sb.hits = [e.id]
+		sb.shape = shape
+		sb["ttl"] = ttl
+		sb["lane"] = 47
+		sb.frost = frost
+		if pierce:
+			sb.pierce_left = 1
+		_shard_q.append(sb)
+
+func _hk_coat(e: Dictionary, amt: float, slow: float, blind: bool) -> void:
+	e["coat_amt"] = maxf(float(e.get("coat_amt", 0.0)) if float(e.get("coat_until", 0.0)) > time_alive else 0.0, amt)
+	e["coat_until"] = time_alive + 2.0
+	if slow > 0.0:
+		e.slow_t = maxf(float(e.get("slow_t", 0.0)), 1.0)
+		e.slow = maxf(float(e.get("slow", 0.0)), slow)
+	if blind:
+		e["blind_until"] = time_alive + 2.0
+
+func _hk_ghost(e: Dictionary, dps: float, t: float, spread: bool) -> void:
+	if String(e.type) == "spore":
+		return
+	e["ghost_t"] = maxf(float(e.get("ghost_t", 0.0)), t)
+	e["ghost_dps"] = maxf(float(e.get("ghost_dps", 0.0)), dps * _elem_mult)
+	e["ghost_len"] = t
+	if spread:
+		e["ghost_spread"] = true
+
+# a coin knocked out of a bug (Gizmo): worth a little, more on later stages
+func _hk_coin(pos: Vector2) -> void:
+	gems.append({"pos": Vector2(pos) + Vector2(rng.randf_range(-10.0, 10.0), rng.randf_range(-8.0, 8.0)), "tier": 0, "coin": true, "life": 16.0,
+		"value": 1.0 + stage * 0.2, "vel": Vector2(rng.randf_range(-70.0, 70.0), rng.randf_range(-110.0, -40.0))})
+
+# a patch on the field that slows (ink): at most four, the oldest goes
+func _hk_patch(pos: Vector2, r: float, t: float, hurt: bool) -> void:
+	_ice_patches.append({"pos": Vector2(pos), "r": r, "t": t, "max": t, "burn": false, "hurt": hurt})
+	while _ice_patches.size() > 4:
+		_ice_patches.pop_front()
+
+# bugs in an Ink Cloud or coated in blinding ink hold their fire
+func _hk_blind(e: Dictionary) -> bool:
+	return _ink_t > 0.0 or float(e.get("blind_until", 0.0)) > time_alive
+
+func _hk_card(id: String, lv: int) -> void:
+	var i: int = clampi(lv - 1, 0, 4)
+	match id:
+		"orbit_sight":
+			_far_card = mini(lv, 4)
+			_far_crit = lv >= 5
+		"gizmo_scrap":
+			_screw_every = [5, 4, 4, 3, 3][i]
+			_screw_rico = lv >= 3
+			_screw_dmg = 1.0 if lv >= 5 else 0.5
+		"tundra_paw":
+			_paw_every = [6, 5, 5, 4, 4][i]
+			_paw_slow = lv >= 3
+			_paw_freeze = lv >= 5
+		"inkwell_stain":
+			_stain = [0.05, 0.1, 0.1, 0.15, 0.15][i]
+			_stain_slow = lv >= 3
+			_stain_blind = lv >= 5
+		"mirage_wisp":
+			_wisp_every = [5, 4, 4, 3, 3][i]
+			_wisp_dmg = 0.625 if lv >= 3 else 0.5
+			_wisp_jump = lv >= 5
+		"blaze_fury":
+			_fury = [0.1, 0.2, 0.2, 0.3, 0.3][i]
+			_fury_shove = lv >= 3
+			_fury_burn = lv >= 5
+
+# THE SIGNATURE RINGS (sig_<hero>): called for every bug inside the ring, twice a second
+func _hk_sig(e: Dictionary) -> void:
+	_sig_cnt += 1
+	match _hk:
+		"orbit":    # Eclipse: pushed back up the sky
+			if not _is_boss(e):
+				e.pos = Vector2(e.pos) + Vector2(0.0, -18.0)
+			_hevo_hurt(e, _hevo_shot() * 0.1, _sig_id)
+		"gizmo":    # Scrap Halo: whirling scrap, and a coin now and then
+			_hevo_hurt(e, _hevo_shot() * 0.25, _sig_id)
+			if rng.randf() < 0.12:
+				_hk_coin(e.pos)
+		"tundra":   # Permafrost: cold, and every two seconds frozen solid
+			e.slow_t = maxf(float(e.get("slow_t", 0.0)), 0.7)
+			e.slow = maxf(float(e.get("slow", 0.0)), 0.3)
+			if _sig_n % 4 == 3 and not _is_boss(e):
+				e.freeze_t = maxf(float(e.get("freeze_t", 0.0)), 0.7)
+		"inkwell":  # Deep Ink: coated
+			_hk_coat(e, 0.15, 0.25, false)
+
+func _hk_sig_end(near) -> void:
+	_sig_n += 1
+	if _hk == "blaze":   # Corona: every bug in the ring makes him hit harder
+		_sig_bonus = minf(0.05 * float(_sig_cnt), 0.25)
+	elif _hk == "mirage" and near != null:   # Fox Lights: a seeker for the nearest bug in the ring
+		bullets.append({"pos": Vector2(soldier_pos), "vel": (Vector2(near.pos) - soldier_pos).normalized().rotated(rng.randf_range(-0.5, 0.5)) * 420.0, "dmg": _hevo_shot() * 0.9, "r": 16.0, "tid": int(near.id), "col": "cyan",
+			"big": false, "pierce": false, "hits": [], "spark": 0, "pierce_left": 0, "frost": false, "rail": false, "lucky": false, "shape": "pellet", "sn": _sig_n, "born": time_alive, "lane": 49,
+			"seek": 6.0, "ttl": 1.2, "evo": _sig_id})
+	_sig_cnt = 0
+
+# THE ABILITIES
+func _hk_ability(hid: String, ups: int, base: float, assist: bool) -> void:
+	match hid:
+		"orbit":    # Night Watch: every shot a piercing sure-crit ray (6 s; 8 with 1; harder with 2; they mark with 3)
+			_ult_live = 8.0 if ups >= 1 else 6.0
+			_ult_kind = "watch"
+			_live_ups = ups
+		"gizmo":    # Junk Storm: scrap rains over the whole sky (4 s; 6 with 1; harder with 2; coins with 3)
+			var jt: float = 6.0 if ups >= 1 else 4.0
+			_hk_ab.append({"kind": "junk", "t": jt, "dur": jt, "k": 0.0, "dmg": base * (1.3 if ups >= 2 else 1.0), "coins": ups >= 3, "drops": []})
+		"tundra":   # Avalanche: a wall of snow sweeps up the sky (further with 1; harder with 2; a lasting slow with 3)
+			_hk_ab.append({"kind": "wall", "t": 0.7, "dur": 0.7, "shove": 180.0 if ups >= 1 else 120.0, "dmg": base * (6.0 if ups >= 2 else 3.0), "slow": ups >= 3, "hits": {}})
+		"inkwell":  # Ink Cloud: bugs cannot shoot and are slowed (4 s; 6 with 1; slower with 2; they take more with 3)
+			_ink_t = 6.0 if ups >= 1 else 4.0
+			_ink_slow = 0.6 if ups >= 2 else 0.35
+			_ink_vuln = ups >= 3
+			_hk_ab.append({"kind": "ink", "t": _ink_t, "dur": _ink_t})
+		"mirage":   # Mirror Image: two phantom copies fire beside him (6 s; 8 with 1; harder with 2; a third with 3)
+			if not assist:
+				_ult_live = 8.0 if ups >= 1 else 6.0
+				_ult_kind = "mirror"
+				_live_ups = ups
+				_phantoms = 3 if ups >= 3 else 2
+		"blaze":    # Roar: shoved back, stunned, set alight (a longer stun with 1; a hotter fire with 2; a blow with 3)
+			for e in enemies:
+				if not _can_hurt(e) or String(e.type) == "crate":
+					continue
+				if ups >= 3:
+					_ult_hit(e, base * 3.0)
+				if not _is_boss(e):
+					e.pos = Vector2(e.pos) + Vector2(0.0, -minf(90.0, maxf(float(e.pos.y) - 30.0, 0.0)))
+					e.freeze_t = maxf(float(e.get("freeze_t", 0.0)), 2.5 if ups >= 1 else 1.5)
+				if e.type != "spore":
+					e.burn_t = maxf(float(e.get("burn_t", 0.0)), 4.0)
+					e.burn_dps = maxf(float(e.get("burn_dps", 0.0)), (0.015 if _is_boss(e) else 0.07) * float(e.hp_max) * (2.0 if ups >= 2 else 1.0))
+			_hk_ab.append({"kind": "roar", "t": 0.6, "dur": 0.6})
+
+func _hk_tick(delta: float) -> void:
+	# ghost-flame (Mirage): a pale fire that keeps eating after the shot has gone
+	for e in enemies:
+		var gt: float = float(e.get("ghost_t", 0.0))
+		if gt <= 0.0:
+			continue
+		e.ghost_t = gt - delta
+		if not _can_hurt(e) or float(e.hp) <= 0.0:
+			continue
+		var gd: float = float(e.get("ghost_dps", 0.0)) * delta
+		e.hp -= gd
+		stat_pilot_dmg += gd
+		_count_dmg("hero", gd, e)
+		_show_dmg(e, gd, false, _elem_mult)
+		if float(e.ghost_t) <= 0.0:
+			e.ghost_dps = 0.0
+		if rng.randf() < delta * 9.0:
+			sparks.append({"pos": Vector2(e.pos) + Vector2(rng.randf_range(-8, 8), rng.randf_range(-8, 8)), "vel": Vector2(rng.randf_range(-20, 20), rng.randf_range(-80, -30)), "life": 0.4, "col": Shots.colours(_shot_key)[1]})
+		if float(e.hp) <= 0.0 and e.get("ghost_spread", false):   # Will-o -the-wisp: it passes to the nearest bug
+			var nxt = null
+			for o in enemies:
+				if o != e and float(o.hp) > 0.0 and _can_hurt(o) and float(o.get("ghost_t", 0.0)) <= 0.0 and Vector2(o.pos).distance_to(e.pos) < 120.0 and (nxt == null or Vector2(o.pos).distance_to(e.pos) < Vector2(nxt.pos).distance_to(e.pos)):
+					nxt = o
+			if nxt != null:
+				nxt["ghost_t"] = float(e.get("ghost_len", 1.0)) + 0.5
+				nxt["ghost_dps"] = float(e.get("ghost_dps", 0.0)) if float(e.get("ghost_dps", 0.0)) > 0.0 else _hevo_shot() * 2.0
+				nxt["ghost_len"] = float(e.get("ghost_len", 1.0))
+				nxt["ghost_spread"] = true
+				zaps.append({"a": Vector2(e.pos), "b": Vector2(nxt.pos), "life": 0.14, "seed": rng.randf() * 100.0, "col": Shots.colours(_shot_key)[1]})
+			e["ghost_spread"] = false
+	# an acid pool (Inkwell s launcher, third shape) hurts what stands in it
+	_hk_patch_k -= delta
+	if _hk_patch_k <= 0.0:
+		_hk_patch_k = 0.3
+		for p in _ice_patches:
+			if not p.get("hurt", false):
+				continue
+			for e in enemies:
+				if Vector2(e.pos).distance_to(p.pos) < float(p.r) + float(e.r) * 0.5:
+					_hk_hurt(e, _hevo_shot() * 0.12 * _elem_mult)
+	if _ult_live <= 0.0 and (_ult_kind == "watch" or _ult_kind == "mirror"):
+		_ult_kind = ""
+		_phantoms = 0
+	# Ink Cloud: everything in the sky is slowed (a boss less)
+	if _ink_t > 0.0:
+		_ink_t -= delta
+		for e in enemies:
+			e.slow_t = maxf(float(e.get("slow_t", 0.0)), 0.25)
+			e.slow = maxf(float(e.get("slow", 0.0)), 0.2 if _is_boss(e) else _ink_slow)
+	if _hk_ab.is_empty():
+		return
+	var keep: Array = []
+	for a in _hk_ab:
+		a.t = float(a.t) - delta
+		match String(a.kind):
+			"junk":
+				a.k = float(a.k) - delta
+				for dr in a.drops:
+					dr.t = float(dr.t) - delta
+				a.drops = Array(a.drops).filter(func(x): return float(x.t) > 0.0)
+				if float(a.k) <= 0.0 and float(a.t) > 0.0:
+					a.k = 0.2
+					var pool: Array = enemies.filter(func(e): return _can_hurt(e) and float(e.hp) > 0.0 and String(e.type) != "crate")
+					for n in mini(3, pool.size()):
+						var e: Dictionary = pool[rng.randi() % pool.size()]
+						_ult_hit(e, float(a.dmg) * 1.1)
+						a.drops.append({"pos": Vector2(e.pos), "t": 0.25, "seed": rng.randi() % 100})
+						if a.coins and rng.randf() < 0.35:
+							_hk_coin(e.pos)
+					for n in 2:   # pieces that miss, for the look of a storm
+						a.drops.append({"pos": Vector2(rng.randf_range(20.0, FIELD_W - 20.0), rng.randf_range(80.0, BASE_Y - 140.0)), "t": 0.25, "seed": rng.randi() % 100})
+			"wall":
+				var wy: float = lerpf(BASE_Y - 60.0, -40.0, clampf(1.0 - float(a.t) / float(a.dur), 0.0, 1.0))
+				for e in enemies:
+					if a.hits.has(e.id) or float(e.pos.y) < wy or not _can_hurt(e) or String(e.type) == "crate":
+						continue
+					a.hits[e.id] = true
+					_ult_hit(e, float(a.dmg))
+					if not _is_boss(e):
+						e.pos = Vector2(e.pos) + Vector2(0.0, -minf(float(a.shove), maxf(float(e.pos.y) - 30.0, 0.0)))
+					if a.slow:
+						e.slow_t = maxf(float(e.get("slow_t", 0.0)), 4.0)
+						e.slow = maxf(float(e.get("slow", 0.0)), 0.4)
+		if float(a.t) > 0.0:
+			keep.append(a)
+	_hk_ab = keep
+
+# STAND-IN LOOKS on the light layer (no art yet): the cone of a blizzard / heat-haze rifle, ghost-flame
+# and ink on the bugs, the abilities, the phantoms
+func _hk_draw() -> void:
+	if _hk == "" and _hk_ab.is_empty() and _phantoms == 0:
+		return
+	_fx.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	var cols: Array = Shots.colours(_shot_key)
+	var core: Color = cols[0]
+	var glow: Color = cols[1]
+	if _shot_shape == "stream" and Shots.stream_look(_shot_key) == "cone" and time_alive - _hk_fire_t < 0.16 and not picking:
+		var w: Dictionary = _weapon()
+		Shots.draw_cone(_fx, _muzzle_world(), _hk_dir, float(w.get("spread", 0.5)) * 0.5 + 0.12, float(w.get("range", 230.0)) * 1.05, _shot_key, time_alive)
+	if _shot_shape == "stream" and Shots.stream_look(_shot_key) == "ray" and time_alive - _hk_fire_t < 0.4 and not picking:   # it lingers a moment after the last shot (AUTO fires in short bursts: a ray that blinked off between them read as nothing)
+		Shots.draw_ray(_fx, _muzzle_world(), _hk_dir, float(_weapon().get("range", 600.0)), _shot_key, time_alive, clampf(1.0 - (time_alive - _hk_fire_t - 0.12) / 0.28, 0.0, 1.0))
+	for e in enemies:
+		if float(e.get("ghost_t", 0.0)) > 0.0:   # ghost-flame: two pale tongues over the bug
+			for i in 2:
+				var fx: float = (float(i) - 0.5) * float(e.r) * 0.7
+				var fh: float = float(e.r) * (0.9 + 0.3 * sin(time_alive * 19.0 + float(e.ph) + i * 2.0))
+				var fp: Vector2 = Vector2(e.pos) + Vector2(fx, -float(e.r) * 0.2)
+				_fx.draw_colored_polygon(PackedVector2Array([fp + Vector2(-4.0, 0.0), fp + Vector2(sin(time_alive * 13.0 + i) * 3.0, -fh), fp + Vector2(4.0, 0.0)]), Color(glow, 0.55))
+		if float(e.get("coat_until", 0.0)) > time_alive:   # coated: drops of ink round it
+			for i in 4:
+				var ia: float = time_alive * 1.6 + float(e.ph) + i * 1.5708
+				_fx.draw_circle(Vector2(e.pos) + Vector2(cos(ia), sin(ia) * 0.7) * float(e.r) * 0.85, 2.4, Color(glow, 0.7))
+	for p in _phantoms:   # Mirror Image: phantoms beside him (a shape of light, not his picture)
+		if _ult_kind != "mirror":
+			break
+		var pp: Vector2 = soldier_pos + _phantom_off(p)
+		var pa: float = 0.5 + 0.2 * sin(time_alive * 9.0 + p)
+		_fx.draw_circle(pp, 20.0, Color(glow, 0.14 * pa))
+		_fx.draw_colored_polygon(PackedVector2Array([pp + Vector2(0, -20), pp + Vector2(11, -4), pp + Vector2(7, 16), pp + Vector2(-7, 16), pp + Vector2(-11, -4)]), Color(glow, 0.5 * pa))
+		_fx.draw_colored_polygon(PackedVector2Array([pp + Vector2(-9, -15), pp + Vector2(-5, -28), pp + Vector2(-1, -17)]), Color(core, 0.6 * pa))
+		_fx.draw_colored_polygon(PackedVector2Array([pp + Vector2(9, -15), pp + Vector2(5, -28), pp + Vector2(1, -17)]), Color(core, 0.6 * pa))
+	if _ult_live > 0.0 and _ult_kind == "watch":   # Night Watch: a ring of moonlight round him
+		_fx.draw_arc(soldier_pos, 34.0 + 2.0 * sin(time_alive * 8.0), 0.0, TAU, 32, Color(core, 0.55), 1.6, true)
+	for a in _hk_ab:
+		var k: float = clampf(1.0 - float(a.t) / maxf(float(a.dur), 0.01), 0.0, 1.0)
+		match String(a.kind):
+			"junk":   # falling scrap: short streaks coming down on the bugs
+				for dr in a.drops:
+					var dk: float = clampf(float(dr.t) / 0.25, 0.0, 1.0)
+					var top: Vector2 = Vector2(dr.pos) + Vector2(18.0, -150.0) * dk
+					_fx.draw_line(top + Vector2(6.0, -46.0), top, Color(glow, 0.5), 2.2)
+					_fx.draw_set_transform(top, time_alive * 14.0 + float(dr.seed), Vector2.ONE)
+					Shots.draw(_fx, "pellet" if int(dr.seed) % 2 == 0 else "boulder", "gizmo", 0.9 if int(dr.seed) % 2 == 0 else 0.6, int(dr.seed), time_alive)
+					_fx.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+			"wall":   # the avalanche: a bright rolling front the width of the sky
+				var wy: float = lerpf(BASE_Y - 60.0, -40.0, k)
+				_fx.draw_polygon(PackedVector2Array([Vector2(0, wy), Vector2(FIELD_W, wy), Vector2(FIELD_W, wy + 150.0), Vector2(0, wy + 150.0)]), PackedColorArray([Color(core, 0.75), Color(core, 0.75), Color(glow, 0.0), Color(glow, 0.0)]))
+				for i in 13:
+					var bx: float = FIELD_W * float(i) / 12.0
+					_fx.draw_circle(Vector2(bx, wy + sin(time_alive * 20.0 + i * 1.7) * 6.0), 22.0 + 6.0 * sin(i * 2.3), Color(core, 0.5))
+			"ink":    # the cloud: slow blots of ink drifting over the whole sky
+				var ia: float = clampf(float(a.t) * 2.0, 0.0, 1.0) * clampf(k * 8.0, 0.0, 1.0)
+				for i in 9:
+					var ip := Vector2(FIELD_W * (0.1 + 0.1 * i) + sin(time_alive * 0.7 + i * 1.9) * 26.0, BASE_Y * (0.2 + 0.07 * ((i * 5) % 8)) + cos(time_alive * 0.5 + i) * 18.0)
+					_fx.draw_circle(ip, 62.0 + 10.0 * sin(time_alive * 1.3 + i * 0.8), Color(glow, 0.07 * ia))
+					_fx.draw_circle(ip, 30.0, Color(glow, 0.06 * ia))
+			"roar":   # a shockwave leaving him
+				for i in 3:
+					var rr: float = (60.0 + 420.0 * k) * (1.0 - 0.14 * i)
+					_fx.draw_arc(soldier_pos, rr, -PI * 0.92, -PI * 0.08, 28, Color(glow.lerp(core, 0.4), (1.0 - k) * (0.8 - 0.2 * i)), 5.0 - 1.2 * i, true)
+
+# THE SPECIALTY WEAPONS of the second six (Arsenal.SPECIALS; kinds "hk_*" in _sp_objs)
+func _hk_sp_fire(crowd: Dictionary, from0: Vector2) -> void:
+	match _sp_id:
+		"orbit":    # Satellite: a small moon circles him and fires at the nearest bug
+			_sp_objs.append({"kind": "hk_sat", "pos": Vector2(soldier_pos), "t": 7.0, "dur": 7.0, "tick": 0.3, "flash": 0.0, "to": Vector2.ZERO})
+			Sfx.play("shot_charge", 1.3)
+		"gizmo":    # Magnet Mine: pulls bugs together, then blows
+			_sp_objs.append({"kind": "hk_mine", "pos": Vector2(crowd.pos), "from": from0, "t": 1.7, "dur": 1.7})
+			Sfx.play("shot_ball", 0.7)
+		"tundra":   # Ice Wall: a wall in front of the base that stops enemy shots
+			_sp_objs.append({"kind": "hk_wall", "pos": Vector2(FIELD_W * 0.5, BASE_Y - DOME_RY - 48.0), "t": 5.0, "dur": 5.0})
+			Sfx.play("shield", 0.9)
+		"inkwell":  # Tentacle: grabs the toughest bug that is not a boss and holds it
+			var tough = null
+			for e in enemies:
+				if _can_hurt(e) and float(e.hp) > 0.0 and String(e.type) != "crate" and (tough == null or (_is_boss(tough) and not _is_boss(e)) or (_is_boss(tough) == _is_boss(e) and float(e.hp) > float(tough.hp))):
+					tough = e
+			if tough == null:
+				_sp_t = 0.5
+				return
+			_sp_objs.append({"kind": "hk_tent", "pos": Vector2(tough.pos), "id": int(tough.id), "t": 3.0, "dur": 3.0, "tick": 0.0})
+			Sfx.play("shot_ball", 0.6)
+		"mirage":   # Fox Ring: a ring of foxfire circles him
+			_sp_objs.append({"kind": "hk_ring", "pos": Vector2(soldier_pos), "t": 5.0, "dur": 5.0, "tick": 0.0})
+			Sfx.play("stream", 1.2, 6.0)
+		"blaze":    # Solar Flare: a burst of light round him (it waits for a bug to be near)
+			var close := false
+			for e in enemies:
+				close = close or (_can_hurt(e) and Vector2(e.pos).distance_to(soldier_pos) < 205.0 + float(e.r) * 0.5)
+			if not close:
+				_sp_t = 0.4
+				return
+			for e in enemies:
+				if Vector2(e.pos).distance_to(soldier_pos) < 205.0 + float(e.r) * 0.5:
+					_sp_hit(e, 7.0)
+					if e.type != "spore":
+						e.burn_t = maxf(float(e.get("burn_t", 0.0)), 2.0)
+						e.burn_dps = maxf(float(e.get("burn_dps", 0.0)), (0.004 if _is_boss(e) else 0.03) * float(e.hp_max))
+			_sp_objs.append({"kind": "hk_flare", "pos": Vector2(soldier_pos), "t": 0.45, "dur": 0.45})
+			Sfx.play("boom", 1.3)
+			shake = maxf(shake, 0.25)
+
+func _hk_sp_update(o: Dictionary, delta: float, _born: Array) -> void:
+	match String(o.kind):
+		"hk_sat":
+			var ang: float = time_alive * 2.4
+			o.pos = soldier_pos + Vector2(cos(ang), sin(ang) * 0.55) * 50.0 + Vector2(0.0, -8.0)
+			o.flash = maxf(float(o.flash) - delta, 0.0)
+			o.tick = float(o.tick) - delta
+			if float(o.tick) <= 0.0:
+				o.tick = 0.45
+				var near = null
+				for e in enemies:
+					if _can_hurt(e) and float(e.hp) > 0.0 and float(e.pos.y) > 30.0 and (near == null or Vector2(e.pos).distance_squared_to(o.pos) < Vector2(near.pos).distance_squared_to(o.pos)):
+						near = e
+				if near != null:
+					_sp_hit(near, 1.3)
+					o.flash = 0.12
+					o.to = Vector2(near.pos)
+					_fx_add("impact", near.pos, 22.0, 0.2, rng.randf() * TAU, 1.6, Shots.colours(_shot_key)[1])
+					Sfx.play("shot_pellet", 1.5)
+		"hk_mine":
+			for e in enemies:
+				var d: float = Vector2(e.pos).distance_to(o.pos)
+				if not _is_boss(e) and _can_hurt(e) and d < 130.0 and String(e.type) != "crate":
+					e.pos = Vector2(e.pos) + (Vector2(o.pos) - Vector2(e.pos)).limit_length(90.0 * delta)
+			if float(o.t) <= 0.0:
+				for e in enemies:
+					if Vector2(e.pos).distance_to(o.pos) < 88.0 + float(e.r) * 0.5:
+						_sp_hit(e, 6.0)
+				_fx_add("nova", o.pos, 80.0, 0.4, 0.0, 1.8, Shots.colours(_shot_key)[1])
+				Sfx.play("boom", 1.0)
+				shake = maxf(shake, 0.25)
+		"hk_wall":
+			var wy: float = float(o.pos.y)
+			var kept: Array = []
+			for eb in enemy_bullets:
+				if absf(float(eb.pos.y) - wy) < 12.0 and float(eb.vel.y) > 0.0 and (not eb.get("boss", false) or eb.get("base", false)):
+					sparks.append({"pos": Vector2(eb.pos), "vel": Vector2(rng.randf_range(-60, 60), rng.randf_range(-80, -20)), "life": 0.3, "col": Color(0.8, 0.93, 1.0)})
+					continue
+				kept.append(eb)
+			enemy_bullets = kept
+			for e in enemies:   # a bug that pushes through the wall comes out cold
+				if absf(float(e.pos.y) - wy) < 16.0:
+					e.slow_t = maxf(float(e.get("slow_t", 0.0)), 1.0)
+					e.slow = maxf(float(e.get("slow", 0.0)), 0.3)
+		"hk_tent":
+			var held = null
+			for e in enemies:
+				if int(e.id) == int(o.id) and float(e.hp) > 0.0:
+					held = e
+			if held == null:
+				o.t = 0.0
+				return
+			o.pos = Vector2(held.pos)
+			if not _is_boss(held):
+				held.freeze_t = maxf(float(held.get("freeze_t", 0.0)), 0.12)
+			o.tick = float(o.tick) - delta
+			if float(o.tick) <= 0.0:
+				o.tick = 0.5
+				_sp_hit(held, 1.3)
+		"hk_ring":
+			o.pos = Vector2(soldier_pos)
+			o.tick = float(o.tick) - delta
+			if float(o.tick) <= 0.0:
+				o.tick = 0.3
+				for e in enemies:
+					if Vector2(e.pos).distance_to(o.pos) < 132.0 + float(e.r) * 0.5:
+						_sp_hit(e, 0.9)
+						_hk_ghost(e, _hevo_shot() * 0.8, 1.0, false)
+
+func _hk_sp_draw(o: Dictionary, k: float, core: Color, glow: Color) -> void:
+	var p: Vector2 = o.pos
+	match String(o.kind):
+		"hk_sat":   # a small moon, and the line of its shot
+			var fade: float = clampf(float(o.t) * 3.0, 0.0, 1.0)
+			_fx.draw_circle(p, 13.0, Color(glow, 0.2 * fade))
+			_fx.draw_circle(p, 7.5, Color(glow.lerp(core, 0.5), 0.95 * fade))
+			_fx.draw_circle(p + Vector2(2.2, -1.6), 5.0, Color(core, fade))
+			if float(o.flash) > 0.0:
+				_fx.draw_line(p, o.to, Color(core, float(o.flash) / 0.12), 1.8, true)
+		"hk_mine":  # a spiked mine, its pull marked, blinking faster as it runs down
+			var at: Vector2 = Vector2(o.from).lerp(p, clampf(k * 5.0, 0.0, 1.0))
+			var bl: float = 0.5 + 0.5 * sin(time_alive * (10.0 + 30.0 * k))
+			_fx.draw_arc(p, 130.0, 0.0, TAU, 44, Color(glow, 0.2), 1.2, true)
+			_fx.draw_set_transform(at, 0.0, Vector2.ONE)
+			_fx.draw_colored_polygon(Shots._ngon(16, 15.0, time_alive * 2.0, 9.0), Color(glow.lerp(core, 0.2), 0.9))
+			_fx.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+			_fx.draw_circle(at, 5.0, Color(core, bl))
+			for i in 4:
+				var ma: float = time_alive * 3.0 + i * 1.5708
+				_fx.draw_arc(p, 130.0 * (1.0 - fposmod(time_alive * 0.9 + i * 0.25, 1.0)), ma, ma + 0.9, 8, Color(glow, 0.35), 1.4, true)
+		"hk_wall":  # a wall of ice blocks across the sky in front of the base
+			var wa: float = clampf(k * 8.0, 0.0, 1.0) * clampf(float(o.t) * 2.0, 0.0, 1.0)
+			_fx.draw_rect(Rect2(0.0, p.y - 9.0, FIELD_W, 18.0), Color(glow, 0.22 * wa))
+			var nblk: int = 12
+			for i in nblk:
+				var bx: float = FIELD_W * (float(i) + 0.5) / float(nblk)
+				_fx.draw_set_transform(Vector2(bx, p.y), 0.0, Vector2.ONE)
+				_fx.draw_colored_polygon(Shots._ngon(6, 15.0 + 2.0 * sin(i * 2.1), PI / 6.0 + sin(i * 1.3) * 0.2), Color(glow.lerp(core, 0.45), 0.6 * wa))
+				_fx.draw_colored_polygon(PackedVector2Array([Vector2(-3, -24), Vector2(0, -12), Vector2(3, -24), Vector2(0, -34.0 - 4.0 * sin(i * 1.9))]), Color(core, 0.7 * wa))
+			_fx.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+			_fx.draw_line(Vector2(0.0, p.y - 9.0), Vector2(FIELD_W, p.y - 9.0), Color(core, 0.6 * wa), 1.5)
+		"hk_tent":  # a tentacle curling up from him to the bug, wrapped round it
+			var from: Vector2 = soldier_pos + Vector2(0.0, -10.0)
+			var pts := PackedVector2Array()
+			var grow: float = clampf(k * 10.0, 0.0, 1.0)
+			for i in 15:
+				var f: float = float(i) / 14.0 * grow
+				var q: Vector2 = from.lerp(p, f)
+				pts.append(q + (p - from).orthogonal().normalized() * sin(f * 9.0 + time_alive * 6.0) * 12.0 * (1.0 - f))
+			_fx.draw_polyline(pts, Color(glow, 0.55), 7.0, true)
+			_fx.draw_polyline(pts, Color(core, 0.8), 2.0, true)
+			for i in range(2, 15, 3):
+				_fx.draw_circle(pts[i], 2.6, Color(core, 0.9))
+			_fx.draw_arc(p, 20.0, time_alive * 5.0, time_alive * 5.0 + PI * 1.6, 18, Color(glow.lerp(core, 0.3), 0.9 * grow), 4.0, true)
+		"hk_ring":  # a ring of foxfire: tongues of flame circling him
+			var ra: float = clampf(k * 8.0, 0.0, 1.0) * clampf(float(o.t) * 2.0, 0.0, 1.0)
+			_fx.draw_arc(p, 126.0, 0.0, TAU, 48, Color(glow, 0.3 * ra), 2.0, true)
+			for i in 10:
+				var a0: float = time_alive * 3.2 + TAU * i / 10.0
+				var c0: Vector2 = p + Vector2(cos(a0), sin(a0)) * 126.0
+				var out: Vector2 = Vector2(cos(a0), sin(a0))
+				_fx.draw_colored_polygon(PackedVector2Array([c0 - out.orthogonal() * 6.0, c0 + out * (15.0 + 5.0 * sin(time_alive * 17.0 + i)), c0 + out.orthogonal() * 6.0]), Color(glow, 0.7 * ra))
+				_fx.draw_colored_polygon(PackedVector2Array([c0 - out * 4.0, c0 + out * 4.0, c0 - out.orthogonal() * 17.0]), Color(glow, 0.45 * ra))
+				_fx.draw_circle(c0, 3.5, Color(core, ra))
+		"hk_flare": # a burst of light round him
+			_fx.draw_circle(p, 205.0 * (0.4 + 0.6 * k), Color(glow, 0.3 * (1.0 - k)))
+			_fx.draw_circle(p, 110.0 * (0.4 + 0.6 * k), Color(core, 0.35 * (1.0 - k)))
+			_fx.draw_set_transform(p, 0.0, Vector2.ONE)
+			_fx.draw_colored_polygon(Shots._ngon(24, 190.0 * (0.4 + 0.6 * k), time_alive, 120.0 * (0.4 + 0.6 * k)), Color(glow, 0.25 * (1.0 - k)))
+			_fx.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+			_fx.draw_arc(p, 205.0 * (0.4 + 0.6 * k), 0.0, TAU, 48, Color(core, 0.8 * (1.0 - k)), 2.5, true)
