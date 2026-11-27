@@ -7,7 +7,7 @@ extends RefCounted
 # boss opens the next planet's expedition.
 # THE STAR ROUTE (2026-11-26, Rudy: "a traveller mode ... stepping stones ... choose which path to
 # take"): the stops are PLATFORMS on a branching map made once from the run's seed (run.map): a start
-# platform, STEPS - 1 rows of three platforms (THREE LANES: danger, standard, safe; see THE MAP) and
+# platform, STEPS - 1 rows of one to four platforms (a different LAYOUT every run; see THE MAP) and
 # one boss platform. A platform links straight up its lane and, at a few places, across to the lane
 # beside it; from where he stands the hero may fly only along a link. Kinds: fight, elite fight (a
 # win pays an ELITE PRIZE), healing station (rest; ONE a map), supply cache, field works, signal
@@ -134,7 +134,7 @@ static func routes_open(save: Dictionary, planet: int) -> int:
 
 static func new_run(planet: int, run_seed: int, route: int = 0) -> Dictionary:
 	var run := {"planet": planet, "route": clampi(route, 0, ROUTES - 1), "seed": run_seed, "step": 0, "hp": 1.0, "shield": 1.0, "hull": 1.0, "cards": {}, "boosts": {},
-		"refreshes": 0, "alive": true, "won": false, "cleared": 0, "node": "", "claimed": false}
+		"refreshes": 0, "alive": true, "won": false, "cleared": 0, "node": "", "claimed": false, "lives": LIVES}
 	ensure_map(run)
 	return run
 
@@ -143,45 +143,78 @@ static func active(save: Dictionary) -> Dictionary:
 	return r if typeof(r) == TYPE_DICTIONARY and r.has("planet") and not bool(r.get("claimed", false)) else {}
 
 # ------------------------------------------------------------------ THE MAP
-# run.map = rows, bottom to top: row 0 = [start], rows 1 .. STEPS - 1 = THREE platforms, row STEPS =
-# [boss]. A platform = {"k": kind, "to": [indexes in the next row], "l": its lane}. The hero stands on
-# platform run.at of row run.step (step = stops cleared); run.path = the index he stood on in each row.
-# THREE LANES WITH CHARACTER (2026-11-27, Rudy: "the pathway is by choice ... if you face an elite wave
-# you get something really worth it ... a way where it's safe and you can heal, but you don't get as
-# much power-ups by the time you reach the end boss"). The three columns of the map are three lanes
-# running up it; the seed puts DANGER on one side and SAFE on the other, STANDARD is the middle:
-#   danger "d"    elite fights (each pays an ELITE PRIZE), one Signal beacon, one Field works
-#   standard "m"  plain fights, one or two of Signal beacon / Field works
-#   safe "s"      fewer fights, two supply caches and the map's ONLY Healing station (rows HEAL_ROWS)
+# run.map = rows, bottom to top: row 0 = [start], rows 1 .. STEPS - 1 = ONE TO FOUR platforms each,
+# row STEPS = [boss]. A platform = {"k": kind, "to": [indexes in the next row], "l": its way}. The hero
+# stands on platform run.at of row run.step (step = rows passed); run.path = the index he stood on in
+# each row (-1 = a row he was thrown over).
+# EVERY RUN A DIFFERENT LAYOUT (2026-11-27, Rudy: "it doesn't have to be a standard three-line; not
+# every platform you go on, you have three choices ... it can be two at one point, or just one way
+# that you can take, and this is the only way through ... an RNG mixes and matches the layout"). The
+# seed picks a FAMILY of shape (SHAPES; never shown to the player) and then bends it: any row may have
+# 1 to 4 stops. A row of ONE stop is a FORCED row everyone must pass (usually a fight or an elite,
+# sometimes a Field works or a Signal beacon): two at most a board, never two running, never row 1.
+# THE WAYS: every platform is on a way, by where it sits in its row: "d" the RISKIER way (elite fights,
+# each paying an ELITE PRIZE, and the Signal beacon / Field works of that side), "s" the SAFER, poorer
+# way (fewer fights, supply caches, and the Healing station when the board has one), "m" in between
+# (plain fights, now and then a station; a forced row is always "m"). Which side is risky is the seed's
+# choice and may swap after a forced row.
 # RULES (smoke checks them over 200 seeds a route):
-#   - row 1 is a fight in every lane (the danger lane's may be an elite); every lane reaches the boss
-#   - a platform always links straight up its own lane. CROSSINGS to the neighbouring lane exist at 2 to
-#     4 places a map, each one-way (a single diagonal, so two never cross), never danger <-> safe, at
-#     most one leaving a platform. One of them always leads standard -> safe at or below the Healing
-#     station, one always joins danger and standard (either way)
-#   - HEALING IS RARE: exactly one Healing station a map, on every route (Route III keeps it: without it
-#     the safe lane would be a standard lane with worse stations; what makes III hard is its bugs)
-#   - no path, lanes changed or not, fights fewer than MIN_FIGHTS times, the boss counted
-# A run begun before the lanes keeps the map it has (two or three platforms a row, no "l"): everything
-# below reads a map by its links only.
-const LANES := 3
-const HEAL_ROWS := [4, 5, 6]
+#   - row 1 is fights only (the risky side's may be an elite) and has at least two stops
+#   - a platform links to the platform(s) of its own way ahead, else to the nearest; now and then a
+#     second or third link. NEVER between "d" and "s": to change sides you pass through the middle,
+#     so the Healing station is never one hop from the riskiest way
+#   - HEALING IS RARE: a board has ONE Healing station or NONE (NO_HEAL: none on about a quarter of
+#     Route I boards, a third of Route II, half of Route III), never in rows 1-2 ("you don't heal
+#     right away"), in rows HEAL_ROWS on the safer way, never on a forced row
+#   - every link can be WALKED over the stepping stones (see THE BOARD), every platform can be reached
+#     and leads on, and no path fights fewer than MIN_FIGHTS times, the boss counted
+# A run begun before the lanes keeps the map it has (no "l"): everything reads a map by its links only.
+const SHAPES := ["lanes", "diamond", "split", "hourglass", "zigzag", "four"]
+const SHAPE_ROWS := {
+	"lanes":     [3, 3, 3, 3, 3, 3, 3],
+	"diamond":   [2, 3, 4, 3, 3, 2, 1],
+	"split":     [2, 2, 2, 2, 2, 2, 2],
+	"hourglass": [3, 3, 2, 1, 2, 3, 3],
+	"zigzag":    [2, 2, 2, 2, 2, 2, 2],   # its row 4 is a middle row ("m", "m"): the two sides swap there
+	"four":      [3, 3, 4, 4, 3, 3, 3],
+}
+const WIDE := 4                 # the most stops in a row
+const BEND := 0.3               # the chance that a row is one stop wider or narrower than its family says
+const HEAL_ROWS := [3, 4, 5, 6]
+const NO_HEAL := [0.25, 0.33, 0.5]   # the share of boards with NO Healing station, by route
 const MIN_FIGHTS := 4
-const DANGER_FIRST_ELITE := [0.5, 0.6, 0.7]   # the chance that the danger lane OPENS with an elite, by route
-const DANGER_PLAIN := [1, 0, 0]                # plain fights among the danger lane's later fights, by route
-const CROSS_MIN := 2
-const CROSS_MAX := 4
+const DANGER_FIRST_ELITE := [0.5, 0.6, 0.7]   # the chance that the risky way OPENS with an elite, by route
+const DANGER_PLAIN := [1, 0, 0]                # plain fights among the risky way's later fights, by route
+const EXTRA_LINK := 0.22        # the chance that a platform gets one more way on
+const FORCED_KINDS := ["fight", "fight", "fight", "fight", "elite", "elite", "works", "card"]
+
+# where a stop sits across the map (a share of its width), by how many stops its row has
+const STOP_X := {1: [0.5], 2: [0.3, 0.7], 3: [0.2, 0.5, 0.8], 4: [0.14, 0.38, 0.62, 0.86]}
+static func stop_x(n: int, i: int) -> float:
+	var xs: Array = STOP_X.get(clampi(n, 1, WIDE), [0.5])
+	return float(xs[clampi(i, 0, xs.size() - 1)])
+
+static func shape_of(run_seed: int, route: int = 0) -> String:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = run_seed * 7717 + route * 31 + 3
+	return String(SHAPES[rng.randi() % SHAPES.size()])
+
+static func _ok_ways(a: String, b: String) -> bool:
+	return not ((a == "d" and b == "s") or (a == "s" and b == "d"))
 
 static func build_map(run_seed: int, route: int = 0) -> Array:
-	for attempt in 40:
+	for attempt in 60:
 		var m := _build_try(run_seed, route, attempt)
-		if min_fights(m) >= MIN_FIGHTS:
+		if not m.is_empty() and min_fights(m) >= MIN_FIGHTS:
 			return m
-	# (never reached in 200 seeds x 3 routes: rows 2 and 7 made fights wherever no Healing station stands)
-	var fb := _build_try(run_seed, route, 0)
-	for r in [2, STEPS - 1]:
-		for p in fb[r]:
-			p["k"] = "elite" if String(p.l) == "d" else "fight"
+	# (never reached in 200 seeds x 3 routes: the plain three lanes, every stop a fight)
+	var fb: Array = [[{"k": "start", "to": [0, 1, 2], "l": ""}]]
+	for r in range(1, STEPS):
+		var row: Array = []
+		for c in 3:
+			row.append({"k": "elite" if c == 0 and r > 1 else "fight", "to": [c] if r < STEPS - 1 else [0], "l": ["d", "m", "s"][c]})
+		fb.append(row)
+	fb.append([{"k": "boss", "to": [], "l": ""}])
 	return fb
 
 static func _pick_rows(pool: Array, n: int, rng: RandomNumberGenerator, apart: bool = false) -> Array:
@@ -196,84 +229,179 @@ static func _pick_rows(pool: Array, n: int, rng: RandomNumberGenerator, apart: b
 		out.append(r)
 	return out
 
+# the ways of a row of n stops, the risky side on the left (flip = on the right)
+static func _row_ways(n: int, flip: bool, middle: bool) -> Array:
+	var w: Array = ["m"]
+	match n:
+		2: w = ["m", "m"] if middle else ["d", "s"]
+		3: w = ["d", "m", "s"]
+		4: w = ["d", "m", "m", "s"]
+	if flip:
+		w.reverse()
+	return w
+
 static func _build_try(run_seed: int, route: int, attempt: int) -> Array:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = run_seed * 9176 + route * 486187 + 17 + attempt * 104729
 	route = clampi(route, 0, ROUTES - 1)
 	var last := STEPS - 1
-	var dcol := 0 if rng.randf() < 0.5 else 2   # which side is the danger lane
-	var scol := 2 - dcol
-	var later: Array = range(2, last + 1)
-	# the danger lane
-	var dk: Array = []
-	for r in STEPS:
-		dk.append("elite")
-	dk[1] = "elite" if rng.randf() < float(DANGER_FIRST_ELITE[route]) else "fight"
-	var dst := _pick_rows(later, 2, rng, true)
-	dk[dst[0]] = "card"
-	dk[dst[1]] = "works"
-	var dfree: Array = later.filter(func(r): return not dst.has(r))
-	for r in _pick_rows(dfree, int(DANGER_PLAIN[route]), rng):
-		dk[r] = "fight"
-	# the standard lane
-	var mk: Array = []
-	for r in STEPS:
-		mk.append("fight")
-	var two := rng.randf() < 0.5
-	var mst := _pick_rows(later, 2 if two else 1, rng, true)
-	var first_works := rng.randf() < 0.5
-	mk[mst[0]] = "works" if first_works else "card"
-	if mst.size() > 1:
-		mk[mst[1]] = "card" if first_works else "works"
-	# the safe lane
-	var sk: Array = []
-	for r in STEPS:
-		sk.append("fight")
-	var heal: int = HEAL_ROWS[rng.randi() % HEAL_ROWS.size()]
-	sk[heal] = "rest"
-	for r in _pick_rows(later.filter(func(r): return r != heal), 2, rng):
-		sk[r] = "supply"
-	var by_col := {dcol: [dk, "d"], 1: [mk, "m"], scol: [sk, "s"]}
-	var rows: Array = [[{"k": "start", "to": [0, 1, 2], "l": ""}]]
+	var shape := shape_of(run_seed, route)
+	# the widths: the family's, bent
+	var wd: Array = [1]
+	wd.append_array(SHAPE_ROWS[shape])
+	var mid_row := 4 if shape == "zigzag" else -1
+	var singles := 0
 	for r in range(1, STEPS):
+		if r != mid_row and rng.randf() < BEND:
+			wd[r] = clampi(int(wd[r]) + (1 if rng.randf() < 0.5 else -1), 1, WIDE)
+		if int(wd[r]) == 1 and (r == 1 or int(wd[r - 1]) == 1 or singles >= 2):
+			wd[r] = 2
+		singles += 1 if int(wd[r]) == 1 else 0
+	# the ways: the risky side may swap after a forced row or a middle row
+	var flip := rng.randf() < 0.5
+	var rows: Array = [[{"k": "start", "to": [], "l": ""}]]
+	for r in range(1, STEPS):
+		var ways := _row_ways(int(wd[r]), flip, r == mid_row)
 		var row: Array = []
-		for c in LANES:
-			row.append({"k": String(by_col[c][0][r]), "to": [c] if r < last else [0], "l": String(by_col[c][1])})
+		for w in ways:
+			row.append({"k": "fight", "to": [], "l": String(w)})
 		rows.append(row)
+		if r == mid_row or (int(wd[r]) == 1 and rng.randf() < 0.5):
+			flip = not flip
 	rows.append([{"k": "boss", "to": [], "l": ""}])
-	# the crossings: [row it leaves, from column, to column]
-	var cross: Array = []
-	var want := CROSS_MIN + rng.randi() % (CROSS_MAX - CROSS_MIN + 1)
-	_add_cross(cross, 1 + rng.randi() % (heal - 1), 1, scol)            # standard -> safe, landing at or below the Healing station
-	var r2 := 1 + rng.randi() % (last - 1)
-	if rng.randf() < 0.5:                                               # danger and standard meet somewhere
-		_add_cross(cross, r2, dcol, 1)
-	elif not _add_cross(cross, r2, 1, dcol):
-		_add_cross(cross, r2, dcol, 1)
-	var guard := 0
-	while cross.size() < want and guard < 60:
-		guard += 1
-		var out_col := dcol if rng.randf() < 0.5 else scol
-		var r3 := 1 + rng.randi() % (last - 1)
-		if rng.randf() < 0.5:
-			_add_cross(cross, r3, 1, out_col)
-		else:
-			_add_cross(cross, r3, out_col, 1)
-	for cr in cross:
-		var to: Array = rows[int(cr[0])][int(cr[1])].to
-		to.append(int(cr[2]))
-		to.sort()
+	# the links
+	for j in rows[1].size():
+		rows[0][0].to.append(j)
+	for p in rows[last]:
+		p["to"] = [0]
+	for r in range(1, last):
+		var a: Array = rows[r]
+		var b: Array = rows[r + 1]
+		var na := a.size()
+		var nb := b.size()
+		var lk: Array = []   # [i, j]
+		for i in na:
+			var same: Array = []
+			var near: Array = []
+			var best := 9.0
+			for j in nb:
+				if not _can_link(na, i, nb, j) or not _ok_ways(String(a[i].l), String(b[j].l)):
+					continue
+				if String(a[i].l) == String(b[j].l):
+					same.append(j)
+				var dx := absf(stop_x(na, i) - stop_x(nb, j))
+				if dx < best - 0.01:
+					best = dx
+					near = [j]
+				elif dx < best + 0.01:
+					near.append(j)
+			for j in (same if not same.is_empty() else near):
+				lk.append([i, j])
+		for j in nb:   # a platform no way leads to: from the nearest below
+			var got := false
+			for l in lk:
+				got = got or int(l[1]) == j
+			if got:
+				continue
+			var near: Array = []
+			var best := 9.0
+			for i in na:
+				if not _can_link(na, i, nb, j) or not _ok_ways(String(a[i].l), String(b[j].l)):
+					continue
+				var dx := absf(stop_x(na, i) - stop_x(nb, j))
+				if dx < best - 0.01:
+					best = dx
+					near = [i]
+				elif dx < best + 0.01:
+					near.append(i)
+			for i in near:
+				lk.append([i, j])
+		if r == mid_row:   # the zigzag's middle row: either side from either platform
+			for i in na:
+				for j in nb:
+					if not lk.has([i, j]):
+						lk.append([i, j])
+		if _gap_plain(_want_of(lk, na), na, nb).is_empty():
+			return []
+		for i in na:   # now and then one more way on, where the stones can carry it
+			if rng.randf() >= EXTRA_LINK:
+				continue
+			var opts: Array = []
+			for j in nb:
+				if _can_link(na, i, nb, j) and _ok_ways(String(a[i].l), String(b[j].l)) and not lk.has([i, j]):
+					opts.append(j)
+			if opts.is_empty():
+				continue
+			var more := lk.duplicate()
+			more.append([i, int(opts[rng.randi() % opts.size()])])
+			if not _gap_plain(_want_of(more, na), na, nb).is_empty():
+				lk = more
+		for l in lk:
+			a[int(l[0])].to.append(int(l[1]))
+		for p in a:
+			p.to.sort()
+			if p.to.is_empty():
+				return []
+	# the kinds
+	var dl: Array = []   # [row, index] of the later rows, by way
+	var ml: Array = []
+	var sl: Array = []
+	for r in range(1, STEPS):
+		for i in rows[r].size():
+			var p: Dictionary = rows[r][i]
+			if rows[r].size() == 1:
+				if r > 1:
+					p["k"] = String(FORCED_KINDS[rng.randi() % FORCED_KINDS.size()])
+				continue
+			match String(p.l):
+				"d":
+					p["k"] = "elite" if (r > 1 or rng.randf() < float(DANGER_FIRST_ELITE[route])) else "fight"
+					if r > 1:
+						dl.append([r, i])
+				"s":
+					if r > 1:
+						sl.append([r, i])
+				_:
+					if r > 1:
+						ml.append([r, i])
+	var put := func(list: Array, n: int, kinds: Array, rows_ok: Array) -> void:
+		var pool: Array = []
+		for e in list:
+			if String(rows[int(e[0])][int(e[1])].k) in ["fight", "elite"] and (rows_ok.is_empty() or rows_ok.has(int(e[0]))) and String(rows[int(e[0])][int(e[1])].get("x", "")) == "":
+				pool.append(e)
+		var used_rows := {}
+		var k := 0
+		while k < n and not pool.is_empty():
+			var e: Array = pool[rng.randi() % pool.size()]
+			pool.erase(e)
+			if used_rows.has(int(e[0])):
+				continue
+			used_rows[int(e[0])] = true
+			rows[int(e[0])][int(e[1])]["k"] = String(kinds[k % kinds.size()])
+			k += 1
+	var cw: Array = ["card", "works"] if rng.randf() < 0.5 else ["works", "card"]
+	put.call(dl, 2 if dl.size() >= 5 else (1 if dl.size() >= 2 else 0), cw, [])
+	var plain := int(DANGER_PLAIN[route]) if dl.size() >= 5 else 0
+	put.call(dl, plain, ["fight"], [])
+	if plain > 0:   # (a plain fight put on an elite: mark nothing, it simply is one)
+		pass
+	var mw: Array = ["works", "card"] if rng.randf() < 0.5 else ["card", "works"]
+	put.call(ml, (2 if rng.randf() < 0.5 else 1) if ml.size() >= 4 else (1 if ml.size() >= 2 else 0), mw, [])
+	if rng.randf() >= float(NO_HEAL[route]):
+		put.call(sl, 1, ["rest"], HEAL_ROWS)
+	put.call(sl, 2 if sl.size() >= 5 else (1 if sl.size() >= 2 else 0), ["supply"], [])
 	return rows
 
-# a crossing is added when it breaks no rule: one leaving a platform, one a gap between two lanes
-static func _add_cross(cross: Array, r: int, from: int, to: int) -> bool:
-	if absi(from - to) != 1 or r < 1 or r >= STEPS - 1:
-		return false
-	for cr in cross:
-		if int(cr[0]) == r and (int(cr[1]) == from or (int(cr[1]) == to and int(cr[2]) == from)):
-			return false
-	cross.append([r, from, to])
-	return true
+static func _want_of(lk: Array, na: int) -> Dictionary:
+	var want := {}
+	for i in na:
+		want[i] = []
+	for l in lk:
+		if not want[int(l[0])].has(int(l[1])):
+			want[int(l[0])].append(int(l[1]))
+	for i in want:
+		want[i].sort()
+	return want
 
 # the fewest fights any path of a map meets, the boss counted
 static func min_fights(m: Array) -> int:
@@ -291,7 +419,7 @@ static func min_fights(m: Array) -> int:
 		best = row
 	return int(best[0])
 
-# the lane of a platform: "d" danger, "m" standard, "s" safe ("" = the pad, the boss, or a map from
+# the way of a platform: "d" riskier, "m" in between, "s" safer ("" = the pad, the boss, or a map from
 # before the lanes)
 static func lane_at(run: Dictionary, row: int, i: int) -> String:
 	var m := rows(run)
@@ -299,41 +427,39 @@ static func lane_at(run: Dictionary, row: int, i: int) -> String:
 		return ""
 	return String(m[row][i].get("l", ""))
 
-# the column of a lane on this run's map (-1 = a map without lanes)
-static func lane_col(run: Dictionary, lane: String) -> int:
+static func has_ways(run: Dictionary) -> bool:
 	var m := rows(run)
-	for i in m[1].size():
-		if String(m[1][i].get("l", "")) == lane:
-			return i
-	return -1
+	return m.size() > 1 and not m[1].is_empty() and String(m[1][0].get("l", "")) != ""
 
 # ------------------------------------------------------------------ THE BOARD: stepping stones and debris
 # (2026-11-27, Rudy: "I don't like the lines in between the platforms. I want to build it like it's
 # an area ... obstacles: debris that's blocking this or blocking that, and you have to maze through
 # it ... empty platforms that you have to travel to in order to get to a certain one ... once you go
 # forward, you can't go back, [except] an amount of times that you retrace your steps".)
-# Between each row of stops and the next lies a GAP with a half-row of small empty STONES, staggered
-# between the lanes like bricks: SLOTS places, slot k half a lane to the left of column k (so a stop in
-# column c touches stones c and c + 1, and stone k touches the stops of columns k - 1 and k ahead of
-# it). The hero moves ONE HOP at a time: stop -> a stone diagonally ahead, stone -> the stone beside
-# it, stone -> a stop diagonally ahead. A stone costs nothing and triggers nothing.
-# run.board = one gap after each row 0 .. STEPS - 1:
+# Between each row of stops and the next lies a GAP with a half-row of small empty STONES in SLOTS
+# places across the map (SLOT_X). A stone TOUCHES the stops within TOUCH of it, below and ahead, and
+# the stone in the slot beside it. The hero moves ONE HOP at a time: stop -> a stone that touches it,
+# stone -> the stone beside it, stone -> a stop ahead that it touches. A stone costs nothing and
+# triggers nothing.
+# run.board = one gap after each row 0 .. STEPS - 1 (run.bv = BOARD_V, the format):
 #   {"s": [1/0 x SLOTS]  the stone is there,
-#    "i": [[columns] x SLOTS]  the stops BELOW that may hop onto the stone (every other touching gap: DEBRIS),
-#    "o": [[columns] x SLOTS]  the stops AHEAD the stone may hop to,
-#    "x": [1/0 x SLOTS - 1]    stone k and stone k + 1 may hop to each other}
+#    "i": [[stop indexes] x SLOTS]  the stops BELOW that may hop onto the stone (every other touching gap: DEBRIS),
+#    "o": [[stop indexes] x SLOTS]  the stops AHEAD the stone may hop to,
+#    "x": [1/0 x SLOTS - 1]         stone k and stone k + 1 may hop to each other}
 # The board is the map made solid: the stops a platform can REACH through its gap are exactly its
-# links of THE MAP (a lane change is possible where an open stone joins two lanes, nowhere else;
-# never danger <-> safe). On top of that a map has DEAD_MIN .. DEAD_MAX DEAD-END stones: a stone a
-# stop can hop onto with every way on blocked (no stop ahead, no stone beside). Nothing is hidden:
-# the debris round it is on the board to see.
+# links of THE MAP. On top of that a map has DEAD_MIN .. DEAD_MAX DEAD-END stones: a stone a stop can
+# hop onto with every way on blocked (no stop ahead, no stone beside). Nothing is hidden: the debris
+# round it is on the board to see.
 # NO GOING BACK, EXCEPT RETREATS: he has RETREATS a run; one steps him back one hop the way he came
 # (from a stone to the stone or the stop before it; a stop already used stays used, and there is no
 # retreat from a stop: its row is behind him). A dead end cannot be hopped onto without a retreat left.
 # Where he stands: run.on = the stone's slot (absent = on the stop run.at), run.trail = where he was
 # before each hop of this gap (-1 = the stop), run.stones = the stones walked in each gap behind him.
 # A run from before the board (no run.board) flies stop to stop along its links as it always did.
-const SLOTS := 4
+const SLOTS := 5
+const SLOT_X := [0.1, 0.3, 0.5, 0.7, 0.9]
+const TOUCH := 0.22
+const BOARD_V := 2
 const RETREATS := 2
 const DEAD_MIN := 1
 const DEAD_MAX := 2
@@ -345,24 +471,28 @@ static func _has(arr: Array, c: int) -> bool:
 			return true
 	return false
 
-static func _col(m: Array, r: int, i: int) -> int:
-	return 1 if m[r].size() == 1 else i
+static func touches(n: int, i: int, k: int) -> bool:
+	return absf(stop_x(n, i) - float(SLOT_X[k])) <= TOUCH
 
-static func _idx(m: Array, r: int, c: int) -> int:
-	return 0 if m[r].size() == 1 else c
+# a stone could join stop i of a row of na to stop j of a row of nb
+static func _can_link(na: int, i: int, nb: int, j: int) -> bool:
+	for k in SLOTS:
+		if touches(na, i, k) and touches(nb, j, k):
+			return true
+	return false
 
-# the lane changes and straight hops a gap must allow: {column below: [columns ahead]}
+# what a gap must allow: {stop below: [stops ahead]}
 static func _gap_want(m: Array, r: int) -> Dictionary:
 	var out := {}
 	for i in m[r].size():
 		var tos: Array = []
 		for j in m[r][i].get("to", []):
-			tos.append(_col(m, r + 1, int(j)))
+			tos.append(int(j))
 		tos.sort()
-		out[_col(m, r, i)] = tos
+		out[i] = tos
 	return out
 
-# the columns ahead a stone leads to, the stones beside it walked through
+# the stops ahead a stone leads to, the stones beside it walked through
 static func _stone_reach(g: Dictionary, k: int) -> Array:
 	var seen := {k: true}
 	var todo: Array = [k]
@@ -380,7 +510,7 @@ static func _stone_reach(g: Dictionary, k: int) -> Array:
 	return out
 
 static func _gap_dead(g: Dictionary, k: int) -> bool:
-	return int(g.s[k]) == 1 and _stone_reach(g, k).is_empty()
+	return int(g.s[k]) == 1 and _stone_reach(g, k).is_empty() and int(g.get("slip", {}).get("k", -1)) != k
 
 # a gap holds the rules: what each stop reaches is what the map says, every stone can be hopped onto
 # from a stop, a dead end is a plain cul-de-sac, and there are `dead` of them
@@ -401,8 +531,8 @@ static func _gap_ok(g: Dictionary, want: Dictionary, dead: int) -> bool:
 		return false
 	for c in want:
 		var got: Array = []
-		for k in [int(c), int(c) + 1]:
-			if int(g.s[k]) == 1 and Array(g.i[k]).has(int(c)):
+		for k in SLOTS:
+			if int(g.s[k]) == 1 and _has(g.i[k], int(c)):
 				for a in _stone_reach(g, k):
 					if not got.has(a):
 						got.append(a)
@@ -412,34 +542,97 @@ static func _gap_ok(g: Dictionary, want: Dictionary, dead: int) -> bool:
 	return true
 
 static func _gap_blank() -> Dictionary:
-	return {"s": [0, 0, 0, 0], "i": [[], [], [], []], "o": [[], [], [], []], "x": [0, 0, 0]}
-
-# the plain gap that always holds the rules: outer lanes over their outer stones, the standard lane
-# over stone 1, a lane change over the stone between its two lanes
-static func _gap_plain(want: Dictionary) -> Dictionary:
-	var g := _gap_blank()
-	for c in want:
-		for a in want[c]:
-			var k: int = maxi(int(c), int(a))
-			if int(a) == int(c):
-				k = 0 if int(c) == 0 else (SLOTS - 1 if int(c) == LANES - 1 else 1)
-			g.s[k] = 1
-			if not g.i[k].has(int(c)):
-				g.i[k].append(int(c))
-			if not g.o[k].has(int(a)):
-				g.o[k].append(int(a))
+	var g := {"s": [], "i": [], "o": [], "x": []}
+	for k in SLOTS:
+		g.s.append(0)
+		g.i.append([])
+		g.o.append([])
+		if k < SLOTS - 1:
+			g.x.append(0)
 	return g
 
-static func _gap_random(want: Dictionary, ahead: Array, rng: RandomNumberGenerator) -> Dictionary:
+# the plain gap for a set of links, no stone beside another used: each stone takes the stops below and
+# ahead of it whose every pairing is a wanted link, the stone that carries the most new links first.
+# {} = these links cannot be laid over the stones (the map maker then leaves the last one out)
+static func _gap_plain(want: Dictionary, na: int, nb: int) -> Dictionary:
+	var g := _gap_blank()
+	var left: Array = []
+	for i in want:
+		for j in want[i]:
+			left.append([int(i), int(j)])
+	var free: Array = range(SLOTS)
+	while not left.is_empty():
+		var best_k := -1
+		var best_i: Array = []
+		var best_o: Array = []
+		var best_n := 0
+		for k in free:
+			var below: Array = []
+			var ahead: Array = []
+			for i in na:
+				if touches(na, i, k):
+					below.append(i)
+			for j in nb:
+				if touches(nb, j, k):
+					ahead.append(j)
+			for bi in range(1, 1 << below.size()):
+				for bo in range(1, 1 << ahead.size()):
+					var ins: Array = []
+					var outs: Array = []
+					for q in below.size():
+						if bi & (1 << q):
+							ins.append(below[q])
+					for q in ahead.size():
+						if bo & (1 << q):
+							outs.append(ahead[q])
+					var ok := true
+					var fresh := 0
+					for i in ins:
+						for j in outs:
+							if not want[i].has(j):
+								ok = false
+							elif left.has([i, j]):
+								fresh += 1
+					if ok and fresh > best_n:
+						best_n = fresh
+						best_k = k
+						best_i = ins
+						best_o = outs
+		if best_k < 0:
+			return {}
+		free.erase(best_k)
+		g.s[best_k] = 1
+		g.i[best_k] = best_i
+		g.o[best_k] = best_o
+		for i in best_i:
+			for j in best_o:
+				left.erase([i, j])
+	var n := 0
+	for k in SLOTS:
+		n += int(g.s[k])
+	if n < 2:   # a gap has two stones at least: the one way through over two stones
+		for k in free:
+			for i in na:
+				if n < 2 and int(g.s[k]) == 0 and touches(na, i, k):
+					for j in want[i]:
+						if n < 2 and int(g.s[k]) == 0 and touches(nb, j, k):
+							g.s[k] = 1
+							g.i[k] = [i]
+							g.o[k] = [j]
+							n += 1
+	return g if n >= 2 else {}
+
+static func _gap_random(na: int, nb: int, rng: RandomNumberGenerator) -> Dictionary:
 	var g := _gap_blank()
 	for k in SLOTS:
-		if rng.randf() < 0.78:
+		if rng.randf() < 0.72:
 			g.s[k] = 1
-			for c in [k - 1, k]:
-				if want.has(c) and rng.randf() < 0.6:
-					g.i[k].append(c)
-				if ahead.has(c) and rng.randf() < 0.55:
-					g.o[k].append(c)
+			for i in na:
+				if touches(na, i, k) and rng.randf() < 0.6:
+					g.i[k].append(i)
+			for j in nb:
+				if touches(nb, j, k) and rng.randf() < 0.55:
+					g.o[k].append(j)
 	for k in SLOTS - 1:
 		if int(g.s[k]) == 1 and int(g.s[k + 1]) == 1 and rng.randf() < 0.3:
 			g.x[k] = 1
@@ -455,33 +648,139 @@ static func build_board(m: Array, run_seed: int, route: int = 0) -> Array:
 	var placed := 0
 	for r in gaps:
 		var want := _gap_want(m, r)
-		var ahead: Array = []
-		for j in m[r + 1].size():
-			ahead.append(_col(m, r + 1, j))
-		var need := 1 if (dead_gaps.has(r) or (placed < DEAD_MIN and r == gaps - 1)) else 0
+		var na: int = m[r].size()
+		var nb: int = m[r + 1].size()
+		var need := 1 if (dead_gaps.has(r) or (placed < DEAD_MIN and r >= gaps - 2)) else 0
 		var g := {}
 		for attempt in 400:
-			var t := _gap_random(want, ahead, rng)
+			var t := _gap_random(na, nb, rng)
 			if _gap_ok(t, want, need):
 				g = t
 				break
 		if g.is_empty():
-			g = _gap_plain(want)
+			g = _gap_plain(want, na, nb)
+			if g.is_empty():
+				return []   # (the map maker only makes links the stones can carry: not reached)
 			if need == 1:   # a dead end on a free slot beside a stop, when the plain gap leaves one
+				need = 0
 				for k in SLOTS:
-					if int(g.s[k]) == 0 and (want.has(k - 1) or want.has(k)):
-						g.s[k] = 1
-						g.i[k].append(k - 1 if want.has(k - 1) else k)
-						break
-				if not _gap_ok(g, want, 1):
-					g = _gap_plain(want)
-					need = 0
+					for i in na:
+						if need == 0 and int(g.s[k]) == 0 and touches(na, i, k):
+							var t3: Dictionary = g.duplicate(true)
+							t3.s[k] = 1
+							t3.i[k] = [i]
+							if _gap_ok(t3, want, 1):
+								g = t3
+								need = 1
 		placed += need
 		board.append(g)
+	_place_slips(m, board, rng)
 	return board
 
+# SLIPSTREAMS (2026-11-27, Rudy: "maybe there's a way where you can skip past a certain section, by
+# mistake or on purpose, but then it makes the next battle a little more difficult because you
+# didn't do a battle before and collect a power card from there"). SLIP_MIN .. SLIP_MAX a board: a
+# LAUNCHER stone in a gap (gap.slip = {"k": its slot, "to": the platform it lands on, TWO rows ahead})
+# that a stop below may hop onto like any stone. Standing on it throws him over the next row onto its
+# landing platform, which then opens like any stop. The row between is PASSED, not cleared: no card,
+# no prize, no reward for it (the reward counts stops CLEARED), and the fight he lands in is a row
+# further on, so tougher by STEP_HP, met with what he has. No other penalty.
+# Rules: it never lands on the boss (he reaches the boss row by row) or on the Healing station; the
+# stop below and the landing are never "d" and "s" (the safest way never throws him onto the
+# riskiest, nor the other way); it lands no more than SLIP_REACH across the map from the launcher;
+# and even over a slipstream no path fights fewer than MIN_FIGHTS times.
+const SLIP_MIN := 1
+const SLIP_MAX := 2
+const SLIP_REACH := 0.33
+
+static func _place_slips(m: Array, board: Array, rng: RandomNumberGenerator) -> void:
+	var rows_n := m.size() - 1   # the boss row
+	# the fewest fights from the pad up to and with each stop, and from each stop on to the boss
+	var upto: Array = [[0]]
+	for r in range(1, m.size()):
+		var row: Array = []
+		for j in m[r].size():
+			var least := 99
+			for i in m[r - 1].size():
+				if _has(m[r - 1][i].get("to", []), j):
+					least = mini(least, int(upto[r - 1][i]))
+			row.append(least + (1 if is_fight(String(m[r][j].k)) else 0))
+		upto.append(row)
+	var onward: Array = []
+	onward.resize(m.size())
+	onward[rows_n] = [1]
+	for r in range(rows_n - 1, -1, -1):
+		var row: Array = []
+		for p in m[r]:
+			var least := 99
+			for j in p.get("to", []):
+				least = mini(least, int(onward[r + 1][int(j)]))
+			row.append(least + (1 if is_fight(String(p.k)) else 0))
+		onward[r] = row
+	var want_n := SLIP_MIN + rng.randi() % (SLIP_MAX - SLIP_MIN + 1)
+	var gaps: Array = range(1, rows_n - 2)   # it lands in rows 3 .. the last row before the boss
+	var placed := 0
+	var spare := 1 if want_n > 1 else 0   # two on a board: one fight to spare each, in case both are ridden
+	while placed < want_n and not gaps.is_empty():
+		var r: int = gaps[rng.randi() % gaps.size()]
+		gaps.erase(r)
+		gaps.erase(r - 1)
+		gaps.erase(r + 1)
+		var g: Dictionary = board[r]
+		var na: int = m[r].size()
+		var nb: int = m[r + 2].size()
+		var opts: Array = []
+		for k in SLOTS:
+			if int(g.s[k]) == 1:
+				continue
+			for i in na:
+				if not touches(na, i, k):
+					continue
+				for j in nb:
+					var land: Dictionary = m[r + 2][j]
+					if String(land.k) == "rest" or not _ok_ways(String(m[r][i].l), String(land.l)) or absf(stop_x(nb, j) - float(SLOT_X[k])) > SLIP_REACH:
+						continue
+					if int(upto[r][i]) + int(onward[r + 2][j]) < MIN_FIGHTS + spare:
+						continue
+					opts.append([k, i, j])
+		if opts.is_empty():
+			continue
+		var o: Array = opts[rng.randi() % opts.size()]
+		g.s[int(o[0])] = 1
+		g.i[int(o[0])] = [int(o[1])]
+		g["slip"] = {"k": int(o[0]), "to": int(o[2])}
+		placed += 1
+
+# the launcher of gap r: {"k", "to"} ({} = none)
+static func slip_of(run: Dictionary, r: int) -> Dictionary:
+	var g := gap(run, r)
+	var s = g.get("slip", {})
+	return s if typeof(s) == TYPE_DICTIONARY and s.has("k") else {}
+
+# he stands on a launcher: the platform, two rows ahead, it will throw him to (-1 = he does not)
+static func slip_to(run: Dictionary) -> int:
+	var s := slip_of(run, int(run.get("step", 0)))
+	if s.is_empty() or on_stone(run) != int(s.k) or run.has("to") or not bool(run.get("alive", true)):
+		return -1
+	return int(s.to)
+
+# the slipstream throws him: the landing platform is his stop now (run.to, run.node, run.skip). "" = no launcher under him
+static func go_slip(run: Dictionary) -> String:
+	var j := slip_to(run)
+	if j < 0:
+		return ""
+	var k := kind_at(run, int(run.get("step", 0)) + 2, j)
+	run["to"] = j
+	run["node"] = k
+	run["skip"] = true
+	return k
+
+# the rows behind him when his stop's fight starts: a slipstream's landing is one row further on
+static func eff_step(run: Dictionary) -> int:
+	return int(run.get("step", 0)) + (1 if bool(run.get("skip", false)) else 0)
+
 static func has_board(run: Dictionary) -> bool:
-	return run.get("board") is Array and run.board.size() == STEPS
+	return run.get("board") is Array and run.board.size() == STEPS and int(run.get("bv", 0)) == BOARD_V
 
 static func gap(run: Dictionary, r: int) -> Dictionary:
 	return run.board[r] if has_board(run) and r >= 0 and r < STEPS else {}
@@ -507,16 +806,16 @@ static func hops(run: Dictionary) -> Dictionary:
 	var g := gap(run, step)
 	var k := on_stone(run)
 	if k < 0:
-		var c := _col(m, step, clampi(int(run.get("at", 0)), 0, m[step].size() - 1))
-		for s in [c, c + 1]:
-			if s >= 0 and s < SLOTS and int(g.s[s]) == 1 and _has(g.i[s], c) and (retreats_left(run) > 0 or not _gap_dead(g, s)):
+		var at := clampi(int(run.get("at", 0)), 0, m[step].size() - 1)
+		for s in SLOTS:
+			if int(g.s[s]) == 1 and _has(g.i[s], at) and (retreats_left(run) > 0 or not _gap_dead(g, s)):
 				out.stones.append(s)
 		return out
 	for n in [k - 1, k + 1]:
 		if n >= 0 and n < SLOTS and int(g.s[n]) == 1 and int(g.x[mini(k, n)]) == 1:
 			out.stones.append(n)
 	for c in g.o[k]:
-		out.stops.append(_idx(m, step + 1, int(c)))
+		out.stops.append(int(c))
 	return out
 
 # he hops onto stone k of the gap ahead (or beside him). False = debris, no stone, or not a neighbour
@@ -557,7 +856,6 @@ static func route_to(run: Dictionary, i: int) -> Array:
 	var g := gap(run, step)
 	if g.is_empty() or step + 1 >= m.size():
 		return []
-	var goal := _col(m, step + 1, i)
 	var todo: Array = []
 	var k0 := on_stone(run)
 	if k0 >= 0:
@@ -572,9 +870,8 @@ static func route_to(run: Dictionary, i: int) -> Array:
 		if seen.has(s):
 			continue
 		seen[s] = true
-		for c in g.o[s]:
-			if int(c) == goal:
-				return cur[1]
+		if _has(g.o[s], i):
+			return cur[1]
 		for n in [s - 1, s + 1]:
 			if n >= 0 and n < SLOTS and int(g.s[n]) == 1 and int(g.x[mini(s, n)]) == 1 and not seen.has(n):
 				todo.append([n, cur[1] + [n]])
@@ -585,11 +882,18 @@ static func route_to(run: Dictionary, i: int) -> Array:
 static func ensure_map(run: Dictionary) -> bool:
 	var m = run.get("map")
 	if m is Array and m.size() == STEPS + 1 and run.has("at") and run.get("path") is Array:
-		if not has_board(run) and m[1] is Array and m[1].size() == LANES and String(m[1][0].get("l", "")) != "":
-			run["board"] = build_board(m, int(run.get("seed", 1)), route_of(run))   # a laned map from the day before the board
+		if not has_board(run) and not run.has("no_board") and m[1] is Array and not m[1].is_empty() and String(m[1][0].get("l", "")) != "":
+			run["board"] = build_board(m, int(run.get("seed", 1)), route_of(run))   # a map with ways from before this board format
+			run["bv"] = BOARD_V
+			run.erase("on")
+			run.erase("trail")
+			if not has_board(run):
+				run["no_board"] = true   # (its links cannot be laid over the stones: it keeps its dotted lanes)
 			return true
 		return false
 	run["map"] = build_map(int(run.get("seed", 1)), route_of(run))
+	run["shape"] = shape_of(int(run.get("seed", 1)), route_of(run))
+	run["bv"] = BOARD_V
 	var path: Array = [0]
 	var at := 0
 	for r in range(mini(int(run.get("step", 0)), STEPS)):
@@ -623,7 +927,7 @@ static func links(run: Dictionary) -> Array:
 	var out: Array = []
 	if on_stone(run) >= 0:   # on a stepping stone: the stops it leads to, the stones beside it walked through
 		for c in _stone_reach(gap(run, step), on_stone(run)):
-			out.append(_idx(m, step + 1, int(c)))
+			out.append(int(c))
 		return out
 	for j in m[step][at].get("to", []):
 		out.append(int(j))   # (a save read back from JSON holds floats)
@@ -670,9 +974,12 @@ static func stage_for(run: Dictionary, kind: String) -> int:
 	var base := int(run.get("planet", 0)) * 10
 	if kind == "boss":
 		return clampi(base + 10, 1, StageData.MAX_STAGE)
-	var s := base + 1 + int(run.get("step", 0))
+	var s := base + 1 + eff_step(run)
 	if s - base >= 5:
 		s += 1   # the 5th stage of a planet is its mini-boss stage: skipped, so no two stops share a stage
+	s = clampi(s + int(vary(run).stage), base + 1, base + 9)   # WHO YOU FACE: a stage earlier or later, by the seed and the stop
+	if s - base == 5:
+		s += 1
 	if kind == "elite":   # an elite is fought further up the planet: more bugs and its later kinds, not only more health
 		s = mini(s + ELITE_UP, base + 9)
 		if s - base == 5:
@@ -681,19 +988,52 @@ static func stage_for(run: Dictionary, kind: String) -> int:
 
 static var ELITE_UP := 4
 
+# WHO YOU FACE VARIES (2026-11-27, Rudy: "an RNG mixes and matches ... where the battles are, who
+# you're facing"): fixed by the run's seed and the stop (so a fight tried again after a lost life is
+# the same fight), a stop's fight is built from the stage one EARLIER, the same, or one LATER than its
+# row says ("stage": -1 / 0 / +1; the first row always 0: a gentle start), and its waves are a slice
+# of that stage starting 0, 1 or 2 waves in ("wave"; an elite 0 or 1): later waves of a stage are
+# bigger and mix its kinds differently. The boss fight is always the planet's last waves.
+static func vary(run: Dictionary) -> Dictionary:
+	var row := eff_step(run) + 1
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(run.get("seed", 1)) * 977 + row * 131 + int(run.get("to", run.get("at", 0))) * 17 + 9
+	var st := (rng.randi() % 3) - 1
+	var wv := rng.randi() % 3
+	return {"stage": 0 if row <= 1 else st, "wave": wv}
+
 # the bugs toughen as the run goes on, because your cards do too: +STEP_HP a stop
 static var STEP_HP := 0.17
 static var RUN_HP := 1.1          # and a run's bugs start tougher than the campaign's: it was too gentle (2026-11-10)
 static var BOSS_HP := 2.2    # the boss stop's bugs on top of that (a var, like ELITE_HP: the route sims turn them)
+# THE BOSS AND THE ELITES GROW WITH THE CARDS CARRIED (tried 2026-11-27 for the later planets, where a
+# high-level hero collects so many cards that every way beats the boss): their bugs gain CARD_HP of
+# health for every card level carried beyond CARD_FREE, up to x CARD_HP_CAP. CARD_HP 0 = off.
+static var CARD_HP := 0.0
+static var CARD_FREE := 16
+static var CARD_HP_CAP := 3.0
+static func card_hp(run: Dictionary) -> float:
+	if CARD_HP <= 0.0 or not (String(run.get("node", "")) in ["boss", "elite"]):
+		return 1.0
+	var n := 0
+	for id in card_levels(run):
+		n += int(card_levels(run)[id])
+	return minf(1.0 + CARD_HP * maxi(n - CARD_FREE, 0), CARD_HP_CAP)
+
 static func step_hp(run: Dictionary) -> float:
-	return RUN_HP * (1.0 + STEP_HP * int(run.get("step", 0))) * float(ROUTE_HP[route_of(run)]) * (BOSS_HP if String(run.get("node", "")) == "boss" else 1.0)
+	return card_hp(run) * RUN_HP * (1.0 + STEP_HP * eff_step(run)) * float(ROUTE_HP[route_of(run)]) * (BOSS_HP if String(run.get("node", "")) == "boss" else 1.0)
 
 # a run's fights are short: the first waves of the stage; the boss fight is its last waves
-static func trim_waves(waves: Array, kind: String) -> Array:
+static func trim_waves(waves: Array, kind: String, run: Dictionary = {}) -> Array:
 	var n := int(WAVES.get(kind, 4))
 	if waves.size() <= n:
 		return waves
-	return waves.slice(waves.size() - n) if kind == "boss" else waves.slice(0, n)
+	if kind == "boss":
+		return waves.slice(waves.size() - n)
+	var from := 0
+	if not run.is_empty():   # the slice of the stage this stop fights (never its last wave: that is the stage's own finale)
+		from = clampi(mini(int(vary(run).wave), 1 if kind == "elite" else 2), 0, maxi(waves.size() - 1 - n, 0))
+	return waves.slice(from, from + n)
 
 # a stop that is not a fight, resolved on the map; `choice` = which supply offer
 static func cache_offers(run: Dictionary) -> Array:
@@ -758,8 +1098,15 @@ static func take_card(run: Dictionary, id: String) -> void:
 
 # the stop is done: he stands on the platform he flew to (run.to; without one, the first lane)
 static func _advance(run: Dictionary) -> void:
+	var skip := bool(run.get("skip", false))
 	var ln := links(run)
-	if not ln.is_empty():
+	if skip:   # thrown by a slipstream: the row between is passed, not cleared
+		run["at"] = int(run.get("to", 0))
+		var path2: Array = run.get("path", [0])
+		path2.append(-1)
+		path2.append(int(run.at))
+		run["path"] = path2
+	elif not ln.is_empty():
 		var to := int(run.get("to", ln[0]))
 		if not ln.has(to):
 			to = int(ln[0])
@@ -768,6 +1115,7 @@ static func _advance(run: Dictionary) -> void:
 		path.append(to)
 		run["path"] = path
 	run.erase("to")
+	run.erase("skip")
 	if has_board(run):   # the stones he walked in this gap are behind him now (the page draws the trail)
 		var walked: Array = run.get("stones", []) if run.get("stones") is Array else []
 		var here: Array = []
@@ -778,18 +1126,19 @@ static func _advance(run: Dictionary) -> void:
 		if on_stone(run) >= 0:
 			here.append(on_stone(run))
 		walked.append(here)
+		if skip:
+			walked.append([])
 		run["stones"] = walked
 	run.erase("on")
 	run.erase("trail")
-	run["step"] = int(run.get("step", 0)) + 1
+	run["step"] = int(run.get("step", 0)) + (2 if skip else 1)
 	run["cleared"] = int(run.get("cleared", 0)) + 1
 	run["node"] = ""
 
 # the battle reports a fight: the state it ended in carries on, or the run ends
 static func fight_done(run: Dictionary, won: bool, hp_share: float, shield_share: float, hull_share: float, cards: Dictionary) -> void:
 	if not won:
-		run["alive"] = false
-		run["node"] = ""
+		lose_life(run)
 		return
 	run["hp"] = clampf(hp_share, 0.05, 1.0)
 	run["shield"] = clampf(shield_share, 0.0, 1.0)
@@ -877,6 +1226,82 @@ static func collect(save: Dictionary) -> Dictionary:
 		var key := _win_key(int(run.planet), route_of(run))
 		won[key] = int(won.get(key, 0)) + 1
 		save["runs_won"] = won
+	if (LOCK_ON_WIN if bool(run.get("won", false)) else LOCK_ON_LOSS):
+		var lock = save.get("run_lock", {})
+		if typeof(lock) != TYPE_DICTIONARY:
+			lock = {}
+		lock[str(int(run.planet))] = int(run.get("ended", now())) + LOCK_HOURS * 3600
+		save["run_lock"] = lock
 	run["claimed"] = true
 	save["run"] = run
 	return r
+
+# THREE LIVES, THEN A LOCKOUT (2026-11-27, Rudy: "maybe you have 3 chances to die and go back and do
+# it ... after you completely lose, you don't get to try for another day ... but then it's not the
+# same. It's completely different").
+# A run has LIVES lives. A LOST FIGHT costs one and puts him back on the platform he flew from, as he
+# was BEFORE that fight: a fight writes nothing to the run until it is won (fight_done), so the run in
+# the save IS the snapshot: health, shield, hull, cards and field works are untouched by a loss; only
+# the life is spent, and the stone he stood on is behind him (he is back on his stop). The stop he
+# failed stays open: he may try it again (THE SAME FIGHT: its stage and waves are fixed by the seed,
+# see vary) or go another way.
+# Out of lives: the run is over (run-over screen, the reward for the stops cleared). ABANDONING a run
+# is a lost run too (else abandon-and-restart would dodge the lockout).
+# LOCKOUT: collecting a LOST run closes that planet's expedition (all its routes) for LOCK_HOURS from
+# the moment it was lost; the next run there has a new seed, so a new layout. A WON run does not lock
+# (LOCK_ON_WIN: one line to change). Dev mode ignores the lockout.
+const LIVES := 3
+const LOCK_ON_LOSS := true
+const LOCK_ON_WIN := false
+const LOCK_HOURS := 24
+static var NOW := -1   # (the checks set a clock; -1 = the real one)
+
+static func now() -> int:
+	return NOW if NOW >= 0 else int(Time.get_unix_time_from_system())
+
+static func lives_left(run: Dictionary) -> int:
+	return clampi(int(run.get("lives", LIVES)), 0, LIVES)
+
+static func lose_life(run: Dictionary) -> void:
+	run["lives"] = lives_left(run) - 1
+	run["lost"] = int(run.get("lost", 0)) + 1
+	run["node"] = ""
+	run.erase("to")
+	run.erase("skip")
+	run.erase("on")
+	run.erase("trail")
+	if lives_left(run) <= 0:
+		run["alive"] = false
+		run["ended"] = now()
+
+static func abandon(run: Dictionary) -> void:
+	if bool(run.get("alive", true)):
+		run["alive"] = false
+		run["won"] = false
+		run["ended"] = now()
+
+# seconds until this planet's expedition opens again (0 = open)
+static func locked_s(save: Dictionary, planet: int) -> int:
+	if DevTools.on:
+		return 0
+	var lock = save.get("run_lock", {})
+	if typeof(lock) != TYPE_DICTIONARY:
+		return 0
+	return maxi(int(lock.get(str(planet), 0)) - now(), 0)
+
+# A NEW SEED EVERY RUN: never the seed of the run before, and a layout family other than the last
+# one's, so two runs in a row cannot look the same (save "run_last" = {seed, shape})
+static func fresh_seed(save: Dictionary, route: int, rng: RandomNumberGenerator = null) -> int:
+	if rng == null:
+		rng = RandomNumberGenerator.new()
+		rng.randomize()
+	var last = save.get("run_last", {})
+	if typeof(last) != TYPE_DICTIONARY:
+		last = {}
+	var sd := 1
+	for attempt in 40:
+		sd = rng.randi() % 1000000 + 1
+		if sd != int(last.get("seed", 0)) and shape_of(sd, route) != String(last.get("shape", "")):
+			break
+	save["run_last"] = {"seed": sd, "shape": shape_of(sd, route)}
+	return sd

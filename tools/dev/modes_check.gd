@@ -944,7 +944,7 @@ func _fight_over() -> void:
 				_expect(bool(run.get("alive", false)) or bool(run.get("won", false)), "a won stop left the run dead")
 				_expect(int(run.get("step", 0)) == int(c.get("step_before", 0)) + 1, "a won stop did not move the run on (step %d -> %d)" % [int(c.get("step_before", 0)), int(run.get("step", 0))])
 			else:
-				_expect(Runs.over(run) and not bool(run.get("won", false)), "a lost stop did not end the run")
+				_expect(not bool(run.get("won", false)) and (Runs.over(run) or Runs.lives_left(run) < Runs.LIVES), "a lost stop cost neither a life nor the run")
 			if fails.is_empty():   # the end screen s one button leads back to the map
 				_prev = after
 				if _press(b, "Continue") or _press(b, "See the run"):

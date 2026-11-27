@@ -4,8 +4,8 @@ extends Control
 # within a game"). Three states, each built when you arrive at it:
 #   no run     - pick a planet and one of its three routes, START (one stage's worth of power, once)
 #   a run      - what he carries on top (health, shield, hull as thin bars, the cards and field works),
-#                under it the MAP: THREE LANES of platforms floating over the planet's sky (a faint
-#                column of light marks the danger lane and the safe lane). NO LINES between them: it
+#                under it the MAP: platforms floating over the sky, a different LAYOUT every run (a soft
+#                stain of light: violet under the riskier way, green under the safer). NO LINES between them: it
 #                is a BOARD (2026-11-27) of small stepping stones with debris in the gaps that cannot
 #                be hopped. The hero on duty stands on his platform. Tap a glowing stone: he hops
 #                there; tap a glowing stop beside his stone: he lands and it opens (a fight starts; a
@@ -230,6 +230,20 @@ func _build_start() -> void:
 			card.modulate = Color(1, 1, 1, 0.5)
 			list.add_child(card)
 			continue
+		var lock_s := Runs.locked_s(d, p)
+		if lock_s > 0:   # LOST HERE (Runs lockout): quiet, with the time left; a new layout waits behind it
+			var hh := lock_s / 3600
+			var mm := (lock_s % 3600) / 60
+			tv.add_child(UIKit.label("Back tomorrow", 13, UIKit.SOFT))
+			tv.add_child(UIKit.label(("Opens in %d h %02d min" % [hh, mm]) if hh > 0 else ("Opens in %d min" % maxi(mm, 1)), 12, Color(UIKit.SOFT, 0.75)))
+			var clock := UIKit.title("%dh" % hh if hh > 0 else "%dm" % maxi(mm, 1), 15, Color(UIKit.SOFT, 0.8))
+			clock.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			clock.custom_minimum_size = Vector2(86, 0)
+			clock.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			h.add_child(clock)
+			card.modulate = Color(1, 1, 1, 0.62)
+			list.add_child(card)
+			continue
 		# the three routes: won = gold tick, open = tap to pick, shut = padlock
 		var routes_n := Runs.routes_open(d, p)
 		if not _route_pick.has(p):
@@ -290,13 +304,15 @@ func _paint_routes(planet: int, pills: Array) -> void:
 		b.modulate.a = 0.45 if r >= routes_n else 1.0
 
 func _start(planet: int, route: int = -1) -> void:
+	if Runs.locked_s(Progress.read(), planet) > 0:   # lost here less than a day ago
+		return
 	if not Energy.try_play(self, false, 99):   # a run costs one stage's power tokens, once
 		return
 	d = Progress.read()
 	if route < 0:
 		route = int(_route_pick.get(planet, 0))
 	route = clampi(route, 0, Runs.routes_open(d, planet) - 1)
-	d["run"] = Runs.new_run(planet, randi() % 1000000 + 1, route)
+	d["run"] = Runs.new_run(planet, Runs.fresh_seed(d, route), route)   # a new seed and another family of layout every run
 	Progress.write(d)
 	Sfx.play("buy")
 	_show_state()
@@ -311,6 +327,16 @@ func _build_run() -> void:
 	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(sp)
 	_boarded = Runs.has_board(run)
+	_lives = Button.new()   # THE LIVES: three gold wings; a tap says what they are
+	_lives.flat = true
+	_lives.custom_minimum_size = Vector2(54, 32)
+	_lives.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_lives.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	_lives.draw.connect(_draw_lives)
+	_lives.pressed.connect(func():
+		if not _busy:
+			_say_text(null, "Lives  %d / %d" % [Runs.lives_left(run), Runs.LIVES], Color(1.0, 0.82, 0.36), "A lost fight costs one and puts you back"))
+	top.add_child(_lives)
 	if _boarded:   # THE RETREATS: a back arrow and a pip for each one left; a tap steps him back one hop
 		_pips = Button.new()
 		_pips.flat = true
@@ -362,7 +388,7 @@ func _build_run() -> void:
 		d = Progress.read()
 		var r := Runs.active(d)
 		if not r.is_empty():
-			r["alive"] = false
+			Runs.abandon(r)   # a lost run: it locks the planet like one (Runs.LOCK_ON_LOSS)
 			d["run"] = r
 			Progress.write(d)
 		_show_state())
@@ -402,7 +428,6 @@ func _build_run() -> void:
 	var pk := Backdrop.planet_of(String(StageData.sector(int(run.planet) * 10 + 1).get("bg", "hive_a")))
 	_planet_tex = load("res://skies/%s_planet.webp" % pk) if ResourceLoader.exists("res://skies/%s_planet.webp" % pk) else null
 	_hero_face = _portrait()
-	_laned = Runs.lane_col(run, "d") >= 0
 	PilotRig.set_gear(Progress.read())   # the hero on duty, his element and his weapon
 	HeroFight.warm(PilotRig.hero)
 	_rig = PilotRigView.new()
@@ -452,6 +477,8 @@ func _fly_step(u: float, from: Vector2, to: Vector2) -> void:
 # the platform he stands on (a station he has landed on but not used yet counts: run.to)
 func _stand() -> Array:
 	var step := int(run.get("step", 0))
+	if run.has("to") and STATIONS.has(String(run.get("node", ""))) and bool(run.get("skip", false)):
+		return [step + 2, int(run.to)]   # thrown there by a slipstream
 	if run.has("to") and STATIONS.has(String(run.get("node", ""))) and Runs.can_go(run, int(run.to)):
 		return [step + 1, int(run.to)]
 	return [step, clampi(int(run.get("at", 0)), 0, maxi(Runs.rows(run)[mini(step, Runs.STEPS)].size() - 1, 0))]
@@ -486,6 +513,22 @@ func _place_hero(arrive: bool) -> void:
 			get_tree().create_timer(0.4).timeout.connect(func():
 				if is_instance_valid(self) and _sheets.get_child_count() == 0:
 					_open_stop(String(run.get("node", ""))))
+		elif Runs.slip_to(run) >= 0:   # the page was closed on a launcher: it throws him now
+			get_tree().create_timer(0.4).timeout.connect(func():
+				if is_instance_valid(self) and not _busy:
+					_launch())
+		elif int(run.get("lost", 0)) > int(run.get("lost_seen", 0)):   # back from a LOST fight: a life is gone, he is where he was
+			d = Progress.read()
+			var rl := Runs.active(d)
+			if not rl.is_empty():
+				rl["lost_seen"] = int(rl.get("lost", 0))
+				d["run"] = rl
+				Progress.write(d)
+				run = rl
+			get_tree().create_timer(0.35).timeout.connect(func():
+				if is_instance_valid(self):
+					var left := Runs.lives_left(run)
+					_say_text(null, "Life lost", Color(1.0, 0.82, 0.36), "%d left. You are back where you were." % left if left != 1 else "Your last one. You are back where you were."))
 
 func _scroll_for(y: float) -> int:
 	return int(clampf(y - _scroll.size.y * 0.66, 0.0, maxf(_map_h() - _scroll.size.y, 0.0)))
@@ -515,16 +558,17 @@ func _ppos(r: int, i: int) -> Vector2:
 		var hsh: int = absi(hash(int(run.get("seed", 1)) * 31 + r * 131 + i * 17))
 		jx = float(hsh % 23) - 11.0
 		jy = float((hsh / 23) % 19) - 9.0
-		if _laned:   # three lanes: three straight columns, the platforms barely out of line
-			jx *= 0.3
-			jy *= 0.55
+	if _boarded:   # the board: the stops stand where the rules say (Runs.stop_x), barely out of line
+		fx = Runs.stop_x(n, i)
+		jx *= 0.25
+		jy *= 0.55
 	return Vector2(w * fx + jx, _map_h() - MAP_BOT - r * ROW_H + jy)
 
-# stepping stone k of the gap after row r: half a row up, half a lane to the left of column k
+# stepping stone k of the gap after row r: half a row up, in slot k across the map (Runs.SLOT_X)
 func _spos(r: int, k: int) -> Vector2:
 	var w := maxf(_map.size.x if _map != null else size.x, 320.0)
 	var hsh: int = absi(hash(int(run.get("seed", 1)) * 57 + r * 211 + k * 29))
-	return Vector2(w * (0.5 + (k - 1.5) * 0.3) + float(hsh % 7) - 3.0, _map_h() - MAP_BOT - (r + 0.5) * ROW_H + float((hsh / 7) % 9) - 4.0)
+	return Vector2(w * float(Runs.SLOT_X[clampi(k, 0, Runs.SLOTS - 1)]) + float(hsh % 5) - 2.0, _map_h() - MAP_BOT - (r + 0.5) * ROW_H + float((hsh / 7) % 9) - 4.0)
 
 func _prad(r: int) -> float:
 	return R_START if r == 0 else (R_BOSS if r >= Runs.STEPS else R_PLAT)
@@ -629,30 +673,22 @@ func _draw_map() -> void:
 # safe = the healing green), with the lane's emblem small at its foot. The standard lane has none.
 const LANE_COL := {"d": Color(0.78, 0.45, 1.0), "s": Color(0.44, 0.94, 0.72)}
 const LANE_ICON := {"d": "k_elite", "s": "k_rest"}
-var _laned := false            # this run's map has lanes (a run from before them has not)
+# (the boards have any shape now, so no straight bands: a soft stain of light under every platform of
+# the riskier way (violet) and of the safer way (green); where they stand together the stains run
+# into one region. The middle has none.)
 func _draw_lanes() -> void:
-	if not _laned:
+	if not Runs.has_ways(run):
 		return
-	for ln in ["d", "s"]:
-		var c := Runs.lane_col(run, ln)
-		if c < 0:
-			continue
-		var col: Color = LANE_COL[ln]
-		var x := _map.size.x * ((0.2 + 0.3 * c) if _boarded else (0.17 + 0.33 * c))
-		var y_top := _ppos(Runs.STEPS - 1, c).y - 46.0
-		var y_bot := _ppos(1, c).y + 50.0
-		var hw := 43.0
-		var top_col := Color(1.0, 0.4, 0.45) if ln == "d" else col
-		var pts := PackedVector2Array([Vector2(x - hw, y_top), Vector2(x + hw, y_top), Vector2(x + hw, y_bot), Vector2(x - hw, y_bot)])
-		_map.draw_polygon(pts, PackedColorArray([Color(top_col, 0.0), Color(top_col, 0.0), Color(col, 0.13), Color(col, 0.13)]))
-		for sx in [-hw, hw]:   # its two edges, thin, fading upward
-			_map.draw_polyline_colors(PackedVector2Array([Vector2(x + sx, y_top), Vector2(x + sx, y_bot)]), PackedColorArray([Color(top_col, 0.05), Color(col, 0.34)]), 1.0, true)
-		_map.draw_line(Vector2(x - hw, y_bot), Vector2(x + hw, y_bot), Color(col, 0.34), 1.0, true)
-		var ic: Texture2D = _tex.get(LANE_ICON[ln])
-		if ic != null:
-			_map.draw_circle(Vector2(x, y_bot), 13.0, Color(0.03, 0.05, 0.1, 0.95))
-			_map.draw_arc(Vector2(x, y_bot), 13.0, 0.0, TAU, 32, Color(col, 0.6), 1.2, true)
-			_map.draw_texture_rect(ic, Rect2(x - 10.0, y_bot - 10.0, 20.0, 20.0), false, Color(1, 1, 1, 0.95))
+	var m := Runs.rows(run)
+	var step := int(run.get("step", 0))
+	for r in range(1, Runs.STEPS):
+		for i in m[r].size():
+			var way := String(m[r][i].get("l", ""))
+			if LANE_COL.has(way):
+				var p := _ppos(r, i)
+				var a := 0.05 if r <= step else 0.13
+				Backdrop.soft_glow(_map, p + Vector2(0, 6.0), 92.0, Color(LANE_COL[way], a))
+				Backdrop.soft_glow(_map, p + Vector2(0, 6.0), 56.0, Color(LANE_COL[way], a * 0.8))
 
 # ------------------------------------------------------------------ THE BOARD (Runs.board, 2026-11-27)
 # No lines between platforms: the route is an AREA. Between two rows of stops lie small empty STEPPING
@@ -664,6 +700,7 @@ const STONE_UP := 12.0
 const HOP_T := 0.35
 var _boarded := false          # this run has a board (a run from before it flies along dotted lanes)
 var _pips: Button
+var _lives: Button
 
 func _draw_board(step: int, can: Array) -> void:
 	var m := Runs.rows(run)
@@ -672,6 +709,8 @@ func _draw_board(step: int, can: Array) -> void:
 	# where he has been: a faint cyan trail, stop to stones to stop
 	var pts := PackedVector2Array()
 	for r in range(mini(step + 1, path.size())):
+		if int(path[r]) < 0:   # a row he was thrown over
+			continue
 		pts.append(_ppos(r, int(path[r])))
 		var here: Array = walked[r] if r < walked.size() and walked[r] is Array else []
 		if r == step:
@@ -695,17 +734,20 @@ func _draw_board(step: int, can: Array) -> void:
 			if int(g.s[k]) == 0:
 				continue
 			var sp := _spos(r, k)
-			for c in [k - 1, k]:
-				if c < 0 or c >= Runs.LANES:
-					continue
-				if (m[r].size() > 1 or c == 1) and not Runs._has(g.i[k], c):
-					_draw_debris(sp.lerp(_ppos(r, 0 if m[r].size() == 1 else c), 0.5), r * 97 + k * 13 + c, al)
-				if (m[r + 1].size() > 1 or c == 1) and not Runs._has(g.o[k], c):
-					_draw_debris(sp.lerp(_ppos(r + 1, 0 if m[r + 1].size() == 1 else c), 0.5), r * 89 + k * 17 + c + 40, al)
-			if k < Runs.SLOTS - 1 and int(g.s[k + 1]) == 1 and int(g.x[k]) == 0:
+			var is_slip: bool = int(g.get("slip", {}).get("k", -1)) == k
+			for c in m[r].size():
+				if Runs.touches(m[r].size(), c, k) and not Runs._has(g.i[k], c):
+					_draw_debris(sp.lerp(_ppos(r, c), 0.5), r * 97 + k * 13 + c, al)
+			for c in m[r + 1].size():
+				if not is_slip and Runs.touches(m[r + 1].size(), c, k) and not Runs._has(g.o[k], c):
+					_draw_debris(sp.lerp(_ppos(r + 1, c), 0.5), r * 89 + k * 17 + c + 40, al)
+			if not is_slip and k < Runs.SLOTS - 1 and int(g.s[k + 1]) == 1 and int(g.x[k]) == 0 and int(g.get("slip", {}).get("k", -1)) != k + 1:
 				_draw_debris(sp.lerp(_spos(r, k + 1), 0.5), r * 83 + k * 19 + 80, al)
 		for k in Runs.SLOTS:
 			if int(g.s[k]) == 0:
+				continue
+			if int(g.get("slip", {}).get("k", -1)) == k:
+				_draw_slip(r, k, int(g.slip.to), "gone" if r < step else ("open" if r == step and can.has(k) else "far"))
 				continue
 			var state := "far"
 			if r < step:
@@ -762,6 +804,58 @@ func _draw_debris(p: Vector2, sd: int, al: float) -> void:
 		_map.draw_polyline(poly, Color(0.86, 0.66, 0.56, 0.8 * al), 1.3, true)
 		_map.draw_line(poly[0], poly[2], Color(0.05, 0.04, 0.05, 0.55 * al), 1.2, true)
 
+# A SLIPSTREAM LAUNCHER (Runs.slip_of): not a stone to stand on but a ring of gold light with an arrow
+# pointing ahead, and the one drawn path left on the board: a faint arc to the platform it throws him
+# to, two rows on, with a spark running along it. A stand-in until Luna paints the launcher.
+const SLIP_COL := Color(1.0, 0.84, 0.4)
+func _slip_arc(r: int, k: int, to: int, u: float) -> Vector2:
+	var a := _spos(r, k)
+	var b := _ppos(r + 2, to) + Vector2(0, -HERO_UP)
+	var side := -1.0 if a.x > _map.size.x * 0.5 else 1.0
+	var mid := (a + b) * 0.5 + Vector2(side * -46.0, -10.0)   # it bows outward, round the row it skips
+	return a.lerp(mid, u).lerp(mid.lerp(b, u), u)
+
+func _draw_slip(r: int, k: int, to: int, state: String) -> void:
+	var p := _spos(r, k)
+	var al := 0.25 if state == "gone" else 1.0
+	var breathe := 0.5 + 0.5 * sin(_t * 3.4)
+	var n := 22
+	for q in n:   # the arc: dashes of light, brighter toward the landing
+		var u0 := float(q) / n
+		if q % 2 == 0:
+			_map.draw_line(_slip_arc(r, k, to, u0), _slip_arc(r, k, to, u0 + 0.6 / n), Color(SLIP_COL, (0.16 + 0.3 * u0) * al), 1.6, true)
+	if state != "gone":
+		var su := fmod(_t * 0.55 + r * 0.37, 1.0)
+		_map.draw_circle(_slip_arc(r, k, to, su), 2.6, Color(1.0, 0.95, 0.75, 0.9 * sin(su * PI)))
+	if state == "open":
+		Backdrop.soft_glow(_map, p, STONE_R * 2.8, Color(SLIP_COL, 0.18 + 0.14 * breathe))
+		_map.draw_arc(p, STONE_R + 7.0 + 2.0 * breathe, 0.0, TAU, 36, Color(1, 1, 1, 0.75 - 0.4 * breathe), 1.6, true)
+	else:
+		Backdrop.soft_glow(_map, p, STONE_R * 2.0, Color(SLIP_COL, 0.1 * al))
+	_map.draw_set_transform(p, 0.0, Vector2(1.0, 0.6))
+	_map.draw_circle(Vector2.ZERO, STONE_R + 1.0, Color(0.05, 0.05, 0.09, 0.85 * al))
+	_map.draw_arc(Vector2.ZERO, STONE_R + 1.0, 0.0, TAU, 40, Color(SLIP_COL, 0.95 * al), 2.2, true)
+	_map.draw_arc(Vector2.ZERO, STONE_R - 4.5, _t * 1.4, _t * 1.4 + PI * 1.3, 24, Color(1.0, 0.95, 0.8, 0.7 * al), 1.4, true)
+	_map.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	for q in 2:   # two chevrons of light rising out of it: "this throws you ahead"
+		var rise := fmod(_t * 0.9 + q * 0.5, 1.0)
+		var cy := p.y - 3.0 - rise * 15.0
+		var ca := (1.0 - rise) * al
+		_map.draw_polyline(PackedVector2Array([Vector2(p.x - 7.0, cy + 5.0), Vector2(p.x, cy - 2.0), Vector2(p.x + 7.0, cy + 5.0)]), Color(1.0, 0.92, 0.6, ca), 2.2, true)
+
+# THE LIVES: three small gold wings (a pilot's wings: not a heart, not the health bar's colour), hollow when spent
+func _draw_lives() -> void:
+	var left := Runs.lives_left(run)
+	for n in Runs.LIVES:
+		var c := Vector2(10.0 + n * 17.0, 16.0)
+		var col := Color(1.0, 0.82, 0.36) if n < left else Color(1, 1, 1, 0.28)
+		var wing := PackedVector2Array([c + Vector2(-7.0, -3.5), c + Vector2(0.0, 1.5), c + Vector2(7.0, -3.5), c + Vector2(4.0, 2.0), c + Vector2(0.0, 5.5), c + Vector2(-4.0, 2.0)])
+		if n < left:
+			_lives.draw_colored_polygon(wing, col)
+		else:
+			wing.append(wing[0])
+			_lives.draw_polyline(wing, col, 1.2, true)
+
 func _draw_pips() -> void:
 	var left := Runs.retreats_left(run)
 	var on := Runs.can_retreat(run)
@@ -795,7 +889,47 @@ func _hop(k: int, is_retreat: bool = false) -> void:
 		_hero_pos = to
 		_squash()
 		_write_hop(k, is_retreat)
-		_busy = false)
+		_busy = false
+		if Runs.slip_to(run) >= 0:   # a launcher: it throws him at once
+			_launch())
+
+# the slipstream throws him along its arc onto its landing platform, two rows on; that stop then opens
+func _launch() -> void:
+	var to_i := Runs.slip_to(run)
+	if to_i < 0:
+		return
+	_busy = true
+	_flying = true
+	var r := int(run.get("step", 0))
+	var k := Runs.on_stone(run)
+	var land := _ppos(r + 2, to_i) + Vector2(0, -HERO_UP)
+	Sfx.play("upgrade")
+	var tw := create_tween().set_parallel(true)
+	tw.tween_method(func(u: float):
+		var e := u * u * (3.0 - 2.0 * u)
+		_hero_pos = _slip_arc(r, k, to_i, e)
+		_trail.append([_hero_pos + Vector2(0, HERO_R * 0.6), _t]), 0.0, 1.0, 0.75)
+	tw.tween_property(_scroll, "scroll_vertical", _scroll_for(land.y), 0.85).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	tw.chain().tween_callback(func():
+		_flying = false
+		_hero_pos = land
+		_ping_at = land + Vector2(0, HERO_UP)
+		_ping_t = _t
+		_squash()
+		d = Progress.read()
+		var rr := Runs.active(d)
+		var kind := ""
+		if not rr.is_empty() and not Runs.over(rr):
+			kind = Runs.go_slip(rr)
+			if kind != "":
+				d["run"] = rr
+				if Runs.is_fight(kind):
+					d["selected_mode"] = "run"
+				Progress.write(d)
+				run = rr
+		get_tree().create_timer(0.26).timeout.connect(func():
+			if is_instance_valid(self):
+				_open_stop(kind)))
 
 func _write_hop(k: int, is_retreat: bool) -> bool:
 	d = Progress.read()

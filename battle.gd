@@ -536,7 +536,7 @@ func _start_stage() -> void:
 	if boss_rush:
 		waves = BossRush.waves(_read_save())
 	if run_mode:
-		waves = Runs.trim_waves(waves, _run_kind())
+		waves = Runs.trim_waves(waves, _run_kind(), _run)   # (the run picks which slice of the stage: Runs.vary)
 	if horde:
 		waves = [_horde_wave(0)]
 	wave_index = 0
@@ -4106,7 +4106,7 @@ func _show_end(won: bool) -> void:
 	if event_run:
 		title = "EVENT CLEARED" if won else "EVENT LOST"
 	if run_mode:
-		title = ("EXPEDITION WON" if bool(_run.get("won", false)) else "STOP CLEARED") if won else "EXPEDITION OVER"
+		title = ("EXPEDITION WON" if bool(_run.get("won", false)) else "STOP CLEARED") if won else ("EXPEDITION OVER" if Runs.over(_run) else "LIFE LOST")   # (a lost fight costs a life; the run ends with the last one)
 	if promo >= 0:   # a promotion trial (Promotion)
 		title = "PROMOTED!" if _promoted else ("TRIAL CLEARED" if won else "TRIAL FAILED")
 	var t := UIKit.label(title, 24, UIKit.GOLD if won else Color(1.0, 0.4, 0.45), HORIZONTAL_ALIGNMENT_CENTER)
@@ -4278,7 +4278,7 @@ func _show_end(won: bool) -> void:
 				stay.queue_free())
 			v.add_child(stay)
 	if run_mode:   # an Expedition fight ends on the map, never on Next stage / Play again
-		var cont := UIKit.gold_button("Continue" if won and not Runs.over(_run) else "See the run", 17)
+		var cont := UIKit.gold_button("Continue" if not Runs.over(_run) else "See the run", 17)
 		cont.custom_minimum_size = Vector2(0, 50)
 		cont.pressed.connect(func(): UIKit.go(self, "res://run_map.tscn"))
 		v.add_child(cont)
