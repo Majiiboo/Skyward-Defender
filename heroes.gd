@@ -60,6 +60,13 @@ const PASSIVES := {
 	"hollow": {"stat": "pierce",      "base": 5.0,  "text": "Every %s bolt pierces"},
 	"nyx":    {"stat": "crit_rate",   "base": 0.05, "text": "Crit rate +%d%%"},
 	"ember":  {"stat": "hp_mult",     "base": 0.20, "text": "Max HP +%d%%"},
+	# THE SECOND SIX (2026-11-27): one more hero per element, each with his own way of fighting
+	"orbit":   {"stat": "far_sight", "base": 0.20, "text": "+%d%% damage to bugs in the top half of the sky"},
+	"gizmo":   {"stat": "coins",     "base": 0.15, "text": "Coins +%d%%, pickups fly in from further"},
+	"tundra":  {"stat": "def",       "base": 0.15, "text": "Damage taken -%d%%"},
+	"inkwell": {"stat": "arms",      "base": 0.25, "text": "Every 4th volley: two side shots at %d%%"},
+	"mirage":  {"stat": "dodge",     "base": 0.12, "text": "%d%% of enemy hits miss"},
+	"blaze":   {"stat": "pride",     "base": 0.03, "text": "+%d%% damage per 10 kills in a streak (5 steps)"},
 }
 const ORDINAL := {2: "2nd", 3: "3rd", 4: "4th", 5: "5th"}
 # HERO ABILITIES (2026-11-10): one big move each on a cooldown (battle _use_ability, the button
@@ -71,6 +78,12 @@ const ABILITIES := {
 	"hollow": {"name": "Phase Storm", "text": "5 seconds of bolts that pass through everything"},
 	"nyx":    {"name": "Execute",     "text": "Weak bugs die, the rest are marked: every hit crits"},
 	"ember":  {"name": "Firestorm",   "text": "Sets every bug on fire"},
+	"orbit":   {"name": "Night Watch",  "text": "6 seconds in which every shot is a piercing critical ray"},
+	"gizmo":   {"name": "Junk Storm",   "text": "Scrap rains over the whole sky for 4 seconds"},
+	"tundra":  {"name": "Avalanche",    "text": "A wall of snow sweeps up the sky and shoves the bugs back"},
+	"inkwell": {"name": "Ink Cloud",    "text": "4 seconds in which bugs cannot shoot and are slowed"},
+	"mirage":  {"name": "Mirror Image", "text": "Two phantom copies fly beside him and fire for 6 seconds"},
+	"blaze":   {"name": "Roar",         "text": "A shockwave shoves the bugs back, stuns them and sets them alight"},
 }
 const ABILITY_CD := 40.0
 
@@ -133,8 +146,81 @@ const ROSTER := {
 		"weapon": "solar_weapon", "passive": "Max HP +20%", "look": "ember",
 		"cost": {"coins": 40000, "alloy": 40, "cell": 20, "core": 6, "ess_solar": 6}, "crystals": 650, "stage": 30, "premium": true, "build": {"scale": 1.15, "speed": 0.85, "tough": 1.3},   # premium (Gates): crystals only
 		"blurb": "Breathes fire instead of carrying a jetpack. Cheaper."},
+	# THE SECOND SIX (2026-11-27): one more per element, so every element has two heroes who fight
+	# differently. "color" = his OWN colour (shots, the tint on his stand-in figure); "role" = one word.
+	# No art yet: each borrows the figure of the first hero of his element (ART_OF) until Luna paints him.
+	"orbit":  {"name": "Orbit", "title": "Owl, long-range scout", "element": "ion", "grade": 1, "role": "Sniper",
+		"weapon": "ion_weapon", "passive": "Far Sight", "look": "orbit", "color": Color(1.0, 0.9, 0.5),
+		"cost": {"coins": 3000, "alloy": 14}, "crystals": 70, "build": {"scale": 0.95, "speed": 1.0, "tough": 0.85},
+		"blurb": "Sees the whole sky at once and picks the one bug that matters."},
+	"gizmo":  {"name": "Gizmo", "title": "Raccoon tinkerer", "element": "scavenger", "grade": 1, "role": "Collector",
+		"weapon": "scavenger_weapon", "passive": "Sticky Fingers", "look": "gizmo", "color": Color(1.0, 0.62, 0.28),
+		"cost": {"coins": 4500, "alloy": 18}, "crystals": 90, "build": {"scale": 0.9, "speed": 1.15, "tough": 0.9},
+		"blurb": "Throws whatever is in the pack. Picks it all up again afterwards."},
+	"tundra": {"name": "Tundra", "title": "Polar bear in heavy plate", "element": "frost", "grade": 2, "role": "Tank",
+		"weapon": "frost_weapon", "passive": "Thick Hide", "look": "tundra", "color": Color(0.6, 0.76, 1.0),
+		"cost": {"coins": 10000, "alloy": 24, "cell": 8}, "crystals": 190, "build": {"scale": 1.25, "speed": 0.8, "tough": 1.45},
+		"blurb": "Slow to get anywhere. Slower to move once he is there."},
+	"inkwell": {"name": "Inkwell", "title": "Octopus in a glass-domed walker", "element": "void", "grade": 3, "role": "Controller",
+		"weapon": "void_weapon", "passive": "Eight Arms", "look": "inkwell", "color": Color(0.25, 0.88, 0.8),
+		"cost": {"coins": 20000, "cell": 14, "core": 2, "ess_void": 3}, "crystals": 340, "build": {"scale": 0.95, "speed": 1.0, "tough": 0.95},
+		"blurb": "Eight arms, one suit, and ink on everything."},
+	"mirage": {"name": "Mirage", "title": "Fox in a cloak-suit", "element": "nightmare", "grade": 4, "role": "Trickster",
+		"weapon": "nightmare_weapon", "passive": "Decoy", "look": "mirage", "color": Color(0.5, 0.8, 1.0),
+		"cost": {"coins": 42000, "cell": 20, "core": 6, "ess_nightmare": 6}, "crystals": 680, "stage": 25, "build": {"scale": 0.9, "speed": 1.25, "tough": 0.8},
+		"blurb": "The one you are aiming at is never the real one."},
+	"blaze":  {"name": "Blaze", "title": "Lion in gold-and-red armour", "element": "solar", "grade": 4, "role": "Brawler",
+		"weapon": "solar_weapon", "passive": "Pride", "look": "blaze", "color": Color(1.0, 0.78, 0.25), "tint": Color(1.4, 1.2, 0.62),   # (his stand-in is an orange dragon: gold alone left it looking the same)
+		"cost": {"coins": 42000, "alloy": 40, "cell": 20, "core": 6, "ess_solar": 6}, "crystals": 680, "stage": 35, "build": {"scale": 1.15, "speed": 0.95, "tough": 1.2},
+		"blurb": "Fights from close up, and louder with every bug that falls."},
 }
-const ORDER := ["rook", "sparks", "frost", "hollow", "nyx", "ember"]
+const ORDER := ["rook", "sparks", "frost", "hollow", "nyx", "ember", "orbit", "gizmo", "tundra", "inkwell", "mirage", "blaze"]
+const SECOND := ["orbit", "gizmo", "tundra", "inkwell", "mirage", "blaze"]
+
+# STAND-IN ART (2026-11-27): until Luna paints a new hero he borrows the pictures of the first hero of
+# his element, tinted in his own colour. art_id() is the one place every picture lookup goes through:
+# the day res://heroes/<id>/ holds his own frames (turn_1.png), portrait or fight pieces, they are used
+# by name and the tint and the ART COMING chip go away, with no code change.
+const ART_OF := {"orbit": "rook", "gizmo": "sparks", "tundra": "frost", "inkwell": "hollow", "mirage": "nyx", "blaze": "ember"}
+static var _own_art := {}
+
+static func has_own_art(id: String) -> bool:
+	if not ART_OF.has(id):
+		return true
+	if not _own_art.has(id):
+		_own_art[id] = ResourceLoader.exists("res://heroes/%s/turn_1.png" % id) or ResourceLoader.exists("res://heroes/%s/portrait.png" % id) or ResourceLoader.exists("res://heroes/%s/fight/body.png" % id)
+	return bool(_own_art[id])
+
+# whose pictures to load for this hero (his own once they exist)
+static func art_id(id: String) -> String:
+	return id if has_own_art(id) else String(ART_OF[id])
+
+static func stand_in(id: String) -> bool:
+	return not has_own_art(id)
+
+# a hero's OWN colour (the second six), else his element's
+static func hero_color(id: String) -> Color:
+	if ROSTER.has(id) and ROSTER[id].has("color"):
+		return ROSTER[id].color
+	return element_color(element_of(id))
+
+# what a borrowed figure is multiplied by, so it reads as another hero (white = his own art)
+static func tint(id: String) -> Color:
+	if not stand_in(id):
+		return Color.WHITE
+	if ROSTER[id].has("tint"):   # a stand-in whose borrowed figure is already close to his colour gets its own tint
+		return ROSTER[id].tint
+	var c := hero_color(id)
+	return Color(0.25 + 0.95 * c.r, 0.25 + 0.95 * c.g, 0.25 + 0.95 * c.b)
+
+# a picture path under res://heroes/<id>/, borrowed when he has no art of his own
+static func art_path(id: String, rel: String) -> String:
+	return "res://heroes/%s/%s" % [art_id(id), rel]
+
+# the key his SHOTS, weapon steps and signature are looked up under: his own id when he has his own
+# firing style (the second six), else his element (the first six share theirs with nobody anyway)
+static func style_of(id: String) -> String:
+	return id if SECOND.has(id) else element_of(id)
 const DEFAULT := "rook"
 
 const MAX_LEVEL := 100   # 10 a star: 50 at five gold stars, 100 at red 5 (Gates, DESIGN-stars.md)
@@ -451,7 +537,13 @@ static func family_text(stage: int) -> String:
 
 # the hero whose element is this planet's weakness (shards drop for him there)
 static func hero_for_planet(stage: int) -> String:
+	return hero_for_planet_of(stage, "")
+
+# the same, but when the hero ON DUTY is of that element the shards are HIS (two heroes share an element now)
+static func hero_for_planet_of(stage: int, duty: String) -> String:
 	var weak: String = family(stage).weak
+	if duty != "" and ROSTER.has(duty) and String(ROSTER[duty].element) == weak:
+		return duty
 	for id in ORDER:
 		if String(ROSTER[id].element) == weak:
 			return id
@@ -556,6 +648,15 @@ static func _apply_passive(st: Dictionary, id: String, star: int, share: float) 
 			st.pierce_every = ev if int(st.pierce_every) == 0 else mini(int(st.pierce_every), ev)
 		"nyx": st.crit_rate += 0.05 * pm
 		"ember": st.hp_mult += 0.2 * pm
+		# the second six: the battle reads these keys (far_sight, arms, dodge, pride)
+		"orbit": st["far_sight"] = float(st.get("far_sight", 0.0)) + 0.2 * pm
+		"gizmo":
+			st.coins += 0.15 * pm
+			st.magnet += 45.0 * pm
+		"tundra": st.def += 0.15 * pm   # on top of what his levels give (the battle caps the sum)
+		"inkwell": st["arms"] = float(st.get("arms", 0.0)) + 0.25 * pm
+		"mirage": st["dodge"] = float(st.get("dodge", 0.0)) + 0.12 * pm
+		"blaze": st["pride"] = float(st.get("pride", 0.0)) + 0.03 * pm
 
 # THE WINGMATE IS SWITCHED OFF (Rudy 2026-11-25: "I don't want to put that in now ... save it as a thing
 # that maybe later we can implement"). Everything about it is kept: the save key hero.wing, the half-strength
@@ -620,6 +721,24 @@ const ABILITY_UPS := {
 	"ember":  [{"name": "Slow Burn",     "text": "Firestorm burns for 6 seconds"},
 			   {"name": "Scorched Sky",  "text": "Firestorm leaves five patches of burning ground"},
 			   {"name": "Backdraft",     "text": "Firestorm opens with a blast that hits every bug"}],
+	"orbit":  [{"name": "Long Watch",    "text": "Night Watch lasts 8 seconds"},
+			   {"name": "Keen Talons",   "text": "Night Watch rays hit 30% harder"},
+			   {"name": "Moonlit",       "text": "Bugs a ray passes through are marked: every hit on them crits"}],
+	"gizmo":  [{"name": "Long Storm",    "text": "Junk Storm lasts 6 seconds"},
+			   {"name": "Heavy Scrap",   "text": "Falling scrap hits 30% harder"},
+			   {"name": "Loose Change",  "text": "Every bug the scrap hits drops a coin"}],
+	"tundra": [{"name": "Big Slide",     "text": "Avalanche shoves the bugs half again as far"},
+			   {"name": "Packed Snow",   "text": "Avalanche hits twice as hard"},
+			   {"name": "Snowed In",     "text": "Bugs it hit stay slowed for 4 seconds"}],
+	"inkwell": [{"name": "Thick Cloud",  "text": "Ink Cloud lasts 6 seconds"},
+			   {"name": "Tar",           "text": "Bugs in the cloud are slowed far more"},
+			   {"name": "Blind Spot",    "text": "Bugs in the cloud take 20% more damage"}],
+	"mirage": [{"name": "Long Mirage",   "text": "Mirror Image lasts 8 seconds"},
+			   {"name": "Sharp Copies",  "text": "Shots hit 30% harder while the phantoms fly"},
+			   {"name": "Third Tail",    "text": "A third phantom joins them"}],
+	"blaze":  [{"name": "Stagger",       "text": "Roar stuns for 2.5 seconds"},
+			   {"name": "Searing Roar",  "text": "The fire Roar sets burns twice as hard"},
+			   {"name": "Thunderclap",   "text": "Roar also hits every bug hard"}],
 }
 
 static func ability_ups(h: Dictionary, id: String) -> int:

@@ -87,6 +87,43 @@ const CAPSTONE := {
 		"main": {"name": "Scorch", "text": "Burning bugs take 25% more damage", "fx": {"burn_dmg": 0.25}},
 		"heavy": {"name": "Lava pool", "text": "The blast leaves a pool of fire that burns bugs for 3 seconds", "fx": {"patch": 3.0, "patch_burn": 1}},
 	},
+	# THE SECOND SIX (2026-11-27): keyed by the HERO (Heroes.style_of), each his own
+	"orbit": {
+		"sidearm": {"name": "Dead eye", "text": "Critical hits land 35% harder", "fx": {"crit_dmg": 0.35}},
+		"twin": {"name": "Sharp pair", "text": "Every pair flies on through a bug", "fx": {"trick_all": 1}},
+		"main": {"name": "Unblinking", "text": "The ray's focus builds half again as high", "fx": {"focus_add": 5}},
+		"heavy": {"name": "Moonlight", "text": "The disc leaves a field of light that slows bugs for 3 seconds", "fx": {"patch": 3.0}},
+	},
+	"gizmo": {
+		"sidearm": {"name": "Jackpot", "text": "Every charged nut knocks a coin out of its bug", "fx": {"charge_coin": 1}},
+		"twin": {"name": "Pinball", "text": "Bolts bounce on once more", "fx": {"rico_add": 1}},
+		"main": {"name": "Magnetised", "text": "Coins fall twice as often and rivets hit 10% harder", "fx": {"coin_x": 1.0, "atk": 0.1}},
+		"heavy": {"name": "Scrapyard", "text": "The gear bursts into four more pieces of shrapnel", "fx": {"shrap_add": 4}},
+	},
+	"tundra": {
+		"sidearm": {"name": "Deep pin", "text": "A charged icicle freezes its bug twice as long", "fx": {"pin_add": 0.7}},
+		"twin": {"name": "Snowed under", "text": "Every burst slows the bugs around it", "fx": {"trick_all": 1}},
+		"main": {"name": "Long winter", "text": "The blizzard reaches 30% further", "fx": {"range_x": 1.3}},
+		"heavy": {"name": "Glacier", "text": "The boulder shatters into four more icicles", "fx": {"ring_add": 4}},
+	},
+	"inkwell": {
+		"sidearm": {"name": "Splatter", "text": "A bug killed by a charged blob bursts into droplets", "fx": {"shatter": 6}},
+		"twin": {"name": "Slick", "text": "Puddles last twice as long", "fx": {"puddle_add": 2.5}},
+		"main": {"name": "Tar", "text": "Coated bugs take another 10% more damage", "fx": {"coat_add": 0.1}},
+		"heavy": {"name": "Deep pool", "text": "The pool stays 3 seconds longer", "fx": {"pool_add": 3.0}},
+	},
+	"mirage": {
+		"sidearm": {"name": "Split tail", "text": "A charged wisp splits into two seekers when it lands", "fx": {"charged_wisps": 2}},
+		"twin": {"name": "Twin flames", "text": "Every pair sets its bug burning in ghost-flame", "fx": {"trick_all": 1}},
+		"main": {"name": "Soul fire", "text": "Ghost-flame burns half again as hard", "fx": {"ghost_add": 0.5}},
+		"heavy": {"name": "Five tails", "text": "The great wisp splits into two more seekers", "fx": {"wisp_add": 2}},
+	},
+	"blaze": {
+		"sidearm": {"name": "Rend", "text": "A swipe cuts through one more bug", "fx": {"claw_add": 1}},
+		"twin": {"name": "Maul", "text": "Every pair shoves its bug back", "fx": {"trick_all": 1}},
+		"main": {"name": "Furnace", "text": "The haze hits harder still up close", "fx": {"haze_add": 0.4}},
+		"heavy": {"name": "High noon", "text": "The sun scorches a path a third wider", "fx": {"sun_r_add": 0.33}},
+	},
 }
 const PEAK := {"name": "Peak", "text": "Attack +12%", "fx": {"atk": 0.12}}   # an element with no capstone yet
 
@@ -113,6 +150,74 @@ const FORMS_BY_ELEMENT := {
 		"main": [
 			{"name": "Hotter flame", "text": "Burns twice as hard", "mods": {"burn_x": 2.0}},
 			{"name": "Flashover", "text": "The fire now and then leaps to a bug nearby", "mods": {"burn_x": 2.0, "leap_every": 12}}],
+	},
+	# THE SECOND SIX (2026-11-27), keyed by the hero: twins, rifle and launcher each change HIS way
+	# (the pistol's two shapes are the shared ones: a quicker charge, then a charged shot that flies on)
+	"orbit": {
+		"twin": [
+			{"name": "Long quills", "text": "Feathers fly faster and hit 10% harder", "mods": {"speed": 860.0, "damage": 0.57}},
+			{"name": "Third feather", "text": "Every other volley throws a third feather", "mods": {"speed": 860.0, "damage": 0.57, "extra_every": 2}}],
+		"main": [
+			{"name": "Steady hand", "text": "Focus builds half again as high", "mods": {"focus_max": 15}},
+			{"name": "Through and through", "text": "The ray passes through two bugs", "mods": {"focus_max": 15, "pierce1": 2}}],
+		"heavy": [
+			{"name": "Wide moon", "text": "The blast reaches a third further", "mods": {"splash": 82.0}},
+			{"name": "Twin moons", "text": "A second, smaller disc drops on another bug", "mods": {"splash": 82.0, "moon2": true}}],
+	},
+	"gizmo": {
+		"twin": [
+			{"name": "Rubber bolts", "text": "A bounce keeps 80% of the hit", "mods": {"rico_keep": 0.8}},
+			{"name": "Double bounce", "text": "Bolts bounce twice", "mods": {"rico_keep": 0.8, "rico": 2}}],
+		"main": [
+			{"name": "Loose change", "text": "Coins fall half again as often", "mods": {"coin_every": 11}},
+			{"name": "Hot rivets", "text": "Every 8th rivet bursts", "mods": {"coin_every": 11, "rivet_burst": 8}}],
+		"heavy": [
+			{"name": "Big gear", "text": "Rolls through two bugs before it bursts", "mods": {"gear": 2}},
+			{"name": "Saw teeth", "text": "What it rolls through takes half again the hit", "mods": {"gear": 2, "gear_dmg": 1.5}}],
+	},
+	"tundra": {
+		"twin": [
+			{"name": "Packed lumps", "text": "The burst reaches further", "mods": {"splash": 42.0}},
+			{"name": "Third lump", "text": "Every other volley throws a third lump", "mods": {"splash": 42.0, "extra_every": 2}}],
+		"main": [
+			{"name": "Bitter wind", "text": "Slows harder still", "mods": {"frost_slow": 0.5}},
+			{"name": "Hard freeze", "text": "The blizzard now and then freezes a bug solid", "mods": {"frost_slow": 0.5, "freeze_every": 20}}],
+		"heavy": [
+			{"name": "More icicles", "text": "A ring of twelve", "mods": {"ring": 12}},
+			{"name": "Long icicles", "text": "The icicles fly on through a bug", "mods": {"ring": 12, "ring_pierce": true}}],
+	},
+	"inkwell": {
+		"twin": [
+			{"name": "Wide puddles", "text": "Puddles are half again as wide", "mods": {"puddle_r": 58.0}},
+			{"name": "Third blob", "text": "Every other volley throws a third blob", "mods": {"puddle_r": 58.0, "extra_every": 2}}],
+		"main": [
+			{"name": "Thick ink", "text": "Coated bugs are slowed 40%", "mods": {"coat_slow": 0.4}},
+			{"name": "Blinding", "text": "A coated bug cannot shoot", "mods": {"coat_slow": 0.4, "coat_blind": true}}],
+		"heavy": [
+			{"name": "Wide pool", "text": "The pool is a third wider", "mods": {"pool_r": 1.35}},
+			{"name": "Acid ink", "text": "Bugs standing in the pool are hurt", "mods": {"pool_r": 1.35, "pool_hurt": true}}],
+	},
+	"mirage": {
+		"twin": [
+			{"name": "Sharp turn", "text": "Wisps home in harder", "mods": {"seek": 3.4}},
+			{"name": "Third wisp", "text": "Every other volley throws a third wisp", "mods": {"seek": 3.4, "extra_every": 2}}],
+		"main": [
+			{"name": "Lingering flame", "text": "Ghost-flame burns twice as long", "mods": {"ghost_t": 2.0}},
+			{"name": "Will-o'-the-wisp", "text": "A bug that dies in ghost-flame passes it to its neighbour", "mods": {"ghost_t": 2.0, "ghost_spread": true}}],
+		"heavy": [
+			{"name": "Four tails", "text": "Splits into four seekers", "mods": {"wisps": 4}},
+			{"name": "Hungry wisps", "text": "The seekers hit half again as hard", "mods": {"wisps": 4, "wisp_dmg": 0.45}}],
+	},
+	"blaze": {
+		"twin": [
+			{"name": "Long claws", "text": "The claws reach further", "mods": {"range": 430.0}},
+			{"name": "Third claw", "text": "Every other volley throws a third claw", "mods": {"range": 430.0, "extra_every": 2}}],
+		"main": [
+			{"name": "Wide haze", "text": "A fan of four", "mods": {"projectiles": 4, "damage": 0.25, "spread": 0.66}},
+			{"name": "Furnace breath", "text": "Up close the haze sets bugs alight", "mods": {"projectiles": 4, "damage": 0.25, "spread": 0.66, "haze_burn": true}}],
+		"heavy": [
+			{"name": "Bigger sun", "text": "Scorches a wider path", "mods": {"sun_r": 80.0}},
+			{"name": "Noon", "text": "The sun burns hotter the longer it flies", "mods": {"sun_r": 80.0, "sun_grow": true}}],
 	},
 }
 
@@ -166,7 +271,10 @@ static func step(item: String, element: String, i: int) -> Dictionary:
 static func bonus(cls: String, element: String, lv: int, with_cap: bool = true) -> Dictionary:   # with_cap false = the capstone chip is not in a slot (Chips)
 	var out := {"atk": 0.0, "rate": 0.0, "crit": 0.0, "crit_dmg": 0.0, "charge_mult_add": 0.0, "range_x": 1.0,
 		"splash_x": 1.0, "stream_wide": 1.0, "shatter": 0, "fan_every": 0, "fan": 0, "chill_dmg": 0.0, "patch": 0.0, "burn_hit": 0, "burn_dmg": 0.0, "patch_burn": 0,
-		"ramp_max_add": 0, "charged_spark": 0, "spark_add": 0, "arc_dmg": 0.0, "hit_heal": 0.0, "kill_heal": 0.0, "pull_x": 0.0, "exec": 0.0, "mark_slow": 0.0, "blast_mark": 0.0}
+		"ramp_max_add": 0, "charged_spark": 0, "spark_add": 0, "arc_dmg": 0.0, "hit_heal": 0.0, "kill_heal": 0.0, "pull_x": 0.0, "exec": 0.0, "mark_slow": 0.0, "blast_mark": 0.0,
+		# the second six (keyed by the hero)
+		"trick_all": 0, "focus_add": 0, "charge_coin": 0, "rico_add": 0, "coin_x": 0.0, "shrap_add": 0, "pin_add": 0.0, "ring_add": 0, "puddle_add": 0.0,
+		"coat_add": 0.0, "pool_add": 0.0, "charged_wisps": 0, "ghost_add": 0.0, "wisp_add": 0, "claw_add": 0, "haze_add": 0.0, "sun_r_add": 0.0}
 	if not STEPS.has(cls):
 		return out
 	for i in count(lv):

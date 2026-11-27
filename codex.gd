@@ -18,7 +18,7 @@ static func _tex(path: String) -> Texture2D:
 	return load(path) if path != "" and ResourceLoader.exists(path) else null
 
 static func hero_tex(id: String) -> Texture2D:
-	var p := _tex("res://heroes/%s/portrait.png" % id)
+	var p := _tex("res://heroes/%s/portrait.png" % Heroes.art_id(id))   # (a hero without art borrows: Heroes.ART_OF)
 	if p != null:
 		return p
 	var tf := _tex("res://pilot_turn/commander_3.png")   # Rook: head and shoulders from his turn frame

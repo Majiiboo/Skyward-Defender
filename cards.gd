@@ -109,6 +109,19 @@ const CARDS := {
 		"desc": "Crit rate +10% per level"},
 	"ember_burn":   {"name": "Afterburn",     "family": "pilot", "rarity": "uncommon", "max": 5, "hero": "ember", "pic": "res://gear/solar_weapon_t1.png",
 		"desc": "Hits set bugs burning: 5% HP a second, longer per level"},
+	# the second six (2026-11-27): one each, built up the same way (battle.gd "THE SECOND SIX")
+	"orbit_sight":  {"name": "Long Shot",     "family": "pilot", "rarity": "uncommon", "max": 5, "hero": "orbit", "pic": "res://gear/ion_weapon_t1.png",
+		"desc": "Bugs far from him take more damage, more per level"},
+	"gizmo_scrap":  {"name": "Loose Screws",  "family": "pilot", "rarity": "uncommon", "max": 5, "hero": "gizmo", "pic": "res://gear/scavenger_weapon_t1.png",
+		"desc": "Every few shots a stray bolt flies off to the side"},
+	"tundra_paw":   {"name": "Heavy Paw",     "family": "pilot", "rarity": "uncommon", "max": 5, "hero": "tundra", "pic": "res://gear/frost_weapon_t1.png",
+		"desc": "Every few shots one hits twice as hard and shoves its bug back"},
+	"inkwell_stain": {"name": "Ink Stain",    "family": "pilot", "rarity": "uncommon", "max": 5, "hero": "inkwell", "pic": "res://gear/void_weapon_t1.png",
+		"desc": "Every hit coats its bug: it takes more damage"},
+	"mirage_wisp":  {"name": "Fox Wisps",     "family": "pilot", "rarity": "uncommon", "max": 5, "hero": "mirage", "pic": "res://gear/nightmare_weapon_t1.png",
+		"desc": "Every few shots a wisp flies off to hunt a bug by itself"},
+	"blaze_fury":   {"name": "Fury",          "family": "pilot", "rarity": "uncommon", "max": 5, "hero": "blaze", "pic": "res://gear/solar_weapon_t1.png",
+		"desc": "Bugs close to him take more damage, more per level"},
 	# one-shot
 	"nova_burst":      {"name": "Nova Burst",      "family": "wild",   "rarity": "legendary", "max": 1, "icon": "event",
 		"desc": "Clears every enemy on screen (one use)"},
@@ -120,6 +133,7 @@ const CARDS := {
 const TYPE := {
 	"burst_fire": "off", "piercing_rounds": "off", "chain_spark": "off", "frost_rounds": "off", "split_shot": "off", "seeker": "off", "drone_barrage": "off", "overdrive": "off", "ricochet": "off", "shrapnel": "off",
 	"rook_twin": "off", "sparks_weld": "off", "frost_freeze": "off", "hollow_phase": "off", "nyx_mark": "off", "ember_burn": "off", "nova_burst": "off",
+	"orbit_sight": "off", "gizmo_scrap": "off", "tundra_paw": "off", "inkwell_stain": "off", "mirage_wisp": "off", "blaze_fury": "off",
 	"aegis": "def", "field_medic": "def", "reinforced_hull": "def", "shield_recharge": "def", "reflective_barrier": "def", "field_repairs": "def", "low_orbit_care": "def", "spiked_hull": "def", "coolant_vent": "def",
 	"core_overload": "def", "second_wind": "def", "mirror_shell": "def",
 }
@@ -212,7 +226,13 @@ const OVERCHARGE := {
 	"hollow_phase":    "+30% damage per bug passed",
 	"nyx_mark":        "Crits hit x2.5",
 	"ember_burn":      "A burning bug that dies spreads the fire",
-	"split_shot":      "Side shots hit almost as hard as the main one",
+	"orbit_sight":     "A shot at the far end of the sky always crits",
+	"gizmo_scrap":     "Stray bolts hit as hard as the shot",
+	"tundra_paw":      "Heavy shots freeze their bug",
+	"inkwell_stain":   "Coated bugs cannot shoot",
+	"mirage_wisp":     "Each wisp jumps on to a second bug",
+	"blaze_fury":      "Close hits set bugs alight",
+	"split_shot":     "Side shots hit almost as hard as the main one",
 	"seeker":          "Crit rate +10%",
 	"drone_barrage":   "Drone damage +60% more",
 	"killer_instinct": "Crit rate +8%",
@@ -254,6 +274,13 @@ const FUSIONS := {
 	"sig_hollow": {"name": "Event Horizon", "parts": ["hollow_phase", "aegis"], "rarity": "fusion", "max": 1, "desc": "Damage +25%, and a ring round him drains the bugs inside it and feeds him"},
 	"sig_nyx":    {"name": "Blood Moon",    "parts": ["nyx_mark", "aegis"], "rarity": "fusion", "max": 1, "desc": "Damage +25%, and a ring round her marks the bugs inside it: every hit on them is a crit"},
 	"sig_ember":  {"name": "Inferno",       "parts": ["ember_burn", "aegis"], "rarity": "fusion", "max": 1, "desc": "Damage +25%, and a ring of fire round her sets the bugs inside it alight"},
+	# the second six (2026-11-27): the ring does what THAT hero does, not what his element's first hero does
+	"sig_orbit":   {"name": "Eclipse",     "parts": ["orbit_sight", "aegis"], "rarity": "fusion", "max": 1, "desc": "Damage +25%, and a ring round him pushes the bugs inside it back up the sky"},
+	"sig_gizmo":   {"name": "Scrap Halo",  "parts": ["gizmo_scrap", "aegis"], "rarity": "fusion", "max": 1, "desc": "Damage +25%, and a ring of whirling scrap hurts the bugs inside it and shakes coins loose"},
+	"sig_tundra":  {"name": "Permafrost",  "parts": ["tundra_paw", "aegis"], "rarity": "fusion", "max": 1, "desc": "Damage +25%, and a ring of cold round him freezes the bugs inside it solid now and then"},
+	"sig_inkwell": {"name": "Deep Ink",    "parts": ["inkwell_stain", "aegis"], "rarity": "fusion", "max": 1, "desc": "Damage +25%, and a ring round him coats the bugs inside it: slowed, and they take more damage"},
+	"sig_mirage":  {"name": "Fox Lights",  "parts": ["mirage_wisp", "aegis"], "rarity": "fusion", "max": 1, "desc": "Damage +25%, and a ring round him looses a seeking wisp at the nearest bug inside it"},
+	"sig_blaze":   {"name": "Corona",      "parts": ["blaze_fury", "aegis"], "rarity": "fusion", "max": 1, "desc": "Damage +25%, and every bug inside the ring round him makes him hit 5% harder"},
 }
 
 # what each pick of a FIVE-LEVEL card gives (index = picks so far); the fifth shows its OVERCHARGE line
@@ -273,6 +300,12 @@ const STEPS5 := {
 	"hollow_phase": ["Shots pierce 1 bug", "Shots pierce 2 bugs", "Shot damage +6%", "Shots pierce 3 bugs"],
 	"nyx_mark": ["Crit rate +8%, crits 15% harder", "Crit rate +8%, crits 15% harder", "Crit rate +8%, crits 15% harder", "Crit rate +8%, crits 15% harder"],
 	"ember_burn": ["Hits set bugs burning", "Burns last longer", "Burns last longer", "Burns last longer"],
+	"orbit_sight": ["Far bugs take +8% damage", "Far bugs take +16%", "Far bugs take +24%", "Far bugs take +32%"],
+	"gizmo_scrap": ["Every 5th shot throws a stray bolt", "Every 4th shot", "Stray bolts bounce to a second bug", "Every 3rd shot"],
+	"tundra_paw": ["Every 6th shot hits twice as hard and shoves", "Every 5th shot", "Heavy shots slow their bug 40%", "Every 4th shot"],
+	"inkwell_stain": ["Hits coat bugs: +5% damage taken", "Coated bugs take +10%", "Coated bugs are slowed 15%", "Coated bugs take +15%"],
+	"mirage_wisp": ["Every 5th shot looses a seeking wisp", "Every 4th shot", "Wisps hit 25% harder", "Every 3rd shot"],
+	"blaze_fury": ["Close bugs take +10% damage", "Close bugs take +20%", "Close hits knock bugs back", "Close bugs take +30%"],
 }
 const OVERCHARGE5 := {"burst_fire": "The last shot of a burst pierces", "rook_twin": "Twins hit 80% harder", "frost_freeze": "Slow 60%, and a slowed bug that dies blasts its neighbours"}
 

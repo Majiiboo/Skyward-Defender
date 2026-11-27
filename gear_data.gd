@@ -510,6 +510,13 @@ const HERO_WEAPONS := {
 	"hollow": {"sidearm": "Void Pistol", "main": "Void Rifle", "twin": "Void Twins", "heavy": "Pulse Cannon"},
 	"nyx":    {"sidearm": "Dread Pistol", "main": "Dread Rifle", "twin": "Dread Twins", "heavy": "Dread Mortar"},
 	"ember":  {"sidearm": "Sun Pistol", "main": "Sun Rifle", "twin": "Sun Twins", "heavy": "Sun Mortar"},
+	# the second six (2026-11-27)
+	"orbit":  {"sidearm": "Quill Pistol", "main": "Long Eye", "twin": "Twin Quills", "heavy": "Moon Caster"},
+	"gizmo":  {"sidearm": "Nut Flinger", "main": "Rivet Rattler", "twin": "Bolt Tossers", "heavy": "Gear Slinger"},
+	"tundra": {"sidearm": "Icicle Gun", "main": "Blizzard Horn", "twin": "Snow Paws", "heavy": "Berg Cannon"},
+	"inkwell": {"sidearm": "Ink Squirter", "main": "Ink Jet", "twin": "Twin Squirters", "heavy": "Ink Bomber"},
+	"mirage": {"sidearm": "Wisp Lantern", "main": "Foxfire Fan", "twin": "Twin Lanterns", "heavy": "Great Lantern"},
+	"blaze":  {"sidearm": "Sun Claw", "main": "Heat Maw", "twin": "Twin Claws", "heavy": "Dawn Cannon"},
 }
 
 # what `hero_id` calls this weapon (the plain class name for anything else)

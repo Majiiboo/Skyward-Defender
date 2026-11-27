@@ -95,12 +95,14 @@ static func show(host: Control, stage: int) -> void:
 		v.add_child(row)
 	# your heroes and their elements; the ones this planet is weak to are ringed green
 	var hs := Heroes.read(save)
-	var mine := HBoxContainer.new()
-	mine.alignment = BoxContainer.ALIGNMENT_CENTER
-	mine.add_theme_constant_override("separation", 12)
+	var mine := GridContainer.new()   # six to a row: twelve heroes in one row ran off the sheet (2026-11-27)
+	mine.columns = 6
+	mine.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	mine.add_theme_constant_override("h_separation", 12)
+	mine.add_theme_constant_override("v_separation", 6)
 	var weak_here := String(Heroes.FAMILIES[here].weak)
 	var resist_here := String(Heroes.FAMILIES[here].resist)
-	for id in Heroes.ROSTER:
+	for id in Heroes.ORDER:
 		if not Heroes.owned(hs, String(id)):
 			continue
 		var el := Heroes.element_of(String(id))

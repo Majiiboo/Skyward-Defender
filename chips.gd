@@ -140,7 +140,7 @@ static func nth(n: int) -> String:
 
 # an own chip's {name, text} comes from the weapon ITEM and the hero's element
 static func _own_info(id: String, hid: String, item: String) -> Dictionary:
-	var el := Heroes.element_of(hid)
+	var el := Heroes.style_of(hid)   # the second six have their own (keyed by hero)
 	if id == "cap":
 		return WeaponSteps.step(item, el, WeaponSteps.LEVELS.size() - 1)
 	return WeaponSteps.form(item, el, 2 if id == "shape2" else 3)
