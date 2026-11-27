@@ -1611,6 +1611,9 @@ func _build_over() -> void:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 14)
 	p.add_child(v)
+	var head_sp := Control.new()
+	head_sp.custom_minimum_size = Vector2(0, 2)
+	v.add_child(head_sp)
 	v.add_child(UIKit.title("EXPEDITION BEATEN" if won else "ATTEMPT OVER", 26, UIKit.GOLD if won else Color(1.0, 0.5, 0.55), HORIZONTAL_ALIGNMENT_CENTER))
 	var nm := UIKit.label(Runs.exp_title(n), 15, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
 	v.add_child(nm)
@@ -1634,7 +1637,7 @@ func _build_over() -> void:
 			else:
 				pips.draw_arc(c, 8.0, 0.0, TAU, 24, Color(1.0, 0.4, 0.45, 0.8) if i == stages - 1 else Color(1, 1, 1, 0.3), 1.6, true))
 	v.add_child(pips)
-	v.add_child(UIKit.label("Stage %d of %d cleared" % [cleared, stages] if cleared > 0 else "No stage cleared", 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
+	v.add_child(UIKit.label(("%d of %d stages cleared" % [cleared, stages]) if cleared > 0 else "No stage cleared", 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
 	var reward := Runs.reward(run)
 	if not reward.is_empty():
 		var row := HBoxContainer.new()

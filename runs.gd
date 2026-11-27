@@ -82,7 +82,7 @@ static func route_of(_run: Dictionary) -> int:
 const NAMES := ["Quiet Threshold", "Ember Crossing", "Hollow Meridian", "Glass Horizon", "Iron Lullaby", "Drifting Lantern",
 	"Broken Compass", "Pale Furnace", "Silent Armada", "Storm Ledger", "Last Lighthouse", "Zero Parallel"]
 const NAME_A := ["Amber", "Distant", "Sunken", "Burning", "Frozen", "Wandering", "Shattered", "Golden", "Nameless", "Waking",
-	"Crimson", "Patient", "Hidden", "Restless", "Ashen", "Bright", "Lonely", "Thunder", "Velvet", "Final"]
+	"Crimson", "Patient", "Hidden", "Restless", "Ashen", "Bright", "Lonely", "Thunder", "Velvet", "Faded"]
 const NAME_B := ["Passage", "Beacon", "Tide", "Anchor", "Reckoning", "Harbour", "Signal", "Vigil", "Descent", "Frontier",
 	"Mirror", "Orbit", "Chorus", "Bastion", "Wake", "Summit", "Drift", "Verdict", "Garden", "Engine"]
 
