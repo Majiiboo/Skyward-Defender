@@ -17,8 +17,28 @@ extends RefCounted
 # It is a MODE beside the campaign (battle `run_mode`, counted as a trial: no stars, no stage unlocks).
 # Save "run": the state below. Save "runs_won": {"<planet>": wins of Route I, "<planet>_<route>": wins}.
 
+# THE LADDER (2026-11-27, Rudy: "the purpose of an expedition is to reach the last platform, where the
+# biggest wave and the boss wait"; "when you beat it, you beat it"). The mode is a LADDER OF NAMED
+# EXPEDITIONS that never ends (exp_name): exactly ONE is open, the next not yet beaten; a beaten one is
+# ticked and cannot be entered again; the next opens NEXT_OPENS_HOURS after the win. An expedition is
+# SEVERAL STAGES (stages_of: 3, 4 or 5), each ONE BOARD of ROWS rows of stops ending in a FINAL
+# PLATFORM (the biggest wave and a boss). Win it and he flies on to the next stage: a new board, a new
+# roll (next_stage). Everything carries: cards, health, shield, hull, field works, retreats, lives.
+# WHO HE FACES IS RANDOM (run.fams / run.fams2: a lead enemy family a stage, a second one from
+# expedition SECOND_FROM); HOW TOUGH IT IS comes from the expedition (diff_stage, step_hp), never from
+# the family. THREE LIVES and a CLOCK (ATTEMPT_HOURS from the start). Out of lives or time, or
+# abandoned: the attempt is over, the expedition locks for LOCK_HOURS and reopens re-rolled.
+# Rewards are first-clear only (prize); a failed attempt pays coins by stages cleared.
+# Save "exped": {"done": expeditions beaten, "next_at": unix when the next opens, "lock_at": unix until
+# the open one is locked}. Save "run": the attempt under way. Save "runs_won" {"e<n>": 1} feeds the
+# "Win an Expedition" trophy (and its old planet keys are read once, by migrate). No planet is named
+# anywhere in the mode; the old Routes I / II / III are gone (ROUTE_* stay only as unused dials).
 const RUN_FROM := 5          # opens once this stage is cleared
-const STEPS := 8             # stops in a run; the last one is the boss
+const ROWS := 4              # rows of stops on a board before its final platform
+const STEPS := ROWS + 1      # stops on a board; the last one is the final platform
+const NEXT_OPENS_HOURS := 24 # the next expedition opens this long after a win (48, 72, 168: the ladder reads well at any)
+const ATTEMPT_HOURS := 48    # an attempt must be finished within this, from its start
+const SECOND_FROM := 3       # from this expedition on a stage also rolls a second enemy family
 const KINDS := {
 	"start":  {"name": "Landing pad", "text": "Where the route begins", "icon": "ic_base", "col": Color(0.6, 0.68, 0.8)},
 	"fight":  {"name": "Fight", "text": "A short battle", "icon": "role_striker", "col": Color(0.31, 0.88, 1.0)},
@@ -27,7 +47,7 @@ const KINDS := {
 	"supply": {"name": "Supply cache", "text": "Take one of two", "icon": "ic_pack", "col": Color(1.0, 0.78, 0.27)},
 	"works":  {"name": "Field works", "text": "Build an upgrade onto the base", "icon": "ic_base", "col": Color(0.55, 0.8, 1.0)},
 	"card":   {"name": "Signal beacon", "text": "Take one of three power cards", "icon": "st_xp", "col": Color(1.0, 0.56, 0.78)},
-	"boss":   {"name": "Boss", "text": "The planet's boss", "icon": "ic_trial", "col": Color(1.0, 0.4, 0.45)},
+	"boss":   {"name": "Final platform", "text": "The biggest wave and a boss", "icon": "ic_trial", "col": Color(1.0, 0.4, 0.45)},
 }
 const WAVES := {"fight": 4, "elite": 5, "boss": 3}
 static var ELITE_HP := 2.7          # tuned with ELITE_UP and BOSS_HP by whole-route autopilot runs, 2026-11-27 (was 1.35: an elite never cost a run)
@@ -48,13 +68,223 @@ const CACHE := {
 # ROUTES PER WORLD: Route I is the Expedition as it was; II and III are the same planet with tougher
 # bugs (ROUTE_HP on top of step_hp), a danger lane that opens with an elite more often, and more coins and keys at the
 # end. Crystals are NOT scaled (the economy review flagged Expedition crystals; Rudy decides).
-const ROUTES := 3
+const ROUTES := 1              # (the Routes I / II / III are gone; the generator s tables keep their first row)
 const ROUTE_NAMES := ["I", "II", "III"]
 const ROUTE_HP := [1.0, 1.35, 1.75]
 const ROUTE_COINS := [1.0, 1.5, 2.0]
 
-static func route_of(run: Dictionary) -> int:
-	return clampi(int(run.get("route", 0)), 0, ROUTES - 1)
+static func route_of(_run: Dictionary) -> int:
+	return 0   # (the routes are gone: every board is made by the first row of the old tables)
+
+# ------------------------------------------------------------------ THE LADDER
+# twelve names of our own, then a generator that never ends: an adjective and a noun by the number,
+# no pair again within 400 expeditions
+const NAMES := ["Quiet Threshold", "Ember Crossing", "Hollow Meridian", "Glass Horizon", "Iron Lullaby", "Drifting Lantern",
+	"Broken Compass", "Pale Furnace", "Silent Armada", "Storm Ledger", "Last Lighthouse", "Zero Parallel"]
+const NAME_A := ["Amber", "Distant", "Sunken", "Burning", "Frozen", "Wandering", "Shattered", "Golden", "Nameless", "Waking",
+	"Crimson", "Patient", "Hidden", "Restless", "Ashen", "Bright", "Lonely", "Thunder", "Velvet", "Final"]
+const NAME_B := ["Passage", "Beacon", "Tide", "Anchor", "Reckoning", "Harbour", "Signal", "Vigil", "Descent", "Frontier",
+	"Mirror", "Orbit", "Chorus", "Bastion", "Wake", "Summit", "Drift", "Verdict", "Garden", "Engine"]
+
+static func exp_name(n: int) -> String:
+	if n <= NAMES.size():
+		return String(NAMES[maxi(n, 1) - 1])
+	var p := ((n - NAMES.size() - 1) * 37) % (NAME_A.size() * NAME_B.size())   # 37 shares no factor with 400: every pair once before any repeats
+	return "%s %s" % [String(NAME_A[p % NAME_A.size()]), String(NAME_B[p / NAME_A.size()])]
+
+static func exp_title(n: int) -> String:
+	return "Expedition %d  ·  %s" % [n, exp_name(n)]
+
+static func stages_of(n: int) -> int:
+	return 3 if n <= 3 else (4 if n <= 8 else 5)
+
+static func _exped(save: Dictionary) -> Dictionary:
+	var e = save.get("exped", {})
+	return e if typeof(e) == TYPE_DICTIONARY else {}
+
+# how many expeditions are beaten; the one open is the next
+static func done(save: Dictionary) -> int:
+	return maxi(int(_exped(save).get("done", 0)), 0)
+
+static func open_n(save: Dictionary) -> int:
+	return done(save) + 1
+
+# seconds until the open expedition can be entered: after a win it waits (wait_s), after a failed
+# attempt it is locked (locked_s). Dev mode ignores both.
+static func wait_s(save: Dictionary) -> int:
+	return 0 if DevTools.on else maxi(int(_exped(save).get("next_at", 0)) - now(), 0)
+
+static func locked_s(save: Dictionary, _planet: int = 0) -> int:
+	return 0 if DevTools.on else maxi(int(_exped(save).get("lock_at", 0)) - now(), 0)
+
+static func can_start(save: Dictionary) -> bool:
+	return open(save) and active(save).is_empty() and wait_s(save) <= 0 and locked_s(save) <= 0
+
+# "35 min", "21 h", "2 d 4 h": a wait of any length reads well
+static func span_text(s: int) -> String:
+	if s < 3600:
+		return "%d min" % maxi((s + 59) / 60, 1)
+	var h := (s + 1800) / 3600
+	if h < 24:
+		return "%d h" % h
+	return ("%d d %d h" % [h / 24, h % 24]) if h % 24 > 0 else ("%d d" % (h / 24))
+
+# begin the open expedition: a new attempt, re-rolled (layouts, families, fights)
+static func start(save: Dictionary, rng: RandomNumberGenerator = null) -> Dictionary:
+	var run := new_run(open_n(save), fresh_seed(save, 0, rng))
+	save["run"] = run
+	return run
+
+# AN OLD SAVE (the planets and Routes I / II / III), once: Route I won on planet p = expedition p + 1
+# beaten; a run under way in the old form is ended kindly (paid for the stops it cleared, no lock);
+# the planet-keyed lockout is dropped. Returns what the old run paid ({} = nothing was under way).
+static func migrate(save: Dictionary) -> Dictionary:
+	var paid := {}
+	var old = save.get("run", {})
+	if typeof(old) == TYPE_DICTIONARY and old.has("planet") and not old.has("exp"):
+		if not bool(old.get("claimed", false)):
+			var n := int(old.get("cleared", 0))
+			paid = {"coins": 120 * n * (int(old.get("planet", 0)) + 1)}
+			if n >= 3:
+				paid["key_u"] = 1
+			if int(paid.coins) > 0:
+				Progress.grant(save, paid)
+			else:
+				paid = {}
+		save.erase("run")
+	if not save.has("exped"):
+		var won = save.get("runs_won", {})
+		var best := 0
+		if typeof(won) == TYPE_DICTIONARY:
+			for p in StageData.AREAS.size():
+				if int(won.get(str(p), 0)) > 0:
+					best = p + 1
+		save["exped"] = {"done": best, "next_at": 0, "lock_at": 0}
+	save.erase("run_lock")
+	return paid
+
+# ------------------------------------------------------------------ WHO HE FACES, HOW TOUGH
+# THE FAMILIES (StageData.FAMILY_ROLES: 0 hive, 1 scrap, 2 magma, 3 crystal, 4 plasma, 5 sentinel).
+# Each stage of an expedition rolls a LEAD family (never the same twice running): its sky is the
+# board's, its bosses are the stage's (its mini-boss before the last stage, its big boss on the last).
+# From expedition SECOND_FROM a stage also rolls a SECOND family that takes second_share of each role.
+const FAMILIES := 6
+static func _roll_families(run: Dictionary) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(run.get("seed0", 1)) * 6007 + int(run.get("exp", 1)) * 211 + 13
+	var fams: Array = []
+	var fams2: Array = []
+	var last := -1
+	for s in int(run.get("stages", 3)):
+		var f := rng.randi() % FAMILIES
+		if f == last:
+			f = (f + 1 + rng.randi() % (FAMILIES - 1)) % FAMILIES
+		last = f
+		fams.append(f)
+		var g := (f + 1 + rng.randi() % (FAMILIES - 1)) % FAMILIES
+		fams2.append(g if int(run.get("exp", 1)) >= SECOND_FROM else -1)
+	run["fams"] = fams
+	run["fams2"] = fams2
+
+static func stage_i(run: Dictionary) -> int:
+	return clampi(int(run.get("stage", 0)), 0, maxi(int(run.get("stages", 1)) - 1, 0))
+
+static func last_stage(run: Dictionary) -> bool:
+	return stage_i(run) >= int(run.get("stages", 1)) - 1
+
+static func family(run: Dictionary) -> int:
+	var f = run.get("fams", [])
+	return clampi(int(f[stage_i(run)]), 0, FAMILIES - 1) if f is Array and stage_i(run) < f.size() else 0
+
+static func family2(run: Dictionary) -> int:
+	var f = run.get("fams2", [])
+	return clampi(int(f[stage_i(run)]), -1, FAMILIES - 1) if f is Array and stage_i(run) < f.size() else -1
+
+# the share of each role the second family takes: a quarter at first, half by expedition 10
+static func second_share(run: Dictionary) -> float:
+	if family2(run) < 0:
+		return 0.0
+	return lerpf(0.25, 0.5, clampf(float(int(run.get("exp", 1)) - SECOND_FROM) / float(10 - SECOND_FROM), 0.0, 1.0))
+
+# THE CONTENT STAGE: the campaign stage whose SKY, hazard, element weakness and boss manners this
+# fight borrows (the lead family's planet: its zone A before the last stage, its zone B on it). The
+# fight's waves are NOT that stage's: fight_waves builds them. Its toughness is diff_stage's.
+static func content_stage(run: Dictionary) -> int:
+	return clampi(family(run) * 10 + (10 if last_stage(run) else 5), 1, StageData.MAX_STAGE)
+
+static func boss_mini(run: Dictionary) -> bool:
+	return not last_stage(run)
+
+static func boss_id(run: Dictionary) -> String:
+	return StageData.family_boss(family(run), boss_mini(run))
+
+# a runner (battle: the bug that streaks down a lane) of this stage's families
+static func runner_kind(run: Dictionary, rng: RandomNumberGenerator) -> String:
+	var f := family2(run) if rng.randf() < second_share(run) else family(run)
+	return StageData.family_unit(f, "scout")
+
+# THE DIFFICULTY STAGE: the campaign stage whose TOUGHNESS a fight has (bug health and speed, hits on
+# the hero and the base, the crowd, how many bugs a wave holds, armoured and shielded variants). It is
+# set by the EXPEDITION (DIFF: where expedition n starts), a stage further each stage of it, half a
+# stage a row, the seed's stage earlier or later (vary), ELITE_UP for an elite, FINAL_UP for a final
+# platform. Past expedition 12 it stays at the top of DIFF and the bugs gain LATE_HP of health an
+# expedition (late_hp): a gentle rise that never ends.
+# EXPEDITION 1 IS FOR A PLAYER AROUND CAMPAIGN STAGE 6-10; EXPEDITION 12 NEEDS A LATE-GAME HERO.
+const DIFF := [6, 9, 13, 17, 21, 26, 31, 36, 41, 46, 51, 55]
+static var FINAL_UP := 2
+static var LATE_HP := 0.04
+static func diff_base(n: int) -> int:
+	return int(DIFF[clampi(n, 1, DIFF.size()) - 1])
+
+static func late_hp(n: int) -> float:
+	return 1.0 + LATE_HP * maxi(n - DIFF.size(), 0)
+
+static func diff_stage(run: Dictionary, kind: String = "") -> int:
+	if kind == "":
+		kind = String(run.get("node", "fight"))
+	var d := diff_base(int(run.get("exp", 1))) + stage_i(run)
+	if kind == "boss":
+		return clampi(d + FINAL_UP, 1, StageData.MAX_STAGE)
+	d += eff_step(run) / 2 + int(vary(run).stage)
+	if kind == "elite":
+		d += ELITE_UP
+	return clampi(d, 1, StageData.MAX_STAGE)
+
+# the later families are tougher bug for bug (a Bulwark has nearly twice a Drifter's health and bursts
+# into three): FAMILY_EASE takes that out of their health, so the roll is who he faces, not how hard.
+static var FAMILY_EASE := [1.0, 0.94, 0.86, 0.8, 0.78, 0.74]
+static func family_ease(run: Dictionary) -> float:
+	var a := float(FAMILY_EASE[family(run)])
+	var s := second_share(run)
+	return lerpf(a, float(FAMILY_EASE[family2(run)]), s) if s > 0.0 else a
+
+# THE WAVES OF A FIGHT (battle run mode): the role waves of the difficulty stage (StageData.role_waves:
+# how many of each role, no family yet), a slice of them (a fight WAVES long, starting where the seed
+# says: vary; the final platform its last ones, the very last made BIG_WAVE bigger), each role then
+# given to the stage's families, and on the final platform the stage's boss with the last wave.
+static var BIG_WAVE := 1.3
+static func fight_waves(run: Dictionary, kind: String = "") -> Array:
+	if kind == "":
+		kind = String(run.get("node", "fight"))
+	var cut := trim_waves(StageData.role_waves(diff_stage(run, kind)), kind, run)
+	var lead := family(run)
+	var sec := family2(run)
+	var share := second_share(run)
+	var out: Array = []
+	for w in cut.size():
+		var wave: Array = []
+		var big: bool = kind == "boss" and w == cut.size() - 1
+		for spec in cut[w]:
+			var total := roundi(int(spec[1]) * (BIG_WAVE if big else 1.0))
+			var k := mini(roundi(total * share), total) if sec >= 0 else 0
+			if total - k > 0:
+				wave.append([StageData.family_unit(lead, String(spec[0])), total - k])
+			if k > 0:
+				wave.append([StageData.family_unit(sec, String(spec[0])), k])
+		if big:
+			wave.append([boss_id(run), 1])
+		out.append(wave)
+	return out
 
 # FIELD WORKS (2026-11-10): the base is built up DURING a run. A Field works stop offers three
 # of these; the one you take is bolted on for the rest of the run (run.boosts {id: n}, each up
@@ -106,41 +336,56 @@ static func take_works(run: Dictionary, id: String) -> void:
 static func open(save: Dictionary) -> bool:
 	return DevTools.on or int(save.get("stage_unlocked", 1)) > RUN_FROM
 
-# how many planets have an expedition: the ones you have reached in the campaign, and each needs
-# Route I of the one before it won
-static func planets_open(save: Dictionary) -> int:
-	var reached := StageData.area_index(clampi(int(save.get("stage_unlocked", 1)), 1, StageData.MAX_STAGE)) + 1
-	var won = save.get("runs_won", {})
-	var n := 1
-	while n < reached and typeof(won) == TYPE_DICTIONARY and int(won.get(str(n - 1), 0)) > 0:
-		n += 1
-	return clampi(n, 1, StageData.AREAS.size())
-
-static func _win_key(planet: int, route: int) -> String:
-	return str(planet) if route <= 0 else "%d_%d" % [planet, route]
-
-static func wins(save: Dictionary, planet: int, route: int = 0) -> int:
-	var won = save.get("runs_won", {})
-	return int(won.get(_win_key(planet, route), 0)) if typeof(won) == TYPE_DICTIONARY else 0
-
-# how many routes of a planet are open (1..ROUTES): each needs the one before it won
-static func routes_open(save: Dictionary, planet: int) -> int:
-	if DevTools.on:
-		return ROUTES
-	var n := 1
-	while n < ROUTES and wins(save, planet, n - 1) > 0:
-		n += 1
-	return n
-
-static func new_run(planet: int, run_seed: int, route: int = 0) -> Dictionary:
-	var run := {"planet": planet, "route": clampi(route, 0, ROUTES - 1), "seed": run_seed, "step": 0, "hp": 1.0, "shield": 1.0, "hull": 1.0, "cards": {}, "boosts": {},
-		"refreshes": 0, "alive": true, "won": false, "cleared": 0, "node": "", "claimed": false, "lives": LIVES}
+# an attempt at expedition n (1 ..): its first stage's board is made, its families rolled, its clock started
+static func new_run(n: int, run_seed: int, _route: int = 0) -> Dictionary:
+	n = maxi(n, 1)
+	var run := {"exp": n, "stage": 0, "stages": stages_of(n), "seed0": run_seed, "seed": run_seed, "step": 0, "hp": 1.0, "shield": 1.0, "hull": 1.0, "cards": {}, "boosts": {},
+		"refreshes": 0, "alive": true, "won": false, "cleared": 0, "stages_done": 0, "node": "", "claimed": false, "lives": LIVES, "start": now()}
+	_roll_families(run)
 	ensure_map(run)
 	return run
 
+# the attempt under way or waiting to be collected ({} = none; a run in the old planet form is not one:
+# migrate ends it the first time the page opens)
 static func active(save: Dictionary) -> Dictionary:
 	var r = save.get("run", {})
-	return r if typeof(r) == TYPE_DICTIONARY and r.has("planet") and not bool(r.get("claimed", false)) else {}
+	return r if typeof(r) == TYPE_DICTIONARY and r.has("exp") and not bool(r.get("claimed", false)) else {}
+
+# HE FLIES ON: the stage's final platform is won and it was not the last stage. A new board (a seed of
+# its own, never the family of layout he just left), the next stage's families; he stands on its
+# landing pad with everything he carries. run.flew = the stage he arrived at, until the page has shown it.
+static func next_stage(run: Dictionary) -> void:
+	var was := String(run.get("shape", ""))
+	run["stage"] = int(run.get("stage", 0)) + 1
+	run["stages_done"] = int(run.get("stages_done", 0)) + 1
+	var sd := int(run.get("seed0", 1)) * 31 + int(run.stage) * 7919
+	for attempt in 40:
+		if shape_of(sd + attempt * 613) != was:
+			sd += attempt * 613
+			break
+	run["seed"] = sd % 2000000000 + 1
+	for k in ["map", "board", "at", "path", "stones", "on", "trail", "to", "skip", "no_board", "shape"]:
+		run.erase(k)
+	run["step"] = 0
+	run["node"] = ""
+	run["flew"] = int(run.stage)
+	ensure_map(run)
+
+# THE CLOCK: seconds of the attempt left (dev mode: never runs out)
+static func time_left(run: Dictionary) -> int:
+	if DevTools.on or not run.has("start"):
+		return ATTEMPT_HOURS * 3600
+	return maxi(int(run.start) + ATTEMPT_HOURS * 3600 - now(), 0)
+
+# out of time: the attempt is over (the page asks when it opens; a fight under way is played out first)
+static func tick(run: Dictionary) -> bool:
+	if run.is_empty() or not bool(run.get("alive", true)) or time_left(run) > 0:
+		return false
+	run["alive"] = false
+	run["won"] = false
+	run["timeout"] = true
+	run["ended"] = int(run.get("start", now())) + ATTEMPT_HOURS * 3600
+	return true
 
 # ------------------------------------------------------------------ THE MAP
 # run.map = rows, bottom to top: row 0 = [start], rows 1 .. STEPS - 1 = ONE TO FOUR platforms each,
@@ -171,18 +416,20 @@ static func active(save: Dictionary) -> Dictionary:
 # A run begun before the lanes keeps the map it has (no "l"): everything reads a map by its links only.
 const SHAPES := ["lanes", "diamond", "split", "hourglass", "zigzag", "four"]
 const SHAPE_ROWS := {
-	"lanes":     [3, 3, 3, 3, 3, 3, 3],
-	"diamond":   [2, 3, 4, 3, 3, 2, 1],
-	"split":     [2, 2, 2, 2, 2, 2, 2],
-	"hourglass": [3, 3, 2, 1, 2, 3, 3],
-	"zigzag":    [2, 2, 2, 2, 2, 2, 2],   # its row 4 is a middle row ("m", "m"): the two sides swap there
-	"four":      [3, 3, 4, 4, 3, 3, 3],
+	"lanes":     [3, 3, 3, 3],
+	"diamond":   [2, 3, 3, 2],
+	"split":     [2, 2, 2, 2],
+	"hourglass": [3, 2, 1, 3],
+	"zigzag":    [2, 2, 2, 2],   # its row MID_ROW is a middle row ("m", "m"): the two sides swap there
+	"four":      [3, 4, 4, 3],
 }
 const WIDE := 4                 # the most stops in a row
 const BEND := 0.3               # the chance that a row is one stop wider or narrower than its family says
-const HEAL_ROWS := [3, 4, 5, 6]
-const NO_HEAL := [0.25, 0.33, 0.5]   # the share of boards with NO Healing station, by route
-const MIN_FIGHTS := 4
+const HEAL_ROWS := [2, 3, 4]      # never in a stage's first row
+const MID_ROW := 2               # the zigzag's middle row
+const SINGLES := 1               # forced one-stop rows a board, at most
+const NO_HEAL := [0.4, 0.4, 0.4]   # the share of boards with NO Healing station, by route
+const MIN_FIGHTS := 3            # the final platform counted
 const DANGER_FIRST_ELITE := [0.5, 0.6, 0.7]   # the chance that the risky way OPENS with an elite, by route
 const DANGER_PLAIN := [1, 0, 0]                # plain fights among the risky way's later fights, by route
 const EXTRA_LINK := 0.22        # the chance that a platform gets one more way on
@@ -249,13 +496,15 @@ static func _build_try(run_seed: int, route: int, attempt: int) -> Array:
 	# the widths: the family's, bent
 	var wd: Array = [1]
 	wd.append_array(SHAPE_ROWS[shape])
-	var mid_row := 4 if shape == "zigzag" else -1
+	var mid_row := MID_ROW if shape == "zigzag" else -1
 	var singles := 0
 	for r in range(1, STEPS):
 		if r != mid_row and rng.randf() < BEND:
 			wd[r] = clampi(int(wd[r]) + (1 if rng.randf() < 0.5 else -1), 1, WIDE)
-		if int(wd[r]) == 1 and (r == 1 or int(wd[r - 1]) == 1 or singles >= 2):
+		if int(wd[r]) == 1 and (r == 1 or int(wd[r - 1]) == 1 or singles >= SINGLES):
 			wd[r] = 2
+		if r > 1 and int(wd[r - 1]) == 1 and int(wd[r]) > 3:   # a forced row never fans out to four ways on
+			wd[r] = 3
 		singles += 1 if int(wd[r]) == 1 else 0
 	# the ways: the risky side may swap after a forced row or a middle row
 	var flip := rng.randf() < 0.5
@@ -381,7 +630,7 @@ static func _build_try(run_seed: int, route: int, attempt: int) -> Array:
 			k += 1
 	var cw: Array = ["card", "works"] if rng.randf() < 0.5 else ["works", "card"]
 	put.call(dl, 2 if dl.size() >= 5 else (1 if dl.size() >= 2 else 0), cw, [])
-	var plain := int(DANGER_PLAIN[route]) if dl.size() >= 5 else 0
+	var plain := int(DANGER_PLAIN[route]) if dl.size() >= 3 else 0
 	put.call(dl, plain, ["fight"], [])
 	if plain > 0:   # (a plain fight put on an elite: mark nothing, it simply is one)
 		pass
@@ -462,7 +711,7 @@ const TOUCH := 0.22
 const BOARD_V := 2
 const RETREATS := 2
 const DEAD_MIN := 1
-const DEAD_MAX := 2
+const DEAD_MAX := 1
 
 # (a board read back from the save holds floats: compare as whole numbers)
 static func _has(arr: Array, c: int) -> bool:
@@ -650,7 +899,7 @@ static func build_board(m: Array, run_seed: int, route: int = 0) -> Array:
 		var want := _gap_want(m, r)
 		var na: int = m[r].size()
 		var nb: int = m[r + 1].size()
-		var need := 1 if (dead_gaps.has(r) or (placed < DEAD_MIN and r >= gaps - 2)) else 0
+		var need := 1 if placed < DEAD_MAX and (dead_gaps.has(r) or (placed < DEAD_MIN and r >= gaps - 2)) else 0
 		var g := {}
 		for attempt in 400:
 			var t := _gap_random(na, nb, rng)
@@ -690,7 +939,7 @@ static func build_board(m: Array, run_seed: int, route: int = 0) -> Array:
 # riskiest, nor the other way); it lands no more than SLIP_REACH across the map from the launcher;
 # and even over a slipstream no path fights fewer than MIN_FIGHTS times.
 const SLIP_MIN := 1
-const SLIP_MAX := 2
+const SLIP_MAX := 1
 const SLIP_REACH := 0.33
 
 static func _place_slips(m: Array, board: Array, rng: RandomNumberGenerator) -> void:
@@ -724,8 +973,6 @@ static func _place_slips(m: Array, board: Array, rng: RandomNumberGenerator) -> 
 	while placed < want_n and not gaps.is_empty():
 		var r: int = gaps[rng.randi() % gaps.size()]
 		gaps.erase(r)
-		gaps.erase(r - 1)
-		gaps.erase(r + 1)
 		var g: Dictionary = board[r]
 		var na: int = m[r].size()
 		var nb: int = m[r + 2].size()
@@ -969,24 +1216,12 @@ static func nodes(run: Dictionary, step: int) -> Array:
 static func is_fight(kind: String) -> bool:
 	return WAVES.has(kind)
 
-# the campaign stage a fight is built from: it climbs through the planet; the boss is the planet's
+# the stage number battle runs a fight at: its DIFFICULTY stage (see diff_stage). What the fight shows
+# (families, sky, boss) is content_stage / fight_waves: the two are separate.
 static func stage_for(run: Dictionary, kind: String) -> int:
-	var base := int(run.get("planet", 0)) * 10
-	if kind == "boss":
-		return clampi(base + 10, 1, StageData.MAX_STAGE)
-	var s := base + 1 + eff_step(run)
-	if s - base >= 5:
-		s += 1   # the 5th stage of a planet is its mini-boss stage: skipped, so no two stops share a stage
-	s = clampi(s + int(vary(run).stage), base + 1, base + 9)   # WHO YOU FACE: a stage earlier or later, by the seed and the stop
-	if s - base == 5:
-		s += 1
-	if kind == "elite":   # an elite is fought further up the planet: more bugs and its later kinds, not only more health
-		s = mini(s + ELITE_UP, base + 9)
-		if s - base == 5:
-			s += 1
-	return clampi(s, 1, StageData.MAX_STAGE)
+	return diff_stage(run, kind)
 
-static var ELITE_UP := 4
+static var ELITE_UP := 3   # an elite is fought this many stages further up: more bugs, not only more health
 
 # WHO YOU FACE VARIES (2026-11-27, Rudy: "an RNG mixes and matches ... where the battles are, who
 # you're facing"): fixed by the run's seed and the stop (so a fight tried again after a lost life is
@@ -1020,8 +1255,11 @@ static func card_hp(run: Dictionary) -> float:
 		n += int(card_levels(run)[id])
 	return minf(1.0 + CARD_HP * maxi(n - CARD_FREE, 0), CARD_HP_CAP)
 
+# (the ladder: + STAGE_HP for every stage of the expedition behind him, on top of the row's; the
+# family's ease; the gentle rise past expedition 12)
+static var STAGE_HP := 0.3
 static func step_hp(run: Dictionary) -> float:
-	return card_hp(run) * RUN_HP * (1.0 + STEP_HP * eff_step(run)) * float(ROUTE_HP[route_of(run)]) * (BOSS_HP if String(run.get("node", "")) == "boss" else 1.0)
+	return card_hp(run) * RUN_HP * (1.0 + STEP_HP * eff_step(run) + STAGE_HP * stage_i(run)) * family_ease(run) * late_hp(int(run.get("exp", 1))) * (BOSS_HP if String(run.get("node", "")) == "boss" else 1.0)
 
 # a run's fights are short: the first waves of the stage; the boss fight is its last waves
 static func trim_waves(waves: Array, kind: String, run: Dictionary = {}) -> Array:
@@ -1065,7 +1303,7 @@ static func take_cache(save: Dictionary, run: Dictionary, id: String) -> void:
 	_advance(run)
 
 static func cache_coins(run: Dictionary) -> int:
-	return 150 + 60 * (int(run.get("planet", 0)) + 1) * (int(run.get("step", 0)) + 1)
+	return 150 + 60 * mini(int(run.get("exp", 1)), 12) * (int(run.get("step", 0)) + 1)
 
 # SIGNAL BEACON (2026-11-26): three power cards, take one. It goes into run.cards exactly as a card
 # picked in a fight does (battle _run_begin puts run.cards back through _pick_card at the start of
@@ -1147,10 +1385,15 @@ static func fight_done(run: Dictionary, won: bool, hp_share: float, shield_share
 	var elite := String(run.get("node", "")) == "elite"
 	if elite:
 		run["refreshes"] = int(run.get("refreshes", 0)) + 1
-	if String(run.get("node", "")) == "boss":
+	var final := String(run.get("node", "")) == "boss"
+	if final and last_stage(run):   # the last stage's final platform: the expedition is beaten
 		run["won"] = true
 		run["alive"] = false
+		run["ended"] = now()
+		run["stages_done"] = int(run.get("stages", 1))
 	_advance(run)
+	if final and bool(run.get("alive", true)):   # a stage's final platform: he flies on to the next stage
+		next_stage(run)
 	if elite:
 		run["prize"] = int(run.get("step", 0))   # an ELITE PRIZE waits on the map (the stop it was won at)
 
@@ -1197,20 +1440,30 @@ static func take_prize(save: Dictionary, run: Dictionary, id: String) -> int:
 static func over(run: Dictionary) -> bool:
 	return not run.is_empty() and not bool(run.get("alive", true))
 
-# what the run pays when it ends: by how many stops were cleared, more on later planets; the boss
-# adds a prize. Routes II and III: coins x1.5 / x2, one more Uncommon key a route (from three stops),
-# one more Epic key a route on a win. CRYSTALS ARE THE SAME ON EVERY ROUTE (not new income).
-static func reward(run: Dictionary) -> Dictionary:
-	var n := int(run.get("cleared", 0))
-	var p := int(run.get("planet", 0)) + 1
-	var rt := route_of(run)
-	var out := {"coins": roundi(120 * n * p * float(ROUTE_COINS[rt]))}
+# THE PRIZE of expedition n, paid ONCE (an expedition cannot be beaten twice): it grows with the
+# number through expedition 12 (coins 1,000 a number; Uncommon keys 1 .. 4; an Epic key from
+# expedition 3, two from 9; a weapon material: Scrap Barrels, then Focus Lenses from 5, Prime Coils
+# from 9; crystals 10 .. 40, 275 over the twelve). Past 12 the prize is the same every time (PRIZE_LATE).
+const PRIZE_CRYSTALS := [10, 10, 15, 15, 20, 20, 25, 25, 30, 30, 35, 40]
+const PRIZE_LATE := {"coins": 8000, "key_u": 2, "key_e": 1, "crystals": 15}
+const CONSOLE_COINS := 250   # a failed attempt: this x the expedition's number (12 at most) for every stage cleared
+static func prize(n: int) -> Dictionary:
+	if n > PRIZE_CRYSTALS.size():
+		return PRIZE_LATE.duplicate()
+	n = maxi(n, 1)
+	var out := {"coins": 1000 * n, "key_u": 1 + n / 4, "crystals": int(PRIZE_CRYSTALS[n - 1])}
 	if n >= 3:
-		out["key_u"] = 1 + (1 if n >= 6 else 0) + rt
-	if bool(run.get("won", false)):
-		out["crystals"] = 20 + 10 * p
-		out["key_e"] = 1 + rt
+		out["key_e"] = 2 if n >= 9 else 1
+	out["coil" if n >= 9 else ("lens" if n >= 5 else "barrel")] = 2
 	return out
+
+# what an attempt pays when it ends: beaten = the expedition's prize; failed = coins only, by the
+# stages cleared (none cleared: nothing)
+static func reward(run: Dictionary) -> Dictionary:
+	if bool(run.get("won", false)):
+		return prize(int(run.get("exp", 1)))
+	var st := int(run.get("stages_done", 0))
+	return {"coins": CONSOLE_COINS * mini(int(run.get("exp", 1)), 12) * st} if st > 0 else {}
 
 # collect the reward of a finished run; returns it ({} = nothing to collect)
 static func collect(save: Dictionary) -> Dictionary:
@@ -1218,22 +1471,27 @@ static func collect(save: Dictionary) -> Dictionary:
 	if run.is_empty() or not over(run):
 		return {}
 	var r := reward(run)
-	Progress.grant(save, r)
-	if bool(run.get("won", false)):
+	if not r.is_empty():
+		Progress.grant(save, r)
+	var e := _exped(save).duplicate()
+	var ended := int(run.get("ended", now()))
+	if bool(run.get("won", false)):   # beaten for good: the next one opens NEXT_OPENS_HOURS after the win
+		e["done"] = maxi(done(save), int(run.get("exp", 1)))
+		e["next_at"] = ended + NEXT_OPENS_HOURS * 3600
+		e["lock_at"] = 0
 		var won = save.get("runs_won", {})
 		if typeof(won) != TYPE_DICTIONARY:
 			won = {}
-		var key := _win_key(int(run.planet), route_of(run))
-		won[key] = int(won.get(key, 0)) + 1
+		won["e%d" % int(run.get("exp", 1))] = 1   # (the "Win an Expedition" trophy counts these)
 		save["runs_won"] = won
-	if (LOCK_ON_WIN if bool(run.get("won", false)) else LOCK_ON_LOSS):
-		var lock = save.get("run_lock", {})
-		if typeof(lock) != TYPE_DICTIONARY:
-			lock = {}
-		lock[str(int(run.planet))] = int(run.get("ended", now())) + LOCK_HOURS * 3600
-		save["run_lock"] = lock
+	else:   # a failed attempt: locked for LOCK_HOURS from the moment it ended, then re-rolled
+		e["done"] = done(save)
+		e["lock_at"] = ended + LOCK_HOURS * 3600
+	save["exped"] = e
 	run["claimed"] = true
 	save["run"] = run
+	if r.is_empty():
+		r = {"coins": 0}   # (collected, with nothing in it)
 	return r
 
 # THREE LIVES, THEN A LOCKOUT (2026-11-27, Rudy: "maybe you have 3 chances to die and go back and do
@@ -1251,8 +1509,6 @@ static func collect(save: Dictionary) -> Dictionary:
 # the moment it was lost; the next run there has a new seed, so a new layout. A WON run does not lock
 # (LOCK_ON_WIN: one line to change). Dev mode ignores the lockout.
 const LIVES := 3
-const LOCK_ON_LOSS := true
-const LOCK_ON_WIN := false
 const LOCK_HOURS := 24
 static var NOW := -1   # (the checks set a clock; -1 = the real one)
 
@@ -1279,15 +1535,6 @@ static func abandon(run: Dictionary) -> void:
 		run["alive"] = false
 		run["won"] = false
 		run["ended"] = now()
-
-# seconds until this planet's expedition opens again (0 = open)
-static func locked_s(save: Dictionary, planet: int) -> int:
-	if DevTools.on:
-		return 0
-	var lock = save.get("run_lock", {})
-	if typeof(lock) != TYPE_DICTIONARY:
-		return 0
-	return maxi(int(lock.get(str(planet), 0)) - now(), 0)
 
 # A NEW SEED EVERY RUN: never the seed of the run before, and a layout family other than the last
 # one's, so two runs in a row cannot look the same (save "run_last" = {seed, shape})

@@ -852,20 +852,33 @@ func _check_event_loadout() -> void:
 
 # the Expedition (Runs, 2026-11-10): a run of stops, what carries, how it ends, what it pays
 func _check_runs() -> void:
+	# THE LADDER (2026-11-27): named expeditions, one open at a time, several stages each
 	var s := {"stage_unlocked": 5, "coins": 0, "crystals": 0}
-	_expect(not Runs.open(s), "the Expedition is closed until stage 5 is cleared")
+	_expect(not Runs.open(s) and not Runs.can_start(s), "the Expedition is closed until stage 5 is cleared")
 	s["stage_unlocked"] = 13
-	_expect(Runs.open(s) and Runs.planets_open(s) == 1, "planet 2 reached, but its expedition waits for a win on planet 1")
-	var run := Runs.new_run(0, 4242)
-	_expect(Runs.nodes(run, 0).has("fight") and Runs.nodes(run, Runs.STEPS - 1) == ["boss"], "a run starts with a fight on offer and ends with the boss")
+	Runs.NOW = 2000000
+	_expect(Runs.open(s) and Runs.can_start(s) and Runs.open_n(s) == 1 and Runs.done(s) == 0, "the ladder starts at expedition 1")
+	var seen: Array = []
+	for n in range(1, 500):
+		var nm := Runs.exp_name(n)
+		if nm.split(" ").size() != 2 or seen.slice(maxi(seen.size() - 60, 0)).has(nm):
+			_expect(false, "expedition %d: the name '%s' is not two words, or came up within the last 60" % [n, nm])
+		seen.append(nm)
+	for a in StageData.AREAS:
+		_expect(not Runs.NAMES.has(String(a.name)), "no expedition is named after a planet")
+	_expect(Runs.stages_of(1) == 3 and Runs.stages_of(3) == 3 and Runs.stages_of(4) == 4 and Runs.stages_of(8) == 4 and Runs.stages_of(9) == 5 and Runs.stages_of(40) == 5, "expeditions 1-3 have 3 stages, 4-8 have 4, 9 and up 5")
+	_expect(Runs.span_text(21 * 3600) == "21 h" and Runs.span_text(52 * 3600) == "2 d 4 h" and Runs.span_text(72 * 3600) == "3 d" and Runs.span_text(7 * 86400) == "7 d" and Runs.span_text(1500) == "25 min", "a wait of any length reads well")
+	_expect(Runs.ROWS == 4 and Runs.STEPS == 5 and Runs.MIN_FIGHTS == 3, "a board is four rows of stops and a final platform")
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 11
+	var run := Runs.start(s, rng)
+	_expect(int(run.exp) == 1 and int(run.stages) == 3 and int(run.stage) == 0 and int(run.start) == 2000000 and not Runs.active(s).is_empty() and not Runs.can_start(s), "START begins an attempt at the open expedition")
+	_expect(Runs.nodes(run, 0).has("fight") and Runs.nodes(run, Runs.STEPS - 1) == ["boss"], "a board starts with a fight on offer and ends with the final platform")
 	for st in range(0, Runs.STEPS - 1):
 		var ks: Array = Runs.nodes(run, st)
 		for k in ks:
 			_expect(Runs.KINDS.has(k), "stop %d: %s is a known kind" % [st, k])
-		_expect(ks.size() >= 1 and ks.size() <= 3 and ks == Runs.nodes(run, st), "stop %d offers up to 3 things, the same every time it is asked (%s)" % [st, str(ks)])
-	_expect(Runs.stage_for(run, "fight") == 1 and Runs.stage_for(run, "boss") == 10 and Runs.stage_for(Runs.new_run(1, 1), "boss") == 20, "fights climb through the planet; the boss is the planet's boss stage")
-	var w: Array = StageData.waves(10)
-	_expect(Runs.trim_waves(w, "fight").size() == 4 and Runs.trim_waves(w, "boss").size() == 3 and Runs.trim_waves(w, "boss")[-1] == w[-1], "a fight is the first 4 waves, the boss fight the last 3")
+		_expect(ks.size() >= 1 and ks.size() <= 4 and ks == Runs.nodes(run, st), "stop %d offers up to 4 things, the same every time it is asked (%s)" % [st, str(ks)])
 	run["node"] = "fight"
 	Runs.fight_done(run, true, 0.6, 0.5, 0.9, {"heavy_bolts": 2})
 	_expect(int(run.step) == 1 and is_equal_approx(float(run.hp), 0.6) and int(run.cards.heavy_bolts) == 2 and bool(run.alive), "a won fight carries the hero's health and the cards to the next stop")
@@ -875,21 +888,140 @@ func _check_runs() -> void:
 	_expect(offers.size() == 2 and offers[0] != offers[1] and Runs.CACHE.has(offers[0]), "a supply cache offers two different things")
 	Runs.take_cache(s, run, "refresh")
 	_expect(int(run.refreshes) == 2 and int(run.step) == 3, "the spare deck: two refreshes for the rest of the run")
-	run["lives"] = 1
-	run["node"] = "elite"
-	Runs.fight_done(run, false, 0.0, 0.0, 0.0, {})
-	_expect(Runs.over(run) and not bool(run.won) and int(run.cleared) == 3, "a lost fight with no life left ends the run")
+	# a stage's final platform: he flies on with everything; the last one beats the expedition
+	run["boosts"] = {"guns": 2}
+	run["lives"] = 2
+	run["retreats"] = 1
+	var shape0 := String(run.shape)
+	var seed0 := int(run.seed)
+	run["step"] = Runs.STEPS - 1
+	run["node"] = "boss"
+	Runs.fight_done(run, true, 0.7, 0.3, 0.8, {"heavy_bolts": 3})
+	_expect(bool(run.alive) and not bool(run.won) and int(run.stage) == 1 and int(run.step) == 0 and int(run.at) == 0 and int(run.flew) == 1 and int(run.stages_done) == 1, "a won final platform flies him on to stage 2, on its landing pad")
+	_expect(String(run.shape) != shape0 and int(run.seed) != seed0 and Runs.has_board(run) and Runs.rows(run).size() == Runs.STEPS + 1 and Runs.on_stone(run) < 0, "the next stage is a new board, another family of layout")
+	_expect(is_equal_approx(float(run.hp), 0.7) and is_equal_approx(float(run.shield), 0.3) and int(run.cards.heavy_bolts) == 3 and Runs.boost(run, "guns") == 2 and Runs.lives_left(run) == 2 and Runs.retreats_left(run) == 1 and int(run.refreshes) == 2, "health, shield, cards, field works, lives and retreats all carry across stages")
+	var again: Dictionary = JSON.parse_string(JSON.stringify(run))
+	_expect(not Runs.ensure_map(again) and Runs.links(again) == Runs.links(run), "the new board survives the save")
+	for k in 2:
+		run["step"] = Runs.STEPS - 1
+		run["node"] = "boss"
+		Runs.fight_done(run, true, 0.5, 0.2, 0.7, {})
+	_expect(bool(run.won) and Runs.over(run) and int(run.stages_done) == 3, "the last stage's final platform beats the expedition")
 	s["run"] = run
-	var got := Runs.collect(s)
-	_expect(int(got.coins) == 360 and int(got.get("key_u", 0)) == 1 and int(s.coins) == 360 and Runs.active(s).is_empty() and Runs.collect(s).is_empty(), "the reward is paid once: coins by stops cleared, a key from three")
-	var win := Runs.new_run(0, 7)
-	win["step"] = Runs.STEPS - 1
-	win["cleared"] = Runs.STEPS - 1
-	win["node"] = "boss"
-	Runs.fight_done(win, true, 0.5, 0.2, 0.7, {})
-	s["run"] = win
-	var prize := Runs.collect(s)
-	_expect(bool(win.won) and int(prize.get("key_e", 0)) == 1 and Runs.wins(s, 0) == 1 and Runs.planets_open(s) == 2, "beating the boss wins the run, pays the prize and opens planet 2's expedition")
+	var paid := Runs.collect(s)
+	_expect(str(paid) == str(Runs.prize(1)) and int(s.coins) == 1000 and Runs.done(s) == 1 and Runs.open_n(s) == 2 and Runs.active(s).is_empty() and Runs.collect(s).is_empty(), "the prize is paid once and expedition 1 is beaten for good")
+	_expect(not Runs.can_start(s) and Runs.wait_s(s) == Runs.NEXT_OPENS_HOURS * 3600, "the next expedition opens %d hours after the win" % Runs.NEXT_OPENS_HOURS)
+	Runs.NOW += Runs.NEXT_OPENS_HOURS * 3600 - 1
+	_expect(not Runs.can_start(s), "a second before, it is still shut")
+	Runs.NOW += 1
+	_expect(Runs.can_start(s) and int(Runs.start(s, rng).exp) == 2, "and then it is expedition 2 that starts: a beaten one cannot be entered again")
+	# a failed attempt: coins by stages cleared, a lock, then a new roll
+	var r2: Dictionary = s.run
+	var seed2 := int(r2.seed0)
+	r2["step"] = Runs.STEPS - 1
+	r2["node"] = "boss"
+	Runs.fight_done(r2, true, 1.0, 1.0, 1.0, {})
+	r2["lives"] = 1
+	r2["node"] = "elite"
+	Runs.fight_done(r2, false, 0.0, 0.0, 0.0, {})
+	_expect(Runs.over(r2) and not bool(r2.won) and int(r2.stages_done) == 1, "a lost fight with no life left ends the attempt")
+	s["run"] = r2
+	var c0 := int(s.coins)
+	var cons := Runs.collect(s)
+	_expect(int(cons.coins) == Runs.CONSOLE_COINS * 2 * 1 and cons.size() == 1 and int(s.coins) == c0 + int(cons.coins) and Runs.done(s) == 1, "a failed attempt pays coins only, by the stages cleared, and beats nothing")
+	_expect(Runs.locked_s(s) == Runs.LOCK_HOURS * 3600 and not Runs.can_start(s), "and locks the expedition for %d hours" % Runs.LOCK_HOURS)
+	DevTools.on = true
+	_expect(Runs.locked_s(s) == 0 and Runs.wait_s(s) == 0 and Runs.can_start(s), "dev mode ignores the lock and the wait")
+	DevTools.on = false
+	Runs.NOW += Runs.LOCK_HOURS * 3600
+	var r3 := Runs.start(s, rng)
+	_expect(int(r3.exp) == 2 and int(r3.seed0) != seed2 and Runs.lives_left(r3) == Runs.LIVES, "after the lock it reopens re-rolled, with all its lives")
+	Runs.abandon(r3)
+	_expect(Runs.over(r3) and not bool(r3.won) and Runs.reward(r3).is_empty(), "an abandoned attempt is a failed one (no stage cleared: nothing to collect)")
+	s["run"] = r3
+	_expect(not Runs.collect(s).is_empty() and Runs.locked_s(s) == Runs.LOCK_HOURS * 3600, "and locks like one")
+	# the clock
+	Runs.NOW += Runs.LOCK_HOURS * 3600
+	var r4 := Runs.start(s, rng)
+	Runs.NOW += Runs.ATTEMPT_HOURS * 3600 - 1
+	_expect(Runs.time_left(r4) == 1 and not Runs.tick(r4), "an attempt has %d hours" % Runs.ATTEMPT_HOURS)
+	DevTools.on = true
+	Runs.NOW += 99999
+	_expect(not Runs.tick(r4), "dev mode ignores the clock")
+	DevTools.on = false
+	_expect(Runs.tick(r4) and Runs.over(r4) and bool(r4.timeout) and not bool(r4.won), "out of time: the attempt is over")
+	Runs.NOW = -1
+	# who he faces: a lead family a stage, never the same twice running; a second one from expedition 3
+	var fams := {}
+	for sd in range(1, 201):
+		var fr := Runs.new_run(1 + sd % 14, sd * 37)
+		for st in int(fr.stages):
+			fr["stage"] = st
+			fams[Runs.family(fr)] = true
+			var bad: bool = st > 0 and int(fr.fams[st]) == int(fr.fams[st - 1])
+			bad = bad or (int(fr.exp) < Runs.SECOND_FROM) != (Runs.family2(fr) < 0) or Runs.family2(fr) == Runs.family(fr)
+			if bad:
+				_expect(false, "seed %d expedition %d stage %d: families %s / %s" % [sd, int(fr.exp), st, str(fr.fams), str(fr.fams2)])
+			if Runs.content_stage(fr) != Runs.family(fr) * 10 + (10 if st == int(fr.stages) - 1 else 5) or Runs.boss_mini(fr) != (st < int(fr.stages) - 1):
+				_expect(false, "seed %d: the sky and the boss are not the lead family's" % sd)
+	_expect(fams.size() == 6, "all six families come up as a lead")
+	var sh := Runs.new_run(3, 5)
+	_expect(is_equal_approx(Runs.second_share(sh), 0.25) and is_equal_approx(Runs.second_share(Runs.new_run(10, 5)), 0.5) and is_equal_approx(Runs.second_share(Runs.new_run(40, 5)), 0.5) and Runs.second_share(Runs.new_run(2, 5)) == 0.0, "the second family takes a quarter at expedition 3, half from 10; none before 3")
+	# the waves of a fight: the families the run rolled, the numbers of its difficulty stage
+	var fw := Runs.new_run(1, 77)
+	fw["fams"] = [5, 5, 5]   # expedition 1 rolls Sentinels
+	var d0 := Runs.diff_stage(fw, "fight")
+	for kind in ["fight", "elite", "boss"]:
+		var ws := Runs.fight_waves(fw, kind)
+		_expect(ws.size() == int(Runs.WAVES[kind]) and str(ws) == str(Runs.fight_waves(fw, kind)), "a %s is %d waves, the same every time it is asked" % [kind, int(Runs.WAVES[kind])])
+		var bosses := 0
+		for w in ws.size():
+			for spec in ws[w]:
+				_expect(StageData.SENTINEL.has(String(spec[0])) and int(spec[1]) > 0, "a Sentinel stage fields only Sentinels (%s)" % String(spec[0]))
+				if StageData.is_boss(String(spec[0])):
+					bosses += 1
+					_expect(w == ws.size() - 1 and String(spec[0]) == "overseer", "the family's mini-boss comes with the last wave of a stage before the last")
+		_expect(bosses == (1 if kind == "boss" else 0), "only the final platform has a boss")
+	fw["stage"] = 2
+	_expect(Runs.boss_id(fw) == "prime", "the expedition's last stage ends with the family's big boss")
+	fw["stage"] = 0
+	fw["fams"] = [0, 0, 0]
+	_expect(Runs.diff_stage(fw, "fight") == d0 and d0 == Runs.diff_base(1) and Runs.stage_for(fw, "fight") == d0, "the family changes who he faces, never the difficulty stage")
+	_expect(Runs.family_ease(fw) == 1.0 and float(Runs.FAMILY_EASE[5]) < 1.0, "the tougher families are eased so the roll is fair")
+	var two := Runs.new_run(6, 9)
+	two["fams"] = [1, 2, 3, 4]
+	two["fams2"] = [3, 0, 0, 0]
+	var lead_n := 0
+	var sec_n := 0
+	for w in Runs.fight_waves(two, "elite"):
+		for spec in w:
+			lead_n += int(spec[1]) if StageData.SCRAP.has(String(spec[0])) else 0
+			sec_n += int(spec[1]) if StageData.CRYSTAL.has(String(spec[0])) else 0
+	_expect(lead_n > sec_n and sec_n > 0 and absf(float(sec_n) / float(lead_n + sec_n) - Runs.second_share(two)) < 0.12, "a second family takes its share of each role (%d of %d)" % [sec_n, lead_n + sec_n])
+	# how tough: by the expedition, the stage in it and the row
+	var last_d := 0
+	for n in range(1, 13):
+		var dr := Runs.new_run(n, 3)
+		var first := Runs.diff_stage(dr, "fight")
+		dr["stage"] = int(dr.stages) - 1
+		var top := Runs.diff_stage(dr, "boss")
+		_expect(first >= last_d and top > first and top <= StageData.MAX_STAGE, "expedition %d runs from difficulty %d to %d" % [n, first, top])
+		last_d = first
+	_expect(Runs.diff_base(1) >= 6 and Runs.diff_base(1) <= 10 and Runs.diff_base(12) >= 50, "expedition 1 is for a player around stage 6-10, expedition 12 for a late-game hero")
+	_expect(Runs.diff_base(30) == Runs.diff_base(12) and Runs.late_hp(12) == 1.0 and Runs.late_hp(13) > 1.0 and Runs.late_hp(20) > Runs.late_hp(13) and Runs.late_hp(20) < 1.5, "past expedition 12 it rises gently")
+	# the prize table
+	var crystals := 0
+	for n in range(1, 13):
+		var pz := Runs.prize(n)
+		crystals += int(pz.crystals)
+		_expect(int(pz.coins) == 1000 * n and int(pz.key_u) >= 1 and pz.size() >= 4, "expedition %d pays %s" % [n, str(pz)])
+	_expect(crystals == 275 and str(Runs.prize(13)) == str(Runs.prize(99)) and int(Runs.prize(13).coins) < int(Runs.prize(12).coins), "275 crystals over the twelve; a capped prize after them")
+	# an old save: Route I wins become beaten expeditions, an old run is closed kindly, the planet lock is dropped
+	var old := {"stage_unlocked": 30, "coins": 0, "runs_won": {"0": 1, "1": 2, "1_1": 1}, "run_lock": {"2": 99999999999}, "run": {"planet": 2, "route": 1, "cleared": 4, "alive": true, "step": 4, "seed": 9}}
+	_expect(Runs.active(old).is_empty(), "a run in the old form is not an attempt")
+	var op := Runs.migrate(old)
+	_expect(Runs.done(old) == 2 and Runs.open_n(old) == 3 and not old.has("run") and not old.has("run_lock") and int(op.coins) == 1440 and int(old.coins) == 1440 and Runs.can_start(old), "an old save: two planets won = expeditions 1 and 2 beaten; the old run paid for its stops; no lock")
+	_expect(Runs.migrate(old).is_empty() and Runs.done(old) == 2, "and only once")
 
 # the base you build (Base, 2026-11-10): buildings in place of turrets, four slots, a level each
 func _check_base() -> void:
@@ -1255,7 +1387,11 @@ func _check_works() -> void:
 		Runs.take_works(r2, "guns")
 	_expect(Runs.boost(r2, "guns") == Runs.UPGRADE_MAX, "an upgrade stops at %d" % Runs.UPGRADE_MAX)
 	_expect(not Runs.works_offers(r2).has("guns"), "and is no longer offered")
-	_expect(Runs.step_hp(Runs.new_run(0, 1)) > 1.0, "a run starts tougher than the campaign")
+	var sh := Runs.new_run(1, 1)
+	sh["fams"] = [0, 0, 0]
+	var hp_a := Runs.step_hp(sh)
+	sh["stage"] = 1
+	_expect(is_equal_approx(hp_a, Runs.RUN_HP) and hp_a > 1.0 and Runs.step_hp(sh) > hp_a, "an expedition starts tougher than the campaign, and each stage of it tougher still")
 
 # THE MAGMA WORLD family (Luna, 2026-11-10): planet 3
 func _check_magma() -> void:
@@ -1869,7 +2005,7 @@ func _route_map_bad(m: Array, seed_n: int, route: int, st: Dictionary) -> String
 			if k == "rest":
 				rests += 1
 				st["heal"] = int(st.get("heal", 0)) + 1
-				if way != "s" or not Runs.HEAL_ROWS.has(r) or r <= 2 or n == 1:
+				if way != "s" or not Runs.HEAL_ROWS.has(r) or r <= 1 or n == 1:
 					return "the Healing station stands on way %s in row %d" % [way, r]
 			st["k_" + k + "_" + way] = int(st.get("k_" + k + "_" + way, 0)) + 1
 			var to: Array = p.to
@@ -1928,7 +2064,7 @@ func _check_route() -> void:
 		var none := 200 - int(st.get("heal", 0))
 		var want_none := float(Runs.NO_HEAL[route]) * 200.0
 		_expect(absf(none - want_none) < 30.0, "route %d: %d of 200 boards have no Healing station (about %d wanted)" % [route, none, roundi(want_none)])
-		_expect(int(st.get("k_elite_d", 0)) > int(st.get("k_fight_d", 0)) and int(st.get("k_supply_s", 0)) > 100 and int(st.get("k_card_d", 0)) + int(st.get("k_works_d", 0)) > 200, "route %d: the riskier way is mostly elites and holds stations; the safer way holds the caches" % route)
+		_expect(int(st.get("k_elite_d", 0)) > int(st.get("k_fight_d", 0)) and int(st.get("k_supply_s", 0)) > 50 and int(st.get("k_card_d", 0)) + int(st.get("k_works_d", 0)) > 50, "route %d: the riskier way is mostly elites and holds stations; the safer way holds the caches" % route)
 	# walking it: only along a lane; the hero ends on the platform he flew to
 	var s := {"stage_unlocked": 13, "coins": 0, "crystals": 0}
 	var run := Runs.new_run(0, 4242)
@@ -2015,10 +2151,11 @@ func _check_route() -> void:
 	Runs.go(lost, 1)
 	Runs.fight_done(lost, false, 0.0, 0.0, 0.0, {})
 	_expect(not Runs.prize_due(plain) and not Runs.prize_due(lost) and int(plain.get("refreshes", 0)) == 0, "a plain fight pays no prize; a lost elite pays none")
-	_expect(Runs.stage_for(pr, "elite") > Runs.stage_for(pr, "fight") and Runs.stage_for(pr, "elite") <= 9 and Runs.stage_for(pr, "elite") != 5, "an elite is fought further up the planet than a plain fight, never at a boss stage")
-	var bossy := Runs.new_run(0, 1)
+	_expect(Runs.stage_for(pr, "elite") == Runs.stage_for(pr, "fight") + Runs.ELITE_UP, "an elite is fought further up than a plain fight")
+	var bossy := Runs.new_run(1, 1)
+	bossy["fams"] = [0, 0, 0]
 	bossy["node"] = "boss"
-	_expect(is_equal_approx(Runs.step_hp(bossy), Runs.RUN_HP * Runs.BOSS_HP), "the boss stop is tougher by BOSS_HP")
+	_expect(is_equal_approx(Runs.step_hp(bossy), Runs.RUN_HP * Runs.BOSS_HP), "the final platform is tougher by BOSS_HP")
 	# an old save: a run under way with no map
 	var old := Runs.new_run(1, 555)
 	old.erase("map")
@@ -2035,24 +2172,6 @@ func _check_route() -> void:
 	pre["map"].append([{"k": "boss", "to": []}])
 	pre = JSON.parse_string(JSON.stringify(pre))
 	_expect(not Runs.ensure_map(pre) and Runs.links(pre) == [0, 1] and Runs.lane_at(pre, 1, 0) == "" and not Runs.has_ways(pre) and Runs.go(pre, 1) == "elite", "a map from before the lanes is kept and walks as it did")
-	# the three routes of a planet
-	_expect(Runs.routes_open(s, 0) == 1, "Route II waits for Route I")
-	for rt in Runs.ROUTES:
-		var w := Runs.new_run(0, 77, rt)
-		w["step"] = Runs.STEPS - 1
-		w["cleared"] = Runs.STEPS - 1
-		w["at"] = 0
-		w["node"] = "boss"
-		Runs.fight_done(w, true, 0.5, 0.5, 0.5, {})
-		var pay := Runs.reward(w)
-		_expect(int(pay.crystals) == 30, "route %d: the crystals of a win are the same on every route" % rt)
-		_expect(int(pay.coins) == roundi(960 * float(Runs.ROUTE_COINS[rt])) and int(pay.key_e) == 1 + rt, "route %d pays more coins and keys" % rt)
-		_expect(Runs.step_hp(Runs.new_run(0, 1, rt)) >= Runs.step_hp(Runs.new_run(0, 1, maxi(rt - 1, 0))), "route %d is no gentler than the one before" % rt)
-		s["run"] = w
-		Runs.collect(s)
-		_expect(Runs.wins(s, 0, rt) == 1 and Runs.routes_open(s, 0) == mini(rt + 2, Runs.ROUTES), "winning route %d opens the next" % rt)
-		_expect(Runs.planets_open(s) == 2, "Route I opened planet 2; the other routes change nothing there")
-	_expect(is_equal_approx(Runs.step_hp(Runs.new_run(0, 1, 0)), Runs.RUN_HP), "Route I is the Expedition's old difficulty at its first stop")
 
 
 # THE BOARD (stepping stones, debris, slipstreams): the rules of one map's board, read from the raw
@@ -2208,8 +2327,8 @@ func _check_board() -> void:
 			if bad != "":
 				_expect(false, "the Star Route board, route %d seed %d (%s): %s" % [route, seed_n, String(run.get("shape", "")), bad])
 				return
-	_expect(dead_seen >= 600, "every map has a dead end (%d on 600 maps)" % dead_seen)
-	_expect(int(st.get("with_slip", 0)) >= 540, "nearly every board has a slipstream (%d of 600; %d slipstreams in all)" % [int(st.get("with_slip", 0)), int(st.get("slips", 0))])
+	_expect(dead_seen >= 200, "every map has a dead end (%d on 200 maps)" % dead_seen)
+	_expect(int(st.get("with_slip", 0)) >= 150 and int(st.get("slips", 0)) == int(st.get("with_slip", 0)), "most boards have a slipstream, never two (%d of 200; %d slipstreams in all)" % [int(st.get("with_slip", 0)), int(st.get("slips", 0))])
 	# riding a slipstream: two rows on in one flight, the row between passed but not cleared
 	var rode := false
 	for sd in range(1, 60):
@@ -2229,11 +2348,11 @@ func _check_board() -> void:
 			var saved: Dictionary = JSON.parse_string(JSON.stringify(sr))
 			_expect(Runs.slip_to(saved) == int(sl.to), "and that survives the save")
 			var kind := Runs.go_slip(sr)
-			_expect(kind == Runs.kind_at(sr, r + 2, int(sl.to)) and kind != "" and bool(sr.skip) and Runs.eff_step(sr) == r + 1 and Runs.step_hp(sr) > Runs.RUN_HP * (1.0 + Runs.STEP_HP * r) * 0.999, "the throw lands him on a stop two rows on; its fight is a row tougher")
-			_expect(Runs.stage_for(sr, "fight") >= plain, "and is built from a stage no earlier")
+			_expect(kind == Runs.kind_at(sr, r + 2, int(sl.to)) and kind != "" and bool(sr.skip) and Runs.eff_step(sr) == r + 1 and Runs.step_hp(sr) > Runs.RUN_HP * (1.0 + Runs.STEP_HP * r) * Runs.family_ease(sr) * 0.999, "the throw lands him on a stop two rows on; its fight is a row tougher")
+			_expect(Runs.stage_for(sr, "fight") >= plain - 2, "and is built from a stage about as late")
 			Runs._advance(sr)
 			_expect(int(sr.step) == r + 2 and int(sr.at) == int(sl.to) and int(sr.cleared) == r + 1 and Array(sr.path).size() == r + 3 and int(sr.path[r + 1]) == -1 and not sr.has("skip") and Array(sr.stones).size() == 2, "the row between is passed, not cleared: the run is two rows on, one stop richer")
-			_expect(int(Runs.reward(sr).coins) == 120 * (r + 1), "the reward counts stops cleared, not rows passed")
+			_expect(Runs.reward(sr).is_empty(), "a stage not finished pays nothing yet")
 	_expect(rode, "a slipstream was found and ridden")
 	# hop by hop
 	var run := Runs.new_run(0, 4242)
@@ -2295,34 +2414,7 @@ func _check_lives() -> void:
 	Runs.go(back, to_i)
 	Runs.fight_done(back, false, 0.0, 0.0, 0.0, {})
 	_expect(Runs.lives_left(back) == 0 and Runs.over(back) and not bool(back.won) and int(back.ended) == 1000000, "out of lives: the run is over")
-	# the lockout
-	_expect(Runs.locked_s(s, 0) == 0, "an expedition never lost is open")
-	s["run"] = back
-	var pay := Runs.collect(s)
-	_expect(not pay.is_empty() and Runs.LOCK_ON_LOSS and Runs.locked_s(s, 0) == Runs.LOCK_HOURS * 3600 and Runs.locked_s(s, 1) == 0, "collecting a lost run closes that planet's expedition for %d hours, no other planet's" % Runs.LOCK_HOURS)
-	Runs.NOW = 1000000 + Runs.LOCK_HOURS * 3600 - 60
-	_expect(Runs.locked_s(s, 0) == 60, "a minute before it opens it is still closed")
-	Runs.NOW = 1000000 + Runs.LOCK_HOURS * 3600
-	_expect(Runs.locked_s(s, 0) == 0, "and then it is open again")
-	DevTools.on = true
-	Runs.NOW = 1000000
-	_expect(Runs.locked_s(s, 0) == 0, "dev mode ignores the lockout")
-	DevTools.on = false
-	# a won run does not lock (LOCK_ON_WIN is one line)
-	var w := Runs.new_run(1, 77)
-	w["step"] = Runs.STEPS - 1
-	w["node"] = "boss"
-	Runs.fight_done(w, true, 0.5, 0.5, 0.5, {})
-	s["run"] = w
-	Runs.collect(s)
-	_expect(Runs.LOCK_ON_WIN or Runs.locked_s(s, 1) == 0, "a won run leaves its planet open")
-	# abandoning is a lost run
-	var ab := Runs.new_run(2, 5)
-	Runs.abandon(ab)
-	s["run"] = ab
-	_expect(Runs.over(ab) and not bool(ab.won), "an abandoned run is over")
-	Runs.collect(s)
-	_expect(Runs.locked_s(s, 2) == Runs.LOCK_HOURS * 3600, "and locks like a lost one")
+	# (the lock, the wait between expeditions and the clock: _check_runs)
 	Runs.NOW = -1
 	# a new seed every run, and never the same family of layout twice running
 	var rng := RandomNumberGenerator.new()
@@ -2339,23 +2431,20 @@ func _check_lives() -> void:
 	# who you face: by the seed and the stop, within fair limits
 	var offs := {}
 	var slices := {}
-	var stages := {}
 	for sd in range(1, 121):
-		var vr := Runs.new_run(1, sd * 31)
+		var vr := Runs.new_run(2, sd * 31)
 		vr["step"] = 3
 		vr["to"] = 0
 		var v: Dictionary = Runs.vary(vr)
 		offs[int(v.stage)] = true
 		slices[int(v.wave)] = true
 		var stg := Runs.stage_for(vr, "fight")
-		stages[stg] = true
-		if stg < 11 or stg > 19 or stg == 15 or Runs.stage_for(vr, "elite") > 19 or Runs.stage_for(vr, "boss") != 20:
-			_expect(false, "seed %d: a stop of planet 2 fights stage %d" % [sd, stg])
-		var wv: Array = StageData.waves(stg)
-		var cut := Runs.trim_waves(wv, "fight", vr)
-		if cut.size() != 4 or cut[-1] == wv[-1] or str(cut) != str(Runs.trim_waves(wv, "fight", vr)):
-			_expect(false, "seed %d: the fight's waves are not four of the stage's, its last left out" % sd)
-	_expect(offs.size() == 3 and slices.size() == 3 and stages.size() == 3, "the same stop meets a stage earlier, the same or later, and one of three slices of its waves, by the seed")
-	var first := Runs.new_run(1, 99)
+		if absi(stg - (Runs.diff_base(2) + 1)) > 1 or Runs.stage_for(vr, "boss") != Runs.diff_base(2) + Runs.FINAL_UP:
+			_expect(false, "seed %d: a stop of expedition 2 fights at difficulty %d" % [sd, stg])
+		var cut := Runs.fight_waves(vr, "fight")
+		if cut.size() != 4 or str(cut) != str(Runs.fight_waves(vr, "fight")):
+			_expect(false, "seed %d: the fight is not four waves, the same each time asked" % sd)
+	_expect(offs.size() == 3 and slices.size() == 3, "the same stop meets a stage earlier, the same or later, and one of three slices of its waves, by the seed")
+	var first := Runs.new_run(2, 99)
 	first["to"] = 0
-	_expect(int(Runs.vary(first).stage) == 0 and Runs.stage_for(first, "fight") == 11, "the first row is never moved: a gentle start")
+	_expect(int(Runs.vary(first).stage) == 0 and Runs.stage_for(first, "fight") == Runs.diff_base(2), "the first row is never moved: a gentle start")

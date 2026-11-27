@@ -499,3 +499,38 @@ static func machine_share(stage: int) -> float:
 	if stage <= 20:
 		return lerpf(0.34, 0.6, float(stage - 11) / 9.0)
 	return 0.25 if stage <= 30 else 0.33   # from planet 3 the Magma family takes room (was 0.45)
+
+# ------------------------------------------------------------------ RUN MODE (Runs, the Expedition)
+# An Expedition fight separates WHO he faces from HOW TOUGH it is: Runs rolls the families and gives
+# each role to them; the numbers come from a difficulty stage. Nothing above calls these: the
+# campaign's waves() is untouched.
+# The six families' role maps, in planet order (0 the Hive itself), and their mini-boss and boss.
+const HIVE_FOR := {"scout": "scout", "drifter": "drifter", "spitter": "spitter", "diver": "diver"}
+const FAMILY_ROLES := [HIVE_FOR, MACHINE_FOR, MAGMA_FOR, CRYSTAL_FOR, PLASMA_FOR, SENTINEL_FOR]
+const FAMILY_BOSS := [["hive_mother", "hive_mother"], ["wrecker", "queen"], ["smelter", "caldera"], ["refractor", "monolith"], ["tempest", "stormheart"], ["overseer", "prime"]]
+
+static func family_unit(fam: int, role: String) -> String:
+	return String(FAMILY_ROLES[clampi(fam, 0, FAMILY_ROLES.size() - 1)].get(role, role))
+
+static func family_boss(fam: int, mini: bool) -> String:
+	return String(FAMILY_BOSS[clampi(fam, 0, FAMILY_BOSS.size() - 1)][0 if mini else 1])
+
+# the waves of a stage by ROLE only (scout / drifter / spitter / diver and how many): the same counts
+# waves() starts from, before any family takes its share, with no boss and no young boss
+static func role_waves(stage: int) -> Array:
+	var out: Array = []
+	var n := wave_count(stage)
+	for w in range(1, n + 1):
+		var wave: Array = []
+		var extra: int = (mini(stage, 30) - 1) / 2 + maxi(stage - 30, 0) / 4
+		if stage > 20:
+			extra = int(extra * minf(1.0, 0.5 + 0.1 * w))
+		wave.append(["scout", (2 + w) if stage == 1 else ((4 + w) if stage == 2 else 4 + (w * 2) / 3 + extra / 2)])
+		if stage >= 2 and w >= 2:
+			wave.append(["drifter", 1 + w / 3 + extra / 3])
+		if stage >= 3 and w >= (3 if stage == 3 else 2):
+			wave.append(["spitter", 1 + (w - 1) / (4 if stage == 3 else 3) + extra / 6])
+		if stage >= 4 and w >= 4:
+			wave.append(["diver", 1 + (w - 3) / 4 + extra / 5])
+		out.append(wave)
+	return out

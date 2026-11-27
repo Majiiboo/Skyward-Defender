@@ -43,7 +43,7 @@ const UNLOCKS := {
 	"daily":     {"stage": 5,  "name": "Daily Challenge", "go": ["NavModes", "", 0], "pic": "ic_gift",
 		"text": "One fight a day on your best stage with three twists. The first win pays coins, crystals and a key."},
 	"run":       {"stage": 5,  "name": "Expedition", "go": ["NavModes", "", 0], "pic": "ic_rank",
-		"text": "A run of eight stops across a planet. Your cards and health carry from fight to fight; the boss waits at the end."},
+		"text": "A ladder of expeditions, each several stages. Your cards and health carry from fight to fight; a boss waits on every last platform."},
 	"season":    {"stage": 8,  "name": "Season Pass", "go": [], "pic": "tab_trophies",
 		"text": "Thirty tiers of rewards every 30 days. Every fight and daily quest moves you up. The trophy button on Home."},
 	"event":     {"stage": 10, "name": "Weekly event", "go": ["NavModes", "", 0], "pic": "ic_gift",

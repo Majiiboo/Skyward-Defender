@@ -1,8 +1,9 @@
 extends Control
-# The EXPEDITION page: THE STAR ROUTE (Runs; rebuilt 2026-11-26 as a traveller map, Rudy: "you're
+# The EXPEDITION page (Runs). THE LADDER since 2026-11-27: named expeditions, one open at a time, each several
+# stages, each stage one BOARD (the Star Route board of 2026-11-26, Rudy: "you are
 # travelling through a world, landing on these different paths ... like stepping stones ... a game
 # within a game"). Three states, each built when you arrive at it:
-#   no run     - pick a planet and one of its three routes, START (one stage's worth of power, once)
+#   no run     - THE LADDER: the beaten ones ticked, the open one big with START (one stage s power, once), the next locked
 #   a run      - what he carries on top (health, shield, hull as thin bars, the cards and field works),
 #                under it the MAP: platforms floating over the sky, a different LAYOUT every run (a soft
 #                stain of light: violet under the riskier way, green under the safer). NO LINES between them: it
@@ -12,7 +13,8 @@ extends Control
 #                station slides a sheet up; after a won elite the ELITE PRIZE sheet). Two RETREATS a
 #                run (the pips at the top, or tap where he came from). Tap anything else: a small
 #                line says what it is. (A run saved before the board keeps its dotted lanes.)
-#   run over   - how far he got, the reward, COLLECT
+#   run over   - beaten (the prize, when the next opens) or failed (coins by stages cleared, the lock), COLLECT
+# Between two stages of an expedition: the FLY-ON (_fly_on), a short beat as the new board arrives.
 # Motion rule: entrances play when you arrive; a tap changes only what changed (the map redraws from
 # the run, the bars glide, the sheet slides): the page is never rebuilt inside a run.
 # Platforms and lanes are code-drawn STAND-INS until Luna paints them (see _draw_platform).
@@ -65,9 +67,7 @@ var _ping_t := -9.0
 var _tick_t := -9.0            # the tick of the platform he stands on pops when he arrives
 var _press_pos := Vector2.ZERO
 var _press_t := 0.0
-var _planet_tex: Texture2D
 var _tex := {}                 # icons and card pictures, loaded before they are drawn
-var _route_pick := {}          # planet -> the route picked on the start screen
 # the sheet on show, for the checks (tools/dev/modes_check.gd, capture hooks)
 var _sheet_pick: Array = []    # one Callable a choice
 var _sheet_take := Callable()
@@ -115,21 +115,75 @@ func _show_state(fade: bool = true) -> void:
 	_carry = null
 	_close_sheet()
 	d = Progress.read()
+	if not d.has("exped") or d.has("run_lock") or (d.get("run") is Dictionary and d.run.has("planet")):   # a save from before the ladder, once
+		var paid := Runs.migrate(d)
+		Progress.write(d)
+		if not paid.is_empty():
+			_old_paid = paid
 	run = Runs.active(d)
-	if not run.is_empty() and Runs.ensure_map(run):   # an old save: a run under way without a map
+	if not run.is_empty() and (Runs.ensure_map(run) or Runs.tick(run)):   # the clock ran out while he was away
 		d["run"] = run
 		Progress.write(d)
-	var key := String(StageData.sector(int(run.planet) * 10 + 1).get("bg", "hive_a")) if not run.is_empty() else String(StageData.sector(clampi(int(d.get("selected_stage", 1)), 1, StageData.MAX_STAGE)).get("bg", "hive_a"))
-	_backdrop._key = key   # the planet's own sky behind its route
+	var key := String(StageData.sector(Runs.content_stage(run)).get("bg", "hive_a")) if not run.is_empty() else String(StageData.sector(clampi(int(d.get("selected_stage", 1)), 1, StageData.MAX_STAGE)).get("bg", "hive_a"))
+	_backdrop._key = key   # the sky of the family this stage rolled
 	if run.is_empty():
 		_build_start()
 	elif Runs.over(run):
 		_build_over()
 	else:
 		_build_run()
+		if int(run.get("flew", 0)) > 0:   # he has just won a stage's final platform: the fly-on to the next board
+			_fly_on()
+			fade = false
 	if fade:
 		_body.modulate.a = 0.0
 		_body.create_tween().tween_property(_body, "modulate:a", 1.0, 0.22)
+
+# THE FLY-ON between stages, a short beat on arrival: the page comes up dark with "STAGE 2 OF 4" on
+# it, the new board slides in under it as it clears, and he settles onto its landing pad.
+const CLOCK_SHOW_S := 6 * 3600
+var _old_paid := {}            # what a run from before the ladder paid when it was closed (said once, on the ladder)
+func _fly_on() -> void:
+	_busy = true
+	var veil := Control.new()
+	veil.set_anchors_preset(Control.PRESET_FULL_RECT)
+	veil.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(veil)
+	var dark := ColorRect.new()
+	dark.color = Color(0.012, 0.024, 0.055, 0.94)
+	dark.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	veil.add_child(dark)
+	var v := VBoxContainer.new()
+	v.set_anchors_preset(Control.PRESET_FULL_RECT)
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.add_theme_constant_override("separation", 6)
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	veil.add_child(v)
+	v.add_child(UIKit.label(Runs.exp_name(int(run.get("exp", 1))).to_upper(), 13, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
+	var big := UIKit.title("STAGE %d OF %d" % [Runs.stage_i(run) + 1, int(run.get("stages", 1))], 30, UIKit.GOLD, HORIZONTAL_ALIGNMENT_CENTER)
+	v.add_child(big)
+	v.modulate.a = 0.0
+	_body.position.y = -70.0
+	Sfx.play("upgrade")
+	var tw := create_tween()
+	tw.tween_property(v, "modulate:a", 1.0, 0.22)
+	tw.tween_interval(0.75)
+	tw.tween_callback(func(): _squash())
+	tw.set_parallel(true)
+	tw.tween_property(veil, "modulate:a", 0.0, 0.5)
+	tw.tween_property(_body, "position:y", 0.0, 0.55).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.set_parallel(false)
+	tw.tween_callback(func():
+		veil.queue_free()
+		_busy = false
+		d = Progress.read()
+		var r := Runs.active(d)
+		if not r.is_empty():
+			r.erase("flew")
+			d["run"] = r
+			Progress.write(d)
+			run = r)
 
 func _frame() -> VBoxContainer:
 	var root := MarginContainer.new()
@@ -159,13 +213,6 @@ func _top_bar(col: VBoxContainer, text: String) -> HBoxContainer:
 	col.add_child(top)
 	return top
 
-func _route_pill(route: int, col: Color = UIKit.GOLD) -> PanelContainer:
-	var p := PanelContainer.new()
-	p.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	p.add_theme_stylebox_override("panel", UIKit.pill(Color(col, 0.16), 12, Vector2(9, 2)))
-	p.add_child(UIKit.title(String(Runs.ROUTE_NAMES[route]), 14, col))
-	return p
-
 func _chip(icon: Texture2D, text: String, col: Color = UIKit.TEXT) -> PanelContainer:
 	var p := PanelContainer.new()
 	p.add_theme_stylebox_override("panel", UIKit.pill(Color(UIKit.CARD, 0.9), 15, Vector2(10, 4)))
@@ -175,10 +222,15 @@ func _chip(icon: Texture2D, text: String, col: Color = UIKit.TEXT) -> PanelConta
 func _reward_icon(kk: String) -> Texture2D:
 	return UIKit.ic("ic_coin", "ui_coin") if kk == "coins" else (UIKit.ic("ic_crystal", "ui_crystal") if kk == "crystals" else (Materials.icon(kk) if Materials.is_material(kk) else Parts.icon(kk)))
 
-# ------------------------------------------------------------------ no run: pick a planet and a route
+# ------------------------------------------------------------------ no attempt: THE LADDER
+# The expeditions as a ladder, read downward: the last ones beaten (ticked, shut for good), the ONE
+# that is open (big: its name, how long it is, its prize, a gold START, or when it opens), then the
+# next few, locked. Nothing here can be replayed.
+const LADDER_BEHIND := 2      # beaten expeditions shown above the open one
+const LADDER_AHEAD := 3       # locked ones shown under it
 func _build_start() -> void:
 	var col := _frame()
-	_top_bar(col, "STAR ROUTE")
+	_top_bar(col, "EXPEDITION")
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -186,133 +238,110 @@ func _build_start() -> void:
 	UIKit.smooth_scroll(scroll)
 	var list := VBoxContainer.new()
 	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	list.add_theme_constant_override("separation", 10)
+	list.add_theme_constant_override("separation", 8)
 	scroll.add_child(list)
-	var open_n := Runs.planets_open(d)
-	var reached := StageData.area_index(clampi(int(d.get("stage_unlocked", 1)), 1, StageData.MAX_STAGE)) + 1
-	for p in StageData.AREAS.size():
-		var area: Dictionary = StageData.AREAS[p]
-		var open: bool = p < open_n
-		var card := PanelContainer.new()
-		var cs := UIKit.glass(24.0)
-		cs.content_margin_left = 14
-		cs.content_margin_right = 14
-		cs.content_margin_top = 10
-		cs.content_margin_bottom = 10
-		card.add_theme_stylebox_override("panel", cs)
-		card.custom_minimum_size = Vector2(0, 96)
-		var h := HBoxContainer.new()
-		h.add_theme_constant_override("separation", 12)
-		card.add_child(h)
-		var pk := Backdrop.planet_of(String(StageData.sector(p * 10 + 1).get("bg", "hive_a")))
-		var tr := TextureRect.new()
-		tr.texture = load("res://skies/%s_planet.webp" % pk) if ResourceLoader.exists("res://skies/%s_planet.webp" % pk) else UIKit.ic("ic_base")
-		tr.custom_minimum_size = Vector2(72, 72)
-		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		tr.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		h.add_child(tr)
-		var tv := VBoxContainer.new()
-		tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		tv.alignment = BoxContainer.ALIGNMENT_CENTER
-		tv.add_theme_constant_override("separation", 6)
-		tv.add_child(UIKit.title(String(area.name), 19, UIKit.TEXT))
-		h.add_child(tv)
-		if not open:
-			tv.add_child(UIKit.label(("Win %s I first" % String(StageData.AREAS[maxi(p - 1, 0)].name)) if p < reached else "Reach it in the campaign", 12, UIKit.SOFT))
-			var lock := TextureRect.new()
-			lock.texture = UIKit.ic("ui_padlock")
-			lock.custom_minimum_size = Vector2(26, 26)
-			lock.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-			lock.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-			lock.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-			h.add_child(lock)
-			card.modulate = Color(1, 1, 1, 0.5)
-			list.add_child(card)
-			continue
-		var lock_s := Runs.locked_s(d, p)
-		if lock_s > 0:   # LOST HERE (Runs lockout): quiet, with the time left; a new layout waits behind it
-			var hh := lock_s / 3600
-			var mm := (lock_s % 3600) / 60
-			tv.add_child(UIKit.label("Back tomorrow", 13, UIKit.SOFT))
-			tv.add_child(UIKit.label(("Opens in %d h %02d min" % [hh, mm]) if hh > 0 else ("Opens in %d min" % maxi(mm, 1)), 12, Color(UIKit.SOFT, 0.75)))
-			var clock := UIKit.title("%dh" % hh if hh > 0 else "%dm" % maxi(mm, 1), 15, Color(UIKit.SOFT, 0.8))
-			clock.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-			clock.custom_minimum_size = Vector2(86, 0)
-			clock.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			h.add_child(clock)
-			card.modulate = Color(1, 1, 1, 0.62)
-			list.add_child(card)
-			continue
-		# the three routes: won = gold tick, open = tap to pick, shut = padlock
-		var routes_n := Runs.routes_open(d, p)
-		if not _route_pick.has(p):
-			var pick := routes_n - 1   # the furthest one open
-			_route_pick[p] = pick
-		var planet: int = p
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 6)
-		var pills: Array = []
-		for r in Runs.ROUTES:
-			var b := Button.new()
-			b.custom_minimum_size = Vector2(46, 30)
-			b.add_theme_font_override("font", _title_font)
-			b.add_theme_font_size_override("font_size", 14)
-			b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
-			b.text = String(Runs.ROUTE_NAMES[r])
-			if r >= routes_n:
-				b.disabled = true
-				b.text = ""
-				b.icon = UIKit.ic("ui_padlock")
-				b.expand_icon = true
-				b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-				b.add_theme_constant_override("icon_max_width", 14)
-			var route: int = r
-			b.pressed.connect(func():
-				_route_pick[planet] = route
-				Sfx.play("tap")
-				_paint_routes(planet, pills))
-			pills.append(b)
-			row.add_child(b)
-		tv.add_child(row)
-		_paint_routes(p, pills)
-		var go := UIKit.gold_button("START", 15)
-		go.custom_minimum_size = Vector2(86, 46)
-		go.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		go.pressed.connect(func(): _start(planet))
-		h.add_child(go)
-		list.add_child(card)
+	var done := Runs.done(d)
+	var n := done + 1
+	if done > LADDER_BEHIND:
+		list.add_child(UIKit.label("%d expeditions beaten" % done, 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
+	for k in range(maxi(done - LADDER_BEHIND + 1, 1), done + 1):
+		list.add_child(_ladder_row(k, true))
+	list.add_child(_ladder_open(n))
+	for k in range(n + 1, n + 1 + LADDER_AHEAD):
+		list.add_child(_ladder_row(k, false))
 	var foot := Control.new()
 	foot.custom_minimum_size = Vector2(0, 16)
 	list.add_child(foot)
 	UIKit.reveal(list)
 
-func _paint_routes(planet: int, pills: Array) -> void:
-	var routes_n := Runs.routes_open(d, planet)
-	for r in pills.size():
-		var b: Button = pills[r]
-		var on: bool = int(_route_pick.get(planet, 0)) == r
-		var won := Runs.wins(d, planet, r) > 0
-		var edge := UIKit.GOLD if on else (Color(UIKit.GOLD, 0.45) if won else Color(1, 1, 1, 0.14))
-		var sb := UIKit.box(Color(UIKit.GOLD, 0.2) if on else Color(UIKit.CARD_HI, 0.9), edge, 12, 2 if on else 1)
-		sb.set_content_margin_all(2)
-		for st in ["normal", "hover", "pressed", "disabled"]:
-			b.add_theme_stylebox_override(st, sb)
-		var ink := UIKit.GOLD if (on or won) else UIKit.TEXT
-		for st in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
-			b.add_theme_color_override(st, ink)
-		b.modulate.a = 0.45 if r >= routes_n else 1.0
+# a small row of the ladder: a beaten expedition (a green tick) or one still ahead (a padlock)
+func _ladder_row(n: int, beaten: bool) -> PanelContainer:
+	var card := PanelContainer.new()
+	var cs := UIKit.glass(18.0)
+	cs.content_margin_left = 14
+	cs.content_margin_right = 14
+	cs.content_margin_top = 8
+	cs.content_margin_bottom = 8
+	card.add_theme_stylebox_override("panel", cs)
+	card.custom_minimum_size = Vector2(0, 46)
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 10)
+	card.add_child(h)
+	var num := UIKit.title(str(n), 17, Color(0.45, 0.95, 0.68) if beaten else UIKit.SOFT)
+	num.custom_minimum_size = Vector2(30, 0)
+	num.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	h.add_child(num)
+	var nm := UIKit.title(Runs.exp_name(n), 15, UIKit.TEXT)
+	nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	nm.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	nm.clip_text = true
+	h.add_child(nm)
+	if beaten:
+		h.add_child(UIKit.label("Beaten", 12, Color(0.45, 0.95, 0.68)))
+	var ic := TextureRect.new()
+	var tick := "res://route/tick.png"
+	ic.texture = (load(tick) if ResourceLoader.exists(tick) else UIKit.ic("ic_free")) if beaten else UIKit.ic("ui_padlock")
+	if beaten:
+		ic.modulate = Color(0.45, 0.95, 0.68)
+	ic.custom_minimum_size = Vector2(20, 20)
+	ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	h.add_child(ic)
+	card.modulate = Color(1, 1, 1, 0.72 if beaten else 0.5)
+	return card
 
-func _start(planet: int, route: int = -1) -> void:
-	if Runs.locked_s(Progress.read(), planet) > 0:   # lost here less than a day ago
+# the open expedition, big
+func _ladder_open(n: int) -> PanelContainer:
+	var wait := Runs.wait_s(d)
+	var lock := Runs.locked_s(d)
+	var ready: bool = wait <= 0 and lock <= 0
+	var card := PanelContainer.new()
+	var cs := UIKit.box(Color(UIKit.CARD, 0.92), Color(UIKit.GOLD, 0.7 if ready else 0.25), 24, 2 if ready else 1)
+	cs.content_margin_left = 16
+	cs.content_margin_right = 16
+	cs.content_margin_top = 16
+	cs.content_margin_bottom = 16
+	card.add_theme_stylebox_override("panel", cs)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 10)
+	card.add_child(v)
+	v.add_child(UIKit.title("EXPEDITION %d" % n, 14, UIKit.GOLD, HORIZONTAL_ALIGNMENT_CENTER))
+	var nm := UIKit.title(Runs.exp_name(n), 28, UIKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
+	v.add_child(nm)
+	UIKit.fit(nm, 18)
+	v.add_child(UIKit.label("%d stages  ·  %d lives  ·  %d hours" % [Runs.stages_of(n), Runs.LIVES, Runs.ATTEMPT_HOURS], 13, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
+	var prize := Runs.prize(n)
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 6)
+	for k in prize:
+		row.add_child(_chip(_reward_icon(String(k)), UIKit.num(int(prize[k])), UIKit.GOLD))
+	v.add_child(row)
+	if ready:
+		var go := UIKit.gold_button("START", 20)
+		go.custom_minimum_size = Vector2(0, 56)
+		go.pressed.connect(func(): _start())
+		v.add_child(go)
+	else:   # it waits: after a win for the next to open, after a failed attempt for the lock (then a new roll)
+		var box := PanelContainer.new()
+		box.add_theme_stylebox_override("panel", UIKit.pill(Color(1, 1, 1, 0.06), 18, Vector2(14, 12)))
+		var bv := VBoxContainer.new()
+		bv.add_theme_constant_override("separation", 2)
+		box.add_child(bv)
+		bv.add_child(UIKit.title("Opens in %s" % Runs.span_text(maxi(wait, lock)), 18, UIKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER))
+		bv.add_child(UIKit.label("A new roll waits behind the lock" if lock > 0 else "The next one is being charted", 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
+		v.add_child(box)
+	return card
+
+func _start(_a: int = 0, _b: int = -1) -> void:
+	d = Progress.read()
+	if not Runs.can_start(d):   # waiting, locked, or an attempt is already under way
 		return
-	if not Energy.try_play(self, false, 99):   # a run costs one stage's power tokens, once
+	if not Energy.try_play(self, false, 99):   # an attempt costs one stage's power tokens, once
 		return
 	d = Progress.read()
-	if route < 0:
-		route = int(_route_pick.get(planet, 0))
-	route = clampi(route, 0, Runs.routes_open(d, planet) - 1)
-	d["run"] = Runs.new_run(planet, Runs.fresh_seed(d, route), route)   # a new seed and another family of layout every run
+	Runs.start(d)   # a new seed: layouts, families and fights all rolled again
 	Progress.write(d)
 	Sfx.play("buy")
 	_show_state()
@@ -321,11 +350,25 @@ func _start(planet: int, route: int = -1) -> void:
 func _build_run() -> void:
 	var col := _frame()
 	col.add_theme_constant_override("separation", 8)
-	var top := _top_bar(col, String(StageData.AREAS[int(run.planet)].name))
-	top.add_child(_route_pill(Runs.route_of(run)))
-	var sp := Control.new()
-	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	top.add_child(sp)
+	# the top strip: Back, "Expedition 3 · Name" with "Stage 2 of 4" small under it, the lives, the retreats
+	var top := HBoxContainer.new()
+	top.add_theme_constant_override("separation", 8)
+	var back := UIKit.ghost_button("Back")
+	back.custom_minimum_size = Vector2(64, 32)
+	back.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	back.pressed.connect(func(): UIKit.go(self, "res://hub.tscn"))
+	top.add_child(back)
+	var names := VBoxContainer.new()
+	names.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	names.add_theme_constant_override("separation", -2)
+	var tl := UIKit.title(Runs.exp_title(int(run.get("exp", 1))), 15, UIKit.TEXT)
+	tl.clip_text = true
+	names.add_child(tl)
+	UIKit.fit(tl, 11)
+	_stop_label = UIKit.label("", 12, UIKit.SOFT)
+	names.add_child(_stop_label)
+	top.add_child(names)
+	col.add_child(top)
 	_boarded = Runs.has_board(run)
 	_lives = Button.new()   # THE LIVES: three gold wings; a tap says what they are
 	_lives.flat = true
@@ -352,9 +395,6 @@ func _build_run() -> void:
 			else:
 				_say_text(null, "Retreats  %d / %d" % [Runs.retreats_left(run), Runs.RETREATS], UIKit.CYAN, "Step back one hop from a stepping stone"))
 		top.add_child(_pips)
-	_stop_label = UIKit.title("", 15, UIKit.SOFT)
-	_stop_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	top.add_child(_stop_label)
 	# what he carries: three thin bars, then the cards and field works
 	for k in ["hp", "shield", "hull"]:
 		_shown[k] = float(run.get(k, 1.0))
@@ -388,7 +428,7 @@ func _build_run() -> void:
 		d = Progress.read()
 		var r := Runs.active(d)
 		if not r.is_empty():
-			Runs.abandon(r)   # a lost run: it locks the planet like one (Runs.LOCK_ON_LOSS)
+			Runs.abandon(r)   # a failed attempt: it locks the expedition like one (Runs.LOCK_HOURS)
 			d["run"] = r
 			Progress.write(d)
 		_show_state())
@@ -425,8 +465,6 @@ func _build_run() -> void:
 	for id in Runs.UPGRADES:
 		_tex["u_" + String(id)] = UIKit.ic(String(Runs.UPGRADES[id].icon))
 	_load_cards()
-	var pk := Backdrop.planet_of(String(StageData.sector(int(run.planet) * 10 + 1).get("bg", "hive_a")))
-	_planet_tex = load("res://skies/%s_planet.webp" % pk) if ResourceLoader.exists("res://skies/%s_planet.webp" % pk) else null
 	_hero_face = _portrait()
 	PilotRig.set_gear(Progress.read())   # the hero on duty, his element and his weapon
 	HeroFight.warm(PilotRig.hero)
@@ -452,7 +490,11 @@ func _refresh_run(glide: bool = true) -> void:
 		return
 	var has_row := not Runs.card_levels(run).is_empty() or not Runs.boosts(run).is_empty()
 	_carry.custom_minimum_size = Vector2(0, 62 if has_row else 28)
-	_stop_label.text = "%d / %d" % [mini(int(run.get("step", 0)) + 1, Runs.STEPS), Runs.STEPS]
+	_stop_label.text = "Stage %d of %d" % [Runs.stage_i(run) + 1, int(run.get("stages", 1))]
+	var left := Runs.time_left(run)
+	if left < CLOCK_SHOW_S:   # THE CLOCK: said only when the attempt is running out
+		_stop_label.text += "  ·  %s left" % Runs.span_text(left)
+		_stop_label.add_theme_color_override("font_color", Color(1.0, 0.72, 0.3))
 	_load_cards()
 	for k in ["hp", "shield", "hull"]:
 		var to := float(run.get(k, 1.0))
@@ -1554,11 +1596,14 @@ func _prize_sheet() -> void:
 			Progress.write(d)
 		_station_done("card"))
 
-# ------------------------------------------------------------------ the run is over
+# ------------------------------------------------------------------ the attempt is over
+# Beaten: the prize, and when the next one opens. Failed (out of lives, out of time, abandoned): what
+# the stages cleared pay, and how long the expedition is locked before it comes back re-rolled.
 func _build_over() -> void:
 	var col := _frame()
-	_top_bar(col, "STAR ROUTE")
+	_top_bar(col, "EXPEDITION")
 	var won: bool = bool(run.get("won", false))
+	var n := int(run.get("exp", 1))
 	var sp := Control.new()
 	sp.custom_minimum_size = Vector2(0, 40)
 	col.add_child(sp)
@@ -1566,38 +1611,41 @@ func _build_over() -> void:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 14)
 	p.add_child(v)
-	v.add_child(UIKit.title("ROUTE WON" if won else "ROUTE OVER", 28, UIKit.GOLD if won else Color(1.0, 0.5, 0.55), HORIZONTAL_ALIGNMENT_CENTER))
-	var sub := HBoxContainer.new()
-	sub.alignment = BoxContainer.ALIGNMENT_CENTER
-	sub.add_theme_constant_override("separation", 8)
-	sub.add_child(UIKit.label(String(StageData.AREAS[int(run.planet)].name), 15, UIKit.SOFT))
-	sub.add_child(_route_pill(Runs.route_of(run)))
-	v.add_child(sub)
-	# the stops as pips: the ones he cleared lit
-	var cleared := int(run.get("cleared", 0))
+	v.add_child(UIKit.title("EXPEDITION BEATEN" if won else "ATTEMPT OVER", 26, UIKit.GOLD if won else Color(1.0, 0.5, 0.55), HORIZONTAL_ALIGNMENT_CENTER))
+	var nm := UIKit.label(Runs.exp_title(n), 15, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
+	v.add_child(nm)
+	if not won:
+		var why := "Out of time" if bool(run.get("timeout", false)) else ("Out of lives" if Runs.lives_left(run) <= 0 else "Abandoned")
+		v.add_child(UIKit.title(why, 15, Color(1.0, 0.72, 0.5), HORIZONTAL_ALIGNMENT_CENTER))
+	# the stages as pips: the ones he cleared lit
+	var stages := int(run.get("stages", 1))
+	var cleared := int(run.get("stages_done", 0))
 	var pips := Control.new()
-	pips.custom_minimum_size = Vector2(0, 30)
+	pips.custom_minimum_size = Vector2(0, 34)
 	pips.draw.connect(func():
-		var gap := 30.0
-		var x0 := (pips.size.x - gap * (Runs.STEPS - 1)) * 0.5
-		for i in Runs.STEPS:
-			var c := Vector2(x0 + gap * i, 15.0)
-			var boss := i == Runs.STEPS - 1
-			if i < Runs.STEPS - 1:
-				pips.draw_line(c + Vector2(9, 0), c + Vector2(gap - 9, 0), Color(UIKit.CYAN, 0.6) if i < cleared - 1 else Color(1, 1, 1, 0.14), 2.0)
+		var gap := 44.0
+		var x0 := (pips.size.x - gap * (stages - 1)) * 0.5
+		for i in stages:
+			var c := Vector2(x0 + gap * i, 17.0)
+			if i < stages - 1:
+				pips.draw_line(c + Vector2(12, 0), c + Vector2(gap - 12, 0), Color(UIKit.CYAN, 0.6) if i < cleared - 1 else Color(1, 1, 1, 0.14), 2.0)
 			if i < cleared:
-				pips.draw_circle(c, 9.0 if boss else 6.5, UIKit.GOLD if boss else UIKit.CYAN)
+				pips.draw_circle(c, 9.0, UIKit.GOLD if won else UIKit.CYAN)
 			else:
-				pips.draw_arc(c, 8.0 if boss else 5.5, 0.0, TAU, 24, Color(1.0, 0.4, 0.45, 0.8) if boss else Color(1, 1, 1, 0.3), 1.6, true))
+				pips.draw_arc(c, 8.0, 0.0, TAU, 24, Color(1.0, 0.4, 0.45, 0.8) if i == stages - 1 else Color(1, 1, 1, 0.3), 1.6, true))
 	v.add_child(pips)
+	v.add_child(UIKit.label("Stage %d of %d cleared" % [cleared, stages] if cleared > 0 else "No stage cleared", 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
 	var reward := Runs.reward(run)
-	var row := HBoxContainer.new()
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override("separation", 8)
-	for k in reward:
-		row.add_child(_chip(_reward_icon(String(k)), UIKit.num(int(reward[k])), UIKit.GOLD))
-	v.add_child(row)
-	var cb := UIKit.gold_button("COLLECT", 20)
+	if not reward.is_empty():
+		var row := HBoxContainer.new()
+		row.alignment = BoxContainer.ALIGNMENT_CENTER
+		row.add_theme_constant_override("separation", 6)
+		for k in reward:
+			row.add_child(_chip(_reward_icon(String(k)), UIKit.num(int(reward[k])), UIKit.GOLD))
+		v.add_child(row)
+	var after := UIKit.label(("Expedition %d opens in %s" % [n + 1, Runs.span_text(Runs.NEXT_OPENS_HOURS * 3600)]) if won else ("Locked for %s, then a new roll" % Runs.span_text(Runs.LOCK_HOURS * 3600)), 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
+	v.add_child(after)
+	var cb := UIKit.gold_button("COLLECT" if not reward.is_empty() else "CLOSE", 20)
 	cb.custom_minimum_size = Vector2(0, 56)
 	cb.pressed.connect(func():
 		d = Progress.read()

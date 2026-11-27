@@ -26,7 +26,7 @@ const HINTS := {
 	# Modes
 	"daily":     {"title": "Daily Challenge", "text": "Your best stage with three twists. One reward a day."},
 	"event":     {"title": "Weekly event", "text": "A themed week. Every fight earns points toward ten rewards."},
-	"run":       {"title": "Expedition", "text": "Eight stops across a planet. Cards, health and the base carry from fight to fight."},
+	"run":       {"title": "Expedition", "text": "Reach the last platform of each stage. Cards, health and the base carry all the way."},
 	"bossrush":  {"title": "Boss Rush", "text": "Every boss you have beaten, in a row, against the clock."},
 	# Quests
 	"contracts": {"title": "Hero contracts", "text": "Career: fight with a hero to fill his contracts. They pay his own shards, which his Ascend needs."},
@@ -35,7 +35,7 @@ const HINTS := {
 	"season":    {"title": "Season Pass", "text": "Fights and daily quests earn season XP. Every 100 XP is a tier with a reward."},
 	"campaign":  {"title": "Stars and chests", "text": "Three stars a stage. 10, 20 and 30 stars on a planet each open a chest."},
 	"bounty":    {"title": "Bounties", "text": "A medal on a cleared stage: win it again under one rule, for a one-time reward."},
-	"works":     {"title": "Field works", "text": "Stops 3 and 6: bolt an upgrade onto the base for the rest of the run."},
+	"works":     {"title": "Field works", "text": "A Field works stop bolts an upgrade onto the base for the rest of the expedition."},
 }
 
 static func on(save: Dictionary) -> bool:

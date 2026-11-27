@@ -536,7 +536,7 @@ func _start_stage() -> void:
 	if boss_rush:
 		waves = BossRush.waves(_read_save())
 	if run_mode:
-		waves = Runs.trim_waves(waves, _run_kind(), _run)   # (the run picks which slice of the stage: Runs.vary)
+		waves = Runs.fight_waves(_run, _run_kind())   # WHO he faces is the run s roll (its families, its boss); `stage` is only HOW TOUGH (Runs.diff_stage)
 	if horde:
 		waves = [_horde_wave(0)]
 	wave_index = 0
@@ -672,11 +672,11 @@ func _start_stage() -> void:
 	PilotRig.set_gear(sv)   # he holds the equipped weapon; visor and orb in the gear colours
 	HeroFight.apply_from(sv)   # Settings: the new hero motion (on unless switched off)
 	HeroFight.warm(PilotRig.hero)
-	_elem_mult = Heroes.element_mult(String(gs.element), stage)   # his element against this planet's family
+	_elem_mult = Heroes.element_mult(String(gs.element), _cstage())   # his element against this planet's family
 	_hero_id = String(gs.get("hero", "rook"))
 	_hero_lv = 99 if DevTools.on else Heroes.level(Heroes.read(sv), _hero_id)
 	_drone_el = DroneData.body_element(String(DroneData.read(sv).body))
-	_drone_mult = Heroes.element_mult(_drone_el, stage)
+	_drone_mult = Heroes.element_mult(_drone_el, _cstage())
 	# the trial twists (Promotion.MODS): advantages and disadvantages of this fight
 	_mods = Promotion.mods_for(promo, etrial)
 	if daily:
@@ -923,11 +923,11 @@ func _spawn(id: String, at: Vector2 = Vector2.INF) -> void:
 		e.hp *= _boss_hp()   # (BOSS_HP; on a boss stage BOSS_STAGE_HP by the stage: a boss that dies in four seconds is not a boss)
 		e.hp_max *= _boss_hp()
 		# a younger, smaller Hive Mother: the zone-A mini-boss, or one arriving mid-stage
-		if StageData.boss_kind(stage) == "mini" or wave_index < waves.size() - 1:
+		if (Runs.boss_mini(_run) if run_mode else (StageData.boss_kind(stage) == "mini" or wave_index < waves.size() - 1)):
 			e.mini = true
 			e.hp *= MINI_HP
 			e.hp_max *= MINI_HP
-		elif stage >= 10 and not horde:
+		elif (run_mode or stage >= 10) and not horde:
 			# the planet boss is a soft wall (Rudy, 16 g): half again as tough from stage 10, and she
 			# fights with the last wave still arriving (dev198 sweep: nothing threatened the base)
 			e.hp *= BOSS_WALL
@@ -3050,12 +3050,12 @@ func _fill_pause() -> void:
 	var title := UIKit.label("PAUSED", 24, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
 	title.add_theme_font_override("font", title_font)
 	v.add_child(title)
-	v.add_child(UIKit.label(("PROMOTION TRIAL  ·  %s" % String(Promotion.RANKS[promo].name).to_upper()) if promo >= 0 else ("STAGE %d  ·  %s" % [stage, StageData.stage_name(stage).to_upper()]), 13, UIKit.CYAN, HORIZONTAL_ALIGNMENT_CENTER))
+	v.add_child(UIKit.label(("PROMOTION TRIAL  ·  %s" % String(Promotion.RANKS[promo].name).to_upper()) if promo >= 0 else (Runs.exp_title(int(_run.get("exp", 1))).to_upper() if run_mode else ("STAGE %d  ·  %s" % [stage, StageData.stage_name(stage).to_upper()])), 13, UIKit.CYAN, HORIZONTAL_ALIGNMENT_CENTER))
 	if _twist:
 		v.add_child(UIKit.label("TODAY'S TWIST  ·  coins +%d%%" % roundi((Promotion.TWIST_COINS - 1.0) * 100.0), 11, UIKit.GOLD, HORIZONTAL_ALIGNMENT_CENTER))
 	for m in _mods:   # the trial twists, one per line with Luna's icon (dev189)
 		v.add_child(Promotion.mods_row([m], 11, 20.0, true, true))
-	v.add_child(UIKit.label("%s  ·  Wave %d of %d  ·  %02d:%02d" % [String(StageData.area(stage).name), mini(wave_index + 1, waves.size()), waves.size(), int(time_alive) / 60, int(time_alive) % 60], 12, UIKit.MUTED, HORIZONTAL_ALIGNMENT_CENTER))
+	v.add_child(UIKit.label("%s  ·  Wave %d of %d  ·  %02d:%02d" % [("Stage %d of %d" % [Runs.stage_i(_run) + 1, int(_run.get("stages", 1))]) if run_mode else String(StageData.area(stage).name), mini(wave_index + 1, waves.size()), waves.size(), int(time_alive) / 60, int(time_alive) % 60], 12, UIKit.MUTED, HORIZONTAL_ALIGNMENT_CENTER))
 	# objectives
 	v.add_child(UIKit.header("STARS"))
 	for o in _objectives():
@@ -4106,7 +4106,7 @@ func _show_end(won: bool) -> void:
 	if event_run:
 		title = "EVENT CLEARED" if won else "EVENT LOST"
 	if run_mode:
-		title = ("EXPEDITION WON" if bool(_run.get("won", false)) else "STOP CLEARED") if won else ("EXPEDITION OVER" if Runs.over(_run) else "LIFE LOST")   # (a lost fight costs a life; the run ends with the last one)
+		title = ("EXPEDITION WON" if bool(_run.get("won", false)) else ("STAGE CLEARED" if _run_node0 == "boss" else "STOP CLEARED")) if won else ("EXPEDITION OVER" if Runs.over(_run) else "LIFE LOST")   # (a lost fight costs a life; the run ends with the last one)
 	if promo >= 0:   # a promotion trial (Promotion)
 		title = "PROMOTED!" if _promoted else ("TRIAL CLEARED" if won else "TRIAL FAILED")
 	var t := UIKit.label(title, 24, UIKit.GOLD if won else Color(1.0, 0.4, 0.45), HORIZONTAL_ALIGNMENT_CENTER)
@@ -4137,7 +4137,7 @@ func _show_end(won: bool) -> void:
 		if horde:
 			v.add_child(UIKit.label("HORDE  ·  WAVE %d REACHED  ·  BEST %d" % [wave_index + 1, maxi(_horde_best, wave_index + 1)], 13, Color(1.0, 0.6, 0.3), HORIZONTAL_ALIGNMENT_CENTER))
 		else:
-			v.add_child(UIKit.label("%s %d  ·  %s" % ["ELITE" if elite else "STAGE", stage, StageData.stage_name(stage).to_upper()], 13, UIKit.CYAN, HORIZONTAL_ALIGNMENT_CENTER))
+			v.add_child(UIKit.label(("%s  ·  STAGE %d OF %d" % [Runs.exp_name(int(_run.get("exp", 1))).to_upper(), _run_stage0 + 1, int(_run.get("stages", 1))]) if run_mode else "%s %d  ·  %s" % ["ELITE" if elite else "STAGE", stage, StageData.stage_name(stage).to_upper()], 13, UIKit.CYAN, HORIZONTAL_ALIGNMENT_CENTER))
 	if _promoted:
 		var pr := Promotion.rank(_read_save())
 		v.add_child(UIKit.label("RANK: %s" % String(Promotion.RANKS[promo].name).to_upper(), 16, UIKit.GOLD, HORIZONTAL_ALIGNMENT_CENTER))
@@ -4313,7 +4313,7 @@ func _show_end(won: bool) -> void:
 
 func _draw() -> void:
 	var fsize := Vector2(FIELD_W, FIELD_H)
-	var sec := StageData.sector(stage)
+	var sec := StageData.sector(_cstage())
 	draw_rect(Rect2(Vector2(0, -_safe_top - 20.0), get_viewport_rect().size + Vector2(0, 40.0)), sec.sky_bot)
 	if sec.has("bg"):
 		Backdrop.draw_world(self, fsize, FIELD_H, String(sec.bg), _stars, time_alive, soldier_pos.x / FIELD_W - 0.5)
@@ -4987,7 +4987,7 @@ func _draw_hud() -> void:
 	var hud_key: int = (wave_index if horde else 0) * 1000 + stage   # rebuilt on a new stage too (Next stage keeps the scene)
 	if _hud_title == "" or _hud_title_key != hud_key:
 		_hud_title_key = hud_key
-		_hud_num = "%d " % stage
+		_hud_num = "" if run_mode else "%d " % stage
 		_hud_nx = 16.0 + title_font.get_string_size(_hud_num, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x
 		_hud_title = (("TRIAL · " + String(Promotion.RANKS[promo].name)) if promo >= 0 else (("%s TRIAL %d" % [Heroes.element_name(String(etrial.el)), int(etrial.step) + 1]) if not etrial.is_empty() else (("HORDE · WAVE %d" % (wave_index + 1)) if horde else ("DAILY CHALLENGE" if daily else (("BOUNTY · " + Bounties.name_of(stage)) if bounty != "" else (String(Events.theme().name) if event_run else (("EXPEDITION · " + String(Runs.KINDS[_run_kind()].name)) if run_mode else StageData.stage_name(stage)))))))).to_upper()
 		if boss_rush:
@@ -5256,7 +5256,7 @@ func _toggle_cards() -> void:
 # The first time a player reaches a planet (its first stage), a comms message from base
 # says where they are; the battle waits until they tap Launch. Save "areas_briefed".
 func _maybe_brief() -> void:
-	if _preview:
+	if _preview or run_mode:   # (an Expedition names no planet: no briefing)
 		return
 	if elite or StageData.area_stage(stage) != 1:
 		return
@@ -5792,6 +5792,8 @@ func _update_runners(delta: float) -> void:
 			kind = "mote"   # and in the Plasma Storm, Spark Motes
 		if stage >= 51 and rng.randf() < StageData.sentinel_share(stage):
 			kind = "probe"   # and on the Sentinel World, Probes
+		if run_mode:
+			kind = Runs.runner_kind(_run, rng)   # an Expedition: a runner of the families the run rolled
 		var e := _make_enemy(kind, Vector2(float(l.x), 30.0))
 		e.erase("variant")
 		e.runner = true
@@ -6821,7 +6823,7 @@ var _strikes: Array = []     # {pos, t}
 var _strike_cd := 8.0
 
 func _hazard() -> Dictionary:
-	var a := clampi(StageData.area_index(stage), 0, HAZARDS.size() - 1)
+	var a := clampi(StageData.area_index(_cstage()), 0, HAZARDS.size() - 1)
 	return HAZARDS[a]
 
 func _update_strikes(delta: float) -> void:
@@ -6830,7 +6832,7 @@ func _update_strikes(delta: float) -> void:
 	var hz := _hazard()
 	if hz.is_empty():
 		return
-	var area := StageData.area_index(stage)
+	var area := StageData.area_index(_cstage())
 	if not enemies.is_empty():
 		_strike_cd -= delta
 	if _strike_cd <= 0.0:
@@ -7115,8 +7117,17 @@ var run_mode := false
 var _run := {}
 var _replaying := false   # cards being put back at the start of a run fight: no sound, no shouts
 
+var _run_node0 := ""      # the stop this fight was (the run's node is cleared when the fight is reported)
+var _run_stage0 := 0      # and the stage of the expedition it belonged to
+
 func _run_kind() -> String:
 	return String(_run.get("node", "fight"))
+
+# CONTENT, NOT DIFFICULTY: the campaign stage whose sky, hazard, boss manners and element weakness this
+# fight shows. Outside an Expedition that is simply `stage`. In an Expedition `stage` is only HOW TOUGH
+# the fight is (Runs.diff_stage) and the content comes from the families the run rolled (Runs.content_stage).
+func _cstage() -> int:
+	return Runs.content_stage(_run) if run_mode else stage
 
 # after the stage is set up: put the run's state back
 func _run_begin() -> void:
@@ -7148,6 +7159,8 @@ func _run_begin() -> void:
 func _run_end(won: bool) -> void:
 	var d := _read_save()
 	var run: Dictionary = d.get("run", _run)
+	_run_node0 = String(run.get("node", _run_kind()))
+	_run_stage0 = Runs.stage_i(run)
 	Runs.fight_done(run, won, pilot_hp / maxf(pilot_hp_max, 1.0), shield / maxf(shield_max, 1.0), hull / maxf(hull_max, 1.0), card_levels)
 	_run = run
 	_write_save({"run": run})
@@ -8261,7 +8274,7 @@ func _boss_attack(e: Dictionary, delta: float) -> void:
 	match kind:
 		"aim", "base":
 			var at_base: bool = kind == "base"
-			var lt: float = float(BOSS_LOCK[clampi(StageData.area_index(stage), 0, BOSS_LOCK.size() - 1)]) * (1.15 if mini else 1.0)
+			var lt: float = float(BOSS_LOCK[clampi(StageData.area_index(_cstage()), 0, BOSS_LOCK.size() - 1)]) * (1.15 if mini else 1.0)
 			e.lock = {"t": lt, "max": lt, "hold": BOSS_LOCK_HOLD, "base": at_base, "last": soldier_pos, "vel": Vector2.ZERO,
 				"at": Vector2(FIELD_W * 0.5 + rng.randf_range(-150.0, 150.0), BASE_Y - DOME_RY * 0.55) if at_base else soldier_pos}
 			Sfx.play("spit", 1.4)
@@ -8752,7 +8765,7 @@ const BOSS_INTRO_T := 1.3
 var _boss_ghosts: Array = []    # the bugs that scattered: {type, pos, vel, t0, ph} (a picture only, for a moment)
 
 func _boss_planet(e: Dictionary) -> bool:
-	return not e.get("mini", false) and StageData.boss_kind(stage) == "boss" and not horde and not boss_rush and not _preview
+	return not e.get("mini", false) and (run_mode or StageData.boss_kind(stage) == "boss") and not horde and not boss_rush and not _preview
 
 func _boss_arrives(e: Dictionary) -> void:
 	e.erase("variant")

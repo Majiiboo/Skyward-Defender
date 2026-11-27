@@ -394,10 +394,10 @@ func _section_crystals() -> void:
 		print("   %5d  %s" % [int(once[k]), k])
 	print("   %5d  in all" % osum)
 	print("-- REPEATABLE WITHOUT A DAILY LIMIT")
-	for p in [0, 2, 5]:
-		var run := {"planet": p, "cleared": Runs.STEPS, "won": true}
+	for p in [1, 6, 12]:   # (the ladder: first-clear only, one a day at most; not repeatable any more)
+		var run := {"exp": p, "stages": Runs.stages_of(p), "stages_done": Runs.stages_of(p), "won": true}
 		var rr := Runs.reward(run)
-		print("   a WON Expedition on planet %d (one start = %d power for all %d stops): %s  -> about %.0f crystals with its keys opened" % [p + 1, Energy.STAGE_COST, Runs.STEPS, _short(rr),
+		print("   Expedition %d BEATEN, once (one start = %d power for its %d stages): %s  -> about %.0f crystals with its keys opened" % [p, Energy.STAGE_COST, Runs.stages_of(p), _short(rr),
 			float(rr.get("crystals", 0)) + float(rr.get("key_e", 0)) * float(ev["e"].get("crystals", 0.0)) + float(rr.get("key_u", 0)) * float(ev["u"].get("crystals", 0.0))])
 	var m5 := _meas(5)
 	var per_h := 3600.0 / (float(m5.s) + MENU_S)

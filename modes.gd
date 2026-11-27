@@ -193,11 +193,11 @@ func _clean_card(id: String, locked: bool) -> Button:
 			pic_bg = Color(Color(eth.col).r * 0.2, Color(eth.col).g * 0.2, Color(eth.col).b * 0.25)
 			action = _event_sheet
 		"run":
-			# the Expedition (Runs): a run of stops across a planet; its own page
+			# the Expedition (Runs): a ladder of named expeditions, each several stages; its own page
 			var rr := Runs.active(_save)
 			title_txt = "Expedition"
-			line1 = ("%s  ·  stop %d of %d" % [String(StageData.AREAS[int(rr.planet)].name), int(rr.step) + 1, Runs.STEPS]) if not rr.is_empty() and not Runs.over(rr) else "A run across a planet"
-			line2 = "Reward to collect" if Runs.over(rr) else ("Run under way" if not rr.is_empty() else "Cards and health carry between fights")
+			line1 = ("%s  ·  stage %d of %d" % [Runs.exp_name(int(rr.exp)), Runs.stage_i(rr) + 1, int(rr.get("stages", 1))]) if not rr.is_empty() and not Runs.over(rr) else ("Expedition %d  ·  %s" % [Runs.open_n(_save), Runs.exp_name(Runs.open_n(_save))])
+			line2 = ("Reward to collect" if Runs.reward(rr).size() > 0 else "Attempt over") if Runs.over(rr) else ("Attempt under way" if not rr.is_empty() else (("Opens in %s" % Runs.span_text(maxi(Runs.wait_s(_save), Runs.locked_s(_save)))) if not Runs.can_start(_save) else "Reach the last platform. Cards and health carry"))
 			line2_col = UIKit.GOLD if not rr.is_empty() else UIKit.SOFT
 			pic = UIKit.ic("ic_rank")
 			pic_bg = Color(0.06, 0.16, 0.2)

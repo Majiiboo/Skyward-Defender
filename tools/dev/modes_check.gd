@@ -942,7 +942,7 @@ func _fight_over() -> void:
 			_expect(not run.is_empty(), "no run in the save after an Expedition fight")
 			if won:
 				_expect(bool(run.get("alive", false)) or bool(run.get("won", false)), "a won stop left the run dead")
-				_expect(int(run.get("step", 0)) == int(c.get("step_before", 0)) + 1, "a won stop did not move the run on (step %d -> %d)" % [int(c.get("step_before", 0)), int(run.get("step", 0))])
+				_expect(bool(run.get("won", false)) or Runs.stage_i(run) * 10 + int(run.get("step", 0)) > int(c.get("step_before", 0)), "a won stop did not move the run on (%d -> stage %d step %d)" % [int(c.get("step_before", 0)), Runs.stage_i(run), int(run.get("step", 0))])
 			else:
 				_expect(not bool(run.get("won", false)) and (Runs.over(run) or Runs.lives_left(run) < Runs.LIVES), "a lost stop cost neither a life nor the run")
 			if fails.is_empty():   # the end screen s one button leads back to the map
@@ -1070,7 +1070,7 @@ func _run_page(page: Node) -> void:
 		_run_seen.append("start")
 		page._start(int(c.planet))   # the planet s START button
 		var d2 := _read()
-		_expect(not Runs.active(d2).is_empty(), "START did not begin a run")
+		_expect(not Runs.active(d2).is_empty() and int(Runs.active(d2).get("exp", 0)) == 1 and int(Runs.active(d2).get("stages", 0)) == 3, "START did not begin expedition 1 (3 stages)")
 		_expect(int(d2.get("energy", 0)) == int(d.get("energy", 0)) - Energy.STAGE_COST, "a run should cost one stage of power: %d -> %d" % [int(d.get("energy", 0)), int(d2.get("energy", 0))])
 		if not fails.is_empty():
 			_end_case()
@@ -1078,7 +1078,7 @@ func _run_page(page: Node) -> void:
 	if Runs.over(run):
 		c["run_final"] = run.duplicate(true)
 		c["coins_before_collect"] = int(d.get("coins", 0))
-		if not _press(page, "COLLECT"):
+		if not (_press(page, "COLLECT") or _press(page, "CLOSE")):
 			_fail("the run is over but the page has no COLLECT button")
 			_end_case()
 		return
@@ -1117,7 +1117,7 @@ func _run_page(page: Node) -> void:
 	if not _run_seen.has(kind):
 		_run_seen.append(kind)
 	var step0 := int(run.get("step", 0))
-	c["step_before"] = step0
+	c["step_before"] = Runs.stage_i(run) * 10 + step0
 	c["stops"] = String(c.get("stops", "")) + ("" if String(c.get("stops", "")) == "" else ", ") + kind
 	page._take(kind)   # what tapping that stop does
 	if Runs.is_fight(kind):
@@ -1145,12 +1145,12 @@ func _run_done(d: Dictionary) -> void:
 	var run: Dictionary = c.get("run_final", {})
 	var won := bool(run.get("won", false))
 	var reward := Runs.reward(run)
-	_outcome = "RUN WON" if won else "RUN LOST at stop %d" % (int(run.get("step", 0)) + 1)
+	_outcome = "EXPEDITION BEATEN (%d stages)" % int(run.get("stages", 0)) if won else "ATTEMPT LOST at stage %d stop %d" % [Runs.stage_i(run) + 1, int(run.get("step", 0)) + 1]
 	notes.append("stops taken: " + String(c.get("stops", "")))
-	_expect(not won or int(run.get("cleared", 0)) == Runs.STEPS, "a won run cleared %d of %d stops" % [int(run.get("cleared", 0)), Runs.STEPS])
-	_expect(int(d.get("coins", 0)) == int(c.get("coins_before_collect", 0)) + int(reward.coins), "COLLECT: coins %d -> %d, the reward is %d" % [int(c.get("coins_before_collect", 0)), int(d.get("coins", 0)), int(reward.coins)])
-	var wins: int = Runs.wins(d, int(c.planet))
-	_expect(wins == (1 if won else 0), "runs_won for the planet is %d after a %s run" % [wins, "won" if won else "lost"])
+	_expect(not won or (int(run.get("stages_done", 0)) == int(run.get("stages", 0)) and int(run.get("stages", 0)) == Runs.stages_of(int(run.get("exp", 1)))), "a beaten expedition cleared %d of %d stages" % [int(run.get("stages_done", 0)), int(run.get("stages", 0))])
+	_expect(int(d.get("coins", 0)) == int(c.get("coins_before_collect", 0)) + int(reward.get("coins", 0)), "COLLECT: coins %d -> %d, the reward is %d" % [int(c.get("coins_before_collect", 0)), int(d.get("coins", 0)), int(reward.get("coins", 0))])
+	var wins: int = Runs.done(d)
+	_expect(wins == (1 if won else 0), "expeditions beaten is %d after a %s attempt" % [wins, "won" if won else "lost"])
 	_expect(int(d.get("stage_unlocked", 1)) == int(before.get("stage_unlocked", 1)), "the Expedition moved stage_unlocked")
 	_same(before, d, "stars", "the Expedition wrote stage stars")
 	if won:
