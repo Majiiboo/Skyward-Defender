@@ -1606,6 +1606,11 @@ func _rest_sheet() -> void:
 		two.add_child(b)
 	_sheet_take = take.bind("base" if hero_full else "hero")
 	v.add_child(two)
+	if Ads.ready() and not hero_full and not base_full:   # an ad mends BOTH (Rudy 2026-11-27); never offered when one is whole already
+		var both := UIKit.ghost_button("Watch an ad: mend BOTH", 14)
+		both.custom_minimum_size = Vector2(0, 40)
+		both.pressed.connect(func(): Ads.show(self, 1, take.bind("both")))
+		v.add_child(both)
 
 # a sheet of two or three tiles and one gold button: tap a tile to pick it, the button takes it.
 # items: [{tex, name, text, tag, col}]; on_take(i)

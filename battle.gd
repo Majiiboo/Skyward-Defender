@@ -238,7 +238,11 @@ var stat_pilot_dmg := 0.0
 var stat_special_dmg := 0.0   # the share of it the Specialty weapon did (for the sim)
 var stat_turret_dmg := 0.0
 var _dmg_by := {}                 # damage by source this run: "hero", "drone", each turret type (the pause + clear stats, dev199)
-var _coin_refreshes := 0          # card refreshes bought with run coins after the free ones (dev199)
+var _coin_refreshes := 0          # card refreshes bought with CRYSTALS in this fight, after the free ones (run coins until 2026-11-27)
+var _ad_refreshes := 0            # and those paid by watching an ad
+const REFRESH_CRYSTALS := [5, 10, 20, 40]   # the 1st, 2nd, 3rd paid refresh of a fight; the last holds
+const DOUBLE_CHANCE := 0.2        # how often a pick offers one of its cards twice for an ad
+var _double_force := 0             # captures: 1 = every pick carries the offer
 var sparks: Array = []
 var rings: Array = []
 var floaters: Array = []
@@ -515,8 +519,8 @@ func _read_save() -> Dictionary:
 		if f:
 			var d = JSON.parse_string(f.get_as_text())
 			if typeof(d) == TYPE_DICTIONARY:
-				return d
 				DevTools.on = bool(d.get("dev_mode", false))
+				return d
 	return {}
 
 func _write_save(patch: Dictionary) -> void:
@@ -651,6 +655,7 @@ func _start_stage() -> void:
 	stat_turret_dmg = 0.0
 	_dmg_by = {}
 	_coin_refreshes = 0
+	_ad_refreshes = 0
 	_runner_due.clear()
 	_strikes.clear()
 	_crate_due = -1.0
@@ -3204,13 +3209,43 @@ func _open_cards() -> void:
 		tw.tween_property(card, "modulate:a", 1.0, 0.18).set_delay(0.07 * i)
 		tw.tween_property(card, "scale", Vector2.ONE, 0.32).set_delay(0.07 * i).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		tw.tween_property(card, "position:y", card.position.y - 26.0, 0.32).set_delay(0.07 * i).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	# the free refresh(es), then refreshes bought with the coins picked up in this run (dev199,
-	# from Rudy's Undead Slayer note): 150 coins, then 300, 450...
-	var coin_cost: int = 150 * (_coin_refreshes + 1)
-	var coins_now: int = int(_coins_f)
-	var txt: String = ("Refresh (%d left)" % refreshes) if refreshes > 0 else ("Refresh  ·  %d coins" % coin_cost)
+	# THE REFRESH (Rudy 2026-11-27, every mode): the free one(s), then CRYSTALS (REFRESH_CRYSTALS: more
+	# each time in a fight) or, when an ad can be offered, an AD (one, then two back to back). Never
+	# needed: he can always just take a card. (It was run coins, dev199.)
+	var coin_cost: int = int(REFRESH_CRYSTALS[mini(_coin_refreshes, REFRESH_CRYSTALS.size() - 1)])
+	var coins_now: int = int(_read_save().get("crystals", 0))
+	var txt: String = ("Refresh (%d left)" % refreshes) if refreshes > 0 else ("Refresh  ·  %d crystals" % coin_cost)
 	var refresh := UIKit.ghost_button(txt, 13)
-	refresh.position = Vector2(FIELD_W * 0.5 - 90, FIELD_H * 0.5 + 62)
+	var ad_too: bool = refreshes <= 0 and Ads.ready() and bounty != "no_refresh"
+	refresh.position = Vector2(FIELD_W * 0.5 - (184 if ad_too else 90), FIELD_H * 0.5 + 62)
+	if ad_too:
+		var ads_n: int = mini(_ad_refreshes + 1, 2)
+		var adb := UIKit.ghost_button("Refresh  ·  watch %s" % ("an ad" if ads_n == 1 else "2 ads"), 13)
+		adb.position = Vector2(FIELD_W * 0.5 + 4, FIELD_H * 0.5 + 62)
+		adb.size = Vector2(180, 34)
+		adb.pressed.connect(func():
+			Ads.show(self, ads_n, func():
+				_ad_refreshes += 1
+				_open_cards()))
+		_card_panel.add_child(adb)
+	# TAKE IT TWICE (Rudy 2026-11-27: "at random sometimes: watch an ad to receive two of this upgrade"):
+	# now and then one of the three carries a small gold offer over it
+	if Ads.ready() and not evo_pick and (rng.randf() < DOUBLE_CHANCE or _double_force > 0):
+		var can: Array = []
+		for i in picks.size():
+			var cid := String(picks[i])
+			if Cards.CARDS.has(cid) and not Cards.is_evo(cid) and int(card_levels.get(cid, 0)) + 2 <= Cards.over_level(cid):
+				can.append(i)
+		if not can.is_empty():
+			var di: int = can[rng.randi() % can.size()]
+			var did := String(picks[di])
+			var dbl := UIKit.gold_button("x2  ·  AD", 12)
+			dbl.size = Vector2(96, 26)
+			dbl.position = Vector2(x0 + di * (cw + gap) + cw * 0.5 - 48, FIELD_H * 0.5 - 190 - 15)
+			dbl.z_index = 3
+			dbl.pressed.connect(func():
+				Ads.show(self, 1, func(): _pick_twice(did)))
+			_card_panel.add_child(dbl)
 	var hold_hint := UIKit.label("Tap a card to take it  ·  hold to read more", 11, UIKit.MUTED, HORIZONTAL_ALIGNMENT_CENTER)
 	hold_hint.position = Vector2(0, FIELD_H * 0.5 + 100)
 	hold_hint.size = Vector2(FIELD_W, 16)
@@ -3223,9 +3258,8 @@ func _open_cards() -> void:
 		if refreshes > 0:
 			refreshes -= 1
 			_open_cards()
-		elif int(_coins_f) >= coin_cost:
-			_coins_f -= float(coin_cost)
-			coins_earned = int(_coins_f)
+		elif int(_read_save().get("crystals", 0)) >= coin_cost:
+			_write_save({"crystals": int(_read_save().get("crystals", 0)) - coin_cost})
 			_coin_refreshes += 1
 			Sfx.play("coin")
 			_open_cards())
@@ -3662,6 +3696,13 @@ func _pick_card(id: String) -> void:
 		if _hero_picks % Cards.EVO_EVERY == 0 and not _replaying and _evo_any():
 			_evo_due += 1
 			_open_cards()
+
+# a card taken TWICE (the ad offer on a pick): two levels of it; the first lands quietly
+func _pick_twice(id: String) -> void:
+	_replaying = true
+	_pick_card(id)
+	_replaying = false
+	_pick_card(id)
 
 func _overcharge(id: String) -> void:
 	match id:
