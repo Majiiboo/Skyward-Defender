@@ -1199,10 +1199,13 @@ func _write_data(data: Dictionary) -> void:
 # The drone sidekick (DroneData): a big preview, its body and weapon pod to choose,
 # what it does, and Upgrade (coins). Locked until pilot level 8.
 var _drone_arrive := false   # true only while _show_page fills the Drone tab (the tiles rise in then, never after a tap)
+var _drone_seen := {}        # what the Drone page last showed (body, pod, level, support): what differs after a tap is what moves
+var _drone_place := ""       # where the tapped tile sat (UIKit.tapped_place)
 
 func _refresh_drone() -> void:
 	if not _drone_arrive:
 		UIKit.hold_scroll(_drone_box)
+	_drone_place = UIKit.tapped_place(_drone_box) if not _drone_arrive else ""   # the tile just tapped: its rebuilt twin springs back (motion pass 2)
 	UIKit.clear(_drone_box)   # out at once: the old and the new page never share the box for a frame
 	if not DroneData.unlocked(pilot_level):
 		var lp := UIKit.panel(14)
@@ -2958,7 +2961,7 @@ func _talents_screen() -> void:
 	if is_instance_valid(sc):
 		sc.scroll_vertical = maxi(0, int(StarMap.node_pos(mini(nxt, Talents.SIZE), w).y - size.y * 0.38))
 
-func _weapons_screen() -> void:
+func _weapons_screen(old: Control = null) -> void:
 	# THE WEAPON PAGE in three zones (Rudy s layout notes, 2026-11-16): the weapon big with its
 	# three chip sockets under it, then his four weapons, then ONE wide Upgrade button at the
 	# thumb. Everything else (mastery, how it fires, reset) waits behind the Mastery button.
@@ -3162,8 +3165,7 @@ func _weapons_screen() -> void:
 			else:
 				_milestone_toast("%s: %s first" % [GearData.weapon_name(item, hid), ("reach " + why) if why.begins_with("Hero") else "more coins"])
 				return
-			layer.queue_free()
-			_weapons_screen())
+			_weapons_screen(layer))
 		grid.add_child(t)
 	v.add_child(grid)
 	# ---- ZONE 3: the one big button, where the thumb rests
@@ -3195,8 +3197,7 @@ func _weapons_screen() -> void:
 		await _on_upgrade_pressed()
 		if _lvl(item_was) > lv_was:
 			_ws_fx = "upgrade"
-		layer.queue_free()
-		_weapons_screen()
+		_weapons_screen(layer)
 		var ms_is := Chips.slots(_lvl(item_was))
 		if ms_is > ms_was:   # a chip slot opened, and the weapon s own chip for it
 			var own_new: String = Chips.OWN[ms_is - 1]
@@ -3205,6 +3206,7 @@ func _weapons_screen() -> void:
 				"col": Chips.color(own_new), "chip": "NEW SLOT", "go_text": "GOT IT"}))
 	v.add_child(ub)
 	_ws_fx = ""
+	UIKit.cross_fade(old, layer)   # the rebuilt page fades in over the old one: what changed cross-fades, the rest never flickers
 
 # a sheet that slides over the lower part of the weapon page (a child of it, so it goes when the page does)
 func _weapon_sheet(wlayer: Control, slide: bool = true) -> VBoxContainer:
@@ -3302,9 +3304,8 @@ func _weapon_info(wlayer: Control, hid: String, eq: String) -> void:
 				gear = GearData.read(d)
 				coins = int(d.get("coins", 0))
 				Sfx.play("claim")
-			wlayer.queue_free()
 			_select(selected_slot)
-			_weapons_screen())
+			_weapons_screen(wlayer))
 		v.add_child(rb)
 
 # ------------------------------------------------------------------ Workshop > CRAFT (materials.gd, dev189)
@@ -3984,6 +3985,12 @@ func _ascend_btn(why: String, cap_text: String) -> Button:
 
 func _refresh_drone_clean() -> void:
 	var box := _drone_box
+	# MOTION (2026-11-28): after a tap only what changed answers. A new body or pod: the card s picture and numbers
+	# fade up. A level: the numbers swell and the bar runs to its new mark. A support drone: its line fades up.
+	var seen: Dictionary = {} if _drone_arrive else _drone_seen
+	_drone_seen = {"body": String(drone.body), "pod": String(drone.pod), "level": int(drone.level), "support": String(drone.get("support", ""))}
+	var new_kit: bool = not seen.is_empty() and (seen.body != _drone_seen.body or seen.pod != _drone_seen.pod)
+	var new_lvl: bool = not seen.is_empty() and not new_kit and int(seen.level) != int(_drone_seen.level)
 	var body: Dictionary = DroneData.BODIES[drone.body]
 	var pod: Dictionary = DroneData.PODS[drone.pod]
 	var el := DroneData.body_element(drone.body)
@@ -4022,7 +4029,10 @@ func _refresh_drone_clean() -> void:
 	nv.alignment = BoxContainer.ALIGNMENT_CENTER
 	nv.add_theme_constant_override("separation", 6)
 	nv.add_child(UIKit.title(String(body.name), 22, UIKit.TEXT))
-	nv.add_child(_tag_row(el, "", dstar, "Lv.%d" % lvl))
+	var tags := _tag_row(el, "", dstar, "Lv.%d" % lvl)
+	nv.add_child(tags)
+	if new_lvl:
+		UIKit.pulse(tags, 1.12)
 	var dmg: float = float(pod.damage) * float(body.dmg) * DroneData.level_mult(lvl) * DroneData.dmg_bonus(lvl)
 	var every: float = float(pod.every) / float(body.rate) / DroneData.rate_bonus(lvl)
 	var chips := HBoxContainer.new()
@@ -4033,11 +4043,17 @@ func _refresh_drone_clean() -> void:
 		cp.add_child(UIKit.iconed(chip[0], chip[1], 13, UIKit.TEXT, 18.0))
 		chips.add_child(cp)
 	nv.add_child(chips)
+	if new_lvl:
+		UIKit.pulse(chips, 1.1)
 	var bar_row := HBoxContainer.new()
 	bar_row.add_theme_constant_override("separation", 8)
 	var bar := ProgressBar.new()
 	bar.max_value = maxi(dcap, 1)
 	bar.value = mini(lvl, dcap)
+	if new_lvl and not Perf.lite() and int(seen.level) < lvl:   # the bar runs from the old level to the new one
+		bar.step = 0.01
+		bar.value = mini(int(seen.level), dcap)
+		bar.create_tween().tween_property(bar, "value", float(mini(lvl, dcap)), 0.25).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	bar.show_percentage = false
 	bar.custom_minimum_size = Vector2(0, 6)
 	bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -4049,6 +4065,8 @@ func _refresh_drone_clean() -> void:
 	nv.add_child(bar_row)
 	head.add_child(nv)
 	v.add_child(head)
+	if new_kit:
+		UIKit.swap_in(head, 0, 6.0)
 	# one gold button: LEVEL UP with its cost, or ASCEND at the cap
 	var dwhy := DroneData.why_not_star(_read(), drone)
 	if lvl >= DroneData.MAX_LEVEL and dstar >= Gates.MAX_STAR:
@@ -4141,6 +4159,12 @@ func _refresh_drone_clean() -> void:
 		var sl := UIKit.label(DroneData.support_text(cur, hl) + "  ·  Hangar Lv.%d" % hl if cur != "" else "Pick one. A higher Hangar level makes it better at its job.", 12, UIKit.SOFT)
 		sl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		box.add_child(sl)
+		if not seen.is_empty() and String(seen.support) != cur:
+			UIKit.swap_in(sl)
+	var again := UIKit.at_place(box, _drone_place)   # the tile that was tapped takes over from the pressed one and springs back
+	if again is Button:
+		UIKit.pulse(again, 0.95)
+	_drone_place = ""
 	_power_label.text = ""
 	_paint_wallet()
 
@@ -4970,8 +4994,7 @@ func _mastery_card(cls: String, layer: Control) -> Control:
 				_paint_wallet()
 				Sfx.play("upgrade")
 				_milestone_toast("%s mastery step %d: %s" % [GearData.weapon_name(String(GearData.CLASS_ITEM[Mastery.cls_of(cls)]), _hero_id()), Mastery.level(d, cls), String(nx.name)])
-				layer.queue_free()
-				_weapons_screen())
+				_weapons_screen(layer))
 		v.add_child(b)
 	p.add_child(v)
 	return p
@@ -5212,6 +5235,8 @@ func _chip_sheet(wlayer: Control, hid: String, item: String, slot: int, pick: St
 	iv.add_theme_constant_override("separation", 6)
 	info.add_child(iv)
 	v.add_child(info)
+	if old != null:   # another chip was tapped in the open drawer: its words fade up, the drawer itself stays
+		UIKit.swap_in(iv, 0, 0.0, 0.14)
 	if pick == "":
 		var hl := UIKit.label("Tap a chip to see what it does.", 12, UIKit.MUTED, HORIZONTAL_ALIGNMENT_CENTER)
 		hl.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -5284,8 +5309,10 @@ func _chip_sheet(wlayer: Control, hid: String, item: String, slot: int, pick: St
 			_chip_pop = slot
 		_write_data(d)
 		Sfx.play("upgrade")
-		wlayer.queue_free()
-		_weapons_screen())
+		var sh := wlayer.get_node_or_null("WeaponSheet")   # the drawer drops away while the page behind it changes
+		if sh != null and sh.get_child_count() > 1 and not Perf.lite():
+			sh.create_tween().tween_property(sh.get_child(1), "position:y", 640.0, 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		_weapons_screen(wlayer))
 	v.add_child(go)
 
 # capture hook: the chip list for slot 3 on top of the Weapons screen
@@ -5401,3 +5428,36 @@ func _dbg_try() -> void:
 	_weapons_screen()
 	var wl := get_child(get_child_count() - 1)
 	_try_window(wl, _hero_id(), gear.equipped["Weapon"], Chips.fitted(_read(), _hero_id(), GearData.weapon_class(gear.equipped["Weapon"]), _lvl(gear.equipped["Weapon"])))
+
+# capture hook for the motion pass: one second in, do what a tap would
+# (CAP_CALL="_dbg_motion|wswap" / "wchip" on any page; "dbody" / "dlevel" / "dsupport" on the Drone tab)
+func _dbg_motion(what: String = "wswap") -> void:
+	if what.begins_with("w"):
+		_weapons_screen()
+	var wl := get_child(get_child_count() - 1)
+	await get_tree().create_timer(1.0).timeout
+	match what:
+		"wswap":
+			for cls in Arsenal.classes(_hero_id()):
+				var id: String = GearData.CLASS_ITEM[cls]
+				if GearData.owned(gear, id) and id != gear.equipped["Weapon"]:
+					_ws_fx = "swap"
+					_equip(id)
+					break
+			_weapons_screen(wl)
+		"wchip":
+			_chip_note = "+  Frag"
+			_chip_pop = 0
+			_weapons_screen(wl)
+		"dbody":
+			for id in DroneData.BODIES:
+				if id != drone.body:
+					drone.body = id
+					break
+			_refresh_drone()
+		"dlevel":
+			drone.level = int(drone.level) + 1
+			_refresh_drone()
+		_:
+			drone["support"] = "medic" if String(drone.get("support", "")) != "medic" else ""
+			_refresh_drone()
