@@ -85,7 +85,7 @@ const SRC_S := "res://art_src/route/station_%s_%s.webp"
 const STATIONS := {
 	"heal": {"solid": ["base", "cross"], "light": ["ring"]},
 	"cards": {"solid": ["base", "card"], "light": ["glow"]},
-	"supply": {"solid": ["whole", "crates", "lid"], "light": []},
+	"supply": {"solid": ["whole", "crates"], "light": []},   # her `lid` fits neither picture: not cut
 	"works": {"solid": ["bench", "arm"], "light": []},
 }
 const ST_SCALE := 0.5
@@ -138,21 +138,86 @@ func _stations() -> void:
 			box = im.get_used_rect() if box.size == Vector2i.ZERO else box.merge(im.get_used_rect())
 		if imgs.is_empty():
 			continue
+		if st == "works" and imgs.has("arm"):
+			var im: Image = imgs["arm"]
+			var post := Image.create(im.get_width(), im.get_height(), false, Image.FORMAT_RGBA8)
+			var dir := ARM_B - ARM_A
+			for y in range(ARM_TOP, im.get_height()):
+				for x in im.get_width():
+					var c := im.get_pixel(x, y)
+					if c.a > 0.0 and x < 262 and y < 275 and dir.cross(Vector2(x, y) - ARM_A) > 0.0:   # left of / under the arm's lower edge
+						post.set_pixel(x, y, c)
+						im.set_pixel(x, y, Color(0, 0, 0, 0))
+			imgs["post"] = _arm_on_bench(post)
+			imgs["arm"] = _arm_on_bench(im)
+			print("   works arm on the bench's canvas: knuckle %s, tip %s" % [_arm_pt(ARM_KNUCKLE), _arm_pt(ARM_TIP)])
+		if st == "supply" and imgs.has("whole") and imgs.has("crates"):
+			imgs["crates"] = _open_on_whole(imgs["whole"], imgs["crates"])
+		box = Rect2i()
+		for pc in imgs:
+			var ur: Rect2i = (imgs[pc] as Image).get_used_rect()
+			box = ur if box.size == Vector2i.ZERO else box.merge(ur)
 		print("station %s: ONE crop box for all its pieces, on her 512 canvas: %s" % [st, box])
 		for pc in imgs:
 			var im: Image = imgs[pc]
 			print("   %s painted at %s" % [pc, im.get_used_rect()])
-			if st == "works" and pc == "arm":
-				var post := Image.create(im.get_width(), im.get_height(), false, Image.FORMAT_RGBA8)
-				var dir := ARM_B - ARM_A
-				for y in range(ARM_TOP, im.get_height()):
-					for x in im.get_width():
-						var c := im.get_pixel(x, y)
-						if c.a > 0.0 and x < 262 and y < 275 and dir.cross(Vector2(x, y) - ARM_A) > 0.0:   # left of / under the arm's lower edge
-							post.set_pixel(x, y, c)
-							im.set_pixel(x, y, Color(0, 0, 0, 0))
-				_save_box(post, "st_works_post", box, ST_SCALE)
 			_save_box(im, "st_%s_%s" % [st, pc], box, ST_SCALE)
+
+# THE REDO OF 2026-11-28 (LUNA-NOTE-star-route-redo.md): the bench is a real workbench now, with the
+# arm's flat spot at its BACK RIGHT corner; in her `whole` the arm stands there and reaches LEFT over
+# the part. Her arm picture (kept from round 1) stands at the left and reaches right, and is far
+# bigger than the new bench: it is mirrored, scaled by ARM_K and moved so its foot plate (ARM_FOOT on
+# her arm canvas) stands on ARM_SPOT of the bench canvas. Post and arm go through the same move.
+const ARM_K := 0.45
+const ARM_FOOT := Vector2(226, 262)
+const ARM_SPOT := Vector2(347, 189)
+const ARM_KNUCKLE := Vector2(228, 160)   # the joint's middle on her arm canvas: the swing's pivot
+const ARM_TIP := Vector2(390, 397)       # the torch's point
+
+func _arm_pt(p: Vector2) -> Vector2:   # a point of her arm canvas -> its place on the bench canvas
+	return Vector2(ARM_SPOT.x - ARM_K * (p.x - ARM_FOOT.x), ARM_SPOT.y + ARM_K * (p.y - ARM_FOOT.y))
+
+func _arm_on_bench(src: Image) -> Image:
+	var w := src.get_width()
+	var f: Image = src.duplicate()
+	f.flip_x()
+	var n := roundi(w * ARM_K)
+	f.resize(n, n, Image.INTERPOLATE_LANCZOS)
+	var out := Image.create(w, src.get_height(), false, Image.FORMAT_RGBA8)
+	var at := Vector2i(roundi(ARM_SPOT.x - ARM_K * (w - 1 - ARM_FOOT.x)), roundi(ARM_SPOT.y - ARM_K * ARM_FOOT.y))
+	out.blit_rect(f, Rect2i(0, 0, n, n), at)
+	return out
+
+# Her `crates` (the top crate open) came a little bigger than `whole` and sliced flat at the bottom,
+# so the two did not line up. It is scaled by OPEN_K and moved by OPEN_AT so the two lower crates sit
+# on those of `whole` (found by matching the pictures), and below row OPEN_Y0 it blends into `whole`
+# over OPEN_FADE rows: the open top crate is hers, the foot of the pile is the uncut one from `whole`.
+const OPEN_K := 0.955
+const OPEN_AT := Vector2i(12, 0)
+const OPEN_Y0 := 292
+const OPEN_FADE := 36
+
+func _open_on_whole(whole: Image, crates: Image) -> Image:
+	var w := whole.get_width()
+	var h := whole.get_height()
+	var c2: Image = crates.duplicate()
+	var n := roundi(w * OPEN_K)
+	c2.resize(n, roundi(h * OPEN_K), Image.INTERPOLATE_LANCZOS)
+	var reg := Image.create(w, h, false, Image.FORMAT_RGBA8)
+	reg.blit_rect(c2, Rect2i(0, 0, n, c2.get_height()), OPEN_AT)
+	for y in range(OPEN_Y0, h):
+		var t := clampf(float(y - OPEN_Y0) / OPEN_FADE, 0.0, 1.0)
+		t = t * t * (3.0 - 2.0 * t)
+		for x in w:
+			var a := reg.get_pixel(x, y)
+			var b := whole.get_pixel(x, y)
+			# straight colours with their own alpha: blend premultiplied so a see-through side adds no black
+			var al := lerpf(a.a, b.a, t)
+			if al <= 0.0:
+				reg.set_pixel(x, y, Color(0, 0, 0, 0))
+			else:
+				reg.set_pixel(x, y, Color(lerpf(a.r * a.a, b.r * b.a, t) / al, lerpf(a.g * a.a, b.g * b.a, t) / al, lerpf(a.b * a.a, b.b * b.a, t) / al, al))
+	return reg
 
 # the stepping stone and its broken twin share one crop box too (the same disc in the same place);
 # each piece of debris and each of the eight clutter objects (two 2 x 2 sheets) is cut to what is painted
