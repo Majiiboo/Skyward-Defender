@@ -306,7 +306,7 @@ func _build() -> void:
 		_supply_tab = int(get_tree().root.get_meta("supply_tab"))
 		get_tree().root.remove_meta("supply_tab")
 	tab = clampi(tab, 0, TAB_NAMES.size() - 1)
-	_tabs_row = UIKit.tabs(TAB_NAMES, func(i): tab = i; _fill("arrive"), tab, [], [],
+	_tabs_row = UIKit.tabs(TAB_NAMES, func(i): var td := signi(i - tab); tab = i; _fill("tab" if td != 0 else "tap", td), tab, [], [],
 		[UIKit.ic("ic_chest_e"), UIKit.ic("ic_gift"), UIKit.ic("ic_token", "ic_exchange")])
 	col.add_child(_tabs_row)
 	var psc := ScrollContainer.new()   # every tab scrolls; a drag works from anywhere (UIKit.smooth_scroll)
@@ -330,15 +330,23 @@ func _build() -> void:
 # rises in. "sub" = a sub-tab (Daily / Weekly ..., Coins / Keys ...): only what is under the sub-tab row
 # comes in, the rest stays put. "tap" (every buy, claim and chest) = nothing is animated and the list
 # stays where you scrolled it: the page just shows the new state.
-func _fill(how: String = "tap") -> void:
-	if how != "arrive":
+# MOTION, PART TWO (2026-11-28): "tab" = one of the three main tabs was switched: the content comes in together
+# from the side that tab lies on (`dir`); "sub" does the same under the sub-tab row. After a "tap" the tile
+# that was tapped springs back in place (the rebuilt one takes over from the pressed one) and the wallet
+# swells once when its numbers changed; nothing else moves.
+func _fill(how: String = "tap", dir: int = 0) -> void:
+	if how != "arrive" and how != "tab":
 		UIKit.hold_scroll(_page)
+	var place := UIKit.tapped_place(_page) if how == "tap" else ""
 	UIKit.clear(_page)
 	var wsig := "%d|%d" % [int(d.get("coins", 0)), int(d.get("crystals", 0))]
 	if String(_wallet.get_meta("sig", "")) != wsig:
+		var first := not _wallet.has_meta("sig")
 		_wallet.set_meta("sig", wsig)
 		UIKit.clear(_wallet)
 		_wallet.add_child(UIKit.wallet(int(d.get("coins", 0)), int(d.get("crystals", 0))))
+		if not first:
+			UIKit.pulse(_wallet, 1.08)
 	var chest_free := free_left_s(d, "chest_u", DAY_S) == 0 or free_left_s(d, "chest_e", DAY_S) == 0
 	var pack_free := false
 	for p in PACKS_FREE:
@@ -350,8 +358,14 @@ func _fill(how: String = "tap") -> void:
 		_: _fill_event()
 	if how == "arrive":
 		UIKit.reveal(_page)
+	elif how == "tab":
+		UIKit.slide_in(_page, dir)
 	elif how == "sub":
-		UIKit.reveal_under(_page)
+		UIKit.slide_under(_page, dir)
+	elif place != "":
+		var again := UIKit.at_place(_page, place)
+		if again is Button:
+			UIKit.pulse(again, 0.95)
 	if tab == (0 if UIKit.CLEAN else 1):   # the daily gift's tip, wherever the gift is
 		call_deferred("_tips")
 
@@ -1425,7 +1439,7 @@ func _fill_shop_clean() -> void:
 		names.insert(0, "Today")
 		lists.insert(0, [])
 	_shop_tab = clampi(_shop_tab, 0, names.size() - 1)
-	_page.add_child(UIKit.sub_tabs(names, _shop_tab, func(i): _shop_tab = i; _fill("sub")))
+	_page.add_child(UIKit.sub_tabs(names, _shop_tab, func(i): var hd := signi(i - _shop_tab); _shop_tab = i; _fill("sub", hd)))
 	var g := _wide_grid()
 	if deals_on and _shop_tab == 0:
 		var di := 0
@@ -1741,7 +1755,7 @@ func _fill_main() -> void:
 		names.insert(1, "Parts")
 		lists.insert(1, PART_DEALS)
 	_supply_tab = clampi(_supply_tab, 0, names.size() - 1)
-	_page.add_child(UIKit.sub_tabs(names, _supply_tab, func(i): _supply_tab = i; _fill("sub")))
+	_page.add_child(UIKit.sub_tabs(names, _supply_tab, func(i): var sd := signi(i - _supply_tab); _supply_tab = i; _fill("sub", sd)))
 	var sg := _wide_grid()
 	sg.columns = 3
 	var have := Parts.read(d)
@@ -1852,7 +1866,7 @@ func _fill_offers2() -> void:
 		return free_left_s(d, "pack_" + id, every) == 0
 	var dots: Array = [pack_ready.call("daily", DAY_S) or Spin.free_ready(d), pack_ready.call("weekly", 7 * DAY_S), pack_ready.call("monthly", 30 * DAY_S), bool(d.get("stage_offer_dot", false)) and _offers_tab != 3]
 	_offers_tab = clampi(_offers_tab, 0, 3)
-	_page.add_child(UIKit.sub_tabs(["Daily", "Weekly", "Monthly", "Stage"], _offers_tab, func(i): _offers_tab = i; _fill("sub"), dots))
+	_page.add_child(UIKit.sub_tabs(["Daily", "Weekly", "Monthly", "Stage"], _offers_tab, func(i): var od := signi(i - _offers_tab); _offers_tab = i; _fill("sub", od), dots))
 	match _offers_tab:
 		0:
 			var g := _wide_grid()
@@ -2043,3 +2057,23 @@ func _fill_event() -> void:
 
 func _dbg_month_pick() -> void:
 	_month_claim(14)
+
+# capture hook for the motion pass: one second in, do what a tap would (CAP_CALL="_dbg_motion|tab", "sub", "buy")
+func _dbg_motion(what: String = "tab") -> void:
+	await get_tree().create_timer(1.0).timeout
+	match what:
+		"tab":
+			tab = 1
+			_fill("tab", 1)
+		"sub":
+			_offers_tab = 1
+			_fill("sub", 1)
+		_:
+			for b in _page.find_children("*", "Button", true, false):
+				if b.get_parent() is GridContainer:   # the first coin tile, as if it had been tapped
+					UIKit._tapped = b
+					UIKit._tapped_ms = Time.get_ticks_msec()
+					break
+			d["crystals"] = int(d.get("crystals", 0)) - 50
+			d["coins"] = int(d.get("coins", 0)) + 1000
+			_fill()

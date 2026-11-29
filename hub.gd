@@ -70,6 +70,8 @@ var best_kills := 0
 var stage_unlocked := 1
 var elite_stage_unlocked := 1   # the Elite ladder (save "elite_unlocked"): starts at Elite stage 1 (dev167)
 var _elite_tint: ColorRect
+var _tint_tw: Tween    # the Elite hue crossing the world
+var _mode_tw: Tween    # the stage block's words dipping out and back when Standard / Elite is switched
 
 var _transitioning := false
 var _nav_dock: NavDock = null
@@ -1143,7 +1145,10 @@ func _update_stage_label() -> void:
 	# Elite look (Rudy, dev167): a purple hue over the world, and the stage name in a frame
 	# coloured by the mode
 	if _elite_tint:
-		_elite_tint.create_tween().tween_property(_elite_tint, "color:a", 0.18 if is_elite else 0.0, 0.35)
+		if _tint_tw != null and _tint_tw.is_valid():
+			_tint_tw.kill()   # one tween owns the hue (every call used to stack another on top)
+		_tint_tw = _elite_tint.create_tween()
+		_tint_tw.tween_property(_elite_tint, "color:a", 0.18 if is_elite else 0.0, 0.3).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	var fc: Color = PURPLE if is_elite else CYAN
 	if not UIKit.CLEAN:
 		for st in ["normal", "hover", "pressed"]:
@@ -1190,10 +1195,34 @@ func _set_mode(m: String) -> void:
 		_tag_timer = get_tree().create_timer(1.8)
 		_tag_timer.timeout.connect(_update_stage_label)
 		return
+	var changed := m != mode
 	mode = m
 	stage = clampi(stage, 1, _top_stage())
 	_write_selection()
-	_update_stage_label()
+	if not changed or Perf.lite() or not is_inside_tree():
+		_update_stage_label()
+		return
+	# MOTION (2026-11-28): Standard <-> Elite was a hard cut. The switch itself answers at once; the words of the
+	# stage block dip out (0.08 s), change while unseen and come back (0.16 s) as the purple hue crosses the world.
+	_paint_segment(_std_btn, mode != "Elite", true)
+	_paint_segment(_elite_btn, mode == "Elite", false)
+	var parts: Array = [[_mode_tag, "self_modulate:a"], [_weak_icon, "self_modulate:a"], [_stage_btn, "self_modulate:a"], [_intel_btn, "modulate:a"], [_twist_box, "modulate:a"], [_goal_btn, "modulate:a"]]   # (the goal line moves up or down when the twist row comes or goes: unseen)
+	if _mode_tw != null and _mode_tw.is_valid():
+		_mode_tw.kill()
+	_mode_tw = create_tween()
+	for target in [0.0, 1.0]:
+		var first := true
+		for p in parts:
+			if p[0] == null:
+				continue
+			var step: PropertyTweener = _mode_tw.tween_property(p[0], p[1], target, 0.08 if target == 0.0 else 0.16) if first else _mode_tw.parallel().tween_property(p[0], p[1], target, 0.08 if target == 0.0 else 0.16)
+			step.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+			first = false
+		if target == 0.0:
+			_mode_tw.tween_callback(_update_stage_label)
+
+func _dbg_mode(m: String = "Elite") -> void:   # capture hook: CAP_CALL="_dbg_mode|Elite"
+	_set_mode(m)
 
 # the highest stage you may pick in this mode: Elite has its own ladder
 func _top_stage() -> int:

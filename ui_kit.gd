@@ -232,6 +232,8 @@ static func press_fx(b: Button) -> void:
 	b.set_meta("press_fx", true)
 	b.button_down.connect(func():
 		Sfx.play("tap")
+		_tapped = b
+		_tapped_ms = Time.get_ticks_msec()
 		b.pivot_offset = b.size * 0.5
 		var tw := b.create_tween()
 		tw.tween_property(b, "scale", Vector2(0.95, 0.95), 0.06))
@@ -278,6 +280,122 @@ static func reveal_under(box: Node) -> void:
 			at = c.get_index()
 	if at >= 0:
 		reveal(box, 0.02, 8.0, at + 1)
+
+# ---- motion pass, part two (2026-11-28): what a TAP may move ----
+# The rule above stands (no entrance after a tap). These are the small moves a tap may make: the thing that
+# changed answers, in 0.15-0.2 s, and nothing else on the page stirs. Battery saver (Perf.lite) skips them all.
+
+# A tab or sub-tab was switched: the children of `box` from index `from` on arrive TOGETHER (no stagger), a few
+# px from the side the tab lies on (dir 1 = the new tab is to the right, -1 = to the left, 0 = fade only).
+static func slide_in(box: Node, dir: int = 0, from: int = 0, px: float = 14.0) -> void:
+	if Perf.lite() or not box.is_inside_tree():
+		return
+	var items: Array = []
+	for c in box.get_children():
+		if c.get_index() >= from and c is Control and c.visible:
+			c.modulate.a = 0.0
+			c.create_tween().tween_property(c, "modulate:a", 1.0, 0.17)   # the fade starts on the very next frame: no empty frame
+			items.append(c)
+	if items.is_empty() or dir == 0:
+		return
+	await box.get_tree().process_frame   # let the container lay them out first, then the slide
+	for c in items:
+		if not is_instance_valid(c) or c.is_queued_for_deletion():
+			continue
+		var ctl: Control = c
+		var x0 := ctl.position.x
+		ctl.position.x = x0 + px * signf(dir)
+		ctl.create_tween().tween_property(ctl, "position:x", x0, 0.2).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+
+# slide_in for what sits under a row of sub-tabs (the row and everything above it stay put)
+static func slide_under(box: Node, dir: int = 0) -> void:
+	var at := -1
+	for c in box.get_children():
+		if c.has_meta("sub_tabs"):
+			at = c.get_index()
+	if at >= 0:
+		slide_in(box, dir, at + 1)
+
+# ONE control was rebuilt with new content (a card after a choice, a line of words): it fades up, optionally
+# a few px from a side or from below (rise).
+static func swap_in(ctl: Control, dir: int = 0, rise: float = 0.0, secs: float = 0.18) -> void:
+	if Perf.lite() or ctl == null:
+		return
+	ctl.modulate.a = 0.0
+	if not ctl.is_inside_tree():
+		await ctl.ready
+	ctl.create_tween().tween_property(ctl, "modulate:a", 1.0, secs * 0.9)   # the fade starts at once: no empty frame
+	if dir == 0 and rise == 0.0:
+		return
+	await ctl.get_tree().process_frame   # the move waits for the container to place it
+	if not is_instance_valid(ctl) or ctl.is_queued_for_deletion():
+		return
+	var p0 := ctl.position
+	ctl.position = p0 + Vector2(12.0 * signf(dir), rise)
+	ctl.create_tween().tween_property(ctl, "position", p0, secs).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+
+# The one tile / number that changed answers the tap: a quick swell that settles, a moment brighter.
+static func pulse(ctl: Control, amount: float = 1.06) -> void:
+	if Perf.lite() or ctl == null or not is_instance_valid(ctl):
+		return
+	if not ctl.is_inside_tree():
+		await ctl.ready
+	await ctl.get_tree().process_frame   # after the container has given it its size
+	if not is_instance_valid(ctl) or ctl.is_queued_for_deletion():
+		return
+	ctl.pivot_offset = ctl.size * 0.5
+	ctl.scale = Vector2(amount, amount)
+	var was := ctl.modulate
+	ctl.modulate = Color(was.r * 1.35, was.g * 1.35, was.b * 1.35, was.a)
+	var tw := ctl.create_tween().set_parallel(true)
+	tw.tween_property(ctl, "scale", Vector2.ONE, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(ctl, "modulate", was, 0.2)
+
+# A whole layer was rebuilt (a full page that redraws itself after a tap): the new one fades in OVER the old
+# one, which is freed when it is covered. What did not change does not flicker (same pixels under and over);
+# what changed cross-fades. With no old layer the new one simply fades in.
+static func cross_fade(old: Node, fresh: Control, secs: float = 0.16) -> void:
+	var has_old := old != null and is_instance_valid(old) and not old.is_queued_for_deletion()
+	if Perf.lite() or not fresh.is_inside_tree() or DisplayServer.get_name() == "headless":
+		if has_old:
+			old.queue_free()
+		return
+	fresh.modulate.a = 0.0
+	var tw := fresh.create_tween()
+	tw.tween_property(fresh, "modulate:a", 1.0, secs).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	if has_old:
+		tw.tween_callback(old.queue_free)
+
+# The place of a control inside `box` as child numbers ("2/0/1"), and the control at such a place: how a page
+# that refills itself finds the tile that was tapped again (pulse it). "" / null when there is none.
+static var _tapped: Button = null   # the kit button last pressed (press_fx), and when
+static var _tapped_ms := 0
+
+# where in `box` the button just tapped sits ("" when the tap was elsewhere or over a second ago): call BEFORE
+# the refill, then pulse(at_place(box, place), 0.95) after it, and the new tile springs back as the old one would
+static func tapped_place(box: Node) -> String:
+	if _tapped == null or not is_instance_valid(_tapped) or Time.get_ticks_msec() - _tapped_ms > 1000:
+		return ""
+	return place_of(box, _tapped)
+
+static func place_of(box: Node, n: Node) -> String:
+	var parts: Array = []
+	var at := n
+	while at != null and at != box:
+		parts.push_front(str(at.get_index()))
+		at = at.get_parent()
+	return "/".join(parts) if at == box and not parts.is_empty() else ""
+
+static func at_place(box: Node, place: String) -> Control:
+	if place == "":
+		return null
+	var at: Node = box
+	for p in place.split("/"):
+		var i := int(p)
+		if i >= at.get_child_count():
+			return null
+		at = at.get_child(i)
+	return at as Control
 
 # Empty a container for refilling WITHOUT the old and the new children sharing it for a frame (queue_free
 # alone leaves the old ones in the layout until the end of the frame).
