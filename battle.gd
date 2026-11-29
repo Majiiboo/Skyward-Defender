@@ -984,6 +984,8 @@ func _meet(id: String) -> void:
 		return
 	_seen.append(id)
 	_write_save({"seen_enemies": _seen})
+	if run_mode or boss_rush or horde:   # a mode that meets enemies out of campaign order: counted as seen (the Collection), no card over the fight
+		return
 	_intro = {"id": id, "t": 0.0}
 
 # The first time ever a variant shows up: the same small info card as a new enemy (Rudy, dev209:
@@ -996,6 +998,8 @@ func _meet_variant(v: String, bug: String) -> void:
 		return
 	_seen.append(key)
 	_write_save({"seen_enemies": _seen})
+	if run_mode or boss_rush or horde:
+		return
 	_intro = {"id": bug, "t": 0.0, "variant": v}
 
 func _make_enemy(id: String, pos: Vector2) -> Dictionary:
