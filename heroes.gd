@@ -148,12 +148,12 @@ const ROSTER := {
 		"blurb": "Breathes fire instead of carrying a jetpack. Cheaper."},
 	# THE SECOND SIX (2026-11-27): one more per element, so every element has two heroes who fight
 	# differently. "color" = his OWN colour (shots, the tint on his stand-in figure); "role" = one word.
-	# No art yet: each borrows the figure of the first hero of his element (ART_OF) until Luna paints him.
+	# No art yet: each borrows the figure of the first hero of his element (ART_OF) until Luna paints him. (PATCH: the raccoon, id "gizmo" in code and file names; renamed 2026-11-28 so he shares no name with a film creature.)
 	"orbit":  {"name": "Orbit", "title": "Owl, long-range scout", "element": "ion", "grade": 1, "role": "Sniper",
 		"weapon": "ion_weapon", "passive": "Far Sight", "look": "orbit", "color": Color(1.0, 0.9, 0.5),
 		"cost": {"coins": 3000, "alloy": 14}, "crystals": 70, "build": {"scale": 0.95, "speed": 1.0, "tough": 0.85},
 		"blurb": "Sees the whole sky at once and picks the one bug that matters."},
-	"gizmo":  {"name": "Gizmo", "title": "Raccoon tinkerer", "element": "scavenger", "grade": 1, "role": "Collector",
+	"gizmo":  {"name": "Patch", "title": "Raccoon tinkerer", "element": "scavenger", "grade": 1, "role": "Collector",
 		"weapon": "scavenger_weapon", "passive": "Sticky Fingers", "look": "gizmo", "color": Color(1.0, 0.62, 0.28),
 		"cost": {"coins": 4500, "alloy": 18}, "crystals": 90, "build": {"scale": 0.9, "speed": 1.15, "tough": 0.9},
 		"blurb": "Throws whatever is in the pack. Picks it all up again afterwards."},
