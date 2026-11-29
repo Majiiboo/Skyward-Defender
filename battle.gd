@@ -927,6 +927,8 @@ func _spawn(id: String, at: Vector2 = Vector2.INF) -> void:
 	var e := _make_enemy(id, at if at != Vector2.INF else Vector2(rng.randf_range(40.0, FIELD_W - 40.0), 60.0))
 	if at != Vector2.INF:   # part of a formation: it holds its place in the shape for a moment, then flies its own way
 		e["form_t"] = FORM_HOLD
+	if FAMILY_WAYS and id == "scout" and stage >= PICK_FROM and not _preview and rng.randf() < PICK_SHARE:
+		e["picker"] = true   # a Hive scout that will settle on the shield and pick at it (FAMILY WAYS)
 	if _bc_lock > 0 and not _is_boss_id(id) and id != "crate":   # base card (Radar): the first three of a wave are marked
 		_bc_lock -= 1
 		e["mark_t"] = 45.0
@@ -1184,6 +1186,48 @@ const FORM_GAP := 46.0
 const FORM_SHAPES := ["row", "vee", "column", "stairs", "arc"]
 var _form_last := ""
 
+# FAMILY WAYS (Rudy 2026-11-27: "each enemy family behaves its own way"). First two:
+#   THE HIVE picks at the base: some Scouts (PICK_SHARE, from stage PICK_FROM) do not crash into the shield.
+#   They settle on it and peck: PICK_DMG every PICK_EVERY s, for as long as they live (five seconds of it
+#   equals the 10 a crash does). At most PICK_MAX sit at once; the rest crash as before. So the hero has to
+#   come DOWN and clear his own roof.
+#   THE SENTINELS fly as an escort: a formation of Probes with a Gunner in the wave takes the Gunner in,
+#   behind the point of a wedge, and holds the wedge ESCORT_HOLD seconds (a plain formation: FORM_HOLD).
+static var FAMILY_WAYS: bool = OS.get_environment("SIM_WAYS") != "0"   # a dial for the simulator
+const PICK_FROM := 3
+const PICK_SHARE := 0.4
+const PICK_MAX := 4
+const PICK_GAP := 20.0     # how far outside the shield line it settles
+const PICK_EVERY := 0.8
+const PICK_DMG := 1.6
+const ESCORT_HOLD := 3.2
+
+# a picker's turn: true once it has settled (it then stays put and pecks)
+func _pick_step(e: Dictionary, centre: Vector2, delta: float) -> bool:
+	if not e.has("pick_at"):
+		if not Backdrop.inside_field(centre, DOME_RX + PICK_GAP, DOME_RY + PICK_GAP, e.pos):
+			return false
+		var sitting := 0
+		for o in enemies:
+			if o.has("pick_at") and float(o.hp) > 0.0:
+				sitting += 1
+		if sitting >= PICK_MAX:
+			e.erase("picker")   # no room on the roof: this one crashes like any Scout
+			return false
+		e["pick_at"] = e.pos
+		e["pick_t"] = PICK_EVERY
+		e["form_t"] = 0.0
+		return true
+	var peck: float = absf(sin(e.t * 7.5))
+	e.pos = Vector2(e.pick_at) + Vector2(sin(e.t * 3.1 + float(e.ph)) * 3.0, peck * 5.0)   # it bobs down onto the shield
+	e.pick_t = float(e.pick_t) - delta
+	if e.pick_t <= 0.0:
+		e.pick_t = PICK_EVERY
+		_hurt_base(PICK_DMG, true)
+		var to_c: Vector2 = (centre - Vector2(e.pick_at)).normalized()
+		_burst(Vector2(e.pick_at) + to_c * (PICK_GAP * 0.7), 7.0, Color(0.35, 0.92, 1.0) if shield > 0.0 else Color(1.0, 0.6, 0.3), 4)
+	return true
+
 func _spawn_formation(half: float = 0.0) -> void:   # half: -1 = the left half of the sky, 1 = the right, 0 = anywhere
 	var id: String = wave_queue[0]
 	var most: int = 3 if stage <= 5 else (4 if stage <= 10 else (5 if stage <= 20 else (6 if stage <= 40 else 7)))
@@ -1197,9 +1241,14 @@ func _spawn_formation(half: float = 0.0) -> void:   # half: -1 = the left half o
 		else:
 			i += 1
 	var shape: String = FORM_SHAPES[rng.randi() % FORM_SHAPES.size()]
-	if shape == _form_last:   # never the same shape twice running
+	var ward := ""   # SENTINELS (FAMILY WAYS): Probes fly as a wedge with a Gunner tucked behind its point
+	if FAMILY_WAYS and id == "probe" and n >= 3 and wave_queue.has("gunner"):
+		ward = "gunner"
+		wave_queue.remove_at(wave_queue.find("gunner"))
+		shape = "vee"
+	elif shape == _form_last:   # never the same shape twice running
 		shape = FORM_SHAPES[(FORM_SHAPES.find(shape) + 1) % FORM_SHAPES.size()]
-	if run_mode and Runs.eff_step(_run) <= 0:   # an Expedition board's FIRST row: plain lines of them (Rudy 2026-11-27), the other shapes come further up
+	if run_mode and Runs.eff_step(_run) <= 0 and ward == "":   # an Expedition board's FIRST row: plain lines of them (Rudy 2026-11-27), the other shapes come further up
 		shape = "row"
 	_form_last = shape
 	var offs: Array = []
@@ -1218,6 +1267,12 @@ func _spawn_formation(half: float = 0.0) -> void:   # half: -1 = the left half o
 		cx = FIELD_W * (0.5 + 0.25 * half) + rng.randf_range(-30.0, 30.0)
 	for o in offs:
 		_spawn(id, Vector2(clampf(cx + float(o.x), 24.0, FIELD_W - 24.0), 60.0 + float(o.y)))
+		if ward != "":
+			enemies[-1]["form_t"] = ESCORT_HOLD
+	if ward != "":   # the escorted one: behind the point, inside the wedge; the wedge holds much longer than a plain formation
+		_spawn(ward, Vector2(clampf(cx, 24.0, FIELD_W - 24.0), 60.0 - FORM_GAP * 0.95))
+		enemies[-1]["form_t"] = ESCORT_HOLD
+		enemies[-1]["form_speed"] = float(enemies[-2].speed)   # one pace while it holds, so the wedge stays closed round it
 
 func _spawn_step(delta: float) -> void:
 	if _preview:
@@ -2074,7 +2129,7 @@ func _update_enemies(delta: float) -> void:
 				e.state = "fly"
 		match ("dummy" if e.has("dummy") else ("runner" if e.has("runner") else ("form" if float(e.get("form_t", 0.0)) > 0.0 else String(def.move)))):
 			"form":   # in formation: straight down at the formation's pace, so the shape holds
-				e.pos.y += maxf(float(e.speed), FORM_SPEED * _bug_speed) * delta   # its own pace (one kind = one pace), never a crawl
+				e.pos.y += maxf(float(e.get("form_speed", e.speed)), FORM_SPEED * _bug_speed) * delta   # its own pace (one kind = one pace), never a crawl
 				e.form_t = float(e.form_t) - delta
 			"dummy":   # a target on the Try window s range: it drops into its place and sways there
 				e.pos = Vector2(e.pos).lerp(Vector2(e.home) + Vector2(sin(e.t * 1.3 + float(e.ph)) * 7.0, cos(e.t * 0.9 + float(e.ph)) * 4.0), minf(delta * 7.0, 1.0))
@@ -2330,6 +2385,8 @@ func _update_enemies(delta: float) -> void:
 			if _intro.is_empty():
 				if e.get("arrived", false):   # her bar slides in once she can be hurt (dev164)
 					_boss_bar_in = minf(_boss_bar_in + delta * 3.0, 1.0)
+		if e.has("picker") and not e.has("runner") and e.hp > 0.0 and _pick_step(e, centre, delta):
+			continue   # it sits on the shield: it never flies into it
 		if e.type == "crate":
 			if e.hp <= 0.0:
 				_crate_broken(e)
@@ -2621,9 +2678,22 @@ func _xp_need() -> float:
 
 # ------------------------------------------------------------------ damage, effects, end
 
-func _hurt_base(amount: float) -> void:
+func _hurt_base(amount: float, soft: bool = false) -> void:   # soft = a small steady nibble (a Hive picker): no jolt, no card or perk fires
 	if _preview:
 		return
+	if soft:
+		if _pulse_live > 0.0:
+			return
+		amount *= (1.0 - _base_dr) * _base_hit() * ((1.0 - _shield_dr) if shield > 0.0 else 1.0)
+		_took_damage = true
+		if shield > amount:
+			shield -= amount
+			return
+		if shield > 0.0:   # the nibble that breaks the shield goes the normal way (the break has its own moments)
+			amount = shield + 0.01
+		else:
+			hull = maxf(hull - amount, 0.0)
+			return
 	if _pulse_live > 0.0:   # the Core Pulse stands: nothing gets through
 		_pulse_blocked += 1
 		_pulse_flash = maxf(_pulse_flash, 0.35)
