@@ -684,7 +684,7 @@ func _start_stage() -> void:
 	var gs := Heroes.stats(sv)   # the hero and his weapon (heroes, dev172)
 	PilotRig.set_gear(sv)   # he holds the equipped weapon; visor and orb in the gear colours
 	HeroFight.apply_from(sv)   # Settings: the new hero motion (on unless switched off)
-	HeroFight.warm(PilotRig.hero)
+	HeroFight.warm(PilotRig.fight_hero)
 	_elem_mult = Heroes.element_mult(String(gs.element), _cstage())   # his element against this planet's family
 	_hero_id = String(gs.get("hero", "rook"))
 	_hk_setup(gs)   # the second six (their own firing style, passives)

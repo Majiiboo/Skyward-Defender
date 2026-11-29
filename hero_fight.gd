@@ -131,7 +131,7 @@ static func has(id: String) -> bool:
 	return SETS.has(id) and not bool(SETS[id].get("hold", false)) and ResourceLoader.exists("res://heroes/%s/fight/body.png" % id)
 
 static func ready() -> bool:
-	return on and has(PilotRig.hero)
+	return on and has(PilotRig.fight_hero)
 
 static func tex(id: String, piece: String) -> Texture2D:
 	var key := id + "/" + piece
@@ -187,7 +187,7 @@ static func _draw_extras(c: CanvasItem, s: State, kit: Dictionary, base: Transfo
 			m = base * Transform2D(rot, scl, 0.0, (ex.at as Vector2) - head_at)
 		else:
 			m = base * _local(ex.at, rot, scl)
-		_put(c, m, tex(PilotRig.hero, String(ex.p)), ex.pv, col)
+		_put(c, m, tex(PilotRig.fight_hero, String(ex.p)), ex.pv, col)
 
 class State:
 	var t := 0.0
@@ -291,9 +291,9 @@ const HELD_FIX := {"void_weapon": {"grip": Vector2(0.45, 0.5), "muzzle": Vector2
 # tucked under the arm, partly under the helmet, instead of the side-view picture held out
 static func _top() -> Texture2D:
 	var cls := wclass()
-	var key := "%s/top_%s" % [PilotRig.hero, cls]
+	var key := "%s/top_%s" % [PilotRig.fight_hero, cls]
 	if not _tex.has(key):
-		var path := "res://heroes/%s/fight/top_%s.png" % [PilotRig.hero, "sidearm" if cls == "twin" else cls]   # two pistols = his pistol twice
+		var path := "res://heroes/%s/fight/top_%s.png" % [PilotRig.fight_hero, "sidearm" if cls == "twin" else cls]   # two pistols = his pistol twice
 		_tex[key] = load(path) if ResourceLoader.exists(path) else null
 	return _tex[key]
 
@@ -336,9 +336,9 @@ static func _rifle(s: State, kit: Dictionary, aim: float, kick: float) -> Array:
 		grip = PilotRig.PARTS["held"].pv
 		muz = PilotRig.PARTS["held"].muzzle
 	else:
-		var key := PilotRig.hero + "/weapon"
+		var key := PilotRig.fight_hero + "/weapon"
 		if not _tex.has(key):
-			_tex[key] = load("res://heroes/%s/weapon.png" % PilotRig.hero)
+			_tex[key] = load("res://heroes/%s/weapon.png" % PilotRig.fight_hero)
 		tx = _tex[key]
 	var top := _top()
 	if top != null:
@@ -356,7 +356,7 @@ static func _rifle(s: State, kit: Dictionary, aim: float, kick: float) -> Array:
 	if top != null:
 		size = Vector2(tx.get_size()) * 2.0   # cut at half the whole picture, like his pieces
 	var arm: Dictionary = kit.arm
-	var arm_len := float(arm.hand) * tex(PilotRig.hero, "arm").get_height() * 2.0
+	var arm_len := float(arm.hand) * tex(PilotRig.fight_hero, "arm").get_height() * 2.0
 	var hand: Vector2 = arm.at + Vector2(0, -arm_len).rotated(_arm_rot(s, kit, aim)) + Vector2(0, kick * 0.45)
 	if heavy:   # on the shoulder: it rides the pad, the mitten only steadies it
 		hand = arm.at + Vector2(26, -74) + Vector2(0, kick * 0.2)
@@ -370,7 +370,7 @@ static func _draw_rifle(c: CanvasItem, m: Transform2D, rf: Array, col: Color) ->
 	c.draw_texture_rect(rf[1], Rect2(-(rf[2] as Vector2) * rsize, rsize), false, col)
 
 static func draw(c: CanvasItem, s: State, pos: Vector2, height: float, alpha: float = 1.0, lift: Color = PilotRig.LIFT) -> void:
-	var id := PilotRig.hero
+	var id := PilotRig.fight_hero
 	var kit: Dictionary = SETS[id]
 	_use(kit)
 	var root := _root(s, pos, height)
@@ -427,7 +427,7 @@ static func draw(c: CanvasItem, s: State, pos: Vector2, height: float, alpha: fl
 # the two jets, drawn as light over him: longer when he climbs, short when he backs up, flickering,
 # and trailing a little behind a sideways move
 static func draw_flames(c: CanvasItem, s: State, pos: Vector2, height: float, alpha: float = 1.0) -> void:
-	var id := PilotRig.hero
+	var id := PilotRig.fight_hero
 	var kit: Dictionary = SETS[id]
 	_use(kit)
 	if (kit.get("jets", []) as Array).is_empty():   # a hero who drifts or flies on wings has no jets
@@ -445,7 +445,7 @@ static func draw_flames(c: CanvasItem, s: State, pos: Vector2, height: float, al
 # where his bolts start: the tip of the weapon, wherever the pose has put it (with two pistols,
 # the one whose turn it is)
 static func muzzle(s: State, pos: Vector2, height: float) -> Vector2:
-	var kit: Dictionary = SETS[PilotRig.hero]
+	var kit: Dictionary = SETS[PilotRig.fight_hero]
 	_use(kit)
 	var left := wclass() == "twin" and s.hand == 1
 	var rf := _rifle(s, kit, -s.aim if left else s.aim, s.kick2 if left else s.kick)

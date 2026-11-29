@@ -406,7 +406,7 @@ func _load_pilot() -> void:
 				d = parsed
 	PilotRig.set_gear(d)   # his weapon, visor and orb follow the gear (re-read when Home shows)
 	HeroFight.apply_from(d)
-	HeroFight.warm(PilotRig.hero)
+	HeroFight.warm(PilotRig.fight_hero)
 	if _rig_view:
 		_rig_view.height = PILOT_H * float(Heroes.ROSTER[Heroes.selected(Heroes.read(d))].build.scale)   # his build (heroes)
 

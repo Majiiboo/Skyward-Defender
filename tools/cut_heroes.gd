@@ -12,13 +12,17 @@ extends "res://tools/cut_ui_art.gd"
 # Ember has no frames yet, so all five come from the reference (mirrored past the middle).
 # Run: godot --headless --path . --script res://tools/cut_heroes.gd   (then --import)
 
-const HEROES := ["sparks", "frost", "hollow", "nyx", "ember"]
+const HEROES := ["sparks", "frost", "hollow", "nyx", "ember", "orbit", "tundra", "inkwell", "mirage", "gizmo", "blaze"]   # (the last six: only a reference so far, 2026-11-28)
 const TARGET_H := 640
+# the head on a 1024 reference, for a hero who has no portrait picture yet
+const PORTRAIT_BOX := {"orbit": Rect2i(350, 120, 480, 480), "tundra": Rect2i(370, 30, 380, 380), "inkwell": Rect2i(250, 30, 600, 600), "mirage": Rect2i(190, 30, 440, 440), "gizmo": Rect2i(220, 90, 440, 440), "blaze": Rect2i(295, 20, 560, 560)}
 const PORTRAIT := 256
 
 func _initialize() -> void:
+	var only := OS.get_environment("CUT_ONLY")   # CUT_ONLY=orbit,tundra cuts just those
 	for id in HEROES:
-		_cut_hero(id)
+		if only == "" or only.split(",").has(id):
+			_cut_hero(id)
 	for id in HEROES + ["rook"]:   # evolution tiers, when their renders exist
 		_cut_tiers(id)
 	quit()
@@ -87,7 +91,7 @@ func _cut_hero(id: String) -> void:
 	# portrait, reference, weapon
 	var por := _keyed(_src(id, "portrait.webp"))
 	if por == null and ref != null:
-		por = ref.get_region(Rect2i(ref.get_width() / 4, 0, ref.get_width() / 2, ref.get_height() / 2))
+		por = ref.get_region(PORTRAIT_BOX[id] if PORTRAIT_BOX.has(id) else Rect2i(ref.get_width() / 4, 0, ref.get_width() / 2, ref.get_height() / 2))
 		print("%s portrait: cut from the reference (missing)" % id)
 	if por != null:
 		var pr := por.get_used_rect().grow(4).intersection(Rect2i(Vector2i.ZERO, por.get_size()))

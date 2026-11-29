@@ -100,6 +100,8 @@ static func gun() -> String:
 static func set_gear(save: Dictionary) -> void:
 	var duty := Heroes.selected(Heroes.read(save))
 	hero = Heroes.art_id(duty)   # heroes (dev172): Luna s frames for everyone but Rook; a hero without art of his own borrows his element s first hero (Heroes.ART_OF)
+	fight_hero = Heroes.fight_art_id(duty)   # the pieces he flies as in the fight (his own once painted)
+	fight_tint = Heroes.fight_tint(duty)
 	hero_tint = Heroes.tint(duty)   # ... tinted in his own colour, so he reads as someone else
 	hero_tier = Heroes.tier(Heroes.read(save), duty)
 	var want := suit_for(save)
@@ -733,6 +735,8 @@ static func turn_weight(r: Rig) -> float:
 # weapon is painted into the frames, so no held weapon is drawn. The per-part rig (parts/)
 # comes later; this makes every hero playable now.
 static var hero := "rook"
+static var fight_hero := "rook"       # whose fight pieces (Heroes.fight_art_id)
+static var fight_tint := Color.WHITE
 static var hero_tint := Color.WHITE   # what a borrowed figure is multiplied by (white = his own art)
 static var hero_tier := 1   # his evolution tier (Heroes.tier): tier frames in heroes/<id>/t<k>/ when Luna paints them (dev189)
 

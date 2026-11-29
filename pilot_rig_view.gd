@@ -119,8 +119,9 @@ func _front_a() -> float:
 
 func _draw_figure(c: CanvasItem, at: Vector2, lift: Color = PilotRig.LIFT) -> void:
 	var h := height * PilotRig.SIZE
-	if lift == PilotRig.LIFT and PilotRig.hero_tint != Color.WHITE:   # a stand-in figure (Heroes.ART_OF) wears the new hero s own colour
-		lift = Color(lift.r * PilotRig.hero_tint.r, lift.g * PilotRig.hero_tint.g, lift.b * PilotRig.hero_tint.b)
+	var tn: Color = PilotRig.fight_tint if _fight() else PilotRig.hero_tint
+	if lift == PilotRig.LIFT and tn != Color.WHITE:   # a stand-in figure (Heroes.ART_OF) wears the new hero s own colour
+		lift = Color(lift.r * tn.r, lift.g * tn.g, lift.b * tn.b)
 	if _fight():   # the hero from above, in moving pieces (2026-11-12)
 		HeroFight.draw(c, fstate, at, h, alpha, lift)
 		return

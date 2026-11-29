@@ -109,7 +109,7 @@ func _pic(id: String) -> Texture2D:
 # heroes/<id>/fight/top_<class>.png) when Luna has made it, else the shared picture
 func _weapon_pic(id: String) -> Texture2D:
 	var cls := GearData.weapon_class(id)
-	var p := "res://heroes/%s/fight/top_%s.png" % [Heroes.art_id(_hero_id()), "sidearm" if cls == "twin" else cls]
+	var p := "res://heroes/%s/fight/top_%s.png" % [Heroes.fight_art_id(_hero_id()), "sidearm" if cls == "twin" else cls]
 	return load(p) if ResourceLoader.exists(p) else _pic(id)
 
 
@@ -117,7 +117,7 @@ func _weapon_pic(id: String) -> Texture2D:
 # that class when Luna has painted one (heroes/<id>/side_<class>.png, or his signature weapon.png
 # for its class), else his top-view picture, else the shared one
 func _weapon_show_pic(id: String) -> Array:
-	var hid := Heroes.art_id(_hero_id())   # (a hero without art of his own shows the pictures he borrows: Heroes.ART_OF)
+	var hid := Heroes.fight_art_id(_hero_id())   # (a hero without art of his own shows the pictures he borrows: Heroes.ART_OF)
 	var cls := GearData.weapon_class(id)
 	var one := "sidearm" if cls == "twin" else cls
 	var tries: Array = ["res://heroes/%s/side_%s.png" % [hid, one]]
@@ -2106,7 +2106,7 @@ func _paint_hero_clean(id: String, own: bool) -> void:
 	_hero_tags.add_child(UIKit.chip(Gates.step_name(hs), Gates.step_color(hs)))
 	if h.has("role"):   # the second six: what he is for, in one word
 		_hero_tags.add_child(UIKit.chip(String(h.role), Heroes.hero_color(id)))
-	if Heroes.stand_in(id):   # his picture is borrowed until Luna paints him: say so
+	if Heroes.art_pending(id):   # a picture of his is borrowed until Luna paints him: say so
 		_hero_tags.add_child(UIKit.chip("ART COMING", UIKit.SOFT))
 	_hero_line.visible = not own   # a locked hero: his passive and price stay as text
 	_evolve_btn.visible = false   # ASCEND lives in the LEVEL UP sheet

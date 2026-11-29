@@ -188,8 +188,29 @@ static func has_own_art(id: String) -> bool:
 	if not ART_OF.has(id):
 		return true
 	if not _own_art.has(id):
-		_own_art[id] = ResourceLoader.exists("res://heroes/%s/turn_1.png" % id) or ResourceLoader.exists("res://heroes/%s/portrait.png" % id) or ResourceLoader.exists("res://heroes/%s/fight/body.png" % id)
+		_own_art[id] = ResourceLoader.exists("res://heroes/%s/turn_1.png" % id) or ResourceLoader.exists("res://heroes/%s/portrait.png" % id)
 	return bool(_own_art[id])
+
+# THE FIGHT IS ITS OWN SET (2026-11-28): a new hero s first picture from Luna (his reference) gives him his own
+# figure and face in the MENUS at once; in the fight he flies as pieces seen from above, and until those
+# are painted (heroes/<id>/fight/body.png) he keeps the borrowed, tinted pieces and weapons there.
+static var _own_fight := {}
+static func has_fight_art(id: String) -> bool:
+	if not ART_OF.has(id):
+		return true
+	if not _own_fight.has(id):
+		_own_fight[id] = ResourceLoader.exists("res://heroes/%s/fight/body.png" % id)
+	return bool(_own_fight[id])
+
+static func fight_art_id(id: String) -> String:
+	return id if has_fight_art(id) else String(ART_OF[id])
+
+# anything of his still borrowed (the ART COMING chip)
+static func art_pending(id: String) -> bool:
+	return not has_own_art(id) or not has_fight_art(id)
+
+static func fight_tint(id: String) -> Color:
+	return Color.WHITE if has_fight_art(id) else _borrow_tint(id)
 
 # whose pictures to load for this hero (his own once they exist)
 static func art_id(id: String) -> String:
@@ -208,6 +229,9 @@ static func hero_color(id: String) -> Color:
 static func tint(id: String) -> Color:
 	if not stand_in(id):
 		return Color.WHITE
+	return _borrow_tint(id)
+
+static func _borrow_tint(id: String) -> Color:
 	if ROSTER[id].has("tint"):   # a stand-in whose borrowed figure is already close to his colour gets its own tint
 		return ROSTER[id].tint
 	var c := hero_color(id)
@@ -277,7 +301,7 @@ static func read(save: Dictionary) -> Dictionary:
 		for id in ow:
 			if ROSTER.has(String(id)) and not out.owned.has(String(id)):
 				out.owned.append(String(id))
-	if ROSTER.has(String(h.get("selected", ""))) and out.owned.has(String(h.selected)):
+	if ROSTER.has(String(h.get("selected", ""))) and (out.owned.has(String(h.selected)) or DevTools.on):   # (dev mode owns everyone: the pick used to fall back to Rook)
 		out.selected = String(h.selected)
 	for key in ["levels", "def", "tiers", "shards", "ability"]:
 		var src = h.get(key, {})

@@ -2706,7 +2706,7 @@ func _check_second_six() -> void:
 		var aid := Heroes.art_id(hid)
 		_expect(Heroes.ROSTER.has(aid), "hero %s: his pictures come from a hero that exists (%s)" % [hid, aid])
 		_expect(Codex.hero_tex(hid) != null, "hero %s: a face for the collection book" % hid)
-		_expect(HeroFight.has(aid), "hero %s: fight pieces (%s)" % [hid, aid])
+		_expect(HeroFight.has(Heroes.fight_art_id(hid)), "hero %s: fight pieces (%s)" % [hid, aid])
 		_expect(aid == "rook" or ResourceLoader.exists("res://heroes/%s/turn_3.png" % aid), "hero %s: menu frames (%s)" % [hid, aid])
 		_expect(aid == "rook" or ResourceLoader.exists("res://heroes/%s/portrait.png" % aid), "hero %s: a portrait (%s)" % [hid, aid])
 		_expect(Contracts.list({"stage_unlocked": 10}, hid).size() == 3, "hero %s: three contracts" % hid)

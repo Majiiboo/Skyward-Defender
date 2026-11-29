@@ -123,7 +123,7 @@ func _draw_jets() -> void:
 	var h := RIG_H * PilotRig.SIZE
 	var at := _rig.pos
 	var col: Color = Heroes.element_color(Heroes.element_of(PilotRig.hero))
-	var kit: Dictionary = HeroFight.SETS.get(PilotRig.hero, {})
+	var kit: Dictionary = HeroFight.SETS.get(PilotRig.fight_hero, {})
 	var tx: Texture2D = _tex.get("jet")
 	if (kit.get("jets", []) as Array).is_empty() or tx == null:
 		Backdrop.soft_glow(_jets, at + Vector2(0, h * 0.5), h * (0.34 + 0.12 * _rig_thrust), Color(col, 0.22 + 0.1 * sin(_t * 3.0)))
@@ -521,8 +521,8 @@ func _build_run() -> void:
 	_load_cards()
 	_hero_face = _portrait()
 	PilotRig.set_gear(Progress.read())   # the hero on duty, his element and his weapon
-	HeroFight.warm(PilotRig.hero)
-	var jp := "res://heroes/%s/fight/flame.png" % PilotRig.hero
+	HeroFight.warm(PilotRig.fight_hero)
+	var jp := "res://heroes/%s/fight/flame.png" % PilotRig.fight_hero
 	_tex["jet"] = load(jp) if ResourceLoader.exists(jp) else null
 	_jets = Node2D.new()
 	var jm := CanvasItemMaterial.new()
