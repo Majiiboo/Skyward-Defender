@@ -14,29 +14,29 @@ extends Control
 
 const OFFERS := [
 	{"id": "coins_s", "name": "Coin Pouch", "text": "+600 coins", "price": 30, "reward": {"coins": 600}, "color": "rare"},
-	{"id": "coins_l", "name": "Coin Chest", "text": "+2,000 coins", "price": 90, "reward": {"coins": 2000}, "color": "epic"},
+	{"id": "coins_l", "name": "Coin Crate", "text": "+2,000 coins", "price": 90, "reward": {"coins": 2000}, "color": "epic"},
 	{"id": "speed", "name": "Speed Pack", "text": "Unlocks x2 game speed", "price": 300, "once": true, "flag": "speed_pack", "color": "legendary"},
 ]
 # the old crystal crates, kept so an old Home chest overlay and saves keep working
 const CHESTS := [
 	{"id": "supply", "name": "Supply Crate", "price": 25, "color": "rare",
 		"rolls": [[60, {"coins": 400}], [30, {"coins": 800}], [10, {"crystals": 40}]]},
-	{"id": "vault", "name": "Vault Chest", "price": 80, "color": "epic",
+	{"id": "vault", "name": "Coin Vault", "price": 80, "color": "epic",
 		"rolls": [[50, {"coins": 1500}], [35, {"coins": 3000}], [15, {"crystals": 150}]]},
 ]
 # KEY CHESTS. A roll's "ess" = that many essences of the element the selected planet is weak to;
 # "gear" = a gear copy of the selected stage's set at that rarity (both resolved when opened).
 const DAY_S := 86400
 const KEY_CHESTS := {
-	"u": {"name": "Uncommon Chest", "color": "rare", "key": "key_u", "crystals": 40, "free": true, "icon": "ic_chest_u", "pity": 10,
+	"u": {"name": "Uncommon Pod", "color": "rare", "key": "key_u", "crystals": 40, "free": true, "icon": "ic_chest_u", "pity": 10,
 		"pity_text": "an Epic haul", "pity_reward": {"core": 1, "ess": 1, "gear": "epic"},
 		"rolls": [[45, {"coins": 600}], [22, {"alloy": 6}], [15, {"cell": 2}], [12, {"barrel": 1, "rotor": 1}], [6, {"crystals": 25}]],
 		"extra_n": 2, "extras": [{"coins": 150}, {"coins": 250}, {"alloy": 2}, {"barrel": 1}, {"rotor": 1}]},
-	"e": {"name": "Epic Chest", "color": "epic", "key": "key_e", "crystals": 120, "free": true, "icon": "ic_chest_e", "pity": 10,
+	"e": {"name": "Epic Pod", "color": "epic", "key": "key_e", "crystals": 120, "free": true, "icon": "ic_chest_e", "pity": 10,
 		"pity_text": "a Legendary haul", "pity_reward": {"core": 3, "ess": 3, "gear": "legendary", "crystals": 150},
 		"rolls": [[32, {"coins": 2500}], [24, {"cell": 5}], [16, {"core": 1}], [16, {"ess": 1}], [12, {"crystals": 80}]],
 		"extra_n": 3, "extras": [{"coins": 600}, {"coins": 900}, {"alloy": 5}, {"cell": 1}, {"rotor": 2}, {"barrel": 2}]},
-	"l": {"name": "Legendary Chest", "color": "legendary", "key": "", "crystals": 300, "free": false, "icon": "ic_chest_l", "pity": 0,
+	"l": {"name": "Legendary Pod", "color": "legendary", "key": "", "crystals": 300, "free": false, "icon": "ic_chest_l", "pity": 0,
 		"rolls": [[38, {"coins": 6000, "core": 2}], [30, {"ess": 3}], [22, {"gear": "legendary"}], [10, {"crystals": 400}]],
 		"extra_n": 4, "extras": [{"coins": 1500}, {"coins": 2200}, {"cell": 3}, {"core": 1}, {"lens": 1}, {"alloy": 10}]},
 }
@@ -45,7 +45,7 @@ const CHEST_ORDER := ["u", "e", "l"]
 const PACKS_FREE := [
 	{"id": "daily", "name": "Daily Pack", "every": DAY_S, "free": {"coins": 300, "key_u": 1}, "paid": "Coins x3 + 2 keys", "color": "rare"},
 	{"id": "weekly", "name": "Weekly Pack", "every": 7 * DAY_S, "free": {"cell": 3, "key_e": 1}, "paid": "Cores + an Epic key", "color": "epic"},
-	{"id": "monthly", "name": "Monthly Pack", "every": 30 * DAY_S, "free": {"crystals": 30, "core": 1, "ess": 1}, "paid": "Crystals x300 + a Legendary chest", "color": "legendary"},
+	{"id": "monthly", "name": "Monthly Pack", "every": 30 * DAY_S, "free": {"crystals": 30, "core": 1, "ess": 1}, "paid": "Crystals x300 + a Legendary pod", "color": "legendary"},
 ]
 # THE LAUNCH BUILD SELLS NOTHING FOR REAL MONEY (2026-11-25, for the Google Play release): while this is
 # false the real-money packs below, the "paid part" of the weekly pack and every "opens with the Google
@@ -163,7 +163,7 @@ static func roll_text(reward: Dictionary) -> String:
 # Returns the reward (resolved and granted; "pity": true when the pity item came), or {"why": ...}.
 static func chest_open_in(save: Dictionary, tier: String, how: String, rng: RandomNumberGenerator = null) -> Dictionary:
 	if not KEY_CHESTS.has(tier):
-		return {"why": "No such chest"}
+		return {"why": "No such pod"}
 	var c: Dictionary = KEY_CHESTS[tier]
 	if how == "free":
 		if not c.free or free_left_s(save, "chest_" + tier, DAY_S) > 0:
@@ -459,7 +459,7 @@ func _fill_chests() -> void:
 			row.add_child(fb)
 		if String(c.key) != "":
 			var have := int(mats.get(c.key, 0))
-			var kb := UIKit.teal_button("Key  (%d)" % have, 13)
+			var kb := UIKit.teal_button("Keycard  (%d)" % have, 13)
 			kb.icon = Materials.icon(String(c.key))
 			kb.expand_icon = true
 			kb.add_theme_constant_override("icon_max_width", 18)
@@ -477,7 +477,7 @@ func _fill_chests() -> void:
 		p.add_child(v)
 		UIKit.depth(p, col, true, 0.3)
 		_page.add_child(p)
-	_page.add_child(UIKit.label("Keys drop on boss stages, in Elite and every 10 Horde waves. Essence and gear match the planet you have selected.", 10, UIKit.MUTED, HORIZONTAL_ALIGNMENT_CENTER))
+	_page.add_child(UIKit.label("Keycards drop on boss stages, in Elite and every 10 Horde waves. Essence and gear match the planet you have selected.", 10, UIKit.MUTED, HORIZONTAL_ALIGNMENT_CENTER))
 	_page.get_child(_page.get_child_count() - 1).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 
 # ---- the CLEAN Chests tab (Rudy, 2026-11-09, mock-up "Round 2 · Clean") ----
@@ -917,7 +917,7 @@ func _chest_sheet(tier: String) -> void:
 		else:
 			v.add_child(UIKit.label("Next free open in %s" % left_text(left_s), 13, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
 	else:
-		v.add_child(UIKit.label("No free opens: the best chest in the game", 13, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
+		v.add_child(UIKit.label("No free opens: the best pod in the game", 13, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
 	if String(c.key) != "":
 		var kr := HBoxContainer.new()
 		kr.add_theme_constant_override("separation", 10)
@@ -1281,7 +1281,7 @@ func _fill_exchange() -> void:
 		_fill_exchange_clean()
 		return
 	var g := _grid()
-	g.add_child(_teaser(UIKit.ic("ic_token", "ui_coin"), "Event Tokens", "Trade them for chests and items"))
+	g.add_child(_teaser(UIKit.ic("ic_token", "ui_coin"), "Event Tokens", "Trade them for pods and items"))
 	g.add_child(_teaser(UIKit.ic("ic_exchange", "ic_pack"), "Season Shop", "Rank rewards every 30 days"))
 	_page.add_child(UIKit.label("Events and seasons come with the online update (2.0)", 11, UIKit.MUTED, HORIZONTAL_ALIGNMENT_CENTER))
 
@@ -1429,7 +1429,7 @@ func _sub_tabs(names: Array, selected: int, on_pick: Callable) -> HBoxContainer:
 	return row
 
 func _fill_shop_clean() -> void:
-	var names: Array = ["Coins", "Keys", "Special"]
+	var names: Array = ["Coins", "Keycards", "Special"]
 	var lists: Array = [OFFERS, KEY_DEALS, SPECIALTY]
 	if Unlocks.open(d, "workshop"):   # parts once the Workshop is open
 		names.insert(2, "Parts")
@@ -1547,7 +1547,7 @@ func _fill_crystals_clean() -> void:
 
 func _fill_exchange_clean() -> void:
 	var g := _wide_grid()
-	for t in [[UIKit.ic("ic_token", "ui_coin"), "Event Tokens", "Trade for chests"], [UIKit.ic("ic_exchange", "ic_pack"), "Season Shop", "Every 30 days"]]:
+	for t in [[UIKit.ic("ic_token", "ui_coin"), "Event Tokens", "Trade for pods"], [UIKit.ic("ic_exchange", "ic_pack"), "Season Shop", "Every 30 days"]]:
 		var b := _item_square(t[0], String(t[1]), "", _state_pill("SOON", "plain", null, UIKit.SOFT), _small(String(t[2])), 206.0, 84.0, 0.0, true)
 		b.pressed.connect(func(): _toast("Comes with the online update"))
 		g.add_child(b)
@@ -1722,7 +1722,7 @@ var _supply_tab := 0
 
 func _fill_main() -> void:
 	_gift_strip()
-	_page.add_child(UIKit.header("Chests"))
+	_page.add_child(UIKit.header("Supply pods"))
 	var mats := Materials.read(d)
 	for tier in CHEST_ORDER:
 		_page.add_child(_chest_card(String(tier), mats))
@@ -1749,7 +1749,7 @@ func _fill_main() -> void:
 		_page.add_child(UIKit.header("Crystals"))
 		_fill_crystals_clean()
 	_page.add_child(UIKit.header("Supplies"))
-	var names: Array = ["Keys", "Special"]
+	var names: Array = ["Keycards", "Special"]
 	var lists: Array = [KEY_DEALS, SPECIALTY]
 	if Unlocks.open(d, "workshop"):   # parts once the Workshop is open
 		names.insert(1, "Parts")
@@ -1842,7 +1842,7 @@ func _chest_card(tier: String, mats: Dictionary) -> Button:
 		UIKit.press_fx(act)
 	elif keys > 0:
 		how = "key"
-		act = UIKit.gold_button("OPEN  ·  1 key", 15)
+		act = UIKit.gold_button("OPEN  ·  1 keycard", 15)
 	else:
 		act = UIKit.teal_button(str(int(c.crystals)), 16)
 		act.icon = UIKit.ic("ic_crystal", "ui_crystal")

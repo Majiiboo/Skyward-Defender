@@ -376,7 +376,7 @@ func _build_home() -> void:
 	_coin_btn.pressed.connect(func(): _side_popup("COINS", "Coins: earned by defeating enemies.\nYou keep them between runs."))
 	dockL.add_child(_coin_btn)
 	_crystal_btn = _pill_button("CrystalButton", "ui_crystal", _fmt(crystals))
-	_crystal_btn.pressed.connect(func(): _side_popup("CRYSTALS", "Premium currency. Earned from quests, trophies, the daily gift, bounties and chests.", [["Open the Store", func():
+	_crystal_btn.pressed.connect(func(): _side_popup("CRYSTALS", "Premium currency. Earned from quests, trophies, the daily gift, bounties and supply pods.", [["Open the Store", func():
 		get_tree().root.set_meta("store_tab", 0)
 		_on_nav_tap("NavStore", NAV_PATHS["NavStore"])]]))
 	dockL.add_child(_crystal_btn)
@@ -502,7 +502,7 @@ func _build_home() -> void:
 	row.offset_top = -8.0
 	home.add_child(row)
 	_action_row = row
-	var chest := _action_item("ChestButton", "chest_closed", "Chest", func():
+	var chest := _action_item("ChestButton", "chest_closed", "Pod", func():
 		_chest_popup())
 	chest.set_anchors_preset(Control.PRESET_CENTER_LEFT)
 	chest.grow_horizontal = Control.GROW_DIRECTION_END
@@ -1891,10 +1891,10 @@ func _chest_popup() -> void:
 			if left_s == 0:
 				actions.append(["Open %s  ·  FREE" % c.name, func(): _open_home_chest(t2, "free")])
 		if String(c.key) != "" and int(mats.get(c.key, 0)) > 0:
-			actions.append(["Open %s  ·  1 key (%d)" % [c.name, int(mats.get(c.key, 0))], func(): _open_home_chest(t2, "key")])
+			actions.append(["Open %s  ·  1 keycard (%d)" % [c.name, int(mats.get(c.key, 0))], func(): _open_home_chest(t2, "key")])
 		elif String(c.key) == "":
 			actions.append(["Open %s  ·  %d crystals" % [c.name, int(c.crystals)], func(): _open_home_chest(t2, "crystals")])
-	actions.append(["All chests and odds", func():
+	actions.append(["All pods and odds", func():
 		get_tree().root.set_meta("store_tab", 0)
 		UIKit.go(self, "res://store.tscn")])
 	_side_popup("CHEST", "\n".join(lines) + "\nYou have %d crystals." % int(sv.get("crystals", 0)), actions)

@@ -85,8 +85,10 @@ static func show(host: Control, ids: Array) -> String:
 	# a sheet or pop-up opened over the page (a new child of the page) sends the hint away, so the
 	# two never sit on top of each other; the first half second is the page still building itself
 	var born := Time.get_ticks_msec()
+	var wr := weakref(card)   # (the card itself in the lambda: once it was gone, the next child logged "Lambda capture was freed")
 	host.child_entered_tree.connect(func(n: Node):
-		if n != card and is_instance_valid(card) and Time.get_ticks_msec() - born > 500:
-			card.queue_free())
+		var c = wr.get_ref()
+		if c != null and n != c and Time.get_ticks_msec() - born > 500:
+			c.queue_free())
 	return id
 

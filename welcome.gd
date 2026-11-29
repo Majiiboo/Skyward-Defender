@@ -30,7 +30,7 @@ static func items(save: Dictionary) -> Array:
 	elif Research.idle(save):
 		out.append(["st_aim", "The research lab is free"])
 	if load("res://store.gd").free_waiting(save):
-		out.append(["ic_chest_u", "A free chest is waiting"])
+		out.append(["ic_chest_u", "A free supply pod is waiting"])
 	if Spin.free_ready(save):
 		out.append(["ic_gift", "Your free spin is ready"])
 	if Promotion.daily_open(save) and not Promotion.daily_done(save):

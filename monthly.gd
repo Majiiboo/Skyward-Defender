@@ -11,7 +11,7 @@ extends RefCounted
 
 const DAYS := 30
 const MARKS := [7, 14, 21, 30]
-const NAMES := {7: "Keys", 14: "Epic chip", 21: "Legendary chest", 30: "Hero"}
+const NAMES := {7: "Keycards", 14: "Epic chip", 21: "Legendary pod", 30: "Hero"}
 const KEYS_REWARD := {"key_e": 3, "key_u": 5, "coins": 1000}
 const CHIP_FALLBACK := {"crystals": 60}
 const HERO_SHARDS := 40
@@ -75,7 +75,7 @@ static func claim(d: Dictionary, mark: int, pick: String = "") -> Dictionary:
 		var r: Dictionary = load("res://store.gd").chest_open_in(d, "l", "gift")
 		if r.has("why"):
 			return r
-		out = {"text": "Legendary chest", "chest": r}
+		out = {"text": "Legendary pod", "chest": r}
 	else:
 		var opts := options(d, mark)
 		if opts.is_empty():   # every Epic chip owned

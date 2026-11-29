@@ -715,7 +715,7 @@ func _check_goals() -> void:
 	far["coins"] = 500
 	_expect(Goals.next(far).text == "Level up Rook" and Goals.next(far).go[0] == "NavGear", "coins for a level: Level up Rook")
 	far.erase("store_free")
-	_expect(Goals.next(far).text == "A free chest is waiting", "a free chest comes before a level")
+	_expect(Goals.next(far).text == "A free supply pod is waiting", "a free chest comes before a level")
 	# twists: none on planet 1 or on boss stages, a good + bad pair elsewhere, the same all day, different stages differ somewhere
 	_expect(Promotion.stage_twist(5, 100).is_empty() and Promotion.stage_twist(20, 100).is_empty(), "no twist before stage 11 or on a boss stage")
 	var tw := Promotion.stage_twist(12, 100)

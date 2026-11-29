@@ -131,7 +131,7 @@ const RECIPES := [
 	{"id": "flightcore", "name": "Flight Core", "makes": {"flightcore": 1}, "needs": {"gyro": 3, "core": 1}, "coins": 800,
 		"desc": "Drone line, step 3. From Lv.15."},
 	{"id": "key_e", "name": "Epic Key", "makes": {"key_e": 1}, "needs": {"key_u": 3}, "coins": 500,
-		"desc": "Three Uncommon keys become an Epic key for the Store's Epic Chest."},
+		"desc": "Three Uncommon keycards become an Epic keycard for the Epic Pod."},
 	{"id": "essence", "name": "Essence", "makes": {"ess_ion": 1}, "needs": {"cell": 10, "core": 2}, "coins": 1000, "pick": true,
 		"desc": "One essence of the element you pick. Hero tiers, 3-star heroes, high weapon and turret levels."},
 ]

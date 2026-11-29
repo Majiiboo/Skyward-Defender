@@ -34,7 +34,7 @@ static func next(save: Dictionary) -> Dictionary:
 		if Campaign.chest_ready(save, ca):
 			return {"text": "A star chest is waiting in the Campaign", "go": [], "scene": "res://stage_map.tscn"}
 	if load("res://store.gd").free_waiting(save):
-		return {"text": "A free chest is waiting", "go": ["NavStore", "store_tab", 0]}
+		return {"text": "A free supply pod is waiting", "go": ["NavStore", "store_tab", 0]}
 	if lv < cap and int(save.get("coins", 0)) >= Heroes.level_cost(lv):
 		return {"text": "Level up %s" % hname, "go": ["NavGear", "gear_page", 0]}
 	if Promotion.daily_open(save) and not Promotion.daily_done(save):
