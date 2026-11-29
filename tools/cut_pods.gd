@@ -1,0 +1,85 @@
+extends "res://tools/cut_ui_art.gd"
+# Luna's SUPPLY PODS and KEYCARDS (LUNA-BRIEF-supply-pods.md, delivered 2026-11-28): they take the place
+# of the chests and keys, which looked like treasure from a castle (Rudy). art_src/pods/ ->
+#   icons/pod_<t>_base / _left / _right .png   the pod in pieces, ALL cut with one box per tier so they
+#                                              stack: HomeProp slides the two shell halves apart
+#   icons/pod_<t>_burst.png                    the light alone (brightness becomes alpha), same box
+#   icons/chest2_<t>_closed.png                the sealed pod (the Store tile, the supply drop in a fight)
+#   icons/chest2_<t>_open.png                  the pod standing open (pieces put together here)
+#   icons/ic_chest_<t>.png                     the small icon;  icons/chest_closed / chest_open.png = Home
+#   icons/mat_key_u / mat_key_e / key_l / ic_key .png   the keycards
+# The old file names are kept on purpose: every page picks the new pictures up with no code change.
+#   godot --headless --path . --script res://tools/cut_pods.gd     (then --import)
+const SRC_P := "res://art_src/pods/"
+const OPEN_SLIDE := 0.2   # how far each half stands out in the "open" picture, as a share of the box width
+
+func _im(n: String) -> Image:
+	var im := Image.load_from_file(ProjectSettings.globalize_path(SRC_P + n + ".webp"))
+	im.convert(Image.FORMAT_RGBA8)
+	return im
+
+# light on black, kept where it is on the canvas: brightness becomes alpha, the colour stays
+func _glow(im: Image) -> Image:
+	for y in im.get_height():
+		for x in im.get_width():
+			var c := im.get_pixel(x, y)
+			var m := maxf(c.r, maxf(c.g, c.b))
+			im.set_pixel(x, y, Color(0, 0, 0, 0) if m <= 0.04 else Color(c.r / m, c.g / m, c.b / m, clampf((m - 0.04) / 0.96, 0.0, 1.0)))
+	return im
+
+# centred on a square, so an icon is never stretched
+func _sq(im: Image) -> Image:
+	var s := maxi(im.get_width(), im.get_height())
+	var out := Image.create(s, s, false, Image.FORMAT_RGBA8)
+	out.blit_rect(im, Rect2i(Vector2i.ZERO, im.get_size()), Vector2i((s - im.get_width()) / 2, (s - im.get_height()) / 2))
+	return out
+
+# a region that may reach past the canvas (the rest stays clear)
+func _cut(im: Image, r: Rect2i) -> Image:
+	var out := Image.create(r.size.x, r.size.y, false, Image.FORMAT_RGBA8)
+	var src := r.intersection(Rect2i(Vector2i.ZERO, im.get_size()))
+	out.blit_rect(im, src, src.position - r.position)
+	return out
+
+func _initialize() -> void:
+	for t in ["u", "e", "l"]:
+		var lo := 5.0 if t == "l" else 9.0   # the Legendary shell is black on black: a lower cut keeps it
+		var pcs := {}
+		for p in ["whole", "base", "left", "right"]:
+			pcs[p] = _solid(_im("pod_%s_%s" % [t, p]), lo, 16.0)
+		var burst := _glow(_im("pod_%s_burst" % t))
+		var box := Rect2i()
+		for p in pcs:
+			var u: Rect2i = pcs[p].get_used_rect()
+			box = u if box.size == Vector2i.ZERO else box.merge(u)
+		var bu: Rect2i = burst.get_used_rect()
+		print("pod %s: pieces box %s, burst painted at %s" % [t, box, bu])
+		# one frame for all, CENTRED on the pod itself (so the game can place it by its middle)
+		var pc: Vector2i = box.get_center()
+		var all := box.merge(bu).grow(4)
+		var hw: int = maxi(pc.x - all.position.x, all.end.x - pc.x)
+		var hh: int = maxi(pc.y - all.position.y, all.end.y - pc.y)
+		print("   frame %dx%d round the pod; the pod is %.3f of its width" % [hw * 2, hh * 2, float(box.size.x) / (hw * 2)])
+		box = Rect2i(pc.x - hw, pc.y - hh, hw * 2, hh * 2)
+		for p in ["base", "left", "right"]:
+			_save(_cut(pcs[p], box), "res://icons/pod_%s_%s.png" % [t, p])
+		_save(_cut(burst, box), "res://icons/pod_%s_burst.png" % t)
+		_save(_fit(_sq(_trim(pcs.whole, 2)), 256), "res://icons/chest2_%s_closed.png" % t)
+		_save(_fit(_sq(_trim(pcs.whole, 2)), 96), "res://icons/ic_chest_%s.png" % t)
+		# the open pod: the base, the halves stood apart
+		var sl := roundi(box.size.x * OPEN_SLIDE)
+		var op := Image.create(box.size.x + sl * 2, box.size.y, false, Image.FORMAT_RGBA8)
+		var one := Rect2i(Vector2i.ZERO, box.size)
+		op.blend_rect(_cut(pcs.base, box), one, Vector2i(sl, 0))
+		op.blend_rect(_cut(pcs.left, box), one, Vector2i(0, 0))
+		op.blend_rect(_cut(pcs.right, box), one, Vector2i(sl * 2, 0))
+		_save(_fit(_sq(_trim(op, 2)), 256), "res://icons/chest2_%s_open.png" % t)
+		if t == "u":   # the Home chest button
+			_save(_fit(_sq(_trim(pcs.whole, 2)), 256), "res://icons/chest_closed.png")
+			_save(_fit(_sq(_trim(op, 2)), 256), "res://icons/chest_open.png")
+	for k in ["u", "e", "l"]:
+		var card := _fit(_sq(_trim(_solid(_im("keycard_" + k), 9.0, 16.0), 2)), 96)
+		_save(card, ("res://icons/mat_key_%s.png" % k) if k != "l" else "res://icons/key_l.png")
+		if k == "u":
+			_save(card, "res://icons/ic_key.png")
+	quit()

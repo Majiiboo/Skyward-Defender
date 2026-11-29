@@ -8,6 +8,7 @@ extends Control
 
 var kind := "drone"
 var tier := ""           # "u" / "e" / "l": Luna's Store chest in three pieces (icons/chest3d_<tier>_body / _lid / _burst), set before add_child
+var _pod := false        # Luna's SUPPLY POD (icons/pod_<tier>_base / _left / _right / _burst, one frame): the two shell halves slide apart (2026-11-28)
 var _stacked := false    # the tier pieces share one frame (LUNA-BRIEF-store-2.md), so the lid draws over the body's own rect
 var t := 0.0
 var _open := 0.0         # 0 closed .. 1 lid fully up (chest)
@@ -23,7 +24,12 @@ func _ready() -> void:
 	load_drone()
 	for n in ["drone_body", "drone_prop", "drone_thrust", "chest3d_body", "chest3d_lid", "chest3d_burst"]:
 		_tex[n] = load("res://icons/%s.png" % n)
-	if tier != "" and has_tier(tier):
+	var pt := tier if tier != "" else "u"
+	if has_pod(pt):
+		for p in ["base", "left", "right", "burst"]:
+			_tex["pod_" + p] = load("res://icons/pod_%s_%s.png" % [pt, p])
+		_pod = true
+	elif tier != "" and has_tier(tier):
 		for p in ["body", "lid", "burst"]:
 			_tex["chest3d_" + p] = load("res://icons/chest3d_%s_%s.png" % [tier, p])
 		_stacked = true
@@ -36,7 +42,15 @@ func _ready() -> void:
 	add_child(_light)
 
 # true once Luna's three pieces of that tier's chest are all cut (a body alone cannot open)
+static func has_pod(k: String) -> bool:
+	for p in ["base", "left", "right", "burst"]:
+		if not ResourceLoader.exists("res://icons/pod_%s_%s.png" % [k, p]):
+			return false
+	return true
+
 static func has_tier(k: String) -> bool:
+	if has_pod(k):
+		return true
 	for p in ["body", "lid", "burst"]:
 		if not ResourceLoader.exists("res://icons/chest3d_%s_%s.png" % [k, p]):
 			return false
@@ -115,6 +129,12 @@ static func draw_drone(ci: CanvasItem, centre: Vector2, w: float, t: float, turn
 func _draw_light() -> void:
 	if kind != "chest" or _open <= 0.01:
 		return
+	if _pod:
+		var pr := _pod_rect()
+		var pk := 0.75 + 0.45 * _open
+		var pc := pr.get_center()
+		_light.draw_texture_rect(_tex.pod_burst, Rect2(pc - pr.size * 0.5 * pk, pr.size * pk), false, Color(1, 1, 1, _open))
+		return
 	var w := size.x * 0.95
 	var bt: Texture2D = _tex.chest3d_burst
 	if _stacked:
@@ -130,7 +150,30 @@ func _draw_light() -> void:
 	var bs := w * (0.9 + 0.5 * _open)
 	_light.draw_texture_rect(bt, Rect2(size.x * 0.5 - bs * 0.5, size.y * 0.35 - bs * 0.45, bs, bs), false, Color(1, 1, 1, 0.8 * _open))
 
+# the pod's frame on this control (all its pieces share it)
+func _pod_rect() -> Rect2:
+	var b: Texture2D = _tex.pod_base
+	var w := size.x * 0.86 / float({"u": 0.64, "e": 0.66, "l": 0.68}.get(tier if tier != "" else "u", 0.65))   # the shell itself fills this share of its frame (cut_pods prints it; the Legendary frame also holds its rings)
+	var h := w * b.get_height() / b.get_width()
+	var c := size * 0.5 + Vector2(0, sin(t * 1.8) * 1.2)
+	return Rect2(c.x - w * 0.5, c.y - h * 0.5, w, h)
+
+# THE POD: the base and its core, then the two shell halves; opening slides them apart (a little
+# shiver first, light in the seam), and the core's light bursts out on the light layer
+func _draw_pod() -> void:
+	var r := _pod_rect()
+	draw_texture_rect(_tex.pod_base, r, false)
+	var ease := _open * _open * (3.0 - 2.0 * _open)
+	var sl := ease * r.size.x * 0.2
+	for s in [-1.0, 1.0]:
+		draw_set_transform(Vector2(s * sl, -ease * r.size.y * 0.02), s * 0.07 * ease, Vector2.ONE)
+		draw_texture_rect(_tex.pod_left if s < 0.0 else _tex.pod_right, r, false)
+	draw_set_transform_matrix(Transform2D.IDENTITY)
+
 func _draw_chest() -> void:
+	if _pod:
+		_draw_pod()
+		return
 	var body: Texture2D = _tex.chest3d_body
 	var lid: Texture2D = _tex.chest3d_lid
 	var w := size.x * 0.95

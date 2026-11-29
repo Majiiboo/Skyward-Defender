@@ -28,8 +28,8 @@ const KINDS := {
 	"gyro":       {"name": "Gyro",         "color": Color(0.5, 0.95, 0.8),  "crystals": 20, "fb": "ic_cell"},
 	"flightcore": {"name": "Flight Core",  "color": Color(0.95, 0.8, 0.5),  "crystals": 60, "fb": "ic_core"},
 	# keys for the Store's chests (Store 2.0, dev189): drop on boss stages, in Elite and in Horde
-	"key_u":      {"name": "Uncommon Key", "color": Color(0.35, 0.95, 0.85), "crystals": 40, "fb": "ic_key"},
-	"key_e":      {"name": "Epic Key",     "color": Color(0.75, 0.55, 1.0),  "crystals": 120, "fb": "ic_key"},
+	"key_u":      {"name": "Uncommon Keycard", "color": Color(0.35, 0.95, 0.85), "crystals": 40, "fb": "ic_key"},
+	"key_e":      {"name": "Epic Keycard",     "color": Color(0.75, 0.55, 1.0),  "crystals": 120, "fb": "ic_key"},
 }
 const ORDER := ["ess_ion", "ess_scavenger", "ess_frost", "ess_void", "ess_nightmare", "ess_solar",
 	"barrel", "lens", "coil", "rotor", "gyro", "flightcore", "key_u", "key_e"]
