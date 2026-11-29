@@ -40,6 +40,37 @@ var _slide_from := 0.0
 var _slide_to := 0.0
 var _mat: ShaderMaterial
 
+# HEAT (store build, 2026-11-28). The blur reads the screen, so hub.gd's BackBufferCopy ("NavBackBuffer")
+# copied the WHOLE screen in the middle of every frame for a bar that covers a tenth of it. The dock now
+# shrinks that copy to its own rectangle (the look is the same: the blur only ever read what is behind
+# the bar), and in Battery saver it switches the copy off and draws a plain pill (nav_glass_flat.gdshader).
+const BB_NAME := "NavBackBuffer"
+const BB_GROW := 16.0          # room for the blur's reach (9 px) and the capsule's glow
+var _bb: BackBufferCopy
+var _flat := false
+
+func _fit_backbuffer() -> void:
+	if _mat == null:
+		return
+	var lite := Perf.lite()
+	if lite != _flat:
+		_flat = lite
+		_mat.shader = load("res://nav_glass_flat.gdshader" if _flat else "res://nav_glass.gdshader")
+	if _bb == null or not is_instance_valid(_bb):
+		var par := get_parent()
+		_bb = (par.get_node_or_null(BB_NAME) as BackBufferCopy) if par != null else null
+		if _bb == null:
+			return
+	if _flat:
+		if _bb.copy_mode != BackBufferCopy.COPY_MODE_DISABLED:
+			_bb.copy_mode = BackBufferCopy.COPY_MODE_DISABLED
+		return
+	if _bb.copy_mode != BackBufferCopy.COPY_MODE_RECT:
+		_bb.copy_mode = BackBufferCopy.COPY_MODE_RECT
+	var r := Rect2(global_position - _bb.global_position, size).grow(BB_GROW)
+	if not _bb.rect.is_equal_approx(r):
+		_bb.rect = r
+
 func setup(bar: Control) -> void:
 	_bar = bar
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -122,6 +153,7 @@ func _process(_delta: float) -> void:
 			notch_x = x
 	if glass:
 		_update_glass()
+		_fit_backbuffer()
 
 func _follow_bar() -> void:
 	if _bar == null:
