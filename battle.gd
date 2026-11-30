@@ -6281,7 +6281,7 @@ func _hp_mult() -> float:
 
 # HORDE: endless waves from your best Standard stage's wave list, every wave tougher and bigger, a boss
 # every tenth (horde.gd Horde: the climb, the bosses, the milestones). The wave reached is the score.
-static var BOSS_WALL := 2.6   # the planet boss (stage 10, 20, ...): a soft wall (16 g, dev198); a dial for the simulator (SIM_BOSS_WALL)
+static var BOSS_WALL := 1.5   # the planet boss (stage 10, 20, ...): a soft wall (16 g, dev198); a dial for the simulator (SIM_BOSS_WALL)
 static var BOSS_HP := 3.4   # (a dial for the simulator: SIM_BOSS_HP) was 2.5 until the visible weak point (WEAK_MULT 2.5, open about a third of the time, Rudy 2026-11-10: "then they need more health so you do not eat through them")    # every boss (dev209); a mini-boss keeps MINI_HP of that (2.5 x 0.48 = 1.2, twice the old 0.6)
 static var MINI_HP := 0.48   # (SIM_MINI_HP)
 const WRECKER_HOLD_MAX := 6.0   # the Wrecker lets a turret go after this long whatever happens
@@ -9743,6 +9743,7 @@ const BOSS_CURVE := [[1, 0.8], [5, 0.8], [10, 0.95], [20, 2.3], [30, 2.55], [40,
 static var BOSS_PLANET_ATK := 2.0   # (SIM_BOSS_PLANET_ATK)
 static var BOSS_PLANET_LAY := 0.6   # (SIM_BOSS_PLANET_LAY)
 static var BOSS_FIRST_HP := 2.75     # (SIM_BOSS_FIRST_HP)
+static var BOSS_PLANET_HP := 1.75    # their health on top of BOSS_WALL, in a campaign boss stage only: the Expedition, Boss Rush and Horde keep their own numbers (SIM_BOSS_PLANET_HP)
 
 func _planet_boss(v: float) -> float:
 	return v if stage % 10 == 0 and _boss_stage_fight() else 1.0
@@ -9758,7 +9759,7 @@ func _boss_hp() -> float:
 		if stage <= int(BOSS_CURVE[i + 1][0]):
 			f = lerpf(float(BOSS_CURVE[i][1]), float(BOSS_CURVE[i + 1][1]), clampf(float(stage - int(BOSS_CURVE[i][0])) / float(int(BOSS_CURVE[i + 1][0]) - int(BOSS_CURVE[i][0])), 0.0, 1.0))
 			break
-	return BOSS_STAGE_HP * f * (BOSS_FIRST_HP if stage == 10 and not elite else 1.0)
+	return BOSS_STAGE_HP * f * (BOSS_FIRST_HP if stage == 10 and not elite else 1.0) * _planet_boss(BOSS_PLANET_HP)
 
 # A boss shot aimed at the HERO that misses him dies on the force field without hurting the base
 # (measured: with every missed shot of a fan landing on the dome, the Hive Mother alone took the whole
