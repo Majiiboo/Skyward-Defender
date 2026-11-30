@@ -53,8 +53,8 @@ const UNLOCKS := {
 	# Patrol only matters once you have been away, and the Welcome back sheet says so then ("Patrol has loot to collect")
 	"patrol":    {"stage": 6,  "quiet": true, "name": "Patrol",    "go": [], "pic": "res://drone/body_scout.png",
 		"text": "Patrol farms your furthest stage while you are away: coins and parts. Collect them with the drone button on Home."},
-	"daily":     {"stage": 5,  "quiet": true, "name": "Daily Challenge", "go": ["NavModes", "", 0], "pic": "ic_gift",
-		"text": "One fight a day on your best stage with three twists. The first win pays coins, crystals and a keycard for a supply pod."},
+	"daily":     {"stage": 5,  "quiet": true, "name": "Today's Mission", "go": ["NavModes", "", 0], "pic": "ic_gift",
+		"text": "One named scenario a day, the same for everyone. Three steps to win, and a streak for coming back."},
 	"season":    {"stage": 8,  "quiet": true, "name": "Season Pass", "go": [], "pic": "tab_trophies",
 		"text": "Thirty tiers of rewards every 30 days. Every fight and daily quest moves you up. The trophy button on Home."},
 	"event":     {"stage": 10, "quiet": true, "name": "Weekly event", "go": ["NavModes", "", 0], "pic": "ic_gift",

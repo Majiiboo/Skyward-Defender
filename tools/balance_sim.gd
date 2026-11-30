@@ -153,6 +153,8 @@ func _write_save(stage: int) -> void:
 		d["selected_mode"] = OS.get_environment("SIM_MODE")
 		d["stage_unlocked"] = stage + 1
 		MAX_T = float(OS.get_environment("SIM_MAXT")) if OS.get_environment("SIM_MAXT") != "" else 3600.0
+	for kv in OS.get_environment("SIM_SAVE").split(",", false):   # SIM_SAVE="event_theme_test=glass_arsenal,daily_test=open_sky": extra save keys (text values)
+		d[kv.get_slice("=", 0)] = kv.get_slice("=", 1)
 	if promo >= 0:
 		Promotion.start(d, promo)
 		d["promotion"] = promo

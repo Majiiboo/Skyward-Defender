@@ -79,7 +79,7 @@ static func next(save: Dictionary) -> Dictionary:
 			if not Heroes.owned(h, hid) and Heroes.can_afford(save, hid):
 				return {"text": "A second hero is in reach: %s" % String(Heroes.ROSTER[hid].name), "go": ["NavGear", "gear_page", 0]}
 	if Promotion.daily_open(save) and not Promotion.daily_done(save):
-		return {"text": "Today's challenge is waiting", "go": ["NavModes", "", 0]}
+		return {"text": "Today's Mission is waiting", "go": ["NavModes", "", 0]}
 	if Research.can_start_any(save):   # (not when the coins are short or everything is finished)
 		return {"text": "The lab is free: start a project", "go": [], "scene": "res://research_page.tscn"}
 	var st := stage_goal(int(save.get("stage_unlocked", 1)))
