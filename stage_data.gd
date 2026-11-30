@@ -291,7 +291,18 @@ static func hp_mult(stage: int, elite: bool) -> float:
 	# (beyond the first planet +6% a stage; gear and turret upgrades carry the player there)
 	# Balance pass 2 (dev127, SIM_KIT=auto): +5% a stage through stage 30, then +2%, so the
 	# typical player's gear and turrets keep up through planets 4-6 instead of hitting a wall at 45
-	return pow(1.07, mini(stage, 5) - 1) * pow(1.08, clampi(stage - 5, 0, 5)) * pow(HP_A, clampi(stage - 10, 0, 20)) * pow(HP_B, maxi(stage - 30, 0)) * (ELITE_HP if elite else 1.0)
+	return pow(1.07, mini(stage, 5) - 1) * pow(1.08, clampi(stage - 5, 0, 5)) * pow(HP_A, clampi(stage - 10, 0, 20)) * pow(HP_B, maxi(stage - 30, 0)) * (ELITE_HP if elite else 1.0) * early_bump(stage)
+
+# A WHAT-IF DIAL, OFF IN THE GAME (first-30-minutes review, 2026-11-30): extra bug health on stages
+# 6 to 9 only (half of it at 6, most at 7, all at 8 and 9; stage 10, the boss, and everything after
+# are untouched). 1.0 = no change. REVIEW-first-30-minutes.md has what 1.25 and 1.5 measured; whether
+# the first resistance should come at stage 6-8 is Rudy's call, so the game ships it at 1.0.
+static var EARLY_HP: float = _knob("SIM_EARLY_HP", 1.0)
+
+static func early_bump(stage: int) -> float:
+	if stage < 6 or stage > 9 or EARLY_HP == 1.0:
+		return 1.0
+	return 1.0 + (EARLY_HP - 1.0) * float([0.5, 0.8, 1.0, 1.0][stage - 6])
 
 # the long-game knobs (16 g): bug health per stage 11-30, per stage after 30, and the Elite
 # factor; the balance simulator can override them (SIM_HP_A, SIM_HP_B, SIM_ELITE)

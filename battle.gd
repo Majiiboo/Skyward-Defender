@@ -3156,6 +3156,8 @@ func _draw_objectives_banner() -> void:
 	var t := time_alive
 	if t > 4.6 or stage_cleared or game_over:
 		return
+	if _move_tip > 0.0:   # the very first fight: only the DRAG TO FLY tip (three boxes stood on screen in its first four seconds); the stars are on the pause menu and the win screen
+		return
 	var a: float = smoothstep(0.2, 0.6, t) * (1.0 - smoothstep(4.0, 4.6, t))
 	if a <= 0.01:
 		return

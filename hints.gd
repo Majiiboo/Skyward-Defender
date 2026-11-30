@@ -14,9 +14,9 @@ extends RefCounted
 const HOLD := 9.0
 const HINTS := {
 	# Heroes
-	"ability":   {"title": "Ability upgrades", "text": "Three upgrades for his special move, bought with his own shards. Shards come from Quests > Career."},
+	"ability":   {"title": "Ability upgrades", "text": "Three upgrades for his move, bought with his shards. Shards: Modes > Trials, Quests > Career."},
 	"wingmate":  {"title": "Wingmate", "text": "A second hero you own flies in support: half his passive, and his ability fires by itself."},
-	"weapon":    {"title": "Chip slots", "text": "Lv.10, 20 and 30 each open a slot under the weapon. Tap one to fit a chip; Try shows it at work."},
+	"weapon":    {"title": "Chip slots", "text": "A chip is a power-up for the weapon. Slots open at Lv.10, 20 and 30. Try shows one at work."},
 	"base":      {"title": "Your base", "text": "Up to four buildings; slots open at stages 5, 10 and 18. Each gives a bonus and a perk at Lv.5."},
 	"research":  {"title": "Research Lab", "text": "One project at a time. It keeps running while the game is closed."},
 	"support":   {"title": "Support drone", "text": "With a Hangar on the base, a second drone guards, heals or collects for you."},
