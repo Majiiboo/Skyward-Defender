@@ -242,6 +242,7 @@ static func runner_kind(run: Dictionary, rng: RandomNumberGenerator) -> String:
 # EXPEDITION 1 IS FOR A PLAYER AROUND CAMPAIGN STAGE 6-10 (its toughness starts one stage under what he has reached: he meets it with one card); EXPEDITION 12 NEEDS A LATE-GAME HERO.
 static var DIFF := [5, 8, 11, 15, 23, 26, 33, 36, 39, 46, 51, 55]   # (2026-11-28, REVIEW-expedition-balance.md: the first eight were 6, 9, 13, 17, 21, 26, 31, 36: the first four lower, the 5th and 7th higher; a static var so the test player can put the old table back)
 static var FINAL_UP := 2
+static var FIRST_UP := 0
 static var LATE_HP := 0.04
 static func diff_base(n: int) -> int:
 	return int(DIFF[clampi(n, 1, DIFF.size()) - 1])
@@ -253,11 +254,12 @@ static func diff_stage(run: Dictionary, kind: String = "") -> int:
 	if kind == "":
 		kind = String(run.get("node", "fight"))
 	var d := diff_base(int(run.get("exp", 1))) + stage_i(run)
+	var first := stage_i(run) == 0   # THE FIRST BOARD IS THE GENTLEST (2026-11-30): its final platform and its elites are fought FIRST_UP stages up, not FINAL_UP / ELITE_UP (fewer bugs: he has one to seven cards)
 	if kind == "boss":
-		return clampi(d + FINAL_UP, 1, StageData.MAX_STAGE)
+		return clampi(d + (FIRST_UP if first else FINAL_UP), 1, StageData.MAX_STAGE)
 	d += eff_step(run) / 2 + int(vary(run).stage)
 	if kind == "elite" or kind == "champ":
-		d += ELITE_UP + (CHAMP_UP if kind == "champ" else 0)
+		d += (FIRST_UP if first and kind == "elite" else ELITE_UP) + (CHAMP_UP if kind == "champ" else 0)
 	return clampi(d, 1, StageData.MAX_STAGE)
 
 # the later families are tougher bug for bug (a Bulwark has nearly twice a Drifter's health and bursts
@@ -271,10 +273,13 @@ static func family_ease(run: Dictionary) -> float:
 # and their shots fly faster (goo 135 px a second, a Sentinel laser 230), so they hit the hero more
 # often: FAMILY_HIT takes that out of what an enemy hit does to him (battle _enemy_hit, run mode only)
 static var FAMILY_HIT := [1.0, 0.9, 0.95, 0.9, 0.7, 0.6]
+# AND THE HITS ON THE HERO GROW WITH THE BOARDS (2026-11-30): + HIT_STEP a board after the first. His health cards
+# multiply (Flight Suit +25% each), so from the second board on nothing could hurt him and winners ended at full health.
+static var HIT_STEP := 0.0
 static func hit_ease(run: Dictionary) -> float:
 	var a := float(FAMILY_HIT[family(run)])
 	var s := second_share(run)
-	return lerpf(a, float(FAMILY_HIT[family2(run)]), s) if s > 0.0 else a
+	return (lerpf(a, float(FAMILY_HIT[family2(run)]), s) if s > 0.0 else a) * (1.0 + HIT_STEP * stage_i(run))
 
 # THE WAVES OF A FIGHT (battle run mode): the role waves of the difficulty stage (StageData.role_waves:
 # how many of each role, no family yet), a slice of them (a fight WAVES long, starting where the seed

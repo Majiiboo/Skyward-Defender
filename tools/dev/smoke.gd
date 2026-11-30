@@ -2170,7 +2170,7 @@ func _check_route() -> void:
 	Runs.go(lost, 1)
 	Runs.fight_done(lost, false, 0.0, 0.0, 0.0, {})
 	_expect(not Runs.prize_due(plain) and not Runs.prize_due(lost) and int(plain.get("refreshes", 0)) == 0, "a plain fight pays no prize; a lost elite pays none")
-	_expect(Runs.stage_for(pr, "elite") == Runs.stage_for(pr, "fight") + Runs.ELITE_UP, "an elite is fought further up than a plain fight")
+	_expect(Runs.stage_for(pr, "elite") == Runs.stage_for(pr, "fight") + (Runs.FIRST_UP if Runs.stage_i(pr) == 0 else Runs.ELITE_UP), "an elite is fought further up than a plain fight")
 	var bossy := Runs.new_run(1, 1)
 	bossy["fams"] = [0, 0, 0]
 	bossy["node"] = "boss"
@@ -2458,7 +2458,7 @@ func _check_lives() -> void:
 		offs[int(v.stage)] = true
 		slices[int(v.wave)] = true
 		var stg := Runs.stage_for(vr, "fight")
-		if absi(stg - (Runs.diff_base(2) + 1)) > 1 or Runs.stage_for(vr, "boss") != Runs.diff_base(2) + Runs.FINAL_UP:
+		if absi(stg - (Runs.diff_base(2) + 1)) > 1 or Runs.stage_for(vr, "boss") != Runs.diff_base(2) + Runs.FIRST_UP:
 			_expect(false, "seed %d: a stop of expedition 2 fights at difficulty %d" % [sd, stg])
 		var cut := Runs.fight_waves(vr, "fight")
 		if cut.size() != 4 or str(cut) != str(Runs.fight_waves(vr, "fight")):
@@ -2640,7 +2640,7 @@ func _check_route_cards() -> void:
 	var cr := Runs.new_run(1, 4242)
 	cr["node"] = "champ"
 	cr["fams"] = [0, 0, 0]
-	_expect(Runs.is_fight("champ") and is_equal_approx(Runs.step_hp(cr), Runs.RUN_HP * Runs.ELITE_HP * Runs.CHAMP_HP * Runs.FIRST_HP) and Runs.diff_stage(cr, "champ") == Runs.diff_stage(cr, "elite") + Runs.CHAMP_UP, "a champion is much harder than an elite")
+	_expect(Runs.is_fight("champ") and is_equal_approx(Runs.step_hp(cr), Runs.RUN_HP * Runs.ELITE_HP * Runs.CHAMP_HP * Runs.FIRST_HP) and Runs.diff_stage(cr, "champ") == Runs.diff_stage(cr, "elite") + Runs.CHAMP_UP + Runs.ELITE_UP - Runs.FIRST_UP, "a champion is much harder than an elite")
 	Runs.fight_done(cr, true, 1.0, 1.0, 1.0, {})
 	var co := Runs.prize_offers(s, cr)
 	_expect(String(cr.prize_k) == "champ" and co.size() == 3 and RouteCards.tier_of(String(co[0])) == "legendary" and RouteCards.tier_of(String(co[2])) == "legendary" and Runs.prize_picks(s, cr) == 1, "and pays a LEGENDARY pick")
