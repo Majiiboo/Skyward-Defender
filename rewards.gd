@@ -29,7 +29,7 @@ const KIND_RARITY := {"coins": "common", "pilot_xp": "common", "crystals": "rare
 	"alloy": "common", "cell": "uncommon", "core": "rare",
 	"barrel": "uncommon", "rotor": "uncommon", "lens": "rare", "gyro": "rare", "coil": "epic", "flightcore": "epic",
 	"key_u": "uncommon", "key_e": "epic", "key_l": "legendary"}
-const SKIP := ["items", "pity", "why", "text", "name", "materials", "shards", "gear", "id", "title"]
+const SKIP := ["items", "pity", "lucky", "why", "text", "name", "materials", "shards", "gear", "id", "title"]
 
 # The free and paid PACKS wear the pod of their worth (2026-11-30: the painted crates read as boxes
 # next to the pods). One place to change when the artist paints pack pictures in the pod family.
@@ -122,7 +122,7 @@ static func merged(list: Array) -> Array:
 	var at := {}
 	for it in list:
 		var k := String(it.get("k", ""))
-		var key := "%s/%s/%s" % [k, String(it.get("rarity", "common")), String(it.get("hero", ""))]
+		var key := "%s/%s/%s%s" % [k, String(it.get("rarity", "common")), String(it.get("hero", "")), "/bonus" if bool(it.get("bonus", false)) else ""]   # (a pod's bonus find keeps its own card)
 		if k != "gear" and at.has(key):
 			out[at[key]]["n"] = int(out[at[key]].n) + int(it.get("n", 0))
 			continue
@@ -611,6 +611,7 @@ class Rays extends Control:
 	var count := 12
 	var reach := 200.0
 	var burst := false
+	var gain := 1.0   # how bright (a card shown off by the pod opening turns it up)
 	var t := 0.0
 
 	func _process(delta: float) -> void:
@@ -624,7 +625,7 @@ class Rays extends Control:
 		var k: float = clampf(t / 0.6, 0.0, 1.0) if burst else 0.0
 		var r0: float = reach * (0.3 + 0.5 * k) if burst else 24.0
 		var r1: float = reach * (0.7 + 0.6 * k) if burst else reach * (0.92 + 0.08 * sin(t * 2.0))
-		var a: float = (1.0 - k) * 0.6 if burst else 0.2
+		var a: float = ((1.0 - k) * 0.6 if burst else 0.2) * gain
 		for i in count:
 			var ang: float = TAU * float(i) / float(count) + (0.0 if burst else t * 0.35)
 			var half: float = (0.05 if burst else 0.11) * (1.0 if i % 2 == 0 else 0.6)
@@ -632,4 +633,4 @@ class Rays extends Control:
 			draw_polygon(PackedVector2Array([p0, Vector2.from_angle(ang - half) * r1, Vector2.from_angle(ang + half) * r1]),
 				PackedColorArray([Color(col, a), Color(col, 0.0), Color(col, 0.0)]))
 		if not burst:
-			draw_circle(Vector2.ZERO, reach * 0.34, Color(col, 0.07))
+			draw_circle(Vector2.ZERO, reach * 0.34, Color(col, 0.07 * gain))

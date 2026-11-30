@@ -1291,6 +1291,7 @@ func _simulate(pf: Dictionary) -> void:
 	print("   FIGHTS AN UPGRADE (anything bought with coins), by the stage he stood on: %s" % "; ".join(bl2))
 	print("   coins spent on: %s" % _short(_spent))
 	print("   crystals came from: %s   (none were spent)" % _short(_got_crystals))
+	print("   PODS OPENED in %d days (every Keycard used): Uncommon %d (%.1f a day), Epic %d (%.1f a week)" % [day_n, STORE.opens_of(sv, "u"), float(STORE.opens_of(sv, "u")) / day_n, STORE.opens_of(sv, "e"), float(STORE.opens_of(sv, "e")) * 7.0 / day_n])
 	print("   materials in hand: %s" % _short(Parts.read(sv)))
 	print("   shards in hand: %s" % _short(h2.shards))
 	for nline in notes:
