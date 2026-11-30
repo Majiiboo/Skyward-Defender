@@ -143,8 +143,15 @@ static func resolve(save: Dictionary, reward: Dictionary, rng: RandomNumberGener
 static func odds_text(c: Dictionary) -> String:
 	var bits: Array = []
 	for r in c.rolls:
-		bits.append("%d%% %s" % [int(r[0]), roll_text(r[1])])
+		bits.append(("%d%% %s" % [int(r[0]), roll_text(r[1])]))
 	return "  ·  ".join(bits)
+
+# the same line for a wrapping label: no line break inside one item, and never a line that starts with the dot
+static func odds_wrap(c: Dictionary) -> String:
+	var bits: Array = []
+	for b in odds_text(c).split("  ·  "):
+		bits.append(String(b).replace(" ", " "))
+	return "  ·  ".join(bits)
 
 static func roll_text(reward: Dictionary) -> String:
 	var bits: Array = []
@@ -270,7 +277,7 @@ func _build() -> void:
 	var root := MarginContainer.new()
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	for m in ["margin_left", "margin_right"]:
-		root.add_theme_constant_override(m, 12)
+		root.add_theme_constant_override(m, UIKit.SIDE)
 	root.add_theme_constant_override("margin_top", 10 + int(SafeAreaMargin.top_inset(get_viewport())))   # the page's picture runs up behind the camera cutout; its buttons start below it
 	root.add_theme_constant_override("margin_bottom", 16)
 	add_child(root)
@@ -905,7 +912,7 @@ func _chest_sheet(tier: String) -> void:
 		var pt := UIKit.iconed(UIKit.ic("ic_pity"), "%s in %d open%s" % [String(c.pity_text).capitalize(), left, "" if left == 1 else "s"], 13, UIKit.SOFT, 18.0)
 		pt.alignment = BoxContainer.ALIGNMENT_CENTER
 		v.add_child(pt)
-	var odds := UIKit.label(odds_text(c), 11, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
+	var odds := UIKit.label(odds_wrap(c), 11, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
 	odds.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(odds)
 	if c.free:
@@ -1557,17 +1564,10 @@ func _fill_exchange_clean() -> void:
 
 # ------------------------------------------------------------------ code (pop-up)
 func _code_popup() -> void:
-	var layer := ColorRect.new()
-	layer.color = Color(0, 0.01, 0.04, 0.75)
-	layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	add_child(layer)
-	var p := UIKit.popup_panel()
-	var w := minf(size.x - 40.0, 380.0)
-	p.custom_minimum_size = Vector2(w, 0)
-	p.position = Vector2((size.x - w) * 0.5, size.y * 0.3)
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 10)
-	v.add_child(UIKit.popup_title("ENTER CODE"))
+	# the standard sheet (UIKit.sheet, 2026-11-30)
+	var sh := UIKit.sheet(self, {"title": "Enter a code", "sub": "A gift code pays once.", "pic": UIKit.ic("ic_gift"), "pic_px": 64, "pic_col": UIKit.GOLD, "close": ""})
+	var layer: Control = sh.layer
+	var v: VBoxContainer = sh.foot
 	var input := LineEdit.new()
 	input.placeholder_text = "CODE"
 	input.custom_minimum_size = Vector2(0, 44)
@@ -1589,8 +1589,6 @@ func _code_popup() -> void:
 	go.custom_minimum_size = Vector2(0, 42)
 	row.add_child(go)
 	v.add_child(row)
-	p.add_child(v)
-	layer.add_child(p)
 	var redeem := func():
 		var code := input.text.strip_edges().to_upper()
 		d = Progress.read()
@@ -1674,15 +1672,9 @@ func _chest_fx(reward: Dictionary, tier: String = "", count: int = 1) -> void:
 	tw.tween_callback(dim.queue_free)
 
 func _toast(text: String) -> void:
-	var l := UIKit.label(text, 16, UIKit.GOLD, HORIZONTAL_ALIGNMENT_CENTER)
-	l.position = Vector2(size.x * 0.5 - 150.0, size.y * 0.5)
-	l.size = Vector2(300, 30)
-	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(l)
-	var tw := l.create_tween().set_parallel(true)
-	tw.tween_property(l, "position:y", l.position.y - 60.0, 0.9).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	tw.tween_property(l, "modulate:a", 0.0, 0.9).set_delay(0.4)
-	tw.chain().tween_callback(l.queue_free)
+	# the one toast (UIKit.toast, 2026-11-30): gold for something gained, plain for a "not yet"
+	var gain := text.begins_with("+ ") or text.begins_with("Bought") or text.begins_with("Traded")
+	UIKit.toast(self, text, null, UIKit.GOLD if gain else UIKit.TEXT)
 
 func _on_back_pressed() -> void:
 	UIKit.go(self, "res://hub.tscn")
@@ -1769,7 +1761,8 @@ func _fill_main() -> void:
 		var real: String = resolved.keys()[0]
 		var price: int = int(deal.n) * int(Parts.kind(real).crystals)
 		# a small picture: these icons are 96 px, blown up they went soft (the "blurry key")
-		var sb := _item_square(_reward_icon(real), String(Parts.kind(real).name), "x%d" % int(deal.n),
+		# (under the Keycards sub-tab the tile says "Uncommon" / "Epic": the long name shrank to a different size on each tile)
+		var sb := _item_square(_reward_icon(real), String(Parts.kind(real).name).trim_suffix(" Keycard"), "x%d" % int(deal.n),
 			_price_pill(price, crystals >= price or DevTools.on), _small("Have %d" % int(have.get(real, 0))), 176.0, 60.0, m * 0.3)
 		sb.pressed.connect(func(): _buy_kind(deal))
 		sg.add_child(sb)
@@ -1899,7 +1892,7 @@ func _fill_offers2() -> void:
 					dg.add_child(dsq)
 					di += 1
 			else:
-				_page.add_child(_small("Three daily deals open after stage %d." % Deals.DEALS_FROM))
+				_page.add_child(UIKit.locked_chip_row("Stage %d" % Deals.DEALS_FROM, "Three deals a day"))
 		1:
 			var g := _wide_grid()
 			g.add_child(_pack_square(PACKS_FREE[1], 0))
@@ -1920,9 +1913,10 @@ func _fill_offers2() -> void:
 				Progress.write(d)
 			var list := StageOffers.stages(d)
 			if list.is_empty():
-				var e := _small("Clear stage %d to open your first stage offer.\nEvery fifth stage opens one, and it waits here until you buy it." % StageOffers.EVERY)
-				e.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-				_page.add_child(e)
+				# the locked state (one family): the thing as a dark shape, a padlock and the one condition
+				_page.add_child(UIKit.empty_state("A bundle lands here every fifth stage.", UIKit.ic("chest2_e_closed", "ic_pack")))
+				_page.get_child(_page.get_child_count() - 1).get_child(1).modulate = UIKit.LOCKED_TINT
+				_page.add_child(UIKit.locked_chip_row("Stage %d" % StageOffers.EVERY))
 			for s in list:
 				_page.add_child(_stage_offer_card(int(s)))
 
@@ -1971,11 +1965,11 @@ func _stage_offer_card(stage: int) -> Button:
 	h.offset_right = -14.0
 	h.offset_top = 10.0
 	h.offset_bottom = -10.0
-	h.add_theme_constant_override("separation", 12)
+	h.add_theme_constant_override("separation", 10)
 	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	b.add_child(h)
-	var pic := _floating(UIKit.ic("chest2_e_closed", "ic_pack"), 92.0, 0.0)
-	pic.custom_minimum_size = Vector2(96, 92)
+	var pic := _floating(UIKit.ic("chest2_e_closed", "ic_pack"), 80.0, 0.0)
+	pic.custom_minimum_size = Vector2(80, 84)
 	if gone:
 		pic.modulate = Color(0.5, 0.55, 0.68, 0.8)
 	h.add_child(pic)
@@ -1990,13 +1984,14 @@ func _stage_offer_card(stage: int) -> Button:
 	shown.erase("shards_duty")
 	var rr := _reward_row(shown)
 	rr.alignment = BoxContainer.ALIGNMENT_BEGIN
+	rr.add_theme_constant_override("separation", 7)   # five rewards beside the price: at 10 px apart the row pushed the price pill over the card edge
 	if shards > 0:
 		rr.add_child(UIKit.iconed(UIKit.ic("mat_shard", "ic_shard"), str(shards), 12, UIKit.TEXT, 18.0))
 	v.add_child(rr)
 	v.add_child(UIKit.label("Worth %s crystals" % UIKit.num(int(o.was)), 11, UIKit.SOFT))
 	h.add_child(v)
 	var price := _state_pill("Bought", "plain", null, UIKit.SOFT) if gone else _price_pill(int(o.cost), int(d.get("crystals", 0)) >= int(o.cost) or DevTools.on)
-	price.custom_minimum_size = Vector2(88, 42)
+	price.custom_minimum_size = Vector2(82, 42)
 	price.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	h.add_child(price)
 	if gone:

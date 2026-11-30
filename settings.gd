@@ -49,7 +49,7 @@ func _build() -> void:
 	var root := MarginContainer.new()
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	for m in ["margin_left", "margin_right"]:
-		root.add_theme_constant_override(m, SIDE)
+		root.add_theme_constant_override(m, UIKit.SIDE)
 	root.add_theme_constant_override("margin_top", 10)
 	root.add_theme_constant_override("margin_bottom", 0)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
