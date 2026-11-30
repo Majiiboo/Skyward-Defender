@@ -2934,6 +2934,7 @@ func _weapons_screen(old: Control = null) -> void:
 	layer.color = Color(0.027, 0.047, 0.094, 0.985)
 	layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(layer)
+	UIKit.surface(layer, Color(Heroes.element_color(_hero_el()), 0.6), "page", Vector2(0.5, 0.0))   # the page body is lit in his element (rule 7)
 	Hints.show(self, ["weapon"])
 	var eq: String = gear.equipped["Weapon"]
 	var hid := _hero_id()
@@ -3742,6 +3743,7 @@ func _rarity_fx(who: String, tex: Texture2D, from_star: int, star: int, perk_tex
 		layer.add_theme_stylebox_override(st, ls)
 	layer.disabled = true   # no skipping the first beat
 	add_child(layer)
+	UIKit.surface(layer, col, "moment", Vector2(0.5, 0.4))   # lit in the new rank colour, not a flat black (rule 7)
 	layer.modulate.a = 0.0
 	layer.create_tween().tween_property(layer, "modulate:a", 1.0, 0.18)
 	var mid := Vector2(size.x * 0.5, size.y * 0.4)

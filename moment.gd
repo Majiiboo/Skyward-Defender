@@ -14,10 +14,7 @@ static func show(host: Control, o: Dictionary) -> Control:
 	layer.set_anchors_preset(Control.PRESET_FULL_RECT)
 	layer.mouse_filter = Control.MOUSE_FILTER_STOP   # nothing behind it can be tapped
 	host.add_child(layer)
-	var dim := ColorRect.new()
-	dim.color = Color(0.01, 0.02, 0.05, 0.95)
-	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
-	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var dim := UIKit.moment_bg(col, Vector2(0.5, 0.34))   # lit in the colour of what opened, not a flat black (rule 7)
 	layer.add_child(dim)
 	layer.modulate.a = 0.0
 	layer.create_tween().tween_property(layer, "modulate:a", 1.0, 0.2)
