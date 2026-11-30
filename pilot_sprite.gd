@@ -112,10 +112,10 @@ const THRUSTERS := {
 static var style := "flame"
 
 static func load_style() -> void:
-	if FileAccess.file_exists("user://skybound_save.json"):
+	if SaveIO.exists():
 		var f := FileAccess.open("user://skybound_save.json", FileAccess.READ)
 		if f:
-			var d = JSON.parse_string(f.get_as_text())
+			var d = SaveIO.read()
 			if typeof(d) == TYPE_DICTIONARY and THRUSTERS.has(d.get("thruster", "")):
 				style = d["thruster"]
 

@@ -65,19 +65,17 @@ const TIER_COLORS := [Color(0.85, 0.55, 0.3), Color(0.8, 0.85, 0.92), Color(1.0,
 # ------------------------------------------------------------------ save
 
 static func read() -> Dictionary:
-	if FileAccess.file_exists(SAVE):
+	if SaveIO.exists():
 		var f := FileAccess.open(SAVE, FileAccess.READ)
 		if f:
-			var d = JSON.parse_string(f.get_as_text())
+			var d = SaveIO.read()
 			if typeof(d) == TYPE_DICTIONARY:
 				DevTools.on = bool(d.get("dev_mode", false))   # the dev switch rides on the save
 				return d
 	return {}
 
 static func write(d: Dictionary) -> void:
-	var f := FileAccess.open(SAVE, FileAccess.WRITE)
-	if f:
-		f.store_string(JSON.stringify(d))
+	SaveIO.write(d)   # the safe write (save_io.gd)
 
 # ------------------------------------------------------------------ rewards
 

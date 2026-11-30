@@ -102,5 +102,5 @@ static func show(host: Control, o: Dictionary) -> Control:
 		tw.tween_interval(0.25 + 0.12 * i)
 		tw.tween_property(it, "modulate:a", 1.0, 0.25)
 		i += 1
-	Sfx.play("level", 1.2)
+	Sfx.play("unlock")
 	return layer
