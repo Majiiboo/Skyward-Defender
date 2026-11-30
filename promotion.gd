@@ -479,6 +479,11 @@ static func daily_waves(stage: int, d: int = -1) -> Array:
 		out = pairs
 	return out
 
+# until the next mission: "5h 12m" / "42m"
+static func daily_left_text() -> String:
+	var s := 86400 - int(Time.get_unix_time_from_system()) % 86400
+	return ("%dh %02dm" % [s / 3600, (s % 3600) / 60]) if s >= 3600 else "%dm" % maxi(s / 60, 1)
+
 static func daily_done(save: Dictionary) -> bool:
 	return int(save.get("daily_day", -1)) == day()
 

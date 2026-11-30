@@ -3063,7 +3063,9 @@ func _build_ui() -> void:
 # The 3 star objectives of every stage. state: "todo" (not decided yet), "ok" (on track),
 # "done", "fail". Shown at the start, in the pause menu and on the Stage Cleared screen.
 func _objectives(won: bool = false) -> Array:
-	var hull_ok := hull >= hull_max * 0.5
+	var hull_ok := hull >= hull_max * 0.5 * (clampf(Promotion.fx(_mods, "hull_start"), 0.05, 1.0) if daily else 1.0)   # (Today s Mission: half of the hull he STARTED with)
+	if daily:   # the mission s three steps stand in for the stars
+		return [{"text": String(Promotion.DAILY_STEPS[0]), "state": "done" if won else "todo"}, {"text": String(Promotion.DAILY_STEPS[1]), "state": ("done" if won else "ok") if hull_ok else "fail"}, {"text": String(Promotion.DAILY_STEPS[2]), "state": ("done" if won else "ok") if hull_ok and _hp_lost <= 0.0 else "fail"}]
 	return [
 		{"text": "Clear the stage", "state": "done" if won else "todo"},
 		{"text": "Keep the base hull above half", "state": ("done" if won else "ok") if hull_ok else "fail"},
@@ -3145,14 +3147,14 @@ func _star_pts(c: Vector2, r: float) -> PackedVector2Array:
 # At the start of a stage: a glass card with its three star objectives, for 4 s.
 func _draw_objectives_banner() -> void:
 	var t := time_alive
-	if t > 4.6 or stage_cleared or game_over:
+	if t > 4.6 or stage_cleared or game_over or horde or boss_rush:   # (an endless mode has no stars to earn)
 		return
 	var a: float = smoothstep(0.2, 0.6, t) * (1.0 - smoothstep(4.0, 4.6, t))
 	if a <= 0.01:
 		return
 	var r := Rect2(FIELD_W * 0.5 - 160, FIELD_H * 0.3, 320, 104)
 	Glass.panel(_hc, Glass.box(r, 14.0), a, Color(0, 0, 0, 0), Color(0.03, 0.05, 0.12, 0.8))
-	_hc.draw_string(title_font, r.position + Vector2(0, 24), "STAGE %d  ·  EARN 3 STARS" % stage, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 12, Color(Glass.GOLD, a))
+	_hc.draw_string(title_font, r.position + Vector2(0, 24), ("TODAY'S MISSION  ·  3 STEPS" if daily else "STAGE %d  ·  EARN 3 STARS" % stage), HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 12, Color(Glass.GOLD, a))
 	var objs := _objectives()
 	for i in objs.size():
 		var y: float = r.position.y + 46.0 + i * 20.0
@@ -4279,7 +4281,7 @@ func _show_end(won: bool) -> void:
 		title = ("EXPEDITION WON" if bool(_run.get("won", false)) else ("STAGE CLEARED" if _run_node0 == "boss" else "STOP CLEARED")) if won else ("EXPEDITION OVER" if Runs.over(_run) else "LIFE LOST")   # (a lost fight costs a life; the run ends with the last one)
 	if promo >= 0:   # a promotion trial (Promotion)
 		title = "PROMOTED!" if _promoted else ("TRIAL CLEARED" if won else "TRIAL FAILED")
-	var t := UIKit.label(title, 24, UIKit.GOLD if won else Color(1.0, 0.4, 0.45), HORIZONTAL_ALIGNMENT_CENTER)
+	var t := UIKit.label(title, 24, UIKit.GOLD if won or (horde and _horde_new_best) or (boss_rush and bool(_rush.get("new_best", false))) else Color(1.0, 0.4, 0.45), HORIZONTAL_ALIGNMENT_CENTER)   # (a new best in an endless mode is good news, not red)
 	t.add_theme_font_override("font", title_font)
 	v.add_child(t)
 	if _season_xp > 0:
@@ -4293,7 +4295,8 @@ func _show_end(won: bool) -> void:
 		var dgot := int(_daily_res.get("steps", 0))
 		v.add_child(UIKit.label("%s  ·  %s" % [String(Promotion.daily_scenario().name).to_upper(), ("step %d of 3" % dgot) if won else "no step today yet" if Promotion.daily_steps_taken(_read_save()) == 0 else "your steps are kept"], 13, UIKit.GOLD if won else UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
 		if not _daily_reward.is_empty():
-			v.add_child(UIKit.label("TODAY'S REWARD:  " + Progress.reward_text(_daily_reward), 12, UIKit.GOLD, HORIZONTAL_ALIGNMENT_CENTER))
+			var drp := Progress.reward_text(_daily_reward).split(" + ")   # up to three rewards: a second line keeps the card on the screen
+			v.add_child(UIKit.label("TODAY'S REWARD:  " + " + ".join(drp.slice(0, 2)) + ("\n+ " + " + ".join(drp.slice(2)) if drp.size() > 2 else ""), 12, UIKit.GOLD, HORIZONTAL_ALIGNMENT_CENTER))
 		elif won:
 			v.add_child(UIKit.label("Those steps are already yours today", 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
 		if won and dgot < 3:
@@ -4331,7 +4334,7 @@ func _show_end(won: bool) -> void:
 	elif promo >= 0 and not won:
 		v.add_child(UIKit.label("Bugs are x%.2f tougher here. Upgrade, then try again." % Promotion.hp_mult(promo), 11, UIKit.MUTED, HORIZONTAL_ALIGNMENT_CENTER))
 	# three stars, popping in one after another (none in a trial)
-	var got: int = _stars_got if won and not elite and not _is_trial() else 0
+	var got: int = _stars_got if won and not elite and not _is_trial() else (int(_daily_res.get("steps", 0)) if daily else 0)   # (Today s Mission: its steps)
 	var srow := HBoxContainer.new()
 	srow.alignment = BoxContainer.ALIGNMENT_CENTER
 	srow.add_theme_constant_override("separation", 14)
@@ -4355,7 +4358,7 @@ func _show_end(won: bool) -> void:
 		tw.tween_property(s, "scale", Vector2(1.25, 1.25) if on else Vector2.ONE, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		tw.tween_property(s, "scale", Vector2.ONE, 0.12)
 		srow.add_child(s)
-	if not elite:
+	if not elite and not horde and not boss_rush:   # (an endless mode has no stage to clear and no stars)
 		v.add_child(srow)
 		# why each star was earned or missed
 		for o in _objectives(won):
@@ -4421,7 +4424,8 @@ func _show_end(won: bool) -> void:
 	if _level_after > _level_before:
 		v.add_child(UIKit.label("PILOT LEVEL %d!" % _level_after, 15, Color(0.85, 0.75, 1.0), HORIZONTAL_ALIGNMENT_CENTER))
 	if not won:
-		v.add_child(UIKit.label("Reached wave %d of %d" % [mini(wave_index + 1, waves.size()), waves.size()], 12, UIKit.MUTED, HORIZONTAL_ALIGNMENT_CENTER))
+		if not horde and not boss_rush:   # (endless: the wave reached is already the headline)
+			v.add_child(UIKit.label("Reached wave %d of %d" % [mini(wave_index + 1, waves.size()), waves.size()], 12, UIKit.MUTED, HORIZONTAL_ALIGNMENT_CENTER))
 	var sp := Control.new(); sp.custom_minimum_size = Vector2(0, 4)
 	v.add_child(sp)
 	if won and stage < StageData.MAX_STAGE and not _is_trial():

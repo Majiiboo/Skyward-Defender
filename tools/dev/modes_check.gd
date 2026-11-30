@@ -146,7 +146,8 @@ func _build() -> void:
 	for st in [10, 30]:
 		_add("elite_%02d" % st, "elite", {"stage": st})
 	_add("elite_cap", "elite_cap", {"stage": 10})
-	_add("daily", "daily", {"su": 26})
+	for sc in Promotion.SCENARIOS:   # Today s Mission: every scenario once (each brings its own twists; some reshape the waves)
+		_add("daily_" + String(sc.id), "daily", {"su": 26, "scenario": String(sc.id)})
 	_add("bossrush", "bossrush", {"su": 31})
 	_add("horde", "horde", {"su": 16})
 	for th in Events.THEMES:
@@ -266,6 +267,7 @@ func _begin() -> void:
 			d["elite_unlocked"] = int(c.stage)
 		"daily":
 			d = _kit(int(c.su), "rook", "", 6)
+			d["daily_test"] = String(c.scenario)
 			d["selected_mode"] = "daily"
 		"bossrush":
 			d = _kit(int(c.su), "rook", "", 10)

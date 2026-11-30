@@ -102,6 +102,11 @@ static func reached(save: Dictionary) -> int:
 			n += 1
 	return n
 
+# the next reward still to be taken on the track ({} = every one is taken): {"points", "reward"}
+static func next_step(save: Dictionary) -> Dictionary:
+	var c := int(state(save).claimed)
+	return TRACK[c] if c < TRACK.size() else {}
+
 static func claimable(save: Dictionary) -> bool:
 	return int(state(save).claimed) < reached(save)
 
