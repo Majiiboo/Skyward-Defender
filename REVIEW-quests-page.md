@@ -46,9 +46,23 @@ do not have, where to find it and a button there.
   and crystals fly to the wallet and the wallet counts up, the red dots and the summary catch up.
 - **Claim all** pays the ready cards one after the other, quickly, each in its place.
 - Bars fill from where you last saw them (in this session) to where they are now.
-- Ready cards breathe softly and their reward chips bob; earned tiles get one sweep of light on arrival.
+- Ready cards breathe softly; nothing else moves by itself.
 - All of it is skipped in Battery saver. Nothing runs per frame when nothing is ready (the only timer is
   the reset clock, every 20 seconds).
+
+**Held to the design bar (DESIGN-BAR.md), second pass: things taken away**
+- ONE gold button a view: when two or more are ready, "Claim all" is the gold one and the cards' own
+  Claim buttons are gold outlines.
+- About six cards at most: Milestones shows the ready ones and the closest few; the far ones wait in one
+  slim line "Later · n", the taken ones in "Done · n".
+- Words cut: no helper sentence on Milestones, three words on Heroes and Repeat, no Bronze / Silver / Gold
+  count row, no "n / m" under every trophy (the sheet has it), no icons beside Wins / Bugs / Ability, no
+  floating "+ 400 coins" text (the coins fly and the wallet counts; only XP and shards are said in words).
+- Colour only where it means something: gold = take it now, cyan = info, green = done. The purple on the
+  bonus tile, the level badge and the XP chip is gone.
+- Motion: the bobbing chips and the sweep of light on tiles are out.
+- 16 px side margins. Locked parts of Career are shown as one slim padlock line each with the stage that
+  opens them ("Hero contracts · Stage 6", "Repeat quests · Stage 3").
 
 ## Small fixes on the way (display only)
 - The Career red dot now also lights for a ready Repeat quest (its own tab is hidden, so that dot was

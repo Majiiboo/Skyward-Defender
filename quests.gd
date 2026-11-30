@@ -986,14 +986,6 @@ func _career_repeat() -> void:
 # --- hero contracts: ONE card a hero (his face, his three tallies as small bars)
 const KIND_NAME := {"wins": "Wins", "kills": "Bugs", "ability": "Ability"}
 
-func _kind_pic(kind: String, hid: String) -> Texture2D:
-	match kind:
-		"wins":
-			return UIKit.ic("ic_trial", "ic_rank")
-		"kills":
-			return load("res://enemies/scout.png")
-	return UIKit.element_icon(Heroes.element_of(hid))
-
 func _hero_card(hid: String) -> Control:
 	var hh := Heroes.read(d)
 	var el := Heroes.element_of(hid)
@@ -1044,7 +1036,7 @@ func _hero_card(hid: String) -> Control:
 		kl.custom_minimum_size = Vector2(46, 0)
 		line.add_child(kl)
 		var fin: bool = bool(c.finished)
-		var colr: Color = GREEN if fin else (UIKit.GOLD if c.done else ecol)
+		var colr: Color = GREEN if fin else (UIKit.GOLD if c.done else UIKit.CYAN)
 		line.add_child(_bar("h:%s:%s:%d" % [hid, kind, int(c.goal)], float(c.progress) / maxf(float(c.goal), 1.0), colr, 8.0))
 		var cnt := UIKit.title("Done" if fin else "%s/%s" % [nice(minf(float(c.progress), float(c.goal))), nice(float(c.goal))], 11, UIKit.TEXT if not fin else GREEN, HORIZONTAL_ALIGNMENT_RIGHT)
 		cnt.custom_minimum_size = Vector2(74, 0)
@@ -1110,7 +1102,7 @@ func _hero_slim(hid: String) -> Control:
 	bars.add_theme_constant_override("separation", 6)
 	bars.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	for c in Contracts.list(d, hid):
-		bars.add_child(_bar("h:%s:%s:%d" % [hid, String(c.kind), int(c.goal)], float(c.progress) / maxf(float(c.goal), 1.0), GREEN if c.finished else ecol, 6.0))
+		bars.add_child(_bar("h:%s:%s:%d" % [hid, String(c.kind), int(c.goal)], float(c.progress) / maxf(float(c.goal), 1.0), GREEN if c.finished else UIKit.CYAN, 6.0))
 	v.add_child(bars)
 	h.add_child(v)
 	var more := UIKit.label("Open", 12, UIKit.SOFT)
