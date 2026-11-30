@@ -1900,13 +1900,13 @@ func _chest_popup() -> void:
 	actions.append(["All pods and odds", func():
 		get_tree().root.set_meta("store_tab", 0)
 		UIKit.go(self, "res://store.tscn")])
-	_side_popup("CHEST", "\n".join(lines) + "\nYou have %d crystals." % int(sv.get("crystals", 0)), actions)
+	_side_popup("SUPPLY PODS", "\n".join(lines) + "\nYou have %d crystals." % int(sv.get("crystals", 0)), actions)
 
 func _open_home_chest(tier: String, how: String) -> void:
 	var sv := Progress.read()
 	var reward: Dictionary = STORE.chest_open_in(sv, tier, how)
 	if reward.has("why"):
-		_side_popup("CHEST", String(reward.why))
+		_side_popup("SUPPLY PODS", String(reward.why))
 		return
 	Progress.write(sv)
 	_load_save()

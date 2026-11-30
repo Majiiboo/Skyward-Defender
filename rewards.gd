@@ -31,6 +31,12 @@ const KIND_RARITY := {"coins": "common", "pilot_xp": "common", "crystals": "rare
 	"key_u": "uncommon", "key_e": "epic", "key_l": "legendary"}
 const SKIP := ["items", "pity", "why", "text", "name", "materials", "shards", "gear", "id", "title"]
 
+# The free and paid PACKS wear the pod of their worth (2026-11-30: the painted crates read as boxes
+# next to the pods). One place to change when the artist paints pack pictures in the pod family.
+const PACK_PIC := {"daily": "chest2_u_closed", "weekly": "chest2_e_closed", "monthly": "chest2_l_closed", "starter": "chest2_e_closed", "stage": "chest2_e_closed"}
+static func pack_pic(id: String) -> String:
+	return String(PACK_PIC.get(id, "pack_" + id))
+
 static func rarity_col(r: String) -> Color:
 	if r == "mythic":
 		return Gates.RED_COL

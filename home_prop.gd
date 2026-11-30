@@ -25,9 +25,15 @@ const ROTORS := [Vector2(0.13, 0.17), Vector2(0.87, 0.17), Vector2(0.15, 0.80), 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	load_drone()
-	for n in ["drone_body", "drone_prop", "drone_thrust", "chest3d_body", "chest3d_lid", "chest3d_burst"]:
+	for n in ["drone_body", "drone_prop", "drone_thrust"]:
 		_tex[n] = load("res://icons/%s.png" % n)
 	var pt := tier if tier != "" else "u"
+	if kind == "chest" and not has_pod(pt):
+		# the old treasure chest: only ever a stand-in for a pod that is not cut, and only if its
+		# pictures still ship (2026-11-30: with the three pods in, icons/chest3d_* can leave the build)
+		for n in ["chest3d_body", "chest3d_lid", "chest3d_burst"]:
+			if ResourceLoader.exists("res://icons/%s.png" % n):
+				_tex[n] = load("res://icons/%s.png" % n)
 	if has_pod(pt):
 		for p in ["base", "left", "right", "burst"]:
 			_tex["pod_" + p] = load("res://icons/pod_%s_%s.png" % [pt, p])
@@ -132,7 +138,7 @@ static func draw_drone(ci: CanvasItem, centre: Vector2, w: float, t: float, turn
 
 # light from inside the chest while the lid is up (Luna's burst, added as light)
 func _draw_light() -> void:
-	if kind != "chest" or _open <= 0.01:
+	if kind != "chest" or _open <= 0.01 or not (_pod or _tex.has("chest3d_burst")):
 		return
 	if _pod:
 		var pr := _pod_rect()
@@ -215,6 +221,8 @@ func _draw_pod() -> void:
 func _draw_chest() -> void:
 	if _pod:
 		_draw_pod()
+		return
+	if not (_tex.has("chest3d_body") and _tex.has("chest3d_lid")):
 		return
 	var body: Texture2D = _tex.chest3d_body
 	var lid: Texture2D = _tex.chest3d_lid

@@ -1033,7 +1033,7 @@ func _fill_offers() -> void:
 	var gh := HBoxContainer.new()
 	gh.add_theme_constant_override("separation", 10)
 	var chest := TextureRect.new()
-	chest.texture = load("res://icons/chest3d_closed.png")
+	chest.texture = UIKit.ic("chest_closed", "ic_chest_u")   # the pod (was the old 3D chest)
 	chest.custom_minimum_size = Vector2(44, 40)
 	chest.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	chest.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -1098,7 +1098,7 @@ func _fill_offers() -> void:
 		var h := HBoxContainer.new()
 		h.add_theme_constant_override("separation", 10)
 		var ic := TextureRect.new()
-		ic.texture = UIKit.ic("pack_" + String(p.id), "ic_pack")   # Luna's crates (store2): daily, weekly, monthly
+		ic.texture = UIKit.ic(Rewards.pack_pic(String(p.id)), "ic_pack")   # Luna's crates (store2): daily, weekly, monthly
 		ic.custom_minimum_size = Vector2(56, 56)
 		ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -1274,7 +1274,7 @@ func _fill_crystals() -> void:
 		if name.begins_with("Speed"):
 			icon = load("res://icons/ui_energy.png")
 		elif name.begins_with("Starter"):
-			icon = UIKit.ic("pack_starter", "starter")
+			icon = UIKit.ic(Rewards.pack_pic("starter"), "starter")
 		g.add_child(_tile(icon, name, p[1], "epic", b))
 	_page.add_child(UIKit.label("Opens on Google Play", 11, UIKit.MUTED, HORIZONTAL_ALIGNMENT_CENTER))
 
@@ -1380,7 +1380,7 @@ func _fill_offers_clean() -> void:
 	for p in PACKS_FREE:
 		var left_s := free_left_s(d, "pack_" + String(p.id), int(p.every))
 		var state := _state_pill("FREE", "free") if left_s == 0 else _state_pill(left_text(left_s), "plain", null, UIKit.SOFT)
-		var b := _item_square(UIKit.ic("pack_" + String(p.id), "ic_pack"), String(p.name), "", state, _reward_row(resolve(d, p.free)), 206.0, 84.0, i * 0.5)
+		var b := _item_square(UIKit.ic(Rewards.pack_pic(String(p.id)), "ic_pack"), String(p.name), "", state, _reward_row(resolve(d, p.free)), 206.0, 84.0, i * 0.5)
 		var pk: Dictionary = p
 		b.pressed.connect(func():
 			d = Progress.read()
@@ -1514,7 +1514,7 @@ func _fill_crystals_clean() -> void:
 			h.offset_bottom = -10.0
 			h.add_theme_constant_override("separation", 12)
 			h.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			var pic := _floating(UIKit.ic("pack_starter", "starter"), 96.0, 0.0)
+			var pic := _floating(UIKit.ic(Rewards.pack_pic("starter"), "starter"), 96.0, 0.0)
 			pic.custom_minimum_size = Vector2(104, 96)
 			h.add_child(pic)
 			var tv := VBoxContainer.new()
@@ -1904,7 +1904,7 @@ func _fill_offers2() -> void:
 			var g := _wide_grid()
 			g.add_child(_pack_square(PACKS_FREE[1], 0))
 			if REAL_MONEY:
-				g.add_child(_item_square(UIKit.ic("pack_weekly", "ic_pack"), "Weekly bundle", "", _state_pill("SOON", "plain", null, UIKit.SOFT), _small(String(PACKS_FREE[1].paid)), 206.0, 84.0, 0.4, true))
+				g.add_child(_item_square(UIKit.ic(Rewards.pack_pic("weekly"), "ic_pack"), "Weekly bundle", "", _state_pill("SOON", "plain", null, UIKit.SOFT), _small(String(PACKS_FREE[1].paid)), 206.0, 84.0, 0.4, true))
 				_page.add_child(_small("The paid bundle opens with the Google Play release."))
 		2:
 			var g := _wide_grid()
@@ -1930,7 +1930,7 @@ func _fill_offers2() -> void:
 func _pack_square(p: Dictionary, i: int) -> Button:
 	var left_s := free_left_s(d, "pack_" + String(p.id), int(p.every))
 	var state := _state_pill("FREE", "free") if left_s == 0 else _state_pill(left_text(left_s), "plain", null, UIKit.SOFT)
-	var b := _item_square(UIKit.ic("pack_" + String(p.id), "ic_pack"), String(p.name), "", state, _reward_row(resolve(d, p.free)), 206.0, 84.0, i * 0.5)
+	var b := _item_square(UIKit.ic(Rewards.pack_pic(String(p.id)), "ic_pack"), String(p.name), "", state, _reward_row(resolve(d, p.free)), 206.0, 84.0, i * 0.5)
 	var pk: Dictionary = p
 	b.pressed.connect(func():
 		d = Progress.read()
