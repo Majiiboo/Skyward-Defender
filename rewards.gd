@@ -69,7 +69,10 @@ static func items(reward: Dictionary) -> Array:
 			if SKIP.has(key):
 				continue
 			var tv := typeof(reward[k])
-			if (tv == TYPE_INT or tv == TYPE_FLOAT) and int(reward[k]) > 0:
+			if key == "shards_duty" and int(reward[k]) > 0:   # shards for the hero on duty (deals, stage offers, the event store)
+				var duty := String(Heroes.read(Progress.read()).selected)
+				out.append({"k": "shards", "n": int(reward[k]), "hero": duty, "rarity": String(RANK[clampi(Heroes.grade(duty), 1, 5) - 1])})
+			elif (tv == TYPE_INT or tv == TYPE_FLOAT) and int(reward[k]) > 0:
 				out.append({"k": key, "n": int(reward[k]), "rarity": _kind_rarity(key)})
 		var mb = reward.get("materials", {})
 		if typeof(mb) == TYPE_DICTIONARY:
@@ -88,6 +91,25 @@ static func items(reward: Dictionary) -> Array:
 				out.append({"k": "shards", "n": int(sh[hid]), "hero": String(hid), "rarity": String(RANK[clampi(Heroes.grade(String(hid)), 1, 5) - 1])})
 	return merged(out)
 
+# several rewards claimed at once (a row of season tiers) as one reward
+static func sum(list: Array) -> Dictionary:
+	var out := {}
+	for r in list:
+		if typeof(r) != TYPE_DICTIONARY:
+			continue
+		for k in r:
+			var tv := typeof(r[k])
+			if tv == TYPE_INT or tv == TYPE_FLOAT:
+				out[k] = int(out.get(k, 0)) + int(r[k])
+			elif tv == TYPE_DICTIONARY and (String(k) == "materials" or String(k) == "shards"):
+				var blk: Dictionary = out.get(k, {})
+				for kk in r[k]:
+					blk[kk] = int(blk.get(kk, 0)) + int(r[k][kk])
+				out[k] = blk
+			elif tv == TYPE_ARRAY and String(k) == "gear":
+				out[k] = Array(out.get(k, [])) + Array(r[k])
+	return out
+
 # the same kind and rarity folded into one tile (ten pods at once); gear kept apart; best last
 static func merged(list: Array) -> Array:
 	var out: Array = []
@@ -102,6 +124,12 @@ static func merged(list: Array) -> Array:
 			at[key] = out.size()
 		out.append(Dictionary(it).duplicate())
 	out.sort_custom(func(a, b): return rank(String(a.get("rarity", "common"))) < rank(String(b.get("rarity", "common"))))
+	var per := {}   # "kn": how many of that kind the whole reward holds (two tiles of one kind agree on NEW)
+	for it in out:
+		var pk := "%s/%s" % [String(it.get("k", "")), String(it.get("hero", ""))]
+		per[pk] = int(per.get(pk, 0)) + int(it.get("n", 0))
+	for it in out:
+		it["kn"] = int(per["%s/%s" % [String(it.get("k", "")), String(it.get("hero", ""))]])
 	return out
 
 static func hero_face(id: String) -> Texture2D:
@@ -157,6 +185,7 @@ static func name_of(item: Dictionary) -> String:
 static func detail(item: Dictionary, save: Dictionary) -> Dictionary:
 	var k := String(item.get("k", ""))
 	var n := int(item.get("n", 1))
+	var kn := int(item.get("kn", n))
 	var out := {"amount": "x%s" % UIKit.num(n), "have": -1, "new": false, "bar": -1.0, "bar_text": ""}
 	match k:
 		"coins", "crystals":
@@ -173,7 +202,7 @@ static func detail(item: Dictionary, save: Dictionary) -> Dictionary:
 				var have := Heroes.shards(hh, hid)
 				var need := Heroes.next_tier_cost(hh, hid)
 				out.have = have
-				out.new = have - n <= 0 and not Heroes.owned(hh, hid)
+				out.new = have - kn <= 0 and not Heroes.owned(hh, hid)
 				if need > 0:
 					out.bar = clampf(float(have) / float(need), 0.0, 1.0)
 					out.bar_text = "%d / %d" % [have, need]
@@ -181,7 +210,7 @@ static func detail(item: Dictionary, save: Dictionary) -> Dictionary:
 			if not save.is_empty() and Parts.all_order().has(k):
 				var have2 := int(Parts.read(save).get(k, 0))
 				out.have = have2
-				out.new = have2 > 0 and have2 - n <= 0   # the first of its kind in your hold
+				out.new = have2 > 0 and have2 - kn <= 0   # the first of its kind in your hold
 	return out
 
 # ------------------------------------------------------------------ THE TILE (one look, every level)

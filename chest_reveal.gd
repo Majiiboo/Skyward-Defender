@@ -104,7 +104,7 @@ class Opening extends Control:
 		dim = Button.new()   # every tap lands here: skip, then continue
 		dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 		var ds := StyleBoxFlat.new()
-		ds.bg_color = Color(0.008, 0.016, 0.04, 0.94)
+		ds.bg_color = Color(0.008, 0.016, 0.04, 0.975)
 		for st in ["normal", "hover", "pressed", "focus", "disabled"]:
 			dim.add_theme_stylebox_override(st, ds)
 		add_child(dim)
@@ -133,6 +133,9 @@ class Opening extends Control:
 		var free_top: float = maxf(h - foot - grid_h - top_pad, ps1)
 		pod_c1 = Vector2(w * 0.5, top_pad + minf(free_top * 0.5, h * 0.22))
 		var grid_top: float = minf(maxf(pod_c1.y + ps1 * 0.5 + 12.0, h * 0.36), h - foot - grid_h)
+		var spare: float = maxf(h - foot - grid_top - grid_h, 0.0) * 0.42   # a few items: the pod and its tiles sit in the middle, not at the top
+		pod_c1.y += spare
+		grid_top += spare
 		# ---- behind the pod: turning rays in its colour
 		rays = Rewards.Rays.new()
 		rays.col = col
@@ -296,7 +299,7 @@ class Opening extends Control:
 			if tier == "l":
 				Sfx.play("unlock")
 			shake = 1.0
-			flash.color.a = float({"u": 0.2, "e": 0.3, "l": 0.5}.get(tier, 0.2))
+			flash.color.a = float({"u": 0.16, "e": 0.24, "l": 0.36}.get(tier, 0.16))
 		pod.set_open(1.0 - pow(1.0 - clampf(ko / 0.7, 0.0, 1.0), 3.0))
 		# the flare out of the core: up fast, then settling to Luna's burst alone
 		var beat: float = t - open_at
@@ -385,7 +388,7 @@ class Opening extends Control:
 		var legend: bool = rr >= 4
 		Sfx.play("reveal_rare" if (legend and Sfx.DEFS.has("reveal_rare")) else "reveal")
 		if legend:
-			flash.color = Color(Rewards.rarity_col(String(items[i].get("rarity", "legendary"))).lightened(0.5), 0.4)
+			flash.color = Color(Rewards.rarity_col(String(items[i].get("rarity", "legendary"))).lightened(0.5), 0.28)
 			shake = 0.7
 		var ring := Rewards.Rays.new()
 		ring.col = Rewards.rarity_col(String(items[i].get("rarity", "epic")))

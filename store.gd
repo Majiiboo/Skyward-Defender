@@ -565,7 +565,7 @@ func _gift_strip() -> void:
 				Progress.write(d)
 				if not got.is_empty():
 					Sfx.play("claim")
-					_toast("+ " + Progress.reward_text(got))
+					Rewards.card(self, "Daily gift", got, {"save": d})   # MEDIUM (rewards.gd)
 				_fill())
 			UIKit.press_fx(cell)
 			# a slow pulse so today's gift is the thing you notice (Rudy: highlight what is not collected)
@@ -655,7 +655,10 @@ func _month_claim(mark: int, pick: String = "") -> void:
 	if got.has("chest"):
 		_chest_fx(got.chest, "l")
 	else:
-		_toast("+ " + String(got.text))
+		if Dictionary(got.get("reward", {})).is_empty():
+			_toast("+ " + String(got.text))
+		else:
+			Rewards.card(self, "Monthly gift", got.reward, {"save": d})   # MEDIUM (rewards.gd)
 	_fill()
 
 # choose one: the Epic chip of day 14, the hero of day 30
@@ -988,7 +991,7 @@ func _open_many(tier: String, how: String, n: int) -> void:
 	if pity:
 		total["pity"] = true
 	total["items"] = all_items
-	_chest_fx(total, tier)
+	_chest_fx(total, tier, opened)
 	_fill()
 
 func _open_key_chest(tier: String, how: String) -> void:
@@ -1021,7 +1024,7 @@ func _fill_offers() -> void:
 		var got := Progress.claim_attend(d)
 		Progress.write(d)
 		if not got.is_empty():
-			_toast("+ " + Progress.reward_text(got))
+			Rewards.card(self, "Daily gift", got, {"save": d})   # MEDIUM (rewards.gd)
 		_fill())
 	var gp := PanelContainer.new()
 	gp.add_theme_stylebox_override("panel", UIKit.box(Color(0.16, 0.12, 0.03, 0.8), Color(UIKit.GOLD, 0.7), 14))
@@ -1123,7 +1126,7 @@ func _fill_offers() -> void:
 				return
 			Progress.write(d)
 			Sfx.play("coin")
-			_toast("+ " + Progress.reward_text(resolve(d, pk.free)))
+			Rewards.card(self, String(pk.get("name", "Free pack")), resolve(d, pk.free), {"save": d})   # MEDIUM (rewards.gd)
 			_fill())
 		h.add_child(b)
 		card.add_child(h)
@@ -1172,7 +1175,7 @@ func _buy(o: Dictionary) -> void:
 		_toast(o.text)
 	else:
 		Progress.grant(d, o.reward)
-		_toast("+ " + Progress.reward_text(o.reward))
+		Rewards.small(self, get_local_mouse_position(), o.reward)   # SMALL: flies to the counters
 	Progress.write(d)
 	_fill()
 
@@ -1253,7 +1256,7 @@ func _buy_kind(deal: Dictionary) -> void:
 	Progress.grant(d, reward)
 	Progress.write(d)
 	Sfx.play("buy")
-	_toast("+ " + Progress.reward_text(reward))
+	Rewards.small(self, get_local_mouse_position(), reward)   # SMALL: flies to the counters
 	_fill()
 
 # ------------------------------------------------------------------ crystals (real money, later)
@@ -1390,7 +1393,7 @@ func _fill_offers_clean() -> void:
 				return
 			Progress.write(d)
 			Sfx.play("coin")
-			_toast("+ " + Progress.reward_text(got))
+			Rewards.card(self, String(pk.get("name", "Free pack")), got, {"save": d})   # MEDIUM (rewards.gd)
 			_fill())
 		g.add_child(b)
 		i += 1
@@ -1458,7 +1461,7 @@ func _fill_shop_clean() -> void:
 					return
 				Progress.write(d)
 				Sfx.play("buy")
-				_toast("Bought: " + String(dl.name))
+				Rewards.small(self, get_local_mouse_position(), dl.give)   # SMALL: flies to the counters
 				_fill())
 			g.add_child(dsq)
 			di += 1
@@ -1612,9 +1615,9 @@ func _code_popup() -> void:
 
 # the chest opens in the middle of the screen: lid up, light out, then the reward (the pity
 # item says so in gold)
-func _chest_fx(reward: Dictionary, tier: String = "") -> void:
+func _chest_fx(reward: Dictionary, tier: String = "", count: int = 1) -> void:
 	# the full-screen reveal (ChestReveal, 2026-11-10): rays, the shake, the lid, the items one by one
-	ChestReveal.show(self, tier, reward)
+	ChestReveal.show(self, tier, reward, Callable(), {"save": d, "count": count})   # BIG: the one pod opening
 	return
 	var dim := ColorRect.new()
 	dim.color = Color(0, 0.01, 0.04, 0.7)
@@ -1707,7 +1710,7 @@ func _dbg_chest(t) -> void:
 	d = Progress.read()
 	var r := chest_open_in(d, String(t), "crystals")
 	if not r.has("why"):
-		ChestReveal.show(self, String(t), r)
+		ChestReveal.show(self, String(t), r, Callable(), {"save": d})
 
 # ================================================================== THE STORE, REBUILT (Rudy, dev265 playtest)
 # Three tabs instead of five:
@@ -1891,7 +1894,7 @@ func _fill_offers2() -> void:
 							return
 						Progress.write(d)
 						Sfx.play("buy")
-						_toast("Bought: " + String(dl.name))
+						Rewards.small(self, get_local_mouse_position(), dl.give)   # SMALL: flies to the counters
 						_fill())
 					dg.add_child(dsq)
 					di += 1
@@ -1940,7 +1943,7 @@ func _pack_square(p: Dictionary, i: int) -> Button:
 			return
 		Progress.write(d)
 		Sfx.play("coin")
-		_toast("+ " + Progress.reward_text(got))
+		Rewards.card(self, String(pk.get("name", "Free pack")), got, {"save": d})   # MEDIUM (rewards.gd)
 		_fill())
 	return b
 
@@ -2007,7 +2010,7 @@ func _stage_offer_card(stage: int) -> Button:
 				return
 			Progress.write(d)
 			Sfx.play("buy")
-			_toast("Bought: " + String(o.name))
+			Rewards.card(self, String(o.name), o.reward, {"save": d})   # MEDIUM: a bundle
 			_fill())
 	return b
 
@@ -2050,7 +2053,7 @@ func _fill_event() -> void:
 				return
 			Progress.write(d)
 			Sfx.play("buy")
-			_toast("Traded: " + String(item.name))
+			Rewards.small(self, get_local_mouse_position(), item.give)   # SMALL: flies to the counters
 			_fill())
 		g.add_child(sq)
 		i += 1

@@ -1062,7 +1062,7 @@ func _event_sheet() -> void:
 			var got := Events.claim_next(sv)
 			if not got.is_empty():
 				Progress.write(sv)
-				Sfx.play("claim")
+				Rewards.card(self, "Event reward", got, {"save": sv})   # MEDIUM (rewards.gd)
 			layer.queue_free()
 			_event_sheet())
 		act.add_child(cb)

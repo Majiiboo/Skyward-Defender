@@ -1908,14 +1908,12 @@ func _open_home_chest(tier: String, how: String) -> void:
 	if reward.has("why"):
 		_side_popup("CHEST", String(reward.why))
 		return
-	reward.erase("pity")
-	reward.erase("items")
 	Progress.write(sv)
 	_load_save()
 	_coin_btn.text = _fmt(coins)
 	_crystal_btn.text = _fmt(crystals)
-	_patrol_toast("+ " + Progress.reward_text(reward))
-	_chest_popup()   # stays open for another go
+	# BIG: the same pod opening as the Store (ChestReveal); the overlay comes back after it for another go
+	ChestReveal.show(self, tier, reward, func(): _chest_popup(), {"save": sv})
 
 # ------------------------------------------------------------- NEW (Unlocks)
 # Systems appear one at a time (Unlocks). The first one opened since the last visit gets

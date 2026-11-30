@@ -519,6 +519,10 @@ func _claim_chest(a: int) -> void:
 	Progress.write(d)
 	Sfx.play("claim")
 	_build_overlays()
+	# BIG: a star chest opens like every pod (ChestReveal), wearing its own gold star; the first of a
+	# planet is the Uncommon pod, the second the Epic, the third the Legendary
+	ChestReveal.show(self, String(["u", "e", "l"][clampi(Campaign.chests_taken(d, a) - 1, 0, 2)]), r, Callable(), {"title": "STAR CHEST", "badge": "star", "save": d})
+	return
 	var v := _sheet()
 	v.add_child(UIKit.label("%s  ·  star chest" % String(StageData.AREAS[a].name), 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
 	v.add_child(UIKit.title("Chest opened", 22, GOLD, HORIZONTAL_ALIGNMENT_CENTER))
