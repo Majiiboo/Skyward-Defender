@@ -1938,22 +1938,20 @@ func _chest_popup() -> void:
 	actions.append(["All pods and odds", func():
 		get_tree().root.set_meta("store_tab", 0)
 		UIKit.go(self, "res://store.tscn")])
-	_side_popup("CHEST", "\n".join(lines) + "\nYou have %d crystals." % int(sv.get("crystals", 0)), actions)
+	_side_popup("SUPPLY PODS", "\n".join(lines) + "\nYou have %d crystals." % int(sv.get("crystals", 0)), actions)
 
 func _open_home_chest(tier: String, how: String) -> void:
 	var sv := Progress.read()
 	var reward: Dictionary = STORE.chest_open_in(sv, tier, how)
 	if reward.has("why"):
-		_side_popup("CHEST", String(reward.why))
+		_side_popup("SUPPLY PODS", String(reward.why))
 		return
-	reward.erase("pity")
-	reward.erase("items")
 	Progress.write(sv)
 	_load_save()
 	_coin_btn.text = _fmt(coins)
 	_crystal_btn.text = _fmt(crystals)
-	_patrol_toast("+ " + Progress.reward_text(reward))
-	_chest_popup()   # stays open for another go
+	# BIG: the same pod opening as the Store (ChestReveal); the overlay comes back after it for another go
+	ChestReveal.show(self, tier, reward, func(): _chest_popup(), {"save": sv})
 
 # ------------------------------------------------------------- NEW (Unlocks)
 # Systems appear one at a time (Unlocks). The first one opened since the last visit gets

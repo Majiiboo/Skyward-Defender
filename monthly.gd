@@ -70,7 +70,7 @@ static func claim(d: Dictionary, mark: int, pick: String = "") -> Dictionary:
 	var out := {}
 	if mark == 7:
 		Progress.grant(d, KEYS_REWARD)
-		out = {"text": Progress.reward_text(KEYS_REWARD)}
+		out = {"text": Progress.reward_text(KEYS_REWARD), "reward": KEYS_REWARD}
 	elif mark == 21:
 		var r: Dictionary = load("res://store.gd").chest_open_in(d, "l", "gift")
 		if r.has("why"):
@@ -80,7 +80,7 @@ static func claim(d: Dictionary, mark: int, pick: String = "") -> Dictionary:
 		var opts := options(d, mark)
 		if opts.is_empty():   # every Epic chip owned
 			Progress.grant(d, CHIP_FALLBACK)
-			out = {"text": Progress.reward_text(CHIP_FALLBACK)}
+			out = {"text": Progress.reward_text(CHIP_FALLBACK), "reward": CHIP_FALLBACK}
 		else:
 			var found := {}
 			for o in opts:

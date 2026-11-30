@@ -45,7 +45,7 @@ const KINDS := {
 	"elite":  {"name": "Elite fight", "text": "Tougher bugs. Win: take TWO of three cards", "icon": "ic_elite", "col": Color(0.71, 0.55, 1.0)},
 	"champ":  {"name": "Champion", "text": "Three waves, then a mini-boss. Win: a LEGENDARY card", "icon": "ic_elite", "col": Color(1.0, 0.36, 0.3)},
 	"rest":   {"name": "Healing station", "text": "Mend the hero OR the base. Nothing if you are whole", "icon": "st_hp", "col": Color(0.44, 0.94, 0.72)},
-	"supply": {"name": "Supply cache", "text": "Take one of two", "icon": "ic_pack", "col": Color(1.0, 0.78, 0.27)},
+	"supply": {"name": "Supply cache", "text": "Take one of two", "icon": "ic_chest_u", "col": Color(1.0, 0.78, 0.27)},
 	"works":  {"name": "Field works", "text": "Build an upgrade onto the base", "icon": "ic_base", "col": Color(0.55, 0.8, 1.0)},
 	"card":   {"name": "Signal beacon", "text": "A free card: take one of three", "icon": "st_xp", "col": Color(1.0, 0.56, 0.78)},
 	"boss":   {"name": "Final platform", "text": "The biggest wave and a boss", "icon": "ic_trial", "col": Color(1.0, 0.4, 0.45)},

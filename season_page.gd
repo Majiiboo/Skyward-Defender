@@ -215,7 +215,7 @@ func _on_claim() -> void:
 		for k in r:
 			if typeof(r[k]) == TYPE_INT or typeof(r[k]) == TYPE_FLOAT:
 				total[k] = int(total.get(k, 0)) + int(r[k])
-	_toast("+ " + Progress.reward_text(total) + ("" if got.size() < 2 else "  (%d rewards)" % got.size()))
+	Rewards.card(self, "Season rewards", Rewards.sum(got), {"save": d, "sub": "" if got.size() < 2 else "%d tiers claimed" % got.size()})   # MEDIUM (rewards.gd)
 	_fill()
 
 func _on_premium() -> void:
