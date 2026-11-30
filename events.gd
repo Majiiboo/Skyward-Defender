@@ -44,6 +44,25 @@ const TRACK := [
 	{"points": 400, "reward": {"crystals": 100, "key_e": 1}},
 ]
 
+# how much tougher the bugs of a loadout week are: the theme's own "hp" (each kit is tuned by itself,
+# REVIEW-modes-jobs.md), else ANOMALY_HP; the balance simulator can override it (SIM_ANOMALY)
+# The given kit grows faster than the bugs do (it is a whole hero, weapon and base at the level of the
+# stage, where a player's own kit lags behind), so the toughness RISES with the stage the week is fought
+# on: "hp" = [at stage HP_STAGES[0], at stage HP_STAGES[1]], a straight line between and beyond.
+const HP_STAGES := [14, 46]
+static func anomaly_hp(th: Dictionary = {}, stage_n: int = 14) -> float:
+	var e := OS.get_environment("SIM_ANOMALY")
+	if e != "":
+		return float(e)
+	if th.is_empty():
+		th = theme()
+	if not th.has("loadout"):
+		return 1.0
+	if not th.loadout.has("hp"):
+		return ANOMALY_HP
+	var k := float(clampi(stage_n, 6, StageData.MAX_STAGE) - int(HP_STAGES[0])) / float(int(HP_STAGES[1]) - int(HP_STAGES[0]))
+	return maxf(lerpf(float(th.loadout.hp[0]), float(th.loadout.hp[1]), k), 1.0)
+
 static func week() -> int:
 	return int(Time.get_unix_time_from_system() / float(WEEK_S))
 

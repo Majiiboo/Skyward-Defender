@@ -5577,7 +5577,7 @@ func _mods_late() -> void:
 	hull = hull_max * clampf(Promotion.fx(_mods, "hull_start"), 0.05, 1.0)
 
 func _hp_mult() -> float:
-	return StageData.hp_mult(stage, false) * (StageData.elite_mult(wave_index) if elite else 1.0) * (Promotion.hp_mult(promo) if promo >= 0 else 1.0) * (Promotion.etrial_hp(int(etrial.step)) if not etrial.is_empty() else 1.0) * Promotion.fx(_mods, "bug_hp") * (Promotion.daily_hp() if daily else 1.0) * (BossRush.hp(wave_index) if boss_rush else 1.0) * (Events.EVENT_HP if event_run else 1.0) * (Runs.ELITE_HP if run_mode and _run_kind() == "elite" else 1.0) * (Runs.step_hp(_run) if run_mode else 1.0) * _no_turret_hp() * _tough() * (Horde.hp(wave_index) if horde else 1.0) * (Events.ANOMALY_HP if _kit_on else 1.0)
+	return StageData.hp_mult(stage, false) * (StageData.elite_mult(wave_index) if elite else 1.0) * (Promotion.hp_mult(promo) if promo >= 0 else 1.0) * (Promotion.etrial_hp(int(etrial.step)) if not etrial.is_empty() else 1.0) * Promotion.fx(_mods, "bug_hp") * (Promotion.daily_hp() if daily else 1.0) * (BossRush.hp(wave_index) if boss_rush else 1.0) * (Events.EVENT_HP if event_run else 1.0) * (Runs.ELITE_HP if run_mode and _run_kind() == "elite" else 1.0) * (Runs.step_hp(_run) if run_mode else 1.0) * _no_turret_hp() * _tough() * (Horde.hp(wave_index) if horde else 1.0) * (Events.anomaly_hp({}, stage) if _kit_on else 1.0)
 
 # HORDE: endless waves from your best Standard stage's wave list, every wave tougher and bigger, a boss
 # every tenth (horde.gd Horde: the climb, the bosses, the milestones). The wave reached is the score.

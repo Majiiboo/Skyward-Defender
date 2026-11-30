@@ -447,7 +447,8 @@ static func daily_mods(d: int = -1) -> Array:
 	return Array(daily_scenario(d).mods)
 
 static func daily_hp(d: int = -1) -> float:
-	return DAILY_HP * float(daily_scenario(d).get("hp", 1.0))
+	var e := OS.get_environment("SIM_DAILY_HP")   # (the balance simulator's dial)
+	return (float(e) if e != "" else DAILY_HP) * float(daily_scenario(d).get("hp", 1.0))
 
 # the stage's waves in today's shape: more or fewer bugs ("count"), and for Double waves two waves as one
 static func daily_waves(stage: int, d: int = -1) -> Array:
