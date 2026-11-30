@@ -3254,9 +3254,15 @@ func _fill_pause() -> void:
 		v.add_child(UIKit.label("TODAY'S TWIST  ·  coins +%d%%" % roundi((Promotion.TWIST_COINS - 1.0) * 100.0), 11, UIKit.GOLD, HORIZONTAL_ALIGNMENT_CENTER))
 	for m in _mods:   # the trial twists, one per line with Luna's icon (dev189)
 		v.add_child(Promotion.mods_row([m], 11, 20.0, true, true))
-	v.add_child(UIKit.label("%s  ·  Wave %d of %d  ·  %02d:%02d" % [("Stage %d of %d" % [Runs.stage_i(_run) + 1, int(_run.get("stages", 1))]) if run_mode else String(StageData.area(stage).name), mini(wave_index + 1, waves.size()), waves.size(), int(time_alive) / 60, int(time_alive) % 60], 12, UIKit.MUTED, HORIZONTAL_ALIGNMENT_CENTER))
+	var crow := HBoxContainer.new()   # where the fight stands, as two chips: the wave and the clock
+	crow.alignment = BoxContainer.ALIGNMENT_CENTER
+	crow.add_theme_constant_override("separation", 8)
+	if run_mode:
+		crow.add_child(UIKit.chip("Stage %d / %d" % [Runs.stage_i(_run) + 1, int(_run.get("stages", 1))], UIKit.GOLD))
+	crow.add_child(UIKit.chip("Wave %d / %d" % [mini(wave_index + 1, waves.size()), waves.size()]))
+	crow.add_child(UIKit.chip("%02d:%02d" % [int(time_alive) / 60, int(time_alive) % 60], UIKit.SOFT))
+	v.add_child(crow)
 	# objectives
-	v.add_child(UIKit.header("STARS"))
 	for o in _objectives():
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 8)
@@ -3268,7 +3274,8 @@ func _fill_pause() -> void:
 		var tl := UIKit.label(String(o.text), 13, Color.WHITE)
 		tl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(tl)
-		row.add_child(mark)
+		if st == "fail":   # the star itself says how it stands; only a missed one is spelled out
+			row.add_child(mark)
 		v.add_child(row)
 	# (YOUR CARDS left the pause menu in dev167: the HUD has the cards button)
 	# sound and music (placeholders, saved for when sound arrives)
@@ -3321,7 +3328,7 @@ func _confirm_leave() -> void:
 	v.add_child(msg)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
-	var stay := UIKit.teal_button("Stay", 15)
+	var stay := UIKit.gold_button("Stay", 15)   # the one gold button: staying is the safe answer
 	stay.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	stay.custom_minimum_size = Vector2(0, 44)
 	stay.pressed.connect(func(): UIKit.close_sheet(layer))
@@ -4478,14 +4485,26 @@ func _show_end(won: bool) -> void:
 	# rewards on glass tiles
 	var rw := HBoxContainer.new()
 	rw.add_theme_constant_override("separation", 8)
-	for spec in [["COINS", "+" + _grp(coins_earned), UIKit.GOLD], ["PILOT XP", "+" + _grp(_xp_gain), Color(0.85, 0.75, 1.0)], ["KILLS", _grp(kills), Color.WHITE]]:
+	for spec in [["ic_coin", "+" + _grp(coins_earned), UIKit.GOLD], ["st_xp", "+" + _grp(_xp_gain), Color(0.85, 0.75, 1.0)], ["KILLS", _grp(kills), Color.WHITE]]:
 		var tile := UIKit.panel(12)
 		tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var tv := VBoxContainer.new()
-		tv.add_theme_constant_override("separation", 0)
-		tv.add_child(UIKit.label(spec[0], 10, UIKit.MUTED, HORIZONTAL_ALIGNMENT_CENTER))
-		tv.add_child(UIKit.label(spec[1], 18, spec[2], HORIZONTAL_ALIGNMENT_CENTER))
-		tile.add_child(tv)
+		var tv := HBoxContainer.new()   # a picture and a number: no words (coins, pilot XP, kills)
+		tv.alignment = BoxContainer.ALIGNMENT_CENTER
+		tv.add_theme_constant_override("separation", 4)
+		var tic := TextureRect.new()
+		tic.texture = UIKit.ic(String(spec[0]))
+		tic.custom_minimum_size = Vector2(22, 22)
+		tic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		if String(spec[0]).begins_with("ic_") or String(spec[0]).begins_with("st_"):
+			tv.add_child(tic)
+		else:   # (no picture for kills yet: its word, small)
+			tic.free()
+			tv.add_child(UIKit.label(String(spec[0]), 10, UIKit.MUTED))
+		var tnum := UIKit.label(spec[1], 16, spec[2], HORIZONTAL_ALIGNMENT_CENTER)
+		tnum.add_theme_font_override("font", title_font)
+		tv.add_child(tnum)
+		tile.add_child(_padded(tv, 4, 0, 4))
 		rw.add_child(tile)
 	v.add_child(rw)
 	if _xp_bonus > 0:
@@ -4602,6 +4621,7 @@ func _end_place(p: PanelContainer, v: VBoxContainer, dim: ColorRect, obj_rows: A
 	var h: float = p.get_combined_minimum_size().y
 	if h > room:   # the last resort: everything above the buttons scrolls
 		var n := v.get_child_count()
+		var pad_h: float = h - v.get_combined_minimum_size().y   # the panel's own edges, measured before anything moves
 		var keep: Array = []   # the buttons: the last one, or the gold one with the row under it
 		for i in range(n - 1, -1, -1):
 			var c: Node = v.get_child(i)
@@ -4621,13 +4641,14 @@ func _end_place(p: PanelContainer, v: VBoxContainer, dim: ColorRect, obj_rows: A
 				body.add_child(c)
 		var sc := ScrollContainer.new()
 		sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-		sc.custom_minimum_size = Vector2(0, room - keep_h - (h - v.get_combined_minimum_size().y) - 4.0)
+		sc.custom_minimum_size = Vector2(0, maxf(room - keep_h - pad_h - 4.0, 120.0))
+		sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		sc.add_child(body)
 		v.add_child(sc)
 		v.move_child(sc, 0)
 		h = room
 	p.size = Vector2(w, h)
-	p.position = Vector2(FIELD_W * 0.5 - w * 0.5, maxf(12.0, (FIELD_H - _safe_bot - h) * 0.46))
+	p.position = Vector2(FIELD_W * 0.5 - p.size.x * 0.5, maxf(12.0, (FIELD_H - _safe_bot - h) * 0.46))   # (centred on its real width)
 	# the fight dims and the card slides up into place
 	dim.modulate.a = 0.0
 	dim.create_tween().tween_property(dim, "modulate:a", 1.0, 0.2)
@@ -5665,8 +5686,7 @@ func _toggle_cards() -> void:
 	_cards_view.add_child(box)
 	box.size = Vector2(FIELD_W - 48, box.get_combined_minimum_size().y)
 	box.position = Vector2(24, maxf(HUD_H + 14.0, (FIELD_H - _safe_bot - box.size.y) * 0.46))
-	box.modulate.a = 0.0
-	box.create_tween().tween_property(box, "modulate:a", 1.0, 0.15)
+	UIKit.pop_in(box)   # the same motion as the pause menu
 
 # ------------------------------------------------------------------ area briefing
 
