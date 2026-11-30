@@ -2,18 +2,18 @@ class_name Research
 extends RefCounted
 # THE RESEARCH LAB (2026-11-10). Slow, permanent upgrades that run on REAL time: start a project,
 # come back when it is done, collect it, start the next. One runs at a time. Each project has
-# MAX_LEVEL levels; a level costs coins and takes longer than the one before (half an hour up to
-# twelve hours). Crystals finish a project at once (1 crystal for every RUSH_MIN minutes left).
+# MAX_LEVEL levels; a level costs coins and takes longer than the one before (one minute up to
+# a full day). Crystals finish a project at once (1 crystal for every RUSH_MIN minutes left).
 # It is a reason to open the game again, and a place for crystals to go.
 # Opens once stage RESEARCH_FROM is cleared. Save "research": {"levels": {id: n}, "active": id,
 # "done_at": unix seconds}.
 
 const RESEARCH_FROM := 12
 const MAX_LEVEL := 5
-const TIME_S := [1800, 7200, 14400, 28800, 43200]        # seconds for level 1..5
+const TIME_S := [60, 1800, 14400, 43200, 86400]            # seconds for level 1..5: 1 min, 30 min, 4 h, 12 h, 24 h (Rudy 2026-11-30)
 const COST := [500, 1500, 4000, 9000, 20000]             # coins for level 1..5
-const RUSH_MIN := 3                                      # minutes one crystal buys
-const RUSH_FLOOR := 5
+const RUSH_MIN := 1.5                                    # minutes one crystal buys (24 h = 960 crystals, 1 min = 2)
+const RUSH_FLOOR := 2
 # "per" = what one level gives; "stat" = what the fight reads (Research.bonus)
 const PROJECTS := {
 	"shield_cells": {"name": "Shield Cells",   "icon": "st_def",    "stat": "shield",  "per": 0.03, "text": "Base shield +%d%%"},
