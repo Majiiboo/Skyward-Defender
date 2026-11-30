@@ -516,14 +516,23 @@ func _load() -> void:
 		_write_save({"selected_mode": "normal"})
 		stage = int(Promotion.RANKS[promo].stage)
 		elite = false
+	# RESUME AFTER A CRASH: Home said yes (save "resume_go"): this fight picks up the noted one
+	_resume = {}
+	if bool(d.get("resume_go", false)):
+		var rs = d.get("resume", {})
+		_write_save({"resume_go": false})
+		if typeof(rs) == TYPE_DICTIONARY and not rs.is_empty() and _resume_ok():
+			_resume = rs
+			stage = clampi(int(rs.get("stage", stage)), 1, StageData.MAX_STAGE)
+			elite = bool(rs.get("elite", false))
 
 func _read_save() -> Dictionary:
 	if _preview:
 		return FightPreview.save.duplicate(true)
-	if FileAccess.file_exists(SAVE):
+	if SaveIO.exists():
 		var f := FileAccess.open(SAVE, FileAccess.READ)
 		if f:
-			var d = JSON.parse_string(f.get_as_text())
+			var d = SaveIO.read()
 			if typeof(d) == TYPE_DICTIONARY:
 				DevTools.on = bool(d.get("dev_mode", false))
 				return d
@@ -535,9 +544,7 @@ func _write_save(patch: Dictionary) -> void:
 	var d := _read_save()
 	for k in patch:
 		d[k] = patch[k]
-	var f := FileAccess.open(SAVE, FileAccess.WRITE)
-	if f:
-		f.store_string(JSON.stringify(d))
+	SaveIO.write(d)   # the safe write (save_io.gd)
 
 # ------------------------------------------------------------------ setup
 
@@ -858,6 +865,10 @@ func _start_stage() -> void:
 	_card_panel.visible = false
 	picking = false
 	paused = false
+	if not _resume.is_empty():
+		_resume_begin()   # an interrupted fight: its cards, levels, damage and wave back
+	else:
+		_resume_clear()
 	_start_wave()
 	_maybe_brief()
 
@@ -880,6 +891,7 @@ func _start_wave() -> void:
 		Sfx.play("wave")
 	if wave_index >= waves.size():
 		return
+	_checkpoint()   # RESUME AFTER A CRASH: where the fight stands as this wave starts
 	if _aegis_heal and wave_index > 0 and pilot_hp < pilot_hp_max:
 		pilot_hp = minf(pilot_hp + 25.0, pilot_hp_max)   # Aegis overcharged: a heal between waves
 		_float_text(soldier_pos + Vector2(0, -40), "+25 HP", Color(1.0, 0.5, 0.6))
@@ -2856,6 +2868,7 @@ func _end_run(won: bool) -> void:
 		game_over = true
 		Sfx.play("lose")
 	dragging = false
+	_resume_clear()   # the fight is over: nothing to pick up
 	var d := _read_save()
 	# pilot XP: what you destroyed, plus a bonus the first time this stage is cleared
 	var was := int(d.get("stage_unlocked", 1))
@@ -3272,7 +3285,9 @@ func _confirm_leave() -> void:
 	var go := UIKit.ghost_button("Leave", 15)
 	go.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	go.custom_minimum_size = Vector2(0, 44)
-	go.pressed.connect(func(): UIKit.go(self, "res://hub.tscn"))
+	go.pressed.connect(func():
+		_resume_clear()   # he chose to leave: nothing to pick up
+		UIKit.go(self, "res://hub.tscn"))
 	row.add_child(go)
 	v.add_child(row)
 	p.add_child(v)
@@ -10941,3 +10956,61 @@ func _hk_sp_draw(o: Dictionary, k: float, core: Color, glow: Color) -> void:
 			_fx.draw_colored_polygon(Shots._ngon(24, 190.0 * (0.4 + 0.6 * k), time_alive, 120.0 * (0.4 + 0.6 * k)), Color(glow, 0.25 * (1.0 - k)))
 			_fx.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 			_fx.draw_arc(p, 205.0 * (0.4 + 0.6 * k), 0.0, TAU, 48, Color(core, 0.8 * (1.0 - k)), 2.5, true)
+
+# ------------------------------------------------------------------ RESUME AFTER A CRASH
+# (Rudy 2026-11-30: "if the game crashes while you are in a match, when you load back up it asks:
+# continue where you left off?") A campaign fight (Standard or Elite; not a trial, Horde, an Expedition
+# or a borrowed-kit week) notes where it stands at the START of every wave after the first: save
+# "resume" {stage, elite, wave, cards, level, xp, picks, refreshes, hp, shield, hull (shares), score,
+# kills, coins, hero}. The note is wiped when the fight ends or the player leaves. If the game dies in
+# between, Home finds it and asks (hub.gd _resume_ask): yes = save "resume_go" and back into the fight at
+# the start of that wave with the cards, levels and damage as they were; no = the note is wiped.
+var _resume := {}
+
+func _resume_ok() -> bool:
+	return not _preview and not _is_trial() and not horde and not run_mode and not _kit_on
+
+func _checkpoint() -> void:
+	if not _resume_ok() or wave_index < 1 or stage_cleared or game_over:
+		return
+	_write_save({"resume": {"stage": stage, "elite": elite, "wave": wave_index, "cards": card_levels.duplicate(true),
+		"level": run_level, "xp": run_xp, "picks": _hero_picks, "refreshes": refreshes,
+		"hp": pilot_hp / maxf(pilot_hp_max, 1.0), "shield": shield / maxf(shield_max, 1.0), "hull": hull / maxf(hull_max, 1.0),
+		"score": score, "kills": kills, "coins": _coins_f, "hero": _hero_id}})
+
+func _resume_clear() -> void:
+	if _preview:
+		return
+	var d := _read_save()
+	var r = d.get("resume", {})
+	if typeof(r) == TYPE_DICTIONARY and r.is_empty() and not bool(d.get("resume_go", false)):
+		return
+	_write_save({"resume": {}, "resume_go": false})
+
+# after the stage is set up: put the interrupted fight back (the same way an Expedition fight puts its cards back)
+func _resume_begin() -> void:
+	var rs: Dictionary = _resume
+	_resume = {}
+	var cards = rs.get("cards", {})
+	if typeof(cards) == TYPE_DICTIONARY:
+		_replaying = true
+		for id in cards:
+			for i in int(cards[id]):
+				if Cards.CARDS.has(id) or Cards.FUSIONS.has(id) or Cards.BONDS.has(id):
+					_pick_card(String(id))
+		_replaying = false
+	picking = false
+	if _card_panel:
+		_card_panel.visible = false
+	_hero_picks = int(rs.get("picks", 0))
+	_evo_due = 0
+	run_level = maxi(int(rs.get("level", 1)), 1)
+	run_xp = maxf(float(rs.get("xp", 0.0)), 0.0)
+	refreshes = maxi(int(rs.get("refreshes", refreshes)), 0)
+	pilot_hp = clampf(float(rs.get("hp", 1.0)), 0.05, 1.0) * pilot_hp_max
+	shield = clampf(float(rs.get("shield", 1.0)), 0.0, 1.0) * shield_max
+	hull = clampf(float(rs.get("hull", 1.0)), 0.05, 1.0) * hull_max
+	score = maxi(int(rs.get("score", 0)), 0)
+	kills = maxi(int(rs.get("kills", 0)), 0)
+	_coins_f = maxf(float(rs.get("coins", 0.0)), 0.0)
+	wave_index = clampi(int(rs.get("wave", 0)), 0, maxi(waves.size() - 1, 0))

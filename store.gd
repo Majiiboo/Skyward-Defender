@@ -1971,7 +1971,7 @@ func _stage_offer_card(stage: int) -> Button:
 	h.add_theme_constant_override("separation", 12)
 	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	b.add_child(h)
-	var pic := _floating(UIKit.ic("pack_stage", "ic_pack"), 92.0, 0.0)
+	var pic := _floating(UIKit.ic("chest2_e_closed", "ic_pack"), 92.0, 0.0)
 	pic.custom_minimum_size = Vector2(96, 92)
 	if gone:
 		pic.modulate = Color(0.5, 0.55, 0.68, 0.8)
