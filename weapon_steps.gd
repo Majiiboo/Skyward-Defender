@@ -239,8 +239,8 @@ const FORMS_BY_ELEMENT := {
 	},
 	"blaze": {
 		"twin": [
-			{"name": "Long claws", "text": "The fans reach a fifth further", "mods": {"range": 360.0}},
-			{"name": "Fifth claw", "text": "Every other volley throws a fifth claw", "mods": {"range": 360.0, "extra_every": 2}}],
+			{"name": "Long claws", "text": "The fans reach a fifth further", "mods": {"range": 410.0}},
+			{"name": "Fifth claw", "text": "Every other volley throws a fifth claw", "mods": {"range": 410.0, "extra_every": 2}}],
 		"main": [
 			{"name": "Wide haze", "text": "A fan of four", "mods": {"projectiles": 4, "damage": 0.25, "spread": 0.66}},
 			{"name": "Furnace breath", "text": "Up close the haze sets bugs alight", "mods": {"projectiles": 4, "damage": 0.25, "spread": 0.66, "haze_burn": true}}],

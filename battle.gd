@@ -10096,6 +10096,7 @@ const _NO_BUGS: Array = []
 const ELEM_WPN := {
 	"ion": {"sidearm": {"damage": 0.76, "ramp_hit": 0.05, "ramp_max": 6, "ramp_hold": 1.2}},
 	"void": {"heavy": {"drain_hit": 0.004}},
+	"scavenger": {"twin": {"damage": 0.64}},   # (Sparks: his welders were the weakest weapon of the twelve in the sweeps, 0.52 a bolt)
 	"nightmare": {"main": {"interval": 0.45, "damage": 0.84, "speed": 700.0, "range": 520.0, "hit_radius": 20.0, "frost": false, "burst": 3, "mark_every": 12, "mark_t": 0.3}},
 }
 const HERO_WPN := {
@@ -10105,14 +10106,14 @@ const HERO_WPN := {
 		# THE SNIPER RIFLE (2026-11-30; it was a thin ray of quick bolts, 0.4 a bolt ten times a second): one round a
 		# second through every bug in its line (rail). Shots.shape_of makes it a "lance", not a stream, so none of
 		# the stream rules touch it; a level adds to the round, not to the pace (_weapon)
-		"main": {"interval": 1.0, "damage": 3.6, "speed": 760.0, "range": 1100.0, "hit_radius": 18.0, "rail": true, "splash": 60.0, "splash_share": 0.7, "ramp_hit": 0.04, "ramp_max": 4, "ramp_hold": 2.6},   # (his FOCUS: a bug he has already hit takes 6% more from each next round, four deep)   # (760 px/s, not faster: a hit is tested once a frame, and at 1100 the round stepped clean over small bugs at 30 frames a second)
+		"main": {"interval": 1.0, "damage": 3.2, "speed": 760.0, "range": 1100.0, "hit_radius": 18.0, "rail": true, "splash": 68.0, "splash_share": 0.95, "ramp_hit": 0.04, "ramp_max": 4, "ramp_hold": 2.6},   # (his FOCUS: a bug he has already hit takes 6% more from each next round, four deep)   # (760 px/s, not faster: a hit is tested once a frame, and at 1100 the round stepped clean over small bugs at 30 frames a second)
 		"heavy": {"moon": true, "speed": 640.0, "damage": 2.1, "splash": 62.0},   # (it never misses and always lands on the toughest bug: at 2.7 it cleared stages 20 s faster than any other launcher)
 	},
 	"gizmo": {   # thrown junk
 		"sidearm": {"speed": 480.0, "hit_radius": 26.0, "charge_splash": 44.0},
 		"twin": {"damage": 0.5, "spark_every": 0, "rico": 1, "rico_keep": 0.6},
 		"main": {"damage": 0.6, "range": 400.0, "coin_every": 16, "jitter": 0.05},
-		"heavy": {"gear": 1, "speed": 380.0, "damage": 1.75, "splash": 56.0, "shrap": 6, "scatter": 4, "scatter_dmg": 0.09},   # (signature mode, 2026-11-30: the hopper throws a handful of loose nuts and bolts with every gear; the gear was 2.2 alone)
+		"heavy": {"gear": 1, "speed": 380.0, "damage": 1.95, "splash": 56.0, "shrap": 6, "scatter": 4, "scatter_dmg": 0.12},   # (signature mode, 2026-11-30: the hopper throws a handful of loose nuts and bolts with every gear; the gear was 2.2 alone)
 	},
 	"tundra": {   # chunks of ice, heavy and slow
 		"sidearm": {"interval": 0.32, "damage": 1.16, "speed": 420.0, "hit_radius": 24.0, "frost": true, "frost_slow": 0.2, "charge_freeze": 0.7},
@@ -10134,7 +10135,7 @@ const HERO_WPN := {
 	},
 	"blaze": {   # sun-claws: wide, short
 		"sidearm": {"damage": 1.0, "speed": 560.0, "range": 380.0, "hit_radius": 34.0, "claw": 1},
-		"twin": {"projectiles": 4, "damage": 0.36, "speed": 560.0, "range": 300.0, "hit_radius": 24.0, "fan": 0.15},   # (signature mode, 2026-11-30: each forearm throws a short, wide fan of two; it was two crossing claws at 0.62, 360 px)
+		"twin": {"projectiles": 4, "damage": 0.44, "speed": 560.0, "range": 340.0, "hit_radius": 26.0, "fan": 0.13},   # (signature mode, 2026-11-30: each forearm throws a short, wide fan of two; it was two crossing claws at 0.62, 360 px)
 		"main": {"projectiles": 3, "spread": 0.5, "damage": 0.3, "range": 280.0, "speed": 500.0, "hit_radius": 28.0, "cone_pierce": true},
 		"heavy": {"sun": true, "speed": 170.0, "damage": 0.55, "splash": 0.0, "sun_r": 62.0, "range": 580.0},
 	},
