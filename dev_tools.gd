@@ -54,6 +54,7 @@ static func gear_copies() -> void:
 
 # a brand-new player: the save file is deleted (the tips show again too)
 static func fresh() -> void:
+	SaveIO.wipe()   # the save and its spare copies (save_io.gd)
 	var path := ProjectSettings.globalize_path(Progress.SAVE)
 	if FileAccess.file_exists(path):
 		DirAccess.remove_absolute(path)
