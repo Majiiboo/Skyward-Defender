@@ -393,7 +393,7 @@ func _build_home() -> void:
 	var et := Timer.new()
 	et.wait_time = 2.0
 	et.autostart = true
-	et.timeout.connect(_on_energy_changed)
+	et.timeout.connect(_on_power_tick)
 	add_child(et)
 	var open := _icon_button("OpenCurrencyButton", "plus", 36.0, 26.0, 14, Color(CYAN, 0.4))
 	open.pressed.connect(func(): _on_nav_tap("NavStore", "res://store.tscn"))   # + opens the Store (coins, crystals)
@@ -570,7 +570,7 @@ func _build_home_clean() -> void:
 	var et := Timer.new()
 	et.wait_time = 2.0
 	et.autostart = true
-	et.timeout.connect(_on_energy_changed)
+	et.timeout.connect(_on_power_tick)
 	add_child(et)
 	_frame.add_dock(top, 0, Vector2(0, 4))   # the soft shade behind the top bar
 
@@ -1693,6 +1693,24 @@ func _on_energy_changed() -> void:
 	_load_save()
 	_crystal_btn.text = _fmt(crystals)
 	_refresh_dots(s)
+	_tick_save = s
+	_tick_sig = "%d %s" % [SaveIO.writes, SaveIO._stat()]
+
+# The 2-second tick of the power counter and the red dots (performance pass 2026-11-30). It used to open
+# and read the whole save twice every 2 seconds for as long as Home was on screen. Now it only LOOKS at
+# the file's size and time: while nobody has written the save, the copy read last time is used again
+# (the counter and the dots still move with the clock); a changed file is read as before.
+var _tick_save := {}
+var _tick_sig := ""
+
+func _on_power_tick() -> void:
+	if _energy_btn == null:
+		return
+	if _tick_save.is_empty() or ("%d %s" % [SaveIO.writes, SaveIO._stat()]) != _tick_sig:   # (every write made by the game is counted, so none is missed)
+		_on_energy_changed()
+		return
+	_energy_btn.text = "%d/%d" % [Energy.update(_tick_save), Energy.MAX]
+	_refresh_dots(_tick_save)
 
 # Red dots (dev142): one rule, Progress.attention, feeds the nav tabs (Store, Gear, Quests)
 # and the Home buttons (Daily = Quests, Gifts = today's gift, Patrol = something to collect).
