@@ -198,7 +198,7 @@ func _stop_score(kind: String, run: Dictionary, row: int, i: int) -> float:
 	var healthy := hp >= 0.65 and sh >= 0.5 and hull >= 0.8
 	var v := 0.0
 	match kind:
-		"fight": v = 2.0
+		"fight": v = 2.0 if not Runs.rage_at(run, row, i) else (2.3 if healthy else 0.4)   # (an Enraged pack: a better card, taken when healthy like an elite)
 		"elite": v = (2.6 if healthy else 0.5)
 		"champ": v = (2.8 if healthy and hp >= 0.75 else 0.3)
 		"card": v = 3.0
@@ -256,12 +256,12 @@ func _map_step() -> bool:
 			best_v = v
 			best = int(j)
 	var kind := Runs.go(run, best)
-	var where := "b%d r%d %-6s" % [Runs.stage_i(run) + 1, step + 1, kind]
+	var where := "b%d r%d %-6s" % [Runs.stage_i(run) + 1, step + 1, "RAGE" if Runs.raged(run) else kind]
 	if Runs.is_fight(kind):
 		d["run"] = run
 		d["selected_mode"] = "run"
 		_store(d)
-		_fight = {"where": where, "kind": kind, "board": Runs.stage_i(run) + 1, "row": step + 1, "at": best, "diff": Runs.diff_stage(run, kind),
+		_fight = {"rage": Runs.raged(run), "where": where, "kind": kind, "board": Runs.stage_i(run) + 1, "row": step + 1, "at": best, "diff": Runs.diff_stage(run, kind),
 			"hpx": Runs.step_hp(run) * (Runs.ELITE_HP if kind == "elite" else 1.0), "cards": RouteCards.count(run), "lives": Runs.lives_left(run)}
 		_spawn()
 		return true
@@ -465,14 +465,23 @@ func _report() -> void:
 		var hurt_w := 0
 		var again_n := 0   # fights right after a lost life, and how many of those were won
 		var again_w := 0
+		var rage := [0, 0, 0, 0.0, 0.0, 0.0]   # Enraged packs: fought, lost, attempts that ENDED on one, sum of the lowest hero / shield / hull inside
 		for at in a:
 			if int(at.lost) > 0:
 				hurt_n += 1
 				hurt_w += 1 if bool(at.won) else 0
+			if not bool(at.won) and bool(at.get("last_loss", {}).get("rage", false)):
+				rage[2] += 1
 			for f0 in at.stops:
 				if f0.has("t") and bool(f0.get("after_loss", false)):
 					again_n += 1
 					again_w += 1 if bool(f0.won) else 0
+				if f0.has("t") and bool(f0.get("rage", false)):
+					rage[0] += 1
+					rage[1] += 0 if bool(f0.won) else 1
+					rage[3] += float(f0.in_hp)
+					rage[4] += float(f0.in_shield)
+					rage[5] += float(f0.in_hull)
 			wins += 1 if bool(at.won) else 0
 			lost += int(at.lost)
 			t += float(at.t)
@@ -527,6 +536,9 @@ func _report() -> void:
 		champ_t.sort()
 		print("   final platforms: the young boss of an earlier board lived %s s (middle %s)  | the LAST boss lived %s s (middle %s)" % [str(boss_t), _mid(boss_t), str(last_t), _mid(last_t)])
 		print("   lives: %d attempts lost a life, %d of them still won  | the fight right after a lost life: %d fought, %d won" % [hurt_n, hurt_w, again_n, again_w])
+		if int(rage[0]) > 0:
+			print("   enraged packs: %d fought, %d lost, %d attempts ENDED on one  | lowest inside the fight: hero %.0f%%  shield %.0f%%  hull %.0f%%" % [int(rage[0]), int(rage[1]), int(rage[2]),
+				100.0 * float(rage[3]) / int(rage[0]), 100.0 * float(rage[4]) / int(rage[0]), 100.0 * float(rage[5]) / int(rage[0])])
 		var bkeys: Array = boards.keys()
 		bkeys.sort()
 		for bk in bkeys:   # where the pressure is: a wall shows as a row that loses far more than the rows round it

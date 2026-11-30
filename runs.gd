@@ -260,7 +260,54 @@ static func diff_stage(run: Dictionary, kind: String = "") -> int:
 	d += eff_step(run) / 2 + int(vary(run).stage)
 	if kind == "elite" or kind == "champ":
 		d += (FIRST_UP if first and kind == "elite" else ELITE_UP) + (CHAMP_UP if kind == "champ" else 0)
+	if kind == "fight" and raged(run):
+		d += RAGE_UP
 	return clampi(d, 1, StageData.MAX_STAGE)
+
+# AN ENRAGED PACK (Rudy 2026-11-30: "by chance, there could be a platform that has enemies on it, and the enemies
+# could have an advantage or be tougher ... glowing red ... in later, more difficult expeditions it can be a random
+# platform ... It could be very random"). From expedition RAGE_FROM on, each board has a chance (rage_chance: it
+# rises a little with the expedition) that ONE ordinary fight platform after row 1, on any way, forced or not, is
+# enraged. It is a FLAG on the platform ({"rage": true}), not a kind: is_fight / kind_at answer "fight" as ever, and
+# a run saved before this has no flag and plays unchanged. Taking it sets run.rage until the stop is cleared or lost.
+# Harder by MORE BUGS first (every wave RAGE_CROWD times as many, fought RAGE_UP stages further up), RAGE_HP of health
+# on top. It pays an elite-grade offer (uncommon cards where a plain fight offers commons), one pick.
+static var RAGE_FROM := 5
+static var RAGE_CHANCE := 0.35
+static var RAGE_CHANCE_STEP := 0.03   # more for every expedition past RAGE_FROM
+static var RAGE_CHANCE_MAX := 0.6
+static var RAGE_UP := 1
+static var RAGE_CROWD := 1.35
+static var RAGE_HP := 1.0
+const RAGE_NAME := "Enraged pack"
+const RAGE_TEXT := "More of them, and angry. Win: a better card"
+static func rage_chance(n: int) -> float:
+	return 0.0 if n < RAGE_FROM else minf(RAGE_CHANCE + RAGE_CHANCE_STEP * (n - RAGE_FROM), RAGE_CHANCE_MAX)
+
+static func raged(run: Dictionary) -> bool:
+	return bool(run.get("rage", false))
+
+static func rage_at(run: Dictionary, row: int, i: int) -> bool:
+	var m := rows(run)
+	return row >= 0 and row < m.size() and i >= 0 and i < m[row].size() and bool(m[row][i].get("rage", false))
+
+# rolled when a board is made (ensure_map), with dice of its own so the board's layout is what it was
+static func _place_rage(run: Dictionary) -> void:
+	var m = run.get("map")
+	if not (m is Array) or m.size() < STEPS + 1:
+		return
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(run.get("seed", 1)) * 7411 + 313
+	if rng.randf() >= rage_chance(int(run.get("exp", 1))):
+		return
+	var opts: Array = []
+	for r in range(2, STEPS):
+		for j in m[r].size():
+			if String(m[r][j].get("k", "")) == "fight":
+				opts.append([r, j])
+	if not opts.is_empty():
+		var o: Array = opts[rng.randi() % opts.size()]
+		m[int(o[0])][int(o[1])]["rage"] = true
 
 # the later families are tougher bug for bug (a Bulwark has nearly twice a Drifter's health and bursts
 # into three): FAMILY_EASE takes that out of their health, so the roll is who he faces, not how hard.
@@ -305,7 +352,7 @@ static func fight_waves(run: Dictionary, kind: String = "") -> Array:
 		var wave: Array = []
 		var big: bool = kind == "boss" and w == cut.size() - 1
 		for spec in cut[w]:
-			var total := roundi(int(spec[1]) * ((BIG_WAVE_MINI if boss_mini(run) else BIG_WAVE) if big else 1.0))
+			var total := roundi(int(spec[1]) * ((BIG_WAVE_MINI if boss_mini(run) else BIG_WAVE) if big else (RAGE_CROWD if kind == "fight" and raged(run) else 1.0)))
 			var k := mini(roundi(total * share), total) if sec >= 0 else 0
 			if total - k > 0:
 				wave.append([StageData.family_unit(lead, String(spec[0])), total - k])
@@ -412,6 +459,7 @@ static func next_stage(run: Dictionary) -> void:
 		run.erase(k)
 	run["step"] = 0
 	run["node"] = ""
+	run.erase("rage")
 	run["flew"] = int(run.stage)
 	ensure_map(run)
 
@@ -1211,6 +1259,7 @@ static func ensure_map(run: Dictionary) -> bool:
 			return true
 		return false
 	run["map"] = build_map(int(run.get("seed", 1)), route_of(run))
+	_place_rage(run)
 	run["shape"] = shape_of(int(run.get("seed", 1)), route_of(run))
 	run["bv"] = BOARD_V
 	var path: Array = [0]
@@ -1262,6 +1311,10 @@ static func go(run: Dictionary, i: int) -> String:
 	var k := kind_at(run, int(run.get("step", 0)) + 1, i)
 	run["to"] = i
 	run["node"] = k
+	if k == "fight" and rage_at(run, int(run.get("step", 0)) + 1, i):   # an ENRAGED PACK
+		run["rage"] = true
+	else:
+		run.erase("rage")
 	return k
 
 # the first linked platform of a kind (-1 = none): for the checks and the old "take this kind" callers
@@ -1387,7 +1440,7 @@ static func exp_hp(n: int) -> float:
 	return 1.0 + EXP_HP * (n - 1) + EXP_LATE * maxi(n - EXP_LATE_FROM, 0)
 static func step_hp(run: Dictionary) -> float:
 	var node := String(run.get("node", ""))
-	return card_hp(run) * first_ease(run) * life_ease(run) * (MINI_PLATFORM_HP if node == "boss" and boss_mini(run) else 1.0) * RUN_HP * (1.0 + STEP_HP * eff_step(run) + STAGE_HP * stage_i(run)) * stage_up(stage_i(run), int(run.get("exp", 1))) * family_ease(run) * late_hp(int(run.get("exp", 1))) * exp_hp(int(run.get("exp", 1))) * (BOSS_HP if node == "boss" else 1.0) * (ELITE_HP * CHAMP_HP if node == "champ" else 1.0)
+	return card_hp(run) * first_ease(run) * life_ease(run) * (RAGE_HP if node == "fight" and raged(run) else 1.0) *(MINI_PLATFORM_HP if node == "boss" and boss_mini(run) else 1.0) * RUN_HP * (1.0 + STEP_HP * eff_step(run) + STAGE_HP * stage_i(run)) * stage_up(stage_i(run), int(run.get("exp", 1))) * family_ease(run) * late_hp(int(run.get("exp", 1))) * exp_hp(int(run.get("exp", 1))) * (BOSS_HP if node == "boss" else 1.0) * (ELITE_HP * CHAMP_HP if node == "champ" else 1.0)
 
 # HOW LONG THE BOSS ITSELF LIVES (2026-11-28, REVIEW-expedition-balance.md). In an Expedition a boss has the
 # OLD plain boss health (battle BOSS_HP 3.4: the campaign's far larger BOSS_STAGE_HP is skipped for every
@@ -1536,6 +1589,7 @@ static func _advance(run: Dictionary) -> void:
 	run["step"] = int(run.get("step", 0)) + (2 if skip else 1)
 	run["cleared"] = int(run.get("cleared", 0)) + 1
 	run["node"] = ""
+	run.erase("rage")
 
 # the battle reports a fight: the state it ended in carries on, or the run ends
 static func fight_done(run: Dictionary, won: bool, hp_share: float, shield_share: float, hull_share: float, cards: Dictionary) -> void:
@@ -1552,6 +1606,7 @@ static func fight_done(run: Dictionary, won: bool, hp_share: float, shield_share
 	else:
 		run["cards"] = cards.duplicate()
 	var kind0 := String(run.get("node", ""))
+	var raged0 := kind0 == "fight" and raged(run)   # (an ENRAGED PACK: read before _advance clears it)
 	var elite := kind0 == "elite" and not RouteCards.on(run)
 	if elite:
 		run["refreshes"] = int(run.get("refreshes", 0)) + 1
@@ -1568,7 +1623,7 @@ static func fight_done(run: Dictionary, won: bool, hp_share: float, shield_share
 		run["prize"] = int(run.get("step", 0))   # an ELITE PRIZE waits on the map (the stop it was won at)
 	if RouteCards.on(run) and bool(run.get("alive", true)):   # EXPEDITION CARDS: every won fight pays a pick (prize_offers)
 		run["prize"] = int(run.get("step", 0)) + 100 * int(run.get("cleared", 0))
-		run["prize_k"] = kind0
+		run["prize_k"] = "rage" if raged0 else kind0   # (an enraged pack pays an elite-grade offer, one pick: prize_offers)
 		run.erase("prize_n")
 
 # ELITE PRIZE (2026-11-27, Rudy: "if you face an elite wave, then you get something really worth it"):
@@ -1586,7 +1641,8 @@ static func prize_offers(save: Dictionary, run: Dictionary) -> Array:
 	if not prize_due(run):
 		return []
 	if RouteCards.on(run):
-		return RouteCards.offers(save, run, String(run.get("prize_k", "fight")), int(run.get("seed", 1)) * 211 + int(run.get("prize", 0)) * 3371 + 5)
+		var pk := String(run.get("prize_k", "fight"))
+		return RouteCards.offers(save, run, "elite" if pk == "rage" else pk, int(run.get("seed", 1)) * 211 + int(run.get("prize", 0)) * 3371 + 5)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = int(run.get("seed", 1)) * 211 + int(run.get("prize", 0)) * 3371 + int(run.get("at", 0)) * 7 + 5
 	var h := Heroes.read(save)
@@ -1730,6 +1786,7 @@ static func lose_life(run: Dictionary) -> void:
 		for k in ["hp", "shield", "hull"]:
 			run[k] = maxf(float(run.get(k, 1.0)), LIFE_MEND)
 	run["node"] = ""
+	run.erase("rage")
 	run.erase("to")
 	run.erase("skip")
 	run.erase("on")
