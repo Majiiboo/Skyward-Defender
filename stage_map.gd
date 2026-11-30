@@ -416,6 +416,10 @@ func _zone_span(q: int) -> Vector2:
 	var a := q / 2
 	var bottom := _band_bottom(a)
 	var split := _node_pos(a * 10 + 5).y - (STEP + 46.0) * 0.5
+	if q == 0:
+		return Vector2(split, bottom + PAD_BOT + 120.0)   # the first sky runs on under the foot of the trail
+	if q == StageData.SECTORS.size() - 1:
+		return Vector2(bottom - BAND_H - PAD_TOP - 120.0, split)   # and the last one over its top
 	return Vector2(split, bottom) if q % 2 == 0 else Vector2(bottom - BAND_H, split)
 
 func _draw_sky() -> void:
