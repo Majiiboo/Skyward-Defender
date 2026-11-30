@@ -965,7 +965,7 @@ func _open_many(tier: String, how: String, n: int) -> void:
 	if how == "crystals" and n > 1 and not DevTools.on:
 		var cost := int(c.crystals) * (n - 1)
 		if int(d.get("crystals", 0)) < cost:
-			_toast("Not enough crystals")
+			Sfx.play("locked"); _toast("Not enough crystals")
 			return
 		d["crystals"] = int(d.get("crystals", 0)) + int(c.crystals)   # the tenth is on the house
 	var total := {}
@@ -1170,7 +1170,7 @@ func _teaser(icon: Texture2D, big: String, small: String) -> PanelContainer:
 func _buy(o: Dictionary) -> void:
 	d = Progress.read()
 	if int(d.get("crystals", 0)) < int(o.price):
-		_toast("Not enough crystals")
+		Sfx.play("locked"); _toast("Not enough crystals")
 		return
 	d["crystals"] = int(d.get("crystals", 0)) - int(o.price)
 	Sfx.play("buy")
@@ -1253,7 +1253,7 @@ func _buy_kind(deal: Dictionary) -> void:
 	var real: String = reward.keys()[0]
 	var price: int = int(deal.n) * int(Parts.kind(real).crystals)
 	if int(d.get("crystals", 0)) < price and not DevTools.on:
-		_toast("Not enough crystals")
+		Sfx.play("locked"); _toast("Not enough crystals")
 		return
 	if not DevTools.on:
 		d["crystals"] = int(d.get("crystals", 0)) - price
@@ -1973,7 +1973,7 @@ func _stage_offer_card(stage: int) -> Button:
 	h.add_theme_constant_override("separation", 10)
 	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	b.add_child(h)
-	var pic := _floating(UIKit.ic("pack_stage", "ic_pack"), 80.0, 0.0)
+	var pic := _floating(UIKit.ic("chest2_e_closed", "ic_pack"), 80.0, 0.0)
 	pic.custom_minimum_size = Vector2(80, 84)
 	if gone:
 		pic.modulate = Color(0.5, 0.55, 0.68, 0.8)

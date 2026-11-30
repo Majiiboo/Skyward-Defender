@@ -163,7 +163,12 @@ func _ready() -> void:
 		StageOffers.mark_seen(ws, StageOffers.due(ws))
 		ws["stage_offer_dot"] = true
 		Progress.write(ws)
-	if news:
+	var rz = ws.get("resume", {})   # RESUME AFTER A CRASH: a fight that never ended (battle.gd _checkpoint)
+	if typeof(rz) == TYPE_DICTIONARY and not rz.is_empty():
+		get_tree().create_timer(0.5).timeout.connect(func():
+			if is_inside_tree():
+				_resume_ask(rz))
+	elif news:
 		WhatsNew.mark(ws)
 		Progress.write(ws)
 		get_tree().create_timer(0.6).timeout.connect(func():
@@ -184,7 +189,7 @@ func _ready() -> void:
 			if is_inside_tree() and _current_view == null and _popup_layer == null:
 				var off := StageOffers.offer(so)
 				Moment.show(self, {"title": String(off.name), "text": "A bundle worth %d crystals for %d. It waits in Store > Offers > Stage if you pass now." % [int(off.was), int(off.cost)],
-					"tex": UIKit.ic("pack_stage", "ic_pack"), "col": UIKit.GOLD, "chip": "STAGE %d CLEARED" % so, "go_text": "SHOW ME",
+					"tex": UIKit.ic("chest2_e_closed", "ic_pack"), "col": UIKit.GOLD, "chip": "STAGE %d CLEARED" % so, "go_text": "SHOW ME",
 					"go": func():
 						get_tree().root.set_meta("store_tab", 1)
 						get_tree().root.set_meta("offers_tab", 3)
@@ -194,10 +199,10 @@ func _ready() -> void:
 	call_deferred("_home_tips")   # guided first-time tips (Tips)
 
 func _load_save() -> void:
-	if FileAccess.file_exists("user://skybound_save.json"):
+	if SaveIO.exists():
 		var f := FileAccess.open("user://skybound_save.json", FileAccess.READ)
 		if f:
-			var data = JSON.parse_string(f.get_as_text())
+			var data = SaveIO.read()
 			if typeof(data) == TYPE_DICTIONARY:
 				coins = int(data.get("coins", 0))
 				crystals = int(data.get("crystals", 0))
@@ -1284,18 +1289,16 @@ func _change_stage(d: int) -> void:
 
 func _write_selection() -> void:
 	var data := {}
-	if FileAccess.file_exists("user://skybound_save.json"):
+	if SaveIO.exists():
 		var f := FileAccess.open("user://skybound_save.json", FileAccess.READ)
 		if f:
-			var d = JSON.parse_string(f.get_as_text())
+			var d = SaveIO.read()
 			if typeof(d) == TYPE_DICTIONARY:
 				data = d
 				DevTools.on = bool(d.get("dev_mode", false))
 	data["selected_stage"] = stage
 	data["selected_elite"] = mode == "Elite"
-	var out := FileAccess.open("user://skybound_save.json", FileAccess.WRITE)
-	if out:
-		out.store_string(JSON.stringify(data))
+	SaveIO.write(data)   # the safe write (save_io.gd)
 
 func _set_home_visible(visible: bool) -> void:
 	# Home content on/off. The nav stays. In menu views the wallpaper stays on screen,
@@ -2150,3 +2153,55 @@ func _intel_sheet() -> void:
 # capture hook (tools/dev/capture.gd CAP_CALL="_dbg_intel"): the "This stage" sheet
 func _dbg_intel() -> void:
 	_intel_sheet()
+
+# RESUME AFTER A CRASH (Rudy 2026-11-30): the game closed in the middle of a campaign fight (battle.gd
+# _checkpoint left save "resume"). Ask once: Continue = back into that fight at the start of the wave
+# it had reached, with its cards and damage; No = the note is wiped, as if he had left the stage.
+func _resume_ask(rz: Dictionary) -> void:
+	var st := clampi(int(rz.get("stage", 1)), 1, StageData.MAX_STAGE)
+	var wv := int(rz.get("wave", 0)) + 1
+	var total: int = StageData.waves(st).size()
+	var layer := ColorRect.new()
+	layer.color = Color(0.0, 0.01, 0.04, 0.62)
+	layer.set_anchors_preset(Control.PRESET_FULL_RECT)
+	layer.mouse_filter = Control.MOUSE_FILTER_STOP
+	layer.z_index = 50
+	add_child(layer)
+	var cc := CenterContainer.new()
+	cc.set_anchors_preset(Control.PRESET_FULL_RECT)
+	layer.add_child(cc)
+	var p := UIKit.popup_panel()
+	p.custom_minimum_size = Vector2(310, 0)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 10)
+	v.add_child(UIKit.popup_title("Continue your fight?"))
+	v.add_child(UIKit.title("%sStage %d  ·  wave %d of %d" % ["Elite  ·  " if bool(rz.get("elite", false)) else "", st, mini(wv, total), total], 17, UIKit.GOLD, HORIZONTAL_ALIGNMENT_CENTER))
+	var msg := UIKit.label("The game closed in the middle of it. Your cards and your damage are as you left them.", 13, Color(0.82, 0.87, 0.94), HORIZONTAL_ALIGNMENT_CENTER)
+	msg.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	v.add_child(msg)
+	var yes := UIKit.gold_button("CONTINUE", 18)
+	yes.custom_minimum_size = Vector2(0, 48)
+	yes.pressed.connect(func():
+		var d := Progress.read()
+		d["selected_stage"] = st
+		d["selected_elite"] = bool(rz.get("elite", false))
+		d["selected_mode"] = "normal"
+		d["resume_go"] = true
+		Progress.write(d)
+		_smooth_change_scene("res://battle.tscn"))
+	v.add_child(yes)
+	var no := UIKit.ghost_button("No, leave it", 14)
+	no.custom_minimum_size = Vector2(0, 42)
+	no.pressed.connect(func():
+		var d := Progress.read()
+		d["resume"] = {}
+		d["resume_go"] = false
+		Progress.write(d)
+		layer.queue_free())
+	v.add_child(no)
+	p.add_child(v)
+	cc.add_child(p)
+	UIKit.pop_in(p)
+
+func _dbg_resume() -> void:
+	_resume_ask({"stage": 12, "elite": false, "wave": 4})
