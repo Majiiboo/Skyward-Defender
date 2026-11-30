@@ -25,6 +25,7 @@ func _initialize() -> void:
 	_check_unlocks()
 	_check_heroes()
 	_check_second_six()
+	_check_signature_weapons()
 	_check_hero_cards()
 	_check_materials()
 	_check_store()
@@ -1688,7 +1689,9 @@ func _check_mastery() -> void:
 # mastery per weapon; the Specialty slot is earned with all four at mastery step 3
 func _check_four_weapons() -> void:
 	for hid in Heroes.ROSTER:
-		_expect(Arsenal.classes(hid) == ["sidearm", "twin", "main", "heavy"], "%s has the four in order" % hid)
+		_expect(Arsenal.classes(hid).size() == 4 and (Heroes.SECOND.has(hid) or Arsenal.classes(hid) == ["sidearm", "twin", "main", "heavy"]), "%s has the four in order" % hid)
+		for c4 in Arsenal.ORDER:
+			_expect(Arsenal.classes(hid).has(c4), "%s has a %s" % [hid, c4])
 		for cls in Arsenal.classes(hid):
 			_expect(String(GearData.HERO_WEAPONS[hid][cls]) != "", "%s names his %s" % [hid, cls])
 	var s := {"coins": 5000, "hero": {"selected": "frost", "owned": ["rook", "frost"], "levels": {"frost": 4, "rook": 9}, "tiers": {}}, "arsenal": {}}
@@ -2687,7 +2690,7 @@ func _check_second_six() -> void:
 		_expect(card != "" and int(Cards.CARDS[card].max) == 5 and Cards.type_of(card) == "off" and Cards.STEPS5.has(card) and Array(Cards.STEPS5[card]).size() == 4 and Cards.OVERCHARGE.has(card), "hero %s: his own five-level card with every line" % hid)
 		_expect(Cards.FUSIONS.has("sig_" + hid) and String(Cards.FUSIONS["sig_" + hid].parts[0]) == card, "hero %s: his signature evolution grows from his card" % hid)
 		_expect(Cards.evos_open(hid, 1, {}).has("sig_" + hid) and Cards.draw({}, 60, null, 99, false, [], hid).has(card), "hero %s: his card and signature are on offer for him" % hid)
-		_expect(Arsenal.SETS.has(hid) and Arsenal.classes(hid) == Arsenal.ORDER and String(Arsenal.special(hid).get("name", "")) != "" and float(Arsenal.special(hid).get("cd", 0.0)) > 0.0, "hero %s: four weapons and a Specialty" % hid)
+		_expect(Arsenal.SETS.has(hid) and Arsenal.classes(hid).size() == 4 and String(Arsenal.special(hid).get("name", "")) != "" and float(Arsenal.special(hid).get("cd", 0.0)) > 0.0, "hero %s: four weapons and a Specialty" % hid)
 		var key := Heroes.style_of(hid)
 		for cls in Arsenal.ORDER:
 			var item := String(GearData.CLASS_ITEM[cls])
@@ -2758,6 +2761,52 @@ func _check_second_six() -> void:
 	var oh := Heroes.read(old)
 	var oa := Arsenal.read(old)
 	_expect(Heroes.selected(oh) == "frost" and Heroes.level(oh, "frost") == 12 and Heroes.shards(oh, "frost") == 7 and not Heroes.owned(oh, "tundra"), "an old save keeps its heroes; the new six are not owned")
-	_expect(oa.has("orbit") and String(oa["orbit"].equipped) == "sidearm" and int(Arsenal.level(oa, "frost", "main")) == 9, "an old arsenal gains the new heroes' rows and keeps its levels")
+	_expect(oa.has("orbit") and String(oa["orbit"].equipped) == "main" and int(Arsenal.level(oa, "frost", "main")) == 9, "an old arsenal gains the new heroes' rows and keeps its levels")
 	_expect(Heroes.unlock(old, oh, "orbit", false) == "" and Heroes.owned(oh, "orbit") and int(old.coins) == 2000, "Orbit is bought like any hero")
 	_expect(Heroes.hero_for_planet(15) == "sparks" and Heroes.hero_for_planet_of(15, "gizmo") == "gizmo" and Heroes.hero_for_planet_of(15, "orbit") == "sparks", "planet shards go to the hero on duty when the planet is weak to his element")
+
+# ONE SIGNATURE WEAPON, FOUR FIRING MODES (2026-11-30): the second six carry one weapon; the four
+# classes underneath are its modes, the first (free) one is the mode his picture shows
+func _check_signature_weapons() -> void:
+	var bt = load("res://battle.gd")
+	var firsts := {"orbit": "main", "gizmo": "heavy", "tundra": "heavy", "inkwell": "main", "mirage": "sidearm", "blaze": "twin"}
+	for hid in Heroes.ORDER:
+		_expect(GearData.is_signature(hid) == Heroes.SECOND.has(hid), "%s: a signature weapon exactly for the second six" % hid)
+	for hid in firsts:
+		_expect(Arsenal.first(hid) == String(firsts[hid]) and Arsenal.open_level(hid, String(firsts[hid])) == 1 and Arsenal.cost(hid, String(firsts[hid])) == 0, "%s: his fitting mode is the free first one" % hid)
+		_expect(GearData.signature_name(hid) != "" and GearData.signature_text(hid) != "", "%s: his weapon has a name and a line" % hid)
+		var names := {}
+		for cls in Arsenal.classes(hid):
+			var nm := GearData.weapon_name(String(GearData.CLASS_ITEM[cls]), hid)
+			_expect(nm != "" and nm != GearData.signature_name(hid) and nm.to_lower() != Shots.text(hid, String(cls)).to_lower(), "%s %s: a mode name of its own (%s)" % [hid, cls, nm])
+			names[nm] = true
+		_expect(names.size() == 4, "%s: four different mode names" % hid)
+		_expect(GearData.weapon_title("frost_weapon", hid).contains(GearData.signature_name(hid)), "%s: a mode is spoken of as a mode of his weapon" % hid)
+		# a fresh save: he holds his first mode and nothing else
+		var fresh := {"hero": {"selected": hid, "owned": ["rook", hid], "levels": {}, "tiers": {}}, "arsenal": {}}
+		var fa := Arsenal.read(fresh)
+		_expect(Arsenal.equipped(fa, hid) == String(firsts[hid]) and Array(fa[hid].owned) == [String(firsts[hid])], "%s: a fresh save starts in his first mode" % hid)
+		_expect(String(GearData.read(fresh).equipped.Weapon) == String(GearData.CLASS_ITEM[firsts[hid]]), "%s: the fight sees his first mode" % hid)
+		_expect(Arsenal.why_not(fresh, hid, String(Arsenal.classes(hid)[1])) == "Hero Lv.5", "%s: the second mode waits for hero Lv.5" % hid)
+		# a row from before the signature weapons: an untouched pistol becomes his first mode, a levelled one stays in hand
+		if String(firsts[hid]) != "sidearm":
+			var o1 := {"hero": {"selected": hid, "owned": ["rook", hid], "levels": {}, "tiers": {}}, "arsenal": {hid: {"equipped": "sidearm", "owned": ["sidearm"], "levels": {}}}}
+			var a1 := Arsenal.read(o1)
+			_expect(Arsenal.equipped(a1, hid) == String(firsts[hid]) and Array(a1[hid].owned).has("sidearm"), "%s: an untouched old row takes up the first mode and keeps the pistol" % hid)
+			var o2 := {"hero": {"selected": hid, "owned": ["rook", hid], "levels": {}, "tiers": {}}, "arsenal": {hid: {"equipped": "sidearm", "owned": ["sidearm", "twin"], "levels": {"sidearm": 7, "twin": 3}}}}
+			var a2 := Arsenal.read(o2)
+			_expect(Arsenal.equipped(a2, hid) == "sidearm" and Arsenal.level(a2, hid, "sidearm") == 7 and Arsenal.level(a2, hid, "twin") == 3 and Array(a2[hid].owned).has(String(firsts[hid])), "%s: a played old row keeps its weapon in hand and its levels" % hid)
+	_expect(not GearData.is_signature("frost") and GearData.weapon_title("frost_weapon", "frost") == "Frost Rifle" and Arsenal.first("frost") == "sidearm", "the first six keep four separate weapons")
+	# Orbit's sniper round: its own shape, slow, through the whole line
+	_expect(Shots.shape_of("orbit", "main") == "lance" and Shots.shape_of("orbit", "sidearm") == "pellet" and Shots.shape_of("ion", "main") == "stream" and Shots.shape_of("tundra", "main") == "stream", "only Orbit's rifle fires a lance")
+	_expect(Shots.feel("lance").has("snd") and Shots.text("orbit", "main") != "", "the lance has a feel and a name")
+	var om: Dictionary = bt.HERO_WPN["orbit"]["main"]
+	_expect(bool(om.get("rail", false)) and float(om.interval) >= 0.9 and float(om.interval) <= 1.1, "Orbit's round: about one a second, through every bug")
+	_expect(is_equal_approx(float(WeaponSteps.bonus("main", "orbit", 25).range_x), 1.0) and int(WeaponSteps.bonus("main", "orbit", 30).sure_every) == 3 and int(WeaponSteps.bonus("main", "frost", 30).sure_every) == 0, "the sniper rifle has its own milestones")
+	for i in WeaponSteps.LEVELS.size():
+		var tx := String(WeaponSteps.step("frost_weapon", "orbit", i).get("text", "")).to_lower()
+		_expect(tx != "" and not tx.contains("stream") and not tx.contains("ray") and not tx.contains("focus"), "Orbit's rifle milestone %d does not speak of a stream" % i)
+	_expect(Chips.every("frag", "main", "orbit") < Chips.every("frag", "sidearm") and Chips.every("frag", "main", "frost") == Chips.every("frag", "main"), "chips count the sniper's rounds as slowly as a cannon's")
+	_expect(String(Mastery.track("orbit:main")[4].name) != String(Mastery.TRACKS["main"][4].name) and Mastery.track("frost:main") == Mastery.TRACKS["main"] and Mastery.track("orbit:main").size() == Mastery.STEPS, "the sniper rifle's last mastery step is its own")
+	# the five small twists sit on the fitting mode
+	_expect(int(bt.HERO_WPN["gizmo"]["heavy"].get("scatter", 0)) > 0 and float(bt.HERO_WPN["tundra"]["heavy"].get("splash_slow", 0.0)) > 0.0 and int(bt.HERO_WPN["inkwell"]["main"].get("puddle_every", 0)) > 0 and int(bt.HERO_WPN["mirage"]["sidearm"].get("echo_every", 0)) == 3 and float(bt.HERO_WPN["blaze"]["twin"].get("fan", 0.0)) > 0.0, "each of the other five has his twist")

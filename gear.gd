@@ -129,6 +129,15 @@ func _weapon_show_pic(id: String) -> Array:
 			return [load(p), true]
 	return [_pic(id), false]
 
+# THE ONE PICTURE OF A SIGNATURE WEAPON (the second six, GearData.SIGNATURE), [texture, muzzle-up]:
+# Luna's side view of it once it is painted (heroes/<id>/side_weapon.png), and until then what the
+# page showed before for the class his picture fits (his first mode)
+func _sig_show_pic(hid: String) -> Array:
+	var own := "res://heroes/%s/side_weapon.png" % hid
+	if ResourceLoader.exists(own):
+		return [load(own), true]
+	return _weapon_show_pic(String(GearData.CLASS_ITEM[Arsenal.first(hid)]))
+
 # the same picture for a small tile: a side view is laid on its side (muzzle to the right), as in
 # the showcase box, so the four tiles read as a pistol, pistols, a rifle and a cannon
 var _tile_pics := {}
@@ -2307,6 +2316,52 @@ func _on_unlock(with_crystals: bool) -> void:
 # ring, a soft light column); Luna's painted layers (gear/stand_disc.png, stand_glow.png,
 # stand_beam.png, LUNA-BRIEF-hero-stand.md) replace the code shapes the moment they exist.
 # Same API as the old PlatformFloor: feet_y(), glow, glow_col, flash(), tiles.
+# A FIRING MODE'S TILE (the second six, one signature weapon with four modes): what that mode fires,
+# drawn with the fight's own shot drawings (Shots) as light on the dark tile. No painted art.
+class ModeIcon extends Control:
+	var key := ""       # the hero's Shots key (Heroes.style_of)
+	var cls := "sidearm"
+	var t := 0.0
+
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		clip_contents = true
+		var mat := CanvasItemMaterial.new()
+		mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+		material = mat
+
+	func _process(delta: float) -> void:
+		t += delta
+		queue_redraw()
+
+	func _draw() -> void:
+		var c := size * 0.5
+		var sh := Shots.shape_of(key, cls)
+		var up := -PI / 2.0
+		match sh:
+			"ball":   # a pair, side by side
+				for s in [-1.0, 1.0]:
+					draw_set_transform(c + Vector2(s * 12.0, s * 3.0), up, Vector2.ONE)
+					Shots.draw(self, sh, key, 1.0, 3 if s < 0.0 else 4, t)
+			"stream":
+				var look := Shots.stream_look(key)
+				var foot := Vector2(c.x, size.y - 2.0)
+				if look == "cone":
+					Shots.draw_cone(self, foot, Vector2.UP, 0.42, size.y * 0.95, key, t)
+				elif look == "bits":
+					for i in 4:
+						draw_set_transform(Vector2(c.x + sin(i * 2.3) * 4.0, size.y - fposmod(t * 60.0 + i * size.y * 0.25, size.y)), up, Vector2.ONE)
+						Shots.draw(self, sh, key, 1.0, i, t)
+				else:
+					Shots.draw_stream(self, PackedVector2Array([foot, Vector2(c.x + sin(t * 2.0) * 3.0, size.y * 0.5), Vector2(c.x, 4.0)]), key, t, size.y * 1.15)
+			"lance":
+				draw_set_transform(Vector2(c.x, size.y * 0.4), up, Vector2.ONE)
+				Shots.draw(self, sh, key, 0.62, 1, t)
+			_:
+				draw_set_transform(c, up, Vector2.ONE)
+				Shots.draw(self, sh, key, 1.0 if sh == "pellet" else 0.9, 2, t)
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
 # THE WEAPON SHOWCASE (Rudy, 2026-11-13: "a big box to showcase it, they are really well designed"):
 # the weapon in hand, large, on a soft glow in the hero's element colour, slowly floating. A hero's
 # own top-view picture (heroes/<id>/fight/show_<class>.png, muzzle up) is laid on its side; the
@@ -2993,7 +3048,8 @@ func _weapons_screen(old: Control = null) -> void:
 	back.custom_minimum_size = Vector2(64, 36)
 	back.pressed.connect(func(): UIKit.close_sheet(layer))
 	head.add_child(back)
-	var nm := UIKit.title(GearData.weapon_name(eq, hid), 20, UIKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
+	var sig := GearData.is_signature(hid)   # the second six: ONE weapon, the four tiles are its firing MODES
+	var nm := UIKit.title(GearData.signature_name(hid) if sig else GearData.weapon_name(eq, hid), 20, UIKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
 	nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	nm.clip_text = true
 	head.add_child(nm)
@@ -3019,10 +3075,10 @@ func _weapons_screen(old: Control = null) -> void:
 	ws.custom_minimum_size = Vector2(0, 170)
 	ws.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	ws.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var big: Array = _weapon_show_pic(eq)
+	var big: Array = _sig_show_pic(hid) if sig else _weapon_show_pic(eq)   # a signature weapon is one picture, whatever mode is in use
 	ws.upright = bool(big[1])
 	ws.tex = big[0]
-	ws.twin = eq_cls == "twin" and ws.upright
+	ws.twin = eq_cls == "twin" and ws.upright and not sig
 	ws.col = el_col
 	ws.clip_contents = true
 	if _ws_fx == "swap":   # a weapon just came to hand: it slides in and fires at once
@@ -3033,9 +3089,10 @@ func _weapons_screen(old: Control = null) -> void:
 	if _chip_pop >= 0:   # a chip just went in: the next shot is the one that shows it
 		ws._n = 3
 		ws._cool = 0.4
-	ws.muz_up = 0.2 if (eq_cls == "sidearm" or eq_cls == "twin") else 0.0   # a pistol s barrel sits high in its picture
+	var pic_cls := Arsenal.first(hid) if sig else eq_cls   # the class of the picture shown
+	ws.muz_up = 0.2 if (pic_cls == "sidearm" or pic_cls == "twin") else 0.0   # a pistol s barrel sits high in its picture
 	if LIVE_ON_PAGE:
-		ws.shot = Shots.shape(eq_cls)   # the live firing preview: his real shots at a hologram target
+		ws.shot = Shots.shape_of(Heroes.style_of(hid), eq_cls)   # the live firing preview: his real shots at a hologram target
 	ws.element = Heroes.style_of(hid)
 	for cid in Chips.fitted(sdata, hid, eq_cls, _lvl(eq)):
 		if String(cid) != "":
@@ -3054,6 +3111,8 @@ func _weapons_screen(old: Control = null) -> void:
 		shot_b.add_theme_stylebox_override(sst, shot_sb)
 	shot_b.focus_mode = Control.FOCUS_NONE
 	shot_b.text = "%s  ›" % Shots.text(Heroes.style_of(hid), eq_cls)
+	if sig:   # which mode the one weapon is in, then what that mode fires
+		shot_b.text = "%s  ·  %s  ›" % [GearData.weapon_name(eq, hid), Shots.text(Heroes.style_of(hid), eq_cls)]
 	shot_b.add_theme_font_size_override("font_size", 12)
 	for fc in ["font_color", "font_hover_color", "font_pressed_color"]:
 		shot_b.add_theme_color_override(fc, el_col)
@@ -3100,7 +3159,7 @@ func _weapons_screen(old: Control = null) -> void:
 	bar_sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bar.add_child(bar_sp)
 	var mkey := Arsenal.key(hid, eq_cls)
-	var mb := UIKit.ghost_button("Mastery %d / %d  ›" % [Mastery.level(sdata, mkey), Mastery.TRACKS[Mastery.cls_of(mkey)].size()], 12)
+	var mb := UIKit.ghost_button("Mastery %d / %d  ›" % [Mastery.level(sdata, mkey), Mastery.track(mkey).size()], 12)
 	mb.custom_minimum_size = Vector2(132, 36)
 	UIKit.dot(mb, Mastery.ready(sdata, mkey))
 	mb.pressed.connect(func(): _weapon_info(layer, hid, eq))
@@ -3111,6 +3170,8 @@ func _weapons_screen(old: Control = null) -> void:
 	grid.columns = 4
 	grid.add_theme_constant_override("h_separation", 6)
 	grid.add_theme_constant_override("v_separation", 6)
+	if sig:   # one weapon: say that the four tiles are its modes
+		v.add_child(UIKit.label("Firing modes", 11, UIKit.MUTED, HORIZONTAL_ALIGNMENT_CENTER))
 	for cls in Arsenal.classes(hid):
 		var id: String = GearData.CLASS_ITEM[cls]
 		var open := GearData.owned(gear, id)
@@ -3118,8 +3179,23 @@ func _weapons_screen(old: Control = null) -> void:
 		var sub := ""   # an owned weapon: only its name
 		if not open:
 			sub = ("%s coins" % UIKit.num(Arsenal.cost(hid, String(cls)))) if why == "" or why == "Not enough coins" else why
-		var t := _pick_square(_weapon_tile_pic(id), GearData.weapon_name(id, hid), 96.0, id == eq, el_col if open else (UIKit.GOLD if why == "" else UIKit.SOFT), not open and why != "", sub)
+		var tile_tex: Texture2D = null
+		if not sig:
+			tile_tex = _weapon_tile_pic(id)
+		var t := _pick_square(tile_tex, GearData.weapon_name(id, hid), 96.0, id == eq, el_col if open else (UIKit.GOLD if why == "" else UIKit.SOFT), not open and why != "", sub)
 		t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		if sig:   # a mode tile shows what that mode FIRES (the weapon itself is the one picture above)
+			var mi := ModeIcon.new()
+			mi.key = Heroes.style_of(hid)
+			mi.cls = String(cls)
+			mi.set_anchors_preset(Control.PRESET_FULL_RECT)
+			mi.offset_left = 6.0
+			mi.offset_right = -6.0
+			mi.offset_top = 6.0
+			mi.offset_bottom = -22.0 if open else -34.0
+			if not open and why != "":
+				mi.modulate = Color(0.55, 0.58, 0.7, 0.6)
+			t.add_child(mi)
 		if open:
 			var lvp := PanelContainer.new()   # a small level pill, drawn over the picture
 			lvp.add_theme_stylebox_override("panel", UIKit.pill(Color(0.03, 0.05, 0.1, 0.85), 8, Vector2(5, 1)))
@@ -3160,8 +3236,12 @@ func _weapons_screen(old: Control = null) -> void:
 					PilotRig.set_gear(d)
 					Sfx.play("upgrade")
 					_select(selected_slot)
-					Moment.show(self, {"title": GearData.weapon_name(item, hid), "text": "%s unlocked for %s." % [String(GearData.CLASS_NAMES[wcls]), String(Heroes.ROSTER[hid].name)],
-						"tex": _weapon_show_pic(item)[0], "col": Heroes.element_color(_hero_el()), "chip": "NEW WEAPON", "go_text": "GOT IT"})
+					if sig:
+						Moment.show(self, {"title": GearData.weapon_name(item, hid), "text": "A new firing mode for the %s." % GearData.signature_name(hid),
+							"tex": _sig_show_pic(hid)[0], "col": Heroes.element_color(_hero_el()), "chip": "NEW MODE", "go_text": "GOT IT"})
+					else:
+						Moment.show(self, {"title": GearData.weapon_name(item, hid), "text": "%s unlocked for %s." % [String(GearData.CLASS_NAMES[wcls]), String(Heroes.ROSTER[hid].name)],
+							"tex": _weapon_show_pic(item)[0], "col": Heroes.element_color(_hero_el()), "chip": "NEW WEAPON", "go_text": "GOT IT"})
 			else:
 				_milestone_toast("%s: %s first" % [GearData.weapon_name(item, hid), ("reach " + why) if why.begins_with("Hero") else "more coins"])
 				return
@@ -3202,7 +3282,7 @@ func _weapons_screen(old: Control = null) -> void:
 		if ms_is > ms_was:   # a chip slot opened, and the weapon s own chip for it
 			var own_new: String = Chips.OWN[ms_is - 1]
 			Moment.show(self, {"title": "CHIP SLOT %d" % ms_is,
-				"text": "%s Lv.%d. New chip: %s. %s" % [GearData.weapon_name(item_was, _hero_id()), int(Chips.SLOT_LEVELS[ms_is - 1]), Chips.chip_name(own_new, _hero_id(), item_was), Chips.text(own_new, _hero_id(), item_was)], "tex": _weapon_show_pic(item_was)[0],
+				"text": "%s Lv.%d. New chip: %s. %s" % [GearData.weapon_name(item_was, _hero_id()), int(Chips.SLOT_LEVELS[ms_is - 1]), Chips.chip_name(own_new, _hero_id(), item_was), Chips.text(own_new, _hero_id(), item_was)], "tex": (_sig_show_pic(_hero_id()) if GearData.is_signature(_hero_id()) else _weapon_show_pic(item_was))[0],
 				"col": Chips.color(own_new), "chip": "NEW SLOT", "go_text": "GOT IT"}))
 	v.add_child(ub)
 	_ws_fx = ""
@@ -4958,7 +5038,7 @@ func _mastery_card(cls: String, layer: Control) -> Control:
 	v.add_child(head)
 	var nx := Mastery.next_step(data, cls)
 	if nx.is_empty():
-		var done := UIKit.label("Mastered. %s" % String(Mastery.TRACKS[Mastery.cls_of(cls)][Mastery.STEPS - 1].text), 12, UIKit.GOLD)
+		var done := UIKit.label("Mastered. %s" % String(Mastery.track(cls)[Mastery.STEPS - 1].text), 12, UIKit.GOLD)
 		done.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		v.add_child(done)
 		p.add_child(v)
@@ -5109,7 +5189,7 @@ func _mastery_track(key: String) -> Control:
 	var data := _read()
 	var lv := Mastery.level(data, key)
 	var kills := Mastery.kills(data, key)
-	var steps: Array = Mastery.TRACKS[Mastery.cls_of(key)]
+	var steps: Array = Mastery.track(key)
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 3)
 	for i in steps.size():

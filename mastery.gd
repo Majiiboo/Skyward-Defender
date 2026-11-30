@@ -47,6 +47,23 @@ const TRACKS := {
 	],
 }
 
+# A WEAPON THAT FIRES ANOTHER WAY than its class has its own step where the class's step would mean
+# nothing (2026-11-30): Orbit's sniper round already flies through every bug, so "every 4th bolt
+# pierces" is replaced. {"<hero>:<class>": {step index: row}}
+const TRACKS_OWN := {
+	"orbit:main": {4: {"name": "One breath", "text": "Fire rate +10% and crits hit 20% harder", "fx": {"rate": 0.1, "crit_dmg": 0.2}}},
+}
+
+# the five steps of a weapon key ("<hero>:<class>", or a bare class)
+static func track(k: String) -> Array:
+	var base: Array = TRACKS.get(cls_of(k), [])
+	if not TRACKS_OWN.has(k):
+		return base
+	var out: Array = base.duplicate()
+	for i in TRACKS_OWN[k]:
+		out[int(i)] = TRACKS_OWN[k][i]
+	return out
+
 static func read(save: Dictionary, cls: String) -> Dictionary:
 	var all = save.get("mastery", {})
 	var row = all.get(cls, {}) if all is Dictionary else {}
@@ -79,7 +96,7 @@ static func next_step(save: Dictionary, cls: String) -> Dictionary:
 	var lv := level(save, cls)
 	if lv >= STEPS or not TRACKS.has(cls_of(cls)):
 		return {}
-	var s: Dictionary = Dictionary(TRACKS[cls_of(cls)][lv]).duplicate()
+	var s: Dictionary = Dictionary(track(cls)[lv]).duplicate()
 	s["kills"] = int(KILLS[lv])
 	s["cost"] = int(COST[lv])
 	s["n"] = lv + 1
@@ -118,7 +135,7 @@ static func bonus(save: Dictionary, cls: String) -> Dictionary:
 	if not TRACKS.has(cls_of(cls)):
 		return out
 	for i in level(save, cls):
-		var fx: Dictionary = TRACKS[cls_of(cls)][i].fx
+		var fx: Dictionary = track(cls)[i].fx
 		for k in fx:
 			if k == "splash_x":
 				out[k] = float(out[k]) * float(fx[k])

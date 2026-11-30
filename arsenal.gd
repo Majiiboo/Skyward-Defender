@@ -21,8 +21,17 @@ extends RefCounted
 # what it fires (his element). The SPECIALTY slot (a unique weapon, not in the game yet) is
 # earned: all four of his weapons at mastery step SPECIAL_STEP.
 const ORDER := ["sidearm", "twin", "main", "heavy"]
+# THE SECOND SIX CARRY ONE SIGNATURE WEAPON WITH FOUR FIRING MODES (2026-11-30, GearData.SIGNATURE).
+# Underneath, a mode is still one of the four classes (its own level, chips, mastery, the same hero
+# levels and prices by position), but the order is his: the FIRST, free mode is the one his picture
+# shows him holding (Orbit the sniper rifle = main, Patch and Tundra the launcher / cannon = heavy,
+# Inkwell the sprayer = main, Mirage the pistol = sidearm, Blaze the forearm blasters = twin).
+# An older save that already holds one of them keeps what it owned, equipped and levelled; the new
+# first mode is simply his as well (read() always owns the first of the set).
 const SETS := {"rook": ORDER, "sparks": ORDER, "frost": ORDER, "hollow": ORDER, "nyx": ORDER, "ember": ORDER,
-	"orbit": ORDER, "gizmo": ORDER, "tundra": ORDER, "inkwell": ORDER, "mirage": ORDER, "blaze": ORDER}   # the second six (2026-11-27)
+	"orbit": ["main", "sidearm", "twin", "heavy"], "gizmo": ["heavy", "sidearm", "twin", "main"],
+	"tundra": ["heavy", "sidearm", "twin", "main"], "inkwell": ["main", "sidearm", "twin", "heavy"],
+	"mirage": ["sidearm", "twin", "main", "heavy"], "blaze": ["twin", "sidearm", "main", "heavy"]}
 const OPEN_LEVEL := [1, 5, 10, 15]          # the hero level that opens his 1st .. 4th weapon
 const OPEN_COST := [0, 2000, 5000, 10000]   # and its price in coins
 const SPECIAL_STEP := 3                     # mastery step on all four that earns the Specialty slot
@@ -86,6 +95,10 @@ static func read(save: Dictionary) -> Dictionary:
 				var e := String(r.get("equipped", ""))
 				if row.owned.has(e):
 					row.equipped = e
+				# a row written before the signature weapons (2026-11-30) that nobody ever touched: the old
+				# free pistol alone, at Lv.1. He takes up his own first mode (the pistol stays his too).
+				if String(set_[0]) != "sidearm" and e == "sidearm" and ow is Array and ow.size() == 1 and String(ow[0]) == "sidearm" and int(row.levels.get("sidearm", 1)) <= 1:
+					row.equipped = String(set_[0])
 		else:   # a save from before the arsenal: what the shared weapons were, for every hero
 			for c in set_:
 				if old.owned.has(c) and not row.owned.has(c):

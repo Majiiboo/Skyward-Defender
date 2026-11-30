@@ -125,9 +125,15 @@ static func fitted(save: Dictionary, hid: String, cls: String, level: int) -> Ar
 		out[i] = id
 	return out
 
-# N for this chip on this class of weapon
-static func every(id: String, cls: String) -> int:
-	return maxi(2, int(round(float(def(id).get("every", 10)) * float(RATE.get(cls, 1.0)))))
+# N for this chip on this class of weapon. `hid`: a hero whose class fires at another pace than the
+# class default has his own rate (RATE_HERO): Orbit's "main" is one sniper round a second, not a
+# stream of ten bolts, so its chips count as slowly as a cannon's.
+const RATE_HERO := {"orbit": {"main": 0.3}}
+static func every(id: String, cls: String, hid: String = "") -> int:
+	var rate: float = float(RATE.get(cls, 1.0))
+	if RATE_HERO.has(hid) and RATE_HERO[hid].has(cls):
+		rate = float(RATE_HERO[hid][cls])
+	return maxi(2, int(round(float(def(id).get("every", 10)) * rate)))
 
 static func nth(n: int) -> String:
 	if n % 100 >= 11 and n % 100 <= 13:
@@ -158,7 +164,7 @@ static func text(id: String, hid: String, item: String) -> String:
 		return "%s. Fires by itself every %d s." % [String(sp.get("text", "")), int(sp.get("cd", 9))]
 	if OWN.has(id):
 		return String(_own_info(id, hid, item).get("text", "")) + "."
-	return "Every %s shot %s." % [nth(every(id, GearData.weapon_class(item))), String(def(id).get("text", ""))]
+	return "Every %s shot %s." % [nth(every(id, GearData.weapon_class(item), hid)), String(def(id).get("text", ""))]
 
 # every chip that may be offered for this weapon, own ones first
 static func offered(save: Dictionary, hid: String, item: String) -> Array:
@@ -252,7 +258,7 @@ static func live(save: Dictionary, hid: String, cls: String, level: int) -> Dict
 			"cap":
 				out.cap = true
 			_:
-				out.chips.append({"id": String(id), "every": every(String(id), cls)})
+				out.chips.append({"id": String(id), "every": every(String(id), cls, hid)})
 	return out
 
 # the SHAPE a chip is drawn in says what kind it is: hex = the weapon's own (and the Specialty),

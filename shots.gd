@@ -121,49 +121,58 @@ static func shape(cls: String) -> String:
 #   "haze"  = a cone of heat, strongest up close (Blaze)
 #   "look"  = how the rifle's stream is DRAWN: "ray" one thin line, "bits" loose pieces (no ribbon),
 #             "cone" a short wide cone from the barrel, "" the flowing ribbon
+#   "shapes" = a class of his that fires another SHAPE than the class default (SHAPE): Orbit's rifle is a
+#             sniper rifle, so his "main" fires a LANCE (one slow round through the whole line), not a stream
+# (the "words" say what a mode FIRES; the modes' own names are GearData.HERO_WEAPONS)
 const HERO := {
-	"orbit": {"kind": "feather", "stream_fx": "focus", "look": "ray", "trick": ["Pierce", "Twin feathers that cross; every 3rd pair flies on through a bug"],
-		"words": {"pellet": "Needle feathers", "ball": "Crossing feathers", "stream": "Focus ray", "boulder": "Moon disc"}},
+	"orbit": {"kind": "feather", "stream_fx": "focus", "look": "", "shapes": {"main": "lance"}, "trick": ["Pierce", "Twin feathers that cross; every 3rd pair flies on through a bug"],
+		"words": {"pellet": "Needle feathers", "ball": "Crossing feathers", "stream": "Focus ray", "lance": "Sniper rounds", "boulder": "Moon disc"}},
 	"gizmo": {"kind": "junk", "stream_fx": "coin", "look": "bits", "trick": ["Ricochet", "Twin bolts; each bounces on to a second bug"],
-		"words": {"pellet": "Spinning nuts", "ball": "Bouncing bolts", "stream": "Rivet stream", "boulder": "Rolling gear"}},
+		"words": {"pellet": "Spinning nuts", "ball": "Bouncing bolts", "stream": "Stream of rivets", "boulder": "A gear and loose scrap"}},
 	"tundra": {"kind": "ice", "stream_fx": "slow", "look": "cone", "trick": ["Cold burst", "Twin snow lumps that burst; every 3rd burst slows the bugs around it"],
-		"words": {"pellet": "Icicles", "ball": "Snow lumps", "stream": "Blizzard cone", "boulder": "Icicle boulder"}},
+		"words": {"pellet": "Heavy icicles", "ball": "Snow lumps", "stream": "Cone of snow", "boulder": "Great ice shell"}},
 	"inkwell": {"kind": "ink", "stream_fx": "coat", "look": "", "trick": ["Puddle", "Twin blobs; every 3rd leaves a small puddle that slows"],
-		"words": {"pellet": "Ink blobs", "ball": "Twin blobs", "stream": "Ink jet", "boulder": "Ink bomb"}},
+		"words": {"pellet": "Ink blobs", "ball": "Twin blobs", "stream": "Stream of ink", "boulder": "Pooling bomb"}},
 	"mirage": {"kind": "wisp", "stream_fx": "ghost", "look": "", "trick": ["Ghost-flame", "Twin wisps that weave; every 3rd sets its bug burning in ghost-flame"],
-		"words": {"pellet": "Homing wisps", "ball": "Weaving wisps", "stream": "Foxfire ribbon", "boulder": "Great wisp"}},
-	"blaze": {"kind": "claw", "stream_fx": "haze", "look": "cone", "trick": ["Shove", "Crossing claws, short range; every 3rd pair shoves its bug back"],
-		"words": {"pellet": "Claw swipes", "ball": "Crossing claws", "stream": "Heat haze", "boulder": "Small sun"}},
+		"words": {"pellet": "Homing wisps", "ball": "Weaving wisps", "stream": "Curving flame", "boulder": "Splitting wisp"}},
+	"blaze": {"kind": "claw", "stream_fx": "haze", "look": "cone", "trick": ["Shove", "A short, wide fan of flame-claws from each forearm; every 3rd claw shoves its bug back"],
+		"words": {"pellet": "Wide claws", "ball": "Short flame cones", "stream": "Cone of heat", "boulder": "Slow sun"}},
 }
 
 static func is_hero(key: String) -> bool:
 	return HERO.has(key)
+
+# the shape a class fires for this key: the class default, unless the hero's weapon says otherwise
+static func shape_of(key: String, cls: String) -> String:
+	if HERO.has(key) and HERO[key].has("shapes") and HERO[key].shapes.has(cls):
+		return String(HERO[key].shapes[cls])
+	return shape(cls)
 
 # the Weapon page for the second six: [style word, one line, tag, tag] per class (the twins' line is
 # their trick, HERO "trick")
 const HERO_STYLE := {
 	"orbit": {"sidearm": ["Needle", "A fast, slim feather that flies far and on through one bug; every 5th is charged", "Long range", "Pierces 1"],
 		"twin": ["", "", "Crossing", "3rd: Pierce"],
-		"main": ["Focus ray", "A thin, long ray through one bug; the longer it stays on a bug the more it crits", "Long range", "Focus crits"],
+		"main": ["Sniper round", "One slow, heavy round that flies through every bug in its line", "Slow", "Pierces all"],
 		"heavy": ["Moon drop", "A disc that rises, hangs a moment, then drops on the toughest bug", "Slow", "Hits the toughest"]},
 	"gizmo": {"sidearm": ["Nut", "A fat spinning nut; every 5th is charged and bursts", "Wide", "5th bursts"],
 		"twin": ["", "", "Pairs", "Ricochet"],
 		"main": ["Rivets", "A rattling stream; now and then a rivet knocks a coin out of a bug", "Stream", "Coins"],
-		"heavy": ["Gear", "Rolls through the first bug and bursts into shrapnel on the second", "Rolls through", "Shrapnel"]},
+		"heavy": ["Scrap", "A gear that rolls through the first bug and bursts on the second, with a handful of loose nuts and bolts thrown wide", "Scatter", "Shrapnel"]},
 	"tundra": {"sidearm": ["Icicle", "Slow, heavy and chilling; every 5th freezes its bug", "Slow", "Chills"],
 		"twin": ["", "", "Bursts", "3rd: Cold burst"],
 		"main": ["Blizzard", "A short, wide cone of snow that slows hard", "Very short", "Slows hard"],
-		"heavy": ["Icicle boulder", "A blast, then a ring of icicles", "Blast", "Icicle ring"]},
+		"heavy": ["Ice shell", "A slow, huge shell: a wide blast that chills, then a ring of icicles", "Wide blast", "Chills"]},
 	"inkwell": {"sidearm": ["Splat", "A blob that splats and slows the bugs around it", "Splats", "Slows"],
 		"twin": ["", "", "Pairs", "3rd: Puddle"],
-		"main": ["Ink jet", "Coats a bug: slowed, and it takes 15% more damage", "Stream", "Coats"],
+		"main": ["Ink", "Coats a bug: slowed, and it takes 15% more damage. Now and then it leaves a puddle that slows", "Coats", "Puddles"],
 		"heavy": ["Ink bomb", "A blast that leaves a large pool that slows", "Blast", "Slow pool"]},
-	"mirage": {"sidearm": ["Wisp", "A wisp that curves toward a bug; every 5th is charged", "Homing", "5th charged"],
+	"mirage": {"sidearm": ["Wisp", "A wisp that curves toward a bug; every 3rd is fired again by a decoy beside him", "Homing", "3rd: Echo"],
 		"twin": ["", "", "Weaving", "3rd: Ghost-flame"],
 		"main": ["Foxfire", "A ribbon that curves; bugs it touches keep burning in ghost-flame", "Curves", "Ghost-flame"],
 		"heavy": ["Great wisp", "Splits into three seekers where it lands", "Splits", "3 seekers"]},
 	"blaze": {"sidearm": ["Claw", "A wide swipe that cuts through a bug; short range", "Short range", "Cuts through"],
-		"twin": ["", "", "Short range", "3rd: Shove"],
+		"twin": ["", "", "Short, wide", "3rd: Shove"],
 		"main": ["Heat haze", "A short cone of heat, far stronger up close", "Very short", "Close = strong"],
 		"heavy": ["Small sun", "Flies slowly and scorches everything it passes", "Slow", "Scorches a path"]},
 }
@@ -212,7 +221,7 @@ static func colours(element: String) -> Array:
 # one line for the Weapons screen
 static func text(element: String, cls: String) -> String:
 	if HERO.has(element):
-		return String(HERO[element].words[shape(cls)])
+		return String(HERO[element].words[shape_of(element, cls)])
 	var k := kind(element)
 	var words := {
 		"crystal": {"pellet": "Ice pellets", "ball": "Snowballs", "stream": "Freeze stream", "boulder": "Ice boulder"},
@@ -310,6 +319,8 @@ static func _draw_hero_kind(c: CanvasItem, sh: String, k: String, core: Color, g
 					c.draw_line(Vector2(-L * 0.42, 0), Vector2(L * 0.5, 0), core, 1.3 * big)
 					c.draw_line(Vector2(-L * 0.2, 0), Vector2(-L * 0.46, -W * 1.25), Color(core, 0.75), 1.0)
 					c.draw_line(Vector2(-L * 0.2, 0), Vector2(-L * 0.46, W * 1.25), Color(core, 0.75), 1.0)
+				"lance":     # the sniper round (2026-11-30): a long, thin, bright tracer with a hard white point
+					_draw_lance(c, core, glow, big, t, seed)
 				"boulder":   # a moon disc: a bright round with a crescent of shade and a thin ring
 					var R := 11.5 * big
 					c.draw_circle(Vector2.ZERO, R * 1.8, Color(glow, 0.14))
@@ -456,7 +467,31 @@ static func _draw_hero_kind(c: CanvasItem, sh: String, k: String, core: Color, g
 			return true
 	return false
 
-# ONE STRAIGHT RAY from the barrel (Orbit's rifle): thin, steady, bright at the mouth, fading at its
+# A LANCE: one sniper round. A tracer far longer than it is wide: the glow thins out to nothing behind
+# it, the core is a hair of near-white light, the head a hard point. Drawn with x = the way it flies.
+static func _draw_lance(c: CanvasItem, core: Color, glow: Color, big: float, t: float, seed: int) -> void:
+	var L := 150.0 * big           # the tracer behind the round
+	var n := 8
+	for i in n:
+		var u0 := float(i) / n
+		var u1 := float(i + 1) / n
+		var a0 := (1.0 - u0) * (1.0 - u0)
+		var a1 := (1.0 - u1) * (1.0 - u1)
+		var w0 := lerpf(4.2, 1.0, u0) * big
+		var w1 := lerpf(4.2, 1.0, u1) * big
+		var g0 := Color(glow, 0.5 * a0)
+		var g1 := Color(glow, 0.5 * a1)
+		c.draw_primitive(PackedVector2Array([Vector2(-L * u0, -w0), Vector2(-L * u1, -w1), Vector2(-L * u1, w1), Vector2(-L * u0, w0)]), PackedColorArray([g0, g1, g1, g0]), PackedVector2Array([Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO]))
+		c.draw_line(Vector2(-L * u0, 0), Vector2(-L * u1, 0), Color(core, 0.95 * a0 + 0.05), 1.7 * big, true)
+	var fl := 0.9 + 0.1 * sin(t * 37.0 + seed * 1.3)
+	c.draw_line(Vector2(-8.0 * big, 0), Vector2(16.0 * big, 0), Color(glow, 0.7), 5.0 * big)   # the round itself
+	c.draw_line(Vector2(-6.0 * big, 0), Vector2(18.0 * big, 0), Color(1, 1, 1, 0.98), 2.0 * big, true)
+	c.draw_circle(Vector2(18.0 * big, 0), 2.6 * big * fl, Color(1, 1, 1, 0.95))
+	c.draw_circle(Vector2(14.0 * big, 0), 8.0 * big, Color(glow, 0.16 * fl))
+	c.draw_line(Vector2(-4.0 * big, 0), Vector2(-13.0 * big, -5.0 * big), Color(core, 0.6), 1.0)   # two barbs: a feather of light
+	c.draw_line(Vector2(-4.0 * big, 0), Vector2(-13.0 * big, 5.0 * big), Color(core, 0.6), 1.0)
+
+# ONE STRAIGHT RAY from the barrel (Orbit's rifle before it became a sniper rifle; kept for a hero whose stream "look" is "ray"): thin, steady, bright at the mouth, fading at its
 # reach. A ribbon through the bolts bent whenever the aim moved; a sniper's ray must not.
 static func draw_ray(c: CanvasItem, from: Vector2, dir: Vector2, reach: float, element: String, t: float, alpha: float = 1.0) -> void:
 	var cols := colours(element)
@@ -595,6 +630,8 @@ static func draw(c: CanvasItem, sh: String, element: String, big: float, seed: i
 					c.draw_colored_polygon(PackedVector2Array([Vector2(R * 0.3, -R), Vector2(-R * 2.8 * fl, 0), Vector2(R * 0.3, R)]), Color(glow, 0.6))
 				c.draw_circle(Vector2.ZERO, R, Color(glow.lerp(core, 0.3), 0.95))
 				c.draw_circle(Vector2(R * 0.12, 0), R * 0.6 * fl, core)
+		"lance":   # a sniper round in any element (only Orbit fires one today)
+			_draw_lance(c, core, glow, big, t, seed)
 		_:
 			return false
 	return true
@@ -690,6 +727,7 @@ const FEEL := {
 	"ball":    {"snd": "shot_ball", "flash": 21.0, "hit": 34.0, "hit_every": 1, "hit_snd": "hit_puff", "shake": 0.0, "hit_shake": 0.0},
 	"stream":  {"snd": "stream", "flash": 0.0, "hit": 17.0, "hit_every": 3, "hit_snd": "hit_soft", "shake": 0.0, "hit_shake": 0.0},
 	"boulder": {"snd": "shot_heavy", "flash": 40.0, "hit": 48.0, "hit_every": 1, "hit_snd": "boom", "shake": 0.16, "hit_shake": 0.3},
+	"lance":   {"snd": "shot_heavy", "flash": 34.0, "hit": 30.0, "hit_every": 1, "hit_snd": "hit", "shake": 0.1, "hit_shake": 0.0},   # the sniper round: one loud crack
 }
 
 static func feel(sh: String) -> Dictionary:
