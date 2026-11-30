@@ -469,8 +469,8 @@ const WEAPON_FORMS := {
 		{"name": "Wide fan", "text": "A fan of four", "mods": {"projectiles": 4, "damage": 0.52, "spread": 0.62}},
 		{"name": "Sunburst", "text": "A fan of five that reaches further", "mods": {"projectiles": 5, "damage": 0.46, "spread": 0.72, "range": 420.0}}],
 	"frost_rifle": [
-		{"name": "Deep chill", "text": "Slows twice as much", "mods": {"frost_slow": 0.3}},
-		{"name": "Ice lock", "text": "The stream now and then freezes a bug solid", "mods": {"frost_slow": 0.3, "freeze_every": 16}}],
+		{"name": "Ice lock", "text": "The stream now and then freezes a bug solid", "mods": {"freeze_every": 16}},
+		{"name": "Deep freeze", "text": "Slows twice as much and freezes twice as often", "mods": {"frost_slow": 0.3, "freeze_every": 8}}],
 }
 
 # 1, 2 or 3 by the weapon's level
@@ -502,31 +502,33 @@ static func form_info(item_id: String, f: int) -> Dictionary:
 const CLASSES := ["sidearm", "main", "twin", "heavy"]
 const CLASS_ITEM := {"sidearm": "ion_weapon", "main": "frost_weapon", "twin": "scavenger_weapon", "heavy": "void_weapon"}
 const RETIRED := {"nightmare_weapon": "frost_weapon", "solar_weapon": "frost_weapon"}
-# each hero's own name for his four (looks: Luna, per hero)
-const HERO_WEAPONS := {
-	"rook":   {"sidearm": "Ion Pistol", "main": "Ion Carbine", "twin": "Ion Twins", "heavy": "Ion Mortar"},
-	"sparks": {"sidearm": "Rivet Gun", "main": "Scrap Rifle", "twin": "Arc Welders", "heavy": "Junk Launcher"},
-	"frost":  {"sidearm": "Ice Pick", "main": "Frost Rifle", "twin": "Twin Picks", "heavy": "Avalanche"},
-	"hollow": {"sidearm": "Void Pistol", "main": "Void Rifle", "twin": "Void Twins", "heavy": "Pulse Cannon"},
-	"nyx":    {"sidearm": "Dread Pistol", "main": "Dread Rifle", "twin": "Dread Twins", "heavy": "Dread Mortar"},
-	"ember":  {"sidearm": "Sun Pistol", "main": "Sun Rifle", "twin": "Sun Twins", "heavy": "Sun Mortar"},
-	# the second six (2026-11-27)
-	"orbit":  {"sidearm": "Quill Pistol", "main": "Long Eye", "twin": "Twin Quills", "heavy": "Moon Caster"},
-	"gizmo":  {"sidearm": "Nut Flinger", "main": "Rivet Rattler", "twin": "Bolt Tossers", "heavy": "Gear Slinger"},
-	"tundra": {"sidearm": "Icicle Gun", "main": "Blizzard Horn", "twin": "Snow Paws", "heavy": "Berg Cannon"},
-	"inkwell": {"sidearm": "Ink Squirter", "main": "Ink Jet", "twin": "Twin Squirters", "heavy": "Ink Bomber"},
-	"mirage": {"sidearm": "Wisp Lantern", "main": "Foxfire Fan", "twin": "Twin Lanterns", "heavy": "Great Lantern"},
-	"blaze":  {"sidearm": "Sun Claw", "main": "Heat Maw", "twin": "Twin Claws", "heavy": "Dawn Cannon"},
+# ONE WEAPON PER HERO (Rudy, 2026-11-30; Arsenal.SETS says which class it is underneath): its name and
+# one line about it. (Until now each hero had a name for each of four weapons.)
+const HERO_WEAPON := {
+	"rook":   {"name": "Ion Pistol", "text": "A quick, exact sidearm. Every few bolts one is charged."},
+	"sparks": {"name": "Arc Welders", "text": "A welder in each hand. Their bolts jump from bug to bug."},
+	"frost":  {"name": "Frost Sprayer", "text": "A tank of cold and a wide nozzle: a steady stream that slows."},
+	"hollow": {"name": "Pulse Cannon", "text": "A shoulder launcher. Slow shells that burst and pull bugs in."},
+	"nyx":    {"name": "Dread Rifle", "text": "Quick bursts of shade blades that mark their prey."},
+	"ember":  {"name": "Sun Thrower", "text": "A stream of fire, short and wide, that sets bugs alight."},
+	"orbit":  {"name": "Longshot Rifle", "text": "A long, thin sniper rifle. One round, the whole line."},
+	"gizmo":  {"name": "Junk Hopper", "text": "A home-made pipe launcher, fed from a hopper of nuts and bolts."},
+	"tundra": {"name": "Berg Cannon", "text": "A short, fat cannon that throws ice."},
+	"inkwell": {"name": "Ink Sprayer", "text": "A tank of ink and a nozzle. What it coats is slowed and hurt more."},
+	"mirage": {"name": "Foxfire Pistol", "text": "A slim, curved pistol. A decoy beside him fires it again."},
+	"blaze":  {"name": "Sunfire Gauntlets", "text": "A short, wide-mouthed blaster on each forearm."},
 }
 
-# what `hero_id` calls this weapon (the plain class name for anything else)
+# what `hero_id` calls his weapon (an armour piece: its own name)
 static func weapon_name(item_id: String, hero_id: String) -> String:
 	if not ITEMS.has(item_id):
 		return item_id
 	if String(ITEMS[item_id].slot) != "Weapon":
 		return String(ITEMS[item_id].name)
-	var cls := weapon_class(item_id)
-	return String(HERO_WEAPONS.get(hero_id, {}).get(cls, ITEMS[item_id].name))
+	return String(HERO_WEAPON.get(hero_id, {}).get("name", ITEMS[item_id].name))
+
+static func weapon_text(hero_id: String) -> String:
+	return String(HERO_WEAPON.get(hero_id, {}).get("text", ""))
 
 static func is_retired(item_id: String) -> bool:
 	return RETIRED.has(item_id)

@@ -1,33 +1,30 @@
 class_name Arsenal
 extends RefCounted
-# EVERY HERO HAS HIS OWN WEAPONS (Rudy, 2026-11-13). A hero's weapons are separate items: his own
-# level, his own mastery, unlocked one by one. Nothing is shared between heroes.
-# - Each hero has the FOUR classes in one order (ORDER: the pistol comes with him) plus a fifth
-#   SPECIALTY slot that stays locked until we add his unique weapon.
-# - The others open at a HERO LEVEL (OPEN_LEVEL) and then cost coins (OPEN_COST).
-# - A weapon levels as far as its hero's rarity step allows (CAPS: Common 10 .. Legendary and up 30).
-#   Weapon copies and Workshop merging are gone; drops that used to be a copy pay coins
-#   (GearData.drop_coins).
-# - Mastery (mastery.gd) is counted per weapon: key = "<hero>:<class>".
-# save "arsenal" = {hero: {"equipped": class, "owned": [class], "levels": {class: n}}}
+# ONE WEAPON PER HERO (Rudy, 2026-11-30). Every hero carries the ONE weapon he was designed with; there
+# is no switching between a pistol, twins, a rifle and a cannon any more. What grows is the weapon
+# itself: its level, its three evolutions (WeaponSteps: Lv.10 / 20 / 30), its chips, its mastery.
+# - UNDERNEATH the weapon still has a CLASS (sidearm / twin / main / heavy): the class decides the
+#   shot's shape, its level steps, its chip pace and its mastery key ("<hero>:<class>"), so the fight
+#   and old saves keep working. A hero only ever has the one class in SETS.
+# - It levels as far as its hero's rarity step allows (CAPS: Common 10 .. Legendary and up 30).
+# - The SPECIALTY weapon (SPECIALS) opens when the hero reaches the Legendary step (SPECIAL_STAR).
+# save "arsenal" = {hero: {"equipped": class, "owned": [class], "levels": {class: n}}}, "one_weapon": true
+# An older save had up to four weapons a hero: to_one() folds them into the one, once (see there).
 #
 # The rest of the game still reads GearData.read(save): its "Weapon" slot, levels and rarity are a
-# VIEW of the arsenal of the hero on duty (class -> GearData.CLASS_ITEM), so battle, the rig and
-# the sims did not have to change. Never call Heroes.read from here (Heroes.read -> migrate ->
-# GearData.read -> here): the raw_ readers take what they need straight from the save.
+# VIEW of the arsenal of the hero on duty (class -> GearData.CLASS_ITEM). Never call Heroes.read from
+# here (Heroes.read -> migrate -> GearData.read -> here): the raw_ readers take what they need
+# straight from the save.
 
-# Rudy 2026-11-14: EVERY hero has the same four classes in the same order: the pistol he comes
-# with, then twin pistols, the rifle, the cannon. What differs per hero is the look, the name and
-# what it fires (his element). The SPECIALTY slot (a unique weapon, not in the game yet) is
-# earned: all four of his weapons at mastery step SPECIAL_STEP.
-const ORDER := ["sidearm", "twin", "main", "heavy"]
-const SETS := {"rook": ORDER, "sparks": ORDER, "frost": ORDER, "hollow": ORDER, "nyx": ORDER, "ember": ORDER,
-	"orbit": ORDER, "gizmo": ORDER, "tundra": ORDER, "inkwell": ORDER, "mirage": ORDER, "blaze": ORDER}   # the second six (2026-11-27)
-const OPEN_LEVEL := [1, 5, 10, 15]          # the hero level that opens his 1st .. 4th weapon
-const OPEN_COST := [0, 2000, 5000, 10000]   # and its price in coins
-const SPECIAL_STEP := 3                     # mastery step on all four that earns the Specialty slot
+const ORDER := ["sidearm", "twin", "main", "heavy"]   # the four classes there are (not: what a hero has)
+const SETS := {"rook": ["sidearm"], "sparks": ["twin"], "frost": ["main"], "hollow": ["heavy"], "nyx": ["main"], "ember": ["main"],
+	"orbit": ["main"], "gizmo": ["heavy"], "tundra": ["heavy"], "inkwell": ["main"], "mirage": ["sidearm"], "blaze": ["twin"]}
+const OPEN_LEVEL := [1]          # (his one weapon comes with him)
+const OPEN_COST := [0]
+const SPECIAL_STAR := 5                     # the hero's step that opens his Specialty weapon: Legendary (Gates)
 const CAPS := [10, 15, 20, 25, 30]    # weapon level cap by the hero's step (5 and up = 30)
 const SPECIALTY := "Specialty"
+const FLAG := "one_weapon"                  # set in the save once its weapons have been folded into one a hero
 
 static func classes(hid: String) -> Array:
 	return SETS.get(hid, SETS["rook"])
@@ -84,21 +81,133 @@ static func read(save: Dictionary) -> Dictionary:
 						if set_.has(String(c)):
 							row.levels[String(c)] = clampi(int(lv[c]), 1, GearData.MAX_LEVEL)
 				var e := String(r.get("equipped", ""))
-				if row.owned.has(e):
+				if row.owned.has(e):   # (a class he no longer has falls back to his one weapon)
 					row.equipped = e
-		else:   # a save from before the arsenal: what the shared weapons were, for every hero
-			for c in set_:
-				if old.owned.has(c) and not row.owned.has(c):
-					row.owned.append(c)
-				if old.levels.has(c):
-					row.levels[c] = int(old.levels[c])
-			if row.owned.has(String(old.equipped)):
-				row.equipped = String(old.equipped)
+		else:   # a save from before the arsenal: the best level any of the shared weapons had, for every hero
+			var best := 1
+			for c in old.levels:
+				best = maxi(best, int(old.levels[c]))
+			if best > 1:
+				row.levels[String(set_[0])] = best
 		out[hid] = row
 	return out
 
 static func write(save: Dictionary, a: Dictionary) -> void:
+	_put(save, a)
+
+# every write of the arsenal goes through here: a save that still holds up to four weapons a hero
+# (no FLAG yet) keeps that block aside as "arsenal_old" until to_one() has folded it, so nothing a
+# player levelled can be lost by a write that came first
+static func _put(save: Dictionary, a: Dictionary) -> void:
+	if not bool(save.get(FLAG, false)) and save.get("arsenal") is Dictionary and not save.has("arsenal_old"):
+		save["arsenal_old"] = Dictionary(save["arsenal"]).duplicate(true)
 	save["arsenal"] = a
+
+# FOUR WEAPONS BECOME ONE (2026-11-30), ONCE per save (FLAG). For every hero:
+# - every coin, part and material spent on the levels of the weapons he LOSES comes back, and what
+#   those weapons cost to unlock (OLD_COST), and the coins of their bought mastery steps,
+# - his one weapon takes the HIGHEST level any of his four had (never over his step's cap),
+# - general chips that sat in a lost weapon move into free slots of the kept one (the rest simply
+#   stay owned), the lost weapons' own chips go with them,
+# - the kills the lost weapons had are added to the kept weapon's mastery.
+# Returns {coins, parts {id: n}} paid back (also left in the save as "weapon_refund" when there was
+# anything, for a line on Home).
+const OLD_COST := {"sidearm": 0, "twin": 2000, "main": 5000, "heavy": 10000}
+const OLD_LEVEL := {"sidearm": 1, "twin": 5, "main": 10, "heavy": 15}   # the hero level each used to open at
+const REFUND_CAP := 200000                 # coins, over the whole save (three weapons taken to Lv.30 cost about 157,000)
+static func to_one(save: Dictionary) -> Dictionary:
+	var out := {"coins": 0, "parts": {}}
+	if bool(save.get(FLAG, false)):
+		return out
+	var raw = save.get("arsenal_old", save.get("arsenal", null))
+	save.erase("arsenal_old")
+	save[FLAG] = true
+	if not (raw is Dictionary):
+		return out
+	var a := read(save)
+	var chips = save.get("chips", {})
+	var fit = chips.get("fit", {}) if chips is Dictionary else {}
+	var mast = save.get("mastery", {})
+	# ONLY WHAT WAS REALLY SPENT comes back. The first arsenal (2026-11-13) COPIED the old shared weapons'
+	# levels to every hero for free, so the same class at the same level on several heroes was paid for
+	# once: (a) a hero the player does not own is paid nothing, (b) a lost weapon of the same class and
+	# level as one already paid back for another hero is taken to be that free copy and paid nothing,
+	# (c) an unlock price comes back only where his hero level could have bought it (OLD_LEVEL),
+	# (d) the coins are capped at REFUND_CAP in all.
+	var hero_block = save.get("hero", {})
+	var have = hero_block.get("owned", []) if hero_block is Dictionary else []
+	var paid_once := {}
+	for hid in SETS:
+		var keep := first(hid)
+		var el := String(Heroes.ROSTER[hid].element) if Heroes.ROSTER.has(hid) else "ion"
+		var r = raw.get(hid, {})
+		var best := level(a, hid, keep)
+		var his: bool = hid == "rook" or (have is Array and have.has(hid))
+		if r is Dictionary:
+			var lv = r.get("levels", {})
+			if lv is Dictionary:
+				for c in lv:
+					var n := clampi(int(lv[c]), 1, GearData.MAX_LEVEL)
+					best = maxi(best, n)
+					if String(c) == keep or not ORDER.has(String(c)) or not his or n <= 1:
+						continue
+					if paid_once.has("%s:%d" % [String(c), n]):
+						continue
+					paid_once["%s:%d" % [String(c), n]] = true
+					for l in range(1, n):
+						out.coins += GearData.upgrade_cost(l)
+						var need := Parts.need(l)
+						need.merge(Materials.weapon_need(l, el))
+						for k in need:
+							out.parts[k] = int(out.parts.get(k, 0)) + int(need[k])
+			var ow = r.get("owned", [])
+			if ow is Array:
+				for c in ow:
+					if String(c) != keep and his and raw_level(save, hid) >= int(OLD_LEVEL.get(String(c), 99)):
+						out.coins += int(OLD_COST.get(String(c), 0))
+		best = mini(best, cap(save, hid))
+		if best > 1:
+			a[hid].levels[keep] = best
+		a[hid].owned = [keep]
+		a[hid].equipped = keep
+		var kk := key(hid, keep)
+		for c in ORDER:
+			if c == keep:
+				continue
+			var lk := key(hid, String(c))
+			if fit is Dictionary and fit.has(lk):
+				if fit[lk] is Array:
+					var row: Array = (fit[kk] as Array).duplicate() if fit.get(kk) is Array else Chips.defaults(best)
+					while row.size() < 3:
+						row.append("")
+					for id in fit[lk]:
+						var sid := String(id)
+						if not Chips.CHIPS.has(sid) or row.has(sid):
+							continue
+						for i in mini(Chips.slots(best), 3):
+							if String(row[i]) == "":
+								row[i] = sid
+								break
+					fit[kk] = row
+				fit.erase(lk)
+			if mast is Dictionary and mast.get(lk) is Dictionary:
+				var kept: Dictionary = mast[kk] if mast.get(kk) is Dictionary else {"kills": 0, "level": 0}
+				kept["kills"] = int(kept.get("kills", 0)) + int(mast[lk].get("kills", 0))
+				var m_lv := clampi(int(mast[lk].get("level", 0)), 0, Mastery.STEPS)
+				if his and m_lv > 0 and not paid_once.has("m:%s:%d" % [String(c), m_lv]):   # (class mastery was copied to every hero too)
+					paid_once["m:%s:%d" % [String(c), m_lv]] = true
+					for s in m_lv:
+						out.coins += int(Mastery.COST[s])
+				mast[kk] = kept
+				mast.erase(lk)
+	save["arsenal"] = a
+	out.coins = mini(int(out.coins), REFUND_CAP)
+	save["coins"] = int(save.get("coins", 0)) + int(out.coins)
+	for k in out.parts:
+		Parts.add(save, String(k), int(out.parts[k]))
+	if int(out.coins) > 0 or not Dictionary(out.parts).is_empty():
+		save["weapon_refund"] = out.duplicate(true)
+	return out
 
 # what the old shared weapons were: {owned [class], levels {class: n}, equipped class, spare_coins}
 static func _old(save: Dictionary) -> Dictionary:
@@ -134,10 +243,13 @@ static func _old(save: Dictionary) -> Dictionary:
 # the coins paid (-1 = nothing to do).
 static func settle(save: Dictionary) -> int:
 	if save.get("arsenal") is Dictionary:
-		return -1
+		if bool(save.get(FLAG, false)):
+			return -1
+		return int(to_one(save).coins)   # an arsenal of four a hero: folded into one, once
+	save[FLAG] = true   # (a save from before the arsenal goes straight to one weapon a hero: read() below)
 	var old := _old(save)
 	var a := read(save)
-	save["arsenal"] = a
+	_put(save, a)
 	save["coins"] = int(save.get("coins", 0)) + int(old.spare_coins)
 	var m = save.get("mastery", {})
 	if m is Dictionary:
@@ -194,7 +306,7 @@ static func unlock(save: Dictionary, hid: String, cls: String) -> bool:
 	var a := read(save)
 	if not Array(a[hid].owned).has(cls):
 		a[hid].owned.append(cls)
-	save["arsenal"] = a
+	_put(save, a)
 	return true
 
 # a weapon is waiting to be unlocked for this hero (the red dot)
@@ -211,7 +323,7 @@ static func equip(save: Dictionary, hid: String, cls: String) -> bool:
 	if not Array(a[hid].owned).has(cls):
 		a[hid].owned.append(cls)
 	a[hid].equipped = cls
-	save["arsenal"] = a
+	_put(save, a)
 	return true
 
 # the Heroes page edits the GearData view (equip, level up): put it back into the arsenal
@@ -228,19 +340,17 @@ static func take_view(save: Dictionary, gear: Dictionary) -> void:
 		var id := String(GearData.CLASS_ITEM[c])
 		if gear.levels.has(id):
 			row.levels[c] = clampi(int(gear.levels[id]), 1, GearData.MAX_LEVEL)
-	save["arsenal"] = a
+	_put(save, a)
 
 # ------------------------------------------------------------------ the Specialty slot
-# how many of his four weapons have reached mastery step SPECIAL_STEP
-static func special_count(save: Dictionary, hid: String) -> int:
-	var n := 0
-	for c in classes(hid):
-		if Mastery.level(save, key(hid, String(c))) >= SPECIAL_STEP:
-			n += 1
-	return n
-
+# The Specialty weapon opens when the hero reaches the Legendary step (Rudy 2026-11-30: "beyond Epic,
+# to give players time with the main weapon"). It was: all four weapons at mastery step 3.
 static func special_earned(save: Dictionary, hid: String) -> bool:
-	return special_count(save, hid) >= classes(hid).size()
+	return raw_star(save, hid) >= SPECIAL_STAR
+
+# the rule in a few words, for the Weapon page and the chip sheet
+static func special_rule() -> String:
+	return "Unlocks at %s" % Gates.step_name(SPECIAL_STAR)
 
 # ------------------------------------------------------------------ reset (Rudy's Wing Fighter note, 2026-11-16)
 # A weapon can be taken back to Lv.1 and everything spent on its levels comes back: coins, parts,
@@ -267,7 +377,7 @@ static func reset(save: Dictionary, hid: String, cls: String) -> bool:
 	for k in back.parts:
 		Parts.add(save, String(k), int(back.parts[k]))
 	a[hid].levels[cls] = 1
-	save["arsenal"] = a
+	_put(save, a)
 	return true
 
 # ------------------------------------------------------------------ the Specialty weapons (2026-11-16)

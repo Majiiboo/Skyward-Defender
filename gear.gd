@@ -129,6 +129,14 @@ func _weapon_show_pic(id: String) -> Array:
 			return [load(p), true]
 	return [_pic(id), false]
 
+# THE PICTURE OF A HERO S ONE WEAPON on the Weapon page, [texture, muzzle-up]: Luna s side view of it once it
+# is painted (heroes/<id>/side_weapon.png), and until then what the page showed before for its class
+func _one_show_pic(hid: String, item: String) -> Array:
+	var own := "res://heroes/%s/side_weapon.png" % hid
+	if ResourceLoader.exists(own):
+		return [load(own), true]
+	return _weapon_show_pic(item)
+
 # the same picture for a small tile: a side view is laid on its side (muzzle to the right), as in
 # the showcase box, so the four tiles read as a pistol, pistols, a rifle and a cannon
 var _tile_pics := {}
@@ -2966,7 +2974,7 @@ func _weapons_screen(old: Control = null) -> void:
 	ws.custom_minimum_size = Vector2(0, 170)
 	ws.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	ws.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var big: Array = _weapon_show_pic(eq)
+	var big: Array = _one_show_pic(hid, eq)
 	ws.upright = bool(big[1])
 	ws.tex = big[0]
 	ws.twin = eq_cls == "twin" and ws.upright
@@ -2980,9 +2988,10 @@ func _weapons_screen(old: Control = null) -> void:
 	if _chip_pop >= 0:   # a chip just went in: the next shot is the one that shows it
 		ws._n = 3
 		ws._cool = 0.4
-	ws.muz_up = 0.2 if (eq_cls == "sidearm" or eq_cls == "twin") else 0.0   # a pistol s barrel sits high in its picture
+	var pic_cls := eq_cls
+	ws.muz_up = 0.2 if (pic_cls == "sidearm" or pic_cls == "twin") else 0.0   # a pistol s barrel sits high in its picture
 	if LIVE_ON_PAGE:
-		ws.shot = Shots.shape(eq_cls)   # the live firing preview: his real shots at a hologram target
+		ws.shot = Shots.shape_of(Heroes.style_of(hid), eq_cls)   # the live firing preview: his real shots at a hologram target
 	ws.element = Heroes.style_of(hid)
 	for cid in Chips.fitted(sdata, hid, eq_cls, _lvl(eq)):
 		if String(cid) != "":
@@ -3047,74 +3056,70 @@ func _weapons_screen(old: Control = null) -> void:
 	bar_sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bar.add_child(bar_sp)
 	var mkey := Arsenal.key(hid, eq_cls)
-	var mb := UIKit.ghost_button("Mastery %d / %d  ›" % [Mastery.level(sdata, mkey), Mastery.TRACKS[Mastery.cls_of(mkey)].size()], 12)
+	var mb := UIKit.ghost_button("Mastery %d / %d  ›" % [Mastery.level(sdata, mkey), Mastery.track(mkey).size()], 12)
 	mb.custom_minimum_size = Vector2(132, 36)
 	UIKit.dot(mb, Mastery.ready(sdata, mkey))
 	mb.pressed.connect(func(): _weapon_info(layer, hid, eq))
 	bar.add_child(mb)
 	v.add_child(bar)
-	# ---- ZONE 2: HIS four weapons (Arsenal), in the order they open
-	var grid := GridContainer.new()
-	grid.columns = 4
-	grid.add_theme_constant_override("h_separation", 6)
-	grid.add_theme_constant_override("v_separation", 6)
-	for cls in Arsenal.classes(hid):
-		var id: String = GearData.CLASS_ITEM[cls]
-		var open := GearData.owned(gear, id)
-		var why := Arsenal.why_not(sdata, hid, String(cls))   # "" = can be unlocked now
-		var sub := ""   # an owned weapon: only its name
-		if not open:
-			sub = ("%s coins" % UIKit.num(Arsenal.cost(hid, String(cls)))) if why == "" or why == "Not enough coins" else why
-		var t := _pick_square(_weapon_tile_pic(id), GearData.weapon_name(id, hid), 96.0, id == eq, el_col if open else (UIKit.GOLD if why == "" else UIKit.SOFT), not open and why != "", sub)
-		t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		if open:
-			var lvp := PanelContainer.new()   # a small level pill, drawn over the picture
-			lvp.add_theme_stylebox_override("panel", UIKit.pill(Color(0.03, 0.05, 0.1, 0.85), 8, Vector2(5, 1)))
-			lvp.add_child(UIKit.label("Lv.%d" % _lvl(id), 10, UIKit.TEXT))
-			lvp.z_index = 1
-			lvp.position = Vector2(6, 5)
-			lvp.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			t.add_child(lvp)
-		if id == eq:   # the one in hand: a small green tick, so the outline is not read as only "looking at"
-			var eqp := PanelContainer.new()
-			eqp.add_theme_stylebox_override("panel", UIKit.pill(Color(0.16, 0.55, 0.3, 0.95), 8, Vector2(5, 0)))
-			eqp.add_child(UIKit.label("✓", 11, Color.WHITE))
-			eqp.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-			eqp.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-			eqp.position = Vector2(-26, 5)
-			eqp.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			t.add_child(eqp)
-			if _ws_fx == "swap":   # the tick pops onto the tile just tapped
-				eqp.pivot_offset = Vector2(9, 8)
-				eqp.scale = Vector2(0.5, 0.5)
-				var etw := eqp.create_tween()
-				etw.tween_property(eqp, "scale", Vector2(1.15, 1.15), 0.09)
-				etw.tween_property(eqp, "scale", Vector2.ONE, 0.07)
-		UIKit.dot(t, (open and Mastery.ready(sdata, Arsenal.key(hid, String(cls)))) or (not open and why == ""))
-		var item: String = id
-		var wcls := String(cls)
-		t.pressed.connect(func():
-			if open:
-				_ws_fx = "swap"
-				_equip(item)
-			elif why == "":
-				var d := _read()
-				if Arsenal.unlock(d, hid, wcls):
-					Arsenal.equip(d, hid, wcls)
-					_write_data(d)
-					coins = int(d.get("coins", 0))
-					gear = GearData.read(d)
-					PilotRig.set_gear(d)
-					Sfx.play("upgrade")
-					_select(selected_slot)
-					Moment.show(self, {"title": GearData.weapon_name(item, hid), "text": "%s unlocked for %s." % [String(GearData.CLASS_NAMES[wcls]), String(Heroes.ROSTER[hid].name)],
-						"tex": _weapon_show_pic(item)[0], "col": Heroes.element_color(_hero_el()), "chip": "NEW WEAPON", "go_text": "GOT IT"})
-			else:
-				_milestone_toast("%s: %s first" % [GearData.weapon_name(item, hid), ("reach " + why) if why.begins_with("Hero") else "more coins"])
-				return
-			_weapons_screen(layer))
-		grid.add_child(t)
-	v.add_child(grid)
+	# ---- ZONE 2: HOW IT GROWS (one weapon a hero, 2026-11-30): its three evolutions, at Lv.10 / 20 / 30
+	# (WeaponSteps: two new shapes and the capstone; each is also the weapon s own chip), then his Specialty
+	var evo_row := HBoxContainer.new()
+	evo_row.add_theme_constant_override("separation", 6)
+	var evo_key := Heroes.style_of(hid)
+	var evo_lv := _lvl(eq)
+	var evo_fit: Array = Chips.fitted(sdata, hid, eq_cls, evo_lv)
+	for ei in 3:
+		var at_lv: int = int(Chips.SLOT_LEVELS[ei])
+		var est: Dictionary = WeaponSteps.step(eq, evo_key, [1, 3, 5][ei])
+		var got := evo_lv >= at_lv
+		var live: bool = got and evo_fit.has(String(Chips.OWN[ei]))   # its chip sits in a slot: this is how it fires now
+		var card := PanelContainer.new()
+		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var csb := UIKit.box(Color(UIKit.CARD, 0.94), Color(el_col, 0.9) if live else Color(1, 1, 1, 0.07 if got else 0.04), 14, 2 if live else 1)
+		csb.set_content_margin_all(7)
+		card.add_theme_stylebox_override("panel", csb)
+		var cv := VBoxContainer.new()
+		cv.add_theme_constant_override("separation", 2)
+		var chead := HBoxContainer.new()
+		chead.add_theme_constant_override("separation", 4)
+		if not got:
+			var lock := TextureRect.new()
+			lock.texture = UIKit.ic("ui_padlock")
+			lock.custom_minimum_size = Vector2(11, 11)
+			lock.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			lock.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			chead.add_child(lock)
+		chead.add_child(UIKit.label("Lv.%d" % at_lv, 10, el_col if got else UIKit.SOFT))
+		cv.add_child(chead)
+		var cn := UIKit.label(String(est.get("name", "")), 12, UIKit.TEXT if got else UIKit.SOFT)
+		cn.clip_text = true
+		cv.add_child(cn)
+		var ct := UIKit.label(String(est.get("text", "")), 10, UIKit.MUTED if got else UIKit.SOFT)
+		ct.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		ct.custom_minimum_size = Vector2(0, 54)
+		ct.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		cv.add_child(ct)
+		card.add_child(cv)
+		if not got:
+			card.modulate = Color(1, 1, 1, 0.62)
+		evo_row.add_child(card)
+	v.add_child(evo_row)
+	# his Specialty weapon: named, with the rule that opens it (Arsenal.SPECIAL_STAR)
+	var sp_def: Dictionary = Arsenal.special(hid)
+	if not sp_def.is_empty():
+		var sp_ok := Arsenal.special_earned(sdata, hid) or bool(sdata.get("special_test", false))
+		var sp_p := PanelContainer.new()
+		sp_p.add_theme_stylebox_override("panel", UIKit.pill(Color(UIKit.CARD_HI, 0.55), 12, Vector2(12, 6)))
+		var sp_h := HBoxContainer.new()
+		sp_h.add_theme_constant_override("separation", 8)
+		sp_h.add_child(UIKit.label("Specialty", 10, Chips.color(Chips.SPECIAL)))
+		var sp_n := UIKit.label(String(sp_def.get("name", "")), 12, UIKit.TEXT if sp_ok else UIKit.SOFT)
+		sp_n.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		sp_h.add_child(sp_n)
+		sp_h.add_child(UIKit.label("Fits a chip slot" if sp_ok else Arsenal.special_rule(), 11, Chips.color(Chips.SPECIAL) if sp_ok else UIKit.MUTED))
+		sp_p.add_child(sp_h)
+		v.add_child(sp_p)
 	# ---- ZONE 3: the one big button, where the thumb rests
 	var up_lv := _lvl(eq)
 	var up_cap := GearData.level_cap(GearData.rarity(gear, eq))
@@ -3149,7 +3154,7 @@ func _weapons_screen(old: Control = null) -> void:
 		if ms_is > ms_was:   # a chip slot opened, and the weapon s own chip for it
 			var own_new: String = Chips.OWN[ms_is - 1]
 			Moment.show(self, {"title": "CHIP SLOT %d" % ms_is,
-				"text": "%s Lv.%d. New chip: %s. %s" % [GearData.weapon_name(item_was, _hero_id()), int(Chips.SLOT_LEVELS[ms_is - 1]), Chips.chip_name(own_new, _hero_id(), item_was), Chips.text(own_new, _hero_id(), item_was)], "tex": _weapon_show_pic(item_was)[0],
+				"text": "%s Lv.%d. New chip: %s. %s" % [GearData.weapon_name(item_was, _hero_id()), int(Chips.SLOT_LEVELS[ms_is - 1]), Chips.chip_name(own_new, _hero_id(), item_was), Chips.text(own_new, _hero_id(), item_was)], "tex": _one_show_pic(_hero_id(), item_was)[0],
 				"col": Chips.color(own_new), "chip": "NEW SLOT", "go_text": "GOT IT"}))
 	v.add_child(ub)
 	_ws_fx = ""
@@ -3214,11 +3219,7 @@ func _weapon_info(wlayer: Control, hid: String, eq: String) -> void:
 	var eq_el := _hero_el()
 	var eq_cls := GearData.weapon_class(eq)
 	v.add_child(UIKit.popup_title("Weapon mastery  ·  %d / %d" % [Mastery.level(_read(), Arsenal.key(hid, eq_cls)), Mastery.STEPS]))
-	var est: Dictionary = GearData.weapon_style(eq)
-	if Shots.is_hero(Heroes.style_of(hid)):   # the second six: HIS way with this class
-		est = Shots.hero_style(Heroes.style_of(hid), eq_cls)
-	elif eq_cls == "twin":   # the twins trick is by element (Shots.TWIN_TRICK)
-		est = {"style": String(Shots.twin_trick(Heroes.style_of(hid))[0]), "text": String(Shots.twin_trick(Heroes.style_of(hid))[1])}
+	var est: Dictionary = {"style": Shots.text(Heroes.style_of(hid), eq_cls), "text": GearData.weapon_text(hid)}   # one weapon a hero: what it fires, and his own line about it
 	if not est.is_empty():
 		var now_fi: Dictionary = WeaponSteps.form(eq, Heroes.style_of(hid), int(Chips.live(_read(), hid, eq_cls, _lvl(eq)).form))
 		var sl := UIKit.label("%s: %s" % [String(est.style), String(now_fi.get("text", est.text))], 12, UIKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
@@ -4904,7 +4905,7 @@ func _mastery_card(cls: String, layer: Control) -> Control:
 	v.add_child(head)
 	var nx := Mastery.next_step(data, cls)
 	if nx.is_empty():
-		var done := UIKit.label("Mastered. %s" % String(Mastery.TRACKS[Mastery.cls_of(cls)][Mastery.STEPS - 1].text), 12, UIKit.GOLD)
+		var done := UIKit.label("Mastered. %s" % String(Mastery.track(cls)[Mastery.STEPS - 1].text), 12, UIKit.GOLD)
 		done.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		v.add_child(done)
 		p.add_child(v)
@@ -5055,7 +5056,7 @@ func _mastery_track(key: String) -> Control:
 	var data := _read()
 	var lv := Mastery.level(data, key)
 	var kills := Mastery.kills(data, key)
-	var steps: Array = Mastery.TRACKS[Mastery.cls_of(key)]
+	var steps: Array = Mastery.track(key)
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 3)
 	for i in steps.size():
@@ -5284,13 +5285,15 @@ func _shot_tags(el: String, cls: String) -> Array:
 		return Shots.hero_tags(el, cls)
 	match cls:
 		"sidearm":
-			return ["Fast", "5th charged"]
+			return ["5th charged", "Builds up"] if el == "ion" else ["Fast", "5th charged"]
 		"twin":
 			return ["Pairs", "3rd: %s" % String(Shots.twin_trick(el)[0])]
 		"main":
+			if Shots.shape_of(el, cls) != "stream":   # Nyx: bursts of blades
+				return ["Bursts of 3", "Marks"]
 			return ["Short range", String(STREAM_TAG.get(Shots.stream_fx(el), "Slows"))]
 		"heavy":
-			return ["Slow", "Blast"]
+			return ["Blast", "Heals you"] if el == "void" else ["Slow", "Blast"]
 	return []
 
 func _dbg_chipfit() -> void:

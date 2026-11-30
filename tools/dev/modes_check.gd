@@ -159,15 +159,15 @@ func _build() -> void:
 	for st in [6, 7, 8, 9, 10, 23]:   # one stage of each of the six restrictions (Bounties.kind_of)
 		_add("bounty_%02d_%s" % [st, Bounties.kind_of(st)], "bounty", {"stage": st})
 	for hid in Heroes.ORDER:
-		for cls in Arsenal.ORDER:
+		for cls in Arsenal.classes(hid):   # (one weapon a hero)
 			_add("hero_%s_%s" % [hid, cls], "hero", {"hero": String(hid), "cls": String(cls)})
 	for i in BASE_SETS.size():
 		_add("base_%d_%s" % [i + 1, BASE_SETS[i][0]], "base", {"set": i})
 	_add("lose_normal", "lose", {"stage": 12})
 	_add("lose_bounty", "lose_bounty", {"stage": 8})
 	_add("cards_dry", "dry", {})
-	for i in Heroes.ORDER.size():   # the Try window: every hero, each with another weapon class
-		_add("try_%s_%s" % [Heroes.ORDER[i], Arsenal.ORDER[(i + 2) % 4]], "preview", {"hero": String(Heroes.ORDER[i]), "cls": String(Arsenal.ORDER[(i + 2) % 4])})
+	for i in Heroes.ORDER.size():   # the Try window: every hero, with his one weapon
+		_add("try_%s_%s" % [Heroes.ORDER[i], Arsenal.first(Heroes.ORDER[i])], "preview", {"hero": String(Heroes.ORDER[i]), "cls": String(Arsenal.first(Heroes.ORDER[i]))})
 
 # ------------------------------------------------------------------ made-up saves
 # A player who has cleared everything below stage `su`, with about the kit that goes with it
@@ -179,7 +179,7 @@ func _kit(su: int, hero: String = "rook", cls: String = "", plus: int = 0) -> Di
 	var star := clampi(int(ceil(hl / 10.0)), Heroes.grade(hero), Gates.MAX_STAR)
 	var wcap := int(Arsenal.CAPS[clampi(star, 1, Arsenal.CAPS.size()) - 1])
 	var wl := clampi(n / 2 + 1, 1, mini(wcap, GearData.MAX_LEVEL))
-	if cls == "":
+	if cls == "" or not Arsenal.classes(hero).has(cls):
 		cls = String(Arsenal.first(hero))
 	var owned: Array = ["rook"]
 	if hero != "rook":
@@ -192,7 +192,7 @@ func _kit(su: int, hero: String = "rook", cls: String = "", plus: int = 0) -> Di
 		"energy": 30, "energy_t": Time.get_unix_time_from_system(), "auto_play": true, "areas_briefed": briefed,
 		"pilot_xp": Turrets.xp_for_level(clampi(roundi(n * 0.55) + 1, 1, 60)) if n > 1 else 0,
 		"hero": {"selected": hero, "owned": owned, "levels": {hero: hl}, "def": {hero: 1}, "tiers": {hero: maxi(star - Heroes.grade(hero) + 1, 1)}, "shards": {}, "wing": "", "ability": {}},
-		"arsenal": {hero: {"equipped": cls, "owned": Arsenal.ORDER.duplicate(), "levels": {cls: wl}}}}
+		"arsenal": {hero: {"equipped": cls, "owned": [cls], "levels": {cls: wl}}}, "one_weapon": true}
 	var slots: Array = ["", "", "", ""]
 	var levels := {}
 	var k := 0
@@ -303,7 +303,7 @@ func _begin() -> void:
 			d.hero["wing"] = wing
 		"base":   # four buildings at level 10: perk and evolution on, links live
 			var i := int(c.set)
-			d = _kit(25, String(Heroes.ORDER[i % Heroes.ORDER.size()]), String(Arsenal.ORDER[i % Arsenal.ORDER.size()]), 5)
+			d = _kit(25, String(Heroes.ORDER[i % Heroes.ORDER.size()]), "", 5)
 			d["selected_stage"] = 25
 			var lv := {}
 			for id in BASE_SETS[i]:

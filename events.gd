@@ -26,9 +26,9 @@ const THEMES := [
 	{"id": "borrowed_wings", "name": "Borrowed Wings", "text": "Cpt. Frost and his stream rifle behind a wall of a base. Hold the line.",
 		"mods": ["fortified", "swift_bugs"], "col": Color(0.55, 0.85, 1.0), "icon": "el_ice",
 		"loadout": {"hp": [[14, 2.0], [22, 2.9], [30, 3.3], [38, 3.9], [46, 4.5], [58, 6.2]], "hero": "frost", "weapon_class": "main", "base": ["shield_gen", "repair_bay", "plating", "medbay"]}},
-	{"id": "glass_arsenal", "name": "Glass Arsenal", "text": "Ember and her launcher over a base that only knows attack. Kill fast.",
+	{"id": "glass_arsenal", "name": "Glass Arsenal", "text": "Ember and her fire stream over a base that only knows attack. Kill fast.",
 		"mods": ["sharpshooter", "weak_shield"], "col": Color(1.0, 0.55, 0.3), "icon": "el_fire",
-		"loadout": {"hp": [[14, 2.6], [22, 2.3], [30, 2.5], [38, 3.8], [46, 4.8], [58, 6.2]], "hero": "ember", "weapon_class": "heavy", "base": ["armory", "reactor", "radar", "hangar"]}},
+		"loadout": {"hp": [[14, 2.6], [22, 2.3], [30, 2.5], [38, 3.8], [46, 4.8], [58, 6.2]], "hero": "ember", "weapon_class": "main", "base": ["armory", "reactor", "radar", "hangar"]}},
 ]
 # the track: event points needed, and what it pays
 const TRACK := [
@@ -197,7 +197,7 @@ static func kit_save(real: Dictionary, stage_n: int) -> Dictionary:
 	h["wing"] = ""
 	d["hero"] = Heroes.write(h)
 	var a := Arsenal.read(d)
-	a[hid] = {"equipped": cls, "owned": Arsenal.ORDER.duplicate(), "levels": {cls: int(k.weapon_level)}}
+	a[hid] = {"equipped": cls, "owned": [cls], "levels": {cls: int(k.weapon_level)}}
 	Arsenal.write(d, a)
 	var levels := {}
 	for id in k.base:

@@ -44,6 +44,32 @@ const STEPS := {
 		{"name": "Packed shells", "text": "Attack +10%", "fx": {"atk": 0.1}},
 	],
 }
+# A HERO WHOSE CLASS FIRES ANOTHER WAY than the class default has his own five (2026-11-30): Orbit's
+# "main" is a sniper rifle (one slow round through the whole line), so a longer nozzle and a wider
+# spray mean nothing to it. Keyed like the capstones for the second six, by the hero (Heroes.style_of).
+const STEPS_BY_HERO := {
+	"orbit": {"main": [
+		{"name": "Steady breath", "text": "Crit chance +3%", "fx": {"crit": 0.03}},
+		{"form": 2},
+		{"name": "Heavy grain", "text": "Crits hit 20% harder", "fx": {"crit_dmg": 0.2}},
+		{"form": 3},
+		{"name": "Wide bore", "text": "A fatter round that is harder to slip past", "fx": {"stream_wide": 1.3}},
+	]},
+	"nightmare": {"main": [
+		{"name": "Long throw", "text": "Reaches 10% further", "fx": {"range_x": 1.1}},
+		{"form": 2},
+		{"name": "Keen edge", "text": "Crits hit 20% harder", "fx": {"crit_dmg": 0.2}},
+		{"form": 3},
+		{"name": "Broad blades", "text": "Wider blades that are harder to slip past", "fx": {"stream_wide": 1.3}},
+	]},
+}
+
+# the five steps before the capstone, for this class and hero key
+static func _rows(cls: String, element: String) -> Array:
+	if STEPS_BY_HERO.has(element) and STEPS_BY_HERO[element].has(cls):
+		return STEPS_BY_HERO[element][cls]
+	return STEPS[cls]
+
 # the Lv.30 capstone, by the hero's element and the class
 const CAPSTONE := {
 	"frost": {
@@ -91,7 +117,7 @@ const CAPSTONE := {
 	"orbit": {
 		"sidearm": {"name": "Dead eye", "text": "Critical hits land 35% harder", "fx": {"crit_dmg": 0.35}},
 		"twin": {"name": "Sharp pair", "text": "Every pair flies on through a bug", "fx": {"trick_all": 1}},
-		"main": {"name": "Unblinking", "text": "The ray's focus builds half again as high", "fx": {"focus_add": 5}},
+		"main": {"name": "Unblinking", "text": "Every 3rd round is a sure critical hit", "fx": {"sure_every": 3}},
 		"heavy": {"name": "Moonlight", "text": "The disc leaves a field of light that slows bugs for 3 seconds", "fx": {"patch": 3.0}},
 	},
 	"gizmo": {
@@ -120,7 +146,7 @@ const CAPSTONE := {
 	},
 	"blaze": {
 		"sidearm": {"name": "Rend", "text": "A swipe cuts through one more bug", "fx": {"claw_add": 1}},
-		"twin": {"name": "Maul", "text": "Every pair shoves its bug back", "fx": {"trick_all": 1}},
+		"twin": {"name": "Maul", "text": "Every claw sets its bug alight and shoves it back", "fx": {"trick_all": 1}},
 		"main": {"name": "Furnace", "text": "The haze hits harder still up close", "fx": {"haze_add": 0.4}},
 		"heavy": {"name": "High noon", "text": "The sun scorches a path a third wider", "fx": {"sun_r_add": 0.33}},
 	},
@@ -141,8 +167,8 @@ const FORMS_BY_ELEMENT := {
 		{"name": "Deep drain", "text": "Heals twice as much", "mods": {"drain_x": 2.0}},
 		{"name": "Leech", "text": "Drained bugs are slowed", "mods": {"drain_x": 2.0, "drain_slow": 0.25}}]},
 	"nightmare": {"main": [
-		{"name": "Deep mark", "text": "Marks last twice as long", "mods": {"mark_t": 0.8}},
-		{"name": "Hunter", "text": "Marks come half again as often", "mods": {"mark_t": 0.8, "mark_every": 8}}]},
+		{"name": "Four blades", "text": "Bursts of four blades", "mods": {"burst": 4, "damage": 0.62, "mark_every": 16}},
+		{"name": "Long blades", "text": "Blades fly on through a bug, and a mark lasts longer", "mods": {"burst": 4, "damage": 0.62, "mark_every": 16, "mark_t": 0.4, "blade_pierce": 1}}]},
 	"solar": {
 		"twin": [
 			{"name": "Packed shots", "text": "Shots burst and scorch the bugs around the one they hit", "mods": {"splash": 36.0, "splash_share": 0.5}},
@@ -158,8 +184,8 @@ const FORMS_BY_ELEMENT := {
 			{"name": "Long quills", "text": "Feathers fly faster and hit 10% harder", "mods": {"speed": 860.0, "damage": 0.57}},
 			{"name": "Third feather", "text": "Every other volley throws a third feather", "mods": {"speed": 860.0, "damage": 0.57, "extra_every": 2}}],
 		"main": [
-			{"name": "Steady hand", "text": "Focus builds half again as high", "mods": {"focus_max": 15}},
-			{"name": "Through and through", "text": "The ray passes through two bugs", "mods": {"focus_max": 15, "pierce1": 2}}],
+			{"name": "Steady hand", "text": "Every 4th round is charged: it hits 60% harder", "mods": {"charge": 4, "charge_mult": 1.6}},
+			{"name": "Splinter round", "text": "The first bug a round strikes bursts into five feathers of light", "mods": {"charge": 4, "charge_mult": 1.6, "splinter": 5}}],
 		"heavy": [
 			{"name": "Wide moon", "text": "The blast reaches a third further", "mods": {"splash": 82.0}},
 			{"name": "Twin moons", "text": "A second, smaller disc drops on another bug", "mods": {"splash": 82.0, "moon2": true}}],
@@ -191,13 +217,16 @@ const FORMS_BY_ELEMENT := {
 			{"name": "Wide puddles", "text": "Puddles are half again as wide", "mods": {"puddle_r": 58.0}},
 			{"name": "Third blob", "text": "Every other volley throws a third blob", "mods": {"puddle_r": 58.0, "extra_every": 2}}],
 		"main": [
-			{"name": "Thick ink", "text": "Coated bugs are slowed 40%", "mods": {"coat_slow": 0.4}},
-			{"name": "Blinding", "text": "A coated bug cannot shoot", "mods": {"coat_slow": 0.4, "coat_blind": true}}],
+			{"name": "Thick ink", "text": "Coated bugs are slowed 40%, and puddles come half again as often and wider", "mods": {"coat_slow": 0.4, "puddle_every": 9, "puddle_r": 46.0}},
+			{"name": "Blinding", "text": "A coated bug cannot shoot", "mods": {"coat_slow": 0.4, "puddle_every": 9, "puddle_r": 46.0, "coat_blind": true}}],
 		"heavy": [
 			{"name": "Wide pool", "text": "The pool is a third wider", "mods": {"pool_r": 1.35}},
 			{"name": "Acid ink", "text": "Bugs standing in the pool are hurt", "mods": {"pool_r": 1.35, "pool_hurt": true}}],
 	},
 	"mirage": {
+		"sidearm": [
+			{"name": "Quick decoy", "text": "The decoy fires every 2nd shot again", "mods": {"echo_every": 2}},
+			{"name": "Two decoys", "text": "A decoy on each side fires it again", "mods": {"echo_every": 2, "echo_n": 2, "echo_dmg": 0.4}}],
 		"twin": [
 			{"name": "Sharp turn", "text": "Wisps home in harder", "mods": {"seek": 3.4}},
 			{"name": "Third wisp", "text": "Every other volley throws a third wisp", "mods": {"seek": 3.4, "extra_every": 2}}],
@@ -210,8 +239,8 @@ const FORMS_BY_ELEMENT := {
 	},
 	"blaze": {
 		"twin": [
-			{"name": "Long claws", "text": "The claws reach further", "mods": {"range": 430.0}},
-			{"name": "Third claw", "text": "Every other volley throws a third claw", "mods": {"range": 430.0, "extra_every": 2}}],
+			{"name": "Long claws", "text": "The fans reach a fifth further", "mods": {"range": 410.0}},
+			{"name": "Fifth claw", "text": "Every other volley throws a fifth claw", "mods": {"range": 410.0, "extra_every": 2}}],
 		"main": [
 			{"name": "Wide haze", "text": "A fan of four", "mods": {"projectiles": 4, "damage": 0.25, "spread": 0.66}},
 			{"name": "Furnace breath", "text": "Up close the haze sets bugs alight", "mods": {"projectiles": 4, "damage": 0.25, "spread": 0.66, "haze_burn": true}}],
@@ -261,7 +290,7 @@ static func step(item: String, element: String, i: int) -> Dictionary:
 		return {}
 	if i == LEVELS.size() - 1:
 		return Dictionary(CAPSTONE.get(element, {})).get(cls, PEAK)
-	var row: Dictionary = STEPS[cls][i]
+	var row: Dictionary = _rows(cls, element)[i]
 	if row.has("form"):
 		var fi: Dictionary = form(item, element, int(row.form))
 		return {"name": String(fi.get("name", "")), "text": String(fi.get("text", "")), "fx": {}, "form": int(row.form)}
@@ -274,13 +303,13 @@ static func bonus(cls: String, element: String, lv: int, with_cap: bool = true) 
 		"ramp_max_add": 0, "charged_spark": 0, "spark_add": 0, "arc_dmg": 0.0, "hit_heal": 0.0, "kill_heal": 0.0, "pull_x": 0.0, "exec": 0.0, "mark_slow": 0.0, "blast_mark": 0.0,
 		# the second six (keyed by the hero)
 		"trick_all": 0, "focus_add": 0, "charge_coin": 0, "rico_add": 0, "coin_x": 0.0, "shrap_add": 0, "pin_add": 0.0, "ring_add": 0, "puddle_add": 0.0,
-		"coat_add": 0.0, "pool_add": 0.0, "charged_wisps": 0, "ghost_add": 0.0, "wisp_add": 0, "claw_add": 0, "haze_add": 0.0, "sun_r_add": 0.0}
+		"coat_add": 0.0, "pool_add": 0.0, "charged_wisps": 0, "ghost_add": 0.0, "wisp_add": 0, "claw_add": 0, "haze_add": 0.0, "sun_r_add": 0.0, "sure_every": 0}
 	if not STEPS.has(cls):
 		return out
 	for i in count(lv):
 		if i == LEVELS.size() - 1 and not with_cap:
 			continue
-		var row: Dictionary = Dictionary(CAPSTONE.get(element, {})).get(cls, PEAK) if i == LEVELS.size() - 1 else STEPS[cls][i]
+		var row: Dictionary = Dictionary(CAPSTONE.get(element, {})).get(cls, PEAK) if i == LEVELS.size() - 1 else _rows(cls, element)[i]
 		var fx: Dictionary = row.get("fx", {})
 		for k in fx:
 			if k == "range_x" or k == "splash_x" or k == "stream_wide":

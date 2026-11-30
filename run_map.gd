@@ -1951,7 +1951,7 @@ func _card_sheet() -> void:
 		return
 	var offers := Runs.card_offers(d, run)
 	var have := Runs.card_levels(run)
-	var shape := Shots.shape(String(GearData.WEAPON_CLASS.get(String(Heroes.stats(d).get("weapon", "")), "main")))
+	var shape := Shots.shape_of(Heroes.style_of(String(Heroes.stats(d).get("hero", "rook"))), String(GearData.WEAPON_CLASS.get(String(Heroes.stats(d).get("weapon", "")), "main")))
 	var items: Array = []
 	for id in offers:
 		var cid := String(id)
@@ -1988,7 +1988,7 @@ func _prize_sheet() -> void:
 		return
 	_busy = true
 	var have := Runs.card_levels(run)
-	var shape := Shots.shape(String(GearData.WEAPON_CLASS.get(String(Heroes.stats(d).get("weapon", "")), "main")))
+	var shape := Shots.shape_of(Heroes.style_of(String(Heroes.stats(d).get("hero", "rook"))), String(GearData.WEAPON_CLASS.get(String(Heroes.stats(d).get("weapon", "")), "main")))
 	var items: Array = []
 	for id in offers:
 		var cid := String(id)
