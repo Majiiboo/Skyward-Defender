@@ -27,7 +27,6 @@ func _initialize() -> void:
 	_check_unlocks()
 	_check_heroes()
 	_check_second_six()
-	_check_signature_weapons()
 	_check_hero_cards()
 	_check_materials()
 	_check_store()
@@ -113,7 +112,7 @@ func _check_gear() -> void:
 	# old saves still read: every item of an unlocked set is owned at Common
 	var save := {"stage_unlocked": 12, "gear": {"equipped": {"Weapon": "scavenger_weapon"}, "levels": {"ion_weapon": 7}}}
 	var g := GearData.read(save)
-	_expect(g.equipped.Weapon == "scavenger_weapon", "equipped kept")
+	_expect(g.equipped.Weapon == "ion_weapon", "an old save lands on his one weapon")
 	_expect(GearData.level(g, "ion_weapon") == 7, "level kept")
 	_expect(GearData.rarity(g, "ion_weapon") == "common", "old piece is Common")
 	_expect(GearData.owned(g, "scavenger_helmet") and not GearData.owned(g, "void_helmet"), "set unlock = owned")
@@ -167,7 +166,7 @@ func _check_gear() -> void:
 	s2.drone.pod = "beam"
 	Loadouts.save_slot(s2, 1, "")
 	_expect(Loadouts.apply(s2, 0), "apply slot 0")
-	_expect(GearData.read(s2).equipped.Weapon == "scavenger_weapon" and Turrets.read(s2).loadout[0] == "sentry" and DroneData.read(s2).pod == "blaster", "slot 0 restored")
+	_expect(GearData.read(s2).equipped.Weapon == "ion_weapon" and Turrets.read(s2).loadout[0] == "sentry" and DroneData.read(s2).pod == "blaster", "slot 0 restored")
 	_expect(DroneData.read(s2).level == 3, "drone level is not part of a loadout")
 	_expect(Loadouts.apply(s2, 1) and GearData.read(s2).equipped.Weapon == "ion_weapon" and Turrets.read(s2).loadout[0] == "lance", "slot 1 restored")
 	_expect(not Loadouts.apply(s2, 2), "empty slot does nothing")
@@ -826,7 +825,7 @@ func _check_event_loadout() -> void:
 			continue
 		n += 1
 		var lo: Dictionary = th.loadout
-		_expect(Heroes.ROSTER.has(String(lo.hero)) and Arsenal.ORDER.has(String(lo.weapon_class)), "theme %s: a real hero and weapon class" % th.id)
+		_expect(Heroes.ROSTER.has(String(lo.hero)) and Arsenal.classes(String(lo.hero)).has(String(lo.weapon_class)), "theme %s: a real hero and weapon class" % th.id)
 		var seen := {}
 		for id in lo.base:
 			_expect(Base.BUILDINGS.has(String(id)) and not seen.has(id), "theme %s: building %s exists, once" % [th.id, id])
@@ -1686,49 +1685,112 @@ func _check_mastery() -> void:
 	var poor := {"coins": 10, "mastery": {"twin": {"kills": 150, "level": 0}}}
 	_expect(Mastery.why_not(poor, "twin") == "Not enough coins", "kills in, coins short")
 
-# EVERY HERO HIS OWN WEAPONS (Arsenal, 2026-11-14): the same four classes in one order (pistol,
-# twins, rifle, cannon), unlocked by hero level + coins, levelled per hero, capped by his step,
-# mastery per weapon; the Specialty slot is earned with all four at mastery step 3
+# ONE WEAPON PER HERO (Arsenal, 2026-11-30): each hero has the one weapon he was designed with (a
+# class underneath), levelled per hero, capped by his step; the Specialty opens at the Legendary step;
+# an older save with up to four weapons a hero is folded into one, once, everything spent paid back
 func _check_four_weapons() -> void:
+	var one := {"rook": "sidearm", "sparks": "twin", "frost": "main", "hollow": "heavy", "nyx": "main", "ember": "main",
+		"orbit": "main", "gizmo": "heavy", "tundra": "heavy", "inkwell": "main", "mirage": "sidearm", "blaze": "twin"}
+	var names := {}
 	for hid in Heroes.ROSTER:
-		_expect(Arsenal.classes(hid).size() == 4 and (Heroes.SECOND.has(hid) or Arsenal.classes(hid) == ["sidearm", "twin", "main", "heavy"]), "%s has the four in order" % hid)
-		for c4 in Arsenal.ORDER:
-			_expect(Arsenal.classes(hid).has(c4), "%s has a %s" % [hid, c4])
-		for cls in Arsenal.classes(hid):
-			_expect(String(GearData.HERO_WEAPONS[hid][cls]) != "", "%s names his %s" % [hid, cls])
+		_expect(Arsenal.classes(hid) == [String(one.get(hid, ""))], "%s has his one weapon (%s)" % [hid, str(Arsenal.classes(hid))])
+		var nm := GearData.weapon_name(String(GearData.CLASS_ITEM[Arsenal.first(hid)]), hid)
+		_expect(nm != "" and GearData.weapon_text(hid) != "" and not names.has(nm), "%s names his weapon (%s)" % [hid, nm])
+		names[nm] = true
+		_expect(Shots.text(Heroes.style_of(hid), Arsenal.first(hid)) != "", "%s: his weapon fires something with a name" % hid)
 	var s := {"coins": 5000, "hero": {"selected": "frost", "owned": ["rook", "frost"], "levels": {"frost": 4, "rook": 9}, "tiers": {}}, "arsenal": {}}
 	var g := GearData.read(s)
-	_expect(g.equipped.Weapon == "ion_weapon" and GearData.owned(g, "ion_weapon") and not GearData.owned(g, "frost_weapon"), "the penguin starts with his pistol only")
-	_expect(GearData.cap_of(g, "ion_weapon") == 15, "Frost starts Uncommon: his weapons cap at 15 (%d)" % GearData.cap_of(g, "ion_weapon"))
-	_expect(Arsenal.why_not(s, "frost", "twin") == "Hero Lv.5" and Arsenal.why_not(s, "frost", "main") == "Hero Lv.10", "twins wait for hero Lv.5, the rifle for Lv.10")
-	s.hero.levels["frost"] = 5
-	_expect(Arsenal.unlock(s, "frost", "twin") and int(s.coins) == 3000 and not Arsenal.unlock(s, "frost", "heavy"), "the twins cost 2,000; the cannon waits for Lv.15")
-	_expect(Arsenal.equip(s, "frost", "twin") and GearData.read(s).equipped.Weapon == "scavenger_weapon", "equipped: the view follows")
-	g = GearData.read(s)
-	g.levels["scavenger_weapon"] = 6
+	_expect(g.equipped.Weapon == "frost_weapon" and GearData.owned(g, "frost_weapon") and not GearData.owned(g, "ion_weapon"), "the penguin has his sprayer and nothing else")
+	_expect(GearData.cap_of(g, "frost_weapon") == 15, "Frost starts Uncommon: his weapon caps at 15 (%d)" % GearData.cap_of(g, "frost_weapon"))
+	_expect(Arsenal.why_not(s, "frost", "twin") == "Not his" and not Arsenal.unlock(s, "frost", "twin") and not Arsenal.equip(s, "frost", "twin") and not Arsenal.ready(s, "frost"), "no second weapon can be unlocked or equipped")
+	g.levels["frost_weapon"] = 6
 	Arsenal.take_view(s, g)
-	_expect(Arsenal.level(Arsenal.read(s), "frost", "twin") == 6 and Arsenal.level(Arsenal.read(s), "rook", "twin") == 1, "levels are his alone: Rook s twins are still Lv.1")
+	_expect(Arsenal.level(Arsenal.read(s), "frost", "main") == 6 and Arsenal.level(Arsenal.read(s), "nyx", "main") == 1, "levels are his alone")
 	s.hero.selected = "rook"
-	_expect(GearData.read(s).equipped.Weapon == "ion_weapon" and GearData.level(GearData.read(s), "ion_weapon") == 1 and GearData.cap_of(GearData.read(s), "ion_weapon") == 10, "switching hero switches the weapons")
-	# the Specialty slot: all four at mastery step 3
-	_expect(Arsenal.special_count(s, "frost") == 0 and not Arsenal.special_earned(s, "frost"), "no specialty yet")
-	s["mastery"] = {}
-	for cls in Arsenal.ORDER:
-		s.mastery[Arsenal.key("frost", cls)] = {"kills": 900, "level": 3 if cls != "heavy" else 2}
-	_expect(Arsenal.special_count(s, "frost") == 3 and not Arsenal.special_earned(s, "frost"), "three of four is not enough")
-	s.mastery[Arsenal.key("frost", "heavy")].level = 3
-	_expect(Arsenal.special_earned(s, "frost") and not Arsenal.special_earned(s, "rook"), "all four at step 3 earns it, for him only")
-	# an old save: shared weapons become every hero s, spare copies pay coins, class mastery spreads
+	_expect(GearData.read(s).equipped.Weapon == "ion_weapon" and GearData.level(GearData.read(s), "ion_weapon") == 1 and GearData.cap_of(GearData.read(s), "ion_weapon") == 10, "switching hero switches the weapon")
+	_expect(String(Heroes.stats(s).weapon) == "laser_pistol", "battle stats read the hero s weapon")
+	# an equipped class he no longer has falls back to his one weapon
+	var gone := {"hero": {"selected": "ember", "owned": ["rook", "ember"], "levels": {}, "tiers": {}}, "arsenal": {"ember": {"equipped": "heavy", "owned": ["sidearm", "heavy"], "levels": {"heavy": 9}}}}
+	_expect(Arsenal.equipped(Arsenal.read(gone), "ember") == "main" and String(GearData.read(gone).equipped.Weapon) == "frost_weapon", "a class that is gone falls back to his weapon")
+	# the Specialty: at the Legendary step
+	var sp := {"hero": {"selected": "rook", "owned": ["rook", "nyx"], "levels": {}, "tiers": {"rook": 4, "nyx": 2}}}
+	_expect(not Arsenal.special_earned(sp, "rook") and Arsenal.special_earned(sp, "nyx") and Arsenal.SPECIAL_STAR == 5, "the Specialty opens at step 5 (Rook after four ascends is Epic; Nyx, who starts Epic, after one)")
+	sp.hero.tiers["rook"] = 5
+	_expect(Arsenal.special_earned(sp, "rook") and Arsenal.special_rule() == "Unlocks at Legendary", "Legendary earns it (%s)" % Arsenal.special_rule())
+	_expect(Chips.why_not_have({"hero": {"tiers": {}}}, "rook", 30, Chips.SPECIAL) == "Unlocks at Legendary", "the chip sheet says the same")
+	# FOUR BECOME ONE: a save with all four levelled
+	var m := {"coins": 1000, "parts": {}, "hero": {"selected": "frost", "owned": ["rook", "frost"], "levels": {"frost": 30, "rook": 20}, "tiers": {"frost": 3, "rook": 2}},
+		"arsenal": {"frost": {"equipped": "heavy", "owned": ["sidearm", "twin", "main", "heavy"], "levels": {"sidearm": 6, "twin": 4, "main": 9, "heavy": 14}},
+			"rook": {"equipped": "sidearm", "owned": ["sidearm", "twin"], "levels": {"sidearm": 5, "twin": 3}}},
+		"chips": {"owned": ["frag", "drill", "cryo"], "fit": {"frost:heavy": ["frag", "drill", ""], "frost:main": ["", "cryo", ""], "rook:twin": ["frag", "", ""]}},
+		"mastery": {"frost:sidearm": {"kills": 100, "level": 1}, "frost:heavy": {"kills": 250, "level": 2}, "frost:main": {"kills": 70, "level": 1}}}
+	var want := 2000 + 10000 + int(Mastery.COST[0]) + int(Mastery.COST[0]) + int(Mastery.COST[1]) + 2000   # frost s twins + launcher, the bought mastery steps of his pistol and launcher, Rook s twins
+	var want_alloy := 0
+	for pair in [["frost", 6], ["frost", 4], ["frost", 14], ["rook", 3]]:
+		for l in range(1, int(pair[1])):
+			want += GearData.upgrade_cost(l)
+			var need: Dictionary = Parts.need(l)
+			need.merge(Materials.weapon_need(l, Heroes.element_of(String(pair[0]))))
+			want_alloy += int(need.get("alloy", 0))
+	var g0 := GearData.read(m)   # (a read and a write BEFORE the fold must lose nothing)
+	Arsenal.take_view(m, g0)
+	var paid := Arsenal.settle(m)
+	var fa := Arsenal.read(m)
+	_expect(paid == want and int(m.coins) == 1000 + want and int(Parts.read(m).get("alloy", 0)) == want_alloy, "the lost weapons pay back every coin and part (%d of %d, alloy %d of %d)" % [paid, want, int(Parts.read(m).get("alloy", 0)), want_alloy])
+	_expect(Arsenal.level(fa, "frost", "main") == 14 and Arsenal.equipped(fa, "frost") == "main" and Array(fa["frost"].owned) == ["main"] and Arsenal.level(fa, "rook", "sidearm") == 5, "the kept weapon takes the highest level he had")
+	var fit: Dictionary = Chips.read(m).fit
+	_expect(not fit.has("frost:heavy") and not fit.has("rook:twin") and Array(fit["frost:main"]) == ["frag", "cryo", ""] and Array(fit["rook:sidearm"]) == ["", "", ""] and Chips.read(m).owned.has("drill"), "chips move into free slots of the kept weapon, the rest stay owned (%s)" % str(fit))
+	_expect(Mastery.kills(m, "frost:main") == 420 and Mastery.level(m, "frost:main") == 1 and not Dictionary(m.mastery).has("frost:heavy"), "the lost weapons kills count for the kept one")
+	_expect(bool(m.get(Arsenal.FLAG, false)) and not m.has("arsenal_old") and Arsenal.settle(m) == -1 and int(m.coins) == 1000 + want and Dictionary(m.get("weapon_refund", {})).has("coins"), "folded once only")
+	# an arsenal that came from the FIRST migration: the shared weapons levels were copied to every hero for
+	# free, so the same lost weapon on several heroes is paid back once, and nothing for a hero not owned
+	var cp := {"coins": 0, "hero": {"selected": "rook", "owned": ["rook", "frost", "sparks"], "levels": {"rook": 20, "frost": 20, "sparks": 20}, "tiers": {}}, "arsenal": {}}
+	for hid in ["rook", "sparks", "frost", "hollow", "nyx", "ember"]:
+		cp.arsenal[hid] = {"equipped": "main", "owned": ["sidearm", "main"], "levels": {"sidearm": 8, "main": 14}}
+	var once := 0
+	for l in range(1, 14):
+		once += GearData.upgrade_cost(l)
+	for l in range(1, 8):
+		once += GearData.upgrade_cost(l)
+	var paid_cp := Arsenal.settle(cp)   # Rook loses main 14 (+ its 5,000), Sparks loses pistol 8 and main 14 (the same: nothing, but 5,000), Frost loses pistol 8 (the same: nothing); the unowned three: nothing
+	_expect(paid_cp == once + 5000 + 5000, "copied levels are paid back once, not once a hero (%d of %d)" % [paid_cp, once + 10000])
+	_expect(Arsenal.level(Arsenal.read(cp), "hollow", "heavy") == 14 and Arsenal.level(Arsenal.read(cp), "sparks", "twin") == 10, "and every hero still takes his highest level, within his cap")
+	_expect(Arsenal.REFUND_CAP >= 150000, "a cap on the whole refund")
+	# a level over his cap is brought down to it
+	var over := {"hero": {"selected": "rook", "owned": ["rook"], "levels": {}, "tiers": {}}, "arsenal": {"rook": {"equipped": "main", "owned": ["sidearm", "main"], "levels": {"main": 10, "sidearm": 2}}}}
+	Arsenal.settle(over)
+	_expect(Arsenal.level(Arsenal.read(over), "rook", "sidearm") == 10, "the highest level, within his step s cap")
+	# a save from before the arsenal: the shared weapons best level, spare copies paid
 	var old := {"coins": 100, "stage_unlocked": 45, "gear": {"equipped": {"Weapon": "nightmare_weapon"}, "levels": {"nightmare_weapon": 14, "frost_weapon": 3, "ion_weapon": 8},
 		"copies": {"nightmare_weapon": {"common": 2, "uncommon": 1}}}, "mastery": {"main": {"kills": 150, "level": 1}}}
 	var a := Arsenal.read(old)
-	_expect(Arsenal.level(a, "frost", "main") == 14 and Arsenal.level(a, "rook", "sidearm") == 8 and Arsenal.equipped(a, "frost") == "main", "old levels carried to each hero")
-	_expect(Array(a["frost"].owned).has("twin") and Array(a["frost"].owned).has("heavy"), "what was open stays open")
-	var paid := Arsenal.settle(old)
-	_expect(paid == 550 and int(old.coins) == 650 and old.has("arsenal") and Arsenal.settle(old) == -1, "spare copies paid once (%d)" % paid)
+	_expect(Arsenal.level(a, "frost", "main") == 14 and Arsenal.level(a, "rook", "sidearm") == 14 and Arsenal.equipped(a, "frost") == "main", "old levels carried to each hero")
+	var paid2 := Arsenal.settle(old)
+	_expect(paid2 == 550 and int(old.coins) == 650 and old.has("arsenal") and Arsenal.settle(old) == -1, "spare copies paid once (%d)" % paid2)
 	_expect(Mastery.level(old, Arsenal.key("frost", "main")) == 1 and Mastery.kills(old, Arsenal.key("nyx", "main")) == 150 and not Dictionary(old.mastery).has("main"), "class mastery became per weapon")
-	_expect(GearData.weapon_name("frost_weapon", "frost") == "Frost Rifle" and GearData.weapon_name("void_weapon", "frost") == "Avalanche", "names per hero")
-	_expect(String(Heroes.stats(s).weapon) == "laser_pistol", "battle stats read the hero s weapon")
+	# how each one fires
+	var bt = load("res://battle.gd")
+	_expect(Shots.shape_of("orbit", "main") == "lance" and Shots.shape_of("nightmare", "main") == "pellet" and Shots.shape_of("solar", "main") == "stream" and Shots.shape_of("frost", "main") == "stream", "Orbit fires a lance, Nyx blades, Ember and Frost a stream")
+	_expect(int(bt.ELEM_WPN["nightmare"]["main"].burst) == 3 and float(bt.ELEM_WPN["ion"]["sidearm"].ramp_hit) > 0.0 and float(bt.ELEM_WPN["void"]["heavy"].drain_hit) > 0.0, "Nyx bursts, Rook builds up, Hollow drains")
+	var om: Dictionary = bt.HERO_WPN["orbit"]["main"]
+	_expect(bool(om.get("rail", false)) and float(om.interval) >= 0.9 and float(om.interval) <= 1.1 and float(om.ramp_hit) > 0.0, "Orbit s round: about one a second, through every bug, with his focus")
+	_expect(int(bt.HERO_WPN["gizmo"]["heavy"].get("scatter", 0)) > 0 and float(bt.HERO_WPN["tundra"]["heavy"].get("splash_slow", 0.0)) > 0.0 and int(bt.HERO_WPN["inkwell"]["main"].get("puddle_every", 0)) > 0 and int(bt.HERO_WPN["mirage"]["sidearm"].get("echo_every", 0)) == 3 and float(bt.HERO_WPN["blaze"]["twin"].get("fan", 0.0)) > 0.0, "each of the other five new heroes has his twist")
+	# three evolutions each, all different, none a placeholder
+	for hid in Heroes.ORDER:
+		var item := String(GearData.CLASS_ITEM[Arsenal.first(hid)])
+		var key := Heroes.style_of(hid)
+		var seen := {}
+		for i in [1, 3, 5]:
+			var st: Dictionary = WeaponSteps.step(item, key, i)
+			_expect(String(st.get("name", "")) != "" and String(st.get("text", "")) != "" and st != WeaponSteps.PEAK and not seen.has(String(st.get("name", ""))), "%s: evolution at Lv.%d has its own name and line (%s)" % [hid, int(WeaponSteps.LEVELS[i]), String(st.get("name", ""))])
+			seen[String(st.get("name", ""))] = true
+		for i in WeaponSteps.LEVELS.size():
+			var tx := String(WeaponSteps.step(item, key, i).get("text", "")).to_lower()
+			if Shots.shape_of(key, Arsenal.first(hid)) != "stream":
+				_expect(not tx.contains("stream") and not tx.contains("spray") and not tx.contains("nozzle"), "%s: milestone %d does not speak of a stream (%s)" % [hid, i, tx])
+	_expect(is_equal_approx(float(WeaponSteps.bonus("main", "orbit", 25).range_x), 1.0) and int(WeaponSteps.bonus("main", "orbit", 30).sure_every) == 3 and int(WeaponSteps.bonus("main", "frost", 30).sure_every) == 0, "the sniper rifle has its own milestones")
+	_expect(Chips.every("frag", "main", "orbit") < Chips.every("frag", "sidearm") and Chips.every("frag", "main", "frost") == Chips.every("frag", "main") and Chips.every("frag", "main", "nyx") < Chips.every("frag", "main"), "chips count rounds and blades at their own pace")
+	_expect(String(Mastery.track("orbit:main")[4].name) != String(Mastery.TRACKS["main"][4].name) and Mastery.track("frost:main") == Mastery.TRACKS["main"] and Mastery.track("orbit:main").size() == Mastery.STEPS, "the sniper rifle s last mastery step is its own")
 
 # weapon level milestones (WeaponSteps): six per class, named, the capstone by element
 func _check_weapon_steps() -> void:
@@ -1767,11 +1829,10 @@ func _check_specials() -> void:
 	for hid in Arsenal.SETS:
 		var sp: Dictionary = Arsenal.special(hid)
 		_expect(String(sp.get("name", "")) != "" and String(sp.get("text", "")) != "" and float(sp.get("cd", 0.0)) >= 4.0, "%s has a Specialty weapon with a name, a line and a cooldown" % hid)
-	var s := {"mastery": {}}
-	_expect(not Arsenal.special_earned(s, "frost"), "no mastery: the Specialty is not earned")
-	for c in Arsenal.ORDER:
-		s.mastery[Arsenal.key("frost", c)] = {"kills": 999, "level": Arsenal.SPECIAL_STEP}
-	_expect(Arsenal.special_earned(s, "frost") and not Arsenal.special_earned(s, "rook"), "all four at step 3 earns his own Specialty only")
+	var s := {"hero": {"tiers": {"frost": 3}}}
+	_expect(not Arsenal.special_earned(s, "frost"), "Epic: the Specialty is not earned")
+	s.hero.tiers["frost"] = 4
+	_expect(Arsenal.special_earned(s, "frost") and not Arsenal.special_earned(s, "rook"), "Legendary earns his own Specialty only")
 
 # weapon chips: slots by level, own chips by default, buying by rarity, fitting rules
 func _check_chips() -> void:
@@ -2692,11 +2753,10 @@ func _check_second_six() -> void:
 		_expect(card != "" and int(Cards.CARDS[card].max) == 5 and Cards.type_of(card) == "off" and Cards.STEPS5.has(card) and Array(Cards.STEPS5[card]).size() == 4 and Cards.OVERCHARGE.has(card), "hero %s: his own five-level card with every line" % hid)
 		_expect(Cards.FUSIONS.has("sig_" + hid) and String(Cards.FUSIONS["sig_" + hid].parts[0]) == card, "hero %s: his signature evolution grows from his card" % hid)
 		_expect(Cards.evos_open(hid, 1, {}).has("sig_" + hid) and Cards.draw({}, 60, null, 99, false, [], hid).has(card), "hero %s: his card and signature are on offer for him" % hid)
-		_expect(Arsenal.SETS.has(hid) and Arsenal.classes(hid).size() == 4 and String(Arsenal.special(hid).get("name", "")) != "" and float(Arsenal.special(hid).get("cd", 0.0)) > 0.0, "hero %s: four weapons and a Specialty" % hid)
+		_expect(Arsenal.SETS.has(hid) and Arsenal.classes(hid).size() == 1 and String(Arsenal.special(hid).get("name", "")) != "" and float(Arsenal.special(hid).get("cd", 0.0)) > 0.0, "hero %s: one weapon and a Specialty" % hid)
 		var key := Heroes.style_of(hid)
 		for cls in Arsenal.ORDER:
 			var item := String(GearData.CLASS_ITEM[cls])
-			_expect(String(GearData.HERO_WEAPONS.get(hid, {}).get(cls, "")) != "" and GearData.weapon_name(item, hid) == String(GearData.HERO_WEAPONS[hid][cls]), "hero %s names his %s" % [hid, cls])
 			_expect(Shots.text(key, String(cls)) != "", "hero %s: his %s fires something with a name" % [hid, cls])
 			for i in WeaponSteps.LEVELS.size():
 				var st: Dictionary = WeaponSteps.step(item, key, i)
@@ -2766,49 +2826,3 @@ func _check_second_six() -> void:
 	_expect(oa.has("orbit") and String(oa["orbit"].equipped) == "main" and int(Arsenal.level(oa, "frost", "main")) == 9, "an old arsenal gains the new heroes' rows and keeps its levels")
 	_expect(Heroes.unlock(old, oh, "orbit", false) == "" and Heroes.owned(oh, "orbit") and int(old.coins) == 2000, "Orbit is bought like any hero")
 	_expect(Heroes.hero_for_planet(15) == "sparks" and Heroes.hero_for_planet_of(15, "gizmo") == "gizmo" and Heroes.hero_for_planet_of(15, "orbit") == "sparks", "planet shards go to the hero on duty when the planet is weak to his element")
-
-# ONE SIGNATURE WEAPON, FOUR FIRING MODES (2026-11-30): the second six carry one weapon; the four
-# classes underneath are its modes, the first (free) one is the mode his picture shows
-func _check_signature_weapons() -> void:
-	var bt = load("res://battle.gd")
-	var firsts := {"orbit": "main", "gizmo": "heavy", "tundra": "heavy", "inkwell": "main", "mirage": "sidearm", "blaze": "twin"}
-	for hid in Heroes.ORDER:
-		_expect(GearData.is_signature(hid) == Heroes.SECOND.has(hid), "%s: a signature weapon exactly for the second six" % hid)
-	for hid in firsts:
-		_expect(Arsenal.first(hid) == String(firsts[hid]) and Arsenal.open_level(hid, String(firsts[hid])) == 1 and Arsenal.cost(hid, String(firsts[hid])) == 0, "%s: his fitting mode is the free first one" % hid)
-		_expect(GearData.signature_name(hid) != "" and GearData.signature_text(hid) != "", "%s: his weapon has a name and a line" % hid)
-		var names := {}
-		for cls in Arsenal.classes(hid):
-			var nm := GearData.weapon_name(String(GearData.CLASS_ITEM[cls]), hid)
-			_expect(nm != "" and nm != GearData.signature_name(hid) and nm.to_lower() != Shots.text(hid, String(cls)).to_lower(), "%s %s: a mode name of its own (%s)" % [hid, cls, nm])
-			names[nm] = true
-		_expect(names.size() == 4, "%s: four different mode names" % hid)
-		_expect(GearData.weapon_title("frost_weapon", hid).contains(GearData.signature_name(hid)), "%s: a mode is spoken of as a mode of his weapon" % hid)
-		# a fresh save: he holds his first mode and nothing else
-		var fresh := {"hero": {"selected": hid, "owned": ["rook", hid], "levels": {}, "tiers": {}}, "arsenal": {}}
-		var fa := Arsenal.read(fresh)
-		_expect(Arsenal.equipped(fa, hid) == String(firsts[hid]) and Array(fa[hid].owned) == [String(firsts[hid])], "%s: a fresh save starts in his first mode" % hid)
-		_expect(String(GearData.read(fresh).equipped.Weapon) == String(GearData.CLASS_ITEM[firsts[hid]]), "%s: the fight sees his first mode" % hid)
-		_expect(Arsenal.why_not(fresh, hid, String(Arsenal.classes(hid)[1])) == "Hero Lv.5", "%s: the second mode waits for hero Lv.5" % hid)
-		# a row from before the signature weapons: an untouched pistol becomes his first mode, a levelled one stays in hand
-		if String(firsts[hid]) != "sidearm":
-			var o1 := {"hero": {"selected": hid, "owned": ["rook", hid], "levels": {}, "tiers": {}}, "arsenal": {hid: {"equipped": "sidearm", "owned": ["sidearm"], "levels": {}}}}
-			var a1 := Arsenal.read(o1)
-			_expect(Arsenal.equipped(a1, hid) == String(firsts[hid]) and Array(a1[hid].owned).has("sidearm"), "%s: an untouched old row takes up the first mode and keeps the pistol" % hid)
-			var o2 := {"hero": {"selected": hid, "owned": ["rook", hid], "levels": {}, "tiers": {}}, "arsenal": {hid: {"equipped": "sidearm", "owned": ["sidearm", "twin"], "levels": {"sidearm": 7, "twin": 3}}}}
-			var a2 := Arsenal.read(o2)
-			_expect(Arsenal.equipped(a2, hid) == "sidearm" and Arsenal.level(a2, hid, "sidearm") == 7 and Arsenal.level(a2, hid, "twin") == 3 and Array(a2[hid].owned).has(String(firsts[hid])), "%s: a played old row keeps its weapon in hand and its levels" % hid)
-	_expect(not GearData.is_signature("frost") and GearData.weapon_title("frost_weapon", "frost") == "Frost Rifle" and Arsenal.first("frost") == "sidearm", "the first six keep four separate weapons")
-	# Orbit's sniper round: its own shape, slow, through the whole line
-	_expect(Shots.shape_of("orbit", "main") == "lance" and Shots.shape_of("orbit", "sidearm") == "pellet" and Shots.shape_of("ion", "main") == "stream" and Shots.shape_of("tundra", "main") == "stream", "only Orbit's rifle fires a lance")
-	_expect(Shots.feel("lance").has("snd") and Shots.text("orbit", "main") != "", "the lance has a feel and a name")
-	var om: Dictionary = bt.HERO_WPN["orbit"]["main"]
-	_expect(bool(om.get("rail", false)) and float(om.interval) >= 0.9 and float(om.interval) <= 1.1, "Orbit's round: about one a second, through every bug")
-	_expect(is_equal_approx(float(WeaponSteps.bonus("main", "orbit", 25).range_x), 1.0) and int(WeaponSteps.bonus("main", "orbit", 30).sure_every) == 3 and int(WeaponSteps.bonus("main", "frost", 30).sure_every) == 0, "the sniper rifle has its own milestones")
-	for i in WeaponSteps.LEVELS.size():
-		var tx := String(WeaponSteps.step("frost_weapon", "orbit", i).get("text", "")).to_lower()
-		_expect(tx != "" and not tx.contains("stream") and not tx.contains("ray") and not tx.contains("focus"), "Orbit's rifle milestone %d does not speak of a stream" % i)
-	_expect(Chips.every("frag", "main", "orbit") < Chips.every("frag", "sidearm") and Chips.every("frag", "main", "frost") == Chips.every("frag", "main"), "chips count the sniper's rounds as slowly as a cannon's")
-	_expect(String(Mastery.track("orbit:main")[4].name) != String(Mastery.TRACKS["main"][4].name) and Mastery.track("frost:main") == Mastery.TRACKS["main"] and Mastery.track("orbit:main").size() == Mastery.STEPS, "the sniper rifle's last mastery step is its own")
-	# the five small twists sit on the fitting mode
-	_expect(int(bt.HERO_WPN["gizmo"]["heavy"].get("scatter", 0)) > 0 and float(bt.HERO_WPN["tundra"]["heavy"].get("splash_slow", 0.0)) > 0.0 and int(bt.HERO_WPN["inkwell"]["main"].get("puddle_every", 0)) > 0 and int(bt.HERO_WPN["mirage"]["sidearm"].get("echo_every", 0)) == 3 and float(bt.HERO_WPN["blaze"]["twin"].get("fan", 0.0)) > 0.0, "each of the other five has his twist")

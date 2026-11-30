@@ -128,7 +128,7 @@ static func fitted(save: Dictionary, hid: String, cls: String, level: int) -> Ar
 # N for this chip on this class of weapon. `hid`: a hero whose class fires at another pace than the
 # class default has his own rate (RATE_HERO): Orbit's "main" is one sniper round a second, not a
 # stream of ten bolts, so its chips count as slowly as a cannon's.
-const RATE_HERO := {"orbit": {"main": 0.3}}
+const RATE_HERO := {"orbit": {"main": 0.3}, "nyx": {"main": 2.0}}
 static func every(id: String, cls: String, hid: String = "") -> int:
 	var rate: float = float(RATE.get(cls, 1.0))
 	if RATE_HERO.has(hid) and RATE_HERO[hid].has(cls):

@@ -469,8 +469,8 @@ const WEAPON_FORMS := {
 		{"name": "Wide fan", "text": "A fan of four", "mods": {"projectiles": 4, "damage": 0.52, "spread": 0.62}},
 		{"name": "Sunburst", "text": "A fan of five that reaches further", "mods": {"projectiles": 5, "damage": 0.46, "spread": 0.72, "range": 420.0}}],
 	"frost_rifle": [
-		{"name": "Deep chill", "text": "Slows twice as much", "mods": {"frost_slow": 0.3}},
-		{"name": "Ice lock", "text": "The stream now and then freezes a bug solid", "mods": {"frost_slow": 0.3, "freeze_every": 16}}],
+		{"name": "Ice lock", "text": "The stream now and then freezes a bug solid", "mods": {"freeze_every": 16}},
+		{"name": "Deep freeze", "text": "Slows twice as much and freezes twice as often", "mods": {"frost_slow": 0.3, "freeze_every": 8}}],
 }
 
 # 1, 2 or 3 by the weapon's level

@@ -146,7 +146,13 @@ static func is_hero(key: String) -> bool:
 static func shape_of(key: String, cls: String) -> String:
 	if HERO.has(key) and HERO[key].has("shapes") and HERO[key].shapes.has(cls):
 		return String(HERO[key].shapes[cls])
+	if ELEM_SHAPES.has(key) and ELEM_SHAPES[key].has(cls):
+		return String(ELEM_SHAPES[key][cls])
 	return shape(cls)
+
+# the same for the first six, by element: Nyx's rifle throws shade BLADES in quick bursts (pellets), not a
+# stream (two heroes fired a stream when every hero came down to one weapon: Ember keeps hers)
+const ELEM_SHAPES := {"nightmare": {"main": "pellet"}}
 
 # the Weapon page for the second six: [style word, one line, tag, tag] per class (the twins' line is
 # their trick, HERO "trick")
@@ -231,7 +237,7 @@ static func text(element: String, cls: String) -> String:
 		"dark": {"pellet": "Dark needles", "ball": "Twin shades", "stream": "Drain beam", "boulder": "Black orb"},
 		"shade": {"pellet": "Throwing blades", "ball": "Twin crescents", "stream": "Shadow ribbon", "boulder": "Dread orb"},
 	}
-	return String(words[k][shape(cls)])
+	return String(words[k][shape_of(element, cls)])
 
 # STAND-IN LOOKS for the heroes Luna has not painted shots for yet (2026-11-16): electric sparks
 # (volt), void needles and rings (dark), nightmare blades and crescents (shade). Light only.

@@ -113,6 +113,8 @@ static func _put(save: Dictionary, a: Dictionary) -> void:
 # Returns {coins, parts {id: n}} paid back (also left in the save as "weapon_refund" when there was
 # anything, for a line on Home).
 const OLD_COST := {"sidearm": 0, "twin": 2000, "main": 5000, "heavy": 10000}
+const OLD_LEVEL := {"sidearm": 1, "twin": 5, "main": 10, "heavy": 15}   # the hero level each used to open at
+const REFUND_CAP := 200000                 # coins, over the whole save (three weapons taken to Lv.30 cost about 157,000)
 static func to_one(save: Dictionary) -> Dictionary:
 	var out := {"coins": 0, "parts": {}}
 	if bool(save.get(FLAG, false)):
@@ -126,19 +128,32 @@ static func to_one(save: Dictionary) -> Dictionary:
 	var chips = save.get("chips", {})
 	var fit = chips.get("fit", {}) if chips is Dictionary else {}
 	var mast = save.get("mastery", {})
+	# ONLY WHAT WAS REALLY SPENT comes back. The first arsenal (2026-11-13) COPIED the old shared weapons'
+	# levels to every hero for free, so the same class at the same level on several heroes was paid for
+	# once: (a) a hero the player does not own is paid nothing, (b) a lost weapon of the same class and
+	# level as one already paid back for another hero is taken to be that free copy and paid nothing,
+	# (c) an unlock price comes back only where his hero level could have bought it (OLD_LEVEL),
+	# (d) the coins are capped at REFUND_CAP in all.
+	var hero_block = save.get("hero", {})
+	var have = hero_block.get("owned", []) if hero_block is Dictionary else []
+	var paid_once := {}
 	for hid in SETS:
 		var keep := first(hid)
 		var el := String(Heroes.ROSTER[hid].element) if Heroes.ROSTER.has(hid) else "ion"
 		var r = raw.get(hid, {})
 		var best := level(a, hid, keep)
+		var his: bool = hid == "rook" or (have is Array and have.has(hid))
 		if r is Dictionary:
 			var lv = r.get("levels", {})
 			if lv is Dictionary:
 				for c in lv:
 					var n := clampi(int(lv[c]), 1, GearData.MAX_LEVEL)
 					best = maxi(best, n)
-					if String(c) == keep or not ORDER.has(String(c)):
+					if String(c) == keep or not ORDER.has(String(c)) or not his or n <= 1:
 						continue
+					if paid_once.has("%s:%d" % [String(c), n]):
+						continue
+					paid_once["%s:%d" % [String(c), n]] = true
 					for l in range(1, n):
 						out.coins += GearData.upgrade_cost(l)
 						var need := Parts.need(l)
@@ -148,7 +163,7 @@ static func to_one(save: Dictionary) -> Dictionary:
 			var ow = r.get("owned", [])
 			if ow is Array:
 				for c in ow:
-					if String(c) != keep:
+					if String(c) != keep and his and raw_level(save, hid) >= int(OLD_LEVEL.get(String(c), 99)):
 						out.coins += int(OLD_COST.get(String(c), 0))
 		best = mini(best, cap(save, hid))
 		if best > 1:
@@ -178,11 +193,15 @@ static func to_one(save: Dictionary) -> Dictionary:
 			if mast is Dictionary and mast.get(lk) is Dictionary:
 				var kept: Dictionary = mast[kk] if mast.get(kk) is Dictionary else {"kills": 0, "level": 0}
 				kept["kills"] = int(kept.get("kills", 0)) + int(mast[lk].get("kills", 0))
-				for s in clampi(int(mast[lk].get("level", 0)), 0, Mastery.STEPS):
-					out.coins += int(Mastery.COST[s])
+				var m_lv := clampi(int(mast[lk].get("level", 0)), 0, Mastery.STEPS)
+				if his and m_lv > 0 and not paid_once.has("m:%s:%d" % [String(c), m_lv]):   # (class mastery was copied to every hero too)
+					paid_once["m:%s:%d" % [String(c), m_lv]] = true
+					for s in m_lv:
+						out.coins += int(Mastery.COST[s])
 				mast[kk] = kept
 				mast.erase(lk)
 	save["arsenal"] = a
+	out.coins = mini(int(out.coins), REFUND_CAP)
 	save["coins"] = int(save.get("coins", 0)) + int(out.coins)
 	for k in out.parts:
 		Parts.add(save, String(k), int(out.parts[k]))

@@ -391,7 +391,7 @@ func _auto_kit(d: Dictionary, stage: int) -> void:
 	if not Heroes.ROSTER.has(hid):
 		hid = "rook"
 	var cls := OS.get_environment("SIM_WEAPON")
-	if not Arsenal.ORDER.has(cls):
+	if not Arsenal.classes(hid).has(cls):   # (one weapon a hero: any other class is his own)
 		cls = String(Arsenal.first(hid))
 	var el := Heroes.element_of(hid)
 	# his step: he starts on his grade s step and ascends when he is at the cap, the stage has given
@@ -502,7 +502,7 @@ func _auto_kit(d: Dictionary, stage: int) -> void:
 	# the save: "tiers" holds the steps climbed (1 = none), Heroes.tier adds his grade
 	d["hero"] = {"selected": hid, "owned": ["rook", hid] if hid != "rook" else ["rook"], "levels": {hid: hl}, "def": {hid: 1},
 		"tiers": {hid: maxi(star - Heroes.grade(hid) + 1, 1)}, "shards": {}}
-	d["arsenal"] = {hid: {"equipped": cls, "owned": Arsenal.ORDER.duplicate(), "levels": {cls: wl}}}
+	d["arsenal"] = {hid: {"equipped": cls, "owned": [cls], "levels": {cls: wl}}}
 	d["turrets"] = {"loadout": ["", "", "", ""]}
 	_wkit = ""
 	if OS.get_environment("SIM_HERO") != "" or OS.get_environment("SIM_WEAPON") != "":

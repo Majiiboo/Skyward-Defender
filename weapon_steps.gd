@@ -55,6 +55,13 @@ const STEPS_BY_HERO := {
 		{"form": 3},
 		{"name": "Wide bore", "text": "A fatter round that is harder to slip past", "fx": {"stream_wide": 1.3}},
 	]},
+	"nightmare": {"main": [
+		{"name": "Long throw", "text": "Reaches 10% further", "fx": {"range_x": 1.1}},
+		{"form": 2},
+		{"name": "Keen edge", "text": "Crits hit 20% harder", "fx": {"crit_dmg": 0.2}},
+		{"form": 3},
+		{"name": "Broad blades", "text": "Wider blades that are harder to slip past", "fx": {"stream_wide": 1.3}},
+	]},
 }
 
 # the five steps before the capstone, for this class and hero key
@@ -160,8 +167,8 @@ const FORMS_BY_ELEMENT := {
 		{"name": "Deep drain", "text": "Heals twice as much", "mods": {"drain_x": 2.0}},
 		{"name": "Leech", "text": "Drained bugs are slowed", "mods": {"drain_x": 2.0, "drain_slow": 0.25}}]},
 	"nightmare": {"main": [
-		{"name": "Deep mark", "text": "Marks last twice as long", "mods": {"mark_t": 0.8}},
-		{"name": "Hunter", "text": "Marks come half again as often", "mods": {"mark_t": 0.8, "mark_every": 8}}]},
+		{"name": "Four blades", "text": "Bursts of four blades", "mods": {"burst": 4, "damage": 0.66, "mark_every": 8}},
+		{"name": "Long blades", "text": "Blades fly on through a bug, and a mark lasts longer", "mods": {"burst": 4, "damage": 0.66, "mark_every": 8, "mark_t": 0.7, "blade_pierce": 1}}]},
 	"solar": {
 		"twin": [
 			{"name": "Packed shots", "text": "Shots burst and scorch the bugs around the one they hit", "mods": {"splash": 36.0, "splash_share": 0.5}},
@@ -210,13 +217,16 @@ const FORMS_BY_ELEMENT := {
 			{"name": "Wide puddles", "text": "Puddles are half again as wide", "mods": {"puddle_r": 58.0}},
 			{"name": "Third blob", "text": "Every other volley throws a third blob", "mods": {"puddle_r": 58.0, "extra_every": 2}}],
 		"main": [
-			{"name": "Thick ink", "text": "Coated bugs are slowed 40%", "mods": {"coat_slow": 0.4}},
-			{"name": "Blinding", "text": "A coated bug cannot shoot", "mods": {"coat_slow": 0.4, "coat_blind": true}}],
+			{"name": "Thick ink", "text": "Coated bugs are slowed 40%, and puddles come half again as often and wider", "mods": {"coat_slow": 0.4, "puddle_every": 9, "puddle_r": 46.0}},
+			{"name": "Blinding", "text": "A coated bug cannot shoot", "mods": {"coat_slow": 0.4, "puddle_every": 9, "puddle_r": 46.0, "coat_blind": true}}],
 		"heavy": [
 			{"name": "Wide pool", "text": "The pool is a third wider", "mods": {"pool_r": 1.35}},
 			{"name": "Acid ink", "text": "Bugs standing in the pool are hurt", "mods": {"pool_r": 1.35, "pool_hurt": true}}],
 	},
 	"mirage": {
+		"sidearm": [
+			{"name": "Quick decoy", "text": "The decoy fires every 2nd shot again", "mods": {"echo_every": 2}},
+			{"name": "Two decoys", "text": "A decoy on each side fires it again", "mods": {"echo_every": 2, "echo_n": 2, "echo_dmg": 0.4}}],
 		"twin": [
 			{"name": "Sharp turn", "text": "Wisps home in harder", "mods": {"seek": 3.4}},
 			{"name": "Third wisp", "text": "Every other volley throws a third wisp", "mods": {"seek": 3.4, "extra_every": 2}}],
