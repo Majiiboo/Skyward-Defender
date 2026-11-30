@@ -1254,12 +1254,11 @@ func _draw_foes(p: Vector2, r: float, kind: String, row: int, al: float, red: bo
 		_map.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 		var beat := 0.5 + 0.5 * sin(_t * 4.2 + ph)
 		if red:   # behind it: a wide soft glow and a tighter hot one
-			Backdrop.soft_glow(_map, at, sz * 1.25, Color(RED_GLOW, (0.34 + 0.2 * beat) * al))
-			Backdrop.soft_glow(_map, at, sz * 0.72, Color(1.0, 0.36, 0.28, (0.4 + 0.25 * beat) * al))
+			Backdrop.soft_glow(_map, at, sz * 1.3, Color(RED_GLOW, (0.3 + 0.2 * beat) * al))
+			Backdrop.soft_glow(_map, at, sz * 0.75, Color(1.0, 0.36, 0.28, (0.3 + 0.22 * beat) * al))
 		EnemyRig.draw_any(_map, id, at, sz, _t, ph, al)
-		if red:   # over it: a thin red wash and a faint outline of light
-			Backdrop.soft_glow(_map, at, sz * 0.6, Color(RED_GLOW, (0.16 + 0.1 * beat) * al))
-			_map.draw_arc(at, sz * 0.56, 0.0, TAU, 28, Color(RED_GLOW, (0.3 + 0.3 * beat) * al), 1.4, true)
+		if red:   # over it: a thin red wash, so the figure itself leans red
+			Backdrop.soft_glow(_map, at, sz * 0.55, Color(RED_GLOW, (0.07 + 0.06 * beat) * al))
 
 # ------------------------------------------------------------------ LUNA'S STATIONS (2026-11-27,
 # LUNA-BRIEF-star-route-stations.md; tools/cut_route.gd -> route/st_<station>_<piece>.png)
