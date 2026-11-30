@@ -25,10 +25,10 @@ const THEMES := [
 	# ANOMALY weeks: a theme with a "loadout" hands EVERYONE the same kit (see THE ANOMALY below)
 	{"id": "borrowed_wings", "name": "Borrowed Wings", "text": "Cpt. Frost and his stream rifle behind a wall of a base. Hold the line.",
 		"mods": ["fortified", "swift_bugs"], "col": Color(0.55, 0.85, 1.0), "icon": "el_ice",
-		"loadout": {"hp": [2.1, 4.5], "hero": "frost", "weapon_class": "main", "base": ["shield_gen", "repair_bay", "plating", "medbay"]}},
+		"loadout": {"hp": [[14, 2.0], [22, 2.9], [30, 3.3], [38, 3.9], [46, 4.5], [58, 6.2]], "hero": "frost", "weapon_class": "main", "base": ["shield_gen", "repair_bay", "plating", "medbay"]}},
 	{"id": "glass_arsenal", "name": "Glass Arsenal", "text": "Ember and her launcher over a base that only knows attack. Kill fast.",
 		"mods": ["sharpshooter", "weak_shield"], "col": Color(1.0, 0.55, 0.3), "icon": "el_fire",
-		"loadout": {"hp": [2.6, 4.2], "hero": "ember", "weapon_class": "heavy", "base": ["armory", "reactor", "radar", "hangar"]}},
+		"loadout": {"hp": [[14, 2.6], [22, 2.3], [30, 2.5], [38, 3.8], [46, 4.8], [58, 6.2]], "hero": "ember", "weapon_class": "heavy", "base": ["armory", "reactor", "radar", "hangar"]}},
 ]
 # the track: event points needed, and what it pays
 const TRACK := [
@@ -48,8 +48,8 @@ const TRACK := [
 # REVIEW-modes-jobs.md), else ANOMALY_HP; the balance simulator can override it (SIM_ANOMALY)
 # The given kit grows faster than the bugs do (it is a whole hero, weapon and base at the level of the
 # stage, where a player's own kit lags behind), so the toughness RISES with the stage the week is fought
-# on: "hp" = [at stage HP_STAGES[0], at stage HP_STAGES[1]], a straight line between and beyond.
-const HP_STAGES := [14, 46]
+# on: "hp" = points [stage, toughness] measured with the test player (REVIEW-modes-jobs.md). Glass Arsenal dips
+# at stages 22-30: Ember fights the Magma family there, which resists fire.
 static func anomaly_hp(th: Dictionary = {}, stage_n: int = 14) -> float:
 	var e := OS.get_environment("SIM_ANOMALY")
 	if e != "":
@@ -60,8 +60,13 @@ static func anomaly_hp(th: Dictionary = {}, stage_n: int = 14) -> float:
 		return 1.0
 	if not th.loadout.has("hp"):
 		return ANOMALY_HP
-	var k := float(clampi(stage_n, 6, StageData.MAX_STAGE) - int(HP_STAGES[0])) / float(int(HP_STAGES[1]) - int(HP_STAGES[0]))
-	return maxf(lerpf(float(th.loadout.hp[0]), float(th.loadout.hp[1]), k), 1.0)
+	var pts: Array = th.loadout.hp   # [[stage, toughness], ...] rising by stage: straight lines between, flat outside
+	if stage_n <= int(pts[0][0]):
+		return float(pts[0][1])
+	for i in range(1, pts.size()):
+		if stage_n <= int(pts[i][0]):
+			return lerpf(float(pts[i - 1][1]), float(pts[i][1]), float(stage_n - int(pts[i - 1][0])) / float(int(pts[i][0]) - int(pts[i - 1][0])))
+	return float(pts[-1][1])
 
 static func week() -> int:
 	return int(Time.get_unix_time_from_system() / float(WEEK_S))

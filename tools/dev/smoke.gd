@@ -859,7 +859,7 @@ func _check_events() -> void:
 	_expect(int(Events.next_step(s).points) == 20, "the next reward to take is the first one")
 	_expect(Events.tokens(s) == 45, "a point is a token for the Event store")
 	for th in Events.THEMES:   # a loadout week has its own bug toughness, an ordinary week none
-		_expect((Events.anomaly_hp(th) > 1.0) == th.has("loadout") and Events.anomaly_hp(th, 60) <= 6.0 and Events.anomaly_hp(th, 60) >= Events.anomaly_hp(th, 10), "theme %s: tougher bugs in a loadout week only, more so late (x%.2f at 14, x%.2f at 60)" % [th.id, Events.anomaly_hp(th), Events.anomaly_hp(th, 60)])
+		_expect((Events.anomaly_hp(th) > 1.0) == th.has("loadout") and Events.anomaly_hp(th, 60) <= 7.0 and Events.anomaly_hp(th, 60) >= Events.anomaly_hp(th, 10), "theme %s: tougher bugs in a loadout week only, more so late (x%.2f at 14, x%.2f at 60)" % [th.id, Events.anomaly_hp(th), Events.anomaly_hp(th, 60)])
 	var r1 := Events.claim_next(s)
 	var r2 := Events.claim_next(s)
 	_expect(int(r1.get("coins", 0)) == 500 and int(s.coins) == 500 and int(r2.get("key_u", 0)) == 1 and int(Materials.read(s).key_u) == 1 and Events.claim_next(s).is_empty(), "the rewards are taken in order, once each")
@@ -1249,7 +1249,21 @@ func _check_research() -> void:
 	s["research"] = {"levels": {}, "active": "optics", "done_at": Research.now() - 5}
 	_expect(Research.ready(s), "a project whose time has passed while away is ready")
 
+# Horde, the climb (2026-11-30): every wave tougher and bigger, steep enough late that a run ends
+func _check_horde_climb() -> void:
+	var last := 0.0
+	for k in 40:
+		_expect(Horde.hp(k) > last and Horde.count(k) >= Horde.count(maxi(k - 1, 0)), "Horde wave %d is tougher than the one before" % (k + 1))
+		last = Horde.hp(k)
+	_expect(Horde.hp(24) > 40.0 and Horde.hp(9) < 4.0, "the climb is gentle for ten waves and a wall by the 25th (x%.1f at 10, x%.0f at 25)" % [Horde.hp(9), Horde.hp(24)])
+	_expect(Horde.boss_at(20, 9).size() == 2 and Horde.boss_at(20, 8).is_empty(), "a boss closes every tenth wave")
+	var s := {"crystals": 0}
+	var r := Horde.finish(s, 12, 50)
+	_expect(int(r.miles) == 2 and int(s.crystals) == 10 + 15 and Horde.next_mile(s) == 15, "12 waves cleared: the prizes of waves 5 and 10, once")
+	_expect(int(Horde.finish(s, 12, 80).miles) == 0 and int(Horde.stats(s).runs) == 2 and int(Horde.stats(s).kills) == 80, "the same climb again pays no prize; runs and best kills are kept")
+
 func _check_bossrush() -> void:
+	_check_horde_climb()
 	var s := {"stage_unlocked": 12}
 	_expect(not BossRush.open(s), "closed before stage %d" % BossRush.RUSH_FROM)
 	s["stage_unlocked"] = 31

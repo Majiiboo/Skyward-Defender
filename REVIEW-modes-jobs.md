@@ -45,4 +45,123 @@ a rank trial and a twisted Standard stage each showed a green advantage that gav
 red twists were real. Fixed (battle `_mods_late`); a twist's numbers now live in one table
 (Promotion.MODS "fx").
 
-NUMBERS_BELOW
+## What was built
+
+### Today's Mission (the old Daily Challenge)
+
+One named scenario a day, the same for every player, from a hand-written list of fourteen; the days walk
+the whole list before one repeats. Three steps, each paid once a day: **win** (coins by stage, 6 crystals,
+plus one crystal for every day of your streak), **keep half the hull you started with** (an Uncommon key),
+**pilot untouched** (more coins, 4 crystals). A replay on the same day pays only the steps not yet taken.
+The **streak** counts days won in a row up to 7; a missed day takes one day off, never the lot.
+A clean first win pays what the old mode paid (10 crystals, a key) plus the streak; the coins are half as
+much again when all three steps are taken.
+
+Each scenario judged for being buildable with the twist machinery (Promotion.MODS):
+
+| Scenario | What it does | Built with | Test player, fair kit: wins of 6 at stage 12 / 28 / 46, lowest shield |
+|---|---|---|---|
+| Glass Morning | Bugs half health, pilot half health, shield halved | numbers only | 4 / 6 / 6 · shield 89-94% · the pilot is the risk (down to 27% at stage 12, two deaths) |
+| Open Sky | Shield starts empty, coins x3 | numbers only | 6 / 6 / 6 · shield 0% by design, hull barely touched (worst 92%) |
+| Dead Eye | Crit rate +40%, crits twice as hard, plain hits half | numbers only | 6 / 6 / 6 · shield 66 / 79 / 95% |
+| Rush Hour | Two waves arrive as one, bugs 25% faster, cards faster | a new wave shape (Promotion.daily_waves) | 6 / 6 / 6 · shield 18 / 45 / 84%, hull hit at stage 12 (worst 66%) |
+| Last Stand | Hull starts at 30%, shield halved, fire rate +25% | numbers only | SEE LAST_STAND |
+| Heavy Hitters | 40% fewer bugs, each 1.8x as tough, crits easier | a bug-count number | 6 / 6 / 6 · shield 61 / 78 / 94% |
+| Swarm Day | 1.8x the bugs at 55% health, cards faster | a bug-count number | 6 / 6 / 6 · shield 91 / 92 / 95%, the longest (3.4 to 7.4 min) |
+| Quick Draw | Fire rate +50%, damage -25%, fast bugs | numbers only | 6 / 6 / 6 · shield 91 / 84 / 93% |
+| Card Shark | Cards twice as fast, thick shells, double spit | numbers only | 6 / 6 / 6 · shield 92 / 96 / 96% |
+| Iron Sky | Shield doubled, pilot half health | numbers only | 6 / 6 / 6 · the pilot is the risk (3% left once at stage 12) |
+| Lone Wolf | No buildings, damage +40%, pilot health +50% | the existing Base offline twist | 6 / 6 / 5 · one pilot death at stage 46 |
+| Gold Rush | Coins x2, fast bugs, double spit | numbers only | 6 / 6 / 6 · shield 61 / 86 / 92% |
+| Spit Storm | Spitters three times as often, shield +50%, pilot +50% | numbers only | 6 / 6 / 6 · shield 91 / 83 / 100% |
+| Ace Day | Ability three times as fast, fire rate -30% | numbers only | 6 / 6 / 6 · shield 75 / 82 / 94% |
+
+Not built, on purpose: "Pacifist minute" (60 seconds without firing, then everything explodes) needs a
+fire lock, a timer and an explosion in the fight: not a small hook. "Only crits do damage" became Dead
+Eye's "plain hits do half", because drones, buildings and abilities have no crits and would do nothing.
+The name "No Man's Sky" is another game's; the scenario is called Open Sky.
+
+**How hard is it?** By design the first step is a ritual, not a wall: a fair kit wins 249 of 252 fights.
+The second step (hull) is nearly always met too, because the base is rarely under real pressure with a
+fair kit anywhere in the game (the older reviews say the same about the campaign). The third step
+(untouched) was never met by the test player: he lost 40 to 330 health in every fight. So today the
+steps read "easy, easy, very hard". The dial is Promotion.DAILY_HP (1.15, unchanged) or a scenario's own
+"hp"; I left it alone because toughness is the owner's call after playing.
+
+All fourteen were also played to the end in the regression check (tools/dev/modes_check.gd, one case a
+scenario): no script error, the save correct, a second win the same day pays only the steps still open.
+
+### Weekly Event
+
+Unchanged in rules: the week's theme, the ten-step points track, a token a point, the Event store. Its
+sheet now leads with the week (picture, name, time left), then your points, the NEXT reward and a bar
+toward it; the Event store is one tap from the sheet. Its card shows the time left and the same bar.
+
+**The two loadout weeks.** The kit they hand out is a whole hero, weapon and base at the level of your
+stage, so it outgrows the bugs: one flat toughness cannot fit every stage. Measured with the test player
+(human, 6 runs a cell), bug toughness against wins:
+
+| Week | Stage 14 | Stage 30 | Stage 46 |
+|---|---|---|---|
+| Borrowed Wings at x1.7 (as it was) | 5 of 6, shield 37% | 6 of 6, shield 72% | 6 of 6, shield 90% |
+| Borrowed Wings, searched | x2.1: 4 of 6 · x2.5: 0 of 6 | x2.6: 6 of 6 · x3.4: 3 of 6 | x3.2: 6 of 6 · x4.4: 5 of 6 |
+| Glass Arsenal at x1.7 (as it was) | 6 of 6, shield 52% | 6 of 6, shield 57% | 6 of 6, shield 88% |
+| Glass Arsenal, searched | x2.1: 6 of 6 · x2.5: 6 of 6 (shield 17%) | x2.6: 4 of 6 · x3.4: 4 of 6 | x3.2: 6 of 6 · x4.4: 6 of 6 (shield 14%) |
+
+Set: each loadout week has its own toughness that rises in a straight line with the stage
+(Events.anomaly_hp): Borrowed Wings x2.1 at stage 14 to x4.5 at stage 46, Glass Arsenal x2.6 to x4.2.
+The check with those tables in the game:
+
+EVENT_CHECK
+
+The cliff is sharp (Borrowed Wings at stage 14: x2.1 wins 4 of 6, x2.5 wins none), so "2 of 3" can only
+be hit roughly; the numbers lean to the generous side.
+
+### Horde and Boss Rush
+
+Both sheets and end screens were looked at in captures. Fixed: the end screen of both showed three empty
+stars and "Clear the stage ✗ / Keep the hull ✗ / Take no damage ✗" and "Reached wave 1 of 1" (an endless
+mode has no stage to clear), a NEW BEST was written in red, and the start-of-fight card said "EARN 3
+STARS". All gone. Horde's prize line ("MILESTONE: 20 crystals + 1 Uncommon Keycard") shows and fits.
+Boss Rush had no sheet (its card started the fight at once); it now has the same sheet as Horde: best run,
+prize track, three numbers, START.
+
+**How long is a Horde run?** Test player, the kit of that stage, 3 runs each:
+
+| Late climb (Horde.HP_LATE) | Stage 20 kit | Stage 40 kit | Stage 60 kit |
+|---|---|---|---|
+| 1.09 (as it was) | 9.2 min, wave 28 | 15.3 min, wave 35 | **20.7 min**, wave 41 |
+| 1.13 | 8.0 min, wave 24 | 11.4 min, wave 27 | 15.8 min, wave 32 |
+| 1.16 | 6.9 min, wave 22 | not run | 14.0 min, wave 28 |
+| **1.18 (set)** | 6.9 min, wave 21 | 9.2 min, wave 22 | **12.4 min**, wave 25 |
+
+A late Horde wave takes about half a minute whatever its toughness (it is three times a stage's wave by
+then), so the run gets shorter only by ending on an earlier wave. Players with an old best above these
+waves keep it and keep their prizes; the prize track simply continues from where they are.
+
+Boss Rush, for the table above: RUSH_NUMBERS
+
+## The Modes page
+
+Every card: a picture tile, the name, ONE line (where you stand), a thin bar toward the next rank, prize,
+reward or step, and a small state in the corner: gold when something waits (REWARD WAITING), cyan when
+something is new (NEW TODAY, NEW WEEK, NEW, TRIAL OPEN), grey when done (DONE TODAY). Order: Campaign,
+then what has a reward waiting, then what is new, then the rest, then what is done for now. Modes still
+to open are all shown as dark shapes with a padlock and their one condition ("Stage 10"). Only a picture
+with something waiting or new moves (a slow breath). Captured with a new save (stage 7), a mid save
+(stage 23) and a rich one (stage 60).
+
+## Not done, and for the owner
+
+- Today's Mission toughness (above): steps one and two are both easy today.
+- The streak's crystals (up to +7 a day) are not in tools/dev/economy_check.gd, which still counts 10 a day.
+- The four advantages that now work make every rank trial, element trial, event week and twisted stage
+  that carries one a little EASIER than before (Rapid fire is +25% damage). Not re-measured for the trials.
+- Expedition and Promotion share one picture on their cards (ic_rank). A picture for the Expedition card
+  would fix it: `icons/ic_expedition.png`, 96 x 96, on black, the same badge style as ic_rank / ic_trial:
+  a small route of three stepping stones rising to a star.
+- The new mission twists borrow the eleven painted twist icons (two or three twists share a picture).
+  Nineteen more would give each its own: `icons/tw_<id>.png`, 96 x 96, on black, the style of the existing
+  tw_ icons, for thin_shells, frail, no_shield, jackpot, rich, deadeye, glancing, big_waves, breach, heavy,
+  swarm, rapid2, light_rounds, card_rush, big_shield, lone, ace, slow_trigger, spit_storm.
+- Nothing here was seen on a phone.
