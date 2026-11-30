@@ -269,10 +269,16 @@ static func _mhas(name: String) -> bool:
 		_mex[name] = ResourceLoader.exists("res://enemies/%s/%s.png" % [_mdir(name), name])
 	return _mex[name]
 
+static var _mtex := {}   # a machine piece by its name (the folder used to be worked out from the name on every call)
+
 static func _m(name: String) -> Texture2D:
+	var got: Variant = _mtex.get(name)
+	if got != null:
+		return got
 	var key := _mdir(name) + "/" + name
 	if not _tex.has(key):
 		_tex[key] = load("res://enemies/%s/%s.png" % [_mdir(name), name])
+	_mtex[name] = _tex[key]
 	return _tex[key]
 
 # a point on the whole picture (0..1) -> world, for a machine drawn at `size` with `tilt`

@@ -32,9 +32,11 @@ const TICKS := ["_auto_pilot", "_aim_and_fire", "_update_drone", "_spawn_step", 
 	"_update_bullets", "_update_fire_patches", "_update_enemies", "_update_gems", "_update_shards", "_step_effects", "_pilot_motion",
 	"_bc_tick", "_hevo_tick", "_hevo_tick2", "_hevo_tick3", "_hevo_tick4", "_evo_tick"]
 const DRAWS := ["_draw", "_draw_fx", "_draw_hud", "_draw_core_base", "_draw_shards", "_hevo_draw", "_hevo_draw2", "_hevo_draw3", "_hevo_draw4",
-	"_draw_drone", "_draw_pulse", "_draw_lanes", "_draw_strikes", "_draw_special", "_draw_special_solid"]
+	"_draw_drone", "_draw_pulse", "_draw_lanes", "_draw_strikes", "_draw_special", "_draw_special_solid",
+	"_draw_auto_btn", "_draw_objectives_banner", "_draw_drone_light", "_draw_zaps", "_draw_lava_pools", "_draw_hurt_edge", "_draw_fire_patches", "_draw_wing_chip",
+	"_draw_ult_btn", "_draw_overdrive", "_draw_streak", "_draw_support", "_draw_move_tip", "_draw_guard", "_draw_guard_light", "_draw_bossfx", "_draw_poison", "_hk_draw"]
 const DRAWS_E := ["_draw_enemy"]                      # (e: Dictionary)
-const DRAWS_ES := ["_draw_status", "_draw_variant"]   # (e: Dictionary, size: float)
+const DRAWS_ES := ["_draw_status", "_draw_variant", "_draw_mark", "_draw_runner", "_draw_weak"]   # (e: Dictionary, size: float)
 
 var b: Node = null
 var _frame := 0
@@ -113,6 +115,11 @@ func _source() -> String:
 		s += "func %s() -> void:\n\tvar t0: int = Time.get_ticks_usec()\n\tsuper()\n\t_pp(\"%s\", t0)\n" % [n, n]
 	for n in DRAWS_E:
 		s += "func %s(e: Dictionary) -> void:\n\tvar t0: int = Time.get_ticks_usec()\n\tsuper(e)\n\t_pp(\"%s\", t0)\n" % [n, n]
+	s += "func _draw_card_row(at: Vector2) -> void:
+	var t0: int = Time.get_ticks_usec()
+	super(at)
+	_pp(\"_draw_card_row\", t0)
+"
 	for n in DRAWS_ES:
 		s += "func %s(e: Dictionary, size: float) -> void:\n\tvar t0: int = Time.get_ticks_usec()\n\tsuper(e, size)\n\t_pp(\"%s\", t0)\n" % [n, n]
 	return s

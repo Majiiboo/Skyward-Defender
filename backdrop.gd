@@ -118,6 +118,7 @@ static func _radial_tex(s: int, lut: PackedByteArray) -> Texture2D:
 	img.blit_rect(quad, all, Vector2i(0, 0))
 	quad.flip_x()
 	img.blit_rect(quad, all, Vector2i(h, 0))
+	img.generate_mipmaps()   # (the project draws pictures with mipmaps: a small dot stays smooth)
 	return ImageTexture.create_from_image(img)
 
 # A filled circle as one batched quad (see soft_glow for why): a small white disc picture, tinted.

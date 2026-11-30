@@ -1514,23 +1514,58 @@ var _ai_gem := false
 var _ai_hunt := false          # the autopilot is flying under a bug (unhurried)
 const AI_HUNT_SPEED := 170.0
 
+# how near the nearest threat comes in the next 0.7 s while he slides toward target_x.
+# (Performance pass 2026-11-30: one decision asks this up to 23 times, and each time it walked every bug
+# and every shot fifteen times through dictionaries and helper calls: a stall of several frames, four
+# times a second, whenever AUTO was under fire. The answer is the same number as before; the shots and
+# bugs are now listed once a decision (_ai_fresh), and one that cannot come nearer than the nearest threat
+# found so far is passed over.)
+var _ai_fresh := false
+var _ai_p := PackedVector2Array()
+var _ai_v := PackedVector2Array()
+var _ai_o := PackedFloat32Array()   # what is taken off the distance (the size of the thing)
+var _ai_far := PackedFloat32Array() # the most it and he can close on each other in 0.7 s
+var _ai_marks: Array = []
+
 func _ai_threat(p0: Vector2, target_x: float) -> float:
+	if not _ai_fresh:
+		_ai_fresh = true
+		_ai_p.clear()
+		_ai_v.clear()
+		_ai_o.clear()
+		_ai_far.clear()
+		for eb in enemy_bullets:
+			_ai_p.append(eb.pos)
+			_ai_v.append(eb.vel)
+			_ai_o.append(0.0)
+			_ai_far.append((Vector2(eb.vel).length() + AI_SPEED) * 0.7 + 1.0)
+		for e in enemies:
+			var off := 8.0 if (e.type == "diver" and e.state != "fly") else (6.0 if not _is_boss(e) else -1.0)
+			if off < 0.0:
+				continue
+			_ai_p.append(e.pos)
+			_ai_v.append(e.vel)
+			_ai_o.append(off)
+			_ai_far.append((Vector2(e.vel).length() + AI_SPEED) * 0.7 + 1.0)
+		_ai_marks = _boss_marks()   # a boss's target mark that has stopped following him: the shot is coming there
 	var worst := 9999.0
+	var xs := PackedFloat32Array()
 	for k in 15:
-		var t := 0.05 * k
-		var p := Vector2(move_toward(p0.x, target_x, AI_SPEED * t), p0.y)
+		var p := Vector2(move_toward(p0.x, target_x, AI_SPEED * (0.05 * k)), p0.y)
+		xs.append(p.x)
 		for s in _strikes:   # a planet hazard about to land: inside its circle is not safe
 			if float(s.t) < 1.3:
 				worst = minf(worst, p.distance_to(s.pos) - STRIKE_R + 24.0)
-		for eb in enemy_bullets:
-			worst = minf(worst, (eb.pos + eb.vel * t).distance_to(p))
-		for m in _boss_marks():   # a boss's target mark that has stopped following him: the shot is coming there
+		for m in _ai_marks:
 			worst = minf(worst, p.distance_to(m) - BOSS_MARK_R)
-		for e in enemies:
-			if e.type == "diver" and e.state != "fly":
-				worst = minf(worst, (e.pos + e.vel * t).distance_to(p) - 8.0)
-			elif not _is_boss(e):
-				worst = minf(worst, (e.pos + e.vel * t).distance_to(p) - 6.0)
+	for i in _ai_p.size():
+		var q: Vector2 = _ai_p[i]
+		var off: float = _ai_o[i]
+		if q.distance_to(p0) - off - _ai_far[i] > worst:
+			continue   # too far to matter in 0.7 s
+		var v: Vector2 = _ai_v[i]
+		for k in 15:
+			worst = minf(worst, (q + v * (0.05 * k)).distance_to(Vector2(xs[k], p0.y)) - off)
 	return worst
 
 func _auto_pilot(delta: float) -> void:
@@ -1539,6 +1574,7 @@ func _auto_pilot(delta: float) -> void:
 		_ai_t = 0.25
 		if rng.randf() > 0.3:   # (a missed beat keeps doing what it was doing)
 			var p := soldier_pos
+			_ai_fresh = false   # (the threat list is built again for this decision)
 			var here := _ai_threat(p, p.x)
 			_ai_x = -1.0
 			_ai_gem = false
@@ -1792,6 +1828,8 @@ func _pick_aim_target(from: Vector2) -> Dictionary:
 		if e.pos.y < 100.0:
 			continue
 		var d: float = from.distance_to(e.pos)
+		if d >= best_any_d and d >= best_d:
+			continue   # (performance pass: not nearer than what is already picked, so nothing below would change)
 		var info := {"pos": e.pos, "vel": e.vel, "id": e.id, "doomed": e.hp - float(incoming.get(e.id, 0.0)) <= 0.0}
 		if d < best_any_d:
 			best_any_d = d
@@ -1844,6 +1882,8 @@ func _update_bullets(delta: float) -> void:
 				continue
 				continue
 		for e in (_NO_BUGS if b.get("ghost", false) else enemies):   # (a "ghost" shot touches nothing itself: the rising moon disc, the sun)
+			if b.pos.distance_to(e.pos) >= float(b.r) + float(e.r) * 0.5:
+				continue   # (performance pass: nowhere near it, the commonest answer by far, asked first)
 			if b.has("hits") and Array(b.hits).has(e.id):
 				continue   # a piercing bolt hits each bug once
 			if not _can_hurt(e):
@@ -2366,7 +2406,8 @@ func _update_enemies(delta: float) -> void:
 		# faster than its cruising speed (a dart, a dive): it stretches into the motion (dev153)
 		e.stretch_s = lerpf(float(e.get("stretch_s", 0.0)), clampf(e.vel.length() / maxf(float(e.speed), 1.0) - 1.0, 0.0, 1.2) * 0.16, minf(1.0, delta * 12.0))
 		# tilt and wing fold ease toward their targets so dives and hatches never snap
-		e.tilt_s = lerp_angle(float(e.get("tilt_s", _enemy_tilt(e))), _enemy_tilt(e), minf(1.0, delta * 10.0))
+		var want_tilt: float = _enemy_tilt(e)   # (worked out once: it was asked twice a bug a frame)
+		e.tilt_s = lerp_angle(float(e.get("tilt_s", want_tilt)), want_tilt, minf(1.0, delta * 10.0))
 		var want_fold: float = 1.0 if _lunging(e) or (e.state == "hatch" and e.t < 0.45) else 0.0
 		e.fold = move_toward(float(e.get("fold", want_fold)), want_fold, delta * 5.0)
 		if _is_boss(e):
@@ -3438,21 +3479,32 @@ func _draw_card_row(at: Vector2) -> void:
 	var step := px + 5.0
 	var room: int = int((FIELD_W - 150.0 - at.x) / step)   # up to the HUD buttons on the right
 	var shown: int = mini(ids.size(), room)
+	# (performance pass 2026-11-30: the row is drawn in three sweeps, all the boxes and their edges, then all
+	# the pips, then the pictures, so each sweep is one draw call where every card used to cost four. Nothing
+	# in the row overlaps, so the picture is the same. The 1 px edge is four thin boxes: a line frame is a
+	# shape the phone cannot batch.)
+	var cols: Array = []
 	for i in shown:
 		var id: String = ids[i]
-		var lvl: int = int(card_levels[id])
 		var def: Dictionary = Cards.def(id)
 		var over: bool = Cards.overcharged(card_levels, id)
 		var col: Color = Glass.GOLD if over else Cards.COLOR.get(String(def.get("rarity", "common")), Color.WHITE)
-		var r := Rect2(at + Vector2(i * step, 0), Vector2(px, px))
-		_hc.draw_rect(r.grow(1.0), Color(0.03, 0.05, 0.12, 0.85))
-		var tex := _card_tex(id)
-		if tex != null:
-			_hc.draw_texture_rect(tex, r, false)
-		_hc.draw_rect(r.grow(1.0), Color(col, 0.9), false, 1.0)
+		cols.append(col)
+		var g := Rect2(at + Vector2(i * step, 0), Vector2(px, px)).grow(1.0)
+		_hc.draw_rect(g, Color(0.03, 0.05, 0.12, 0.85))
+		var edge := Color(col, 0.9)
+		_hc.draw_rect(Rect2(g.position.x - 0.5, g.position.y - 0.5, g.size.x + 1.0, 1.0), edge)
+		_hc.draw_rect(Rect2(g.position.x - 0.5, g.end.y - 0.5, g.size.x + 1.0, 1.0), edge)
+		_hc.draw_rect(Rect2(g.position.x - 0.5, g.position.y + 0.5, 1.0, g.size.y - 1.0), edge)
+		_hc.draw_rect(Rect2(g.end.x - 0.5, g.position.y + 0.5, 1.0, g.size.y - 1.0), edge)
+	for i in shown:
 		# level pips under it
-		for k in mini(lvl, 3):
-			Backdrop.dot(_hc, r.position + Vector2(3.0 + k * 6.0, px + 4.0), 1.6, Color(col, 0.95))
+		for k in mini(int(card_levels[ids[i]]), 3):
+			Backdrop.dot(_hc, at + Vector2(i * step + 3.0 + k * 6.0, px + 4.0), 1.6, Color(cols[i], 0.95))
+	for i in shown:
+		var tex := _card_tex(String(ids[i]))
+		if tex != null:
+			_hc.draw_texture_rect(tex, Rect2(at + Vector2(i * step, 0), Vector2(px, px)), false)
 	if ids.size() > shown:
 		_hc.draw_string(hud_font, at + Vector2(shown * step, 13.0), "+%d" % (ids.size() - shown), HORIZONTAL_ALIGNMENT_LEFT, -1, 10, UIKit.MUTED)
 
@@ -5019,7 +5071,7 @@ func _draw_fx() -> void:
 	_draw_special()
 	_draw_bossfx()   # Luna s boss shots: noted by the fight s drawing, drawn here as light
 	_hk_draw()   # the second six: cones, ability effects
-	for f in fxs:
+	for f in _fxs_by_picture():
 		var k: float = 1.0 - f.life / f.max
 		var tex: Texture2D = _fx_tex[f.tex]
 		var w: float = float(f.size) * lerpf(1.0, float(f.grow), 1.0 - (1.0 - k) * (1.0 - k))
@@ -5127,6 +5179,25 @@ func _draw_fx() -> void:
 			_fx.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 			Backdrop.soft_glow(_fx, e.pos, float(e.r) * 1.7, Color(0.8, 0.55, 1.0, 0.2 + 0.12 * pulse))
 	_fx.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+# The effects in the order they are drawn: those that share a picture one after another, so the phone
+# draws each picture's lot in one go, not one draw call per effect (performance pass 2026-11-30). This is
+# the layer of light: light adds up to the same picture in any order.
+var _fx_lots := {}
+
+func _fxs_by_picture() -> Array:
+	if fxs.size() < 3:
+		return fxs
+	for k in _fx_lots:
+		(_fx_lots[k] as Array).clear()
+	for f in fxs:
+		if not _fx_lots.has(f.tex):
+			_fx_lots[f.tex] = []
+		(_fx_lots[f.tex] as Array).append(f)
+	var out: Array = []
+	for k in _fx_lots:
+		out.append_array(_fx_lots[k])
+	return out
 
 func _fx_sprite(name: String, pos: Vector2, size: float, alpha: float) -> void:
 	var tex: Texture2D = _fx_tex[name]
