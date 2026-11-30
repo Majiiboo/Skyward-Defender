@@ -1261,12 +1261,12 @@ func _pick_step(e: Dictionary, centre: Vector2, delta: float) -> bool:
 # in the Try window, all off with SIM_WAYS=0. Each is shown by motion or light, never by text.
 #   SCRAP salvages: a Mite, Rivet Gun or Dart sometimes leaves a Junk Bolt when it dies (a Hulk always did).
 #     A Junk Bolt near a living machine is PULLED to it along a thin weld line and bolted on: the machine is
-#     mended and plated (up to half again its health). Answer: shoot the bolt on its way.
-#   MAGMA drips: a Cinder Fly (half of them) or a Spitfire that dies lets one drop of lava fall straight down
+#     mended and plated (up to SALV_TOP times its health). Answer: shoot the bolt on its way.
+#   MAGMA drips: a Spitfire (always) or a Cinder Fly (DRIP_SHARE of them) that dies lets one drop of lava fall straight down
 #     from where it was. It can be shot like any small shot and does nothing to the base. Answer: do not sit
 #     under what you just killed.
 #   CRYSTAL wards: a living Geode joins itself by lines of light to the Slivers, Lancers and Daggers near it;
-#     a warded crystal takes half damage. Answer: break the Geode first (it is never warded itself).
+#     a warded crystal takes WARD_KEEP of a hit. Answer: break the Geode first (it is never warded itself).
 #   PLASMA strikes: a Nimbus stops, a thin flickering line drops from it to the base line, and after
 #     BOLT_WARN seconds lightning comes straight down that line. It hurts only the hero. Answer: step aside.
 const WAYS_FROM := 11
@@ -1275,7 +1275,7 @@ const SALV_R := 170.0       # how far a machine reaches for one
 const SALV_PULL := 150.0
 const SALV_MEND := 0.35     # of its full health, bolted on
 const SALV_TOP := 1.25      # plated: never more than this many times its full health
-const DRIP_SHARE := 0.5     # of Cinder Flies (every Spitfire drips)
+const DRIP_SHARE := 0.15    # of Cinder Flies (every Spitfire drips)
 const DRIP_SPEED := 150.0
 const DRIP_DMG := 15.0
 const WARD_R := 120.0
@@ -1461,10 +1461,10 @@ func _dbg_ways(which: String) -> void:
 				var p: Dictionary = tough.call("scout", Vector2(130.0 + 110.0 * i, BASE_Y - DOME_RY - 60.0))
 				p["picker"] = true
 		"scrap":
-			tough.call("mite", Vector2(150, 300), 0.3)
-			tough.call("rivet", Vector2(330, 280), 0.3)
+			tough.call("mite", Vector2(150, 440), 0.3)
+			tough.call("rivet", Vector2(340, 430), 0.3)
 			for i in 4:
-				var jb := _make_enemy("bolt", Vector2(190.0 + 34.0 * i, 400.0 + 20.0 * (i % 2)))
+				var jb := _make_enemy("bolt", Vector2(60.0 + 120.0 * i, 530.0 + 20.0 * (i % 2)))
 				jb.t = 0.4
 				enemies.append(jb)
 		"magma":
@@ -1473,12 +1473,12 @@ func _dbg_ways(which: String) -> void:
 				c.hp = 0.0
 				enemies.append(c)
 		"crystal":
-			tough.call("geode", Vector2(240, 300))
-			tough.call("sliver", Vector2(150, 250))
-			tough.call("sliver", Vector2(330, 260))
-			tough.call("lancer", Vector2(180, 380))
-			tough.call("spike", Vector2(310, 370))
-			tough.call("sliver", Vector2(420, 180))   # too far: not warded
+			tough.call("geode", Vector2(240, 450))
+			tough.call("sliver", Vector2(140, 420))
+			tough.call("sliver", Vector2(335, 425))
+			tough.call("lancer", Vector2(175, 525))
+			tough.call("spike", Vector2(315, 520))
+			tough.call("sliver", Vector2(440, 215))   # too far: not warded
 		"plasma":
 			for i in 2:
 				var n: Dictionary = tough.call("nimbus", Vector2(soldier_pos.x + (-120.0 if i == 0 else 6.0), 230.0 + 50.0 * i))
@@ -1488,6 +1488,7 @@ func _dbg_ways(which: String) -> void:
 				wave_queue.push_front("probe")
 			wave_queue.append("gunner")
 			_spawn_formation()
+	_intro = {}   # no new-enemy card over the picture
 
 func _draw_ways() -> void:   # on the light layer
 	for l in _way_lines:
@@ -1495,7 +1496,8 @@ func _draw_ways() -> void:   # on the light layer
 		var b: Vector2 = l[1]
 		if String(l[2]) == "ward":
 			var pul: float = 0.55 + 0.25 * sin(time_alive * 6.0 + a.x * 0.05)
-			_fx.draw_line(a, b, Color(0.8, 0.5, 1.0, 0.55 * pul), 1.5, true)
+			_fx.draw_line(a, b, Color(0.85, 0.5, 1.0, pul), 3.0, true)
+			_fx.draw_line(a, b, Color(1.0, 0.85, 1.0, pul), 1.2, true)
 			var r: float = float(l[3]) * 1.35
 			_fx.draw_polyline(PackedVector2Array([b + Vector2(0, -r), b + Vector2(r * 0.8, 0), b + Vector2(0, r), b + Vector2(-r * 0.8, 0), b + Vector2(0, -r)]), Color(1.0, 0.65, 0.95, 0.75 * pul), 1.5, true)
 		else:
