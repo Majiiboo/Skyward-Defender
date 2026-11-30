@@ -16,7 +16,7 @@ extends RefCounted
 # starts from nothing, that is the mode.
 
 static var HP_STEP := 0.08     # bug health, a wave (was 0.04); dials for the simulator: SIM_HORDE="step,late,count,from"
-static var HP_LATE := 1.09     # and from LATE_FROM this much again, wave on wave
+static var HP_LATE := 1.18     # and from LATE_FROM this much again, wave on wave (was 1.09 until 2026-11-30: a stage-60 kit climbed for 21 minutes; REVIEW-modes-jobs.md)
 static var LATE_FROM := 6
 static var COUNT_STEP := 0.05  # more bugs, a wave (was 15% a LAP of the stage's wave list)
 const COUNT_MAX := 3.0         # never more than this many times a wave's own count

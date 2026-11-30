@@ -27,6 +27,8 @@ extends SceneTree
 #               kit is the one for the trial's base stage, ranks below it already won
 #   SIM_KIT_PLUS n: the auto kit of a player n stages further on (a stronger player, dev144)
 #   SIM_ELITE_MODE=1: play the stages in Elite (dev166; no more editing this file for it)
+#   SIM_WAYS=0: the enemy families lose their own habits (battle FAMILY_WAYS); each run prints a "ways:" line of how often each happened
+#   SIM_WAYS_OFF=hive,scrap,magma,crystal,plasma,sentinel: only those families lose their habit (to weigh one alone)
 #
 # Prints one line per run and a summary per stage.
 
@@ -156,6 +158,8 @@ func _write_save(stage: int) -> void:
 		d["selected_mode"] = OS.get_environment("SIM_MODE")
 		d["stage_unlocked"] = stage + 1
 		MAX_T = float(OS.get_environment("SIM_MAXT")) if OS.get_environment("SIM_MAXT") != "" else 3600.0
+	for kv in OS.get_environment("SIM_SAVE").split(",", false):   # SIM_SAVE="event_theme_test=glass_arsenal,daily_test=open_sky": extra save keys (text values)
+		d[kv.get_slice("=", 0)] = kv.get_slice("=", 1)
 	if promo >= 0:
 		Promotion.start(d, promo)
 		d["promotion"] = promo
@@ -624,6 +628,7 @@ func _step() -> bool:
 			b._drag_by(Vector2(clampf(human_x - b.soldier_pos.x, -SPEED * DT, SPEED * DT), 0))
 		if _low > 0.0:
 			b._drag_by(Vector2(0, clampf(b.BASE_Y - _low - b.soldier_pos.y, -SPEED * DT, SPEED * DT)))
+		b._ways_dip(DT)   # FAMILY WAYS: he comes down to clear Hive pickers off the shield, as the autopilot does
 	b._process(DT)
 	if _wl:
 		_wave_log()
@@ -842,6 +847,7 @@ func _threat_dist(p0: Vector2, target_x: float) -> float:
 				worst = minf(worst, Vector2(maxf(absf(ebp.x - p.x) - b.CRES_W * 0.5, 0.0), ebp.y - p.y).length())
 				continue
 			worst = minf(worst, ebp.distance_to(p))
+		worst = minf(worst, b._ways_threat(p, t))   # FAMILY WAYS: a Nimbus about to strike
 		for m in b._boss_marks():   # a boss's target mark that has stopped following him: the shot is coming there
 			worst = minf(worst, p.distance_to(m) - b.BOSS_MARK_R)
 		for e in b.enemies:
@@ -943,6 +949,7 @@ func _finish() -> void:
 		str(r.first_heart_wave), str(r.first_base_wave), r.kills, r.lvl,
 		100.0 * r.pilot_dmg / maxf(r.pilot_dmg + r.turret_dmg, 0.001), ",".join(r.cards.slice(0, 6))])
 	print("    shield min %3.0f%%  hero health min %3.0f%%  runners caught %d, hits on the base %d, most on screen %d" % [float(r.get("min_shield", 100.0)), float(r.get("min_hp", 100.0)), b._runners_caught, r.base_hits, b.stat_peak])
+	print("    ways: %s" % str(b._ways_n))   # FAMILY WAYS: how often each family habit happened
 	var sb: Dictionary = b.stat_boss   # the boss fight itself (battle.gd _boss_stat, REVIEW-bosses.md)
 	if not sb.is_empty():
 		print("    boss %s%s: %s after %.0fs in the fight (weak point open %.0fs); meanwhile the hero lost %.0f%% of his health and the base %.0f%% of shield + hull; lowest then: hero %.0f%%, shield %.0f%%" % [

@@ -15,7 +15,7 @@ extends RefCounted
 const RUSH_FROM := 20
 const RUSH_HP := 0.9
 const RUSH_STEP := 0.2     # every round is this much tougher than the first
-const LATE_HP := 1.05      # and from the second lap this much again, round on round
+const LATE_HP := 1.22      # and from the second lap this much again, round on round (was 1.05 until 2026-11-30: a stage-60 kit lasted 23 minutes, 56 rounds; REVIEW-modes-jobs.md)
 const PAIR_HP := 0.6       # each boss of a pair
 const PAIR_GAP := 5        # a pair = the round's boss and the one this far down the line
 const MILE := 4            # a milestone every this many rounds

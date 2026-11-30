@@ -159,7 +159,10 @@ func _ready() -> void:
 	# NEVER TWO SHEETS IN A ROW (Rudy 2026-11-18): when What is new or Welcome back takes this visit,
 	# a stage offer that was due is not saved up for the next one: it goes straight to
 	# Store > Offers > Stage, with a red dot on the Store tab (Progress.attention)
-	if (news or not back.is_empty()) and StageOffers.due(ws) > 0:
+	# (first-30-minutes review, 2026-11-30: the same when a NEW system is waiting to be announced. The
+	# stage 5 offer took the visit on which the Base opens, so the Base was announced a visit late.)
+	var new_waits: bool = ws.has("seen_new") and not Unlocks.fresh(ws).is_empty()
+	if (news or not back.is_empty() or new_waits) and StageOffers.due(ws) > 0:
 		StageOffers.mark_seen(ws, StageOffers.due(ws))
 		ws["stage_offer_dot"] = true
 		Progress.write(ws)
@@ -366,7 +369,7 @@ func _build_home() -> void:
 	profile.pressed.connect(func():
 		# a real profile card (dev140): level, XP, how far you are, lifetime numbers
 		var sv := Progress.read()
-		_side_popup("%s  ·  LEVEL %d" % [Promotion.rank_name(sv).to_upper(), level], "Rank %d of %d: %s\n%d / %d XP to level %d\nHighest stage: %d of %d  ·  stars %d\nBugs destroyed: %d  ·  bosses: %d\nStages cleared: %d  ·  %.1f hours in battle" % [
+		_side_popup("%s  ·  LEVEL %d" % [Promotion.rank_name(sv).to_upper(), level], "Rank %d of %d\n%s\n%d / %d XP to level %d\nHighest stage %d of %d  ·  %d stars\nBugs destroyed %d  ·  bosses %d\nStages cleared %d  ·  %.1f hours in battle" % [
 			Promotion.rank(sv), Promotion.RANKS.size(), Promotion.bonus_text(Promotion.rank(sv)),
 			pilot_xp - Turrets.xp_for_level(level), Turrets.xp_for_level(level + 1) - Turrets.xp_for_level(level), level + 1,
 			maxi(stage_unlocked - 1, 0), StageData.MAX_STAGE, int(Progress.stat(sv, "stars")),
@@ -393,7 +396,7 @@ func _build_home() -> void:
 	var et := Timer.new()
 	et.wait_time = 2.0
 	et.autostart = true
-	et.timeout.connect(_on_energy_changed)
+	et.timeout.connect(_on_power_tick)
 	add_child(et)
 	var open := _icon_button("OpenCurrencyButton", "plus", 36.0, 26.0, 14, Color(CYAN, 0.4))
 	open.pressed.connect(func(): _on_nav_tap("NavStore", "res://store.tscn"))   # + opens the Store (coins, crystals)
@@ -553,10 +556,15 @@ func _build_home_clean() -> void:
 	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top.add_child(spacer)
 	_energy_btn = _chip_button("EnergyButton", load("res://icons/ic_bolt.svg"), "")
-	_energy_btn.pressed.connect(func(): _side_popup("POWER", "A stage: %d  ·  stages 1-%d free  ·  Elite: %d\nCollect Patrol: %d\n+1 every 6 min, up to %d" % [Energy.STAGE_COST, Energy.FREE_STAGES, Energy.ELITE_COST, Energy.PATROL_COST, Energy.MAX]))
+	_energy_btn.pressed.connect(func():
+		var bolt: Texture2D = load("res://icons/ic_bolt.svg")
+		var es := Progress.read()
+		_side_popup("Power", "+1 every 6 minutes, up to %d." % Energy.MAX, [], {"pic": bolt, "pic_px": 56, "pic_col": Color(0.44, 0.94, 0.72),
+			"bar": [float(Energy.update(es)), float(Energy.MAX), "%d / %d" % [Energy.update(es), Energy.MAX]],
+			"rows": [[bolt, "A stage (stages 1-%d are free)" % Energy.FREE_STAGES, str(Energy.STAGE_COST)], [bolt, "An Elite stage", str(Energy.ELITE_COST)], [bolt, "Collecting a Patrol", str(Energy.PATROL_COST)]]}))
 	top.add_child(_energy_btn)
 	_coin_btn = _chip_button("CoinButton", UIKit.ic("ic_coin", "ui_coin"), _fmt(coins))
-	_coin_btn.pressed.connect(func(): _side_popup("COINS", "Coins: earned by defeating enemies.\nYou keep them between runs."))
+	_coin_btn.pressed.connect(func(): _side_popup("Coins", "Every bug you put down drops some.\nThey pay for levels, buildings and research.", [], {"pic": UIKit.ic("coins_3", "ic_coin"), "pic_px": 80, "pic_col": GOLD, "chips": [[UIKit.ic("ic_coin", "ui_coin"), UIKit.num(coins), GOLD]]}))
 	top.add_child(_coin_btn)
 	_crystal_btn = _chip_button("CrystalButton", UIKit.ic("ic_crystal", "ui_crystal"), _fmt(crystals))
 	_crystal_btn.pressed.connect(func():
@@ -570,7 +578,7 @@ func _build_home_clean() -> void:
 	var et := Timer.new()
 	et.wait_time = 2.0
 	et.autostart = true
-	et.timeout.connect(_on_energy_changed)
+	et.timeout.connect(_on_power_tick)
 	add_child(et)
 	_frame.add_dock(top, 0, Vector2(0, 4))   # the soft shade behind the top bar
 
@@ -583,7 +591,7 @@ func _build_home_clean() -> void:
 	sb.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	sb.offset_left = 20.0
 	sb.offset_top = 72.0
-	sb.custom_minimum_size = Vector2(250, 0)
+	sb.custom_minimum_size = Vector2(330, 0)
 	home.add_child(sb)
 	_stage_block = sb
 	var tag_row := HBoxContainer.new()
@@ -614,10 +622,10 @@ func _build_home_clean() -> void:
 	_stage_btn.flat = true
 	_stage_btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_stage_btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_stage_btn.custom_minimum_size = Vector2(250, 0)
+	_stage_btn.custom_minimum_size = Vector2(330, 0)
 	_stage_btn.add_theme_font_override("font", UIKit.title_font())
 	_stage_btn.add_theme_font_size_override("font_size", 44)
-	_stage_btn.add_theme_constant_override("line_spacing", -10)
+	_stage_btn.add_theme_constant_override("line_spacing", -6)
 	_stage_btn.add_theme_color_override("font_color", Color.WHITE)
 	_stage_btn.add_theme_color_override("font_hover_color", Color.WHITE)
 	_stage_btn.add_theme_color_override("font_pressed_color", CYAN)
@@ -641,6 +649,7 @@ func _build_home_clean() -> void:
 	ctl.add_theme_constant_override("separation", 8)
 	ctl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	sb.add_child(ctl)
+	ctl.visible = DevTools.on or int(Progress.read().get("stage_unlocked", 1)) > 1   # before the first win there is one stage and no Elite: nothing to switch (first-30-minutes review)
 	var toggle := PanelContainer.new()
 	toggle.add_theme_stylebox_override("panel", UIKit.pill(Color(UIKit.CARD, 0.85), 17, Vector2(3, 3)))
 	var seg := HBoxContainer.new()
@@ -697,13 +706,15 @@ func _build_home_clean() -> void:
 		sbtn.pressed.connect(func(): _smooth_change_scene("res://season_page.tscn"))
 		col.add_child(sbtn)
 	if Research.open(Progress.read()):   # the Research Lab on Home (Rudy 2026-11-26: he never found it on the Base page)
-		var rpic: Texture2D = Unlocks.pic("research")
-		var rbtn := _round_button("ResearchButton", rpic if rpic != null else UIKit.ic("tab_trophies"), 54.0, 36)
+		var rbtn := _round_button("ResearchButton", Research.lab_pic(), 54.0, 34)
+		ResearchBadge.attach(rbtn)   # a ring round it while a project runs + a small tag: LAB / time left / DONE
 		_add_dot(rbtn)
 		_dot_btns["ResearchButton"] = rbtn
 		rbtn.pressed.connect(func(): _smooth_change_scene("res://research_page.tscn"))
 		col.add_child(rbtn)
 	for d in LEFT_RAIL + RIGHT_RAIL:
+		if String(d.id) == "StarterButton" and not load("res://store.gd").REAL_MONEY:
+			continue   # the Starter pack is real money and not on sale yet (store.gd REAL_MONEY): no button that leads to nothing (first-30-minutes review)
 		if not d.get("hidden", false):
 			col.add_child(_round_rail(d))
 
@@ -745,8 +756,7 @@ func _hero_face() -> Texture2D:
 
 # the menu in the top-right corner: Settings, the stage map, and what comes with the online update
 func _menu_popup() -> void:
-	_side_popup("MENU", "Build %s" % BuildInfo.BUILD,
-		[["Settings", func(): _smooth_change_scene("res://settings.tscn")]])
+	_side_popup("Menu", "", [["Settings", func(): _smooth_change_scene("res://settings.tscn")]], {"sub": "Build %s" % BuildInfo.BUILD})
 
 # the next hero you own becomes the profile picture
 func _next_profile_pic() -> void:
@@ -765,16 +775,25 @@ func _next_profile_pic() -> void:
 
 func _profile_popup() -> void:
 	# the player: level, XP, lifetime numbers, the picture (account settings come with the online update)
+	# (2026-11-30: the face on top, the XP as a bar, the lifetime numbers as rows with pictures, not six lines of text)
 	var sv := Progress.read()
-	_side_popup("%s  ·  LEVEL %d" % [Promotion.rank_name(sv).to_upper(), level], "Rank %d of %d: %s\n%d / %d XP to level %d\nHighest stage: %d of %d  ·  stars %d\nBugs destroyed: %d  ·  bosses: %d\nStages cleared: %d  ·  %.1f hours in battle" % [
-		Promotion.rank(sv), Promotion.RANKS.size(), Promotion.bonus_text(Promotion.rank(sv)),
-		pilot_xp - Turrets.xp_for_level(level), Turrets.xp_for_level(level + 1) - Turrets.xp_for_level(level), level + 1,
-		maxi(stage_unlocked - 1, 0), StageData.MAX_STAGE, int(Progress.stat(sv, "stars")),
-		int(Progress.stat(sv, "kills")), int(Progress.stat(sv, "bosses")), int(Progress.stat(sv, "stages")), Progress.stat(sv, "hours")],
+	var xp_in: int = pilot_xp - Turrets.xp_for_level(level)
+	var xp_top: int = Turrets.xp_for_level(level + 1) - Turrets.xp_for_level(level)
+	var bug: Texture2D = load("res://enemies/scout.png")
+	_side_popup("%s  ·  Level %d" % [Promotion.rank_name(sv), level], "",
 		[["Change picture", _next_profile_pic],
 		["Trophies", func():
 			get_tree().root.set_meta("quests_tab", 2)
-			_on_nav_tap("NavQuests", NAV_PATHS["NavQuests"])]])
+			_on_nav_tap("NavQuests", NAV_PATHS["NavQuests"])]],
+		{"pic": _hero_face(), "pic_px": 84, "pic_col": UIKit.CYAN,
+		"sub": "Rank %d of %d  ·  %s" % [Promotion.rank(sv), Promotion.RANKS.size(), Promotion.bonus_text(Promotion.rank(sv))],
+		"bar": [float(xp_in), float(xp_top), "%s / %s XP to level %d" % [UIKit.num(xp_in), UIKit.num(xp_top), level + 1]],
+		"rows": [
+			[UIKit.ic("ic_trial"), "Highest stage", "%d / %d" % [maxi(stage_unlocked - 1, 0), StageData.MAX_STAGE]],
+			[UIKit.ic("tab_trophies"), "Stars", UIKit.num(int(Progress.stat(sv, "stars")))],
+			[bug, "Bugs destroyed", UIKit.num(int(Progress.stat(sv, "kills")))],
+			[UIKit.ic("ic_elite"), "Bosses beaten", UIKit.num(int(Progress.stat(sv, "bosses")))],
+			[UIKit.ic("st_rate"), "Hours in battle", "%.1f" % Progress.stat(sv, "hours")]]})
 
 # a top-bar pill: icon + number in Oxanium on a dark pill
 func _chip_button(node_name: String, icon: Texture2D, text: String) -> Button:
@@ -1137,6 +1156,7 @@ func _update_stage_label() -> void:
 	var sec := StageData.sector(stage)
 	_mode_tag.text = "%s %d  ·  %s  ·  WEAK TO %s" % ["ELITE" if is_elite else "STANDARD", stage, String(StageData.area(stage).name).to_upper(), Heroes.element_name(Heroes.family(stage).weak).to_upper()]   # the element to bring (heroes)
 	_weak_icon.texture = UIKit.element_icon(String(Heroes.family(stage).weak))
+	_paint_weak(Progress.read())
 	_mode_tag.add_theme_color_override("font_color", PURPLE if is_elite else CYAN)
 	_stage_btn.text = StageData.stage_name(stage)
 	_stage_btn.modulate.a = 1.0 if stage <= _top_stage() else 0.5
@@ -1455,58 +1475,39 @@ func _smooth_change_scene(path: String) -> void:
 
 func _hide_panels() -> void:
 	if _popup_layer != null and is_instance_valid(_popup_layer):
-		_popup_layer.queue_free()
+		UIKit.close_sheet(_popup_layer)
 	_popup_layer = null
-	var cb := _find_button(self, "ChestButton")
-	if cb != null:
-		var prop := cb.get_node_or_null("Prop") as HomeProp
-		if prop:
-			prop.close()   # the chest settles shut once its overlay is gone
+	_settle_pod()
 
 # A glass pop-up over Home in the menus' look (dev140; replaces the old grey scene panels):
 # a title, a few lines, optional buttons [[label, callable], ...] and Close. A tap outside
 # closes it too.
-func _side_popup(title: String, body: String, actions: Array = []) -> void:
+# (2026-11-30: every Home pop-up is the STANDARD SHEET, UIKit.sheet. `extra` = more of its keys:
+# pic, sub, chips, bar, rows, main ...)
+func _side_popup(title: String, body: String, actions: Array = [], extra: Dictionary = {}) -> void:
 	_hide_panels()
-	var layer := Control.new()
-	layer.set_anchors_preset(Control.PRESET_FULL_RECT)
-	var dim := ColorRect.new()
-	dim.color = Color(0, 0.01, 0.04, 0.6)
-	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
-	dim.gui_input.connect(func(ev): if (ev is InputEventMouseButton or ev is InputEventScreenTouch) and ev.pressed: _hide_panels())
-	layer.add_child(dim)
-	var p := UIKit.popup_panel()
-	var w := minf(size.x - 40.0, 360.0)
-	p.custom_minimum_size = Vector2(w, 0)
-	p.position = Vector2((size.x - w) * 0.5, size.y * 0.28)
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 10)
-	v.add_child(UIKit.popup_title(title))
-	var b := UIKit.label(body, 13, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
-	b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	v.add_child(b)
+	var more: Array = []
 	for a in actions:
-		var ab := UIKit.teal_button(a[0], 14)
-		ab.custom_minimum_size = Vector2(0, 40)
 		var fn: Callable = a[1]
-		ab.pressed.connect(func():
-			_hide_panels()
-			fn.call())
-		v.add_child(ab)
-	var close := UIKit.ghost_button("Close", 13)
-	close.custom_minimum_size = Vector2(0, 36)
-	close.pressed.connect(_hide_panels)
-	v.add_child(close)
-	p.add_child(v)
-	layer.add_child(p)
-	add_child(layer)
-	_popup_layer = layer
-	p.pivot_offset = Vector2(w * 0.5, 0.0)
-	p.scale = Vector2(0.9, 0.9)
-	p.modulate.a = 0.0
-	var tw := p.create_tween().set_parallel(true)
-	tw.tween_property(p, "scale", Vector2.ONE, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tw.tween_property(p, "modulate:a", 1.0, 0.15)
+		more.append([String(a[0]), func():
+			_settle_pod()
+			fn.call()])
+	var o := {"title": title, "lines": Array(body.split("\n", false)), "more": more, "on_close": _settle_pod}
+	o.merge(extra, true)
+	if o.has("main"):   # a gold button from the caller settles the pod first, like the others
+		var mfn: Callable = o.main[1]
+		o["main"] = [String(o.main[0]), func():
+			_settle_pod()
+			mfn.call()]
+	_popup_layer = UIKit.sheet(self, o).layer
+
+func _settle_pod() -> void:
+	_popup_layer = null   # (the sheet closes itself)
+	var cb := _find_button(self, "ChestButton")
+	if cb != null:
+		var prop := cb.get_node_or_null("Prop") as HomeProp
+		if prop:
+			prop.close()   # the pod settles shut once its sheet is gone
 
 func _fade_in_overlay() -> void:
 	var overlay = ColorRect.new()
@@ -1693,17 +1694,48 @@ func _on_energy_changed() -> void:
 	_load_save()
 	_crystal_btn.text = _fmt(crystals)
 	_refresh_dots(s)
+	_tick_save = s
+	_tick_sig = "%d %s" % [SaveIO.writes, SaveIO._stat()]
+
+# The 2-second tick of the power counter and the red dots (performance pass 2026-11-30). It used to open
+# and read the whole save twice every 2 seconds for as long as Home was on screen. Now it only LOOKS at
+# the file's size and time: while nobody has written the save, the copy read last time is used again
+# (the counter and the dots still move with the clock); a changed file is read as before.
+var _tick_save := {}
+var _tick_sig := ""
+
+func _on_power_tick() -> void:
+	if _energy_btn == null:
+		return
+	if _tick_save.is_empty() or ("%d %s" % [SaveIO.writes, SaveIO._stat()]) != _tick_sig:   # (every write made by the game is counted, so none is missed)
+		_on_energy_changed()
+		return
+	_energy_btn.text = "%d/%d" % [Energy.update(_tick_save), Energy.MAX]
+	_refresh_dots(_tick_save)
 
 # Red dots (dev142): one rule, Progress.attention, feeds the nav tabs (Store, Gear, Quests)
 # and the Home buttons (Daily = Quests, Gifts = today's gift, Patrol = something to collect).
 # Called every 2 s with the energy counter and whenever Home comes back.
+# the weakness pill tells how the hero ON DUTY fares on this planet, with no words: a green edge = his
+# element is the one to bring, a red edge = the bugs resist him, no edge = neither (ElementsChart.verdict)
+func _paint_weak(s: Dictionary) -> void:
+	if _weak_icon == null or not is_instance_valid(_weak_icon) or not (_weak_icon.get_parent() is Button):
+		return
+	var m := Heroes.element_mult(Heroes.element_of(Heroes.selected(Heroes.read(s))), stage)
+	var edge: Color = ElementsChart.GREEN if m > 1.0 else (ElementsChart.RED if m < 1.0 else Color(0, 0, 0, 0))
+	var eb: Button = _weak_icon.get_parent()
+	for st in ["normal", "hover", "focus", "disabled", "pressed"]:
+		var sb := UIKit.box(UIKit.CARD_HI if st == "pressed" else Color(UIKit.CARD, 0.75), edge, 12, 0 if edge.a <= 0.0 else 2)
+		eb.add_theme_stylebox_override(st, sb)
+
 func _refresh_dots(s: Dictionary) -> void:
+	_paint_weak(s)
 	_paint_goal(s)
 	var at := Progress.attention(s)
 	UIKit.dot(_nav_btn("NavQuests"), at.quests)
 	UIKit.dot(_nav_btn("NavStore"), at.store)
 	UIKit.dot(_nav_btn("NavGear"), at.gear)
-	var want := {"DailyButton": at.quests, "GiftsButton": at.store, "PatrolButton": at.patrol, "SeasonButton": Season.claimable(s), "ResearchButton": Research.ready(s) or Research.idle(s)}
+	var want := {"DailyButton": at.quests, "GiftsButton": at.store, "PatrolButton": at.patrol, "SeasonButton": Season.claimable(s), "ResearchButton": Research.wants(s)}
 	for id in want:
 		if _dot_btns.has(id) and is_instance_valid(_dot_btns[id]):
 			UIKit.dot(_dot_btns[id], want[id])
@@ -1718,15 +1750,21 @@ func _patrol_open() -> void:
 	Patrol.tick(save)
 	Progress.write(save)
 	if _patrol_layer and is_instance_valid(_patrol_layer):
-		_patrol_layer.queue_free()
-	_patrol_layer = ColorRect.new()
-	(_patrol_layer as ColorRect).color = Color(0, 0.01, 0.04, 0.75)
-	_patrol_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	add_child(_patrol_layer)
+		UIKit.close_sheet(_patrol_layer)
+	var fr := UIKit.sheet_frame(self)   # the standard sheet (2026-11-30)
+	_patrol_layer = fr.layer
+	_patrol_body = fr.body
+	_patrol_foot = fr.foot
 	_patrol_fill()
 
+var _patrol_body: VBoxContainer
+var _patrol_foot: VBoxContainer
+
 func _patrol_fill() -> void:
-	for c in _patrol_layer.get_children():
+	if _patrol_layer == null or not is_instance_valid(_patrol_layer) or _patrol_layer.has_meta("closing"):
+		return
+	for c in _patrol_body.get_children() + _patrol_foot.get_children():
+		c.get_parent().remove_child(c)
 		c.queue_free()
 	var save := Progress.read()
 	var p := Patrol.tick(save)
@@ -1738,18 +1776,13 @@ func _patrol_fill() -> void:
 	var cleared := int(save.get("stage_unlocked", 1)) > 1
 	# the clean Patrol box (consistency pass, 2026-11-10): what is stored, big; a bar to the cap; one
 	# gold COLLECT with its power cost; the hourly rate small underneath
-	var panel := UIKit.panel(24)
-	var w := minf(size.x - 32.0, 400.0)
-	panel.custom_minimum_size = Vector2(w, 0)
-	panel.position = Vector2((size.x - w) * 0.5, size.y * 0.22)
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 12)
-	v.add_child(UIKit.popup_title("PATROL"))
+	var v := _patrol_body
+	var drone_pic: Texture2D = load("res://icons/drone_body.png")
 	if not cleared:
-		v.add_child(UIKit.label("Clear stage 1 to start a patrol", 13, MUTED, HORIZONTAL_ALIGNMENT_CENTER))
+		UIKit.sheet_head(v, {"title": "Patrol", "pic": drone_pic, "pic_px": 72, "pic_col": UIKit.CYAN, "sub": "Clear stage 1 and the drone starts a patrol. It collects while you are away."})
 	else:
 		var st: int = int(p.stage)
-		v.add_child(UIKit.label("Stage %d  ·  %s" % [st, StageData.stage_name(st)], 13, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
+		UIKit.sheet_head(v, {"title": "Patrol", "pic": drone_pic, "pic_px": 72, "pic_col": UIKit.CYAN, "sub": "Stage %d  ·  %s" % [st, StageData.stage_name(st)]})
 		# what has built up
 		var got := Patrol.ready(p)
 		var have := HBoxContainer.new()
@@ -1762,7 +1795,7 @@ func _patrol_fill() -> void:
 				chip.add_child(_patrol_amount(k, UIKit.num(int(got[k]))))
 				have.add_child(chip)
 		if got.is_empty():
-			have.add_child(UIKit.label("Nothing yet", 14, UIKit.SOFT))
+			have.add_child(UIKit.label("Nothing yet. The drone has only just left.", 14, UIKit.SOFT))
 		v.add_child(have)
 		# stored time, as a bar to the cap
 		var hrs := float(p.stored_s) / 3600.0
@@ -1808,25 +1841,25 @@ func _patrol_fill() -> void:
 			_patrol_fill()
 			_on_energy_changed()
 			_patrol_toast("+ " + Progress.reward_text(g)))
-		v.add_child(claim)
-		# the small print: the hourly rate here, and today's limit
+		_patrol_foot.add_child(claim)
+		if not claim.disabled:
+			UIKit.sheen(claim)
+		# the hourly rate here as chips (pictures, not a sentence), and today's limit
 		var pw := Patrol.per_wave(st)
-		var bits: Array = []
+		var rate: Array = []
 		for k in ["coins", "alloy", "cell", "core"]:
 			if pw.has(k):
 				var per_h: float = float(pw[k]) * Patrol.WAVES_PER_HOUR
 				if per_h < 0.05:
 					continue
-				bits.append(("%d coins" % roundi(per_h)) if k == "coins" else ("%.1f %s" % [per_h, String(Parts.KINDS[k].name)]))
-		var fine := UIKit.label("An hour here: %s  ·  %d collect%s left today" % [", ".join(bits), left, "" if left == 1 else "s"], 11, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
-		fine.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		v.add_child(fine)
-	var close := UIKit.ghost_button("Close", 14)
+				rate.append([UIKit.ic("ic_coin", "ui_coin") if k == "coins" else Parts.icon(k), (UIKit.num(roundi(per_h)) if k == "coins" else "%.1f" % per_h), UIKit.SOFT])
+		v.add_child(UIKit.label("An hour here brings", 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
+		v.add_child(UIKit.chip_row(rate))
+		v.add_child(UIKit.label("%d collect%s left today" % [left, "" if left == 1 else "s"], 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
+	var close := UIKit.ghost_button("Close", 13)
 	close.custom_minimum_size = Vector2(0, 40)
-	close.pressed.connect(func(): _patrol_layer.queue_free())
-	v.add_child(close)
-	panel.add_child(v)
-	_patrol_layer.add_child(panel)
+	close.pressed.connect(func(): UIKit.close_sheet(_patrol_layer))
+	_patrol_foot.add_child(close)
 
 func _patrol_stage(stage: int) -> void:
 	var s := Progress.read()
@@ -1848,15 +1881,7 @@ func _patrol_amount(kind: String, text: String) -> HBoxContainer:
 	return h
 
 func _patrol_toast(text: String) -> void:
-	var l := UIKit.label(text, 16, GOLD, HORIZONTAL_ALIGNMENT_CENTER)
-	l.position = Vector2(0, size.y * 0.15)
-	l.size = Vector2(size.x, 30)
-	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(l)
-	var tw := l.create_tween().set_parallel(true)
-	tw.tween_property(l, "position:y", l.position.y - 50.0, 1.2)
-	tw.tween_property(l, "modulate:a", 0.0, 0.5).set_delay(0.8)
-	tw.chain().tween_callback(l.queue_free)
+	UIKit.toast(self, text, null, GOLD)   # the one toast (2026-11-30)
 
 # Guided first-time tips on Home (Tips, dev163): one per visit, the first unseen of these
 func _home_tips() -> void:
@@ -1882,40 +1907,48 @@ func _chest_popup() -> void:
 	_chest_open_fx(true)
 	var sv := Progress.read()
 	var mats := Materials.read(sv)
-	var lines: Array = []
+	var rows: Array = []
 	var actions: Array = []
-	# Store 2.0 (dev189): the key chests; the free open first, then a key, the Legendary for crystals
+	var extra := {}
+	# the pods: the free open first (the ONE gold button), then a keycard, the Legendary for crystals.
+	# (2026-11-30: each pod is a row with its picture and when it is free; what you hold is chips.)
 	for tier in STORE.CHEST_ORDER:
 		var c: Dictionary = STORE.KEY_CHESTS[tier]
 		var t2 := String(tier)
+		var when := "%d crystals" % int(c.crystals)
 		if c.free:
 			var left_s: int = STORE.free_left_s(sv, "chest_" + t2, STORE.DAY_S)
-			lines.append("%s: free %s" % [c.name, "NOW" if left_s == 0 else "in " + STORE.left_text(left_s)])
+			when = "FREE" if left_s == 0 else "free in " + STORE.left_text(left_s)
 			if left_s == 0:
-				actions.append(["Open %s  ·  FREE" % c.name, func(): _open_home_chest(t2, "free")])
+				if not extra.has("main"):
+					extra["main"] = ["OPEN %s  ·  FREE" % String(c.name).to_upper(), func(): _open_home_chest(t2, "free")]
+				else:
+					actions.append(["Open %s  ·  FREE" % c.name, func(): _open_home_chest(t2, "free")])
+		rows.append([UIKit.ic("chest2_%s_closed" % t2, String(c.icon)), String(c.name), when])
 		if String(c.key) != "" and int(mats.get(c.key, 0)) > 0:
-			actions.append(["Open %s  ·  1 keycard (%d)" % [c.name, int(mats.get(c.key, 0))], func(): _open_home_chest(t2, "key")])
+			actions.append(["Open %s  ·  1 keycard" % c.name, func(): _open_home_chest(t2, "key")])
 		elif String(c.key) == "":
 			actions.append(["Open %s  ·  %d crystals" % [c.name, int(c.crystals)], func(): _open_home_chest(t2, "crystals")])
 	actions.append(["All pods and odds", func():
 		get_tree().root.set_meta("store_tab", 0)
 		UIKit.go(self, "res://store.tscn")])
-	_side_popup("CHEST", "\n".join(lines) + "\nYou have %d crystals." % int(sv.get("crystals", 0)), actions)
+	extra["rows"] = rows
+	extra["chips"] = [[UIKit.ic("ic_crystal", "ui_crystal"), UIKit.num(int(sv.get("crystals", 0)))],
+		[Materials.icon("key_u"), str(int(mats.get("key_u", 0)))], [Materials.icon("key_e"), str(int(mats.get("key_e", 0)))]]
+	_side_popup("Supply pods", "", actions, extra)
 
 func _open_home_chest(tier: String, how: String) -> void:
 	var sv := Progress.read()
 	var reward: Dictionary = STORE.chest_open_in(sv, tier, how)
 	if reward.has("why"):
-		_side_popup("CHEST", String(reward.why))
+		_side_popup("Supply pods", String(reward.why))
 		return
-	reward.erase("pity")
-	reward.erase("items")
 	Progress.write(sv)
 	_load_save()
 	_coin_btn.text = _fmt(coins)
 	_crystal_btn.text = _fmt(crystals)
-	_patrol_toast("+ " + Progress.reward_text(reward))
-	_chest_popup()   # stays open for another go
+	# BIG: the same pod opening as the Store (ChestReveal); the overlay comes back after it for another go
+	ChestReveal.show(self, tier, reward, func(): _chest_popup(), {"save": sv})
 
 # ------------------------------------------------------------- NEW (Unlocks)
 # Systems appear one at a time (Unlocks). The first one opened since the last visit gets
@@ -2148,6 +2181,7 @@ func _intel_sheet() -> void:
 			card.add_child(ch)
 			gr.add_child(card)
 		v.add_child(gr)
+	v.add_child(ElementsChart.bring_row(stage, Progress.read()))   # the element to bring, and how the hero on duty fares (the weakness icon s sheet says the rest)
 	var close := UIKit.ghost_button("Close", 13)
 	close.custom_minimum_size = Vector2(0, 38)
 	close.pressed.connect(func(): UIKit.close_sheet(layer))

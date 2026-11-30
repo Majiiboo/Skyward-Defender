@@ -27,7 +27,7 @@ const FAMILIES := [
 	{"name": "Scrap machines",  "weak": "scavenger", "resist": "void"},
 	{"name": "Magma creatures", "weak": "frost",     "resist": "solar"},
 	{"name": "Crystal shards",  "weak": "void",      "resist": "scavenger"},
-	{"name": "Plasma beings",   "weak": "nightmare", "resist": "frost"},
+	{"name": "Plasma beings",   "weak": "nightmare", "resist": "ion"},   # (was frost until 2026-11-30: Ice was resisted on two planets and Energy on none; now each element is the weakness of one planet and resisted on one)
 	{"name": "Sentinel AI",     "weak": "ion", "resist": "nightmare"},
 ]
 const WEAK_MULT := 1.35
@@ -542,7 +542,11 @@ static func element_name(el: String) -> String:
 static func element_color(el: String) -> Color:
 	return GearData.SETS[el].color if GearData.SETS.has(el) else GearData.SETS["ion"].color
 
+static var TEST_FAMILY := {}   # test tools only (tools/dev/elements_sim.gd): a forced weakness pair; the game never sets it
+
 static func family(stage: int) -> Dictionary:
+	if not TEST_FAMILY.is_empty():
+		return TEST_FAMILY
 	return FAMILIES[StageData.area_index(stage)]
 
 # damage multiplier of an element on this stage's family

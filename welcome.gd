@@ -34,7 +34,7 @@ static func items(save: Dictionary) -> Array:
 	if Spin.free_ready(save):
 		out.append(["ic_gift", "Your free spin is ready"])
 	if Promotion.daily_open(save) and not Promotion.daily_done(save):
-		out.append(["tab_daily", "A new Daily Challenge"])
+		out.append(["tab_daily", "A new Mission today"])
 	if Season.claimable(save):
 		out.append(["tab_trophies", "Season rewards to claim"])
 	if bool(at.quests):
@@ -107,8 +107,8 @@ static func show(host: Control, info: Dictionary) -> void:
 		gh.alignment = BoxContainer.ALIGNMENT_CENTER
 		gh.add_theme_constant_override("separation", 14)
 		gh.add_child(UIKit.title("A gift for coming back", 14, UIKit.GOLD))
-		gh.add_child(UIKit.iconed(UIKit.ic("ic_coin"), UIKit.num(int(gift.get("coins", 0))), 13, UIKit.TEXT, 18.0))
-		gh.add_child(UIKit.iconed(UIKit.ic("ic_crystal"), str(int(gift.get("crystals", 0))), 13, UIKit.TEXT, 18.0))
+		for git in Rewards.items(gift):   # the same reward tiles as everywhere (rewards.gd)
+			gh.add_child(Rewards.tile(git, Vector2(78, 104), Progress.read()))
 		gm.add_child(gh)
 		gp.add_child(gm)
 		v.add_child(gp)

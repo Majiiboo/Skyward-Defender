@@ -9,15 +9,15 @@ extends RefCounted
 const DEALS_FROM := 6
 # "give" = the reward (hero shards go to the hero on duty: "shards_duty"); "cost" in "cur"; "was" = the usual price
 const POOL := [
-	{"id": "keys_u",   "name": "3 Uncommon Keys",  "give": {"key_u": 3},        "cur": "crystals", "cost": 40,   "was": 60,   "icon": "mat_key_u"},
-	{"id": "key_e",    "name": "Epic Key",         "give": {"key_e": 1},        "cur": "crystals", "cost": 55,   "was": 80,   "icon": "mat_key_e"},
+	{"id": "keys_u",   "name": "3 Uncommon Keycards", "give": {"key_u": 3},        "cur": "crystals", "cost": 40,   "was": 60,   "icon": "mat_key_u"},
+	{"id": "key_e",    "name": "Epic Keycard", "give": {"key_e": 1},        "cur": "crystals", "cost": 55,   "was": 80,   "icon": "mat_key_e"},
 	{"id": "shards",   "name": "12 Hero Shards",   "give": {"shards_duty": 12}, "cur": "crystals", "cost": 90,   "was": 140,  "icon": "mat_shard"},
 	{"id": "cores",    "name": "3 Power Cores",    "give": {"core": 3},         "cur": "crystals", "cost": 70,   "was": 105,  "icon": "ic_core"},
 	{"id": "coins_big", "name": "6,000 Coins",     "give": {"coins": 6000},     "cur": "crystals", "cost": 45,   "was": 70,   "icon": "ic_coin"},
 	{"id": "season_xp", "name": "150 Season XP",   "give": {"season_xp": 150},  "cur": "crystals", "cost": 60,   "was": 90,   "icon": "tab_trophies"},
 	{"id": "alloy",    "name": "30 Alloy",         "give": {"alloy": 30},       "cur": "coins",    "cost": 1800, "was": 3000, "icon": "ic_alloy"},
 	{"id": "cells",    "name": "10 Plasma Cells",  "give": {"cell": 10},        "cur": "coins",    "cost": 3500, "was": 5500, "icon": "ic_cell"},
-	{"id": "key_coin", "name": "Uncommon Key",     "give": {"key_u": 1},        "cur": "coins",    "cost": 2500, "was": 4000, "icon": "mat_key_u"},
+	{"id": "key_coin", "name": "Uncommon Keycard", "give": {"key_u": 1},        "cur": "coins",    "cost": 2500, "was": 4000, "icon": "mat_key_u"},
 ]
 
 static func day() -> int:
@@ -43,7 +43,7 @@ static func today(d: int = -1) -> Array:
 
 static func bought(save: Dictionary) -> Array:
 	var s = save.get("deals", {})
-	if typeof(s) != TYPE_DICTIONARY or int(s.get("day", -1)) != day():
+	if typeof(s) != TYPE_DICTIONARY or int(s.get("day", -1)) < day():   # "<": a clock set back does not re-open a deal bought "tomorrow"
 		return []
 	return Array(s.get("bought", []))
 
@@ -79,6 +79,7 @@ static func buy(save: Dictionary, id: String) -> String:
 		Progress.grant(save, give)
 		var got := bought(save)
 		got.append(id)
-		save["deals"] = {"day": day(), "bought": got}
+		var was = save.get("deals", {})
+		save["deals"] = {"day": maxi(day(), int(was.get("day", 0)) if typeof(was) == TYPE_DICTIONARY else 0), "bought": got}
 		return ""
 	return "Not on offer today"

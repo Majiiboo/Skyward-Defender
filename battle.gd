@@ -24,7 +24,7 @@ const P2_NAMES := ["aura_ring", "mark", "rod", "hunter", "armour_plate_0", "armo
 var _p2 := {}
 var _drone_el := ""    # the drone body s own element: its bolts wear that colour, not the hero s
 var _nova_k := 1.0     # how much wider the burst ring picture is than its ring
-const FX_NAMES := ["sentry_tracer", "spark", "lance_flare", "lance_beam", "storm_zap", "gravity_ring", "crush", "drone", "pop", "prism_beam", "prism_burst", "bolt", "impact", "nova", "bolt_rail", "bolt_spark", "bolt_heavy", "bolt_twin"]
+const FX_NAMES := ["sentry_tracer", "spark", "drone", "pop", "prism_burst", "bolt", "impact", "nova", "bolt_rail", "bolt_spark", "bolt_heavy", "bolt_twin"]
 const SAVE := "user://skybound_save.json"
 
 # ---- weapons ----
@@ -139,6 +139,7 @@ var _abilities_used := 0          # times the ability was fired this fight (Cont
 var _season_xp := 0               # season XP this fight paid (Season; end screen)
 var _season_up := false           # it filled a tier
 var _daily_reward := {}           # what today's first win paid (end screen)
+var _daily_res := {}              # Promotion.daily_finish: steps reached, newly paid, the streak
 var bounty := ""                  # a STAGE BOUNTY fight (Bounties): the restriction's kind, "" = none
 var _bounty := {}                 # what the win paid (Bounties.finish; end screen)
 var _horde_best := 0              # the best wave count before this run
@@ -397,7 +398,7 @@ func _ready() -> void:
 	PilotSprite.load_style()
 	_stars = Backdrop.make_stars(90, 11)
 	_city = Backdrop.make_city(44, 7)
-	for id in StageData.ENEMIES:
+	for id in []:   # (was StageData.ENEMIES: the old flat bug pictures, loaded for every fight and never drawn; performance pass 2026-11-30)
 		if String(StageData.ENEMIES[id].tex) == "":
 			continue   # drawn in code (spore pods)
 		_tex[id + "_up"] = load("res://enemies/%s_up.png" % id)
@@ -421,7 +422,7 @@ func _ready() -> void:
 	_tex["goo"] = load("res://fx/goo.png")
 	_tex["ui_heart"] = load("res://icons/ui_heart.png")
 	_tex["ui_coin"] = load("res://icons/ui_coin.png")
-	for n in ["lid_closed", "lid_half", "lid_open"]:
+	for n in []:   # (the turret socket lids: loaded and never drawn since the turrets left)
 		_tex[n] = load("res://base/%s.png" % n)
 	for k in Parts.ORDER:   # part pickups (was loaded every frame while one lay on the field)
 		if ResourceLoader.exists("res://parts/%s.png" % k):
@@ -460,7 +461,7 @@ func _ready() -> void:
 	_hc = Node2D.new()
 	_hc.draw.connect(_draw_hud)
 	add_child(_hc)
-	for n in ["hive_lay_1", "hive_lay_2", "hive_lay_3", "hive_lay_4", "hive_hatchling"]:
+	for n in ["hive_hatchling"]:
 		_tex[n] = load("res://enemies/%s.png" % n)
 	_load()
 	_build_ui()
@@ -551,6 +552,8 @@ func _write_save(patch: Dictionary) -> void:
 func _start_stage() -> void:
 	stat_peak = 0
 	waves = Promotion.waves(promo) if promo >= 0 else (Promotion.etrial_waves(int(etrial.step)) if not etrial.is_empty() else StageData.waves(stage))
+	if daily:
+		waves = Promotion.daily_waves(stage)   # Today s Mission: the stage s waves in the scenario s shape
 	if boss_rush:
 		waves = [BossRush.wave(0)]   # endless: each next round is built as it comes
 	if run_mode:
@@ -710,23 +713,10 @@ func _start_stage() -> void:
 		_twist = not _mods.is_empty()
 	for m in _mods:
 		_tex["tw_" + String(m)] = Promotion.mod_icon(m)   # the twist icons for the HUD banner, loaded once
-	_bug_speed = 1.25 if _mods.has("swift_bugs") else 1.0
-	_spit_mult = 0.5 if _mods.has("double_spit") else 1.0
-	if _mods.has("rapid"):
-		fire_rate_mult *= 1.25
-	if _mods.has("sharpshooter"):
-		_crit_rate += 0.2
-	if _mods.has("fortified"):
-		shield_max *= 1.5
-		shield = shield_max
-	if _mods.has("weak_shield"):
-		shield_max *= 0.5
-		shield = shield_max
-	if _mods.has("reinforced"):
-		pilot_hp_max *= 1.5
-		pilot_hp = pilot_hp_max
-	if _mods.has("overcharge"):
-		_gem_xp_mult *= 1.5
+	_bug_speed = Promotion.fx(_mods, "bug_speed")
+	_spit_mult = Promotion.fx(_mods, "spit")
+	shield_max *= Promotion.fx(_mods, "shield")   # (the twists numbers on the hero are applied in _mods_late, once his own are known)
+	shield = shield_max
 	_bolt_set = String(gs.element)   # bolts in the hero's element colour
 	for bk in ["bolt", "bolt_rail", "bolt_spark", "bolt_heavy", "bolt_twin"]:
 		if _fx_tex.has(bk):
@@ -764,10 +754,9 @@ func _start_stage() -> void:
 	_pierce5 = gs.pierce5
 	_pierce_every = int(gs.get("pierce_every", 5))   # Hollow's piercing bolt comes sooner on the higher steps (ASCEND)
 	_ult_cd = float(gs.get("ability_cd", 40.0))   # shorter on the higher rarity steps
-	if _mods.has("turret_boost"):   # the old Turret boost twist is Quick charge now: the ability comes back half again as fast
-		_ult_cd /= 1.5
 	_apply_base(sv)   # the buildings on the base (Base): shield, hull, repair, hero, ability, drone, warnings, coins
 	_apply_research(sv)   # the Research Lab (Research)
+	_mods_late()   # the twists numbers on the hero and the base (Promotion.MODS "fx")
 	_ult_t = 0.0 if _base_perks.has("reactor") else 12.0   # Reactor Lv.5: the ability is ready from the start
 	_pulse_setup()   # the Core Pulse, the base s own button
 	_wing_id = String(gs.get("wing", ""))   # the wingmate (Heroes.wing)
@@ -941,7 +930,7 @@ func _spawn(id: String, at: Vector2 = Vector2.INF) -> void:
 	var e := _make_enemy(id, at if at != Vector2.INF else Vector2(rng.randf_range(40.0, FIELD_W - 40.0), 60.0))
 	if at != Vector2.INF:   # part of a formation: it holds its place in the shape for a moment, then flies its own way
 		e["form_t"] = FORM_HOLD
-	if FAMILY_WAYS and id == "scout" and stage >= PICK_FROM and not _preview and rng.randf() < PICK_SHARE:
+	if FAMILY_WAYS and not WAYS_OFF.has("hive") and id == "scout" and stage >= PICK_FROM and not _preview and rng.randf() < PICK_SHARE:
 		e["picker"] = true   # a Hive scout that will settle on the shield and pick at it (FAMILY WAYS)
 	if _bc_lock > 0 and not _is_boss_id(id) and id != "crate":   # base card (Radar): the first three of a wave are marked
 		_bc_lock -= 1
@@ -1073,6 +1062,20 @@ func _ring_shape(c: Vector2, rx: float, ry: float, fill: Color, edge: Color) -> 
 	draw_colored_polygon(pts.slice(0, 48), fill)
 	draw_polyline(pts, edge, 1.2, true)
 
+# How far the phone's gesture bar / navigation buttons reach up from the bottom, in game units (0 on a
+# PC and on phones that keep the game above them). The mirror of SafeAreaMargin.top_inset.
+var _safe_bot := 0.0
+func _bottom_inset() -> float:
+	if OS.has_environment("SAFE_TEST_BOT"):   # a pretend gesture bar, for captures on the PC
+		return float(OS.get_environment("SAFE_TEST_BOT"))
+	if not OS.has_feature("mobile"):
+		return 0.0
+	var safe: Rect2i = DisplayServer.get_display_safe_area()
+	var win: Vector2i = DisplayServer.window_get_size()
+	if win.y <= 0 or safe.size.y <= 0:
+		return 0.0
+	return clampf((win.y - safe.end.y) * get_viewport_rect().size.y / float(win.y), 0.0, 48.0)
+
 func _drag_by(d: Vector2) -> void:
 	d *= _move_mult   # his build: small = quick, bulky = slow
 	soldier_pos.x = clampf(soldier_pos.x + d.x, 24.0, FIELD_W - 24.0)
@@ -1085,9 +1088,11 @@ func _process(delta: float) -> void:
 	# moved down by _safe_top; the sky and the top bar's fill reach up behind the cutout)
 	_safe_top = SafeAreaMargin.top_inset(get_viewport())
 	var vp_h: float = get_viewport_rect().size.y - _safe_top
-	if absf(vp_h - FIELD_H) > 0.5:
+	var bot: float = _bottom_inset()   # the phone's gesture bar: the base and its Core Pulse button stay above it
+	if absf(vp_h - FIELD_H) > 0.5 or absf(bot - _safe_bot) > 0.5:
 		FIELD_H = vp_h
-		BASE_Y = FIELD_H - 14.0
+		_safe_bot = bot
+		BASE_Y = FIELD_H - 14.0 - _safe_bot
 	if paused or picking or game_over or stage_cleared:
 		position = Vector2(0, _safe_top)
 		queue_redraw()
@@ -1150,6 +1155,7 @@ func _process(delta: float) -> void:
 	_spawn_step(delta)
 	_update_runners(delta)
 	_update_strikes(delta)
+	_ways_tick(delta)   # FAMILY WAYS: wards, strikes, lava drops
 	_update_patches(delta)
 	_update_special(delta)
 	_hk_tick(delta)   # the second six: ghost-flame, timed abilities, the sun
@@ -1208,18 +1214,26 @@ var _form_last := ""
 #   THE SENTINELS fly as an escort: a formation of Probes with a Gunner in the wave takes the Gunner in,
 #   behind the point of a wedge, and holds the wedge ESCORT_HOLD seconds (a plain formation: FORM_HOLD).
 static var FAMILY_WAYS: bool = OS.get_environment("SIM_WAYS") != "0"   # a dial for the simulator
-const PICK_FROM := 3
+static var WAYS_OFF: PackedStringArray = OS.get_environment("SIM_WAYS_OFF").split(",", false)   # (simulator: SIM_WAYS_OFF=hive,scrap leaves those families plain, to weigh one habit alone)
+const PICK_FROM := 11    # (was 3: no family habit on the first planet)
 const PICK_SHARE := 0.4
-const PICK_MAX := 4
+const PICK_MAX := 3
 const PICK_GAP := 20.0     # how far outside the shield line it settles
 const PICK_EVERY := 0.8
-const PICK_DMG := 1.6
+const PICK_DMG := 1.2    # (1.6 until 2026-11-30, when pickers first really sat: with the drop for the roof that cost stage 13)
+const PICK_STAY := 8.0    # seconds a picker stays before it lets go by itself
+const PICK_DIVE_Y := 0.3   # how far down the sky a picker starts its drop
+const PICK_DIVE := 0.8     # the extra pace of the drop, in cruising speeds
 const ESCORT_HOLD := 3.2
 
 # a picker's turn: true once it has settled (it then stays put and pecks)
 func _pick_step(e: Dictionary, centre: Vector2, delta: float) -> bool:
 	if not e.has("pick_at"):
 		if not Backdrop.inside_field(centre, DOME_RX + PICK_GAP, DOME_RY + PICK_GAP, e.pos):
+			# past PICK_DIVE_Y of the sky it stops darting about and drops for the roof (2026-11-30: at its
+			# cruising pace 3 to 5 a stage ever landed, and those died before the first peck)
+			if e.pos.y > FIELD_H * PICK_DIVE_Y and float(e.get("form_t", 0.0)) <= 0.0 and float(e.get("freeze_t", 0.0)) <= 0.0:
+				e.pos.y += float(e.speed) * PICK_DIVE * (1.0 - float(e.get("slow", 0.0)) if float(e.get("slow_t", 0.0)) > 0.0 else 1.0) * delta
 			return false
 		var sitting := 0
 		for o in enemies:
@@ -1228,6 +1242,7 @@ func _pick_step(e: Dictionary, centre: Vector2, delta: float) -> bool:
 		if sitting >= PICK_MAX:
 			e.erase("picker")   # no room on the roof: this one crashes like any Scout
 			return false
+		_ways_count("pickers")
 		e["pick_at"] = e.pos
 		e["pick_t"] = PICK_EVERY
 		e["form_t"] = 0.0
@@ -1235,12 +1250,280 @@ func _pick_step(e: Dictionary, centre: Vector2, delta: float) -> bool:
 	var peck: float = absf(sin(e.t * 7.5))
 	e.pos = Vector2(e.pick_at) + Vector2(sin(e.t * 3.1 + float(e.ph)) * 3.0, peck * 5.0)   # it bobs down onto the shield
 	e.pick_t = float(e.pick_t) - delta
+	e["pick_left"] = float(e.get("pick_left", PICK_STAY)) - delta
+	if float(e.pick_left) <= 0.0:   # it has had its fill: it lets go and is gone (so a picker nobody answers costs two crashes, never the whole shield)
+		_burst(Vector2(e.pos), 8.0, Color(0.6, 0.9, 0.5), 5)
+		e.pos = Vector2(FIELD_W * 0.5, FIELD_H + 400.0)
+		e.erase("picker")
+		return false
 	if e.pick_t <= 0.0:
 		e.pick_t = PICK_EVERY
+		_ways_count("pecks")
 		_hurt_base(PICK_DMG, true)
 		var to_c: Vector2 = (centre - Vector2(e.pick_at)).normalized()
 		_burst(Vector2(e.pick_at) + to_c * (PICK_GAP * 0.7), 7.0, Color(0.35, 0.92, 1.0) if shield > 0.0 else Color(1.0, 0.6, 0.3), 4)
 	return true
+
+# FAMILY WAYS, the other four (2026-11-30). One readable habit a family, none before stage WAYS_FROM, none
+# in the Try window, all off with SIM_WAYS=0. Each is shown by motion or light, never by text.
+#   SCRAP salvages: a Mite, Rivet Gun or Dart sometimes leaves a Junk Bolt when it dies (a Hulk always did).
+#     A Junk Bolt near a living machine is PULLED to it along a thin weld line and bolted on: the machine is
+#     mended and plated (up to SALV_TOP times its health). Answer: shoot the bolt on its way.
+#   MAGMA drips: a Spitfire (always) or a Cinder Fly (DRIP_SHARE of them) that dies lets one drop of lava fall straight down
+#     from where it was. It can be shot like any small shot and does nothing to the base. Answer: do not sit
+#     under what you just killed.
+#   CRYSTAL wards: a living Geode joins itself by lines of light to the Slivers, Lancers and Daggers near it;
+#     a warded crystal takes WARD_KEEP of a hit. Answer: break the Geode first (it is never warded itself).
+#   PLASMA strikes: a Nimbus stops, a thin flickering line drops from it to the base line, and after
+#     BOLT_WARN seconds lightning comes straight down that line. It hurts only the hero. Answer: step aside.
+const WAYS_FROM := 11
+const SALV_SHARE := 0.1     # how often a small machine leaves a Junk Bolt
+const SALV_R := 170.0       # how far a machine reaches for one
+const SALV_PULL := 150.0
+const SALV_MEND := 0.35     # of its full health, bolted on
+const SALV_TOP := 1.25      # plated: never more than this many times its full health
+const DRIP_SHARE := 0.15    # of Cinder Flies (every Spitfire drips)
+const DRIP_SPEED := 150.0
+const DRIP_DMG := 15.0
+const WARD_R := 120.0
+const WARD_KEEP := 0.65     # the share of a hit a warded crystal takes
+const BOLT_EVERY := 5.5
+const BOLT_WARN := 0.9
+const BOLT_HALF := 18.0     # half the width of the strike
+const BOLT_DMG := 15.0
+var _ways_n := {}           # counters for the test player: how often each habit happened
+var _way_lines: Array = []  # [from, to, kind] drawn this frame: "weld", "ward"
+
+func _ways() -> bool:
+	return FAMILY_WAYS and not _preview and stage >= WAYS_FROM
+
+func _ways_count(k: String) -> void:
+	_ways_n[k] = int(_ways_n.get(k, 0)) + 1
+
+# The autopilot (and the test player) answers Hive pickers the way a person would: it comes DOWN, under the
+# shield line, where its straight-up fire can reach the roof, and goes back up when the roof is clear.
+var _dip_home := -1.0
+func _ways_dip(delta: float) -> void:
+	var sitting := false
+	if FAMILY_WAYS:
+		for e in enemies:
+			if e.has("pick_at") and float(e.hp) > 0.0:
+				sitting = true
+				break
+	if not sitting and _dip_home < 0.0:
+		return
+	if sitting and _dip_home < 0.0:
+		_dip_home = soldier_pos.y
+	var want: float = (BASE_Y - 44.0) if sitting else _dip_home
+	var step: float = 260.0 * delta
+	if absf(want - soldier_pos.y) <= step + 0.5:
+		if not sitting:
+			_dip_home = -1.0
+		return
+	soldier_pos.y = move_toward(soldier_pos.y, want, step)
+
+# once a frame: the Geodes' wards, the Nimbus clocks, lava drops that reach the shield
+func _ways_tick(delta: float) -> void:
+	if auto_on and not dragging and _outro_t < 0.0:
+		_ways_dip(delta)
+	_way_lines.clear()
+	if not _ways():
+		return
+	var centre := Vector2(FIELD_W / 2, BASE_Y)
+	for e in enemies:
+		if float(e.get("ward_t", 0.0)) > 0.0:
+			e.ward_t = float(e.ward_t) - delta
+		match String(e.type):
+			"geode":
+				if float(e.hp) <= 0.0 or e.pos.y < 30.0 or WAYS_OFF.has("crystal"):
+					continue
+				for o in enemies:
+					var ot := String(o.type)
+					if (ot == "sliver" or ot == "lancer" or ot == "spike") and float(o.hp) > 0.0 and Vector2(o.pos).distance_to(e.pos) < WARD_R:
+						if float(o.get("ward_t", 0.0)) <= 0.0:
+							_ways_count("wards")
+						o["ward_t"] = 0.2
+						_way_lines.append([Vector2(e.pos), Vector2(o.pos), "ward", float(o.r)])
+			"nimbus":
+				if float(e.get("freeze_t", 0.0)) > 0.0 or float(e.hp) <= 0.0 or WAYS_OFF.has("plasma"):
+					continue
+				if float(e.get("bolt_w", 0.0)) > 0.0:
+					e.bolt_w = float(e.bolt_w) - delta
+					if float(e.bolt_w) <= 0.0:
+						_ways_strike(e)
+				elif e.pos.y > 70.0 and e.pos.y < soldier_pos.y - 90.0:
+					e["bolt_t"] = float(e.get("bolt_t", rng.randf_range(1.2, 2.6))) - delta
+					if float(e.bolt_t) <= 0.0:
+						e.bolt_t = BOLT_EVERY * rng.randf_range(0.85, 1.15)
+						e["bolt_w"] = BOLT_WARN
+						Sfx.play("spit", 1.5)
+	var keep: Array = []
+	for eb in enemy_bullets:   # a lava drop goes out on the shield: it is the hero's problem, not the base's
+		if eb.get("drip", false) and Backdrop.inside_field(centre, DOME_RX + 22.0, DOME_RY + 22.0, eb.pos):
+			sparks.append({"pos": Vector2(eb.pos), "vel": Vector2(rng.randf_range(-40, 40), -50.0), "life": 0.3, "col": Color(1.0, 0.55, 0.2)})
+			continue
+		keep.append(eb)
+	if keep.size() != enemy_bullets.size():
+		enemy_bullets = keep
+
+func _ways_strike(e: Dictionary) -> void:
+	_ways_count("strikes")
+	var a := Vector2(e.pos) + Vector2(0.0, float(e.r) * 0.6)
+	var b := Vector2(e.pos.x, BASE_Y - DOME_RY - 8.0)
+	var yel := Color(1.0, 0.92, 0.35)
+	zaps.append({"a": a, "b": b, "life": 0.28, "seed": rng.randf() * 100.0, "col": yel})
+	zaps.append({"a": a, "b": b, "life": 0.2, "seed": rng.randf() * 100.0, "col": Color(1.0, 1.0, 0.85)})
+	_fx_add("impact", b, 34.0, 0.25, rng.randf() * TAU, 1.6, yel)
+	shake = maxf(shake, 0.2)
+	if absf(soldier_pos.x - a.x) < BOLT_HALF and soldier_pos.y > a.y:
+		if inv_t <= 0.0:
+			_ways_count("strike_hits")
+		_hurt_pilot(BOLT_DMG)
+
+# one bug's turn, after its own move: a charging Nimbus holds still, a Junk Bolt is pulled to a machine
+func _ways_move(e: Dictionary, prev: Vector2, delta: float) -> void:
+	if not _ways():
+		return
+	if float(e.get("bolt_w", 0.0)) > 0.0:
+		e.pos = prev
+		return
+	if String(e.type) != "bolt" or e.state == "hatch" or e.t < 0.35 or float(e.hp) <= 0.0 or WAYS_OFF.has("scrap"):
+		return
+	var best = null
+	var bs := 1e9
+	for o in enemies:
+		if not StageData.SCRAP.has(String(o.type)) or String(o.type) == "bolt" or _is_boss(o) or float(o.hp) <= 0.0 or o.pos.y < 20.0:
+			continue
+		if float(o.hp) >= float(o.hp_max) * SALV_TOP - 0.01:
+			continue
+		var d: float = Vector2(o.pos).distance_to(e.pos)
+		var s: float = d + 120.0 * float(o.hp) / maxf(float(o.hp_max), 0.01)   # the most broken one first, then the nearest
+		if d < SALV_R and s < bs:
+			bs = s
+			best = o
+	if best == null:
+		return
+	var to: Vector2 = Vector2(best.pos) - Vector2(e.pos)
+	if to.length() < float(best.r) + 6.0:
+		_ways_count("salvages")
+		best.hp = minf(float(best.hp) + SALV_MEND * float(best.hp_max), float(best.hp_max) * SALV_TOP)
+		best["hit_t"] = HIT_FLINCH_T   # it jolts as the plate goes on
+		_fx_add("spark", Vector2(best.pos), 34.0, 0.3, rng.randf() * TAU, 1.6, Color(1.0, 0.85, 0.35))
+		for k in 6:
+			sparks.append({"pos": Vector2(best.pos), "vel": Vector2.RIGHT.rotated(rng.randf() * TAU) * rng.randf_range(40, 110), "life": 0.35, "col": Color(1.0, 0.8, 0.3)})
+		e.pos = Vector2(FIELD_W * 0.5, FIELD_H + 400.0)   # used up: it leaves the field without a kill
+		return
+	e.pos = Vector2(e.pos) + to.normalized() * SALV_PULL * delta
+	_way_lines.append([Vector2(e.pos), Vector2(best.pos), "weld", 0.0])
+
+# a bug has died
+func _ways_kill(e: Dictionary) -> void:
+	if not _ways():
+		return
+	var id := String(e.type)
+	if (id == "mite" or id == "rivet" or id == "dart") and rng.randf() < SALV_SHARE and not WAYS_OFF.has("scrap"):
+		_ways_count("wrecks")
+		var pod := _make_enemy("bolt", e.pos)
+		pod.vel = Vector2(rng.randf_range(-50.0, 50.0), rng.randf_range(-60.0, -30.0))
+		spawned.append(pod)
+	elif ((id == "cinder" and rng.randf() < DRIP_SHARE) or id == "spitfire") and not WAYS_OFF.has("magma"):
+		if e.pos.y < BASE_Y - DOME_RY - 60.0:
+			_ways_count("drips")
+			enemy_bullets.append({"pos": Vector2(e.pos), "vel": Vector2(0.0, DRIP_SPEED), "kind": "lava", "ph": rng.randf() * TAU, "drip": true, "dmg": DRIP_DMG})
+
+# a warded crystal takes part of a hit; the rest glances off its facets
+func _ways_dmg(e: Dictionary, dmg: float) -> float:
+	if float(e.get("ward_t", 0.0)) <= 0.0 or not FAMILY_WAYS:
+		return dmg
+	_ways_count("ward_hits")
+	if float(e.get("ward_fx", 0.0)) < time_alive:
+		e["ward_fx"] = time_alive + 0.15
+		_fx_add("impact", Vector2(e.pos) + Vector2(0.0, float(e.r) * 0.7), 18.0, 0.16, rng.randf() * TAU, 1.5, Color(1.0, 0.6, 0.95))
+	return dmg * WARD_KEEP
+
+# for the autopilot and the test players: how far he (at p, t seconds from now) is from a strike about to land
+func _ways_threat(p: Vector2, _t: float) -> float:
+	var worst := 9999.0
+	if not FAMILY_WAYS:
+		return worst
+	for e in enemies:
+		if float(e.get("bolt_w", 0.0)) > 0.0 and e.pos.y < p.y:
+			worst = minf(worst, absf(p.x - float(e.pos.x)) - BOLT_HALF + 12.0)
+	return worst
+
+# captures (tools/dev/capture.gd CAP_CALL="_dbg_ways|scrap"): one family's habit staged in the middle of the sky
+func _dbg_ways(which: String) -> void:
+	wave_spawn_t = 99.0
+	enemies.clear()
+	var tough := func(id: String, at: Vector2, hurt: float = 1.0) -> Dictionary:
+		var e := _make_enemy(id, at)
+		e.erase("variant")
+		e.hp_max = 9999.0
+		e.hp = 9999.0 * hurt
+		enemies.append(e)
+		return e
+	match which:
+		"hive":
+			for i in 3:
+				var p: Dictionary = tough.call("scout", Vector2(130.0 + 110.0 * i, BASE_Y - DOME_RY - 60.0))
+				p["picker"] = true
+		"scrap":
+			tough.call("mite", Vector2(150, 440), 0.3)
+			tough.call("rivet", Vector2(340, 430), 0.3)
+			for i in 4:
+				var jb := _make_enemy("bolt", Vector2(60.0 + 120.0 * i, 530.0 + 20.0 * (i % 2)))
+				jb.t = 0.4
+				enemies.append(jb)
+		"magma":
+			for i in 4:
+				var c := _make_enemy("spitfire", Vector2(110.0 + 85.0 * i, 190.0 + 55.0 * (i % 2)))
+				c.hp = 0.0
+				enemies.append(c)
+		"crystal":
+			tough.call("geode", Vector2(240, 450))
+			tough.call("sliver", Vector2(140, 420))
+			tough.call("sliver", Vector2(335, 425))
+			tough.call("lancer", Vector2(175, 525))
+			tough.call("spike", Vector2(315, 520))
+			tough.call("sliver", Vector2(440, 215))   # too far: not warded
+		"plasma":
+			for i in 2:
+				var n: Dictionary = tough.call("nimbus", Vector2(soldier_pos.x + (-120.0 if i == 0 else 6.0), 230.0 + 50.0 * i))
+				n["bolt_t"] = 0.15 + 0.5 * i
+		"sentinel":
+			for i in 5:
+				wave_queue.push_front("probe")
+			wave_queue.append("gunner")
+			_spawn_formation()
+	_intro = {}   # no new-enemy card over the picture
+
+func _draw_ways() -> void:   # on the light layer
+	for l in _way_lines:
+		var a: Vector2 = l[0]
+		var b: Vector2 = l[1]
+		if String(l[2]) == "ward":
+			var pul: float = 0.55 + 0.25 * sin(time_alive * 6.0 + a.x * 0.05)
+			_fx.draw_line(a, b, Color(0.85, 0.5, 1.0, pul), 3.0, true)
+			_fx.draw_line(a, b, Color(1.0, 0.85, 1.0, pul), 1.2, true)
+			var r: float = float(l[3]) * 1.35
+			_fx.draw_polyline(PackedVector2Array([b + Vector2(0, -r), b + Vector2(r * 0.8, 0), b + Vector2(0, r), b + Vector2(-r * 0.8, 0), b + Vector2(0, -r)]), Color(1.0, 0.65, 0.95, 0.75 * pul), 1.5, true)
+		else:
+			var n: Vector2 = (b - a).orthogonal().normalized() * sin(time_alive * 30.0) * 2.0
+			_fx.draw_polyline(PackedVector2Array([a, a.lerp(b, 0.5) + n, b]), Color(1.0, 0.8, 0.3, 0.8), 1.5, true)
+	for e in enemies:   # a Nimbus about to strike: the line the lightning will take
+		var w: float = float(e.get("bolt_w", 0.0))
+		if w <= 0.0:
+			continue
+		var k: float = 1.0 - w / BOLT_WARN
+		var x: float = e.pos.x
+		var y0: float = e.pos.y + float(e.r) * 0.6
+		var y1: float = BASE_Y - DOME_RY - 8.0
+		var flick: float = 0.5 + 0.5 * sin(time_alive * (26.0 + 30.0 * k))
+		var y := y0
+		while y < y1:   # a dashed line that fills in as the strike nears
+			_fx.draw_line(Vector2(x, y), Vector2(x, minf(y + 6.0 + 10.0 * k, y1)), Color(1.0, 0.92, 0.35, (0.3 + 0.6 * k) * (0.6 + 0.4 * flick)), 1.5 + 1.5 * k, true)
+			y += 18.0
+		_fx.draw_arc(Vector2(e.pos), float(e.r) * (1.5 - 0.3 * k), 0.0, TAU, 24, Color(1.0, 0.95, 0.5, 0.35 + 0.5 * k * flick), 1.5, true)
 
 func _spawn_formation(half: float = 0.0) -> void:   # half: -1 = the left half of the sky, 1 = the right, 0 = anywhere
 	var id: String = wave_queue[0]
@@ -1256,8 +1539,9 @@ func _spawn_formation(half: float = 0.0) -> void:   # half: -1 = the left half o
 			i += 1
 	var shape: String = FORM_SHAPES[rng.randi() % FORM_SHAPES.size()]
 	var ward := ""   # SENTINELS (FAMILY WAYS): Probes fly as a wedge with a Gunner tucked behind its point
-	if FAMILY_WAYS and id == "probe" and n >= 3 and wave_queue.has("gunner"):
+	if FAMILY_WAYS and not WAYS_OFF.has("sentinel") and id == "probe" and n >= 3 and wave_queue.has("gunner"):
 		ward = "gunner"
+		_ways_count("escorts")
 		wave_queue.remove_at(wave_queue.find("gunner"))
 		shape = "vee"
 	elif shape == _form_last:   # never the same shape twice running
@@ -1528,23 +1812,59 @@ var _ai_gem := false
 var _ai_hunt := false          # the autopilot is flying under a bug (unhurried)
 const AI_HUNT_SPEED := 170.0
 
+# how near the nearest threat comes in the next 0.7 s while he slides toward target_x.
+# (Performance pass 2026-11-30: one decision asks this up to 23 times, and each time it walked every bug
+# and every shot fifteen times through dictionaries and helper calls: a stall of several frames, four
+# times a second, whenever AUTO was under fire. The answer is the same number as before; the shots and
+# bugs are now listed once a decision (_ai_fresh), and one that cannot come nearer than the nearest threat
+# found so far is passed over.)
+var _ai_fresh := false
+var _ai_p := PackedVector2Array()
+var _ai_v := PackedVector2Array()
+var _ai_o := PackedFloat32Array()   # what is taken off the distance (the size of the thing)
+var _ai_far := PackedFloat32Array() # the most it and he can close on each other in 0.7 s
+var _ai_marks: Array = []
+
 func _ai_threat(p0: Vector2, target_x: float) -> float:
+	if not _ai_fresh:
+		_ai_fresh = true
+		_ai_p.clear()
+		_ai_v.clear()
+		_ai_o.clear()
+		_ai_far.clear()
+		for eb in enemy_bullets:
+			_ai_p.append(eb.pos)
+			_ai_v.append(eb.vel)
+			_ai_o.append(0.0)
+			_ai_far.append((Vector2(eb.vel).length() + AI_SPEED) * 0.7 + 1.0)
+		for e in enemies:
+			var off := 8.0 if (e.type == "diver" and e.state != "fly") else (6.0 if not _is_boss(e) else -1.0)
+			if off < 0.0:
+				continue
+			_ai_p.append(e.pos)
+			_ai_v.append(e.vel)
+			_ai_o.append(off)
+			_ai_far.append((Vector2(e.vel).length() + AI_SPEED) * 0.7 + 1.0)
+		_ai_marks = _boss_marks()   # a boss's target mark that has stopped following him: the shot is coming there
 	var worst := 9999.0
+	var xs := PackedFloat32Array()
 	for k in 15:
-		var t := 0.05 * k
-		var p := Vector2(move_toward(p0.x, target_x, AI_SPEED * t), p0.y)
+		var p := Vector2(move_toward(p0.x, target_x, AI_SPEED * (0.05 * k)), p0.y)
+		xs.append(p.x)
 		for s in _strikes:   # a planet hazard about to land: inside its circle is not safe
 			if float(s.t) < 1.3:
 				worst = minf(worst, p.distance_to(s.pos) - STRIKE_R + 24.0)
-		for eb in enemy_bullets:
-			worst = minf(worst, (eb.pos + eb.vel * t).distance_to(p))
-		for m in _boss_marks():   # a boss's target mark that has stopped following him: the shot is coming there
+		worst = minf(worst, _ways_threat(p, 0.05 * k))   # FAMILY WAYS: a Nimbus about to strike
+		for m in _ai_marks:
 			worst = minf(worst, p.distance_to(m) - BOSS_MARK_R)
-		for e in enemies:
-			if e.type == "diver" and e.state != "fly":
-				worst = minf(worst, (e.pos + e.vel * t).distance_to(p) - 8.0)
-			elif not _is_boss(e):
-				worst = minf(worst, (e.pos + e.vel * t).distance_to(p) - 6.0)
+	for i in _ai_p.size():
+		var q: Vector2 = _ai_p[i]
+		var off: float = _ai_o[i]
+		if q.distance_to(p0) - off - _ai_far[i] > worst:
+			continue   # too far to matter in 0.7 s
+		var v: Vector2 = _ai_v[i]
+		for k in 15:
+			worst = minf(worst, (q + v * (0.05 * k)).distance_to(Vector2(xs[k], p0.y)) - off)
 	return worst
 
 func _auto_pilot(delta: float) -> void:
@@ -1553,6 +1873,7 @@ func _auto_pilot(delta: float) -> void:
 		_ai_t = 0.25
 		if rng.randf() > 0.3:   # (a missed beat keeps doing what it was doing)
 			var p := soldier_pos
+			_ai_fresh = false   # (the threat list is built again for this decision)
 			var here := _ai_threat(p, p.x)
 			_ai_x = -1.0
 			_ai_gem = false
@@ -1595,13 +1916,13 @@ func _auto_pilot(delta: float) -> void:
 
 func _toggle_auto() -> void:
 	if not _auto_open():
-		_float_text(Vector2(FIELD_W - 130, _auto_rect().position.y - 14.0), "AUTO unlocks after stage %d" % AUTO_FROM, Color(0.75, 0.82, 0.92))
+		_float_text(Vector2(130.0 if _lefty else FIELD_W - 130, _auto_rect().position.y - 14.0), "AUTO unlocks after stage %d" % AUTO_FROM, Color(0.75, 0.82, 0.92))
 		return
 	auto_on = not auto_on
 	_ai_x = -1.0
 	Sfx.play("tap")
 	_write_save({"auto_play": auto_on})
-	_float_text(Vector2(FIELD_W - 90, _auto_rect().position.y - 14.0), "AUTO ON" if auto_on else "MANUAL", Color(0.31, 0.88, 1.0) if auto_on else Color(1.0, 0.85, 0.4))
+	_float_text(Vector2(90.0 if _lefty else FIELD_W - 90, _auto_rect().position.y - 14.0), "AUTO ON" if auto_on else "MANUAL", Color(0.31, 0.88, 1.0) if auto_on else Color(1.0, 0.85, 0.4))
 	queue_redraw()
 
 # bottom right, above the base (Rudy): a thumb reaches it without covering the fight
@@ -1806,6 +2127,8 @@ func _pick_aim_target(from: Vector2) -> Dictionary:
 		if e.pos.y < 100.0:
 			continue
 		var d: float = from.distance_to(e.pos)
+		if d >= best_any_d and d >= best_d:
+			continue   # (performance pass: not nearer than what is already picked, so nothing below would change)
 		var info := {"pos": e.pos, "vel": e.vel, "id": e.id, "doomed": e.hp - float(incoming.get(e.id, 0.0)) <= 0.0}
 		if d < best_any_d:
 			best_any_d = d
@@ -1858,6 +2181,8 @@ func _update_bullets(delta: float) -> void:
 				continue
 				continue
 		for e in (_NO_BUGS if b.get("ghost", false) else enemies):   # (a "ghost" shot touches nothing itself: the rising moon disc, the sun)
+			if b.pos.distance_to(e.pos) >= float(b.r) + float(e.r) * 0.5:
+				continue   # (performance pass: nowhere near it, the commonest answer by far, asked first)
 			if b.has("hits") and Array(b.hits).has(e.id):
 				continue   # a piercing bolt hits each bug once
 			if not _can_hurt(e):
@@ -1889,6 +2214,7 @@ func _update_bullets(delta: float) -> void:
 							e["ramp_at"] = time_alive
 						"drain":   # void: every hit gives him a little health back
 							pilot_hp = minf(pilot_hp + pilot_hp_max * 0.0006 * float(sw.get("drain_x", 1.0)), pilot_hp_max)
+							e["drain_at"] = time_alive   # (shown: _draw_elem_signs)
 							if float(sw.get("drain_slow", 0.0)) > 0.0:
 								e.slow_t = maxf(float(e.get("slow_t", 0.0)), 1.0)
 								e.slow = maxf(float(e.get("slow", 0.0)), float(sw.drain_slow))
@@ -1907,6 +2233,7 @@ func _update_bullets(delta: float) -> void:
 							_float_text(soldier_pos + Vector2(0, -44), "+%d" % maxi(1, roundi(_mend_acc)), BOND_GOLD)
 							_mend_acc = 0.0
 					pilot_hp = minf(pilot_hp + pilot_hp_max * float(b.heal), pilot_hp_max)
+					e["drain_at"] = time_alive
 				if b.has("chip"):
 					_chip_hit(b, e)
 				if float(b.get("marks", 0.0)) > 0.0:   # the nightmare twins' Mark
@@ -1941,7 +2268,7 @@ func _update_bullets(delta: float) -> void:
 						e.freeze_t = 0.9
 				if _burn_level > 0 and e.type != "spore":
 					e.burn_t = 1.5 + 0.75 * _burn_level
-					e.burn_dps = 0.05 * float(e.hp_max)
+					e.burn_dps = (0.01 if _is_boss(e) else 0.05) * float(e.hp_max)   # (a boss burns a fifth as fast, like every other fire: at 5% a second a boss was down in 15 s whatever he shot her with, REVIEW-elements.md)
 				if float(e.get("mark_t", 0.0)) > 0.0 and not b.get("lucky", false):   # a Dread Beacon's mark: every bolt crits (dev196)
 					dmg *= _crit_dmg
 					b.lucky = true
@@ -2121,7 +2448,7 @@ func _update_bullets(delta: float) -> void:
 		if _eb_hit(b):
 			if inv_t <= 0.0:
 				stat_hit_bullet += 1
-			_hurt_pilot(GOO_DMG)
+			_hurt_pilot(float(b.get("dmg", GOO_DMG)))
 			continue
 		if b.pos.y < FIELD_H + 20.0:
 			live_eb.append(b)
@@ -2335,6 +2662,7 @@ func _update_enemies(delta: float) -> void:
 				e.pos += e.vel * delta + Vector2(sin(e.t * 2.3 + e.ph) * 14.0 * delta, 0.0)
 			"boss":
 				_boss_move(e, def, delta, live)   # the whole boss move lives in the BOSS ENTRANCE AND DEFEAT block now
+		_ways_move(e, prev, delta)   # FAMILY WAYS: a charging Nimbus holds still, a Junk Bolt is pulled to a machine
 		# frozen solid: it does not move (or shoot) until the ice breaks
 		if float(e.get("freeze_t", 0.0)) > 0.0:
 			e.freeze_t = float(e.freeze_t) - delta
@@ -2357,7 +2685,7 @@ func _update_enemies(delta: float) -> void:
 		if float(e.get("burn_t", 0.0)) > 0.0:
 			e.burn_t = float(e.burn_t) - delta
 			if _can_hurt(e):
-				var bd: float = float(e.get("burn_dps", 0.0)) * delta
+				var bd: float = float(e.get("burn_dps", 0.0)) * delta * _elem_mult   # (fire obeys the planet s weakness like every other hit; its numbers were already coloured as if it did)
 				e.hp -= bd
 				stat_pilot_dmg += bd
 				_count_dmg(String(e.burn_by) if float(e.get("burn_by_t", 0.0)) > time_alive else "hero", bd, e)   # a fire an evolution lit (the wake, the fire ring) goes under its name
@@ -2372,7 +2700,7 @@ func _update_enemies(delta: float) -> void:
 					for o in enemies:
 						if o != e and o.type != "spore" and float(o.get("burn_t", 0.0)) <= 0.0 and o.pos.distance_to(e.pos) < (float(e.r) + float(o.r)) * 0.75:
 							o.burn_t = 1.5 + 0.75 * _burn_level
-							o.burn_dps = 0.05 * float(o.hp_max)
+							o.burn_dps = (0.01 if _is_boss(o) else 0.05) * float(o.hp_max)
 		if not _is_boss(e):
 			e.pos.x = clampf(e.pos.x, 16.0, FIELD_W - 16.0)   # never drifts off the sides (a wave must stay killable)
 			if e.pos.y < -120.0:
@@ -2382,7 +2710,8 @@ func _update_enemies(delta: float) -> void:
 		# faster than its cruising speed (a dart, a dive): it stretches into the motion (dev153)
 		e.stretch_s = lerpf(float(e.get("stretch_s", 0.0)), clampf(e.vel.length() / maxf(float(e.speed), 1.0) - 1.0, 0.0, 1.2) * 0.16, minf(1.0, delta * 12.0))
 		# tilt and wing fold ease toward their targets so dives and hatches never snap
-		e.tilt_s = lerp_angle(float(e.get("tilt_s", _enemy_tilt(e))), _enemy_tilt(e), minf(1.0, delta * 10.0))
+		var want_tilt: float = _enemy_tilt(e)   # (worked out once: it was asked twice a bug a frame)
+		e.tilt_s = lerp_angle(float(e.get("tilt_s", want_tilt)), want_tilt, minf(1.0, delta * 10.0))
 		var want_fold: float = 1.0 if _lunging(e) or (e.state == "hatch" and e.t < 0.45) else 0.0
 		e.fold = move_toward(float(e.get("fold", want_fold)), want_fold, delta * 5.0)
 		if _is_boss(e):
@@ -2402,6 +2731,7 @@ func _update_enemies(delta: float) -> void:
 				if e.get("arrived", false):   # her bar slides in once she can be hurt (dev164)
 					_boss_bar_in = minf(_boss_bar_in + delta * 3.0, 1.0)
 		if e.has("picker") and not e.has("runner") and e.hp > 0.0 and _pick_step(e, centre, delta):
+			live.append(e)   # (2026-11-30: without this line a settled picker simply vanished: the habit never happened)
 			continue   # it sits on the shield: it never flies into it
 		if e.type == "crate":
 			if e.hp <= 0.0:
@@ -2507,7 +2837,7 @@ func _kill(e: Dictionary) -> void:
 				nxt = o
 		if not nxt.is_empty():
 			nxt.burn_t = 2.5
-			nxt.burn_dps = 0.05 * float(nxt.hp_max)
+			nxt.burn_dps = (0.01 if _is_boss(nxt) else 0.05) * float(nxt.hp_max)
 			zaps.append({"a": e.pos, "b": nxt.pos, "life": 0.2, "seed": rng.randf() * 100.0})
 		# and it leaves a burning patch that sets bugs passing through it alight
 		if _fire_patches.size() < 8:
@@ -2588,6 +2918,7 @@ func _kill(e: Dictionary) -> void:
 	elif int(def.xp_tier) >= 1:
 		hitstop = maxf(hitstop, 0.05)
 	pass   # (a shout text stood here: trimmed, Rudy 2026-11-18: less clutter)
+	_ways_kill(e)   # FAMILY WAYS: a wreck to salvage, a drop of lava
 	# a Drifter bursts into spore pods that drift down at the base
 	for k in int(def.get("spores", 0)):
 		var pod := _make_enemy(String(def.get("spawns_on_death", "spore")), e.pos)   # a Hulk bursts into Junk Bolts
@@ -2917,10 +3248,12 @@ func _end_run(won: bool) -> void:
 		_write_save({"bossrush": d.bossrush, "coins": int(d.coins), "crystals": int(d.get("crystals", 0)), "materials": d.get("materials", {})})
 	# the daily challenge: the first win of the day pays its reward
 	_daily_reward = {}
-	if daily and won and Promotion.daily_won(d):
-		_daily_reward = Promotion.daily_reward(d)
-		Progress.grant(d, _daily_reward)
-		_write_save({"daily_day": int(d.daily_day), "crystals": int(d.get("crystals", 0)), "materials": d.get("materials", {})})
+	_daily_res = {}
+	if daily:   # Today s Mission: three steps, each paid once a day, and the streak (Promotion.daily_finish)
+		_daily_res = Promotion.daily_finish(d, won, hull / maxf(hull_max * clampf(Promotion.fx(_mods, "hull_start"), 0.05, 1.0), 1.0), _hp_lost)
+		_daily_reward = _daily_res.reward
+		if int(_daily_res.steps) > 0:
+			_write_save({"daily": d.daily, "daily_day": int(d.daily_day), "crystals": int(d.get("crystals", 0)), "materials": d.get("materials", {})})
 	# a stage bounty: a win under the restriction pays its reward, once (Bounties.finish)
 	_bounty = {}
 	if bounty != "" and not won:   # a LOST bounty gives its power tokens back (Rudy 2026-11-18): trying a hard one costs nothing
@@ -3091,7 +3424,9 @@ func _build_ui() -> void:
 # The 3 star objectives of every stage. state: "todo" (not decided yet), "ok" (on track),
 # "done", "fail". Shown at the start, in the pause menu and on the Stage Cleared screen.
 func _objectives(won: bool = false) -> Array:
-	var hull_ok := hull >= hull_max * 0.5
+	var hull_ok := hull >= hull_max * 0.5 * (clampf(Promotion.fx(_mods, "hull_start"), 0.05, 1.0) if daily else 1.0)   # (Today s Mission: half of the hull he STARTED with)
+	if daily:   # the mission s three steps stand in for the stars
+		return [{"text": String(Promotion.DAILY_STEPS[0]), "state": "done" if won else "todo"}, {"text": String(Promotion.DAILY_STEPS[1]), "state": ("done" if won else "ok") if hull_ok else "fail"}, {"text": String(Promotion.DAILY_STEPS[2]), "state": ("done" if won else "ok") if hull_ok and _hp_lost <= 0.0 else "fail"}]
 	return [
 		{"text": "Clear the stage", "state": "done" if won else "todo"},
 		{"text": "Keep the base hull above half", "state": ("done" if won else "ok") if hull_ok else "fail"},
@@ -3113,7 +3448,7 @@ func _dmg_rows(compact: bool = false) -> Control:
 		total += float(_dmg_by[k])
 	var keys: Array = _dmg_by.keys()
 	keys.sort_custom(func(a, b): return float(_dmg_by[a]) > float(_dmg_by[b]))
-	box.add_child(UIKit.label("DAMAGE  ·  %s total" % UIKit.num(int(total)), 10 if compact else 11, UIKit.MUTED))
+	box.add_child(UIKit.label("DAMAGE  ·  %s total" % _short(int(total)), 10 if compact else 11, UIKit.MUTED))
 	if total <= 0.0:
 		box.add_child(UIKit.label("nothing hit yet", 10, UIKit.MUTED))
 		return box
@@ -3138,8 +3473,8 @@ func _dmg_rows(compact: bool = false) -> Control:
 		bar.add_theme_stylebox_override("background", UIKit.box(Color(1, 1, 1, 0.08), Color(0, 0, 0, 0), 4, 0))
 		bar.add_theme_stylebox_override("fill", UIKit.box(Color(col, 0.85), Color(0, 0, 0, 0), 4, 0))
 		row.add_child(bar)
-		var sl := UIKit.label("%d%%  ·  %s  ·  %s/s" % [roundi(100.0 * d / total), UIKit.num(int(d)), UIKit.num(int(d / elapsed))], 10, UIKit.MUTED, HORIZONTAL_ALIGNMENT_RIGHT)
-		sl.custom_minimum_size = Vector2(118, 0)
+		var sl := UIKit.label(("%d%%  ·  %s" % [roundi(100.0 * d / total), _short(int(d))]) if compact else ("%d%%  ·  %s  ·  %s/s" % [roundi(100.0 * d / total), _short(int(d)), _short(int(d / elapsed))]), 10, UIKit.MUTED, HORIZONTAL_ALIGNMENT_RIGHT)   # the end card: share and total only, every bar the same length
+		sl.custom_minimum_size = Vector2(96 if compact else 150, 0)
 		row.add_child(sl)
 		box.add_child(row)
 	return box
@@ -3162,6 +3497,31 @@ func _loot_tile(tex: Texture2D, text: String, col: Color) -> Control:
 	p.add_child(vb)
 	return p
 
+# a little air between a floating panel's edge and what is in it (the titles sat against the top edge)
+func _padded(inner: Control, top: int = 8, side: int = 6, bottom: int = 6) -> MarginContainer:
+	var m := MarginContainer.new()
+	m.add_theme_constant_override("margin_top", top)
+	m.add_theme_constant_override("margin_bottom", bottom)
+	m.add_theme_constant_override("margin_left", side)
+	m.add_theme_constant_override("margin_right", side)
+	m.add_child(inner)
+	return m
+
+# a dark wash over the whole screen that fades away by itself: a closed pick or a new stage comes
+# back smoothly instead of snapping (it takes no taps)
+func _undim(from: float = 0.64, secs: float = 0.16) -> void:
+	if _preview or _replaying:
+		return
+	var c := ColorRect.new()
+	c.color = Color(0.0, 0.01, 0.04, from)
+	c.position = Vector2(0, -_safe_top)
+	c.size = get_viewport_rect().size
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(c)
+	var tw := c.create_tween()
+	tw.tween_property(c, "modulate:a", 0.0, secs)
+	tw.tween_callback(c.queue_free)
+
 # a five-pointed star outline
 func _star_pts(c: Vector2, r: float) -> PackedVector2Array:
 	var pts := PackedVector2Array()
@@ -3173,14 +3533,16 @@ func _star_pts(c: Vector2, r: float) -> PackedVector2Array:
 # At the start of a stage: a glass card with its three star objectives, for 4 s.
 func _draw_objectives_banner() -> void:
 	var t := time_alive
-	if t > 4.6 or stage_cleared or game_over:
+	if t > 4.6 or stage_cleared or game_over or horde or boss_rush:   # (an endless mode has no stars to earn)
+		return
+	if _move_tip > 0.0:   # the very first fight: only the DRAG TO FLY tip (three boxes stood on screen in its first four seconds); the stars are on the pause menu and the win screen
 		return
 	var a: float = smoothstep(0.2, 0.6, t) * (1.0 - smoothstep(4.0, 4.6, t))
 	if a <= 0.01:
 		return
 	var r := Rect2(FIELD_W * 0.5 - 160, FIELD_H * 0.3, 320, 104)
 	Glass.panel(_hc, Glass.box(r, 14.0), a, Color(0, 0, 0, 0), Color(0.03, 0.05, 0.12, 0.8))
-	_hc.draw_string(title_font, r.position + Vector2(0, 24), "STAGE %d  ·  EARN 3 STARS" % stage, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 12, Color(Glass.GOLD, a))
+	_hc.draw_string(title_font, r.position + Vector2(0, 24), ("TODAY'S MISSION  ·  3 STEPS" if daily else "STAGE %d  ·  EARN 3 STARS" % stage), HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 12, Color(Glass.GOLD, a))
 	var objs := _objectives()
 	for i in objs.size():
 		var y: float = r.position.y + 46.0 + i * 20.0
@@ -3206,7 +3568,7 @@ func _fill_pause() -> void:
 	box.position = Vector2(FIELD_W * 0.5 - w * 0.5, HUD_H + 26)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 10)
-	box.add_child(v)
+	box.add_child(_padded(v))
 	var title := UIKit.label("PAUSED", 24, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
 	title.add_theme_font_override("font", title_font)
 	v.add_child(title)
@@ -3215,9 +3577,15 @@ func _fill_pause() -> void:
 		v.add_child(UIKit.label("TODAY'S TWIST  ·  coins +%d%%" % roundi((Promotion.TWIST_COINS - 1.0) * 100.0), 11, UIKit.GOLD, HORIZONTAL_ALIGNMENT_CENTER))
 	for m in _mods:   # the trial twists, one per line with Luna's icon (dev189)
 		v.add_child(Promotion.mods_row([m], 11, 20.0, true, true))
-	v.add_child(UIKit.label("%s  ·  Wave %d of %d  ·  %02d:%02d" % [("Stage %d of %d" % [Runs.stage_i(_run) + 1, int(_run.get("stages", 1))]) if run_mode else String(StageData.area(stage).name), mini(wave_index + 1, waves.size()), waves.size(), int(time_alive) / 60, int(time_alive) % 60], 12, UIKit.MUTED, HORIZONTAL_ALIGNMENT_CENTER))
+	var crow := HBoxContainer.new()   # where the fight stands, as two chips: the wave and the clock
+	crow.alignment = BoxContainer.ALIGNMENT_CENTER
+	crow.add_theme_constant_override("separation", 8)
+	if run_mode:
+		crow.add_child(UIKit.chip("Stage %d / %d" % [Runs.stage_i(_run) + 1, int(_run.get("stages", 1))], UIKit.GOLD))
+	crow.add_child(UIKit.chip("Wave %d / %d" % [mini(wave_index + 1, waves.size()), waves.size()]))
+	crow.add_child(UIKit.chip("%02d:%02d" % [int(time_alive) / 60, int(time_alive) % 60], UIKit.SOFT))
+	v.add_child(crow)
 	# objectives
-	v.add_child(UIKit.header("STARS"))
 	for o in _objectives():
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 8)
@@ -3229,7 +3597,8 @@ func _fill_pause() -> void:
 		var tl := UIKit.label(String(o.text), 13, Color.WHITE)
 		tl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(tl)
-		row.add_child(mark)
+		if st == "fail":   # the star itself says how it stands; only a missed one is spelled out
+			row.add_child(mark)
 		v.add_child(row)
 	# (YOUR CARDS left the pause menu in dev167: the HUD has the cards button)
 	# sound and music (placeholders, saved for when sound arrives)
@@ -3254,11 +3623,14 @@ func _fill_pause() -> void:
 	resume.pressed.connect(_toggle_pause)
 	v.add_child(resume)
 	var quit_b := UIKit.ghost_button("Home", 14)
-	quit_b.custom_minimum_size = Vector2(0, 42)
+	quit_b.custom_minimum_size = Vector2(0, 44)
 	quit_b.pressed.connect(_confirm_leave)   # asks first (Rudy, dev209)
 	v.add_child(quit_b)
 	_pause_panel.add_child(box)
 	box.size = Vector2(340.0, box.get_combined_minimum_size().y)
+	box.position.y = maxf(HUD_H + 14.0, (FIELD_H - box.size.y) * 0.46)   # centred, a little above the middle, on any phone
+	dim.modulate.a = 0.0
+	dim.create_tween().tween_property(dim, "modulate:a", 1.0, 0.16)
 	UIKit.pop_in(box)   # the menu pops into place (dev157)
 
 # "Are you sure?" before leaving a stage from the pause menu: leaving restarts the stage
@@ -3279,7 +3651,7 @@ func _confirm_leave() -> void:
 	v.add_child(msg)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
-	var stay := UIKit.teal_button("Stay", 15)
+	var stay := UIKit.gold_button("Stay", 15)   # the one gold button: staying is the safe answer
 	stay.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	stay.custom_minimum_size = Vector2(0, 44)
 	stay.pressed.connect(func(): UIKit.close_sheet(layer))
@@ -3325,8 +3697,14 @@ func _open_cards() -> void:
 	for c in _card_panel.get_children():
 		c.queue_free()
 	var dim := ColorRect.new()
-	dim.color = Color(0, 0, 0, 0.55)
-	dim.size = Vector2(FIELD_W, FIELD_H)
+	dim.color = Color(0.0, 0.01, 0.04, 0.64)
+	dim.position = Vector2(0, -_safe_top)   # up behind the camera cut-out too
+	dim.size = get_viewport_rect().size
+	dim.modulate.a = 0.0
+	if _card_panel.visible:   # a refresh of an open pick: no second fade
+		dim.modulate.a = 1.0
+	else:
+		dim.create_tween().tween_property(dim, "modulate:a", 1.0, 0.18)   # the fight dims, it does not blink dark
 	dim.mouse_filter = Control.MOUSE_FILTER_STOP
 	_card_panel.add_child(dim)
 	var evo_pick: bool = _evo_due > 0 and _evo_any()
@@ -3369,12 +3747,12 @@ func _open_cards() -> void:
 	var txt: String = ("Refresh (%d left)" % refreshes) if refreshes > 0 else ("Refresh  ·  %d crystals" % coin_cost)
 	var refresh := UIKit.ghost_button(txt, 13)
 	var ad_too: bool = refreshes <= 0 and Ads.ready() and bounty != "no_refresh"
-	refresh.position = Vector2(FIELD_W * 0.5 - (184 if ad_too else 90), FIELD_H * 0.5 + 62)
+	refresh.position = Vector2(FIELD_W * 0.5 - (184 if ad_too else 90), FIELD_H * 0.5 + 60)
 	if ad_too:
 		var ads_n: int = mini(_ad_refreshes + 1, 2)
 		var adb := UIKit.ghost_button("Refresh  ·  watch %s" % ("an ad" if ads_n == 1 else "2 ads"), 13)
-		adb.position = Vector2(FIELD_W * 0.5 + 4, FIELD_H * 0.5 + 62)
-		adb.size = Vector2(180, 34)
+		adb.position = Vector2(FIELD_W * 0.5 + 4, FIELD_H * 0.5 + 60)
+		adb.size = Vector2(180, 44)
 		adb.pressed.connect(func():
 			Ads.show(self, ads_n, func():
 				_ad_refreshes += 1
@@ -3399,10 +3777,10 @@ func _open_cards() -> void:
 				Ads.show(self, 1, func(): _pick_twice(did)))
 			_card_panel.add_child(dbl)
 	var hold_hint := UIKit.label("Tap a card to take it  ·  hold to read more", 11, UIKit.MUTED, HORIZONTAL_ALIGNMENT_CENTER)
-	hold_hint.position = Vector2(0, FIELD_H * 0.5 + 100)
+	hold_hint.position = Vector2(0, FIELD_H * 0.5 + 110)
 	hold_hint.size = Vector2(FIELD_W, 16)
 	_card_panel.add_child(hold_hint)
-	refresh.size = Vector2(180, 34)
+	refresh.size = Vector2(180, 44)
 	refresh.disabled = (refreshes <= 0 and coins_now < coin_cost) or bounty == "no_refresh"
 	if bounty == "no_refresh":
 		refresh.text = "No refresh  ·  bounty"
@@ -3459,21 +3837,35 @@ func _draw_card_row(at: Vector2) -> void:
 	var step := px + 5.0
 	var room: int = int((FIELD_W - 150.0 - at.x) / step)   # up to the HUD buttons on the right
 	var shown: int = mini(ids.size(), room)
+	# (performance pass 2026-11-30: the row is drawn in three sweeps, all the boxes and their edges, then all
+	# the pips, then the pictures, so each sweep is one draw call where every card used to cost four. Nothing
+	# in the row overlaps, so the picture is the same. The 1 px edge is four thin boxes: a line frame is a
+	# shape the phone cannot batch.)
+	var cols: Array = []
 	for i in shown:
 		var id: String = ids[i]
-		var lvl: int = int(card_levels[id])
 		var def: Dictionary = Cards.def(id)
 		var over: bool = Cards.overcharged(card_levels, id)
 		var col: Color = Glass.GOLD if over else Cards.COLOR.get(String(def.get("rarity", "common")), Color.WHITE)
-		var r := Rect2(at + Vector2(i * step, 0), Vector2(px, px))
-		_hc.draw_rect(r.grow(1.0), Color(0.03, 0.05, 0.12, 0.85))
-		var tex := _card_tex(id)
-		if tex != null:
-			_hc.draw_texture_rect(tex, r, false)
-		_hc.draw_rect(r.grow(1.0), Color(col, 0.9), false, 1.0)
+		cols.append(col)
+		var g := Rect2(at + Vector2(i * step, 0), Vector2(px, px)).grow(1.0)
+		_hc.draw_rect(g, Color(0.03, 0.05, 0.12, 0.85))
+		var edge := Color(col, 0.9)
+		_hc.draw_rect(Rect2(g.position.x - 0.5, g.position.y - 0.5, g.size.x + 1.0, 1.0), edge)
+		_hc.draw_rect(Rect2(g.position.x - 0.5, g.end.y - 0.5, g.size.x + 1.0, 1.0), edge)
+		_hc.draw_rect(Rect2(g.position.x - 0.5, g.position.y + 0.5, 1.0, g.size.y - 1.0), edge)
+		_hc.draw_rect(Rect2(g.end.x - 0.5, g.position.y + 0.5, 1.0, g.size.y - 1.0), edge)
+	for i in shown:
 		# level pips under it
-		for k in mini(lvl, 3):
-			_hc.draw_circle(r.position + Vector2(3.0 + k * 6.0, px + 4.0), 1.6, Color(col, 0.95))
+		for k in mini(int(card_levels[ids[i]]), 3):
+			Backdrop.dot(_hc, at + Vector2(i * step + 3.0 + k * 6.0, px + 4.0), 1.6, Color(cols[i], 0.95))
+	for i in shown:
+		var tex := _card_tex(String(ids[i]))
+		if tex != null:
+			_hc.draw_texture_rect(tex, Rect2(at + Vector2(i * step, 0), Vector2(px, px)), false)
+		else:   # nothing painted and no icon: a small diamond in its colour, never an empty square
+			var dc: Vector2 = at + Vector2(i * step + px * 0.5, px * 0.5)
+			_hc.draw_colored_polygon(PackedVector2Array([dc + Vector2(0, -5), dc + Vector2(5, 0), dc + Vector2(0, 5), dc + Vector2(-5, 0)]), Color(cols[i], 0.9))
 	if ids.size() > shown:
 		_hc.draw_string(hud_font, at + Vector2(shown * step, 13.0), "+%d" % (ids.size() - shown), HORIZONTAL_ALIGNMENT_LEFT, -1, 10, UIKit.MUTED)
 
@@ -3574,7 +3966,19 @@ func _make_card(id: String, pos: Vector2, size: Vector2) -> Control:
 	v.alignment = BoxContainer.ALIGNMENT_BEGIN
 	v.add_theme_constant_override("separation", 5)
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	v.add_child(_card_pic(id, 96.0))
+	# the picture gives way to a long text (an evolution's four or five lines), so nothing spills out of the card
+	var fit_line: String = String(def.desc) if fusion else (Cards.over_text(id, _shot_shape) if over else Cards.pick_text(id, lvl, _shot_shape))
+	var fit_w: float = size.x - 20.0
+	var fit_fs := 12
+	var fit_rest: float = size.y - (32.0 if worded else 20.0) - 10.0 - title_font.get_multiline_string_size(String(def.name), HORIZONTAL_ALIGNMENT_CENTER, fit_w, 14).y - (16.0 if fusion else 29.0)   # (the labels add 3 px a line over the bare text height)
+	var fit_h := func(fs: int) -> float:
+		var th: float = hud_font.get_multiline_string_size(fit_line, HORIZONTAL_ALIGNMENT_CENTER, fit_w, fs).y
+		return th + 3.0 * roundf(th / hud_font.get_height(fs))
+	var fit_pic: float = fit_rest - float(fit_h.call(fit_fs))
+	if fit_pic < 62.0:   # still too long: the text one size down as well
+		fit_fs = 11
+		fit_pic = fit_rest - float(fit_h.call(fit_fs))
+	v.add_child(_card_pic(id, clampf(fit_pic, 48.0, 84.0 if worded else 96.0)))   # (a card with a word on its band starts lower: a shorter picture keeps every name on one line across the three)
 	var name_l := UIKit.label(def.name, 14, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
 	name_l.add_theme_font_override("font", title_font)
 	name_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -3597,6 +4001,7 @@ func _make_card(id: String, pos: Vector2, size: Vector2) -> Control:
 	var line: String = String(def.desc) if fusion else (Cards.over_text(id, _shot_shape) if over else Cards.pick_text(id, lvl, _shot_shape))
 	var d := UIKit.label(line, 11, gold if over else Color(0.82, 0.89, 1.0), HORIZONTAL_ALIGNMENT_CENTER)
 	d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	d.add_theme_font_size_override("font_size", fit_fs)
 	v.add_child(d)
 	b.add_child(v)
 	if fusion:
@@ -3636,7 +4041,9 @@ func _make_card(id: String, pos: Vector2, size: Vector2) -> Control:
 	b.button_up.connect(func(): st.down = false)
 	b.pressed.connect(func():
 		if not st.held:
-			_pick_card(id))
+			_pick_card(id)
+			if not _card_panel.visible:   # taken and no pick owed: the fight comes back out of the dark, it does not blink
+				_undim())
 	# BOND HINT (Rudy 2026-11-18): this card is the pair of a building that stands on the base: its
 	# symbol in the corner, and three dots that fill as the card is levelled (the bond comes at three)
 	var bond_id := Cards.bond_of(id, card_levels, _fielded())
@@ -3668,7 +4075,7 @@ func _card_info(id: String) -> void:
 	var p := PanelContainer.new()
 	p.name = "CardInfo"
 	p.add_theme_stylebox_override("panel", UIKit.box(Color(0.055, 0.09, 0.16, 0.97), Color(1, 1, 1, 0.12), 14.0, 1))
-	p.position = Vector2(24, FIELD_H * 0.5 + 118)
+	p.position = Vector2(24, FIELD_H * 0.5 + 132)
 	p.custom_minimum_size = Vector2(FIELD_W - 48, 0)
 	p.size = Vector2(FIELD_W - 48, 0)
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -4301,7 +4708,7 @@ func _show_end(won: bool) -> void:
 	if boss_rush:
 		title = "NEW BEST!" if bool(_rush.get("new_best", false)) else "RUSH OVER"
 	if daily:
-		title = "CHALLENGE CLEARED" if won else "CHALLENGE FAILED"
+		title = "MISSION CLEARED" if won else "MISSION FAILED"
 	if bounty != "":
 		title = "BOUNTY WON" if won and bool(_bounty.get("paid", false)) else ("STAGE CLEARED" if won else "BOUNTY FAILED")
 	if event_run:
@@ -4310,7 +4717,7 @@ func _show_end(won: bool) -> void:
 		title = ("EXPEDITION WON" if bool(_run.get("won", false)) else ("STAGE CLEARED" if _run_node0 == "boss" else "STOP CLEARED")) if won else ("EXPEDITION OVER" if Runs.over(_run) else "LIFE LOST")   # (a lost fight costs a life; the run ends with the last one)
 	if promo >= 0:   # a promotion trial (Promotion)
 		title = "PROMOTED!" if _promoted else ("TRIAL CLEARED" if won else "TRIAL FAILED")
-	var t := UIKit.label(title, 24, UIKit.GOLD if won else Color(1.0, 0.4, 0.45), HORIZONTAL_ALIGNMENT_CENTER)
+	var t := UIKit.label(title, 24, UIKit.GOLD if won or (horde and _horde_new_best) or (boss_rush and bool(_rush.get("new_best", false))) else Color(1.0, 0.4, 0.45), HORIZONTAL_ALIGNMENT_CENTER)   # (a new best in an endless mode is good news, not red)
 	t.add_theme_font_override("font", title_font)
 	v.add_child(t)
 	if _season_xp > 0:
@@ -4319,12 +4726,20 @@ func _show_end(won: bool) -> void:
 		v.add_child(UIKit.label("%s  ·  +%d event points  (%d)" % [String(Events.theme().name).to_upper(), _event_points, int(Events.state(_read_save()).points)], 13, UIKit.GOLD, HORIZONTAL_ALIGNMENT_CENTER))
 	if boss_rush and not _rush.is_empty():
 		v.add_child(UIKit.label("%d %s cleared  ·  %s  ·  best %d" % [wave_index, "round" if wave_index == 1 else "rounds", BossRush.time_text(time_alive), int(BossRush.best(_read_save()).n)], 13, UIKit.GOLD if bool(_rush.new_best) else UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
-		v.add_child(UIKit.label(("MILESTONE:  " if bool(_rush.first) else "") + Progress.reward_text(_rush.reward), 12, UIKit.GOLD if bool(_rush.first) else UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
+		if Progress.reward_text(_rush.reward) != "":   # (no rounds cleared: no reward line, it left an empty gap)
+			v.add_child(UIKit.label(("MILESTONE:  " if bool(_rush.first) else "") + Progress.reward_text(_rush.reward), 12, UIKit.GOLD if bool(_rush.first) else UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
 	if daily:
+		var dgot := int(_daily_res.get("steps", 0))
+		v.add_child(UIKit.label("%s  ·  %s" % [String(Promotion.daily_scenario().name).to_upper(), ("step %d of 3" % dgot) if won else "no step today yet" if Promotion.daily_steps_taken(_read_save()) == 0 else "your steps are kept"], 13, UIKit.GOLD if won else UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
 		if not _daily_reward.is_empty():
-			v.add_child(UIKit.label("TODAY'S REWARD:  " + Progress.reward_text(_daily_reward), 12, UIKit.GOLD, HORIZONTAL_ALIGNMENT_CENTER))
+			var drp := Progress.reward_text(_daily_reward).split(" + ")   # up to three rewards: a second line keeps the card on the screen
+			v.add_child(UIKit.label("TODAY'S REWARD:  " + " + ".join(drp.slice(0, 2)) + ("\n+ " + " + ".join(drp.slice(2)) if drp.size() > 2 else ""), 12, UIKit.GOLD, HORIZONTAL_ALIGNMENT_CENTER))
 		elif won:
-			v.add_child(UIKit.label("Today's reward is already yours", 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
+			v.add_child(UIKit.label("Those steps are already yours today", 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
+		if won and dgot < 3:
+			v.add_child(UIKit.label("Still open today:  " + String(Promotion.DAILY_STEPS[dgot]), 11, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
+		if bool(_daily_res.get("streak_up", false)):
+			v.add_child(UIKit.label("STREAK  ·  day %d" % int(_daily_res.streak), 12, UIKit.CYAN, HORIZONTAL_ALIGNMENT_CENTER))
 	if bounty != "":
 		v.add_child(UIKit.label("BOUNTY  ·  %s" % Bounties.name_of(stage).to_upper(), 13, UIKit.CYAN, HORIZONTAL_ALIGNMENT_CENTER))
 		if bool(_bounty.get("paid", false)):
@@ -4356,7 +4771,7 @@ func _show_end(won: bool) -> void:
 	elif promo >= 0 and not won:
 		v.add_child(UIKit.label("Bugs are x%.2f tougher here. Upgrade, then try again." % Promotion.hp_mult(promo), 11, UIKit.MUTED, HORIZONTAL_ALIGNMENT_CENTER))
 	# three stars, popping in one after another (none in a trial)
-	var got: int = _stars_got if won and not elite and not _is_trial() else 0
+	var got: int = _stars_got if won and not elite and not _is_trial() else (int(_daily_res.get("steps", 0)) if daily else 0)   # (Today s Mission: its steps)
 	var srow := HBoxContainer.new()
 	srow.alignment = BoxContainer.ALIGNMENT_CENTER
 	srow.add_theme_constant_override("separation", 14)
@@ -4380,7 +4795,8 @@ func _show_end(won: bool) -> void:
 		tw.tween_property(s, "scale", Vector2(1.25, 1.25) if on else Vector2.ONE, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		tw.tween_property(s, "scale", Vector2.ONE, 0.12)
 		srow.add_child(s)
-	if not elite:
+	var obj_rows: Array = []   # the first thing to go when the card would not fit a short phone
+	if won and not elite and not horde and not boss_rush and (daily or not _is_trial()):   # only where stars are earned (Today s Mission shows its three steps as the stars)
 		v.add_child(srow)
 		# why each star was earned or missed
 		for o in _objectives(won):
@@ -4392,6 +4808,7 @@ func _show_end(won: bool) -> void:
 			tl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			row.add_child(tl)
 			v.add_child(row)
+			obj_rows.append(row)
 	if area_done:
 		var nxt_area := StageData.area_index(stage) + 1
 		v.add_child(UIKit.label("%s cleared!" % StageData.area(stage).name, 14, UIKit.CYAN, HORIZONTAL_ALIGNMENT_CENTER))
@@ -4409,24 +4826,33 @@ func _show_end(won: bool) -> void:
 	# rewards on glass tiles
 	var rw := HBoxContainer.new()
 	rw.add_theme_constant_override("separation", 8)
-	for spec in [["COINS", "+%d" % coins_earned, UIKit.GOLD], ["PILOT XP", "+%d" % _xp_gain, Color(0.85, 0.75, 1.0)], ["KILLS", str(kills), Color.WHITE]]:
+	for spec in [["ic_coin", "+" + _grp(coins_earned), UIKit.GOLD], ["st_xp", "+" + _grp(_xp_gain), Color(0.85, 0.75, 1.0)], ["KILLS", _grp(kills), Color.WHITE]]:
 		var tile := UIKit.panel(12)
 		tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var tv := VBoxContainer.new()
-		tv.add_theme_constant_override("separation", 0)
-		tv.add_child(UIKit.label(spec[0], 10, UIKit.MUTED, HORIZONTAL_ALIGNMENT_CENTER))
-		tv.add_child(UIKit.label(spec[1], 18, spec[2], HORIZONTAL_ALIGNMENT_CENTER))
-		tile.add_child(tv)
+		var tv := HBoxContainer.new()   # a picture and a number: no words (coins, pilot XP, kills)
+		tv.alignment = BoxContainer.ALIGNMENT_CENTER
+		tv.add_theme_constant_override("separation", 4)
+		var tic := TextureRect.new()
+		tic.texture = UIKit.ic(String(spec[0]))
+		tic.custom_minimum_size = Vector2(22, 22)
+		tic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		if String(spec[0]).begins_with("ic_") or String(spec[0]).begins_with("st_"):
+			tv.add_child(tic)
+		else:   # (no picture for kills yet: its word, small)
+			tic.free()
+			tv.add_child(UIKit.label(String(spec[0]), 10, UIKit.MUTED))
+		var tnum := UIKit.label(spec[1], 16, spec[2], HORIZONTAL_ALIGNMENT_CENTER)
+		tnum.add_theme_font_override("font", title_font)
+		tv.add_child(tnum)
+		tile.add_child(_padded(tv, 4, 0, 4))
 		rw.add_child(tile)
 	v.add_child(rw)
 	if _xp_bonus > 0:
 		v.add_child(UIKit.label("includes first clear bonus +%d XP" % _xp_bonus, 11, UIKit.MUTED, HORIZONTAL_ALIGNMENT_CENTER))
 	# everything this stage dropped, as tiles (big icon, amount) that wrap onto more rows, so a
 	# lucky stage never pushes the box off the screen (Rudy, dev209 playtest)
-	var loot := HFlowContainer.new()
-	loot.alignment = FlowContainer.ALIGNMENT_CENTER
-	loot.add_theme_constant_override("h_separation", 6)
-	loot.add_theme_constant_override("v_separation", 6)
+	var loot := Control.new()   # (only gathers the tiles; _loot_rows lays them out in centred rows of a known height)
 	for k in Parts.ORDER:
 		if int(_parts_got.get(k, 0)) > 0:
 			loot.add_child(_loot_tile(Parts.icon(k), "+%d" % int(_parts_got[k]), Color(0.75, 0.9, 1.0)))
@@ -4440,16 +4866,19 @@ func _show_end(won: bool) -> void:
 		if int(_mats_got[mk]) > 0:
 			loot.add_child(_loot_tile(Materials.icon(String(mk)), "+%d" % int(_mats_got[mk]), Materials.color_of(String(mk))))
 	if loot.get_child_count() > 0:
-		v.add_child(loot)
+		v.add_child(_loot_rows(loot))
+	loot.queue_free()
 	# who did the damage, best first (moved here from the pause menu)
-	v.add_child(_dmg_rows(true))
+	var dmg_block := _dmg_rows(true)
+	v.add_child(dmg_block)
 	if _level_after > _level_before:
 		v.add_child(UIKit.label("PILOT LEVEL %d!" % _level_after, 15, Color(0.85, 0.75, 1.0), HORIZONTAL_ALIGNMENT_CENTER))
-	if not won:
+	if not won and not horde and not boss_rush:   # (those two already say the wave they reached)
 		v.add_child(UIKit.label("Reached wave %d of %d" % [mini(wave_index + 1, waves.size()), waves.size()], 12, UIKit.MUTED, HORIZONTAL_ALIGNMENT_CENTER))
 	var sp := Control.new(); sp.custom_minimum_size = Vector2(0, 4)
 	v.add_child(sp)
-	if won and stage < StageData.MAX_STAGE and not _is_trial():
+	var has_next: bool = won and stage < StageData.MAX_STAGE and not _is_trial() and (not elite or stage < StageData.elite_top(_read_save()))   # (Elite never runs past its ladder: it used to start one stage beyond)
+	if has_next:
 		var nxt := UIKit.gold_button("Next stage", 17)
 		nxt.custom_minimum_size = Vector2(0, 46)
 		nxt.pressed.connect(func():
@@ -4457,7 +4886,8 @@ func _show_end(won: bool) -> void:
 				return
 			_write_save({"selected_stage": stage + 1})
 			stage += 1
-			_start_stage())
+			_start_stage()
+			_undim(1.0, 0.3))   # the new stage fades in, it does not snap
 		v.add_child(nxt)
 		if _auto_next:   # Settings > Auto-advance: the next stage starts by itself after a short count
 			var left := [5]
@@ -4487,32 +4917,109 @@ func _show_end(won: bool) -> void:
 		cont.custom_minimum_size = Vector2(0, 50)
 		cont.pressed.connect(func(): UIKit.go(self, "res://run_map.tscn"))
 		v.add_child(cont)
-		p.add_child(v)
-		_end_panel.add_child(p)
-		_end_panel.visible = true
+		_end_place(p, v, dim, obj_rows, dmg_block)
 		return
 	var brow := HBoxContainer.new()
 	brow.add_theme_constant_override("separation", 8)
-	var again := UIKit.teal_button("Retry" if not won else "Play again")
+	var again := UIKit.teal_button("Retry" if not won else "Play again") if has_next or won else UIKit.gold_button("Retry", 16)   # one gold button a screen: Next stage, else Retry after a loss, else Home
 	again.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	again.custom_minimum_size = Vector2(0, 40)
-	again.pressed.connect(func(): if Energy.try_play(_end_panel, elite, stage): _start_stage())
+	again.custom_minimum_size = Vector2(0, 44)
+	again.pressed.connect(func():
+		if Energy.try_play(_end_panel, elite, stage):
+			_start_stage()
+			_undim(1.0, 0.3))
 	brow.add_child(again)
-	var home := UIKit.ghost_button("Home", 14)
+	var home := UIKit.ghost_button("Home", 14) if has_next or not won else UIKit.gold_button("Home", 16)
 	home.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	home.custom_minimum_size = Vector2(0, 40)
+	home.custom_minimum_size = Vector2(0, 44)
 	home.pressed.connect(func(): UIKit.go(self, "res://hub.tscn"))
 	brow.add_child(home)
 	v.add_child(brow)
-	p.add_child(v)
+	_end_place(p, v, dim, obj_rows, dmg_block)
+
+# The end card goes on the screen: long lines wrap inside it, and on a short phone it gives up what it
+# can spare (the star reasons, then the damage list) so the buttons are always on the screen without
+# scrolling; a card that is still too tall scrolls above its buttons. Centred, it slides up into place.
+func _end_place(p: PanelContainer, v: VBoxContainer, dim: ColorRect, obj_rows: Array, dmg_block: Control) -> void:
+	var w := 350.0
+	p.add_child(_padded(v, 8, 4, 4))
 	_end_panel.add_child(p)
 	_end_panel.visible = true
-	# the card slides up into place
+	var inner: float = w - (p.get_combined_minimum_size().x - v.get_combined_minimum_size().x)
+	for c in v.get_children():   # a reward line longer than the card wraps instead of widening it
+		if c is Label and c.get_combined_minimum_size().x > inner:
+			c.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			c.custom_minimum_size.x = inner
+			c.size.x = inner
+	var room: float = FIELD_H - 24.0 - _safe_bot
+	if p.get_combined_minimum_size().y > room:
+		for r in obj_rows:
+			v.remove_child(r)
+			r.queue_free()
+	if p.get_combined_minimum_size().y > room and is_instance_valid(dmg_block) and dmg_block.get_parent() == v:
+		v.remove_child(dmg_block)
+		dmg_block.queue_free()
+	var h: float = p.get_combined_minimum_size().y
+	if h > room:   # the last resort: everything above the buttons scrolls
+		var n := v.get_child_count()
+		var pad_h: float = h - v.get_combined_minimum_size().y   # the panel's own edges, measured before anything moves
+		var keep: Array = []   # the buttons: the last one, or the gold one with the row under it
+		for i in range(n - 1, -1, -1):
+			var c: Node = v.get_child(i)
+			if c is Button or c is HBoxContainer:
+				keep.push_front(c)
+			else:
+				break
+		var keep_h := 0.0
+		for c in keep:
+			keep_h += (c as Control).get_combined_minimum_size().y + 9.0
+		var body := VBoxContainer.new()
+		body.add_theme_constant_override("separation", 9)
+		body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		for c in v.get_children():
+			if not keep.has(c):
+				v.remove_child(c)
+				body.add_child(c)
+		var sc := ScrollContainer.new()
+		sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		sc.custom_minimum_size = Vector2(0, maxf(room - keep_h - pad_h - 4.0, 120.0))
+		sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		sc.add_child(body)
+		v.add_child(sc)
+		v.move_child(sc, 0)
+		h = room
+	p.size = Vector2(w, h)
+	p.position = Vector2(FIELD_W * 0.5 - p.size.x * 0.5, maxf(12.0, (FIELD_H - _safe_bot - h) * 0.46))   # (centred on its real width)
+	# the fight dims and the card slides up into place
+	dim.modulate.a = 0.0
+	dim.create_tween().tween_property(dim, "modulate:a", 1.0, 0.2)
 	p.modulate.a = 0.0
 	p.position.y += 30.0
 	var pt := p.create_tween().set_parallel(true)
 	pt.tween_property(p, "modulate:a", 1.0, 0.25)
 	pt.tween_property(p, "position:y", p.position.y - 30.0, 0.35).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+
+# the loot tiles in centred rows: five big ones a row, or seven small ones when a lucky stage drops a lot
+func _loot_rows(src: Control) -> Control:
+	var tiles: Array = src.get_children()
+	var small: bool = tiles.size() > 10
+	var per: int = 7 if small else 5
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 5)
+	var row: HBoxContainer = null
+	for i in tiles.size():
+		if i % per == 0:
+			row = HBoxContainer.new()
+			row.alignment = BoxContainer.ALIGNMENT_CENTER
+			row.add_theme_constant_override("separation", 5)
+			box.add_child(row)
+		var t: Control = tiles[i]
+		src.remove_child(t)
+		if small:
+			var pic: Control = t.get_child(0).get_child(0)
+			pic.custom_minimum_size = Vector2(32, 28)
+		row.add_child(t)
+	return box
 
 # ------------------------------------------------------------------ drawing
 
@@ -4571,13 +5078,14 @@ func _draw() -> void:
 				var sk: float = (tw - 0.4) / 0.6
 				var sp: Vector2 = p + Vector2(r * (1.7 if si == 0 else -1.5), -r * (1.3 if si == 0 else -0.9))
 				var sl: float = r * 0.9 * sk
-				draw_line(sp - Vector2(sl, 0), sp + Vector2(sl, 0), Color(c.lightened(0.6), 0.9 * sk * blink), 1.0, true)
-				draw_line(sp - Vector2(0, sl), sp + Vector2(0, sl), Color(c.lightened(0.6), 0.9 * sk * blink), 1.0, true)
+				_glint(sp - Vector2(sl, 0), sp + Vector2(sl, 0), Color(c.lightened(0.6), 0.9 * sk * blink))
+				_glint(sp - Vector2(0, sl), sp + Vector2(0, sl), Color(c.lightened(0.6), 0.9 * sk * blink))
 		var gl: float = maxf(0.0, sin(time_alive * 2.2 + p.x * 0.37))
 		if gl > 0.85:
 			var k: float = (gl - 0.85) / 0.15
-			draw_line(p + Vector2(-r * 1.4 * k, -r * 0.6), p + Vector2(r * 1.4 * k, -r * 0.6), Color(1, 1, 1, 0.9 * k * blink), 1.0, true)
-			draw_line(p + Vector2(0, -r * 0.6 - r * 1.4 * k), p + Vector2(0, -r * 0.6 + r * 1.4 * k), Color(1, 1, 1, 0.9 * k * blink), 1.0, true)
+			_glint(p + Vector2(-r * 1.4 * k, -r * 0.6), p + Vector2(r * 1.4 * k, -r * 0.6), Color(1, 1, 1, 0.9 * k * blink))
+			_glint(p + Vector2(0, -r * 0.6 - r * 1.4 * k), p + Vector2(0, -r * 0.6 + r * 1.4 * k), Color(1, 1, 1, 0.9 * k * blink))
+	_glints_out()   # (the gems' glitter, drawn after all the gems: one draw call, not one a gem)
 	_draw_drone()
 	_draw_support()
 	_draw_guard()
@@ -4585,7 +5093,7 @@ func _draw() -> void:
 	var bob: float = sin(time_alive * 4.0) * 2.5
 	var pose := _current_pose()
 	draw_set_transform(soldier_pos + Vector2(0, 38), 0.0, Vector2(1.3, 0.4))
-	draw_circle(Vector2.ZERO, 14, Color(0.2, 0.85, 1.0, 0.08))
+	Backdrop.dot(self, Vector2.ZERO, 14, Color(0.2, 0.85, 1.0, 0.08))
 	if magnet_level > 0:
 		draw_set_transform(soldier_pos, 0.0, Vector2.ONE)
 		draw_arc(Vector2.ZERO, minf(magnet_radius, 900.0), 0.0, TAU, 48, Color(0.29, 0.66, 1.0, 0.10), 1.5, true)
@@ -4611,7 +5119,7 @@ func _draw() -> void:
 	# Rapid Pulse: the muzzle stays hot between shots
 	if fire_rate_mult > 1.01:
 		var heat: float = clampf((fire_rate_mult - 1.0) / 0.5, 0.0, 1.0)
-		draw_circle(_muzzle_world(), 3.0 + 4.0 * heat, Color(1.0, 0.75, 0.5, 0.25 + 0.35 * heat))
+		Backdrop.dot(self, _muzzle_world(), 3.0 + 4.0 * heat, Color(1.0, 0.75, 0.5, 0.25 + 0.35 * heat))
 	for eb in enemy_bullets:
 		if eb.get("kind", "") == "bossgoo":
 			if _p2.has("shot_bossgoo"):
@@ -4620,8 +5128,8 @@ func _draw() -> void:
 			# the Hive Mother's own goo: bigger and brighter than a Spitter's, with a hard white rim (it cannot be shot down)
 			var bd: Vector2 = eb.vel.normalized()
 			draw_line(eb.pos - bd * 18.0, eb.pos, Color(1.0, 0.35, 0.8, 0.3), 7.0, true)
-			draw_circle(eb.pos, 7.5, Color(0.85, 0.2, 0.7, 0.95))
-			draw_circle(eb.pos, 3.5, Color(1.0, 0.85, 0.95))
+			Backdrop.dot(self, eb.pos, 7.5, Color(0.85, 0.2, 0.7, 0.95))
+			Backdrop.dot(self, eb.pos, 3.5, Color(1.0, 0.85, 0.95))
 			draw_arc(eb.pos, 8.5 + 1.0 * sin(time_alive * 14.0 + float(eb.ph)), 0.0, TAU, 18, Color(1, 1, 1, 0.75), 1.4, true)
 			continue
 		if eb.get("kind", "") == "poison":
@@ -4632,8 +5140,8 @@ func _draw() -> void:
 			var pd: Vector2 = eb.vel.normalized()
 			var pw: float = 1.0 + 0.12 * sin(time_alive * 12.0 + float(eb.ph))
 			draw_line(eb.pos - pd * 22.0, eb.pos, Color(0.4, 1.0, 0.3, 0.3), 9.0, true)
-			draw_circle(eb.pos, 10.0 * pw, Color(0.25, 0.75, 0.2, 0.9))
-			draw_circle(eb.pos + Vector2(-2.5, -3.0), 4.0, Color(0.75, 1.0, 0.55, 0.9))
+			Backdrop.dot(self, eb.pos, 10.0 * pw, Color(0.25, 0.75, 0.2, 0.9))
+			Backdrop.dot(self, eb.pos + Vector2(-2.5, -3.0), 4.0, Color(0.75, 1.0, 0.55, 0.9))
 			draw_arc(eb.pos, 12.5 * pw, 0.0, TAU, 20, Color(0.6, 1.0, 0.4, 0.6), 1.5, true)
 			continue
 		if eb.get("kind", "") == "lava":
@@ -4643,8 +5151,8 @@ func _draw() -> void:
 			# a Spitfire's lava glob (2026-11-10): a white-hot drop with an orange skin and a short trail
 			var ld: Vector2 = eb.vel.normalized()
 			draw_line(eb.pos - ld * 16.0, eb.pos, Color(1.0, 0.45, 0.1, 0.35), 6.0, true)
-			draw_circle(eb.pos, 6.5 + 0.8 * sin(time_alive * 16.0 + float(eb.ph)), Color(1.0, 0.42, 0.1, 0.85))
-			draw_circle(eb.pos + ld * 1.5, 3.4, Color(1.0, 0.92, 0.6))
+			Backdrop.dot(self, eb.pos, 6.5 + 0.8 * sin(time_alive * 16.0 + float(eb.ph)), Color(1.0, 0.42, 0.1, 0.85))
+			Backdrop.dot(self, eb.pos + ld * 1.5, 3.4, Color(1.0, 0.92, 0.6))
 			continue
 		if eb.get("kind", "") == "laser":
 			if _bfx_shot("laser", eb):   # Luna s bar of red light (fx/boss/laser.png), on the light layer
@@ -4711,7 +5219,7 @@ func _draw() -> void:
 			var rd: Vector2 = eb.vel.normalized()
 			draw_line(eb.pos - rd * 14.0, eb.pos + rd * 4.0, Color(0.3, 0.9, 1.0, 0.35), 5.0, true)
 			draw_line(eb.pos - rd * 10.0, eb.pos + rd * 5.0, Color(0.8, 0.85, 0.9), 2.5, true)
-			draw_circle(eb.pos + rd * 5.0, 2.2, Color(0.6, 1.0, 1.0))
+			Backdrop.dot(self, eb.pos + rd * 5.0, 2.2, Color(0.6, 1.0, 1.0))
 			continue
 		if eb.get("kind", "") == "goo":
 			# Luna's goo glob (it travels toward the top of its picture), wobbling as it flies
@@ -4724,8 +5232,8 @@ func _draw() -> void:
 			draw_texture_rect(gt, Rect2(-gw * 0.5, -gh * 0.3, gw, gh), false)
 			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 		else:
-			draw_circle(eb.pos, 5, Color(1.0, 0.2, 0.6, 0.5))
-			draw_circle(eb.pos, 2.5, Color(1.0, 0.8, 0.9))
+			Backdrop.dot(self, eb.pos, 5, Color(1.0, 0.2, 0.6, 0.5))
+			Backdrop.dot(self, eb.pos, 2.5, Color(1.0, 0.8, 0.9))
 	_draw_lava_pools()
 	_draw_fire_patches()   # burning patches under the bugs (dev209)
 	_draw_poison()
@@ -4742,12 +5250,28 @@ func _draw() -> void:
 		var k: float = 1.0 - r.life / r.max
 		draw_arc(r.pos, r.r * k, 0.0, TAU, 20, Color(r.col, (1.0 - k) * 0.7), 2.0, true)
 	for s in sparks:
-		draw_circle(s.pos, 2.0, Color(s.col, clampf(s.life * 2.5, 0.0, 1.0)))
+		Backdrop.dot(self, s.pos, 2.0, Color(s.col, clampf(s.life * 2.5, 0.0, 1.0)))
 	for f in (floaters if not picking else []):
 		var big: bool = f.get("big", false)
 		draw_string(title_font if big else hud_font, f.pos + Vector2(-40 if big else -14, 0), f.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 18 if big else 14, Color(f.col, clampf(f.life * 1.5, 0.0, 1.0)))
 	_hc.queue_redraw()   # the top bar lives on its own layer above the pilot (_hc)
 	_fx.queue_redraw()
+
+# the gems' glitter lines are noted while the gems are drawn and put on screen together after them
+# (performance pass 2026-11-30: a line between two gem pictures split the gems into a draw call each)
+var _glint_pts := PackedVector2Array()
+var _glint_cols := PackedColorArray()
+
+func _glint(a: Vector2, b: Vector2, col: Color) -> void:
+	_glint_pts.append(a)
+	_glint_pts.append(b)
+	_glint_cols.append(col)
+
+func _glints_out() -> void:
+	for i in _glint_cols.size():
+		draw_line(_glint_pts[i * 2], _glint_pts[i * 2 + 1], _glint_cols[i], 1.0, true)
+	_glint_pts.clear()
+	_glint_cols.clear()
 
 # an enemy shot from Luna s effects pack 2: painted flying UP its picture, turned to the way it flies;
 # `anchor` = how far down the picture the shot s middle sits; `flip` = the picture s bottom leads
@@ -4768,16 +5292,16 @@ func _draw_enemy(e: Dictionary) -> void:
 		if _p2.has("spore_pod"):   # Luna s pod, slowly turning and pulsing, a faint violet light under it
 			var sw: float = float(def.size) * 1.75 * (1.0 + 0.07 * sin(e.t * 7.0 + e.ph))
 			var fl: float = clampf(1.45 + 1.5 * float(e.get("hit_t", 0.0)) / HIT_FLINCH_T, 1.0, 3.0)
-			draw_circle(e.pos, sw * 0.62, Color(0.7, 0.35, 1.0, 0.12))
+			Backdrop.dot(self, e.pos, sw * 0.62, Color(0.7, 0.35, 1.0, 0.12))
 			draw_set_transform(e.pos, e.t * 0.9 + e.ph, Vector2.ONE)
 			draw_texture_rect(_p2["spore_pod"], Rect2(-sw * 0.5, -sw * 0.5, sw, sw), false, Color(fl, fl, fl))
 			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 			return
 		# spore pod (code-drawn until it has art): a glowing purple seed that pulses
 		var pr: float = float(def.size) * 0.5 * (1.0 + 0.08 * sin(e.t * 7.0 + e.ph))
-		draw_circle(e.pos, pr * 2.0, Color(0.7, 0.35, 1.0, 0.14))
-		draw_circle(e.pos, pr, Color(0.42, 0.16, 0.62))
-		draw_circle(e.pos + Vector2(-pr * 0.3, -pr * 0.3), pr * 0.45, Color(0.85, 0.6, 1.0, 0.8))
+		Backdrop.dot(self, e.pos, pr * 2.0, Color(0.7, 0.35, 1.0, 0.14))
+		Backdrop.dot(self, e.pos, pr, Color(0.42, 0.16, 0.62))
+		Backdrop.dot(self, e.pos + Vector2(-pr * 0.3, -pr * 0.3), pr * 0.45, Color(0.85, 0.6, 1.0, 0.8))
 		return
 	if _is_diver(e) and (e.state == "aim" or e.state == "dive") and e.has("target"):
 		# the lock-on: a red dashed line to where it will hit, brightening until it dives
@@ -4819,7 +5343,7 @@ func _draw_enemy(e: Dictionary) -> void:
 		if swell > 0.01:
 			var pulse: float = 0.5 + 0.5 * sin(e.t * 8.0)
 			var sac_at: Vector2 = EnemyRig.machine_anchor(String(e.type), "pod", e.pos, size, ang) if EnemyRig.is_machine(String(e.type)) else EnemyRig.anchor("spitter", "sac", e.pos, size, ang)
-			draw_circle(sac_at, size * 0.16 * (1.0 + 0.4 * pulse * swell), Color(scol, 0.25 * swell))
+			Backdrop.dot(self, sac_at, size * 0.16 * (1.0 + 0.4 * pulse * swell), Color(scol, 0.25 * swell))
 		# the spit telegraph (dev168, Archero-style fairness): a third of a second before a
 		# glob, the sac flashes and a ring closes on the mouth, so you can see it coming and move
 		if float(e.fire_t) < SPIT_WARN and e.pos.y > 40.0:
@@ -4852,6 +5376,7 @@ func _draw_enemy(e: Dictionary) -> void:
 	_draw_variant(e, size)
 	_draw_runner(e, size)
 	_draw_mark(e, size)
+	_draw_elem_signs(e, size)
 	_draw_weak(e, size)
 	if e.hp < e.hp_max and not _is_boss(e):
 		var w := size * 0.9
@@ -5013,8 +5538,8 @@ func _draw_patches() -> void:
 			var pw: float = float(p.r) * 2.5
 			_fx.draw_texture_rect(_p1["ice_patch"], Rect2(Vector2(p.pos) - Vector2(pw, pw) * 0.5, Vector2(pw, pw)), false, Color(1, 1, 1, 0.6 * k))
 			continue
-		_fx.draw_circle(p.pos, float(p.r), Color(col, 0.13 * k))
-		_fx.draw_circle(p.pos, float(p.r) * 0.66, Color(col, 0.1 * k))
+		Backdrop.dot(_fx, p.pos, float(p.r), Color(col, 0.13 * k))
+		Backdrop.dot(_fx, p.pos, float(p.r) * 0.66, Color(col, 0.1 * k))
 		_fx.draw_arc(p.pos, float(p.r), 0.0, TAU, 40, Color(col.lerp(Color.WHITE, 0.5), 0.5 * k), 1.5, true)
 		var bit := _shot_fx("bit_0")
 		if bit != "":
@@ -5035,13 +5560,14 @@ func _fx_add(name: String, pos: Vector2, size: float, life: float, rot: float = 
 # only add light), turret charge glows and beams.
 func _draw_fx() -> void:
 	_draw_zaps()
+	_draw_ways()   # FAMILY WAYS: weld lines, wards, the line a strike will take
 	_draw_drone_light()
 	_draw_guard_light()
 	_draw_patches()
 	_draw_special()
 	_draw_bossfx()   # Luna s boss shots: noted by the fight s drawing, drawn here as light
 	_hk_draw()   # the second six: cones, ability effects
-	for f in fxs:
+	for f in _fxs_by_picture():
 		var k: float = 1.0 - f.life / f.max
 		var tex: Texture2D = _fx_tex[f.tex]
 		var w: float = float(f.size) * lerpf(1.0, float(f.grow), 1.0 - (1.0 - k) * (1.0 - k))
@@ -5150,6 +5676,25 @@ func _draw_fx() -> void:
 			Backdrop.soft_glow(_fx, e.pos, float(e.r) * 1.7, Color(0.8, 0.55, 1.0, 0.2 + 0.12 * pulse))
 	_fx.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
+# The effects in the order they are drawn: those that share a picture one after another, so the phone
+# draws each picture's lot in one go, not one draw call per effect (performance pass 2026-11-30). This is
+# the layer of light: light adds up to the same picture in any order.
+var _fx_lots := {}
+
+func _fxs_by_picture() -> Array:
+	if fxs.size() < 3:
+		return fxs
+	for k in _fx_lots:
+		(_fx_lots[k] as Array).clear()
+	for f in fxs:
+		if not _fx_lots.has(f.tex):
+			_fx_lots[f.tex] = []
+		(_fx_lots[f.tex] as Array).append(f)
+	var out: Array = []
+	for k in _fx_lots:
+		out.append_array(_fx_lots[k])
+	return out
+
 func _fx_sprite(name: String, pos: Vector2, size: float, alpha: float) -> void:
 	var tex: Texture2D = _fx_tex[name]
 	var h: float = size * tex.get_height() / tex.get_width()
@@ -5161,6 +5706,26 @@ const HUD_H := 70.0                  # bar height (the XP bar runs along its bot
 const PAUSE_RECT := Rect2(FIELD_W - 52, 10, 38, 36)
 const SPEED_RECT := Rect2(FIELD_W - 98, 10, 38, 36)
 const CARDS_RECT := Rect2(FIELD_W - 144, 10, 38, 36)
+
+var _intro_y := HUD_H + 34.0     # where the NEW ENEMY card sits this frame (set in _draw_hud)
+var _hud_score_n := -1
+var _hud_score := "0"
+# a whole number grouped in threes for the HUD and the end screens: 1234567 -> "1,234,567"
+static func _grp(n: int) -> String:
+	var s := str(absi(n))
+	var out := ""
+	while s.length() > 3:
+		out = "," + s.substr(s.length() - 3) + out
+		s = s.substr(0, s.length() - 3)
+	return ("-" if n < 0 else "") + s + out
+
+# a big number said short: 2,937,400 -> "2.9M", 334,567 -> "335k", small ones whole
+static func _short(n: int) -> String:
+	if n >= 1000000:
+		return "%.1fM" % (n / 1000000.0)
+	if n >= 10000:
+		return "%dk" % roundi(n / 1000.0)
+	return _grp(n)
 
 # A small glass button on the top bar (lit cyan while its panel is open / active).
 func _hud_frame(p: Rect2, active: bool) -> void:
@@ -5193,8 +5758,8 @@ func _draw_hud() -> void:
 	# the sky, the stage big on the left, three roomy buttons on the right, then one quiet row: wave
 	# pips, the score, the HP bar. Nothing touches the screen edge (Rudy, dev209).
 	var navy := Color(0.027, 0.047, 0.094)
-	_hc.draw_polygon(PackedVector2Array([Vector2(0, 0), Vector2(FIELD_W, 0), Vector2(FIELD_W, HUD_H + 16.0), Vector2(0, HUD_H + 16.0)]),
-		PackedColorArray([Color(navy, 0.9), Color(navy, 0.9), Color(navy, 0.0), Color(navy, 0.0)]))
+	_hc.draw_primitive(PackedVector2Array([Vector2(0, 0), Vector2(FIELD_W, 0), Vector2(FIELD_W, HUD_H + 16.0), Vector2(0, HUD_H + 16.0)]),   # (a four-corner shade: a primitive batches, a polygon does not)
+		PackedColorArray([Color(navy, 0.9), Color(navy, 0.9), Color(navy, 0.0), Color(navy, 0.0)]), PackedVector2Array())
 	# row 1: stage number (white) and name (cyan), then the run time
 	# the stage title and the clock are built once per change, not per frame (efficiency pass, 27)
 	var hud_key: int = (wave_index if horde or boss_rush else 0) * 1000 + stage   # rebuilt on a new stage too (Next stage keeps the scene)
@@ -5202,7 +5767,7 @@ func _draw_hud() -> void:
 		_hud_title_key = hud_key
 		_hud_num = "" if run_mode else "%d " % stage
 		_hud_nx = 16.0 + title_font.get_string_size(_hud_num, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x
-		_hud_title = (("TRIAL · " + String(Promotion.RANKS[promo].name)) if promo >= 0 else (("%s TRIAL %d" % [Heroes.element_name(String(etrial.el)), int(etrial.step) + 1]) if not etrial.is_empty() else (("HORDE · WAVE %d" % (wave_index + 1)) if horde else ("DAILY CHALLENGE" if daily else (("BOUNTY · " + Bounties.name_of(stage)) if bounty != "" else (String(Events.theme().name) if event_run else (("EXPEDITION · " + String(Runs.KINDS[_run_kind()].name)) if run_mode else StageData.stage_name(stage)))))))).to_upper()
+		_hud_title = (("TRIAL · " + String(Promotion.RANKS[promo].name)) if promo >= 0 else (("%s TRIAL %d" % [Heroes.element_name(String(etrial.el)), int(etrial.step) + 1]) if not etrial.is_empty() else (("HORDE · WAVE %d" % (wave_index + 1)) if horde else ("TODAY'S MISSION" if daily else (("BOUNTY · " + Bounties.name_of(stage)) if bounty != "" else (String(Events.theme().name) if event_run else (("EXPEDITION · " + String(Runs.KINDS[_run_kind()].name)) if run_mode else StageData.stage_name(stage)))))))).to_upper()
 		if boss_rush:
 			_hud_title = "BOSS RUSH · %d" % (wave_index + 1)
 	_hc.draw_string(title_font, Vector2(16, 34), _hud_num, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color.WHITE)
@@ -5255,7 +5820,10 @@ func _draw_hud() -> void:
 	if left_n > 0 and not picking:
 		_hc.draw_string(title_font, Vector2(wx + 6.0, y2), _hud_left, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(1, 1, 1, 0.85))
 		wx += 14.0 + 7.0 * _hud_left.length()
-	_hc.draw_string(title_font, Vector2(wx + 6.0, y2), str(score), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, muted)
+	if score != _hud_score_n:   # grouped in threes, rebuilt only when it changes
+		_hud_score_n = score
+		_hud_score = _grp(score)
+	_hc.draw_string(title_font, Vector2(wx + 6.0, y2), _hud_score, HORIZONTAL_ALIGNMENT_LEFT, FIELD_W - 200.0 - wx, 12, muted)
 	# the pilot's HP bar (dev172: HP instead of hearts): a red pill with the number in it, at the right
 	var bar := Rect2(FIELD_W - 174.0, y2 - 11.0, 160.0, 12.0)
 	var heart: Texture2D = _tex["ui_heart"]
@@ -5266,9 +5834,12 @@ func _draw_hud() -> void:
 		_hc.draw_style_box(UIKit.pill(Color(1.0, 0.35, 0.42) if hk > 0.3 else Color(1.0, 0.2, 0.25), 6, Vector2.ZERO), Rect2(bar.position, Vector2(maxf(bar.size.x * hk, 12.0), bar.size.y)))
 	_hc.draw_string(title_font, Vector2(bar.position.x, y2 - 1.0), "%d / %d" % [ceili(pilot_hp), roundi(pilot_hp_max)], HORIZONTAL_ALIGNMENT_CENTER, int(bar.size.x), 10, Color.WHITE)
 	# a trial's advantages and disadvantages, announced under the bar for the first seconds
-	if not _mods.is_empty() and time_alive > 3.5 and time_alive < 11.0:   # after the objectives box has gone
+	if not _mods.is_empty() and time_alive > 3.5 and time_alive < 11.0 and not picking:   # after the objectives box has gone
 		var ma: float = clampf(11.0 - time_alive, 0.0, 1.0) * clampf((time_alive - 3.5) * 2.0, 0.0, 1.0)
 		var my := HUD_H + 64.0
+		for e in enemies:   # a boss on the field at the start (Boss Rush): the lines go under her bar
+			if _is_boss(e):
+				my += 34.0
 		for m in _mods:   # Luna's twist icon beside each line; green good, red bad (dev189)
 			if not Promotion.MODS.has(m):
 				continue
@@ -5296,12 +5867,14 @@ func _draw_hud() -> void:
 	var chip := Rect2(14, HUD_H, 48, 19)
 	if not _rc_on: _hc.draw_style_box(UIKit.pill(Color(0.094, 0.145, 0.239, 0.95), 9, Vector2.ZERO), chip)
 	if not _rc_on: _hc.draw_string(title_font, Vector2(chip.position.x, chip.position.y + 14), "LV %d" % run_level, HORIZONTAL_ALIGNMENT_CENTER, chip.size.x, 11, Color(0.9, 0.84, 1.0))
-	_draw_card_row(Vector2(14.0, HUD_H + 24.0))   # its own row under the XP bar
+	_draw_card_row(Vector2(14.0, HUD_H + 26.0))   # its own row under the XP bar
 	_draw_auto_btn()
 	_draw_ult_btn()
 	_draw_wing_chip()
-	_draw_streak()
 	_draw_overdrive()
+	if picking:   # a pick is open over the fight: the passing items (streak, boss bar, NEW ENEMY card) stay out of its way
+		return
+	_draw_streak()
 	_draw_move_tip()
 	var bar_n := 0
 	for e in enemies:
@@ -5309,6 +5882,10 @@ func _draw_hud() -> void:
 			e["bar_slot"] = bar_n   # two bosses (a Boss Rush pair): the second bar sits under the first
 			bar_n += 1
 			_draw_boss_bar(e)
+	# the NEW ENEMY card sits under whatever is above it: the card row, then the boss bar(s)
+	_intro_y = HUD_H + (34.0 if card_levels.is_empty() else 54.0)
+	if bar_n > 0:
+		_intro_y = HUD_H + (64.0 if card_levels.is_empty() else 82.0) + 26.0 * bar_n
 	_draw_objectives_banner()
 	_draw_intro()
 
@@ -5333,7 +5910,7 @@ func _draw_boss_bar(e: Dictionary) -> void:
 	var fill := clampf(f * layers - (cur - 1), 0.0, 1.0)
 	var lag_fill := clampf(lag * layers - (cur - 1), 0.0, 1.0)
 	var bw := 260.0
-	var by := HUD_H + 56.0 - 8.0 * (1.0 - a) + 26.0 * float(e.get("bar_slot", 0))
+	var by := HUD_H + (56.0 if card_levels.is_empty() else 74.0) - 8.0 * (1.0 - a) + 26.0 * float(e.get("bar_slot", 0))   # under the card row when there is one
 	var r := Rect2(FIELD_W * 0.5 - bw * 0.5, by, bw, 8)
 	var cut := 5.0
 	var frame := PackedVector2Array([r.position + Vector2(-cut - 3, 4), r.position + Vector2(-3, -3), Vector2(r.end.x + 3, r.position.y - 3),
@@ -5366,7 +5943,7 @@ func _draw_intro() -> void:
 	var t: float = _intro.t
 	var a: float = smoothstep(0.0, 0.25, t) * (1.0 - smoothstep(3.5, 4.0, t))
 	var id: String = _intro.id
-	var r := Rect2(FIELD_W * 0.5 - 160.0, HUD_H + 34.0 - 10.0 * (1.0 - smoothstep(0.0, 0.25, t)), 320.0, 74.0)
+	var r := Rect2(FIELD_W * 0.5 - 160.0, _intro_y - 10.0 * (1.0 - smoothstep(0.0, 0.25, t)), 320.0, 74.0)
 	var cut := 10.0
 	var frame := PackedVector2Array([r.position + Vector2(cut, 0), Vector2(r.end.x, r.position.y), Vector2(r.end.x, r.end.y - cut),
 		Vector2(r.end.x - cut, r.end.y), Vector2(r.position.x, r.end.y), r.position + Vector2(0, cut), r.position + Vector2(cut, 0)])
@@ -5427,11 +6004,11 @@ func _toggle_cards() -> void:
 		return
 	var dim := ColorRect.new()
 	dim.color = Color(0.0, 0.01, 0.04, 0.6)
+	dim.position = Vector2(0, -_safe_top)
 	dim.size = get_viewport_rect().size
 	dim.gui_input.connect(func(ev): if ev is InputEventMouseButton and ev.pressed: _toggle_cards())
 	_cards_view.add_child(dim)
 	var box := UIKit.panel(16)
-	box.position = Vector2(24, HUD_H + 40)
 	box.custom_minimum_size = Vector2(FIELD_W - 48, 0)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 10)
@@ -5440,32 +6017,55 @@ func _toggle_cards() -> void:
 	v.add_child(title)
 	if card_levels.is_empty():
 		v.add_child(UIKit.label("No cards yet. Collect gems to level up!", 12, UIKit.MUTED, HORIZONTAL_ALIGNMENT_CENTER))
+	# five across, every cell the same size (picture, name on up to two lines, level: gold when at its top),
+	# so a full build of twenty-odd cards fits a short phone; more than fits scrolls inside the box
 	var grid := GridContainer.new()
-	grid.columns = 4
-	grid.add_theme_constant_override("h_separation", 8)
-	grid.add_theme_constant_override("v_separation", 8)
+	grid.columns = 5
+	grid.add_theme_constant_override("h_separation", 4)
+	grid.add_theme_constant_override("v_separation", 6)
+	grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	for id in card_levels:
 		var def: Dictionary = Cards.def(id)
 		var cell := VBoxContainer.new()
-		cell.custom_minimum_size = Vector2(92, 0)
-		cell.add_child(_card_pic(id, 56.0 if not Cards.is_evo(id) else 40.0))
-		var nl := UIKit.label(def.name, 11, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
+		cell.add_theme_constant_override("separation", 1)
+		cell.custom_minimum_size = Vector2(76, 0)
+		cell.add_child(_card_pic(id, 42.0))
+		var nl := UIKit.label(def.name, 10, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
+		nl.add_theme_font_size_override("font_size", 11)
+		nl.add_theme_constant_override("line_spacing", -2)
 		nl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		nl.custom_minimum_size = Vector2(76, 28)
+		nl.size = Vector2(76, 28)
+		nl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		nl.clip_text = true
 		cell.add_child(nl)
-		var lv_text := "EVOLVED" if Cards.is_evo(id) else "Lv.%d / %d" % [int(card_levels[id]), int(def.max)]
-		cell.add_child(UIKit.label(lv_text, 10, Cards.COLOR[def.rarity], HORIZONTAL_ALIGNMENT_CENTER))
-		if Cards.CARDS.has(id) and Cards.overcharged(card_levels, id):
-			cell.add_child(UIKit.label("OVERCHARGED", 9, Color(1.0, 0.82, 0.32), HORIZONTAL_ALIGNMENT_CENTER))
+		var top: bool = Cards.CARDS.has(id) and Cards.overcharged(card_levels, id)
+		var lv_text := "EVOLVED" if Cards.is_evo(id) else "%d / %d" % [int(card_levels[id]), int(def.max)]
+		var ll := UIKit.label(lv_text, 10, Color(1.0, 0.82, 0.32) if top else Cards.COLOR[def.rarity], HORIZONTAL_ALIGNMENT_CENTER)
+		ll.add_theme_font_size_override("font_size", 11)
+		cell.add_child(ll)
 		grid.add_child(cell)
-	v.add_child(grid)
+	var rows: int = ceili(card_levels.size() / 5.0)
+	var grid_h: float = rows * 90.0
+	var room: float = FIELD_H - _safe_bot - HUD_H - 170.0
+	if grid_h > room:
+		var sc := ScrollContainer.new()
+		sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		sc.custom_minimum_size = Vector2(0, room)
+		sc.add_child(grid)
+		grid.size_flags_horizontal = Control.SIZE_EXPAND | Control.SIZE_SHRINK_CENTER
+		v.add_child(sc)
+	else:
+		v.add_child(grid)
 	var close := UIKit.gold_button("Back to battle")
-	close.custom_minimum_size = Vector2(0, 42)
+	close.custom_minimum_size = Vector2(0, 46)
 	close.pressed.connect(_toggle_cards)
 	v.add_child(close)
-	box.add_child(v)
+	box.add_child(_padded(v))
 	_cards_view.add_child(box)
-	box.modulate.a = 0.0
-	box.create_tween().tween_property(box, "modulate:a", 1.0, 0.15)
+	box.size = Vector2(FIELD_W - 48, box.get_combined_minimum_size().y)
+	box.position = Vector2(24, maxf(HUD_H + 14.0, (FIELD_H - _safe_bot - box.size.y) * 0.46))
+	UIKit.pop_in(box)   # the same motion as the pause menu
 
 # ------------------------------------------------------------------ area briefing
 
@@ -5538,7 +6138,7 @@ func _maybe_brief() -> void:
 # else a small faceted shape in the part's colour with a slow turn.
 func _draw_part_pickup(p: Vector2, kind: String, a: float) -> void:
 	var col: Color = Parts.KINDS[kind].color
-	draw_circle(p, 13.0, Color(0.0, 0.01, 0.05, 0.55 * a))
+	Backdrop.dot(self, p, 13.0, Color(0.0, 0.01, 0.05, 0.55 * a))
 	draw_arc(p, 12.0 + sin(time_alive * 5.0) * 1.0, 0.0, TAU, 20, Color(col, 0.8 * a), 1.4, true)
 	if _tex.has("part_" + kind):
 		draw_texture_rect(_tex["part_" + kind], Rect2(p - Vector2(11, 11), Vector2(22, 22)), false, Color(1, 1, 1, a))
@@ -5579,8 +6179,26 @@ func _part_drops(e: Dictionary, def: Dictionary) -> Array:
 	return out
 
 # bug health for this run: the stage's scaling, Elite, and a promotion trial on top
+# THE TWISTS NUMBERS (Promotion.MODS "fx"), applied once the hero s own numbers, the base and the research are in.
+# (Until 2026-11-30 Rapid fire, Sharpshooter, Reinforced and Overcharge were set BEFORE the hero s numbers and
+# then overwritten by them: those four advantages did nothing.)
+var _mods_coins := 1.0
+func _mods_late() -> void:
+	fire_rate_mult *= Promotion.fx(_mods, "fire_rate")
+	damage_mult *= Promotion.fx(_mods, "damage")
+	_crit_rate += Promotion.fx_add(_mods, "crit")
+	_crit_dmg += Promotion.fx_add(_mods, "crit_dmg")
+	pilot_hp_max = maxf(roundf(pilot_hp_max * Promotion.fx(_mods, "hero_hp")), 1.0)
+	pilot_hp = pilot_hp_max
+	_gem_xp_mult *= Promotion.fx(_mods, "xp")
+	_ult_cd /= Promotion.fx(_mods, "ability")
+	_mods_coins = Promotion.fx(_mods, "coins")
+	_coin_mult *= _mods_coins
+	shield = shield_max * clampf(Promotion.fx(_mods, "shield_start"), 0.0, 1.0)
+	hull = hull_max * clampf(Promotion.fx(_mods, "hull_start"), 0.05, 1.0)
+
 func _hp_mult() -> float:
-	return StageData.hp_mult(stage, false) * (StageData.elite_mult(wave_index) if elite else 1.0) * (Promotion.hp_mult(promo) if promo >= 0 else 1.0) * (Promotion.etrial_hp(int(etrial.step)) if not etrial.is_empty() else 1.0) * (1.25 if _mods.has("thick_shells") else 1.0) * (Promotion.DAILY_HP if daily else 1.0) * (BossRush.hp(wave_index) if boss_rush else 1.0) * (Events.EVENT_HP if event_run else 1.0) * (Runs.ELITE_HP if run_mode and _run_kind() == "elite" else 1.0) * (Runs.step_hp(_run) if run_mode else 1.0) * _no_turret_hp() * _tough() * (Horde.hp(wave_index) if horde else 1.0) * (Events.ANOMALY_HP if _kit_on else 1.0)
+	return StageData.hp_mult(stage, false) * (StageData.elite_mult(wave_index) if elite else 1.0) * (Promotion.hp_mult(promo) if promo >= 0 else 1.0) * (Promotion.etrial_hp(int(etrial.step)) if not etrial.is_empty() else 1.0) * Promotion.fx(_mods, "bug_hp") * (Promotion.daily_hp() if daily else 1.0) * (BossRush.hp(wave_index) if boss_rush else 1.0) * (Events.EVENT_HP if event_run else 1.0) * (Runs.ELITE_HP if run_mode and _run_kind() == "elite" else 1.0) * (Runs.step_hp(_run) if run_mode else 1.0) * _no_turret_hp() * _tough() * (Horde.hp(wave_index) if horde else 1.0) * (Events.anomaly_hp({}, stage) if _kit_on else 1.0)
 
 # HORDE: endless waves from your best Standard stage's wave list, every wave tougher and bigger, a boss
 # every tenth (horde.gd Horde: the climb, the bosses, the milestones). The wave reached is the score.
@@ -5679,6 +6297,7 @@ func _traits(e: Dictionary) -> Array:
 
 # a shielded bug's bubble takes the hit first; returns what gets through
 func _through_shield(e: Dictionary, dmg: float) -> float:
+	dmg = _ways_dmg(e, dmg)   # FAMILY WAYS: a crystal warded by a Geode
 	var sh: float = float(e.get("shield_hp", 0.0))
 	if sh <= 0.0:
 		return dmg
@@ -5746,8 +6365,8 @@ func _draw_variant(e: Dictionary, size: float) -> void:
 				draw_colored_polygon(poly, Color(0.34, 0.37, 0.44, 0.95))
 				draw_polyline(top, Color(0.85, 0.89, 0.96, 0.85), 1.4, true)    # the top edge catches the light
 				draw_polyline(bot, Color(0.1, 0.11, 0.14, 0.9), 1.0, true)      # its shadow edge
-				draw_circle(top[0].lerp(bot[0], 0.5), 1.3, Color(0.8, 0.84, 0.92))
-				draw_circle(top[8].lerp(bot[8], 0.5), 1.3, Color(0.8, 0.84, 0.92))
+				Backdrop.dot(self, top[0].lerp(bot[0], 0.5), 1.3, Color(0.8, 0.84, 0.92))
+				Backdrop.dot(self, top[8].lerp(bot[8], 0.5), 1.3, Color(0.8, 0.84, 0.92))
 				if i == plates - 1 and fmod(k * 3.0, 1.0) > 0.0 and fmod(k * 3.0, 1.0) < 0.5:
 					draw_polyline(PackedVector2Array([Vector2(-bw * 0.4, y - bh * 0.5), Vector2(-bw * 0.1, y + bh * 0.1), Vector2(bw * 0.15, y - bh * 0.3), Vector2(bw * 0.35, y + bh * 0.5)]), Color(0.05, 0.05, 0.07, 0.95), 1.2, true)
 			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
@@ -5770,7 +6389,7 @@ func _draw_variant(e: Dictionary, size: float) -> void:
 					draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 					r = -1.0
 				if r > 0.0:
-					draw_circle(e.pos, r, Color(col, (0.06 + 0.06 * k) * flick))
+					Backdrop.dot(self, e.pos, r, Color(col, (0.06 + 0.06 * k) * flick))
 					for i in 7:
 						var hc: Vector2 = e.pos if i == 0 else e.pos + Vector2.from_angle(float(i) * TAU / 6.0 + 0.5) * r * 0.52
 						var hp := PackedVector2Array()
@@ -5844,7 +6463,7 @@ func _draw_status(e: Dictionary, size: float) -> void:
 			draw_polyline(PackedVector2Array([pts[0], pts[1], pts[2], pts[3], pts[0]]), Color(0.45, 0.75, 1.0, 0.8), 1.0, true)
 		if frozen:
 			# the ice block: a pale shell over the body with a glint across it
-			draw_circle(e.pos, size * 0.44, Color(0.72, 0.9, 1.0, 0.22))
+			Backdrop.dot(self, e.pos, size * 0.44, Color(0.72, 0.9, 1.0, 0.22))
 			draw_arc(e.pos, size * 0.44, 0.0, TAU, 28, Color(0.85, 0.96, 1.0, 0.55), 1.5, true)
 			draw_line(e.pos + Vector2(-size * 0.2, -size * 0.26), e.pos + Vector2(size * 0.04, -size * 0.34), Color(1, 1, 1, 0.7), 2.0, true)
 	if float(e.get("burn_t", 0.0)) > 0.0 and _p1.has("bug_burning_0"):
@@ -5879,7 +6498,7 @@ func _update_fire_patches(delta: float) -> void:
 		for o in enemies:
 			if o.type != "spore" and o.pos.distance_to(fp.pos) < float(fp.r):
 				o.burn_t = maxf(float(o.get("burn_t", 0.0)), 1.2)
-				o.burn_dps = 0.05 * float(o.hp_max)
+				o.burn_dps = (0.01 if _is_boss(o) else 0.05) * float(o.hp_max)
 		live.append(fp)
 	_fire_patches = live
 
@@ -5903,8 +6522,8 @@ func _draw_fire_patches() -> void:
 			_p1_frames("fire_patch", c, r * 2.5, time_alive * 7.0 + float(fp.ph) * 4.0, a, float(fp.ph))
 			continue
 		draw_set_transform(c, 0.0, Vector2(1.0, 0.45))
-		draw_circle(Vector2.ZERO, r, Color(1.0, 0.35, 0.08, 0.16 * a))
-		draw_circle(Vector2.ZERO, r * 0.6, Color(1.0, 0.6, 0.15, 0.18 * a))
+		Backdrop.dot(self, Vector2.ZERO, r, Color(1.0, 0.35, 0.08, 0.16 * a))
+		Backdrop.dot(self, Vector2.ZERO, r * 0.6, Color(1.0, 0.6, 0.15, 0.18 * a))
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 		# flames of uneven size, scattered over the patch, each on its own flicker (not a tidy row)
 		for i in 6:
@@ -6030,6 +6649,25 @@ func _draw_mark(e: Dictionary, size: float) -> void:
 	draw_set_transform(e.pos, time_alive * 0.9 + float(e.ph), Vector2.ONE)
 	draw_texture_rect(_p2["mark"], Rect2(-w * 0.5, -w * 0.5, w, w), false, Color(1.0, 0.25, 0.4, 0.75 * clampf(mt / 0.3, 0.0, 1.0)))
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+# THE TWO ELEMENT EFFECTS THAT SHOWED NOTHING ON THE BUG (2026-11-30, REVIEW-elements.md). Ice, fire, the dark
+# mark, ink and ghost-flame all show; the energy beam BUILDING UP on a bug (Rook s ramp, Orbit s focus) and
+# the void DRAIN did not. Energy: a thin ring in his colour closes round the bug as the beam builds, bright
+# when full. Void: a few motes of his colour run from the bug to the hero while it is being drained.
+func _draw_elem_signs(e: Dictionary, size: float) -> void:
+	var n: int = int(e.get("ramp", 0))
+	if n > 1 and time_alive - float(e.get("ramp_at", -9.0)) < 0.6:
+		var w: Dictionary = _weapon()
+		var top: int = (int(w.get("focus_max", 10)) + int(_steps.get("focus_add", 0))) if _stream_fx == "focus" else (int(w.get("ramp_max", 6)) + int(_steps.get("ramp_max_add", 0)))
+		var k: float = clampf(float(n) / float(maxi(top, 1)), 0.0, 1.0)
+		var rc: Color = Color(Shots.colours(_shot_key)[1]).lerp(Color.WHITE, 0.35 if k >= 1.0 else 0.0)
+		draw_arc(e.pos, size * 0.56, -PI * 0.5, -PI * 0.5 + TAU * k, 4 + int(28.0 * k), Color(rc, 0.55 + 0.4 * k), 3.0 if k >= 1.0 else 2.0, true)
+	var da: float = time_alive - float(e.get("drain_at", -9.0))
+	if da < 0.3:
+		var dc: Color = Color(Shots.colours(_shot_key)[1]).lerp(Color.WHITE, 0.3)
+		for i in 3:
+			var f: float = fposmod(time_alive * 1.9 + float(i) / 3.0 + float(e.ph), 1.0)
+			draw_circle(Vector2(e.pos).lerp(soldier_pos, f), 2.6 - 1.2 * f, Color(dc, (0.85 - 0.6 * f) * (1.0 - da / 0.3)))
 
 # on the bug: gold streaks trailing behind it (it is moving down the screen, so they trail up)
 func _draw_runner(e: Dictionary, size: float) -> void:
@@ -6266,7 +6904,7 @@ func _draw_wing_chip() -> void:
 	var r := _ult_rect()
 	var c := Vector2(r.get_center().x, r.position.y - 26.0)
 	var col: Color = Heroes.element_color(Heroes.element_of(_wing_id))
-	_hc.draw_circle(c, 17.0, Color(0.055, 0.09, 0.157, 0.88))
+	Backdrop.dot(_hc, c, 17.0, Color(0.055, 0.09, 0.157, 0.88))
 	_hc.draw_arc(c, 16.0, 0.0, TAU, 32, Color(1, 1, 1, 0.1), 1.5, true)
 	_hc.draw_arc(c, 16.0, -PI / 2.0, -PI / 2.0 + TAU * (1.0 - _wing_t / WING_CD), 32, Color(col, 0.85), 2.0, true)
 	var icon: Texture2D = _tex_cached(UIKit.ELEMENT_ICON.get(Heroes.element_of(_wing_id), "el_energy"))
@@ -6286,9 +6924,9 @@ func _draw_ult_btn() -> void:
 	var c := r.get_center()
 	var ready: bool = open and _ult_t <= 0.0
 	var pulse: float = 0.5 + 0.5 * sin(time_alive * 5.0)
-	_hc.draw_circle(c, 29.0, Color(0.055, 0.09, 0.157, 0.88))
+	Backdrop.dot(_hc, c, 29.0, Color(0.055, 0.09, 0.157, 0.88))
 	if ready:
-		_hc.draw_circle(c, 29.0, Color(col, 0.16 + 0.1 * pulse))
+		Backdrop.dot(_hc, c, 29.0, Color(col, 0.16 + 0.1 * pulse))
 		_hc.draw_arc(c, 28.0, 0.0, TAU, 48, Color(col, 0.75 + 0.25 * pulse), 2.5, true)
 	else:
 		_hc.draw_arc(c, 28.0, 0.0, TAU, 48, Color(1, 1, 1, 0.1), 2.0, true)
@@ -6648,7 +7286,7 @@ func _hevo_draw2() -> void:
 			draw_rect(Rect2(m.x - w * 1.6, 0.0, w * 3.2, m.y), Color(el, 0.16))
 			draw_rect(Rect2(m.x - w, 0.0, w * 2.0, m.y), Color(el, 0.45))
 			draw_rect(Rect2(m.x - w * 0.35, 0.0, w * 0.7, m.y), Color(1, 1, 1, 0.9))
-			draw_circle(m, w * 1.5, Color(1, 1, 1, 0.7))
+			Backdrop.dot(self, m, w * 1.5, Color(1, 1, 1, 0.7))
 	elif _railstorm and _beam_cd < 0.6 and not enemies.is_empty():   # the half second before: a thin line shows where it will go
 		var m2: Vector2 = _muzzle_world()
 		draw_line(m2, Vector2(m2.x, 0.0), Color(1, 1, 1, 0.25), 1.0)
@@ -6665,7 +7303,7 @@ func _hevo_draw2() -> void:
 		for i in 13:   # flak puffs popping along it
 			var u: float = fposmod(i * 0.618 + time_alive * (0.9 + 0.13 * (i % 4)), 1.0)
 			var px: float = _wall_at.x - WALL_HALF + (i + 0.5) * (WALL_HALF * 2.0 / 13.0)
-			draw_circle(Vector2(px, _wall_at.y + sin(i * 2.4) * 5.0), 3.0 + 9.0 * u, Color(col, (1.0 - u) * 0.8 * a))
+			Backdrop.dot(self, Vector2(px, _wall_at.y + sin(i * 2.4) * 5.0), 3.0 + 9.0 * u, Color(col, (1.0 - u) * 0.8 * a))
 	if _p1.has("fire_trail") and _wake_pts.size() > 1:   # Luna s line of fire, laid as one ribbon along the wake
 		var run := 0.0
 		for i in range(1, _wake_pts.size()):
@@ -6683,8 +7321,8 @@ func _hevo_draw2() -> void:
 	for p in _wake_pts:
 		var lk: float = clampf(float(p.life) / WAKE_T, 0.0, 1.0)
 		var fl: float = 0.85 + 0.15 * sin(time_alive * 22.0 + float(p.pos.x))
-		draw_circle(Vector2(p.pos), WAKE_R * (0.5 + 0.5 * lk) * fl, Color(1.0, 0.45, 0.12, 0.22 * lk))
-		draw_circle(Vector2(p.pos), WAKE_R * 0.4 * lk * fl, Color(1.0, 0.8, 0.35, 0.5 * lk))
+		Backdrop.dot(self, Vector2(p.pos), WAKE_R * (0.5 + 0.5 * lk) * fl, Color(1.0, 0.45, 0.12, 0.22 * lk))
+		Backdrop.dot(self, Vector2(p.pos), WAKE_R * 0.4 * lk * fl, Color(1.0, 0.8, 0.35, 0.5 * lk))
 
 func _hevo_shot() -> float:   # one of the hero s shots, the measure for what these do
 	return float(_weapon().damage) * damage_mult
@@ -6860,7 +7498,7 @@ func _hevo_draw3() -> void:
 		Backdrop.soft_glow(self, Vector2(_wm_p[i]), WM_W * 0.95, Color(1.0, 0.82, 0.4, 0.3 + 0.06 * sin(time_alive * 3.0 + i * 2.0)))   # a soft gold light under it, as under the base s guard drone (a flat disc and a ring stood here and washed the drone out)
 		draw_texture_rect(tx, Rect2(Vector2(_wm_p[i]) - Vector2(WM_W, h) * 0.5, Vector2(WM_W, h)), false, Color(1.6, 1.5, 1.3))
 		if float(_wm_flash[i]) > 0.0:
-			draw_circle(Vector2(_wm_p[i]) + Vector2(0.0, -h * 0.5), 5.0, Color(1, 1, 1, 0.8))
+			Backdrop.dot(self, Vector2(_wm_p[i]) + Vector2(0.0, -h * 0.5), 5.0, Color(1, 1, 1, 0.8))
 
 
 # HERO SIGNATURES = AN AURA (agreed with Rudy): his signature evolution puts a ring of his element round
@@ -6931,7 +7569,7 @@ func _hevo_draw4() -> void:
 		draw_texture_rect(_p2["aura_ring"], Rect2(-aw * 0.5, -aw * 0.5, aw, aw), false, Color(col.lerp(Color.WHITE, 0.2), 0.6 + 0.25 * br))
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 		return
-	draw_circle(soldier_pos, SIG_R, Color(col, 0.05 + 0.03 * br))
+	Backdrop.dot(self, soldier_pos, SIG_R, Color(col, 0.05 + 0.03 * br))
 	draw_arc(soldier_pos, SIG_R, 0.0, TAU, 64, Color(col, 0.35 + 0.2 * br), 1.5, true)
 	for i in 6:   # six short arcs turning on the ring
 		var a0: float = time_alive * 0.7 + TAU * i / 6.0
@@ -6951,11 +7589,11 @@ func _hevo_draw() -> void:
 				var rw: float = rh * rtx.get_width() / rtx.get_height()
 				draw_set_transform(Vector2(e.pos) + Vector2(float(e.r) * 0.35, -float(e.r) * 0.7), 0.22 + 0.05 * sin(time_alive * 5.0 + float(e.ph)), Vector2.ONE)
 				draw_texture_rect(rtx, Rect2(-rw * 0.5, -rh, rw, rh), false, Color(1.7, 1.6, 1.35))
-				draw_circle(Vector2(0.0, -rh + 1.5), 1.6 + 0.8 * absf(sin(time_alive * 18.0)), Color(1.0, 0.95, 0.7, 0.85))
+				Backdrop.dot(self, Vector2(0.0, -rh + 1.5), 1.6 + 0.8 * absf(sin(time_alive * 18.0)), Color(1.0, 0.95, 0.7, 0.85))
 				draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 			else:
 				draw_line(Vector2(e.pos), top, gold, 3.0, true)   # the rod: a thin gold pin with a ball on top
-				draw_circle(top, 3.5 + 1.2 * sin(time_alive * 18.0), gold)
+				Backdrop.dot(self, top, 3.5 + 1.2 * sin(time_alive * 18.0), gold)
 			pass   # (the big gold ring that showed the rod s reach is gone, Rudy 2026-11-26: the pin and its arcs say enough)
 	for l in _leeches:
 		if not l.has("at"):
@@ -6967,8 +7605,8 @@ func _hevo_draw() -> void:
 			_draw_hunter(hp2, ha + PI, HUNTER_LEN)
 			continue
 		var p: Vector2 = Vector2(l.at) + Vector2.RIGHT.rotated(ang) * 13.0
-		draw_circle(p, 8.0, Color(gold, 0.25))
-		draw_circle(p, 4.5, gold)
+		Backdrop.dot(self, p, 8.0, Color(gold, 0.25))
+		Backdrop.dot(self, p, 4.5, gold)
 		draw_line(p, p - Vector2.RIGHT.rotated(ang + PI / 2.0) * 10.0, Color(gold, 0.6), 2.5, true)
 	if _p2.has("hunter"):   # a hunter still in flight: the machine itself rides its bolt of light
 		for bl in bullets:
@@ -7080,7 +7718,7 @@ func _draw_strikes() -> void:
 	var col: Color = _hazard().get("col", Color.WHITE)
 	for s in _strikes:
 		var k: float = 1.0 - float(s.t) / (STRIKE_WARN * _warn_mult)
-		draw_circle(s.pos, STRIKE_R, Color(col, 0.07 + 0.12 * k))
+		Backdrop.dot(self, s.pos, STRIKE_R, Color(col, 0.07 + 0.12 * k))
 		draw_arc(s.pos, STRIKE_R, 0.0, TAU, 48, Color(col, 0.5 + 0.5 * k), 2.0, true)
 		draw_arc(s.pos, STRIKE_R * (2.2 - 1.2 * k), 0.0, TAU, 48, Color(col, 0.25 + 0.5 * k), 2.0, true)
 		for i in 4:
@@ -7143,7 +7781,7 @@ func _draw_crate(e: Dictionary) -> void:
 	var s := 54.0
 	var leaving: float = clampf((float(e.t) - SUPPLY_STAY + 1.5) / 1.5, 0.0, 1.0)
 	draw_set_transform(e.pos, sin(e.t * 2.0) * 0.12, Vector2.ONE)
-	draw_circle(Vector2.ZERO, 34.0, Color(0.4, 0.95, 0.7, 0.10 * (1.0 - leaving)))
+	Backdrop.dot(self, Vector2.ZERO, 34.0, Color(0.4, 0.95, 0.7, 0.10 * (1.0 - leaving)))
 	if _crate_tex != null:
 		draw_texture_rect(_crate_tex, Rect2(-s * 0.5, -s * 0.5, s, s), false, Color(1, 1, 1, 1.0 - 0.7 * leaving))
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
@@ -7183,8 +7821,11 @@ func _open_supply() -> void:
 		c.queue_free()
 	_supply_panel.visible = true
 	var dim := ColorRect.new()
-	dim.color = Color(0, 0, 0, 0.55)
-	dim.size = Vector2(FIELD_W, FIELD_H)
+	dim.color = Color(0.0, 0.01, 0.04, 0.64)
+	dim.position = Vector2(0, -_safe_top)
+	dim.size = get_viewport_rect().size
+	dim.modulate.a = 0.0
+	dim.create_tween().tween_property(dim, "modulate:a", 1.0, 0.18)
 	dim.mouse_filter = Control.MOUSE_FILTER_STOP
 	_supply_panel.add_child(dim)
 	var title := UIKit.title("SUPPLY DROP", 24, Color(0.5, 1.0, 0.78), HORIZONTAL_ALIGNMENT_CENTER)
@@ -7234,7 +7875,9 @@ func _open_supply() -> void:
 		v.add_child(tl)
 		b.add_child(v)
 		var k: int = i
-		b.pressed.connect(func(): _supply_pick(k))
+		b.pressed.connect(func():
+			_supply_pick(k)
+			_undim())
 		_supply_panel.add_child(b)
 		b.pivot_offset = Vector2(w, h) * 0.5
 		b.scale = Vector2(0.85, 0.85)
@@ -7766,7 +8409,7 @@ func _draw_core_base() -> void:
 		for i in 14:
 			var fx: float = fmod(37.0 + i * 71.3 + sin(time_alive * 0.7 + i) * 9.0, FIELD_W)
 			var k: float = fmod(time_alive * 0.22 + i * 0.173, 1.0)
-			draw_circle(Vector2(fx, cy + k * (BC_ZONE - 40.0)), 1.4, Color(0.75, 0.95, 1.0, 0.45 * (1.0 - k)))
+			Backdrop.dot(self, Vector2(fx, cy + k * (BC_ZONE - 40.0)), 1.4, Color(0.75, 0.95, 1.0, 0.45 * (1.0 - k)))
 
 # ------------------------------------------------------------------ BASE CARDS (Rudy 2026-11-18)
 # One card per building on the base (Cards "bcard"), taken once, from in-fight level 4. Each changes
@@ -8220,7 +8863,7 @@ func _draw_pulse() -> void:
 	var cyan := _pulse_col().lerp(Color(0.31, 0.88, 1.0), 0.25)   # toward the colour of the building on slot 1
 	var ready := _pulse_t <= 0.0
 	if _pulse_kind != "" and _tex.has("bld_" + _pulse_kind):   # whose pulse it is: its picture in the middle of the button
-		draw_circle(eye, 13.0, Color(0.03, 0.06, 0.12, 0.72))
+		Backdrop.dot(self, eye, 13.0, Color(0.03, 0.06, 0.12, 0.72))
 		draw_texture_rect(_tex["bld_" + _pulse_kind], Rect2(eye - Vector2(11, 11), Vector2(22, 22)), false, Color(1, 1, 1, 1.0 if ready else 0.55))
 	if _pulse_dmg_t > 0.0 or _pulse_drone_t > 0.0:   # a boost is running: a thin arc round the hero / the drone
 		var bp: Vector2 = soldier_pos if _pulse_dmg_t > 0.0 else (_drone_pos() if _drone_on else eye)
@@ -8936,11 +9579,11 @@ func _draw_poison() -> void:
 		return
 	var a: float = clampf(_poison_t / 0.5, 0.0, 1.0)
 	var pulse: float = 0.5 + 0.5 * sin(time_alive * 6.0)
-	draw_circle(soldier_pos, 26.0 + 3.0 * pulse, Color(0.4, 1.0, 0.3, 0.12 * a))
+	Backdrop.dot(self, soldier_pos, 26.0 + 3.0 * pulse, Color(0.4, 1.0, 0.3, 0.12 * a))
 	draw_arc(soldier_pos, 27.0 + 3.0 * pulse, 0.0, TAU, 28, Color(0.55, 1.0, 0.4, 0.55 * a), 1.5, true)
 	for i in 4:
 		var ph: float = fmod(time_alive * 0.9 + float(i) * 0.25, 1.0)
-		draw_circle(soldier_pos + Vector2(sin(float(i) * 2.4 + time_alive) * 18.0, 14.0 - 44.0 * ph), 2.6 * (1.0 - ph), Color(0.6, 1.0, 0.45, 0.8 * (1.0 - ph) * a))
+		Backdrop.dot(self, soldier_pos + Vector2(sin(float(i) * 2.4 + time_alive) * 18.0, 14.0 - 44.0 * ph), 2.6 * (1.0 - ph), Color(0.6, 1.0, 0.45, 0.8 * (1.0 - ph) * a))
 	draw_string(hud_font, soldier_pos + Vector2(-30.0, 46.0), "POISON %ds" % ceili(_poison_t), HORIZONTAL_ALIGNMENT_CENTER, 60.0, 10, Color(0.6, 1.0, 0.45, a))
 
 func _dbg_boss_attack() -> void:
@@ -9521,7 +10164,7 @@ func _draw_special_solid() -> void:
 			continue
 		var k: float = clampf(1.0 - float(o.t) / float(o.dur), 0.0, 1.0)
 		var s: float = 88.0 * (0.5 + 0.5 * clampf(k * 14.0, 0.0, 1.0)) * (1.0 + 0.25 * maxf(0.0, 1.0 - k * 10.0))   # lands with a little bounce
-		draw_circle(Vector2(o.pos) + Vector2(0, 5), s * 0.36, Color(0, 0, 0, 0.18))
+		Backdrop.dot(self, Vector2(o.pos) + Vector2(0, 5), s * 0.36, Color(0, 0, 0, 0.18))
 		draw_texture_rect(_fx_tex["spec_coil"], Rect2(Vector2(o.pos) - Vector2(s, s) * 0.5, Vector2(s, s)), false, Color(1.6, 1.5, 1.4, clampf(float(o.t) * 4.0, 0.0, 1.0)))   # lifted: her rust is dark against the night sky
 
 func _special_setup(sv: Dictionary, hero: String) -> void:

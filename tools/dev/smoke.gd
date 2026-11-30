@@ -61,6 +61,7 @@ func _initialize() -> void:
 	_check_campaign()
 	_check_stage_intel()
 	_check_bounties()
+	_check_sources()
 	_check_boss_trophy()
 	_check_works()
 	_check_route()
@@ -98,7 +99,10 @@ func _expect(ok: bool, msg: String) -> void:
 
 func _check_energy() -> void:
 	_expect(Energy.cost(false, 1) == 0, "stage 1 should be free")
-	_expect(Energy.cost(false, 5) == 0, "stage 5 should be free")
+	_expect(Energy.cost(false, 4) == 0, "stage 4 should be free")
+	_expect(Energy.cost(false, 5) == Energy.STAGE_COST, "stage 5 is a boss stage: no free boss farm (REVIEW-economy.md)")
+	for fs in range(1, StageData.MAX_STAGE + 1):   # no stage that pays a boss stage's extras every win may be free
+		_expect(Energy.cost(false, fs) > 0 or (fs % 5 != 0 and StageData.boss_kind(fs) == ""), "stage %d is free but pays boss drops every win" % fs)
 	_expect(Energy.cost(false, 6) == Energy.STAGE_COST, "stage 6 costs the normal price")
 	_expect(Energy.cost(true, 1) == Energy.ELITE_COST, "elite always pays")
 	_expect(Energy.cost(false) == Energy.STAGE_COST, "unknown stage pays the normal price")
@@ -310,14 +314,15 @@ func _check_unlocks() -> void:
 	_expect(Unlocks.fresh(s).is_empty(), "fresh save: nothing to announce")
 	s["stage_unlocked"] = 6
 	_expect(Unlocks.open(s, "turrets") and not Unlocks.open(s, "patrol"), "stage 5 cleared: turrets open, patrol not yet")
-	_expect(Unlocks.fresh(s) == ["ability", "auto", "turrets", "daily", "run", "repeat"], "stage 5 cleared: the ability, AUTO, turrets, the Daily Challenge, the Expedition and repeat quests to announce, table order (%s)" % str(Unlocks.fresh(s)))
+	_expect(Unlocks.fresh(s) == ["ability", "auto", "turrets", "run"], "stage 5 cleared: the ability, AUTO, the Base and the Expedition to announce, table order; the quiet ones (Daily Challenge, repeat quests) get no moment (%s)" % str(Unlocks.fresh(s)))
+	_expect(Unlocks.open(s, "daily") and Unlocks.open(s, "repeat") and not Unlocks.open({"stage_unlocked": 2, "parts": {"alloy": 9}}, "workshop"), "quiet systems still open on their stage; three Alloy no longer open the Workshop")
 	Unlocks.mark_seen(s, "turrets")
 	Unlocks.mark_seen(s, "repeat")
 	for nid in ["ability", "auto", "daily", "run"]:
 		Unlocks.mark_seen(s, nid)
 	_expect(Unlocks.fresh(s).is_empty(), "announced once")
 	s["stage_unlocked"] = 7
-	_expect(Unlocks.fresh(s) == ["patrol"], "stage 6 cleared: patrol next")
+	_expect(Unlocks.fresh(s).is_empty() and Unlocks.open(s, "patrol"), "stage 6 cleared: Patrol opens, quietly")
 	s["pilot_xp"] = Turrets.xp_for_level(8)
 	_expect(Unlocks.open(s, "drone") and Unlocks.open(s, "promotion") and not Unlocks.open(s, "elite"), "Lv.8: drone and promotion, not elite")
 	var old := {"pilot_xp": Turrets.xp_for_level(12), "stage_unlocked": 20}
@@ -710,7 +715,7 @@ func _check_ascend() -> void:
 # the next goal on Home, the daily stage twists, hero abilities (2026-11-10)
 func _check_goals() -> void:
 	_expect(Goals.next({"stage_unlocked": 1}).text == "Win your first fight" and Goals.next({"stage_unlocked": 2}).text == "Clear stage 2: your hero's ability" and Goals.stage_goal(1).text == "Clear stage 2: your hero's ability" and Goals.stage_goal(3).text == "Clear stage 3: the AUTO pilot", "stage goals: the ability at 2, AUTO at 3 (%s)" % Goals.stage_goal(1).text)
-	_expect(String(Goals.stage_goal(4).text).begins_with("Clear stage 5: The Base") and String(Goals.stage_goal(4).text).contains("base slot 2"), "stage 5 opens the Base and its second slot (%s)" % Goals.stage_goal(4).text)
+	_expect(String(Goals.stage_goal(4).text) == "Clear stage 5: The Base", "stage 5 opens the Base (%s)" % Goals.stage_goal(4).text)
 	_expect(String(Goals.stage_goal(9).text).contains(String(StageData.AREAS[1].name)), "stage 10 opens the next planet (%s)" % Goals.stage_goal(9).text)
 	var far := {"coins": 0, "stage_unlocked": 4, "pilot_xp": 0, "store_free": {"chest_u": 9999999999, "chest_e": 9999999999, "pack_daily": 9999999999, "pack_weekly": 9999999999, "pack_monthly": 9999999999}}
 	_expect(String(Goals.next(far).text).begins_with("Clear stage 5"), "nothing to do now: the next stage unlock (%s)" % Goals.next(far).text)
@@ -738,14 +743,64 @@ func _check_daily() -> void:
 	_expect(Promotion.daily_open(s) and Promotion.daily_stage(s) == 12, "it is fought on your best cleared stage")
 	s["stage_unlocked"] = 11
 	_expect(Promotion.daily_stage(s) == 9, "never on a boss stage (10 cleared -> stage 9)")
-	var kinds := {}
-	for d in 40:
-		var m := Promotion.daily_mods(500 + d)
-		_expect(m.size() == 3 and bool(Promotion.MODS[m[0]].good) and not bool(Promotion.MODS[m[1]].good) and not bool(Promotion.MODS[m[2]].good) and m[1] != m[2], "day %d: one advantage, two different disadvantages (%s)" % [d, str(m)])
-		kinds[str(m)] = true
-	_expect(kinds.size() >= 10, "the three twists change from day to day (%d different in 40 days)" % kinds.size())
-	_expect(not Promotion.daily_done(s) and Promotion.daily_won(s) and Promotion.daily_done(s) and not Promotion.daily_won(s), "the reward is once a day")
-	_expect(int(Promotion.daily_reward(s).key_u) == 1 and int(Promotion.daily_reward(s).coins) == 200 + 30 * 9, "the reward: coins by stage, 10 crystals, an Uncommon key")
+	# TODAY'S MISSION (2026-11-30): a named scenario a day, three steps, a streak
+	_expect(Promotion.SCENARIOS.size() >= 14, "fourteen scenarios or more (%d)" % Promotion.SCENARIOS.size())
+	var ids := {}
+	for sc in Promotion.SCENARIOS:
+		ids[String(sc.id)] = true
+		var good := 0
+		var bad := 0
+		for m in sc.mods:
+			_expect(Promotion.MODS.has(m), "scenario %s: twist %s is in MODS" % [sc.id, m])
+			if Promotion.MODS.has(m):
+				_expect(Promotion.mod_icon(m) != null, "twist %s has a picture" % m)
+				if bool(Promotion.MODS[m].good): good += 1
+				else: bad += 1
+		_expect(good >= 1 and bad >= 1 and sc.mods.size() <= 3, "scenario %s: something for you, something against you, three twists at most" % sc.id)
+		_expect(String(sc.name) != "" and String(sc.text).length() <= 60 and UIKit.ic(String(sc.icon)) != null, "scenario %s: a name, a short line, a picture" % sc.id)
+	_expect(ids.size() == Promotion.SCENARIOS.size(), "every scenario has its own id")
+	var seen14 := {}
+	for d in Promotion.SCENARIOS.size():
+		seen14[String(Promotion.daily_scenario(20000 + d).id)] = true
+	_expect(seen14.size() == Promotion.SCENARIOS.size(), "the days walk the whole list before a scenario repeats (%d in %d days)" % [seen14.size(), Promotion.SCENARIOS.size()])
+	_expect(is_equal_approx(Promotion.fx(["rapid", "rapid2"], "fire_rate"), 1.875) and is_equal_approx(Promotion.fx(["swift_bugs"], "bug_hp"), 1.0) and is_equal_approx(Promotion.fx_add(["sharpshooter", "deadeye"], "crit"), 0.6), "a twist s numbers: multipliers multiply, crit adds, nothing = no change")
+	Promotion.daily_force = "rush_hour"
+	var rw := Promotion.daily_waves(12)
+	var plain: Array = StageData.waves(12)
+	var n_r := 0
+	var n_p := 0
+	for w in rw:
+		for sp in w: n_r += int(sp[1])
+	for w in plain:
+		for sp in w: n_p += int(sp[1])
+	_expect(rw.size() == (plain.size() + 1) / 2 and n_r == n_p, "Rush Hour: the same bugs in half as many waves (%d waves of %d, %d bugs of %d)" % [rw.size(), plain.size(), n_r, n_p])
+	Promotion.daily_force = "heavy_hitters"
+	n_r = 0
+	for w in Promotion.daily_waves(12):
+		for sp in w: n_r += int(sp[1])
+	_expect(n_r < n_p * 0.75, "Heavy Hitters: fewer bugs (%d of %d)" % [n_r, n_p])
+	Promotion.daily_force = ""
+	_expect(Promotion.daily_steps(false, 1.0, 0.0) == 0 and Promotion.daily_steps(true, 0.3, 0.0) == 1 and Promotion.daily_steps(true, 0.6, 5.0) == 2 and Promotion.daily_steps(true, 1.0, 0.0) == 3, "the three steps: win, half the hull, untouched")
+	var day0 := 20000
+	s = {"stage_unlocked": 11, "coins": 0, "crystals": 0}
+	var r1 := Promotion.daily_finish(s, true, 0.2, 9.0, day0)
+	_expect(int(r1.steps) == 1 and int(r1.streak) == 1 and bool(r1.streak_up) and int(r1.reward.crystals) == 7 and int(r1.reward.coins) == 200 + 30 * 9 and not r1.reward.has("key_u"), "day 1, a scraped win: step 1 (coins by stage, 6 crystals + 1 for the streak)")
+	var r2 := Promotion.daily_finish(s, true, 1.0, 0.0, day0)
+	_expect(int(r2.new) == 2 and int(r2.reward.get("key_u", 0)) == 1 and int(r2.reward.crystals) == 4 and not bool(r2.streak_up) and int(r2.streak) == 1, "the same day, a clean win: steps 2 and 3 only, the streak stays")
+	var r3 := Promotion.daily_finish(s, true, 1.0, 0.0, day0)
+	_expect(int(r3.new) == 0 and r3.reward.is_empty(), "a third win the same day pays nothing")
+	_expect(int(s.crystals) == 11 and Promotion.daily_steps_taken(s, day0) == 3 and Promotion.daily_steps_taken(s, day0 + 1) == 0, "all three steps: 10 crystals + the streak s one; tomorrow starts at nothing")
+	for k in 8:
+		Promotion.daily_finish(s, true, 0.2, 9.0, day0 + 1 + k)
+	_expect(Promotion.daily_streak(s, day0 + 8) == Promotion.STREAK_MAX, "the streak stops at %d days" % Promotion.STREAK_MAX)
+	_expect(Promotion.daily_streak(s, day0 + 10) == Promotion.STREAK_MAX - 1 and Promotion.daily_streak(s, day0 + 12) == Promotion.STREAK_MAX - 3, "a missed day takes one day off the streak, not all of it")
+	var r4 := Promotion.daily_finish(s, true, 0.2, 9.0, day0 + 10)
+	_expect(int(r4.streak) == Promotion.STREAK_MAX and int(r4.reward.crystals) == 6 + Promotion.STREAK_MAX, "back after one missed day: the streak is whole again with that win")
+	var r5 := Promotion.daily_finish(s, false, 1.0, 0.0, day0 + 11)
+	_expect(int(r5.steps) == 0 and int(s.daily.last) == day0 + 10, "a lost mission pays nothing and is not a day won")
+	s = {"stage_unlocked": 11, "coins": 0}
+	_expect(not Promotion.daily_done(s) and Promotion.daily_won(s) and Promotion.daily_done(s) and not Promotion.daily_won(s), "the day is marked once")
+	_expect(int(Promotion.daily_reward(s).key_u) == 1 and int(Promotion.daily_reward(s).crystals) == 10 and int(Promotion.daily_reward(s).coins) == 300 + 45 * 9, "all three steps together: coins by stage, 10 crystals, an Uncommon key")
 
 # the collection book (Codex, 2026-11-10): four categories, a crystal reward per quarter filled
 func _check_codex() -> void:
@@ -765,6 +820,28 @@ func _check_codex() -> void:
 	s["seen_enemies"] = ["scout", "drifter", "spitter", "runner"]
 	_expect(Codex.count(s, "enemies")[0] == 3, "enemies met count; the runner tip is not an entry")
 	_expect(Progress.attention(s).quests_tabs.size() == 5 and Progress.attention(s).quests_tabs[4] == Codex.claimable(s), "the Collection tab carries its own red dot")
+	_check_quests_page()
+
+# the Quests page (rebuilt 2026-11-30): every task has a picture and a short name, time tasks count
+# minutes, every book entry has a line to say
+func _check_quests_page() -> void:
+	var q: GDScript = load("res://quests.gd")
+	for m in Progress.DAILY_POOL + Progress.CAREER:
+		_expect(q.stat_pic(String(m.stat), float(m.goal)) != null, "quest %s has a picture" % String(m.id))
+		var words := String(q.short_title(m)).split(" ", false).size()
+		_expect(words >= 1 and words <= 4, "quest %s has a short name (%s)" % [String(m.id), String(q.short_title(m))])
+	for m in Progress.REPEAT:
+		_expect(q.stat_pic(String(m.stat)) != null, "repeat quest %s has a picture" % String(m.id))
+	for t in Progress.TROPHIES:
+		_expect(q.stat_pic(String(t.stat)) != null, "trophy %s has a picture" % String(t.id))
+	_expect(String(q.count_text("seconds", 300.0, 600.0)) == "5 / 10 min", "a time task counts minutes")
+	_expect(String(q.count_text("kills", 9000.0, 5000.0)) == "5,000 / 5,000", "a count never runs past its goal")
+	_expect(String(q.reset_text()).begins_with("New tasks in "), "the daily reset clock reads")
+	_expect(int(q.trophy_owed({"claimed": 0, "reached": 2})) == 35, "two trophy tiers owe 35 crystals")
+	for cat in Codex.CATS:
+		for e in Codex.entries({}, String(cat)):
+			_expect(String(q.entry_line(String(cat), String(e.id), true)) != "", "the book has a line for %s" % String(e.id))
+			_expect(String(q.entry_line(String(cat), String(e.id), false)) != "", "the book says where to find %s" % String(e.id))
 
 # the wingmate (2026-11-10): a second owned hero lends half his passive
 func _check_wing() -> void:
@@ -806,6 +883,10 @@ func _check_events() -> void:
 	_expect(int(Events.state(s).points) == 0 and not Events.claimable(s), "a fresh week: no points, nothing to take")
 	Events.add_points(s, 45)
 	_expect(Events.reached(s) == 2 and Events.claimable(s), "45 points reach the first two rewards")
+	_expect(int(Events.next_step(s).points) == 20, "the next reward to take is the first one")
+	_expect(Events.tokens(s) == 45, "a point is a token for the Event store")
+	for th in Events.THEMES:   # a loadout week has its own bug toughness, an ordinary week none
+		_expect((Events.anomaly_hp(th) > 1.0) == th.has("loadout") and Events.anomaly_hp(th, 60) <= 7.0 and Events.anomaly_hp(th, 60) >= Events.anomaly_hp(th, 10), "theme %s: tougher bugs in a loadout week only, more so late (x%.2f at 14, x%.2f at 60)" % [th.id, Events.anomaly_hp(th), Events.anomaly_hp(th, 60)])
 	var r1 := Events.claim_next(s)
 	var r2 := Events.claim_next(s)
 	_expect(int(r1.get("coins", 0)) == 500 and int(s.coins) == 500 and int(r2.get("key_u", 0)) == 1 and int(Materials.read(s).key_u) == 1 and Events.claim_next(s).is_empty(), "the rewards are taken in order, once each")
@@ -1195,7 +1276,21 @@ func _check_research() -> void:
 	s["research"] = {"levels": {}, "active": "optics", "done_at": Research.now() - 5}
 	_expect(Research.ready(s), "a project whose time has passed while away is ready")
 
+# Horde, the climb (2026-11-30): every wave tougher and bigger, steep enough late that a run ends
+func _check_horde_climb() -> void:
+	var last := 0.0
+	for k in 40:
+		_expect(Horde.hp(k) > last and Horde.count(k) >= Horde.count(maxi(k - 1, 0)), "Horde wave %d is tougher than the one before" % (k + 1))
+		last = Horde.hp(k)
+	_expect(Horde.hp(24) > 40.0 and Horde.hp(9) < 4.0, "the climb is gentle for ten waves and a wall by the 25th (x%.1f at 10, x%.0f at 25)" % [Horde.hp(9), Horde.hp(24)])
+	_expect(Horde.boss_at(20, 9).size() == 2 and Horde.boss_at(20, 8).is_empty(), "a boss closes every tenth wave")
+	var s := {"crystals": 0}
+	var r := Horde.finish(s, 12, 50)
+	_expect(int(r.miles) == 2 and int(s.crystals) == 10 + 15 and Horde.next_mile(s) == 15, "12 waves cleared: the prizes of waves 5 and 10, once")
+	_expect(int(Horde.finish(s, 12, 80).miles) == 0 and int(Horde.stats(s).runs) == 2 and int(Horde.stats(s).kills) == 80, "the same climb again pays no prize; runs and best kills are kept")
+
 func _check_bossrush() -> void:
+	_check_horde_climb()
 	var s := {"stage_unlocked": 12}
 	_expect(not BossRush.open(s), "closed before stage %d" % BossRush.RUSH_FROM)
 	s["stage_unlocked"] = 31
@@ -1811,6 +1906,26 @@ func _check_chips() -> void:
 				_expect(Chips.chip_name(id, hid, String(GearData.CLASS_ITEM[cls])) != "", "%s %s has a named %s chip" % [hid, cls, id])
 # stage bounties (bounties.gd): open on a cleared stage from 6 up, one fixed restriction a stage
 # that can bite there, a reward Progress.grant understands, paid once
+# WHERE TO FIND IT (sources.gd): every currency, part, material and hero's shards names at least one place
+func _check_sources() -> void:
+	for id in Sources.ids():
+		var lines := Sources.list(String(id))
+		_expect(not lines.is_empty(), "Sources: '%s' has no source at all" % String(id))
+		_expect(Sources.name_of(String(id)) != "" and Sources.icon_of(String(id)) != null, "Sources: '%s' has a name and a picture" % String(id))
+		for ln in lines:
+			_expect(String(ln.text) != "" and String(ln.text).length() <= 96 and not String(ln.text).contains("%"), "Sources: '%s' line reads cleanly: %s" % [String(id), String(ln.text)])
+			var go: Dictionary = ln.get("go", {})
+			_expect(go.is_empty() or Sources.TABS.has(String(go.get("tab", ""))) or ResourceLoader.exists(String(go.get("scene", ""))), "Sources: '%s' Go leads somewhere real" % String(id))
+	for hid in Heroes.ORDER:
+		_expect(Sources.list("shards:" + String(hid)).size() >= 3, "Sources: %s's shards have sources" % String(hid))
+	for k in Materials.ORDER:   # a real, repeatable source for every material (not only "crystals stand in")
+		var real := 0
+		for ln in Sources.list(String(k)):
+			if not String(ln.text).begins_with("Short in a weapon"):
+				real += 1
+		_expect(real >= 1, "Sources: material '%s' can be earned somewhere" % String(k))
+	_expect(Sources.first_short({"coins": 10, "parts": {"alloy": 5}}, {"alloy": 3, "cell": 1}, 5) == "cell" and Sources.first_short({"coins": 1}, {}, 5) == "coins" and Sources.first_short({"coins": 9}, {}, 5) == "", "Sources: the first thing short of a price")
+
 func _check_bounties() -> void:
 	var s := {"stage_unlocked": 12, "crystals": 0}
 	_expect(not Bounties.open(s, 5), "no bounty before stage %d" % Bounties.BOUNTY_FROM)

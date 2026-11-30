@@ -71,10 +71,11 @@ static func read(save: Dictionary) -> Dictionary:
 		p = {}
 	var best := maxi(1, int(save.get("stage_unlocked", 1)) - 1)   # the highest cleared stage
 	var store = p.get("store", {})
-	var same_day: bool = int(p.get("day", -1)) == today()
+	# ">=": a phone clock set BACK must not give a fresh day of collects (the save's day is then ahead of today)
+	var same_day: bool = int(p.get("day", -1)) >= today()
 	return {"stage": clampi(int(p.get("stage", best)), 1, best), "since": float(p.get("since", Time.get_unix_time_from_system())),
 		"stored_s": float(p.get("stored_s", 0.0)), "store": store if typeof(store) == TYPE_DICTIONARY else {},
-		"day": today(), "day_s": float(p.get("day_s", 0.0)) if same_day else 0.0,
+		"day": maxi(today(), int(p.get("day", -1))), "day_s": float(p.get("day_s", 0.0)) if same_day else 0.0,
 		"day_claims": int(p.get("day_claims", 0)) if same_day else 0}
 
 # Count the waves farmed since the last count (slower as the store fills, capped, and

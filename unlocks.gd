@@ -19,6 +19,13 @@ extends RefCounted
 # The modes and pages that have a hint card of their own (Hints) or a goal line (Goals) can wait a
 # visit or two; the small ones come last. Goals.stage_goal names the FIRST entry of a stage, so
 # within one stage keep the one worth naming first (stage 5: the Base; stage 8: the Season Pass).
+#
+# "quiet": true (first-30-minutes review, 2026-11-30) = the system opens on its stage as before but
+# gets NO full-screen moment. Before this, every Home visit of the first twelve stages opened with a
+# moment and six were still waiting after stage 12. Quiet ones are those a player is led to anyway:
+# a goal line on Home (Daily Challenge, Season Pass, Research), a button with a red dot that appears
+# on Home (Season, Research), a hint card on the page itself (Daily, weekly event, Season, Research),
+# or a new tab of a page he already uses (Repeat quests, Loadouts). What is left is one moment a stage.
 
 const UNLOCKS := {
 	# the battle buttons and modes of 2026-11-10 (battle.gd ABILITY_FROM / AUTO_FROM, Promotion.DAILY_FROM / TWIST_FROM)
@@ -34,29 +41,33 @@ const UNLOCKS := {
 		"text": "Two slots are open on your base. The Shield Generator stands on the first; build on the second. Each building gives one kind of help."},
 	# pilot Lv.5 is about stage 4, when a hero who is levelled sensibly reaches his cap: this is the one
 	# place that says where the shards and the essence for his Ascend come from (Modes > Trials)
-	"promotion": {"level": 5,  "name": "Promotion", "go": ["NavModes", "", 0], "pic": "ic_rank",
-		"text": "Two new cards in Modes. Promotion: one very hard stage; a win makes you stronger for good. Trials: a ladder for your hero's element; it pays his shards and the essence his Ascend needs."},
-	"drone":     {"level": 8,  "name": "Drone",     "go": ["NavGear", "gear_page", 2], "pic": "res://drone/body_scout.png",
-		"text": "A sidekick that flies with you and shoots. Pick one and level it in Heroes > Drone."},
-	"patrol":    {"stage": 6,  "name": "Patrol",    "go": [], "pic": "res://drone/body_scout.png",
-		"text": "Patrol farms your furthest stage while you are away: coins and parts. Collect them with the drone button on Home."},
-	"daily":     {"stage": 5,  "name": "Daily Challenge", "go": ["NavModes", "", 0], "pic": "ic_gift",
-		"text": "One fight a day on your best stage with three twists. The first win pays coins, crystals and a key."},
+	# (2026-11-30: Trials named first and what it pays said in numbers. Measured with the kit of a player
+	# who has just cleared stage 4: the first Energy trial won 4 of 4, by hand and on AUTO, shield low 42-92%.)
+	"promotion": {"level": 5,  "name": "Trials", "go": ["NavModes", "", 0], "pic": "ic_rank",
+		"text": "New in Modes. Trials: a tough fight for your hero. The first win pays 10 of his shards, and 5 shards let him ASCEND past Lv.10. Promotion: one very hard stage; a win makes you stronger for good."},
+	# the Expedition before the drone: it opens with the Base (stage 5) and was announced three stages late
 	"run":       {"stage": 5,  "name": "Expedition", "go": ["NavModes", "", 0], "pic": "ic_rank",
 		"text": "A ladder of expeditions, each several stages. Your cards and health carry from fight to fight; a boss waits on every last platform."},
-	"season":    {"stage": 8,  "name": "Season Pass", "go": [], "pic": "tab_trophies",
+	"drone":     {"level": 8,  "name": "Drone",     "go": ["NavGear", "gear_page", 2], "pic": "res://drone/body_scout.png",
+		"text": "A sidekick that flies with you and shoots. Pick one and level it in Heroes > Drone."},
+	# Patrol only matters once you have been away, and the Welcome back sheet says so then ("Patrol has loot to collect")
+	"patrol":    {"stage": 6,  "quiet": true, "name": "Patrol",    "go": [], "pic": "res://drone/body_scout.png",
+		"text": "Patrol farms your furthest stage while you are away: coins and parts. Collect them with the drone button on Home."},
+	"daily":     {"stage": 5,  "quiet": true, "name": "Today's Mission", "go": ["NavModes", "", 0], "pic": "ic_gift",
+		"text": "One named scenario a day, the same for everyone. Three steps to win, and a streak for coming back."},
+	"season":    {"stage": 8,  "quiet": true, "name": "Season Pass", "go": [], "pic": "tab_trophies",
 		"text": "Thirty tiers of rewards every 30 days. Every fight and daily quest moves you up. The trophy button on Home."},
-	"event":     {"stage": 10, "name": "Weekly event", "go": ["NavModes", "", 0], "pic": "ic_gift",
+	"event":     {"stage": 10, "quiet": true, "name": "Weekly event", "go": ["NavModes", "", 0], "pic": "ic_gift",
 		"text": "A themed week: its own twists, and a track of ten rewards you fill by fighting in it."},
-	"research":  {"stage": 12, "name": "Research Lab", "go": ["NavGear", "gear_page", 1], "pic": "st_aim",
+	"research":  {"stage": 12, "quiet": true, "name": "Research Lab", "go": ["NavGear", "gear_page", 1], "pic": "st_aim",
 		"text": "Slow, permanent upgrades that run on real time, even while the game is closed. Heroes > Base > Research."},
 	"workshop":  {"stage": 8,  "name": "Workshop",  "go": ["NavGear", "gear_page", 3], "pic": "ic_cell",
-		"text": "Heroes > Workshop: merge three parts into a better one, and craft materials."},
-	"repeat":    {"stage": 3,  "name": "Repeat quests", "go": ["NavQuests", "quests_tab", 1],
+		"text": "Heroes > Workshop: merge three parts into a better one. Weapon Lv.10 asks for Void Cores: three Plasma Cells make one."},
+	"repeat":    {"stage": 3,  "quiet": true, "name": "Repeat quests", "go": ["NavQuests", "quests_tab", 1],
 		"text": "Quests > Career, at the bottom: goals that come back bigger every time you claim them."},
 	"elite":     {"level": 10, "name": "Elite",     "go": ["NavModes", "", 0], "pic": "ic_elite",
 		"text": "A second ladder from stage 1 with far tougher bugs and better drops."},
-	"loadouts":  {"stage": 12, "name": "Loadouts",  "go": ["NavGear", "gear_page", 0],
+	"loadouts":  {"stage": 12, "quiet": true, "name": "Loadouts",  "go": ["NavGear", "gear_page", 0],
 		"text": "Save three kits of hero, weapon and drone and switch in one tap."},
 }
 
@@ -71,12 +82,9 @@ static func open(save: Dictionary, id: String) -> bool:
 		return true
 	if u.has("level") and Turrets.pilot_level(int(save.get("pilot_xp", 0))) >= int(u.level):
 		return true
-	# the Workshop also opens as soon as there are enough parts to merge
-	if id == "workshop":
-		var parts := Parts.read(save)
-		for k in Parts.MERGE:
-			if int(parts.get(k, 0)) >= Parts.MERGE_COST:
-				return true
+	# (the Workshop used to open as soon as three parts of a kind were held. That is the first fight, so
+	# WORKSHOP was the first thing the game ever announced, with a red dot on Heroes for a merge that
+	# eats the Alloy the first weapon levels need. It opens after its stage now: first-30-minutes review.)
 	return false
 
 # "Unlocks after stage 5" / "Unlocks at pilot Lv.8" for a teaser
@@ -93,7 +101,7 @@ static func fresh(save: Dictionary) -> Array:
 	var seen: Array = save.get("seen_new", [])
 	var out: Array = []
 	for id in UNLOCKS:
-		if open(save, id) and not seen.has(id):
+		if open(save, id) and not seen.has(id) and not bool(UNLOCKS[id].get("quiet", false)):
 			out.append(id)
 	return out
 

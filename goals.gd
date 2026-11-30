@@ -23,6 +23,14 @@ static func next(save: Dictionary) -> Dictionary:
 	if su <= 1:
 		return {"text": "Win your first fight", "go": [], "stage": 1}
 	if su <= 3:
+		# the second and third stage teach the loop fight -> reward -> upgrade -> fight (first-30-minutes
+		# review, 2026-11-30: the line said only "Clear stage n" here, with the coins for a level in hand
+		# and two daily quests done; the first level-up then came with the Store's free haul, nine at once)
+		if lv < cap and int(save.get("coins", 0)) >= Heroes.level_cost(lv):
+			return {"text": "Level up %s" % hname, "go": ["NavGear", "gear_page", 0]}
+		for m in Progress.daily(save.duplicate(true)):
+			if bool(m.done) and not bool(m.claimed):
+				return {"text": "A quest reward is waiting", "go": ["NavQuests", "quests_tab", 0]}
 		var early := stage_goal(su)
 		if not early.is_empty():
 			return early
@@ -37,9 +45,42 @@ static func next(save: Dictionary) -> Dictionary:
 		return {"text": "A free supply pod is waiting", "go": ["NavStore", "store_tab", 0]}
 	if lv < cap and int(save.get("coins", 0)) >= Heroes.level_cost(lv):
 		return {"text": "Level up %s" % hname, "go": ["NavGear", "gear_page", 0]}
+	# THE HERO IS AT HIS CAP AND SHORT OF SHARDS (2026-11-30): a new player has Rook at Lv.10 after stage 3
+	# and the Ascend button then stays grey ("0 / 5 shards") until hero contracts pay out after stage 9,
+	# about twelve minutes on. The line names the nearest place that pays his shards: the first step of
+	# his element's Trial (10 shards, open from pilot Lv.5, winnable with a stage-4 kit), then his contracts.
+	if lv >= cap and Heroes.tier(h, id) < Gates.MAX_STAR and Heroes.why_not_evolve(h, id, save).ends_with("shards"):
+		var el := Heroes.element_of(id)
+		if Unlocks.open(save, "promotion") and Promotion.etrial_steps(save, el) == 0:
+			return {"text": "%s needs shards: win a Trial" % hname, "go": ["NavModes", "", 0]}
+		if Contracts.open(save):
+			return {"text": "%s needs shards: Quests > Career" % hname, "go": ["NavQuests", "quests_tab", 1]}
+	# a free slot on the base and the coins for a building (the Base page opens after stage 5)
+	if Unlocks.open(save, "turrets"):
+		var bs := Base.read(save)
+		var free_slot := false
+		for i in Base.SLOTS:
+			if Base.slot_open(i, su) and String(bs.slots[i]) == "":
+				free_slot = true
+		if free_slot:
+			for bid in Base.ORDER:
+				if not Base.owned(bs, bid) and Base.can_build(save, bid):
+					if int(save.get("coins", 0)) >= Base.build_cost(bid):
+						return {"text": "A base slot is free: build on it", "go": ["NavGear", "gear_page", 1]}
+					break
+	# THE SECOND HERO (2026-11-30): nothing said when one came into reach, or what he is good for
+	# (he flies as a wingmate at once). Named once the coins and parts for the cheapest one are in hand.
+	var owned_n := 0
+	for hid in Heroes.ORDER:
+		if Heroes.owned(h, hid):
+			owned_n += 1
+	if owned_n == 1 and su > 5:
+		for hid in Heroes.ORDER:
+			if not Heroes.owned(h, hid) and Heroes.can_afford(save, hid):
+				return {"text": "A second hero is in reach: %s" % String(Heroes.ROSTER[hid].name), "go": ["NavGear", "gear_page", 0]}
 	if Promotion.daily_open(save) and not Promotion.daily_done(save):
-		return {"text": "Today's challenge is waiting", "go": ["NavModes", "", 0]}
-	if Research.idle(save):
+		return {"text": "Today's Mission is waiting", "go": ["NavModes", "", 0]}
+	if Research.can_start_any(save):   # (not when the coins are short or everything is finished)
 		return {"text": "The lab is free: start a project", "go": [], "scene": "res://research_page.tscn"}
 	var st := stage_goal(int(save.get("stage_unlocked", 1)))
 	if not st.is_empty():
@@ -61,7 +102,9 @@ static func stage_goal(stage_unlocked: int) -> Dictionary:
 	for i in Base.SLOT_OPENS_AFTER.size():
 		var ms := int(Base.SLOT_OPENS_AFTER[i])
 		slot_text[ms] = "base slot %d" % (i + 1)
-		opens[ms] = (String(opens[ms]) + " + base slot %d" % (i + 1)) if opens.has(ms) else "base slot %d" % (i + 1)
+		if opens.has(ms) and String(opens[ms]) == String(Unlocks.UNLOCKS.turrets.name):
+			continue   # "Clear stage 5: The Base + base slot 2" said the same thing twice
+		opens[ms] =(String(opens[ms]) + " + base slot %d" % (i + 1)) if opens.has(ms) else "base slot %d" % (i + 1)
 	# a new planet after every 10th stage. The line names the planet and a base slot that opens with
 	# it, nothing more: "Clear stage 10: Scrap Belt + game speed x1.5 + base slot 3" ran 411 px wide,
 	# under Home's side buttons (first-hour review, 2026-11-25)

@@ -168,3 +168,67 @@ static func time_text(s: int) -> String:
 	if s >= 60:
 		return "%dm" % int(ceil(s / 60.0))
 	return "%ds" % s
+
+# ---------------------------------------------------------------- display helpers (the lab page, 2026-11-30)
+# Nothing below changes a rule or a number: it only says how the page shows them.
+
+# the three sub-tabs of the page
+const GROUPS := [
+	{"name": "Defence", "ids": ["shield_cells", "hull_alloy", "field_medic"]},
+	{"name": "Attack",  "ids": ["ammunition", "optics", "drone_ai"]},
+	{"name": "Support", "ids": ["power_grid", "salvage"]},
+]
+# the stat in two words (the totals strip, the chips) and one line of flavour (the info sheet)
+const LABEL := {"shield_cells": "Base shield", "hull_alloy": "Base hull", "ammunition": "Hero damage", "field_medic": "Hero health",
+	"optics": "Crit rate", "drone_ai": "Drone damage", "power_grid": "Ability charge", "salvage": "Fight coins"}
+const FLAVOUR := {
+	"shield_cells": "Denser cells for the dome. The shield holds longer.",
+	"hull_alloy":   "A tougher mix for the base plates.",
+	"ammunition":   "Hotter rounds for every weapon your hero carries.",
+	"field_medic":  "Better patches and a sturdier suit.",
+	"optics":       "Sharper sights. More shots land where it hurts.",
+	"drone_ai":     "The drone learns to pick its targets.",
+	"power_grid":   "More power to the suit: the ability is ready sooner.",
+	"salvage":      "Crews that strip every wreck after a fight.",
+}
+
+static func group_of(id: String) -> int:
+	for g in GROUPS.size():
+		if (GROUPS[g].ids as Array).has(id):
+			return g
+	return 0
+
+# the percent `lv` levels give (3 levels of Shield Cells = 9)
+static func pct(id: String, lv: int) -> int:
+	return roundi(float(PROJECTS[id].per) * lv * 100.0)
+
+# "+3% → +6%" for the next level, "+15%" when there is no next one
+static func gain_text(id: String, lv: int) -> String:
+	if lv >= MAX_LEVEL:
+		return "+%d%%" % pct(id, MAX_LEVEL)
+	return "+%d%%  →  +%d%%" % [pct(id, lv), pct(id, lv + 1)]
+
+# how far the running project is, 0..1 (1 = ready; 0 when nothing runs)
+static func share(r: Dictionary) -> float:
+	var left := left_s(r)
+	if left < 0:
+		return 0.0
+	return clampf(1.0 - float(left) / maxf(float(time_s(level(r, String(r.active)))), 1.0), 0.0, 1.0)
+
+# the lab is free AND a project can be started now (coins for it, not everything finished)
+static func can_start_any(save: Dictionary) -> bool:
+	if not idle(save):
+		return false
+	var r := read(save)
+	for id in ORDER:
+		if why_not_start(save, r, String(id)) == "":
+			return true
+	return false
+
+# something to do in the lab right now: collect, or start (the red dot on its buttons)
+static func wants(save: Dictionary) -> bool:
+	return ready(save) or can_start_any(save)
+
+# the lab's own picture (icons/ic_lab.png once the artist paints it; a borrowed one until then)
+static func lab_pic() -> Texture2D:
+	return UIKit.ic("ic_lab", "mat_coil")
