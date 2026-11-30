@@ -239,7 +239,13 @@ static func _build(id: String) -> Array:
 			add.call("Elite wins on that planet: 3 or 4 a win", GO_ELITE)
 		add.call("Hero contracts: wins, kills and ability uses with this hero", {"tab": "NavQuests", "meta": {"quests_tab": 1}})
 		add.call("The trial of the hero's element: shards the first time a step is won", GO_MODES)
+		var src: Dictionary = Materials.recipe(Materials.SHARDS)
+		if not src.is_empty():
+			add.call("Forge, with this hero on duty: %d from %s + %s coins" % [int(src.makes[Materials.SHARDS]), _needs_text(src.needs), UIKit.num(int(src.coins))], GO_CRAFT)
 	# ---- stage wins, Elite, Patrol: asked from the drop code
+	var other := 5 if String(Heroes.family(5).weak) != el else 15   # a boss stage on a planet NOT weak to it: only the hero-on-duty rule can pay it there
+	if is_ess and int(Materials.stage_drop(other, false, RandomNumberGenerator.new(), true, el).get(id, 0)) > 0:
+		add.call("Every boss stage win (every 5th stage) with %s hero on duty: 1" % _a(Heroes.element_name(el)), GO_CAMPAIGN)
 	if Materials.is_material(id):
 		out.append_array(_drop_lines(id, false))
 		out.append_array(_drop_lines(id, true))

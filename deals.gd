@@ -14,7 +14,7 @@ const POOL := [
 	{"id": "shards",   "name": "12 Hero Shards",   "give": {"shards_duty": 12}, "cur": "crystals", "cost": 90,   "was": 140,  "icon": "mat_shard"},
 	{"id": "cores",    "name": "3 Power Cores",    "give": {"core": 3},         "cur": "crystals", "cost": 70,   "was": 105,  "icon": "ic_core"},
 	{"id": "coins_big", "name": "6,000 Coins",     "give": {"coins": 6000},     "cur": "crystals", "cost": 45,   "was": 70,   "icon": "ic_coin"},
-	{"id": "season_xp", "name": "150 Season XP",   "give": {"season_xp": 150},  "cur": "crystals", "cost": 60,   "was": 90,   "icon": "tab_trophies"},
+	{"id": "season_xp", "name": "300 Season XP",   "give": {"season_xp": 300},  "cur": "crystals", "cost": 60,   "was": 90,   "icon": "tab_trophies"},
 	{"id": "alloy",    "name": "30 Alloy",         "give": {"alloy": 30},       "cur": "coins",    "cost": 1800, "was": 3000, "icon": "ic_alloy"},
 	{"id": "cells",    "name": "10 Plasma Cells",  "give": {"cell": 10},        "cur": "coins",    "cost": 3500, "was": 5500, "icon": "ic_cell"},
 	{"id": "key_coin", "name": "Uncommon Keycard", "give": {"key_u": 1},        "cur": "coins",    "cost": 2500, "was": 4000, "icon": "mat_key_u"},

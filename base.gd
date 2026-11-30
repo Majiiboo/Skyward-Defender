@@ -77,8 +77,11 @@ static func build_cost(id: String) -> int:
 	return int(BUILDINGS[id].cost)
 
 # coins for the next level (level 1 -> 2 costs level_cost(1))
+# (2026-12-01, REVIEW-economy.md: LEVEL_CUBE x level cubed on top; was 150 x lv x (lv + 1) / 2 + 100 alone,
+# a building to Lv.10 for 25,650 coins. The first levels barely move.)
+const LEVEL_CUBE := 20
 static func level_cost(lv: int) -> int:
-	return 150 * lv * (lv + 1) / 2 + 100
+	return 150 * lv * (lv + 1) / 2 + 100 + LEVEL_CUBE * lv * lv * lv
 
 static func level_parts(lv: int) -> Dictionary:
 	return Parts.need(lv)

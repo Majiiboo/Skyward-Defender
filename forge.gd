@@ -232,10 +232,17 @@ func _hold_start(b: BaseButton, step: Callable) -> void:
 
 # ------------------------------------------------------------------ small helpers
 
+# what he owns: the parts and materials, and the shards of the hero on duty (the "shards" recipe makes them)
+func _holds() -> Dictionary:
+	var have := Parts.read(d)
+	var hh := Heroes.read(d)
+	have[Materials.SHARDS] = Heroes.shards(hh, Heroes.selected(hh))
+	return have
+
 func _tex(k: String) -> Texture2D:
 	if k == COIN:
 		return UIKit.ic("ic_coin", "ui_coin")
-	return Materials.icon(k) if Materials.is_material(k) else Parts.icon(k)
+	return Materials.icon(k) if (Materials.is_material(k) or k == Materials.SHARDS) else Parts.icon(k)
 
 func _col(k: String) -> Color:
 	if k == COIN:
@@ -293,7 +300,7 @@ func _toast(text: String) -> void:
 
 func _read() -> void:
 	d = Progress.read()
-	_have = Parts.read(d)
+	_have = _holds()
 	_disp = _have.duplicate()
 	_coins_shown = int(d.get("coins", 0))
 	# never more in the forge than he owns
@@ -878,7 +885,7 @@ func _go_merge() -> void:
 	Progress.write(d)                  # the save is done before anything moves on screen
 	Progress.bump("merges", total)     # one per merge, as the Workshop counted them
 	d = Progress.read()
-	_have = Parts.read(d)
+	_have = _holds()
 	# the shelf runs behind the save: a tile's number moves when its picture lands on it
 	for p in plan:
 		_disp[p.k] = int(before.get(p.k, 0)) - int(p.used)
@@ -902,7 +909,7 @@ func _go_craft() -> void:
 	Progress.write(d)                  # the save is done before anything moves on screen
 	Progress.bump("merges", _qty)      # one per craft, as the Workshop counted them
 	d = Progress.read()
-	_have = Parts.read(d)
+	_have = _holds()
 	var coins1 := int(d.get("coins", 0))
 	var mk := Materials.makes(r, _el)
 	var pk := String(mk.keys()[0])
