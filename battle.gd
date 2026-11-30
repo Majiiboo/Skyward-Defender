@@ -1491,11 +1491,13 @@ func _aim_and_fire(delta: float) -> void:
 	# manual: straight up, ONLY while a finger is down (Rudy, dev265 playtest: lifting the finger stops the fire)
 	_firing_up = dragging
 	if _firing_up and fire_timer <= 0.0:
-		fire_timer = interval
-		_kick(1.0)
 		var ang: float = -PI / 2.0 + gun_sway - draw_bank
 		var tid := -2
 		var help := _assist_target(muzzle_base, ang, float(weapon.speed))
+		if _shot_shape == "lance" and help.is_empty() and fire_timer > -0.45:
+			return   # the sniper holds his round up to half a second for a bug to cross his sights (one round a second is too dear to throw at the empty sky)
+		fire_timer = interval
+		_kick(1.0)
 		if not help.is_empty():
 			ang = float(help.ang)
 			tid = int(help.id)
@@ -10018,7 +10020,7 @@ const HERO_WPN := {
 		# THE SNIPER RIFLE (2026-11-30; it was a thin ray of quick bolts, 0.4 a bolt ten times a second): one round a
 		# second through every bug in its line (rail). Shots.shape_of makes it a "lance", not a stream, so none of
 		# the stream rules touch it; a level adds to the round, not to the pace (_weapon)
-		"main": {"interval": 1.0, "damage": 4.4, "speed": 1100.0, "range": 1100.0, "hit_radius": 14.0, "rail": true},
+		"main": {"interval": 1.0, "damage": 4.4, "speed": 760.0, "range": 1100.0, "hit_radius": 16.0, "rail": true},   # (760 px/s, not faster: a hit is tested once a frame, and at 1100 the round stepped clean over small bugs at 30 frames a second)
 		"heavy": {"moon": true, "speed": 640.0, "damage": 2.1, "splash": 62.0},   # (it never misses and always lands on the toughest bug: at 2.7 it cleared stages 20 s faster than any other launcher)
 	},
 	"gizmo": {   # thrown junk

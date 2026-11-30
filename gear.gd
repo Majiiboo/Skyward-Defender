@@ -2341,7 +2341,7 @@ class ModeIcon extends Control:
 		match sh:
 			"ball":   # a pair, side by side
 				for s in [-1.0, 1.0]:
-					draw_set_transform(c + Vector2(s * 12.0, s * 3.0), up, Vector2.ONE)
+					draw_set_transform(c + Vector2(s * 15.0, s * 4.0), up, Vector2(1.35, 1.35))
 					Shots.draw(self, sh, key, 1.0, 3 if s < 0.0 else 4, t)
 			"stream":
 				var look := Shots.stream_look(key)
@@ -2355,10 +2355,10 @@ class ModeIcon extends Control:
 				else:
 					Shots.draw_stream(self, PackedVector2Array([foot, Vector2(c.x + sin(t * 2.0) * 3.0, size.y * 0.5), Vector2(c.x, 4.0)]), key, t, size.y * 1.15)
 			"lance":
-				draw_set_transform(Vector2(c.x, size.y * 0.4), up, Vector2.ONE)
-				Shots.draw(self, sh, key, 0.62, 1, t)
+				draw_set_transform(Vector2(c.x, size.y * 0.22), up, Vector2.ONE)
+				Shots.draw(self, sh, key, 0.4, 1, t)
 			_:
-				draw_set_transform(c, up, Vector2.ONE)
+				draw_set_transform(c, up, Vector2(1.4, 1.4))
 				Shots.draw(self, sh, key, 1.0 if sh == "pellet" else 0.9, 2, t)
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
