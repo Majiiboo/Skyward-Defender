@@ -4875,7 +4875,7 @@ func _show_end(won: bool) -> void:
 		v.add_child(UIKit.label("Reached wave %d of %d" % [mini(wave_index + 1, waves.size()), waves.size()], 12, UIKit.MUTED, HORIZONTAL_ALIGNMENT_CENTER))
 	var sp := Control.new(); sp.custom_minimum_size = Vector2(0, 4)
 	v.add_child(sp)
-	var has_next: bool = won and stage < StageData.MAX_STAGE and not _is_trial()
+	var has_next: bool = won and stage < StageData.MAX_STAGE and not _is_trial() and (not elite or stage < StageData.elite_top(_read_save()))   # (Elite never runs past its ladder: it used to start one stage beyond)
 	if has_next:
 		var nxt := UIKit.gold_button("Next stage", 17)
 		nxt.custom_minimum_size = Vector2(0, 46)
