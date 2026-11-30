@@ -26,3 +26,12 @@ In practice, test every screen against these:
 6. CALM MOTION. Things ease in (0.15-0.25 s), nothing snaps, nothing bounces forever; idle motion only on
    what is ready to tap. Never motion for its own sake.
 When in doubt: take something away.
+
+7. NO PLAIN SURFACES (Rudy, 2026-11-30: "I don't like plain backgrounds... on any menu page, on anything
+   you unlock, anything that pops up, any box. I need things to pop, to stand out. If you do a darker
+   background, give it some bounce... Still clear enough for what you want to see, and not busy... Just
+   simple stuff, but enough to not make it look plain.") No page, card, pop-up, sheet, box or reward screen
+   sits on ONE flat colour. Every surface has quiet depth: a soft gradient, a faint glow or light in the
+   colour of what it holds (rarity, element, planet), a thin lit edge, a soft shadow, at most a very faint
+   pattern or slow drift. The CONTENT stays the brightest thing: depth is felt, not read. One recipe for
+   each kind of surface, the same on every page (rule 5), and never so much that rule 2 breaks.
