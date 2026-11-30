@@ -765,6 +765,28 @@ func _check_codex() -> void:
 	s["seen_enemies"] = ["scout", "drifter", "spitter", "runner"]
 	_expect(Codex.count(s, "enemies")[0] == 3, "enemies met count; the runner tip is not an entry")
 	_expect(Progress.attention(s).quests_tabs.size() == 5 and Progress.attention(s).quests_tabs[4] == Codex.claimable(s), "the Collection tab carries its own red dot")
+	_check_quests_page()
+
+# the Quests page (rebuilt 2026-11-30): every task has a picture and a short name, time tasks count
+# minutes, every book entry has a line to say
+func _check_quests_page() -> void:
+	var q: GDScript = load("res://quests.gd")
+	for m in Progress.DAILY_POOL + Progress.CAREER:
+		_expect(q.stat_pic(String(m.stat), float(m.goal)) != null, "quest %s has a picture" % String(m.id))
+		var words := String(q.short_title(m)).split(" ", false).size()
+		_expect(words >= 1 and words <= 4, "quest %s has a short name (%s)" % [String(m.id), String(q.short_title(m))])
+	for m in Progress.REPEAT:
+		_expect(q.stat_pic(String(m.stat)) != null, "repeat quest %s has a picture" % String(m.id))
+	for t in Progress.TROPHIES:
+		_expect(q.stat_pic(String(t.stat)) != null, "trophy %s has a picture" % String(t.id))
+	_expect(String(q.count_text("seconds", 300.0, 600.0)) == "5 / 10 min", "a time task counts minutes")
+	_expect(String(q.count_text("kills", 9000.0, 5000.0)) == "5,000 / 5,000", "a count never runs past its goal")
+	_expect(String(q.reset_text()).begins_with("New tasks in "), "the daily reset clock reads")
+	_expect(int(q.trophy_owed({"claimed": 0, "reached": 2})) == 35, "two trophy tiers owe 35 crystals")
+	for cat in Codex.CATS:
+		for e in Codex.entries({}, String(cat)):
+			_expect(String(q.entry_line(String(cat), String(e.id), true)) != "", "the book has a line for %s" % String(e.id))
+			_expect(String(q.entry_line(String(cat), String(e.id), false)) != "", "the book says where to find %s" % String(e.id))
 
 # the wingmate (2026-11-10): a second owned hero lends half his passive
 func _check_wing() -> void:
