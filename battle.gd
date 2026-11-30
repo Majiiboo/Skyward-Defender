@@ -2034,6 +2034,11 @@ func _update_bullets(delta: float) -> void:
 								if float(_weapon().get("drain_hit", 0.0)) > 0.0:   # Hollow s blast drains every bug it catches (a quarter of the shell s own drain each)
 									pilot_hp = minf(pilot_hp + pilot_hp_max * float(_weapon().drain_hit) * 0.25, pilot_hp_max)
 									o["drain_at"] = time_alive
+								if float(_weapon().get("ramp_hit", 0.0)) > 0.0 and float(b.get("splash", 0.0)) > 0.0:   # Orbit s focus: a bug the round s shock caught is in his sights (his next round on it hits harder)
+									if time_alive - float(o.get("ramp_at", -9.0)) > float(_weapon().get("ramp_hold", 0.6)):
+										o["ramp"] = 0
+									o["ramp"] = mini(int(o.get("ramp", 0)) + 2, int(_weapon().get("ramp_max", 6)))
+									o["ramp_at"] = time_alive
 								if hsh == "boulder" and _bolt_set == "void" and not _is_boss(o):   # the black orb pulls them in
 									o.pos = Vector2(o.pos) + (Vector2(b.pos) - Vector2(o.pos)).limit_length(16.0 * (1.0 + float(_steps.get("pull_x", 0.0))))
 								if float(_steps.get("blast_mark", 0.0)) > 0.0:   # Terror (Nyx's cannon)

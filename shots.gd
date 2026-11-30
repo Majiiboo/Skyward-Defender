@@ -135,7 +135,7 @@ const HERO := {
 		"words": {"pellet": "Ink blobs", "ball": "Twin blobs", "stream": "Stream of ink", "boulder": "Pooling bomb"}},
 	"mirage": {"kind": "wisp", "stream_fx": "ghost", "look": "", "trick": ["Ghost-flame", "Twin wisps that weave; every 3rd sets its bug burning in ghost-flame"],
 		"words": {"pellet": "Homing wisps", "ball": "Weaving wisps", "stream": "Curving flame", "boulder": "Splitting wisp"}},
-	"blaze": {"kind": "claw", "stream_fx": "haze", "look": "cone", "trick": ["Shove", "A short, wide fan of flame-claws from each forearm; every 3rd claw shoves its bug back"],
+	"blaze": {"kind": "claw", "stream_fx": "haze", "look": "cone", "trick": ["Scorch", "A short, wide fan of flame-claws from each forearm; every 3rd claw sets its bug alight and shoves it back"],
 		"words": {"pellet": "Wide claws", "ball": "Short flame cones", "stream": "Cone of heat", "boulder": "Slow sun"}},
 }
 
@@ -178,7 +178,7 @@ const HERO_STYLE := {
 		"main": ["Foxfire", "A ribbon that curves; bugs it touches keep burning in ghost-flame", "Curves", "Ghost-flame"],
 		"heavy": ["Great wisp", "Splits into three seekers where it lands", "Splits", "3 seekers"]},
 	"blaze": {"sidearm": ["Claw", "A wide swipe that cuts through a bug; short range", "Short range", "Cuts through"],
-		"twin": ["", "", "Short, wide", "3rd: Shove"],
+		"twin": ["", "", "Short, wide", "3rd: Scorch"],
 		"main": ["Heat haze", "A short cone of heat, far stronger up close", "Very short", "Close = strong"],
 		"heavy": ["Small sun", "Flies slowly and scorches everything it passes", "Slow", "Scorches a path"]},
 }

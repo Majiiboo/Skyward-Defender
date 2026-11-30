@@ -146,7 +146,7 @@ const CAPSTONE := {
 	},
 	"blaze": {
 		"sidearm": {"name": "Rend", "text": "A swipe cuts through one more bug", "fx": {"claw_add": 1}},
-		"twin": {"name": "Maul", "text": "Every pair shoves its bug back", "fx": {"trick_all": 1}},
+		"twin": {"name": "Maul", "text": "Every claw sets its bug alight and shoves it back", "fx": {"trick_all": 1}},
 		"main": {"name": "Furnace", "text": "The haze hits harder still up close", "fx": {"haze_add": 0.4}},
 		"heavy": {"name": "High noon", "text": "The sun scorches a path a third wider", "fx": {"sun_r_add": 0.33}},
 	},

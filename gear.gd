@@ -3250,11 +3250,7 @@ func _weapon_info(wlayer: Control, hid: String, eq: String) -> void:
 	var eq_el := _hero_el()
 	var eq_cls := GearData.weapon_class(eq)
 	v.add_child(UIKit.popup_title("Weapon mastery  ·  %d / %d" % [Mastery.level(_read(), Arsenal.key(hid, eq_cls)), Mastery.STEPS]))
-	var est: Dictionary = GearData.weapon_style(eq)
-	if Shots.is_hero(Heroes.style_of(hid)):   # the second six: HIS way with this class
-		est = Shots.hero_style(Heroes.style_of(hid), eq_cls)
-	elif eq_cls == "twin":   # the twins trick is by element (Shots.TWIN_TRICK)
-		est = {"style": String(Shots.twin_trick(Heroes.style_of(hid))[0]), "text": String(Shots.twin_trick(Heroes.style_of(hid))[1])}
+	var est: Dictionary = {"style": Shots.text(Heroes.style_of(hid), eq_cls), "text": GearData.weapon_text(hid)}   # one weapon a hero: what it fires, and his own line about it
 	if not est.is_empty():
 		var now_fi: Dictionary = WeaponSteps.form(eq, Heroes.style_of(hid), int(Chips.live(_read(), hid, eq_cls, _lvl(eq)).form))
 		var sl := UIKit.label("%s: %s" % [String(est.style), String(now_fi.get("text", est.text))], 12, UIKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
@@ -5321,13 +5317,15 @@ func _shot_tags(el: String, cls: String) -> Array:
 		return Shots.hero_tags(el, cls)
 	match cls:
 		"sidearm":
-			return ["Fast", "5th charged"]
+			return ["5th charged", "Builds up"] if el == "ion" else ["Fast", "5th charged"]
 		"twin":
 			return ["Pairs", "3rd: %s" % String(Shots.twin_trick(el)[0])]
 		"main":
+			if Shots.shape_of(el, cls) != "stream":   # Nyx: bursts of blades
+				return ["Bursts of 3", "Marks"]
 			return ["Short range", String(STREAM_TAG.get(Shots.stream_fx(el), "Slows"))]
 		"heavy":
-			return ["Slow", "Blast"]
+			return ["Blast", "Heals you"] if el == "void" else ["Slow", "Blast"]
 	return []
 
 func _dbg_chipfit() -> void:
