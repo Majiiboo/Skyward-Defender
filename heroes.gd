@@ -62,7 +62,7 @@ const PASSIVES := {
 	"ember":  {"stat": "hp_mult",     "base": 0.20, "text": "Max HP +%d%%"},
 	# THE SECOND SIX (2026-11-27): one more hero per element, each with his own way of fighting
 	"orbit":   {"stat": "far_sight", "base": 0.20, "text": "+%d%% damage to bugs in the top half of the sky"},
-	"gizmo":   {"stat": "coins",     "base": 0.15, "text": "Coins +%d%%, pickups fly in from further"},
+	"gizmo":   {"stat": "coins",     "base": 0.10, "text": "Coins +%d%%; gems fly in from further and each one charges his ability"},   # (2026-11-30: was coins +15% and the wider pickup only, which read as Sparks' passive again; now he is the one who flies THROUGH the gems)
 	"tundra":  {"stat": "def",       "base": 0.15, "text": "Damage taken -%d%%"},
 	"inkwell": {"stat": "arms",      "base": 0.25, "text": "Every 4th volley: two side shots at %d%%"},
 	"mirage":  {"stat": "dodge",     "base": 0.12, "text": "%d%% of enemy hits miss"},
@@ -150,27 +150,27 @@ const ROSTER := {
 	# differently. "color" = his OWN colour (shots, the tint on his stand-in figure); "role" = one word.
 	# No art yet: each borrows the figure of the first hero of his element (ART_OF) until Luna paints him. (PATCH: the raccoon, id "gizmo" in code and file names; renamed 2026-11-28 so he shares no name with a film creature.)
 	"orbit":  {"name": "Orbit", "title": "Owl, long-range scout", "element": "ion", "grade": 1, "role": "Sniper",
-		"weapon": "ion_weapon", "passive": "Far Sight", "look": "orbit", "color": Color(1.0, 0.9, 0.5),
+		"weapon": "ion_weapon", "passive": "Far bugs take +20% damage", "look": "orbit", "color": Color(1.0, 0.9, 0.5),
 		"cost": {"coins": 3000, "alloy": 14}, "crystals": 70, "build": {"scale": 0.95, "speed": 1.0, "tough": 0.85},
 		"blurb": "Sees the whole sky at once and picks the one bug that matters."},
 	"gizmo":  {"name": "Patch", "title": "Raccoon tinkerer", "element": "scavenger", "grade": 1, "role": "Collector",
-		"weapon": "scavenger_weapon", "passive": "Sticky Fingers", "look": "gizmo", "color": Color(1.0, 0.62, 0.28),
+		"weapon": "scavenger_weapon", "passive": "Gems charge his ability", "look": "gizmo", "color": Color(1.0, 0.62, 0.28),
 		"cost": {"coins": 4500, "alloy": 18}, "crystals": 90, "build": {"scale": 0.9, "speed": 1.15, "tough": 0.9},
 		"blurb": "Throws whatever is in the pack. Picks it all up again afterwards."},
 	"tundra": {"name": "Tundra", "title": "Polar bear in heavy plate", "element": "frost", "grade": 2, "role": "Tank",
-		"weapon": "frost_weapon", "passive": "Thick Hide", "look": "tundra", "color": Color(0.6, 0.76, 1.0),
+		"weapon": "frost_weapon", "passive": "Damage taken -15%", "look": "tundra", "color": Color(0.6, 0.76, 1.0),
 		"cost": {"coins": 10000, "alloy": 24, "cell": 8}, "crystals": 190, "build": {"scale": 1.25, "speed": 0.8, "tough": 1.45},
 		"blurb": "Slow to get anywhere. Slower to move once he is there."},
 	"inkwell": {"name": "Inkwell", "title": "Octopus in a glass-domed walker", "element": "void", "grade": 3, "role": "Controller",
-		"weapon": "void_weapon", "passive": "Eight Arms", "look": "inkwell", "color": Color(0.25, 0.88, 0.8),
+		"weapon": "void_weapon", "passive": "Side shots every 4th volley", "look": "inkwell", "color": Color(0.25, 0.88, 0.8),
 		"cost": {"coins": 20000, "cell": 14, "core": 2, "ess_void": 3}, "crystals": 340, "build": {"scale": 0.95, "speed": 1.0, "tough": 0.95},
 		"blurb": "Eight arms, one suit, and ink on everything."},
 	"mirage": {"name": "Mirage", "title": "Fox in a cloak-suit", "element": "nightmare", "grade": 4, "role": "Trickster",
-		"weapon": "nightmare_weapon", "passive": "Decoy", "look": "mirage", "color": Color(0.5, 0.8, 1.0),
+		"weapon": "nightmare_weapon", "passive": "12% of hits miss him", "look": "mirage", "color": Color(0.5, 0.8, 1.0),
 		"cost": {"coins": 42000, "cell": 20, "core": 6, "ess_nightmare": 6}, "crystals": 680, "stage": 25, "build": {"scale": 0.9, "speed": 1.25, "tough": 0.8},
 		"blurb": "The one you are aiming at is never the real one."},
 	"blaze":  {"name": "Blaze", "title": "Lion in gold-and-red armour", "element": "solar", "grade": 4, "role": "Brawler",
-		"weapon": "solar_weapon", "passive": "Pride", "look": "blaze", "color": Color(1.0, 0.78, 0.25), "tint": Color(1.4, 1.2, 0.62),   # (his stand-in is an orange dragon: gold alone left it looking the same)
+		"weapon": "solar_weapon", "passive": "Kill streaks add damage", "look": "blaze", "color": Color(1.0, 0.78, 0.25), "tint": Color(1.4, 1.2, 0.62),   # (his stand-in is an orange dragon: gold alone left it looking the same)
 		"cost": {"coins": 42000, "alloy": 40, "cell": 20, "core": 6, "ess_solar": 6}, "crystals": 680, "stage": 35, "build": {"scale": 1.15, "speed": 0.95, "tough": 1.2},
 		"blurb": "Fights from close up, and louder with every bug that falls."},
 }
@@ -577,6 +577,17 @@ static func hero_for_planet_of(stage: int, duty: String) -> String:
 			return id
 	return DEFAULT
 
+# the same again, but a hero of that element the player OWNS comes before one he does not (a player who
+# bought Tundra and not Cpt. Frost used to see every Magma boss pay shards to the penguin he does not have)
+static func hero_for_planet_owned(h: Dictionary, stage: int, duty: String) -> String:
+	var weak: String = family(stage).weak
+	if duty != "" and ROSTER.has(duty) and String(ROSTER[duty].element) == weak:
+		return duty
+	for id in ORDER:
+		if String(ROSTER[id].element) == weak and (String(id) == DEFAULT or h.owned.has(id)):
+			return id
+	return hero_for_planet_of(stage, duty)
+
 # ------------------------------------------------------------------ battle stats
 # The same keys GearData.stats gave battle, now from the hero + the one weapon slot.
 static func stats(save: Dictionary) -> Dictionary:
@@ -660,6 +671,7 @@ static func stats(save: Dictionary) -> Dictionary:
 
 # a hero's passive on the stats, at `share` of its strength (1 = the hero on duty, WING_SHARE = a wingmate)
 const WING_SHARE := 0.5
+const STICKY_S := 0.15   # Patch (gizmo): a gem picked up takes this many seconds off the ability cooldown (x1.5 Uncommon, x2 Legendary, x3 Mythic V)
 
 static func _apply_passive(st: Dictionary, id: String, star: int, share: float) -> void:
 	var pm := passive_mult(star) * share
@@ -679,9 +691,15 @@ static func _apply_passive(st: Dictionary, id: String, star: int, share: float) 
 		# the second six: the battle reads these keys (far_sight, arms, dodge, pride)
 		"orbit": st["far_sight"] = float(st.get("far_sight", 0.0)) + 0.2 * pm
 		"gizmo":
-			st.coins += 0.15 * pm
+			st.coins += 0.10 * pm
 			st.magnet += 45.0 * pm
-		"tundra": st.def += 0.15 * pm   # on top of what his levels give (the battle caps the sum)
+			st["sticky"] = float(st.get("sticky", 0.0)) + STICKY_S * pm   # seconds off his ability s cooldown per gem picked up (battle _sticky)
+		"tundra":
+			# Thick Hide takes its share off what is LEFT after his levels' DEF (2026-11-30: it used to be added to
+			# the DEF, which the battle caps at 60%: from about Lv.50 the cap ate it, and at Lv.64 a "-45%" hide was
+			# worth 10 points). "def_cap" lets the battle keep the whole of it.
+			st.def = 1.0 - (1.0 - float(st.def)) * (1.0 - 0.15 * pm)
+			st["def_cap"] = 0.75
 		"inkwell": st["arms"] = float(st.get("arms", 0.0)) + 0.25 * pm
 		"mirage": st["dodge"] = float(st.get("dodge", 0.0)) + 0.12 * pm
 		"blaze": st["pride"] = float(st.get("pride", 0.0)) + 0.03 * pm

@@ -732,7 +732,7 @@ func _start_stage() -> void:
 	pilot_hp_max = float(gs.get("hp", 100.0))
 	if bounty == "glass":   # the Glass Hero bounty
 		pilot_hp_max = maxf(roundf(pilot_hp_max * Bounties.GLASS_HP), 1.0)
-	_def = clampf(float(gs.get("def", 0.0)), 0.0, 0.6)
+	_def = clampf(float(gs.get("def", 0.0)), 0.0, float(gs.get("def_cap", 0.6)))   # ("def_cap": Tundra s Thick Hide is not eaten by the cap)
 	pilot_hp = pilot_hp_max
 	_recovery = gs.recovery
 	_magnet_base = MAGNET_BASE + float(gs.magnet)
@@ -2297,7 +2297,7 @@ func _update_bullets(delta: float) -> void:
 						e.freeze_t = 0.9
 				if _burn_level > 0 and e.type != "spore":
 					e.burn_t = 1.5 + 0.75 * _burn_level
-					e.burn_dps = (0.01 if _is_boss(e) else 0.05) * float(e.hp_max)   # (a boss burns a fifth as fast, like every other fire: at 5% a second a boss was down in 15 s whatever he shot her with, REVIEW-elements.md)
+					e.burn_dps = (0.01 if _is_boss(e) else 0.05 + 0.0125 * (_burn_level - 1)) * float(e.hp_max)   # (a boss burns a fifth as fast, like every other fire: REVIEW-elements.md; levels 2-5 also burn hotter, 5% to 10% a second: REVIEW-heroes-twelve.md)
 				if float(e.get("mark_t", 0.0)) > 0.0 and not b.get("lucky", false):   # a Dread Beacon's mark: every bolt crits (dev196)
 					dmg *= _crit_dmg
 					b.lucky = true
@@ -3021,6 +3021,8 @@ func _update_gems(delta: float) -> void:
 		if d < 16.0:
 			_gain_xp(float(StageData.GEM_XP[g.tier]) * _gem_xp_mult / _crowd(CROWD))
 			_gems_got += 1
+			if _sticky > 0.0:   # Sticky Fingers (Patch): every gem he grabs charges his ability a little
+				_ult_t = maxf(_ult_t - _sticky, 0.0)
 			Sfx.play_rising("gem")
 			if _gem_shield:
 				shield = minf(shield + 1.0, shield_max)   # Magnet overcharged
@@ -3249,7 +3251,7 @@ func _end_run(won: bool) -> void:
 	_etrial_reward = {}
 	if not etrial.is_empty() and won:
 		_etrial_first = Promotion.etrial_won(d, String(etrial.el), int(etrial.step))
-		_etrial_reward = Promotion.etrial_reward(int(etrial.step), _etrial_first, String(etrial.el))
+		_etrial_reward = Promotion.etrial_reward(int(etrial.step), _etrial_first, String(etrial.el), _hero_id)
 		Progress.grant(d, _etrial_reward)
 		_write_save({"etrials": d.get("etrials", {}), "coins": int(d.coins), "crystals": int(d.get("crystals", 0)), "hero": d.get("hero", {}), "materials": d.get("materials", {})})   # the materials too: the step's essence was shown on the end screen but never saved
 	if run_mode:   # an Expedition fight: the run takes the result (Runs.fight_done)
@@ -3381,9 +3383,9 @@ func _end_run(won: bool) -> void:
 	# planet is weak to (Heroes.hero_for_planet), so stars come from playing where he shines
 	_shards_got = {}
 	if won and not _is_trial() and (StageData.boss_kind(stage) != "" or elite):
-		var hid := Heroes.hero_for_planet_of(stage, _hero_id)   # the hero on duty when the planet is weak to HIS element, else the first of it
-		var sn := (3 if StageData.boss_kind(stage) == "boss" else 2) + (1 if elite else 0)
 		var hh := Heroes.read(d)
+		var hid := Heroes.hero_for_planet_owned(hh, stage, _hero_id)   # the hero on duty when the planet is weak to HIS element, else one of it the player OWNS, else the first of it
+		var sn := (3 if StageData.boss_kind(stage) == "boss" else 2) + (1 if elite else 0)
 		Heroes.add_shards(hh, hid, sn)
 		patch["hero"] = Heroes.write(hh)
 		_shards_got = {"id": hid, "n": sn}
@@ -6779,6 +6781,13 @@ var _runners_caught := 0
 func _ability_open() -> bool:
 	return (stage_unlocked > ABILITY_FROM or DevTools.on) and bounty != "no_ability"
 
+# THE MEASURE FOR A HERO S OWN MOVES (2026-11-30): his ability, his signature ring, a wingmate s assist. One pistol shot of his
+# damage, whatever weapon he carries: each hero has ONE weapon now, and measured in its own shots a launcher hero s ability
+# hit five times as hard as a twin-pistol hero s (REVIEW-heroes-twelve.md).
+const HERO_UNIT := 0.8
+func _hero_unit() -> float:
+	return HERO_UNIT * damage_mult
+
 func _bolt_dmg() -> float:
 	return float(WEAPONS[weapon_id].damage) * damage_mult
 
@@ -6862,7 +6871,7 @@ func _ability_effect(hid: String, assist: bool) -> void:
 		hitstop = maxf(hitstop, 0.1)
 		shake = maxf(shake, 0.4)
 	Sfx.play("ab_" + hid, 1.0 if not assist else 1.15)
-	var base := _bolt_dmg()
+	var base := _hero_unit()   # (not the weapon s own shot: with one weapon a hero a launcher s shell is five times a twin pistol s ball, and so were the abilities)
 	var ups: int = _wing_ups if assist else _ult_ups   # ability upgrades bought (Heroes.ABILITY_UPS), in order
 	match hid:
 		"sparks":
@@ -7580,9 +7589,9 @@ func _hevo_tick4(delta: float) -> void:
 					e.burn_t = maxf(float(e.get("burn_t", 0.0)), 1.5)
 					e.burn_dps = maxf(float(e.get("burn_dps", 0.0)), sd)
 			"ion":
-				_hevo_hurt(e, _hevo_shot() * 0.35, _sig_id)
+				_hevo_hurt(e, _hero_unit() * 0.35, _sig_id)
 			"void":
-				_hevo_hurt(e, _hevo_shot() * 0.15, _sig_id)
+				_hevo_hurt(e, _hero_unit() * 0.15, _sig_id)
 				_sig_fed += minf(pilot_hp_max * 0.004, pilot_hp_max - pilot_hp)
 				pilot_hp = minf(pilot_hp + pilot_hp_max * 0.004, pilot_hp_max)
 			"nightmare":
@@ -7592,7 +7601,7 @@ func _hevo_tick4(delta: float) -> void:
 	if _hk != "":
 		_hk_sig_end(near)
 	if _sig_aura == "scavenger" and near != null:
-		_hevo_hurt(near, _hevo_shot() * 1.2, _sig_id)
+		_hevo_hurt(near, _hero_unit() * 1.2, _sig_id)
 		zaps.append({"a": soldier_pos, "b": Vector2(near.pos), "life": 0.16, "seed": rng.randf() * 100.0})
 
 func _hevo_draw4() -> void:
@@ -10767,6 +10776,7 @@ var _far_sight := 0.0         # Orbit: more damage to bugs in the top half of th
 var _arms := 0.0              # Inkwell: every 4th volley two side shots at this share
 var _dodge := 0.0             # Mirage: this share of hits on him miss
 var _pride := 0.0             # Blaze: damage per ten kills of the streak
+var _sticky := 0.0            # Patch: seconds off the ability cooldown per gem picked up (Heroes.STICKY_S)
 # their hero cards (Cards "hero"; _hk_card)
 var _far_card := 0
 var _far_crit := false
@@ -10836,6 +10846,7 @@ func _hk_setup(gs: Dictionary) -> void:
 	_arms = float(gs.get("arms", 0.0))
 	_dodge = clampf(float(gs.get("dodge", 0.0)), 0.0, 0.5)
 	_pride = float(gs.get("pride", 0.0))
+	_sticky = float(gs.get("sticky", 0.0))
 
 # a plain copy of a shot: none of the special things the weapon put on it
 func _hk_plain(b: Dictionary) -> Dictionary:
@@ -11134,8 +11145,8 @@ func _hk_pre(b: Dictionary, e: Dictionary, dmg: float) -> float:
 		dmg *= 1.0 + _far_sight
 	var d: float = soldier_pos.distance_to(e.pos)
 	if _far_card > 0:   # Long Shot (Orbit s card)
-		dmg *= 1.0 + 0.08 * float(_far_card) * clampf((d - 140.0) / 260.0, 0.0, 1.0)
-		if _far_crit and d > 420.0 and not b.get("lucky", false):
+		dmg *= 1.0 + 0.08 * float(_far_card) * clampf((d - 120.0) / 200.0, 0.0, 1.0)
+		if _far_crit and d > 360.0 and not b.get("lucky", false):
 			b.lucky = true
 			dmg *= _crit_dmg
 	if _fury > 0.0 and d < 210.0:   # Fury (Blaze s card)
@@ -11298,7 +11309,7 @@ func _hk_card(id: String, lv: int) -> void:
 			_paw_slow = lv >= 3
 			_paw_freeze = lv >= 5
 		"inkwell_stain":
-			_stain = [0.05, 0.1, 0.1, 0.15, 0.15][i]
+			_stain = [0.08, 0.16, 0.16, 0.24, 0.24][i]
 			_stain_slow = lv >= 3
 			_stain_blind = lv >= 5
 		"mirage_wisp":
@@ -11317,9 +11328,9 @@ func _hk_sig(e: Dictionary) -> void:
 		"orbit":    # Eclipse: pushed back up the sky
 			if not _is_boss(e):
 				e.pos = Vector2(e.pos) + Vector2(0.0, -18.0)
-			_hevo_hurt(e, _hevo_shot() * 0.1, _sig_id)
+			_hevo_hurt(e, _hero_unit() * 0.1, _sig_id)
 		"gizmo":    # Scrap Halo: whirling scrap, and a coin now and then
-			_hevo_hurt(e, _hevo_shot() * 0.25, _sig_id)
+			_hevo_hurt(e, _hero_unit() * 0.25, _sig_id)
 			if rng.randf() < 0.12:
 				_hk_coin(e.pos)
 		"tundra":   # Permafrost: cold, and every two seconds frozen solid
@@ -11335,7 +11346,7 @@ func _hk_sig_end(near) -> void:
 	if _hk == "blaze":   # Corona: every bug in the ring makes him hit harder
 		_sig_bonus = minf(0.05 * float(_sig_cnt), 0.25)
 	elif _hk == "mirage" and near != null:   # Fox Lights: a seeker for the nearest bug in the ring
-		bullets.append({"pos": Vector2(soldier_pos), "vel": (Vector2(near.pos) - soldier_pos).normalized().rotated(rng.randf_range(-0.5, 0.5)) * 420.0, "dmg": _hevo_shot() * 0.9, "r": 16.0, "tid": int(near.id), "col": "cyan",
+		bullets.append({"pos": Vector2(soldier_pos), "vel": (Vector2(near.pos) - soldier_pos).normalized().rotated(rng.randf_range(-0.5, 0.5)) * 420.0, "dmg": _hero_unit() * 0.9, "r": 16.0, "tid": int(near.id), "col": "cyan",
 			"big": false, "pierce": false, "hits": [], "spark": 0, "pierce_left": 0, "frost": false, "rail": false, "lucky": false, "shape": "pellet", "sn": _sig_n, "born": time_alive, "lane": 49,
 			"seek": 6.0, "ttl": 1.2, "evo": _sig_id})
 	_sig_cnt = 0
@@ -11358,7 +11369,7 @@ func _hk_ability(hid: String, ups: int, base: float, assist: bool) -> void:
 			_ink_vuln = ups >= 3
 			_hk_ab.append({"kind": "ink", "t": _ink_t, "dur": _ink_t})
 		"mirage":   # Mirror Image: two phantom copies fire beside him (6 s; 8 with 1; harder with 2; a third with 3)
-			if not assist:
+			if not assist or _ult_live <= 0.0:   # (as a wingmate too, unless the hero on duty has a timed move of his own running: it used to do nothing at all)
 				_ult_live = 8.0 if ups >= 1 else 6.0
 				_ult_kind = "mirror"
 				_live_ups = ups
@@ -11442,7 +11453,7 @@ func _hk_tick(delta: float) -> void:
 					var pool: Array = enemies.filter(func(e): return _can_hurt(e) and float(e.hp) > 0.0 and String(e.type) != "crate")
 					for n in mini(3, pool.size()):
 						var e: Dictionary = pool[rng.randi() % pool.size()]
-						_ult_hit(e, float(a.dmg) * 1.1)
+						_ult_hit(e, float(a.dmg) * 0.9)
 						a.drops.append({"pos": Vector2(e.pos), "t": 0.25, "seed": rng.randi() % 100})
 						if a.coins and rng.randf() < 0.35:
 							_hk_coin(e.pos)
@@ -11647,7 +11658,7 @@ func _hk_sp_update(o: Dictionary, delta: float, _born: Array) -> void:
 				for e in enemies:
 					if Vector2(e.pos).distance_to(o.pos) < 132.0 + float(e.r) * 0.5:
 						_sp_hit(e, 0.9)
-						_hk_ghost(e, _hevo_shot() * 0.8, 1.0, false)
+						_hk_ghost(e, _hero_unit() * 0.8, 1.0, false)
 
 func _hk_sp_draw(o: Dictionary, k: float, core: Color, glow: Color) -> void:
 	var p: Vector2 = o.pos

@@ -299,11 +299,11 @@ const STEPS5 := {
 	"frost_freeze": ["Hits slow bugs 12%", "Hits slow bugs 24%", "Hits slow bugs 36%", "Hits slow bugs 48%"],
 	"hollow_phase": ["Shots pierce 1 bug", "Shots pierce 2 bugs", "Shot damage +6%", "Shots pierce 3 bugs"],
 	"nyx_mark": ["Crit rate +8%, crits 15% harder", "Crit rate +8%, crits 15% harder", "Crit rate +8%, crits 15% harder", "Crit rate +8%, crits 15% harder"],
-	"ember_burn": ["Hits set bugs burning", "Burns last longer", "Burns last longer", "Burns last longer"],
+	"ember_burn": ["Hits set bugs burning", "Burns longer and hotter", "Burns longer and hotter", "Burns longer and hotter"],
 	"orbit_sight": ["Far bugs take +8% damage", "Far bugs take +16%", "Far bugs take +24%", "Far bugs take +32%"],
 	"gizmo_scrap": ["Every 5th shot throws a stray bolt", "Every 4th shot", "Stray bolts bounce to a second bug", "Every 3rd shot"],
 	"tundra_paw": ["Every 6th shot hits twice as hard and shoves", "Every 5th shot", "Heavy shots slow their bug 40%", "Every 4th shot"],
-	"inkwell_stain": ["Hits coat bugs: +5% damage taken", "Coated bugs take +10%", "Coated bugs are slowed 15%", "Coated bugs take +15%"],
+	"inkwell_stain": ["Hits coat bugs: +8% damage taken", "Coated bugs take +16%", "Coated bugs are slowed 15%", "Coated bugs take +24%"],
 	"mirage_wisp": ["Every 5th shot looses a seeking wisp", "Every 4th shot", "Wisps hit 25% harder", "Every 3rd shot"],
 	"blaze_fury": ["Close bugs take +10% damage", "Close bugs take +20%", "Close hits knock bugs back", "Close bugs take +30%"],
 }
