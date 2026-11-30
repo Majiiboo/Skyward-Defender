@@ -3365,7 +3365,7 @@ func _end_run(won: bool) -> void:
 	# later stages trickle barrels and rotors, Horde pays a barrel and a rotor per 10 waves
 	_mats_got = {}
 	if won and not _is_trial():
-		_mats_got = Materials.horde_drop(wave_index + 1) if horde else Materials.stage_drop(stage, elite, rng)
+		_mats_got = Materials.horde_drop(wave_index + 1) if horde else Materials.stage_drop(stage, elite, rng, (not elite) or stage >= int(d.get("elite_unlocked", 1)), Heroes.element_of(_hero_id))   # (an Elite boss stage: the Epic Keycard on its first clear only; one essence of the hero on duty)
 	elif horde and not won:
 		_mats_got = Materials.horde_drop(wave_index)
 	if not _mats_got.is_empty():

@@ -4,6 +4,117 @@ This follows `ECONOMY-audit.md` of 25 November. That audit's three fixes are in 
 
 Every price, reward, drop and timer below was read from the game's own tables by `tools/dev/economy_check.gd`. What a fight pays and how long it lasts was measured again today with real fights (`tools/balance_sim.gd`, 24 stages, 2 runs each).
 
+**Read "The longer game" first.** It is the rebalance of 1 December. Everything below it describes the game as it was on 30 November, before that rebalance, and is kept as the "before".
+
+## The longer game (1 December 2026)
+
+Your brief: the Store was too generous, the game was over in two weeks, costs should rise so that getting stronger takes real play, a player who spends well or plays well should clearly move faster, nobody should be stuck, and I should not chase a day count or add waiting.
+
+### What the model says now
+
+Three players at an hour a day, and the average player at 20 minutes. "Fights" is the fair measure; days follow from play time.
+
+| | Stage 10 | Stage 20 | Stage 30 | Stage 45 | Stage 60 | Fights to stage 60 |
+|---|---|---|---|---|---|---|
+| Skilled (wins with a kit 15% weaker, buys what makes him strongest) | day 1 | day 2 | day 3 | day 6 | day 8 | 102 |
+| Average, an hour a day | day 1 | day 2 | day 4 | day 10 | day 15 | 186 |
+| Careless (buys in no order, never saves for an Ascend) | day 1 | day 2 | day 6 | day 12 | day 22 | 270 |
+| Average, 20 minutes a day | day 2 | day 4 | day 7 | day 17 | day 26 | 158 |
+
+Before the rebalance all three hour-a-day players finished on day 7 or 8, in about 90 fights. Spending well or badly made no difference, because everything was affordable.
+
+- **The first three days are as fast as before.** Stage 10 on day 1 or 2, stage 20 on day 2 to 4.
+- **The three players now stand clearly apart**, and none is stuck. The careless one is held up by "coins for the Ascend" for 8 days in all, never for good.
+- **Coins are now a real brake** from about stage 30 ("coins for hero levels" from day 6 or 7). Before, they never were.
+- **A stage past 30 takes the average player 3 to 5 fights**, not 1.
+- **The trap is gone.** The player who never opens Trials or the Forge reaches stage 60 on day 24. Before, he stopped at stage 44 for good.
+
+### Before and after, day by day (average player)
+
+| Day | 20 min: stage before | 20 min: stage after | 60 min: stage before | 60 min: stage after |
+|---|---|---|---|---|
+| 1 | 8 | 8 | 14 | 12 |
+| 2 | 12 | 14 | 22 | 21 |
+| 3 | 15 | 17 | 30 | 26 |
+| 5 | 22 | 26 | 46 | 34 |
+| 7 | 30 | 30 | 60 | about 40 |
+| 10 | 39 | 35 | done | 45 |
+| 14 | 54 | 41 | done | 59 |
+| 15 | 58 | 41 | done | 60 |
+| 17 | done (day 16) | 45 | done | done |
+| 26 | done | 60 | done | done |
+
+| On day 30 | 20 min before | 20 min after | 60 min before | 60 min after |
+|---|---|---|---|---|
+| Rook | Level 60, Mythic I | Level 44, Legendary | Level 80, Mythic III | Level 63, Mythic II |
+| Weapon | 30 | 20 | 30 | 28 |
+| Coins left over | 15,000 | 500 | 1,850,000 | 24,000 |
+| Crystals earned, free | 4,408 | 2,865 | 4,594 | 4,049 |
+| Alloy in hand | 13,100 | 14,600 | 47,200 | 42,700 |
+
+The script prints every day for every player.
+
+### Did it hit your bars?
+
+- **Store not over-generous.** Free crystals a day with everything claimed: 81 before, 60 now (102 with the whole weekly event). The 20-minute player earns 2,865 in 30 days. About 9,000 crystals of things are for sale (heroes 3,890, stage offers 3,060, drone bodies 920, Season premium 800, Speed Pack 300), so that is about a third. The hour-a-day player earns 4,049, nearer half; most of the extra is Keycards from boss stages he replays.
+- **Day-one haul.** The first Store visit no longer has the Epic Pod, the Weekly Pack or the Monthly Pack. The daily gift, the Daily Pack and the free Uncommon Pod are still there from the start. The 20-minute player ends day 1 with 120 crystals in all, down from 200.
+- **Nothing piles up: only partly.** Coins no longer pile (first day with 100,000 idle: day 27, was day 17; "nothing left to buy" never happens in 30 days). **Alloy and Cells still pile.** The new Forge recipe turns them into shards, but the average test player only uses it when shards are what he is waiting for, which was rare. A player with several heroes will use far more Alloy (each weapon to level 30 now takes about 2,250).
+- **No wall.** Every test player always had something affordable within the day.
+- **Pilot XP is still dead after level 60.** The cap is in `turrets.gd`, which is not mine. Raising it is a one-number change there (`pilot_level`, the 60).
+
+### What I assumed
+
+- **Difficulty.** `REVIEW-difficulty-final.md` is not on main. I assumed stages past 10 need a kit 20% stronger than the 25 November table (in full from stage 30). If the game stays as easy as it was, the average hour-a-day player finishes on day 9, not 15. If it needs 40% more, day 18, and the 20-minute player day 36. Re-run with `ECON_HARD=1.0` or `1.4` to see.
+- Today's Mission (up to 7 crystals a day) is not in the model.
+- The test players keep one hero. They never lose a fight they are strong enough for.
+
+### Every number changed, old and new
+
+| What | Where | Old | New |
+|---|---|---|---|
+| Free Epic Pod | `store.gd` `FREE_EVERY` | once a day | once a week |
+| Free Epic Pod, Weekly Pack, Monthly Pack | `store.gd` `FREE_FROM` | from the start | after stage 10 is cleared |
+| Elite boss stage Keycard | `materials.gd` `stage_drop` (`first`) | Epic on every win | Epic on the first clear, Uncommon on replays |
+| Boss stage win, any planet | `materials.gd` `stage_drop` (`duty_el`) | the planet's essence only | plus 1 essence of the hero on duty |
+| Season pass, XP a tier | `season.gd` `TIER_XP` | 100 | 250 |
+| Daily deal "Season XP" for 60 crystals | `deals.gd` | 150 XP | 300 XP |
+| Hero level cost | `heroes.gd` `LEVEL_CUBE` | 60 + 30 x level | the same + 0.2 x level cubed |
+| ... all levels to 10 / 20 / 30 / 40 / 50 | | 1,890 / 6,840 / 14,790 / 25,740 / 39,690 | about 2,300 / 14,100 / 52,600 / 147,000 / 340,000 |
+| Weapon level cost | `gear_data.gd` `UPGRADE_CUBE` | 120 x level | the same + 2 x level cubed |
+| ... all levels to 10 / 15 / 20 / 25 / 30 | | 5,400 / 12,600 / 22,800 / 36,000 / 52,200 | 9,450 / 34,650 / 95,000 / 216,000 / 430,650 |
+| Base building level cost | `base.gd` `LEVEL_CUBE` | 150 x lv x (lv + 1) / 2 + 100 | the same + 20 x level cubed |
+| ... one building to level 10 | | 25,650 | 66,150 |
+| Ascend coins, Uncommon to Mythic V | `gates.gd` `NEED` hero coins | 2,000 / 6,000 / 15,000 / 40,000 / 60,000 / 90,000 / 130,000 / 170,000 / 220,000 | 2,000 / 10,000 / 30,000 / 80,000 / 120,000 / 170,000 / 230,000 / 300,000 / 400,000 |
+| Salvage coins: rare / epic / legendary | `gear_data.gd` `DROP_COINS` | 1,000 / 2,500 / 6,000 | 900 / 1,800 / 3,500 |
+| Parts for a weapon or drone level from 10 up (x = level - 9) | `parts.gd` `need` | Alloy 18 + 3x, Cells 4 + x/2, Cores 2 + x/4 | Alloy 18 + 9x, Cells 4 + x, Cores 2 + x/3 |
+| Mastery kills, steps 1 to 5 | `mastery.gd` `KILLS` | 60 / 200 / 500 / 1,200 / 3,000 | 300 / 2,500 / 12,000 / 45,000 / 120,000 |
+| Mastery coins, steps 1 to 5 | `mastery.gd` `COST` | 400 / 1,200 / 3,000 / 7,000 / 15,000 | 500 / 2,000 / 8,000 / 25,000 / 60,000 |
+| Forge recipe "Hero Shards" | `materials.gd` `RECIPES` | none | 300 Alloy + 30 Cells + 6,000 coins = 5 shards for the hero on duty |
+| Free stages (30 November) | `energy.gd` `FREE_STAGES` | 1 to 5 | 1 to 4 |
+
+To undo a cost curve, set its `..._CUBE` number to 0.
+
+**Mastery.** The weapon builder proposed 150 / 500 / 1,500 / 4,000 / 10,000. The model says the average player has 12,900 kills by stage 20, so all five would be open before the second planet ends. With 120,000, step 5 lands at about stage 44 for the average hour-a-day player and stage 48 for the 20-minute one. A skilled player, who fights less, gets it shortly after stage 60.
+
+**Left alone, on purpose:** research, the star chart, power, the daily gift, the Daily Pack, the free Uncommon Pod, stage coin values (I cut salvage instead), shard income.
+
+**Power.** A 20-minute sitting is about 6 fights, 30 power of the 240 a day. Power never stops that player. It stops the hour-a-day player after about 16 fights, around 45 minutes. It is no longer the only brake: coins now are too.
+
+### Loose ends
+
+- The Store shows "Free in stage 10" on the three held items. The wording comes from one helper so no layout was touched; the Store's owner may want "Free after stage 10".
+- A weapon levelled at the old prices and then reset is refunded at the new prices. That only touches test saves.
+- The mastery screen and any text that names the old kill numbers should be read once.
+
+### What to watch in a real playtest
+
+1. **Around stages 30 to 45**: does replaying a stage 3 to 5 times to afford the next level feel like "getting stronger" or like grinding? The two dials are `LEVEL_CUBE` (hero) and `UPGRADE_CUBE` (weapon).
+2. **The first Ascend to Rare** (stage 15 or so): the hero's own essence now comes from boss stages. Does the player notice?
+3. **The first Store visit**: does it still feel like a welcome with the big three held back?
+4. **Stage 40**: the spike I measured on 30 November is still there as far as I know.
+5. **Does anyone open the Forge's shard recipe** without being told?
+6. **Elite**: is it still worth 8 power without an Epic Keycard on every boss?
+
 ## The short answer
 
 - **A free player is never stuck on a price.** Coins, parts, shards and pilot level never stopped the test players on the way to stage 60. The only brakes were play time and power.

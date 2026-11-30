@@ -286,8 +286,12 @@ const SHARD_VALUE := {"common": 1, "uncommon": 3, "rare": 9, "epic": 27, "legend
 static func def_cost(level: int) -> int:
 	return 50 + 25 * level
 
+# THE LONGER GAME (2026-12-01, REVIEW-economy.md): was 60 + 30 x level (every level to 50 cost 39,690 coins in
+# all, less than the first clears pay). The first ten levels are as cheap as before; from there each costs
+# clearly more than the last (LEVEL_CUBE x level cubed on top), so a stronger hero takes real play.
+const LEVEL_CUBE := 0.2
 static func level_cost(level: int) -> int:
-	return 60 + 30 * level
+	return 60 + 30 * level + int(round(LEVEL_CUBE * level * level * level / 10.0)) * 10
 
 # ------------------------------------------------------------------ save
 
@@ -327,7 +331,7 @@ static func migrate(save: Dictionary) -> Dictionary:
 			continue
 		var lv := int(g.levels.get(id, 1))
 		for l in range(1, lv):
-			spent += GearData.upgrade_cost(l)
+			spent += GearData.upgrade_cost_old(l)
 		if g.copies.has(id):
 			for r in g.copies[id]:
 				var n := int(g.copies[id][r])

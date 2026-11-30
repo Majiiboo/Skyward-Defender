@@ -135,7 +135,14 @@ const DEFAULT := {"Weapon": "ion_weapon", "Helmet": "ion_helmet", "Chest": "ion_
 static func tier(level: int) -> int:
 	return 1 if level <= 3 else (2 if level <= 7 else 3)
 
+# THE LONGER GAME (2026-12-01, REVIEW-economy.md): was 120 x level (Lv.30 cost 52,200 in all). A hero has ONE
+# weapon now, so its curve is steeper: UPGRADE_CUBE x level cubed on top (the first ten levels barely move).
+const UPGRADE_CUBE := 2.0
 static func upgrade_cost(level: int) -> int:
+	return 120 * level + int(round(UPGRADE_CUBE * level * level * level / 10.0)) * 10
+
+# the price before 2026-12-01: what an old save PAID (the refunds of old migrations use it)
+static func upgrade_cost_old(level: int) -> int:
 	return 120 * level
 
 static func set_unlocked(set_id: String, stage_unlocked: int) -> bool:
@@ -534,6 +541,7 @@ static func is_retired(item_id: String) -> bool:
 	return RETIRED.has(item_id)
 
 # what a drop that used to be a weapon copy pays now (weapon copies are gone: Arsenal)
-const DROP_COINS := {"common": 150, "uncommon": 400, "rare": 1000, "epic": 2500, "legendary": 6000}
+# (2026-12-01: rare 1000 -> 900, epic 2500 -> 1800, legendary 6000 -> 3500: salvage alone made a stage-60 win pay 9,800 coins)
+const DROP_COINS := {"common": 150, "uncommon": 400, "rare": 900, "epic": 1800, "legendary": 3500}
 static func drop_coins(r: String) -> int:
 	return int(DROP_COINS.get(r, 150))

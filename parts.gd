@@ -19,7 +19,8 @@ const ORDER := ["alloy", "cell", "core"]
 static func need(level: int) -> Dictionary:
 	var n := {}
 	if level >= 10:
-		return {"alloy": 18 + 3 * (level - 9), "cell": 4 + (level - 9) / 2, "core": 2 + (level - 9) / 4}
+		# (2026-12-01: was 18 + 3 x, 4 + x / 2, 2 + x / 4 with x = level - 9. A hero has one weapon now and Alloy piled up unused.)
+		return {"alloy": 18 + 9 * (level - 9), "cell": 4 + (level - 9), "core": 2 + (level - 9) / 3}
 	if level >= 4:
 		n["alloy"] = 3 * (level - 3)
 	if level >= 6:
@@ -57,6 +58,8 @@ static func add(save: Dictionary, k: String, n: int) -> void:
 
 # the kind record of a part or a material: name, crystals (price of one missing)
 static func kind(k: String) -> Dictionary:
+	if k == Materials.SHARDS:   # (the Forge makes hero shards: a name for its result)
+		return {"name": "Hero Shards", "crystals": 0}
 	return KINDS[k] if KINDS.has(k) else (Materials.KINDS[k] if Materials.KINDS.has(k) else {"name": k, "crystals": 0})
 
 static func all_order() -> Array:
