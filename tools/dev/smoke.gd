@@ -736,14 +736,64 @@ func _check_daily() -> void:
 	_expect(Promotion.daily_open(s) and Promotion.daily_stage(s) == 12, "it is fought on your best cleared stage")
 	s["stage_unlocked"] = 11
 	_expect(Promotion.daily_stage(s) == 9, "never on a boss stage (10 cleared -> stage 9)")
-	var kinds := {}
-	for d in 40:
-		var m := Promotion.daily_mods(500 + d)
-		_expect(m.size() == 3 and bool(Promotion.MODS[m[0]].good) and not bool(Promotion.MODS[m[1]].good) and not bool(Promotion.MODS[m[2]].good) and m[1] != m[2], "day %d: one advantage, two different disadvantages (%s)" % [d, str(m)])
-		kinds[str(m)] = true
-	_expect(kinds.size() >= 10, "the three twists change from day to day (%d different in 40 days)" % kinds.size())
-	_expect(not Promotion.daily_done(s) and Promotion.daily_won(s) and Promotion.daily_done(s) and not Promotion.daily_won(s), "the reward is once a day")
-	_expect(int(Promotion.daily_reward(s).key_u) == 1 and int(Promotion.daily_reward(s).coins) == 200 + 30 * 9, "the reward: coins by stage, 10 crystals, an Uncommon key")
+	# TODAY'S MISSION (2026-11-30): a named scenario a day, three steps, a streak
+	_expect(Promotion.SCENARIOS.size() >= 14, "fourteen scenarios or more (%d)" % Promotion.SCENARIOS.size())
+	var ids := {}
+	for sc in Promotion.SCENARIOS:
+		ids[String(sc.id)] = true
+		var good := 0
+		var bad := 0
+		for m in sc.mods:
+			_expect(Promotion.MODS.has(m), "scenario %s: twist %s is in MODS" % [sc.id, m])
+			if Promotion.MODS.has(m):
+				_expect(Promotion.mod_icon(m) != null, "twist %s has a picture" % m)
+				if bool(Promotion.MODS[m].good): good += 1
+				else: bad += 1
+		_expect(good >= 1 and bad >= 1 and sc.mods.size() <= 3, "scenario %s: something for you, something against you, three twists at most" % sc.id)
+		_expect(String(sc.name) != "" and String(sc.text).length() <= 60 and UIKit.ic(String(sc.icon)) != null, "scenario %s: a name, a short line, a picture" % sc.id)
+	_expect(ids.size() == Promotion.SCENARIOS.size(), "every scenario has its own id")
+	var seen14 := {}
+	for d in Promotion.SCENARIOS.size():
+		seen14[String(Promotion.daily_scenario(20000 + d).id)] = true
+	_expect(seen14.size() == Promotion.SCENARIOS.size(), "the days walk the whole list before a scenario repeats (%d in %d days)" % [seen14.size(), Promotion.SCENARIOS.size()])
+	_expect(is_equal_approx(Promotion.fx(["rapid", "rapid2"], "fire_rate"), 1.875) and is_equal_approx(Promotion.fx(["swift_bugs"], "bug_hp"), 1.0) and is_equal_approx(Promotion.fx_add(["sharpshooter", "deadeye"], "crit"), 0.6), "a twist s numbers: multipliers multiply, crit adds, nothing = no change")
+	Promotion.daily_force = "rush_hour"
+	var rw := Promotion.daily_waves(12)
+	var plain: Array = StageData.waves(12)
+	var n_r := 0
+	var n_p := 0
+	for w in rw:
+		for sp in w: n_r += int(sp[1])
+	for w in plain:
+		for sp in w: n_p += int(sp[1])
+	_expect(rw.size() == (plain.size() + 1) / 2 and n_r == n_p, "Rush Hour: the same bugs in half as many waves (%d waves of %d, %d bugs of %d)" % [rw.size(), plain.size(), n_r, n_p])
+	Promotion.daily_force = "heavy_hitters"
+	n_r = 0
+	for w in Promotion.daily_waves(12):
+		for sp in w: n_r += int(sp[1])
+	_expect(n_r < n_p * 0.75, "Heavy Hitters: fewer bugs (%d of %d)" % [n_r, n_p])
+	Promotion.daily_force = ""
+	_expect(Promotion.daily_steps(false, 1.0, 0.0) == 0 and Promotion.daily_steps(true, 0.3, 0.0) == 1 and Promotion.daily_steps(true, 0.6, 5.0) == 2 and Promotion.daily_steps(true, 1.0, 0.0) == 3, "the three steps: win, half the hull, untouched")
+	var day0 := 20000
+	s = {"stage_unlocked": 11, "coins": 0, "crystals": 0}
+	var r1 := Promotion.daily_finish(s, true, 0.2, 9.0, day0)
+	_expect(int(r1.steps) == 1 and int(r1.streak) == 1 and bool(r1.streak_up) and int(r1.reward.crystals) == 7 and int(r1.reward.coins) == 200 + 30 * 9 and not r1.reward.has("key_u"), "day 1, a scraped win: step 1 (coins by stage, 6 crystals + 1 for the streak)")
+	var r2 := Promotion.daily_finish(s, true, 1.0, 0.0, day0)
+	_expect(int(r2.new) == 2 and int(r2.reward.get("key_u", 0)) == 1 and int(r2.reward.crystals) == 4 and not bool(r2.streak_up) and int(r2.streak) == 1, "the same day, a clean win: steps 2 and 3 only, the streak stays")
+	var r3 := Promotion.daily_finish(s, true, 1.0, 0.0, day0)
+	_expect(int(r3.new) == 0 and r3.reward.is_empty(), "a third win the same day pays nothing")
+	_expect(int(s.crystals) == 11 and Promotion.daily_steps_taken(s, day0) == 3 and Promotion.daily_steps_taken(s, day0 + 1) == 0, "all three steps: 10 crystals + the streak s one; tomorrow starts at nothing")
+	for k in 8:
+		Promotion.daily_finish(s, true, 0.2, 9.0, day0 + 1 + k)
+	_expect(Promotion.daily_streak(s, day0 + 8) == Promotion.STREAK_MAX, "the streak stops at %d days" % Promotion.STREAK_MAX)
+	_expect(Promotion.daily_streak(s, day0 + 10) == Promotion.STREAK_MAX - 1 and Promotion.daily_streak(s, day0 + 12) == Promotion.STREAK_MAX - 3, "a missed day takes one day off the streak, not all of it")
+	var r4 := Promotion.daily_finish(s, true, 0.2, 9.0, day0 + 10)
+	_expect(int(r4.streak) == Promotion.STREAK_MAX and int(r4.reward.crystals) == 6 + Promotion.STREAK_MAX, "back after one missed day: the streak is whole again with that win")
+	var r5 := Promotion.daily_finish(s, false, 1.0, 0.0, day0 + 11)
+	_expect(int(r5.steps) == 0 and int(s.daily.last) == day0 + 10, "a lost mission pays nothing and is not a day won")
+	s = {"stage_unlocked": 11, "coins": 0}
+	_expect(not Promotion.daily_done(s) and Promotion.daily_won(s) and Promotion.daily_done(s) and not Promotion.daily_won(s), "the day is marked once")
+	_expect(int(Promotion.daily_reward(s).key_u) == 1 and int(Promotion.daily_reward(s).crystals) == 10 and int(Promotion.daily_reward(s).coins) == 300 + 45 * 9, "all three steps together: coins by stage, 10 crystals, an Uncommon key")
 
 # the collection book (Codex, 2026-11-10): four categories, a crystal reward per quarter filled
 func _check_codex() -> void:

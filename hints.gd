@@ -24,7 +24,7 @@ const HINTS := {
 	"spin":      {"title": "Daily Spin", "text": "Offers > Daily: one free spin a day."},
 	"deals":     {"title": "Today's deals", "text": "Offers > Daily: three deals a day, a third or more off, each once."},
 	# Modes
-	"daily":     {"title": "Daily Challenge", "text": "Your best stage with three twists. One reward a day."},
+	"daily":     {"title": "Today's Mission", "text": "A new scenario every day. Three steps to win, and a streak."},
 	"event":     {"title": "Weekly event", "text": "A themed week. Every fight earns points toward ten rewards."},
 	"run":       {"title": "Expedition", "text": "Reach the last platform of each stage. Cards, health and the base carry all the way."},
 	"bossrush":  {"title": "Boss Rush", "text": "Every boss you have beaten, in a row, against the clock."},

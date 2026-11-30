@@ -38,7 +38,7 @@ static func next(save: Dictionary) -> Dictionary:
 	if lv < cap and int(save.get("coins", 0)) >= Heroes.level_cost(lv):
 		return {"text": "Level up %s" % hname, "go": ["NavGear", "gear_page", 0]}
 	if Promotion.daily_open(save) and not Promotion.daily_done(save):
-		return {"text": "Today's challenge is waiting", "go": ["NavModes", "", 0]}
+		return {"text": "Today's Mission is waiting", "go": ["NavModes", "", 0]}
 	if Research.idle(save):
 		return {"text": "The lab is free: start a project", "go": [], "scene": "res://research_page.tscn"}
 	var st := stage_goal(int(save.get("stage_unlocked", 1)))

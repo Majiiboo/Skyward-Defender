@@ -139,6 +139,7 @@ var _abilities_used := 0          # times the ability was fired this fight (Cont
 var _season_xp := 0               # season XP this fight paid (Season; end screen)
 var _season_up := false           # it filled a tier
 var _daily_reward := {}           # what today's first win paid (end screen)
+var _daily_res := {}              # Promotion.daily_finish: steps reached, newly paid, the streak
 var bounty := ""                  # a STAGE BOUNTY fight (Bounties): the restriction's kind, "" = none
 var _bounty := {}                 # what the win paid (Bounties.finish; end screen)
 var _horde_best := 0              # the best wave count before this run
@@ -544,6 +545,8 @@ func _write_save(patch: Dictionary) -> void:
 func _start_stage() -> void:
 	stat_peak = 0
 	waves = Promotion.waves(promo) if promo >= 0 else (Promotion.etrial_waves(int(etrial.step)) if not etrial.is_empty() else StageData.waves(stage))
+	if daily:
+		waves = Promotion.daily_waves(stage)   # Today s Mission: the stage s waves in the scenario s shape
 	if boss_rush:
 		waves = [BossRush.wave(0)]   # endless: each next round is built as it comes
 	if run_mode:
@@ -703,23 +706,10 @@ func _start_stage() -> void:
 		_twist = not _mods.is_empty()
 	for m in _mods:
 		_tex["tw_" + String(m)] = Promotion.mod_icon(m)   # the twist icons for the HUD banner, loaded once
-	_bug_speed = 1.25 if _mods.has("swift_bugs") else 1.0
-	_spit_mult = 0.5 if _mods.has("double_spit") else 1.0
-	if _mods.has("rapid"):
-		fire_rate_mult *= 1.25
-	if _mods.has("sharpshooter"):
-		_crit_rate += 0.2
-	if _mods.has("fortified"):
-		shield_max *= 1.5
-		shield = shield_max
-	if _mods.has("weak_shield"):
-		shield_max *= 0.5
-		shield = shield_max
-	if _mods.has("reinforced"):
-		pilot_hp_max *= 1.5
-		pilot_hp = pilot_hp_max
-	if _mods.has("overcharge"):
-		_gem_xp_mult *= 1.5
+	_bug_speed = Promotion.fx(_mods, "bug_speed")
+	_spit_mult = Promotion.fx(_mods, "spit")
+	shield_max *= Promotion.fx(_mods, "shield")   # (the twists numbers on the hero are applied in _mods_late, once his own are known)
+	shield = shield_max
 	_bolt_set = String(gs.element)   # bolts in the hero's element colour
 	for bk in ["bolt", "bolt_rail", "bolt_spark", "bolt_heavy", "bolt_twin"]:
 		if _fx_tex.has(bk):
@@ -757,10 +747,9 @@ func _start_stage() -> void:
 	_pierce5 = gs.pierce5
 	_pierce_every = int(gs.get("pierce_every", 5))   # Hollow's piercing bolt comes sooner on the higher steps (ASCEND)
 	_ult_cd = float(gs.get("ability_cd", 40.0))   # shorter on the higher rarity steps
-	if _mods.has("turret_boost"):   # the old Turret boost twist is Quick charge now: the ability comes back half again as fast
-		_ult_cd /= 1.5
 	_apply_base(sv)   # the buildings on the base (Base): shield, hull, repair, hero, ability, drone, warnings, coins
 	_apply_research(sv)   # the Research Lab (Research)
+	_mods_late()   # the twists numbers on the hero and the base (Promotion.MODS "fx")
 	_ult_t = 0.0 if _base_perks.has("reactor") else 12.0   # Reactor Lv.5: the ability is ready from the start
 	_pulse_setup()   # the Core Pulse, the base s own button
 	_wing_id = String(gs.get("wing", ""))   # the wingmate (Heroes.wing)
@@ -2898,10 +2887,12 @@ func _end_run(won: bool) -> void:
 		_write_save({"bossrush": d.bossrush, "coins": int(d.coins), "crystals": int(d.get("crystals", 0)), "materials": d.get("materials", {})})
 	# the daily challenge: the first win of the day pays its reward
 	_daily_reward = {}
-	if daily and won and Promotion.daily_won(d):
-		_daily_reward = Promotion.daily_reward(d)
-		Progress.grant(d, _daily_reward)
-		_write_save({"daily_day": int(d.daily_day), "crystals": int(d.get("crystals", 0)), "materials": d.get("materials", {})})
+	_daily_res = {}
+	if daily:   # Today s Mission: three steps, each paid once a day, and the streak (Promotion.daily_finish)
+		_daily_res = Promotion.daily_finish(d, won, hull / maxf(hull_max * clampf(Promotion.fx(_mods, "hull_start"), 0.05, 1.0), 1.0), _hp_lost)
+		_daily_reward = _daily_res.reward
+		if int(_daily_res.steps) > 0:
+			_write_save({"daily": d.daily, "daily_day": int(d.daily_day), "crystals": int(d.get("crystals", 0)), "materials": d.get("materials", {})})
 	# a stage bounty: a win under the restriction pays its reward, once (Bounties.finish)
 	_bounty = {}
 	if bounty != "" and not won:   # a LOST bounty gives its power tokens back (Rudy 2026-11-18): trying a hard one costs nothing
@@ -4279,7 +4270,7 @@ func _show_end(won: bool) -> void:
 	if boss_rush:
 		title = "NEW BEST!" if bool(_rush.get("new_best", false)) else "RUSH OVER"
 	if daily:
-		title = "CHALLENGE CLEARED" if won else "CHALLENGE FAILED"
+		title = "MISSION CLEARED" if won else "MISSION FAILED"
 	if bounty != "":
 		title = "BOUNTY WON" if won and bool(_bounty.get("paid", false)) else ("STAGE CLEARED" if won else "BOUNTY FAILED")
 	if event_run:
@@ -4299,10 +4290,16 @@ func _show_end(won: bool) -> void:
 		v.add_child(UIKit.label("%d %s cleared  ·  %s  ·  best %d" % [wave_index, "round" if wave_index == 1 else "rounds", BossRush.time_text(time_alive), int(BossRush.best(_read_save()).n)], 13, UIKit.GOLD if bool(_rush.new_best) else UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
 		v.add_child(UIKit.label(("MILESTONE:  " if bool(_rush.first) else "") + Progress.reward_text(_rush.reward), 12, UIKit.GOLD if bool(_rush.first) else UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
 	if daily:
+		var dgot := int(_daily_res.get("steps", 0))
+		v.add_child(UIKit.label("%s  ·  %s" % [String(Promotion.daily_scenario().name).to_upper(), ("step %d of 3" % dgot) if won else "no step today yet" if Promotion.daily_steps_taken(_read_save()) == 0 else "your steps are kept"], 13, UIKit.GOLD if won else UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
 		if not _daily_reward.is_empty():
 			v.add_child(UIKit.label("TODAY'S REWARD:  " + Progress.reward_text(_daily_reward), 12, UIKit.GOLD, HORIZONTAL_ALIGNMENT_CENTER))
 		elif won:
-			v.add_child(UIKit.label("Today's reward is already yours", 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
+			v.add_child(UIKit.label("Those steps are already yours today", 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
+		if won and dgot < 3:
+			v.add_child(UIKit.label("Still open today:  " + String(Promotion.DAILY_STEPS[dgot]), 11, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
+		if bool(_daily_res.get("streak_up", false)):
+			v.add_child(UIKit.label("STREAK  ·  day %d" % int(_daily_res.streak), 12, UIKit.CYAN, HORIZONTAL_ALIGNMENT_CENTER))
 	if bounty != "":
 		v.add_child(UIKit.label("BOUNTY  ·  %s" % Bounties.name_of(stage).to_upper(), 13, UIKit.CYAN, HORIZONTAL_ALIGNMENT_CENTER))
 		if bool(_bounty.get("paid", false)):
@@ -5180,7 +5177,7 @@ func _draw_hud() -> void:
 		_hud_title_key = hud_key
 		_hud_num = "" if run_mode else "%d " % stage
 		_hud_nx = 16.0 + title_font.get_string_size(_hud_num, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x
-		_hud_title = (("TRIAL · " + String(Promotion.RANKS[promo].name)) if promo >= 0 else (("%s TRIAL %d" % [Heroes.element_name(String(etrial.el)), int(etrial.step) + 1]) if not etrial.is_empty() else (("HORDE · WAVE %d" % (wave_index + 1)) if horde else ("DAILY CHALLENGE" if daily else (("BOUNTY · " + Bounties.name_of(stage)) if bounty != "" else (String(Events.theme().name) if event_run else (("EXPEDITION · " + String(Runs.KINDS[_run_kind()].name)) if run_mode else StageData.stage_name(stage)))))))).to_upper()
+		_hud_title = (("TRIAL · " + String(Promotion.RANKS[promo].name)) if promo >= 0 else (("%s TRIAL %d" % [Heroes.element_name(String(etrial.el)), int(etrial.step) + 1]) if not etrial.is_empty() else (("HORDE · WAVE %d" % (wave_index + 1)) if horde else ("TODAY'S MISSION" if daily else (("BOUNTY · " + Bounties.name_of(stage)) if bounty != "" else (String(Events.theme().name) if event_run else (("EXPEDITION · " + String(Runs.KINDS[_run_kind()].name)) if run_mode else StageData.stage_name(stage)))))))).to_upper()
 		if boss_rush:
 			_hud_title = "BOSS RUSH · %d" % (wave_index + 1)
 	_hc.draw_string(title_font, Vector2(16, 34), _hud_num, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color.WHITE)
@@ -5557,8 +5554,26 @@ func _part_drops(e: Dictionary, def: Dictionary) -> Array:
 	return out
 
 # bug health for this run: the stage's scaling, Elite, and a promotion trial on top
+# THE TWISTS NUMBERS (Promotion.MODS "fx"), applied once the hero s own numbers, the base and the research are in.
+# (Until 2026-11-30 Rapid fire, Sharpshooter, Reinforced and Overcharge were set BEFORE the hero s numbers and
+# then overwritten by them: those four advantages did nothing.)
+var _mods_coins := 1.0
+func _mods_late() -> void:
+	fire_rate_mult *= Promotion.fx(_mods, "fire_rate")
+	damage_mult *= Promotion.fx(_mods, "damage")
+	_crit_rate += Promotion.fx_add(_mods, "crit")
+	_crit_dmg += Promotion.fx_add(_mods, "crit_dmg")
+	pilot_hp_max = maxf(roundf(pilot_hp_max * Promotion.fx(_mods, "hero_hp")), 1.0)
+	pilot_hp = pilot_hp_max
+	_gem_xp_mult *= Promotion.fx(_mods, "xp")
+	_ult_cd /= Promotion.fx(_mods, "ability")
+	_mods_coins = Promotion.fx(_mods, "coins")
+	_coin_mult *= _mods_coins
+	shield = shield_max * clampf(Promotion.fx(_mods, "shield_start"), 0.0, 1.0)
+	hull = hull_max * clampf(Promotion.fx(_mods, "hull_start"), 0.05, 1.0)
+
 func _hp_mult() -> float:
-	return StageData.hp_mult(stage, false) * (StageData.elite_mult(wave_index) if elite else 1.0) * (Promotion.hp_mult(promo) if promo >= 0 else 1.0) * (Promotion.etrial_hp(int(etrial.step)) if not etrial.is_empty() else 1.0) * (1.25 if _mods.has("thick_shells") else 1.0) * (Promotion.DAILY_HP if daily else 1.0) * (BossRush.hp(wave_index) if boss_rush else 1.0) * (Events.EVENT_HP if event_run else 1.0) * (Runs.ELITE_HP if run_mode and _run_kind() == "elite" else 1.0) * (Runs.step_hp(_run) if run_mode else 1.0) * _no_turret_hp() * _tough() * (Horde.hp(wave_index) if horde else 1.0) * (Events.ANOMALY_HP if _kit_on else 1.0)
+	return StageData.hp_mult(stage, false) * (StageData.elite_mult(wave_index) if elite else 1.0) * (Promotion.hp_mult(promo) if promo >= 0 else 1.0) * (Promotion.etrial_hp(int(etrial.step)) if not etrial.is_empty() else 1.0) * Promotion.fx(_mods, "bug_hp") * (Promotion.daily_hp() if daily else 1.0) * (BossRush.hp(wave_index) if boss_rush else 1.0) * (Events.EVENT_HP if event_run else 1.0) * (Runs.ELITE_HP if run_mode and _run_kind() == "elite" else 1.0) * (Runs.step_hp(_run) if run_mode else 1.0) * _no_turret_hp() * _tough() * (Horde.hp(wave_index) if horde else 1.0) * (Events.ANOMALY_HP if _kit_on else 1.0)
 
 # HORDE: endless waves from your best Standard stage's wave list, every wave tougher and bigger, a boss
 # every tenth (horde.gd Horde: the climb, the bosses, the milestones). The wave reached is the score.

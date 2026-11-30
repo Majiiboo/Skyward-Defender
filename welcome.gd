@@ -34,7 +34,7 @@ static func items(save: Dictionary) -> Array:
 	if Spin.free_ready(save):
 		out.append(["ic_gift", "Your free spin is ready"])
 	if Promotion.daily_open(save) and not Promotion.daily_done(save):
-		out.append(["tab_daily", "A new Daily Challenge"])
+		out.append(["tab_daily", "A new Mission today"])
 	if Season.claimable(save):
 		out.append(["tab_trophies", "Season rewards to claim"])
 	if bool(at.quests):
