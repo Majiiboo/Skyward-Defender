@@ -314,14 +314,15 @@ func _check_unlocks() -> void:
 	_expect(Unlocks.fresh(s).is_empty(), "fresh save: nothing to announce")
 	s["stage_unlocked"] = 6
 	_expect(Unlocks.open(s, "turrets") and not Unlocks.open(s, "patrol"), "stage 5 cleared: turrets open, patrol not yet")
-	_expect(Unlocks.fresh(s) == ["ability", "auto", "turrets", "daily", "run", "repeat"], "stage 5 cleared: the ability, AUTO, turrets, the Daily Challenge, the Expedition and repeat quests to announce, table order (%s)" % str(Unlocks.fresh(s)))
+	_expect(Unlocks.fresh(s) == ["ability", "auto", "turrets", "run"], "stage 5 cleared: the ability, AUTO, the Base and the Expedition to announce, table order; the quiet ones (Daily Challenge, repeat quests) get no moment (%s)" % str(Unlocks.fresh(s)))
+	_expect(Unlocks.open(s, "daily") and Unlocks.open(s, "repeat") and not Unlocks.open({"stage_unlocked": 2, "parts": {"alloy": 9}}, "workshop"), "quiet systems still open on their stage; three Alloy no longer open the Workshop")
 	Unlocks.mark_seen(s, "turrets")
 	Unlocks.mark_seen(s, "repeat")
 	for nid in ["ability", "auto", "daily", "run"]:
 		Unlocks.mark_seen(s, nid)
 	_expect(Unlocks.fresh(s).is_empty(), "announced once")
 	s["stage_unlocked"] = 7
-	_expect(Unlocks.fresh(s) == ["patrol"], "stage 6 cleared: patrol next")
+	_expect(Unlocks.fresh(s).is_empty() and Unlocks.open(s, "patrol"), "stage 6 cleared: Patrol opens, quietly")
 	s["pilot_xp"] = Turrets.xp_for_level(8)
 	_expect(Unlocks.open(s, "drone") and Unlocks.open(s, "promotion") and not Unlocks.open(s, "elite"), "Lv.8: drone and promotion, not elite")
 	var old := {"pilot_xp": Turrets.xp_for_level(12), "stage_unlocked": 20}
@@ -714,7 +715,7 @@ func _check_ascend() -> void:
 # the next goal on Home, the daily stage twists, hero abilities (2026-11-10)
 func _check_goals() -> void:
 	_expect(Goals.next({"stage_unlocked": 1}).text == "Win your first fight" and Goals.next({"stage_unlocked": 2}).text == "Clear stage 2: your hero's ability" and Goals.stage_goal(1).text == "Clear stage 2: your hero's ability" and Goals.stage_goal(3).text == "Clear stage 3: the AUTO pilot", "stage goals: the ability at 2, AUTO at 3 (%s)" % Goals.stage_goal(1).text)
-	_expect(String(Goals.stage_goal(4).text).begins_with("Clear stage 5: The Base") and String(Goals.stage_goal(4).text).contains("base slot 2"), "stage 5 opens the Base and its second slot (%s)" % Goals.stage_goal(4).text)
+	_expect(String(Goals.stage_goal(4).text) == "Clear stage 5: The Base", "stage 5 opens the Base (%s)" % Goals.stage_goal(4).text)
 	_expect(String(Goals.stage_goal(9).text).contains(String(StageData.AREAS[1].name)), "stage 10 opens the next planet (%s)" % Goals.stage_goal(9).text)
 	var far := {"coins": 0, "stage_unlocked": 4, "pilot_xp": 0, "store_free": {"chest_u": 9999999999, "chest_e": 9999999999, "pack_daily": 9999999999, "pack_weekly": 9999999999, "pack_monthly": 9999999999}}
 	_expect(String(Goals.next(far).text).begins_with("Clear stage 5"), "nothing to do now: the next stage unlock (%s)" % Goals.next(far).text)

@@ -159,7 +159,10 @@ func _ready() -> void:
 	# NEVER TWO SHEETS IN A ROW (Rudy 2026-11-18): when What is new or Welcome back takes this visit,
 	# a stage offer that was due is not saved up for the next one: it goes straight to
 	# Store > Offers > Stage, with a red dot on the Store tab (Progress.attention)
-	if (news or not back.is_empty()) and StageOffers.due(ws) > 0:
+	# (first-30-minutes review, 2026-11-30: the same when a NEW system is waiting to be announced. The
+	# stage 5 offer took the visit on which the Base opens, so the Base was announced a visit late.)
+	var new_waits: bool = ws.has("seen_new") and not Unlocks.fresh(ws).is_empty()
+	if (news or not back.is_empty() or new_waits) and StageOffers.due(ws) > 0:
 		StageOffers.mark_seen(ws, StageOffers.due(ws))
 		ws["stage_offer_dot"] = true
 		Progress.write(ws)
@@ -641,6 +644,7 @@ func _build_home_clean() -> void:
 	ctl.add_theme_constant_override("separation", 8)
 	ctl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	sb.add_child(ctl)
+	ctl.visible = DevTools.on or int(Progress.read().get("stage_unlocked", 1)) > 1   # before the first win there is one stage and no Elite: nothing to switch (first-30-minutes review)
 	var toggle := PanelContainer.new()
 	toggle.add_theme_stylebox_override("panel", UIKit.pill(Color(UIKit.CARD, 0.85), 17, Vector2(3, 3)))
 	var seg := HBoxContainer.new()
@@ -704,6 +708,8 @@ func _build_home_clean() -> void:
 		rbtn.pressed.connect(func(): _smooth_change_scene("res://research_page.tscn"))
 		col.add_child(rbtn)
 	for d in LEFT_RAIL + RIGHT_RAIL:
+		if String(d.id) == "StarterButton" and not load("res://store.gd").REAL_MONEY:
+			continue   # the Starter pack is real money and not on sale yet (store.gd REAL_MONEY): no button that leads to nothing (first-30-minutes review)
 		if not d.get("hidden", false):
 			col.add_child(_round_rail(d))
 

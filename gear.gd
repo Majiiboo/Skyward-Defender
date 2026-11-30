@@ -3690,7 +3690,7 @@ func _lvl_refresh(pop: bool) -> void:
 		go.text = "ASCEND"
 		_lv_ui.go_box.visible = false
 		go.disabled = why != ""
-		hint.text = why if (why.begins_with("Pilot") or why == "") else "Collect what is in red"
+		hint.text = why if (why.begins_with("Pilot") or why == "") else ("His shards come from Modes > Trials and Quests > Career" if why.ends_with("shards") else "Collect what is in red")   # (first-30-minutes review: the grey ASCEND button named nothing and pointed nowhere)
 	else:
 		_lv_ui.perk.add_theme_stylebox_override("panel", UIKit.pill(Color(UIKit.CARD_HI, 0.6), 16, Vector2(14, 10)))
 		var next_lv := ((lv / Heroes.MILESTONE_EVERY) + 1) * Heroes.MILESTONE_EVERY
