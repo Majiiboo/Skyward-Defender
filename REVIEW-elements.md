@@ -124,4 +124,201 @@ essence.
    - Bugs of an old family that turn up on a later planet take that PLANET's weakness, not their own
      family's. Simple, but it means "Hive insects are weak to Fire" is only true on Hive World.
 
-RESULTS_PLACEHOLDER
+### ONE WEAPON A HERO (the owner's change of 2026-11-30, being built by another builder)
+
+Every hero keeps ONE weapon: Rook pistol, Sparks twins, Frost stream, Hollow launcher, Nyx rifle, Ember flame
+stream, Orbit sniper, Patch launcher, Tundra cannon, Inkwell sprayer, Mirage pistol, Blaze twin blasters.
+The tables above describe all four weapon classes as they are in the code today. What the change means for
+the elements, from the test in section 2 (which effect lands with which weapon):
+
+| Hero | His one weapon | Does his element's effect land with it today? |
+|---|---|---|
+| Frost | stream | YES: slows, later freezes |
+| Ember | flame stream | YES: burns |
+| Nyx | rifle | YES: marks |
+| Sparks | twins | YES: arcs |
+| Rook | pistol | NO. The energy build-up is on the rifle and the sure crit on the twins. His pistol does nothing "Energy" |
+| Hollow | launcher | NO drain. Only the small pull of the black orb (not a status, shows nothing) |
+| Orbit | sniper | yes IF the sniper is his focus ray (the build-up ring shows); his needle pistol has no effect |
+| Patch | launcher | no status (it rolls and bursts): fine, he was never about the element |
+| Tundra | cannon | YES: slows; the icicle ring |
+| Inkwell | sprayer | YES if the sprayer is his ink jet (coat); his other weapons only slow |
+| Mirage | pistol | NO: ghost-flame is on his twins and ribbon; the homing wisp pistol leaves nothing |
+| Blaze | twin blasters | NO burn (10% of moments at best); burning was on his big shot |
+
+So with one weapon each, two of the six ELEMENTS (Energy with Rook, Void with Hollow) and two more heroes
+(Mirage, Blaze) lose their visible element effect unless the one-weapon builder moves it over. Suggested, for
+that builder (not built here, it is their area): Rook's pistol builds up on one bug as his rifle did (the new
+ring already draws for any shot that sets `e.ramp` and `e.ramp_at`); Hollow's blast drains each bug it catches
+(set `e.drain_at`, the motes draw by themselves); Mirage's wisps leave ghost-flame; Blaze's every 3rd pair ignites.
+
+---
+
+## 2. Verified by running
+
+### Advantage and resistance (does the rule change the result?)
+
+Tool: `tools/dev/elements_sim.gd` (the ordinary fight simulator with the planet's weakness FORCED, so the
+same hero with the same fair kit plays the same stage three ways). Human-style test player, MANUAL, 3 runs
+a cell, stage 20 (a boss stage) and stage 38. 216 fights, each hero with the weapon he comes with. "Shield" =
+the lowest the base shield got, average of the runs; "boss" = seconds the stage-20 boss fight lasted.
+
+| Hero | Stage 20 ADVANTAGE | Stage 20 neither | Stage 20 RESISTED | Stage 38 adv. / neither / resisted |
+|---|---|---|---|---|
+| Rook | 3/3 won, shield 47%, boss 52 s | 3/3, 35%, 63 s | 2/3, 15%, 71 s | 3/3 58% · 3/3 15% · 2/3 18% |
+| Sparks | 3/3, 55%, 56 s | 3/3, 17%, 80 s | 2/3, 6%, 115 s | 3/3 44% · 2/3 13% · 2/3 4% |
+| Cpt. Frost | 3/3, 47%, 63 s | 3/3, 27%, 76 s | 3/3, 11%, 118 s | 3/3 16% · 2/3 19% · 1/3 0% |
+| Hollow | 3/3, 68%, 66 s | 3/3, 46%, 76 s | 3/3, 41%, 83 s | 3/3 74% · 3/3 66% · 3/3 66% |
+| Nyx | 3/3, 70%, 27 s | 3/3, 65%, 53 s | 3/3, 36%, 56 s | 3/3 68% · 3/3 81% · 3/3 64% |
+| Ember (after the fire fix) | 3/3, 50%, 30 s | 3/3, 28%, 37 s | 2/3, 9%, 61 s | 3/3 69% · 3/3 36% · 2/3 18% |
+| Orbit | 3/3, 56%, 41 s | 3/3, 44%, 44 s | 3/3, 59%, 63 s | 3/3 46% · 3/3 63% · 2/3 27% |
+| Patch | 3/3, 66%, 67 s | 3/3, 32%, 102 s | 2/3, 16%, 111 s | 3/3 34% · 3/3 42% · 2/3 22% |
+| Tundra | 3/3, 35%, 47 s | 3/3, 26%, 58 s | 1/3, 16%, 59 s | 3/3 61% · 3/3 20% · 2/3 0% |
+| Inkwell | 3/3, 77%, 46 s | 3/3, 41%, 69 s | 3/3, 44%, 95 s | 3/3 79% · 3/3 21% · 3/3 37% |
+| Mirage | 3/3, 79%, 43 s | 3/3, 72%, 43 s | 3/3, 56%, 67 s | 3/3 96% · 3/3 84% · 3/3 68% |
+| Blaze | 3/3, 75%, 35 s | 3/3, 49%, 51 s | 3/3, 74%, 51 s | 3/3 73% · 3/3 74% · 3/3 59% |
+
+All twelve together:
+
+| | ADVANTAGE | neither | RESISTED |
+|---|---|---|---|
+| Fights won (of 72) | 72 | 70 | 58 |
+| Stage 20: lowest shield, average | 60% | 40% | 32% |
+| Stage 20: boss fight, average | 48 s | 63 s | 79 s |
+| Stage 38: lowest shield, average | 60% | 44% | 32% |
+
+Reading it: the rule is felt and it is the right size. With the advantage nobody lost a single fight and the
+base kept about 60% of its shield; neutral is a normal, slightly tense stage; resisted costs one fight in
+five and the boss takes two thirds longer than with the advantage. It never makes a stage impossible (a
+strong hero like Mirage or Hollow still wins resisted), and it never makes one free. Three runs a cell is
+noisy (Blaze and Orbit each show a cell out of order); the totals over twelve heroes are what to trust. No
+change to 1.35 / 0.75 proposed.
+
+### Does each element's effect land? (`tools/dev/elements_check.gd`)
+
+The same simulator, watching the bugs for 45 seconds of stage 12 while one hero fires one weapon; the test
+player takes only cards that put no status on a bug, passes every evolution and uses neither the ability nor
+the Core Pulse, so what it sees comes from the WEAPON. All twelve heroes, four weapons, weapon Lv.1 and
+Lv.30: 96 fights. Share of watched moments in which at least one bug carried the effect:
+
+| Hero | Pistol | Twins | Rifle / stream | Launcher |
+|---|---|---|---|---|
+| Rook (Energy) | nothing | nothing on the bug (sure crits) | build-up 44% (8% at Lv.30) | nothing (a slow field at Lv.30) |
+| Sparks (Electric) | arcs | arcs | arcs | few or no arcs (a slow field at Lv.30) |
+| Frost (Ice) | slow 64% | slow 69% | slow 43-54%, freeze 7-13% | slow 23% |
+| Hollow (Void) | nothing | drain / heal | drain 61% (31% at Lv.30, plus slow) | nothing |
+| Nyx (Dark) | nothing | mark 51% | mark 7-10% | nothing seen |
+| Ember (Fire) | nothing | burn 53% | burn 59% | burn 39% at Lv.30 only |
+| Orbit | nothing | nothing | build-up 52% | slow field at Lv.30 |
+| Patch | nothing | ricochets | nothing on the bug (coins) | nothing |
+| Tundra | slow 50%, freeze 4% | slow 48-56% | slow 44-57% | slow 40-64% |
+| Inkwell | slow 1-13% | slow 62% | slow 65%, coat 69% (blind at Lv.30) | slow 76-81% |
+| Mirage | nothing | ghost-flame 52% | ghost-flame 54% | nothing |
+| Blaze | nothing | burn 0-10% | nothing | burn 56% |
+
+Every effect the game describes on the first six does land. Notes: (a) in a real fight Ember's pistol does
+burn, but only because an Epic hero starts each fight with her Afterburn card; the pistol itself does nothing
+"Fire". (b) Blaze's rifle shape "Furnace breath: up close the haze sets bugs alight" did not light a single
+bug in two test fights; the test player may simply not fly close enough, so NOT CONFIRMED either way.
+(c) Nyx's launcher capstone "bugs caught in the blast are marked 2 s" showed no mark at Lv.30 in one fight:
+also NOT CONFIRMED. (d) The pattern that matters: the PISTOL carries no element effect for anyone but the
+two ice heroes. See "one weapon a hero" above.
+
+### The fire bug (found by the test above)
+
+Ember starts every fight with Afterburn (her Epic step). Its fire took 5% of a bug's health a second, a boss
+included: the stage-20 boss was down in 14 to 16 seconds whether the planet was weak to fire, neutral or
+RESISTING it, against 50 to 80 seconds for most other heroes.
+
+| Ember, stage 20 boss fight | ADVANTAGE | neither | RESISTED |
+|---|---|---|---|
+| before | 14 s | 16 s | 16 s |
+| after (boss burn a fifth, fire obeys the planet rule) | 30 s | 37 s | 61 s |
+
+After the fix she is still among the fastest boss killers with the advantage, level with Nyx (27 s), and no
+longer ignores a planet that resists her. Stage wins before: 3/3, 3/3, 2/3 at stage 20 and 3/3 three times at
+38; after: 3/3, 3/3, 2/3 and 3/3, 3/3, 2/3. Blaze's cells ran while this change went in and were not re-run.
+
+---
+
+## 3. What was fixed (all small; smoke OK)
+
+- `heroes.gd` FAMILIES: Plasma Storm resists Energy (was Ice). Every element is now the weakness of one
+  planet and resisted on one. RUDY: this makes Rook and Orbit 25% softer on planet 5 (stages 41-50) and the
+  two ice heroes normal there. One word to turn back. `Heroes.TEST_FAMILY` is a test-only switch.
+- `battle.gd` `_draw_elem_signs` (new, called beside the mark): the energy build-up ring and the void drain
+  motes. Two lines set `e.drain_at`. No text.
+- `battle.gd` fire: a boss burns at a fifth (four places that had no boss rule); the burn tick is multiplied
+  by the planet rule like every other hit.
+- `elements_chart.gd` rebuilt (section 4). `hub.gd`: the weakness pill gets a green or red edge for the hero
+  on duty; the "This stage" sheet ends with one line "Bring Ice · Ember RESISTED".
+- New test tools: `tools/dev/elements_sim.gd`, `tools/dev/elements_check.gd`.
+
+NOT seen by eye: the new ring and motes in a running fight (they are drawn every frame the effect is on; no
+capture was taken of a beam on a bug). Nothing here has been on a phone.
+
+## 4. Readable for the player
+
+Captured and looked at with a Magma World save (weak to Ice, resists Fire), Ember on duty, four heroes owned:
+
+- Home: the small element pill beside "STAGE 26 · MAGMA WORLD" shows the Ice icon; it now has a RED edge
+  because Ember is resisted there (green when the hero on duty is the one to bring, none otherwise).
+- The Elements sheet (tap that pill): the planet's name, then two big rows. BRING: Ice, "Hits 35% harder
+  here", the faces of Cpt. Frost (owned, bright) and Tundra (not owned, dim). LEAVE AT HOME: Fire, Ember and
+  Blaze. Then "On duty: Ember RESISTED", then all six planets small with their two icons, the current one
+  ringed. Before, it was six rows of chips and a list of names you had to cross-read.
+- "This stage" sheet: ends with "Bring [Ice] · Ember RESISTED".
+- Weapon page: the RESISTED chip beside ATK (unchanged, same words as the sheet).
+- Heroes page: the element is an icon under the name, no verdict there (gear.gd is not my file; a small
+  ADVANTAGE / RESISTED chip beside it would complete the set).
+
+All of them agree. Only the Magma / Ember case was captured; the green edge, the "none owned yet" line and a
+new player's sheet (Rook only, Hive World) were not looked at. Not done: tapping a hero's face on the sheet
+to put him on duty (the natural next step: the sheet tells you whom to bring, one tap should bring him).
+
+## 5. Five deeper ideas (not built), best value for the work first
+
+How good games in this family make elements matter, in my own words: (1) the element is a KEY, not only a
+number: an enemy guard or bar that the right element cracks, with a big visible payoff when it breaks;
+(2) two different effects on one enemy set off something new, so a team of elements beats one; (3) each
+effect has its own build-up rate and its own way of being cashed in, so "ice" plays differently from "fire"
+rather than both being +35%. This game already has (3) in good shape. It has little of (1) and none of (2).
+
+1. EFFECTS BITE HARDER WHERE THE PLANET IS WEAK (small work, clear gain). On a planet weak to Ice every slow
+   lasts half again as long; on one that resists Ice it lasts half as long; the same for burn, mark, arc
+   reach, drain. It reuses the table and every effect already built, and it makes the CHIPS matter (a Cryo
+   chip on Magma World helps any hero). One multiplier where each status is set.
+2. THE TEAM COUNTS: wingmate and drone (small work). Today only the hero on duty's element counts; the
+   wingmate's ability even hits with the duty hero's element. Let the wingmate's ability use HIS element, and
+   show three small element pips on the Elements sheet (hero, wingmate, drone) with their verdicts. Owning a
+   second hero of the right element then helps even when he is not on duty.
+3. CRACK THE BOSS (medium work, the biggest "moment"). Planet bosses already have a weak point that opens
+   now and then (x2.5, gold reticle). Add a guard meter on the boss bar that only empties fast under the
+   planet's weak element (slowly under anything else, hardly at all under the resisted one); when it empties
+   the boss is stunned for 3 seconds with the weak point wide open. Bringing the right hero then changes HOW
+   the boss fight goes, not only how long. No text needed: the meter and the existing reticle say it.
+4. TWO EFFECTS MEET (medium to large work). A small fixed set of four, each with its own burst and no words:
+   frozen + fire = the ice bursts and hurts the bugs around; chilled + lightning = the arc jumps to two more;
+   burning + dark mark = the fire jumps to the nearest bug when the marked one dies; drained + energy
+   build-up = the build-up starts half full. Sources of a second effect already exist (chips, bonds, the
+   drone, the wingmate). Needs idea 2 first to be reachable often, and a balance pass.
+5. BUGS KEEP THEIR OWN WEAKNESS (large work, later). Today a Hive insect on planet 4 takes planet 4's
+   weakness. If each family kept its own, the mixed waves of late planets would ask for two elements (hero +
+   drone or wingmate), and the damage-number colours would start to teach the families. It is the "right"
+   model but it touches wave building, the Home sheet and the balance of every late stage.
+
+Sources read for this section: [Honkai: Star Rail weakness break, explained](https://www.ginx.tv/en/?p=49031),
+[its wiki page on Toughness](https://honkai-star-rail.fandom.com/wiki/Toughness),
+[Genshin Impact elements and reactions](https://icy-veins.com/genshin-impact/elements-and-elemental-reactions),
+[Roboquest status application](https://roboquest.wiki.gg/wiki/Burn),
+[Ash Echoes element system](https://www.prydwen.gg/ash-echoes/guides/elements-and-reactions),
+[Naavik on Survivor.io and Archero](https://naavik.co/deep-dives/survivorio-archeros-footsteps/). Nothing is
+copied: no names, no numbers.
+
+## What Rudy decides
+
+1. Plasma Storm now resists Energy instead of Ice. Keep?
+2. Rename "Energy" (too close to "Electric")? Rename Blaze's Specialty weapon and the Dark essence (name clashes)?
+3. With one weapon a hero: should Rook's pistol, Hollow's launcher, Mirage's pistol and Blaze's blasters carry
+   their element's effect? (My advice: yes, or two of the six elements show no effect at all.)
+4. Which of the five ideas, if any.
