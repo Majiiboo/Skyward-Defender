@@ -24,7 +24,7 @@ const P2_NAMES := ["aura_ring", "mark", "rod", "hunter", "armour_plate_0", "armo
 var _p2 := {}
 var _drone_el := ""    # the drone body s own element: its bolts wear that colour, not the hero s
 var _nova_k := 1.0     # how much wider the burst ring picture is than its ring
-const FX_NAMES := ["sentry_tracer", "spark", "lance_flare", "lance_beam", "storm_zap", "gravity_ring", "crush", "drone", "pop", "prism_beam", "prism_burst", "bolt", "impact", "nova", "bolt_rail", "bolt_spark", "bolt_heavy", "bolt_twin"]
+const FX_NAMES := ["sentry_tracer", "spark", "drone", "pop", "prism_burst", "bolt", "impact", "nova", "bolt_rail", "bolt_spark", "bolt_heavy", "bolt_twin"]
 const SAVE := "user://skybound_save.json"
 
 # ---- weapons ----
@@ -397,7 +397,7 @@ func _ready() -> void:
 	PilotSprite.load_style()
 	_stars = Backdrop.make_stars(90, 11)
 	_city = Backdrop.make_city(44, 7)
-	for id in StageData.ENEMIES:
+	for id in []:   # (was StageData.ENEMIES: the old flat bug pictures, loaded for every fight and never drawn; performance pass 2026-11-30)
 		if String(StageData.ENEMIES[id].tex) == "":
 			continue   # drawn in code (spore pods)
 		_tex[id + "_up"] = load("res://enemies/%s_up.png" % id)
@@ -421,7 +421,7 @@ func _ready() -> void:
 	_tex["goo"] = load("res://fx/goo.png")
 	_tex["ui_heart"] = load("res://icons/ui_heart.png")
 	_tex["ui_coin"] = load("res://icons/ui_coin.png")
-	for n in ["lid_closed", "lid_half", "lid_open"]:
+	for n in []:   # (the turret socket lids: loaded and never drawn since the turrets left)
 		_tex[n] = load("res://base/%s.png" % n)
 	for k in Parts.ORDER:   # part pickups (was loaded every frame while one lay on the field)
 		if ResourceLoader.exists("res://parts/%s.png" % k):
@@ -460,7 +460,7 @@ func _ready() -> void:
 	_hc = Node2D.new()
 	_hc.draw.connect(_draw_hud)
 	add_child(_hc)
-	for n in ["hive_lay_1", "hive_lay_2", "hive_lay_3", "hive_lay_4", "hive_hatchling"]:
+	for n in ["hive_hatchling"]:
 		_tex[n] = load("res://enemies/%s.png" % n)
 	_load()
 	_build_ui()
