@@ -1071,6 +1071,20 @@ func _ring_shape(c: Vector2, rx: float, ry: float, fill: Color, edge: Color) -> 
 	draw_colored_polygon(pts.slice(0, 48), fill)
 	draw_polyline(pts, edge, 1.2, true)
 
+# How far the phone's gesture bar / navigation buttons reach up from the bottom, in game units (0 on a
+# PC and on phones that keep the game above them). The mirror of SafeAreaMargin.top_inset.
+var _safe_bot := 0.0
+func _bottom_inset() -> float:
+	if OS.has_environment("SAFE_TEST_BOT"):   # a pretend gesture bar, for captures on the PC
+		return float(OS.get_environment("SAFE_TEST_BOT"))
+	if not OS.has_feature("mobile"):
+		return 0.0
+	var safe: Rect2i = DisplayServer.get_display_safe_area()
+	var win: Vector2i = DisplayServer.window_get_size()
+	if win.y <= 0 or safe.size.y <= 0:
+		return 0.0
+	return clampf((win.y - safe.end.y) * get_viewport_rect().size.y / float(win.y), 0.0, 48.0)
+
 func _drag_by(d: Vector2) -> void:
 	d *= _move_mult   # his build: small = quick, bulky = slow
 	soldier_pos.x = clampf(soldier_pos.x + d.x, 24.0, FIELD_W - 24.0)
@@ -1083,9 +1097,11 @@ func _process(delta: float) -> void:
 	# moved down by _safe_top; the sky and the top bar's fill reach up behind the cutout)
 	_safe_top = SafeAreaMargin.top_inset(get_viewport())
 	var vp_h: float = get_viewport_rect().size.y - _safe_top
-	if absf(vp_h - FIELD_H) > 0.5:
+	var bot: float = _bottom_inset()   # the phone's gesture bar: the base and its Core Pulse button stay above it
+	if absf(vp_h - FIELD_H) > 0.5 or absf(bot - _safe_bot) > 0.5:
 		FIELD_H = vp_h
-		BASE_Y = FIELD_H - 14.0
+		_safe_bot = bot
+		BASE_Y = FIELD_H - 14.0 - _safe_bot
 	if paused or picking or game_over or stage_cleared:
 		position = Vector2(0, _safe_top)
 		queue_redraw()
@@ -1593,13 +1609,13 @@ func _auto_pilot(delta: float) -> void:
 
 func _toggle_auto() -> void:
 	if not _auto_open():
-		_float_text(Vector2(FIELD_W - 130, _auto_rect().position.y - 14.0), "AUTO unlocks after stage %d" % AUTO_FROM, Color(0.75, 0.82, 0.92))
+		_float_text(Vector2(130.0 if _lefty else FIELD_W - 130, _auto_rect().position.y - 14.0), "AUTO unlocks after stage %d" % AUTO_FROM, Color(0.75, 0.82, 0.92))
 		return
 	auto_on = not auto_on
 	_ai_x = -1.0
 	Sfx.play("tap")
 	_write_save({"auto_play": auto_on})
-	_float_text(Vector2(FIELD_W - 90, _auto_rect().position.y - 14.0), "AUTO ON" if auto_on else "MANUAL", Color(0.31, 0.88, 1.0) if auto_on else Color(1.0, 0.85, 0.4))
+	_float_text(Vector2(90.0 if _lefty else FIELD_W - 90, _auto_rect().position.y - 14.0), "AUTO ON" if auto_on else "MANUAL", Color(0.31, 0.88, 1.0) if auto_on else Color(1.0, 0.85, 0.4))
 	queue_redraw()
 
 # bottom right, above the base (Rudy): a thumb reaches it without covering the fight
@@ -3113,7 +3129,7 @@ func _dmg_rows(compact: bool = false) -> Control:
 		total += float(_dmg_by[k])
 	var keys: Array = _dmg_by.keys()
 	keys.sort_custom(func(a, b): return float(_dmg_by[a]) > float(_dmg_by[b]))
-	box.add_child(UIKit.label("DAMAGE  ·  %s total" % UIKit.num(int(total)), 10 if compact else 11, UIKit.MUTED))
+	box.add_child(UIKit.label("DAMAGE  ·  %s total" % _short(int(total)), 10 if compact else 11, UIKit.MUTED))
 	if total <= 0.0:
 		box.add_child(UIKit.label("nothing hit yet", 10, UIKit.MUTED))
 		return box
@@ -3138,8 +3154,8 @@ func _dmg_rows(compact: bool = false) -> Control:
 		bar.add_theme_stylebox_override("background", UIKit.box(Color(1, 1, 1, 0.08), Color(0, 0, 0, 0), 4, 0))
 		bar.add_theme_stylebox_override("fill", UIKit.box(Color(col, 0.85), Color(0, 0, 0, 0), 4, 0))
 		row.add_child(bar)
-		var sl := UIKit.label("%d%%  ·  %s  ·  %s/s" % [roundi(100.0 * d / total), UIKit.num(int(d)), UIKit.num(int(d / elapsed))], 10, UIKit.MUTED, HORIZONTAL_ALIGNMENT_RIGHT)
-		sl.custom_minimum_size = Vector2(118, 0)
+		var sl := UIKit.label(("%d%%  ·  %s" % [roundi(100.0 * d / total), _short(int(d))]) if compact else ("%d%%  ·  %s  ·  %s/s" % [roundi(100.0 * d / total), _short(int(d)), _short(int(d / elapsed))]), 10, UIKit.MUTED, HORIZONTAL_ALIGNMENT_RIGHT)   # the end card: share and total only, every bar the same length
+		sl.custom_minimum_size = Vector2(96 if compact else 150, 0)
 		row.add_child(sl)
 		box.add_child(row)
 	return box
@@ -3161,6 +3177,31 @@ func _loot_tile(tex: Texture2D, text: String, col: Color) -> Control:
 	vb.add_child(UIKit.label(text, 12, col, HORIZONTAL_ALIGNMENT_CENTER))
 	p.add_child(vb)
 	return p
+
+# a little air between a floating panel's edge and what is in it (the titles sat against the top edge)
+func _padded(inner: Control, top: int = 8, side: int = 6, bottom: int = 6) -> MarginContainer:
+	var m := MarginContainer.new()
+	m.add_theme_constant_override("margin_top", top)
+	m.add_theme_constant_override("margin_bottom", bottom)
+	m.add_theme_constant_override("margin_left", side)
+	m.add_theme_constant_override("margin_right", side)
+	m.add_child(inner)
+	return m
+
+# a dark wash over the whole screen that fades away by itself: a closed pick or a new stage comes
+# back smoothly instead of snapping (it takes no taps)
+func _undim(from: float = 0.64, secs: float = 0.16) -> void:
+	if _preview or _replaying:
+		return
+	var c := ColorRect.new()
+	c.color = Color(0.0, 0.01, 0.04, from)
+	c.position = Vector2(0, -_safe_top)
+	c.size = get_viewport_rect().size
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(c)
+	var tw := c.create_tween()
+	tw.tween_property(c, "modulate:a", 0.0, secs)
+	tw.tween_callback(c.queue_free)
 
 # a five-pointed star outline
 func _star_pts(c: Vector2, r: float) -> PackedVector2Array:
@@ -3206,7 +3247,7 @@ func _fill_pause() -> void:
 	box.position = Vector2(FIELD_W * 0.5 - w * 0.5, HUD_H + 26)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 10)
-	box.add_child(v)
+	box.add_child(_padded(v))
 	var title := UIKit.label("PAUSED", 24, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
 	title.add_theme_font_override("font", title_font)
 	v.add_child(title)
@@ -3215,9 +3256,15 @@ func _fill_pause() -> void:
 		v.add_child(UIKit.label("TODAY'S TWIST  ·  coins +%d%%" % roundi((Promotion.TWIST_COINS - 1.0) * 100.0), 11, UIKit.GOLD, HORIZONTAL_ALIGNMENT_CENTER))
 	for m in _mods:   # the trial twists, one per line with Luna's icon (dev189)
 		v.add_child(Promotion.mods_row([m], 11, 20.0, true, true))
-	v.add_child(UIKit.label("%s  ·  Wave %d of %d  ·  %02d:%02d" % [("Stage %d of %d" % [Runs.stage_i(_run) + 1, int(_run.get("stages", 1))]) if run_mode else String(StageData.area(stage).name), mini(wave_index + 1, waves.size()), waves.size(), int(time_alive) / 60, int(time_alive) % 60], 12, UIKit.MUTED, HORIZONTAL_ALIGNMENT_CENTER))
+	var crow := HBoxContainer.new()   # where the fight stands, as two chips: the wave and the clock
+	crow.alignment = BoxContainer.ALIGNMENT_CENTER
+	crow.add_theme_constant_override("separation", 8)
+	if run_mode:
+		crow.add_child(UIKit.chip("Stage %d / %d" % [Runs.stage_i(_run) + 1, int(_run.get("stages", 1))], UIKit.GOLD))
+	crow.add_child(UIKit.chip("Wave %d / %d" % [mini(wave_index + 1, waves.size()), waves.size()]))
+	crow.add_child(UIKit.chip("%02d:%02d" % [int(time_alive) / 60, int(time_alive) % 60], UIKit.SOFT))
+	v.add_child(crow)
 	# objectives
-	v.add_child(UIKit.header("STARS"))
 	for o in _objectives():
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 8)
@@ -3229,7 +3276,8 @@ func _fill_pause() -> void:
 		var tl := UIKit.label(String(o.text), 13, Color.WHITE)
 		tl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(tl)
-		row.add_child(mark)
+		if st == "fail":   # the star itself says how it stands; only a missed one is spelled out
+			row.add_child(mark)
 		v.add_child(row)
 	# (YOUR CARDS left the pause menu in dev167: the HUD has the cards button)
 	# sound and music (placeholders, saved for when sound arrives)
@@ -3254,11 +3302,14 @@ func _fill_pause() -> void:
 	resume.pressed.connect(_toggle_pause)
 	v.add_child(resume)
 	var quit_b := UIKit.ghost_button("Home", 14)
-	quit_b.custom_minimum_size = Vector2(0, 42)
+	quit_b.custom_minimum_size = Vector2(0, 44)
 	quit_b.pressed.connect(_confirm_leave)   # asks first (Rudy, dev209)
 	v.add_child(quit_b)
 	_pause_panel.add_child(box)
 	box.size = Vector2(340.0, box.get_combined_minimum_size().y)
+	box.position.y = maxf(HUD_H + 14.0, (FIELD_H - box.size.y) * 0.46)   # centred, a little above the middle, on any phone
+	dim.modulate.a = 0.0
+	dim.create_tween().tween_property(dim, "modulate:a", 1.0, 0.16)
 	UIKit.pop_in(box)   # the menu pops into place (dev157)
 
 # "Are you sure?" before leaving a stage from the pause menu: leaving restarts the stage
@@ -3279,7 +3330,7 @@ func _confirm_leave() -> void:
 	v.add_child(msg)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
-	var stay := UIKit.teal_button("Stay", 15)
+	var stay := UIKit.gold_button("Stay", 15)   # the one gold button: staying is the safe answer
 	stay.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	stay.custom_minimum_size = Vector2(0, 44)
 	stay.pressed.connect(func(): UIKit.close_sheet(layer))
@@ -3325,8 +3376,14 @@ func _open_cards() -> void:
 	for c in _card_panel.get_children():
 		c.queue_free()
 	var dim := ColorRect.new()
-	dim.color = Color(0, 0, 0, 0.55)
-	dim.size = Vector2(FIELD_W, FIELD_H)
+	dim.color = Color(0.0, 0.01, 0.04, 0.64)
+	dim.position = Vector2(0, -_safe_top)   # up behind the camera cut-out too
+	dim.size = get_viewport_rect().size
+	dim.modulate.a = 0.0
+	if _card_panel.visible:   # a refresh of an open pick: no second fade
+		dim.modulate.a = 1.0
+	else:
+		dim.create_tween().tween_property(dim, "modulate:a", 1.0, 0.18)   # the fight dims, it does not blink dark
 	dim.mouse_filter = Control.MOUSE_FILTER_STOP
 	_card_panel.add_child(dim)
 	var evo_pick: bool = _evo_due > 0 and _evo_any()
@@ -3369,12 +3426,12 @@ func _open_cards() -> void:
 	var txt: String = ("Refresh (%d left)" % refreshes) if refreshes > 0 else ("Refresh  ·  %d crystals" % coin_cost)
 	var refresh := UIKit.ghost_button(txt, 13)
 	var ad_too: bool = refreshes <= 0 and Ads.ready() and bounty != "no_refresh"
-	refresh.position = Vector2(FIELD_W * 0.5 - (184 if ad_too else 90), FIELD_H * 0.5 + 62)
+	refresh.position = Vector2(FIELD_W * 0.5 - (184 if ad_too else 90), FIELD_H * 0.5 + 60)
 	if ad_too:
 		var ads_n: int = mini(_ad_refreshes + 1, 2)
 		var adb := UIKit.ghost_button("Refresh  ·  watch %s" % ("an ad" if ads_n == 1 else "2 ads"), 13)
-		adb.position = Vector2(FIELD_W * 0.5 + 4, FIELD_H * 0.5 + 62)
-		adb.size = Vector2(180, 34)
+		adb.position = Vector2(FIELD_W * 0.5 + 4, FIELD_H * 0.5 + 60)
+		adb.size = Vector2(180, 44)
 		adb.pressed.connect(func():
 			Ads.show(self, ads_n, func():
 				_ad_refreshes += 1
@@ -3399,10 +3456,10 @@ func _open_cards() -> void:
 				Ads.show(self, 1, func(): _pick_twice(did)))
 			_card_panel.add_child(dbl)
 	var hold_hint := UIKit.label("Tap a card to take it  ·  hold to read more", 11, UIKit.MUTED, HORIZONTAL_ALIGNMENT_CENTER)
-	hold_hint.position = Vector2(0, FIELD_H * 0.5 + 100)
+	hold_hint.position = Vector2(0, FIELD_H * 0.5 + 110)
 	hold_hint.size = Vector2(FIELD_W, 16)
 	_card_panel.add_child(hold_hint)
-	refresh.size = Vector2(180, 34)
+	refresh.size = Vector2(180, 44)
 	refresh.disabled = (refreshes <= 0 and coins_now < coin_cost) or bounty == "no_refresh"
 	if bounty == "no_refresh":
 		refresh.text = "No refresh  ·  bounty"
@@ -3470,6 +3527,9 @@ func _draw_card_row(at: Vector2) -> void:
 		var tex := _card_tex(id)
 		if tex != null:
 			_hc.draw_texture_rect(tex, r, false)
+		else:   # nothing painted and no icon: a small diamond in its colour, never an empty square
+			var dc := r.get_center()
+			_hc.draw_colored_polygon(PackedVector2Array([dc + Vector2(0, -5), dc + Vector2(5, 0), dc + Vector2(0, 5), dc + Vector2(-5, 0)]), Color(col, 0.9))
 		_hc.draw_rect(r.grow(1.0), Color(col, 0.9), false, 1.0)
 		# level pips under it
 		for k in mini(lvl, 3):
@@ -3574,7 +3634,19 @@ func _make_card(id: String, pos: Vector2, size: Vector2) -> Control:
 	v.alignment = BoxContainer.ALIGNMENT_BEGIN
 	v.add_theme_constant_override("separation", 5)
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	v.add_child(_card_pic(id, 96.0))
+	# the picture gives way to a long text (an evolution's four or five lines), so nothing spills out of the card
+	var fit_line: String = String(def.desc) if fusion else (Cards.over_text(id, _shot_shape) if over else Cards.pick_text(id, lvl, _shot_shape))
+	var fit_w: float = size.x - 20.0
+	var fit_fs := 12
+	var fit_rest: float = size.y - (32.0 if worded else 20.0) - 10.0 - title_font.get_multiline_string_size(String(def.name), HORIZONTAL_ALIGNMENT_CENTER, fit_w, 14).y - (16.0 if fusion else 29.0)   # (the labels add 3 px a line over the bare text height)
+	var fit_h := func(fs: int) -> float:
+		var th: float = hud_font.get_multiline_string_size(fit_line, HORIZONTAL_ALIGNMENT_CENTER, fit_w, fs).y
+		return th + 3.0 * roundf(th / hud_font.get_height(fs))
+	var fit_pic: float = fit_rest - float(fit_h.call(fit_fs))
+	if fit_pic < 62.0:   # still too long: the text one size down as well
+		fit_fs = 11
+		fit_pic = fit_rest - float(fit_h.call(fit_fs))
+	v.add_child(_card_pic(id, clampf(fit_pic, 48.0, 84.0 if worded else 96.0)))   # (a card with a word on its band starts lower: a shorter picture keeps every name on one line across the three)
 	var name_l := UIKit.label(def.name, 14, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
 	name_l.add_theme_font_override("font", title_font)
 	name_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -3597,6 +3669,7 @@ func _make_card(id: String, pos: Vector2, size: Vector2) -> Control:
 	var line: String = String(def.desc) if fusion else (Cards.over_text(id, _shot_shape) if over else Cards.pick_text(id, lvl, _shot_shape))
 	var d := UIKit.label(line, 11, gold if over else Color(0.82, 0.89, 1.0), HORIZONTAL_ALIGNMENT_CENTER)
 	d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	d.add_theme_font_size_override("font_size", fit_fs)
 	v.add_child(d)
 	b.add_child(v)
 	if fusion:
@@ -3636,7 +3709,9 @@ func _make_card(id: String, pos: Vector2, size: Vector2) -> Control:
 	b.button_up.connect(func(): st.down = false)
 	b.pressed.connect(func():
 		if not st.held:
-			_pick_card(id))
+			_pick_card(id)
+			if not _card_panel.visible:   # taken and no pick owed: the fight comes back out of the dark, it does not blink
+				_undim())
 	# BOND HINT (Rudy 2026-11-18): this card is the pair of a building that stands on the base: its
 	# symbol in the corner, and three dots that fill as the card is levelled (the bond comes at three)
 	var bond_id := Cards.bond_of(id, card_levels, _fielded())
@@ -3668,7 +3743,7 @@ func _card_info(id: String) -> void:
 	var p := PanelContainer.new()
 	p.name = "CardInfo"
 	p.add_theme_stylebox_override("panel", UIKit.box(Color(0.055, 0.09, 0.16, 0.97), Color(1, 1, 1, 0.12), 14.0, 1))
-	p.position = Vector2(24, FIELD_H * 0.5 + 118)
+	p.position = Vector2(24, FIELD_H * 0.5 + 132)
 	p.custom_minimum_size = Vector2(FIELD_W - 48, 0)
 	p.size = Vector2(FIELD_W - 48, 0)
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -4310,7 +4385,7 @@ func _show_end(won: bool) -> void:
 		title = ("EXPEDITION WON" if bool(_run.get("won", false)) else ("STAGE CLEARED" if _run_node0 == "boss" else "STOP CLEARED")) if won else ("EXPEDITION OVER" if Runs.over(_run) else "LIFE LOST")   # (a lost fight costs a life; the run ends with the last one)
 	if promo >= 0:   # a promotion trial (Promotion)
 		title = "PROMOTED!" if _promoted else ("TRIAL CLEARED" if won else "TRIAL FAILED")
-	var t := UIKit.label(title, 24, UIKit.GOLD if won else Color(1.0, 0.4, 0.45), HORIZONTAL_ALIGNMENT_CENTER)
+	var t := UIKit.label(title, 24, UIKit.GOLD if won or title == "NEW BEST!" else Color(1.0, 0.4, 0.45), HORIZONTAL_ALIGNMENT_CENTER)
 	t.add_theme_font_override("font", title_font)
 	v.add_child(t)
 	if _season_xp > 0:
@@ -4319,7 +4394,8 @@ func _show_end(won: bool) -> void:
 		v.add_child(UIKit.label("%s  ·  +%d event points  (%d)" % [String(Events.theme().name).to_upper(), _event_points, int(Events.state(_read_save()).points)], 13, UIKit.GOLD, HORIZONTAL_ALIGNMENT_CENTER))
 	if boss_rush and not _rush.is_empty():
 		v.add_child(UIKit.label("%d %s cleared  ·  %s  ·  best %d" % [wave_index, "round" if wave_index == 1 else "rounds", BossRush.time_text(time_alive), int(BossRush.best(_read_save()).n)], 13, UIKit.GOLD if bool(_rush.new_best) else UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
-		v.add_child(UIKit.label(("MILESTONE:  " if bool(_rush.first) else "") + Progress.reward_text(_rush.reward), 12, UIKit.GOLD if bool(_rush.first) else UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
+		if Progress.reward_text(_rush.reward) != "":   # (no rounds cleared: no reward line, it left an empty gap)
+			v.add_child(UIKit.label(("MILESTONE:  " if bool(_rush.first) else "") + Progress.reward_text(_rush.reward), 12, UIKit.GOLD if bool(_rush.first) else UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
 	if daily:
 		if not _daily_reward.is_empty():
 			v.add_child(UIKit.label("TODAY'S REWARD:  " + Progress.reward_text(_daily_reward), 12, UIKit.GOLD, HORIZONTAL_ALIGNMENT_CENTER))
@@ -4380,7 +4456,8 @@ func _show_end(won: bool) -> void:
 		tw.tween_property(s, "scale", Vector2(1.25, 1.25) if on else Vector2.ONE, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		tw.tween_property(s, "scale", Vector2.ONE, 0.12)
 		srow.add_child(s)
-	if not elite:
+	var obj_rows: Array = []   # the first thing to go when the card would not fit a short phone
+	if won and not elite and not _is_trial():   # only where stars are earned: a lost fight or a trial showed three empty stars and three crosses
 		v.add_child(srow)
 		# why each star was earned or missed
 		for o in _objectives(won):
@@ -4392,6 +4469,7 @@ func _show_end(won: bool) -> void:
 			tl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			row.add_child(tl)
 			v.add_child(row)
+			obj_rows.append(row)
 	if area_done:
 		var nxt_area := StageData.area_index(stage) + 1
 		v.add_child(UIKit.label("%s cleared!" % StageData.area(stage).name, 14, UIKit.CYAN, HORIZONTAL_ALIGNMENT_CENTER))
@@ -4409,24 +4487,33 @@ func _show_end(won: bool) -> void:
 	# rewards on glass tiles
 	var rw := HBoxContainer.new()
 	rw.add_theme_constant_override("separation", 8)
-	for spec in [["COINS", "+%d" % coins_earned, UIKit.GOLD], ["PILOT XP", "+%d" % _xp_gain, Color(0.85, 0.75, 1.0)], ["KILLS", str(kills), Color.WHITE]]:
+	for spec in [["ic_coin", "+" + _grp(coins_earned), UIKit.GOLD], ["st_xp", "+" + _grp(_xp_gain), Color(0.85, 0.75, 1.0)], ["KILLS", _grp(kills), Color.WHITE]]:
 		var tile := UIKit.panel(12)
 		tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var tv := VBoxContainer.new()
-		tv.add_theme_constant_override("separation", 0)
-		tv.add_child(UIKit.label(spec[0], 10, UIKit.MUTED, HORIZONTAL_ALIGNMENT_CENTER))
-		tv.add_child(UIKit.label(spec[1], 18, spec[2], HORIZONTAL_ALIGNMENT_CENTER))
-		tile.add_child(tv)
+		var tv := HBoxContainer.new()   # a picture and a number: no words (coins, pilot XP, kills)
+		tv.alignment = BoxContainer.ALIGNMENT_CENTER
+		tv.add_theme_constant_override("separation", 4)
+		var tic := TextureRect.new()
+		tic.texture = UIKit.ic(String(spec[0]))
+		tic.custom_minimum_size = Vector2(22, 22)
+		tic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		if String(spec[0]).begins_with("ic_") or String(spec[0]).begins_with("st_"):
+			tv.add_child(tic)
+		else:   # (no picture for kills yet: its word, small)
+			tic.free()
+			tv.add_child(UIKit.label(String(spec[0]), 10, UIKit.MUTED))
+		var tnum := UIKit.label(spec[1], 16, spec[2], HORIZONTAL_ALIGNMENT_CENTER)
+		tnum.add_theme_font_override("font", title_font)
+		tv.add_child(tnum)
+		tile.add_child(_padded(tv, 4, 0, 4))
 		rw.add_child(tile)
 	v.add_child(rw)
 	if _xp_bonus > 0:
 		v.add_child(UIKit.label("includes first clear bonus +%d XP" % _xp_bonus, 11, UIKit.MUTED, HORIZONTAL_ALIGNMENT_CENTER))
 	# everything this stage dropped, as tiles (big icon, amount) that wrap onto more rows, so a
 	# lucky stage never pushes the box off the screen (Rudy, dev209 playtest)
-	var loot := HFlowContainer.new()
-	loot.alignment = FlowContainer.ALIGNMENT_CENTER
-	loot.add_theme_constant_override("h_separation", 6)
-	loot.add_theme_constant_override("v_separation", 6)
+	var loot := Control.new()   # (only gathers the tiles; _loot_rows lays them out in centred rows of a known height)
 	for k in Parts.ORDER:
 		if int(_parts_got.get(k, 0)) > 0:
 			loot.add_child(_loot_tile(Parts.icon(k), "+%d" % int(_parts_got[k]), Color(0.75, 0.9, 1.0)))
@@ -4440,16 +4527,19 @@ func _show_end(won: bool) -> void:
 		if int(_mats_got[mk]) > 0:
 			loot.add_child(_loot_tile(Materials.icon(String(mk)), "+%d" % int(_mats_got[mk]), Materials.color_of(String(mk))))
 	if loot.get_child_count() > 0:
-		v.add_child(loot)
+		v.add_child(_loot_rows(loot))
+	loot.queue_free()
 	# who did the damage, best first (moved here from the pause menu)
-	v.add_child(_dmg_rows(true))
+	var dmg_block := _dmg_rows(true)
+	v.add_child(dmg_block)
 	if _level_after > _level_before:
 		v.add_child(UIKit.label("PILOT LEVEL %d!" % _level_after, 15, Color(0.85, 0.75, 1.0), HORIZONTAL_ALIGNMENT_CENTER))
-	if not won:
+	if not won and not horde and not boss_rush:   # (those two already say the wave they reached)
 		v.add_child(UIKit.label("Reached wave %d of %d" % [mini(wave_index + 1, waves.size()), waves.size()], 12, UIKit.MUTED, HORIZONTAL_ALIGNMENT_CENTER))
 	var sp := Control.new(); sp.custom_minimum_size = Vector2(0, 4)
 	v.add_child(sp)
-	if won and stage < StageData.MAX_STAGE and not _is_trial():
+	var has_next: bool = won and stage < StageData.MAX_STAGE and not _is_trial()
+	if has_next:
 		var nxt := UIKit.gold_button("Next stage", 17)
 		nxt.custom_minimum_size = Vector2(0, 46)
 		nxt.pressed.connect(func():
@@ -4457,7 +4547,8 @@ func _show_end(won: bool) -> void:
 				return
 			_write_save({"selected_stage": stage + 1})
 			stage += 1
-			_start_stage())
+			_start_stage()
+			_undim(1.0, 0.3))   # the new stage fades in, it does not snap
 		v.add_child(nxt)
 		if _auto_next:   # Settings > Auto-advance: the next stage starts by itself after a short count
 			var left := [5]
@@ -4487,32 +4578,109 @@ func _show_end(won: bool) -> void:
 		cont.custom_minimum_size = Vector2(0, 50)
 		cont.pressed.connect(func(): UIKit.go(self, "res://run_map.tscn"))
 		v.add_child(cont)
-		p.add_child(v)
-		_end_panel.add_child(p)
-		_end_panel.visible = true
+		_end_place(p, v, dim, obj_rows, dmg_block)
 		return
 	var brow := HBoxContainer.new()
 	brow.add_theme_constant_override("separation", 8)
-	var again := UIKit.teal_button("Retry" if not won else "Play again")
+	var again := UIKit.teal_button("Retry" if not won else "Play again") if has_next or won else UIKit.gold_button("Retry", 16)   # one gold button a screen: Next stage, else Retry after a loss, else Home
 	again.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	again.custom_minimum_size = Vector2(0, 40)
-	again.pressed.connect(func(): if Energy.try_play(_end_panel, elite, stage): _start_stage())
+	again.custom_minimum_size = Vector2(0, 44)
+	again.pressed.connect(func():
+		if Energy.try_play(_end_panel, elite, stage):
+			_start_stage()
+			_undim(1.0, 0.3))
 	brow.add_child(again)
-	var home := UIKit.ghost_button("Home", 14)
+	var home := UIKit.ghost_button("Home", 14) if has_next or not won else UIKit.gold_button("Home", 16)
 	home.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	home.custom_minimum_size = Vector2(0, 40)
+	home.custom_minimum_size = Vector2(0, 44)
 	home.pressed.connect(func(): UIKit.go(self, "res://hub.tscn"))
 	brow.add_child(home)
 	v.add_child(brow)
-	p.add_child(v)
+	_end_place(p, v, dim, obj_rows, dmg_block)
+
+# The end card goes on the screen: long lines wrap inside it, and on a short phone it gives up what it
+# can spare (the star reasons, then the damage list) so the buttons are always on the screen without
+# scrolling; a card that is still too tall scrolls above its buttons. Centred, it slides up into place.
+func _end_place(p: PanelContainer, v: VBoxContainer, dim: ColorRect, obj_rows: Array, dmg_block: Control) -> void:
+	var w := 350.0
+	p.add_child(_padded(v, 8, 4, 4))
 	_end_panel.add_child(p)
 	_end_panel.visible = true
-	# the card slides up into place
+	var inner: float = w - (p.get_combined_minimum_size().x - v.get_combined_minimum_size().x)
+	for c in v.get_children():   # a reward line longer than the card wraps instead of widening it
+		if c is Label and c.get_combined_minimum_size().x > inner:
+			c.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			c.custom_minimum_size.x = inner
+			c.size.x = inner
+	var room: float = FIELD_H - 24.0 - _safe_bot
+	if p.get_combined_minimum_size().y > room:
+		for r in obj_rows:
+			v.remove_child(r)
+			r.queue_free()
+	if p.get_combined_minimum_size().y > room and is_instance_valid(dmg_block) and dmg_block.get_parent() == v:
+		v.remove_child(dmg_block)
+		dmg_block.queue_free()
+	var h: float = p.get_combined_minimum_size().y
+	if h > room:   # the last resort: everything above the buttons scrolls
+		var n := v.get_child_count()
+		var pad_h: float = h - v.get_combined_minimum_size().y   # the panel's own edges, measured before anything moves
+		var keep: Array = []   # the buttons: the last one, or the gold one with the row under it
+		for i in range(n - 1, -1, -1):
+			var c: Node = v.get_child(i)
+			if c is Button or c is HBoxContainer:
+				keep.push_front(c)
+			else:
+				break
+		var keep_h := 0.0
+		for c in keep:
+			keep_h += (c as Control).get_combined_minimum_size().y + 9.0
+		var body := VBoxContainer.new()
+		body.add_theme_constant_override("separation", 9)
+		body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		for c in v.get_children():
+			if not keep.has(c):
+				v.remove_child(c)
+				body.add_child(c)
+		var sc := ScrollContainer.new()
+		sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		sc.custom_minimum_size = Vector2(0, maxf(room - keep_h - pad_h - 4.0, 120.0))
+		sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		sc.add_child(body)
+		v.add_child(sc)
+		v.move_child(sc, 0)
+		h = room
+	p.size = Vector2(w, h)
+	p.position = Vector2(FIELD_W * 0.5 - p.size.x * 0.5, maxf(12.0, (FIELD_H - _safe_bot - h) * 0.46))   # (centred on its real width)
+	# the fight dims and the card slides up into place
+	dim.modulate.a = 0.0
+	dim.create_tween().tween_property(dim, "modulate:a", 1.0, 0.2)
 	p.modulate.a = 0.0
 	p.position.y += 30.0
 	var pt := p.create_tween().set_parallel(true)
 	pt.tween_property(p, "modulate:a", 1.0, 0.25)
 	pt.tween_property(p, "position:y", p.position.y - 30.0, 0.35).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+
+# the loot tiles in centred rows: five big ones a row, or seven small ones when a lucky stage drops a lot
+func _loot_rows(src: Control) -> Control:
+	var tiles: Array = src.get_children()
+	var small: bool = tiles.size() > 10
+	var per: int = 7 if small else 5
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 5)
+	var row: HBoxContainer = null
+	for i in tiles.size():
+		if i % per == 0:
+			row = HBoxContainer.new()
+			row.alignment = BoxContainer.ALIGNMENT_CENTER
+			row.add_theme_constant_override("separation", 5)
+			box.add_child(row)
+		var t: Control = tiles[i]
+		src.remove_child(t)
+		if small:
+			var pic: Control = t.get_child(0).get_child(0)
+			pic.custom_minimum_size = Vector2(32, 28)
+		row.add_child(t)
+	return box
 
 # ------------------------------------------------------------------ drawing
 
@@ -5163,6 +5331,26 @@ const PAUSE_RECT := Rect2(FIELD_W - 52, 10, 38, 36)
 const SPEED_RECT := Rect2(FIELD_W - 98, 10, 38, 36)
 const CARDS_RECT := Rect2(FIELD_W - 144, 10, 38, 36)
 
+var _intro_y := HUD_H + 34.0     # where the NEW ENEMY card sits this frame (set in _draw_hud)
+var _hud_score_n := -1
+var _hud_score := "0"
+# a whole number grouped in threes for the HUD and the end screens: 1234567 -> "1,234,567"
+static func _grp(n: int) -> String:
+	var s := str(absi(n))
+	var out := ""
+	while s.length() > 3:
+		out = "," + s.substr(s.length() - 3) + out
+		s = s.substr(0, s.length() - 3)
+	return ("-" if n < 0 else "") + s + out
+
+# a big number said short: 2,937,400 -> "2.9M", 334,567 -> "335k", small ones whole
+static func _short(n: int) -> String:
+	if n >= 1000000:
+		return "%.1fM" % (n / 1000000.0)
+	if n >= 10000:
+		return "%dk" % roundi(n / 1000.0)
+	return _grp(n)
+
 # A small glass button on the top bar (lit cyan while its panel is open / active).
 func _hud_frame(p: Rect2, active: bool) -> void:
 	var sb := UIKit.pill(Color(0.07, 0.2, 0.3, 0.92) if active else Color(0.055, 0.09, 0.157, 0.86), 12, Vector2.ZERO)
@@ -5256,7 +5444,10 @@ func _draw_hud() -> void:
 	if left_n > 0 and not picking:
 		_hc.draw_string(title_font, Vector2(wx + 6.0, y2), _hud_left, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(1, 1, 1, 0.85))
 		wx += 14.0 + 7.0 * _hud_left.length()
-	_hc.draw_string(title_font, Vector2(wx + 6.0, y2), str(score), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, muted)
+	if score != _hud_score_n:   # grouped in threes, rebuilt only when it changes
+		_hud_score_n = score
+		_hud_score = _grp(score)
+	_hc.draw_string(title_font, Vector2(wx + 6.0, y2), _hud_score, HORIZONTAL_ALIGNMENT_LEFT, FIELD_W - 200.0 - wx, 12, muted)
 	# the pilot's HP bar (dev172: HP instead of hearts): a red pill with the number in it, at the right
 	var bar := Rect2(FIELD_W - 174.0, y2 - 11.0, 160.0, 12.0)
 	var heart: Texture2D = _tex["ui_heart"]
@@ -5267,9 +5458,12 @@ func _draw_hud() -> void:
 		_hc.draw_style_box(UIKit.pill(Color(1.0, 0.35, 0.42) if hk > 0.3 else Color(1.0, 0.2, 0.25), 6, Vector2.ZERO), Rect2(bar.position, Vector2(maxf(bar.size.x * hk, 12.0), bar.size.y)))
 	_hc.draw_string(title_font, Vector2(bar.position.x, y2 - 1.0), "%d / %d" % [ceili(pilot_hp), roundi(pilot_hp_max)], HORIZONTAL_ALIGNMENT_CENTER, int(bar.size.x), 10, Color.WHITE)
 	# a trial's advantages and disadvantages, announced under the bar for the first seconds
-	if not _mods.is_empty() and time_alive > 3.5 and time_alive < 11.0:   # after the objectives box has gone
+	if not _mods.is_empty() and time_alive > 3.5 and time_alive < 11.0 and not picking:   # after the objectives box has gone
 		var ma: float = clampf(11.0 - time_alive, 0.0, 1.0) * clampf((time_alive - 3.5) * 2.0, 0.0, 1.0)
 		var my := HUD_H + 64.0
+		for e in enemies:   # a boss on the field at the start (Boss Rush): the lines go under her bar
+			if _is_boss(e):
+				my += 34.0
 		for m in _mods:   # Luna's twist icon beside each line; green good, red bad (dev189)
 			if not Promotion.MODS.has(m):
 				continue
@@ -5297,12 +5491,14 @@ func _draw_hud() -> void:
 	var chip := Rect2(14, HUD_H, 48, 19)
 	if not _rc_on: _hc.draw_style_box(UIKit.pill(Color(0.094, 0.145, 0.239, 0.95), 9, Vector2.ZERO), chip)
 	if not _rc_on: _hc.draw_string(title_font, Vector2(chip.position.x, chip.position.y + 14), "LV %d" % run_level, HORIZONTAL_ALIGNMENT_CENTER, chip.size.x, 11, Color(0.9, 0.84, 1.0))
-	_draw_card_row(Vector2(14.0, HUD_H + 24.0))   # its own row under the XP bar
+	_draw_card_row(Vector2(14.0, HUD_H + 26.0))   # its own row under the XP bar
 	_draw_auto_btn()
 	_draw_ult_btn()
 	_draw_wing_chip()
-	_draw_streak()
 	_draw_overdrive()
+	if picking:   # a pick is open over the fight: the passing items (streak, boss bar, NEW ENEMY card) stay out of its way
+		return
+	_draw_streak()
 	_draw_move_tip()
 	var bar_n := 0
 	for e in enemies:
@@ -5310,6 +5506,10 @@ func _draw_hud() -> void:
 			e["bar_slot"] = bar_n   # two bosses (a Boss Rush pair): the second bar sits under the first
 			bar_n += 1
 			_draw_boss_bar(e)
+	# the NEW ENEMY card sits under whatever is above it: the card row, then the boss bar(s)
+	_intro_y = HUD_H + (34.0 if card_levels.is_empty() else 54.0)
+	if bar_n > 0:
+		_intro_y = HUD_H + (64.0 if card_levels.is_empty() else 82.0) + 26.0 * bar_n
 	_draw_objectives_banner()
 	_draw_intro()
 
@@ -5334,7 +5534,7 @@ func _draw_boss_bar(e: Dictionary) -> void:
 	var fill := clampf(f * layers - (cur - 1), 0.0, 1.0)
 	var lag_fill := clampf(lag * layers - (cur - 1), 0.0, 1.0)
 	var bw := 260.0
-	var by := HUD_H + 56.0 - 8.0 * (1.0 - a) + 26.0 * float(e.get("bar_slot", 0))
+	var by := HUD_H + (56.0 if card_levels.is_empty() else 74.0) - 8.0 * (1.0 - a) + 26.0 * float(e.get("bar_slot", 0))   # under the card row when there is one
 	var r := Rect2(FIELD_W * 0.5 - bw * 0.5, by, bw, 8)
 	var cut := 5.0
 	var frame := PackedVector2Array([r.position + Vector2(-cut - 3, 4), r.position + Vector2(-3, -3), Vector2(r.end.x + 3, r.position.y - 3),
@@ -5367,7 +5567,7 @@ func _draw_intro() -> void:
 	var t: float = _intro.t
 	var a: float = smoothstep(0.0, 0.25, t) * (1.0 - smoothstep(3.5, 4.0, t))
 	var id: String = _intro.id
-	var r := Rect2(FIELD_W * 0.5 - 160.0, HUD_H + 34.0 - 10.0 * (1.0 - smoothstep(0.0, 0.25, t)), 320.0, 74.0)
+	var r := Rect2(FIELD_W * 0.5 - 160.0, _intro_y - 10.0 * (1.0 - smoothstep(0.0, 0.25, t)), 320.0, 74.0)
 	var cut := 10.0
 	var frame := PackedVector2Array([r.position + Vector2(cut, 0), Vector2(r.end.x, r.position.y), Vector2(r.end.x, r.end.y - cut),
 		Vector2(r.end.x - cut, r.end.y), Vector2(r.position.x, r.end.y), r.position + Vector2(0, cut), r.position + Vector2(cut, 0)])
@@ -5428,11 +5628,11 @@ func _toggle_cards() -> void:
 		return
 	var dim := ColorRect.new()
 	dim.color = Color(0.0, 0.01, 0.04, 0.6)
+	dim.position = Vector2(0, -_safe_top)
 	dim.size = get_viewport_rect().size
 	dim.gui_input.connect(func(ev): if ev is InputEventMouseButton and ev.pressed: _toggle_cards())
 	_cards_view.add_child(dim)
 	var box := UIKit.panel(16)
-	box.position = Vector2(24, HUD_H + 40)
 	box.custom_minimum_size = Vector2(FIELD_W - 48, 0)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 10)
@@ -5441,32 +5641,55 @@ func _toggle_cards() -> void:
 	v.add_child(title)
 	if card_levels.is_empty():
 		v.add_child(UIKit.label("No cards yet. Collect gems to level up!", 12, UIKit.MUTED, HORIZONTAL_ALIGNMENT_CENTER))
+	# five across, every cell the same size (picture, name on up to two lines, level: gold when at its top),
+	# so a full build of twenty-odd cards fits a short phone; more than fits scrolls inside the box
 	var grid := GridContainer.new()
-	grid.columns = 4
-	grid.add_theme_constant_override("h_separation", 8)
-	grid.add_theme_constant_override("v_separation", 8)
+	grid.columns = 5
+	grid.add_theme_constant_override("h_separation", 4)
+	grid.add_theme_constant_override("v_separation", 6)
+	grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	for id in card_levels:
 		var def: Dictionary = Cards.def(id)
 		var cell := VBoxContainer.new()
-		cell.custom_minimum_size = Vector2(92, 0)
-		cell.add_child(_card_pic(id, 56.0 if not Cards.is_evo(id) else 40.0))
-		var nl := UIKit.label(def.name, 11, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
+		cell.add_theme_constant_override("separation", 1)
+		cell.custom_minimum_size = Vector2(76, 0)
+		cell.add_child(_card_pic(id, 42.0))
+		var nl := UIKit.label(def.name, 10, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
+		nl.add_theme_font_size_override("font_size", 11)
+		nl.add_theme_constant_override("line_spacing", -2)
 		nl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		nl.custom_minimum_size = Vector2(76, 28)
+		nl.size = Vector2(76, 28)
+		nl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		nl.clip_text = true
 		cell.add_child(nl)
-		var lv_text := "EVOLVED" if Cards.is_evo(id) else "Lv.%d / %d" % [int(card_levels[id]), int(def.max)]
-		cell.add_child(UIKit.label(lv_text, 10, Cards.COLOR[def.rarity], HORIZONTAL_ALIGNMENT_CENTER))
-		if Cards.CARDS.has(id) and Cards.overcharged(card_levels, id):
-			cell.add_child(UIKit.label("OVERCHARGED", 9, Color(1.0, 0.82, 0.32), HORIZONTAL_ALIGNMENT_CENTER))
+		var top: bool = Cards.CARDS.has(id) and Cards.overcharged(card_levels, id)
+		var lv_text := "EVOLVED" if Cards.is_evo(id) else "%d / %d" % [int(card_levels[id]), int(def.max)]
+		var ll := UIKit.label(lv_text, 10, Color(1.0, 0.82, 0.32) if top else Cards.COLOR[def.rarity], HORIZONTAL_ALIGNMENT_CENTER)
+		ll.add_theme_font_size_override("font_size", 11)
+		cell.add_child(ll)
 		grid.add_child(cell)
-	v.add_child(grid)
+	var rows: int = ceili(card_levels.size() / 5.0)
+	var grid_h: float = rows * 90.0
+	var room: float = FIELD_H - _safe_bot - HUD_H - 170.0
+	if grid_h > room:
+		var sc := ScrollContainer.new()
+		sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		sc.custom_minimum_size = Vector2(0, room)
+		sc.add_child(grid)
+		grid.size_flags_horizontal = Control.SIZE_EXPAND | Control.SIZE_SHRINK_CENTER
+		v.add_child(sc)
+	else:
+		v.add_child(grid)
 	var close := UIKit.gold_button("Back to battle")
-	close.custom_minimum_size = Vector2(0, 42)
+	close.custom_minimum_size = Vector2(0, 46)
 	close.pressed.connect(_toggle_cards)
 	v.add_child(close)
-	box.add_child(v)
+	box.add_child(_padded(v))
 	_cards_view.add_child(box)
-	box.modulate.a = 0.0
-	box.create_tween().tween_property(box, "modulate:a", 1.0, 0.15)
+	box.size = Vector2(FIELD_W - 48, box.get_combined_minimum_size().y)
+	box.position = Vector2(24, maxf(HUD_H + 14.0, (FIELD_H - _safe_bot - box.size.y) * 0.46))
+	UIKit.pop_in(box)   # the same motion as the pause menu
 
 # ------------------------------------------------------------------ area briefing
 
@@ -7203,8 +7426,11 @@ func _open_supply() -> void:
 		c.queue_free()
 	_supply_panel.visible = true
 	var dim := ColorRect.new()
-	dim.color = Color(0, 0, 0, 0.55)
-	dim.size = Vector2(FIELD_W, FIELD_H)
+	dim.color = Color(0.0, 0.01, 0.04, 0.64)
+	dim.position = Vector2(0, -_safe_top)
+	dim.size = get_viewport_rect().size
+	dim.modulate.a = 0.0
+	dim.create_tween().tween_property(dim, "modulate:a", 1.0, 0.18)
 	dim.mouse_filter = Control.MOUSE_FILTER_STOP
 	_supply_panel.add_child(dim)
 	var title := UIKit.title("SUPPLY DROP", 24, Color(0.5, 1.0, 0.78), HORIZONTAL_ALIGNMENT_CENTER)
@@ -7254,7 +7480,9 @@ func _open_supply() -> void:
 		v.add_child(tl)
 		b.add_child(v)
 		var k: int = i
-		b.pressed.connect(func(): _supply_pick(k))
+		b.pressed.connect(func():
+			_supply_pick(k)
+			_undim())
 		_supply_panel.add_child(b)
 		b.pivot_offset = Vector2(w, h) * 0.5
 		b.scale = Vector2(0.85, 0.85)
