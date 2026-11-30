@@ -143,6 +143,7 @@ func _fill_general() -> void:
 			_fill()),
 		_switch("Vibration", "", bool(d.get("haptics", true)), func(v: bool):
 			_save("haptics", v)
+			Sfx.haptics = v
 			if v:
 				Input.vibrate_handheld(40)
 			_fill()),

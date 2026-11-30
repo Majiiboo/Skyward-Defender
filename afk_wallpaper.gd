@@ -398,10 +398,10 @@ func _draw_rocks() -> void:
 # The hero on duty, read from the save on Home: his weapon, look and build.
 func _load_pilot() -> void:
 	var d := {}
-	if FileAccess.file_exists("user://skybound_save.json"):
+	if SaveIO.exists():
 		var f := FileAccess.open("user://skybound_save.json", FileAccess.READ)
 		if f:
-			var parsed = JSON.parse_string(f.get_as_text())
+			var parsed = SaveIO.read()
 			if typeof(parsed) == TYPE_DICTIONARY:
 				d = parsed
 	PilotRig.set_gear(d)   # his weapon, visor and orb follow the gear (re-read when Home shows)

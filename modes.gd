@@ -29,10 +29,10 @@ func _ready() -> void:
 	_fade_in_overlay()
 
 func _load() -> void:
-	if FileAccess.file_exists("user://skybound_save.json"):
+	if SaveIO.exists():
 		var f := FileAccess.open("user://skybound_save.json", FileAccess.READ)
 		if f:
-			var d = JSON.parse_string(f.get_as_text())
+			var d = SaveIO.read()
 			if typeof(d) == TYPE_DICTIONARY:
 				_save = d
 				DevTools.on = bool(d.get("dev_mode", false))
@@ -42,16 +42,14 @@ func _load() -> void:
 
 func _save_patch(patch: Dictionary) -> void:
 	var d := {}
-	if FileAccess.file_exists("user://skybound_save.json"):
+	if SaveIO.exists():
 		var f := FileAccess.open("user://skybound_save.json", FileAccess.READ)
 		if f:
-			var p = JSON.parse_string(f.get_as_text())
+			var p = SaveIO.read()
 			if typeof(p) == TYPE_DICTIONARY:
 				d = p
 	d.merge(patch, true)
-	var out := FileAccess.open("user://skybound_save.json", FileAccess.WRITE)
-	if out:
-		out.store_string(JSON.stringify(d))
+	SaveIO.write(d)   # the safe write (save_io.gd)
 
 func _build() -> void:
 	var scroll := ScrollContainer.new()
