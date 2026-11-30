@@ -103,9 +103,24 @@ static func _free_block(save: Dictionary) -> Dictionary:
 	return f if typeof(f) == TYPE_DICTIONARY else {}
 
 # seconds until the free open / claim `key` is ready again (0 = ready)
+# THE LONGER GAME (2026-12-01, REVIEW-economy.md): the Store was over-generous.
+#   FREE_EVERY  the free Epic Pod comes once a WEEK, not once a day (it alone was 24 crystals and 2,700 coins a day)
+#   FREE_FROM   the free Epic Pod, the Weekly Pack and the Monthly Pack wait until stage 10 is cleared: the
+#               first Store visit (minute 6) no longer hands out 1,900 coins and 120 crystals. The daily
+#               gift, the Daily Pack and the free Uncommon Pod are there from the start.
+# Both are applied HERE, whatever `every` a caller passes, so no page has to know.
+const FREE_EVERY := {"chest_e": 7 * DAY_S}
+const FREE_FROM := {"chest_e": 10, "pack_weekly": 10, "pack_monthly": 10}
+const LOCKED_S := 2000000000   # "not yet": left_text() reads it as the stage that opens it
+
+static func free_locked(save: Dictionary, key: String) -> bool:
+	return FREE_FROM.has(key) and not DevTools.on and int(save.get("stage_unlocked", 1)) <= int(FREE_FROM[key])
+
 static func free_left_s(save: Dictionary, key: String, every: int) -> int:
+	if free_locked(save, key):
+		return LOCKED_S
 	var t := int(_free_block(save).get(key, 0))
-	return maxi(0, every - (now_s() - t)) if t > 0 else 0
+	return maxi(0, int(FREE_EVERY.get(key, every)) - (now_s() - t)) if t > 0 else 0
 
 static func _mark_free(save: Dictionary, key: String) -> void:
 	var f := _free_block(save)
@@ -113,6 +128,8 @@ static func _mark_free(save: Dictionary, key: String) -> void:
 	save["store_free"] = f
 
 static func left_text(s: int) -> String:
+	if s >= LOCKED_S:
+		return "stage 10"   # ("Free in stage 10": held until stage 10 is cleared, FREE_FROM)
 	if s >= DAY_S:
 		return "%dd %dh" % [s / DAY_S, (s % DAY_S) / 3600]
 	return "%dh %02dm" % [s / 3600, (s % 3600) / 60] if s >= 3600 else "%dm" % maxi(1, s / 60)

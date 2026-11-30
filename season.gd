@@ -12,7 +12,7 @@ extends RefCounted
 const SEASON_FROM := 8
 const SEASON_S := 30 * 86400
 const TIERS := 30
-const TIER_XP := 100
+const TIER_XP := 250             # (was 100 until 2026-12-01: an hour a day finished all 30 tiers in a week of a 30-day season)
 const PREMIUM_COST := 800
 # season XP for what you do
 const XP_WIN := 30

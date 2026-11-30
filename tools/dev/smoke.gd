@@ -160,7 +160,7 @@ func _check_gear() -> void:
 	_expect(rars.has("legendary") or rars.has("epic"), "late stages drop high rarities (%s)" % str(rars.keys()))
 	# parts for the high levels keep growing but stay sane
 	var n29 := Parts.need(29)
-	_expect(int(n29.alloy) == 78 and int(n29.cell) == 14 and int(n29.core) == 7, "parts at Lv.29 (%s)" % str(n29))
+	_expect(int(n29.alloy) == 198 and int(n29.cell) == 24 and int(n29.core) == 8, "parts at Lv.29 (%s)" % str(n29))
 	_expect(Parts.need(9) == {"alloy": 18, "cell": 4, "core": 2}, "parts at Lv.9 unchanged")
 	# loadouts: three slots, apply restores gear, turrets and drone
 	var s2 := {"stage_unlocked": 30, "pilot_xp": 99999, "gear": GearData.write(g), "turrets": {"loadout": ["sentry", "", "", ""]}, "drone": {"body": "scout", "pod": "blaster", "level": 3}}
@@ -354,6 +354,20 @@ func _check_heroes() -> void:
 	_expect(Heroes.selected(h) == "rook" and Heroes.level(h, "rook") == 1 and Heroes.tier(h, "rook") == 1, "fresh save: Rook, Lv.1, tier 1")
 	_expect(Heroes.owned(h, "rook") and not Heroes.owned(h, "sparks"), "fresh save: only Rook")
 	_expect(Heroes.grade("rook") == 1 and Heroes.grade("nyx") == 4 and Heroes.stars_text("frost") == "★★", "grades: Rook 1 star, Frost 2, Nyx 4")
+	# the second hero is the reward for the first boss (Heroes.boss_gift): not for sale before it, given once at Lv.10 after it
+	_expect(Heroes.gift_locked(s, "sparks") and not Heroes.gift_locked(s, "frost") and Heroes.unlock(s.duplicate(true), Heroes.read(s), "sparks", true) == "Beat the first boss", "Sparks cannot be bought before the first boss")
+	var gs := {"stage_unlocked": 10}
+	_expect(not Heroes.boss_gift(gs) and not Heroes.boss_gift_moment(gs), "no gift before stage 10 is won")
+	gs["stage_unlocked"] = 11
+	_expect(Heroes.boss_gift(gs) and Heroes.owned(Heroes.read(gs), "sparks") and Heroes.level(Heroes.read(gs), "sparks") == Heroes.GIFT_LEVEL and Heroes.selected(Heroes.read(gs)) == "rook" and Heroes.boss_gift_moment(gs), "the first boss gives Sparks at Lv.10, Rook stays on duty, the moment is owed")
+	_expect(not Heroes.boss_gift(gs), "the gift is given once")
+	Heroes.boss_gift_seen(gs)
+	_expect(not Heroes.boss_gift_moment(gs), "the moment shows once")
+	var had := {"stage_unlocked": 30, "hero": {"selected": "rook", "owned": ["rook", "sparks"], "levels": {"sparks": 3}}}
+	_expect(not Heroes.boss_gift(had) and not Heroes.boss_gift_moment(had) and Heroes.level(Heroes.read(had), "sparks") == 3, "a save that already owns Sparks is left alone")
+	_expect(Heroes.hero_for_planet_owned(Heroes.read({}), 5, "rook") == "rook", "a boss on a planet weak to a hero he does not own pays the hero on duty")
+	s["stage_unlocked"] = 11
+	s["boss_gift"] = 2
 	_expect(Heroes.can_afford(s, "sparks") and not Heroes.can_afford(s, "frost"), "3000 coins + 12 alloy buys Sparks, not Frost")
 	_expect(Heroes.unlock(s, h, "sparks", false) == "" and Heroes.owned(h, "sparks") and Heroes.selected(h) == "sparks", "buying Sparks puts him on duty")
 	_expect(int(s.coins) == 500 and int(Parts.read(s).alloy) == 0, "Sparks cost 2500 coins and 12 alloy")
@@ -523,7 +537,7 @@ func _check_store() -> void:
 		var r: Dictionary = STORE.chest_open_in(s, "u", "key", rng)
 		opened += 1
 		if opened == 10:
-			pity_seen = bool(r.get("pity", false)) and int(r.get("coins", 0)) >= 5000 and r.has("ess_scavenger")
+			pity_seen = bool(r.get("pity", false)) and int(r.get("coins", 0)) >= GearData.drop_coins("epic") * 2 and r.has("ess_scavenger")
 	_expect(pity_seen, "the 10th Uncommon open is the pity item: a Core, an Arc Charge (stage 12 is weak to Electric) and an Epic gear copy")
 	_expect(STORE.claim_pack_in(s, STORE.PACKS_FREE[0]) == "" and int(Materials.read(s).key_u) >= 1 and STORE.claim_pack_in(s, STORE.PACKS_FREE[0]) == "Not ready", "the daily pack's free part claims once a day")
 	_expect(STORE.odds_text(STORE.KEY_CHESTS["u"]).begins_with("45% 600 coins"), "odds text: " + STORE.odds_text(STORE.KEY_CHESTS["u"]))
@@ -541,7 +555,7 @@ func _check_gates() -> void:
 	var n2 := Gates.need("hero", 2, "solar")
 	_expect(int(n2.coins) == 2000 and int(n2.shards) == 5 and int(n2.mats.get("ess_solar", 0)) == 0 and not n2.mats.has("coil"), "2 stars: 5 shards + 2,000 coins, no essence")
 	var n5 := Gates.need("hero", 5, "ion")
-	_expect(int(n5.shards) == 100 and int(n5.mats.get("coil", 0)) == 1 and int(n5.coins) == 40000, "5 stars: 100 shards + 20 essences + a Prime Coil + 40,000")
+	_expect(int(n5.shards) == 100 and int(n5.mats.get("coil", 0)) == 1 and int(n5.coins) == 80000, "5 stars: 100 shards + 20 essences + a Prime Coil + 80,000")
 	var n10 := Gates.need("hero", 10, "ion")
 	_expect(int(n10.shards) == 500 and int(n10.mats.get("ess_ion", 0)) == 80 and int(n10.mats.get("coil", 0)) == 6, "red 5: 500 shards + 80 essences + 6 coils")
 	_expect(Gates.need_text(n2) == "5 shards + 2000 coins", "need text: " + Gates.need_text(n2))
@@ -723,6 +737,16 @@ func _check_goals() -> void:
 	_expect(Goals.next(far).text == "Level up Rook" and Goals.next(far).go[0] == "NavGear", "coins for a level: Level up Rook")
 	far.erase("store_free")
 	_expect(Goals.next(far).text == "A free supply pod is waiting", "a free chest comes before a level")
+	# the first boss gives the second hero: the stages before it say so, and after it the line says where he is strong
+	var nofree := {"chest_u": 9999999999, "chest_e": 9999999999, "pack_daily": 9999999999, "pack_weekly": 9999999999, "pack_monthly": 9999999999}
+	var pre := {"coins": 0, "stage_unlocked": 9, "pilot_xp": 0, "store_free": nofree}
+	var pre_t := String(Goals.next(pre).text)
+	_expect(pre_t == "Beat the Hive Mother: a new hero joins you" or not pre_t.begins_with("Clear stage"), "before the first boss the stage goal names the hero it gives (%s)" % pre_t)
+	var post := {"coins": 0, "stage_unlocked": 11, "pilot_xp": 0, "store_free": nofree, "boss_gift": 2, "hero": {"selected": "rook", "owned": ["rook", "sparks"], "levels": {"rook": 20, "sparks": 10}, "tiers": {"rook": 1}}}
+	_expect(Goals.next(post).text == "Scrap Belt is weak to Sparks: fly him", "planet 2 with the gift hero at Lv.10: fly him (%s)" % Goals.next(post).text)
+	post.hero.levels["sparks"] = 1
+	post["coins"] = 200
+	_expect(Goals.next(post).text == "Scrap Belt is weak to Sparks: level him up", "the gift hero behind and coins in hand: level him up (%s)" % Goals.next(post).text)
 	# twists: none on planet 1 or on boss stages, a good + bad pair elsewhere, the same all day, different stages differ somewhere
 	_expect(Promotion.stage_twist(5, 100).is_empty() and Promotion.stage_twist(20, 100).is_empty(), "no twist before stage 11 or on a boss stage")
 	var tw := Promotion.stage_twist(12, 100)
@@ -1241,8 +1265,8 @@ func _check_season() -> void:
 	Season.add_xp(s, 500)
 	_expect(not s.has("season"), "closed before stage %d: no season XP" % Season.SEASON_FROM)
 	s["stage_unlocked"] = 20
-	Season.add_xp(s, 250)
-	_expect(Season.tier(s) == 2 and Season.tier_xp(s) == 50 and Season.waiting(s) == 2, "250 XP: tier 2, half way to 3, two free rewards waiting")
+	Season.add_xp(s, Season.TIER_XP * 5 / 2)
+	_expect(Season.tier(s) == 2 and Season.tier_xp(s) == Season.TIER_XP / 2 and Season.waiting(s) == 2, "two and a half tiers of XP: tier 2, half way to 3, two free rewards waiting")
 	_expect(Season.unlock_premium(s) != "" and not bool(Season.state(s).premium), "premium refused without the crystals")
 	s["crystals"] = Season.PREMIUM_COST + 7
 	_expect(Season.unlock_premium(s) == "" and int(s.crystals) == 7 and Season.waiting(s) == 4, "premium bought: its two tiers wait too")
@@ -1766,18 +1790,18 @@ func _check_mastery() -> void:
 	for cls in GearData.CLASS_NAMES:
 		_expect(Mastery.TRACKS.has(cls) and (Mastery.TRACKS[cls] as Array).size() == Mastery.STEPS, "%s has five mastery steps" % cls)
 	var s := {"coins": 100000}
-	_expect(Mastery.level(s, "main") == 0 and Mastery.why_not(s, "main") == "60 more kills", "a fresh class needs its first kills")
-	Mastery.add_kills(s, "main", 60)
+	_expect(Mastery.level(s, "main") == 0 and Mastery.why_not(s, "main") == "%d more kills" % int(Mastery.KILLS[0]), "a fresh class needs its first kills")
+	Mastery.add_kills(s, "main", int(Mastery.KILLS[0]))
 	_expect(Mastery.ready(s, "main") and not Mastery.ready(s, "heavy"), "kills count for their own class only")
-	_expect(Mastery.buy(s, "main") and Mastery.level(s, "main") == 1 and int(s.coins) == 99600, "a step costs its coins")
+	_expect(Mastery.buy(s, "main") and Mastery.level(s, "main") == 1 and int(s.coins) == 100000 - int(Mastery.COST[0]), "a step costs its coins")
 	_expect(not Mastery.buy(s, "main"), "the next step waits for more kills")
-	Mastery.add_kills(s, "main", 5000)
+	Mastery.add_kills(s, "main", int(Mastery.KILLS[4]))
 	for i in 4:
 		Mastery.buy(s, "main")
 	var b := Mastery.bonus(s, "main")
 	_expect(Mastery.level(s, "main") == 5 and Mastery.next_step(s, "main").is_empty(), "five steps and no more")
 	_expect(is_equal_approx(float(b.atk), 0.08) and is_equal_approx(float(b.rate), 0.16) and int(b.pierce_every) == 4, "the rifle steps add up (atk %.2f, rate %.2f)" % [float(b.atk), float(b.rate)])
-	var poor := {"coins": 10, "mastery": {"twin": {"kills": 150, "level": 0}}}
+	var poor := {"coins": 10, "mastery": {"twin": {"kills": int(Mastery.KILLS[0]), "level": 0}}}
 	_expect(Mastery.why_not(poor, "twin") == "Not enough coins", "kills in, coins short")
 
 # ONE WEAPON PER HERO (Arsenal, 2026-11-30): each hero has the one weapon he was designed with (a
@@ -1823,7 +1847,7 @@ func _check_four_weapons() -> void:
 	var want_alloy := 0
 	for pair in [["frost", 6], ["frost", 4], ["frost", 14], ["rook", 3]]:
 		for l in range(1, int(pair[1])):
-			want += GearData.upgrade_cost(l)
+			want += GearData.upgrade_cost_old(l)
 			var need: Dictionary = Parts.need(l)
 			need.merge(Materials.weapon_need(l, Heroes.element_of(String(pair[0]))))
 			want_alloy += int(need.get("alloy", 0))
@@ -1844,9 +1868,9 @@ func _check_four_weapons() -> void:
 		cp.arsenal[hid] = {"equipped": "main", "owned": ["sidearm", "main"], "levels": {"sidearm": 8, "main": 14}}
 	var once := 0
 	for l in range(1, 14):
-		once += GearData.upgrade_cost(l)
+		once += GearData.upgrade_cost_old(l)
 	for l in range(1, 8):
-		once += GearData.upgrade_cost(l)
+		once += GearData.upgrade_cost_old(l)
 	var paid_cp := Arsenal.settle(cp)   # Rook loses main 14 (+ its 5,000), Sparks loses pistol 8 and main 14 (the same: nothing, but 5,000), Frost loses pistol 8 (the same: nothing); the unowned three: nothing
 	_expect(paid_cp == once + 5000 + 5000, "copied levels are paid back once, not once a hero (%d of %d)" % [paid_cp, once + 10000])
 	_expect(Arsenal.level(Arsenal.read(cp), "hollow", "heavy") == 14 and Arsenal.level(Arsenal.read(cp), "sparks", "twin") == 10, "and every hero still takes his highest level, within his cap")

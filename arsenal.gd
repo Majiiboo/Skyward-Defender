@@ -155,7 +155,7 @@ static func to_one(save: Dictionary) -> Dictionary:
 						continue
 					paid_once["%s:%d" % [String(c), n]] = true
 					for l in range(1, n):
-						out.coins += GearData.upgrade_cost(l)
+						out.coins += GearData.upgrade_cost_old(l)
 						var need := Parts.need(l)
 						need.merge(Materials.weapon_need(l, el))
 						for k in need:

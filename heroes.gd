@@ -286,8 +286,12 @@ const SHARD_VALUE := {"common": 1, "uncommon": 3, "rare": 9, "epic": 27, "legend
 static func def_cost(level: int) -> int:
 	return 50 + 25 * level
 
+# THE LONGER GAME (2026-12-01, REVIEW-economy.md): was 60 + 30 x level (every level to 50 cost 39,690 coins in
+# all, less than the first clears pay). The first ten levels are as cheap as before; from there each costs
+# clearly more than the last (LEVEL_CUBE x level cubed on top), so a stronger hero takes real play.
+const LEVEL_CUBE := 0.2
 static func level_cost(level: int) -> int:
-	return 60 + 30 * level
+	return 60 + 30 * level + int(round(LEVEL_CUBE * level * level * level / 10.0)) * 10
 
 # ------------------------------------------------------------------ save
 
@@ -327,7 +331,7 @@ static func migrate(save: Dictionary) -> Dictionary:
 			continue
 		var lv := int(g.levels.get(id, 1))
 		for l in range(1, lv):
-			spent += GearData.upgrade_cost(l)
+			spent += GearData.upgrade_cost_old(l)
 		if g.copies.has(id):
 			for r in g.copies[id]:
 				var n := int(g.copies[id][r])
@@ -393,11 +397,49 @@ static func stars_text(id: String) -> String:
 
 # no stage gates (Rudy, 2026-11-06: stars are earned by building the hero, never by reaching a
 # stage); the ROSTER "stage" keys are kept but unused
-static func gate(_id: String) -> int:
-	return 0
+static func gate(id: String) -> int:
+	return GIFT_STAGE if id == GIFT_HERO else 0
 
-static func gate_open(_save: Dictionary, _id: String) -> bool:
+static func gate_open(save: Dictionary, id: String) -> bool:
+	return id != GIFT_HERO or DevTools.on or int(save.get("stage_unlocked", 1)) > GIFT_STAGE or read(save).owned.has(id)
+
+# THE SECOND HERO IS THE REWARD FOR THE FIRST BOSS (Rudy 2026-11-30: "make the first hero unlock after
+# you beat the first boss"; the planet 1 boss, stage 10). Sparks is given FREE, once, the first time
+# stage GIFT_STAGE is won, and until then he cannot be bought (the roster shows him locked: "Beat the
+# first boss"). He arrives at GIFT_LEVEL, the top of his first step, so that on the planet that opens
+# with him (Scrap Belt, weak to his element) he is worth flying the same evening: x1.35 there puts him
+# level with a Rook at Lv.20. A save that already owns him is left alone; a save past the stage without
+# him gets him on its next Home visit. Save "boss_gift": 1 = given, the moment not shown yet; 2 = shown.
+const GIFT_HERO := "sparks"
+const GIFT_STAGE := 10
+const GIFT_LEVEL := 10
+
+# call after a win and on Home: gives the hero when he is due. True = just given (write the save).
+static func boss_gift(save: Dictionary) -> bool:
+	if int(save.get("boss_gift", 0)) > 0:
+		return false
+	var h := read(save)
+	if h.owned.has(GIFT_HERO):   # bought before this rule: nothing to give, nothing to show
+		save["boss_gift"] = 2
+		return false
+	if int(save.get("stage_unlocked", 1)) <= GIFT_STAGE:
+		return false
+	h.owned.append(GIFT_HERO)
+	h.levels[GIFT_HERO] = maxi(int(h.levels.get(GIFT_HERO, 1)), GIFT_LEVEL)
+	save["hero"] = write(h)
+	save["boss_gift"] = 1
 	return true
+
+# is the big moment for him still owed? (hub shows it once, then boss_gift_seen)
+static func boss_gift_moment(save: Dictionary) -> bool:
+	return int(save.get("boss_gift", 0)) == 1
+
+static func boss_gift_seen(save: Dictionary) -> void:
+	save["boss_gift"] = 2
+
+# before the first boss falls the gift hero is not for sale
+static func gift_locked(save: Dictionary, id: String) -> bool:
+	return id == GIFT_HERO and not gate_open(save, id)
 
 # premium (Gates): crystals only, no coin price
 static func premium(id: String) -> bool:
@@ -441,6 +483,8 @@ static func unlock(save: Dictionary, h: Dictionary, id: String, with_crystals: b
 		return "No such hero"
 	if owned(h, id):
 		return "Already yours"
+	if gift_locked(save, id):
+		return "Beat the first boss"
 	if with_crystals:
 		var price := crystal_price(id)
 		if price <= 0:
@@ -586,7 +630,7 @@ static func hero_for_planet_owned(h: Dictionary, stage: int, duty: String) -> St
 	for id in ORDER:
 		if String(ROSTER[id].element) == weak and (String(id) == DEFAULT or h.owned.has(id)):
 			return id
-	return hero_for_planet_of(stage, duty)
+	return duty if ROSTER.has(duty) else DEFAULT   # he owns nobody of that element: the shards are for the hero he is flying (the stage 5 boss paid a new player "2 Ember shards", a hero he does not have and cannot buy for a long time)
 
 # ------------------------------------------------------------------ battle stats
 # The same keys GearData.stats gave battle, now from the hero + the one weapon slot.

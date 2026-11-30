@@ -8,8 +8,8 @@ extends RefCounted
 # save "mastery" = {"<hero>:<class>": {"kills": n, "level": 0..5}}   (per WEAPON since the arsenal; see cls_of)
 
 const STEPS := 5
-const KILLS := [60, 200, 500, 1200, 3000]          # kills with the class, in total, for step n
-const COST := [400, 1200, 3000, 7000, 15000]       # coins to unlock step n once the kills are in
+const KILLS := [300, 2500, 12000, 45000, 120000]   # kills with the weapon, in total, for step n (2026-12-01; were 60, 200, 500, 1200, 3000: with one weapon a hero all five were open by stage 12. Step 5 now lands around stage 45)
+const COST := [500, 2000, 8000, 25000, 60000]       # coins to unlock step n once the kills are in (were 400, 1200, 3000, 7000, 15000)
 
 # effect keys (added up over the steps bought):
 #   atk, rate = +share of hero damage / fire rate      crit = +crit chance     crit_dmg = +crit multiplier

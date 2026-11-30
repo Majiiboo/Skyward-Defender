@@ -41,7 +41,12 @@ static func is_material(k: String) -> bool:
 static func essence_of(element: String) -> String:
 	return "ess_" + element if KINDS.has("ess_" + element) else "ess_ion"
 
+# "shards" = hero shards of the hero on duty: not a material, but the Forge can MAKE them (RECIPES "shards")
+const SHARDS := "shards"
+
 static func name_of(k: String) -> String:
+	if k == SHARDS:
+		return "Hero Shards"
 	return String(KINDS[k].name) if KINDS.has(k) else k
 
 static func color_of(k: String) -> Color:
@@ -53,6 +58,8 @@ static func color_of(k: String) -> Color:
 
 # Luna's icon when painted (icons/mat_<id>.png), else the element badge or the parts icon
 static func icon(k: String) -> Texture2D:
+	if k == SHARDS:
+		return UIKit.ic("mat_shard", "ic_shard")
 	if not KINDS.has(k):
 		return null
 	var p := "res://icons/mat_%s.png" % k
@@ -134,6 +141,10 @@ const RECIPES := [
 		"desc": "Three Uncommon keycards become an Epic keycard for the Epic Pod."},
 	{"id": "essence", "name": "Essence", "makes": {"ess_ion": 1}, "needs": {"cell": 10, "core": 2}, "coins": 1000, "pick": true,
 		"desc": "One essence of the element you pick. Hero tiers, 3-star heroes, high weapon and turret levels."},
+	# THE SINK FOR THE PILES (2026-12-01, REVIEW-economy.md): Alloy and Cells piled up by the thousand with
+	# nothing to spend them on, while hero shards are what the long game waits for. The shards go to the hero on duty.
+	{"id": "shards", "name": "Hero Shards", "makes": {"shards": 5}, "needs": {"alloy": 300, "cell": 30}, "coins": 6000,
+		"desc": "Five shards for the hero on duty, from spare Alloy and Cells."},
 ]
 
 static func recipe(id: String) -> Dictionary:
@@ -161,7 +172,12 @@ static func craft(save: Dictionary, r: Dictionary, el: String = "ion") -> String
 	if why != "":
 		return why
 	for k in makes(r, el):
-		add(save, k, int(makes(r, el)[k]))
+		if String(k) == SHARDS:   # hero shards: to the hero on duty
+			var hh := Heroes.read(save)
+			Heroes.add_shards(hh, Heroes.selected(hh), int(makes(r, el)[k]))
+			save["hero"] = Heroes.write(hh)
+		else:
+			add(save, k, int(makes(r, el)[k]))
 	return ""
 
 # The Forge page (forge.gd) makes several at once. Both helpers only ask craft() itself, on a copy.
@@ -192,12 +208,20 @@ static func craft_many(save: Dictionary, r: Dictionary, el: String, times: int) 
 # what a won stage pays: a boss stage (every 5th) or an Elite win drops the essence of the
 # element that planet is weak to (so you farm an essence where its hero shines); Elite and
 # the later planets trickle the two lines
-static func stage_drop(stage: int, elite: bool, rng: RandomNumberGenerator) -> Dictionary:
+# THE LONGER GAME (2026-12-01, REVIEW-economy.md):
+#   `first`   an Elite boss stage pays its EPIC Keycard the first time it is cleared and an Uncommon one
+#             on replays (an Epic one every win was up to 690 crystals a day, five times everything else)
+#   `duty_el` the element of the hero on duty: every boss-stage win also pays ONE essence of HIS element,
+#             so the essence his Ascend asks for arrives by a path every player meets (Rook's Energy Sparks
+#             dropped only on the last planet: a player who never found Trials or the Forge waited for good)
+static func stage_drop(stage: int, elite: bool, rng: RandomNumberGenerator, first: bool = true, duty_el: String = "") -> Dictionary:
 	var out := {}
 	var ess := essence_of(String(Heroes.family(stage).weak))
 	if stage % 5 == 0:
 		out[ess] = 1 + (1 if elite else 0)
-		out["key_e" if elite else "key_u"] = 1   # a chest key (Store 2.0)
+		out["key_e" if (elite and first) else "key_u"] = 1   # a chest key (Store 2.0)
+		if duty_el != "" and KINDS.has("ess_" + duty_el):
+			out["ess_" + duty_el] = int(out.get("ess_" + duty_el, 0)) + 1
 	elif elite and rng.randf() < 0.35:
 		out[ess] = 1
 	elif elite and rng.randf() < 0.3:

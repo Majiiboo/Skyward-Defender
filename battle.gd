@@ -230,6 +230,7 @@ const DMG_BATCH := 0.25
 const DMG_SHOW := 10.0             # damage is tiny inside (a bolt ~1.0): shown x10 so a hit reads "10", a crit "CRIT 15"
 var _move_mult := 1.0              # the hero's build (Heroes): small heroes slide faster under the finger, bulky ones slower
 var _shards_got := {}              # hero shards won on this stage (the end screen)
+var _gift_got := ""                # the hero the first boss gave on this win (Heroes.boss_gift), "" = none
 var _mats_got := {}                # materials won on this stage (materials.gd; the end screen)
 var _coins_f := 0.0
 var _shield_regen := 1.0
@@ -1950,8 +1951,13 @@ func _draw_auto_btn() -> void:
 		var a0 := time_alive * 2.2
 		_hc.draw_arc(c, 21.0, a0, a0 + PI * 1.3, 24, Color(cy, 0.9 if not dragging else 0.3), 2.0, true)
 	else:
-		_hc.draw_arc(c, 21.0, 0.0, TAU, 32, Color(1, 1, 1, 0.14 if open else 0.07), 1.5, true)
-	_hc.draw_string(title_font, Vector2(r.position.x, c.y + 4.5), "AUTO", HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 11, cy if auto_on else Color(1, 1, 1, 0.75 if open else 0.3))
+		# LOCKED AND OPEN LOOKED THE SAME (first-30-minutes review): open = a cyan ring and white letters;
+		# in the first fights after it opens (to stage 6) a ring breathes out from it for five seconds
+		_hc.draw_arc(c, 21.0, 0.0, TAU, 32, Color(cy, 0.55) if open else Color(1, 1, 1, 0.07), 1.5, true)
+		if open and stage <= AUTO_FROM + 3 and time_alive < 5.0 and not _is_trial():
+			var pk: float = fposmod(time_alive, 1.25) / 1.25
+			_hc.draw_arc(c, 21.0 + 12.0 * pk, 0.0, TAU, 32, Color(cy, 0.6 * (1.0 - pk)), 2.0, true)
+	_hc.draw_string(title_font, Vector2(r.position.x, c.y + 4.5), "AUTO", HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 11, cy if auto_on else Color(1, 1, 1, 0.95 if open else 0.3))
 
 func _fire(origin: Vector2, dir: Vector2, target_id: int = -2, pierce: bool = false) -> void:
 	var w: Dictionary = _weapon()
@@ -2002,7 +2008,7 @@ func _fire(origin: Vector2, dir: Vector2, target_id: int = -2, pierce: bool = fa
 			"dmg": float(w.damage) * damage_mult * (1.3 if _ult_live > 0.0 and _live_ups >= 2 else 1.0) * ((float(w.get("charge_mult", 3.0)) if w_charged else 3.0) if crit else 1.0) * (2.0 if rail else 1.0) * (_crit_dmg if lucky else 1.0),
 			"r": float(w.hit_radius), "tid": target_id, "col": "cyan", "big": w.get("big", false) or crit or rail or lucky,
 			"pierce": pierce or rail or rail_gun or (w_charged and bool(w.get("charge_pierce", false))) or (_ult_live > 0.0 and (_ult_kind == "phase" or _ult_kind == "watch" or (_live_ups >= 3 and _ult_kind == "volley"))) or (_pierce5 and _shot_n % maxi(_pierce_every, 2) == 0) or (_mastery_pierce > 0 and _shot_n % _mastery_pierce == 0), "hits": [],
-			"spark": chain_level if chain_level > 0 and _shot_n % _chain_every == 0 else (1 if int(w.get("spark_every", 0)) > 0 and _shot_n % int(w.spark_every) == 0 else 0), "pierce_left": pierce_level,
+			"spark": chain_level if chain_level > 0 and _shot_n % _chain_every == 0 else (1 if int(w.get("spark_every", 0)) > 0 and _shot_n % int(w.spark_every) == 0 else 0), "pierce_left": pierce_level + (int(w.get("pierce1", 0)) if _hk == "" else 0),
 			"frost": frost_level > 0 or (bool(w.get("frost", false)) and _stream_fx == "slow"), "rail": rail or rail_gun, "lucky": lucky,
 			"shape": _shot_shape, "sn": _shot_n, "born": time_alive, "lane": i, "burn": (bool(w.get("frost", false)) and _stream_fx == "burn") or int(_steps.get("burn_hit", 0)) > 0,
 			"splash_share": float(w.get("splash_share", 0.6)), "fslow": float(w.get("frost_slow", 0.0)),
@@ -3369,7 +3375,7 @@ func _end_run(won: bool) -> void:
 	# later stages trickle barrels and rotors, Horde pays a barrel and a rotor per 10 waves
 	_mats_got = {}
 	if won and not _is_trial():
-		_mats_got = Materials.horde_drop(wave_index + 1) if horde else Materials.stage_drop(stage, elite, rng)
+		_mats_got = Materials.horde_drop(wave_index + 1) if horde else Materials.stage_drop(stage, elite, rng, (not elite) or stage >= int(d.get("elite_unlocked", 1)), Heroes.element_of(_hero_id))   # (an Elite boss stage: the Epic Keycard on its first clear only; one essence of the hero on duty)
 	elif horde and not won:
 		_mats_got = Materials.horde_drop(wave_index)
 	if not _mats_got.is_empty():
@@ -3400,6 +3406,16 @@ func _end_run(won: bool) -> void:
 		stage_unlocked = patch["stage_unlocked"]
 		if stage + 1 > was and stage + 1 <= StageData.MAX_STAGE:   # a first clear: Home moves on to the new stage (it kept offering the one just beaten)
 			patch["selected_stage"] = stage + 1
+		# THE FIRST BOSS GIVES THE SECOND HERO (Heroes.boss_gift): his at once, so "Next stage" can already
+		# be flown with him; the end screen shows his face among the loot and Home gives him his moment
+		var gd := {"stage_unlocked": int(patch["stage_unlocked"]), "boss_gift": int(d.get("boss_gift", 0))}
+		if patch.has("hero") or d.has("hero"):
+			gd["hero"] = patch.get("hero", d.get("hero", {}))
+		_gift_got = Heroes.GIFT_HERO if Heroes.boss_gift(gd) else ""
+		if int(gd.boss_gift) != int(d.get("boss_gift", 0)):
+			patch["boss_gift"] = int(gd.boss_gift)
+			if gd.has("hero"):
+				patch["hero"] = gd.hero
 	_write_save(patch)
 	var ncards := 0
 	for k in card_levels:
@@ -3769,6 +3785,12 @@ func _open_cards() -> void:
 	var ch := 238.0
 	var gap := 8.0
 	var x0 := FIELD_W * 0.5 - (cw * 3.0 + gap * 2.0) * 0.5
+	# AN EVOLUTION PICK WITH ONE CARD (a new player's second fight): it said "choose one" over a single
+	# card standing at the left, with a Refresh under it that would only be thrown away
+	var lone: bool = evo_pick and picks.size() == 1
+	if lone:
+		sub.text = "Three hero cards earned it  ·  tap to take it"
+		x0 = FIELD_W * 0.5 - cw * 0.5
 	for i in picks.size():
 		var id: String = picks[i]
 		var card := _make_card(id, Vector2(x0 + i * (cw + gap), FIELD_H * 0.5 - 190), Vector2(cw, ch))
@@ -3789,7 +3811,8 @@ func _open_cards() -> void:
 	var coins_now: int = int(_read_save().get("crystals", 0))
 	var txt: String = ("Refresh (%d left)" % refreshes) if refreshes > 0 else ("Refresh  ·  %d crystals" % coin_cost)
 	var refresh := UIKit.ghost_button(txt, 13)
-	var ad_too: bool = refreshes <= 0 and Ads.ready() and bounty != "no_refresh"
+	var ad_too: bool = refreshes <= 0 and Ads.ready() and bounty != "no_refresh" and not lone
+	refresh.visible = not lone
 	refresh.position = Vector2(FIELD_W * 0.5 - (184 if ad_too else 90), FIELD_H * 0.5 + 60)
 	if ad_too:
 		var ads_n: int = mini(_ad_refreshes + 1, 2)
@@ -4743,7 +4766,7 @@ func _show_end(won: bool) -> void:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 9)
 	var area_done: bool = won and StageData.boss_kind(stage) == "boss" and not elite and not _is_trial() and not horde
-	var title := "AREA COMPLETE" if area_done else ("STAGE CLEARED" if won else "BASE LOST")
+	var title := "AREA COMPLETE" if area_done else ("STAGE CLEARED" if won else ("HERO DOWN" if pilot_hp <= 0.0 else "BASE LOST"))   # (it said BASE LOST when it was the hero who fell)
 	if horde:
 		title = "NEW BEST!" if _horde_new_best else "HORDE OVER"
 	if not etrial.is_empty():   # an element trial (Promotion)
@@ -4896,6 +4919,10 @@ func _show_end(won: bool) -> void:
 	# everything this stage dropped, as tiles (big icon, amount) that wrap onto more rows, so a
 	# lucky stage never pushes the box off the screen (Rudy, dev209 playtest)
 	var loot := Control.new()   # (only gathers the tiles; _loot_rows lays them out in centred rows of a known height)
+	if _gift_got != "":   # the hero the first boss gave: his face first among the loot, his name under the title
+		var gp := "res://heroes/%s/portrait.png" % Heroes.art_id(_gift_got)
+		loot.add_child(_loot_tile(load(gp) if ResourceLoader.exists(gp) else UIKit.ic("ic_rank"), "HERO", UIKit.GOLD))
+		v.add_child(UIKit.label("%s JOINS YOU" % String(Heroes.ROSTER[_gift_got].name).to_upper(), 14, UIKit.GOLD, HORIZONTAL_ALIGNMENT_CENTER))
 	for k in Parts.ORDER:
 		if int(_parts_got.get(k, 0)) > 0:
 			loot.add_child(_loot_tile(Parts.icon(k), "+%d" % int(_parts_got[k]), Color(0.75, 0.9, 1.0)))
@@ -4918,6 +4945,10 @@ func _show_end(won: bool) -> void:
 		v.add_child(UIKit.label("PILOT LEVEL %d!" % _level_after, 15, Color(0.85, 0.75, 1.0), HORIZONTAL_ALIGNMENT_CENTER))
 	if not won and not horde and not boss_rush:   # (those two already say the wave they reached)
 		v.add_child(UIKit.label("Reached wave %d of %d" % [mini(wave_index + 1, waves.size()), waves.size()], 12, UIKit.MUTED, HORIZONTAL_ALIGNMENT_CENTER))
+		if not _is_trial() and not elite:   # ONE line on what to do about it (first-30-minutes review: a loss gave no advice)
+			var tip := UIKit.label(_loss_tip(), 12, UIKit.GOLD, HORIZONTAL_ALIGNMENT_CENTER)
+			tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			v.add_child(tip)
 	var sp := Control.new(); sp.custom_minimum_size = Vector2(0, 4)
 	v.add_child(sp)
 	var has_next: bool = won and stage < StageData.MAX_STAGE and not _is_trial() and (not elite or stage < StageData.elite_top(_read_save()))   # (Elite never runs past its ladder: it used to start one stage beyond)
@@ -8393,6 +8424,21 @@ func _draw_support() -> void:
 	if _sup_flash > 0.0:
 		draw_arc(soldier_pos, 34.0 + 16.0 * (1.0 - _sup_flash), 0.0, TAU, 40, Color(col, _sup_flash), 2.5, true)
 
+# The one helpful line on a lost campaign stage: the upgrade he can pay for right now, else what
+# went wrong in the fight (the boss's weak point, the hero falling, the base falling).
+func _loss_tip() -> String:
+	var d := _read_save()
+	var h := Heroes.read(d)
+	var hid := Heroes.selected(h)
+	var lv := Heroes.level(h, hid)
+	if lv < Heroes.level_cap(h, hid) and int(d.get("coins", 0)) >= Heroes.level_cost(lv):
+		return "You have the coins for it: level up %s on the Heroes page, then try again." % String(Heroes.ROSTER[hid].name)
+	if StageData.boss_kind(stage) != "" and wave_index >= waves.size() - 1:
+		return "Hit her while the gold ring is on her: every shot then counts for more than double."
+	if pilot_hp <= 0.0:
+		return "Keep moving and stay out of their shots. His ability clears a crowd."
+	return "The base fell: catch the low bugs and the runners first." + (" Buildings on the Base page make it tougher." if Unlocks.open(d, "turrets") else "")
+
 # THE FIRST FIGHT'S HINT (first-stages check, 2026-11-10): on stage 1, until it has been seen once,
 # two short lines under the hero say how to play, because nothing else does (the tip boxes are off).
 var _move_tip := 0.0
@@ -10729,8 +10775,11 @@ const _NO_BUGS: Array = []
 #   nightmare (Nyx's rifle): not a stream (Ember has the stream): quick BURSTS of three shade blades; the last
 #     blade of every third burst MARKS its bug (every hit on a marked bug is a crit)
 const ELEM_WPN := {
-	"ion": {"sidearm": {"damage": 0.76, "ramp_hit": 0.05, "ramp_max": 6, "ramp_hold": 1.2}},
-	"void": {"heavy": {"drain_hit": 0.004}},
+	"ion": {"sidearm": {"damage": 0.9, "hit_radius": 24.0, "ramp_hit": 0.05, "ramp_max": 6, "ramp_hold": 1.2}},
+	"void": {"heavy": {"drain_hit": 0.004, "damage": 2.4}},   # (LEVELLING 2026-11-30, REVIEW-heroes-twelve.md: the three launchers stood at 93-97% shield where the middle is about 75; the shell was 2.6)
+	# the two STREAMS wash THROUGH the first bug and reach a little further (they did the damage but stopped on the front bug and let the line through: Ember 37% shield at stage 45, Frost 23% and two fights lost at stage 40)
+	"frost": {"main": {"range": 460.0, "pierce1": 1}},
+	"solar": {"main": {"range": 460.0, "pierce1": 1}},
 	"scavenger": {"twin": {"damage": 0.64}},   # (Sparks: his welders were the weakest weapon of the twelve in the sweeps, 0.52 a bolt)
 	"nightmare": {"main": {"interval": 0.45, "damage": 0.84, "speed": 700.0, "range": 520.0, "hit_radius": 20.0, "frost": false, "burst": 3, "mark_every": 12, "mark_t": 0.3}},
 }
@@ -10741,25 +10790,25 @@ const HERO_WPN := {
 		# THE SNIPER RIFLE (2026-11-30; it was a thin ray of quick bolts, 0.4 a bolt ten times a second): one round a
 		# second through every bug in its line (rail). Shots.shape_of makes it a "lance", not a stream, so none of
 		# the stream rules touch it; a level adds to the round, not to the pace (_weapon)
-		"main": {"interval": 1.0, "damage": 3.2, "speed": 760.0, "range": 1100.0, "hit_radius": 18.0, "rail": true, "splash": 68.0, "splash_share": 0.95, "ramp_hit": 0.04, "ramp_max": 4, "ramp_hold": 2.6},   # (his FOCUS: a bug he has already hit takes 6% more from each next round, four deep)   # (760 px/s, not faster: a hit is tested once a frame, and at 1100 the round stepped clean over small bugs at 30 frames a second)
+		"main": {"interval": 1.0, "damage": 3.2, "speed": 760.0, "range": 1100.0, "hit_radius": 18.0, "rail": true, "splash": 78.0, "splash_share": 0.95, "ramp_hit": 0.04, "ramp_max": 4, "ramp_hold": 2.6},   # (his FOCUS: a bug he has already hit takes 6% more from each next round, four deep)   # (760 px/s, not faster: a hit is tested once a frame, and at 1100 the round stepped clean over small bugs at 30 frames a second)
 		"heavy": {"moon": true, "speed": 640.0, "damage": 2.1, "splash": 62.0},   # (it never misses and always lands on the toughest bug: at 2.7 it cleared stages 20 s faster than any other launcher)
 	},
 	"gizmo": {   # thrown junk
 		"sidearm": {"speed": 480.0, "hit_radius": 26.0, "charge_splash": 44.0},
 		"twin": {"damage": 0.5, "spark_every": 0, "rico": 1, "rico_keep": 0.6},
 		"main": {"damage": 0.6, "range": 400.0, "coin_every": 16, "jitter": 0.05},
-		"heavy": {"gear": 1, "speed": 380.0, "damage": 1.95, "splash": 56.0, "shrap": 6, "scatter": 4, "scatter_dmg": 0.12},   # (signature mode, 2026-11-30: the hopper throws a handful of loose nuts and bolts with every gear; the gear was 2.2 alone)
+		"heavy": {"gear": 1, "speed": 380.0, "damage": 1.8, "splash": 56.0, "shrap": 6, "scatter": 4, "scatter_dmg": 0.12},   # (signature mode, 2026-11-30: the hopper throws a handful of loose nuts and bolts with every gear; the gear was 2.2 alone)
 	},
 	"tundra": {   # chunks of ice, heavy and slow
 		"sidearm": {"interval": 0.32, "damage": 1.16, "speed": 420.0, "hit_radius": 24.0, "frost": true, "frost_slow": 0.2, "charge_freeze": 0.7},
 		"twin": {"damage": 0.44, "speed": 440.0, "splash": 30.0, "splash_share": 0.4},
 		"main": {"projectiles": 3, "spread": 0.5, "damage": 0.32, "range": 270.0, "speed": 520.0, "frost_slow": 0.4, "hit_radius": 28.0, "cone_pierce": true},   # (a blizzard blows THROUGH the bugs: at 0.24 a lane, 210 px and stopping on the first bug it lost stages 20 and 30 every time)
-		"heavy": {"speed": 300.0, "damage": 2.2, "splash": 68.0, "splash_slow": 0.3, "hit_radius": 34.0, "sz": 1.35, "ring": 8},   # (signature mode, 2026-11-30: a slow, huge shell, a wide blast that chills; it was 380 px/s, 2.4, blast 50)
+		"heavy": {"speed": 300.0, "damage": 2.0, "splash": 62.0, "splash_slow": 0.3, "hit_radius": 34.0, "sz": 1.35, "ring": 8},   # (signature mode, 2026-11-30: a slow, huge shell, a wide blast that chills; it was 380 px/s, 2.4, blast 50)
 	},
 	"inkwell": {   # ink
 		"sidearm": {"damage": 0.8, "speed": 480.0, "hit_radius": 24.0, "splash": 30.0, "splash_share": 0.3, "splash_slow": 0.2},
 		"twin": {"damage": 0.56, "puddle_r": 40.0},
-		"main": {"damage": 0.5, "range": 400.0, "coat_slow": 0.25, "puddle_every": 14, "puddle_r": 36.0, "puddle_t": 1.6},   # (signature mode, 2026-11-30: every 14th bolt leaves a short-lived puddle of ink that slows)
+		"main": {"damage": 0.5, "range": 460.0, "pierce1": 1, "coat_slow": 0.25, "puddle_every": 10, "puddle_r": 36.0, "puddle_t": 2.2},   # (signature mode, 2026-11-30: every 14th bolt leaves a short-lived puddle of ink that slows)
 		"heavy": {"damage": 2.3, "splash": 58.0, "splash_share": 0.45, "pool": 3.5},
 	},
 	"mirage": {   # foxfire: wisps that curve toward a bug
@@ -10770,7 +10819,7 @@ const HERO_WPN := {
 	},
 	"blaze": {   # sun-claws: wide, short
 		"sidearm": {"damage": 1.0, "speed": 560.0, "range": 380.0, "hit_radius": 34.0, "claw": 1},
-		"twin": {"projectiles": 4, "damage": 0.44, "speed": 560.0, "range": 340.0, "hit_radius": 26.0, "fan": 0.13},   # (signature mode, 2026-11-30: each forearm throws a short, wide fan of two; it was two crossing claws at 0.62, 360 px)
+		"twin": {"projectiles": 4, "damage": 0.48, "speed": 560.0, "range": 380.0, "hit_radius": 26.0, "fan": 0.13},   # (signature mode, 2026-11-30: each forearm throws a short, wide fan of two; it was two crossing claws at 0.62, 360 px)
 		"main": {"projectiles": 3, "spread": 0.5, "damage": 0.3, "range": 280.0, "speed": 500.0, "hit_radius": 28.0, "cone_pierce": true},
 		"heavy": {"sun": true, "speed": 170.0, "damage": 0.55, "splash": 0.0, "sun_r": 62.0, "range": 580.0},
 	},
@@ -11008,6 +11057,7 @@ func _hk_shot(nb: Dictionary, w: Dictionary, i: int, count: int, dir: Vector2, c
 		sb.shape = "ball"
 		sb["lane"] = 40
 		sb["ttl"] = 1.4
+		sb["seek"] = 3.0   # (2026-11-30: a stray bolt flew off at a random angle and mostly missed: the card measured as nothing. Now it leans toward a bug)
 		if _screw_rico:
 			sb["rico"] = 1
 			sb["rico_keep"] = 0.7
@@ -11310,7 +11360,7 @@ func _hk_card(id: String, lv: int) -> void:
 			_screw_rico = lv >= 3
 			_screw_dmg = 1.0 if lv >= 5 else 0.5
 		"tundra_paw":
-			_paw_every = [6, 5, 5, 4, 4][i]
+			_paw_every = [5, 4, 4, 3, 3][i]
 			_paw_slow = lv >= 3
 			_paw_freeze = lv >= 5
 		"inkwell_stain":
