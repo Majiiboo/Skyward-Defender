@@ -43,7 +43,12 @@ var _seen := {}           # things seen at least once in this run (bullets of a 
 var _max := {}            # the most at one moment
 var _errors := 0
 var _runs := 1            # HC_RUNS: every test this many times; the "HCS" lines at the end are the averages
-var _cls := ""            # HC_WEAPON: sidearm / twin / main / heavy (default: the one he comes with)
+var _cls := ""            # HC_WEAPON: sidearm / twin / main / heavy for everyone (default: each hero s ONE weapon, below)
+# ONE WEAPON A HERO (Rudy 2026-11-30): rook pistol, sparks twins, frost stream, hollow launcher, nyx rifle, ember flame
+# stream, orbit sniper, gizmo launcher, tundra cannon, inkwell sprayer, mirage pistol, blaze twin blasters. When the
+# Arsenal itself knows this (classes(hid) with one entry), Arsenal.first answers the same and this map can go.
+const ONE_WEAPON := {"rook": "sidearm", "sparks": "twin", "frost": "main", "hollow": "heavy", "nyx": "main", "ember": "main",
+	"orbit": "main", "gizmo": "heavy", "tundra": "heavy", "inkwell": "main", "mirage": "sidearm", "blaze": "twin"}
 var _sum := {}            # "hero test" -> [[dps, taken a minute, base lost a minute, kills], ...]
 var _keys: Array = []
 
@@ -114,7 +119,7 @@ func _save_for(c: Dictionary) -> Dictionary:
 	if String(c.test) == "ab3":
 		hero.ability[hid] = 3
 	d["hero"] = hero
-	var cls := _cls if Arsenal.ORDER.has(_cls) else String(Arsenal.first(duty))
+	var cls := _cls if Arsenal.ORDER.has(_cls) else String(ONE_WEAPON.get(duty, Arsenal.first(duty)))
 	d["arsenal"] = {duty: {"equipped": cls, "owned": Arsenal.ORDER.duplicate(), "levels": {cls: _wlv}}}
 	d["chips"] = {"owned": [], "fit": {Arsenal.key(duty, cls): ["", "", ""]}}   # no chips: the weapon s plain shot
 	if String(c.test) == "spec":

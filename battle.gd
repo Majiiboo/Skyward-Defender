@@ -1939,7 +1939,7 @@ func _update_bullets(delta: float) -> void:
 						e.freeze_t = 0.9
 				if _burn_level > 0 and e.type != "spore":
 					e.burn_t = 1.5 + 0.75 * _burn_level
-					e.burn_dps = 0.05 * float(e.hp_max)
+					e.burn_dps = (0.05 if _is_boss(e) else 0.05 + 0.0125 * (_burn_level - 1)) * float(e.hp_max)   # (2026-11-30: levels 2-5 only made it LONGER, which measured as nothing: a bug in the line of fire is lit again anyway. Now each level also burns hotter, 5% to 10% a second; a boss stays at 5%)
 				if float(e.get("mark_t", 0.0)) > 0.0 and not b.get("lucky", false):   # a Dread Beacon's mark: every bolt crits (dev196)
 					dmg *= _crit_dmg
 					b.lucky = true
@@ -6104,6 +6104,13 @@ var _runners_caught := 0
 func _ability_open() -> bool:
 	return (stage_unlocked > ABILITY_FROM or DevTools.on) and bounty != "no_ability"
 
+# THE MEASURE FOR A HERO S OWN MOVES (2026-11-30): his ability, his signature ring, a wingmate s assist. One pistol shot of his
+# damage, whatever weapon he carries: each hero has ONE weapon now, and measured in its own shots a launcher hero s ability
+# hit five times as hard as a twin-pistol hero s (REVIEW-heroes-twelve.md).
+const HERO_UNIT := 0.8
+func _hero_unit() -> float:
+	return HERO_UNIT * damage_mult
+
 func _bolt_dmg() -> float:
 	return float(WEAPONS[weapon_id].damage) * damage_mult
 
@@ -6187,7 +6194,7 @@ func _ability_effect(hid: String, assist: bool) -> void:
 		hitstop = maxf(hitstop, 0.1)
 		shake = maxf(shake, 0.4)
 	Sfx.play("ab_" + hid, 1.0 if not assist else 1.15)
-	var base := _bolt_dmg()
+	var base := _hero_unit()   # (not the weapon s own shot: with one weapon a hero a launcher s shell is five times a twin pistol s ball, and so were the abilities)
 	var ups: int = _wing_ups if assist else _ult_ups   # ability upgrades bought (Heroes.ABILITY_UPS), in order
 	match hid:
 		"sparks":
@@ -6905,9 +6912,9 @@ func _hevo_tick4(delta: float) -> void:
 					e.burn_t = maxf(float(e.get("burn_t", 0.0)), 1.5)
 					e.burn_dps = maxf(float(e.get("burn_dps", 0.0)), sd)
 			"ion":
-				_hevo_hurt(e, _hevo_shot() * 0.35, _sig_id)
+				_hevo_hurt(e, _hero_unit() * 0.35, _sig_id)
 			"void":
-				_hevo_hurt(e, _hevo_shot() * 0.15, _sig_id)
+				_hevo_hurt(e, _hero_unit() * 0.15, _sig_id)
 				_sig_fed += minf(pilot_hp_max * 0.004, pilot_hp_max - pilot_hp)
 				pilot_hp = minf(pilot_hp + pilot_hp_max * 0.004, pilot_hp_max)
 			"nightmare":
@@ -6917,7 +6924,7 @@ func _hevo_tick4(delta: float) -> void:
 	if _hk != "":
 		_hk_sig_end(near)
 	if _sig_aura == "scavenger" and near != null:
-		_hevo_hurt(near, _hevo_shot() * 1.2, _sig_id)
+		_hevo_hurt(near, _hero_unit() * 1.2, _sig_id)
 		zaps.append({"a": soldier_pos, "b": Vector2(near.pos), "life": 0.16, "seed": rng.randf() * 100.0})
 
 func _hevo_draw4() -> void:
@@ -10393,8 +10400,8 @@ func _hk_pre(b: Dictionary, e: Dictionary, dmg: float) -> float:
 		dmg *= 1.0 + _far_sight
 	var d: float = soldier_pos.distance_to(e.pos)
 	if _far_card > 0:   # Long Shot (Orbit s card)
-		dmg *= 1.0 + 0.08 * float(_far_card) * clampf((d - 140.0) / 260.0, 0.0, 1.0)
-		if _far_crit and d > 420.0 and not b.get("lucky", false):
+		dmg *= 1.0 + 0.08 * float(_far_card) * clampf((d - 120.0) / 200.0, 0.0, 1.0)
+		if _far_crit and d > 360.0 and not b.get("lucky", false):
 			b.lucky = true
 			dmg *= _crit_dmg
 	if _fury > 0.0 and d < 210.0:   # Fury (Blaze s card)
@@ -10557,7 +10564,7 @@ func _hk_card(id: String, lv: int) -> void:
 			_paw_slow = lv >= 3
 			_paw_freeze = lv >= 5
 		"inkwell_stain":
-			_stain = [0.05, 0.1, 0.1, 0.15, 0.15][i]
+			_stain = [0.08, 0.16, 0.16, 0.24, 0.24][i]
 			_stain_slow = lv >= 3
 			_stain_blind = lv >= 5
 		"mirage_wisp":
@@ -10576,9 +10583,9 @@ func _hk_sig(e: Dictionary) -> void:
 		"orbit":    # Eclipse: pushed back up the sky
 			if not _is_boss(e):
 				e.pos = Vector2(e.pos) + Vector2(0.0, -18.0)
-			_hevo_hurt(e, _hevo_shot() * 0.1, _sig_id)
+			_hevo_hurt(e, _hero_unit() * 0.1, _sig_id)
 		"gizmo":    # Scrap Halo: whirling scrap, and a coin now and then
-			_hevo_hurt(e, _hevo_shot() * 0.25, _sig_id)
+			_hevo_hurt(e, _hero_unit() * 0.25, _sig_id)
 			if rng.randf() < 0.12:
 				_hk_coin(e.pos)
 		"tundra":   # Permafrost: cold, and every two seconds frozen solid
@@ -10594,7 +10601,7 @@ func _hk_sig_end(near) -> void:
 	if _hk == "blaze":   # Corona: every bug in the ring makes him hit harder
 		_sig_bonus = minf(0.05 * float(_sig_cnt), 0.25)
 	elif _hk == "mirage" and near != null:   # Fox Lights: a seeker for the nearest bug in the ring
-		bullets.append({"pos": Vector2(soldier_pos), "vel": (Vector2(near.pos) - soldier_pos).normalized().rotated(rng.randf_range(-0.5, 0.5)) * 420.0, "dmg": _hevo_shot() * 0.9, "r": 16.0, "tid": int(near.id), "col": "cyan",
+		bullets.append({"pos": Vector2(soldier_pos), "vel": (Vector2(near.pos) - soldier_pos).normalized().rotated(rng.randf_range(-0.5, 0.5)) * 420.0, "dmg": _hero_unit() * 0.9, "r": 16.0, "tid": int(near.id), "col": "cyan",
 			"big": false, "pierce": false, "hits": [], "spark": 0, "pierce_left": 0, "frost": false, "rail": false, "lucky": false, "shape": "pellet", "sn": _sig_n, "born": time_alive, "lane": 49,
 			"seek": 6.0, "ttl": 1.2, "evo": _sig_id})
 	_sig_cnt = 0
@@ -10701,7 +10708,7 @@ func _hk_tick(delta: float) -> void:
 					var pool: Array = enemies.filter(func(e): return _can_hurt(e) and float(e.hp) > 0.0 and String(e.type) != "crate")
 					for n in mini(3, pool.size()):
 						var e: Dictionary = pool[rng.randi() % pool.size()]
-						_ult_hit(e, float(a.dmg) * 1.1)
+						_ult_hit(e, float(a.dmg) * 0.9)
 						a.drops.append({"pos": Vector2(e.pos), "t": 0.25, "seed": rng.randi() % 100})
 						if a.coins and rng.randf() < 0.35:
 							_hk_coin(e.pos)
@@ -10896,7 +10903,7 @@ func _hk_sp_update(o: Dictionary, delta: float, _born: Array) -> void:
 				for e in enemies:
 					if Vector2(e.pos).distance_to(o.pos) < 132.0 + float(e.r) * 0.5:
 						_sp_hit(e, 0.9)
-						_hk_ghost(e, _hevo_shot() * 0.8, 1.0, false)
+						_hk_ghost(e, _hero_unit() * 0.8, 1.0, false)
 
 func _hk_sp_draw(o: Dictionary, k: float, core: Color, glow: Color) -> void:
 	var p: Vector2 = o.pos
