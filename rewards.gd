@@ -142,6 +142,13 @@ static func hero_face(id: String) -> Texture2D:
 	var p := "res://heroes/%s/portrait.png" % Heroes.art_id(id)
 	if ResourceLoader.exists(p):
 		return load(p)
+	# Rook has no base portrait render: head and shoulders from his turn frame (as the Heroes page does)
+	if Heroes.art_id(id) == Heroes.DEFAULT and ResourceLoader.exists("res://pilot_turn/commander_3.png"):
+		var tf: Texture2D = load("res://pilot_turn/commander_3.png")
+		var at := AtlasTexture.new()
+		at.atlas = tf
+		at.region = Rect2(tf.get_width() * 0.08, 0.0, tf.get_width() * 0.84, tf.get_height() * 0.6)
+		return at
 	return UIKit.ic("mat_shard", "ic_shard")
 
 static func icon_of(item: Dictionary) -> Texture2D:
@@ -263,10 +270,16 @@ static func tile(item: Dictionary, sz: Vector2, save: Dictionary = {}) -> Contro
 	var amount := UIKit.title(String(info.amount), 15 if small else 17, UIKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
 	amount.name = "Amount"
 	v.add_child(amount)
-	var nm := UIKit.label(name_of(item), 12, rc.lightened(0.3), HORIZONTAL_ALIGNMENT_CENTER)
+	var short := name_of(item)
+	if String(item.get("k", "")).begins_with("key_"):
+		short = "Keycard"   # the tile's colour says which; the full name does not fit a tile
+	var nm := UIKit.label(short, 12, rc.lightened(0.3), HORIZONTAL_ALIGNMENT_CENTER)
 	nm.clip_text = true
 	nm.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	v.add_child(nm)
+	if not ["coins", "crystals"].has(String(item.get("k", ""))):   # a coin is a coin: no label where the picture is unmistakable (DESIGN-BAR)
+		v.add_child(nm)
+	else:
+		nm.free()
 	if float(info.bar) >= 0.0:
 		var bar := Bar.new()
 		bar.k = float(info.bar)
@@ -276,7 +289,7 @@ static func tile(item: Dictionary, sz: Vector2, save: Dictionary = {}) -> Contro
 		bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		v.add_child(bar)
 	elif int(info.have) >= 0:
-		var hv := UIKit.label(("Have %s" if small else "You have %s") % UIKit.num(int(info.have)), 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
+		var hv := UIKit.label("Now %s" % UIKit.num(int(info.have)), 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
 		hv.clip_text = true
 		v.add_child(hv)
 	elif String(item.get("k", "")) == "gear":
