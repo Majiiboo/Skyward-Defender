@@ -402,7 +402,7 @@ const SCENARIOS := [
 	{"id": "rush_hour", "name": "Rush Hour", "text": "Waves arrive two at a time, and in a hurry.",
 		"mods": ["overcharge", "big_waves", "swift_bugs"], "col": Color(1.0, 0.62, 0.3), "icon": "tw_swift_bugs"},
 	{"id": "last_stand", "name": "Last Stand", "text": "The hull is already broken open. Nothing gets through.",
-		"mods": ["rapid", "reinforced", "breach"], "col": Color(1.0, 0.42, 0.42), "icon": "ic_base"},
+		"mods": ["rapid", "breach", "weak_shield"], "col": Color(1.0, 0.42, 0.42), "icon": "ic_base"},
 	{"id": "heavy_hitters", "name": "Heavy Hitters", "text": "Few bugs today, each one a tank.",
 		"mods": ["sharpshooter", "heavy"], "col": Color(0.75, 0.8, 0.9), "icon": "tw_thick_shells"},
 	{"id": "swarm_day", "name": "Swarm Day", "text": "Nearly twice the bugs, half as tough. Cards come fast.",

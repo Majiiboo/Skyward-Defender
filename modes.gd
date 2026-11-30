@@ -60,7 +60,7 @@ func _build() -> void:
 	var root := MarginContainer.new()
 	root.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	for m in ["margin_left", "margin_right"]:
-		root.add_theme_constant_override(m, 12)
+		root.add_theme_constant_override(m, 16)
 	root.add_theme_constant_override("margin_top", 10 + int(SafeAreaMargin.top_inset(get_viewport())))   # the page's picture runs up behind the camera cutout; its buttons start below it
 	root.add_theme_constant_override("margin_bottom", 16)
 	scroll.add_child(root)
@@ -108,7 +108,7 @@ func _build_clean(col: VBoxContainer) -> void:
 	# top; then whatever has a reward waiting, then what is new today or this week, then the rest in their
 	# usual order, and last what is done for now. One teaser for the next mode to open closes the list.
 	var open_ids: Array = []
-	var tease := ""
+	var tease: Array = []
 	for id in CLEAN_ORDER:
 		var reached := true
 		match id:
@@ -123,13 +123,13 @@ func _build_clean(col: VBoxContainer) -> void:
 			reached = true
 		if reached:
 			open_ids.append([int(_card_state(id)[2]), open_ids.size(), id])
-		elif tease == "":
-			tease = id
+		else:   # every mode still to open is shown: a dark shape, a padlock, its one condition
+			tease.append(id)
 	open_ids.sort_custom(func(a, b): return int(a[0]) < int(b[0]) if int(a[0]) != int(b[0]) else int(a[1]) < int(b[1]))
 	for e in open_ids:
 		col.add_child(_clean_card(String(e[2]), false))
-	if tease != "":
-		col.add_child(_clean_card(tease, true))
+	for tid in tease:
+		col.add_child(_clean_card(String(tid), true))
 
 # a mode's own colour (its card's edge and light, its picture tile, its sheet's title)
 func _mode_tint(id: String) -> Color:
@@ -292,13 +292,62 @@ func _clean_card(id: String, locked: bool) -> Button:
 			pic = load("res://enemies/spitter.png")
 			pic_bg = Color(0.16, 0.08, 0.08)
 			action = func(): _horde_sheet()
-	if locked:
-		line1 = "Locked"
-		line2 = {"elite": "Opens at pilot Lv.10", "horde": "Opens at pilot Lv.5", "bossrush": "Opens after stage %d" % BossRush.RUSH_FROM, "daily": "Opens after stage %d" % Promotion.DAILY_FROM, "event": "Opens after stage %d" % Events.EVENT_FROM, "run": "Opens after stage %d" % Runs.RUN_FROM}.get(id, "Opens as you play")
-		line2_col = UIKit.SOFT
+	# THE DESIGN BAR (2026-11-30): a card says ONE thing in words (where you stand) and SHOWS the way to the
+	# next thing as a thin bar; whatever the state tag already says is not said again.
+	var bar := -1.0
+	var stt := _card_state(id)
+	match id:
+		"standard":
+			line1 = "Stage %d  ·  %s" % [selected_stage, StageData.stage_name(selected_stage)]
+			line2 = ""
+		"elite":
+			line2 = ""
+		"promotion":
+			line2 = ""
+			bar = float(Promotion.rank(_save)) / float(Promotion.RANKS.size())
+		"trials":
+			var tsteps := 0
+			for el in Heroes.ELEMENTS:
+				tsteps += Promotion.etrial_steps(_save, String(el))
+			line2 = ""
+			bar = float(tsteps) / float(Heroes.ELEMENTS.size() * Promotion.ETRIAL_STEPS)
+		"daily":
+			var dk := Promotion.daily_streak(_save)
+			line1 = String(Promotion.daily_scenario().name) + (("  ·  day %d" % dk) if dk > 0 else "")
+			line2 = ""
+			bar = float(Promotion.daily_steps_taken(_save)) / 3.0
+		"event":
+			var es2 := Events.state(_save)
+			var nx2 := Events.next_step(_save)
+			line1 = "%s left" % Events.left_text()
+			line2 = ""
+			bar = 1.0
+			if not nx2.is_empty():
+				var from2 := 0 if int(es2.claimed) == 0 else int(Events.TRACK[int(es2.claimed) - 1].points)
+				bar = clampf(float(int(es2.points) - from2) / maxf(float(int(nx2.points) - from2), 1.0), 0.0, 1.0)
+		"run":
+			if Runs.active(_save).is_empty() and Runs.can_start(_save):
+				line2 = ""
+		"bossrush":
+			var rn := int(BossRush.best(_save).n)
+			line1 = ("Best %d  ·  prize at %d" % [rn, BossRush.next_mile(_save)]) if rn > 0 else "Bosses only"
+			line2 = ""
+			bar = float(rn) / float(BossRush.next_mile(_save)) if rn > 0 else -1.0
+		"horde":
+			var hw := int(_save.get("best_horde", 0))
+			line1 = ("Best wave %d  ·  prize at %d" % [hw, Horde.next_mile(_save)]) if hw > 0 else "Endless waves"
+			line2 = ""
+			bar = clampf(float(hw - 1) / float(Horde.next_mile(_save)), 0.0, 1.0) if hw > 0 else -1.0
+	if locked:   # a dark shape, a padlock, the one condition
+		line1 = {"elite": "Pilot Lv.10", "horde": "Pilot Lv.5", "promotion": "Pilot Lv.5", "trials": "Pilot Lv.5", "bossrush": "Stage %d" % BossRush.RUSH_FROM, "daily": "Stage %d" % Promotion.DAILY_FROM, "event": "Stage %d" % Events.EVENT_FROM, "run": "Stage %d" % Runs.RUN_FROM}.get(id, "Keep playing")
+		line2 = ""
+		bar = -1.0
+		if id == "event":
+			title_txt = "Weekly Event"
+	var tint := _mode_tint(id)
 	var b := Button.new()
 	b.name = "Mode_" + id
-	b.custom_minimum_size = Vector2(0, 106)
+	b.custom_minimum_size = Vector2(0, 72 if locked else 96)
 	var nb := UIKit.glass(24.0)
 	for st in ["normal", "hover", "disabled"]:
 		b.add_theme_stylebox_override(st, nb)
@@ -314,30 +363,34 @@ func _clean_card(id: String, locked: bool) -> Button:
 	h.offset_bottom = -12.0
 	h.add_theme_constant_override("separation", 14)
 	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	# every card in its mode's own colour: a thin edge, a soft light behind the picture, the picture tile
-	var tint := _mode_tint(id)
-	nb.border_color = Color(tint, 0.22)
-	nb.set_border_width_all(1)
-	var wash := Control.new()
-	wash.set_anchors_preset(Control.PRESET_FULL_RECT)
-	wash.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	wash.draw.connect(func():
-		for i in 6:   # (it stays inside the card: 70 px round a centre 53 px in never reaches a corner)
-			wash.draw_circle(Vector2(53, wash.size.y * 0.5), 70.0 - i * 9.0, Color(tint, 0.022)))
-	wash.clip_contents = true
-	b.add_child(wash)
 	b.add_child(h)
-	h.add_child(_badge(pic, tint, 82.0))
+	var tile := _badge(pic, tint, 48.0 if locked else 72.0, not locked and int(stt[2]) <= 2 and String(stt[0]) != "")   # it breathes only when something is waiting or new
+	if locked:
+		tile.get_child(0).modulate = Color(0.12, 0.15, 0.22)   # a dark shape
+	h.add_child(tile)
 	var tv := VBoxContainer.new()
 	tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tv.alignment = BoxContainer.ALIGNMENT_CENTER
-	tv.add_theme_constant_override("separation", 2)
+	tv.add_theme_constant_override("separation", 3)
 	tv.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	tv.add_child(UIKit.title(title_txt, 20, UIKit.TEXT))
-	tv.add_child(UIKit.label(line1, 14, Color(0.87, 0.9, 0.97)))
-	var l2 := UIKit.label(line2, 12, line2_col)
-	UIKit.fit(l2)   # a long reward line steps its font down before it is cut
-	tv.add_child(l2)
+	tv.add_child(UIKit.title(title_txt, 16 if locked else 20, UIKit.SOFT if locked else UIKit.TEXT))
+	var l1 := UIKit.label(line1, 13, UIKit.SOFT)
+	UIKit.fit(l1)
+	tv.add_child(l1)
+	if line2 != "":
+		var l2 := UIKit.label(line2, 13, line2_col)
+		UIKit.fit(l2)   # a long line steps its font down before it is cut
+		tv.add_child(l2)
+	if bar >= 0.0:   # the way to the next rank / prize / reward / step
+		var pb2 := Control.new()
+		pb2.custom_minimum_size = Vector2(0, 5)
+		pb2.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		pb2.draw.connect(func():
+			var w := minf(pb2.size.x, 150.0)
+			pb2.draw_style_box(UIKit.pill(Color(1, 1, 1, 0.1), 3, Vector2.ZERO), Rect2(0, 0, w, 5))
+			if bar > 0.0:
+				pb2.draw_style_box(UIKit.pill(UIKit.GOLD if bar >= 1.0 else UIKit.CYAN, 3, Vector2.ZERO), Rect2(0, 0, maxf(w * minf(bar, 1.0), 6.0), 5)))
+		tv.add_child(pb2)
 	h.add_child(tv)
 	var gold: bool = id == "standard" and not locked
 	var disc := Control.new()
@@ -346,13 +399,16 @@ func _clean_card(id: String, locked: bool) -> Button:
 	disc.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	disc.draw.connect(func():
 		var c := disc.size * 0.5
+		if locked:   # a padlock
+			disc.draw_arc(c + Vector2(0, -4), 6.0, PI, TAU, 16, UIKit.SOFT, 2.2, true)
+			disc.draw_style_box(UIKit.pill(UIKit.SOFT, 3, Vector2.ZERO), Rect2(c.x - 9.0, c.y - 4.0, 18.0, 14.0))
+			return
 		disc.draw_circle(c, 26.0, UIKit.GOLD if gold else UIKit.CARD_HI)
 		if gold:   # play
 			disc.draw_colored_polygon(PackedVector2Array([c + Vector2(-6, -10), c + Vector2(-6, 10), c + Vector2(11, 0)]), UIKit.GOLD_INK)
 		else:      # an arrow
 			disc.draw_polyline(PackedVector2Array([c + Vector2(-3, -8), c + Vector2(5, 0), c + Vector2(-3, 8)]), UIKit.TEXT, 3.0, true))
 	h.add_child(disc)
-	var stt := _card_state(id)   # the small state in the top right corner: reward waiting / new today / done today ...
 	if not locked and String(stt[0]) != "":
 		var tag := PanelContainer.new()
 		tag.name = "State"
@@ -366,13 +422,9 @@ func _clean_card(id: String, locked: bool) -> Button:
 		tag.offset_right = -10.0
 		tag.offset_left = -10.0
 		b.add_child(tag)
-		if int(stt[2]) <= 2 and not Perf.lite():   # something waiting or new: the tag breathes
-			var ptw := tag.create_tween().set_loops()
-			ptw.tween_property(tag, "modulate:a", 0.55, 0.8).set_trans(Tween.TRANS_SINE)
-			ptw.tween_property(tag, "modulate:a", 1.0, 0.8).set_trans(Tween.TRANS_SINE)
 	if locked:
 		b.disabled = true
-		b.modulate = Color(1, 1, 1, 0.55)
+		b.modulate = Color(1, 1, 1, 0.8)
 	elif action.is_valid():
 		b.pressed.connect(action)
 	UIKit.press_fx(b)
@@ -417,7 +469,7 @@ func _play_bossrush() -> void:
 func _horde_sheet() -> void:
 	_save = Progress.read()
 	var orange := Color(1.0, 0.6, 0.3)
-	var sh := _sheet("Horde", "Start from nothing and see how far you get. Every wave is tougher than the last, with a boss every tenth.", _mode_pic("horde"), _mode_tint("horde"))
+	var sh := _sheet("Horde", "Every wave tougher. A boss every tenth.", _mode_pic("horde"), _mode_tint("horde"))
 	var layer: Control = sh[0]
 	layer.name = "HordeSheet"
 	var v: VBoxContainer = sh[1]
@@ -429,7 +481,7 @@ func _horde_sheet() -> void:
 	if best > 0:
 		bv.add_child(UIKit.label("your best", 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
 	v.add_child(bv)
-	v.add_child(_prize_track(Horde.paid(_save), Horde.MILE, Horde.mile_reward, orange, "PRIZES  ·  the first time you clear the wave"))
+	v.add_child(_prize_track(Horde.paid(_save), Horde.MILE, Horde.mile_reward, orange, "FIRST-TIME PRIZES"))
 	# three numbers
 	var st := Horde.stats(_save)
 	v.add_child(_number_row([["High score", _thousands(int(_save.get("best_horde_score", 0))) if int(_save.get("best_horde_score", 0)) > 0 else "-"], ["Most kills", _thousands(int(st.kills)) if int(st.kills) > 0 else "-"], ["Runs", str(int(st.runs))]]))
@@ -443,7 +495,7 @@ func _horde_sheet() -> void:
 func _rush_sheet() -> void:
 	_save = Progress.read()
 	var red := Color(1.0, 0.45, 0.5)
-	var sh := _sheet("Boss Rush", "Bosses only, one after another, each tougher than the last. Twelve stand in the line, then they come back in pairs.", _mode_pic("bossrush"), _mode_tint("bossrush"))
+	var sh := _sheet("Boss Rush", "Bosses only. After twelve, they come in pairs.", _mode_pic("bossrush"), _mode_tint("bossrush"))
 	var layer: Control = sh[0]
 	layer.name = "RushSheet"
 	var v: VBoxContainer = sh[1]
@@ -455,7 +507,7 @@ func _rush_sheet() -> void:
 	if best > 0:
 		bv.add_child(UIKit.label("your best", 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
 	v.add_child(bv)
-	v.add_child(_prize_track(int(rb.paid), BossRush.MILE, BossRush.mile_reward, red, "PRIZES  ·  the first time you clear the round"))
+	v.add_child(_prize_track(int(rb.paid), BossRush.MILE, BossRush.mile_reward, red, "FIRST-TIME PRIZES"))
 	v.add_child(_number_row([["Best time", BossRush.time_text(float(rb.t)) if best > 0 else "-"], ["Bugs of stage", str(BossRush.stage(_save))], ["Coins a round", str(BossRush.COINS)]]))
 	var go := UIKit.gold_button("START", 18)
 	go.custom_minimum_size = Vector2(0, 54)
@@ -486,11 +538,11 @@ func _number_row(items: Array) -> HBoxContainer:
 # THE PRIZE TRACK of an endless mode: six milestones every `mile`, the next one to win second from the
 # left, each with its key and crystals (reward_of.call(m)); taken ones ticked in `tint`.
 func _prize_track(paid: int, mile: int, reward_of: Callable, tint: Color, head: String) -> Control:
-	var orange := tint
+	var orange := UIKit.CYAN if tint.a > 0.0 else tint   # reached = cyan (info), the next one gold (act); the mode tint is not used for meaning
 	var first := maxi(paid - mile, mile)
 	var n := 6
 	var card := PanelContainer.new()
-	var cs := UIKit.box(UIKit.CARD_HI, Color(orange, 0.4), 18, 1)
+	var cs := UIKit.box(UIKit.CARD_HI, Color(1, 1, 1, 0.06), 18, 1)
 	cs.set_content_margin_all(12)
 	card.add_theme_stylebox_override("panel", cs)
 	var cv := VBoxContainer.new()
@@ -567,14 +619,14 @@ func _daily_sheet() -> void:
 	var layer: Control = sh[0]
 	layer.name = "DailySheet"
 	var v: VBoxContainer = sh[1]
-	var over := UIKit.label("TODAY'S MISSION  ·  the same for every pilot  ·  new in %s" % Promotion.daily_left_text(), 11, UIKit.SOFT)
+	var over := UIKit.label("TODAY'S MISSION  ·  new in %s" % Promotion.daily_left_text(), 11, UIKit.SOFT)
 	v.add_child(over)
 	v.move_child(over, 0)
 	for m in sc.mods:   # what is different today, one per line
 		v.add_child(Promotion.mods_row([m], 12, 20.0, true))
 	# the three steps
 	var card := PanelContainer.new()
-	var cs := UIKit.box(UIKit.CARD_HI, Color(col, 0.45), 18, 1)
+	var cs := UIKit.box(UIKit.CARD_HI, Color(1, 1, 1, 0.06), 18, 1)
 	cs.set_content_margin_all(12)
 	card.add_theme_stylebox_override("panel", cs)
 	var cv := VBoxContainer.new()
@@ -595,7 +647,7 @@ func _daily_sheet() -> void:
 				pip.draw_circle(c, 10.0, UIKit.GOLD)
 				pip.draw_polyline(PackedVector2Array([c + Vector2(-4.5, 0), c + Vector2(-1, 4), c + Vector2(5, -4)]), UIKit.GOLD_INK, 2.4)
 			else:
-				pip.draw_arc(c, 9.5, 0.0, TAU, 28, Color(col, 0.9), 1.6, true)
+				pip.draw_arc(c, 9.5, 0.0, TAU, 28, Color(1, 1, 1, 0.4), 1.6, true)
 				pip.draw_string(UIKit.title_font(), Vector2(c.x - 10.0, c.y + 4.5), str(num), HORIZONTAL_ALIGNMENT_CENTER, 20.0, 12, Color(1, 1, 1, 0.9)))
 		row.add_child(pip)
 		var nl := UIKit.label(String(Promotion.DAILY_STEPS[i]), 14, UIKit.SOFT if done else UIKit.TEXT)
@@ -623,14 +675,14 @@ func _daily_sheet() -> void:
 			else:
 				pips.draw_arc(c, 6.0, 0.0, TAU, 24, Color(1, 1, 1, 0.25), 1.5, true))
 	sv.add_child(pips)
-	var stxt := "Win today to start a streak: every day in a row adds a crystal, up to %d." % Promotion.STREAK_MAX
+	var stxt := "Streak: +1 crystal a day in a row"
 	if streak > 0:
-		stxt = ("Day %d of your streak. " % streak) + ("See you tomorrow." if won_today else "A missed day costs one day, never the whole streak.")
+		stxt = "Streak day %d  ·  +%d crystals" % [streak, streak]
 	var sl := UIKit.label(stxt, 11, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
 	sl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	sv.add_child(sl)
 	v.add_child(sv)
-	var go: Button = UIKit.ghost_button("PLAY AGAIN  ·  nothing left to win today", 14) if taken >= 3 else UIKit.gold_button("FIGHT  ·  Stage %d" % Promotion.daily_stage(_save), 18)
+	var go: Button = UIKit.ghost_button("PLAY AGAIN", 14) if taken >= 3 else UIKit.gold_button("FIGHT  ·  Stage %d" % Promotion.daily_stage(_save), 18)
 	go.custom_minimum_size = Vector2(0, 54)
 	go.pressed.connect(func(): _play_daily())
 	v.add_child(go)
@@ -804,11 +856,11 @@ func _promotion_row(row: HBoxContainer) -> Control:
 # dims, the sheet slides up, a title with Close. Returns [layer, the VBox to fill].
 # THE PICTURE TILE of a mode (2026-11-30, "picture-led and lively"): its picture on a rounded tile washed in
 # the mode's own colour, breathing slowly. The same tile sits on the mode's card and opens its sheet.
-func _badge(pic: Texture2D, tint: Color, px: float) -> Control:
+func _badge(pic: Texture2D, tint: Color, px: float, lively: bool = false) -> Control:
 	var frame := PanelContainer.new()
 	frame.custom_minimum_size = Vector2(px, px)
 	frame.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	frame.add_theme_stylebox_override("panel", UIKit.box(Color(tint.r * 0.2, tint.g * 0.2, tint.b * 0.25), Color(tint, 0.35), int(px * 0.22), 1))
+	frame.add_theme_stylebox_override("panel", UIKit.box(Color(tint.r * 0.16 + 0.03, tint.g * 0.16 + 0.04, tint.b * 0.2 + 0.06), Color(0, 0, 0, 0), int(px * 0.22), 0))
 	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var tr := TextureRect.new()
 	tr.texture = pic
@@ -817,7 +869,7 @@ func _badge(pic: Texture2D, tint: Color, px: float) -> Control:
 	tr.custom_minimum_size = Vector2(px * 0.76, px * 0.76)
 	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	frame.add_child(tr)
-	if not Perf.lite():
+	if lively and not Perf.lite():   # (calm motion: only what is ready to tap moves)
 		tr.resized.connect(func(): tr.pivot_offset = tr.size * 0.5)
 		var tw := tr.create_tween().set_loops()
 		var beat := 1.5 + fmod(absf(float(hash(pic))) * 0.001, 0.9)   # every tile on its own beat
@@ -862,7 +914,7 @@ func _sheet(title_text: String, sub: String = "", pic: Texture2D = null, tint: C
 	head.add_theme_constant_override("separation", 12)
 	if pic != null:   # every sheet opens with its mode's picture (the same tile as on its card)
 		head.add_child(_badge(pic, tint, 54.0))
-	var tl := UIKit.title(title_text, 24, tint.lerp(Color.WHITE, 0.35) if pic != null else UIKit.TEXT)
+	var tl := UIKit.title(title_text, 24, UIKit.TEXT)
 	tl.name = "Title"
 	tl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(tl)
@@ -883,7 +935,7 @@ func _sheet(title_text: String, sub: String = "", pic: Texture2D = null, tint: C
 func _ladder() -> void:
 	_save = Progress.read()
 	var r := Promotion.rank(_save)
-	var made := _sheet("Pilot ranks", "One very hard fight per rank. Win it once and you are stronger for good: +%d%% attack, +%d%% base shield and hull." % [roundi(Promotion.PER_RANK * 100.0), roundi(Promotion.PER_RANK * 100.0)], _mode_pic("promotion"), _mode_tint("promotion"))
+	var made := _sheet("Pilot ranks", "Win once, stronger for good: +%d%% attack, +%d%% shield and hull." % [roundi(Promotion.PER_RANK * 100.0), roundi(Promotion.PER_RANK * 100.0)], _mode_pic("promotion"), _mode_tint("promotion"))
 	var v: VBoxContainer = made[1]
 	var total := Promotion.RANKS.size()
 	var pips := Control.new()
@@ -1034,7 +1086,7 @@ func _tips() -> void:
 # The whole square is the button.
 func _etrials() -> void:
 	_save = Progress.read()
-	var made := _sheet("Element trials", "A ladder of %d fights per element. Only a hero of that element may fight it; a first win pays his shards." % Promotion.ETRIAL_STEPS, _mode_pic("trials"), _mode_tint("trials"))
+	var made := _sheet("Element trials", "Only a hero of that element may fight. Wins pay his shards.", _mode_pic("trials"), _mode_tint("trials"))
 	var layer: Control = made[0]
 	var v: VBoxContainer = made[1]
 	var grid := GridContainer.new()
@@ -1178,8 +1230,8 @@ func _event_sheet() -> void:
 	nv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	nv.alignment = BoxContainer.ALIGNMENT_CENTER
 	nv.add_theme_constant_override("separation", 2)
-	nv.add_child(UIKit.label("WEEKLY EVENT  ·  %s left" % Events.left_text(), 11, col.lerp(Color.WHITE, 0.5)))
-	nv.add_child(UIKit.title(String(th.name), 24, col.lerp(Color.WHITE, 0.35)))
+	nv.add_child(UIKit.label("WEEKLY EVENT  ·  %s left" % Events.left_text(), 11, UIKit.SOFT))
+	nv.add_child(UIKit.title(String(th.name), 24, UIKit.TEXT))
 	head.add_child(nv)
 	var x := UIKit.ghost_button("Close", 13)
 	x.custom_minimum_size = Vector2(80, 34)
@@ -1188,7 +1240,7 @@ func _event_sheet() -> void:
 	head.add_child(x)
 	# the week's face: a band in the theme's colour with its picture, its name and the time left
 	var band := PanelContainer.new()
-	var bs := UIKit.box(Color(col.r * 0.2, col.g * 0.2, col.b * 0.26, 0.95), Color(col, 0.5), 20, 1)
+	var bs := UIKit.box(UIKit.CARD_HI, Color(1, 1, 1, 0.06), 20, 1)   # (one card style: colour is kept for meaning)
 	bs.set_content_margin_all(12)
 	band.add_theme_stylebox_override("panel", bs)
 	var bandv := VBoxContainer.new()
@@ -1223,13 +1275,13 @@ func _event_sheet() -> void:
 		bar.draw.connect(func():
 			bar.draw_style_box(UIKit.pill(Color(1, 1, 1, 0.1), 4, Vector2.ZERO), Rect2(Vector2.ZERO, bar.size))
 			if share > 0.0:
-				bar.draw_style_box(UIKit.pill(col.lerp(Color.WHITE, 0.15), 4, Vector2.ZERO), Rect2(Vector2.ZERO, Vector2(maxf(bar.size.x * share, 8.0), bar.size.y))))
+				bar.draw_style_box(UIKit.pill(UIKit.GOLD if share >= 1.0 else UIKit.CYAN, 4, Vector2.ZERO), Rect2(Vector2.ZERO, Vector2(maxf(bar.size.x * share, 8.0), bar.size.y))))
 		v.add_child(bar)
 	# an ANOMALY week (Events.loadout): the kit everyone fights with, in one row
 	var kit := Events.loadout(Events.stage(_save), th)
 	if not kit.is_empty():
 		var kp := PanelContainer.new()
-		var ks := UIKit.box(UIKit.CARD_HI, Color(col, 0.55), 16, 1)
+		var ks := UIKit.box(UIKit.CARD_HI, Color(1, 1, 1, 0.06), 16, 1)
 		ks.set_content_margin_all(10)
 		kp.add_theme_stylebox_override("panel", ks)
 		var kv := VBoxContainer.new()
@@ -1237,10 +1289,10 @@ func _event_sheet() -> void:
 		kp.add_child(kv)
 		var kh := HBoxContainer.new()
 		kh.add_theme_constant_override("separation", 8)
-		var chip := UIKit.chip("LOADOUT PROVIDED", col.lerp(Color.WHITE, 0.25))
+		var chip := UIKit.chip("LOADOUT PROVIDED", UIKit.CYAN)
 		chip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		kh.add_child(chip)
-		var kl := UIKit.label("Everyone fights with this kit this week.", 11, UIKit.SOFT)
+		var kl := UIKit.label("The same kit for everyone", 11, UIKit.SOFT)
 		kl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		kl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		kh.add_child(kl)
@@ -1286,7 +1338,7 @@ func _event_sheet() -> void:
 		var cell := PanelContainer.new()
 		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		cell.custom_minimum_size = Vector2(0, 74)
-		var cs := UIKit.box(UIKit.GOLD if ready else UIKit.CARD_HI, Color(col, 0.6) if i == int(st.claimed) and not ready else Color(0, 0, 0, 0), 14, 1)
+		var cs := UIKit.box(UIKit.GOLD if ready else UIKit.CARD_HI, Color(UIKit.CYAN, 0.6) if i == int(st.claimed) and not ready else Color(0, 0, 0, 0), 14, 1)
 		cs.set_content_margin_all(4)
 		cell.add_theme_stylebox_override("panel", cs)
 		var cv := VBoxContainer.new()
@@ -1330,9 +1382,8 @@ func _event_sheet() -> void:
 			_event_sheet())
 		act.add_child(cb)
 	v.add_child(act)
-	v.add_child(UIKit.label("A win: %d points, +5 with the hull above half, +5 untouched. A loss: 5." % Events.EVENT_WIN, 11, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
 	# every point is also a token for the Event store (Store > Event): one tap away
-	var shop := UIKit.ghost_button("Event store  ·  %d tokens to spend" % Events.tokens(_save), 13)
+	var shop := UIKit.ghost_button("Event store  ·  %d tokens" % Events.tokens(_save), 13)
 	shop.name = "EventShop"
 	shop.custom_minimum_size = Vector2(0, 40)
 	shop.pressed.connect(func():
