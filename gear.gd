@@ -55,6 +55,8 @@ func _ready() -> void:
 		_ws_tab = int(get_tree().root.get_meta("gear_ws_tab"))
 		get_tree().root.remove_meta("gear_ws_tab")
 	_load()
+	for el in UIKit.ELEMENT_ICON:   # the Ability square draws these: loaded before the first draw (a locked hero showed a white square)
+		UIKit.element_icon(el)
 	_start_page = UIKit.tab_shown([0, 1, 2, 3], _start_page, _hidden_pages())   # a page not reached yet falls back to Pilot
 	_build()
 	_select(selected_slot)

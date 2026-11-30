@@ -361,7 +361,7 @@ func _build_home() -> void:
 	profile.pressed.connect(func():
 		# a real profile card (dev140): level, XP, how far you are, lifetime numbers
 		var sv := Progress.read()
-		_side_popup("%s  ·  LEVEL %d" % [Promotion.rank_name(sv).to_upper(), level], "Rank %d of %d: %s\n%d / %d XP to level %d\nHighest stage: %d of %d  ·  stars %d\nBugs destroyed: %d  ·  bosses: %d\nStages cleared: %d  ·  %.1f hours in battle" % [
+		_side_popup("%s  ·  LEVEL %d" % [Promotion.rank_name(sv).to_upper(), level], "Rank %d of %d\n%s\n%d / %d XP to level %d\nHighest stage %d of %d  ·  %d stars\nBugs destroyed %d  ·  bosses %d\nStages cleared %d  ·  %.1f hours in battle" % [
 			Promotion.rank(sv), Promotion.RANKS.size(), Promotion.bonus_text(Promotion.rank(sv)),
 			pilot_xp - Turrets.xp_for_level(level), Turrets.xp_for_level(level + 1) - Turrets.xp_for_level(level), level + 1,
 			maxi(stage_unlocked - 1, 0), StageData.MAX_STAGE, int(Progress.stat(sv, "stars")),
@@ -578,7 +578,7 @@ func _build_home_clean() -> void:
 	sb.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	sb.offset_left = 20.0
 	sb.offset_top = 72.0
-	sb.custom_minimum_size = Vector2(250, 0)
+	sb.custom_minimum_size = Vector2(330, 0)
 	home.add_child(sb)
 	_stage_block = sb
 	var tag_row := HBoxContainer.new()
@@ -609,10 +609,10 @@ func _build_home_clean() -> void:
 	_stage_btn.flat = true
 	_stage_btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_stage_btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_stage_btn.custom_minimum_size = Vector2(250, 0)
+	_stage_btn.custom_minimum_size = Vector2(330, 0)
 	_stage_btn.add_theme_font_override("font", UIKit.title_font())
 	_stage_btn.add_theme_font_size_override("font_size", 44)
-	_stage_btn.add_theme_constant_override("line_spacing", -10)
+	_stage_btn.add_theme_constant_override("line_spacing", -6)
 	_stage_btn.add_theme_color_override("font_color", Color.WHITE)
 	_stage_btn.add_theme_color_override("font_hover_color", Color.WHITE)
 	_stage_btn.add_theme_color_override("font_pressed_color", CYAN)
@@ -761,7 +761,7 @@ func _next_profile_pic() -> void:
 func _profile_popup() -> void:
 	# the player: level, XP, lifetime numbers, the picture (account settings come with the online update)
 	var sv := Progress.read()
-	_side_popup("%s  ·  LEVEL %d" % [Promotion.rank_name(sv).to_upper(), level], "Rank %d of %d: %s\n%d / %d XP to level %d\nHighest stage: %d of %d  ·  stars %d\nBugs destroyed: %d  ·  bosses: %d\nStages cleared: %d  ·  %.1f hours in battle" % [
+	_side_popup("%s  ·  LEVEL %d" % [Promotion.rank_name(sv).to_upper(), level], "Rank %d of %d\n%s\n%d / %d XP to level %d\nHighest stage %d of %d  ·  %d stars\nBugs destroyed %d  ·  bosses %d\nStages cleared %d  ·  %.1f hours in battle" % [
 		Promotion.rank(sv), Promotion.RANKS.size(), Promotion.bonus_text(Promotion.rank(sv)),
 		pilot_xp - Turrets.xp_for_level(level), Turrets.xp_for_level(level + 1) - Turrets.xp_for_level(level), level + 1,
 		maxi(stage_unlocked - 1, 0), StageData.MAX_STAGE, int(Progress.stat(sv, "stars")),
@@ -1887,7 +1887,7 @@ func _chest_popup() -> void:
 		var t2 := String(tier)
 		if c.free:
 			var left_s: int = STORE.free_left_s(sv, "chest_" + t2, STORE.DAY_S)
-			lines.append("%s: free %s" % [c.name, "NOW" if left_s == 0 else "in " + STORE.left_text(left_s)])
+			lines.append("%s: free %s" % [c.name, "now" if left_s == 0 else "in " + STORE.left_text(left_s)])
 			if left_s == 0:
 				actions.append(["Open %s  ·  FREE" % c.name, func(): _open_home_chest(t2, "free")])
 		if String(c.key) != "" and int(mats.get(c.key, 0)) > 0:
@@ -1897,7 +1897,7 @@ func _chest_popup() -> void:
 	actions.append(["All pods and odds", func():
 		get_tree().root.set_meta("store_tab", 0)
 		UIKit.go(self, "res://store.tscn")])
-	_side_popup("CHEST", "\n".join(lines) + "\nYou have %d crystals." % int(sv.get("crystals", 0)), actions)
+	_side_popup("SUPPLY PODS", "\n".join(lines) + "\nYou have %d crystals." % int(sv.get("crystals", 0)), actions)
 
 func _open_home_chest(tier: String, how: String) -> void:
 	var sv := Progress.read()

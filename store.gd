@@ -143,8 +143,15 @@ static func resolve(save: Dictionary, reward: Dictionary, rng: RandomNumberGener
 static func odds_text(c: Dictionary) -> String:
 	var bits: Array = []
 	for r in c.rolls:
-		bits.append("%d%% %s" % [int(r[0]), roll_text(r[1])])
+		bits.append(("%d%% %s" % [int(r[0]), roll_text(r[1])]))
 	return "  ·  ".join(bits)
+
+# the same line for a wrapping label: no line break inside one item, and never a line that starts with the dot
+static func odds_wrap(c: Dictionary) -> String:
+	var bits: Array = []
+	for b in odds_text(c).split("  ·  "):
+		bits.append(String(b).replace(" ", " "))
+	return "  ·  ".join(bits)
 
 static func roll_text(reward: Dictionary) -> String:
 	var bits: Array = []
@@ -902,7 +909,7 @@ func _chest_sheet(tier: String) -> void:
 		var pt := UIKit.iconed(UIKit.ic("ic_pity"), "%s in %d open%s" % [String(c.pity_text).capitalize(), left, "" if left == 1 else "s"], 13, UIKit.SOFT, 18.0)
 		pt.alignment = BoxContainer.ALIGNMENT_CENTER
 		v.add_child(pt)
-	var odds := UIKit.label(odds_text(c), 11, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
+	var odds := UIKit.label(odds_wrap(c), 11, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
 	odds.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(odds)
 	if c.free:
@@ -1766,7 +1773,8 @@ func _fill_main() -> void:
 		var real: String = resolved.keys()[0]
 		var price: int = int(deal.n) * int(Parts.kind(real).crystals)
 		# a small picture: these icons are 96 px, blown up they went soft (the "blurry key")
-		var sb := _item_square(_reward_icon(real), String(Parts.kind(real).name), "x%d" % int(deal.n),
+		# (under the Keycards sub-tab the tile says "Uncommon" / "Epic": the long name shrank to a different size on each tile)
+		var sb := _item_square(_reward_icon(real), String(Parts.kind(real).name).trim_suffix(" Keycard"), "x%d" % int(deal.n),
 			_price_pill(price, crystals >= price or DevTools.on), _small("Have %d" % int(have.get(real, 0))), 176.0, 60.0, m * 0.3)
 		sb.pressed.connect(func(): _buy_kind(deal))
 		sg.add_child(sb)
@@ -1968,11 +1976,11 @@ func _stage_offer_card(stage: int) -> Button:
 	h.offset_right = -14.0
 	h.offset_top = 10.0
 	h.offset_bottom = -10.0
-	h.add_theme_constant_override("separation", 12)
+	h.add_theme_constant_override("separation", 10)
 	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	b.add_child(h)
-	var pic := _floating(UIKit.ic("pack_stage", "ic_pack"), 92.0, 0.0)
-	pic.custom_minimum_size = Vector2(96, 92)
+	var pic := _floating(UIKit.ic("pack_stage", "ic_pack"), 80.0, 0.0)
+	pic.custom_minimum_size = Vector2(80, 84)
 	if gone:
 		pic.modulate = Color(0.5, 0.55, 0.68, 0.8)
 	h.add_child(pic)
@@ -1987,13 +1995,14 @@ func _stage_offer_card(stage: int) -> Button:
 	shown.erase("shards_duty")
 	var rr := _reward_row(shown)
 	rr.alignment = BoxContainer.ALIGNMENT_BEGIN
+	rr.add_theme_constant_override("separation", 7)   # five rewards beside the price: at 10 px apart the row pushed the price pill over the card edge
 	if shards > 0:
 		rr.add_child(UIKit.iconed(UIKit.ic("mat_shard", "ic_shard"), str(shards), 12, UIKit.TEXT, 18.0))
 	v.add_child(rr)
 	v.add_child(UIKit.label("Worth %s crystals" % UIKit.num(int(o.was)), 11, UIKit.SOFT))
 	h.add_child(v)
 	var price := _state_pill("Bought", "plain", null, UIKit.SOFT) if gone else _price_pill(int(o.cost), int(d.get("crystals", 0)) >= int(o.cost) or DevTools.on)
-	price.custom_minimum_size = Vector2(88, 42)
+	price.custom_minimum_size = Vector2(82, 42)
 	price.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	h.add_child(price)
 	if gone:

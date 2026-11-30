@@ -176,7 +176,7 @@ func _clean_card(id: String, locked: bool) -> Button:
 			var done := Promotion.daily_done(_save)
 			title_txt = "Daily Challenge"
 			line1 = "Stage %d  ·  3 twists" % Promotion.daily_stage(_save)
-			line2 = "Done today: back tomorrow" if done else ("Reward: " + Progress.reward_text(Promotion.daily_reward(_save)))
+			line2 = "Done today: back tomorrow" if done else Progress.reward_text(Promotion.daily_reward(_save)).replace(" + ", "  ·  ").replace("Uncommon Keycard", "keycard")   # short enough for the card (it was cut at "Uncommon Ke...")
 			line2_col = UIKit.SOFT if done else UIKit.GOLD
 			pic = UIKit.ic("ic_gift")
 			pic_bg = Color(0.16, 0.13, 0.06)

@@ -931,7 +931,15 @@ static func popup_panel() -> PanelContainer:
 
 # ---- Luna's icons (dev182, LUNA-BRIEF-icons.md): icons/<name>.png, 48 of them ----
 # ic(name, fallback): her icon when it exists, else the old picture by name
+# (a picture stays loaded once asked for: one first loaded in the middle of a draw shows as a white square)
+static var _ic_keep := {}
 static func ic(name: String, fallback: String = "") -> Texture2D:
+	var key := name + "|" + fallback
+	if not _ic_keep.has(key):
+		_ic_keep[key] = _ic_load(name, fallback)
+	return _ic_keep[key]
+
+static func _ic_load(name: String, fallback: String = "") -> Texture2D:
 	var p := "res://icons/%s.png" % name
 	if ResourceLoader.exists(p):
 		return load(p)

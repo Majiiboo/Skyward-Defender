@@ -222,7 +222,10 @@ func _clean_row(text: String, progress: float, goal: float, reward: Dictionary, 
 	bar.add_theme_stylebox_override("background", UIKit.pill(Color(0.1, 0.153, 0.25), 3, Vector2.ZERO))
 	bar.add_theme_stylebox_override("fill", UIKit.pill(Color(0.44, 0.94, 0.72) if done else UIKit.CYAN, 3, Vector2.ZERO))
 	bar_row.add_child(bar)
-	var cnt := UIKit.title("%d/%d" % [int(minf(progress, goal)), int(goal)], 12, Color(0.44, 0.94, 0.72) if done else UIKit.SOFT)
+	var cnt_txt := "%d/%d" % [int(minf(progress, goal)), int(goal)]
+	if stat == "seconds":   # time tasks count in minutes, as their name does ("Fight for 10 minutes" read 0/600)
+		cnt_txt = "%d/%d min" % [int(minf(progress, goal) / 60.0), int(goal / 60.0)]
+	var cnt := UIKit.title(cnt_txt, 12, Color(0.44, 0.94, 0.72) if done else UIKit.SOFT)
 	bar_row.add_child(cnt)
 	body.add_child(bar_row)
 	row.add_child(body)
