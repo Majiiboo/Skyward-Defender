@@ -24,7 +24,7 @@ Every tab now opens on one small SUMMARY card and never on a long list.
 - **Heroes**: ONE card a hero in place of three rows: his face in his element's colour, his three
   contracts (Wins, Bugs, Ability) as small bars with the shards each pays, and one gold button that takes
   everything he has ready. The hero on duty comes first. Heroes with nothing ready are one slim line each
-  (a tap opens the card). Heroes you do not own are one line of dark faces with a padlock and a button to
+  (a tap opens the card); past three of those, the rest wait behind "More heroes · n". Heroes you do not own are one line of dark faces with a padlock and a button to
   the Heroes page. Before, only the hero on duty was shown at all.
 - **Milestones**: ready ones first, then the ones in progress (closest first), and everything already
   taken folded into one slim green line, "Done · 3" (a tap opens and shuts it).
@@ -72,14 +72,23 @@ do not have, where to find it and a button there.
 
 ## What I did NOT check
 - Nothing was seen on a phone; all captures are 480 x 800 and 480 x 1040 from the desktop build.
-- I drove claims through the capture hooks (Claim all, one claim), not with a finger. The fifth daily
-  claim paying the bonus, and a Repeat quest levelling up in place, were NOT captured.
+- I drove claims through the capture hooks (Claim all, one claim), not with a finger. Seen in captures:
+  Claim all on Daily (4 of 5) and on Milestones, one Repeat claim levelling up in place. NOT seen: the
+  fifth daily claim opening the bonus pod, a hero claim, a trophy claim, a Collection claim, and the
+  "Done", "Later" and "More heroes" lines opened (the Done line was seen open in an earlier version).
+- The pictures were not re-measured for speed on a phone; the page builds more nodes than before on the
+  Collection (bigger tiles) and fewer on Career.
 - Sound: the claim and coin sounds play as before; nobody has heard them in this layout.
 - The Home red dot (progress.gd / contracts.gd) still only knows the hero ON DUTY. A contract ready on
   another hero shows a dot inside Quests (Career, Heroes) but not on Home. That rule lives in
   contracts.gd (another builder): `Contracts.claimable` would need to look at every owned hero.
 - The small first-time hint card at the bottom still covers the lowest row until it is tapped away
   (that is hints.gd, unchanged).
+
+## For the builder of ui_kit.gd
+`UIKit.sheen` leaves a pale sliver in the bottom right corner of a gold button narrower than about
+95 px (the band rests at 1.4 x the width, 38 px wide). I hide the band on my small Claim buttons;
+the kit should park it fully outside.
 
 ## For the builder of the standard sheet (ui_kit.gd)
 `quests.gd` has its own `_sheet(title) -> [layer, column]` (a copy of the Modes page's bottom sheet),

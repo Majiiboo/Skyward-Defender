@@ -673,7 +673,7 @@ func _slim_row(t: Dictionary, done: bool = true) -> Control:
 	return h
 
 # finished tasks folded into ONE slim line, "Done · 12"; a tap opens and shuts it in place
-func _done_group(tasks: Array, word: String = "Done", col: Color = GREEN) -> Control:
+func _done_group(tasks: Array, word: String = "Done", col: Color = GREEN, make: Callable = Callable()) -> Control:
 	var p := PanelContainer.new()
 	p.name = word + "Group"
 	var sb := UIKit.box(Color(UIKit.CARD, 0.5), Color(1, 1, 1, 0.04), 18)
@@ -711,7 +711,7 @@ func _done_group(tasks: Array, word: String = "Done", col: Color = GREEN) -> Con
 	head.pressed.connect(func():
 		if inner.get_child_count() == 0:
 			for t in tasks:
-				inner.add_child(_slim_row(t, word == "Done"))
+				inner.add_child(make.call(t) if make.is_valid() else _slim_row(t, word == "Done"))
 		pad.visible = not pad.visible
 		inner.visible = pad.visible
 		arrow.text = "Hide" if pad.visible else "Show"
@@ -1052,9 +1052,16 @@ func _hero_card(hid: String) -> Control:
 			line.add_child(gap)
 		body.add_child(line)
 	if ready > 0:
-		var b := UIKit.gold_button("", 14)
+		var b: Button = UIKit.gold_button("", 14)
+		if _many_ready:   # "Claim all" is the gold button: this one is an outline
+			var gb := UIKit.box(Color(UIKit.GOLD, 0.08), Color(UIKit.GOLD, 0.75), 14)
+			for st in ["normal", "hover"]:
+				b.add_theme_stylebox_override(st, gb)
+			for band in b.get_children():
+				if band is Control:
+					(band as Control).visible = false
 		b.custom_minimum_size = Vector2(0, 40)
-		var bi := UIKit.iconed(UIKit.ic("mat_shard", "ic_shard"), "Claim  +%d" % shards, 14, UIKit.GOLD_INK, 18.0)
+		var bi := UIKit.iconed(UIKit.ic("mat_shard", "ic_shard"), "Claim  +%d" % shards, 14, UIKit.GOLD if _many_ready else UIKit.GOLD_INK, 18.0)
 		bi.set_anchors_preset(Control.PRESET_FULL_RECT)
 		bi.alignment = BoxContainer.ALIGNMENT_CENTER
 		bi.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1135,6 +1142,7 @@ func _claim_hero(card: Control, hid: String) -> void:
 		_after_claim()
 
 func _career_heroes() -> void:
+	_many_ready = _heroes_ready() >= 2
 	var hh := Heroes.read(d)
 	_summary(func() -> Control:
 		_sub_dots()
@@ -1151,12 +1159,22 @@ func _career_heroes() -> void:
 	owned.sort_custom(func(a, b): return (a == duty) and (b != duty))   # the hero on duty first
 	# the hero on duty and any hero with something to take get the full card; the others one slim line
 	# each (a tap opens it), so a big roster is never a long page
+	var slim_n := 0
+	var rest: Array = []
 	for hid in owned:
 		var has_ready := false
 		for c in Contracts.list(d, hid):
 			if c.done:
 				has_ready = true
-		_list.add_child(_hero_card(hid) if (hid == duty or has_ready or owned.size() <= 2) else _hero_slim(hid))
+		if hid == duty or has_ready or owned.size() <= 2:
+			_list.add_child(_hero_card(hid))
+		elif slim_n < 3:
+			slim_n += 1
+			_list.add_child(_hero_slim(hid))
+		else:
+			rest.append(hid)
+	if not rest.is_empty():   # a big roster: the others wait behind one line
+		_list.add_child(_done_group(rest, "More heroes", UIKit.SOFT, func(h: String) -> Control: return _hero_slim(h)))
 	if not locked.is_empty():   # the heroes not yours yet: one slim line of dark faces and the way to them
 		var p := PanelContainer.new()
 		p.add_theme_stylebox_override("panel", _card_box("done"))
