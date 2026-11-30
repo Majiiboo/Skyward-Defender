@@ -59,6 +59,7 @@ func _initialize() -> void:
 	_check_campaign()
 	_check_stage_intel()
 	_check_bounties()
+	_check_sources()
 	_check_boss_trophy()
 	_check_works()
 	_check_route()
@@ -1809,6 +1810,26 @@ func _check_chips() -> void:
 				_expect(Chips.chip_name(id, hid, String(GearData.CLASS_ITEM[cls])) != "", "%s %s has a named %s chip" % [hid, cls, id])
 # stage bounties (bounties.gd): open on a cleared stage from 6 up, one fixed restriction a stage
 # that can bite there, a reward Progress.grant understands, paid once
+# WHERE TO FIND IT (sources.gd): every currency, part, material and hero's shards names at least one place
+func _check_sources() -> void:
+	for id in Sources.ids():
+		var lines := Sources.list(String(id))
+		_expect(not lines.is_empty(), "Sources: '%s' has no source at all" % String(id))
+		_expect(Sources.name_of(String(id)) != "" and Sources.icon_of(String(id)) != null, "Sources: '%s' has a name and a picture" % String(id))
+		for ln in lines:
+			_expect(String(ln.text) != "" and String(ln.text).length() <= 96 and not String(ln.text).contains("%"), "Sources: '%s' line reads cleanly: %s" % [String(id), String(ln.text)])
+			var go: Dictionary = ln.get("go", {})
+			_expect(go.is_empty() or Sources.TABS.has(String(go.get("tab", ""))) or ResourceLoader.exists(String(go.get("scene", ""))), "Sources: '%s' Go leads somewhere real" % String(id))
+	for hid in Heroes.ORDER:
+		_expect(Sources.list("shards:" + String(hid)).size() >= 3, "Sources: %s's shards have sources" % String(hid))
+	for k in Materials.ORDER:   # a real, repeatable source for every material (not only "crystals stand in")
+		var real := 0
+		for ln in Sources.list(String(k)):
+			if not String(ln.text).begins_with("Short in an upgrade"):
+				real += 1
+		_expect(real >= 1, "Sources: material '%s' can be earned somewhere" % String(k))
+	_expect(Sources.first_short({"coins": 10, "parts": {"alloy": 5}}, {"alloy": 3, "cell": 1}, 5) == "cell" and Sources.first_short({"coins": 1}, {}, 5) == "coins" and Sources.first_short({"coins": 9}, {}, 5) == "", "Sources: the first thing short of a price")
+
 func _check_bounties() -> void:
 	var s := {"stage_unlocked": 12, "crystals": 0}
 	_expect(not Bounties.open(s, 5), "no bounty before stage %d" % Bounties.BOUNTY_FROM)
