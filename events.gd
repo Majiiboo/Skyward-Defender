@@ -11,7 +11,7 @@ extends RefCounted
 const EVENT_FROM := 10
 const WEEK_S := 7 * 86400
 const EVENT_HP := 1.1
-const ANOMALY_HP := 1.7        # a loadout week: the bugs are this much tougher again (the given kit walked through the fight)
+const ANOMALY_HP := 2.4        # a loadout week with no "hp" of its own (the given kit walks through the fight untouched; see anomaly_hp)
 const EVENT_WIN := 20
 const THEMES := [
 	{"id": "scrap_rush", "name": "Scrap Rush", "text": "Your ability charges fast. Bugs wear thick shells.",
@@ -25,10 +25,10 @@ const THEMES := [
 	# ANOMALY weeks: a theme with a "loadout" hands EVERYONE the same kit (see THE ANOMALY below)
 	{"id": "borrowed_wings", "name": "Borrowed Wings", "text": "Cpt. Frost and his stream rifle behind a wall of a base. Hold the line.",
 		"mods": ["fortified", "swift_bugs"], "col": Color(0.55, 0.85, 1.0), "icon": "el_ice",
-		"loadout": {"hero": "frost", "weapon_class": "main", "base": ["shield_gen", "repair_bay", "plating", "medbay"]}},
+		"loadout": {"hp": [2.1, 4.5], "hero": "frost", "weapon_class": "main", "base": ["shield_gen", "repair_bay", "plating", "medbay"]}},
 	{"id": "glass_arsenal", "name": "Glass Arsenal", "text": "Ember and her launcher over a base that only knows attack. Kill fast.",
 		"mods": ["sharpshooter", "weak_shield"], "col": Color(1.0, 0.55, 0.3), "icon": "el_fire",
-		"loadout": {"hero": "ember", "weapon_class": "heavy", "base": ["armory", "reactor", "radar", "hangar"]}},
+		"loadout": {"hp": [2.6, 4.2], "hero": "ember", "weapon_class": "heavy", "base": ["armory", "reactor", "radar", "hangar"]}},
 ]
 # the track: event points needed, and what it pays
 const TRACK := [

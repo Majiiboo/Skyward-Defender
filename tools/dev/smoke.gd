@@ -859,7 +859,7 @@ func _check_events() -> void:
 	_expect(int(Events.next_step(s).points) == 20, "the next reward to take is the first one")
 	_expect(Events.tokens(s) == 45, "a point is a token for the Event store")
 	for th in Events.THEMES:   # a loadout week has its own bug toughness, an ordinary week none
-		_expect((Events.anomaly_hp(th) > 1.0) == th.has("loadout") and Events.anomaly_hp(th) <= 4.0, "theme %s: bugs x%.2f in a loadout week only" % [th.id, Events.anomaly_hp(th)])
+		_expect((Events.anomaly_hp(th) > 1.0) == th.has("loadout") and Events.anomaly_hp(th, 60) <= 6.0 and Events.anomaly_hp(th, 60) >= Events.anomaly_hp(th, 10), "theme %s: tougher bugs in a loadout week only, more so late (x%.2f at 14, x%.2f at 60)" % [th.id, Events.anomaly_hp(th), Events.anomaly_hp(th, 60)])
 	var r1 := Events.claim_next(s)
 	var r2 := Events.claim_next(s)
 	_expect(int(r1.get("coins", 0)) == 500 and int(s.coins) == 500 and int(r2.get("key_u", 0)) == 1 and int(Materials.read(s).key_u) == 1 and Events.claim_next(s).is_empty(), "the rewards are taken in order, once each")

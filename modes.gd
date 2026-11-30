@@ -131,6 +131,28 @@ func _build_clean(col: VBoxContainer) -> void:
 	if tease != "":
 		col.add_child(_clean_card(tease, true))
 
+# a mode's own colour (its card's edge and light, its picture tile, its sheet's title)
+func _mode_tint(id: String) -> Color:
+	match id:
+		"elite": return Color(0.71, 0.45, 1.0)
+		"promotion": return Color(1.0, 0.8, 0.3)
+		"trials": return Color(0.5, 0.56, 1.0)
+		"daily": return Color(Promotion.daily_scenario().col)
+		"event": return Color(Events.theme().col)
+		"run": return Color(0.3, 0.85, 0.9)
+		"bossrush": return Color(1.0, 0.45, 0.5)
+		"horde": return Color(1.0, 0.6, 0.3)
+	return Color(0.31, 0.88, 1.0)
+
+func _mode_pic(id: String) -> Texture2D:
+	match id:
+		"promotion": return UIKit.ic("ic_rank")
+		"trials": return UIKit.ic("ic_trial")
+		"daily": return UIKit.ic(String(Promotion.daily_scenario().icon))
+		"bossrush": return load("res://enemies/hive_mother.png") if ResourceLoader.exists("res://enemies/hive_mother.png") else UIKit.ic("ic_elite")
+		"horde": return load("res://enemies/spitter.png")
+	return UIKit.ic("ic_base")
+
 # THE SMALL STATE ON A MODE'S CARD: [text, colour, rank]. Rank orders the page: 0 Campaign, 1 a reward is
 # waiting, 2 new today / this week / never played, 3 nothing to say, 4 done for now.
 func _card_state(id: String) -> Array:
@@ -292,19 +314,20 @@ func _clean_card(id: String, locked: bool) -> Button:
 	h.offset_bottom = -12.0
 	h.add_theme_constant_override("separation", 14)
 	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# every card in its mode's own colour: a thin edge, a soft light behind the picture, the picture tile
+	var tint := _mode_tint(id)
+	nb.border_color = Color(tint, 0.22)
+	nb.set_border_width_all(1)
+	var wash := Control.new()
+	wash.set_anchors_preset(Control.PRESET_FULL_RECT)
+	wash.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	wash.draw.connect(func():
+		for i in 6:   # (it stays inside the card: 70 px round a centre 53 px in never reaches a corner)
+			wash.draw_circle(Vector2(53, wash.size.y * 0.5), 70.0 - i * 9.0, Color(tint, 0.022)))
+	wash.clip_contents = true
+	b.add_child(wash)
 	b.add_child(h)
-	var frame := PanelContainer.new()
-	frame.custom_minimum_size = Vector2(82, 82)
-	frame.add_theme_stylebox_override("panel", UIKit.box(pic_bg, Color(0, 0, 0, 0), 18, 0))
-	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var tr := TextureRect.new()
-	tr.texture = pic
-	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	tr.custom_minimum_size = Vector2(62, 62)
-	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	frame.add_child(tr)
-	h.add_child(frame)
+	h.add_child(_badge(pic, tint, 82.0))
 	var tv := VBoxContainer.new()
 	tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tv.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -343,6 +366,10 @@ func _clean_card(id: String, locked: bool) -> Button:
 		tag.offset_right = -10.0
 		tag.offset_left = -10.0
 		b.add_child(tag)
+		if int(stt[2]) <= 2 and not Perf.lite():   # something waiting or new: the tag breathes
+			var ptw := tag.create_tween().set_loops()
+			ptw.tween_property(tag, "modulate:a", 0.55, 0.8).set_trans(Tween.TRANS_SINE)
+			ptw.tween_property(tag, "modulate:a", 1.0, 0.8).set_trans(Tween.TRANS_SINE)
 	if locked:
 		b.disabled = true
 		b.modulate = Color(1, 1, 1, 0.55)
@@ -390,7 +417,7 @@ func _play_bossrush() -> void:
 func _horde_sheet() -> void:
 	_save = Progress.read()
 	var orange := Color(1.0, 0.6, 0.3)
-	var sh := _sheet("Horde", "Start from nothing and see how far you get. Every wave is tougher than the last, with a boss every tenth.")
+	var sh := _sheet("Horde", "Start from nothing and see how far you get. Every wave is tougher than the last, with a boss every tenth.", _mode_pic("horde"), _mode_tint("horde"))
 	var layer: Control = sh[0]
 	layer.name = "HordeSheet"
 	var v: VBoxContainer = sh[1]
@@ -416,7 +443,7 @@ func _horde_sheet() -> void:
 func _rush_sheet() -> void:
 	_save = Progress.read()
 	var red := Color(1.0, 0.45, 0.5)
-	var sh := _sheet("Boss Rush", "Bosses only, one after another, each tougher than the last. Twelve stand in the line, then they come back in pairs.")
+	var sh := _sheet("Boss Rush", "Bosses only, one after another, each tougher than the last. Twelve stand in the line, then they come back in pairs.", _mode_pic("bossrush"), _mode_tint("bossrush"))
 	var layer: Control = sh[0]
 	layer.name = "RushSheet"
 	var v: VBoxContainer = sh[1]
@@ -536,11 +563,10 @@ func _daily_sheet() -> void:
 	var taken := Promotion.daily_steps_taken(_save)
 	var streak := Promotion.daily_streak(_save)
 	var won_today := Promotion.daily_done(_save)
-	var sh := _sheet(String(sc.name), String(sc.text))
+	var sh := _sheet(String(sc.name), String(sc.text), _mode_pic("daily"), col)
 	var layer: Control = sh[0]
 	layer.name = "DailySheet"
 	var v: VBoxContainer = sh[1]
-	(v.get_child(0).get_child(0) as Label).add_theme_color_override("font_color", col.lerp(Color.WHITE, 0.3))
 	var over := UIKit.label("TODAY'S MISSION  ·  the same for every pilot  ·  new in %s" % Promotion.daily_left_text(), 11, UIKit.SOFT)
 	v.add_child(over)
 	v.move_child(over, 0)
@@ -776,7 +802,30 @@ func _promotion_row(row: HBoxContainer) -> Control:
 # the rank ladder: ten rows, won ones in gold with a tick, the next one lit, the rest dim
 # A bottom sheet in the shared look (the chest sheet, the Level Up sheet, the event sheet): the page
 # dims, the sheet slides up, a title with Close. Returns [layer, the VBox to fill].
-func _sheet(title_text: String, sub: String = "") -> Array:
+# THE PICTURE TILE of a mode (2026-11-30, "picture-led and lively"): its picture on a rounded tile washed in
+# the mode's own colour, breathing slowly. The same tile sits on the mode's card and opens its sheet.
+func _badge(pic: Texture2D, tint: Color, px: float) -> Control:
+	var frame := PanelContainer.new()
+	frame.custom_minimum_size = Vector2(px, px)
+	frame.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	frame.add_theme_stylebox_override("panel", UIKit.box(Color(tint.r * 0.2, tint.g * 0.2, tint.b * 0.25), Color(tint, 0.35), int(px * 0.22), 1))
+	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var tr := TextureRect.new()
+	tr.texture = pic
+	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	tr.custom_minimum_size = Vector2(px * 0.76, px * 0.76)
+	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	frame.add_child(tr)
+	if not Perf.lite():
+		tr.resized.connect(func(): tr.pivot_offset = tr.size * 0.5)
+		var tw := tr.create_tween().set_loops()
+		var beat := 1.5 + fmod(absf(float(hash(pic))) * 0.001, 0.9)   # every tile on its own beat
+		tw.tween_property(tr, "scale", Vector2(1.07, 1.07), beat).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		tw.tween_property(tr, "scale", Vector2.ONE, beat).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	return frame
+
+func _sheet(title_text: String, sub: String = "", pic: Texture2D = null, tint: Color = UIKit.CYAN) -> Array:
 	var layer := Control.new()
 	layer.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(layer)
@@ -810,11 +859,16 @@ func _sheet(title_text: String, sub: String = "") -> Array:
 	v.add_theme_constant_override("separation", 12)
 	sheet.add_child(v)
 	var head := HBoxContainer.new()
-	var tl := UIKit.title(title_text, 24, UIKit.TEXT)
+	head.add_theme_constant_override("separation", 12)
+	if pic != null:   # every sheet opens with its mode's picture (the same tile as on its card)
+		head.add_child(_badge(pic, tint, 54.0))
+	var tl := UIKit.title(title_text, 24, tint.lerp(Color.WHITE, 0.35) if pic != null else UIKit.TEXT)
+	tl.name = "Title"
 	tl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(tl)
 	var x := UIKit.ghost_button("Close", 13)
 	x.custom_minimum_size = Vector2(80, 34)
+	x.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	x.pressed.connect(func(): UIKit.close_sheet(layer))
 	head.add_child(x)
 	v.add_child(head)
@@ -829,7 +883,7 @@ func _sheet(title_text: String, sub: String = "") -> Array:
 func _ladder() -> void:
 	_save = Progress.read()
 	var r := Promotion.rank(_save)
-	var made := _sheet("Pilot ranks", "One very hard fight per rank. Win it once and you are stronger for good: +%d%% attack, +%d%% base shield and hull." % [roundi(Promotion.PER_RANK * 100.0), roundi(Promotion.PER_RANK * 100.0)])
+	var made := _sheet("Pilot ranks", "One very hard fight per rank. Win it once and you are stronger for good: +%d%% attack, +%d%% base shield and hull." % [roundi(Promotion.PER_RANK * 100.0), roundi(Promotion.PER_RANK * 100.0)], _mode_pic("promotion"), _mode_tint("promotion"))
 	var v: VBoxContainer = made[1]
 	var total := Promotion.RANKS.size()
 	var pips := Control.new()
@@ -980,7 +1034,7 @@ func _tips() -> void:
 # The whole square is the button.
 func _etrials() -> void:
 	_save = Progress.read()
-	var made := _sheet("Element trials", "A ladder of %d fights per element. Only a hero of that element may fight it; a first win pays his shards." % Promotion.ETRIAL_STEPS)
+	var made := _sheet("Element trials", "A ladder of %d fights per element. Only a hero of that element may fight it; a first win pays his shards." % Promotion.ETRIAL_STEPS, _mode_pic("trials"), _mode_tint("trials"))
 	var layer: Control = made[0]
 	var v: VBoxContainer = made[1]
 	var grid := GridContainer.new()
@@ -1119,12 +1173,7 @@ func _event_sheet() -> void:
 	sheet.add_child(v)
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 12)
-	var pic := TextureRect.new()
-	pic.texture = UIKit.ic(String(th.icon))
-	pic.custom_minimum_size = Vector2(56, 56)
-	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	head.add_child(pic)
+	head.add_child(_badge(UIKit.ic(String(th.icon)), col, 58.0))
 	var nv := VBoxContainer.new()
 	nv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	nv.alignment = BoxContainer.ALIGNMENT_CENTER
