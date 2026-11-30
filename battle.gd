@@ -928,7 +928,7 @@ func _spawn(id: String, at: Vector2 = Vector2.INF) -> void:
 	var e := _make_enemy(id, at if at != Vector2.INF else Vector2(rng.randf_range(40.0, FIELD_W - 40.0), 60.0))
 	if at != Vector2.INF:   # part of a formation: it holds its place in the shape for a moment, then flies its own way
 		e["form_t"] = FORM_HOLD
-	if FAMILY_WAYS and id == "scout" and stage >= PICK_FROM and not _preview and rng.randf() < PICK_SHARE:
+	if FAMILY_WAYS and not WAYS_OFF.has("hive") and id == "scout" and stage >= PICK_FROM and not _preview and rng.randf() < PICK_SHARE:
 		e["picker"] = true   # a Hive scout that will settle on the shield and pick at it (FAMILY WAYS)
 	if _bc_lock > 0 and not _is_boss_id(id) and id != "crate":   # base card (Radar): the first three of a wave are marked
 		_bc_lock -= 1
@@ -1153,6 +1153,7 @@ func _process(delta: float) -> void:
 	_spawn_step(delta)
 	_update_runners(delta)
 	_update_strikes(delta)
+	_ways_tick(delta)   # FAMILY WAYS: wards, strikes, lava drops
 	_update_patches(delta)
 	_update_special(delta)
 	_hk_tick(delta)   # the second six: ghost-flame, timed abilities, the sun
@@ -1211,18 +1212,26 @@ var _form_last := ""
 #   THE SENTINELS fly as an escort: a formation of Probes with a Gunner in the wave takes the Gunner in,
 #   behind the point of a wedge, and holds the wedge ESCORT_HOLD seconds (a plain formation: FORM_HOLD).
 static var FAMILY_WAYS: bool = OS.get_environment("SIM_WAYS") != "0"   # a dial for the simulator
-const PICK_FROM := 3
+static var WAYS_OFF: PackedStringArray = OS.get_environment("SIM_WAYS_OFF").split(",", false)   # (simulator: SIM_WAYS_OFF=hive,scrap leaves those families plain, to weigh one habit alone)
+const PICK_FROM := 11    # (was 3: no family habit on the first planet)
 const PICK_SHARE := 0.4
-const PICK_MAX := 4
+const PICK_MAX := 3
 const PICK_GAP := 20.0     # how far outside the shield line it settles
 const PICK_EVERY := 0.8
-const PICK_DMG := 1.6
+const PICK_DMG := 1.2    # (1.6 until 2026-11-30, when pickers first really sat: with the drop for the roof that cost stage 13)
+const PICK_STAY := 8.0    # seconds a picker stays before it lets go by itself
+const PICK_DIVE_Y := 0.3   # how far down the sky a picker starts its drop
+const PICK_DIVE := 0.8     # the extra pace of the drop, in cruising speeds
 const ESCORT_HOLD := 3.2
 
 # a picker's turn: true once it has settled (it then stays put and pecks)
 func _pick_step(e: Dictionary, centre: Vector2, delta: float) -> bool:
 	if not e.has("pick_at"):
 		if not Backdrop.inside_field(centre, DOME_RX + PICK_GAP, DOME_RY + PICK_GAP, e.pos):
+			# past PICK_DIVE_Y of the sky it stops darting about and drops for the roof (2026-11-30: at its
+			# cruising pace 3 to 5 a stage ever landed, and those died before the first peck)
+			if e.pos.y > FIELD_H * PICK_DIVE_Y and float(e.get("form_t", 0.0)) <= 0.0 and float(e.get("freeze_t", 0.0)) <= 0.0:
+				e.pos.y += float(e.speed) * PICK_DIVE * (1.0 - float(e.get("slow", 0.0)) if float(e.get("slow_t", 0.0)) > 0.0 else 1.0) * delta
 			return false
 		var sitting := 0
 		for o in enemies:
@@ -1231,6 +1240,7 @@ func _pick_step(e: Dictionary, centre: Vector2, delta: float) -> bool:
 		if sitting >= PICK_MAX:
 			e.erase("picker")   # no room on the roof: this one crashes like any Scout
 			return false
+		_ways_count("pickers")
 		e["pick_at"] = e.pos
 		e["pick_t"] = PICK_EVERY
 		e["form_t"] = 0.0
@@ -1238,12 +1248,280 @@ func _pick_step(e: Dictionary, centre: Vector2, delta: float) -> bool:
 	var peck: float = absf(sin(e.t * 7.5))
 	e.pos = Vector2(e.pick_at) + Vector2(sin(e.t * 3.1 + float(e.ph)) * 3.0, peck * 5.0)   # it bobs down onto the shield
 	e.pick_t = float(e.pick_t) - delta
+	e["pick_left"] = float(e.get("pick_left", PICK_STAY)) - delta
+	if float(e.pick_left) <= 0.0:   # it has had its fill: it lets go and is gone (so a picker nobody answers costs two crashes, never the whole shield)
+		_burst(Vector2(e.pos), 8.0, Color(0.6, 0.9, 0.5), 5)
+		e.pos = Vector2(FIELD_W * 0.5, FIELD_H + 400.0)
+		e.erase("picker")
+		return false
 	if e.pick_t <= 0.0:
 		e.pick_t = PICK_EVERY
+		_ways_count("pecks")
 		_hurt_base(PICK_DMG, true)
 		var to_c: Vector2 = (centre - Vector2(e.pick_at)).normalized()
 		_burst(Vector2(e.pick_at) + to_c * (PICK_GAP * 0.7), 7.0, Color(0.35, 0.92, 1.0) if shield > 0.0 else Color(1.0, 0.6, 0.3), 4)
 	return true
+
+# FAMILY WAYS, the other four (2026-11-30). One readable habit a family, none before stage WAYS_FROM, none
+# in the Try window, all off with SIM_WAYS=0. Each is shown by motion or light, never by text.
+#   SCRAP salvages: a Mite, Rivet Gun or Dart sometimes leaves a Junk Bolt when it dies (a Hulk always did).
+#     A Junk Bolt near a living machine is PULLED to it along a thin weld line and bolted on: the machine is
+#     mended and plated (up to SALV_TOP times its health). Answer: shoot the bolt on its way.
+#   MAGMA drips: a Spitfire (always) or a Cinder Fly (DRIP_SHARE of them) that dies lets one drop of lava fall straight down
+#     from where it was. It can be shot like any small shot and does nothing to the base. Answer: do not sit
+#     under what you just killed.
+#   CRYSTAL wards: a living Geode joins itself by lines of light to the Slivers, Lancers and Daggers near it;
+#     a warded crystal takes WARD_KEEP of a hit. Answer: break the Geode first (it is never warded itself).
+#   PLASMA strikes: a Nimbus stops, a thin flickering line drops from it to the base line, and after
+#     BOLT_WARN seconds lightning comes straight down that line. It hurts only the hero. Answer: step aside.
+const WAYS_FROM := 11
+const SALV_SHARE := 0.1     # how often a small machine leaves a Junk Bolt
+const SALV_R := 170.0       # how far a machine reaches for one
+const SALV_PULL := 150.0
+const SALV_MEND := 0.35     # of its full health, bolted on
+const SALV_TOP := 1.25      # plated: never more than this many times its full health
+const DRIP_SHARE := 0.15    # of Cinder Flies (every Spitfire drips)
+const DRIP_SPEED := 150.0
+const DRIP_DMG := 15.0
+const WARD_R := 120.0
+const WARD_KEEP := 0.65     # the share of a hit a warded crystal takes
+const BOLT_EVERY := 5.5
+const BOLT_WARN := 0.9
+const BOLT_HALF := 18.0     # half the width of the strike
+const BOLT_DMG := 15.0
+var _ways_n := {}           # counters for the test player: how often each habit happened
+var _way_lines: Array = []  # [from, to, kind] drawn this frame: "weld", "ward"
+
+func _ways() -> bool:
+	return FAMILY_WAYS and not _preview and stage >= WAYS_FROM
+
+func _ways_count(k: String) -> void:
+	_ways_n[k] = int(_ways_n.get(k, 0)) + 1
+
+# The autopilot (and the test player) answers Hive pickers the way a person would: it comes DOWN, under the
+# shield line, where its straight-up fire can reach the roof, and goes back up when the roof is clear.
+var _dip_home := -1.0
+func _ways_dip(delta: float) -> void:
+	var sitting := false
+	if FAMILY_WAYS:
+		for e in enemies:
+			if e.has("pick_at") and float(e.hp) > 0.0:
+				sitting = true
+				break
+	if not sitting and _dip_home < 0.0:
+		return
+	if sitting and _dip_home < 0.0:
+		_dip_home = soldier_pos.y
+	var want: float = (BASE_Y - 44.0) if sitting else _dip_home
+	var step: float = 260.0 * delta
+	if absf(want - soldier_pos.y) <= step + 0.5:
+		if not sitting:
+			_dip_home = -1.0
+		return
+	soldier_pos.y = move_toward(soldier_pos.y, want, step)
+
+# once a frame: the Geodes' wards, the Nimbus clocks, lava drops that reach the shield
+func _ways_tick(delta: float) -> void:
+	if auto_on and not dragging and _outro_t < 0.0:
+		_ways_dip(delta)
+	_way_lines.clear()
+	if not _ways():
+		return
+	var centre := Vector2(FIELD_W / 2, BASE_Y)
+	for e in enemies:
+		if float(e.get("ward_t", 0.0)) > 0.0:
+			e.ward_t = float(e.ward_t) - delta
+		match String(e.type):
+			"geode":
+				if float(e.hp) <= 0.0 or e.pos.y < 30.0 or WAYS_OFF.has("crystal"):
+					continue
+				for o in enemies:
+					var ot := String(o.type)
+					if (ot == "sliver" or ot == "lancer" or ot == "spike") and float(o.hp) > 0.0 and Vector2(o.pos).distance_to(e.pos) < WARD_R:
+						if float(o.get("ward_t", 0.0)) <= 0.0:
+							_ways_count("wards")
+						o["ward_t"] = 0.2
+						_way_lines.append([Vector2(e.pos), Vector2(o.pos), "ward", float(o.r)])
+			"nimbus":
+				if float(e.get("freeze_t", 0.0)) > 0.0 or float(e.hp) <= 0.0 or WAYS_OFF.has("plasma"):
+					continue
+				if float(e.get("bolt_w", 0.0)) > 0.0:
+					e.bolt_w = float(e.bolt_w) - delta
+					if float(e.bolt_w) <= 0.0:
+						_ways_strike(e)
+				elif e.pos.y > 70.0 and e.pos.y < soldier_pos.y - 90.0:
+					e["bolt_t"] = float(e.get("bolt_t", rng.randf_range(1.2, 2.6))) - delta
+					if float(e.bolt_t) <= 0.0:
+						e.bolt_t = BOLT_EVERY * rng.randf_range(0.85, 1.15)
+						e["bolt_w"] = BOLT_WARN
+						Sfx.play("spit", 1.5)
+	var keep: Array = []
+	for eb in enemy_bullets:   # a lava drop goes out on the shield: it is the hero's problem, not the base's
+		if eb.get("drip", false) and Backdrop.inside_field(centre, DOME_RX + 22.0, DOME_RY + 22.0, eb.pos):
+			sparks.append({"pos": Vector2(eb.pos), "vel": Vector2(rng.randf_range(-40, 40), -50.0), "life": 0.3, "col": Color(1.0, 0.55, 0.2)})
+			continue
+		keep.append(eb)
+	if keep.size() != enemy_bullets.size():
+		enemy_bullets = keep
+
+func _ways_strike(e: Dictionary) -> void:
+	_ways_count("strikes")
+	var a := Vector2(e.pos) + Vector2(0.0, float(e.r) * 0.6)
+	var b := Vector2(e.pos.x, BASE_Y - DOME_RY - 8.0)
+	var yel := Color(1.0, 0.92, 0.35)
+	zaps.append({"a": a, "b": b, "life": 0.28, "seed": rng.randf() * 100.0, "col": yel})
+	zaps.append({"a": a, "b": b, "life": 0.2, "seed": rng.randf() * 100.0, "col": Color(1.0, 1.0, 0.85)})
+	_fx_add("impact", b, 34.0, 0.25, rng.randf() * TAU, 1.6, yel)
+	shake = maxf(shake, 0.2)
+	if absf(soldier_pos.x - a.x) < BOLT_HALF and soldier_pos.y > a.y:
+		if inv_t <= 0.0:
+			_ways_count("strike_hits")
+		_hurt_pilot(BOLT_DMG)
+
+# one bug's turn, after its own move: a charging Nimbus holds still, a Junk Bolt is pulled to a machine
+func _ways_move(e: Dictionary, prev: Vector2, delta: float) -> void:
+	if not _ways():
+		return
+	if float(e.get("bolt_w", 0.0)) > 0.0:
+		e.pos = prev
+		return
+	if String(e.type) != "bolt" or e.state == "hatch" or e.t < 0.35 or float(e.hp) <= 0.0 or WAYS_OFF.has("scrap"):
+		return
+	var best = null
+	var bs := 1e9
+	for o in enemies:
+		if not StageData.SCRAP.has(String(o.type)) or String(o.type) == "bolt" or _is_boss(o) or float(o.hp) <= 0.0 or o.pos.y < 20.0:
+			continue
+		if float(o.hp) >= float(o.hp_max) * SALV_TOP - 0.01:
+			continue
+		var d: float = Vector2(o.pos).distance_to(e.pos)
+		var s: float = d + 120.0 * float(o.hp) / maxf(float(o.hp_max), 0.01)   # the most broken one first, then the nearest
+		if d < SALV_R and s < bs:
+			bs = s
+			best = o
+	if best == null:
+		return
+	var to: Vector2 = Vector2(best.pos) - Vector2(e.pos)
+	if to.length() < float(best.r) + 6.0:
+		_ways_count("salvages")
+		best.hp = minf(float(best.hp) + SALV_MEND * float(best.hp_max), float(best.hp_max) * SALV_TOP)
+		best["hit_t"] = HIT_FLINCH_T   # it jolts as the plate goes on
+		_fx_add("spark", Vector2(best.pos), 34.0, 0.3, rng.randf() * TAU, 1.6, Color(1.0, 0.85, 0.35))
+		for k in 6:
+			sparks.append({"pos": Vector2(best.pos), "vel": Vector2.RIGHT.rotated(rng.randf() * TAU) * rng.randf_range(40, 110), "life": 0.35, "col": Color(1.0, 0.8, 0.3)})
+		e.pos = Vector2(FIELD_W * 0.5, FIELD_H + 400.0)   # used up: it leaves the field without a kill
+		return
+	e.pos = Vector2(e.pos) + to.normalized() * SALV_PULL * delta
+	_way_lines.append([Vector2(e.pos), Vector2(best.pos), "weld", 0.0])
+
+# a bug has died
+func _ways_kill(e: Dictionary) -> void:
+	if not _ways():
+		return
+	var id := String(e.type)
+	if (id == "mite" or id == "rivet" or id == "dart") and rng.randf() < SALV_SHARE and not WAYS_OFF.has("scrap"):
+		_ways_count("wrecks")
+		var pod := _make_enemy("bolt", e.pos)
+		pod.vel = Vector2(rng.randf_range(-50.0, 50.0), rng.randf_range(-60.0, -30.0))
+		spawned.append(pod)
+	elif ((id == "cinder" and rng.randf() < DRIP_SHARE) or id == "spitfire") and not WAYS_OFF.has("magma"):
+		if e.pos.y < BASE_Y - DOME_RY - 60.0:
+			_ways_count("drips")
+			enemy_bullets.append({"pos": Vector2(e.pos), "vel": Vector2(0.0, DRIP_SPEED), "kind": "lava", "ph": rng.randf() * TAU, "drip": true, "dmg": DRIP_DMG})
+
+# a warded crystal takes part of a hit; the rest glances off its facets
+func _ways_dmg(e: Dictionary, dmg: float) -> float:
+	if float(e.get("ward_t", 0.0)) <= 0.0 or not FAMILY_WAYS:
+		return dmg
+	_ways_count("ward_hits")
+	if float(e.get("ward_fx", 0.0)) < time_alive:
+		e["ward_fx"] = time_alive + 0.15
+		_fx_add("impact", Vector2(e.pos) + Vector2(0.0, float(e.r) * 0.7), 18.0, 0.16, rng.randf() * TAU, 1.5, Color(1.0, 0.6, 0.95))
+	return dmg * WARD_KEEP
+
+# for the autopilot and the test players: how far he (at p, t seconds from now) is from a strike about to land
+func _ways_threat(p: Vector2, _t: float) -> float:
+	var worst := 9999.0
+	if not FAMILY_WAYS:
+		return worst
+	for e in enemies:
+		if float(e.get("bolt_w", 0.0)) > 0.0 and e.pos.y < p.y:
+			worst = minf(worst, absf(p.x - float(e.pos.x)) - BOLT_HALF + 12.0)
+	return worst
+
+# captures (tools/dev/capture.gd CAP_CALL="_dbg_ways|scrap"): one family's habit staged in the middle of the sky
+func _dbg_ways(which: String) -> void:
+	wave_spawn_t = 99.0
+	enemies.clear()
+	var tough := func(id: String, at: Vector2, hurt: float = 1.0) -> Dictionary:
+		var e := _make_enemy(id, at)
+		e.erase("variant")
+		e.hp_max = 9999.0
+		e.hp = 9999.0 * hurt
+		enemies.append(e)
+		return e
+	match which:
+		"hive":
+			for i in 3:
+				var p: Dictionary = tough.call("scout", Vector2(130.0 + 110.0 * i, BASE_Y - DOME_RY - 60.0))
+				p["picker"] = true
+		"scrap":
+			tough.call("mite", Vector2(150, 440), 0.3)
+			tough.call("rivet", Vector2(340, 430), 0.3)
+			for i in 4:
+				var jb := _make_enemy("bolt", Vector2(60.0 + 120.0 * i, 530.0 + 20.0 * (i % 2)))
+				jb.t = 0.4
+				enemies.append(jb)
+		"magma":
+			for i in 4:
+				var c := _make_enemy("spitfire", Vector2(110.0 + 85.0 * i, 190.0 + 55.0 * (i % 2)))
+				c.hp = 0.0
+				enemies.append(c)
+		"crystal":
+			tough.call("geode", Vector2(240, 450))
+			tough.call("sliver", Vector2(140, 420))
+			tough.call("sliver", Vector2(335, 425))
+			tough.call("lancer", Vector2(175, 525))
+			tough.call("spike", Vector2(315, 520))
+			tough.call("sliver", Vector2(440, 215))   # too far: not warded
+		"plasma":
+			for i in 2:
+				var n: Dictionary = tough.call("nimbus", Vector2(soldier_pos.x + (-120.0 if i == 0 else 6.0), 230.0 + 50.0 * i))
+				n["bolt_t"] = 0.15 + 0.5 * i
+		"sentinel":
+			for i in 5:
+				wave_queue.push_front("probe")
+			wave_queue.append("gunner")
+			_spawn_formation()
+	_intro = {}   # no new-enemy card over the picture
+
+func _draw_ways() -> void:   # on the light layer
+	for l in _way_lines:
+		var a: Vector2 = l[0]
+		var b: Vector2 = l[1]
+		if String(l[2]) == "ward":
+			var pul: float = 0.55 + 0.25 * sin(time_alive * 6.0 + a.x * 0.05)
+			_fx.draw_line(a, b, Color(0.85, 0.5, 1.0, pul), 3.0, true)
+			_fx.draw_line(a, b, Color(1.0, 0.85, 1.0, pul), 1.2, true)
+			var r: float = float(l[3]) * 1.35
+			_fx.draw_polyline(PackedVector2Array([b + Vector2(0, -r), b + Vector2(r * 0.8, 0), b + Vector2(0, r), b + Vector2(-r * 0.8, 0), b + Vector2(0, -r)]), Color(1.0, 0.65, 0.95, 0.75 * pul), 1.5, true)
+		else:
+			var n: Vector2 = (b - a).orthogonal().normalized() * sin(time_alive * 30.0) * 2.0
+			_fx.draw_polyline(PackedVector2Array([a, a.lerp(b, 0.5) + n, b]), Color(1.0, 0.8, 0.3, 0.8), 1.5, true)
+	for e in enemies:   # a Nimbus about to strike: the line the lightning will take
+		var w: float = float(e.get("bolt_w", 0.0))
+		if w <= 0.0:
+			continue
+		var k: float = 1.0 - w / BOLT_WARN
+		var x: float = e.pos.x
+		var y0: float = e.pos.y + float(e.r) * 0.6
+		var y1: float = BASE_Y - DOME_RY - 8.0
+		var flick: float = 0.5 + 0.5 * sin(time_alive * (26.0 + 30.0 * k))
+		var y := y0
+		while y < y1:   # a dashed line that fills in as the strike nears
+			_fx.draw_line(Vector2(x, y), Vector2(x, minf(y + 6.0 + 10.0 * k, y1)), Color(1.0, 0.92, 0.35, (0.3 + 0.6 * k) * (0.6 + 0.4 * flick)), 1.5 + 1.5 * k, true)
+			y += 18.0
+		_fx.draw_arc(Vector2(e.pos), float(e.r) * (1.5 - 0.3 * k), 0.0, TAU, 24, Color(1.0, 0.95, 0.5, 0.35 + 0.5 * k * flick), 1.5, true)
 
 func _spawn_formation(half: float = 0.0) -> void:   # half: -1 = the left half of the sky, 1 = the right, 0 = anywhere
 	var id: String = wave_queue[0]
@@ -1259,8 +1537,9 @@ func _spawn_formation(half: float = 0.0) -> void:   # half: -1 = the left half o
 			i += 1
 	var shape: String = FORM_SHAPES[rng.randi() % FORM_SHAPES.size()]
 	var ward := ""   # SENTINELS (FAMILY WAYS): Probes fly as a wedge with a Gunner tucked behind its point
-	if FAMILY_WAYS and id == "probe" and n >= 3 and wave_queue.has("gunner"):
+	if FAMILY_WAYS and not WAYS_OFF.has("sentinel") and id == "probe" and n >= 3 and wave_queue.has("gunner"):
 		ward = "gunner"
+		_ways_count("escorts")
 		wave_queue.remove_at(wave_queue.find("gunner"))
 		shape = "vee"
 	elif shape == _form_last:   # never the same shape twice running
@@ -1573,6 +1852,7 @@ func _ai_threat(p0: Vector2, target_x: float) -> float:
 		for s in _strikes:   # a planet hazard about to land: inside its circle is not safe
 			if float(s.t) < 1.3:
 				worst = minf(worst, p.distance_to(s.pos) - STRIKE_R + 24.0)
+		worst = minf(worst, _ways_threat(p, 0.05 * k))   # FAMILY WAYS: a Nimbus about to strike
 		for m in _ai_marks:
 			worst = minf(worst, p.distance_to(m) - BOSS_MARK_R)
 	for i in _ai_p.size():
@@ -2166,7 +2446,7 @@ func _update_bullets(delta: float) -> void:
 		if _eb_hit(b):
 			if inv_t <= 0.0:
 				stat_hit_bullet += 1
-			_hurt_pilot(GOO_DMG)
+			_hurt_pilot(float(b.get("dmg", GOO_DMG)))
 			continue
 		if b.pos.y < FIELD_H + 20.0:
 			live_eb.append(b)
@@ -2380,6 +2660,7 @@ func _update_enemies(delta: float) -> void:
 				e.pos += e.vel * delta + Vector2(sin(e.t * 2.3 + e.ph) * 14.0 * delta, 0.0)
 			"boss":
 				_boss_move(e, def, delta, live)   # the whole boss move lives in the BOSS ENTRANCE AND DEFEAT block now
+		_ways_move(e, prev, delta)   # FAMILY WAYS: a charging Nimbus holds still, a Junk Bolt is pulled to a machine
 		# frozen solid: it does not move (or shoot) until the ice breaks
 		if float(e.get("freeze_t", 0.0)) > 0.0:
 			e.freeze_t = float(e.freeze_t) - delta
@@ -2448,6 +2729,7 @@ func _update_enemies(delta: float) -> void:
 				if e.get("arrived", false):   # her bar slides in once she can be hurt (dev164)
 					_boss_bar_in = minf(_boss_bar_in + delta * 3.0, 1.0)
 		if e.has("picker") and not e.has("runner") and e.hp > 0.0 and _pick_step(e, centre, delta):
+			live.append(e)   # (2026-11-30: without this line a settled picker simply vanished: the habit never happened)
 			continue   # it sits on the shield: it never flies into it
 		if e.type == "crate":
 			if e.hp <= 0.0:
@@ -2634,6 +2916,7 @@ func _kill(e: Dictionary) -> void:
 	elif int(def.xp_tier) >= 1:
 		hitstop = maxf(hitstop, 0.05)
 	pass   # (a shout text stood here: trimmed, Rudy 2026-11-18: less clutter)
+	_ways_kill(e)   # FAMILY WAYS: a wreck to salvage, a drop of lava
 	# a Drifter bursts into spore pods that drift down at the base
 	for k in int(def.get("spores", 0)):
 		var pod := _make_enemy(String(def.get("spawns_on_death", "spore")), e.pos)   # a Hulk bursts into Junk Bolts
@@ -5275,6 +5558,7 @@ func _fx_add(name: String, pos: Vector2, size: float, life: float, rot: float = 
 # only add light), turret charge glows and beams.
 func _draw_fx() -> void:
 	_draw_zaps()
+	_draw_ways()   # FAMILY WAYS: weld lines, wards, the line a strike will take
 	_draw_drone_light()
 	_draw_guard_light()
 	_draw_patches()
@@ -6011,6 +6295,7 @@ func _traits(e: Dictionary) -> Array:
 
 # a shielded bug's bubble takes the hit first; returns what gets through
 func _through_shield(e: Dictionary, dmg: float) -> float:
+	dmg = _ways_dmg(e, dmg)   # FAMILY WAYS: a crystal warded by a Geode
 	var sh: float = float(e.get("shield_hp", 0.0))
 	if sh <= 0.0:
 		return dmg
