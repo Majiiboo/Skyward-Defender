@@ -1010,7 +1010,7 @@ func _check_runs() -> void:
 		var top := Runs.diff_stage(dr, "boss")
 		_expect(first >= last_d and top > first and top <= StageData.MAX_STAGE, "expedition %d runs from difficulty %d to %d" % [n, first, top])
 		last_d = first
-	_expect(Runs.diff_base(1) >= 6 and Runs.diff_base(1) <= 10 and Runs.diff_base(12) >= 50, "expedition 1 is for a player around stage 6-10, expedition 12 for a late-game hero")
+	_expect(Runs.diff_base(1) >= 5 and Runs.diff_base(1) <= 10 and Runs.diff_base(12) >= 50, "expedition 1 is for a player around stage 6-10 (its toughness starts at stage 5 to 10), expedition 12 for a late-game hero")   # (5 since 2026-11-28: at 6 the fair test kit won 16 of 24, at 5 20 of 24; REVIEW-expedition-balance.md)
 	_expect(Runs.diff_base(30) == Runs.diff_base(12) and Runs.late_hp(12) == 1.0 and Runs.late_hp(13) > 1.0 and Runs.late_hp(20) > Runs.late_hp(13) and Runs.late_hp(20) < 1.5, "past expedition 12 it rises gently")
 	# the prize table
 	var crystals := 0
