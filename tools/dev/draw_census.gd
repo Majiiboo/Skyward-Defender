@@ -19,7 +19,20 @@ static func d(kind: String, c: Object, ...args: Array) -> void:
 			who += " < " + String(st[2].function)   # a shared helper: say who asked
 		var k: String = who + "|" + kind
 		by[k] = int(by.get(k, 0)) + 1
+		# an estimate of the draw calls: light calls batch while the layer, the kind of shape and the
+		# picture stay the same; anything else starts a new batch (a heavy call always does)
+		var bk: String = "heavy"
+		if not HEAVY.has(kind):
+			var shape: String = "prim" if (kind == "draw_line" or kind == "draw_primitive" or kind == "draw_dashed_line") else ("text" if kind.contains("string") else "rect")
+			var tex: int = (args[0] as Object).get_instance_id() if (kind.begins_with("draw_texture") and args[0] != null) else 0
+			bk = "%d %s %d" % [c.get_instance_id(), shape, tex]
+		if bk == "heavy" or bk != _last:
+			breaks[who] = int(breaks.get(who, 0)) + 1
+		_last = bk
 	c.callv(kind, args)
+
+static var breaks := {}
+static var _last := ""
 
 static func report() -> void:
 	var n: float = maxf(float(frames), 1.0)
@@ -47,6 +60,15 @@ static func report() -> void:
 	kinds.sort_custom(func(x, y): return float(per_kind[x]) > float(per_kind[y]))
 	for k in kinds:
 		print("  %-26s %8.1f%s" % [k, float(per_kind[k]), "   heavy" if HEAVY.has(k) else ""])
+	var bt := 0.0
+	for w in breaks:
+		bt += float(breaks[w]) / n
+	print("  about %.0f draw calls a frame start in these functions (batches begun):" % bt)
+	var bw: Array = breaks.keys()
+	bw.sort_custom(func(x, y): return int(breaks[x]) > int(breaks[y]))
+	for w in bw:
+		if float(breaks[w]) / n >= 1.0:
+			print("    %-38s %8.1f" % [w, float(breaks[w]) / n])
 	print("  BY FUNCTION                               heavy    light")
 	var whos: Array = per_func.keys()
 	whos.sort_custom(func(x, y): return float(per_func[x][0]) * 1000.0 + float(per_func[x][1]) > float(per_func[y][0]) * 1000.0 + float(per_func[y][1]))
