@@ -240,8 +240,9 @@ static func runner_kind(run: Dictionary, rng: RandomNumberGenerator) -> String:
 # platform. Past expedition 12 it stays at the top of DIFF and the bugs gain LATE_HP of health an
 # expedition (late_hp): a gentle rise that never ends.
 # EXPEDITION 1 IS FOR A PLAYER AROUND CAMPAIGN STAGE 6-10 (its toughness starts one stage under what he has reached: he meets it with one card); EXPEDITION 12 NEEDS A LATE-GAME HERO.
-static var DIFF := [5, 8, 11, 15, 23, 26, 33, 36, 41, 46, 51, 55]   # (2026-11-28, REVIEW-expedition-balance.md: the first eight were 6, 9, 13, 17, 21, 26, 31, 36: the first four lower, the 5th and 7th higher; a static var so the test player can put the old table back)
+static var DIFF := [5, 8, 11, 15, 23, 26, 32, 36, 41, 49, 51, 55]   # (2026-11-30: 7th 33 -> 32, 10th 46 -> 49, the fair hero is weak at one and strong at the other; 2026-11-28, REVIEW-expedition-balance.md: the first eight were 6, 9, 13, 17, 21, 26, 31, 36: the first four lower, the 5th and 7th higher; a static var so the test player can put the old table back)
 static var FINAL_UP := 2
+static var FIRST_UP := 0   # (see diff_stage: the first board s final platform and elites)
 static var LATE_HP := 0.04
 static func diff_base(n: int) -> int:
 	return int(DIFF[clampi(n, 1, DIFF.size()) - 1])
@@ -253,11 +254,12 @@ static func diff_stage(run: Dictionary, kind: String = "") -> int:
 	if kind == "":
 		kind = String(run.get("node", "fight"))
 	var d := diff_base(int(run.get("exp", 1))) + stage_i(run)
+	var first := stage_i(run) == 0   # THE FIRST BOARD IS THE GENTLEST (2026-11-30): its final platform and its elites are fought FIRST_UP stages up, not FINAL_UP / ELITE_UP (fewer bugs: he has one to seven cards)
 	if kind == "boss":
-		return clampi(d + FINAL_UP, 1, StageData.MAX_STAGE)
+		return clampi(d + (FIRST_UP if first else FINAL_UP), 1, StageData.MAX_STAGE)
 	d += eff_step(run) / 2 + int(vary(run).stage)
 	if kind == "elite" or kind == "champ":
-		d += ELITE_UP + (CHAMP_UP if kind == "champ" else 0)
+		d += (FIRST_UP if first and kind == "elite" else ELITE_UP) + (CHAMP_UP if kind == "champ" else 0)
 	return clampi(d, 1, StageData.MAX_STAGE)
 
 # the later families are tougher bug for bug (a Bulwark has nearly twice a Drifter's health and bursts
@@ -271,16 +273,25 @@ static func family_ease(run: Dictionary) -> float:
 # and their shots fly faster (goo 135 px a second, a Sentinel laser 230), so they hit the hero more
 # often: FAMILY_HIT takes that out of what an enemy hit does to him (battle _enemy_hit, run mode only)
 static var FAMILY_HIT := [1.0, 0.9, 0.95, 0.9, 0.7, 0.6]
+# AND THE HITS ON THE HERO GROW WITH THE BOARDS (2026-11-30): + HIT_STEP a board after the first. His health cards
+# multiply (Flight Suit +25% each), so from the second board on nothing could hurt him and winners ended at full health.
+# By the expedition (HIT_STEPS; the last entry serves every later one): none on expeditions 1 to 3, where a
+# low-level hero's own health is already what gives out (measured at 0.3: winners ended at 38 to 54% health and
+# every lost attempt was the hero). HIT_STEP 0 or more = that value for every expedition (the test player).
+static var HIT_STEPS := [0.0, 0.0, 0.0, 0.15, 0.45, 0.45, 0.45, 0.45, 0.45, 0.45, 0.45, 0.45]
+static var HIT_STEP := -1.0
+static func hit_step(n: int) -> float:
+	return HIT_STEP if HIT_STEP >= 0.0 else float(HIT_STEPS[clampi(n, 1, HIT_STEPS.size()) - 1])
 static func hit_ease(run: Dictionary) -> float:
 	var a := float(FAMILY_HIT[family(run)])
 	var s := second_share(run)
-	return lerpf(a, float(FAMILY_HIT[family2(run)]), s) if s > 0.0 else a
+	return (lerpf(a, float(FAMILY_HIT[family2(run)]), s) if s > 0.0 else a) * (1.0 + hit_step(int(run.get("exp", 1))) * stage_i(run))
 
 # THE WAVES OF A FIGHT (battle run mode): the role waves of the difficulty stage (StageData.role_waves:
 # how many of each role, no family yet), a slice of them (a fight WAVES long, starting where the seed
 # says: vary; the final platform its last ones, the very last made BIG_WAVE bigger), each role then
 # given to the stage's families, and on the final platform the stage's boss with the last wave.
-static var BIG_WAVE := 1.3
+static var BIG_WAVE := 1.15   # (2026-11-30: was 1.3; the last boss lives longer now, FINAL_BOSS_LIFE)
 static var FINAL_FROM := 0.45
 static func fight_waves(run: Dictionary, kind: String = "") -> Array:
 	if kind == "":
@@ -294,7 +305,7 @@ static func fight_waves(run: Dictionary, kind: String = "") -> Array:
 		var wave: Array = []
 		var big: bool = kind == "boss" and w == cut.size() - 1
 		for spec in cut[w]:
-			var total := roundi(int(spec[1]) * (BIG_WAVE if big else 1.0))
+			var total := roundi(int(spec[1]) * ((BIG_WAVE_MINI if boss_mini(run) else BIG_WAVE) if big else 1.0))
 			var k := mini(roundi(total * share), total) if sec >= 0 else 0
 			if total - k > 0:
 				wave.append([StageData.family_unit(lead, String(spec[0])), total - k])
@@ -1307,16 +1318,37 @@ static var BOSS_HP := 1.0     # the final platform s bugs on top of that
 # health for every card level carried beyond CARD_FREE, up to x CARD_HP_CAP. CARD_HP 0 = off.
 # ON since 2026-11-28 (REVIEW-expedition-balance.md): from the second board on a fair hero was never touched again and
 # ended every long expedition at full health; this is the dial that leaves the first board alone.
-static var CARD_HP := 0.15   # (was 0.0 = off)
+static var CARD_HP := 0.05   # (0.0 = off until 2026-11-28, then 0.15; 0.05 since 2026-11-30: the board table carries the climb now, and at 0.15 the final platforms and elites were spikes that ended most lost attempts)
 static var CARD_FREE := 14   # (was 16)
-static var CARD_HP_CAP := 2.5   # (was 3.0)
+static var CARD_HP_CAP := 1.5   # (was 3.0, then 2.5)
+# THE ORDINARY FIGHTS GROW WITH THE CARDS TOO, more gently (2026-11-30, REVIEW-expedition-balance-2.md): CARD_HP_PLAIN
+# for a plain fight or a champion, never on the first board (stage 0). 0 = off.
+static var CARD_HP_PLAIN := 0.0
 static func card_hp(run: Dictionary) -> float:
-	if CARD_HP <= 0.0 or not (String(run.get("node", "")) in ["boss", "elite"]):
+	var hard := String(run.get("node", "")) in ["boss", "elite"]
+	var per := CARD_HP if hard else (CARD_HP_PLAIN if stage_i(run) > 0 else 0.0)
+	if per <= 0.0:
 		return 1.0
 	var n := RouteCards.count(run) if RouteCards.on(run) else 0   # (2026-11-28: under the Expedition cards run.cards is empty, so this counted nothing and the dial was dead)
 	for id in card_levels(run):
 		n += int(card_levels(run)[id])
-	return minf(1.0 + CARD_HP * maxi(n - CARD_FREE, 0), CARD_HP_CAP)
+	return minf(1.0 + per * maxi(n - CARD_FREE, 0), CARD_HP_CAP)
+
+# THE FIRST BOARD IS THE GENTLEST (2026-11-30): he meets it with one to five cards, so its plain fights and elites
+# have FIRST_HP of their health (its final platform FIRST_FINAL_HP). An under-levelled kit gets through it and
+# fails further up, at a champion or a boss.
+static var FIRST_HP := 0.85
+static var FIRST_FINAL_HP := 0.65
+static func first_ease(run: Dictionary) -> float:
+	if stage_i(run) > 0:
+		return 1.0
+	return FIRST_FINAL_HP if String(run.get("node", "")) == "boss" else FIRST_HP
+
+# A LOST LIFE WEARS THE ENEMY DOWN TOO (2026-11-30): the fight he takes right after a lost life has LIFE_EASE of its
+# bug health for every life lost since he last cleared a stop (run.falls). 1.0 = off.
+static var LIFE_EASE := 0.8
+static func life_ease(run: Dictionary) -> float:
+	return pow(LIFE_EASE, clampi(int(run.get("falls", 0)), 0, LIVES))
 
 # (the ladder: + STAGE_HP for every stage of the expedition behind him, on top of the row's; the
 # family's ease; the gentle rise past expedition 12)
@@ -1324,6 +1356,27 @@ static var STAGE_HP := 0.0
 # THE STAGES CLIMB BY MULTIPLYING (x STAGE_MULT a stage), because the Expedition cards stack by multiplying:
 # a hero who fought everything keeps ahead of it, one who took the safe way falls behind stage by stage.
 static var STAGE_MULT := 1.8   # (2026-11-28: was 1.6; the cards outgrew it)
+# A TABLE IN ITS PLACE (2026-11-30, REVIEW-expedition-balance-2.md): the bug health of board 1, 2, 3, 4, 5 against board 1.
+# The cards do not grow evenly: the damage and fire-rate cards come early and then reach their caps, so the hero's
+# firepower jumps over the first two boards and flattens. An even x1.8 a board was a wall on board 1 and a walk
+# after it. Empty = the old rule (STAGE_MULT to the power of the board).
+# One row an expedition (the last row serves every later one), because the fair hero's own strength does not climb
+# evenly either (weak just before he ascends, strong just after).
+static var STAGE_UP: Array = []           # (the test player: one row for every expedition of a sweep; empty = STAGE_UPS)
+static var STAGE_UPS: Array = [[1.0, 2.2, 4.6], [1.0, 2.5, 5.5], [1.0, 2.5, 5.5], [1.0, 2.5, 5.5, 10.5], [1.0, 3.2, 8.5, 20.0], [1.0, 3.2, 8.5, 20.0], [1.0, 3.2, 8.5, 20.0], [1.0, 3.4, 9.5, 23.0],
+	[1.0, 2.8, 6.7, 14.0, 25.0], [1.0, 5.2, 16.0, 36.0, 66.0], [1.0, 4.3, 12.2, 27.5, 51.0], [1.0, 4.6, 13.2, 31.0, 58.0]]
+static func stage_up(i: int, n: int = 1) -> float:
+	var row: Array = STAGE_UP
+	if row.is_empty() and not STAGE_UPS.is_empty():
+		row = STAGE_UPS[clampi(n, 1, STAGE_UPS.size()) - 1]
+	if row.is_empty():
+		return pow(STAGE_MULT, i)
+	return float(row[clampi(i, 0, row.size() - 1)])
+# THE BOSSES DO NOT FOLLOW THAT TABLE: a boss's own health climbs BOSS_STEP a board (the old even rule), or the last
+# boss of a long expedition would live for minutes (measured: 130 to 330 s at x27 and x81). boss_life carries it.
+static var BOSS_STEP := 1.8
+static func boss_damp(run: Dictionary) -> float:
+	return pow(BOSS_STEP, stage_i(run)) / maxf(stage_up(stage_i(run), int(run.get("exp", 1))), 0.01)
 # and a later expedition s bugs are tougher from its first stop: + EXP_HP an expedition (through 12; late_hp carries on from there).
 # A late-game kit is strong enough that the first stop s ease (RUN_HP) would make the high expeditions a walk.
 static var EXP_HP := 0.06
@@ -1334,25 +1387,30 @@ static func exp_hp(n: int) -> float:
 	return 1.0 + EXP_HP * (n - 1) + EXP_LATE * maxi(n - EXP_LATE_FROM, 0)
 static func step_hp(run: Dictionary) -> float:
 	var node := String(run.get("node", ""))
-	return card_hp(run) * RUN_HP * (1.0 + STEP_HP * eff_step(run) + STAGE_HP * stage_i(run)) * pow(STAGE_MULT, stage_i(run)) * family_ease(run) * late_hp(int(run.get("exp", 1))) * exp_hp(int(run.get("exp", 1))) * (BOSS_HP if node == "boss" else 1.0) * (ELITE_HP * CHAMP_HP if node == "champ" else 1.0)
+	return card_hp(run) * first_ease(run) * life_ease(run) * (MINI_PLATFORM_HP if node == "boss" and boss_mini(run) else 1.0) * RUN_HP * (1.0 + STEP_HP * eff_step(run) + STAGE_HP * stage_i(run)) * stage_up(stage_i(run), int(run.get("exp", 1))) * family_ease(run) * late_hp(int(run.get("exp", 1))) * exp_hp(int(run.get("exp", 1))) * (BOSS_HP if node == "boss" else 1.0) * (ELITE_HP * CHAMP_HP if node == "champ" else 1.0)
 
 # HOW LONG THE BOSS ITSELF LIVES (2026-11-28, REVIEW-expedition-balance.md). In an Expedition a boss has the
 # OLD plain boss health (battle BOSS_HP 3.4: the campaign's far larger BOSS_STAGE_HP is skipped for every
 # trial-type fight), so against the Expedition cards a champion's mini-boss lasts about 15 s and a final
 # platform's boss about 8. These dials multiply the health of THE BOSS ALONE (never its escort).
-# NOT WIRED YET: battle.gd _boss_hp() has to read it, one line at its top:
+# WIRED since 2026-11-30 (REVIEW-expedition-balance-2.md): battle.gd _boss_hp() starts with
 #     if run_mode: return BOSS_HP * Runs.boss_life(_run, _run_kind())
-# Until then they change nothing in the game (tools/dev/expedition_sim.gd EXP_BOSS_HOOK=1 plays as if it were there).
-static var CHAMP_BOSS_LIFE := 1.0   # a champion's mini-boss
-static var MINI_BOSS_LIFE := 1.0    # the young boss on the final platform of a stage that is not the last
-static var FINAL_BOSS_LIFE := 1.0   # the grown boss on the expedition's last platform
+# Raised TOGETHER with easing the bugs round the boss (MINI_PLATFORM_HP, BIG_WAVE_MINI, BIG_WAVE below): alone, a boss that lives longer broke the base.
+static var CHAMP_BOSS_LIFE := 1.3   # a champion s mini-boss (was 1.0: it lives about 20 to 35 s now)
+static var MINI_BOSS_LIFE := 4.5    # the young boss on the final platform of a stage that is not the last (was 1.0: 6 to 14 s; now about 20 to 30)
+static var FINAL_BOSS_LIFE := 1.6   # the grown boss on the expedition's last platform (was 1.0)
+# and so that a longer-lived young boss does not break the base, the ordinary bugs round it are eased: on the
+# final platform of a board that is not the last, every bug has MINI_PLATFORM_HP of its health (the boss too:
+# MINI_BOSS_LIFE is on top of it) and the last wave is BIG_WAVE_MINI times its size (the last board keeps BIG_WAVE).
+static var MINI_PLATFORM_HP := 0.85
+static var BIG_WAVE_MINI := 1.0
 static func boss_life(run: Dictionary, kind: String = "") -> float:
 	if kind == "":
 		kind = String(run.get("node", "fight"))
 	if kind == "champ":
-		return CHAMP_BOSS_LIFE
+		return CHAMP_BOSS_LIFE * boss_damp(run)
 	if kind == "boss":
-		return MINI_BOSS_LIFE if boss_mini(run) else FINAL_BOSS_LIFE
+		return (MINI_BOSS_LIFE if boss_mini(run) else FINAL_BOSS_LIFE) * boss_damp(run)
 	return 1.0
 
 # a run's fights are short: the first waves of the stage; the boss fight is its last waves
@@ -1459,6 +1517,7 @@ static func _advance(run: Dictionary) -> void:
 		run["path"] = path
 	run.erase("to")
 	run.erase("skip")
+	run.erase("falls")
 	if has_board(run):   # the stones he walked in this gap are behind him now (the page draws the trail)
 		var walked: Array = run.get("stones", []) if run.get("stones") is Array else []
 		var here: Array = []
@@ -1655,7 +1714,7 @@ static var NOW := -1   # (the checks set a clock; -1 = the real one)
 # A LOST LIFE MENDS (a dial, OFF at 0.0; REVIEW-expedition-balance.md): today a lost life gives nothing back, so a
 # hero who reaches a forced platform at 5% health loses the same fight three times running and the three lives are
 # worth one. Above 0, a lost life (not the last) lifts his health, the shield and the hull to at least this share.
-static var LIFE_MEND := 0.0
+static var LIFE_MEND := 0.5   # (2026-11-30: ON. With it and LIFE_EASE the fight after a lost life is won about 3 times in 4, without them 2 in 5)
 
 static func now() -> int:
 	return NOW if NOW >= 0 else int(Time.get_unix_time_from_system())
@@ -1666,6 +1725,7 @@ static func lives_left(run: Dictionary) -> int:
 static func lose_life(run: Dictionary) -> void:
 	run["lives"] = lives_left(run) - 1
 	run["lost"] = int(run.get("lost", 0)) + 1
+	run["falls"] = int(run.get("falls", 0)) + 1   # (lives lost since he last cleared a stop: life_ease)
 	if LIFE_MEND > 0.0 and lives_left(run) > 0:   # (off by default, see LIFE_MEND)
 		for k in ["hp", "shield", "hull"]:
 			run[k] = maxf(float(run.get(k, 1.0)), LIFE_MEND)

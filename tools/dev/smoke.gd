@@ -1529,7 +1529,7 @@ func _check_works() -> void:
 	sh["fams"] = [0, 0, 0]
 	var hp_a := Runs.step_hp(sh)
 	sh["stage"] = 1
-	_expect(is_equal_approx(hp_a, Runs.RUN_HP) and Runs.step_hp(sh) > hp_a * 1.3, "each stage of an expedition is tougher than the one before, by multiplying")
+	_expect(is_equal_approx(hp_a, Runs.RUN_HP * Runs.FIRST_HP) and Runs.step_hp(sh) > hp_a * 1.3, "each stage of an expedition is tougher than the one before, by multiplying")
 
 # THE MAGMA WORLD family (Luna, 2026-11-10): planet 3
 func _check_magma() -> void:
@@ -2373,11 +2373,11 @@ func _check_route() -> void:
 	Runs.go(lost, 1)
 	Runs.fight_done(lost, false, 0.0, 0.0, 0.0, {})
 	_expect(not Runs.prize_due(plain) and not Runs.prize_due(lost) and int(plain.get("refreshes", 0)) == 0, "a plain fight pays no prize; a lost elite pays none")
-	_expect(Runs.stage_for(pr, "elite") == Runs.stage_for(pr, "fight") + Runs.ELITE_UP, "an elite is fought further up than a plain fight")
+	_expect(Runs.stage_for(pr, "elite") == Runs.stage_for(pr, "fight") + (Runs.FIRST_UP if Runs.stage_i(pr) == 0 else Runs.ELITE_UP), "an elite is fought further up than a plain fight")
 	var bossy := Runs.new_run(1, 1)
 	bossy["fams"] = [0, 0, 0]
 	bossy["node"] = "boss"
-	_expect(is_equal_approx(Runs.step_hp(bossy), Runs.RUN_HP * Runs.BOSS_HP), "the final platform is tougher by BOSS_HP")
+	_expect(is_equal_approx(Runs.step_hp(bossy), Runs.RUN_HP * Runs.BOSS_HP * Runs.FIRST_FINAL_HP * Runs.MINI_PLATFORM_HP), "the final platform is tougher by BOSS_HP")
 	# an old save: a run under way with no map
 	var old := Runs.new_run(1, 555)
 	old.erase("map")
@@ -2570,7 +2570,7 @@ func _check_board() -> void:
 			var saved: Dictionary = JSON.parse_string(JSON.stringify(sr))
 			_expect(Runs.slip_to(saved) == int(sl.to), "and that survives the save")
 			var kind := Runs.go_slip(sr)
-			_expect(kind == Runs.kind_at(sr, r + 2, int(sl.to)) and kind != "" and bool(sr.skip) and Runs.eff_step(sr) == r + 1 and Runs.step_hp(sr) > Runs.RUN_HP * (1.0 + Runs.STEP_HP * r) * Runs.family_ease(sr) * 0.999, "the throw lands him on a stop two rows on; its fight is a row tougher")
+			_expect(kind == Runs.kind_at(sr, r + 2, int(sl.to)) and kind != "" and bool(sr.skip) and Runs.eff_step(sr) == r + 1 and Runs.step_hp(sr) > Runs.FIRST_HP * Runs.RUN_HP * (1.0 + Runs.STEP_HP * r) * Runs.family_ease(sr) * 0.999, "the throw lands him on a stop two rows on; its fight is a row tougher")
 			_expect(Runs.stage_for(sr, "fight") >= plain - 2, "and is built from a stage about as late")
 			Runs._advance(sr)
 			_expect(int(sr.step) == r + 2 and int(sr.at) == int(sl.to) and int(sr.cleared) == r + 1 and Array(sr.path).size() == r + 3 and int(sr.path[r + 1]) == -1 and not sr.has("skip") and Array(sr.stones).size() == 2, "the row between is passed, not cleared: the run is two rows on, one stop richer")
@@ -2622,10 +2622,10 @@ func _check_lives() -> void:
 	var kind := Runs.go(run, to_i)
 	var st0 := Runs.stage_for(run, kind)
 	var v0 := str(Runs.vary(run))
-	var before := JSON.stringify([run.hp, run.shield, run.hull, run.cards, run.boosts, run.step, run.at, run.cleared, run.path])
+	var before := JSON.stringify([run.hp, maxf(float(run.shield), Runs.LIFE_MEND), run.hull, run.cards, run.boosts, run.step, run.at, run.cleared, run.path])
 	Runs.fight_done(run, false, 0.0, 0.0, 0.0, {"magnet": 3, "heavy_bolts": 1})
 	_expect(Runs.lives_left(run) == Runs.LIVES - 1 and bool(run.alive) and not Runs.over(run), "a lost fight costs a life, not the run (%d lives a run)" % Runs.LIVES)
-	_expect(JSON.stringify([run.hp, run.shield, run.hull, run.cards, run.boosts, run.step, run.at, run.cleared, run.path]) == before, "he is as he was before the fight: health, shield, hull, cards, field works, the stop he stood on")
+	_expect(JSON.stringify([run.hp, run.shield, run.hull, run.cards, run.boosts, run.step, run.at, run.cleared, run.path]) == before, "he is where he was before the fight, patched up to LIFE_MEND: cards, field works, the stop he stood on")
 	_expect(Runs.on_stone(run) == -1 and not run.has("to") and String(run.node) == "" and not Runs.hops(run).stones.is_empty(), "back on the platform he flew from, free to hop again")
 	var back: Dictionary = JSON.parse_string(JSON.stringify(run))
 	_expect(Runs.lives_left(back) == Runs.LIVES - 1 and Runs.links(back).has(to_i), "the stop he failed stays open (and the lives survive the save)")
@@ -2661,7 +2661,7 @@ func _check_lives() -> void:
 		offs[int(v.stage)] = true
 		slices[int(v.wave)] = true
 		var stg := Runs.stage_for(vr, "fight")
-		if absi(stg - (Runs.diff_base(2) + 1)) > 1 or Runs.stage_for(vr, "boss") != Runs.diff_base(2) + Runs.FINAL_UP:
+		if absi(stg - (Runs.diff_base(2) + 1)) > 1 or Runs.stage_for(vr, "boss") != Runs.diff_base(2) + Runs.FIRST_UP:
 			_expect(false, "seed %d: a stop of expedition 2 fights at difficulty %d" % [sd, stg])
 		var cut := Runs.fight_waves(vr, "fight")
 		if cut.size() != 4 or str(cut) != str(Runs.fight_waves(vr, "fight")):
@@ -2843,7 +2843,7 @@ func _check_route_cards() -> void:
 	var cr := Runs.new_run(1, 4242)
 	cr["node"] = "champ"
 	cr["fams"] = [0, 0, 0]
-	_expect(Runs.is_fight("champ") and is_equal_approx(Runs.step_hp(cr), Runs.RUN_HP * Runs.ELITE_HP * Runs.CHAMP_HP) and Runs.diff_stage(cr, "champ") == Runs.diff_stage(cr, "elite") + Runs.CHAMP_UP, "a champion is much harder than an elite")
+	_expect(Runs.is_fight("champ") and is_equal_approx(Runs.step_hp(cr), Runs.RUN_HP * Runs.ELITE_HP * Runs.CHAMP_HP * Runs.FIRST_HP) and Runs.diff_stage(cr, "champ") == Runs.diff_stage(cr, "elite") + Runs.CHAMP_UP + Runs.ELITE_UP - Runs.FIRST_UP, "a champion is much harder than an elite")
 	Runs.fight_done(cr, true, 1.0, 1.0, 1.0, {})
 	var co := Runs.prize_offers(s, cr)
 	_expect(String(cr.prize_k) == "champ" and co.size() == 3 and RouteCards.tier_of(String(co[0])) == "legendary" and RouteCards.tier_of(String(co[2])) == "legendary" and Runs.prize_picks(s, cr) == 1, "and pays a LEGENDARY pick")

@@ -9730,6 +9730,8 @@ func _boss_stage_fight() -> bool:
 	return StageData.boss_kind(stage) != "" and not horde and not boss_rush and not _preview and (not _is_trial() or bounty != "")
 
 func _boss_hp() -> float:
+	if run_mode:   # an Expedition: how long its bosses live is the run's dial (Runs.boss_life: champion, young boss, last boss)
+		return BOSS_HP * Runs.boss_life(_run, _run_kind())
 	if not _boss_stage_fight():
 		return BOSS_HP
 	var f: float = float(BOSS_CURVE[BOSS_CURVE.size() - 1][1])

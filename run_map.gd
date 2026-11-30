@@ -411,7 +411,7 @@ func _build_run() -> void:
 	_lives.draw.connect(_draw_lives)
 	_lives.pressed.connect(func():
 		if not _busy:
-			_say_text(null, "Lives  %d / %d" % [Runs.lives_left(run), Runs.LIVES], Color(1.0, 0.82, 0.36), "A lost fight costs one and puts you back"))
+			_say_text(null, "Lives  %d / %d" % [Runs.lives_left(run), Runs.LIVES], Color(1.0, 0.82, 0.36), "A lost fight costs one and patches you up" if Runs.LIFE_MEND > 0.0 else "A lost fight costs one and puts you back"))
 	top.add_child(_lives)
 	if _boarded:   # THE RETREATS: a back arrow and a pip for each one left; a tap steps him back one hop
 		_pips = Button.new()
@@ -659,7 +659,8 @@ func _place_hero(arrive: bool) -> void:
 			get_tree().create_timer(0.35).timeout.connect(func():
 				if is_instance_valid(self):
 					var left := Runs.lives_left(run)
-					_say_text(null, "Life lost", Color(1.0, 0.82, 0.36), "%d left. You are back where you were." % left if left != 1 else "Your last one. You are back where you were."))
+					var back := "Patched up. The enemy is worn down too." if Runs.LIFE_MEND > 0.0 and Runs.LIFE_EASE < 1.0 else ("Patched up." if Runs.LIFE_MEND > 0.0 else "You are back where you were.")   # (a lost life gives a real second chance: Runs.LIFE_MEND / LIFE_EASE)
+					_say_text(null, "Life lost", Color(1.0, 0.82, 0.36), ("%d left. " % left if left != 1 else "Your last one. ") + back))
 
 func _scroll_for(y: float) -> int:
 	return int(clampf(y - _scroll.size.y * 0.66, 0.0, maxf(_map_h() - _scroll.size.y, 0.0)))
