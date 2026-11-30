@@ -29,6 +29,7 @@ var _wtw: Tween = null
 var _career_sub := ""             # "heroes" | "milestones" | "repeat"
 var _book_cat := "enemies"
 var _busy := false                # a "Claim all" cascade is running
+var _many_ready := false          # two or more to claim in this view: "Claim all" is the gold button, the cards' own are outlines
 static var _seen := {}            # bar memory for this session: a bar fills from where you last saw it
 
 func _ready() -> void:
@@ -47,7 +48,7 @@ func _build() -> void:
 	var root := MarginContainer.new()
 	root.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	for m in ["margin_left", "margin_right"]:
-		root.add_theme_constant_override(m, 12)
+		root.add_theme_constant_override(m, 16)
 	root.add_theme_constant_override("margin_top", 10 + int(SafeAreaMargin.top_inset(get_viewport())))   # the page's picture runs up behind the camera cutout; its buttons start below it
 	root.add_theme_constant_override("margin_bottom", 24)
 	_scroll.add_child(root)
@@ -104,6 +105,7 @@ func _fill(how: String = "arrive", dir: int = 0) -> void:
 	UIKit.clear(_list)
 	_sum = null
 	_sum_make = Callable()
+	_many_ready = false
 	_paint_wallet(int(d.get("coins", 0)), int(d.get("crystals", 0)))
 	_dots()
 	match tab:
@@ -168,7 +170,7 @@ func _bar(key: String, frac: float, col: Color, h: float = 10.0) -> Bar:
 	else:
 		b.frac = from
 		b.ready.connect(func():
-			b.create_tween().tween_property(b, "frac", frac, 0.55).set_delay(0.18).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT))
+			b.create_tween().tween_property(b, "frac", frac, 0.35).set_delay(0.1).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT))
 	return b
 
 func _pic(tex: Texture2D, px: float, dark: bool = false) -> TextureRect:
@@ -214,7 +216,7 @@ static func reward_items(reward: Dictionary) -> Array:
 	if int(reward.get("crystals", 0)) > 0:
 		out.append([UIKit.ic("ic_crystal", "ui_crystal"), int(reward.crystals), UIKit.CYAN])
 	if int(reward.get("pilot_xp", 0)) > 0:
-		out.append([null, int(reward.pilot_xp), UIKit.PURPLE, " XP"])
+		out.append([null, int(reward.pilot_xp), UIKit.TEXT, " XP"])
 	var sh = reward.get("shards", {})
 	if typeof(sh) == TYPE_DICTIONARY:
 		var n := 0
@@ -235,8 +237,7 @@ func _reward_chips(reward: Dictionary, px: float = 16.0, dim: bool = false) -> H
 	for it in reward_items(reward):
 		var p := PanelContainer.new()
 		p.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var c: Color = it[2]
-		p.add_theme_stylebox_override("panel", UIKit.pill(Color(c, 0.13), 11, Vector2(7, 2)))
+		p.add_theme_stylebox_override("panel", UIKit.pill(Color(1, 1, 1, 0.07), 11, Vector2(7, 2)))
 		if it[0] == null:   # pilot XP has no picture of its own (its icon read as a crystal): the number says "XP"
 			var xl := UIKit.label("%s%s" % [UIKit.num(int(it[1])), String(it[3])], 12, UIKit.TEXT)
 			xl.custom_minimum_size = Vector2(0, px)
@@ -260,19 +261,6 @@ func _breathe(ctl: Control) -> void:
 		tw.tween_property(ctl, "self_modulate", Color(1.25, 1.2, 1.05), 0.8).set_trans(Tween.TRANS_SINE)
 		tw.tween_property(ctl, "self_modulate", Color.WHITE, 0.8).set_trans(Tween.TRANS_SINE))
 
-# ... and its button bobs a little
-func _bob(b: Control) -> void:
-	if Perf.lite():
-		return
-	b.ready.connect(func():
-		await get_tree().process_frame
-		if not is_instance_valid(b):
-			return
-		b.pivot_offset = b.size * 0.5
-		var tw := b.create_tween().set_loops()
-		tw.tween_property(b, "scale", Vector2(1.05, 1.05), 0.5).set_trans(Tween.TRANS_SINE)
-		tw.tween_property(b, "scale", Vector2.ONE, 0.5).set_trans(Tween.TRANS_SINE)
-		tw.tween_interval(0.6))
 
 func _paint_wallet(c: int, x: int) -> void:
 	_wc = c
@@ -313,7 +301,11 @@ func _pay_fx(from_ctl: Control, reward: Dictionary) -> void:
 	if not flew:
 		land.call()
 	Sfx.play("claim")
-	_toast("+ " + Progress.reward_text(reward), from)
+	var side: Dictionary = reward.duplicate()   # coins and crystals speak for themselves (they fly, the wallet counts up); only what has no counter is said in words
+	side.erase("coins")
+	side.erase("crystals")
+	if not side.is_empty():
+		_toast("+ " + Progress.reward_text(side), from)
 
 # a reward line that floats up from where it was earned and fades
 func _toast(text: String, at: Vector2 = Vector2(-1, -1)) -> void:
@@ -560,7 +552,19 @@ func _task_button(t: Dictionary, card: Control, tile: bool) -> Control:
 		return l
 	var b: Button
 	if state == "ready":
-		b = UIKit.gold_button("Claim", 14)
+		if _many_ready:   # "Claim all" is the one gold button of the view: the cards' own are outlines
+			b = UIKit.ghost_button("Claim", 14)
+			b.add_theme_font_override("font", UIKit.title_font())
+			var gb := UIKit.box(Color(UIKit.GOLD, 0.08), Color(UIKit.GOLD, 0.75), 14)
+			for st in ["normal", "hover"]:
+				b.add_theme_stylebox_override(st, gb)
+			for fc in ["font_color", "font_hover_color", "font_pressed_color"]:
+				b.add_theme_color_override(fc, UIKit.GOLD)
+		else:
+			b = UIKit.gold_button("Claim", 14)
+			for band in b.get_children():   # the kit sheen leaves a pale sliver in the corner of a button this narrow: off here
+				if band is Control:
+					(band as Control).visible = false
 		b.pressed.connect(func(): _claim_task(card, t, tile))
 	else:
 		b = UIKit.teal_button("Go", 13)
@@ -600,13 +604,11 @@ func _task_card(t: Dictionary) -> Control:
 	name_l.clip_text = true
 	head.add_child(name_l)
 	if String(t.badge) != "":
-		head.add_child(UIKit.chip(String(t.badge), UIKit.PURPLE))
+		head.add_child(UIKit.chip(String(t.badge), UIKit.CYAN))
 	body.add_child(head)
 	body.add_child(_bar_row(t, 10.0))
 	var chips := _reward_chips(t.reward, 16.0, state == "done")
 	body.add_child(chips)
-	if state == "ready":
-		_bob(chips)
 	row.add_child(body)
 	row.add_child(_task_button(t, p, false))
 	p.add_child(row)
@@ -642,8 +644,6 @@ func _task_tile(t: Dictionary) -> Control:
 	var chips := _reward_chips(t.reward, 15.0, state == "done")
 	chips.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	foot.add_child(chips)
-	if state == "ready":
-		_bob(chips)
 	var fsp := Control.new()
 	fsp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	fsp.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -790,7 +790,7 @@ func _bonus_tile() -> Control:
 	var p := PanelContainer.new()
 	p.name = "DailyBonus"
 	p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var sb := UIKit.box(Color(0.075, 0.09, 0.19, 0.94), Color(UIKit.PURPLE, 0.35), 22)
+	var sb := _card_box("go")
 	sb.set_content_margin_all(12)
 	p.add_theme_stylebox_override("panel", sb)
 	var v := VBoxContainer.new()
@@ -802,7 +802,7 @@ func _bonus_tile() -> Control:
 	hv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hv.alignment = BoxContainer.ALIGNMENT_CENTER
 	hv.add_theme_constant_override("separation", 0)
-	hv.add_child(UIKit.title("BONUS", 11, UIKit.PURPLE))
+	hv.add_child(UIKit.title("BONUS", 11, UIKit.SOFT))
 	hv.add_child(UIKit.label(String(t.title), 14, UIKit.TEXT))
 	head.add_child(hv)
 	v.add_child(head)
@@ -822,6 +822,11 @@ func _bonus_tile() -> Control:
 	return p
 
 func _daily() -> void:
+	var ready_n := 0
+	for m0 in Progress.daily(d):
+		if m0.done and not m0.claimed:
+			ready_n += 1
+	_many_ready = ready_n >= 2
 	_summary(_daily_sum)
 	var grid := GridContainer.new()
 	grid.columns = 2
@@ -899,6 +904,29 @@ func _career() -> void:
 			_career_repeat()
 		_:
 			_career_milestones()
+	# what is still shut is shown, with the one thing that opens it
+	if not Contracts.open(d):
+		_locked_line("Hero contracts", "Stage %d" % Contracts.CONTRACTS_FROM)
+	if not Unlocks.open(d, "repeat"):
+		_locked_line("Repeat quests", "Stage %d" % int(Unlocks.UNLOCKS["repeat"].get("stage", 3)))
+
+# something not open yet: a padlock, its name and the one condition
+func _locked_line(what: String, when: String) -> void:
+	var p := PanelContainer.new()
+	var sb := _card_box("done")
+	sb.set_content_margin_all(10)
+	p.add_theme_stylebox_override("panel", sb)
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 10)
+	var lock := _pic(UIKit.ic("ui_padlock"), 18.0)
+	lock.modulate.a = 0.7
+	h.add_child(lock)
+	var l := UIKit.label(what, 13, UIKit.SOFT)
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	h.add_child(l)
+	h.add_child(UIKit.chip(when, UIKit.CYAN))
+	p.add_child(h)
+	_list.add_child(p)
 
 func _sub_dots() -> void:
 	var row := _list.get_node_or_null("CareerSubs")
@@ -909,6 +937,7 @@ func _sub_dots() -> void:
 		UIKit.tab_dots(row, dots)
 
 func _career_milestones() -> void:
+	_many_ready = _sub_ready("milestones") >= 2
 	_summary(func() -> Control:
 		_sub_dots()
 		var all := Progress.career(d)
@@ -917,7 +946,7 @@ func _career_milestones() -> void:
 			if m.claimed:
 				claimed += 1
 		return _sum_row(_pic_frame(UIKit.ic("tab_career", "ic_rank"), 56.0), "%d / %d done" % [claimed, all.size()],
-			"Every milestone done. More will come." if claimed >= all.size() else "One-time goals. They never reset.", float(claimed) / float(maxi(all.size(), 1)), _sub_ready("milestones"), "sum:career"))
+			"Every milestone done. More will come." if claimed >= all.size() else "", float(claimed) / float(maxi(all.size(), 1)), _sub_ready("milestones"), "sum:career"))
 	var done: Array = []
 	var ready: Array = []
 	var going: Array = []
@@ -931,20 +960,22 @@ func _career_milestones() -> void:
 			t["order"] = going.size()
 			going.append(t)
 	going.sort_custom(func(a, b): return float(a.progress) / float(a.goal) - 0.0001 * float(a.order) > float(b.progress) / float(b.goal) - 0.0001 * float(b.order))   # the closest first (ties: the table order)
-	for t in ready + going.slice(0, 4):   # the four closest in full; the far ones wait in one slim line
+	var full := clampi(6 - ready.size(), 1, 4)   # about six cards on the page; the far ones wait in one slim line
+	for t in ready + going.slice(0, full):
 		_list.add_child(_task_card(t))
-	if going.size() > 4:
-		_list.add_child(_done_group(going.slice(4), "Later", UIKit.SOFT))
+	if going.size() > full:
+		_list.add_child(_done_group(going.slice(full), "Later", UIKit.SOFT))
 	if not done.is_empty():
 		_list.add_child(_done_group(done))
 
 func _career_repeat() -> void:
+	_many_ready = _sub_ready("repeat") >= 2
 	_summary(func() -> Control:
 		_sub_dots()
 		var lv := 0
 		for m in Progress.repeat(d):
 			lv += int(m.lv) - 1
-		return _sum_row(_pic_frame(UIKit.ic("tab_repeat", "ic_rank"), 56.0), "%d claimed" % lv, "They come back bigger each time.", -1.0, _sub_ready("repeat")))
+		return _sum_row(_pic_frame(UIKit.ic("tab_repeat", "ic_rank"), 56.0), "%d claimed" % lv, "Bigger each time.", -1.0, _sub_ready("repeat")))
 	var ts: Array = []
 	for m in Progress.repeat(d):
 		ts.append(_repeat_task(String(m.def.id)))
@@ -970,16 +1001,10 @@ func _hero_card(hid: String) -> Control:
 	var cs := Contracts.list(d, hid)
 	var ready := 0
 	var shards := 0
-	var paid := 0
 	for c in cs:
 		if c.done:
 			ready += 1
 			shards += int(c.reward.shards[hid])
-	var all = d.get("contracts", {})
-	var mine = all.get(hid, {}) if typeof(all) == TYPE_DICTIONARY else {}
-	if typeof(mine) == TYPE_DICTIONARY:
-		for k in Contracts.ORDER:
-			paid += clampi(int(mine.get("c_" + String(k), 0)), 0, 5)
 	var p := PanelContainer.new()
 	p.name = "Hero_" + hid
 	p.add_theme_stylebox_override("panel", _card_box("ready" if ready > 0 else "go"))
@@ -997,8 +1022,6 @@ func _hero_card(hid: String) -> Control:
 	face.clip_children = CanvasItem.CLIP_CHILDREN_AND_DRAW
 	face.add_child(_pic(Codex.hero_tex(hid), 68.0))
 	left.add_child(face)
-	var marks := UIKit.title("%d / 15" % paid, 11, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
-	left.add_child(marks)
 	row.add_child(left)
 	var body := VBoxContainer.new()
 	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1007,7 +1030,7 @@ func _hero_card(hid: String) -> Control:
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 6)
 	head.add_child(_pic(UIKit.element_icon(el), 18.0))
-	var nm := UIKit.title(String(Heroes.ROSTER[hid].name), 17, UIKit.TEXT)
+	var nm := UIKit.title(String(Heroes.ROSTER[hid].name), 15, UIKit.TEXT)
 	nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(nm)
 	if String(hh.selected) == hid:
@@ -1017,7 +1040,6 @@ func _hero_card(hid: String) -> Control:
 		var kind := String(c.kind)
 		var line := HBoxContainer.new()
 		line.add_theme_constant_override("separation", 7)
-		line.add_child(_pic(_kind_pic(kind, hid), 18.0))
 		var kl := UIKit.label(String(KIND_NAME[kind]), 12, UIKit.SOFT)
 		kl.custom_minimum_size = Vector2(46, 0)
 		line.add_child(kl)
@@ -1088,7 +1110,6 @@ func _hero_slim(hid: String) -> Control:
 	bars.add_theme_constant_override("separation", 6)
 	bars.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	for c in Contracts.list(d, hid):
-		bars.add_child(_pic(_kind_pic(String(c.kind), hid), 14.0))
 		bars.add_child(_bar("h:%s:%s:%d" % [hid, String(c.kind), int(c.goal)], float(c.progress) / maxf(float(c.goal), 1.0), GREEN if c.finished else ecol, 6.0))
 	v.add_child(bars)
 	h.add_child(v)
@@ -1126,7 +1147,7 @@ func _career_heroes() -> void:
 	_summary(func() -> Control:
 		_sub_dots()
 		var duty := String(Heroes.read(d).selected)
-		return _sum_row(_pic_frame(UIKit.ic("mat_shard", "ic_shard"), 56.0), "Hero contracts", "Fight with a hero to fill his. Paid in his shards.", -1.0, _heroes_ready()) if Heroes.ROSTER.has(duty) else Control.new())
+		return _sum_row(_pic_frame(UIKit.ic("mat_shard", "ic_shard"), 56.0), "Hero contracts", "Paid in his shards.", -1.0, _heroes_ready()) if Heroes.ROSTER.has(duty) else Control.new())
 	var owned: Array = []
 	var locked: Array = []
 	for hid in Heroes.ORDER:
@@ -1198,26 +1219,6 @@ static func trophy_owed(t: Dictionary) -> int:   # crystals waiting on a trophy
 		n += int(Progress.TROPHY_REWARD[tier].crystals)
 	return n
 
-# a light that sweeps once over a tile you have earned (not in battery saver)
-func _shine(b: Control, delay: float) -> void:
-	if Perf.lite():
-		return
-	b.clip_contents = true
-	var band := Control.new()
-	band.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	band.set_anchors_preset(Control.PRESET_FULL_RECT)
-	var x := [-0.5]
-	band.draw.connect(func():
-		var w := band.size.x
-		var hh := band.size.y
-		var cx: float = x[0] * w
-		band.draw_colored_polygon(PackedVector2Array([Vector2(cx - 6, 0), Vector2(cx + 16, 0), Vector2(cx - 14, hh), Vector2(cx - 36, hh)]), Color(1, 1, 1, 0.13)))
-	b.add_child(band)
-	band.ready.connect(func():
-		var tw := band.create_tween()
-		tw.tween_interval(0.35 + delay)
-		tw.tween_method(func(v: float): x[0] = v; band.queue_redraw(), -0.5, 1.6, 0.55).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-		tw.tween_callback(band.queue_free))
 
 # a flat tile that is one button (its children do not take the tap)
 func _tile_button(state: String, h: float) -> Button:
@@ -1250,11 +1251,11 @@ func _tile_body(b: Button, pad: float = 7.0) -> VBoxContainer:
 	b.add_child(v)
 	return v
 
-func _trophy_tile(id: String, i: int = 0) -> Control:
+func _trophy_tile(id: String, _i: int = 0) -> Control:
 	var t := _trophy(id)
 	var owed := trophy_owed(t)
 	var reached := int(t.reached)
-	var b := _tile_button("ready" if owed > 0 else ("go" if reached > 0 else "done"), 146.0)
+	var b := _tile_button("ready" if owed > 0 else ("go" if reached > 0 else "done"), 128.0)
 	b.name = "Trophy_" + id
 	var v := _tile_body(b)
 	var medal := Medal.new()
@@ -1274,11 +1275,10 @@ func _trophy_tile(id: String, i: int = 0) -> Control:
 		var pill := PanelContainer.new()
 		pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		pill.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		pill.add_theme_stylebox_override("panel", UIKit.pill(UIKit.GOLD, 12, Vector2(10, 3)))
-		var am := UIKit.amount(UIKit.ic("ic_crystal", "ui_crystal"), owed, UIKit.GOLD_INK, 15.0, 12)
+		pill.add_theme_stylebox_override("panel", UIKit.pill(Color(UIKit.GOLD, 0.14) if _many_ready else UIKit.GOLD, 12, Vector2(10, 3)))
+		var am := UIKit.amount(UIKit.ic("ic_crystal", "ui_crystal"), owed, UIKit.GOLD if _many_ready else UIKit.GOLD_INK, 15.0, 12)
 		pill.add_child(am)
 		v.add_child(pill)
-		_bob(pill)
 		_breathe(b)
 		b.set_meta("claim", func(): _claim_trophy(b, id))
 		b.pressed.connect(func(): _claim_trophy(b, id))
@@ -1288,10 +1288,7 @@ func _trophy_tile(id: String, i: int = 0) -> Control:
 		var colr: Color = GREEN if reached >= 3 else UIKit.CYAN
 		var bar := _bar("t:%s:%d" % [id, next], 1.0 if reached >= 3 else float(t.value) / goal, colr, 6.0)
 		v.add_child(bar)
-		v.add_child(UIKit.title("Gold!" if reached >= 3 else "%s / %s" % [_short_num(minf(float(t.value), goal)), _short_num(goal)], 11, Progress.TIER_COLORS[2] if reached >= 3 else UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
 		b.pressed.connect(func(): _trophy_sheet(id))
-		if reached > 0:
-			_shine(b, 0.05 * float(i))
 	return b
 
 static func _short_num(v: float) -> String:   # 20000 -> "20k" (a tile is narrow)
@@ -1311,35 +1308,20 @@ func _claim_trophy(tile: Control, id: String) -> void:
 		_after_claim()
 
 func _trophies() -> void:
+	var owing := 0
+	for t0 in Progress.trophies(d):
+		if int(t0.claimed) < int(t0.reached):
+			owing += 1
+	_many_ready = owing >= 2
 	_summary(func() -> Control:
 		var ts := Progress.trophies(d)
-		var got := [0, 0, 0]
 		var ready := 0
 		var tiers := 0
 		for t in ts:
 			tiers += int(t.reached)
-			if int(t.reached) > 0:
-				got[int(t.reached) - 1] += 1
 			if int(t.claimed) < int(t.reached):
 				ready += 1
-		var row := _sum_row(_pic_frame(UIKit.ic("tab_trophies", "ic_rank"), 56.0), "%d / %d medals" % [tiers, ts.size() * 3], "", float(tiers) / float(maxi(ts.size() * 3, 1)), ready, "sum:trophies")
-		var v: VBoxContainer = row.get_child(1)
-		var counts := HBoxContainer.new()
-		counts.add_theme_constant_override("separation", 12)
-		for i in 3:
-			var one := HBoxContainer.new()
-			one.add_theme_constant_override("separation", 4)
-			var dot := Control.new()
-			dot.custom_minimum_size = Vector2(10, 10)
-			dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-			var dc: Color = Progress.TIER_COLORS[i]
-			dot.draw.connect(func(): dot.draw_circle(dot.size * 0.5, 5.0, dc))
-			one.add_child(dot)
-			one.add_child(UIKit.label("%s %d" % [String(Progress.TIER_NAMES[i]), int(got[i])], 12, UIKit.SOFT))
-			counts.add_child(one)
-		v.add_child(counts)
-		v.move_child(counts, 1)
-		return row)
+		return _sum_row(_pic_frame(UIKit.ic("tab_trophies", "ic_rank"), 56.0), "%d / %d medals" % [tiers, ts.size() * 3], "", float(tiers) / float(maxi(ts.size() * 3, 1)), ready, "sum:trophies"))
 	var grid := GridContainer.new()
 	grid.name = "TrophyGrid"
 	grid.columns = 3
@@ -1452,8 +1434,8 @@ func _collection_sum() -> Control:
 	v.add_theme_constant_override("separation", 6)
 	var num := HBoxContainer.new()
 	num.add_theme_constant_override("separation", 4)
-	num.add_child(UIKit.title(str(int(cnt[0])), 26, UIKit.TEXT))
-	var of := UIKit.title("/ %d" % int(cnt[1]), 18, UIKit.SOFT)
+	num.add_child(UIKit.title(str(int(cnt[0])), 19, UIKit.TEXT))
+	var of := UIKit.title("/ %d" % int(cnt[1]), 15, UIKit.SOFT)
 	of.size_flags_vertical = Control.SIZE_SHRINK_END
 	num.add_child(of)
 	var word := UIKit.label("Complete!" if int(goal.need) == 0 else ("Reward ready" if can else "%d more for the next" % (int(goal.need) - int(cnt[0]))), 12, GREEN if int(goal.need) == 0 else (UIKit.GOLD if can else UIKit.SOFT))
@@ -1541,7 +1523,7 @@ func _collection() -> void:
 	_list.add_child(grid)
 
 # one entry of the book: yours in full colour with its name (and one sweep of light), the rest a dark shape
-func _entry_tile(e: Dictionary, i: int) -> Control:
+func _entry_tile(e: Dictionary, _i: int) -> Control:
 	var b := _tile_button("go" if e.have else "done", 118.0)
 	var v := _tile_body(b, 6.0)
 	var holder := Control.new()
@@ -1565,8 +1547,6 @@ func _entry_tile(e: Dictionary, i: int) -> Control:
 	v.add_child(nl)
 	var cat := _book_cat
 	b.pressed.connect(func(): _entry_sheet(cat, e))
-	if e.have and i < 16:
-		_shine(b, 0.04 * float(i))
 	return b
 
 # what the book says about an entry (one line), and where an entry you lack is found
@@ -1606,7 +1586,7 @@ func _entry_sheet(cat: String, e: Dictionary) -> void:
 	if e.have and cat == "heroes":
 		chips.add_child(UIKit.chip(Heroes.element_name(Heroes.element_of(id)), Heroes.element_color(Heroes.element_of(id))))
 	if e.have and cat == "cards":
-		chips.add_child(UIKit.chip(String(Cards.CARDS[id].get("rarity", "common")).capitalize(), UIKit.PURPLE))
+		chips.add_child(UIKit.chip(String(Cards.CARDS[id].get("rarity", "common")).capitalize(), UIKit.CYAN))
 	v.add_child(chips)
 	var line := UIKit.label(entry_line(cat, id, bool(e.have)), 14, UIKit.TEXT if e.have else UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
 	line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
