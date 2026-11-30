@@ -1874,6 +1874,7 @@ func _update_bullets(delta: float) -> void:
 							e["ramp_at"] = time_alive
 						"drain":   # void: every hit gives him a little health back
 							pilot_hp = minf(pilot_hp + pilot_hp_max * 0.0006 * float(sw.get("drain_x", 1.0)), pilot_hp_max)
+							e["drain_at"] = time_alive   # (shown: _draw_elem_signs)
 							if float(sw.get("drain_slow", 0.0)) > 0.0:
 								e.slow_t = maxf(float(e.get("slow_t", 0.0)), 1.0)
 								e.slow = maxf(float(e.get("slow", 0.0)), float(sw.drain_slow))
@@ -1892,6 +1893,7 @@ func _update_bullets(delta: float) -> void:
 							_float_text(soldier_pos + Vector2(0, -44), "+%d" % maxi(1, roundi(_mend_acc)), BOND_GOLD)
 							_mend_acc = 0.0
 					pilot_hp = minf(pilot_hp + pilot_hp_max * float(b.heal), pilot_hp_max)
+					e["drain_at"] = time_alive
 				if b.has("chip"):
 					_chip_hit(b, e)
 				if float(b.get("marks", 0.0)) > 0.0:   # the nightmare twins' Mark
@@ -1926,7 +1928,7 @@ func _update_bullets(delta: float) -> void:
 						e.freeze_t = 0.9
 				if _burn_level > 0 and e.type != "spore":
 					e.burn_t = 1.5 + 0.75 * _burn_level
-					e.burn_dps = 0.05 * float(e.hp_max)
+					e.burn_dps = (0.01 if _is_boss(e) else 0.05) * float(e.hp_max)   # (a boss burns a fifth as fast, like every other fire: at 5% a second a boss was down in 15 s whatever he shot her with, REVIEW-elements.md)
 				if float(e.get("mark_t", 0.0)) > 0.0 and not b.get("lucky", false):   # a Dread Beacon's mark: every bolt crits (dev196)
 					dmg *= _crit_dmg
 					b.lucky = true
@@ -2341,7 +2343,7 @@ func _update_enemies(delta: float) -> void:
 		if float(e.get("burn_t", 0.0)) > 0.0:
 			e.burn_t = float(e.burn_t) - delta
 			if _can_hurt(e):
-				var bd: float = float(e.get("burn_dps", 0.0)) * delta
+				var bd: float = float(e.get("burn_dps", 0.0)) * delta * _elem_mult   # (fire obeys the planet s weakness like every other hit; its numbers were already coloured as if it did)
 				e.hp -= bd
 				stat_pilot_dmg += bd
 				_count_dmg(String(e.burn_by) if float(e.get("burn_by_t", 0.0)) > time_alive else "hero", bd, e)   # a fire an evolution lit (the wake, the fire ring) goes under its name
@@ -2356,7 +2358,7 @@ func _update_enemies(delta: float) -> void:
 					for o in enemies:
 						if o != e and o.type != "spore" and float(o.get("burn_t", 0.0)) <= 0.0 and o.pos.distance_to(e.pos) < (float(e.r) + float(o.r)) * 0.75:
 							o.burn_t = 1.5 + 0.75 * _burn_level
-							o.burn_dps = 0.05 * float(o.hp_max)
+							o.burn_dps = (0.01 if _is_boss(o) else 0.05) * float(o.hp_max)
 		if not _is_boss(e):
 			e.pos.x = clampf(e.pos.x, 16.0, FIELD_W - 16.0)   # never drifts off the sides (a wave must stay killable)
 			if e.pos.y < -120.0:
@@ -2491,7 +2493,7 @@ func _kill(e: Dictionary) -> void:
 				nxt = o
 		if not nxt.is_empty():
 			nxt.burn_t = 2.5
-			nxt.burn_dps = 0.05 * float(nxt.hp_max)
+			nxt.burn_dps = (0.01 if _is_boss(nxt) else 0.05) * float(nxt.hp_max)
 			zaps.append({"a": e.pos, "b": nxt.pos, "life": 0.2, "seed": rng.randf() * 100.0})
 		# and it leaves a burning patch that sets bugs passing through it alight
 		if _fire_patches.size() < 8:
@@ -4830,6 +4832,7 @@ func _draw_enemy(e: Dictionary) -> void:
 	_draw_variant(e, size)
 	_draw_runner(e, size)
 	_draw_mark(e, size)
+	_draw_elem_signs(e, size)
 	_draw_weak(e, size)
 	if e.hp < e.hp_max and not _is_boss(e):
 		var w := size * 0.9
@@ -5857,7 +5860,7 @@ func _update_fire_patches(delta: float) -> void:
 		for o in enemies:
 			if o.type != "spore" and o.pos.distance_to(fp.pos) < float(fp.r):
 				o.burn_t = maxf(float(o.get("burn_t", 0.0)), 1.2)
-				o.burn_dps = 0.05 * float(o.hp_max)
+				o.burn_dps = (0.01 if _is_boss(o) else 0.05) * float(o.hp_max)
 		live.append(fp)
 	_fire_patches = live
 
@@ -6008,6 +6011,25 @@ func _draw_mark(e: Dictionary, size: float) -> void:
 	draw_set_transform(e.pos, time_alive * 0.9 + float(e.ph), Vector2.ONE)
 	draw_texture_rect(_p2["mark"], Rect2(-w * 0.5, -w * 0.5, w, w), false, Color(1.0, 0.25, 0.4, 0.75 * clampf(mt / 0.3, 0.0, 1.0)))
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+# THE TWO ELEMENT EFFECTS THAT SHOWED NOTHING ON THE BUG (2026-11-30, REVIEW-elements.md). Ice, fire, the dark
+# mark, ink and ghost-flame all show; the energy beam BUILDING UP on a bug (Rook s ramp, Orbit s focus) and
+# the void DRAIN did not. Energy: a thin ring in his colour closes round the bug as the beam builds, bright
+# when full. Void: a few motes of his colour run from the bug to the hero while it is being drained.
+func _draw_elem_signs(e: Dictionary, size: float) -> void:
+	var n: int = int(e.get("ramp", 0))
+	if n > 1 and time_alive - float(e.get("ramp_at", -9.0)) < 0.6:
+		var w: Dictionary = _weapon()
+		var top: int = (int(w.get("focus_max", 10)) + int(_steps.get("focus_add", 0))) if _stream_fx == "focus" else (int(w.get("ramp_max", 6)) + int(_steps.get("ramp_max_add", 0)))
+		var k: float = clampf(float(n) / float(maxi(top, 1)), 0.0, 1.0)
+		var rc: Color = Color(Shots.colours(_shot_key)[1]).lerp(Color.WHITE, 0.35 if k >= 1.0 else 0.0)
+		draw_arc(e.pos, size * 0.56, -PI * 0.5, -PI * 0.5 + TAU * k, 4 + int(28.0 * k), Color(rc, 0.55 + 0.4 * k), 3.0 if k >= 1.0 else 2.0, true)
+	var da: float = time_alive - float(e.get("drain_at", -9.0))
+	if da < 0.3:
+		var dc: Color = Color(Shots.colours(_shot_key)[1]).lerp(Color.WHITE, 0.3)
+		for i in 3:
+			var f: float = fposmod(time_alive * 1.9 + float(i) / 3.0 + float(e.ph), 1.0)
+			draw_circle(Vector2(e.pos).lerp(soldier_pos, f), 2.6 - 1.2 * f, Color(dc, (0.85 - 0.6 * f) * (1.0 - da / 0.3)))
 
 # on the bug: gold streaks trailing behind it (it is moving down the screen, so they trail up)
 func _draw_runner(e: Dictionary, size: float) -> void:
