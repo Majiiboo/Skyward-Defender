@@ -230,7 +230,7 @@ static func left_text() -> String:
 # Save "event_tokens": n. Save "event_shop": {"week": n, "bought": {id: times}}.
 const SHOP := [
 	{"id": "coins",    "name": "3,000 Coins",    "give": {"coins": 3000},     "cost": 25, "limit": 10, "icon": "ic_coin"},
-	{"id": "key_u",    "name": "Uncommon Keycard", "give": {"key_u": 1},        "cost": 30, "limit": 5,  "icon": "mat_key_u"},
+	{"id": "key_u",    "name": "Uncommon Keycard", "give": {"key_u": 1},        "cost": 30, "limit": 2,  "icon": "mat_key_u"},
 	{"id": "cores",    "name": "2 Power Cores",  "give": {"core": 2},         "cost": 60, "limit": 3,  "icon": "ic_core"},
 	{"id": "crystals", "name": "40 Crystals",    "give": {"crystals": 40},    "cost": 70, "limit": 1,  "icon": "ic_crystal"},
 	{"id": "shards",   "name": "10 Hero Shards", "give": {"shards_duty": 10}, "cost": 80, "limit": 3,  "icon": "mat_shard"},

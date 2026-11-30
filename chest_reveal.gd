@@ -72,6 +72,23 @@ static func show(host: Control, tier: String, reward: Dictionary, on_close: Call
 	host.add_child(o)
 	return o
 
+# The screen behind the opening (a LOCAL recipe, to be swapped for the shared one in ui_kit.gd): a deep
+# blue-to-black gradient, a wide soft glow in the pod's colour where the cards are, a few faint motes.
+class PodSky extends Control:
+	var col := Color.WHITE
+	func _draw() -> void:
+		var top := Color(0.035, 0.06, 0.13, 1.0)
+		var bot := Color(0.004, 0.008, 0.02, 1.0)
+		draw_polygon(PackedVector2Array([Vector2.ZERO, Vector2(size.x, 0), size, Vector2(0, size.y)]), PackedColorArray([top, top, bot, bot]))
+		var c := Vector2(size.x * 0.5, size.y * 0.36)
+		for i in 40:   # many thin steps, so the glow has no rings
+			draw_circle(c, size.x * (0.95 - 0.022 * i), Color(col, 0.0042))
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 41
+		for i in 26:
+			var p := Vector2(rng.randf() * size.x, rng.randf() * size.y)
+			draw_circle(p, 0.8 + rng.randf() * 1.2, Color(col.lightened(0.6), 0.05 + rng.randf() * 0.1))
+
 # one reward in the run: its big card, its tile on the summary, where it is in its life
 class Card extends RefCounted:
 	var item := {}
@@ -113,6 +130,7 @@ class Opening extends Control:
 	var flash: ColorRect
 	var dim: Button
 	var chip: Control
+	var sheet: Control
 	var skip_btn: Button
 	var btn_main: Button
 	var btn_done: Button
@@ -151,15 +169,16 @@ class Opening extends Control:
 		var save: Dictionary = opts.get("save", {})
 		if save.is_empty():
 			save = Progress.read()
-		var shade := ColorRect.new()   # the page behind goes quiet: nothing there may compete with the cards
-		shade.color = Color(0.008, 0.016, 0.04, 0.9)
+		# the page behind goes quiet, but the screen is never one flat colour (DESIGN-BAR rule 7): a deep
+		# gradient, a wide soft glow in the pod's colour behind the cards, a few faint motes
+		var shade := ChestReveal.PodSky.new()
+		shade.col = col
 		shade.set_anchors_preset(Control.PRESET_FULL_RECT)
 		shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		add_child(shade)
 		dim = Button.new()   # every tap that is not a button lands here: the next card
 		dim.set_anchors_preset(Control.PRESET_FULL_RECT)
-		var ds := StyleBoxFlat.new()
-		ds.bg_color = Color(0.008, 0.016, 0.04, 0.975)
+		var ds := StyleBoxEmpty.new()
 		for stn in ["normal", "hover", "pressed", "focus", "disabled"]:
 			dim.add_theme_stylebox_override(stn, ds)
 		add_child(dim)
@@ -245,6 +264,30 @@ class Opening extends Control:
 		show_rays.modulate.a = 0.0
 		show_rays.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		add_child(show_rays)
+		# ---- the summary's sheet: a raised panel under the tiles (it fades in when the tray becomes the summary)
+		if n > 0:
+			var x0: float = w
+			var x1: float = 0.0
+			for sl in sum_slots:
+				x0 = minf(x0, (sl as Vector2).x - tile_w * 0.5)
+				x1 = maxf(x1, (sl as Vector2).x + tile_w * 0.5)
+			var sp_panel := Panel.new()
+			var shs := UIKit.box(Color(0.05, 0.08, 0.15, 0.72), Color(col, 0.28), 26, 1)
+			Rewards.lift(shs, col, 14)
+			sp_panel.add_theme_stylebox_override("panel", shs)
+			sp_panel.position = Vector2(maxf(x0 - 14.0, 6.0), sum_top - 14.0)
+			sp_panel.size = Vector2(minf(x1 + 14.0, w - 6.0) - sp_panel.position.x, grid_h + 28.0)
+			sp_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			var ssh := Rewards.Sheen.new()
+			ssh.top = Color(col.lightened(0.3), 0.12)
+			ssh.radius = 25.0
+			ssh.inset = 1.0
+			ssh.set_anchors_preset(Control.PRESET_FULL_RECT)
+			ssh.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			sp_panel.add_child(ssh)
+			sp_panel.modulate.a = 0.0
+			add_child(sp_panel)
+			sheet = sp_panel
 		# ---- the cards (the first to turn lies on top: added last) and their tiles
 		var tier_rank: int = Rewards.rank(Rewards.tier_rarity(tier))
 		for i in n:
@@ -325,13 +368,18 @@ class Opening extends Control:
 		face.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		face.clip_contents = true
 		var fs := UIKit.box(Color(rc.r * 0.16 + 0.03, rc.g * 0.16 + 0.04, rc.b * 0.16 + 0.07, 1.0), rc, 22, 3)
-		fs.content_margin_left = 8
-		fs.content_margin_right = 8
-		fs.content_margin_top = 12
-		fs.content_margin_bottom = 12
+		fs.set_content_margin_all(3)
+		Rewards.lift(fs, rc, 12)   # depth, not a flat box (DESIGN-BAR rule 7): a soft shadow, lit from the top, a glow behind the picture
 		face.add_theme_stylebox_override("panel", fs)
+		var sheen := Rewards.Sheen.new()
+		sheen.top = Color(rc.lightened(0.25), 0.3)
+		sheen.bot = Color(0, 0, 0, 0.22)
+		sheen.radius = 19.0
+		sheen.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		face.add_child(sheen)
 		var glow := Rewards.Glow.new()
 		glow.col = rc
+		glow.k = 1.6
 		glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		face.add_child(glow)
 		var v := VBoxContainer.new()
@@ -352,14 +400,30 @@ class Opening extends Control:
 		nm.clip_text = true
 		nm.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		v.add_child(nm)
-		face.add_child(v)
+		var pad := MarginContainer.new()
+		pad.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		pad.add_theme_constant_override("margin_left", 6)
+		pad.add_theme_constant_override("margin_right", 6)
+		pad.add_theme_constant_override("margin_top", 10)
+		pad.add_theme_constant_override("margin_bottom", 10)
+		pad.add_child(v)
+		face.add_child(pad)
 		face.visible = false
 		card.add_child(face)
 		var back := PanelContainer.new()
 		back.name = "Back"
 		back.set_anchors_preset(Control.PRESET_FULL_RECT)
 		back.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		back.add_theme_stylebox_override("panel", UIKit.box(Color(col.r * 0.14 + 0.03, col.g * 0.14 + 0.05, col.b * 0.14 + 0.09, 1.0), Color(col, 0.85), 22, 3))
+		var bs := UIKit.box(Color(col.r * 0.14 + 0.03, col.g * 0.14 + 0.05, col.b * 0.14 + 0.09, 1.0), Color(col, 0.85), 22, 3)
+		bs.set_content_margin_all(3)
+		Rewards.lift(bs, col, 10)
+		back.add_theme_stylebox_override("panel", bs)
+		var bsheen := Rewards.Sheen.new()
+		bsheen.top = Color(col.lightened(0.2), 0.26)
+		bsheen.bot = Color(0, 0, 0, 0.25)
+		bsheen.radius = 19.0
+		bsheen.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		back.add_child(bsheen)
 		var mark := TextureRect.new()   # the pod's own picture, dimmed, as the card back
 		mark.texture = UIKit.ic("chest2_%s_closed" % tier, "ic_chest_%s" % tier)
 		mark.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -708,6 +772,8 @@ class Opening extends Control:
 				ts *= 1.0 + 0.12 * sin(PI * tile_a)
 			c.tile.modulate.a = tile_a
 			_put(c.tile, tp, Vector2.ONE * ts, 0.0)
+		if sheet != null:
+			sheet.modulate.a = clampf(sum_t / T_SUM, 0.0, 1.0) if phase == 2 else 0.0
 		show_a = lerpf(show_a, want_rays, 0.2)
 		show_rays.modulate.a = show_a * 0.9
 		show_rays.position = stage_c + Vector2(14.0, -10.0)

@@ -761,7 +761,7 @@ func _square() -> Button:
 	UIKit.press_fx(b)
 	return b
 
-func _floating(tex: Texture2D, h: float, delay: float) -> Control:
+func _floating(tex: Texture2D, h: float, delay: float, grow: float = 1.0) -> Control:   # grow: a pod picture is sized by its body (HomeProp.pic_scale)
 	var holder := Control.new()
 	holder.custom_minimum_size = Vector2(0, h)
 	holder.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -773,14 +773,17 @@ func _floating(tex: Texture2D, h: float, delay: float) -> Control:
 	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	holder.add_child(tr)
+	if grow != 1.0:
+		tr.scale = Vector2.ONE * grow
+		tr.resized.connect(func(): tr.pivot_offset = tr.size * 0.5)
 	if not Perf.lite():
 		var tw := tr.create_tween().set_loops()
 		tw.tween_interval(delay)
 		# a slow breath in size, not a bob: moving a picture a few pixels over seconds lands on whole
 		# pixels and reads as a stutter on a phone (Rudy, dev265)
 		tr.resized.connect(func(): tr.pivot_offset = tr.size * 0.5)
-		tw.tween_property(tr, "scale", Vector2(1.04, 1.04), 1.8).set_trans(Tween.TRANS_SINE)
-		tw.tween_property(tr, "scale", Vector2.ONE, 1.8).set_trans(Tween.TRANS_SINE)
+		tw.tween_property(tr, "scale", Vector2(1.04, 1.04) * grow, 1.8).set_trans(Tween.TRANS_SINE)
+		tw.tween_property(tr, "scale", Vector2.ONE * grow, 1.8).set_trans(Tween.TRANS_SINE)
 	return holder
 
 func _chest_square(tier: String, mats: Dictionary) -> Button:
@@ -810,7 +813,7 @@ func _chest_square(tier: String, mats: Dictionary) -> Button:
 	if String(c.key) != "":
 		top.add_child(UIKit.iconed(Materials.icon(String(c.key)), str(int(mats.get(c.key, 0))), 13, UIKit.TEXT, 20.0))
 	v.add_child(top)
-	v.add_child(_floating(UIKit.ic("chest2_%s_closed" % tier, String(c.icon)), 100.0, ["u", "e", "l"].find(tier) * 0.5))
+	v.add_child(_floating(UIKit.ic("chest2_%s_closed" % tier, String(c.icon)), 100.0, ["u", "e", "l"].find(tier) * 0.5, HomeProp.pic_scale(tier)))
 	if int(c.pity) > 0:
 		var into: int = opens_of(d, tier) % int(c.pity)
 		var pr := HBoxContainer.new()
@@ -939,7 +942,7 @@ func _chest_sheet(tier: String) -> void:
 	x.pressed.connect(func(): UIKit.close_sheet(layer))
 	head.add_child(x)
 	v.add_child(head)
-	v.add_child(_floating(UIKit.ic("chest2_%s_closed" % tier, String(c.icon)), 150.0, 0.0))
+	v.add_child(_floating(UIKit.ic("chest2_%s_closed" % tier, String(c.icon)), 150.0, 0.0, HomeProp.pic_scale(tier)))
 	v.add_child(UIKit.title(String(c.name), 26, col.lerp(Color.WHITE, 0.4), HORIZONTAL_ALIGNMENT_CENTER))
 	if int(c.pity) > 0:
 		var left: int = int(c.pity) - opens_of(d, tier) % int(c.pity)
@@ -1873,6 +1876,15 @@ func _chest_card(tier: String, mats: Dictionary) -> Button:
 	var rc: Color = UIKit.RARITY.get(String(c.color), UIKit.CYAN)
 	var b := _square()
 	b.custom_minimum_size = Vector2(0, 150)
+	# no plain surface (DESIGN-BAR rule 7; a LOCAL recipe, Rewards.Sheen / Rewards.lift, to be swapped for the shared
+	# one in ui_kit.gd): the card is lit from the top in the pod's colour and the picture sits on a soft glow
+	var sheen := Rewards.Sheen.new()
+	sheen.top = Color(rc.lightened(0.2), 0.16)
+	sheen.radius = 24.0
+	sheen.inset = 1.0
+	sheen.set_anchors_preset(Control.PRESET_FULL_RECT)
+	sheen.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(sheen)
 	var h := HBoxContainer.new()
 	h.set_anchors_preset(Control.PRESET_FULL_RECT)
 	h.offset_left = 12.0
@@ -1885,8 +1897,16 @@ func _chest_card(tier: String, mats: Dictionary) -> Button:
 	var frame := PanelContainer.new()
 	frame.custom_minimum_size = Vector2(124, 0)
 	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	frame.add_theme_stylebox_override("panel", UIKit.box(Color(rc.r * 0.1 + 0.04, rc.g * 0.1 + 0.06, rc.b * 0.1 + 0.1), Color(rc, 0.35), 18, 1))
-	frame.add_child(_floating(UIKit.ic("chest2_%s_closed" % tier, String(c.icon)), 100.0, CHEST_ORDER.find(tier) * 0.5))
+	var fbox := UIKit.box(Color(rc.r * 0.1 + 0.04, rc.g * 0.1 + 0.06, rc.b * 0.1 + 0.1), Color(rc, 0.45), 18, 1)
+	Rewards.lift(fbox, rc, 6)
+	frame.add_theme_stylebox_override("panel", fbox)
+	var fglow := Rewards.Glow.new()
+	fglow.col = rc
+	fglow.k = 2.2
+	fglow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	frame.add_child(fglow)
+	frame.add_child(_floating(UIKit.ic("chest2_%s_closed" % tier, String(c.icon)), 100.0, CHEST_ORDER.find(tier) * 0.5, HomeProp.pic_scale(tier)))
+	frame.clip_contents = true   # the Legendary rings may run past the tile: clipped
 	h.add_child(frame)
 	var v := VBoxContainer.new()
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
