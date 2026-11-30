@@ -28,7 +28,9 @@ static func open(save: Dictionary) -> bool:
 
 static func used(save: Dictionary) -> int:
 	var s = save.get("spin", {})
-	if typeof(s) != TYPE_DICTIONARY or int(s.get("day", -1)) != day():
+	# "< day()", not "!=": a phone clock set BACK a day must not hand out the free spin again
+	# (the save's day is then ahead of today; the spins stay used until the clock catches up)
+	if typeof(s) != TYPE_DICTIONARY or int(s.get("day", -1)) < day():
 		return 0
 	return maxi(int(s.get("used", 0)), 0)
 
@@ -74,6 +76,7 @@ static func spin(save: Dictionary, rng: RandomNumberGenerator) -> int:
 		if roll < 0.0:
 			pick = i
 			break
-	save["spin"] = {"day": day(), "used": used(save) + 1}
+	var was = save.get("spin", {})
+	save["spin"] = {"day": maxi(day(), int(was.get("day", 0)) if typeof(was) == TYPE_DICTIONARY else 0), "used": used(save) + 1}
 	Progress.grant(save, SEGMENTS[pick].reward)
 	return pick

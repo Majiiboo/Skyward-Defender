@@ -3679,9 +3679,11 @@ func _lvl_refresh(pop: bool) -> void:
 		var have := Parts.read(data)
 		if int(nd.shards) > 0:
 			_lv_ui.needs.add_child(_need_chip(UIKit.ic("mat_shard", "ic_shard"), "%d/%d" % [Heroes.shards(hero, id), int(nd.shards)], Heroes.shards(hero, id) >= int(nd.shards) or DevTools.on))
+			Sources.tap(_lv_ui.needs.get_child(_lv_ui.needs.get_child_count() - 1), "shards:" + id)   # a tap: where to find them (sources.gd)
 		for k in nd.mats:
 			var kk := String(k)
 			_lv_ui.needs.add_child(_need_chip(Materials.icon(kk) if Materials.is_material(kk) else Parts.icon(kk), "%d/%d" % [int(have.get(kk, 0)), int(nd.mats[k])], int(have.get(kk, 0)) >= int(nd.mats[k]) or DevTools.on))
+			Sources.tap(_lv_ui.needs.get_child(_lv_ui.needs.get_child_count() - 1), kk)   # a tap: where to find it
 		if int(nd.coins) > 0:
 			_lv_ui.needs.add_child(_need_chip(UIKit.ic("ic_coin", "ui_coin"), UIKit.num(int(nd.coins)), coins >= int(nd.coins) or DevTools.on))
 		var why := Heroes.why_not_evolve(hero, id, data)
@@ -4231,6 +4233,7 @@ func _refresh_ws_craft_clean() -> void:
 		cp.add_theme_stylebox_override("panel", UIKit.pill(Color(UIKit.CARD, 0.9), 14, Vector2(10, 4)))
 		cp.tooltip_text = Materials.name_of(k)
 		cp.add_child(UIKit.iconed(Materials.icon(k), str(int(have[k])), 12, UIKit.TEXT, 20.0))
+		Sources.tap(cp, k)   # a tap: where to find it (sources.gd)
 		flow.add_child(cp)
 	if flow.get_child_count() > 0:
 		_ws_craft_box.add_child(flow)
@@ -4610,6 +4613,7 @@ func _base_card(data: Dictionary, b: Dictionary) -> PanelContainer:
 	var up := _cost_btn("MAX LEVEL", 0, {}, "", true, 15) if lv >= Base.MAX_LEVEL else _cost_btn("LEVEL UP", Base.level_cost(lv), Base.level_parts(lv), "", true, 17)
 	up.disabled = why != ""
 	up.pressed.connect(func(): _on_base_level(id))
+	Sources.tap_needs(up, Base.level_parts(lv) if lv < Base.MAX_LEVEL else {}, Base.level_cost(lv) if lv < Base.MAX_LEVEL else 0)   # short of a part: a tap on the dark button says where to find it (sources.gd)
 	act.add_child(up)
 	var here: bool = String(b.slots[b_slot]) == id
 	var open: bool = Base.slot_open(b_slot, t_unlocked) or DevTools.on

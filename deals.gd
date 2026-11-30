@@ -43,7 +43,7 @@ static func today(d: int = -1) -> Array:
 
 static func bought(save: Dictionary) -> Array:
 	var s = save.get("deals", {})
-	if typeof(s) != TYPE_DICTIONARY or int(s.get("day", -1)) != day():
+	if typeof(s) != TYPE_DICTIONARY or int(s.get("day", -1)) < day():   # "<": a clock set back does not re-open a deal bought "tomorrow"
 		return []
 	return Array(s.get("bought", []))
 
@@ -79,6 +79,7 @@ static func buy(save: Dictionary, id: String) -> String:
 		Progress.grant(save, give)
 		var got := bought(save)
 		got.append(id)
-		save["deals"] = {"day": day(), "bought": got}
+		var was = save.get("deals", {})
+		save["deals"] = {"day": maxi(day(), int(was.get("day", 0)) if typeof(was) == TYPE_DICTIONARY else 0), "bought": got}
 		return ""
 	return "Not on offer today"
