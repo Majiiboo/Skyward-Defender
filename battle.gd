@@ -210,7 +210,7 @@ var _gem_xp_mult := 1.0
 var _coin_mult := 1.0
 var _pilot_xp_mult := 1.0         # Solar gear: more pilot XP per run
 var _bolt_set := "ion"             # the weapon's set: its colour on the pilot's bolts (Luna's bolts recoloured)
-var _elem_mult := 1.0              # the hero's element vs this planet's family (Heroes.element_mult): x1.35 weak, x0.75 resists
+var _elem_mult := 1.0              # the hero's element vs this planet's family (Heroes.element_mult): x1.2 weak, x0.9 resists
 var _drone_mult := 1.0             # the DRONE BODY element vs this planet (DroneData.body_element): its own, not the hero (Rudy)
 # hero cards (Cards "hero", dev172): each hero has one card of his own and its overcharge
 var _hero_id := "rook"
@@ -331,7 +331,7 @@ var _drone_beam := {}
 static var XP_STEEP := 18           # past this run level each pick costs half as much again (a dial for the simulator: SIM_STEEP)
 # THE CROWD (Rudy 2026-11-18: pressure by MORE ENEMIES ON SCREEN, not harder hits). Eased in over stages 6-15 (_crowd).
 static var COINS_ON_SCREEN := false   # false = coins are banked at once and never drawn (set true to bring the pickups back)
-static var CROWD := 1.6           # how many bugs a wave brings (bosses not counted); XP and coins a kill are divided by it
+static var CROWD := 2.1           # how many bugs a wave brings (bosses not counted); XP and coins a kill are divided by it
 static var CROWD_HP := 0.8        # the health of each of them
 static var CROWD_PACE := 1.8      # how fast a wave arrives: bigger groups, shorter gaps
 static var CROWD_CAP := 28        # with this many on the field the next group waits longer
@@ -870,13 +870,18 @@ func _start_stage() -> void:
 # growing (CROWD_LATE: twice the dial by stage 60), except the health cut, which stops at the dial
 static var CROWD_LATE := 20.0     # stages past 30 for the dial to double (a dial for the simulator: SIM_LATE)
 static var CROWD_FROM := 5.0      # no crowd through this stage (SIM_CROWD_FROM)
-static var CROWD_FULL := 13.0     # all of it from this stage (SIM_CROWD_FULL); was 15: stages 6-9 were a walkover (REVIEW-difficulty-final.md)
-static var CROWD_WAVE0 := 0.4     # the share of the crowd in the first wave of a stage (SIM_CROWD_W0)
+static var CROWD_FULL := 8.0      # all of it from this stage (SIM_CROWD_FULL); was 15: stages 6-9 were a walkover (REVIEW-difficulty-final.md)
+# CROWD_EARLY (difficulty sweep, 2026-12-01): a second helping of the crowd on stages 6 to 19 only. A new player meets
+# these stages far ahead on hero levels (Lv.15 at stage 6, Lv.20 from stage 9: the first Trial ascends him early) and
+# they were a walkover. It climbs from stage 5 to stage 9, holds at 10, and fades to nothing at stage 18.
+static var CROWD_EARLY := 0.9     # (SIM_CROWD_EARLY)
+static var CROWD_WAVE0 := 0.4    # the share of the crowd in the first wave of a stage (SIM_CROWD_W0)
 static var CROWD_WAVE_STEP := 0.1   # and what each later wave adds, up to all of it (SIM_CROWD_WSTEP)
 func _crowd(v: float) -> float:
 	if horde or (_is_trial() and bounty == "") or _preview:
 		return 1.0
 	var k: float = clampf((stage - CROWD_FROM) / maxf(CROWD_FULL - CROWD_FROM, 1.0), 0.0, 1.0) + maxf(stage - 30, 0.0) / CROWD_LATE
+	k += CROWD_EARLY * minf(clampf((stage - 5) / 4.0, 0.0, 1.0), clampf((18 - stage) / 8.0, 0.0, 1.0))
 	if v < 1.0:   # fewer hit points: never below the dial itself
 		k = minf(k, 1.0)
 	# it builds over the first waves of a stage (CROWD_WAVE0 of it in wave 1, all of it from wave 7; was half and wave 4): no cards yet then
@@ -6276,7 +6281,7 @@ func _hp_mult() -> float:
 
 # HORDE: endless waves from your best Standard stage's wave list, every wave tougher and bigger, a boss
 # every tenth (horde.gd Horde: the climb, the bosses, the milestones). The wave reached is the score.
-static var BOSS_WALL := 1.5   # the planet boss (stage 10, 20, ...): a soft wall (16 g, dev198); a dial for the simulator (SIM_BOSS_WALL)
+static var BOSS_WALL := 2.6   # the planet boss (stage 10, 20, ...): a soft wall (16 g, dev198); a dial for the simulator (SIM_BOSS_WALL)
 static var BOSS_HP := 3.4   # (a dial for the simulator: SIM_BOSS_HP) was 2.5 until the visible weak point (WEAK_MULT 2.5, open about a third of the time, Rudy 2026-11-10: "then they need more health so you do not eat through them")    # every boss (dev209); a mini-boss keeps MINI_HP of that (2.5 x 0.48 = 1.2, twice the old 0.6)
 static var MINI_HP := 0.48   # (SIM_MINI_HP)
 const WRECKER_HOLD_MAX := 6.0   # the Wrecker lets a turret go after this long whatever happens
@@ -9220,7 +9225,7 @@ func _boss_attack(e: Dictionary, delta: float) -> void:
 	e.erase("atk_dir")
 	e.erase("atk_at")
 	var before: float = float(e.get("atk_t", 2.2))
-	e.atk_t = before - delta * BOSS_ATK
+	e.atk_t = before - delta * BOSS_ATK * _planet_boss(BOSS_PLANET_ATK)
 	if before > HM_WARN and float(e.atk_t) <= HM_WARN:
 		Sfx.play("spit", 0.8)   # the warning starts
 	if float(e.atk_t) > 0.0:
@@ -9731,6 +9736,17 @@ static var BOSS_LAY := 1.0      # how long between broods, against the old pace 
 static var BOSS_STAGE_HP := 25.0   # (a dial for the simulator: SIM_BOSS_STAGE_HP)
 const BOSS_CURVE := [[1, 0.8], [5, 0.8], [10, 0.95], [20, 2.3], [30, 2.55], [40, 3.8], [50, 3.6], [60, 3.4]]
 
+# THE PLANET BOSSES (stage 10, 20 .. 60) PRESS HARDER (difficulty sweep, 2026-12-01: they were won 9 times in 9;
+# the owner wants a real chance of losing at the first try): they attack BOSS_PLANET_ATK times as often and the
+# time between their broods is multiplied by BOSS_PLANET_LAY. The young bosses of stage 5, 15 .. are not touched.
+# BOSS_FIRST_HP: the health of the stage 10 boss alone (the first boss is the game's first lesson).
+static var BOSS_PLANET_ATK := 2.0   # (SIM_BOSS_PLANET_ATK)
+static var BOSS_PLANET_LAY := 0.6   # (SIM_BOSS_PLANET_LAY)
+static var BOSS_FIRST_HP := 2.75     # (SIM_BOSS_FIRST_HP)
+
+func _planet_boss(v: float) -> float:
+	return v if stage % 10 == 0 and _boss_stage_fight() else 1.0
+
 func _boss_stage_fight() -> bool:
 	return StageData.boss_kind(stage) != "" and not horde and not boss_rush and not _preview and (not _is_trial() or bounty != "")
 
@@ -9742,7 +9758,7 @@ func _boss_hp() -> float:
 		if stage <= int(BOSS_CURVE[i + 1][0]):
 			f = lerpf(float(BOSS_CURVE[i][1]), float(BOSS_CURVE[i + 1][1]), clampf(float(stage - int(BOSS_CURVE[i][0])) / float(int(BOSS_CURVE[i + 1][0]) - int(BOSS_CURVE[i][0])), 0.0, 1.0))
 			break
-	return BOSS_STAGE_HP * f
+	return BOSS_STAGE_HP * f * (BOSS_FIRST_HP if stage == 10 and not elite else 1.0)
 
 # A boss shot aimed at the HERO that misses him dies on the force field without hurting the base
 # (measured: with every missed shot of a fan landing on the dome, the Hive Mother alone took the whole
@@ -9796,7 +9812,7 @@ func _boss_move(e: Dictionary, def: Dictionary, delta: float, live: Array) -> vo
 	else:
 		e.lay_t -= delta
 		if e.lay_t <= 0.0 and e.pos.y >= 160.0 and not e.has("lock") and int(e.get("atk_left", 0)) <= 0:
-			e.lay_t = float(def.lay_every) * BOSS_LAY * (0.66 if e.hp < e.hp_max * 0.5 else 1.0)
+			e.lay_t = float(def.lay_every) * BOSS_LAY * _planet_boss(BOSS_PLANET_LAY) * (0.66 if e.hp < e.hp_max * 0.5 else 1.0)
 			e.laying = 3.0
 			e.hatched = false
 	if e.laying > 0.0 and e.laying < 2.2 and not e.get("hatched", false):

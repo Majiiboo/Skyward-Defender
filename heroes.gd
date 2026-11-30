@@ -30,8 +30,8 @@ const FAMILIES := [
 	{"name": "Plasma beings",   "weak": "nightmare", "resist": "ion"},   # (was frost until 2026-11-30: Ice was resisted on two planets and Energy on none; now each element is the weakness of one planet and resisted on one)
 	{"name": "Sentinel AI",     "weak": "ion", "resist": "nightmare"},
 ]
-const WEAK_MULT := 1.35
-const RESIST_MULT := 0.75
+const WEAK_MULT := 1.20     # (was 1.35 until 2026-12-01. Rudy: the right element is "a little bit of a boost"; a favourite hero who is levelled enough must still win everywhere)
+const RESIST_MULT := 0.90   # (was 0.75: best against worst element was 1.8x, now a third)
 
 # the star grades (Rudy): a rating, shown as stars; a higher grade is a stronger hero
 const GRADES := [
@@ -407,8 +407,8 @@ static func gate_open(save: Dictionary, id: String) -> bool:
 # you beat the first boss"; the planet 1 boss, stage 10). Sparks is given FREE, once, the first time
 # stage GIFT_STAGE is won, and until then he cannot be bought (the roster shows him locked: "Beat the
 # first boss"). He arrives at GIFT_LEVEL, the top of his first step, so that on the planet that opens
-# with him (Scrap Belt, weak to his element) he is worth flying the same evening: x1.35 there puts him
-# level with a Rook at Lv.20. A save that already owns him is left alone; a save past the stage without
+# with him (Scrap Belt, weak to his element) he is worth flying the same evening: the element bonus there (Heroes.WEAK_MULT, x1.2 since 2026-12-01; it was x1.35) puts him
+# near a Rook at Lv.20. A save that already owns him is left alone; a save past the stage without
 # him gets him on its next Home visit. Save "boss_gift": 1 = given, the moment not shown yet; 2 = shown.
 const GIFT_HERO := "sparks"
 const GIFT_STAGE := 10
