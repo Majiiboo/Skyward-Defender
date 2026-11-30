@@ -875,10 +875,12 @@ func _start_stage() -> void:
 # a crowd dial at this stage: nothing through stage 5, all of it from stage 15, and past stage 30 it keeps
 # growing (CROWD_LATE: twice the dial by stage 60), except the health cut, which stops at the dial
 static var CROWD_LATE := 20.0     # stages past 30 for the dial to double (a dial for the simulator: SIM_LATE)
+static var CROWD_FROM := 5.0      # no crowd through this stage (SIM_CROWD_FROM)
+static var CROWD_FULL := 13.0     # all of it from this stage (SIM_CROWD_FULL); was 15: stages 6-9 were a walkover (REVIEW-difficulty-final.md)
 func _crowd(v: float) -> float:
 	if horde or (_is_trial() and bounty == "") or _preview:
 		return 1.0
-	var k: float = clampf((stage - 5) / 10.0, 0.0, 1.0) + maxf(stage - 30, 0.0) / CROWD_LATE
+	var k: float = clampf((stage - CROWD_FROM) / maxf(CROWD_FULL - CROWD_FROM, 1.0), 0.0, 1.0) + maxf(stage - 30, 0.0) / CROWD_LATE
 	if v < 1.0:   # fewer hit points: never below the dial itself
 		k = minf(k, 1.0)
 	# it builds over the first waves of a stage (half in wave 1, all of it from wave 4): no cards yet then
@@ -1421,7 +1423,7 @@ func _update_outro(delta: float) -> void:
 #     the screen beats it. A finger down takes over at once; lifting it hands back.
 const AUTO_FROM := 3      # AUTO unlocks once this stage is cleared (the first stages teach flying)
 static var AUTO_FIRE := 0.75      # AUTO's share of the fire rate (a dial for the simulator: SIM_AUTO_FIRE)
-static var AUTO_LATE := 0.65      # the share from stage 45 on; it slides down from AUTO_FIRE after stage 30 (SIM_AUTO_LATE). See REVIEW-auto-late.md
+static var AUTO_LATE := 0.70      # the share from stage 45 on; it slides down from AUTO_FIRE after stage 30 (SIM_AUTO_LATE). See REVIEW-auto-late.md
 static var AUTO_LEVEL := 0.0      # how much of the hero-level "auto fire" bonus (+1% a level) AUTO gets: 1 = all (the old rule: a Lv.50 hero fired at 112% on AUTO), 0 = none (SIM_AUTO_LEVEL)
 static var AUTO_CONE := 1.2       # AUTO aims only at bugs within this many radians either side of straight up; 1.2 = anywhere (SIM_AUTO_CONE)
 const ASSIST := 0.26      # radians either side of straight up (0.16 until the turrets went: alone, the manual bot lost stage 30 that AUTO won)
@@ -8281,6 +8283,7 @@ func _buzz(ms: int) -> void:
 #   swarm: nearly twice the bugs, each half as tough      heavy: fewer bugs, much tougher
 #   rush:  they fly a third faster, a little weaker        gold:  clear it and a pile of coins drops
 const SPECIAL_FROM := 8
+static var SPECIAL_WAVE_FROM := 4   # the first wave (counted from 0) that may be a special one (SIM_SPECIAL_WAVE). Was 1: a Swarm as wave 3, before the hero has cards, was the stage 15 / 40 / 41 spike (REVIEW-difficulty-final.md)
 const WAVE_KINDS := {
 	"swarm": {"name": "SWARM", "text": "twice the bugs, half as tough", "count": 1.9, "hp": 0.5, "col": Color(1.0, 0.6, 0.3)},
 	"heavy": {"name": "HEAVY WAVE", "text": "fewer bugs, much tougher", "count": 0.6, "hp": 1.8, "col": Color(0.75, 0.8, 0.9)},
@@ -8293,7 +8296,7 @@ var _wave_hp := 1.0
 var _wave_speed := 1.0
 
 func _wave_kind_for(w: int) -> String:
-	if stage < SPECIAL_FROM or horde or boss_rush or run_mode or w <= 0 or w >= waves.size() - 1:
+	if stage < SPECIAL_FROM or horde or boss_rush or run_mode or w < SPECIAL_WAVE_FROM or w >= waves.size() - 1:
 		return ""
 	var h: int = absi((stage * 7919 + w * 104729 + (5003 if elite else 0)) % 1000)
 	if h >= 260:

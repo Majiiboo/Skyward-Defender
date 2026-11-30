@@ -74,6 +74,9 @@ func _initialize() -> void:
 	if OS.get_environment("SIM_CAP") != "": bs.CROWD_CAP = int(OS.get_environment("SIM_CAP"))
 	if OS.get_environment("SIM_LATE") != "": bs.CROWD_LATE = float(OS.get_environment("SIM_LATE"))
 	if OS.get_environment("SIM_VAN") != "": bs.VANGUARD = float(OS.get_environment("SIM_VAN"))
+	if OS.get_environment("SIM_CROWD_FROM") != "": bs.CROWD_FROM = float(OS.get_environment("SIM_CROWD_FROM"))
+	if OS.get_environment("SIM_CROWD_FULL") != "": bs.CROWD_FULL = float(OS.get_environment("SIM_CROWD_FULL"))
+	if OS.get_environment("SIM_SPECIAL_WAVE") != "": bs.SPECIAL_WAVE_FROM = int(OS.get_environment("SIM_SPECIAL_WAVE"))
 	if OS.get_environment("SIM_FORM") == "0": bs.FORMATIONS = false
 	if OS.get_environment("SIM_AUTO_FIRE") != "": bs.AUTO_FIRE = float(OS.get_environment("SIM_AUTO_FIRE"))   # the AUTO dials (REVIEW-auto-late.md)
 	if OS.get_environment("SIM_AUTO_LATE") != "": bs.AUTO_LATE = float(OS.get_environment("SIM_AUTO_LATE"))
@@ -214,6 +217,7 @@ const STAR_FROM := [10, 20, 35, 50]
 # base s. SIM_HERO_SHARE overrides (0.65 = a player who puts his hero first: Rook is Legendary at stage 56,
 # with 3 to 4 weapon levels less on the way; at 0.5 he has 28,000 of its 40,000 coins saved at stage 60)
 const HERO_SHARE := 0.5
+const CAP_SHARE := 0.8  # the hero's part while he stands at his level cap with the ascend open (see the walk)
 # THE BASE HE FIELDS, in the order he builds it (SIM_BASE="a,b,c,d" overrides, "none" = no base).
 # Everything about the base is in _base_start / _base_options / _base_write, so when buildings
 # become cards taken during the fight only those three need to change.
@@ -412,6 +416,7 @@ func _auto_kit(d: Dictionary, stage: int) -> void:
 	var xp := 0.0
 	var earned := 0.0
 	var share := float(OS.get_environment("SIM_HERO_SHARE")) if OS.get_environment("SIM_HERO_SHARE") != "" else HERO_SHARE
+	var cap_share := float(OS.get_environment("SIM_CAP_SHARE")) if OS.get_environment("SIM_CAP_SHARE") != "" else CAP_SHARE
 	var mult := _wealth_mult()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7
@@ -430,7 +435,10 @@ func _auto_kit(d: Dictionary, stage: int) -> void:
 				star_max = maxi(star_max, i + 2)
 		star_max = mini(star_max, star_top)
 		if hl < Gates.level_cap("hero", star) or star < star_top:
-			hero_pot += float(got.coins) * share
+			# at his level cap with the ascend open to him (the game's own "next goal" line says Ascend), he saves
+			# harder: CAP_SHARE of the stage's coins instead of HERO_SHARE (SIM_CAP_SHARE; = SIM_HERO_SHARE for the old kit)
+			var capped: bool = hl >= Gates.level_cap("hero", star) and star < star_max
+			hero_pot += float(got.coins) * (maxf(cap_share, share) if capped else share)
 		var guard := 0
 		while guard < 400:
 			guard += 1
@@ -499,6 +507,8 @@ func _auto_kit(d: Dictionary, stage: int) -> void:
 		push_error("balance_sim: the kit walk was paid %d coins, the income table says %d" % [int(earned), int(total.coins)])
 	if OS.get_environment("SIM_WLV") != "":
 		wl = int(OS.get_environment("SIM_WLV"))
+	if OS.get_environment("SIM_HLV") != "":   # a forced hero level (with SIM_STAR for the step it needs): "what if he is far ahead on levels"
+		hl = int(OS.get_environment("SIM_HLV"))
 	# the save: "tiers" holds the steps climbed (1 = none), Heroes.tier adds his grade
 	d["hero"] = {"selected": hid, "owned": ["rook", hid] if hid != "rook" else ["rook"], "levels": {hid: hl}, "def": {hid: 1},
 		"tiers": {hid: maxi(star - Heroes.grade(hid) + 1, 1)}, "shards": {}}
@@ -563,6 +573,12 @@ func _process(_d: float) -> bool:
 		return false
 	if steps == 0 and b.waves.is_empty():
 		return false   # _ready not run yet
+	# the engine switches a node's own _process back ON when its _ready runs, and for the first fight of a
+	# sweep that is after _next() switched it off: switched off again here, every frame, so the fight is
+	# only ever stepped by this script (it used to be stepped twice a frame in that first fight)
+	if b.is_processing():
+		b.set_process(false)
+		b.set_process_input(false)
 	for i in 300:      # 10 s of game time per frame
 		if not _step():
 			_finish()
@@ -821,7 +837,11 @@ func _threat_dist(p0: Vector2, target_x: float) -> float:
 			if float(s.t) < 1.3:
 				worst = minf(worst, p.distance_to(s.pos) - b.STRIKE_R + 24.0)
 		for eb in b.enemy_bullets:
-			worst = minf(worst, (eb.pos + eb.vel * t).distance_to(p))
+			var ebp: Vector2 = eb.pos + eb.vel * t
+			if String(eb.get("kind", "")) == "crescent":   # the Monolith's crescent is CRES_W wide, not a point: he flew straight into it at stage 40
+				worst = minf(worst, Vector2(maxf(absf(ebp.x - p.x) - b.CRES_W * 0.5, 0.0), ebp.y - p.y).length())
+				continue
+			worst = minf(worst, ebp.distance_to(p))
 		for m in b._boss_marks():   # a boss's target mark that has stopped following him: the shot is coming there
 			worst = minf(worst, p.distance_to(m) - b.BOSS_MARK_R)
 		for e in b.enemies:
