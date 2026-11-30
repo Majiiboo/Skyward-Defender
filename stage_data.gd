@@ -54,6 +54,22 @@ const SECTORS := [
 ]
 const MAX_STAGE := 60
 
+# THE INCOME DIAL (REVIEW-pods.md part E, 2026-12-01; Rudy: "if you're getting 5,000 coins every time you do a
+# run and you start unlocking stuff so easily, there's really no incentive"). What a fight's coins are
+# multiplied by, by stage: [stage, share], read off in a straight line between two rows. The first planet is
+# untouched (an upgrade nearly every fight in the first hour); it slides down from there. It touches COINS
+# only (bugs, pickups, the count on the HUD), not salvage, parts, shards or pilot XP, and no price.
+# To undo it: one row, [1, 1.0].
+const COIN_PAY := [[8, 1.0], [20, 0.6], [30, 0.45], [40, 0.45], [41, 0.65], [45, 0.65], [46, 0.45], [55, 0.45], [60, 0.3]]
+static func coin_pay(stage: int) -> float:
+	if stage <= int(COIN_PAY[0][0]):
+		return float(COIN_PAY[0][1])
+	for i in COIN_PAY.size() - 1:
+		if stage <= int(COIN_PAY[i + 1][0]):
+			var k: float = float(stage - int(COIN_PAY[i][0])) / maxf(float(int(COIN_PAY[i + 1][0]) - int(COIN_PAY[i][0])), 1.0)
+			return lerpf(float(COIN_PAY[i][1]), float(COIN_PAY[i + 1][1]), k)
+	return float(COIN_PAY[-1][1])
+
 # The highest Elite stage you may play (Rudy, dev168): Elite is its own ladder (save
 # "elite_unlocked" = the next Elite stage, opened by Elite wins) but it never runs ahead of
 # your Standard progress: Elite stage N needs Standard stage N cleared (stage_unlocked > N).

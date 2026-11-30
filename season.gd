@@ -71,9 +71,9 @@ static func reward(t: int, premium: bool, save: Dictionary = {}) -> Dictionary:
 	var hero := String(Heroes.read(save).selected) if not save.is_empty() else "rook"
 	if not premium:
 		if t == TIERS:
-			return {"crystals": 100, "key_e": 1}
+			return {"crystals": 60, "key_e": 1}   # (was 100, REVIEW-pods.md)
 		if t % 5 == 0:
-			return {"crystals": 15 + t}
+			return {"crystals": 5 + t}   # (was 15 + t)
 		match t % 5:
 			1: return {"coins": 300 + 60 * t}
 			2: return {"alloy": 4 + t / 3}

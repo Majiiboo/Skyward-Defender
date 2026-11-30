@@ -85,7 +85,40 @@ var _got_crystals := {}
 var _nocraft := false
 var _bare := false
 var _opts_left := 0        # how many things were still for sale when the test player last stopped buying (0 = coins have nowhere to go)
-const MILESTONES := [10, 20, 30, 45, 60]
+const MILESTONES := [5, 10, 15, 20, 30, 40, 45, 60]
+# PART E OF REVIEW-pods.md (2026-12-01): how many fights an upgrade takes, by how far the player is
+const BANDS := [[1, 10], [11, 20], [21, 30], [31, 45], [46, 60]]
+var _band_buys := {}
+var _band_fights := {}
+var _salv := {}
+# what the fight's coins are after the income dial (StageData.COIN_PAY): MEASURED was taken with the dial at 1.0;
+# the dial moves the bugs' coins, not the salvage pile
+func _pay(stage: int, coins: float) -> float:
+	if not _salv.has(stage):
+		_salv[stage] = _salvage_ev(stage, false)
+	var sal: float = minf(float(_salv[stage]), coins)
+	return (coins - sal) * _coin_pay(stage) + sal
+# (read by name, so this script also runs on the game as it was BEFORE these dials existed: the "before" columns)
+var _SD: Script = load("res://stage_data.gd")
+var _PG: Script = load("res://progress.gd")
+var _pay_try: Array = []   # ECON_PAY="8:1,20:0.7,60:0.5" tries another income dial without touching the game
+func _coin_pay(stage: int) -> float:
+	if OS.get_environment("ECON_PAY") != "":
+		if _pay_try.is_empty():
+			for bit in OS.get_environment("ECON_PAY").split(","):
+				_pay_try.append([float(bit.get_slice(":", 0)), float(bit.get_slice(":", 1))])
+		return _lin(_pay_try, stage)
+	return float(_SD.call("coin_pay", stage)) if _SD.get_script_constant_map().has("COIN_PAY") else 1.0
+func _daily_key_at() -> int:
+	return int(_PG.get_script_constant_map().get("DAILY_KEY_AT", 99))
+func _daily_key() -> Dictionary:
+	return _PG.get_script_constant_map().get("DAILY_KEY", {})
+func _band() -> int:
+	var cleared := int(sv.get("stage_unlocked", 1)) - 1
+	for i in BANDS.size():
+		if cleared <= int(BANDS[i][1]):
+			return i
+	return BANDS.size() - 1
 var _policy := "cheap"     # how the test player spends: cheap | smart | careless (see _spend)
 var _skill := 1.0          # the kit he needs against the average player (0.85 = he wins with a kit 15% weaker)
 # ASSUMED, NOT MEASURED (2026-12-01): the owner asked for a harder game and the difficulty builder's numbers are
@@ -357,8 +390,13 @@ func _section_crystals() -> void:
 		sp += Spin.chance(i) * (float(rw.get("crystals", 0)) + float(rw.get("key_u", 0)) * float(ev["u"].get("crystals", 0.0)) + float(rw.get("key_e", 0)) * float(ev["e"].get("crystals", 0.0)))
 	daily["free spin (after stage %d)" % Spin.SPIN_FROM] = sp
 	daily["free Uncommon chest"] = float(ev["u"].get("crystals", 0.0))
-	daily["free Epic Pod (one every %d days, after stage %d)" % [int(STORE.FREE_EVERY.get("chest_e", STORE.DAY_S)) / STORE.DAY_S, int(STORE.FREE_FROM.get("chest_e", 0))]] = float(ev["e"].get("crystals", 0.0)) * STORE.DAY_S / float(STORE.FREE_EVERY.get("chest_e", STORE.DAY_S))
-	daily["Daily Pack key + Weekly Pack Epic key + Monthly Pack"] = float(ev["u"].get("crystals", 0.0)) + float(ev["e"].get("crystals", 0.0)) / 7.0 + float(STORE.PACKS_FREE[2].free.get("crystals", 0)) / 30.0
+	if bool(STORE.KEY_CHESTS["e"].free):
+		daily["free Epic Pod"] = float(ev["e"].get("crystals", 0.0))
+	daily["the day's Keycard (daily quest %d of %d)" % [_daily_key_at(), Progress.DAILY_COUNT]] = float(_daily_key().get("key_u", 0)) * float(ev["u"].get("crystals", 0.0))
+	var pk := 0.0
+	for p in STORE.PACKS_FREE:
+		pk += (float(p.free.get("crystals", 0)) + float(p.free.get("key_u", 0)) * float(ev["u"].get("crystals", 0.0)) + float(p.free.get("key_e", 0)) * float(ev["e"].get("crystals", 0.0))) * STORE.DAY_S / float(p.every)
+	daily["Daily, Weekly and Monthly Pack (crystals and what their Keycards pay)"] = pk
 	daily["welcome-back gift (a day away)"] = float(Welcome.GIFT_DAY.crystals)
 	var tr := 0.0
 	for t in Events.TRACK:
@@ -662,11 +700,11 @@ func _coin_k() -> float:
 func _win_stage(stage: int) -> float:
 	var first := stage >= int(sv.get("stage_unlocked", 1))
 	var m := _meas(stage)
-	var coins := int(float(m.coins) * _coin_k())
+	var coins := int(_pay(stage, float(m.coins)) * _coin_k())
 	sv["coins"] = int(sv.get("coins", 0)) + coins
 	for k in ["alloy", "cell", "core"]:
 		_add_frac(k, float(m[k]))
-	var drop := Materials.stage_drop(stage, false, rng, true, Heroes.element_of(_hid()))
+	var drop := Materials.stage_drop(stage, false, rng, first, Heroes.element_of(_hid()))
 	for k in drop:
 		Materials.add(sv, String(k), int(drop[k]))
 	if StageData.boss_kind(stage) != "":
@@ -689,7 +727,7 @@ func _win_stage(stage: int) -> float:
 # a fight in a special mode on `stage`: the bugs' coins only (no salvage, no drops), fewer bugs (no crowd)
 func _win_special(stage: int, seconds: float) -> float:
 	var m := _meas(stage)
-	var coins := int(float(m.coins) * 0.6 * _coin_k())
+	var coins := int(float(m.coins) * 0.6 * _coin_pay(stage) * _coin_k())
 	sv["coins"] = int(sv.get("coins", 0)) + coins
 	_add_frac("alloy", float(m.alloy) * 0.5)
 	sv["pilot_xp"] = int(sv.get("pilot_xp", 0)) + int((float(m.xp) - Turrets.first_clear_bonus(stage)) * 0.6)
@@ -741,6 +779,8 @@ func _obtain_all(need: Dictionary) -> bool:
 	return true
 
 func _pay_note(tag: String, coins: int) -> void:
+	if tag != "crafting":
+		_band_buys[_band()] = int(_band_buys.get(_band(), 0)) + 1
 	_spent[tag] = int(_spent.get(tag, 0)) + coins
 
 # THE SENSIBLE PLAYER (what the Home goal line and the upgrade buttons push): an Ascend the moment
@@ -1074,6 +1114,8 @@ func _simulate(pf: Dictionary) -> void:
 	frac = {}
 	notes = []
 	_spent = {}
+	_band_buys = {}
+	_band_fights = {}
 	_got_crystals = {}
 	_bare = bool(pf.get("bare", false))
 	_nocraft = bool(pf.get("nocraft", false))
@@ -1165,6 +1207,7 @@ func _simulate(pf: Dictionary) -> void:
 						Events.add_points(sv, Events.points_for(true, 1.0, 1.0))
 						events_left -= 1
 				fights += 1
+				_band_fights[_band()] = int(_band_fights.get(_band(), 0)) + 1
 				n_in_session += 1
 				played += secs + MENU_S
 				_shift(secs + MENU_S)
@@ -1178,6 +1221,8 @@ func _simulate(pf: Dictionary) -> void:
 				done += 1
 				_grant("daily quests", m.reward)
 				Season.add_xp(sv, Season.XP_QUEST)
+		if done >= _daily_key_at():
+			_grant("daily quests", _daily_key())
 		if done == Progress.DAILY_COUNT:
 			_grant("daily quests", Progress.DAILY_ALL_BONUS)
 		_claims()
@@ -1191,6 +1236,13 @@ func _simulate(pf: Dictionary) -> void:
 		for ms_stage in MILESTONES:
 			if not reach.has(ms_stage) and cleared >= int(ms_stage):
 				reach[ms_stage] = "%d (fight %d, %s kills so far)" % [day_n, fights_total, _n(Progress.stat(sv, "kills"))]
+				var hs := Heroes.read(sv)
+				var ar := Arsenal.read(sv)
+				var payf: float = _pay(int(ms_stage), float(_meas(int(ms_stage)).coins)) * _coin_k()
+				var hc: int = Heroes.level_cost(Heroes.level(hs, _hid()))
+				var wc: int = GearData.upgrade_cost(Arsenal.level(ar, _hid(), Arsenal.equipped(ar, _hid())))
+				var asc: int = int(Heroes.star_need(hs, _hid()).coins) if Heroes.tier(hs, _hid()) < Gates.MAX_STAR else 0
+				notes.append("AT STAGE %d (day %d): a won fight pays %s coins (dial %.2f), %s pilot XP; next hero level (Lv.%d) %s coins = %.1f fights; next weapon level %s = %.1f fights; next Ascend (%s) %s coins = %.0f fights; %d crystals so far" % [int(ms_stage), day_n, _n(payf), _coin_pay(int(ms_stage)), _n(float(_meas(int(ms_stage)).xp) - Turrets.first_clear_bonus(int(ms_stage))), Heroes.level(hs, _hid()) + 1, _n(hc), hc / maxf(payf, 1.0), _n(wc), wc / maxf(payf, 1.0), Gates.step_name(Heroes.tier(hs, _hid()) + 1), _n(asc), asc / maxf(payf, 1.0), int(sv.get("crystals", 0))])
 		# what holds him back today, by kind: the first day of each is the day that system became the brake
 		var cat := _waiting_cat(ran_dry)
 		if not first_wait.has(cat):
@@ -1232,8 +1284,14 @@ func _simulate(pf: Dictionary) -> void:
 		wl.append("%s from day %d (%d days in all)" % [String(cat), int(first_wait[cat]), int(wait_days[cat])])
 	print("   WHAT HELD HIM BACK, first day of each: %s" % "; ".join(wl))
 	print("   coins: first day with 100,000 or more left over after buying everything he could: %s; first day with nothing at all left for sale: %s" % [str(idle_100k) if idle_100k > 0 else "-", str(sold_out) if sold_out > 0 else "-"])
+	var bl2: Array = []
+	for i in BANDS.size():
+		if int(_band_fights.get(i, 0)) > 0:
+			bl2.append("stages %d-%d: %d fights, %d upgrades = %.1f fights an upgrade" % [int(BANDS[i][0]), int(BANDS[i][1]), int(_band_fights.get(i, 0)), int(_band_buys.get(i, 0)), float(_band_fights.get(i, 0)) / maxf(float(_band_buys.get(i, 0)), 1.0)])
+	print("   FIGHTS AN UPGRADE (anything bought with coins), by the stage he stood on: %s" % "; ".join(bl2))
 	print("   coins spent on: %s" % _short(_spent))
 	print("   crystals came from: %s   (none were spent)" % _short(_got_crystals))
+	print("   PODS OPENED in %d days (every Keycard used): Uncommon %d (%.1f a day), Epic %d (%.1f a week)" % [day_n, STORE.opens_of(sv, "u"), float(STORE.opens_of(sv, "u")) / day_n, STORE.opens_of(sv, "e"), float(STORE.opens_of(sv, "e")) * 7.0 / day_n])
 	print("   materials in hand: %s" % _short(Parts.read(sv)))
 	print("   shards in hand: %s" % _short(h2.shards))
 	for nline in notes:

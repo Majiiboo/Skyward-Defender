@@ -1,9 +1,9 @@
 extends Control
 # Store 2.0 (queue item 18, Rudy; dev189). Tabs:
-#   Chests   - three chests opened with KEYS (keys drop on boss stages, Elite and Horde, or are
-#              bought): Uncommon and Epic have one FREE open every 24 h and a PITY counter (every
-#              10th Uncommon open is an Epic item, every 10th Epic open a Legendary item); the
-#              Legendary chest opens only with crystals. Odds shown on the tile.
+#   Pods     - three Supply Pods opened with KEYCARDS (earned by play, or bought). REVIEW-pods.md, 2026-12-01:
+#              the Uncommon Pod has one FREE open a day; the Epic Pod has none (it is worked for); the
+#              Legendary Pod opens with crystals only. A COUNTER on the Uncommon and Epic Pod pays a find
+#              one grade up every POD_COUNTER opens, and any open has a small POD_LUCKY chance of one.
 #   Offers   - the attendance calendar, then the daily / weekly / monthly packs with their FREE
 #              part claimable on a timer (the paid part "coming soon"), stage packs later.
 #   Shop     - one scrolling page: coins, keys, parts, a Specialty section (essences, the lines).
@@ -27,13 +27,21 @@ const CHESTS := [
 # KEY CHESTS. A roll's "ess" = that many essences of the element the selected planet is weak to;
 # "gear" = a gear copy of the selected stage's set at that rarity (both resolved when opened).
 const DAY_S := 86400
+# THE COUNTERS (REVIEW-pods.md, 2026-12-01; Rudy: "after many Uncommon pods you get something Epic, after many
+# Epic pods something Legendary"). Each number is ONE dial:
+#   POD_COUNTER  every Nth open of that pod pays its BONUS FIND (one grade up) in place of the usual roll
+#                (was 10 and 10: an Epic find every tenth free open made Epic things ordinary)
+#   POD_LUCKY    the chance that ANY open is a bonus find anyway (the surprise; it does not move the counter)
+# Opens already counted in an old save stay counted (the counter is opens modulo N).
+const POD_COUNTER := {"u": 50, "e": 30}
+const POD_LUCKY := {"u": 0.02, "e": 0.01}
 const KEY_CHESTS := {
-	"u": {"name": "Uncommon Pod", "color": "rare", "key": "key_u", "crystals": 40, "free": true, "icon": "ic_chest_u", "pity": 10,
-		"pity_text": "an Epic haul", "pity_reward": {"core": 1, "ess": 1, "gear": "epic"},
-		"rolls": [[45, {"coins": 600}], [22, {"alloy": 6}], [15, {"cell": 2}], [12, {"barrel": 1, "rotor": 1}], [6, {"crystals": 25}]],
+	"u": {"name": "Uncommon Pod", "color": "rare", "key": "key_u", "crystals": 40, "free": true, "icon": "ic_chest_u", "pity": POD_COUNTER["u"],
+		"pity_text": "an Epic find", "pity_reward": {"key_e": 1, "core": 1, "ess": 1, "gear": "epic"},
+		"rolls": [[45, {"coins": 600}], [22, {"alloy": 6}], [15, {"cell": 2}], [12, {"barrel": 1, "rotor": 1}], [6, {"crystals": 15}]],
 		"extra_n": 2, "extras": [{"coins": 150}, {"coins": 250}, {"alloy": 2}, {"barrel": 1}, {"rotor": 1}]},
-	"e": {"name": "Epic Pod", "color": "epic", "key": "key_e", "crystals": 120, "free": true, "icon": "ic_chest_e", "pity": 10,
-		"pity_text": "a Legendary haul", "pity_reward": {"core": 3, "ess": 3, "gear": "legendary", "crystals": 150},
+	"e": {"name": "Epic Pod", "color": "epic", "key": "key_e", "crystals": 120, "free": false, "icon": "ic_chest_e", "pity": POD_COUNTER["e"],
+		"pity_text": "a Legendary find", "pity_reward": {"core": 3, "ess": 3, "gear": "legendary", "crystals": 150},
 		"rolls": [[32, {"coins": 2500}], [24, {"cell": 5}], [16, {"core": 1}], [16, {"ess": 1}], [12, {"crystals": 80}]],
 		"extra_n": 3, "extras": [{"coins": 600}, {"coins": 900}, {"alloy": 5}, {"cell": 1}, {"rotor": 2}, {"barrel": 2}]},
 	"l": {"name": "Legendary Pod", "color": "legendary", "key": "", "crystals": 300, "free": false, "icon": "ic_chest_l", "pity": 0,
@@ -43,9 +51,9 @@ const KEY_CHESTS := {
 const CHEST_ORDER := ["u", "e", "l"]
 # the packs: the free part is claimable every `every` seconds; the paid part waits for billing
 const PACKS_FREE := [
-	{"id": "daily", "name": "Daily Pack", "every": DAY_S, "free": {"coins": 300, "key_u": 1}, "paid": "Coins x3 + 2 keys", "color": "rare"},
-	{"id": "weekly", "name": "Weekly Pack", "every": 7 * DAY_S, "free": {"cell": 3, "key_e": 1}, "paid": "Cores + an Epic key", "color": "epic"},
-	{"id": "monthly", "name": "Monthly Pack", "every": 30 * DAY_S, "free": {"crystals": 30, "core": 1, "ess": 1}, "paid": "Crystals x300 + a Legendary pod", "color": "legendary"},
+	{"id": "daily", "name": "Daily Pack", "every": DAY_S, "free": {"coins": 300, "alloy": 3}, "paid": "Coins x3 + 2 Keycards", "color": "rare"},
+	{"id": "weekly", "name": "Weekly Pack", "every": 7 * DAY_S, "free": {"cell": 3, "key_u": 2}, "paid": "Cores + an Epic Keycard", "color": "epic"},
+	{"id": "monthly", "name": "Monthly Pack", "every": 30 * DAY_S, "free": {"crystals": 20, "core": 1, "ess": 1}, "paid": "Crystals x300 + a Legendary pod", "color": "legendary"},
 ]
 # THE LAUNCH BUILD SELLS NOTHING FOR REAL MONEY (2026-11-25, for the Google Play release): while this is
 # false the real-money packs below, the "paid part" of the weekly pack and every "opens with the Google
@@ -109,8 +117,11 @@ static func _free_block(save: Dictionary) -> Dictionary:
 #               first Store visit (minute 6) no longer hands out 1,900 coins and 120 crystals. The daily
 #               gift, the Daily Pack and the free Uncommon Pod are there from the start.
 # Both are applied HERE, whatever `every` a caller passes, so no page has to know.
-const FREE_EVERY := {"chest_e": 7 * DAY_S}
-const FREE_FROM := {"chest_e": 10, "pack_weekly": 10, "pack_monthly": 10}
+# REVIEW-pods.md (2026-12-01): the Epic Pod has NO free open any more (KEY_CHESTS "e" free = false), so its
+# entries left these two tables; the Daily Pack no longer holds a Keycard and the Weekly Pack holds two
+# Uncommon ones (Epic Keycards are earned: boss first clears, the event track, the season, star chests).
+const FREE_EVERY := {}
+const FREE_FROM := {"pack_weekly": 10, "pack_monthly": 10}
 const LOCKED_S := 2000000000   # "not yet": left_text() reads it as the stage that opens it
 
 static func free_locked(save: Dictionary, key: String) -> bool:
@@ -214,7 +225,9 @@ static func chest_open_in(save: Dictionary, tier: String, how: String, rng: Rand
 		r.randomize()
 	var reward: Dictionary
 	var pity := int(c.pity) > 0 and int(o[tier]) % int(c.pity) == 0
-	if pity:
+	# the surprise: any open can be a bonus find (it does not move the counter)
+	var lucky := not pity and c.has("pity_reward") and r.randf() < float(POD_LUCKY.get(tier, 0.0))
+	if pity or lucky:
 		reward = resolve(save, c.pity_reward, r)
 	else:
 		var roll := r.randi() % 100
@@ -236,7 +249,7 @@ static func chest_open_in(save: Dictionary, tier: String, how: String, rng: Rand
 		for k in ex:
 			items.append({"k": k, "n": int(ex[k]), "rarity": "common"})
 	var main_r: String = {"u": "uncommon", "e": "epic", "l": "legendary"}.get(tier, "uncommon")
-	if pity:
+	if pity or lucky:
 		main_r = "epic" if tier == "u" else "legendary"
 	for k in reward:
 		if k == "gear":
@@ -244,6 +257,8 @@ static func chest_open_in(save: Dictionary, tier: String, how: String, rng: Rand
 				items.append({"k": "gear", "n": 1, "rarity": String(piece.get("rarity", main_r)), "gear": piece})
 		else:
 			items.append({"k": k, "n": int(reward[k]), "rarity": main_r})
+			if pity or lucky:
+				items[-1]["bonus"] = true   # the opening shows it off as a BONUS FIND
 	for it in items:
 		if String(it.k) != "gear" and String(it.rarity) == "common":
 			reward[it.k] = int(reward.get(it.k, 0)) + int(it.n)
@@ -251,6 +266,8 @@ static func chest_open_in(save: Dictionary, tier: String, how: String, rng: Rand
 	reward["items"] = items
 	if pity:
 		reward["pity"] = true
+	if lucky:
+		reward["lucky"] = true
 	return reward
 
 # the old crystal crates (Home's overlay on older builds)
@@ -279,8 +296,8 @@ static func claim_pack_in(save: Dictionary, p: Dictionary) -> String:
 
 # is any free thing waiting (the Store's red dot)
 static func free_waiting(save: Dictionary) -> bool:
-	for t in ["u", "e"]:
-		if free_left_s(save, "chest_" + t, DAY_S) == 0:
+	for t in CHEST_ORDER:
+		if bool(KEY_CHESTS[t].free) and free_left_s(save, "chest_" + String(t), DAY_S) == 0:
 			return true
 	for p in PACKS_FREE:
 		if free_left_s(save, "pack_" + String(p.id), int(p.every)) == 0:
@@ -371,7 +388,7 @@ func _fill(how: String = "tap", dir: int = 0) -> void:
 		_wallet.add_child(UIKit.wallet(int(d.get("coins", 0)), int(d.get("crystals", 0))))
 		if not first:
 			UIKit.pulse(_wallet, 1.08)
-	var chest_free := free_left_s(d, "chest_u", DAY_S) == 0 or free_left_s(d, "chest_e", DAY_S) == 0
+	var chest_free := free_left_s(d, "chest_u", DAY_S) == 0
 	var pack_free := false
 	for p in PACKS_FREE:
 		pack_free = pack_free or free_left_s(d, "pack_" + String(p.id), int(p.every)) == 0
@@ -744,7 +761,7 @@ func _square() -> Button:
 	UIKit.press_fx(b)
 	return b
 
-func _floating(tex: Texture2D, h: float, delay: float) -> Control:
+func _floating(tex: Texture2D, h: float, delay: float, grow: float = 1.0) -> Control:   # grow: a pod picture is sized by its body (HomeProp.pic_scale)
 	var holder := Control.new()
 	holder.custom_minimum_size = Vector2(0, h)
 	holder.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -756,14 +773,17 @@ func _floating(tex: Texture2D, h: float, delay: float) -> Control:
 	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	holder.add_child(tr)
+	if grow != 1.0:
+		tr.scale = Vector2.ONE * grow
+		tr.resized.connect(func(): tr.pivot_offset = tr.size * 0.5)
 	if not Perf.lite():
 		var tw := tr.create_tween().set_loops()
 		tw.tween_interval(delay)
 		# a slow breath in size, not a bob: moving a picture a few pixels over seconds lands on whole
 		# pixels and reads as a stutter on a phone (Rudy, dev265)
 		tr.resized.connect(func(): tr.pivot_offset = tr.size * 0.5)
-		tw.tween_property(tr, "scale", Vector2(1.04, 1.04), 1.8).set_trans(Tween.TRANS_SINE)
-		tw.tween_property(tr, "scale", Vector2.ONE, 1.8).set_trans(Tween.TRANS_SINE)
+		tw.tween_property(tr, "scale", Vector2(1.04, 1.04) * grow, 1.8).set_trans(Tween.TRANS_SINE)
+		tw.tween_property(tr, "scale", Vector2.ONE * grow, 1.8).set_trans(Tween.TRANS_SINE)
 	return holder
 
 func _chest_square(tier: String, mats: Dictionary) -> Button:
@@ -793,7 +813,7 @@ func _chest_square(tier: String, mats: Dictionary) -> Button:
 	if String(c.key) != "":
 		top.add_child(UIKit.iconed(Materials.icon(String(c.key)), str(int(mats.get(c.key, 0))), 13, UIKit.TEXT, 20.0))
 	v.add_child(top)
-	v.add_child(_floating(UIKit.ic("chest2_%s_closed" % tier, String(c.icon)), 100.0, ["u", "e", "l"].find(tier) * 0.5))
+	v.add_child(_floating(UIKit.ic("chest2_%s_closed" % tier, String(c.icon)), 100.0, ["u", "e", "l"].find(tier) * 0.5, HomeProp.pic_scale(tier)))
 	if int(c.pity) > 0:
 		var into: int = opens_of(d, tier) % int(c.pity)
 		var pr := HBoxContainer.new()
@@ -922,7 +942,7 @@ func _chest_sheet(tier: String) -> void:
 	x.pressed.connect(func(): UIKit.close_sheet(layer))
 	head.add_child(x)
 	v.add_child(head)
-	v.add_child(_floating(UIKit.ic("chest2_%s_closed" % tier, String(c.icon)), 150.0, 0.0))
+	v.add_child(_floating(UIKit.ic("chest2_%s_closed" % tier, String(c.icon)), 150.0, 0.0, HomeProp.pic_scale(tier)))
 	v.add_child(UIKit.title(String(c.name), 26, col.lerp(Color.WHITE, 0.4), HORIZONTAL_ALIGNMENT_CENTER))
 	if int(c.pity) > 0:
 		var left: int = int(c.pity) - opens_of(d, tier) % int(c.pity)
@@ -944,12 +964,12 @@ func _chest_sheet(tier: String) -> void:
 		else:
 			v.add_child(UIKit.label("Next free open in %s" % left_text(left_s), 13, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
 	else:
-		v.add_child(UIKit.label("No free opens: the best pod in the game", 13, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
+		v.add_child(UIKit.label("Keycards are earned: bosses, events, the season" if String(c.key) != "" else "The best pod in the game", 13, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
 	if String(c.key) != "":
 		var kr := HBoxContainer.new()
 		kr.add_theme_constant_override("separation", 10)
-		for n in [1, 10]:
-			var kb := UIKit.teal_button("Open %d" % n, 15)
+		for n in ([1, 10] if keys >= 10 else [1]):   # Open 10 only when ten are held (REVIEW-pods.md)
+			var kb := UIKit.teal_button("Open" if n == 1 else "Open 10", 15)
 			kb.icon = Materials.icon(String(c.key))
 			kb.add_theme_constant_override("icon_max_width", 20)
 			kb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -963,7 +983,7 @@ func _chest_sheet(tier: String) -> void:
 		v.add_child(kr)
 	var br := HBoxContainer.new()
 	br.add_theme_constant_override("separation", 10)
-	for n in [1, 10]:
+	for n in ([1, 10] if (crystals >= int(c.crystals) * 9 or DevTools.on) else [1]):   # Buy 10 only when it can be paid
 		var price: int = int(c.crystals) * (9 if n == 10 else 1)   # ten for the price of nine
 		var bb := UIKit.teal_button("Buy %d  ·  %d%s" % [n, price, "  (-10%)" if n == 10 else ""], 14)
 		bb.icon = UIKit.ic("ic_crystal", "ui_crystal")
@@ -1003,7 +1023,7 @@ func _open_many(tier: String, how: String, n: int) -> void:
 		pity = pity or bool(r.get("pity", false))
 		all_items.append_array(Array(r.get("items", [])))
 		for k in r:
-			if k == "pity" or k == "items":
+			if k == "pity" or k == "items" or k == "lucky":
 				continue
 			if k == "gear":
 				total["gear"] = Array(total.get("gear", [])) + Array(r.gear)
@@ -1015,7 +1035,7 @@ func _open_many(tier: String, how: String, n: int) -> void:
 	if pity:
 		total["pity"] = true
 	total["items"] = all_items
-	_chest_fx(total, tier, opened)
+	_chest_fx(total, tier, opened, how)
 	_fill()
 
 func _open_key_chest(tier: String, how: String) -> void:
@@ -1027,7 +1047,7 @@ func _open_key_chest(tier: String, how: String) -> void:
 	Sfx.play("buy")
 	Progress.write(d)
 	Progress.bump("chests")
-	_chest_fx(reward, tier)
+	_chest_fx(reward, tier, 1, how)
 	_fill()
 
 # ------------------------------------------------------------------ offers
@@ -1630,9 +1650,14 @@ func _code_popup() -> void:
 
 # the chest opens in the middle of the screen: lid up, light out, then the reward (the pity
 # item says so in gold)
-func _chest_fx(reward: Dictionary, tier: String = "", count: int = 1) -> void:
-	# the full-screen reveal (ChestReveal, 2026-11-10): rays, the shake, the lid, the items one by one
-	ChestReveal.show(self, tier, reward, Callable(), {"save": d, "count": count})   # BIG: the one pod opening
+func _chest_fx(reward: Dictionary, tier: String = "", count: int = 1, how: String = "") -> void:
+	# BIG: the one pod opening (ChestReveal). The gold button on its summary offers the next pod while
+	# one can still be opened: "Open another" (a Keycard, or the crystal price), "Open 10 more" with ten held.
+	var o := {"save": d, "count": count}
+	var again := _again(tier, count, how)
+	if not again.is_empty():
+		o["again"] = again
+	ChestReveal.show(self, tier, reward, Callable(), o)
 	return
 	var dim := ColorRect.new()
 	dim.color = Color(0, 0.01, 0.04, 0.7)
@@ -1688,6 +1713,24 @@ func _chest_fx(reward: Dictionary, tier: String = "", count: int = 1) -> void:
 	tw.tween_property(dim, "modulate:a", 0.0, 0.3)
 	tw.tween_callback(dim.queue_free)
 
+# what the summary's gold button offers after `count` pods opened by `how`: {} = nothing more to open
+func _again(tier: String, count: int, how: String) -> Dictionary:
+	if how == "" or not KEY_CHESTS.has(tier):
+		return {}
+	var c: Dictionary = KEY_CHESTS[tier]
+	var keys: int = int(Materials.read(d).get(c.key, 0)) if String(c.key) != "" else 0
+	if how == "crystals":
+		var n: int = 10 if count >= 10 else 1
+		var price: int = int(c.crystals) * (9 if n == 10 else 1)
+		if int(d.get("crystals", 0)) < price and not DevTools.on:
+			return {}
+		return {"label": ("OPEN 10 MORE  ·  %d" if n == 10 else "OPEN ANOTHER  ·  %d") % price, "icon": UIKit.ic("ic_crystal", "ui_crystal"), "call": func(): _open_many(tier, "crystals", n)}
+	if count >= 10 and keys >= 10:
+		return {"label": "OPEN 10 MORE", "icon": Materials.icon(String(c.key)), "call": func(): _open_many(tier, "key", 10)}
+	if keys >= 1:
+		return {"label": "OPEN ANOTHER", "icon": Materials.icon(String(c.key)), "call": func(): _open_many(tier, "key", 1)}
+	return {}
+
 func _toast(text: String) -> void:
 	# the one toast (UIKit.toast, 2026-11-30): gold for something gained, plain for a "not yet"
 	var gain := text.begins_with("+ ") or text.begins_with("Bought") or text.begins_with("Traded")
@@ -1713,6 +1756,47 @@ func _tips() -> void:
 # capture hook: the Daily Spin sheet
 func _dbg_spin() -> void:
 	SpinSheet.show(self)
+
+# capture hook (REVIEW-pods.md): a pod opening with a FIXED sample reward, held at a named moment.
+# spec "tier:what:stop": what = three (three plain cards), main (the pod's own best card), bonus (a bonus find),
+# ten (ten real opens); stop = deal, show, sum, or nothing (plays on). A TEST save only: the sample is granted.
+func _dbg_pod(spec: String = "u:three:deal") -> void:
+	d = Progress.read()
+	var tier := spec.get_slice(":", 0)
+	var what := spec.get_slice(":", 1)
+	var r := {}
+	var count := 1
+	match what:
+		"ten":
+			count = 10
+			var rr := RandomNumberGenerator.new()
+			rr.seed = 5
+			var all: Array = []
+			for i in 10:
+				all.append_array(Array(chest_open_in(d, tier, "gift", rr).get("items", [])))
+			if tier == "e":
+				all.append({"k": "crystals", "n": 150, "rarity": "legendary", "bonus": true})
+				Progress.grant(d, {"crystals": 150})
+			r = {"items": all}
+		"bonus":
+			r = {"items": [{"k": "coins", "n": 150, "rarity": "common"}, {"k": "alloy", "n": 2, "rarity": "common"}, {"k": "key_e", "n": 1, "rarity": "epic", "bonus": true}]}
+			Progress.grant(d, {"coins": 150, "alloy": 2, "key_e": 1})
+		"main":
+			if tier == "l":
+				r = {"items": [{"k": "coins", "n": 2200, "rarity": "common"}, {"k": "cell", "n": 3, "rarity": "common"}, {"k": "lens", "n": 1, "rarity": "common"}, {"k": "crystals", "n": 400, "rarity": "legendary"}]}
+				Progress.grant(d, {"coins": 2200, "cell": 3, "lens": 1, "crystals": 400})
+			else:
+				r = {"items": [{"k": "coins", "n": 900, "rarity": "common"}, {"k": "rotor", "n": 2, "rarity": "common"}, {"k": "cell", "n": 1, "rarity": "common"}, {"k": "core", "n": 1, "rarity": "epic"}]}
+				Progress.grant(d, {"coins": 900, "rotor": 2, "cell": 1, "core": 1})
+		_:
+			r = {"items": [{"k": "coins", "n": 250, "rarity": "common"}, {"k": "barrel", "n": 1, "rarity": "common"}, {"k": "alloy", "n": 6, "rarity": "uncommon"}]}
+			Progress.grant(d, {"coins": 250, "barrel": 1, "alloy": 6})
+	Progress.write(d)
+	var o := {"save": d, "count": count, "dbg_stop": spec.get_slice(":", 2)}
+	var again := _again(tier, count, "key")
+	if not again.is_empty():
+		o["again"] = again
+	ChestReveal.show(self, tier, r, Callable(), o)
 
 # capture hook: open a chest for crystals and show the reveal
 func _dbg_chest(t) -> void:
@@ -1792,6 +1876,15 @@ func _chest_card(tier: String, mats: Dictionary) -> Button:
 	var rc: Color = UIKit.RARITY.get(String(c.color), UIKit.CYAN)
 	var b := _square()
 	b.custom_minimum_size = Vector2(0, 150)
+	# no plain surface (DESIGN-BAR rule 7; a LOCAL recipe, Rewards.Sheen / Rewards.lift, to be swapped for the shared
+	# one in ui_kit.gd): the card is lit from the top in the pod's colour and the picture sits on a soft glow
+	var sheen := Rewards.Sheen.new()
+	sheen.top = Color(rc.lightened(0.2), 0.16)
+	sheen.radius = 24.0
+	sheen.inset = 1.0
+	sheen.set_anchors_preset(Control.PRESET_FULL_RECT)
+	sheen.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(sheen)
 	var h := HBoxContainer.new()
 	h.set_anchors_preset(Control.PRESET_FULL_RECT)
 	h.offset_left = 12.0
@@ -1804,8 +1897,16 @@ func _chest_card(tier: String, mats: Dictionary) -> Button:
 	var frame := PanelContainer.new()
 	frame.custom_minimum_size = Vector2(124, 0)
 	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	frame.add_theme_stylebox_override("panel", UIKit.box(Color(rc.r * 0.1 + 0.04, rc.g * 0.1 + 0.06, rc.b * 0.1 + 0.1), Color(rc, 0.35), 18, 1))
-	frame.add_child(_floating(UIKit.ic("chest2_%s_closed" % tier, String(c.icon)), 100.0, CHEST_ORDER.find(tier) * 0.5))
+	var fbox := UIKit.box(Color(rc.r * 0.1 + 0.04, rc.g * 0.1 + 0.06, rc.b * 0.1 + 0.1), Color(rc, 0.45), 18, 1)
+	Rewards.lift(fbox, rc, 6)
+	frame.add_theme_stylebox_override("panel", fbox)
+	var fglow := Rewards.Glow.new()
+	fglow.col = rc
+	fglow.k = 2.2
+	fglow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	frame.add_child(fglow)
+	frame.add_child(_floating(UIKit.ic("chest2_%s_closed" % tier, String(c.icon)), 100.0, CHEST_ORDER.find(tier) * 0.5, HomeProp.pic_scale(tier)))
+	frame.clip_contents = true   # the Legendary rings may run past the tile: clipped
 	h.add_child(frame)
 	var v := VBoxContainer.new()
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1833,7 +1934,7 @@ func _chest_card(tier: String, mats: Dictionary) -> Button:
 		bar.add_theme_stylebox_override("background", UIKit.pill(Color(0.1, 0.153, 0.25), 3, Vector2.ZERO))
 		bar.add_theme_stylebox_override("fill", UIKit.pill(UIKit.GOLD, 3, Vector2.ZERO))
 		v.add_child(bar)
-		v.add_child(UIKit.label("Opened %d of %d  ·  then %s" % [into, int(c.pity), String(c.pity_text)], 12, UIKit.SOFT))
+		v.add_child(UIKit.label("%d / %d to %s" % [into, int(c.pity), String(c.pity_text)], 12, UIKit.SOFT))   # the counter as a goal (REVIEW-pods.md)
 	else:
 		v.add_child(UIKit.label("Five items, one of them Legendary", 12, UIKit.SOFT))
 	# the one button
@@ -1855,7 +1956,9 @@ func _chest_card(tier: String, mats: Dictionary) -> Button:
 		UIKit.press_fx(act)
 	elif keys > 0:
 		how = "key"
-		act = UIKit.gold_button("OPEN  ·  1 keycard", 15)
+		act = UIKit.gold_button("OPEN", 16)
+		act.icon = Materials.icon(String(c.key))
+		act.add_theme_constant_override("icon_max_width", 20)
 	else:
 		act = UIKit.teal_button(str(int(c.crystals)), 16)
 		act.icon = UIKit.ic("ic_crystal", "ui_crystal")
@@ -1867,7 +1970,27 @@ func _chest_card(tier: String, mats: Dictionary) -> Button:
 	act.custom_minimum_size = Vector2(0, 42)
 	var open_how := how
 	act.pressed.connect(func(): _open_key_chest(tier, open_how))
-	v.add_child(act)
+	# TWO BUTTONS (REVIEW-pods.md): OPEN (one; the summary then offers "Open another"), and OPEN 10 beside it
+	# only while ten can be opened at once (ten Keycards held, or the crystals for ten when none are held)
+	var ten_how := ""
+	if how == "key" and keys >= 10:
+		ten_how = "key"
+	elif how == "crystals" and not DevTools.on and int(d.get("crystals", 0)) >= int(c.crystals) * 9:
+		ten_how = "crystals"
+	if ten_how == "":
+		v.add_child(act)
+	else:
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 8)
+		act.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(act)
+		var ten := UIKit.teal_button("OPEN 10" if ten_how == "key" else "10  ·  %d" % (int(c.crystals) * 9), 15)
+		ten.add_theme_font_override("font", UIKit.title_font())
+		ten.custom_minimum_size = Vector2(0, 42)
+		ten.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		ten.pressed.connect(func(): _open_many(tier, ten_how, 10))
+		row.add_child(ten)
+		v.add_child(row)
 	if left_s > 0:
 		v.add_child(UIKit.label("Free again in %s" % left_text(left_s), 11, UIKit.SOFT))
 	b.pressed.connect(func(): _chest_sheet(tier))

@@ -740,7 +740,7 @@ func _start_stage() -> void:
 	magnet_radius = _magnet_base
 	idle_power = gs.auto_fire
 	_gem_xp_mult = gs.gem_xp * (Promotion.GEM_XP_MULT if _is_trial() and bounty == "" else 1.0)   # trials: cards come faster
-	_coin_mult = gs.coins
+	_coin_mult = gs.coins * StageData.coin_pay(stage)   # (the income dial, REVIEW-pods.md part E)
 	if _twist:
 		_coin_mult *= Promotion.TWIST_COINS   # a twisted stage pays more
 	_coins_f = 0.0
@@ -3380,7 +3380,7 @@ func _end_run(won: bool) -> void:
 	# later stages trickle barrels and rotors, Horde pays a barrel and a rotor per 10 waves
 	_mats_got = {}
 	if won and not _is_trial():
-		_mats_got = Materials.horde_drop(wave_index + 1) if horde else Materials.stage_drop(stage, elite, rng, (not elite) or stage >= int(d.get("elite_unlocked", 1)), Heroes.element_of(_hero_id))   # (an Elite boss stage: the Epic Keycard on its first clear only; one essence of the hero on duty)
+		_mats_got = Materials.horde_drop(wave_index + 1) if horde else Materials.stage_drop(stage, elite, rng, (stage >= was) if not elite else stage >= int(d.get("elite_unlocked", 1)), Heroes.element_of(_hero_id))   # (an Elite boss stage: the Epic Keycard on its first clear only; one essence of the hero on duty)
 	elif horde and not won:
 		_mats_got = Materials.horde_drop(wave_index)
 	if not _mats_got.is_empty():

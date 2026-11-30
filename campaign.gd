@@ -11,7 +11,7 @@ extends RefCounted
 # Elite has no stars of its own; the Elite trail only picks and plays stages.
 
 const STAR_MARKS := [10, 20, 30]
-const CHEST_CRYSTALS := [10, 20, 40]
+const CHEST_CRYSTALS := [5, 10, 30]   # (were 10 / 20 / 40: the first two of planet 1 fall on day one, REVIEW-pods.md)
 
 # "at" = how many of the planet's ten stages must be cleared before the note opens
 const STORY := [

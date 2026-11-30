@@ -29,7 +29,7 @@ const KIND_RARITY := {"coins": "common", "pilot_xp": "common", "crystals": "rare
 	"alloy": "common", "cell": "uncommon", "core": "rare",
 	"barrel": "uncommon", "rotor": "uncommon", "lens": "rare", "gyro": "rare", "coil": "epic", "flightcore": "epic",
 	"key_u": "uncommon", "key_e": "epic", "key_l": "legendary"}
-const SKIP := ["items", "pity", "why", "text", "name", "materials", "shards", "gear", "id", "title"]
+const SKIP := ["items", "pity", "lucky", "why", "text", "name", "materials", "shards", "gear", "id", "title"]
 
 # The free and paid PACKS wear the pod of their worth (2026-11-30: the painted crates read as boxes
 # next to the pods). One place to change when the artist paints pack pictures in the pod family.
@@ -122,7 +122,7 @@ static func merged(list: Array) -> Array:
 	var at := {}
 	for it in list:
 		var k := String(it.get("k", ""))
-		var key := "%s/%s/%s" % [k, String(it.get("rarity", "common")), String(it.get("hero", ""))]
+		var key := "%s/%s/%s%s" % [k, String(it.get("rarity", "common")), String(it.get("hero", "")), "/bonus" if bool(it.get("bonus", false)) else ""]   # (a pod's bonus find keeps its own card)
 		if k != "gear" and at.has(key):
 			out[at[key]]["n"] = int(out[at[key]].n) + int(it.get("n", 0))
 			continue
@@ -251,7 +251,14 @@ static func tile(item: Dictionary, sz: Vector2, save: Dictionary = {}) -> Contro
 	fs.content_margin_right = 4
 	fs.content_margin_top = 6
 	fs.content_margin_bottom = 5
+	lift(fs, rc)
 	face.add_theme_stylebox_override("panel", fs)
+	var sheen := Sheen.new()   # no plain surface (DESIGN-BAR rule 7): lit from the top in its rarity colour
+	sheen.top = Color(rc.lightened(0.2), 0.2)
+	sheen.radius = 12.0
+	sheen.edge = 0.0
+	sheen.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	face.add_child(sheen)
 	var glow := Glow.new()   # a soft light of the rarity behind the picture
 	glow.col = rc
 	glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -338,10 +345,44 @@ static func shine(card: Control) -> void:
 
 class Glow extends Control:
 	var col := Color.WHITE
+	var k := 1.0
 	func _draw() -> void:
 		var c := Vector2(size.x * 0.5, size.y * 0.3)
 		for i in 5:
-			draw_circle(c, size.x * (0.52 - 0.08 * i), Color(col, 0.035))
+			draw_circle(c, size.x * (0.52 - 0.08 * i), Color(col, 0.045 * k))
+
+# ---- NO PLAIN SURFACES (DESIGN-BAR rule 7, 2026-12-01). Two small LOCAL recipes for the reward tiles, the
+# pod opening's cards and sheet, and the Store's pod cards. They are meant to be swapped for the shared
+# surface recipes in ui_kit.gd once those exist: every use is one `Sheen.new()` or one `Rewards.lift(...)`.
+#   lift(box, col)   a soft shadow under a flat box, tinted with what it holds
+#   Sheen            a rounded panel lit from the top: `top` fades down to `bot`, a thin lit edge along the top
+static func lift(box: StyleBoxFlat, col: Color, size_px: int = 8) -> void:
+	box.shadow_color = Color(col.r * 0.25, col.g * 0.25, col.b * 0.3, 0.5)
+	box.shadow_size = size_px
+	box.shadow_offset = Vector2(0, size_px * 0.5)
+
+class Sheen extends Control:
+	var top := Color(1, 1, 1, 0.12)
+	var bot := Color(0, 0, 0, 0.0)
+	var radius := 16.0
+	var inset := 0.0
+	var edge := 0.22   # how bright the thin lit line along the top is (0 = none)
+	func _draw() -> void:
+		var r := Rect2(Vector2(inset, inset), size - Vector2(inset, inset) * 2.0)
+		if r.size.x <= 2.0 or r.size.y <= 2.0:
+			return
+		var rad: float = minf(radius, minf(r.size.x, r.size.y) * 0.5)
+		var centres: Array = [r.position + Vector2(rad, rad), Vector2(r.end.x - rad, r.position.y + rad), r.end - Vector2(rad, rad), Vector2(r.position.x + rad, r.end.y - rad)]
+		var pts := PackedVector2Array()
+		var cols := PackedColorArray()
+		for ci in 4:
+			for s in 7:
+				var p: Vector2 = (centres[ci] as Vector2) + Vector2.from_angle(PI + PI * 0.5 * ci + PI * 0.5 * s / 6.0) * rad
+				pts.append(p)
+				cols.append(top.lerp(bot, clampf((p.y - r.position.y) / r.size.y, 0.0, 1.0)))
+		draw_polygon(pts, cols)
+		if edge > 0.0:
+			draw_line(Vector2(r.position.x + rad, r.position.y + 1.0), Vector2(r.end.x - rad, r.position.y + 1.0), Color(1, 1, 1, edge), 1.5, true)
 
 class Bar extends Control:
 	var k := 0.0
@@ -611,6 +652,7 @@ class Rays extends Control:
 	var count := 12
 	var reach := 200.0
 	var burst := false
+	var gain := 1.0   # how bright (a card shown off by the pod opening turns it up)
 	var t := 0.0
 
 	func _process(delta: float) -> void:
@@ -624,7 +666,7 @@ class Rays extends Control:
 		var k: float = clampf(t / 0.6, 0.0, 1.0) if burst else 0.0
 		var r0: float = reach * (0.3 + 0.5 * k) if burst else 24.0
 		var r1: float = reach * (0.7 + 0.6 * k) if burst else reach * (0.92 + 0.08 * sin(t * 2.0))
-		var a: float = (1.0 - k) * 0.6 if burst else 0.2
+		var a: float = ((1.0 - k) * 0.6 if burst else 0.2) * gain
 		for i in count:
 			var ang: float = TAU * float(i) / float(count) + (0.0 if burst else t * 0.35)
 			var half: float = (0.05 if burst else 0.11) * (1.0 if i % 2 == 0 else 0.6)
@@ -632,4 +674,4 @@ class Rays extends Control:
 			draw_polygon(PackedVector2Array([p0, Vector2.from_angle(ang - half) * r1, Vector2.from_angle(ang + half) * r1]),
 				PackedColorArray([Color(col, a), Color(col, 0.0), Color(col, 0.0)]))
 		if not burst:
-			draw_circle(Vector2.ZERO, reach * 0.34, Color(col, 0.07))
+			draw_circle(Vector2.ZERO, reach * 0.34, Color(col, 0.07 * gain))
