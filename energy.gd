@@ -11,11 +11,16 @@ const REGEN_S := 360.0          # one token every 6 minutes (empty to full in 6 
 const STAGE_COST := 5
 const ELITE_COST := 8
 const PATROL_COST := 5
-const FREE_STAGES := 5          # the tutorial stages 1-5 cost nothing in Normal mode (Rudy, dev138)
+# The tutorial stages cost nothing in Normal mode (Rudy, dev138: stages 1-5). 2026-11-30 (REVIEW-economy.md):
+# 1-4. Stage 5 is a BOSS stage: every win pays a Keycard, an essence, hero shards, a Cell and sure salvage,
+# so a free stage 5 was an endless farm that power never limited (about 27 wins an hour: 27 Keycards and
+# 54 shards an hour for nothing). It now costs power like every other boss stage; a new player starts with
+# a full bar of 60, so his first run through 1-5 is not held up. Back to 5 = this one number.
+const FREE_STAGES := 4
 const REFILL := 30              # tokens a crystal refill gives
 const REFILL_PRICE := 50        # crystals
 
-# what a stage costs: Elite always pays; Normal stages 1-5 are free (stage 0 = unknown, full price)
+# what a stage costs: Elite always pays; the first FREE_STAGES Normal stages are free (stage 0 = unknown, full price)
 static func cost(elite: bool, stage: int = 0) -> int:
 	if elite:
 		return ELITE_COST

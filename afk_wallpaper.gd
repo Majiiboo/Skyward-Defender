@@ -326,9 +326,7 @@ func _ellipse(c: Vector2, rx: float, ry: float, col: Color) -> void:
 	draw_colored_polygon(pts, col)
 
 func _soft_glow(c: Vector2, radius: float, col: Color) -> void:
-	for i in 14:
-		var t := float(i) / 13.0
-		draw_circle(c, lerpf(radius, radius * 0.12, t), Color(col, col.a * 0.16))
+	Backdrop.soft_glow(self, c, radius, col)   # (one batched picture, not fourteen circles: performance pass 2026-11-30)
 
 func _draw() -> void:
 	var shift: float = _soldier.x / maxf(size.x, 1.0) - 0.5
@@ -367,7 +365,7 @@ func draw_fight(c: CanvasItem, boss: bool = true) -> void:
 		var k: float = 1.0 - r.life / r.max
 		c.draw_arc(r.pos, r.r * k, 0.0, TAU, 20, Color(r.col, (1.0 - k) * 0.7), 2.0, true)
 	for s in _sparks:
-		c.draw_circle(s.pos, 1.6, Color(s.col, clampf(s.life * 3.0, 0.0, 1.0)))
+		Backdrop.dot(c, s.pos, 1.6, Color(s.col, clampf(s.life * 3.0, 0.0, 1.0)))
 	_draw_soldier(c)
 
 func _draw_ship() -> void:
@@ -379,9 +377,9 @@ func _draw_ship() -> void:
 		p + Vector2(84 * d, 3), p + Vector2(40 * d, 12), p + Vector2(-30 * d, 10)])
 	draw_colored_polygon(pts, Color(0.03, 0.045, 0.11, 0.7))
 	draw_polyline(PackedVector2Array([pts[0], pts[1], pts[2], pts[3]]), Color(CYAN, 0.16), 1.2, true)
-	draw_circle(p + Vector2(-72 * d, -3), 3.0, Color(CYAN, 0.55))
-	draw_circle(p + Vector2(-72 * d, 4), 3.0, Color(CYAN, 0.55))
-	draw_circle(p + Vector2(20 * d, -1), 1.6, Color(1.0, 0.4, 0.4, 0.7))
+	Backdrop.dot(self, p + Vector2(-72 * d, -3), 3.0, Color(CYAN, 0.55))
+	Backdrop.dot(self, p + Vector2(-72 * d, 4), 3.0, Color(CYAN, 0.55))
+	Backdrop.dot(self, p + Vector2(20 * d, -1), 1.6, Color(1.0, 0.4, 0.4, 0.7))
 
 func _draw_rocks() -> void:
 	for r in _rocks:

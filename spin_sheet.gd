@@ -105,7 +105,7 @@ static func show(host: Control, on_done: Callable = Callable()) -> void:
 	v.add_child(go)
 	var odds: Array = []
 	for i in Spin.SEGMENTS.size():
-		odds.append("%s %d%%" % [Progress.reward_text(Spin.SEGMENTS[i].reward), roundi(Spin.chance(i) * 100.0)])
+		odds.append(("%s %d%%" % [Progress.reward_text(Spin.SEGMENTS[i].reward), roundi(Spin.chance(i) * 100.0)]).replace(" ", " "))   # (no line break inside one item)
 	var small := UIKit.label("Odds: " + ",  ".join(odds), 10, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
 	small.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(small)
@@ -164,5 +164,10 @@ static func show(host: Control, on_done: Callable = Callable()) -> void:
 			wheel.glow = pick
 			wheel.glow_t = 0.0
 			result.text = "+ " + Progress.reward_text(Spin.SEGMENTS[pick].reward)
-			Sfx.play("level" if float(Spin.SEGMENTS[pick].w) <= 5.0 else "coin")
+			# the prize, the same way as everywhere (rewards.gd): a rare wedge is a MEDIUM card, the
+			# others fly from the wheel to the counters (SMALL)
+			if float(Spin.SEGMENTS[pick].w) <= 5.0:
+				Rewards.card(host, "Jackpot", Spin.SEGMENTS[pick].reward, {"sub": "The wheel stopped on a rare wedge."})
+			else:
+				Rewards.small(host, wheel.get_global_rect().get_center() - host.global_position, Spin.SEGMENTS[pick].reward)
 			paint.call()))

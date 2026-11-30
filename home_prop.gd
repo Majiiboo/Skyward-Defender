@@ -13,6 +13,9 @@ var _stacked := false    # the tier pieces share one frame (LUNA-BRIEF-store-2.m
 var t := 0.0
 var _open := 0.0         # 0 closed .. 1 lid fully up (chest)
 var _open_t := -1.0
+var _manual := false     # set_open() drives it (the full opening, ChestReveal)
+var still := false       # no gentle float (the opening places it itself)
+var burst_k := 1.0       # how strong the light out of the core is drawn (the opening flares it past 1)
 var _tex := {}
 var _light: Node2D        # additive layer behind the chest for its burst of light
 
@@ -22,12 +25,20 @@ const ROTORS := [Vector2(0.13, 0.17), Vector2(0.87, 0.17), Vector2(0.15, 0.80), 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	load_drone()
-	for n in ["drone_body", "drone_prop", "drone_thrust", "chest3d_body", "chest3d_lid", "chest3d_burst"]:
+	for n in ["drone_body", "drone_prop", "drone_thrust"]:
 		_tex[n] = load("res://icons/%s.png" % n)
 	var pt := tier if tier != "" else "u"
+	if kind == "chest" and not has_pod(pt):
+		# the old treasure chest: only ever a stand-in for a pod that is not cut, and only if its
+		# pictures still ship (2026-11-30: with the three pods in, icons/chest3d_* can leave the build)
+		for n in ["chest3d_body", "chest3d_lid", "chest3d_burst"]:
+			if ResourceLoader.exists("res://icons/%s.png" % n):
+				_tex[n] = load("res://icons/%s.png" % n)
 	if has_pod(pt):
 		for p in ["base", "left", "right", "burst"]:
 			_tex["pod_" + p] = load("res://icons/pod_%s_%s.png" % [pt, p])
+		if ResourceLoader.exists("res://icons/pod_%s_rings.png" % pt):
+			_tex["pod_rings"] = load("res://icons/pod_%s_rings.png" % pt)
 		_pod = true
 	elif tier != "" and has_tier(tier):
 		for p in ["body", "lid", "burst"]:
@@ -127,13 +138,16 @@ static func draw_drone(ci: CanvasItem, centre: Vector2, w: float, t: float, turn
 
 # light from inside the chest while the lid is up (Luna's burst, added as light)
 func _draw_light() -> void:
-	if kind != "chest" or _open <= 0.01:
+	if kind != "chest" or _open <= 0.01 or not (_pod or _tex.has("chest3d_burst")):
 		return
 	if _pod:
 		var pr := _pod_rect()
-		var pk := 0.75 + 0.45 * _open
+		var pk := (0.75 + 0.45 * _open) * (0.9 + 0.1 * burst_k)
 		var pc := pr.get_center()
-		_light.draw_texture_rect(_tex.pod_burst, Rect2(pc - pr.size * 0.5 * pk, pr.size * pk), false, Color(1, 1, 1, _open))
+		_light.draw_texture_rect(_tex.pod_burst, Rect2(pc - pr.size * 0.5 * pk, pr.size * pk), false, Color(1, 1, 1, minf(_open * burst_k, 1.0)))
+		if burst_k > 1.0:   # the flare: the same light once more, wider (it is added, so it only brightens)
+			var fk := pk * (1.0 + 0.25 * (burst_k - 1.0))
+			_light.draw_texture_rect(_tex.pod_burst, Rect2(pc - pr.size * 0.5 * fk, pr.size * fk), false, Color(1, 1, 1, minf((burst_k - 1.0) * _open, 1.0)))
 		return
 	var w := size.x * 0.95
 	var bt: Texture2D = _tex.chest3d_burst
@@ -155,15 +169,49 @@ func _pod_rect() -> Rect2:
 	var b: Texture2D = _tex.pod_base
 	var w := size.x * 0.86 / float({"u": 0.64, "e": 0.66, "l": 0.68}.get(tier if tier != "" else "u", 0.65))   # the shell itself fills this share of its frame (cut_pods prints it; the Legendary frame also holds its rings)
 	var h := w * b.get_height() / b.get_width()
-	var c := size * 0.5 + Vector2(0, sin(t * 1.8) * 1.2)
+	var c := size * 0.5 + Vector2(0, sin(t * 1.8) * 1.2 * (0.0 if still else 1.0))
 	return Rect2(c.x - w * 0.5, c.y - h * 0.5, w, h)
 
+# where things sit in the pod's frame (shares of it, by eye on Luna's pictures): the glowing core the
+# light and the items come out of, and the round lock on the seam between the two halves
+const CORE := {"u": Vector2(0.5, 0.55), "e": Vector2(0.5, 0.55), "l": Vector2(0.498, 0.636)}
+const LOCK := {"u": Vector2(0.5, 0.552), "e": Vector2(0.5, 0.577), "l": Vector2(0.5, 0.487)}
+const LOCK_R := {"u": 0.036, "e": 0.04, "l": 0.05}   # the lock ring's radius, as a share of the frame width
+
+# in this control's own coordinates (the opening draws its light there)
+func core_at() -> Vector2:
+	if not _pod:
+		return size * Vector2(0.5, 0.45)
+	var r := _pod_rect()
+	return r.position + r.size * Vector2(CORE.get(tier if tier != "" else "u", Vector2(0.5, 0.55)))
+
+func lock_at() -> Vector2:
+	if not _pod:
+		return size * Vector2(0.5, 0.5)
+	var r := _pod_rect()
+	return r.position + r.size * Vector2(LOCK.get(tier if tier != "" else "u", Vector2(0.5, 0.55)))
+
+func lock_r() -> float:
+	return _pod_rect().size.x * float(LOCK_R.get(tier if tier != "" else "u", 0.04)) if _pod else 10.0
+
+# the opening drives the pod itself (ChestReveal): 0 shut .. 1 the halves fully apart
+func set_open(k: float) -> void:
+	_manual = true
+	_open_t = -1.0
+	_open = clampf(k, 0.0, 1.0)
+
 # THE POD: the base and its core, then the two shell halves; opening slides them apart (a little
-# shiver first, light in the seam), and the core's light bursts out on the light layer
+# shiver first, light in the seam), and the core's light bursts out on the light layer.
+# The Legendary pod's two gold rings (pod_l_rings.png, cut out of its base by cut_pods) come in only
+# as it opens: shut, the halves show their own ring stubs, and both at once read as doubled rings.
 func _draw_pod() -> void:
 	var r := _pod_rect()
 	draw_texture_rect(_tex.pod_base, r, false)
 	var ease := _open * _open * (3.0 - 2.0 * _open)
+	if _tex.has("pod_rings") and ease > 0.02:
+		var rk := 0.86 + 0.14 * ease
+		var rc := r.get_center()
+		draw_texture_rect(_tex.pod_rings, Rect2(rc - r.size * 0.5 * rk, r.size * rk), false, Color(1, 1, 1, ease * (0.85 + 0.15 * sin(t * 3.0))))
 	var sl := ease * r.size.x * 0.2
 	for s in [-1.0, 1.0]:
 		draw_set_transform(Vector2(s * sl, -ease * r.size.y * 0.02), s * 0.07 * ease, Vector2.ONE)
@@ -173,6 +221,8 @@ func _draw_pod() -> void:
 func _draw_chest() -> void:
 	if _pod:
 		_draw_pod()
+		return
+	if not (_tex.has("chest3d_body") and _tex.has("chest3d_lid")):
 		return
 	var body: Texture2D = _tex.chest3d_body
 	var lid: Texture2D = _tex.chest3d_lid

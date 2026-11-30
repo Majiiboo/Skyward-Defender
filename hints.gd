@@ -14,9 +14,9 @@ extends RefCounted
 const HOLD := 9.0
 const HINTS := {
 	# Heroes
-	"ability":   {"title": "Ability upgrades", "text": "Three upgrades for his special move, bought with his own shards. Shards come from Quests > Career."},
+	"ability":   {"title": "Ability upgrades", "text": "Three upgrades for his move, bought with his shards. Shards: Modes > Trials, Quests > Career."},
 	"wingmate":  {"title": "Wingmate", "text": "A second hero you own flies in support: half his passive, and his ability fires by itself."},
-	"weapon":    {"title": "Chip slots", "text": "Lv.10, 20 and 30 each open a slot under the weapon. Tap one to fit a chip; Try shows it at work."},
+	"weapon":    {"title": "Chip slots", "text": "A chip is a power-up for the weapon. Slots open at Lv.10, 20 and 30. Try shows one at work."},
 	"base":      {"title": "Your base", "text": "Up to four buildings; slots open at stages 5, 10 and 18. Each gives a bonus and a perk at Lv.5."},
 	"research":  {"title": "Research Lab", "text": "One project at a time. It keeps running while the game is closed."},
 	"support":   {"title": "Support drone", "text": "With a Hangar on the base, a second drone guards, heals or collects for you."},
@@ -24,7 +24,7 @@ const HINTS := {
 	"spin":      {"title": "Daily Spin", "text": "Offers > Daily: one free spin a day."},
 	"deals":     {"title": "Today's deals", "text": "Offers > Daily: three deals a day, a third or more off, each once."},
 	# Modes
-	"daily":     {"title": "Daily Challenge", "text": "Your best stage with three twists. One reward a day."},
+	"daily":     {"title": "Today's Mission", "text": "A new scenario every day. Three steps to win, and a streak."},
 	"event":     {"title": "Weekly event", "text": "A themed week. Every fight earns points toward ten rewards."},
 	"run":       {"title": "Expedition", "text": "Reach the last platform of each stage. Cards, health and the base carry all the way."},
 	"bossrush":  {"title": "Boss Rush", "text": "Every boss you have beaten, in a row, against the clock."},

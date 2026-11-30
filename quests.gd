@@ -1,15 +1,36 @@
 extends Control
-# Quests: Daily missions (5 a day, a bonus for all five), Career milestones and the
-# Trophy room. Progress and rewards come from progress.gd (Progress); Claim grants the
-# reward at once (coins, crystals, pilot XP).
+# QUESTS (rebuilt 2026-11-30, Rudy: "clean that up, easier to read, more presentable... fun to scroll").
+# Four tabs, each opening on a small SUMMARY card (what is ready, one gold "Claim all" when two or more
+# are) and never a long list:
+#   Daily       five tiles two across + the bonus pod as the sixth tile, a ring for the day, the reset clock
+#   Career      sub-tabs: Heroes (one card a hero: his face and his three contracts as small bars),
+#               Milestones (ready first, finished ones folded into one "Done · n" line), Repeat
+#   Trophies    a grid of medals; a tap opens a small sheet (a ready one is claimed by the tap)
+#   Collection  category pills with counts, a track with the four rewards, a grid; a tap opens a sheet
+# The RULES are not here: progress.gd (daily, career, repeat, trophies, the red dots), contracts.gd,
+# codex.gd. This file only shows them. A claim never refills the page: the one card that changed is
+# swapped in place, the reward flies to the wallet and the number counts up.
+
+const NAVY := Color(0.086, 0.137, 0.227)
+const TRACK := Color(0.1, 0.153, 0.25)
+const GREEN := Color(0.44, 0.94, 0.72)
 
 var tab := 0
-var _list: VBoxContainer
-var _note: Label
-var _wallet: HBoxContainer
-var _hold_fill := false
-var _tabs_row: HBoxContainer
 var d := {}
+var _list: VBoxContainer
+var _wallet: HBoxContainer
+var _tabs_row: HBoxContainer
+var _scroll: ScrollContainer
+var _sum: PanelContainer          # the summary card of the open tab
+var _sum_make := Callable()       # fills it again after a claim
+var _wc := 0                      # the wallet as shown (it counts up after a claim)
+var _wx := 0
+var _wtw: Tween = null
+var _career_sub := ""             # "heroes" | "milestones" | "repeat"
+var _book_cat := "enemies"
+var _busy := false                # a "Claim all" cascade is running
+var _many_ready := false          # two or more to claim in this view: "Claim all" is the gold button, the cards' own are outlines
+static var _seen := {}            # bar memory for this session: a bar fills from where you last saw it
 
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -19,18 +40,18 @@ func _ready() -> void:
 	_fade_in_overlay()
 
 func _build() -> void:
-	var scroll := ScrollContainer.new()
-	scroll.set_anchors_preset(Control.PRESET_FULL_RECT)
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	add_child(scroll)
-	UIKit.smooth_scroll(scroll)   # a drag scrolls from anywhere, cards and buttons included
+	_scroll = ScrollContainer.new()
+	_scroll.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	add_child(_scroll)
+	UIKit.smooth_scroll(_scroll)   # a drag scrolls from anywhere, cards and buttons included
 	var root := MarginContainer.new()
 	root.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	for m in ["margin_left", "margin_right"]:
-		root.add_theme_constant_override(m, 12)
+		root.add_theme_constant_override(m, 16)
 	root.add_theme_constant_override("margin_top", 10 + int(SafeAreaMargin.top_inset(get_viewport())))   # the page's picture runs up behind the camera cutout; its buttons start below it
-	root.add_theme_constant_override("margin_bottom", 16)
-	scroll.add_child(root)
+	root.add_theme_constant_override("margin_bottom", 24)
+	_scroll.add_child(root)
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 10)
 	root.add_child(col)
@@ -48,350 +69,1604 @@ func _build() -> void:
 	_wallet = HBoxContainer.new()
 	top.add_child(_wallet)
 	col.add_child(top)
-	# Home's Daily button can ask for a tab ("quests_tab" meta on the tree root)
-	if get_tree().root.has_meta("book_cat"):   # the Collection category to open on (captures use it)
-		_book_cat = String(Codex.CATS[clampi(int(get_tree().root.get_meta("book_cat")), 0, Codex.CATS.size() - 1)])
-		get_tree().root.remove_meta("book_cat")
-	if get_tree().root.has_meta("quests_tab"):
-		tab = int(get_tree().root.get_meta("quests_tab"))
-		get_tree().root.remove_meta("quests_tab")
-	var hidden: Array = [] if Unlocks.open(d, "repeat") else [3]   # Repeat quests from stage 4 (Unlocks)
-	if UIKit.CLEAN:
-		hidden = [3]   # no Repeat tab (Rudy, 2026-11-09): repeat quests sit at the end of Career
-		if tab == 3:
-			tab = 1
-	tab = UIKit.tab_shown([0, 1, 2, 3, 4], tab, hidden)
-	_tabs_row = UIKit.tabs(["Daily", "Career", "Trophies", "Repeat", "Collection"], func(i): tab = i; _fill("arrive"), tab, [], hidden, [UIKit.ic("tab_daily"), UIKit.ic("tab_career"), UIKit.ic("tab_trophies"), UIKit.ic("tab_repeat"), UIKit.ic("ic_pack")])
+	# Home (and the captures) can ask for a tab and a sub-tab through metas on the tree root:
+	# "quests_tab" 0 Daily, 1 Career (3, the old Repeat tab, opens Career > Repeat), 2 Trophies, 4 Collection;
+	# "quests_sub" 0 Heroes, 1 Milestones, 2 Repeat; "book_cat" = the Collection category
+	var rt := get_tree().root
+	if rt.has_meta("book_cat"):
+		_book_cat = String(Codex.CATS[clampi(int(rt.get_meta("book_cat")), 0, Codex.CATS.size() - 1)])
+		rt.remove_meta("book_cat")
+	if rt.has_meta("quests_tab"):
+		tab = int(rt.get_meta("quests_tab"))
+		rt.remove_meta("quests_tab")
+	if rt.has_meta("quests_sub"):
+		_career_sub = String(["heroes", "milestones", "repeat"][clampi(int(rt.get_meta("quests_sub")), 0, 2)])
+		rt.remove_meta("quests_sub")
+	if tab == 3:   # no Repeat tab (Rudy, 2026-11-09): repeat quests are a sub-tab of Career
+		tab = 1
+		_career_sub = "repeat"
+	tab = UIKit.tab_shown([0, 1, 2, 3, 4], tab, [3])
+	_tabs_row = UIKit.tabs(["Daily", "Career", "Trophies", "Repeat", "Collection"], func(i): tab = i; _fill("arrive"), tab, [], [3],
+		[UIKit.ic("tab_daily"), UIKit.ic("tab_career"), UIKit.ic("tab_trophies"), UIKit.ic("tab_repeat"), UIKit.ic("ic_pack")])
 	col.add_child(_tabs_row)
-	_note = UIKit.label("", 12, UIKit.MUTED)
-	_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	col.add_child(_note)
 	_list = VBoxContainer.new()
-	_list.add_theme_constant_override("separation", 8)
+	_list.add_theme_constant_override("separation", 10)
 	col.add_child(_list)
 	_fill("arrive")
 
 # `how` (Rudy 2026-11-26, "the page feels like it refreshes"): "arrive" = the page or one of its tabs was
-# opened, the list rises in; "sub" = a Collection category, only what is under the category row comes in;
-# "tap" (a claim) = nothing is animated and the list stays where it was scrolled.
-func _fill(how: String = "tap") -> void:
-	if _hold_fill:   # a claim settling in place (no rebuild under the finger)
-		return
+# opened, the list rises in; "sub" = a sub-tab was switched, only what is under the sub-tab row comes in
+# (from the side `dir` the new one lies on). A CLAIM never comes through here: see _swap.
+func _fill(how: String = "arrive", dir: int = 0) -> void:
 	if how != "arrive":
 		UIKit.hold_scroll(_list)
+	elif _scroll != null:
+		_scroll.scroll_vertical = 0
 	UIKit.clear(_list)
-	UIKit.clear(_wallet)
-	_wallet.add_child(UIKit.wallet(int(d.get("coins", 0)), int(d.get("crystals", 0))))
-	UIKit.tab_dots(_tabs_row, Progress.attention(d).quests_tabs)   # a dot on each tab with a claim
+	_sum = null
+	_sum_make = Callable()
+	_many_ready = false
+	_paint_wallet(int(d.get("coins", 0)), int(d.get("crystals", 0)))
+	_dots()
 	match tab:
 		0:
-			var ms := Progress.daily(d)
-			var left := Progress.DAILY_COUNT
-			for m in ms:
-				if m.claimed:
-					left -= 1
-			_note.text = "All 5 done: +%s  ·  %d left today" % [Progress.reward_text(Progress.DAILY_ALL_BONUS), left]
-			if UIKit.CLEAN:
-				_note.visible = false
-				_daily_card(ms)
-			for m in ms:
-				_row(m.def.text, m.progress, float(m.def.goal), m.def.reward, m.done, m.claimed, func(): d = Progress.claim_daily(m.def.id); Sfx.play("claim"); _fill(), String(m.def.stat))
+			_daily()
 		1:
-			_note.text = "Milestones that never reset."
-			_note.visible = not UIKit.CLEAN
-			if Contracts.open(d):   # the three contracts of the hero on duty (Contracts): paid in his shards
-				var duty := String(Heroes.read(d).selected)
-				_list.add_child(UIKit.header("%s on contract" % String(Heroes.ROSTER[duty].name)))
-				for ct in Contracts.list(d, duty):
-					var kind := String(ct.kind)
-					_row(String(ct.text), float(ct.progress), float(ct.goal), ct.reward, bool(ct.done), bool(ct.finished), func():
-						d = Progress.read()
-						Contracts.claim(d, duty, kind)
-						Progress.write(d)
-						Sfx.play("claim")
-						_fill(), String(ct.stat))
-				_list.add_child(UIKit.header("Milestones"))
-			for m in Progress.career(d):
-				_row(m.def.text, m.progress, float(m.def.goal), m.def.reward, m.done, m.claimed, func(): d = Progress.claim_career(m.def.id); Sfx.play("claim"); _fill(), String(m.def.stat))
-			if UIKit.CLEAN and Unlocks.open(d, "repeat"):
-				# the old Repeat tab: goals that come back bigger every time you claim them
-				_list.add_child(UIKit.header("Again and again"))
-				for m in Progress.repeat(d):
-					_row("%s  ·  Lv.%d" % [m.text, int(m.lv)], m.progress, float(m.goal), m.reward, m.done, false, func(): d = Progress.claim_repeat(m.def.id); Sfx.play("claim"); _fill(), String(m.def.stat))
+			_career()
 		2:
-			_note.text = "Trophies have three tiers: bronze, silver and gold. Each tier pays crystals."
-			_note.visible = not UIKit.CLEAN
-			_trophy_grid()
-		3:
-			_note.text = "Goals that come back bigger every time you claim them. Always something to chase."
-			for m in Progress.repeat(d):
-				_row("%s  ·  Lv.%d" % [m.text, int(m.lv)], m.progress, float(m.goal), m.reward, m.done, false, func(): d = Progress.claim_repeat(m.def.id); Sfx.play("claim"); _fill(), String(m.def.stat))
-		4:   # the collection book (Codex)
-			_note.visible = false
+			_trophies()
+		_:
 			_collection()
 	if how == "arrive":
 		UIKit.reveal(_list)
 	elif how == "sub":
-		UIKit.reveal_under(_list)
+		UIKit.slide_under(_list, dir)
 
-# ---- the CLEAN Quests look (Rudy, 2026-11-09, mock-up "Round 2 · Clean") ----
-# The day's progress as one card: done / 5, five segments, and the chest the fifth one opens.
-func _daily_card(ms: Array) -> void:
-	var done := 0
+# the red dots on the four tabs (Progress.attention decides; the hidden Repeat tab's dot and a contract
+# ready on a hero who is not on duty both belong to Career here)
+func _dots() -> void:
+	var q: Array = Array(Progress.attention(d).quests_tabs).duplicate()
+	q[1] = bool(q[1]) or bool(q[3]) or _heroes_ready() > 0
+	UIKit.tab_dots(_tabs_row, q)
+
+# ------------------------------------------------------------------ small pieces
+
+static func nice(v: float) -> String:   # 12500 -> "12,500"
+	var s := str(int(v))
+	var out := ""
+	while s.length() > 3:
+		out = "," + s.substr(s.length() - 3) + out
+		s = s.substr(0, s.length() - 3)
+	return s + out
+
+# a thick progress bar that can be tweened (`frac` 0..1); `marks` = shares where a small notch sits
+class Bar extends Control:
+	var frac := 0.0: set = _set_frac
+	var col := UIKit.CYAN
+	var back := Color(0.1, 0.153, 0.25)
+	func _set_frac(v: float) -> void:
+		frac = v
+		queue_redraw()
+	func _draw() -> void:
+		var r := int(size.y * 0.5)
+		draw_style_box(UIKit.pill(back, r, Vector2.ZERO), Rect2(Vector2.ZERO, size))
+		var f := clampf(frac, 0.0, 1.0)
+		if f > 0.0:
+			draw_style_box(UIKit.pill(col, r, Vector2.ZERO), Rect2(0.0, 0.0, maxf(size.x * f, size.y), size.y))
+
+# a bar that fills from where this quest stood the last time it was looked at (this session) to now
+func _bar(key: String, frac: float, col: Color, h: float = 10.0) -> Bar:
+	var b := Bar.new()
+	b.col = col
+	b.custom_minimum_size = Vector2(0, h)
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	b.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	frac = clampf(frac, 0.0, 1.0)
+	var from: float = minf(float(_seen.get(key, 0.0)), frac)
+	_seen[key] = frac
+	if Perf.lite() or is_equal_approx(from, frac):
+		b.frac = frac
+	else:
+		b.frac = from
+		b.ready.connect(func():
+			b.create_tween().tween_property(b, "frac", frac, 0.35).set_delay(0.1).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT))
+	return b
+
+func _pic(tex: Texture2D, px: float, dark: bool = false) -> TextureRect:
+	var tr := TextureRect.new()
+	tr.texture = tex
+	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	tr.custom_minimum_size = Vector2(px, px)
+	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if dark:
+		tr.modulate = Color(0.0, 0.0, 0.0, 0.55)   # a dark shape: something to find
+	return tr
+
+# a picture in a rounded navy frame (`edge` = a thin line in that colour round it)
+func _pic_frame(tex: Texture2D, px: float, edge: Color = Color(0, 0, 0, 0), fill: Color = NAVY) -> PanelContainer:
+	var frame := PanelContainer.new()
+	frame.custom_minimum_size = Vector2(px, px)
+	frame.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sb := UIKit.box(fill, edge, px * 0.28, 0 if edge.a <= 0.0 else 2)
+	sb.set_content_margin_all(px * 0.1)
+	frame.add_theme_stylebox_override("panel", sb)
+	frame.add_child(_pic(tex, px * 0.72))
+	return frame
+
+func _card_box(state: String) -> StyleBoxFlat:
+	var sb: StyleBoxFlat
+	match state:
+		"ready":
+			sb = UIKit.box(Color(0.07, 0.1, 0.165, 0.97), Color(UIKit.GOLD, 0.9), 22, 2)
+		"done":
+			sb = UIKit.box(Color(UIKit.CARD, 0.5), Color(1, 1, 1, 0.03), 22)
+		_:
+			sb = UIKit.box(Color(UIKit.CARD, 0.94), Color(1, 1, 1, 0.06), 22)
+	sb.set_content_margin_all(12)
+	return sb
+
+# what a reward is made of, as [picture, number, colour]
+static func reward_items(reward: Dictionary) -> Array:
+	var out: Array = []
+	if int(reward.get("coins", 0)) > 0:
+		out.append([UIKit.ic("ic_coin", "ui_coin"), int(reward.coins), UIKit.GOLD])
+	if int(reward.get("crystals", 0)) > 0:
+		out.append([UIKit.ic("ic_crystal", "ui_crystal"), int(reward.crystals), UIKit.CYAN])
+	if int(reward.get("pilot_xp", 0)) > 0:
+		out.append([null, int(reward.pilot_xp), UIKit.TEXT, " XP"])
+	var sh = reward.get("shards", {})
+	if typeof(sh) == TYPE_DICTIONARY:
+		var n := 0
+		for hid in sh:
+			n += int(sh[hid])
+		if n > 0:
+			out.append([UIKit.ic("mat_shard", "ic_shard"), n, Color(0.6, 0.9, 1.0)])
+	for k in Parts.all_order():
+		if int(reward.get(k, 0)) > 0:
+			out.append([Parts.icon(String(k)), int(reward[k]), UIKit.TEXT])
+	return out
+
+# the reward as small chips: a picture and a number each
+func _reward_chips(reward: Dictionary, px: float = 16.0, dim: bool = false) -> HBoxContainer:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 5)
+	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for it in reward_items(reward):
+		var p := PanelContainer.new()
+		p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		p.add_theme_stylebox_override("panel", UIKit.pill(Color(1, 1, 1, 0.07), 11, Vector2(7, 2)))
+		if it[0] == null:   # pilot XP has no picture of its own (its icon read as a crystal): the number says "XP"
+			var xl := UIKit.label("%s%s" % [UIKit.num(int(it[1])), String(it[3])], 12, UIKit.TEXT)
+			xl.custom_minimum_size = Vector2(0, px)
+			xl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			p.add_child(xl)
+		else:
+			var a := UIKit.amount(it[0], int(it[1]), UIKit.TEXT, px, 12)
+			a.add_theme_constant_override("separation", 3)
+			p.add_child(a)
+		h.add_child(p)
+	if dim:
+		h.modulate.a = 0.5
+	return h
+
+# a soft gold breathing on something ready to claim (nothing runs in battery saver)
+func _breathe(ctl: Control) -> void:
+	if Perf.lite():
+		return
+	ctl.ready.connect(func():
+		var tw := ctl.create_tween().set_loops()
+		tw.tween_property(ctl, "self_modulate", Color(1.25, 1.2, 1.05), 0.8).set_trans(Tween.TRANS_SINE)
+		tw.tween_property(ctl, "self_modulate", Color.WHITE, 0.8).set_trans(Tween.TRANS_SINE))
+
+
+func _paint_wallet(c: int, x: int) -> void:
+	_wc = c
+	_wx = x
+	UIKit.clear(_wallet)
+	_wallet.add_child(UIKit.wallet(c, x))
+
+# the wallet counts up to what the save now holds
+func _wallet_to(c1: int, x1: int) -> void:
+	if _wtw != null and _wtw.is_valid():
+		_wtw.kill()
+	if Perf.lite() or (c1 == _wc and x1 == _wx):
+		_paint_wallet(c1, x1)
+		return
+	var c0 := _wc
+	var x0 := _wx
+	_wtw = create_tween()
+	_wtw.tween_method(func(k: float): _paint_wallet(roundi(lerpf(c0, c1, k)), roundi(lerpf(x0, x1, k))), 0.0, 1.0, 0.6).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+
+# a claim paid: coins and crystals fly from `from_ctl` to the wallet (which then counts up), anything
+# else (XP, shards) lifts off the card; a small line says what came
+func _pay_fx(from_ctl: Control, reward: Dictionary) -> void:
+	var from: Vector2 = (from_ctl.get_global_rect().get_center() if is_instance_valid(from_ctl) else size * 0.5) - global_position
+	var to: Vector2 = _wallet.get_global_rect().get_center() - global_position
+	var c1 := int(d.get("coins", 0))
+	var x1 := int(d.get("crystals", 0))
+	var land := func(): _wallet_to(c1, x1)
+	var flew := false
+	if c1 > _wc:
+		UIKit.fly_reward(self, UIKit.ic("ic_coin", "ui_coin"), from, to, 4 if _busy else 5 + mini((c1 - _wc) / 100, 6), land)
+		flew = true
+	if x1 > _wx:
+		UIKit.fly_reward(self, UIKit.ic("ic_crystal", "ui_crystal"), from, to, 3 if _busy else 4 + mini(x1 - _wx, 6), Callable() if flew else land)
+		flew = true
+	for it in reward_items(reward):
+		if it[2] != UIKit.GOLD and it[2] != UIKit.CYAN and it[0] != null:
+			UIKit.fly_reward(self, it[0], from, from + Vector2(0, -72), 4)
+	if not flew:
+		land.call()
+	Sfx.play("claim")
+	var side: Dictionary = reward.duplicate()   # coins and crystals speak for themselves (they fly, the wallet counts up); only what has no counter is said in words
+	side.erase("coins")
+	side.erase("crystals")
+	if not side.is_empty():
+		_toast("+ " + Progress.reward_text(side), from)
+
+# a reward line that floats up from where it was earned and fades
+func _toast(text: String, at: Vector2 = Vector2(-1, -1)) -> void:
+	if at.x < 0.0:
+		at = size * 0.5
+	var l := UIKit.label(text, 15, UIKit.GOLD, HORIZONTAL_ALIGNMENT_CENTER)
+	l.add_theme_color_override("font_outline_color", Color(0.02, 0.04, 0.09))
+	l.add_theme_constant_override("outline_size", 6)
+	l.size = Vector2(320, 26)
+	l.position = Vector2(clampf(at.x - 160.0, 4.0, maxf(size.x - 324.0, 4.0)), at.y - 34.0)
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	l.z_index = 60
+	add_child(l)
+	var tw := l.create_tween().set_parallel(true)
+	tw.tween_property(l, "position:y", l.position.y - 54.0, 0.9).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.tween_property(l, "modulate:a", 0.0, 0.5).set_delay(0.5)
+	tw.chain().tween_callback(l.queue_free)
+
+# ONE card changed: the fresh one takes its place (same spot, same height, no refill, no jump)
+func _swap(old: Control, fresh: Control) -> void:
+	if not is_instance_valid(old) or old.get_parent() == null:
+		return
+	var box := old.get_parent()
+	var at := old.get_index()
+	fresh.custom_minimum_size.y = maxf(fresh.custom_minimum_size.y, old.size.y)
+	box.remove_child(old)
+	old.queue_free()
+	box.add_child(fresh)
+	box.move_child(fresh, at)
+	UIKit.pulse(fresh, 1.03)
+
+# after any claim: the dots and the summary card catch up (in place)
+func _after_claim() -> void:
+	_dots()
+	if _sum != null and is_instance_valid(_sum) and _sum_make.is_valid():
+		for c in _sum.get_children():
+			_sum.remove_child(c)
+			c.queue_free()
+		_sum.add_child(_sum_make.call())
+
+# The summary card every tab opens on. `make` builds its inside (called again after each claim).
+func _summary(make: Callable) -> void:
+	_sum = PanelContainer.new()
+	var sb := UIKit.box(Color(UIKit.CARD, 0.96), Color(UIKit.CYAN, 0.16), 24)
+	sb.set_content_margin_all(14)
+	_sum.add_theme_stylebox_override("panel", sb)
+	_sum.custom_minimum_size = Vector2(0, 96)
+	_sum_make = make
+	_sum.add_child(make.call())
+	_list.add_child(_sum)
+
+# the usual inside of a summary: [a picture or ring] title + one line (+ a bar), and on the right the
+# gold "Claim all" when two or more are ready (one ready = a small gold note; the card itself is the button)
+func _sum_row(left: Control, title: String, line: String, frac: float, ready: int, bar_key: String = "") -> Control:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 12)
+	if left != null:
+		h.add_child(left)
+	var v := VBoxContainer.new()
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.add_theme_constant_override("separation", 5)
+	v.add_child(UIKit.title(title, 19, UIKit.TEXT))
+	if line != "":
+		var ll := UIKit.label(line, 12, UIKit.SOFT)
+		ll.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		v.add_child(ll)
+	if frac >= 0.0:
+		v.add_child(_bar(bar_key, frac, UIKit.CYAN, 8.0))
+	h.add_child(v)
+	if ready >= 2:
+		var b := UIKit.gold_button("Claim all", 15)
+		b.custom_minimum_size = Vector2(112, 52)
+		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		b.pressed.connect(_claim_all)
+		var n := UIKit.title(str(ready), 12, UIKit.GOLD_INK, HORIZONTAL_ALIGNMENT_CENTER)
+		n.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+		n.position = Vector2(-26, 2)
+		n.size = Vector2(22, 16)
+		n.modulate.a = 0.7
+		n.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(n)
+		h.add_child(b)
+	elif ready == 1:
+		var c := UIKit.chip("1 ready", UIKit.GOLD)
+		c.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		h.add_child(c)
+	return h
+
+# every card on the page that can be claimed now, top to bottom
+func _ready_cards() -> Array:
+	var out: Array = []
+	var walk: Array = [_list]
+	while not walk.is_empty():
+		var n: Node = walk.pop_front()
+		if n.has_meta("claim") and not n.is_queued_for_deletion():
+			out.append(n)
+			continue
+		for c in n.get_children():
+			walk.append(c)
+	return out
+
+# "Claim all": the ready cards pay out one after the other, quickly, each in its place
+func _claim_all() -> void:
+	if _busy:
+		return
+	var cards := _ready_cards()
+	if cards.is_empty():
+		return
+	_busy = true
+	for c in cards:
+		if is_instance_valid(c) and c.has_meta("claim"):
+			var f: Callable = c.get_meta("claim")
+			f.call()
+			if not Perf.lite() and is_inside_tree():
+				await get_tree().create_timer(0.11).timeout
+	_busy = false
+	_after_claim()
+
+# one friendly line and a way on, for a view with nothing in it yet
+func _empty(text: String, go_text: String, on_go: Callable) -> void:
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", _card_box("done"))
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 10)
+	var l := UIKit.label(text, 13, UIKit.SOFT)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	h.add_child(l)
+	if go_text != "":
+		var b := UIKit.teal_button(go_text, 13)
+		b.custom_minimum_size = Vector2(84, 40)
+		b.pressed.connect(on_go)
+		h.add_child(b)
+	p.add_child(h)
+	_list.add_child(p)
+
+# ------------------------------------------------------------------ what a task looks like
+
+# a picture for each kind of task (pictures that are already in the game; nothing is drawn here)
+static func stat_pic(stat: String, _goal: float = 0.0) -> Texture2D:
+	var path := ""
+	match stat:
+		"kills":
+			path = "res://enemies/scout.png"
+		"kills_diver":
+			path = "res://enemies/diver.png"
+		"kills_spitter":
+			path = "res://enemies/spitter.png"
+		"bosses", "bosses_any":
+			path = "res://enemies/hive_mother.png"
+		"gems":
+			path = "res://icons/gem_xp.png"
+		"cards":
+			path = "res://cards/pic_burst_fire.png"
+		"stars":
+			path = "res://talents/node_lit.png"
+		"turret_upgrades":
+			return Base.pic("shield_gen")
+	if path != "" and ResourceLoader.exists(path):
+		return load(path)
+	return UIKit.ic(String({"stages": "ic_trial", "best_stage": "ic_trial", "planets": "ic_trial", "perfect": "st_def", "seconds": "tab_daily",
+		"hours": "tab_daily", "upgrades": "st_atk", "merges": "ic_core", "pilot_level": "ic_rank", "stars": "ic_trial"}.get(stat, "ic_rank")), "ic_rank")
+
+# short names (four words at most) where the rule's own text is long
+const SHORT := {
+	"d_perfect1": "Win untouched", "d_time10": "Fight 10 minutes", "d_boss1": "Beat a boss", "d_turret1": "Upgrade the base",
+	"d_merge1": "Merge parts", "d_divers10": "Down 10 Divers", "d_cards8": "Pick 8 cards", "d_spitters15": "Destroy 15 Spitters",
+	"c_planet1": "Finish Hive World", "c_planet2": "Finish Scrap Belt", "c_planet3": "Finish Magma World",
+	"c_level5": "Pilot level 5", "c_level10": "Pilot level 10",
+}
+static func short_title(def: Dictionary) -> String:
+	return String(SHORT.get(String(def.get("id", "")), String(def.get("text", ""))))
+
+# "3 / 10" (time tasks count minutes, not seconds)
+static func count_text(stat: String, progress: float, goal: float) -> String:
+	if stat == "seconds":
+		return "%d / %d min" % [int(minf(progress, goal) / 60.0), int(goal / 60.0)]
+	return "%s / %s" % [nice(minf(progress, goal)), nice(goal)]
+
+# The task dictionaries the cards are built from:
+#   {key, title, tex, progress, goal, reward, state "go" | "ready" | "done", stat, badge, claim, fresh}
+# claim = does the save work, returns nothing; fresh = the same task read again after the claim.
+func _daily_task(id: String) -> Dictionary:
+	for m in Progress.daily(d):
+		if String(m.def.id) == id:
+			return {"key": "d:" + id, "title": short_title(m.def), "tex": stat_pic(String(m.def.stat), float(m.def.goal)), "progress": float(m.progress), "goal": float(m.def.goal),
+				"reward": m.def.reward, "state": "done" if m.claimed else ("ready" if m.done else "go"), "stat": String(m.def.stat), "badge": "",
+				"claim": func(): d = Progress.claim_daily(id), "fresh": func() -> Dictionary: return _daily_task(id)}
+	return {}
+
+func _career_task(id: String) -> Dictionary:
+	for m in Progress.career(d):
+		if String(m.def.id) == id:
+			return {"key": "c:" + id, "title": short_title(m.def), "tex": stat_pic(String(m.def.stat), float(m.def.goal)), "progress": float(m.progress), "goal": float(m.def.goal),
+				"reward": m.def.reward, "state": "done" if m.claimed else ("ready" if m.done else "go"), "stat": String(m.def.stat), "badge": "",
+				"claim": func(): d = Progress.claim_career(id), "fresh": func() -> Dictionary: return _career_task(id)}
+	return {}
+
+func _repeat_task(id: String) -> Dictionary:
+	for m in Progress.repeat(d):
+		if String(m.def.id) == id:
+			return {"key": "r:%s:%d" % [id, int(m.lv)], "title": String(m.text), "tex": stat_pic(String(m.def.stat), float(m.goal)), "progress": float(m.progress), "goal": float(m.goal),
+				"reward": m.reward, "state": "ready" if m.done else "go", "stat": String(m.def.stat), "badge": "Lv.%d" % int(m.lv),
+				"claim": func(): d = Progress.claim_repeat(id), "fresh": func() -> Dictionary: return _repeat_task(id)}
+	return {}
+
+# press Claim on a task card: pay, fly, and the card settles where it is
+func _claim_task(card: Control, t: Dictionary, tile: bool) -> void:
+	if not is_instance_valid(card) or not card.has_meta("claim"):
+		return
+	card.remove_meta("claim")
+	var c0 := int(d.get("coins", 0))
+	var x0 := int(d.get("crystals", 0))
+	var claim: Callable = t.claim
+	claim.call()
+	var got: Dictionary = (t.reward as Dictionary).duplicate()
+	if String(t.key).begins_with("d:"):   # the fifth daily claim also pays the bonus: say so, and wake the bonus tile
+		var extra_c := int(d.get("coins", 0)) - c0 - int(got.get("coins", 0))
+		var extra_x := int(d.get("crystals", 0)) - x0 - int(got.get("crystals", 0))
+		if extra_c > 0 or extra_x > 0:
+			got["coins"] = int(got.get("coins", 0)) + maxi(extra_c, 0)
+			got["crystals"] = int(got.get("crystals", 0)) + maxi(extra_x, 0)
+		var bonus := _list.find_child("DailyBonus", true, false)
+		if bonus != null:
+			_swap(bonus, _bonus_tile())
+	_pay_fx(card, got)
+	var fresh: Callable = t.fresh
+	var t2: Dictionary = fresh.call()
+	if not t2.is_empty():
+		_swap(card, _task_tile(t2) if tile else _task_card(t2))
+	if not _busy:
+		_after_claim()
+
+# the button at the end of a card or tile: gold Claim, a quiet Go, or a tick
+func _task_button(t: Dictionary, card: Control, tile: bool) -> Control:
+	var state := String(t.state)
+	if state == "done":
+		var l := UIKit.title("Done", 12, GREEN, HORIZONTAL_ALIGNMENT_CENTER)
+		l.custom_minimum_size = Vector2(56, 0)
+		l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		l.modulate.a = 0.8
+		return l
+	var b: Button
+	if state == "ready":
+		if _many_ready:   # "Claim all" is the one gold button of the view: the cards' own are outlines
+			b = UIKit.ghost_button("Claim", 14)
+			b.add_theme_font_override("font", UIKit.title_font())
+			var gb := UIKit.box(Color(UIKit.GOLD, 0.08), Color(UIKit.GOLD, 0.75), 14)
+			for st in ["normal", "hover"]:
+				b.add_theme_stylebox_override(st, gb)
+			for fc in ["font_color", "font_hover_color", "font_pressed_color"]:
+				b.add_theme_color_override(fc, UIKit.GOLD)
+		else:
+			b = UIKit.gold_button("Claim", 14)
+			for band in b.get_children():   # the kit sheen leaves a pale sliver in the corner of a button this narrow: off here
+				if band is Control:
+					(band as Control).visible = false
+		b.pressed.connect(func(): _claim_task(card, t, tile))
+	else:
+		b = UIKit.teal_button("Go", 13)
+		var stat := String(t.stat)
+		b.pressed.connect(func(): _go(stat))
+	b.custom_minimum_size = Vector2(64, 36) if tile else Vector2(72, 44)
+	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	return b
+
+func _bar_row(t: Dictionary, h: float) -> HBoxContainer:
+	var state := String(t.state)
+	var goal := maxf(float(t.goal), 1.0)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	var colr: Color = GREEN if state == "done" else (UIKit.GOLD if state == "ready" else UIKit.CYAN)
+	row.add_child(_bar(String(t.key), float(t.progress) / goal, colr, h))
+	row.add_child(UIKit.title(count_text(String(t.stat), float(t.progress), goal), 12, UIKit.TEXT if state != "done" else UIKit.SOFT))
+	return row
+
+# a task as a full-width CARD: picture, short name (+ a level badge), a thick bar with n / m at its end,
+# the reward as chips, the button
+func _task_card(t: Dictionary) -> Control:
+	var state := String(t.state)
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", _card_box(state))
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	row.add_child(_pic_frame(t.tex, 56.0))
+	var body := VBoxContainer.new()
+	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	body.alignment = BoxContainer.ALIGNMENT_CENTER
+	body.add_theme_constant_override("separation", 6)
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 6)
+	var name_l := UIKit.label(String(t.title), 15, UIKit.TEXT if state != "done" else UIKit.SOFT)
+	name_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	name_l.clip_text = true
+	head.add_child(name_l)
+	if String(t.badge) != "":
+		head.add_child(UIKit.chip(String(t.badge), UIKit.CYAN))
+	body.add_child(head)
+	body.add_child(_bar_row(t, 10.0))
+	var chips := _reward_chips(t.reward, 16.0, state == "done")
+	body.add_child(chips)
+	row.add_child(body)
+	row.add_child(_task_button(t, p, false))
+	p.add_child(row)
+	if state == "ready":
+		p.set_meta("claim", func(): _claim_task(p, t, false))
+		_breathe(p)
+	elif state == "done":
+		p.modulate.a = 0.75
+	return p
+
+# the same task as a square-ish TILE (Daily, two across)
+func _task_tile(t: Dictionary) -> Control:
+	var state := String(t.state)
+	var p := PanelContainer.new()
+	p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	p.add_theme_stylebox_override("panel", _card_box(state))
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 9)
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 10)
+	head.add_child(_pic_frame(t.tex, 46.0))
+	var name_l := UIKit.label(String(t.title), 14, UIKit.TEXT if state != "done" else UIKit.SOFT)
+	name_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	name_l.max_lines_visible = 2
+	name_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	name_l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	name_l.add_theme_constant_override("line_spacing", -2)
+	head.add_child(name_l)
+	v.add_child(head)
+	v.add_child(_bar_row(t, 10.0))
+	var foot := HBoxContainer.new()
+	foot.add_theme_constant_override("separation", 6)
+	var chips := _reward_chips(t.reward, 15.0, state == "done")
+	chips.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	foot.add_child(chips)
+	var fsp := Control.new()
+	fsp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	fsp.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	foot.add_child(fsp)
+	foot.add_child(_task_button(t, p, true))
+	foot.custom_minimum_size = Vector2(0, 36)
+	v.add_child(foot)
+	p.add_child(v)
+	if state == "ready":
+		p.set_meta("claim", func(): _claim_task(p, t, true))
+		_breathe(p)
+	elif state == "done":
+		p.modulate.a = 0.7
+	return p
+
+# a finished task as one slim line (inside an opened "Done" group)
+func _slim_row(t: Dictionary, done: bool = true) -> Control:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 10)
+	h.add_child(_pic(t.tex, 22.0))
+	var l := UIKit.label(String(t.title), 13, UIKit.SOFT)
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	h.add_child(l)
+	if not done:
+		h.add_child(UIKit.title(count_text(String(t.stat), float(t.progress), float(t.goal)), 11, UIKit.SOFT))
+	h.add_child(_reward_chips(t.reward, 13.0, done))
+	return h
+
+# finished tasks folded into ONE slim line, "Done · 12"; a tap opens and shuts it in place
+func _done_group(tasks: Array, word: String = "Done", col: Color = GREEN, make: Callable = Callable()) -> Control:
+	var p := PanelContainer.new()
+	p.name = word + "Group"
+	var sb := UIKit.box(Color(UIKit.CARD, 0.5), Color(1, 1, 1, 0.04), 18)
+	sb.set_content_margin_all(0)
+	p.add_theme_stylebox_override("panel", sb)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 0)
+	var head := TapButton.new()
+	head.flat = true
+	head.custom_minimum_size = Vector2(0, 40)
+	head.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	var hr := HBoxContainer.new()
+	hr.set_anchors_preset(Control.PRESET_FULL_RECT)
+	hr.offset_left = 14
+	hr.offset_right = -14
+	hr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var tl := UIKit.title("%s  ·  %d" % [word, tasks.size()], 13, col)
+	tl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tl.modulate.a = 0.85
+	hr.add_child(tl)
+	var arrow := UIKit.label("Show", 12, UIKit.SOFT)
+	hr.add_child(arrow)
+	head.add_child(hr)
+	v.add_child(head)
+	var inner := VBoxContainer.new()
+	inner.add_theme_constant_override("separation", 8)
+	inner.visible = false
+	var pad := MarginContainer.new()
+	for m in ["margin_left", "margin_right"]:
+		pad.add_theme_constant_override(m, 14)
+	pad.add_theme_constant_override("margin_bottom", 12)
+	pad.visible = false
+	pad.add_child(inner)
+	v.add_child(pad)
+	head.pressed.connect(func():
+		if inner.get_child_count() == 0:
+			for t in tasks:
+				inner.add_child(make.call(t) if make.is_valid() else _slim_row(t, word == "Done"))
+		pad.visible = not pad.visible
+		inner.visible = pad.visible
+		arrow.text = "Hide" if pad.visible else "Show"
+		if pad.visible:
+			UIKit.swap_in(inner, 0, 6.0))
+	p.add_child(v)
+	return p
+
+# ------------------------------------------------------------------ DAILY
+
+# a ring cut in as many pieces as there are tasks today: cyan = claimed, gold = ready, dark = to do
+class Ring extends Control:
+	var states: Array = []   # "done" | "ready" | "go"
+	func _draw() -> void:
+		var c := size * 0.5
+		var r := minf(size.x, size.y) * 0.5 - 5.0
+		var n := maxi(states.size(), 1)
+		var gap := 0.16
+		for i in n:
+			var a0 := -PI * 0.5 + TAU * float(i) / float(n) + gap * 0.5
+			var a1 := -PI * 0.5 + TAU * float(i + 1) / float(n) - gap * 0.5
+			var st := String(states[i]) if i < states.size() else "go"
+			var col: Color = UIKit.CYAN if st == "done" else (UIKit.GOLD if st == "ready" else Color(0.1, 0.153, 0.25))
+			draw_arc(c, r, a0, a1, 14, col, 7.0, true)
+
+# seconds to the next day's tasks (the day turns at midnight UTC, like Progress.today)
+static func reset_text() -> String:
+	var left := 86400 - (int(Time.get_unix_time_from_system()) % 86400)
+	var h := left / 3600
+	var m := (left % 3600) / 60
+	return "New tasks in %d h %d min" % [h, m] if h > 0 else "New tasks in %d min" % maxi(m, 1)
+
+func _daily_sum() -> Control:
+	var ms := Progress.daily(d)
+	var claimed := 0
+	var ready := 0
+	var ring := Ring.new()
+	ring.custom_minimum_size = Vector2(68, 68)
+	ring.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	for m in ms:
-		if m.done:
-			done += 1
-	var p := UIKit.panel(22)
+		ring.states.append("done" if m.claimed else ("ready" if m.done else "go"))
+		if m.claimed:
+			claimed += 1
+		elif m.done:
+			ready += 1
+	var num := UIKit.title("%d/%d" % [claimed, ms.size()], 17, UIKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
+	num.set_anchors_preset(Control.PRESET_FULL_RECT)
+	num.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	ring.add_child(num)
+	var all_done: bool = claimed >= ms.size() and not ms.is_empty()
+	var row := _sum_row(ring, "All done!" if all_done else "Today", "See you tomorrow." if all_done else "", -1.0, ready)
+	# the reset clock, kept right by a slow timer (nothing runs per frame)
+	var v: VBoxContainer = row.get_child(1)
+	var clock := UIKit.iconed(UIKit.ic("tab_daily"), reset_text(), 12, UIKit.SOFT, 16.0)
+	clock.modulate.a = 0.9
+	v.add_child(clock)
+	var tm := Timer.new()
+	tm.wait_time = 20.0
+	tm.autostart = true
+	tm.timeout.connect(func():
+		var cl: Label = clock.get_child(clock.get_child_count() - 1)
+		cl.text = reset_text())
+	clock.add_child(tm)
+	return row
+
+# the sixth tile: the bonus pod that the fifth claim opens (it pays by itself)
+func _bonus_tile() -> Control:
+	var ms := Progress.daily(d)
+	var claimed := 0
+	for m in ms:
+		if m.claimed:
+			claimed += 1
+	var paid: bool = claimed >= Progress.DAILY_COUNT
+	var t := {"key": "d:bonus", "title": "All %d done" % Progress.DAILY_COUNT, "tex": UIKit.ic("chest_open" if paid else "chest_closed", "ic_gift"),
+		"progress": float(claimed), "goal": float(Progress.DAILY_COUNT), "reward": Progress.DAILY_ALL_BONUS, "state": "done" if paid else "go", "stat": "", "badge": ""}
+	var p := PanelContainer.new()
+	p.name = "DailyBonus"
+	p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var sb := _card_box("go")
+	sb.set_content_margin_all(12)
+	p.add_theme_stylebox_override("panel", sb)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 9)
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 10)
+	head.add_child(_pic_frame(t.tex, 46.0, Color(0, 0, 0, 0), Color(0.12, 0.11, 0.26)))
+	var hv := VBoxContainer.new()
+	hv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hv.alignment = BoxContainer.ALIGNMENT_CENTER
+	hv.add_theme_constant_override("separation", 0)
+	hv.add_child(UIKit.title("BONUS", 11, UIKit.SOFT))
+	hv.add_child(UIKit.label(String(t.title), 14, UIKit.TEXT))
+	head.add_child(hv)
+	v.add_child(head)
+	v.add_child(_bar_row(t, 10.0))
+	var foot := HBoxContainer.new()
+	foot.custom_minimum_size = Vector2(0, 36)
+	var chips := _reward_chips(t.reward, 15.0, false)
+	chips.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	chips.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	foot.add_child(chips)
+	if paid:
+		var l := UIKit.title("Paid", 12, GREEN)
+		l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		foot.add_child(l)
+	v.add_child(foot)
+	p.add_child(v)
+	return p
+
+func _daily() -> void:
+	var ready_n := 0
+	for m0 in Progress.daily(d):
+		if m0.done and not m0.claimed:
+			ready_n += 1
+	_many_ready = ready_n >= 2
+	_summary(_daily_sum)
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 10)
+	grid.add_theme_constant_override("v_separation", 10)
+	for m in Progress.daily(d):
+		grid.add_child(_task_tile(_daily_task(String(m.def.id))))
+	grid.add_child(_bonus_tile())
+	_list.add_child(grid)
+
+# ------------------------------------------------------------------ CAREER
+
+func _career_subs() -> Array:
+	var subs: Array = []
+	if Contracts.open(d):
+		subs.append("heroes")
+	subs.append("milestones")
+	if Unlocks.open(d, "repeat"):
+		subs.append("repeat")
+	return subs
+
+# heroes you own with a contract mark ready to take
+func _heroes_ready() -> int:
+	if not Contracts.open(d):
+		return 0
+	var n := 0
+	var hh := Heroes.read(d)
+	for hid in Heroes.ORDER:
+		if Heroes.owned(hh, String(hid)):
+			for c in Contracts.list(d, String(hid)):
+				if c.done:
+					n += 1
+					break
+	return n
+
+func _sub_ready(sub: String) -> int:
+	var n := 0
+	match sub:
+		"heroes":
+			return _heroes_ready()
+		"milestones":
+			for m in Progress.career(d):
+				if m.done and not m.claimed:
+					n += 1
+		"repeat":
+			for m in Progress.repeat(d):
+				if m.done:
+					n += 1
+	return n
+
+func _career() -> void:
+	var subs := _career_subs()
+	if not subs.has(_career_sub):
+		_career_sub = String(subs[0])
+		for s in subs:   # open on the one with something to claim
+			if _sub_ready(String(s)) > 0:
+				_career_sub = String(s)
+				break
+	if subs.size() > 1:
+		var names: Array = []
+		var dots: Array = []
+		for s in subs:
+			names.append(String({"heroes": "Heroes", "milestones": "Milestones", "repeat": "Repeat"}[s]))
+			dots.append(_sub_ready(String(s)) > 0)
+		var row := UIKit.sub_tabs(names, subs.find(_career_sub), func(i: int):
+			var was := subs.find(_career_sub)
+			_career_sub = String(subs[i])
+			_fill("sub", signi(i - was)), dots)
+		row.name = "CareerSubs"
+		_list.add_child(row)
+	match _career_sub:
+		"heroes":
+			_career_heroes()
+		"repeat":
+			_career_repeat()
+		_:
+			_career_milestones()
+	# what is still shut is shown, with the one thing that opens it
+	if not Contracts.open(d):
+		_locked_line("Hero contracts", "Stage %d" % Contracts.CONTRACTS_FROM)
+	if not Unlocks.open(d, "repeat"):
+		_locked_line("Repeat quests", "Stage %d" % int(Unlocks.UNLOCKS["repeat"].get("stage", 3)))
+
+# something not open yet: a padlock, its name and the one condition
+func _locked_line(what: String, when: String) -> void:
+	var p := PanelContainer.new()
+	var sb := _card_box("done")
+	sb.set_content_margin_all(10)
+	p.add_theme_stylebox_override("panel", sb)
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 10)
+	var lock := _pic(UIKit.ic("ui_padlock"), 18.0)
+	lock.modulate.a = 0.7
+	h.add_child(lock)
+	var l := UIKit.label(what, 13, UIKit.SOFT)
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	h.add_child(l)
+	h.add_child(UIKit.chip(when, UIKit.CYAN))
+	p.add_child(h)
+	_list.add_child(p)
+
+func _sub_dots() -> void:
+	var row := _list.get_node_or_null("CareerSubs")
+	if row != null:
+		var dots: Array = []
+		for s in _career_subs():
+			dots.append(_sub_ready(String(s)) > 0)
+		UIKit.tab_dots(row, dots)
+
+func _career_milestones() -> void:
+	_many_ready = _sub_ready("milestones") >= 2
+	_summary(func() -> Control:
+		_sub_dots()
+		var all := Progress.career(d)
+		var claimed := 0
+		for m in all:
+			if m.claimed:
+				claimed += 1
+		return _sum_row(_pic_frame(UIKit.ic("tab_career", "ic_rank"), 56.0), "%d / %d done" % [claimed, all.size()],
+			"Every milestone done. More will come." if claimed >= all.size() else "", float(claimed) / float(maxi(all.size(), 1)), _sub_ready("milestones"), "sum:career"))
+	var done: Array = []
+	var ready: Array = []
+	var going: Array = []
+	for m in Progress.career(d):
+		var t := _career_task(String(m.def.id))
+		if m.claimed:
+			done.append(t)
+		elif m.done:
+			ready.append(t)
+		else:
+			t["order"] = going.size()
+			going.append(t)
+	going.sort_custom(func(a, b): return float(a.progress) / float(a.goal) - 0.0001 * float(a.order) > float(b.progress) / float(b.goal) - 0.0001 * float(b.order))   # the closest first (ties: the table order)
+	var full := clampi(6 - ready.size(), 1, 4)   # about six cards on the page; the far ones wait in one slim line
+	for t in ready + going.slice(0, full):
+		_list.add_child(_task_card(t))
+	if going.size() > full:
+		_list.add_child(_done_group(going.slice(full), "Later", UIKit.SOFT))
+	if not done.is_empty():
+		_list.add_child(_done_group(done))
+
+func _career_repeat() -> void:
+	_many_ready = _sub_ready("repeat") >= 2
+	_summary(func() -> Control:
+		_sub_dots()
+		var lv := 0
+		for m in Progress.repeat(d):
+			lv += int(m.lv) - 1
+		return _sum_row(_pic_frame(UIKit.ic("tab_repeat", "ic_rank"), 56.0), "%d claimed" % lv, "Bigger each time.", -1.0, _sub_ready("repeat")))
+	var ts: Array = []
+	for m in Progress.repeat(d):
+		ts.append(_repeat_task(String(m.def.id)))
+	ts.sort_custom(func(a, b): return (String(a.state) == "ready") and (String(b.state) != "ready"))
+	for t in ts:
+		_list.add_child(_task_card(t))
+
+# --- hero contracts: ONE card a hero (his face, his three tallies as small bars)
+const KIND_NAME := {"wins": "Wins", "kills": "Bugs", "ability": "Ability"}
+
+func _hero_card(hid: String) -> Control:
+	var hh := Heroes.read(d)
+	var el := Heroes.element_of(hid)
+	var ecol := Heroes.element_color(el)
+	var cs := Contracts.list(d, hid)
+	var ready := 0
+	var shards := 0
+	for c in cs:
+		if c.done:
+			ready += 1
+			shards += int(c.reward.shards[hid])
+	var p := PanelContainer.new()
+	p.name = "Hero_" + hid
+	p.add_theme_stylebox_override("panel", _card_box("ready" if ready > 0 else "go"))
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	# his face, in his element's colour
+	var left := VBoxContainer.new()
+	left.add_theme_constant_override("separation", 4)
+	left.alignment = BoxContainer.ALIGNMENT_CENTER
+	var face := PanelContainer.new()
+	face.custom_minimum_size = Vector2(76, 76)
+	var fs := UIKit.box(Color(ecol.r * 0.22, ecol.g * 0.22, ecol.b * 0.26), Color(ecol, 0.55), 20, 2)
+	fs.set_content_margin_all(3)
+	face.add_theme_stylebox_override("panel", fs)
+	face.clip_children = CanvasItem.CLIP_CHILDREN_AND_DRAW
+	face.add_child(_pic(Codex.hero_tex(hid), 68.0))
+	left.add_child(face)
+	row.add_child(left)
+	var body := VBoxContainer.new()
+	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	body.alignment = BoxContainer.ALIGNMENT_CENTER
+	body.add_theme_constant_override("separation", 6)
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 6)
+	head.add_child(_pic(UIKit.element_icon(el), 18.0))
+	var nm := UIKit.title(String(Heroes.ROSTER[hid].name), 15, UIKit.TEXT)
+	nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(nm)
+	if String(hh.selected) == hid:
+		head.add_child(UIKit.chip("On duty", UIKit.CYAN))
+	body.add_child(head)
+	for c in cs:
+		var kind := String(c.kind)
+		var line := HBoxContainer.new()
+		line.add_theme_constant_override("separation", 7)
+		var kl := UIKit.label(String(KIND_NAME[kind]), 12, UIKit.SOFT)
+		kl.custom_minimum_size = Vector2(46, 0)
+		line.add_child(kl)
+		var fin: bool = bool(c.finished)
+		var colr: Color = GREEN if fin else (UIKit.GOLD if c.done else UIKit.CYAN)
+		line.add_child(_bar("h:%s:%s:%d" % [hid, kind, int(c.goal)], float(c.progress) / maxf(float(c.goal), 1.0), colr, 8.0))
+		var cnt := UIKit.title("Done" if fin else "%s/%s" % [nice(minf(float(c.progress), float(c.goal))), nice(float(c.goal))], 11, UIKit.TEXT if not fin else GREEN, HORIZONTAL_ALIGNMENT_RIGHT)
+		cnt.custom_minimum_size = Vector2(74, 0)
+		line.add_child(cnt)
+		if not fin:
+			var sc := UIKit.amount(UIKit.ic("mat_shard", "ic_shard"), int(c.reward.shards[hid]), UIKit.GOLD if c.done else UIKit.SOFT, 14.0, 11)
+			sc.custom_minimum_size = Vector2(38, 0)
+			sc.alignment = BoxContainer.ALIGNMENT_BEGIN
+			line.add_child(sc)
+		else:
+			var gap := Control.new()
+			gap.custom_minimum_size = Vector2(38, 0)
+			line.add_child(gap)
+		body.add_child(line)
+	if ready > 0:
+		var b: Button = UIKit.gold_button("", 14)
+		if _many_ready:   # "Claim all" is the gold button: this one is an outline
+			var gb := UIKit.box(Color(UIKit.GOLD, 0.08), Color(UIKit.GOLD, 0.75), 14)
+			for st in ["normal", "hover"]:
+				b.add_theme_stylebox_override(st, gb)
+			for band in b.get_children():
+				if band is Control:
+					(band as Control).visible = false
+		b.custom_minimum_size = Vector2(0, 40)
+		var bi := UIKit.iconed(UIKit.ic("mat_shard", "ic_shard"), "Claim  +%d" % shards, 14, UIKit.GOLD if _many_ready else UIKit.GOLD_INK, 18.0)
+		bi.set_anchors_preset(Control.PRESET_FULL_RECT)
+		bi.alignment = BoxContainer.ALIGNMENT_CENTER
+		bi.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		(bi.get_child(bi.get_child_count() - 1) as Label).add_theme_font_override("font", UIKit.title_font())
+		b.add_child(bi)
+		b.pressed.connect(func(): _claim_hero(p, hid))
+		body.add_child(b)
+		p.set_meta("claim", func(): _claim_hero(p, hid))
+		_breathe(p)
+	row.add_child(body)
+	p.add_child(row)
+	return p
+
+# a hero with nothing to take right now, as one slim line: face, name, his three bars side by side.
+# A tap opens his full card in place.
+func _hero_slim(hid: String) -> Control:
+	var el := Heroes.element_of(hid)
+	var ecol := Heroes.element_color(el)
+	var b := _tile_button("go", 62.0)
+	b.name = "HeroSlim_" + hid
+	var h := HBoxContainer.new()
+	h.set_anchors_preset(Control.PRESET_FULL_RECT)
+	h.offset_left = 10
+	h.offset_right = -12
+	h.offset_top = 8
+	h.offset_bottom = -8
+	h.add_theme_constant_override("separation", 10)
+	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var face := PanelContainer.new()
+	face.custom_minimum_size = Vector2(46, 46)
+	face.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var fs := UIKit.box(Color(ecol.r * 0.22, ecol.g * 0.22, ecol.b * 0.26), Color(ecol, 0.45), 14, 1)
+	fs.set_content_margin_all(2)
+	face.add_theme_stylebox_override("panel", fs)
+	face.clip_children = CanvasItem.CLIP_CHILDREN_AND_DRAW
+	face.add_child(_pic(Codex.hero_tex(hid), 40.0))
+	h.add_child(face)
+	var v := VBoxContainer.new()
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.add_theme_constant_override("separation", 5)
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(UIKit.title(String(Heroes.ROSTER[hid].name), 14, UIKit.TEXT))
+	var bars := HBoxContainer.new()
+	bars.add_theme_constant_override("separation", 6)
+	bars.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for c in Contracts.list(d, hid):
+		bars.add_child(_bar("h:%s:%s:%d" % [hid, String(c.kind), int(c.goal)], float(c.progress) / maxf(float(c.goal), 1.0), GREEN if c.finished else UIKit.CYAN, 6.0))
+	v.add_child(bars)
+	h.add_child(v)
+	var more := UIKit.label("Open", 12, UIKit.SOFT)
+	more.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	h.add_child(more)
+	b.add_child(h)
+	b.pressed.connect(func(): _swap(b, _hero_card(hid)))
+	return b
+
+# take every contract mark this hero has ready (one mark each tally; the next mark of a tally can be
+# ready at once, so each tally is asked until it says no)
+func _claim_hero(card: Control, hid: String) -> void:
+	if not is_instance_valid(card) or not card.has_meta("claim"):
+		return
+	card.remove_meta("claim")
+	d = Progress.read()
+	var n := 0
+	for k in Contracts.ORDER:
+		for i in 5:
+			var got: Dictionary = Contracts.claim(d, hid, String(k))
+			if got.is_empty():
+				break
+			n += int(got.shards[hid])
+	if n <= 0:
+		return
+	Progress.write(d)
+	_pay_fx(card, {"shards": {hid: n}})
+	_swap(card, _hero_card(hid))
+	if not _busy:
+		_after_claim()
+
+func _career_heroes() -> void:
+	_many_ready = _heroes_ready() >= 2
+	var hh := Heroes.read(d)
+	_summary(func() -> Control:
+		_sub_dots()
+		var duty := String(Heroes.read(d).selected)
+		return _sum_row(_pic_frame(UIKit.ic("mat_shard", "ic_shard"), 56.0), "Hero contracts", "Paid in his shards.", -1.0, _heroes_ready()) if Heroes.ROSTER.has(duty) else Control.new())
+	var owned: Array = []
+	var locked: Array = []
+	for hid in Heroes.ORDER:
+		if Heroes.owned(hh, String(hid)):
+			owned.append(String(hid))
+		else:
+			locked.append(String(hid))
+	var duty := String(hh.selected)
+	owned.sort_custom(func(a, b): return (a == duty) and (b != duty))   # the hero on duty first
+	# the hero on duty and any hero with something to take get the full card; the others one slim line
+	# each (a tap opens it), so a big roster is never a long page
+	var slim_n := 0
+	var rest: Array = []
+	for hid in owned:
+		var has_ready := false
+		for c in Contracts.list(d, hid):
+			if c.done:
+				has_ready = true
+		if hid == duty or has_ready or owned.size() <= 2:
+			_list.add_child(_hero_card(hid))
+		elif slim_n < 3:
+			slim_n += 1
+			_list.add_child(_hero_slim(hid))
+		else:
+			rest.append(hid)
+	if not rest.is_empty():   # a big roster: the others wait behind one line
+		_list.add_child(_done_group(rest, "More heroes", UIKit.SOFT, func(h: String) -> Control: return _hero_slim(h)))
+	if not locked.is_empty():   # the heroes not yours yet: one slim line of dark faces and the way to them
+		var p := PanelContainer.new()
+		p.add_theme_stylebox_override("panel", _card_box("done"))
+		var h := HBoxContainer.new()
+		h.add_theme_constant_override("separation", 6)
+		for hid in locked.slice(0, 4):
+			h.add_child(_pic(Codex.hero_tex(hid), 34.0, true))
+		h.add_child(_pic(UIKit.ic("ui_padlock"), 18.0))
+		var l := UIKit.label("%d more to unlock" % locked.size(), 12, UIKit.SOFT)
+		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		l.clip_text = true
+		h.add_child(l)
+		var b := UIKit.teal_button("Heroes", 13)
+		b.custom_minimum_size = Vector2(78, 38)
+		b.pressed.connect(func():
+			get_tree().root.set_meta("gear_page", 0)
+			UIKit.go(self, "res://gear.tscn"))
+		h.add_child(b)
+		p.add_child(h)
+		_list.add_child(p)
+
+# ------------------------------------------------------------------ TROPHIES
+
+# A trophy medal: a ring in the tier's colour round the picture of what it counts (a dark shape while no
+# tier is reached), three small tier lights under it. Luna can paint real trophy art later.
+class Medal extends Control:
+	var tier := 0
+	var tex: Texture2D = null
+	func _draw() -> void:
+		var r := minf(size.x, size.y - 12.0) * 0.5 - 2.0
+		var c := Vector2(size.x * 0.5, r + 2.0)
+		var col: Color = Progress.TIER_COLORS[tier - 1] if tier > 0 else Color(1, 1, 1, 0.16)
+		draw_circle(c, r, Color(col, 0.14) if tier > 0 else Color(0.086, 0.137, 0.227))
+		draw_arc(c, r, 0.0, TAU, 48, col, 2.5 if tier > 0 else 1.5, true)
+		if tex != null:
+			var ts := tex.get_size()
+			var k := (r * 1.25) / maxf(ts.x, ts.y)
+			var rect := Rect2(c - ts * k * 0.5, ts * k)
+			draw_texture_rect(tex, rect, false, Color.WHITE if tier > 0 else Color(0, 0, 0, 0.5))
+		for i in 3:
+			draw_circle(Vector2(c.x + (i - 1) * 11.0, size.y - 4.0), 3.0, Progress.TIER_COLORS[i] if i < tier else Color(1, 1, 1, 0.14))
+
+func _trophy(id: String) -> Dictionary:
+	for t in Progress.trophies(d):
+		if String(t.def.id) == id:
+			return t
+	return {}
+
+static func trophy_owed(t: Dictionary) -> int:   # crystals waiting on a trophy
+	var n := 0
+	for tier in range(int(t.claimed), int(t.reached)):
+		n += int(Progress.TROPHY_REWARD[tier].crystals)
+	return n
+
+
+# a flat tile that is one button (its children do not take the tap)
+func _tile_button(state: String, h: float) -> Button:
+	var b := TapButton.new()
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.custom_minimum_size = Vector2(0, h)
+	var sb := _card_box(state)
+	sb.corner_radius_top_left = 18
+	sb.corner_radius_top_right = 18
+	sb.corner_radius_bottom_left = 18
+	sb.corner_radius_bottom_right = 18
+	var pr: StyleBoxFlat = sb.duplicate()
+	pr.bg_color = sb.bg_color.lightened(0.08)
+	for st in ["normal", "hover", "disabled"]:
+		b.add_theme_stylebox_override(st, sb)
+	b.add_theme_stylebox_override("pressed", pr)
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	UIKit.press_fx(b)
+	return b
+
+func _tile_body(b: Button, pad: float = 7.0) -> VBoxContainer:
+	var v := VBoxContainer.new()
+	v.set_anchors_preset(Control.PRESET_FULL_RECT)
+	v.offset_left = pad
+	v.offset_right = -pad
+	v.offset_top = pad
+	v.offset_bottom = -pad
+	v.add_theme_constant_override("separation", 3)
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(v)
+	return v
+
+func _trophy_tile(id: String, _i: int = 0) -> Control:
+	var t := _trophy(id)
+	var owed := trophy_owed(t)
+	var reached := int(t.reached)
+	var b := _tile_button("ready" if owed > 0 else ("go" if reached > 0 else "done"), 128.0)
+	b.name = "Trophy_" + id
+	var v := _tile_body(b)
+	var medal := Medal.new()
+	medal.tier = reached
+	medal.tex = stat_pic(String(t.def.stat), 0.0)
+	medal.custom_minimum_size = Vector2(0, 70)
+	medal.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(medal)
+	var nl := UIKit.label(String(t.def.name), 12, UIKit.TEXT if reached > 0 else UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
+	nl.clip_text = true
+	v.add_child(nl)
+	var sp := Control.new()
+	sp.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	sp.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(sp)
+	if owed > 0:
+		var pill := PanelContainer.new()
+		pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		pill.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		pill.add_theme_stylebox_override("panel", UIKit.pill(Color(UIKit.GOLD, 0.14) if _many_ready else UIKit.GOLD, 12, Vector2(10, 3)))
+		var am := UIKit.amount(UIKit.ic("ic_crystal", "ui_crystal"), owed, UIKit.GOLD if _many_ready else UIKit.GOLD_INK, 15.0, 12)
+		pill.add_child(am)
+		v.add_child(pill)
+		_breathe(b)
+		b.set_meta("claim", func(): _claim_trophy(b, id))
+		b.pressed.connect(func(): _claim_trophy(b, id))
+	else:
+		var next := mini(reached, 2)
+		var goal := float(t.def.tiers[next])
+		var colr: Color = GREEN if reached >= 3 else UIKit.CYAN
+		var bar := _bar("t:%s:%d" % [id, next], 1.0 if reached >= 3 else float(t.value) / goal, colr, 6.0)
+		v.add_child(bar)
+		b.pressed.connect(func(): _trophy_sheet(id))
+	return b
+
+static func _short_num(v: float) -> String:   # 20000 -> "20k" (a tile is narrow)
+	if v >= 10000.0:
+		return "%dk" % int(v / 1000.0)
+	return nice(v)
+
+func _claim_trophy(tile: Control, id: String) -> void:
+	if not is_instance_valid(tile) or not tile.has_meta("claim"):
+		return
+	tile.remove_meta("claim")
+	var owed := trophy_owed(_trophy(id))
+	d = Progress.claim_trophy(id)
+	_pay_fx(tile, {"crystals": owed})
+	_swap(tile, _trophy_tile(id))
+	if not _busy:
+		_after_claim()
+
+func _trophies() -> void:
+	var owing := 0
+	for t0 in Progress.trophies(d):
+		if int(t0.claimed) < int(t0.reached):
+			owing += 1
+	_many_ready = owing >= 2
+	_summary(func() -> Control:
+		var ts := Progress.trophies(d)
+		var ready := 0
+		var tiers := 0
+		for t in ts:
+			tiers += int(t.reached)
+			if int(t.claimed) < int(t.reached):
+				ready += 1
+		return _sum_row(_pic_frame(UIKit.ic("tab_trophies", "ic_rank"), 56.0), "%d / %d medals" % [tiers, ts.size() * 3], "", float(tiers) / float(maxi(ts.size() * 3, 1)), ready, "sum:trophies"))
+	var grid := GridContainer.new()
+	grid.name = "TrophyGrid"
+	grid.columns = 3
+	grid.add_theme_constant_override("h_separation", 8)
+	grid.add_theme_constant_override("v_separation", 8)
+	var ts := Progress.trophies(d)
+	# ready ones first, then the ones you hold, then the rest (the table's order inside each)
+	var order: Array = []
+	for pass_i in 3:
+		for t in ts:
+			var k := 0 if int(t.claimed) < int(t.reached) else (1 if int(t.reached) > 0 else 2)
+			if k == pass_i:
+				order.append(String(t.def.id))
+	var i := 0
+	for id in order:
+		grid.add_child(_trophy_tile(id, i))
+		i += 1
+	_list.add_child(grid)
+
+# the small sheet a trophy opens: the medal big, its name, what it counts, the three tiers and what each pays
+func _trophy_sheet(id: String) -> void:
+	var t := _trophy(id)
+	if t.is_empty():
+		return
+	var made := _sheet(String(t.def.name))
+	var layer: Control = made[0]
+	var v: VBoxContainer = made[1]
+	var reached := int(t.reached)
+	var medal := Medal.new()
+	medal.tier = reached
+	medal.tex = stat_pic(String(t.def.stat), 0.0)
+	medal.custom_minimum_size = Vector2(0, 124)
+	v.add_child(medal)
+	var next := mini(reached, 2)
+	var goal := float(t.def.tiers[next])
+	var val := float(t.value)
+	v.add_child(UIKit.label(String(t.def.text), 14, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
+	var br := HBoxContainer.new()
+	br.add_theme_constant_override("separation", 8)
+	br.add_child(_bar("ts:" + id, 1.0 if reached >= 3 else val / goal, GREEN if reached >= 3 else UIKit.CYAN, 10.0))
+	br.add_child(UIKit.title("%s / %s" % [nice(minf(val, goal)), nice(goal)], 12, UIKit.TEXT))
+	v.add_child(br)
+	for i in 3:
+		var p := PanelContainer.new()
+		var sb := UIKit.box(Color(NAVY, 0.9 if i < reached else 0.45), Color(0, 0, 0, 0), 14, 0)
+		sb.set_content_margin_all(10)
+		p.add_theme_stylebox_override("panel", sb)
+		var h := HBoxContainer.new()
+		h.add_theme_constant_override("separation", 10)
+		var dot := Control.new()
+		dot.custom_minimum_size = Vector2(14, 14)
+		dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		var dc: Color = Progress.TIER_COLORS[i]
+		dot.draw.connect(func(): dot.draw_circle(dot.size * 0.5, 7.0, dc))
+		h.add_child(dot)
+		var nm := UIKit.label("%s  ·  %s" % [String(Progress.TIER_NAMES[i]), nice(float(t.def.tiers[i]))], 14, UIKit.TEXT if i < reached else UIKit.SOFT)
+		nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		h.add_child(nm)
+		h.add_child(_reward_chips(Progress.TROPHY_REWARD[i], 15.0, i < int(t.claimed)))
+		var stl := UIKit.title("Taken" if i < int(t.claimed) else ("Ready" if i < reached else ""), 11, GREEN if i < int(t.claimed) else UIKit.GOLD)
+		stl.custom_minimum_size = Vector2(44, 0)
+		stl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		h.add_child(stl)
+		p.add_child(h)
+		v.add_child(p)
+	if reached < 3:
+		var go := UIKit.teal_button("Go", 14)
+		var stat := String(t.def.stat)
+		go.pressed.connect(func():
+			UIKit.close_sheet(layer)
+			_go(stat))
+		v.add_child(go)
+
+# ------------------------------------------------------------------ COLLECTION (Codex)
+
+# the bar of a category with its four rewards on it: a node at each quarter, the crystals under it
+class RewardTrack extends Control:
+	var have := 0
+	var total := 1
+	var claimed := 0
+	var reached := 0
+	func _draw() -> void:
+		var y := 9.0
+		var x0 := 6.0
+		var w := size.x - 28.0
+		var f := clampf(float(have) / float(maxi(total, 1)), 0.0, 1.0)
+		draw_style_box(UIKit.pill(Color(0.1, 0.153, 0.25), 4, Vector2.ZERO), Rect2(x0, y - 4.0, w, 8.0))
+		if f > 0.0:
+			draw_style_box(UIKit.pill(UIKit.CYAN, 4, Vector2.ZERO), Rect2(x0, y - 4.0, maxf(w * f, 8.0), 8.0))
+		var font := UIKit.title_font()
+		for i in Codex.STEPS.size():
+			var c := Vector2(x0 + w * float(Codex.STEPS[i]), y)
+			var col: Color = UIKit.CYAN if i < claimed else (UIKit.GOLD if i < reached else Color(0.16, 0.23, 0.36))
+			draw_circle(c, 8.0, Color(0.035, 0.06, 0.12))
+			draw_circle(c, 6.0, col)
+			if i < claimed:   # a tick
+				draw_polyline(PackedVector2Array([c + Vector2(-3, 0), c + Vector2(-1, 2.5), c + Vector2(3, -2.5)]), Color(0.035, 0.06, 0.12), 1.8, true)
+			var txt := "+%d" % int(Codex.CRYSTALS[i])
+			var tw := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
+			draw_string(font, Vector2(c.x - tw * 0.5, y + 24.0), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, UIKit.GOLD if (i >= claimed and i < reached) else Color(0.56, 0.635, 0.74, 0.55 if i < claimed else 1.0))
+
+func _collection_sum() -> Control:
+	var cnt := Codex.count(d, _book_cat)
+	var goal := Codex.next_goal(d, _book_cat)
+	var can := Codex.claimable(d, _book_cat)
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 14)
 	var v := VBoxContainer.new()
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	v.add_theme_constant_override("separation", 8)
+	v.add_theme_constant_override("separation", 6)
 	var num := HBoxContainer.new()
 	num.add_theme_constant_override("separation", 4)
-	num.add_child(UIKit.title(str(done), 28, UIKit.TEXT))
-	var of := UIKit.title("/ %d" % ms.size(), 20, UIKit.SOFT)
+	num.add_child(UIKit.title(str(int(cnt[0])), 19, UIKit.TEXT))
+	var of := UIKit.title("/ %d" % int(cnt[1]), 15, UIKit.SOFT)
 	of.size_flags_vertical = Control.SIZE_SHRINK_END
 	num.add_child(of)
+	var word := UIKit.label("Complete!" if int(goal.need) == 0 else ("Reward ready" if can else "%d more for the next" % (int(goal.need) - int(cnt[0]))), 12, GREEN if int(goal.need) == 0 else (UIKit.GOLD if can else UIKit.SOFT))
+	word.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	word.size_flags_vertical = Control.SIZE_SHRINK_END
+	word.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	num.add_child(word)
 	v.add_child(num)
-	var segs := Control.new()
-	segs.custom_minimum_size = Vector2(0, 8)
-	var n := ms.size()
-	segs.draw.connect(func():
-		var gap := 4.0
-		var w: float = (segs.size.x - gap * float(n - 1)) / float(maxi(n, 1))
-		for i in n:
-			segs.draw_style_box(UIKit.pill(UIKit.CYAN if i < done else Color(0.1, 0.153, 0.25), 4, Vector2.ZERO), Rect2(i * (w + gap), 0.0, w, 8.0)))
-	v.add_child(segs)
-	var bonus := UIKit.label("All %d: +%s" % [n, Progress.reward_text(Progress.DAILY_ALL_BONUS)], 11, UIKit.SOFT)
-	bonus.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	v.add_child(bonus)
+	var track := RewardTrack.new()
+	track.have = int(cnt[0])
+	track.total = int(cnt[1])
+	track.claimed = Codex.claimed(d, _book_cat)
+	track.reached = Codex.reached(d, _book_cat)
+	track.custom_minimum_size = Vector2(0, 38)
+	v.add_child(track)
 	h.add_child(v)
-	var chest := TextureRect.new()
-	chest.texture = UIKit.ic("chest_closed", "ic_gift")
-	chest.custom_minimum_size = Vector2(66, 66)
-	chest.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	chest.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	chest.modulate = Color.WHITE if done >= n else Color(1, 1, 1, 0.75)
-	h.add_child(chest)
-	p.add_child(h)
-	_list.add_child(p)
+	if can:
+		var cb := UIKit.gold_button("", 14)
+		cb.custom_minimum_size = Vector2(92, 52)
+		cb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		var ci := UIKit.iconed(UIKit.ic("ic_crystal", "ui_crystal"), "+%d" % int(goal.crystals), 15, UIKit.GOLD_INK, 20.0)
+		ci.set_anchors_preset(Control.PRESET_FULL_RECT)
+		ci.alignment = BoxContainer.ALIGNMENT_CENTER
+		ci.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cb.add_child(ci)
+		cb.pressed.connect(func(): _claim_book(cb))
+		cb.set_meta("claim", func(): _claim_book(cb))
+		h.add_child(cb)
+	return h
 
-# a picture for each kind of task
-const STAT_ICON := {"bosses_any": "ic_elite", "bosses": "ic_elite", "stages": "ic_trial", "best_stage": "ic_trial",
-	"stars": "ic_trial", "planets": "ic_trial", "upgrades": "st_atk", "merges": "ic_core", "turret_upgrades": "ic_mount"}
-func _stat_icon(stat: String) -> Texture2D:
-	if stat.contains("kill") or stat.contains("bug"):
-		return load("res://enemies/scout.png")
-	if stat.contains("spit"):
-		return load("res://enemies/spitter.png")
-	return UIKit.ic(String(STAT_ICON.get(stat, "ic_rank")), "ic_rank")
-
-# one task: picture, name, bar with x / y, and the reward AS the button (gold when it is ready)
-func _clean_row(text: String, progress: float, goal: float, reward: Dictionary, done: bool, claimed: bool, on_claim: Callable, stat: String) -> void:
-	var p := UIKit.panel(22)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 12)
-	var frame := PanelContainer.new()
-	frame.custom_minimum_size = Vector2(56, 56)
-	frame.add_theme_stylebox_override("panel", UIKit.box(Color(0.086, 0.137, 0.227), Color(0, 0, 0, 0), 16, 0))
-	var tr := TextureRect.new()
-	tr.texture = _stat_icon(stat)
-	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	tr.custom_minimum_size = Vector2(40, 40)
-	frame.add_child(tr)
-	row.add_child(frame)
-	var body := VBoxContainer.new()
-	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	body.alignment = BoxContainer.ALIGNMENT_CENTER
-	body.add_theme_constant_override("separation", 7)
-	var name_l := UIKit.label(text, 15, UIKit.TEXT if not claimed else UIKit.SOFT)
-	name_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	body.add_child(name_l)
-	var bar_row := HBoxContainer.new()
-	bar_row.add_theme_constant_override("separation", 8)
-	var bar := ProgressBar.new()
-	bar.min_value = 0
-	bar.max_value = goal
-	bar.value = minf(progress, goal)
-	bar.show_percentage = false
-	bar.custom_minimum_size = Vector2(0, 6)
-	bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	bar.add_theme_stylebox_override("background", UIKit.pill(Color(0.1, 0.153, 0.25), 3, Vector2.ZERO))
-	bar.add_theme_stylebox_override("fill", UIKit.pill(Color(0.44, 0.94, 0.72) if done else UIKit.CYAN, 3, Vector2.ZERO))
-	bar_row.add_child(bar)
-	var cnt := UIKit.title("%d/%d" % [int(minf(progress, goal)), int(goal)], 12, Color(0.44, 0.94, 0.72) if done else UIKit.SOFT)
-	bar_row.add_child(cnt)
-	body.add_child(bar_row)
-	row.add_child(body)
-	# the reward on the button: coins, else crystals, else XP
-	var icon: Texture2D = null
-	var amount := ""
-	if reward.has("coins"):
-		icon = UIKit.ic("ic_coin", "ui_coin")
-		amount = str(int(reward.coins))
-	elif reward.has("shards"):   # hero shards (Contracts): the shard picture and how many
-		icon = UIKit.ic("mat_shard", "ic_shard")
-		var sn := 0
-		for hid in reward.shards:
-			sn += int(reward.shards[hid])
-		amount = str(sn)
-	elif reward.has("crystals"):
-		icon = UIKit.ic("ic_crystal", "ui_crystal")
-		amount = str(int(reward.crystals))
-	else:
-		amount = Progress.reward_text(reward)
-	var b: Button
-	if claimed:
-		b = UIKit.ghost_button("Done", 13)
-		b.disabled = true
-	elif done:
-		b = UIKit.gold_button(amount, 15)
-		b.pressed.connect(func():
-			# claim IN PLACE (Rudy, dev265): the row settles where it is, the reward flies to the total
-			var c0 := int(d.get("coins", 0))
-			var x0 := int(d.get("crystals", 0))
-			_hold_fill = true
-			on_claim.call()
-			_hold_fill = false
-			b.text = "Done"
-			b.icon = null
-			b.disabled = true
-			p.create_tween().tween_property(p, "modulate:a", 0.6, 0.3)
-			UIKit.tab_dots(_tabs_row, Progress.attention(d).quests_tabs)
-			var c1 := int(d.get("coins", 0))
-			var x1 := int(d.get("crystals", 0))
-			var from: Vector2 = b.get_global_rect().get_center() - global_position
-			var to: Vector2 = _wallet.get_global_rect().get_center() - global_position
-			var paint := func(k: float):
-				for w in _wallet.get_children():
-					w.queue_free()
-				_wallet.add_child(UIKit.wallet(roundi(lerpf(c0, c1, k)), roundi(lerpf(x0, x1, k))))
-			var land := func():
-				create_tween().tween_method(paint, 0.0, 1.0, 0.6).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-			if c1 > c0:
-				UIKit.fly_reward(self, UIKit.ic("ic_coin", "ui_coin"), from, to, 6 + mini((c1 - c0) / 100, 6), land)
-			elif x1 > x0:
-				UIKit.fly_reward(self, UIKit.ic("ic_crystal", "ui_crystal"), from, to, 5 + mini(x1 - x0, 6), land)
-			elif icon != null:
-				UIKit.fly_reward(self, icon, from, from + Vector2(0, -70), 5)
-			_toast("+ " + Progress.reward_text(reward)))
-	else:
-		b = UIKit.teal_button(amount, 15)
-		b.add_theme_font_override("font", UIKit.title_font())
-		b.pressed.connect(func(): _go(stat))
-	if icon != null and not claimed:
-		b.icon = icon
-		b.add_theme_constant_override("icon_max_width", 20)
-		if done and reward.has("coins"):   # a gold coin on the gold Claim button vanished: darken it there
-			for st in ["icon_normal_color", "icon_hover_color", "icon_pressed_color", "icon_focus_color"]:
-				b.add_theme_color_override(st, UIKit.COIN_ON_GOLD)
-	b.custom_minimum_size = Vector2(86, 44)
-	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	row.add_child(b)
-	p.add_child(row)
-	if claimed:
-		p.modulate.a = 0.6
-	_list.add_child(p)
-
-func _row(text: String, progress: float, goal: float, reward: Dictionary, done: bool, claimed: bool, on_claim: Callable, stat: String = "") -> void:
-	if UIKit.CLEAN:
-		_clean_row(text, progress, goal, reward, done, claimed, on_claim, stat)
+func _claim_book(from: Control) -> void:
+	d = Progress.read()
+	var got := Codex.claim(d, _book_cat)
+	if got <= 0:
 		return
-	var p := UIKit.panel(10)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 10)
-	var body := VBoxContainer.new()
-	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	body.add_theme_constant_override("separation", 3)
-	body.add_child(UIKit.label(text, 14, Color.WHITE if not claimed else UIKit.MUTED))
-	var bar := ProgressBar.new()
-	bar.min_value = 0; bar.max_value = goal; bar.value = minf(progress, goal)
-	bar.show_percentage = false
-	bar.custom_minimum_size = Vector2(0, 8)
-	bar.add_theme_stylebox_override("background", UIKit.box(Color(1, 1, 1, 0.08), Color(1, 1, 1, 0.0), 4))
-	bar.add_theme_stylebox_override("fill", UIKit.box(UIKit.GOLD if done else UIKit.CYAN, Color(UIKit.CYAN, 0.0), 4))
-	body.add_child(bar)
-	var meta := HBoxContainer.new()
-	meta.add_theme_constant_override("separation", 8)
-	meta.add_child(UIKit.label("%d / %d" % [int(minf(progress, goal)), int(goal)], 11, UIKit.MUTED))
-	meta.add_child(UIKit.chip(Progress.reward_text(reward), UIKit.GOLD))
-	body.add_child(meta)
-	row.add_child(body)
-	var b: Button
-	if claimed:
-		b = UIKit.ghost_button("Done", 13)
-		b.disabled = true
-	elif done:
-		b = UIKit.gold_button("Claim", 13)
-		b.pressed.connect(func():
-			on_claim.call()
-			_toast("+ " + Progress.reward_text(reward)))
-	else:
-		b = UIKit.teal_button("Go", 13)
-		b.pressed.connect(func(): _go(stat))
-	b.custom_minimum_size = Vector2(76, 34)
-	var av := VBoxContainer.new()
-	av.alignment = BoxContainer.ALIGNMENT_CENTER
-	av.add_child(b)
-	row.add_child(av)
-	p.add_child(row)
-	if claimed:
-		p.modulate.a = 0.6
-	_list.add_child(p)
+	Progress.write(d)
+	_pay_fx(from, {"crystals": got})
+	if not _busy:
+		_after_claim()
 
-func _trophy_grid() -> void:
+func _collection() -> void:
+	var cat_names: Array = []
+	var cat_dots: Array = []
+	for c in Codex.CATS:
+		var cn := Codex.count(d, String(c))
+		cat_names.append("%s\n%d/%d" % [String(Codex.NAMES[c]), int(cn[0]), int(cn[1])])   # a pill says how far each category is
+		cat_dots.append(Codex.claimable(d, String(c)))
+	var subs := UIKit.sub_tabs(cat_names, Codex.CATS.find(_book_cat), func(i: int):
+		var was := Codex.CATS.find(_book_cat)
+		_book_cat = String(Codex.CATS[i])
+		_fill("sub", signi(i - was)), cat_dots)
+	subs.name = "BookSubs"
+	subs.add_theme_constant_override("separation", 5)
+	for b in subs.get_children():
+		if b is Button:
+			(b as Button).custom_minimum_size = Vector2(0, 46)
+			(b as Button).add_theme_font_size_override("font_size", 12)
+			(b as Button).add_theme_constant_override("line_spacing", -3)
+	_list.add_child(subs)
+	_summary(func() -> Control:
+		var row := _list.get_node_or_null("BookSubs")
+		if row != null:
+			var dots: Array = []
+			for c in Codex.CATS:
+				dots.append(Codex.claimable(d, String(c)))
+			UIKit.tab_dots(row, dots)
+		return _collection_sum())
+	var entries := Codex.entries(d, _book_cat)
+	var have := 0
+	for e in entries:
+		if e.have:
+			have += 1
+	if have == 0:
+		_empty({"enemies": "Nothing met yet. Fight to fill the book.", "bosses": "No boss met yet. One waits at stage 5.", "heroes": "No heroes yet.",
+			"turrets": "Nothing built yet. The Base opens after stage 5.", "cards": "No card picked yet. Take one in a fight."}.get(_book_cat, "Nothing here yet."), "Go", func(): _go("kills"))
 	var grid := GridContainer.new()
-	grid.columns = 2
+	grid.name = "BookGrid"
+	grid.columns = 4
 	grid.add_theme_constant_override("h_separation", 8)
 	grid.add_theme_constant_override("v_separation", 8)
-	for t in Progress.trophies(d):
-		var p := UIKit.panel(10)
-		p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var v := VBoxContainer.new()
-		v.add_theme_constant_override("separation", 4)
-		var medal := Medal.new()
-		medal.tier = t.reached
-		medal.custom_minimum_size = Vector2(0, 46)
-		v.add_child(medal)
-		v.add_child(UIKit.label(t.def.name, 14, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER))
-		var next := mini(t.reached, 2)
-		var goal: float = float(t.def.tiers[next])
-		var shown := "%s %d / %d" % [t.def.text, int(minf(t.value, goal)), int(goal)] if t.reached < 3 else "%s: gold!" % t.def.text
-		v.add_child(UIKit.label(shown, 11, UIKit.MUTED, HORIZONTAL_ALIGNMENT_CENTER))
-		if t.claimed < t.reached:
-			var reward := {"crystals": 0}
-			for tier in range(t.claimed, t.reached):
-				reward.crystals += int(Progress.TROPHY_REWARD[tier].crystals)
-			var b := UIKit.gold_button("Claim %d crystals" % reward.crystals, 12)
-			b.custom_minimum_size = Vector2(0, 32)
-			var tid: String = t.def.id
-			b.pressed.connect(func():
-				d = Progress.claim_trophy(tid)
-				Sfx.play("claim")
-				_toast("+ %d crystals" % reward.crystals)
-				_fill())
-			v.add_child(b)
-		elif t.reached > 0:
-			v.add_child(UIKit.label(Progress.TIER_NAMES[t.reached - 1], 11, Progress.TIER_COLORS[t.reached - 1], HORIZONTAL_ALIGNMENT_CENTER))
-		p.add_child(v)
-		grid.add_child(p)
+	var i := 0
+	for e in entries:
+		grid.add_child(_entry_tile(e, i))
+		i += 1
 	_list.add_child(grid)
 
-# a reward message that floats up and fades
-func _toast(text: String) -> void:
-	var l := UIKit.label(text, 16, UIKit.GOLD, HORIZONTAL_ALIGNMENT_CENTER)
-	l.set_anchors_preset(Control.PRESET_CENTER)
-	l.position = Vector2(size.x * 0.5 - 150.0, size.y * 0.5)
-	l.size = Vector2(300, 30)
-	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(l)
-	var tw := l.create_tween().set_parallel(true)
-	tw.tween_property(l, "position:y", l.position.y - 60.0, 0.9).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	tw.tween_property(l, "modulate:a", 0.0, 0.9).set_delay(0.4)
-	tw.chain().tween_callback(l.queue_free)
+# one entry of the book: yours in full colour with its name (and one sweep of light), the rest a dark shape
+func _entry_tile(e: Dictionary, _i: int) -> Control:
+	var b := _tile_button("go" if e.have else "done", 118.0)
+	var v := _tile_body(b, 6.0)
+	var holder := Control.new()
+	holder.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var tr := _pic(e.tex, 0.0, not e.have)
+	tr.set_anchors_preset(Control.PRESET_FULL_RECT)
+	holder.add_child(tr)
+	if not e.have:
+		var q := UIKit.title("?", 24, Color(1, 1, 1, 0.35), HORIZONTAL_ALIGNMENT_CENTER)
+		q.set_anchors_preset(Control.PRESET_FULL_RECT)
+		q.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		holder.add_child(q)
+	v.add_child(holder)
+	var nl := UIKit.label(String(e.name) if e.have else "???", 10, UIKit.TEXT if e.have else UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
+	nl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART   # a long name ("Shield Generator") takes a second line
+	nl.max_lines_visible = 2
+	nl.custom_minimum_size = Vector2(0, 30)
+	nl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	nl.add_theme_constant_override("line_spacing", -3)
+	v.add_child(nl)
+	var cat := _book_cat
+	b.pressed.connect(func(): _entry_sheet(cat, e))
+	return b
+
+# what the book says about an entry (one line), and where an entry you lack is found
+static func entry_line(cat: String, id: String, have: bool) -> String:
+	if not have:
+		return String({"enemies": "Not met yet. It waits on a later stage.", "bosses": "Not met yet. Bosses guard every fifth stage.",
+			"heroes": "Not yours yet. Unlock him on the Heroes page.", "turrets": "Not built yet. Build it on the Base page.",
+			"cards": "Not picked yet. It will come up in a fight."}.get(cat, "Not found yet."))
+	match cat:
+		"enemies", "bosses":
+			return String(StageData.ENEMIES[id].get("intro", ""))
+		"heroes":
+			return String(Heroes.ROSTER[id].get("blurb", ""))
+		"turrets":
+			return "%s building. %s." % [String(Base.BUILDINGS[id].get("kind", "Base")), Base.text(id, 1)]
+		"cards":
+			return String(Cards.CARDS[id].get("desc", ""))
+	return ""
+
+func _entry_sheet(cat: String, e: Dictionary) -> void:
+	var id := String(e.id)
+	var made := _sheet(String(e.name) if e.have else "???")
+	var layer: Control = made[0]
+	var v: VBoxContainer = made[1]
+	var frame := PanelContainer.new()
+	frame.custom_minimum_size = Vector2(0, 150)
+	var fs := UIKit.box(Color(NAVY, 0.9), Color(0, 0, 0, 0), 22, 0)
+	fs.set_content_margin_all(10)
+	frame.add_theme_stylebox_override("panel", fs)
+	frame.add_child(_pic(e.tex, 130.0, not e.have))
+	v.add_child(frame)
+	var chips := HBoxContainer.new()
+	chips.alignment = BoxContainer.ALIGNMENT_CENTER
+	chips.add_theme_constant_override("separation", 6)
+	chips.add_child(UIKit.chip(String(Codex.NAMES[cat]), UIKit.CYAN))
+	chips.add_child(UIKit.chip("Found" if e.have else "Not found", GREEN if e.have else UIKit.SOFT))
+	if e.have and cat == "heroes":
+		chips.add_child(UIKit.chip(Heroes.element_name(Heroes.element_of(id)), Heroes.element_color(Heroes.element_of(id))))
+	if e.have and cat == "cards":
+		chips.add_child(UIKit.chip(String(Cards.CARDS[id].get("rarity", "common")).capitalize(), UIKit.CYAN))
+	v.add_child(chips)
+	var line := UIKit.label(entry_line(cat, id, bool(e.have)), 14, UIKit.TEXT if e.have else UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
+	line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	v.add_child(line)
+	if not e.have:
+		var where := {"heroes": ["Heroes", 0], "turrets": ["Base", 1]}
+		var go := UIKit.teal_button(String(where[cat][0]) if where.has(cat) else "Go", 14)
+		go.pressed.connect(func():
+			UIKit.close_sheet(layer)
+			if where.has(cat):
+				get_tree().root.set_meta("gear_page", int(where[cat][1]))
+				UIKit.go(self, "res://gear.tscn")
+			else:
+				_go("kills"))
+		v.add_child(go)
+
+# ------------------------------------------------------------------ the sheet, the way on, the hooks
+
+# A bottom sheet (the same build as the Modes page's; when ui_kit.gd has its one standard sheet, this
+# function is the single place to switch over). Returns [layer, the column to fill].
+func _sheet(title_text: String) -> Array:
+	var old := get_node_or_null("Sheet")
+	if old != null:
+		old.name = "SheetOld"
+		UIKit.close_sheet(old)
+	var layer := Control.new()
+	layer.name = "Sheet"
+	layer.set_anchors_preset(Control.PRESET_FULL_RECT)
+	layer.z_index = 20
+	add_child(layer)
+	var dim := Button.new()
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	var ds := StyleBoxFlat.new()
+	ds.bg_color = Color(0.01, 0.024, 0.055, 0.62)
+	for s in ["normal", "hover", "pressed", "focus"]:
+		dim.add_theme_stylebox_override(s, ds)
+	dim.pressed.connect(func(): UIKit.close_sheet(layer))
+	layer.add_child(dim)
+	var slider := Control.new()
+	slider.set_anchors_preset(Control.PRESET_FULL_RECT)
+	slider.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(slider)
+	var sheet := PanelContainer.new()
+	var ss := UIKit.box(UIKit.CARD, Color(1, 1, 1, 0.06), 28)
+	ss.corner_radius_bottom_left = 0
+	ss.corner_radius_bottom_right = 0
+	ss.content_margin_left = 18
+	ss.content_margin_right = 18
+	ss.content_margin_top = 14
+	ss.content_margin_bottom = 22
+	sheet.add_theme_stylebox_override("panel", ss)
+	sheet.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	sheet.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	slider.add_child(sheet)
+	if not Perf.lite():
+		slider.position.y = 600.0
+		slider.create_tween().tween_property(slider, "position:y", 0.0, 0.3).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 12)
+	sheet.add_child(v)
+	var head := HBoxContainer.new()
+	var tl := UIKit.title(title_text, 22, UIKit.TEXT)
+	tl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(tl)
+	var x := UIKit.ghost_button("Close", 13)
+	x.custom_minimum_size = Vector2(80, 34)
+	x.pressed.connect(func(): UIKit.close_sheet(layer))
+	head.add_child(x)
+	v.add_child(head)
+	return [layer, v]
 
 func _on_back_pressed() -> void:
 	UIKit.go(self, "res://hub.tscn")
@@ -403,26 +1678,9 @@ func _fade_in_overlay() -> void:
 	hl.append("codex")
 	Hints.show(self, hl)
 
-# A trophy medal drawn in thin lines: a star in a ring, in the tier's colour (dim when
-# no tier is reached yet). Luna can paint real trophy art later (LUNA-BRIEF).
-class Medal extends Control:
-	var tier := 0
-	func _draw() -> void:
-		var c := Vector2(size.x * 0.5, size.y * 0.5)
-		var col: Color = Progress.TIER_COLORS[tier - 1] if tier > 0 else Color(1, 1, 1, 0.2)
-		draw_circle(c, 20.0, Color(col, 0.15))
-		draw_arc(c, 20.0, 0.0, TAU, 40, col, 2.0, true)
-		var pts := PackedVector2Array()
-		for i in 10:
-			var a := -PI / 2.0 + i * PI / 5.0
-			pts.append(c + Vector2(cos(a), sin(a)) * (12.0 if i % 2 == 0 else 5.0))
-		draw_colored_polygon(pts, col)
-		for i in 3:
-			draw_circle(c + Vector2((i - 1) * 9.0, 26.0), 2.5, Progress.TIER_COLORS[i] if i < tier else Color(1, 1, 1, 0.15))
-
-# "Go" (Rudy): takes you to where the task is done. Fight tasks start a battle; boss,
-# stage, star and planet tasks open the Stage Map to pick one; upgrade and merge tasks
-# open Gear on the right tab (Gear reads the "gear_page" meta on the tree root).
+# "Go" (Rudy): takes you to where the task is done. Fight tasks start a battle; boss, stage, star and
+# planet tasks open the Campaign to pick one; upgrade and merge tasks open the Heroes page on the right
+# tab (it reads the "gear_page" meta on the tree root).
 const GO := {
 	"bosses_any": "map", "bosses": "map", "best_stage": "map", "stars": "map", "planets": "map",
 	"upgrades": "gear:0", "turret_upgrades": "gear:1", "merges": "gear:3",
@@ -438,105 +1696,46 @@ func _go(stat: String) -> void:
 	elif Energy.try_play(self, bool(Progress.read().get("selected_elite", false)), int(Progress.read().get("selected_stage", 1))):   # power tokens (stages 1-5 free)
 		UIKit.go(self, "res://battle.tscn")
 
-# ---- the COLLECTION tab (Codex, 2026-11-10) ----
-# Four pills pick the category (a dot on one with a reward waiting). One card: how many you have,
-# a bar to the next reward, and Claim. Then the entries as small squares: yours in full colour
-# with their name, the rest a dark shape with a question mark.
-var _book_cat := "enemies"
+# ---- capture hooks (tools/dev/capture.gd CAP_CALL="_dbg_sub|repeat"); they only run from the dev tools
+func _dbg_sub(which: String) -> void:   # a Career sub-tab (heroes / milestones / repeat) or a Collection category
+	if Codex.CATS.has(which):
+		tab = 4
+		_book_cat = which
+	else:
+		tab = 1
+		_career_sub = which
+	_fill("sub")
 
-func _collection() -> void:
-	var cat_names: Array = []
-	var cat_dots: Array = []
-	for c in Codex.CATS:
-		cat_names.append(String(Codex.NAMES[c]))
-		cat_dots.append(Codex.claimable(d, String(c)))
-	_list.add_child(UIKit.sub_tabs(cat_names, Codex.CATS.find(_book_cat), func(i: int):   # the shared sub-tab row
-		_book_cat = String(Codex.CATS[i])
-		_fill("sub"), cat_dots))
-	# the progress card
-	var cnt := Codex.count(d, _book_cat)
-	var goal := Codex.next_goal(d, _book_cat)
-	var can := Codex.claimable(d, _book_cat)
-	var p := UIKit.panel(22)
-	var h := HBoxContainer.new()
-	h.add_theme_constant_override("separation", 14)
-	var v := VBoxContainer.new()
-	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	v.add_theme_constant_override("separation", 8)
-	var num := HBoxContainer.new()
-	num.add_theme_constant_override("separation", 4)
-	num.add_child(UIKit.title(str(int(cnt[0])), 28, UIKit.TEXT))
-	var of := UIKit.title("/ %d" % int(cnt[1]), 20, UIKit.SOFT)
-	of.size_flags_vertical = Control.SIZE_SHRINK_END
-	num.add_child(of)
-	v.add_child(num)
-	var bar := ProgressBar.new()
-	bar.max_value = maxi(int(goal.need) if int(goal.need) > 0 else int(cnt[1]), 1)
-	bar.value = mini(int(cnt[0]), int(bar.max_value))
-	bar.show_percentage = false
-	bar.custom_minimum_size = Vector2(0, 6)
-	bar.add_theme_stylebox_override("background", UIKit.pill(Color(0.1, 0.153, 0.25), 3, Vector2.ZERO))
-	bar.add_theme_stylebox_override("fill", UIKit.pill(UIKit.GOLD if can else UIKit.CYAN, 3, Vector2.ZERO))
-	v.add_child(bar)
-	v.add_child(UIKit.label("Complete" if int(goal.need) == 0 else ("Reward ready" if can else "%d more for the next reward" % (int(goal.need) - int(cnt[0]))), 12, UIKit.GOLD if can else UIKit.SOFT))
-	h.add_child(v)
-	if int(goal.need) > 0:
-		var cb := UIKit.gold_button("", 14) if can else UIKit.teal_button("", 14)
-		cb.custom_minimum_size = Vector2(104, 50)
-		cb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		cb.disabled = not can
-		var ci := UIKit.iconed(UIKit.ic("ic_crystal", "ui_crystal"), "+%d" % int(goal.crystals), 15, UIKit.GOLD_INK if can else UIKit.SOFT, 20.0)
-		ci.set_anchors_preset(Control.PRESET_FULL_RECT)
-		ci.alignment = BoxContainer.ALIGNMENT_CENTER
-		ci.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		cb.add_child(ci)
-		cb.pressed.connect(func():
-			d = Progress.read()
-			var got := Codex.claim(d, _book_cat)
-			if got > 0:
-				Progress.write(d)
-				Sfx.play("claim")
-				_toast("+ %d crystals" % got)
-			_fill())
-		h.add_child(cb)
-	p.add_child(h)
-	_list.add_child(p)
-	# the entries
-	var grid := GridContainer.new()
-	grid.columns = 5
-	grid.add_theme_constant_override("h_separation", 8)
-	grid.add_theme_constant_override("v_separation", 8)
-	for e in Codex.entries(d, _book_cat):
-		var cell := PanelContainer.new()
-		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		cell.custom_minimum_size = Vector2(0, 96)
-		var cs := UIKit.box(Color(UIKit.CARD, 0.94 if e.have else 0.55), Color(1, 1, 1, 0.05), 16)
-		cs.set_content_margin_all(5)
-		cell.add_theme_stylebox_override("panel", cs)
-		var cv := VBoxContainer.new()
-		cv.add_theme_constant_override("separation", 1)
-		var holder := Control.new()
-		holder.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		var tr := TextureRect.new()
-		tr.texture = e.tex
-		tr.set_anchors_preset(Control.PRESET_FULL_RECT)
-		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		if not e.have:
-			tr.modulate = Color(0.0, 0.0, 0.0, 0.55)   # a dark shape: something to find
-		holder.add_child(tr)
-		if not e.have:
-			var q := UIKit.title("?", 22, Color(1, 1, 1, 0.35), HORIZONTAL_ALIGNMENT_CENTER)
-			q.set_anchors_preset(Control.PRESET_FULL_RECT)
-			q.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-			holder.add_child(q)
-		cv.add_child(holder)
-		var nl := UIKit.label(String(e.name) if e.have else "???", 9, UIKit.TEXT if e.have else UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
-		# a long name ("Shield Generator") was cut at both ends: it takes a second line
-		nl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		nl.max_lines_visible = 2
-		nl.add_theme_constant_override("line_spacing", -2)
-		cv.add_child(nl)
-		cell.add_child(cv)
-		grid.add_child(cell)
-	_list.add_child(grid)
+func _dbg_done() -> void:   # open the "Done" group
+	var g := _list.find_child("DoneGroup", true, false)
+	if g != null:
+		(g.get_child(0).get_child(0) as Button).pressed.emit()
+
+func _dbg_trophy(i: String = "0") -> void:   # the sheet of the i-th trophy in the table
+	_trophy_sheet(String(Progress.TROPHIES[clampi(int(i), 0, Progress.TROPHIES.size() - 1)].id))
+
+func _dbg_entry(i: String = "0") -> void:   # the sheet of the i-th entry of the open Collection category
+	var es := Codex.entries(d, _book_cat)
+	_entry_sheet(_book_cat, es[clampi(int(i), 0, es.size() - 1)])
+
+func _dbg_daily(n: String = "3") -> void:   # a TEST save only: the first n daily tasks count as done (their start values are lowered)
+	var ms := Progress.daily(d)
+	for i in mini(int(n), ms.size()):
+		d.daily.base[String(ms[i].def.stat)] = Progress.stat(d, String(ms[i].def.stat)) - float(ms[i].def.goal)
+	Progress.write(d)
+	tab = 0
+	_fill("sub")
+
+func _dbg_two(first: String, arg: String, second: String) -> void:   # two hooks in a row: "_dbg_two|_dbg_daily|5|_dbg_claim_all"
+	call(first, arg)
+	await get_tree().create_timer(0.8).timeout
+	call(second)
+
+func _dbg_claim_all() -> void:
+	_claim_all()
+
+func _dbg_claim_one() -> void:   # press the first ready card
+	var cards := _ready_cards()
+	if not cards.is_empty():
+		var f: Callable = cards[0].get_meta("claim")
+		f.call()

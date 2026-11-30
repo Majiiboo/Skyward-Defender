@@ -61,7 +61,39 @@ func _initialize() -> void:
 		var hh: int = maxi(pc.y - all.position.y, all.end.y - pc.y)
 		print("   frame %dx%d round the pod; the pod is %.3f of its width" % [hw * 2, hh * 2, float(box.size.x) / (hw * 2)])
 		box = Rect2i(pc.x - hw, pc.y - hh, hw * 2, hh * 2)
-		for p in ["base", "left", "right"]:
+		# where the glowing core sits in the frame (HomeProp.CORE: the flare and the items come from there)
+		var bcut := _cut(pcs.base, box)
+		var sum := Vector2.ZERO
+		var cnt := 0
+		for y in bcut.get_height():
+			for x in bcut.get_width():
+				var c := bcut.get_pixel(x, y)
+				if c.a > 0.5 and c.get_luminance() > 0.72:
+					sum += Vector2(x, y)
+					cnt += 1
+		var core := sum / maxf(cnt, 1.0)
+		var core_r := sqrt(float(cnt) / PI)
+		print("   core at %.3f, %.3f of the frame, radius %.3f of its width" % [core.x / box.size.x, core.y / box.size.y, core_r / box.size.x])
+		if t == "l":
+			# THE LEGENDARY RINGS (2026-11-30): its base is painted with two gold rings round the core, and
+			# the keyed picture filled them with black discs. The closed halves carry their own ring stubs,
+			# so both showed at once and the rings read doubled. The rings leave the base here and become a
+			# picture of light alone (pod_l_rings.png); HomeProp brings them in only as the pod opens.
+			var rings := Image.create(box.size.x, box.size.y, false, Image.FORMAT_RGBA8)
+			var src: Image = _cut(_im("pod_l_base"), box)   # the raw painting: black is black
+			for y in bcut.get_height():
+				for x in bcut.get_width():
+					var w: float = box.size.x   # by eye on the painting: the orb, the bowl it sits in, the stand
+					var orb := Vector2(0.498 * w, 0.636 * box.size.y)
+					var keep: bool = y > 0.772 * box.size.y \
+						or (absf(x - orb.x) < 0.175 * w and y > orb.y + 0.013 * w) \
+						or Vector2(x, y).distance_to(orb) < 0.112 * w
+					if not keep:
+						rings.set_pixel(x, y, src.get_pixel(x, y))
+						bcut.set_pixel(x, y, Color(0, 0, 0, 0))
+			_save(_glow(rings), "res://icons/pod_l_rings.png")
+		_save(bcut, "res://icons/pod_%s_base.png" % t)
+		for p in ["left", "right"]:
 			_save(_cut(pcs[p], box), "res://icons/pod_%s_%s.png" % [t, p])
 		_save(_cut(burst, box), "res://icons/pod_%s_burst.png" % t)
 		_save(_fit(_sq(_trim(pcs.whole, 2)), 256), "res://icons/chest2_%s_closed.png" % t)

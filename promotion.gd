@@ -236,18 +236,55 @@ static func etrial_won(save: Dictionary, el: String, k: int) -> bool:
 # disadvantages: named twists the fight is built around. battle.gd applies them (apply_mods),
 # the ladders show them, the HUD announces them at the start.
 const MODS := {
-	"rapid":        {"name": "Rapid fire",     "good": true,  "text": "Fire rate +25%"},
-	"sharpshooter": {"name": "Sharpshooter",   "good": true,  "text": "Crit rate +20%"},
-	"fortified":    {"name": "Fortified",      "good": true,  "text": "Base shield +50%"},
-	"reinforced":   {"name": "Reinforced",     "good": true,  "text": "Pilot HP +50%"},
-	"turret_boost": {"name": "Quick charge",   "good": true,  "text": "The ability charges 50% faster"},
-	"overcharge":   {"name": "Overcharge",     "good": true,  "text": "Power cards come 50% faster"},
-	"swift_bugs":   {"name": "Swift bugs",     "good": false, "text": "Bugs move 25% faster"},
-	"thick_shells": {"name": "Thick shells",   "good": false, "text": "Bugs +25% health"},
+	"rapid":        {"name": "Rapid fire",     "good": true,  "text": "Fire rate +25%", "fx": {"fire_rate": 1.25}},
+	"sharpshooter": {"name": "Sharpshooter",   "good": true,  "text": "Crit rate +20%", "fx": {"crit": 0.2}},
+	"fortified":    {"name": "Fortified",      "good": true,  "text": "Base shield +50%", "fx": {"shield": 1.5}},
+	"reinforced":   {"name": "Reinforced",     "good": true,  "text": "Pilot HP +50%", "fx": {"hero_hp": 1.5}},
+	"turret_boost": {"name": "Quick charge",   "good": true,  "text": "The ability charges 50% faster", "fx": {"ability": 1.5}},
+	"overcharge":   {"name": "Overcharge",     "good": true,  "text": "Power cards come 50% faster", "fx": {"xp": 1.5}},
+	"swift_bugs":   {"name": "Swift bugs",     "good": false, "text": "Bugs move 25% faster", "fx": {"bug_speed": 1.25}},
+	"thick_shells": {"name": "Thick shells",   "good": false, "text": "Bugs +25% health", "fx": {"bug_hp": 1.25}},
 	"no_turrets":   {"name": "Base offline",   "good": false, "text": "No buildings on the base"},   # (was Turrets down; the id is kept for the tables)
-	"double_spit":  {"name": "Double spit",    "good": false, "text": "Spitters spit twice as often"},
-	"weak_shield":  {"name": "Cracked shield", "good": false, "text": "Base shield halved"},
+	"double_spit":  {"name": "Double spit",    "good": false, "text": "Spitters spit twice as often", "fx": {"spit": 0.5}},
+	"weak_shield":  {"name": "Cracked shield", "good": false, "text": "Base shield halved", "fx": {"shield": 0.5}},
+	# TODAY'S MISSION only (2026-11-30, SCENARIOS below): bolder twists than a trial carries. "icon" borrows one of
+	# Luna's eleven twist icons; "fx" are the numbers battle reads through fx() / fx_add().
+	"thin_shells":  {"name": "Brittle bugs",   "good": true,  "text": "Bugs have half their health", "fx": {"bug_hp": 0.5}, "icon": "tw_thick_shells"},
+	"frail":        {"name": "Glass pilot",    "good": false, "text": "Pilot HP halved", "fx": {"hero_hp": 0.5}, "icon": "tw_reinforced"},
+	"no_shield":    {"name": "Shield down",    "good": false, "text": "The base shield starts empty", "fx": {"shield_start": 0.0}, "icon": "tw_weak_shield"},
+	"jackpot":      {"name": "Jackpot",        "good": true,  "text": "Coins x3", "fx": {"coins": 3.0}, "icon": "ic_coin"},
+	"rich":         {"name": "Rich pickings",  "good": true,  "text": "Coins x2", "fx": {"coins": 2.0}, "icon": "ic_coin"},
+	"deadeye":      {"name": "Dead eye",       "good": true,  "text": "Crit rate +40%, crits hit twice as hard", "fx": {"crit": 0.4, "crit_dmg": 1.0}, "icon": "tw_sharpshooter"},
+	"glancing":     {"name": "Glancing hits",  "good": false, "text": "Plain hits do half damage", "fx": {"damage": 0.5}, "icon": "tw_thick_shells"},
+	"big_waves":    {"name": "Double waves",   "good": false, "text": "Waves arrive two at a time", "icon": "tw_swift_bugs"},
+	"breach":       {"name": "Breached hull",  "good": false, "text": "The hull starts at 30%", "fx": {"hull_start": 0.3}, "icon": "tw_weak_shield"},
+	"heavy":        {"name": "Heavy bugs",     "good": false, "text": "Fewer bugs, each far tougher", "fx": {"count": 0.6, "bug_hp": 1.8}, "icon": "tw_thick_shells"},
+	"swarm":        {"name": "Swarm",          "good": false, "text": "Nearly twice the bugs, each weaker", "fx": {"count": 1.8, "bug_hp": 0.55}, "icon": "tw_swift_bugs"},
+	"rapid2":       {"name": "Hair trigger",   "good": true,  "text": "Fire rate +50%", "fx": {"fire_rate": 1.5}, "icon": "tw_rapid"},
+	"light_rounds": {"name": "Light rounds",   "good": false, "text": "Damage -25%", "fx": {"damage": 0.75}, "icon": "tw_thick_shells"},
+	"card_rush":    {"name": "Card rush",      "good": true,  "text": "Power cards come twice as fast", "fx": {"xp": 2.0}, "icon": "tw_overcharge"},
+	"big_shield":   {"name": "Iron dome",      "good": true,  "text": "Base shield doubled", "fx": {"shield": 2.0}, "icon": "tw_fortified"},
+	"lone":         {"name": "Lone wolf",      "good": true,  "text": "Damage +40%, pilot HP +50%", "fx": {"damage": 1.4, "hero_hp": 1.5}, "icon": "tw_reinforced"},
+	"ace":          {"name": "Ace",            "good": true,  "text": "The ability charges three times as fast", "fx": {"ability": 3.0}, "icon": "tw_turret_boost"},
+	"slow_trigger": {"name": "Heavy trigger",  "good": false, "text": "Fire rate -30%", "fx": {"fire_rate": 0.7}, "icon": "tw_rapid"},
+	"spit_storm":   {"name": "Spit storm",     "good": false, "text": "Spitters spit three times as often", "fx": {"spit": 0.34}, "icon": "tw_double_spit"},
 }
+
+# the numbers of a fight's twists: every multiplier of `key` in force, multiplied (1.0 when none) ...
+static func fx(mods: Array, key: String) -> float:
+	var v := 1.0
+	for m in mods:
+		if MODS.has(m) and MODS[m].has("fx") and MODS[m].fx.has(key):
+			v *= float(MODS[m].fx[key])
+	return v
+
+# ... and the ones that add up ("crit", "crit_dmg"; 0.0 when none)
+static func fx_add(mods: Array, key: String) -> float:
+	var v := 0.0
+	for m in mods:
+		if MODS.has(m) and MODS[m].has("fx") and MODS[m].fx.has(key):
+			v += float(MODS[m].fx[key])
+	return v
 # per rank trial (index into RANKS), good ones first
 const RANK_MODS := [
 	["rapid", "no_turrets"],
@@ -299,7 +336,7 @@ static func mods_lines(mods: Array) -> Array:
 const GOOD_COL := Color(0.55, 1.0, 0.6)
 const BAD_COL := Color(1.0, 0.5, 0.55)
 static func mod_icon(m: String) -> Texture2D:
-	return UIKit.ic("tw_" + m)
+	return UIKit.ic(String(MODS[m].get("icon", "tw_" + m)) if MODS.has(m) else "tw_" + m)
 
 # a row of the twists as icon + name (a ladder row, a trial step); long = ": what it does" too
 static func mods_row(mods: Array, size_px: int = 11, px: float = 20.0, long: bool = false, center: bool = false) -> HBoxContainer:
@@ -336,40 +373,207 @@ static func stage_twist(stage: int, d: int = -1) -> Array:
 	var h: int = absi(hash(stage * 7919 + d * 104729))
 	return [TWIST_GOOD[h % TWIST_GOOD.size()], TWIST_BAD[(h / 7) % TWIST_BAD.size()]]
 
-# DAILY CHALLENGE (2026-11-10; REVIEW-2026-11-10.md "modes that rotate"): one fight a day worth
-# coming back for. Your best cleared Standard stage with bugs DAILY_HP tougher and THREE twists (one
-# advantage, two disadvantages) that change with the date. The first win of the day pays coins,
-# crystals and an Uncommon key; after that it can be replayed for the coins you pick up. It never
-# gives stars or opens stages (battle `daily`, counted as a trial). Opens once stage DAILY_FROM is
-# cleared. Save "daily_day" = the day it was last won.
+# TODAY'S MISSION (2026-11-30, REVIEW-modes-jobs.md; it was the "Daily Challenge" of 2026-11-10: your best
+# stage with three twists drawn by the date, which read the same as the Weekly Event). Now it is a small
+# once-a-day RITUAL with its own face:
+#   ONE NAMED SCENARIO A DAY, the same for every player: SCENARIOS below, hand-written, fourteen of them,
+#   so two weeks pass before one comes round again. A scenario is a handful of MODS (their "fx" numbers do
+#   the work in battle) and, for some, a different shape of waves (daily_waves).
+#   THREE STEPS: win / win with at least half the hull you started with / win with the hero untouched.
+#   Each step pays once a day (daily_step_reward); a replay on the same day pays only the steps not yet taken.
+#   A STREAK of days won in a row, up to STREAK_MAX: each day of it adds a crystal to the first step.
+#   A missed day takes ONE day off the streak, it never drops to nothing.
+# It is fought on your best cleared Standard stage with bugs DAILY_HP tougher (times the scenario's own
+# "hp"), never gives stars or opens stages (battle `daily`, counted as a trial). Opens once stage
+# DAILY_FROM is cleared. Save "daily_day" = the day it was last won (kept from the old mode);
+# "daily": {"last": the day last won, "streak": n, "day": the day `steps` belongs to, "steps": 0-3}.
+# A save key "daily_test" (a scenario id) forces that scenario, for tests and captures.
 const DAILY_FROM := 5
 const DAILY_HP := 1.15
+const STREAK_MAX := 7
+const DAILY_STEPS := ["Win", "Keep half the hull", "Pilot untouched"]
+const SCENARIOS := [
+	{"id": "glass_morning", "name": "Glass Morning", "text": "Everything breaks fast today. You too.",
+		"mods": ["thin_shells", "frail", "weak_shield"], "col": Color(0.62, 0.9, 1.0), "icon": "el_ice"},
+	{"id": "open_sky", "name": "Open Sky", "text": "The shield starts down. Every coin counts three times.",
+		"mods": ["jackpot", "no_shield"], "col": Color(1.0, 0.8, 0.3), "icon": "ic_coin"},
+	{"id": "dead_eye", "name": "Dead Eye", "text": "Crits do the work today. Plain hits barely scratch.",
+		"mods": ["deadeye", "glancing"], "col": Color(1.0, 0.5, 0.45), "icon": "tw_sharpshooter"},
+	{"id": "rush_hour", "name": "Rush Hour", "text": "Waves arrive two at a time, and in a hurry.",
+		"mods": ["overcharge", "big_waves", "swift_bugs"], "col": Color(1.0, 0.62, 0.3), "icon": "tw_swift_bugs"},
+	{"id": "last_stand", "name": "Last Stand", "text": "The hull is already broken open. Nothing gets through.",
+		"mods": ["rapid", "breach", "weak_shield"], "col": Color(1.0, 0.42, 0.42), "icon": "ic_base"},
+	{"id": "heavy_hitters", "name": "Heavy Hitters", "text": "Few bugs today, each one a tank.",
+		"mods": ["sharpshooter", "heavy"], "col": Color(0.75, 0.8, 0.9), "icon": "tw_thick_shells"},
+	{"id": "swarm_day", "name": "Swarm Day", "text": "Nearly twice the bugs, half as tough. Cards come fast.",
+		"mods": ["overcharge", "swarm"], "col": Color(0.6, 1.0, 0.55), "icon": "el_electric"},
+	{"id": "quick_draw", "name": "Quick Draw", "text": "A light, fast trigger against fast bugs.",
+		"mods": ["rapid2", "light_rounds", "swift_bugs"], "col": Color(0.4, 0.9, 1.0), "icon": "tw_rapid"},
+	{"id": "card_shark", "name": "Card Shark", "text": "Cards at double speed. Build something silly.",
+		"mods": ["card_rush", "thick_shells", "double_spit"], "col": Color(0.75, 0.6, 1.0), "icon": "tw_overcharge"},
+	{"id": "iron_sky", "name": "Iron Sky", "text": "A huge shield over a pilot made of glass.",
+		"mods": ["big_shield", "frail"], "col": Color(0.31, 0.88, 1.0), "icon": "tw_fortified"},
+	{"id": "lone_wolf", "name": "Lone Wolf", "text": "The base is dark. It is all on the pilot.",
+		"mods": ["lone", "no_turrets"], "col": Color(0.85, 0.85, 0.95), "icon": "el_dark"},
+	{"id": "gold_rush", "name": "Gold Rush", "text": "Double coins, if you can keep up.",
+		"mods": ["rich", "swift_bugs", "double_spit"], "col": Color(1.0, 0.85, 0.35), "icon": "ic_coin"},
+	{"id": "spit_storm", "name": "Spit Storm", "text": "It rains spit. Keep moving.",
+		"mods": ["fortified", "reinforced", "spit_storm"], "col": Color(0.6, 0.95, 0.5), "icon": "tw_double_spit"},
+	{"id": "ace_day", "name": "Ace Day", "text": "The ability is nearly always ready. The trigger is slow.",
+		"mods": ["ace", "slow_trigger"], "col": Color(1.0, 0.7, 0.9), "icon": "tw_turret_boost"},
+]
+static var daily_force := ""   # a scenario id forced by the save key "daily_test" (picked up in daily_open / daily_stage)
 
 static func daily_open(save: Dictionary) -> bool:
+	daily_force = String(save.get("daily_test", ""))
 	return DevTools.on or int(save.get("stage_unlocked", 1)) > DAILY_FROM
 
 # the stage it is fought on: the furthest one cleared (never a boss stage: those keep their own show)
 static func daily_stage(save: Dictionary) -> int:
+	daily_force = String(save.get("daily_test", ""))
 	var s := clampi(int(save.get("stage_unlocked", 1)) - 1, 1, StageData.MAX_STAGE)
 	return s - 1 if s % 5 == 0 and s > 1 else s
 
-static func daily_mods(d: int = -1) -> Array:
+# today's scenario. The days walk the whole list before one repeats (5 and 14 share no divisor)
+static func daily_scenario(d: int = -1) -> Dictionary:
 	if d < 0:
+		for sc in SCENARIOS:
+			if daily_force != "" and String(sc.id) == daily_force:
+				return sc
 		d = day()
-	var h: int = absi(hash(d * 15485863 + 7))
-	var b1: int = h % TWIST_BAD.size()
-	var b2: int = (b1 + 1 + (h / 11) % (TWIST_BAD.size() - 1)) % TWIST_BAD.size()   # never the same one twice
-	return [TWIST_GOOD[(h / 5) % TWIST_GOOD.size()], TWIST_BAD[b1], TWIST_BAD[b2]]
+	return SCENARIOS[(d * 5 + 3) % SCENARIOS.size()]
+
+static func daily_mods(d: int = -1) -> Array:
+	return Array(daily_scenario(d).mods)
+
+static func daily_hp(d: int = -1) -> float:
+	var e := OS.get_environment("SIM_DAILY_HP")   # (the balance simulator's dial)
+	return (float(e) if e != "" else DAILY_HP) * float(daily_scenario(d).get("hp", 1.0))
+
+# the stage's waves in today's shape: more or fewer bugs ("count"), and for Double waves two waves as one
+static func daily_waves(stage: int, d: int = -1) -> Array:
+	var mods := daily_mods(d)
+	var cm := fx(mods, "count")
+	var out: Array = []
+	for wave in StageData.waves(stage):
+		var w: Array = []
+		for spec in wave:
+			var n := int(spec[1])
+			if not StageData.is_boss(String(spec[0])):
+				n = maxi(int(ceil(n * cm)), 1)
+			w.append([spec[0], n])
+		out.append(w)
+	if mods.has("big_waves"):
+		var pairs: Array = []
+		for i in range(0, out.size(), 2):
+			var w2: Array = Array(out[i]).duplicate(true)
+			if i + 1 < out.size():
+				for spec in out[i + 1]:
+					var found := false
+					for s2 in w2:
+						if String(s2[0]) == String(spec[0]):
+							s2[1] = int(s2[1]) + int(spec[1])
+							found = true
+					if not found:
+						w2.append([spec[0], int(spec[1])])
+			pairs.append(w2)
+		out = pairs
+	return out
+
+# until the next mission: "5h 12m" / "42m"
+static func daily_left_text() -> String:
+	var s := 86400 - int(Time.get_unix_time_from_system()) % 86400
+	return ("%dh %02dm" % [s / 3600, (s % 3600) / 60]) if s >= 3600 else "%dm" % maxi(s / 60, 1)
 
 static func daily_done(save: Dictionary) -> bool:
-	return int(save.get("daily_day", -1)) == day()
+	return int(save.get("daily_day", -1)) >= day()   # ">=": a phone clock set back a day does not pay the challenge again
 
+static func _daily(save: Dictionary) -> Dictionary:
+	var s = save.get("daily", {})
+	if typeof(s) != TYPE_DICTIONARY:
+		s = {}
+	return {"last": int(s.get("last", -1)), "streak": clampi(int(s.get("streak", 0)), 0, STREAK_MAX),
+		"day": int(s.get("day", -1)), "steps": clampi(int(s.get("steps", 0)), 0, 3)}
+
+# the streak as it stands on day `d`: a day missed since the last win takes one off, never below nothing
+static func daily_streak(save: Dictionary, d: int = -1) -> int:
+	if d < 0:
+		d = day()
+	var s := _daily(save)
+	if int(s.last) < 0:
+		return 0
+	return clampi(int(s.streak) - maxi(d - int(s.last) - 1, 0), 0, STREAK_MAX)
+
+# the steps already taken today (0-3)
+static func daily_steps_taken(save: Dictionary, d: int = -1) -> int:
+	if d < 0:
+		d = day()
+	var s := _daily(save)
+	return int(s.steps) if int(s.day) == d else 0
+
+# how many steps a fight reached: 0 lost, 1 won, 2 with half the starting hull left, 3 untouched as well
+# (the third needs the second: the steps are a ladder)
+static func daily_steps(won: bool, hull_share: float, hp_lost: float) -> int:
+	if not won:
+		return 0
+	if hull_share < 0.5:
+		return 1
+	return 3 if hp_lost <= 0.0 else 2
+
+# what step i (0-2) pays; `streak` = the streak the win stands at (1-7), a crystal a day on the first step
+static func daily_step_reward(save: Dictionary, i: int, streak: int = 0) -> Dictionary:
+	var st := daily_stage(save)
+	match i:
+		0: return {"coins": 200 + 30 * st, "crystals": 6 + clampi(streak, 0, STREAK_MAX)}
+		1: return {"key_u": 1}
+		_: return {"coins": 100 + 15 * st, "crystals": 4}
+
+# all three steps together, without the streak (what a clean first win pays; the economy check reads it)
 static func daily_reward(save: Dictionary) -> Dictionary:
-	return {"coins": 200 + 30 * daily_stage(save), "crystals": 10, "key_u": 1}
+	var out := {}
+	for i in 3:
+		var r := daily_step_reward(save, i)
+		for k in r:
+			out[k] = int(out.get(k, 0)) + int(r[k])
+	return out
 
-# a win: true the first time today (the caller pays the reward); marks the day
-static func daily_won(save: Dictionary) -> bool:
-	if daily_done(save):
+# a win: true the first time today (marks the day and moves the streak)
+static func daily_won(save: Dictionary, d: int = -1) -> bool:
+	if d < 0:
+		d = day()
+	if int(save.get("daily_day", -1)) == d:
 		return false
-	save["daily_day"] = day()
+	var s := _daily(save)
+	s.streak = clampi(daily_streak(save, d) + 1, 1, STREAK_MAX)
+	s.last = d
+	if int(s.day) != d:
+		s.day = d
+		s.steps = 0
+	save["daily"] = s
+	save["daily_day"] = d
 	return true
+
+# settle a mission fight: pays every step reached that was not taken today, moves the streak on the
+# first win of the day. Returns {"steps": reached this fight, "new": steps newly paid, "reward",
+# "streak", "streak_up": the streak grew}
+static func daily_finish(save: Dictionary, won: bool, hull_share: float, hp_lost: float, d: int = -1) -> Dictionary:
+	if d < 0:
+		d = day()
+	var got := daily_steps(won, hull_share, hp_lost)
+	if got <= 0:
+		return {"steps": 0, "new": 0, "reward": {}, "streak": daily_streak(save, d), "streak_up": false}
+	var before := daily_streak(save, d)
+	var first := daily_won(save, d)
+	var s := _daily(save)
+	var taken := int(s.steps) if int(s.day) == d else 0
+	var reward := {}
+	for i in range(taken, got):
+		var r := daily_step_reward(save, i, int(s.streak))
+		for k in r:
+			reward[k] = int(reward.get(k, 0)) + int(r[k])
+	s.day = d
+	s.steps = maxi(taken, got)
+	save["daily"] = s
+	if not reward.is_empty():
+		Progress.grant(save, reward)
+	return {"steps": got, "new": maxi(got - taken, 0), "reward": reward, "streak": int(s.streak), "streak_up": first and int(s.streak) > before}

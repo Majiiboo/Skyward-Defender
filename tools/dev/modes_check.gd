@@ -146,7 +146,8 @@ func _build() -> void:
 	for st in [10, 30]:
 		_add("elite_%02d" % st, "elite", {"stage": st})
 	_add("elite_cap", "elite_cap", {"stage": 10})
-	_add("daily", "daily", {"su": 26})
+	for sc in Promotion.SCENARIOS:   # Today s Mission: every scenario once (each brings its own twists; some reshape the waves)
+		_add("daily_" + String(sc.id), "daily", {"su": 26, "scenario": String(sc.id)})
 	_add("bossrush", "bossrush", {"su": 31})
 	_add("horde", "horde", {"su": 16})
 	for th in Events.THEMES:
@@ -266,6 +267,7 @@ func _begin() -> void:
 			d["elite_unlocked"] = int(c.stage)
 		"daily":
 			d = _kit(int(c.su), "rook", "", 6)
+			d["daily_test"] = String(c.scenario)
 			d["selected_mode"] = "daily"
 		"bossrush":
 			d = _kit(int(c.su), "rook", "", 10)
@@ -853,8 +855,10 @@ func _fight_over() -> void:
 			_special(after, su0, su1, kind)
 			if won and phase == 0:
 				_expect(int(after.get("daily_day", -1)) == Promotion.day(), "the daily win did not mark today")
-				_expect(int(after.get("crystals", 0)) == int(before.get("crystals", 0)) + 10, "the daily reward: crystals %d -> %d" % [int(before.get("crystals", 0)), int(after.get("crystals", 0))])
-				_expect(_mat(after, "key_u") == _mat(before, "key_u") + 1, "the daily reward: no Uncommon key")
+				var stp := Promotion.daily_steps_taken(after)   # Today s Mission: three steps, each paid once a day; a fresh save wins day 1 of a streak
+				_expect(stp >= 1 and Promotion.daily_streak(after) == 1, "the mission win: %d steps taken, streak %d" % [stp, Promotion.daily_streak(after)])
+				_expect(int(after.get("crystals", 0)) == int(before.get("crystals", 0)) + 7 + (4 if stp >= 3 else 0), "the mission reward (%d steps): crystals %d -> %d" % [stp, int(before.get("crystals", 0)), int(after.get("crystals", 0))])
+				_expect(_mat(after, "key_u") == _mat(before, "key_u") + (1 if stp >= 2 else 0), "the mission reward (%d steps): the Uncommon key of step 2" % stp)
 				_expect(int(after.get("coins", 0)) >= int(before.get("coins", 0)) + 200 + 30 * int(b.stage), "the daily reward: coins %d -> %d" % [int(before.get("coins", 0)), int(after.get("coins", 0))])
 				again = _win_again(after)
 			elif won and phase == 1:
@@ -1061,7 +1065,10 @@ func _win_again(after: Dictionary) -> bool:
 	var a2 := _read()
 	_check_save(a2, true, kind)
 	if kind == "daily":
-		_expect(int(a2.get("crystals", 0)) == int(_prev.get("crystals", 0)) and _mat(a2, "key_u") == _mat(_prev, "key_u"), "the daily reward was paid a second time on the same day")
+		var t0 := Promotion.daily_steps_taken(_prev)   # the second win is a clean one (all three steps): it pays only the steps the first did not
+		_expect(Promotion.daily_steps_taken(a2) == 3, "a clean second win left the steps at %d" % Promotion.daily_steps_taken(a2))
+		_expect(int(a2.get("crystals", 0)) == int(_prev.get("crystals", 0)) + (4 if t0 < 3 else 0) and _mat(a2, "key_u") == _mat(_prev, "key_u") + (1 if t0 < 2 else 0), "a mission step was paid a second time on the same day (steps before %d)" % t0)
+		_expect(Promotion.daily_streak(a2) == 1, "a second win on the same day moved the streak")
 	else:
 		_check_bounty(a2, true)
 	notes.append("played again and won again: nothing paid twice")
