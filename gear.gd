@@ -4390,9 +4390,10 @@ func _refresh_base(arrive: bool = false) -> void:
 		_b_tiles = {}
 		_b_lab = null
 		if Research.open(data):   # the Research Lab (Research): its own page
-			_b_lab = UIKit.teal_button("", 13)
-			_b_lab.custom_minimum_size = Vector2(0, 44)
-			_b_lab.pressed.connect(func(): UIKit.go(self, "res://research_page.tscn"))
+			_b_lab = ResearchBadge.tile(func():   # a tile with the lab picture and its state (research_badge.gd); Back returns here
+				get_tree().root.set_meta("lab_back", "res://gear.tscn")
+				get_tree().root.set_meta("gear_page", 1)
+				UIKit.go(self, "res://research_page.tscn"))
 			box.add_child(_b_lab)
 		var intro := UIKit.label("Tap a pod, then a building. The base stands from the first second of a fight.", 12, UIKit.SOFT)
 		intro.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -4415,10 +4416,7 @@ func _refresh_base(arrive: bool = false) -> void:
 		_b_grid.add_theme_constant_override("v_separation", 8)
 		box.add_child(_b_grid)
 	if is_instance_valid(_b_lab):
-		var lab := Research.read(data)
-		var lleft := Research.left_s(lab)
-		_b_lab.text = "Research  ·  the lab is free" if lleft < 0 else ("Research  ·  done, collect it" if lleft == 0 else "Research  ·  %s left" % Research.time_text(lleft))
-		UIKit.dot(_b_lab, lleft <= 0)
+		(_b_lab.get_node("LabBadge") as ResearchBadge).refresh()
 	# the deck: new pod data on the same deck, so its motion never restarts
 	var deck := _b_deck
 	var was: Array = deck.pods
