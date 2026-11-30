@@ -184,7 +184,7 @@ func _ready() -> void:
 			if is_inside_tree() and _current_view == null and _popup_layer == null:
 				var off := StageOffers.offer(so)
 				Moment.show(self, {"title": String(off.name), "text": "A bundle worth %d crystals for %d. It waits in Store > Offers > Stage if you pass now." % [int(off.was), int(off.cost)],
-					"tex": UIKit.ic("pack_stage", "ic_pack"), "col": UIKit.GOLD, "chip": "STAGE %d CLEARED" % so, "go_text": "SHOW ME",
+					"tex": UIKit.ic("chest2_e_closed", "ic_pack"), "col": UIKit.GOLD, "chip": "STAGE %d CLEARED" % so, "go_text": "SHOW ME",
 					"go": func():
 						get_tree().root.set_meta("store_tab", 1)
 						get_tree().root.set_meta("offers_tab", 3)
