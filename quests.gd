@@ -198,7 +198,7 @@ func _card_box(state: String) -> StyleBoxFlat:
 	var sb: StyleBoxFlat
 	match state:
 		"ready":
-			sb = UIKit.box(Color(0.098, 0.106, 0.11), Color(UIKit.GOLD, 0.9), 22, 2)
+			sb = UIKit.box(Color(0.07, 0.1, 0.165, 0.97), Color(UIKit.GOLD, 0.9), 22, 2)
 		"done":
 			sb = UIKit.box(Color(UIKit.CARD, 0.5), Color(1, 1, 1, 0.03), 22)
 		_:
@@ -660,20 +660,22 @@ func _task_tile(t: Dictionary) -> Control:
 	return p
 
 # a finished task as one slim line (inside an opened "Done" group)
-func _slim_row(t: Dictionary) -> Control:
+func _slim_row(t: Dictionary, done: bool = true) -> Control:
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 10)
 	h.add_child(_pic(t.tex, 22.0))
 	var l := UIKit.label(String(t.title), 13, UIKit.SOFT)
 	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	h.add_child(l)
-	h.add_child(_reward_chips(t.reward, 13.0, true))
+	if not done:
+		h.add_child(UIKit.title(count_text(String(t.stat), float(t.progress), float(t.goal)), 11, UIKit.SOFT))
+	h.add_child(_reward_chips(t.reward, 13.0, done))
 	return h
 
 # finished tasks folded into ONE slim line, "Done · 12"; a tap opens and shuts it in place
-func _done_group(tasks: Array) -> Control:
+func _done_group(tasks: Array, word: String = "Done", col: Color = GREEN) -> Control:
 	var p := PanelContainer.new()
-	p.name = "DoneGroup"
+	p.name = word + "Group"
 	var sb := UIKit.box(Color(UIKit.CARD, 0.5), Color(1, 1, 1, 0.04), 18)
 	sb.set_content_margin_all(0)
 	p.add_theme_stylebox_override("panel", sb)
@@ -688,7 +690,7 @@ func _done_group(tasks: Array) -> Control:
 	hr.offset_left = 14
 	hr.offset_right = -14
 	hr.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var tl := UIKit.title("Done  ·  %d" % tasks.size(), 13, GREEN)
+	var tl := UIKit.title("%s  ·  %d" % [word, tasks.size()], 13, col)
 	tl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tl.modulate.a = 0.85
 	hr.add_child(tl)
@@ -709,7 +711,7 @@ func _done_group(tasks: Array) -> Control:
 	head.pressed.connect(func():
 		if inner.get_child_count() == 0:
 			for t in tasks:
-				inner.add_child(_slim_row(t))
+				inner.add_child(_slim_row(t, word == "Done"))
 		pad.visible = not pad.visible
 		inner.visible = pad.visible
 		arrow.text = "Hide" if pad.visible else "Show"
@@ -926,10 +928,13 @@ func _career_milestones() -> void:
 		elif m.done:
 			ready.append(t)
 		else:
+			t["order"] = going.size()
 			going.append(t)
-	going.sort_custom(func(a, b): return float(a.progress) / float(a.goal) > float(b.progress) / float(b.goal))   # the closest first
-	for t in ready + going:
+	going.sort_custom(func(a, b): return float(a.progress) / float(a.goal) - 0.0001 * float(a.order) > float(b.progress) / float(b.goal) - 0.0001 * float(b.order))   # the closest first (ties: the table order)
+	for t in ready + going.slice(0, 4):   # the four closest in full; the far ones wait in one slim line
 		_list.add_child(_task_card(t))
+	if going.size() > 4:
+		_list.add_child(_done_group(going.slice(4), "Later", UIKit.SOFT))
 	if not done.is_empty():
 		_list.add_child(_done_group(done))
 
@@ -1730,6 +1735,11 @@ func _dbg_daily(n: String = "3") -> void:   # a TEST save only: the first n dail
 	Progress.write(d)
 	tab = 0
 	_fill("sub")
+
+func _dbg_two(first: String, arg: String, second: String) -> void:   # two hooks in a row: "_dbg_two|_dbg_daily|5|_dbg_claim_all"
+	call(first, arg)
+	await get_tree().create_timer(0.8).timeout
+	call(second)
 
 func _dbg_claim_all() -> void:
 	_claim_all()
