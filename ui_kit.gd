@@ -757,7 +757,7 @@ static func chip(text: String, col: Color = CYAN) -> PanelContainer:
 
 static func screen_title(text: String) -> Label:
 	if CLEAN:
-		return title(text, 26, TEXT)
+		return title(text.to_upper(), 26, TEXT)   # every page title in capitals ("Settings" was the odd one out)
 	var l := label(text, 22, Color.WHITE)
 	return l
 
@@ -1293,6 +1293,19 @@ static func sheet_frame(host: Control, on_close: Callable = Callable()) -> Dicti
 		slider.create_tween().tween_property(slider, "position:y", 0.0, 0.16 if Perf.lite() else 0.32).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	return {"layer": layer, "body": body, "foot": foot, "close": closer}
 
+# rows of a list arrive one after the other (a fade only, 30 ms apart: safe inside any container or
+# scroller, where moving a row by hand can leave it out of place). Nothing runs once they are in.
+static func fade_rows(box: Node, stagger: float = 0.03) -> void:
+	if Perf.lite() or DisplayServer.get_name() == "headless":
+		return
+	var i := 0
+	for c in box.get_children():
+		if c is Control and c.visible:
+			var ctl: Control = c
+			ctl.modulate.a = 0.0
+			ctl.create_tween().tween_property(ctl, "modulate:a", 1.0, 0.2).set_delay(0.06 + mini(i, 12) * stagger)
+			i += 1
+
 # an icon + number chip (the standard way to show an amount in a sheet)
 static func num_chip(icon: Texture2D, text: String, col: Color = TEXT) -> PanelContainer:
 	var p := PanelContainer.new()
@@ -1506,3 +1519,119 @@ static func toast(host: Control, text: String, icon: Texture2D = null, col: Colo
 	tw.tween_interval(secs)
 	tw.tween_property(wrap, "modulate:a", 0.0, 0.25)
 	tw.tween_callback(wrap.queue_free)
+
+# =====================================================================================
+# ONE FAMILY (DESIGN-BAR.md, 2026-11-30): the standard pieces every page builds from.
+#   margins      UIKit.SIDE (16 px) at both sides of every page
+#   header       UIKit.page_header("STORE", on_back, right_control)   Back + title in capitals + (wallet)
+#   tab strip    UIKit.tabs(...) for a page's main tabs, UIKit.sub_tabs(...) under it (never two white strips)
+#   card         UIKit.panel(22) (a list card), radius 22, the kit's own padding; no second border style
+#   chip         UIKit.chip("Epic", colour) for a word, UIKit.num_chip(icon, "1,240") for an amount
+#   price        UIKit.price(icon, 300, can_pay): white when you can pay, RED when you cannot (never gold)
+#   buttons      gold_button = the ONE thing to do on the screen, teal_button = second, ghost_button = third
+#   sheet        UIKit.sheet(host, {...}), UIKit.confirm(...), UIKit.toast(...)   (see above)
+#   locked       UIKit.locked_chip("Stage 12"): a padlock and the ONE condition; the thing itself stays
+#                visible as a dark shape (UIKit.LOCKED_TINT on its picture)
+#   new          UIKit.new_chip(): the small gold NEW chip, until the thing was opened once
+#   empty        UIKit.empty_state("One short line.", pic): the commander (or pic) and one line, nothing else
+#   red dot      UIKit.dot(control, on), UIKit.tab_dots(row, flags)
+#   colour       gold = act now, cyan = info / selected, red = cannot, rarity colours only for rarity
+#   text sizes   three a screen: title_font 20-26 (titles, big numbers), 14-15 (names), 11-12 (small print)
+#   motion       UIKit.enter / close_sheet / fade_rows / pulse / count_up / fly_reward; 0.15-0.25 s; idle
+#                motion only on what is ready to tap (UIKit.breathe); all of it off under Perf.lite()
+# =====================================================================================
+const SIDE := 16
+const RED := Color(1.0, 0.5, 0.5)                 # "you cannot" (a price you cannot pay, a missing material)
+const LOCKED_TINT := Color(0.32, 0.37, 0.48, 0.85)   # multiply a locked thing's picture by this: a dark shape, still readable
+
+static func page_header(text: String, on_back: Callable, right: Control = null) -> HBoxContainer:
+	var top := HBoxContainer.new()
+	top.add_theme_constant_override("separation", 10)
+	var back := ghost_button("Back")
+	back.name = "BackButton"
+	back.custom_minimum_size = Vector2(70, 32)
+	back.pressed.connect(on_back)
+	top.add_child(back)
+	top.add_child(screen_title(text))
+	var sp := Control.new()
+	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(sp)
+	if right != null:
+		top.add_child(right)
+	return top
+
+# an amount to pay: its icon and the number, red when it cannot be paid
+static func price(icon: Texture2D, n: int, can_pay: bool = true, size_px: int = 15) -> HBoxContainer:
+	var row := iconed(icon, num(n), size_px, TEXT if can_pay else RED, float(size_px) + 5.0)
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	return row
+
+# the locked state: a padlock and the one condition ("Stage 12", "Hero Lv.20")
+static func locked_chip(condition: String) -> PanelContainer:
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", pill(Color(0.03, 0.05, 0.09, 0.85), 11, Vector2(9, 3)))
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p.add_child(iconed(ic("ui_padlock"), condition, 11, SOFT, 13.0))
+	return p
+
+# the same, centred on a line of its own, with what it is in front when given ("Three deals a day  [padlock Stage 6]")
+static func locked_chip_row(condition: String, what: String = "") -> HBoxContainer:
+	var h := HBoxContainer.new()
+	h.alignment = BoxContainer.ALIGNMENT_CENTER
+	h.add_theme_constant_override("separation", 8)
+	if what != "":
+		h.add_child(label(what, 12, SOFT))
+	h.add_child(locked_chip(condition))
+	return h
+
+# the small NEW chip (gold, capitals): on a thing that opened and was not looked at yet
+static func new_chip() -> PanelContainer:
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", pill(GOLD, 9, Vector2(7, 1)))
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p.add_child(title("NEW", 10, GOLD_INK))
+	return p
+
+# the empty state: a picture (the commander when none is given) and ONE short line
+static func empty_state(text: String, pic: Texture2D = null) -> VBoxContainer:
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 10)
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	var sp := Control.new()
+	sp.custom_minimum_size = Vector2(0, 18)
+	v.add_child(sp)
+	var tex: Texture2D = pic
+	if tex == null and ResourceLoader.exists("res://ui/commander_calm.png"):
+		tex = load("res://ui/commander_calm.png")
+	if tex != null:
+		var tr := TextureRect.new()
+		tr.texture = tex
+		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		tr.custom_minimum_size = Vector2(0, 84)
+		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		v.add_child(tr)
+	var l := label(text, 14, SOFT, HORIZONTAL_ALIGNMENT_CENTER)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	v.add_child(l)
+	return v
+
+# "this is ready, tap it": a slow, small swell (one tween that loops; none under battery saver).
+# Call it only on the ONE thing that is ready; breathe_stop() when it no longer is.
+static func breathe(ctl: Control, amount: float = 1.035) -> void:
+	if Perf.lite() or ctl == null or not is_instance_valid(ctl) or ctl.has_meta("breathe") or DisplayServer.get_name() == "headless":
+		return
+	ctl.resized.connect(func(): ctl.pivot_offset = ctl.size * 0.5)
+	ctl.pivot_offset = ctl.size * 0.5
+	var tw := ctl.create_tween().set_loops()
+	tw.tween_property(ctl, "scale", Vector2(amount, amount), 0.9).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	tw.tween_property(ctl, "scale", Vector2.ONE, 0.9).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	ctl.set_meta("breathe", tw)
+
+static func breathe_stop(ctl: Control) -> void:
+	if ctl != null and is_instance_valid(ctl) and ctl.has_meta("breathe"):
+		var tw: Tween = ctl.get_meta("breathe")
+		if tw != null and tw.is_valid():
+			tw.kill()
+		ctl.remove_meta("breathe")
+		ctl.scale = Vector2.ONE

@@ -277,7 +277,7 @@ func _build() -> void:
 	var root := MarginContainer.new()
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	for m in ["margin_left", "margin_right"]:
-		root.add_theme_constant_override(m, 12)
+		root.add_theme_constant_override(m, UIKit.SIDE)
 	root.add_theme_constant_override("margin_top", 10 + int(SafeAreaMargin.top_inset(get_viewport())))   # the page's picture runs up behind the camera cutout; its buttons start below it
 	root.add_theme_constant_override("margin_bottom", 16)
 	add_child(root)
@@ -1561,17 +1561,10 @@ func _fill_exchange_clean() -> void:
 
 # ------------------------------------------------------------------ code (pop-up)
 func _code_popup() -> void:
-	var layer := ColorRect.new()
-	layer.color = Color(0, 0.01, 0.04, 0.75)
-	layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	add_child(layer)
-	var p := UIKit.popup_panel()
-	var w := minf(size.x - 40.0, 380.0)
-	p.custom_minimum_size = Vector2(w, 0)
-	p.position = Vector2((size.x - w) * 0.5, size.y * 0.3)
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 10)
-	v.add_child(UIKit.popup_title("ENTER CODE"))
+	# the standard sheet (UIKit.sheet, 2026-11-30)
+	var sh := UIKit.sheet(self, {"title": "Enter a code", "sub": "A gift code pays once.", "pic": UIKit.ic("ic_gift"), "pic_px": 64, "pic_col": UIKit.GOLD, "close": ""})
+	var layer: Control = sh.layer
+	var v: VBoxContainer = sh.foot
 	var input := LineEdit.new()
 	input.placeholder_text = "CODE"
 	input.custom_minimum_size = Vector2(0, 44)
@@ -1593,8 +1586,6 @@ func _code_popup() -> void:
 	go.custom_minimum_size = Vector2(0, 42)
 	row.add_child(go)
 	v.add_child(row)
-	p.add_child(v)
-	layer.add_child(p)
 	var redeem := func():
 		var code := input.text.strip_edges().to_upper()
 		d = Progress.read()
@@ -1898,7 +1889,7 @@ func _fill_offers2() -> void:
 					dg.add_child(dsq)
 					di += 1
 			else:
-				_page.add_child(_small("Three daily deals open after stage %d." % Deals.DEALS_FROM))
+				_page.add_child(UIKit.locked_chip_row("Stage %d" % Deals.DEALS_FROM, "Three deals a day"))
 		1:
 			var g := _wide_grid()
 			g.add_child(_pack_square(PACKS_FREE[1], 0))
@@ -1919,9 +1910,10 @@ func _fill_offers2() -> void:
 				Progress.write(d)
 			var list := StageOffers.stages(d)
 			if list.is_empty():
-				var e := _small("Clear stage %d to open your first stage offer.\nEvery fifth stage opens one, and it waits here until you buy it." % StageOffers.EVERY)
-				e.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-				_page.add_child(e)
+				# the locked state (one family): the thing as a dark shape, a padlock and the one condition
+				_page.add_child(UIKit.empty_state("A bundle lands here every fifth stage.", UIKit.ic("chest2_e_closed", "ic_pack")))
+				_page.get_child(_page.get_child_count() - 1).get_child(1).modulate = UIKit.LOCKED_TINT
+				_page.add_child(UIKit.locked_chip_row("Stage %d" % StageOffers.EVERY))
 			for s in list:
 				_page.add_child(_stage_offer_card(int(s)))
 

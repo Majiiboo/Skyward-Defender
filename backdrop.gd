@@ -427,6 +427,10 @@ const CORE_W := 156.0                        # the core picture's width on a 480
 const CORE_ASPECT := 0.6583                  # its height / width
 const CORE_EYE_IN := Vector2(0.5001, 0.7578)
 const POD_FILL := 0.8889
+const POD_LOOK_FILL := {"pod_1": 0.8889, "pod_2": 0.961, "pod_3": 0.992}   # how much of the shared 256 px picture each pod look fills
+# a building picture's size on its pod, so all nine cover about the same area (from each picture's outline)
+const BLD_FIT := {"bld_armory": 0.91, "bld_hangar": 1.12, "bld_medbay": 1.11, "bld_plating": 1.0, "bld_radar": 0.95,
+	"bld_reactor": 0.9, "bld_refinery": 0.98, "bld_repair_bay": 1.03, "bld_shield_gen": 0.93}
 const POD_D := 68.0                          # a plain pod's diameter on a 480 screen
 static var _base_tex := {}
 
@@ -505,9 +509,14 @@ static func _draw_core_art(c: CanvasItem, width: float, base_y: float, t: float,
 		var lv: int = int(pd.get("level", 1))
 		var look := "pod_3" if lv >= 10 else ("pod_2" if lv >= 5 else "pod_1")
 		var ptex := base_art(look) if base_art(look) != null else base_art("pod_1")
-		c.draw_texture_rect(ptex, rect, false, col.lerp(Color.WHITE, 0.4 + 0.6 * fl))
-		var half := POD_D * k * 0.31 * (1.0 + 0.12 * fl)
+		# every pod the SAME size on the base (2026-11-30): the three looks fill different shares of their
+		# picture (measured: 0.889, 0.961, 0.992), so a Lv.10 pod stood a tenth bigger than a Lv.1 pod
+		var pd_d: float = POD_D * k / float(POD_LOOK_FILL.get(look, POD_FILL))
+		c.draw_texture_rect(ptex, Rect2(p - Vector2(pd_d, pd_d) * 0.5, Vector2(pd_d, pd_d)), false, col.lerp(Color.WHITE, 0.4 + 0.6 * fl))
 		var tx: Texture2D = pd.tex
+		# ... and every building about the same size inside it: each picture is cut to its own outline (a flat
+		# hangar, a tall med bay, a square reactor), so the same box made the square ones look much bigger
+		var half := POD_D * k * 0.31 * (1.0 + 0.12 * fl) * float(BLD_FIT.get(tx.resource_path.get_file().get_basename(), 1.0))
 		if bool(pd.get("evo", false)):   # an EVOLVED building (Base.EVOS): a steady rim and slow rings of light breathing out from the pod, in its colour
 			var ecol: Color = Color(pd.col).lerp(Color.WHITE, 0.35)
 			var er := POD_D * k * 0.5

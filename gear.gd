@@ -169,7 +169,7 @@ func _build() -> void:
 	var root := MarginContainer.new()
 	root.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	for m in ["margin_left", "margin_right"]:
-		root.add_theme_constant_override(m, 12)
+		root.add_theme_constant_override(m, UIKit.SIDE)
 	root.add_theme_constant_override("margin_top", 10 + int(SafeAreaMargin.top_inset(get_viewport())))   # the page's picture runs up behind the camera cutout; its buttons start below it
 	root.add_theme_constant_override("margin_bottom", 16)
 	scroll.add_child(root)
@@ -340,7 +340,7 @@ func _build() -> void:
 		hv.add_child(_hero_tags)
 		hv.add_child(_hero_chips)
 		hv.add_child(_hero_bar)
-	_hero_line = UIKit.label("", 12, Color(0.85, 0.92, 1.0))
+	_hero_line = UIKit.label("", 12, Color(0.85, 0.92, 1.0), HORIZONTAL_ALIGNMENT_CENTER)
 	_hero_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hv.add_child(_hero_line)
 	var hrow := HBoxContainer.new()
@@ -635,18 +635,12 @@ func _show_stats() -> void:
 	var hit: float = float(w.damage) * float(gs.damage) * (1.0 + float(gs.dmg_boost))
 	var per_s: float = float(w.projectiles) * float(gs.fire_rate) / float(w.interval)
 	var crit_avg: float = 1.0 + float(gs.crit_rate) * (float(gs.crit_dmg) - 1.0)
-	var layer := ColorRect.new()
-	layer.color = Color(0, 0.01, 0.04, 0.78)
-	layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	add_child(layer)
-	var p := UIKit.popup_panel()
-	var pw := minf(size.x - 32.0, 420.0)
-	p.custom_minimum_size = Vector2(pw, 0)
-	p.position = Vector2((size.x - pw) * 0.5, 70.0)
+	# the standard sheet (UIKit.sheet, 2026-11-30): his face on top, it scrolls on a short phone
+	var sh := UIKit.sheet(self, {"title": "Stats", "sub": String(Heroes.ROSTER[_hero_id()].name), "pic": _hero_portrait(_hero_id()), "pic_px": 72,
+		"pic_col": Heroes.element_color(Heroes.element_of(_hero_id()))})
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 6)
-	v.add_child(UIKit.popup_title("STATS"))
-	v.add_child(UIKit.header(String(Heroes.ROSTER[_hero_id()].name).to_upper()))
+	sh.body.add_child(v)
 	_stat_rows(v, [
 		["Damage per hit", "%.2f" % hit],
 		["Shots per second", "%.1f" % per_s],
@@ -657,7 +651,7 @@ func _show_stats() -> void:
 		["HP", "%d" % roundi(float(gs.hp))],
 		["Defence", "-%d%% damage taken" % roundi(float(gs.def) * 100.0)],
 	])
-	v.add_child(UIKit.header("BASE"))
+	v.add_child(UIKit.header("Base"))
 	_stat_rows(v, [
 		["Shield", "%d" % roundi(BATTLE.BASE_SHIELD * float(gs.shield) * float(gs.fortress))],
 		["Hull (fortress HP)", "%d" % roundi(BATTLE.BASE_HULL * float(gs.fortress))],
@@ -672,13 +666,8 @@ func _show_stats() -> void:
 	if rows.is_empty():
 		rows.append(["No buildings on the base", "-"])
 	_stat_rows(v, rows)
-	v.add_child(UIKit.label("Power cards in a run add to these", 11, UIKit.MUTED, HORIZONTAL_ALIGNMENT_CENTER))
-	var close := UIKit.ghost_button("Close", 14)
-	close.custom_minimum_size = Vector2(0, 40)
-	close.pressed.connect(func(): UIKit.close_sheet(layer))
-	v.add_child(close)
-	p.add_child(v)
-	layer.add_child(p)
+	v.add_child(UIKit.label("Power cards in a fight add to these", 11, UIKit.MUTED, HORIZONTAL_ALIGNMENT_CENTER))
+	UIKit.fade_rows(v)   # the rows arrive one after the other
 
 # label on the left, value on the right
 # Luna'"'"'s stat icons on the STATS panel (dev182)
@@ -1113,46 +1102,41 @@ func _on_loadout(i: int) -> void:
 func _loadout_box(i: int) -> void:
 	var data := _read()
 	var s: Dictionary = Loadouts.read(data)[i]
-	var layer := ColorRect.new()
-	layer.color = Color(0, 0.01, 0.04, 0.7)
-	layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	add_child(layer)
-	var p := UIKit.popup_panel()
-	var w := minf(size.x - 40.0, 320.0)
-	p.custom_minimum_size = Vector2(w, 0)
-	p.position = Vector2((size.x - w) * 0.5, size.y * 0.22)
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 8)
-	v.add_child(UIKit.popup_title("LOADOUT"))
+	# the standard sheet (UIKit.sheet, 2026-11-30)
+	var sh := UIKit.sheet(self, {"title": "Loadout %d" % (i + 1), "sub": "Your hero, his weapon and the base, saved as one kit.", "close": ""})
+	var layer: Control = sh.layer
+	var v: VBoxContainer = sh.foot
 	var input := LineEdit.new()
 	input.text = String(s.name)
 	input.max_length = 14
 	input.placeholder_text = "Name"
 	input.add_theme_font_size_override("font_size", 14)
-	input.custom_minimum_size = Vector2(0, 38)
+	input.custom_minimum_size = Vector2(0, 44)
+	input.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(input)
-	var ren := UIKit.teal_button("Rename", 13)
-	ren.pressed.connect(func():
-		var d2 := _read()
-		Loadouts.rename(d2, i, input.text)
-		_write_data(d2)
-		layer.queue_free()
-		_paint_loadouts())
-	v.add_child(ren)
-	var over := UIKit.gold_button("Save what I wear now", 13)
+	var over := UIKit.gold_button("SAVE WHAT I WEAR NOW", 16)
+	over.custom_minimum_size = Vector2(0, 54)
 	over.pressed.connect(func():
 		var d2 := _read()
 		Loadouts.save_slot(d2, i, input.text)
 		_write_data(d2)
-		layer.queue_free()
+		UIKit.close_sheet(layer)
 		_paint_loadouts()
 		_toast("%s saved" % Loadouts.read(d2)[i].name))
 	v.add_child(over)
+	var ren := UIKit.teal_button("Rename only", 14)
+	ren.custom_minimum_size = Vector2(0, 44)
+	ren.pressed.connect(func():
+		var d2 := _read()
+		Loadouts.rename(d2, i, input.text)
+		_write_data(d2)
+		UIKit.close_sheet(layer)
+		_paint_loadouts())
+	v.add_child(ren)
 	var close := UIKit.ghost_button("Cancel", 13)
+	close.custom_minimum_size = Vector2(0, 40)
 	close.pressed.connect(func(): UIKit.close_sheet(layer))
 	v.add_child(close)
-	p.add_child(v)
-	layer.add_child(p)
 
 # red dots (Progress.attention): Workshop when a parts or gear merge is possible, and the
 # matching Workshop sub-tab
@@ -1560,10 +1544,14 @@ Use %d crystals for the missing parts?
 
 # A small glass yes/no box over the screen; returns true on yes.
 signal _confirm_done(yes: bool)
-func _confirm(title: String, body: String, yes_text: String, yes_ok: bool) -> bool:
+func _confirm(title: String, body: String, yes_text: String, yes_ok: bool, pic: Texture2D = null) -> bool:
 	# the standard sheet (UIKit.sheet, 2026-11-30): the question, one gold yes, Cancel; a tap outside = Cancel
-	var r := UIKit.sheet(self, {"title": title, "lines": Array(body.split("\n", false)), "close": "", "keep": true,
-		"on_close": func(): _confirm_done.emit(false)})
+	var co := {"title": title.capitalize() if title == title.to_upper() else title, "lines": Array(body.split("\n", false)), "close": "", "keep": true,
+		"on_close": func(): _confirm_done.emit(false)}
+	if pic != null:
+		co["pic"] = pic
+		co["pic_px"] = 84
+	var r := UIKit.sheet(self, co)
 	var yes := UIKit.gold_button(yes_text if yes_ok else "Not enough crystals", 17)
 	yes.custom_minimum_size = Vector2(0, 54)
 	yes.disabled = not yes_ok
@@ -2025,7 +2013,7 @@ func _paint_hero() -> void:
 		_evolve_btn.text = "Evolve" if why == "" else (why.replace(" first", "\nfirst") if (why.begins_with("Lv.") or why.begins_with("Pilot")) else ("Max" if why == "Max stars" else "Evolve"))
 	else:
 		var gate_txt := "" if Heroes.gate_open(data, id) else "\nClear stage %d first" % Heroes.gate(id)
-		_hero_line.text = "%s\n%s%s" % [h.passive, Heroes.cost_text(id), gate_txt]
+		_hero_line.text = "%s\n%s  ·  %s%s" % [h.blurb, h.passive, Heroes.cost_text(id), gate_txt]   # who he is first (a line of flavour), then his passive and price
 		_unlock_btn.text = "Unlock"
 		_unlock_btn.disabled = not (Heroes.gate_open(data, id) and Heroes.can_afford(data, id))
 		_crystal_btn.text = "%d crystals" % Heroes.crystal_price(id)
@@ -2241,7 +2229,7 @@ func _on_unlock(with_crystals: bool) -> void:
 		return
 	var h: Dictionary = Heroes.ROSTER[id]
 	var body := "%s\n\n%s" % [h.blurb, ("%d crystals" % Heroes.crystal_price(id)) if with_crystals else Heroes.cost_text(id)]
-	if not await _confirm("UNLOCK %s?" % String(h.name).to_upper(), body, "Unlock", true):
+	if not await _confirm("Unlock %s?" % String(h.name), body, "UNLOCK", true, _hero_portrait(id)):
 		return
 	var data := _read()
 	var why := Heroes.unlock(data, hero, id, with_crystals)
@@ -4618,63 +4606,60 @@ func _base_details(id: String) -> void:
 	var data := _read()
 	var b := Base.read(data)
 	var own: bool = Base.owned(b, id)
-	var layer := Control.new()
+	# the standard sheet (UIKit.sheet, 2026-11-30): the building's picture on top, a picture on every row
+	# (its link partner, its card and bond emblems), and it scrolls on a short phone (seven rows did not fit)
+	var sh := UIKit.sheet(self, {"title": String(Base.BUILDINGS[id].name), "pic": Base.pic(id), "pic_px": 76,
+		"pic_col": Base.BUILDINGS[id].get("col", UIKit.CYAN),
+		"sub": ("Lv.%d  ·  gold = live now" % Base.level(b, id)) if own else "Not built yet"})
+	var layer: Control = sh.layer
 	_bd_layer = layer
-	layer.set_anchors_preset(Control.PRESET_FULL_RECT)
 	layer.z_index = 30   # above the first-time hint card (Hints, z 20), so Close is never covered
-	add_child(layer)
-	var dim := Button.new()
-	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
-	var ds := StyleBoxFlat.new()
-	ds.bg_color = Color(0.01, 0.024, 0.055, 0.62)
-	for st in ["normal", "hover", "pressed", "focus"]:
-		dim.add_theme_stylebox_override(st, ds)
-	dim.pressed.connect(func(): layer.queue_free())
-	layer.add_child(dim)
-	var sheet := UIKit.popup_panel()
-	sheet.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	sheet.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	sheet.offset_left = 8.0
-	sheet.offset_right = -8.0
-	sheet.offset_bottom = -8.0
-	layer.add_child(sheet)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 8)
-	sheet.add_child(v)
-	v.add_child(UIKit.popup_title(String(Base.BUILDINGS[id].name)))
-	var rows: Array = []   # [head, text, live]
-	rows.append(["Lv.%d perk" % Base.PERK_LEVEL, Base.perk_text(id), own and Base.has_perk(b, id)])
-	rows.append(["Lv.%d  ·  %s" % [Base.EVO_LEVEL, Base.evo_name(id)], Base.evo_text(id), own and Base.has_evo(b, id)])
+	sh.body.add_child(v)
+	var emblem := func(cid: String) -> Texture2D:
+		var pth := "res://cards/pic_%s.png" % cid
+		return load(pth) if ResourceLoader.exists(pth) else Base.pic(id)
+	var rows: Array = []   # [head, text, live, picture]
+	rows.append(["Lv.%d perk" % Base.PERK_LEVEL, Base.perk_text(id), own and Base.has_perk(b, id), Base.pic(id)])
+	rows.append(["Lv.%d  ·  %s" % [Base.EVO_LEVEL, Base.evo_name(id)], Base.evo_text(id), own and Base.has_evo(b, id), Base.pic(id)])
 	var live_l: Array = Base.links(data)
 	for lk in Base.links_of(id):
-		rows.append(["Link with %s  ·  %s" % [String(Base.BUILDINGS[String(lk.with)].name), String(lk.name)], String(lk.text), live_l.has(String(lk.id))])
+		rows.append(["Link with %s  ·  %s" % [String(Base.BUILDINGS[String(lk.with)].name), String(lk.name)], String(lk.text), live_l.has(String(lk.id)), Base.pic(String(lk.with))])
 	var p_open: bool = Base.pulse_open(data)
-	rows.append(["In slot 1  ·  %s pulse%s" % [Base.pulse_name(id), "" if p_open else "  (from stage %d)" % Base.PULSE_FROM], Base.pulse_text(id), p_open and String(b.slots[0]) == id])
+	rows.append(["In slot 1  ·  %s pulse%s" % [Base.pulse_name(id), "" if p_open else "  (from stage %d)" % Base.PULSE_FROM], Base.pulse_text(id), p_open and String(b.slots[0]) == id, UIKit.ic("ic_energy", "ic_base")])
 	for cid in Cards.CARDS:
 		var cd: Dictionary = Cards.CARDS[cid]
 		if bool(cd.get("bcard", false)) and String(cd.get("building", "")) == id:
-			rows.append(["Card in the fight  ·  %s" % String(cd.name), String(cd.desc), false])
+			rows.append(["Card in the fight  ·  %s" % String(cd.name), String(cd.desc), false, emblem.call(String(cid))])
 	for bid in Cards.BONDS:
 		var bd: Dictionary = Cards.BONDS[bid]
 		if String(bd.building) == id:
-			rows.append(["Bond with %s  ·  %s" % [String(Cards.CARDS[String(bd.card)].name), String(bd.name)], String(bd.desc), false])
+			rows.append(["Bond with %s  ·  %s" % [String(Cards.CARDS[String(bd.card)].name), String(bd.name)], String(bd.desc), false, emblem.call(String(bid))])
 	for r in rows:
 		var card := UIKit.panel(14)
+		var ch := HBoxContainer.new()
+		ch.add_theme_constant_override("separation", 10)
+		card.add_child(ch)
+		var rp := TextureRect.new()
+		rp.texture = r[3]
+		rp.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		rp.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		rp.custom_minimum_size = Vector2(34, 34)
+		rp.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		if not bool(r[2]):
+			rp.modulate = Color(0.75, 0.8, 0.9, 0.7)   # not live yet: the picture sits back a little
+		ch.add_child(rp)
 		var cv := VBoxContainer.new()
 		cv.add_theme_constant_override("separation", 2)
-		card.add_child(cv)
+		cv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		ch.add_child(cv)
 		cv.add_child(UIKit.title(String(r[0]), 13, UIKit.GOLD if bool(r[2]) else UIKit.TEXT))
 		var tl := UIKit.label(String(r[1]), 12, UIKit.TEXT if bool(r[2]) else UIKit.SOFT)
 		tl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		cv.add_child(tl)
 		v.add_child(card)
-	var note := UIKit.label("Gold = live now. The card and the bond come up during a fight while this building stands.", 11, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
-	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	v.add_child(note)
-	var close := UIKit.ghost_button("Close", 13)
-	close.custom_minimum_size = Vector2(0, 40)
-	close.pressed.connect(func(): layer.queue_free())
-	v.add_child(close)
+	UIKit.fade_rows(v)
 
 # capture hook (CAP_CALL="_dbg_base_details|<id>")
 func _dbg_base_details(id: String = "shield_gen") -> void:
@@ -4846,7 +4831,7 @@ func _ability_sheet(slide: bool = true) -> void:
 		tv.add_child(tl)
 		h.add_child(tv)
 		if not got:
-			var price := UIKit.iconed(UIKit.ic("mat_shard", "ic_shard"), str(int(Heroes.ABILITY_UP_COST[i])), 13, UIKit.TEXT if next else UIKit.SOFT, 18.0)
+			var price := UIKit.iconed(UIKit.ic("mat_shard", "ic_shard"), str(int(Heroes.ABILITY_UP_COST[i])), 13, (UIKit.TEXT if Heroes.shards(hero, id) >= int(Heroes.ABILITY_UP_COST[i]) else UIKit.RED) if next else UIKit.SOFT, 18.0)   # red when you are short of shards
 			price.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			h.add_child(price)
 		m.add_child(h)
