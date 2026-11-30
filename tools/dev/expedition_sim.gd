@@ -25,12 +25,13 @@ extends "res://tools/balance_sim.gd"
 #   EXP_SET    dials of runs.gd for this sweep only, e.g. "RUN_HP=0.7,STEP_HP=0.1,CHAMP_HP=1.3"
 #              (any `static var` of Runs; the file is not changed)
 #   EXP_DIFF   the first entries of Runs.DIFF for this sweep, e.g. "6,9,13,17" (the table before 2026-11-28)
-#   EXP_QUIET=1  only the line per attempt and the summary (no line per stop)
+#   EXP_UP     Runs.STAGE_UP for this sweep, e.g. "1,3,7,14,24" (bug health of each board against the first);
+#              "off" = the old even rule (STAGE_MULT to the power of the board)
+#   EXP_QUIET=1 only the line per attempt and the summary (no line per stop)
 #   EXP_STUBBORN=1  he tries a platform he lost at again and again (default: after a lost fight he takes
 #              another way when there is one, as a player would)
-#   EXP_BOSS_HOOK=1  the bosses of champions and final platforms get Runs.boss_life times their health, as
-#              the one line proposed for battle.gd _boss_hp would give them (see REVIEW-expedition-balance.md);
-#              without it the sim plays the game as it is
+#   (EXP_BOSS_HOOK is gone: battle.gd _boss_hp reads Runs.boss_life itself since 2026-11-30; put the old
+#              bosses back with EXP_SET=CHAMP_BOSS_LIFE=1,MINI_BOSS_LIFE=1,FINAL_BOSS_LIFE=1)
 #   SIM_PILOT  "human" (default here) or "auto"; SIM_HERO / SIM_WEAPON / SIM_WEALTH as in balance_sim
 #
 # Prints a line per stop (fights: stage of toughness, bug health multiplier, seconds, the hero's health /
@@ -50,8 +51,6 @@ var _sum := {}                   # expedition -> [attempt dicts]
 var _champ_to := {}              # "row:i" -> true: a champion can be reached from that platform (this board)
 var _lost_at := {}               # "board:row:i" -> true: he lost a fight on that platform in this attempt
 var _stubborn := OS.get_environment("EXP_STUBBORN") == "1"
-var _boss_hook := OS.get_environment("EXP_BOSS_HOOK") == "1"
-var _boss_hp0 := 0.0
 
 const CARD_WORTH := {"c_dmg": 6.0, "c_rate": 5.5, "c_crit": 4.0, "c_hp": 3.0, "c_shield": 3.0, "c_hull": 2.0, "c_coins": 0.5, "c_ult": 2.5,
 	"u_dmg": 8.0, "u_rate": 7.5, "u_heal": 6.0, "u_mend": 5.0, "u_guard": 4.0, "u_pierce": 6.0, "u_burst": 6.5, "u_split": 6.5, "u_chain": 6.0,
@@ -98,6 +97,14 @@ func _initialize() -> void:
 		if k2 < Runs.DIFF.size():
 			Runs.DIFF[k2] = int(v2)
 		k2 += 1
+	var up_txt := OS.get_environment("EXP_UP")   # "1,3,7,14,24": Runs.STAGE_UP for this sweep ("off" = the old STAGE_MULT rule)
+	if up_txt == "off":
+		Runs.STAGE_UP = []
+		Runs.STAGE_UPS = []
+	elif up_txt != "":
+		Runs.STAGE_UP = []
+		for v3 in up_txt.split(",", false):
+			Runs.STAGE_UP.append(float(v3))
 	for n in _exps:
 		for i in _n_runs:
 			_todo.append([n, i])
@@ -249,11 +256,6 @@ func _map_step() -> bool:
 		d["run"] = run
 		d["selected_mode"] = "run"
 		_store(d)
-		if _boss_hook:   # what the one line proposed for battle _boss_hp would do (REVIEW-expedition-balance.md): the boss alone lives longer
-			var bs: Script = load("res://battle.gd")
-			if _boss_hp0 <= 0.0:
-				_boss_hp0 = float(bs.BOSS_HP)
-			bs.BOSS_HP = _boss_hp0 * Runs.boss_life(run, kind)
 		_fight = {"where": where, "kind": kind, "board": Runs.stage_i(run) + 1, "row": step + 1, "at": best, "diff": Runs.diff_stage(run, kind),
 			"hpx": Runs.step_hp(run) * (Runs.ELITE_HP if kind == "elite" else 1.0), "cards": RouteCards.count(run), "lives": Runs.lives_left(run)}
 		_spawn()
@@ -391,6 +393,8 @@ func _fight_over() -> void:
 		print("    %s st%-2d x%.2f c%-2d  %s w%d/%d %4.0fs  hero %3.0f%% (low %3.0f%%)  shield %3.0f%% (low %3.0f%%)  hull %3.0f%% (low %3.0f%%)  hits on base %d%s" % [
 			String(f.where), int(f.diff), float(f.hpx), int(f.cards), why, int(f.wave), int(f.waves), float(f.t), 100.0 * hp, float(r.get("min_hp", 100.0)),
 			100.0 * sh, float(r.get("min_shield", 100.0)), 100.0 * hl, 100.0 * min_hull, int(r.base_hits), boss_txt])
+	f["after_loss"] = bool(_att.get("prev_lost", false))   # the fight right after a lost life: is the second chance real?
+	_att["prev_lost"] = not won
 	_att.stops.append(f)
 	_att.t = float(_att.t) + float(f.t)
 	_att.fights = int(_att.fights) + 1
@@ -428,6 +432,9 @@ func _end_attempt(run: Dictionary) -> void:
 	_sum[int(_att.exp)].append(_att)
 	_att = {}
 
+func _mid(a: Array) -> String:
+	return "-" if a.is_empty() else str(a[a.size() / 2])
+
 func _report() -> void:
 	print("\n================ SUMMARY  (pilot %s, path %s, kit plus %d)" % [pilot, _path, _kit_plus])
 	for n in _exps:
@@ -445,10 +452,22 @@ func _report() -> void:
 		var champ_w := 0
 		var champ_n := 0
 		var boss_t: Array = []
+		var last_t: Array = []
 		# by kind: fights, lost, seconds
 		var kinds := {}
 		var boards := {}   # "board rows [kind]" -> [fights, lost, sum of the lowest hero / shield / hull inside the fight, seconds]
+		var hurt_n := 0    # attempts that lost at least one life, and how many of those still won
+		var hurt_w := 0
+		var again_n := 0   # fights right after a lost life, and how many of those were won
+		var again_w := 0
 		for at in a:
+			if int(at.lost) > 0:
+				hurt_n += 1
+				hurt_w += 1 if bool(at.won) else 0
+			for f0 in at.stops:
+				if f0.has("t") and bool(f0.get("after_loss", false)):
+					again_n += 1
+					again_w += 1 if bool(f0.won) else 0
 			wins += 1 if bool(at.won) else 0
 			lost += int(at.lost)
 			t += float(at.t)
@@ -484,7 +503,10 @@ func _report() -> void:
 					if f.has("boss_s") and bool(f.get("boss_dead", false)):
 						champ_t.append(int(f.boss_s))
 				if k == "boss" and f.has("boss_s") and bool(f.get("boss_dead", false)):
-					boss_t.append(int(f.boss_s))
+					if int(f.board) >= Runs.stages_of(n):
+						last_t.append(int(f.boss_s))
+					else:
+						boss_t.append(int(f.boss_s))
 		var w := maxi(wins, 1)
 		print("Expedition %2d (kit of stage %d: %s)" % [n, int(a[0].ks), String(a[0].kit)])
 		print("   won %d of %d  | fights lost in all %d  | %.0f min of fighting an attempt  | winners end at hero %.0f%%  shield %.0f%%  hull %.0f%%" % [wins, a.size(), lost, t / a.size() / 60.0, 100.0 * hp / w, 100.0 * sh / w, 100.0 * hl / w])
@@ -495,7 +517,11 @@ func _report() -> void:
 		print("   " + "  | ".join(kb))
 		if champ_n > 0:
 			print("   champion: %d met, %d won; its mini-boss lived %s s" % [champ_n, champ_w, str(champ_t)])
-		print("   final platforms: the boss lived %s s" % str(boss_t))
+		boss_t.sort()
+		last_t.sort()
+		champ_t.sort()
+		print("   final platforms: the young boss of an earlier board lived %s s (middle %s)  | the LAST boss lived %s s (middle %s)" % [str(boss_t), _mid(boss_t), str(last_t), _mid(last_t)])
+		print("   lives: %d attempts lost a life, %d of them still won  | the fight right after a lost life: %d fought, %d won" % [hurt_n, hurt_w, again_n, again_w])
 		var bkeys: Array = boards.keys()
 		bkeys.sort()
 		for bk in bkeys:   # where the pressure is: a wall shows as a row that loses far more than the rows round it
