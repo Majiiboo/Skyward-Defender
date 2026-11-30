@@ -194,10 +194,10 @@ func _ready() -> void:
 	call_deferred("_home_tips")   # guided first-time tips (Tips)
 
 func _load_save() -> void:
-	if FileAccess.file_exists("user://skybound_save.json"):
+	if SaveIO.exists():
 		var f := FileAccess.open("user://skybound_save.json", FileAccess.READ)
 		if f:
-			var data = JSON.parse_string(f.get_as_text())
+			var data = SaveIO.read()
 			if typeof(data) == TYPE_DICTIONARY:
 				coins = int(data.get("coins", 0))
 				crystals = int(data.get("crystals", 0))
@@ -1271,18 +1271,16 @@ func _change_stage(d: int) -> void:
 
 func _write_selection() -> void:
 	var data := {}
-	if FileAccess.file_exists("user://skybound_save.json"):
+	if SaveIO.exists():
 		var f := FileAccess.open("user://skybound_save.json", FileAccess.READ)
 		if f:
-			var d = JSON.parse_string(f.get_as_text())
+			var d = SaveIO.read()
 			if typeof(d) == TYPE_DICTIONARY:
 				data = d
 				DevTools.on = bool(d.get("dev_mode", false))
 	data["selected_stage"] = stage
 	data["selected_elite"] = mode == "Elite"
-	var out := FileAccess.open("user://skybound_save.json", FileAccess.WRITE)
-	if out:
-		out.store_string(JSON.stringify(data))
+	SaveIO.write(data)   # the safe write (save_io.gd)
 
 func _set_home_visible(visible: bool) -> void:
 	# Home content on/off. The nav stays. In menu views the wallpaper stays on screen,

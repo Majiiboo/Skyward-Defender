@@ -64,10 +64,10 @@ func _ready() -> void:
 	_fade_in_overlay()
 
 func _read() -> Dictionary:
-	if FileAccess.file_exists("user://skybound_save.json"):
+	if SaveIO.exists():
 		var f := FileAccess.open("user://skybound_save.json", FileAccess.READ)
 		if f:
-			var d = JSON.parse_string(f.get_as_text())
+			var d = SaveIO.read()
 			if typeof(d) == TYPE_DICTIONARY:
 				return d
 				DevTools.on = bool(d.get("dev_mode", false))
@@ -92,9 +92,7 @@ func _save() -> void:
 	data["coins"] = coins
 	# the jetpack sets the thruster style (the Home wallpaper reads "thruster")
 	data["thruster"] = GearData.SETS[GearData.ITEMS[gear.equipped["Jetpack"]].set].thruster
-	var out := FileAccess.open("user://skybound_save.json", FileAccess.WRITE)
-	if out:
-		out.store_string(JSON.stringify(data))
+	SaveIO.write(data)   # the safe write (save_io.gd)
 	PilotRig.set_gear(data)   # the showcase pilot holds the new weapon at once
 
 func _lvl(id: String) -> int:
@@ -443,10 +441,7 @@ func _paint_suit() -> void:
 func _toggle_suit() -> void:
 	var data := _read()
 	data["suit"] = "starter" if PilotRig.suit_for(data) == "commander" else "commander"
-	var out := FileAccess.open("user://skybound_save.json", FileAccess.WRITE)
-	if out:
-		out.store_string(JSON.stringify(data))
-		out.close()
+	SaveIO.write(data)   # the safe write (save_io.gd)
 	PilotRig.set_gear(data)
 	_paint_suit()
 	if _plat:
@@ -817,10 +812,7 @@ func _merge(kind: String, times: int) -> void:
 	if made <= 0:
 		return
 	Sfx.play("merge")
-	var out := FileAccess.open("user://skybound_save.json", FileAccess.WRITE)
-	if out:
-		out.store_string(JSON.stringify(data))
-		out.close()
+	SaveIO.write(data)   # the safe write (save_io.gd)
 	Progress.bump("merges", made)
 	var to: String = Parts.MERGE[kind]
 	var fx := MergeFX.new()
@@ -989,10 +981,7 @@ func _merge_gear(id: String, r: String) -> void:
 	if to == "":
 		return
 	data["gear"] = GearData.write(g)
-	var out := FileAccess.open("user://skybound_save.json", FileAccess.WRITE)
-	if out:
-		out.store_string(JSON.stringify(data))
-		out.close()
+	SaveIO.write(data)   # the safe write (save_io.gd)
 	Progress.bump("merges")
 	gear = g
 	var fx := MergeFX.new()
@@ -1013,10 +1002,7 @@ func _quick_merge() -> void:
 		return
 	Sfx.play("merge")
 	data["gear"] = GearData.write(g)
-	var out := FileAccess.open("user://skybound_save.json", FileAccess.WRITE)
-	if out:
-		out.store_string(JSON.stringify(data))
-		out.close()
+	SaveIO.write(data)   # the safe write (save_io.gd)
 	Progress.bump("merges", made)
 	gear = g
 	var fx := MergeFX.new()
@@ -1190,10 +1176,7 @@ func _paint_wallet() -> void:
 	_wallet_box.add_child(UIKit.wallet(coins, cr))
 
 func _write_data(data: Dictionary) -> void:
-	var out := FileAccess.open("user://skybound_save.json", FileAccess.WRITE)
-	if out:
-		out.store_string(JSON.stringify(data))
-		out.close()
+	SaveIO.write(data)   # the safe write (save_io.gd)
 
 # ------------------------------------------------------------------ drone page
 # The drone sidekick (DroneData): a big preview, its body and weapon pod to choose,
@@ -1341,9 +1324,7 @@ func _save_drone() -> void:
 	var data := _read()
 	data["drone"] = drone
 	data["coins"] = coins
-	var out := FileAccess.open("user://skybound_save.json", FileAccess.WRITE)
-	if out:
-		out.store_string(JSON.stringify(data))
+	SaveIO.write(data)   # the safe write (save_io.gd)
 
 # The pilot standing in the Gear screen: the same live rig as in battle, idling, his
 # rifle drifting, flames in the equipped jetpack's style. SWIVEL (Rudy, dev172): drag a
@@ -1579,10 +1560,7 @@ Use %d crystals for the missing parts?
 	var why := Parts.pay(data, coin_cost, needs, use_crystals)
 	if why != "":
 		return false
-	var out := FileAccess.open("user://skybound_save.json", FileAccess.WRITE)
-	if out:
-		out.store_string(JSON.stringify(data))
-		out.close()   # before anything re-reads the save
+	SaveIO.write(data)   # the safe write (save_io.gd)
 	coins = int(data.get("coins", 0))
 	return true
 

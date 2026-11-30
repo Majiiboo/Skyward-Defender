@@ -520,10 +520,10 @@ func _load() -> void:
 func _read_save() -> Dictionary:
 	if _preview:
 		return FightPreview.save.duplicate(true)
-	if FileAccess.file_exists(SAVE):
+	if SaveIO.exists():
 		var f := FileAccess.open(SAVE, FileAccess.READ)
 		if f:
-			var d = JSON.parse_string(f.get_as_text())
+			var d = SaveIO.read()
 			if typeof(d) == TYPE_DICTIONARY:
 				DevTools.on = bool(d.get("dev_mode", false))
 				return d
@@ -535,9 +535,7 @@ func _write_save(patch: Dictionary) -> void:
 	var d := _read_save()
 	for k in patch:
 		d[k] = patch[k]
-	var f := FileAccess.open(SAVE, FileAccess.WRITE)
-	if f:
-		f.store_string(JSON.stringify(d))
+	SaveIO.write(d)   # the safe write (save_io.gd)
 
 # ------------------------------------------------------------------ setup
 
