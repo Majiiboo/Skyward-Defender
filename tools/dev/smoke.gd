@@ -1830,7 +1830,7 @@ func _check_sources() -> void:
 	for k in Materials.ORDER:   # a real, repeatable source for every material (not only "crystals stand in")
 		var real := 0
 		for ln in Sources.list(String(k)):
-			if not String(ln.text).begins_with("Short in an upgrade"):
+			if not String(ln.text).begins_with("Short in a weapon"):
 				real += 1
 		_expect(real >= 1, "Sources: material '%s' can be earned somewhere" % String(k))
 	_expect(Sources.first_short({"coins": 10, "parts": {"alloy": 5}}, {"alloy": 3, "cell": 1}, 5) == "cell" and Sources.first_short({"coins": 1}, {}, 5) == "coins" and Sources.first_short({"coins": 9}, {}, 5) == "", "Sources: the first thing short of a price")

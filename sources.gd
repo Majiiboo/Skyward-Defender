@@ -385,10 +385,8 @@ static func _build(id: String) -> Array:
 		add.call("Trophies and the Collection book (Quests)", GO_QUESTS)
 	if _in(Welcome.GIFT_DAY, id) > 0:
 		add.call("The welcome-back gift after a day away")
-	if id == "coins":
-		add.call("Resetting a weapon gives back everything its levels cost", GO_HERO)
 	if Parts.KINDS.has(id) or (Materials.is_material(id) and not id.begins_with("key_")):
-		add.call("Short in an upgrade? Crystals can stand in: %d each" % int(Parts.kind(id).crystals))
+		add.call("Short in a weapon or drone level? Crystals can stand in: %d each" % int(Parts.kind(id).crystals))
 	return out
 
 # ------------------------------------------------------------------ the sheet

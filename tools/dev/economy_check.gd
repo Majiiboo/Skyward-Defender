@@ -411,15 +411,13 @@ func _section_crystals() -> void:
 			float(rr.get("crystals", 0)) + float(rr.get("key_e", 0)) * float(ev["e"].get("crystals", 0.0)) + float(rr.get("key_u", 0)) * float(ev["u"].get("crystals", 0.0))])
 	var m5 := _meas(5)
 	var per_h := 3600.0 / (float(m5.s) + MENU_S)
-	print("   stage 5 again and again (0 power, %.0f s a win): every win an Uncommon key, an essence, 2 shards, a cell and sure salvage -> %.0f wins an hour = %.0f keys = %.0f crystals an hour as Uncommon chests, %.0f an hour if three keys are crafted into an Epic key (500 coins); plus about %s coins an hour" % [
-		float(m5.s), per_h, per_h, per_h * float(ev["u"].get("crystals", 0.0)), per_h / 3.0 * float(ev["e"].get("crystals", 0.0)), _n(per_h * (float(m5.coins) + float(ev["u"].get("coins", 0.0))))])
+	print("   %sstage 5 again and again (IF it cost no power; %.0f s a win): every win an Uncommon key, an essence, 2 shards, a cell and sure salvage -> %.0f wins an hour = %.0f keys = %.0f crystals an hour as Uncommon chests, %.0f an hour if three keys are crafted into an Epic key (500 coins); plus about %s coins an hour" % [
+		("CLOSED (stage 5 costs %d power since 2026-11-30). It was: " % Energy.cost(false, 5)) if Energy.cost(false, 5) > 0 else "OPEN: ", float(m5.s), per_h, per_h, per_h * float(ev["u"].get("crystals", 0.0)), per_h / 3.0 * float(ev["e"].get("crystals", 0.0)), _n(per_h * (float(m5.coins) + float(ev["u"].get("coins", 0.0))))])
 	print("   an Elite boss stage (8 power): an Epic key every win = %.0f crystals" % float(ev["e"].get("crystals", 0.0)))
-	for s in [30, 60]:
-		var mb := _meas(s)
-		var kept: float = (float(mb.coins) - _salvage_ev(s, false)) * 0.8   # four fifths of the stage fought, no salvage (that needs a win)
-		var tries: float = 3600.0 / (float(mb.s) * 0.8 + MENU_S + 20.0)
-		print("   a stage %d bounty LOST on purpose near the end (battle _end_run gives the %d power back; the coins, parts and XP picked up stay): about %s coins a try, %.0f tries an hour = %s coins an hour for 0 power" % [
-			s, Energy.cost(false, s), _n(kept), tries, _n(kept * tries)])
+	print("   a bounty LOST on purpose: CLOSED (battle _end_run: it gives the power back but keeps no coins and no parts; only the pilot XP of its kills stays)")
+	var boss_day := int(86400.0 / Energy.REGEN_S) / Energy.STAGE_COST
+	print("   a boss stage replayed with ALL of a day's power (%d wins, about %.1f hours): %d Uncommon Keycards (= %d Epic Keycards crafted = about %.0f crystals), %d essences, %d to %d shards of the hero on duty; the brake is power alone" % [
+		boss_day, boss_day * (float(_meas(10).s) + MENU_S) / 3600.0, boss_day, boss_day / 3, boss_day / 3.0 * float(ev["e"].get("crystals", 0.0)), boss_day, boss_day * 2, boss_day * 3])
 	print("-- PRICED IN CRYSTALS (days of play at %.0f a day, a regular player without the event; and at %.0f)" % [sum - (tr + shop_c) / 7.0, sum])
 	var prices := {}
 	for id in Heroes.ORDER:
@@ -743,8 +741,13 @@ func _spend() -> void:
 		var hid := Heroes.selected(h)
 		var el := Heroes.element_of(hid)
 		var coins := int(sv.get("coins", 0))
+		var reserve := 0   # coins he is SAVING for the Ascend (2026-11-30: cheapest-first alone never saved up for it)
 		if Heroes.level(h, hid) >= Heroes.level_cap(h, hid) and Heroes.tier(h, hid) < Gates.MAX_STAR:
 			var nd := Heroes.star_need(h, hid)
+			if Gates.door_open(sv, Heroes.tier(h, hid) + 1) and Heroes.shards(h, hid) >= int(nd.shards):
+				reserve = int(nd.coins) + 1000 * int(nd.mats.get(Materials.essence_of(el), 0))   # and for crafting its essences
+				if _base_avg() < _lin(B_REQ, int(sv.get("stage_unlocked", 1))) - 0.01:
+					reserve = 0   # (the base is what stops him: that comes first)
 			if Gates.door_open(sv, Heroes.tier(h, hid) + 1) and coins >= int(nd.coins):
 				if Heroes.shards(h, hid) < int(nd.shards) and Events.open(sv) and Events.shop_why_not(sv, "shards") == "":
 					Events.shop_buy(sv, "shards")
@@ -812,7 +815,7 @@ func _spend() -> void:
 		opts.sort_custom(func(x, y): return int(x.c) < int(y.c))
 		var bought := false
 		for o in opts:
-			if coins < int(o.c):
+			if coins - reserve < int(o.c):
 				break
 			match String(o.k):
 				"hero":
