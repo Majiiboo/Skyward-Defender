@@ -10089,9 +10089,9 @@ const _NO_BUGS: Array = []
 #   nightmare (Nyx's rifle): not a stream (Ember has the stream): quick BURSTS of three shade blades; the last
 #     blade of every third burst MARKS its bug (every hit on a marked bug is a crit)
 const ELEM_WPN := {
-	"ion": {"sidearm": {"damage": 0.76, "ramp_hit": 0.04, "ramp_max": 6, "ramp_hold": 0.8}},
+	"ion": {"sidearm": {"damage": 0.76, "ramp_hit": 0.05, "ramp_max": 6, "ramp_hold": 1.2}},
 	"void": {"heavy": {"drain_hit": 0.004}},
-	"nightmare": {"main": {"interval": 0.45, "damage": 0.84, "speed": 700.0, "range": 520.0, "hit_radius": 20.0, "frost": false, "burst": 3, "mark_every": 9, "mark_t": 0.5}},
+	"nightmare": {"main": {"interval": 0.45, "damage": 0.84, "speed": 700.0, "range": 520.0, "hit_radius": 20.0, "frost": false, "burst": 3, "mark_every": 12, "mark_t": 0.3}},
 }
 const HERO_WPN := {
 	"orbit": {   # feathers of light: fast, slim, far
@@ -10100,14 +10100,14 @@ const HERO_WPN := {
 		# THE SNIPER RIFLE (2026-11-30; it was a thin ray of quick bolts, 0.4 a bolt ten times a second): one round a
 		# second through every bug in its line (rail). Shots.shape_of makes it a "lance", not a stream, so none of
 		# the stream rules touch it; a level adds to the round, not to the pace (_weapon)
-		"main": {"interval": 1.0, "damage": 4.2, "speed": 760.0, "range": 1100.0, "hit_radius": 16.0, "rail": true, "ramp_hit": 0.06, "ramp_max": 4, "ramp_hold": 2.6},   # (his FOCUS: a bug he has already hit takes 6% more from each next round, four deep)   # (760 px/s, not faster: a hit is tested once a frame, and at 1100 the round stepped clean over small bugs at 30 frames a second)
+		"main": {"interval": 1.0, "damage": 3.6, "speed": 760.0, "range": 1100.0, "hit_radius": 18.0, "rail": true, "splash": 60.0, "splash_share": 0.7, "ramp_hit": 0.04, "ramp_max": 4, "ramp_hold": 2.6},   # (his FOCUS: a bug he has already hit takes 6% more from each next round, four deep)   # (760 px/s, not faster: a hit is tested once a frame, and at 1100 the round stepped clean over small bugs at 30 frames a second)
 		"heavy": {"moon": true, "speed": 640.0, "damage": 2.1, "splash": 62.0},   # (it never misses and always lands on the toughest bug: at 2.7 it cleared stages 20 s faster than any other launcher)
 	},
 	"gizmo": {   # thrown junk
 		"sidearm": {"speed": 480.0, "hit_radius": 26.0, "charge_splash": 44.0},
 		"twin": {"damage": 0.5, "spark_every": 0, "rico": 1, "rico_keep": 0.6},
 		"main": {"damage": 0.6, "range": 400.0, "coin_every": 16, "jitter": 0.05},
-		"heavy": {"gear": 1, "speed": 380.0, "damage": 1.75, "splash": 56.0, "shrap": 6, "scatter": 4, "scatter_dmg": 0.14},   # (signature mode, 2026-11-30: the hopper throws a handful of loose nuts and bolts with every gear; the gear was 2.2 alone)
+		"heavy": {"gear": 1, "speed": 380.0, "damage": 1.75, "splash": 56.0, "shrap": 6, "scatter": 4, "scatter_dmg": 0.09},   # (signature mode, 2026-11-30: the hopper throws a handful of loose nuts and bolts with every gear; the gear was 2.2 alone)
 	},
 	"tundra": {   # chunks of ice, heavy and slow
 		"sidearm": {"interval": 0.32, "damage": 1.16, "speed": 420.0, "hit_radius": 24.0, "frost": true, "frost_slow": 0.2, "charge_freeze": 0.7},
@@ -10122,14 +10122,14 @@ const HERO_WPN := {
 		"heavy": {"damage": 2.3, "splash": 58.0, "splash_share": 0.45, "pool": 3.5},
 	},
 	"mirage": {   # foxfire: wisps that curve toward a bug
-		"sidearm": {"damage": 0.64, "speed": 470.0, "seek": 2.6, "hit_radius": 20.0, "echo_every": 3, "echo_dmg": 0.5, "echo_ghost": 1.0},   # (signature mode, 2026-11-30: every 3rd shot is fired again by a decoy beside him at 60%; it was 0.76 with no echo)
+		"sidearm": {"damage": 0.6, "speed": 470.0, "seek": 2.6, "hit_radius": 20.0, "echo_every": 3, "echo_dmg": 0.5, "echo_ghost": 1.0},   # (signature mode, 2026-11-30: every 3rd shot is fired again by a decoy beside him at 60%; it was 0.76 with no echo)
 		"twin": {"damage": 0.5, "weave": true, "seek": 1.6},
 		"main": {"damage": 0.46, "range": 420.0, "seek": 1.8, "ghost_t": 1.0},
 		"heavy": {"damage": 1.6, "splash": 0.0, "speed": 400.0, "wisps": 3, "wisp_dmg": 0.3},
 	},
 	"blaze": {   # sun-claws: wide, short
 		"sidearm": {"damage": 1.0, "speed": 560.0, "range": 380.0, "hit_radius": 34.0, "claw": 1},
-		"twin": {"projectiles": 4, "damage": 0.31, "speed": 560.0, "range": 300.0, "hit_radius": 24.0, "fan": 0.24},   # (signature mode, 2026-11-30: each forearm throws a short, wide fan of two; it was two crossing claws at 0.62, 360 px)
+		"twin": {"projectiles": 4, "damage": 0.36, "speed": 560.0, "range": 300.0, "hit_radius": 24.0, "fan": 0.15},   # (signature mode, 2026-11-30: each forearm throws a short, wide fan of two; it was two crossing claws at 0.62, 360 px)
 		"main": {"projectiles": 3, "spread": 0.5, "damage": 0.3, "range": 280.0, "speed": 500.0, "hit_radius": 28.0, "cone_pierce": true},
 		"heavy": {"sun": true, "speed": 170.0, "damage": 0.55, "splash": 0.0, "sun_r": 62.0, "range": 580.0},
 	},
@@ -10260,7 +10260,7 @@ func _hk_shot(nb: Dictionary, w: Dictionary, i: int, count: int, dir: Vector2, c
 			var m_arm: int = n_l if i < n_l else count - n_l
 			var k_arm: int = i if i < n_l else i - n_l
 			nb.pos = Vector2(nb.pos) - dir.orthogonal() * arm * 11.0
-			nb.vel = dir.rotated(arm * 0.1 + (float(k_arm) - float(m_arm - 1) * 0.5) * float(w.fan)) * speed
+			nb.vel = dir.rotated(arm * 0.06 + (float(k_arm) - float(m_arm - 1) * 0.5) * float(w.fan)) * speed
 		if float(w.get("sz", 1.0)) != 1.0:   # Tundra: a huge shell
 			nb["sz"] = float(w.sz)
 		if int(w.get("scatter", 0)) > 0 and i == 0:   # Patch: a handful of loose nuts and bolts leaves the hopper with every gear
@@ -10296,8 +10296,8 @@ func _hk_shot(nb: Dictionary, w: Dictionary, i: int, count: int, dir: Vector2, c
 				_echo_t = time_alive
 		if w.get("cone_pierce", false):   # a cone (blizzard, heat haze) blows through everything in it
 			nb.pierce = true
-		if float(w.get("lance_mark", 0.0)) > 0.0:   # the sniper rifle s third shape: every bug the round passes through is marked (shots crit it)
-			nb["marks"] = float(w.lance_mark)
+		if int(w.get("splinter", 0)) > 0:   # the sniper rifle s third shape: the first bug the round strikes bursts into feathers (_hk_post, as the gear s shrapnel)
+			nb["shrapn"] = int(w.splinter)
 		if int(w.get("pierce1", 0)) > 0:
 			nb.pierce_left = int(nb.pierce_left) + int(w.pierce1)
 		if int(w.get("claw", 0)) > 0:   # a claw swipe cuts through
@@ -10854,7 +10854,7 @@ func _hk_draw() -> void:
 	if _hk == "blaze" and time_alive - _hk_fire_t < 0.13 and not picking and float(_weapon().get("fan", 0.0)) > 0.0:   # Flame Fans: a short cone of fire from each forearm as he fires
 		var fw: Dictionary = _weapon()
 		for fs in [-1.0, 1.0]:
-			Shots.draw_cone(_fx, _muzzle_world() - _hk_dir.orthogonal() * fs * 11.0, _hk_dir.rotated(fs * 0.1), float(fw.fan) * 0.5 + 0.14, float(fw.get("range", 300.0)) * 0.9, _shot_key, time_alive + fs)
+			Shots.draw_cone(_fx, _muzzle_world() - _hk_dir.orthogonal() * fs * 11.0, _hk_dir.rotated(fs * 0.06), float(fw.fan) * 0.5 + 0.14, float(fw.get("range", 300.0)) * 0.9, _shot_key, time_alive + fs)
 	if time_alive - _echo_t < 0.3 and not picking:   # Echo Shot: the decoy that fired, a shape of light fading out (the look of the Mirror Image phantoms)
 		var ea: float = 1.0 - (time_alive - _echo_t) / 0.3
 		_fx.draw_circle(_echo_at, 18.0, Color(glow, 0.16 * ea))

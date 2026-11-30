@@ -167,8 +167,8 @@ const FORMS_BY_ELEMENT := {
 		{"name": "Deep drain", "text": "Heals twice as much", "mods": {"drain_x": 2.0}},
 		{"name": "Leech", "text": "Drained bugs are slowed", "mods": {"drain_x": 2.0, "drain_slow": 0.25}}]},
 	"nightmare": {"main": [
-		{"name": "Four blades", "text": "Bursts of four blades", "mods": {"burst": 4, "damage": 0.66, "mark_every": 8}},
-		{"name": "Long blades", "text": "Blades fly on through a bug, and a mark lasts longer", "mods": {"burst": 4, "damage": 0.66, "mark_every": 8, "mark_t": 0.7, "blade_pierce": 1}}]},
+		{"name": "Four blades", "text": "Bursts of four blades", "mods": {"burst": 4, "damage": 0.62, "mark_every": 16}},
+		{"name": "Long blades", "text": "Blades fly on through a bug, and a mark lasts longer", "mods": {"burst": 4, "damage": 0.62, "mark_every": 16, "mark_t": 0.4, "blade_pierce": 1}}]},
 	"solar": {
 		"twin": [
 			{"name": "Packed shots", "text": "Shots burst and scorch the bugs around the one they hit", "mods": {"splash": 36.0, "splash_share": 0.5}},
@@ -185,7 +185,7 @@ const FORMS_BY_ELEMENT := {
 			{"name": "Third feather", "text": "Every other volley throws a third feather", "mods": {"speed": 860.0, "damage": 0.57, "extra_every": 2}}],
 		"main": [
 			{"name": "Steady hand", "text": "Every 4th round is charged: it hits 60% harder", "mods": {"charge": 4, "charge_mult": 1.6}},
-			{"name": "Tracer round", "text": "Bugs the round passes through are marked: for a moment every shot crits them", "mods": {"charge": 4, "charge_mult": 1.6, "lance_mark": 1.3}}],
+			{"name": "Splinter round", "text": "The first bug a round strikes bursts into five feathers of light", "mods": {"charge": 4, "charge_mult": 1.6, "splinter": 5}}],
 		"heavy": [
 			{"name": "Wide moon", "text": "The blast reaches a third further", "mods": {"splash": 82.0}},
 			{"name": "Twin moons", "text": "A second, smaller disc drops on another bug", "mods": {"splash": 82.0, "moon2": true}}],
