@@ -1998,7 +1998,7 @@ func _fire(origin: Vector2, dir: Vector2, target_id: int = -2, pierce: bool = fa
 			"dmg": float(w.damage) * damage_mult * (1.3 if _ult_live > 0.0 and _live_ups >= 2 else 1.0) * ((float(w.get("charge_mult", 3.0)) if w_charged else 3.0) if crit else 1.0) * (2.0 if rail else 1.0) * (_crit_dmg if lucky else 1.0),
 			"r": float(w.hit_radius), "tid": target_id, "col": "cyan", "big": w.get("big", false) or crit or rail or lucky,
 			"pierce": pierce or rail or rail_gun or (w_charged and bool(w.get("charge_pierce", false))) or (_ult_live > 0.0 and (_ult_kind == "phase" or _ult_kind == "watch" or (_live_ups >= 3 and _ult_kind == "volley"))) or (_pierce5 and _shot_n % maxi(_pierce_every, 2) == 0) or (_mastery_pierce > 0 and _shot_n % _mastery_pierce == 0), "hits": [],
-			"spark": chain_level if chain_level > 0 and _shot_n % _chain_every == 0 else (1 if int(w.get("spark_every", 0)) > 0 and _shot_n % int(w.spark_every) == 0 else 0), "pierce_left": pierce_level,
+			"spark": chain_level if chain_level > 0 and _shot_n % _chain_every == 0 else (1 if int(w.get("spark_every", 0)) > 0 and _shot_n % int(w.spark_every) == 0 else 0), "pierce_left": pierce_level + (int(w.get("pierce1", 0)) if _hk == "" else 0),
 			"frost": frost_level > 0 or (bool(w.get("frost", false)) and _stream_fx == "slow"), "rail": rail or rail_gun, "lucky": lucky,
 			"shape": _shot_shape, "sn": _shot_n, "born": time_alive, "lane": i, "burn": (bool(w.get("frost", false)) and _stream_fx == "burn") or int(_steps.get("burn_hit", 0)) > 0,
 			"splash_share": float(w.get("splash_share", 0.6)), "fslow": float(w.get("frost_slow", 0.0)),
@@ -10724,8 +10724,11 @@ const _NO_BUGS: Array = []
 #   nightmare (Nyx's rifle): not a stream (Ember has the stream): quick BURSTS of three shade blades; the last
 #     blade of every third burst MARKS its bug (every hit on a marked bug is a crit)
 const ELEM_WPN := {
-	"ion": {"sidearm": {"damage": 0.76, "ramp_hit": 0.05, "ramp_max": 6, "ramp_hold": 1.2}},
-	"void": {"heavy": {"drain_hit": 0.004}},
+	"ion": {"sidearm": {"damage": 0.9, "hit_radius": 24.0, "ramp_hit": 0.05, "ramp_max": 6, "ramp_hold": 1.2}},
+	"void": {"heavy": {"drain_hit": 0.004, "damage": 2.4}},   # (LEVELLING 2026-11-30, REVIEW-heroes-twelve.md: the three launchers stood at 93-97% shield where the middle is about 75; the shell was 2.6)
+	# the two STREAMS wash THROUGH the first bug and reach a little further (they did the damage but stopped on the front bug and let the line through: Ember 37% shield at stage 45, Frost 23% and two fights lost at stage 40)
+	"frost": {"main": {"range": 460.0, "pierce1": 1}},
+	"solar": {"main": {"range": 460.0, "pierce1": 1}},
 	"scavenger": {"twin": {"damage": 0.64}},   # (Sparks: his welders were the weakest weapon of the twelve in the sweeps, 0.52 a bolt)
 	"nightmare": {"main": {"interval": 0.45, "damage": 0.84, "speed": 700.0, "range": 520.0, "hit_radius": 20.0, "frost": false, "burst": 3, "mark_every": 12, "mark_t": 0.3}},
 }
@@ -10736,25 +10739,25 @@ const HERO_WPN := {
 		# THE SNIPER RIFLE (2026-11-30; it was a thin ray of quick bolts, 0.4 a bolt ten times a second): one round a
 		# second through every bug in its line (rail). Shots.shape_of makes it a "lance", not a stream, so none of
 		# the stream rules touch it; a level adds to the round, not to the pace (_weapon)
-		"main": {"interval": 1.0, "damage": 3.2, "speed": 760.0, "range": 1100.0, "hit_radius": 18.0, "rail": true, "splash": 68.0, "splash_share": 0.95, "ramp_hit": 0.04, "ramp_max": 4, "ramp_hold": 2.6},   # (his FOCUS: a bug he has already hit takes 6% more from each next round, four deep)   # (760 px/s, not faster: a hit is tested once a frame, and at 1100 the round stepped clean over small bugs at 30 frames a second)
+		"main": {"interval": 1.0, "damage": 3.2, "speed": 760.0, "range": 1100.0, "hit_radius": 18.0, "rail": true, "splash": 78.0, "splash_share": 0.95, "ramp_hit": 0.04, "ramp_max": 4, "ramp_hold": 2.6},   # (his FOCUS: a bug he has already hit takes 6% more from each next round, four deep)   # (760 px/s, not faster: a hit is tested once a frame, and at 1100 the round stepped clean over small bugs at 30 frames a second)
 		"heavy": {"moon": true, "speed": 640.0, "damage": 2.1, "splash": 62.0},   # (it never misses and always lands on the toughest bug: at 2.7 it cleared stages 20 s faster than any other launcher)
 	},
 	"gizmo": {   # thrown junk
 		"sidearm": {"speed": 480.0, "hit_radius": 26.0, "charge_splash": 44.0},
 		"twin": {"damage": 0.5, "spark_every": 0, "rico": 1, "rico_keep": 0.6},
 		"main": {"damage": 0.6, "range": 400.0, "coin_every": 16, "jitter": 0.05},
-		"heavy": {"gear": 1, "speed": 380.0, "damage": 1.95, "splash": 56.0, "shrap": 6, "scatter": 4, "scatter_dmg": 0.12},   # (signature mode, 2026-11-30: the hopper throws a handful of loose nuts and bolts with every gear; the gear was 2.2 alone)
+		"heavy": {"gear": 1, "speed": 380.0, "damage": 1.8, "splash": 56.0, "shrap": 6, "scatter": 4, "scatter_dmg": 0.12},   # (signature mode, 2026-11-30: the hopper throws a handful of loose nuts and bolts with every gear; the gear was 2.2 alone)
 	},
 	"tundra": {   # chunks of ice, heavy and slow
 		"sidearm": {"interval": 0.32, "damage": 1.16, "speed": 420.0, "hit_radius": 24.0, "frost": true, "frost_slow": 0.2, "charge_freeze": 0.7},
 		"twin": {"damage": 0.44, "speed": 440.0, "splash": 30.0, "splash_share": 0.4},
 		"main": {"projectiles": 3, "spread": 0.5, "damage": 0.32, "range": 270.0, "speed": 520.0, "frost_slow": 0.4, "hit_radius": 28.0, "cone_pierce": true},   # (a blizzard blows THROUGH the bugs: at 0.24 a lane, 210 px and stopping on the first bug it lost stages 20 and 30 every time)
-		"heavy": {"speed": 300.0, "damage": 2.2, "splash": 68.0, "splash_slow": 0.3, "hit_radius": 34.0, "sz": 1.35, "ring": 8},   # (signature mode, 2026-11-30: a slow, huge shell, a wide blast that chills; it was 380 px/s, 2.4, blast 50)
+		"heavy": {"speed": 300.0, "damage": 2.0, "splash": 62.0, "splash_slow": 0.3, "hit_radius": 34.0, "sz": 1.35, "ring": 8},   # (signature mode, 2026-11-30: a slow, huge shell, a wide blast that chills; it was 380 px/s, 2.4, blast 50)
 	},
 	"inkwell": {   # ink
 		"sidearm": {"damage": 0.8, "speed": 480.0, "hit_radius": 24.0, "splash": 30.0, "splash_share": 0.3, "splash_slow": 0.2},
 		"twin": {"damage": 0.56, "puddle_r": 40.0},
-		"main": {"damage": 0.5, "range": 400.0, "coat_slow": 0.25, "puddle_every": 14, "puddle_r": 36.0, "puddle_t": 1.6},   # (signature mode, 2026-11-30: every 14th bolt leaves a short-lived puddle of ink that slows)
+		"main": {"damage": 0.5, "range": 460.0, "coat_slow": 0.25, "puddle_every": 10, "puddle_r": 36.0, "puddle_t": 2.2},   # (signature mode, 2026-11-30: every 14th bolt leaves a short-lived puddle of ink that slows)
 		"heavy": {"damage": 2.3, "splash": 58.0, "splash_share": 0.45, "pool": 3.5},
 	},
 	"mirage": {   # foxfire: wisps that curve toward a bug
@@ -10765,7 +10768,7 @@ const HERO_WPN := {
 	},
 	"blaze": {   # sun-claws: wide, short
 		"sidearm": {"damage": 1.0, "speed": 560.0, "range": 380.0, "hit_radius": 34.0, "claw": 1},
-		"twin": {"projectiles": 4, "damage": 0.44, "speed": 560.0, "range": 340.0, "hit_radius": 26.0, "fan": 0.13},   # (signature mode, 2026-11-30: each forearm throws a short, wide fan of two; it was two crossing claws at 0.62, 360 px)
+		"twin": {"projectiles": 4, "damage": 0.44, "speed": 560.0, "range": 380.0, "hit_radius": 26.0, "fan": 0.13},   # (signature mode, 2026-11-30: each forearm throws a short, wide fan of two; it was two crossing claws at 0.62, 360 px)
 		"main": {"projectiles": 3, "spread": 0.5, "damage": 0.3, "range": 280.0, "speed": 500.0, "hit_radius": 28.0, "cone_pierce": true},
 		"heavy": {"sun": true, "speed": 170.0, "damage": 0.55, "splash": 0.0, "sun_r": 62.0, "range": 580.0},
 	},
@@ -11003,6 +11006,7 @@ func _hk_shot(nb: Dictionary, w: Dictionary, i: int, count: int, dir: Vector2, c
 		sb.shape = "ball"
 		sb["lane"] = 40
 		sb["ttl"] = 1.4
+		sb["seek"] = 3.0   # (2026-11-30: a stray bolt flew off at a random angle and mostly missed: the card measured as nothing. Now it leans toward a bug)
 		if _screw_rico:
 			sb["rico"] = 1
 			sb["rico_keep"] = 0.7
@@ -11305,7 +11309,7 @@ func _hk_card(id: String, lv: int) -> void:
 			_screw_rico = lv >= 3
 			_screw_dmg = 1.0 if lv >= 5 else 0.5
 		"tundra_paw":
-			_paw_every = [6, 5, 5, 4, 4][i]
+			_paw_every = [5, 4, 4, 3, 3][i]
 			_paw_slow = lv >= 3
 			_paw_freeze = lv >= 5
 		"inkwell_stain":
