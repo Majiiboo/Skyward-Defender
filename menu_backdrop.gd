@@ -41,6 +41,10 @@ func _process(delta: float) -> void:
 		# battery saver: the wallpaper only redraws a few times a second
 		if Engine.get_process_frames() % 6 != 0:
 			return
+	elif Perf.mode == "balanced" and Engine.get_process_frames() % 2 != 0:
+		# (performance pass 2026-11-30) the sky drifts a fraction of a pixel a frame: drawn again every
+		# second frame it looks the same and the menus do half the wallpaper work. Full throttle: every frame.
+		return
 	queue_redraw()
 
 # the page's size can lag a frame behind the screen when a scene opens on its own: always
@@ -62,7 +66,7 @@ func _draw() -> void:
 		var y: float = fposmod(float(m.y) - _t * float(m.v), 1.0)
 		var x: float = float(m.x) + sin(_t * 0.4 + float(m.ph)) * 0.01
 		var a: float = 0.10 + 0.10 * sin(_t * 1.3 + float(m.ph))
-		draw_circle(Vector2(x * sz.x, y * sz.y), float(m.s), Color(0.6, 0.85, 1.0, a))
+		Backdrop.dot(self, Vector2(x * sz.x, y * sz.y), float(m.s), Color(0.6, 0.85, 1.0, a))
 	_life_draw(sz, _t)
 	# vignette: darker top band (under the title) and bottom (under the nav bar)
 	var top := PackedVector2Array([Vector2(0, 0), Vector2(sz.x, 0), Vector2(sz.x, 140), Vector2(0, 140)])
@@ -105,6 +109,6 @@ func _life_draw(sz: Vector2, dt_total: float) -> void:
 			var tail := head - Vector2(_shoot.dx, _shoot.dy).normalized() * 70.0 * (1.0 - k * 0.5)
 			var a2 := sin(k * PI)
 			draw_line(tail, head, Color(0.8, 0.95, 1.0, 0.0 + 0.6 * a2), 1.5, true)
-			draw_circle(head, 2.0, Color(1, 1, 1, a2))
+			Backdrop.dot(self, head, 2.0, Color(1, 1, 1, a2))
 	elif dt_total > _next_shoot:
 		_shoot = {"t": 0.0, "x": _rng.randf_range(0.1, 0.7), "y": _rng.randf_range(0.05, 0.3), "dx": _rng.randf_range(0.2, 0.4), "dy": _rng.randf_range(0.15, 0.3)}

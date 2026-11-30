@@ -40,10 +40,106 @@ static func shield_y(size: Vector2, horizon_y: float, x: float, lift: float = 44
 	var u := (x - size.x * 0.5) / (size.x * 0.5)
 	return horizon_y - lift * (1.0 - u * u)
 
+# A soft round light: fourteen see-through discs laid on each other, from `radius` down to an eighth
+# of it. It used to be drawn as fourteen circles, and on a phone every circle is its own draw call
+# and its own little buffer made and thrown away each frame (a hunter, a wingman, a nebula: fourteen
+# each, every frame). Now the same stack of discs is painted ONCE into a small picture and drawn as
+# one quad, which batches with its neighbours (performance pass, 2026-11-30). The look is the same
+# stack: on an additive layer the discs add up, on a normal layer they cover each other, so there is
+# one picture for adding and one per strength for covering.
+const GLOW_N := 14
+const GLOW_PX := 64
+static var _glow_tex := {}
+static var FAST_SHAPES := true   # false = the old circles (to compare pictures and timings)
+
 static func soft_glow(c: CanvasItem, centre: Vector2, radius: float, col: Color) -> void:
-	for i in 14:
-		var t := float(i) / 13.0
-		c.draw_circle(centre, lerpf(radius, radius * 0.12, t), Color(col, col.a * 0.16))
+	var a: float = col.a * 0.16
+	if not FAST_SHAPES:
+		for i in GLOW_N:
+			var t := float(i) / 13.0
+			c.draw_circle(centre, lerpf(radius, radius * 0.12, t), Color(col, a))
+		return
+	if a <= 0.0 or radius <= 0.0:
+		return
+	var half: float = radius * (GLOW_PX * 0.5) / (GLOW_PX * 0.5 - 1.0)
+	var rect := Rect2(centre.x - half, centre.y - half, half * 2.0, half * 2.0)
+	var mat: Material = c.material
+	if mat is CanvasItemMaterial and (mat as CanvasItemMaterial).blend_mode == CanvasItemMaterial.BLEND_MODE_ADD:
+		# adding light: the centre gets fourteen times one disc; more than a whole picture's worth goes on in passes
+		var total: float = a * GLOW_N
+		var passes: int = maxi(ceili(total), 1)
+		for i in passes:
+			c.draw_texture_rect(_glow(0), rect, false, Color(col.r, col.g, col.b, total / passes))
+		return
+	c.draw_texture_rect(_glow(clampi(roundi(a * 250.0), 1, 250)), rect, false, Color(col.r, col.g, col.b, 1.0))
+
+# the stack of discs as a picture: key 0 = for an additive layer (how many discs cover a point, as a
+# share of fourteen), key n = for a normal layer with each disc at n / 250 see-through
+static func _glow(key: int) -> Texture2D:
+	if _glow_tex.has(key):
+		return _glow_tex[key]
+	var rt: float = GLOW_PX * 0.5 - 1.0
+	var a: float = key / 250.0
+	var lut := PackedByteArray()
+	lut.resize(GLOW_PX * 3)   # (the corner of a quarter is 0.71 of the picture away, in quarter pixels)
+	for j in lut.size():
+		var d: float = j * 0.25
+		var v := 0.0
+		var through := 1.0
+		for i in GLOW_N:
+			var cov: float = clampf(rt * lerpf(1.0, 0.12, float(i) / 13.0) + 0.5 - d, 0.0, 1.0)
+			if cov <= 0.0:
+				break   # the discs only get smaller
+			v += cov
+			through *= 1.0 - a * cov
+		lut[j] = clampi(roundi((v / GLOW_N if key == 0 else 1.0 - through) * 255.0), 0, 255)
+	_glow_tex[key] = _radial_tex(GLOW_PX, lut)
+	return _glow_tex[key]
+
+# a round white picture `s` px across from its see-through along the radius (lut: one value a quarter
+# pixel). Only one quarter is worked out in script, the other three are mirrored by the engine.
+static func _radial_tex(s: int, lut: PackedByteArray) -> Texture2D:
+	var h: int = s / 2
+	var q := PackedByteArray()
+	q.resize(h * h * 2)
+	var last: int = lut.size() - 1
+	for y in h:
+		for x in h:
+			var o: int = (y * h + x) * 2
+			q[o] = 255
+			q[o + 1] = lut[mini(int(sqrt((x + 0.5) * (x + 0.5) + (y + 0.5) * (y + 0.5)) * 4.0), last)]
+	var quad := Image.create_from_data(h, h, false, Image.FORMAT_LA8, q)   # the bottom right quarter
+	var img := Image.create_empty(s, s, false, Image.FORMAT_LA8)
+	var all := Rect2i(0, 0, h, h)
+	img.blit_rect(quad, all, Vector2i(h, h))
+	quad.flip_x()
+	img.blit_rect(quad, all, Vector2i(0, h))
+	quad.flip_y()
+	img.blit_rect(quad, all, Vector2i(0, 0))
+	quad.flip_x()
+	img.blit_rect(quad, all, Vector2i(h, 0))
+	img.generate_mipmaps()   # (the project draws pictures with mipmaps: a small dot stays smooth)
+	return ImageTexture.create_from_image(img)
+
+# A filled circle as one batched quad (see soft_glow for why): a small white disc picture, tinted.
+# Three sizes of picture so a spark and a big aura both keep a clean edge.
+static var _dot_tex := {}
+
+static func dot(c: CanvasItem, centre: Vector2, radius: float, col: Color) -> void:
+	if not FAST_SHAPES:
+		c.draw_circle(centre, radius, col)
+		return
+	if radius <= 0.0:
+		return
+	var s: int = 16 if radius <= 3.0 else (64 if radius <= 24.0 else 128)
+	if not _dot_tex.has(s):
+		var lut := PackedByteArray()
+		lut.resize(s * 3)
+		for j in lut.size():
+			lut[j] = clampi(roundi(clampf(s * 0.5 - 0.5 - j * 0.25, 0.0, 1.0) * 255.0), 0, 255)
+		_dot_tex[s] = _radial_tex(s, lut)
+	var half: float = radius * (s * 0.5) / (s * 0.5 - 1.0)
+	c.draw_texture_rect(_dot_tex[s], Rect2(centre.x - half, centre.y - half, half * 2.0, half * 2.0), false, col)
 
 static func draw_sky(c: CanvasItem, size: Vector2, elite: bool, stars: Array, t: float, shift: float = 0.0) -> void:
 	var top_col := Color(0.10, 0.05, 0.24) if elite else Color(0.04, 0.07, 0.20)
@@ -82,7 +178,7 @@ static func draw_sky_extras(c: CanvasItem, size: Vector2, stars: Array, t: float
 		if strength < 1.0 and d < 0.5:
 			continue   # over a painting only the nearer stars show
 		var col := Color(0.8, 0.9, 1.0, a) if d > 0.7 else Color(1, 1, 1, a)
-		c.draw_circle(Vector2(x, y * size.y), lerpf(0.5, 1.4, d), col)
+		dot(c, Vector2(x, y * size.y), lerpf(0.5, 1.4, d), col)
 	# a shooting star every ~9 s, somewhere across the top half
 	var slot := floorf(t / 9.0)
 	var ph := (t - slot * 9.0) / 0.8
@@ -95,7 +191,7 @@ static func draw_sky_extras(c: CanvasItem, size: Vector2, stars: Array, t: float
 		var fade := sin(ph * PI)
 		c.draw_line(head - dir * 46.0, head, Color(0.8, 0.9, 1.0, 0.0), 1.0, true)
 		c.draw_line(head - dir * 26.0, head, Color(0.85, 0.95, 1.0, 0.55 * fade * strength), 1.2, true)
-		c.draw_circle(head, 1.3, Color(1, 1, 1, 0.9 * fade * strength))
+		dot(c, head, 1.3, Color(1, 1, 1, 0.9 * fade * strength))
 
 # Luna's painted world for an area (backdrops/<key>.webp), covering the screen with its
 # bottom edge at bottom_y (the base strip sits on its ground). It is a little wider than
@@ -126,6 +222,17 @@ static func _sky(name: String) -> Texture2D:
 		var path := "res://skies/%s" % name
 		_sky_tex[name] = load(path) if ResourceLoader.exists(path) else null
 	return _sky_tex[name]
+
+# a planet's eight floaters, looked up once (their names used to be put together eight times a frame)
+static var _float_sets := {}
+
+static func _floats(p: String) -> Array:
+	if not _float_sets.has(p):
+		var list: Array = []
+		for i in FLOAT_LANES.size():
+			list.append(_sky("%s_float_%d.png" % [p, i]))
+		_float_sets[p] = list
+	return _float_sets[p]
 
 # the floaters' lanes: eight pieces, each on its own slow path across the sky (a sine on x,
 # a crawl on y), the big one (cell 3) far and slow, the ship (cell 4) fast and small
@@ -166,8 +273,9 @@ static func draw_sky_layers(c: CanvasItem, size: Vector2, bottom_y: float, key: 
 		c.draw_texture_rect(clouds, Rect2(cx, cy - chh, cw, chh), false, ccol)
 		c.draw_texture_rect(clouds, Rect2(cx, cy, cw, chh), false, ccol)
 	# the floaters, behind the planet (they pass behind the horizon)
+	var fts: Array = _floats(p)
 	for i in FLOAT_LANES.size():
-		var ft: Texture2D = _sky("%s_float_%d.png" % [p, i])
+		var ft: Texture2D = fts[i]
 		if ft == null:
 			continue
 		var lane: Dictionary = FLOAT_LANES[i]
@@ -233,10 +341,10 @@ static func draw_horizon(c: CanvasItem, size: Vector2, horizon_y: float, elite: 
 			2:  # spire
 				c.draw_rect(Rect2(x - w * 0.5, y - h * 0.5, w, h * 0.5 + 3.0), body)
 				c.draw_colored_polygon(PackedVector2Array([Vector2(x - w * 0.5, y - h * 0.5), Vector2(x + w * 0.5, y - h * 0.5), Vector2(x, y - h * 1.3)]), body)
-				c.draw_circle(Vector2(x, y - h * 1.3), 1.4, Color(1.0, 0.35, 0.42, 0.5 + 0.5 * sin(t * 2.0 + b.ph)))
+				dot(c, Vector2(x, y - h * 1.3), 1.4, Color(1.0, 0.35, 0.42, 0.5 + 0.5 * sin(t * 2.0 + b.ph)))
 			3:  # dome
 				c.draw_rect(Rect2(x - w * 0.5, y - h * 0.5, w, h * 0.5 + 3.0), body)
-				c.draw_circle(Vector2(x, y - h * 0.5), w * 0.5, body)
+				dot(c, Vector2(x, y - h * 0.5), w * 0.5, body)
 		c.draw_line(Vector2(x - w * 0.5, y - h * (0.5 if int(b.kind) > 1 else 1.0)), Vector2(x + w * 0.5, y - h * (0.5 if int(b.kind) > 1 else 1.0)), Color(rim, 0.3), 1.2)
 		if sin(t * 0.5 + b.ph * 3.0) > -0.2:
 			var rows := int(h / 6.0)
@@ -353,7 +461,7 @@ static func draw_core_base(c: CanvasItem, width: float, base_y: float, bottom_y:
 		c.draw_line(eye, p, BASE_EDGE if not on else Color(Color(pd.col), 0.45), 1.5, true)
 		if on and live:   # a bead of light runs from the core out to the pod
 			var u := fposmod(t * 0.55 + i * 0.27, 1.0)
-			c.draw_circle(eye.lerp(p, u), 2.2 * k, Color(Color(pd.col), 0.9 * sin(u * PI)))
+			dot(c, eye.lerp(p, u), 2.2 * k, Color(Color(pd.col), 0.9 * sin(u * PI)))
 	# a gold line between two pods whose buildings are linked (Base.LINKS), bowed away from the core
 	for lk in links:
 		if int(lk[0]) < 0 or int(lk[1]) < 0:
@@ -374,22 +482,22 @@ static func draw_core_base(c: CanvasItem, width: float, base_y: float, bottom_y:
 	c.draw_arc(Vector2(width * 0.5, bottom_y), CORE_R * k * 0.78, PI * 1.12, PI * 1.38, 12, Color(BASE_EDGE, 0.8), 1.2, true)
 	c.draw_arc(Vector2(width * 0.5, bottom_y), CORE_R * k * 0.78, PI * 1.62, PI * 1.88, 12, Color(BASE_EDGE, 0.8), 1.2, true)
 	var beat := 0.5 + 0.5 * sin(t * 2.4)
-	c.draw_circle(eye, 21.0 * k, Color(0.027, 0.047, 0.094))
+	dot(c, eye, 21.0 * k, Color(0.027, 0.047, 0.094))
 	c.draw_arc(eye, 21.0 * k, 0.0, TAU, 40, Color(core_col, 0.55 + 0.35 * beat), 1.6, true)
 	c.draw_arc(eye, (21.0 + 5.0 * beat) * k, 0.0, TAU, 40, Color(core_col, 0.22 * (1.0 - beat)), 1.0, true)
-	c.draw_circle(eye, (9.0 + 1.6 * beat) * k * (0.55 + 0.45 * clampf(power, 0.0, 1.0) if live else 0.7), core_col)
-	c.draw_circle(eye, 3.6 * k, Color(1, 1, 1, 0.95))
+	dot(c, eye, (9.0 + 1.6 * beat) * k * (0.55 + 0.45 * clampf(power, 0.0, 1.0) if live else 0.7), core_col)
+	dot(c, eye, 3.6 * k, Color(1, 1, 1, 0.95))
 	# the pods
 	for i in mini(pods.size(), POD_OFFS.size()):
 		var pd: Dictionary = pods[i]
 		var p := pod_pos(i, width, base_y)
 		var r := POD_R * k
 		if not bool(pd.get("open", false)):   # a slot not opened yet: a dim, dashed ring
-			c.draw_circle(p, r, Color(BASE_NAVY, 0.9))
+			dot(c, p, r, Color(BASE_NAVY, 0.9))
 			for s in 10:
 				c.draw_arc(p, r, TAU * s / 10.0, TAU * (s + 0.55) / 10.0, 5, Color(0.45, 0.55, 0.72, 0.8), 1.3, true)
 			continue
-		c.draw_circle(p, r, BASE_NAVY)
+		dot(c, p, r, BASE_NAVY)
 		if pd.get("tex") == null:   # open, nothing built on it
 			c.draw_arc(p, r, 0.0, TAU, 40, BASE_EDGE, 1.5, true)
 			c.draw_line(p - Vector2(5 * k, 0), p + Vector2(5 * k, 0), BASE_EDGE, 1.5, true)
@@ -398,7 +506,7 @@ static func draw_core_base(c: CanvasItem, width: float, base_y: float, bottom_y:
 		var col: Color = pd.col
 		var fl: float = clampf(float(pd.get("flash", 0.0)), 0.0, 1.0)
 		var lv: int = int(pd.get("level", 1))
-		c.draw_circle(p, r - 4.0 * k, Color(0.027, 0.047, 0.094))
+		dot(c, p, r - 4.0 * k, Color(0.027, 0.047, 0.094))
 		c.draw_arc(p, r, 0.0, TAU, 40, col.lerp(Color.WHITE, fl), 2.0 + 1.5 * fl, true)
 		if lv >= 5:    # four plates round the ring (the pod's second look)
 			for s in 4:
@@ -462,7 +570,7 @@ static func _draw_core_art(c: CanvasItem, width: float, base_y: float, t: float,
 		c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 		if on and live:
 			var u := fposmod(t * 0.55 + i * 0.27, 1.0)
-			c.draw_circle(eye.lerp(p, u), 2.4 * k, Color(Color(pd.col).lerp(Color.WHITE, 0.4), 0.95 * sin(u * PI)))
+			dot(c, eye.lerp(p, u), 2.4 * k, Color(Color(pd.col).lerp(Color.WHITE, 0.4), 0.95 * sin(u * PI)))
 	# links between pods (Base.LINKS): a gold line bowed away from the core
 	for lk in links:
 		if int(lk[0]) < 0 or int(lk[1]) < 0:

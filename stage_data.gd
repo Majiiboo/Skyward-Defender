@@ -257,8 +257,15 @@ const SCRAP := ["mite", "hulk", "rivet", "dart", "bolt", "wrecker", "queen"]
 const MAGMA := ["cinder", "crust", "spitfire", "comet", "coal", "smelter", "caldera"]
 const CRYSTAL := ["sliver", "geode", "lancer", "spike", "shardling", "refractor", "monolith"]
 
+static var _is_boss := {}   # the answer per id, kept: the fight asks this many times a bug a frame
+
 static func is_boss(id: String) -> bool:
-	return ENEMIES.has(id) and Array(ENEMIES[id].traits).has("boss")
+	var known: Variant = _is_boss.get(id)
+	if known != null:
+		return known
+	var yes: bool = ENEMIES.has(id) and Array(ENEMIES[id].traits).has("boss")
+	_is_boss[id] = yes
+	return yes
 
 # the boss of a stage's planet: the Salvage Queen on the Scrap Belt (planet 2), else the Hive
 # Mother (the later planets get their own with their families); `mini` = the zone-A mini-boss
