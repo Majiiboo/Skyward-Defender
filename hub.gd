@@ -706,8 +706,8 @@ func _build_home_clean() -> void:
 		sbtn.pressed.connect(func(): _smooth_change_scene("res://season_page.tscn"))
 		col.add_child(sbtn)
 	if Research.open(Progress.read()):   # the Research Lab on Home (Rudy 2026-11-26: he never found it on the Base page)
-		var rpic: Texture2D = Unlocks.pic("research")
-		var rbtn := _round_button("ResearchButton", rpic if rpic != null else UIKit.ic("tab_trophies"), 54.0, 36)
+		var rbtn := _round_button("ResearchButton", Research.lab_pic(), 54.0, 34)
+		ResearchBadge.attach(rbtn)   # a ring round it while a project runs + a small tag: LAB / time left / DONE
 		_add_dot(rbtn)
 		_dot_btns["ResearchButton"] = rbtn
 		rbtn.pressed.connect(func(): _smooth_change_scene("res://research_page.tscn"))
@@ -1735,7 +1735,7 @@ func _refresh_dots(s: Dictionary) -> void:
 	UIKit.dot(_nav_btn("NavQuests"), at.quests)
 	UIKit.dot(_nav_btn("NavStore"), at.store)
 	UIKit.dot(_nav_btn("NavGear"), at.gear)
-	var want := {"DailyButton": at.quests, "GiftsButton": at.store, "PatrolButton": at.patrol, "SeasonButton": Season.claimable(s), "ResearchButton": Research.ready(s) or Research.idle(s)}
+	var want := {"DailyButton": at.quests, "GiftsButton": at.store, "PatrolButton": at.patrol, "SeasonButton": Season.claimable(s), "ResearchButton": Research.wants(s)}
 	for id in want:
 		if _dot_btns.has(id) and is_instance_valid(_dot_btns[id]):
 			UIKit.dot(_dot_btns[id], want[id])
