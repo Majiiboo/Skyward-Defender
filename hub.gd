@@ -1137,6 +1137,7 @@ func _update_stage_label() -> void:
 	var sec := StageData.sector(stage)
 	_mode_tag.text = "%s %d  ·  %s  ·  WEAK TO %s" % ["ELITE" if is_elite else "STANDARD", stage, String(StageData.area(stage).name).to_upper(), Heroes.element_name(Heroes.family(stage).weak).to_upper()]   # the element to bring (heroes)
 	_weak_icon.texture = UIKit.element_icon(String(Heroes.family(stage).weak))
+	_paint_weak(Progress.read())
 	_mode_tag.add_theme_color_override("font_color", PURPLE if is_elite else CYAN)
 	_stage_btn.text = StageData.stage_name(stage)
 	_stage_btn.modulate.a = 1.0 if stage <= _top_stage() else 0.5
@@ -1697,7 +1698,20 @@ func _on_energy_changed() -> void:
 # Red dots (dev142): one rule, Progress.attention, feeds the nav tabs (Store, Gear, Quests)
 # and the Home buttons (Daily = Quests, Gifts = today's gift, Patrol = something to collect).
 # Called every 2 s with the energy counter and whenever Home comes back.
+# the weakness pill tells how the hero ON DUTY fares on this planet, with no words: a green edge = his
+# element is the one to bring, a red edge = the bugs resist him, no edge = neither (ElementsChart.verdict)
+func _paint_weak(s: Dictionary) -> void:
+	if _weak_icon == null or not is_instance_valid(_weak_icon) or not (_weak_icon.get_parent() is Button):
+		return
+	var m := Heroes.element_mult(Heroes.element_of(Heroes.selected(Heroes.read(s))), stage)
+	var edge: Color = ElementsChart.GREEN if m > 1.0 else (ElementsChart.RED if m < 1.0 else Color(0, 0, 0, 0))
+	var eb: Button = _weak_icon.get_parent()
+	for st in ["normal", "hover", "focus", "disabled", "pressed"]:
+		var sb := UIKit.box(UIKit.CARD_HI if st == "pressed" else Color(UIKit.CARD, 0.75), edge, 12, 0 if edge.a <= 0.0 else 2)
+		eb.add_theme_stylebox_override(st, sb)
+
 func _refresh_dots(s: Dictionary) -> void:
+	_paint_weak(s)
 	_paint_goal(s)
 	var at := Progress.attention(s)
 	UIKit.dot(_nav_btn("NavQuests"), at.quests)
@@ -2148,6 +2162,7 @@ func _intel_sheet() -> void:
 			card.add_child(ch)
 			gr.add_child(card)
 		v.add_child(gr)
+	v.add_child(ElementsChart.bring_row(stage, Progress.read()))   # the element to bring, and how the hero on duty fares (the weakness icon s sheet says the rest)
 	var close := UIKit.ghost_button("Close", 13)
 	close.custom_minimum_size = Vector2(0, 38)
 	close.pressed.connect(func(): UIKit.close_sheet(layer))
