@@ -24,6 +24,7 @@ var _toast_layer: CanvasLayer
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	SaveIO.exists()   # first: a save that does not read is put right, and kept aside, before anything opens it (save_io.gd)
 	guard_save()
 
 func _notification(what: int) -> void:

@@ -16,6 +16,8 @@ func _initialize() -> void:
 			if s == null or not s.can_instantiate():
 				_fail("script does not load: " + f)
 	_check_energy()
+	for sf in load("res://tools/dev/save_check.gd").run(true):   # the save file survives being cut, emptied, lost (save_io.gd; its own folder)
+		_fail("save: " + String(sf))
 	_check_gear()
 	_check_attend()
 	_check_monthly()
