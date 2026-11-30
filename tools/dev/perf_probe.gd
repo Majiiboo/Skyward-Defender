@@ -21,6 +21,7 @@ extends SceneTree
 #   PROBE_HLV / PROBE_WLV  hero level (12) and weapon level (3): a weak kit keeps the sky full
 #   PROBE_PERF    saver | balanced | full: the Settings performance mode (balanced)
 #   PROBE_HERO    the hero (rook)           PROBE_SHOT=path.png  save one picture of the fight at the end (window only)
+#   PROBE_OLD_SHAPES=1  circles and soft lights the old way (Backdrop.FAST_SHAPES off)   PROBE_CENSUS=1  see draw_census.sh
 #   PROBE_SPLIT   0 = do not time the single functions (the totals are then free of the timers' own cost)
 # The hero and the base cannot die while it runs (their health is put back every frame), so every
 # run lasts the same number of frames.
@@ -86,6 +87,8 @@ func _initialize() -> void:
 	Perf.apply_from(d)
 	Engine.max_fps = 0   # as fast as it goes: the probe times the work, it does not wait for the screen
 	Promotion.TWISTS = false
+	if _env("PROBE_OLD_SHAPES", "0") == "1":   # the circles and soft lights drawn the old way (many one-off circles), to compare pictures and cost
+		Backdrop.FAST_SHAPES = false
 	seed(int(_env("PROBE_SEED", "1")))
 	var scr: Script = load("res://battle.gd")
 	if _split:

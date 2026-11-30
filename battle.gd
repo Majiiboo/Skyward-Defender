@@ -4601,13 +4601,14 @@ func _draw() -> void:
 				var sk: float = (tw - 0.4) / 0.6
 				var sp: Vector2 = p + Vector2(r * (1.7 if si == 0 else -1.5), -r * (1.3 if si == 0 else -0.9))
 				var sl: float = r * 0.9 * sk
-				draw_line(sp - Vector2(sl, 0), sp + Vector2(sl, 0), Color(c.lightened(0.6), 0.9 * sk * blink), 1.0, true)
-				draw_line(sp - Vector2(0, sl), sp + Vector2(0, sl), Color(c.lightened(0.6), 0.9 * sk * blink), 1.0, true)
+				_glint(sp - Vector2(sl, 0), sp + Vector2(sl, 0), Color(c.lightened(0.6), 0.9 * sk * blink))
+				_glint(sp - Vector2(0, sl), sp + Vector2(0, sl), Color(c.lightened(0.6), 0.9 * sk * blink))
 		var gl: float = maxf(0.0, sin(time_alive * 2.2 + p.x * 0.37))
 		if gl > 0.85:
 			var k: float = (gl - 0.85) / 0.15
-			draw_line(p + Vector2(-r * 1.4 * k, -r * 0.6), p + Vector2(r * 1.4 * k, -r * 0.6), Color(1, 1, 1, 0.9 * k * blink), 1.0, true)
-			draw_line(p + Vector2(0, -r * 0.6 - r * 1.4 * k), p + Vector2(0, -r * 0.6 + r * 1.4 * k), Color(1, 1, 1, 0.9 * k * blink), 1.0, true)
+			_glint(p + Vector2(-r * 1.4 * k, -r * 0.6), p + Vector2(r * 1.4 * k, -r * 0.6), Color(1, 1, 1, 0.9 * k * blink))
+			_glint(p + Vector2(0, -r * 0.6 - r * 1.4 * k), p + Vector2(0, -r * 0.6 + r * 1.4 * k), Color(1, 1, 1, 0.9 * k * blink))
+	_glints_out()   # (the gems' glitter, drawn after all the gems: one draw call, not one a gem)
 	_draw_drone()
 	_draw_support()
 	_draw_guard()
@@ -4778,6 +4779,22 @@ func _draw() -> void:
 		draw_string(title_font if big else hud_font, f.pos + Vector2(-40 if big else -14, 0), f.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 18 if big else 14, Color(f.col, clampf(f.life * 1.5, 0.0, 1.0)))
 	_hc.queue_redraw()   # the top bar lives on its own layer above the pilot (_hc)
 	_fx.queue_redraw()
+
+# the gems' glitter lines are noted while the gems are drawn and put on screen together after them
+# (performance pass 2026-11-30: a line between two gem pictures split the gems into a draw call each)
+var _glint_pts := PackedVector2Array()
+var _glint_cols := PackedColorArray()
+
+func _glint(a: Vector2, b: Vector2, col: Color) -> void:
+	_glint_pts.append(a)
+	_glint_pts.append(b)
+	_glint_cols.append(col)
+
+func _glints_out() -> void:
+	for i in _glint_cols.size():
+		draw_line(_glint_pts[i * 2], _glint_pts[i * 2 + 1], _glint_cols[i], 1.0, true)
+	_glint_pts.clear()
+	_glint_cols.clear()
 
 # an enemy shot from Luna s effects pack 2: painted flying UP its picture, turned to the way it flies;
 # `anchor` = how far down the picture the shot s middle sits; `flip` = the picture s bottom leads
@@ -5242,8 +5259,8 @@ func _draw_hud() -> void:
 	# the sky, the stage big on the left, three roomy buttons on the right, then one quiet row: wave
 	# pips, the score, the HP bar. Nothing touches the screen edge (Rudy, dev209).
 	var navy := Color(0.027, 0.047, 0.094)
-	_hc.draw_polygon(PackedVector2Array([Vector2(0, 0), Vector2(FIELD_W, 0), Vector2(FIELD_W, HUD_H + 16.0), Vector2(0, HUD_H + 16.0)]),
-		PackedColorArray([Color(navy, 0.9), Color(navy, 0.9), Color(navy, 0.0), Color(navy, 0.0)]))
+	_hc.draw_primitive(PackedVector2Array([Vector2(0, 0), Vector2(FIELD_W, 0), Vector2(FIELD_W, HUD_H + 16.0), Vector2(0, HUD_H + 16.0)]),   # (a four-corner shade: a primitive batches, a polygon does not)
+		PackedColorArray([Color(navy, 0.9), Color(navy, 0.9), Color(navy, 0.0), Color(navy, 0.0)]), PackedVector2Array())
 	# row 1: stage number (white) and name (cyan), then the run time
 	# the stage title and the clock are built once per change, not per frame (efficiency pass, 27)
 	var hud_key: int = (wave_index if horde or boss_rush else 0) * 1000 + stage   # rebuilt on a new stage too (Next stage keeps the scene)
