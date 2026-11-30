@@ -43,6 +43,23 @@ static func next(save: Dictionary) -> Dictionary:
 			return {"text": "A star chest is waiting in the Campaign", "go": [], "scene": "res://stage_map.tscn"}
 	if load("res://store.gd").free_waiting(save):
 		return {"text": "A free supply pod is waiting", "go": ["NavStore", "store_tab", 0]}
+	# A SECOND HERO WHO SUITS THIS PLANET (2026-11-30, with the hero the first boss gives): every planet is
+	# weak to one element (the Elements sheet on Home). When a hero he owns but is not flying would hit
+	# as hard here as the one on duty, the line says so; when that hero is still behind, it says to level him.
+	var here := mini(su, StageData.MAX_STAGE)
+	var pname := String(StageData.AREAS[StageData.area_index(here)].name)
+	var duty_pw := _punch(h, id, here)
+	for oid in Heroes.ORDER:
+		if oid == id or not Heroes.owned(h, oid) or Heroes.element_mult(Heroes.element_of(oid), here) <= 1.0:
+			continue
+		var oname := String(Heroes.ROSTER[oid].name)
+		if _punch(h, oid, here) >= duty_pw * 0.97:
+			if StageData.area_stage(here) > 3:   # said on the planet's first three stages, not for ever to a player who prefers the other one
+				continue
+			return {"text": "%s is weak to %s: fly him" % [pname, oname], "go": ["NavGear", "gear_page", 0]}
+		var olv := Heroes.level(h, oid)
+		if olv < Heroes.level_cap(h, oid) and int(save.get("coins", 0)) >= Heroes.level_cost(olv):
+			return {"text": "%s is weak to %s: level him up" % [pname, oname], "go": ["NavGear", "gear_page", 0]}
 	if lv < cap and int(save.get("coins", 0)) >= Heroes.level_cost(lv):
 		return {"text": "Level up %s" % hname, "go": ["NavGear", "gear_page", 0]}
 	# THE HERO IS AT HIS CAP AND SHORT OF SHARDS (2026-11-30): a new player has Rook at Lv.10 after stage 3
@@ -68,16 +85,15 @@ static func next(save: Dictionary) -> Dictionary:
 					if int(save.get("coins", 0)) >= Base.build_cost(bid):
 						return {"text": "A base slot is free: build on it", "go": ["NavGear", "gear_page", 1]}
 					break
-	# THE SECOND HERO (2026-11-30): nothing said when one came into reach, or what he is good for
-	# (he flies as a wingmate at once). Named once the coins and parts for the cheapest one are in hand.
-	var owned_n := 0
-	for hid in Heroes.ORDER:
-		if Heroes.owned(h, hid):
-			owned_n += 1
-	if owned_n == 1 and su > 5:
+	# THE FIRST BOSS GIVES THE SECOND HERO (Heroes.boss_gift): the three stages before it say so
+	if su >= Heroes.GIFT_STAGE - 2 and su <= Heroes.GIFT_STAGE and Heroes.gift_locked(save, Heroes.GIFT_HERO):
+		return {"text": "Beat the %s: a new hero joins you" % String(StageData.AREAS[0].boss), "go": [], "stage": Heroes.GIFT_STAGE}
+	# MORE HEROES are bought (coins and parts, or crystals) on the Heroes page: named when the coins and
+	# parts for one are in hand, once the first boss has given the second
+	if su > Heroes.GIFT_STAGE:
 		for hid in Heroes.ORDER:
 			if not Heroes.owned(h, hid) and Heroes.can_afford(save, hid):
-				return {"text": "A second hero is in reach: %s" % String(Heroes.ROSTER[hid].name), "go": ["NavGear", "gear_page", 0]}
+				return {"text": "You can afford a new hero: %s" % String(Heroes.ROSTER[hid].name), "go": ["NavGear", "gear_page", 0]}
 	if Promotion.daily_open(save) and not Promotion.daily_done(save):
 		return {"text": "Today's Mission is waiting", "go": ["NavModes", "", 0]}
 	if Research.can_start_any(save):   # (not when the coins are short or everything is finished)
@@ -88,6 +104,10 @@ static func next(save: Dictionary) -> Dictionary:
 	if lv >= cap and Heroes.tier(h, id) < Gates.MAX_STAR:
 		return {"text": "%s: %s" % [hname, Heroes.why_not_evolve(h, id, save)], "go": ["NavGear", "gear_page", 0]}
 	return {"text": "Beat your best in Horde", "go": ["NavModes", "", 0]}
+
+# roughly how hard a hero hits on `stage`: his level, his rarity step, and the planet's weakness
+static func _punch(h: Dictionary, id: String, stage: int) -> float:
+	return (1.0 + float(Heroes.PER_LEVEL.atk) * (Heroes.level(h, id) - 1)) * Gates.power_mult(Heroes.tier(h, id)) * Heroes.element_mult(Heroes.element_of(id), stage)
 
 # the nearest thing a stage clear opens: "Clear stage 5: The Base + base slot 2"
 static func stage_goal(stage_unlocked: int) -> Dictionary:

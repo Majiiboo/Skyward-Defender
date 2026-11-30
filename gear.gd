@@ -54,6 +54,12 @@ func _ready() -> void:
 	if get_tree().root.has_meta("gear_ws_tab"):   # Workshop sub-tab (0 Parts, 1 Gear)
 		_ws_tab = int(get_tree().root.get_meta("gear_ws_tab"))
 		get_tree().root.remove_meta("gear_ws_tab")
+	if get_tree().root.has_meta("gear_hero"):   # Home's new-hero moment ("FLY WITH HIM"): open on that hero, as a tap on his face would
+		var gh := String(get_tree().root.get_meta("gear_hero"))
+		get_tree().root.remove_meta("gear_hero")
+		get_tree().create_timer(0.35).timeout.connect(func():
+			if is_inside_tree() and Heroes.ROSTER.has(gh):
+				_tap_hero(gh))
 	_load()
 	for el in UIKit.ELEMENT_ICON:   # the Ability square draws these: loaded before the first draw (a locked hero showed a white square)
 		UIKit.element_icon(el)
@@ -547,6 +553,7 @@ to raise it" % cap   # the cap follows the hero s step (Arsenal)
 		_wing_btn.queue_redraw()
 	if _abl_btn:
 		_abl_btn.visible = Unlocks.open(_read(), "ability")
+		_abl_btn.modulate.a = 1.0 if (Heroes.ability_ups(hero, _view_id) > 0 or Heroes.shards(hero, _view_id) >= Heroes.ability_up_cost(hero, _view_id)) else 0.45   # dim until its first upgrade can be paid (it appears after stage 2, long before any shards)
 		_abl_btn.queue_redraw()
 		UIKit.dot(_abl_btn, Heroes.owned(hero, _view_id) and Heroes.ability_ups(hero, _view_id) < 3 and Heroes.why_not_ability_up(hero, _view_id) == "")
 	_power_label.text = "POWER %d" % Heroes.power(_read())
@@ -1733,6 +1740,8 @@ func _page_tips(i: int) -> void:
 	var hl: Array = []
 	match i:
 		0:
+			if Heroes.read(sv).owned.size() > 1:   # a second hero is his (the first boss gives one): what heroes are for, how more are got
+				hl.append("heroes")
 			if _abl_btn != null and is_instance_valid(_abl_btn) and _abl_btn.visible:
 				hl.append("ability")
 			if _wing_btn != null and is_instance_valid(_wing_btn) and _wing_btn.visible:
@@ -1870,7 +1879,7 @@ func _paint_roster_clean() -> void:
 			var c := b.size * 0.5
 			b.draw_circle(c, 28.0 * rk, Color(0.086, 0.141, 0.239))
 			if face != null:
-				_round_face(b, face, c, 25.5 * rk, 1.0 if own else 0.35, Heroes.tint(id))
+				_round_face(b, face, c, 25.5 * rk, 1.0 if own else (0.9 if Heroes.gift_locked(_read(), id) else 0.35), Color(0.03, 0.05, 0.1) if (not own and Heroes.gift_locked(_read(), id)) else Heroes.tint(id))   # the hero the first boss gives stands as a dark shape until then
 			b.draw_arc(c, 27.0 * rk, 0.0, TAU, 48, UIKit.CYAN if duty else (Color.WHITE if looking else Color(gc, 0.55)), 3.0 if duty or looking else 1.5, true)
 			if not own:   # a padlock
 				b.draw_arc(c + Vector2(0, -4), 6.0, PI, TAU, 12, Color.WHITE, 2.4, true)
@@ -2020,9 +2029,10 @@ func _paint_hero() -> void:
 		_evolve_btn.disabled = why != ""
 		_evolve_btn.text = "Evolve" if why == "" else (why.replace(" first", "\nfirst") if (why.begins_with("Lv.") or why.begins_with("Pilot")) else ("Max" if why == "Max stars" else "Evolve"))
 	else:
-		var gate_txt := "" if Heroes.gate_open(data, id) else "\nClear stage %d first" % Heroes.gate(id)
-		_hero_line.text = "%s\n%s  ·  %s%s" % [h.blurb, h.passive, Heroes.cost_text(id), gate_txt]   # who he is first (a line of flavour), then his passive and price
-		_unlock_btn.text = "Unlock"
+		var gate_txt := "" if Heroes.gate_open(data, id) else ("\nBeat the first boss (stage %d): he joins you for free" % Heroes.gate(id))   # the reward for the first boss (Heroes.boss_gift)
+		_hero_line.text = "%s\n%s  ·  %s%s" % [h.blurb, h.passive, "Not for sale" if Heroes.gift_locked(data, id) else Heroes.cost_text(id), gate_txt]   # who he is first (a line of flavour), then his passive and price
+		_unlock_btn.text = "Beat the first boss" if Heroes.gift_locked(data, id) else "Unlock"
+		_crystal_btn.visible = _crystal_btn.visible and not Heroes.gift_locked(data, id)
 		_unlock_btn.disabled = not (Heroes.gate_open(data, id) and Heroes.can_afford(data, id))
 		_crystal_btn.text = "%d crystals" % Heroes.crystal_price(id)
 		_crystal_btn.disabled = not Heroes.gate_open(data, id) or int(data.get("crystals", 0)) < Heroes.crystal_price(id)
