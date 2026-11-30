@@ -174,11 +174,13 @@ static func etrial_why_not(save: Dictionary, el: String) -> String:
 		return "Needs %s %s hero" % ["an" if en.left(1).to_lower() in ["a", "e", "i", "o", "u"] else "a", en]
 	return ""
 
-static func etrial_reward(step: int, first: bool, el: String) -> Dictionary:
+# `hero` = who fought it: the shards are HIS when he is of that element (two heroes share an element since 2026-11-27;
+# they used to go to the first of the element even when the player only owned and fought with the second)
+static func etrial_reward(step: int, first: bool, el: String, hero: String = "") -> Dictionary:
 	var k := clampi(step, 0, ETRIAL_STEPS - 1)
 	var r := {"coins": int(ETRIAL_COINS[k]) if first else int(ETRIAL_COINS[k]) / 2}
 	if first:
-		r["shards"] = {etrial_hero(el): int(ETRIAL_SHARDS[k])}
+		r["shards"] = {(hero if hero != "" and Heroes.element_of(hero) == el else etrial_hero(el)): int(ETRIAL_SHARDS[k])}
 		if k == ETRIAL_STEPS - 1:
 			r["crystals"] = ETRIAL_CRYSTALS_LAST
 	r["materials"] = {Materials.essence_of(el): (2 if first else 1)}   # the trial's own essence (materials.gd)

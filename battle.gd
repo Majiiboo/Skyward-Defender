@@ -731,7 +731,7 @@ func _start_stage() -> void:
 	pilot_hp_max = float(gs.get("hp", 100.0))
 	if bounty == "glass":   # the Glass Hero bounty
 		pilot_hp_max = maxf(roundf(pilot_hp_max * Bounties.GLASS_HP), 1.0)
-	_def = clampf(float(gs.get("def", 0.0)), 0.0, 0.6)
+	_def = clampf(float(gs.get("def", 0.0)), 0.0, float(gs.get("def_cap", 0.6)))   # ("def_cap": Tundra s Thick Hide is not eaten by the cap)
 	pilot_hp = pilot_hp_max
 	_recovery = gs.recovery
 	_magnet_base = MAGNET_BASE + float(gs.magnet)
@@ -2637,6 +2637,8 @@ func _update_gems(delta: float) -> void:
 		if d < 16.0:
 			_gain_xp(float(StageData.GEM_XP[g.tier]) * _gem_xp_mult / _crowd(CROWD))
 			_gems_got += 1
+			if _sticky > 0.0:   # Sticky Fingers (Patch): every gem he grabs charges his ability a little
+				_ult_t = maxf(_ult_t - _sticky, 0.0)
 			Sfx.play_rising("gem")
 			if _gem_shield:
 				shield = minf(shield + 1.0, shield_max)   # Magnet overcharged
@@ -2862,7 +2864,7 @@ func _end_run(won: bool) -> void:
 	_etrial_reward = {}
 	if not etrial.is_empty() and won:
 		_etrial_first = Promotion.etrial_won(d, String(etrial.el), int(etrial.step))
-		_etrial_reward = Promotion.etrial_reward(int(etrial.step), _etrial_first, String(etrial.el))
+		_etrial_reward = Promotion.etrial_reward(int(etrial.step), _etrial_first, String(etrial.el), _hero_id)
 		Progress.grant(d, _etrial_reward)
 		_write_save({"etrials": d.get("etrials", {}), "coins": int(d.coins), "crystals": int(d.get("crystals", 0)), "hero": d.get("hero", {}), "materials": d.get("materials", {})})   # the materials too: the step's essence was shown on the end screen but never saved
 	if run_mode:   # an Expedition fight: the run takes the result (Runs.fight_done)
@@ -2992,9 +2994,9 @@ func _end_run(won: bool) -> void:
 	# planet is weak to (Heroes.hero_for_planet), so stars come from playing where he shines
 	_shards_got = {}
 	if won and not _is_trial() and (StageData.boss_kind(stage) != "" or elite):
-		var hid := Heroes.hero_for_planet_of(stage, _hero_id)   # the hero on duty when the planet is weak to HIS element, else the first of it
-		var sn := (3 if StageData.boss_kind(stage) == "boss" else 2) + (1 if elite else 0)
 		var hh := Heroes.read(d)
+		var hid := Heroes.hero_for_planet_owned(hh, stage, _hero_id)   # the hero on duty when the planet is weak to HIS element, else one of it the player OWNS, else the first of it
+		var sn := (3 if StageData.boss_kind(stage) == "boss" else 2) + (1 if elite else 0)
 		Heroes.add_shards(hh, hid, sn)
 		patch["hero"] = Heroes.write(hh)
 		_shards_got = {"id": hid, "n": sn}
@@ -10049,6 +10051,7 @@ var _far_sight := 0.0         # Orbit: more damage to bugs in the top half of th
 var _arms := 0.0              # Inkwell: every 4th volley two side shots at this share
 var _dodge := 0.0             # Mirage: this share of hits on him miss
 var _pride := 0.0             # Blaze: damage per ten kills of the streak
+var _sticky := 0.0            # Patch: seconds off the ability cooldown per gem picked up (Heroes.STICKY_S)
 # their hero cards (Cards "hero"; _hk_card)
 var _far_card := 0
 var _far_crit := false
@@ -10114,6 +10117,7 @@ func _hk_setup(gs: Dictionary) -> void:
 	_arms = float(gs.get("arms", 0.0))
 	_dodge = clampf(float(gs.get("dodge", 0.0)), 0.0, 0.5)
 	_pride = float(gs.get("pride", 0.0))
+	_sticky = float(gs.get("sticky", 0.0))
 
 # a plain copy of a shot: none of the special things the weapon put on it
 func _hk_plain(b: Dictionary) -> Dictionary:
@@ -10592,7 +10596,7 @@ func _hk_ability(hid: String, ups: int, base: float, assist: bool) -> void:
 			_ink_vuln = ups >= 3
 			_hk_ab.append({"kind": "ink", "t": _ink_t, "dur": _ink_t})
 		"mirage":   # Mirror Image: two phantom copies fire beside him (6 s; 8 with 1; harder with 2; a third with 3)
-			if not assist:
+			if not assist or _ult_live <= 0.0:   # (as a wingmate too, unless the hero on duty has a timed move of his own running: it used to do nothing at all)
 				_ult_live = 8.0 if ups >= 1 else 6.0
 				_ult_kind = "mirror"
 				_live_ups = ups
