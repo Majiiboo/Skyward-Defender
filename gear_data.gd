@@ -502,62 +502,33 @@ static func form_info(item_id: String, f: int) -> Dictionary:
 const CLASSES := ["sidearm", "main", "twin", "heavy"]
 const CLASS_ITEM := {"sidearm": "ion_weapon", "main": "frost_weapon", "twin": "scavenger_weapon", "heavy": "void_weapon"}
 const RETIRED := {"nightmare_weapon": "frost_weapon", "solar_weapon": "frost_weapon"}
-# each hero's own name for his four (looks: Luna, per hero)
-const HERO_WEAPONS := {
-	"rook":   {"sidearm": "Ion Pistol", "main": "Ion Carbine", "twin": "Ion Twins", "heavy": "Ion Mortar"},
-	"sparks": {"sidearm": "Rivet Gun", "main": "Scrap Rifle", "twin": "Arc Welders", "heavy": "Junk Launcher"},
-	"frost":  {"sidearm": "Ice Pick", "main": "Frost Rifle", "twin": "Twin Picks", "heavy": "Avalanche"},
-	"hollow": {"sidearm": "Void Pistol", "main": "Void Rifle", "twin": "Void Twins", "heavy": "Pulse Cannon"},
-	"nyx":    {"sidearm": "Dread Pistol", "main": "Dread Rifle", "twin": "Dread Twins", "heavy": "Dread Mortar"},
-	"ember":  {"sidearm": "Sun Pistol", "main": "Sun Rifle", "twin": "Sun Twins", "heavy": "Sun Mortar"},
-	# the second six: these are the names of the FOUR FIRING MODES of each one's signature weapon (SIGNATURE)
-	"orbit":  {"main": "Longshot", "sidearm": "Quick Scope", "twin": "Crossfire", "heavy": "Moonfall"},
-	"gizmo":  {"heavy": "Scrap Shot", "sidearm": "Nut Popper", "twin": "Bolt Bounce", "main": "Rivet Rattle"},
-	"tundra": {"heavy": "Iceberg", "sidearm": "Icicle", "twin": "Snow Burst", "main": "Blizzard"},
-	"inkwell": {"main": "Ink Jet", "sidearm": "Splat", "twin": "Double Blot", "heavy": "Ink Bomb"},
-	"mirage": {"sidearm": "Echo Shot", "twin": "Weave", "main": "Foxfire Ribbon", "heavy": "Great Wisp"},
-	"blaze":  {"twin": "Flame Fans", "sidearm": "Claw Swipe", "main": "Heat Haze", "heavy": "Small Sun"},
-}
-
-# ONE SIGNATURE WEAPON, FOUR FIRING MODES (2026-11-30, the second six). Luna painted each of them
-# holding one weapon of his own, so that is what he carries: the four classes underneath (their levels,
-# chips, mastery, the hero levels and prices that open them: Arsenal) are shown and named as MODES of
-# it (HERO_WEAPONS above), and the first, free mode is the one that fits the picture (Arsenal.SETS).
-# The first six heroes keep four separate weapons: nothing here applies to them.
-const SIGNATURE := {
-	"orbit":  {"name": "Longshot Rifle", "text": "A long, thin sniper rifle. One shot, the whole line."},
+# ONE WEAPON PER HERO (Rudy, 2026-11-30; Arsenal.SETS says which class it is underneath): its name and
+# one line about it. (Until now each hero had a name for each of four weapons.)
+const HERO_WEAPON := {
+	"rook":   {"name": "Ion Pistol", "text": "A quick, exact sidearm. Every few bolts one is charged."},
+	"sparks": {"name": "Arc Welders", "text": "A welder in each hand. Their bolts jump from bug to bug."},
+	"frost":  {"name": "Frost Sprayer", "text": "A tank of cold and a wide nozzle: a steady stream that slows."},
+	"hollow": {"name": "Pulse Cannon", "text": "A shoulder launcher. Slow shells that burst and pull bugs in."},
+	"nyx":    {"name": "Dread Rifle", "text": "Quick bursts of shade blades that mark their prey."},
+	"ember":  {"name": "Sun Thrower", "text": "A stream of fire, short and wide, that sets bugs alight."},
+	"orbit":  {"name": "Longshot Rifle", "text": "A long, thin sniper rifle. One round, the whole line."},
 	"gizmo":  {"name": "Junk Hopper", "text": "A home-made pipe launcher, fed from a hopper of nuts and bolts."},
 	"tundra": {"name": "Berg Cannon", "text": "A short, fat cannon that throws ice."},
-	"inkwell": {"name": "Ink Sprayer", "text": "A tank of ink and a nozzle."},
-	"mirage": {"name": "Foxfire Pistol", "text": "A slim, curved pistol that is never quite where it seems."},
+	"inkwell": {"name": "Ink Sprayer", "text": "A tank of ink and a nozzle. What it coats is slowed and hurt more."},
+	"mirage": {"name": "Foxfire Pistol", "text": "A slim, curved pistol. A decoy beside him fires it again."},
 	"blaze":  {"name": "Sunfire Gauntlets", "text": "A short, wide-mouthed blaster on each forearm."},
 }
 
-static func is_signature(hero_id: String) -> bool:
-	return SIGNATURE.has(hero_id)
-
-# the name of his one weapon ("" for a hero with four separate weapons)
-static func signature_name(hero_id: String) -> String:
-	return String(SIGNATURE.get(hero_id, {}).get("name", ""))
-
-static func signature_text(hero_id: String) -> String:
-	return String(SIGNATURE.get(hero_id, {}).get("text", ""))
-
-# what to call a weapon item of this hero in a sentence: "Longshot Rifle, Moonfall mode" for a
-# signature weapon, his own weapon's name otherwise
-static func weapon_title(item_id: String, hero_id: String) -> String:
-	if SIGNATURE.has(hero_id) and ITEMS.has(item_id) and String(ITEMS[item_id].slot) == "Weapon":
-		return "%s, %s mode" % [signature_name(hero_id), weapon_name(item_id, hero_id)]
-	return weapon_name(item_id, hero_id)
-
-# what `hero_id` calls this weapon (the plain class name for anything else)
+# what `hero_id` calls his weapon (an armour piece: its own name)
 static func weapon_name(item_id: String, hero_id: String) -> String:
 	if not ITEMS.has(item_id):
 		return item_id
 	if String(ITEMS[item_id].slot) != "Weapon":
 		return String(ITEMS[item_id].name)
-	var cls := weapon_class(item_id)
-	return String(HERO_WEAPONS.get(hero_id, {}).get(cls, ITEMS[item_id].name))
+	return String(HERO_WEAPON.get(hero_id, {}).get("name", ITEMS[item_id].name))
+
+static func weapon_text(hero_id: String) -> String:
+	return String(HERO_WEAPON.get(hero_id, {}).get("text", ""))
 
 static func is_retired(item_id: String) -> bool:
 	return RETIRED.has(item_id)

@@ -4,7 +4,7 @@ class_name Chips
 # What used to arrive by itself at those levels is now a chip of that weapon:
 #   "shape2" / "shape3" = its two evolved shapes (WeaponSteps.form), earned at Lv.10 / 20, Epic,
 #   "cap"               = its capstone by element (WeaponSteps.CAPSTONE), earned at Lv.30, Legendary,
-#   "special"           = the hero's Specialty weapon (Arsenal.SPECIALS), Mythic, earned by mastery.
+#   "special"           = the hero's Specialty weapon (Arsenal.SPECIALS), Mythic, his when the hero reaches Legendary (Arsenal.SPECIAL_STAR).
 # Those four belong to their weapon / hero. The GENERAL chips (CHIPS) are bought once with coins and
 # fit any weapon of any hero; each is an "every Nth shot" trigger, N scaled by the class (RATE) so a
 # fast stream and a slow cannon trigger about as often. Each has a RARITY: rarer = stronger, dearer
@@ -204,7 +204,7 @@ static func buy(save: Dictionary, id: String) -> bool:
 # do you have this chip for this weapon ("" = yes)
 static func why_not_have(save: Dictionary, hid: String, level: int, id: String) -> String:
 	if id == SPECIAL:
-		return "" if _special_ok(save, hid) else "All four weapons at mastery step %d" % Arsenal.SPECIAL_STEP
+		return "" if _special_ok(save, hid) else Arsenal.special_rule()
 	if OWN.has(id):
 		return "" if level >= int(OWN_LEVEL[id]) else "Weapon Lv.%d" % int(OWN_LEVEL[id])
 	return "" if owned(save, id) else "Not bought"
