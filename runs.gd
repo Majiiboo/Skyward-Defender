@@ -240,7 +240,7 @@ static func runner_kind(run: Dictionary, rng: RandomNumberGenerator) -> String:
 # platform. Past expedition 12 it stays at the top of DIFF and the bugs gain LATE_HP of health an
 # expedition (late_hp): a gentle rise that never ends.
 # EXPEDITION 1 IS FOR A PLAYER AROUND CAMPAIGN STAGE 6-10 (its toughness starts one stage under what he has reached: he meets it with one card); EXPEDITION 12 NEEDS A LATE-GAME HERO.
-static var DIFF := [5, 8, 11, 15, 23, 26, 32, 36, 40, 48, 51, 55]   # (2026-11-28, REVIEW-expedition-balance.md: the first eight were 6, 9, 13, 17, 21, 26, 31, 36: the first four lower, the 5th and 7th higher; a static var so the test player can put the old table back)
+static var DIFF := [5, 8, 11, 15, 23, 26, 32, 36, 41, 48, 51, 55]   # (2026-11-28, REVIEW-expedition-balance.md: the first eight were 6, 9, 13, 17, 21, 26, 31, 36: the first four lower, the 5th and 7th higher; a static var so the test player can put the old table back)
 static var FINAL_UP := 2
 static var FIRST_UP := 0
 static var LATE_HP := 0.04
@@ -278,7 +278,7 @@ static var FAMILY_HIT := [1.0, 0.9, 0.95, 0.9, 0.7, 0.6]
 # By the expedition (HIT_STEPS; the last entry serves every later one): none on expeditions 1 to 3, where a
 # low-level hero's own health is already what gives out (measured at 0.3: winners ended at 38 to 54% health and
 # every lost attempt was the hero). HIT_STEP 0 or more = that value for every expedition (the test player).
-static var HIT_STEPS := [0.0, 0.0, 0.0, 0.15, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5]
+static var HIT_STEPS := [0.0, 0.0, 0.0, 0.15, 0.45, 0.45, 0.45, 0.45, 0.45, 0.45, 0.45, 0.45]
 static var HIT_STEP := -1.0
 static func hit_step(n: int) -> float:
 	return HIT_STEP if HIT_STEP >= 0.0 else float(HIT_STEPS[clampi(n, 1, HIT_STEPS.size()) - 1])
@@ -1364,7 +1364,7 @@ static var STAGE_MULT := 1.8   # (2026-11-28: was 1.6; the cards outgrew it)
 # evenly either (weak just before he ascends, strong just after).
 static var STAGE_UP: Array = []           # (the test player: one row for every expedition of a sweep; empty = STAGE_UPS)
 static var STAGE_UPS: Array = [[1.0, 2.2, 4.6], [1.0, 2.5, 5.5], [1.0, 2.5, 5.5], [1.0, 2.5, 5.5, 10.5], [1.0, 3.2, 8.5, 20.0], [1.0, 3.2, 8.5, 20.0], [1.0, 3.2, 8.5, 20.0], [1.0, 3.4, 9.5, 23.0],
-	[1.0, 2.4, 5.5, 11.0, 19.0], [1.0, 5.0, 15.0, 34.0, 62.0], [1.0, 4.2, 12.0, 27.0, 50.0], [1.0, 3.8, 10.0, 22.0, 40.0]]
+	[1.0, 2.6, 6.0, 12.0, 21.0], [1.0, 5.0, 15.0, 34.0, 62.0], [1.0, 4.4, 12.5, 28.5, 53.0], [1.0, 3.9, 10.5, 23.5, 42.5]]
 static func stage_up(i: int, n: int = 1) -> float:
 	var row: Array = STAGE_UP
 	if row.is_empty() and not STAGE_UPS.is_empty():
