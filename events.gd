@@ -34,14 +34,14 @@ const THEMES := [
 const TRACK := [
 	{"points": 20,  "reward": {"coins": 500}},
 	{"points": 40,  "reward": {"key_u": 1}},
-	{"points": 70,  "reward": {"crystals": 20}},
+	{"points": 70,  "reward": {"crystals": 10}},
 	{"points": 100, "reward": {"cell": 5}},
 	{"points": 140, "reward": {"coins": 2000}},
 	{"points": 180, "reward": {"key_u": 2}},
-	{"points": 230, "reward": {"crystals": 40}},
+	{"points": 230, "reward": {"crystals": 20}},
 	{"points": 280, "reward": {"core": 2}},
-	{"points": 340, "reward": {"key_e": 1}},
-	{"points": 400, "reward": {"crystals": 100, "key_e": 1}},
+	{"points": 340, "reward": {"key_u": 2}},
+	{"points": 400, "reward": {"crystals": 50, "key_e": 1}}   # (REVIEW-pods.md: the track paid 160 crystals and two Epic Keycards a week; now 80 and one),
 ]
 
 # how much tougher the bugs of a loadout week are: the theme's own "hp" (each kit is tuned by itself,
@@ -232,9 +232,9 @@ const SHOP := [
 	{"id": "coins",    "name": "3,000 Coins",    "give": {"coins": 3000},     "cost": 25, "limit": 10, "icon": "ic_coin"},
 	{"id": "key_u",    "name": "Uncommon Keycard", "give": {"key_u": 1},        "cost": 30, "limit": 5,  "icon": "mat_key_u"},
 	{"id": "cores",    "name": "2 Power Cores",  "give": {"core": 2},         "cost": 60, "limit": 3,  "icon": "ic_core"},
-	{"id": "crystals", "name": "40 Crystals",    "give": {"crystals": 40},    "cost": 70, "limit": 2,  "icon": "ic_crystal"},
+	{"id": "crystals", "name": "40 Crystals",    "give": {"crystals": 40},    "cost": 70, "limit": 1,  "icon": "ic_crystal"},
 	{"id": "shards",   "name": "10 Hero Shards", "give": {"shards_duty": 10}, "cost": 80, "limit": 3,  "icon": "mat_shard"},
-	{"id": "key_e",    "name": "Epic Keycard", "give": {"key_e": 1},        "cost": 90, "limit": 2,  "icon": "mat_key_e"},
+	{"id": "key_e",    "name": "Epic Keycard", "give": {"key_e": 1},        "cost": 90, "limit": 1,  "icon": "mat_key_e"},
 ]
 
 static func tokens(save: Dictionary) -> int:

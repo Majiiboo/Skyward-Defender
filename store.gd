@@ -1,9 +1,9 @@
 extends Control
 # Store 2.0 (queue item 18, Rudy; dev189). Tabs:
-#   Chests   - three chests opened with KEYS (keys drop on boss stages, Elite and Horde, or are
-#              bought): Uncommon and Epic have one FREE open every 24 h and a PITY counter (every
-#              10th Uncommon open is an Epic item, every 10th Epic open a Legendary item); the
-#              Legendary chest opens only with crystals. Odds shown on the tile.
+#   Pods     - three Supply Pods opened with KEYCARDS (earned by play, or bought). REVIEW-pods.md, 2026-12-01:
+#              the Uncommon Pod has one FREE open a day; the Epic Pod has none (it is worked for); the
+#              Legendary Pod opens with crystals only. A COUNTER on the Uncommon and Epic Pod pays a find
+#              one grade up every POD_COUNTER opens, and any open has a small POD_LUCKY chance of one.
 #   Offers   - the attendance calendar, then the daily / weekly / monthly packs with their FREE
 #              part claimable on a timer (the paid part "coming soon"), stage packs later.
 #   Shop     - one scrolling page: coins, keys, parts, a Specialty section (essences, the lines).
@@ -27,13 +27,21 @@ const CHESTS := [
 # KEY CHESTS. A roll's "ess" = that many essences of the element the selected planet is weak to;
 # "gear" = a gear copy of the selected stage's set at that rarity (both resolved when opened).
 const DAY_S := 86400
+# THE COUNTERS (REVIEW-pods.md, 2026-12-01; Rudy: "after many Uncommon pods you get something Epic, after many
+# Epic pods something Legendary"). Each number is ONE dial:
+#   POD_COUNTER  every Nth open of that pod pays its BONUS FIND (one grade up) in place of the usual roll
+#                (was 10 and 10: an Epic find every tenth free open made Epic things ordinary)
+#   POD_LUCKY    the chance that ANY open is a bonus find anyway (the surprise; it does not move the counter)
+# Opens already counted in an old save stay counted (the counter is opens modulo N).
+const POD_COUNTER := {"u": 50, "e": 30}
+const POD_LUCKY := {"u": 0.02, "e": 0.01}
 const KEY_CHESTS := {
-	"u": {"name": "Uncommon Pod", "color": "rare", "key": "key_u", "crystals": 40, "free": true, "icon": "ic_chest_u", "pity": 10,
-		"pity_text": "an Epic haul", "pity_reward": {"core": 1, "ess": 1, "gear": "epic"},
-		"rolls": [[45, {"coins": 600}], [22, {"alloy": 6}], [15, {"cell": 2}], [12, {"barrel": 1, "rotor": 1}], [6, {"crystals": 25}]],
+	"u": {"name": "Uncommon Pod", "color": "rare", "key": "key_u", "crystals": 40, "free": true, "icon": "ic_chest_u", "pity": POD_COUNTER["u"],
+		"pity_text": "an Epic find", "pity_reward": {"key_e": 1, "core": 1, "ess": 1, "gear": "epic"},
+		"rolls": [[45, {"coins": 600}], [22, {"alloy": 6}], [15, {"cell": 2}], [12, {"barrel": 1, "rotor": 1}], [6, {"crystals": 15}]],
 		"extra_n": 2, "extras": [{"coins": 150}, {"coins": 250}, {"alloy": 2}, {"barrel": 1}, {"rotor": 1}]},
-	"e": {"name": "Epic Pod", "color": "epic", "key": "key_e", "crystals": 120, "free": true, "icon": "ic_chest_e", "pity": 10,
-		"pity_text": "a Legendary haul", "pity_reward": {"core": 3, "ess": 3, "gear": "legendary", "crystals": 150},
+	"e": {"name": "Epic Pod", "color": "epic", "key": "key_e", "crystals": 120, "free": false, "icon": "ic_chest_e", "pity": POD_COUNTER["e"],
+		"pity_text": "a Legendary find", "pity_reward": {"core": 3, "ess": 3, "gear": "legendary", "crystals": 150},
 		"rolls": [[32, {"coins": 2500}], [24, {"cell": 5}], [16, {"core": 1}], [16, {"ess": 1}], [12, {"crystals": 80}]],
 		"extra_n": 3, "extras": [{"coins": 600}, {"coins": 900}, {"alloy": 5}, {"cell": 1}, {"rotor": 2}, {"barrel": 2}]},
 	"l": {"name": "Legendary Pod", "color": "legendary", "key": "", "crystals": 300, "free": false, "icon": "ic_chest_l", "pity": 0,
@@ -43,9 +51,9 @@ const KEY_CHESTS := {
 const CHEST_ORDER := ["u", "e", "l"]
 # the packs: the free part is claimable every `every` seconds; the paid part waits for billing
 const PACKS_FREE := [
-	{"id": "daily", "name": "Daily Pack", "every": DAY_S, "free": {"coins": 300, "key_u": 1}, "paid": "Coins x3 + 2 keys", "color": "rare"},
-	{"id": "weekly", "name": "Weekly Pack", "every": 7 * DAY_S, "free": {"cell": 3, "key_e": 1}, "paid": "Cores + an Epic key", "color": "epic"},
-	{"id": "monthly", "name": "Monthly Pack", "every": 30 * DAY_S, "free": {"crystals": 30, "core": 1, "ess": 1}, "paid": "Crystals x300 + a Legendary pod", "color": "legendary"},
+	{"id": "daily", "name": "Daily Pack", "every": DAY_S, "free": {"coins": 300, "alloy": 3}, "paid": "Coins x3 + 2 Keycards", "color": "rare"},
+	{"id": "weekly", "name": "Weekly Pack", "every": 7 * DAY_S, "free": {"cell": 3, "key_u": 2}, "paid": "Cores + an Epic Keycard", "color": "epic"},
+	{"id": "monthly", "name": "Monthly Pack", "every": 30 * DAY_S, "free": {"crystals": 20, "core": 1, "ess": 1}, "paid": "Crystals x300 + a Legendary pod", "color": "legendary"},
 ]
 # THE LAUNCH BUILD SELLS NOTHING FOR REAL MONEY (2026-11-25, for the Google Play release): while this is
 # false the real-money packs below, the "paid part" of the weekly pack and every "opens with the Google
@@ -109,8 +117,11 @@ static func _free_block(save: Dictionary) -> Dictionary:
 #               first Store visit (minute 6) no longer hands out 1,900 coins and 120 crystals. The daily
 #               gift, the Daily Pack and the free Uncommon Pod are there from the start.
 # Both are applied HERE, whatever `every` a caller passes, so no page has to know.
-const FREE_EVERY := {"chest_e": 7 * DAY_S}
-const FREE_FROM := {"chest_e": 10, "pack_weekly": 10, "pack_monthly": 10}
+# REVIEW-pods.md (2026-12-01): the Epic Pod has NO free open any more (KEY_CHESTS "e" free = false), so its
+# entries left these two tables; the Daily Pack no longer holds a Keycard and the Weekly Pack holds two
+# Uncommon ones (Epic Keycards are earned: boss first clears, the event track, the season, star chests).
+const FREE_EVERY := {}
+const FREE_FROM := {"pack_weekly": 10, "pack_monthly": 10}
 const LOCKED_S := 2000000000   # "not yet": left_text() reads it as the stage that opens it
 
 static func free_locked(save: Dictionary, key: String) -> bool:
@@ -214,7 +225,9 @@ static func chest_open_in(save: Dictionary, tier: String, how: String, rng: Rand
 		r.randomize()
 	var reward: Dictionary
 	var pity := int(c.pity) > 0 and int(o[tier]) % int(c.pity) == 0
-	if pity:
+	# the surprise: any open can be a bonus find (it does not move the counter)
+	var lucky := not pity and c.has("pity_reward") and r.randf() < float(POD_LUCKY.get(tier, 0.0))
+	if pity or lucky:
 		reward = resolve(save, c.pity_reward, r)
 	else:
 		var roll := r.randi() % 100
@@ -236,7 +249,7 @@ static func chest_open_in(save: Dictionary, tier: String, how: String, rng: Rand
 		for k in ex:
 			items.append({"k": k, "n": int(ex[k]), "rarity": "common"})
 	var main_r: String = {"u": "uncommon", "e": "epic", "l": "legendary"}.get(tier, "uncommon")
-	if pity:
+	if pity or lucky:
 		main_r = "epic" if tier == "u" else "legendary"
 	for k in reward:
 		if k == "gear":
@@ -244,6 +257,8 @@ static func chest_open_in(save: Dictionary, tier: String, how: String, rng: Rand
 				items.append({"k": "gear", "n": 1, "rarity": String(piece.get("rarity", main_r)), "gear": piece})
 		else:
 			items.append({"k": k, "n": int(reward[k]), "rarity": main_r})
+			if pity or lucky:
+				items[-1]["bonus"] = true   # the opening shows it off as a BONUS FIND
 	for it in items:
 		if String(it.k) != "gear" and String(it.rarity) == "common":
 			reward[it.k] = int(reward.get(it.k, 0)) + int(it.n)
@@ -251,6 +266,8 @@ static func chest_open_in(save: Dictionary, tier: String, how: String, rng: Rand
 	reward["items"] = items
 	if pity:
 		reward["pity"] = true
+	if lucky:
+		reward["lucky"] = true
 	return reward
 
 # the old crystal crates (Home's overlay on older builds)
@@ -279,8 +296,8 @@ static func claim_pack_in(save: Dictionary, p: Dictionary) -> String:
 
 # is any free thing waiting (the Store's red dot)
 static func free_waiting(save: Dictionary) -> bool:
-	for t in ["u", "e"]:
-		if free_left_s(save, "chest_" + t, DAY_S) == 0:
+	for t in CHEST_ORDER:
+		if bool(KEY_CHESTS[t].free) and free_left_s(save, "chest_" + String(t), DAY_S) == 0:
 			return true
 	for p in PACKS_FREE:
 		if free_left_s(save, "pack_" + String(p.id), int(p.every)) == 0:
@@ -371,7 +388,7 @@ func _fill(how: String = "tap", dir: int = 0) -> void:
 		_wallet.add_child(UIKit.wallet(int(d.get("coins", 0)), int(d.get("crystals", 0))))
 		if not first:
 			UIKit.pulse(_wallet, 1.08)
-	var chest_free := free_left_s(d, "chest_u", DAY_S) == 0 or free_left_s(d, "chest_e", DAY_S) == 0
+	var chest_free := free_left_s(d, "chest_u", DAY_S) == 0
 	var pack_free := false
 	for p in PACKS_FREE:
 		pack_free = pack_free or free_left_s(d, "pack_" + String(p.id), int(p.every)) == 0

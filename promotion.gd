@@ -523,12 +523,13 @@ static func daily_steps(won: bool, hull_share: float, hp_lost: float) -> int:
 	return 3 if hp_lost <= 0.0 else 2
 
 # what step i (0-2) pays; `streak` = the streak the win stands at (1-7), a crystal a day on the first step
+const DAILY_CRYSTALS := [3, 2]   # the Daily Challenge's crystals: its first step (plus the streak) and its third (were 6 and 4, REVIEW-pods.md)
 static func daily_step_reward(save: Dictionary, i: int, streak: int = 0) -> Dictionary:
 	var st := daily_stage(save)
 	match i:
-		0: return {"coins": 200 + 30 * st, "crystals": 6 + clampi(streak, 0, STREAK_MAX)}
+		0: return {"coins": 200 + 30 * st, "crystals": int(DAILY_CRYSTALS[0]) + clampi(streak, 0, STREAK_MAX)}
 		1: return {"key_u": 1}
-		_: return {"coins": 100 + 15 * st, "crystals": 4}
+		_: return {"coins": 100 + 15 * st, "crystals": int(DAILY_CRYSTALS[1])}
 
 # all three steps together, without the streak (what a clean first win pays; the economy check reads it)
 static func daily_reward(save: Dictionary) -> Dictionary:
