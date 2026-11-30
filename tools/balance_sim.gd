@@ -136,6 +136,13 @@ func _initialize() -> void:
 		for st in stages:
 			for i in runs:
 				queue.append([st, i])
+	if OS.get_environment("SIM_KITS") == "1":   # no fights: only print the kit the test player has at each stage of SIM_STAGES
+		for st in stages:
+			var kd := {}
+			_auto_kit(kd, st)
+			print("KIT stage %2d: %s" % [st, r_kit])
+		quit()
+		return
 	print("SIM pilot=%s turrets=%s lvl=%d runs=%d" % [pilot, loadout, tlevel, runs])
 	print("SIM save folder: %s%s" % [OS.get_user_data_dir(), ("  evolution wanted: " + _evo_want) if _evo_want != "" else ""])
 	_next()
@@ -603,6 +610,10 @@ var _pk_log: Array = []
 
 func _step() -> bool:
 	steps += 1
+	# SIM_ELEM=1.35 / 1.0 / 0.75: the same hero and kit as if his element were the one this planet is weak to,
+	# neutral, or the one it resists (Heroes.WEAK_MULT / RESIST_MULT): "what is the right hero worth here?"
+	if steps == 1 and OS.get_environment("SIM_ELEM") != "":
+		b._elem_mult = float(OS.get_environment("SIM_ELEM"))
 	if b._supply_open:   # a supply drop: the bot takes the first offer
 		b._supply_pick(0)
 	if b.picking:
