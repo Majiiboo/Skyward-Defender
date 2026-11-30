@@ -41,6 +41,6 @@ func may_rest() -> bool:
 		return false
 	if String(sc.scene_file_path).ends_with("battle.tscn"):
 		# a fight rests only while it stands still: the pause menu or an end screen left open
-		return bool(sc.get("paused")) or bool(sc.get("game_over")) or bool(sc.get("stage_cleared"))
+		return bool(sc.get("paused")) or bool(sc.get("game_over")) or bool(sc.get("stage_cleared")) or bool(sc.get("picking"))   # (a card pick left open stands still too)
 	# a fight preview running inside a page (FightPreview): keep it smooth
 	return tree.root.find_children("*", "SubViewport", true, false).is_empty()
