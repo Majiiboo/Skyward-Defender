@@ -1364,7 +1364,7 @@ static var STAGE_MULT := 1.8   # (2026-11-28: was 1.6; the cards outgrew it)
 # evenly either (weak just before he ascends, strong just after).
 static var STAGE_UP: Array = []           # (the test player: one row for every expedition of a sweep; empty = STAGE_UPS)
 static var STAGE_UPS: Array = [[1.0, 2.2, 4.6], [1.0, 2.5, 5.5], [1.0, 2.5, 5.5], [1.0, 2.5, 5.5, 10.5], [1.0, 3.2, 8.5, 20.0], [1.0, 3.2, 8.5, 20.0], [1.0, 3.2, 8.5, 20.0], [1.0, 3.4, 9.5, 23.0],
-	[1.0, 3.0, 7.5, 16.0, 29.0], [1.0, 5.2, 16.0, 36.0, 66.0], [1.0, 4.3, 12.2, 27.5, 51.0], [1.0, 4.4, 12.5, 29.0, 54.0]]
+	[1.0, 2.8, 6.7, 14.0, 25.0], [1.0, 5.2, 16.0, 36.0, 66.0], [1.0, 4.3, 12.2, 27.5, 51.0], [1.0, 4.6, 13.2, 31.0, 58.0]]
 static func stage_up(i: int, n: int = 1) -> float:
 	var row: Array = STAGE_UP
 	if row.is_empty() and not STAGE_UPS.is_empty():

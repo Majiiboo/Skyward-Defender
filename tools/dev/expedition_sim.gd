@@ -6,6 +6,8 @@ extends "res://tools/balance_sim.gd"
 # override.cfg next to project.godot, change custom_user_dir_name to "skybound_sim_exped", then
 #   godot --headless --path . --script res://tools/dev/expedition_sim.gd
 # and DELETE override.cfg afterwards (never commit it).
+# TWO SWEEPS AT ONCE: both would write the same save file. Give each its own APPDATA (Windows: the folder the
+# custom user dir is made in), e.g. in Git Bash:  APPDATA="C:\\temp\\slotA" godot ...  and  APPDATA="C:\\temp\\slotB" godot ...
 #
 # Settings (environment variables):
 #   EXP        which expeditions: "1-6" or "1,2,5"              (default 1-6)
@@ -111,6 +113,9 @@ func _initialize() -> void:
 	print("EXPEDITION SIM  pilot=%s  path=%s  kit plus %d  runs %d  seed %d  dials: %s" % [pilot, _path, _kit_plus, _n_runs, _seed0, set_txt if set_txt != "" else "as in runs.gd"])
 	print("  RUN_HP %.2f  STEP_HP %.2f  STAGE_MULT %.2f  EXP_HP %.2f  ELITE_HP %.2f  CHAMP_HP %.2f  BOSS_HP %.2f  ELITE_UP %d  CHAMP_UP %d  FINAL_UP %d  BIG_WAVE %.2f  WAVES %s" % [
 		Runs.RUN_HP, Runs.STEP_HP, Runs.STAGE_MULT, Runs.EXP_HP, Runs.ELITE_HP, Runs.CHAMP_HP, Runs.BOSS_HP, Runs.ELITE_UP, Runs.CHAMP_UP, Runs.FINAL_UP, Runs.BIG_WAVE, str(Runs.WAVES)])
+	print("  FIRST_HP %.2f  FIRST_FINAL_HP %.2f  FIRST_UP %d  CARD_HP %.2f (cap %.1f)  MINI_PLATFORM_HP %.2f  BIG_WAVE_MINI %.2f  boss life champ %.1f / young %.1f / last %.1f  LIFE_MEND %.2f  LIFE_EASE %.2f  HIT_STEP %s  board table %s  DIFF %s" % [
+		Runs.FIRST_HP, Runs.FIRST_FINAL_HP, Runs.FIRST_UP, Runs.CARD_HP, Runs.CARD_HP_CAP, Runs.MINI_PLATFORM_HP, Runs.BIG_WAVE_MINI, Runs.CHAMP_BOSS_LIFE, Runs.MINI_BOSS_LIFE, Runs.FINAL_BOSS_LIFE,
+		Runs.LIFE_MEND, Runs.LIFE_EASE, ("by expedition " + str(Runs.HIT_STEPS)) if Runs.HIT_STEP < 0.0 else str(Runs.HIT_STEP), str(Runs.STAGE_UP) if not Runs.STAGE_UP.is_empty() else ("by expedition" if not Runs.STAGE_UPS.is_empty() else "off"), str(Runs.DIFF)])
 	print("  save folder: %s" % OS.get_user_data_dir())
 
 # ------------------------------------------------------------------ the save
