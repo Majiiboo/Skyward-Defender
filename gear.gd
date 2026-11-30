@@ -3831,7 +3831,7 @@ func _rarity_fx(who: String, tex: Texture2D, from_star: int, star: int, perk_tex
 		tw.tween_interval(0.25 + 0.16 * i + (0.5 if l == tap else 0.0))
 		tw.tween_property(l, "modulate:a", 1.0, 0.25)
 		i += 1
-	Sfx.play("level", 1.2)
+	Sfx.play("ascend")
 	if _plat:
 		_plat.flash()
 	get_tree().create_timer(0.9).timeout.connect(func():

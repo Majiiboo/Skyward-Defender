@@ -183,7 +183,7 @@ static func show(host: Control, tier: String, reward: Dictionary, on_close: Call
 			ct.tween_callback(func():
 				back.visible = false
 				face.visible = true
-				Sfx.play("level")
+				Sfx.play("reveal")
 				var ring := Rays.new()
 				ring.col = rc
 				ring.count = 12
