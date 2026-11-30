@@ -1532,15 +1532,7 @@ func _milestone_toast(text: String) -> void:
 
 # a gold line that rises over the screen (kit saved, milestone...)
 func _toast(text: String) -> void:
-	var l := UIKit.label(text, 15, UIKit.GOLD, HORIZONTAL_ALIGNMENT_CENTER)
-	l.position = Vector2(0, size.y * 0.42)
-	l.size = Vector2(size.x, 30)
-	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(l)
-	var tw := l.create_tween().set_parallel(true)
-	tw.tween_property(l, "position:y", l.position.y - 70.0, 1.4).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	tw.tween_property(l, "modulate:a", 0.0, 0.6).set_delay(1.0)
-	tw.chain().tween_callback(l.queue_free)
+	UIKit.toast(self, text, null, UIKit.GOLD)   # the one toast (2026-11-30)
 
 # ------------------------------------------------------------------ upgrade costs
 # Every upgrade: coins, and from Lv.5 also parts (Parts.need). The button shows both,
@@ -1591,33 +1583,20 @@ Use %d crystals for the missing parts?
 # A small glass yes/no box over the screen; returns true on yes.
 signal _confirm_done(yes: bool)
 func _confirm(title: String, body: String, yes_text: String, yes_ok: bool) -> bool:
-	var layer := Control.new()
-	layer.set_anchors_preset(Control.PRESET_FULL_RECT)
-	var dim := ColorRect.new()
-	dim.color = Color(0, 0.01, 0.04, 0.6)
-	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
-	layer.add_child(dim)
-	var p := UIKit.popup_panel()
-	p.custom_minimum_size = Vector2(300, 0)
-	p.position = Vector2(size.x * 0.5 - 150, size.y * 0.3)
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 10)
-	v.add_child(UIKit.popup_title(title))
-	var b := UIKit.label(body, 13, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
-	b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	v.add_child(b)
-	var yes := UIKit.gold_button(yes_text if yes_ok else "Not enough crystals", 14)
+	# the standard sheet (UIKit.sheet, 2026-11-30): the question, one gold yes, Cancel; a tap outside = Cancel
+	var r := UIKit.sheet(self, {"title": title, "lines": Array(body.split("\n", false)), "close": "", "keep": true,
+		"on_close": func(): _confirm_done.emit(false)})
+	var yes := UIKit.gold_button(yes_text if yes_ok else "Not enough crystals", 17)
+	yes.custom_minimum_size = Vector2(0, 54)
 	yes.disabled = not yes_ok
 	yes.pressed.connect(func(): _confirm_done.emit(true))
-	v.add_child(yes)
+	r.foot.add_child(yes)
 	var no := UIKit.ghost_button("Cancel", 13)
+	no.custom_minimum_size = Vector2(0, 40)
 	no.pressed.connect(func(): _confirm_done.emit(false))
-	v.add_child(no)
-	p.add_child(v)
-	layer.add_child(p)
-	add_child(layer)
+	r.foot.add_child(no)
 	var ans: bool = await _confirm_done
-	layer.queue_free()
+	UIKit.close_sheet(r.layer)
 	return ans
 
 func _on_back_pressed() -> void:

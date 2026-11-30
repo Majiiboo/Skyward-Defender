@@ -1187,3 +1187,322 @@ static func close_sheet(layer: Node) -> void:
 				tw.tween_property(ctl, "position:y", ctl.position.y + 46.0, 0.18).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
 		i += 1
 	tw.chain().tween_callback(layer.queue_free)
+
+# =====================================================================================
+# THE ONE STANDARD FOR POP-UPS, SHEETS AND TOASTS (2026-11-30, Rudy: "consistency all over")
+# Every pop-up, bottom sheet, confirm box and information sheet is the SAME thing: a sheet that
+# rises from the bottom edge (rounded top, a small handle), a dim behind it that closes it on a
+# tap, a picture on top when one exists, the title in UIKit.popup_title, short centred lines,
+# numbers as icon + number chips, ONE gold button, then dark ones, then Close. It scrolls by
+# itself when it is taller than the phone. Closing is always UIKit.close_sheet.
+#
+#   UIKit.sheet(host, {                      # -> {"layer", "body", "foot", "close"}
+#       "title": "Supply pods",              # the only key you must give
+#       "kicker": "COMMANDER",               # small cyan capitals over the title
+#       "sub": "Stage 45  ·  Eye of Ion",    # one soft line under the title
+#       "pic": texture, "pic_px": 96,        # a picture on top (pic_px = its height)
+#       "pic_col": colour,                   # a soft glow in that colour behind the picture
+#       "lines": ["Short line.", "Another"], # at most ~5 short lines
+#       "chips": [[icon, "1,240"], [icon, "3", colour]],   # icon + number chips, centred, they wrap
+#       "bar": [value, max, "2300 / 5150 XP"],             # one progress bar with its words
+#       "rows": [[icon, "Name", "value"]],                 # a list: picture, name, value at the right
+#       "main": ["OPEN", callable],          # the ONE gold button
+#       "second": ["Later", callable],       # a dark button
+#       "more": [["Text", callable], ...],   # further dark buttons
+#       "close": "Close",                    # the outline button's word ("" = none; tap outside still closes)
+#       "keep": true,                        # buttons do NOT close the sheet (you close it: r.close.call())
+#       "on_close": callable })
+# Need something the keys do not cover? Take r.body (a VBoxContainer inside the scroller) and
+# r.foot (the VBoxContainer of buttons, never scrolled) and add your own controls, or call
+# UIKit.sheet_frame(host) for the bare frame. UIKit.confirm(host, title, text, yes, no) awaits a
+# yes / no. UIKit.toast(host, text, icon) is the one toast.
+# =====================================================================================
+const SHEET_RADIUS := 28
+const SHEET_PAD := 18
+
+# the bare frame: dim + rising sheet + scrolling body + pinned foot. -> {layer, body, foot, close}
+static func sheet_frame(host: Control, on_close: Callable = Callable()) -> Dictionary:
+	var layer := Control.new()
+	layer.name = "KitSheet"
+	layer.set_anchors_preset(Control.PRESET_FULL_RECT)
+	layer.z_index = 20
+	host.add_child(layer)
+	var closer := func():
+		if on_close.is_valid() and is_instance_valid(layer) and not layer.has_meta("closing"):
+			on_close.call()
+		UIKit.close_sheet(layer)
+	var dim := Button.new()
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	var ds := StyleBoxFlat.new()
+	ds.bg_color = Color(0.01, 0.024, 0.055, 0.66)
+	for st in ["normal", "hover", "pressed", "focus"]:
+		dim.add_theme_stylebox_override(st, ds)
+	dim.pressed.connect(closer)
+	layer.add_child(dim)
+	var slider := Control.new()   # the slider moves, so the sheet's own layout is never fought by the motion
+	slider.set_anchors_preset(Control.PRESET_FULL_RECT)
+	slider.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(slider)
+	var panel := PanelContainer.new()
+	var ss := box(CARD, Color(1, 1, 1, 0.07), SHEET_RADIUS)
+	ss.corner_radius_bottom_left = 0
+	ss.corner_radius_bottom_right = 0
+	ss.shadow_color = Color(0, 0, 0, 0.5)
+	ss.shadow_size = 22
+	ss.content_margin_left = SHEET_PAD
+	ss.content_margin_right = SHEET_PAD
+	ss.content_margin_top = 8
+	ss.content_margin_bottom = 22
+	panel.add_theme_stylebox_override("panel", ss)
+	panel.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	slider.add_child(panel)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 12)
+	panel.add_child(col)
+	var grip := Control.new()   # the small handle: "this slides"
+	grip.custom_minimum_size = Vector2(0, 8)
+	grip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	grip.draw.connect(func(): grip.draw_style_box(pill(Color(1, 1, 1, 0.16), 2, Vector2.ZERO), Rect2(grip.size.x * 0.5 - 20.0, 2.0, 40.0, 4.0)))
+	col.add_child(grip)
+	var sc := ScrollContainer.new()
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	col.add_child(sc)
+	var body := VBoxContainer.new()
+	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	body.add_theme_constant_override("separation", 12)
+	sc.add_child(body)
+	var foot := VBoxContainer.new()
+	foot.add_theme_constant_override("separation", 10)
+	col.add_child(foot)
+	# as tall as what is in it, never taller than the phone allows (then the body scrolls)
+	var fit_h := func():
+		if not is_instance_valid(sc) or not is_instance_valid(host):
+			return
+		var room: float = maxf(host.size.y - 96.0 - foot.get_combined_minimum_size().y, 120.0)
+		sc.custom_minimum_size.y = minf(body.get_combined_minimum_size().y, room)
+	body.minimum_size_changed.connect(fit_h)
+	foot.minimum_size_changed.connect(fit_h)
+	body.resized.connect(fit_h)
+	fit_h.call_deferred()
+	smooth_scroll(sc)
+	if host.is_inside_tree() and DisplayServer.get_name() != "headless":
+		dim.modulate.a = 0.0
+		dim.create_tween().tween_property(dim, "modulate:a", 1.0, 0.12 if Perf.lite() else 0.2)
+		slider.position.y = 80.0 if Perf.lite() else 520.0
+		slider.create_tween().tween_property(slider, "position:y", 0.0, 0.16 if Perf.lite() else 0.32).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	return {"layer": layer, "body": body, "foot": foot, "close": closer}
+
+# an icon + number chip (the standard way to show an amount in a sheet)
+static func num_chip(icon: Texture2D, text: String, col: Color = TEXT) -> PanelContainer:
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", pill(CARD_HI, 14, Vector2(11, 5)))
+	var row := iconed(icon, text, 14, col, 20.0)
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	p.add_child(row)
+	return p
+
+# a centred row of chips that wraps: [[icon, "text"], [icon, "text", colour], ...]
+static func chip_row(chips: Array) -> HFlowContainer:
+	var f := HFlowContainer.new()
+	f.alignment = FlowContainer.ALIGNMENT_CENTER
+	f.add_theme_constant_override("h_separation", 8)
+	f.add_theme_constant_override("v_separation", 8)
+	for c in chips:
+		var a: Array = c
+		if a.size() >= 2:
+			f.add_child(num_chip(a[0], String(a[1]), a[2] if a.size() > 2 else TEXT))
+	return f
+
+# a slim progress bar with its words under it
+static func sheet_bar(value: float, top: float, text: String = "", col: Color = CYAN) -> VBoxContainer:
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 5)
+	var bar := ProgressBar.new()
+	bar.min_value = 0.0
+	bar.max_value = maxf(top, 1.0)
+	bar.value = clampf(value, 0.0, bar.max_value)
+	bar.show_percentage = false
+	bar.custom_minimum_size = Vector2(0, 8)
+	bar.add_theme_stylebox_override("background", pill(Color(0.1, 0.153, 0.25), 4, Vector2.ZERO))
+	bar.add_theme_stylebox_override("fill", pill(col, 4, Vector2.ZERO))
+	v.add_child(bar)
+	if text != "":
+		v.add_child(label(text, 12, SOFT, HORIZONTAL_ALIGNMENT_CENTER))
+	return v
+
+# a list row in a sheet: picture, name, value at the right
+static func sheet_row(icon: Texture2D, name: String, value: String = "", value_col: Color = TEXT) -> PanelContainer:
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", pill(Color(0.075, 0.118, 0.2), 14, Vector2(12, 8)))
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 10)
+	if icon != null:
+		var tr := TextureRect.new()
+		tr.texture = icon
+		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		tr.custom_minimum_size = Vector2(26, 26)
+		h.add_child(tr)
+	var nl := label(name, 14, TEXT)
+	nl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	nl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	h.add_child(nl)
+	if value != "":
+		h.add_child(title(value, 15, value_col))
+	p.add_child(h)
+	return p
+
+# the head of a sheet: picture (with a soft glow), kicker, title, sub. Added to `body`.
+static func sheet_head(body: Container, o: Dictionary) -> void:
+	var pic: Texture2D = o.get("pic", null)
+	if pic != null:
+		var px: float = float(o.get("pic_px", 96.0))
+		var holder := Control.new()
+		holder.custom_minimum_size = Vector2(0, px)
+		holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var glow: Color = o.get("pic_col", Color(0, 0, 0, 0))
+		var tr := TextureRect.new()
+		tr.texture = pic
+		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		tr.set_anchors_preset(Control.PRESET_FULL_RECT)
+		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		if glow.a > 0.0:
+			holder.draw.connect(func():
+				var c := holder.size * 0.5
+				for i in 5:
+					holder.draw_circle(c, px * (0.62 - i * 0.09), Color(glow, 0.035 + 0.02 * i)))
+		holder.add_child(tr)
+		body.add_child(holder)
+		if not Perf.lite() and DisplayServer.get_name() != "headless":   # the picture lands with a small bounce (once; nothing runs after it)
+			holder.resized.connect(func(): tr.pivot_offset = holder.size * 0.5)
+			tr.scale = Vector2(0.8, 0.8)
+			tr.modulate.a = 0.0
+			var tw := tr.create_tween().set_parallel(true)
+			tw.tween_property(tr, "scale", Vector2.ONE, 0.34).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT).set_delay(0.08)
+			tw.tween_property(tr, "modulate:a", 1.0, 0.18).set_delay(0.08)
+	var head := VBoxContainer.new()
+	head.add_theme_constant_override("separation", 3)
+	if String(o.get("kicker", "")) != "":
+		head.add_child(title(String(o.kicker).to_upper(), 11, CYAN, HORIZONTAL_ALIGNMENT_CENTER))
+	var tl := popup_title(String(o.get("title", "")))
+	tl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	head.add_child(tl)
+	if String(o.get("sub", "")) != "":
+		var sl := label(String(o.sub), 13, SOFT, HORIZONTAL_ALIGNMENT_CENTER)
+		sl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		head.add_child(sl)
+	body.add_child(head)
+
+static func sheet(host: Control, o: Dictionary) -> Dictionary:
+	var r := sheet_frame(host, o.get("on_close", Callable()))
+	var body: VBoxContainer = r.body
+	var foot: VBoxContainer = r.foot
+	sheet_head(body, o)
+	var lines: Array = o.get("lines", [])
+	if not lines.is_empty():
+		var lv := VBoxContainer.new()
+		lv.add_theme_constant_override("separation", 6)
+		for ln in lines:
+			var l := label(String(ln), 14, Color(0.82, 0.87, 0.95), HORIZONTAL_ALIGNMENT_CENTER)
+			l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			lv.add_child(l)
+		body.add_child(lv)
+	if o.has("bar"):
+		var b: Array = o.bar
+		body.add_child(sheet_bar(float(b[0]), float(b[1]), String(b[2]) if b.size() > 2 else ""))
+	var chips: Array = o.get("chips", [])
+	if not chips.is_empty():
+		body.add_child(chip_row(chips))
+	var rows: Array = o.get("rows", [])
+	if not rows.is_empty():
+		var rv := VBoxContainer.new()
+		rv.add_theme_constant_override("separation", 6)
+		for rw in rows:
+			var a: Array = rw
+			rv.add_child(sheet_row(a[0], String(a[1]), String(a[2]) if a.size() > 2 else ""))
+		body.add_child(rv)
+	var keep: bool = bool(o.get("keep", false))
+	var layer: Control = r.layer
+	var add_btn := func(spec: Array, gold: bool):
+		if spec.size() < 2:
+			return
+		var b: Button = gold_button(String(spec[0]), 17) if gold else teal_button(String(spec[0]), 14)
+		b.custom_minimum_size = Vector2(0, 54 if gold else 44)
+		var fn: Callable = spec[1]
+		b.pressed.connect(func():
+			if not keep:
+				UIKit.close_sheet(layer)
+			if fn.is_valid():
+				fn.call())
+		foot.add_child(b)
+	if o.has("main"):
+		add_btn.call(o.main, true)
+	if o.has("second"):
+		add_btn.call(o.second, false)
+	for m in o.get("more", []):
+		add_btn.call(m, false)
+	var close_text: String = String(o.get("close", "Close"))
+	if close_text != "":
+		var cb := ghost_button(close_text, 13)
+		cb.custom_minimum_size = Vector2(0, 40)
+		cb.pressed.connect(r.close)
+		foot.add_child(cb)
+	return r
+
+# a yes / no question on the standard sheet:
+#   if await UIKit.confirm(self, "Reset?", "Every coin comes back.", "Reset"): ...
+static func confirm(host: Control, title_text: String, text: String, yes_text: String = "Yes", no_text: String = "Cancel", pic: Texture2D = null) -> bool:
+	var answer := [false, false]   # [answered, yes]
+	var o := {"title": title_text, "lines": [text] if text != "" else [], "close": "",
+		"main": [yes_text, func(): answer[1] = true; answer[0] = true],
+		"second": [no_text, func(): answer[0] = true],
+		"on_close": func(): answer[0] = true}
+	if pic != null:
+		o["pic"] = pic
+	sheet(host, o)
+	while not answer[0] and is_instance_valid(host) and host.is_inside_tree():
+		await host.get_tree().process_frame
+	return answer[1]
+
+# THE ONE TOAST: a dark pill with an optional picture, low on the screen; it rises in, waits, fades.
+# A new toast sends the one before it away. col = the colour of the words (gold = something gained).
+static func toast(host: Control, text: String, icon: Texture2D = null, col: Color = TEXT, secs: float = 1.7) -> void:
+	if host == null or not is_instance_valid(host) or not host.is_inside_tree() or DisplayServer.get_name() == "headless":
+		return
+	var old := host.get_node_or_null("KitToast")
+	if old != null:
+		old.name = "KitToastGone"
+		old.queue_free()
+	var wrap := CenterContainer.new()
+	wrap.name = "KitToast"
+	wrap.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	wrap.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	wrap.offset_bottom = -host.size.y * 0.2
+	wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	wrap.z_index = 40
+	var p := PanelContainer.new()
+	var st := pill(Color(0.035, 0.06, 0.11, 0.96), 20, Vector2(18, 11))
+	st.border_color = Color(col, 0.35)
+	st.set_border_width_all(1)
+	st.shadow_color = Color(0, 0, 0, 0.45)
+	st.shadow_size = 10
+	p.add_theme_stylebox_override("panel", st)
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var row := iconed(icon, text, 14, col, 22.0)
+	var tl := row.get_child(row.get_child_count() - 1) as Label
+	if tl != null and text.length() > 40:   # a long one wraps inside the screen
+		tl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		tl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		tl.custom_minimum_size.x = host.size.x - 120.0
+	p.add_child(row)
+	wrap.add_child(p)
+	host.add_child(wrap)
+	wrap.modulate.a = 0.0
+	var tw := wrap.create_tween()
+	tw.tween_property(wrap, "modulate:a", 1.0, 0.14)
+	tw.parallel().tween_property(wrap, "offset_bottom", wrap.offset_bottom, 0.22).from(wrap.offset_bottom + 16.0).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_interval(secs)
+	tw.tween_property(wrap, "modulate:a", 0.0, 0.25)
+	tw.tween_callback(wrap.queue_free)

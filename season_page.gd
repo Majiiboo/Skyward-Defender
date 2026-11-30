@@ -230,18 +230,4 @@ func _on_premium() -> void:
 	_fill()
 
 func _toast(text: String) -> void:
-	var l := UIKit.label(text, 13, UIKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
-	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	var p := PanelContainer.new()
-	p.add_theme_stylebox_override("panel", UIKit.pill(Color(0.02, 0.04, 0.09, 0.95), 16, Vector2(16, 10)))
-	p.add_child(l)
-	p.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	p.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	p.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	p.offset_bottom = -40.0
-	p.custom_minimum_size = Vector2(300, 0)
-	add_child(p)
-	var tw := p.create_tween()
-	tw.tween_interval(2.2)
-	tw.tween_property(p, "modulate:a", 0.0, 0.4)
-	tw.tween_callback(p.queue_free)
+	UIKit.toast(self, text, null, UIKit.GOLD if text.begins_with("+ ") or text.begins_with("Premium") else UIKit.TEXT, 2.2)   # the one toast (2026-11-30)
