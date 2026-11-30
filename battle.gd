@@ -3452,7 +3452,7 @@ func _draw_card_row(at: Vector2) -> void:
 		_hc.draw_rect(r.grow(1.0), Color(col, 0.9), false, 1.0)
 		# level pips under it
 		for k in mini(lvl, 3):
-			_hc.draw_circle(r.position + Vector2(3.0 + k * 6.0, px + 4.0), 1.6, Color(col, 0.95))
+			Backdrop.dot(_hc, r.position + Vector2(3.0 + k * 6.0, px + 4.0), 1.6, Color(col, 0.95))
 	if ids.size() > shown:
 		_hc.draw_string(hud_font, at + Vector2(shown * step, 13.0), "+%d" % (ids.size() - shown), HORIZONTAL_ALIGNMENT_LEFT, -1, 10, UIKit.MUTED)
 
@@ -4563,7 +4563,7 @@ func _draw() -> void:
 	var bob: float = sin(time_alive * 4.0) * 2.5
 	var pose := _current_pose()
 	draw_set_transform(soldier_pos + Vector2(0, 38), 0.0, Vector2(1.3, 0.4))
-	draw_circle(Vector2.ZERO, 14, Color(0.2, 0.85, 1.0, 0.08))
+	Backdrop.dot(self, Vector2.ZERO, 14, Color(0.2, 0.85, 1.0, 0.08))
 	if magnet_level > 0:
 		draw_set_transform(soldier_pos, 0.0, Vector2.ONE)
 		draw_arc(Vector2.ZERO, minf(magnet_radius, 900.0), 0.0, TAU, 48, Color(0.29, 0.66, 1.0, 0.10), 1.5, true)
@@ -4589,7 +4589,7 @@ func _draw() -> void:
 	# Rapid Pulse: the muzzle stays hot between shots
 	if fire_rate_mult > 1.01:
 		var heat: float = clampf((fire_rate_mult - 1.0) / 0.5, 0.0, 1.0)
-		draw_circle(_muzzle_world(), 3.0 + 4.0 * heat, Color(1.0, 0.75, 0.5, 0.25 + 0.35 * heat))
+		Backdrop.dot(self, _muzzle_world(), 3.0 + 4.0 * heat, Color(1.0, 0.75, 0.5, 0.25 + 0.35 * heat))
 	for eb in enemy_bullets:
 		if eb.get("kind", "") == "bossgoo":
 			if _p2.has("shot_bossgoo"):
@@ -4598,8 +4598,8 @@ func _draw() -> void:
 			# the Hive Mother's own goo: bigger and brighter than a Spitter's, with a hard white rim (it cannot be shot down)
 			var bd: Vector2 = eb.vel.normalized()
 			draw_line(eb.pos - bd * 18.0, eb.pos, Color(1.0, 0.35, 0.8, 0.3), 7.0, true)
-			draw_circle(eb.pos, 7.5, Color(0.85, 0.2, 0.7, 0.95))
-			draw_circle(eb.pos, 3.5, Color(1.0, 0.85, 0.95))
+			Backdrop.dot(self, eb.pos, 7.5, Color(0.85, 0.2, 0.7, 0.95))
+			Backdrop.dot(self, eb.pos, 3.5, Color(1.0, 0.85, 0.95))
 			draw_arc(eb.pos, 8.5 + 1.0 * sin(time_alive * 14.0 + float(eb.ph)), 0.0, TAU, 18, Color(1, 1, 1, 0.75), 1.4, true)
 			continue
 		if eb.get("kind", "") == "poison":
@@ -4610,8 +4610,8 @@ func _draw() -> void:
 			var pd: Vector2 = eb.vel.normalized()
 			var pw: float = 1.0 + 0.12 * sin(time_alive * 12.0 + float(eb.ph))
 			draw_line(eb.pos - pd * 22.0, eb.pos, Color(0.4, 1.0, 0.3, 0.3), 9.0, true)
-			draw_circle(eb.pos, 10.0 * pw, Color(0.25, 0.75, 0.2, 0.9))
-			draw_circle(eb.pos + Vector2(-2.5, -3.0), 4.0, Color(0.75, 1.0, 0.55, 0.9))
+			Backdrop.dot(self, eb.pos, 10.0 * pw, Color(0.25, 0.75, 0.2, 0.9))
+			Backdrop.dot(self, eb.pos + Vector2(-2.5, -3.0), 4.0, Color(0.75, 1.0, 0.55, 0.9))
 			draw_arc(eb.pos, 12.5 * pw, 0.0, TAU, 20, Color(0.6, 1.0, 0.4, 0.6), 1.5, true)
 			continue
 		if eb.get("kind", "") == "lava":
@@ -4621,8 +4621,8 @@ func _draw() -> void:
 			# a Spitfire's lava glob (2026-11-10): a white-hot drop with an orange skin and a short trail
 			var ld: Vector2 = eb.vel.normalized()
 			draw_line(eb.pos - ld * 16.0, eb.pos, Color(1.0, 0.45, 0.1, 0.35), 6.0, true)
-			draw_circle(eb.pos, 6.5 + 0.8 * sin(time_alive * 16.0 + float(eb.ph)), Color(1.0, 0.42, 0.1, 0.85))
-			draw_circle(eb.pos + ld * 1.5, 3.4, Color(1.0, 0.92, 0.6))
+			Backdrop.dot(self, eb.pos, 6.5 + 0.8 * sin(time_alive * 16.0 + float(eb.ph)), Color(1.0, 0.42, 0.1, 0.85))
+			Backdrop.dot(self, eb.pos + ld * 1.5, 3.4, Color(1.0, 0.92, 0.6))
 			continue
 		if eb.get("kind", "") == "laser":
 			if _bfx_shot("laser", eb):   # Luna s bar of red light (fx/boss/laser.png), on the light layer
@@ -4689,7 +4689,7 @@ func _draw() -> void:
 			var rd: Vector2 = eb.vel.normalized()
 			draw_line(eb.pos - rd * 14.0, eb.pos + rd * 4.0, Color(0.3, 0.9, 1.0, 0.35), 5.0, true)
 			draw_line(eb.pos - rd * 10.0, eb.pos + rd * 5.0, Color(0.8, 0.85, 0.9), 2.5, true)
-			draw_circle(eb.pos + rd * 5.0, 2.2, Color(0.6, 1.0, 1.0))
+			Backdrop.dot(self, eb.pos + rd * 5.0, 2.2, Color(0.6, 1.0, 1.0))
 			continue
 		if eb.get("kind", "") == "goo":
 			# Luna's goo glob (it travels toward the top of its picture), wobbling as it flies
@@ -4702,8 +4702,8 @@ func _draw() -> void:
 			draw_texture_rect(gt, Rect2(-gw * 0.5, -gh * 0.3, gw, gh), false)
 			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 		else:
-			draw_circle(eb.pos, 5, Color(1.0, 0.2, 0.6, 0.5))
-			draw_circle(eb.pos, 2.5, Color(1.0, 0.8, 0.9))
+			Backdrop.dot(self, eb.pos, 5, Color(1.0, 0.2, 0.6, 0.5))
+			Backdrop.dot(self, eb.pos, 2.5, Color(1.0, 0.8, 0.9))
 	_draw_lava_pools()
 	_draw_fire_patches()   # burning patches under the bugs (dev209)
 	_draw_poison()
@@ -4720,7 +4720,7 @@ func _draw() -> void:
 		var k: float = 1.0 - r.life / r.max
 		draw_arc(r.pos, r.r * k, 0.0, TAU, 20, Color(r.col, (1.0 - k) * 0.7), 2.0, true)
 	for s in sparks:
-		draw_circle(s.pos, 2.0, Color(s.col, clampf(s.life * 2.5, 0.0, 1.0)))
+		Backdrop.dot(self, s.pos, 2.0, Color(s.col, clampf(s.life * 2.5, 0.0, 1.0)))
 	for f in (floaters if not picking else []):
 		var big: bool = f.get("big", false)
 		draw_string(title_font if big else hud_font, f.pos + Vector2(-40 if big else -14, 0), f.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 18 if big else 14, Color(f.col, clampf(f.life * 1.5, 0.0, 1.0)))
@@ -4746,16 +4746,16 @@ func _draw_enemy(e: Dictionary) -> void:
 		if _p2.has("spore_pod"):   # Luna s pod, slowly turning and pulsing, a faint violet light under it
 			var sw: float = float(def.size) * 1.75 * (1.0 + 0.07 * sin(e.t * 7.0 + e.ph))
 			var fl: float = clampf(1.45 + 1.5 * float(e.get("hit_t", 0.0)) / HIT_FLINCH_T, 1.0, 3.0)
-			draw_circle(e.pos, sw * 0.62, Color(0.7, 0.35, 1.0, 0.12))
+			Backdrop.dot(self, e.pos, sw * 0.62, Color(0.7, 0.35, 1.0, 0.12))
 			draw_set_transform(e.pos, e.t * 0.9 + e.ph, Vector2.ONE)
 			draw_texture_rect(_p2["spore_pod"], Rect2(-sw * 0.5, -sw * 0.5, sw, sw), false, Color(fl, fl, fl))
 			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 			return
 		# spore pod (code-drawn until it has art): a glowing purple seed that pulses
 		var pr: float = float(def.size) * 0.5 * (1.0 + 0.08 * sin(e.t * 7.0 + e.ph))
-		draw_circle(e.pos, pr * 2.0, Color(0.7, 0.35, 1.0, 0.14))
-		draw_circle(e.pos, pr, Color(0.42, 0.16, 0.62))
-		draw_circle(e.pos + Vector2(-pr * 0.3, -pr * 0.3), pr * 0.45, Color(0.85, 0.6, 1.0, 0.8))
+		Backdrop.dot(self, e.pos, pr * 2.0, Color(0.7, 0.35, 1.0, 0.14))
+		Backdrop.dot(self, e.pos, pr, Color(0.42, 0.16, 0.62))
+		Backdrop.dot(self, e.pos + Vector2(-pr * 0.3, -pr * 0.3), pr * 0.45, Color(0.85, 0.6, 1.0, 0.8))
 		return
 	if _is_diver(e) and (e.state == "aim" or e.state == "dive") and e.has("target"):
 		# the lock-on: a red dashed line to where it will hit, brightening until it dives
@@ -4797,7 +4797,7 @@ func _draw_enemy(e: Dictionary) -> void:
 		if swell > 0.01:
 			var pulse: float = 0.5 + 0.5 * sin(e.t * 8.0)
 			var sac_at: Vector2 = EnemyRig.machine_anchor(String(e.type), "pod", e.pos, size, ang) if EnemyRig.is_machine(String(e.type)) else EnemyRig.anchor("spitter", "sac", e.pos, size, ang)
-			draw_circle(sac_at, size * 0.16 * (1.0 + 0.4 * pulse * swell), Color(scol, 0.25 * swell))
+			Backdrop.dot(self, sac_at, size * 0.16 * (1.0 + 0.4 * pulse * swell), Color(scol, 0.25 * swell))
 		# the spit telegraph (dev168, Archero-style fairness): a third of a second before a
 		# glob, the sac flashes and a ring closes on the mouth, so you can see it coming and move
 		if float(e.fire_t) < SPIT_WARN and e.pos.y > 40.0:
@@ -4991,8 +4991,8 @@ func _draw_patches() -> void:
 			var pw: float = float(p.r) * 2.5
 			_fx.draw_texture_rect(_p1["ice_patch"], Rect2(Vector2(p.pos) - Vector2(pw, pw) * 0.5, Vector2(pw, pw)), false, Color(1, 1, 1, 0.6 * k))
 			continue
-		_fx.draw_circle(p.pos, float(p.r), Color(col, 0.13 * k))
-		_fx.draw_circle(p.pos, float(p.r) * 0.66, Color(col, 0.1 * k))
+		Backdrop.dot(_fx, p.pos, float(p.r), Color(col, 0.13 * k))
+		Backdrop.dot(_fx, p.pos, float(p.r) * 0.66, Color(col, 0.1 * k))
 		_fx.draw_arc(p.pos, float(p.r), 0.0, TAU, 40, Color(col.lerp(Color.WHITE, 0.5), 0.5 * k), 1.5, true)
 		var bit := _shot_fx("bit_0")
 		if bit != "":
@@ -5516,7 +5516,7 @@ func _maybe_brief() -> void:
 # else a small faceted shape in the part's colour with a slow turn.
 func _draw_part_pickup(p: Vector2, kind: String, a: float) -> void:
 	var col: Color = Parts.KINDS[kind].color
-	draw_circle(p, 13.0, Color(0.0, 0.01, 0.05, 0.55 * a))
+	Backdrop.dot(self, p, 13.0, Color(0.0, 0.01, 0.05, 0.55 * a))
 	draw_arc(p, 12.0 + sin(time_alive * 5.0) * 1.0, 0.0, TAU, 20, Color(col, 0.8 * a), 1.4, true)
 	if _tex.has("part_" + kind):
 		draw_texture_rect(_tex["part_" + kind], Rect2(p - Vector2(11, 11), Vector2(22, 22)), false, Color(1, 1, 1, a))
@@ -5724,8 +5724,8 @@ func _draw_variant(e: Dictionary, size: float) -> void:
 				draw_colored_polygon(poly, Color(0.34, 0.37, 0.44, 0.95))
 				draw_polyline(top, Color(0.85, 0.89, 0.96, 0.85), 1.4, true)    # the top edge catches the light
 				draw_polyline(bot, Color(0.1, 0.11, 0.14, 0.9), 1.0, true)      # its shadow edge
-				draw_circle(top[0].lerp(bot[0], 0.5), 1.3, Color(0.8, 0.84, 0.92))
-				draw_circle(top[8].lerp(bot[8], 0.5), 1.3, Color(0.8, 0.84, 0.92))
+				Backdrop.dot(self, top[0].lerp(bot[0], 0.5), 1.3, Color(0.8, 0.84, 0.92))
+				Backdrop.dot(self, top[8].lerp(bot[8], 0.5), 1.3, Color(0.8, 0.84, 0.92))
 				if i == plates - 1 and fmod(k * 3.0, 1.0) > 0.0 and fmod(k * 3.0, 1.0) < 0.5:
 					draw_polyline(PackedVector2Array([Vector2(-bw * 0.4, y - bh * 0.5), Vector2(-bw * 0.1, y + bh * 0.1), Vector2(bw * 0.15, y - bh * 0.3), Vector2(bw * 0.35, y + bh * 0.5)]), Color(0.05, 0.05, 0.07, 0.95), 1.2, true)
 			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
@@ -5748,7 +5748,7 @@ func _draw_variant(e: Dictionary, size: float) -> void:
 					draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 					r = -1.0
 				if r > 0.0:
-					draw_circle(e.pos, r, Color(col, (0.06 + 0.06 * k) * flick))
+					Backdrop.dot(self, e.pos, r, Color(col, (0.06 + 0.06 * k) * flick))
 					for i in 7:
 						var hc: Vector2 = e.pos if i == 0 else e.pos + Vector2.from_angle(float(i) * TAU / 6.0 + 0.5) * r * 0.52
 						var hp := PackedVector2Array()
@@ -5822,7 +5822,7 @@ func _draw_status(e: Dictionary, size: float) -> void:
 			draw_polyline(PackedVector2Array([pts[0], pts[1], pts[2], pts[3], pts[0]]), Color(0.45, 0.75, 1.0, 0.8), 1.0, true)
 		if frozen:
 			# the ice block: a pale shell over the body with a glint across it
-			draw_circle(e.pos, size * 0.44, Color(0.72, 0.9, 1.0, 0.22))
+			Backdrop.dot(self, e.pos, size * 0.44, Color(0.72, 0.9, 1.0, 0.22))
 			draw_arc(e.pos, size * 0.44, 0.0, TAU, 28, Color(0.85, 0.96, 1.0, 0.55), 1.5, true)
 			draw_line(e.pos + Vector2(-size * 0.2, -size * 0.26), e.pos + Vector2(size * 0.04, -size * 0.34), Color(1, 1, 1, 0.7), 2.0, true)
 	if float(e.get("burn_t", 0.0)) > 0.0 and _p1.has("bug_burning_0"):
@@ -5881,8 +5881,8 @@ func _draw_fire_patches() -> void:
 			_p1_frames("fire_patch", c, r * 2.5, time_alive * 7.0 + float(fp.ph) * 4.0, a, float(fp.ph))
 			continue
 		draw_set_transform(c, 0.0, Vector2(1.0, 0.45))
-		draw_circle(Vector2.ZERO, r, Color(1.0, 0.35, 0.08, 0.16 * a))
-		draw_circle(Vector2.ZERO, r * 0.6, Color(1.0, 0.6, 0.15, 0.18 * a))
+		Backdrop.dot(self, Vector2.ZERO, r, Color(1.0, 0.35, 0.08, 0.16 * a))
+		Backdrop.dot(self, Vector2.ZERO, r * 0.6, Color(1.0, 0.6, 0.15, 0.18 * a))
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 		# flames of uneven size, scattered over the patch, each on its own flicker (not a tidy row)
 		for i in 6:
@@ -6243,7 +6243,7 @@ func _draw_wing_chip() -> void:
 	var r := _ult_rect()
 	var c := Vector2(r.get_center().x, r.position.y - 26.0)
 	var col: Color = Heroes.element_color(Heroes.element_of(_wing_id))
-	_hc.draw_circle(c, 17.0, Color(0.055, 0.09, 0.157, 0.88))
+	Backdrop.dot(_hc, c, 17.0, Color(0.055, 0.09, 0.157, 0.88))
 	_hc.draw_arc(c, 16.0, 0.0, TAU, 32, Color(1, 1, 1, 0.1), 1.5, true)
 	_hc.draw_arc(c, 16.0, -PI / 2.0, -PI / 2.0 + TAU * (1.0 - _wing_t / WING_CD), 32, Color(col, 0.85), 2.0, true)
 	var icon: Texture2D = _tex_cached(UIKit.ELEMENT_ICON.get(Heroes.element_of(_wing_id), "el_energy"))
@@ -6263,9 +6263,9 @@ func _draw_ult_btn() -> void:
 	var c := r.get_center()
 	var ready: bool = open and _ult_t <= 0.0
 	var pulse: float = 0.5 + 0.5 * sin(time_alive * 5.0)
-	_hc.draw_circle(c, 29.0, Color(0.055, 0.09, 0.157, 0.88))
+	Backdrop.dot(_hc, c, 29.0, Color(0.055, 0.09, 0.157, 0.88))
 	if ready:
-		_hc.draw_circle(c, 29.0, Color(col, 0.16 + 0.1 * pulse))
+		Backdrop.dot(_hc, c, 29.0, Color(col, 0.16 + 0.1 * pulse))
 		_hc.draw_arc(c, 28.0, 0.0, TAU, 48, Color(col, 0.75 + 0.25 * pulse), 2.5, true)
 	else:
 		_hc.draw_arc(c, 28.0, 0.0, TAU, 48, Color(1, 1, 1, 0.1), 2.0, true)
@@ -6625,7 +6625,7 @@ func _hevo_draw2() -> void:
 			draw_rect(Rect2(m.x - w * 1.6, 0.0, w * 3.2, m.y), Color(el, 0.16))
 			draw_rect(Rect2(m.x - w, 0.0, w * 2.0, m.y), Color(el, 0.45))
 			draw_rect(Rect2(m.x - w * 0.35, 0.0, w * 0.7, m.y), Color(1, 1, 1, 0.9))
-			draw_circle(m, w * 1.5, Color(1, 1, 1, 0.7))
+			Backdrop.dot(self, m, w * 1.5, Color(1, 1, 1, 0.7))
 	elif _railstorm and _beam_cd < 0.6 and not enemies.is_empty():   # the half second before: a thin line shows where it will go
 		var m2: Vector2 = _muzzle_world()
 		draw_line(m2, Vector2(m2.x, 0.0), Color(1, 1, 1, 0.25), 1.0)
@@ -6642,7 +6642,7 @@ func _hevo_draw2() -> void:
 		for i in 13:   # flak puffs popping along it
 			var u: float = fposmod(i * 0.618 + time_alive * (0.9 + 0.13 * (i % 4)), 1.0)
 			var px: float = _wall_at.x - WALL_HALF + (i + 0.5) * (WALL_HALF * 2.0 / 13.0)
-			draw_circle(Vector2(px, _wall_at.y + sin(i * 2.4) * 5.0), 3.0 + 9.0 * u, Color(col, (1.0 - u) * 0.8 * a))
+			Backdrop.dot(self, Vector2(px, _wall_at.y + sin(i * 2.4) * 5.0), 3.0 + 9.0 * u, Color(col, (1.0 - u) * 0.8 * a))
 	if _p1.has("fire_trail") and _wake_pts.size() > 1:   # Luna s line of fire, laid as one ribbon along the wake
 		var run := 0.0
 		for i in range(1, _wake_pts.size()):
@@ -6660,8 +6660,8 @@ func _hevo_draw2() -> void:
 	for p in _wake_pts:
 		var lk: float = clampf(float(p.life) / WAKE_T, 0.0, 1.0)
 		var fl: float = 0.85 + 0.15 * sin(time_alive * 22.0 + float(p.pos.x))
-		draw_circle(Vector2(p.pos), WAKE_R * (0.5 + 0.5 * lk) * fl, Color(1.0, 0.45, 0.12, 0.22 * lk))
-		draw_circle(Vector2(p.pos), WAKE_R * 0.4 * lk * fl, Color(1.0, 0.8, 0.35, 0.5 * lk))
+		Backdrop.dot(self, Vector2(p.pos), WAKE_R * (0.5 + 0.5 * lk) * fl, Color(1.0, 0.45, 0.12, 0.22 * lk))
+		Backdrop.dot(self, Vector2(p.pos), WAKE_R * 0.4 * lk * fl, Color(1.0, 0.8, 0.35, 0.5 * lk))
 
 func _hevo_shot() -> float:   # one of the hero s shots, the measure for what these do
 	return float(_weapon().damage) * damage_mult
@@ -6837,7 +6837,7 @@ func _hevo_draw3() -> void:
 		Backdrop.soft_glow(self, Vector2(_wm_p[i]), WM_W * 0.95, Color(1.0, 0.82, 0.4, 0.3 + 0.06 * sin(time_alive * 3.0 + i * 2.0)))   # a soft gold light under it, as under the base s guard drone (a flat disc and a ring stood here and washed the drone out)
 		draw_texture_rect(tx, Rect2(Vector2(_wm_p[i]) - Vector2(WM_W, h) * 0.5, Vector2(WM_W, h)), false, Color(1.6, 1.5, 1.3))
 		if float(_wm_flash[i]) > 0.0:
-			draw_circle(Vector2(_wm_p[i]) + Vector2(0.0, -h * 0.5), 5.0, Color(1, 1, 1, 0.8))
+			Backdrop.dot(self, Vector2(_wm_p[i]) + Vector2(0.0, -h * 0.5), 5.0, Color(1, 1, 1, 0.8))
 
 
 # HERO SIGNATURES = AN AURA (agreed with Rudy): his signature evolution puts a ring of his element round
@@ -6908,7 +6908,7 @@ func _hevo_draw4() -> void:
 		draw_texture_rect(_p2["aura_ring"], Rect2(-aw * 0.5, -aw * 0.5, aw, aw), false, Color(col.lerp(Color.WHITE, 0.2), 0.6 + 0.25 * br))
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 		return
-	draw_circle(soldier_pos, SIG_R, Color(col, 0.05 + 0.03 * br))
+	Backdrop.dot(self, soldier_pos, SIG_R, Color(col, 0.05 + 0.03 * br))
 	draw_arc(soldier_pos, SIG_R, 0.0, TAU, 64, Color(col, 0.35 + 0.2 * br), 1.5, true)
 	for i in 6:   # six short arcs turning on the ring
 		var a0: float = time_alive * 0.7 + TAU * i / 6.0
@@ -6928,11 +6928,11 @@ func _hevo_draw() -> void:
 				var rw: float = rh * rtx.get_width() / rtx.get_height()
 				draw_set_transform(Vector2(e.pos) + Vector2(float(e.r) * 0.35, -float(e.r) * 0.7), 0.22 + 0.05 * sin(time_alive * 5.0 + float(e.ph)), Vector2.ONE)
 				draw_texture_rect(rtx, Rect2(-rw * 0.5, -rh, rw, rh), false, Color(1.7, 1.6, 1.35))
-				draw_circle(Vector2(0.0, -rh + 1.5), 1.6 + 0.8 * absf(sin(time_alive * 18.0)), Color(1.0, 0.95, 0.7, 0.85))
+				Backdrop.dot(self, Vector2(0.0, -rh + 1.5), 1.6 + 0.8 * absf(sin(time_alive * 18.0)), Color(1.0, 0.95, 0.7, 0.85))
 				draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 			else:
 				draw_line(Vector2(e.pos), top, gold, 3.0, true)   # the rod: a thin gold pin with a ball on top
-				draw_circle(top, 3.5 + 1.2 * sin(time_alive * 18.0), gold)
+				Backdrop.dot(self, top, 3.5 + 1.2 * sin(time_alive * 18.0), gold)
 			pass   # (the big gold ring that showed the rod s reach is gone, Rudy 2026-11-26: the pin and its arcs say enough)
 	for l in _leeches:
 		if not l.has("at"):
@@ -6944,8 +6944,8 @@ func _hevo_draw() -> void:
 			_draw_hunter(hp2, ha + PI, HUNTER_LEN)
 			continue
 		var p: Vector2 = Vector2(l.at) + Vector2.RIGHT.rotated(ang) * 13.0
-		draw_circle(p, 8.0, Color(gold, 0.25))
-		draw_circle(p, 4.5, gold)
+		Backdrop.dot(self, p, 8.0, Color(gold, 0.25))
+		Backdrop.dot(self, p, 4.5, gold)
 		draw_line(p, p - Vector2.RIGHT.rotated(ang + PI / 2.0) * 10.0, Color(gold, 0.6), 2.5, true)
 	if _p2.has("hunter"):   # a hunter still in flight: the machine itself rides its bolt of light
 		for bl in bullets:
@@ -7057,7 +7057,7 @@ func _draw_strikes() -> void:
 	var col: Color = _hazard().get("col", Color.WHITE)
 	for s in _strikes:
 		var k: float = 1.0 - float(s.t) / (STRIKE_WARN * _warn_mult)
-		draw_circle(s.pos, STRIKE_R, Color(col, 0.07 + 0.12 * k))
+		Backdrop.dot(self, s.pos, STRIKE_R, Color(col, 0.07 + 0.12 * k))
 		draw_arc(s.pos, STRIKE_R, 0.0, TAU, 48, Color(col, 0.5 + 0.5 * k), 2.0, true)
 		draw_arc(s.pos, STRIKE_R * (2.2 - 1.2 * k), 0.0, TAU, 48, Color(col, 0.25 + 0.5 * k), 2.0, true)
 		for i in 4:
@@ -7120,7 +7120,7 @@ func _draw_crate(e: Dictionary) -> void:
 	var s := 54.0
 	var leaving: float = clampf((float(e.t) - SUPPLY_STAY + 1.5) / 1.5, 0.0, 1.0)
 	draw_set_transform(e.pos, sin(e.t * 2.0) * 0.12, Vector2.ONE)
-	draw_circle(Vector2.ZERO, 34.0, Color(0.4, 0.95, 0.7, 0.10 * (1.0 - leaving)))
+	Backdrop.dot(self, Vector2.ZERO, 34.0, Color(0.4, 0.95, 0.7, 0.10 * (1.0 - leaving)))
 	if _crate_tex != null:
 		draw_texture_rect(_crate_tex, Rect2(-s * 0.5, -s * 0.5, s, s), false, Color(1, 1, 1, 1.0 - 0.7 * leaving))
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
@@ -7743,7 +7743,7 @@ func _draw_core_base() -> void:
 		for i in 14:
 			var fx: float = fmod(37.0 + i * 71.3 + sin(time_alive * 0.7 + i) * 9.0, FIELD_W)
 			var k: float = fmod(time_alive * 0.22 + i * 0.173, 1.0)
-			draw_circle(Vector2(fx, cy + k * (BC_ZONE - 40.0)), 1.4, Color(0.75, 0.95, 1.0, 0.45 * (1.0 - k)))
+			Backdrop.dot(self, Vector2(fx, cy + k * (BC_ZONE - 40.0)), 1.4, Color(0.75, 0.95, 1.0, 0.45 * (1.0 - k)))
 
 # ------------------------------------------------------------------ BASE CARDS (Rudy 2026-11-18)
 # One card per building on the base (Cards "bcard"), taken once, from in-fight level 4. Each changes
@@ -8197,7 +8197,7 @@ func _draw_pulse() -> void:
 	var cyan := _pulse_col().lerp(Color(0.31, 0.88, 1.0), 0.25)   # toward the colour of the building on slot 1
 	var ready := _pulse_t <= 0.0
 	if _pulse_kind != "" and _tex.has("bld_" + _pulse_kind):   # whose pulse it is: its picture in the middle of the button
-		draw_circle(eye, 13.0, Color(0.03, 0.06, 0.12, 0.72))
+		Backdrop.dot(self, eye, 13.0, Color(0.03, 0.06, 0.12, 0.72))
 		draw_texture_rect(_tex["bld_" + _pulse_kind], Rect2(eye - Vector2(11, 11), Vector2(22, 22)), false, Color(1, 1, 1, 1.0 if ready else 0.55))
 	if _pulse_dmg_t > 0.0 or _pulse_drone_t > 0.0:   # a boost is running: a thin arc round the hero / the drone
 		var bp: Vector2 = soldier_pos if _pulse_dmg_t > 0.0 else (_drone_pos() if _drone_on else eye)
@@ -8912,11 +8912,11 @@ func _draw_poison() -> void:
 		return
 	var a: float = clampf(_poison_t / 0.5, 0.0, 1.0)
 	var pulse: float = 0.5 + 0.5 * sin(time_alive * 6.0)
-	draw_circle(soldier_pos, 26.0 + 3.0 * pulse, Color(0.4, 1.0, 0.3, 0.12 * a))
+	Backdrop.dot(self, soldier_pos, 26.0 + 3.0 * pulse, Color(0.4, 1.0, 0.3, 0.12 * a))
 	draw_arc(soldier_pos, 27.0 + 3.0 * pulse, 0.0, TAU, 28, Color(0.55, 1.0, 0.4, 0.55 * a), 1.5, true)
 	for i in 4:
 		var ph: float = fmod(time_alive * 0.9 + float(i) * 0.25, 1.0)
-		draw_circle(soldier_pos + Vector2(sin(float(i) * 2.4 + time_alive) * 18.0, 14.0 - 44.0 * ph), 2.6 * (1.0 - ph), Color(0.6, 1.0, 0.45, 0.8 * (1.0 - ph) * a))
+		Backdrop.dot(self, soldier_pos + Vector2(sin(float(i) * 2.4 + time_alive) * 18.0, 14.0 - 44.0 * ph), 2.6 * (1.0 - ph), Color(0.6, 1.0, 0.45, 0.8 * (1.0 - ph) * a))
 	draw_string(hud_font, soldier_pos + Vector2(-30.0, 46.0), "POISON %ds" % ceili(_poison_t), HORIZONTAL_ALIGNMENT_CENTER, 60.0, 10, Color(0.6, 1.0, 0.45, a))
 
 func _dbg_boss_attack() -> void:
@@ -9497,7 +9497,7 @@ func _draw_special_solid() -> void:
 			continue
 		var k: float = clampf(1.0 - float(o.t) / float(o.dur), 0.0, 1.0)
 		var s: float = 88.0 * (0.5 + 0.5 * clampf(k * 14.0, 0.0, 1.0)) * (1.0 + 0.25 * maxf(0.0, 1.0 - k * 10.0))   # lands with a little bounce
-		draw_circle(Vector2(o.pos) + Vector2(0, 5), s * 0.36, Color(0, 0, 0, 0.18))
+		Backdrop.dot(self, Vector2(o.pos) + Vector2(0, 5), s * 0.36, Color(0, 0, 0, 0.18))
 		draw_texture_rect(_fx_tex["spec_coil"], Rect2(Vector2(o.pos) - Vector2(s, s) * 0.5, Vector2(s, s)), false, Color(1.6, 1.5, 1.4, clampf(float(o.t) * 4.0, 0.0, 1.0)))   # lifted: her rust is dark against the night sky
 
 func _special_setup(sv: Dictionary, hero: String) -> void:

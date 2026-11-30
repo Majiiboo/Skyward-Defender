@@ -145,8 +145,15 @@ func _process(_d: float) -> bool:
 		_mem0 = Performance.get_monitor(Performance.MEMORY_STATIC)
 		_obj0 = Performance.get_monitor(Performance.OBJECT_COUNT)
 		_t_start = Time.get_ticks_usec()
+		if _env("PROBE_CENSUS", "0") == "1":   # (after tools/dev/draw_census.sh: who draws what)
+			load("res://tools/dev/draw_census.gd").on = true
 	if _frame >= _warm + _frames:
 		_done = true
+		if _env("PROBE_CENSUS", "0") == "1":
+			var dc: Script = load("res://tools/dev/draw_census.gd")
+			dc.on = false
+			dc.frames = _frames
+			dc.report()
 		_report()
 		return false
 	_frame += 1

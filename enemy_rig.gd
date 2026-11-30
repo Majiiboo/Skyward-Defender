@@ -183,12 +183,12 @@ static func draw_hive_mother(c: CanvasItem, pos: Vector2, size: float, t: float,
 		for i in 8:
 			var a := TAU * float(i) / 8.0 + k
 			c.draw_line(centre, centre + Vector2(cos(a), sin(a)) * (20.0 + 50.0 * k) * s, Color(0.8, 0.5, 1.0, (1.0 - k) * 0.8), 3.0 * s, true)
-		c.draw_circle(centre, (14.0 + 30.0 * k) * s, Color(0.7, 0.4, 1.0, (1.0 - k) * 0.35))
+		Backdrop.dot(c, centre, (14.0 + 30.0 * k) * s, Color(0.7, 0.4, 1.0, (1.0 - k) * 0.35))
 	if cracked:
 		# phase 2: cracks and sparks on the armour
 		for i in 4:
 			var a := t * 3.0 + i * 1.6
-			c.draw_circle(pos + Vector2(cos(a) * 0.3, sin(a * 1.3) * 0.2) * bsz, 2.0 * s, Color(1.0, 0.6, 0.3, 0.6))
+			Backdrop.dot(c, pos + Vector2(cos(a) * 0.3, sin(a * 1.3) * 0.2) * bsz, 2.0 * s, Color(1.0, 0.6, 0.3, 0.6))
 
 # ---- the SCRAP BELT machines (Luna's family, dev198; tools/cut_scrap.gd): a body and moving
 # pieces placed by shares of the WHOLE picture's box (anchors measured on <id>_whole), every
@@ -343,14 +343,14 @@ static func draw_machine(c: CanvasItem, kind: String, pos: Vector2, size: float,
 				var zopen: float = smoothstep(3.0, 2.4, lay) * smoothstep(0.0, 0.4, lay)
 				_draw_tex(c, _m(oname), h_at, s, tilt + spin, Vector2(0.5, 0.5), false, alpha * zopen, pre, 1.0)
 				if zopen > 0.5:
-					c.draw_circle(h_at, (30.0 if kind == "prime" else 12.0) * s * (1.0 + 0.2 * sin(t * 9.0)), Color(1.0, 0.16, 0.24, 0.2 * zopen * alpha))
+					Backdrop.dot(c, h_at, (30.0 if kind == "prime" else 12.0) * s * (1.0 + 0.2 * sin(t * 9.0)), Color(1.0, 0.16, 0.24, 0.2 * zopen * alpha))
 		if kind == "smelter":
 			# the furnace mouth: always a breathing glow; it gapes white-hot while it pours (lay > 0)
 			var m_at: Vector2 = pos + ((Vector2(spec.mouth) - Vector2(0.5, 0.5)) * wsz).rotated(tilt + spin)
 			var open: float = smoothstep(3.0, 2.4, lay) * smoothstep(0.0, 0.4, lay) if lay > 0.0 else 0.0
 			if open > 0.01 and _mhas("smelter_mouth_open"):
 				_draw_tex(c, _m("smelter_mouth_open"), m_at, s * (0.36 + 0.1 * open), tilt + spin, Vector2(0.5, 0.5), false, alpha * open, pre, 1.0)
-				c.draw_circle(m_at, 26.0 * s * (1.0 + 0.2 * sin(t * 9.0)), Color(1.0, 0.6, 0.2, 0.22 * open * alpha))
+				Backdrop.dot(c, m_at, 26.0 * s * (1.0 + 0.2 * sin(t * 9.0)), Color(1.0, 0.6, 0.2, 0.22 * open * alpha))
 		return
 	# pieces BEHIND the body
 	match kind:
@@ -517,7 +517,7 @@ static func draw_machine(c: CanvasItem, kind: String, pos: Vector2, size: float,
 				var z_at: Vector2 = at.call(spec.hold)
 				_draw_tex(c, _m(zname), z_at, s, tilt, Vector2(0.5, 0.5), false, alpha * zopen, pre, 1.0)
 				if zopen > 0.5:
-					c.draw_circle(z_at, (30.0 if kind == "prime" else 12.0) * s * (1.0 + 0.2 * sin(t * 9.0)), Color(1.0, 0.16, 0.24, 0.2 * zopen * alpha))
+					Backdrop.dot(c, z_at, (30.0 if kind == "prime" else 12.0) * s * (1.0 + 0.2 * sin(t * 9.0)), Color(1.0, 0.16, 0.24, 0.2 * zopen * alpha))
 		"geode":
 			# the two shell halves lie over the crystal heart and breathe apart, showing it glow between them
 			var ggap: float = (0.5 + 0.5 * sin(t * 2.0 + phase)) * 0.035
@@ -538,7 +538,7 @@ static func draw_machine(c: CanvasItem, kind: String, pos: Vector2, size: float,
 				var copen: float = smoothstep(3.0, 2.4, lay) * smoothstep(0.0, 0.4, lay)
 				_draw_tex(c, _m(kind + "_core_open"), at.call(spec.hold), s, tilt, Vector2(0.5, 0.5), false, alpha * copen, pre, 1.0)
 				if copen > 0.5:
-					c.draw_circle(at.call(spec.hold), 26.0 * s * (1.0 + 0.2 * sin(t * 9.0)), Color(1.0, 0.27, 0.78, 0.2 * copen * alpha))
+					Backdrop.dot(c, at.call(spec.hold), 26.0 * s * (1.0 + 0.2 * sin(t * 9.0)), Color(1.0, 0.27, 0.78, 0.2 * copen * alpha))
 		"bulwark":
 			# the two armour plates lie on its back and slide a little apart and back, slowly, so the red
 			# bar between them widens and narrows
@@ -572,7 +572,7 @@ static func draw_machine(c: CanvasItem, kind: String, pos: Vector2, size: float,
 				var sopen: float = smoothstep(3.0, 2.4, lay) * smoothstep(0.0, 0.4, lay)
 				_draw_tex(c, _m(oname), at.call(spec.hold), s, tilt, Vector2(0.5, 0.5), false, alpha * sopen, pre, 1.0)
 				if sopen > 0.5:
-					c.draw_circle(at.call(spec.hold), 26.0 * s * (1.0 + 0.2 * sin(t * 9.0)), Color(1.0, 0.92, 0.3, 0.18 * sopen * alpha))
+					Backdrop.dot(c, at.call(spec.hold), 26.0 * s * (1.0 + 0.2 * sin(t * 9.0)), Color(1.0, 0.92, 0.3, 0.18 * sopen * alpha))
 		"crust":
 			# the two shell plates lie on its back and breathe apart, showing the lava between them
 			var gap: float = (0.5 + 0.5 * sin(t * 2.2 + phase)) * 0.03
@@ -590,7 +590,7 @@ static func draw_machine(c: CanvasItem, kind: String, pos: Vector2, size: float,
 				var vopen: float = smoothstep(3.0, 2.4, lay) * smoothstep(0.0, 0.4, lay)
 				_draw_tex(c, _m("caldera_vent_open"), at.call(spec.hold), s * 0.92, tilt, Vector2(0.5, 0.5), false, alpha * vopen, pre, 1.0)
 				if vopen > 0.5:
-					c.draw_circle(at.call(spec.hold), 30.0 * s * (1.0 + 0.2 * sin(t * 9.0)), Color(1.0, 0.55, 0.15, 0.22 * vopen * alpha))
+					Backdrop.dot(c, at.call(spec.hold), 30.0 * s * (1.0 + 0.2 * sin(t * 9.0)), Color(1.0, 0.55, 0.15, 0.22 * vopen * alpha))
 		"rivet":
 			if sac >= 0.0 and _mhas("rivet_pod_full"):
 				var pod_at: Vector2 = at.call(spec.pod)
@@ -614,7 +614,7 @@ static func draw_machine(c: CanvasItem, kind: String, pos: Vector2, size: float,
 				var open: float = smoothstep(3.0, 2.4, lay) * smoothstep(0.0, 0.4, lay)
 				_draw_tex(c, _m("queen_hold_open"), at.call(spec.hold), s, tilt, Vector2(0.5, 0.5), false, alpha * open, pre, bright)
 				if open > 0.5:
-					c.draw_circle(at.call(spec.hold), 16.0 * s * (1.0 + 0.2 * sin(t * 9.0)), Color(0.3, 0.9, 1.0, 0.25 * open * alpha))
+					Backdrop.dot(c, at.call(spec.hold), 16.0 * s * (1.0 + 0.2 * sin(t * 9.0)), Color(0.3, 0.9, 1.0, 0.25 * open * alpha))
 
 # ANY enemy by its id, standing still (the Expedition board shows who waits on a platform, Rudy
 # 2026-11-27: "they would actually be like the enemy figures ... hovering in place, flapping their
