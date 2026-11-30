@@ -362,7 +362,7 @@ static func daily_mods(d: int = -1) -> Array:
 	return [TWIST_GOOD[(h / 5) % TWIST_GOOD.size()], TWIST_BAD[b1], TWIST_BAD[b2]]
 
 static func daily_done(save: Dictionary) -> bool:
-	return int(save.get("daily_day", -1)) == day()
+	return int(save.get("daily_day", -1)) >= day()   # ">=": a phone clock set back a day does not pay the challenge again
 
 static func daily_reward(save: Dictionary) -> Dictionary:
 	return {"coins": 200 + 30 * daily_stage(save), "crystals": 10, "key_u": 1}

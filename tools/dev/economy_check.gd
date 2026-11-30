@@ -33,20 +33,28 @@ extends SceneTree
 #             rarity step (SIM_STAR=1..5) and with less income (SIM_WEALTH=1.0 / 0.5), 3 runs each.
 # Re-measure both after any change to waves, bug health or coin drops.
 # What a test player does NOT do (so the timelines are on the careful side): Elite, Horde, Boss
-# Rush, the Expedition, rank trials, a second hero, the drone, chips. He keeps Rook, the hero
-# every player has, who is also the one hero with no shard or essence drop on any planet.
+# Rush, the Expedition, rank trials, a second hero. He keeps Rook, the hero every player has.
+# 2026-11-30 (REVIEW-economy.md): he also buys chips and levels the drone (two coin sinks that do
+# not move his kit number); every day prints a second line with what he HOLDS; each player ends with
+# the days to stages 10 / 20 / 30 / 45 / 60 and the first day each brake bit (power, coins, base
+# levels, the pilot-level door, shards, essence). ECON_HOLDS=0 leaves the "holds" lines out.
 
 const MENU_S := 25.0   # seconds between two fights (end screen, an upgrade, the next start)
 # stage: [seconds, kills, card picks, coins, alloy, cells, cores, pilot XP] of one won first clear
 const MEASURED := {
-	1: [56, 25, 4, 25, 3, 0.0, 0.0, 130], 2: [44, 49, 4, 96, 3, 0.0, 0.0, 187], 3: [45, 50, 5, 172, 3, 0.0, 0.0, 209],
-	4: [81, 92, 7, 136, 6, 0.0, 0.0, 304], 5: [95, 102, 8, 336, 8, 2.0, 0.0, 373], 6: [119, 203, 11, 463, 8, 0.0, 0.0, 555],
-	7: [118, 233, 11, 525, 12, 0.0, 0.0, 622], 8: [126, 273, 12, 428, 12, 0.0, 0.0, 709], 9: [135, 322, 13, 647, 11, 0.0, 0.0, 818],
-	10: [150, 341, 13, 728, 18, 3.0, 0.0, 913], 12: [131, 427, 14, 647, 17, 0.0, 0.0, 1120], 15: [151, 716, 17, 1290, 37, 2.0, 0.0, 1785],
-	18: [172, 869, 19, 1251, 46, 0.0, 0.0, 2152], 20: [190, 1017, 20, 1924, 47, 3.0, 0.3, 2534], 22: [152, 831, 19, 1360, 45, 8.3, 0.0, 2205],
-	25: [144, 832, 17, 1684, 45, 7.7, 0.0, 2282], 28: [192, 1314, 20, 2428, 68, 12.0, 0.0, 3361], 30: [187, 1235, 20, 2317, 71, 10.0, 0.7, 3267],
-	35: [149, 980, 18, 2093, 55, 12.3, 0.0, 2862], 40: [188, 1602, 21, 2991, 87, 18.7, 0.3, 4377], 45: [139, 1215, 19, 2212, 83, 14.0, 0.0, 3671],
-	50: [160, 1955, 21, 2970, 132, 19.8, 0.8, 5520], 55: [139, 1419, 20, 3012, 103, 17.0, 0.0, 4405], 60: [156, 2171, 21, 3715, 175, 21.7, 0.7, 6207],
+	# RE-MEASURED 2026-11-30 on the build after dev369 (2 runs a stage, human bot, auto kit; the averages).
+	# Against the 2026-11-25 table: fights last a quarter to a half longer (stage 10 150 -> 205 s, 30 187 ->
+	# 248 s, 60 156 -> 230 s), coins much the same except the last planet (stage 60 3,715 -> 9,800: its
+	# salvage is Legendary). Coins swing by a third from run to run (salvage is a roll).
+	# Stage 40 could NOT be re-measured: the auto kit lost it (see REVIEW-economy.md); its row is the old one with the time scaled.
+	1: [55, 25, 3, 100, 2.5, 0.0, 0.0, 130], 2: [45, 49, 4, 45, 2.5, 0.0, 0.0, 187], 3: [50, 50, 4, 70, 2.5, 0.0, 0.0, 208],
+	4: [81, 92, 7, 142, 5.5, 0.0, 0.0, 304], 5: [120, 119, 8, 366, 9, 2.0, 0.0, 406], 6: [120, 203, 10, 527, 9.5, 0.0, 0.0, 554],
+	7: [130, 232, 10, 478, 9, 0.0, 0.0, 616], 8: [131, 274, 11, 618, 8.5, 0.0, 0.0, 712], 9: [140, 319, 12, 692, 10, 0.0, 0.0, 820],
+	10: [205, 368, 15, 792, 16, 3.0, 0.0, 967], 12: [129, 427, 13, 850, 17, 0.0, 0.0, 1122], 15: [204, 700, 16, 1163, 32.5, 2.0, 0.0, 1760],
+	18: [178, 864, 18, 1556, 37.5, 0.0, 0.0, 2155], 20: [236, 1034, 19, 1530, 52.5, 3.0, 1.0, 2567], 22: [149, 830, 17, 1421, 38.5, 5.0, 0.0, 2201],
+	25: [188, 837, 17, 1566, 42.5, 8.0, 0.0, 2298], 28: [206, 1305, 20, 2614, 74.5, 12.0, 0.0, 3343], 30: [248, 1270, 20, 2498, 85, 12.5, 0.5, 3350],
+	35: [193, 1034, 18, 2491, 58, 11.0, 0.0, 2997], 40: [240, 1602, 21, 2991, 87, 18.7, 0.3, 4377], 45: [163, 1371, 18, 1908, 82.5, 13.0, 0.0, 4046],
+	50: [280, 2216, 21, 4274, 152, 30.0, 1.0, 6152], 55: [184, 1535, 18, 4364, 113, 23.0, 0.0, 4685], 60: [230, 2439, 20, 9828, 185, 36.5, 2.0, 6848],
 }
 # the kit a stage needs (see _kit): [stage, kit number]; and the average level of the buildings fielded
 const D_REQ := [[1, 1.0], [10, 1.45], [15, 1.9], [20, 2.3], [25, 2.9], [30, 3.5], [35, 4.1], [40, 4.6], [45, 5.5], [50, 6.0], [55, 6.6], [60, 7.2]]
@@ -73,6 +81,8 @@ var _spent := {}
 var _got_crystals := {}
 var _nocraft := false
 var _bare := false
+var _opts_left := 0        # how many things were still for sale when the test player last stopped buying (0 = coins have nowhere to go)
+const MILESTONES := [10, 20, 30, 45, 60]
 
 func _initialize() -> void:
 	var custom := bool(ProjectSettings.get_setting("application/config/use_custom_user_dir", false))
@@ -787,6 +797,18 @@ func _spend() -> void:
 		var ms := Mastery.next_step(sv, _wkey())
 		if not ms.is_empty() and Mastery.kills(sv, _wkey()) >= int(ms.kills):
 			opts.append({"c": int(ms.cost), "k": "mastery"})
+		# the coin sinks that do not move the kit number: chips (bought once) and the drone
+		var have_chips: Array = Chips.read(sv).owned
+		for cid in Chips.ORDER:
+			if not have_chips.has(cid) and int(sv.get("stage_unlocked", 1)) > int(Chips.RARITY[Chips.rarity_of(String(cid))].stage):
+				opts.append({"c": Chips.cost(String(cid)), "k": "chip", "id": String(cid)})
+		var dr := DroneData.read(sv)
+		var plv := Turrets.pilot_level(int(sv.get("pilot_xp", 0)))
+		if DroneData.unlocked(plv) and int(dr.level) < mini(DroneData.level_cap(dr), DroneData.MAX_LEVEL):
+			opts.append({"c": DroneData.upgrade_cost(int(dr.level)), "k": "drone"})
+		elif DroneData.unlocked(plv) and DroneData.star(dr) < Gates.MAX_STAR and Gates.door_open(sv, DroneData.star(dr) + 1) and Heroes.level(h, hid) < Heroes.level_cap(h, hid):
+			opts.append({"c": int(DroneData.star_need(dr).coins), "k": "dstep"})   # (not while the hero waits at his cap: his step comes first)
+		_opts_left = opts.size()
 		opts.sort_custom(func(x, y): return int(x.c) < int(y.c))
 		var bought := false
 		for o in opts:
@@ -819,6 +841,20 @@ func _spend() -> void:
 					bought = Research.start(sv, String(o.id)) == ""
 				"mastery":
 					bought = Mastery.buy(sv, _wkey())
+				"chip":
+					bought = Chips.buy(sv, String(o.id))
+				"drone":
+					var dneed := Parts.need(int(dr.level))
+					dneed.merge(Materials.drone_need(int(dr.level)))
+					if _obtain_all(dneed) and Parts.pay(sv, int(o.c), dneed, false) == "":
+						dr.level = int(dr.level) + 1
+						sv["drone"] = dr
+						_bump("upgrades")
+						bought = true
+				"dstep":
+					if _obtain_all(DroneData.star_need(dr).mats) and DroneData.star_up(sv, dr) == "":
+						sv["drone"] = dr
+						bought = true
 			if bought:
 				_pay_note(String(o.k), int(o.c))
 				break
@@ -933,6 +969,30 @@ func _waiting() -> String:
 		why += " + base levels"
 	return "stage %d needs kit %.2f, has %.2f: %s" % [next, _lin(D_REQ, next), _kit(), why]
 
+# the same answer as one word, so the first day of each can be found: what is the brake today?
+func _waiting_cat(ran_dry: bool) -> String:
+	var next := int(sv.get("stage_unlocked", 1))
+	if next > StageData.MAX_STAGE:
+		return "nothing (campaign done)"
+	if _can_win(next):
+		return "POWER" if ran_dry else "play time"
+	var h := Heroes.read(sv)
+	var hid := Heroes.selected(h)
+	if _base_avg() < _lin(B_REQ, next) - 0.01 and _kit() >= _lin(D_REQ, next):
+		return "BASE levels"
+	if Heroes.level(h, hid) < Heroes.level_cap(h, hid):
+		return "COINS for hero levels"
+	var why := Heroes.why_not_evolve(h, hid, sv)
+	if why.begins_with("Pilot"):
+		return "PILOT LEVEL door"
+	if why.contains("shards"):
+		return "SHARDS"
+	if why.begins_with("Short of"):
+		return "ESSENCE / COILS"
+	if why.contains("coins"):
+		return "COINS for the Ascend"
+	return "other: " + why
+
 func _simulate(pf: Dictionary) -> void:
 	var days := int(OS.get_environment("ECON_DAYS")) if OS.get_environment("ECON_DAYS") != "" else 30
 	var max_days := int(OS.get_environment("ECON_MAX")) if OS.get_environment("ECON_MAX") != "" else 240
@@ -950,6 +1010,12 @@ func _simulate(pf: Dictionary) -> void:
 	var first_session_dry := false
 	var stage30 := -1
 	var stage60 := -1
+	var reach := {}
+	var first_wait := {}
+	var wait_days := {}
+	var idle_100k := -1
+	var sold_out := -1
+	_opts_left = 1
 	print("\n==== E. TEST PLAYER  %s" % String(pf.name))
 	print("day | stage hero                 wpn  base levels        pilot |   coins crystals | fights power left | crystals in today | waiting on")
 	day_n = 0
@@ -1047,6 +1113,18 @@ func _simulate(pf: Dictionary) -> void:
 			stage30 = day_n
 		if stage60 < 0 and cleared >= 60:
 			stage60 = day_n
+		for ms_stage in MILESTONES:
+			if not reach.has(ms_stage) and cleared >= int(ms_stage):
+				reach[ms_stage] = day_n
+		# what holds him back today, by kind: the first day of each is the day that system became the brake
+		var cat := _waiting_cat(ran_dry)
+		if not first_wait.has(cat):
+			first_wait[cat] = day_n
+		wait_days[cat] = int(wait_days.get(cat, 0)) + 1
+		if idle_100k < 0 and int(sv.get("coins", 0)) >= 100000:
+			idle_100k = day_n
+		if sold_out < 0 and _opts_left == 0:
+			sold_out = day_n
 		if day_n <= days:
 			var h := Heroes.read(sv)
 			var hid := Heroes.selected(h)
@@ -1059,6 +1137,9 @@ func _simulate(pf: Dictionary) -> void:
 			print("%3d | %5d %-4s Lv.%-3d %-9s %3d  %-18s %5d | %7s %8d | %6d %10d | %17d | %s%s" % [day_n, cleared, String(Heroes.ROSTER[hid].name), Heroes.level(h, hid), Gates.step_name(Heroes.tier(h, hid)),
 				Arsenal.level(a, hid, Arsenal.equipped(a, hid)), "/".join(bl), Turrets.pilot_level(int(sv.get("pilot_xp", 0))), _n(sv.get("coins", 0)), int(sv.get("crystals", 0)), fights, Energy.update(sv),
 				int(sv.get("crystals", 0)) - c_day0, _waiting(), "  [5 of 5 quests]" if done == Progress.DAILY_COUNT else ""])
+			if OS.get_environment("ECON_HOLDS") != "0":   # what he holds at the end of the day (ECON_HOLDS=0 leaves the line out)
+				var dr2 := DroneData.read(sv)
+				print("      holds: %s | shards %d | drone Lv.%d step %d | chips %d" % [_short(Parts.read(sv)), Heroes.shards(h, hid), int(dr2.level), DroneData.star(dr2), Array(Chips.read(sv).owned).size()])
 		if stage60 > 0 and day_n >= days:
 			break
 	var h2 := Heroes.read(sv)
@@ -1067,6 +1148,15 @@ func _simulate(pf: Dictionary) -> void:
 		Research.read(sv).levels.values().reduce(func(x, y): return x + y, 0)])
 	print("   stage 30 cleared on day %s; stage 60 on day %s; power first ran out on day %s%s" % [str(stage30) if stage30 > 0 else "- (not in %d days)" % max_days, str(stage60) if stage60 > 0 else "- (not in %d days)" % max_days,
 		str(dry_first) if dry_first > 0 else "-", " (in the very first sitting)" if first_session_dry else ""])
+	var rl: Array = []
+	for ms_stage in MILESTONES:
+		rl.append("stage %d on day %s" % [int(ms_stage), str(reach[ms_stage]) if reach.has(ms_stage) else "-"])
+	print("   DAYS TO REACH: %s" % ", ".join(rl))
+	var wl: Array = []
+	for cat in first_wait:
+		wl.append("%s from day %d (%d days in all)" % [String(cat), int(first_wait[cat]), int(wait_days[cat])])
+	print("   WHAT HELD HIM BACK, first day of each: %s" % "; ".join(wl))
+	print("   coins: first day with 100,000 or more left over after buying everything he could: %s; first day with nothing at all left for sale: %s" % [str(idle_100k) if idle_100k > 0 else "-", str(sold_out) if sold_out > 0 else "-"])
 	print("   coins spent on: %s" % _short(_spent))
 	print("   crystals came from: %s   (none were spent)" % _short(_got_crystals))
 	print("   materials in hand: %s" % _short(Parts.read(sv)))

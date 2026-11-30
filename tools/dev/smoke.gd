@@ -97,7 +97,10 @@ func _expect(ok: bool, msg: String) -> void:
 
 func _check_energy() -> void:
 	_expect(Energy.cost(false, 1) == 0, "stage 1 should be free")
-	_expect(Energy.cost(false, 5) == 0, "stage 5 should be free")
+	_expect(Energy.cost(false, 4) == 0, "stage 4 should be free")
+	_expect(Energy.cost(false, 5) == Energy.STAGE_COST, "stage 5 is a boss stage: no free boss farm (REVIEW-economy.md)")
+	for fs in range(1, StageData.MAX_STAGE + 1):   # no stage that pays a boss stage's extras every win may be free
+		_expect(Energy.cost(false, fs) > 0 or (fs % 5 != 0 and StageData.boss_kind(fs) == ""), "stage %d is free but pays boss drops every win" % fs)
 	_expect(Energy.cost(false, 6) == Energy.STAGE_COST, "stage 6 costs the normal price")
 	_expect(Energy.cost(true, 1) == Energy.ELITE_COST, "elite always pays")
 	_expect(Energy.cost(false) == Energy.STAGE_COST, "unknown stage pays the normal price")

@@ -206,7 +206,7 @@ static func today() -> int:
 static func _roll_daily(d: Dictionary) -> void:
 	var day := today()
 	var dl: Dictionary = d.get("daily", {})
-	if int(dl.get("day", -1)) == day:
+	if int(dl.get("day", -1)) >= day:   # ">=": a clock set back does not roll (and pay) the same day's quests again
 		return
 	var rng := RandomNumberGenerator.new()
 	rng.seed = day * 7919
@@ -312,7 +312,7 @@ static func attend(d: Dictionary) -> Dictionary:
 	var last := int(a.get("last", -1))
 	if last < 0 and int(d.get("gift_day", -1)) == today():
 		last = today()
-	var done_today := last == today()
+	var done_today := last >= today()   # ">=": a phone clock set back a day must not hand out the gift again
 	# the cell lit today: the one just claimed, else the next to claim
 	var shown := day if not done_today else (ATTEND.size() if day == 1 else day - 1)
 	return {"day": shown, "next": day, "claimable": not done_today, "claimed_today": done_today}
