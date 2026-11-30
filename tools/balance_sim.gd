@@ -76,12 +76,18 @@ func _initialize() -> void:
 	if OS.get_environment("SIM_CAP") != "": bs.CROWD_CAP = int(OS.get_environment("SIM_CAP"))
 	if OS.get_environment("SIM_LATE") != "": bs.CROWD_LATE = float(OS.get_environment("SIM_LATE"))
 	if OS.get_environment("SIM_VAN") != "": bs.VANGUARD = float(OS.get_environment("SIM_VAN"))
+	if OS.get_environment("SIM_CROWD_FROM") != "": bs.CROWD_FROM = float(OS.get_environment("SIM_CROWD_FROM"))
+	if OS.get_environment("SIM_CROWD_FULL") != "": bs.CROWD_FULL = float(OS.get_environment("SIM_CROWD_FULL"))
+	if OS.get_environment("SIM_CROWD_EARLY") != "": bs.CROWD_EARLY = float(OS.get_environment("SIM_CROWD_EARLY"))
+	if OS.get_environment("SIM_CROWD_W0") != "": bs.CROWD_WAVE0 = float(OS.get_environment("SIM_CROWD_W0"))
+	if OS.get_environment("SIM_CROWD_WSTEP") != "": bs.CROWD_WAVE_STEP = float(OS.get_environment("SIM_CROWD_WSTEP"))
+	if OS.get_environment("SIM_SPECIAL_WAVE") != "": bs.SPECIAL_WAVE_FROM = int(OS.get_environment("SIM_SPECIAL_WAVE"))
 	if OS.get_environment("SIM_FORM") == "0": bs.FORMATIONS = false
 	if OS.get_environment("SIM_AUTO_FIRE") != "": bs.AUTO_FIRE = float(OS.get_environment("SIM_AUTO_FIRE"))   # the AUTO dials (REVIEW-auto-late.md)
 	if OS.get_environment("SIM_AUTO_LATE") != "": bs.AUTO_LATE = float(OS.get_environment("SIM_AUTO_LATE"))
 	if OS.get_environment("SIM_AUTO_LEVEL") != "": bs.AUTO_LEVEL = float(OS.get_environment("SIM_AUTO_LEVEL"))
 	if OS.get_environment("SIM_AUTO_CONE") != "": bs.AUTO_CONE = float(OS.get_environment("SIM_AUTO_CONE"))
-	for bk in ["BOSS_HP", "BOSS_STAGE_HP", "BOSS_WALL", "MINI_HP", "BOSS_ATK", "BOSS_LAY"]:   # the boss dials (REVIEW-bosses.md): SIM_BOSS_HP, SIM_BOSS_WALL, SIM_MINI_HP, SIM_BOSS_ATK, SIM_BOSS_LAY
+	for bk in ["BOSS_HP", "BOSS_STAGE_HP", "BOSS_WALL", "MINI_HP", "BOSS_ATK", "BOSS_LAY", "BOSS_PLANET_ATK", "BOSS_PLANET_LAY", "BOSS_FIRST_HP", "BOSS_PLANET_HP"]:   # the boss dials (REVIEW-bosses.md): SIM_BOSS_HP, SIM_BOSS_WALL, SIM_MINI_HP, SIM_BOSS_ATK, SIM_BOSS_LAY
 		if OS.get_environment("SIM_" + bk) != "": bs.set(bk, float(OS.get_environment("SIM_" + bk)))
 	if OS.get_environment("SIM_HORDE") != "":   # the Horde climb: step,late,count,from
 		var hd := OS.get_environment("SIM_HORDE").split(",")
@@ -120,7 +126,7 @@ func _initialize() -> void:
 	while loadout.size() < 4:
 		loadout.append("")
 	tlevel = int(OS.get_environment("SIM_LEVEL")) if OS.get_environment("SIM_LEVEL") != "" else 1
-	kit_auto = OS.get_environment("SIM_KIT") == "auto"
+	kit_auto = OS.get_environment("SIM_KIT") == "auto" or OS.get_environment("SIM_KIT") == "expect"
 	if not promos.is_empty():
 		stages = []
 		for pi in promos:
@@ -131,6 +137,13 @@ func _initialize() -> void:
 		for st in stages:
 			for i in runs:
 				queue.append([st, i])
+	if OS.get_environment("SIM_KITS") == "1":   # no fights: only print the kit the test player has at each stage of SIM_STAGES
+		for st in stages:
+			var kd := {}
+			_auto_kit(kd, st)
+			print("KIT stage %2d: %s" % [st, r_kit])
+		quit()
+		return
 	print("SIM pilot=%s turrets=%s lvl=%d runs=%d" % [pilot, loadout, tlevel, runs])
 	print("SIM save folder: %s%s" % [OS.get_user_data_dir(), ("  evolution wanted: " + _evo_want) if _evo_want != "" else ""])
 	_next()
@@ -218,6 +231,7 @@ const STAR_FROM := [10, 20, 35, 50]
 # base s. SIM_HERO_SHARE overrides (0.65 = a player who puts his hero first: Rook is Legendary at stage 56,
 # with 3 to 4 weapon levels less on the way; at 0.5 he has 28,000 of its 40,000 coins saved at stage 60)
 const HERO_SHARE := 0.5
+const CAP_SHARE := 0.8  # the hero's part while he stands at his level cap with the ascend open (see the walk)
 # THE BASE HE FIELDS, in the order he builds it (SIM_BASE="a,b,c,d" overrides, "none" = no base).
 # Everything about the base is in _base_start / _base_options / _base_write, so when buildings
 # become cards taken during the fight only those three need to change.
@@ -367,7 +381,7 @@ func _base_options(base: Dictionary, stage: int, free_only: bool = false) -> Arr
 		for id in base.levels:
 			var lv := int(base.levels[id])
 			if lv < Base.MAX_LEVEL and base.slots.has(id):
-				out.append({"coins": float(Base.level_cost(lv)), "parts": Base.level_parts(lv), "kind": "blevel", "id": id})
+				out.append({"coins": _p_base(lv), "parts": Base.level_parts(lv), "kind": "blevel", "id": id})
 	return out
 
 func _base_buy(base: Dictionary, o: Dictionary) -> void:
@@ -384,6 +398,29 @@ func _base_write(d: Dictionary, base: Dictionary) -> String:
 		if String(id) != "":
 			bits.append("%s %d" % [String(id), int(base.levels[id])])
 	return "base " + (" + ".join(bits) if not bits.is_empty() else "none")
+
+# SIM_KIT=expect: THE KIT A STAGE EXPECTS (REVIEW-difficulty-final.md). The stages are tuned against this
+# kit, whatever the Store charges today: it is the kit the walk below buys at the prices of 30 November 2026
+# (before the longer-game rebalance raised them), and through stage 19 never less than what a new player
+# really holds there (REVIEW-first-30-minutes.md: the first Trial ascends Rook early; EARLY below).
+# SIM_KIT=auto stays "what first clears x WEALTH buy at TODAY's prices": the gap between the two is how
+# much replaying the economy asks for.
+var _old_prices := OS.get_environment("SIM_KIT") == "expect"
+const OLD_ASCEND := [2000.0, 6000.0, 15000.0, 40000.0]
+# stage met: [hero level, weapon level] a new player holds (he is Uncommon, cap 20, from stage 5)
+const EARLY := {2: [2, 1], 3: [3, 2], 4: [6, 2], 5: [11, 3], 6: [15, 3], 7: [16, 4], 8: [18, 5], 9: [20, 6], 10: [20, 7], 11: [20, 8], 12: [20, 8], 13: [20, 8], 14: [20, 9], 15: [20, 9], 16: [20, 9], 17: [20, 9], 18: [20, 9], 19: [20, 9]}
+
+func _p_hero(l: int) -> float:
+	return float(60 + 30 * l) if _old_prices else float(Heroes.level_cost(l))
+
+func _p_weapon(l: int) -> float:
+	return float(120 * l) if _old_prices else float(GearData.upgrade_cost(l))
+
+func _p_base(lv: int) -> float:
+	return float(150 * lv * (lv + 1) / 2 + 100) if _old_prices else float(Base.level_cost(lv))
+
+func _p_ascend(star_to: int, now: float) -> float:
+	return float(OLD_ASCEND[star_to - 2]) if _old_prices and star_to >= 2 and star_to - 2 < OLD_ASCEND.size() else now
 
 func _auto_kit(d: Dictionary, stage: int) -> void:
 	stage += int(OS.get_environment("SIM_KIT_PLUS")) if OS.get_environment("SIM_KIT_PLUS") != "" else 0
@@ -416,6 +453,7 @@ func _auto_kit(d: Dictionary, stage: int) -> void:
 	var xp := 0.0
 	var earned := 0.0
 	var share := float(OS.get_environment("SIM_HERO_SHARE")) if OS.get_environment("SIM_HERO_SHARE") != "" else HERO_SHARE
+	var cap_share := float(OS.get_environment("SIM_CAP_SHARE")) if OS.get_environment("SIM_CAP_SHARE") != "" else CAP_SHARE
 	var mult := _wealth_mult()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7
@@ -434,7 +472,10 @@ func _auto_kit(d: Dictionary, stage: int) -> void:
 				star_max = maxi(star_max, i + 2)
 		star_max = mini(star_max, star_top)
 		if hl < Gates.level_cap("hero", star) or star < star_top:
-			hero_pot += float(got.coins) * share
+			# at his level cap with the ascend open to him (the game's own "next goal" line says Ascend), he saves
+			# harder: CAP_SHARE of the stage's coins instead of HERO_SHARE (SIM_CAP_SHARE; = SIM_HERO_SHARE for the old kit)
+			var capped: bool = hl >= Gates.level_cap("hero", star) and star < star_max
+			hero_pot += float(got.coins) * (maxf(cap_share, share) if capped else share)
 		var guard := 0
 		while guard < 400:
 			guard += 1
@@ -454,17 +495,17 @@ func _auto_kit(d: Dictionary, stage: int) -> void:
 			# the hero s part: his next level; at his cap the ascend, out of what he has saved
 			var room := 1.0e12   # the most the hero s part can use now
 			if hl < hcap:
-				if hero_pot >= float(Heroes.level_cost(hl)) and _pay(w, float(Heroes.level_cost(hl)), {}):
-					hero_pot -= float(Heroes.level_cost(hl))
+				if hero_pot >= _p_hero(hl) and _pay(w, _p_hero(hl), {}):
+					hero_pot -= _p_hero(hl)
 					hl += 1
 					continue
 			elif star < star_top:
 				var nd := Gates.need("hero", star + 1, el)   # the shards and essences are what STAR_FROM stands for
-				if star < star_max and hero_pot >= float(nd.coins) and _pay(w, float(nd.coins), {}):
-					hero_pot -= float(nd.coins)
+				if star < star_max and hero_pot >= _p_ascend(star + 1, float(nd.coins)) and _pay(w, _p_ascend(star + 1, float(nd.coins)), {}):
+					hero_pot -= _p_ascend(star + 1, float(nd.coins))
 					star += 1
 					continue
-				room = float(nd.coins)   # he saves no more than the ascend costs
+				room = _p_ascend(star + 1, float(nd.coins))   # he saves no more than the ascend costs
 			else:
 				room = 0.0   # nothing left for the hero to buy: his coins are the weapon s and the base s
 			hero_pot = minf(hero_pot, room)
@@ -475,7 +516,7 @@ func _auto_kit(d: Dictionary, stage: int) -> void:
 			if wl < mini(int(Arsenal.CAPS[clampi(star, 1, Arsenal.CAPS.size()) - 1]), GearData.MAX_LEVEL):
 				var need := Parts.need(wl)
 				need.merge(Materials.weapon_need(wl, el))
-				wopt = {"coins": float(GearData.upgrade_cost(wl)), "parts": need, "kind": "weapon"}
+				wopt = {"coins": _p_weapon(wl), "parts": need, "kind": "weapon"}
 			if wopt == null and blevel == null:   # neither can grow: these coins are the hero s too
 				if hero_pot < minf(float(w.coins), room):
 					hero_pot = minf(float(w.coins), room)
@@ -503,6 +544,13 @@ func _auto_kit(d: Dictionary, stage: int) -> void:
 		push_error("balance_sim: the kit walk was paid %d coins, the income table says %d" % [int(earned), int(total.coins)])
 	if OS.get_environment("SIM_WLV") != "":
 		wl = int(OS.get_environment("SIM_WLV"))
+	if _old_prices and EARLY.has(stage) and OS.get_environment("SIM_STAR") == "":   # the new player's real kit is the floor early
+		hl = maxi(hl, int(EARLY[stage][0]))
+		wl = maxi(wl, int(EARLY[stage][1]))
+		if hl > Gates.level_cap("hero", star):
+			star = 2
+	if OS.get_environment("SIM_HLV") != "":   # a forced hero level (with SIM_STAR for the step it needs): "what if he is far ahead on levels"
+		hl = int(OS.get_environment("SIM_HLV"))
 	# the save: "tiers" holds the steps climbed (1 = none), Heroes.tier adds his grade
 	d["hero"] = {"selected": hid, "owned": ["rook", hid] if hid != "rook" else ["rook"], "levels": {hid: hl}, "def": {hid: 1},
 		"tiers": {hid: maxi(star - Heroes.grade(hid) + 1, 1)}, "shards": {}}
@@ -567,6 +615,12 @@ func _process(_d: float) -> bool:
 		return false
 	if steps == 0 and b.waves.is_empty():
 		return false   # _ready not run yet
+	# the engine switches a node's own _process back ON when its _ready runs, and for the first fight of a
+	# sweep that is after _next() switched it off: switched off again here, every frame, so the fight is
+	# only ever stepped by this script (it used to be stepped twice a frame in that first fight)
+	if b.is_processing():
+		b.set_process(false)
+		b.set_process_input(false)
 	for i in 300:      # 10 s of game time per frame
 		if not _step():
 			_finish()
@@ -585,6 +639,10 @@ var _pk_log: Array = []
 
 func _step() -> bool:
 	steps += 1
+	# SIM_ELEMX=1.2 / 1.0 / 0.9: the same hero and kit as if his element were the one this planet is weak to,
+	# neutral, or the one it resists (Heroes.WEAK_MULT / RESIST_MULT): "what is the right hero worth here?"
+	if steps == 1 and OS.get_environment("SIM_ELEMX") != "":
+		b._elem_mult = float(OS.get_environment("SIM_ELEMX"))
 	if b._supply_open:   # a supply drop: the bot takes the first offer
 		b._supply_pick(0)
 	if b.picking:
@@ -826,7 +884,11 @@ func _threat_dist(p0: Vector2, target_x: float) -> float:
 			if float(s.t) < 1.3:
 				worst = minf(worst, p.distance_to(s.pos) - b.STRIKE_R + 24.0)
 		for eb in b.enemy_bullets:
-			worst = minf(worst, (eb.pos + eb.vel * t).distance_to(p))
+			var ebp: Vector2 = eb.pos + eb.vel * t
+			if String(eb.get("kind", "")) == "crescent":   # the Monolith's crescent is CRES_W wide, not a point: he flew straight into it at stage 40
+				worst = minf(worst, Vector2(maxf(absf(ebp.x - p.x) - b.CRES_W * 0.5, 0.0), ebp.y - p.y).length())
+				continue
+			worst = minf(worst, ebp.distance_to(p))
 		worst = minf(worst, b._ways_threat(p, t))   # FAMILY WAYS: a Nimbus about to strike
 		for m in b._boss_marks():   # a boss's target mark that has stopped following him: the shot is coming there
 			worst = minf(worst, p.distance_to(m) - b.BOSS_MARK_R)

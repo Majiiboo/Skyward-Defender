@@ -315,7 +315,7 @@ static func early_bump(stage: int) -> float:
 # factor; the balance simulator can override them (SIM_HP_A, SIM_HP_B, SIM_ELITE)
 static var HP_A: float = _knob("SIM_HP_A", 1.06)   # 2026-11-10 (MANUAL / AUTO sweep): 1.05 left even the autopilot untouched; 1.06 scratches AUTO, a manual player stays clean; 1.06 + HP_B 1.04 is a wall at 60
 static var HP_B: float = _knob("SIM_HP_B", 1.035)   # dev198 sweep (stars + talents + turrets 2): 1-60 never threatened at 1.02
-static var ELITE_HP: float = _knob("SIM_ELITE", 1.85)
+static var ELITE_HP: float = _knob("SIM_ELITE", 2.0)   # was 1.85 (difficulty sweep 2026-11-30): Elite sat about half a planet above Standard; 2.15 measured as a full planet, 2.0 taken (Elite 50 is the tight rung)
 
 static func _knob(env: String, dflt: float) -> float:
 	var v := OS.get_environment(env)

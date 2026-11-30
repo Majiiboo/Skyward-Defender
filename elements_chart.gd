@@ -2,8 +2,8 @@ class_name ElementsChart
 extends RefCounted
 # THE ELEMENTS SHEET (2026-11-10; rebuilt 2026-11-30, REVIEW-elements.md). One pop-up that answers in two
 # seconds "which hero do I bring to this planet?":
-#   1. THIS PLANET, big: the element to BRING (its bugs are weak to it: +35% damage) with the faces of
-#      the two heroes who carry it, and the element to LEAVE AT HOME (they resist it: -25%) with its two.
+#   1. THIS PLANET, big: the element with a BONUS here (its bugs are weak to it: +20% damage) with the faces of
+#      the two heroes who carry it, and the element that is A LITTLE WEAKER here (they resist it: -10%) with its two. Small on purpose: any hero wins anywhere.
 #      A hero you do not own is dimmed; when you own neither, a line says so.
 #   2. the hero ON DUTY and the verdict in the same words the Weapon page uses (ADVANTAGE / RESISTED / NO BONUS).
 #   3. every planet, small: its weakness (green) and what it resists (red), the one you are on ringed.
@@ -168,8 +168,8 @@ static func show(host: Control, stage: int) -> void:
 	# 1. this planet: what to bring, what to leave at home
 	v.add_child(UIKit.popup_title(String(StageData.AREAS[here].name)))
 	v.add_child(UIKit.label(String(fam.name), 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
-	v.add_child(_side("BRING", String(fam.weak), GREEN, "Hits %d%% harder here" % roundi((Heroes.WEAK_MULT - 1.0) * 100.0), hs))
-	v.add_child(_side("LEAVE AT HOME", String(fam.resist), RED, "Hits %d%% softer here" % roundi((1.0 - Heroes.RESIST_MULT) * 100.0), hs))
+	v.add_child(_side("SMALL BONUS", String(fam.weak), GREEN, "Hits %d%% harder here" % roundi((Heroes.WEAK_MULT - 1.0) * 100.0), hs))
+	v.add_child(_side("A LITTLE WEAKER", String(fam.resist), RED, "Hits %d%% softer here" % roundi((1.0 - Heroes.RESIST_MULT) * 100.0), hs))
 	# 2. the hero on duty
 	var duty := Heroes.selected(hs)
 	var dv: Array = verdict(Heroes.element_mult(Heroes.element_of(duty), stage))
