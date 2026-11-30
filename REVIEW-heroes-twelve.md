@@ -204,3 +204,106 @@ Same-element pairs:
 ## What the artist would need
 
 Nothing new from this work. (No text was added to the fight screen. Patch's gem charge has no picture: the ability ring simply fills faster.)
+
+---
+
+# FOLLOW-UP (same day): levelled with the REAL one-weapon build
+
+Everything above the line was measured with my own stand-in for "one weapon a hero". The real build is now in
+(REVIEW-signature-weapons.md), I was handed the weapon numbers, and this part replaces part 4 and decision 1 above.
+
+## Where the real weapons stood (before I touched anything)
+
+Human test player, auto kit, each hero's own weapon. Stage 45 is the equal one (everyone Epic, level 36 to 40).
+Stage 45 has 11 runs a hero here (5 + 6), stages 20 and 30 have 5.
+
+| Hero | stage 20 | stage 30 | stage 45 shield left | stage 45 time |
+|---|---|---|---|---|
+| Rook | 44% | 20% | 73% | 190 s |
+| Orbit | 21% | 41% (4 of 5 won) | 64% | 186 s |
+| Sparks | 62% | 59% | 92% | 200 s |
+| Patch | 74% | 64% | 93% | 188 s |
+| Frost | 32% | 60% | 58% | 220 s |
+| Tundra | 71% | 78% | 96% | 175 s |
+| Hollow | 54% | 78% | 95% | 167 s |
+| Inkwell | 4% | 63% | 62% | 204 s |
+| Nyx | 63% | 69% | 78% | 185 s |
+| Mirage | 74% | 76% | 87% | 173 s |
+| Ember | 39% | 52% | **37% (10 of 11 won)** | 195 s |
+| Blaze | 57% | 75% | 63% | 221 s |
+
+The real weapons were already much better than my stand-in (Frost no longer loses stage 45). Left to fix: Ember far
+too low and losing a fight, Frost / Inkwell / Blaze / Orbit low, the three launchers at the ceiling.
+
+## What I changed (small steps, each measured)
+
+| Weapon | Change | Why this and not damage |
+|---|---|---|
+| Frost Sprayer, Sun Thrower (the two streams) | the stream **washes through the first bug** and reaches 460 px (was 420) | they did the damage but stopped on the front bug and the line walked past |
+| Ink Sprayer | reaches 460 px (was 400), passes through one bug, a puddle every 10th bolt (was 14th) that lasts 2.2 s (was 1.6) | a controller holds the line by slowing more of it |
+| Sunfire Gauntlets (Blaze) | claws reach 380 px (was 340), a claw 0.48 (was 0.44) | his fights were the slowest of the twelve |
+| Ion Pistol (Rook) | a bolt 0.9 (was 0.76), a slightly wider bolt | the one plain single-target weapon; he was low at 20 and 30 |
+| Longshot Rifle (Orbit) | the shock beside the round reaches 78 px (was 68) | the round only helps the base if its shock catches the neighbours |
+| Pulse Cannon (Hollow) | a shell 2.4 (was 2.6) | top of the table |
+| Junk Hopper (Patch) | the gear 1.8 (was 1.95) | top of the table |
+| Berg Cannon (Tundra) | the shell 2.0 (was 2.2), blast 62 px (was 68) | top of the table |
+| Heavy Paw (Tundra's card) | every 5th / 4th / 3rd shot (was 6th / 5th / 4th) | the raise I had held back |
+| Loose Screws (Patch's card) | the stray bolt now leans toward a bug | it flew off at random and mostly missed |
+
+Tried and taken back: a second, deeper trim of Hollow and Tundra (shell another 7% down, smaller blast). It did not
+move their stage-45 number at all and only made their stage-40 fights longer, so it is out.
+
+## After
+
+All twelve, stages 20 / 30 / 45, 5 runs a cell with the final numbers (Inkwell and Blaze: 10 runs at 30 and 45, their
+last step came after). **All 200 fights won.** Stage 45 shield-left is pooled over every run made with the final
+numbers for that hero (5 to 19 runs).
+
+| Hero | stage 20 | stage 30 | stage 45 shield left | stage 45 time | stage 45 before |
+|---|---|---|---|---|---|
+| Rook | 40% | 52% | 76% | 185 s | 73% |
+| Orbit | 17% | 62% | 70% | 185 s | 64% |
+| Sparks | 54% | 61% | 84% | 200 s | 92% |
+| Patch | 55% | 62% | 90% | 190 s | 93% |
+| Frost | 50% | 73% | 76% | 200 s | 58% |
+| Tundra | 65% | 79% | 95% | 178 s | 96% |
+| Hollow | 61% | 79% | 94% | 172 s | 95% |
+| Inkwell | 44% | 67% | 83% | 190 s | 62% |
+| Nyx | 65% | 70% | 79% | 180 s | 78% |
+| Mirage | 69% | 81% | 91% | 170 s | 87% |
+| Ember | 72% | 77% | 69% | 192 s | 37% |
+| Blaze | 60% | 71% | 68% | 213 s | 63% |
+
+- **Middle at stage 45: about 80% shield, 188 s.** The 15% band is 68 to 92% and 160 to 216 s.
+- **Clear time: all twelve inside the band.**
+- **Shield left: ten inside. Tundra (95) and Hollow (94) sit 2 to 3 points above it.** They are at the ceiling: the
+  stage hardly touches a launcher that slows or pulls what it hits, and taking damage off the shell does not change
+  that. Bringing them down for real means a smaller blast or a slower gun, which changes how they feel. I stopped
+  here on purpose; say if you want it.
+- **Nobody fails**: Ember 37% and a lost fight -> 69%, none lost. Frost 58% -> 76% on a planet that resists him.
+- Noise: the same hero's five-run average moves by 10 to 15 points between two sweeps (Rook read 62, 79 and 87 on
+  the same numbers). Read gaps under 15 points as nothing.
+- Mirage and Nyx have the element on their side at stage 45, Frost and Tundra have it against them. Not changed
+  (not mine to change).
+- Sparks drifted 92 -> 84 without my touching him: noise, or the ability fix; inside the band either way.
+
+Cards on the bench after the two raises (5 runs, spread +-1.5): Heavy Paw level 5 against level 1 20.0 against 19.7,
+Loose Screws 28.2 against 25.9 (+9%). Heavy Paw still reads as nothing on the bench even at every 3rd shot: with a
+cannon that fires this slowly the card is about the shove and the freeze, not damage. Left there.
+
+## Stage 40, for the difficulty builder (not changed by me)
+
+I also ran stage 40 because it is element-neutral for more heroes. It is NOT an equal-step stage: the test kit has the
+Common heroes still on step 3 there (Rook Lv.30, saving for his Epic step), and Rook lost 2 of 8 with the base down in
+wave 3 or 4, before any card. Sparks (resisted there) lost 3 of 6. That is the stage and the kit, not the hero: for
+whoever is sweeping difficulty.
+
+## Decision 1, updated
+
+The weapons are level enough to ship: every hero wins, every clear time is inside 15%, ten of twelve are inside 15% on
+shield-left and the other two are 2 to 3 points over at the ceiling. **Your call: leave Tundra and Hollow as "the safe
+picks", or let me cut their blast.**
+
+Not checked: nothing on a phone; the Weapon page texts were not changed (they describe the weapons in words, no
+numbers I moved appear there); Lv.10 / 20 / 30 evolutions of the weapons were only exercised as far as the test kit
+carries them (weapon Lv.9 at stage 20, Lv.14 at 30, Lv.20 at 45).

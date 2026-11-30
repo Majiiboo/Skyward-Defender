@@ -10757,7 +10757,7 @@ const HERO_WPN := {
 	"inkwell": {   # ink
 		"sidearm": {"damage": 0.8, "speed": 480.0, "hit_radius": 24.0, "splash": 30.0, "splash_share": 0.3, "splash_slow": 0.2},
 		"twin": {"damage": 0.56, "puddle_r": 40.0},
-		"main": {"damage": 0.5, "range": 460.0, "coat_slow": 0.25, "puddle_every": 10, "puddle_r": 36.0, "puddle_t": 2.2},   # (signature mode, 2026-11-30: every 14th bolt leaves a short-lived puddle of ink that slows)
+		"main": {"damage": 0.5, "range": 460.0, "pierce1": 1, "coat_slow": 0.25, "puddle_every": 10, "puddle_r": 36.0, "puddle_t": 2.2},   # (signature mode, 2026-11-30: every 14th bolt leaves a short-lived puddle of ink that slows)
 		"heavy": {"damage": 2.3, "splash": 58.0, "splash_share": 0.45, "pool": 3.5},
 	},
 	"mirage": {   # foxfire: wisps that curve toward a bug
@@ -10768,7 +10768,7 @@ const HERO_WPN := {
 	},
 	"blaze": {   # sun-claws: wide, short
 		"sidearm": {"damage": 1.0, "speed": 560.0, "range": 380.0, "hit_radius": 34.0, "claw": 1},
-		"twin": {"projectiles": 4, "damage": 0.44, "speed": 560.0, "range": 380.0, "hit_radius": 26.0, "fan": 0.13},   # (signature mode, 2026-11-30: each forearm throws a short, wide fan of two; it was two crossing claws at 0.62, 360 px)
+		"twin": {"projectiles": 4, "damage": 0.48, "speed": 560.0, "range": 380.0, "hit_radius": 26.0, "fan": 0.13},   # (signature mode, 2026-11-30: each forearm throws a short, wide fan of two; it was two crossing claws at 0.62, 360 px)
 		"main": {"projectiles": 3, "spread": 0.5, "damage": 0.3, "range": 280.0, "speed": 500.0, "hit_radius": 28.0, "cone_pierce": true},
 		"heavy": {"sun": true, "speed": 170.0, "damage": 0.55, "splash": 0.0, "sun_r": 62.0, "range": 580.0},
 	},
