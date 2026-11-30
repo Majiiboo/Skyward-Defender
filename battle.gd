@@ -326,7 +326,7 @@ var _drone_beam := {}
 static var XP_STEEP := 18           # past this run level each pick costs half as much again (a dial for the simulator: SIM_STEEP)
 # THE CROWD (Rudy 2026-11-18: pressure by MORE ENEMIES ON SCREEN, not harder hits). Eased in over stages 6-15 (_crowd).
 static var COINS_ON_SCREEN := false   # false = coins are banked at once and never drawn (set true to bring the pickups back)
-static var CROWD := 1.5           # how many bugs a wave brings (bosses not counted); XP and coins a kill are divided by it
+static var CROWD := 1.6           # how many bugs a wave brings (bosses not counted); XP and coins a kill are divided by it
 static var CROWD_HP := 0.8        # the health of each of them
 static var CROWD_PACE := 1.8      # how fast a wave arrives: bigger groups, shorter gaps
 static var CROWD_CAP := 28        # with this many on the field the next group waits longer
@@ -866,14 +866,16 @@ func _start_stage() -> void:
 static var CROWD_LATE := 20.0     # stages past 30 for the dial to double (a dial for the simulator: SIM_LATE)
 static var CROWD_FROM := 5.0      # no crowd through this stage (SIM_CROWD_FROM)
 static var CROWD_FULL := 13.0     # all of it from this stage (SIM_CROWD_FULL); was 15: stages 6-9 were a walkover (REVIEW-difficulty-final.md)
+static var CROWD_WAVE0 := 0.4     # the share of the crowd in the first wave of a stage (SIM_CROWD_W0)
+static var CROWD_WAVE_STEP := 0.1   # and what each later wave adds, up to all of it (SIM_CROWD_WSTEP)
 func _crowd(v: float) -> float:
 	if horde or (_is_trial() and bounty == "") or _preview:
 		return 1.0
 	var k: float = clampf((stage - CROWD_FROM) / maxf(CROWD_FULL - CROWD_FROM, 1.0), 0.0, 1.0) + maxf(stage - 30, 0.0) / CROWD_LATE
 	if v < 1.0:   # fewer hit points: never below the dial itself
 		k = minf(k, 1.0)
-	# it builds over the first waves of a stage (half in wave 1, all of it from wave 4): no cards yet then
-	return lerpf(1.0, v, k * minf(1.0, 0.5 + 0.17 * wave_index))
+	# it builds over the first waves of a stage (CROWD_WAVE0 of it in wave 1, all of it from wave 7; was half and wave 4): no cards yet then
+	return lerpf(1.0, v, k * minf(1.0, CROWD_WAVE0 + CROWD_WAVE_STEP * wave_index))
 
 func _start_wave() -> void:
 	_bc_lock = 3 if _bcards.has("target_lock") else 0

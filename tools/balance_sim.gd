@@ -78,6 +78,8 @@ func _initialize() -> void:
 	if OS.get_environment("SIM_VAN") != "": bs.VANGUARD = float(OS.get_environment("SIM_VAN"))
 	if OS.get_environment("SIM_CROWD_FROM") != "": bs.CROWD_FROM = float(OS.get_environment("SIM_CROWD_FROM"))
 	if OS.get_environment("SIM_CROWD_FULL") != "": bs.CROWD_FULL = float(OS.get_environment("SIM_CROWD_FULL"))
+	if OS.get_environment("SIM_CROWD_W0") != "": bs.CROWD_WAVE0 = float(OS.get_environment("SIM_CROWD_W0"))
+	if OS.get_environment("SIM_CROWD_WSTEP") != "": bs.CROWD_WAVE_STEP = float(OS.get_environment("SIM_CROWD_WSTEP"))
 	if OS.get_environment("SIM_SPECIAL_WAVE") != "": bs.SPECIAL_WAVE_FROM = int(OS.get_environment("SIM_SPECIAL_WAVE"))
 	if OS.get_environment("SIM_FORM") == "0": bs.FORMATIONS = false
 	if OS.get_environment("SIM_AUTO_FIRE") != "": bs.AUTO_FIRE = float(OS.get_environment("SIM_AUTO_FIRE"))   # the AUTO dials (REVIEW-auto-late.md)
