@@ -516,14 +516,23 @@ func _load() -> void:
 		_write_save({"selected_mode": "normal"})
 		stage = int(Promotion.RANKS[promo].stage)
 		elite = false
+	# RESUME AFTER A CRASH: Home said yes (save "resume_go"): this fight picks up the noted one
+	_resume = {}
+	if bool(d.get("resume_go", false)):
+		var rs = d.get("resume", {})
+		_write_save({"resume_go": false})
+		if typeof(rs) == TYPE_DICTIONARY and not rs.is_empty() and _resume_ok():
+			_resume = rs
+			stage = clampi(int(rs.get("stage", stage)), 1, StageData.MAX_STAGE)
+			elite = bool(rs.get("elite", false))
 
 func _read_save() -> Dictionary:
 	if _preview:
 		return FightPreview.save.duplicate(true)
-	if FileAccess.file_exists(SAVE):
+	if SaveIO.exists():
 		var f := FileAccess.open(SAVE, FileAccess.READ)
 		if f:
-			var d = JSON.parse_string(f.get_as_text())
+			var d = SaveIO.read()
 			if typeof(d) == TYPE_DICTIONARY:
 				DevTools.on = bool(d.get("dev_mode", false))
 				return d
@@ -535,9 +544,7 @@ func _write_save(patch: Dictionary) -> void:
 	var d := _read_save()
 	for k in patch:
 		d[k] = patch[k]
-	var f := FileAccess.open(SAVE, FileAccess.WRITE)
-	if f:
-		f.store_string(JSON.stringify(d))
+	SaveIO.write(d)   # the safe write (save_io.gd)
 
 # ------------------------------------------------------------------ setup
 
@@ -858,6 +865,10 @@ func _start_stage() -> void:
 	_card_panel.visible = false
 	picking = false
 	paused = false
+	if not _resume.is_empty():
+		_resume_begin()   # an interrupted fight: its cards, levels, damage and wave back
+	else:
+		_resume_clear()
 	_start_wave()
 	_maybe_brief()
 
@@ -880,6 +891,7 @@ func _start_wave() -> void:
 		Sfx.play("wave")
 	if wave_index >= waves.size():
 		return
+	_checkpoint()   # RESUME AFTER A CRASH: where the fight stands as this wave starts
 	if _aegis_heal and wave_index > 0 and pilot_hp < pilot_hp_max:
 		pilot_hp = minf(pilot_hp + 25.0, pilot_hp_max)   # Aegis overcharged: a heal between waves
 		_float_text(soldier_pos + Vector2(0, -40), "+25 HP", Color(1.0, 0.5, 0.6))
@@ -1852,6 +1864,7 @@ func _update_bullets(delta: float) -> void:
 				var dmg: float = float(b.dmg)
 				if _boss_weak(e):
 					dmg *= WEAK_MULT   # her weak point is open (_boss_weak): a reticle shows it
+					Sfx.play("weak")
 				var emult: float = _drone_mult if b.get("drone", false) else _elem_mult   # the drone has its own element
 				dmg *= emult
 				dmg = _hk_pre(b, e, dmg)   # the second six: Far Sight, ink, haze, focus, their cards
@@ -1975,6 +1988,7 @@ func _update_bullets(delta: float) -> void:
 						sb.ttl = 0.4
 						_shard_q.append(sb)
 				Sfx.play("boss_hit" if _is_boss(e) else (String(hfeel.hit_snd) if hsh != "" else "hit"), rng.randf_range(0.92, 1.08))
+				if not b.get("drone", false): Sfx.play("el_" + _bolt_set)   # a small accent in the hero s element (at most seven a second)
 				shake = maxf(shake, float(hfeel.hit_shake) if hsh != "" else 0.0)
 				if float(b.get("splash", 0.0)) > 0.0:
 					for o in enemies:
@@ -2712,6 +2726,7 @@ func _hurt_base(amount: float, soft: bool = false) -> void:   # soft = a small s
 	if shield > 0.0:
 		Sfx.play("shield")
 		shield = maxf(shield - amount, 0.0)
+		if shield <= 0.0: Sfx.play("shield_break")
 		if shield <= 0.0:
 			_evo_aegis()   # Aegis Dome (Shield Generator Lv.10): the breaking shield bursts
 		if shield <= 0.0 and _base_perks.has("shield_gen") and not _dome_used:   # Shield Generator Lv.5: it comes back once
@@ -2758,6 +2773,7 @@ func _hurt_pilot(amount: float = GOO_DMG) -> void:
 		shake = maxf(shake, 0.4)
 		return
 	Sfx.play("hurt")
+	if pilot_hp < pilot_hp_max * 0.3: Sfx.play("low_hp")   # two beeps, at most every 2.6 s
 	_hp_lost += dmg
 	_took_damage = true
 	shake = maxf(shake, 0.7)
@@ -2852,6 +2868,7 @@ func _end_run(won: bool) -> void:
 		game_over = true
 		Sfx.play("lose")
 	dragging = false
+	_resume_clear()   # the fight is over: nothing to pick up
 	var d := _read_save()
 	# pilot XP: what you destroyed, plus a bonus the first time this stage is cleared
 	var was := int(d.get("stage_unlocked", 1))
@@ -3268,7 +3285,9 @@ func _confirm_leave() -> void:
 	var go := UIKit.ghost_button("Leave", 15)
 	go.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	go.custom_minimum_size = Vector2(0, 44)
-	go.pressed.connect(func(): UIKit.go(self, "res://hub.tscn"))
+	go.pressed.connect(func():
+		_resume_clear()   # he chose to leave: nothing to pick up
+		UIKit.go(self, "res://hub.tscn"))
 	row.add_child(go)
 	v.add_child(row)
 	p.add_child(v)
@@ -3696,6 +3715,7 @@ func _pick_card(id: String) -> void:
 	if Cards.FUSIONS.has(id):
 		card_levels[id] = 1
 		_fuse(id)
+		Sfx.play("evolve")
 		_evo_due = maxi(_evo_due - 1, 0)
 		_card_panel.visible = false
 		picking = false
@@ -5945,7 +5965,7 @@ func _update_runners(delta: float) -> void:
 		if wave_queue.is_empty() and enemies.is_empty():
 			continue   # the wave is over: no straggler holds it open
 		_lanes.append({"x": rng.randf_range(50.0, FIELD_W - 50.0), "t": RUNNER_WARN * _warn_mult})
-		Sfx.play("spit", 1.5)
+		Sfx.play("lane")
 		if not _seen.has("runner"):   # the first one ever: say what the lane means
 			_seen.append("runner")
 			_write_save({"seen_enemies": _seen})
@@ -6033,6 +6053,7 @@ func _draw_runner(e: Dictionary, size: float) -> void:
 
 func _runner_caught(e: Dictionary) -> void:
 	_runners_caught += 1
+	Sfx.play("caught")
 	_pod_ping("radar")
 	if _radar_heal and shield < shield_max:
 		shield = minf(shield + shield_max * 0.03, shield_max)
@@ -6163,7 +6184,7 @@ func _ability_effect(hid: String, assist: bool) -> void:
 	if not assist:
 		hitstop = maxf(hitstop, 0.1)
 		shake = maxf(shake, 0.4)
-	Sfx.play("level", 0.8 if not assist else 1.1)
+	Sfx.play("ab_" + hid, 1.0 if not assist else 1.15)
 	var base := _bolt_dmg()
 	var ups: int = _wing_ups if assist else _ult_ups   # ability upgrades bought (Heroes.ABILITY_UPS), in order
 	match hid:
@@ -6316,7 +6337,7 @@ func _streak_add() -> void:
 	_streak_best = maxi(_streak_best, _streak)
 	if _streak == 10 or _streak == 25 or _streak == 50 or (_streak > 50 and _streak % 50 == 0):
 		pass   # (a shout text stood here: trimmed, Rudy 2026-11-18: less clutter)
-		Sfx.play("level", 1.0 + minf(_streak, 100) * 0.004)
+		Sfx.play("streak", 1.0 + minf(_streak, 100) * 0.004)
 
 func _streak_break() -> void:
 	_streak = 0
@@ -7020,7 +7041,7 @@ func _update_strikes(delta: float) -> void:
 		_strike_cd = maxf(14.0 - area, 8.0) + rng.randf_range(-1.0, 2.0)   # first sweep at 11 - 1.2 x area and 12 + 2 x area damage: the autopilot died at stages 12 and 60
 		var p := Vector2(clampf(soldier_pos.x + rng.randf_range(-70.0, 70.0), 50.0, FIELD_W - 50.0), clampf(soldier_pos.y + rng.randf_range(-40.0, 20.0), 140.0, BASE_Y - 60.0))
 		_strikes.append({"pos": p, "t": STRIKE_WARN * _warn_mult})
-		Sfx.play("spit", 0.7)
+		Sfx.play("warn")
 		if not _seen.has("hazard_%d" % area):   # the first one on this planet: say what the circle means
 			_seen.append("hazard_%d" % area)
 			_write_save({"seen_enemies": _seen})
@@ -7131,7 +7152,7 @@ func _draw_crate(e: Dictionary) -> void:
 func _crate_broken(e: Dictionary) -> void:
 	_burst(e.pos, 30.0, Color(0.4, 0.95, 0.7), 16)
 	_fx_add("nova", e.pos, 70.0, 0.4, 0.0, 1.8, Color(0.4, 0.95, 0.7))
-	Sfx.play("buy")
+	Sfx.play("crate")
 	_supply_pending = true
 
 func _supply_roll() -> Array:
@@ -8140,7 +8161,7 @@ func _use_pulse() -> void:
 	_fx_add("nova", eye, 320.0, 0.7, 0.0, 2.6, _pulse_col())
 	shake = maxf(shake, 0.5)
 	hitstop = maxf(hitstop, 0.08)
-	Sfx.play("shield", 0.7)
+	Sfx.play("pulse")
 	var caught: Array = []
 	for e in enemies:
 		if e.pos.y < BASE_Y - PULSE_REACH or not _can_hurt(e):
@@ -10937,3 +10958,61 @@ func _hk_sp_draw(o: Dictionary, k: float, core: Color, glow: Color) -> void:
 			_fx.draw_colored_polygon(Shots._ngon(24, 190.0 * (0.4 + 0.6 * k), time_alive, 120.0 * (0.4 + 0.6 * k)), Color(glow, 0.25 * (1.0 - k)))
 			_fx.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 			_fx.draw_arc(p, 205.0 * (0.4 + 0.6 * k), 0.0, TAU, 48, Color(core, 0.8 * (1.0 - k)), 2.5, true)
+
+# ------------------------------------------------------------------ RESUME AFTER A CRASH
+# (Rudy 2026-11-30: "if the game crashes while you are in a match, when you load back up it asks:
+# continue where you left off?") A campaign fight (Standard or Elite; not a trial, Horde, an Expedition
+# or a borrowed-kit week) notes where it stands at the START of every wave after the first: save
+# "resume" {stage, elite, wave, cards, level, xp, picks, refreshes, hp, shield, hull (shares), score,
+# kills, coins, hero}. The note is wiped when the fight ends or the player leaves. If the game dies in
+# between, Home finds it and asks (hub.gd _resume_ask): yes = save "resume_go" and back into the fight at
+# the start of that wave with the cards, levels and damage as they were; no = the note is wiped.
+var _resume := {}
+
+func _resume_ok() -> bool:
+	return not _preview and not _is_trial() and not horde and not run_mode and not _kit_on
+
+func _checkpoint() -> void:
+	if not _resume_ok() or wave_index < 1 or stage_cleared or game_over:
+		return
+	_write_save({"resume": {"stage": stage, "elite": elite, "wave": wave_index, "cards": card_levels.duplicate(true),
+		"level": run_level, "xp": run_xp, "picks": _hero_picks, "refreshes": refreshes,
+		"hp": pilot_hp / maxf(pilot_hp_max, 1.0), "shield": shield / maxf(shield_max, 1.0), "hull": hull / maxf(hull_max, 1.0),
+		"score": score, "kills": kills, "coins": _coins_f, "hero": _hero_id}})
+
+func _resume_clear() -> void:
+	if _preview:
+		return
+	var d := _read_save()
+	var r = d.get("resume", {})
+	if typeof(r) == TYPE_DICTIONARY and r.is_empty() and not bool(d.get("resume_go", false)):
+		return
+	_write_save({"resume": {}, "resume_go": false})
+
+# after the stage is set up: put the interrupted fight back (the same way an Expedition fight puts its cards back)
+func _resume_begin() -> void:
+	var rs: Dictionary = _resume
+	_resume = {}
+	var cards = rs.get("cards", {})
+	if typeof(cards) == TYPE_DICTIONARY:
+		_replaying = true
+		for id in cards:
+			for i in int(cards[id]):
+				if Cards.CARDS.has(id) or Cards.FUSIONS.has(id) or Cards.BONDS.has(id):
+					_pick_card(String(id))
+		_replaying = false
+	picking = false
+	if _card_panel:
+		_card_panel.visible = false
+	_hero_picks = int(rs.get("picks", 0))
+	_evo_due = 0
+	run_level = maxi(int(rs.get("level", 1)), 1)
+	run_xp = maxf(float(rs.get("xp", 0.0)), 0.0)
+	refreshes = maxi(int(rs.get("refreshes", refreshes)), 0)
+	pilot_hp = clampf(float(rs.get("hp", 1.0)), 0.05, 1.0) * pilot_hp_max
+	shield = clampf(float(rs.get("shield", 1.0)), 0.0, 1.0) * shield_max
+	hull = clampf(float(rs.get("hull", 1.0)), 0.05, 1.0) * hull_max
+	score = maxi(int(rs.get("score", 0)), 0)
+	kills = maxi(int(rs.get("kills", 0)), 0)
+	_coins_f = maxf(float(rs.get("coins", 0.0)), 0.0)
+	wave_index = clampi(int(rs.get("wave", 0)), 0, maxi(waves.size() - 1, 0))
