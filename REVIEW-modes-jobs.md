@@ -13,8 +13,8 @@ Nothing was added to the list of modes.
 | **Expedition** | The long sit-down: one attempt across several boards where cards, health and the base carry over. | 20 to 40 min, over three lives and a clock | The first-clear prize of each named expedition | The next one opens some hours after a win; a failed one locks, then re-rolls | Stage 5 cleared |
 | **Today's Mission** (was Daily Challenge) | The two-minute daily ritual: one odd, named scenario that everyone gets today. Keep the streak. | ONE fight, 2 to 7 min | Streak crystals (up to +7 a day), an Uncommon key a day | Every day (midnight UTC) | Stage 5 cleared |
 | **Weekly Event** | The week's project: fill a ten-step track under one theme, a few fights a day; spend the tokens. | 15 to 20 fights over a week | Event tokens and the Event store (shards for the hero on duty, Epic key), the track's Epic keys | Every week | Stage 10 cleared |
-| **Boss Rush** | "How many bosses can I take?" No waves, no breaks: a test of single-target damage. | Until you fall: SEE NUMBERS | 200 coins a round (the best coin mode), prizes the first time at rounds 4, 8, 12 ... | Never (a personal best) | Stage 20 cleared |
-| **Horde** | "How far can I climb?" Crowds that grow every wave: a test of crowd damage and of the base. | Until you fall: SEE NUMBERS | A barrel, a rotor and a key per ten waves EVERY run (the material farm), prizes the first time at waves 5, 10, 15 ... | Never (a personal best) | Pilot Lv.5 |
+| **Boss Rush** | "How many bosses can I take?" No waves, no breaks: a test of single-target damage. | Until you fall: about 10 to 12 min for a strong kit (see below) | 200 coins a round (the best coin mode), prizes the first time at rounds 4, 8, 12 ... | Never (a personal best) | Stage 20 cleared |
+| **Horde** | "How far can I climb?" Crowds that grow every wave: a test of crowd damage and of the base. | Until you fall: 7 min early, 12 min for a strong kit | A barrel, a rotor and a key per ten waves EVERY run (the material farm), prizes the first time at waves 5, 10, 15 ... | Never (a personal best) | Pilot Lv.5 |
 | **Pilot Ranks** (Promotion) | One very hard fight when you feel strong: win it once and you are stronger for good. | 4 to 6 min, maybe ten times in the whole game | +6% attack, shield and hull a rank, for ever | Never (ten ranks, each once) | Pilot Lv.5, each trial at its own level |
 | **Element Trials** | Shards for ONE hero: only a hero of that element may fight, so it is the reason to raise a second hero. | 3 to 6 min, 30 fights in the whole game | That element's hero shards and its essence | Never (five steps an element; a replay pays half the coins) | With Pilot Ranks |
 | **Stage Bounties** | A reason to go back to a stage you have beaten: the same stage under one handicap. | One stage | Rare materials (weakness essence, barrels, lens, coil) and crystals, once a stage | Never (one a stage, about fifty in all) | Stage 6 cleared, on the Campaign trail |
@@ -65,7 +65,7 @@ Each scenario judged for being buildable with the twist machinery (Promotion.MOD
 | Open Sky | Shield starts empty, coins x3 | numbers only | 6 / 6 / 6 · shield 0% by design, hull barely touched (worst 92%) |
 | Dead Eye | Crit rate +40%, crits twice as hard, plain hits half | numbers only | 6 / 6 / 6 · shield 66 / 79 / 95% |
 | Rush Hour | Two waves arrive as one, bugs 25% faster, cards faster | a new wave shape (Promotion.daily_waves) | 6 / 6 / 6 · shield 18 / 45 / 84%, hull hit at stage 12 (worst 66%) |
-| Last Stand | Hull starts at 30%, shield halved, fire rate +25% | numbers only | SEE LAST_STAND |
+| Last Stand | Hull starts at 30%, shield halved, fire rate +25% | numbers only | 6 / 6 / 6 · shield 94 / 87 / 95%: the hull was never reached, so it is safer than it sounds |
 | Heavy Hitters | 40% fewer bugs, each 1.8x as tough, crits easier | a bug-count number | 6 / 6 / 6 · shield 61 / 78 / 94% |
 | Swarm Day | 1.8x the bugs at 55% health, cards faster | a bug-count number | 6 / 6 / 6 · shield 91 / 92 / 95%, the longest (3.4 to 7.4 min) |
 | Quick Draw | Fire rate +50%, damage -25%, fast bugs | numbers only | 6 / 6 / 6 · shield 91 / 84 / 93% |
@@ -108,14 +108,34 @@ stage, so it outgrows the bugs: one flat toughness cannot fit every stage. Measu
 | Glass Arsenal at x1.7 (as it was) | 6 of 6, shield 52% | 6 of 6, shield 57% | 6 of 6, shield 88% |
 | Glass Arsenal, searched | x2.1: 6 of 6 · x2.5: 6 of 6 (shield 17%) | x2.6: 4 of 6 · x3.4: 4 of 6 | x3.2: 6 of 6 · x4.4: 6 of 6 (shield 14%) |
 
-Set: each loadout week has its own toughness that rises in a straight line with the stage
-(Events.anomaly_hp): Borrowed Wings x2.1 at stage 14 to x4.5 at stage 46, Glass Arsenal x2.6 to x4.2.
-The check with those tables in the game:
+A first setting, a straight line by stage (Borrowed Wings x2.1 at stage 14 to x4.5 at 46, Glass Arsenal
+x2.6 to x4.2), checked with 9 runs a cell:
 
-EVENT_CHECK
+| Week (first setting) | St.14 | St.22 | St.30 | St.38 | St.46 | St.58 |
+|---|---|---|---|---|---|---|
+| Borrowed Wings | 4 of 9 | 9 of 9 | 7 of 9 | 9 of 9 | 7 of 9 | 9 of 9 (shield 64%) |
+| Glass Arsenal | 7 of 9 | **2 of 9** | **3 of 9** | 7 of 9 | 9 of 9 | 9 of 9 (shield 67%) |
 
-The cliff is sharp (Borrowed Wings at stage 14: x2.1 wins 4 of 6, x2.5 wins none), so "2 of 3" can only
-be hit roughly; the numbers lean to the generous side.
+A straight line does not fit: Glass Arsenal is weak at stages 22-30 (Ember's fire against the Magma
+family, which resists it), and both kits run away from the bugs past stage 46. So the toughness is now a
+list of measured points by stage, straight lines between (Events.THEMES "hp", Events.anomaly_hp):
+Borrowed Wings x2.0 / 2.9 / 3.3 / 3.9 / 4.5 / 6.2 and Glass Arsenal x2.6 / 2.3 / 2.5 / 3.8 / 4.8 / 6.2 at
+stages 14 / 22 / 30 / 38 / 46 / 58. The cells that changed, checked again (9 runs):
+
+| Week (as set now) | St.14 | St.22 | St.30 | St.46 | St.58 |
+|---|---|---|---|---|---|
+| Borrowed Wings | 5 of 9 | 8 of 9 | (7 of 9, unchanged) | (7 of 9, unchanged) | 9 of 9, shield 40% |
+| Glass Arsenal | (7 of 9, unchanged) | 7 of 9 | 8 of 9 | 9 of 9, shield 14% | not run again |
+
+All cells together, by hand: about 4 wins in 5, so a little kinder than "2 of 3"; the shield falls to
+a fifth or less in nearly every fight, so it is a real fight even when won. Stage 46 and later could
+take more (9 of 9 there); I did not push further without more runs.
+
+The cliff is sharp (Borrowed Wings at stage 14: x2.1 won 4 of 6 and 4 of 9, x2.5 won none), so "2 of 3"
+can only be hit roughly.
+
+On AUTO the loadout weeks are mostly lost (first setting, 6 runs a cell: 9 wins of 36). That is what a
+"same kit for everyone" week is for, a test of play, but the owner should know it.
 
 ### Horde and Boss Rush
 
@@ -139,7 +159,16 @@ A late Horde wave takes about half a minute whatever its toughness (it is three 
 then), so the run gets shorter only by ending on an earlier wave. Players with an old best above these
 waves keep it and keep their prizes; the prize track simply continues from where they are.
 
-Boss Rush, for the table above: RUSH_NUMBERS
+**Boss Rush was the longer one**, and nobody had measured it. Same test player, 3 runs each:
+
+| Second-lap climb (BossRush.LATE_HP) | Stage 30 kit | Stage 60 kit |
+|---|---|---|
+| 1.05 (as it was) | 18.7 min, 48 rounds | **23.2 min**, 56 rounds |
+| 1.16 | 12.0 min, 30 rounds | 15.4 min, 33 rounds |
+| **1.22 (set)** | not run (about 10 min by the curve) | **11.9 min**, 27 rounds |
+
+The first lap (twelve single bosses) is untouched; only the pairs of the second lap climb faster. A
+strong player now falls early in the third lap instead of the fifth.
 
 ## The Modes page
 
