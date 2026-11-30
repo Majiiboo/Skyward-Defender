@@ -15,6 +15,7 @@ const HOLD := 9.0
 const HINTS := {
 	# Heroes
 	"ability":   {"title": "Ability upgrades", "text": "Three upgrades for his move, bought with his shards. Shards: Modes > Trials, Quests > Career."},
+	"heroes":    {"title": "Heroes and planets", "text": "Each planet is weak to one element. Tap a locked face to see what a hero costs."},
 	"wingmate":  {"title": "Wingmate", "text": "A second hero you own flies in support: half his passive, and his ability fires by itself."},
 	"weapon":    {"title": "Chip slots", "text": "A chip is a power-up for the weapon. Slots open at Lv.10, 20 and 30. Try shows one at work."},
 	"base":      {"title": "Your base", "text": "Up to four buildings; slots open at stages 5, 10 and 18. Each gives a bonus and a perk at Lv.5."},

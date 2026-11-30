@@ -230,6 +230,7 @@ const DMG_BATCH := 0.25
 const DMG_SHOW := 10.0             # damage is tiny inside (a bolt ~1.0): shown x10 so a hit reads "10", a crit "CRIT 15"
 var _move_mult := 1.0              # the hero's build (Heroes): small heroes slide faster under the finger, bulky ones slower
 var _shards_got := {}              # hero shards won on this stage (the end screen)
+var _gift_got := ""                # the hero the first boss gave on this win (Heroes.boss_gift), "" = none
 var _mats_got := {}                # materials won on this stage (materials.gd; the end screen)
 var _coins_f := 0.0
 var _shield_regen := 1.0
@@ -1946,8 +1947,13 @@ func _draw_auto_btn() -> void:
 		var a0 := time_alive * 2.2
 		_hc.draw_arc(c, 21.0, a0, a0 + PI * 1.3, 24, Color(cy, 0.9 if not dragging else 0.3), 2.0, true)
 	else:
-		_hc.draw_arc(c, 21.0, 0.0, TAU, 32, Color(1, 1, 1, 0.14 if open else 0.07), 1.5, true)
-	_hc.draw_string(title_font, Vector2(r.position.x, c.y + 4.5), "AUTO", HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 11, cy if auto_on else Color(1, 1, 1, 0.75 if open else 0.3))
+		# LOCKED AND OPEN LOOKED THE SAME (first-30-minutes review): open = a cyan ring and white letters;
+		# in the first fights after it opens (to stage 6) a ring breathes out from it for five seconds
+		_hc.draw_arc(c, 21.0, 0.0, TAU, 32, Color(cy, 0.55) if open else Color(1, 1, 1, 0.07), 1.5, true)
+		if open and stage <= AUTO_FROM + 3 and time_alive < 5.0 and not _is_trial():
+			var pk: float = fposmod(time_alive, 1.25) / 1.25
+			_hc.draw_arc(c, 21.0 + 12.0 * pk, 0.0, TAU, 32, Color(cy, 0.6 * (1.0 - pk)), 2.0, true)
+	_hc.draw_string(title_font, Vector2(r.position.x, c.y + 4.5), "AUTO", HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 11, cy if auto_on else Color(1, 1, 1, 0.95 if open else 0.3))
 
 func _fire(origin: Vector2, dir: Vector2, target_id: int = -2, pierce: bool = false) -> void:
 	var w: Dictionary = _weapon()
@@ -3396,6 +3402,16 @@ func _end_run(won: bool) -> void:
 		stage_unlocked = patch["stage_unlocked"]
 		if stage + 1 > was and stage + 1 <= StageData.MAX_STAGE:   # a first clear: Home moves on to the new stage (it kept offering the one just beaten)
 			patch["selected_stage"] = stage + 1
+		# THE FIRST BOSS GIVES THE SECOND HERO (Heroes.boss_gift): his at once, so "Next stage" can already
+		# be flown with him; the end screen shows his face among the loot and Home gives him his moment
+		var gd := {"stage_unlocked": int(patch["stage_unlocked"]), "boss_gift": int(d.get("boss_gift", 0))}
+		if patch.has("hero") or d.has("hero"):
+			gd["hero"] = patch.get("hero", d.get("hero", {}))
+		_gift_got = Heroes.GIFT_HERO if Heroes.boss_gift(gd) else ""
+		if int(gd.boss_gift) != int(d.get("boss_gift", 0)):
+			patch["boss_gift"] = int(gd.boss_gift)
+			if gd.has("hero"):
+				patch["hero"] = gd.hero
 	_write_save(patch)
 	var ncards := 0
 	for k in card_levels:
@@ -3765,6 +3781,12 @@ func _open_cards() -> void:
 	var ch := 238.0
 	var gap := 8.0
 	var x0 := FIELD_W * 0.5 - (cw * 3.0 + gap * 2.0) * 0.5
+	# AN EVOLUTION PICK WITH ONE CARD (a new player's second fight): it said "choose one" over a single
+	# card standing at the left, with a Refresh under it that would only be thrown away
+	var lone: bool = evo_pick and picks.size() == 1
+	if lone:
+		sub.text = "Three hero cards earned it  ·  tap to take it"
+		x0 = FIELD_W * 0.5 - cw * 0.5
 	for i in picks.size():
 		var id: String = picks[i]
 		var card := _make_card(id, Vector2(x0 + i * (cw + gap), FIELD_H * 0.5 - 190), Vector2(cw, ch))
@@ -3785,7 +3807,8 @@ func _open_cards() -> void:
 	var coins_now: int = int(_read_save().get("crystals", 0))
 	var txt: String = ("Refresh (%d left)" % refreshes) if refreshes > 0 else ("Refresh  ·  %d crystals" % coin_cost)
 	var refresh := UIKit.ghost_button(txt, 13)
-	var ad_too: bool = refreshes <= 0 and Ads.ready() and bounty != "no_refresh"
+	var ad_too: bool = refreshes <= 0 and Ads.ready() and bounty != "no_refresh" and not lone
+	refresh.visible = not lone
 	refresh.position = Vector2(FIELD_W * 0.5 - (184 if ad_too else 90), FIELD_H * 0.5 + 60)
 	if ad_too:
 		var ads_n: int = mini(_ad_refreshes + 1, 2)
@@ -4739,7 +4762,7 @@ func _show_end(won: bool) -> void:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 9)
 	var area_done: bool = won and StageData.boss_kind(stage) == "boss" and not elite and not _is_trial() and not horde
-	var title := "AREA COMPLETE" if area_done else ("STAGE CLEARED" if won else "BASE LOST")
+	var title := "AREA COMPLETE" if area_done else ("STAGE CLEARED" if won else ("HERO DOWN" if pilot_hp <= 0.0 else "BASE LOST"))   # (it said BASE LOST when it was the hero who fell)
 	if horde:
 		title = "NEW BEST!" if _horde_new_best else "HORDE OVER"
 	if not etrial.is_empty():   # an element trial (Promotion)
@@ -4892,6 +4915,10 @@ func _show_end(won: bool) -> void:
 	# everything this stage dropped, as tiles (big icon, amount) that wrap onto more rows, so a
 	# lucky stage never pushes the box off the screen (Rudy, dev209 playtest)
 	var loot := Control.new()   # (only gathers the tiles; _loot_rows lays them out in centred rows of a known height)
+	if _gift_got != "":   # the hero the first boss gave: his face first among the loot, his name under the title
+		var gp := "res://heroes/%s/portrait.png" % Heroes.art_id(_gift_got)
+		loot.add_child(_loot_tile(load(gp) if ResourceLoader.exists(gp) else UIKit.ic("ic_rank"), "HERO", UIKit.GOLD))
+		v.add_child(UIKit.label("%s JOINS YOU" % String(Heroes.ROSTER[_gift_got].name).to_upper(), 14, UIKit.GOLD, HORIZONTAL_ALIGNMENT_CENTER))
 	for k in Parts.ORDER:
 		if int(_parts_got.get(k, 0)) > 0:
 			loot.add_child(_loot_tile(Parts.icon(k), "+%d" % int(_parts_got[k]), Color(0.75, 0.9, 1.0)))
@@ -4914,6 +4941,10 @@ func _show_end(won: bool) -> void:
 		v.add_child(UIKit.label("PILOT LEVEL %d!" % _level_after, 15, Color(0.85, 0.75, 1.0), HORIZONTAL_ALIGNMENT_CENTER))
 	if not won and not horde and not boss_rush:   # (those two already say the wave they reached)
 		v.add_child(UIKit.label("Reached wave %d of %d" % [mini(wave_index + 1, waves.size()), waves.size()], 12, UIKit.MUTED, HORIZONTAL_ALIGNMENT_CENTER))
+		if not _is_trial() and not elite:   # ONE line on what to do about it (first-30-minutes review: a loss gave no advice)
+			var tip := UIKit.label(_loss_tip(), 12, UIKit.GOLD, HORIZONTAL_ALIGNMENT_CENTER)
+			tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			v.add_child(tip)
 	var sp := Control.new(); sp.custom_minimum_size = Vector2(0, 4)
 	v.add_child(sp)
 	var has_next: bool = won and stage < StageData.MAX_STAGE and not _is_trial() and (not elite or stage < StageData.elite_top(_read_save()))   # (Elite never runs past its ladder: it used to start one stage beyond)
@@ -8388,6 +8419,21 @@ func _draw_support() -> void:
 		draw_line(_sup_p, soldier_pos + Vector2(0, -10), Color(col, 0.35 + 0.2 * sin(time_alive * 8.0)), 1.5, true)
 	if _sup_flash > 0.0:
 		draw_arc(soldier_pos, 34.0 + 16.0 * (1.0 - _sup_flash), 0.0, TAU, 40, Color(col, _sup_flash), 2.5, true)
+
+# The one helpful line on a lost campaign stage: the upgrade he can pay for right now, else what
+# went wrong in the fight (the boss's weak point, the hero falling, the base falling).
+func _loss_tip() -> String:
+	var d := _read_save()
+	var h := Heroes.read(d)
+	var hid := Heroes.selected(h)
+	var lv := Heroes.level(h, hid)
+	if lv < Heroes.level_cap(h, hid) and int(d.get("coins", 0)) >= Heroes.level_cost(lv):
+		return "You have the coins for it: level up %s on the Heroes page, then try again." % String(Heroes.ROSTER[hid].name)
+	if StageData.boss_kind(stage) != "" and wave_index >= waves.size() - 1:
+		return "Hit her while the gold ring is on her: every shot then counts for more than double."
+	if pilot_hp <= 0.0:
+		return "Keep moving and stay out of their shots. His ability clears a crowd."
+	return "The base fell: catch the low bugs and the runners first." + (" Buildings on the Base page make it tougher." if Unlocks.open(d, "turrets") else "")
 
 # THE FIRST FIGHT'S HINT (first-stages check, 2026-11-10): on stage 1, until it has been seen once,
 # two short lines under the hero say how to play, because nothing else does (the tip boxes are off).

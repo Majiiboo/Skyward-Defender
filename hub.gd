@@ -162,7 +162,12 @@ func _ready() -> void:
 	# (first-30-minutes review, 2026-11-30: the same when a NEW system is waiting to be announced. The
 	# stage 5 offer took the visit on which the Base opens, so the Base was announced a visit late.)
 	var new_waits: bool = ws.has("seen_new") and not Unlocks.fresh(ws).is_empty()
-	if (news or not back.is_empty() or new_waits) and StageOffers.due(ws) > 0:
+	# THE HERO THE FIRST BOSS GIVES (Heroes.boss_gift): a save already past that boss gets him here; his
+	# moment takes this visit (after What is new / Welcome back, before an offer or a new system)
+	if Heroes.boss_gift(ws):
+		Progress.write(ws)
+	var hero_gift: bool = Heroes.boss_gift_moment(ws)
+	if (news or not back.is_empty() or new_waits or hero_gift) and StageOffers.due(ws) > 0:
 		StageOffers.mark_seen(ws, StageOffers.due(ws))
 		ws["stage_offer_dot"] = true
 		Progress.write(ws)
@@ -182,6 +187,12 @@ func _ready() -> void:
 			if is_inside_tree() and _current_view == null and _popup_layer == null:
 				Welcome.show(self, back)
 				_refresh_dots(Progress.read()))
+	elif hero_gift:
+		Heroes.boss_gift_seen(ws)
+		Progress.write(ws)
+		get_tree().create_timer(0.6).timeout.connect(func():
+			if is_inside_tree() and _current_view == null and _popup_layer == null:
+				_hero_gift_moment())
 	elif StageOffers.due(ws) > 0:
 		# a STAGE OFFER opened by the stage just cleared (StageOffers): shown once; it then waits in
 		# Store > Offers > Stage
@@ -1949,6 +1960,21 @@ func _open_home_chest(tier: String, how: String) -> void:
 	_crystal_btn.text = _fmt(crystals)
 	# BIG: the same pod opening as the Store (ChestReveal); the overlay comes back after it for another go
 	ChestReveal.show(self, tier, reward, func(): _chest_popup(), {"save": sv})
+
+# THE SECOND HERO'S MOMENT (Heroes.boss_gift; capture hook: CAP_CALL="_hero_gift_moment"): the first boss
+# is down and Sparks joins. His picture, his name, what he is for in one line, one gold button to him.
+func _hero_gift_moment() -> void:
+	var id: String = Heroes.GIFT_HERO
+	var hd: Dictionary = Heroes.ROSTER[id]
+	var pp := "res://heroes/%s/portrait.png" % Heroes.art_id(id)
+	var next_planet := String(StageData.AREAS[1].name) if StageData.AREAS.size() > 1 else "the next planet"
+	Moment.show(self, {"title": String(hd.name), "chip": "A NEW HERO JOINS YOU", "col": Heroes.element_color(String(hd.element)), "big": true,
+		"tex": load(pp) if ResourceLoader.exists(pp) else null,
+		"text": "A scrap-belt robot with twin welders: every third pair of shots arcs to a second bug. The machines of %s are weak to him. He is yours, free, at Lv.%d." % [next_planet, Heroes.GIFT_LEVEL],
+		"go_text": "FLY WITH HIM", "go": func():
+			get_tree().root.set_meta("gear_page", 0)
+			get_tree().root.set_meta("gear_hero", id)
+			_on_nav_tap("NavGear", NAV_PATHS["NavGear"])})
 
 # ------------------------------------------------------------- NEW (Unlocks)
 # Systems appear one at a time (Unlocks). The first one opened since the last visit gets

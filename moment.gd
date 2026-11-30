@@ -44,9 +44,10 @@ static func show(host: Control, o: Dictionary) -> Control:
 		pic.texture = tex
 		pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE   # before the size, or the picture's own size wins
 		pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		pic.size = Vector2(124, 124)
-		pic.position = mid - Vector2(62, 62)
-		pic.pivot_offset = Vector2(62, 62)
+		var ps: float = 172.0 if bool(o.get("big", false)) else 124.0   # "big": a hero (the new-hero moment), larger than an icon
+		pic.size = Vector2(ps, ps)
+		pic.position = mid - Vector2(ps, ps) * 0.5
+		pic.pivot_offset = Vector2(ps, ps) * 0.5
 		pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		layer.add_child(pic)
 		pic.scale = Vector2(0.4, 0.4)
@@ -54,8 +55,8 @@ static func show(host: Control, o: Dictionary) -> Control:
 		if not Perf.lite():
 			var bob := pic.create_tween().set_loops()
 			bob.tween_interval(0.5)
-			bob.tween_property(pic, "position:y", mid.y - 68.0, 1.4).set_trans(Tween.TRANS_SINE)
-			bob.tween_property(pic, "position:y", mid.y - 62.0, 1.4).set_trans(Tween.TRANS_SINE)
+			bob.tween_property(pic, "position:y", mid.y - ps * 0.5 - 6.0, 1.4).set_trans(Tween.TRANS_SINE)
+			bob.tween_property(pic, "position:y", mid.y - ps * 0.5, 1.4).set_trans(Tween.TRANS_SINE)
 	var box := VBoxContainer.new()
 	box.position = Vector2(28.0, mid.y + 120.0)
 	box.size = Vector2(host.size.x - 56.0, 0.0)

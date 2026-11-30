@@ -354,6 +354,20 @@ func _check_heroes() -> void:
 	_expect(Heroes.selected(h) == "rook" and Heroes.level(h, "rook") == 1 and Heroes.tier(h, "rook") == 1, "fresh save: Rook, Lv.1, tier 1")
 	_expect(Heroes.owned(h, "rook") and not Heroes.owned(h, "sparks"), "fresh save: only Rook")
 	_expect(Heroes.grade("rook") == 1 and Heroes.grade("nyx") == 4 and Heroes.stars_text("frost") == "★★", "grades: Rook 1 star, Frost 2, Nyx 4")
+	# the second hero is the reward for the first boss (Heroes.boss_gift): not for sale before it, given once at Lv.10 after it
+	_expect(Heroes.gift_locked(s, "sparks") and not Heroes.gift_locked(s, "frost") and Heroes.unlock(s.duplicate(true), Heroes.read(s), "sparks", true) == "Beat the first boss", "Sparks cannot be bought before the first boss")
+	var gs := {"stage_unlocked": 10}
+	_expect(not Heroes.boss_gift(gs) and not Heroes.boss_gift_moment(gs), "no gift before stage 10 is won")
+	gs["stage_unlocked"] = 11
+	_expect(Heroes.boss_gift(gs) and Heroes.owned(Heroes.read(gs), "sparks") and Heroes.level(Heroes.read(gs), "sparks") == Heroes.GIFT_LEVEL and Heroes.selected(Heroes.read(gs)) == "rook" and Heroes.boss_gift_moment(gs), "the first boss gives Sparks at Lv.10, Rook stays on duty, the moment is owed")
+	_expect(not Heroes.boss_gift(gs), "the gift is given once")
+	Heroes.boss_gift_seen(gs)
+	_expect(not Heroes.boss_gift_moment(gs), "the moment shows once")
+	var had := {"stage_unlocked": 30, "hero": {"selected": "rook", "owned": ["rook", "sparks"], "levels": {"sparks": 3}}}
+	_expect(not Heroes.boss_gift(had) and not Heroes.boss_gift_moment(had) and Heroes.level(Heroes.read(had), "sparks") == 3, "a save that already owns Sparks is left alone")
+	_expect(Heroes.hero_for_planet_owned(Heroes.read({}), 5, "rook") == "rook", "a boss on a planet weak to a hero he does not own pays the hero on duty")
+	s["stage_unlocked"] = 11
+	s["boss_gift"] = 2
 	_expect(Heroes.can_afford(s, "sparks") and not Heroes.can_afford(s, "frost"), "3000 coins + 12 alloy buys Sparks, not Frost")
 	_expect(Heroes.unlock(s, h, "sparks", false) == "" and Heroes.owned(h, "sparks") and Heroes.selected(h) == "sparks", "buying Sparks puts him on duty")
 	_expect(int(s.coins) == 500 and int(Parts.read(s).alloy) == 0, "Sparks cost 2500 coins and 12 alloy")
@@ -723,6 +737,16 @@ func _check_goals() -> void:
 	_expect(Goals.next(far).text == "Level up Rook" and Goals.next(far).go[0] == "NavGear", "coins for a level: Level up Rook")
 	far.erase("store_free")
 	_expect(Goals.next(far).text == "A free supply pod is waiting", "a free chest comes before a level")
+	# the first boss gives the second hero: the stages before it say so, and after it the line says where he is strong
+	var nofree := {"chest_u": 9999999999, "chest_e": 9999999999, "pack_daily": 9999999999, "pack_weekly": 9999999999, "pack_monthly": 9999999999}
+	var pre := {"coins": 0, "stage_unlocked": 9, "pilot_xp": 0, "store_free": nofree}
+	var pre_t := String(Goals.next(pre).text)
+	_expect(pre_t == "Beat the Hive Mother: a new hero joins you" or not pre_t.begins_with("Clear stage"), "before the first boss the stage goal names the hero it gives (%s)" % pre_t)
+	var post := {"coins": 0, "stage_unlocked": 11, "pilot_xp": 0, "store_free": nofree, "boss_gift": 2, "hero": {"selected": "rook", "owned": ["rook", "sparks"], "levels": {"rook": 20, "sparks": 10}, "tiers": {"rook": 1}}}
+	_expect(Goals.next(post).text == "Scrap Belt is weak to Sparks: fly him", "planet 2 with the gift hero at Lv.10: fly him (%s)" % Goals.next(post).text)
+	post.hero.levels["sparks"] = 1
+	post["coins"] = 200
+	_expect(Goals.next(post).text == "Scrap Belt is weak to Sparks: level him up", "the gift hero behind and coins in hand: level him up (%s)" % Goals.next(post).text)
 	# twists: none on planet 1 or on boss stages, a good + bad pair elsewhere, the same all day, different stages differ somewhere
 	_expect(Promotion.stage_twist(5, 100).is_empty() and Promotion.stage_twist(20, 100).is_empty(), "no twist before stage 11 or on a boss stage")
 	var tw := Promotion.stage_twist(12, 100)

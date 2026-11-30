@@ -255,3 +255,96 @@ first 30 minutes and there is none today.
 Pictures: `C:\Users\rudyd\AppData\Local\Temp\claude\30314be37bb6d026\8faeb47c-860d-4a83-b3d1-4a24b49bef14\scratchpad\firsthour\shots\`
 (home_fresh, home_after1, home_after4, fight1_start_f90, fight1_pick, fight2_evo, fight4_auto_f60 and more).
 The walk logs in short lines are `a_sum.txt`, `b_sum.txt` and `c_sum.txt` one folder up.
+
+---
+
+## 7. Follow-up, same day: the second hero is the reward for the first boss
+
+Rudy: "make the first hero unlock after you beat the first boss". He chose the planet 1 boss, the
+Hive Mother at stage 10. Built on top of main as it stood that evening (one weapon a hero, Today's
+Mission, the cut day-one haul).
+
+### What a player meets now
+
+- **Before the boss.** Sparks stands in the roster as a dark shape with a padlock. Tapped, his page
+  says "Not for sale" and "Beat the first boss (stage 10): he joins you for free"; there is no
+  crystal button. From stage 8 the goal line on Home reads **"Beat the Hive Mother: a new hero joins you"**.
+- **The win.** He is the player's the moment stage 10 is won, so "Next stage" can already be flown
+  with him. The win screen shows "SPARKS JOINS YOU" and his face first among the loot.
+- **The moment on Home.** Full screen: his picture, A NEW HERO JOINS YOU, SPARKS, "A scrap-belt
+  robot with twin welders: every third pair of shots arcs to a second bug. The machines of Scrap
+  Belt are weak to him. He is yours, free, at Lv.10." One gold button, FLY WITH HIM, opens the
+  Heroes page with him on duty; "Later" keeps Rook. Seen at 480 x 800 and 480 x 1040.
+- **After it.** The goal line says "Scrap Belt is weak to Sparks: fly him" on the planet's first
+  three stages, or "…: level him up" when he is behind and the coins are there. A hint on the Heroes
+  page: "Each planet is weak to one element. Tap a locked face to see what a hero costs." When the
+  coins and parts for another hero are in hand: "You can afford a new hero: Orbit".
+- **Old saves.** A save that already owns Sparks is not touched and sees nothing. A save past
+  stage 10 without him gets him, and the moment, on its next Home visit.
+
+Two choices of mine, easy to change (`heroes.gd`, `GIFT_STAGE` and `GIFT_LEVEL`):
+
+- **He arrives at Lv.10, not Lv.1.** A level-1 hero next to a level-20 Rook is a present nobody
+  uses. At Lv.10, with Scrap Belt's weakness to him, he hits about as hard there as Rook at Lv.20.
+- **FLY WITH HIM puts him on duty.** It is what a tap on his face does anyway.
+
+### Measured
+
+Kit of a new player after stage 9 on this build: Rook Lv.20, weapon Lv.7, Shield Generator Lv.3.
+
+| Stage 10, the Hive Mother | Result |
+|---|---|
+| That kit, by hand | **8 of 8 won**, shield low 75 to 100%, hero hit once |
+| That kit, on AUTO | 4 of 4 won, shield low 71 to 75% |
+| Rook only Lv.10 (never found the Trial), by hand | 6 of 6 won, shield low 10 to 74%, hull 83% once, hero down to 49% once |
+| Rook only Lv.10, on AUTO | 4 of 4 won, shield low 42 to 74% |
+| Rook only Lv.6, by hand | 4 of 4 won, shield low 36 to 74% |
+| What-if: her health x2 (wall 3.0) | 4 of 4 won, shield 75% |
+| What-if: health x2, attacks twice as often, broods come 1.7x as often | 4 of 4 won, shield low 28 to 75% |
+| What-if: health x3.3, attacks 2.5x, broods 2.5x | 4 of 4 won, but shield 0 to 7% in three, hull 27% in one, hero down to 45% |
+
+| Stage 11, first stage of Scrap Belt | Result |
+|---|---|
+| Rook Lv.20 | 3 of 3 won, 107 to 110 s, shield low 91 to 99% |
+| Sparks as given (Lv.10, his weapon Lv.1) | 3 of 3 won, 108 to 135 s, shield low 90 to 93%, hero down to 45% once |
+
+**The fight is not yet the learning curve Rudy asked for.** The target was "won most first tries
+but it can be lost". With the test player it cannot be lost: not with the sensible kit, not with a
+hero ten levels behind. The lesson is all there to be seen (the NEW ENEMY card at stage 5 says "Hit
+her while she lays: she is weak then!", the gold reticle and "WEAK POINT x2.5" show when to shoot,
+and stage 5's young Hive Mother is the rehearsal), but nothing punishes ignoring it. I did not
+change the boss: difficulty belongs to another builder. The last what-if row is where the fight
+starts to be lost by real hands; my suggestion for the difficulty builder is to start from the row
+above it for stage 10 only (dials `SIM_BOSS_WALL`, `SIM_BOSS_ATK`, `SIM_BOSS_LAY`) and test with Rudy's hands.
+
+Sparks on Scrap Belt is usable from the first fight but a little behind Rook (his own weapon
+starts at Lv.1). "Fly him" is fair; "he is better" would not be yet.
+
+### The small faults from section 5, now fixed
+
+- An evolution pick with one card: the card stands in the middle, the line reads "Three hero cards
+  earned it · tap to take it", no Refresh. Seen in a capture.
+- AUTO, once open, has a cyan ring and white letters, and a ring breathes out from it for five
+  seconds in the fights up to stage 6. Locked stays grey.
+- The loss screen says HERO DOWN when the hero fell, BASE LOST when the base did, and gives one
+  gold line: the upgrade he can pay for right now, else what went wrong (the boss's gold ring, the
+  hero, the base). Not seen in a capture.
+- Boss shards: the heroes builder's fix only covered a hero the player owns. With none of that
+  element owned, the stage 5 and 10 bosses still paid Ember shards. They now pay the hero on duty.
+- The Ability square is dim until its first upgrade can be paid (its red dot already waited for that).
+
+### Files
+
+`heroes.gd` (the gift, the lock, boss shards), `hub.gd` (the moment and its place in the visit),
+`moment.gd` (a bigger picture for a hero), `goals.gd`, `hints.gd`, `gear.gd` (the locked page and
+face, opening on a given hero, the dim Ability square, the hint hook), `battle.gd` (the gift at the
+win and on the win screen, the loss line and title, the lone evolution pick, the AUTO button),
+`tools/dev/smoke.gd`. No Store price, free pack or enemy number was changed.
+
+### Not checked
+
+- The win screen with "SPARKS JOINS YOU" and the loss screen with its new line: built and run in
+  fights without error, not looked at in a capture.
+- The AUTO ring in motion: one still looked at (stage 4, the ring is there), not a recording.
+- A save from before this build that is past stage 10: the rule is in the quick check, not walked.
+- Sparks' own Trial (it opens now that the player owns a hero of his element) was not played.
