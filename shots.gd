@@ -313,6 +313,14 @@ static func _ngon(n: int, r: float, rot: float, r2: float = -1.0) -> PackedVecto
 		pts.append(Vector2(cos(a), sin(a)) * (r if r2 < 0.0 or i % 2 == 0 else r2))
 	return pts
 
+# a square picture centred on the bullet and turned by `rot` (a quad with the picture on it: the
+# caller's own transform, which points the bullet the way it flies, stays as it is)
+static func _spin_tex(c: CanvasItem, t2: Texture2D, size: float, rot: float, col: Color) -> void:
+	var a := Vector2(cos(rot), sin(rot)) * size * 0.5
+	var b := -a.orthogonal()
+	c.draw_primitive(PackedVector2Array([-a - b, a - b, a + b, -a + b]), PackedColorArray([col, col, col, col]),
+		PackedVector2Array([Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1)]), t2)
+
 static func _draw_hero_kind(c: CanvasItem, sh: String, k: String, core: Color, glow: Color, big: float, seed: int, t: float, age: float) -> bool:
 	match k:
 		"feather":
@@ -338,6 +346,15 @@ static func _draw_hero_kind(c: CanvasItem, sh: String, k: String, core: Color, g
 			return true
 		"junk":
 			var sp := t * 13.0 + seed * 1.3
+			# Luna's four pieces of junk (spec_bolts, cut by tools/cut_luna67.gd into fx/shots/gizmo_junk_0..3:
+			# nut, screw, washer, gear), tumbling; the shapes below are for a piece that is not there
+			var ji: int = {"pellet": 0, "ball": 1, "boulder": 3}.get(sh, 2)
+			var jt := tex("gizmo", "junk_%d" % ji)
+			if jt != null:
+				var js: float = [17.0, 22.0, 11.0, 32.0][ji] * big
+				c.draw_circle(Vector2.ZERO, js * 0.62, Color(glow, 0.14))
+				_spin_tex(c, jt, js, sp * (0.5 if ji == 3 else 0.8), Color(1.35, 1.3, 1.2))   # lifted: rust is dark on the night sky
+				return true
 			match sh:
 				"pellet":   # a hex nut, spinning
 					var r := 6.2 * big
@@ -428,6 +445,13 @@ static func _draw_hero_kind(c: CanvasItem, sh: String, k: String, core: Color, g
 			var fl := 0.8 + 0.2 * sin(t * 26.0 + seed * 1.9)
 			match sh:
 				"pellet", "ball":   # a wisp of foxfire: a round head and a tail that flickers and curls
+					var wt := tex("mirage", "wisp")
+					if wt != null:   # Luna's hunting wisp (spec_wisp): a bright head and a long straight tail, the head at the bullet
+						var wl := (60.0 if sh == "pellet" else 50.0) * big
+						var wh := wl * wt.get_height() / float(wt.get_width()) * 1.5
+						c.draw_circle(Vector2.ZERO, 7.0 * big, Color(glow, 0.14 * fl))
+						c.draw_texture_rect(wt, Rect2(-wl + wh * 0.5, -wh * 0.5, wl, wh), false, Color(1, 1, 1, 0.9 + 0.1 * fl))
+						return true
 					var r := (4.8 if sh == "pellet" else 5.6) * big
 					var curl := sin(t * 12.0 + seed) * r * 0.9
 					c.draw_circle(Vector2.ZERO, r * 2.0, Color(glow, 0.16))
