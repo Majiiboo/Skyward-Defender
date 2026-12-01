@@ -4899,7 +4899,7 @@ func _show_end(won: bool) -> void:
 	# rewards on glass tiles
 	var rw := HBoxContainer.new()
 	rw.add_theme_constant_override("separation", 8)
-	for spec in [["ic_coin", "+" + _grp(coins_earned), UIKit.GOLD], ["st_xp", "+" + _grp(_xp_gain), Color(0.85, 0.75, 1.0)], ["KILLS", _grp(kills), Color.WHITE]]:
+	for spec in [["ic_coin", "+" + _grp(coins_earned), UIKit.GOLD], ["st_xp", "+" + _grp(_xp_gain), Color(0.85, 0.75, 1.0)], ["ic_kills", _grp(kills), Color.WHITE]]:
 		var tile := UIKit.panel(12)
 		tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var tv := HBoxContainer.new()   # a picture and a number: no words (coins, pilot XP, kills)
@@ -4912,7 +4912,7 @@ func _show_end(won: bool) -> void:
 		tic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		if String(spec[0]).begins_with("ic_") or String(spec[0]).begins_with("st_"):
 			tv.add_child(tic)
-		else:   # (no picture for kills yet: its word, small)
+		else:   # (a word for a row without a picture; kills has Luna's ic_kills now)
 			tic.free()
 			tv.add_child(UIKit.label(String(spec[0]), 10, UIKit.MUTED))
 		var tnum := UIKit.label(spec[1], 16, spec[2], HORIZONTAL_ALIGNMENT_CENTER)
@@ -5322,6 +5322,9 @@ func _draw() -> void:
 	# enemies
 	for e in enemies:
 		_draw_enemy(e)
+	for o in _sp_objs:   # the ink tentacle wraps ROUND its bug (its middle is empty) and the magnet mine is thrown onto the bugs: both over them
+		if String(o.kind) == "hk_tent" or String(o.kind) == "hk_mine":
+			_hk_sp_solid(o, true)
 	_draw_shards()
 	_hevo_draw()    # rods, hunters, the beam, the flak wall, the wake (they were called from the HUD layer and never drew)
 	_hevo_draw2()
@@ -10267,7 +10270,8 @@ var _sp_t := 5.0            # seconds to the next one
 var _sp_objs: Array = []    # what is in the air / on the field: {kind, pos, t, ...}
 var _sp_said := false
 
-const SP_PICS := ["globe", "globe_burst", "coil", "mark", "beam", "beam_hit", "rift", "glaive"]
+const SP_PICS := ["globe", "globe_burst", "coil", "mark", "beam", "beam_hit", "rift", "glaive",
+	"moon", "mine", "mine_pull", "icewall", "tentacle", "foxfire", "flare"]   # the second six (tools/cut_luna67.gd)
 
 # one of Luna s Specialty pictures on the light layer, centred, turned; false when it is not painted
 func _sp_pic(name: String, pos: Vector2, size: float, rot: float = 0.0, alpha: float = 1.0) -> bool:
@@ -10280,10 +10284,11 @@ func _sp_pic(name: String, pos: Vector2, size: float, rot: float = 0.0, alpha: f
 
 # the Tesla Coil is a solid object, so it is drawn with the bugs, not on the light layer
 func _draw_special_solid() -> void:
-	if not _fx_tex.has("spec_coil"):
-		return
 	for o in _sp_objs:
-		if String(o.kind) != "coil":
+		if String(o.kind).begins_with("hk_"):   # the second six: the moon, the mine, the ice wall, the tentacle
+			_hk_sp_solid(o)
+			continue
+		if String(o.kind) != "coil" or not _fx_tex.has("spec_coil"):
 			continue
 		var k: float = clampf(1.0 - float(o.t) / float(o.dur), 0.0, 1.0)
 		var s: float = 88.0 * (0.5 + 0.5 * clampf(k * 14.0, 0.0, 1.0)) * (1.0 + 0.25 * maxf(0.0, 1.0 - k * 10.0))   # lands with a little bounce
@@ -11726,6 +11731,7 @@ func _hk_sp_update(o: Dictionary, delta: float, _born: Array) -> void:
 				o.t = 0.0
 				return
 			o.pos = Vector2(held.pos)
+			o["r"] = float(held.r)   # (the tentacle picture is sized to the bug it holds)
 			if not _is_boss(held):
 				held.freeze_t = maxf(float(held.get("freeze_t", 0.0)), 0.12)
 			o.tick = float(o.tick) - delta
@@ -11742,19 +11748,61 @@ func _hk_sp_update(o: Dictionary, delta: float, _born: Array) -> void:
 						_sp_hit(e, 0.9)
 						_hk_ghost(e, _hero_unit() * 0.8, 1.0, false)
 
+# Luna's OBJECT pictures of the second six (the moon, the magnet mine, the ice wall, the ink tentacle):
+# solid things, so they are drawn with the bugs (_draw_special_solid), not on the light layer.
+# Sizes follow the shapes they replace; nothing here changes what the weapon does.
+const HK_WALL_N := 3   # her wall (seen from the front, tallest in the middle) is set side by side this many times across the sky
+func _hk_sp_solid(o: Dictionary, over: bool = false) -> void:
+	var p: Vector2 = o.pos
+	var k: float = clampf(1.0 - float(o.t) / maxf(float(o.get("dur", 1.0)), 0.01), 0.0, 1.0)
+	match String(o.kind):
+		"hk_sat":
+			if _fx_tex.has("spec_moon"):
+				var s: float = 34.0 * clampf(k * 12.0, 0.0, 1.0)
+				draw_texture_rect(_fx_tex["spec_moon"], Rect2(p - Vector2(s, s) * 0.5, Vector2(s, s)), false, Color(1, 1, 1, clampf(float(o.t) * 3.0, 0.0, 1.0)))
+		"hk_mine":
+			if over and _fx_tex.has("spec_mine"):
+				var at: Vector2 = Vector2(o.from).lerp(p, clampf(k * 5.0, 0.0, 1.0))
+				var s: float = 46.0 * (0.6 + 0.4 * clampf(k * 5.0, 0.0, 1.0))
+				draw_set_transform(at, time_alive * 1.2, Vector2.ONE)
+				draw_texture_rect(_fx_tex["spec_mine"], Rect2(Vector2(-s, -s) * 0.5, Vector2(s, s)), false, Color(1.5, 1.45, 1.4))   # lifted like the coil: rust is dark on the night sky
+				draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		"hk_wall":
+			if _fx_tex.has("spec_icewall"):
+				var tex: Texture2D = _fx_tex["spec_icewall"]
+				var wa: float = clampf(k * 8.0, 0.0, 1.0) * clampf(float(o.t) * 2.0, 0.0, 1.0)
+				var ww: float = FIELD_W / float(HK_WALL_N) * 1.12   # a little overlap: her ends taper to small blocks
+				var wh: float = ww * tex.get_height() / float(tex.get_width())
+				var rise: float = 0.35 + 0.65 * clampf(k * 8.0, 0.0, 1.0)   # it grows out of the line it stands on
+				for i in HK_WALL_N:
+					var cx: float = FIELD_W * (float(i) + 0.5) / float(HK_WALL_N)
+					draw_texture_rect(tex, Rect2(cx - ww * 0.5, p.y + 14.0 - wh * rise, ww, wh * rise), false, Color(1, 1, 1, 0.92 * wa))
+		"hk_tent":
+			if over and _fx_tex.has("spec_tentacle"):
+				var grow: float = clampf(k * 10.0, 0.0, 1.0)
+				var s: float = clampf(float(o.get("r", 18.0)) * 3.4, 60.0, 190.0) * (0.6 + 0.4 * grow)
+				draw_set_transform(p, sin(time_alive * 2.2) * 0.25, Vector2.ONE)   # it shifts its grip a little
+				draw_texture_rect(_fx_tex["spec_tentacle"], Rect2(Vector2(-s, -s) * 0.5, Vector2(s, s)), false, Color(1.5, 1.4, 1.6, grow * clampf(float(o.t) * 4.0, 0.0, 1.0)))   # lifted: black ink on a night sky
+				draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
 func _hk_sp_draw(o: Dictionary, k: float, core: Color, glow: Color) -> void:
 	var p: Vector2 = o.pos
 	match String(o.kind):
 		"hk_sat":   # a small moon, and the line of its shot
 			var fade: float = clampf(float(o.t) * 3.0, 0.0, 1.0)
-			_fx.draw_circle(p, 13.0, Color(glow, 0.2 * fade))
-			_fx.draw_circle(p, 7.5, Color(glow.lerp(core, 0.5), 0.95 * fade))
-			_fx.draw_circle(p + Vector2(2.2, -1.6), 5.0, Color(core, fade))
+			if not _fx_tex.has("spec_moon"):   # (Luna's moon is drawn solid, _hk_sp_solid; here only the line of its shot)
+				_fx.draw_circle(p, 13.0, Color(glow, 0.2 * fade))
+				_fx.draw_circle(p, 7.5, Color(glow.lerp(core, 0.5), 0.95 * fade))
+				_fx.draw_circle(p + Vector2(2.2, -1.6), 5.0, Color(core, fade))
 			if float(o.flash) > 0.0:
 				_fx.draw_line(p, o.to, Color(core, float(o.flash) / 0.12), 1.8, true)
 		"hk_mine":  # a spiked mine, its pull marked, blinking faster as it runs down
 			var at: Vector2 = Vector2(o.from).lerp(p, clampf(k * 5.0, 0.0, 1.0))
 			var bl: float = 0.5 + 0.5 * sin(time_alive * (10.0 + 30.0 * k))
+			if _fx_tex.has("spec_mine"):   # Luna's mine (solid) and her pull: the spiral turns, and faster as the mine runs down
+				_sp_pic("mine_pull", p, 290.0, -time_alive * (1.6 + 2.4 * k), 0.85 * clampf(k * 5.0, 0.0, 1.0))
+				_fx.draw_circle(at, 4.0, Color(core, 0.8 * bl))
+				return
 			_fx.draw_arc(p, 130.0, 0.0, TAU, 44, Color(glow, 0.2), 1.2, true)
 			_fx.draw_set_transform(at, 0.0, Vector2.ONE)
 			_fx.draw_colored_polygon(Shots._ngon(16, 15.0, time_alive * 2.0, 9.0), Color(glow.lerp(core, 0.2), 0.9))
@@ -11765,6 +11813,9 @@ func _hk_sp_draw(o: Dictionary, k: float, core: Color, glow: Color) -> void:
 				_fx.draw_arc(p, 130.0 * (1.0 - fposmod(time_alive * 0.9 + i * 0.25, 1.0)), ma, ma + 0.9, 8, Color(glow, 0.35), 1.4, true)
 		"hk_wall":  # a wall of ice blocks across the sky in front of the base
 			var wa: float = clampf(k * 8.0, 0.0, 1.0) * clampf(float(o.t) * 2.0, 0.0, 1.0)
+			if _fx_tex.has("spec_icewall"):   # Luna's wall is drawn solid; here only the cold light along its foot
+				_fx.draw_rect(Rect2(0.0, p.y - 2.0, FIELD_W, 16.0), Color(glow, 0.16 * wa))
+				return
 			_fx.draw_rect(Rect2(0.0, p.y - 9.0, FIELD_W, 18.0), Color(glow, 0.22 * wa))
 			var nblk: int = 12
 			for i in nblk:
@@ -11786,10 +11837,16 @@ func _hk_sp_draw(o: Dictionary, k: float, core: Color, glow: Color) -> void:
 			_fx.draw_polyline(pts, Color(core, 0.8), 2.0, true)
 			for i in range(2, 15, 3):
 				_fx.draw_circle(pts[i], 2.6, Color(core, 0.9))
-			_fx.draw_arc(p, 20.0, time_alive * 5.0, time_alive * 5.0 + PI * 1.6, 18, Color(glow.lerp(core, 0.3), 0.9 * grow), 4.0, true)
+			if not _fx_tex.has("spec_tentacle"):   # (Luna's coiled tentacle is drawn solid round the bug, _hk_sp_solid)
+				_fx.draw_arc(p, 20.0, time_alive * 5.0, time_alive * 5.0 + PI * 1.6, 18, Color(glow.lerp(core, 0.3), 0.9 * grow), 4.0, true)
 		"hk_ring":  # a ring of foxfire: tongues of flame circling him
 			var ra: float = clampf(k * 8.0, 0.0, 1.0) * clampf(float(o.t) * 2.0, 0.0, 1.0)
 			_fx.draw_arc(p, 126.0, 0.0, TAU, 48, Color(glow, 0.3 * ra), 2.0, true)
+			if _fx_tex.has("spec_foxfire"):   # Luna's flame, six of them, heads leading round the ring
+				for i in 6:
+					var fa: float = time_alive * 3.2 + TAU * i / 6.0
+					_sp_pic("foxfire", p + Vector2(cos(fa), sin(fa)) * 126.0, 58.0 + 5.0 * sin(time_alive * 9.0 + i * 1.7), fa + PI, ra)
+				return
 			for i in 10:
 				var a0: float = time_alive * 3.2 + TAU * i / 10.0
 				var c0: Vector2 = p + Vector2(cos(a0), sin(a0)) * 126.0
@@ -11798,6 +11855,9 @@ func _hk_sp_draw(o: Dictionary, k: float, core: Color, glow: Color) -> void:
 				_fx.draw_colored_polygon(PackedVector2Array([c0 - out * 4.0, c0 + out * 4.0, c0 - out.orthogonal() * 17.0]), Color(glow, 0.45 * ra))
 				_fx.draw_circle(c0, 3.5, Color(core, ra))
 		"hk_flare": # a burst of light round him
+			if _sp_pic("flare", p, 470.0 * (0.4 + 0.6 * k), time_alive * 0.6, minf(1.0, 2.2 * (1.0 - k))):   # Luna's ring of fire, grown from small to its reach (205 px; the ring fills 90% of her picture)
+				_fx.draw_circle(p, 110.0 * (0.4 + 0.6 * k), Color(core, 0.25 * (1.0 - k)))
+				return
 			_fx.draw_circle(p, 205.0 * (0.4 + 0.6 * k), Color(glow, 0.3 * (1.0 - k)))
 			_fx.draw_circle(p, 110.0 * (0.4 + 0.6 * k), Color(core, 0.35 * (1.0 - k)))
 			_fx.draw_set_transform(p, 0.0, Vector2.ONE)
