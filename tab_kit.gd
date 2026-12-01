@@ -82,7 +82,7 @@ static func pick_card(o: Dictionary) -> Button:
 	holder.add_child(tr)
 	v.add_child(holder)
 	var nl := UIKit.label(String(o.get("name", "")), 12, UIKit.SOFT if dim else UIKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
-	nl.clip_text = true
+	UIKit.fit(nl, 10)   # a long name steps down a size or two; it is never cut in the middle
 	nl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	v.add_child(nl)
 	var foot := CenterContainer.new()

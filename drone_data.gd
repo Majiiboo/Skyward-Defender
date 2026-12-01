@@ -303,5 +303,5 @@ static func support_chip(id: String, lvl: int) -> Array:
 	match id:
 		"shield": return ["st_def", "%.1f s" % guard_every(lvl)]
 		"collector": return ["st_magnet", "%d" % roundi(collect_reach(lvl))]
-		"medic": return ["st_hp", "+%.1f%%/s" % (medic_rate(lvl) * 100.0)]
+		"medic": return ["st_hp", "+%.2f%%/s" % (medic_rate(lvl) * 100.0)]   # two decimals: a Hangar level adds 0.06
 	return ["st_atk", ""]
