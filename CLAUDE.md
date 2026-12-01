@@ -6,7 +6,7 @@ need how something was built. The long-term plan is in ROADMAP.md. Findings of m
 reviews are in the REVIEW-*.md files.
 
 ## Where we are (2026-11-30, evening)
-- Last PUSHED build: dev400 (2026-11-30). About 25 commits sit UNPUSHED on top (keycard pods, Luna 67, briefs): Rudy said to WAIT for the pictures of LUNA-BRIEF-fixes-pods-icons-heroes.md, cut them in, then bump (the README block is already written as dev404: adjust its number and text), push and build the test APK (preset "Android", debug key, as before). About 320 commits on top of dev369. NOTHING in it had
+- Last PUSHED build: dev406 (2026-11-30, night): dev400 plus the keycard pods, Luna 67, her fix pictures and one polish pass. A test APK was built from it (preset "Android", debug key). NOT seen on a phone when pushed. About 330 commits on top of dev369.
   been on a phone when it was pushed: Rudy's first test run is the next input. Wait for his notes
   before touching pace or difficulty again (his word: leave the pace until he has played).
 - What dev400 holds (README-RUDY.md has the plain list): six planets with their own family and
@@ -57,7 +57,7 @@ reviews are in the REVIEW-*.md files.
 
 ## Rules that matter
 - Build number: export_presets.cfg version/code and version/name ("1.0-devNN") must go UP
-  every package. Current: dev400 (code 400). Commit every finished item locally; push ONLY when Rudy
+  every package. Current: dev406 (code 406). Commit every finished item locally; push ONLY when Rudy
   asks, then `bash tools/dev/bump_build.sh N` (N = updates since the last push), one
   README-RUDY.md block in plain English, WhatsNew.NOTES (at most 8 lines).
 - Never commit `a.tmp` (`git add -A . ':!a.tmp'`). Never leave `override.cfg` behind.

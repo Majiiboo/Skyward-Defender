@@ -1,7 +1,7 @@
 # Skybound Defender — source package for Rudy
 
 This is the full Godot project for the game you have been playtesting.
-Build 1.0-dev400 (version/code=400 and version/name="1.0-dev400" in export_presets.cfg). The phone installs over an existing app only if the version code is HIGHER than the installed one and the APK is signed with the same key. Each push raises the build by the number of updates it carries (dev167 + 4 updates = dev171).
+Build 1.0-dev406 (version/code=406 and version/name="1.0-dev406" in export_presets.cfg). The phone installs over an existing app only if the version code is HIGHER than the installed one and the APK is signed with the same key. Each push raises the build by the number of updates it carries (dev167 + 4 updates = dev171).
 Package name: com.skybound.defender. Main scene: hub.tscn (the Home screen).
 
 ## What you need to open it
@@ -2189,7 +2189,7 @@ Other useful files:
 - export_presets.cfg — the Android export settings. Do not change the
   version code to a lower number; the next build must be 54 or higher.
 
-## dev404: Luna's keycard pods and 64 more of her pictures (4 updates since dev400)
+## dev406: Luna's keycard pods, 64 more of her pictures, and a polish pass (6 updates since dev400)
 
 Not seen on a phone before it was pushed. It passed the quick check and the long check on the PC.
 
@@ -2207,14 +2207,15 @@ Not seen on a phone before it was pushed. It passed the quick check and the long
 - **The six new heroes' Specialty weapons** use her pictures in the fight, and all six show their
   own weapon and a five-star look on their pages. Orbit, Patch and Inkwell turn both ways.
 - **Fixed:** the Daily tab of Quests stopped half-built on its bonus tile in dev400.
+- **Luna's fix pictures:** richer glass orbs on the pods, the small pod icons in the new look,  Tundra, Mirage and Blaze turn properly on their pages, Blaze's five-star picture is no longer  mirrored, Patch's fight body sits right.- **Polish:** pods are larger in their Store tiles; pilot XP shows the pilot wings everywhere  (win card, stage map, rewards); the Back button is finger-sized; the turret refund no longer  calls itself a milestone.
 
 Known rough spots, on top of the dev400 list (late-game balance is unchanged and still open):
 
 - The pod's bolts only glint, and the doors show a half ring while they slide: both wait for a
-  small set of cleaner pictures from Luna. The small flat pod icons are still the old look.
-- Blaze's five-star picture is shown mirrored (the blaster was painted on the wrong arm).
-- Four of the new heroes' turn pictures were not usable (Tundra front, Mirage front, Blaze front
-  and right), so those heroes turn one way or not at all.
+  small set of cleaner pictures from Luna.
+- Tundra still flies with his first fight body, and the pods keep their first doors: the repainted ones did not fit (the new body is only his backpack; the new doors leave gaps at the corners).
+- Still to come from Luna: the Store button of the bottom bar in the new pod look (its open
+  picture did not arrive), Blaze's blaster and Mirage's pistol seen from above.
 
 ## dev400: the big one (31 updates since dev369): twelve heroes, six planets, a longer and harder game, new menus
 
