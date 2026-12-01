@@ -1,7 +1,7 @@
 # Skybound Defender — source package for Rudy
 
 This is the full Godot project for the game you have been playtesting.
-Build 1.0-dev406 (version/code=406 and version/name="1.0-dev406" in export_presets.cfg). The phone installs over an existing app only if the version code is HIGHER than the installed one and the APK is signed with the same key. Each push raises the build by the number of updates it carries (dev167 + 4 updates = dev171).
+Build 1.0-dev407 (version/code=407 and version/name="1.0-dev407" in export_presets.cfg). The phone installs over an existing app only if the version code is HIGHER than the installed one and the APK is signed with the same key. Each push raises the build by the number of updates it carries (dev167 + 4 updates = dev171).
 Package name: com.skybound.defender. Main scene: hub.tscn (the Home screen).
 
 ## What you need to open it
@@ -2189,7 +2189,7 @@ Other useful files:
 - export_presets.cfg — the Android export settings. Do not change the
   version code to a lower number; the next build must be 54 or higher.
 
-## dev406: Luna's keycard pods, 64 more of her pictures, and a polish pass (6 updates since dev400)
+## dev407: Luna's keycard pods, 64 more of her pictures, and a polish pass (7 updates since dev400)
 
 Not seen on a phone before it was pushed. It passed the quick check and the long check on the PC.
 
@@ -2211,9 +2211,9 @@ Not seen on a phone before it was pushed. It passed the quick check and the long
 
 Known rough spots, on top of the dev400 list (late-game balance is unchanged and still open):
 
-- The pod's bolts only glint, and the doors show a half ring while they slide: both wait for a
-  small set of cleaner pictures from Luna.
-- Tundra still flies with his first fight body, and the pods keep their first doors: the repainted ones did not fit (the new body is only his backpack; the new doors leave gaps at the corners).
+- (dev407) The pod's four bolts are real pieces now and pull back when the keycard is accepted, and the doors slide
+  with a full socket ring: her second set of parts made that possible.
+- Tundra still flies with his first fight body: the repainted one is only his backpack.
 - Still to come from Luna: the Store button of the bottom bar in the new pod look (its open
   picture did not arrive), Blaze's blaster and Mirage's pistol seen from above.
 
