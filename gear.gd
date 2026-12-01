@@ -2053,6 +2053,7 @@ func _paint_hero() -> void:
 func _paint_hero_clean(id: String, own: bool) -> void:
 	var h: Dictionary = Heroes.ROSTER[id]
 	var el: String = h.element
+	UIKit.surface(_hero_panel, Color(Gates.step_color(Heroes.tier(hero, id)), 0.7 if Heroes.tier(hero, id) > 1 else 0.0))   # his card glows faintly in his rarity (rule 7)
 	_hero_name.text = String(h.name)
 	_hero_name.add_theme_color_override("font_color", UIKit.TEXT)
 	for box in [_hero_tags, _hero_chips, _hero_bar]:
@@ -2143,6 +2144,7 @@ func _side_square(text: String, kind: String) -> Button:
 	b.size = Vector2(56, 74)
 	for st in ["normal", "hover", "pressed", "focus", "disabled"]:
 		b.add_theme_stylebox_override(st, StyleBoxEmpty.new())
+	UIKit.surface(b)   # the square it draws is lit like every card (rule 7)
 	b.draw.connect(func():
 		var r := Rect2(0, 0, 56, 56)
 		b.draw_style_box(UIKit.pill(Color(UIKit.CARD, 0.92), 18, Vector2.ZERO), r)
@@ -2934,6 +2936,7 @@ func _weapons_screen(old: Control = null) -> void:
 	layer.color = Color(0.027, 0.047, 0.094, 0.985)
 	layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(layer)
+	UIKit.surface(layer, Color(Heroes.element_color(_hero_el()), 0.6), "page", Vector2(0.5, 0.0))   # the page body is lit in his element (rule 7)
 	Hints.show(self, ["weapon"])
 	var eq: String = gear.equipped["Weapon"]
 	var hid := _hero_id()
@@ -3742,6 +3745,7 @@ func _rarity_fx(who: String, tex: Texture2D, from_star: int, star: int, perk_tex
 		layer.add_theme_stylebox_override(st, ls)
 	layer.disabled = true   # no skipping the first beat
 	add_child(layer)
+	UIKit.surface(layer, col, "moment", Vector2(0.5, 0.4))   # lit in the new rank colour, not a flat black (rule 7)
 	layer.modulate.a = 0.0
 	layer.create_tween().tween_property(layer, "modulate:a", 1.0, 0.18)
 	var mid := Vector2(size.x * 0.5, size.y * 0.4)

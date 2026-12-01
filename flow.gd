@@ -29,6 +29,8 @@ func _ready() -> void:
 	_veil.visible = false
 	_veil.mouse_filter = Control.MOUSE_FILTER_STOP
 	_layer.add_child(_veil)
+	UIKit.surface(_veil, UIKit.SURF_NONE, "page", Vector2(0.5, 0.3))   # the veil is a lit navy, not a flat one (rule 7)
+	UIKit.surface_hook(get_tree())   # every card, sheet and dim of every page gets its depth as it is built
 
 func go(path: String) -> void:
 	if busy:

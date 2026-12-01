@@ -70,6 +70,7 @@ static func glass(radius: float = 12.0) -> StyleBoxFlat:
 		c.shadow_color = Color(0, 0, 0, 0.25)
 		c.shadow_size = 6
 		c.shadow_offset = Vector2(0, 3)
+		c.set_meta("surf", true)   # a card: it gets the card recipe wherever it is used (surface_hook)
 		return c
 	var s := box(Color(0.035, 0.06, 0.14, 0.5), Color(0.55, 0.85, 1.0, 0.26), radius)
 	# the sheen: a lighter top edge, like the Home glass
@@ -496,7 +497,7 @@ static func teal_button(text: String, size_px: int = 14) -> Button:
 	b.custom_minimum_size = Vector2(0, 36)
 	if CLEAN:   # a raised dark button, white text
 		b.custom_minimum_size = Vector2(0, 40)
-		_style_btn(b, box(CARD_HI, Color(0, 0, 0, 0), 14, 0), box(CARD_HI.lightened(0.15), Color(0, 0, 0, 0), 14, 0), TEXT)
+		_style_btn(b, accented(box(CARD_HI, Color(0, 0, 0, 0), 14, 0), SURF_NONE), box(CARD_HI.lightened(0.15), Color(0, 0, 0, 0), 14, 0), TEXT)
 		return b
 	if kit_ready("btn_teal"):
 		_kit_btn(b, "btn_teal", Color(0.02, 0.1, 0.1))
@@ -530,7 +531,7 @@ static func tile(title: String, subtitle: String, rarity: String = "common", bad
 	b.clip_text = true
 	if CLEAN:
 		# a flat card, the item's colour as a faint tint and a thin edge (rarity still reads)
-		var cn := box(Color(CARD.lerp(col, 0.12), 0.96), Color(col, 0.38), 18)
+		var cn := accented(box(Color(CARD.lerp(col, 0.12), 0.96), Color(col, 0.38), 18), Color(col, 0.7))
 		_style_btn(b, cn, box(Color(CARD.lerp(col, 0.3), 1.0), Color(col, 0.8), 18), TEXT)
 		var cv := VBoxContainer.new()
 		cv.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -682,6 +683,7 @@ static func _clean_tabs(row: HBoxContainer, names: Array, on_pick: Callable, sel
 	row.add_theme_constant_override("separation", 2)
 	var bg := pill(Color(CARD, 0.9), 22, Vector2.ZERO)
 	row.draw.connect(func(): row.draw_style_box(bg, Rect2(Vector2.ZERO, row.size).grow(4.0)))
+	surface(row)   # the strip is lit from its top edge like a card (rule 7)
 	var buttons: Array = []
 	var map: Array = []
 	var has_icons := false
@@ -1028,7 +1030,7 @@ static func sub_tabs(names: Array, selected: int, on_pick: Callable, dots: Array
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.add_theme_font_size_override("font_size", 13)
 		var on: bool = i == selected
-		var sb := pill(CARD_HI if on else Color(CARD, 0.6), 18, Vector2(8, 2))
+		var sb := accented(pill(CARD_HI if on else Color(CARD, 0.6), 18, Vector2(8, 2)), SURF_NONE)   # a pill with the card depth (rule 7)
 		for st in ["normal", "hover", "pressed", "disabled"]:
 			b.add_theme_stylebox_override(st, sb)
 		b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
@@ -1221,7 +1223,7 @@ const SHEET_RADIUS := 28
 const SHEET_PAD := 18
 
 # the bare frame: dim + rising sheet + scrolling body + pinned foot. -> {layer, body, foot, close}
-static func sheet_frame(host: Control, on_close: Callable = Callable()) -> Dictionary:
+static func sheet_frame(host: Control, on_close: Callable = Callable(), accent: Color = SURF_NONE) -> Dictionary:
 	var layer := Control.new()
 	layer.name = "KitSheet"
 	layer.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -1254,6 +1256,8 @@ static func sheet_frame(host: Control, on_close: Callable = Callable()) -> Dicti
 	ss.content_margin_top = 8
 	ss.content_margin_bottom = 22
 	panel.add_theme_stylebox_override("panel", ss)
+	surface(dim, SURF_NONE, "dim")         # the page behind is pushed back, not blacked out (rule 7)
+	surface(panel, accent, "sheet")        # the sheet is lit from its top edge, in the colour of what it holds
 	panel.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 	panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	slider.add_child(panel)
@@ -1409,7 +1413,8 @@ static func sheet_head(body: Container, o: Dictionary) -> void:
 	body.add_child(head)
 
 static func sheet(host: Control, o: Dictionary) -> Dictionary:
-	var r := sheet_frame(host, o.get("on_close", Callable()))
+	var acc: Color = o.get("accent", o.get("pic_col", SURF_NONE))   # "accent": colour = the sheet's light (default: the picture's glow)
+	var r := sheet_frame(host, o.get("on_close", Callable()), Color(acc.r, acc.g, acc.b, 0.8) if acc.a > 0.0 else SURF_NONE)
 	var body: VBoxContainer = r.body
 	var foot: VBoxContainer = r.foot
 	sheet_head(body, o)
@@ -1635,3 +1640,266 @@ static func breathe_stop(ctl: Control) -> void:
 			tw.kill()
 		ctl.remove_meta("breathe")
 		ctl.scale = Vector2.ONE
+
+# =====================================================================================
+# NO PLAIN SURFACES (DESIGN-BAR.md rule 7, Rudy 2026-11-30: "I don't like plain backgrounds... give it some
+# bounce... simple stuff, but enough to not make it look plain"). REVIEW-surfaces.md has the pictures.
+# No card, sheet, pop-up, chip or dim sits on ONE flat colour: each gets quiet depth from a tiny shader laid
+# over the flat box it already is (the box keeps its crisp rounded edge, border and shadow):
+#   card / tile / chip   lighter toward the top, deeper toward the foot, a pool of light under the top edge,
+#                        a hairline of light on the top edge. A chip (under ~40 px tall) gets gradient + edge only.
+#   sheet / pop-up       the same, plus very faint diagonal lines that fade out down the sheet.
+#   dim                  the page behind a pop-up is pushed BACK (softened, a little colour drained, a blue-lit
+#                        middle and a dark rim), not hidden behind a flat black sheet.
+#   moment / page        a full surface with no wallpaper: navy top to near-black foot, one pool of light in
+#                        the accent colour, the same faint lines; on a moment the light breathes slowly.
+# The light takes an ACCENT: the colour of what the surface holds (rarity, element, planet, gold = act now).
+# No accent = a cool neutral light. Colour still only means something.
+#
+# YOU RARELY CALL ANYTHING: surface_hook (installed by Flow at start) gives the recipe to every PanelContainer /
+# Panel whose box is a flat kit box, to card-sized dark Buttons, and to every dark see-through full-screen
+# ColorRect / Button (a dim). The accent is read from the box's own coloured border (Color(col, 0.4) edge =
+# a card that glows faintly in col). By hand:
+#   UIKit.surface(node, accent, kind)        kind "card" (default) | "sheet" | "dim" | "moment" | "page"
+#   UIKit.accented(stylebox, accent)         tag a StyleBoxFlat with an accent other than its border (-> the box)
+#   UIKit.dim_rect()                         the dim behind a pop-up, ready made (a ColorRect, full screen)
+#   UIKit.moment_bg(accent, at)              the full-screen back of a reward / unlock moment (light at `at`, 0..1)
+#   UIKit.page_bg(accent)                    the body of a page that shows no wallpaper
+#   UIKit.flat(node_or_stylebox)             leave this one alone
+# Cost: no extra draw call, no texture, no per-frame script; materials are shared (one per recipe and accent).
+# Battery saver (Perf.lite): the dim does not soften the page and nothing breathes.
+# =====================================================================================
+const SURFACES := true     # false = every surface flat again
+const DIM_BLUR := true     # false = the dim tints the page without softening it
+const SURF_NONE := Color(0, 0, 0, 0)
+
+const _SURF_CARD := "shader_type canvas_item;
+uniform vec4 accent : source_color = vec4(0.6, 0.78, 1.0, 0.0);
+uniform float px = 1.0;
+uniform float big = 0.0;
+void fragment() {
+	vec2 fw = fwidth(UV);
+	// only the flat box itself: text and pictures drawn by the same control carry a texture and are left alone
+	if (TEXTURE_PIXEL_SIZE.x > 0.2 && fw.x > 0.0 && fw.y > 0.0 && UV.x > 0.0 && UV.x < 1.0 && UV.y > 0.0 && UV.y < 1.0) {
+		vec2 sz = 1.0 / fw / px;
+		vec2 p = UV * sz;
+		vec3 c = COLOR.rgb;
+		float dark = 1.0 - smoothstep(0.3, 0.75, dot(c, vec3(0.3, 0.59, 0.11)));
+		float roomy = smoothstep(34.0, 72.0, sz.y);
+		vec3 light = mix(vec3(0.6, 0.78, 1.0), accent.rgb, accent.a);
+		float g = 1.0 - UV.y;
+		c += light * (0.045 + 0.05 * accent.a) * g * g * dark;
+		c *= 1.0 - (0.12 + 0.10 * roomy) * UV.y * UV.y * mix(0.2, 1.0, dark);
+		vec2 q = (p - vec2(sz.x * 0.5, 0.0)) / vec2(sz.x * 0.6, min(sz.y, 240.0) * 0.85);
+		float pool = max(0.0, 1.0 - dot(q, q));
+		c += light * pool * pool * (0.055 + 0.11 * accent.a) * dark * roomy;
+		c += light * (1.0 - smoothstep(1.0, 2.4, p.y * px)) * 0.12 * dark;
+		if (big > 0.5) {
+			float ln = smoothstep(0.8, 1.0, abs(fract((p.x - p.y) / 11.0) * 2.0 - 1.0));
+			c += light * ln * 0.022 * g * dark;
+		}
+		COLOR.rgb = c;
+	}
+}"
+
+const _SURF_DIM := "shader_type canvas_item;
+uniform sampler2D screen_tex : hint_screen_texture, filter_linear, repeat_disable;
+uniform float px = 1.0;
+void fragment() {
+	float a = COLOR.a;
+	// ten taps on a small disc (this renderer keeps no smaller copies of the screen to read a blur from)
+	vec3 b = vec3(0.0);
+	for (int i = 0; i < 10; i++) {
+		float fi = float(i) + 0.5;
+		float t = fi * 2.39996;
+		b += texture(screen_tex, SCREEN_UV + vec2(cos(t), sin(t)) * sqrt(fi / 10.0) * 5.0 * px * SCREEN_PIXEL_SIZE).rgb;
+	}
+	b *= 0.1;
+	b = mix(vec3(dot(b, vec3(0.3, 0.59, 0.11))), b, 0.8);
+	vec2 v = SCREEN_UV - vec2(0.5, 0.36);
+	float rim = clamp(dot(v, v) * 1.7, 0.0, 1.0);
+	vec3 tint = mix(vec3(0.03, 0.062, 0.135), vec3(0.006, 0.014, 0.036), rim);
+	COLOR = vec4(mix(b, tint, clamp(a * (0.9 + 0.22 * rim), 0.0, 1.0)), smoothstep(0.0, 0.25, a));
+}"
+
+const _SURF_DIM_LITE := "shader_type canvas_item;
+void fragment() {
+	vec2 v = SCREEN_UV - vec2(0.5, 0.36);
+	float rim = clamp(dot(v, v) * 1.7, 0.0, 1.0);
+	COLOR = vec4(mix(vec3(0.03, 0.062, 0.135), vec3(0.006, 0.014, 0.036), rim), clamp(COLOR.a * (0.9 + 0.22 * rim), 0.0, 1.0));
+}"
+
+const _SURF_DEEP := "shader_type canvas_item;
+uniform vec4 accent : source_color = vec4(0.35, 0.55, 1.0, 0.0);
+uniform vec2 at = vec2(0.5, 0.34);
+uniform float drift = 0.0;
+uniform float px = 1.0;
+void fragment() {
+	vec2 sz = 1.0 / max(fwidth(UV), vec2(0.000001)) / px;
+	vec2 p = UV * sz;
+	vec3 light = mix(vec3(0.35, 0.55, 1.0), accent.rgb, accent.a);
+	vec3 c = mix(vec3(0.04, 0.072, 0.145), vec3(0.01, 0.018, 0.042), smoothstep(0.0, 1.0, UV.y));
+	vec2 o = at + drift * vec2(sin(TIME * 0.21), cos(TIME * 0.17)) * 0.025;
+	vec2 q = (UV - o) * sz / (sz.x * 0.95);
+	float pool = max(0.0, 1.0 - dot(q, q));
+	c += light * pool * pool * 0.2 * (1.0 + drift * 0.12 * sin(TIME * 0.6));
+	float ln = smoothstep(0.8, 1.0, abs(fract((p.x - p.y) / 12.0) * 2.0 - 1.0));
+	c += light * ln * 0.014 * (1.0 - UV.y);
+	COLOR = vec4(c, COLOR.a);
+}"
+
+static var _surf_shaders := {}
+static var _surf_mats := {}
+
+static func _surf_shader(code: String) -> Shader:
+	if not _surf_shaders.has(code):
+		var s := Shader.new()
+		s.code = code
+		_surf_shaders[code] = s
+	return _surf_shaders[code]
+
+# the shared material of a recipe in an accent colour (accent.a = how much of the colour: 0 = the neutral light)
+static func surface_mat(kind: String = "card", accent: Color = SURF_NONE, at: Vector2 = Vector2(0.5, 0.34)) -> ShaderMaterial:
+	var lite := Perf.lite()
+	var acc := Color(snappedf(accent.r, 0.04), snappedf(accent.g, 0.04), snappedf(accent.b, 0.04), snappedf(accent.a, 0.1))
+	var key := "%s|%s|%s|%d" % [kind, acc.to_html(true), str(at), int(lite)]
+	if _surf_mats.has(key):
+		return _surf_mats[key]
+	var m := ShaderMaterial.new()
+	var px := 1.0
+	var tree := Engine.get_main_loop() as SceneTree
+	if tree != null and tree.root != null:
+		px = maxf(tree.root.get_final_transform().get_scale().x, 0.25)
+	match kind:
+		"dim":
+			m.shader = _surf_shader(_SURF_DIM if DIM_BLUR and not lite else _SURF_DIM_LITE)
+			m.set_shader_parameter("px", px)
+		"moment", "page":
+			m.shader = _surf_shader(_SURF_DEEP)
+			m.set_shader_parameter("accent", acc)
+			m.set_shader_parameter("at", at)
+			m.set_shader_parameter("drift", 1.0 if kind == "moment" and not lite else 0.0)
+			m.set_shader_parameter("px", px)
+		_:
+			m.shader = _surf_shader(_SURF_CARD)
+			m.set_shader_parameter("accent", acc)
+			m.set_shader_parameter("px", px)
+			m.set_shader_parameter("big", 1.0 if kind == "sheet" else 0.0)
+	_surf_mats[key] = m
+	return m
+
+# give `n` (a panel, a ColorRect, a card-like button) the recipe by hand
+static func surface(n: CanvasItem, accent: Color = SURF_NONE, kind: String = "card", at: Vector2 = Vector2(0.5, 0.34)) -> void:
+	if not SURFACES or n == null or DisplayServer.get_name() == "headless":
+		return
+	n.material = surface_mat(kind, accent, at)
+	n.remove_meta("surf_auto")
+
+# a StyleBoxFlat whose surface glows in `accent` (when the border is not that colour already)
+static func accented(sb: StyleBoxFlat, accent: Color) -> StyleBoxFlat:
+	sb.set_meta("surf", true)
+	sb.set_meta("accent", accent)
+	return sb
+
+# leave this node or stylebox as it is
+static func flat(what: Object) -> void:
+	if what != null:
+		what.set_meta("flat", true)
+
+# the dim behind a pop-up: the page stays visible, pushed back. `strength` as the old flat dims (0.6-0.7).
+static func dim_rect(strength: float = 0.66) -> ColorRect:
+	var d := ColorRect.new()
+	d.color = Color(0.01, 0.024, 0.055, strength)
+	d.set_anchors_preset(Control.PRESET_FULL_RECT)
+	surface(d, SURF_NONE, "dim")
+	return d
+
+# the full-screen back of a reward or unlock moment, lit in `accent` at `at` (0..1 of the screen)
+static func moment_bg(accent: Color = SURF_NONE, at: Vector2 = Vector2(0.5, 0.34), alpha: float = 0.96) -> ColorRect:
+	var d := ColorRect.new()
+	d.color = Color(0.01, 0.02, 0.05, alpha)
+	d.set_anchors_preset(Control.PRESET_FULL_RECT)
+	d.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	surface(d, accent, "moment", at)
+	return d
+
+# the body of a page that shows no wallpaper
+static func page_bg(accent: Color = SURF_NONE, at: Vector2 = Vector2(0.5, 0.0)) -> ColorRect:
+	var d := ColorRect.new()
+	d.color = Color(0.027, 0.047, 0.094)
+	d.set_anchors_preset(Control.PRESET_FULL_RECT)
+	d.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	surface(d, accent, "page", at)
+	return d
+
+# the accent a flat box asks for: its tag, else its own coloured border
+static func _surf_accent(f: StyleBoxFlat) -> Color:
+	if f.has_meta("accent"):
+		return f.get_meta("accent")
+	var b := f.border_color
+	if f.border_width_top > 0 and b.a >= 0.25 and b.s >= 0.25:
+		return Color(b.r, b.g, b.b, clampf(b.a * 1.3, 0.45, 1.0))
+	return SURF_NONE
+
+static func _surf_is_dim(c: Color, ctl: Control) -> bool:
+	if c.a < 0.35 or c.a > 0.97 or c.get_luminance() > 0.08:
+		return false
+	var vp := ctl.get_viewport_rect().size
+	return ctl.size.x >= vp.x * 0.8 and ctl.size.y >= vp.y * 0.6
+
+# what the hook does to one node (deferred, so the box it was given is known)
+static func _surf_auto(n, first: bool = false) -> void:
+	if not is_instance_valid(n) or not (n is Control) or not n.is_inside_tree() or n.has_meta("flat"):
+		return
+	var ctl: Control = n
+	var own: bool = ctl.has_meta("surf_auto")
+	if ctl.material != null and not own:
+		return   # set by hand
+	var mat: ShaderMaterial = null
+	if ctl is ColorRect:
+		if _surf_is_dim((ctl as ColorRect).color, ctl):
+			mat = surface_mat("dim")
+	else:
+		var sb: StyleBox = null
+		if ctl is Button:
+			if ctl.has_theme_stylebox_override("normal"):
+				sb = ctl.get_theme_stylebox("normal")
+		elif ctl.has_theme_stylebox_override("panel"):
+			sb = ctl.get_theme_stylebox("panel")
+		var f := sb as StyleBoxFlat
+		if f != null and f.draw_center and not f.has_meta("flat"):
+			var bg := f.bg_color
+			if ctl is Button:
+				if (ctl as Button).text == "" and _surf_is_dim(bg, ctl):
+					mat = surface_mat("dim")
+				elif f.has_meta("surf") or (bg.a >= 0.85 and bg.get_luminance() < 0.2 and ctl.size.y >= 48.0):
+					mat = surface_mat("card", _surf_accent(f))
+			elif bg.a >= 0.1 or f.has_meta("surf"):
+				var is_sheet: bool = f.corner_radius_top_left >= 24 and (f.corner_radius_bottom_left == 0 or f.shadow_size >= 16)
+				mat = surface_mat("sheet" if is_sheet else "card", _surf_accent(f))
+	# its box may change later (selected / not, another rarity): look again then (panels always, a button once it is a card)
+	if (mat != null or (first and (ctl is PanelContainer or ctl is Panel))) and not (ctl is ColorRect) and not ctl.has_meta("surf_watch"):
+		ctl.set_meta("surf_watch", true)
+		ctl.theme_changed.connect(func(): UIKit._surf_auto.call_deferred(ctl))
+	if mat != null:
+		ctl.material = mat
+		ctl.set_meta("surf_auto", true)
+	elif own:
+		ctl.material = null
+		ctl.remove_meta("surf_auto")
+
+# installed once on the tree (Flow._ready): every surface of every page gets its recipe as it is built
+static func surface_hook(tree: SceneTree) -> void:
+	if not SURFACES or tree == null or tree.root.has_meta("surf_hook") or DisplayServer.get_name() == "headless":
+		return
+	tree.root.set_meta("surf_hook", true)
+	var seen := func(n: Node):
+		if n is PanelContainer or n is Panel or n is ColorRect or n is Button:
+			UIKit._surf_auto.call_deferred(n, true)
+	tree.node_added.connect(seen)
+	var walk: Array = [tree.root]
+	while not walk.is_empty():
+		var n: Node = walk.pop_back()
+		seen.call(n)
+		for ch in n.get_children():
+			walk.append(ch)
