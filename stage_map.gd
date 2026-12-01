@@ -1118,7 +1118,7 @@ func _open_card(s: int) -> void:
 			rw.add_child(UIKit.label("First clear", 12, UIKit.SOFT))
 			var xp := PanelContainer.new()
 			xp.add_theme_stylebox_override("panel", UIKit.pill(Color(CYAN, 0.16), 11, Vector2(9, 3)))
-			xp.add_child(UIKit.iconed(UIKit.ic("st_xp"), "+%d XP" % Turrets.first_clear_bonus(s), 12, UIKit.TEXT, 15.0))
+			xp.add_child(UIKit.iconed(UIKit.ic("q_xp", "st_xp"), "+%d XP" % Turrets.first_clear_bonus(s), 12, UIKit.TEXT, 15.0))
 			rw.add_child(xp)
 			var op := _opens(s)
 			if op != "" and op.length() <= 26:

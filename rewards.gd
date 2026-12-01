@@ -159,7 +159,7 @@ static func icon_of(item: Dictionary) -> Texture2D:
 		"crystals":
 			return UIKit.ic("ic_crystal", "ui_crystal")
 		"pilot_xp":
-			return UIKit.ic("st_xp", "ic_rank")
+			return UIKit.ic("q_xp", "st_xp")   # her pilot wings (the purple gem before)
 		"shards":
 			return hero_face(String(item.get("hero", "")))
 		"key_l":

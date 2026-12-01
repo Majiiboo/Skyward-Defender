@@ -203,7 +203,7 @@ func _pod_rect() -> Rect2:
 #   POD_PIC   the one-piece closed picture icons/chest2_<tier>_closed.png (Store cards and sheets): how much
 #             larger to show it so its body matches the Uncommon one's (HomeProp.pic_scale)
 const POD_BODY := {"u": 0.64, "e": 0.66, "l": 0.68}
-const POD_PIC := {"u": 1.0, "e": 1.0, "l": 1.0}   # 2026-12-02: the closed pictures are the keycard pods now, all cut with one box: the same scale for all
+const POD_PIC := {"u": 1.22, "e": 1.12, "l": 1.06}   # the keycard pods are cut with ONE box (Uncommon small in it, Legendary filling it): shown a little larger so each reads in a Store tile, Uncommon still the smallest and Legendary the biggest (bodies 0.91 : 1.0 : 1.03)
 static func pic_scale(k: String) -> float:
 	return float(POD_PIC.get(k, 1.0))
 

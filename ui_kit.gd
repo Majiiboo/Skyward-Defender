@@ -1554,7 +1554,7 @@ static func page_header(text: String, on_back: Callable, right: Control = null) 
 	top.add_theme_constant_override("separation", 10)
 	var back := ghost_button("Back")
 	back.name = "BackButton"
-	back.custom_minimum_size = Vector2(70, 32)
+	back.custom_minimum_size = Vector2(76, 44)   # a finger-sized target (was 70 x 32)
 	back.pressed.connect(on_back)
 	top.add_child(back)
 	top.add_child(screen_title(text))

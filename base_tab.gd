@@ -92,7 +92,7 @@ func refresh(arrive: bool = false) -> void:
 		host._write_data(data)
 		host.coins = int(data.get("coins", 0))
 		if back > 0:
-			host._milestone_toast("Turrets retired: %s coins back for your base" % UIKit.num(back))
+			host._toast("Turrets retired: %s coins back for your base" % UIKit.num(back))
 	if TabKit.mark_seen(data, "base", [], _open_ids(data)):   # the first visit: what is open now is not "new"
 		host._write_data(data)
 	host._paint_wallet()
