@@ -193,14 +193,14 @@ const SETS := {
 		"prefix": "blazefight_", "key": [14.0, 34.0],
 		"pieces": {
 			"body": ["body", 1.15, false],
-			"helmet": ["head", 0.95, false],
+			"helmet": ["head", 1.0, false, [24.0, 70.0]],
 			"flipper": ["arm_l", 0.9, false],
 			"arm": ["arm_r", 1.1, false],
 			"leg_l": ["leg_l", 1.15, false],
 			"leg_r": ["leg_r", 1.15, false],
-			"tail": ["tail", 1.0, false],
-			"flame": ["flame", 1.0, false, [], Rect2i(440, 430, 145, 165)],
-			"top_sidearm": ["top_weapon", 0.5, false, [], Rect2i(0, 0, 1024, 1024), Vector2i(510, 725)],   # one on each forearm (two pistols = this one twice)
+			"tail": ["tail", 1.0, false, [22.0, 60.0]],
+			"flame": ["flame", 1.6, false, [], Rect2i(440, 430, 145, 165)],
+			"top_sidearm": ["top_weapon", 0.55, false, [], Rect2i(0, 0, 1024, 1024), Vector2i(510, 725)],   # one on each forearm (two pistols = this one twice)
 		},
 	},
 }

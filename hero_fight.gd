@@ -179,6 +179,24 @@ const SETS := {
 			{"p": "scarf", "at": Vector2(540, 520), "pv": Vector2(0.15, 0.3), "layer": "top", "kind": "trail", "amt": 0.4},
 		],
 	},
+	# Blaze: the lion; his head IS the flame mane (it only breathes), two thrusters on his back, the thin tail swings.
+	# He keeps his own left arm, the clawed gauntlet of the whole picture: his second shot leaves from its claws.
+	"blaze": {
+		"origin": Vector2(545, 490), "len": 735.0,
+		"body":    {"at": Vector2(560, 470), "pv": Vector2(0.5, 0.0)},
+		"helmet":  {"at": Vector2(545, 310), "pv": Vector2(0.5, 0.5)},
+		"flipper": {"at": Vector2(455, 565), "pv": Vector2(0.93, 0.5)},
+		"arm":     {"at": Vector2(696, 478), "pv": Vector2(0.5, 0.86), "rot": 0.45, "hand": 0.76, "top_rot": 0.45},
+		"leg_l":   {"at": Vector2(527, 668), "pv": Vector2(0.5, 0.1)},
+		"leg_r":   {"at": Vector2(662, 670), "pv": Vector2(0.5, 0.1)},
+		"jets":    [Vector2(446, 710), Vector2(673, 710)],
+		"rifle_len": 250.0, "flap": 0.15, "tuck": 0.0, "splay": 0.05,
+		"top_grip": {"twin": 0.9, "sidearm": 0.9},
+		"left_own": true, "breath": 0.012,
+		"extras": [
+			{"p": "tail", "at": Vector2(590, 650), "pv": Vector2(0.2, 0.04), "layer": "back", "kind": "trail", "amt": 0.6},
+		],
+	},
 	# Orbit: the owl flies on his wings (no jets); the fan of tail feathers swings, the long rifle under his right wing.
 	"orbit": {
 		"origin": Vector2(512, 565), "len": 597.0,
@@ -489,7 +507,7 @@ static func draw(c: CanvasItem, s: State, pos: Vector2, height: float, alpha: fl
 		_put(c, root * _leg(s, kit, i), tex(id, "leg_l" if i == 0 else "leg_r"), kit["leg_l" if i == 0 else "leg_r"].pv, col)
 	_draw_extras(c, s, kit, root, "back", col)
 	var arm: Dictionary = kit.arm
-	if cls == "twin":
+	if cls == "twin" and not bool(kit.get("left_own", false)):   # (left_own: he keeps his own left arm and fires from it)
 		# two pistols: the left arm is the right one mirrored, with its own weapon and its own kick
 		var lm := root * MIRROR
 		_draw_rifle(c, lm, _rifle(s, kit, -s.aim, s.kick2), col)
@@ -502,7 +520,7 @@ static func draw(c: CanvasItem, s: State, pos: Vector2, height: float, alpha: fl
 		var stroke := sin(s.flap)
 		var f_rot := amt * (0.1 + 0.2 * s.speed) * stroke - 0.45 * reach - 0.4 * maxf(-s.lean, 0.0) + 0.2 * tuck + 0.85 * casting - (float(kit.get("tuck", 0.7)) if _top() != null else 0.0) * (1.0 - s.speed) * (1.0 - casting)   # tucked back along his side while he hangs still with a rifle under the other arm
 		var f_len := 1.0 - 0.14 * amt * (0.5 + 0.5 * cos(s.flap)) * (0.4 + 0.6 * s.speed)
-		_put(c, root * _local(fl.at, f_rot, Vector2(f_len, 1.0)), tex(id, "flipper"), fl.pv, col)
+		_put(c, root * _local(fl.at + Vector2(0, s.kick2 * 0.45), f_rot, Vector2(f_len, 1.0)), tex(id, "flipper"), fl.pv, col)
 	# the weapon, then the arm over its grip (a heavy one rides the shoulder, over the body)
 	var rf := _rifle(s, kit, s.aim, s.kick)
 	if cls != "heavy":
@@ -518,7 +536,8 @@ static func draw(c: CanvasItem, s: State, pos: Vector2, height: float, alpha: fl
 	var h_at: Vector2 = hm.at + Vector2(s.lean * 9.0 + s.head * 10.0, s.nod - 8.0 * casting - 10.0 * sin(s.flinch * PI))
 	var h_m := root * _local(h_at, s.head * 0.8 - s.lean * 0.1 + s.flinch * 0.2 * s.flinch_dir)
 	_draw_extras(c, s, kit, h_m, "head", col, hm.at)
-	_put(c, h_m, tex(id, "helmet"), hm.pv, col)
+	var breath := 1.0 + float(kit.get("breath", 0.0)) * sin(s.t * 1.7)   # (a mane of flame breathes a little; nothing is drawn over it)
+	_put(c, h_m * Transform2D(0.0, Vector2(breath, breath), 0.0, Vector2.ZERO), tex(id, "helmet"), hm.pv, col)
 	c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 # the two jets, drawn as light over him: longer when he climbs, short when he backs up, flickering,
@@ -551,6 +570,9 @@ static func muzzle(s: State, pos: Vector2, height: float) -> Vector2:
 	var rf := _rifle(s, kit, -s.aim if left else s.aim, s.kick2 if left else s.kick)
 	var rsize: Vector2 = rf[4]
 	var m := _root(s, pos, height)
+	if left and bool(kit.get("left_own", false)):   # his own left arm fires (Blaze s gauntlet): from its claws
+		var fl: Dictionary = kit.flipper
+		return m * ((fl.at as Vector2) + Vector2(-float((fl.pv as Vector2).x) * tex(PilotRig.fight_hero, "flipper").get_width() * 2.0, s.kick2 * 0.45) - _org)
 	if left:
 		m = m * MIRROR
 	return m * ((rf[0] as Transform2D) * (((rf[3] as Vector2) - (rf[2] as Vector2)) * rsize))
