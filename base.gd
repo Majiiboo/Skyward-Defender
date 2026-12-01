@@ -317,3 +317,80 @@ static func pic(id: String) -> Texture2D:
 		var p := "res://base/bld_%s.png" % id
 		_pics[id] = load(p) if ResourceLoader.exists(p) else UIKit.ic(String(BUILDINGS[id].icon))
 	return _pics[id]
+
+# ------------------------------------------------------------------ SHORT WORDS (base_tab.gd, 2026-11-30)
+# Rudy: "easily explained, so you don't have to read a paragraph". One line of about eight words a
+# building, and every bonus as an icon + a number. DISPLAY ONLY: nothing above reads these, no rule
+# or number changes. The long texts (text / PERKS / EVOS / LINKS / PULSE) stay for the other pages.
+const LINE := {
+	"shield_gen": "A stronger shield over the base.",
+	"repair_bay": "Mends shield and hull after every wave.",
+	"armory":     "Your hero hits harder.",
+	"medbay":     "More hero health, a patch-up every wave.",
+	"plating":    "A thicker hull. Hits on it hurt less.",
+	"hangar":     "A stronger drone, and a second one.",
+	"reactor":    "The hero's ability charges faster.",
+	"radar":      "Earlier warnings for runners and hazards.",
+	"refinery":   "More coins from every fight.",
+}
+# the word beside the number ("Shield +24%")
+const STAT_NAME := {"shield": "Shield", "repair": "Repair", "damage": "Damage", "hp": "Health", "hull": "Hull",
+	"drone": "Drone", "ability": "Ability", "warn": "Warning", "coins": "Coins"}
+const PERK_SHORT := {
+	"shield_gen": "A broken shield returns once, at 30%",
+	"repair_bay": "Double repairs under half hull",
+	"armory":     "Crit rate +5%",
+	"medbay":     "Survive one deadly blow a fight",
+	"plating":    "Runners that slip through hit half",
+	"hangar":     "Gun drone hits 20% harder",
+	"reactor":    "Start with the ability ready",
+	"radar":      "A caught runner pays double",
+	"refinery":   "+2 Alloy for every stage cleared",
+}
+const EVO_SHORT := {
+	"shield_gen": "A breaking shield stuns and hurts nearby bugs",
+	"repair_bay": "A shield left alone mends itself",
+	"armory":     "Every 12th shot is a sure crit",
+	"medbay":     "Once a wave: 15% health back when low",
+	"plating":    "The first base hit of a wave does nothing",
+	"hangar":     "Gun drone fires 25% faster",
+	"reactor":    "The Core Pulse lasts 2 s longer",
+	"radar":      "Runners arrive at half health",
+	"refinery":   "Every 10th coin is worth five",
+}
+# a link as icon + number + two words
+const LINK_SHORT := {
+	"bulwark":    {"icon": "st_def",    "num": "-10%", "what": "Base hits"},
+	"hospital":   {"icon": "ic_cell",   "num": "+50%", "what": "Mending"},
+	"war_room":   {"icon": "st_crit",   "num": "+4%",  "what": "Crit rate"},
+	"arsenal":    {"icon": "st_atk",    "num": "+5%",  "what": "Hero damage"},
+	"drone_bay":  {"icon": "tab_drone", "num": "+20%", "what": "Drone damage"},
+	"capacitor":  {"icon": "ic_energy", "num": "+25%", "what": "Pulse recharge"},
+	"prospector": {"icon": "ic_coin",   "num": "+10%", "what": "Coins"},
+}
+const PULSE_SHORT := {
+	"shield_gen": "The wall stands 1.5 s longer",
+	"repair_bay": "Mends 8% of the hull",
+	"armory":     "Hero shots +25% for 5 s",
+	"medbay":     "The hero heals 12%",
+	"plating":    "Shoves caught bugs back",
+	"hangar":     "Gun drone fires twice as fast, 6 s",
+	"reactor":    "Ability gains 25% charge",
+	"radar":      "Caught bugs take crits for 6 s",
+	"refinery":   "Caught bugs drop half their coins",
+}
+const PULSE_LINE := "Tap the core: a wall that stops everything."
+
+static func line(id: String) -> String:
+	return String(LINE.get(id, ""))
+
+# what `lv` levels give, as the number alone: "+24%" ("+1.5%" for the Repair Bay)
+static func gain(id: String, lv: int) -> String:
+	var a := amount(id, lv) * 100.0
+	return ("+%.1f%%" % a) if String(BUILDINGS[id].text).contains("%s") else ("+%d%%" % roundi(a))
+
+static func stat_name(id: String) -> String:
+	return String(STAT_NAME.get(String(BUILDINGS[id].stat), ""))
+
+static func stat_icon(id: String) -> Texture2D:
+	return UIKit.ic(String(BUILDINGS[id].icon))

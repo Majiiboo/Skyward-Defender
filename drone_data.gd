@@ -245,3 +245,63 @@ static func support_text(id: String, lvl: int) -> String:
 		"collector": return "Brings in pickups from %d px away" % roundi(collect_reach(lvl))
 		"medic": return "Heals your hero %.1f%% a second" % (medic_rate(lvl) * 100.0)
 	return ""
+
+# ------------------------------------------------------------------ SHORT WORDS (drone_tab.gd, 2026-11-30)
+# One line of about eight words a body, a weapon and a support drone, and its job as an icon + a
+# number. DISPLAY ONLY: no rule or number above changes.
+const BODY_LINE := {
+	"scout":   "Fires fast, hits light.",
+	"striker": "Hits hard from far away.",
+	"warden":  "Slow fire. Blocks a shot every 5 s.",
+	"spark":   "Hits jump to 2 more bugs.",
+	"wisp":    "Bolts pass through one bug.",
+	"bat":     "Fast, far, and more crits.",
+}
+# its job on a card: [icon, number]
+const BODY_JOB := {
+	"scout":   ["st_rate", "+30%"],
+	"striker": ["st_atk", "+15%"],
+	"warden":  ["st_def", "5 s"],
+	"spark":   ["el_electric", "+2"],
+	"wisp":    ["el_void", "+1"],
+	"bat":     ["st_crit", "+15%"],
+}
+const POD_LINE := {
+	"blaster": "Two quick bolts.",
+	"beam":    "An instant beam. Never misses.",
+	"repair":  "No gun. Mends the base shield.",
+	"magnet":  "No gun. Pulls in coins and gems.",
+	"missile": "A homing missile with a blast.",
+}
+const SUPPORT_LINE := {
+	"shield":    "Blocks a hit on your hero.",
+	"collector": "Brings pickups to you.",
+	"medic":     "Slowly heals your hero.",
+}
+
+# the drone's numbers with a given body, weapon and level, as the page shows them (the fight
+# multiplies the damage by the hero's pistol on top). A support pod has no damage and no rate.
+static func numbers(dr: Dictionary, body: String, pod: String, lvl: int) -> Dictionary:
+	var b: Dictionary = BODIES[body]
+	var p: Dictionary = PODS[pod]
+	var gun: bool = float(p.every) > 0.0
+	return {"gun": gun,
+		"dmg": float(p.damage) * float(b.dmg) * level_mult(lvl) * dmg_bonus(lvl) * Gates.power_mult(star(dr, body)),
+		"every": (float(p.every) / float(b.rate) / rate_bonus(lvl)) if gun else 0.0,
+		"range": float(b.range)}
+
+# a weapon's job on a card: [icon, number]
+static func pod_chip(pod: String) -> Array:
+	var p: Dictionary = PODS[pod]
+	match pod_job(pod):
+		"repair": return ["st_def", "+%.1f/s" % float(p.heal)]
+		"magnet": return ["st_magnet", "%d" % roundi(float(p.reach))]
+	return ["st_atk", "%.2f" % float(p.damage)]
+
+# a support drone's job at a Hangar level: [icon, number]
+static func support_chip(id: String, lvl: int) -> Array:
+	match id:
+		"shield": return ["st_def", "%.1f s" % guard_every(lvl)]
+		"collector": return ["st_magnet", "%d" % roundi(collect_reach(lvl))]
+		"medic": return ["st_hp", "+%.1f%%/s" % (medic_rate(lvl) * 100.0)]
+	return ["st_atk", ""]
