@@ -85,7 +85,7 @@ var _got_crystals := {}
 var _nocraft := false
 var _bare := false
 var _opts_left := 0        # how many things were still for sale when the test player last stopped buying (0 = coins have nowhere to go)
-const MILESTONES := [5, 10, 15, 20, 30, 40, 45, 60]
+const MILESTONES := [5, 10, 15, 20, 30, 40, 45, 50, 60]
 # PART E OF REVIEW-pods.md (2026-12-01): how many fights an upgrade takes, by how far the player is
 const BANDS := [[1, 10], [11, 20], [21, 30], [31, 45], [46, 60]]
 var _band_buys := {}
@@ -656,6 +656,14 @@ func _wkey() -> String:
 func _kit() -> float:
 	var st := Heroes.stats(sv)
 	return float(st.damage) * (1.0 + float(Base.stats(sv).damage)) * (1.0 + float(Research.bonus(sv).damage)) * (1.0 + float(Mastery.bonus(sv, _wkey()).atk))
+
+func _base_txt() -> String:
+	var b := Base.read(sv)
+	var bl: Array = []
+	for i in Base.SLOTS:
+		if String(b.slots[i]) != "":
+			bl.append(str(Base.level(b, String(b.slots[i]))))
+	return "/".join(bl)
 
 func _base_avg() -> float:
 	var b := Base.read(sv)
@@ -1242,7 +1250,7 @@ func _simulate(pf: Dictionary) -> void:
 				var hc: int = Heroes.level_cost(Heroes.level(hs, _hid()))
 				var wc: int = GearData.upgrade_cost(Arsenal.level(ar, _hid(), Arsenal.equipped(ar, _hid())))
 				var asc: int = int(Heroes.star_need(hs, _hid()).coins) if Heroes.tier(hs, _hid()) < Gates.MAX_STAR else 0
-				notes.append("AT STAGE %d (day %d): a won fight pays %s coins (dial %.2f), %s pilot XP; next hero level (Lv.%d) %s coins = %.1f fights; next weapon level %s = %.1f fights; next Ascend (%s) %s coins = %.0f fights; %d crystals so far" % [int(ms_stage), day_n, _n(payf), _coin_pay(int(ms_stage)), _n(float(_meas(int(ms_stage)).xp) - Turrets.first_clear_bonus(int(ms_stage))), Heroes.level(hs, _hid()) + 1, _n(hc), hc / maxf(payf, 1.0), _n(wc), wc / maxf(payf, 1.0), Gates.step_name(Heroes.tier(hs, _hid()) + 1), _n(asc), asc / maxf(payf, 1.0), int(sv.get("crystals", 0))])
+				notes.append("AT STAGE %d (day %d): a won fight pays %s coins (dial %.2f), %s pilot XP; next hero level (Lv.%d) %s coins = %.1f fights; next weapon level %s = %.1f fights; next Ascend (%s) %s coins = %.0f fights; %d crystals so far; KIT hero Lv.%d %s, weapon Lv.%d, base %s, kit number %.2f" % [int(ms_stage), day_n, _n(payf), _coin_pay(int(ms_stage)), _n(float(_meas(int(ms_stage)).xp) - Turrets.first_clear_bonus(int(ms_stage))), Heroes.level(hs, _hid()) + 1, _n(hc), hc / maxf(payf, 1.0), _n(wc), wc / maxf(payf, 1.0), Gates.step_name(Heroes.tier(hs, _hid()) + 1), _n(asc), asc / maxf(payf, 1.0), int(sv.get("crystals", 0)), Heroes.level(hs, _hid()), Gates.step_name(Heroes.tier(hs, _hid())), Arsenal.level(ar, _hid(), Arsenal.equipped(ar, _hid())), _base_txt(), _kit()])
 		# what holds him back today, by kind: the first day of each is the day that system became the brake
 		var cat := _waiting_cat(ran_dry)
 		if not first_wait.has(cat):

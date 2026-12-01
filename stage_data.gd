@@ -60,7 +60,7 @@ const MAX_STAGE := 60
 # untouched (an upgrade nearly every fight in the first hour); it slides down from there. It touches COINS
 # only (bugs, pickups, the count on the HUD), not salvage, parts, shards or pilot XP, and no price.
 # To undo it: one row, [1, 1.0].
-const COIN_PAY := [[8, 1.0], [20, 0.6], [30, 0.45], [40, 0.45], [41, 0.65], [45, 0.65], [46, 0.45], [55, 0.45], [60, 0.3]]
+const COIN_PAY := [[8, 1.0], [20, 0.5], [30, 0.3], [40, 0.25], [41, 0.42], [45, 0.42], [46, 0.25], [55, 0.25], [60, 0.17]]   # (2026-12-02: slowed to "7-9 weeks"; was 0.6 / 0.45 / 0.45 / 0.65 / 0.45 / 0.3)
 static func coin_pay(stage: int) -> float:
 	if stage <= int(COIN_PAY[0][0]):
 		return float(COIN_PAY[0][1])

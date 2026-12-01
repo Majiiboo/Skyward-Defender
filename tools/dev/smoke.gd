@@ -840,7 +840,7 @@ func _check_daily() -> void:
 	var r1 := Promotion.daily_finish(s, true, 0.2, 9.0, day0)
 	_expect(int(r1.steps) == 1 and int(r1.streak) == 1 and bool(r1.streak_up) and int(r1.reward.crystals) == int(Promotion.DAILY_CRYSTALS[0]) + 1 and int(r1.reward.coins) == 200 + 30 * 9 and not r1.reward.has("key_u"), "day 1, a scraped win: step 1 (coins by stage, 6 crystals + 1 for the streak)")
 	var r2 := Promotion.daily_finish(s, true, 1.0, 0.0, day0)
-	_expect(int(r2.new) == 2 and int(r2.reward.get("key_u", 0)) == 1 and int(r2.reward.crystals) == int(Promotion.DAILY_CRYSTALS[1]) and not bool(r2.streak_up) and int(r2.streak) == 1, "the same day, a clean win: steps 2 and 3 only, the streak stays")
+	_expect(int(r2.new) == 2 and int(r2.reward.get("alloy", 0)) >= 1 and not r2.reward.has("key_u") and int(r2.reward.crystals) == int(Promotion.DAILY_CRYSTALS[1]) and not bool(r2.streak_up) and int(r2.streak) == 1, "the same day, a clean win: steps 2 and 3 only, the streak stays")
 	var r3 := Promotion.daily_finish(s, true, 1.0, 0.0, day0)
 	_expect(int(r3.new) == 0 and r3.reward.is_empty(), "a third win the same day pays nothing")
 	_expect(int(s.crystals) == int(Promotion.DAILY_CRYSTALS[0]) + int(Promotion.DAILY_CRYSTALS[1]) + 1 and Promotion.daily_steps_taken(s, day0) == 3 and Promotion.daily_steps_taken(s, day0 + 1) == 0, "all three steps: 10 crystals + the streak s one; tomorrow starts at nothing")
@@ -854,7 +854,7 @@ func _check_daily() -> void:
 	_expect(int(r5.steps) == 0 and int(s.daily.last) == day0 + 10, "a lost mission pays nothing and is not a day won")
 	s = {"stage_unlocked": 11, "coins": 0}
 	_expect(not Promotion.daily_done(s) and Promotion.daily_won(s) and Promotion.daily_done(s) and not Promotion.daily_won(s), "the day is marked once")
-	_expect(int(Promotion.daily_reward(s).key_u) == 1 and int(Promotion.daily_reward(s).crystals) == int(Promotion.DAILY_CRYSTALS[0]) + int(Promotion.DAILY_CRYSTALS[1]) and int(Promotion.daily_reward(s).coins) == 300 + 45 * 9, "all three steps together: coins by stage, 10 crystals, an Uncommon key")
+	_expect(not Promotion.daily_reward(s).has("key_u") and int(Promotion.daily_reward(s).crystals) == int(Promotion.DAILY_CRYSTALS[0]) + int(Promotion.DAILY_CRYSTALS[1]) and int(Promotion.daily_reward(s).coins) == 300 + 45 * 9, "all three steps together: coins by stage, 10 crystals, an Uncommon key")
 
 # the collection book (Codex, 2026-11-10): four categories, a crystal reward per quarter filled
 func _check_codex() -> void:

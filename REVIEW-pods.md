@@ -3,6 +3,100 @@
 Branch `worktree-agent-a70121b718cf833a5`. Everything here was measured with the same economy model as
 `REVIEW-economy.md` (`tools/dev/economy_check.gd`), run before and after. Nothing has been on a phone.
 
+**Read "Round 2" first.** It is the slower pace Rudy chose on 2 December and it replaces the day-one, pods-a-day
+and income numbers in the sections under it. Everything else below still stands.
+
+## Round 2 (2 December): "slow to 7-9 weeks", a sure 60 on day one, fewer Uncommon pods
+
+Three changes, all measured with the model after merging the newest main.
+
+| What | Where | Round 1 | Round 2 |
+|---|---|---|---|
+| The income dial | `stage_data.gd` `COIN_PAY` | stage 8: 1.0, 20: 0.6, 30 to 40: 0.45, 41 to 45: 0.65, 46 to 55: 0.45, 60: 0.3 | stage 8: 1.0, 20: 0.5, 30: 0.3, 40: 0.25, 41 to 45: 0.42, 46 to 55: 0.25, 60: 0.17 |
+| Uncommon Pod, its 6% roll | `store.gd` `KEY_CHESTS` "u" rolls | 15 crystals | 3 Cells (the Uncommon Pod holds no crystals now) |
+| Daily Challenge, second step | `promotion.gd` `daily_step_reward` | an Uncommon Keycard | Alloy (4 + a fifth of the stage) |
+
+Hero XP was not touched: coins alone did it. No price, enemy number or level-cost curve changed.
+
+**Day one** is a sure 60 for the 20-minute player: 25 trophies, 15 star chests, 10 career, 5 Daily Challenge,
+5 daily quests. I took the crystal roll out of the Uncommon Pod for good, not only on day one: it was the one
+first-day source that was luck, it paid about one crystal an open, and a rule that changes after a day is
+harder to explain than "Uncommon pods hold parts and coins, crystals start at Epic".
+
+**Uncommon pods a day:** 2.6 (20 minutes) and 3.0 (an hour), from 3.4 and 4.0. A day never has only the free
+one for a player who claims three daily quests. Epic pods: 1.9 and 2.8 a week.
+
+**Crystals earned (nothing spent)**
+
+| | 20 min: at the start | round 1 | round 2 | Hour: at the start | round 1 | round 2 |
+|---|---|---|---|---|---|---|
+| End of day 1 | 120 | 75 | 60 | 292 | 132 | 132 |
+| End of day 7 | 982 | 601 | 651 | 1,513 | 691 | 714 |
+| End of day 30 | 2,865 | 1,486 | 1,403 | 4,049 | 1,634 | 1,466 |
+
+A steady day with everything claimed is 34 crystals (53 with the whole weekly event). Day 30 is now a little
+under the 1,500 I was first asked for, because the slower player has cleared fewer one-time milestones by
+then; he has 1,813 on the day he finishes.
+
+**One won fight, 20-minute player**
+
+| Stage | Coins: start / round 1 / round 2 | Fights for the next hero level: start / round 1 / round 2 | Next weapon level, round 2 | Next Ascend, round 2 |
+|---|---|---|---|---|
+| 5 | 366 / 366 / 366 | 2.1 / 1.8 / 1.8 | 2.3 | 27 fights |
+| 15 | 1,198 / 963 / 904 | 1.7 / 1.8 / 2.0 | 2.2 | 11 |
+| 30 | 2,573 / 1,291 / 970 | 1.7 / 3.4 / 4.5 | 5.1 | 31 |
+| 45 | 2,022 / 1,543 / 1,169 | 4.1 / 5.3 / 7.0 | 7.3 | 68 |
+| 60 | 10,713 / 3,746 / 2,437 | 1.3 / 3.8 / 5.4 | 5.7 | 33 |
+
+In between: stage 10 is 1.6 fights, stage 20 is 2.6, stage 40 is 5.6, stage 50 is 6.3.
+
+**Fights between two purchases of any kind, round 2:** 20 minutes: 0.5 / 0.5 / 1.3 / 2.7 / 3.8 for stages
+1-10 / 11-20 / 21-30 / 31-45 / 46-60. An hour: 0.7 / 0.5 / 1.8 / 3.3 / 4.9.
+
+**Days to reach a stage**
+
+| | Stage 20 | Stage 40 | Stage 60 |
+|---|---|---|---|
+| 20 minutes: start / round 1 / round 2 | 4 / 4 / 4 | 12 / 17 / 23 | 26 / 39 / 51 |
+| Hour a day: start / round 1 / round 2 | 2 / 2 / 2 | 7 / 11 / 15 | 14 / 22 / 33 |
+| Skilled, hour a day: round 1 / round 2 | 2 / 2 | 5 / 5 | 11 / 14 |
+| Careless, hour a day: round 1 / round 2 | 2 / 2 | 10 / 12 | 40 / 56 |
+| Never finds Trials or the Forge: round 1 / round 2 | 2 / 2 | 11 / 15 | 33 / 32 |
+
+**Against what was asked**
+- 20 minutes a day: stage 60 on day 51, which is 7.3 weeks. That is the low end of 50 to 60, not the middle.
+  I stopped there on purpose: the next hero level already costs 7.0 fights at stage 45, and every further
+  cut pushes the late levels past the "up to about 7" you set. Reaching day 55 with coins alone would mean
+  about 8 fights a level on planet 5.
+- An hour a day: day 33, inside 4 to 5 weeks (it lands on 32 or 33 from run to run).
+- First hour: something bought every fight. Stage 20 on day 4.
+- From stage 10 a level costs 1.6 to 2.6 fights; past stage 30 it costs 4.5 to 7.
+- Rarity steps: Rare about 2 days, Epic about 6, Legendary about 12 for the 20-minute player.
+- Nobody is stuck: the careless player finishes on day 56 and the one who never finds Trials or the Forge on
+  day 32. The careless player is the one to watch: on planet 6 he goes 8.7 fights between purchases, because
+  he never saves for the Ascend.
+- The slowdown is spread: the dial falls evenly from stage 8 to stage 40, with one step up on stages 41 to 45
+  (they pay unusually few coins) and one fall over the last five stages (they paid double).
+
+**The 20-minute player's kit on arrival** (for the difficulty builder's "real player")
+
+| Stage | Day | Hero | Weapon | Base (four buildings) |
+|---|---|---|---|---|
+| 20 | 4 | Rook Lv.20, Uncommon | Lv.9 | 4 / 4 / 4 / 4 |
+| 30 | 11 | Lv.26, Rare | Lv.12 | 5 / 5 / 5 / 5 |
+| 40 | 23 | Lv.30, Epic | Lv.14 | 6 / 6 / 6 / 6 |
+| 50 | 35 | Lv.35, Epic | Lv.16 | 7 / 7 / 7 / 7 |
+| 60 | 51 | Lv.39, Epic | Lv.18 | 8 / 8 / 8 / 8 |
+
+Buildings are Shield Generator, Repair Bay, Armory, Med Bay. Read this table with care: the test player
+moves on the moment his kit reaches what the model ASSUMES a stage needs (the 25 November table plus 20%).
+So these kits are "the weakest kit the model lets through", not a measurement of what wins. The hour-a-day
+player arrives with the same kit, give or take a level.
+
+**Not checked in round 2:** no fight was re-run with the new dial; nothing on a phone; `REVIEW-difficulty-final.md`
+arrived with the merge and I did not rebuild the model's difficulty assumption from it; the opening and the
+Store were not re-captured (nothing in them changed).
+
 ## What the player sees
 
 **Opening a pod is now a hand of cards, not a list.**

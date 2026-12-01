@@ -528,7 +528,7 @@ static func daily_step_reward(save: Dictionary, i: int, streak: int = 0) -> Dict
 	var st := daily_stage(save)
 	match i:
 		0: return {"coins": 200 + 30 * st, "crystals": int(DAILY_CRYSTALS[0]) + clampi(streak, 0, STREAK_MAX)}
-		1: return {"key_u": 1}
+		1: return {"alloy": 4 + st / 5}   # (was an Uncommon Keycard: Uncommon pods ran at 3 to 4 a day, REVIEW-pods.md)
 		_: return {"coins": 100 + 15 * st, "crystals": int(DAILY_CRYSTALS[1])}
 
 # all three steps together, without the streak (what a clean first win pays; the economy check reads it)
