@@ -5,40 +5,44 @@ detail, word for word) are in HISTORY.md: do not read it whole, Grep it for a na
 need how something was built. The long-term plan is in ROADMAP.md. Findings of measured
 reviews are in the REVIEW-*.md files.
 
-## Where we are (2026-11-30)
-- Last PUSHED build: dev369 (2026-11-18). Rudy still plays that one on his phone.
-- About 120 commits are UNPUSHED on local main (`git log origin/main..HEAD`). Nothing in
-  them has been on a phone. They hold:
-  - Three more enemy families with their bosses (Crystal planet 4, Plasma planet 5, Sentinel
-    planet 6): all six planets now have their own family; every boss has a signature move,
-    an entrance, a defeat, about a minute of life, a one-time trophy.
-  - SIX NEW HEROES, one more per element: orbit (owl, Sniper), gizmo (raccoon, shown as
-    "Patch", Collector), tundra (polar bear, Tank), inkwell (octopus, Controller), mirage
-    (fox, Trickster), blaze (lion, Brawler). Luna's menu pictures are in. In a FIGHT they fly
-    as a tinted stand-in of an old hero (Heroes.fight_art_id / fight_tint) until her pieces
-    arrive (fight wholes approved and filed in art_src/heroes/<id>/fight/).
-  - Supply Pods and Keycards replace chests and keys (texts, Luna art, the opening).
-  - Expedition rebuilt as a ladder of named expeditions on a board (runs.gd, run_map.gd,
-    route_cards.gd: its own card deck, three lives, an 8 h lock after a lost attempt).
-  - Horde is a climb that ends (horde.gd) with a sheet; Boss Rush is an endless ladder.
-  - The Forge (forge.gd) and the Star Chart (star_chart.gd) pages; a new commander
-    (commander.gd) who speaks on hints and moments; a 30-day gift track (monthly.gd).
-  - Motion (flow.gd veil between pages, UIKit slide / swap / pulse helpers), tap and scroll
-    fixes (tap_button.gd, UIKit.tap_fix / smooth_scroll), Settings in four tabs.
-  - Store-build groundwork: ads.gd (rewarded only, no network yet, a stand-in in dev mode),
-    cloud.gd / achievements.gd scaffolding, app_guard.gd (back button, pause in background),
-    legal.gd, perf_idle.gd (rests at 30 fps untouched), export exclude filter, icon and
-    boot logo, store_listing/ paperwork, store_assets/.
-  - Luna effects packs 1 and 2 in the fight; evolutions balanced per weapon class.
-- 2026-11-30: fourteen background builders ran at once, one per area, each leaving a
-  REVIEW-*.md (elements, expedition-balance-2, menus-polish, performance, family-ways,
-  first-30-minutes, modes-jobs, difficulty-final, signature-weapons, sound, save-safety,
-  heroes-twelve, fight-screens, economy). Read the review of an area before working in it.
-- Luna's open work: Desktop folder "Luna to-do 30 Nov" = four briefs, 104 pictures
-  (LUNA-BRIEF-new-heroes-fight-pieces.md 58, -card-pictures-6.md 13,
-  -specialty-weapons-2.md 9, -new-heroes-menu.md 24). When the pieces land: cutter rows in
-  tools/cut_frost_fight.gd (SETS) and a HeroFight SETS entry per hero, like the first six.
-- Rudy's open decisions: app icon A (penguin, wired) or C (dragon). He builds the APK.
+## Where we are (2026-11-30, evening)
+- Last PUSHED build: dev400 (2026-11-30), about 300 commits on top of dev369. NOTHING in it had
+  been on a phone when it was pushed: Rudy's first test run is the next input. Wait for his notes
+  before touching pace or difficulty again (his word: leave the pace until he has played).
+- What dev400 holds (README-RUDY.md has the plain list): six planets with their own family and
+  boss; twelve heroes, ONE WEAPON EACH (Arsenal.SETS, Specialty at Legendary), the six new ones fly
+  as themselves (HeroFight SETS, tools/cut_frost_fight.gd, tools/dev/fight_fit.gd); Supply Pods and
+  Keycards, a pod opens as a hand of cards (chest_reveal.gd, rewards.gd); crash resume (battle.gd
+  "RESUME AFTER A CRASH", hub.gd _resume_ask); Expedition ladder with Champion and Enraged pack
+  (runs.gd, run_map.gd, route_cards.gd); Horde, Boss Rush, Today's Mission; Forge, Star Chart,
+  commander, monthly track; Quests, Research Lab, Campaign trail, Base and Drone tabs rebuilt
+  (quests.gd, research_page.gd, stage_map.gd, base_tab.gd, drone_tab.gd, tab_kit.gd); surfaces with
+  depth (end of ui_kit.gd: UIKit.surface / moment_bg / page_bg / dim_rect, switches UIKit.SURFACES
+  and UIKit.DIM_BLUR); save_io.gd (atomic save, .bak); sources.gd; sound roles in sfx.gd.
+- Balance as pushed: more bugs from stage 6 (CROWD_* dials in battle.gd), stage 10 boss losable,
+  per-boss numbers (BOSS_TUNE), elements x1.2 / x0.9 (heroes.gd), income dial StageData.COIN_PAY,
+  day one 60 crystals, pod counters 50 / 30, Epic pods earned only, Lab times 1 min .. 24 h.
+- KNOWN OPEN, in this order:
+  1. Stages 45-60 are too hard for the kit the slower income delivers (REVIEW-difficulty-final.md
+     section 12, REVIEW-pods.md round 2). Stage 50 wants about hero 40 / weapon 21, the economy
+     gives 35 / 16. Weapon-first wins, base-first and "toys" lose: buildings do too little late.
+     Epic should be reachable by about stage 35. Economy and difficulty must be matched, THEN:
+  2. Expeditions 5-12 need a full re-tune (patched only; REVIEW-expedition-balance-2.md addendum).
+  3. Sparks and Nyx weak at stage 60 (single-target damage).
+  4. The promised final unifying menu pass (remaining sheets onto UIKit.sheet, NEW chips, Home pods
+     sheet, reward call sites, Back button 44 px, Campaign plates still flat).
+  5. Medic support drone heals each second (against "no free healing"): Rudy has not ruled.
+- Read the REVIEW-*.md of an area before working in it (one per area, all dated 2026-11-30).
+  DESIGN-BAR.md is the standard for every menu (seven rules; rule 7 = no plain surfaces).
+- Luna's open work: Desktop folder "Luna to-do 30 Nov". FIRST: folder 8, three test pictures of a
+  new pod look (capsule / crate / orb); Rudy picks one, then a full pod brief (three colours +
+  opening parts) and folder 5 "last old boxes" (on hold until then). Fight pieces and card emblems
+  are DONE and in. Folder 7 (Blaze arm) is not needed any more. Still open: specialty weapons (9),
+  lab and quest icons (17), menu pictures (24). Four fight pieces worth a repaint: see
+  REVIEW-new-heroes-fight.md. Wanted from the Base/Drone rebuild: REVIEW-base-drone.md.
+- Rudy's open decisions: app icon A (penguin, wired) or C (dragon); element / essence renames and
+  which element ideas to build; Blaze one blaster + gauntlet (as built) or two blasters; small
+  taste questions listed at the end of each REVIEW file. He builds the APK.
 
 ## Who and what
 - Owner: Rudy (non-coder; explain in plain English, deliver working results, test before
@@ -80,7 +84,7 @@ reviews are in the REVIEW-*.md files.
   - Any three hero cards in a fight earn an evolution pick; cards unlock with hero level.
   - One area at a time until it is right; build first, polish after.
 
-## Map of the code (97 scripts in the project root; the main ones)
+## Map of the code (about 105 scripts in the project root; the main ones)
 - battle.gd: the whole fight (very large). Waves, enemies, bosses, cards and picks,
   evolutions, base and Core Pulse, abilities, specials, hazards, runners, supply drops, HUD,
   pause, end screens, the autopilot, every mode's flags (run_mode, horde, boss_rush, daily,

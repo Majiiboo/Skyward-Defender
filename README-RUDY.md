@@ -2189,6 +2189,53 @@ Other useful files:
 - export_presets.cfg — the Android export settings. Do not change the
   version code to a lower number; the next build must be 54 or higher.
 
+## dev400: the big one (31 updates since dev369): twelve heroes, six planets, a longer and harder game, new menus
+
+Nothing in this build had been on a phone before it was pushed. It passed the quick check and the
+long check on the PC. Please read "Known rough spots" before judging the late game.
+
+What is new, in the order you will meet it:
+
+- **A harder, longer game.** More bugs on screen from stage 6. The stage 10 boss can be lost, and
+  beating her gives you Sparks for free at level 10 (he is not for sale before). Income is slower:
+  the model says stage 60 takes about 7 weeks at 20 minutes a day. Day one ends with 60 crystals.
+- **Elements are a small bonus** (20% stronger, 10% weaker), so you can play your favourite hero
+  anywhere if he is levelled.
+- **One weapon per hero.** No weapon switching: each hero has the weapon he was designed with, and
+  his Specialty opens at Legendary.
+- **Six new heroes** (Orbit, Patch, Tundra, Inkwell, Mirage, Blaze) with Luna's menu pictures, their
+  own card emblems, and now their own figures in the fight, built from her pieces.
+- **All six planets have their own enemy family and boss.**
+- **Supply Pods and Keycards** replace chests and keys. A pod now opens as a hand of cards: they
+  turn over one by one and anything Epic or better is shown off. Open one, or Open 10 when you hold
+  ten Keycards. Epic pods are earned, not free. (The pod pictures are being redone by Luna.)
+- **Continue after a crash.** If the game closes in a fight, Home asks whether to continue from
+  the wave you were on.
+- **Menus.** No plain surfaces any more (cards, pop-ups and reward screens have depth; the page
+  blurs behind a pop-up). Quests, the Research Lab, the Campaign trail, and the Base and Drone tabs
+  were rebuilt: sub-tabs, picture cards, one short line each. Research Lab levels now take
+  1 minute, 30 minutes, 4, 12 and 24 hours; crystals rush them.
+- **Modes.** Expedition is a ladder of named expeditions on a board with its own cards and three
+  lives; a Champion platform glows red, and from expedition 5 a random Enraged pack can appear.
+  Horde is a climb that ends. Boss Rush is an endless ladder. Today's Mission replaces the daily.
+- **Also:** the Forge, the Star Chart, a new commander, a 30-day gift track, new sounds, a safer
+  save (a backup copy), Settings in four tabs, store-build groundwork (rewarded ads only, stand-in).
+
+Known rough spots (measured on the PC, not fixed yet):
+
+- **Stages 45 to 60 are too hard for the kit the slower income gives you.** A sensibly levelled test
+  player won stage 40 about half the time, stage 50 two times in nine and stage 60 never. The weapon
+  level matters most there; buildings matter too little late on. This is the next thing to balance.
+- **Expeditions 5 to 12 are patched, not re-tuned** after the income change; expedition 10 is the
+  roughest.
+- **Sparks and Nyx are weak at stage 60** (too little damage on one big target).
+- The blur behind pop-ups may cost speed on a phone; battery saver turns it off.
+- Sound has not been listened to. Four of Luna's fight pieces differ from her whole pictures
+  (Blaze's blaster, Tundra's body, Patch's body, Mirage's pistol).
+
+What to try first: a fresh start through the stage 10 boss; open a few pods; the Base and Drone
+tabs; Quests and the Lab; one fight with each new hero.
+
 ## dev369: bigger waves in formation, evolutions you can see, bounties (23 updates since dev346)
 
 Nothing in this build has been on a phone. The numbers are from the test player, not from you.

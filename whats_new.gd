@@ -6,14 +6,14 @@ extends RefCounted
 # README-RUDY.md keeps the full story). Also opened from Settings > About.
 
 const NOTES := [
-	["Evolutions change the screen", "A held beam, a wall of flak, a sweeping fan, two wingmen, lightning rods, hunters that latch on."],
-	["Hero signatures", "A hero's own evolution now puts a ring of his element round him: ice slows, fire burns, electric zaps, dark marks."],
-	["New evolutions", "Afterburner (from Overdrive), Prism Shot (from Ricochet) and Cluster Storm (from Shrapnel)."],
-	["More bugs, in formation", "From stage 6 the waves are bigger and arrive in rows, wedges and columns. Each bug is a little weaker, and pays the same in total."],
-	["Stage bounties", "Campaign: a medal on a cleared stage. Win it again under one rule for a one-time reward. Lose, and your power comes back."],
-	["The Base page", "The real base sits on top: tap a pod to pick its slot. Slot 1 shapes the Core Pulse. Buildings evolve at level 10."],
-	["Home shows the stage", "Five small portraits under the stage name: tap them to see what the stage throws at you and which buildings answer it."],
-	["Card pictures", "Every card, base card, bond and evolution has its own emblem now."],
+	["A harder, longer game", "More bugs from stage 6. The first boss can be lost. Coins and crystals come slower, so upgrades take some work."],
+	["Sparks joins you", "Beat the stage 10 boss and Sparks is yours, free, at level 10."],
+	["Play your favourite", "The right element is a small bonus now. A levelled hero can fight on any planet."],
+	["Six new heroes", "Orbit, Patch, Tundra, Inkwell, Mirage and Blaze, each with his own weapon, cards and look in the fight."],
+	["Pods open as cards", "Rewards turn over one by one and the rare ones are shown off. Open 10 when you hold ten Keycards."],
+	["Continue after a crash", "If the game closes in a fight, Home offers to put you back on the wave you were on."],
+	["Cleaner menus", "Quests, the Research Lab, Campaign, Base and Drone were rebuilt: sub-tabs, pictures, short lines."],
+	["Expedition, Horde, Boss Rush", "A ladder of expeditions with three lives, a Horde climb that ends, an endless Boss Rush, Today's Mission."],
 ]
 
 # a NEW player has never seen any build: he is not shown a list of changes (the first-hour review found
