@@ -29,6 +29,7 @@ extends "res://tools/cut_ui_art.gd"
 #     what shows between and behind the doors (the rails' inner edge, the chamber) is her frame painting.
 const SRC_P := "res://art_src/pods/"
 const ORB_FILL := 0.8
+const CLEAN := true   # use the second delivery's clean pieces (*_v2) where they exist: real bolts that pull back
 const DOOR := 0.3   # how far each door stands out in the "open" picture, as a share of the box width (HomeProp.SLOT2 "door")
 # MEASURED BY EYE on her whole pictures (1024 canvas, pixels): the socket's glass (middle x, y, radius) and the
 # dark opening of the card slot (middle x, y, width); "socket" = the radius of the disc that takes the whole
@@ -104,7 +105,13 @@ func _initialize() -> void:
 	for t in tiers:
 		pcs[t] = {}
 		for p in ["whole", "frame", "door_l", "door_r", "bolt"]:
-			pcs[t][p] = _solid(_im("pod2_%s_%s" % [t, p]), float(lo[t]), 14.0)
+			# SECOND DELIVERY (2026-11-30 night, LUNA-BRIEF-fixes-pods-icons-heroes.md), files *_v2: the bolt alone, the
+			# doors without their bolt clamps and with the socket cut-out in place, the frame with its corners painted
+			# dark. With CLEAN on, these are used and the bolts are real pieces that pull back (HomeProp bolt_pull).
+			var nm := "pod2_%s_%s" % [t, p]
+			if CLEAN and p != "whole" and FileAccess.file_exists(SRC_P + nm + "_v2.webp"):
+				nm += "_v2"
+			pcs[t][p] = _solid(_im(nm), float(lo[t]), 14.0)
 		pcs[t]["orb"] = _solid(_im("pod2_%s_orb" % t), 8.0, 50.0)
 		used[t] = (pcs[t].whole as Image).get_used_rect()
 		if t == "l":
@@ -138,7 +145,7 @@ func _initialize() -> void:
 		var whole: Image = _cut(pcs[t].whole, box)
 		# the frame: her painting, with the OUTLINE of the whole picture (so black armour is not lost), and its
 		# four black corner patches filled back in from the whole picture
-		var raw_f := _im("pod2_%s_frame" % t)
+		var raw_f := _im("pod2_%s_frame%s" % [t, "_v2" if CLEAN and FileAccess.file_exists(SRC_P + "pod2_%s_frame_v2.webp" % t) else ""])
 		var wh: Image = pcs[t].whole
 		var bb := _blob(pcs[t].bolt)
 		var pm: Vector2 = Vector2((used[t] as Rect2i).position) + Vector2((used[t] as Rect2i).size) * 0.5
@@ -154,9 +161,11 @@ func _initialize() -> void:
 				var near := false
 				for bp0 in bolts:
 					near = near or Vector2(x + 0.5, y + 0.5).distance_to(bp0) < float(eye.patch)
-				if near or not doors_at.has_point(Vector2i(x, y)):
+				if (near and not CLEAN) or (not near and not doors_at.has_point(Vector2i(x, y))):
 					c = w0
 					filled += 1 if near else 0
+				elif near and CLEAN:   # under a bolt: her dark corner, never the whole picture (it has the bolt on it)
+					c = Color(c.r * 0.6, c.g * 0.6, c.b * 0.6, 1.0)
 				c.a = w0.a
 				raw_f.set_pixel(x, y, c)
 		var frame: Image = _cut(raw_f, box)
@@ -175,6 +184,14 @@ func _initialize() -> void:
 		var glass := _disc(pcs[t].whole, Vector2(g.x, g.y), float(eye.socket))
 		_save(glass, "res://icons/pod2_%s_glass.png" % t)
 		var bhalf := ceili(bb.z) + 3
+		var bolt_pic: Image = null
+		if CLEAN:   # the bolt as its own picture: a tight square round her bolt (the game mirrors it into the other corners)
+			var bu: Rect2i = (pcs[t].bolt as Image).get_used_rect()
+			bhalf = ceili(maxf(bu.size.x, bu.size.y) * 0.5) + 2
+			b0 = Vector2(bu.get_center())
+			bolts = [b0, Vector2(2.0 * pm.x - b0.x, b0.y), Vector2(b0.x, 2.0 * pm.y - b0.y), Vector2(2.0 * pm.x - b0.x, 2.0 * pm.y - b0.y)]
+			bolt_pic = _round(pcs[t].bolt, b0, bhalf)
+			_save(bolt_pic, "res://icons/pod2_%s_bolt.png" % t)
 		# the red lock light, found by its colour on the frame
 		var red := Vector2.ZERO
 		var rn := 0
@@ -206,6 +223,14 @@ func _initialize() -> void:
 		var built: Image = frame.duplicate()
 		_over(built, dl, Vector2i.ZERO)
 		_over(built, dr, Vector2i.ZERO)
+		if bolt_pic != null:
+			for bi in 4:
+				var bim: Image = bolt_pic.duplicate()
+				if bi % 2 == 1:
+					bim.flip_x()
+				if bi >= 2:
+					bim.flip_y()
+				_over(built, bim, Vector2i(roundi(Vector2(bolts[bi]).x - o.x) - bhalf, roundi(Vector2(bolts[bi]).y - o.y) - bhalf))
 		_over(built, glass, Vector2i(roundi(g.x - o.x) - glass.get_width() / 2, roundi(g.y - o.y) - glass.get_height() / 2))
 		if check != "":
 			var sheet := Image.create(box.size.x * 3, box.size.y, false, Image.FORMAT_RGBA8)

@@ -249,19 +249,19 @@ const SLOT := {
 # into the orb, the orb lights and grows, the doors slide apart.
 # THE ROWS ARE PRINTED BY THE CUTTER (measured on her pictures): after a new delivery run it and paste them.
 # Two more keys here:  socket_r  the radius of the _glass disc (it covers the doors' round cut-out);
-# bolt_r  half a bolt picture's width. bolt_pull is 0 and no bolt picture is cut: her first bolt piece is a
+# bolt_r  half a bolt picture s width. Since her second delivery (tools/cut_pods2.gd CLEAN) the bolt is its own picture and pulls outward by bolt_pull. Before:
 # patch of the corner, not a bolt alone (REVIEW-pods.md), so the bolts stay and only glint. With a clean
 # icons/pod2_<tier>_bolt.png (a tight square, the top-left bolt) and bolt_pull about 0.03 they pull outward.
 const SLOT2 := {
 	"u": {"at": Vector2(0.504, 0.830), "w": 0.301, "dir": Vector2(0, -1), "depth": 1.0, "light": Vector2(0.706, 0.841), "light_r": 0.0175, "ring": false,
 		"seam": [[Vector2(0.504, 0.830), Vector2(0.502, 0.491)]], "orb": Vector2(0.502, 0.491), "orb_r": 0.0959, "socket_r": 0.1476, "orb_grow": 1.35,
-		"bolts": [Vector2(0.211, 0.221), Vector2(0.794, 0.221), Vector2(0.211, 0.782), Vector2(0.794, 0.782)], "bolt_r": 0.0554, "bolt_pull": 0.0, "door": 0.30},
+		"bolts": [Vector2(0.214, 0.235), Vector2(0.792, 0.235), Vector2(0.214, 0.767), Vector2(0.792, 0.767)], "bolt_r": 0.0590, "bolt_pull": 0.035, "door": 0.30},
 	"e": {"at": Vector2(0.511, 0.886), "w": 0.356, "dir": Vector2(0, -1), "depth": 1.0, "light": Vector2(0.744, 0.902), "light_r": 0.0212, "ring": false,
 		"seam": [[Vector2(0.511, 0.886), Vector2(0.500, 0.490)]], "orb": Vector2(0.500, 0.490), "orb_r": 0.1181, "socket_r": 0.1790, "orb_grow": 1.35,
-		"bolts": [Vector2(0.152, 0.171), Vector2(0.851, 0.171), Vector2(0.152, 0.831), Vector2(0.851, 0.831)], "bolt_r": 0.0609, "bolt_pull": 0.0, "door": 0.30},
+		"bolts": [Vector2(0.159, 0.187), Vector2(0.845, 0.187), Vector2(0.159, 0.816), Vector2(0.845, 0.816)], "bolt_r": 0.0701, "bolt_pull": 0.035, "door": 0.30},
 	"l": {"at": Vector2(0.498, 0.927), "w": 0.402, "dir": Vector2(0, -1), "depth": 1.0, "light": Vector2(0.761, 0.951), "light_r": 0.0332, "ring": false,
 		"seam": [[Vector2(0.498, 0.927), Vector2(0.500, 0.488)]], "orb": Vector2(0.500, 0.488), "orb_r": 0.1144, "socket_r": 0.2066, "orb_grow": 1.35,
-		"bolts": [Vector2(0.125, 0.144), Vector2(0.877, 0.144), Vector2(0.125, 0.858), Vector2(0.877, 0.858)], "bolt_r": 0.0517, "bolt_pull": 0.0, "door": 0.30},
+		"bolts": [Vector2(0.125, 0.157), Vector2(0.876, 0.157), Vector2(0.125, 0.845), Vector2(0.876, 0.845)], "bolt_r": 0.0775, "bolt_pull": 0.035, "door": 0.30},
 }
 const POD2_H := 1.25      # the keycard pods' box is this many times the control's height (the Uncommon body then just fills it; Epic and Legendary stand taller)
 const POD2_NEED := ["frame", "door_l", "door_r"]
