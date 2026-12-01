@@ -128,6 +128,21 @@ const SETS := {
 		"jets":    [Vector2(498, 598), Vector2(596, 598)],
 		"rifle_len": 250.0, "flap": 0.2, "tuck": 0.15, "splay": 0.05, "lift": 0.8,
 	},
+	# Gizmo ("Patch"): one home-made rocket under his backpack of scrap, the big ringed tail swinging, the pipe launcher on his shoulder.
+	"gizmo": {
+		"origin": Vector2(530, 470), "len": 673.0,
+		"body":    {"at": Vector2(543, 365), "pv": Vector2(0.5, 0.0)},
+		"helmet":  {"at": Vector2(528, 355), "pv": Vector2(0.5, 0.5)},
+		"flipper": {"at": Vector2(421, 525), "pv": Vector2(0.9, 0.5)},
+		"arm":     {"at": Vector2(676, 534), "pv": Vector2(0.5, 0.86), "rot": 0.5, "hand": 0.76, "top_rot": 0.5},
+		"leg_l":   {"at": Vector2(432, 651), "pv": Vector2(0.5, 0.1)},
+		"leg_r":   {"at": Vector2(588, 651), "pv": Vector2(0.5, 0.1)},
+		"jets":    [Vector2(504, 694)],
+		"rifle_len": 250.0, "flap": 0.2, "tuck": 0.15, "splay": 0.08,
+		"extras": [
+			{"p": "tail", "at": Vector2(505, 690), "pv": Vector2(0.95, 0.45), "layer": "back", "kind": "trail", "amt": 0.6},
+		],
+	},
 	# Orbit: the owl flies on his wings (no jets); the fan of tail feathers swings, the long rifle under his right wing.
 	"orbit": {
 		"origin": Vector2(512, 565), "len": 597.0,
