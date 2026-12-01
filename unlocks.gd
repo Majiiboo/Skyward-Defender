@@ -60,7 +60,7 @@ const UNLOCKS := {
 	"event":     {"stage": 10, "quiet": true, "name": "Weekly event", "go": ["NavModes", "", 0], "pic": "ic_gift",
 		"text": "A themed week: its own twists, and a track of ten rewards you fill by fighting in it."},
 	"research":  {"stage": 12, "quiet": true, "name": "Research Lab", "go": ["NavGear", "gear_page", 1], "pic": "st_aim",
-		"text": "Slow, permanent upgrades that run on real time, even while the game is closed. Heroes > Base > Research."},
+		"text": "Slow, permanent upgrades that run on real time, even while the game is closed. Heroes > Base > Core > Research."},
 	"workshop":  {"stage": 8,  "name": "Workshop",  "go": ["NavGear", "gear_page", 3], "pic": "ic_cell",
 		"text": "Heroes > Workshop: merge three parts into a better one. Weapon Lv.10 asks for Void Cores: three Plasma Cells make one."},
 	"repeat":    {"stage": 3,  "quiet": true, "name": "Repeat quests", "go": ["NavQuests", "quests_tab", 1],
