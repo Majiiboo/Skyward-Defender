@@ -4,7 +4,8 @@ extends SceneTree
 # Needs its own save folder and a real window (override.cfg, as tools/dev/capture.gd):
 #   SURF_SCENE=res://hub.tscn SURF=confirm CAP_SAVE=tools/dev/save_rich.json \
 #     godot --path . --script res://tools/dev/surface_capture.gd --write-movie out/x.png --fixed-fps 30 --quit-after 60
-# SURF = sheet | confirm | toast | moment | body (a page body with no wallpaper) | none
+# SURF = sheet | confirm | toast | moment | whatsnew | none
+# Home may open with an unlock moment of its own: it is sent away, unless SURF_KEEP=1 (then it IS the picture).
 # SURF_PROBE=1: no picture; after 90 frames it measures 240 and prints the draw calls and the frame time
 #   (put window/vsync/vsync_mode=0 in override.cfg, run WITHOUT --write-movie).
 # SURF_ACCENT = a colour as html ("ffc845") for the sheet / moment accent.
@@ -58,6 +59,8 @@ func _process(_delta: float) -> bool:
 				UIKit.confirm(host, "Reset the Star Chart?", "Every point comes back. It costs 50 crystals.", "RESET")
 			"toast":
 				UIKit.toast(host, "+1,240 coins", UIKit.ic("ic_coin", "ui_coin"), UIKit.GOLD, 30.0)
+			"whatsnew":
+				WhatsNew.show(host)
 			"moment":
 				Moment.show(host, {"title": "Research Lab", "text": "One project at a time. It keeps running while the game is closed.",
 					"tex": UIKit.ic("ic_crystal", "ui_crystal"), "col": _accent(), "say": true, "go": func(): pass})

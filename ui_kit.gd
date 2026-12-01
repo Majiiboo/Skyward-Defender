@@ -1696,7 +1696,7 @@ void fragment() {
 		c += light * (1.0 - smoothstep(1.0, 2.4, p.y * px)) * 0.12 * dark;
 		if (big > 0.5) {
 			float ln = smoothstep(0.8, 1.0, abs(fract((p.x - p.y) / 11.0) * 2.0 - 1.0));
-			c += light * ln * 0.03 * g * dark;
+			c += light * ln * 0.022 * g * dark;
 		}
 		COLOR.rgb = c;
 	}
@@ -1744,7 +1744,7 @@ void fragment() {
 	float pool = max(0.0, 1.0 - dot(q, q));
 	c += light * pool * pool * 0.2 * (1.0 + drift * 0.12 * sin(TIME * 0.6));
 	float ln = smoothstep(0.8, 1.0, abs(fract((p.x - p.y) / 12.0) * 2.0 - 1.0));
-	c += light * ln * 0.022 * (1.0 - UV.y);
+	c += light * ln * 0.014 * (1.0 - UV.y);
 	COLOR = vec4(c, COLOR.a);
 }"
 
@@ -1872,7 +1872,7 @@ static func _surf_auto(n, first: bool = false) -> void:
 			if ctl is Button:
 				if (ctl as Button).text == "" and _surf_is_dim(bg, ctl):
 					mat = surface_mat("dim")
-				elif f.has_meta("surf") or (bg.a >= 0.85 and bg.get_luminance() < 0.2 and ctl.size.y >= 64.0):
+				elif f.has_meta("surf") or (bg.a >= 0.85 and bg.get_luminance() < 0.2 and ctl.size.y >= 48.0):
 					mat = surface_mat("card", _surf_accent(f))
 			elif bg.a >= 0.1 or f.has_meta("surf"):
 				var is_sheet: bool = f.corner_radius_top_left >= 24 and (f.corner_radius_bottom_left == 0 or f.shadow_size >= 16)

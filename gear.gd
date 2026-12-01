@@ -2053,6 +2053,7 @@ func _paint_hero() -> void:
 func _paint_hero_clean(id: String, own: bool) -> void:
 	var h: Dictionary = Heroes.ROSTER[id]
 	var el: String = h.element
+	UIKit.surface(_hero_panel, Color(Gates.step_color(Heroes.tier(hero, id)), 0.7 if Heroes.tier(hero, id) > 1 else 0.0))   # his card glows faintly in his rarity (rule 7)
 	_hero_name.text = String(h.name)
 	_hero_name.add_theme_color_override("font_color", UIKit.TEXT)
 	for box in [_hero_tags, _hero_chips, _hero_bar]:
@@ -2143,6 +2144,7 @@ func _side_square(text: String, kind: String) -> Button:
 	b.size = Vector2(56, 74)
 	for st in ["normal", "hover", "pressed", "focus", "disabled"]:
 		b.add_theme_stylebox_override(st, StyleBoxEmpty.new())
+	UIKit.surface(b)   # the square it draws is lit like every card (rule 7)
 	b.draw.connect(func():
 		var r := Rect2(0, 0, 56, 56)
 		b.draw_style_box(UIKit.pill(Color(UIKit.CARD, 0.92), 18, Vector2.ZERO), r)
