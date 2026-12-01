@@ -19,7 +19,36 @@ func _initialize() -> void:
 	var only := OS.get_environment("ONLY")
 	if only == "" or only == "1":
 		_group1()
+	if only == "" or only == "2":
+		_group2()
 	quit()
+
+# GROUP 2  art_src/boxes3 (LUNA-BRIEF-last-boxes.md): the last old boxes, in the supply-pod family
+#   ic_gift, ic_pack, ic_kills -> icons/<name>.png 96 px; gifts -> 128 px (the Gifts button on Home)
+#   pack_daily / weekly / monthly / starter, coins_4 -> icons/<name>.png 256 px (Store tiles)
+#   The black shells (gifts, pack_weekly, pack_monthly, coins_4) are nearly as dark as the background:
+#   a low key, so only true black goes. The light ribbon of ic_gift and the cross-hair ring of ic_kills
+#   enclose black: keyed away too (_hole).
+#   The old sources: art_src/icons2/old/ic_gift_old.webp, ic_pack_old.webp, art_src/store2/<name>_old.webp.
+#   The Store icon of the bottom bar (nav3_store*.webp) is cut by tools/cut_nav3.gd.
+const BX := "res://art_src/boxes3/"
+# name -> [px, key lo, key span, enclosed black keyed away]
+const BOXES := {
+	"ic_gift": [96, 6.0, 22.0, true], "ic_pack": [96, 4.0, 16.0, false], "ic_kills": [96, 8.0, 24.0, true], "gifts": [128, 4.0, 16.0, false],
+	"pack_daily": [256, 4.0, 16.0, false], "pack_weekly": [256, 4.0, 16.0, false], "pack_monthly": [256, 4.0, 16.0, false],
+	"pack_starter": [256, 4.0, 16.0, false], "coins_4": [256, 4.0, 16.0, false],
+}
+
+func _group2() -> void:
+	for id in BOXES:
+		var img := _src(BX + id + ".webp")
+		if img == null:
+			continue
+		var k: Array = BOXES[id]
+		var cut := _solid(img, k[1], k[2], 3)
+		if k[3]:
+			cut = _hole(cut, img, k[1], k[2], 600)
+		_save(_sq(_trim(cut, 3), k[0]), "res://icons/%s.png" % id)
 
 func _src(path: String) -> Image:
 	if not FileAccess.file_exists(path):

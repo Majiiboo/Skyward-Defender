@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://rf5qdfpb480t"
-path="res://.godot/imported/store_latch.png-b3b0faf41cf18031ab46cfe2173ec24c.ctex"
+uid="uid://bmiacrp1qrinm"
+path="res://.godot/imported/store_core.png-7e22e4d10f3e2c35e41110e1ab7f5788.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://icons/nav3/store_latch.png"
-dest_files=["res://.godot/imported/store_latch.png-b3b0faf41cf18031ab46cfe2173ec24c.ctex"]
+source_file="res://icons/nav3/store_core.png"
+dest_files=["res://.godot/imported/store_core.png-7e22e4d10f3e2c35e41110e1ab7f5788.ctex"]
 
 [params]
 

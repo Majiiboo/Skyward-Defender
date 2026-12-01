@@ -10,7 +10,7 @@ const SRCN := "res://art_src/nav3/"
 const OUTN := "res://icons/nav3/"
 const PX := 192
 const SETS := {
-	"store": ["", "_body", "_lid", "_latch", "_open"],
+	"store": ["", "_left", "_right", "_core", "_open"],   # the supply pod (LUNA-BRIEF-last-boxes.md, .webp); the old chest: nav3_store_old.png, _open_old, _body, _lid, _latch
 	"heroes": ["", "_body", "_head", "_visor", "_light"],
 	"battle": ["", "_disc", "_rings", "_ticks"],
 	"modes": ["", "_planet", "_ring_back", "_ring_front"],
@@ -24,7 +24,9 @@ func _initialize() -> void:
 		var cuts := {}
 		var u := Rect2i()
 		for suf in SETS[icon]:
-			var p: String = SRCN + "nav3_%s%s.png" % [icon, suf]
+			var p: String = SRCN + "nav3_%s%s.webp" % [icon, suf]   # a newer .webp render wins over the first .png
+			if not FileAccess.file_exists(p):
+				p = SRCN + "nav3_%s%s.png" % [icon, suf]
 			if not FileAccess.file_exists(p):
 				print("nav3_%s%s: missing" % [icon, suf])
 				continue

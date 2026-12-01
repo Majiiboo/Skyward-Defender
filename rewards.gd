@@ -33,7 +33,7 @@ const SKIP := ["items", "pity", "lucky", "why", "text", "name", "materials", "sh
 
 # The free and paid PACKS wear the pod of their worth (2026-11-30: the painted crates read as boxes
 # next to the pods). One place to change when the artist paints pack pictures in the pod family.
-const PACK_PIC := {"daily": "chest2_u_closed", "weekly": "chest2_e_closed", "monthly": "chest2_l_closed", "starter": "chest2_e_closed", "stage": "chest2_e_closed"}
+const PACK_PIC := {"stage": "chest2_e_closed"}   # daily / weekly / monthly / starter: Luna's cargo capsules (icons/pack_<id>.png, LUNA-BRIEF-last-boxes.md); the stage bundle keeps the Epic pod
 static func pack_pic(id: String) -> String:
 	return String(PACK_PIC.get(id, "pack_" + id))
 

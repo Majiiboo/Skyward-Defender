@@ -4899,7 +4899,7 @@ func _show_end(won: bool) -> void:
 	# rewards on glass tiles
 	var rw := HBoxContainer.new()
 	rw.add_theme_constant_override("separation", 8)
-	for spec in [["ic_coin", "+" + _grp(coins_earned), UIKit.GOLD], ["st_xp", "+" + _grp(_xp_gain), Color(0.85, 0.75, 1.0)], ["KILLS", _grp(kills), Color.WHITE]]:
+	for spec in [["ic_coin", "+" + _grp(coins_earned), UIKit.GOLD], ["st_xp", "+" + _grp(_xp_gain), Color(0.85, 0.75, 1.0)], ["ic_kills", _grp(kills), Color.WHITE]]:
 		var tile := UIKit.panel(12)
 		tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var tv := HBoxContainer.new()   # a picture and a number: no words (coins, pilot XP, kills)
@@ -4912,7 +4912,7 @@ func _show_end(won: bool) -> void:
 		tic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		if String(spec[0]).begins_with("ic_") or String(spec[0]).begins_with("st_"):
 			tv.add_child(tic)
-		else:   # (no picture for kills yet: its word, small)
+		else:   # (a word for a row without a picture; kills has Luna's ic_kills now)
 			tic.free()
 			tv.add_child(UIKit.label(String(spec[0]), 10, UIKit.MUTED))
 		var tnum := UIKit.label(spec[1], 16, spec[2], HORIZONTAL_ALIGNMENT_CENTER)

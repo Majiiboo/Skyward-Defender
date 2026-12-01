@@ -5,7 +5,8 @@ extends Control
 # they stack). The open tab is in full colour and plays its own MOVE when opened, then a small IDLE
 # move every few seconds and a gentle float; closed tabs are soft grey shapes (nav_icon.gdshader).
 # Moves follow Rudy's demo (claude.ai/artifact/96yTzLebGhRXcLsRL1dcve):
-#   store   latch flashes, the chest hops and opens on its gold (Luna's open picture), sparks fly out
+#   store   the supply pod hops, its two halves part on the core of light (rays from Luna's open picture),
+#           sparks fly out; while the tab is open the halves stay a little apart
 #   heroes  the pilot drops in, looks up, a shine runs across the visor, the ear light blinks
 #   battle  the four ticks spin in and lock on, the red rings pulse, a ring ripples out
 #   modes   the planet bobs, a shine runs along its ring, a moon orbits (behind it, then in front)
@@ -16,7 +17,7 @@ extends Control
 
 const DIR := "res://icons/nav3/"
 const PARTS := {
-	"store": ["body", "lid", "latch", "open"],
+	"store": ["core", "left", "right", "open"],
 	"heroes": ["body", "head", "visor", "light"],
 	"battle": ["disc", "rings", "ticks"],
 	"modes": ["ring_back", "planet", "ring_front"],
@@ -28,6 +29,8 @@ const IDLE_LEN := 1.3
 const CLOSED_K := 0.82                  # a closed icon's size against an open one
 const FILL := 0.93                      # an open icon's share of this control's short side
 const NECK := Vector2(0.5, 0.57)        # the pilot's head turns round this point
+const STORE_OPEN_DX := 0.077            # the pod: how far each half moves to stand as on the open picture (70 px of the 907 px crop, tools/cut_nav3.gd)
+const STORE_REST := 0.3                 # ... and the share of that it keeps while the Store tab is open
 # the moon's path = the ring (measured on Luna's two ring halves): centre, half axes, tilt
 const RING_C := Vector2(0.495, 0.503)
 const RING_A := 0.468
@@ -200,19 +203,27 @@ func _draw() -> void:
 	draw_set_transform_matrix(Transform2D())
 
 func _draw_store(m: float, i: float) -> void:
-	var opened := _k(m - 0.25, [[0.0, 0.0], [0.1, 1.0], [0.7, 1.0], [1.0, 0.0]]) if m >= 0.0 else 0.0
+	# The supply pod (LUNA-BRIEF-last-boxes.md): the core of light, then the two shell halves over it.
+	# part = how far the halves stand apart: 0 shut (a closed tab), STORE_REST while the Store tab is
+	# open (the core shows through the seam), 1 = as far as on her open picture, which then fades in
+	# over them for its three rays.
+	var part := STORE_REST * lit
+	var rays := 0.0
 	var flash := 0.0
 	if m >= 0.0:
+		part = maxf(part, _k(m - 0.25, [[0.0, 0.0], [0.1, 1.0], [0.7, 1.0], [1.0, STORE_REST]]))
+		rays = _k(m - 0.33, [[0.0, 0.0], [0.07, 1.0], [0.55, 1.0], [0.63, 0.0]])
 		flash = _k(m, [[0.0, 0.0], [0.12, 1.0], [0.3, 0.0]])
 	elif i >= 0.0:
-		flash = _k(i, [[0.0, 0.0], [0.2, 1.0], [0.5, 0.0]])
-	var shut := Color(1, 1, 1, 1.0 - opened)
-	_part("body", Transform2D(), shut)
-	_part("lid", Transform2D(), shut)
+		part = _k(i, [[0.0, STORE_REST], [0.3, 0.62], [0.9, STORE_REST]])
+		flash = _k(i, [[0.0, 0.0], [0.3, 0.6], [0.8, 0.0]])
 	var b := 1.0 + flash
-	_part("latch", Transform2D(), Color(b, b, b, 1.0 - opened))
-	if opened > 0.0:
-		_part("open", Transform2D(), Color(1, 1, 1, opened))
+	_part("core", Transform2D(), Color(b, b, b, 1.0))
+	var dx := STORE_OPEN_DX * part * _side
+	_part("left", Transform2D(0.0, Vector2(-dx, 0.0)))
+	_part("right", Transform2D(0.0, Vector2(dx, 0.0)))
+	if rays > 0.0:
+		_part("open", Transform2D(), Color(1, 1, 1, rays))
 	# sparks: all five on the move, one on an idle glint
 	for n in SPARKS.size():
 		var t := -1.0
