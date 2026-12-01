@@ -240,7 +240,7 @@ static func runner_kind(run: Dictionary, rng: RandomNumberGenerator) -> String:
 # platform. Past expedition 12 it stays at the top of DIFF and the bugs gain LATE_HP of health an
 # expedition (late_hp): a gentle rise that never ends.
 # EXPEDITION 1 IS FOR A PLAYER AROUND CAMPAIGN STAGE 6-10 (its toughness starts one stage under what he has reached: he meets it with one card); EXPEDITION 12 NEEDS A LATE-GAME HERO.
-static var DIFF := [5, 8, 11, 15, 23, 26, 32, 36, 41, 49, 51, 55]   # (2026-11-30: 7th 33 -> 32, 10th 46 -> 49, the fair hero is weak at one and strong at the other; 2026-11-28, REVIEW-expedition-balance.md: the first eight were 6, 9, 13, 17, 21, 26, 31, 36: the first four lower, the 5th and 7th higher; a static var so the test player can put the old table back)
+static var DIFF := [5, 8, 11, 15, 21, 23, 25, 28, 30, 31, 33, 35]   # (2026-11-30 evening: RE-BASED from 23, 26, 32, 36, 41, 49, 51, 55 after the economy change made the fair hero much weaker at the same campaign stage (stage 46: level 27 three stars, was level 38 four stars); expedition 10 had fallen from 9 of 16 to 1 of 16. A first correction, NOT a full re-tune: REVIEW-expedition-balance-2.md. Earlier: 2026-11-30: 7th 33 -> 32, 10th 46 -> 49, the fair hero is weak at one and strong at the other; 2026-11-28, REVIEW-expedition-balance.md: the first eight were 6, 9, 13, 17, 21, 26, 31, 36: the first four lower, the 5th and 7th higher; a static var so the test player can put the old table back)
 static var FINAL_UP := 2
 static var FIRST_UP := 0   # (see diff_stage: the first board s final platform and elites)
 static var LATE_HP := 0.04

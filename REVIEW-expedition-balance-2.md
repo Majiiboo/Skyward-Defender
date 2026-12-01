@@ -191,5 +191,92 @@ As in the first review, plus:
 The numbers before this round come back (nearly: board-1 elites are then a stage too high) with:
 
     EXP_UP=off
+    RAGE_FROM=99 (inside EXP_SET: the Enraged pack off)
     EXP_DIFF=5,8,11,15,23,26,33,36,41,46,51,55
     EXP_SET=FIRST_HP=1,FIRST_FINAL_HP=1,FIRST_UP=2,CARD_HP=0.15,CARD_HP_CAP=2.5,MINI_PLATFORM_HP=1,BIG_WAVE_MINI=1.3,BIG_WAVE=1.3,CHAMP_BOSS_LIFE=1,MINI_BOSS_LIFE=1,FINAL_BOSS_LIFE=1,LIFE_MEND=0,LIFE_EASE=1,HIT_STEP=0
+
+---
+
+# Addendum, 2026-11-30 evening: the red look, the Enraged pack, and what main's changes did
+
+## 1. The Champion gets the look
+
+On the board, the figure hovering on a Champion platform now sits in a soft red glow that pulses (two
+glows behind it, a thin red wash over it). Light only: Luna's figure is drawn as it was. The turning red
+ring stays. Pictures: `captures_review/expedition/board_champion_red.png` (and `_b`). It reads at a glance.
+
+## 2. The Enraged pack (new)
+
+Rudy: "by chance, there could be a platform that has enemies on it, and the enemies could have an
+advantage or be tougher ... glowing red ... in later, more difficult expeditions ... very random."
+
+- From expedition 5 on, each board has a chance (35%, +3 points an expedition, 60% at most) that ONE
+  ordinary fight platform after row 1 is an **Enraged pack**. Any way, forced row or not.
+- On the board: its figures glow red like the Champion's and its deck's rim is red. No ring (the ring is
+  the Champion's mark). Tap it: "Enraged pack. More of them, and angry. Win: a better card".
+  Picture: `captures_review/expedition/board_enraged_pack.png`.
+- In the fight: MORE BUGS first. Every wave has 35% more of them and it is fought one stage further up.
+  No extra health (the dial `RAGE_HP` is there, at 1.0).
+- It pays one pick from an elite-grade offer: uncommon cards where a plain fight offers commons. The prize
+  sheet is titled "Enraged pack prize".
+- It is a flag on the platform (`"rage": true`), not a new kind: everything that asks "is this a fight"
+  answers as before, and a run saved before today has no flag and plays unchanged (smoke checks both).
+- **Inside the fight nothing looks different.** A red tint on those bugs would have to go through the
+  shared enemy drawing, which already tints for frost, fire and the other statuses; I left the fight alone.
+- Dials in `runs.gd`: `RAGE_FROM` 5, `RAGE_CHANCE` 0.35, `RAGE_CHANCE_STEP` 0.03, `RAGE_CHANCE_MAX` 0.6,
+  `RAGE_UP` 1, `RAGE_CROWD` 1.35, `RAGE_HP` 1.0.
+
+Measured: expeditions 5, 8 and 10, the same two seed sets off and on, 16 attempts a cell (after the
+correction of section 3).
+
+| Expedition | Won, pack OFF | Won, pack ON | Enraged packs fought / lost | Attempts that ENDED on one | Lowest inside that fight (hero / shield) |
+|---|---|---|---|---|---|
+| 5 | 8 of 16 | 11 of 16 | 7 / 0 | 0 | about 70% / 70% |
+| 8 | 10 of 16 | 11 of 16 | 10 / 3 | 1 | about 60% / 45% |
+| 10 | 6 of 16 | 5 of 16 | 21 / 7 | 1 | about 65% / 30% |
+| all | 24 of 48 (50%) | 27 of 48 (56%) | 38 / 10 | 2 of 48 | |
+
+So: a scare that costs health, lost about one time in four, ending an attempt now and then (2 of 48).
+The whole-expedition win rate did not go down (up 6 points: noise, plus the better card).
+The test player takes one only when healthy, as he does an elite, unless the row is forced.
+
+## 3. Main's changes: the Expedition from 5 up broke, and a first correction
+
+Re-running my earlier cells after merging main:
+
+| Expedition | Before main's changes | After them |
+|---|---|---|
+| 2 | 14 of 16 | 14 of 16 |
+| 6 | 14 of 16 | 7 of 16 (5 of 8 with the pack off, 2 of 8 with it on) |
+| 10 | 9 of 16 | 0 of 8 with the pack off, 1 of 16 with it on; most losses on BOARD 1 |
+| 5, 8 | about 11 and 12 of 16 | 3 of 8 each (pack off) |
+
+**The cause is not the fight changes, it is the economy change.** The "fair kit" (what a sensible player
+owns on reaching a campaign stage, at the game's prices) is now far weaker late: at stage 46 it was a
+level 38 four-star hero with a level 21 weapon, it is now level 27, three stars, weapon 14. At stage 9
+it is unchanged, which is why expedition 2 did not move. Everything I tuned from expedition 5 up was
+tuned against the old, richer hero.
+
+What reaches an Expedition fight from main, for the record:
+- the element rule (x1.2 / x0.9): yes;
+- the campaign crowd dials (more bugs from stage 6): **no**. The crowd is switched off in every
+  trial-type fight and an Expedition fight is one; its bug counts come from the wave tables, unchanged;
+- the family habits (from toughness stage 11) and the planet-boss attack dials: yes, they are in the fights.
+
+**First correction (in):** the toughness table `DIFF` for expeditions 5 to 12 is re-based on what the new
+kit is worth: 21, 23, 25, 28, 30, 31, 33, 35 (was 23, 26, 32, 36, 41, 49, 51, 55). Measured after it,
+pack off and on together, 32 attempts each: expedition 5 won 19 of 32 (59%), 8 won 21 of 32 (66%),
+10 won 11 of 32 (34%); expedition 6 (pack off) 11 of 16. No attempt ended on board 1.
+
+**This is not a re-tune.** Before the economy change those were about 70%, 75% and 56%; they are 10 to 20
+points under now, expedition 10 the most. Expeditions 7, 9, 11 and 12 were not played after the re-base
+at all. The board tables, boss lives and hit steps were left as they were. **Once the economy numbers are
+settled, expeditions 5 to 12 need the full sweep again** (about half a day of machine time); doing it
+before they settle would be wasted. A smoke check said "expedition 12 starts at stage 50 or more": it now
+says the table climbs and ends at 30 or more.
+
+## For the owner
+
+- The word and its line ("Enraged pack", "More of them, and angry. Win: a better card") are mine: change freely.
+- Should Enraged bugs also look red INSIDE the fight? Possible, but it touches the shared enemy drawing.
+- The economy and the Expedition have to be tuned in that order.
