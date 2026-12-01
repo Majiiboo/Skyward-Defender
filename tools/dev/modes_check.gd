@@ -857,8 +857,14 @@ func _fight_over() -> void:
 				_expect(int(after.get("daily_day", -1)) == Promotion.day(), "the daily win did not mark today")
 				var stp := Promotion.daily_steps_taken(after)   # Today s Mission: three steps, each paid once a day; a fresh save wins day 1 of a streak
 				_expect(stp >= 1 and Promotion.daily_streak(after) == 1, "the mission win: %d steps taken, streak %d" % [stp, Promotion.daily_streak(after)])
-				_expect(int(after.get("crystals", 0)) == int(before.get("crystals", 0)) + 7 + (4 if stp >= 3 else 0), "the mission reward (%d steps): crystals %d -> %d" % [stp, int(before.get("crystals", 0)), int(after.get("crystals", 0))])
-				_expect(_mat(after, "key_u") == _mat(before, "key_u") + (1 if stp >= 2 else 0), "the mission reward (%d steps): the Uncommon key of step 2" % stp)
+				var cr0 := 0
+				var cr1 := 0
+				for si in stp:
+					cr0 += int(Promotion.daily_step_reward(before, si, 0).get("crystals", 0))
+					cr1 += int(Promotion.daily_step_reward(before, si, 1).get("crystals", 0))
+				var got := int(after.get("crystals", 0)) - int(before.get("crystals", 0))
+				_expect(got >= cr0 and got <= cr1, "the mission reward (%d steps): crystals %d -> %d (wanted +%d to +%d)" % [stp, int(before.get("crystals", 0)), int(after.get("crystals", 0)), cr0, cr1])
+				_expect(_mat(after, "key_u") == _mat(before, "key_u"), "the mission reward (%d steps): step 2 pays Alloy, no Keycard" % stp)
 				_expect(int(after.get("coins", 0)) >= int(before.get("coins", 0)) + 200 + 30 * int(b.stage), "the daily reward: coins %d -> %d" % [int(before.get("coins", 0)), int(after.get("coins", 0))])
 				again = _win_again(after)
 			elif won and phase == 1:
@@ -1067,7 +1073,10 @@ func _win_again(after: Dictionary) -> bool:
 	if kind == "daily":
 		var t0 := Promotion.daily_steps_taken(_prev)   # the second win is a clean one (all three steps): it pays only the steps the first did not
 		_expect(Promotion.daily_steps_taken(a2) == 3, "a clean second win left the steps at %d" % Promotion.daily_steps_taken(a2))
-		_expect(int(a2.get("crystals", 0)) == int(_prev.get("crystals", 0)) + (4 if t0 < 3 else 0) and _mat(a2, "key_u") == _mat(_prev, "key_u") + (1 if t0 < 2 else 0), "a mission step was paid a second time on the same day (steps before %d)" % t0)
+		var due := 0
+		for si in range(t0, 3):
+			due += int(Promotion.daily_step_reward(_prev, si, 0).get("crystals", 0))
+		_expect(int(a2.get("crystals", 0)) == int(_prev.get("crystals", 0)) + due and _mat(a2, "key_u") == _mat(_prev, "key_u"), "a mission step was paid a second time on the same day (steps before %d: crystals %d -> %d, due %d)" % [t0, int(_prev.get("crystals", 0)), int(a2.get("crystals", 0)), due])
 		_expect(Promotion.daily_streak(a2) == 1, "a second win on the same day moved the streak")
 	else:
 		_check_bounty(a2, true)
