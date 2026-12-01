@@ -1147,7 +1147,7 @@ func _check_runs() -> void:
 		var top := Runs.diff_stage(dr, "boss")
 		_expect(first >= last_d and top > first and top <= StageData.MAX_STAGE, "expedition %d runs from difficulty %d to %d" % [n, first, top])
 		last_d = first
-	_expect(Runs.diff_base(1) >= 5 and Runs.diff_base(1) <= 10 and Runs.diff_base(12) >= 50, "expedition 1 is for a player around stage 6-10 (its toughness starts at stage 5 to 10), expedition 12 for a late-game hero")   # (5 since 2026-11-28: at 6 the fair test kit won 16 of 24, at 5 20 of 24; REVIEW-expedition-balance.md)
+	_expect(Runs.diff_base(1) >= 5 and Runs.diff_base(1) <= 10 and Runs.diff_base(12) >= 30 and Runs.diff_base(12) > Runs.diff_base(8) and Runs.diff_base(8) > Runs.diff_base(4), "expedition 1 is for a player around stage 6-10 (its toughness starts at stage 5 to 10), and the table climbs to expedition 12")   # (12 was >= 50 until the economy change of 2026-11-30 made the fair late-game hero far weaker: the table was re-based, REVIEW-expedition-balance-2.md)   # (5 since 2026-11-28: at 6 the fair test kit won 16 of 24, at 5 20 of 24; REVIEW-expedition-balance.md)
 	_expect(Runs.diff_base(30) == Runs.diff_base(12) and Runs.late_hp(12) == 1.0 and Runs.late_hp(13) > 1.0 and Runs.late_hp(20) > Runs.late_hp(13) and Runs.late_hp(20) < 1.5, "past expedition 12 it rises gently")
 	# the prize table
 	var crystals := 0
@@ -2877,6 +2877,49 @@ func _check_route_cards() -> void:
 	Runs.fight_done(cr, true, 1.0, 1.0, 1.0, {})
 	var co := Runs.prize_offers(s, cr)
 	_expect(String(cr.prize_k) == "champ" and co.size() == 3 and RouteCards.tier_of(String(co[0])) == "legendary" and RouteCards.tier_of(String(co[2])) == "legendary" and Runs.prize_picks(s, cr) == 1, "and pays a LEGENDARY pick")
+	# AN ENRAGED PACK (2026-11-30): a flag on one ordinary fight platform of a later expedition's board
+	var rage_chance0 := Runs.RAGE_CHANCE
+	Runs.RAGE_CHANCE = 1.0
+	var rage_max0 := Runs.RAGE_CHANCE_MAX
+	Runs.RAGE_CHANCE_MAX = 1.0
+	_expect(is_zero_approx(Runs.rage_chance(Runs.RAGE_FROM - 1)) and Runs.rage_chance(Runs.RAGE_FROM + 3) <= Runs.RAGE_CHANCE_MAX + 1.0, "no enraged pack before expedition %d" % Runs.RAGE_FROM)
+	for sd in [11, 4242, 90210]:
+		var early := Runs.new_run(Runs.RAGE_FROM - 1, sd)
+		var rr := Runs.new_run(Runs.RAGE_FROM, sd)
+		var n_rage := 0
+		var cands := 0
+		var at_r := -1
+		var at_i := -1
+		for r in rr.map.size():
+			for i in rr.map[r].size():
+				_expect(not bool(early.map[r][i].get("rage", false)), "seed %d: expedition %d has no enraged pack" % [sd, Runs.RAGE_FROM - 1])
+				cands += 1 if r >= 2 and r < Runs.STEPS and String(rr.map[r][i].k) == "fight" else 0
+				if bool(rr.map[r][i].get("rage", false)):
+					n_rage += 1
+					at_r = r
+					at_i = i
+		_expect((n_rage == 0 and cands == 0) or (n_rage == 1 and at_r >= 2 and at_r < Runs.STEPS and Runs.kind_at(rr, at_r, at_i) == "fight" and Runs.rage_at(rr, at_r, at_i) and Runs.is_fight(Runs.kind_at(rr, at_r, at_i))), "seed %d: one enraged pack, an ordinary fight after row 1 (%d at row %d)" % [sd, n_rage, at_r])
+		var again2: Dictionary = JSON.parse_string(JSON.stringify(rr))
+		_expect(not Runs.ensure_map(again2) and (n_rage == 0 or Runs.rage_at(again2, at_r, at_i)), "seed %d: it survives the save" % sd)
+		if n_rage == 1:
+			rr["step"] = at_r - 1
+			rr["node"] = "fight"
+			var plain_st := Runs.diff_stage(rr, "fight")
+			var plain_n := 0
+			for w in Runs.fight_waves(rr, "fight"):
+				for spec in w:
+					plain_n += int(spec[1])
+			rr["rage"] = true
+			var rage_n := 0
+			for w in Runs.fight_waves(rr, "fight"):
+				for spec in w:
+					rage_n += int(spec[1])
+			_expect(Runs.diff_stage(rr, "fight") == mini(plain_st + Runs.RAGE_UP, StageData.MAX_STAGE) and rage_n > plain_n, "seed %d: an enraged pack is fought further up with more bugs (%d against %d)" % [sd, rage_n, plain_n])
+			Runs.fight_done(rr, true, 1.0, 1.0, 1.0, {})
+			var ro := Runs.prize_offers(s, rr)
+			_expect(String(rr.get("prize_k", "")) == "rage" and not Runs.raged(rr) and Runs.prize_picks(s, rr) == 1 and ro.size() == 3 and RouteCards.tier_of(String(ro[0])) != "common", "seed %d: it pays one pick of an elite-grade offer, and the flag is gone from the run" % sd)
+	Runs.RAGE_CHANCE = rage_chance0
+	Runs.RAGE_CHANCE_MAX = rage_max0
 	# an attempt from before the cards keeps levelling in its fights
 	Runs.RC_NEW = false
 	var old := Runs.new_run(1, 4242)

@@ -793,7 +793,7 @@ func _draw_map() -> void:
 				state = "done" if on_path else "gone"
 			elif r == step + 1 and open.has(i):
 				state = "open"
-			_draw_platform(_ppos(r, i), _prad(r), String(m[r][i].get("k", "fight")), state, r)
+			_draw_platform(_ppos(r, i), _prad(r), String(m[r][i].get("k", "fight")), state, r, bool(m[r][i].get("rage", false)))
 	# a ring where he landed
 	var pa := _t - _ping_t
 	var lring: Texture2D = _tex.get("r_land_ring")
@@ -1233,7 +1233,11 @@ func _foes(kind: String, row: int) -> Array:
 	_foe_cache[key] = out
 	return out
 
-func _draw_foes(p: Vector2, r: float, kind: String, row: int, al: float) -> void:
+# THE RED LOOK (Rudy 2026-11-30: "outline them, glowing red, instead of the enemies just hovering there in the
+# natural state"): a Champion's figure and an Enraged pack's figures hover in a soft red glow that pulses, with a
+# thin red wash over them. Light laid behind and over Luna's figures: they are never redrawn.
+const RED_GLOW := Color(1.0, 0.24, 0.2)
+func _draw_foes(p: Vector2, r: float, kind: String, row: int, al: float, red: bool = false) -> void:
 	if _scroll != null and (p.y < _scroll.scroll_vertical - 110.0 or p.y > _scroll.scroll_vertical + _scroll.size.y + 110.0):
 		return   # off the screen
 	var n := 0
@@ -1248,7 +1252,13 @@ func _draw_foes(p: Vector2, r: float, kind: String, row: int, al: float) -> void
 		_map.draw_set_transform(Vector2(at.x, p.y + float(f[2]) * r * 0.25 + r * 0.1), 0.0, Vector2(1.0, 0.4))   # its shadow on the deck
 		_map.draw_circle(Vector2.ZERO, sz * 0.3, Color(0, 0, 0, 0.3 * al))
 		_map.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		var beat := 0.5 + 0.5 * sin(_t * 4.2 + ph)
+		if red:   # behind it: a wide soft glow and a tighter hot one
+			Backdrop.soft_glow(_map, at, sz * 1.3, Color(RED_GLOW, (0.3 + 0.2 * beat) * al))
+			Backdrop.soft_glow(_map, at, sz * 0.75, Color(1.0, 0.36, 0.28, (0.3 + 0.22 * beat) * al))
 		EnemyRig.draw_any(_map, id, at, sz, _t, ph, al)
+		if red:   # over it: a thin red wash, so the figure itself leans red
+			Backdrop.soft_glow(_map, at, sz * 0.55, Color(RED_GLOW, (0.07 + 0.06 * beat) * al))
 
 # ------------------------------------------------------------------ LUNA'S STATIONS (2026-11-27,
 # LUNA-BRIEF-star-route-stations.md; tools/cut_route.gd -> route/st_<station>_<piece>.png)
@@ -1393,10 +1403,12 @@ var _dbg_force: Array = []   # captures only: station kinds put on every ordinar
 func _dbg_stations() -> void:
 	_dbg_force = ["supply", "works", "rest", "card"]
 
-func _draw_platform(p: Vector2, r: float, kind: String, state: String, row: int = -1) -> void:
+func _draw_platform(p: Vector2, r: float, kind: String, state: String, row: int = -1, rage: bool = false) -> void:
 	if not _dbg_force.is_empty() and kind != "boss" and kind != "start":
 		kind = String(_dbg_force[(maxi(row, 0) + int(p.x / 90.0)) % _dbg_force.size()])
 	var col: Color = Runs.KINDS.get(kind, Runs.KINDS["fight"]).col
+	if rage and kind == "fight":   # an ENRAGED PACK: the deck's rim is red too
+		col = RED_GLOW
 	var al := 1.0
 	match state:
 		"far": al = 0.82
@@ -1442,7 +1454,7 @@ func _draw_platform(p: Vector2, r: float, kind: String, state: String, row: int 
 			_map.draw_colored_polygon(PackedVector2Array([tdir * r * 0.98 + tdir.orthogonal() * 4.0, tdir * r * 0.98 - tdir.orthogonal() * 4.0, tdir * (r * 0.98 + 8.0)]), cr)
 		_map.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	if Runs.is_fight(kind) and state != "done" and state != "here":   # cleared = they are gone
-		_draw_foes(p, r, kind, row, al)
+		_draw_foes(p, r, kind, row, al, kind == "champ" or (rage and kind == "fight"))
 	if (state == "done" or state == "here") and kind != "start":   # cleared: a tick (it pops when he arrives)
 		var k2 := 1.0
 		if state == "here":
@@ -1582,6 +1594,9 @@ func _say(r: int, i: int) -> void:
 		line = "You are here"
 	elif r <= int(run.get("step", 0)):
 		line = "Behind you"
+	elif kind == "fight" and Runs.rage_at(run, r, i):   # an ENRAGED PACK
+		_say_text(UIKit.ic("ic_elite"), Runs.RAGE_NAME, RED_GLOW, Runs.RAGE_TEXT)
+		return
 	_say_text(UIKit.ic(String(def.icon)), String(def.name), def.col, line)
 
 func _say_text(icon: Texture2D, title: String, col: Color, line: String) -> void:
@@ -2018,6 +2033,7 @@ const PRIZE_HEAD := {
 	"elite": {"name": "Elite prize  ·  take two", "icon": "ic_elite"},
 	"boss":  {"name": "Stage prize", "icon": "ic_trial"},
 	"champ": {"name": "Champion prize", "icon": "ic_elite"},
+	"rage":  {"name": "Enraged pack prize", "icon": "ic_elite"},
 }
 func _rc_items(offers: Array) -> Array:
 	var hero := _hero_id()
@@ -2226,6 +2242,23 @@ func _dbg_fly_kind(kind) -> void:
 
 func _dbg_say(r, i) -> void:
 	_say(int(r), int(i))
+
+# for the captures: make one platform of the board on show a Champion ("champ") or an Enraged pack ("rage");
+# the first fight platform found from row 3 down to row 2 (the page's copy of the run only: nothing is saved)
+func _dbg_mark(what) -> void:
+	var m: Array = Runs.rows(run)
+	for r in [3, 2, 4]:
+		if r >= m.size() - 1:
+			continue
+		for i in m[r].size():
+			if String(m[r][i].get("k", "")) == "fight" and not bool(m[r][i].get("rage", false)):
+				if String(what) == "champ":
+					m[r][i]["k"] = "champ"
+				else:
+					m[r][i]["rage"] = true
+				_foe_cache.clear()
+				_say(r, i)
+				return
 
 func _dbg_sheet(kind) -> void:   # a station sheet as it would open (nothing is written until it is taken)
 	run["node"] = String(kind)
