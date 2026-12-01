@@ -1,13 +1,16 @@
 class_name BaseDeck
 extends Control
 # The base as it stands in the fight (Luna's core and four pods, drawn by Backdrop.draw_core_base),
-# shown on top of the Base page: tap a pod to pick that slot. Slot 1 is joined to the core by a lit
-# line with a PULSE mark, because the building there shapes the Core Pulse (Base.PULSE).
+# the one big thing on the Base tab's Loadout: tap a pod to pick it. Under every pod its level (or a
+# padlock and the stage that opens it); a gold line runs between two linked pods; pod 1 is joined to
+# the core by a row of gold beads, because the building there shapes the Core Pulse (Base.PULSE).
+# No words on it but the levels (2026-11-30: links and the pulse are pictures, not sentences).
+# It moves only while it is on screen, and not at all under battery saver.
 
 signal pod_tapped(i: int)
 
-const H := 168.0
-const BASE_Y := 122.0
+const H := 196.0
+const BASE_Y := 138.0
 
 var pods: Array = []        # as Backdrop.draw_core_base wants them
 var links: Array = []       # [slot, slot] pairs that are linked
@@ -15,14 +18,32 @@ var sel := 0                # the slot picked
 var locked: Array = []      # per slot: "" or the words under a closed pod ("Stage 10")
 var pulse := ""             # "" = no mark; "on" = slot 1 shapes the pulse; "off" = the pulse is not open yet
 var _t := 0.0
+var _lock_tex: Texture2D
 
 func _init() -> void:
 	custom_minimum_size = Vector2(0, H)
 	mouse_filter = Control.MOUSE_FILTER_STOP
+	_lock_tex = UIKit.ic("ui_padlock")   # loaded now: a picture first loaded inside a draw shows white
+
+func _ready() -> void:
+	set_process(not Perf.lite())
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_VISIBILITY_CHANGED:
+		set_process(is_visible_in_tree() and not Perf.lite())
+
+# new pod data from the page (the deck itself is kept, so its motion never restarts)
+func show_pods(p: Array, lk: Array, lock_words: Array, picked: int, pulse_mark: String) -> void:
+	pods = p
+	links = lk
+	locked = lock_words
+	sel = picked
+	pulse = pulse_mark
+	queue_redraw()
 
 func _process(delta: float) -> void:
 	_t += delta
-	for pd in pods:   # a pod that just got a building or a level flashes once and settles (gear.gd sets "flash")
+	for pd in pods:   # a pod that just got a building or a level flashes once and settles (the page sets "flash")
 		if float(pd.get("flash", 0.0)) > 0.0:
 			pd["flash"] = maxf(0.0, float(pd.flash) - delta * 2.4)
 	queue_redraw()
@@ -30,11 +51,15 @@ func _process(delta: float) -> void:
 func _pod(i: int) -> Vector2:
 	return Backdrop.pod_pos(i, size.x, BASE_Y)
 
+# where pod i is on the screen (a building flies there when it is placed)
+func pod_screen(i: int) -> Vector2:
+	return get_global_rect().position + _pod(i)
+
 func _gui_input(ev: InputEvent) -> void:
 	if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
 		var k := size.x / 480.0
 		for i in pods.size():
-			if ev.position.distance_to(_pod(i)) < 40.0 * k:
+			if ev.position.distance_to(_pod(i)) < maxf(40.0 * k, 30.0):
 				pod_tapped.emit(i)
 				accept_event()
 				return
@@ -56,18 +81,27 @@ func _draw() -> void:
 	for i in pods.size():
 		var p := _pod(i)
 		var pd: Dictionary = pods[i]
+		var open: bool = bool(pd.get("open", false))
 		if i == sel:   # the slot picked: a thin white ring that breathes
 			draw_arc(p, (39.0 + 1.5 * sin(_t * 3.0)) * k, 0.0, TAU, 48, Color(1, 1, 1, 0.9), 1.5, true)
 		# its number, on a small dark disc at the top left of the pod
 		var n := p + Vector2(-27.0, -27.0) * k
 		draw_circle(n, 9.0, Color(0.04, 0.07, 0.13, 0.95))
-		draw_arc(n, 9.0, 0.0, TAU, 20, Color(Color(pd.get("col", UIKit.CYAN)), 0.9) if bool(pd.get("open", false)) else UIKit.SOFT, 1.0, true)
+		draw_arc(n, 9.0, 0.0, TAU, 20, Color(Color(pd.get("col", UIKit.CYAN)), 0.9) if open else UIKit.SOFT, 1.0, true)
 		draw_string(font, n + Vector2(-9.0, 4.0), str(i + 1), HORIZONTAL_ALIGNMENT_CENTER, 18.0, 11, UIKit.TEXT)
+		# under the pod: its level on a small dark pill, or a padlock and the stage that opens it
+		# (the two inner pods stand against the dome: theirs sits above them)
+		var inner: bool = i == 1 or i == 2
+		var under := p + (Vector2(0.0, -40.0 * k - 20.0) if inner else Vector2(0.0, 40.0 * k + 3.0))
 		var words: String = String(locked[i]) if i < locked.size() else ""
 		if words != "":
-			draw_string(font, p + Vector2(-40.0, 5.0), words, HORIZONTAL_ALIGNMENT_CENTER, 80.0, 10, UIKit.SOFT)
-	if pulse != "" and pods.size() > 0:   # the PULSE mark under slot 1
-		var at := _pod(0) + Vector2(-22.0, 40.0 * k)
-		var col2 := UIKit.GOLD if pulse == "on" else UIKit.SOFT
-		draw_style_box(UIKit.pill(Color(col2, 0.95), 8, Vector2.ZERO), Rect2(at, Vector2(44.0, 15.0)))
-		draw_string(font, at + Vector2(0.0, 11.5), "PULSE", HORIZONTAL_ALIGNMENT_CENTER, 44.0, 10, Color(0.04, 0.07, 0.13))
+			var w := font.get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x + 16.0
+			draw_style_box(UIKit.pill(Color(0.03, 0.05, 0.09, 0.85), 8, Vector2.ZERO), Rect2(under + Vector2(-w * 0.5 - 4.0, 0.0), Vector2(w + 8.0, 17.0)))
+			if _lock_tex != null:
+				draw_texture_rect(_lock_tex, Rect2(under + Vector2(-w * 0.5, 2.5), Vector2(12.0, 12.0)), false, Color(UIKit.SOFT, 0.95))
+			draw_string(font, under + Vector2(-w * 0.5 + 15.0, 13.0), words, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, UIKit.SOFT)
+		elif open and int(pd.get("level", 0)) > 0:
+			var lv_txt := "Lv.%d" % int(pd.level)
+			var gold: bool = bool(pd.get("evo", false))
+			draw_style_box(UIKit.pill(Color(0.03, 0.05, 0.09, 0.85), 8, Vector2.ZERO), Rect2(under + Vector2(-21.0, 0.0), Vector2(42.0, 17.0)))
+			draw_string(font, under + Vector2(-21.0, 13.0), lv_txt, HORIZONTAL_ALIGNMENT_CENTER, 42.0, 11, UIKit.GOLD if gold else UIKit.TEXT)
