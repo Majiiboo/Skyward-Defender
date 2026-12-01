@@ -31,7 +31,7 @@ reviews are in the REVIEW-*.md files.
   3. Sparks and Nyx weak at stage 60 (single-target damage).
   4. The promised final unifying menu pass (remaining sheets onto UIKit.sheet, NEW chips, Home pods
      sheet, reward call sites, Back button 44 px, Campaign plates still flat).
-  5. Medic support drone heals each second (against "no free healing"): Rudy has not ruled.
+  5. (settled 2026-12-01: the Medic drone healing is fine, see the rule below.)
 - Read the REVIEW-*.md of an area before working in it (one per area, all dated 2026-11-30).
   DESIGN-BAR.md is the standard for every menu (seven rules; rule 7 = no plain surfaces).
 - Luna: her keycard pod set (pod2_<t>_*, tools/cut_pods2.gd, home_prop.gd SLOT2, the unlock beat in chest_reveal.gd) and 64 more pictures are IN (REVIEW-luna-67.md, REVIEW-pods.md "The keycard unlock"). Pod look rule: tier colour as light on dark detailed metal, never one colour all over. NEXT brief to write when Rudy says: clean bolts, frames with whole corners, doors with the socket in place, richer orbs, the small flat pod icons; plus four hero turn pictures to redo. The lines below this one are older:
@@ -73,7 +73,7 @@ reviews are in the REVIEW-*.md files.
 - The fight screen is cluttered: add NO new text to it.
 - Design rules Rudy set (still in force):
   - Cards are for the HERO; the base is a loadout tuned before the fight (four buildings).
-  - No free healing: hero health and the base do not come back by themselves.
+  - No free healing: hero health and the base do not come back BY THEMSELVES. Healing that comes from something the player chose is fine (a building, a drone such as the Medic, a power card, a station): Rudy, 2026-12-01.
   - Difficulty by MORE ENEMIES ON SCREEN, not harder hits. AUTO may win early and when well
     levelled; an under-levelled player on AUTO must not win stage 20; AUTO never safer than
     by hand.
