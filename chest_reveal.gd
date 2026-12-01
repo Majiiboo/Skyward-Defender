@@ -21,10 +21,13 @@ extends RefCounted
 #   1  the pod drops in, LOCKED: its lock light is red. THE KEYCARD OPENS IT (2026-12-02): the card of the
 #      pod's tier comes up from the bottom of the screen, turns to line up and slides INTO the slot (it is
 #      cut off at the slot's edge, so it shortens as it goes in), a click, a nudge of the pod; the light
-#      sweeps red > white > the pod's colour, light runs out along the seam, a rising hum, a short hold.
+#      sweeps red > white > the pod's colour, light runs along the seam to the ORB, the orb lights and GROWS
+#      (a little past its size and back), the bolts pull outward, a rising hum, a short hold.
 #      About 0.9 s Uncommon, 1.1 s Epic, 1.4 s Legendary; "Open another" plays it at 0.6 of that; Open 10
 #      plays it once (a fan of cards and "x10"); battery saver: the light only fades from red to accepted.
-#      A tap skips it. Where the slot and the light are: HomeProp.SLOT, one row per pod.
+#      A tap skips it. Where the slot, the light, the orb and the bolts are: HomeProp.SLOT (today's pods:
+#      the card goes down into the lock ring, a glow at the lock is the orb) and HomeProp.SLOT2 (Luna's
+#      keycard pod, used by itself once icons/pod2_<tier>_* exist: the card goes UP into the foot).
 #      Then the halves part and the core flares (as before)
 #   2  every reward is a CARD. The cards are dealt out of the core into a fanned stack, face down
 #   3  the top card turns face up, the plainest first, the best last. A tap turns the next one; left
@@ -43,10 +46,15 @@ const WIND := {"u": 0.4, "e": 0.6, "l": 0.85}       # (the old lock ring wind-up
 const UNLOCK := {"u": 0.9, "e": 1.1, "l": 1.4}      # its whole length in seconds, by pod
 const UNLOCK_AGAIN := 0.6                           # "Open another": the same beat, shorter
 const UNLOCK_LITE := 0.45                           # battery saver: a fade from locked to accepted, no flight
-const K_FLY := 0.4        # shares of the beat: the card has come up and lined up over the slot
-const K_IN := 0.62        # ... it is in (the click)
-const K_OK := 0.86        # ... the light has swept to the pod's colour; the rest is the hold
-const K_GEM := 0.27       # paid with crystals: the crystal becomes the card here
+const K_FLY := 0.38       # shares of the beat: the card has come up and lined up at the slot
+const K_IN := 0.58        # ... it is in (the click); the lock light starts its sweep
+const K_LIT := 0.74       # ... the light is the pod's colour
+const K_RUN0 := 0.62      # light runs from the lock light along the seam ...
+const K_RUN1 := 0.78      # ... and has reached the orb
+const K_ORB := 0.74       # the orb starts to light and grow (it is full, after a small overshoot, near 0.95)
+const K_BOLT0 := 0.78     # the bolts pull outward from here ...
+const K_BOLT1 := 0.94     # ... to here
+const K_GEM := 0.26       # paid with crystals: the crystal becomes the card here
 const RED := Color(1.0, 0.16, 0.14)
 # Luna's keycard picture (icons/keycard_<tier>.png, cut by tools/cut_pods.gd): the card lies at a slant in it.
 const KEY_AXIS := 2.566   # the angle (radians) from its far end to its CONTACT end in the picture: that end goes in first
@@ -199,7 +207,7 @@ class Opening extends Control:
 	var key_pic: Texture2D
 	var gem_pic: Texture2D
 	var keyfx: Control        # the keycard(s), over the pod
-	var over: Control         # over the card: the reader panel (if painted) and the lock light
+	var over: Control         # over the card: the lock light
 	var tag: Control          # "FREE" or "x10" beside the card
 	var key_skipped := false  # a tap went past the unlock beat: its sounds stay silent
 
@@ -279,7 +287,7 @@ class Opening extends Control:
 		pod.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		add_child(pod)
 		pod.set_open(0.0)
-		# ---- the unlock beat: the keycard over the pod, then the reader and the lock light over the card
+		# ---- the unlock beat: the keycard over the pod, then the lock light over the card
 		paid = String(opts.get("paid", "key"))
 		if not (paid in ["key", "free", "crystals"]):
 			paid = "key"
@@ -896,8 +904,10 @@ class Opening extends Control:
 						shake = 0.45
 				if uk >= K_IN:
 					c += Vector2(pod.slot().dir) * 5.0 * exp(-(uk - K_IN) * 26.0)
-				rot = sin(real_t * 62.0) * 0.012 * ka * (1.0 - clampf((uk - K_OK) / (1.0 - K_OK), 0.0, 1.0))
-		pod.key_k = _ka()
+				rot = sin(real_t * 62.0) * 0.012 * ka * (1.0 - _ko())
+		pod.key_k = _kb()
+		pod.orb_k = _ko()
+		pod.orb_s = _orb_s()
 		var ko: float = clampf((t - open_at) / T_OPEN, 0.0, 1.0)
 		if t >= open_at and _once("open"):
 			Sfx.play("merge" if tier != "u" else "claim")
@@ -941,16 +951,37 @@ class Opening extends Control:
 		var uk := _uk()
 		if lite:
 			return clampf((uk - 0.3) / 0.5, 0.0, 1.0)
-		return clampf((uk - K_IN) / (K_OK - K_IN), 0.0, 1.0)
+		return clampf((uk - K_IN) / (K_LIT - K_IN), 0.0, 1.0)
+
+	# 0..1: the orb is lit
+	func _ko() -> float:
+		var uk := _uk()
+		return clampf((uk - 0.5) / 0.5, 0.0, 1.0) if lite else clampf((uk - K_ORB) / (0.95 - K_ORB), 0.0, 1.0)
+
+	# the orb's size: it grows to the row's "orb_grow", a little past it and back
+	func _orb_s() -> float:
+		var x: float = _ko() - 1.0
+		var back: float = 1.0 + 2.70158 * x * x * x + 1.70158 * x * x
+		return 1.0 + (float(pod.slot().orb_grow) - 1.0) * (_ko() if lite else back)
+
+	# 0..1: the bolts are pulled back
+	func _kb() -> float:
+		var k: float = clampf((_uk() - K_BOLT0) / (K_BOLT1 - K_BOLT0), 0.0, 1.0)
+		return 1.0 - pow(1.0 - k, 3.0)
 
 	# the pod's slot row (HomeProp.SLOT) on this screen, following the pod as it drops, squashes and nudges
 	func _slot() -> Dictionary:
 		var s := pod.slot()
 		var xf := Transform2D(pod.rotation, pod.scale, 0.0, pod.position)
-		var seam: Array = s.seam
+		var seam: Array = []
+		for path in s.seam:
+			var pts: Array = []
+			for p in path:
+				pts.append(xf * Vector2(p))
+			seam.append(pts)
 		return {"at": xf * Vector2(s.at), "w": float(s.w) * pod.scale.x, "dir": Vector2(s.dir).rotated(pod.rotation), "depth": float(s.depth),
-			"light": xf * Vector2(s.light), "light_r": float(s.light_r) * pod.scale.x, "ring": bool(s.ring),
-			"seam": [xf * Vector2(seam[0]), xf * Vector2(seam[1])]}
+			"light": xf * Vector2(s.light), "light_r": float(s.light_r) * pod.scale.x, "ring": bool(s.ring), "seam": seam,
+			"orb": xf * Vector2(s.orb), "orb_r": float(s.orb_r) * pod.scale.x}
 
 	# where card j is at this moment: it comes up from the bottom of the screen in an arc, large, turning
 	# until its contact end points into the slot, then slides in along the slot's own direction.
@@ -976,8 +1007,11 @@ class Opening extends Control:
 		var a := 1.0
 		if kf < 1.0:
 			var ef: float = 1.0 - pow(1.0 - kf, 2.0)
+			# into a slot that faces down or sideways it swings round the pod; into one in the foot it comes straight up
 			var p0 := Vector2(size.x * 0.5 + ps0 * 0.5, size.y + length * 1.2)
 			var p1 := Vector2(size.x * 0.5 + ps0 * 0.9, e0.y - length * 0.4)
+			if dir.y < -0.5:
+				p1 = Vector2(e0.x + ps0 * 0.35, lerpf(e0.y, size.y, 0.6))
 			pos = p0.lerp(p1, ef).lerp(p1.lerp(e0, ef), ef)
 			rot = lerpf(0.3, rot1, ef * ef * (3.0 - 2.0 * ef))
 			sc = sc1 * lerpf(2.2, 1.0, ef)
@@ -999,8 +1033,7 @@ class Opening extends Control:
 		var pts := PackedVector2Array([xf * Vector2(-hs.x, -hs.y), xf * Vector2(hs.x, -hs.y), xf * Vector2(hs.x, hs.y), xf * Vector2(-hs.x, hs.y)])
 		if bool(st.clip):
 			var dir: Vector2 = s.dir
-			var lip: float = float(s.w) * 0.12 if pod.part("reader") != null else 0.0   # behind a painted reader's lip
-			var edge: Vector2 = Vector2(s.at) + dir * lip
+			var edge: Vector2 = s.at
 			var side := dir.orthogonal() * 3000.0
 			var keep := PackedVector2Array([edge - side, edge + side, edge + side - dir * 3000.0, edge - side - dir * 3000.0])
 			var res: Array = Geometry2D.intersect_polygons(pts, keep)
@@ -1050,30 +1083,23 @@ class Opening extends Control:
 	func _light_a() -> float:
 		return clampf((t - T_DROP * 0.5) / (T_DROP * 0.5), 0.0, 1.0) * (1.0 - clampf((t - T_DROP - t_lock) / 0.2, 0.0, 1.0))
 
-	# over the card: the reader panel once more (if it is painted), so the card goes BEHIND its lip, and the
-	# lock light itself (Luna's light picture tinted, or a ring / spot of light where HomeProp.SLOT says)
+	# over the card: the lock light itself, where HomeProp's row says: a ring (today's lock ring) or a small bar
 	func _draw_over() -> void:
 		var la := _light_a()
 		if la <= 0.0:
 			return
 		var lc := _light_col()
-		var reader := pod.part("reader")
-		var light := pod.part("light")
-		if reader != null or light != null:
-			over.draw_set_transform(pod.position, pod.rotation, pod.scale)
-			if reader != null:
-				over.draw_texture_rect(reader, pod.reader_rect(), false, Color(1, 1, 1, pod.parts_a()))
-			if light != null:
-				over.draw_texture_rect(light, pod.light_rect(), false, Color(lc, la))
-			over.draw_set_transform_matrix(Transform2D.IDENTITY)
-		if light == null:
-			var s := _slot()
-			var lp: Vector2 = s.light
-			var lr: float = s.light_r
-			if bool(s.ring):
-				over.draw_arc(lp, lr, 0.0, TAU, 40, Color(lc, la), maxf(lr * 0.3, 2.5), true)
-			else:
-				over.draw_circle(lp, lr, Color(lc, la))
+		var s := _slot()
+		var lp: Vector2 = s.light
+		var lr: float = s.light_r
+		if bool(s.ring):
+			over.draw_arc(lp, lr, 0.0, TAU, 40, Color(lc, la), maxf(lr * 0.3, 2.5), true)
+		else:
+			var along := Vector2(s.dir).orthogonal() * lr
+			var th: float = maxf(lr * 0.45, 2.5)
+			over.draw_line(lp - along, lp + along, Color(lc, la), th, true)
+			over.draw_circle(lp - along, th * 0.5, Color(lc, la))
+			over.draw_circle(lp + along, th * 0.5, Color(lc, la))
 
 	# "FREE" (the free open) or "x10" (Open 10) rides beside the card and goes as the card goes in
 	func _apply_tag() -> void:
@@ -1118,23 +1144,51 @@ class Opening extends Control:
 				var mid := _key_at((key_n - 1) / 2, s)
 				for g in 5:
 					fx.draw_circle(Vector2(mid.pos), float(mid.len) * (0.18 + 0.13 * g), Color(0.6, 0.9, 1.0, 0.15 * kx))
-		if ka > 0.0 and not lite:
-			var kr0: float = clampf((uk - K_IN) / (1.0 - K_IN), 0.0, 1.0)
-			var fade: float = 1.0 - clampf((t - open_at) / 0.2, 0.0, 1.0)
+		var fade: float = 1.0 - clampf((t - open_at) / 0.2, 0.0, 1.0)
+		var op: Vector2 = s.orb
+		var ko := _ko()
+		if not lite:
+			# light runs from the lock light to the orb (today's pods: out along the seam both ways)
+			var ks: float = clampf((uk - K_RUN0) / (K_RUN1 - K_RUN0), 0.0, 1.0)
+			if ks > 0.0:
+				var es: float = 1.0 - pow(1.0 - ks, 2.0)
+				var sc_col := col.lightened(0.5)
+				for path in s.seam:
+					var total := 0.0
+					var from := lp
+					for p in path:
+						total += from.distance_to(Vector2(p))
+						from = p
+					var left: float = total * es
+					from = lp
+					for p in path:   # the lit part of the path, piece by piece
+						var d: float = from.distance_to(Vector2(p))
+						var tip: Vector2 = from.lerp(Vector2(p), clampf(left / maxf(d, 0.001), 0.0, 1.0))
+						fx.draw_line(from, tip, Color(sc_col, 0.2 * fade), 8.0, true)
+						fx.draw_line(from, tip, Color(sc_col, 0.7 * fade), 2.5, true)
+						left -= d
+						if left <= 0.0:
+							fx.draw_circle(tip, 4.0, Color(1, 1, 1, 0.9 * (1.0 - ks) * fade))
+							break
+						from = p
+			# a ring runs out from the orb as it lights (Legendary: a second, wider one)
+			var kr0: float = clampf((uk - K_ORB) / (1.0 - K_ORB), 0.0, 1.0)
 			for i in (2 if tier == "l" else 1):
-				var kr: float = clampf(kr0 * 1.2 - 0.28 * i, 0.0, 1.0)
+				var kr: float = clampf(kr0 * 1.25 - 0.3 * i, 0.0, 1.0)
 				if kr <= 0.0 or kr >= 1.0:
 					continue
 				var er: float = 1.0 - pow(1.0 - kr, 2.0)
-				fx.draw_arc(lp, lr * (1.2 + (4.5 + 2.5 * i) * er), 0.0, TAU, 48, Color(lc.lightened(0.3), 0.9 * (1.0 - kr) * fade), 3.2 - 1.6 * kr, true)
-			var ks: float = clampf(kr0 * 1.35, 0.0, 1.0)
-			var es: float = 1.0 - pow(1.0 - ks, 2.0)
-			var sc_col := col.lightened(0.5)
-			for end in s.seam:
-				var tip: Vector2 = lp.lerp(Vector2(end), es)
-				fx.draw_line(lp, tip, Color(sc_col, 0.2 * fade), 8.0, true)
-				fx.draw_line(lp, tip, Color(sc_col, 0.7 * fade), 2.5, true)
-				fx.draw_circle(tip, 4.0, Color(1, 1, 1, 0.9 * (1.0 - ks) * fade))
+				fx.draw_arc(op, float(s.orb_r) * (1.1 + (2.6 + 1.6 * i) * er), 0.0, TAU, 48, Color(col.lightened(0.55), 0.9 * (1.0 - kr) * fade), 3.2 - 1.6 * kr, true)
+		# THE ORB lights and grows. With Luna's orb picture the pod draws it and this is only its glow;
+		# without one (today's pods) this glow at the lock IS the orb.
+		if ko > 0.0:
+			var orr: float = float(s.orb_r) * _orb_s()
+			var own: float = 0.45 if pod.has_orb() else 1.0
+			for g in 6:
+				fx.draw_circle(op, orr * (0.5 + 0.34 * g), Color(col.lightened(0.35), 0.13 * ko * fade * own))
+			fx.draw_circle(op, orr * 0.42, Color(col.lightened(0.75), 0.55 * ko * fade * own))
+			fx.draw_circle(op, orr * 0.2, Color(1, 1, 1, 0.8 * ko * fade * own))
+
 
 	# light over the pod: the dust ring as it lands, the lock ring lighting round, the core flare, sparks
 	func _draw_fx() -> void:

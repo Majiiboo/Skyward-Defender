@@ -9,6 +9,7 @@ extends Control
 var kind := "drone"
 var tier := ""           # "u" / "e" / "l": Luna's Store chest in three pieces (icons/chest3d_<tier>_body / _lid / _burst), set before add_child
 var _pod := false        # Luna's SUPPLY POD (icons/pod_<tier>_base / _left / _right / _burst, one frame): the two shell halves slide apart (2026-11-28)
+var _pod2 := false       # Luna's KEYCARD POD (icons/pod2_<tier>_frame / _door_l / _door_r / _orb / _bolt, one frame): see SLOT2
 var _stacked := false    # the tier pieces share one frame (LUNA-BRIEF-store-2.md), so the lid draws over the body's own rect
 var t := 0.0
 var _open := 0.0         # 0 closed .. 1 lid fully up (chest)
@@ -34,14 +35,18 @@ func _ready() -> void:
 		for n in ["chest3d_body", "chest3d_lid", "chest3d_burst"]:
 			if ResourceLoader.exists("res://icons/%s.png" % n):
 				_tex[n] = load("res://icons/%s.png" % n)
-	if has_pod(pt):
+	if kind == "chest" and has_pod2(pt):
+		# THE KEYCARD POD (LUNA-BRIEF-keycard-pod-set.md): picked up by itself the day its pieces are cut
+		for p in POD2_NEED + POD2_MAY:
+			if ResourceLoader.exists("res://icons/pod2_%s_%s.png" % [pt, p]):
+				_tex["pod2_" + p] = load("res://icons/pod2_%s_%s.png" % [pt, p])
+		_pod = true
+		_pod2 = true
+	elif has_pod(pt):
 		for p in ["base", "left", "right", "burst"]:
 			_tex["pod_" + p] = load("res://icons/pod_%s_%s.png" % [pt, p])
 		if ResourceLoader.exists("res://icons/pod_%s_rings.png" % pt):
 			_tex["pod_rings"] = load("res://icons/pod_%s_rings.png" % pt)
-		for p in PARTS:   # the keycard reader's optional parts (see SLOT)
-			if has_part(pt, p):
-				_tex["pod_" + p] = load("res://icons/pod_%s_%s.png" % [pt, p])
 		_pod = true
 	elif tier != "" and has_tier(tier):
 		for p in ["body", "lid", "burst"]:
@@ -141,7 +146,7 @@ static func draw_drone(ci: CanvasItem, centre: Vector2, w: float, t: float, turn
 
 # light from inside the chest while the lid is up (Luna's burst, added as light)
 func _draw_light() -> void:
-	if kind != "chest" or _open <= 0.01 or not (_pod or _tex.has("chest3d_burst")):
+	if kind != "chest" or _open <= 0.01 or _pod2 or not (_pod or _tex.has("chest3d_burst")):
 		return
 	if _pod:
 		var pr := _pod_rect()
@@ -169,8 +174,8 @@ func _draw_light() -> void:
 
 # the pod's frame on this control (all its pieces share it)
 func _pod_rect() -> Rect2:
-	var b: Texture2D = _tex.pod_base
-	var w := size.x * 0.86 / float(POD_BODY.get(tier if tier != "" else "u", 0.65))   # sized by the shell, not by the picture's box
+	var b: Texture2D = _tex.pod2_frame if _pod2 else _tex.pod_base
+	var w := size.x * 0.86 / float((POD2_BODY if _pod2 else POD_BODY).get(tier if tier != "" else "u", 0.65))   # sized by the shell, not by the picture's box
 	var h := w * b.get_height() / b.get_width()
 	var c := size * 0.5 + Vector2(0, sin(t * 1.8) * 1.2 * (0.0 if still else 1.0))
 	return Rect2(c.x - w * 0.5, c.y - h * 0.5, w, h)
@@ -193,106 +198,149 @@ const CORE := {"u": Vector2(0.5, 0.55), "e": Vector2(0.5, 0.55), "l": Vector2(0.
 const LOCK := {"u": Vector2(0.5, 0.552), "e": Vector2(0.5, 0.577), "l": Vector2(0.5, 0.487)}
 const LOCK_R := {"u": 0.036, "e": 0.04, "l": 0.05}   # the lock ring's radius, as a share of the frame width
 
-# THE KEYCARD SLOT (2026-12-02, Rudy: "build something that will accept the key... the card goes in, and
-# then an animation of it unlocking"). ONE row per pod; the unlock beat of the opening (ChestReveal) reads
-# nothing else about where things are. All positions are shares of the pod's frame, like LOCK above.
-# TODAY'S pods have no reader, so the lock ring's bar is the slot and the ring itself is the light.
-# WHEN THE PODS ARE REPAINTED with a card reader: re-tune these rows, nothing else.
-#   at       the mouth of the slot: its middle, on the edge the card disappears behind
-#   w        the slot's width, as a share of the frame WIDTH (the card is shown a little narrower than this)
-#   dir      the way the card travels as it goes in ((0, 1) = from above, downwards)
-#   depth    how much of the card's length goes in (1 = all of it)
-#   light    the lock light's middle;  light_r  its radius, as a share of the frame width
-#   ring     true = the light is a ring of that radius (today's lock ring), false = a spot (a light bar)
-#   seam     the two ends of the line the doors meet on (the light runs out along it when the card is taken)
-#   bolts    where the four clamps sit (only used if icons/pod_<tier>_bolt.png exists);  bolt_w  one clamp's
-#            width as a share of the frame width;  bolt_pull  how far they pull outward, the same share
-# OPTIONAL PARTS, picked up by themselves when the file exists (none exist today):
-#   icons/pod_<tier>_reader.png   the reader panel ALONE, painted in the pod's frame (same canvas as
-#                                 pod_<tier>_base.png). It is drawn over the card, so the card goes behind its lip.
-#   icons/pod_<tier>_bolt.png     ONE clamp, its own small picture, painted as the TOP-LEFT one; drawn four
-#                                 times (mirrored for the other corners) and pulled outward when the card is taken
-#   icons/pod_<tier>_light.png    the lock light alone, painted WHITE (code tints it red / white / the tier
-#                                 colour), its own small picture, drawn 2 x light_r wide at "light"
+# THE KEYCARD UNLOCK (2026-12-02, Rudy: "build something that will accept the key... the card goes in, and
+# then an animation of it unlocking"; then: an ORB that "could glow and grow with the animation").
+# ONE row per pod says where everything is; the unlock beat of the opening (ChestReveal) and the drawing
+# below read nothing else. All positions are shares of the pod's frame, like LOCK above.
+#   at        the mouth of the slot: its middle, on the edge the card disappears behind
+#   w         the slot's width, as a share of the frame WIDTH (the card is shown a little narrower)
+#   dir       the way the card travels as it goes in: (0, 1) = from above, downwards; (0, -1) = upwards
+#   depth     how much of the card's length goes in (1 = all of it)
+#   light     the lock light's middle;  light_r  half its width, as a share of the frame width
+#   ring      true = the light is a ring of that radius (today's lock ring), false = a small bar of light
+#   seam      the PATHS the light runs along, from "light", once the card is taken: a list of paths, each a
+#             list of points (today: one to each end of the seam; the keycard pod: one path, to the foot of
+#             the seam and up it into the orb)
+#   orb       the middle of the orb that lights and grows;  orb_r  its radius (share of the frame width);
+#             orb_grow  how big it gets (1.35 = a third bigger)
+#   bolts     the middles of the four clamps, the FIRST is the painted one (top-left); the other three are
+#             that picture mirrored;  bolt_pull  how far they pull outward (share of the frame width)
+#   door      how far each door slides when the pod opens (share of the frame width)
+# SLOT is TODAY'S pods (pod_<tier>_base / _left / _right / _burst). They have no reader and no orb: the lock
+# ring's bar is the slot, the ring is the light, and a glow at the lock stands in for the orb. No bolts.
 const SLOT := {
 	"u": {"at": Vector2(0.5, 0.552), "w": 0.2, "dir": Vector2(0, 1), "depth": 0.92, "light": Vector2(0.5, 0.552), "light_r": 0.036, "ring": true,
-		"seam": [Vector2(0.5, 0.2), Vector2(0.5, 0.82)], "bolts": [Vector2(0.3, 0.32), Vector2(0.7, 0.32), Vector2(0.3, 0.74), Vector2(0.7, 0.74)], "bolt_w": 0.12, "bolt_pull": 0.05},
+		"seam": [[Vector2(0.5, 0.2)], [Vector2(0.5, 0.82)]], "orb": Vector2(0.5, 0.552), "orb_r": 0.06, "orb_grow": 1.35, "bolts": [], "bolt_pull": 0.0, "door": 0.2},
 	"e": {"at": Vector2(0.5, 0.577), "w": 0.2, "dir": Vector2(0, 1), "depth": 0.92, "light": Vector2(0.5, 0.577), "light_r": 0.04, "ring": true,
-		"seam": [Vector2(0.5, 0.14), Vector2(0.5, 0.86)], "bolts": [Vector2(0.3, 0.32), Vector2(0.7, 0.32), Vector2(0.3, 0.74), Vector2(0.7, 0.74)], "bolt_w": 0.12, "bolt_pull": 0.05},
+		"seam": [[Vector2(0.5, 0.14)], [Vector2(0.5, 0.86)]], "orb": Vector2(0.5, 0.577), "orb_r": 0.065, "orb_grow": 1.35, "bolts": [], "bolt_pull": 0.0, "door": 0.2},
 	"l": {"at": Vector2(0.5, 0.487), "w": 0.2, "dir": Vector2(0, 1), "depth": 0.92, "light": Vector2(0.5, 0.487), "light_r": 0.05, "ring": true,
-		"seam": [Vector2(0.5, 0.22), Vector2(0.5, 0.8)], "bolts": [Vector2(0.3, 0.32), Vector2(0.7, 0.32), Vector2(0.3, 0.74), Vector2(0.7, 0.74)], "bolt_w": 0.12, "bolt_pull": 0.05},
+		"seam": [[Vector2(0.5, 0.22)], [Vector2(0.5, 0.8)]], "orb": Vector2(0.5, 0.487), "orb_r": 0.075, "orb_grow": 1.35, "bolts": [], "bolt_pull": 0.0, "door": 0.2},
 }
-const PARTS := ["reader", "bolt", "light"]
-var key_k := 0.0          # the opening sets it: 0 the clamps hold .. 1 pulled back (the card was taken)
+# SLOT2 is THE KEYCARD POD (LUNA-BRIEF-keycard-pod-set.md): icons/pod2_<tier>_frame / _door_l / _door_r (needed),
+# _orb and _bolt (optional), ALL CUT WITH ONE BOX so they share a frame. It is used BY ITSELF the day the three
+# needed pictures of a tier exist; until then the tier keeps today's pod. The card goes UP into the slot in
+# the foot, the slot light turns, light runs up the seam into the orb, the orb lights and grows, the bolts
+# pull back, the doors slide apart.
+# !! THESE NUMBERS ARE GUESSES from the Epic test picture (art_src/pods/podkey_e_test.webp, which has no orb
+# and its slot elsewhere). MEASURE EVERY ONE on the cut pictures when the set lands (REVIEW-pods.md lists how).
+const SLOT2 := {
+	"u": {"at": Vector2(0.5, 0.905), "w": 0.26, "dir": Vector2(0, -1), "depth": 0.85, "light": Vector2(0.68, 0.905), "light_r": 0.025, "ring": false,
+		"seam": [[Vector2(0.5, 0.905), Vector2(0.5, 0.85), Vector2(0.5, 0.5)]], "orb": Vector2(0.5, 0.5), "orb_r": 0.13, "orb_grow": 1.35,
+		"bolts": [Vector2(0.157, 0.157), Vector2(0.843, 0.157), Vector2(0.157, 0.857), Vector2(0.843, 0.857)], "bolt_pull": 0.05, "door": 0.26},
+	"e": {"at": Vector2(0.5, 0.905), "w": 0.26, "dir": Vector2(0, -1), "depth": 0.85, "light": Vector2(0.68, 0.905), "light_r": 0.025, "ring": false,
+		"seam": [[Vector2(0.5, 0.905), Vector2(0.5, 0.85), Vector2(0.5, 0.5)]], "orb": Vector2(0.5, 0.5), "orb_r": 0.16, "orb_grow": 1.35,
+		"bolts": [Vector2(0.157, 0.157), Vector2(0.843, 0.157), Vector2(0.157, 0.857), Vector2(0.843, 0.857)], "bolt_pull": 0.05, "door": 0.26},
+	"l": {"at": Vector2(0.5, 0.905), "w": 0.26, "dir": Vector2(0, -1), "depth": 0.85, "light": Vector2(0.68, 0.905), "light_r": 0.025, "ring": false,
+		"seam": [[Vector2(0.5, 0.905), Vector2(0.5, 0.85), Vector2(0.5, 0.5)]], "orb": Vector2(0.5, 0.5), "orb_r": 0.18, "orb_grow": 1.35,
+		"bolts": [Vector2(0.157, 0.157), Vector2(0.843, 0.157), Vector2(0.157, 0.857), Vector2(0.843, 0.857)], "bolt_pull": 0.05, "door": 0.26},
+}
+const POD2_BODY := {"u": 1.1, "e": 1.1, "l": 1.1}   # like POD_BODY, for the keycard pod. It is TALL, so this is above 1: its width is 0.86 / this of the control, which keeps its height inside (GUESS: measure)
+const POD2_NEED := ["frame", "door_l", "door_r"]
+const POD2_MAY := ["orb", "bolt"]
+const ORB_ASLEEP := 0.4   # how bright Luna's LIT orb picture is shown while the pod is locked
+var key_k := 0.0          # the opening sets these: 0 the clamps hold .. 1 pulled back
+var orb_k := 0.0          # 0 the orb asleep .. 1 lit
+var orb_s := 1.0          # the orb's size (it grows as it lights)
 
-# a row of SLOT in this control's own coordinates (points and lengths in pixels; "dir" stays a direction)
+static func has_pod2(k: String) -> bool:
+	for p in POD2_NEED:
+		if not ResourceLoader.exists("res://icons/pod2_%s_%s.png" % [k, p]):
+			return false
+	return true
+
+func is_pod2() -> bool:
+	return _pod2
+
+# true when the orb is Luna's picture (else the opening draws a glow where the row says)
+func has_orb() -> bool:
+	return _tex.has("pod2_orb")
+
+func _row() -> Dictionary:
+	var k := tier if tier != "" else "u"
+	return (SLOT2 if _pod2 else SLOT).get(k, SLOT["u"])
+
+# this pod's row in this control's own coordinates (points and lengths in pixels; "dir" stays a direction)
 func slot() -> Dictionary:
-	var row: Dictionary = SLOT.get(tier if tier != "" else "u", SLOT["u"])
 	if not _pod:
-		return {"at": size * 0.5, "w": size.x * 0.2, "dir": Vector2(0, 1), "depth": 0.92, "light": size * 0.5, "light_r": 10.0, "ring": true, "seam": [size * Vector2(0.5, 0.2), size * Vector2(0.5, 0.8)]}
+		return {"at": size * 0.5, "w": size.x * 0.2, "dir": Vector2(0, 1), "depth": 0.92, "light": size * 0.5, "light_r": 10.0, "ring": true,
+			"seam": [[size * Vector2(0.5, 0.2)], [size * Vector2(0.5, 0.8)]], "orb": size * 0.5, "orb_r": 14.0, "orb_grow": 1.35}
+	var row := _row()
 	var r := _pod_rect()
-	var seam: Array = row.seam
+	var seam: Array = []
+	for path in row.seam:
+		var pts: Array = []
+		for p in path:
+			pts.append(r.position + r.size * Vector2(p))
+		seam.append(pts)
 	return {"at": r.position + r.size * Vector2(row.at), "w": r.size.x * float(row.w), "dir": Vector2(row.dir).normalized(), "depth": float(row.depth),
-		"light": r.position + r.size * Vector2(row.light), "light_r": r.size.x * float(row.light_r), "ring": bool(row.ring),
-		"seam": [r.position + r.size * Vector2(seam[0]), r.position + r.size * Vector2(seam[1])]}
+		"light": r.position + r.size * Vector2(row.light), "light_r": r.size.x * float(row.light_r), "ring": bool(row.ring), "seam": seam,
+		"orb": r.position + r.size * Vector2(row.orb), "orb_r": r.size.x * float(row.orb_r), "orb_grow": float(row.orb_grow)}
 
-# an optional part's picture, or null (the opening draws the reader over the card and tints the light)
-func part(name: String) -> Texture2D:
-	return _tex.get("pod_" + name, null)
-
-static func has_part(k: String, name: String) -> bool:
-	return ResourceLoader.exists("res://icons/pod_%s_%s.png" % [k, name])
-
-# how solid the reader and the clamps are: they go as the doors part
+# how solid the orb and the clamps are: they go as the doors part
 func parts_a() -> float:
 	return clampf(1.0 - _open * 3.0, 0.0, 1.0)
 
-# the reader panel, for the opening to draw once more OVER the card (same frame as the pod)
-func reader_rect() -> Rect2:
-	return _pod_rect() if _pod else Rect2(Vector2.ZERO, size)
-
-func light_rect() -> Rect2:
-	var s := slot()
-	var lt := part("light")
-	var w: float = float(s.light_r) * 2.0
-	var h: float = w * lt.get_height() / lt.get_width() if lt != null else w
-	return Rect2(Vector2(s.light) - Vector2(w, h) * 0.5, Vector2(w, h))
-
-# the clamps (if painted) and the reader, on top of the two halves
-func _draw_parts(r: Rect2) -> void:
+# THE KEYCARD POD: the frame (cap, foot with the slot, rails, the lit chamber), the two doors sliding
+# straight apart, the four clamps (one picture, mirrored), the orb (asleep = her lit picture shown dim).
+func _draw_pod2() -> void:
+	var r := _pod_rect()
+	var row := _row()
+	draw_texture_rect(_tex.pod2_frame, r, false)
+	var ease := _open * _open * (3.0 - 2.0 * _open)
+	var sl: float = ease * r.size.x * float(row.door)
+	draw_texture_rect(_tex.pod2_door_l, Rect2(r.position + Vector2(-sl, 0), r.size), false)
+	draw_texture_rect(_tex.pod2_door_r, Rect2(r.position + Vector2(sl, 0), r.size), false)
 	var a := parts_a()
 	if a <= 0.0:
 		return
-	var row: Dictionary = SLOT.get(tier if tier != "" else "u", SLOT["u"])
-	var bolt := part("bolt")
-	if bolt != null:
-		var bw: float = r.size.x * float(row.bolt_w)
-		var bh: float = bw * bolt.get_height() / bolt.get_width()
-		for bp in row.bolts:
-			var p: Vector2 = r.position + r.size * Vector2(bp)
-			var out := Vector2(signf(Vector2(bp).x - 0.5), signf(Vector2(bp).y - 0.5))
-			p += out.normalized() * r.size.x * float(row.bolt_pull) * key_k
-			draw_set_transform(p, 0.0, Vector2(-out.x, -out.y))   # painted as the top-left one: mirrored for the others
-			draw_texture_rect(bolt, Rect2(-bw * 0.5, -bh * 0.5, bw, bh), false, Color(1, 1, 1, a))
+	var bolts: Array = row.bolts
+	if _tex.has("pod2_bolt") and bolts.size() == 4:
+		var b0: Vector2 = r.position + r.size * Vector2(bolts[0])
+		var mid := (Vector2(bolts[0]) + Vector2(bolts[3])) * 0.5
+		for bp in bolts:
+			var flip := Vector2(-1.0 if Vector2(bp).x > mid.x else 1.0, -1.0 if Vector2(bp).y > mid.y else 1.0)
+			var out := Vector2(signf(Vector2(bp).x - mid.x), signf(Vector2(bp).y - mid.y)).normalized()
+			var p: Vector2 = r.position + r.size * Vector2(bp) + out * r.size.x * float(row.bolt_pull) * key_k
+			draw_set_transform(p, 0.0, flip)   # the whole frame, mirrored about the clamp's own middle
+			draw_texture_rect(_tex.pod2_bolt, Rect2(r.position - b0, r.size), false, Color(1, 1, 1, a))
 		draw_set_transform_matrix(Transform2D.IDENTITY)
-	var reader := part("reader")
-	if reader != null:
-		draw_texture_rect(reader, r, false, Color(1, 1, 1, a))
+	if has_orb():
+		var oc: Vector2 = r.position + r.size * Vector2(row.orb)
+		var lit: float = lerpf(ORB_ASLEEP, 1.0, clampf(orb_k, 0.0, 1.0))
+		draw_set_transform(oc, 0.0, Vector2.ONE * orb_s)
+		draw_texture_rect(_tex.pod2_orb, Rect2(r.position - oc, r.size), false, Color(lit, lit, lit, a))
+		draw_set_transform_matrix(Transform2D.IDENTITY)
 
 # in this control's own coordinates (the opening draws its light there)
 func core_at() -> Vector2:
 	if not _pod:
 		return size * Vector2(0.5, 0.45)
+	if _pod2:
+		return Vector2(slot().orb)   # the light and the cards come out of where the orb was
 	var r := _pod_rect()
 	return r.position + r.size * Vector2(CORE.get(tier if tier != "" else "u", Vector2(0.5, 0.55)))
 
 func lock_at() -> Vector2:
 	if not _pod:
 		return size * Vector2(0.5, 0.5)
+	if _pod2:
+		return Vector2(slot().orb)
 	var r := _pod_rect()
 	return r.position + r.size * Vector2(LOCK.get(tier if tier != "" else "u", Vector2(0.5, 0.55)))
 
 func lock_r() -> float:
+	if _pod2:
+		return float(slot().orb_r) * 0.5
 	return _pod_rect().size.x * float(LOCK_R.get(tier if tier != "" else "u", 0.04)) if _pod else 10.0
 
 # the opening drives the pod itself (ChestReveal): 0 shut .. 1 the halves fully apart
@@ -306,6 +354,9 @@ func set_open(k: float) -> void:
 # The Legendary pod's two gold rings (pod_l_rings.png, cut out of its base by cut_pods) come in only
 # as it opens: shut, the halves show their own ring stubs, and both at once read as doubled rings.
 func _draw_pod() -> void:
+	if _pod2:
+		_draw_pod2()
+		return
 	var r := _pod_rect()
 	draw_texture_rect(_tex.pod_base, r, false)
 	var ease := _open * _open * (3.0 - 2.0 * _open)
@@ -318,7 +369,6 @@ func _draw_pod() -> void:
 		draw_set_transform(Vector2(s * sl, -ease * r.size.y * 0.02), s * 0.07 * ease, Vector2.ONE)
 		draw_texture_rect(_tex.pod_left if s < 0.0 else _tex.pod_right, r, false)
 	draw_set_transform_matrix(Transform2D.IDENTITY)
-	_draw_parts(r)
 
 func _draw_chest() -> void:
 	if _pod:
