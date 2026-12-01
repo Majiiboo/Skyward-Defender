@@ -163,6 +163,22 @@ const SETS := {
 			{"p": "tentacle_r2", "at": Vector2(690, 458), "pv": Vector2(0.08, 0.85), "layer": "back", "kind": "sway", "amt": 1.0},
 		],
 	},
+	# Mirage: the fox; small boot jets, her scarf and her flame-tipped tail trail softly behind a move.
+	"mirage": {
+		"origin": Vector2(525, 495), "len": 730.0,
+		"body":    {"at": Vector2(528, 485), "pv": Vector2(0.5, 0.0)},
+		"helmet":  {"at": Vector2(515, 316), "pv": Vector2(0.5, 0.5)},
+		"flipper": {"at": Vector2(446, 548), "pv": Vector2(0.92, 0.5)},
+		"arm":     {"at": Vector2(592, 505), "pv": Vector2(0.15, 0.9), "rot": 0.53, "hand": 0.93, "top_rot": 0.53, "skew": -0.53},
+		"leg_l":   {"at": Vector2(497, 700), "pv": Vector2(0.5, 0.1)},
+		"leg_r":   {"at": Vector2(578, 680), "pv": Vector2(0.5, 0.1)},
+		"jets":    [Vector2(497, 840), Vector2(578, 828)],
+		"rifle_len": 250.0, "flap": 0.2, "tuck": 0.1, "splay": 0.04, "boot_jets": true,
+		"extras": [
+			{"p": "tail", "at": Vector2(516, 610), "pv": Vector2(0.93, 0.25), "layer": "back", "kind": "trail", "amt": 0.45},
+			{"p": "scarf", "at": Vector2(540, 520), "pv": Vector2(0.15, 0.3), "layer": "top", "kind": "trail", "amt": 0.4},
+		],
+	},
 	# Orbit: the owl flies on his wings (no jets); the fan of tail feathers swings, the long rifle under his right wing.
 	"orbit": {
 		"origin": Vector2(512, 565), "len": 597.0,
@@ -436,6 +452,19 @@ static func _rifle(s: State, kit: Dictionary, aim: float, kick: float) -> Array:
 	var at := hand + Vector2(0, kick * (0.8 if heavy else 0.55)).rotated(rot)
 	return [_local(at, rot, Vector2(1, -1) if turn_over else Vector2.ONE), tx, grip, muz, size]
 
+# one leg (0 left, 1 right) inside the figure: it swings behind a sideways move, stretches out behind a climb,
+# tucks and splays when he backs up; a slow paddle when he hangs still
+static func _leg(s: State, kit: Dictionary, i: int) -> Transform2D:
+	var p: Dictionary = kit["leg_l" if i == 0 else "leg_r"]
+	var side := -1.0 if i == 0 else 1.0
+	var tuck := maxf(-s.trail, 0.0)
+	var reach := maxf(s.trail, 0.0)
+	var casting := sin(clampf(s.cast, 0.0, 1.0) * PI)
+	var paddle := sin(s.t * 2.6 + i * PI) * 0.07 * (1.0 - s.speed)
+	var rot: float = s.leg[i] + paddle - side * float(kit.get("splay", 0.0)) * (1.0 - 0.6 * reach) - side * (0.34 * tuck + 0.3 * casting) + side * 0.05 * reach
+	var ln := 1.0 + 0.16 * reach - 0.2 * tuck
+	return _local(p.at + Vector2(0, 14.0 * reach - 6.0 * tuck), rot, Vector2(1.0, ln))
+
 static func _draw_rifle(c: CanvasItem, m: Transform2D, rf: Array, col: Color) -> void:
 	var rsize: Vector2 = rf[4]
 	c.draw_set_transform_matrix(m * (rf[0] as Transform2D))
@@ -457,19 +486,14 @@ static func draw(c: CanvasItem, s: State, pos: Vector2, height: float, alpha: fl
 	# the legs, under everything: they swing behind a sideways move, stretch out behind a climb,
 	# tuck and splay when he backs up; a slow paddle when he hangs still
 	for i in 2:
-		var p: Dictionary = kit["leg_l" if i == 0 else "leg_r"]
-		var side := -1.0 if i == 0 else 1.0
-		var paddle := sin(s.t * 2.6 + i * PI) * 0.07 * (1.0 - s.speed)
-		var rot: float = s.leg[i] + paddle - side * float(kit.get("splay", 0.0)) * (1.0 - 0.6 * reach) - side * (0.34 * tuck + 0.3 * casting) + side * 0.05 * reach
-		var ln := 1.0 + 0.16 * reach - 0.2 * tuck
-		_put(c, root * _local(p.at + Vector2(0, 14.0 * reach - 6.0 * tuck), rot, Vector2(1.0, ln)), tex(id, "leg_l" if i == 0 else "leg_r"), p.pv, col)
+		_put(c, root * _leg(s, kit, i), tex(id, "leg_l" if i == 0 else "leg_r"), kit["leg_l" if i == 0 else "leg_r"].pv, col)
 	_draw_extras(c, s, kit, root, "back", col)
 	var arm: Dictionary = kit.arm
 	if cls == "twin":
 		# two pistols: the left arm is the right one mirrored, with its own weapon and its own kick
 		var lm := root * MIRROR
 		_draw_rifle(c, lm, _rifle(s, kit, -s.aim, s.kick2), col)
-		_put(c, lm * _local(arm.at + Vector2(0, s.kick2 * 0.45), _arm_rot(s, kit, -s.aim)), tex(id, "arm"), arm.pv, col)
+		_put(c, lm * _local(arm.at + Vector2(0, s.kick2 * 0.45), _arm_rot(s, kit, -s.aim) + float(arm.get("skew", 0.0))), tex(id, "arm"), arm.pv, col)
 	else:
 		# the flipper: it strokes as he flies (faster with speed), sweeps back in a climb or when he
 		# moves toward its own side, and flings forward on the ability
@@ -483,7 +507,7 @@ static func draw(c: CanvasItem, s: State, pos: Vector2, height: float, alpha: fl
 	var rf := _rifle(s, kit, s.aim, s.kick)
 	if cls != "heavy":
 		_draw_rifle(c, root, rf, col)
-	_put(c, root * _local(arm.at + Vector2(0, s.kick * 0.45), _arm_rot(s, kit, s.aim)), tex(id, "arm"), arm.pv, col)
+	_put(c, root * _local(arm.at + Vector2(0, s.kick * 0.45), _arm_rot(s, kit, s.aim) + float(arm.get("skew", 0.0))), tex(id, "arm"), arm.pv, col)   # skew: an arm PAINTED at an angle is turned back by it; his hand is still found with rot / top_rot
 	# the body with his pack, then the helmet: the head turns to the nearest bug, leads into a
 	# lean, and nods back a beat after each shot
 	_put(c, root * _local(kit.body.at, 0.0), tex(id, "body"), kit.body.pv, col)
@@ -511,7 +535,10 @@ static func draw_flames(c: CanvasItem, s: State, pos: Vector2, height: float, al
 		var flick := 0.86 + 0.14 * sin(s.t * 31.0 + i * 2.1) + 0.06 * sin(s.t * 53.0 + i)
 		var ln := (0.5 + 0.55 * maxf(s.trail, 0.0) - 0.25 * maxf(-s.trail, 0.0) + 0.25 * s.speed + 0.5 * sin(clampf(s.cast, 0.0, 1.0) * PI)) * flick
 		var size := Vector2(tx.get_width() * 1.5, tx.get_height() * 2.0 * ln)
-		c.draw_set_transform_matrix(root * _local(kit.jets[i], s.leg[i] * 0.5))
+		if bool(kit.get("boot_jets", false)) and i < 2:   # jets in his boots: each flame rides its own leg
+			c.draw_set_transform_matrix(root * _leg(s, kit, i) * Transform2D(0.0, (kit.jets[i] as Vector2) - (kit["leg_l" if i == 0 else "leg_r"].at as Vector2)))
+		else:
+			c.draw_set_transform_matrix(root * _local(kit.jets[i], s.leg[i] * 0.5))
 		c.draw_texture_rect(tx, Rect2(-size.x * 0.5, -size.y * 0.04, size.x, size.y), false, Color(1, 1, 1, alpha * (0.75 + 0.25 * flick)))
 	c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 

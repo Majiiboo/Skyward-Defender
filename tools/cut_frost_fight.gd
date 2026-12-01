@@ -178,29 +178,29 @@ const SETS := {
 		"prefix": "miragefight_", "key": [14.0, 34.0],
 		"pieces": {
 			"body": ["body", 1.0, false],
-			"helmet": ["head", 1.03, false],
+			"helmet": ["head", 1.03, false, [20.0, 50.0]],
 			"flipper": ["arm_l", 1.14, false],
 			"arm": ["arm_r", 1.1, false],
 			"leg_l": ["leg_l", 1.15, false],
 			"leg_r": ["leg_r", 1.15, false],
-			"tail": ["tail", 1.08, false],
+			"tail": ["tail", 1.08, false, [22.0, 60.0]],
 			"scarf": ["scarf", 1.3, false],
 			"flame": ["flame", 1.0, false, [], Rect2i(470, 465, 84, 90)],
 			"top_sidearm": ["top_weapon", 0.42, false],
 		},
 	},
 	"blaze": {
-		"prefix": "blazefight_",
+		"prefix": "blazefight_", "key": [14.0, 34.0],
 		"pieces": {
-			"body": ["body", 1.0, false],
-			"helmet": ["head", 1.0, false],
-			"flipper": ["arm_l", 1.0, false],
-			"arm": ["arm_r", 1.0, false],
-			"leg_l": ["leg_l", 1.0, false],
-			"leg_r": ["leg_r", 1.0, false],
+			"body": ["body", 1.15, false],
+			"helmet": ["head", 0.95, false],
+			"flipper": ["arm_l", 0.9, false],
+			"arm": ["arm_r", 1.1, false],
+			"leg_l": ["leg_l", 1.15, false],
+			"leg_r": ["leg_r", 1.15, false],
 			"tail": ["tail", 1.0, false],
 			"flame": ["flame", 1.0, false, [], Rect2i(440, 430, 145, 165)],
-			"top_sidearm": ["top_weapon", 1.0, false],   # one on each forearm (two pistols = this one twice)
+			"top_sidearm": ["top_weapon", 0.5, false, [], Rect2i(0, 0, 1024, 1024), Vector2i(510, 725)],   # one on each forearm (two pistols = this one twice)
 		},
 	},
 }
@@ -232,6 +232,8 @@ func _initialize() -> void:
 			if spec.has("key") and p != "flame":
 				keyed = _unmat(keyed, img)
 				keyed.fix_alpha_edges()   # (and the clear pixels next to him take his colour, so resizing mixes no black in)
+			if row.size() > 5:   # a ring with black inside it (the cuff of Blaze's blaster): the key keeps a closed-in black solid, this opens it
+				keyed = _punch(keyed, img, row[5])
 			var used := keyed.get_used_rect()
 			var cut := _trim(keyed, 2)
 			if bool(row[2]):
@@ -245,6 +247,31 @@ func _initialize() -> void:
 			_save(cut, out + p + ".png")
 			print("%s %s: in the art %s -> saved %dx%d" % [id, p, used, cut.get_width(), cut.get_height()])
 	quit()
+
+# The black background INSIDE a ring, from a point in it outward to the ring: made clear, with the same soft edge as outside.
+func _punch(keyed: Image, src: Image, seed: Vector2i) -> Image:
+	var w := keyed.get_width()
+	var h := keyed.get_height()
+	var k := keyed.get_data()
+	var d := src.get_data()
+	var seen := PackedByteArray()
+	seen.resize(w * h)
+	var stack: Array[int] = [seed.y * w + seed.x]
+	while not stack.is_empty():
+		var p: int = stack.pop_back()
+		if seen[p] == 1:
+			continue
+		seen[p] = 1
+		var m: float = maxf(maxf(d[p * 4], d[p * 4 + 1]), d[p * 4 + 2])
+		k[p * 4 + 3] = mini(k[p * 4 + 3], int(clampf((m - 14.0) / 34.0, 0.0, 1.0) * 255.0))
+		if m > 31.0:   # the ring itself: stop here
+			continue
+		var x := p % w
+		if x > 0: stack.append(p - 1)
+		if x < w - 1: stack.append(p + 1)
+		if p >= w: stack.append(p - w)
+		if p < w * (h - 1): stack.append(p + w)
+	return Image.create_from_data(w, h, false, Image.FORMAT_RGBA8, k)
 
 # A soft edge keyed off black keeps the black in its colour: a dark line round a light piece. Every half see-through
 # pixel gets the colour it had before the black was mixed in (its colour over its alpha). Nothing is repainted.
