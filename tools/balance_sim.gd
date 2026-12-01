@@ -78,6 +78,12 @@ func _initialize() -> void:
 	if OS.get_environment("SIM_VAN") != "": bs.VANGUARD = float(OS.get_environment("SIM_VAN"))
 	if OS.get_environment("SIM_CROWD_FROM") != "": bs.CROWD_FROM = float(OS.get_environment("SIM_CROWD_FROM"))
 	if OS.get_environment("SIM_CROWD_FULL") != "": bs.CROWD_FULL = float(OS.get_environment("SIM_CROWD_FULL"))
+	if OS.get_environment("SIM_CRES_DMG") != "": bs.CRES_DMG = float(OS.get_environment("SIM_CRES_DMG"))
+	if OS.get_environment("SIM_CROWD_BOSS") != "": bs.CROWD_BOSS = float(OS.get_environment("SIM_CROWD_BOSS"))
+	if OS.get_environment("SIM_BOSS_TUNE") != "":   # "20:1,0.8,1.3;40:0.8,1,1" = by stage: attacks, time between broods, health
+		for part in OS.get_environment("SIM_BOSS_TUNE").split(";", false):
+			var nums := part.get_slice(":", 1).split(",")
+			bs.BOSS_TUNE[int(part.get_slice(":", 0))] = [float(nums[0]), float(nums[1]), float(nums[2])]
 	if OS.get_environment("SIM_CROWD_EARLY") != "": bs.CROWD_EARLY = float(OS.get_environment("SIM_CROWD_EARLY"))
 	if OS.get_environment("SIM_CROWD_W0") != "": bs.CROWD_WAVE0 = float(OS.get_environment("SIM_CROWD_W0"))
 	if OS.get_environment("SIM_CROWD_WSTEP") != "": bs.CROWD_WAVE_STEP = float(OS.get_environment("SIM_CROWD_WSTEP"))
@@ -126,7 +132,7 @@ func _initialize() -> void:
 	while loadout.size() < 4:
 		loadout.append("")
 	tlevel = int(OS.get_environment("SIM_LEVEL")) if OS.get_environment("SIM_LEVEL") != "" else 1
-	kit_auto = OS.get_environment("SIM_KIT") == "auto" or OS.get_environment("SIM_KIT") == "expect"
+	kit_auto = ["auto", "expect", "econ"].has(OS.get_environment("SIM_KIT"))
 	if not promos.is_empty():
 		stages = []
 		for pi in promos:
@@ -240,6 +246,7 @@ const BASE_WANT := ["shield_gen", "repair_bay", "armory", "medbay"]
 var kit_auto := false
 var promos: Array = []
 var _wkit := ""
+var _bkit := ""
 var r_kit := ""
 
 # what one first clear of `stage` pays: {coins, alloy, cell, core, xp}
@@ -405,8 +412,10 @@ func _base_write(d: Dictionary, base: Dictionary) -> String:
 # really holds there (REVIEW-first-30-minutes.md: the first Trial ascends Rook early; EARLY below).
 # SIM_KIT=auto stays "what first clears x WEALTH buy at TODAY's prices": the gap between the two is how
 # much replaying the economy asks for.
-var _old_prices := OS.get_environment("SIM_KIT") == "expect"
+var _old_prices := OS.get_environment("SIM_KIT") == "expect" or OS.get_environment("SIM_KIT") == "econ"
 const OLD_ASCEND := [2000.0, 6000.0, 15000.0, 40000.0]
+# [stage, hero level, step, weapon level, the level of each of the four buildings]
+const ECON := [[20, 20, 2, 9, 4], [30, 26, 3, 12, 5], [40, 30, 4, 14, 6], [50, 35, 4, 16, 7], [60, 39, 4, 18, 8]]
 # stage met: [hero level, weapon level] a new player holds (he is Uncommon, cap 20, from stage 5)
 const EARLY := {2: [2, 1], 3: [3, 2], 4: [6, 2], 5: [11, 3], 6: [15, 3], 7: [16, 4], 8: [18, 5], 9: [20, 6], 10: [20, 7], 11: [20, 8], 12: [20, 8], 13: [20, 8], 14: [20, 9], 15: [20, 9], 16: [20, 9], 17: [20, 9], 18: [20, 9], 19: [20, 9]}
 
@@ -421,6 +430,117 @@ func _p_base(lv: int) -> float:
 
 func _p_ascend(star_to: int, now: float) -> float:
 	return float(OLD_ASCEND[star_to - 2]) if _old_prices and star_to >= 2 and star_to - 2 < OLD_ASCEND.size() else now
+
+# PLAYER BUILDS OF EQUAL SPEND (SIM_BUILD). The budget is what the expected kit of the stage costs at TODAY's
+# prices (coins only: parts and materials are taken as had). Each build spends that budget by weights; the
+# next coin always goes to the part furthest under its share that can still buy something, so a part that is
+# capped (the weapon by the hero's step, the hero by the shards of the stage) passes its coins on.
+#   hero   his levels and ascends first        weapon  the weapon first (its cap follows the hero's step)
+#   base   buildings first                     toys    drone, research lab and star chart first
+#   neglect  a little of everything, a sixth of the coins never spent
+const BUILDS := {
+	"hero":    {"hero": 0.7, "weapon": 0.15, "base": 0.15},
+	"weapon":  {"weapon": 0.6, "hero": 0.25, "base": 0.15},
+	"base":    {"base": 0.6, "hero": 0.25, "weapon": 0.15},
+	"toys":    {"drone": 0.2, "research": 0.2, "talents": 0.2, "hero": 0.2, "weapon": 0.1, "base": 0.1},
+	"neglect": {"hero": 1.0, "weapon": 1.0, "base": 1.0, "drone": 1.0, "research": 1.0, "talents": 1.0, "keep": 0.17},
+}
+
+func _build(bname: String, stage: int, hid: String, el: String, hl0: int, star0: int, wl0: int, base0: Dictionary, star_max: int, plevel: int) -> Dictionary:
+	var was_old := _old_prices
+	_old_prices = false   # today's prices from here on
+	# the budget: the expected kit at today's prices
+	var budget := 0.0
+	for l in range(1, hl0):
+		budget += float(Heroes.level_cost(l))
+	for s in range(Heroes.grade(hid) + 1, star0 + 1):
+		budget += float(Gates.need("hero", s, el).coins)
+	for l in range(1, wl0):
+		budget += float(GearData.upgrade_cost(l))
+	for id in base0.levels:
+		budget += float(Base.build_cost(String(id)))
+		for l in range(1, int(base0.levels[id])):
+			budget += float(Base.level_cost(l))
+	var wts: Dictionary = BUILDS[bname]
+	var left: float = budget * (1.0 - float(wts.get("keep", 0.0)))
+	var spent := {"hero": 0.0, "weapon": 0.0, "base": 0.0, "drone": 0.0, "research": 0.0, "talents": 0.0}
+	var hl := 1
+	var star := Heroes.grade(hid)
+	var wl := 1
+	var base := _base_start(stage)
+	var drone := 1
+	var dstar := 1
+	var research := {}
+	var talents := 0
+	var guard := 0
+	while guard < 2000:
+		guard += 1
+		# what each part could buy next: [coins, what]
+		var opts := {}
+		if hl < Gates.level_cap("hero", star):
+			opts["hero"] = [float(Heroes.level_cost(hl)), "level"]
+		elif star < star_max:
+			opts["hero"] = [float(Gates.need("hero", star + 1, el).coins), "ascend"]
+		if wl < mini(int(Arsenal.CAPS[clampi(star, 1, Arsenal.CAPS.size()) - 1]), GearData.MAX_LEVEL):
+			opts["weapon"] = [float(GearData.upgrade_cost(wl)), "level"]
+		var bbest: Variant = null
+		for o in _base_options(base, stage):
+			if String(o.kind) == "build":
+				bbest = o
+				break
+			if bbest == null or float(o.coins) < float(bbest.coins):
+				bbest = o
+		if bbest != null:
+			opts["base"] = [float(bbest.coins), bbest]
+		if DroneData.unlocked(plevel):
+			if drone < mini(Gates.level_cap("drone", dstar), DroneData.MAX_LEVEL):
+				opts["drone"] = [float(DroneData.upgrade_cost(drone)), "level"]
+			elif dstar < star_max:
+				opts["drone"] = [float(Gates.need("drone", dstar + 1, "ion").coins), "star"]
+		if stage > Research.RESEARCH_FROM:
+			var rid := ""
+			for id in Research.ORDER:   # the lowest project first
+				if int(research.get(id, 0)) < Research.MAX_LEVEL and (rid == "" or int(research.get(id, 0)) < int(research.get(rid, 0))):
+					rid = String(id)
+			if rid != "":
+				opts["research"] = [float(Research.cost(int(research.get(rid, 0)))), rid]
+		if talents < Talents.SIZE and plevel >= Talents.door(talents + 1):
+			opts["talents"] = [float(Talents.cost(talents + 1).coins), "star"]
+		var pick := ""
+		var low := 1.0e18
+		for c in opts:
+			var wgt := float(wts.get(c, 0.0))
+			if wgt <= 0.0 or float(opts[c][0]) > left:
+				continue
+			var ratio: float = (float(spent[c]) + float(opts[c][0])) / wgt
+			if ratio < low:
+				low = ratio
+				pick = String(c)
+		if pick == "":
+			break
+		left -= float(opts[pick][0])
+		spent[pick] = float(spent[pick]) + float(opts[pick][0])
+		match pick:
+			"hero":
+				if String(opts.hero[1]) == "level":
+					hl += 1
+				else:
+					star += 1
+			"weapon": wl += 1
+			"base": _base_buy(base, opts.base[1])
+			"drone":
+				if String(opts.drone[1]) == "level":
+					drone += 1
+				else:
+					dstar += 1
+			"research": research[String(opts.research[1])] = int(research.get(String(opts.research[1]), 0)) + 1
+			"talents": talents += 1
+	_old_prices = was_old
+	var rl := 0
+	for id in research:
+		rl += int(research[id])
+	return {"hl": hl, "star": star, "wl": wl, "base": base, "drone": drone, "dstar": dstar, "research": research, "rlevels": rl, "talents": talents,
+		"budget": budget, "spent": budget * (1.0 - float(wts.get("keep", 0.0))) - left}
 
 func _auto_kit(d: Dictionary, stage: int) -> void:
 	stage += int(OS.get_environment("SIM_KIT_PLUS")) if OS.get_environment("SIM_KIT_PLUS") != "" else 0
@@ -551,12 +671,52 @@ func _auto_kit(d: Dictionary, stage: int) -> void:
 			star = 2
 	if OS.get_environment("SIM_HLV") != "":   # a forced hero level (with SIM_STAR for the step it needs): "what if he is far ahead on levels"
 		hl = int(OS.get_environment("SIM_HLV"))
+	# SIM_KIT=econ: THE KIT THE ECONOMY DELIVERS (the economy model, 2026-12-01, after income was slowed: what its
+	# 20-minutes-a-day player arrives with). From stage 20 it replaces the kit above; between its five stages the
+	# numbers are read off a straight line. Below stage 20 it is the expected kit.
+	if OS.get_environment("SIM_KIT") == "econ" and stage >= 20:
+		var ea: Array = ECON[0]
+		var ez: Array = ECON[ECON.size() - 1]
+		for i in ECON.size() - 1:
+			if stage >= int(ECON[i][0]) and stage <= int(ECON[i + 1][0]):
+				ea = ECON[i]
+				ez = ECON[i + 1]
+				break
+		var ek := clampf(float(stage - int(ea[0])) / maxf(float(int(ez[0]) - int(ea[0])), 1.0), 0.0, 1.0)
+		hl = int(lerpf(float(ea[1]), float(ez[1]), ek))
+		star = int(ez[2]) if (ek >= 1.0 or hl > Gates.level_cap("hero", int(ea[2]))) else int(ea[2])   # the next step as soon as his level needs it
+		wl = int(lerpf(float(ea[3]), float(ez[3]), ek))
+		if OS.get_environment("SIM_HLV") != "": hl = int(OS.get_environment("SIM_HLV"))   # (the what-if switches still win)
+		if OS.get_environment("SIM_WLV") != "": wl = int(OS.get_environment("SIM_WLV"))
+		if OS.get_environment("SIM_STAR") != "": star = int(OS.get_environment("SIM_STAR"))
+		var eb := int(lerpf(float(ea[4]), float(ez[4]), ek))
+		base = {"slots": BASE_WANT.duplicate(), "levels": {}}
+		for bid in BASE_WANT:
+			base.levels[bid] = eb
+	# SIM_BUILD (REVIEW-difficulty-final.md, "Bosses against different builds"): the SAME coins as the kit above
+	# costs at today's prices, spent another way. Needs SIM_KIT=expect. "balanced" (or unset) = the kit above.
+	var bname := OS.get_environment("SIM_BUILD")
+	if BUILDS.has(bname):
+		var sm := Heroes.grade(hid)   # the step the stage's shards and his pilot level allow
+		for i in STAR_FROM.size():
+			if stage >= int(STAR_FROM[i]) and plevel >= Gates.door(i + 2):
+				sm = maxi(sm, i + 2)
+		var got := _build(bname, stage, hid, el, hl, star, wl, base, mini(sm, maxi(star, STAR_FROM.size() + 1)), plevel)
+		hl = int(got.hl)
+		star = int(got.star)
+		wl = int(got.wl)
+		base = got.base
+		d["drone"] = {"level": int(got.drone), "stars": {"scout": int(got.dstar)}}
+		d["research"] = {"levels": got.research}
+		d["talents"] = int(got.talents)
+		_bkit = " | build %s: %d of %d coins spent; drone Lv.%d, research %d levels, chart %d stars" % [bname, int(got.spent), int(got.budget), int(got.drone), int(got.rlevels), int(got.talents)]
 	# the save: "tiers" holds the steps climbed (1 = none), Heroes.tier adds his grade
 	d["hero"] = {"selected": hid, "owned": ["rook", hid] if hid != "rook" else ["rook"], "levels": {hid: hl}, "def": {hid: 1},
 		"tiers": {hid: maxi(star - Heroes.grade(hid) + 1, 1)}, "shards": {}}
 	d["arsenal"] = {hid: {"equipped": cls, "owned": [cls], "levels": {cls: wl}}}
 	d["turrets"] = {"loadout": ["", "", "", ""]}
-	_wkit = ""
+	_wkit = _bkit
+	_bkit = ""
 	if OS.get_environment("SIM_HERO") != "" or OS.get_environment("SIM_WEAPON") != "":
 		_wkit = " %s %s" % [hid, cls]
 	# SIM_CHIPS (2026-11-16): what sits in the weapon s three slots: unset = its own chips (the default),

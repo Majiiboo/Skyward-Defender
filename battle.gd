@@ -882,6 +882,8 @@ func _crowd(v: float) -> float:
 		return 1.0
 	var k: float = clampf((stage - CROWD_FROM) / maxf(CROWD_FULL - CROWD_FROM, 1.0), 0.0, 1.0) + maxf(stage - 30, 0.0) / CROWD_LATE
 	k += CROWD_EARLY * minf(clampf((stage - 5) / 4.0, 0.0, 1.0), clampf((18 - stage) / 8.0, 0.0, 1.0))
+	if stage % 10 == 0 and stage >= 20:   # a planet boss stage: the boss is the fight, the waves before her are a little thinner (CROWD_BOSS)
+		k *= CROWD_BOSS
 	if v < 1.0:   # fewer hit points: never below the dial itself
 		k = minf(k, 1.0)
 	# it builds over the first waves of a stage (CROWD_WAVE0 of it in wave 1, all of it from wave 7; was half and wave 4): no cards yet then
@@ -9225,7 +9227,7 @@ func _boss_attack(e: Dictionary, delta: float) -> void:
 	e.erase("atk_dir")
 	e.erase("atk_at")
 	var before: float = float(e.get("atk_t", 2.2))
-	e.atk_t = before - delta * BOSS_ATK * _planet_boss(BOSS_PLANET_ATK)
+	e.atk_t = before - delta * BOSS_ATK * _planet_boss(BOSS_PLANET_ATK, 0)
 	if before > HM_WARN and float(e.atk_t) <= HM_WARN:
 		Sfx.play("spit", 0.8)   # the warning starts
 	if float(e.atk_t) > 0.0:
@@ -9329,7 +9331,7 @@ func _boss_sig(e: Dictionary, delta: float, shot: String) -> bool:
 				return true
 			var from: Vector2 = hs[int(sg.side) % hs.size()] if not hs.is_empty() else _boss_mouth(e)
 			var to := Vector2(clampf(float(sg.cx), CRES_W * 0.4, FIELD_W - CRES_W * 0.4), soldier_pos.y)
-			enemy_bullets.append({"pos": from, "vel": (to - from).normalized() * CRES_SPEED, "kind": "crescent", "ph": 0.0, "boss": true, "base": false})
+			enemy_bullets.append({"pos": from, "vel": (to - from).normalized() * CRES_SPEED, "kind": "crescent", "ph": 0.0, "boss": true, "base": false, "dmg": GOO_DMG * CRES_DMG})
 			Sfx.play("spit", 0.75)
 			sg.left = int(sg.left) - 1
 			sg.side = 1 - int(sg.side)
@@ -9745,8 +9747,14 @@ static var BOSS_PLANET_LAY := 0.6   # (SIM_BOSS_PLANET_LAY)
 static var BOSS_FIRST_HP := 2.75     # (SIM_BOSS_FIRST_HP)
 static var BOSS_PLANET_HP := 1.75    # their health on top of BOSS_WALL, in a campaign boss stage only: the Expedition, Boss Rush and Horde keep their own numbers (SIM_BOSS_PLANET_HP)
 
-func _planet_boss(v: float) -> float:
-	return v if stage % 10 == 0 and _boss_stage_fight() else 1.0
+# EACH PLANET BOSS HER OWN NUMBERS (REVIEW-difficulty-final.md, "Bosses against different builds"): by stage,
+# [attacks, time between broods, health] as multipliers on the three dials above. 1 = the dial as it is.
+static var BOSS_TUNE := {20: [1.3, 0.75, 1.35], 30: [1.5, 0.6, 1.35], 40: [1.3, 0.6, 1.0], 50: [1.5, 0.6, 1.2], 60: [1.15, 0.6, 1.0]}   # (SIM_BOSS_TUNE="20:1,0.8,1.3;40:..")
+static var CRES_DMG := 0.85      # what the Monolith's crescent takes, against an ordinary boss shot (SIM_CRES_DMG)
+static var CROWD_BOSS := 1.0    # the crowd of a planet boss stage (20 .. 60), against an ordinary stage (SIM_CROWD_BOSS)
+
+func _planet_boss(v: float, i: int) -> float:
+	return v * float(BOSS_TUNE.get(stage, [1.0, 1.0, 1.0])[i]) if stage % 10 == 0 and _boss_stage_fight() else 1.0
 
 func _boss_stage_fight() -> bool:
 	return StageData.boss_kind(stage) != "" and not horde and not boss_rush and not _preview and (not _is_trial() or bounty != "")
@@ -9761,7 +9769,7 @@ func _boss_hp() -> float:
 		if stage <= int(BOSS_CURVE[i + 1][0]):
 			f = lerpf(float(BOSS_CURVE[i][1]), float(BOSS_CURVE[i + 1][1]), clampf(float(stage - int(BOSS_CURVE[i][0])) / float(int(BOSS_CURVE[i + 1][0]) - int(BOSS_CURVE[i][0])), 0.0, 1.0))
 			break
-	return BOSS_STAGE_HP * f * (BOSS_FIRST_HP if stage == 10 and not elite else 1.0) * _planet_boss(BOSS_PLANET_HP)
+	return BOSS_STAGE_HP * f * (BOSS_FIRST_HP if stage == 10 and not elite else 1.0) * _planet_boss(BOSS_PLANET_HP, 2)
 
 # A boss shot aimed at the HERO that misses him dies on the force field without hurting the base
 # (measured: with every missed shot of a fan landing on the dome, the Hive Mother alone took the whole
@@ -9815,7 +9823,7 @@ func _boss_move(e: Dictionary, def: Dictionary, delta: float, live: Array) -> vo
 	else:
 		e.lay_t -= delta
 		if e.lay_t <= 0.0 and e.pos.y >= 160.0 and not e.has("lock") and int(e.get("atk_left", 0)) <= 0:
-			e.lay_t = float(def.lay_every) * BOSS_LAY * _planet_boss(BOSS_PLANET_LAY) * (0.66 if e.hp < e.hp_max * 0.5 else 1.0)
+			e.lay_t = float(def.lay_every) * BOSS_LAY * _planet_boss(BOSS_PLANET_LAY, 1) * (0.66 if e.hp < e.hp_max * 0.5 else 1.0)
 			e.laying = 3.0
 			e.hatched = false
 	if e.laying > 0.0 and e.laying < 2.2 and not e.get("hatched", false):
