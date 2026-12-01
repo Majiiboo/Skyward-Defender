@@ -17,6 +17,16 @@ const TARGET_H := 640
 # the head on a 1024 reference, for a hero who has no portrait picture yet
 const PORTRAIT_BOX := {"orbit": Rect2i(350, 120, 480, 480), "tundra": Rect2i(370, 30, 380, 380), "inkwell": Rect2i(250, 30, 600, 600), "mirage": Rect2i(190, 30, 440, 440), "gizmo": Rect2i(220, 90, 440, 440), "blaze": Rect2i(295, 20, 560, 560)}
 const PORTRAIT := 256
+# which of Luna's two menu turn pictures each of the second six uses (see _cut_hero); Blaze has none:
+# in both of his the blaster sits on the other arm
+const MENU_TURN := {"orbit": ["right", "front"], "gizmo": ["right", "front"], "inkwell": ["right", "front"], "tundra": ["right"], "mirage": ["right"]}
+# <id>_evolved.webp, the five-star look (one picture, the pose of the reference): it becomes the tier 3
+# frames and the tier 3 portrait (_cut_tiers). A hero listed here is mirrored first: Blaze's was painted
+# with the blaster on his LEFT arm; mirrored it is on his right, as on his reference and his fight figure.
+const EVOLVED_FLIP := ["blaze"]
+# a hero nearly as dark as the black he is painted on (the owl: black suit, black rifle): a low key, so
+# only true black goes; the usual key ate his legs and the stock of his rifle
+const DARK := ["orbit"]
 
 func _initialize() -> void:
 	var only := OS.get_environment("CUT_ONLY")   # CUT_ONLY=orbit,tundra cuts just those
@@ -35,7 +45,7 @@ func _keyed(path: String) -> Image:
 		return null
 	var img := Image.load_from_file(path)
 	img.convert(Image.FORMAT_RGBA8)
-	return _solid(img)
+	return _solid(img, 4.0, 16.0, 3) if DARK.any(func(d): return path.contains("/heroes/%s/" % d)) else _solid(img)
 
 func _cut_hero(id: String) -> void:
 	var out := "res://heroes/%s/" % id
@@ -45,6 +55,26 @@ func _cut_hero(id: String) -> void:
 	for n in range(1, 9):
 		frames.append(_keyed(_src(id, "turn_%d.webp" % n)))
 	var ref := _keyed(_src(id, "reference.webp"))
+	# THE SECOND SIX on the menu (LUNA-BRIEF-new-heroes-menu.md, 2026-11-30). The reference is the hero
+	# "turned a little to his left"; <id>_turn_front.webp is straight on, <id>_turn_right.webp turned a
+	# little to his right. Slight turns, not quarter turns, so the ends of the front half repeat them:
+	# 1, 2 = turn_right, 3 = turn_front, 4, 5 = the reference (never a mirror: his weapon keeps its hand).
+	# MENU_TURN says which of her two pictures a hero uses; one left out is off the brief (another pose,
+	# the weapon in the other hand: REVIEW-luna-67.md) and the reference stands in for it.
+	if MENU_TURN.has(id) and ref != null:
+		var use: Array = MENU_TURN[id]
+		var tr: Image = _keyed(_src(id, id + "_turn_right.webp")) if use.has("right") else null
+		var tf: Image = _keyed(_src(id, id + "_turn_front.webp")) if use.has("front") else null
+		var ru: Rect2i = ref.get_used_rect()
+		for pair in [["turn_right", tr], ["turn_front", tf]]:
+			if pair[1] != null:
+				var pu: Rect2i = (pair[1] as Image).get_used_rect()
+				print("%s %s: x %d-%d y %d-%d  (the reference: x %d-%d y %d-%d)" % [id, pair[0], pu.position.x, pu.end.x, pu.position.y, pu.end.y, ru.position.x, ru.end.x, ru.position.y, ru.end.y])
+		frames[0] = tr if tr != null else ref
+		frames[1] = frames[0]
+		frames[2] = tf if tf != null else ref
+		frames[3] = ref
+		frames[4] = ref
 	for n in 8:
 		if frames[n] != null:
 			continue
@@ -112,6 +142,9 @@ func _cut_hero(id: String) -> void:
 		var s3 := 480.0 / w2.get_height()
 		w2.resize(maxi(1, roundi(w2.get_width() * s3)), 480, Image.INTERPOLATE_LANCZOS)
 		_save(w2, out + "weapon.png")
+	var sw := _keyed(_src(id, id + "_side_weapon.webp"))   # the second six: his one weapon from the side, muzzle up (gear.gd _one_show_pic)
+	if sw != null:
+		_save(_fit(_trim(sw, 4), 640), out + "side_weapon.png")
 	# the 16 parts cells (4 x 4 of 512) for the later rig
 	var sheet_path := _src(id, "parts_sheet.webp")
 	if FileAccess.file_exists(sheet_path):
@@ -140,6 +173,15 @@ func _cut_tiers(id: String) -> void:
 			var f := _keyed(_src(id, "t%d_turn_%d.webp" % [k, n]))
 			frames.append(f)
 			any = any or f != null
+		# the second six: ONE five-star picture (<id>_evolved.webp) stands at every front facing
+		var ev: Image = _keyed(_src(id, id + "_evolved.webp")) if k == 3 and not any else null
+		if ev != null:
+			if EVOLVED_FLIP.has(id):
+				ev.flip_x()
+				print("%s evolved: mirrored (the weapon back on the arm of his reference)" % id)
+			for n in 5:
+				frames[n] = ev
+			any = true
 		if any:
 			DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(out + "t%d" % k))
 			_match_back(frames, "%s t%d" % [id, k])
@@ -160,6 +202,8 @@ func _cut_tiers(id: String) -> void:
 				o.resize(maxi(1, roundi(o.get_width() * s)), TARGET_H, Image.INTERPOLATE_LANCZOS)
 				_save(o, out + "t%d/turn_%d.png" % [k, n + 1])
 		var por := _keyed(_src(id, "portrait_t%d.webp" % k))
+		if por == null and ev != null and PORTRAIT_BOX.has(id):   # his head, where it is on the reference (same pose)
+			por = ev.get_region(PORTRAIT_BOX[id])
 		if por != null:
 			var pr := por.get_used_rect().grow(4).intersection(Rect2i(Vector2i.ZERO, por.get_size()))
 			var p2 := por.get_region(pr)
