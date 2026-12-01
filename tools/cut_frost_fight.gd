@@ -129,19 +129,18 @@ const SETS := {
 		},
 	},
 	"orbit": {
-		"prefix": "orbitfight_",
+		"prefix": "orbitfight_", "key": [14.0, 34.0],
 		"pieces": {
 			"body": ["body", 1.0, false],
 			"helmet": ["head", 1.0, false],
 			"flipper": ["arm_l", 1.0, false],
-			"arm": ["arm_r", 1.0, false],
-			"leg_l": ["leg_l", 1.0, false],
-			"leg_r": ["leg_r", 1.0, false],
-			"wing_l": ["wing_l", 1.0, false],
-			"wing_r": ["wing_r", 1.0, false],
-			"tail": ["tail", 1.0, false],
-			"top_main": ["top_weapon", 1.0, false],
-			"whole": ["whole", 1.0, false],
+			"arm": ["arm_r", 1.2, false],
+			"leg_l": ["leg_l", 1.3, false, [5.0, 14.0]],
+			"leg_r": ["leg_r", 1.3, false, [5.0, 14.0]],
+			"wing_l": ["wing_l", 1.15, false],
+			"wing_r": ["wing_r", 1.15, false],
+			"tail": ["tail", 1.1, false],
+			"top_main": ["top_weapon", 0.6, false],
 		},
 	},
 	"gizmo": {
@@ -154,9 +153,8 @@ const SETS := {
 			"leg_l": ["leg_l", 1.0, false],
 			"leg_r": ["leg_r", 1.0, false],
 			"tail": ["tail", 1.0, false],
-			"flame": ["flame", 1.0, false],
+			"flame": ["flame", 1.0, false, [], Rect2i(440, 385, 145, 250)],
 			"top_heavy": ["top_weapon", 1.0, false],
-			"whole": ["whole", 1.0, false],
 		},
 	},
 	"inkwell": {
@@ -172,9 +170,8 @@ const SETS := {
 			"tentacle_l2": ["tentacle_l2", 1.0, false],
 			"tentacle_r1": ["tentacle_r1", 1.0, false],
 			"tentacle_r2": ["tentacle_r2", 1.0, false],
-			"flame": ["flame", 1.0, false],
+			"flame": ["flame", 1.0, false, [], Rect2i(440, 405, 145, 215)],
 			"top_main": ["top_weapon", 1.0, false],
-			"whole": ["whole", 1.0, false],
 		},
 	},
 	"mirage": {
@@ -188,9 +185,8 @@ const SETS := {
 			"leg_r": ["leg_r", 1.0, false],
 			"tail": ["tail", 1.0, false],
 			"scarf": ["scarf", 1.0, false],
-			"flame": ["flame", 1.0, false],
+			"flame": ["flame", 1.0, false, [], Rect2i(470, 465, 84, 90)],
 			"top_sidearm": ["top_weapon", 1.0, false],
-			"whole": ["whole", 1.0, false],
 		},
 	},
 	"blaze": {
@@ -203,9 +199,8 @@ const SETS := {
 			"leg_l": ["leg_l", 1.0, false],
 			"leg_r": ["leg_r", 1.0, false],
 			"tail": ["tail", 1.0, false],
-			"flame": ["flame", 1.0, false],
+			"flame": ["flame", 1.0, false, [], Rect2i(440, 430, 145, 165)],
 			"top_sidearm": ["top_weapon", 1.0, false],   # one on each forearm (two pistols = this one twice)
-			"whole": ["whole", 1.0, false],
 		},
 	},
 }
@@ -228,7 +223,11 @@ func _initialize() -> void:
 				continue
 			var img := Image.load_from_file(ProjectSettings.globalize_path(src + String(spec.prefix) + String(row[0]) + ".webp"))
 			img.convert(Image.FORMAT_RGBA8)
+			if row.size() > 4:   # only this box of the picture (four flames came with a hair-thin line down the whole picture)
+				img = img.get_region(row[4])
 			var key: Array = spec.get("key", [14.0, 34.0])   # a LIGHT hero (white fur) is keyed harder, or a dark line rings every piece
+			if row.size() > 3 and not (row[3] as Array).is_empty():   # one piece with its own key (a nearly black foot needs a gentler one, or the key eats it)
+				key = row[3]
 			var keyed: Image = _light(img) if p == "flame" else _solid(img, float(key[0]), float(key[1]))
 			if spec.has("key") and p != "flame":
 				keyed = _unmat(keyed, img)

@@ -128,6 +128,24 @@ const SETS := {
 		"jets":    [Vector2(498, 598), Vector2(596, 598)],
 		"rifle_len": 250.0, "flap": 0.2, "tuck": 0.15, "splay": 0.05, "lift": 0.8,
 	},
+	# Orbit: the owl flies on his wings (no jets); the fan of tail feathers swings, the long rifle under his right wing.
+	"orbit": {
+		"origin": Vector2(512, 565), "len": 597.0,
+		"body":    {"at": Vector2(515, 555), "pv": Vector2(0.5, 0.0)},
+		"helmet":  {"at": Vector2(509, 418), "pv": Vector2(0.5, 0.5)},
+		"flipper": {"at": Vector2(432, 665), "pv": Vector2(0.9, 0.25)},
+		"arm":     {"at": Vector2(648, 581), "pv": Vector2(0.5, 0.86), "rot": 0.3, "hand": 0.76, "top_rot": 0.3},
+		"leg_l":   {"at": Vector2(457, 677), "pv": Vector2(0.5, 0.1)},
+		"leg_r":   {"at": Vector2(576, 677), "pv": Vector2(0.5, 0.1)},
+		"jets":    [],
+		"rifle_len": 250.0, "flap": 0.25, "tuck": 0.0, "splay": 0.05,
+		"top_grip": {"main": 0.72},
+		"extras": [
+			{"p": "tail", "at": Vector2(517, 690), "pv": Vector2(0.5, 0.1), "layer": "top", "kind": "trail", "amt": 0.5},
+			{"p": "wing_l", "at": Vector2(450, 500), "pv": Vector2(0.92, 0.3), "layer": "top", "kind": "wing", "side": -1.0, "amt": 0.8, "rot": 0.1},
+			{"p": "wing_r", "at": Vector2(580, 497), "pv": Vector2(0.08, 0.3), "layer": "top", "kind": "wing", "side": 1.0, "amt": 0.8, "rot": -0.1},
+		],
+	},
 }
 
 static var _tex := {}
@@ -193,6 +211,7 @@ static func _draw_extras(c: CanvasItem, s: State, kit: Dictionary, base: Transfo
 				rot = side * amt * ((0.1 + 0.16 * s.speed) * beat + 0.3 * reach - 0.12 * tuck - 0.45 * casting) - s.lean * 0.08
 				scl = Vector2(1.0 - 0.12 * amt * (0.5 + 0.5 * cos(s.flap * 0.9)) * (0.5 + 0.5 * s.speed), 1.0)
 		scl *= float(ex.get("sc", 1.0))
+		rot += float(ex.get("rot", 0.0))   # (a piece painted at another angle than it has on the whole picture)
 		var m: Transform2D
 		if String(ex.get("on", "")) == "gun":   # hangs from the back end of the weapon in his right hand, wherever the pose has put it
 			var rf := _rifle(s, kit, s.aim, s.kick)
