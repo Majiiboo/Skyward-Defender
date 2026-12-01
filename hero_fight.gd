@@ -114,6 +114,20 @@ const SETS := {
 			{"p": "wing_r", "at": Vector2(585, 530), "pv": Vector2(0.07, 0.72), "layer": "top", "kind": "wing", "side": 1.0, "amt": 1.0},
 		],
 	},
+	# THE SECOND SIX (2026-11-30), each on his own whole picture (art_src/heroes/<id>/fight/<id>fight_whole.webp),
+	# checked with tools/dev/fight_fit.gd (the rig laid over the whole picture).
+	# Tundra: the big bear, two fat thrusters on his back plate, the cannon on his shoulder.
+	"tundra": {
+		"origin": Vector2(548, 375), "len": 718.0,
+		"body":    {"at": Vector2(550, 340), "pv": Vector2(0.5, 0.0)},
+		"helmet":  {"at": Vector2(552, 283), "pv": Vector2(0.5, 0.5)},
+		"flipper": {"at": Vector2(415, 478), "pv": Vector2(0.9, 0.5)},
+		"arm":     {"at": Vector2(720, 455), "pv": Vector2(0.5, 0.86), "rot": 0.3, "hand": 0.76, "top_rot": 0.3},
+		"leg_l":   {"at": Vector2(446, 596), "pv": Vector2(0.5, 0.1)},
+		"leg_r":   {"at": Vector2(645, 596), "pv": Vector2(0.5, 0.1)},
+		"jets":    [Vector2(498, 598), Vector2(596, 598)],
+		"rifle_len": 250.0, "flap": 0.2, "tuck": 0.15, "splay": 0.05, "lift": 0.8,
+	},
 }
 
 static var _tex := {}
@@ -376,7 +390,8 @@ static func draw(c: CanvasItem, s: State, pos: Vector2, height: float, alpha: fl
 	var root := _root(s, pos, height)
 	var cls := wclass()
 	var flash := 1.0 + 1.1 * s.flinch
-	var col := Color(lift.r * flash, lift.g * flash, lift.b * flash, lift.a * alpha)
+	var lf := flash * float(kit.get("lift", 1.0))   # a white hero takes less of the lift every hero gets, or his fur burns out
+	var col := Color(lift.r * lf, lift.g * lf, lift.b * lf, lift.a * alpha)
 	var tuck := maxf(-s.trail, 0.0)             # backing up
 	var reach := maxf(s.trail, 0.0)             # flying forward
 	var casting := sin(clampf(s.cast, 0.0, 1.0) * PI)

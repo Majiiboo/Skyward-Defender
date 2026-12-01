@@ -112,6 +112,102 @@ const SETS := {
 			"whole": ["whole", 1.0, false],
 		},
 	},
+	# THE SIX NEW HEROES (2026-11-30): Luna s pieces came SMALLER than on the whole pictures (her tool centres a
+	# small piece in its own 1024 picture), so each fit is that piece s size on the whole over its size as delivered.
+	# The head is the "helmet", the left arm the "flipper", the right arm the "arm", as for the first six.
+	"tundra": {
+		"prefix": "tundrafight_", "key": [20.0, 60.0],
+		"pieces": {
+			"body": ["body", 1.15, false],
+			"helmet": ["head", 1.14, false],
+			"flipper": ["arm_l", 1.1, false],
+			"arm": ["arm_r", 1.05, false],
+			"leg_l": ["leg_l", 1.14, false],
+			"leg_r": ["leg_r", 1.14, false],
+			"flame": ["flame", 1.0, false],
+			"top_heavy": ["top_weapon", 0.7, false],
+		},
+	},
+	"orbit": {
+		"prefix": "orbitfight_",
+		"pieces": {
+			"body": ["body", 1.0, false],
+			"helmet": ["head", 1.0, false],
+			"flipper": ["arm_l", 1.0, false],
+			"arm": ["arm_r", 1.0, false],
+			"leg_l": ["leg_l", 1.0, false],
+			"leg_r": ["leg_r", 1.0, false],
+			"wing_l": ["wing_l", 1.0, false],
+			"wing_r": ["wing_r", 1.0, false],
+			"tail": ["tail", 1.0, false],
+			"top_main": ["top_weapon", 1.0, false],
+			"whole": ["whole", 1.0, false],
+		},
+	},
+	"gizmo": {
+		"prefix": "gizmofight_",
+		"pieces": {
+			"body": ["body", 1.0, false],
+			"helmet": ["head", 1.0, false],
+			"flipper": ["arm_l", 1.0, false],
+			"arm": ["arm_r", 1.0, false],
+			"leg_l": ["leg_l", 1.0, false],
+			"leg_r": ["leg_r", 1.0, false],
+			"tail": ["tail", 1.0, false],
+			"flame": ["flame", 1.0, false],
+			"top_heavy": ["top_weapon", 1.0, false],
+			"whole": ["whole", 1.0, false],
+		},
+	},
+	"inkwell": {
+		"prefix": "inkwellfight_",
+		"pieces": {
+			"body": ["body", 1.0, false],
+			"helmet": ["head", 1.0, false],
+			"flipper": ["arm_l", 1.0, false],
+			"arm": ["arm_r", 1.0, false],
+			"leg_l": ["leg_l", 1.0, false],
+			"leg_r": ["leg_r", 1.0, false],
+			"tentacle_l1": ["tentacle_l1", 1.0, false],
+			"tentacle_l2": ["tentacle_l2", 1.0, false],
+			"tentacle_r1": ["tentacle_r1", 1.0, false],
+			"tentacle_r2": ["tentacle_r2", 1.0, false],
+			"flame": ["flame", 1.0, false],
+			"top_main": ["top_weapon", 1.0, false],
+			"whole": ["whole", 1.0, false],
+		},
+	},
+	"mirage": {
+		"prefix": "miragefight_",
+		"pieces": {
+			"body": ["body", 1.0, false],
+			"helmet": ["head", 1.0, false],
+			"flipper": ["arm_l", 1.0, false],
+			"arm": ["arm_r", 1.0, false],
+			"leg_l": ["leg_l", 1.0, false],
+			"leg_r": ["leg_r", 1.0, false],
+			"tail": ["tail", 1.0, false],
+			"scarf": ["scarf", 1.0, false],
+			"flame": ["flame", 1.0, false],
+			"top_sidearm": ["top_weapon", 1.0, false],
+			"whole": ["whole", 1.0, false],
+		},
+	},
+	"blaze": {
+		"prefix": "blazefight_",
+		"pieces": {
+			"body": ["body", 1.0, false],
+			"helmet": ["head", 1.0, false],
+			"flipper": ["arm_l", 1.0, false],
+			"arm": ["arm_r", 1.0, false],
+			"leg_l": ["leg_l", 1.0, false],
+			"leg_r": ["leg_r", 1.0, false],
+			"tail": ["tail", 1.0, false],
+			"flame": ["flame", 1.0, false],
+			"top_sidearm": ["top_weapon", 1.0, false],   # one on each forearm (two pistols = this one twice)
+			"whole": ["whole", 1.0, false],
+		},
+	},
 }
 
 func _initialize() -> void:
@@ -122,6 +218,8 @@ func _initialize() -> void:
 		var spec: Dictionary = SETS[id]
 		var src := "res://art_src/heroes/%s/fight/" % id
 		var out := "res://heroes/%s/fight/" % id
+		if OS.get_environment("CUT_TO") != "":   # a trial cut into a scratch folder (measuring a new hero), e.g. CUT_TO=C:/tmp/cut
+			out = OS.get_environment("CUT_TO").path_join(String(id)) + "/"
 		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(out))
 		for p in spec.pieces:
 			var row: Array = spec.pieces[p]
@@ -130,7 +228,11 @@ func _initialize() -> void:
 				continue
 			var img := Image.load_from_file(ProjectSettings.globalize_path(src + String(spec.prefix) + String(row[0]) + ".webp"))
 			img.convert(Image.FORMAT_RGBA8)
-			var keyed: Image = _light(img) if p == "flame" else _solid(img)
+			var key: Array = spec.get("key", [14.0, 34.0])   # a LIGHT hero (white fur) is keyed harder, or a dark line rings every piece
+			var keyed: Image = _light(img) if p == "flame" else _solid(img, float(key[0]), float(key[1]))
+			if spec.has("key") and p != "flame":
+				keyed = _unmat(keyed, img)
+				keyed.fix_alpha_edges()   # (and the clear pixels next to him take his colour, so resizing mixes no black in)
 			var used := keyed.get_used_rect()
 			var cut := _trim(keyed, 2)
 			if bool(row[2]):
@@ -144,3 +246,15 @@ func _initialize() -> void:
 			_save(cut, out + p + ".png")
 			print("%s %s: in the art %s -> saved %dx%d" % [id, p, used, cut.get_width(), cut.get_height()])
 	quit()
+
+# A soft edge keyed off black keeps the black in its colour: a dark line round a light piece. Every half see-through
+# pixel gets the colour it had before the black was mixed in (its colour over its alpha). Nothing is repainted.
+func _unmat(keyed: Image, src: Image) -> Image:
+	var k := keyed.get_data()
+	var d := src.get_data()
+	for i in keyed.get_width() * keyed.get_height():
+		var a := k[i * 4 + 3]
+		if a > 0 and a < 255:
+			for c in 3:
+				k[i * 4 + c] = mini(255, int(d[i * 4 + c] * 255.0 / a))
+	return Image.create_from_data(keyed.get_width(), keyed.get_height(), false, Image.FORMAT_RGBA8, k)
