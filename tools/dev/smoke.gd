@@ -1741,6 +1741,19 @@ func _check_store2() -> void:
 		_expect(best == {"u": "uncommon", "e": "epic", "l": "legendary"}[tier], "chest %s: its best item wears the chest's rarity (%s)" % [tier, best])
 		_expect(int(s.coins) - c0 == coin_sum, "chest %s: the coins on the cards are the coins paid (%d = %d)" % [tier, int(s.coins) - c0, coin_sum])
 	_expect(ChestReveal.merged([{"k": "coins", "n": 100, "rarity": "common"}, {"k": "coins", "n": 50, "rarity": "common"}, {"k": "core", "n": 1, "rarity": "epic"}]).size() == 2, "the same kind folds into one card")
+	# the keycard unlock (REVIEW-pods.md "The keycard unlock"): every pod has a slot row and a card, the beat's lengths
+	for tier in ["u", "e", "l"]:
+		for tab in [HomeProp.SLOT, HomeProp.SLOT2]:   # today's pods, and the keycard pod that takes over when its pictures land
+			var row: Dictionary = tab.get(tier, {})
+			var whole := true
+			for k in ["at", "w", "dir", "depth", "light", "light_r", "ring", "seam", "orb", "orb_r", "orb_grow", "bolts", "bolt_pull", "door"]:
+				whole = whole and row.has(k)
+			_expect(whole and Vector2(row.dir).length() > 0.5 and float(row.w) > 0.02 and float(row.w) < 0.6 and (Array(row.bolts).size() == 4 or Array(row.bolts).is_empty()) and Array(row.seam).size() >= 1 and float(row.orb_grow) >= 1.0, "pod %s has a whole keycard row" % tier)
+		_expect(Vector2(HomeProp.SLOT2[tier].dir).y < 0.0 and Array(HomeProp.SLOT2[tier].bolts).size() == 4, "keycard pod %s: the card goes up into the foot, four bolts" % tier)
+		_expect(ChestReveal.key_tex(tier) != null, "pod %s has a Keycard picture for the unlock" % tier)
+		_expect(absf(ChestReveal.unlock_len(tier, true) - ChestReveal.unlock_len(tier) * 0.6) < 0.001 and ChestReveal.unlock_len(tier, false, true) < ChestReveal.unlock_len(tier, true), "pod %s: Open another is 0.6 of the unlock, battery saver shorter still" % tier)
+	_expect(absf(ChestReveal.unlock_len("u") - 0.9) < 0.001 and absf(ChestReveal.unlock_len("e") - 1.1) < 0.001 and absf(ChestReveal.unlock_len("l") - 1.4) < 0.001, "the unlock is 0.9 / 1.1 / 1.4 s")
+	_expect(ChestReveal.K_GEM < ChestReveal.K_FLY and ChestReveal.K_FLY < ChestReveal.K_IN and ChestReveal.K_IN < ChestReveal.K_RUN0 and ChestReveal.K_RUN1 <= ChestReveal.K_BOLT0 and ChestReveal.K_ORB < ChestReveal.K_BOLT1 and ChestReveal.K_BOLT1 < 1.0, "the unlock in order: crystal to card, lined up, in, light to the orb, orb, bolts, a hold")
 	# stage offers
 	var t := {"stage_unlocked": 5, "crystals": 500, "coins": 0}
 	_expect(StageOffers.stages(t).is_empty() and StageOffers.due(t) == 0, "no stage offer before stage 5 is cleared")

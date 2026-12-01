@@ -10,6 +10,9 @@ extends "res://tools/cut_ui_art.gd"
 #   icons/mat_key_u / mat_key_e / key_l / ic_key .png   the keycards
 # The old file names are kept on purpose: every page picks the new pictures up with no code change.
 #   godot --headless --path . --script res://tools/cut_pods.gd     (then --import)
+# 2026-12-02: these DOME pods are no longer shown. The keycard pods (tools/cut_pods2.gd) took over, and that
+# script now writes chest2_<t>_closed / _open and chest_closed / chest_open. If you run THIS script again, run
+# cut_pods2.gd after it, or the old domes come back on the Store and Home. PODS_CARDS_ONLY=1 cuts the keycards only.
 const SRC_P := "res://art_src/pods/"
 const OPEN_SLIDE := 0.2   # how far each half stands out in the "open" picture, as a share of the box width
 
@@ -42,7 +45,8 @@ func _cut(im: Image, r: Rect2i) -> Image:
 	return out
 
 func _initialize() -> void:
-	for t in ["u", "e", "l"]:
+	# PODS_CARDS_ONLY=1: cut the keycards alone (the pod pieces are left as they are)
+	for t in ([] if OS.get_environment("PODS_CARDS_ONLY") == "1" else ["u", "e", "l"]):
 		var lo := 5.0 if t == "l" else 9.0   # the Legendary shell is black on black: a lower cut keeps it
 		var pcs := {}
 		for p in ["whole", "base", "left", "right"]:
@@ -114,4 +118,6 @@ func _initialize() -> void:
 		_save(card, ("res://icons/mat_key_%s.png" % k) if k != "l" else "res://icons/key_l.png")
 		if k == "u":
 			_save(card, "res://icons/ic_key.png")
+		# the card LARGE and uncropped to a square, for the unlock beat of a pod opening (ChestReveal: it flies into the slot)
+		_save(_trim(_solid(_im("keycard_" + k), 9.0, 16.0), 2), "res://icons/keycard_%s.png" % k)
 	quit()
