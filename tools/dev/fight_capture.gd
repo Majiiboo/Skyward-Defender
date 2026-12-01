@@ -20,7 +20,14 @@ func _initialize() -> void:
 	var sv := Progress.read()
 	PilotRig.set_gear(sv)
 	HeroFight.apply_from(sv)
-	HeroFight.warm(PilotRig.hero)
+	var who := OS.get_environment("FC_HERO")   # FC_HERO=tundra: that hero with his own weapon, whatever the save says
+	if who != "":
+		PilotRig.hero = who
+		PilotRig.fight_hero = who
+		PilotRig.fight_tint = Color.WHITE
+		PilotRig.held = String(GearData.CLASS_ITEM[String((Arsenal.SETS[who] as Array)[0])])
+		HeroFight.on = true
+	HeroFight.warm(PilotRig.fight_hero)
 	view = PilotRigView.new()
 	view.fight = true
 	view.height = float(OS.get_environment("CAP_H")) if OS.get_environment("CAP_H") != "" else 230.0
