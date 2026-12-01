@@ -503,15 +503,16 @@ class Opening extends Control:
 		bsheen.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		back.add_child(bsheen)
 		var mark := TextureRect.new()   # the pod's own picture, dimmed, as the card back
-		mark.texture = UIKit.ic("chest2_%s_closed" % tier, "ic_chest_%s" % tier)
+		var own_back: Texture2D = UIKit.ic("card_back_%s" % tier)   # Luna's card back for this pod (2026-12-01): the whole card
+		mark.texture = own_back if own_back != null else UIKit.ic("chest2_%s_closed" % tier, "ic_chest_%s" % tier)
 		mark.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		mark.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		mark.modulate = Color(1, 1, 1, 0.34)
+		mark.stretch_mode = TextureRect.STRETCH_SCALE if own_back != null else TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		mark.modulate = Color(1, 1, 1, 1.0 if own_back != null else 0.34)
 		mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var mm := MarginContainer.new()
 		mm.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		for side in ["margin_left", "margin_right", "margin_top", "margin_bottom"]:
-			mm.add_theme_constant_override(side, 26)
+			mm.add_theme_constant_override(side, 2 if own_back != null else 26)
 		mm.add_child(mark)
 		back.add_child(mm)
 		card.add_child(back)

@@ -348,6 +348,21 @@ func _links(data: Dictionary, fresh: bool) -> void:
 		wire.custom_minimum_size = Vector2(34, 46)
 		wire.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		wire.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var lk: Texture2D = UIKit.ic("link_" + String(l))   # Luna's symbol of this link, on the line between the two
+		if lk != null:
+			var li := TextureRect.new()
+			li.texture = lk
+			li.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			li.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			li.set_anchors_preset(Control.PRESET_CENTER)
+			li.offset_left = -12.0
+			li.offset_right = 12.0
+			li.offset_top = -12.0
+			li.offset_bottom = 12.0
+			li.modulate = Color(1, 1, 1, 1.0 if on else 0.45)
+			li.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			li.z_index = 1
+			wire.add_child(li)
 		wire.draw.connect(func():
 			var y := wire.size.y * 0.5
 			if on:

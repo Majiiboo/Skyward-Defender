@@ -42,6 +42,8 @@ func _initialize() -> void:
 			sq.resize(PX, PX, Image.INTERPOLATE_LANCZOS)
 			sq.save_png(ProjectSettings.globalize_path(OUTN + icon + suf + ".png"))
 		print(icon, ": ", cuts.size(), " pictures, crop ", Rect2i(org, Vector2i(side, side)))
+		if icon == "store" and cuts.has("") and cuts.has("_open"):   # how far each half stands out on the open picture (NavIcon.STORE_OPEN_DX)
+			print("   store: each half moves %.3f of the crop" % (float((cuts["_open"] as Image).get_used_rect().size.x - (cuts[""] as Image).get_used_rect().size.x) * 0.5 / float(side)))
 	for one in SINGLES:
 		var p: String = SRCN + "nav3_%s.png" % one
 		if not FileAccess.file_exists(p):

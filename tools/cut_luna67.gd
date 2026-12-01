@@ -190,6 +190,22 @@ func _group2() -> void:
 		if k[3]:
 			cut = _hole(cut, img, k[1], k[2], 600)
 		_save(_sq(_trim(cut, 3), k[0]), "res://icons/%s.png" % id)
+	# 2026-12-01 (LUNA-BRIEF-next-small-jobs.md): the three support drones -> drone/support_<id>.png 256 px,
+	# the seven link symbols -> icons/link_<id>.png 64 px, the pod card backs -> icons/card_back_<t>.png 256 px wide
+	for id in ["shield", "collector", "medic"]:
+		var si := _src(BX + "support_%s.webp" % id)
+		if si != null:
+			_save(_sq(_trim(_solid(si, 5.0, 18.0, 3), 3), 256), "res://drone/support_%s.png" % id)
+	for id in ["bulwark", "hospital", "war_room", "arsenal", "drone_bay", "capacitor", "prospector"]:
+		var li := _src(BX + "link_%s.webp" % id)
+		if li != null:
+			_save(_sq(_trim(_solid(li, 6.0, 22.0, 3), 2), 64), "res://icons/link_%s.png" % id)
+	for t in ["u", "e", "l"]:
+		var ci := _src(BX + "card_back_%s.webp" % t)
+		if ci != null:
+			var cb := _trim(_solid(ci, 3.0, 10.0, 2), 0)
+			cb.resize(256, maxi(1, 256 * cb.get_height() / cb.get_width()), Image.INTERPOLATE_LANCZOS)
+			_save(cb, "res://icons/card_back_%s.png" % t)
 
 func _src(path: String) -> Image:
 	if not FileAccess.file_exists(path):

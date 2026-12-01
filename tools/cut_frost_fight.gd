@@ -186,7 +186,7 @@ const SETS := {
 			"tail": ["tail", 1.08, false, [22.0, 60.0]],
 			"scarf": ["scarf", 1.3, false],
 			"flame": ["flame", 1.0, false, [], Rect2i(470, 465, 84, 90)],
-			"top_sidearm": ["top_weapon", 0.42, false],
+			"top_sidearm": ["top_weapon", 0.37, false],
 		},
 	},
 	"blaze": {
@@ -200,7 +200,7 @@ const SETS := {
 			"leg_r": ["leg_r", 1.15, false],
 			"tail": ["tail", 1.0, false, [22.0, 60.0]],
 			"flame": ["flame", 1.6, false, [], Rect2i(440, 430, 145, 165)],
-			"top_sidearm": ["top_weapon", 0.55, false, [], Rect2i(0, 0, 1024, 1024), Vector2i(510, 725)],   # one on each forearm (two pistols = this one twice)
+			"top_sidearm": ["top_weapon", 0.36, false, [], Rect2i(0, 0, 1024, 1024), Vector2i(510, 725)],   # one on each forearm (two pistols = this one twice)
 		},
 	},
 }

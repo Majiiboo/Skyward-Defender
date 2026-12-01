@@ -215,9 +215,9 @@ static func unlock(save: Dictionary, dr: Dictionary, body: String, with_crystals
 # while a Hangar stands on the base (Base), and the Hangar's level makes it better at its job.
 # Save drone.support = one of these ids ("" = none).
 const SUPPORT := {
-	"shield":    {"name": "Guard", "art": "body_warden", "col": Color(0.31, 0.88, 1.0)},
-	"collector": {"name": "Collector", "art": "pod_magnet", "col": Color(1.0, 0.78, 0.27)},
-	"medic":     {"name": "Medic", "art": "pod_repair", "col": Color(0.44, 0.94, 0.72)},
+	"shield":    {"name": "Guard", "art": "support_shield", "col": Color(0.31, 0.88, 1.0)},
+	"collector": {"name": "Collector", "art": "support_collector", "col": Color(1.0, 0.78, 0.27)},
+	"medic":     {"name": "Medic", "art": "support_medic", "col": Color(0.44, 0.94, 0.72)},
 }
 const SUPPORT_ORDER := ["shield", "collector", "medic"]
 

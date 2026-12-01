@@ -6,7 +6,7 @@ need how something was built. The long-term plan is in ROADMAP.md. Findings of m
 reviews are in the REVIEW-*.md files.
 
 ## Where we are (2026-11-30, evening)
-- Last PUSHED build: dev407 (2026-12-01, just after midnight; bolts pull back since her v2 parts, tools/cut_pods2.gd CLEAN): dev400 plus the keycard pods, Luna 67, her fix pictures and one polish pass. A test APK was built from it (preset "Android", debug key). NOT seen on a phone when pushed. About 330 commits on top of dev369.
+- Last PUSHED build: dev408 (2026-12-01, early; all of Luna's briefs are delivered and in, nothing open for her; bolts pull back since her v2 parts, tools/cut_pods2.gd CLEAN): dev400 plus the keycard pods, Luna 67, her fix pictures and one polish pass. A test APK was built from it (preset "Android", debug key). NOT seen on a phone when pushed. About 330 commits on top of dev369.
   been on a phone when it was pushed: Rudy's first test run is the next input. Wait for his notes
   before touching pace or difficulty again (his word: leave the pace until he has played).
 - What dev400 holds (README-RUDY.md has the plain list): six planets with their own family and
