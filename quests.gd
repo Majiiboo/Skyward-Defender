@@ -216,7 +216,7 @@ static func reward_items(reward: Dictionary) -> Array:
 	if int(reward.get("crystals", 0)) > 0:
 		out.append([UIKit.ic("ic_crystal", "ui_crystal"), int(reward.crystals), UIKit.CYAN])
 	if int(reward.get("pilot_xp", 0)) > 0:
-		out.append([null, int(reward.pilot_xp), UIKit.TEXT, " XP"])
+		out.append([UIKit.ic("q_xp"), int(reward.pilot_xp), UIKit.TEXT, " XP"])   # Luna's pilot wings; without the picture the number says "XP"
 	var sh = reward.get("shards", {})
 	if typeof(sh) == TYPE_DICTIONARY:
 		var n := 0
@@ -226,7 +226,8 @@ static func reward_items(reward: Dictionary) -> Array:
 			out.append([UIKit.ic("mat_shard", "ic_shard"), n, Color(0.6, 0.9, 1.0)])
 	for k in Parts.all_order():
 		if int(reward.get(k, 0)) > 0:
-			out.append([Parts.icon(String(k)), int(reward[k]), UIKit.TEXT])
+			var kp: Texture2D = Parts.icon(String(k))
+			out.append([kp if kp != null else Materials.icon(String(k)), int(reward[k]), UIKit.TEXT])   # a Keycard is a material: Parts has no picture of it
 	return out
 
 # the reward as small chips: a picture and a number each
@@ -239,7 +240,7 @@ func _reward_chips(reward: Dictionary, px: float = 16.0, dim: bool = false) -> H
 		p.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		p.add_theme_stylebox_override("panel", UIKit.pill(Color(1, 1, 1, 0.07), 11, Vector2(7, 2)))
 		if it[0] == null:   # pilot XP has no picture of its own (its icon read as a crystal): the number says "XP"
-			var xl := UIKit.label("%s%s" % [UIKit.num(int(it[1])), String(it[3])], 12, UIKit.TEXT)
+			var xl := UIKit.label("%s%s" % [UIKit.num(int(it[1])), String(it[3]) if it.size() > 3 else ""], 12, UIKit.TEXT)
 			xl.custom_minimum_size = Vector2(0, px)
 			xl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 			p.add_child(xl)
@@ -463,13 +464,15 @@ static func stat_pic(stat: String, _goal: float = 0.0) -> Texture2D:
 		"cards":
 			path = "res://cards/pic_burst_fire.png"
 		"stars":
-			path = "res://talents/node_lit.png"
+			path = "res://icons/q_star.png" if ResourceLoader.exists("res://icons/q_star.png") else "res://talents/node_lit.png"
 		"turret_upgrades":
 			return Base.pic("shield_gen")
 	if path != "" and ResourceLoader.exists(path):
 		return load(path)
-	return UIKit.ic(String({"stages": "ic_trial", "best_stage": "ic_trial", "planets": "ic_trial", "perfect": "st_def", "seconds": "tab_daily",
-		"hours": "tab_daily", "upgrades": "st_atk", "merges": "ic_core", "pilot_level": "ic_rank", "stars": "ic_trial"}.get(stat, "ic_rank")), "ic_rank")
+	# Luna's quest icons (LUNA-BRIEF-lab-and-quest-icons.md); the borrowed one each replaced stays behind it
+	var want: String = {"stages": "q_stage", "best_stage": "q_stage", "planets": "q_stage", "perfect": "q_perfect", "seconds": "q_clock",
+		"hours": "q_clock", "upgrades": "st_atk", "merges": "ic_core", "pilot_level": "q_xp", "stars": "q_star"}.get(stat, "ic_rank")
+	return UIKit.ic(want, String({"q_stage": "ic_trial", "q_perfect": "st_def", "q_clock": "tab_daily", "q_star": "ic_trial"}.get(want, "ic_rank")))
 
 # short names (four words at most) where the rule's own text is long
 const SHORT := {
@@ -765,7 +768,7 @@ func _daily_sum() -> Control:
 	var row := _sum_row(ring, "All done!" if all_done else "Today", "See you tomorrow." if all_done else "", -1.0, ready)
 	# the reset clock, kept right by a slow timer (nothing runs per frame)
 	var v: VBoxContainer = row.get_child(1)
-	var clock := UIKit.iconed(UIKit.ic("tab_daily"), reset_text(), 12, UIKit.SOFT, 16.0)
+	var clock := UIKit.iconed(UIKit.ic("q_clock", "tab_daily"), reset_text(), 12, UIKit.SOFT, 16.0)
 	clock.modulate.a = 0.9
 	v.add_child(clock)
 	var tm := Timer.new()
@@ -1205,7 +1208,27 @@ func _career_heroes() -> void:
 class Medal extends Control:
 	var tier := 0
 	var tex: Texture2D = null
+	# Luna's medal frames (icons/trophy_<tier>.png, cut by tools/cut_luna67.gd: one box for the three,
+	# the middle see-through). HOLE_C / HOLE_R = the middle, as shares of the frame's side (the cutter prints them).
+	const FRAMES := ["trophy_bronze", "trophy_silver", "trophy_gold"]
+	const HOLE_C := Vector2(0.498, 0.554)
+	const HOLE_R := 0.254
 	func _draw() -> void:
+		var frame: Texture2D = UIKit.ic(FRAMES[clampi(tier, 1, 3) - 1])
+		if frame != null:
+			var side := minf(size.x, size.y - 10.0)
+			var at := Vector2((size.x - side) * 0.5, 0.0)
+			var hc := at + HOLE_C * side
+			var hr := HOLE_R * side
+			draw_circle(hc, hr + 1.0, Color(0.06, 0.09, 0.16))
+			if tex != null:   # what the trophy counts, in the middle, under the ring
+				var fs := tex.get_size()
+				var fk := (hr * 1.9) / maxf(fs.x, fs.y)
+				draw_texture_rect(tex, Rect2(hc - fs * fk * 0.5, fs * fk), false, Color.WHITE if tier > 0 else Color(0, 0, 0, 0.5))
+			draw_texture_rect(frame, Rect2(at, Vector2(side, side)), false, Color.WHITE if tier > 0 else Color(0.2, 0.25, 0.36, 0.9))   # no tier yet: the frame as a dark shape
+			for i in 3:
+				draw_circle(Vector2(size.x * 0.5 + (i - 1) * 11.0, size.y - 4.0), 3.0, Progress.TIER_COLORS[i] if i < tier else Color(1, 1, 1, 0.14))
+			return
 		var r := minf(size.x, size.y - 12.0) * 0.5 - 2.0
 		var c := Vector2(size.x * 0.5, r + 2.0)
 		var col: Color = Progress.TIER_COLORS[tier - 1] if tier > 0 else Color(1, 1, 1, 0.16)

@@ -16,14 +16,14 @@ const RUSH_MIN := 1.5                                    # minutes one crystal b
 const RUSH_FLOOR := 2
 # "per" = what one level gives; "stat" = what the fight reads (Research.bonus)
 const PROJECTS := {
-	"shield_cells": {"name": "Shield Cells",   "icon": "st_def",    "stat": "shield",  "per": 0.03, "text": "Base shield +%d%%"},
-	"hull_alloy":   {"name": "Hull Alloy",     "icon": "ic_base",   "stat": "hull",    "per": 0.03, "text": "Base hull +%d%%"},
-	"ammunition":   {"name": "Ammunition",     "icon": "st_atk",    "stat": "damage",  "per": 0.02, "text": "Hero damage +%d%%"},
-	"field_medic":  {"name": "Field Medicine", "icon": "st_hp",     "stat": "hp",      "per": 0.03, "text": "Hero health +%d%%"},
-	"optics":       {"name": "Optics",         "icon": "st_aim",    "stat": "crit",    "per": 0.01, "text": "Crit rate +%d%%"},
-	"drone_ai":     {"name": "Drone Brains",   "icon": "tab_drone", "stat": "drone",   "per": 0.05, "text": "Drone damage +%d%%"},
-	"power_grid":   {"name": "Power Grid",     "icon": "ic_energy", "stat": "ability", "per": 0.03, "text": "The ability charges %d%% faster"},
-	"salvage":      {"name": "Salvage Crews",  "icon": "ic_coin",   "stat": "coins",   "per": 0.03, "text": "Coins from fights +%d%%"},
+	"shield_cells": {"name": "Shield Cells",   "icon": "lab_shield_cells",   "stat": "shield",  "per": 0.03, "text": "Base shield +%d%%"},
+	"hull_alloy":   {"name": "Hull Alloy",     "icon": "lab_hull_alloy", "stat": "hull",    "per": 0.03, "text": "Base hull +%d%%"},
+	"ammunition":   {"name": "Ammunition",     "icon": "lab_ammunition",   "stat": "damage",  "per": 0.02, "text": "Hero damage +%d%%"},
+	"field_medic":  {"name": "Field Medicine", "icon": "lab_field_medic",   "stat": "hp",      "per": 0.03, "text": "Hero health +%d%%"},
+	"optics":       {"name": "Optics",         "icon": "lab_optics",   "stat": "crit",    "per": 0.01, "text": "Crit rate +%d%%"},
+	"drone_ai":     {"name": "Drone Brains",   "icon": "lab_drone_ai", "stat": "drone",   "per": 0.05, "text": "Drone damage +%d%%"},
+	"power_grid":   {"name": "Power Grid",     "icon": "lab_power_grid", "stat": "ability", "per": 0.03, "text": "The ability charges %d%% faster"},
+	"salvage":      {"name": "Salvage Crews",  "icon": "lab_salvage",   "stat": "coins",   "per": 0.03, "text": "Coins from fights +%d%%"},
 }
 const ORDER := ["shield_cells", "hull_alloy", "ammunition", "field_medic", "optics", "drone_ai", "power_grid", "salvage"]
 

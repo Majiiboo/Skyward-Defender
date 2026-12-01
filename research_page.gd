@@ -581,7 +581,7 @@ func _card(id: String) -> Button:
 	var pm := MarginContainer.new()
 	pm.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	for m in ["margin_left", "margin_right", "margin_top", "margin_bottom"]:
-		pm.add_theme_constant_override(m, 8)
+		pm.add_theme_constant_override(m, 5)   # Luna's project pictures fill their square: a thin rim is enough
 	pm.add_child(pic)
 	tile.add_child(pm)
 	h.add_child(tile)
