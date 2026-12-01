@@ -132,7 +132,7 @@ func _initialize() -> void:
 	while loadout.size() < 4:
 		loadout.append("")
 	tlevel = int(OS.get_environment("SIM_LEVEL")) if OS.get_environment("SIM_LEVEL") != "" else 1
-	kit_auto = OS.get_environment("SIM_KIT") == "auto" or OS.get_environment("SIM_KIT") == "expect"
+	kit_auto = ["auto", "expect", "econ"].has(OS.get_environment("SIM_KIT"))
 	if not promos.is_empty():
 		stages = []
 		for pi in promos:
@@ -412,8 +412,10 @@ func _base_write(d: Dictionary, base: Dictionary) -> String:
 # really holds there (REVIEW-first-30-minutes.md: the first Trial ascends Rook early; EARLY below).
 # SIM_KIT=auto stays "what first clears x WEALTH buy at TODAY's prices": the gap between the two is how
 # much replaying the economy asks for.
-var _old_prices := OS.get_environment("SIM_KIT") == "expect"
+var _old_prices := OS.get_environment("SIM_KIT") == "expect" or OS.get_environment("SIM_KIT") == "econ"
 const OLD_ASCEND := [2000.0, 6000.0, 15000.0, 40000.0]
+# [stage, hero level, step, weapon level, the level of each of the four buildings]
+const ECON := [[20, 20, 2, 9, 4], [30, 26, 3, 12, 5], [40, 30, 4, 14, 6], [50, 35, 4, 16, 7], [60, 39, 4, 18, 8]]
 # stage met: [hero level, weapon level] a new player holds (he is Uncommon, cap 20, from stage 5)
 const EARLY := {2: [2, 1], 3: [3, 2], 4: [6, 2], 5: [11, 3], 6: [15, 3], 7: [16, 4], 8: [18, 5], 9: [20, 6], 10: [20, 7], 11: [20, 8], 12: [20, 8], 13: [20, 8], 14: [20, 9], 15: [20, 9], 16: [20, 9], 17: [20, 9], 18: [20, 9], 19: [20, 9]}
 
@@ -669,6 +671,28 @@ func _auto_kit(d: Dictionary, stage: int) -> void:
 			star = 2
 	if OS.get_environment("SIM_HLV") != "":   # a forced hero level (with SIM_STAR for the step it needs): "what if he is far ahead on levels"
 		hl = int(OS.get_environment("SIM_HLV"))
+	# SIM_KIT=econ: THE KIT THE ECONOMY DELIVERS (the economy model, 2026-12-01, after income was slowed: what its
+	# 20-minutes-a-day player arrives with). From stage 20 it replaces the kit above; between its five stages the
+	# numbers are read off a straight line. Below stage 20 it is the expected kit.
+	if OS.get_environment("SIM_KIT") == "econ" and stage >= 20:
+		var ea: Array = ECON[0]
+		var ez: Array = ECON[ECON.size() - 1]
+		for i in ECON.size() - 1:
+			if stage >= int(ECON[i][0]) and stage <= int(ECON[i + 1][0]):
+				ea = ECON[i]
+				ez = ECON[i + 1]
+				break
+		var ek := clampf(float(stage - int(ea[0])) / maxf(float(int(ez[0]) - int(ea[0])), 1.0), 0.0, 1.0)
+		hl = int(lerpf(float(ea[1]), float(ez[1]), ek))
+		star = int(ez[2]) if (ek >= 1.0 or hl > Gates.level_cap("hero", int(ea[2]))) else int(ea[2])   # the next step as soon as his level needs it
+		wl = int(lerpf(float(ea[3]), float(ez[3]), ek))
+		if OS.get_environment("SIM_HLV") != "": hl = int(OS.get_environment("SIM_HLV"))   # (the what-if switches still win)
+		if OS.get_environment("SIM_WLV") != "": wl = int(OS.get_environment("SIM_WLV"))
+		if OS.get_environment("SIM_STAR") != "": star = int(OS.get_environment("SIM_STAR"))
+		var eb := int(lerpf(float(ea[4]), float(ez[4]), ek))
+		base = {"slots": BASE_WANT.duplicate(), "levels": {}}
+		for bid in BASE_WANT:
+			base.levels[bid] = eb
 	# SIM_BUILD (REVIEW-difficulty-final.md, "Bosses against different builds"): the SAME coins as the kit above
 	# costs at today's prices, spent another way. Needs SIM_KIT=expect. "balanced" (or unset) = the kit above.
 	var bname := OS.get_environment("SIM_BUILD")

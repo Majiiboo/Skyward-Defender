@@ -9749,8 +9749,8 @@ static var BOSS_PLANET_HP := 1.75    # their health on top of BOSS_WALL, in a ca
 
 # EACH PLANET BOSS HER OWN NUMBERS (REVIEW-difficulty-final.md, "Bosses against different builds"): by stage,
 # [attacks, time between broods, health] as multipliers on the three dials above. 1 = the dial as it is.
-static var BOSS_TUNE := {20: [1.0, 1.0, 1.0], 30: [1.0, 1.0, 1.0], 40: [1.0, 1.0, 1.0], 50: [1.0, 1.0, 1.0], 60: [1.0, 1.0, 1.0]}   # (SIM_BOSS_TUNE="20:1,0.8,1.3;40:..")
-static var CRES_DMG := 1.0      # what the Monolith's crescent takes, against an ordinary boss shot (SIM_CRES_DMG)
+static var BOSS_TUNE := {20: [1.3, 0.75, 1.35], 30: [1.5, 0.6, 1.35], 40: [1.3, 0.6, 1.0], 50: [1.5, 0.6, 1.2], 60: [1.15, 0.6, 1.0]}   # (SIM_BOSS_TUNE="20:1,0.8,1.3;40:..")
+static var CRES_DMG := 0.85      # what the Monolith's crescent takes, against an ordinary boss shot (SIM_CRES_DMG)
 static var CROWD_BOSS := 1.0    # the crowd of a planet boss stage (20 .. 60), against an ordinary stage (SIM_CROWD_BOSS)
 
 func _planet_boss(v: float, i: int) -> float:
