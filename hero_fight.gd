@@ -143,6 +143,26 @@ const SETS := {
 			{"p": "tail", "at": Vector2(505, 690), "pv": Vector2(0.95, 0.45), "layer": "back", "kind": "trail", "amt": 0.6},
 		],
 	},
+	# Inkwell: the little octopus in his glass dome on a walker; four tentacles sway slowly behind the dome (his look: calm),
+	# one thruster under the walker, the ink sprayer in the right claw.
+	"inkwell": {
+		"origin": Vector2(510, 530), "len": 640.0,
+		"body":    {"at": Vector2(512, 492), "pv": Vector2(0.5, 0.0)},
+		"helmet":  {"at": Vector2(493, 389), "pv": Vector2(0.5, 0.5)},
+		"flipper": {"at": Vector2(402, 625), "pv": Vector2(0.92, 0.5)},
+		"arm":     {"at": Vector2(672, 585), "pv": Vector2(0.5, 0.86), "rot": 0.4, "hand": 0.76, "top_rot": 0.4},
+		"leg_l":   {"at": Vector2(462, 699), "pv": Vector2(0.5, 0.1)},
+		"leg_r":   {"at": Vector2(620, 699), "pv": Vector2(0.5, 0.1)},
+		"jets":    [Vector2(512, 753)],
+		"rifle_len": 250.0, "flap": 0.15, "tuck": 0.1, "splay": 0.05, "lift": 0.85,
+		"top_grip": {"main": 0.8},
+		"extras": [
+			{"p": "tentacle_l1", "at": Vector2(335, 440), "pv": Vector2(0.9, 0.9), "layer": "back", "kind": "sway", "amt": 1.0},
+			{"p": "tentacle_l2", "at": Vector2(395, 522), "pv": Vector2(0.95, 0.65), "layer": "back", "kind": "sway", "amt": 1.0},
+			{"p": "tentacle_r1", "at": Vector2(672, 400), "pv": Vector2(0.5, 0.95), "layer": "back", "kind": "sway", "amt": 1.0},
+			{"p": "tentacle_r2", "at": Vector2(690, 458), "pv": Vector2(0.08, 0.85), "layer": "back", "kind": "sway", "amt": 1.0},
+		],
+	},
 	# Orbit: the owl flies on his wings (no jets); the fan of tail feathers swings, the long rifle under his right wing.
 	"orbit": {
 		"origin": Vector2(512, 565), "len": 597.0,
@@ -204,6 +224,7 @@ static func warm(id: String) -> void:
 #   kind:  "trail" = hangs and swings behind a sideways move, stretches in a climb
 #          "wing"  = beats (side -1 left, 1 right), sweeps back in a climb, flings wide on the ability
 #          "fixed" = only follows what it sits on
+#          "sway"  = a slow sway of its own (tentacles), calm whatever he does
 static func _draw_extras(c: CanvasItem, s: State, kit: Dictionary, base: Transform2D, layer: String, col: Color, head_at: Vector2 = Vector2.ZERO) -> void:
 	var reach := maxf(s.trail, 0.0)
 	var tuck := maxf(-s.trail, 0.0)
@@ -225,6 +246,9 @@ static func _draw_extras(c: CanvasItem, s: State, kit: Dictionary, base: Transfo
 				var beat := sin(s.flap * 0.9)
 				rot = side * amt * ((0.1 + 0.16 * s.speed) * beat + 0.3 * reach - 0.12 * tuck - 0.45 * casting) - s.lean * 0.08
 				scl = Vector2(1.0 - 0.12 * amt * (0.5 + 0.5 * cos(s.flap * 0.9)) * (0.5 + 0.5 * s.speed), 1.0)
+			"sway":   # a tentacle: a slow sway, each on its own beat, and only a little give when he moves
+				rot = (sin(s.t * 0.9 + n * 1.9) * 0.07 + sin(s.t * 0.37 + n * 0.8) * 0.04 + s.leg[n % 2] * 0.18) * amt
+				scl = Vector2.ONE * (1.0 + 0.015 * sin(s.t * 0.7 + n * 2.3) * amt)
 		scl *= float(ex.get("sc", 1.0))
 		rot += float(ex.get("rot", 0.0))   # (a piece painted at another angle than it has on the whole picture)
 		var m: Transform2D
