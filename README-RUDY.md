@@ -2189,6 +2189,33 @@ Other useful files:
 - export_presets.cfg — the Android export settings. Do not change the
   version code to a lower number; the next build must be 54 or higher.
 
+## dev404: Luna's keycard pods and 64 more of her pictures (4 updates since dev400)
+
+Not seen on a phone before it was pushed. It passed the quick check and the long check on the PC.
+
+- **New supply pods.** Luna's new pods (a dark armoured vault with an orb, in three sizes) are in
+  everywhere a pod shows: the Store, Home, the opening, the star chests, the supply drop in a fight.
+- **The keycard opens the pod.** The pod drops in locked with a red light. Your Keycard comes up
+  from the bottom and slides into the slot in the pod's foot; the light changes to the pod's
+  colour, runs up into the orb, the orb lights and grows, the doors part, and the cards are dealt.
+  A free open shows the card with a FREE tag; a crystal buy turns a crystal into the card. A tap
+  skips it. Open 10 plays it once. It adds about half a second to an opening.
+- **Research Lab and Quests have their own pictures**: the Lab's flask, a picture for each of the
+  eight projects, quest icons, and trophies in bronze, silver and gold medal frames.
+- **The last old boxes are gone**: gift capsules, the four packs in the Store, and the Store
+  button of the bottom bar is now a pod that parts when you tap it.
+- **The six new heroes' Specialty weapons** use her pictures in the fight, and all six show their
+  own weapon and a five-star look on their pages. Orbit, Patch and Inkwell turn both ways.
+- **Fixed:** the Daily tab of Quests stopped half-built on its bonus tile in dev400.
+
+Known rough spots, on top of the dev400 list (late-game balance is unchanged and still open):
+
+- The pod's bolts only glint, and the doors show a half ring while they slide: both wait for a
+  small set of cleaner pictures from Luna. The small flat pod icons are still the old look.
+- Blaze's five-star picture is shown mirrored (the blaster was painted on the wrong arm).
+- Four of the new heroes' turn pictures were not usable (Tundra front, Mirage front, Blaze front
+  and right), so those heroes turn one way or not at all.
+
 ## dev400: the big one (31 updates since dev369): twelve heroes, six planets, a longer and harder game, new menus
 
 Nothing in this build had been on a phone before it was pushed. It passed the quick check and the

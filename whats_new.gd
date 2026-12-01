@@ -10,7 +10,7 @@ const NOTES := [
 	["Sparks joins you", "Beat the stage 10 boss and Sparks is yours, free, at level 10."],
 	["Play your favourite", "The right element is a small bonus now. A levelled hero can fight on any planet."],
 	["Six new heroes", "Orbit, Patch, Tundra, Inkwell, Mirage and Blaze, each with his own weapon, cards and look in the fight."],
-	["Pods open as cards", "Rewards turn over one by one and the rare ones are shown off. Open 10 when you hold ten Keycards."],
+	["The Keycard opens the pod", "New pods: your Keycard slides in, the orb lights up, the doors part and the rewards are dealt as cards."],
 	["Continue after a crash", "If the game closes in a fight, Home offers to put you back on the wave you were on."],
 	["Cleaner menus", "Quests, the Research Lab, Campaign, Base and Drone were rebuilt: sub-tabs, pictures, short lines."],
 	["Expedition, Horde, Boss Rush", "A ladder of expeditions with three lives, a Horde climb that ends, an endless Boss Rush, Today's Mission."],

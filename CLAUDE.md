@@ -6,7 +6,7 @@ need how something was built. The long-term plan is in ROADMAP.md. Findings of m
 reviews are in the REVIEW-*.md files.
 
 ## Where we are (2026-11-30, evening)
-- Last PUSHED build: dev400 (2026-11-30), about 300 commits on top of dev369. NOTHING in it had
+- Last PUSHED build: dev400 (2026-11-30). About 25 commits sit UNPUSHED on top (keycard pods, Luna 67, briefs): Rudy said to WAIT for the pictures of LUNA-BRIEF-fixes-pods-icons-heroes.md, cut them in, then bump (the README block is already written as dev404: adjust its number and text), push and build the test APK (preset "Android", debug key, as before). About 320 commits on top of dev369. NOTHING in it had
   been on a phone when it was pushed: Rudy's first test run is the next input. Wait for his notes
   before touching pace or difficulty again (his word: leave the pace until he has played).
 - What dev400 holds (README-RUDY.md has the plain list): six planets with their own family and
@@ -34,7 +34,7 @@ reviews are in the REVIEW-*.md files.
   5. Medic support drone heals each second (against "no free healing"): Rudy has not ruled.
 - Read the REVIEW-*.md of an area before working in it (one per area, all dated 2026-11-30).
   DESIGN-BAR.md is the standard for every menu (seven rules; rule 7 = no plain surfaces).
-- Luna's open work: Desktop folder "Luna to-do 30 Nov". FIRST: folder 8, three test pictures of a
+- Luna: her keycard pod set (pod2_<t>_*, tools/cut_pods2.gd, home_prop.gd SLOT2, the unlock beat in chest_reveal.gd) and 64 more pictures are IN (REVIEW-luna-67.md, REVIEW-pods.md "The keycard unlock"). Pod look rule: tier colour as light on dark detailed metal, never one colour all over. NEXT brief to write when Rudy says: clean bolts, frames with whole corners, doors with the socket in place, richer orbs, the small flat pod icons; plus four hero turn pictures to redo. The lines below this one are older:
   new pod look (capsule / crate / orb); Rudy picks one, then a full pod brief (three colours +
   opening parts) and folder 5 "last old boxes" (on hold until then). Fight pieces and card emblems
   are DONE and in. Folder 7 (Blaze arm) is not needed any more. Still open: specialty weapons (9),
