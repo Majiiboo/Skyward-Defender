@@ -177,6 +177,7 @@ const BOXES := {
 	"ic_gift": [96, 6.0, 22.0, true], "ic_pack": [96, 4.0, 16.0, false], "ic_kills": [96, 8.0, 24.0, true], "gifts": [128, 4.0, 16.0, false],
 	"pack_daily": [256, 4.0, 16.0, false], "pack_weekly": [256, 4.0, 16.0, false], "pack_monthly": [256, 4.0, 16.0, false],
 	"pack_starter": [256, 4.0, 16.0, false], "coins_4": [256, 4.0, 16.0, false],
+	"ic_chest_u": [96, 4.0, 16.0, false], "ic_chest_e": [96, 4.0, 16.0, false], "ic_chest_l": [96, 4.0, 16.0, false],   # the small pod icons in the vault look (LUNA-BRIEF-fixes-pods-icons-heroes.md)
 }
 
 func _group2() -> void:

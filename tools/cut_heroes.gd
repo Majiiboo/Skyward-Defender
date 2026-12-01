@@ -19,11 +19,11 @@ const PORTRAIT_BOX := {"orbit": Rect2i(350, 120, 480, 480), "tundra": Rect2i(370
 const PORTRAIT := 256
 # which of Luna's two menu turn pictures each of the second six uses (see _cut_hero); Blaze has none:
 # in both of his the blaster sits on the other arm
-const MENU_TURN := {"orbit": ["right", "front"], "gizmo": ["right", "front"], "inkwell": ["right", "front"], "tundra": ["right"], "mirage": ["right"]}
+const MENU_TURN := {"orbit": ["right", "front"], "gizmo": ["right", "front"], "inkwell": ["right", "front"], "tundra": ["right", "front"], "mirage": ["right", "front"], "blaze": ["right", "front"]}
 # <id>_evolved.webp, the five-star look (one picture, the pose of the reference): it becomes the tier 3
 # frames and the tier 3 portrait (_cut_tiers). A hero listed here is mirrored first: Blaze's was painted
 # with the blaster on his LEFT arm; mirrored it is on his right, as on his reference and his fight figure.
-const EVOLVED_FLIP := ["blaze"]
+const EVOLVED_FLIP := []   # (blaze was mirrored until her repaint of 2026-11-30 put the blaster on his right arm)
 # a hero nearly as dark as the black he is painted on (the owl: black suit, black rifle): a low key, so
 # only true black goes; the usual key ate his legs and the stock of his rifle
 const DARK := ["orbit"]
