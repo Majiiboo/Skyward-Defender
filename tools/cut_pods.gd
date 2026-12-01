@@ -10,6 +10,9 @@ extends "res://tools/cut_ui_art.gd"
 #   icons/mat_key_u / mat_key_e / key_l / ic_key .png   the keycards
 # The old file names are kept on purpose: every page picks the new pictures up with no code change.
 #   godot --headless --path . --script res://tools/cut_pods.gd     (then --import)
+# 2026-12-02: these DOME pods are no longer shown. The keycard pods (tools/cut_pods2.gd) took over, and that
+# script now writes chest2_<t>_closed / _open and chest_closed / chest_open. If you run THIS script again, run
+# cut_pods2.gd after it, or the old domes come back on the Store and Home. PODS_CARDS_ONLY=1 cuts the keycards only.
 const SRC_P := "res://art_src/pods/"
 const OPEN_SLIDE := 0.2   # how far each half stands out in the "open" picture, as a share of the box width
 

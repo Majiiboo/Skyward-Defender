@@ -321,3 +321,123 @@ None are required. Optional, and only worth doing together with the pod repaint:
 `e_show.png` and `e_show_small_phone.png` (Epic shown off), `l_show.png` (Legendary shown off),
 `u_bonus.png` (a bonus find), `u3_sum.png` (summary with Open another), `u10_sum.png` and `e10_sum.png`
 (Open 10 summaries), `open10_mid_run.png`, `open10_bonus_find.png`, `store_card.png` (both buttons).
+
+## The keycard unlock (2 December, branch `worktree-agent-a06a42141d61d0c4f`)
+
+Rudy: "build something that will accept the key... the card goes in, and then an animation of it unlocking",
+then the orb that "could glow and grow with the animation". Luna's keycard pods arrived the same day and are in.
+
+### What the player sees
+Every pod opening (Store, Open 10, the Home pod, star chests, modes, quests, season, the 30-day pod: all go
+through `ChestReveal`, whose call did not change) now starts with an unlock:
+1. The pod drops in, closed and locked: the orb asleep, the small light by the slot red.
+2. The Keycard of that pod's colour comes up from the bottom of the screen, turns until its gold contacts
+   point at the slot in the pod's foot, and slides UP into it. It is cut off at the slot's edge, so it gets
+   shorter as it goes in. A click, and the pod is nudged.
+3. The slot light goes from red through white to the pod's colour. Light runs along the foot and up the seam
+   into the orb. The orb lights up and grows by a third (a little past that and back). A glint on each bolt,
+   a rising hum, a short hold. Legendary has a second ring and a small shake.
+4. The doors slide apart, light pours out of the chamber (Luna's lit orb, used as light), and the cards are
+   dealt as before.
+- **How it was paid decides the card.** A Keycard: that card. The free open: the card with a small FREE tag.
+  Crystals: a crystal flies in and becomes the card on the way. A pod that was a prize (star chest, quests,
+  season, 30-day pod): the plain card.
+- **Open 10** plays it once: a fan of three cards with an "x10" tag, going in one after the other.
+- **Length:** 0.9 s Uncommon, 1.1 s Epic, 1.4 s Legendary. "Open another" plays it at 0.6 of that. A tap
+  anywhere skips it straight to the doors opening (a second tap skips to the cards, as before).
+- **Battery saver:** no card flies; the light fades from red to the pod's colour and the orb lights (0.45 s).
+- **Cost in time:** the unlock took the place of the old "lock ring lights round" (0.4 / 0.6 / 0.85 s), so an
+  opening is about half a second longer: the first card leaves the pod at 1.7 s (Uncommon), 1.9 s (Epic),
+  2.5 s (Legendary), from 1.2 / 1.4 / 1.95 s. These are sums of the timings in the code, not stopwatch times.
+- **Sounds** (nobody has heard them; no new sound was added): "tap" low for the click, "upgrade" for the hum
+  (lower for richer pods), "gem" when the crystal becomes the card, then the opening's own sounds.
+
+### The new pods
+`tools/cut_pods2.gd` cuts Luna's pictures (`art_src/pods/pod2_<t>_*`) into `icons/pod2_<t>_frame`,
+`_door_l`, `_door_r`, `_orb` (lit) and `_glass` (the sleeping orb in its socket). All three tiers are cut with
+ONE box, so the Uncommon pod is the smallest on screen and the Legendary the biggest, as she painted them.
+The script also rewrites `chest2_<t>_closed`, `chest2_<t>_open`, `chest_closed` and `chest_open`, so every
+page that shows a pod as one picture has the new pod with no code change: the Store's pod cards, the sheets,
+the Home pod list, the card backs in the deal, pack pictures, the star chests on the campaign map, the supply
+drop in a fight. The old dome pods (`icons/pod_<t>_*`) stay in the repo, unused.
+
+**Still the old look** (small flat icons, for a later Luna brief): `ic_chest_u`, `ic_chest_e`, `ic_chest_l`,
+`ic_key`, and the bottom bar's Store icon.
+
+**What did not fit in her delivery, and what the cutter does about it (nothing is repainted):**
+1. `pod2_<t>_bolt` is not a bolt alone. It is a round patch of the top-left corner (frame metal and part of
+   the bolt), and the frame has a black round patch in each corner where it was taken out. Mirrored to the
+   other corners the patch does not line up. So no bolt picture is used: the cutter fills the frame's four
+   black patches back in from her whole picture, and **the bolts do not pull back; they only glint.**
+2. The doors' round cut-out sits about 28 pixels higher than the socket on the whole picture, and carries the
+   socket ring on its lower half only. So the cutter takes the whole socket (ring and sleeping glass) out of
+   the whole picture as one disc and lays it over the closed doors; it fades as the doors part. At rest the
+   pieces rebuild her whole picture (mean difference 0.1% to 0.4%, measured by the cutter with
+   `PODS2_CHECK=<folder>`). While the doors slide, each shows a half ring with a gap above it.
+3. The Legendary pod is black armour on a black page: part of its foot was lost in the keying. The cutter
+   takes the outline from the other side of the pod (it is symmetric).
+
+### The one table (`home_prop.gd`)
+`SLOT2` has one row per tier for the keycard pods; `SLOT` has the same for the old dome pods, which a tier
+falls back to if its `pod2_` pictures are missing (the card then goes down into the lock ring and a glow at
+the lock stands in for the orb). All numbers are shares of the pod's box.
+
+| Key | What it is | How it is measured |
+|---|---|---|
+| `at`, `w` | middle and width of the slot's dark opening | BY EYE, in `cut_pods2.gd` `EYE` "slot" (pixels on her 1024 picture) |
+| `dir`, `depth` | which way the card goes in ((0, -1) = up), how much of it | chosen |
+| `light`, `light_r` | the red light by the slot (a bar of light is drawn over it and changes colour) | found by the cutter (red pixels) |
+| `seam` | the path the light runs: from the light to the slot, then up into the orb | from `at` and `orb` |
+| `orb`, `orb_r` | middle and radius of the socket's glass | BY EYE, `EYE` "glass" |
+| `socket_r` | radius of the disc that takes the whole socket | BY EYE, `EYE` "socket" |
+| `orb_grow` | how big the lit orb gets (1.35) | chosen |
+| `bolts`, `bolt_r` | the four bolts (glints today) | the cutter: her bolt piece, mirrored about the pod's middle |
+| `bolt_pull` | how far the bolts pull outward: 0 today | set to about 0.03 once a clean bolt exists |
+| `door` | how far each door slides (0.30 of the box) | chosen; also `DOOR` in the cutter for the "open" picture |
+
+After a new delivery: fix the `EYE` numbers per tier if the shapes moved, run the cutter, paste the rows it
+prints into `SLOT2`, run `--import`, look at the check pictures. `POD2_H` (1.25) is how tall the pods' box is
+against the control that holds a pod.
+
+### Capture hook
+`store.gd` `_dbg_pod("tier:what:stop:flags")`: stop `key@0.5` holds the unlock at half way (`key@1.28` is the
+doors apart); flags `free`, `crystals`, `again`, `lite`. Example: `CAP_CALL="_dbg_pod|e:main:key@0.5:crystals"`.
+
+### What I did not check
+- Nothing on a phone; no sound heard; nothing tapped by hand. The tap that skips the unlock was read in the
+  code, not driven. "Open another" was captured only through the hook's `again` flag, on the old pods.
+- Seen in captures: the unlock of all three pods, crystals, FREE, Open 10, battery saver, the Store page, the
+  Home pod list. NOT seen: the star chest (its gold star now fades as the card arrives), the 30-day pod, pods
+  from modes / quests / season, the small Home pod button (only blurred behind its sheet), the campaign map's
+  star chests and the supply drop in a fight (both changed picture; a pop-up covered the map in my capture).
+- The path for a clean bolt picture and for a pod with no `_glass` picture was run only with throwaway test
+  pieces, before her set arrived.
+- The long check (`modes_check.gd`) was not run. Smoke passes.
+- With the rich test save the Quests page throws an error in `quests.gd` line 242 (`_reward_chips`, the daily
+  bonus tile). It is not in a file I changed; I only saw it while capturing.
+
+### For Rudy to decide
+1. A prize pod (star chest, quests, the 30-day pod) shows the plain Keycard. It could wear the FREE tag instead.
+2. The opening is half a second longer than before. If that is too much, the lengths are one line
+   (`chest_reveal.gd` `UNLOCK`).
+3. The lit orb is a plain bright ball that covers the socket when it grows. It works, but a richer lit orb
+   from Luna would lift the moment (below).
+
+### Pictures Luna would need (all 1024 x 1024, black background, same canvas as the pod's whole picture)
+- `pod2_u_bolt.webp`, `pod2_e_bolt.webp`, `pod2_l_bolt.webp`: ONLY the top-left bolt itself (the hexagon clamp),
+  complete, with nothing of the frame or door round it. Needed before the bolts can pull back.
+- `pod2_u_frame.webp`, `pod2_e_frame.webp`, `pod2_l_frame.webp`: the same frame, but with its four corners
+  painted complete (today each corner has a round black patch where the bolt was).
+- `pod2_u_door_l.webp`, `pod2_u_door_r.webp` and the same for `e` and `l` (6 pictures): the round cut-out for
+  the socket in the same place as on the whole picture (it is about 28 pixels too high), with the socket ring
+  all the way round (top half too), and no bolt on the door.
+- Optional, `pod2_u_orb.webp`, `pod2_e_orb.webp`, `pod2_l_orb.webp`: the lit orb as glass full of light (her
+  sleeping glass, lit), not a plain ball, in the socket's place.
+- Optional, the Legendary set: a hair of gold rim light along the bottom of the foot, so the black foot does not
+  melt into the black page.
+
+### Pictures (`captures_review/keycard/` in the main checkout)
+`1_uncommon_keycard.png`, `2_epic_crystals.png`, `3_legendary.png` (each: locked, card on its way, in the
+slot, light to the orb, orb grown, doors apart, and for two of them the deal), `4_free_and_open10.png`,
+`5_battery_saver_and_pages.png` (battery saver, the Store page, the Home pod list),
+`pod2_<t>_built_whole_diff.png` (the pieces put together, her whole picture, their difference).

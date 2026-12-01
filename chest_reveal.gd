@@ -39,7 +39,8 @@ extends RefCounted
 # Open 10 is one run: the same kind from all ten pods is one card whose number counts up, plain cards
 # go by fast, and only Epic and better stops the flow.
 # "Skip" jumps to the summary at any moment; nothing ever forces a wait. A single Uncommon pod with
-# three plain cards is on its summary in under four seconds untouched, or in three taps.
+# three plain cards is on its summary in about four and a half seconds untouched (the unlock beat added
+# half a second), or in four taps.
 
 const WIND := {"u": 0.4, "e": 0.6, "l": 0.85}       # (the old lock ring wind-up: the unlock beat took its place)
 # ---- the unlock beat (the keycard goes into the pod)
@@ -243,6 +244,8 @@ class Opening extends Control:
 		fast = n > 6 or count > 1
 		# ---- the layout: the title, the pod (it shrinks to the top), the stack, the tray under it
 		ps0 = 228.0 if tier == "l" else 204.0
+		if HomeProp.has_pod2(tier):   # the keycard pods: one size of stage for all three, so they keep their painted sizes (Legendary the biggest)
+			ps0 = 250.0
 		pod_c0 = Vector2(w * 0.5, h * 0.4)
 		var ps1: float = 96.0 if h >= 760.0 else 80.0
 		pod_s1 = ps1 / ps0
@@ -287,6 +290,8 @@ class Opening extends Control:
 		pod.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		add_child(pod)
 		pod.set_open(0.0)
+		if pod.is_pod2():   # the keycard pod stands taller than its control: it shrinks a little more to sit over the cards
+			pod_s1 /= HomeProp.POD2_H
 		# ---- the unlock beat: the keycard over the pod, then the lock light over the card
 		paid = String(opts.get("paid", "key"))
 		if not (paid in ["key", "free", "crystals"]):
@@ -979,9 +984,12 @@ class Opening extends Control:
 			for p in path:
 				pts.append(xf * Vector2(p))
 			seam.append(pts)
+		var bolts: Array = []
+		for p in s.bolts:
+			bolts.append(xf * Vector2(p))
 		return {"at": xf * Vector2(s.at), "w": float(s.w) * pod.scale.x, "dir": Vector2(s.dir).rotated(pod.rotation), "depth": float(s.depth),
 			"light": xf * Vector2(s.light), "light_r": float(s.light_r) * pod.scale.x, "ring": bool(s.ring), "seam": seam,
-			"orb": xf * Vector2(s.orb), "orb_r": float(s.orb_r) * pod.scale.x}
+			"orb": xf * Vector2(s.orb), "orb_r": float(s.orb_r) * pod.scale.x, "bolts": bolts}
 
 	# where card j is at this moment: it comes up from the bottom of the screen in an arc, large, turning
 	# until its contact end points into the slot, then slides in along the slot's own direction.
@@ -1109,10 +1117,15 @@ class Opening extends Control:
 			tag.modulate.a = 0.0
 			return
 		var uk := _uk()
-		var st := _key_at(key_n - 1, _slot())
+		var sl := _slot()
+		var st := _key_at(0, sl)
+		for j in range(1, key_n):   # the card furthest to the right carries it
+			var sj := _key_at(j, sl)
+			if Vector2(sj.pos).x > Vector2(st.pos).x:
+				st = sj
 		var half: Vector2 = key_pic.get_size() * float(st.sc) * 0.5
 		tag.scale = Vector2.ONE * 1.25
-		var p: Vector2 = Vector2(st.pos) + Vector2(half.x * 0.5, -half.y * 0.95) - Vector2(0.0, tag.size.y * 1.25)
+		var p: Vector2 = Vector2(st.pos) + Vector2(half.x * 0.62 + 6.0, -tag.size.y * 0.625)   # beside the card, clear of the pod
 		p.x = clampf(p.x, 8.0, size.x - tag.size.x * 1.25 - 8.0)
 		tag.position = p
 		tag.modulate.a = clampf(uk / 0.1, 0.0, 1.0) * (1.0 - clampf((uk - K_FLY) / ((K_IN - K_FLY) * 0.7), 0.0, 1.0))
@@ -1179,6 +1192,13 @@ class Opening extends Control:
 					continue
 				var er: float = 1.0 - pow(1.0 - kr, 2.0)
 				fx.draw_arc(op, float(s.orb_r) * (1.1 + (2.6 + 1.6 * i) * er), 0.0, TAU, 48, Color(col.lightened(0.55), 0.9 * (1.0 - kr) * fade), 3.2 - 1.6 * kr, true)
+			# the bolts let go: a glint on each (they pull outward too once Luna paints a bolt alone)
+			var kbl: float = clampf((uk - K_BOLT0) / (K_BOLT1 - K_BOLT0), 0.0, 1.0)
+			if kbl > 0.0 and kbl < 1.0:
+				for bp in s.bolts:
+					var gl: float = sin(PI * kbl)
+					fx.draw_circle(Vector2(bp), float(s.orb_r) * 0.42, Color(col.lightened(0.5), 0.22 * gl * fade))
+					fx.draw_circle(Vector2(bp), float(s.orb_r) * 0.2, Color(1, 1, 1, 0.7 * gl * fade))
 		# THE ORB lights and grows. With Luna's orb picture the pod draws it and this is only its glow;
 		# without one (today's pods) this glow at the lock IS the orb.
 		if ko > 0.0:
@@ -1196,6 +1216,8 @@ class Opening extends Control:
 		if dust_t >= 0.0 and real_t - dust_t < 0.45:
 			var dk: float = (real_t - dust_t) / 0.45
 			var foot: Vector2 = pod.position + Vector2(pod.size.x * 0.5, pod.size.y * 0.86) * pod.scale
+			if pod.is_pod2():
+				foot = pod.position + Vector2(pod.slot().at) * pod.scale
 			fx.draw_set_transform(foot, 0.0, Vector2(1.0, 0.22))
 			fx.draw_arc(Vector2.ZERO, ps0 * (0.3 + 0.5 * dk), 0.0, TAU, 40, Color(col.lightened(0.5), 0.5 * (1.0 - dk)), 3.0, true)
 			fx.draw_set_transform_matrix(Transform2D.IDENTITY)
