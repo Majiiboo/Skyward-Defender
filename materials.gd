@@ -137,8 +137,8 @@ const RECIPES := [
 		"desc": "Drone line, step 2. From Lv.10."},
 	{"id": "flightcore", "name": "Flight Core", "makes": {"flightcore": 1}, "needs": {"gyro": 3, "core": 1}, "coins": 800,
 		"desc": "Drone line, step 3. From Lv.15."},
-	{"id": "key_e", "name": "Epic Keycard", "makes": {"key_e": 1}, "needs": {"key_u": 3}, "coins": 500,
-		"desc": "Three Uncommon keycards become an Epic keycard for the Epic Pod."},
+	{"id": "key_e", "name": "Epic Keycard", "makes": {"key_e": 1}, "needs": {"key_u": 5}, "coins": 1500,   # (was 3 and 500: Epic Pods are worked for, REVIEW-pods.md)
+		"desc": "Five Uncommon Keycards become an Epic Keycard for the Epic Pod."},
 	{"id": "essence", "name": "Essence", "makes": {"ess_ion": 1}, "needs": {"cell": 10, "core": 2}, "coins": 1000, "pick": true,
 		"desc": "One essence of the element you pick. Hero tiers, 3-star heroes, high weapon and turret levels."},
 	# THE SINK FOR THE PILES (2026-12-01, REVIEW-economy.md): Alloy and Cells piled up by the thousand with
@@ -214,17 +214,22 @@ static func craft_many(save: Dictionary, r: Dictionary, el: String, times: int) 
 #   `duty_el` the element of the hero on duty: every boss-stage win also pays ONE essence of HIS element,
 #             so the essence his Ascend asks for arrives by a path every player meets (Rook's Energy Sparks
 #             dropped only on the last planet: a player who never found Trials or the Forge waited for good)
+const ELITE_KEY_CHANCE := 0.15   # an Elite win off a boss stage: an Uncommon Keycard now and then (was 0.3)
 static func stage_drop(stage: int, elite: bool, rng: RandomNumberGenerator, first: bool = true, duty_el: String = "") -> Dictionary:
 	var out := {}
 	var ess := essence_of(String(Heroes.family(stage).weak))
 	if stage % 5 == 0:
 		out[ess] = 1 + (1 if elite else 0)
-		out["key_e" if (elite and first) else "key_u"] = 1   # a chest key (Store 2.0)
+		# KEYCARDS ARE EARNED ONCE (REVIEW-pods.md, 2026-12-01): a boss stage pays its Keycard on the FIRST clear
+		# only (a replay paid an Uncommon one every win: 48 a day for power alone). The planet's big boss
+		# (every 10th stage) and every Elite boss stage pay an EPIC one, a mini-boss stage an Uncommon one.
+		if first:
+			out["key_e" if (elite or stage % 10 == 0) else "key_u"] = 1
 		if duty_el != "" and KINDS.has("ess_" + duty_el):
 			out["ess_" + duty_el] = int(out.get("ess_" + duty_el, 0)) + 1
 	elif elite and rng.randf() < 0.35:
 		out[ess] = 1
-	elif elite and rng.randf() < 0.3:
+	elif elite and rng.randf() < ELITE_KEY_CHANCE:
 		out["key_u"] = 1
 	if stage >= 11 and rng.randf() < (0.25 if elite else 0.12):
 		out["barrel"] = 1

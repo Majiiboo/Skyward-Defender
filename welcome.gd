@@ -11,7 +11,7 @@ extends RefCounted
 const AWAY_S := 4 * 3600
 const GIFT_FROM_S := 20 * 3600
 const MAX_DAYS := 3
-const GIFT_DAY := {"coins": 300, "crystals": 5}
+const GIFT_DAY := {"coins": 300, "crystals": 2}   # (crystals were 5 a day away, REVIEW-pods.md)
 
 static func gift_for(away_s: int) -> Dictionary:
 	if away_s < GIFT_FROM_S:

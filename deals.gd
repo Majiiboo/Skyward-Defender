@@ -10,7 +10,7 @@ const DEALS_FROM := 6
 # "give" = the reward (hero shards go to the hero on duty: "shards_duty"); "cost" in "cur"; "was" = the usual price
 const POOL := [
 	{"id": "keys_u",   "name": "3 Uncommon Keycards", "give": {"key_u": 3},        "cur": "crystals", "cost": 40,   "was": 60,   "icon": "mat_key_u"},
-	{"id": "key_e",    "name": "Epic Keycard", "give": {"key_e": 1},        "cur": "crystals", "cost": 55,   "was": 80,   "icon": "mat_key_e"},
+	{"id": "key_e",    "name": "Epic Keycard", "give": {"key_e": 1},        "cur": "crystals", "cost": 80,   "was": 120,  "icon": "mat_key_e"},
 	{"id": "shards",   "name": "12 Hero Shards",   "give": {"shards_duty": 12}, "cur": "crystals", "cost": 90,   "was": 140,  "icon": "mat_shard"},
 	{"id": "cores",    "name": "3 Power Cores",    "give": {"core": 3},         "cur": "crystals", "cost": 70,   "was": 105,  "icon": "ic_core"},
 	{"id": "coins_big", "name": "6,000 Coins",     "give": {"coins": 6000},     "cur": "crystals", "cost": 45,   "was": 70,   "icon": "ic_coin"},

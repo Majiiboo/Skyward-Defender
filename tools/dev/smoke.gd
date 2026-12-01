@@ -199,7 +199,7 @@ func _check_attend() -> void:
 	_expect(Progress.attend(d).next == 2 and Progress.attend(d).claimable, "a gap keeps the week")
 	d.attend = {"day": 7, "last": Progress.today() - 1}
 	got = Progress.claim_attend(d)
-	_expect(int(got.get("crystals", 0)) == 25 and int(d.attend.day) == 1, "day 7 is the big one and wraps to 1")
+	_expect(int(got.get("crystals", 0)) == int(Progress.ATTEND[6].crystals) and int(got.get("crystals", 0)) > 0 and int(d.attend.day) == 1, "day 7 is the big one and wraps to 1")
 	# old saves: today's gift_day counts as claimed
 	var old := {"gift_day": Progress.today()}
 	_expect(not Progress.attend(old).claimable, "old gift_day counts as today's claim")
@@ -529,17 +529,47 @@ func _check_store() -> void:
 	_expect(STORE.chest_open_in(s, "u", "crystals", rng).has("why") == false and int(s.crystals) == 10, "40 crystals open it too")
 	_expect(STORE.chest_open_in(s, "l", "crystals", rng).has("why"), "the Legendary chest needs 300 crystals")
 	_expect(STORE.chest_open_in(s, "l", "free", rng).has("why"), "the Legendary chest has no free open")
-	# pity: the 10th Uncommon open is the Epic item
-	Materials.add(s, "key_u", 20)
+	# the counter (REVIEW-pods.md): every POD_COUNTER-th Uncommon open is the bonus find, an Epic haul with an Epic Keycard
+	var every_u: int = int(STORE.POD_COUNTER["u"])
+	Materials.add(s, "key_u", every_u + 10)
 	var pity_seen := false
+	var early_pity := false
 	var opened: int = STORE.opens_of(s, "u")
-	while opened < 10:
+	var key_e0: int = int(Materials.read(s).get("key_e", 0))
+	while opened < every_u:
 		var r: Dictionary = STORE.chest_open_in(s, "u", "key", rng)
 		opened += 1
-		if opened == 10:
-			pity_seen = bool(r.get("pity", false)) and int(r.get("coins", 0)) >= GearData.drop_coins("epic") * 2 and r.has("ess_scavenger")
-	_expect(pity_seen, "the 10th Uncommon open is the pity item: a Core, an Arc Charge (stage 12 is weak to Electric) and an Epic gear copy")
-	_expect(STORE.claim_pack_in(s, STORE.PACKS_FREE[0]) == "" and int(Materials.read(s).key_u) >= 1 and STORE.claim_pack_in(s, STORE.PACKS_FREE[0]) == "Not ready", "the daily pack's free part claims once a day")
+		if opened == every_u:
+			var marked := false
+			for it in Array(r.get("items", [])):
+				marked = marked or (bool(it.get("bonus", false)) and String(it.rarity) == "epic")
+			pity_seen = bool(r.get("pity", false)) and marked and int(r.get("coins", 0)) >= GearData.drop_coins("epic") * 2 and r.has("ess_scavenger") and int(r.get("key_e", 0)) == 1
+		elif bool(r.get("pity", false)):
+			early_pity = true
+	_expect(pity_seen and not early_pity, "open %d of the Uncommon Pod (and no open before it) is the counter's bonus find: an Epic Keycard, a Core, an essence and Epic salvage" % every_u)
+	_expect(int(Materials.read(s).get("key_e", 0)) >= key_e0 + 1, "the bonus find's Epic Keycard is in the hold")
+	_expect(int(STORE.KEY_CHESTS["u"].pity) == 50 and int(STORE.KEY_CHESTS["e"].pity) == 30 and not bool(STORE.KEY_CHESTS["e"].free) and bool(STORE.KEY_CHESTS["u"].free), "the counters stand at 50 and 30; the Epic Pod has no free open, the Uncommon Pod one a day")
+	_expect(float(STORE.POD_LUCKY["u"]) <= 0.05 and float(STORE.POD_LUCKY["e"]) <= 0.03, "the lucky bonus find stays a surprise")
+	var se := {"coins": 0, "crystals": 0, "selected_stage": 12, "stage_unlocked": 13}
+	_expect(STORE.chest_open_in(se, "e", "free", rng).has("why") and not STORE.free_waiting({"store_free": {"chest_u": STORE.now_s(), "pack_daily": STORE.now_s()}, "stage_unlocked": 5}), "no free Epic open, and it lights no red dot")
+	# an old save keeps the opens it has counted and every Keycard it holds
+	var old := {"coins": 0, "crystals": 0, "selected_stage": 12, "stage_unlocked": 13, "chest_opens": {"u": 7, "e": 9}, "materials": {"key_u": 4, "key_e": 2}}
+	var ro: Dictionary = STORE.chest_open_in(old, "e", "key", rng)
+	_expect(not ro.has("why") and STORE.opens_of(old, "e") == 10 and not bool(ro.get("pity", false)) and int(Materials.read(old).get("key_e", 0)) == 1 and int(Materials.read(old).get("key_u", 0)) == 4, "an old save: its counted opens stand (10 of 30 now, no bonus find at the old tenth) and its Keycards are its own")
+	# the pay-back: no pod returns its crystal price in crystals (no profit loop)
+	var rb := RandomNumberGenerator.new()
+	rb.seed = 11
+	for tb in STORE.CHEST_ORDER:
+		var sb := {"crystals": 2000000000, "selected_stage": 12, "stage_unlocked": 13}
+		var back := 0.0
+		for i in 3000:
+			back += float(Dictionary(STORE.chest_open_in(sb, String(tb), "crystals", rb)).get("crystals", 0)) / 3000.0
+		_expect(back < 0.35 * float(STORE.KEY_CHESTS[tb].crystals), "pod %s pays back %.1f crystals of its %d" % [String(tb), back, int(STORE.KEY_CHESTS[tb].crystals)])
+	# Keycards are earned once: a boss stage pays its Keycard on the first clear only
+	_expect(int(Materials.stage_drop(10, false, rng, true).get("key_e", 0)) == 1 and int(Materials.stage_drop(5, false, rng, true).get("key_u", 0)) == 1, "first clear: the big boss an Epic Keycard, the mini-boss an Uncommon one")
+	_expect(not Materials.stage_drop(10, false, rng, false).has("key_e") and not Materials.stage_drop(10, false, rng, false).has("key_u") and not Materials.stage_drop(15, true, rng, false).has("key_e"), "a replayed boss stage pays no Keycard")
+	_expect(int(Dictionary(Materials.recipe("key_e").needs).get("key_u", 0)) == 5, "five Uncommon Keycards make an Epic one")
+	_expect(STORE.claim_pack_in(s, STORE.PACKS_FREE[0]) == "" and STORE.claim_pack_in(s, STORE.PACKS_FREE[0]) == "Not ready", "the daily pack's free part claims once a day")
 	_expect(STORE.odds_text(STORE.KEY_CHESTS["u"]).begins_with("45% 600 coins"), "odds text: " + STORE.odds_text(STORE.KEY_CHESTS["u"]))
 
 
@@ -808,23 +838,23 @@ func _check_daily() -> void:
 	var day0 := 20000
 	s = {"stage_unlocked": 11, "coins": 0, "crystals": 0}
 	var r1 := Promotion.daily_finish(s, true, 0.2, 9.0, day0)
-	_expect(int(r1.steps) == 1 and int(r1.streak) == 1 and bool(r1.streak_up) and int(r1.reward.crystals) == 7 and int(r1.reward.coins) == 200 + 30 * 9 and not r1.reward.has("key_u"), "day 1, a scraped win: step 1 (coins by stage, 6 crystals + 1 for the streak)")
+	_expect(int(r1.steps) == 1 and int(r1.streak) == 1 and bool(r1.streak_up) and int(r1.reward.crystals) == int(Promotion.DAILY_CRYSTALS[0]) + 1 and int(r1.reward.coins) == 200 + 30 * 9 and not r1.reward.has("key_u"), "day 1, a scraped win: step 1 (coins by stage, 6 crystals + 1 for the streak)")
 	var r2 := Promotion.daily_finish(s, true, 1.0, 0.0, day0)
-	_expect(int(r2.new) == 2 and int(r2.reward.get("key_u", 0)) == 1 and int(r2.reward.crystals) == 4 and not bool(r2.streak_up) and int(r2.streak) == 1, "the same day, a clean win: steps 2 and 3 only, the streak stays")
+	_expect(int(r2.new) == 2 and int(r2.reward.get("alloy", 0)) >= 1 and not r2.reward.has("key_u") and int(r2.reward.crystals) == int(Promotion.DAILY_CRYSTALS[1]) and not bool(r2.streak_up) and int(r2.streak) == 1, "the same day, a clean win: steps 2 and 3 only, the streak stays")
 	var r3 := Promotion.daily_finish(s, true, 1.0, 0.0, day0)
 	_expect(int(r3.new) == 0 and r3.reward.is_empty(), "a third win the same day pays nothing")
-	_expect(int(s.crystals) == 11 and Promotion.daily_steps_taken(s, day0) == 3 and Promotion.daily_steps_taken(s, day0 + 1) == 0, "all three steps: 10 crystals + the streak s one; tomorrow starts at nothing")
+	_expect(int(s.crystals) == int(Promotion.DAILY_CRYSTALS[0]) + int(Promotion.DAILY_CRYSTALS[1]) + 1 and Promotion.daily_steps_taken(s, day0) == 3 and Promotion.daily_steps_taken(s, day0 + 1) == 0, "all three steps: 10 crystals + the streak s one; tomorrow starts at nothing")
 	for k in 8:
 		Promotion.daily_finish(s, true, 0.2, 9.0, day0 + 1 + k)
 	_expect(Promotion.daily_streak(s, day0 + 8) == Promotion.STREAK_MAX, "the streak stops at %d days" % Promotion.STREAK_MAX)
 	_expect(Promotion.daily_streak(s, day0 + 10) == Promotion.STREAK_MAX - 1 and Promotion.daily_streak(s, day0 + 12) == Promotion.STREAK_MAX - 3, "a missed day takes one day off the streak, not all of it")
 	var r4 := Promotion.daily_finish(s, true, 0.2, 9.0, day0 + 10)
-	_expect(int(r4.streak) == Promotion.STREAK_MAX and int(r4.reward.crystals) == 6 + Promotion.STREAK_MAX, "back after one missed day: the streak is whole again with that win")
+	_expect(int(r4.streak) == Promotion.STREAK_MAX and int(r4.reward.crystals) == int(Promotion.DAILY_CRYSTALS[0]) + Promotion.STREAK_MAX, "back after one missed day: the streak is whole again with that win")
 	var r5 := Promotion.daily_finish(s, false, 1.0, 0.0, day0 + 11)
 	_expect(int(r5.steps) == 0 and int(s.daily.last) == day0 + 10, "a lost mission pays nothing and is not a day won")
 	s = {"stage_unlocked": 11, "coins": 0}
 	_expect(not Promotion.daily_done(s) and Promotion.daily_won(s) and Promotion.daily_done(s) and not Promotion.daily_won(s), "the day is marked once")
-	_expect(int(Promotion.daily_reward(s).key_u) == 1 and int(Promotion.daily_reward(s).crystals) == 10 and int(Promotion.daily_reward(s).coins) == 300 + 45 * 9, "all three steps together: coins by stage, 10 crystals, an Uncommon key")
+	_expect(not Promotion.daily_reward(s).has("key_u") and int(Promotion.daily_reward(s).crystals) == int(Promotion.DAILY_CRYSTALS[0]) + int(Promotion.DAILY_CRYSTALS[1]) and int(Promotion.daily_reward(s).coins) == 300 + 45 * 9, "all three steps together: coins by stage, 10 crystals, an Uncommon key")
 
 # the collection book (Codex, 2026-11-10): four categories, a crystal reward per quarter filled
 func _check_codex() -> void:
@@ -861,7 +891,7 @@ func _check_quests_page() -> void:
 	_expect(String(q.count_text("seconds", 300.0, 600.0)) == "5 / 10 min", "a time task counts minutes")
 	_expect(String(q.count_text("kills", 9000.0, 5000.0)) == "5,000 / 5,000", "a count never runs past its goal")
 	_expect(String(q.reset_text()).begins_with("New tasks in "), "the daily reset clock reads")
-	_expect(int(q.trophy_owed({"claimed": 0, "reached": 2})) == 35, "two trophy tiers owe 35 crystals")
+	_expect(int(q.trophy_owed({"claimed": 0, "reached": 2})) == int(Progress.TROPHY_REWARD[0].crystals) + int(Progress.TROPHY_REWARD[1].crystals), "two trophy tiers owe their two prizes")
 	for cat in Codex.CATS:
 		for e in Codex.entries({}, String(cat)):
 			_expect(String(q.entry_line(String(cat), String(e.id), true)) != "", "the book has a line for %s" % String(e.id))
@@ -1501,8 +1531,8 @@ func _check_campaign() -> void:
 	_expect(Campaign.chests_earned(s, 0) == 2 and Campaign.chest_ready(s, 0) and Campaign.next_mark(s, 0) == 10, "two chests earned")
 	var r1 := Campaign.claim(s, 0)
 	var r2 := Campaign.claim(s, 0)
-	_expect(int(r1.get("crystals", 0)) == 10 and int(r2.get("crystals", 0)) == 20 and int(r2.get("key_u", 0)) == 2, "they pay in order")
-	_expect(int(s.crystals) == 30 and int(s.coins) == 1200, "and the wallet has it (%s coins, %s crystals)" % [str(s.coins), str(s.crystals)])
+	_expect(int(r1.get("crystals", 0)) == int(Campaign.CHEST_CRYSTALS[0]) and int(r2.get("crystals", 0)) == int(Campaign.CHEST_CRYSTALS[1]) and int(r2.get("key_u", 0)) == 2, "they pay in order")
+	_expect(int(s.crystals) == int(Campaign.CHEST_CRYSTALS[0]) + int(Campaign.CHEST_CRYSTALS[1]) and int(s.coins) == 1200, "and the wallet has it (%s coins, %s crystals)" % [str(s.coins), str(s.crystals)])
 	_expect(Campaign.claim(s, 0).is_empty() and Campaign.next_mark(s, 0) == 30 and not Campaign.chest_ready(s, 0), "the third waits for 30 stars")
 	_expect(int(Campaign.chest_reward(5, 2).coins) > int(Campaign.chest_reward(0, 2).coins), "later planets pay more")
 
@@ -2109,7 +2139,7 @@ func _check_monthly() -> void:
 		Progress.claim_attend(d)
 	var st := Monthly.state(d)
 	_expect(int(st.n) == 30 and st.owed == [7, 14, 21, 30], "thirty gifts leave four prizes waiting")
-	_expect(Monthly.claim(d, 7).has("text") and int(Materials.read(d).get("key_e", 0)) == 3, "day 7 pays keys")
+	_expect(Monthly.claim(d, 7).has("text") and int(Materials.read(d).get("key_e", 0)) == int(Monthly.KEYS_REWARD.key_e), "day 7 pays keys")
 	_expect(Monthly.claim(d, 7).has("why"), "a prize pays once")
 	_expect(Monthly.claim(d, 14).has("why"), "day 14 wants a choice")
 	var chip := String(Monthly.options(d, 14)[0].id)

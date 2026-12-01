@@ -30,19 +30,24 @@ const DAILY_POOL := [
 ]
 const DAILY_COUNT := 5
 const DAILY_ALL_BONUS := {"coins": 200, "crystals": 10}   # for finishing all five
+# THE KEYCARD OF THE DAY (REVIEW-pods.md, 2026-12-01; Rudy: "every couple of things you do you can unlock
+# another one"): the DAILY_KEY_AT-th daily quest claimed in a day also pays DAILY_KEY. The Quests page's bonus
+# tile shows it as its first step.
+const DAILY_KEY_AT := 3
+const DAILY_KEY := {"key_u": 1}
 
 # ---- career: one-time milestones
 const CAREER := [
-	{"id": "c_stage5", "text": "Clear stage 5", "stat": "best_stage", "goal": 5, "reward": {"coins": 300, "crystals": 10}},
-	{"id": "c_planet1", "text": "Complete the Hive World", "stat": "best_stage", "goal": 10, "reward": {"coins": 600, "crystals": 20}},
+	{"id": "c_stage5", "text": "Clear stage 5", "stat": "best_stage", "goal": 5, "reward": {"coins": 300, "crystals": 5}},
+	{"id": "c_planet1", "text": "Complete the Hive World", "stat": "best_stage", "goal": 10, "reward": {"coins": 600, "crystals": 15}},
 	{"id": "c_planet2", "text": "Complete the Scrap Belt", "stat": "best_stage", "goal": 20, "reward": {"coins": 1000, "crystals": 30}},
 	{"id": "c_planet3", "text": "Complete the Magma World", "stat": "best_stage", "goal": 30, "reward": {"coins": 1500, "crystals": 40}},
 	{"id": "c_kill500", "text": "Destroy 500 bugs", "stat": "kills", "goal": 500, "reward": {"coins": 400, "pilot_xp": 300}},
 	{"id": "c_kill5000", "text": "Destroy 5,000 bugs", "stat": "kills", "goal": 5000, "reward": {"coins": 1500, "crystals": 30}},
 	{"id": "c_level5", "text": "Reach pilot level 5", "stat": "pilot_level", "goal": 5, "reward": {"coins": 300}},
-	{"id": "c_level10", "text": "Reach pilot level 10", "stat": "pilot_level", "goal": 10, "reward": {"coins": 800, "crystals": 20}},
-	{"id": "c_stars30", "text": "Earn 30 stars", "stat": "stars", "goal": 30, "reward": {"coins": 500, "crystals": 15}},
-	{"id": "c_perfect5", "text": "5 perfect stages", "stat": "perfect", "goal": 5, "reward": {"coins": 600, "crystals": 15}},
+	{"id": "c_level10", "text": "Reach pilot level 10", "stat": "pilot_level", "goal": 10, "reward": {"coins": 800, "crystals": 10}},
+	{"id": "c_stars30", "text": "Earn 30 stars", "stat": "stars", "goal": 30, "reward": {"coins": 500, "crystals": 10}},
+	{"id": "c_perfect5", "text": "5 perfect stages", "stat": "perfect", "goal": 5, "reward": {"coins": 600, "crystals": 5}},
 ]
 
 # ---- trophies: three tiers each (bronze, silver, gold), claimed for crystals
@@ -58,7 +63,7 @@ const TROPHIES := [
 	{"id": "t_divers", "name": "Sky Shield", "text": "Shoot down Divers", "stat": "kills_diver", "tiers": [50, 500, 5000]},
 	{"id": "t_time", "name": "Defender", "text": "Hours in battle", "stat": "hours", "tiers": [1, 10, 50]},
 ]
-const TROPHY_REWARD := [{"crystals": 10}, {"crystals": 25}, {"crystals": 60}]
+const TROPHY_REWARD := [{"crystals": 5}, {"crystals": 15}, {"crystals": 40}]   # (was 10 / 25 / 60: ten bronze cups fell on day one, REVIEW-pods.md)
 const TIER_NAMES := ["Bronze", "Silver", "Gold"]
 const TIER_COLORS := [Color(0.85, 0.55, 0.3), Color(0.8, 0.85, 0.92), Color(1.0, 0.8, 0.3)]
 
@@ -240,6 +245,8 @@ static func claim_daily(id: String) -> Dictionary:
 			d.daily.claimed.append(id)
 			grant(d, m.def.reward)
 			Season.add_xp(d, Season.XP_QUEST)   # a daily quest also moves the season pass
+			if d.daily.claimed.size() == DAILY_KEY_AT:
+				grant(d, DAILY_KEY)
 			if d.daily.claimed.size() == DAILY_COUNT:
 				grant(d, DAILY_ALL_BONUS)
 	write(d)
@@ -298,7 +305,7 @@ static func claim_trophy(id: String) -> Dictionary:
 # Old saves: "gift_day" == today counts as today's claim.
 const ATTEND := [
 	{"coins": 100}, {"coins": 150}, {"crystals": 5}, {"coins": 200, "alloy": 3},
-	{"crystals": 10}, {"coins": 300, "cell": 1}, {"coins": 500, "crystals": 25},
+	{"crystals": 5}, {"coins": 300, "cell": 1}, {"coins": 500, "crystals": 15},   # (crystals were 5 / 10 / 25 a week, REVIEW-pods.md)
 ]
 
 # {day: 1-7 (the one to claim next, or the one claimed today), claimable, claimed_today}

@@ -12,11 +12,11 @@ const EXTRA_COST := 30
 const SEGMENTS := [
 	{"reward": {"coins": 400},    "w": 24, "col": Color(1.0, 0.78, 0.27)},
 	{"reward": {"alloy": 6},      "w": 18, "col": Color(0.75, 0.8, 0.9)},
-	{"reward": {"crystals": 10},  "w": 14, "col": Color(0.71, 0.55, 1.0)},
+	{"reward": {"crystals": 5},   "w": 14, "col": Color(0.71, 0.55, 1.0)},
 	{"reward": {"coins": 1500},   "w": 12, "col": Color(1.0, 0.6, 0.3)},
 	{"reward": {"key_u": 1},      "w": 12, "col": Color(0.44, 0.94, 0.72)},
 	{"reward": {"cell": 4},       "w": 12, "col": Color(0.31, 0.88, 1.0)},
-	{"reward": {"crystals": 50},  "w": 5,  "col": Color(0.9, 0.45, 1.0)},
+	{"reward": {"crystals": 30},  "w": 5,  "col": Color(0.9, 0.45, 1.0)},
 	{"reward": {"key_e": 1},      "w": 3,  "col": Color(1.0, 0.45, 0.5)},
 ]
 

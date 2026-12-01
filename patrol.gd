@@ -32,7 +32,7 @@ static func per_wave(stage: int) -> Dictionary:
 		for spec in wave:
 			if not StageData.is_boss(String(spec[0])):
 				coins += float(StageData.ENEMIES[spec[0]].get("coins", 0)) * float(spec[1])
-	var out := {"coins": coins * COIN_RATE / WAVES_PER_HOUR, "alloy": 0.02 + 0.0003 * stage}
+	var out := {"coins": coins * COIN_RATE * StageData.coin_pay(stage) / WAVES_PER_HOUR, "alloy": 0.02 + 0.0003 * stage}
 	if stage >= 11:
 		out["cell"] = 0.0015 + 0.00004 * (stage - 11)
 	if stage >= 21:

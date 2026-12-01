@@ -12,7 +12,7 @@ extends RefCounted
 const DAYS := 30
 const MARKS := [7, 14, 21, 30]
 const NAMES := {7: "Keycards", 14: "Epic chip", 21: "Legendary pod", 30: "Hero"}
-const KEYS_REWARD := {"key_e": 3, "key_u": 5, "coins": 1000}
+const KEYS_REWARD := {"key_e": 1, "key_u": 3, "coins": 1000}   # (was 3 Epic and 5 Uncommon, REVIEW-pods.md)
 const CHIP_FALLBACK := {"crystals": 60}
 const HERO_SHARDS := 40
 

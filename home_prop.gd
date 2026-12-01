@@ -167,10 +167,22 @@ func _draw_light() -> void:
 # the pod's frame on this control (all its pieces share it)
 func _pod_rect() -> Rect2:
 	var b: Texture2D = _tex.pod_base
-	var w := size.x * 0.86 / float({"u": 0.64, "e": 0.66, "l": 0.68}.get(tier if tier != "" else "u", 0.65))   # the shell itself fills this share of its frame (cut_pods prints it; the Legendary frame also holds its rings)
+	var w := size.x * 0.86 / float(POD_BODY.get(tier if tier != "" else "u", 0.65))   # sized by the shell, not by the picture's box
 	var h := w * b.get_height() / b.get_width()
 	var c := size * 0.5 + Vector2(0, sin(t * 1.8) * 1.2 * (0.0 if still else 1.0))
 	return Rect2(c.x - w * 0.5, c.y - h * 0.5, w, h)
+
+# ONE TABLE FOR THE PODS' SHAPES (2026-12-01; the three pods will probably be repainted: re-tune HERE, nothing
+# else knows their shape). Every pod picture in the game is sized by the pod BODY, so the Legendary pod is not
+# shown smaller because its rings widen its picture (they may spill over a tile's edge and be clipped).
+#   POD_BODY  the three-piece pod (this prop: Home, the opening): the share of its frame the shell fills
+#             (tools/cut_pods.gd prints it)
+#   POD_PIC   the one-piece closed picture icons/chest2_<tier>_closed.png (Store cards and sheets): how much
+#             larger to show it so its body matches the Uncommon one's (HomeProp.pic_scale)
+const POD_BODY := {"u": 0.64, "e": 0.66, "l": 0.68}
+const POD_PIC := {"u": 1.0, "e": 1.0, "l": 1.28}
+static func pic_scale(k: String) -> float:
+	return float(POD_PIC.get(k, 1.0))
 
 # where things sit in the pod's frame (shares of it, by eye on Luna's pictures): the glowing core the
 # light and the items come out of, and the round lock on the seam between the two halves
