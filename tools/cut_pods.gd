@@ -42,7 +42,8 @@ func _cut(im: Image, r: Rect2i) -> Image:
 	return out
 
 func _initialize() -> void:
-	for t in ["u", "e", "l"]:
+	# PODS_CARDS_ONLY=1: cut the keycards alone (the pod pieces are left as they are)
+	for t in ([] if OS.get_environment("PODS_CARDS_ONLY") == "1" else ["u", "e", "l"]):
 		var lo := 5.0 if t == "l" else 9.0   # the Legendary shell is black on black: a lower cut keeps it
 		var pcs := {}
 		for p in ["whole", "base", "left", "right"]:
@@ -114,4 +115,6 @@ func _initialize() -> void:
 		_save(card, ("res://icons/mat_key_%s.png" % k) if k != "l" else "res://icons/key_l.png")
 		if k == "u":
 			_save(card, "res://icons/ic_key.png")
+		# the card LARGE and uncropped to a square, for the unlock beat of a pod opening (ChestReveal: it flies into the slot)
+		_save(_trim(_solid(_im("keycard_" + k), 9.0, 16.0), 2), "res://icons/keycard_%s.png" % k)
 	quit()

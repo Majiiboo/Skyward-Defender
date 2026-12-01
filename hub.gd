@@ -1959,7 +1959,7 @@ func _open_home_chest(tier: String, how: String) -> void:
 	_coin_btn.text = _fmt(coins)
 	_crystal_btn.text = _fmt(crystals)
 	# BIG: the same pod opening as the Store (ChestReveal); the overlay comes back after it for another go
-	ChestReveal.show(self, tier, reward, func(): _chest_popup(), {"save": sv})
+	ChestReveal.show(self, tier, reward, func(): _chest_popup(), {"save": sv, "paid": how})
 
 # THE SECOND HERO'S MOMENT (Heroes.boss_gift; capture hook: CAP_CALL="_hero_gift_moment"): the first boss
 # is down and Sparks joins. His picture, his name, what he is for in one line, one gold button to him.

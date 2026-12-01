@@ -1653,7 +1653,7 @@ func _code_popup() -> void:
 func _chest_fx(reward: Dictionary, tier: String = "", count: int = 1, how: String = "") -> void:
 	# BIG: the one pod opening (ChestReveal). The gold button on its summary offers the next pod while
 	# one can still be opened: "Open another" (a Keycard, or the crystal price), "Open 10 more" with ten held.
-	var o := {"save": d, "count": count}
+	var o := {"save": d, "count": count, "paid": how}   # how it was paid decides the card of the unlock beat
 	var again := _again(tier, count, how)
 	if not again.is_empty():
 		o["again"] = again
@@ -1759,7 +1759,9 @@ func _dbg_spin() -> void:
 
 # capture hook (REVIEW-pods.md): a pod opening with a FIXED sample reward, held at a named moment.
 # spec "tier:what:stop": what = three (three plain cards), main (the pod's own best card), bonus (a bonus find),
-# ten (ten real opens); stop = deal, show, sum, or nothing (plays on). A TEST save only: the sample is granted.
+# ten (ten real opens); stop = deal, show, sum, key@0.5 (the unlock beat held at that share of it), or nothing
+# (plays on). After that, any of: free / crystals (how it was paid; a Keycard if neither), again (the shorter
+# "Open another" beat), lite (battery saver). Example: e:main:key@0.5:crystals. A TEST save only: the sample is granted.
 func _dbg_pod(spec: String = "u:three:deal") -> void:
 	d = Progress.read()
 	var tier := spec.get_slice(":", 0)
@@ -1792,7 +1794,11 @@ func _dbg_pod(spec: String = "u:three:deal") -> void:
 			r = {"items": [{"k": "coins", "n": 250, "rarity": "common"}, {"k": "barrel", "n": 1, "rarity": "common"}, {"k": "alloy", "n": 6, "rarity": "uncommon"}]}
 			Progress.grant(d, {"coins": 250, "barrel": 1, "alloy": 6})
 	Progress.write(d)
-	var o := {"save": d, "count": count, "dbg_stop": spec.get_slice(":", 2)}
+	var flags := spec.split(":").slice(3)
+	var o := {"save": d, "count": count, "dbg_stop": spec.get_slice(":", 2), "paid": "free" if flags.has("free") else ("crystals" if flags.has("crystals") else "key")}
+	ChestReveal._again_next = flags.has("again")
+	if flags.has("lite"):
+		Perf.apply("saver")
 	var again := _again(tier, count, "key")
 	if not again.is_empty():
 		o["again"] = again

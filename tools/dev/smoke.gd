@@ -1741,6 +1741,45 @@ func _check_store2() -> void:
 		_expect(best == {"u": "uncommon", "e": "epic", "l": "legendary"}[tier], "chest %s: its best item wears the chest's rarity (%s)" % [tier, best])
 		_expect(int(s.coins) - c0 == coin_sum, "chest %s: the coins on the cards are the coins paid (%d = %d)" % [tier, int(s.coins) - c0, coin_sum])
 	_expect(ChestReveal.merged([{"k": "coins", "n": 100, "rarity": "common"}, {"k": "coins", "n": 50, "rarity": "common"}, {"k": "core", "n": 1, "rarity": "epic"}]).size() == 2, "the same kind folds into one card")
+	# the keycard unlock (REVIEW-pods.md "The keycard unlock"): every pod has a slot row and a card, the beat's lengths
+	for tier in ["u", "e", "l"]:
+		var row: Dictionary = HomeProp.SLOT.get(tier, {})
+		var whole := true
+		for k in ["at", "w", "dir", "depth", "light", "light_r", "ring", "seam", "bolts", "bolt_w", "bolt_pull"]:
+			whole = whole and row.has(k)
+		_expect(whole and Vector2(row.dir).length() > 0.5 and float(row.w) > 0.02 and float(row.w) < 0.6 and Array(row.bolts).size() == 4 and Array(row.seam).size() == 2, "pod %s has a whole keycard slot row" % tier)
+		_expect(ChestReveal.key_tex(tier) != null, "pod %s has a Keycard picture for the unlock" % tier)
+		_expect(absf(ChestReveal.unlock_len(tier, true) - ChestReveal.unlock_len(tier) * 0.6) < 0.001 and ChestReveal.unlock_len(tier, false, true) < ChestReveal.unlock_len(tier, true), "pod %s: Open another is 0.6 of the unlock, battery saver shorter still" % tier)
+	_expect(absf(ChestReveal.unlock_len("u") - 0.9) < 0.001 and absf(ChestReveal.unlock_len("e") - 1.1) < 0.001 and absf(ChestReveal.unlock_len("l") - 1.4) < 0.001, "the unlock is 0.9 / 1.1 / 1.4 s")
+	# ... and the beat itself, stepped by hand: the card starts off the bottom of the screen, is cut at the slot
+	# once lined up, is gone when it is in, and a tap goes straight to the opening
+	var kc_host := Control.new()
+	kc_host.size = Vector2(480, 960)
+	root.add_child(kc_host)
+	var kc: ChestReveal.Opening = ChestReveal.show(kc_host, "e", {"items": [{"k": "coins", "n": 100, "rarity": "common"}]}, Callable(), {"save": {"coins": 100}, "count": 10, "paid": "crystals"})
+	_expect(kc.paid == "crystals" and kc.key_n == 3 and kc.tag != null and kc.key_pic != null, "Open 10 for crystals: one beat, a fan of cards, the x10 tag")
+	kc.t = ChestReveal.T_DROP + 0.001
+	kc._process(0.0)
+	var kc_s: Dictionary = kc._slot()
+	_expect(Vector2(kc._key_at(0, kc_s).pos).y > 960.0 and not bool(kc._key_at(0, kc_s).clip), "the card comes up from under the screen")
+	kc.t = ChestReveal.T_DROP + kc.t_lock * (ChestReveal.K_FLY + 0.02)
+	kc._process(0.0)
+	kc_s = kc._slot()
+	var kc_st: Dictionary = kc._key_at(0, kc_s)
+	_expect(bool(kc_st.clip) and float(kc_st.a) > 0.0 and (Vector2(kc_st.pos) - Vector2(kc_s.at)).dot(Vector2(kc_s.dir)) < 0.0 and kc._ka() == 0.0, "lined up over the slot, it is cut at the slot's edge and the pod is still locked")
+	kc.t = ChestReveal.T_DROP + kc.t_lock * (ChestReveal.K_IN + 0.01)
+	kc._process(0.0)
+	kc_s = kc._slot()
+	var kc_in := true
+	for j in kc.key_n:
+		kc_in = kc_in and float(kc._key_at(j, kc_s).a) == 0.0
+	_expect(kc_in and kc._ka() > 0.0 and kc._light_col() != ChestReveal.RED, "every card is in at the click and the light starts its sweep")
+	kc.t = 0.1
+	kc._tap()
+	_expect(kc.key_skipped and absf(kc.t - (ChestReveal.T_DROP + kc.t_lock)) < 0.001 and kc.phase == 0, "a tap skips the unlock, straight to the opening")
+	var kc_plain: ChestReveal.Opening = ChestReveal.show(kc_host, "u", {"items": [{"k": "coins", "n": 100, "rarity": "common"}]}, Callable(), {"save": {"coins": 100}})
+	_expect(kc_plain.paid == "key" and kc_plain.key_n == 1 and kc_plain.tag == null, "a pod with nothing said about payment shows its plain Keycard")
+	kc_host.free()
 	# stage offers
 	var t := {"stage_unlocked": 5, "crystals": 500, "coins": 0}
 	_expect(StageOffers.stages(t).is_empty() and StageOffers.due(t) == 0, "no stage offer before stage 5 is cleared")
