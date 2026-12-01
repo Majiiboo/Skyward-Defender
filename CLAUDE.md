@@ -5,44 +5,86 @@ detail, word for word) are in HISTORY.md: do not read it whole, Grep it for a na
 need how something was built. The long-term plan is in ROADMAP.md. Findings of measured
 reviews are in the REVIEW-*.md files.
 
-## Where we are (2026-11-30, evening)
-- Last PUSHED build: dev408 (2026-12-01, early; all of Luna's briefs are delivered and in, nothing open for her; bolts pull back since her v2 parts, tools/cut_pods2.gd CLEAN): dev400 plus the keycard pods, Luna 67, her fix pictures and one polish pass. A test APK was built from it (preset "Android", debug key). NOT seen on a phone when pushed. About 330 commits on top of dev369.
-  been on a phone when it was pushed: Rudy's first test run is the next input. Wait for his notes
-  before touching pace or difficulty again (his word: leave the pace until he has played).
-- What dev400 holds (README-RUDY.md has the plain list): six planets with their own family and
-  boss; twelve heroes, ONE WEAPON EACH (Arsenal.SETS, Specialty at Legendary), the six new ones fly
-  as themselves (HeroFight SETS, tools/cut_frost_fight.gd, tools/dev/fight_fit.gd); Supply Pods and
-  Keycards, a pod opens as a hand of cards (chest_reveal.gd, rewards.gd); crash resume (battle.gd
-  "RESUME AFTER A CRASH", hub.gd _resume_ask); Expedition ladder with Champion and Enraged pack
-  (runs.gd, run_map.gd, route_cards.gd); Horde, Boss Rush, Today's Mission; Forge, Star Chart,
-  commander, monthly track; Quests, Research Lab, Campaign trail, Base and Drone tabs rebuilt
-  (quests.gd, research_page.gd, stage_map.gd, base_tab.gd, drone_tab.gd, tab_kit.gd); surfaces with
-  depth (end of ui_kit.gd: UIKit.surface / moment_bg / page_bg / dim_rect, switches UIKit.SURFACES
-  and UIKit.DIM_BLUR); save_io.gd (atomic save, .bak); sources.gd; sound roles in sfx.gd.
-- Balance as pushed: more bugs from stage 6 (CROWD_* dials in battle.gd), stage 10 boss losable,
-  per-boss numbers (BOSS_TUNE), elements x1.2 / x0.9 (heroes.gd), income dial StageData.COIN_PAY,
-  day one 60 crystals, pod counters 50 / 30, Epic pods earned only, Lab times 1 min .. 24 h.
-- KNOWN OPEN, in this order:
-  1. Stages 45-60 are too hard for the kit the slower income delivers (REVIEW-difficulty-final.md
-     section 12, REVIEW-pods.md round 2). Stage 50 wants about hero 40 / weapon 21, the economy
-     gives 35 / 16. Weapon-first wins, base-first and "toys" lose: buildings do too little late.
-     Epic should be reachable by about stage 35. Economy and difficulty must be matched, THEN:
-  2. Expeditions 5-12 need a full re-tune (patched only; REVIEW-expedition-balance-2.md addendum).
-  3. Sparks and Nyx weak at stage 60 (single-target damage).
-  4. The promised final unifying menu pass (remaining sheets onto UIKit.sheet, NEW chips, Home pods
-     sheet, reward call sites, Back button 44 px, Campaign plates still flat).
-  5. (settled 2026-12-01: the Medic drone healing is fine, see the rule below.)
-- Read the REVIEW-*.md of an area before working in it (one per area, all dated 2026-11-30).
-  DESIGN-BAR.md is the standard for every menu (seven rules; rule 7 = no plain surfaces).
-- Luna: her keycard pod set (pod2_<t>_*, tools/cut_pods2.gd, home_prop.gd SLOT2, the unlock beat in chest_reveal.gd) and 64 more pictures are IN (REVIEW-luna-67.md, REVIEW-pods.md "The keycard unlock"). Pod look rule: tier colour as light on dark detailed metal, never one colour all over. NEXT brief to write when Rudy says: clean bolts, frames with whole corners, doors with the socket in place, richer orbs, the small flat pod icons; plus four hero turn pictures to redo. The lines below this one are older:
-  new pod look (capsule / crate / orb); Rudy picks one, then a full pod brief (three colours +
-  opening parts) and folder 5 "last old boxes" (on hold until then). Fight pieces and card emblems
-  are DONE and in. Folder 7 (Blaze arm) is not needed any more. Still open: specialty weapons (9),
-  lab and quest icons (17), menu pictures (24). Four fight pieces worth a repaint: see
-  REVIEW-new-heroes-fight.md. Wanted from the Base/Drone rebuild: REVIEW-base-drone.md.
-- Rudy's open decisions: app icon A (penguin, wired) or C (dragon); element / essence renames and
-  which element ideas to build; Blaze one blaster + gauntlet (as built) or two blasters; small
-  taste questions listed at the end of each REVIEW file. He builds the APK.
+## Where we are (2026-12-01, hand-over to a new session)
+- Last PUSHED build: **dev408** (2026-12-01, early). A test APK of it is on Rudy's Desktop
+  (`skybound-test-dev408.apk`, 186 MB). It passed smoke and the long check (78 of 78) on the PC.
+  **Nothing since dev369 has been on a phone when this was written.** Rudy's first test run is the
+  next real input: ask him for his notes before deciding what to do.
+- One commit sits unpushed on top (the healing rule in this file). Push it with the next build.
+- **Rudy's usage is low now** (memory: usage-sparing). Work inline, one thing at a time, short
+  reports, no fleets of background builders unless he asks. Say so before anything costly.
+
+### What happened between dev369 and dev408 (about 340 commits, 2026-11-18 to 12-01)
+On 2026-11-30 about twenty background builders ran, one per area; each left a REVIEW-*.md in the
+repo root (plain English, before/after numbers, what was not checked). READ THE REVIEW OF AN AREA
+BEFORE WORKING IN IT. README-RUDY.md blocks "dev408" and "dev400" are the plain list for Rudy.
+- **Game shape:** six planets, each with its own enemy family, ways of behaving and boss
+  (REVIEW-family-ways.md). Twelve heroes, ONE WEAPON EACH (Arsenal.SETS; Specialty at Legendary;
+  REVIEW-signature-weapons.md, REVIEW-heroes-twelve.md). The six new heroes (orbit, gizmo shown as
+  "Patch", tundra, inkwell, mirage, blaze) fly as themselves (HeroFight SETS in hero_fight.gd,
+  tools/cut_frost_fight.gd, tools/dev/fight_fit.gd; REVIEW-new-heroes-fight.md).
+- **Harder, longer game (Rudy's decisions):** more bugs from stage 6 (CROWD_* in battle.gd), the
+  stage 10 boss can be lost and gives Sparks free at Lv.10, per-boss numbers (BOSS_TUNE), elements
+  only x1.2 / x0.9 so a favourite hero is viable anywhere (heroes.gd), income dial
+  StageData.COIN_PAY, day one 60 crystals, about 34 a day after, Epic pods earned only
+  (REVIEW-difficulty-final.md, REVIEW-economy.md, REVIEW-pods.md, REVIEW-elements.md).
+- **Supply Pods and Keycards:** Luna's keycard pods (a dark vault with an orb; icons/pod2_<t>_*,
+  tools/cut_pods2.gd with CLEAN = her second set of parts, HomeProp.SLOT2). Opening: the Keycard
+  slides into the slot, light runs to the orb, the orb grows, bolts pull back, doors part, rewards
+  are dealt as cards with her card backs, Epic+ shown off (chest_reveal.gd, rewards.gd). Counters:
+  an Epic find every 50 Uncommon opens, a Legendary find every 30 Epic opens.
+- **Modes:** Expedition = a ladder of named expeditions on a board, own card deck, three lives,
+  Champion and random Enraged pack platforms glow red (runs.gd, run_map.gd, route_cards.gd;
+  REVIEW-expedition-balance-2.md). Horde is a climb that ends, Boss Rush an endless ladder,
+  Today's Mission replaces the daily (REVIEW-modes-jobs.md).
+- **Menus:** DESIGN-BAR.md is the standard (seven rules; rule 7 = no plain surfaces, done in the
+  last section of ui_kit.gd: UIKit.surface / moment_bg / page_bg / dim_rect, switches
+  UIKit.SURFACES and UIKit.DIM_BLUR). Rebuilt: Quests, Research Lab (levels take 1 min, 30 min,
+  4 h, 12 h, 24 h; crystals rush), Campaign trail, Base and Drone tabs (base_tab.gd, drone_tab.gd,
+  tab_kit.gd), reward moments in three sizes. Also the Forge, the Star Chart, a commander, a
+  30-day gift track, Settings in four tabs.
+- **Safety and platform:** crash resume (battle.gd "RESUME AFTER A CRASH", hub.gd _resume_ask),
+  save_io.gd (atomic save, .bak), sources.gd ("where do I get this"), sound roles in sfx.gd
+  (REVIEW-sound.md: nobody has LISTENED yet), performance pass (REVIEW-performance.md),
+  store-build groundwork (ads.gd rewarded only with a stand-in, cloud.gd, achievements.gd,
+  app_guard.gd, legal.gd, store_listing/, store_assets/).
+- **The APK:** preset "Android", `--headless --export-debug "Android" build/skybound-defender-test.apk`,
+  signed with the debug key already set in Godot on this PC (not Rudy's keystore; a store build
+  needs HIS keystore and HIS password, never typed by us). captures_review/ and out/ are excluded
+  from the export (they once swelled the APK to 399 MB).
+
+### KNOWN OPEN, in this order (do not start 1-3 before Rudy has played and sent notes)
+1. **Stages 45-60 are too hard for the kit the slower income delivers.** Measured: the
+   economy's "balanced" kit wins stage 40 about half the time, stage 50 two in nine, stage 60
+   never; almost nobody loses TO the boss, the base falls in the waves before her. Stage 50 wants
+   about hero 40 / weapon 21, the economy gives 35 / 16. Weapon-first wins, base-first and "toys"
+   (drone, lab, star chart) lose: buildings do too little late on. Epic should be reachable by
+   about stage 35. Economy and difficulty must be matched (REVIEW-difficulty-final.md section 12,
+   REVIEW-pods.md round 2). Rudy: "leave the pace at 7 weeks until I run a test run."
+2. **Expeditions 5-12 need a full re-tune** after 1 (patched only; expedition 10 the roughest).
+3. **Sparks and Nyx are weak at stage 60** (half Rook's damage on one big target).
+4. The promised final unifying menu pass: remaining pop-ups onto UIKit.sheet, NEW chips and
+   "what is next" placed, the Home pods sheet has five buttons, Campaign stage plates still flat,
+   quest / Patrol / Expedition claims onto the Rewards family (REVIEW-menus-polish.md).
+5. Small: the Store button of the bottom bar (new vault pod) was not SEEN in the game (What's New
+   covered it in captures); the pilot XP cap past 60 (turrets.gd) is dead; Alloy and Cells pile up.
+6. Not checked anywhere: a phone (frame rate with 36-50 bugs, the blur behind pop-ups, touch
+   sizes), sound by ear, a full playthrough by hand.
+
+### Luna
+Every brief is delivered and in the game; she has NO open job. Desktop folder "Luna to-do 30 Nov"
+holds all of them (12 sub-folders, all done). Pod look rule (memory: pod-look-direction): the tier
+colour is light and small hints on dark detailed metal, never one colour all over, never
+"toy-like"; her keycard is the style reference. Lessons of this round: look at a picture before
+naming it as a style reference; ask for a part by "erase everything else from the whole picture";
+say exactly where a cut ends (my "body ends under the thrusters" got only a backpack).
+
+### Rudy's open decisions
+App icon A (penguin, wired) or C (dragon). Element / essence renames (my picks: Energy -> Laser;
+"<Element> Essence") and which element ideas to build (REVIEW-elements.md). Blaze: one blaster +
+gauntlet (as built) or two blasters. A prize pod's keycard: plain (as now) or with a FREE tag.
+Whether enraged bugs should also look red inside the fight. The small taste questions at the end
+of each REVIEW file. Decided 2026-12-01: healing from a building, drone or card is fine.
 
 ## Who and what
 - Owner: Rudy (non-coder; explain in plain English, deliver working results, test before
