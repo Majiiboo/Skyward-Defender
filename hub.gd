@@ -202,13 +202,16 @@ func _ready() -> void:
 		get_tree().create_timer(0.6).timeout.connect(func():
 			if is_inside_tree() and _current_view == null and _popup_layer == null:
 				var off := StageOffers.offer(so)
-				Moment.show(self, {"title": String(off.name), "text": "A bundle worth %d crystals for %d. It waits in Store > Offers > Stage if you pass now." % [int(off.was), int(off.cost)],
+				var lay := Moment.show(self, {"title": String(off.name), "text": "A bundle worth %d crystals for %d. It waits in Store > Offers > Stage if you pass now." % [int(off.was), int(off.cost)],
 					"tex": UIKit.ic("chest2_e_closed", "ic_pack"), "col": UIKit.GOLD, "chip": "STAGE %d CLEARED" % so, "go_text": "SHOW ME",
 					"go": func():
 						get_tree().root.set_meta("store_tab", 1)
 						get_tree().root.set_meta("offers_tab", 3)
-						_on_nav_tap("NavStore", "res://store.tscn")}))
-		get_tree().create_timer(6.0).timeout.connect(_announce_new)   # (it waits while the offer is up: it skips itself while a page or pop-up shows)
+						_on_nav_tap("NavStore", "res://store.tscn")})
+				if lay != null:   # what is new comes once the offer is closed (a fixed timer stacked it over the offer)
+					lay.tree_exited.connect(func():
+						if is_inside_tree():
+							get_tree().create_timer(0.35).timeout.connect(_announce_new)))
 	else:
 		get_tree().create_timer(0.7).timeout.connect(_announce_new)   # NEW: a system opened since the last visit (Unlocks)
 	call_deferred("_home_tips")   # guided first-time tips (Tips)
@@ -1515,7 +1518,9 @@ func _on_nav_tap(tapped: String, path: String) -> void:
 	if not _nav_queued.is_empty():   # the tap made during the change
 		var q: Array = _nav_queued
 		_nav_queued = []
-		_on_nav_tap(String(q[0]), String(q[1]))
+		var same: bool = String(q[0]) == _current_view_name and (_current_view != null or String(q[0]) == "NavBattle")
+		if not same:   # (a second tap on the tab just opened would build it again and lose its sub-page)
+			_on_nav_tap(String(q[0]), String(q[1]))
 
 func _show_home() -> void:
 	if _current_view != null:

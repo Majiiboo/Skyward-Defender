@@ -806,9 +806,11 @@ func _floating(tex: Texture2D, h: float, delay: float, grow: float = 1.0, col: C
 	if grow != 1.0:
 		tr.scale = Vector2.ONE * grow
 		tr.resized.connect(func(): tr.pivot_offset = tr.size * Vector2(0.5, 1.0))
+	if col.a <= 0.0:   # no platform: the two unused pieces are freed, not left orphaned (review 2026-12-02)
+		glow.free()
+		plat.free()
+		return holder
 	if not Perf.lite():
-		if col.a <= 0.0:
-			return holder
 		glow.modulate.a = 0.55
 		var tw := glow.create_tween().set_loops()
 		tw.tween_interval(delay)

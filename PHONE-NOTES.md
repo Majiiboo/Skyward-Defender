@@ -82,3 +82,16 @@ My pick: 1 + 2 together, then re-measure. Nothing of this is done; the build pla
   PC tests and does not compile Vulkan pipelines in the middle of play.
 - Kept: 40% XP for the first 6 picks. Ordinary stages 15 / 25 / 35 / 45: 4 / 4 / 4 / 3 of 4 (8 picks: 4 / 4 / 3 / 2).
   The planet-boss stages (10, 20 .. 50) stay the hard ones, about half. Still owed: Rudy's own test run of the pace.
+
+## Rudy's notes, 2 Dec afternoon (all built unless marked)
+- [x] Stage 10 skipped to 11: Next stage ran twice (countdown + tap / double tap). One step only now; a fight never starts past stage_unlocked.
+- [x] Daily quests broken by Today's Mission (both saved under "daily"): Mission now "mission", old record moved.
+- [x] x1.5 speed tip ran off the screen: floating sentences clamp inside the field and stay 2.2 s.
+- [x] Waves flow on: no gem pull and no WAVE banner between waves (WAVE 1 only); the next wave comes in 0.12 s after a clear; gems fly in once the stage is won, before the lift-off; no pick during the outro.
+- [x] Two cards for every hero: Point Blank (close bugs +15% a level, hero Lv.4), Far Reach (far bugs +12% a level, Lv.7). Luna brief in "Luna to-do 2 Dec/3 two card pictures".
+- [ ] Every power card 5 levels: none goes past 5 now (1, 2, 3 or 5). Advised against raising the 3s (evolutions need the main card full). Rudy to decide.
+- [x] Stage-clear backdrop: a plain tint, no blur. Bar: the open icon sits above its name. Store pods: still, on a lit platform, a slow glow.
+- [x] Bottom bar gone after the Forge: Back from the Forge / Lab / Campaign map and the Quests links now land on Home's tab (UIKit.to_tab, root meta hub_tab).
+- [x] Unlock guides late: all new ones told in a row (not one per visit), after a stage offer too, and on opening the tab they belong to.
+- [x] Sparks starts fresh at Lv.1 (Heroes.GIFT_LEVEL). A save that already has him keeps his level.
+- [ ] Armour milestones in the Heroes menu: 5-star art shows there; the 2-star armour exists only as a portrait (no body frames painted). Needs a Luna brief if wanted.

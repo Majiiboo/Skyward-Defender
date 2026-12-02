@@ -6164,7 +6164,7 @@ func _draw_hud() -> void:
 	_draw_card_row(Vector2(14.0, HUD_H + 26.0))   # its own row under the XP bar
 	_draw_auto_btn()
 	_draw_ult_btn()
-	if _lesson == 3:
+	if _lesson == 3 and _outro_t < 0.0:
 		_draw_lesson()   # the ability lesson: rings and an arrow at the button while the world waits
 	_draw_wing_chip()
 	_draw_overdrive()
@@ -12178,6 +12178,9 @@ func _lesson_due() -> bool:
 	return _ability_open() and not bool(_read_save().get("ability_taught", false))
 
 func _lesson_step(delta: float) -> float:
+	if _outro_t >= 0.0 or stage_cleared or game_over or ((_lesson == 2 or _lesson == 3) and enemies.is_empty()):
+		_lesson = 4   # it can no longer be finished: never leave the world slowed (review 2026-12-02); not marked taught, so it comes again
+		return delta
 	match _lesson:
 		1:
 			if wave_index >= waves.size() - 1 and wave_queue.is_empty():

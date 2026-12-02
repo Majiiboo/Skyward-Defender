@@ -787,9 +787,9 @@ func _bonus_tile() -> Control:
 	for m in ms:
 		if m.claimed:
 			claimed += 1
-	var paid: bool = claimed >= Progress.DAILY_COUNT
+	var paid: bool = not ms.is_empty() and claimed >= ms.size()
 	var key_step: bool = claimed < Progress.DAILY_KEY_AT   # its first step: the day's Keycard (REVIEW-pods.md), then the all-done bonus
-	var goal_n: int = Progress.DAILY_KEY_AT if key_step else Progress.DAILY_COUNT
+	var goal_n: int = Progress.DAILY_KEY_AT if key_step else ms.size()
 	var t := {"key": "d:bonus", "title": ("%d done" if key_step else "All %d done") % goal_n, "tex": UIKit.ic("chest_open" if paid else "chest_closed", "ic_gift"),
 		"progress": float(claimed), "goal": float(goal_n), "reward": Progress.DAILY_KEY if key_step else Progress.DAILY_ALL_BONUS, "state": "done" if paid else "go", "stat": "", "badge": ""}
 	var p := PanelContainer.new()

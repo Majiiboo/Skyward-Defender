@@ -250,7 +250,7 @@ static func claim_daily(id: String) -> Dictionary:
 			Season.add_xp(d, Season.XP_QUEST)   # a daily quest also moves the season pass
 			if d.daily.claimed.size() == DAILY_KEY_AT:
 				grant(d, DAILY_KEY)
-			if d.daily.claimed.size() == DAILY_COUNT:
+			if d.daily.claimed.size() == Array(d.daily.ids).size():   # (the day's own count: a day rolled before an update may hold fewer)
 				grant(d, DAILY_ALL_BONUS)
 	write(d)
 	return d

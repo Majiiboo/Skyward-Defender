@@ -131,7 +131,11 @@ static func close_top_sheet(host: Node) -> bool:
 		var layer := host.get_child(i) as Control
 		if layer == null or not layer.visible or layer.is_queued_for_deletion() or layer.get_child_count() == 0:
 			continue
-		var dim := layer.get_child(0) as Button
+		var dim: Button = null   # the first Control child: a BackBufferCopy may stand before the dim (review 2026-12-02: Back closed no pop-up)
+		for ch in layer.get_children():
+			if ch is Control:
+				dim = ch as Button
+				break
 		if dim == null or dim.disabled or not dim.visible:
 			continue
 		if dim.anchor_right < 0.99 or dim.anchor_bottom < 0.99 or dim.anchor_left > 0.01 or dim.anchor_top > 0.01:

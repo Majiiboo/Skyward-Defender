@@ -3069,6 +3069,7 @@ func _weapon_sheet(wlayer: Control, slide: bool = true) -> VBoxContainer:
 	# the drawer rides on a slider: up in 0.24 s (fast off the line, easing in), away in 0.18 s,
 	# always quicker out than in so nobody waits on a panel
 	var slider := Control.new()
+	slider.name = "Slider"   # found by name (a BackBufferCopy may be put before the dim)
 	slider.set_anchors_preset(Control.PRESET_FULL_RECT)
 	slider.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(slider)
@@ -4608,8 +4609,8 @@ func _chip_sheet(wlayer: Control, hid: String, item: String, slot: int, pick: St
 		_write_data(d)
 		Sfx.play("upgrade")
 		var sh := wlayer.get_node_or_null("WeaponSheet")   # the drawer drops away while the page behind it changes
-		if sh != null and sh.get_child_count() > 1 and not Perf.lite():
-			sh.create_tween().tween_property(sh.get_child(1), "position:y", 640.0, 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		if sh != null and sh.get_node_or_null("Slider") != null and not Perf.lite():
+			sh.create_tween().tween_property(sh.get_node("Slider"), "position:y", 640.0, 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 		_weapons_screen(wlayer))
 	v.add_child(go)
 

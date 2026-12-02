@@ -413,7 +413,7 @@ static func take_works(run: Dictionary, id: String) -> void:
 	_advance(run)
 
 static func open(save: Dictionary) -> bool:
-	return DevTools.on or int(save.get("stage_unlocked", 1)) > RUN_FROM
+	return DevTools.on or int(save.get("stage_unlocked", 1)) > RUN_FROM or not active(save).is_empty()   # (an Expedition already under way stays reachable)
 
 # THE CARDS HE STARTS WITH: one of three on expeditions 1-4, two of three on 5-8, all three from 9 (a
 # later expedition s first fights are thick with bugs: he does not meet them with a single card)
