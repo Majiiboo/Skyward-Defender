@@ -6930,15 +6930,14 @@ func _update_runners(delta: float) -> void:
 		if float(l.t) > 0.0:
 			keep.append(l)
 			continue
-		var kind: String = "mite" if stage >= 11 and rng.randf() < StageData.machine_share(stage) else "scout"
-		if stage >= 21 and rng.randf() < StageData.magma_share(stage):
-			kind = "cinder"   # on the Magma World the runners are Cinder Flies as often as not
-		if stage >= 31 and rng.randf() < StageData.crystal_share(stage):
-			kind = "sliver"   # and from the Crystal World on, Slivers take their share
-		if stage >= 41 and rng.randf() < StageData.plasma_share(stage):
-			kind = "mote"   # and in the Plasma Storm, Spark Motes
-		if stage >= 51 and rng.randf() < StageData.sentinel_share(stage):
-			kind = "probe"   # and on the Sentinel World, Probes
+		# a runner of the planet's family, or of the one before while it fades out (StageData.family_mix)
+		var rfm: Array = StageData.family_mix(stage)
+		var rfam: int = int(rfm[0]) if rng.randf() < float(rfm[1]) else maxi(int(rfm[0]) - 1, 0)
+		if stage > StageData.MIX_ALL_FROM:
+			rfam = rng.randi() % StageData.FAMILY_ROLES.size()   # the endgame: any family
+		var kind: String = StageData.family_unit_at(rfam, "scout", stage)
+		if kind == "":
+			kind = "scout"
 		if run_mode:
 			kind = Runs.runner_kind(_run, rng)   # an Expedition: a runner of the families the run rolled
 		var e := _make_enemy(kind, Vector2(float(l.x), 30.0))

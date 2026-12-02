@@ -398,83 +398,45 @@ static func waves(stage: int) -> Array:
 			wave.append(["spitter", 1 + (w - 1) / (4 if stage == 3 else 3) + extra / 6])
 		if stage >= 4 and w >= 4:
 			wave.append(["diver", 1 + (w - 3) / 4 + extra / 5])   # kamikazes: few, but they hit hard
-		# THE SCRAP BELT (dev198): from stage 11 the machines take a share of each role, growing
-		# over planet 2 (a third of the bugs at stage 11, 60% by stage 20) and staying near half
-		# from planet 3 on (families stack); the Rivet Gun from stage 13, the Dart from stage 15
-		var share := machine_share(stage)
-		var mshare := magma_share(stage)   # THE MAGMA WORLD (2026-11-10): from stage 21 a third family takes its share of each role
-		var pshare := plasma_share(stage)
-		var sshare := sentinel_share(stage)   # THE SENTINEL WORLD (2026-11-26): from stage 51 the sixth and last family takes its share first
-		var cshare := crystal_share(stage)   # THE CRYSTAL WORLD (2026-11-26): from stage 31 a fourth family takes its share of each role
-		if share > 0.0:
+		# ONE FAMILY A PLANET (Rudy 2026-12-02, replacing the stacked shares): a planet's own family is eased in
+		# over its first stages while the PREVIOUS family fades out (half and half on its first stage, the new
+		# family alone from its fifth); older families are gone. family_mix() holds the curve.
+		if stage > 10:
+			var fm: Array = family_mix(stage)
+			var fam: int = int(fm[0])
+			var cur_k: float = float(fm[1])
 			var mixed: Array = []
 			for spec in wave:
 				var id: String = spec[0]
 				var total: int = int(spec[1])
-				var m: String = MACHINE_FOR.get(id, "")
-				var g: String = MAGMA_FOR.get(id, "") if mshare > 0.0 else ""
-				if g == "spitfire" and stage < 23 or g == "comet" and stage < 25:
-					g = ""
-				# the crystal creatures first (the Lancer from stage 32, the Dagger from stage 35), out of
-				# the whole role; the older families then share what is left in their old proportions
-				# THE SENTINEL WORLD (2026-11-26): from stage 51 the sixth family takes its share out of the
-				# whole role first (the Gunner from stage 52, the Lancet from stage 55); the five older ones
-				# share the rest as before
-				var sn: String = SENTINEL_FOR.get(id, "") if sshare > 0.0 else ""
-				if sn == "gunner" and stage < 52 or sn == "lancet" and stage < 55:
-					sn = ""
-				var sk: int = mini(roundi(total * sshare), total) if sn != "" else 0
-				if sk > 0:
-					mixed.append([sn, sk])
-					total -= sk
-					spec = [id, total]
-					if total <= 0:
-						continue
-				# THE PLASMA STORM (2026-11-26): from stage 41 a fifth family takes its share first (the Arc
-				# Caster from stage 42, the Flash from stage 45); the four older ones share the rest as before
-				var pl: String = PLASMA_FOR.get(id, "") if pshare > 0.0 else ""
-				if pl == "arcer" and stage < 42 or pl == "flash" and stage < 45:
-					pl = ""
-				var pk: int = mini(roundi(total * pshare), total) if pl != "" else 0
-				if pk > 0:
-					mixed.append([pl, pk])
-					total -= pk
-					spec = [id, total]
-					if total <= 0:
-						continue
-				var cr: String = CRYSTAL_FOR.get(id, "") if cshare > 0.0 else ""
-				if cr == "lancer" and stage < 32 or cr == "spike" and stage < 35:
-					cr = ""
-				var ck: int = mini(roundi(total * cshare), total) if cr != "" else 0
-				if ck > 0:
-					mixed.append([cr, ck])
-					total -= ck
-					spec = [id, total]
-					if total <= 0:
-						continue
-				var gk: int = roundi(total * mshare) if g != "" else 0
-				if gk > 0:
-					mixed.append([g, gk])
-					total -= gk
-					spec = [id, total]
-				if total <= 0:
+				if stage > MIX_ALL_FROM and HIVE_FOR.has(id):   # THE ENDGAME: every family shares each role
+					var nf: int = FAMILY_ROLES.size()
+					for f in nf:
+						var part: int = total / nf + (1 if f < total % nf else 0)
+						if part > 0:
+							mixed.append([family_unit_at(f, id, stage), part])
 					continue
-				if m == "" or (m == "rivet" and stage < 13) or (m == "dart" and stage < 15):
+				var cur: String = family_unit_at(fam, id, stage)
+				var prev: String = ""
+				for back in range(fam - 1, -1, -1):   # the previous family (or an older one if it has no such bug)
+					prev = family_unit_at(back, id, stage)
+					if prev != "":
+						break
+				if cur == "" and prev == "":
 					mixed.append(spec)
 					continue
-				var k: int = roundi(total * share / maxf(1.0 - mshare, 0.2)) if gk > 0 else roundi(total * share)
-				k = mini(k, total)
-				if total - k > 0:
-					mixed.append([id, total - k])
+				var k: int = total if prev == "" else (0 if cur == "" else mini(roundi(total * cur_k), total))
 				if k > 0:
-					mixed.append([m, k])
+					mixed.append([cur, k])
+				if total - k > 0:
+					mixed.append([prev, total - k])
 			wave = mixed
 		if stage % 5 == 0 and w == n:
 			wave.append([boss_id(stage, stage % 10 == 5), 1])
 		# from planet 3 (stage 22): a young boss turns up halfway through, every other stage; the
-		# Queen and the Hive Mother take turns
+		# planet s OWN family boss as a young one (Rudy 2026-12-02: one family a planet; it was a mix of the old bosses)
 		if stage >= 22 and stage % 2 == 0 and stage % 5 != 0 and w == n / 2:
-			wave.append(["queen" if stage % 4 == 0 else ("caldera" if stage > 30 and stage % 6 == 2 else ("monolith" if stage > 40 and stage % 6 == 4 and CRYSTAL_ON else ("stormheart" if stage > 50 and stage % 6 == 0 and PLASMA_ON else "hive_mother"))), 1])
+			wave.append([family_boss(int(family_mix(stage)[0]), true), 1])   # its mini-boss (the planet s own boss is kept for its 10th stage)
 		out.append(wave)
 	return out
 
@@ -485,64 +447,10 @@ const PLASMA_FOR := {"scout": "mote", "drifter": "nimbus", "spitter": "arcer", "
 
 const SENTINEL_FOR := {"scout": "probe", "drifter": "bulwark", "spitter": "gunner", "diver": "lancet"}
 
-# the share of each wave that is Sentinel machines (0 before planet 6): small at stage 51, half by
-# stage 60 (the last stage; a stage number past it would keep a fifth, like the families before).
-# Six families share the sky: the other five split what the Sentinel leaves, as before.
-static var SENTINEL_ON: bool = OS.get_environment("SIM_SENTINEL") != "0"   # a dial for the simulator: SIM_SENTINEL=0 = the game as it was before the family came
-
-static func sentinel_share(stage: int) -> float:
-	if not SENTINEL_ON:
-		return 0.0
-	if stage <= 50:
-		return 0.0
-	if stage <= 60:
-		return lerpf(0.15, 0.5, float(stage - 51) / 9.0)
-	return 0.2
-
-# the share of each wave that is Plasma creatures (0 before planet 5): small at stage 41, half by
-# stage 50, a fifth from planet 6 on (five families share the sky: the other four split what the
-# plasma leaves, as before)
-static var PLASMA_ON: bool = OS.get_environment("SIM_PLASMA") != "0"   # a dial for the simulator: SIM_PLASMA=0 = the game as it was before the family came
-
-static func plasma_share(stage: int) -> float:
-	if not PLASMA_ON:
-		return 0.0
-	if stage <= 40:
-		return 0.0
-	if stage <= 50:
-		return lerpf(0.15, 0.5, float(stage - 41) / 9.0)
-	return 0.2
-
-# the share of each wave that is Crystal creatures (0 before planet 4): a fifth at stage 31, half
-# by stage 40, a quarter from planet 5 on (four families share the sky: the other three split
-# what the crystal leaves, as before)
-static var CRYSTAL_ON: bool = OS.get_environment("SIM_CRYSTAL") != "0"   # a dial for the simulator: SIM_CRYSTAL=0 = the game as it was before the family came
-
-static func crystal_share(stage: int) -> float:
-	if not CRYSTAL_ON:
-		return 0.0
-	if stage <= 30:
-		return 0.0
-	if stage <= 40:
-		return lerpf(0.2, 0.5, float(stage - 31) / 9.0)
-	return 0.25
-
-# the share of each wave that is Magma creatures (0 before planet 3): a third at stage 21, over
-# half by stage 30, a third from planet 4 on (three families share the sky)
-static func magma_share(stage: int) -> float:
-	if stage <= 20:
-		return 0.0
-	if stage <= 30:
-		return lerpf(0.3, 0.55, float(stage - 21) / 9.0)
-	return 0.33
-
-# the share of each wave that is Scrap machines (0 before planet 2)
-static func machine_share(stage: int) -> float:
-	if stage <= 10:
-		return 0.0
-	if stage <= 20:
-		return lerpf(0.34, 0.6, float(stage - 11) / 9.0)
-	return 0.25 if stage <= 30 else 0.33   # from planet 3 the Magma family takes room (was 0.45)
+# dials for the simulator (SIM_SENTINEL / SIM_PLASMA / SIM_CRYSTAL = 0: that planet keeps its old bosses)
+static var SENTINEL_ON: bool = OS.get_environment("SIM_SENTINEL") != "0"
+static var PLASMA_ON: bool = OS.get_environment("SIM_PLASMA") != "0"
+static var CRYSTAL_ON: bool = OS.get_environment("SIM_CRYSTAL") != "0"
 
 # ------------------------------------------------------------------ RUN MODE (Runs, the Expedition)
 # An Expedition fight separates WHO he faces from HOW TOUGH it is: Runs rolls the families and gives
@@ -552,6 +460,28 @@ static func machine_share(stage: int) -> float:
 const HIVE_FOR := {"scout": "scout", "drifter": "drifter", "spitter": "spitter", "diver": "diver"}
 const FAMILY_ROLES := [HIVE_FOR, MACHINE_FOR, MAGMA_FOR, CRYSTAL_FOR, PLASMA_FOR, SENTINEL_FOR]
 const FAMILY_BOSS := [["thornwing", "hive_mother"], ["wrecker", "queen"], ["smelter", "caldera"], ["refractor", "monolith"], ["tempest", "stormheart"], ["overseer", "prime"]]
+
+# ONE FAMILY A PLANET (Rudy 2026-12-02): [the planet's family (0 Hive .. 5 Sentinel), the share of each role it
+# takes]. Its first stage is half and half with the family before; from the fifth stage it is alone.
+const FAMILY_EASE := [0.5, 0.65, 0.8, 0.9]   # the new family's share on a planet's stages 1-4; 1.0 after
+const MIX_ALL_FROM := 60   # past the last planet (the endgame: Elite, Boss Rush, Horde climbs) every family mixes
+const UNIT_FROM := {"rivet": 13, "dart": 15, "spitfire": 23, "comet": 25, "lancer": 32, "spike": 35, "arcer": 42, "flash": 45, "gunner": 52, "lancet": 55}
+
+static func family_mix(stage: int) -> Array:
+	var fam: int = clampi((stage - 1) / 10, 0, FAMILY_ROLES.size() - 1)
+	if fam == 0:
+		return [0, 1.0]
+	var pos: int = stage - fam * 10   # 1..10 on its own planet (past stage 60: the last family alone)
+	return [fam, float(FAMILY_EASE[pos - 1]) if pos >= 1 and pos <= FAMILY_EASE.size() else 1.0]
+
+# a Hive role's bug in family `fam` at this stage ("" = the family has none, or not yet: UNIT_FROM)
+static func family_unit_at(fam: int, hive_id: String, stage: int) -> String:
+	if not HIVE_FOR.has(hive_id):
+		return ""
+	var u: String = family_unit(fam, hive_id) if fam > 0 else hive_id
+	if stage < int(UNIT_FROM.get(u, 0)):
+		return ""
+	return u
 
 static func family_unit(fam: int, role: String) -> String:
 	return String(FAMILY_ROLES[clampi(fam, 0, FAMILY_ROLES.size() - 1)].get(role, role))

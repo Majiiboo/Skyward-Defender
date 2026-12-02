@@ -779,7 +779,7 @@ func _check_scrap() -> void:
 		_expect(ResourceLoader.exists("res://enemies/parts/%s_chunk_0.png" % id), "machine %s: death chunks" % id)
 	_expect(StageData.is_boss("queen") and StageData.is_boss("wrecker") and StageData.is_boss("hive_mother") and not StageData.is_boss("mite"), "bosses by trait")
 	_expect(StageData.boss_id(15, true) == "wrecker" and StageData.boss_id(20, false) == "queen" and StageData.boss_id(10, false) == "hive_mother" and StageData.boss_id(5, true) == "thornwing", "planet 2: the Wrecker at 15, the Queen at 20; on planet 1 the Thornwing at 5, the Hive Mother at 10")
-	_expect(is_zero_approx(StageData.machine_share(10)) and StageData.machine_share(11) > 0.3 and StageData.machine_share(20) > 0.55 and is_equal_approx(StageData.machine_share(40), 0.33), "machine share: none before planet 2, growing over it, a third once three families share the sky")
+	_expect(StageData.family_mix(10) == [0, 1.0] and StageData.family_mix(11) == [1, 0.5] and StageData.family_mix(15) == [1, 1.0] and StageData.family_mix(21) == [2, 0.5] and StageData.family_mix(60) == [5, 1.0], "one family a planet: half and half on its first stage, alone from its fifth")
 	var kinds := func(stage: int) -> Array:
 		var out: Array = []
 		for w in StageData.waves(stage):
@@ -795,7 +795,7 @@ func _check_scrap() -> void:
 	_check_thornwing()
 	_expect(k11.has("mite") and k11.has("scout") and k11.has("hulk") and not k11.has("rivet") and not k11.has("dart"), "stage 11: Mites and Hulks beside the bugs, no Rivet Gun or Dart yet (got %s)" % str(k11))
 	_expect(k15.has("rivet") and k15.has("wrecker") and not k15.has("hive_mother") and k15.has("dart") and not kinds.call(14).has("dart"), "stage 15: Rivet Guns, the first Darts, the Wrecker as the mini-boss (got %s)" % str(k15))
-	_expect(k20.has("dart") and k20.has("queen") and k20.has("scout"), "stage 20: Darts, the Queen, the bugs still there (got %s)" % str(k20))
+	_expect(k20.has("dart") and k20.has("queen") and not k20.has("scout"), "stage 20: Darts, the Queen, the bugs gone (one family a planet; got %s)" % str(k20))
 	_expect(ResourceLoader.exists("res://ui/commander_urgent.png") and ResourceLoader.exists("res://ui/commander_calm.png"), "the commander portraits")
 
 # ASCEND (2026-11-10): the star ladder read as rarities; a rarer hero starts higher; the named
@@ -1730,7 +1730,6 @@ func _check_magma() -> void:
 	for p in ["cinder_body", "cinder_wing", "crust_body", "crust_plate_l", "crust_plate_r", "spitfire_body", "spitfire_sac_full", "spitfire_sac_empty", "comet_body", "comet_flame", "smelter_mouth_open", "caldera_body", "caldera_arm_l", "caldera_arm_r", "caldera_vent_open"]:
 		_expect(ResourceLoader.exists("res://enemies/magma/%s.png" % p), "magma piece %s" % p)
 	_expect(StageData.boss_id(25, true) == "smelter" and StageData.boss_id(30, false) == "caldera" and StageData.is_boss("smelter") and StageData.is_boss("caldera"), "planet 3: the Smelter at 25, the Caldera Queen at 30")
-	_expect(is_zero_approx(StageData.magma_share(20)) and StageData.magma_share(21) > 0.25 and StageData.magma_share(30) > 0.5, "magma share: none before planet 3, growing over it")
 	var count := func(stage: int) -> Dictionary:
 		var out := {}
 		for w in StageData.waves(stage):
@@ -1743,10 +1742,10 @@ func _check_magma() -> void:
 	var c30: Dictionary = count.call(30)
 	var c45: Dictionary = count.call(45)
 	_expect(not c20.has("cinder"), "stage 20: no Magma creatures yet")
-	_expect(c21.has("cinder") and c21.has("crust") and c21.has("scout") and c21.has("mite") and not c21.has("spitfire") and not c21.has("comet"), "stage 21: Cinder Flies and Crust Backs beside bugs and machines (got %s)" % str(c21.keys()))
+	_expect(c21.has("cinder") and c21.has("crust") and not c21.has("scout") and c21.has("mite") and not c21.has("spitfire") and not c21.has("comet"), "stage 21: Cinder Flies and Crust Backs beside the fading machines, no bugs (got %s)" % str(c21.keys()))
 	_expect(c25.has("spitfire") and c25.has("comet") and c25.has("smelter") and not c25.has("hive_mother"), "stage 25: Spitfires, the first Comets, the Smelter (got %s)" % str(c25.keys()))
 	_expect(c30.has("caldera") and int(c30.get("cinder", 0)) > int(c30.get("scout", 0)), "stage 30: the Caldera Queen, more Cinder Flies than Scouts (got %s)" % str(c30))
-	_expect(c45.has("cinder") and c45.has("mite") and c45.has("scout"), "stage 45: three families in the sky")
+	_expect(not c45.has("cinder") and not c45.has("mite") and not c45.has("scout"), "stage 45: only its own family (one family a planet)")
 	var tot := func(c: Dictionary) -> int:
 		var n := 0
 		for k in c:
@@ -1773,7 +1772,6 @@ func _check_crystal() -> void:
 		_expect(wt != null and (wt.get_size() - Vector2(EnemyRig.MACHINES[id].whole)).length() < 3.0, "crystal %s: the rig knows its picture size" % id)
 	_expect(StageData.boss_id(35, true) == "refractor" and StageData.boss_id(40, false) == "monolith" and StageData.is_boss("refractor") and StageData.is_boss("monolith"), "planet 4: the Refractor at 35, the Monolith Queen at 40")
 	_expect(StageData.boss_id(30, false) == "caldera" and StageData.boss_id(5, true) == "thornwing", "planets 3 and 1 keep their bosses")
-	_expect(is_zero_approx(StageData.crystal_share(30)) and StageData.crystal_share(31) > 0.15 and StageData.crystal_share(31) < 0.3 and StageData.crystal_share(40) >= 0.5 and StageData.crystal_share(45) > 0.2, "crystal share: none before planet 4, small at 31, growing over it, staying after")
 	var count := func(stage: int) -> Dictionary:
 		var out := {}
 		for w in StageData.waves(stage):
@@ -1794,10 +1792,10 @@ func _check_crystal() -> void:
 	for id in StageData.CRYSTAL:
 		none = none and not c30.has(id)
 	_expect(none, "stage 30: no Crystal creatures yet")
-	_expect(c31.has("sliver") and c31.has("geode") and c31.has("scout") and c31.has("mite") and c31.has("cinder") and not c31.has("lancer") and not c31.has("spike"), "stage 31: Slivers and Geodes beside the three older families (got %s)" % str(c31.keys()))
+	_expect(c31.has("sliver") and c31.has("geode") and not c31.has("scout") and not c31.has("mite") and c31.has("cinder") and not c31.has("lancer") and not c31.has("spike"), "stage 31: Slivers and Geodes beside the fading Magma family only (got %s)" % str(c31.keys()))
 	_expect(c35.has("lancer") and c35.has("spike") and c35.has("refractor") and not c35.has("hive_mother") and not c35.has("smelter"), "stage 35: Lancers, the first Daggers, the Refractor (got %s)" % str(c35.keys()))
 	_expect(c40.has("monolith") and int(c40.get("sliver", 0)) > int(c40.get("scout", 0)), "stage 40: the Monolith Queen, more Slivers than Scouts (got %s)" % str(c40))
-	_expect(c45.has("sliver") and c45.has("cinder") and c45.has("mite") and c45.has("scout"), "stage 45: four families in the sky")
+	_expect(not c45.has("sliver") and not c45.has("cinder"), "stage 45: the older families are gone")
 	# the same number of enemies as before the family came: it takes shares, it adds nothing
 	for st in [31, 35, 40, 45]:
 		var c: Dictionary = count.call(st)
@@ -1824,7 +1822,6 @@ func _check_plasma() -> void:
 	_expect(StageData.boss_id(45, true) == "tempest" and StageData.boss_id(50, false) == "stormheart" and StageData.is_boss("tempest") and StageData.is_boss("stormheart"), "planet 5: the Tempest at 45, the Stormheart at 50")
 	_expect(StageData.boss_id(40, false) == "monolith" and StageData.boss_id(5, true) == "thornwing", "planets 4 and 1 keep their bosses")
 	_expect(String(StageData.ENEMIES.arcer.shot) == "arc" and String(preload("res://battle.gd").BOSS_SHOT.stormheart) == "arc", "the Arc Caster and the Stormheart throw arcs")
-	_expect(is_zero_approx(StageData.plasma_share(40)) and StageData.plasma_share(41) > 0.1 and StageData.plasma_share(41) < 0.25 and StageData.plasma_share(50) >= 0.5 and StageData.plasma_share(55) > 0.15, "plasma share: none before planet 5, small at 41, growing over it, staying after")
 	var count := func(stage: int) -> Dictionary:
 		var out := {}
 		for w in StageData.waves(stage):
@@ -1846,11 +1843,11 @@ func _check_plasma() -> void:
 	for id in StageData.PLASMA:
 		none = none and not c40.has(id)
 	_expect(none, "stage 40: no Plasma creatures yet")
-	_expect(c41.has("mote") and c41.has("nimbus") and c41.has("scout") and c41.has("mite") and c41.has("cinder") and c41.has("sliver") and not c41.has("arcer") and not c41.has("flash"), "stage 41: Spark Motes and Nimbus beside the four older families (got %s)" % str(c41.keys()))
+	_expect(c41.has("mote") and c41.has("nimbus") and not c41.has("scout") and not c41.has("mite") and not c41.has("cinder") and c41.has("sliver") and not c41.has("arcer") and not c41.has("flash"), "stage 41: Spark Motes and Nimbus beside the fading Crystal family only (got %s)" % str(c41.keys()))
 	_expect(c45.has("arcer") and c45.has("flash") and c45.has("tempest") and not c45.has("hive_mother"), "stage 45: Arc Casters, the first Flashes, the Tempest (got %s)" % str(c45.keys()))
 	_expect(c50.has("stormheart") and int(c50.get("mote", 0)) > int(c50.get("scout", 0)), "stage 50: the Stormheart, more Spark Motes than Scouts (got %s)" % str(c50))
-	_expect(c54.has("stormheart"), "stage 54: a young Stormheart halfway through (got %s)" % str(c54.keys()))
-	_expect(c55.has("mote") and c55.has("sliver") and c55.has("cinder") and c55.has("mite") and c55.has("scout"), "stage 55: five families in the sky")
+	_expect(c54.has("overseer"), "stage 54: the planet s mini-boss halfway through (got %s)" % str(c54.keys()))
+	_expect(not c55.has("mote") and not c55.has("sliver") and not c55.has("cinder") and not c55.has("mite") and not c55.has("scout"), "stage 55: only the Sentinel family")
 	# the same number of enemies as before the family came: it takes shares, it adds nothing
 	for st in [41, 45, 50, 55]:
 		var c: Dictionary = count.call(st)
@@ -2349,7 +2346,6 @@ func _check_sentinel() -> void:
 	_expect(StageData.boss_id(50, false) == "stormheart" and StageData.boss_id(45, true) == "tempest", "planet 5 keeps its bosses")
 	_expect(String(StageData.AREAS[5].boss) == String(StageData.ENEMIES.prime.name), "planet 6 names its boss (%s)" % String(StageData.AREAS[5].boss))
 	_expect(String(StageData.ENEMIES.gunner.shot) == "laser" and String(preload("res://battle.gd").BOSS_SHOT.prime) == "laser" and String(preload("res://battle.gd").BOSS_SHOT.overseer) == "laser", "the Gunner, the Overseer and the Sentinel fire lasers")
-	_expect(is_zero_approx(StageData.sentinel_share(50)) and StageData.sentinel_share(51) > 0.1 and StageData.sentinel_share(51) < 0.25 and StageData.sentinel_share(60) >= 0.5, "sentinel share: none before planet 6, small at 51, half by 60")
 	var count := func(stage: int) -> Dictionary:
 		var out := {}
 		for w in StageData.waves(stage):
@@ -2369,7 +2365,7 @@ func _check_sentinel() -> void:
 	for id in StageData.SENTINEL:
 		none = none and not c50.has(id)
 	_expect(none, "stage 50: no Sentinel machines yet")
-	_expect(c51.has("probe") and c51.has("bulwark") and c51.has("scout") and c51.has("mite") and c51.has("cinder") and c51.has("sliver") and c51.has("mote") and not c51.has("gunner") and not c51.has("lancet"), "stage 51: Probes and Bulwarks beside the five older families (got %s)" % str(c51.keys()))
+	_expect(c51.has("probe") and c51.has("bulwark") and not c51.has("scout") and not c51.has("mite") and not c51.has("cinder") and not c51.has("sliver") and c51.has("mote") and not c51.has("gunner") and not c51.has("lancet"), "stage 51: Probes and Bulwarks beside the fading Plasma family only (got %s)" % str(c51.keys()))
 	_expect(count.call(52).has("gunner"), "stage 52: the first Gunners")
 	_expect(c55.has("gunner") and c55.has("lancet") and c55.has("overseer") and not c55.has("hive_mother"), "stage 55: Gunners, the first Lancets, the Overseer (got %s)" % str(c55.keys()))
 	_expect(c60.has("prime") and not c60.has("hive_mother") and int(c60.get("probe", 0)) > int(c60.get("scout", 0)), "stage 60: the Sentinel, more Probes than Scouts (got %s)" % str(c60))
