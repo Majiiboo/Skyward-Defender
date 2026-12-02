@@ -441,11 +441,17 @@ static func partner_of(id: String) -> String:
 	return String(FUSIONS[f].parts[1]) if f != "" else ""
 
 # evolutions on offer: the offensive card at its top level, one level of the partner, not taken yet
+# what-if switches for the simulator (2026-12-02, the evolution balance decision): EVO_NEED_PARTNER false = the main card
+# alone; SIG_SOLO true = a hero's own signature needs only his card at its top. The game keeps Rudy's rule (true / false).
+static var EVO_NEED_PARTNER := true
+static var SIG_SOLO := false
+static var MAIN_TOP := 0      # what-if: an evolution is ready with its main card at this level (0 = at its own top, Rudy s rule)
 static func fusions_ready(levels: Dictionary) -> Array:
 	var out: Array = []
 	for f in FUSIONS:
 		var off: String = FUSIONS[f].parts[0]
-		if not levels.has(f) and CARDS.has(off) and int(levels.get(off, 0)) >= int(CARDS[off].max) and int(levels.get(FUSIONS[f].parts[1], 0)) >= 1:
+		var partner_ok: bool = int(levels.get(FUSIONS[f].parts[1], 0)) >= 1 or not EVO_NEED_PARTNER or (SIG_SOLO and String(f).begins_with("sig_"))
+		if not levels.has(f) and CARDS.has(off) and int(levels.get(off, 0)) >= (mini(int(CARDS[off].max), MAIN_TOP) if MAIN_TOP > 0 else int(CARDS[off].max)) and partner_ok:
 			out.append(f)
 	return out
 

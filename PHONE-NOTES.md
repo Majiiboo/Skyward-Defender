@@ -56,3 +56,12 @@ Options (all keep "main card full + partner once"):
 3. Plain cards get stronger per level, so less of the power sits in evolutions.
 4. Lower the crowd from stage 10 (fewer bugs): fixes 10-20 only (see the table).
 My pick: 1 + 2 together, then re-measure. Nothing of this is done; the build plays stages 1-9 fine.
+
+### More measured the same night (expected kit, wave timer on, 4 fights a stage, wins at 12 / 20 / 30 / 40)
+- Signature needs no partner: 2 / 0 / 0 / 0.  No partner needed at all: 2 / 0 / 0 / 0.
+- Main card counts as full at level 3: 0 / 0 / 0 / 0.  At level 2: 3 / 0 / 1 / 0.
+- Why: at stage 20 the fights are lost in the first 30-70 s (waves 3-6) after 4-7 picks. The old rule's free
+  evolution at pick 3 (about 20 s in) carried those opening waves; the stages from 10 on are built around it.
+  Loosening the evolution rule does not reach that early. What would: a gentler start to each stage from 10 on
+  (fewer bugs in the first waves, the full crowd later), or an early power boost of another kind.
+- Simulator switches for this: SIM_EVO_SOLO, SIM_SIG_SOLO, SIM_MAIN_TOP, SIM_CROWD, SIM_WAVE_T (balance_sim.gd).

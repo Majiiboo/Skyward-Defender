@@ -79,6 +79,9 @@ func _initialize() -> void:
 	if OS.get_environment("SIM_CROWD_FROM") != "": bs.CROWD_FROM = float(OS.get_environment("SIM_CROWD_FROM"))
 	if OS.get_environment("SIM_WAVE_T") == "0": bs.WAVE_T_ON = false   # the wave timer off (2026-12-02)
 	if OS.get_environment("SIM_EVO_MAIN_W") != "": Cards.EVO_MAIN_W = float(OS.get_environment("SIM_EVO_MAIN_W"))
+	if OS.get_environment("SIM_EVO_SOLO") == "1": Cards.EVO_NEED_PARTNER = false
+	if OS.get_environment("SIM_SIG_SOLO") == "1": Cards.SIG_SOLO = true
+	if OS.get_environment("SIM_MAIN_TOP") != "": Cards.MAIN_TOP = int(OS.get_environment("SIM_MAIN_TOP"))
 	if OS.get_environment("SIM_EVO_PARTNER_W") != "": Cards.EVO_PARTNER_W = float(OS.get_environment("SIM_EVO_PARTNER_W"))
 	if OS.get_environment("SIM_WAVE_T_EARLY") != "": bs.WAVE_T_EARLY = float(OS.get_environment("SIM_WAVE_T_EARLY"))
 	if OS.get_environment("SIM_WAVE_T_LATE") != "": bs.WAVE_T_LATE = float(OS.get_environment("SIM_WAVE_T_LATE"))
