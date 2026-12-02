@@ -65,3 +65,5 @@ My pick: 1 + 2 together, then re-measure. Nothing of this is done; the build pla
   Loosening the evolution rule does not reach that early. What would: a gentler start to each stage from 10 on
   (fewer bugs in the first waves, the full crowd later), or an early power boost of another kind.
 - Simulator switches for this: SIM_EVO_SOLO, SIM_SIG_SOLO, SIM_MAIN_TOP, SIM_CROWD, SIM_WAVE_T (balance_sim.gd).
+- A gentler start (first wave 15% of the crowd instead of 40%, +6% a wave instead of +10%): 2 / 1 / 4 / 0, with
+  much longer fights (stage 40 lasts 404 s, was 70-80 s). Part of the answer, not all of it.
