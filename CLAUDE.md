@@ -5,11 +5,24 @@ detail, word for word) are in HISTORY.md: do not read it whole, Grep it for a na
 need how something was built. The long-term plan is in ROADMAP.md. Findings of measured
 reviews are in the REVIEW-*.md files.
 
-## NEWEST (2026-12-02, night): read PHONE-NOTES.md first
-- Rudy played dev408 on his phone (Galaxy S25 Ultra) and sent many notes. PHONE-NOTES.md is the working list
-  (ticked = built and checked) and holds the open DECISION: his new evolution rule (main card at its top +
-  partner once) took the test player from 4-6 evolutions a fight to under 1; stages 1-9 still fine, 10+ mostly
-  lost (the stages were built around the old free evolution at pick 3). Measured options are in that file.
+## NEWEST (2026-12-02, late): built since dev416, NOT pushed (test APK Desktop skybound-test-3dec.apk, code 416)
+- Power cards: every growing card 5 levels (Cards.LEVELS), no overcharge trick on the 5th (the old tricks moved into
+  the evolutions, battle.gd _fuse); evolution READY with the main card at level 3 (Cards.MAIN_TOP / evo_level) + partner
+  once, main card weighted up (EVO_MAIN_W 3), partner dealt once the main card reaches 3; partners re-chosen per theme,
+  each hero's signature its own partner (Cards.open_for opens it from Lv.1). Nova Burst and Quick Charge are NOT cards.
+  Rudy rejected any cooldown card: cooldown cuts come from levelling hero/weapon/buildings/drone.
+- Card book (hero_cards.gd): sub-tabs by kind (Cards.KIND), levels 1-5, evolution recipes A + B = C.
+- Base THEMES replace pair links (base.gd THEMES: fortress, war_machine, lifeline, prospector, starfall; 2/3/4 bonuses;
+  whole theme = theme colour + its Core Pulse power). STARFALL's power is NOVA BURST (pulse wait x NOVA_WAIT_K).
+  REVIEW-base-themes.md, tools/dev/theme_check.gd.
+- ONE ENEMY FAMILY A PLANET (stage_data.gd family_mix / FAMILY_EASE / FAMILY_COUNT / MIX_ALL_FROM=60): new family eased
+  in over a planet's first 4 stages, the previous fades, older gone, all mix past 60; tougher families send fewer bugs.
+  Measured: stages 40-45 harder than the old mix (2 of 6) -> tune with Rudy after he plays (KNOWN OPEN 1).
+- Thornwing (Hive mini-boss, REVIEW-hive-miniboss.md), Wrecker sweeps + rivet fans, hero quests (hero_quests.gd,
+  REVIEW-hero-quests.md), weapon page overhaul (REVIEW-weapon-page.md; Luna side views gear/wpn_side_<id>.png).
+- Phone: bottom bar and pop-up dim do NOT blur on phones (OS.has_feature("mobile")): the blur read a stale blocky copy.
+- Luna: three briefs in Desktop "Luna to-do 3 Dec" (base theme looks, Thornwing, 12 weapon side views).
+- Running Godot headless on this PC restarts adb (a live logcat recorder dies); read `adb logcat -d` afterwards instead.
 - Pushed as dev416 (2026-12-02, night). README-RUDY.md was found scrambled since commit d7c3af8 (one line after every line); restored.
 - New tools: tools/dev/menu_probe.gd (menu frame times, MP_TAPS / MP_SUBTABS / MP_ALONE), tools/dev/lesson_test.gd.
   Phone frame times without the editor: `adb shell dumpsys SurfaceFlinger --timestats` (see the session of 12-02).
