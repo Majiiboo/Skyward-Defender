@@ -128,40 +128,12 @@ static func bring_row(stage: int, save: Dictionary) -> Control:
 
 static func show(host: Control, stage: int) -> void:
 	var save := Progress.read()
-	var layer := Control.new()
-	layer.set_anchors_preset(Control.PRESET_FULL_RECT)
-	host.add_child(layer)
-	var dim := Button.new()
-	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
-	var ds := StyleBoxFlat.new()
-	ds.bg_color = Color(0.01, 0.024, 0.055, 0.66)
-	for st in ["normal", "hover", "pressed", "focus"]:
-		dim.add_theme_stylebox_override(st, ds)
-	dim.pressed.connect(func(): UIKit.close_sheet(layer))
-	layer.add_child(dim)
-	var sheet := PanelContainer.new()
-	var ss := UIKit.box(UIKit.CARD, Color(1, 1, 1, 0.06), 28)
-	ss.corner_radius_bottom_left = 0
-	ss.corner_radius_bottom_right = 0
-	ss.content_margin_left = 18
-	ss.content_margin_right = 18
-	ss.content_margin_top = 14
-	ss.content_margin_bottom = 22
-	sheet.add_theme_stylebox_override("panel", ss)
-	sheet.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	sheet.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	var slider := Control.new()
-	slider.set_anchors_preset(Control.PRESET_FULL_RECT)
-	slider.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	layer.add_child(slider)
-	slider.add_child(sheet)
-	dim.modulate.a = 0.0
-	dim.create_tween().tween_property(dim, "modulate:a", 1.0, 0.2)
-	slider.position.y = 700.0
-	slider.create_tween().tween_property(slider, "position:y", 0.0, 0.34).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	var v := VBoxContainer.new()
+	# (menu pass 2026-12-02: the house sheet frame, UIKit.sheet_frame, as every pop-up: lit surface, handle,
+	# the dim with its own screen copy, a body that scrolls on a short phone; Back closes it through the dim)
+	var fr := UIKit.sheet_frame(host)
+	var layer: Control = fr.layer
+	var v: VBoxContainer = fr.body
 	v.add_theme_constant_override("separation", 8)
-	sheet.add_child(v)
 	var here := StageData.area_index(stage)
 	var fam: Dictionary = Heroes.family(stage)
 	var hs := Heroes.read(save)
@@ -227,6 +199,6 @@ static func show(host: Control, stage: int) -> void:
 		grid.add_child(row)
 	v.add_child(grid)
 	var close := UIKit.ghost_button("Close", 13)
-	close.custom_minimum_size = Vector2(0, 38)
+	close.custom_minimum_size = Vector2(0, 40)
 	close.pressed.connect(func(): UIKit.close_sheet(layer))
-	v.add_child(close)
+	(fr.foot as VBoxContainer).add_child(close)   # Close pinned at the foot, as on every house sheet
