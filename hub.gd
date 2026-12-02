@@ -2106,7 +2106,7 @@ func _hero_gift_moment() -> void:
 	var next_planet := String(StageData.AREAS[1].name) if StageData.AREAS.size() > 1 else "the next planet"
 	Moment.show(self, {"title": String(hd.name), "chip": "A NEW HERO JOINS YOU", "col": Heroes.element_color(String(hd.element)), "big": true,
 		"tex": load(pp) if ResourceLoader.exists(pp) else null,
-		"text": "A scrap-belt robot with twin welders: every third pair of shots arcs to a second bug. The machines of %s are weak to him. He is yours, free, at Lv.%d." % [next_planet, Heroes.GIFT_LEVEL],
+		"text": "A scrap-belt robot with twin welders: every third pair of shots arcs to a second bug. The machines of %s are weak to him. He is yours, free." % next_planet,
 		"go_text": "FLY WITH HIM", "go": func():
 			get_tree().root.set_meta("gear_page", 0)
 			get_tree().root.set_meta("gear_hero", id)

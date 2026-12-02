@@ -412,7 +412,7 @@ static func gate_open(save: Dictionary, id: String) -> bool:
 # him gets him on its next Home visit. Save "boss_gift": 1 = given, the moment not shown yet; 2 = shown.
 const GIFT_HERO := "sparks"
 const GIFT_STAGE := 10
-const GIFT_LEVEL := 10
+const GIFT_LEVEL := 1   # (was 10, the top of his first step; Rudy 2026-12-02: "I would rather Sparks start fresh")
 
 # call after a win and on Home: gives the hero when he is due. True = just given (write the save).
 static func boss_gift(save: Dictionary) -> bool:

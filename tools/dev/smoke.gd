@@ -361,7 +361,7 @@ func _check_heroes() -> void:
 	var gs := {"stage_unlocked": 10}
 	_expect(not Heroes.boss_gift(gs) and not Heroes.boss_gift_moment(gs), "no gift before stage 10 is won")
 	gs["stage_unlocked"] = 11
-	_expect(Heroes.boss_gift(gs) and Heroes.owned(Heroes.read(gs), "sparks") and Heroes.level(Heroes.read(gs), "sparks") == Heroes.GIFT_LEVEL and Heroes.selected(Heroes.read(gs)) == "rook" and Heroes.boss_gift_moment(gs), "the first boss gives Sparks at Lv.10, Rook stays on duty, the moment is owed")
+	_expect(Heroes.boss_gift(gs) and Heroes.owned(Heroes.read(gs), "sparks") and Heroes.level(Heroes.read(gs), "sparks") == Heroes.GIFT_LEVEL and Heroes.selected(Heroes.read(gs)) == "rook" and Heroes.boss_gift_moment(gs), "the first boss gives Sparks (at GIFT_LEVEL), Rook stays on duty, the moment is owed")
 	_expect(not Heroes.boss_gift(gs), "the gift is given once")
 	Heroes.boss_gift_seen(gs)
 	_expect(not Heroes.boss_gift_moment(gs), "the moment shows once")
