@@ -418,7 +418,7 @@ func _draw_boss(c: CanvasItem) -> void:
 	if EnemyRig.is_machine(bid):
 		EnemyRig.draw_machine(c, bid, p, sz, _t, 0.0)
 	else:
-		EnemyRig.draw_hive_mother(c, p, sz, _t, 0.0, false)
+		EnemyRig.draw_any(c, bid, p, sz, _t, 0.0)   # the Hive Mother, or the Hive's mini-boss the Thornwing
 
 func _draw_enemies(c: CanvasItem) -> void:
 	for e in _enemies:

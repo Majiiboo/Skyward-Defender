@@ -130,6 +130,14 @@ const ENEMIES := {
 	"hive_mother": {"tex": "res://enemies/hive_mother.png", "name": "Hive Mother", "size": 120.0, "hp": 60.0, "speed": 22.0, "move": "boss",
 		"xp_tier": 3, "coins": 40, "traits": ["boss"], "lay_every": 6.0, "base_dmg": 0.0, "launch_every": 7.0,
 		"intro": "Lays eggs that hatch Scouts. Hit her while she lays: she is weak then!"},
+	# the Hive's own mini-boss (Rudy 2026-12-02: the Hive Mother was both its mini-boss and its boss): a hive
+	# warrior with no sacs and no brood. It throws FANS of slow venom spines and breathes a WALL of poison mist
+	# that drifts down the sky with one gap to fly through (battle.gd THORNWING block). Until Luna's own pieces
+	# come (brief: Desktop "Luna to-do 3 Dec/2 hive mini-boss"), the fight draws it from the Diver's pieces and
+	# the Hive Mother's claws, much bigger; "tex_stand_in" is the picture menus show until enemies/thornwing.png exists.
+	"thornwing": {"tex": "res://enemies/thornwing.png", "tex_stand_in": "res://enemies/diver.png", "name": "Thornwing", "size": 104.0, "hp": 70.0, "speed": 24.0, "move": "boss",
+		"xp_tier": 2, "coins": 24, "traits": ["boss"], "base_dmg": 0.0,
+		"intro": "Spits venom spines and walls of poison: fly through the gap! Hit it as it rears."},
 	# spore pod from a dying Drifter: drifts down slowly; shoot it or it chips the shield
 	# a supply drop (battle SUPPLIES): not a bug; shoot it open for a choice of two
 	"crate":   {"tex": "", "size": 46.0, "hp": 5.0, "speed": 0.0, "move": "crate",
@@ -296,7 +304,9 @@ static func boss_id(stage: int, mini: bool) -> String:
 		return "tempest" if mini else "stormheart"
 	if area_index(stage) == 5 and SENTINEL_ON:   # the Sentinel World
 		return "overseer" if mini else "prime"
-	return "hive_mother"
+	return "thornwing" if mini and not HIVE_MINI_OLD else "hive_mother"   # the Hive: the Thornwing at stage 5, the Hive Mother at 10
+
+static var HIVE_MINI_OLD: bool = OS.get_environment("SIM_HIVE_MINI") == "old"   # a dial for the simulator: the young Hive Mother at stage 5, as before the Thornwing
 
 const GEM_XP := [2, 4, 7, 12]
 const GEM_COLORS := [Color(0.29, 0.66, 1.0), Color(0.71, 0.55, 1.0), Color(1.0, 0.35, 0.42), Color(1.0, 0.83, 0.3)]
@@ -541,7 +551,7 @@ static func machine_share(stage: int) -> float:
 # The six families' role maps, in planet order (0 the Hive itself), and their mini-boss and boss.
 const HIVE_FOR := {"scout": "scout", "drifter": "drifter", "spitter": "spitter", "diver": "diver"}
 const FAMILY_ROLES := [HIVE_FOR, MACHINE_FOR, MAGMA_FOR, CRYSTAL_FOR, PLASMA_FOR, SENTINEL_FOR]
-const FAMILY_BOSS := [["hive_mother", "hive_mother"], ["wrecker", "queen"], ["smelter", "caldera"], ["refractor", "monolith"], ["tempest", "stormheart"], ["overseer", "prime"]]
+const FAMILY_BOSS := [["thornwing", "hive_mother"], ["wrecker", "queen"], ["smelter", "caldera"], ["refractor", "monolith"], ["tempest", "stormheart"], ["overseer", "prime"]]
 
 static func family_unit(fam: int, role: String) -> String:
 	return String(FAMILY_ROLES[clampi(fam, 0, FAMILY_ROLES.size() - 1)].get(role, role))

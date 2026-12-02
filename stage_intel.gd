@@ -42,6 +42,8 @@ static func pic_path(id: String) -> String:
 	var p := String(def.get("tex", ""))
 	if p != "" and ResourceLoader.exists(p):
 		return p
+	if def.has("tex_stand_in"):   # its own picture is not painted yet (the Thornwing)
+		return String(def.tex_stand_in)
 	return "res://enemies/%s/%s_whole.png" % [String(def.get("family", "scrap")), id]
 
 static func tex(id: String) -> Texture2D:
