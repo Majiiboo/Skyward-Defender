@@ -426,8 +426,8 @@ static func waves(stage: int) -> Array:
 					mixed.append(spec)
 					continue
 				var k: int = total if prev == "" else (0 if cur == "" else mini(roundi(total * cur_k), total))
-				if k > 0:
-					mixed.append([cur, k])
+				if k > 0:   # tougher families come in smaller numbers (FAMILY_COUNT): one family alone must not outweigh the old mix
+					mixed.append([cur, maxi(roundi(k * float(FAMILY_COUNT[fam])), 1)])
 				if total - k > 0:
 					mixed.append([prev, total - k])
 			wave = mixed
@@ -465,6 +465,7 @@ const FAMILY_BOSS := [["thornwing", "hive_mother"], ["wrecker", "queen"], ["smel
 # takes]. Its first stage is half and half with the family before; from the fifth stage it is alone.
 const FAMILY_EASE := [0.5, 0.65, 0.8, 0.9]   # the new family's share on a planet's stages 1-4; 1.0 after
 const MIX_ALL_FROM := 60   # past the last planet (the endgame: Elite, Boss Rush, Horde climbs) every family mixes
+const FAMILY_COUNT := [1.0, 0.9, 0.85, 0.8, 0.8, 0.78]   # the share of the Hive count each family sends (its bugs are tougher: StageData.ENEMIES hp)
 const UNIT_FROM := {"rivet": 13, "dart": 15, "spitfire": 23, "comet": 25, "lancer": 32, "spike": 35, "arcer": 42, "flash": 45, "gunner": 52, "lancet": 55}
 
 static func family_mix(stage: int) -> Array:
