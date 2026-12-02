@@ -192,14 +192,14 @@ const FORMS_BY_ELEMENT := {
 	},
 	"gizmo": {
 		"twin": [
-			{"name": "Rubber bolts", "text": "A bounce keeps 80% of the hit", "mods": {"rico_keep": 0.8}},
+			{"name": "Rubber bolts", "text": "A bolt that bounces still hits at 80% strength", "mods": {"rico_keep": 0.8}},
 			{"name": "Double bounce", "text": "Bolts bounce twice", "mods": {"rico_keep": 0.8, "rico": 2}}],
 		"main": [
-			{"name": "Loose change", "text": "Coins fall half again as often", "mods": {"coin_every": 11}},
+			{"name": "Loose change", "text": "Coins drop 50% more often", "mods": {"coin_every": 11}},
 			{"name": "Hot rivets", "text": "Every 8th rivet bursts", "mods": {"coin_every": 11, "rivet_burst": 8}}],
 		"heavy": [
 			{"name": "Big gear", "text": "Rolls through two bugs before it bursts", "mods": {"gear": 2}},
-			{"name": "Saw teeth", "text": "What it rolls through takes half again the hit", "mods": {"gear": 2, "gear_dmg": 1.5}}],
+			{"name": "Saw teeth", "text": "Bugs the gear rolls through take 50% more damage", "mods": {"gear": 2, "gear_dmg": 1.5}}],
 	},
 	"tundra": {
 		"twin": [
@@ -209,12 +209,12 @@ const FORMS_BY_ELEMENT := {
 			{"name": "Bitter wind", "text": "Slows harder still", "mods": {"frost_slow": 0.5}},
 			{"name": "Hard freeze", "text": "The blizzard now and then freezes a bug solid", "mods": {"frost_slow": 0.5, "freeze_every": 20}}],
 		"heavy": [
-			{"name": "More icicles", "text": "A ring of twelve", "mods": {"ring": 12}},
+			{"name": "More icicles", "text": "The shell bursts into a ring of 12 icicles", "mods": {"ring": 12}},
 			{"name": "Long icicles", "text": "The icicles fly on through a bug", "mods": {"ring": 12, "ring_pierce": true}}],
 	},
 	"inkwell": {
 		"twin": [
-			{"name": "Wide puddles", "text": "Puddles are half again as wide", "mods": {"puddle_r": 58.0}},
+			{"name": "Wide puddles", "text": "Puddles are 50% wider", "mods": {"puddle_r": 58.0}},
 			{"name": "Third blob", "text": "Every other volley throws a third blob", "mods": {"puddle_r": 58.0, "extra_every": 2}}],
 		"main": [
 			{"name": "Thick ink", "text": "Coated bugs are slowed 40%, and puddles come half again as often and wider", "mods": {"coat_slow": 0.4, "puddle_every": 9, "puddle_r": 46.0}},
@@ -225,7 +225,7 @@ const FORMS_BY_ELEMENT := {
 	},
 	"mirage": {
 		"sidearm": [
-			{"name": "Quick decoy", "text": "The decoy fires every 2nd shot again", "mods": {"echo_every": 2}},
+			{"name": "Quick decoy", "text": "The decoy copies every 2nd shot", "mods": {"echo_every": 2}},
 			{"name": "Two decoys", "text": "A decoy on each side fires it again", "mods": {"echo_every": 2, "echo_n": 2, "echo_dmg": 0.4}}],
 		"twin": [
 			{"name": "Sharp turn", "text": "Wisps home in harder", "mods": {"seek": 3.4}},
@@ -239,10 +239,10 @@ const FORMS_BY_ELEMENT := {
 	},
 	"blaze": {
 		"twin": [
-			{"name": "Long claws", "text": "The fans reach a fifth further", "mods": {"range": 410.0}},
-			{"name": "Fifth claw", "text": "Every other volley throws a fifth claw", "mods": {"range": 410.0, "extra_every": 2}}],
+			{"name": "Long claws", "text": "The flame-claws reach 20% further", "mods": {"range": 410.0}},
+			{"name": "Fifth claw", "text": "Every other swipe adds a fifth flame-claw", "mods": {"range": 410.0, "extra_every": 2}}],
 		"main": [
-			{"name": "Wide haze", "text": "A fan of four", "mods": {"projectiles": 4, "damage": 0.25, "spread": 0.66}},
+			{"name": "Wide haze", "text": "Four waves of heat in a fan", "mods": {"projectiles": 4, "damage": 0.25, "spread": 0.66}},
 			{"name": "Furnace breath", "text": "Up close the haze sets bugs alight", "mods": {"projectiles": 4, "damage": 0.25, "spread": 0.66, "haze_burn": true}}],
 		"heavy": [
 			{"name": "Bigger sun", "text": "Scorches a wider path", "mods": {"sun_r": 80.0}},

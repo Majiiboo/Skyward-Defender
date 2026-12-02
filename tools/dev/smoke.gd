@@ -74,6 +74,7 @@ func _initialize() -> void:
 	_check_weapon_classes()
 	_check_mastery()
 	_check_weapon_steps()
+	_check_weapon_pictures()
 	_check_weapon_reset()
 	_check_specials()
 	_check_chips()
@@ -3208,3 +3209,21 @@ func _check_second_six() -> void:
 	_expect(oa.has("orbit") and String(oa["orbit"].equipped) == "main" and int(Arsenal.level(oa, "frost", "main")) == 9, "an old arsenal gains the new heroes' rows and keeps its levels")
 	_expect(Heroes.unlock(old, oh, "orbit", false) == "" and Heroes.owned(oh, "orbit") and int(old.coins) == 2000, "Orbit is bought like any hero")
 	_expect(Heroes.hero_for_planet(15) == "sparks" and Heroes.hero_for_planet_of(15, "gizmo") == "gizmo" and Heroes.hero_for_planet_of(15, "orbit") == "sparks", "planet shards go to the hero on duty when the planet is weak to his element")
+
+# THE WEAPON PAGE (2026-12-02): every hero has his one weapon, a picture of HIS weapon to show (Luna's side
+# view gear/wpn_side_<id>.png, else his own side view: gear.gd _side_pic), its three steps and a Specialty
+func _check_weapon_pictures() -> void:
+	for id in Heroes.ORDER:
+		var hid := String(id)
+		_expect(Arsenal.SETS.has(hid), "%s has one weapon in Arsenal.SETS" % hid)
+		var cls := Arsenal.first(hid)
+		var fa := Heroes.fight_art_id(hid)
+		var one := "sidearm" if cls == "twin" else cls
+		var tries: Array = ["res://gear/wpn_side_%s.png" % hid, "res://heroes/%s/side_weapon.png" % hid, "res://heroes/%s/side_%s.png" % [fa, one],
+			"res://heroes/%s/weapon.png" % fa, "res://heroes/%s/fight/show_%s.png" % [fa, one]]
+		_expect(tries.any(func(p): return ResourceLoader.exists(String(p))), "%s has a weapon picture of his own" % hid)
+		var item := String(GearData.CLASS_ITEM[cls])
+		for n in [1, 3, 5]:
+			var st: Dictionary = WeaponSteps.step(item, Heroes.style_of(hid), n)
+			_expect(String(st.get("name", "")) != "" and String(st.get("text", "")) != "", "%s weapon step %d has a name and a line" % [hid, n])
+		_expect(not Arsenal.special(hid).is_empty(), "%s has a Specialty" % hid)
