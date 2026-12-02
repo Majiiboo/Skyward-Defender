@@ -4,6 +4,7 @@ extends Control
 # its button. Locked modes say what unlocks them; modes not built yet say so.
 # Add a mode = add an entry to MODES.
 
+const HORDE_FROM := 12   # Horde opens once this stage is cleared (was pilot Lv.5; modes spaced out, Rudy 2026-12-02)
 const MODES := [
 	{"id": "standard", "name": "Normal", "banner": "", "tint": Color(0.2, 0.85, 1.0), "unlock": 0,
 		"desc": "6 planets · bosses · up to 3 stars a stage"},
@@ -112,9 +113,9 @@ func _build_clean(col: VBoxContainer) -> void:
 	for id in CLEAN_ORDER:
 		var reached := true
 		match id:
-			"elite": reached = Unlocks.open(_save, "elite") and player_level >= 10
+			"elite": reached = Unlocks.open(_save, "elite")
 			"promotion", "trials": reached = Unlocks.open(_save, "promotion")
-			"horde": reached = player_level >= 5
+			"horde": reached = int(_save.get("stage_unlocked", 1)) > HORDE_FROM
 			"bossrush": reached = BossRush.open(_save)
 			"daily": reached = Promotion.daily_open(_save)
 			"run": reached = Runs.open(_save)
@@ -339,7 +340,7 @@ func _clean_card(id: String, locked: bool) -> Button:
 			line2 = ""
 			bar = clampf(float(hw - 1) / float(Horde.next_mile(_save)), 0.0, 1.0) if hw > 0 else -1.0
 	if locked:   # a dark shape, a padlock, the one condition
-		line1 = {"elite": "Pilot Lv.10", "horde": "Pilot Lv.5", "promotion": "Pilot Lv.5", "trials": "Pilot Lv.5", "bossrush": "Stage %d" % BossRush.RUSH_FROM, "daily": "Stage %d" % Promotion.DAILY_FROM, "event": "Stage %d" % Events.EVENT_FROM, "run": "Stage %d" % Runs.RUN_FROM}.get(id, "Keep playing")
+		line1 = {"elite": "Stage %d" % int(Unlocks.UNLOCKS.elite.stage), "horde": "Stage %d" % HORDE_FROM, "promotion": "Stage %d" % int(Unlocks.UNLOCKS.promotion.stage), "trials": "Stage %d" % int(Unlocks.UNLOCKS.promotion.stage), "bossrush": "Stage %d" % BossRush.RUSH_FROM, "daily": "Stage %d" % Promotion.DAILY_FROM, "event": "Stage %d" % Events.EVENT_FROM, "run": "Stage %d" % Runs.RUN_FROM}.get(id, "Keep playing")
 		line2 = ""
 		bar = -1.0
 		if id == "event":

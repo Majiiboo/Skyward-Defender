@@ -33,7 +33,7 @@ extends RefCounted
 # the open one is locked}. Save "run": the attempt under way. Save "runs_won" {"e<n>": 1} feeds the
 # "Win an Expedition" trophy (and its old planet keys are read once, by migrate). No planet is named
 # anywhere in the mode; the old Routes I / II / III are gone (ROUTE_* stay only as unused dials).
-const RUN_FROM := 5          # opens once this stage is cleared
+const RUN_FROM := 15         # opens once this stage is cleared (was 5: modes spaced out, Rudy 2026-12-02)
 const ROWS := 4              # rows of stops on a board before its final platform
 const STEPS := ROWS + 1      # stops on a board; the last one is the final platform
 const NEXT_OPENS_HOURS := 24 # the next expedition opens this long after a win (48, 72, 168: the ladder reads well at any)

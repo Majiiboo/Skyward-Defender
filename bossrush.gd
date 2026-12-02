@@ -12,7 +12,7 @@ extends RefCounted
 # (battle `boss_rush`): no stars, no stage unlocks. Opens once stage RUSH_FROM is cleared.
 # Save "bossrush": {"n": rounds in your best run, "t": its seconds, "paid": the furthest milestone paid}.
 
-const RUSH_FROM := 20
+const RUSH_FROM := 21   # (was 20; modes spaced out 2026-12-02)
 const RUSH_HP := 0.9
 const RUSH_STEP := 0.2     # every round is this much tougher than the first
 const LATE_HP := 1.22      # and from the second lap this much again, round on round (was 1.05 until 2026-11-30: a stage-60 kit lasted 23 minutes, 56 rounds; REVIEW-modes-jobs.md)

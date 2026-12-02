@@ -62,12 +62,18 @@ static var suit := "commander"
 # the rookie's thighs carry their knee pad, so the knee sits higher up the picture
 const STARTER_FIX := {"thigh_r": {"knee": Vector2(0.55, 0.72)}, "thigh_l": {"knee": Vector2(0.55, 0.72)}}
 const COMMANDER_STAGE := 10   # beat this stage (the Area 1 boss) to earn the Commander suit
+const ROOKIE_SUIT := false   # false = Rook wears the Commander armour everywhere, as in the fight (2026-12-02)
 
 static func commander_unlocked(save: Dictionary) -> bool:
 	return int(save.get("stage_unlocked", 1)) > COMMANDER_STAGE
 
 # the suit the save asks for; Commander once earned unless the player picked the rookie suit
 static func suit_for(save: Dictionary) -> String:
+	# ONE LOOK (Rudy 2026-12-02: "in game he is charcoal with purple lines, in the heroes menu that grey basic hero"):
+	# the fight only has the Commander armour, so the menu wears it from the start too. ROOKIE_SUIT = true brings
+	# back the dev126 rule (the plain suit until the stage 10 boss is beaten).
+	if not ROOKIE_SUIT:
+		return "commander"
 	# heroes (dev172): a hero without his own art yet wears the Commander rig in his element colours
 	if Heroes.selected(Heroes.read(save)) != Heroes.DEFAULT:
 		return "commander"

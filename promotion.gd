@@ -390,7 +390,7 @@ static func stage_twist(stage: int, d: int = -1) -> Array:
 # DAILY_FROM is cleared. Save "daily_day" = the day it was last won (kept from the old mode);
 # "daily": {"last": the day last won, "streak": n, "day": the day `steps` belongs to, "steps": 0-3}.
 # A save key "daily_test" (a scenario id) forces that scenario, for tests and captures.
-const DAILY_FROM := 5
+const DAILY_FROM := 7   # (was 5; modes spaced out, Rudy 2026-12-02: "five modes unlocked right after each other")
 const DAILY_HP := 1.15
 const STREAK_MAX := 7
 const DAILY_STEPS := ["Win", "Keep half the hull", "Pilot untouched"]

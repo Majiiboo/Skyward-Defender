@@ -1799,6 +1799,7 @@ func _paint_roster_clean() -> void:
 # A portrait cut to a circle (Rudy 2026-11-26: the faces went outside their circles, and Rook was only
 # a close-up of his helmet). The picture is laid on a round polygon: the widest square that fits, taken
 # from the TOP of the portrait, so every hero shows head and shoulders at the same size.
+const FACE_ZOOM := 1.15
 func _round_face(ci: CanvasItem, tex: Texture2D, c: Vector2, r: float, alpha: float, tint: Color = Color.WHITE) -> void:
 	var base: Texture2D = tex
 	var reg := Rect2(Vector2.ZERO, tex.get_size())
@@ -1806,7 +1807,10 @@ func _round_face(ci: CanvasItem, tex: Texture2D, c: Vector2, r: float, alpha: fl
 		base = (tex as AtlasTexture).atlas
 		reg = (tex as AtlasTexture).region
 	var side: float = minf(reg.size.x, reg.size.y)
-	var sq := Rect2(reg.position.x + (reg.size.x - side) * 0.5, reg.position.y, side, side)
+	# a little wider than that square, its bottom kept (2026-12-02, Rudy: "Rook is too zoomed in on him"): the head sits
+	# smaller with more shoulders under it; above and beside the portrait there is only its see-through edge
+	var s2: float = side * FACE_ZOOM
+	var sq := Rect2(reg.position.x + reg.size.x * 0.5 - s2 * 0.5, reg.position.y + side - s2, s2, s2)
 	var bs: Vector2 = base.get_size()
 	var pts := PackedVector2Array()
 	var uvs := PackedVector2Array()
@@ -1833,7 +1837,7 @@ func _hero_portrait(id: String) -> Texture2D:
 		var at := AtlasTexture.new()
 		at.atlas = tf
 		var s := tf.get_size()
-		at.region = Rect2(s.x * 0.08, 0.0, s.x * 0.84, s.y * 0.6)   # head AND shoulders, like the other portraits
+		at.region = Rect2(s.x * 0.066, 0.0, s.x * 0.868, s.y * 0.95)   # a square with head, shoulders and chest: framed like the other portraits (2026-12-02, Rudy: "too zoomed in on him"; was a wide strip that a round tile filled with his helmet)
 		return at
 	return _pic(String(Heroes.ROSTER[id].weapon))
 

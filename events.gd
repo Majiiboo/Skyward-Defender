@@ -8,7 +8,7 @@ extends RefCounted
 # EVENT_FROM is cleared. Save "event": {"week": n, "points": n, "claimed": n}.
 # More themes = more entries in THEMES; nothing else changes.
 
-const EVENT_FROM := 10
+const EVENT_FROM := 18   # (was 10; modes spaced out 2026-12-02)
 const WEEK_S := 7 * 86400
 const EVENT_HP := 1.1
 const ANOMALY_HP := 2.4        # a loadout week with no "hp" of its own (the given kit walks through the fight untouched; see anomaly_hp)

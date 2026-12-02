@@ -316,8 +316,8 @@ func _check_unlocks() -> void:
 	_expect(Unlocks.fresh(s).is_empty(), "fresh save: nothing to announce")
 	s["stage_unlocked"] = 6
 	_expect(Unlocks.open(s, "turrets") and not Unlocks.open(s, "patrol"), "stage 5 cleared: turrets open, patrol not yet")
-	_expect(Unlocks.fresh(s) == ["ability", "auto", "turrets", "run"], "stage 5 cleared: the ability, AUTO, the Base and the Expedition to announce, table order; the quiet ones (Daily Challenge, repeat quests) get no moment (%s)" % str(Unlocks.fresh(s)))
-	_expect(Unlocks.open(s, "daily") and Unlocks.open(s, "repeat") and not Unlocks.open({"stage_unlocked": 2, "parts": {"alloy": 9}}, "workshop"), "quiet systems still open on their stage; three Alloy no longer open the Workshop")
+	_expect(Unlocks.fresh(s) == ["ability", "auto", "turrets"], "stage 5 cleared: the ability, AUTO and the Base to announce (the Expedition waits for stage 15 since 2026-12-02), table order; the quiet ones (Daily Challenge, repeat quests) get no moment (%s)" % str(Unlocks.fresh(s)))
+	_expect(Unlocks.open({"stage_unlocked": 8}, "daily") and not Unlocks.open(s, "daily") and Unlocks.open(s, "repeat") and not Unlocks.open({"stage_unlocked": 2, "parts": {"alloy": 9}}, "workshop"), "quiet systems still open on their stage; three Alloy no longer open the Workshop")
 	Unlocks.mark_seen(s, "turrets")
 	Unlocks.mark_seen(s, "repeat")
 	for nid in ["ability", "auto", "daily", "run"]:
@@ -326,7 +326,7 @@ func _check_unlocks() -> void:
 	s["stage_unlocked"] = 7
 	_expect(Unlocks.fresh(s).is_empty() and Unlocks.open(s, "patrol"), "stage 6 cleared: Patrol opens, quietly")
 	s["pilot_xp"] = Turrets.xp_for_level(8)
-	_expect(Unlocks.open(s, "drone") and Unlocks.open(s, "promotion") and not Unlocks.open(s, "elite"), "Lv.8: drone and promotion, not elite")
+	_expect(Unlocks.open(s, "drone") and not Unlocks.open(s, "promotion") and Unlocks.open({"stage_unlocked": 10}, "promotion") and not Unlocks.open({"stage_unlocked": 25}, "elite") and Unlocks.open({"stage_unlocked": 26}, "elite"), "Lv.8: the drone; Trials after stage 9, Elite after stage 25 (2026-12-02)")
 	var old := {"pilot_xp": Turrets.xp_for_level(12), "stage_unlocked": 20}
 	Unlocks.settle(old)
 	_expect(Unlocks.fresh(old).is_empty(), "an old save takes what it has as seen")
@@ -762,7 +762,7 @@ func _check_ascend() -> void:
 func _check_goals() -> void:
 	_expect(Goals.next({"stage_unlocked": 1}).text == "Win your first fight" and Goals.next({"stage_unlocked": 2}).text == "Clear stage 2: your hero's ability" and Goals.stage_goal(1).text == "Clear stage 2: your hero's ability" and Goals.stage_goal(3).text == "Clear stage 3: the AUTO pilot", "stage goals: the ability at 2, AUTO at 3 (%s)" % Goals.stage_goal(1).text)
 	_expect(String(Goals.stage_goal(4).text) == "Clear stage 5: The Base", "stage 5 opens the Base (%s)" % Goals.stage_goal(4).text)
-	_expect(String(Goals.stage_goal(9).text).contains(String(StageData.AREAS[1].name)), "stage 10 opens the next planet (%s)" % Goals.stage_goal(9).text)
+	_expect(String(Goals.stage_goal(9).text).contains(String(StageData.AREAS[1].name)) or String(Goals.stage_goal(9).text).contains("Trials"), "stage 9 opens Trials (since 2026-12-02), stage 10 the next planet (%s)" % Goals.stage_goal(9).text)
 	var far := {"coins": 0, "stage_unlocked": 4, "pilot_xp": 0, "store_free": {"chest_u": 9999999999, "chest_e": 9999999999, "pack_daily": 9999999999, "pack_weekly": 9999999999, "pack_monthly": 9999999999}}
 	_expect(String(Goals.next(far).text).begins_with("Clear stage 5"), "nothing to do now: the next stage unlock (%s)" % Goals.next(far).text)
 	far["coins"] = 500
@@ -928,10 +928,10 @@ func _check_wing() -> void:
 
 # the weekly event (Events, 2026-11-10): a theme a week, points, a track of ten rewards
 func _check_events() -> void:
-	var s := {"stage_unlocked": 10, "coins": 0, "crystals": 0}
-	_expect(not Events.open(s), "the weekly event is closed until stage 10 is cleared")
-	s["stage_unlocked"] = 13
-	_expect(Events.open(s) and Events.stage(s) == 12, "it is fought on your best cleared stage")
+	var s := {"stage_unlocked": Events.EVENT_FROM, "coins": 0, "crystals": 0}
+	_expect(not Events.open(s), "the weekly event is closed until stage %d is cleared" % Events.EVENT_FROM)
+	s["stage_unlocked"] = 23
+	_expect(Events.open(s) and Events.stage(s) == 22, "it is fought on your best cleared stage")
 	for th in Events.THEMES:
 		_expect(Array(th.mods).size() == 2 and bool(Promotion.MODS[th.mods[0]].good) and not bool(Promotion.MODS[th.mods[1]].good) and UIKit.ic(String(th.icon)) != null, "theme %s: one advantage, one disadvantage, a picture" % th.id)
 	_expect(Events.theme(0).id != Events.theme(1).id and Events.theme(0).id == Events.theme(Events.THEMES.size()).id, "the theme changes every week and comes round again")
@@ -986,18 +986,18 @@ func _check_event_loadout() -> void:
 		_expect(Base.read(kit).slots == Array(lo.base) and Array(Base.stats(kit).on).size() == Base.SLOTS, "theme %s: the copy fields the four given buildings" % th.id)
 		_expect(String(Heroes.stats(real).hero) == "rook", "theme %s: the player s own hero is still his" % th.id)
 	_expect(n >= 2, "two anomaly weeks exist")
-	var s := {"stage_unlocked": 13, "event_theme_test": "glass_arsenal"}
+	var s := {"stage_unlocked": Events.EVENT_FROM + 1, "event_theme_test": "glass_arsenal"}
 	_expect(Events.open(s) and String(Events.theme().id) == "glass_arsenal", "the test key forces a week")
 	s.erase("event_theme_test")
-	_expect(Events.stage(s) == 12 and String(Events.theme().id) == String(Events.theme(Events.week()).id), "without the key the calendar decides")
+	_expect(Events.stage(s) == Promotion.daily_stage(s) and String(Events.theme().id) == String(Events.theme(Events.week()).id), "without the key the calendar decides")
 	_expect(Events.kit_save(s, 12) == s or Events.has_loadout(), "a plain week reads the save itself")
 
 # the Expedition (Runs, 2026-11-10): a run of stops, what carries, how it ends, what it pays
 func _check_runs() -> void:
 	# THE LADDER (2026-11-27): named expeditions, one open at a time, several stages each
-	var s := {"stage_unlocked": 5, "coins": 0, "crystals": 0}
-	_expect(not Runs.open(s) and not Runs.can_start(s), "the Expedition is closed until stage 5 is cleared")
-	s["stage_unlocked"] = 13
+	var s := {"stage_unlocked": Runs.RUN_FROM, "coins": 0, "crystals": 0}
+	_expect(not Runs.open(s) and not Runs.can_start(s), "the Expedition is closed until stage %d is cleared" % Runs.RUN_FROM + "")
+	s["stage_unlocked"] = Runs.RUN_FROM + 8
 	Runs.NOW = 2000000
 	_expect(Runs.open(s) and Runs.can_start(s) and Runs.open_n(s) == 1 and Runs.done(s) == 0, "the ladder starts at expedition 1")
 	var seen: Array = []

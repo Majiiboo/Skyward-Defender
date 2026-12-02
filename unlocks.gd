@@ -43,21 +43,21 @@ const UNLOCKS := {
 	# place that says where the shards and the essence for his Ascend come from (Modes > Trials)
 	# (2026-11-30: Trials named first and what it pays said in numbers. Measured with the kit of a player
 	# who has just cleared stage 4: the first Energy trial won 4 of 4, by hand and on AUTO, shield low 42-92%.)
-	"promotion": {"level": 5,  "name": "Trials", "go": ["NavModes", "", 0], "pic": "ic_rank",
+	"promotion": {"stage": 9,  "name": "Trials", "go": ["NavModes", "", 0], "pic": "ic_rank",
 		"text": "New in Modes. Trials: a tough fight for your hero. The first win pays 10 of his shards, and 5 shards let him ASCEND past Lv.10. Promotion: one very hard stage; a win makes you stronger for good."},
 	# the Expedition before the drone: it opens with the Base (stage 5) and was announced three stages late
-	"run":       {"stage": 5,  "name": "Expedition", "go": ["NavModes", "", 0], "pic": "ic_rank",
+	"run":       {"stage": 15, "name": "Expedition", "go": ["NavModes", "", 0], "pic": "ic_rank",
 		"text": "A ladder of expeditions, each several stages. Your cards and health carry from fight to fight; a boss waits on every last platform."},
 	"drone":     {"level": 8,  "name": "Drone",     "go": ["NavGear", "gear_page", 2], "pic": "res://drone/body_scout.png",
 		"text": "A sidekick that flies with you and shoots. Pick one and level it in Heroes > Drone."},
 	# Patrol only matters once you have been away, and the Welcome back sheet says so then ("Patrol has loot to collect")
 	"patrol":    {"stage": 6,  "quiet": true, "name": "Patrol",    "go": [], "pic": "res://drone/body_scout.png",
 		"text": "Patrol farms your furthest stage while you are away: coins and parts. Collect them with the drone button on Home."},
-	"daily":     {"stage": 5,  "quiet": true, "name": "Today's Mission", "go": ["NavModes", "", 0], "pic": "ic_gift",
+	"daily":     {"stage": 7,  "quiet": true, "name": "Today's Mission", "go": ["NavModes", "", 0], "pic": "ic_gift",
 		"text": "One named scenario a day, the same for everyone. Three steps to win, and a streak for coming back."},
 	"season":    {"stage": 8,  "quiet": true, "name": "Season Pass", "go": [], "pic": "tab_trophies",
 		"text": "Thirty tiers of rewards every 30 days. Every fight and daily quest moves you up. The trophy button on Home."},
-	"event":     {"stage": 10, "quiet": true, "name": "Weekly event", "go": ["NavModes", "", 0], "pic": "ic_gift",
+	"event":     {"stage": 18, "quiet": true, "name": "Weekly event", "go": ["NavModes", "", 0], "pic": "ic_gift",
 		"text": "A themed week: its own twists, and a track of ten rewards you fill by fighting in it."},
 	"research":  {"stage": 12, "quiet": true, "name": "Research Lab", "go": ["NavGear", "gear_page", 1], "pic": "st_aim",
 		"text": "Slow, permanent upgrades that run on real time, even while the game is closed. Heroes > Base > Core > Research."},
@@ -65,7 +65,7 @@ const UNLOCKS := {
 		"text": "Heroes > Workshop: merge three parts into a better one. Weapon Lv.10 asks for Void Cores: three Plasma Cells make one."},
 	"repeat":    {"stage": 3,  "quiet": true, "name": "Repeat quests", "go": ["NavQuests", "quests_tab", 1],
 		"text": "Quests > Career, at the bottom: goals that come back bigger every time you claim them."},
-	"elite":     {"level": 10, "name": "Elite",     "go": ["NavModes", "", 0], "pic": "ic_elite",
+	"elite":     {"stage": 25, "name": "Elite",     "go": ["NavModes", "", 0], "pic": "ic_elite",
 		"text": "A second ladder from stage 1 with far tougher bugs and better drops."},
 	"loadouts":  {"stage": 12, "quiet": true, "name": "Loadouts",  "go": ["NavGear", "gear_page", 0],
 		"text": "Save three kits of hero, weapon and drone and switch in one tap."},

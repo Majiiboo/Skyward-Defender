@@ -27,7 +27,7 @@ static func hero_tex(id: String) -> Texture2D:
 	var at := AtlasTexture.new()
 	at.atlas = tf
 	var s := tf.get_size()
-	at.region = Rect2(s.x * 0.18, 0.0, s.x * 0.64, s.y * 0.42)
+	at.region = Rect2(s.x * 0.066, 0.0, s.x * 0.868, s.y * 0.95)   # (same square as the Heroes page, 2026-12-02)
 	return at
 
 static func card_tex(id: String) -> Texture2D:

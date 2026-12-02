@@ -5053,29 +5053,73 @@ func _show_end(won: bool) -> void:
 			_start_stage()
 			_undim(1.0, 0.3))   # the new stage fades in, it does not snap
 		v.add_child(nxt)
-		if _auto_next:   # Settings > Auto-advance: the next stage starts by itself after a short count
-			var left := [5]
-			nxt.text = "Next stage  ·  5"
+		# AUTO NEXT STAGE, ON THIS SCREEN (Rudy 2026-12-02: "a check mark box at the bottom... a 3 or 5 second countdown"):
+		# a tick box under Next stage. Ticked, the count runs at once (and after every win from then on, it is saved);
+		# unticked, it stops. The same switch as Settings > Auto next stage.
+		var cd := {"tm": null, "left": 5}
+		var stop_count := func():
+			if cd.tm != null and is_instance_valid(cd.tm):
+				(cd.tm as Timer).queue_free()
+			cd.tm = null
+			if is_instance_valid(nxt):
+				nxt.text = "Next stage"
+		var start_count := func():
+			if cd.tm != null:
+				return
+			cd.left = 5
+			nxt.text = "Next stage  ·  %d" % int(cd.left)
 			var tm := Timer.new()
 			tm.wait_time = 1.0
-			tm.autostart = true   # it starts when the end screen enters the tree
+			tm.autostart = true   # it starts when the end screen is in the tree (at once if it already is)
 			nxt.add_child(tm)
-			var stay := UIKit.ghost_button("Stay on this screen", 12)
+			cd.tm = tm
 			tm.timeout.connect(func():
-				left[0] -= 1
-				if left[0] <= 0:
+				cd.left = int(cd.left) - 1
+				if int(cd.left) <= 0:
 					tm.stop()
+					cd.tm = null
 					nxt.text = "Next stage"
-					if is_instance_valid(stay):
-						stay.queue_free()
 					nxt.pressed.emit()
 				else:
-					nxt.text = "Next stage  ·  %d" % left[0])
-			stay.pressed.connect(func():
-				tm.stop()
-				nxt.text = "Next stage"
-				stay.queue_free())
-			v.add_child(stay)
+					nxt.text = "Next stage  ·  %d" % int(cd.left))
+		var tick := Button.new()   # a box drawn by hand: the theme's check box was nearly invisible on the dark card
+		tick.toggle_mode = true
+		var tb := StyleBoxEmpty.new()
+		tb.content_margin_left = 26
+		tb.content_margin_right = 6
+		for st in ["normal", "hover", "pressed", "focus", "hover_pressed"]:
+			tick.add_theme_stylebox_override(st, tb)
+		tick.custom_minimum_size = Vector2(0, 34)
+		tick.draw.connect(func():
+			var r := Rect2(2.0, tick.size.y * 0.5 - 9.0, 18.0, 18.0)
+			if tick.button_pressed:
+				tick.draw_style_box(UIKit.box(UIKit.CYAN, Color(0, 0, 0, 0), 5, 0), r)
+				var ink := Color(0.03, 0.07, 0.13)
+				tick.draw_polyline(PackedVector2Array([r.position + Vector2(4.5, 9.5), r.position + Vector2(7.8, 12.8), r.position + Vector2(13.8, 5.6)]), ink, 2.4, true)
+			else:
+				tick.draw_style_box(UIKit.box(Color(0, 0, 0, 0), Color(UIKit.CYAN, 0.7), 5, 2), r))
+		tick.text = "Auto next stage"
+		tick.button_pressed = _auto_next
+		tick.focus_mode = Control.FOCUS_NONE
+		tick.add_theme_font_size_override("font_size", 13)
+		tick.add_theme_color_override("font_color", UIKit.SOFT)
+		tick.add_theme_color_override("font_pressed_color", UIKit.TEXT)
+		tick.add_theme_color_override("font_hover_color", UIKit.TEXT)
+		tick.add_theme_color_override("font_hover_pressed_color", UIKit.TEXT)
+		tick.toggled.connect(func(on: bool):
+			tick.queue_redraw()
+			_auto_next = on
+			_write_save({"auto_next": on})
+			Sfx.play("tap")
+			if on:
+				start_count.call()
+			else:
+				stop_count.call())
+		var tick_row := CenterContainer.new()
+		tick_row.add_child(tick)
+		v.add_child(tick_row)
+		if _auto_next:
+			start_count.call()
 	if run_mode:   # an Expedition fight ends on the map, never on Next stage / Play again
 		var cont := UIKit.gold_button("Continue" if not Runs.over(_run) else "See the run", 17)
 		cont.custom_minimum_size = Vector2(0, 50)
