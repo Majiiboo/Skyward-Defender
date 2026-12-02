@@ -709,6 +709,12 @@ func _fill_building(r: Dictionary, id: String, from_lv: int) -> void:
 	var stat := TabKit.stat_chip(Base.stat_icon(id), "%s %s" % [Base.stat_name(id), Base.gain(id, show_lv)], Base.gain(id, show_lv + 1) if own and lv < Base.MAX_LEVEL else "", 17)
 	crow.add_child(stat)
 	body.add_child(crow)
+	if Base.pulse_cut(id, 1) > 0.0:   # COOLDOWNS FROM LEVELLING: the Reactor's levels also cut the Core Pulse wait
+		var prow := HBoxContainer.new()
+		prow.alignment = BoxContainer.ALIGNMENT_CENTER
+		prow.add_child(TabKit.stat_chip(UIKit.ic("ic_energy"), Heroes.cd_line(Base.pulse_cut(id, show_lv), "Pulse wait"),
+			("-%d%%" % roundi(Base.pulse_cut(id, show_lv + 1) * 100.0)) if own and lv < Base.MAX_LEVEL else "", 14))
+		body.add_child(prow)
 	if from_lv > 0 and from_lv != lv:
 		UIKit.pulse(lvl, 1.4)
 		UIKit.pulse(stat, 1.12)

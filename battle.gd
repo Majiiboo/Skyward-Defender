@@ -768,6 +768,7 @@ func _start_stage() -> void:
 	_ult_cd = float(gs.get("ability_cd", 40.0))   # shorter on the higher rarity steps
 	_apply_base(sv)   # the buildings on the base (Base): shield, hull, repair, hero, ability, drone, warnings, coins
 	_apply_research(sv)   # the Research Lab (Research)
+	_cd_levelling(sv, gs)   # COOLDOWNS FROM LEVELLING: the drone s pulse cut, then the floors of the whole kit
 	_mods_late()   # the twists numbers on the hero and the base (Promotion.MODS "fx")
 	_ult_t = 0.0 if _base_perks.has("reactor") else 12.0   # Reactor Lv.5: the ability is ready from the start
 	_pulse_setup()   # the Core Pulse, the base s own button
@@ -8459,6 +8460,22 @@ func _bld_apply(id: String, mult: float) -> void:
 			_warn_mult *= 1.0 + a
 		"coins":
 			_coin_mult *= 1.0 + a
+	# COOLDOWNS FROM LEVELLING: the Reactor's levels also cut the Core Pulse wait (Base.pulse_cut)
+	_pulse_cd_mult *= 1.0 - clampf(Base.pulse_cut(id, int(_bld_menu.get(id, 1))) * mult, 0.0, 0.5)
+
+# COOLDOWNS FROM LEVELLING (Rudy 2026-12-02; Heroes.CD_*). The hero s level and his weapon s Lv.15 cut
+# are already in gs.ability_cd (Heroes.stats), the Reactor s pulse cut in _bld_apply; here the drone
+# (once it flies) cuts the pulse, then the whole menu kit is held to its floors: the ability never
+# below Heroes.CD_FLOOR of his step s own wait, the pulse never below CD_FLOOR of PULSE_CD. Cards,
+# Expedition boosts and twists come after this and may still go further.
+var _cd_drone_cut := 0.0
+func _cd_levelling(sv: Dictionary, gs: Dictionary) -> void:
+	_cd_drone_cut = 0.0
+	if DroneData.unlocked(Turrets.pilot_level(int(sv.get("pilot_xp", 0)))):
+		_cd_drone_cut = DroneData.pulse_cut(int(DroneData.read(sv).level))
+		_pulse_cd_mult *= 1.0 - _cd_drone_cut
+	_ult_cd = maxf(_ult_cd, float(gs.get("ability_base", Heroes.ABILITY_CD)) * Heroes.CD_FLOOR)
+	_pulse_cd_mult = maxf(_pulse_cd_mult, Heroes.CD_FLOOR)
 
 # a building's special power (Base.PERKS): from Base-page level 5, or from its evolution
 func _bld_perk(id: String) -> void:

@@ -88,6 +88,13 @@ static func rate_bonus(level: int) -> float:
 static func dmg_bonus(level: int) -> float:
 	return 1.25 if level >= 10 else 1.0
 
+# COOLDOWNS FROM LEVELLING (Rudy 2026-12-02; Heroes.CD_*): every drone level cuts the Core Pulse wait
+# by PULSE_PER (-10% at Lv.20). battle.gd _cd_levelling reads it while the drone flies.
+const PULSE_PER := 0.005
+
+static func pulse_cut(level: int) -> float:
+	return PULSE_PER * clampi(level, 1, MAX_LEVEL)
+
 # "Fire rate +20% at Lv.5" style line for the Gear page
 static func milestone_text(level: int) -> String:
 	var bits: Array = []

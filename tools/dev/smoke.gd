@@ -26,6 +26,7 @@ func _initialize() -> void:
 	_check_cards()
 	_check_unlocks()
 	_check_heroes()
+	_check_cooldowns()
 	_check_second_six()
 	_check_hero_cards()
 	_check_materials()
@@ -98,6 +99,28 @@ func _fail(msg: String) -> void:
 func _expect(ok: bool, msg: String) -> void:
 	if not ok:
 		_fail(msg)
+
+# COOLDOWNS FROM LEVELLING (Rudy 2026-12-02; Heroes.CD_*): the hero s level, the weapon s Lv.15, the Reactor s
+# levels and the drone s levels cut the waits a little; the whole kit is held to CD_FLOOR of the base
+func _check_cooldowns() -> void:
+	_expect(is_equal_approx(Heroes.cd_cut_hero(9), 0.0) and is_equal_approx(Heroes.cd_cut_hero(10), 0.02) and is_equal_approx(Heroes.cd_cut_hero(45), 0.08) and is_equal_approx(Heroes.cd_cut_hero(100), 0.2), "hero: -2% ability wait every 10th level")
+	_expect(is_equal_approx(Heroes.cd_cut_weapon(14), 0.0) and is_equal_approx(Heroes.cd_cut_weapon(15), 0.05), "weapon: -5% ability wait from Lv.15")
+	_expect(is_equal_approx(Base.pulse_cut("reactor", 10), 0.2) and is_equal_approx(Base.pulse_cut("armory", 10), 0.0), "Reactor: -2% pulse wait a level, other buildings nothing")
+	_expect(is_equal_approx(DroneData.pulse_cut(20), 0.1) and is_equal_approx(DroneData.pulse_cut(1), 0.005), "drone: -0.5% pulse wait a level")
+	_expect(Heroes.cd_line(0.04) == "Ability wait -4%" and Heroes.cd_line(0.005, "Pulse wait") == "Pulse wait -0.5%" and Heroes.cd_line(0.0) == "", "the line the pages show (got '%s')" % Heroes.cd_line(0.04))
+	var lo := {"hero": {"selected": "rook", "owned": ["rook"], "levels": {"rook": 9}}}
+	var hi := {"hero": {"selected": "rook", "owned": ["rook"], "levels": {"rook": 30}}}
+	var a0 := float(Heroes.stats(lo).ability_cd)
+	var a1 := float(Heroes.stats(hi).ability_cd)
+	_expect(is_equal_approx(a1, a0 * 0.94) and is_equal_approx(float(Heroes.stats(hi).ability_base), Heroes.ability_cd(1)), "Rook Lv.30 waits 6%% less than at Lv.9: %.1f s -> %.1f s" % [a0, a1])
+	var t0 := Heroes.cd_total(lo, 70.0)
+	_expect(is_equal_approx(float(t0.ability), a0) and is_equal_approx(float(t0.pulse), 70.0), "a bare kit: the totals are the plain waits (got %.1f s, %.1f s)" % [float(t0.ability), float(t0.pulse)])
+	# a maxed kit: Reactor Lv.10, the Lab s Power Grid full, the drone Lv.20, Rook Lv.100: held to the floor
+	var mx := {"stage_unlocked": 99, "pilot_xp": Turrets.xp_for_level(40), "hero": {"selected": "rook", "owned": ["rook"], "levels": {"rook": 100}},
+		"base": {"slots": ["reactor", "", "", ""], "levels": {"reactor": 10}}, "research": {"levels": {"power_grid": Research.MAX_LEVEL}}, "drone": {"level": 20}}
+	var tm := Heroes.cd_total(mx, 70.0)
+	_expect(float(tm.ability) >= float(tm.ability_base) * Heroes.CD_FLOOR - 0.001 and float(tm.ability) < float(tm.ability_base) * 0.7, "a maxed kit: ability wait %.1f s, never below %.0f%% of %.0f s" % [float(tm.ability), Heroes.CD_FLOOR * 100.0, float(tm.ability_base)])
+	_expect(float(tm.pulse) < 70.0 * 0.75 and float(tm.pulse) >= 70.0 * Heroes.CD_FLOOR - 0.001, "a maxed kit: pulse wait %.1f s (Reactor -20%%, drone -10%%), never below the floor" % float(tm.pulse))
 
 func _check_energy() -> void:
 	_expect(Energy.cost(false, 1) == 0, "stage 1 should be free")

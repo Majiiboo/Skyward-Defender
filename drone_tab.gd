@@ -198,8 +198,15 @@ func _drone_view(fresh: bool) -> void:
 		var jc := DroneData.pod_chip(pod_id)
 		chips.add_child(TabKit.stat_chip(UIKit.ic(String(jc[0])), String(jc[1]), "", 16))
 	v.add_child(chips)
+	# COOLDOWNS FROM LEVELLING: every drone level takes a little off the Core Pulse wait
+	var cdrow := HBoxContainer.new()
+	cdrow.alignment = BoxContainer.ALIGNMENT_CENTER
+	cdrow.add_child(TabKit.stat_chip(UIKit.ic("ic_energy"), Heroes.cd_line(DroneData.pulse_cut(lvl), "Pulse wait"),
+		Heroes.cd_line(DroneData.pulse_cut(lvl + 1), "").strip_edges() if lvl < DroneData.level_cap(dr) else "", 14))
+	v.add_child(cdrow)
 	if new_lvl:
 		UIKit.pulse(chips, 1.08)
+		UIKit.pulse(cdrow, 1.06)
 	var dcap := DroneData.level_cap(dr)
 	v.add_child(TabKit.level_bar(lvl, dcap, int(was.level) if new_lvl else -1))
 	if lvl >= DroneData.MAX_LEVEL and dstar >= Gates.MAX_STAR:
