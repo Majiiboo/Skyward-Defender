@@ -738,6 +738,13 @@ func _show_stats() -> void:
 		["Hull (fortress HP)", "%d" % roundi(BATTLE.BASE_HULL * float(gs.fortress))],
 		["Damage taken", "-%d%%" % roundi(float(gs.base_dr) * 100.0)],
 	])
+	# COOLDOWNS FROM LEVELLING (Heroes.cd_total): both waits as a fight starts, and how much the kit has cut them
+	var cdt := Heroes.cd_total(data, BATTLE.PULSE_CD)
+	var cd_rows: Array = [["Ability wait", "%d s  (-%d%%)" % [roundi(float(cdt.ability)), roundi((1.0 - float(cdt.ability) / float(cdt.ability_base)) * 100.0)]]]
+	if Base.pulse_open(data):
+		cd_rows.append(["Pulse wait", "%d s  (-%d%%)" % [roundi(float(cdt.pulse)), roundi((1.0 - float(cdt.pulse) / float(cdt.pulse_base)) * 100.0)]])
+	v.add_child(UIKit.header("Cooldowns"))
+	_stat_rows(v, cd_rows)
 	# the buildings on the base (Base): what each one is giving
 	v.add_child(UIKit.header("Buildings"))
 	var bsd := Base.read(data)
@@ -752,7 +759,7 @@ func _show_stats() -> void:
 
 # label on the left, value on the right
 # Luna'"'"'s stat icons on the STATS panel (dev182)
-const STAT_ICON := {"Damage per hit": "st_atk", "Shots per second": "st_rate", "Damage per second": "st_atk", "Crit rate": "st_crit", "Crit damage": "st_crit", "Damage boost": "st_atk", "HP": "st_hp", "Defence": "st_def", "Shield": "st_def", "Hull (fortress HP)": "ic_base", "Damage taken": "st_def"}
+const STAT_ICON := {"Damage per hit": "st_atk", "Shots per second": "st_rate", "Damage per second": "st_atk", "Crit rate": "st_crit", "Crit damage": "st_crit", "Damage boost": "st_atk", "HP": "st_hp", "Defence": "st_def", "Shield": "st_def", "Hull (fortress HP)": "ic_base", "Damage taken": "st_def", "Ability wait": "ic_energy", "Pulse wait": "ic_energy"}
 func _stat_rows(box: VBoxContainer, rows: Array) -> void:
 	for r in rows:
 		var h := HBoxContainer.new()
@@ -3452,6 +3459,10 @@ func _level_sheet() -> void:
 	var ab_l := UIKit.label("", 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
 	ab_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(ab_l)
+	# COOLDOWNS FROM LEVELLING: what his level takes off the ability wait (and the next cut), filled by _lvl_refresh
+	var cd_row := UIKit.iconed(UIKit.ic("ic_energy"), "", 12, UIKit.SOFT, 16.0)
+	cd_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.add_child(cd_row)
 	# the level bar
 	var lrow := HBoxContainer.new()
 	lrow.add_theme_constant_override("separation", 10)
@@ -3517,11 +3528,23 @@ func _level_sheet() -> void:
 	var hint := UIKit.label("", 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
 	v.add_child(hint)
 	_lv_ui = {"id": id, "face": face, "rar": rar, "ladder": ladder, "lv": lv_l, "bar": bar, "cap": cap_l, "rows": rows,
-		"perk": perk, "perk_t": perk_t, "perk_s": perk_s, "needs": needs, "go": go, "go_box": gb, "go_cost": gcost, "hint": hint, "ab": ab_l}
+		"perk": perk, "perk_t": perk_t, "perk_s": perk_s, "needs": needs, "go": go, "go_box": gb, "go_cost": gcost, "hint": hint, "ab": ab_l, "cd": cd_row}
 	_lvl_refresh(false)
 
 func _stat_strs(st: Dictionary) -> Array:
 	return ["+%d%%" % roundi((float(st.damage) - 1.0) * 100.0), str(roundi(float(st.hp))), "%.1f%%" % (float(st.def) * 100.0)]
+
+# the level sheet's "every N s": the same total as the Stats sheet (Heroes.cd_total) when this hero can be
+# flown; a hero not owned yet shows his step's wait with his level's cut only
+func _lv_ability_wait(data: Dictionary, id: String) -> float:
+	var sv: Dictionary = data.duplicate(true)
+	var hb = sv.get("hero", null)
+	if typeof(hb) == TYPE_DICTIONARY:
+		hb["selected"] = id
+		if Heroes.selected(Heroes.read(sv)) == id:
+			return float(Heroes.cd_total(sv, BATTLE.PULSE_CD).ability)
+	var h := Heroes.read(data)
+	return Heroes.ability_cd(Heroes.star(h, id)) * (1.0 - Heroes.cd_cut_hero(Heroes.level(h, id)))
 
 func _lvl_refresh(pop: bool) -> void:
 	if not is_instance_valid(_lvl_layer) or _lv_ui.is_empty():
@@ -3540,7 +3563,14 @@ func _lvl_refresh(pop: bool) -> void:
 	_lv_ui.rar.add_child(UIKit.chip(Gates.step_name(star), Gates.step_color(star)))
 	_lv_ui.ladder.queue_redraw()
 	var abil: Dictionary = Heroes.ABILITIES.get(id, {})
-	_lv_ui.ab.text = "%s: %s  ·  every %d s" % [String(abil.get("name", "")), String(abil.get("text", "")), roundi(Heroes.ability_cd(star))]
+	_lv_ui.ab.text = "%s: %s  ·  every %d s" % [String(abil.get("name", "")), String(abil.get("text", "")), roundi(_lv_ability_wait(data, id))]
+	# COOLDOWNS FROM LEVELLING: "Ability wait -4%  ·  -6% at Lv.30" (the hero s own share; the full total is on Stats)
+	var cd_next := (floori(float(lv) / float(Heroes.CD_HERO_EVERY)) + 1) * Heroes.CD_HERO_EVERY
+	var cd_txt := Heroes.cd_line(Heroes.cd_cut_hero(lv))
+	if cd_next <= Heroes.MAX_LEVEL:
+		cd_txt = ("%s  ·  " % cd_txt if cd_txt != "" else "Ability wait ") + "-%d%% at Lv.%d" % [roundi(Heroes.cd_cut_hero(cd_next) * 100.0), cd_next]
+	var cd_l: Label = (_lv_ui.cd as HBoxContainer).find_children("*", "Label", true, false)[0]
+	cd_l.text = cd_txt
 	var lv_l: Label = _lv_ui.lv
 	lv_l.text = "Lv.%d" % lv
 	var bar: ProgressBar = _lv_ui.bar
@@ -4766,12 +4796,21 @@ func _steps_ladder(hid: String, eq: String, cls: String, c: Color, sdata: Dictio
 		if lv < int(Chips.SLOT_LEVELS[ei]):
 			next_i = ei
 			break
+	# COOLDOWNS FROM LEVELLING: the weapon s Lv.15 milestone (Heroes.CD_WEAPON_LV) takes a little off the ability wait;
+	# its row sits between the Lv.10 and Lv.20 steps, and is the one picked out while it is the nearest
+	var cd_next := lv < Heroes.CD_WEAPON_LV and (next_i < 0 or int(Chips.SLOT_LEVELS[next_i]) > Heroes.CD_WEAPON_LV)
+	var cd_done := false
 	for ei in 3:
 		var at_lv: int = int(Chips.SLOT_LEVELS[ei])
+		if not cd_done and at_lv > Heroes.CD_WEAPON_LV:
+			cd_done = true
+			var cd_got := lv >= Heroes.CD_WEAPON_LV
+			col.add_child(_step_row(str(Heroes.CD_WEAPON_LV), "Fast recharge", Heroes.cd_line(Heroes.CD_WEAPON), "live" if cd_got else ("next" if cd_next else "later"), c,
+				"IN USE" if cd_got else (("%d Lv. to go" % (Heroes.CD_WEAPON_LV - lv) if Heroes.CD_WEAPON_LV <= GearData.level_cap(GearData.rarity(gear, eq)) else "Ascend first") if cd_next else "")))
 		var est: Dictionary = WeaponSteps.step(eq, key, [1, 3, 5][ei])
 		var got := lv >= at_lv
 		var live: bool = got and fit.has(String(Chips.OWN[ei]))   # its chip sits in a slot: this is how it fires now
-		var state := "live" if live else ("got" if got else ("next" if ei == next_i else "later"))
+		var state := "live" if live else ("got" if got else ("next" if ei == next_i and not cd_next else "later"))
 		var right := ""
 		match state:
 			"live":
