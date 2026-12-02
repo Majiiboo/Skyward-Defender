@@ -770,10 +770,19 @@ static func enter(page: Control) -> void:
 	if page.is_inside_tree():
 		tap_fix(page.get_tree())
 	page.modulate.a = 0.0
-	page.position.y += 28.0
+	var y0 := page.position.y
+	page.position.y = y0 + 28.0
+	# The motion starts two frames after the page is built (2026-12-01): the frame that builds a page and its
+	# first draw are the long ones, and a tween started before them jumped a third of the way at once (menu
+	# stutter on dev408, tools/dev/menu_probe.gd). Hidden meanwhile, so nothing shows the wait.
+	if page.is_inside_tree() and DisplayServer.get_name() != "headless":
+		await page.get_tree().process_frame
+		await page.get_tree().process_frame
+		if not is_instance_valid(page) or not page.is_inside_tree():
+			return
 	var tw := page.create_tween().set_parallel(true)
 	tw.tween_property(page, "modulate:a", 1.0, 0.22)
-	tw.tween_property(page, "position:y", page.position.y - 28.0, 0.3).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.tween_property(page, "position:y", y0, 0.3).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 
 # A page leaves: it sinks and fades, then frees itself. Returns at once.
 static func leave(page: Control) -> void:

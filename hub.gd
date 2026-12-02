@@ -211,6 +211,41 @@ func _ready() -> void:
 	else:
 		get_tree().create_timer(0.7).timeout.connect(_announce_new)   # NEW: a system opened since the last visit (Unlocks)
 	call_deferred("_home_tips")   # guided first-time tips (Tips)
+	get_tree().create_timer(1.0).timeout.connect(_warm_pages)
+
+# PAGES LOADED AHEAD (2026-12-01, Rudy on dev408: "very janky and stuttery in the menus"). Measured
+# (tools/dev/menu_probe.gd): the first tap on Heroes froze the screen 1.5 s on this PC while gear.tscn and
+# everything it uses were read from disk, on a phone several seconds. Home now reads the pages its buttons
+# open in the background, one after the other, a second after it shows; a tap then only builds the page.
+# Kept in a static so they stay loaded when Home is rebuilt (coming back from a fight or a page).
+const WARM := ["res://gear.tscn", "res://quests.tscn", "res://store.tscn", "res://modes.tscn", "res://stage_map.tscn",
+	"res://research_page.tscn", "res://season_page.tscn", "res://settings.tscn"]
+static var _packed := {}   # path -> PackedScene
+
+func _warm_pages() -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	for path in WARM:
+		if _packed.has(path):
+			continue
+		if ResourceLoader.load_threaded_request(path) != OK:
+			continue
+		while ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+			await get_tree().process_frame
+			if not is_inside_tree():
+				return
+		if ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_LOADED:
+			var p = ResourceLoader.load_threaded_get(path)
+			if p is PackedScene:
+				_packed[path] = p
+
+static func packed(path: String) -> PackedScene:
+	if _packed.has(path):
+		return _packed[path]
+	var p = load(path)
+	if p is PackedScene:
+		_packed[path] = p
+	return p
 
 func _load_save() -> void:
 	if SaveIO.exists():
@@ -1350,6 +1385,14 @@ func _on_nav_tap(tapped: String, path: String) -> void:
 		return
 	_transitioning = true
 	_stop_nav_pulse()
+	# The page is built FIRST, at the tap, while nothing moves yet; the bar and the page then move together,
+	# a frame later, so the build can never eat the start of an animation (a long frame makes a tween jump).
+	# It used to wait 0.3 s for the icons and then build: the build hitched right in the middle of the motion.
+	if tapped == "NavBattle":
+		_show_home()
+	else:
+		_show_view(tapped, path)
+	await get_tree().process_frame
 	var edge := -1 if tapped == "NavStore" else (1 if tapped == "NavQuests" else 0)
 	var tapped_btn := _nav_btn(tapped)
 	if not _nav3:
@@ -1375,12 +1418,7 @@ func _on_nav_tap(tapped: String, path: String) -> void:
 	_refresh_nav_layers(tapped)
 	await tw.finished
 	_transitioning = false
-	if tapped == "NavBattle":
-		_show_home()
-		_start_nav_pulse("NavBattle")
-	else:
-		_show_view(tapped, path)
-		_start_nav_pulse(tapped)
+	_start_nav_pulse(tapped)
 
 func _show_home() -> void:
 	if _current_view != null:
@@ -1397,7 +1435,7 @@ func _show_view(view_name: String, path: String) -> void:
 	if _current_view != null:
 		UIKit.leave(_current_view)
 		_current_view = null
-	var view = load(path).instantiate()
+	var view = packed(path).instantiate()   # (loaded ahead by _warm_pages)
 	_current_view = view
 	_current_view_name = view_name
 	_view_container.add_child(view)

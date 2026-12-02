@@ -145,7 +145,7 @@ func _one_show_pic(hid: String, item: String) -> Array:
 
 # the same picture for a small tile: a side view is laid on its side (muzzle to the right), as in
 # the showcase box, so the four tiles read as a pistol, pistols, a rifle and a cannon
-var _tile_pics := {}
+static var _tile_pics := {}   # kept for the whole run: turning them cost time on every visit to the page (2026-12-01)
 func _weapon_tile_pic(id: String) -> Texture2D:
 	var got: Array = _weapon_show_pic(id)
 	if not bool(got[1]):

@@ -30,3 +30,8 @@ next to project.godot (the sim save folder, so the real save is never touched), 
   cut out of each turret picture). Run each headless, then `G --headless --import --path .`.
 - Chains that end in a commit must stop on "SCRIPT ERROR": capture the smoke output and exit
   before committing (dev162 shipped a parse error for one commit when a chain did not).
+- `menu_probe.gd`: the MENU smoothness probe (2026-12-01). Opens Home in a window with save_rich.json, taps every
+  bottom tab and opens the full pages through Flow, twice, and prints per change the worst frame and every frame
+  over 25 ms (f<n>:<ms>, n = frames after the tap). Needs a window and an override.cfg with its own save folder
+  (the command is at the top of the file). MP_ALONE=1 times only the first-ever Heroes page load.
+  It "touches" every frame so PerfIdle's 30 fps rest does not read as stutter.

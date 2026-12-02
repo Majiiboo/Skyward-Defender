@@ -39,8 +39,9 @@ static func enemy_tex(id: String) -> Texture2D:
 	var p := _tex(String(def.get("tex", "")))
 	return p if p != null else _tex("res://enemies/%s/%s_whole.png" % [String(def.get("family", "scrap")), id])
 
-# [{id, name, tex, have}] in a fixed order
-static func entries(save: Dictionary, cat: String) -> Array:
+# [{id, name, tex, have}] in a fixed order. with_tex = false skips the pictures: counting must not load
+# every picture of the book (Home asks every 2 s for its red dot; with pictures it cost 150 ms, a visible hitch)
+static func entries(save: Dictionary, cat: String, with_tex: bool = true) -> Array:
 	var out: Array = []
 	match cat:
 		"enemies", "bosses":
@@ -51,25 +52,25 @@ static func entries(save: Dictionary, cat: String) -> Array:
 					continue   # spore pods and junk bolts are part of another bug
 				if StageData.is_boss(String(id)) != (cat == "bosses"):
 					continue   # bosses and mini-bosses have their own category
-				out.append({"id": id, "name": String(def.get("name", String(id).capitalize())), "tex": enemy_tex(id), "have": seen.has(id)})
+				out.append({"id": id, "name": String(def.get("name", String(id).capitalize())), "tex": enemy_tex(id) if with_tex else null, "have": seen.has(id)})
 		"heroes":
 			var h := Heroes.read(save)
 			for id in Heroes.ORDER:
-				out.append({"id": id, "name": String(Heroes.ROSTER[id].name), "tex": hero_tex(String(id)), "have": Heroes.owned(h, String(id))})
+				out.append({"id": id, "name": String(Heroes.ROSTER[id].name), "tex": hero_tex(String(id)) if with_tex else null, "have": Heroes.owned(h, String(id))})
 		"turrets":
 			# the buildings of the base since 2026-11-10 (the turrets are gone; the key keeps its old name for saves)
 			var bb := Base.read(save)
 			for id in Base.ORDER:
-				out.append({"id": id, "name": String(Base.BUILDINGS[id].name), "tex": Base.pic(String(id)), "have": Base.owned(bb, String(id))})
+				out.append({"id": id, "name": String(Base.BUILDINGS[id].name), "tex": Base.pic(String(id)) if with_tex else null, "have": Base.owned(bb, String(id))})
 		"cards":
 			var seen: Array = save.get("cards_seen", [])
 			for id in Cards.CARDS:
-				out.append({"id": id, "name": String(Cards.CARDS[id].name), "tex": card_tex(id), "have": seen.has(id)})
+				out.append({"id": id, "name": String(Cards.CARDS[id].name), "tex": card_tex(id) if with_tex else null, "have": seen.has(id)})
 	return out
 
 static func count(save: Dictionary, cat: String) -> Array:   # [have, total]
 	var have := 0
-	var es := entries(save, cat)
+	var es := entries(save, cat, false)
 	for e in es:
 		if e.have:
 			have += 1

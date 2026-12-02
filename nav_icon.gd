@@ -52,6 +52,8 @@ var _idle_wait := 0.0
 var _time := 0.0
 var _mat: ShaderMaterial
 
+static var _boxes := {}   # picture path -> the part of it that is not see-through (0..1)
+
 static func pictures_ready() -> bool:
 	for k in PARTS:
 		for p in PARTS[k]:
@@ -63,13 +65,18 @@ func setup(k: String) -> void:
 	kind = k
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	for p in PARTS[k]:
-		var t: Texture2D = load(DIR + "%s_%s.png" % [k, p])
+		var path := DIR + "%s_%s.png" % [k, p]
+		var t: Texture2D = load(path)
 		_tex[p] = t
+		if _boxes.has(path):   # measured once a run: reading a picture back from the graphics card and
+			_box[p] = _boxes[path]   # scanning it cost about 50 ms each time Home was built (2026-12-01)
+			continue
 		var img := t.get_image()
 		if img != null:
 			var r := img.get_used_rect()
 			var s := float(img.get_width())
 			_box[p] = Rect2(Vector2(r.position) / s, Vector2(r.size) / s)
+			_boxes[path] = _box[p]
 	_moon = load(DIR + "modes_moon.png")
 	_spark = load(DIR + "spark.png")
 	_mat = ShaderMaterial.new()
