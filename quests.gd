@@ -1000,13 +1000,12 @@ func _career_repeat() -> void:
 	for t in ts:
 		_list.add_child(_task_card(t))
 
-# --- hero contracts: ONE card a hero (his face, his three tallies as small bars)
+# --- hero contracts: a compact block under his quest ladder (the ladder card above already shows his face
+# and name, so this one does not): a small "Contracts" head with the shard pay, then one line a tally
+# (its picture, bar, count, shards). Rudy's phone notes 2026-12-02: the Heroes sub-tab reads as ONE page.
 const KIND_NAME := {"wins": "Wins", "kills": "Bugs", "ability": "Ability"}
 
 func _hero_card(hid: String) -> Control:
-	var hh := Heroes.read(d)
-	var el := Heroes.element_of(hid)
-	var ecol := Heroes.element_color(el)
 	var cs := Contracts.list(d, hid)
 	var ready := 0
 	var shards := 0
@@ -1016,47 +1015,52 @@ func _hero_card(hid: String) -> Control:
 			shards += int(c.reward.shards[hid])
 	var p := PanelContainer.new()
 	p.name = "Hero_" + hid
-	p.add_theme_stylebox_override("panel", _card_box("ready" if ready > 0 else "go"))
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 12)
-	# his face, in his element's colour
-	var left := VBoxContainer.new()
-	left.add_theme_constant_override("separation", 4)
-	left.alignment = BoxContainer.ALIGNMENT_CENTER
-	var face := PanelContainer.new()
-	face.custom_minimum_size = Vector2(76, 76)
-	var fs := UIKit.box(Color(ecol.r * 0.22, ecol.g * 0.22, ecol.b * 0.26), Color(ecol, 0.55), 20, 2)
-	fs.set_content_margin_all(3)
-	face.add_theme_stylebox_override("panel", fs)
-	face.clip_children = CanvasItem.CLIP_CHILDREN_AND_DRAW
-	face.add_child(_pic(Codex.hero_tex(hid), 68.0))
-	left.add_child(face)
-	row.add_child(left)
+	var sb := _card_box("ready" if ready > 0 else "go")
+	sb.content_margin_top = 10
+	sb.content_margin_bottom = 10
+	p.add_theme_stylebox_override("panel", sb)
 	var body := VBoxContainer.new()
-	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	body.alignment = BoxContainer.ALIGNMENT_CENTER
-	body.add_theme_constant_override("separation", 6)
+	body.add_theme_constant_override("separation", 7)
+	# the head: shard picture + "Contracts" and, when something is ready, the claim on the same line
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 6)
-	head.add_child(_pic(UIKit.element_icon(el), 18.0))
-	var nm := UIKit.title(String(Heroes.ROSTER[hid].name), 15, UIKit.TEXT)
+	head.add_child(_pic(UIKit.ic("mat_shard", "ic_shard"), 18.0))
+	var nm := UIKit.title("Contracts", 13, UIKit.SOFT)
 	nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	nm.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	head.add_child(nm)
-	if String(hh.selected) == hid:
-		head.add_child(UIKit.chip("On duty", UIKit.CYAN))
+	if ready > 0:
+		var b: Button = UIKit.gold_button("", 13)
+		b.name = "ClaimContracts"
+		if _many_ready:   # the ladder's Claim is the gold button: this one is an outline
+			var gb := UIKit.box(Color(UIKit.GOLD, 0.08), Color(UIKit.GOLD, 0.75), 12)
+			for st in ["normal", "hover"]:
+				b.add_theme_stylebox_override(st, gb)
+		for band in b.get_children():
+			if band is Control:
+				(band as Control).visible = false
+		b.custom_minimum_size = Vector2(112, 34)
+		var bi := UIKit.iconed(UIKit.ic("mat_shard", "ic_shard"), "Claim  +%d" % shards, 13, UIKit.GOLD if _many_ready else UIKit.GOLD_INK, 16.0)
+		bi.set_anchors_preset(Control.PRESET_FULL_RECT)
+		bi.alignment = BoxContainer.ALIGNMENT_CENTER
+		bi.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		(bi.get_child(bi.get_child_count() - 1) as Label).add_theme_font_override("font", UIKit.title_font())
+		b.add_child(bi)
+		b.pressed.connect(func(): _claim_hero(p, hid))
+		head.add_child(b)
 	body.add_child(head)
 	for c in cs:
 		var kind := String(c.kind)
 		var line := HBoxContainer.new()
-		line.add_theme_constant_override("separation", 7)
-		var kl := UIKit.label(String(KIND_NAME[kind]), 12, UIKit.SOFT)
-		kl.custom_minimum_size = Vector2(46, 0)
-		line.add_child(kl)
+		line.add_theme_constant_override("separation", 8)
+		var kp := _pic(HeroQuests.pic(kind), 22.0)
+		kp.tooltip_text = String(KIND_NAME[kind])
+		line.add_child(kp)
 		var fin: bool = bool(c.finished)
 		var colr: Color = GREEN if fin else (UIKit.GOLD if c.done else UIKit.CYAN)
 		line.add_child(_bar("h:%s:%s:%d" % [hid, kind, int(c.goal)], float(c.progress) / maxf(float(c.goal), 1.0), colr, 8.0))
 		var cnt := UIKit.title("Done" if fin else "%s/%s" % [nice(minf(float(c.progress), float(c.goal))), nice(float(c.goal))], 11, UIKit.TEXT if not fin else GREEN, HORIZONTAL_ALIGNMENT_RIGHT)
-		cnt.custom_minimum_size = Vector2(74, 0)
+		cnt.custom_minimum_size = Vector2(64, 0)
 		line.add_child(cnt)
 		if not fin:
 			var sc := UIKit.amount(UIKit.ic("mat_shard", "ic_shard"), int(c.reward.shards[hid]), UIKit.GOLD if c.done else UIKit.SOFT, 14.0, 11)
@@ -1069,27 +1073,9 @@ func _hero_card(hid: String) -> Control:
 			line.add_child(gap)
 		body.add_child(line)
 	if ready > 0:
-		var b: Button = UIKit.gold_button("", 14)
-		if _many_ready:   # "Claim all" is the gold button: this one is an outline
-			var gb := UIKit.box(Color(UIKit.GOLD, 0.08), Color(UIKit.GOLD, 0.75), 14)
-			for st in ["normal", "hover"]:
-				b.add_theme_stylebox_override(st, gb)
-			for band in b.get_children():
-				if band is Control:
-					(band as Control).visible = false
-		b.custom_minimum_size = Vector2(0, 40)
-		var bi := UIKit.iconed(UIKit.ic("mat_shard", "ic_shard"), "Claim  +%d" % shards, 14, UIKit.GOLD if _many_ready else UIKit.GOLD_INK, 18.0)
-		bi.set_anchors_preset(Control.PRESET_FULL_RECT)
-		bi.alignment = BoxContainer.ALIGNMENT_CENTER
-		bi.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		(bi.get_child(bi.get_child_count() - 1) as Label).add_theme_font_override("font", UIKit.title_font())
-		b.add_child(bi)
-		b.pressed.connect(func(): _claim_hero(p, hid))
-		body.add_child(b)
 		p.set_meta("claim", func(): _claim_hero(p, hid))
 		_breathe(p)
-	row.add_child(body)
-	p.add_child(row)
+	p.add_child(body)
 	return p
 
 # a hero with nothing to take right now, as one slim line: face, name, his three bars side by side.
