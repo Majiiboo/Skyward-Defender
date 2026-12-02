@@ -1897,6 +1897,22 @@ func _check_store2() -> void:
 		_expect(best == {"u": "uncommon", "e": "epic", "l": "legendary"}[tier], "chest %s: its best item wears the chest's rarity (%s)" % [tier, best])
 		_expect(int(s.coins) - c0 == coin_sum, "chest %s: the coins on the cards are the coins paid (%d = %d)" % [tier, int(s.coins) - c0, coin_sum])
 	_expect(ChestReveal.merged([{"k": "coins", "n": 100, "rarity": "common"}, {"k": "coins", "n": 50, "rarity": "common"}, {"k": "core", "n": 1, "rarity": "epic"}]).size() == 2, "the same kind folds into one card")
+	# a pod's extra coins and its main coins are ONE card before the deal (phone note 2026-12-02: two coin tiles, both "Now 3072")
+	var fd := ChestReveal.fold(Rewards.items({"items": [{"k": "coins", "n": 400, "rarity": "common"}, {"k": "alloy", "n": 2, "rarity": "common"}, {"k": "coins", "n": 600, "rarity": "uncommon", "bonus": true}, {"k": "gear", "n": 1, "rarity": "rare", "gear": {}}, {"k": "gear", "n": 1, "rarity": "rare", "gear": {}}]}))
+	var fcoins: Array = fd.filter(func(it): return String(it.k) == "coins")
+	_expect(fd.size() == 4 and fcoins.size() == 1 and int(fcoins[0].n) == 1000 and int(fcoins[0].kn) == 1000 and String(fcoins[0].rarity) == "uncommon" and bool(fcoins[0].get("bonus", false)), "a pod's coins twice fold into one x1000 card (its higher rarity, still a bonus find); gear stays one card each (%s)" % str(fd))
+	var seen := {}
+	for tier in ["u", "e", "l"]:
+		var rr := RandomNumberGenerator.new()
+		rr.seed = 7
+		var s10 := {"coins": 0}
+		var all10: Array = []
+		for i in 10:
+			all10.append_array(Array(STORE.chest_open_in(s10, tier, "gift", rr).get("items", [])))
+		for it in ChestReveal.fold(Rewards.items({"items": all10})):
+			var kk := "%s/%s/%s" % [tier, String(it.k), String(it.get("hero", ""))]
+			_expect(String(it.k) == "gear" or not seen.has(kk), "ten %s pods: %s appears on one card only" % [tier, String(it.k)])
+			seen[kk] = true
 	# the keycard unlock (REVIEW-pods.md "The keycard unlock"): every pod has a slot row and a card, the beat's lengths
 	for tier in ["u", "e", "l"]:
 		for tab in [HomeProp.SLOT, HomeProp.SLOT2]:   # today's pods, and the keycard pod that takes over when its pictures land

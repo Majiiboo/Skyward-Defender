@@ -99,6 +99,33 @@ static func name_of(item: Dictionary) -> String:
 static func merged(items: Array) -> Array:
 	return Rewards.merged(items)
 
+# one card a kind (phone note 2026-12-02: a pod's extra coins and its main coins came as two tiles,
+# "x400 Now 3072" and "x600 Now 3072"): the same thing twice is folded into one card before the deal,
+# with the higher rarity of the two and a bonus find kept a bonus. Gear pieces stay one card each.
+static func fold(items: Array) -> Array:
+	var out: Array = []
+	var at := {}
+	for it in items:
+		if typeof(it) != TYPE_DICTIONARY:
+			continue
+		var k := String(it.get("k", ""))
+		var key := "%s/%s" % [k, String(it.get("hero", ""))]
+		if k == "gear" or not at.has(key):
+			if k != "gear":
+				at[key] = out.size()
+			out.append(Dictionary(it).duplicate())
+			continue
+		var m: Dictionary = out[int(at[key])]
+		m["n"] = int(m.get("n", 0)) + int(it.get("n", 0))
+		if Rewards.rank(String(it.get("rarity", "common"))) > Rewards.rank(String(m.get("rarity", "common"))):
+			m["rarity"] = String(it.get("rarity", "common"))
+		if bool(it.get("bonus", false)):
+			m["bonus"] = true
+	out.sort_custom(func(a, b): return Rewards.rank(String(a.get("rarity", "common"))) < Rewards.rank(String(b.get("rarity", "common"))))
+	for it in out:
+		it["kn"] = int(it.get("n", 0)) if String(it.get("k", "")) != "gear" else int(it.get("kn", 1))
+	return out
+
 # is this item shown off (Epic grade or better, or a bonus find)
 static func is_show(item: Dictionary) -> bool:
 	return Rewards.rank(String(item.get("rarity", "common"))) >= 3 or bool(item.get("bonus", false))
@@ -106,7 +133,7 @@ static func is_show(item: Dictionary) -> bool:
 static func show(host: Control, tier: String, reward: Dictionary, on_close: Callable = Callable(), opts: Dictionary = {}) -> Control:
 	var o := Opening.new()
 	o.tier = tier if Rewards.TIER_RARITY.has(tier) else "u"
-	o.items = Rewards.items(reward)
+	o.items = fold(Rewards.items(reward))
 	o.on_close = on_close
 	o.opts = opts
 	o.host = host
@@ -213,13 +240,12 @@ class Opening extends Control:
 	var key_skipped := false  # a tap went past the unlock beat: its sounds stay silent
 
 	func _ready() -> void:
-		set_anchors_preset(Control.PRESET_FULL_RECT)
+		set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)   # it fills the host by its anchors (a plain "size =" here warned on the phone)
 		z_index = 60
 		col = Rewards.tier_col(tier)
 		lite = Perf.lite()
 		var w: float = host.size.x
 		var h: float = host.size.y
-		size = host.size
 		var save: Dictionary = opts.get("save", {})
 		if save.is_empty():
 			save = Progress.read()
