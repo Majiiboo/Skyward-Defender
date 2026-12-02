@@ -543,11 +543,14 @@ func _paint_slot(s: String) -> void:
 # the tile itself: a glass square, lit in its set's colour when selected
 func _draw_slot(b: Button, s: String) -> void:
 	if s == "Weapon":
-		# a dark rounded card lit from inside in the colour of the hero on duty (not the old item set's green)
+		# a neutral dark rounded card with a quiet white edge; his element only as a faint glow behind the weapon
+		# (Rudy 2026-12-02 "I don't like how the icon is green": Sparks is Energy, and Energy is green, so the
+		# frame itself stays neutral for every hero)
 		var ec := Heroes.element_color(_hero_el())
-		var sb := UIKit.box(Color(0.035, 0.06, 0.115, 0.94), Color(ec, 0.55), 16, 1)
+		var sb := UIKit.box(Color(0.035, 0.06, 0.115, 0.94), Color(1, 1, 1, 0.16), 16, 1)
+		UIKit.flat(sb)   # keep it neutral: no accent glow added by the surface hook
 		b.draw_style_box(sb, Rect2(Vector2.ZERO, b.size))
-		WeaponShow.draw_halo(b, Rect2(Vector2(4, 2), Vector2(b.size.x - 8, b.size.y * 0.72)), Color(ec, 0.32))
+		WeaponShow.draw_halo(b, Rect2(Vector2(4, 2), Vector2(b.size.x - 8, b.size.y * 0.72)), Color(ec, 0.12))
 		b.draw_line(Vector2(14, 1.5), Vector2(b.size.x - 14, 1.5), Color(1, 1, 1, 0.14), 1.0, true)
 		return
 	var on := s == selected_slot
@@ -2940,7 +2943,7 @@ func _weapons_screen(old: Control = null) -> void:
 	# three chip sockets under it, then his four weapons, then ONE wide Upgrade button at the
 	# thumb. Everything else (mastery, how it fires, reset) waits behind the Mastery button.
 	var layer := ColorRect.new()
-	layer.color = Color(0.027, 0.047, 0.094, 0.985)
+	layer.color = Color(0.027, 0.047, 0.094, 1.0)   # opaque: the Heroes page must not show through (review 2026-12-02)
 	layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(layer)
 	UIKit.surface(layer, Color(Heroes.element_color(_hero_el()), 0.6), "page", Vector2(0.5, 0.0))   # the page body is lit in his element (rule 7)

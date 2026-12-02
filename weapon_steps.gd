@@ -130,7 +130,7 @@ const CAPSTONE := {
 		"sidearm": {"name": "Deep pin", "text": "A charged icicle freezes its bug twice as long", "fx": {"pin_add": 0.7}},
 		"twin": {"name": "Snowed under", "text": "Every burst slows the bugs around it", "fx": {"trick_all": 1}},
 		"main": {"name": "Long winter", "text": "The blizzard reaches 30% further", "fx": {"range_x": 1.3}},
-		"heavy": {"name": "Glacier", "text": "The boulder shatters into four more icicles", "fx": {"ring_add": 4}},
+		"heavy": {"name": "Glacier", "text": "The shell shatters into four more icicles", "fx": {"ring_add": 4}},
 	},
 	"inkwell": {
 		"sidearm": {"name": "Splatter", "text": "A bug killed by a charged blob bursts into droplets", "fx": {"shatter": 6}},
@@ -141,7 +141,7 @@ const CAPSTONE := {
 	"mirage": {
 		"sidearm": {"name": "Split tail", "text": "A charged wisp splits into two seekers when it lands", "fx": {"charged_wisps": 2}},
 		"twin": {"name": "Twin flames", "text": "Every pair sets its bug burning in ghost-flame", "fx": {"trick_all": 1}},
-		"main": {"name": "Soul fire", "text": "Ghost-flame burns half again as hard", "fx": {"ghost_add": 0.5}},
+		"main": {"name": "Soul fire", "text": "Ghost-flame burns 50% harder", "fx": {"ghost_add": 0.5}},
 		"heavy": {"name": "Five tails", "text": "The great wisp splits into two more seekers", "fx": {"wisp_add": 2}},
 	},
 	"blaze": {
@@ -217,7 +217,7 @@ const FORMS_BY_ELEMENT := {
 			{"name": "Wide puddles", "text": "Puddles are 50% wider", "mods": {"puddle_r": 58.0}},
 			{"name": "Third blob", "text": "Every other volley throws a third blob", "mods": {"puddle_r": 58.0, "extra_every": 2}}],
 		"main": [
-			{"name": "Thick ink", "text": "Coated bugs are slowed 40%, and puddles come half again as often and wider", "mods": {"coat_slow": 0.4, "puddle_every": 9, "puddle_r": 46.0}},
+			{"name": "Thick ink", "text": "Coated bugs slow 40%; puddles 50% more often and wider", "mods": {"coat_slow": 0.4, "puddle_every": 9, "puddle_r": 46.0}},
 			{"name": "Blinding", "text": "A coated bug cannot shoot", "mods": {"coat_slow": 0.4, "puddle_every": 9, "puddle_r": 46.0, "coat_blind": true}}],
 		"heavy": [
 			{"name": "Wide pool", "text": "The pool is a third wider", "mods": {"pool_r": 1.35}},
@@ -235,7 +235,7 @@ const FORMS_BY_ELEMENT := {
 			{"name": "Will-o'-the-wisp", "text": "A bug that dies in ghost-flame passes it to its neighbour", "mods": {"ghost_t": 2.0, "ghost_spread": true}}],
 		"heavy": [
 			{"name": "Four tails", "text": "Splits into four seekers", "mods": {"wisps": 4}},
-			{"name": "Hungry wisps", "text": "The seekers hit half again as hard", "mods": {"wisps": 4, "wisp_dmg": 0.45}}],
+			{"name": "Hungry wisps", "text": "The seekers hit 50% harder", "mods": {"wisps": 4, "wisp_dmg": 0.45}}],
 	},
 	"blaze": {
 		"twin": [

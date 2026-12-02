@@ -51,3 +51,17 @@
 - Not tapped by hand: the How-it-fires card opening the details, the Try window, chip sockets (the code paths are
   the same as before). The long check (modes_check) was not run (menus only changed).
 - The upgrade animation was not watched moving (only the code path is unchanged).
+
+## Second look (review of 2026-12-02, three findings, all fixed)
+- **The Weapon button was still green for Sparks.** Sparks is Energy and Energy's colour is green, so "lit in his
+  element" looked just like what Rudy complained about. The button is now a neutral dark card with a quiet white
+  edge for every hero; his element is only a faint glow behind the weapon (gear.gd `_draw_slot`).
+  (captures_review/hero_after_sparks.png)
+- **The Heroes page showed through the weapon page** ("Lv.30", "ASCEND" and "HERO" as ghost text behind the chip
+  sockets and the top line). The page body is now fully opaque; the ghost text is gone in every capture.
+- **Step lines:** the last unclear ones rewritten: Inkwell "Coated bugs slow 40%; puddles 50% more often and
+  wider", Mirage "The seekers hit 50% harder", Nyx "Ghost-flame burns 50% harder", Tundra's Glacier "The shell
+  shatters into four more icicles" (his fire card calls it a shell). All 12 weapon pages captured again with the
+  new text (captures_review/wpn_after_*.png, steps_1..3.png): every step line fits its row in at most two lines.
+- Seen, not changed (outside this item): the big UPGRADE button reads dark grey in these captures (the test save
+  cannot pay, or the hero is at his level cap). Not checked whether it turns gold when it can be paid.
