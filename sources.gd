@@ -407,49 +407,22 @@ static func show(host: Control, id: String) -> void:
 		old.queue_free()
 	var save := Progress.read()
 	var lines := _lines_for(id, save)
-	var layer := Control.new()
+	# (menu pass 2026-12-02: the house sheet frame, UIKit.sheet_frame, as every pop-up: lit surface, handle,
+	# the dim with its own screen copy, a body that scrolls on a short phone; Back closes it through the dim)
+	var fr := UIKit.sheet_frame(host)
+	var layer: Control = fr.layer
 	layer.name = "SourcesSheet"
-	layer.set_anchors_preset(Control.PRESET_FULL_RECT)
-	layer.z_index = 20
-	host.add_child(layer)
-	var dim := Button.new()
-	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
-	var ds := StyleBoxFlat.new()
-	ds.bg_color = Color(0.01, 0.024, 0.055, 0.62)
-	for s in ["normal", "hover", "pressed", "focus"]:
-		dim.add_theme_stylebox_override(s, ds)
-	dim.pressed.connect(func(): UIKit.close_sheet(layer))
-	layer.add_child(dim)
-	var slider := Control.new()
-	slider.set_anchors_preset(Control.PRESET_FULL_RECT)
-	slider.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	layer.add_child(slider)
-	var sheet := PanelContainer.new()
-	var ss := UIKit.box(UIKit.CARD, Color(1, 1, 1, 0.06), 28)
-	ss.corner_radius_bottom_left = 0
-	ss.corner_radius_bottom_right = 0
-	ss.content_margin_left = 18
-	ss.content_margin_right = 18
-	ss.content_margin_top = 14
-	ss.content_margin_bottom = 22
-	sheet.add_theme_stylebox_override("panel", ss)
-	sheet.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	sheet.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	slider.add_child(sheet)
-	slider.position.y = 700.0
-	slider.create_tween().tween_property(slider, "position:y", 0.0, 0.34).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	var v := VBoxContainer.new()
+	var v: VBoxContainer = fr.body
 	v.add_theme_constant_override("separation", 12)
-	sheet.add_child(v)
 	var top := HBoxContainer.new()
 	var tl := UIKit.label("WHERE TO FIND IT", 12, UIKit.SOFT)
 	tl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	top.add_child(tl)
 	var x := UIKit.ghost_button("Close", 13)
-	x.custom_minimum_size = Vector2(80, 34)
+	x.custom_minimum_size = Vector2(0, 40)
 	x.pressed.connect(func(): UIKit.close_sheet(layer))
-	top.add_child(x)
+	(fr.foot as VBoxContainer).add_child(x)   # Close pinned at the foot, as on every house sheet
 	v.add_child(top)
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 12)

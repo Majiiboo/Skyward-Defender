@@ -88,32 +88,20 @@ static func clock(seconds: int) -> String:
 static func show_short(parent: Control, need: int) -> void:
 	var s := Progress.read()
 	var have := update(s)
-	var layer := ColorRect.new()
-	layer.color = Color(0, 0.01, 0.04, 0.78)
-	layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	parent.add_child(layer)
-	var p := UIKit.panel(14)
-	var w := minf(parent.size.x - 40.0, 360.0)
-	p.custom_minimum_size = Vector2(w, 0)
-	p.position = Vector2((parent.size.x - w) * 0.5, parent.size.y * 0.3)
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 10)
-	v.add_child(UIKit.popup_title("NOT ENOUGH POWER"))
-	v.add_child(UIKit.label("Need %d  ·  you have %d" % [need, have], 14, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER))
-	v.add_child(UIKit.label("+1 every 6 min  ·  next in %s" % clock(next_in(s)), 12, UIKit.MUTED, HORIZONTAL_ALIGNMENT_CENTER))
-	var buy := UIKit.teal_button("+%d power  ·  %d crystals" % [REFILL, REFILL_PRICE], 14)
-	buy.custom_minimum_size = Vector2(0, 42)
-	buy.disabled = int(s.get("crystals", 0)) < REFILL_PRICE
-	buy.pressed.connect(func():
-		var s2 := Progress.read()
-		if refill(s2):
-			Progress.write(s2)
-			parent.propagate_call("_on_energy_changed")
-		layer.queue_free())
-	v.add_child(buy)
-	var ok := UIKit.ghost_button("OK", 14)
-	ok.custom_minimum_size = Vector2(0, 38)
-	ok.pressed.connect(func(): UIKit.close_sheet(layer))
-	v.add_child(ok)
-	p.add_child(v)
-	layer.add_child(p)
+	# MENU PASS 2026-12-02: the house sheet (UIKit.sheet), as every pop-up. It was a box over a flat dim with no
+	# tap-outside and no way for the phone's Back to close it. The refill is the one gold button when you can pay
+	# for it; when you cannot, its price shows red as a chip (the family rule) and there is no button to press.
+	var bolt: Texture2D = load("res://icons/ic_bolt.svg")
+	var can_pay: bool = int(s.get("crystals", 0)) >= REFILL_PRICE
+	var o := {"title": "Not enough power", "pic": bolt, "pic_px": 56, "pic_col": Color(0.44, 0.94, 0.72),
+		"bar": [float(have), float(need), "%d / %d  ·  next in %s" % [have, need, clock(next_in(s))]],
+		"close": "OK"}
+	if can_pay:
+		o["main"] = ["+%d POWER  ·  %d CRYSTALS" % [REFILL, REFILL_PRICE], func():
+			var s2 := Progress.read()
+			if refill(s2):
+				Progress.write(s2)
+				parent.propagate_call("_on_energy_changed")]
+	else:
+		o["chips"] = [[bolt, "+%d" % REFILL], [UIKit.ic("ic_crystal", "ui_crystal"), str(REFILL_PRICE), UIKit.RED]]
+	UIKit.sheet(parent, o)

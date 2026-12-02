@@ -88,6 +88,7 @@ func _initialize() -> void:
 	_check_sentinel()
 	_check_etrials()
 	_check_mods()
+	_check_menu_pass()
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
 
@@ -98,6 +99,29 @@ func _fail(msg: String) -> void:
 func _expect(ok: bool, msg: String) -> void:
 	if not ok:
 		_fail(msg)
+
+# THE MENU PASS (2026-12-02, REVIEW-menu-pass.md): the Home pods sheet offers ONE open (the free pod, else the
+# grandest keycard held, else none: then its gold button is "All pods"); the pop-ups moved onto the house sheet
+# close with the phone's Back (AppGuard.close_top_sheet finds their dim)
+func _check_menu_pass() -> void:
+	var hub_s: GDScript = load("res://hub.gd")
+	var st: GDScript = load("res://store.gd")
+	var sv := {"stage_unlocked": 40}
+	if int(st.free_left_s(sv, "chest_u", int(st.DAY_S))) == 0:
+		_expect(hub_s.pod_main(sv, {"key_e": 2}) == ["u", "free"], "pods sheet: the free pod is the gold button first")
+	st._mark_free(sv, "chest_u")
+	_expect(hub_s.pod_main(sv, {"key_u": 3, "key_e": 1}) == ["e", "key"], "pods sheet: free used, the Epic keycard is next")
+	_expect(hub_s.pod_main(sv, {"key_u": 1}) == ["u", "key"], "pods sheet: only an Uncommon keycard")
+	_expect(hub_s.pod_main(sv, {}).is_empty(), "pods sheet: nothing to open = the gold button is All pods")
+	var guard: GDScript = load("res://app_guard.gd")
+	var host := Control.new()
+	host.size = Vector2(480, 960)
+	root.add_child(host)
+	Energy.show_short(host, 99)
+	_expect(host.get_child_count() == 1 and guard.close_top_sheet(host), "not enough power: the house sheet, Back closes it")
+	var r := UIKit.sheet_frame(host)
+	_expect(guard.close_top_sheet(host) and (r.layer as Control).is_queued_for_deletion(), "a sheet_frame closes with Back")
+	host.queue_free()
 
 func _check_energy() -> void:
 	_expect(Energy.cost(false, 1) == 0, "stage 1 should be free")

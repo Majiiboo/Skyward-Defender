@@ -68,7 +68,8 @@ var _sky: Control                # the painted skies, behind the trail (parallax
 var _trail: Control
 var _over: Control               # drawn over the hero: the PLAY chip
 var _sticky: Control
-var _card: Control
+var _card_layer: Control = null  # the open sheet (stage card, story note): the house sheet, UIKit.sheet_frame
+var _dbg_no_note := 0             # capture: CAP_SET="_dbg_no_note=1" keeps the unread story note shut
 var _rig: PilotRigView           # the hero himself on the next stage's platform (as on the Expedition's board)
 var _jets: Node2D
 var _press_pos := Vector2.ZERO
@@ -79,6 +80,7 @@ var _debris: Array = []          # [rocks], [wrecks]
 var _plate_sb: StyleBoxFlat
 var _card_sb: StyleBoxFlat
 var _play_sb: StyleBoxFlat
+var _deep_sb: StyleBoxFlat        # one box, re-tinted for every plate and card that _deep_box draws
 var _last_sv := -1
 var _cur_area := -1
 var _busy_until := 0.0
@@ -161,10 +163,6 @@ func _ready() -> void:
 	_sticky.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_sticky.draw.connect(_draw_sticky)
 	add_child(_sticky)
-	_card = Control.new()
-	_card.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(_card)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 77
 	for i in 10:
@@ -186,7 +184,7 @@ func _ready() -> void:
 		var nr := Campaign.unread(Progress.read())
 		if not nr.is_empty():
 			await get_tree().create_timer(0.7).timeout
-			if is_inside_tree() and _card.get_child_count() == 0:
+			if is_inside_tree() and not _card_open() and _dbg_no_note == 0:
 				_open_note(int(nr[0]), int(nr[1]))
 
 # every picture the trail draws, loaded before the first draw (a texture first loaded while drawing shows white)
@@ -222,6 +220,8 @@ func _load_art() -> void:
 	_plate_sb.set_corner_radius_all(9)
 	_plate_sb.set_border_width_all(1)
 	_plate_sb.anti_aliasing = true
+	_deep_sb = StyleBoxFlat.new()
+	_deep_sb.anti_aliasing = true
 	_card_sb = StyleBoxFlat.new()
 	_card_sb.set_corner_radius_all(20)
 	_card_sb.set_border_width_all(1)
@@ -584,7 +584,7 @@ func _draw_node(s: int) -> void:
 		Backdrop.soft_glow(_trail, p + Vector2(0, 6), pw * 0.7, Color(col, 0.12))
 	# LUNA'S PLATFORM: her deck, seen from above and a little in front
 	var plat: Texture2D = _tex.get("platform_boss" if boss else "platform")
-	var lit := 1.7 if current else (1.3 if cleared else 0.62)
+	var lit := 1.7 if current else (1.3 if cleared else 0.5)   # locked decks sit back in the dark (menu pass)
 	if plat != null:
 		_trail.draw_texture_rect(plat, Rect2(p.x - pw * 0.5, p.y - ph * top_y, pw, ph), false, Color(lit, lit, lit * 1.06, 1.0 if not locked else 0.92))
 	else:
@@ -641,12 +641,21 @@ func _draw_node(s: int) -> void:
 	var plate_y := p.y + _under(s) - (15.0 if boss else 9.0)
 	var foot_y := p.y + _under(s) + 9.0    # where the stars go
 	if boss or current:
+		# THE PLATE (menu pass 2026-12-02, DESIGN-BAR rule 7: no flat boxes): quiet depth in three states. The
+		# stage to play is lit gold from its top edge (and a touch wider); a cleared boss is calm in its colour;
+		# a locked one is a dark shape with a faint edge
 		var edge := GOLD if current else ((BOSS_COL if kind == "boss" else MINI_COL) if not locked else Color(1, 1, 1, 0.22))
-		_plate_sb.border_color = Color(edge, 0.95 if not locked else 0.3)
-		var pr := Rect2(p.x - 19.0, plate_y - 10.0, 38.0, 20.0)
-		_trail.draw_style_box(_plate_sb, pr)
+		var pw2 := 44.0 if current else 38.0
+		var pr := Rect2(p.x - pw2 * 0.5, plate_y - 10.5, pw2, 21.0)
+		if current:
+			Backdrop.soft_glow(_trail, pr.get_center(), 30.0, Color(GOLD, 0.16 + 0.08 * breathe))
+			_deep_box(pr, 10, Color(0.2, 0.13, 0.02, 0.97), GOLD, Color(GOLD, 0.95), 1.0)
+		elif locked:
+			_deep_box(pr, 10, Color(NIGHT, 0.9), Color.WHITE, Color(1, 1, 1, 0.12), 0.25)
+		else:
+			_deep_box(pr, 10, Color(NIGHT, 0.96), edge, Color(edge, 0.6), 0.55)
 		_trail.draw_string(_title_font, Vector2(pr.position.x, plate_y + 5.5), label, HORIZONTAL_ALIGNMENT_CENTER, pr.size.x, 15,
-			Color.WHITE if not locked else Color(1, 1, 1, 0.45))
+			(Color(1.0, 0.94, 0.78) if current else Color.WHITE) if not locked else Color(1, 1, 1, 0.45))
 		foot_y = plate_y + 21.0
 	elif locked:
 		_trail.draw_string(_title_font, Vector2(p.x - pw * 0.5, p.y + 6.5), label, HORIZONTAL_ALIGNMENT_CENTER, pw, 18, Color(0.78, 0.83, 0.94, 0.42))
@@ -749,9 +758,8 @@ func _draw_banner(a: int) -> void:
 	var reached := StageData.area_index(unlocked) >= a
 	var col := _area_col(a)
 	var al := 1.0 if reached else 0.6
-	_card_sb.border_color = Color(col, 0.5 * al)
-	_card_sb.bg_color = Color(0.035, 0.06, 0.12, 0.9 if reached else 0.72)
-	_trail.draw_style_box(_card_sb, r)
+	# the planet's card: quiet depth lit in the planet's colour from its top edge (rule 7), calmer when not reached
+	_deep_box(r, 20, Color(0.035, 0.06, 0.12, 0.9 if reached else 0.72), col, Color(col, 0.5 * al), 0.7 if reached else 0.3)
 	var x := r.position.x + 18.0
 	var y := r.position.y
 	var head := "PLANET %d" % (a + 1)
@@ -817,6 +825,42 @@ func _draw_banner(a: int) -> void:
 			var pt2: Texture2D = _tex.get("pod_" + key)
 			if pt2 != null:
 				_trail.draw_texture_rect(pt2, Rect2(c.x - sz * 0.5, c.y - sz * 0.5, sz, sz), false, Color(0.62, 0.65, 0.74, 1.0))
+
+# A BOX WITH QUIET DEPTH, drawn on the trail (the trail is one canvas, so the kit's surface shader cannot be
+# put on each plate; this is the same recipe by hand): a soft shadow under it, the body, a light in `accent`
+# that fades down from the top edge (stacked thin washes), the edge, and a lit line along the top.
+# `lit` 0..1 = how much light (the stage to play 1, cleared calm, locked faint).
+func _deep_box(r: Rect2, rad: int, base: Color, accent: Color, edge: Color, lit: float) -> void:
+	var sb := _deep_sb
+	sb.set_corner_radius_all(rad)
+	sb.draw_center = true
+	sb.set_border_width_all(0)
+	sb.bg_color = base
+	sb.shadow_color = Color(0, 0, 0, 0.42 * base.a)
+	sb.shadow_size = 7 if r.size.y < 40.0 else 14
+	sb.shadow_offset = Vector2(0, 3)
+	_trail.draw_style_box(sb, r)
+	sb.shadow_size = 0
+	sb.shadow_offset = Vector2.ZERO
+	var steps := 3 if _lite else 6
+	for i in steps:   # the light, strongest at the top edge
+		var h := r.size.y * (1.0 - float(i) / float(steps))
+		if h < rad + 2.0:
+			break
+		var low := clampi(int(h) - rad, 0, rad)   # (a short wash keeps the card's top corners)
+		sb.corner_radius_bottom_left = low
+		sb.corner_radius_bottom_right = low
+		sb.bg_color = Color(accent, 0.032 * lit * (6.0 / steps))
+		_trail.draw_style_box(sb, Rect2(r.position, Vector2(r.size.x, h)))
+	sb.set_corner_radius_all(rad)
+	sb.draw_center = false
+	sb.set_border_width_all(1)
+	sb.border_color = edge
+	_trail.draw_style_box(sb, r)
+	if lit > 0.05:   # the lit top edge
+		var y := r.position.y + 1.0
+		var inset := float(rad) * 0.8
+		_trail.draw_line(Vector2(r.position.x + inset, y), Vector2(r.end.x - inset, y), Color(accent.lightened(0.5), 0.45 * lit), 1.2, true)
 
 func _bar_fill(bar: Rect2, share: float, col: Color) -> void:
 	_trail.draw_rect(bar, Color(1, 1, 1, 0.1))
@@ -935,7 +979,7 @@ func _tap_stage(s: int) -> void:
 	_busy_until = t + 0.3
 	Sfx.play("tap")
 	await get_tree().create_timer(0.11).timeout
-	if is_inside_tree() and _card.get_child_count() == 0:
+	if is_inside_tree() and not _card_open():
 		_open_card(s)
 
 func _build_top(elite_open: bool) -> void:
@@ -975,41 +1019,12 @@ func _build_top(elite_open: bool) -> void:
 
 # the shared bottom sheet: returns its VBox (tap outside closes it)
 func _sheet() -> VBoxContainer:
-	for c in _card.get_children():
-		c.queue_free()
-	_card.mouse_filter = Control.MOUSE_FILTER_STOP
-	var dim := Button.new()
-	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
-	var ds := StyleBoxFlat.new()
-	ds.bg_color = Color(0.01, 0.024, 0.055, 0.6)
-	for stn in ["normal", "hover", "pressed", "focus"]:
-		dim.add_theme_stylebox_override(stn, ds)
-	dim.pressed.connect(_close_card)
-	_card.add_child(dim)
-	var slider := Control.new()
-	slider.set_anchors_preset(Control.PRESET_FULL_RECT)
-	slider.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_card.add_child(slider)
-	var sheet := PanelContainer.new()
-	var ss := UIKit.box(UIKit.CARD, Color(1, 1, 1, 0.06), 28)
-	ss.corner_radius_bottom_left = 0
-	ss.corner_radius_bottom_right = 0
-	ss.content_margin_left = SIDE
-	ss.content_margin_right = SIDE
-	ss.content_margin_top = 18
-	ss.content_margin_bottom = 24
-	sheet.add_theme_stylebox_override("panel", ss)
-	sheet.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	sheet.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	slider.add_child(sheet)
-	dim.modulate.a = 0.0
-	dim.create_tween().tween_property(dim, "modulate:a", 1.0, 0.18)
-	slider.position.y = 500.0
-	slider.create_tween().tween_property(slider, "position:y", 0.0, 0.25).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 12)
-	sheet.add_child(v)
-	return v
+	# (2026-12-02, menu pass) the HOUSE sheet, as every other pop-up: UIKit.sheet_frame (the lit surface, the
+	# handle, the blurred dim with its own screen copy; the phone's Back closes it through its dim)
+	_close_card()
+	var r := UIKit.sheet_frame(self)
+	_card_layer = r.layer
+	return r.body
 
 # one round enemy face for the stage sheet (as Home's "This stage" row): a gold edge on a boss; an
 # enemy never met, or anything on a locked stage, is a dark shape with a question mark
@@ -1278,9 +1293,12 @@ func _claim_chest(a: int) -> void:
 	v.add_child(go)
 
 func _close_card() -> void:
-	_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	for c in _card.get_children():
-		c.queue_free()
+	if _card_open():
+		UIKit.close_sheet(_card_layer)
+	_card_layer = null
+
+func _card_open() -> bool:
+	return _card_layer != null and is_instance_valid(_card_layer) and not _card_layer.is_queued_for_deletion() and not _card_layer.has_meta("closing")
 
 func _select(s: int) -> void:
 	selected = s

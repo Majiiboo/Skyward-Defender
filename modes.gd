@@ -411,11 +411,14 @@ func _clean_card(id: String, locked: bool) -> Button:
 			disc.draw_polyline(PackedVector2Array([c + Vector2(-3, -8), c + Vector2(5, 0), c + Vector2(-3, 8)]), UIKit.TEXT, 3.0, true))
 	h.add_child(disc)
 	if not locked and String(stt[0]) != "":
-		var tag := PanelContainer.new()
+		# (menu pass 2026-12-02: a mode never played wears the kit's one NEW chip, gold, as every new thing in the
+		# menus does; the other states keep their quiet tag in the same corner)
+		var tag: PanelContainer = UIKit.new_chip() if String(stt[0]) == "NEW" else PanelContainer.new()
 		tag.name = "State"
 		var tcol: Color = stt[1]
-		tag.add_theme_stylebox_override("panel", UIKit.pill(Color(tcol.r * 0.3, tcol.g * 0.3, tcol.b * 0.34, 0.95), 9, Vector2(8, 1)))
-		tag.add_child(UIKit.title(String(stt[0]), 10, tcol.lerp(Color.WHITE, 0.25)))
+		if String(stt[0]) != "NEW":
+			tag.add_theme_stylebox_override("panel", UIKit.pill(Color(tcol.r * 0.3, tcol.g * 0.3, tcol.b * 0.34, 0.95), 9, Vector2(8, 1)))
+			tag.add_child(UIKit.title(String(stt[0]), 10, tcol.lerp(Color.WHITE, 0.25)))
 		tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		tag.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 		tag.grow_horizontal = Control.GROW_DIRECTION_BEGIN
@@ -879,54 +882,26 @@ func _badge(pic: Texture2D, tint: Color, px: float, lively: bool = false) -> Con
 	return frame
 
 func _sheet(title_text: String, sub: String = "", pic: Texture2D = null, tint: Color = UIKit.CYAN) -> Array:
-	var layer := Control.new()
-	layer.set_anchors_preset(Control.PRESET_FULL_RECT)
-	add_child(layer)
-	var dim := Button.new()
-	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
-	var ds := StyleBoxFlat.new()
-	ds.bg_color = Color(0.01, 0.024, 0.055, 0.62)
-	for s in ["normal", "hover", "pressed", "focus"]:
-		dim.add_theme_stylebox_override(s, ds)
-	dim.pressed.connect(func(): UIKit.close_sheet(layer))
-	layer.add_child(dim)
-	var slider := Control.new()
-	slider.set_anchors_preset(Control.PRESET_FULL_RECT)
-	slider.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	layer.add_child(slider)
-	var sheet := PanelContainer.new()
-	var ss := UIKit.box(UIKit.CARD, Color(1, 1, 1, 0.06), 28)
-	ss.corner_radius_bottom_left = 0
-	ss.corner_radius_bottom_right = 0
-	ss.content_margin_left = 18
-	ss.content_margin_right = 18
-	ss.content_margin_top = 14
-	ss.content_margin_bottom = 22
-	sheet.add_theme_stylebox_override("panel", ss)
-	sheet.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	sheet.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	slider.add_child(sheet)
-	slider.position.y = 700.0
-	slider.create_tween().tween_property(slider, "position:y", 0.0, 0.34).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 12)
-	sheet.add_child(v)
-	var head := HBoxContainer.new()
-	head.add_theme_constant_override("separation", 12)
+	# MENU PASS 2026-12-02: the HOUSE sheet (UIKit.sheet_frame), the same as every other pop-up: lit in the mode's
+	# colour, the handle, the dim with its own screen copy, a body that scrolls on a short phone, Close pinned at
+	# the foot (it sat at the top right, the only sheet where it did); the mode's tile over a centred title
+	var fr := UIKit.sheet_frame(self, Callable(), Color(tint, 0.8))
+	var layer: Control = fr.layer
+	var v: VBoxContainer = fr.body
 	if pic != null:   # every sheet opens with its mode's picture (the same tile as on its card)
-		head.add_child(_badge(pic, tint, 54.0))
-	var tl := UIKit.title(title_text, 24, UIKit.TEXT)
+		var bc := CenterContainer.new()
+		bc.add_child(_badge(pic, tint, 58.0))
+		v.add_child(bc)
+	var tl := UIKit.popup_title(title_text)
 	tl.name = "Title"
-	tl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	head.add_child(tl)
+	tl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	v.add_child(tl)
 	var x := UIKit.ghost_button("Close", 13)
-	x.custom_minimum_size = Vector2(80, 34)
-	x.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	x.custom_minimum_size = Vector2(0, 40)
 	x.pressed.connect(func(): UIKit.close_sheet(layer))
-	head.add_child(x)
-	v.add_child(head)
+	(fr.foot as VBoxContainer).add_child(x)
 	if sub != "":
-		var sl := UIKit.label(sub, 13, UIKit.SOFT)
+		var sl := UIKit.label(sub, 13, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
 		sl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		v.add_child(sl)
 	return [layer, v]
@@ -1191,39 +1166,12 @@ func _event_sheet() -> void:
 	var th := Events.theme()
 	var st := Events.state(_save)
 	var col: Color = th.col
-	var layer := Control.new()
+	# (menu pass 2026-12-02: the house sheet frame, lit in the week's colour; Close pinned at the foot)
+	var fr := UIKit.sheet_frame(self, Callable(), Color(col, 0.8))
+	var layer: Control = fr.layer
 	layer.name = "EventSheet"
-	layer.set_anchors_preset(Control.PRESET_FULL_RECT)
-	add_child(layer)
-	var dim := Button.new()
-	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
-	var ds := StyleBoxFlat.new()
-	ds.bg_color = Color(0.01, 0.024, 0.055, 0.62)
-	for s in ["normal", "hover", "pressed", "focus"]:
-		dim.add_theme_stylebox_override(s, ds)
-	dim.pressed.connect(func(): UIKit.close_sheet(layer))
-	layer.add_child(dim)
-	var slider := Control.new()
-	slider.set_anchors_preset(Control.PRESET_FULL_RECT)
-	slider.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	layer.add_child(slider)
-	var sheet := PanelContainer.new()
-	var ss := UIKit.box(UIKit.CARD, Color(1, 1, 1, 0.06), 28)
-	ss.corner_radius_bottom_left = 0
-	ss.corner_radius_bottom_right = 0
-	ss.content_margin_left = 18
-	ss.content_margin_right = 18
-	ss.content_margin_top = 14
-	ss.content_margin_bottom = 22
-	sheet.add_theme_stylebox_override("panel", ss)
-	sheet.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	sheet.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	slider.add_child(sheet)
-	slider.position.y = 700.0
-	slider.create_tween().tween_property(slider, "position:y", 0.0, 0.34).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	var v := VBoxContainer.new()
+	var v: VBoxContainer = fr.body
 	v.add_theme_constant_override("separation", 10)
-	sheet.add_child(v)
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 12)
 	head.add_child(_badge(UIKit.ic(String(th.icon)), col, 58.0))
@@ -1235,10 +1183,9 @@ func _event_sheet() -> void:
 	nv.add_child(UIKit.title(String(th.name), 24, UIKit.TEXT))
 	head.add_child(nv)
 	var x := UIKit.ghost_button("Close", 13)
-	x.custom_minimum_size = Vector2(80, 34)
-	x.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	x.custom_minimum_size = Vector2(0, 40)
 	x.pressed.connect(func(): UIKit.close_sheet(layer))
-	head.add_child(x)
+	(fr.foot as VBoxContainer).add_child(x)
 	# the week's face: a band in the theme's colour with its picture, its name and the time left
 	var band := PanelContainer.new()
 	var bs := UIKit.box(UIKit.CARD_HI, Color(1, 1, 1, 0.06), 20, 1)   # (one card style: colour is kept for meaning)

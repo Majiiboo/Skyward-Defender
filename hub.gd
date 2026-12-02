@@ -2062,8 +2062,11 @@ func _chest_popup() -> void:
 	var rows: Array = []
 	var actions: Array = []
 	var extra := {}
-	# the pods: the free open first (the ONE gold button), then a keycard, the Legendary for crystals.
-	# (2026-11-30: each pod is a row with its picture and when it is free; what you hold is chips.)
+	# the pods as rows (picture, name, when it is free / its price); what you hold as chips.
+	# MENU PASS 2026-12-02 (DESIGN-BAR rules 1-2; REVIEW-menus-polish 7.2): the sheet had five buttons. Now ONE
+	# gold button, the best open you can do right now (the free pod, else a keycard, the Epic one first), one
+	# dark "All pods" to the Store (every other open, the crystal prices and the odds live there), and Close.
+	# Nothing to open = the gold button IS "All pods".
 	for tier in STORE.CHEST_ORDER:
 		var c: Dictionary = STORE.KEY_CHESTS[tier]
 		var t2 := String(tier)
@@ -2071,23 +2074,37 @@ func _chest_popup() -> void:
 		if c.free:
 			var left_s: int = STORE.free_left_s(sv, "chest_" + t2, STORE.DAY_S)
 			when = "FREE" if left_s == 0 else "free in " + STORE.left_text(left_s)
-			if left_s == 0:
-				if not extra.has("main"):
-					extra["main"] = ["OPEN %s  ·  FREE" % String(c.name).to_upper(), func(): _open_home_chest(t2, "free")]
-				else:
-					actions.append(["Open %s  ·  FREE" % c.name, func(): _open_home_chest(t2, "free")])
 		rows.append([UIKit.ic("chest2_%s_closed" % t2, String(c.icon)), String(c.name), when])
-		if String(c.key) != "" and int(mats.get(c.key, 0)) > 0:
-			actions.append(["Open %s  ·  1 keycard" % c.name, func(): _open_home_chest(t2, "key")])
-		elif String(c.key) == "":
-			actions.append(["Open %s  ·  %d crystals" % [c.name, int(c.crystals)], func(): _open_home_chest(t2, "crystals")])
-	actions.append(["All pods and odds", func():
+	var to_store := func():
 		get_tree().root.set_meta("store_tab", 0)
-		UIKit.to_tab(self, "NavStore")])
+		UIKit.to_tab(self, "NavStore")
+	var best := pod_main(sv, mats)
+	if not best.is_empty():
+		var bt := String(best[0])
+		var how := String(best[1])
+		extra["main"] = ["OPEN %s  ·  %s" % [String(STORE.KEY_CHESTS[bt].name).to_upper(), "FREE" if how == "free" else "KEYCARD"], func(): _open_home_chest(bt, how)]
+	if extra.has("main"):
+		actions.append(["All pods", to_store])
+	else:
+		extra["main"] = ["ALL PODS", to_store]
 	extra["rows"] = rows
 	extra["chips"] = [[UIKit.ic("ic_crystal", "ui_crystal"), UIKit.num(int(sv.get("crystals", 0)))],
 		[Materials.icon("key_u"), str(int(mats.get("key_u", 0)))], [Materials.icon("key_e"), str(int(mats.get("key_e", 0)))]]
 	_side_popup("Supply pods", "", actions, extra)
+
+# the ONE open the Home pods sheet offers as its gold button: [tier, "free" | "key"], [] = nothing to open
+# here (then the gold button is "All pods"). The free pod first, else the grandest keycard you hold.
+static func pod_main(sv: Dictionary, mats: Dictionary) -> Array:
+	for tier in STORE.CHEST_ORDER:
+		var c: Dictionary = STORE.KEY_CHESTS[tier]
+		if c.free and STORE.free_left_s(sv, "chest_" + String(tier), STORE.DAY_S) == 0:
+			return [String(tier), "free"]
+	var best: Array = []
+	for tier in STORE.CHEST_ORDER:
+		var c: Dictionary = STORE.KEY_CHESTS[tier]
+		if String(c.key) != "" and int(mats.get(c.key, 0)) > 0:
+			best = [String(tier), "key"]   # the last held in CHEST_ORDER = the grandest
+	return best
 
 func _open_home_chest(tier: String, how: String) -> void:
 	var sv := Progress.read()
@@ -2230,41 +2247,13 @@ func _paint_intel() -> void:
 
 # the bottom sheet "This stage": every enemy with its share, the threat tags, the buildings that answer them
 func _intel_sheet() -> void:
-	var layer := Control.new()
+	# (menu pass 2026-12-02: the house sheet frame, UIKit.sheet_frame, as every pop-up: the lit surface, the
+	# handle, the dim with its own screen copy; it now scrolls on a short phone and its Close stays pinned)
+	var fr := UIKit.sheet_frame(self)
+	var layer: Control = fr.layer
 	layer.name = "IntelSheet"
-	layer.set_anchors_preset(Control.PRESET_FULL_RECT)
-	add_child(layer)
-	var dim := Button.new()
-	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
-	var ds := StyleBoxFlat.new()
-	ds.bg_color = Color(0.01, 0.024, 0.055, 0.66)
-	for st in ["normal", "hover", "pressed", "focus"]:
-		dim.add_theme_stylebox_override(st, ds)
-	dim.pressed.connect(func(): UIKit.close_sheet(layer))
-	layer.add_child(dim)
-	var sheet := PanelContainer.new()
-	var ss := UIKit.box(UIKit.CARD, Color(1, 1, 1, 0.06), 28)
-	ss.corner_radius_bottom_left = 0
-	ss.corner_radius_bottom_right = 0
-	ss.content_margin_left = 18
-	ss.content_margin_right = 18
-	ss.content_margin_top = 14
-	ss.content_margin_bottom = 22
-	sheet.add_theme_stylebox_override("panel", ss)
-	sheet.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	sheet.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	var slider := Control.new()
-	slider.set_anchors_preset(Control.PRESET_FULL_RECT)
-	slider.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	layer.add_child(slider)
-	slider.add_child(sheet)
-	dim.modulate.a = 0.0
-	dim.create_tween().tween_property(dim, "modulate:a", 1.0, 0.2)
-	slider.position.y = 700.0
-	slider.create_tween().tween_property(slider, "position:y", 0.0, 0.34).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	var v := VBoxContainer.new()
+	var v: VBoxContainer = fr.body
 	v.add_theme_constant_override("separation", 8)
-	sheet.add_child(v)
 	v.add_child(UIKit.popup_title("This stage"))
 	v.add_child(UIKit.label("%s %d  ·  %s" % ["Elite" if mode == "Elite" else "Stage", stage, StageData.stage_name(stage)], 11, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
 	var tags := StageIntel.tags(stage)
@@ -2367,7 +2356,7 @@ func _intel_sheet() -> void:
 	var close := UIKit.ghost_button("Close", 13)
 	close.custom_minimum_size = Vector2(0, 38)
 	close.pressed.connect(func(): UIKit.close_sheet(layer))
-	v.add_child(close)
+	(fr.foot as VBoxContainer).add_child(close)
 
 # capture hook (tools/dev/capture.gd CAP_CALL="_dbg_intel"): the "This stage" sheet
 func _dbg_intel() -> void:
@@ -2380,47 +2369,30 @@ func _resume_ask(rz: Dictionary) -> void:
 	var st := clampi(int(rz.get("stage", 1)), 1, StageData.MAX_STAGE)
 	var wv := int(rz.get("wave", 0)) + 1
 	var total: int = StageData.waves(st).size()
-	var layer := ColorRect.new()
-	layer.color = Color(0.0, 0.01, 0.04, 0.62)
-	layer.set_anchors_preset(Control.PRESET_FULL_RECT)
-	layer.mouse_filter = Control.MOUSE_FILTER_STOP
-	layer.z_index = 50
-	add_child(layer)
-	var cc := CenterContainer.new()
-	cc.set_anchors_preset(Control.PRESET_FULL_RECT)
-	layer.add_child(cc)
-	var p := UIKit.popup_panel()
-	p.custom_minimum_size = Vector2(310, 0)
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 10)
-	v.add_child(UIKit.popup_title("Continue your fight?"))
-	v.add_child(UIKit.title("%sStage %d  ·  wave %d of %d" % ["Elite  ·  " if bool(rz.get("elite", false)) else "", st, mini(wv, total), total], 17, UIKit.GOLD, HORIZONTAL_ALIGNMENT_CENTER))
-	var msg := UIKit.label("Pick up right where you left off.", 13, Color(0.82, 0.87, 0.94), HORIZONTAL_ALIGNMENT_CENTER)
-	msg.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	v.add_child(msg)
-	var yes := UIKit.gold_button("CONTINUE", 18)
-	yes.custom_minimum_size = Vector2(0, 48)
-	yes.pressed.connect(func():
-		var d := Progress.read()
-		d["selected_stage"] = st
-		d["selected_elite"] = bool(rz.get("elite", false))
-		d["selected_mode"] = "normal"
-		d["resume_go"] = true
-		Progress.write(d)
-		_smooth_change_scene("res://battle.tscn"))
-	v.add_child(yes)
-	var no := UIKit.ghost_button("No, leave it", 14)
-	no.custom_minimum_size = Vector2(0, 42)
-	no.pressed.connect(func():
-		var d := Progress.read()
-		d["resume"] = {}
-		d["resume_go"] = false
-		Progress.write(d)
-		layer.queue_free())
-	v.add_child(no)
-	p.add_child(v)
-	cc.add_child(p)
-	UIKit.pop_in(p)
+	# (menu pass 2026-12-02: the house sheet, as every pop-up; it was a centred box with no dim to tap, so the
+	# phone's Back did nothing. Closing it without an answer keeps the note: it asks again next time.)
+	_hide_panels()
+	var r := UIKit.sheet(self, {"title": "Continue your fight?",
+		"sub": "%sStage %d  ·  wave %d of %d" % ["Elite  ·  " if bool(rz.get("elite", false)) else "", st, mini(wv, total), total],
+		"lines": ["Pick up right where you left off."],
+		"close": "",
+		"main": ["CONTINUE", func():
+			var d := Progress.read()
+			d["selected_stage"] = st
+			d["selected_elite"] = bool(rz.get("elite", false))
+			d["selected_mode"] = "normal"
+			d["resume_go"] = true
+			Progress.write(d)
+			_smooth_change_scene("res://battle.tscn")],
+		"second": ["No, leave it", func():
+			var d := Progress.read()
+			d["resume"] = {}
+			d["resume_go"] = false
+			Progress.write(d)]})
+	_popup_layer = r.layer
+
+func _dbg_power() -> void:   # capture hook: the "not enough power" sheet
+	Energy.show_short(self, 99)
 
 func _dbg_resume() -> void:
 	_resume_ask({"stage": 12, "elite": false, "wave": 4})
