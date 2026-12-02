@@ -1621,7 +1621,8 @@ const FLANK_PACE := 1.5             # in cruising speeds, along the curve
 const FLANK_GAP := 56.0             # px between two of one formation along the curve (so the line never bunches)
 const LEADER_FROM := 16
 static var LEADER_SHARE := 0.35     # of formations of three or more
-const LEADER_HOLD := 6.0
+const LEADER_HOLD := 3.2           # a little past FORM_HOLD: the shape holds a moment longer, the kind soon flies its own way
+const LEADER_LOW := 0.4            # and never held below this share of the sky
 const SCATTER_T := 1.4
 const SCATTER_SLOW := 0.45          # the share of its move a dazed bug makes
 const AIM_FROM := 19
@@ -1635,6 +1636,7 @@ const BEARER_PLATE := 1.0           # of its own health, what the plate soaks
 var _hero_v := Vector2.ZERO          # his motion, smoothed (for a shooter that leads its aim)
 var _hero_prev := Vector2.INF
 var _plates := 0                     # bearers with a plate this frame (the bolt loop skips the test when 0)
+var _plated: Array = []              # those bearers (the bolt test loops over this short list, not every bug)
 
 func _brain_p(kind: String, from: int, share: float) -> float:
 	if not BRAINS or _preview or stage < from or BRAINS_OFF.has(kind):
@@ -1684,7 +1686,7 @@ func _brains_formation(members: Array, half: float) -> void:
 		return
 	if members.size() < 3:
 		return
-	if _brain_roll("leader", LEADER_FROM, LEADER_SHARE):
+	if mv != "hover" and _brain_roll("leader", LEADER_FROM, LEADER_SHARE):   # (not shooters: held in shape they would not fire)
 		var lead: Dictionary = members[0]
 		for m in members:   # the back of the shape, the middle first
 			if float(m.pos.y) < float(lead.pos.y) - 1.0 or (absf(float(m.pos.y) - float(lead.pos.y)) <= 1.0 and absf(float(m.pos.x) - mid) < absf(float(lead.pos.x) - mid)):
@@ -1735,6 +1737,7 @@ func _brains_tick(delta: float) -> void:
 		_hero_v = _hero_v.lerp((soldier_pos - _hero_prev) / delta, minf(1.0, delta * 8.0))
 	_hero_prev = soldier_pos
 	_plates = 0
+	_plated.clear()
 	if not BRAINS:
 		return
 	var leaders := {}
@@ -1743,11 +1746,12 @@ func _brains_tick(delta: float) -> void:
 			leaders[int(e.id)] = true
 		if float(e.get("plate", 0.0)) > 0.0 and float(e.hp) > 0.0:
 			_plates += 1
+			_plated.append(e)
 	for e in enemies:
 		if not e.has("pack") or float(e.hp) <= 0.0:
 			continue
 		if leaders.has(int(e.pack)):
-			if float(e.pack_left) > 0.0:
+			if float(e.pack_left) > 0.0 and float(e.pos.y) < FIELD_H * LEADER_LOW:
 				e.pack_left = float(e.pack_left) - delta
 				e.form_t = maxf(float(e.get("form_t", 0.0)), 0.1)
 			continue
@@ -1813,7 +1817,7 @@ func _plate_block(b: Dictionary, delta: float) -> bool:
 	if v.y >= 0.0 or b.get("ghost", false):
 		return false
 	var py0: float = float(b.pos.y) - v.y * delta
-	for e in enemies:
+	for e in _plated:   # (only the bearers of this frame, gathered in _brains_tick)
 		var pl: float = float(e.get("plate", 0.0))
 		if pl <= 0.0 or float(e.hp) <= 0.0:
 			continue
@@ -1821,6 +1825,8 @@ func _plate_block(b: Dictionary, delta: float) -> bool:
 		if py0 < yp or float(b.pos.y) > yp:
 			continue
 		if absf(float(b.pos.x) - float(e.pos.x)) > _plate_half(e):
+			continue
+		if not enemies.has(e):   # (gone since the list was made this frame)
 			continue
 		e.plate = pl - float(b.get("dmg", 1.0)) * _elem_mult
 		e["plate_hit"] = 0.12
@@ -2320,11 +2326,24 @@ func _auto_pilot(delta: float) -> void:
 			if _ai_x < 0.0 and here > 60.0:
 				var low_y := -1.0
 				var low_x := -1.0
+				var low_e: Dictionary = {}
 				for e in enemies:
 					if e.pos.y > low_y and e.pos.y > 30.0 and e.pos.y < BASE_Y - 60.0 and String(e.type) != "crate":
 						low_y = e.pos.y
 						low_x = e.pos.x
-				if low_x >= 0.0 and absf(low_x - p.x) > 36.0:
+						low_e = e
+				# a bearer's plate (enemy brains): he flies beside it, not under it (the plate eats his bolts)
+				var under_plate := false
+				for pe in _plated:
+					if float(pe.get("plate", 0.0)) > 0.0 and float(pe.hp) > 0.0 and absf(float(pe.pos.x) - p.x) < _plate_half(pe):
+						under_plate = true
+				if not low_e.is_empty() and float(low_e.get("plate", 0.0)) > 0.0:
+					var off: float = _plate_half(low_e) + 16.0
+					var sd: float = 1.0 if p.x >= low_x else -1.0
+					if low_x + off * sd > FIELD_W - 30.0 or low_x + off * sd < 30.0:
+						sd = -sd
+					low_x += off * sd
+				if low_x >= 0.0 and (absf(low_x - p.x) > 36.0 or under_plate):
 					var hx := clampf(low_x, 30.0, FIELD_W - 30.0)
 					if _ai_threat(p, hx) > 50.0:
 						_ai_x = hx

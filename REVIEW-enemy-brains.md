@@ -15,7 +15,7 @@ The code is the ENEMY BRAINS block in `battle.gd`.
 |---|---|---|---|---|
 | **Sidestep** | 11 | 30% of small bugs (Scout, Drifter, Mite, Cinder Fly, Sliver, Spark Mote, Probe) | When hit, it leans hard to one side for a moment, then dashes about 50 px sideways, away from the hero | Follow it. It can only do this twice in its life, and it has to wait 3 s between dashes |
 | **Flankers** | 13 | 22% of formations of free-flying bugs | The whole line enters from the upper left or upper right edge, one bug after another along one curve. Then each bug flies its own way | Meet them high up. The curve stops a third of the way down the sky, so it never comes near the base or the hero |
-| **Pack leader** | 16 | 35% of formations of 3 or more | A soft gold ring around one bug at the back, with a small three-dot crest above it. While it lives, the pack keeps its shape (up to 6 s) | Shoot past the front bugs to reach the leader. When it dies, the pack breaks apart and is dazed for 1.4 s: the bugs move at half speed and little sparks circle their heads |
+| **Pack leader** | 16 | 35% of formations of 3 or more | A soft gold ring around one bug at the back, with a small three-dot crest above it. While it lives, the pack keeps its shape a little longer (up to 3.2 s, and only in the upper 40% of the sky; shooter packs never get a leader, so they still fire) | Shoot past the front bugs to reach the leader. When it dies, the pack breaks apart and is dazed for 1.4 s: the bugs move at half speed and little sparks circle their heads |
 | **Smart shooters** | 19 | 35% of shooters | Just before they fire, a small red-orange target sign appears where you will be if you keep going, not where you are now | Change direction (zig-zag) or stop. Standing still is safe from these shots |
 | **Shield-bearer** | 23 | 25% of formations of 3 or more that have no leader | The front bug carries a curved steel plate underneath it. The plate stops bolts from below and protects the bugs behind it | Move to the side and shoot around the plate, or keep shooting it: it breaks after taking about one bug's worth of health. It shatters with a sound and falling sparks |
 
@@ -23,10 +23,10 @@ Shares and stages are at the top of the block: SS_*, FLANK_*, LEADER_*, AIM_*, B
 
 ## What the autopilot (AUTO) does about them
 
-I did not give AUTO any special rules. Here is how it copes with what it already has:
+AUTO has one new rule (added after review): it never parks under a plate. When the bug it hunts carries a plate, it flies just beside it; when it finds itself under a plate, it moves out. Otherwise it copes with what it already has:
 - **Sidesteps:** AUTO aims ahead of each bug's movement, so it follows a dashing bug.
 - **Smart shots:** AUTO dodges the real shots, judging by where they are flying. It does not see the target sign.
-- **Plates:** AUTO often shoots at an angle, so its bolts sometimes pass beside a plate. Other times they hit it.
+- **Plates:** AUTO flies beside the plate and shoots past it at the bugs behind (it no longer pours its bolts into the plate).
 - **Leaders:** AUTO does not look for leaders. A person who goes for the leader still plays better than AUTO, which is the intent.
 
 The simulator's test player does not hunt leaders either.
@@ -88,6 +88,18 @@ code then ran on them. I looked at each picture. The stage card covers part of t
   stage number). I did not measure them. The very first row of an Expedition board keeps its plain lines.
 - **Sound:** I did not listen to anything. A breaking plate reuses the shield-break sound.
 - **The long check:** `modes_check` was not run. Only smoke was run, and it passed.
+
+## Fixes after review (2026-12-02)
+
+- **The pack leader held its pack too long.** It kept the pack marching straight down for up to 6 s, so shooter
+  packs stopped firing and walked down to mid-screen. Now the hold is 3.2 s (a normal formation holds 1.8 s), it
+  lets go once the pack is 40% down the sky, and shooter packs never get a leader.
+- **AUTO stood under a plate.** It used to park under the bearer (the lowest bug) and pour its bolts into the
+  plate. Now it flies just beside a bug with a plate, and moves out when it finds itself under one. It still does
+  not look for leaders, so a person who goes for them plays better, as intended.
+- **Cost on the phone:** for each bolt, the plate test now checks only the few bearers of that frame, not every bug.
+- **Checked:** smoke OK, with three new checks. One quick AUTO sample at stage 25 (4 runs, brains on) gave 1 win
+  of 4, in line with the 4 of 12 above. The full table was NOT measured again.
 
 ## For Rudy to decide
 

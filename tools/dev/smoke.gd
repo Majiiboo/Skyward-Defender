@@ -155,10 +155,34 @@ func _check_brains() -> void:
 	w["plate_max"] = 100.0
 	bn.enemies.append(w)
 	var yp: float = 300.0 + float(w.r) + 8.0
+	bn._brains_tick(1.0 / 30.0)   # (the game gathers the frame's bearers here)
 	var bolt := {"pos": Vector2(250.0, yp - 4.0), "vel": Vector2(0.0, -600.0), "dmg": 5.0, "r": 4.0}
 	_expect(bn._plate_block(bolt, 1.0 / 30.0) and float(w.plate) < 100.0, "a bearer's plate stops a bolt from below")
 	var side_bolt := {"pos": Vector2(240.0 + bn._plate_half(w) + 6.0, yp - 4.0), "vel": Vector2(0.0, -600.0), "dmg": 5.0, "r": 4.0}
 	_expect(not bn._plate_block(side_bolt, 1.0 / 30.0), "a bolt beside the plate goes past it")
+	var keep: Array = bn.enemies.duplicate()
+	bn.enemies.clear()
+	bn.enemies.append(w)
+	bn._brains_tick(1.0 / 30.0)
+	bn.soldier_pos.x = 240.0
+	bn._ai_x = -1.0
+	var tries := 0
+	while bn._ai_x < 0.0 and tries < 40:
+		bn._ai_t = 0.0
+		bn._auto_pilot(0.0)
+		tries += 1
+	_expect(bn._ai_x >= 0.0 and absf(bn._ai_x - 240.0) > bn._plate_half(w), "AUTO flies out from under a plate (to %.0f)" % bn._ai_x)
+	bn.enemies.clear()
+	bn.enemies.append_array(keep)
+	var deep: Dictionary = bn._make_enemy("probe", Vector2(240.0, bn.FIELD_H * B.LEADER_LOW + 30.0))
+	var dl: Dictionary = bn._make_enemy("probe", Vector2(280.0, 100.0))
+	dl["leader"] = true
+	deep["pack"] = int(dl.id)
+	deep["pack_left"] = B.LEADER_HOLD
+	bn.enemies.append(deep)
+	bn.enemies.append(dl)
+	bn._brains_tick(1.0 / 30.0)
+	_expect(float(deep.get("form_t", 0.0)) <= 0.0, "a leader never holds its pack low in the sky")
 	B.BRAINS = false
 	_expect(bn._brain_p("sidestep", B.SS_FROM, 1.0) == 0.0, "SIM_BRAINS=0 turns them all off")
 	B.BRAINS = true
