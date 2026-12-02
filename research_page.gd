@@ -905,7 +905,7 @@ func _info_sheet(id: String) -> void:
 			if not Research.parts(i).is_empty():
 				var pr := HBoxContainer.new()
 				pr.add_theme_constant_override("separation", 6)
-				_parts_price(pr, i, next, 13.0, ink)
+				_parts_price(pr, i, next, 13.0, UIKit.TEXT if next else UIKit.SOFT)   # red only for the part that is short, not for short coins
 				pv.add_child(pr)
 			rh.add_child(pv)
 			var th := HBoxContainer.new()
