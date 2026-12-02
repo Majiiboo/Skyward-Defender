@@ -239,8 +239,8 @@ static func runner_kind(run: Dictionary, rng: RandomNumberGenerator) -> String:
 # stage a row, the seed's stage earlier or later (vary), ELITE_UP for an elite, FINAL_UP for a final
 # platform. Past expedition 12 it stays at the top of DIFF and the bugs gain LATE_HP of health an
 # expedition (late_hp): a gentle rise that never ends.
-# EXPEDITION 1 IS FOR A PLAYER AROUND CAMPAIGN STAGE 6-10 (its toughness starts one stage under what he has reached: he meets it with one card); EXPEDITION 12 NEEDS A LATE-GAME HERO.
-static var DIFF := [5, 8, 11, 15, 21, 23, 25, 28, 30, 31, 33, 35]   # (2026-11-30 evening: RE-BASED from 23, 26, 32, 36, 41, 49, 51, 55 after the economy change made the fair hero much weaker at the same campaign stage (stage 46: level 27 three stars, was level 38 four stars); expedition 10 had fallen from 9 of 16 to 1 of 16. A first correction, NOT a full re-tune: REVIEW-expedition-balance-2.md. Earlier: 2026-11-30: 7th 33 -> 32, 10th 46 -> 49, the fair hero is weak at one and strong at the other; 2026-11-28, REVIEW-expedition-balance.md: the first eight were 6, 9, 13, 17, 21, 26, 31, 36: the first four lower, the 5th and 7th higher; a static var so the test player can put the old table back)
+# EXPEDITION 1 IS FOR A PLAYER JUST PAST CAMPAIGN STAGE 15 (the mode opens there: RUN_FROM); EXPEDITION 12 NEEDS A LATE-GAME HERO (about stage 58).
+static var DIFF := [11, 15, 19, 20, 24, 26, 27, 29, 30, 32, 33, 34]   # (2026-12-02 RE-TUNE: the first eight a few stages up, 9 and 11 unchanged (9 got harder only through its board table, STAGE_UPS), 10 a stage up, 12 a stage down; the mode opens after stage 15 now and every player meets expedition 1 with at least a stage-16 kit; was 5, 8, 11, 15, 21, 23, 25, 28, 30, 31: REVIEW-expedition-retune.md. 2026-11-30 evening: RE-BASED from 23, 26, 32, 36, 41, 49, 51, 55 after the economy change made the fair hero much weaker at the same campaign stage (stage 46: level 27 three stars, was level 38 four stars); expedition 10 had fallen from 9 of 16 to 1 of 16. A first correction, NOT a full re-tune: REVIEW-expedition-balance-2.md. Earlier: 2026-11-30: 7th 33 -> 32, 10th 46 -> 49, the fair hero is weak at one and strong at the other; 2026-11-28, REVIEW-expedition-balance.md: the first eight were 6, 9, 13, 17, 21, 26, 31, 36: the first four lower, the 5th and 7th higher; a static var so the test player can put the old table back)
 static var FINAL_UP := 2
 static var FIRST_UP := 0   # (see diff_stage: the first board s final platform and elites)
 static var LATE_HP := 0.04
@@ -1416,8 +1416,12 @@ static var STAGE_MULT := 1.8   # (2026-11-28: was 1.6; the cards outgrew it)
 # One row an expedition (the last row serves every later one), because the fair hero's own strength does not climb
 # evenly either (weak just before he ascends, strong just after).
 static var STAGE_UP: Array = []           # (the test player: one row for every expedition of a sweep; empty = STAGE_UPS)
-static var STAGE_UPS: Array = [[1.0, 2.2, 4.6], [1.0, 2.5, 5.5], [1.0, 2.5, 5.5], [1.0, 2.5, 5.5, 10.5], [1.0, 3.2, 8.5, 20.0], [1.0, 3.2, 8.5, 20.0], [1.0, 3.2, 8.5, 20.0], [1.0, 3.4, 9.5, 23.0],
-	[1.0, 2.8, 6.7, 14.0, 25.0], [1.0, 5.2, 16.0, 36.0, 66.0], [1.0, 4.3, 12.2, 27.5, 51.0], [1.0, 4.6, 13.2, 31.0, 58.0]]
+# (2026-12-02 RE-TUNE, REVIEW-expedition-retune.md: measured against the kit a player has when each one opens now that the
+# mode opens after stage 15. Was [1, 2.2, 4.6], [1, 2.5, 5.5] x2, [1, 2.5, 5.5, 10.5], [1, 3.2, 8.5, 20] x3, [1, 3.4, 9.5, 23],
+# [1, 2.8, 6.7, 14, 25], [1, 5.2, 16, 36, 66], [1, 4.3, 12.2, 27.5, 51], [1, 4.6, 13.2, 31, 58]: 1 to 9 were won every time
+# and 10 was a spike, its row far steeper than 9's and 11's.)
+static var STAGE_UPS: Array = [[1.0, 2.8, 5.8], [1.0, 4.0, 8.8], [1.0, 5.8, 14.5], [1.0, 4.8, 11.0, 22.0], [1.0, 4.5, 12.0, 28.0], [1.0, 4.8, 12.8, 30.0], [1.0, 4.9, 13.0, 30.5], [1.0, 5.1, 14.2, 34.5],
+	[1.0, 4.8, 11.5, 24.0, 42.0], [1.0, 4.8, 13.0, 28.5, 53.0], [1.0, 4.3, 12.2, 27.5, 51.0], [1.0, 4.0, 11.0, 25.0, 45.0]]
 static func stage_up(i: int, n: int = 1) -> float:
 	var row: Array = STAGE_UP
 	if row.is_empty() and not STAGE_UPS.is_empty():
