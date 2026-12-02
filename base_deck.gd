@@ -2,9 +2,9 @@ class_name BaseDeck
 extends Control
 # The base as it stands in the fight (Luna's core and four pods, drawn by Backdrop.draw_core_base),
 # the one big thing on the Base tab's Loadout: tap a pod to pick it. Under every pod its level (or a
-# padlock and the stage that opens it); a gold line runs between two linked pods; pod 1 is joined to
+# padlock and the stage that opens it); a whole base theme (Base.THEMES) colours the core and the pod rims; pod 1 is joined to
 # the core by a row of gold beads, because the building there shapes the Core Pulse (Base.PULSE).
-# No words on it but the levels (2026-11-30: links and the pulse are pictures, not sentences).
+# No words on it but the levels (2026-11-30: themes and the pulse are pictures, not sentences).
 # It moves only while it is on screen, and not at all under battery saver.
 
 signal pod_tapped(i: int)
@@ -13,7 +13,7 @@ const H := 196.0
 const BASE_Y := 138.0
 
 var pods: Array = []        # as Backdrop.draw_core_base wants them
-var links: Array = []       # [slot, slot] pairs that are linked
+var theme_tint := Color(0, 0, 0, 0)   # the colour of a theme fielded whole (alpha 0 = none)
 var sel := 0                # the slot picked
 var locked: Array = []      # per slot: "" or the words under a closed pod ("Stage 10")
 var pulse := ""             # "" = no mark; "on" = slot 1 shapes the pulse; "off" = the pulse is not open yet
@@ -33,9 +33,9 @@ func _notification(what: int) -> void:
 		set_process(is_visible_in_tree() and not Perf.lite())
 
 # new pod data from the page (the deck itself is kept, so its motion never restarts)
-func show_pods(p: Array, lk: Array, lock_words: Array, picked: int, pulse_mark: String) -> void:
+func show_pods(p: Array, theme_col: Color, lock_words: Array, picked: int, pulse_mark: String) -> void:
 	pods = p
-	links = lk
+	theme_tint = theme_col
 	locked = lock_words
 	sel = picked
 	pulse = pulse_mark
@@ -77,7 +77,7 @@ func _draw() -> void:
 			var u := fposmod(j / 9.0 + (_t * 0.25 if pulse == "on" else 0.0), 1.0)
 			var p := a.lerp(bow, u).lerp(bow.lerp(eye, u), u)
 			draw_circle(p, 2.0 * k, Color(col, 0.25 + 0.55 * sin(u * PI)))
-	Backdrop.draw_core_base(self, size.x, BASE_Y, size.y, _t, pods, 1.0, links)
+	Backdrop.draw_core_base(self, size.x, BASE_Y, size.y, _t, pods, 1.0, theme_tint)
 	for i in pods.size():
 		var p := _pod(i)
 		var pd: Dictionary = pods[i]

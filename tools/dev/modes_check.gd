@@ -679,9 +679,9 @@ func _tick_base() -> void:
 		for id in bset:
 			_expect(b._base_perks.has(id), "%s at level 10 has no perk in the fight" % String(id))
 			_expect(b._bld_evo.has(id), "%s at level 10 is not evolved in the fight" % String(id))
-		for l in Base.LINKS:
-			if bset.has(String(Base.LINKS[l].a)) and bset.has(String(Base.LINKS[l].b)):
-				_expect(b._links_on.has(l), "the link %s is not live" % String(l))
+		var want: Dictionary = Base.themes_for(bset)   # the themes these four make (Base.THEMES)
+		for th in want:
+			_expect(int(b._themes_on.get(th, 0)) == int(want[th]), "the theme %s is not live at step %d" % [String(th), int(want[th])])
 	if _first("bcards", 1.0):      # each building s own base card
 		for id in bset:
 			for cid in Cards.CARDS:

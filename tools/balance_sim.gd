@@ -22,6 +22,7 @@ extends SceneTree
 #   SIM_KIT     "auto" = the hero, weapon and base a sensible player has by that stage (_auto_kit, rewritten 2026-11-18)
 #   SIM_WEALTH  what he has earned, as a multiple of first-clear income (1.5; 1.0 = first clears only)
 #   SIM_BASE    the buildings he fields, in building order ("shield_gen,repair_bay,armory,medbay"; "none")
+#   SIM_THEMES=0  the base themes (Base.THEMES) give nothing (Nova Burst, its own button, opens with the stage: AUTO fires it on a full screen)
 #   SIM_HERO / SIM_WEAPON / SIM_WLV / SIM_STAR / SIM_CHIPS  another hero, weapon class, weapon level, step, chips
 #   SIM_PROMO   "0-9" or "2,5": promotion trials by rank index instead of stages (dev144); the
 #               kit is the one for the trial's base stage, ranks below it already won
@@ -102,6 +103,7 @@ func _initialize() -> void:
 	if OS.get_environment("SIM_CROWD_WSTEP") != "": bs.CROWD_WAVE_STEP = float(OS.get_environment("SIM_CROWD_WSTEP"))
 	if OS.get_environment("SIM_SPECIAL_WAVE") != "": bs.SPECIAL_WAVE_FROM = int(OS.get_environment("SIM_SPECIAL_WAVE"))
 	if OS.get_environment("SIM_FORM") == "0": bs.FORMATIONS = false
+	if OS.get_environment("SIM_THEMES") == "0": Base.THEMES_ON = false   # the base themes (Base.THEMES) give nothing: what they are worth
 	if OS.get_environment("SIM_AUTO_FIRE") != "": bs.AUTO_FIRE = float(OS.get_environment("SIM_AUTO_FIRE"))   # the AUTO dials (REVIEW-auto-late.md)
 	if OS.get_environment("SIM_AUTO_LATE") != "": bs.AUTO_LATE = float(OS.get_environment("SIM_AUTO_LATE"))
 	if OS.get_environment("SIM_AUTO_LEVEL") != "": bs.AUTO_LEVEL = float(OS.get_environment("SIM_AUTO_LEVEL"))
