@@ -103,6 +103,12 @@ func _initialize() -> void:
 	if OS.get_environment("SIM_CROWD_WSTEP") != "": bs.CROWD_WAVE_STEP = float(OS.get_environment("SIM_CROWD_WSTEP"))
 	if OS.get_environment("SIM_SPECIAL_WAVE") != "": bs.SPECIAL_WAVE_FROM = int(OS.get_environment("SIM_SPECIAL_WAVE"))
 	if OS.get_environment("SIM_FORM") == "0": bs.FORMATIONS = false
+	if OS.get_environment("SIM_BUILD_UP") != "":   # "scavenger:0.1,20,0.6;nightmare:0.06,16,0.8" = per hit, how deep, how long it holds (WeaponSteps.BUILD_UP, REVIEW-sparks-nyx.md)
+		for part in OS.get_environment("SIM_BUILD_UP").split(";", false):
+			var kv := part.split(":")
+			var nums := kv[1].split(",")
+			for c in Dictionary(WeaponSteps.BUILD_UP.get(kv[0], {})):
+				WeaponSteps.BUILD_UP[kv[0]][c] = {"ramp_hit": float(nums[0]), "ramp_max": int(nums[1]), "ramp_hold": float(nums[2])}
 	if OS.get_environment("SIM_THEMES") == "0": Base.THEMES_ON = false   # the base themes (Base.THEMES) give nothing: what they are worth
 	if OS.get_environment("SIM_AUTO_FIRE") != "": bs.AUTO_FIRE = float(OS.get_environment("SIM_AUTO_FIRE"))   # the AUTO dials (REVIEW-auto-late.md)
 	if OS.get_environment("SIM_AUTO_LATE") != "": bs.AUTO_LATE = float(OS.get_environment("SIM_AUTO_LATE"))
@@ -1182,6 +1188,16 @@ func _finish() -> void:
 			100.0 * float(sb.hero) / maxf(b.pilot_hp_max, 1.0), 100.0 * float(sb.base) / maxf(b.shield_max + b.hull_max, 1.0), 100.0 * float(sb.min_hp), 100.0 * float(sb.min_shield)])
 		r["boss"] = {"secs": float(sb.secs), "dead": bool(sb.dead), "hero": 100.0 * float(sb.hero) / maxf(b.pilot_hp_max, 1.0), "base": 100.0 * float(sb.base) / maxf(b.shield_max + b.hull_max, 1.0),
 			"min_hp": 100.0 * float(sb.min_hp), "min_shield": 100.0 * float(sb.min_shield)}
+		# BOSS PACE (2026-12-02, REVIEW-sparks-nyx.md): a fight lost at the boss says nothing of how far he got, so the
+		# share of her health taken is printed too, and the time a whole kill would have taken at that pace
+		var left := 0.0
+		if not bool(sb.dead):
+			for e in b.enemies:
+				if int(e.id) == int(sb.eid):
+					left = clampf(float(e.hp) / maxf(float(e.hp_max), 1.0), 0.0, 1.0)
+		var pace := float(sb.secs) / maxf(1.0 - left, 0.01)
+		print("    boss pace: %.0f%% of her health taken in %.0fs = a whole kill in about %.0fs" % [100.0 * (1.0 - left), float(sb.secs), pace])
+		r["boss"]["pace"] = pace
 	# WHO DID THE DAMAGE (2026-11-25, REVIEW-evolutions.md; battle _dmg_by = the list of the end screen). Each
 	# evolution of this fight: what it did itself as a share of ALL the damage dealt, "+ n%" = what its plain
 	# numbers added to the hero s and the drone s own shots (battle _dmg_lift), and in brackets both together
@@ -1258,6 +1274,14 @@ func _summary() -> void:
 				bmh += float(x.boss.min_hp); bms += float(x.boss.min_shield)
 		if bn > 0:
 			print("       BOSS reached in %d of %d runs, beaten %d; in the fight avg %.0fs; meanwhile hero lost avg %.0f%% of his health, base avg %.0f%% of shield + hull; lowest then avg: hero %.0f%%, shield %.0f%%" % [bn, rs.size(), bdead, bsec / bn, bhero / bn, bbase / bn, bmh / bn, bms / bn])
+			var paces: Array = []   # the time a whole kill takes at the pace he had (fights of 30 s or more: a shorter one says little)
+			for x in rs:
+				if x.has("boss") and float(x.boss.secs) >= 30.0:
+					paces.append(float(x.boss.get("pace", x.boss.secs)))
+			if not paces.is_empty():
+				paces.sort()
+				var pm: float = (float(paces[int((paces.size() - 1) / 2.0)]) + float(paces[int(paces.size() / 2.0)])) * 0.5
+				print("       BOSS PACE a whole kill in: median %.0fs (fastest %.0fs, slowest %.0fs, %d fights)" % [pm, float(paces[0]), float(paces[-1]), paces.size()])
 		# who did the damage, averaged over the runs in which each evolution was taken (see the "damage:" line of a run)
 		var es := {}
 		for x in rs:

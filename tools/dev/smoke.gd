@@ -2106,6 +2106,13 @@ func _check_four_weapons() -> void:
 			var tx := String(WeaponSteps.step(item, key, i).get("text", "")).to_lower()
 			if Shots.shape_of(key, Arsenal.first(hid)) != "stream":
 				_expect(not tx.contains("stream") and not tx.contains("spray") and not tx.contains("nozzle"), "%s: milestone %d does not speak of a stream (%s)" % [hid, i, tx])
+	# one big target (REVIEW-sparks-nyx.md): Sparks' welders and Nyx's blades build up on one bug from Lv.10, twice as high from Lv.20; nobody else's weapon changes
+	var sp2: Dictionary = WeaponSteps.form_mods("dual_minis", "scavenger", 2)
+	var sp3: Dictionary = WeaponSteps.form_mods("dual_minis", "scavenger", 3)
+	var nx3: Dictionary = WeaponSteps.form_mods("frost_rifle", "nightmare", 3)
+	_expect(float(sp3.get("ramp_hit", 0.0)) > 0.0 and int(sp3.ramp_max) > int(sp2.ramp_max) and int(sp3.get("extra_every", 0)) == 2 and float(sp2.get("splash", 0.0)) > 0.0, "Sparks' welders build up static on one bug and keep their burst and third shot")
+	_expect(float(nx3.get("ramp_hit", 0.0)) > 0.0 and int(nx3.get("burst", 0)) == 4 and int(nx3.get("blade_pierce", 0)) == 1, "Nyx's blades cut deeper on one bug and keep their shape")
+	_expect(WeaponSteps.form_mods("dual_minis", "scavenger", 1).is_empty() and not WeaponSteps.form_mods("dual_minis", "solar", 3).has("ramp_hit") and not WeaponSteps.form_mods("frost_rifle", "frost", 3).has("ramp_hit") and not GearData.form_mods("dual_minis", 3).has("ramp_hit"), "the build-up is theirs alone, and not before Lv.10")
 	_expect(is_equal_approx(float(WeaponSteps.bonus("main", "orbit", 25).range_x), 1.0) and int(WeaponSteps.bonus("main", "orbit", 30).sure_every) == 3 and int(WeaponSteps.bonus("main", "frost", 30).sure_every) == 0, "the sniper rifle has its own milestones")
 	_expect(Chips.every("frag", "main", "orbit") < Chips.every("frag", "sidearm") and Chips.every("frag", "main", "frost") == Chips.every("frag", "main") and Chips.every("frag", "main", "nyx") < Chips.every("frag", "main"), "chips count rounds and blades at their own pace")
 	_expect(String(Mastery.track("orbit:main")[4].name) != String(Mastery.TRACKS["main"][4].name) and Mastery.track("frost:main") == Mastery.TRACKS["main"] and Mastery.track("orbit:main").size() == Mastery.STEPS, "the sniper rifle s last mastery step is its own")
