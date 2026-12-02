@@ -162,13 +162,17 @@ const FORMS_BY_ELEMENT := {
 		{"name": "Overdrive", "text": "At full build-up the beam flies on through", "mods": {"ramp_max": 10, "ramp_pierce": true}}]},
 	"scavenger": {"main": [
 		{"name": "Live wire", "text": "Arcs twice as often", "mods": {"arc_every": 3}},
-		{"name": "Forked", "text": "Arcs jump to two bugs", "mods": {"arc_every": 3, "arc_n": 2}}]},
+		{"name": "Forked", "text": "Arcs jump to two bugs", "mods": {"arc_every": 3, "arc_n": 2}}],
+		# Sparks' welders: the shared twin shapes (GearData dual_minis), plus his STATIC (BUILD_UP below)
+		"twin": [
+			{"name": "Packed shots", "text": "Shots burst and slow the bugs around; bolts on one bug build up static", "mods": {"splash": 36.0, "splash_share": 0.35, "splash_slow": 0.25}},
+			{"name": "Third hand", "text": "Every other volley a third shot; the static builds twice as high", "mods": {"splash": 36.0, "splash_share": 0.35, "splash_slow": 0.25, "extra_every": 2}}]},
 	"void": {"main": [
 		{"name": "Deep drain", "text": "Heals twice as much", "mods": {"drain_x": 2.0}},
 		{"name": "Leech", "text": "Drained bugs are slowed", "mods": {"drain_x": 2.0, "drain_slow": 0.25}}]},
 	"nightmare": {"main": [
-		{"name": "Four blades", "text": "Bursts of four blades", "mods": {"burst": 4, "damage": 0.62, "mark_every": 16}},
-		{"name": "Long blades", "text": "Blades fly on through a bug, and a mark lasts longer", "mods": {"burst": 4, "damage": 0.62, "mark_every": 16, "mark_t": 0.4, "blade_pierce": 1}}]},
+		{"name": "Four blades", "text": "Bursts of four; blades on one bug cut deeper and deeper", "mods": {"burst": 4, "damage": 0.62, "mark_every": 16}},
+		{"name": "Long blades", "text": "Blades fly on through a bug, a mark lasts longer, they cut deeper still", "mods": {"burst": 4, "damage": 0.62, "mark_every": 16, "mark_t": 0.4, "blade_pierce": 1}}]},
 	"solar": {
 		"twin": [
 			{"name": "Packed shots", "text": "Shots burst and scorch the bugs around the one they hit", "mods": {"splash": 36.0, "splash_share": 0.5}},
@@ -261,15 +265,33 @@ static func form(item: String, element: String, f: int) -> Dictionary:
 		return {}
 	return {"name": String(fi.get("name", "")), "text": String(fi.get("text", "")), "mods": fi.get("mods", {})}
 
+# ONE BIG TARGET (2026-12-02, REVIEW-sparks-nyx.md, CLAUDE.md known open 3). At stage 60 Sparks took the
+# Sentinel about three times as long as Rook and Nyx about twice: their tricks (arcs to a second bug, the
+# burst on bugs around) do nothing on a lone boss, Rook's charged shot and build-up do. So both now BUILD UP
+# on one bug like Rook's pistol (battle reads ramp_hit / ramp_max / ramp_hold from the weapon row; the ring
+# round the bug shows it). Sparks: static gathers on the bug his bolts keep hitting; Nyx: her blades cut
+# deeper the longer she stays on her prey. It counts only while the same bug is hit again within ramp_hold,
+# so a crowd of small bugs (dead in a few hits) gains little: it is a big-target lift. Half as high at
+# the first shape (Lv.10), full at the second (Lv.20). static var: tools/balance_sim.gd SIM_BUILD_UP tunes it.
+static var BUILD_UP := {
+	"scavenger": {"twin": {"ramp_hit": 0.02, "ramp_max": 80, "ramp_hold": 1.2}},   # +2% a bolt, up to +160% after 80 bolts (about 9 s on one bug: a boss, rarely a crowd bug)
+	"nightmare": {"main": {"ramp_hit": 0.04, "ramp_max": 32, "ramp_hold": 0.8}},   # +4% a blade, up to +128% after 32 blades (about 3.5 s)
+}
+
 # what battle lays over the weapon's row for its shape (weapon kind `wk`, e.g. "frost_rifle")
 static func form_mods(wk: String, element: String, f: int) -> Dictionary:
 	if f <= 1:
 		return {}
 	var cls := String(GearData.WEAPON_CLASS.get(wk, ""))
 	var own: Dictionary = FORMS_BY_ELEMENT.get(element, {})
-	if own.has(cls):
-		return own[cls][clampi(f, 2, 3) - 2].mods
-	return GearData.form_mods(wk, f)
+	var out: Dictionary = own[cls][clampi(f, 2, 3) - 2].mods if own.has(cls) else GearData.form_mods(wk, f)
+	var bu: Dictionary = Dictionary(BUILD_UP.get(element, {})).get(cls, {})
+	if not bu.is_empty():
+		out = out.duplicate()
+		out.merge(bu, true)
+		if f == 2:
+			out["ramp_max"] = maxi(int(int(bu.ramp_max) / 2.0), 1)
+	return out
 
 static func count(lv: int) -> int:
 	var n := 0
