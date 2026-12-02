@@ -441,13 +441,15 @@ static func partner_of(id: String) -> String:
 # alone; SIG_SOLO true = a hero's own signature needs only his card at its top. The game keeps Rudy's rule (true / false).
 static var EVO_NEED_PARTNER := true
 static var SIG_SOLO := false
-static var MAIN_TOP := 0      # what-if: an evolution is ready with its main card at this level (0 = at its own top, Rudy s rule)
+static var MAIN_TOP := 3      # an evolution is ready with its main card at this level (Rudy 2026-12-02: level 3 of 5; 0 = at its top)
+static func evo_level(id: String) -> int:
+	return mini(int(CARDS[id].max), MAIN_TOP) if MAIN_TOP > 0 and CARDS.has(id) else (int(CARDS[id].max) if CARDS.has(id) else 1)
 static func fusions_ready(levels: Dictionary) -> Array:
 	var out: Array = []
 	for f in FUSIONS:
 		var off: String = FUSIONS[f].parts[0]
 		var partner_ok: bool = int(levels.get(FUSIONS[f].parts[1], 0)) >= 1 or not EVO_NEED_PARTNER or (SIG_SOLO and String(f).begins_with("sig_"))
-		if not levels.has(f) and CARDS.has(off) and int(levels.get(off, 0)) >= (mini(int(CARDS[off].max), MAIN_TOP) if MAIN_TOP > 0 else int(CARDS[off].max)) and partner_ok:
+		if not levels.has(f) and CARDS.has(off) and int(levels.get(off, 0)) >= evo_level(off) and partner_ok:
 			out.append(f)
 	return out
 
@@ -468,7 +470,7 @@ static func partner_for(id: String, levels: Dictionary) -> String:
 
 # A card you already hold comes up more often, and so does the partner of an offensive card you
 # hold: with about 19 picks a stage, a build has to be able to come together.
-static var EVO_MAIN_W := 2.0      # (dials for the simulator: SIM_EVO_MAIN_W / SIM_EVO_PARTNER_W)
+static var EVO_MAIN_W := 3.0      # (dials for the simulator: SIM_EVO_MAIN_W / SIM_EVO_PARTNER_W)
 static var EVO_PARTNER_W := 4.0
 static func _weight(levels: Dictionary, id: String) -> float:
 	var w := float(WEIGHTS[CARDS[id].rarity])

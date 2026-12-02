@@ -16,7 +16,7 @@ const TILE := Vector2(82, 112)
 const GOLD := Color(1.0, 0.82, 0.32)
 const LOCK_COL := Color(0.78, 0.83, 0.92)
 const TAB_ICON := {"off": "st_atk", "def": "st_def", "heal": "st_hp", "util": "st_magnet", "base": "ic_base", "evo": "ic_energy"}
-const EVO_RULE := "Main card maxed + its partner once"
+const EVO_RULE := "Main card to level 3 + its partner once"
 const DRONE_CARDS := ["drone_barrage", "guardian_wing"]
 
 # the basic cards of this hero, his own first, then by the level they open at (smoke and the Star Chart)

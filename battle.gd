@@ -4264,7 +4264,7 @@ func _make_card(id: String, pos: Vector2, size: Vector2) -> Control:
 	if pf != "" and int(card_levels.get(id, 0)) == 0:
 		var main_id := String(Cards.FUSIONS[pf].parts[0])
 		var mtex: Texture2D = _card_tex(main_id)
-		var need: int = maxi(int(Cards.CARDS[main_id].max) - int(card_levels.get(main_id, 0)), 0)
+		var need: int = maxi(Cards.evo_level(main_id) - int(card_levels.get(main_id, 0)), 0)
 		var badge := Control.new()
 		badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		badge.position = Vector2(6.0, 6.0)
@@ -4629,7 +4629,7 @@ func _offer() -> Array:
 			continue
 		if Cards.CARDS[pt].has("hero") and String(Cards.CARDS[pt].hero) != _hero_id:
 			continue
-		if int(card_levels.get(mn, 0)) >= int(Cards.CARDS[mn].max) and int(card_levels.get(pt, 0)) == 0 and Cards.open_for(pt, _hero_id, _hero_lv) and not picks.has(pt):
+		if int(card_levels.get(mn, 0)) >= Cards.evo_level(mn) and int(card_levels.get(pt, 0)) == 0 and Cards.open_for(pt, _hero_id, _hero_lv) and not picks.has(pt):
 			if picks.size() >= 3:
 				picks[2] = pt
 			else:
