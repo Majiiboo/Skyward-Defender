@@ -328,7 +328,8 @@ func _ladder_row(n: int, beaten: bool) -> PanelContainer:
 func _ladder_open(n: int) -> PanelContainer:
 	var wait := Runs.wait_s(d)
 	var lock := Runs.locked_s(d)
-	var ready: bool = wait <= 0 and lock <= 0
+	var gate_ok: bool = Runs.stage_ok(d)   # (each expedition waits for its campaign stage: Runs.OPEN_AT)
+	var ready: bool = wait <= 0 and lock <= 0 and gate_ok
 	var card := PanelContainer.new()
 	var cs := UIKit.box(Color(UIKit.CARD, 0.92), Color(UIKit.GOLD, 0.7 if ready else 0.25), 24, 2 if ready else 1)
 	cs.content_margin_left = 16
@@ -362,8 +363,8 @@ func _ladder_open(n: int) -> PanelContainer:
 		var bv := VBoxContainer.new()
 		bv.add_theme_constant_override("separation", 2)
 		box.add_child(bv)
-		bv.add_child(UIKit.title("Opens in %s" % Runs.span_text(maxi(wait, lock)), 18, UIKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER))
-		bv.add_child(UIKit.label("A new roll waits behind the lock" if lock > 0 else "The next one is being charted", 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
+		bv.add_child(UIKit.title(("Opens in %s" % Runs.span_text(maxi(wait, lock))) if gate_ok else ("Clear stage %d first" % (Runs.open_stage(n) - 1)), 18, UIKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER))
+		bv.add_child(UIKit.label(("A new roll waits behind the lock" if lock > 0 else "The next one is being charted") if gate_ok else "Each expedition waits for its stage in the Campaign", 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
 		v.add_child(box)
 	return card
 

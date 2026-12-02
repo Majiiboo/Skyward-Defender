@@ -110,6 +110,17 @@ static func done(save: Dictionary) -> int:
 static func open_n(save: Dictionary) -> int:
 	return done(save) + 1
 
+# EACH EXPEDITION WAITS FOR ITS CAMPAIGN STAGE (2026-12-02): the re-tune (REVIEW-expedition-retune.md) is measured with
+# the kit a player has at these stages; a player who took one a day after the last met a wall from expedition 3. So
+# expedition n opens once campaign stage OPEN_AT[n - 1] is reached (the same table as tools/dev/expedition_sim.gd FAIR_STAGE).
+const OPEN_AT := [16, 20, 24, 27, 31, 35, 38, 42, 46, 50, 54, 58]
+
+static func open_stage(n: int) -> int:
+	return int(OPEN_AT[clampi(n - 1, 0, OPEN_AT.size() - 1)]) if n <= OPEN_AT.size() else int(OPEN_AT[OPEN_AT.size() - 1])
+
+static func stage_ok(save: Dictionary) -> bool:
+	return DevTools.on or int(save.get("stage_unlocked", 1)) >= open_stage(open_n(save))
+
 # seconds until the open expedition can be entered: after a win it waits (wait_s), after a failed
 # attempt it is locked (locked_s). Dev mode ignores both.
 static func wait_s(save: Dictionary) -> int:
@@ -119,7 +130,7 @@ static func locked_s(save: Dictionary, _planet: int = 0) -> int:
 	return 0 if DevTools.on else maxi(int(_exped(save).get("lock_at", 0)) - now(), 0)
 
 static func can_start(save: Dictionary) -> bool:
-	return open(save) and active(save).is_empty() and wait_s(save) <= 0 and locked_s(save) <= 0
+	return open(save) and active(save).is_empty() and wait_s(save) <= 0 and locked_s(save) <= 0 and stage_ok(save)
 
 # "35 min", "21 h", "2 d 4 h": a wait of any length reads well
 static func span_text(s: int) -> String:
