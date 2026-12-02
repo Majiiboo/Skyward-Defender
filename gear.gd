@@ -4228,8 +4228,12 @@ func _on_ability_up() -> void:
 	_ability_sheet(false)
 
 # capture hook (tools/dev/capture.gd CAP_CALL="_dbg_ability")
-func _dbg_cards_page(hero_id: String = "") -> void:   # CAP_CALL="_dbg_cards_page|frost"
-	HeroCards.show(self, hero_id if Heroes.ROSTER.has(hero_id) else _view_id, _read())
+func _dbg_cards_page(hero_id: String = "", tab: String = "0", card: String = "") -> void:   # CAP_CALL="_dbg_cards_page|frost|6|storm_volley"
+	var layer := HeroCards.show(self, hero_id if Heroes.ROSTER.has(hero_id) else _view_id, _read())
+	if int(tab) > 0:
+		(layer.get_meta("pick_tab") as Callable).call(int(tab))
+	if card != "":
+		HeroCards.detail(self, card, {"hero": hero_id if Heroes.ROSTER.has(hero_id) else _view_id, "lvl": 99, "shape": HeroCards.shape_of(hero_id if Heroes.ROSTER.has(hero_id) else _view_id)})
 
 func _dbg_ability() -> void:
 	_ability_sheet()
