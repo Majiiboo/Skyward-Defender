@@ -724,7 +724,8 @@ func _check_thornwing() -> void:
 		if gx < B.THORN_GAP_EDGE - 0.1 or gx > bn.FIELD_W - B.THORN_GAP_EDGE + 0.1 or absf(gx - bn.soldier_pos.x) > B.THORN_GAP_NEAR.y + 0.1:
 			fair = false
 	_expect(fair, "a wall's gap is never by the screen's edge and always a short slide from the hero")
-	var e2 := {"type": "thornwing", "pos": Vector2(240.0, 220.0), "mini": true, "ph": 0.0, "r": 50.0}
+	var e2 := {"type": "thornwing", "pos": Vector2(240.0, 220.0), "mini": true, "ph": 0.0, "r": 50.0, "hp": 100.0}
+	bn.enemies.append(e2)   # a live Thornwing: its walls only hurt while it lives
 	bn.soldier_pos = Vector2(240.0, 600.0)
 	bn._thorn_start(e2, "spines", false)
 	e2.sig.t = 0.0
@@ -754,6 +755,19 @@ func _check_thornwing() -> void:
 	for k in 300:
 		bn._thorn_tick(1.0 / 30.0)
 	_expect(bn.pilot_hp < hp0 and bn._poison_t > 0.0, "outside the gap: a hit and poison")
+	bn.enemies.erase(e2)   # the Thornwing gone: its wall thins away and hurts no one
+	bn._thorn_walls.clear()
+	bn._thorn_start(e2, "wall", false)
+	gap = float(e2.sig.gap)
+	e2.sig.t = 0.0
+	bn._thorn_sig(e2, e2.sig)
+	bn.soldier_pos.x = gap + B.THORN_GAP
+	bn.inv_t = 0.0
+	bn._poison_t = 0.0
+	var hp1: float = bn.pilot_hp
+	for k in 300:
+		bn._thorn_tick(1.0 / 30.0)
+	_expect(is_equal_approx(bn.pilot_hp, hp1) and bn._poison_t <= 0.0 and bn._thorn_walls.is_empty(), "a wall left by a dead Thornwing fades and does no harm")
 	bn.free()
 
 func _check_scrap() -> void:

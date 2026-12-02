@@ -105,3 +105,10 @@ puts the young Hive Mother back at stage 5 for a comparison.
 ## Small taste questions for Rudy
 - The name "Thornwing": keep it, or another?
 - Should the wall also come in Elite faster, or with a narrower gap?
+
+## Review fixes (second pass)
+- A wall stops hurting the moment it starts thinning over the dome (before, a low-flying hero could be hit by
+  a wall drawn at 10-40% strength, and the autopilot already treated a thinning wall as gone).
+- When the Thornwing dies, its walls thin away at once and hurt no one; they are also wiped with the other boss
+  shots at a boss's arrival, entrance and defeat (Boss Rush: no wall falls into the next boss's entrance).
+  Smoke checks it.

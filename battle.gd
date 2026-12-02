@@ -9729,11 +9729,16 @@ func _thorn_sig(e: Dictionary, sg: Dictionary) -> bool:
 func _thorn_tick(delta: float) -> void:
 	if _thorn_walls.is_empty():
 		return
+	var alive := false   # once no Thornwing is left, its walls thin away harmlessly (review fix)
+	for o in enemies:
+		if o.type == "thornwing" and float(o.hp) > 0.0:
+			alive = true
+			break
 	var keep: Array = []
 	for w in _thorn_walls:
 		w.born = float(w.born) + delta
 		w.y = float(w.y) + float(w.v) * delta
-		if not bool(w.hit) and absf(soldier_pos.y - float(w.y)) < THORN_WALL_H * 0.5 + 8.0 and absf(soldier_pos.x - float(w.gap)) > THORN_GAP * 0.5 - 10.0:
+		if not bool(w.hit) and float(w.fade) >= 1.0 and absf(soldier_pos.y - float(w.y)) < THORN_WALL_H * 0.5 + 8.0 and absf(soldier_pos.x - float(w.gap)) > THORN_GAP * 0.5 - 10.0:
 			w.hit = true
 			if inv_t <= 0.0 and not (_ult_live > 0.0 and _ult_kind == "phase" and _live_ups >= 3):
 				stat_hit_bullet += 1
@@ -9741,7 +9746,7 @@ func _thorn_tick(delta: float) -> void:
 				_poison_t = POISON_T
 			_hurt_pilot(GOO_DMG * THORN_WALL_DMG)
 			_burst(soldier_pos, 14.0, Color(0.5, 1.0, 0.35), 10)
-		if float(w.y) > BASE_Y - DOME_RY - 16.0:   # it thins away above the dome: the base is not its target
+		if not alive or float(w.y) > BASE_Y - DOME_RY - 16.0:   # it thins away above the dome (the base is not its target), or once the Thornwing is gone; a thinning wall no longer hurts
 			w.fade = float(w.fade) - delta * 2.5
 		if float(w.fade) > 0.0:
 			keep.append(w)
@@ -10353,6 +10358,7 @@ func _boss_arrives(e: Dictionary) -> void:
 	for eb in enemy_bullets:
 		_burst(eb.pos, 5.0, Color(1.0, 0.6, 0.9), 2)
 	enemy_bullets.clear()
+	_thorn_walls.clear()   # the Thornwing's walls go with the other shots (review fix)
 	_strikes.clear()
 	_strike_cd = maxf(_strike_cd, BOSS_ENTER_T + 3.0)
 	_lanes.clear()
@@ -10372,6 +10378,7 @@ func _boss_enter_step(e: Dictionary, delta: float) -> void:
 	if int(float(e.t) / 0.4) != int((float(e.t) - delta) / 0.4):
 		_buzz(45)
 	enemy_bullets.clear()
+	_thorn_walls.clear()
 	wave_spawn_t = maxf(wave_spawn_t, 0.4)
 	_boss_bar_in = smoothstep(0.5, 0.7, k)
 	e.bar_fill = smoothstep(0.64, 0.96, k)
@@ -10519,6 +10526,7 @@ func _boss_defeat_step(e: Dictionary, delta: float, live: Array) -> bool:
 		e.erase("lock")
 		e.laying = 0.0
 		enemy_bullets.clear()
+		_thorn_walls.clear()
 		hitstop = 0.4   # the beat
 		shake = maxf(shake, 0.7)
 		_buzz(160)
@@ -10553,6 +10561,7 @@ func _boss_defeat_step(e: Dictionary, delta: float, live: Array) -> bool:
 		_lanes.clear()
 		_strikes.clear()
 		enemy_bullets.clear()
+		_thorn_walls.clear()
 		_kill(e)   # her worth, her shards, her gems and coins, her parts
 		_spawn_shards(e, def)   # twice the pieces of an ordinary kill
 		_boss_pieces(e, def)
