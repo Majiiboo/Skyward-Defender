@@ -1,15 +1,14 @@
 class_name Turrets
 extends RefCounted
-# The base turrets: permanent gear with their own level (coins) and a saved
-# loadout of four mounts, left to right. Battle mounts the loadout at the start
-# of every run. Tune numbers here, not in battle.gd.
+# The base turrets of before dev346 (they became the base's buildings, base.gd) and the PILOT LEVEL.
+# What is left here: the pilot level from pilot XP (read everywhere), the first-clear XP bonus,
+# reading an old save's turrets (the loadout slot, what was owned, and their tracks, which Base pays
+# back in coins), and the mount rule Gear still asks. The turrets' fight numbers, stars, prices and
+# buying were cut on 2026-12-02 (nothing called them; REVIEW-materials.md).
 #
 # Save: user://skybound_save.json "turrets" = {"loadout": [4 ids or ""], "levels": {id: level}}
 
 const MOUNTS := 4
-const MAX_LEVEL := 10
-const TRAIT_BONUS := 0.5        # +50% damage vs a trait the turret is strong against
-const BOSS_TRAIT_BONUS := 0.3   # bosses resist the bonus a little
 const DEFAULT_LOADOUT := ["sentry", "", "", ""]
 # The base's four mounts open as you clear stages (Rudy, 2026-11-03): no turret until
 # stage 5 is beaten, so the first stages are played with the pilot alone. Pilot level
@@ -89,72 +88,48 @@ const TURRETS := {
 		"damage": 1.3, "every": 1.4, "range": 520.0, "blast": 75.0,
 		"desc": "Shells burst in the air over the thickest crowd"},
 }
-const ROUND2 := ["repair", "tesla", "cryo", "mines", "beacon", "flak"]   # the two-piece turrets of round 2
-
-const TRAIT_NAMES := {"armoured": "armoured", "boss": "bosses", "swarm": "swarm", "shielded": "shielded",
-	"fast": "fast", "high": "high flyers", "wide": "wide waves"}
 
 # stage_unlocked = the save's highest playable stage (last cleared stage + 1).
 static func mount_open(i: int, stage_unlocked: int) -> bool:
 	return stage_unlocked > int(MOUNT_OPENS_AFTER[i]) or DevTools.on
 
-static func mounts_open(stage_unlocked: int) -> int:
-	var n := 0
-	for i in MOUNTS:
-		if mount_open(i, stage_unlocked):
-			n += 1
-	return n
-
-# Damage multiplier for a turret level: +15% per level.
-# Each level adds 30% (Lv.10 = 3.7x): a new turret helps, an upgraded one carries
-# (Rudy, dev108: turrets should not do most of the damage at the start).
-static func level_mult(level: int) -> float:
-	return 1.0 + 0.3 * (level - 1)
-
-# Coins to go from `level` to level + 1 (same rule as Gear: Lv.1 to Lv.2 costs 150).
-static func upgrade_cost(level: int) -> int:
-	return 150 * level
-
 # Pilot level from total pilot XP (Rudy, 2026-11-03): levels 2-5 come fast, so a
 # player who clears stage 5 is about level 5 just as the first mount opens and the
 # Sentry unlocks. After that each level needs 500, 650, 800, ... more XP, and
 # missions (quests) are meant to make up the difference. Home and Gear use this too.
+# NO CAP AT 60 ANY MORE (2026-12-02, REVIEW-materials.md): the level stopped at 60 while the XP kept
+# coming (a 20-minute player is 60 on day 19 of a 7-week campaign), so Home showed "60,000 / 8,750 XP
+# to level 61" for good. Past 60 the level simply goes on climbing on the same curve: a veteran's
+# number, nothing more. Every door (hero stars 55, Star Chart 40, rank trials, the drone) is at 60
+# or below, so nothing new opens and the pace does not move. PILOT_MAX only guards the arithmetic.
 const LEVEL_XP_EARLY := [0, 150, 330, 560, 850]   # total XP to reach levels 1..5
+const PILOT_MAX := 999
 
 static func xp_for_level(level: int) -> int:
 	if level <= LEVEL_XP_EARLY.size():
 		return LEVEL_XP_EARLY[maxi(level, 1) - 1]
-	var xp: int = LEVEL_XP_EARLY[-1]
-	for l in range(LEVEL_XP_EARLY.size() + 1, level + 1):
-		xp += 500 + 150 * (l - LEVEL_XP_EARLY.size() - 1)
-	return xp
+	var m := level - LEVEL_XP_EARLY.size()   # levels past 5: 500 + 150 (l - 6) each, summed
+	return int(LEVEL_XP_EARLY[-1]) + 500 * m + 75 * m * (m - 1)
 
 static func pilot_level(pilot_xp: int) -> int:
-	var level := 1
-	while level < 60 and pilot_xp >= xp_for_level(level + 1):
+	if pilot_xp < int(LEVEL_XP_EARLY[-1]):
+		var lv := 1
+		while lv < LEVEL_XP_EARLY.size() and pilot_xp >= int(LEVEL_XP_EARLY[lv]):
+			lv += 1
+		return lv
+	# solve 75 m^2 + 425 m <= xp - 850 for the levels past 5, then make sure of it either way
+	var m := int(floor((-425.0 + sqrt(425.0 * 425.0 + 300.0 * float(pilot_xp - int(LEVEL_XP_EARLY[-1])))) / 150.0))
+	var level := clampi(LEVEL_XP_EARLY.size() + maxi(m, 0), LEVEL_XP_EARLY.size(), PILOT_MAX)
+	while level < PILOT_MAX and pilot_xp >= xp_for_level(level + 1):
 		level += 1
+	while level > LEVEL_XP_EARLY.size() and pilot_xp < xp_for_level(level):
+		level -= 1
 	return level
 
 # Pilot XP for one run: what you destroyed (score / 50), plus a bonus the first time a
 # stage is cleared (80 for stage 1, +20 per stage).
 static func first_clear_bonus(stage: int) -> int:
 	return 60 + 20 * stage
-
-static func strong_text(id: String) -> String:
-	var s: Array = TURRETS[id].strong
-	if s.is_empty():
-		return "all-rounder"
-	var names: Array = []
-	for t in s:
-		names.append(TRAIT_NAMES.get(t, t))
-	return "strong vs " + ", ".join(names)
-
-# Bonus multiplier for this turret against an enemy with these traits.
-static func trait_mult(id: String, traits: Array) -> float:
-	for t in TURRETS[id].strong:
-		if traits.has(t):
-			return 1.0 + (BOSS_TRAIT_BONUS if traits.has("boss") else TRAIT_BONUS)
-	return 1.0
 
 # Loadout and levels from a save dictionary, cleaned up.
 static func read(save: Dictionary) -> Dictionary:
@@ -205,18 +180,10 @@ static func read(save: Dictionary) -> Dictionary:
 				stars[id] = Gates.clamp_star(int(sv[id]))
 	return {"loadout": loadout, "levels": levels, "tracks": tracks, "owned": owned, "stars": stars}
 
-# ---- upgrade tracks and milestones (Rudy, dev128) ----
-# Every turret has three tracks, each Lv.1-20, bought separately: ATK (damage per hit),
-# Rate (fires / charges faster) and Range (its reach: Sentry range, Lance beam width, Storm
-# cloud, Gravity pull, Swarm drone flight time, Prism fan). Its special tricks come from
-# power cards in a run, not from here. The turret's level = the three added up (Lv.1-58);
-# every 5 levels is a milestone: +5% damage each and a star on its tile.
+# ---- upgrade tracks (Rudy, dev128): ATK, Rate and Range, each bought separately. Base.gd still
+# reads an old save's tracks to pay their coins back (the turrets became buildings, dev346).
 const TRACKS := ["atk", "rate", "range"]
-const TRACK_NAMES := {"atk": "ATK", "rate": "Rate", "range": "Range"}
-const MAX_TRACK := 40   # 4 a star (Gates): 20 at five gold stars, 40 at red 5
-const REACH := {"sentry": ["range"], "lance": ["width"], "storm": ["cloud_r"], "gravity": ["radius", "crush_r"],
-	"swarm": ["life"], "prism": ["spread", "split_h"],
-	"repair": ["heal"], "tesla": ["range"], "cryo": ["reach"], "mines": ["blast"], "beacon": ["range", "mark"], "flak": ["range", "blast"]}
+const MAX_TRACK := 40
 
 static func one_tracks(tracks: Dictionary, id: String) -> Dictionary:
 	return tracks.get(id, {"atk": 1, "rate": 1, "range": 1})
@@ -224,153 +191,13 @@ static func one_tracks(tracks: Dictionary, id: String) -> Dictionary:
 static func level_of(tr: Dictionary) -> int:
 	return int(tr.get("atk", 1)) + int(tr.get("rate", 1)) + int(tr.get("range", 1)) - 2
 
-static func milestones(level: int) -> int:
-	return level / 5
-
-static func atk_mult(l: int) -> float:
-	return 1.0 + 0.2 * (l - 1)          # Lv.20 = 4.8x
-
-static func rate_mult(l: int) -> float:
-	return 1.0 + 0.04 * (l - 1)         # Lv.20 = 1.76x as often
-
-static func reach_mult(l: int) -> float:
-	return 1.0 + 0.03 * (l - 1)         # Lv.20 = +57% reach
-
-static func milestone_mult(level: int) -> float:
-	return 1.0 + 0.05 * milestones(level)
-
-# The turret's numbers with its upgrades in (battle uses this copy, t.def).
-static func stats(id: String, tr: Dictionary, star: int = 1) -> Dictionary:
-	var d: Dictionary = TURRETS[id].duplicate(true)
-	var sm := Gates.power_mult(star)   # its star (Gates)
-	d.damage = float(d.damage) * atk_mult(int(tr.atk)) * milestone_mult(level_of(tr)) * TURRET_TUNE * sm
-	if d.has("heal"):   # the Repair Node: ATK is how much it mends (no TURRET_TUNE: shield points, not damage)
-		d.heal = float(d.heal) * atk_mult(int(tr.atk)) * milestone_mult(level_of(tr)) * sm
-	d.every = float(d.every) / rate_mult(int(tr.rate))
-	for k in REACH.get(id, []):
-		d[k] = float(d[k]) * reach_mult(int(tr.range))
-	return d
-
-# coins for one track from `level` to level + 1, and the parts (Parts.need on a 1-10 scale)
+# coins one track cost from `level` to level + 1 (the pay-back above)
 static func track_cost(level: int) -> int:
 	return 60 * level
-
-static func track_parts(level: int) -> Dictionary:
-	return Parts.need(level / 2)
-
-# ---- buying turrets (dev172, the heroes model), elements and roles ----
-const TURRET_TUNE := 2.5   # one knob for the whole base damage (sim dev172, human bot + auto kit: 1.0 = turrets 7-17% of the damage, 2.0 = 10-25%, 2.5 = about 30% from stage 20)
 
 static func owned(t: Dictionary, id: String) -> bool:
 	return id == "sentry" or Array(t.get("owned", [])).has(id) or DevTools.on
 
-static func grade(id: String) -> int:
-	return clampi(int(TURRETS[id].get("grade", 1)), 1, Heroes.GRADES.size()) if TURRETS.has(id) else 1
-
-static func stars_text(id: String) -> String:
-	return "★".repeat(grade(id))
-
-static func element(id: String) -> String:
-	return String(TURRETS[id].get("element", "ion")) if TURRETS.has(id) else "ion"
-
-static func role(id: String) -> String:
-	return String(TURRETS[id].get("role", "")) if TURRETS.has(id) else ""
-
-# the turret's element against this stage's family (Heroes: weak x1.35, resists x0.75)
-static func element_mult(id: String, stage: int) -> float:
-	return Heroes.element_mult(element(id), stage)
-
 # no stage gates (Rudy, 2026-11-06); the "stage" keys are kept but unused
 static func gate(_id: String) -> int:
 	return 0
-
-static func gate_open(_save: Dictionary, _id: String) -> bool:
-	return true
-
-static func premium(id: String) -> bool:
-	return TURRETS.has(id) and Gates.premium(TURRETS[id])
-
-# ---- stars (Gates, DESIGN-stars.md): a turret's star caps each of its tracks (4 levels a
-# star) and multiplies its damage; the next star needs every track at the cap plus essences
-# of its element, coins, and coils from five stars
-static func star(t: Dictionary, id: String) -> int:
-	return Gates.clamp_star(int(Dictionary(t.get("stars", {})).get(id, 1)))
-
-static func track_cap(star: int) -> int:
-	return Gates.level_cap("turret", star)
-
-# the lowest of its three tracks: all three must reach the cap before the next star
-static func lowest_track(tr: Dictionary) -> int:
-	return mini(mini(int(tr.get("atk", 1)), int(tr.get("rate", 1))), int(tr.get("range", 1)))
-
-static func star_need(t: Dictionary, id: String) -> Dictionary:
-	return Gates.need("turret", star(t, id) + 1, element(id))
-
-static func why_not_star(save: Dictionary, t: Dictionary, id: String) -> String:
-	return Gates.why_not(save, "turret", star(t, id), lowest_track(one_tracks(t.get("tracks", {}), id)), 0, element(id))
-
-# take the next star: pays (Gates.pay), raises t.stars[id]; "" on success
-static func star_up(save: Dictionary, t: Dictionary, id: String) -> String:
-	var why := why_not_star(save, t, id)
-	if why != "":
-		return why
-	why = Gates.pay(save, "turret", star(t, id), element(id))
-	if why != "":
-		return why
-	if not t.has("stars"):
-		t["stars"] = {}
-	t.stars[id] = star(t, id) + 1
-	return ""
-
-static func parts_needed(id: String) -> Dictionary:
-	var c: Dictionary = TURRETS[id].get("cost", {})
-	var needs := {}
-	for k in Parts.all_order():   # parts and materials (the Dread Beacon asks for Dark Embers)
-		if int(c.get(k, 0)) > 0:
-			needs[k] = int(c[k])
-	return needs
-
-static func cost_text(id: String) -> String:
-	if premium(id):
-		return "Crystals only"
-	var c: Dictionary = TURRETS[id].get("cost", {})
-	var bits: Array = []
-	if int(c.get("coins", 0)) > 0:
-		bits.append("%s coins" % UIKit.num(int(c.coins)))
-	var needs := parts_needed(id)
-	if not needs.is_empty():
-		bits.append(Parts.text(needs))
-	return " + ".join(bits) if not bits.is_empty() else "Free"
-
-static func crystal_price(id: String) -> int:
-	return int(TURRETS[id].get("crystals", 0))
-
-static func can_afford(save: Dictionary, id: String) -> bool:
-	if premium(id):
-		return false
-	var c: Dictionary = TURRETS[id].get("cost", {})
-	return int(save.get("coins", 0)) >= int(c.get("coins", 0)) and Parts.has_all(Parts.read(save), parts_needed(id))
-
-# Buy a turret: coins + parts, or the crystal price. Changes `save` and `t` (Turrets.read)
-# in place; returns "" on success or why it failed. The caller writes t.owned back.
-static func unlock(save: Dictionary, t: Dictionary, id: String, with_crystals: bool) -> String:
-	if not TURRETS.has(id):
-		return "No such turret"
-	if owned(t, id):
-		return "Already yours"
-	if with_crystals:
-		var price := crystal_price(id)
-		if price <= 0:
-			return "Not for crystals"
-		if int(save.get("crystals", 0)) < price:
-			return "Not enough crystals"
-		save["crystals"] = int(save.get("crystals", 0)) - price
-	else:
-		if premium(id):
-			return "Crystals only"
-		var c: Dictionary = TURRETS[id].get("cost", {})
-		var why := Parts.pay(save, int(c.get("coins", 0)), parts_needed(id), false)
-		if why != "":
-			return why
-	t.owned.append(id)
-	return ""

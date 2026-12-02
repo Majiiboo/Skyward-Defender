@@ -317,7 +317,7 @@ func _bench_state(moved: bool) -> void:
 		elif sug != "":
 			line = "Next up: %s" % String(Research.PROJECTS[sug].name)
 		elif not Research.can_start_any(d):
-			line = "Not enough coins yet."
+			line = "Not enough coins or parts yet."
 		_info.add_child(UIKit.label(line, 13, UIKit.SOFT))
 		_foot.visible = sug != ""
 		if sug != "":   # the bench offers the suggested project itself: the page's one gold button
@@ -538,7 +538,7 @@ func _card(id: String) -> Button:
 	var can: bool = why == ""
 	var gold: bool = can and Research.suggested(d, r) == id   # one gold button a page: the suggested one
 	var busy: bool = String(r.active) != "" and not active
-	var short: bool = not can and not busy and not maxed and not active   # only the coins are missing
+	var short: bool = not can and not busy and not maxed and not active   # the coins, the Alloy or the Cells are missing
 	var b := Button.new()
 	b.name = "Card_" + id
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -610,11 +610,13 @@ func _card(id: String) -> Button:
 	v.add_child(chip)
 	if not maxed:
 		var ph := HBoxContainer.new()
-		ph.add_theme_constant_override("separation", 12)
+		ph.add_theme_constant_override("separation", 8)
 		ph.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var cost_row := UIKit.iconed(UIKit.ic("ic_coin"), UIKit.num(Research.cost(lv)), 12, RED if short else UIKit.TEXT, 15.0)
+		var poor_coins: bool = short and not DevTools.on and int(d.get("coins", 0)) < Research.cost(lv)
+		var cost_row := UIKit.iconed(UIKit.ic("ic_coin"), UIKit.num(Research.cost(lv)), 12, RED if poor_coins else UIKit.TEXT, 15.0)
 		cost_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		ph.add_child(cost_row)
+		_parts_price(ph, lv, short or busy, 15.0)   # the Alloy and Cells it also takes (2026-12-02)
 		var th := HBoxContainer.new()
 		th.add_theme_constant_override("separation", 4)
 		th.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -895,7 +897,17 @@ func _info_sheet(id: String) -> void:
 				ink = RED
 			elif next:
 				ink = UIKit.TEXT
-			rh.add_child(UIKit.iconed(UIKit.ic("ic_coin"), UIKit.num(Research.cost(i)), 12, ink, 15.0))
+			var pv := VBoxContainer.new()   # the coins, and under them the Alloy and Cells (2026-12-02)
+			pv.add_theme_constant_override("separation", 2)
+			pv.alignment = BoxContainer.ALIGNMENT_CENTER
+			var cr := UIKit.iconed(UIKit.ic("ic_coin"), UIKit.num(Research.cost(i)), 12, ink, 15.0)
+			pv.add_child(cr)
+			if not Research.parts(i).is_empty():
+				var pr := HBoxContainer.new()
+				pr.add_theme_constant_override("separation", 6)
+				_parts_price(pr, i, next, 13.0, UIKit.TEXT if next else UIKit.SOFT)   # red only for the part that is short, not for short coins
+				pv.add_child(pr)
+			rh.add_child(pv)
 			var th := HBoxContainer.new()
 			th.add_theme_constant_override("separation", 4)
 			th.custom_minimum_size = Vector2(72, 0)
@@ -903,6 +915,17 @@ func _info_sheet(id: String) -> void:
 			th.add_child(UIKit.label(Research.time_text(Research.time_s(i)), 12, UIKit.SOFT))
 			rh.add_child(th)
 		v.add_child(row)
+
+# the Alloy and Cells a level takes, as pictures with numbers; `check` = red when the save lacks them
+func _parts_price(row: HBoxContainer, lv: int, check: bool, px: float, ink: Color = UIKit.TEXT) -> void:
+	var need := Research.parts(lv)
+	var short := Research.parts_short(d, lv) if check and not DevTools.on else {}
+	for k in ["alloy", "cell"]:
+		if not need.has(k):
+			continue
+		var pl := UIKit.iconed(Parts.icon(k), UIKit.num(int(need[k])), 12, RED if short.has(k) else ink, px)
+		pl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_child(pl)
 
 func _toast(text: String) -> void:
 	var l := UIKit.label(text, 13, UIKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER)

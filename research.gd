@@ -12,6 +12,13 @@ const RESEARCH_FROM := 12
 const MAX_LEVEL := 5
 const TIME_S := [60, 1800, 14400, 43200, 86400]            # seconds for level 1..5: 1 min, 30 min, 4 h, 12 h, 24 h (Rudy 2026-11-30)
 const COST := [500, 1500, 4000, 9000, 20000]             # coins for level 1..5
+# THE LAB IS BUILT FROM ALLOY AND CELLS (2026-12-02, REVIEW-materials.md): levels 2..5 also take Alloy
+# Scrap and Plasma Cells, on top of the coins. Both piled up by the thousand with nothing to spend
+# them on (a 20-minute player held 24,000 Alloy and 4,300 Cells after seven weeks). All 40 levels take
+# 38,800 Alloy and 5,200 Cells. Sized so a normal player always has them when he has the coins: the
+# coins stay the brake, the pace does not move (economy_check: the same stages on the same days). Crystals
+# do not stand in for them here.
+const PARTS := [{}, {"alloy": 150, "cell": 15}, {"alloy": 500, "cell": 60}, {"alloy": 1400, "cell": 175}, {"alloy": 2800, "cell": 400}]
 const RUSH_MIN := 1.5                                    # minutes one crystal buys (24 h = 960 crystals, 1 min = 2)
 const RUSH_FLOOR := 2
 # "per" = what one level gives; "stat" = what the fight reads (Research.bonus)
@@ -84,6 +91,20 @@ static func text(id: String, lv: int) -> String:
 static func cost(lv: int) -> int:
 	return int(COST[clampi(lv, 0, MAX_LEVEL - 1)])
 
+# the Alloy and Cells level lv + 1 takes ({} for level 1)
+static func parts(lv: int) -> Dictionary:
+	return (PARTS[clampi(lv, 0, MAX_LEVEL - 1)] as Dictionary).duplicate()
+
+# what of parts(lv) this save lacks, {} when it has all of it
+static func parts_short(save: Dictionary, lv: int) -> Dictionary:
+	var have := Parts.read(save)
+	var need := parts(lv)
+	var out := {}
+	for k in need:
+		if int(have.get(k, 0)) < int(need[k]):
+			out[k] = int(need[k]) - int(have.get(k, 0))
+	return out
+
 static func time_s(lv: int) -> int:
 	return int(TIME_S[clampi(lv, 0, MAX_LEVEL - 1)])
 
@@ -106,6 +127,12 @@ static func why_not_start(save: Dictionary, r: Dictionary, id: String) -> String
 		return "Finished"
 	if not DevTools.on and int(save.get("coins", 0)) < cost(level(r, id)):
 		return "%s coins needed" % UIKit.num(cost(level(r, id)))
+	if not DevTools.on:
+		var short := parts_short(save, level(r, id))
+		if short.has("alloy"):
+			return "%s Alloy needed" % UIKit.num(int(short.alloy))
+		if short.has("cell"):
+			return "%s Cells needed" % UIKit.num(int(short.cell))
 	return ""
 
 static func start(save: Dictionary, id: String) -> String:
@@ -113,8 +140,9 @@ static func start(save: Dictionary, id: String) -> String:
 	var why := why_not_start(save, r, id)
 	if why != "":
 		return why
-	if not DevTools.on:
-		save["coins"] = int(save.get("coins", 0)) - cost(level(r, id))
+	why = Parts.pay(save, cost(level(r, id)), parts(level(r, id)), false)   # coins + Alloy + Cells (dev mode: free)
+	if why != "":
+		return why
 	r.active = id
 	r.last = id
 	r.done_at = now() + time_s(level(r, id))

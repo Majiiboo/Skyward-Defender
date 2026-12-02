@@ -1576,6 +1576,29 @@ func _check_research() -> void:
 	_expect(Research.start(s, "ammunition") == "Finished", "a finished project cannot start again")
 	s["research"] = {"levels": {}, "active": "optics", "done_at": Research.now() - 5}
 	_expect(Research.ready(s), "a project whose time has passed while away is ready")
+	# THE LAB TAKES ALLOY AND CELLS from level 2 (2026-12-02, REVIEW-materials.md)
+	var p := {"stage_unlocked": 20, "coins": 100000, "crystals": 1000, "parts": {"alloy": 50, "cell": 50},
+		"research": {"levels": {"optics": 1}, "active": "", "done_at": 0}}
+	_expect(Research.parts(0).is_empty() and int(Research.parts(1).alloy) > 0 and int(Research.parts(4).cell) > int(Research.parts(1).cell), "level 1 takes coins only; levels 2-5 also take Alloy and Cells, more each level")
+	_expect(Research.start(p, "optics").begins_with("%d Alloy" % (int(Research.parts(1).alloy) - 50)) and int(p.coins) == 100000 and int(p.crystals) == 1000, "short of Alloy: it says how much, takes nothing, and crystals do not stand in (%s)" % Research.why_not_start(p, Research.read(p), "optics"))
+	p["parts"] = {"alloy": 150, "cell": 15}   # exactly level 2 of the lab
+	_expect(Research.start(p, "optics") == "" and int(p.coins) == 100000 - Research.cost(1) and int(Parts.read(p).alloy) == 150 - int(Research.parts(1).alloy) and int(Parts.read(p).cell) == 15 - int(Research.parts(1).cell), "started level 2: coins, Alloy and Cells are paid")
+	var tot_a := 0
+	var tot_c := 0
+	for lv in Research.MAX_LEVEL:
+		tot_a += int(Research.parts(lv).get("alloy", 0)) * Research.ORDER.size()
+		tot_c += int(Research.parts(lv).get("cell", 0)) * Research.ORDER.size()
+	_expect(tot_a >= 15000 and tot_c >= 2000, "the whole lab is a real sink: %d Alloy, %d Cells" % [tot_a, tot_c])
+	# THE PILOT LEVEL GOES ON PAST 60 (2026-12-02): the same curve as before up to 60, then on
+	var old_xp := 0
+	var same := true
+	for lv in range(1, 61):
+		var want: int = 850 if lv == 5 else ([0, 150, 330, 560][lv - 1] if lv < 5 else old_xp + 500 + 150 * (lv - 6))
+		old_xp = want
+		same = same and Turrets.xp_for_level(lv) == want and Turrets.pilot_level(want) == lv and (lv == 1 or Turrets.pilot_level(want - 1) == lv - 1)
+	_expect(same, "pilot levels 1-60 need exactly the XP they always did")
+	_expect(Turrets.pilot_level(Turrets.xp_for_level(61)) == 61 and Turrets.pilot_level(Turrets.xp_for_level(150) + 1) == 150 and Turrets.pilot_level(2000000000) == Turrets.PILOT_MAX, "past 60 the level goes on (61, 150), capped only at %d" % Turrets.PILOT_MAX)
+	_expect(Gates.DOOR.max() <= 60 and Talents.door(Talents.SIZE) <= 60, "every pilot-level door is at 60 or below: levels past 60 open nothing")
 
 # Horde, the climb (2026-11-30): every wave tougher and bigger, steep enough late that a run ends
 func _check_horde_climb() -> void:
