@@ -579,14 +579,15 @@ func _draw_node(s: int) -> void:
 	var rim_r := pw * (0.3 if boss else 0.485)
 	# the light under and round it
 	if current:
-		Backdrop.soft_glow(_trail, p, pw * 1.05, Color(GOLD, 0.2 + 0.12 * breathe))
+		Backdrop.soft_glow(_trail, p, pw * 1.25, Color(GOLD, 0.3 + 0.14 * breathe))
 	elif cleared:
 		Backdrop.soft_glow(_trail, p + Vector2(0, 6), pw * 0.7, Color(col, 0.12))
 	# LUNA'S PLATFORM: her deck, seen from above and a little in front
 	var plat: Texture2D = _tex.get("platform_boss" if boss else "platform")
-	var lit := 1.7 if current else (1.3 if cleared else 0.5)   # locked decks sit back in the dark (menu pass)
+	var lit := 1.7 if current else (1.3 if cleared else 0.36)   # locked decks sit back in the dark, cool and grey (menu pass)
 	if plat != null:
-		_trail.draw_texture_rect(plat, Rect2(p.x - pw * 0.5, p.y - ph * top_y, pw, ph), false, Color(lit, lit, lit * 1.06, 1.0 if not locked else 0.92))
+		var dc := Color(lit * 0.9, lit * 0.95, lit * 1.2, 0.8) if locked else Color(lit, lit, lit * 1.06, 1.0)
+		_trail.draw_texture_rect(plat, Rect2(p.x - pw * 0.5, p.y - ph * top_y, pw, ph), false, dc)
 	else:
 		_trail.draw_set_transform(p, 0.0, Vector2(1.0, squash))
 		_trail.draw_circle(Vector2.ZERO, pw * 0.48, Color(0.08, 0.11, 0.18) if not locked else Color(0.04, 0.05, 0.09))
@@ -604,7 +605,6 @@ func _draw_node(s: int) -> void:
 			var rr := rim_r * (0.5 + 0.9 * u)
 			_trail.draw_texture_rect(ring, Rect2(-rr, -rr, rr * 2.0, rr * 2.0), false, Color(GOLD, 0.5 * (1.0 - u)))
 	elif cleared:
-		pass
 		_trail.draw_arc(Vector2.ZERO, rim_r, 0.0, TAU, 64, Color(col, 0.95), lw, true)
 	else:
 		_trail.draw_arc(Vector2.ZERO, rim_r, 0.0, TAU, 64, Color(1, 1, 1, 0.09), lw * 0.6, true)
@@ -645,21 +645,25 @@ func _draw_node(s: int) -> void:
 		# stage to play is lit gold from its top edge (and a touch wider); a cleared boss is calm in its colour;
 		# a locked one is a dark shape with a faint edge
 		var edge := GOLD if current else ((BOSS_COL if kind == "boss" else MINI_COL) if not locked else Color(1, 1, 1, 0.22))
-		var pw2 := 44.0 if current else 38.0
-		var pr := Rect2(p.x - pw2 * 0.5, plate_y - 10.5, pw2, 21.0)
-		if current:
-			Backdrop.soft_glow(_trail, pr.get_center(), 30.0, Color(GOLD, 0.16 + 0.08 * breathe))
-			_deep_box(pr, 10, Color(0.2, 0.13, 0.02, 0.97), GOLD, Color(GOLD, 0.95), 1.0)
+		var pw2 := 50.0 if current else 38.0
+		var phh := 25.0 if current else 21.0
+		var pr := Rect2(p.x - pw2 * 0.5, plate_y - phh * 0.5, pw2, phh)
+		if current:   # the stage to play: a lit GOLD plate with a dark number, in a breathing gold glow
+			Backdrop.soft_glow(_trail, pr.get_center(), 46.0, Color(GOLD, 0.34 + 0.14 * breathe))
+			_deep_box(pr, 12, Color(GOLD.darkened(0.08), 0.98), Color.WHITE, Color(1.0, 0.95, 0.75, 0.95), 2.2)
 		elif locked:
-			_deep_box(pr, 10, Color(NIGHT, 0.9), Color.WHITE, Color(1, 1, 1, 0.12), 0.25)
+			_deep_box(pr, 10, Color(NIGHT, 0.8), Color.WHITE, Color(1, 1, 1, 0.08), 0.15)
 		else:
 			_deep_box(pr, 10, Color(NIGHT, 0.96), edge, Color(edge, 0.6), 0.55)
-		_trail.draw_string(_title_font, Vector2(pr.position.x, plate_y + 5.5), label, HORIZONTAL_ALIGNMENT_CENTER, pr.size.x, 15,
-			(Color(1.0, 0.94, 0.78) if current else Color.WHITE) if not locked else Color(1, 1, 1, 0.45))
-		foot_y = plate_y + 21.0
+		_trail.draw_string(_title_font, Vector2(pr.position.x, plate_y + (6.5 if current else 5.5)), label, HORIZONTAL_ALIGNMENT_CENTER, pr.size.x, 18 if current else 15,
+			(Color(0.2, 0.12, 0.0) if current else Color.WHITE) if not locked else Color(0.75, 0.8, 0.9, 0.32))
+		foot_y = plate_y + phh
 	elif locked:
-		_trail.draw_string(_title_font, Vector2(p.x - pw * 0.5, p.y + 6.5), label, HORIZONTAL_ALIGNMENT_CENTER, pw, 18, Color(0.78, 0.83, 0.94, 0.42))
+		_trail.draw_string(_title_font, Vector2(p.x - pw * 0.5, p.y + 6.5), label, HORIZONTAL_ALIGNMENT_CENTER, pw, 18, Color(0.72, 0.78, 0.9, 0.3))
 	else:
+		# a CLEARED stage: its number on a calm dark chip edged in the cleared colour (quiet depth, nothing shouting)
+		var cr := Rect2(p.x - 22.0, p.y - 12.5, 44.0, 27.0)
+		_deep_box(cr, 13, Color(NIGHT, 0.82), col, Color(col, 0.45), 0.6)
 		_trail.draw_string_outline(_title_font, Vector2(p.x - pw * 0.5, p.y + 8.0), label, HORIZONTAL_ALIGNMENT_CENTER, pw, 23, 5, Color(0.02, 0.035, 0.08, 0.92))
 		_trail.draw_string(_title_font, Vector2(p.x - pw * 0.5, p.y + 8.0), label, HORIZONTAL_ALIGNMENT_CENTER, pw, 23, Color.WHITE)
 	if locked:

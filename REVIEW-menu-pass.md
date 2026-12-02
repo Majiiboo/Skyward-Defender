@@ -74,3 +74,30 @@ Smoke checks that "Not enough power" and a bare `sheet_frame` close with Back (`
 - The Home captures print a parse error about `res://fx/merge_chamber.png` preloads in gear.gd / forge.gd
   (a nested `const ... := preload()`); it is there before this pass too and does not stop the pages.
 - modes_check (the long test) was NOT run.
+
+## Review fixes (second builder, same day)
+
+A reviewer checked this pass. Four findings, all real, all handled:
+
+1. **The Campaign plates barely changed** (true: before and after looked the same at 480 wide). Now the three
+   states read at a glance (`captures_review/pass_fix_trail_after.png`):
+   - the stage to play: a GOLD plate with a dark number (wider, taller, bigger number) in a stronger breathing
+     gold glow, and a stronger gold light under its deck;
+   - a cleared ordinary stage: its number now sits on a calm dark chip edged in the cleared cyan (before: a bare
+     number on the deck);
+   - a locked stage: the deck drops to brightness 0.36 (was 0.5), cool grey and a little see-through; its
+     number is fainter.
+2. **NEW chips / "what is next" (item 4) is NOT done.** Only the two Modes cards changed (Horde, Boss Rush).
+   Section 4 above is a rule written down, not a pass carried out. Heroes, weapons, cards, Store items and
+   Home tiles still have no NEW chip: each needs its own "seen" flag in the save, and most live in files
+   another builder owns this round (gear.gd, store.gd). Left open for the next pass.
+3. **"Where to find it" had a scroller inside the sheet's scroller** (a drag could move one and not the
+   other). Its own scroller is gone; the rows sit straight in the sheet body, which scrolls when taller than
+   the screen.
+4. **Home after "Continue your fight?"**: closing that sheet left Home thinking a pop-up was still open, which
+   could keep the NEW announcement and the pod nudge away for the rest of the visit. The sheet now clears it on
+   Back / tap outside, and Home's checks ask `_popup_open()` (the layer still exists and is not closing), which
+   also covers a sheet closed by one of its buttons.
+
+Not checked: the plates on a phone screen (only the 480 x 960 capture), Elite trail colours with the new chip,
+the "Where to find it" sheet with many lines on a short phone, the crash-resume sheet by hand.

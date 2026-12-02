@@ -449,12 +449,7 @@ static func show(host: Control, id: String) -> void:
 		rows.add_child(_row(host, layer, ln))
 	if lines.is_empty():
 		rows.add_child(UIKit.label("Nothing gives this yet.", 13, UIKit.SOFT))
-	var sc := ScrollContainer.new()
-	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	sc.custom_minimum_size = Vector2(0, minf(SHEET_MAX_H, 8.0 + lines.size() * 54.0))
-	sc.add_child(rows)
-	v.add_child(sc)
-	UIKit.smooth_scroll(sc)
+	v.add_child(rows)   # straight into the sheet's body: the house sheet already scrolls when taller than the screen (no scroller in a scroller)
 
 # the lines of `id` for THIS player: shards of the hero on duty read with his name and planets
 static func _lines_for(id: String, save: Dictionary) -> Array:

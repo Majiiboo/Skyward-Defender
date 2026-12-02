@@ -180,18 +180,18 @@ func _ready() -> void:
 		WhatsNew.mark(ws)
 		Progress.write(ws)
 		get_tree().create_timer(0.6).timeout.connect(func():
-			if is_inside_tree() and _current_view == null and _popup_layer == null:
+			if is_inside_tree() and _current_view == null and not _popup_open():
 				WhatsNew.show(self))
 	elif not back.is_empty():
 		get_tree().create_timer(0.6).timeout.connect(func():
-			if is_inside_tree() and _current_view == null and _popup_layer == null:
+			if is_inside_tree() and _current_view == null and not _popup_open():
 				Welcome.show(self, back)
 				_refresh_dots(Progress.read()))
 	elif hero_gift:
 		Heroes.boss_gift_seen(ws)
 		Progress.write(ws)
 		get_tree().create_timer(0.6).timeout.connect(func():
-			if is_inside_tree() and _current_view == null and _popup_layer == null:
+			if is_inside_tree() and _current_view == null and not _popup_open():
 				_hero_gift_moment())
 	elif StageOffers.due(ws) > 0:
 		# a STAGE OFFER opened by the stage just cleared (StageOffers): shown once; it then waits in
@@ -200,7 +200,7 @@ func _ready() -> void:
 		StageOffers.mark_seen(ws, so)
 		Progress.write(ws)
 		get_tree().create_timer(0.6).timeout.connect(func():
-			if is_inside_tree() and _current_view == null and _popup_layer == null:
+			if is_inside_tree() and _current_view == null and not _popup_open():
 				var off := StageOffers.offer(so)
 				var lay := Moment.show(self, {"title": String(off.name), "text": "A bundle worth %d crystals for %d. It waits in Store > Offers > Stage if you pass now." % [int(off.was), int(off.cost)],
 					"tex": UIKit.ic("chest2_e_closed", "ic_pack"), "col": UIKit.GOLD, "chip": "STAGE %d CLEARED" % so, "go_text": "SHOW ME",
@@ -1653,6 +1653,10 @@ func _side_popup(title: String, body: String, actions: Array = [], extra: Dictio
 			mfn.call()]
 	_popup_layer = UIKit.sheet(self, o).layer
 
+# a pop-up of Home is open right now (a sheet button frees the layer without calling on_close)
+func _popup_open() -> bool:
+	return _popup_layer != null and is_instance_valid(_popup_layer) and not _popup_layer.is_queued_for_deletion() and not _popup_layer.has_meta("closing")
+
 func _settle_pod() -> void:
 	_popup_layer = null   # (the sheet closes itself)
 	var cb := _find_button(self, "ChestButton")
@@ -2037,7 +2041,7 @@ func _patrol_toast(text: String) -> void:
 
 # Guided first-time tips on Home (Tips, dev163): one per visit, the first unseen of these
 func _home_tips() -> void:
-	if _current_view != null or _popup_layer != null:
+	if _current_view != null or _popup_open():
 		return
 	var s := Progress.read()
 	var lvl := Turrets.pilot_level(int(s.get("pilot_xp", 0)))
@@ -2143,7 +2147,7 @@ func _announce_new(for_tab: String = "") -> void:
 	# used to come ONE per return to Home, after any stage-offer pop-up, so several opened at once queued up for
 	# visits. Now every new one is told in a row, and opening a tab first tells what is new on that tab, there.
 	var on_tab := for_tab != ""
-	if not is_inside_tree() or _popup_layer != null or (_current_view != null and not on_tab) or (on_tab and (_current_view == null or _current_view_name != for_tab)):
+	if not is_inside_tree() or _popup_open() or (_current_view != null and not on_tab) or (on_tab and (_current_view == null or _current_view_name != for_tab)):
 		return
 	var s := Progress.read()
 	Unlocks.settle(s)
@@ -2376,6 +2380,7 @@ func _resume_ask(rz: Dictionary) -> void:
 		"sub": "%sStage %d  ·  wave %d of %d" % ["Elite  ·  " if bool(rz.get("elite", false)) else "", st, mini(wv, total), total],
 		"lines": ["Pick up right where you left off."],
 		"close": "",
+		"on_close": func(): _popup_layer = null,   # Back or a tap outside; a button frees it too, which _popup_open() sees
 		"main": ["CONTINUE", func():
 			var d := Progress.read()
 			d["selected_stage"] = st
