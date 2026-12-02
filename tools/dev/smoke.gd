@@ -699,6 +699,77 @@ func _check_talents() -> void:
 
 # the Scrap Belt family (Luna, dev198; queue 17 b): machines join from stage 11, the Wrecker and
 # the Salvage Queen are planet 2's bosses, every piece is cut
+# THE THORNWING (2026-12-02): the Hive's own mini-boss, no brood; spines and a wall of poison with one fair gap
+func _check_thornwing() -> void:
+	var last: Array = StageData.waves(5)[StageData.waves(5).size() - 1]
+	var has_tw := false
+	for spec in last:
+		if String(spec[0]) == "thornwing":
+			has_tw = true
+	_expect(has_tw, "stage 5 spawns the Thornwing in its last wave")
+	var def: Dictionary = StageData.ENEMIES["thornwing"]
+	_expect(StageData.is_boss("thornwing") and not def.has("spawns") and not def.has("lay_every") and not def.has("launches") and String(def.get("intro", "")) != "", "the Thornwing: a boss with no brood, and a line for the Collection")
+	_expect(String(StageData.FAMILY_BOSS[0][0]) == "thornwing" and String(StageData.FAMILY_BOSS[0][1]) == "hive_mother" and StageData.family_boss(0, true) == "thornwing","the Hive family: Thornwing young, Hive Mother grown")
+	_expect(Codex.enemy_tex("thornwing") != null and ResourceLoader.exists(StageIntel.pic_path("thornwing")), "the Thornwing has a picture in the menus (a stand-in until Luna's)")
+	var B = load("res://battle.gd")
+	_expect(B.THORN_ROUND.has("spines") and B.THORN_ROUND.has("wall") and B.THORN_ROUND.has("aim") and String(B.BOSS_SHOT.get("thornwing", "")) == "spine", "the Thornwing's round: spines, the aimed mark, the wall")
+	var bn = B.new()
+	bn.soldier_pos = Vector2(240.0, 600.0)
+	var fair := true
+	for i in 60:
+		bn.soldier_pos.x = 40.0 + 400.0 * float(i) / 59.0
+		var e := {"type": "thornwing", "pos": Vector2(240.0, 220.0), "mini": true, "ph": 0.0, "r": 50.0}
+		bn._thorn_start(e, "wall", false)
+		var gx: float = float(e.sig.gap)
+		if gx < B.THORN_GAP_EDGE - 0.1 or gx > bn.FIELD_W - B.THORN_GAP_EDGE + 0.1 or absf(gx - bn.soldier_pos.x) > B.THORN_GAP_NEAR.y + 0.1:
+			fair = false
+	_expect(fair, "a wall's gap is never by the screen's edge and always a short slide from the hero")
+	var e2 := {"type": "thornwing", "pos": Vector2(240.0, 220.0), "mini": true, "ph": 0.0, "r": 50.0, "hp": 100.0}
+	bn.enemies.append(e2)   # a live Thornwing: its walls only hurt while it lives
+	bn.soldier_pos = Vector2(240.0, 600.0)
+	bn._thorn_start(e2, "spines", false)
+	e2.sig.t = 0.0
+	bn._thorn_sig(e2, e2.sig)
+	var spines := 0
+	for eb in bn.enemy_bullets:
+		if String(eb.kind) == "spine" and bool(eb.boss) and not bool(eb.base):
+			spines += 1
+	_expect(spines == 3, "a young Thornwing's fan is three spines at the hero, none at the base (got %d)" % spines)
+	bn._thorn_start(e2, "wall", false)
+	var gap: float = float(e2.sig.gap)
+	e2.sig.t = 0.0
+	bn._thorn_sig(e2, e2.sig)
+	_expect(bn._thorn_walls.size() == 1, "the wall is breathed")
+	bn.soldier_pos.x = gap   # in the gap: it passes him by
+	var hp0: float = bn.pilot_hp
+	for k in 300:
+		bn._thorn_tick(1.0 / 30.0)
+	_expect(is_equal_approx(bn.pilot_hp, hp0) and bn._poison_t <= 0.0, "flying in the gap: the wall does nothing")
+	bn._thorn_walls.clear()
+	bn._thorn_start(e2, "wall", false)
+	gap = float(e2.sig.gap)
+	e2.sig.t = 0.0
+	bn._thorn_sig(e2, e2.sig)
+	bn.soldier_pos.x = gap + B.THORN_GAP   # beside the gap
+	bn.inv_t = 0.0
+	for k in 300:
+		bn._thorn_tick(1.0 / 30.0)
+	_expect(bn.pilot_hp < hp0 and bn._poison_t > 0.0, "outside the gap: a hit and poison")
+	bn.enemies.erase(e2)   # the Thornwing gone: its wall thins away and hurts no one
+	bn._thorn_walls.clear()
+	bn._thorn_start(e2, "wall", false)
+	gap = float(e2.sig.gap)
+	e2.sig.t = 0.0
+	bn._thorn_sig(e2, e2.sig)
+	bn.soldier_pos.x = gap + B.THORN_GAP
+	bn.inv_t = 0.0
+	bn._poison_t = 0.0
+	var hp1: float = bn.pilot_hp
+	for k in 300:
+		bn._thorn_tick(1.0 / 30.0)
+	_expect(is_equal_approx(bn.pilot_hp, hp1) and bn._poison_t <= 0.0 and bn._thorn_walls.is_empty(), "a wall left by a dead Thornwing fades and does no harm")
+	bn.free()
+
 func _check_scrap() -> void:
 	for id in StageData.SCRAP:
 		_expect(StageData.ENEMIES.has(id) and String(StageData.ENEMIES[id].get("family", "")) == "scrap", "machine %s in the enemy table" % id)
@@ -706,7 +777,7 @@ func _check_scrap() -> void:
 	for id in ["mite", "hulk", "rivet", "dart", "queen"]:
 		_expect(ResourceLoader.exists("res://enemies/parts/%s_chunk_0.png" % id), "machine %s: death chunks" % id)
 	_expect(StageData.is_boss("queen") and StageData.is_boss("wrecker") and StageData.is_boss("hive_mother") and not StageData.is_boss("mite"), "bosses by trait")
-	_expect(StageData.boss_id(15, true) == "wrecker" and StageData.boss_id(20, false) == "queen" and StageData.boss_id(10, false) == "hive_mother" and StageData.boss_id(5, true) == "hive_mother", "planet 2: the Wrecker at 15, the Queen at 20; the Hive Mother on planet 1")
+	_expect(StageData.boss_id(15, true) == "wrecker" and StageData.boss_id(20, false) == "queen" and StageData.boss_id(10, false) == "hive_mother" and StageData.boss_id(5, true) == "thornwing", "planet 2: the Wrecker at 15, the Queen at 20; on planet 1 the Thornwing at 5, the Hive Mother at 10")
 	_expect(is_zero_approx(StageData.machine_share(10)) and StageData.machine_share(11) > 0.3 and StageData.machine_share(20) > 0.55 and is_equal_approx(StageData.machine_share(40), 0.33), "machine share: none before planet 2, growing over it, a third once three families share the sky")
 	var kinds := func(stage: int) -> Array:
 		var out: Array = []
@@ -719,7 +790,8 @@ func _check_scrap() -> void:
 	var k11: Array = kinds.call(11)
 	var k15: Array = kinds.call(15)
 	var k20: Array = kinds.call(20)
-	_expect(not k5.has("mite") and k5.has("hive_mother"), "stage 5: bugs only, the Hive Mother")
+	_expect(not k5.has("mite") and k5.has("thornwing") and not k5.has("hive_mother"), "stage 5: bugs only, the Thornwing as the mini-boss (got %s)" % str(k5))
+	_check_thornwing()
 	_expect(k11.has("mite") and k11.has("scout") and k11.has("hulk") and not k11.has("rivet") and not k11.has("dart"), "stage 11: Mites and Hulks beside the bugs, no Rivet Gun or Dart yet (got %s)" % str(k11))
 	_expect(k15.has("rivet") and k15.has("wrecker") and not k15.has("hive_mother") and k15.has("dart") and not kinds.call(14).has("dart"), "stage 15: Rivet Guns, the first Darts, the Wrecker as the mini-boss (got %s)" % str(k15))
 	_expect(k20.has("dart") and k20.has("queen") and k20.has("scout"), "stage 20: Darts, the Queen, the bugs still there (got %s)" % str(k20))
@@ -1353,7 +1425,7 @@ func _check_bossrush() -> void:
 	_expect(not BossRush.open(s), "closed before stage %d" % BossRush.RUSH_FROM)
 	s["stage_unlocked"] = 31
 	# THE ENDLESS LADDER (2026-11-27): all twelve bosses in campaign order, then pairs of small ones
-	_expect(BossRush.open(s) and BossRush.bosses(s).size() == 12 and BossRush.bosses(s).slice(0, 4) == ["hive_mother", "hive_mother", "wrecker", "queen"] and String(BossRush.bosses(s)[11]) == "prime", "the line is all twelve bosses in campaign order (%s)" % str(BossRush.bosses(s)))
+	_expect(BossRush.open(s) and BossRush.bosses(s).size() == 12 and BossRush.bosses(s).slice(0, 4) == ["thornwing", "hive_mother", "wrecker", "queen"] and String(BossRush.bosses(s)[11]) == "prime", "the line is all twelve bosses in campaign order (%s)" % str(BossRush.bosses(s)))
 	for k in 40:
 		var rb := BossRush.round_bosses(k)
 		_expect(rb.size() == (1 if k < 12 else 2), "round %d: one boss in the first lap, a pair after" % k)
@@ -1618,7 +1690,7 @@ func _check_crystal() -> void:
 		var wt: Texture2D = load("res://enemies/crystal/%s_whole.png" % id)
 		_expect(wt != null and (wt.get_size() - Vector2(EnemyRig.MACHINES[id].whole)).length() < 3.0, "crystal %s: the rig knows its picture size" % id)
 	_expect(StageData.boss_id(35, true) == "refractor" and StageData.boss_id(40, false) == "monolith" and StageData.is_boss("refractor") and StageData.is_boss("monolith"), "planet 4: the Refractor at 35, the Monolith Queen at 40")
-	_expect(StageData.boss_id(30, false) == "caldera" and StageData.boss_id(5, true) == "hive_mother", "planets 3 and 1 keep their bosses")
+	_expect(StageData.boss_id(30, false) == "caldera" and StageData.boss_id(5, true) == "thornwing", "planets 3 and 1 keep their bosses")
 	_expect(is_zero_approx(StageData.crystal_share(30)) and StageData.crystal_share(31) > 0.15 and StageData.crystal_share(31) < 0.3 and StageData.crystal_share(40) >= 0.5 and StageData.crystal_share(45) > 0.2, "crystal share: none before planet 4, small at 31, growing over it, staying after")
 	var count := func(stage: int) -> Dictionary:
 		var out := {}
@@ -1668,7 +1740,7 @@ func _check_plasma() -> void:
 		var wt: Texture2D = load("res://enemies/plasma/%s_whole.png" % id)
 		_expect(wt != null and (wt.get_size() - Vector2(EnemyRig.MACHINES[id].whole)).length() < 3.0, "plasma %s: the rig knows its picture size" % id)
 	_expect(StageData.boss_id(45, true) == "tempest" and StageData.boss_id(50, false) == "stormheart" and StageData.is_boss("tempest") and StageData.is_boss("stormheart"), "planet 5: the Tempest at 45, the Stormheart at 50")
-	_expect(StageData.boss_id(40, false) == "monolith" and StageData.boss_id(5, true) == "hive_mother", "planets 4 and 1 keep their bosses")
+	_expect(StageData.boss_id(40, false) == "monolith" and StageData.boss_id(5, true) == "thornwing", "planets 4 and 1 keep their bosses")
 	_expect(String(StageData.ENEMIES.arcer.shot) == "arc" and String(preload("res://battle.gd").BOSS_SHOT.stormheart) == "arc", "the Arc Caster and the Stormheart throw arcs")
 	_expect(is_zero_approx(StageData.plasma_share(40)) and StageData.plasma_share(41) > 0.1 and StageData.plasma_share(41) < 0.25 and StageData.plasma_share(50) >= 0.5 and StageData.plasma_share(55) > 0.15, "plasma share: none before planet 5, small at 41, growing over it, staying after")
 	var count := func(stage: int) -> Dictionary:

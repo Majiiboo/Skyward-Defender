@@ -106,7 +106,7 @@ func _initialize() -> void:
 	if OS.get_environment("SIM_AUTO_LATE") != "": bs.AUTO_LATE = float(OS.get_environment("SIM_AUTO_LATE"))
 	if OS.get_environment("SIM_AUTO_LEVEL") != "": bs.AUTO_LEVEL = float(OS.get_environment("SIM_AUTO_LEVEL"))
 	if OS.get_environment("SIM_AUTO_CONE") != "": bs.AUTO_CONE = float(OS.get_environment("SIM_AUTO_CONE"))
-	for bk in ["BOSS_HP", "BOSS_STAGE_HP", "BOSS_WALL", "MINI_HP", "BOSS_ATK", "BOSS_LAY", "BOSS_PLANET_ATK", "BOSS_PLANET_LAY", "BOSS_FIRST_HP", "BOSS_PLANET_HP"]:   # the boss dials (REVIEW-bosses.md): SIM_BOSS_HP, SIM_BOSS_WALL, SIM_MINI_HP, SIM_BOSS_ATK, SIM_BOSS_LAY
+	for bk in ["BOSS_HP", "BOSS_STAGE_HP", "BOSS_WALL", "MINI_HP", "BOSS_ATK", "BOSS_LAY", "BOSS_PLANET_ATK", "BOSS_PLANET_LAY", "BOSS_FIRST_HP", "BOSS_PLANET_HP", "THORN_WALL_SPEED", "THORN_SPINE_DMG", "THORN_WALL_DMG"]:   # the boss dials (REVIEW-bosses.md): SIM_BOSS_HP, SIM_BOSS_WALL, SIM_MINI_HP, SIM_BOSS_ATK, SIM_BOSS_LAY
 		if OS.get_environment("SIM_" + bk) != "": bs.set(bk, float(OS.get_environment("SIM_" + bk)))
 	if OS.get_environment("SIM_HORDE") != "":   # the Horde climb: step,late,count,from
 		var hd := OS.get_environment("SIM_HORDE").split(",")
@@ -1066,6 +1066,7 @@ func _threat_dist(p0: Vector2, target_x: float) -> float:
 				continue
 			worst = minf(worst, ebp.distance_to(p))
 		worst = minf(worst, b._ways_threat(p, t))   # FAMILY WAYS: a Nimbus about to strike
+		worst = minf(worst, b._thorn_threat(p, t))   # a Thornwing's wall of poison: be in its gap
 		for m in b._boss_marks():   # a boss's target mark that has stopped following him: the shot is coming there
 			worst = minf(worst, p.distance_to(m) - b.BOSS_MARK_R)
 		for e in b.enemies:
@@ -1170,6 +1171,8 @@ func _finish() -> void:
 		100.0 * r.pilot_dmg / maxf(r.pilot_dmg + r.turret_dmg, 0.001), ",".join(r.cards.slice(0, 6))])
 	print("    shield min %3.0f%%  hero health min %3.0f%%  runners caught %d, hits on the base %d, most on screen %d" % [float(r.get("min_shield", 100.0)), float(r.get("min_hp", 100.0)), b._runners_caught, r.base_hits, b.stat_peak])
 	print("    ways: %s" % str(b._ways_n))   # FAMILY WAYS: how often each family habit happened
+	if int(b.stat_thorn.get("fans", 0)) + int(b.stat_thorn.get("walls", 0)) > 0:
+		print("    thornwing: %s" % str(b.stat_thorn))   # the Hive mini-boss: fans thrown, walls breathed, walls that caught him
 	var sb: Dictionary = b.stat_boss   # the boss fight itself (battle.gd _boss_stat, REVIEW-bosses.md)
 	if not sb.is_empty():
 		print("    boss %s%s: %s after %.0fs in the fight (weak point open %.0fs); meanwhile the hero lost %.0f%% of his health and the base %.0f%% of shield + hull; lowest then: hero %.0f%%, shield %.0f%%" % [

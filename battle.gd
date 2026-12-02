@@ -849,6 +849,7 @@ func _start_stage() -> void:
 	_parts_got = {}
 	_stars_got = 0
 	_poison_t = 0.0
+	_thorn_reset()
 	_gems_got = 0
 	_kills_by = {}
 	if stage == 1 and not _is_trial() and not _seen.has("tip_move"):   # the first fight ever: say how to play, once
@@ -944,7 +945,7 @@ func _start_wave(forced: bool = false) -> void:
 			wave_queue.append(entry[0])
 	wave_queue.shuffle()
 	# the boss always comes last
-	for bid in ["hive_mother", "queen", "wrecker", "caldera", "smelter", "monolith", "refractor", "stormheart", "tempest", "prime", "overseer"]:
+	for bid in ["hive_mother", "queen", "wrecker", "caldera", "smelter", "monolith", "refractor", "stormheart", "tempest", "prime", "overseer", "thornwing"]:
 		if not wave_queue.has(bid):
 			continue
 		wave_queue.erase(bid)
@@ -1196,6 +1197,7 @@ func _process(delta: float) -> void:
 	_update_runners(delta)
 	_update_strikes(delta)
 	_ways_tick(delta)   # FAMILY WAYS: wards, strikes, lava drops
+	_thorn_tick(delta)   # the Thornwing's walls of poison drifting down (THORNWING block)
 	_update_patches(delta)
 	_update_special(delta)
 	_hk_tick(delta)   # the second six: ghost-flame, timed abilities, the sun
@@ -1915,6 +1917,7 @@ func _ai_threat(p0: Vector2, target_x: float) -> float:
 			if float(s.t) < 1.3:
 				worst = minf(worst, p.distance_to(s.pos) - STRIKE_R + 24.0)
 		worst = minf(worst, _ways_threat(p, 0.05 * k))   # FAMILY WAYS: a Nimbus about to strike
+		worst = minf(worst, _thorn_threat(p, 0.05 * k))   # a Thornwing's wall of poison: be in its gap
 		for m in _ai_marks:
 			worst = minf(worst, p.distance_to(m) - BOSS_MARK_R)
 	for i in _ai_p.size():
@@ -5407,7 +5410,11 @@ func _draw() -> void:
 	if fire_rate_mult > 1.01:
 		var heat: float = clampf((fire_rate_mult - 1.0) / 0.5, 0.0, 1.0)
 		Backdrop.dot(self, _muzzle_world(), 3.0 + 4.0 * heat, Color(1.0, 0.75, 0.5, 0.25 + 0.35 * heat))
+	_thorn_draw_walls()   # the Thornwing's walls of poison (THORNWING block)
 	for eb in enemy_bullets:
+		if eb.get("kind", "") == "spine":   # the Thornwing's venom spine (THORNWING block)
+			_thorn_draw_spine(eb)
+			continue
 		if eb.get("kind", "") == "bossgoo":
 			if _p2.has("shot_bossgoo"):
 				_p2_shot("shot_bossgoo", eb, 24.0, 0.34)
@@ -5649,7 +5656,9 @@ func _draw_enemy(e: Dictionary) -> void:
 	# small enemy, one batched dot (Backdrop.dot), so the silhouette stands out without a new picture
 	if size < SMALL_GLOW_AT and not _is_boss(e) and a > 0.05:
 		Backdrop.dot(self, e.pos, size * 0.95, Color(0.55, 0.8, 1.0, 0.11 * a))
-	if e.type == "hive_mother":
+	if e.type == "thornwing":   # the Hive's mini-boss (THORNWING block)
+		_thorn_draw(e, size, a, bright)
+	elif e.type == "hive_mother":
 		EnemyRig.draw_hive_mother(self, e.pos, size * (0.68 if e.get("mini", false) else 0.9), time_alive, float(e.laying), e.hp < e.hp_max * 0.5)
 		_draw_boss_warn(e, size)
 	elif EnemyRig.is_machine(String(e.type)):
@@ -6237,7 +6246,7 @@ func _draw_boss_bar(e: Dictionary) -> void:
 	var edge := Color(1, 1, 1, a).lerp(Color(col, a), 1.0 - _boss_flash)
 	_hc.draw_polyline(frame, Color(edge, (0.6 + 0.4 * _boss_flash) * a), 1.0 + _boss_flash, true)
 	var bname: String = String(StageData.ENEMIES[e.type].get("name", String(e.type).replace("_", " "))).to_upper()
-	if e.get("mini", false) and e.type != "wrecker" and e.type != "smelter" and e.type != "refractor" and e.type != "tempest" and e.type != "overseer":
+	if e.get("mini", false) and e.type != "wrecker" and e.type != "smelter" and e.type != "refractor" and e.type != "tempest" and e.type != "overseer" and e.type != "thornwing":
 		bname = "YOUNG " + bname   # a mid-stage or zone-A young boss (the Wrecker is its own thing)
 	_hc.draw_string(title_font, Vector2(r.position.x, by - 7), bname, HORIZONTAL_ALIGNMENT_LEFT, bw - 40, 11, Color(1, 0.85, 0.9, a))
 	_hc.draw_string(title_font, Vector2(r.end.x - 40, by - 7), "x%d" % cur, HORIZONTAL_ALIGNMENT_RIGHT, 40, 12 + int(4.0 * _boss_flash), Color(col.lightened(0.3), a))
@@ -6262,6 +6271,8 @@ func _draw_intro() -> void:
 	var icon := r.position + Vector2(38.0, 37.0)
 	if id == "hive_mother":
 		EnemyRig.draw_hive_mother(_hc, icon, 26.0, time_alive, 0.0, false)
+	elif id == "thornwing":
+		EnemyRig.draw_thornwing(_hc, icon, 50.0, time_alive, 0.0, 0.0, a)
 	elif EnemyRig.is_machine(id):
 		EnemyRig.draw_machine(_hc, id, icon, 26.0 if _is_boss_id(id) else 46.0, time_alive, 0.0, 0.0, a)
 	else:
@@ -8244,7 +8255,7 @@ var _lefty := false
 func _boss_weak(e: Dictionary) -> bool:
 	if not _is_boss(e) or not e.get("arrived", false):
 		return false
-	return float(e.get("laying", 0.0)) > 1.2 or (e.type == "wrecker" and String(e.get("state", "")) == "hold")
+	return float(e.get("laying", 0.0)) > 1.2 or (e.type == "wrecker" and String(e.get("state", "")) == "hold") or (e.type == "thornwing" and e.has("sig"))   # (the Thornwing: while it rears and right after it attacks)
 
 func _draw_weak(e: Dictionary, size: float) -> void:
 	if not _boss_weak(e):
@@ -9288,6 +9299,8 @@ const POISON_DPS := 0.025     # share of the hero's max health a second (never t
 var _poison_t := 0.0
 
 func _boss_mouth(e: Dictionary) -> Vector2:
+	if e.type == "thornwing":   # the tip of its body (THORNWING block)
+		return EnemyRig.thornwing_tip(e.pos, float(StageData.ENEMIES["thornwing"].size) * 1.35, _thorn_rear(e))
 	var hs := _boss_hands(e)
 	if not hs.is_empty():
 		return hs[int(e.get("hand", 0)) % hs.size()]
@@ -9344,7 +9357,7 @@ func _boss_glob(e: Dictionary, dir: Vector2, kind: String, speed: float, at_base
 #   SPECIAL the Hive Mother's poison, the Salvage Queen's rivet burst, the Caldera Queen's wide lava rain
 #   BASE    the same mark, on the dome: a volley at the base (so the player sometimes has to choose)
 # A young boss or a mini-boss knows a small fan and, now and then, one aimed shot.
-const BOSS_SHOT := {"hive_mother": "goo", "queen": "rivet", "caldera": "lava", "smelter": "lava", "wrecker": "rivet", "monolith": "shard", "refractor": "shard", "stormheart": "arc", "tempest": "arc", "prime": "laser", "overseer": "laser"}
+const BOSS_SHOT := {"hive_mother": "goo", "queen": "rivet", "caldera": "lava", "smelter": "lava", "wrecker": "rivet", "monolith": "shard", "refractor": "shard", "stormheart": "arc", "tempest": "arc", "prime": "laser", "overseer": "laser", "thornwing": "spine"}
 const BOSS_ROUND := ["aim", "fan", "aim", "special", "base", "fan"]
 const ORB_CHARGE := 0.9        # the Stormheart's plasma balls grow in his claws this long before the first throw
 const ORB_SPEED := 165.0
@@ -9459,7 +9472,7 @@ func _boss_attack(e: Dictionary, delta: float) -> void:
 	if float(e.atk_t) > 0.0:
 		return
 	e.atk_t = HM_EVERY * (1.3 if mini else 1.0) * (0.72 if enraged else 1.0)
-	var seq: Array = BOSS_ROUND_MINI if mini else BOSS_ROUND
+	var seq: Array = THORN_ROUND if e.type == "thornwing" else (BOSS_ROUND_MINI if mini else BOSS_ROUND)   # (the Thornwing: its own round, THORNWING block)
 	var kind: String = seq[int(e.get("atk_n", 0)) % seq.size()]
 	e.atk_n = int(e.get("atk_n", 0)) + 1
 	match kind:
@@ -9475,6 +9488,8 @@ func _boss_attack(e: Dictionary, delta: float) -> void:
 			for i in n:
 				_boss_glob(e, aim.rotated(lerpf(-spread * 0.5, spread * 0.5, float(i) / float(n - 1))), shot, 135.0)
 			Sfx.play("spit")
+		"spines", "wall":   # the Thornwing's own two (THORNWING block)
+			_thorn_start(e, kind, enraged)
 		_:   # the special
 			if _boss_sig_start(e, enraged, shot):
 				pass
@@ -9550,6 +9565,8 @@ func _boss_sig(e: Dictionary, delta: float, shot: String) -> bool:
 		return false
 	var sg: Dictionary = e.sig
 	sg.t = float(sg.t) - delta
+	if String(sg.kind) == "spines" or String(sg.kind) == "wall":   # the Thornwing (THORNWING block)
+		return _thorn_sig(e, sg)
 	var hs := _boss_hands(e)
 	match String(sg.kind):
 		"slash":
@@ -9631,6 +9648,242 @@ func _boss_sig(e: Dictionary, delta: float, shot: String) -> bool:
 	if int(sg.get("left", 1)) <= 0:
 		e.erase("sig")
 	return true
+
+# ------------------------------------------------------------------ THE THORNWING (the Hive's mini-boss, Rudy 2026-12-02)
+# The Hive Mother was both the Hive's mini-boss and its boss. The Thornwing is the Hive's own mini-boss
+# (stage 5, and wherever StageData.FAMILY_BOSS[0][0] is met: Horde, Boss Rush, the Expedition). It has no
+# sacs and no brood: it fights with venom (Rudy: "more spread shots, maybe like a wall of poison"). Its round
+# is THORN_ROUND (spines, wall, spines, aim), taken in turn between pauses like every boss's:
+#   SPINES  it rears back (claws spread, venom light at its tip, faint lines show the fan) for THORN_REAR s,
+#           then throws a fan of slow venom spines at the hero: 3, 4 when angry (5 for a grown one)
+#   AIM     the target mark every boss has (the mark follows him, stops, the shots come there)
+#   WALL    it rears for THORN_WALL_REAR s while a dotted line shows where the wall will be and two
+#           posts show its ONE gap; then a wall of poison mist drifts down the whole sky at
+#           THORN_WALL_SPEED. Touching it outside the gap: a light hit and the Hive Mother's poison.
+# The gap is never at the edge of the screen and always a short slide from where the hero was. After each
+# attack it hangs open for THORN_SPENT s. While it rears and hangs open its weak point is open (WEAK_MULT).
+# Poison and spines hurt the hero only: a spine that misses him fizzles on the force field like every boss
+# shot aimed at him (_boss_shots_fizzle), and a wall thins away above the dome. No new text on the screen.
+const THORN_ROUND := ["spines", "wall", "spines", "aim"]   # the wall second: every fight with it sees one (last, most fights ended before it came)
+const THORN_REAR := 0.65          # it rears back this long before a fan of spines
+const THORN_WALL_REAR := 0.95     # ... and this long before it breathes a wall
+const THORN_SPENT := 0.8          # after either it hangs open this long (still weak), then goes on
+const THORN_SPINE_SPEED := 150.0  # slow: a fan is read and slipped through, not out-raced
+const THORN_STEP := 0.26          # radians between two spines of a fan (about 100 px apart half a screen away)
+static var THORN_SPINE_DMG := 0.6     # a spine's hit, against an ordinary boss shot (GOO_DMG)   (SIM_THORN_SPINE_DMG)
+static var THORN_WALL_SPEED := 72.0   # px a second down the sky; angry x THORN_WALL_RAGE           (SIM_THORN_WALL_SPEED)
+const THORN_WALL_RAGE := 1.2
+const THORN_GAP := 124.0          # the gap's width (the hero is about 28 wide)
+const THORN_WALL_H := 28.0        # how thick the mist is
+const THORN_GAP_EDGE := 100.0     # the gap's middle stays this far from either side of the screen
+const THORN_GAP_NEAR := Vector2(70.0, 190.0)   # and this far (least, most) to one side of where the hero was
+static var THORN_WALL_DMG := 0.5  # the mist's hit, against an ordinary boss shot; then poison for POISON_T s
+var _thorn_walls: Array = []      # {y, gap, v, hit, fade, born}
+var stat_thorn := {}              # what the test player measures: fans, walls, wall_hits
+
+func _thorn_reset() -> void:
+	_thorn_walls.clear()
+	stat_thorn = {"fans": 0, "walls": 0, "wall_hits": 0}
+
+# 0 -> 1 while it rears back, 1 -> 0 while it hangs open after the attack
+func _thorn_rear(e: Dictionary) -> float:
+	if not e.has("sig"):
+		return 0.0
+	var sg: Dictionary = e.sig
+	if String(sg.kind) != "spines" and String(sg.kind) != "wall":
+		return 0.0
+	var k: float = clampf(float(sg.t) / maxf(float(sg.max), 0.01), 0.0, 1.0)
+	return k if bool(sg.fired) else 1.0 - k
+
+func _thorn_start(e: Dictionary, kind: String, enraged: bool) -> void:
+	if kind == "spines":
+		var n: int = (3 if e.get("mini", false) else 4) + (1 if enraged else 0)
+		e.sig = {"kind": "spines", "t": THORN_REAR, "max": THORN_REAR, "fired": false, "n": n, "side": -1.0 if rng.randf() < 0.5 else 1.0}
+		Sfx.play("spit", 0.55)
+		return
+	# the wall: its gap a short slide to one side of him, never by the edge of the screen
+	var lo: float = THORN_GAP_EDGE
+	var hi: float = FIELD_W - THORN_GAP_EDGE
+	var side: float = -1.0 if rng.randf() < 0.5 else 1.0
+	var gx: float = soldier_pos.x + side * rng.randf_range(THORN_GAP_NEAR.x, THORN_GAP_NEAR.y)
+	if gx < lo or gx > hi:   # no room that way: the other side
+		gx = soldier_pos.x - side * rng.randf_range(THORN_GAP_NEAR.x, THORN_GAP_NEAR.y)
+	gx = clampf(gx, lo, hi)
+	e.sig = {"kind": "wall", "t": THORN_WALL_REAR, "max": THORN_WALL_REAR, "fired": false, "gap": gx, "fast": enraged}
+	Sfx.play("spit", 0.4)
+
+# the move while it runs (from _boss_sig; sg.t has already been counted down): true = it does nothing else
+func _thorn_sig(e: Dictionary, sg: Dictionary) -> bool:
+	if float(sg.t) > 0.0:
+		return true
+	if bool(sg.fired):   # done hanging open
+		e.erase("sig")
+		return true
+	var tip: Vector2 = _boss_mouth(e)
+	if String(sg.kind) == "spines":
+		var n: int = int(sg.n)
+		var aim: Vector2 = (soldier_pos - tip).normalized()
+		var first: float = -float(n - 1) * 0.5 * THORN_STEP
+		if n % 2 == 0:   # an even fan: shifted half a step, so one spine still flies at him
+			first += THORN_STEP * 0.5 * float(sg.side)
+		for i in n:
+			var d: Vector2 = aim.rotated(first + float(i) * THORN_STEP)
+			enemy_bullets.append({"pos": tip + d * 6.0, "vel": d * THORN_SPINE_SPEED, "kind": "spine", "ph": rng.randf() * TAU, "boss": true, "base": false, "dmg": GOO_DMG * THORN_SPINE_DMG})
+		for k in 6:
+			sparks.append({"pos": tip, "vel": aim.rotated(rng.randf_range(-0.9, 0.9)) * rng.randf_range(40, 110), "life": 0.35, "col": Color(0.55, 1.0, 0.35)})
+		stat_thorn.fans = int(stat_thorn.get("fans", 0)) + 1
+		Sfx.play("spit", 0.85)
+	else:
+		_thorn_walls.append({"y": tip.y + 34.0, "gap": float(sg.gap), "v": THORN_WALL_SPEED * (THORN_WALL_RAGE if bool(sg.fast) else 1.0), "hit": false, "fade": 1.0, "born": 0.0})
+		_burst(tip + Vector2(0.0, 20.0), 30.0, Color(0.5, 1.0, 0.35), 16)
+		stat_thorn.walls = int(stat_thorn.get("walls", 0)) + 1
+		Sfx.play("spit", 0.5)
+	sg.fired = true
+	sg.t = THORN_SPENT
+	sg.max = THORN_SPENT
+	return true
+
+# the walls drift down; touching one outside its gap: a light hit and the poison (once a wall)
+func _thorn_tick(delta: float) -> void:
+	if _thorn_walls.is_empty():
+		return
+	var alive := false   # once no Thornwing is left, its walls thin away harmlessly (review fix)
+	for o in enemies:
+		if o.type == "thornwing" and float(o.hp) > 0.0:
+			alive = true
+			break
+	var keep: Array = []
+	for w in _thorn_walls:
+		w.born = float(w.born) + delta
+		w.y = float(w.y) + float(w.v) * delta
+		if not bool(w.hit) and float(w.fade) >= 1.0 and absf(soldier_pos.y - float(w.y)) < THORN_WALL_H * 0.5 + 8.0 and absf(soldier_pos.x - float(w.gap)) > THORN_GAP * 0.5 - 10.0:
+			w.hit = true
+			if inv_t <= 0.0 and not (_ult_live > 0.0 and _ult_kind == "phase" and _live_ups >= 3):
+				stat_hit_bullet += 1
+				stat_thorn.wall_hits = int(stat_thorn.get("wall_hits", 0)) + 1
+				_poison_t = POISON_T
+			_hurt_pilot(GOO_DMG * THORN_WALL_DMG)
+			_burst(soldier_pos, 14.0, Color(0.5, 1.0, 0.35), 10)
+		if not alive or float(w.y) > BASE_Y - DOME_RY - 16.0:   # it thins away above the dome (the base is not its target), or once the Thornwing is gone; a thinning wall no longer hurts
+			w.fade = float(w.fade) - delta * 2.5
+		if float(w.fade) > 0.0:
+			keep.append(w)
+	_thorn_walls = keep
+
+# for the autopilot and the test players: how near a wall's mist comes to `p` in `t` seconds. In the gap it
+# is safe (more so in its middle); outside it, it grows dangerous as the wall nears, a little less nearer the gap,
+# so a slide toward the gap always looks better than staying put
+func _thorn_threat(p: Vector2, t: float) -> float:
+	var worst := 9999.0
+	for w in _thorn_walls:
+		if float(w.fade) < 1.0:
+			continue
+		var wy: float = float(w.y) + float(w.v) * t
+		if wy > p.y + THORN_WALL_H:
+			continue   # it has passed him
+		var out: float = absf(p.x - float(w.gap)) - (THORN_GAP * 0.5 - 18.0)
+		if out <= 0.0:
+			worst = minf(worst, 60.0 - out)
+		else:
+			worst = minf(worst, maxf(absf(p.y - wy) - THORN_WALL_H * 0.5 - 10.0, 0.0) * 0.25 - out * 0.1)
+	return worst
+
+# the Thornwing itself, its warning while it rears (the fan's lines, the wall's line and gap), and the target mark
+func _thorn_draw(e: Dictionary, size: float, a: float, bright: float) -> void:
+	var rear: float = _thorn_rear(e)
+	var wall: bool = e.has("sig") and String(e.sig.kind) == "wall"
+	EnemyRig.draw_thornwing(self, e.pos, size, time_alive, float(e.ph), rear, a, bright, wall)
+	if not e.get("arrived", false) or e.has("dying"):
+		return
+	if e.has("lock"):
+		_draw_boss_warn(e, size)
+		return
+	if not e.has("sig") or bool(e.sig.get("fired", true)):
+		return
+	var sg: Dictionary = e.sig
+	var k: float = rear
+	var venom := Color(0.55, 1.0, 0.35)
+	var tip: Vector2 = _boss_mouth(e)
+	if String(sg.kind) == "spines":   # faint lines where the fan will fly
+		var n: int = int(sg.n)
+		var aim: Vector2 = (soldier_pos - tip).normalized()
+		var first: float = -float(n - 1) * 0.5 * THORN_STEP + (THORN_STEP * 0.5 * float(sg.side) if n % 2 == 0 else 0.0)
+		for i in n:
+			var d: Vector2 = aim.rotated(first + float(i) * THORN_STEP)
+			draw_line(tip + d * 14.0, tip + d * (40.0 + 70.0 * k), Color(venom, 0.15 + 0.5 * k), 1.6, true)
+		return
+	# the wall to come: a dotted line across the sky, two posts at its gap
+	var y: float = tip.y + 34.0
+	var gl: float = float(sg.gap) - THORN_GAP * 0.5
+	var gr: float = float(sg.gap) + THORN_GAP * 0.5
+	var x: float = 6.0
+	while x < FIELD_W - 6.0:
+		if x + 10.0 < gl or x > gr:
+			draw_line(Vector2(x, y), Vector2(minf(x + 10.0, FIELD_W), y), Color(venom, 0.2 + 0.55 * k), 2.0, true)
+		x += 18.0
+	for gx in [gl, gr]:
+		draw_line(Vector2(gx, y - 14.0 - 6.0 * k), Vector2(gx, y + 14.0 + 6.0 * k), Color(0.85, 1.0, 0.6, 0.35 + 0.6 * k), 2.5, true)
+
+func _thorn_draw_walls() -> void:
+	for w in _thorn_walls:
+		var a: float = clampf(float(w.fade), 0.0, 1.0) * smoothstep(0.0, 0.3, float(w.born))
+		var y: float = float(w.y)
+		var gl: float = float(w.gap) - THORN_GAP * 0.5
+		var gr: float = float(w.gap) + THORN_GAP * 0.5
+		for seg in [Vector2(-10.0, gl), Vector2(gr, FIELD_W + 10.0)]:
+			var x: float = seg.x + 8.0
+			while x < seg.y - 6.0:
+				var wob: float = sin(time_alive * 2.2 + x * 0.05)
+				var r: float = THORN_WALL_H * 0.62 * (1.0 + 0.14 * sin(time_alive * 3.1 + x * 0.09))
+				var jy: float = sin(x * 1.7) * 4.0   # not a row of beads: each puff a little up or down
+				Backdrop.dot(self, Vector2(x + 4.0, y + jy * 0.5 - wob * 2.0), r * 1.45, Color(0.3, 0.75, 0.2, 0.1 * a))   # the soft edge of the mist
+				Backdrop.dot(self, Vector2(x, y + jy + wob * 3.0), r, Color(0.32, 0.8, 0.22, 0.3 * a))
+				Backdrop.dot(self, Vector2(x + 5.0, y - 2.0 - jy * 0.5 + wob * 2.0), r * 0.5, Color(0.7, 1.0, 0.5, 0.2 * a))
+				x += 15.0
+			draw_line(Vector2(maxf(seg.x, 0.0), y - THORN_WALL_H * 0.5), Vector2(minf(seg.y, FIELD_W), y - THORN_WALL_H * 0.5), Color(0.7, 1.0, 0.5, 0.35 * a), 1.2, true)
+			draw_line(Vector2(maxf(seg.x, 0.0), y + THORN_WALL_H * 0.5), Vector2(minf(seg.y, FIELD_W), y + THORN_WALL_H * 0.5), Color(0.7, 1.0, 0.5, 0.35 * a), 1.2, true)
+		for gx in [gl, gr]:   # the gap's edges stand out
+			draw_line(Vector2(gx, y - THORN_WALL_H * 0.75), Vector2(gx, y + THORN_WALL_H * 0.75), Color(0.85, 1.0, 0.6, 0.9 * a), 2.5, true)
+
+# a venom spine: a gold needle with a green tip and a thin white core (a boss shot: it cannot be shot down)
+func _thorn_draw_spine(eb: Dictionary) -> void:
+	var d: Vector2 = Vector2(eb.vel).normalized()
+	var p: Vector2 = eb.pos
+	Backdrop.dot(self, p, 11.0, Color(0.5, 1.0, 0.3, 0.3))
+	draw_line(p - d * 28.0, p - d * 5.0, Color(0.9, 0.72, 0.3, 0.95), 4.2, true)
+	draw_line(p - d * 9.0, p + d * 6.0, Color(0.6, 1.0, 0.4), 5.0, true)
+	draw_line(p - d * 22.0, p + d * 4.0, Color(1.0, 1.0, 0.9, 0.8), 1.3, true)
+
+func _dbg_thorn(what: String = "spines") -> void:   # capture hook: CAP_CALL="_dbg_thorn|spines" or "_dbg_thorn|wall" (or "fan" / "walldrift": the attack under way)
+	wave_spawn_t = 99.0
+	wave_queue.clear()
+	enemies.clear()
+	_spawn("thornwing")
+	var e: Dictionary = enemies[enemies.size() - 1]
+	e.erase("intro")
+	e.pos = Vector2(FIELD_W * 0.5, 220.0)
+	e.arrived = true
+	e.hp = e.hp_max * 1000.0
+	e.hp_max = e.hp
+	e.atk_t = 99.0
+	_intro = {}
+	soldier_pos = Vector2(FIELD_W * 0.5 - 40.0, BASE_Y - 200.0)
+	time_alive = maxf(time_alive, 6.0)   # (the stage-start star card is gone)
+	match what:
+		"spines", "fan":
+			_thorn_start(e, "spines", false)
+			if what == "fan":
+				e.sig.t = 0.0
+				_thorn_sig(e, e.sig)
+				for eb in enemy_bullets:
+					eb.pos = Vector2(eb.pos) + Vector2(eb.vel) * 1.1
+		_:
+			_thorn_start(e, "wall", false)
+			if what == "walldrift":
+				e.sig.t = 0.0
+				_thorn_sig(e, e.sig)
+				_thorn_walls[0].y = float(_thorn_walls[0].y) + 170.0
+				_thorn_walls[0].born = 1.0
 
 func _beam_eye(e: Dictionary) -> Vector2:
 	return EnemyRig.machine_anchor(String(e.type), "hold", e.pos, float(e.get("dsz", 0.0)))
@@ -10033,6 +10286,10 @@ func _boss_move(e: Dictionary, def: Dictionary, delta: float, live: Array) -> vo
 		if enraged and absf(soldier_pos.x - e.pos.x) < 60.0:
 			want_x += 120.0 * (1.0 if e.pos.x < FIELD_W * 0.5 else -1.0)
 		e.pos.x = lerpf(e.pos.x, want_x, delta * (1.5 if enraged else 0.9))
+	if e.type == "thornwing":   # the Hive's mini-boss: no brood, no Divers; it only attacks (THORNWING block)
+		if e.get("arrived", false):
+			_boss_attack(e, delta)
+		return
 	# angry: now and then she launches a Diver from her back
 	if enraged and e.pos.y >= 160.0:
 		e.launch_t = float(e.get("launch_t", 2.0)) - delta
@@ -10119,6 +10376,7 @@ func _boss_arrives(e: Dictionary) -> void:
 	for eb in enemy_bullets:
 		_burst(eb.pos, 5.0, Color(1.0, 0.6, 0.9), 2)
 	enemy_bullets.clear()
+	_thorn_walls.clear()   # the Thornwing's walls go with the other shots (review fix)
 	_strikes.clear()
 	_strike_cd = maxf(_strike_cd, BOSS_ENTER_T + 3.0)
 	_lanes.clear()
@@ -10138,6 +10396,7 @@ func _boss_enter_step(e: Dictionary, delta: float) -> void:
 	if int(float(e.t) / 0.4) != int((float(e.t) - delta) / 0.4):
 		_buzz(45)
 	enemy_bullets.clear()
+	_thorn_walls.clear()
 	wave_spawn_t = maxf(wave_spawn_t, 0.4)
 	_boss_bar_in = smoothstep(0.5, 0.7, k)
 	e.bar_fill = smoothstep(0.64, 0.96, k)
@@ -10213,7 +10472,7 @@ func _boss_stripe(y: float, h: float, col: Color, a: float, slide: float, dir: f
 
 func _boss_name(e: Dictionary) -> String:
 	var bname: String = String(StageData.ENEMIES[e.type].get("name", String(e.type).replace("_", " "))).to_upper()
-	if e.get("mini", false) and e.type != "wrecker" and e.type != "smelter" and e.type != "refractor" and e.type != "tempest" and e.type != "overseer":
+	if e.get("mini", false) and e.type != "wrecker" and e.type != "smelter" and e.type != "refractor" and e.type != "tempest" and e.type != "overseer" and e.type != "thornwing":
 		bname = "YOUNG " + bname
 	return bname
 
@@ -10285,6 +10544,7 @@ func _boss_defeat_step(e: Dictionary, delta: float, live: Array) -> bool:
 		e.erase("lock")
 		e.laying = 0.0
 		enemy_bullets.clear()
+		_thorn_walls.clear()
 		hitstop = 0.4   # the beat
 		shake = maxf(shake, 0.7)
 		_buzz(160)
@@ -10319,6 +10579,7 @@ func _boss_defeat_step(e: Dictionary, delta: float, live: Array) -> bool:
 		_lanes.clear()
 		_strikes.clear()
 		enemy_bullets.clear()
+		_thorn_walls.clear()
 		_kill(e)   # her worth, her shards, her gems and coins, her parts
 		_spawn_shards(e, def)   # twice the pieces of an ordinary kill
 		_boss_pieces(e, def)
@@ -10363,6 +10624,9 @@ func _boss_pieces(e: Dictionary, def: Dictionary) -> void:
 					at.atlas = body
 					at.region = Rect2(body.get_width() * gx * 0.5, body.get_height() * gy * 0.5, body.get_width() * 0.5, body.get_height() * 0.5)
 					list.append(at)
+		"thornwing":   # its wings and claws fly off (the stand-in's own pieces: the Diver's wing, the Hive Mother's claws)
+			sc = float(def.size) * 1.35 * EnemyRig.THORN_K / 220.0
+			list = [EnemyRig._t("diver_wing"), EnemyRig._t("diver_wing"), EnemyRig._t("hive_claw_l"), EnemyRig._t("hive_claw_r")]
 		"queen":
 			list = [EnemyRig._m("queen_arm_l"), EnemyRig._m("queen_arm_r")]
 		"caldera":
