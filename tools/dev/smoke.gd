@@ -1403,16 +1403,12 @@ func _check_pulse_kinds() -> void:
 	_expect(Base.pulse_of(s) == "", "an empty slot 1: a plain pulse")
 	_expect(Base.pulse_of({}) == "shield_gen", "a new save: the Shield Generator on slot 1")
 	_expect(Base.pulse_open(s) and not Base.pulse_open({"stage_unlocked": Base.PULSE_FROM}), "the pulse opens after stage %d" % Base.PULSE_FROM)
-	# NOVA BURST (2026-12-02, Rudy): its own button (not the pulse), open after stage NOVA_FROM
-	var n := {"stage_unlocked": Base.NOVA_FROM, "base": {"slots": ["radar", "", "", ""], "levels": {"radar": 1}}}
-	_expect(not Base.nova_open(n), "Nova Burst is shut until stage %d is cleared" % Base.NOVA_FROM)
-	n["stage_unlocked"] = Base.NOVA_FROM + 1
-	_expect(Base.nova_open(n) and Base.pulse_power(n) == "radar", "after stage %d Nova Burst opens and the pulse stays pod 1's (%s)" % [Base.NOVA_FROM, Base.pulse_power(n)])
-	n["pulse_pick"] = "nova"   # an old save's pick (from the first build of this) changes nothing
-	_expect(Base.pulse_power(n) == "radar", "an old \"pulse_pick\" is ignored")
+	# NOVA BURST (2026-12-02, Rudy): the power of the whole Starfall theme, with a much longer wait
+	var n := {"stage_unlocked": 30, "base": {"slots": ["reactor", "radar", "refinery", "hangar"], "levels": {"reactor": 1, "radar": 1, "refinery": 1, "hangar": 1}}}
+	_expect(Base.pulse_power(n) == "starfall" and Base.power_name("starfall") == "Nova Burst", "a whole Starfall makes the pulse Nova Burst (%s)" % Base.pulse_power(n))
 	var bsc: Script = load("res://battle.gd")
 	var cm: Dictionary = bsc.get_script_constant_map()
-	_expect(float(cm.get("NOVA_CD", 0.0)) > 1.5 * float(cm.get("PULSE_CD", 70.0)), "Nova Burst waits much longer than the Core Pulse")
+	_expect(float(cm.get("NOVA_WAIT_K", 0.0)) >= 2.0, "Nova Burst waits much longer than the Core Pulse")
 
 func _check_season() -> void:
 	var s := {"stage_unlocked": 5, "crystals": 100}

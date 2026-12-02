@@ -435,24 +435,6 @@ func _theme_card(th: String, b: Dictionary, on: Array, step: int, p_open: bool) 
 	return row
 
 # ------------------------------------------------------------------ CORE
-const NOVA_PIC := "res://cards/pic_nova_burst.png"   # Luna's Nova Burst picture (from when it was a card)
-
-func _nova_tex() -> Texture2D:
-	return load(NOVA_PIC) if ResourceLoader.exists(NOVA_PIC) else UIKit.ic("event")
-
-# Nova Burst is its own button in the fight (not the pulse, nothing to pick): one row under the core
-# saying so, lit once it is open (Rudy 2026-12-02)
-func _nova_row(data: Dictionary) -> PanelContainer:
-	var open: bool = Base.nova_open(data)
-	var row := TabKit.mile_row(_nova_tex(), Base.NOVA_NAME, Base.NOVA_SHORT, open, "Stage %d" % (Base.NOVA_FROM + 1))
-	if _nova_tex() != UIKit.ic("event"):   # her Nova Burst picture is painted as light on black: added, not laid over
-		for n in row.find_children("*", "TextureRect", true, false):
-			var add := CanvasItemMaterial.new()
-			add.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
-			(n as TextureRect).material = add
-			break
-	return row
-
 func _core(data: Dictionary, fresh: bool) -> void:
 	TabKit.clear(_body)
 	var b := Base.read(data)
@@ -507,7 +489,6 @@ func _core(data: Dictionary, fresh: bool) -> void:
 			chg.pressed.connect(_shape_sheet)
 			v.add_child(chg)
 	_body.add_child(p)
-	_body.add_child(_nova_row(data))   # Nova Burst: its own button in the fight, not the pulse
 	if Research.open(data):   # the Research Lab: its own page; this tile shows its state
 		var lab: Button = ResearchBadge.tile(func():
 			get_tree().root.set_meta("lab_back", "res://hub.tscn")

@@ -272,8 +272,15 @@ const THEMES := {
 		"bld": ["refinery", "radar", "armory", "plating"],
 		"at": {2: {"coins": 0.06}, 3: {"coins": 0.10, "crit": 0.04}, 4: {"coins": 0.16, "crit": 0.05, "pulse": 0.15}},
 		"pulse": "Gold Rush", "pulse_short": "Every bug on screen loses a quarter of its health and drops its coins"},
+	# STARFALL (Rudy 2026-12-02): the theme that brings NOVA BURST, once a power card. Its power clears every
+	# bug on screen but waits much longer than any other (battle.gd NOVA_WAIT_K). It opens by itself: the four
+	# slots are open from stage 18 and these four buildings are the late ones.
+	"starfall": {"name": "Starfall", "icon": "link_capacitor", "col": Color(1.0, 0.9, 0.6),
+		"bld": ["reactor", "radar", "refinery", "hangar"],
+		"at": {2: {"crit": 0.03}, 3: {"crit": 0.05, "dmg": 0.04}, 4: {"crit": 0.06, "dmg": 0.06}},
+		"pulse": "Nova Burst", "pulse_short": "Every bug on screen is gone; a boss takes a big hit. A long wait"},
 }
-const THEME_ORDER := ["fortress", "war_machine", "lifeline", "prospector"]
+const THEME_ORDER := ["fortress", "war_machine", "lifeline", "prospector", "starfall"]
 const THEME_FX := ["dr", "shield", "hull", "hp", "dmg", "crit", "drone", "mend", "ult", "pulse", "coins"]
 # an effect as icon + words, for the Base tab ("Base hits -5%")
 const FX_SHORT := {
@@ -405,16 +412,8 @@ static func pulse_text(id: String) -> String:
 	return String(Dictionary(PULSE.get(id, {})).get("text", ""))
 
 # WHAT THE PULSE DOES (2026-12-02, Rudy): a whole theme fielded turns the pulse into the theme's power
-# (Base.THEMES "pulse"); without one, slot 1's building shapes it as before. NOVA BURST (once a power
-# card that cleared the screen) is NOT a pulse: it is an active power with its own button over the hero
-# ability, open once stage NOVA_FROM is cleared (Rudy 2026-12-02). It clears every bug on screen (bosses
-# take a big hit) and then waits much longer than anything else (battle.gd NOVA_CD). Nothing to pick.
-const NOVA_FROM := 20
-const NOVA_NAME := "Nova Burst"
-const NOVA_SHORT := "Its own button. Clears every bug on screen; bosses take a big hit. A long wait."
-
-static func nova_open(save: Dictionary) -> bool:
-	return int(save.get("stage_unlocked", 1)) > NOVA_FROM or DevTools.on
+# (Base.THEMES "pulse"; Starfall's is NOVA BURST, once a power card); without one, slot 1's building
+# shapes it as before.
 
 # what the pulse will be: a theme id (all four fielded), a building id (slot 1), or "" (plain)
 static func pulse_power(save: Dictionary) -> String:
