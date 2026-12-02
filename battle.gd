@@ -5309,7 +5309,7 @@ func _draw() -> void:
 		Backdrop.draw_sky_palette(self, fsize, _stars, time_alive, sec.sky_top, sec.sky_bot, sec.glow, soldier_pos.x / FIELD_W - 0.5)
 		Backdrop.draw_horizon(self, fsize, BASE_Y, elite, _city, time_alive, sec.rim)
 	Backdrop.draw_base_shade(self, Vector2(FIELD_W * 0.5, BASE_Y), DOME_RX, DOME_RY)
-	Backdrop.draw_force_field(self, Vector2(FIELD_W * 0.5, BASE_Y), DOME_RX, DOME_RY, clampf(shield / shield_max, 0.0, 1.0), clampf(hull / hull_max, 0.0, 1.0), time_alive, elite, hit_t, _p2.get("dome_shell"))
+	Backdrop.draw_force_field(self, Vector2(FIELD_W * 0.5, BASE_Y), DOME_RX, DOME_RY, clampf(shield / shield_max, 0.0, 1.0), clampf(hull / hull_max, 0.0, 1.0), time_alive, elite, hit_t, _p2.get("dome_shell"), _theme_col)   # a whole theme fielded: the shield in its colour (Base.THEMES)
 	_draw_core_base()
 	_draw_pulse()
 	_draw_lanes()   # a runner is coming down this lane
@@ -8339,16 +8339,20 @@ var _dome_used := false      # the Shield Generator's emergency shield went up t
 
 # THE BASE IS A LOADOUT (Rudy 2026-11-18, his last word after trying it as cards): the buildings slotted
 # on the Base page stand from the first second at their full effect, with their level-5 special and
-# their links. NO building cards in the pick: the cards are for the hero. (A few old base cards, e.g.
+# their themes. NO building cards in the pick: the cards are for the hero. (A few old base cards, e.g.
 # Shield Surge, can still come up, each only when its building stands: see _offer.)
 var _bld_menu := {}               # the fielded buildings' levels from the Base page
-var _links_on: Array = []         # the links (Base.LINKS) live this fight
+var _themes_on := {}              # the themes live this fight (Base.THEMES): {theme: 2, 3 or 4}
+var _theme_full := ""             # the theme fielded whole ("" = none): its colour on the base, its pulse
 
 func _apply_base(sv: Dictionary) -> void:
-	_base_links = []
-	_links_on = []
+	_themes_on = {}
+	_theme_full = ""
+	_theme_col = Color(0, 0, 0, 0)
 	_pulse_cd_mult = 1.0
 	_pulse_kind = ""
+	_pulse_theme = ""
+	_pulse_nova = false
 	_pods = []
 	_base_perks = []
 	_dome_used = false
@@ -8378,8 +8382,17 @@ func _apply_base(sv: Dictionary) -> void:
 			_bld_perk(id)
 		if lv >= Base.EVO_LEVEL:
 			_bld_evolve(id)
-	_bld_links()
-	_pulse_kind = String(_base_slots[0]) if Base.PULSE.has(String(_base_slots[0])) else ""   # slot 1 shapes the Core Pulse
+	_bld_themes()
+	# what the Core Pulse does: Nova Burst when picked (and open), else a whole theme's power, else slot 1's shape
+	_pulse_nova = String(sv.get("pulse_pick", "")) == "nova" and (int(sv.get("stage_unlocked", 1)) > Base.NOVA_FROM or DevTools.on)
+	if not _pulse_nova:
+		_pulse_theme = _theme_full
+		if _pulse_theme == "":
+			_pulse_kind = String(_base_slots[0]) if Base.PULSE.has(String(_base_slots[0])) else ""   # slot 1 shapes the Core Pulse
+	if _pulse_nova:
+		_tex["nova_pic"] = UIKit.ic("event")   # (her Nova Burst card picture is light on black: the plain icon sits on the button)
+	if _pulse_theme != "":
+		_tex["theme_pic"] = Base.theme_icon(_pulse_theme)
 	shield = shield_max   # the fight starts with everything full
 	hull = hull_max
 	pilot_hp = pilot_hp_max
@@ -8427,27 +8440,30 @@ func _bld_perk(id: String) -> void:
 		"hangar": _drone_mult *= 1.2
 		"reactor": _ult_t = 0.0
 
-# two buildings that work together (Base.LINKS): live the moment the second one stands
-func _bld_links() -> void:
-	for l in Base.LINK_ORDER:
-		if _links_on.has(l):
-			continue
-		var ia := _base_slots.find(String(Base.LINKS[l].a))
-		var ib := _base_slots.find(String(Base.LINKS[l].b))
-		if ia < 0 or ib < 0:
-			continue
-		_links_on.append(l)
-		_base_links.append([ia, ib])
-		match String(l):
-			"bulwark": _base_dr = clampf(_base_dr + 0.10, 0.0, 0.6)
-			"hospital":
-				_base_repair *= 1.5
-				_base_heal *= 1.5
-			"war_room": _crit_rate += 0.04
-			"arsenal": damage_mult *= 1.05
-			"drone_bay": _drone_mult *= 1.2
-			"capacitor": _pulse_cd_mult = 0.75
-			"prospector": _coin_mult *= 1.1
+# THEMES (Base.THEMES, 2026-12-02; they replace the seven pair links): 2, 3 or 4 of a theme's buildings
+# on the base give its bonus for that step, every live theme adds up. All four: the base wears its
+# colour and the Core Pulse becomes its power (_pulse_theme_fire).
+func _bld_themes() -> void:
+	var on: Array = []
+	for id in _base_slots:
+		if String(id) != "":
+			on.append(String(id))
+	_themes_on = Base.themes_for(on)
+	_theme_full = Base.full_theme_for(on)
+	_theme_col = Base.theme_col(_theme_full) if _theme_full != "" else Color(0, 0, 0, 0)
+	var fx := Base.theme_bonus_for(on)
+	_base_dr = clampf(_base_dr + float(fx.dr), 0.0, 0.6)
+	shield_max *= 1.0 + float(fx.shield)
+	hull_max *= 1.0 + float(fx.hull)
+	pilot_hp_max += roundf(pilot_hp_max * float(fx.hp))
+	damage_mult *= 1.0 + float(fx.dmg)
+	_crit_rate += float(fx.crit)
+	_drone_mult *= 1.0 + float(fx.drone)
+	_base_repair *= 1.0 + float(fx.mend)
+	_base_heal *= 1.0 + float(fx.mend)
+	_ult_cd /= 1.0 + float(fx.ult)
+	_pulse_cd_mult *= 1.0 - clampf(float(fx.pulse), 0.0, 0.6)
+	_coin_mult *= 1.0 + float(fx.coins)
 
 # ------------------------------------------------------------------ BUILDING EVOLUTIONS (Base.EVOS, 2026-11-18)
 # A building levelled to Base.EVO_LEVEL (10) on the Base page is EVOLVED: one more thing it does in the
@@ -8679,8 +8695,8 @@ var _base_levels: Array = [0, 0, 0, 0]
 var _base_open: Array = [false, false, false, false]
 var _pod_ping_t: Array = [-9.0, -9.0, -9.0, -9.0]
 var _pods: Array = []   # {mount, pos, drop, held_by}: the built pods, for the Wrecker to grab (it took turrets once)
-var _base_links: Array = []   # [slot, slot] for every live link (Base.links): a gold line between the two pods
-var _pulse_cd_mult := 1.0     # the Capacitor link shortens the Core Pulse s recharge
+var _theme_col := Color(0, 0, 0, 0)   # a whole theme fielded: its colour on the core, the pod rims and the shield (alpha 0 = none)
+var _pulse_cd_mult := 1.0     # themes, cards and run boosts shorten the Core Pulse s recharge
 
 func _pod_held(i: int) -> bool:
 	for p in _pods:
@@ -8706,7 +8722,7 @@ func _draw_core_base() -> void:
 			pd["col"] = Color(1.0, 0.35, 0.3) if _pod_held(i) else Base.BUILDINGS[id].col
 			pd["tex"] = _tex.get("bld_" + id)
 		pods.append(pd)
-	Backdrop.draw_core_base(self, FIELD_W, BASE_Y, FIELD_H, time_alive, pods, shield / maxf(shield_max, 1.0), _base_links)
+	Backdrop.draw_core_base(self, FIELD_W, BASE_Y, FIELD_H, time_alive, pods, shield / maxf(shield_max, 1.0), _theme_col)
 	if _bcards.has("arc_tether") and _near_base():   # Arc Tether: a thin gold line from the core to the hero while it is live
 		draw_line(Vector2(FIELD_W * 0.5, BASE_Y - 34.0), soldier_pos, Color(1.0, 0.85, 0.4, 0.3 + 0.15 * sin(time_alive * 9.0)), 1.5, true)
 	if _bcards.has("coolant_vent"):   # Coolant Vent: a cold line marks where bugs slow down, with specks of frost drifting down from it
@@ -9025,13 +9041,42 @@ var _pulse_kind := ""          # the building on slot 1 ("" = a plain pulse); se
 var _pulse_dmg_t := 0.0        # seconds of the Armory's boost left (damage_mult carries it meanwhile)
 var _pulse_drone_t := 0.0      # seconds of the Hangar's scramble left
 var _pulse_shaped := 0.0       # what the last shaped pulse did, as one number (bugs, seconds, HP...; for tests)
+# A WHOLE THEME'S POWER (2026-12-02, Base.THEMES "pulse"): with all four of a theme on the base the pulse
+# does this in place of slot 1's shape. First guesses, to be tuned.
+var _pulse_theme := ""         # the theme whose power the pulse is ("" = none); set in _apply_base
+const TP_BASTION_SHOVE := 150.0   # Fortress, Bastion Burst: every bug on screen thrown this far back up...
+const TP_BASTION_STUN := 2.5      # ...and stunned this long; the wall stands TP_BASTION_WALL longer
+const TP_BASTION_WALL := 1.0
+const TP_MISSILES := 12           # War Machine, Missile Barrage: missiles, spread over the toughest bugs
+const TP_MISSILE_HP := 0.3        # a missile takes this share of a bug's full health...
+const TP_MISSILE_BOSS := 0.02     # ...of a boss's
+const TP_HEAL := 0.20             # Lifeline Surge: share of the hero's health back, the same of the shield...
+const TP_HULL := 0.08             # ...and this of the hull
+const TP_GOLD_HP := 0.25          # Prospector, Gold Rush: every bug on screen loses this share of its health
+const TP_GOLD_COINS := 1.0        # ...and drops this share of its coins at once
+# NOVA BURST (2026-12-02: no longer a power card): picked on the Base tab, open after stage Base.NOVA_FROM.
+# It clears every bug on screen (as the card did); a boss takes NOVA_BOSS of her health instead.
+const NOVA_CD_MULT := 2.2         # its wait: this many times the plain pulse's
+const NOVA_BOSS := 0.15
+var _pulse_nova := false
 
 func _pulse_col() -> Color:
+	if _pulse_nova:
+		return Color(1.0, 0.9, 0.6)
+	if _pulse_theme != "":
+		return Base.theme_col(_pulse_theme)
 	return Color(Base.BUILDINGS[_pulse_kind].col) if _pulse_kind != "" else Color(0.31, 0.88, 1.0)
 
 # the extra of the building on slot 1, on top of the plain pulse; `caught` = the non-boss bugs it stunned
+# (a whole theme or Nova Burst take its place)
 func _pulse_shape(caught: Array) -> void:
 	_pulse_shaped = 0.0
+	if _pulse_nova:
+		_nova_clear()
+		return
+	if _pulse_theme != "":
+		_pulse_theme_fire()
+		return
 	if _pulse_kind == "":
 		return
 	var col := _pulse_col()
@@ -9086,13 +9131,104 @@ func _pulse_shape(caught: Array) -> void:
 				_pulse_shaped += c
 	_pod_ping(_pulse_kind)
 
+# the whole theme's power (Base.THEMES "pulse"); _pulse_shaped = what it did, for tests
+func _pulse_theme_fire() -> void:
+	var col := _pulse_col()
+	var eye := Backdrop.core_eye(FIELD_W, BASE_Y)
+	match _pulse_theme:
+		"fortress":   # Bastion Burst: the whole screen is shoved back and stunned, the wall stands longer
+			_pulse_live += TP_BASTION_WALL
+			for e in enemies:
+				if not _can_hurt(e) or e.type == "crate":
+					continue
+				if _is_boss(e):
+					e.slow = 0.4
+					e.slow_t = TP_BASTION_STUN
+					continue
+				e.pos = Vector2(e.pos) + Vector2(0.0, -TP_BASTION_SHOVE)
+				e.freeze_t = maxf(float(e.get("freeze_t", 0.0)), TP_BASTION_STUN)
+				_pulse_shaped += 1.0
+			_fx_add("nova", eye, 520.0, 0.8, 0.0, 3.0, col)
+		"war_machine":   # Missile Barrage: missiles spread over the toughest bugs on screen
+			var tg: Array = []
+			for e in enemies:
+				if _can_hurt(e) and e.type != "crate" and float(e.hp) > 0.0:
+					tg.append(e)
+			tg.sort_custom(func(x, y): return float(x.hp) > float(y.hp))
+			if tg.is_empty():
+				return
+			for k in TP_MISSILES:
+				var e: Dictionary = tg[k % tg.size()]
+				var dmg: float = float(e.hp_max) * (TP_MISSILE_BOSS if _is_boss(e) else TP_MISSILE_HP)
+				e.hp -= dmg
+				e.hit_t = HIT_FLINCH_T
+				_count_dmg("base", dmg, e)
+				_pulse_shaped += dmg
+				if k < 8:   # a blast on each of the first few (the rest land on the same bugs)
+					_fx_add("nova", Vector2(e.pos), 46.0, 0.35, 0.0, 1.8, col)
+			_burst(eye + Vector2(0, -30), 40.0, col, 12)
+		"lifeline":   # Lifeline Surge: the hero, the shield and the hull mend at once
+			var hp_back: float = minf(roundf(pilot_hp_max * TP_HEAL), pilot_hp_max - pilot_hp)
+			pilot_hp += hp_back
+			var sh_back: float = minf(shield_max * TP_HEAL, shield_max - shield)
+			shield += sh_back
+			var hu_back: float = minf(hull_max * TP_HULL, hull_max - hull)
+			hull += hu_back
+			_pulse_shaped = hp_back + sh_back + hu_back
+			_fx_add("nova", soldier_pos, 90.0, 0.5, 0.0, 2.2, col)
+			_fx_add("nova", eye, 300.0, 0.6, 0.0, 2.4, col)
+		"prospector":   # Gold Rush: every bug on screen is hurt and drops its coins
+			for e in enemies:
+				if not _can_hurt(e) or e.type == "crate":
+					continue
+				if not _is_boss(e):
+					var dmg: float = TP_GOLD_HP * float(e.hp_max)
+					e.hp -= dmg
+					e.hit_t = HIT_FLINCH_T
+					_count_dmg("base", dmg, e)
+				var c: float = float(Dictionary(StageData.ENEMIES[e.type]).get("coins", 0.0)) * TP_GOLD_COINS
+				if c > 0.0 and not _is_boss(e):
+					gems.append({"pos": Vector2(e.pos), "tier": 0, "coin": true, "life": 16.0, "value": c * _streak_mult(),
+						"vel": Vector2(rng.randf_range(-45, 45), rng.randf_range(-75, -30))})
+					_pulse_shaped += c
+			_fx_add("nova", eye, 520.0, 0.8, 0.0, 3.0, col)
+	for id in Array(Dictionary(Base.THEMES.get(_pulse_theme, {})).get("bld", [])):
+		_pod_ping(String(id))
+
+# NOVA BURST as the Core Pulse (it was a one-use power card): every bug on screen dies, as the card's
+# did; a boss takes NOVA_BOSS of her health instead
+func _nova_clear() -> void:
+	for e in enemies.duplicate():
+		if not _can_hurt(e):
+			continue
+		if _is_boss(e):
+			var dmg: float = NOVA_BOSS * float(e.hp_max)
+			e.hp -= dmg
+			e.hit_t = HIT_FLINCH_T
+			_count_dmg("base", dmg, e)
+			continue
+		if e.type == "crate":
+			continue
+		e.hp = 0.0
+		_kill(e)
+		_pulse_shaped += 1.0
+	enemies = enemies.filter(func(e): return float(e.hp) > 0.0 or e.type == "crate" or _is_boss(e))
+	_burst(soldier_pos, 60.0, Color(1.0, 0.9, 0.6), 24)
+	_fx_add("nova", soldier_pos, 150.0, 0.7, 0.0, 4.5)   # Luna's white-gold ring sweeps the screen
+	shake = maxf(shake, 0.6)
+
 func _pulse_open() -> bool:
 	return (stage_unlocked > PULSE_FROM or DevTools.on) and not _mods.has("no_turrets") and bounty != "no_pulse"
+
+const NOVA_FIRST := 60.0   # Nova Burst's first wait in a fight (a plain pulse: 20 s)
+# the wait after a pulse: Nova Burst waits NOVA_CD_MULT times longer
+func _pulse_wait() -> float:
+	return PULSE_CD * _pulse_cd_mult * (NOVA_CD_MULT if _pulse_nova else 1.0)
 
 func _pulse_setup() -> void:
 	if _preview:
 		return
-	_pulse_t = 20.0
+	_pulse_t = NOVA_FIRST if _pulse_nova else 20.0   # (Nova Burst: a longer first wait as well)
 	_pulse_live = 0.0
 	_pulse_flash = 0.0
 	_pulse_blocked = 0
@@ -9114,7 +9250,7 @@ func _use_pulse() -> void:
 		return
 	if _pulse_t > 0.0 or paused or picking or game_over or stage_cleared or _outro_t >= 0.0:
 		return
-	_pulse_t = PULSE_CD * _pulse_cd_mult
+	_pulse_t = _pulse_wait()
 	_pulse_live = PULSE_T + _pulse_bonus + _evo_pulse
 	_pulse_flash = 1.0
 	_buzz(55)
@@ -9160,7 +9296,7 @@ func _update_pulse(delta: float) -> void:
 		_pulse_btn.position = Backdrop.core_eye(FIELD_W, BASE_Y) - Vector2(36, 30)
 		_pulse_btn.visible = _pulse_open()
 	# AUTO: the shield is low and a crowd is close, a second late
-	if auto_on and not dragging and _pulse_t <= 0.0 and _pulse_open() and shield < shield_max * 0.6:
+	if auto_on and not dragging and _pulse_t <= 0.0 and _pulse_open() and (shield < shield_max * 0.6 or (_pulse_nova and enemies.size() >= 14)):   # (Nova Burst: also on a full screen)
 		var near := 0
 		for e in enemies:
 			near += 1 if e.pos.y > BASE_Y - PULSE_REACH else 0
@@ -9180,9 +9316,16 @@ func _draw_pulse() -> void:
 	var eye := Backdrop.core_eye(FIELD_W, BASE_Y)
 	var cyan := _pulse_col().lerp(Color(0.31, 0.88, 1.0), 0.25)   # toward the colour of the building on slot 1
 	var ready := _pulse_t <= 0.0
-	if _pulse_kind != "" and _tex.has("bld_" + _pulse_kind):   # whose pulse it is: its picture in the middle of the button
+	var mid: Texture2D = null   # whose pulse it is: its picture in the middle of the button
+	if _pulse_nova:
+		mid = _tex.get("nova_pic")
+	elif _pulse_theme != "":
+		mid = _tex.get("theme_pic")
+	elif _pulse_kind != "":
+		mid = _tex.get("bld_" + _pulse_kind)
+	if mid != null:
 		Backdrop.dot(self, eye, 13.0, Color(0.03, 0.06, 0.12, 0.72))
-		draw_texture_rect(_tex["bld_" + _pulse_kind], Rect2(eye - Vector2(11, 11), Vector2(22, 22)), false, Color(1, 1, 1, 1.0 if ready else 0.55))
+		draw_texture_rect(mid, Rect2(eye - Vector2(11, 11), Vector2(22, 22)), false, Color(1, 1, 1, 1.0 if ready else 0.55))
 	if _pulse_dmg_t > 0.0 or _pulse_drone_t > 0.0:   # a boost is running: a thin arc round the hero / the drone
 		var bp: Vector2 = soldier_pos if _pulse_dmg_t > 0.0 else (_drone_pos() if _drone_on else eye)
 		var bk: float = (_pulse_dmg_t / PULSE_DMG_T) if _pulse_dmg_t > 0.0 else _pulse_drone_t / PULSE_DRONE_T
@@ -9192,7 +9335,7 @@ func _draw_pulse() -> void:
 		draw_arc(eye, 21.0 + 2.0 * beat, 0.0, TAU, 48, Color(1.0, 0.78, 0.27, 0.7 + 0.3 * beat), 2.5, true)
 	else:
 		draw_arc(eye, 21.0, 0.0, TAU, 48, Color(1, 1, 1, 0.1), 2.0, true)
-		draw_arc(eye, 21.0, -PI / 2.0, -PI / 2.0 + TAU * (1.0 - _pulse_t / (PULSE_CD * _pulse_cd_mult)), 48, Color(cyan, 0.85), 2.5, true)
+		draw_arc(eye, 21.0, -PI / 2.0, -PI / 2.0 + TAU * (1.0 - _pulse_t / _pulse_wait()), 48, Color(cyan, 0.85), 2.5, true)
 	if _pulse_live > 0.0:
 		var k := minf(_pulse_live / PULSE_T, 1.0)
 		var c := Vector2(FIELD_W * 0.5, BASE_Y)

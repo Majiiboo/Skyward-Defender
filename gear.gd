@@ -4033,7 +4033,7 @@ func _on_wing() -> void:
 # It takes the Turrets tab's place (Rudy: scrap the turrets; the base is defensive and gives
 # power-ups; pick four buildings; each has its own level).
 # REBUILT 2026-11-30 (Rudy: "just as clean as the hero menu"): the whole tab lives in base_tab.gd
-# (BaseTab: Loadout / Buildings / Links / Core, its sheets, its motion). This page only keeps one
+# (BaseTab: Loadout / Buildings / Themes / Core, its sheets, its motion). This page only keeps one
 # BaseTab in the Base box and passes _refresh_base on to it.
 var _base_tab: BaseTab = null
 

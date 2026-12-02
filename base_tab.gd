@@ -9,8 +9,9 @@ extends VBoxContainer
 #              LEVEL UP, Change, Details. Tap a pod to pick it; tap it again (or an empty one) to choose.
 #   BUILDINGS  all nine as picture cards: level, one icon + number for the job, the pod it stands on,
 #              a padlock and the stage for the closed ones, NEW on one that just opened.
-#   LINKS      the seven pairs as pictures joined by a line that is lit when both stand on the base.
-#   CORE       the Core Pulse and the building on pod 1 that shapes it; the Research Lab.
+#   THEMES     the four themes (Base.THEMES): each its four buildings as pictures (the fielded ones lit), its
+#              2 / 3 / 4 bonuses with the reached ones lit, and the Core Pulse power the whole set gives.
+#   CORE       the Core Pulse: what it does now (Nova Burst, a whole theme, or pod 1), the choice; the Lab.
 # Choosing is always a comparison: the picker sheet shows the candidate against what stands there.
 # No rule, price or number lives here: Base (base.gd) has them all. Short words: Base.LINE and friends.
 
@@ -24,7 +25,7 @@ var _card_slot: VBoxContainer = null
 var _grid: GridContainer = null
 var _shown := -1              # the sub-tab _body holds now
 var _sheet: Control = null    # the sheet open now (one at a time)
-const NAMES := ["Loadout", "Buildings", "Links", "Core"]
+const NAMES := ["Loadout", "Buildings", "Themes", "Core"]
 
 func _init(h = null) -> void:
 	host = h
@@ -62,17 +63,17 @@ func _open_ids(data: Dictionary) -> Array:
 			out.append(String(id))
 	return out
 
-# the links live with these four slots
-func _links_for(slots: Array) -> Array:
+# the buildings that count with these four slots (on open pods)
+func _on_for(slots: Array) -> Array:
 	var on: Array = []
 	for i in Base.SLOTS:
 		if String(slots[i]) != "" and _open(i):
 			on.append(String(slots[i]))
-	var out: Array = []
-	for l in Base.LINK_ORDER:
-		if on.has(String(Base.LINKS[l].a)) and on.has(String(Base.LINKS[l].b)):
-			out.append(String(l))
-	return out
+	return on
+
+# the themes live with these four slots: {theme: step 2 / 3 / 4}
+func _themes_for(slots: Array) -> Dictionary:
+	return Base.themes_for(_on_for(slots))
 
 # put `id` on a pod; a building that stood on another pod trades places with the one here, so the
 # base never loses a building by a move (Base.place alone leaves the old pod empty)
@@ -107,7 +108,7 @@ func refresh(arrive: bool = false) -> void:
 	match sub:
 		0: _loadout(data, fresh)
 		1: _buildings(data, fresh)
-		2: _links(data, fresh)
+		2: _themes(data, fresh)
 		_: _core(data, fresh)
 	if fresh and not arrive:
 		UIKit.swap_in(_body, 0, 6.0)
@@ -164,10 +165,10 @@ func _loadout(data: Dictionary, fresh: bool) -> void:
 				pd["flash"] = float(old.get("flash", 0.0))
 		pods.append(pd)
 		locked.append("" if open else "Stage %d" % int(Base.SLOT_OPENS_AFTER[i]))
-	var pairs: Array = []
-	for l in Base.links(data):
-		pairs.append([b.slots.find(String(Base.LINKS[l].a)), b.slots.find(String(Base.LINKS[l].b))])
-	_deck.show_pods(pods, pairs, locked, slot, "on" if Base.pulse_open(data) else "off")
+	var full := Base.full_theme_for(_on_for(b.slots))   # a whole theme: the base wears its colour
+	# pod 1's beads to the core: only while pod 1 shapes the pulse (a whole theme or Nova Burst take its place)
+	var pmark := "off" if not Base.pulse_open(data) else ("on" if Base.pulse_power(data) == String(b.slots[0]) else "")
+	_deck.show_pods(pods, Base.theme_col(full) if full != "" else Color(0, 0, 0, 0), locked, slot, pmark)
 	var old_id := String(_card_slot.get_meta("id", "-"))
 	var old_lv := int(_card_slot.get_meta("lv", 0))
 	TabKit.clear(_card_slot)
@@ -220,18 +221,18 @@ func _pod_card(data: Dictionary, b: Dictionary, from_lv: int) -> PanelContainer:
 	var line := UIKit.label(Base.line(id), 13, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
 	line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(line)
-	# what it gives: now -> next, then what is live on top (its link, its pulse shape) as small gold chips
+	# what it gives: now -> next, then what is live on top (its themes, its pulse shape) as small gold chips
 	var chips := HFlowContainer.new()
 	chips.alignment = FlowContainer.ALIGNMENT_CENTER
 	chips.add_theme_constant_override("h_separation", 8)
 	chips.add_theme_constant_override("v_separation", 6)
 	var stat := TabKit.stat_chip(Base.stat_icon(id), "%s %s" % [Base.stat_name(id), Base.gain(id, lv)], Base.gain(id, lv + 1) if lv < Base.MAX_LEVEL else "", 16)
 	chips.add_child(stat)
-	var live: Array = Base.links(data)
-	for lk in Base.links_of(id):
-		if live.has(String(lk.id)):
-			chips.add_child(TabKit.live_chip(Base.pic(String(lk.with)), String(lk.name)))
-	if slot == 0 and Base.pulse_open(data):
+	var live: Dictionary = Base.themes_live(data)
+	for th in Base.themes_of(id):   # its themes that are live: the theme's symbol and how many of four stand
+		if live.has(th):
+			chips.add_child(TabKit.live_chip(Base.theme_icon(th), "%s %d/4" % [Base.theme_name(th), int(live[th])]))
+	if slot == 0 and Base.pulse_open(data) and Base.pulse_power(data) == id:
 		chips.add_child(TabKit.live_chip(UIKit.ic("ic_energy"), Base.pulse_name(id)))
 	v.add_child(chips)
 	if from_lv > 0 and from_lv != lv:   # it just went up: the level and the number answer
@@ -309,108 +310,161 @@ func _buildings(data: Dictionary, fresh: bool) -> void:
 	if fresh:
 		UIKit.fade_rows(_grid)
 
-# ------------------------------------------------------------------ LINKS
-func _links(data: Dictionary, fresh: bool) -> void:
+# ------------------------------------------------------------------ THEMES
+# One card a theme: its symbol, name and how many of its four stand (2 / 3 / 4 lights it); the four
+# building pictures (fielded = lit, not built = dark); the three steps as icon + number, the reached
+# ones lit; the pulse the whole set gives. A whole theme wears its colour on the card's edge.
+func _themes(data: Dictionary, fresh: bool) -> void:
 	if not fresh:
 		return
 	var b := Base.read(data)
-	var live: Array = Base.links(data)
+	var on: Array = _on_for(b.slots)
+	var live: Dictionary = Base.themes_for(on)
 	var rows := VBoxContainer.new()
-	rows.add_theme_constant_override("separation", 8)
+	rows.add_theme_constant_override("separation", 10)
 	_body.add_child(rows)
-	for l in Base.LINK_ORDER:
-		var d: Dictionary = Base.LINKS[l]
-		var sh: Dictionary = Base.LINK_SHORT[l]
-		var a := String(d.a)
-		var c := String(d.b)
-		var on: bool = live.has(String(l))
-		var own_a: bool = b.levels.has(a) or DevTools.on
-		var own_b: bool = b.levels.has(c) or DevTools.on
-		var row := Button.new()
-		row.custom_minimum_size = Vector2(0, 64)
-		var sb := UIKit.glass(18)
-		if on:
-			sb.border_color = Color(UIKit.GOLD, 0.8)
-			sb.bg_color = Color(0.11, 0.1, 0.07, 0.96)
-		for st in ["normal", "hover", "pressed", "disabled"]:
-			row.add_theme_stylebox_override(st, sb)
-		row.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
-		var h := HBoxContainer.new()
-		h.set_anchors_preset(Control.PRESET_FULL_RECT)
-		h.offset_left = 12.0
-		h.offset_right = -12.0
-		h.add_theme_constant_override("separation", 0)
-		h.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var pa := TabKit.pic(Base.pic(a), 46.0, not own_a)
-		pa.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		h.add_child(pa)
-		var wire := Control.new()   # the line between the two: lit and gold when the link is live
-		wire.custom_minimum_size = Vector2(34, 46)
-		wire.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		wire.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var lk: Texture2D = UIKit.ic("link_" + String(l))   # Luna's symbol of this link, on the line between the two
-		if lk != null:
-			var li := TextureRect.new()
-			li.texture = lk
-			li.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-			li.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-			li.set_anchors_preset(Control.PRESET_CENTER)
-			li.offset_left = -12.0
-			li.offset_right = 12.0
-			li.offset_top = -12.0
-			li.offset_bottom = 12.0
-			li.modulate = Color(1, 1, 1, 1.0 if on else 0.45)
-			li.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			li.z_index = 1
-			wire.add_child(li)
-		wire.draw.connect(func():
-			var y := wire.size.y * 0.5
-			if on:
-				wire.draw_line(Vector2(2, y), Vector2(wire.size.x - 2.0, y), Color(UIKit.GOLD, 0.25), 6.0, true)
-				wire.draw_line(Vector2(2, y), Vector2(wire.size.x - 2.0, y), UIKit.GOLD, 2.2, true)
-			else:
-				for k in 4:
-					wire.draw_line(Vector2(4.0 + k * 7.5, y), Vector2(8.0 + k * 7.5, y), Color(1, 1, 1, 0.22), 2.0, true))
-		h.add_child(wire)
-		var pb := TabKit.pic(Base.pic(c), 46.0, not own_b)
-		pb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		h.add_child(pb)
-		var gap := Control.new()
-		gap.custom_minimum_size = Vector2(12, 0)
-		gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		h.add_child(gap)
-		var nv := VBoxContainer.new()
-		nv.alignment = BoxContainer.ALIGNMENT_CENTER
-		nv.add_theme_constant_override("separation", 0)
-		nv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		nv.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var nm := UIKit.title(String(d.name), 15, UIKit.GOLD if on else (UIKit.TEXT if own_a and own_b else UIKit.SOFT))
-		nm.clip_text = true
-		nv.add_child(nm)
-		var wl := UIKit.label(String(sh.what), 12, UIKit.SOFT)
-		wl.clip_text = true
-		nv.add_child(wl)
-		h.add_child(nv)
-		var num := UIKit.iconed(UIKit.ic(String(sh.icon)), String(sh.num), 15, UIKit.GOLD if on else UIKit.TEXT, 20.0)
-		num.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		num.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		if not (own_a and own_b):
-			num.modulate = Color(1, 1, 1, 0.55)
-		h.add_child(num)
-		row.add_child(h)
-		var say: String = "Live in your next fight." if on else ("Field both to light it." if own_a and own_b else "Build both, then field them.")
-		row.pressed.connect(func(): UIKit.toast(host, say, null, UIKit.GOLD if on else UIKit.TEXT))
-		UIKit.press_fx(row)
-		rows.add_child(row)
+	for th in Base.THEME_ORDER:
+		rows.add_child(_theme_card(String(th), b, on, int(live.get(th, 0)), Base.pulse_open(data)))
 	UIKit.fade_rows(rows)
 
+func _theme_card(th: String, b: Dictionary, on: Array, step: int, p_open: bool) -> Button:
+	var d: Dictionary = Base.THEMES[th]
+	var tcol: Color = Base.theme_col(th)
+	var n := Base.theme_count(th, on)
+	var full: bool = n >= 4
+	var row := Button.new()
+	var sb := UIKit.glass(18)
+	if full:
+		sb.border_color = Color(tcol, 0.9)
+		sb.set_border_width_all(2)
+		sb.bg_color = Color(tcol.darkened(0.82), 0.96)
+	elif step > 0:
+		sb.border_color = Color(tcol, 0.45)
+	for st in ["normal", "hover", "pressed", "disabled"]:
+		row.add_theme_stylebox_override(st, sb)
+	row.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 8)
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var m := MarginContainer.new()
+	m.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for side in ["left", "right", "top", "bottom"]:
+		m.add_theme_constant_override("margin_" + side, 12)
+	m.add_child(v)
+	m.set_anchors_preset(Control.PRESET_FULL_RECT)
+	row.add_child(m)
+	# the head: symbol, name, count
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 8)
+	head.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var ic := TabKit.pic(Base.theme_icon(th), 30.0, step == 0)
+	ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	head.add_child(ic)
+	var nm := UIKit.title(String(d.name), 17, tcol if step > 0 else UIKit.TEXT)
+	nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	nm.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	head.add_child(nm)
+	var cnt := UIKit.chip("%d/4" % n, tcol if step > 0 else UIKit.SOFT)
+	cnt.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	head.add_child(cnt)
+	v.add_child(head)
+	# the four buildings
+	var pics := HBoxContainer.new()
+	pics.alignment = BoxContainer.ALIGNMENT_CENTER
+	pics.add_theme_constant_override("separation", 10)
+	pics.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for bid in Array(d.bld):
+		var id := String(bid)
+		var cell := Control.new()
+		cell.custom_minimum_size = Vector2(54, 54)
+		cell.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var lit: bool = on.has(id)
+		var own: bool = b.levels.has(id) or DevTools.on
+		var bc: Color = Color(Base.BUILDINGS[id].col)
+		cell.draw.connect(func():
+			var c := cell.size * 0.5
+			cell.draw_circle(c, 26.0, Color(bc, 0.16) if lit else Color(1, 1, 1, 0.04))
+			cell.draw_arc(c, 26.0, 0.0, TAU, 40, Color(tcol, 0.95) if lit else Color(1, 1, 1, 0.12), 2.0 if lit else 1.0, true))
+		var pp := TabKit.pic(Base.pic(id), 40.0, not own)
+		pp.set_anchors_preset(Control.PRESET_CENTER)
+		pp.offset_left = -20.0
+		pp.offset_right = 20.0
+		pp.offset_top = -20.0
+		pp.offset_bottom = 20.0
+		if own and not lit:
+			pp.modulate = Color(1, 1, 1, 0.5)
+		cell.add_child(pp)
+		pics.add_child(cell)
+	v.add_child(pics)
+	# the three steps: 2, 3, 4 as a small badge and icon + number pieces; reached = lit
+	for s in [2, 3, 4]:
+		var reached: bool = step >= int(s)
+		var line := HBoxContainer.new()
+		line.add_theme_constant_override("separation", 8)
+		line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var badge := UIKit.chip(str(s), tcol if reached else Color(UIKit.SOFT, 0.6))
+		badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		line.add_child(badge)
+		var fl := HFlowContainer.new()
+		fl.add_theme_constant_override("h_separation", 10)
+		fl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		fl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		for piece in Base.theme_lines(th, int(s)):
+			var it := UIKit.iconed(UIKit.ic(String(piece.icon)), "%s %s" % [String(piece.num), String(piece.what)], 12, UIKit.TEXT if reached else UIKit.SOFT, 15.0)
+			it.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			if not reached:
+				it.modulate = Color(1, 1, 1, 0.6)
+			fl.add_child(it)
+		line.add_child(fl)
+		v.add_child(line)
+	# the pulse a whole set gives
+	var pl := HBoxContainer.new()
+	pl.add_theme_constant_override("separation", 8)
+	pl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var pchip := TabKit.live_chip(UIKit.ic("ic_energy"), "Pulse: %s" % String(d.pulse), full and p_open)
+	pchip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pl.add_child(pchip)
+	v.add_child(pl)
+	var say: String = String(d.pulse_short) if full else ("Field all four for its pulse." if n >= 2 else "Field two or more to light it.")
+	row.pressed.connect(func(): UIKit.toast(host, say, Base.theme_icon(th), tcol if full else UIKit.TEXT))
+	UIKit.press_fx(row)
+	# a Button does not grow with its content: size it to the margin box once laid out
+	row.custom_minimum_size = Vector2(0, 0)
+	m.minimum_size_changed.connect(func(): row.custom_minimum_size.y = m.get_combined_minimum_size().y)
+	row.custom_minimum_size.y = m.get_combined_minimum_size().y
+	return row
+
 # ------------------------------------------------------------------ CORE
+const NOVA_COL := Color(1.0, 0.9, 0.6)
+const NOVA_PIC := "res://cards/pic_nova_burst.png"   # Luna's Nova Burst picture (from when it was a card)
+
+func _nova_tex() -> Texture2D:
+	return load(NOVA_PIC) if ResourceLoader.exists(NOVA_PIC) else UIKit.ic("event")
+
+# the pulse choice (save "pulse_pick": "nova" or "" = the base's own power)
+func _set_pulse_pick(v: String) -> void:
+	var data := _data()
+	if String(data.get("pulse_pick", "")) == v:
+		return
+	if v == "":
+		data.erase("pulse_pick")
+	else:
+		data["pulse_pick"] = v
+	host._write_data(data)
+	Sfx.play("tap")
+	refresh()
+
 func _core(data: Dictionary, fresh: bool) -> void:
 	TabKit.clear(_body)
 	var b := Base.read(data)
 	var open: bool = Base.pulse_open(data)
 	var id := String(b.slots[0])
+	var power := Base.pulse_power(data)   # "nova", a theme, pod 1's building or ""
 	var col: Color = Base.BUILDINGS[id].col if id != "" else UIKit.CYAN
+	if power == "nova":
+		col = NOVA_COL
+	elif Base.THEMES.has(power):
+		col = Base.theme_col(power)
 	var p := UIKit.panel(22)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 8)
@@ -439,18 +493,52 @@ func _core(data: Dictionary, fresh: bool) -> void:
 		ll.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		v.add_child(ll)
 	else:
-		v.add_child(UIKit.title(Base.pulse_name(id) if id != "" else "No shape", 24, UIKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER))
-		var sl := UIKit.label(String(Base.PULSE_SHORT.get(id, Base.PULSE_LINE)), 13, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
+		v.add_child(UIKit.title(Base.power_name(power) if power != "" else "No shape", 24, col if power == "nova" or Base.THEMES.has(power) else UIKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER))
+		var sl := UIKit.label(Base.power_short(power), 13, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
 		sl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		v.add_child(sl)
-		var who := HBoxContainer.new()
+		var who := HBoxContainer.new()   # where the power comes from
 		who.alignment = BoxContainer.ALIGNMENT_CENTER
-		who.add_child(TabKit.live_chip(Base.pic(id) if id != "" else UIKit.ic("ic_base"), "Pod 1" + ((" · " + String(Base.BUILDINGS[id].name)) if id != "" else " is empty"), id != ""))
+		if power == "nova":
+			who.add_child(TabKit.live_chip(UIKit.ic("event"), "Long wait", true))
+		elif Base.THEMES.has(power):
+			who.add_child(TabKit.live_chip(Base.theme_icon(power), "%s · all four" % Base.theme_name(power), true))
+		else:
+			who.add_child(TabKit.live_chip(Base.pic(id) if id != "" else UIKit.ic("ic_base"), "Pod 1" + ((" · " + String(Base.BUILDINGS[id].name)) if id != "" else " is empty"), id != ""))
 		v.add_child(who)
-		var chg := UIKit.teal_button("Change shape", 14)
-		chg.custom_minimum_size = Vector2(0, 46)
-		chg.pressed.connect(_shape_sheet)
-		v.add_child(chg)
+		# THE CHOICE: the base's own power (a whole theme, else pod 1) or Nova Burst
+		var pick := HBoxContainer.new()
+		pick.add_theme_constant_override("separation", 8)
+		var nova: bool = power == "nova"
+		var own_tex: Texture2D = UIKit.ic("ic_base")
+		var full := Base.full_theme(data)
+		if full != "":
+			own_tex = Base.theme_icon(full)
+		elif id != "":
+			own_tex = Base.pic(id)
+		var own_name: String = Base.power_name(full) if full != "" else (Base.pulse_name(id) if id != "" else "Plain wall")
+		var ca := TabKit.pick_card({"tex": own_tex, "name": own_name, "col": Base.theme_col(full) if full != "" else UIKit.CYAN, "h": 104.0, "on": not nova, "sel": not nova})
+		ca.pressed.connect(func(): _set_pulse_pick(""))
+		pick.add_child(ca)
+		var nb := {"tex": _nova_tex(), "name": Base.NOVA_NAME, "col": NOVA_COL, "h": 104.0, "on": nova, "sel": nova}
+		if not Base.nova_open(data):
+			nb["lock"] = "Stage %d" % Base.NOVA_FROM
+		var cn := TabKit.pick_card(nb)
+		cn.disabled = not Base.nova_open(data)
+		if _nova_tex() != UIKit.ic("event"):   # her Nova Burst picture is painted as light on black: added, not laid over
+			for n in cn.find_children("*", "TextureRect", true, false):
+				var add := CanvasItemMaterial.new()
+				add.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+				(n as TextureRect).material = add
+				break
+		cn.pressed.connect(func(): _set_pulse_pick("nova"))
+		pick.add_child(cn)
+		v.add_child(pick)
+		if not nova and full == "":
+			var chg := UIKit.teal_button("Change shape", 14)
+			chg.custom_minimum_size = Vector2(0, 46)
+			chg.pressed.connect(_shape_sheet)
+			v.add_child(chg)
 	_body.add_child(p)
 	if Research.open(data):   # the Research Lab: its own page; this tile shows its state
 		var lab: Button = ResearchBadge.tile(func():
@@ -540,16 +628,20 @@ func _picker(at: int) -> void:
 			cmp.add_child(TabKit.cmp_row(Base.stat_icon(cur), Base.stat_name(cur), Base.gain(cur, Base.level(b, cur)), "0", -1))
 		if from < 0 or not _open(from):
 			cmp.add_child(TabKit.cmp_row(Base.stat_icon(id), Base.stat_name(id), "0", Base.gain(id, Base.level(b, id)), 1))
-		var l0 := _links_for(b.slots)
-		var l1 := _links_for(after.slots)
-		for l in Base.LINK_ORDER:
-			var had: bool = l0.has(String(l))
-			var has: bool = l1.has(String(l))
-			if had != has:
-				var sh: Dictionary = Base.LINK_SHORT[l]
-				cmp.add_child(TabKit.cmp_row(UIKit.ic(String(sh.icon)), "%s link" % String(Base.LINKS[l].name), "", String(sh.num) if has else "lost", 1 if has else -1))
-		if Base.pulse_open(data) and String(after.slots[0]) != String(b.slots[0]):
-			cmp.add_child(TabKit.cmp_row(UIKit.ic("ic_energy"), "Pulse", Base.pulse_name(String(b.slots[0])), Base.pulse_name(String(after.slots[0])) if String(after.slots[0]) != "" else "none", 0))
+		var t0 := _themes_for(b.slots)
+		var t1 := _themes_for(after.slots)
+		for th in Base.THEME_ORDER:   # a theme that changes step: its count now -> then
+			var s0 := int(t0.get(th, 0))
+			var s1 := int(t1.get(th, 0))
+			if s0 != s1:
+				cmp.add_child(TabKit.cmp_row(Base.theme_icon(th), Base.theme_name(th), ("%d/4" % s0) if s0 > 0 else "", ("%d/4" % s1) if s1 > 0 else "off", 1 if s1 > s0 else -1))
+		if Base.pulse_open(data):   # what the pulse would be: a whole theme takes over, or pod 1 changes its shape
+			var d_after := data.duplicate()
+			d_after["base"] = Base.write(after)
+			var p0 := Base.pulse_power(data)
+			var p1 := Base.pulse_power(d_after)
+			if p0 != p1:
+				cmp.add_child(TabKit.cmp_row(UIKit.ic("ic_energy"), "Pulse", Base.power_name(p0), Base.power_name(p1), 0))
 		if cmp.get_child_count() == 1:
 			cmp.add_child(TabKit.cmp_row(UIKit.ic("ic_base"), "Trades places with pod %d" % (from + 1), "", "same bonuses", 0))
 		UIKit.fade_rows(cmp)
@@ -671,20 +763,24 @@ func _fill_building(r: Dictionary, id: String, from_lv: int) -> void:
 	if from_lv > 0 and from_lv != lv:
 		UIKit.pulse(lvl, 1.4)
 		UIKit.pulse(stat, 1.12)
-	# what else it can do: two milestones, its links, its pulse shape; gold = live now
+	# what else it can do: two milestones, its themes, its pulse shape; gold = live now
 	var rows := VBoxContainer.new()
 	rows.add_theme_constant_override("separation", 6)
 	body.add_child(rows)
 	rows.add_child(TabKit.mile_row(Base.pic(id), "Lv.%d perk" % Base.PERK_LEVEL, String(Base.PERK_SHORT[id]), own and Base.has_perk(b, id), "Lv.%d" % Base.PERK_LEVEL))
 	rows.add_child(TabKit.mile_row(Base.pic(id), Base.evo_name(id), String(Base.EVO_SHORT[id]), own and Base.has_evo(b, id), "Lv.%d" % Base.EVO_LEVEL))
-	var live: Array = Base.links(data)
-	for lk in Base.links_of(id):
-		var sh: Dictionary = Base.LINK_SHORT[String(lk.id)]
-		var on: bool = live.has(String(lk.id))
-		var num := UIKit.iconed(UIKit.ic(String(sh.icon)), String(sh.num), 13, UIKit.GOLD if on else UIKit.SOFT, 16.0)
-		rows.add_child(TabKit.mile_row(Base.pic(String(lk.with)), "%s link" % String(lk.name), "With the %s" % String(Base.BUILDINGS[String(lk.with)].name), on, "", num))
+	var live: Dictionary = Base.themes_live(data)
+	var on_now: Array = _on_for(b.slots)
+	for th in Base.themes_of(id):   # the themes it belongs to: the others in it, and how many of four stand now
+		var others: Array = []
+		for ob in Array(Base.THEMES[th].bld):
+			if String(ob) != id:
+				others.append(String(Base.BUILDINGS[String(ob)].name))
+		var on: bool = live.has(th)
+		var cnt := UIKit.chip("%d/4" % Base.theme_count(th, on_now), Base.theme_col(th) if on else UIKit.SOFT)
+		rows.add_child(TabKit.mile_row(Base.theme_icon(th), "%s theme" % Base.theme_name(th), "With " + ", ".join(others), on, "", cnt))
 	var p_open: bool = Base.pulse_open(data)
-	rows.add_child(TabKit.mile_row(UIKit.ic("ic_energy"), "%s pulse" % Base.pulse_name(id), String(Base.PULSE_SHORT[id]), own and p_open and String(b.slots[0]) == id, "Pod 1" if p_open else "Stage %d" % Base.PULSE_FROM))
+	rows.add_child(TabKit.mile_row(UIKit.ic("ic_energy"), "%s pulse" % Base.pulse_name(id), String(Base.PULSE_SHORT[id]), own and p_open and Base.pulse_power(data) == id, "Pod 1" if p_open else "Stage %d" % Base.PULSE_FROM))
 	if from_lv < 0:
 		UIKit.fade_rows(rows)
 	# the one thing to do

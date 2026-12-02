@@ -246,36 +246,130 @@ static func evos(save: Dictionary) -> Array:
 			out.append(String(id))
 	return out
 
-# LINKS (2026-11-10): two buildings that work together. Field both (on open slots, any two) and
-# the link is live: one more bonus on top of what each gives alone. Every building has at least
-# one partner, so "which four" is also "which pairs". The fight draws a gold line between linked pods.
-const LINKS := {
-	"bulwark":    {"a": "shield_gen", "b": "plating",  "name": "Bulwark",        "text": "Hits on the base are 10% weaker"},
-	"hospital":   {"a": "repair_bay", "b": "medbay",   "name": "Field Hospital", "text": "Mending after a wave is 50% stronger, base and hero"},
-	"war_room":   {"a": "armory",     "b": "radar",    "name": "War Room",       "text": "Crit rate +4%"},
-	"arsenal":    {"a": "armory",     "b": "hangar",   "name": "Arsenal",        "text": "Hero damage +5%"},
-	"drone_bay":  {"a": "hangar",     "b": "reactor",  "name": "Drone Bay",      "text": "Drone damage +20%"},
-	"capacitor":  {"a": "reactor",    "b": "shield_gen", "name": "Capacitor",    "text": "The Core Pulse recharges 25% faster"},
-	"prospector": {"a": "refinery",   "b": "radar",    "name": "Prospector",     "text": "Coins from fights +10%"},
+# THEMES (Rudy 2026-12-02: the seven pair links become named themes). A theme is FOUR buildings.
+# Field 2 of them (on open slots) for a small bonus, 3 for a bigger one, all 4 for a big one: then the
+# base wears the theme's colour (core light, pod rims, the shield; Luna paints a dressed base later)
+# and the Core Pulse becomes the theme's own power (battle.gd _pulse_theme_fire). A building sits in
+# one or two themes, so "which four" is also "which theme". Nothing is saved: computed from the slots.
+# "at" = what the theme gives with 2 / 3 / 4 fielded, as totals (not added up). Effect keys (battle.gd
+# _bld_themes applies them): dr = hits on the base weaker, shield / hull / hp / dmg / drone / coins = +share,
+# crit = crit rate, mend = mending after a wave stronger, ult = the hero's ability charges faster,
+# pulse = the Core Pulse recharges faster (its wait is cut by this share).
+const THEMES := {
+	"fortress": {"name": "Fortress", "icon": "link_bulwark", "col": Color(0.42, 0.7, 1.0),
+		"bld": ["shield_gen", "plating", "repair_bay", "reactor"],
+		"at": {2: {"dr": 0.05}, 3: {"dr": 0.10, "shield": 0.10}, 4: {"dr": 0.15, "shield": 0.20, "pulse": 0.20}},
+		"pulse": "Bastion Burst", "pulse_short": "Every bug on screen is thrown back and stunned"},
+	"war_machine": {"name": "War Machine", "icon": "link_arsenal", "col": Color(1.0, 0.42, 0.25),
+		"bld": ["armory", "radar", "reactor", "hangar"],
+		"at": {2: {"dmg": 0.05}, 3: {"dmg": 0.08, "ult": 0.10}, 4: {"dmg": 0.12, "ult": 0.15, "drone": 0.25}},
+		"pulse": "Missile Barrage", "pulse_short": "A volley of missiles at the toughest bugs"},
+	"lifeline": {"name": "Lifeline", "icon": "link_hospital", "col": Color(0.42, 1.0, 0.6),
+		"bld": ["medbay", "repair_bay", "shield_gen", "hangar"],
+		"at": {2: {"hp": 0.08}, 3: {"hp": 0.12, "mend": 0.4}, 4: {"hp": 0.15, "mend": 0.5, "pulse": 0.10}},
+		"pulse": "Lifeline Surge", "pulse_short": "The hero heals 20%, the shield 20%, the hull 8%"},
+	"prospector": {"name": "Prospector", "icon": "link_prospector", "col": Color(1.0, 0.8, 0.3),
+		"bld": ["refinery", "radar", "armory", "plating"],
+		"at": {2: {"coins": 0.06}, 3: {"coins": 0.10, "crit": 0.04}, 4: {"coins": 0.16, "crit": 0.05, "pulse": 0.15}},
+		"pulse": "Gold Rush", "pulse_short": "Every bug on screen loses a quarter of its health and drops its coins"},
 }
-const LINK_ORDER := ["bulwark", "hospital", "war_room", "arsenal", "drone_bay", "capacitor", "prospector"]
+const THEME_ORDER := ["fortress", "war_machine", "lifeline", "prospector"]
+const THEME_FX := ["dr", "shield", "hull", "hp", "dmg", "crit", "drone", "mend", "ult", "pulse", "coins"]
+# an effect as icon + words, for the Base tab ("Base hits -5%")
+const FX_SHORT := {
+	"dr":     {"icon": "st_def",    "what": "Base hits", "sign": "-"},
+	"shield": {"icon": "st_def",    "what": "Shield",    "sign": "+"},
+	"hull":   {"icon": "ic_base",   "what": "Hull",      "sign": "+"},
+	"hp":     {"icon": "st_hp",     "what": "Health",    "sign": "+"},
+	"dmg":    {"icon": "st_atk",    "what": "Damage",    "sign": "+"},
+	"crit":   {"icon": "st_crit",   "what": "Crit rate", "sign": "+"},
+	"drone":  {"icon": "tab_drone", "what": "Drone",     "sign": "+"},
+	"mend":   {"icon": "ic_cell",   "what": "Mending",   "sign": "+"},
+	"ult":    {"icon": "ic_energy", "what": "Ability wait", "sign": "-"},
+	"pulse":  {"icon": "ic_energy", "what": "Pulse wait",   "sign": "-"},
+	"coins":  {"icon": "ic_coin",   "what": "Coins",     "sign": "+"},
+}
 
-# the links live this fight: both buildings standing on open slots
-static func links(save: Dictionary) -> Array:
-	var on: Array = stats(save).on
-	var out: Array = []
-	for l in LINK_ORDER:
-		if on.has(String(LINKS[l].a)) and on.has(String(LINKS[l].b)):
-			out.append(l)
+# how many of a theme's four stand in `on`
+static func theme_count(th: String, on: Array) -> int:
+	var n := 0
+	for id in Array(THEMES[th].bld):
+		n += 1 if on.has(String(id)) else 0
+	return n
+
+# 0, 2, 3 or 4: the step a count reaches (one building alone gives nothing)
+static func theme_step(n: int) -> int:
+	return n if n >= 2 else 0
+
+# {theme: step} for every theme with 2 or more of its buildings on open slots
+static func themes_live(save: Dictionary) -> Dictionary:
+	return themes_for(stats(save).on)
+
+static var THEMES_ON := true   # (a what-if switch for tools/balance_sim.gd SIM_THEMES=0: no theme does anything)
+
+static func themes_for(on: Array) -> Dictionary:
+	var out := {}
+	if not THEMES_ON:
+		return out
+	for th in THEME_ORDER:
+		var st := theme_step(theme_count(String(th), on))
+		if st > 0:
+			out[String(th)] = st
 	return out
 
-# the links a building can form: [{"id", "with", "name", "text"}]
-static func links_of(id: String) -> Array:
+# the theme fielded whole ("" = none; four slots hold one whole theme at most)
+static func full_theme(save: Dictionary) -> String:
+	return full_theme_for(stats(save).on)
+
+static func full_theme_for(on: Array) -> String:
+	if not THEMES_ON:
+		return ""
+	for th in THEME_ORDER:
+		if theme_count(String(th), on) >= 4:
+			return String(th)
+	return ""
+
+# the themes a building belongs to
+static func themes_of(id: String) -> Array:
 	var out: Array = []
-	for l in LINK_ORDER:
-		var d: Dictionary = LINKS[l]
-		if String(d.a) == id or String(d.b) == id:
-			out.append({"id": l, "with": String(d.b) if String(d.a) == id else String(d.a), "name": String(d.name), "text": String(d.text)})
+	for th in THEME_ORDER:
+		if Array(THEMES[th].bld).has(id):
+			out.append(String(th))
+	return out
+
+# what the live themes give together, every effect key (0.0 = nothing)
+static func theme_bonus(save: Dictionary) -> Dictionary:
+	return theme_bonus_for(stats(save).on)
+
+static func theme_bonus_for(on: Array) -> Dictionary:
+	var out := {}
+	for k in THEME_FX:
+		out[k] = 0.0
+	var live := themes_for(on)
+	for th in live:
+		var d: Dictionary = Dictionary(THEMES[th].at).get(int(live[th]), {})
+		for k in d:
+			out[k] = float(out.get(k, 0.0)) + float(d[k])
+	return out
+
+static func theme_name(th: String) -> String:
+	return String(Dictionary(THEMES.get(th, {})).get("name", ""))
+
+static func theme_col(th: String) -> Color:
+	return Color(Dictionary(THEMES.get(th, {})).get("col", Color(0, 0, 0, 0)))
+
+static func theme_icon(th: String) -> Texture2D:
+	return UIKit.ic(String(Dictionary(THEMES.get(th, {})).get("icon", "ic_base")), "ic_base")
+
+# one step's effects as short pieces: [{"icon", "num", "what"}]
+static func theme_lines(th: String, step: int) -> Array:
+	var out: Array = []
+	var d: Dictionary = Dictionary(THEMES[th].at).get(step, {})
+	for k in THEME_FX:
+		if float(d.get(k, 0.0)) <= 0.0:
+			continue
+		var fs: Dictionary = FX_SHORT[k]
+		out.append({"icon": String(fs.icon), "num": "%s%d%%" % [String(fs.sign), roundi(float(d[k]) * 100.0)], "what": String(fs.what)})
 	return out
 
 # THE CORE PULSE IS SHAPED BY SLOT 1 (2026-11-18): the building on the FIRST slot adds one thing to
@@ -310,6 +404,44 @@ static func pulse_name(id: String) -> String:
 static func pulse_text(id: String) -> String:
 	return String(Dictionary(PULSE.get(id, {})).get("text", ""))
 
+# WHAT THE PULSE DOES (2026-12-02, Rudy): a whole theme fielded turns the pulse into the theme's power
+# (Base.THEMES "pulse"); without one, slot 1's building shapes it as before. NOVA BURST (once a power
+# card that cleared the screen) is a pulse of its own from stage NOVA_FROM: the player picks it on the
+# Base tab (save "pulse_pick" = "nova"; "" = the theme / slot-1 power). It clears every bug on screen
+# (bosses take a big hit) and waits NOVA_CD_MULT times longer than any other pulse (battle.gd).
+const NOVA_FROM := 20
+const NOVA_NAME := "Nova Burst"
+const NOVA_SHORT := "Clears every bug on screen. Bosses take a big hit. A long wait."
+
+static func nova_open(save: Dictionary) -> bool:
+	return int(save.get("stage_unlocked", 1)) > NOVA_FROM or DevTools.on
+
+# the player's choice, as the fight will read it: "nova" only once it is open
+static func pulse_pick(save: Dictionary) -> String:
+	return "nova" if String(save.get("pulse_pick", "")) == "nova" and nova_open(save) else ""
+
+# what the pulse will be: "nova", a theme id (all four fielded), a building id (slot 1), or "" (plain)
+static func pulse_power(save: Dictionary) -> String:
+	if pulse_pick(save) == "nova":
+		return "nova"
+	var th := full_theme(save)
+	return th if th != "" else pulse_of(save)
+
+# its name and one short line, whatever kind it is
+static func power_name(p: String) -> String:
+	if p == "nova":
+		return NOVA_NAME
+	if THEMES.has(p):
+		return String(THEMES[p].pulse)
+	return pulse_name(p) if p != "" else "Plain wall"
+
+static func power_short(p: String) -> String:
+	if p == "nova":
+		return NOVA_SHORT
+	if THEMES.has(p):
+		return String(THEMES[p].pulse_short)
+	return String(PULSE_SHORT.get(p, PULSE_LINE))
+
 # a building's picture: Luna's render (base/bld_<id>.png, tools/cut_base2.gd), else its icon
 static var _pics := {}
 static func pic(id: String) -> Texture2D:
@@ -321,7 +453,7 @@ static func pic(id: String) -> Texture2D:
 # ------------------------------------------------------------------ SHORT WORDS (base_tab.gd, 2026-11-30)
 # Rudy: "easily explained, so you don't have to read a paragraph". One line of about eight words a
 # building, and every bonus as an icon + a number. DISPLAY ONLY: nothing above reads these, no rule
-# or number changes. The long texts (text / PERKS / EVOS / LINKS / PULSE) stay for the other pages.
+# or number changes. The long texts (text / PERKS / EVOS / PULSE) stay for the other pages.
 const LINE := {
 	"shield_gen": "A stronger shield over the base.",
 	"repair_bay": "Mends shield and hull after every wave.",
@@ -357,16 +489,6 @@ const EVO_SHORT := {
 	"reactor":    "The Core Pulse lasts 2 s longer",
 	"radar":      "Runners arrive at half health",
 	"refinery":   "Every 10th coin is worth five",
-}
-# a link as icon + number + two words
-const LINK_SHORT := {
-	"bulwark":    {"icon": "st_def",    "num": "-10%", "what": "Base hits"},
-	"hospital":   {"icon": "ic_cell",   "num": "+50%", "what": "Mending"},
-	"war_room":   {"icon": "st_crit",   "num": "+4%",  "what": "Crit rate"},
-	"arsenal":    {"icon": "st_atk",    "num": "+5%",  "what": "Hero damage"},
-	"drone_bay":  {"icon": "tab_drone", "num": "+20%", "what": "Drone damage"},
-	"capacitor":  {"icon": "ic_energy", "num": "+25%", "what": "Pulse recharge"},
-	"prospector": {"icon": "ic_coin",   "num": "+10%", "what": "Coins"},
 }
 const PULSE_SHORT := {
 	"shield_gen": "The wall stands 1.5 s longer",
