@@ -3534,6 +3534,18 @@ func _level_sheet() -> void:
 func _stat_strs(st: Dictionary) -> Array:
 	return ["+%d%%" % roundi((float(st.damage) - 1.0) * 100.0), str(roundi(float(st.hp))), "%.1f%%" % (float(st.def) * 100.0)]
 
+# the level sheet's "every N s": the same total as the Stats sheet (Heroes.cd_total) when this hero can be
+# flown; a hero not owned yet shows his step's wait with his level's cut only
+func _lv_ability_wait(data: Dictionary, id: String) -> float:
+	var sv: Dictionary = data.duplicate(true)
+	var hb = sv.get("hero", null)
+	if typeof(hb) == TYPE_DICTIONARY:
+		hb["selected"] = id
+		if Heroes.selected(Heroes.read(sv)) == id:
+			return float(Heroes.cd_total(sv, BATTLE.PULSE_CD).ability)
+	var h := Heroes.read(data)
+	return Heroes.ability_cd(Heroes.star(h, id)) * (1.0 - Heroes.cd_cut_hero(Heroes.level(h, id)))
+
 func _lvl_refresh(pop: bool) -> void:
 	if not is_instance_valid(_lvl_layer) or _lv_ui.is_empty():
 		return
@@ -3551,7 +3563,7 @@ func _lvl_refresh(pop: bool) -> void:
 	_lv_ui.rar.add_child(UIKit.chip(Gates.step_name(star), Gates.step_color(star)))
 	_lv_ui.ladder.queue_redraw()
 	var abil: Dictionary = Heroes.ABILITIES.get(id, {})
-	_lv_ui.ab.text = "%s: %s  ·  every %d s" % [String(abil.get("name", "")), String(abil.get("text", "")), roundi(Heroes.ability_cd(star) * (1.0 - Heroes.cd_cut_hero(lv)))]
+	_lv_ui.ab.text = "%s: %s  ·  every %d s" % [String(abil.get("name", "")), String(abil.get("text", "")), roundi(_lv_ability_wait(data, id))]
 	# COOLDOWNS FROM LEVELLING: "Ability wait -4%  ·  -6% at Lv.30" (the hero s own share; the full total is on Stats)
 	var cd_next := (floori(float(lv) / float(Heroes.CD_HERO_EVERY)) + 1) * Heroes.CD_HERO_EVERY
 	var cd_txt := Heroes.cd_line(Heroes.cd_cut_hero(lv))
