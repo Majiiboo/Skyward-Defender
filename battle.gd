@@ -4338,15 +4338,15 @@ func _pick_card(id: String) -> void:
 	match id:
 		"point_blank": _close_cd = lv
 		"far_reach": _far_cd = lv
-		"rapid_pulse": fire_rate_mult *= 1.14 if top else 1.08
+		"rapid_pulse": fire_rate_mult *= 1.15 if top else 1.10
 		"hair_trigger":   # a trade: much faster fire, a little less a shot (the top pick loses nothing)
-			fire_rate_mult *= 1.20 if top else 1.12
+			fire_rate_mult *= 1.25 if top else 1.16
 			if not top:
-				damage_mult *= 0.95
+				damage_mult *= 0.94
 		"heavy_caliber":   # the other trade: much bigger hits, a little slower fire
-			damage_mult *= 1.22 if top else 1.14
+			damage_mult *= 1.25 if top else 1.18
 			if not top:
-				fire_rate_mult *= 0.94
+				fire_rate_mult *= 0.93
 		"overdrive":
 			_od_need = [30, 25, 25, 20, 20][i5]
 			_od_len = [4.0, 4.0, 5.5, 5.5, 7.0][i5]
@@ -4359,14 +4359,14 @@ func _pick_card(id: String) -> void:
 		"shrapnel":
 			_shrap_n = [4, 4, 6, 6, 8][i5]
 			_shrap_dmg = [0.35, 0.5, 0.5, 0.65, 0.8][i5]
-		"heavy_bolts": damage_mult *= 1.18 if top else 1.10
+		"heavy_bolts": damage_mult *= 1.20 if top else 1.15
 		"burst_fire":
 			if lv == 3:
 				_burst_pen = 0.28
 			else:
 				burst_count += 1
 		"aegis":
-			var hp_up: float = 40.0 if top else 20.0   # Aegis: max HP, healed now
+			var hp_up: float = 40.0 if top else 30.0   # Aegis: max HP, healed now
 			pilot_hp_max += hp_up
 			_aegis_flash = 1.0
 			if _rig_view:
@@ -4377,8 +4377,8 @@ func _pick_card(id: String) -> void:
 			magnet_radius = _magnet_base + 40.0 * magnet_level + (20.0 if top else 0.0)   # +40 px per card (on top of the boots)
 			_gem_xp_mult *= 1.15 if top else 1.1
 		"reinforced_hull":
-			var sh_up: float = 40.0 if top else 22.0
-			var hu_up: float = 25.0 if top else 15.0
+			var sh_up: float = 40.0 if top else 30.0
+			var hu_up: float = 25.0 if top else 20.0
 			shield_max += sh_up
 			shield = minf(shield + sh_up, shield_max)
 			hull_max += hu_up
@@ -4411,21 +4411,21 @@ func _pick_card(id: String) -> void:
 			else:
 				_drone_mult *= float(1 + lv) / float(lv)   # +100% of the drone s own damage a level (x2, x3, x4, x5)
 		"killer_instinct":
-			_crit_dmg += 0.25 if top else 0.15
-			_crit_rate += 0.04 if top else 0.02
+			_crit_dmg += 0.30 if top else 0.20
+			_crit_rate += 0.05 if top else 0.03
 		"frost_rounds": frost_level += 1
 		# talent cards (Talents.CARD_AT, dev197)
-		"focus_fire": damage_mult *= 1.09 if top else 1.05
-		"salvage": _coin_mult += 0.27 if top else 0.12
+		"focus_fire": damage_mult *= 1.10 if top else 1.06
+		"salvage": _coin_mult += 0.25 if top else 0.15
 		"second_wind": _second_wind = int(card_levels[id])
 		"mirror_shell": _mirror = int(card_levels[id])
-		"shield_recharge": _shield_rate += 0.012 if top else 0.006
-		"field_medic": _regen_every = [6.0, 5.0, 4.0, 3.0, 2.0][i5]
+		"shield_recharge": _shield_rate += [0.01, 0.01, 0.01, 0.005, 0.01][i5]
+		"field_medic": _regen_every = [5.0, 4.0, 3.0, 2.0, 1.5][i5]
 		# base cards (Cards "bcard"): one per building, taken once; what each does is in _bc_* below
 		"reflective_barrier", "field_repairs", "full_magazine", "low_orbit_care", "spiked_hull", "guard_wing", "arc_tether", "target_lock", "coolant_vent":
 			_bc_take(id)
 		"core_overload":
-			var cd_k: float = 0.8 if top else 0.9
+			var cd_k: float = 0.8 if top else 0.85
 			_pulse_cd_mult *= cd_k
 			_pulse_t *= cd_k
 		# hero cards (Cards "hero"): the build-up over the five picks
@@ -8420,7 +8420,7 @@ func _bld_perk(id: String) -> void:
 	_base_perks.append(id)
 	match id:
 		"armory": _crit_rate += 0.05
-		"medbay": _second_wind = maxi(_second_wind, 2)
+		"medbay": _second_wind = maxi(_second_wind, 1)
 		"hangar": _drone_mult *= 1.2
 		"reactor": _ult_t = 0.0
 
@@ -11077,11 +11077,12 @@ var _far_card := 0
 var _close_cd := 0   # Point Blank (any hero): its level
 var _far_cd := 0     # Far Reach (any hero): its level
 # FIVE-LEVEL TABLES (2026-12-02; index = the card s level, 0 = not taken): Cards.LEVELS says the same in words
-const CLOSE_K := [0.0, 0.10, 0.20, 0.30, 0.40, 0.55]      # Point Blank: close bugs take this much more
-const FAR_K := [0.0, 0.08, 0.16, 0.24, 0.32, 0.45]        # Far Reach and Long Shot: far bugs take this much more
-const FROST_SLOW := [0.15, 0.15, 0.20, 0.30, 0.40, 0.55]  # Frost Rounds: slow (level 0 = a frost weapon alone)
-const MIRROR_BACK := [0.4, 0.55, 0.7, 0.85, 1.0]          # Mirror Shell: share of a stopped shot thrown back (index = level - 1)
-const WIND_HP := [0.3, 0.45, 0.6, 0.8, 1.0]               # Second Wind: health it leaves you with (index = level - 1)
+const CLOSE_K := [0.0, 0.15, 0.30, 0.45, 0.55, 0.70]      # Point Blank: close bugs take this much more
+const FAR_K := [0.0, 0.12, 0.24, 0.36, 0.45, 0.60]        # Far Reach: far bugs take this much more
+const ORBIT_K := [0.0, 0.08, 0.16, 0.24, 0.32, 0.45]      # Long Shot (Orbit s card)
+const FROST_SLOW := [0.15, 0.15, 0.30, 0.45, 0.50, 0.60]  # Frost Rounds: slow (level 0 = a frost weapon alone)
+const MIRROR_BACK := [0.5, 0.65, 0.8, 0.9, 1.0]          # Mirror Shell: share of a stopped shot thrown back (index = level - 1)
+const WIND_HP := [0.5, 0.6, 0.75, 0.9, 1.0]               # Second Wind: health it leaves you with (index = level - 1)
 var _far_crit := false
 var _screw_every := 0
 var _screw_rico := false
@@ -11457,7 +11458,7 @@ func _hk_pre(b: Dictionary, e: Dictionary, dmg: float) -> float:
 	if _far_cd > 0:     # Far Reach: nothing within 260 px, full from 420
 		dmg *= 1.0 + float(FAR_K[clampi(_far_cd, 0, 5)]) * clampf((d - 260.0) / 160.0, 0.0, 1.0)
 	if _far_card > 0:   # Long Shot (Orbit s card)
-		dmg *= 1.0 + float(FAR_K[clampi(_far_card, 0, 5)]) * clampf((d - 120.0) / 200.0, 0.0, 1.0)
+		dmg *= 1.0 + float(ORBIT_K[clampi(_far_card, 0, 5)]) * clampf((d - 120.0) / 200.0, 0.0, 1.0)
 		if _far_crit and d > 360.0 and not b.get("lucky", false):
 			b.lucky = true
 			dmg *= _crit_dmg
