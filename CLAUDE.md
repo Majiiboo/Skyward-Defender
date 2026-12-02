@@ -10,7 +10,7 @@ reviews are in the REVIEW-*.md files.
   (ticked = built and checked) and holds the open DECISION: his new evolution rule (main card at its top +
   partner once) took the test player from 4-6 evolutions a fight to under 1; stages 1-9 still fine, 10+ mostly
   lost (the stages were built around the old free evolution at pick 3). Measured options are in that file.
-- About 15 commits since dev408, NOT pushed. A test APK of them: Desktop `skybound-test-2dec.apk` (same version
+- Pushed as dev416 (2026-12-02, night). README-RUDY.md was found scrambled since commit d7c3af8 (one line after every line); restored.
   code 408, installs over dev408 with `adb install -r`). Smoke OK, modes_check 78/78, lesson_test OK.
 - New tools: tools/dev/menu_probe.gd (menu frame times, MP_TAPS / MP_SUBTABS / MP_ALONE), tools/dev/lesson_test.gd.
   Phone frame times without the editor: `adb shell dumpsys SurfaceFlinger --timestats` (see the session of 12-02).
@@ -109,7 +109,7 @@ of each REVIEW file. Decided 2026-12-01: healing from a building, drone or card 
 
 ## Rules that matter
 - Build number: export_presets.cfg version/code and version/name ("1.0-devNN") must go UP
-  every package. Current: dev408 (code 408). Commit every finished item locally; push ONLY when Rudy
+  every package. Current: dev416 (code 416). Commit every finished item locally; push ONLY when Rudy
   asks, then `bash tools/dev/bump_build.sh N` (N = updates since the last push), one
   README-RUDY.md block in plain English, WhatsNew.NOTES (at most 8 lines).
 - Never commit `a.tmp` (`git add -A . ':!a.tmp'`). Never leave `override.cfg` behind.

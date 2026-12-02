@@ -6,14 +6,14 @@ extends RefCounted
 # README-RUDY.md keeps the full story). Also opened from Settings > About.
 
 const NOTES := [
-	["A harder, longer game", "More bugs from stage 6. The first boss can be lost. Coins and crystals come slower, so upgrades take some work."],
-	["Sparks joins you", "Beat the stage 10 boss and Sparks is yours, free, at level 10."],
-	["Play your favourite", "The right element is a small bonus now. A levelled hero can fight on any planet."],
-	["Six new heroes", "Orbit, Patch, Tundra, Inkwell, Mirage and Blaze, each with his own weapon, cards and look in the fight."],
-	["The Keycard opens the pod", "New pods: your Keycard slides in, the orb lights up, the doors part and the rewards are dealt as cards."],
-	["Continue after a crash", "If the game closes in a fight, Home offers to put you back on the wave you were on."],
-	["Cleaner menus", "Quests, the Research Lab, Campaign, Base and Drone were rebuilt: sub-tabs, pictures, short lines."],
-	["Expedition, Horde, Boss Rush", "A ladder of expeditions with three lives, a Horde climb that ends, an endless Boss Rush, Today's Mission."],
+	["Waves flow on", "No pause and no gem pull between waves. Your gems fly to you when the stage is won."],
+	["Two new cards", "Point Blank hits close bugs harder, Far Reach hits far bugs harder."],
+	["Gentler starts", "From stage 10 the first waves are lighter and your first cards come quicker."],
+	["Smoother on phones", "The game now uses the lighter graphics mode on phones."],
+	["Sparks joins you", "Beat the stage 10 boss and Sparks is yours, free."],
+	["Store pods on display", "Pods stand on a lit platform with a slow glow."],
+	["Fixes", "Back closes pop-ups again, Next stage moves one stage, daily quests work again, the bottom bar stays after the Forge."],
+	["A harder, longer game", "More bugs from stage 6. The first boss can be lost. Coins and crystals come slower."],
 ]
 
 # a NEW player has never seen any build: he is not shown a list of changes (the first-hour review found
