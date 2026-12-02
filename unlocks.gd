@@ -29,7 +29,7 @@ extends RefCounted
 
 const UNLOCKS := {
 	# the battle buttons and modes of 2026-11-10 (battle.gd ABILITY_FROM / AUTO_FROM, Promotion.DAILY_FROM / TWIST_FROM)
-	"ability":   {"stage": 2,  "name": "Hero ability", "go": [], "pic": "el_energy",
+	"ability":   {"stage": 0,  "quiet": true, "name": "Hero ability", "go": [], "pic": "el_energy",   # (stage 1 teaches it in the fight since 2026-12-02)
 		"text": "The round button at the bottom left of a fight: your hero's big move, about every 40 seconds."},
 	"auto":      {"stage": 3,  "name": "AUTO pilot", "go": [], "pic": "ic_energy",
 		"text": "Tap AUTO in a fight and an autopilot flies and aims for you. Your own hands still beat it."},

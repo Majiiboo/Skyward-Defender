@@ -466,10 +466,20 @@ static func partner_for(id: String, levels: Dictionary) -> String:
 
 # A card you already hold comes up more often, and so does the partner of an offensive card you
 # hold: with about 19 picks a stage, a build has to be able to come together.
+static var EVO_MAIN_W := 2.0      # (dials for the simulator: SIM_EVO_MAIN_W / SIM_EVO_PARTNER_W)
+static var EVO_PARTNER_W := 4.0
 static func _weight(levels: Dictionary, id: String) -> float:
 	var w := float(WEIGHTS[CARDS[id].rarity])
+	# EVOLUTIONS WITHIN REACH (2026-12-02: with the main card + partner rule the test player took about 0.3 evolutions a
+	# fight where the stages were tuned for 4 to 6): a main card he has started comes back more often, and so does
+	# the partner of a main card he holds (battle _offer also deals that partner once the main card is at its top)
 	if int(levels.get(id, 0)) > 0:
 		w *= 3.0 if type_of(id) == "off" else 1.6
+		var ev := evolves_to(id)
+		if ev != "" and not levels.has(ev):
+			w *= EVO_MAIN_W
+	elif partner_for(id, levels) != "":
+		w *= EVO_PARTNER_W
 	return w
 
 # Pick `count` distinct cards from the pool, weighted by rarity, skipping maxed ones.

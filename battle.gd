@@ -271,6 +271,9 @@ var _tex := {}
 var _safe_top := 0.0              # notch / camera cutout height (SafeAreaMargin.top_inset)
 var _hp_lost := 0.0               # this stage (star objective 3: take no damage)
 var _vacuum_t := 0.0              # > 0: every pickup flies to the pilot (wave end)
+var _wave_t := -1.0                # the wave timer: seconds left before the next wave comes anyway (-1 = not running)
+var _wave_t_max := 0.0             # its length on this stage (0 = no timer)
+var _wave_armed := false           # the timer has started for this wave
 var _outro_t := -1.0              # >= 0: stage won, the closing flight is playing
 var _outro_lift := -1.0           # when (in _outro_t) he lifted off
 var _press := {}                 # finger down: {pos, t, moved} (long-press on a turret shows its range)
@@ -863,6 +866,7 @@ func _start_stage() -> void:
 		_resume_begin()   # an interrupted fight: its cards, levels, damage and wave back
 	else:
 		_resume_clear()
+	_lesson = 1 if _lesson_due() else 0   # the ability lesson (stage 1, once a save)
 	EnemyRig.warm(waves)   # every enemy of this stage loaded now, under the veil (stage 7 stuttered as each new bug arrived, 2026-12-02)
 	_start_wave()
 	_maybe_brief()
@@ -890,7 +894,10 @@ func _crowd(v: float) -> float:
 	# it builds over the first waves of a stage (CROWD_WAVE0 of it in wave 1, all of it from wave 7; was half and wave 4): no cards yet then
 	return lerpf(1.0, v, k * minf(1.0, CROWD_WAVE0 + CROWD_WAVE_STEP * wave_index))
 
-func _start_wave() -> void:
+func _start_wave(forced: bool = false) -> void:
+	_wave_t = -1.0   # WAVE TIMER (Rudy 2026-12-02): it starts once this wave has fully arrived
+	_wave_armed = false
+	_wave_t_max = _wave_timer_len()
 	_bc_lock = 3 if _bcards.has("target_lock") else 0
 	wave_queue.clear()
 	if wave_index > 0 and wave_index < waves.size():
@@ -898,10 +905,10 @@ func _start_wave() -> void:
 	if wave_index >= waves.size():
 		return
 	_checkpoint()   # RESUME AFTER A CRASH: where the fight stands as this wave starts
-	if _aegis_heal and wave_index > 0 and pilot_hp < pilot_hp_max:
+	if _aegis_heal and wave_index > 0 and not forced and pilot_hp < pilot_hp_max:
 		pilot_hp = minf(pilot_hp + 25.0, pilot_hp_max)   # Aegis overcharged: a heal between waves
 		_float_text(soldier_pos + Vector2(0, -40), "+25 HP", Color(1.0, 0.5, 0.6))
-	if wave_index > 0:
+	if wave_index > 0 and not forced:   # (a wave pushed in by the timer was not cleared: no mend)
 		_wave_patch()   # every cleared wave mends the shield a little
 	_plan_runners()
 	_plan_supply()
@@ -1113,6 +1120,8 @@ func _process(delta: float) -> void:
 		queue_redraw()
 		return
 	delta *= game_speed
+	if _lesson > 0 and _lesson < 4:
+		delta = _lesson_step(delta)   # the ability lesson on stage 1: the world slows while it waits for the tap
 	# hit feel: a big kill slows the world for a blink; hits shake the screen a little
 	if hitstop > 0.0:
 		hitstop -= delta
@@ -1191,6 +1200,21 @@ func _process(delta: float) -> void:
 	_step_effects(delta)
 	_pilot_motion(delta)
 	anim.update(_wanted_pose(), delta)
+	# THE WAVE TIMER (Rudy 2026-12-02: "start the next wave while there's still enemies on screen... if you take a
+	# long time to kill one wave, another wave starts"): once a wave has fully arrived a timer runs; when it runs
+	# out the next wave comes even though bugs are left (never a boss wave: a boss keeps his entrance). Off on
+	# stages 1-2 and in Horde, Boss Rush and Expeditions (_wave_timer_len). A thin bar under the wave counter.
+	if _wave_t_max > 0.0 and wave_queue.is_empty() and not stage_cleared and _outro_t < 0.0 and not picking:
+		if not _wave_armed:
+			_wave_armed = true
+			_wave_t = _wave_t_max
+		elif _wave_t >= 0.0:
+			_wave_t -= delta
+			if _wave_t <= 0.0:
+				_wave_t = -1.0
+				if not enemies.is_empty() and wave_index + 1 < waves.size() and not _wave_has_boss(wave_index + 1):
+					wave_index += 1
+					_start_wave(true)
 	if pilot_hp <= 0.0 or hull <= 0.0:
 		_end_run(false)
 	elif wave_queue.is_empty() and enemies.is_empty() and _lanes.is_empty() and not stage_cleared and _outro_t < 0.0 and not _preview:
@@ -4542,6 +4566,21 @@ func _offer() -> Array:
 	# EVOLUTIONS EARNED, NOT HANDED OUT (Rudy 2026-12-02): an evolution whose main card is at its top level
 	# and whose partner was taken once sits in the MIDDLE slot of every pick until it is taken; a bond that
 	# is ready takes the first slot. Nothing is forced: the player may still take a plain card.
+	# the PARTNER of a main card that is at its top and has no partner yet is dealt into the last slot: from there the
+	# evolution is one pick away (2026-12-02, with the main card + partner rule; see Cards._weight)
+	for f in Cards.evos_open(_hero_id, _hero_lv, card_levels, _drone_on):
+		var mn := String(Cards.FUSIONS[f].parts[0])
+		var pt := String(Cards.FUSIONS[f].parts[1])
+		if not Cards.CARDS.has(mn) or not Cards.CARDS.has(pt) or Cards.CARDS[pt].has("building"):
+			continue
+		if Cards.CARDS[pt].has("hero") and String(Cards.CARDS[pt].hero) != _hero_id:
+			continue
+		if int(card_levels.get(mn, 0)) >= int(Cards.CARDS[mn].max) and int(card_levels.get(pt, 0)) == 0 and Cards.unlock_level(pt) <= _hero_lv and not picks.has(pt):
+			if picks.size() >= 3:
+				picks[2] = pt
+			else:
+				picks.append(pt)
+			break
 	var ready := Cards.evos_ready(_hero_id, _hero_lv, card_levels, _drone_on)
 	var bonds_ready := Cards.bonds_open(card_levels, _fielded())
 	if not ready.is_empty():
@@ -6023,6 +6062,13 @@ func _draw_hud() -> void:
 		_hc.draw_string(hud_font, Vector2(wx, y2), "WAVE", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, muted)
 		_hc.draw_string(title_font, Vector2(wx + 38.0, y2), "%d/%d" % [wave_now, waves.size()], HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color.WHITE)
 		wx += 96.0
+	# the wave timer: a thin bar under the wave counter that empties (cyan, then amber, then red), no words
+	if _wave_t > 0.0 and _wave_t_max > 0.0 and not picking:
+		var tbw: float = maxf(wx - 27.0, 40.0)
+		var tf: float = clampf(_wave_t / _wave_t_max, 0.0, 1.0)
+		var tcol: Color = cyan if tf > 0.5 else (Color(1.0, 0.75, 0.3) if tf > 0.25 else Color(1.0, 0.4, 0.35))
+		_hc.draw_rect(Rect2(17.0, y2 + 5.0, tbw, 2.0), Color(1, 1, 1, 0.12))
+		_hc.draw_rect(Rect2(17.0, y2 + 5.0, tbw * tf, 2.0), tcol)
 	# how many bugs this wave still holds (waiting to arrive + on the field): the player sees its end coming
 	var left_n: int = wave_queue.size() + enemies.size()
 	if left_n != _hud_left_n:
@@ -6081,6 +6127,8 @@ func _draw_hud() -> void:
 	_draw_card_row(Vector2(14.0, HUD_H + 26.0))   # its own row under the XP bar
 	_draw_auto_btn()
 	_draw_ult_btn()
+	if _lesson == 3:
+		_draw_lesson()   # the ability lesson: rings and an arrow at the button while the world waits
 	_draw_wing_chip()
 	_draw_overdrive()
 	if picking:   # a pick is open over the fight: the passing items (streak, boss bar, NEW ENEMY card) stay out of its way
@@ -6942,7 +6990,7 @@ func _wave_patch() -> void:
 # One big move per hero on a cooldown (the button bottom left, mirror of AUTO): the thing that makes
 # six heroes six ways to play. Open once stage ABILITY_FROM is cleared. The cooldown shortens with
 # his rarity step (Heroes.ability_cd). AUTO presses it too, late and only on a crowd or a boss.
-const ABILITY_FROM := 2
+const ABILITY_FROM := 0   # (was 2: the button was there but locked on stages 1-2; since 2026-12-02 it works from the start and stage 1 teaches it, _lesson)
 var _ult_cd := 40.0       # the full cooldown
 var _ult_t := 12.0        # seconds until it is ready (a run starts with a short wait)
 var _ult_live := 0.0      # Rook / Hollow: seconds of the effect left
@@ -12049,3 +12097,86 @@ func _resume_begin() -> void:
 	kills = maxi(int(rs.get("kills", 0)), 0)
 	_coins_f = maxf(float(rs.get("coins", 0.0)), 0.0)
 	wave_index = clampi(int(rs.get("wave", 0)), 0, maxi(waves.size() - 1, 0))
+
+# THE WAVE TIMER'S LENGTH (Rudy 2026-12-02): none on stages 1-2 ("in the beginning you can play it that way") nor in
+# Horde, Boss Rush, Expeditions, trials or the Try window; 20 s from stage 3, down to 12 s at stage 60. WAVE_T_EARLY /
+# WAVE_T_LATE are dials for the simulator (SIM_WAVE_T=0 switches it off).
+static var WAVE_T_EARLY := 20.0
+static var WAVE_T_LATE := 12.0
+static var WAVE_T_ON := true
+func _wave_timer_len() -> float:
+	if not WAVE_T_ON or horde or boss_rush or run_mode or _preview or _is_trial() or stage < 3:
+		return 0.0
+	return lerpf(WAVE_T_EARLY, WAVE_T_LATE, clampf(float(stage - 3) / 57.0, 0.0, 1.0))
+
+func _wave_has_boss(i: int) -> bool:
+	if i < 0 or i >= waves.size() or typeof(waves[i]) != TYPE_ARRAY:
+		return false
+	for e in waves[i]:
+		if typeof(e) == TYPE_ARRAY and not (e as Array).is_empty() and StageData.is_boss(String(e[0])):
+			return true
+	return false
+
+# THE ABILITY LESSON (Rudy 2026-12-02: "nobody knows what it is or what it's there for... at the end of stage 1, a rush
+# of enemies, it slows down the fight, it glows with a pointing hand, asking you to click it, and people learn it on
+# the spot"). Stage 1, Standard, once per save ("ability_taught"). As the last wave has arrived a rush of scouts comes
+# in; when the sky is full the world slows almost to a stop, the button glows and an arrow points at it; the tap
+# fires the ability and the world comes back to speed. The one time the fight screen gets something new on it.
+var _lesson := 0          # 0 off, 1 waiting for the last wave, 2 the rush is coming in, 3 slowed, waiting for the tap, 4 done
+var _lesson_t := 0.0
+const LESSON_RUSH := 9
+const LESSON_SLOW := 0.06
+
+func _lesson_due() -> bool:
+	if stage != 1 or elite or horde or boss_rush or run_mode or daily or event_run or bounty != "" or _is_trial() or _preview:
+		return false
+	return _ability_open() and not bool(_read_save().get("ability_taught", false))
+
+func _lesson_step(delta: float) -> float:
+	match _lesson:
+		1:
+			if wave_index >= waves.size() - 1 and wave_queue.is_empty():
+				for i in LESSON_RUSH:
+					_spawn("scout", Vector2(FIELD_W * (0.12 + 0.76 * float(i) / float(LESSON_RUSH - 1)), -30.0 - 26.0 * float(i % 3)))
+				_ult_t = 0.0   # ready for the lesson
+				_lesson = 2
+				_lesson_t = 0.0
+		2:
+			_lesson_t += delta
+			var seen := 0
+			for e in enemies:
+				if float(e.pos.y) > 90.0:
+					seen += 1
+			if seen >= 6 or _lesson_t > 4.0:
+				_lesson = 3
+				_lesson_t = 0.0
+				_ult_t = 0.0
+				Sfx.play("unlock")
+		3:
+			if _ult_t > 0.0:   # it was fired (by the tap, or by AUTO)
+				_lesson = 4
+				_write_save({"ability_taught": true})
+				return delta
+			return delta * LESSON_SLOW
+	return delta
+
+func _draw_lesson() -> void:
+	var r := _ult_rect()
+	var c := r.get_center()
+	var t := float(Time.get_ticks_msec()) / 1000.0   # real time: the world itself is slowed
+	var p: float = 0.5 + 0.5 * sin(t * 6.0)
+	for k in 3:   # rings that swell out from the button
+		var f: float = fposmod(t * 0.9 + float(k) / 3.0, 1.0)
+		_hc.draw_arc(c, 32.0 + 34.0 * f, 0.0, TAU, 48, Color(1.0, 0.86, 0.35, 0.7 * (1.0 - f)), 3.0, true)
+	_hc.draw_arc(c, 31.0, 0.0, TAU, 48, Color(1.0, 0.9, 0.45, 0.6 + 0.4 * p), 3.5, true)
+	# an arrow above the button, bobbing down at it (a pointing-hand picture is asked of Luna)
+	var tip := c + Vector2(0, -40.0 - 8.0 * p)
+	var arrow := PackedVector2Array([tip, tip + Vector2(-14, -18), tip + Vector2(-5, -18), tip + Vector2(-5, -40), tip + Vector2(5, -40), tip + Vector2(5, -18), tip + Vector2(14, -18)])
+	_hc.draw_colored_polygon(arrow, Color(1.0, 0.86, 0.35, 0.95))
+	_hc.draw_polyline(arrow + PackedVector2Array([tip]), Color(0.1, 0.07, 0.02, 0.8), 1.5, true)
+
+func _dbg_lesson() -> void:   # captures: CAP_CALL="_dbg_lesson": the lesson's slowed moment, straight away
+	for i in LESSON_RUSH:
+		_spawn("scout", Vector2(FIELD_W * (0.12 + 0.76 * float(i) / float(LESSON_RUSH - 1)), 140.0 + 30.0 * float(i % 3)))
+	_ult_t = 0.0
+	_lesson = 3

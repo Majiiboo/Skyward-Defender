@@ -64,7 +64,7 @@ func _watch(label: String, build_ms: float) -> void:
 	for i in _frames.size():
 		if _frames[i] > 25.0:
 			slow.append("f%d:%d" % [i, int(_frames[i])])
-	print("%-30s worst %6.1f  >25ms: %2d  %s  %s" % [label, worst, hitches, ("" if build_ms < 0 else "build %.1f" % build_ms), " ".join(slow)])
+	print("%-30s worst %6.1f  >25ms: %2d  %s  cap %d  %s" % [label, worst, hitches, ("" if build_ms < 0 else "build %.1f" % build_ms), Engine.max_fps, " ".join(slow)])
 
 func _home() -> void:
 	change_scene_to_file("res://hub.tscn")
@@ -82,6 +82,10 @@ func _home() -> void:
 		await process_frame
 
 func _run() -> void:
+	if OS.get_environment("MP_SUBTABS") == "1":
+		await _subtabs()
+		quit(0)
+		return
 	if OS.get_environment("MP_TAPS") == "1":
 		await _taps()
 		return
@@ -212,3 +216,28 @@ func _who(p: Vector2) -> void:
 	await process_frame
 	var h := root.gui_get_hovered_control()
 	print("UNDER %s: %s" % [p, h.get_path() if h != null else "nothing"])
+
+# MP_SUBTABS=1: on each bottom-bar page, every tab of its top strip (UIKit.tabs: buttons with meta "tab_name")
+# and of its smaller strips under it, each pressed in turn: the worst frame after each switch.
+func _subtabs() -> void:
+	await _home()
+	for tab in ["NavGear", "NavStore", "NavQuests", "NavModes"]:
+		_hub.call("_on_nav_tap", tab, String(_hub.get("NAV_PATHS")[tab]))
+		for i in 40:
+			await process_frame
+			_touch()
+		print("STATE max_fps=", Engine.max_fps, " resting=", Perf.resting, " mode=", Perf.mode, " lowproc=", OS.low_processor_usage_mode)
+		var page: Node = _hub.get("_current_view")
+		if page == null:
+			continue
+		await _watch("%s idle, before any tab" % tab, -1)
+		var done := {}
+		for round in 2:
+			var btns: Array = page.find_children("*", "Button", true, false).filter(func(b): return (b as Button).has_meta("tab_name") and (b as Button).is_visible_in_tree())
+			for b in btns:
+				var nm := String((b as Button).get_meta("tab_name"))
+				if done.has(nm + str(round)):
+					continue
+				done[nm + str(round)] = true
+				(b as Button).pressed.emit()
+				await _watch("%s > %s" % [tab, nm], -1)

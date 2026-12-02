@@ -8,10 +8,12 @@ extends RefCounted
 # Save "contracts": {hero: {"wins": n, "kills": n, "ability": n, "c_wins": marks paid, "c_kills": .., "c_ability": ..}}.
 
 const CONTRACTS_FROM := 6
+# (2026-12-02, Rudy: "make it a little bit grindy... let them play a bit and learn the game before they max out
+# everything"): every mark about 1.6 times further than before, the shards paid unchanged)
 const KINDS := {
-	"wins":    {"text": "Win %d fights with %s",          "marks": [3, 10, 25, 50, 100],          "shards": [5, 8, 12, 18, 30], "stat": "stages"},
-	"kills":   {"text": "Put down %d bugs with %s",       "marks": [200, 1000, 3000, 8000, 20000], "shards": [4, 6, 10, 15, 25], "stat": "kills"},
-	"ability": {"text": "Fire %2$s's ability %1$d times", "marks": [10, 40, 100, 250, 500],        "shards": [4, 6, 10, 15, 25], "stat": "stages"},
+	"wins":    {"text": "Win %d fights with %s",          "marks": [5, 15, 35, 75, 150],          "shards": [5, 8, 12, 18, 30], "stat": "stages"},
+	"kills":   {"text": "Put down %d bugs with %s",       "marks": [300, 1600, 5000, 13000, 32000], "shards": [4, 6, 10, 15, 25], "stat": "kills"},
+	"ability": {"text": "Fire %2$s's ability %1$d times", "marks": [15, 60, 160, 400, 800],        "shards": [4, 6, 10, 15, 25], "stat": "stages"},
 }
 const ORDER := ["wins", "kills", "ability"]
 

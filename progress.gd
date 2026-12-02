@@ -10,26 +10,26 @@ extends RefCounted
 
 const SAVE := "user://skybound_save.json"
 
-# ---- daily missions: 5 a day picked from this pool (same 5 for everyone on that day)
+# ---- daily missions: DAILY_COUNT a day picked from this pool (the same for everyone on that day)
 const DAILY_POOL := [
-	{"id": "d_kill40", "text": "Destroy 40 bugs", "stat": "kills", "goal": 40, "reward": {"coins": 60, "pilot_xp": 60}},
-	{"id": "d_kill120", "text": "Destroy 120 bugs", "stat": "kills", "goal": 120, "reward": {"coins": 120, "pilot_xp": 120}},
-	{"id": "d_stage2", "text": "Clear 2 stages", "stat": "stages", "goal": 2, "reward": {"coins": 80, "pilot_xp": 80}},
-	{"id": "d_stage5", "text": "Clear 5 stages", "stat": "stages", "goal": 5, "reward": {"coins": 150, "pilot_xp": 150}},
-	{"id": "d_gems80", "text": "Collect 80 gems", "stat": "gems", "goal": 80, "reward": {"coins": 70, "pilot_xp": 60}},
-	{"id": "d_cards8", "text": "Pick 8 power cards", "stat": "cards", "goal": 8, "reward": {"coins": 60, "pilot_xp": 60}},
-	{"id": "d_divers10", "text": "Shoot down 10 Divers", "stat": "kills_diver", "goal": 10, "reward": {"coins": 80, "pilot_xp": 70}},
-	{"id": "d_spitters15", "text": "Destroy 15 Spitters", "stat": "kills_spitter", "goal": 15, "reward": {"coins": 80, "pilot_xp": 70}},
-	{"id": "d_perfect1", "text": "Win a stage with no damage", "stat": "perfect", "goal": 1, "reward": {"coins": 100, "crystals": 5}},
-	{"id": "d_time10", "text": "Fight for 10 minutes", "stat": "seconds", "goal": 600, "reward": {"coins": 100, "pilot_xp": 100}},
-	{"id": "d_boss1", "text": "Defeat a boss or mini-boss", "stat": "bosses_any", "goal": 1, "reward": {"coins": 150, "crystals": 5}},
+	{"id": "d_kill40", "text": "Destroy 40 bugs", "stat": "kills", "goal": 40, "reward": {"coins": 40, "pilot_xp": 40}},
+	{"id": "d_kill120", "text": "Destroy 120 bugs", "stat": "kills", "goal": 120, "reward": {"coins": 80, "pilot_xp": 80}},
+	{"id": "d_stage2", "text": "Clear 2 stages", "stat": "stages", "goal": 2, "reward": {"coins": 50, "pilot_xp": 50}},
+	{"id": "d_stage5", "text": "Clear 5 stages", "stat": "stages", "goal": 5, "reward": {"coins": 100, "pilot_xp": 100}},
+	{"id": "d_gems80", "text": "Collect 80 gems", "stat": "gems", "goal": 80, "reward": {"coins": 45, "pilot_xp": 40}},
+	{"id": "d_cards8", "text": "Pick 8 power cards", "stat": "cards", "goal": 8, "reward": {"coins": 40, "pilot_xp": 40}},
+	{"id": "d_divers10", "text": "Shoot down 10 Divers", "stat": "kills_diver", "goal": 10, "reward": {"coins": 50, "pilot_xp": 45}},
+	{"id": "d_spitters15", "text": "Destroy 15 Spitters", "stat": "kills_spitter", "goal": 15, "reward": {"coins": 50, "pilot_xp": 45}},
+	{"id": "d_perfect1", "text": "Win a stage with no damage", "stat": "perfect", "goal": 1, "reward": {"coins": 65, "crystals": 3}},
+	{"id": "d_time10", "text": "Fight for 10 minutes", "stat": "seconds", "goal": 600, "reward": {"coins": 65, "pilot_xp": 65}},
+	{"id": "d_boss1", "text": "Defeat a boss or mini-boss", "stat": "bosses_any", "goal": 1, "reward": {"coins": 100, "crystals": 3}},
 	# Gear page tasks (dev140; their Go buttons open the right Gear tab): gear.gd calls bump()
-	{"id": "d_upgrade2", "text": "Buy 2 upgrades", "stat": "upgrades", "goal": 2, "reward": {"coins": 80, "pilot_xp": 60}},
-	{"id": "d_turret1", "text": "Build or level a base building", "needs": "turrets", "stat": "turret_upgrades", "goal": 1, "reward": {"coins": 80, "pilot_xp": 60}},
-	{"id": "d_merge1", "text": "Merge in the Workshop", "needs": "workshop", "stat": "merges", "goal": 1, "reward": {"coins": 60, "crystals": 3}},
+	{"id": "d_upgrade2", "text": "Buy 2 upgrades", "stat": "upgrades", "goal": 2, "reward": {"coins": 50, "pilot_xp": 40}},
+	{"id": "d_turret1", "text": "Build or level a base building", "needs": "turrets", "stat": "turret_upgrades", "goal": 1, "reward": {"coins": 50, "pilot_xp": 40}},
+	{"id": "d_merge1", "text": "Merge in the Workshop", "needs": "workshop", "stat": "merges", "goal": 1, "reward": {"coins": 40, "crystals": 2}},
 ]
-const DAILY_COUNT := 5
-const DAILY_ALL_BONUS := {"coins": 200, "crystals": 10}   # for finishing all five
+const DAILY_COUNT := 8   # (was 5: Rudy 2026-12-02 "8 to 10 a day, achievable"; each pays about two thirds of before, so a day pays about the same)
+const DAILY_ALL_BONUS := {"coins": 200, "crystals": 10}   # for finishing all of them
 # THE KEYCARD OF THE DAY (REVIEW-pods.md, 2026-12-01; Rudy: "every couple of things you do you can unlock
 # another one"): the DAILY_KEY_AT-th daily quest claimed in a day also pays DAILY_KEY. The Quests page's bonus
 # tile shows it as its first step.

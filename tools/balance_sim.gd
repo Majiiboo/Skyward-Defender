@@ -77,6 +77,11 @@ func _initialize() -> void:
 	if OS.get_environment("SIM_LATE") != "": bs.CROWD_LATE = float(OS.get_environment("SIM_LATE"))
 	if OS.get_environment("SIM_VAN") != "": bs.VANGUARD = float(OS.get_environment("SIM_VAN"))
 	if OS.get_environment("SIM_CROWD_FROM") != "": bs.CROWD_FROM = float(OS.get_environment("SIM_CROWD_FROM"))
+	if OS.get_environment("SIM_WAVE_T") == "0": bs.WAVE_T_ON = false   # the wave timer off (2026-12-02)
+	if OS.get_environment("SIM_EVO_MAIN_W") != "": Cards.EVO_MAIN_W = float(OS.get_environment("SIM_EVO_MAIN_W"))
+	if OS.get_environment("SIM_EVO_PARTNER_W") != "": Cards.EVO_PARTNER_W = float(OS.get_environment("SIM_EVO_PARTNER_W"))
+	if OS.get_environment("SIM_WAVE_T_EARLY") != "": bs.WAVE_T_EARLY = float(OS.get_environment("SIM_WAVE_T_EARLY"))
+	if OS.get_environment("SIM_WAVE_T_LATE") != "": bs.WAVE_T_LATE = float(OS.get_environment("SIM_WAVE_T_LATE"))
 	if OS.get_environment("SIM_CROWD_FULL") != "": bs.CROWD_FULL = float(OS.get_environment("SIM_CROWD_FULL"))
 	if OS.get_environment("SIM_CRES_DMG") != "": bs.CRES_DMG = float(OS.get_environment("SIM_CRES_DMG"))
 	if OS.get_environment("SIM_CROWD_BOSS") != "": bs.CROWD_BOSS = float(OS.get_environment("SIM_CROWD_BOSS"))
@@ -929,8 +934,9 @@ func _card_score(id: String) -> float:
 	v -= 0.6 * lv   # spread
 	if int(Cards.CARDS[id].max) >= 5 and lv == int(Cards.CARDS[id].max) - 1:
 		v += 2.0    # the next pick is its top level
-	if Cards.evolves_to(id) != "" and Cards.unlock_level(Cards.evolves_to(id)) <= b._hero_lv:
-		v += 1.0    # a main card: at its top level (and its partner once) its evolution is offered (2026-12-02)
+	if Cards.evolves_to(id) != "" and Cards.unlock_level(Cards.evolves_to(id)) <= b._hero_lv and not b.card_levels.has(Cards.evolves_to(id)):
+		v += 1.0 + 1.2 * lv   # a main card: at its top level (and its partner once) its evolution is offered; once started he
+								# drives it to the top (it outweighs the spread above): what the partner badge teaches (2026-12-02)
 	if Cards.partner_for(id, b.card_levels) != "" and lv == 0:
 		v += 2.5    # the partner of a main card held: one level of it is all the evolution needs
 	return v
@@ -1136,6 +1142,8 @@ func _finish() -> void:
 	r.kills = b.kills
 	r.lvl = b.run_level
 	print("    picks (n:time/wave): " + " ".join(_pk_log))
+	if OS.get_environment("SIM_CARDS") == "1":
+		print("    cards held: ", b.card_levels, "  hero Lv.", b._hero_lv, "  ready: ", Cards.evos_ready(b._hero_id, b._hero_lv, b.card_levels, b._drone_on), "  open: ", Cards.evos_open(b._hero_id, b._hero_lv, b.card_levels, b._drone_on))
 	r.pilot_dmg = b.stat_pilot_dmg
 	r.turret_dmg = b.stat_turret_dmg
 	if b.stat_special_dmg > 0.0:

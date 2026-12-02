@@ -316,7 +316,7 @@ func _check_unlocks() -> void:
 	_expect(Unlocks.fresh(s).is_empty(), "fresh save: nothing to announce")
 	s["stage_unlocked"] = 6
 	_expect(Unlocks.open(s, "turrets") and not Unlocks.open(s, "patrol"), "stage 5 cleared: turrets open, patrol not yet")
-	_expect(Unlocks.fresh(s) == ["ability", "auto", "turrets"], "stage 5 cleared: the ability, AUTO and the Base to announce (the Expedition waits for stage 15 since 2026-12-02), table order; the quiet ones (Daily Challenge, repeat quests) get no moment (%s)" % str(Unlocks.fresh(s)))
+	_expect(Unlocks.fresh(s) == ["auto", "turrets"], "stage 5 cleared: AUTO and the Base to announce (the ability is taught in stage 1) (the Expedition waits for stage 15 since 2026-12-02), table order; the quiet ones (Daily Challenge, repeat quests) get no moment (%s)" % str(Unlocks.fresh(s)))
 	_expect(Unlocks.open({"stage_unlocked": 8}, "daily") and not Unlocks.open(s, "daily") and Unlocks.open(s, "repeat") and not Unlocks.open({"stage_unlocked": 2, "parts": {"alloy": 9}}, "workshop"), "quiet systems still open on their stage; three Alloy no longer open the Workshop")
 	Unlocks.mark_seen(s, "turrets")
 	Unlocks.mark_seen(s, "repeat")
@@ -760,7 +760,7 @@ func _check_ascend() -> void:
 
 # the next goal on Home, the daily stage twists, hero abilities (2026-11-10)
 func _check_goals() -> void:
-	_expect(Goals.next({"stage_unlocked": 1}).text == "Win your first fight" and Goals.next({"stage_unlocked": 2}).text == "Clear stage 2: your hero's ability" and Goals.stage_goal(1).text == "Clear stage 2: your hero's ability" and Goals.stage_goal(3).text == "Clear stage 3: the AUTO pilot", "stage goals: the ability at 2, AUTO at 3 (%s)" % Goals.stage_goal(1).text)
+	_expect(Goals.next({"stage_unlocked": 1}).text == "Win your first fight" and Goals.stage_goal(3).text == "Clear stage 3: the AUTO pilot", "stage goals: AUTO at 3 (the ability works from stage 1 since 2026-12-02) (%s)" % Goals.stage_goal(3).text)
 	_expect(String(Goals.stage_goal(4).text) == "Clear stage 5: The Base", "stage 5 opens the Base (%s)" % Goals.stage_goal(4).text)
 	_expect(String(Goals.stage_goal(9).text).contains(String(StageData.AREAS[1].name)) or String(Goals.stage_goal(9).text).contains("Trials"), "stage 9 opens Trials (since 2026-12-02), stage 10 the next planet (%s)" % Goals.stage_goal(9).text)
 	var far := {"coins": 0, "stage_unlocked": 4, "pilot_xp": 0, "store_free": {"chest_u": 9999999999, "chest_e": 9999999999, "pack_daily": 9999999999, "pack_weekly": 9999999999, "pack_monthly": 9999999999}}
@@ -1406,15 +1406,15 @@ func _check_contracts() -> void:
 	Contracts.add(s, "rook", true, 50, 2)
 	_expect(not s.has("contracts"), "closed before stage %d: nothing counted" % Contracts.CONTRACTS_FROM)
 	s["stage_unlocked"] = 10
-	for i in 3:
-		Contracts.add(s, "rook", true, 80, 4)
+	for i in 5:
+		Contracts.add(s, "rook", true, 100, 5)   # 5 wins, 500 kills, 25 abilities: past the first marks (5 / 300 / 15 since 2026-12-02)
 	var l := Contracts.list(s, "rook")
-	_expect(l.size() == 3 and bool(l[0].done) and bool(l[1].done) and bool(l[2].done), "3 wins, 240 kills, 12 abilities: all three first marks reached")
+	_expect(l.size() == 3 and bool(l[0].done) and bool(l[1].done) and bool(l[2].done), "5 wins, 500 kills, 25 abilities: all three first marks reached")
 	_expect(Contracts.claimable(s), "something to claim")
 	var got := Contracts.claim(s, "rook", "wins")
 	_expect(int(got.shards.rook) == 5 and Heroes.shards(Heroes.read(s), "rook") == 5, "the wins contract pays 5 Rook shards")
-	_expect(Contracts.claim(s, "rook", "wins").is_empty(), "not twice: the next mark is 10 wins")
-	_expect(int(Contracts.list(s, "rook")[0].goal) == 10, "the next mark shows")
+	_expect(Contracts.claim(s, "rook", "wins").is_empty(), "not twice: the next mark is 15 wins")
+	_expect(int(Contracts.list(s, "rook")[0].goal) == 15, "the next mark shows (15 since 2026-12-02)")
 	_expect(Contracts.list(s, "frost")[0].progress == 0, "every hero has his own tally")
 
 # the HUD card row and the card pick share one lookup (battle card_tex_of): no card, evolution, bond
