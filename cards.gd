@@ -49,6 +49,12 @@ const CARDS := {
 	# passive, open to everyone: the partner that evolves Piercing Rounds
 	"killer_instinct": {"name": "Killer Instinct", "family": "pilot",  "rarity": "common",    "max": 3, "pic": "res://icons/st_crit.png",
 		"desc": "Critical hits hit 20% harder"},
+	# CLOSE AND FAR (Rudy 2026-12-02): two ways to fight, open to every hero. Point Blank pays for flying right up
+	# to the bugs, Far Reach for hanging back along the bottom and shooting up the sky.
+	"point_blank":     {"name": "Point Blank",     "family": "pilot",  "rarity": "common",    "max": 3, "pic": "res://icons/st_atk.png",
+		"desc": "Bugs close to you take more damage"},
+	"far_reach":       {"name": "Far Reach",       "family": "pilot",  "rarity": "common",    "max": 3, "pic": "res://icons/st_aim.png",
+		"desc": "Bugs far from you take more damage"},
 	# defence
 	"aegis":           {"name": "Aegis",           "family": "pilot",  "rarity": "uncommon",  "max": 2, "icon": "nav_gear",
 		"desc": "+30 max HP, healed now, and a shield of light"},
@@ -131,7 +137,7 @@ const CARDS := {
 # THE THREE TYPES (Rudy 2026-11-17). "off" = changes how you shoot (five levels, can EVOLVE),
 # "def" = keeps the hero or the base alive, "pas" = a plain number. A card not listed is passive.
 const TYPE := {
-	"burst_fire": "off", "piercing_rounds": "off", "chain_spark": "off", "frost_rounds": "off", "split_shot": "off", "seeker": "off", "drone_barrage": "off", "overdrive": "off", "ricochet": "off", "shrapnel": "off",
+	"point_blank": "off", "far_reach": "off", "burst_fire": "off", "piercing_rounds": "off", "chain_spark": "off", "frost_rounds": "off", "split_shot": "off", "seeker": "off", "drone_barrage": "off", "overdrive": "off", "ricochet": "off", "shrapnel": "off",
 	"rook_twin": "off", "sparks_weld": "off", "frost_freeze": "off", "hollow_phase": "off", "nyx_mark": "off", "ember_burn": "off", "nova_burst": "off",
 	"orbit_sight": "off", "gizmo_scrap": "off", "tundra_paw": "off", "inkwell_stain": "off", "mirage_wisp": "off", "blaze_fury": "off",
 	"aegis": "def", "field_medic": "def", "reinforced_hull": "def", "shield_recharge": "def", "reflective_barrier": "def", "field_repairs": "def", "low_orbit_care": "def", "spiked_hull": "def", "coolant_vent": "def",
@@ -315,6 +321,8 @@ const OVERCHARGE5 := {"burst_fire": "The last shot of a burst pierces", "rook_tw
 # picks). Index = picks taken so far. The overcharge pick shows its OVERCHARGE line instead.
 const STEPS := {
 	"rapid_pulse": ["Fire rate +10%"], "heavy_bolts": ["Bolt damage +15%"],
+	"point_blank": ["Close bugs take +15%", "Close bugs take +30%", "Close bugs take +45%"],
+	"far_reach": ["Far bugs take +12%", "Far bugs take +24%", "Far bugs take +36%"],
 	"hair_trigger": ["Fire rate +20%, damage -8%"], "heavy_caliber": ["Damage +28%, fire rate -10%"],
 	"burst_fire": ["2-bolt bursts", "3-bolt bursts", "4-bolt bursts"],
 	"piercing_rounds": ["Bolts pierce 1 bug", "Bolts pierce 2 bugs", "Bolts pierce 3 bugs"],
@@ -401,7 +409,7 @@ static func over_text(id: String, shape: String = "") -> String:
 # evolution, his own; more open as HE levels up. A card not listed is open from level 1 (the
 # hero s own card, and the base and talent cards, which have their own conditions).
 const UNLOCK := {
-	"burst_fire": 2, "magnet": 3, "reinforced_hull": 3, "piercing_rounds": 5, "field_medic": 8, "chain_spark": 8,
+	"point_blank": 4, "far_reach": 7, "burst_fire": 2, "magnet": 3, "reinforced_hull": 3, "piercing_rounds": 5, "field_medic": 8, "chain_spark": 8,
 	"hair_trigger": 6, "heavy_caliber": 9, "overdrive": 14, "ricochet": 20, "shrapnel": 25,
 	"split_shot": 10, "killer_instinct": 12, "shield_recharge": 12, "seeker": 15, "frost_rounds": 18, "drone_barrage": 18, "nova_burst": 20,
 }

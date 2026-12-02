@@ -479,6 +479,8 @@ func _ready() -> void:
 func _load() -> void:
 	var d := _read_save()
 	stage = int(d.get("selected_stage", 1))
+	if not bool(d.get("selected_elite", false)):   # never past the stages opened (a skipped stage once left 11 chosen with 10 open)
+		stage = clampi(stage, 1, maxi(int(d.get("stage_unlocked", 1)), 1))
 	elite = bool(d.get("selected_elite", false))
 	# a promotion trial (Promotion): the save asks once, then the ask is cleared so Home's
 	# Play goes back to the normal stage
@@ -954,9 +956,9 @@ func _start_wave(forced: bool = false) -> void:
 			wave_queue.insert(wave_queue.size() / 2, bid)
 		else:
 			wave_queue.append(bid)
-	wave_spawn_t = 0.6
+	wave_spawn_t = 0.6 if wave_index == 0 else 0.12   # the next wave comes straight in (Rudy 2026-12-02: no pause between waves)
 	_vanguard = roundi(wave_queue.size() * VANGUARD * clampf((stage - 30) / 20.0, 0.0, 1.0)) if not (horde or (_is_trial() and bounty == "") or _preview) else 0
-	if not _preview:
+	if not _preview and wave_index == 0:   # only the first: later waves flow on with no banner (Rudy 2026-12-02)
 		_float_text(Vector2(FIELD_W * 0.5, 160), "WAVE %d" % (wave_index + 1), Color(0.75, 0.97, 1.0), true)
 	if not wk.is_empty():
 		_float_text(Vector2(FIELD_W * 0.5, 190), "%s  ·  %s" % [String(wk.name), String(wk.text)], wk.col, true)
@@ -1233,8 +1235,8 @@ func _process(delta: float) -> void:
 		_end_run(false)
 	elif wave_queue.is_empty() and enemies.is_empty() and _lanes.is_empty() and not stage_cleared and _outro_t < 0.0 and not _preview:
 		wave_index += 1
-		if horde or boss_rush or wave_index < waves.size():
-			_vacuum_t = 1.4   # between waves what is left flies to him (gems feed the next cards)
+		# (no pull between waves any more, Rudy 2026-12-02: "you should just keep on moving... and collect them"; the gems
+		# fly in once, when the stage is won: _update_outro)
 		if boss_rush:   # THE ENDLESS LADDER: the next boss (from the second lap, the next pair)
 			waves.append(BossRush.wave(wave_index))
 			_start_wave()
@@ -1724,6 +1726,9 @@ func _kick(v: float) -> void:
 func _update_outro(delta: float) -> void:
 	_outro_t += delta
 	dragging = false
+	if _outro_lift < 0.0 and _outro_t < 1.3 and not gems.is_empty():
+		_vacuum_t = maxf(_vacuum_t, 0.2)   # STAGE WON: everything left flies to him first, then he lifts off (Rudy 2026-12-02)
+		return
 	if _outro_lift < 0.0:
 		# no vacuum show at the end of a stage (Rudy, dev209: pointless, the cards reset anyway):
 		# coins and parts still on screen are counted at once, gems vanish, and he lifts off
@@ -3105,7 +3110,8 @@ func _gain_xp(amount: float) -> void:
 		run_level += 1
 		Sfx.play("level")
 		pass   # (a shout text stood here: trimmed, Rudy 2026-11-18: less clutter)
-		_open_cards()
+		if _outro_t < 0.0 and not stage_cleared:   # (the gems that fly in as the stage ends open no pick)
+			_open_cards()
 
 func _xp_need() -> float:
 	# cards build up over the whole stage (they reset only when a new stage starts). Rudy
@@ -3216,7 +3222,7 @@ func _burst(p: Vector2, radius: float, col: Color, count: int = 7) -> void:
 		sparks.append({"pos": p, "vel": Vector2(rng.randf_range(-120, 120), rng.randf_range(-120, 120)), "life": 0.4, "col": col})
 
 func _float_text(p: Vector2, text: String, col: Color, big: bool = false) -> void:
-	floaters.append({"pos": p + Vector2(rng.randf_range(-6, 6), 0), "text": text, "life": 1.1 if big else 0.9, "col": col, "big": big})
+	floaters.append({"pos": p + Vector2(rng.randf_range(-6, 6), 0), "text": text, "life": 1.1 if big else (2.2 if text.length() > 8 else 0.9), "col": col, "big": big})
 
 # Damage numbers (Rudy, dev172): a crit shows at once, big and gold; everything else on a bug
 # adds up for a quarter second and shows as one small number, coloured by the element: orange
@@ -3350,7 +3356,7 @@ func _end_run(won: bool) -> void:
 		_daily_res = Promotion.daily_finish(d, won, hull / maxf(hull_max * clampf(Promotion.fx(_mods, "hull_start"), 0.05, 1.0), 1.0), _hp_lost)
 		_daily_reward = _daily_res.reward
 		if int(_daily_res.steps) > 0:
-			_write_save({"daily": d.daily, "daily_day": int(d.daily_day), "crystals": int(d.get("crystals", 0)), "materials": d.get("materials", {})})
+			_write_save({"mission": d.mission, "daily_day": int(d.daily_day), "crystals": int(d.get("crystals", 0)), "materials": d.get("materials", {})})
 	# a stage bounty: a win under the restriction pays its reward, once (Bounties.finish)
 	_bounty = {}
 	if bounty != "" and not won:   # a LOST bounty gives its power tokens back (Rudy 2026-11-18): trying a hard one costs nothing
@@ -4326,6 +4332,8 @@ func _pick_card(id: String) -> void:
 			Sfx.play("level", 1.3)
 	var lv: int = int(card_levels[id])   # the level this pick brought the card to (a five-level card s fifth pick is its overcharge)
 	match id:
+		"point_blank": _close_cd = lv
+		"far_reach": _far_cd = lv
 		"rapid_pulse": fire_rate_mult *= 1.10
 		"hair_trigger":   # a trade: much faster fire, a little less a shot (nothing lost on its last pick)
 			fire_rate_mult *= 1.20
@@ -4546,7 +4554,8 @@ func _owed_pick() -> void:
 	if _evo_due > 0 and not _evo_any():
 		_evo_due = 0
 	if _evo_due > 0:
-		_open_cards()
+		if _outro_t < 0.0 and not stage_cleared:   # (the gems that fly in as the stage ends open no pick)
+			_open_cards()
 
 func _offer() -> Array:
 	if not _dbg_offer.is_empty():
@@ -5100,7 +5109,10 @@ func _show_end(won: bool) -> void:
 	if has_next:
 		var nxt := UIKit.gold_button("Next stage", 17)
 		nxt.custom_minimum_size = Vector2(0, 46)
+		var from_stage := stage   # ONE step only (Rudy 2026-12-02: stage 10 was skipped, 11 started): the count and a tap, or a double tap, each ran stage += 1
 		nxt.pressed.connect(func():
+			if stage != from_stage or not _end_panel.visible:
+				return
 			if not Energy.try_play(_end_panel, elite, stage + 1):   # a stage costs power tokens (stages 1-5 free)
 				return
 			_write_save({"selected_stage": stage + 1})
@@ -5519,7 +5531,11 @@ func _draw() -> void:
 		Backdrop.dot(self, s.pos, 2.0, Color(s.col, clampf(s.life * 2.5, 0.0, 1.0)))
 	for f in (floaters if not picking else []):
 		var big: bool = f.get("big", false)
-		draw_string(title_font if big else hud_font, f.pos + Vector2(-40 if big else -14, 0), f.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 18 if big else 14, Color(f.col, clampf(f.life * 1.5, 0.0, 1.0)))
+		var fx0: float = f.pos.x + (-40.0 if big else -14.0)
+		if String(f.text).length() > 4:   # a sentence stays on screen (the x1.5 tip ran off the right edge, Rudy 2026-12-02)
+			var tw: float = (title_font if big else hud_font).get_string_size(f.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 18 if big else 14).x
+			fx0 = clampf(fx0, 8.0, FIELD_W - tw - 8.0)
+		draw_string(title_font if big else hud_font, Vector2(fx0, f.pos.y), f.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 18 if big else 14, Color(f.col, clampf(f.life * 1.5, 0.0, 1.0)))
 	_hc.queue_redraw()   # the top bar lives on its own layer above the pilot (_hc)
 	_fx.queue_redraw()
 
@@ -6260,7 +6276,7 @@ func _speeds() -> Array:
 func _cycle_speed() -> void:
 	var s := _speeds()
 	if s.size() == 1:
-		_float_text(Vector2(FIELD_W - 120, HUD_H + 40), "x1.5 unlocks after stage 10", Color(0.75, 0.82, 0.92))
+		_float_text(Vector2(FIELD_W - 120, HUD_H + 100), "x1.5 unlocks after stage 10", Color(0.75, 0.82, 0.92))
 		return
 	var i := s.find(game_speed)
 	game_speed = s[(i + 1) % s.size()]
@@ -11060,6 +11076,8 @@ var _pride := 0.0             # Blaze: damage per ten kills of the streak
 var _sticky := 0.0            # Patch: seconds off the ability cooldown per gem picked up (Heroes.STICKY_S)
 # their hero cards (Cards "hero"; _hk_card)
 var _far_card := 0
+var _close_cd := 0   # Point Blank (any hero): its level
+var _far_cd := 0     # Far Reach (any hero): its level
 var _far_crit := false
 var _screw_every := 0
 var _screw_rico := false
@@ -11093,6 +11111,8 @@ var _echo_t := -9.0
 var _hk_patch_k := 0.0
 
 func _hk_reset() -> void:
+	_close_cd = 0
+	_far_cd = 0
 	_far_card = 0
 	_far_crit = false
 	_screw_every = 0
@@ -11426,6 +11446,10 @@ func _hk_pre(b: Dictionary, e: Dictionary, dmg: float) -> float:
 	if _far_sight > 0.0 and float(e.pos.y) < BASE_Y * 0.5:   # Far Sight (Orbit)
 		dmg *= 1.0 + _far_sight
 	var d: float = soldier_pos.distance_to(e.pos)
+	if _close_cd > 0:   # Point Blank: full within 170 px of the hero, nothing past 280
+		dmg *= 1.0 + 0.15 * float(_close_cd) * clampf((280.0 - d) / 110.0, 0.0, 1.0)
+	if _far_cd > 0:     # Far Reach: nothing within 260 px, full from 420
+		dmg *= 1.0 + 0.12 * float(_far_cd) * clampf((d - 260.0) / 160.0, 0.0, 1.0)
 	if _far_card > 0:   # Long Shot (Orbit s card)
 		dmg *= 1.0 + 0.08 * float(_far_card) * clampf((d - 120.0) / 200.0, 0.0, 1.0)
 		if _far_crit and d > 360.0 and not b.get("lucky", false):

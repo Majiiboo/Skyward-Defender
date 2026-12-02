@@ -297,12 +297,12 @@ func _check_cards() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7
 	var seen_other := false
-	for i in 40:
+	for i in 150:   # (40 with seed 7 missed it by chance once two more cards joined, 2026-12-02)
 		for cid in Cards.draw({}, 3, rng, 99, true, [], "rook"):
 			if Cards.CARDS[cid].has("hero"):
 				_expect(String(Cards.CARDS[cid].hero) == "rook", "Rook on duty: only Rook's card shows (%s)" % cid)
 				seen_other = true
-	_expect(seen_other, "Rook's card does come up in 40 draws")
+	_expect(seen_other, "Rook's card does come up in 150 draws")
 	for i in 40:
 		for cid in Cards.draw({}, 3, rng, 99, true, [], ""):
 			_expect(not Cards.CARDS[cid].has("hero"), "no hero on duty: no hero card (%s)" % cid)
@@ -853,7 +853,7 @@ func _check_daily() -> void:
 	var r4 := Promotion.daily_finish(s, true, 0.2, 9.0, day0 + 10)
 	_expect(int(r4.streak) == Promotion.STREAK_MAX and int(r4.reward.crystals) == int(Promotion.DAILY_CRYSTALS[0]) + Promotion.STREAK_MAX, "back after one missed day: the streak is whole again with that win")
 	var r5 := Promotion.daily_finish(s, false, 1.0, 0.0, day0 + 11)
-	_expect(int(r5.steps) == 0 and int(s.daily.last) == day0 + 10, "a lost mission pays nothing and is not a day won")
+	_expect(int(r5.steps) == 0 and int(s.mission.last) == day0 + 10, "a lost mission pays nothing and is not a day won")
 	s = {"stage_unlocked": 11, "coins": 0}
 	_expect(not Promotion.daily_done(s) and Promotion.daily_won(s) and Promotion.daily_done(s) and not Promotion.daily_won(s), "the day is marked once")
 	_expect(not Promotion.daily_reward(s).has("key_u") and int(Promotion.daily_reward(s).crystals) == int(Promotion.DAILY_CRYSTALS[0]) + int(Promotion.DAILY_CRYSTALS[1]) and int(Promotion.daily_reward(s).coins) == 300 + 45 * 9, "all three steps together: coins by stage, 10 crystals, an Uncommon key")

@@ -388,7 +388,7 @@ static func stage_twist(stage: int, d: int = -1) -> Array:
 # It is fought on your best cleared Standard stage with bugs DAILY_HP tougher (times the scenario's own
 # "hp"), never gives stars or opens stages (battle `daily`, counted as a trial). Opens once stage
 # DAILY_FROM is cleared. Save "daily_day" = the day it was last won (kept from the old mode);
-# "daily": {"last": the day last won, "streak": n, "day": the day `steps` belongs to, "steps": 0-3}.
+# "mission" (was "daily" until 2026-12-02): {"last": the day last won, "streak": n, "day": the day `steps` belongs to, "steps": 0-3}.
 # A save key "daily_test" (a scenario id) forces that scenario, for tests and captures.
 const DAILY_FROM := 7   # (was 5; modes spaced out, Rudy 2026-12-02: "five modes unlocked right after each other")
 const DAILY_HP := 1.15
@@ -491,7 +491,14 @@ static func daily_done(save: Dictionary) -> bool:
 	return int(save.get("daily_day", -1)) >= day()   # ">=": a phone clock set back a day does not pay the challenge again
 
 static func _daily(save: Dictionary) -> Dictionary:
-	var s = save.get("daily", {})
+	# its own save key "mission" (2026-12-02): it shared "daily" with the daily quests, and each broke the other
+	# (Rudy's phone: a script error every 2 s on Home). An old mission record under "daily" is moved over once.
+	if not save.has("mission"):
+		var old = save.get("daily", {})
+		if typeof(old) == TYPE_DICTIONARY and old.has("streak") and not old.has("ids"):
+			save["mission"] = old
+			save.erase("daily")
+	var s = save.get("mission", {})
 	if typeof(s) != TYPE_DICTIONARY:
 		s = {}
 	return {"last": int(s.get("last", -1)), "streak": clampi(int(s.get("streak", 0)), 0, STREAK_MAX),
@@ -552,7 +559,7 @@ static func daily_won(save: Dictionary, d: int = -1) -> bool:
 	if int(s.day) != d:
 		s.day = d
 		s.steps = 0
-	save["daily"] = s
+	save["mission"] = s
 	save["daily_day"] = d
 	return true
 
@@ -576,7 +583,7 @@ static func daily_finish(save: Dictionary, won: bool, hull_share: float, hp_lost
 			reward[k] = int(reward.get(k, 0)) + int(r[k])
 	s.day = d
 	s.steps = maxi(taken, got)
-	save["daily"] = s
+	save["mission"] = s
 	if not reward.is_empty():
 		Progress.grant(save, reward)
 	return {"steps": got, "new": maxi(got - taken, 0), "reward": reward, "streak": int(s.streak), "streak_up": first and int(s.streak) > before}

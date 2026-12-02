@@ -209,7 +209,10 @@ static func today() -> int:
 static func _roll_daily(d: Dictionary) -> void:
 	var day := today()
 	var dl: Dictionary = d.get("daily", {})
-	if int(dl.get("day", -1)) >= day:   # ">=": a clock set back does not roll (and pay) the same day's quests again
+	if dl.has("streak") and not dl.has("ids") and not d.has("mission"):   # Today's Mission's old record (it shared this key): moved, not lost
+		d["mission"] = dl
+		dl = {}
+	if dl.has("ids") and int(dl.get("day", -1)) >= day:   # ">=": a clock set back does not roll (and pay) the same day's quests again
 		return
 	var rng := RandomNumberGenerator.new()
 	rng.seed = day * 7919
