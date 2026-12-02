@@ -30,6 +30,9 @@ extends SceneTree
 #   SIM_ELITE_MODE=1: play the stages in Elite (dev166; no more editing this file for it)
 #   SIM_WAYS=0: the enemy families lose their own habits (battle FAMILY_WAYS); each run prints a "ways:" line of how often each happened
 #   SIM_WAYS_OFF=hive,scrap,magma,crystal,plasma,sentinel: only those families lose their habit (to weigh one alone)
+#   SIM_BRAINS=0: the ENEMY BRAINS off (battle.gd: sidestep, flank, leader, aim, bearer; REVIEW-enemy-brains.md);
+#               SIM_BRAINS_OFF=flank,leader leaves only those out; SIM_BRAIN_SHARE=0.5 halves every share.
+#               The "ways:" line counts them under "b_..." keys (read by battle.gd itself, nothing to set here)
 #
 # Prints one line per run and a summary per stage.
 

@@ -86,10 +86,83 @@ func _initialize() -> void:
 	_check_crystal()
 	_check_plasma()
 	_check_sentinel()
+	_check_brains()
 	_check_etrials()
 	_check_mods()
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
+
+# ENEMY BRAINS (battle.gd, REVIEW-enemy-brains.md): none before stage 11, each from its own stage; a sidestep
+# leans then dashes out of his column and cannot repeat at once; a flanker's curve never comes low; a pack
+# breaks when its leader dies; a smart shooter aims ahead of him; a plate stops bolts from below only over its width
+func _check_brains() -> void:
+	var B = load("res://battle.gd")
+	var bn = B.new()
+	bn.stage = 10
+	var none := true
+	for k in ["sidestep", "flank", "leader", "aim", "bearer"]:
+		if bn._brain_p(k, 11, 1.0) > 0.0:
+			none = false
+	_expect(none and B.SS_FROM >= 11 and B.FLANK_FROM >= 11 and B.LEADER_FROM >= 11 and B.AIM_FROM >= 11 and B.BEARER_FROM >= 11, "enemy brains: nothing before stage 11")
+	bn.stage = B.SS_FROM
+	_expect(bn._brain_p("sidestep", B.SS_FROM, B.SS_SHARE) > 0.0 and bn._brain_p("flank", B.FLANK_FROM, B.FLANK_SHARE) == 0.0, "enemy brains: the sidestep first, the flank later")
+	bn.stage = 30
+	bn.soldier_pos = Vector2(240.0, 600.0)
+	var e: Dictionary = bn._make_enemy("scout", Vector2(300.0, 300.0))
+	e["sidestep"] = true
+	e.hp = 50.0
+	bn.enemies.append(e)
+	bn._brains_hit(e, 1.0)
+	_expect(float(e.get("ss_lean", 0.0)) > 0.0 and float(e.get("ss_side", 0.0)) > 0.0, "a hit sidestepper leans away from the hero")
+	for i in 30:
+		var prev: Vector2 = e.pos
+		bn._brains_move(e, prev, 1.0 / 30.0)
+		bn.time_alive += 1.0 / 30.0
+	_expect(float(e.pos.x) > 335.0, "and dashes out of his column (x %.0f)" % float(e.pos.x))
+	var n0: int = int(e.get("ss_n", 0))
+	bn._brains_hit(e, 1.0)
+	_expect(int(e.get("ss_n", 0)) == n0, "a sidestep cannot repeat during its cooldown")
+	var f: Dictionary = bn._make_enemy("drifter", Vector2(240.0, 60.0))
+	bn._flank_start(f, -1.0, 90.0, 300.0, 0.2)
+	var low := 0.0
+	var steps := 0
+	while f.has("flank") and steps < 600:
+		bn._flank_step(f, 1.0 / 30.0)
+		low = maxf(low, float(f.pos.y))
+		steps += 1
+	_expect(not f.has("flank") and low <= bn.FIELD_H * B.FLANK_LOW + 0.5 and absf(float(f.pos.x) - 300.0) < 1.0, "a flanker curves in high and ends at its spot (lowest %.0f)" % low)
+	var pack: Array = []
+	for i in 3:
+		var m: Dictionary = bn._make_enemy("probe", Vector2(200.0 + 40.0 * i, 200.0))
+		pack.append(m)
+		bn.enemies.append(m)
+	pack[1]["leader"] = true
+	for m in pack:
+		m["pack"] = int(pack[1].id)
+		m["pack_left"] = B.LEADER_HOLD
+	bn._brains_tick(1.0 / 30.0)
+	_expect(float(pack[0].get("form_t", 0.0)) > 0.0 and pack[0].has("pack"), "a pack holds formation while its leader lives")
+	bn.enemies.erase(pack[1])
+	bn._brains_tick(1.0 / 30.0)
+	_expect(not pack[0].has("pack") and float(pack[0].get("daze_t", 0.0)) > 0.0 and float(pack[2].get("daze_t", 0.0)) > 0.0, "its leader dead, the pack scatters dazed")
+	var g: Dictionary = bn._make_enemy("gunner", Vector2(240.0, 250.0))
+	bn._hero_v = Vector2(200.0, 0.0)
+	_expect(bn._brain_aim(g, Vector2(240.0, 250.0), 200.0) == bn.soldier_pos, "a plain shooter aims where he is")
+	g["aim_lead"] = true
+	_expect(float(bn._brain_aim(g, Vector2(240.0, 250.0), 200.0).x) > bn.soldier_pos.x + 40.0, "a smart shooter aims where he is going")
+	var w: Dictionary = bn._make_enemy("bulwark", Vector2(240.0, 300.0))
+	w["plate"] = 100.0
+	w["plate_max"] = 100.0
+	bn.enemies.append(w)
+	var yp: float = 300.0 + float(w.r) + 8.0
+	var bolt := {"pos": Vector2(250.0, yp - 4.0), "vel": Vector2(0.0, -600.0), "dmg": 5.0, "r": 4.0}
+	_expect(bn._plate_block(bolt, 1.0 / 30.0) and float(w.plate) < 100.0, "a bearer's plate stops a bolt from below")
+	var side_bolt := {"pos": Vector2(240.0 + bn._plate_half(w) + 6.0, yp - 4.0), "vel": Vector2(0.0, -600.0), "dmg": 5.0, "r": 4.0}
+	_expect(not bn._plate_block(side_bolt, 1.0 / 30.0), "a bolt beside the plate goes past it")
+	B.BRAINS = false
+	_expect(bn._brain_p("sidestep", B.SS_FROM, 1.0) == 0.0, "SIM_BRAINS=0 turns them all off")
+	B.BRAINS = true
+	bn.free()
 
 func _fail(msg: String) -> void:
 	fails += 1
