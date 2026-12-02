@@ -22,7 +22,7 @@ extends SceneTree
 #   SIM_KIT     "auto" = the hero, weapon and base a sensible player has by that stage (_auto_kit, rewritten 2026-11-18)
 #   SIM_WEALTH  what he has earned, as a multiple of first-clear income (1.5; 1.0 = first clears only)
 #   SIM_BASE    the buildings he fields, in building order ("shield_gen,repair_bay,armory,medbay"; "none")
-#   SIM_THEMES=0  the base themes (Base.THEMES) give nothing; SIM_SAVE="pulse_pick=nova": the Core Pulse is Nova Burst
+#   SIM_THEMES=0  the base themes (Base.THEMES) give nothing (Nova Burst, its own button, opens with the stage: AUTO fires it on a full screen)
 #   SIM_HERO / SIM_WEAPON / SIM_WLV / SIM_STAR / SIM_CHIPS  another hero, weapon class, weapon level, step, chips
 #   SIM_PROMO   "0-9" or "2,5": promotion trials by rank index instead of stages (dev144); the
 #               kit is the one for the trial's base stage, ranks below it already won

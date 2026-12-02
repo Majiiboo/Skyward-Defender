@@ -435,35 +435,32 @@ func _theme_card(th: String, b: Dictionary, on: Array, step: int, p_open: bool) 
 	return row
 
 # ------------------------------------------------------------------ CORE
-const NOVA_COL := Color(1.0, 0.9, 0.6)
 const NOVA_PIC := "res://cards/pic_nova_burst.png"   # Luna's Nova Burst picture (from when it was a card)
 
 func _nova_tex() -> Texture2D:
 	return load(NOVA_PIC) if ResourceLoader.exists(NOVA_PIC) else UIKit.ic("event")
 
-# the pulse choice (save "pulse_pick": "nova" or "" = the base's own power)
-func _set_pulse_pick(v: String) -> void:
-	var data := _data()
-	if String(data.get("pulse_pick", "")) == v:
-		return
-	if v == "":
-		data.erase("pulse_pick")
-	else:
-		data["pulse_pick"] = v
-	host._write_data(data)
-	Sfx.play("tap")
-	refresh()
+# Nova Burst is its own button in the fight (not the pulse, nothing to pick): one row under the core
+# saying so, lit once it is open (Rudy 2026-12-02)
+func _nova_row(data: Dictionary) -> PanelContainer:
+	var open: bool = Base.nova_open(data)
+	var row := TabKit.mile_row(_nova_tex(), Base.NOVA_NAME, Base.NOVA_SHORT, open, "Stage %d" % (Base.NOVA_FROM + 1))
+	if _nova_tex() != UIKit.ic("event"):   # her Nova Burst picture is painted as light on black: added, not laid over
+		for n in row.find_children("*", "TextureRect", true, false):
+			var add := CanvasItemMaterial.new()
+			add.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+			(n as TextureRect).material = add
+			break
+	return row
 
 func _core(data: Dictionary, fresh: bool) -> void:
 	TabKit.clear(_body)
 	var b := Base.read(data)
 	var open: bool = Base.pulse_open(data)
 	var id := String(b.slots[0])
-	var power := Base.pulse_power(data)   # "nova", a theme, pod 1's building or ""
+	var power := Base.pulse_power(data)   # a theme, pod 1's building or ""
 	var col: Color = Base.BUILDINGS[id].col if id != "" else UIKit.CYAN
-	if power == "nova":
-		col = NOVA_COL
-	elif Base.THEMES.has(power):
+	if Base.THEMES.has(power):
 		col = Base.theme_col(power)
 	var p := UIKit.panel(22)
 	var v := VBoxContainer.new()
@@ -493,53 +490,24 @@ func _core(data: Dictionary, fresh: bool) -> void:
 		ll.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		v.add_child(ll)
 	else:
-		v.add_child(UIKit.title(Base.power_name(power) if power != "" else "No shape", 24, col if power == "nova" or Base.THEMES.has(power) else UIKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER))
+		v.add_child(UIKit.title(Base.power_name(power) if power != "" else "No shape", 24, col if Base.THEMES.has(power) else UIKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER))
 		var sl := UIKit.label(Base.power_short(power), 13, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
 		sl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		v.add_child(sl)
 		var who := HBoxContainer.new()   # where the power comes from
 		who.alignment = BoxContainer.ALIGNMENT_CENTER
-		if power == "nova":
-			who.add_child(TabKit.live_chip(UIKit.ic("event"), "Long wait", true))
-		elif Base.THEMES.has(power):
+		if Base.THEMES.has(power):
 			who.add_child(TabKit.live_chip(Base.theme_icon(power), "%s · all four" % Base.theme_name(power), true))
 		else:
 			who.add_child(TabKit.live_chip(Base.pic(id) if id != "" else UIKit.ic("ic_base"), "Pod 1" + ((" · " + String(Base.BUILDINGS[id].name)) if id != "" else " is empty"), id != ""))
 		v.add_child(who)
-		# THE CHOICE: the base's own power (a whole theme, else pod 1) or Nova Burst
-		var pick := HBoxContainer.new()
-		pick.add_theme_constant_override("separation", 8)
-		var nova: bool = power == "nova"
-		var own_tex: Texture2D = UIKit.ic("ic_base")
-		var full := Base.full_theme(data)
-		if full != "":
-			own_tex = Base.theme_icon(full)
-		elif id != "":
-			own_tex = Base.pic(id)
-		var own_name: String = Base.power_name(full) if full != "" else (Base.pulse_name(id) if id != "" else "Plain wall")
-		var ca := TabKit.pick_card({"tex": own_tex, "name": own_name, "col": Base.theme_col(full) if full != "" else UIKit.CYAN, "h": 104.0, "on": not nova, "sel": not nova})
-		ca.pressed.connect(func(): _set_pulse_pick(""))
-		pick.add_child(ca)
-		var nb := {"tex": _nova_tex(), "name": Base.NOVA_NAME, "col": NOVA_COL, "h": 104.0, "on": nova, "sel": nova}
-		if not Base.nova_open(data):
-			nb["lock"] = "Stage %d" % Base.NOVA_FROM
-		var cn := TabKit.pick_card(nb)
-		cn.disabled = not Base.nova_open(data)
-		if _nova_tex() != UIKit.ic("event"):   # her Nova Burst picture is painted as light on black: added, not laid over
-			for n in cn.find_children("*", "TextureRect", true, false):
-				var add := CanvasItemMaterial.new()
-				add.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
-				(n as TextureRect).material = add
-				break
-		cn.pressed.connect(func(): _set_pulse_pick("nova"))
-		pick.add_child(cn)
-		v.add_child(pick)
-		if not nova and full == "":
+		if Base.full_theme(data) == "":
 			var chg := UIKit.teal_button("Change shape", 14)
 			chg.custom_minimum_size = Vector2(0, 46)
 			chg.pressed.connect(_shape_sheet)
 			v.add_child(chg)
 	_body.add_child(p)
+	_body.add_child(_nova_row(data))   # Nova Burst: its own button in the fight, not the pulse
 	if Research.open(data):   # the Research Lab: its own page; this tile shows its state
 		var lab: Button = ResearchBadge.tile(func():
 			get_tree().root.set_meta("lab_back", "res://hub.tscn")

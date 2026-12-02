@@ -6157,6 +6157,7 @@ func _draw_hud() -> void:
 	_draw_card_row(Vector2(14.0, HUD_H + 26.0))   # its own row under the XP bar
 	_draw_auto_btn()
 	_draw_ult_btn()
+	_draw_nova_btn()   # Nova Burst (from stage Base.NOVA_FROM): over the ability button
 	if _lesson == 3 and _outro_t < 0.0:
 		_draw_lesson()   # the ability lesson: rings and an arrow at the button while the world waits
 	_draw_wing_chip()
@@ -8345,7 +8346,7 @@ func _apply_base(sv: Dictionary) -> void:
 	_pulse_cd_mult = 1.0
 	_pulse_kind = ""
 	_pulse_theme = ""
-	_pulse_nova = false
+	_nova_on = false
 	_pods = []
 	_base_perks = []
 	_dome_used = false
@@ -8376,14 +8377,10 @@ func _apply_base(sv: Dictionary) -> void:
 		if lv >= Base.EVO_LEVEL:
 			_bld_evolve(id)
 	_bld_themes()
-	# what the Core Pulse does: Nova Burst when picked (and open), else a whole theme's power, else slot 1's shape
-	_pulse_nova = String(sv.get("pulse_pick", "")) == "nova" and (int(sv.get("stage_unlocked", 1)) > Base.NOVA_FROM or DevTools.on)
-	if not _pulse_nova:
-		_pulse_theme = _theme_full
-		if _pulse_theme == "":
-			_pulse_kind = String(_base_slots[0]) if Base.PULSE.has(String(_base_slots[0])) else ""   # slot 1 shapes the Core Pulse
-	if _pulse_nova:
-		_tex["nova_pic"] = UIKit.ic("event")   # (her Nova Burst card picture is light on black: the plain icon sits on the button)
+	# what the Core Pulse does: a whole theme's power, else slot 1's shape (Nova Burst is its own button: _nova_setup)
+	_pulse_theme = _theme_full
+	if _pulse_theme == "":
+		_pulse_kind = String(_base_slots[0]) if Base.PULSE.has(String(_base_slots[0])) else ""   # slot 1 shapes the Core Pulse
 	if _pulse_theme != "":
 		_tex["theme_pic"] = Base.theme_icon(_pulse_theme)
 	shield = shield_max   # the fight starts with everything full
@@ -9047,26 +9044,30 @@ const TP_HEAL := 0.20             # Lifeline Surge: share of the hero's health b
 const TP_HULL := 0.08             # ...and this of the hull
 const TP_GOLD_HP := 0.25          # Prospector, Gold Rush: every bug on screen loses this share of its health
 const TP_GOLD_COINS := 1.0        # ...and drops this share of its coins at once
-# NOVA BURST (2026-12-02: no longer a power card): picked on the Base tab, open after stage Base.NOVA_FROM.
-# It clears every bug on screen (as the card did); a boss takes NOVA_BOSS of her health instead.
-const NOVA_CD_MULT := 2.2         # its wait: this many times the plain pulse's
+# NOVA BURST (2026-12-02, Rudy: no longer a power card): an active power with its own button over the hero
+# ability (bottom left), open once stage Base.NOVA_FROM is cleared. It clears every bug on screen (as the
+# card did; a boss takes NOVA_BOSS of her health instead) and then waits NOVA_CD, much longer than anything
+# else. It is not the Core Pulse: the theme / slot-1 pulse always stays.
+const NOVA_CD := 150.0            # its wait after use (the Core Pulse: 70 s, a hero ability: about 40 s)
+const NOVA_FIRST := 60.0          # its first wait in a fight
 const NOVA_BOSS := 0.15
-var _pulse_nova := false
+const NOVA_COL := Color(1.0, 0.9, 0.6)
+var _nova_on := false             # open in this fight (_nova_setup)
+var _nova_t := NOVA_FIRST         # seconds until it is ready
+var _nova_flash := 0.0
+var _nova_did := 0.0              # bugs the last one cleared (for tests)
+var _nova_btn: Button
+var _ai_nova := 1.0
 
 func _pulse_col() -> Color:
-	if _pulse_nova:
-		return Color(1.0, 0.9, 0.6)
 	if _pulse_theme != "":
 		return Base.theme_col(_pulse_theme)
 	return Color(Base.BUILDINGS[_pulse_kind].col) if _pulse_kind != "" else Color(0.31, 0.88, 1.0)
 
 # the extra of the building on slot 1, on top of the plain pulse; `caught` = the non-boss bugs it stunned
-# (a whole theme or Nova Burst take its place)
+# (a whole theme takes its place)
 func _pulse_shape(caught: Array) -> void:
 	_pulse_shaped = 0.0
-	if _pulse_nova:
-		_nova_clear()
-		return
 	if _pulse_theme != "":
 		_pulse_theme_fire()
 		return
@@ -9138,6 +9139,9 @@ func _pulse_theme_fire() -> void:
 					e.slow = 0.4
 					e.slow_t = TP_BASTION_STUN
 					continue
+				if e.has("pick_at"):   # a picker sitting on the shield is knocked off it (else _pick_step puts it straight back)
+					e.erase("pick_at")
+					e.erase("picker")
 				e.pos = Vector2(e.pos) + Vector2(0.0, -TP_BASTION_SHOVE)
 				e.freeze_t = maxf(float(e.get("freeze_t", 0.0)), TP_BASTION_STUN)
 				_pulse_shaped += 1.0
@@ -9150,9 +9154,18 @@ func _pulse_theme_fire() -> void:
 			tg.sort_custom(func(x, y): return float(x.hp) > float(y.hp))
 			if tg.is_empty():
 				return
-			for k in TP_MISSILES:
-				var e: Dictionary = tg[k % tg.size()]
-				var dmg: float = float(e.hp_max) * (TP_MISSILE_BOSS if _is_boss(e) else TP_MISSILE_HP)
+			var idx := 0
+			for k in TP_MISSILES:   # round the list; a bug already finished is skipped (no overkill)
+				var e: Dictionary = {}
+				for s in tg.size():
+					var cand: Dictionary = tg[(idx + s) % tg.size()]
+					if float(cand.hp) > 0.0:
+						e = cand
+						idx = (idx + s + 1) % tg.size()
+						break
+				if e.is_empty():
+					break
+				var dmg: float = minf(float(e.hp_max) * (TP_MISSILE_BOSS if _is_boss(e) else TP_MISSILE_HP), float(e.hp))
 				e.hp -= dmg
 				e.hit_t = HIT_FLINCH_T
 				_count_dmg("base", dmg, e)
@@ -9188,9 +9201,10 @@ func _pulse_theme_fire() -> void:
 	for id in Array(Dictionary(Base.THEMES.get(_pulse_theme, {})).get("bld", [])):
 		_pod_ping(String(id))
 
-# NOVA BURST as the Core Pulse (it was a one-use power card): every bug on screen dies, as the card's
-# did; a boss takes NOVA_BOSS of her health instead
+# NOVA BURST (it was a one-use power card): every bug on screen dies, as the card's did; a boss takes
+# NOVA_BOSS of her health instead
 func _nova_clear() -> void:
+	_nova_did = 0.0
 	for e in enemies.duplicate():
 		if not _can_hurt(e):
 			continue
@@ -9204,24 +9218,104 @@ func _nova_clear() -> void:
 			continue
 		e.hp = 0.0
 		_kill(e)
-		_pulse_shaped += 1.0
+		_nova_did += 1.0
 	enemies = enemies.filter(func(e): return float(e.hp) > 0.0 or e.type == "crate" or _is_boss(e))
-	_burst(soldier_pos, 60.0, Color(1.0, 0.9, 0.6), 24)
+	_burst(soldier_pos, 60.0, NOVA_COL, 24)
 	_fx_add("nova", soldier_pos, 150.0, 0.7, 0.0, 4.5)   # Luna's white-gold ring sweeps the screen
 	shake = maxf(shake, 0.6)
+
+# Nova Burst's button: over the hero ability (the wingmate's small ring sits between them)
+func _nova_rect() -> Rect2:
+	var u := _ult_rect()
+	return Rect2(u.get_center().x - 24.0, u.position.y - 102.0, 48.0, 48.0)
+
+func _nova_setup() -> void:
+	_nova_on = not _preview and (stage_unlocked > Base.NOVA_FROM or DevTools.on)
+	_nova_t = NOVA_FIRST
+	_nova_flash = 0.0
+	_nova_did = 0.0
+	_ai_nova = 1.0
+	if not _nova_on:
+		return
+	_tex["nova_pic"] = UIKit.ic("event")   # (her Nova Burst card picture is light on black: the plain icon sits on the button)
+	if _nova_btn == null:
+		_nova_btn = Button.new()
+		_nova_btn.flat = true
+		_nova_btn.focus_mode = Control.FOCUS_NONE
+		_nova_btn.size = Vector2(56, 56)
+		for st in ["normal", "hover", "pressed", "focus", "hover_pressed", "disabled"]:
+			_nova_btn.add_theme_stylebox_override(st, StyleBoxEmpty.new())
+		_nova_btn.pressed.connect(_use_nova)
+		add_child(_nova_btn)
+
+func _use_nova() -> void:
+	if not _nova_on or _nova_t > 0.0 or paused or picking or game_over or stage_cleared or _outro_t >= 0.0:
+		return
+	_nova_t = NOVA_CD
+	_nova_flash = 1.0
+	_buzz(70)
+	hitstop = maxf(hitstop, 0.1)
+	Sfx.play("pulse", 0.8)
+	_nova_clear()
+
+func _update_nova(delta: float) -> void:
+	if not _nova_on:
+		return
+	_nova_t = maxf(_nova_t - delta, 0.0)
+	_nova_flash = maxf(_nova_flash - delta * 1.4, 0.0)
+	if _nova_btn:
+		var r := _nova_rect()
+		_nova_btn.position = r.position - Vector2(4, 4)
+		_nova_btn.visible = true
+	# AUTO: a full screen, a second late (it is a big, rare blow)
+	if auto_on and not dragging and _nova_t <= 0.0:
+		var n := 0
+		for e in enemies:
+			n += 1 if e.type != "crate" and not _is_boss(e) else 0
+		if n >= 14:
+			_ai_nova -= delta
+			if _ai_nova <= 0.0:
+				_ai_nova = 1.0
+				_use_nova()
+		else:
+			_ai_nova = 1.0
+
+# drawn on the HUD layer like the ability button: the charge ring fills, ready = a gold beat
+func _draw_nova_btn() -> void:
+	if not _nova_on:
+		return
+	var r := _nova_rect()
+	var c := r.get_center()
+	var ready := _nova_t <= 0.0
+	var beat: float = 0.5 + 0.5 * sin(time_alive * 5.0)
+	Backdrop.dot(_hc, c, 24.0, Color(0.055, 0.09, 0.157, 0.88))
+	if ready:
+		Backdrop.dot(_hc, c, 24.0, Color(NOVA_COL, 0.14 + 0.1 * beat))
+		_hc.draw_arc(c, 23.0, 0.0, TAU, 40, Color(NOVA_COL, 0.75 + 0.25 * beat), 2.5, true)
+	else:
+		_hc.draw_arc(c, 23.0, 0.0, TAU, 40, Color(1, 1, 1, 0.1), 2.0, true)
+		_hc.draw_arc(c, 23.0, -PI / 2.0, -PI / 2.0 + TAU * clampf(1.0 - _nova_t / NOVA_CD, 0.0, 1.0), 40, Color(NOVA_COL, 0.8), 2.5, true)
+	if _nova_flash > 0.0:
+		_hc.draw_arc(c, 24.0 + 30.0 * (1.0 - _nova_flash), 0.0, TAU, 40, Color(NOVA_COL, _nova_flash), 3.0, true)
+	var icon: Texture2D = _tex.get("nova_pic")
+	if icon != null:
+		_hc.draw_texture_rect(icon, Rect2(c - Vector2(14, 14), Vector2(28, 28)), false, Color(1, 1, 1, 1.0 if ready else 0.4))
+
+# capture hook (tools/dev/capture.gd CAP_CALL="_dbg_nova"): Nova Burst is ready now
+func _dbg_nova() -> void:
+	_nova_t = 0.0
 
 func _pulse_open() -> bool:
 	return (stage_unlocked > PULSE_FROM or DevTools.on) and not _mods.has("no_turrets") and bounty != "no_pulse"
 
-const NOVA_FIRST := 60.0   # Nova Burst's first wait in a fight (a plain pulse: 20 s)
-# the wait after a pulse: Nova Burst waits NOVA_CD_MULT times longer
 func _pulse_wait() -> float:
-	return PULSE_CD * _pulse_cd_mult * (NOVA_CD_MULT if _pulse_nova else 1.0)
+	return PULSE_CD * _pulse_cd_mult
 
 func _pulse_setup() -> void:
+	_nova_setup()   # (Nova Burst: its own button, set up with the pulse)
 	if _preview:
 		return
-	_pulse_t = NOVA_FIRST if _pulse_nova else 20.0   # (Nova Burst: a longer first wait as well)
+	_pulse_t = 20.0
 	_pulse_live = 0.0
 	_pulse_flash = 0.0
 	_pulse_blocked = 0
@@ -9289,7 +9383,8 @@ func _update_pulse(delta: float) -> void:
 		_pulse_btn.position = Backdrop.core_eye(FIELD_W, BASE_Y) - Vector2(36, 30)
 		_pulse_btn.visible = _pulse_open()
 	# AUTO: the shield is low and a crowd is close, a second late
-	if auto_on and not dragging and _pulse_t <= 0.0 and _pulse_open() and (shield < shield_max * 0.6 or (_pulse_nova and enemies.size() >= 14)):   # (Nova Burst: also on a full screen)
+	_update_nova(delta)   # Nova Burst's own button (its own wait)
+	if auto_on and not dragging and _pulse_t <= 0.0 and _pulse_open() and shield < shield_max * 0.6:
 		var near := 0
 		for e in enemies:
 			near += 1 if e.pos.y > BASE_Y - PULSE_REACH else 0
@@ -9310,9 +9405,7 @@ func _draw_pulse() -> void:
 	var cyan := _pulse_col().lerp(Color(0.31, 0.88, 1.0), 0.25)   # toward the colour of the building on slot 1
 	var ready := _pulse_t <= 0.0
 	var mid: Texture2D = null   # whose pulse it is: its picture in the middle of the button
-	if _pulse_nova:
-		mid = _tex.get("nova_pic")
-	elif _pulse_theme != "":
+	if _pulse_theme != "":
 		mid = _tex.get("theme_pic")
 	elif _pulse_kind != "":
 		mid = _tex.get("bld_" + _pulse_kind)
@@ -9328,7 +9421,7 @@ func _draw_pulse() -> void:
 		draw_arc(eye, 21.0 + 2.0 * beat, 0.0, TAU, 48, Color(1.0, 0.78, 0.27, 0.7 + 0.3 * beat), 2.5, true)
 	else:
 		draw_arc(eye, 21.0, 0.0, TAU, 48, Color(1, 1, 1, 0.1), 2.0, true)
-		draw_arc(eye, 21.0, -PI / 2.0, -PI / 2.0 + TAU * (1.0 - _pulse_t / _pulse_wait()), 48, Color(cyan, 0.85), 2.5, true)
+		draw_arc(eye, 21.0, -PI / 2.0, -PI / 2.0 + TAU * clampf(1.0 - _pulse_t / _pulse_wait(), 0.0, 1.0), 48, Color(cyan, 0.85), 2.5, true)
 	if _pulse_live > 0.0:
 		var k := minf(_pulse_live / PULSE_T, 1.0)
 		var c := Vector2(FIELD_W * 0.5, BASE_Y)

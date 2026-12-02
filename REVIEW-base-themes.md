@@ -1,7 +1,7 @@
 # Base themes (2026-12-02): what was built
 
 Rudy's decision: the base's seven "links" (pairs of buildings) become named THEMES of four buildings, and Nova
-Burst stops being a power card and becomes a Core Pulse power.
+Burst stops being a power card and becomes an active power with its own button and a long wait.
 
 ## What changed, in plain words
 - **Four themes**, each made of four buildings. Field 2 of them for a small bonus, 3 for a bigger one, all 4 for
@@ -11,18 +11,25 @@ Burst stops being a power card and becomes a Core Pulse power.
   - turn the Core Pulse (the tap on the core) into the theme's own power.
 - **The old links are gone** (Base.LINKS and the gold lines between pods). They were never saved, so old saves
   need nothing: the themes are worked out from the four buildings on the base.
-- **Nova Burst is now a pulse.** After stage 20 is cleared, the Core tab offers two cards: the base's own power
-  (the theme, or pod 1's shape) or Nova Burst. Nova clears every bug on screen; a boss loses 15% of her health
-  instead. It waits 2.2 times longer than any other pulse (about 2.5 minutes), and its first charge takes 60 s
-  (a plain pulse: 20 s). Saved as "pulse_pick". The card itself is being removed in another session; cards.gd
-  was not touched here.
+- **Nova Burst is its own button** (second pass, after a review against Rudy's own words: "an active power,
+  the one on the bottom left where you click it and then there's a cooldown"). It is NOT the Core Pulse, so a
+  whole theme always keeps its pulse power. After stage 20 is cleared a round button appears over the hero's
+  ability button (bottom left; on the right for left-handed players), with a charge ring like the ability's
+  and no text. Tap: every bug on screen dies; a boss loses 15% of her health instead. Then it waits 150 s
+  (the Core Pulse 70 s, an ability about 40 s); the first charge in a fight takes 60 s. Nothing to pick and
+  nothing saved: an old "pulse_pick" in a save from the first build of this is simply ignored. The Core tab
+  shows one Nova Burst row under the core (lit with a tick once open, a lock chip before). AUTO presses it
+  when 14 or more bugs are on screen. The card itself was already removed on main by the card session.
+- **Review fixes (second pass)**: the pulse's charge ring can no longer draw backwards when many wait cuts stack;
+  Bastion Burst now knocks pickers off the shield (before, they snapped straight back and kept pecking); the
+  Missile Barrage skips bugs it has already finished and counts only the health it really took.
 - **Cooldowns**, as Rudy asked: War Machine makes the hero's ability charge faster, and the whole Fortress,
   Lifeline and Prospector make the Core Pulse charge faster.
 - **Base tab**: the "Links" sub-tab is now "Themes": one card per theme with its symbol (Luna's link symbols,
   reused), its four building pictures (fielded ones ringed in the theme colour), the 2 / 3 / 4 bonuses as icon +
   number with the reached ones lit, and the pulse the whole set gives. A building's card and detail sheet show
   its themes and how many of four stand. Choosing a building shows which themes go up or down, and how the pulse
-  would change. The Core tab shows what the pulse is now and the choice.
+  would change. The Core tab shows what the pulse is now, and a Nova Burst row.
 - **Fight**: no new text. The theme's symbol sits in the middle of the pulse button (as the pod-1 building did).
 - **Home**: Home has no picture of the base today (it lives on the Heroes > Base tab), so nothing was added there.
 
@@ -51,7 +58,7 @@ SIM_THEMES=0 (new switch) turns every theme off, to see what they are worth. At 
 | Lifeline whole, first numbers | on | 0 | 3 | 3 | 4 |
 | Lifeline | off | - | 0 | 0 | 2 |
 | Lifeline whole, after the cut (numbers in the table above) | on | - | 3 | 0 | 3 |
-| Mixed with Nova Burst | on | 1 | 0 | 2 | 2 |
+| Mixed with Nova Burst (first pass, as a pulse; not re-measured as its own button) | on | 1 | 0 | 2 | 2 |
 
 What this says (4 runs are few; a single run swings a lot):
 - The test player loses most stages from 10 on with or without themes: that is the open evolution question in
@@ -62,7 +69,7 @@ What this says (4 runs are few; a single run swings a lot):
   into wins: it may want a little more.
 - War Machine without a Shield Generator loses early at 30-40 whatever the theme does: a base with no shield
   building is weak. That is the buildings, not the theme.
-- Nova Burst as a pulse is about as good as the base's own pulse for this player (it also used to be a card).
+- Nova Burst as a pulse was about as good as the base's own pulse (first pass). As its own button it now comes ON TOP of the pulse: not re-measured.
 - tools/dev/theme_check.gd plays each whole theme and Nova Burst in a real fight and checks the pulse does its
   thing (bugs thrown back, missiles hit, hero healed, coins dropped, screen cleared, the long wait).
 
@@ -71,14 +78,14 @@ What this says (4 runs are few; a single run swings a lot):
 - Whether the colours read on a phone, and whether the Fortress blue is different enough from the plain cyan.
 - The long check (modes_check.gd) was not run; its base test was updated to the themes. Smoke: OK.
 - Expedition run cards and run boosts that cut the pulse wait now stack with the themes; not measured.
-- AUTO presses Nova Burst when the screen is crowded (14+ bugs) or the shield is low; not tuned.
+- AUTO presses Nova Burst when 14+ bugs are on screen; not tuned. Nova Burst's button was seen in one headless capture (captures_review/themes_nova_btn.png), not on a phone; the cooldown is not cut by any theme, card or boost (open question).
 - Stage 50 and 60 not measured. Prospector not measured (needs the Refinery).
 - The Core tab shows Luna's Nova Burst card picture; if the card picture is removed with the card, the tab falls
   back to a plain icon.
 
 ## Small taste questions for Rudy
 - The four themes and their members: keep, or swap a building?
-- Nova Burst's wait (about 2.5 minutes): longer or shorter?
+- Nova Burst's wait (150 s): longer or shorter? Should a theme or the Reactor shorten it?
 - Should an Elite stage's purple shield give way to the theme colour? (Now Elite stays purple.)
 
 ## Luna brief (also in Desktop "Luna to-do 3 Dec/1 base themes/brief.md", with her own pictures as reference)

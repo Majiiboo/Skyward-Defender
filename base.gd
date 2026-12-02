@@ -406,38 +406,28 @@ static func pulse_text(id: String) -> String:
 
 # WHAT THE PULSE DOES (2026-12-02, Rudy): a whole theme fielded turns the pulse into the theme's power
 # (Base.THEMES "pulse"); without one, slot 1's building shapes it as before. NOVA BURST (once a power
-# card that cleared the screen) is a pulse of its own from stage NOVA_FROM: the player picks it on the
-# Base tab (save "pulse_pick" = "nova"; "" = the theme / slot-1 power). It clears every bug on screen
-# (bosses take a big hit) and waits NOVA_CD_MULT times longer than any other pulse (battle.gd).
+# card that cleared the screen) is NOT a pulse: it is an active power with its own button over the hero
+# ability, open once stage NOVA_FROM is cleared (Rudy 2026-12-02). It clears every bug on screen (bosses
+# take a big hit) and then waits much longer than anything else (battle.gd NOVA_CD). Nothing to pick.
 const NOVA_FROM := 20
 const NOVA_NAME := "Nova Burst"
-const NOVA_SHORT := "Clears every bug on screen. Bosses take a big hit. A long wait."
+const NOVA_SHORT := "Its own button. Clears every bug on screen; bosses take a big hit. A long wait."
 
 static func nova_open(save: Dictionary) -> bool:
 	return int(save.get("stage_unlocked", 1)) > NOVA_FROM or DevTools.on
 
-# the player's choice, as the fight will read it: "nova" only once it is open
-static func pulse_pick(save: Dictionary) -> String:
-	return "nova" if String(save.get("pulse_pick", "")) == "nova" and nova_open(save) else ""
-
-# what the pulse will be: "nova", a theme id (all four fielded), a building id (slot 1), or "" (plain)
+# what the pulse will be: a theme id (all four fielded), a building id (slot 1), or "" (plain)
 static func pulse_power(save: Dictionary) -> String:
-	if pulse_pick(save) == "nova":
-		return "nova"
 	var th := full_theme(save)
 	return th if th != "" else pulse_of(save)
 
 # its name and one short line, whatever kind it is
 static func power_name(p: String) -> String:
-	if p == "nova":
-		return NOVA_NAME
 	if THEMES.has(p):
 		return String(THEMES[p].pulse)
 	return pulse_name(p) if p != "" else "Plain wall"
 
 static func power_short(p: String) -> String:
-	if p == "nova":
-		return NOVA_SHORT
 	if THEMES.has(p):
 		return String(THEMES[p].pulse_short)
 	return String(PULSE_SHORT.get(p, PULSE_LINE))
