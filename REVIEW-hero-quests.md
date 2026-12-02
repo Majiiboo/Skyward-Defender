@@ -107,3 +107,12 @@ twelve ladders are the same shape. They could be added later as an 11th step per
 1. Should each hero get his own special quest (Frost: slow 500 bugs)? This needs counting inside the fight.
 2. Keep the contracts as well, or fold them into the ladders? They overlap: both pay his shards for kills and
    wins.
+
+## Review fixes (second pass)
+- Hero page: the "Quests n/10" chip keeps its small look, but its tap area now reaches 44 px tall (12 px above and
+  below the chip, 8 px either side), the touch rule. Not yet tapped on a phone.
+- Quests > Heroes: "Go" on another owned hero's ladder now puts THAT hero on duty first (saved), then goes to the
+  fight, so the fight counts for his ladder. Before, you flew as whoever was on duty and his ladder got nothing.
+- "Where do I get this" (sources.gd) for a hero's shards now opens Quests on THAT hero's ladder.
+- quests.gd reads the hero asked for with str() (a number there stopped the page building; only the capture tool
+  could send one).

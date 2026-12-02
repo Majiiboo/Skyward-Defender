@@ -1988,18 +1988,32 @@ func _paint_hero_clean(id: String, own: bool) -> void:
 	if own:   # HERO QUESTS (hero_quests.gd): how far up his ladder; a tap opens Quests on it
 		var qd := _read()
 		var qc := UIKit.chip("Quests %d/%d" % [HeroQuests.step(qd, id), HeroQuests.STEPS.size()], UIKit.GOLD if HeroQuests.claimable(qd, id) else UIKit.CYAN)
-		var qb := TapButton.new()
-		qb.name = "HeroQuestsChip"
-		qb.flat = true
-		qb.focus_mode = Control.FOCUS_NONE
-		qb.custom_minimum_size = qc.get_combined_minimum_size()
+		# the chip keeps its small look in the row, but its tap area is 44 px tall (the touch rule): the
+		# button reaches 12 px above and below the chip and 8 px either side (a parent does not clip it)
+		var qh := Control.new()
+		qh.name = "HeroQuestsChip"
+		qh.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var qs := qc.get_combined_minimum_size()
+		qh.custom_minimum_size = qs
+		qh.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		qc.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		qc.set_anchors_preset(Control.PRESET_FULL_RECT)
-		qb.add_child(qc)
+		qh.add_child(qc)
+		var qb := TapButton.new()
+		qb.name = "HeroQuestsTap"
+		qb.flat = true
+		qb.focus_mode = Control.FOCUS_NONE
+		qb.set_anchors_preset(Control.PRESET_FULL_RECT)
+		var pad_y := maxf((44.0 - qs.y) * 0.5, 0.0)
+		qb.offset_left = -8.0
+		qb.offset_right = 8.0
+		qb.offset_top = -pad_y
+		qb.offset_bottom = pad_y
 		qb.pressed.connect(func():
 			get_tree().root.set_meta("quests_hero", id)
 			UIKit.to_tab(self, "NavQuests"))
-		_hero_tags.add_child(qb)   # (gold = a step ready; no dot: on a chip this small it sat on the numbers)
+		qh.add_child(qb)
+		_hero_tags.add_child(qh)   # (gold = a step ready; no dot: on a chip this small it sat on the numbers)
 	_hero_line.visible = not own   # a locked hero: his passive and price stay as text
 	_evolve_btn.visible = false   # ASCEND lives in the LEVEL UP sheet
 	_hero_chips.visible = own

@@ -237,7 +237,7 @@ static func _build(id: String) -> Array:
 		else:
 			add.call("Boss stages (every 5th) on the planet weak to the hero's element: 2 or 3 a win", GO_CAMPAIGN)
 			add.call("Elite wins on that planet: 3 or 4 a win", GO_ELITE)
-		add.call("Hero quests: a ladder of ten with this hero on duty", {"tab": "NavQuests", "meta": {"quests_tab": 1, "quests_sub": 0}})
+		add.call("Hero quests: a ladder of ten with this hero on duty", {"tab": "NavQuests", "meta": {"quests_tab": 1, "quests_sub": 0, "quests_hero": hid}})
 		add.call("Hero contracts: wins, kills and ability uses with this hero", {"tab": "NavQuests", "meta": {"quests_tab": 1}})
 		add.call("The trial of the hero's element: shards the first time a step is won", GO_MODES)
 		var src: Dictionary = Materials.recipe(Materials.SHARDS)

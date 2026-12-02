@@ -84,7 +84,7 @@ func _build() -> void:
 		_career_sub = String(["heroes", "milestones", "repeat"][clampi(int(rt.get_meta("quests_sub")), 0, 2)])
 		rt.remove_meta("quests_sub")
 	if rt.has_meta("quests_hero"):   # a hero's page asks for his ladder (gear.gd, the "Quests n/10" chip)
-		_hq_hero = String(rt.get_meta("quests_hero"))
+		_hq_hero = str(rt.get_meta("quests_hero"))
 		rt.remove_meta("quests_hero")
 		tab = 1
 		_career_sub = "heroes"
@@ -1386,7 +1386,7 @@ func _hq_live(card: Control, hid: String, e: Dictionary, own: bool) -> Control:
 		g.custom_minimum_size = Vector2(60, 44)
 		g.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		var stat := String(t.stat)
-		g.pressed.connect(func(): _go(stat))
+		g.pressed.connect(func(): _go_hero(hid, stat))
 		row.add_child(g)
 	else:
 		var lk := _pic(UIKit.ic("ui_padlock"), 22.0)
@@ -1938,6 +1938,18 @@ const GO := {
 	"bosses_any": "map", "bosses": "map", "best_stage": "map", "stars": "map", "planets": "map",
 	"upgrades": "gear:0", "turret_upgrades": "gear:1", "merges": "gear:3",
 }
+
+# a hero quest's Go: his ladder counts only with HIM on duty, so he is put on duty first (saved), then the
+# usual way to the fight
+func _go_hero(hid: String, stat: String) -> void:
+	d = Progress.read()
+	var h := Heroes.read(d)
+	if Heroes.ROSTER.has(hid) and Heroes.owned(h, hid) and Heroes.selected(h) != hid:
+		h.selected = hid
+		d["hero"] = Heroes.write(h)
+		Progress.write(d)
+		PilotRig.set_gear(d)
+	_go(stat)
 
 func _go(stat: String) -> void:
 	var where: String = GO.get(stat, "battle")
