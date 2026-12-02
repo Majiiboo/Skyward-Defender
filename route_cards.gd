@@ -38,7 +38,8 @@ const CARDS := {
 	"c_hull":   {"tier": "common", "name": "Hull Braces", "text": "Hull +35%", "pic": "ic_base", "stat": {"hull": 1.35}, "max": 6},
 	"c_crit":   {"tier": "common", "name": "Keen Eye", "text": "Crit chance +10%", "pic": "st_crit", "stat": {"crit": 0.1}, "max": 4},
 	"c_coins":  {"tier": "common", "name": "Prospector", "text": "Coins +40%", "pic": "ic_coin", "stat": {"coins": 1.4}, "max": 3},
-	"c_ult":    {"tier": "common", "name": "Quick Charge", "text": "Ability 20% sooner", "pic": "ic_energy", "stat": {"ult": 0.8}, "max": 4},
+	# (Quick Charge, "ability 20% sooner", taken out 2026-12-02, Rudy: no cooldown card; ability speed is to come
+	# from levelling the hero, weapon, buildings and drone. "ult" and ULT_CAP stay for any later source.)
 	# ---- UNCOMMON: bigger, or two levels of a campaign card that changes the shot
 	"u_dmg":    {"tier": "uncommon", "name": "Heavy Rounds", "text": "Hero damage +40%", "pic": "st_atk", "stat": {"dmg": 1.4}, "max": 5},
 	"u_rate":   {"tier": "uncommon", "name": "Rapid Feed", "text": "Fire rate +30%", "pic": "st_rate", "stat": {"rate": 1.3}, "max": 3},

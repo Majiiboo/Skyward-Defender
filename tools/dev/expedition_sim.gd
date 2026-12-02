@@ -54,7 +54,7 @@ var _champ_to := {}              # "row:i" -> true: a champion can be reached fr
 var _lost_at := {}               # "board:row:i" -> true: he lost a fight on that platform in this attempt
 var _stubborn := OS.get_environment("EXP_STUBBORN") == "1"
 
-const CARD_WORTH := {"c_dmg": 6.0, "c_rate": 5.5, "c_crit": 4.0, "c_hp": 3.0, "c_shield": 3.0, "c_hull": 2.0, "c_coins": 0.5, "c_ult": 2.5,
+const CARD_WORTH := {"c_dmg": 6.0, "c_rate": 5.5, "c_crit": 4.0, "c_hp": 3.0, "c_shield": 3.0, "c_hull": 2.0, "c_coins": 0.5,
 	"u_dmg": 8.0, "u_rate": 7.5, "u_heal": 6.0, "u_mend": 5.0, "u_guard": 4.0, "u_pierce": 6.0, "u_burst": 6.5, "u_split": 6.5, "u_chain": 6.0,
 	"u_seeker": 5.0, "u_rico": 5.5, "u_shrap": 5.5, "e_wind": 7.0, "e_medic": 7.0, "e_pulse": 5.0, "e_life": 8.0, "e_shell": 8.0}
 const HEAL_CARDS := ["c_hp", "u_heal", "e_medic", "e_wind", "e_shell"]

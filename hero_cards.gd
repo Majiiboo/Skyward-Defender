@@ -5,7 +5,7 @@ extends RefCounted
 # A sheet on the Heroes screen for the hero being looked at, in sub-tabs (Cards.KIND_ORDER): Offense,
 # Defense, Healing, Utility, Hero (his own card and his signature), Base (one card per building) and
 # Evolutions. A tile is the card s gradient in its colour, its picture, its name and its levels as pips;
-# a card he cannot have yet is dimmed under a padlock and the one condition ("Lv.8", "Drone", "Chart").
+# a card he cannot have yet is dimmed under a padlock and the one condition ("Lv.8", "Drone", "Chart 10", "Pulse", "Not built").
 # A tap opens the card: its five levels in order, 1 to 5, and the evolution it belongs to as a recipe,
 # [main card] + [partner] = [evolution]. The Evolutions tab is that list of recipes.
 # HeroCards.show(host, hero_id, save) -> the layer. The rules live in cards.gd (UNLOCK, EVO_UNLOCK,
@@ -16,7 +16,7 @@ const TILE := Vector2(82, 112)
 const GOLD := Color(1.0, 0.82, 0.32)
 const LOCK_COL := Color(0.78, 0.83, 0.92)
 const TAB_ICON := {"off": "st_atk", "def": "st_def", "heal": "st_hp", "util": "st_magnet", "base": "ic_base", "evo": "ic_energy"}
-const EVO_RULE := "Main card at Lv.5 + its partner once"
+const EVO_RULE := "Main card maxed + its partner once"
 const DRONE_CARDS := ["drone_barrage", "guardian_wing"]
 
 # the basic cards of this hero, his own first, then by the level they open at (smoke and the Star Chart)
@@ -85,28 +85,48 @@ static func of_kind(kind: String, hero_id: String) -> Array:
 		return ka < kb if ka != kb else order.find(a) < order.find(b))
 	return out
 
-# "" when the card is open for him now, else the short word for the tile ("Lv.8", "Drone", "Chart")
-static func note_for(id: String, hero_id: String, hero_level: int, has_drone: bool, talents: int = 99) -> String:
-	var t: int = int(Cards.def(id).get("talent", 0))
-	if t > talents:
-		return "Chart"
-	if not Cards.open_for(id, hero_id, hero_level):
+# "" when the card is open for him now, else the short word for the tile ("Lv.8", "Drone", "Chart 10",
+# "Pulse", "Not built"). ctx: hero, lvl, drone, talents; "pulse" (the Core Pulse is open, default yes) and
+# "built" (the buildings on his base; no key = not checked): the same things the fight's draw reads
+static func _note(id: String, ctx: Dictionary) -> String:
+	var d: Dictionary = Cards.def(id)
+	var t: int = int(d.get("talent", 0))
+	if t > int(ctx.get("talents", 99)):
+		return "Chart %d" % t
+	if not Cards.open_for(id, String(ctx.get("hero", "")), int(ctx.get("lvl", 99))):
 		return "Lv.%d" % Cards.unlock_level(id)
-	if DRONE_CARDS.has(id) and not has_drone:
+	if DRONE_CARDS.has(id) and not bool(ctx.get("drone", true)):
 		return "Drone"
+	var bld := String(d.get("building", ""))
+	if bld == "*pulse" and not bool(ctx.get("pulse", true)):
+		return "Pulse"
+	if ctx.has("built") and Base.BUILDINGS.has(bld) and not (ctx.built as Array).has(bld):
+		return "Not built"
 	return ""
 
 # the same thing in a sentence, for the card s own sheet
-static func text_for(id: String, hero_id: String, hero_level: int, has_drone: bool, talents: int = 99) -> String:
+static func _why(id: String, ctx: Dictionary) -> String:
 	var parts: Array = []
-	var t: int = int(Cards.def(id).get("talent", 0))
-	if t > talents:
+	var d: Dictionary = Cards.def(id)
+	var t: int = int(d.get("talent", 0))
+	if t > int(ctx.get("talents", 99)):
 		parts.append("Opens on the Star Chart (%d stars)" % t)
-	if not Cards.open_for(id, hero_id, hero_level):
+	if not Cards.open_for(id, String(ctx.get("hero", "")), int(ctx.get("lvl", 99))):
 		parts.append("Opens at hero Lv.%d" % Cards.unlock_level(id))
-	if DRONE_CARDS.has(id) and not has_drone:
+	if DRONE_CARDS.has(id) and not bool(ctx.get("drone", true)):
 		parts.append("Needs a drone")
+	var bld := String(d.get("building", ""))
+	if bld == "*pulse" and not bool(ctx.get("pulse", true)):
+		parts.append("Opens with the Core Pulse (after stage %d)" % Base.PULSE_FROM)
+	if ctx.has("built") and Base.BUILDINGS.has(bld) and not (ctx.built as Array).has(bld):
+		parts.append("Put the %s in your base" % String(Base.BUILDINGS[bld].name))
 	return "  ·  ".join(PackedStringArray(parts))
+
+static func note_for(id: String, hero_id: String, hero_level: int, has_drone: bool, talents: int = 99) -> String:
+	return _note(id, {"hero": hero_id, "lvl": hero_level, "drone": has_drone, "talents": talents})
+
+static func text_for(id: String, hero_id: String, hero_level: int, has_drone: bool, talents: int = 99) -> String:
+	return _why(id, {"hero": hero_id, "lvl": hero_level, "drone": has_drone, "talents": talents})
 
 # (the older calls, for any hero: kept for smoke)
 static func lock_note(id: String, hero_level: int, has_drone: bool) -> String:
@@ -234,7 +254,7 @@ static func _tile(id: String, note: String) -> Button:
 		pc.add_child(pips)
 		v.add_child(pc)
 	elif d.has("bcard") and Base.BUILDINGS.has(String(d.get("building", ""))):
-		var bl := UIKit.label(String(Base.BUILDINGS[String(d.building)].name).replace("Generator", "Gen."), 9, Color(Cards.BLD_COLOR, 0.45 if locked else 0.9), HORIZONTAL_ALIGNMENT_CENTER)
+		var bl := UIKit.label(String(Base.BUILDINGS[String(d.building)].name).replace("Generator", "Gen."), 11, Color(Cards.BLD_COLOR, 0.45 if locked else 0.9), HORIZONTAL_ALIGNMENT_CENTER)
 		bl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		bl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		v.add_child(bl)
@@ -380,13 +400,10 @@ static func _caption(text: String) -> Label:
 # a card s own sheet: its levels 1 to 5 in order, and the evolutions it is a part of as recipes
 static func detail(host: Control, id: String, ctx: Dictionary) -> Dictionary:
 	var hero_id := String(ctx.get("hero", ""))
-	var lvl := int(ctx.get("lvl", 99))
-	var drone := bool(ctx.get("drone", true))
-	var talents := int(ctx.get("talents", 99))
 	var d: Dictionary = Cards.def(id)
 	var fusion := Cards.FUSIONS.has(id)
 	var col := color_of(id)
-	var lock := text_for(id, hero_id, lvl, drone, talents)
+	var lock := _why(id, ctx)
 	var top := int(d.get("max", 1))
 	var sub := lock
 	if sub == "":
@@ -399,7 +416,7 @@ static func detail(host: Control, id: String, ctx: Dictionary) -> Dictionary:
 	if lock != "":
 		var subl := _find_label(body, sub)
 		if subl != null:
-			subl.add_theme_color_override("font_color", GOLD)
+			subl.add_theme_color_override("font_color", LOCK_COL)
 	if fusion:
 		body.add_child(_caption("Recipe"))
 		body.add_child(_recipe(id, 52.0, false))
@@ -425,7 +442,7 @@ static func detail(host: Control, id: String, ctx: Dictionary) -> Dictionary:
 	if not evs.is_empty():
 		body.add_child(_caption("Evolves"))
 		for f in evs:
-			body.add_child(_recipe(String(f), 46.0, note_for(String(f), hero_id, lvl, drone, talents) != "", id))
+			body.add_child(_recipe(String(f), 46.0, _note(String(f), ctx) != "", id))
 	return r
 
 static func _find_label(n: Node, text: String) -> Label:
@@ -444,7 +461,7 @@ static func _grid(ids: Array, ctx: Dictionary, host: Control) -> GridContainer:
 	grid.add_theme_constant_override("v_separation", 6)
 	for id in ids:
 		var sid := String(id)
-		var t := _tile(sid, note_for(sid, String(ctx.hero), int(ctx.lvl), bool(ctx.drone), int(ctx.talents)))
+		var t := _tile(sid, _note(sid, ctx))
 		t.name = "Tile_" + sid
 		t.pressed.connect(func(): detail(host, sid, ctx))
 		grid.add_child(t)
@@ -459,7 +476,7 @@ static func _grid(ids: Array, ctx: Dictionary, host: Control) -> GridContainer:
 static func _count_open(ids: Array, ctx: Dictionary) -> int:
 	var n := 0
 	for id in ids:
-		n += 1 if note_for(String(id), String(ctx.hero), int(ctx.lvl), bool(ctx.drone), int(ctx.talents)) == "" else 0
+		n += 1 if _note(String(id), ctx) == "" else 0
 	return n
 
 # fill the body with one tab
@@ -478,7 +495,7 @@ static func _fill(body: VBoxContainer, kind: String, ctx: Dictionary, host: Cont
 		body.add_child(UIKit.label(EVO_RULE, 12, UIKit.SOFT))
 		for f in ids:
 			var sf := String(f)
-			var row := _recipe_row(sf, note_for(sf, hero_id, int(ctx.lvl), bool(ctx.drone), int(ctx.talents)))
+			var row := _recipe_row(sf, _note(sf, ctx))
 			row.name = "Recipe_" + sf
 			row.pressed.connect(func(): detail(host, sf, ctx))
 			body.add_child(row)
@@ -491,15 +508,27 @@ static func _fill(body: VBoxContainer, kind: String, ctx: Dictionary, host: Cont
 		var sig := "sig_" + hero_id
 		if Cards.FUSIONS.has(sig):
 			body.add_child(_caption("Signature"))
-			var row := _recipe_row(sig, note_for(sig, hero_id, int(ctx.lvl), bool(ctx.drone), int(ctx.talents)))
+			var row := _recipe_row(sig, _note(sig, ctx))
 			row.pressed.connect(func(): detail(host, sig, ctx))
 			body.add_child(row)
+
+# the buildings standing on his base as the fight sees them (battle _apply_base: an open slot with a building)
+static func _built(save: Dictionary) -> Array:
+	var b := Base.read(save)
+	var su := int(save.get("stage_unlocked", 1))
+	var out: Array = []
+	for i in Base.SLOTS:
+		var id := String(b.slots[i])
+		if id != "" and Base.slot_open(i, su):
+			out.append(id)
+	return out
 
 static func show(host: Control, hero_id: String, save: Dictionary) -> Control:
 	var hs := Heroes.read(save)
 	var ctx := {"hero": hero_id, "lvl": 99 if DevTools.on else Heroes.level(hs, hero_id),
 		"drone": DroneData.unlocked(Turrets.pilot_level(int(save.get("pilot_xp", 0)))),
-		"talents": 99 if DevTools.on else Talents.count(save), "shape": shape_of(hero_id)}
+		"talents": 99 if DevTools.on else Talents.count(save), "shape": shape_of(hero_id),
+		"pulse": Base.pulse_open(save), "built": _built(save)}
 	var r := UIKit.sheet_frame(host)
 	var layer: Control = r.layer
 	layer.name = "HeroCards"
@@ -550,7 +579,7 @@ static func show(host: Control, hero_id: String, save: Dictionary) -> Control:
 	for j in tabs.get_child_count():
 		var i: int = int(map[j]) if j < map.size() else j
 		var bt := tabs.get_child(j) as Control
-		var bl := UIKit.label("%d" % int(counts[i]), 10, UIKit.SOFT, HORIZONTAL_ALIGNMENT_RIGHT)
+		var bl := UIKit.label("%d" % int(counts[i]), 11, UIKit.SOFT, HORIZONTAL_ALIGNMENT_RIGHT)
 		bl.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 		bl.offset_left = -22
 		bl.offset_right = -5
