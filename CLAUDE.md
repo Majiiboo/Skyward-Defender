@@ -187,3 +187,12 @@ of each REVIEW file. Decided 2026-12-01: healing from a building, drone or card 
 - Background builders: Agent tool with isolation "worktree"; tell each to `git merge main`
   first, give each its own save folder, scratch folder and files; merge with
   `git merge --no-edit worktree-agent-<id>` and run smoke after each merge.
+- Godot AI MCP (addons/godot_ai v4.4.2, set up 2026-12-01; tools named godot-ai): works only while
+  RUDY has the editor open on Desktop\skybound-source (NOT the old dev61 copy in OneDrive\Documents,
+  which is also in Godot's list). Never start the editor or uv for it ourselves: programs we start
+  run inside the Claude app's sandbox (MSIX), new AppData files get redirected, and that broke uv's
+  Python once. Registered in local scope with the app's own claude.exe
+  (AppData\Local\Claude-Data\...\claude-code\<ver>\claude.exe `mcp add/get/remove`); the dock's
+  Configure button cannot find `claude`. After an addon update, rebuild the command with
+  McpClientConfigurator._resolve_attach_launch_uncached and re-add. It adds the autoload
+  _mcp_game_helper (stripped on export; addons/* excluded from the APK). Telemetry off.
