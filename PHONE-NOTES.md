@@ -18,7 +18,7 @@ The working list. Tick an item when it is built AND checked. Decisions he made a
       you are on; closing one freezes a frame. Pop-ups must blur the page they sit on.
 - [x] Menu button (top right of Home): a small drop-down from the button, not a sheet from the bottom; no Close button.
 - [ ] Shooting stars on the Home wallpaper are lines drawn in code: Luna brief for a real one.
-- [ ] Daily spin: overhaul.
+- [x] Daily spin: overhaul. (bigger wheel, chasing bulbs, glowing rare wedges, pointer that ticks, hub with spins left, odds behind "i", no Close)
 - [x] Quests > Career: rename "Repeat". (now "Endless")
 - [x] Modes: five unlocked one after another while browsing. Space the unlocks out over the stages.
 
