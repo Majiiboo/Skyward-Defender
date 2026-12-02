@@ -245,7 +245,7 @@ const LEVELS := {
 	"focus_fire": ["Damage +5%", "Damage +5%", "Damage +5%", "Damage +5%", "Damage +9%"],
 	"point_blank": ["Close bugs take +10%", "Close bugs take +20%", "Close bugs take +30%", "Close bugs take +40%", "Close bugs take +55%"],
 	"far_reach": ["Far bugs take +8%", "Far bugs take +16%", "Far bugs take +24%", "Far bugs take +32%", "Far bugs take +45%"],
-	"frost_rounds": ["Hits slow bugs 10%", "Hits slow bugs 20%", "Hits slow bugs 30%", "Hits slow bugs 40%", "Hits slow bugs 55%"],
+	"frost_rounds": ["Hits slow bugs 15%", "Hits slow bugs 20%", "Hits slow bugs 30%", "Hits slow bugs 40%", "Hits slow bugs 55%"],
 	"burst_fire": ["2-shot bursts", "3-shot bursts", "Bursts fire closer together", "4-shot bursts", "5-shot bursts"],
 	"piercing_rounds": ["Shots pierce 1 bug", "Shots pierce 2 bugs", "Shot damage +6%", "Shots pierce 3 bugs", "Shots pierce 4 bugs, damage +8%"],
 	"chain_spark": ["Every 5th shot chains to 1 bug", "Chains to 2 bugs", "Every 4th shot chains", "Chains to 3 bugs", "Chains to 4 bugs, sparks +50%"],

@@ -775,8 +775,9 @@ func _daily_sum() -> Control:
 	tm.wait_time = 20.0
 	tm.autostart = true
 	tm.timeout.connect(func():
-		var cl: Label = clock.get_child(clock.get_child_count() - 1)
-		cl.text = reset_text())
+		for ch in clock.get_children():
+			if ch is Label:
+				(ch as Label).text = reset_text())
 	clock.add_child(tm)
 	return row
 

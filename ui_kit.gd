@@ -1810,7 +1810,7 @@ static func surface_mat(kind: String = "card", accent: Color = SURF_NONE, at: Ve
 		px = maxf(tree.root.get_final_transform().get_scale().x, 0.25)
 	match kind:
 		"dim":
-			m.shader = _surf_shader(_SURF_DIM if DIM_BLUR and not lite else _SURF_DIM_LITE)
+			m.shader = _surf_shader(_SURF_DIM if DIM_BLUR and not lite and not OS.has_feature("mobile") else _SURF_DIM_LITE)
 			m.set_shader_parameter("px", px)
 		"moment", "page":
 			m.shader = _surf_shader(_SURF_DEEP)

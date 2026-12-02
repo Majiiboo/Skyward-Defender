@@ -2334,7 +2334,7 @@ func _update_bullets(delta: float) -> void:
 					dmg *= 1.2
 				if b.get("frost", false):
 					e.slow_t = 1.5
-					e.slow = minf(maxf(0.15 * maxi(frost_level, 1), float(b.get("fslow", 0.0))) + _chill_bonus, 0.5)
+					e.slow = minf(maxf(float(FROST_SLOW[clampi(frost_level, 0, 5)]), float(b.get("fslow", 0.0))) + _chill_bonus, 0.6)
 					if b.get("freeze", false) and not _is_boss(e):   # the Frost Rifle's third shape: Ice lock
 						e.freeze_t = maxf(float(e.get("freeze_t", 0.0)), 0.9)
 				if b.get("burn", false) and e.type != "spore":   # a fire stream (Shots): a light burn in place of the chill
@@ -2520,7 +2520,7 @@ func _update_bullets(delta: float) -> void:
 				# ours; overcharged, our bolt flies on instead of being spent
 				if _mirror > 0 and not pb.has("src") and not pb.get("mirrored", false):
 					var back: Vector2 = -Vector2(b.vel).normalized() * 420.0
-					bullets.append({"pos": b.pos, "vel": back, "dmg": float(pb.dmg) * [0.5, 0.75, 1.0][clampi(_mirror - 1, 0, 2)], "r": 10.0, "tid": -1,
+					bullets.append({"pos": b.pos, "vel": back, "dmg": float(pb.dmg) * float(MIRROR_BACK[clampi(_mirror - 1, 0, 4)]), "r": 10.0, "tid": -1,
 						"col": "cyan", "big": false, "pierce": false, "hits": [], "mirrored": true})
 					_fx_add("spark", b.pos, 30.0, 0.25, 0.0, 1.6, Color(0.7, 0.95, 1.0))
 				if not _mirror_through:
@@ -3200,7 +3200,7 @@ func _hurt_pilot(amount: float = GOO_DMG) -> void:
 	pilot_hp = maxf(pilot_hp - dmg, 0.0)
 	# Second Wind (talent card): once a run, the blow that would finish him heals him instead
 	if pilot_hp <= 0.0 and _second_wind > 0:
-		pilot_hp = pilot_hp_max * [0.5, 0.75, 1.0][clampi(_second_wind - 1, 0, 2)]
+		pilot_hp = pilot_hp_max * float(WIND_HP[clampi(_second_wind - 1, 0, 4)])
 		_second_wind = 0
 		inv_t = 2.0
 		_fx_add("nova", soldier_pos, 120.0, 0.6, 0.0, 2.2, Color(0.6, 1.0, 0.7))
@@ -4331,110 +4331,123 @@ func _pick_card(id: String) -> void:
 		if not _replaying:
 			Sfx.play("level", 1.3)
 	var lv: int = int(card_levels[id])   # the level this pick brought the card to (a five-level card s fifth pick is its overcharge)
+	# FIVE LEVELS (Rudy 2026-12-02): each pick adds its step (Cards.LEVELS says it in words); the fifth is
+	# a bigger step of the same thing. top = this pick is the fifth.
+	var top: bool = lv >= 5
+	var i5: int = clampi(lv - 1, 0, 4)
 	match id:
 		"point_blank": _close_cd = lv
 		"far_reach": _far_cd = lv
-		"rapid_pulse": fire_rate_mult *= 1.10
-		"hair_trigger":   # a trade: much faster fire, a little less a shot (nothing lost on its last pick)
-			fire_rate_mult *= 1.20
-			if lv < 3:
-				damage_mult *= 0.92
+		"rapid_pulse": fire_rate_mult *= 1.14 if top else 1.08
+		"hair_trigger":   # a trade: much faster fire, a little less a shot (the top pick loses nothing)
+			fire_rate_mult *= 1.20 if top else 1.12
+			if not top:
+				damage_mult *= 0.95
 		"heavy_caliber":   # the other trade: much bigger hits, a little slower fire
-			damage_mult *= 1.28
-			if lv < 3:
-				fire_rate_mult *= 0.90
+			damage_mult *= 1.22 if top else 1.14
+			if not top:
+				fire_rate_mult *= 0.94
 		"overdrive":
-			_od_need = [30, 25, 25, 20, 20][clampi(lv - 1, 0, 4)]
-			_od_len = 5.5 if lv >= 3 else 4.0
+			_od_need = [30, 25, 25, 20, 20][i5]
+			_od_len = [4.0, 4.0, 5.5, 5.5, 7.0][i5]
 		"ricochet":
-			_rico_n = [1, 2, 2, 3, 3][clampi(lv - 1, 0, 4)]
+			_rico_n = [1, 2, 2, 3, 3][i5]
 			if lv >= 3:
 				_rico_keep = maxf(_rico_keep, 0.8)
+			if top:
+				_rico_keep = 1.0
 		"shrapnel":
-			_shrap_n = 6 if lv >= 3 else 4
-			_shrap_dmg = [0.35, 0.5, 0.5, 0.65, 0.65][clampi(lv - 1, 0, 4)]
-		"heavy_bolts": damage_mult *= 1.15
+			_shrap_n = [4, 4, 6, 6, 8][i5]
+			_shrap_dmg = [0.35, 0.5, 0.5, 0.65, 0.8][i5]
+		"heavy_bolts": damage_mult *= 1.18 if top else 1.10
 		"burst_fire":
-			if lv == 1 or lv == 2 or lv == 4:
-				burst_count += 1
-			elif lv == 3:
+			if lv == 3:
 				_burst_pen = 0.28
+			else:
+				burst_count += 1
 		"aegis":
-			pilot_hp_max += 30.0   # Aegis: +30 max HP, healed now
+			var hp_up: float = 40.0 if top else 20.0   # Aegis: max HP, healed now
+			pilot_hp_max += hp_up
 			_aegis_flash = 1.0
 			if _rig_view:
 				_rig_view.shield_form = 0.0   # the band closes in around him
-			pilot_hp = minf(pilot_hp + 30.0, pilot_hp_max)
+			pilot_hp = minf(pilot_hp + hp_up, pilot_hp_max)
 		"magnet":
 			magnet_level += 1
-			magnet_radius = _magnet_base + 40.0 * magnet_level   # +40 px per card (on top of the boots)
-			_gem_xp_mult *= 1.1
+			magnet_radius = _magnet_base + 40.0 * magnet_level + (20.0 if top else 0.0)   # +40 px per card (on top of the boots)
+			_gem_xp_mult *= 1.15 if top else 1.1
 		"reinforced_hull":
-			shield_max += 30.0
-			shield = minf(shield + 30.0, shield_max)
-			hull_max += 20.0
-			hull = minf(hull + 20.0, hull_max)
+			var sh_up: float = 40.0 if top else 22.0
+			var hu_up: float = 25.0 if top else 15.0
+			shield_max += sh_up
+			shield = minf(shield + sh_up, shield_max)
+			hull_max += hu_up
+			hull = minf(hull + hu_up, hull_max)
 		"chain_spark":
-			if lv == 1 or lv == 2 or lv == 4:
-				chain_level += 1
-			elif lv == 3:
+			if lv == 3:
 				_chain_every = 4
+			else:
+				chain_level += 1
+			if top:
+				_chain_mult = maxf(_chain_mult, 1.5)
 		"piercing_rounds", "hollow_phase":
-			if lv == 1 or lv == 2 or lv == 4:
-				pierce_level += 1
-			elif lv == 3:
+			if lv == 3:
 				damage_mult *= 1.06
+			else:
+				pierce_level += 1
+			if top:
+				damage_mult *= 1.08
 		"split_shot":
-			_split_n = [1, 1, 2, 2, 2][clampi(lv - 1, 0, 4)] + (FLAK_SIDES if _flak else 0)   # Flak Wall keeps its own two (a later Split Shot pick used to wipe them)
-			_split_every = [4, 3, 3, 2, 2][clampi(lv - 1, 0, 4)]
+			_split_n = [1, 1, 2, 2, 2][i5] + (FLAK_SIDES if _flak else 0)   # Flak Wall keeps its own two (a later Split Shot pick used to wipe them)
+			_split_every = [4, 3, 3, 2, 2][i5]
+			if top:
+				_split_dmg = 0.85
 		"seeker":
-			_seek = [1.2, 1.8, 2.4, 3.0, 3.6][clampi(lv - 1, 0, 4)]
-			if lv < 5:
-				damage_mult *= 1.05   # never a dead pick: a little damage with every level
+			_seek = [1.2, 1.8, 2.4, 3.0, 3.6][i5]
+			damage_mult *= 1.10 if top else 1.05   # never a dead pick: a little damage with every level
 		"drone_barrage":
-			if lv < 5:
-				_drone_mult *= float(1 + lv) / float(lv)   # +100% of the drone s own damage a level (x2, x3, x4, x5): a real share of the fight, not a rounding error
-		"killer_instinct": _crit_dmg += 0.2
+			if top:
+				_drone_mult *= 1.6   # x5 -> x8
+			else:
+				_drone_mult *= float(1 + lv) / float(lv)   # +100% of the drone s own damage a level (x2, x3, x4, x5)
+		"killer_instinct":
+			_crit_dmg += 0.25 if top else 0.15
+			_crit_rate += 0.04 if top else 0.02
 		"frost_rounds": frost_level += 1
 		# talent cards (Talents.CARD_AT, dev197)
-		"focus_fire": damage_mult *= 1.06
-		"salvage": _coin_mult += 0.25
+		"focus_fire": damage_mult *= 1.09 if top else 1.05
+		"salvage": _coin_mult += 0.27 if top else 0.12
 		"second_wind": _second_wind = int(card_levels[id])
 		"mirror_shell": _mirror = int(card_levels[id])
-		"shield_recharge": _shield_rate += 0.01
-		"field_medic": _regen_every = [5.0, 3.0, 1.5][clampi(lv - 1, 0, 2)]
+		"shield_recharge": _shield_rate += 0.012 if top else 0.006
+		"field_medic": _regen_every = [6.0, 5.0, 4.0, 3.0, 2.0][i5]
 		# base cards (Cards "bcard"): one per building, taken once; what each does is in _bc_* below
 		"reflective_barrier", "field_repairs", "full_magazine", "low_orbit_care", "spiked_hull", "guard_wing", "arc_tether", "target_lock", "coolant_vent":
 			_bc_take(id)
 		"core_overload":
-			_pulse_cd_mult *= 0.8
-			_pulse_t *= 0.8
-		# hero cards (Cards "hero"): the build-up over the three picks
+			var cd_k: float = 0.8 if top else 0.9
+			_pulse_cd_mult *= cd_k
+			_pulse_t *= cd_k
+		# hero cards (Cards "hero"): the build-up over the five picks
 		"rook_twin":
-			_twin_every = [4, 3, 3, 2, 2][clampi(lv - 1, 0, 4)]
+			_twin_every = [4, 3, 3, 2, 2][i5]
 			if lv >= 3:
 				_twin_dmg = maxf(_twin_dmg, 1.4)
+			if top:
+				_twin_dmg = maxf(_twin_dmg, 1.8)
 		"sparks_weld":
-			if lv == 1 or lv == 2 or lv == 4:
-				_weld_count += 1
-			elif lv == 3:
+			if lv == 3:
 				_weld_every = 2
+			elif top:
+				_weld_every = 1
+			else:
+				_weld_count += 1
 		"frost_freeze": _freeze_level += 1
 		"nyx_mark":
-			if lv < 5:
-				_crit_rate += 0.08
-				_crit_dmg += 0.15
+			_crit_rate += 0.10 if top else 0.08
+			_crit_dmg += 0.40 if top else 0.15
 		"ember_burn": _burn_level += 1
 		"orbit_sight", "gizmo_scrap", "tundra_paw", "inkwell_stain", "mirage_wisp", "blaze_fury": _hk_card(id, lv)   # the second six
-		"nova_burst":
-			for e in enemies.duplicate():
-				if not _is_boss(e):
-					e.hp = 0.0
-					_kill(e)
-			enemies = enemies.filter(func(e): return _is_boss(e))
-			_burst(soldier_pos, 60.0, Color(1.0, 0.9, 0.6), 24)
-			_fx_add("nova", soldier_pos, 150.0, 0.7, 0.0, 4.5)   # Luna's white-gold ring sweeps the screen
-			shake = maxf(shake, 0.6)
 	if not _replaying:
 		pass   # (a shout text stood here: trimmed, Rudy 2026-11-18: less clutter)
 	_card_panel.visible = false
@@ -4451,43 +4464,9 @@ func _pick_twice(id: String) -> void:
 	_replaying = false
 	_pick_card(id)
 
-func _overcharge(id: String) -> void:
-	match id:
-		"split_shot": _split_dmg = 0.85
-		"overdrive": _od_pierce = true
-		"ricochet": _rico_keep = 1.0
-		"shrapnel": _shrap_chain = true
-		"heavy_caliber": _shove = true
-		"seeker": _crit_rate += 0.10
-		"drone_barrage": _drone_mult *= 1.6
-		"killer_instinct": _crit_rate += 0.08
-		"focus_fire": _crit_rate += 0.10
-		"salvage": _salvage = true
-		"mirror_shell": _mirror_through = true
-		"rapid_pulse": _overdrive = true
-		"heavy_bolts": _crit6 = true
-		"piercing_rounds": _pierce_bonus = true
-		"frost_rounds": _frost_bonus = true
-		"burst_fire": _burst_pierce = true
-		"magnet": _gem_shield = true
-		"reinforced_hull":
-			shield_max += 40.0
-			shield = minf(shield + 40.0, shield_max)
-		"aegis": _aegis_heal = true
-		"chain_spark": _chain_mult = 2.0
-		"shield_recharge": _hull_rate = 0.004
-		# base cards: the third pick adds something new
-		"core_overload": _pulse_bonus = 2.0
-		"rook_twin":
-			_twin_bonus = true
-			_twin_dmg = 1.8
-			_twin_every = 2
-		"sparks_weld": _weld_every = 1
-		"frost_freeze": _shatter = true
-		"hollow_phase": _phase_bonus = true
-		"nyx_mark": _crit_dmg += 1.0
-		"ember_burn": _burn_spread = true
-		"orbit_sight", "gizmo_scrap", "tundra_paw", "inkwell_stain", "mirage_wisp", "blaze_fury": _hk_card(id, 5)   # the second six: the top pick
+# the TOP (fifth) pick of a card: only its moment now (Rudy 2026-12-02: no extra trick on top; the old
+# tricks moved into the evolutions, _fuse)
+func _overcharge(_id: String) -> void:
 	var gold := Color(1.0, 0.82, 0.32)
 	pass   # (a shout text stood here: trimmed, Rudy 2026-11-18: less clutter)
 	_burst(soldier_pos, 34.0, gold, 18)
@@ -4496,28 +4475,36 @@ func _overcharge(id: String) -> void:
 # EVOLVE (Cards.FUSIONS): an offensive card at its top level with one level of its partner becomes
 # a new named form. The card itself stays; this adds the evolved power on top.
 func _fuse(id: String) -> void:
+	# (2026-12-02) each evolution also brings the trick its main card's old top level gave (Cards.FUSIONS text)
 	match id:
 		"storm_volley":
 			burst_count += STORM_BURST
 			_storm_rate = STORM_RATE * (STORM_TWIN_RATE if _shot_shape == "ball" else 1.0)
 			fire_rate_mult *= _storm_rate
 			_storm = true
-		"railstorm": _railstorm = true
+			_burst_pierce = true
+		"railstorm":
+			_railstorm = true
+			_pierce_bonus = true
 		"thunder_lance":
 			_thunder = true
+			_chain_mult = 2.0
 			pierce_level += 1   # it works through bugs a shot passes, so it brings a pierce of its own
 		"flak_wall":
 			_split_n += FLAK_SIDES
-			_mirror = maxi(_mirror, 3)
+			_mirror = maxi(_mirror, 5)
 			_flak = true
 		"gem_barrage": _hunters = true
-		"afterburner": _wake = true
+		"afterburner":
+			_wake = true
+			_od_pierce = true
 		"prism_shot":
 			_prism = true
 			_rico_n = maxi(_rico_n, 2)
 		"cluster_storm":
 			_cluster = true
 			_shrap_chain = true
+			_shove = true
 			_shrap_n = maxi(_shrap_n, 4)
 			_shrap_dmg = maxf(_shrap_dmg, 0.35)
 		"guardian_wing":
@@ -4530,6 +4517,16 @@ func _fuse(id: String) -> void:
 				_def = minf(_def + 0.15, 0.75)
 				_sig_aura = _hk if _hk != "" else Heroes.element_of(_hero_id)   # the second six: the ring does what HE does
 				_sig_id = id
+				match id:   # his own card's old top trick
+					"sig_frost": _shatter = true
+					"sig_hollow": _phase_bonus = true
+					"sig_ember": _burn_spread = true
+					"sig_orbit": _far_crit = true
+					"sig_gizmo": _screw_dmg = 1.0
+					"sig_tundra": _paw_freeze = true
+					"sig_inkwell": _stain_blind = true
+					"sig_mirage": _wisp_jump = true
+					"sig_blaze": _fury_burn = true
 	if _replaying:
 		return
 	var pink: Color = Cards.COLOR.fusion
@@ -8423,7 +8420,7 @@ func _bld_perk(id: String) -> void:
 	_base_perks.append(id)
 	match id:
 		"armory": _crit_rate += 0.05
-		"medbay": _second_wind = maxi(_second_wind, 1)
+		"medbay": _second_wind = maxi(_second_wind, 2)
 		"hangar": _drone_mult *= 1.2
 		"reactor": _ult_t = 0.0
 
@@ -11079,11 +11076,18 @@ var _sticky := 0.0            # Patch: seconds off the ability cooldown per gem 
 var _far_card := 0
 var _close_cd := 0   # Point Blank (any hero): its level
 var _far_cd := 0     # Far Reach (any hero): its level
+# FIVE-LEVEL TABLES (2026-12-02; index = the card s level, 0 = not taken): Cards.LEVELS says the same in words
+const CLOSE_K := [0.0, 0.10, 0.20, 0.30, 0.40, 0.55]      # Point Blank: close bugs take this much more
+const FAR_K := [0.0, 0.08, 0.16, 0.24, 0.32, 0.45]        # Far Reach and Long Shot: far bugs take this much more
+const FROST_SLOW := [0.15, 0.15, 0.20, 0.30, 0.40, 0.55]  # Frost Rounds: slow (level 0 = a frost weapon alone)
+const MIRROR_BACK := [0.4, 0.55, 0.7, 0.85, 1.0]          # Mirror Shell: share of a stopped shot thrown back (index = level - 1)
+const WIND_HP := [0.3, 0.45, 0.6, 0.8, 1.0]               # Second Wind: health it leaves you with (index = level - 1)
 var _far_crit := false
 var _screw_every := 0
 var _screw_rico := false
 var _screw_dmg := 0.5
 var _paw_every := 0
+var _paw_mult := 2.0   # how hard a Heavy Paw shot hits (x3 on the top level)
 var _paw_slow := false
 var _paw_freeze := false
 var _stain := 0.0
@@ -11120,6 +11124,7 @@ func _hk_reset() -> void:
 	_screw_rico = false
 	_screw_dmg = 0.5
 	_paw_every = 0
+	_paw_mult = 2.0
 	_paw_slow = false
 	_paw_freeze = false
 	_stain = 0.0
@@ -11184,7 +11189,7 @@ func _hk_shot(nb: Dictionary, w: Dictionary, i: int, count: int, dir: Vector2, c
 		if _live_ups >= 3:
 			nb["marks"] = 2.0
 	if _paw_every > 0 and _shot_n % _paw_every == 0:   # Heavy Paw (Tundra s card)
-		nb.dmg = float(nb.dmg) * 2.0
+		nb.dmg = float(nb.dmg) * _paw_mult
 		nb.big = true
 		nb["paw"] = true
 	if _hk != "":
@@ -11448,11 +11453,11 @@ func _hk_pre(b: Dictionary, e: Dictionary, dmg: float) -> float:
 		dmg *= 1.0 + _far_sight
 	var d: float = soldier_pos.distance_to(e.pos)
 	if _close_cd > 0:   # Point Blank: full within 170 px of the hero, nothing past 280
-		dmg *= 1.0 + 0.15 * float(_close_cd) * clampf((280.0 - d) / 110.0, 0.0, 1.0)
+		dmg *= 1.0 + float(CLOSE_K[clampi(_close_cd, 0, 5)]) * clampf((280.0 - d) / 110.0, 0.0, 1.0)
 	if _far_cd > 0:     # Far Reach: nothing within 260 px, full from 420
-		dmg *= 1.0 + 0.12 * float(_far_cd) * clampf((d - 260.0) / 160.0, 0.0, 1.0)
+		dmg *= 1.0 + float(FAR_K[clampi(_far_cd, 0, 5)]) * clampf((d - 260.0) / 160.0, 0.0, 1.0)
 	if _far_card > 0:   # Long Shot (Orbit s card)
-		dmg *= 1.0 + 0.08 * float(_far_card) * clampf((d - 120.0) / 200.0, 0.0, 1.0)
+		dmg *= 1.0 + float(FAR_K[clampi(_far_card, 0, 5)]) * clampf((d - 120.0) / 200.0, 0.0, 1.0)
 		if _far_crit and d > 360.0 and not b.get("lucky", false):
 			b.lucky = true
 			dmg *= _crit_dmg
@@ -11602,32 +11607,29 @@ func _hk_blind(e: Dictionary) -> bool:
 	return _ink_t > 0.0 or float(e.get("blind_until", 0.0)) > time_alive
 
 func _hk_card(id: String, lv: int) -> void:
+	# (2026-12-02) five levels, the fifth a bigger step; each old top trick is part of the hero's signature now (_fuse)
 	var i: int = clampi(lv - 1, 0, 4)
 	match id:
 		"orbit_sight":
-			_far_card = mini(lv, 4)
-			_far_crit = lv >= 5
+			_far_card = mini(lv, 5)
 		"gizmo_scrap":
 			_screw_every = [5, 4, 4, 3, 3][i]
 			_screw_rico = lv >= 3
-			_screw_dmg = 1.0 if lv >= 5 else 0.5
+			if _sig_id != "sig_gizmo":
+				_screw_dmg = 0.75 if lv >= 5 else 0.5
 		"tundra_paw":
 			_paw_every = [5, 4, 4, 3, 3][i]
 			_paw_slow = lv >= 3
-			_paw_freeze = lv >= 5
+			_paw_mult = 3.0 if lv >= 5 else 2.0
 		"inkwell_stain":
-			_stain = [0.08, 0.16, 0.16, 0.24, 0.24][i]
+			_stain = [0.08, 0.16, 0.16, 0.24, 0.34][i]
 			_stain_slow = lv >= 3
-			_stain_blind = lv >= 5
 		"mirage_wisp":
 			_wisp_every = [5, 4, 4, 3, 3][i]
-			_wisp_dmg = 0.625 if lv >= 3 else 0.5
-			_wisp_jump = lv >= 5
+			_wisp_dmg = [0.5, 0.5, 0.625, 0.625, 0.75][i]
 		"blaze_fury":
-			_fury = [0.1, 0.2, 0.2, 0.3, 0.3][i]
+			_fury = [0.1, 0.2, 0.2, 0.3, 0.45][i]
 			_fury_shove = lv >= 3
-			_fury_burn = lv >= 5
-
 # THE SIGNATURE RINGS (sig_<hero>): called for every bug inside the ring, twice a second
 func _hk_sig(e: Dictionary) -> void:
 	_sig_cnt += 1

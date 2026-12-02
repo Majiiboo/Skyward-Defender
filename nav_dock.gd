@@ -52,7 +52,7 @@ var _flat := false
 func _fit_backbuffer() -> void:
 	if _mat == null:
 		return
-	var lite := Perf.lite()
+	var lite := Perf.lite() or OS.has_feature("mobile")   # (phone, 2026-12-02: the blur read a stale, blocky copy of the screen on the S25: a fuzzy blue blob behind Battle)
 	if lite != _flat:
 		_flat = lite
 		_mat.shader = load("res://nav_glass_flat.gdshader" if _flat else "res://nav_glass.gdshader")
