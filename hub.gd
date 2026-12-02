@@ -74,6 +74,7 @@ var _tint_tw: Tween    # the Elite hue crossing the world
 var _mode_tw: Tween    # the stage block's words dipping out and back when Standard / Elite is switched
 
 var _transitioning := false
+var _nav_queued: Array = []   # [tab, path]: a tap made while a page was changing (carried out after)
 var _nav_dock: NavDock = null
 var _nav_empty: StyleBoxEmpty = null
 var _nav_active := "NavBattle"
@@ -1093,7 +1094,10 @@ func _setup_nav() -> void:
 			"NavGear": path = "res://gear.tscn"
 			"NavModes": path = "res://modes.tscn"
 			"NavQuests": path = "res://quests.tscn"
-		btn.pressed.connect(func(): _on_nav_tap(tab, path))
+		btn.pressed.connect(func():
+			if tab == _current_view_name and _current_view != null and not _transitioning:
+				return   # the tab already open: nothing to rebuild (it used to build the page again)
+			_on_nav_tap(tab, path))
 
 func _setup_view_manager() -> void:
 	# ViewContainer holds the Gear/Modes/Quests/Store screens. It sits above the
@@ -1372,7 +1376,12 @@ func _set_home_visible(visible: bool) -> void:
 		$AFK.visible = false   # a page covers it with its own wallpaper: do not draw the battle underneath (heat, Rudy dev265)
 
 func _on_nav_tap(tapped: String, path: String) -> void:
-	if _transitioning: return
+	# A TAP IS NEVER LOST (Rudy 2026-12-02: "sometimes I have to click 2 or 3 times"): a tap made while a page
+	# is still changing is kept and carried out when the change ends (it used to be dropped). (A bar button of
+	# the tab already open does nothing: _setup_nav.)
+	if _transitioning:
+		_nav_queued = [tapped, path]
+		return
 	Sfx.play("tap")
 	# on Home, the gold Battle tile is the Play button: tapping it starts the battle
 	if tapped == "NavBattle" and _current_view == null:
@@ -1385,6 +1394,15 @@ func _on_nav_tap(tapped: String, path: String) -> void:
 		return
 	_transitioning = true
 	_stop_nav_pulse()
+	# The finger is answered AT ONCE: the tapped icon lights and its name shows on this very frame, before
+	# the page is built (on a phone the Heroes page takes about 0.3 s; with no sign the tap was felt, people
+	# tapped again).
+	if _nav3:
+		for tab in NAV_TABS:
+			(_nav_icons[tab] as NavIcon).set_open(tab == tapped, false)
+			_paint_nav_label(tab, tab == tapped)
+	await get_tree().process_frame
+	await get_tree().process_frame
 	# The page is built FIRST, at the tap, while nothing moves yet; the bar and the page then move together,
 	# a frame later, so the build can never eat the start of an animation (a long frame makes a tween jump).
 	# It used to wait 0.3 s for the icons and then build: the build hitched right in the middle of the motion.
@@ -1402,7 +1420,7 @@ func _on_nav_tap(tapped: String, path: String) -> void:
 	# Icons: the tapped one lights up and lifts (small bounce), the rest dim and settle.
 	var tw := create_tween().set_parallel(true)
 	if _nav3:   # Luna's icons: the tapped one turns to colour and plays its move, the rest go grey
-		tw.tween_interval(0.3)
+		tw.tween_interval(0.15)
 		for tab in NAV_TABS:
 			(_nav_icons[tab] as NavIcon).set_open(tab == tapped, tab == tapped)
 			_paint_nav_label(tab, tab == tapped)
@@ -1419,6 +1437,10 @@ func _on_nav_tap(tapped: String, path: String) -> void:
 	await tw.finished
 	_transitioning = false
 	_start_nav_pulse(tapped)
+	if not _nav_queued.is_empty():   # the tap made during the change
+		var q: Array = _nav_queued
+		_nav_queued = []
+		_on_nav_tap(String(q[0]), String(q[1]))
 
 func _show_home() -> void:
 	if _current_view != null:

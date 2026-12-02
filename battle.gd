@@ -3779,7 +3779,7 @@ func _open_cards() -> void:
 	title.position = Vector2(0, FIELD_H * 0.5 - 250)
 	title.size = Vector2(FIELD_W, 30)
 	_card_panel.add_child(title)
-	var sub := UIKit.label("Three hero cards earned it  ·  choose one" if evo_pick else "Choose a power card", 13, UIKit.MUTED, HORIZONTAL_ALIGNMENT_CENTER)
+	var sub := UIKit.label("Choose one" if evo_pick else "Choose a power card", 13, UIKit.MUTED, HORIZONTAL_ALIGNMENT_CENTER)
 	sub.position = Vector2(0, FIELD_H * 0.5 - 222)
 	sub.size = Vector2(FIELD_W, 20)
 	_card_panel.add_child(sub)
@@ -3796,7 +3796,7 @@ func _open_cards() -> void:
 	# card standing at the left, with a Refresh under it that would only be thrown away
 	var lone: bool = evo_pick and picks.size() == 1
 	if lone:
-		sub.text = "Three hero cards earned it  ·  tap to take it"
+		sub.text = "Tap to take it"
 		x0 = FIELD_W * 0.5 - cw * 0.5
 	for i in picks.size():
 		var id: String = picks[i]
@@ -4104,11 +4104,12 @@ func _make_card(id: String, pos: Vector2, size: Vector2) -> Control:
 		tw.tween_property(band, "modulate", Color.WHITE, 0.55).set_trans(Tween.TRANS_SINE)
 	# a tap takes it; a hold (0.4 s) opens what it does instead, and letting go then takes nothing
 	var st := {"down": false, "held": false}
-	b.button_down.connect(func():
+	var wb: WeakRef = weakref(b)   # (the card is often gone before the 0.4 s timer fires: a captured node that was freed
+	b.button_down.connect(func():   # logged "Lambda capture was freed" on the phone, 2026-12-02; a weak reference does not)
 		st.down = true
 		st.held = false
 		get_tree().create_timer(0.4).timeout.connect(func():
-			if st.down and is_instance_valid(b):
+			if st.down and wb.get_ref() != null:
 				st.held = true
 				_card_info(id)))
 	b.button_up.connect(func(): st.down = false)
@@ -4135,6 +4136,30 @@ func _make_card(id: String, pos: Vector2, size: Vector2) -> Control:
 				var dc: Color = Color(1.0, 0.82, 0.32) if k < have else (Color(1.0, 1.0, 1.0, 0.95) if k == have else Color(1.0, 1.0, 1.0, 0.25))
 				hint.draw_circle(Vector2(5.0 + k * 9.0, 34.0), 2.6, dc))
 		b.add_child(hint)
+	# PARTNER BADGE (Rudy 2026-12-02: "I'm not seeing the icon that tells you it's a partner card"): this card
+	# is the partner of an evolution whose MAIN card you already hold. The main card's picture sits in the top
+	# left corner in the evolution's pink, with a gold pip per level the main card still needs (none = taking
+	# this card makes the evolution ready). No words: the fight screen stays clean.
+	var pf := Cards.partner_for(id, card_levels) if not fusion else ""
+	if pf != "" and int(card_levels.get(id, 0)) == 0:
+		var main_id := String(Cards.FUSIONS[pf].parts[0])
+		var mtex: Texture2D = _card_tex(main_id)
+		var need: int = maxi(int(Cards.CARDS[main_id].max) - int(card_levels.get(main_id, 0)), 0)
+		var badge := Control.new()
+		badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		badge.position = Vector2(6.0, 6.0)
+		badge.size = Vector2(30.0, 40.0)
+		var pink: Color = Cards.COLOR.fusion
+		badge.draw.connect(func():
+			badge.draw_style_box(UIKit.box(Color(0.10, 0.03, 0.09, 0.85), pink, 8.0, 2), Rect2(0.0, 0.0, 30.0, 30.0))
+			if mtex != null:
+				badge.draw_texture_rect(mtex, Rect2(3.0, 3.0, 24.0, 24.0), false)
+			for k in need:
+				badge.draw_circle(Vector2(6.0 + k * 8.0, 35.0), 2.6, Color(1.0, 0.82, 0.32)))
+		b.add_child(badge)
+		var bt := badge.create_tween().set_loops()   # a slow pulse, so it reads as "this goes with something"
+		bt.tween_property(badge, "modulate:a", 0.6, 0.8).set_trans(Tween.TRANS_SINE)
+		bt.tween_property(badge, "modulate:a", 1.0, 0.8).set_trans(Tween.TRANS_SINE)
 	return b
 
 # everything about one card, under the three (a held card): what it does, where it stands, and
@@ -4324,12 +4349,10 @@ func _pick_card(id: String) -> void:
 		pass   # (a shout text stood here: trimmed, Rudy 2026-11-18: less clutter)
 	_card_panel.visible = false
 	picking = false
-	# any three hero cards earn an evolution: its pick opens at once, on top of this one
+	# (2026-12-02: "any three hero cards earn an evolution pick" is gone; a READY evolution now sits in the
+	# middle of every pick, _offer. The count stays for old saves and the resume.)
 	if Cards.is_hero_card(id):
 		_hero_picks += 1
-		if _hero_picks % Cards.EVO_EVERY == 0 and not _replaying and _evo_any():
-			_evo_due += 1
-			_open_cards()
 
 # a card taken TWICE (the ad offer on a pick): two levels of it; the first lands quietly
 func _pick_twice(id: String) -> void:
@@ -4427,7 +4450,9 @@ func _fuse(id: String) -> void:
 # The three cards of a pick; a ready fusion takes the middle slot.
 # capture hook (tools/dev/capture.gd CAP_CALL="_dbg_cards|sparks_weld,frost_freeze,nyx_mark"): a pick of these cards
 var _dbg_offer: Array = []
-func _dbg_cards(ids: String) -> void:
+func _dbg_cards(ids: String, held: String = "") -> void:   # held: "burst_fire=4,rapid_pulse=1" (cards already taken)
+	for kv in held.split(",", false):
+		card_levels[kv.get_slice("=", 0)] = int(kv.get_slice("=", 1))
 	_dbg_offer = Array(ids.split(","))
 	_open_cards()
 
@@ -4472,6 +4497,21 @@ func _offer() -> Array:
 			bonds.append_array(evos)
 			return bonds.slice(0, 3)
 	var picks := Cards.draw(card_levels, 3, rng, run_level, false, fielded, _hero_id, _talents, _hero_lv)
+	# EVOLUTIONS EARNED, NOT HANDED OUT (Rudy 2026-12-02): an evolution whose main card is at its top level
+	# and whose partner was taken once sits in the MIDDLE slot of every pick until it is taken; a bond that
+	# is ready takes the first slot. Nothing is forced: the player may still take a plain card.
+	var ready := Cards.evos_ready(_hero_id, _hero_lv, card_levels, _drone_on)
+	var bonds_ready := Cards.bonds_open(card_levels, _fielded())
+	if not ready.is_empty():
+		if picks.size() >= 2:
+			picks[1] = ready[0]
+		else:
+			picks.append(ready[0])
+	if not bonds_ready.is_empty() and not picks.has(bonds_ready[0]):
+		if picks.size() >= 1:
+			picks[0] = bonds_ready[0]
+		else:
+			picks.append(bonds_ready[0])
 	return picks
 
 # Chain Spark: lightning jumps from a hit bug to the nearest others.
@@ -8707,7 +8747,7 @@ func _fielded() -> Array:
 	return _base_slots.filter(func(s): return String(s) != "")
 
 func _evo_any() -> bool:
-	return not Cards.bonds_open(card_levels, _fielded()).is_empty() or not Cards.evos_open(_hero_id, _hero_lv, card_levels, _drone_on).is_empty()
+	return not Cards.bonds_open(card_levels, _fielded()).is_empty() or not Cards.evos_ready(_hero_id, _hero_lv, card_levels, _drone_on).is_empty()
 
 func _bond(id: String) -> void:
 	if _bonds.has(id):

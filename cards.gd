@@ -449,6 +449,21 @@ static func fusions_ready(levels: Dictionary) -> Array:
 			out.append(f)
 	return out
 
+# evolutions READY for this hero (Rudy 2026-12-02, replacing "any three hero cards earn one"): one he has
+# unlocked, its MAIN card at its top level and its PARTNER taken at least once. It is then offered in the
+# middle slot of every pick until it is taken.
+static func evos_ready(hero: String, hero_level: int, levels: Dictionary, has_drone: bool = true) -> Array:
+	var ready := fusions_ready(levels)
+	return evos_open(hero, hero_level, levels, has_drone).filter(func(f): return ready.has(f))
+
+# the evolution a card is the PARTNER of, whose main card is already held ("" when none): the badge on a
+# pick card that says "this pairs with what you have"
+static func partner_for(id: String, levels: Dictionary) -> String:
+	for f in FUSIONS:
+		if String(FUSIONS[f].parts[1]) == id and not levels.has(f) and int(levels.get(String(FUSIONS[f].parts[0]), 0)) > 0:
+			return f
+	return ""
+
 # A card you already hold comes up more often, and so does the partner of an offensive card you
 # hold: with about 19 picks a stage, a build has to be able to come together.
 static func _weight(levels: Dictionary, id: String) -> float:

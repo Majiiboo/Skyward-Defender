@@ -271,10 +271,12 @@ func _check_cards() -> void:
 	_expect(Cards.fusions_ready({"burst_fire": 5, "rapid_pulse": 1}).has("storm_volley"), "a maxed card with its partner offers Evolve")
 	_expect(Cards.fusions_ready({"burst_fire": 4, "rapid_pulse": 3}).is_empty() and Cards.fusions_ready({"burst_fire": 5}).is_empty(), "no Evolve without the top level and the partner")
 	_expect(Cards.fusions_ready({"burst_fire": 5, "rapid_pulse": 1, "storm_volley": 1}).is_empty(), "an evolution is offered once")
-	# any three hero cards earn an evolution, from those the hero has unlocked (2026-11-18)
+	# an evolution: its main card at its top level + its partner taken once (2026-12-02; was "any three hero cards")
 	_expect(Cards.evos_open("rook", 1, {}) == ["sig_rook"], "a new hero has one evolution: his own")
 	_expect(Cards.evos_open("rook", 10, {}).has("storm_volley") and Cards.evos_open("rook", 10, {}).has("railstorm") and not Cards.evos_open("rook", 10, {}).has("sig_nyx"), "more evolutions open with his level, never another hero s")
 	_expect(not Cards.evos_open("rook", 99, {"sig_rook": 1}).has("sig_rook") and not Cards.evos_open("rook", 99, {}, false).has("guardian_wing"), "an evolution is taken once, and the drone one needs a drone")
+	_expect(Cards.evos_ready("rook", 10, {"burst_fire": 5, "rapid_pulse": 1}).has("storm_volley") and not Cards.evos_ready("rook", 10, {"burst_fire": 4, "rapid_pulse": 3}).has("storm_volley") and not Cards.evos_ready("rook", 10, {"burst_fire": 5}).has("storm_volley"), "an evolution needs its main card at the top and its partner once")
+	_expect(Cards.partner_for("rapid_pulse", {"burst_fire": 1}) == "storm_volley" and Cards.partner_for("rapid_pulse", {}) == "", "a partner card is marked only while its main card is held")
 	_expect(Cards.is_hero_card("heavy_bolts") and not Cards.is_hero_card("reflective_barrier"), "a base card is not a hero card")
 	var early: Array = []
 	for i in 30:

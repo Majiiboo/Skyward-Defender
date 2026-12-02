@@ -73,11 +73,18 @@ func _home() -> void:
 	_hub = current_scene
 	# close anything Home opened on arrival (What's New, gifts)
 	for i in 3:
+		for nm in ["Moment", "WhatsNew", "Welcome"]:
+			var pop := _hub.get_node_or_null(nm)
+			if pop != null:
+				pop.free()
 		if _hub.has_method("_hide_panels"):
 			_hub.call("_hide_panels")
 		await process_frame
 
 func _run() -> void:
+	if OS.get_environment("MP_TAPS") == "1":
+		await _taps()
+		return
 	if OS.get_environment("MP_ALONE") == "1":
 		await _alone()
 		return
@@ -133,3 +140,75 @@ func _alone() -> void:
 	var t4 := Time.get_ticks_usec()
 	print("FIRST Heroes: instantiate %.1f  _ready %.1f  frame1 %.1f  frame2 %.1f ms" % [(t1 - t0) / 1000.0, (t2 - t1) / 1000.0, (t3 - t2) / 1000.0, (t4 - t3) / 1000.0])
 	quit(0)
+
+# MP_TAPS=1: real touches (down, a 6 px slide, up) on the bottom bar, after waiting 2..60 frames since the
+# last change, and whether the page then opened. Rudy 2026-12-02: "sometimes I have to click 2 or 3 times".
+func _touch_at(p: Vector2) -> void:
+	var d := InputEventScreenTouch.new()
+	d.index = 0
+	d.position = p
+	d.pressed = true
+	Input.parse_input_event(d)
+	await process_frame
+	var m := InputEventScreenDrag.new()
+	m.index = 0
+	m.position = p + Vector2(0, 6)
+	m.relative = Vector2(0, 6)
+	Input.parse_input_event(m)
+	await process_frame
+	var u := InputEventScreenTouch.new()
+	u.index = 0
+	u.position = p + Vector2(0, 6)
+	u.pressed = false
+	Input.parse_input_event(u)
+	await process_frame
+
+func _taps() -> void:
+	Input.emulate_mouse_from_touch = true
+	await _home()
+	var order := ["NavGear", "NavQuests", "NavStore", "NavModes", "NavBattle", "NavGear", "NavBattle", "NavQuests", "NavGear", "NavStore"]
+	for t in ["NavGear", "NavStore", "NavQuests"]:
+		var bb: Control = _hub.call("_nav_btn", t)
+		print(t, " rect ", bb.get_global_rect(), " final ", root.get_final_transform())
+		await _who(bb.get_global_rect().get_center())
+	var miss := 0
+	var n := 0
+	for wait in [2, 8, 20, 40]:
+		for tab in order:
+			for i in wait:
+				await process_frame
+			var btn: Control = _hub.call("_nav_btn", tab)
+			await _touch_at(root.get_final_transform() * btn.get_global_rect().get_center())   # (screen pixels: the window may be scaled)
+			for i in 40:
+				await process_frame
+			var now := String(_hub.get("_current_view_name"))
+			n += 1
+			if now != tab:
+				miss += 1
+				print("MISS: %s after %d frames (open: %s)" % [tab, wait, now])
+	print("TAPS: %d of %d missed" % [miss, n])
+	# quick taps on different tabs while pages are still changing: the last one tapped must be the one open
+	var wrong := 0
+	for gap in [3, 6, 12]:
+		for pair in [["NavGear", "NavQuests"], ["NavStore", "NavModes"], ["NavQuests", "NavGear"], ["NavModes", "NavBattle"]]:
+			await _touch_at(root.get_final_transform() * (_hub.call("_nav_btn", pair[0]) as Control).get_global_rect().get_center())
+			for i in gap:
+				await process_frame
+			await _touch_at(root.get_final_transform() * (_hub.call("_nav_btn", pair[1]) as Control).get_global_rect().get_center())
+			for i in 60:
+				await process_frame
+			if String(_hub.get("_current_view_name")) != pair[1]:
+				wrong += 1
+				print("QUICK: %s then %s %d frames later -> %s" % [pair[0], pair[1], gap, _hub.get("_current_view_name")])
+	print("QUICK TAPS: %d of 12 ended on the wrong tab" % wrong)
+	quit(0)
+
+func _who(p: Vector2) -> void:
+	var mm := InputEventMouseMotion.new()
+	mm.position = root.get_final_transform() * p
+	mm.global_position = mm.position
+	Input.parse_input_event(mm)
+	await process_frame
+	await process_frame
+	var h := root.gui_get_hovered_control()
+	print("UNDER %s: %s" % [p, h.get_path() if h != null else "nothing"])

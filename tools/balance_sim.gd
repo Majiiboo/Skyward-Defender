@@ -929,8 +929,10 @@ func _card_score(id: String) -> float:
 	v -= 0.6 * lv   # spread
 	if int(Cards.CARDS[id].max) >= 5 and lv == int(Cards.CARDS[id].max) - 1:
 		v += 2.0    # the next pick is its top level
-	if Cards.is_hero_card(id) and b._hero_picks % Cards.EVO_EVERY == Cards.EVO_EVERY - 1:
-		v += 1.5    # the third hero card brings an evolution pick
+	if Cards.evolves_to(id) != "" and Cards.unlock_level(Cards.evolves_to(id)) <= b._hero_lv:
+		v += 1.0    # a main card: at its top level (and its partner once) its evolution is offered (2026-12-02)
+	if Cards.partner_for(id, b.card_levels) != "" and lv == 0:
+		v += 2.5    # the partner of a main card held: one level of it is all the evolution needs
 	return v
 
 # BUILDING CARDS (dev338: the base is built during the fight). "bld:<id>" places a building the
