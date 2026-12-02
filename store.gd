@@ -761,29 +761,59 @@ func _square() -> Button:
 	UIKit.press_fx(b)
 	return b
 
-func _floating(tex: Texture2D, h: float, delay: float, grow: float = 1.0) -> Control:   # grow: a pod picture is sized by its body (HomeProp.pic_scale)
+func _floating(tex: Texture2D, h: float, delay: float, grow: float = 1.0, col: Color = Color(0, 0, 0, 0)) -> Control:   # col: a pod's tier colour (it then stands on a platform); none = the picture alone   # grow: a pod picture is sized by its body (HomeProp.pic_scale)
+	# THE POD ON ITS PLATFORM (Rudy 2026-12-02: the pods "expand and go smaller... it doesn't look good"): the pod
+	# stands still on a small lit platform, and a soft glow of its tier colour behind it slowly brightens and dims.
 	var holder := Control.new()
 	holder.custom_minimum_size = Vector2(0, h)
 	holder.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var glow := Control.new()
+	glow.set_anchors_preset(Control.PRESET_FULL_RECT)
+	glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	glow.draw.connect(func():
+		var c := glow.size * Vector2(0.5, 0.48)
+		Backdrop.soft_glow(glow, c, minf(glow.size.x, glow.size.y) * 0.52, Color(col, 0.30)))
+	if col.a > 0.0:
+		holder.add_child(glow)
+	var plat := Control.new()
+	plat.set_anchors_preset(Control.PRESET_FULL_RECT)
+	plat.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	plat.draw.connect(func():
+		var w := minf(plat.size.x * 0.8, plat.size.y * 0.8)
+		var c := Vector2(plat.size.x * 0.5, plat.size.y - w * 0.10 - 2.0)
+		var top := PackedVector2Array()
+		var rim := PackedVector2Array()
+		for k in 33:
+			var a := TAU * float(k) / 32.0
+			top.append(c + Vector2(cos(a) * w * 0.5, sin(a) * w * 0.10))
+			rim.append(c + Vector2(cos(a) * w * 0.5, sin(a) * w * 0.10 + w * 0.035))
+		plat.draw_colored_polygon(rim, Color(0.02, 0.04, 0.08))
+		plat.draw_colored_polygon(top, Color(0.08, 0.12, 0.19))
+		plat.draw_polyline(top, Color(col, 0.75), 1.6, true)
+		Backdrop.soft_glow(plat, c, w * 0.34, Color(col, 0.22)))
+	if col.a > 0.0:
+		holder.add_child(plat)
 	var tr := TextureRect.new()
 	tr.texture = tex
 	tr.set_anchors_preset(Control.PRESET_FULL_RECT)
+	if col.a > 0.0:
+		tr.offset_bottom = -h * 0.07   # it stands on the platform
 	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	holder.add_child(tr)
 	if grow != 1.0:
 		tr.scale = Vector2.ONE * grow
-		tr.resized.connect(func(): tr.pivot_offset = tr.size * 0.5)
+		tr.resized.connect(func(): tr.pivot_offset = tr.size * Vector2(0.5, 1.0))
 	if not Perf.lite():
-		var tw := tr.create_tween().set_loops()
+		if col.a <= 0.0:
+			return holder
+		glow.modulate.a = 0.55
+		var tw := glow.create_tween().set_loops()
 		tw.tween_interval(delay)
-		# a slow breath in size, not a bob: moving a picture a few pixels over seconds lands on whole
-		# pixels and reads as a stutter on a phone (Rudy, dev265)
-		tr.resized.connect(func(): tr.pivot_offset = tr.size * 0.5)
-		tw.tween_property(tr, "scale", Vector2(1.04, 1.04) * grow, 1.8).set_trans(Tween.TRANS_SINE)
-		tw.tween_property(tr, "scale", Vector2.ONE * grow, 1.8).set_trans(Tween.TRANS_SINE)
+		tw.tween_property(glow, "modulate:a", 1.0, 2.2).set_trans(Tween.TRANS_SINE)
+		tw.tween_property(glow, "modulate:a", 0.55, 2.2).set_trans(Tween.TRANS_SINE)
 	return holder
 
 func _chest_square(tier: String, mats: Dictionary) -> Button:
@@ -813,7 +843,7 @@ func _chest_square(tier: String, mats: Dictionary) -> Button:
 	if String(c.key) != "":
 		top.add_child(UIKit.iconed(Materials.icon(String(c.key)), str(int(mats.get(c.key, 0))), 13, UIKit.TEXT, 20.0))
 	v.add_child(top)
-	v.add_child(_floating(UIKit.ic("chest2_%s_closed" % tier, String(c.icon)), 100.0, ["u", "e", "l"].find(tier) * 0.5, HomeProp.pic_scale(tier)))
+	v.add_child(_floating(UIKit.ic("chest2_%s_closed" % tier, String(c.icon)), 100.0, ["u", "e", "l"].find(tier) * 0.5, HomeProp.pic_scale(tier), _pod_col(tier)))
 	if int(c.pity) > 0:
 		var into: int = opens_of(d, tier) % int(c.pity)
 		var pr := HBoxContainer.new()
@@ -942,7 +972,7 @@ func _chest_sheet(tier: String) -> void:
 	x.pressed.connect(func(): UIKit.close_sheet(layer))
 	head.add_child(x)
 	v.add_child(head)
-	v.add_child(_floating(UIKit.ic("chest2_%s_closed" % tier, String(c.icon)), 150.0, 0.0, HomeProp.pic_scale(tier)))
+	v.add_child(_floating(UIKit.ic("chest2_%s_closed" % tier, String(c.icon)), 150.0, 0.0, HomeProp.pic_scale(tier), _pod_col(tier)))
 	v.add_child(UIKit.title(String(c.name), 26, col.lerp(Color.WHITE, 0.4), HORIZONTAL_ALIGNMENT_CENTER))
 	if int(c.pity) > 0:
 		var left: int = int(c.pity) - opens_of(d, tier) % int(c.pity)
@@ -1911,7 +1941,7 @@ func _chest_card(tier: String, mats: Dictionary) -> Button:
 	fglow.k = 2.2
 	fglow.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	frame.add_child(fglow)
-	frame.add_child(_floating(UIKit.ic("chest2_%s_closed" % tier, String(c.icon)), 100.0, CHEST_ORDER.find(tier) * 0.5, HomeProp.pic_scale(tier)))
+	frame.add_child(_floating(UIKit.ic("chest2_%s_closed" % tier, String(c.icon)), 100.0, CHEST_ORDER.find(tier) * 0.5, HomeProp.pic_scale(tier), _pod_col(tier)))
 	frame.clip_contents = true   # the Legendary rings may run past the tile: clipped
 	h.add_child(frame)
 	var v := VBoxContainer.new()
@@ -2221,3 +2251,6 @@ func _dbg_motion(what: String = "tab") -> void:
 			d["crystals"] = int(d.get("crystals", 0)) - 50
 			d["coins"] = int(d.get("coins", 0)) + 1000
 			_fill()
+
+static func _pod_col(tier: String) -> Color:   # the light of a pod's tier on its platform
+	return {"u": Color(0.3, 0.85, 0.9), "e": Color(0.72, 0.45, 1.0), "l": Color(1.0, 0.78, 0.3)}.get(tier, Color(0.4, 0.8, 1.0))

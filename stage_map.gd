@@ -1293,6 +1293,9 @@ func _go_home() -> void:
 	var back := String(get_tree().root.get_meta("campaign_back", "res://hub.tscn"))
 	if get_tree().root.has_meta("campaign_back"):
 		get_tree().root.remove_meta("campaign_back")
+	if back == "res://modes.tscn":   # to Home on the Modes tab, with its bar (Modes alone had none)
+		get_tree().root.set_meta("hub_tab", "NavModes")
+		back = "res://hub.tscn"
 	_leave(back)
 
 func _leave(path: String) -> void:

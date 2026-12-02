@@ -4908,7 +4908,8 @@ func _show_end(won: bool) -> void:
 	for c in _end_panel.get_children():
 		c.queue_free()
 	var dim := ColorRect.new()
-	dim.color = Color(0.0, 0.01, 0.04, 0.68)
+	dim.color = Color(0.0, 0.01, 0.04, 0.72)
+	dim.set_meta("flat", true)   # a plain tint, the fight stays sharp behind (Rudy 2026-12-02: "very blurry" when the stage clear pops up)
 	dim.position = Vector2(0, -_safe_top)
 	dim.size = get_viewport_rect().size
 	_end_panel.add_child(dim)

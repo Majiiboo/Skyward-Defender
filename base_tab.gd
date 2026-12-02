@@ -454,7 +454,8 @@ func _core(data: Dictionary, fresh: bool) -> void:
 	_body.add_child(p)
 	if Research.open(data):   # the Research Lab: its own page; this tile shows its state
 		var lab: Button = ResearchBadge.tile(func():
-			get_tree().root.set_meta("lab_back", "res://gear.tscn")
+			get_tree().root.set_meta("lab_back", "res://hub.tscn")
+			get_tree().root.set_meta("hub_tab", "NavGear")   # Back returns to Home on the Heroes tab (with its bar)
 			get_tree().root.set_meta("gear_page", 1)
 			UIKit.go(host, "res://research_page.tscn"))
 		_body.add_child(lab)

@@ -618,7 +618,8 @@ func _hidden_pages() -> Array:
 func _show_page(i: int) -> void:
 	if i == 3 and is_inside_tree() and DisplayServer.get_name() != "headless" and not Flow.busy:
 		# the Workshop is the Forge page now (forge.gd, 2026-11-25); the old one below stays for tests
-		get_tree().root.set_meta("forge_back", "res://gear.tscn")
+		get_tree().root.set_meta("forge_back", "res://hub.tscn")
+		get_tree().root.set_meta("hub_tab", "NavGear")   # Back returns to Home on the Heroes tab (with its bar)
 		UIKit.go(self, "res://forge.tscn")
 		return
 	_pilot_box.visible = i == 0

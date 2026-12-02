@@ -1179,6 +1179,18 @@ static func count_up(host: Node, a: int, b: int, paint: Callable, secs: float = 
 
 # ---- FLOW (2026-11-25): one way to change screens and one way to close a sheet ----
 # Change to another screen through the Flow node (a veil closes, the screen swaps under it, the veil opens).
+# GO TO ONE OF HOME'S TABS (Rudy 2026-12-02: after the Forge, Back left him on a Heroes page with no bottom bar):
+# from a page inside Home the tab changes in place; from any other scene Home is opened on that tab.
+static func to_tab(from: Node, tab: String) -> void:
+	var n: Node = from
+	while n != null:
+		if n.has_method("_on_nav_tap"):
+			n.call("_on_nav_tap", tab, String({"NavStore": "res://store.tscn", "NavGear": "res://gear.tscn", "NavModes": "res://modes.tscn", "NavQuests": "res://quests.tscn"}.get(tab, "")))
+			return
+		n = n.get_parent()
+	from.get_tree().root.set_meta("hub_tab", tab)
+	go(from, "res://hub.tscn")
+
 static func go(from: Node, path: String) -> void:
 	var tree: SceneTree = from.get_tree() if from != null and from.is_inside_tree() else (Engine.get_main_loop() as SceneTree)
 	if tree == null:

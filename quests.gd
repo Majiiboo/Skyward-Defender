@@ -1196,7 +1196,7 @@ func _career_heroes() -> void:
 		b.custom_minimum_size = Vector2(78, 38)
 		b.pressed.connect(func():
 			get_tree().root.set_meta("gear_page", 0)
-			UIKit.go(self, "res://gear.tscn"))
+			UIKit.to_tab(self, "NavGear"))
 		h.add_child(b)
 		p.add_child(h)
 		_list.add_child(p)
@@ -1633,7 +1633,7 @@ func _entry_sheet(cat: String, e: Dictionary) -> void:
 			UIKit.close_sheet(layer)
 			if where.has(cat):
 				get_tree().root.set_meta("gear_page", int(where[cat][1]))
-				UIKit.go(self, "res://gear.tscn")
+				UIKit.to_tab(self, "NavGear")
 			else:
 				_go("kills"))
 		v.add_child(go)
@@ -1717,7 +1717,7 @@ func _go(stat: String) -> void:
 		UIKit.go(self, "res://stage_map.tscn")
 	elif where.begins_with("gear:"):
 		get_tree().root.set_meta("gear_page", int(where.get_slice(":", 1)))
-		UIKit.go(self, "res://gear.tscn")
+		UIKit.to_tab(self, "NavGear")
 	elif Energy.try_play(self, bool(Progress.read().get("selected_elite", false)), int(Progress.read().get("selected_stage", 1))):   # power tokens (stages 1-5 free)
 		UIKit.go(self, "res://battle.tscn")
 

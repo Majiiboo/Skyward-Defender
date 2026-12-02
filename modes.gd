@@ -1389,7 +1389,7 @@ func _event_sheet() -> void:
 	shop.custom_minimum_size = Vector2(0, 40)
 	shop.pressed.connect(func():
 		get_tree().root.set_meta("store_tab", 2)   # Store > Event (store.gd TAB_NAMES)
-		UIKit.go(self, "res://store.tscn"))
+		UIKit.to_tab(self, "NavStore"))
 	v.add_child(shop)
 
 # capture hook (CAP_CALL="_dbg_event"): the weekly event sheet

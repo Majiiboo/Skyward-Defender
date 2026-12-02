@@ -208,9 +208,19 @@ func _ready() -> void:
 						get_tree().root.set_meta("store_tab", 1)
 						get_tree().root.set_meta("offers_tab", 3)
 						_on_nav_tap("NavStore", "res://store.tscn")}))
+		get_tree().create_timer(6.0).timeout.connect(_announce_new)   # (it waits while the offer is up: it skips itself while a page or pop-up shows)
 	else:
 		get_tree().create_timer(0.7).timeout.connect(_announce_new)   # NEW: a system opened since the last visit (Unlocks)
 	call_deferred("_home_tips")   # guided first-time tips (Tips)
+	# a page left for another scene asked to come back to one of Home's tabs (UIKit.to_tab: the Forge, the Lab)
+	var tr0 := get_tree().root
+	if tr0.has_meta("hub_tab"):
+		var want := String(tr0.get_meta("hub_tab"))
+		tr0.remove_meta("hub_tab")
+		if NAV_PATHS.has(want):
+			get_tree().create_timer(0.05).timeout.connect(func():
+				if is_inside_tree():
+					_on_nav_tap(want, String(NAV_PATHS[want])))
 	get_tree().create_timer(1.0).timeout.connect(_warm_pages)
 
 # PAGES LOADED AHEAD (2026-12-01, Rudy on dev408: "very janky and stuttery in the menus"). Measured
@@ -1525,6 +1535,7 @@ func _show_view(view_name: String, path: String) -> void:
 	var view = packed(path).instantiate()   # (loaded ahead by _warm_pages)
 	_current_view = view
 	_current_view_name = view_name
+	get_tree().create_timer(0.45).timeout.connect(_announce_new.bind(view_name))   # what is new on this tab, told here (Unlocks)
 	_view_container.add_child(view)
 	# Back button: views were built standalone, so their Back handler
 	# reloads Hub via change_scene_to_file. Inside View Manager that
@@ -2067,7 +2078,7 @@ func _chest_popup() -> void:
 			actions.append(["Open %s  ·  %d crystals" % [c.name, int(c.crystals)], func(): _open_home_chest(t2, "crystals")])
 	actions.append(["All pods and odds", func():
 		get_tree().root.set_meta("store_tab", 0)
-		UIKit.go(self, "res://store.tscn")])
+		UIKit.to_tab(self, "NavStore")])
 	extra["rows"] = rows
 	extra["chips"] = [[UIKit.ic("ic_crystal", "ui_crystal"), UIKit.num(int(sv.get("crystals", 0)))],
 		[Materials.icon("key_u"), str(int(mats.get("key_u", 0)))], [Materials.icon("key_e"), str(int(mats.get("key_e", 0)))]]
@@ -2105,12 +2116,23 @@ func _hero_gift_moment() -> void:
 # Systems appear one at a time (Unlocks). The first one opened since the last visit gets
 # one glass pop-up with a Show me button that opens it; an old save takes what it already
 # has as seen (Unlocks.settle), so a veteran is not greeted with a queue of pop-ups.
-func _announce_new() -> void:
-	if not is_inside_tree() or _current_view != null or _popup_layer != null:
+func _announce_new(for_tab: String = "") -> void:
+	# UNLOCK GUIDES ON TIME (Rudy 2026-12-02: the Workshop's guide came after he had been in it a few times). They
+	# used to come ONE per return to Home, after any stage-offer pop-up, so several opened at once queued up for
+	# visits. Now every new one is told in a row, and opening a tab first tells what is new on that tab, there.
+	var on_tab := for_tab != ""
+	if not is_inside_tree() or _popup_layer != null or (_current_view != null and not on_tab) or (on_tab and (_current_view == null or _current_view_name != for_tab)):
 		return
 	var s := Progress.read()
 	Unlocks.settle(s)
 	var fresh := Unlocks.fresh(s)
+	if on_tab:
+		var mine: Array = []
+		for f in fresh:
+			var g0: Array = Unlocks.UNLOCKS[f].get("go", [])
+			if not g0.is_empty() and String(g0[0]) == for_tab:
+				mine.append(f)
+		fresh = mine
 	if fresh.is_empty():
 		Progress.write(s)
 		return
@@ -2129,7 +2151,11 @@ func _announce_new() -> void:
 		actions.append(["Show me", _patrol_open])
 	if UIKit.CLEAN:   # the full-screen unlock moment (moment.gd): the picture, the name, one line, one gold button
 		var act: Callable = actions[0][1] if not actions.is_empty() else Callable()
-		Moment.show(self, {"title": String(u.name), "text": String(u.text), "tex": Unlocks.pic(id), "go": act, "say": true})
+		var lay := Moment.show(self, {"title": String(u.name), "text": String(u.text), "tex": Unlocks.pic(id), "go": act, "say": true})
+		if fresh.size() > 1 and lay != null:   # the next new thing straight after this one
+			lay.tree_exited.connect(func():
+				if is_inside_tree():
+					get_tree().create_timer(0.35).timeout.connect(_announce_new.bind(for_tab if _current_view != null else "")))
 		return
 	_side_popup("NEW: %s" % String(u.name).to_upper(), String(u.text), actions)
 

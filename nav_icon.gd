@@ -27,7 +27,7 @@ const MOVE_S := 1.5                     # the open move's length
 const IDLE_S := {"store": 4.2, "heroes": 3.8, "battle": 3.0, "modes": 5.0, "quests": 4.6}   # idle every n s
 const IDLE_LEN := 1.3
 const CLOSED_K := 0.82                  # a closed icon's size against an open one
-const FILL := 0.93                      # an open icon's share of this control's short side
+const FILL := 0.86                      # an open icon's share of this control's short side
 const NECK := Vector2(0.5, 0.57)        # the pilot's head turns round this point
 const STORE_OPEN_DX := 0.062            # the pod: how far each half moves to stand as on the open picture (tools/cut_nav3.gd prints it; the vault pod since 2026-12-01)
 const STORE_REST := 0.3                 # ... and the share of that it keeps while the Store tab is open
@@ -199,7 +199,7 @@ func _draw() -> void:
 			dy += _k(m - 0.3, [[0.0, 0.0], [0.55, -0.07], [1.1, 0.0]])
 	elif _open:
 		dy = -0.025 * (0.5 - 0.5 * cos(TAU * _time / 3.2))
-	var c := size * 0.5 + Vector2(0.0, dy * _side)
+	var c := size * 0.5 + Vector2(0.0, dy * _side - 7.0 * lit)   # an open icon sits higher, clear of its name under it (Rudy 2026-12-02: the letters ran over the icon)
 	_base = Transform2D(0.0, Vector2(s * sx, s * sy), 0.0, c) * Transform2D(0.0, -Vector2(_side, _side) * 0.5)
 	match kind:
 		"store": _draw_store(m, i)
