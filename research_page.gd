@@ -780,7 +780,10 @@ func _on_rush() -> void:
 		_refresh_cards()
 		return
 	_ring.set_share(1.0, 0.45)
+	var me: WeakRef = weakref(self)   # (the page left within half a second: nothing to update)
 	get_tree().create_timer(0.5).timeout.connect(func():
+		if me.get_ref() == null or not is_inside_tree():
+			return
 		_bench_state(true)
 		_ring.pop()
 		_refresh_cards())
