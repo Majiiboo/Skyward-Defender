@@ -5,11 +5,21 @@ detail, word for word) are in HISTORY.md: do not read it whole, Grep it for a na
 need how something was built. The long-term plan is in ROADMAP.md. Findings of measured
 reviews are in the REVIEW-*.md files.
 
-## Where we are (2026-12-01, hand-over to a new session)
+## NEWEST (2026-12-02, night): read PHONE-NOTES.md first
+- Rudy played dev408 on his phone (Galaxy S25 Ultra) and sent many notes. PHONE-NOTES.md is the working list
+  (ticked = built and checked) and holds the open DECISION: his new evolution rule (main card at its top +
+  partner once) took the test player from 4-6 evolutions a fight to under 1; stages 1-9 still fine, 10+ mostly
+  lost (the stages were built around the old free evolution at pick 3). Measured options are in that file.
+- About 15 commits since dev408, NOT pushed. A test APK of them: Desktop `skybound-test-2dec.apk` (same version
+  code 408, installs over dev408 with `adb install -r`). Smoke OK, modes_check 78/78, lesson_test OK.
+- New tools: tools/dev/menu_probe.gd (menu frame times, MP_TAPS / MP_SUBTABS / MP_ALONE), tools/dev/lesson_test.gd.
+  Phone frame times without the editor: `adb shell dumpsys SurfaceFlinger --timestats` (see the session of 12-02).
+  Window frame timings are WRONG while the PC's screen is asleep (everything reads ~33 ms).
+- Luna: two new briefs in Desktop "Luna to-do 2 Dec" (shooting star, pointing hand for the ability lesson).
+
+## Where we were (2026-12-01, hand-over to a new session)
 - Last PUSHED build: **dev408** (2026-12-01, early). A test APK of it is on Rudy's Desktop
   (`skybound-test-dev408.apk`, 186 MB). It passed smoke and the long check (78 of 78) on the PC.
-  **Nothing since dev369 has been on a phone when this was written.** Rudy's first test run is the
-  next real input: ask him for his notes before deciding what to do.
 - One commit sits unpushed on top (the healing rule in this file). Push it with the next build.
 - **Rudy's usage is low now** (memory: usage-sparing). Work inline, one thing at a time, short
   reports, no fleets of background builders unless he asks. Say so before anything costly.
