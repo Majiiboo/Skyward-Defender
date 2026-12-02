@@ -885,6 +885,15 @@ static var CROWD_FULL := 8.0      # all of it from this stage (SIM_CROWD_FULL); 
 static var CROWD_EARLY := 0.9     # (SIM_CROWD_EARLY)
 static var CROWD_WAVE0 := 0.4    # the share of the crowd in the first wave of a stage (SIM_CROWD_W0)
 static var CROWD_WAVE_STEP := 0.1   # and what each later wave adds, up to all of it (SIM_CROWD_WSTEP)
+# GENTLER STARTS FROM STAGE 10 (2026-12-02, after Rudy's evolution rule "main card full + partner once"): the old
+# rule's free evolution at pick 3 carried the opening waves of every later stage. Now, from GENTLE_FROM on, the
+# crowd builds slower (GENTLE_W0 of it in wave 1, +GENTLE_STEP a wave) and the first EARLY_PICKS picks cost
+# EARLY_XP of their gem XP, so the hero has his build going before the full crowd arrives.
+static var GENTLE_FROM := 10       # (SIM_GENTLE_FROM; 999 = off)
+static var GENTLE_W0 := 0.15       # (SIM_GENTLE_W0)
+static var GENTLE_STEP := 0.06     # (SIM_GENTLE_STEP)
+static var EARLY_PICKS := 6        # (SIM_EARLY_PICKS)
+static var EARLY_XP := 0.4         # (SIM_EARLY_XP)
 func _crowd(v: float) -> float:
 	if horde or (_is_trial() and bounty == "") or _preview:
 		return 1.0
@@ -895,7 +904,9 @@ func _crowd(v: float) -> float:
 	if v < 1.0:   # fewer hit points: never below the dial itself
 		k = minf(k, 1.0)
 	# it builds over the first waves of a stage (CROWD_WAVE0 of it in wave 1, all of it from wave 7; was half and wave 4): no cards yet then
-	return lerpf(1.0, v, k * minf(1.0, CROWD_WAVE0 + CROWD_WAVE_STEP * wave_index))
+	var w0: float = GENTLE_W0 if stage >= GENTLE_FROM else CROWD_WAVE0
+	var ws: float = GENTLE_STEP if stage >= GENTLE_FROM else CROWD_WAVE_STEP
+	return lerpf(1.0, v, k * minf(1.0, w0 + ws * wave_index))
 
 func _start_wave(forced: bool = false) -> void:
 	_wave_t = -1.0   # WAVE TIMER (Rudy 2026-12-02): it starts once this wave has fully arrived
@@ -3104,6 +3115,8 @@ func _xp_need() -> float:
 	var base := 8.0 + 7.0 * (run_level - 1)
 	if run_level > XP_STEEP:
 		base *= pow(1.5, run_level - XP_STEEP)
+	if stage >= GENTLE_FROM and run_level <= EARLY_PICKS:   # the first picks of a later stage come sooner (2026-12-02)
+		base *= EARLY_XP
 	return base * _xp_cut
 
 

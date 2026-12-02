@@ -69,3 +69,16 @@ My pick: 1 + 2 together, then re-measure. Nothing of this is done; the build pla
 - Simulator switches for this: SIM_EVO_SOLO, SIM_SIG_SOLO, SIM_MAIN_TOP, SIM_CROWD, SIM_WAVE_T (balance_sim.gd).
 - A gentler start (first wave 15% of the crowd instead of 40%, +6% a wave instead of +10%): 2 / 1 / 4 / 0, with
   much longer fights (stage 40 lasts 404 s, was 70-80 s). Part of the answer, not all of it.
+
+## BUILT 2026-12-02 (Rudy: "your pick, then test"): gentler starts from stage 10 + quicker first picks
+- From stage 10 the crowd builds slower (15% of it in wave 1, +6% a wave; was 40% / +10%) and the first 6 card
+  picks of a fight cost 40% of their gem XP (battle.gd GENTLE_* and EARLY_*; simulator SIM_GENTLE_FROM=999 = off,
+  SIM_EARLY_XP, SIM_EARLY_PICKS). Rudy's evolution rule is unchanged.
+- Test player (SIM_PILOT=human, expected kit, wave timer on), wins of 4 at stages 10 / 20 / 30 / 40 / 50:
+  before 0 / 0 / 1 / 0 / 2 (3 of 20); first picks at 60% XP 0 / 2 / 1 / 3 / 3 (9); at 40% XP 3 / 3 / 2 / 2 / 2 (12).
+  The old rule (last week) was 2 / 3 / 4 / 4 at 10-40. Fights last longer (5-6 min), closer to the end.
+- Also found: on Android the game ran on Godot's Vulkan "Mobile" renderer, not GL Compatibility (only the desktop
+  renderer was set). Now set for mobile too (project.godot rendering_method.mobile), so the phone draws what the
+  PC tests and does not compile Vulkan pipelines in the middle of play.
+- Kept: 40% XP for the first 6 picks. Ordinary stages 15 / 25 / 35 / 45: 4 / 4 / 4 / 3 of 4 (8 picks: 4 / 4 / 3 / 2).
+  The planet-boss stages (10, 20 .. 50) stay the hard ones, about half. Still owed: Rudy's own test run of the pace.

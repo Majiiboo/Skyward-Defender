@@ -93,6 +93,11 @@ func _initialize() -> void:
 			var nums := part.get_slice(":", 1).split(",")
 			bs.BOSS_TUNE[int(part.get_slice(":", 0))] = [float(nums[0]), float(nums[1]), float(nums[2])]
 	if OS.get_environment("SIM_CROWD_EARLY") != "": bs.CROWD_EARLY = float(OS.get_environment("SIM_CROWD_EARLY"))
+	if OS.get_environment("SIM_GENTLE_FROM") != "": bs.GENTLE_FROM = int(OS.get_environment("SIM_GENTLE_FROM"))
+	if OS.get_environment("SIM_GENTLE_W0") != "": bs.GENTLE_W0 = float(OS.get_environment("SIM_GENTLE_W0"))
+	if OS.get_environment("SIM_GENTLE_STEP") != "": bs.GENTLE_STEP = float(OS.get_environment("SIM_GENTLE_STEP"))
+	if OS.get_environment("SIM_EARLY_PICKS") != "": bs.EARLY_PICKS = int(OS.get_environment("SIM_EARLY_PICKS"))
+	if OS.get_environment("SIM_EARLY_XP") != "": bs.EARLY_XP = float(OS.get_environment("SIM_EARLY_XP"))
 	if OS.get_environment("SIM_CROWD_W0") != "": bs.CROWD_WAVE0 = float(OS.get_environment("SIM_CROWD_W0"))
 	if OS.get_environment("SIM_CROWD_WSTEP") != "": bs.CROWD_WAVE_STEP = float(OS.get_environment("SIM_CROWD_WSTEP"))
 	if OS.get_environment("SIM_SPECIAL_WAVE") != "": bs.SPECIAL_WAVE_FROM = int(OS.get_environment("SIM_SPECIAL_WAVE"))
