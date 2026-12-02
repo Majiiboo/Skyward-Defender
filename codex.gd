@@ -37,6 +37,8 @@ static func card_tex(id: String) -> Texture2D:
 static func enemy_tex(id: String) -> Texture2D:
 	var def: Dictionary = StageData.ENEMIES[id]
 	var p := _tex(String(def.get("tex", "")))
+	if p == null and def.has("tex_stand_in"):   # its own picture is not painted yet (the Thornwing): a stand-in until it is
+		p = _tex(String(def.tex_stand_in))
 	return p if p != null else _tex("res://enemies/%s/%s_whole.png" % [String(def.get("family", "scrap")), id])
 
 # [{id, name, tex, have}] in a fixed order. with_tex = false skips the pictures: counting must not load

@@ -190,6 +190,40 @@ static func draw_hive_mother(c: CanvasItem, pos: Vector2, size: float, t: float,
 			var a := t * 3.0 + i * 1.6
 			Backdrop.dot(c, pos + Vector2(cos(a) * 0.3, sin(a * 1.3) * 0.2) * bsz, 2.0 * s, Color(1.0, 0.6, 0.3, 0.6))
 
+# THE THORNWING (the Hive's mini-boss, 2026-12-02): a STAND-IN built from Luna's existing Hive pieces until
+# her own come (brief: Desktop "Luna to-do 3 Dec/2 hive mini-boss"): the Diver's lance-shaped body, legs,
+# feelers and wings, much bigger and with slower wings, and the Hive Mother's two claws at its shoulders.
+# rear 0..1: it rears back before an attack (the body lifts, the claws spread, venom light gathers at its
+# tip); `size` is the fight's own (def.size x 1.35), the body is drawn THORN_K of it.
+const THORN_K := 0.85
+static func draw_thornwing(c: CanvasItem, pos: Vector2, size: float, t: float, phase: float = 0.0, rear: float = 0.0, alpha: float = 1.0, bright: float = 1.0, wall: bool = false) -> void:
+	var sz: float = size * THORN_K
+	var k: float = smoothstep(0.0, 1.0, rear)
+	var at: Vector2 = pos + Vector2(0.0, -10.0 * k)   # it draws itself up
+	var s: float = sz / 220.0
+	var bsz: Vector2 = _t("diver_body").get_size() * s
+	var venom := Color(0.55, 1.0, 0.35)
+	if k > 0.01:   # a haze of venom round it while it rears (wider for the wall)
+		Backdrop.dot(c, at, bsz.y * (0.55 + (0.35 if wall else 0.15) * k), Color(venom, 0.16 * k * alpha))
+	draw_bug(c, "diver", at, sz, t, phase, 0.0, 0.0, 0.45, alpha, 0.0, 0.0, bright)
+	# the Hive Mother's claws at its shoulders, swaying; they spread wide as it rears
+	var sway: float = sin(t * 1.9 + phase) * 0.08
+	var cs: float = bsz.y * 0.5 / 200.0
+	var spread: float = 0.95 * k
+	_draw_tex(c, _t("hive_claw_l"), at + Vector2(-0.34 * bsz.x, 0.16 * bsz.y), cs, 0.25 + sway + spread, Vector2(0.80, 0.12), false, alpha, Transform2D.IDENTITY, bright)
+	_draw_tex(c, _t("hive_claw_r"), at + Vector2(0.34 * bsz.x, 0.16 * bsz.y), cs, -0.25 - sway - spread, Vector2(0.20, 0.12), false, alpha, Transform2D.IDENTITY, bright)
+	# venom light gathering at its tip (where the spines and the mist leave it)
+	var tip: Vector2 = at + Vector2(0.0, bsz.y * 0.47)
+	var pulse: float = 0.5 + 0.5 * sin(t * 18.0)
+	Backdrop.dot(c, tip, 6.0 * s * 2.2 + 14.0 * k, Color(venom, (0.25 + 0.45 * k) * alpha))
+	if k > 0.05:
+		Backdrop.dot(c, tip, 5.0 + 6.0 * k * pulse, Color(0.9, 1.0, 0.8, 0.8 * k * alpha))
+
+# where the Thornwing's shots leave it: the tip of its body (as drawn by draw_thornwing)
+static func thornwing_tip(pos: Vector2, size: float, rear: float = 0.0) -> Vector2:
+	var bh: float = _t("diver_body").get_size().y * size * THORN_K / 220.0
+	return pos + Vector2(0.0, -10.0 * smoothstep(0.0, 1.0, rear) + bh * 0.47)
+
 # ---- the SCRAP BELT machines (Luna's family, dev198; tools/cut_scrap.gd): a body and moving
 # pieces placed by shares of the WHOLE picture's box (anchors measured on <id>_whole), every
 # piece at the whole's scale. Rotors spin, panels sway, the Rivet Gun's pod fills and empties
@@ -628,6 +662,8 @@ static func draw_machine(c: CanvasItem, kind: String, pos: Vector2, size: float,
 static func draw_any(c: CanvasItem, kind: String, pos: Vector2, size: float, t: float, phase: float, alpha: float = 1.0) -> void:
 	if kind == "hive_mother":
 		draw_hive_mother(c, pos, size, t, 0.0)
+	elif kind == "thornwing":
+		draw_thornwing(c, pos, size, t, phase, 0.0, alpha)
 	elif is_machine(kind):
 		draw_machine(c, kind, pos, size, t, phase, 0.0, alpha)
 	else:
@@ -651,6 +687,9 @@ static func warm(waves: Array) -> void:
 	for k in kinds:
 		prefixes[String(k).get_slice("_", 0) + "_"] = true
 		prefixes[String(k) + "."] = true
+	if kinds.has("thornwing"):   # the Thornwing's stand-in is built from the Diver and the Hive Mother's claws
+		prefixes["diver_"] = true
+		prefixes["hive_claw"] = true
 	var parts := ResourceLoader.list_directory("res://enemies/parts/")
 	for f in parts:
 		if f.ends_with(".png") and _starts_any(f, prefixes):
