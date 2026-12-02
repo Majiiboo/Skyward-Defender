@@ -33,3 +33,26 @@ The working list. Tick an item when it is built AND checked. Decisions he made a
 - [ ] Batch C: ability lesson at the end of stage 1 (a rush, slow motion, glowing button, pointing hand); supply crates
       (he wants to play it first before deciding shoot vs collect).
 - [ ] Batch D: enemy "brains" per family; small bugs get a lit edge (hero size stays: DECIDED); a new Hive mini-boss.
+
+## DECISION NEEDED: the new evolution rule made stage 10+ much harder (measured 2026-12-02 night)
+The stages were tuned for the OLD rule: an evolution every three hero cards, 4-6 per fight (the test player's first
+one at pick 3, about 21 s in). With main card at its top + partner once, the test player gets 0.3-1 a fight.
+Test player, expected kit, 4 fights each (wins):
+
+| stage | old rule | new rule | new rule + wave timer | new + timer + 1/3 fewer bugs (CROWD 1.4) |
+|---|---|---|---|---|
+| 5 / 7 / 9 | 4 / 4 / 4 | 4 / 4 / 3 | 4 / 4 / 2 | - |
+| 12 | - | 1 | 2 | 4 |
+| 20 | 4 | 1-2 | 0 | 3 |
+| 30 | 4 | 1-2 | 1 | 1 |
+| 40 | 4 | 0-1 | 0 | 0 |
+
+Half the health on every bug (CROWD_HP 0.4-0.5) did not fix it either. Late stages run on evolution power.
+Options (all keep "main card full + partner once"):
+1. Main cards top out sooner: every card that is the MAIN of an evolution stops at 3 levels (some go to 5 now),
+   so an evolution is 4 targeted picks away.
+2. More evolutions to aim for, and the first one sooner: e.g. the hero's own signature needs only his card at
+   its top (no partner), so every fight starts its build early.
+3. Plain cards get stronger per level, so less of the power sits in evolutions.
+4. Lower the crowd from stage 10 (fewer bugs): fixes 10-20 only (see the table).
+My pick: 1 + 2 together, then re-measure. Nothing of this is done; the build plays stages 1-9 fine.
