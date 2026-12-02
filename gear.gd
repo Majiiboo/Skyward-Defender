@@ -1985,6 +1985,21 @@ func _paint_hero_clean(id: String, own: bool) -> void:
 		_hero_tags.add_child(UIKit.chip(String(h.role), Heroes.hero_color(id)))
 	if Heroes.art_pending(id):   # a picture of his is borrowed until Luna paints him: say so
 		_hero_tags.add_child(UIKit.chip("ART COMING", UIKit.SOFT))
+	if own:   # HERO QUESTS (hero_quests.gd): how far up his ladder; a tap opens Quests on it
+		var qd := _read()
+		var qc := UIKit.chip("Quests %d/%d" % [HeroQuests.step(qd, id), HeroQuests.STEPS.size()], UIKit.GOLD if HeroQuests.claimable(qd, id) else UIKit.CYAN)
+		var qb := TapButton.new()
+		qb.name = "HeroQuestsChip"
+		qb.flat = true
+		qb.focus_mode = Control.FOCUS_NONE
+		qb.custom_minimum_size = qc.get_combined_minimum_size()
+		qc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		qc.set_anchors_preset(Control.PRESET_FULL_RECT)
+		qb.add_child(qc)
+		qb.pressed.connect(func():
+			get_tree().root.set_meta("quests_hero", id)
+			UIKit.to_tab(self, "NavQuests"))
+		_hero_tags.add_child(qb)   # (gold = a step ready; no dot: on a chip this small it sat on the numbers)
 	_hero_line.visible = not own   # a locked hero: his passive and price stay as text
 	_evolve_btn.visible = false   # ASCEND lives in the LEVEL UP sheet
 	_hero_chips.visible = own

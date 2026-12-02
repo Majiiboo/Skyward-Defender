@@ -352,6 +352,8 @@ static func attention(d: Dictionary) -> Dictionary:
 			q[1] = true
 	if Contracts.claimable(d):   # a hero contract ready to pay (shown in Career)
 		q[1] = true
+	if HeroQuests.ready_count(d) > 0:   # a hero quest step ready (hero_quests.gd; Career > Heroes)
+		q[1] = true
 	for t in trophies(d):
 		if t.claimed < t.reached:
 			q[2] = true
@@ -390,6 +392,8 @@ static func has_claimable(d: Dictionary) -> bool:
 	for m in repeat(d):
 		if m.done:
 			return true
+	if HeroQuests.ready_count(d) > 0:
+		return true
 	return false
 
 # ------------------------------------------------------------------ repeat quests

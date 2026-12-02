@@ -3,7 +3,8 @@ extends Control
 # Four tabs, each opening on a small SUMMARY card (what is ready, one gold "Claim all" when two or more
 # are) and never a long list:
 #   Daily       five tiles two across + the bonus pod as the sixth tile, a ring for the day, the reset clock
-#   Career      sub-tabs: Heroes (one card a hero: his face and his three contracts as small bars),
+#   Career      sub-tabs: Heroes (a row of faces; the picked hero's quest ladder, hero_quests.gd, and under
+#               it his contracts card),
 #               Milestones (ready first, finished ones folded into one "Done · n" line), Repeat
 #   Trophies    a grid of medals; a tap opens a small sheet (a ready one is claimed by the tap)
 #   Collection  category pills with counts, a track with the four rewards, a grid; a tap opens a sheet
@@ -82,6 +83,11 @@ func _build() -> void:
 	if rt.has_meta("quests_sub"):
 		_career_sub = String(["heroes", "milestones", "repeat"][clampi(int(rt.get_meta("quests_sub")), 0, 2)])
 		rt.remove_meta("quests_sub")
+	if rt.has_meta("quests_hero"):   # a hero's page asks for his ladder (gear.gd, the "Quests n/10" chip)
+		_hq_hero = String(rt.get_meta("quests_hero"))
+		rt.remove_meta("quests_hero")
+		tab = 1
+		_career_sub = "heroes"
 	if tab == 3:   # no Repeat tab (Rudy, 2026-11-09): repeat quests are a sub-tab of Career
 		tab = 1
 		_career_sub = "repeat"
@@ -846,9 +852,7 @@ func _daily() -> void:
 # ------------------------------------------------------------------ CAREER
 
 func _career_subs() -> Array:
-	var subs: Array = []
-	if Contracts.open(d):
-		subs.append("heroes")
+	var subs: Array = ["heroes"]   # hero quests are open from the start (hero_quests.gd); contracts join at stage 6
 	subs.append("milestones")
 	if Unlocks.open(d, "repeat"):
 		subs.append("repeat")
@@ -856,17 +860,24 @@ func _career_subs() -> Array:
 
 # heroes you own with a contract mark ready to take
 func _heroes_ready() -> int:
-	if not Contracts.open(d):
-		return 0
 	var n := 0
 	var hh := Heroes.read(d)
 	for hid in Heroes.ORDER:
-		if Heroes.owned(hh, String(hid)):
-			for c in Contracts.list(d, String(hid)):
-				if c.done:
-					n += 1
-					break
+		if _hero_has_ready(hh, String(hid)):
+			n += 1
 	return n
+
+# a hero you own with a quest step or a contract mark to take
+func _hero_has_ready(hh: Dictionary, hid: String) -> bool:
+	if not Heroes.owned(hh, hid):
+		return false
+	if HeroQuests.claimable(d, hid):
+		return true
+	if Contracts.open(d):
+		for c in Contracts.list(d, hid):
+			if c.done:
+				return true
+	return false
 
 func _sub_ready(sub: String) -> int:
 	var n := 0
@@ -1144,63 +1155,279 @@ func _claim_hero(card: Control, hid: String) -> void:
 	Progress.write(d)
 	_pay_fx(card, {"shards": {hid: n}})
 	_swap(card, _hero_card(hid))
+	var faces := _list.get_node_or_null("HeroFaces")   # his dot on the row of faces
+	if faces != null:
+		_swap(faces, _hq_faces())
 	if not _busy:
 		_after_claim()
 
-func _career_heroes() -> void:
-	_many_ready = _heroes_ready() >= 2
+# --- HERO QUESTS (hero_quests.gd, Rudy 2026-12-02): a row of faces to pick a hero, then his ladder: the
+# done steps as small ticks, the live step big (bar, reward, Claim), the next two dimmed; under it his
+# contracts card (from stage 6). A hero you do not own shows his ladder shut and the way to him.
+var _hq_hero := ""
+
+func _hq_pick_default() -> String:
 	var hh := Heroes.read(d)
-	_summary(func() -> Control:
-		_sub_dots()
-		var duty := String(Heroes.read(d).selected)
-		return _sum_row(_pic_frame(UIKit.ic("mat_shard", "ic_shard"), 56.0), "Hero contracts", "Paid in his shards.", -1.0, _heroes_ready()) if Heroes.ROSTER.has(duty) else Control.new())
-	var owned: Array = []
-	var locked: Array = []
+	if Heroes.ROSTER.has(_hq_hero):
+		return _hq_hero
+	for hid in Heroes.ORDER:   # one with something to take first
+		if _hero_has_ready(hh, String(hid)):
+			return String(hid)
+	return Heroes.selected(hh)
+
+func _career_heroes() -> void:
+	_many_ready = false
+	_hq_hero = _hq_pick_default()
+	_list.add_child(_hq_faces())
+	_list.add_child(_hq_ladder(_hq_hero))
+	if Contracts.open(d) and HeroQuests.owned(d, _hq_hero):
+		_many_ready = HeroQuests.claimable(d, _hq_hero)   # the ladder's Claim is the one gold button: the contract's is an outline
+		_list.add_child(_hero_card(_hq_hero))
+		_many_ready = false
+
+# twelve faces, six across: owned first (in roster order), the others dark with a padlock; a dot = something to take
+func _hq_faces() -> Control:
+	var hh := Heroes.read(d)
+	var p := PanelContainer.new()
+	p.name = "HeroFaces"
+	var sb := UIKit.box(Color(UIKit.CARD, 0.94), Color(UIKit.CYAN, 0.14), 22)
+	sb.set_content_margin_all(10)
+	p.add_theme_stylebox_override("panel", sb)
+	var g := GridContainer.new()
+	g.columns = 6
+	g.add_theme_constant_override("h_separation", 8)
+	g.add_theme_constant_override("v_separation", 8)
+	var order: Array = []
 	for hid in Heroes.ORDER:
 		if Heroes.owned(hh, String(hid)):
-			owned.append(String(hid))
-		else:
-			locked.append(String(hid))
-	var duty := String(hh.selected)
-	owned.sort_custom(func(a, b): return (a == duty) and (b != duty))   # the hero on duty first
-	# the hero on duty and any hero with something to take get the full card; the others one slim line
-	# each (a tap opens it), so a big roster is never a long page
-	var slim_n := 0
-	var rest: Array = []
-	for hid in owned:
-		var has_ready := false
-		for c in Contracts.list(d, hid):
-			if c.done:
-				has_ready = true
-		if hid == duty or has_ready or owned.size() <= 2:
-			_list.add_child(_hero_card(hid))
-		elif slim_n < 3:
-			slim_n += 1
-			_list.add_child(_hero_slim(hid))
-		else:
-			rest.append(hid)
-	if not rest.is_empty():   # a big roster: the others wait behind one line
-		_list.add_child(_done_group(rest, "More heroes", UIKit.SOFT, func(h: String) -> Control: return _hero_slim(h)))
-	if not locked.is_empty():   # the heroes not yours yet: one slim line of dark faces and the way to them
-		var p := PanelContainer.new()
-		p.add_theme_stylebox_override("panel", _card_box("done"))
-		var h := HBoxContainer.new()
-		h.add_theme_constant_override("separation", 6)
-		for hid in locked.slice(0, 4):
-			h.add_child(_pic(Codex.hero_tex(hid), 34.0, true))
-		h.add_child(_pic(UIKit.ic("ui_padlock"), 18.0))
-		var l := UIKit.label("%d more to unlock" % locked.size(), 12, UIKit.SOFT)
-		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		l.clip_text = true
-		h.add_child(l)
-		var b := UIKit.teal_button("Heroes", 13)
-		b.custom_minimum_size = Vector2(78, 38)
+			order.append(String(hid))
+	for hid in Heroes.ORDER:
+		if not Heroes.owned(hh, String(hid)):
+			order.append(String(hid))
+	for hid in order:
+		g.add_child(_hq_face(hh, String(hid)))
+	p.add_child(g)
+	return p
+
+func _hq_face(hh: Dictionary, hid: String) -> Control:
+	var own := Heroes.owned(hh, hid)
+	var ecol := Heroes.element_color(Heroes.element_of(hid))
+	var on := hid == _hq_hero
+	var b := TapButton.new()
+	b.name = "Face_" + hid
+	b.custom_minimum_size = Vector2(60, 60)
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.focus_mode = Control.FOCUS_NONE
+	var fill := Color(ecol.r * 0.22, ecol.g * 0.22, ecol.b * 0.26) if own else Color(0.06, 0.08, 0.13)
+	var line: Color = UIKit.GOLD if on else (Color(ecol, 0.5) if own else Color(1, 1, 1, 0.06))
+	var sb := UIKit.box(fill, line, 16, 3 if on else 1)
+	for st in ["normal", "hover", "pressed", "disabled"]:
+		b.add_theme_stylebox_override(st, sb)
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	b.clip_children = CanvasItem.CLIP_CHILDREN_AND_DRAW
+	var pic := _pic(Codex.hero_tex(hid), 54.0, not own)
+	pic.set_anchors_preset(Control.PRESET_FULL_RECT)
+	pic.offset_left = 3
+	pic.offset_top = 3
+	pic.offset_right = -3
+	pic.offset_bottom = -3
+	b.add_child(pic)
+	if not own:
+		var lk := _pic(UIKit.ic("ui_padlock"), 18.0)
+		lk.set_anchors_preset(Control.PRESET_CENTER)
+		lk.offset_left = -9
+		lk.offset_top = -9
+		lk.offset_right = 9
+		lk.offset_bottom = 9
+		lk.modulate.a = 0.8
+		b.add_child(lk)
+	UIKit.press_fx(b)
+	b.pressed.connect(func():
+		if _hq_hero == hid:
+			return
+		_hq_hero = hid
+		_fill("sub"))
+	if own and _hero_has_ready(hh, hid):
+		UIKit.dot(b, true)
+	return b
+
+func _hq_steps_text(hid: String) -> String:
+	return "Quests %d/%d" % [HeroQuests.step(d, hid), HeroQuests.STEPS.size()]
+
+# his ladder in one card
+func _hq_ladder(hid: String) -> Control:
+	var own := HeroQuests.owned(d, hid)
+	var el := Heroes.element_of(hid)
+	var ecol := Heroes.element_color(el)
+	var lad := HeroQuests.ladder(d, hid)
+	var at := HeroQuests.step(d, hid)
+	var ready := HeroQuests.claimable(d, hid)
+	var p := PanelContainer.new()
+	p.name = "HeroLadder"
+	p.add_theme_stylebox_override("panel", _card_box("ready" if ready else "go"))
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 10)
+	# head: his face, name, element, how far up the ladder
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 10)
+	var face := PanelContainer.new()
+	face.custom_minimum_size = Vector2(56, 56)
+	var fs := UIKit.box(Color(ecol.r * 0.22, ecol.g * 0.22, ecol.b * 0.26), Color(ecol, 0.55), 16, 2)
+	fs.set_content_margin_all(2)
+	face.add_theme_stylebox_override("panel", fs)
+	face.clip_children = CanvasItem.CLIP_CHILDREN_AND_DRAW
+	face.add_child(_pic(Codex.hero_tex(hid), 50.0, not own))
+	head.add_child(face)
+	var hv := VBoxContainer.new()
+	hv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hv.alignment = BoxContainer.ALIGNMENT_CENTER
+	hv.add_theme_constant_override("separation", 4)
+	var nr := HBoxContainer.new()
+	nr.add_theme_constant_override("separation", 6)
+	nr.add_child(_pic(UIKit.element_icon(el), 18.0))
+	var nm := UIKit.title(String(Heroes.ROSTER[hid].name), 17, UIKit.TEXT)
+	nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	nm.clip_text = true
+	nr.add_child(nm)
+	if own and String(Heroes.read(d).selected) == hid:
+		nr.add_child(UIKit.chip("On duty", UIKit.CYAN))
+	hv.add_child(nr)
+	hv.add_child(_hq_ticks(lad, at))
+	head.add_child(hv)
+	var cnt := UIKit.title("%d/%d" % [at, lad.size()], 15, GREEN if at >= lad.size() else UIKit.SOFT, HORIZONTAL_ALIGNMENT_RIGHT)
+	cnt.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	head.add_child(cnt)
+	v.add_child(head)
+	if at >= lad.size():   # the whole ladder climbed
+		var dn := UIKit.title("Every quest done", 14, GREEN, HORIZONTAL_ALIGNMENT_CENTER)
+		v.add_child(dn)
+	else:
+		v.add_child(_hq_live(p, hid, lad[at] as Dictionary, own))
+		for i in range(at + 1, mini(at + 3, lad.size())):
+			v.add_child(_hq_next(lad[i] as Dictionary))
+	if not own:   # the way to him
+		var b := UIKit.teal_button("Unlock %s" % String(Heroes.ROSTER[hid].name), 14)
+		b.name = "UnlockHero"
+		b.custom_minimum_size = Vector2(0, 44)
 		b.pressed.connect(func():
 			get_tree().root.set_meta("gear_page", 0)
 			UIKit.to_tab(self, "NavGear"))
-		h.add_child(b)
-		p.add_child(h)
-		_list.add_child(p)
+		v.add_child(b)
+	p.add_child(v)
+	if ready:
+		p.set_meta("claim", func(): _claim_hq(p, hid))
+		_breathe(p)
+	return p
+
+# ten small marks: a green tick for a step done, gold for the live one ready, cyan ring for the live one, dark after
+func _hq_ticks(lad: Array, at: int) -> Control:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 4)
+	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for e in lad:
+		var st := String((e as Dictionary).state)
+		var c := Panel.new()
+		c.custom_minimum_size = Vector2(16, 16)
+		c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var fill := Color(0.1, 0.153, 0.25)
+		var edge := Color(1, 1, 1, 0.05)
+		match st:
+			"done":
+				fill = Color(GREEN, 0.85)
+				edge = GREEN
+			"ready":
+				fill = UIKit.GOLD
+				edge = UIKit.GOLD
+			"live":
+				fill = Color(UIKit.CYAN, 0.18)
+				edge = UIKit.CYAN
+		c.add_theme_stylebox_override("panel", UIKit.box(fill, edge, 8, 2 if st == "live" else 1))
+		h.add_child(c)
+	return h
+
+func _hq_t(hid: String, e: Dictionary) -> Dictionary:
+	var stat: String = {"kills": "kills", "bosses": "bosses"}.get(String(e.kind), "stages")
+	return {"key": "hq:%s:%d" % [hid, int(e.i)], "state": "ready" if String(e.state) == "ready" else "go",
+		"progress": float(e.progress), "goal": float(e.goal), "stat": stat}
+
+# the live step, big: picture, words, bar, reward, and Claim (gold) when it is done
+func _hq_live(card: Control, hid: String, e: Dictionary, own: bool) -> Control:
+	var st := String(e.state)
+	var p := PanelContainer.new()
+	var sb := UIKit.box(Color(0.06, 0.09, 0.15, 0.9), Color(UIKit.GOLD, 0.5) if st == "ready" else Color(UIKit.CYAN, 0.18), 18, 1)
+	sb.set_content_margin_all(10)
+	p.add_theme_stylebox_override("panel", sb)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	row.add_child(_pic_frame(HeroQuests.pic(String(e.kind)), 52.0))
+	var body := VBoxContainer.new()
+	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	body.alignment = BoxContainer.ALIGNMENT_CENTER
+	body.add_theme_constant_override("separation", 6)
+	var tl := UIKit.label(String(e.text), 15, UIKit.TEXT if own else UIKit.SOFT)
+	tl.clip_text = true
+	body.add_child(tl)
+	var t := _hq_t(hid, e)
+	body.add_child(_bar_row(t, 10.0))
+	body.add_child(_reward_chips(e.reward, 16.0, not own))
+	row.add_child(body)
+	if st == "ready":
+		var b := UIKit.gold_button("Claim", 14)
+		b.name = "ClaimHeroQuest"
+		for band in b.get_children():
+			if band is Control:
+				(band as Control).visible = false
+		b.custom_minimum_size = Vector2(72, 44)
+		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		b.pressed.connect(func(): _claim_hq(card, hid))
+		row.add_child(b)
+	elif own:
+		var g := UIKit.teal_button("Go", 13)
+		g.custom_minimum_size = Vector2(60, 44)
+		g.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		var stat := String(t.stat)
+		g.pressed.connect(func(): _go(stat))
+		row.add_child(g)
+	else:
+		var lk := _pic(UIKit.ic("ui_padlock"), 22.0)
+		lk.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		lk.modulate.a = 0.7
+		row.add_child(lk)
+	p.add_child(row)
+	return p
+
+# a step after the live one: one dim line with a padlock
+func _hq_next(e: Dictionary) -> Control:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 10)
+	h.modulate.a = 0.5
+	h.add_child(_pic(HeroQuests.pic(String(e.kind)), 24.0))
+	var l := UIKit.label(String(e.text), 13, UIKit.SOFT)
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	l.clip_text = true
+	h.add_child(l)
+	h.add_child(_reward_chips(e.reward, 13.0))
+	h.add_child(_pic(UIKit.ic("ui_padlock"), 14.0))
+	return h
+
+# take his live step: pay, fly, the ladder card is built again in its place (the next step now live)
+func _claim_hq(card: Control, hid: String) -> void:
+	if not is_instance_valid(card) or not card.has_meta("claim"):
+		return
+	card.remove_meta("claim")
+	d = Progress.read()
+	var got := HeroQuests.claim(d, hid)
+	if got.is_empty():
+		return
+	Progress.write(d)
+	_pay_fx(card, got)
+	_swap(card, _hq_ladder(hid))
+	var faces := _list.get_node_or_null("HeroFaces")
+	if faces != null:
+		_swap(faces, _hq_faces())
+	if not _busy:
+		_after_claim()
+	_sub_dots()
 
 # ------------------------------------------------------------------ TROPHIES
 
@@ -1730,6 +1957,12 @@ func _dbg_sub(which: String) -> void:   # a Career sub-tab (heroes / milestones 
 	else:
 		tab = 1
 		_career_sub = which
+	_fill("sub")
+
+func _dbg_hero(hid: String) -> void:   # Career > Heroes on this hero's ladder
+	tab = 1
+	_career_sub = "heroes"
+	_hq_hero = hid
 	_fill("sub")
 
 func _dbg_done() -> void:   # open the "Done" group

@@ -239,6 +239,7 @@ var _pierce_every := 5
 var _chill_bonus := 0.0            # Frost's passive on the higher steps: extra slow
 var _shot_n := 0
 var _stars_got := 0
+var _hq_counted := false   # HERO QUESTS (hero_quests.gd): this fight has been added to the hero on duty
 var _level_before := 1
 var _level_after := 1
 var fxs: Array = []               # short effect sprites {tex, pos, size, rot, life, max, grow, col}
@@ -848,6 +849,7 @@ func _start_stage() -> void:
 	_hp_lost = 0.0
 	_parts_got = {}
 	_stars_got = 0
+	_hq_counted = false   # HERO QUESTS: this fight is counted once, at its end
 	_poison_t = 0.0
 	_thorn_reset()
 	_gems_got = 0
@@ -3349,6 +3351,19 @@ func _end_run(won: bool) -> void:
 	if Contracts.open(d) and not _kit_on:
 		Contracts.add(d, _hero_id, won, kills, _abilities_used)
 		_write_save({"contracts": d.contracts})
+	# HERO QUESTS (hero_quests.gd): the hero on duty's ladder tallies, once a fight (every mode; not a borrowed kit)
+	if not _kit_on and not _hq_counted:
+		_hq_counted = true
+		var hq_max := 0
+		var hq_evo := 0
+		for cid in card_levels:
+			if Cards.FUSIONS.has(cid):
+				hq_evo += 1
+			elif Cards.overcharged(card_levels, String(cid)):
+				hq_max += 1
+		HeroQuests.add(d, _hero_id, {"kills": kills, "won": won, "ability": _abilities_used, "boss": StageData.boss_kind(stage) != "",
+			"maxed": hq_max, "evolve": hq_evo, "held": hull >= hull_max * 0.5})
+		_write_save({"hero_q": d.get("hero_q", {})})
 	_abilities_used = 0
 	# season XP for every fight (Season): more for a win, a little on top for the special modes
 	_season_xp = 0

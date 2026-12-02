@@ -54,6 +54,7 @@ func _initialize() -> void:
 	_check_bossrush()
 	_check_spin()
 	_check_contracts()
+	_check_hero_quests()
 	_check_base_cards()
 	_check_card_pics()
 	_check_welcome()
@@ -1534,6 +1535,43 @@ func _check_contracts() -> void:
 	_expect(Contracts.claim(s, "rook", "wins").is_empty(), "not twice: the next mark is 15 wins")
 	_expect(int(Contracts.list(s, "rook")[0].goal) == 15, "the next mark shows (15 since 2026-12-02)")
 	_expect(Contracts.list(s, "frost")[0].progress == 0, "every hero has his own tally")
+
+# HERO QUESTS (hero_quests.gd): a fight's end counts for the hero on duty only; a claim pays once and opens
+# the next step; a hero you do not own cannot claim; the crystals stay small
+func _check_hero_quests() -> void:
+	var was_dev := DevTools.on
+	DevTools.on = false
+	var s := {"stage_unlocked": 3, "hero": {"selected": "rook", "owned": ["rook"], "levels": {}, "def": {}, "tiers": {}, "shards": {}}}
+	_expect(HeroQuests.step(s, "rook") == 0 and HeroQuests.count(s, "rook", "kills") == 0, "an old save starts at zero")
+	_expect(not HeroQuests.claimable(s, "rook"), "nothing to claim at zero")
+	HeroQuests.add(s, "rook", {"kills": 120, "won": true, "ability": 3, "boss": true, "maxed": 1, "evolve": 0, "held": true})
+	_expect(HeroQuests.count(s, "rook", "kills") == 120 and HeroQuests.count(s, "rook", "wins") == 1 and HeroQuests.count(s, "rook", "bosses") == 1
+		and HeroQuests.count(s, "rook", "held") == 1 and HeroQuests.count(s, "rook", "ability") == 3, "a fight's end counts for the hero on duty")
+	_expect(HeroQuests.count(s, "frost", "kills") == 0 and HeroQuests.count(s, "sparks", "wins") == 0, "only the hero on duty counts")
+	HeroQuests.add(s, "rook", {"kills": 30, "won": false, "boss": true, "held": true})
+	_expect(HeroQuests.count(s, "rook", "wins") == 1 and HeroQuests.count(s, "rook", "bosses") == 1 and HeroQuests.count(s, "rook", "kills") == 150, "a loss counts kills, not wins, bosses or a held base")
+	_expect(HeroQuests.claimable(s, "rook") and HeroQuests.ready_count(s) == 1, "100 kills: the first step is ready")
+	_expect(bool(Progress.attention(s).quests_tabs[1]), "a ready hero quest lights the Career dot")
+	var c0 := int(s.get("coins", 0))
+	var got := HeroQuests.claim(s, "rook")
+	_expect(not got.is_empty() and int(s.coins) == c0 + int(HeroQuests.STEPS[0].reward.coins) and Heroes.shards(Heroes.read(s), "rook") == int(HeroQuests.STEPS[0].reward.shards), "the first step pays coins and Rook shards")
+	_expect(HeroQuests.step(s, "rook") == 1, "the claim opens the next step")
+	_expect(HeroQuests.claim(s, "rook").is_empty() and int(s.coins) == c0 + int(HeroQuests.STEPS[0].reward.coins), "pays once: the next step (5 wins) is not done")
+	_expect(String(HeroQuests.entry(s, "rook", 1).state) == "live" and String(HeroQuests.entry(s, "rook", 2).state) == "next" and String(HeroQuests.entry(s, "rook", 4).state) == "later", "the ladder reads live, next, later")
+	HeroQuests.add(s, "frost", {"kills": 500, "won": true})   # (a hero not owned can still be on the books, e.g. a borrowed save)
+	_expect(not HeroQuests.claimable(s, "frost") and HeroQuests.claim(s, "frost").is_empty() and HeroQuests.step(s, "frost") == 0, "a locked hero cannot claim")
+	_expect(String(HeroQuests.entry(s, "frost", 0).state) == "live", "a locked hero's done step stays live (not ready)")
+	var crys := 0
+	var sh := 0
+	for st in HeroQuests.STEPS:
+		crys += int(st.reward.get("crystals", 0))
+		sh += int(st.reward.get("shards", 0))
+	_expect(crys <= 30 and crys * Heroes.ORDER.size() <= 400, "a ladder pays at most 30 crystals (all twelve under 400)")
+	_expect(sh > 0 and HeroQuests.STEPS.size() >= 8 and HeroQuests.STEPS.size() <= 12, "8-12 steps, paid in his shards")
+	_expect(HeroQuests.text("kills", 2000) == "Kill 2,000 bugs", "short words")
+	for k in HeroQuests.KINDS:
+		_expect(HeroQuests.pic(String(k)) != null, "hero quest kind %s has a picture" % k)
+	DevTools.on = was_dev
 
 # the HUD card row and the card pick share one lookup (battle card_tex_of): no card, evolution, bond
 # or base card may come back without a picture (an empty square in the row)
