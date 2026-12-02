@@ -1,19 +1,25 @@
 class_name HeroCards
 extends RefCounted
-# THE HERO S CARD PAGE (2026-11-18, Rudy: "a card page per hero, in tiers"). A bottom sheet on the
-# Heroes screen for the hero being looked at: TIER 1 his basic cards (his own first), TIER 2 his
-# evolutions, each a small gradient tile in the card s colour (orange attack, blue defence, green
-# passive, gold-pink evolution: no type word, the colour says it). A card that opens at a higher
-# hero level is dimmed with a padlock and "Lv.n". A tap on a tile names it and says what it does
-# in the panel at the foot. HeroCards.show(host, hero_id, save). The rules live in cards.gd
-# (UNLOCK, EVO_UNLOCK, is_hero_card, unlock_level); this file only shows them.
+# THE HERO S CARD BOOK (2026-11-18; rebuilt 2026-12-02, Rudy: "break it down by kind ... reorder the
+# numbers in order ... for the evolution cards, show the 2 cards that connect to that evolution").
+# A sheet on the Heroes screen for the hero being looked at, in sub-tabs (Cards.KIND_ORDER): Offense,
+# Defense, Healing, Utility, Hero (his own card and his signature), Base (one card per building) and
+# Evolutions. A tile is the card s gradient in its colour, its picture, its name and its levels as pips;
+# a card he cannot have yet is dimmed under a padlock and the one condition ("Lv.8", "Drone", "Chart 10", "Pulse", "Not built").
+# A tap opens the card: its five levels in order, 1 to 5, and the evolution it belongs to as a recipe,
+# [main card] + [partner] = [evolution]. The Evolutions tab is that list of recipes.
+# HeroCards.show(host, hero_id, save) -> the layer. The rules live in cards.gd (UNLOCK, EVO_UNLOCK,
+# open_for, kind_of, level_lines); this file only shows them.
 
 const COLS := 5
-const TILE := Vector2(82, 98)
+const TILE := Vector2(82, 112)
 const GOLD := Color(1.0, 0.82, 0.32)
 const LOCK_COL := Color(0.78, 0.83, 0.92)
+const TAB_ICON := {"off": "st_atk", "def": "st_def", "heal": "st_hp", "util": "st_magnet", "base": "ic_base", "evo": "ic_energy"}
+const EVO_RULE := "Main card maxed + its partner once"
+const DRONE_CARDS := ["drone_barrage", "guardian_wing"]
 
-# the basic cards of this hero, his own first, then by the level they open at
+# the basic cards of this hero, his own first, then by the level they open at (smoke and the Star Chart)
 static func basics(hero_id: String) -> Array:
 	var own := Cards.hero_card(hero_id)
 	var out: Array = []
@@ -52,22 +58,87 @@ static func evolutions(hero_id: String) -> Array:
 		return order.find(a) < order.find(b))
 	return out
 
-# "" when the card is open for him now, else the short word for the tile ("Lv.8", "Drone")
-static func lock_note(id: String, hero_level: int, has_drone: bool) -> String:
-	if Cards.unlock_level(id) > hero_level:
+# when a card opens for this hero, for sorting: his signature s partner at once, Star Chart cards last
+static func _open_key(id: String, hero_id: String) -> int:
+	var t: int = int(Cards.def(id).get("talent", 0))
+	if t > 0:
+		return 1000 + t
+	return 1 if Cards.open_for(id, hero_id, 1) else Cards.unlock_level(id)
+
+# the cards of one kind (Cards.KIND_ORDER) for this hero, the ones he has soonest first
+static func of_kind(kind: String, hero_id: String) -> Array:
+	if kind == "evo":
+		return evolutions(hero_id)
+	var out: Array = []
+	for id in Cards.CARDS:
+		var sid := String(id)
+		if Cards.kind_of(sid) != kind:
+			continue
+		var d: Dictionary = Cards.CARDS[sid]
+		if d.has("hero") and String(d.hero) != hero_id:
+			continue
+		out.append(sid)
+	var order: Array = Cards.CARDS.keys()
+	out.sort_custom(func(a, b):
+		var ka := _open_key(String(a), hero_id)
+		var kb := _open_key(String(b), hero_id)
+		return ka < kb if ka != kb else order.find(a) < order.find(b))
+	return out
+
+# "" when the card is open for him now, else the short word for the tile ("Lv.8", "Drone", "Chart 10",
+# "Pulse", "Not built"). ctx: hero, lvl, drone, talents; "pulse" (the Core Pulse is open, default yes) and
+# "built" (the buildings on his base; no key = not checked): the same things the fight's draw reads
+static func _note(id: String, ctx: Dictionary) -> String:
+	var d: Dictionary = Cards.def(id)
+	var t: int = int(d.get("talent", 0))
+	if t > int(ctx.get("talents", 99)):
+		return "Chart %d" % t
+	if not Cards.open_for(id, String(ctx.get("hero", "")), int(ctx.get("lvl", 99))):
 		return "Lv.%d" % Cards.unlock_level(id)
-	if (id == "drone_barrage" or id == "guardian_wing") and not has_drone:
+	if DRONE_CARDS.has(id) and not bool(ctx.get("drone", true)):
 		return "Drone"
+	var bld := String(d.get("building", ""))
+	if bld == "*pulse" and not bool(ctx.get("pulse", true)):
+		return "Pulse"
+	if ctx.has("built") and Base.BUILDINGS.has(bld) and not (ctx.built as Array).has(bld):
+		return "Not built"
 	return ""
 
-# the same thing in a sentence, for the panel at the foot
-static func lock_text(id: String, hero_level: int, has_drone: bool) -> String:
+# the same thing in a sentence, for the card s own sheet
+static func _why(id: String, ctx: Dictionary) -> String:
 	var parts: Array = []
-	if Cards.unlock_level(id) > hero_level:
+	var d: Dictionary = Cards.def(id)
+	var t: int = int(d.get("talent", 0))
+	if t > int(ctx.get("talents", 99)):
+		parts.append("Opens on the Star Chart (%d stars)" % t)
+	if not Cards.open_for(id, String(ctx.get("hero", "")), int(ctx.get("lvl", 99))):
 		parts.append("Opens at hero Lv.%d" % Cards.unlock_level(id))
-	if (id == "drone_barrage" or id == "guardian_wing") and not has_drone:
+	if DRONE_CARDS.has(id) and not bool(ctx.get("drone", true)):
 		parts.append("Needs a drone")
+	var bld := String(d.get("building", ""))
+	if bld == "*pulse" and not bool(ctx.get("pulse", true)):
+		parts.append("Opens with the Core Pulse (after stage %d)" % Base.PULSE_FROM)
+	if ctx.has("built") and Base.BUILDINGS.has(bld) and not (ctx.built as Array).has(bld):
+		parts.append("Put the %s in your base" % String(Base.BUILDINGS[bld].name))
 	return "  ·  ".join(PackedStringArray(parts))
+
+static func note_for(id: String, hero_id: String, hero_level: int, has_drone: bool, talents: int = 99) -> String:
+	return _note(id, {"hero": hero_id, "lvl": hero_level, "drone": has_drone, "talents": talents})
+
+static func text_for(id: String, hero_id: String, hero_level: int, has_drone: bool, talents: int = 99) -> String:
+	return _why(id, {"hero": hero_id, "lvl": hero_level, "drone": has_drone, "talents": talents})
+
+# (the older calls, for any hero: kept for smoke)
+static func lock_note(id: String, hero_level: int, has_drone: bool) -> String:
+	return note_for(id, "", hero_level, has_drone)
+
+static func lock_text(id: String, hero_level: int, has_drone: bool) -> String:
+	return text_for(id, "", hero_level, has_drone)
+
+# the shot shape of this hero s weapon (an offensive card reads differently per weapon: Cards.CLASS_STEPS)
+static func shape_of(hero_id: String) -> String:
+	var cls: Array = Arsenal.classes(hero_id)
+	return Shots.shape_of(Heroes.style_of(hero_id), String(cls[0])) if not cls.is_empty() else ""
 
 # the picture: Luna s own when painted, else what the card borrows; an evolution without one
 # shows the card it grew from (as the pick in the fight does)
@@ -83,12 +154,58 @@ static func pic(id: String) -> Texture2D:
 static func color_of(id: String) -> Color:
 	return Cards.COLOR.fusion if Cards.FUSIONS.has(id) else Cards.TYPE_COLOR[Cards.type_of(id)]
 
-# one tile: a gradient box (the colour bright at the top sinking to navy, like the pick in the
-# fight), the picture, the name under it; a locked one dimmed under a padlock and its note
-static func _tile(id: String, note: String) -> Button:
+# the card s gradient (its colour bright at the top sinking to navy, like the pick in the fight), drawn
+# behind `c` with rounded corners of `rad`; `fade` < 1 keeps only a breath of the colour (a locked card)
+static func _paint_grad(c: Control, id: String, rad: float, fade: float) -> void:
 	var fusion := Cards.FUSIONS.has(id)
+	var edge := color_of(id)
+	var foot := Color(0.09, 0.05, 0.15) if fusion else Color(0.04, 0.065, 0.12)
+	var stops: Array = [[0.0, (GOLD if fusion else edge).lerp(Color.WHITE, 0.1)], [0.24, edge.darkened(0.42)], [0.6, foot.lerp(edge, 0.16)], [1.0, foot]]
+	c.draw.connect(func():
+		var w: float = c.size.x
+		var h: float = c.size.y
+		var y := 1.0
+		while y < h - 1.0:
+			var y2: float = minf(y + 3.0, h - 1.0)
+			var cols: Array = []
+			for yy in [y, y2]:
+				var u: float = yy / h
+				var cc: Color = stops[-1][1]
+				for k in stops.size() - 1:
+					if u <= float(stops[k + 1][0]):
+						cc = (stops[k][1] as Color).lerp(stops[k + 1][1], (u - float(stops[k][0])) / (float(stops[k + 1][0]) - float(stops[k][0])))
+						break
+				cols.append(foot.lerp(cc, fade))
+			var ym: float = (y + y2) * 0.5
+			var dy: float = maxf(rad - ym, ym - (h - rad))
+			var inset: float = 1.0 + (rad - sqrt(maxf(rad * rad - dy * dy, 0.0)) if dy > 0.0 else 0.0)
+			c.draw_polygon(PackedVector2Array([Vector2(inset, y), Vector2(w - inset, y), Vector2(w - inset, y2), Vector2(inset, y2)]), PackedColorArray([cols[0], cols[0], cols[1], cols[1]]))
+			y = y2)
+
+static func _lock_badge(note: String, px: float) -> VBoxContainer:
+	var lock := VBoxContainer.new()
+	lock.alignment = BoxContainer.ALIGNMENT_CENTER
+	lock.add_theme_constant_override("separation", 0)
+	lock.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var pl := TextureRect.new()
+	pl.texture = UIKit.ic("ui_padlock")
+	pl.custom_minimum_size = Vector2(0, px)
+	pl.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	pl.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	pl.modulate = LOCK_COL
+	pl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lock.add_child(pl)
+	var nl := UIKit.title(note, 13, LOCK_COL, HORIZONTAL_ALIGNMENT_CENTER)
+	nl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lock.add_child(nl)
+	return lock
+
+# one tile: the gradient, the picture, the name, its levels as pips (a base card: its building instead);
+# a locked one dimmed under a padlock and its note
+static func _tile(id: String, note: String) -> Button:
 	var locked := note != ""
 	var edge := color_of(id)
+	var d: Dictionary = Cards.def(id)
 	var b := Button.new()
 	b.custom_minimum_size = TILE
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -101,37 +218,14 @@ static func _tile(id: String, note: String) -> Button:
 	grad.set_anchors_preset(Control.PRESET_FULL_RECT)
 	grad.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	grad.show_behind_parent = true
-	var foot := Color(0.09, 0.05, 0.15) if fusion else Color(0.04, 0.065, 0.12)
-	var stops: Array = [[0.0, (GOLD if fusion else edge).lerp(Color.WHITE, 0.1)], [0.24, edge.darkened(0.42)], [0.6, foot.lerp(edge, 0.16)], [1.0, foot]]
-	var fade: float = 0.3 if locked else 1.0
-	grad.draw.connect(func():
-		var w: float = grad.size.x
-		var h: float = grad.size.y
-		var rad := 11.0
-		var y := 1.0
-		while y < h - 1.0:
-			var y2: float = minf(y + 3.0, h - 1.0)
-			var cols: Array = []
-			for yy in [y, y2]:
-				var u: float = yy / h
-				var c: Color = stops[-1][1]
-				for k in stops.size() - 1:
-					if u <= float(stops[k + 1][0]):
-						c = (stops[k][1] as Color).lerp(stops[k + 1][1], (u - float(stops[k][0])) / (float(stops[k + 1][0]) - float(stops[k][0])))
-						break
-				cols.append(foot.lerp(c, fade))   # a locked tile keeps only a breath of its colour
-			var ym: float = (y + y2) * 0.5
-			var dy: float = maxf(rad - ym, ym - (h - rad))
-			var inset: float = 1.0 + (rad - sqrt(maxf(rad * rad - dy * dy, 0.0)) if dy > 0.0 else 0.0)
-			grad.draw_polygon(PackedVector2Array([Vector2(inset, y), Vector2(w - inset, y), Vector2(w - inset, y2), Vector2(inset, y2)]), PackedColorArray([cols[0], cols[0], cols[1], cols[1]]))
-			y = y2)
+	_paint_grad(grad, id, 11.0, 0.3 if locked else 1.0)
 	b.add_child(grad)
 	var v := VBoxContainer.new()
 	v.set_anchors_preset(Control.PRESET_FULL_RECT)
-	v.offset_left = 6   # names touched the tile edges at 3
-	v.offset_right = -6
+	v.offset_left = 5
+	v.offset_right = -5
 	v.offset_top = 7
-	v.offset_bottom = -4
+	v.offset_bottom = -6
 	v.add_theme_constant_override("separation", 2)
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	b.add_child(v)
@@ -141,14 +235,10 @@ static func _tile(id: String, note: String) -> Button:
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	if id == "nova_burst":
-		var add := CanvasItemMaterial.new()
-		add.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD   # painted as light on black
-		icon.material = add
 	if locked:
 		icon.modulate = Color(0.55, 0.6, 0.7, 0.14)
 	v.add_child(icon)
-	var name_l := UIKit.label(String(Cards.def(id).name), 11, Color(1, 1, 1, 0.5) if locked else Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
+	var name_l := UIKit.label(String(d.name), 11, Color(1, 1, 1, 0.5) if locked else Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
 	name_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	name_l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	name_l.max_lines_visible = 2
@@ -156,92 +246,301 @@ static func _tile(id: String, note: String) -> Button:
 	name_l.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	name_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	v.add_child(name_l)
+	var top := int(d.get("max", 1))
+	if top > 1:
+		var pc := CenterContainer.new()
+		pc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var pips := TabKit.pips(top, top, Color(edge.lerp(Color.WHITE, 0.35), 0.35 if locked else 0.9))
+		pc.add_child(pips)
+		v.add_child(pc)
+	elif d.has("bcard") and Base.BUILDINGS.has(String(d.get("building", ""))):
+		var bl := UIKit.label(String(Base.BUILDINGS[String(d.building)].name).replace("Generator", "Gen."), 11, Color(Cards.BLD_COLOR, 0.45 if locked else 0.9), HORIZONTAL_ALIGNMENT_CENTER)
+		bl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		bl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		v.add_child(bl)
 	if locked:
-		# the padlock and its note sit over the dimmed picture
-		var lock := VBoxContainer.new()
+		var lock := _lock_badge(note, 24)
 		lock.set_anchors_preset(Control.PRESET_TOP_WIDE)
 		lock.offset_top = 8
 		lock.offset_bottom = 54
-		lock.alignment = BoxContainer.ALIGNMENT_CENTER
-		lock.add_theme_constant_override("separation", 0)
-		lock.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var pl := TextureRect.new()
-		pl.texture = UIKit.ic("ui_padlock")
-		pl.custom_minimum_size = Vector2(0, 24)
-		pl.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		pl.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		pl.modulate = LOCK_COL
-		pl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		lock.add_child(pl)
-		var nl := UIKit.title(note, 13, LOCK_COL, HORIZONTAL_ALIGNMENT_CENTER)
-		nl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		lock.add_child(nl)
 		b.add_child(lock)
-	# the ring of the tile you tapped
-	var ring := Panel.new()
-	ring.name = "Ring"
-	ring.set_anchors_preset(Control.PRESET_FULL_RECT)
-	ring.add_theme_stylebox_override("panel", UIKit.box(Color(1, 1, 1, 0.05), Color.WHITE, 12.0, 2))
-	ring.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	ring.visible = false
-	b.add_child(ring)
 	UIKit.press_fx(b)
 	return b
 
-static func _head(text: String, count: String, col: Color) -> Control:
-	var h := HBoxContainer.new()
-	h.add_theme_constant_override("separation", 8)
-	var bar := ColorRect.new()
-	bar.color = col
-	bar.custom_minimum_size = Vector2(3, 14)
-	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	h.add_child(bar)
-	var t := UIKit.title(text, 14, UIKit.TEXT)
+# a small card picture on its gradient (the pieces of a recipe); `ring` = the card being looked at
+static func _mini(id: String, px: float, dim: bool, ring: bool) -> Control:
+	var box := Control.new()
+	box.custom_minimum_size = Vector2(px, px)
+	box.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var grad := Control.new()
+	grad.set_anchors_preset(Control.PRESET_FULL_RECT)
+	grad.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_paint_grad(grad, id, 10.0, 0.3 if dim else 1.0)
+	box.add_child(grad)
+	var edge := Panel.new()
+	edge.set_anchors_preset(Control.PRESET_FULL_RECT)
+	edge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	edge.add_theme_stylebox_override("panel", UIKit.box(Color(0, 0, 0, 0), Color.WHITE if ring else Color(color_of(id), 0.3 if dim else 0.85), 10.0, 2 if ring else 1))
+	box.add_child(edge)
+	var tr := TextureRect.new()
+	tr.texture = pic(id)
+	tr.set_anchors_preset(Control.PRESET_FULL_RECT)
+	tr.offset_left = 5
+	tr.offset_top = 5
+	tr.offset_right = -5
+	tr.offset_bottom = -5
+	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if dim:
+		tr.modulate = Color(0.55, 0.6, 0.7, 0.3)
+	box.add_child(tr)
+	return box
+
+static func _sign(text: String, px: float) -> Label:
+	var l := UIKit.title(text, 20, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
+	l.custom_minimum_size = Vector2(16, px)
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	l.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return l
+
+# one evolution as a recipe: [main card] + [partner] = [evolution], names under the pictures
+static func _recipe(f: String, px: float, dim: bool, ring: String = "") -> HBoxContainer:
+	var parts: Array = Cards.FUSIONS[f].parts
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 2)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var pieces: Array = [String(parts[0]), "+", String(parts[1]), "=", f]
+	for p in pieces:
+		var sp := String(p)
+		if sp == "+" or sp == "=":
+			row.add_child(_sign(sp, px))
+			continue
+		var col := VBoxContainer.new()
+		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		col.add_theme_constant_override("separation", 3)
+		col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		col.add_child(_mini(sp, px * (1.12 if sp == f else 1.0), dim, sp == ring))
+		var nm := UIKit.label(String(Cards.def(sp).name), 11, Color(1, 1, 1, 0.45) if dim else (GOLD if sp == f else UIKit.TEXT), HORIZONTAL_ALIGNMENT_CENTER)
+		nm.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		nm.max_lines_visible = 2
+		nm.add_theme_constant_override("line_spacing", -3)
+		nm.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		col.add_child(nm)
+		row.add_child(col)
+	return row
+
+# the Evolutions tab s row: the recipe on a lit card, a padlock chip at the right when it is not open yet
+static func _recipe_row(f: String, note: String) -> Button:
+	var b := Button.new()
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.custom_minimum_size = Vector2(0, 104)
+	b.clip_contents = true
+	var fc: Color = Cards.COLOR.fusion
+	var sb := UIKit.box(Color(UIKit.CARD_HI, 0.55), Color(fc, 0.16 if note != "" else 0.32), 16.0, 1)
+	b.add_theme_stylebox_override("normal", sb)
+	b.add_theme_stylebox_override("hover", sb)
+	b.add_theme_stylebox_override("pressed", UIKit.box(Color(UIKit.CARD_HI, 0.85), Color(fc, 0.6), 16.0, 1))
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	UIKit.surface(b, Color(fc, 0.0 if note != "" else 0.5))
+	var m := MarginContainer.new()
+	m.set_anchors_preset(Control.PRESET_FULL_RECT)
+	m.add_theme_constant_override("margin_left", 8)
+	m.add_theme_constant_override("margin_right", 8 if note == "" else 54)
+	m.add_theme_constant_override("margin_top", 10)
+	m.add_theme_constant_override("margin_bottom", 6)
+	m.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	m.add_child(_recipe(f, 50.0, note != ""))
+	b.add_child(m)
+	if note != "":
+		var lock := _lock_badge(note, 20)
+		lock.set_anchors_preset(Control.PRESET_RIGHT_WIDE)
+		lock.offset_left = -54
+		lock.offset_right = -6
+		b.add_child(lock)
+	UIKit.press_fx(b)
+	return b
+
+# a level list: a number in a small circle, then what that pick gives; the top level in gold
+static func _level_rows(lines: Array, col: Color) -> PanelContainer:
+	var p := PanelContainer.new()
+	var sb := UIKit.box(Color(UIKit.CARD_HI, 0.5), Color(1, 1, 1, 0.05), 14.0, 1)
+	sb.content_margin_left = 12
+	sb.content_margin_right = 12
+	sb.content_margin_top = 10
+	sb.content_margin_bottom = 10
+	p.add_theme_stylebox_override("panel", sb)
+	UIKit.surface(p, Color(col, 0.4))
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 8)
+	p.add_child(v)
+	for i in lines.size():
+		var top := i == lines.size() - 1 and lines.size() > 1
+		var h := HBoxContainer.new()
+		h.add_theme_constant_override("separation", 10)
+		var num := PanelContainer.new()
+		num.add_theme_stylebox_override("panel", UIKit.pill(Color(GOLD if top else col, 0.2), 12, Vector2.ZERO))
+		num.custom_minimum_size = Vector2(26, 24)
+		num.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		num.add_child(UIKit.title("%d" % (i + 1), 13, GOLD if top else col.lerp(Color.WHITE, 0.4), HORIZONTAL_ALIGNMENT_CENTER))
+		h.add_child(num)
+		var l := UIKit.label(String(lines[i]), 14, UIKit.TEXT)
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		h.add_child(l)
+		v.add_child(h)
+	return p
+
+static func _caption(text: String) -> Label:
+	return UIKit.title(text.to_upper(), 11, UIKit.CYAN, HORIZONTAL_ALIGNMENT_CENTER)
+
+# a card s own sheet: its levels 1 to 5 in order, and the evolutions it is a part of as recipes
+static func detail(host: Control, id: String, ctx: Dictionary) -> Dictionary:
+	var hero_id := String(ctx.get("hero", ""))
+	var d: Dictionary = Cards.def(id)
+	var fusion := Cards.FUSIONS.has(id)
+	var col := color_of(id)
+	var lock := _why(id, ctx)
+	var top := int(d.get("max", 1))
+	var sub := lock
+	if sub == "":
+		sub = "" if fusion else ("%d levels" % top if top > 1 else "Taken once")
+	var r := UIKit.sheet(host, {"title": String(d.name), "kicker": "Evolution" if fusion else String(Cards.KIND_NAME.get(Cards.kind_of(id), "")),
+		"sub": sub, "pic": pic(id), "pic_px": 84, "pic_col": col, "close": "Close"})
+	var layer: Control = r.layer
+	layer.name = "CardDetail"
+	var body: VBoxContainer = r.body
+	if lock != "":
+		var subl := _find_label(body, sub)
+		if subl != null:
+			subl.add_theme_color_override("font_color", LOCK_COL)
+	if fusion:
+		body.add_child(_caption("Recipe"))
+		body.add_child(_recipe(id, 52.0, false))
+		var dl := UIKit.label(String(d.desc), 14, Color(0.82, 0.87, 0.95), HORIZONTAL_ALIGNMENT_CENTER)
+		dl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		body.add_child(dl)
+		body.add_child(UIKit.label(EVO_RULE, 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
+		return r
+	if top > 1:
+		body.add_child(_level_rows(Cards.level_lines(id, String(ctx.get("shape", ""))), col))
+	else:
+		var dl := UIKit.label(String(d.desc), 14, Color(0.82, 0.87, 0.95), HORIZONTAL_ALIGNMENT_CENTER)
+		dl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		body.add_child(dl)
+	var bld := String(d.get("building", ""))
+	if d.has("bcard") and Base.BUILDINGS.has(bld):
+		body.add_child(UIKit.sheet_row(UIKit.ic(String(Base.BUILDINGS[bld].get("icon", "ic_base")), "ic_base"), "Needs the " + String(Base.BUILDINGS[bld].name), "", Cards.BLD_COLOR))
+	# the evolutions this card is part of (for this hero)
+	var evs: Array = []
+	for f in evolutions(hero_id):
+		if Array(Cards.FUSIONS[f].parts).has(id):
+			evs.append(f)
+	if not evs.is_empty():
+		body.add_child(_caption("Evolves"))
+		for f in evs:
+			body.add_child(_recipe(String(f), 46.0, _note(String(f), ctx) != "", id))
+	return r
+
+static func _find_label(n: Node, text: String) -> Label:
+	if n is Label and (n as Label).text == text:
+		return n as Label
+	for c in n.get_children():
+		var f := _find_label(c, text)
+		if f != null:
+			return f
+	return null
+
+static func _grid(ids: Array, ctx: Dictionary, host: Control) -> GridContainer:
+	var grid := GridContainer.new()
+	grid.columns = COLS
+	grid.add_theme_constant_override("h_separation", 6)
+	grid.add_theme_constant_override("v_separation", 6)
+	for id in ids:
+		var sid := String(id)
+		var t := _tile(sid, _note(sid, ctx))
+		t.name = "Tile_" + sid
+		t.pressed.connect(func(): detail(host, sid, ctx))
+		grid.add_child(t)
+	for i in (COLS - ids.size() % COLS) % COLS:   # fill the last row so its tiles keep their width
+		var gap := Control.new()
+		gap.custom_minimum_size = TILE
+		gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		grid.add_child(gap)
+	return grid
+
+static func _count_open(ids: Array, ctx: Dictionary) -> int:
+	var n := 0
+	for id in ids:
+		n += 1 if _note(String(id), ctx) == "" else 0
+	return n
+
+# fill the body with one tab
+static func _fill(body: VBoxContainer, kind: String, ctx: Dictionary, host: Control) -> void:
+	TabKit.clear(body)
+	var hero_id := String(ctx.hero)
+	var ids := of_kind(kind, hero_id)
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 8)
+	var t := UIKit.title(String(Cards.KIND_NAME[kind]), 15, UIKit.TEXT)
 	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	h.add_child(t)
-	h.add_child(UIKit.label(count, 12, UIKit.SOFT))
-	return h
+	head.add_child(t)
+	head.add_child(UIKit.label("%d of %d open" % [_count_open(ids, ctx), ids.size()], 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_RIGHT))
+	body.add_child(head)
+	if kind == "evo":
+		body.add_child(UIKit.label(EVO_RULE, 12, UIKit.SOFT))
+		for f in ids:
+			var sf := String(f)
+			var row := _recipe_row(sf, _note(sf, ctx))
+			row.name = "Recipe_" + sf
+			row.pressed.connect(func(): detail(host, sf, ctx))
+			body.add_child(row)
+		UIKit.fade_rows(body)
+		return
+	if kind == "base":
+		body.add_child(UIKit.label("One per building in your base, taken once", 12, UIKit.SOFT))
+	body.add_child(_grid(ids, ctx, host))
+	if kind == "hero":   # his own card leads to his signature: show the recipe under it
+		var sig := "sig_" + hero_id
+		if Cards.FUSIONS.has(sig):
+			body.add_child(_caption("Signature"))
+			var row := _recipe_row(sig, _note(sig, ctx))
+			row.pressed.connect(func(): detail(host, sig, ctx))
+			body.add_child(row)
+
+# the buildings standing on his base as the fight sees them (battle _apply_base: an open slot with a building)
+static func _built(save: Dictionary) -> Array:
+	var b := Base.read(save)
+	var su := int(save.get("stage_unlocked", 1))
+	var out: Array = []
+	for i in Base.SLOTS:
+		var id := String(b.slots[i])
+		if id != "" and Base.slot_open(i, su):
+			out.append(id)
+	return out
 
 static func show(host: Control, hero_id: String, save: Dictionary) -> Control:
 	var hs := Heroes.read(save)
-	var lvl: int = 99 if DevTools.on else Heroes.level(hs, hero_id)
-	var has_drone := DroneData.unlocked(Turrets.pilot_level(int(save.get("pilot_xp", 0))))
-	var layer := Control.new()
+	var ctx := {"hero": hero_id, "lvl": 99 if DevTools.on else Heroes.level(hs, hero_id),
+		"drone": DroneData.unlocked(Turrets.pilot_level(int(save.get("pilot_xp", 0)))),
+		"talents": 99 if DevTools.on else Talents.count(save), "shape": shape_of(hero_id),
+		"pulse": Base.pulse_open(save), "built": _built(save)}
+	var r := UIKit.sheet_frame(host)
+	var layer: Control = r.layer
 	layer.name = "HeroCards"
-	layer.set_anchors_preset(Control.PRESET_FULL_RECT)
-	host.add_child(layer)
-	var dim := Button.new()
-	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
-	var ds := StyleBoxFlat.new()
-	ds.bg_color = Color(0.01, 0.024, 0.055, 0.66)
-	for st in ["normal", "hover", "pressed", "focus"]:
-		dim.add_theme_stylebox_override(st, ds)
-	dim.pressed.connect(func(): UIKit.close_sheet(layer))
-	layer.add_child(dim)
-	var slider := Control.new()
-	slider.set_anchors_preset(Control.PRESET_FULL_RECT)
-	slider.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	layer.add_child(slider)
-	var sheet := PanelContainer.new()
-	var ss := UIKit.box(UIKit.CARD, Color(1, 1, 1, 0.06), 28)
-	ss.corner_radius_bottom_left = 0
-	ss.corner_radius_bottom_right = 0
-	ss.content_margin_left = 16
-	ss.content_margin_right = 16
-	ss.content_margin_top = 14
-	ss.content_margin_bottom = 20
-	sheet.add_theme_stylebox_override("panel", ss)
-	sheet.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	sheet.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	slider.add_child(sheet)
-	dim.modulate.a = 0.0
-	dim.create_tween().tween_property(dim, "modulate:a", 1.0, 0.2)
-	slider.position.y = 700.0
-	slider.create_tween().tween_property(slider, "position:y", 0.0, 0.34).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 8)
-	sheet.add_child(v)
-	# the title: his name, and the one rule worth knowing
+	var body: VBoxContainer = r.body
+	var foot: VBoxContainer = r.foot
+	var sc := body.get_parent() as ScrollContainer
+	var col := sc.get_parent() as VBoxContainer
+	# the head stays put above the scroller: his name and level, and the sub-tabs
+	var head := VBoxContainer.new()
+	head.add_theme_constant_override("separation", 12)
+	col.add_child(head)
+	col.move_child(head, sc.get_index())
 	var top := HBoxContainer.new()
 	top.alignment = BoxContainer.ALIGNMENT_CENTER
 	top.add_theme_constant_override("separation", 8)
@@ -256,86 +555,60 @@ static func show(host: Control, hero_id: String, save: Dictionary) -> Control:
 		var chip := PanelContainer.new()
 		chip.add_theme_stylebox_override("panel", UIKit.pill(UIKit.CARD_HI, 12, Vector2(9, 2)))
 		chip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		chip.add_child(UIKit.title("Lv.%d" % lvl, 12, UIKit.CYAN))
+		chip.add_child(UIKit.title("Lv.%d" % int(ctx.lvl), 12, UIKit.CYAN))
 		top.add_child(chip)
-	v.add_child(top)
-	v.add_child(UIKit.label("Any three hero cards in a fight earn an evolution.", 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
-	# the two tiers, in a scroll box so a short phone still reaches the foot
-	var sc := ScrollContainer.new()
-	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	var inner := VBoxContainer.new()
-	inner.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	inner.add_theme_constant_override("separation", 7)
-	sc.add_child(inner)
-	v.add_child(sc)
-	var b_ids := basics(hero_id)
-	var e_ids := evolutions(hero_id)
-	var open_b := 0
-	var open_e := 0
-	for id in b_ids:
-		open_b += 1 if lock_note(id, lvl, has_drone) == "" else 0
-	for id in e_ids:
-		open_e += 1 if lock_note(id, lvl, has_drone) == "" else 0
-	# the panel at the foot: the tapped card s name, what it does, and what opens it
-	var info := PanelContainer.new()
-	info.add_theme_stylebox_override("panel", UIKit.box(Color(UIKit.CARD_HI, 0.55), Color(1, 1, 1, 0.05), 14, 1))
-	info.custom_minimum_size = Vector2(0, 62)
-	var im := MarginContainer.new()
-	im.add_theme_constant_override("margin_left", 12)
-	im.add_theme_constant_override("margin_right", 12)
-	im.add_theme_constant_override("margin_top", 7)
-	im.add_theme_constant_override("margin_bottom", 7)
-	info.add_child(im)
-	var iv := VBoxContainer.new()
-	iv.add_theme_constant_override("separation", 1)
-	iv.alignment = BoxContainer.ALIGNMENT_CENTER
-	im.add_child(iv)
-	var ih := HBoxContainer.new()
-	ih.add_theme_constant_override("separation", 8)
-	var i_name := UIKit.title("", 15, UIKit.TEXT)
-	i_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	ih.add_child(i_name)
-	var i_lock := UIKit.label("", 12, UIKit.GOLD, HORIZONTAL_ALIGNMENT_RIGHT)
-	ih.add_child(i_lock)
-	iv.add_child(ih)
-	var i_desc := UIKit.label("", 12, UIKit.SOFT)
-	i_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	iv.add_child(i_desc)
-	var tiles := {}
-	var pick := func(id: String):
-		for k in tiles:
-			(tiles[k] as Button).get_node("Ring").visible = k == id
-		i_name.text = String(Cards.def(id).name)
-		i_name.add_theme_color_override("font_color", color_of(id).lerp(Color.WHITE, 0.25))
-		i_desc.text = String(Cards.def(id).desc)
-		i_lock.text = lock_text(id, lvl, has_drone)
-	for tier in [["Basic cards", b_ids, open_b, Cards.TYPE_COLOR.off], ["Evolutions", e_ids, open_e, Cards.COLOR.fusion]]:
-		var ids: Array = tier[1]
-		inner.add_child(_head(String(tier[0]), "%d of %d open" % [int(tier[2]), ids.size()], tier[3]))
-		var grid := GridContainer.new()
-		grid.columns = COLS
-		grid.add_theme_constant_override("h_separation", 6)
-		grid.add_theme_constant_override("v_separation", 6)
-		for id in ids:
-			var t := _tile(id, lock_note(id, lvl, has_drone))
-			t.pressed.connect(pick.bind(id))
-			tiles[id] = t
-			grid.add_child(t)
-		for i in (COLS - ids.size() % COLS) % COLS:   # fill the last row so its tiles keep their width
-			var gap := Control.new()
-			gap.custom_minimum_size = TILE
-			gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			grid.add_child(gap)
-		inner.add_child(grid)
-	UIKit.smooth_scroll(sc)
+	head.add_child(top)
+	var names: Array = []
+	var icons: Array = []
+	var counts: Array = []
+	for k in Cards.KIND_ORDER:
+		names.append("Evolve" if k == "evo" else String(Cards.KIND_NAME[k]))   # (the strip s open tab is too narrow for "Evolutions")
+		icons.append(UIKit.element_icon(Heroes.element_of(hero_id)) if k == "hero" else UIKit.ic(String(TAB_ICON.get(k, "st_atk"))))
+		counts.append(of_kind(String(k), hero_id).size())
+	var badges: Array = []
+	var tabs := UIKit.tabs(names, func(i: int):
+		_fill(body, String(Cards.KIND_ORDER[i]), ctx, host)
+		sc.scroll_vertical = 0
+		for j in badges.size():
+			(badges[j] as Control).visible = j != i
+		layer.set_meta("tab", i), 0, [], [], icons)
+	tabs.name = "Tabs"
+	head.add_child(tabs)
+	# each tab s count, a small number at its top right corner (the open tab says its count in the body)
+	var map: Array = tabs.get_meta("tab_map", [])
+	for j in tabs.get_child_count():
+		var i: int = int(map[j]) if j < map.size() else j
+		var bt := tabs.get_child(j) as Control
+		var bl := UIKit.label("%d" % int(counts[i]), 11, UIKit.SOFT, HORIZONTAL_ALIGNMENT_RIGHT)
+		bl.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+		bl.offset_left = -22
+		bl.offset_right = -5
+		bl.offset_top = 1
+		bl.offset_bottom = 14
+		bl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		bl.visible = i != 0
+		bt.add_child(bl)
+		badges.append(bl)
+	# the foot: the whole book in one line
+	var all_b: Array = []
+	for k in ["off", "def", "heal", "util", "hero", "base"]:
+		all_b.append_array(of_kind(k, hero_id))
+	var evs := evolutions(hero_id)
+	foot.add_child(UIKit.label("%d of %d cards open  ·  %d of %d evolutions" % [_count_open(all_b, ctx), all_b.size(), _count_open(evs, ctx), evs.size()], 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
+	# one height for every tab (the sheet does not jump as tabs change), as tall as the phone allows
 	var fit := func():
-		if is_instance_valid(sc) and is_instance_valid(host):
-			sc.custom_minimum_size.y = minf(inner.get_combined_minimum_size().y, maxf(host.size.y - 250.0, 200.0))
-	inner.minimum_size_changed.connect(fit)
-	fit.call()
-	v.add_child(info)
-	v.add_child(UIKit.label("%d of %d cards open  ·  %d of %d evolutions" % [open_b, b_ids.size(), open_e, e_ids.size()], 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
-	if not b_ids.is_empty():
-		pick.call(b_ids[0])
+		if not is_instance_valid(sc) or not is_instance_valid(host):
+			return
+		sc.custom_minimum_size.y = maxf(host.size.y - 120.0 - foot.get_combined_minimum_size().y - head.get_combined_minimum_size().y - 24.0, 160.0)
+	body.minimum_size_changed.connect(fit)
+	body.resized.connect(fit)
+	head.minimum_size_changed.connect(fit)
+	foot.minimum_size_changed.connect(fit)
+	fit.call_deferred()
+	layer.set_meta("tab", 0)
+	layer.set_meta("pick_tab", func(i: int):
+		var bt := tabs.get_child(map.find(i)) as Button
+		if bt != null:
+			bt.pressed.emit())
+	_fill(body, String(Cards.KIND_ORDER[0]), ctx, host)
 	return layer

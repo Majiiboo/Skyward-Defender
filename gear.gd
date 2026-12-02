@@ -4228,8 +4228,15 @@ func _on_ability_up() -> void:
 	_ability_sheet(false)
 
 # capture hook (tools/dev/capture.gd CAP_CALL="_dbg_ability")
-func _dbg_cards_page(hero_id: String = "") -> void:   # CAP_CALL="_dbg_cards_page|frost"
-	HeroCards.show(self, hero_id if Heroes.ROSTER.has(hero_id) else _view_id, _read())
+func _dbg_cards_page(hero_id: String = "", tab: String = "0", card: String = "", lvl: String = "99") -> void:   # CAP_CALL="_dbg_cards_page|frost|6|storm_volley|3"
+	var hid := hero_id if Heroes.ROSTER.has(hero_id) else _view_id
+	var sv := _read()
+	var layer := HeroCards.show(self, hid, sv)
+	if int(tab) > 0:
+		(layer.get_meta("pick_tab") as Callable).call(int(tab))
+	if card != "":
+		HeroCards.detail(self, card, {"hero": hid, "lvl": int(lvl), "shape": HeroCards.shape_of(hid),
+			"pulse": Base.pulse_open(sv), "built": HeroCards._built(sv), "drone": DroneData.unlocked(Turrets.pilot_level(int(sv.get("pilot_xp", 0))))})
 
 func _dbg_ability() -> void:
 	_ability_sheet()

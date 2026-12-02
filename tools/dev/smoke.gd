@@ -347,6 +347,8 @@ func _check_hero_cards() -> void:
 		for c in b + e:
 			_expect(HeroCards.pic(String(c)) != null, "card page: %s has a picture" % c)
 	_expect(HeroCards.lock_note("split_shot", 9, true) == "Lv.10" and HeroCards.lock_note("split_shot", 10, true) == "", "a card opens at its hero level")
+	_expect(HeroCards._note("core_overload", {"hero": "rook", "pulse": false}) == "Pulse" and HeroCards._note("core_overload", {"hero": "rook", "pulse": true}) == "", "card page: Core Overload waits for the Core Pulse")
+	_expect(HeroCards._note("field_repairs", {"hero": "rook", "built": ["shield_gen"]}) == "Not built" and HeroCards._note("reflective_barrier", {"hero": "rook", "built": ["shield_gen"]}) == "", "card page: a base card needs its building on the base")
 	_expect(HeroCards.lock_note("drone_barrage", 30, false) == "Drone" and HeroCards.lock_text("drone_barrage", 30, false) == "Needs a drone", "Drone Barrage needs a drone")
 
 # heroes (dev172): roster, grades, buying, elements, levels, tiers, the old-save conversion
@@ -2732,7 +2734,7 @@ func _check_route_cards() -> void:
 			_expect(Cards.CARDS.has(g) or Cards.FUSIONS.has(g), "%s grants %s, which the fight knows" % [id, g])
 			_expect(not Cards.CARDS.has(g) or int(c.card[k]) <= int(Cards.CARDS[g].max), "%s grants no more levels of %s than it has" % [id, g])
 		_expect(String(c.tier) != "legendary" or int(c.max) == 1, "a legendary is held once (%s)" % id)
-	_expect(int(by.common) >= 8 and int(by.uncommon) >= 8 and int(by.epic) >= 6 and int(by.legendary) >= 6, "four tiers: %s" % str(by))
+	_expect(int(by.common) >= 7 and int(by.uncommon) >= 8 and int(by.epic) >= 6 and int(by.legendary) >= 6, "four tiers: %s" % str(by))
 	for hid in ["rook", "sparks", "frost", "hollow", "nyx", "ember"]:
 		_expect(RouteCards.grant_id("l_sig", hid) == "sig_" + hid and RouteCards.name_of("l_sig", hid) == String(Cards.FUSIONS["sig_" + hid].name), "the signature legendary is %s's own" % hid)
 	# a new attempt plays by them; numbers stack by multiplying, with caps
@@ -2751,9 +2753,8 @@ func _check_route_cards() -> void:
 		RouteCards.take(run, "u_rate")
 		RouteCards.take(run, "c_crit")
 		RouteCards.take(run, "u_guard")
-		RouteCards.take(run, "c_ult")
 	var st := RouteCards.stats(run)
-	_expect(is_equal_approx(float(st.rate), RouteCards.RATE_CAP) and float(st.crit) <= RouteCards.CRIT_CAP + 0.001 and is_equal_approx(float(st.dr), RouteCards.DR_CAP) and float(st.ult) >= RouteCards.ULT_CAP - 0.001, "the caps hold: fire rate, crit, base hits, ability (%s)" % str(st))
+	_expect(is_equal_approx(float(st.rate), RouteCards.RATE_CAP) and float(st.crit) <= RouteCards.CRIT_CAP + 0.001 and is_equal_approx(float(st.dr), RouteCards.DR_CAP) and is_equal_approx(float(st.ult), 1.0) and not RouteCards.CARDS.has("c_ult"), "the caps hold: fire rate, crit, base hits; no Quick Charge card (Rudy 2026-12-02) (%s)" % str(st))
 	for k in ["c_hp", "c_shield", "c_hull", "c_coins"]:
 		var one := Runs.new_run(1, 5)
 		RouteCards.take(one, k)
