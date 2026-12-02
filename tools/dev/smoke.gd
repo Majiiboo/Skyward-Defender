@@ -1225,8 +1225,19 @@ func _check_runs() -> void:
 		var top := Runs.diff_stage(dr, "boss")
 		_expect(first >= last_d and top > first and top <= StageData.MAX_STAGE, "expedition %d runs from difficulty %d to %d" % [n, first, top])
 		last_d = first
-	_expect(Runs.diff_base(1) >= 5 and Runs.diff_base(1) <= 10 and Runs.diff_base(12) >= 30 and Runs.diff_base(12) > Runs.diff_base(8) and Runs.diff_base(8) > Runs.diff_base(4), "expedition 1 is for a player around stage 6-10 (its toughness starts at stage 5 to 10), and the table climbs to expedition 12")   # (12 was >= 50 until the economy change of 2026-11-30 made the fair late-game hero far weaker: the table was re-based, REVIEW-expedition-balance-2.md)   # (5 since 2026-11-28: at 6 the fair test kit won 16 of 24, at 5 20 of 24; REVIEW-expedition-balance.md)
+	_expect(Runs.diff_base(1) >= 8 and Runs.diff_base(1) <= Runs.RUN_FROM and Runs.diff_base(12) >= 30 and Runs.diff_base(12) > Runs.diff_base(8) and Runs.diff_base(8) > Runs.diff_base(4), "expedition 1 is for a player just past stage 15 (its toughness starts at stage 8 to 15), and the table climbs to expedition 12")   # (8 to 15 since 2026-12-02: the mode opens after stage 15; REVIEW-expedition-retune.md)   # (12 was >= 50 until the economy change of 2026-11-30 made the fair late-game hero far weaker: the table was re-based, REVIEW-expedition-balance-2.md)   # (5 since 2026-11-28: at 6 the fair test kit won 16 of 24, at 5 20 of 24; REVIEW-expedition-balance.md)
 	_expect(Runs.diff_base(30) == Runs.diff_base(12) and Runs.late_hp(12) == 1.0 and Runs.late_hp(13) > 1.0 and Runs.late_hp(20) > Runs.late_hp(13) and Runs.late_hp(20) < 1.5, "past expedition 12 it rises gently")
+	# NO SINGLE SPIKE ON THE LADDER (2026-12-02, REVIEW-expedition-retune.md: expedition 10's board table was far steeper than 9's
+	# and 11's, so its boards 2 to 5 had about three times the bug health of 9's). A board's bug health (its table entry times
+	# the expedition's own health) may grow at most x2 from one expedition to the next (the old 10 was x2.2 on board 2, x2.8 on board 3).
+	var spike := ""
+	for n in range(2, Runs.DIFF.size() + 1):
+		for b in range(1, mini((Runs.STAGE_UPS[n - 2] as Array).size(), (Runs.STAGE_UPS[n - 1] as Array).size())):   # (boards both have)
+			var was_h: float = Runs.stage_up(b, n - 1) * Runs.exp_hp(n - 1)
+			var now_h: float = Runs.stage_up(b, n) * Runs.exp_hp(n)
+			if now_h > was_h * 2.0:
+				spike += " expedition %d board %d (x%.1f)" % [n, b + 1, now_h / was_h]
+	_expect(spike == "", "no expedition is a spike over the one before:" + spike)
 	# the prize table
 	var crystals := 0
 	for n in range(1, 13):

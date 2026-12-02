@@ -128,8 +128,11 @@ func _store(d: Dictionary) -> void:
 	f.close()
 
 # THE FAIR KIT: the campaign stage a player has reached when he meets expedition n (its own table, so
-# moving Runs.DIFF does not move the test player with it)
-const FAIR_STAGE := [6, 9, 13, 17, 21, 26, 31, 36, 41, 46, 51, 55]
+# moving Runs.DIFF does not move the test player with it).
+# 2026-12-02: the mode opens after stage 15 now (Runs.RUN_FROM, was 5), so expedition 1 is met with a stage-16 kit at the
+# least; the twelve are spread evenly from there to stage 58 (an assumption: about one expedition every 3-4 campaign
+# stages). Was 6, 9, 13, 17, 21, 26, 31, 36, 41, 46, 51, 55. REVIEW-expedition-retune.md.
+const FAIR_STAGE := [16, 20, 24, 27, 31, 35, 38, 42, 46, 50, 54, 58]
 static func kit_stage(n: int, plus: int) -> int:
 	var e := OS.get_environment("EXP_KIT_STAGE")
 	return clampi((int(e) if e != "" else int(FAIR_STAGE[clampi(n, 1, FAIR_STAGE.size()) - 1]) + plus), 1, StageData.MAX_STAGE)
