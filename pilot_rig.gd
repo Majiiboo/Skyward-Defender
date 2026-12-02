@@ -103,8 +103,15 @@ static func gun() -> String:
 	return "held" if held != "" else RIFLE
 
 # Dress him from the save: weapon in hand, visor and chest orb in their sets' colours.
+static var _gear_sig := ""   # what the figure was last set up for: the same again does nothing (it cost 13 ms a call, 2026-12-02)
 static func set_gear(save: Dictionary) -> void:
 	var duty := Heroes.selected(Heroes.read(save))
+	var g0 := GearData.read(save)
+	var w0: String = g0.equipped["Weapon"]
+	var sig := "%s|%d|%s|%s|%d|%s|%s|%s" % [duty, Heroes.tier(Heroes.read(save), duty), suit_for(save), w0, GearData.tier(GearData.level(g0, w0)), Heroes.element_of(duty), str(Heroes.tint(duty)), str(Heroes.fight_tint(duty))]
+	if sig == _gear_sig:
+		return
+	_gear_sig = sig
 	hero = Heroes.art_id(duty)   # heroes (dev172): Luna s frames for everyone but Rook; a hero without art of his own borrows his element s first hero (Heroes.ART_OF)
 	fight_hero = Heroes.fight_art_id(duty)   # the pieces he flies as in the fight (his own once painted)
 	fight_tint = Heroes.fight_tint(duty)
