@@ -17,7 +17,7 @@ The working list. Tick an item when it is built AND checked. Decisions he made a
 - [x] Pop-ups (Base "Change", Drone info, ...): the blur behind them shows HOME (pixelated, cut lines) instead of the page
       you are on; closing one freezes a frame. Pop-ups must blur the page they sit on.
 - [x] Menu button (top right of Home): a small drop-down from the button, not a sheet from the bottom; no Close button.
-- [ ] Shooting stars on the Home wallpaper are lines drawn in code: Luna brief for a real one.
+- [x] Shooting stars on the Home wallpaper are lines drawn in code: Luna brief for a real one. (Desktop "Luna to-do 2 Dec": shooting star + pointing hand)
 - [x] Daily spin: overhaul. (bigger wheel, chasing bulbs, glowing rare wedges, pointer that ticks, hub with spins left, odds behind "i", no Close)
 - [x] Quests > Career: rename "Repeat". (now "Endless")
 - [x] Modes: five unlocked one after another while browsing. Space the unlocks out over the stages.
@@ -29,10 +29,12 @@ The working list. Tick an item when it is built AND checked. Decisions he made a
 - [x] Hero contracts: keep, but shards slower (no maxing early; let players learn first).
 - [x] Auto next stage: a tick box on the stage-complete screen (and the pause menu); with AUTO on, a 3-5 s countdown
       then the next stage starts, again after each win.
-- [ ] Batch B: wave countdown (next wave when cleared OR when a timer runs out; none on stages 1-2; a thin bar).
-- [ ] Batch C: ability lesson at the end of stage 1 (a rush, slow motion, glowing button, pointing hand); supply crates
+- [x] Batch B: wave countdown (next wave when cleared OR when a timer runs out; none on stages 1-2; a thin bar).
+- [~] Batch C: ability lesson at the end of stage 1 (DONE, tested end to end) (a rush, slow motion, glowing button, pointing hand); supply crates
       (he wants to play it first before deciding shoot vs collect).
 - [ ] Batch D: enemy "brains" per family; small bugs get a lit edge (hero size stays: DECIDED); a new Hive mini-boss.
+      (done: a soft light behind the smallest enemies. Found: the dark specks in the stage 7 sky are scenery in the
+      backdrop picture, not bugs. Not done: brains, Hive mini-boss.)
 
 ## DECISION NEEDED: the new evolution rule made stage 10+ much harder (measured 2026-12-02 night)
 The stages were tuned for the OLD rule: an evolution every three hero cards, 4-6 per fight (the test player's first

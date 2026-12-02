@@ -274,6 +274,7 @@ var _vacuum_t := 0.0              # > 0: every pickup flies to the pilot (wave e
 var _wave_t := -1.0                # the wave timer: seconds left before the next wave comes anyway (-1 = not running)
 var _wave_t_max := 0.0             # its length on this stage (0 = no timer)
 var _wave_armed := false           # the timer has started for this wave
+const SMALL_GLOW_AT := 34.0          # enemies drawn smaller than this get a soft light behind them
 var _outro_t := -1.0              # >= 0: stage won, the closing flight is playing
 var _outro_lift := -1.0           # when (in _outro_t) he lifted off
 var _press := {}                 # finger down: {pos, t, moved} (long-press on a turret shows its range)
@@ -5601,6 +5602,10 @@ func _draw_enemy(e: Dictionary) -> void:
 			bright = maxf(bright, 1.0 + 0.7 * (0.5 + 0.5 * sin(e.t * 40.0)))
 			var mouth := _muzzle_of(e, size * 1.35, ang)
 			draw_arc(mouth, size * (0.6 - 0.4 * wk), 0.0, TAU, 24, Color(scol.lerp(Color(1.0, 0.45, 0.6), 0.5), 0.3 + 0.5 * wk), 2.0)
+	# SMALL BUGS READ ON A DARK SKY (Rudy 2026-12-02: the small ones were dark specks): a soft cool light behind every
+	# small enemy, one batched dot (Backdrop.dot), so the silhouette stands out without a new picture
+	if size < SMALL_GLOW_AT and not _is_boss(e) and a > 0.05:
+		Backdrop.dot(self, e.pos, size * 0.95, Color(0.55, 0.8, 1.0, 0.11 * a))
 	if e.type == "hive_mother":
 		EnemyRig.draw_hive_mother(self, e.pos, size * (0.68 if e.get("mini", false) else 0.9), time_alive, float(e.laying), e.hp < e.hp_max * 0.5)
 		_draw_boss_warn(e, size)
