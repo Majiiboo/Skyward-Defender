@@ -189,6 +189,17 @@ static func draw_sky_extras(c: CanvasItem, size: Vector2, stars: Array, t: float
 		var p0 := Vector2(size.x * (0.2 + 0.6 * hx), size.y * (0.08 + 0.3 * hy))
 		var head := p0 + dir * ph * 170.0
 		var fade := sin(ph * PI)
+		var stex := _shoot_tex()
+		if stex != null:   # Luna's shooting star (2 Dec): the head is at 86% of the picture's width
+			var L := 150.0
+			var nrm := Vector2(-dir.y, dir.x) * 14.0
+			var back := head - dir * L * 0.86
+			var fwd := head + dir * L * 0.14
+			var col := Color(1, 1, 1, fade * strength)
+			c.draw_polygon(PackedVector2Array([back - nrm, fwd - nrm, fwd + nrm, back + nrm]),
+				PackedColorArray([col, col, col, col]),
+				PackedVector2Array([Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1)]), stex)
+			return
 		c.draw_line(head - dir * 46.0, head, Color(0.8, 0.9, 1.0, 0.0), 1.0, true)
 		c.draw_line(head - dir * 26.0, head, Color(0.85, 0.95, 1.0, 0.55 * fade * strength), 1.2, true)
 		dot(c, head, 1.3, Color(1, 1, 1, 0.9 * fade * strength))
@@ -639,3 +650,12 @@ static func _draw_core_art(c: CanvasItem, width: float, base_y: float, t: float,
 		c.draw_texture_rect(tx, Rect2(p - Vector2(half, half), Vector2(half, half) * 2.0), false)
 		if fl > 0.0:
 			c.draw_arc(p, POD_D * k * 0.5 + (4.0 + 14.0 * (1.0 - fl)) * k, 0.0, TAU, 40, Color(col, 0.7 * fl), 1.5, true)
+
+static var _shoot: Texture2D = null
+static var _shoot_tried := false
+static func _shoot_tex() -> Texture2D:
+	if not _shoot_tried:
+		_shoot_tried = true
+		if ResourceLoader.exists("res://fx/shooting_star.png"):
+			_shoot = load("res://fx/shooting_star.png")
+	return _shoot

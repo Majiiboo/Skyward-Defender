@@ -868,6 +868,8 @@ func _start_stage() -> void:
 	else:
 		_resume_clear()
 	_lesson = 1 if _lesson_due() else 0   # the ability lesson (stage 1, once a save)
+	if _lesson == 1 and ResourceLoader.exists("res://icons/tutorial_hand.png"):
+		_lesson_hand = load("res://icons/tutorial_hand.png")   # loaded now, not in the slowed moment
 	EnemyRig.warm(waves)   # every enemy of this stage loaded now, under the veil (stage 7 stuttered as each new bug arrived, 2026-12-02)
 	_start_wave()
 	_maybe_brief()
@@ -12165,6 +12167,7 @@ func _lesson_step(delta: float) -> float:
 			return delta * LESSON_SLOW
 	return delta
 
+var _lesson_hand: Texture2D = null
 func _draw_lesson() -> void:
 	var r := _ult_rect()
 	var c := r.get_center()
@@ -12174,8 +12177,15 @@ func _draw_lesson() -> void:
 		var f: float = fposmod(t * 0.9 + float(k) / 3.0, 1.0)
 		_hc.draw_arc(c, 32.0 + 34.0 * f, 0.0, TAU, 48, Color(1.0, 0.86, 0.35, 0.7 * (1.0 - f)), 3.0, true)
 	_hc.draw_arc(c, 31.0, 0.0, TAU, 48, Color(1.0, 0.9, 0.45, 0.6 + 0.4 * p), 3.5, true)
-	# an arrow above the button, bobbing down at it (a pointing-hand picture is asked of Luna)
-	var tip := c + Vector2(0, -40.0 - 8.0 * p)
+	# Luna's pointing hand (2 Dec) bobbing down at the button; the plain arrow if the picture is missing
+	var tip := c + Vector2(0, -36.0 - 8.0 * p)
+	if _lesson_hand == null and ResourceLoader.exists("res://icons/tutorial_hand.png"):
+		_lesson_hand = load("res://icons/tutorial_hand.png")
+	if _lesson_hand != null:
+		var hh := 84.0
+		var hw := hh * float(_lesson_hand.get_width()) / float(_lesson_hand.get_height())
+		_hc.draw_texture_rect(_lesson_hand, Rect2(tip.x - hw * 0.27, tip.y - hh, hw, hh), false)
+		return
 	var arrow := PackedVector2Array([tip, tip + Vector2(-14, -18), tip + Vector2(-5, -18), tip + Vector2(-5, -40), tip + Vector2(5, -40), tip + Vector2(5, -18), tip + Vector2(14, -18)])
 	_hc.draw_colored_polygon(arrow, Color(1.0, 0.86, 0.35, 0.95))
 	_hc.draw_polyline(arrow + PackedVector2Array([tip]), Color(0.1, 0.07, 0.02, 0.8), 1.5, true)
