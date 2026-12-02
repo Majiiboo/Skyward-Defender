@@ -711,13 +711,22 @@ static func _clean_tabs(row: HBoxContainer, names: Array, on_pick: Callable, sel
 		for j in buttons.size():
 			var bj: Button = buttons[j]
 			var on: bool = int(map[j]) == sel
-			var on_box := pill(TEXT, 19, Vector2(8, 2))
+			# THE OPEN TAB (Rudy 2026-12-02: "one big white bar across, I don't like that"): no longer a solid white
+			# pill but a dark lit one with a thin cyan rim and a soft glow, white name and icon; closed tabs stay
+			# dimmed icons on the dark strip. White is kept for nothing that large on a dark screen.
+			var on_box := box(Color(0.075, 0.13, 0.235), Color(CYAN, 0.7), 19, 1)
+			on_box.content_margin_left = 8
+			on_box.content_margin_right = 8
+			on_box.content_margin_top = 2
+			on_box.content_margin_bottom = 2
+			on_box.shadow_color = Color(CYAN, 0.22)
+			on_box.shadow_size = 7
 			var off_box := pill(Color(1, 1, 1, 0.0), 19, Vector2(4, 2))
 			for st in ["normal", "hover", "disabled"]:
 				bj.add_theme_stylebox_override(st, on_box if on else off_box)
-			bj.add_theme_stylebox_override("pressed", pill(Color(TEXT, 0.85) if on else Color(1, 1, 1, 0.08), 19, Vector2(4, 2)))
+			bj.add_theme_stylebox_override("pressed", on_box if on else pill(Color(1, 1, 1, 0.08), 19, Vector2(4, 2)))
 			bj.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
-			var ink: Color = Color(0.043, 0.075, 0.133) if on else SOFT
+			var ink: Color = TEXT if on else SOFT
 			for c in ["font_color", "font_hover_color", "font_pressed_color"]:
 				bj.add_theme_color_override(c, ink)
 			bj.add_theme_color_override("icon_normal_color", Color.WHITE if on else Color(1, 1, 1, 0.45))
@@ -735,6 +744,8 @@ static func _clean_tabs(row: HBoxContainer, names: Array, on_pick: Callable, sel
 			on_pick.call(i))
 	paint.call(tab_shown(names, selected, hidden))
 	tab_dots(row, dots)
+	if buttons.size() <= 1:   # one tab only (the others not reached yet): nothing to switch, so no strip at all
+		row.visible = false
 	return row
 
 static func chip(text: String, col: Color = CYAN) -> PanelContainer:
@@ -1196,7 +1207,7 @@ static func close_sheet(layer: Node) -> void:
 			tw.tween_property(ctl, "modulate:a", 0.0, 0.16)
 			if i > 0:
 				tw.tween_property(ctl, "position:y", ctl.position.y + 46.0, 0.18).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
-		i += 1
+			i += 1   # (Controls only: a pop-up now starts with its screen copy, which is not the dim)
 	tw.chain().tween_callback(layer.queue_free)
 
 # =====================================================================================
@@ -1242,6 +1253,12 @@ static func sheet_frame(host: Control, on_close: Callable = Callable(), accent: 
 		if on_close.is_valid() and is_instance_valid(layer) and not layer.has_meta("closing"):
 			on_close.call()
 		UIKit.close_sheet(layer)
+	# a FRESH copy of the screen right before the dim (2026-12-02, Rudy on the phone: the blur behind a pop-up showed
+	# Home, pixelated, while he was on the Base page): the dim's blur reads the screen copy, and without a copy of its
+	# own it read whatever copy was made last, frames or pages ago
+	var bbc := BackBufferCopy.new()
+	bbc.copy_mode = BackBufferCopy.COPY_MODE_VIEWPORT
+	layer.add_child(bbc)
 	var dim := Button.new()
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	var ds := StyleBoxFlat.new()
@@ -1802,6 +1819,8 @@ static func surface(n: CanvasItem, accent: Color = SURF_NONE, kind: String = "ca
 	if not SURFACES or n == null or DisplayServer.get_name() == "headless":
 		return
 	n.material = surface_mat(kind, accent, at)
+	if kind == "dim" and n is Control and (n.material as ShaderMaterial).shader == _surf_shader(_SURF_DIM):
+		_copy_before.call_deferred(n)
 	n.remove_meta("surf_auto")
 
 # a StyleBoxFlat whose surface glows in `accent` (when the border is not that colour already)
@@ -1850,6 +1869,22 @@ static func _surf_accent(f: StyleBoxFlat) -> Color:
 		return Color(b.r, b.g, b.b, clampf(b.a * 1.3, 0.45, 1.0))
 	return SURF_NONE
 
+# A BLURRED DIM GETS ITS OWN FRESH SCREEN COPY (2026-12-02): the blur reads the last copy of the screen, and
+# without one just before it that copy could be frames or a whole page old (the phone showed Home behind a pop-up
+# on the Base page, pixelated, then a frozen frame as it closed). A BackBufferCopy is put right before every node
+# that wears the blurred dim, by hand or by the hook.
+static func _copy_before(ctl: Control) -> void:
+	if not is_instance_valid(ctl) or ctl.get_parent() == null or not ctl.is_inside_tree():
+		return
+	var par := ctl.get_parent()
+	var at := ctl.get_index()
+	if at > 0 and par.get_child(at - 1) is BackBufferCopy:
+		return
+	var bbc := BackBufferCopy.new()
+	bbc.copy_mode = BackBufferCopy.COPY_MODE_VIEWPORT
+	par.add_child(bbc)
+	par.move_child(bbc, ctl.get_index())
+
 static func _surf_is_dim(c: Color, ctl: Control) -> bool:
 	if c.a < 0.35 or c.a > 0.97 or c.get_luminance() > 0.08:
 		return false
@@ -1892,6 +1927,8 @@ static func _surf_auto(n, first: bool = false) -> void:
 		ctl.theme_changed.connect(func(): UIKit._surf_auto.call_deferred(ctl))
 	if mat != null:
 		ctl.material = mat
+		if mat.shader == _surf_shader(_SURF_DIM):
+			_copy_before.call_deferred(ctl)
 		ctl.set_meta("surf_auto", true)
 	elif own:
 		ctl.material = null

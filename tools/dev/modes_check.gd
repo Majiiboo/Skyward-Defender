@@ -939,7 +939,10 @@ func _fight_over() -> void:
 			_expect(int(after.get("energy", 0)) == int(before.get("energy", 0)) + Energy.cost(false, int(c.stage)), "a lost bounty: power %d -> %d (its %d should come back)" % [int(before.get("energy", 0)), int(after.get("energy", 0)), Energy.cost(false, int(c.stage))])
 			_expect(_end_title() == "BOUNTY FAILED", "the lost bounty screen says '%s'" % _end_title())
 		"hero":
-			_expect(evos >= 1, "no evolution pick came up in %d card picks" % picks)
+			# (2026-12-02: no "evolution every three hero cards" any more; an evolution comes when its main card is at the
+			# top and its partner was taken once, so a short fight may see none. His signature is still checked below.)
+			if evos == 0:
+				notes.append("no evolution was ready in %d picks (main card + partner rule)" % picks)
 			_expect(picks >= 6, "only %d card picks in the fight" % picks)
 			if Heroes.WINGMATE:
 				_expect(b._wing_t > 0.0, "the wingmate never fired (%d bugs on the field at the end)" % b.enemies.size())
@@ -948,6 +951,7 @@ func _fight_over() -> void:
 			_expect(int(b.card_levels.get(hc, 0)) == int(Cards.CARDS[hc].max), "his own card %s stopped at level %d" % [hc, int(b.card_levels.get(hc, 0))])
 		"dry":   # the pool ran dry and the fight went on (a pick with nothing to take would have failed the case in _pick)
 			_expect(b._offer().is_empty(), "the card pool never ran dry in %d picks: this case did not test what it is for" % picks)
+			if bool(b.picking): print("DRYDBG offer=", b._offer(), " evo_due=", b._evo_due, " panel=", b._card_panel.visible, " ready=", Cards.evos_ready(b._hero_id, b._hero_lv, b.card_levels, b._drone_on), " bonds=", Cards.bonds_open(b.card_levels, b._fielded()))
 			_expect(not bool(b.picking), "the fight is waiting on a card pick with nothing to offer")
 			notes.append("the pool ran dry after %d picks; the fight played on to %ds" % [picks, int(b.time_alive)])
 		"base":

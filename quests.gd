@@ -86,7 +86,7 @@ func _build() -> void:
 		tab = 1
 		_career_sub = "repeat"
 	tab = UIKit.tab_shown([0, 1, 2, 3, 4], tab, [3])
-	_tabs_row = UIKit.tabs(["Daily", "Career", "Trophies", "Repeat", "Collection"], func(i): tab = i; _fill("arrive"), tab, [], [3],
+	_tabs_row = UIKit.tabs(["Daily", "Career", "Trophies", "Endless", "Collection"], func(i): tab = i; _fill("arrive"), tab, [], [3],
 		[UIKit.ic("tab_daily"), UIKit.ic("tab_career"), UIKit.ic("tab_trophies"), UIKit.ic("tab_repeat"), UIKit.ic("ic_pack")])
 	col.add_child(_tabs_row)
 	_list = VBoxContainer.new()
@@ -894,7 +894,7 @@ func _career() -> void:
 		var names: Array = []
 		var dots: Array = []
 		for s in subs:
-			names.append(String({"heroes": "Heroes", "milestones": "Milestones", "repeat": "Repeat"}[s]))
+			names.append(String({"heroes": "Heroes", "milestones": "Milestones", "repeat": "Endless"}[s]))
 			dots.append(_sub_ready(String(s)) > 0)
 		var row := UIKit.sub_tabs(names, subs.find(_career_sub), func(i: int):
 			var was := subs.find(_career_sub)

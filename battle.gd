@@ -863,6 +863,7 @@ func _start_stage() -> void:
 		_resume_begin()   # an interrupted fight: its cards, levels, damage and wave back
 	else:
 		_resume_clear()
+	EnemyRig.warm(waves)   # every enemy of this stage loaded now, under the veil (stage 7 stuttered as each new bug arrived, 2026-12-02)
 	_start_wave()
 	_maybe_brief()
 
@@ -3546,7 +3547,7 @@ func _dmg_rows(compact: bool = false) -> Control:
 	return box
 
 # one loot tile on the end screen: the item's picture big, its amount under it
-func _loot_tile(tex: Texture2D, text: String, col: Color) -> Control:
+func _loot_tile(tex: Texture2D, text: String, col: Color, tip: String = "") -> Control:
 	var p := PanelContainer.new()
 	var sb := UIKit.box(Color(col.r * 0.14, col.g * 0.14, col.b * 0.2, 0.85), Color(col, 0.55), 10, 1)
 	sb.set_content_margin_all(4)
@@ -3561,7 +3562,48 @@ func _loot_tile(tex: Texture2D, text: String, col: Color) -> Control:
 	vb.add_child(tr)
 	vb.add_child(UIKit.label(text, 12, col, HORIZONTAL_ALIGNMENT_CENTER))
 	p.add_child(vb)
+	_tip_on(p, tip)
 	return p
+
+# WHAT IS THIS? (Rudy 2026-12-02: "+6, +150, +2: some people might not know what those are"): a tap on a reward
+# tile shows its NAME in a small bubble above it (just the name, no "what it buys"), gone after 1.6 s or at the
+# next tap. Only on a tap: the end screen stays as clean as it was.
+var _tip_node: Control = null
+func _tip_on(c: Control, tip: String) -> void:
+	if tip == "":
+		return
+	c.mouse_filter = Control.MOUSE_FILTER_STOP
+	c.gui_input.connect(func(ev: InputEvent):
+		if ev is InputEventMouseButton and (ev as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT and not ev.pressed:
+			_show_tip(c, tip))
+
+func _show_tip(c: Control, tip: String) -> void:
+	if _tip_node != null and is_instance_valid(_tip_node):
+		_tip_node.queue_free()
+	var bub := PanelContainer.new()
+	var sb := UIKit.box(Color(0.04, 0.07, 0.13, 0.96), Color(1, 1, 1, 0.22), 9.0, 1)
+	sb.content_margin_left = 10
+	sb.content_margin_right = 10
+	sb.content_margin_top = 4
+	sb.content_margin_bottom = 5
+	bub.add_theme_stylebox_override("panel", sb)
+	bub.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bub.top_level = true   # above the rows, not laid out by them
+	bub.z_index = 50
+	var l := UIKit.label(tip, 13, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
+	l.add_theme_font_override("font", title_font)
+	bub.add_child(l)
+	c.add_child(bub)
+	_tip_node = bub
+	var w: float = bub.get_combined_minimum_size().x
+	var r := c.get_global_rect()
+	bub.global_position = Vector2(clampf(r.get_center().x - w * 0.5, 6.0, get_viewport_rect().size.x - w - 6.0), r.position.y - 32.0)
+	bub.modulate.a = 0.0
+	var tw := bub.create_tween()
+	tw.tween_property(bub, "modulate:a", 1.0, 0.12)
+	tw.tween_interval(1.6)
+	tw.tween_property(bub, "modulate:a", 0.0, 0.2)
+	tw.tween_callback(bub.queue_free)
 
 # a little air between a floating panel's edge and what is in it (the titles sat against the top edge)
 func _padded(inner: Control, top: int = 8, side: int = 6, bottom: int = 6) -> MarginContainer:
@@ -4503,13 +4545,13 @@ func _offer() -> Array:
 	var ready := Cards.evos_ready(_hero_id, _hero_lv, card_levels, _drone_on)
 	var bonds_ready := Cards.bonds_open(card_levels, _fielded())
 	if not ready.is_empty():
-		if picks.size() >= 2:
+		if picks.size() >= 3:   # a full pick: the middle card gives way (a short one, the pool running dry, gains it)
 			picks[1] = ready[0]
 		else:
 			picks.append(ready[0])
 	if not bonds_ready.is_empty() and not picks.has(bonds_ready[0]):
-		if picks.size() >= 1:
-			picks[0] = bonds_ready[0]
+		if picks.size() >= 3:
+			picks[0] = bonds_ready[0]   # (never the evolution in the middle)
 		else:
 			picks.append(bonds_ready[0])
 	return picks
@@ -4960,6 +5002,7 @@ func _show_end(won: bool) -> void:
 		tv.add_child(tnum)
 		tile.add_child(_padded(tv, 4, 0, 4))
 		rw.add_child(tile)
+		_tip_on(tile, {"ic_coin": "Coins", "q_xp": "Pilot XP", "ic_kills": "Bugs destroyed"}.get(String(spec[0]), ""))
 	v.add_child(rw)
 	if _xp_bonus > 0:
 		v.add_child(UIKit.label("includes first clear bonus +%d XP" % _xp_bonus, 11, UIKit.MUTED, HORIZONTAL_ALIGNMENT_CENTER))
@@ -4968,20 +5011,20 @@ func _show_end(won: bool) -> void:
 	var loot := Control.new()   # (only gathers the tiles; _loot_rows lays them out in centred rows of a known height)
 	if _gift_got != "":   # the hero the first boss gave: his face first among the loot, his name under the title
 		var gp := "res://heroes/%s/portrait.png" % Heroes.art_id(_gift_got)
-		loot.add_child(_loot_tile(load(gp) if ResourceLoader.exists(gp) else UIKit.ic("ic_rank"), "HERO", UIKit.GOLD))
+		loot.add_child(_loot_tile(load(gp) if ResourceLoader.exists(gp) else UIKit.ic("ic_rank"), "HERO", UIKit.GOLD, String(Heroes.ROSTER[_gift_got].name)))
 		v.add_child(UIKit.label("%s JOINS YOU" % String(Heroes.ROSTER[_gift_got].name).to_upper(), 14, UIKit.GOLD, HORIZONTAL_ALIGNMENT_CENTER))
 	for k in Parts.ORDER:
 		if int(_parts_got.get(k, 0)) > 0:
-			loot.add_child(_loot_tile(Parts.icon(k), "+%d" % int(_parts_got[k]), Color(0.75, 0.9, 1.0)))
+			loot.add_child(_loot_tile(Parts.icon(k), "+%d" % int(_parts_got[k]), Color(0.75, 0.9, 1.0), String(Parts.KINDS[k].name)))
 	if not _gear_got.is_empty():
-		loot.add_child(_loot_tile(UIKit.ic("ic_coin"), "+%s" % UIKit.num(GearData.drop_coins(String(_gear_got.rarity))), GearData.rarity_color(_gear_got.rarity)))
+		loot.add_child(_loot_tile(UIKit.ic("ic_coin"), "+%s" % UIKit.num(GearData.drop_coins(String(_gear_got.rarity))), GearData.rarity_color(_gear_got.rarity), "Coins"))
 	if not _shards_got.is_empty():
 		var sid: String = _shards_got.id
 		var pp := "res://heroes/%s/portrait.png" % Heroes.art_id(sid)
-		loot.add_child(_loot_tile(load(pp) if ResourceLoader.exists(pp) else UIKit.ic("mat_shard", "ic_shard"), "+%d" % int(_shards_got.n), Heroes.element_color(Heroes.element_of(sid))))
+		loot.add_child(_loot_tile(load(pp) if ResourceLoader.exists(pp) else UIKit.ic("mat_shard", "ic_shard"), "+%d" % int(_shards_got.n), Heroes.element_color(Heroes.element_of(sid)), "%s Shards" % String(Heroes.ROSTER[sid].name)))
 	for mk in _mats_got:
 		if int(_mats_got[mk]) > 0:
-			loot.add_child(_loot_tile(Materials.icon(String(mk)), "+%d" % int(_mats_got[mk]), Materials.color_of(String(mk))))
+			loot.add_child(_loot_tile(Materials.icon(String(mk)), "+%d" % int(_mats_got[mk]), Materials.color_of(String(mk)), Materials.name_of(String(mk))))
 	if loot.get_child_count() > 0:
 		v.add_child(_loot_rows(loot))
 	loot.queue_free()
@@ -10253,7 +10296,7 @@ func _boss_trophy_row() -> Control:
 			tex = Parts.icon(k)
 		else:
 			tex = Materials.icon(String(k))
-		row.add_child(_loot_tile(tex, "+%s" % UIKit.num(int(_boss_trophy[k])), UIKit.GOLD))
+		row.add_child(_loot_tile(tex, "+%s" % UIKit.num(int(_boss_trophy[k])), UIKit.GOLD, "Crystals" if k == "crystals" else ("Coins" if k == "coins" else (String(Parts.KINDS[k].name) if Parts.ORDER.has(k) else Materials.name_of(String(k))))))
 	return row
 
 # capture hooks: the boss of this stage, now (CAP_CALL="_dbg_boss_now"); her last health gone ("_dbg_boss_die")

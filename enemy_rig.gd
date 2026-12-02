@@ -632,3 +632,45 @@ static func draw_any(c: CanvasItem, kind: String, pos: Vector2, size: float, t: 
 		draw_machine(c, kind, pos, size, t, phase, 0.0, alpha)
 	else:
 		draw_bug(c, kind, pos, size, t, phase, 0.0, 0.0, 1.0, alpha)
+
+# LOADED BEFORE THE FIGHT (Rudy 2026-12-02: stage 7 stuttered at its start, as each new kind of bug was seen for
+# the first time and its pictures were read then). Called when a stage is set up, while the screen is still
+# covered: every picture of every kind in its waves, and of the kinds that share their name's first word (the
+# Hive Mother's young, a drifter's spore). Kept in the static caches, so a later fight finds them at once.
+static func warm(waves: Array) -> void:
+	var kinds := {}
+	for w in waves:
+		if typeof(w) != TYPE_ARRAY:
+			continue
+		for e in w:
+			if typeof(e) == TYPE_ARRAY and not (e as Array).is_empty():
+				kinds[String(e[0])] = true
+			elif typeof(e) == TYPE_STRING:
+				kinds[String(e)] = true
+	var prefixes := {}
+	for k in kinds:
+		prefixes[String(k).get_slice("_", 0) + "_"] = true
+		prefixes[String(k) + "."] = true
+	var parts := ResourceLoader.list_directory("res://enemies/parts/")
+	for f in parts:
+		if f.ends_with(".png") and _starts_any(f, prefixes):
+			_t(f.get_basename())
+	var dirs := {}
+	for k in kinds:
+		if is_machine(String(k)):
+			dirs[String(MACHINES[k].get("dir", "scrap"))] = true
+	for d in dirs:
+		for f in ResourceLoader.list_directory("res://enemies/%s/" % d):
+			if f.ends_with(".png") and _starts_any(f, prefixes):
+				_m(f.get_basename())
+	for k in kinds:
+		if StageData.ENEMIES.has(k):
+			var p := String(StageData.ENEMIES[k].get("tex", ""))
+			if p != "" and ResourceLoader.exists(p):
+				_tex["whole:" + p] = load(p)
+
+static func _starts_any(f: String, prefixes: Dictionary) -> bool:
+	for p in prefixes:
+		if f.begins_with(String(p)):
+			return true
+	return false
