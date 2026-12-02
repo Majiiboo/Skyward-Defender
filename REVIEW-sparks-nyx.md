@@ -117,3 +117,27 @@ Every setting tried (boss bench, median; crowd 58+59 wins):
 - Stage 30 was not re-tuned; everyone's kit struggles there right now (Rook 2 of 6).
 - Other builders are changing enemy movement and cooldowns at the same time; these numbers are from before
   their work is merged.
+
+## Review fix (2026-12-02): the build-up leaked onto the bugs around
+
+A second reviewer found that Sparks' build-up also switched on **Orbit's focus code** in the blast: that code
+only asked "does the weapon build up, and does the bolt burst?", and Sparks' Packed shots now answered yes to
+both. So every Sparks bolt added build-up to EVERY bug within its small blast (36 px), a packed crowd built up
+three times faster than one boss, and the bugs around showed the build-up ring after one splash (screen
+clutter). The blast damage also carried the boss's full build-up to the adds standing next to her.
+
+**Fixed (battle.gd, three lines, the blast only):** for Sparks and Nyx (`WeaponSteps.BUILD_UP`) the blast no
+longer builds up on the bugs around it, and it hurts them with the damage from BEFORE the build-up. Orbit's
+focus and every other hero work exactly as before. A smoke check guards both lines.
+
+Measured again (same settings as above):
+
+| | Before this fix | After this fix |
+|---|---|---|
+| Sparks, wins at 58 + 59 (normal crowd, 8 runs each) | 20 of 32 (63%); off: 64% | 11 of 16 (69%), noise |
+| Sparks, boss bench stage 60 (median time to kill) | 186 s (20 fights) | 199 s (20 fights: sets of 207, 186, 212) |
+| vs Rook (177 s) | +5% | +12%, inside the 15% aim |
+| Boss bench wins | 17 of 20 | 14 of 20 |
+
+So the lift on one big target holds, and the crowd stays where it was. Not checked: how the rings look on a
+phone now (they should only show on the bug his bolts keep hitting).

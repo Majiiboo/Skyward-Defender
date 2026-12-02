@@ -2646,6 +2646,7 @@ func _update_bullets(delta: float) -> void:
 				continue   # a boss still arriving: bolts pass through her
 			if b.pos.distance_to(e.pos) < float(b.r) + float(e.r) * 0.5:
 				var dmg: float = float(b.dmg)
+				var ramp_x: float = 1.0   # the build-up on this hit (Sparks and Nyx keep it off the blast: WeaponSteps.BUILD_UP)
 				if _boss_weak(e):
 					dmg *= WEAK_MULT   # her weak point is open (_boss_weak): a reticle shows it
 					Sfx.play("weak")
@@ -2700,7 +2701,8 @@ func _update_bullets(delta: float) -> void:
 					if float(ew.get("ramp_hit", 0.0)) > 0.0:
 						if time_alive - float(e.get("ramp_at", -9.0)) > float(ew.get("ramp_hold", 0.6)):
 							e["ramp"] = 0
-						dmg *= 1.0 + float(ew.ramp_hit) * float(int(e.get("ramp", 0)))
+						ramp_x = 1.0 + float(ew.ramp_hit) * float(int(e.get("ramp", 0)))
+						dmg *= ramp_x
 						e["ramp"] = mini(int(e.get("ramp", 0)) + 1, int(ew.get("ramp_max", 6)) + int(_steps.get("ramp_max_add", 0)))
 						e["ramp_at"] = time_alive
 					if float(ew.get("drain_hit", 0.0)) > 0.0 and String(b.get("shape", "")) == "boulder":
@@ -2794,17 +2796,19 @@ func _update_bullets(delta: float) -> void:
 				if not b.get("drone", false): Sfx.play("el_" + _bolt_set)   # a small accent in the hero s element (at most seven a second)
 				shake = maxf(shake, float(hfeel.hit_shake) if hsh != "" else 0.0)
 				if float(b.get("splash", 0.0)) > 0.0:
+					var own_bu: bool = WeaponSteps.BUILD_UP.has(_shot_key)   # Sparks / Nyx: their build-up is for the ONE bug hit, not the bugs around it
+					var sdmg: float = (dmg / ramp_x) if own_bu else dmg
 					for o in enemies:
 						if o != e and o.pos.distance_to(b.pos) < float(b.splash):
 							if _can_hurt(o):
-								_hevo_count(b, dmg * float(b.get("splash_share", 0.6)), o)   # the blast counts too (the damage list)
-							o.hp -= (dmg * float(b.get("splash_share", 0.6))) if _can_hurt(o) else 0.0
+								_hevo_count(b, sdmg * float(b.get("splash_share", 0.6)), o)   # the blast counts too (the damage list)
+							o.hp -= (sdmg * float(b.get("splash_share", 0.6))) if _can_hurt(o) else 0.0
 							if _can_hurt(o):
 								o.hit_t = HIT_FLINCH_T   # the bugs caught in the blast flinch too
 								if float(_weapon().get("drain_hit", 0.0)) > 0.0:   # Hollow s blast drains every bug it catches (a quarter of the shell s own drain each)
 									pilot_hp = minf(pilot_hp + pilot_hp_max * float(_weapon().drain_hit) * 0.25, pilot_hp_max)
 									o["drain_at"] = time_alive
-								if float(_weapon().get("ramp_hit", 0.0)) > 0.0 and float(b.get("splash", 0.0)) > 0.0:   # Orbit s focus: a bug the round s shock caught is in his sights (his next round on it hits harder)
+								if not own_bu and float(_weapon().get("ramp_hit", 0.0)) > 0.0 and float(b.get("splash", 0.0)) > 0.0:   # Orbit s focus: a bug the round s shock caught is in his sights (his next round on it hits harder)
 									if time_alive - float(o.get("ramp_at", -9.0)) > float(_weapon().get("ramp_hold", 0.6)):
 										o["ramp"] = 0
 									o["ramp"] = mini(int(o.get("ramp", 0)) + 2, int(_weapon().get("ramp_max", 6)))
