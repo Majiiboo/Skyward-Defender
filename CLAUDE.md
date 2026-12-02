@@ -11,7 +11,6 @@ reviews are in the REVIEW-*.md files.
   partner once) took the test player from 4-6 evolutions a fight to under 1; stages 1-9 still fine, 10+ mostly
   lost (the stages were built around the old free evolution at pick 3). Measured options are in that file.
 - Pushed as dev416 (2026-12-02, night). README-RUDY.md was found scrambled since commit d7c3af8 (one line after every line); restored.
-  code 408, installs over dev408 with `adb install -r`). Smoke OK, modes_check 78/78, lesson_test OK.
 - New tools: tools/dev/menu_probe.gd (menu frame times, MP_TAPS / MP_SUBTABS / MP_ALONE), tools/dev/lesson_test.gd.
   Phone frame times without the editor: `adb shell dumpsys SurfaceFlinger --timestats` (see the session of 12-02).
   Window frame timings are WRONG while the PC's screen is asleep (everything reads ~33 ms).

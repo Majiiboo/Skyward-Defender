@@ -2395,7 +2395,7 @@ func _resume_ask(rz: Dictionary) -> void:
 	v.add_theme_constant_override("separation", 10)
 	v.add_child(UIKit.popup_title("Continue your fight?"))
 	v.add_child(UIKit.title("%sStage %d  ·  wave %d of %d" % ["Elite  ·  " if bool(rz.get("elite", false)) else "", st, mini(wv, total), total], 17, UIKit.GOLD, HORIZONTAL_ALIGNMENT_CENTER))
-	var msg := UIKit.label("The game closed in the middle of it. Your cards and your damage are as you left them.", 13, Color(0.82, 0.87, 0.94), HORIZONTAL_ALIGNMENT_CENTER)
+	var msg := UIKit.label("Pick up right where you left off.", 13, Color(0.82, 0.87, 0.94), HORIZONTAL_ALIGNMENT_CENTER)
 	msg.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(msg)
 	var yes := UIKit.gold_button("CONTINUE", 18)

@@ -4600,7 +4600,7 @@ func _offer() -> Array:
 			continue
 		if Cards.CARDS[pt].has("hero") and String(Cards.CARDS[pt].hero) != _hero_id:
 			continue
-		if int(card_levels.get(mn, 0)) >= int(Cards.CARDS[mn].max) and int(card_levels.get(pt, 0)) == 0 and Cards.unlock_level(pt) <= _hero_lv and not picks.has(pt):
+		if int(card_levels.get(mn, 0)) >= int(Cards.CARDS[mn].max) and int(card_levels.get(pt, 0)) == 0 and Cards.open_for(pt, _hero_id, _hero_lv) and not picks.has(pt):
 			if picks.size() >= 3:
 				picks[2] = pt
 			else:

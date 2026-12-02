@@ -267,7 +267,7 @@ func _check_cards() -> void:
 		var off: String = Cards.FUSIONS[f].parts[0]
 		var par: String = Cards.FUSIONS[f].parts[1]
 		_expect(Cards.CARDS.has(off) and Cards.type_of(off) == "off" and int(Cards.CARDS[off].max) == 5, "evolution %s starts from a five-level offensive card" % f)
-		_expect(Cards.CARDS.has(par) and Cards.type_of(par) != "off" and not Cards.CARDS[par].has("building") and not Cards.CARDS[par].has("talent"), "evolution %s has a partner open to everyone" % f)
+		_expect(Cards.CARDS.has(par) and not Cards.CARDS[par].has("building") and not Cards.CARDS[par].has("talent"), "evolution %s has a partner that is a plain card" % f)
 	_expect(Cards.fusions_ready({"burst_fire": 5, "rapid_pulse": 1}).has("storm_volley"), "a maxed card with its partner offers Evolve")
 	_expect(Cards.fusions_ready({"burst_fire": 4, "rapid_pulse": 3}).is_empty() and Cards.fusions_ready({"burst_fire": 5}).is_empty(), "no Evolve without the top level and the partner")
 	_expect(Cards.fusions_ready({"burst_fire": 5, "rapid_pulse": 1, "storm_volley": 1}).is_empty(), "an evolution is offered once")
@@ -285,7 +285,7 @@ func _check_cards() -> void:
 	for id in Cards.CARDS:
 		if Cards.CARDS[id].has("building"):   # base cards: a real building, a picture, an overcharge and a step text
 			_expect(ResourceLoader.exists(String(Cards.CARDS[id].get("pic", ""))), "base card picture missing: " + id)
-			_expect(Cards.CARDS[id].get("bcard", false) or (Cards.OVERCHARGE.has(id) and (Cards.STEPS.has(id) or Cards.STEPS5.has(id))), "base card overcharge and step text: " + id)
+			_expect(Cards.CARDS[id].get("bcard", false) or (int(Cards.CARDS[id].max) == 5 and Cards.LEVELS.has(id) and Array(Cards.LEVELS[id]).size() == 5), "base card overcharge and step text: " + id)
 			_expect(Base.BUILDINGS.has(String(Cards.CARDS[id].building)) or String(Cards.CARDS[id].building) == "*pulse" or String(Cards.CARDS[id].building) == "*drone", "base card for a real building: " + id)
 	# hero cards (dev172): one per hero, only offered while he is on duty, three picks each
 	for id in Heroes.ORDER:
@@ -293,7 +293,7 @@ func _check_cards() -> void:
 		for cid in Cards.CARDS:
 			if String(Cards.CARDS[cid].get("hero", "")) == id:
 				found = cid
-		_expect(found != "" and int(Cards.CARDS[found].max) == 5 and Cards.OVERCHARGE.has(found) and Cards.STEPS5.has(found) and Cards.evolves_to(found) != "", "hero %s has a five-level card that evolves" % id)
+		_expect(found != "" and int(Cards.CARDS[found].max) == 5 and Cards.LEVELS.has(found) and Cards.evolves_to(found) != "", "hero %s has a five-level card that evolves" % id)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7
 	var seen_other := false
@@ -681,7 +681,7 @@ func _check_talents() -> void:
 	rng.seed = 7
 	_expect(not Cards.draw({}, 99, rng, 99, true, [], "rook", 0).has("focus_fire") and Cards.draw({}, 99, rng, 99, true, [], "rook", 10).has("focus_fire") and not Cards.draw({}, 99, rng, 99, true, [], "rook", 10).has("salvage") and Cards.draw({}, 99, rng, 99, true, [], "rook", 40).has("mirror_shell"), "talent cards are offered only once their total is charted")
 	for id in Talents.CARD_AT.values():
-		_expect(Cards.CARDS.has(id) and Cards.OVERCHARGE.has(id) and ResourceLoader.exists(String(Cards.CARDS[id].pic)), "talent card %s: card, overcharge text, picture" % id)
+		_expect(Cards.CARDS.has(id) and Cards.LEVELS.has(id) and ResourceLoader.exists(String(Cards.CARDS[id].pic)), "talent card %s: card, overcharge text, picture" % id)
 	# a loadout week (Events.kit_save) fights without the stars; the player's own save keeps them
 	var real := {"stage_unlocked": 13, "event_theme_test": "glass_arsenal", "talents": 12, "talent_tracks": {"rifle": 6, "dome": 6}}
 	var kit := Events.kit_save(real, 12)
@@ -2977,7 +2977,7 @@ func _check_second_six() -> void:
 		_expect(Heroes.PASSIVES.has(hid) and Heroes.passive_text(hid, 1) != "" and not Heroes.passive_text(hid, 5).contains("%d") and not Heroes.passive_text(hid, 10).contains("%s"), "hero %s: his passive reads at every step" % hid)
 		_expect(Heroes.ABILITIES.has(hid) and Heroes.ABILITY_UPS.has(hid) and Array(Heroes.ABILITY_UPS[hid]).size() == 3, "hero %s: an ability and three upgrades" % hid)
 		var card := Cards.hero_card(hid)
-		_expect(card != "" and int(Cards.CARDS[card].max) == 5 and Cards.type_of(card) == "off" and Cards.STEPS5.has(card) and Array(Cards.STEPS5[card]).size() == 4 and Cards.OVERCHARGE.has(card), "hero %s: his own five-level card with every line" % hid)
+		_expect(card != "" and int(Cards.CARDS[card].max) == 5 and Cards.type_of(card) == "off" and Cards.LEVELS.has(card) and Array(Cards.LEVELS[card]).size() == 5, "hero %s: his own five-level card with every line" % hid)
 		_expect(Cards.FUSIONS.has("sig_" + hid) and String(Cards.FUSIONS["sig_" + hid].parts[0]) == card, "hero %s: his signature evolution grows from his card" % hid)
 		_expect(Cards.evos_open(hid, 1, {}).has("sig_" + hid) and Cards.draw({}, 60, null, 99, false, [], hid).has(card), "hero %s: his card and signature are on offer for him" % hid)
 		_expect(Arsenal.SETS.has(hid) and Arsenal.classes(hid).size() == 1 and String(Arsenal.special(hid).get("name", "")) != "" and float(Arsenal.special(hid).get("cd", 0.0)) > 0.0, "hero %s: one weapon and a Specialty" % hid)
