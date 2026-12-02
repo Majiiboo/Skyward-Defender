@@ -90,6 +90,49 @@ const ABILITY_CD := 40.0
 static func ability_cd(star: int) -> float:
 	return maxf(ABILITY_CD - 2.0 * (star - 1), 22.0)
 
+# COOLDOWNS FROM LEVELLING (Rudy 2026-12-02: "cooldown level ups ... from levelling up weapon, hero,
+# buildings, drone ... I wouldn't want it as a card"). Small, readable cuts earned in the menus:
+#   hero:   -2% ability wait at every 10th hero level (Lv.10, 20 ... 100: -20% at the top)
+#   weapon: -5% ability wait once the weapon reaches Lv.15 (one milestone)
+#   Reactor (Base): -2% Core Pulse wait a building level (Base.pulse_cut), on top of its ability line
+#   drone:  -0.5% Core Pulse wait a drone level (DroneData.pulse_cut, -10% at Lv.20)
+# The whole kit (these, the Reactor, the Lab, the Star Chart, themes) never takes the ability wait
+# below CD_FLOOR of its step's own wait, nor the pulse below CD_FLOOR of PULSE_CD (battle.gd).
+const CD_HERO_EVERY := 10
+const CD_HERO_PER := 0.02
+const CD_WEAPON_LV := 15
+const CD_WEAPON := 0.05
+const CD_FLOOR := 0.6
+
+static func cd_cut_hero(lv: int) -> float:
+	return CD_HERO_PER * float(floori(float(lv) / float(CD_HERO_EVERY)))
+
+static func cd_cut_weapon(wlv: int) -> float:
+	return CD_WEAPON if wlv >= CD_WEAPON_LV else 0.0
+
+# "Ability wait -4%" (the line the pages show; "" when there is nothing yet)
+static func cd_line(cut: float, what: String = "Ability wait") -> String:
+	return "%s -%s%%" % [what, ("%.1f" % (cut * 100.0)).trim_suffix(".0")] if cut > 0.0 else ""
+
+# THE TOTAL for the hero's Stats sheet: both waits in seconds as a fight starts, the way battle.gd works
+# them out from the menu kit (the hero, his weapon, the base, the Lab, the Star Chart, the drone; not
+# cards, Expedition boosts or twists). `pulse_cd` = battle.gd PULSE_CD. Returns {ability, ability_base,
+# pulse, pulse_base}. (Starfall's Nova Burst waits longer on top: battle.gd NOVA_WAIT_K.)
+static func cd_total(save: Dictionary, pulse_cd: float) -> Dictionary:
+	var gs := stats(save)
+	var bs := Base.stats(save)
+	var b := Base.read(save)
+	var fx := Base.theme_bonus_for(bs.on)
+	var ab := float(gs.ability_cd) / (1.0 + float(bs.ability)) / (1.0 + float(fx.ult)) / (1.0 + float(Research.bonus(save).ability))
+	var pm := 1.0
+	for id in bs.on:
+		pm *= 1.0 - clampf(Base.pulse_cut(String(id), maxi(Base.level(b, String(id)), 1)), 0.0, 0.5)
+	pm *= 1.0 - clampf(float(fx.pulse), 0.0, 0.6)
+	if DroneData.unlocked(Turrets.pilot_level(int(save.get("pilot_xp", 0)))):
+		pm *= 1.0 - DroneData.pulse_cut(int(DroneData.read(save).level))
+	var ab_base := float(gs.ability_base)
+	return {"ability": maxf(ab, ab_base * CD_FLOOR), "ability_base": ab_base, "pulse": pulse_cd * maxf(pm, CD_FLOOR), "pulse_base": pulse_cd}
+
 # how much stronger the passive is at this step
 static func passive_mult(star: int) -> float:
 	return 3.0 if star >= Gates.MAX_STAR else (2.0 if star >= Gates.GOLD else (1.5 if star >= 2 else 1.0))
@@ -684,6 +727,7 @@ static func stats(save: Dictionary) -> Dictionary:
 		st.refreshes += 1
 	st["start_card"] = star >= 4
 	st["ability_cd"] = ability_cd(star)
+	st["ability_base"] = ability_cd(star)   # (battle: the floor of the whole kit, CD_FLOOR of this)
 	st["ability_ups"] = ability_ups(h, id)
 	st["wing_ups"] = ability_ups(h, wid) if wid != "" else 0
 	# the one gear slot: the weapon (its level, its type)
@@ -693,6 +737,10 @@ static func stats(save: Dictionary) -> Dictionary:
 	st.weapon = GearData.SETS[GearData.ITEMS[wpn].set].weapon
 	st["weapon_form"] = GearData.weapon_form(wlv)   # its shape: II from Lv.10, III from Lv.20
 	st["weapon_level"] = wlv
+	# COOLDOWNS FROM LEVELLING: the hero s level and the weapon s Lv.15 milestone cut the ability wait
+	st["cd_cut_hero"] = cd_cut_hero(lv)
+	st["cd_cut_weapon"] = cd_cut_weapon(wlv)
+	st.ability_cd = float(st.ability_cd) * (1.0 - float(st.cd_cut_hero) - float(st.cd_cut_weapon))
 	# (the weapon's level milestones are its own now: WeaponSteps, applied in battle)
 	# the star chart (Talents; four constellations since 2026-11-25): small permanent bonuses for every hero
 	var tb := Talents.bonus(save)

@@ -90,6 +90,13 @@ static func level_parts(lv: int) -> Dictionary:
 static func amount(id: String, lv: int) -> float:
 	return float(BUILDINGS[id].per) * lv
 
+# COOLDOWNS FROM LEVELLING (Rudy 2026-12-02; Heroes.CD_*): the Reactor's levels also cut the Core Pulse
+# wait, PULSE_PER a level (-20% at Lv.10), on top of its ability line. battle.gd _bld_apply reads it.
+const PULSE_PER := {"reactor": 0.02}
+
+static func pulse_cut(id: String, lv: int) -> float:
+	return float(PULSE_PER.get(id, 0.0)) * lv
+
 static func text(id: String, lv: int) -> String:
 	var a := amount(id, lv) * 100.0
 	var t := String(BUILDINGS[id].text)
