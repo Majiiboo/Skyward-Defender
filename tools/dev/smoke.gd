@@ -1274,15 +1274,53 @@ func _check_ability_ups() -> void:
 	h.ability["frost"] = 3
 	_expect(Heroes.why_not_ability_up(h, "frost") == "All three bought" and Heroes.ability_up_cost(h, "frost") == 0, "nothing after the third")
 
+# THEMES (Base.THEMES, 2026-12-02; they replaced the pair links)
 func _check_links() -> void:
+	var seen := {}
+	for th in Base.THEME_ORDER:
+		var d: Dictionary = Base.THEMES[th]
+		_expect(Array(d.bld).size() == 4, "theme %s: four buildings" % th)
+		for id in Array(d.bld):
+			_expect(Base.BUILDINGS.has(String(id)), "theme %s: %s is a building" % [th, id])
+			seen[String(id)] = int(seen.get(String(id), 0)) + 1
+		for st in [2, 3, 4]:
+			_expect(not Base.theme_lines(String(th), int(st)).is_empty(), "theme %s: a bonus at %d" % [th, st])
+		_expect(String(d.pulse) != "" and String(d.pulse_short) != "", "theme %s: a pulse of its own" % th)
+	var twice := 0
 	for id in Base.ORDER:
-		_expect(not Base.links_of(String(id)).is_empty(), "%s has at least one partner" % id)
-	var s := {"stage_unlocked": 61, "base": {"slots": ["shield_gen", "plating", "armory", "radar"], "levels": {"shield_gen": 1, "plating": 1, "armory": 1, "radar": 1, "refinery": 1}}}
-	_expect(Base.links(s) == ["bulwark", "war_room"], "two pairs fielded: two links (%s)" % str(Base.links(s)))
-	s.base.slots = ["shield_gen", "plating", "armory", "refinery"]
-	_expect(Base.links(s) == ["bulwark"], "a partner off the base: that link is gone")
+		_expect(int(seen.get(String(id), 0)) >= 1 and not Base.themes_of(String(id)).is_empty(), "%s is in at least one theme" % id)
+		twice += 1 if int(seen.get(String(id), 0)) >= 2 else 0
+	_expect(twice * 2 > Base.ORDER.size(), "most buildings are in two themes (%d of %d)" % [twice, Base.ORDER.size()])
+	var cool := false
+	for th in Base.THEME_ORDER:
+		var top: Dictionary = Dictionary(Base.THEMES[th].at)[4]
+		cool = cool or float(top.get("ult", 0.0)) > 0.0 or float(top.get("pulse", 0.0)) > 0.0
+	_expect(cool, "at least one theme cuts a cooldown")
+	# counts at 0 / 1 / 2 / 3 / 4: nothing, nothing, small, bigger, big (each step's own numbers, never smaller)
+	var lv := {}
+	for id in Base.ORDER:
+		lv[id] = 1
+	var s := {"stage_unlocked": 61, "base": {"slots": ["", "", "", ""], "levels": lv}}
+	_expect(Base.themes_live(s).is_empty() and Base.full_theme(s) == "" and float(Base.theme_bonus(s).dr) == 0.0, "an empty base: no theme")
+	s.base.slots = ["shield_gen", "medbay", "armory", "refinery"]   # one of Fortress, two of Lifeline, two of Prospector
+	var live := Base.themes_live(s)
+	_expect(not live.has("fortress") and int(live.get("lifeline", 0)) == 2 and int(live.get("prospector", 0)) == 2, "one building alone gives nothing, two light a theme (%s)" % str(live))
+	s.base.slots = ["shield_gen", "plating", "", ""]
+	var b2: float = float(Base.theme_bonus(s).dr)
+	s.base.slots = ["shield_gen", "plating", "repair_bay", ""]
+	var b3: float = float(Base.theme_bonus(s).dr)
+	s.base.slots = ["shield_gen", "plating", "repair_bay", "reactor"]
+	var b4: float = float(Base.theme_bonus(s).dr)
+	_expect(b2 > 0.0 and b3 > b2 and b4 > b3, "Fortress grows 2 -> 3 -> 4 (%.2f %.2f %.2f)" % [b2, b3, b4])
+	_expect(int(Base.themes_live(s).get("fortress", 0)) == 4 and Base.full_theme(s) == "fortress", "all four: the whole Fortress")
+	_expect(float(Base.theme_bonus(s).pulse) > 0.0, "the whole Fortress: the pulse waits less")
+	_expect(Base.pulse_power(s) == "fortress", "a whole theme: the pulse is its power (%s)" % Base.pulse_power(s))
+	s["stage_unlocked"] = 15   # pod 4 closed: the fourth does not count
+	_expect(int(Base.themes_live(s).get("fortress", 0)) == 3 and Base.full_theme(s) == "" and Base.pulse_power(s) == "shield_gen", "a building on a closed pod does not count (%s)" % str(Base.themes_live(s)))
 	s["stage_unlocked"] = 5
-	_expect(Base.links(s).is_empty(), "the partner on a slot that is not open yet does not count")
+	_expect(Base.themes_live(s).is_empty(), "only pod 1 open: no theme")
+	for th in Base.THEME_ORDER:
+		_expect(Base.full_theme_for(Array(Base.THEMES[th].bld)) == String(th), "the four of %s make it whole" % th)
 
 func _check_pulse_kinds() -> void:
 	for id in Base.ORDER:
@@ -1293,6 +1331,17 @@ func _check_pulse_kinds() -> void:
 	_expect(Base.pulse_of(s) == "", "an empty slot 1: a plain pulse")
 	_expect(Base.pulse_of({}) == "shield_gen", "a new save: the Shield Generator on slot 1")
 	_expect(Base.pulse_open(s) and not Base.pulse_open({"stage_unlocked": Base.PULSE_FROM}), "the pulse opens after stage %d" % Base.PULSE_FROM)
+	# NOVA BURST as a pulse (2026-12-02): open after stage NOVA_FROM, picked with "pulse_pick"
+	var n := {"stage_unlocked": Base.NOVA_FROM, "pulse_pick": "nova", "base": {"slots": ["radar", "", "", ""], "levels": {"radar": 1}}}
+	_expect(not Base.nova_open(n) and Base.pulse_power(n) == "radar", "Nova Burst is shut until stage %d is cleared, the pick waits (%s)" % [Base.NOVA_FROM, Base.pulse_power(n)])
+	n["stage_unlocked"] = Base.NOVA_FROM + 1
+	_expect(Base.nova_open(n) and Base.pulse_power(n) == "nova" and Base.power_name("nova") == Base.NOVA_NAME, "after stage %d the pick makes the pulse Nova Burst" % Base.NOVA_FROM)
+	n.erase("pulse_pick")
+	_expect(Base.pulse_power(n) == "radar", "without the pick: pod 1 again")
+	n["pulse_pick"] = "something_old"
+	_expect(Base.pulse_power(n) == "radar", "an unknown pick is ignored")
+	var bsc: Script = load("res://battle.gd")
+	_expect(float(bsc.get_script_constant_map().get("NOVA_CD_MULT", 0.0)) > 1.5, "Nova Burst waits much longer than a plain pulse")
 
 func _check_season() -> void:
 	var s := {"stage_unlocked": 5, "crystals": 100}

@@ -386,11 +386,11 @@ static func inside_field(centre: Vector2, rx: float, ry: float, p: Vector2) -> b
 	var dy := (p.y - centre.y) / ry
 	return dx * dx + dy * dy <= 1.0
 
-static func draw_force_field(c: CanvasItem, centre: Vector2, rx: float, ry: float, shield: float, hull: float, t: float, elite: bool = false, hit_t: float = 0.0, shell: Texture2D = null) -> void:
+static func draw_force_field(c: CanvasItem, centre: Vector2, rx: float, ry: float, shield: float, hull: float, t: float, elite: bool = false, hit_t: float = 0.0, shell: Texture2D = null, tint: Color = Color(0, 0, 0, 0)) -> void:
 	# The base's force field: a wide translucent dome (half ellipse rx by ry) with
 	# a hex lattice, an outer arc that shortens as the shield drains (symmetric
 	# from the top) and an inner warm arc for the hull. shield/hull are 0..1.
-	var col := PURPLE if elite else CYAN
+	var col := PURPLE if elite else (CYAN.lerp(Color(tint, 1.0), 0.8) if tint.a > 0.0 else CYAN)   # tint: a whole base theme fielded (Base.THEMES) colours the shield
 	if shield > 0.0 and shell != null:
 		# Luna s dome shell (effects pack 2, painted white): coloured here, dimmer as the shield is lost,
 		# breathing a little, flashing white when the base is hit
@@ -454,15 +454,17 @@ static func core_eye(width: float, base_y: float) -> Vector2:
 
 # pods: one entry per slot {"open": bool, "col": Color, "tex": Texture2D or null, "level": int,
 # "flash": 0..1}; an entry without "tex" is an empty slot. power = the shield's share (0 = the
-# shield is down: the core turns amber and the pulses along the arms stop).
-static func draw_core_base(c: CanvasItem, width: float, base_y: float, bottom_y: float, t: float, pods: Array, power: float, links: Array = []) -> void:
+# shield is down: the core turns amber and the pulses along the arms stop). theme = the colour of a
+# base theme fielded whole (Base.THEMES; alpha 0 = none): the core light and a rim round every pod wear
+# it (a stand-in until Luna paints a dressed base per theme).
+static func draw_core_base(c: CanvasItem, width: float, base_y: float, bottom_y: float, t: float, pods: Array, power: float, theme: Color = Color(0, 0, 0, 0)) -> void:
 	if has_base_art():   # Luna s pieces are in: draw those (the shapes below stay as the fallback)
-		_draw_core_art(c, width, base_y, t, pods, power, links)
+		_draw_core_art(c, width, base_y, t, pods, power, theme)
 		return
 	var k := width / 480.0
 	var eye := core_eye(width, base_y)
 	var live := power > 0.0
-	var core_col := CYAN if live else Color(1.0, 0.55, 0.25)
+	var core_col := (Color(theme, 1.0) if theme.a > 0.0 else CYAN) if live else Color(1.0, 0.55, 0.25)
 	# arms first, so the core and the pods sit on their ends
 	for i in mini(pods.size(), POD_OFFS.size()):
 		var pd: Dictionary = pods[i]
@@ -473,19 +475,6 @@ static func draw_core_base(c: CanvasItem, width: float, base_y: float, bottom_y:
 		if on and live:   # a bead of light runs from the core out to the pod
 			var u := fposmod(t * 0.55 + i * 0.27, 1.0)
 			dot(c, eye.lerp(p, u), 2.2 * k, Color(Color(pd.col), 0.9 * sin(u * PI)))
-	# a gold line between two pods whose buildings are linked (Base.LINKS), bowed away from the core
-	for lk in links:
-		if int(lk[0]) < 0 or int(lk[1]) < 0:
-			continue
-		var pa := pod_pos(int(lk[0]), width, base_y)
-		var pb := pod_pos(int(lk[1]), width, base_y)
-		var mid := (pa + pb) * 0.5
-		var ctrl := mid + (mid - eye).normalized() * 26.0 * k
-		var curve := PackedVector2Array()
-		for s in 17:
-			var u := s / 16.0
-			curve.append(pa.lerp(ctrl, u).lerp(ctrl.lerp(pb, u), u))
-		c.draw_polyline(curve, Color(1.0, 0.78, 0.27, 0.7 + 0.25 * sin(t * 3.0)), 2.2, true)
 	# the core: a low dome sunk into the bottom edge
 	var dome := _ell_pts(Vector2(width * 0.5, bottom_y), CORE_R * k, CORE_R * k, PI, TAU, 36)
 	c.draw_colored_polygon(dome, BASE_NAVY)
@@ -519,6 +508,8 @@ static func draw_core_base(c: CanvasItem, width: float, base_y: float, bottom_y:
 		var lv: int = int(pd.get("level", 1))
 		dot(c, p, r - 4.0 * k, Color(0.027, 0.047, 0.094))
 		c.draw_arc(p, r, 0.0, TAU, 40, col.lerp(Color.WHITE, fl), 2.0 + 1.5 * fl, true)
+		if theme.a > 0.0:   # a whole theme: its colour as an outer rim
+			c.draw_arc(p, r + 2.5 * k, 0.0, TAU, 40, Color(theme, 0.75 + 0.2 * sin(t * 2.0 + i)), 1.6, true)
 		if lv >= 5:    # four plates round the ring (the pod's second look)
 			for s in 4:
 				var a := TAU * s / 4.0 - PI / 4.0
@@ -562,7 +553,7 @@ static func base_art(name: String) -> Texture2D:
 static func has_base_art() -> bool:
 	return base_art("core") != null and base_art("core_light") != null and base_art("pod_1") != null and base_art("arm") != null
 
-static func _draw_core_art(c: CanvasItem, width: float, base_y: float, t: float, pods: Array, power: float, links: Array) -> void:
+static func _draw_core_art(c: CanvasItem, width: float, base_y: float, t: float, pods: Array, power: float, theme: Color) -> void:
 	var k := width / 480.0
 	var eye := core_eye(width, base_y)
 	var live := power > 0.0
@@ -586,19 +577,6 @@ static func _draw_core_art(c: CanvasItem, width: float, base_y: float, t: float,
 		if on and live:
 			var u := fposmod(t * 0.55 + i * 0.27, 1.0)
 			dot(c, eye.lerp(p, u), 2.4 * k, Color(Color(pd.col).lerp(Color.WHITE, 0.4), 0.95 * sin(u * PI)))
-	# links between pods (Base.LINKS): a gold line bowed away from the core
-	for lk in links:
-		if int(lk[0]) < 0 or int(lk[1]) < 0:
-			continue
-		var pa := pod_pos(int(lk[0]), width, base_y)
-		var pb := pod_pos(int(lk[1]), width, base_y)
-		var mid := (pa + pb) * 0.5
-		var ctrl := mid + (mid - eye).normalized() * 26.0 * k
-		var curve := PackedVector2Array()
-		for s in 17:
-			var u2 := s / 16.0
-			curve.append(pa.lerp(ctrl, u2).lerp(ctrl.lerp(pb, u2), u2))
-		c.draw_polyline(curve, Color(1.0, 0.78, 0.27, 0.7 + 0.25 * sin(t * 3.0)), 2.2, true)
 	# the core: body, then its light breathing over it (amber once the shield is gone)
 	var cw := CORE_W * k
 	var ch := cw * CORE_ASPECT
@@ -606,6 +584,9 @@ static func _draw_core_art(c: CanvasItem, width: float, base_y: float, t: float,
 	c.draw_texture_rect(base_art("core"), cr, false)
 	var lcol := Color(1, 1, 1, 0.7 + 0.3 * beat) if live else Color(2.2, 0.75, 0.35, 0.75 + 0.25 * beat)
 	c.draw_texture_rect(base_art("core_light"), cr, false, lcol)
+	if live and theme.a > 0.0:   # a whole theme (Base.THEMES): a glow and a ring of its colour over the eye (her dressed cores come later)
+		soft_glow(c, eye, 40.0 * k, Color(theme, 0.75 + 0.25 * beat))
+		c.draw_arc(eye, 15.0 * k, 0.0, TAU, 40, Color(theme.lerp(Color.WHITE, 0.2), 0.85), 2.5 * k, true)
 	# the pods
 	for i in mini(pods.size(), POD_OFFS.size()):
 		var pd: Dictionary = pods[i]
@@ -636,6 +617,10 @@ static func _draw_core_art(c: CanvasItem, width: float, base_y: float, t: float,
 		# ... and every building about the same size inside it: each picture is cut to its own outline (a flat
 		# hangar, a tall med bay, a square reactor), so the same box made the square ones look much bigger
 		var half := POD_D * k * 0.31 * (1.0 + 0.12 * fl) * float(BLD_FIT.get(tx.resource_path.get_file().get_basename(), 1.0))
+		if theme.a > 0.0:   # a whole theme (Base.THEMES): a rim of its colour round every built pod, a soft glow under it
+			var tr := POD_D * k * 0.5
+			c.draw_arc(p, tr + 1.0 * k, 0.0, TAU, 48, Color(theme, 0.28), 6.0, true)
+			c.draw_arc(p, tr + 1.0 * k, 0.0, TAU, 48, Color(theme.lerp(Color.WHITE, 0.25), 0.8 + 0.2 * sin(t * 2.0 + i)), 2.2, true)
 		if bool(pd.get("evo", false)):   # an EVOLVED building (Base.EVOS): a steady rim and slow rings of light breathing out from the pod, in its colour
 			var ecol: Color = Color(pd.col).lerp(Color.WHITE, 0.35)
 			var er := POD_D * k * 0.5
