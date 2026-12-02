@@ -2707,15 +2707,32 @@ func _update_enemies(delta: float) -> void:
 					match String(e.state):
 						"seek":
 							e.grab_cd = float(e.get("grab_cd", 0.0)) - delta
+							# (Rudy 2026-12-02: "it does the same thing over and over: comes down in the same place, never
+							# moves left or right"). Between grabs it now SWEEPS the sky side to side and throws fans of
+							# three rivets at the hero; then it goes for a DIFFERENT pod than last time.
 							var target: Dictionary = {}
 							var bd := 1e9
+							var last_m: int = int(e.get("last_mount", -99))
 							for t in _pods:
-								if t.drop >= 1.0 and not t.get("held_by", -1) >= 0 and absf(t.pos.x - e.pos.x) < bd:
-									bd = absf(t.pos.x - e.pos.x)
-									target = t
-							var want_x: float = float(target.pos.x) if not target.is_empty() else FIELD_W * 0.5 + sin(e.t * 0.5) * FIELD_W * 0.25
-							e.pos.x = lerpf(e.pos.x, want_x, delta * 1.2)
-							e.pos.y = lerpf(e.pos.y, hover_y, delta * 2.0)
+								if t.drop >= 1.0 and not t.get("held_by", -1) >= 0:
+									var dx: float = absf(t.pos.x - e.pos.x) + (9999.0 if int(t.mount) == last_m and _pods.size() > 1 else 0.0)
+									if dx < bd:
+										bd = dx
+										target = t
+							var sweeping: bool = e.grab_cd > 0.0 or target.is_empty()
+							var want_x: float = FIELD_W * 0.5 + sin(e.t * 0.85 + float(e.get("ph", 0.0))) * FIELD_W * 0.34 if sweeping else float(target.pos.x)
+							e.pos.x = lerpf(e.pos.x, want_x, delta * (1.6 if sweeping else 1.2))
+							e.pos.y = lerpf(e.pos.y, hover_y + (sin(e.t * 1.7) * 26.0 if sweeping else 0.0), delta * 2.0)
+							if sweeping:
+								e.fan_t = float(e.get("fan_t", 1.2)) - delta
+								if e.fan_t <= 0.0 and pilot_hp > 0.0:
+									e.fan_t = 2.2
+									var mouth: Vector2 = e.pos + Vector2(0.0, 44.0)
+									var aim: Vector2 = (soldier_pos - mouth).normalized()
+									for k in 3:
+										var dk: Vector2 = aim.rotated(0.26 * float(k - 1))
+										enemy_bullets.append({"pos": mouth + dk * 6.0, "vel": dk * 190.0, "kind": "rivet", "ph": rng.randf() * TAU})
+									_burst(mouth, 14.0, Color(1.0, 0.7, 0.35), 8)
 							e.ext = move_toward(float(e.get("ext", 0.0)), 0.0, delta * 2.0)
 							if not target.is_empty() and e.grab_cd <= 0.0 and absf(e.pos.x - float(target.pos.x)) < 12.0:
 								e.state = "drop"
@@ -2728,6 +2745,7 @@ func _update_enemies(delta: float) -> void:
 								for t in _pods:
 									if int(t.mount) == int(e.target_mount):
 										t.held_by = int(e.id)
+								e.last_mount = int(e.target_mount)
 								e.state = "hold"
 								e.grab_hp = e.hp
 								shake = maxf(shake, 0.4)
