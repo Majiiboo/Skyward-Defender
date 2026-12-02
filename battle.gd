@@ -973,6 +973,7 @@ func _spawn(id: String, at: Vector2 = Vector2.INF) -> void:
 		e["form_t"] = FORM_HOLD
 	if FAMILY_WAYS and not WAYS_OFF.has("hive") and id == "scout" and stage >= PICK_FROM and not _preview and rng.randf() < PICK_SHARE:
 		e["picker"] = true   # a Hive scout that will settle on the shield and pick at it (FAMILY WAYS)
+	_brains_spawn(e, at == Vector2.INF)   # ENEMY BRAINS: a sidestepper, a shooter that leads its aim, a lone flanker
 	if _bc_lock > 0 and not _is_boss_id(id) and id != "crate":   # base card (Radar): the first three of a wave are marked
 		_bc_lock -= 1
 		e["mark_t"] = 45.0
@@ -1199,6 +1200,7 @@ func _process(delta: float) -> void:
 	_update_runners(delta)
 	_update_strikes(delta)
 	_ways_tick(delta)   # FAMILY WAYS: wards, strikes, lava drops
+	_brains_tick(delta)   # ENEMY BRAINS: packs and their leaders, plates, his motion for the smart shooters
 	_thorn_tick(delta)   # the Thornwing's walls of poison drifting down (THORNWING block)
 	_update_patches(delta)
 	_update_special(delta)
@@ -1584,6 +1586,356 @@ func _draw_ways() -> void:   # on the light layer
 			y += 18.0
 		_fx.draw_arc(Vector2(e.pos), float(e.r) * (1.5 - 0.3 * k), 0.0, TAU, 24, Color(1.0, 0.95, 0.5, 0.35 + 0.5 * k * flick), 1.5, true)
 
+# ENEMY BRAINS (Rudy 2026-12-02: enemies should not just "come down, get shot, die"; they think a little outside
+# the box in how they move and shoot, without being super hard). The hero fires STRAIGHT UP, so a smart bug is
+# one that leaves his firing column. Five habits, none before stage 11, none in the Try window, each one met a
+# few stages after the last and growing a little with the stage (_brain_p), each shown by motion or light,
+# never by text. Simulator: SIM_BRAINS=0 all off, SIM_BRAINS_OFF=sidestep,flank,leader,aim,bearer some off,
+# SIM_BRAIN_SHARE=0.5 every share halved. The "ways:" line of the simulator counts them ("b_..." keys).
+#   SIDESTEP: some small bugs, hit, lean one way for a blink and dash sideways out of his column; a cooldown and
+#     at most SS_MAX dashes a life. Answer: follow it (it cannot do it again for a while).
+#   FLANK: some formations come in from an upper side of the sky, one after another on one curve (never below
+#     FLANK_LOW of the sky: never near the base or the hero), then fly their own way. Answer: meet them high.
+#   LEADER: some formations have a leader (a soft gold halo and a small crest) at the back; while it lives the
+#     pack holds its shape (up to LEADER_HOLD s). Kill it and the pack scatters and is dazed (slow, little
+#     circling sparks) for SCATTER_T s. Answer: shoot past the front to the leader.
+#   AIM: some shooters lead their aim: a small reticle opens where he WILL be just before they fire. Answer:
+#     change direction (zig-zag), or stand still.
+#   BEARER: in some formations the front bug carries a plate under it that stops bolts from below over
+#     BEARER_HALF either side (it shields the ones behind it) until it has soaked BEARER_PLATE of the bug's
+#     health. Answer: move to the side and shoot round it (or break it).
+static var BRAINS: bool = OS.get_environment("SIM_BRAINS") != "0"
+static var BRAINS_OFF: PackedStringArray = OS.get_environment("SIM_BRAINS_OFF").split(",", false)
+static var BRAIN_SHARE: float = float(OS.get_environment("SIM_BRAIN_SHARE")) if OS.get_environment("SIM_BRAIN_SHARE") != "" else 1.0
+const SS_FROM := 11
+static var SS_SHARE := 0.3          # of the small bugs that can (SS_KINDS)
+const SS_KINDS := ["scout", "drifter", "mite", "cinder", "sliver", "mote", "probe"]
+const SS_LEAN := 0.22               # the lean before the dash (the tell)
+const SS_DASH := 300.0              # px a second at the start of the dash (about 50 px in all)
+const SS_CD := 3.0
+const SS_MAX := 2
+const FLANK_FROM := 13
+static var FLANK_SHARE := 0.22      # of formations of the kinds that fly free (flit, scurve, blink)
+const FLANK_LOW := 0.32             # the curve ends this far down the sky, never lower
+const FLANK_PACE := 1.5             # in cruising speeds, along the curve
+const FLANK_GAP := 56.0             # px between two of one formation along the curve (so the line never bunches)
+const LEADER_FROM := 16
+static var LEADER_SHARE := 0.35     # of formations of three or more
+const LEADER_HOLD := 6.0
+const SCATTER_T := 1.4
+const SCATTER_SLOW := 0.45          # the share of its move a dazed bug makes
+const AIM_FROM := 19
+static var AIM_SHARE := 0.35        # of shooters (hover)
+const AIM_LEAD := 0.85              # how much of his motion it leads
+const AIM_WARN := 0.45              # how long before the shot the reticle shows
+const BEARER_FROM := 23
+static var BEARER_SHARE := 0.25     # of formations of three or more without a leader
+const BEARER_HALF := 34.0
+const BEARER_PLATE := 1.0           # of its own health, what the plate soaks
+var _hero_v := Vector2.ZERO          # his motion, smoothed (for a shooter that leads its aim)
+var _hero_prev := Vector2.INF
+var _plates := 0                     # bearers with a plate this frame (the bolt loop skips the test when 0)
+
+func _brain_p(kind: String, from: int, share: float) -> float:
+	if not BRAINS or _preview or stage < from or BRAINS_OFF.has(kind):
+		return 0.0
+	return share * BRAIN_SHARE * clampf(0.5 + 0.5 * float(stage - from) / 12.0, 0.5, 1.0)
+
+func _brain_roll(kind: String, from: int, share: float) -> bool:
+	var p := _brain_p(kind, from, share)
+	return p > 0.0 and rng.randf() < p   # (no roll at all when off: the dice of a fight stay as they were)
+
+# a bug has just been made (_spawn). alone: not part of a formation
+func _brains_spawn(e: Dictionary, alone: bool) -> void:
+	var id := String(e.type)
+	if StageData.is_boss(id) or id == "crate" or e.has("picker"):
+		return
+	var mv := String(StageData.ENEMIES[id].move)
+	if SS_KINDS.has(id) and _brain_roll("sidestep", SS_FROM, SS_SHARE):
+		e["sidestep"] = true
+	if mv == "hover" and _brain_roll("aim", AIM_FROM, AIM_SHARE):
+		e["aim_lead"] = true
+	if alone and (mv == "flit" or mv == "scurve" or mv == "blink") and _brain_roll("flank", FLANK_FROM, FLANK_SHARE):
+		var side: float = -1.0 if rng.randf() < 0.5 else 1.0
+		_ways_count("b_flank")
+		_flank_start(e, side, rng.randf_range(80.0, 98.0), FIELD_W * (0.5 - 0.12 * side) + rng.randf_range(-30.0, 30.0), 0.0)
+
+# a formation has just been made (_spawn_formation): it may flank, have a leader or a bearer
+func _brains_formation(members: Array, half: float) -> void:
+	if members.size() < 2:
+		return
+	var id := String(members[0].type)
+	var mv := String(StageData.ENEMIES[id].move)
+	var mid := 0.0
+	for m in members:
+		mid += float(m.pos.x)
+	mid /= float(members.size())
+	if (mv == "flit" or mv == "scurve" or mv == "blink") and _brain_roll("flank", FLANK_FROM, FLANK_SHARE):
+		_ways_count("b_flank")
+		var side: float = half if half != 0.0 else (-1.0 if rng.randf() < 0.5 else 1.0)
+		var y0: float = rng.randf_range(80.0, 98.0)
+		var tx: float = FIELD_W * (0.5 - 0.12 * side) + rng.randf_range(-25.0, 25.0)
+		var order: Array = members.duplicate()
+		order.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float(a.pos.y) > float(b.pos.y))
+		var k := 0
+		for m in order:
+			_flank_start(m, side, y0, tx + (float(k) - float(order.size() - 1) * 0.5) * FORM_GAP * -side, maxf(FLANK_GAP, float(m.r) * 4.5) * k / maxf(float(m.speed) * FLANK_PACE, 1.0))
+			k += 1
+		return
+	if members.size() < 3:
+		return
+	if _brain_roll("leader", LEADER_FROM, LEADER_SHARE):
+		var lead: Dictionary = members[0]
+		for m in members:   # the back of the shape, the middle first
+			if float(m.pos.y) < float(lead.pos.y) - 1.0 or (absf(float(m.pos.y) - float(lead.pos.y)) <= 1.0 and absf(float(m.pos.x) - mid) < absf(float(lead.pos.x) - mid)):
+				lead = m
+		lead["leader"] = true
+		for m in members:
+			m["pack"] = int(lead.id)
+			m["pack_left"] = LEADER_HOLD
+		_ways_count("b_leader")
+		return
+	if _brain_roll("bearer", BEARER_FROM, BEARER_SHARE):
+		var front: Dictionary = members[0]
+		for m in members:   # the front of the shape, the middle first
+			if float(m.pos.y) > float(front.pos.y) + 1.0 or (absf(float(m.pos.y) - float(front.pos.y)) <= 1.0 and absf(float(m.pos.x) - mid) < absf(float(front.pos.x) - mid)):
+				front = m
+		front["plate"] = BEARER_PLATE * float(front.hp_max)
+		front["plate_max"] = float(front.plate)
+		front.erase("sidestep")   # a bearer holds its line
+		_ways_count("b_bearer")
+
+func _flank_start(e: Dictionary, side: float, y0: float, tx: float, wait: float) -> void:
+	var p0 := Vector2(-28.0 if side < 0.0 else FIELD_W + 28.0, y0)
+	var p1 := Vector2(FIELD_W * (0.5 + 0.08 * side), y0 - 18.0)   # in level first, then the turn down
+	var p2 := Vector2(clampf(tx, 40.0, FIELD_W - 40.0), FIELD_H * FLANK_LOW)
+	e["flank"] = {"p0": p0, "p1": p1, "p2": p2, "u": 0.0, "wait": wait, "len": (p0.distance_to(p1) + p1.distance_to(p2) + p0.distance_to(p2)) * 0.5}
+	e["form_t"] = 0.0
+	e.pos = p0
+
+# a flanker's move along its curve; once at the end it flies its own way
+func _flank_step(e: Dictionary, delta: float) -> void:
+	var f: Dictionary = e.flank
+	if float(f.wait) > 0.0:
+		f.wait = float(f.wait) - delta
+		e.pos = Vector2(f.p0)
+		return
+	f.u = minf(float(f.u) + delta * float(e.speed) * FLANK_PACE / maxf(float(f.len), 1.0), 1.0)
+	var u: float = f.u
+	e.pos = Vector2(f.p0).lerp(Vector2(f.p1), u).lerp(Vector2(f.p1).lerp(Vector2(f.p2), u), u)
+	if u >= 1.0:
+		e.erase("flank")
+
+# once a frame, before the bugs move: his motion, the packs, the plates
+var _dbg_drift := 0.0   # (captures only: he slides by himself at this pace)
+func _brains_tick(delta: float) -> void:
+	if _dbg_drift != 0.0:
+		soldier_pos.x = wrapf(soldier_pos.x + _dbg_drift * delta, 60.0, 420.0)
+	if _hero_prev != Vector2.INF and delta > 0.0:
+		_hero_v = _hero_v.lerp((soldier_pos - _hero_prev) / delta, minf(1.0, delta * 8.0))
+	_hero_prev = soldier_pos
+	_plates = 0
+	if not BRAINS:
+		return
+	var leaders := {}
+	for e in enemies:
+		if e.has("leader") and float(e.hp) > 0.0:
+			leaders[int(e.id)] = true
+		if float(e.get("plate", 0.0)) > 0.0 and float(e.hp) > 0.0:
+			_plates += 1
+	for e in enemies:
+		if not e.has("pack") or float(e.hp) <= 0.0:
+			continue
+		if leaders.has(int(e.pack)):
+			if float(e.pack_left) > 0.0:
+				e.pack_left = float(e.pack_left) - delta
+				e.form_t = maxf(float(e.get("form_t", 0.0)), 0.1)
+			continue
+		# the leader is gone: the pack breaks and is dazed for a moment
+		e.erase("pack")
+		e.form_t = 0.0
+		e["daze_t"] = SCATTER_T
+		e["ss_v"] = (-1.0 if rng.randf() < 0.5 else 1.0) * rng.randf_range(110.0, 170.0)
+		_ways_count("b_scatter")
+		for k in 4:
+			sparks.append({"pos": Vector2(e.pos), "vel": Vector2.RIGHT.rotated(rng.randf() * TAU) * rng.randf_range(40.0, 90.0), "life": 0.3, "col": Color(1.0, 0.85, 0.45)})
+
+# one bug's turn, after its own move: the lean and the dash, the daze
+func _brains_move(e: Dictionary, prev: Vector2, delta: float) -> void:
+	if float(e.get("ss_lean", 0.0)) > 0.0:
+		e.ss_lean = float(e.ss_lean) - delta
+		e.pos = prev.lerp(e.pos, 0.3)   # it checks as it leans
+		if float(e.ss_lean) <= 0.0:
+			e["ss_v"] = float(e.ss_side) * SS_DASH
+			sparks.append({"pos": Vector2(e.pos), "vel": Vector2(-float(e.ss_side) * 70.0, -10.0), "life": 0.25, "col": Color(0.8, 0.95, 1.0)})
+	if float(e.get("daze_t", 0.0)) > 0.0:
+		e.daze_t = float(e.daze_t) - delta
+		e.pos = prev.lerp(e.pos, SCATTER_SLOW)
+	var v: float = float(e.get("ss_v", 0.0))
+	if absf(v) > 2.0:
+		e.pos.x = clampf(e.pos.x + v * delta, 20.0, FIELD_W - 20.0)
+		e.ss_v = v * exp(-6.0 * delta)
+	elif v != 0.0:
+		e.ss_v = 0.0
+
+# a hero's bolt has hit a bug that sidesteps: it leans away from him and dashes out of his column
+func _brains_hit(e: Dictionary, dmg: float) -> void:
+	if not e.has("sidestep") or float(e.hp) - dmg <= 0.0 or float(e.get("ss_lean", 0.0)) > 0.0:
+		return
+	if int(e.get("ss_n", 0)) >= SS_MAX or float(e.get("ss_cd", -9.0)) > time_alive or float(e.get("form_t", 0.0)) > 0.0:
+		return
+	if e.has("flank") or e.has("pick_at") or e.has("runner") or float(e.get("freeze_t", 0.0)) > 0.0 or e.state == "hatch":
+		return
+	var side: float = 1.0 if e.pos.x >= soldier_pos.x else -1.0
+	if e.pos.x < 80.0: side = 1.0
+	elif e.pos.x > FIELD_W - 80.0: side = -1.0
+	e["ss_side"] = side
+	e["ss_lean"] = SS_LEAN
+	e["ss_n"] = int(e.get("ss_n", 0)) + 1
+	e["ss_cd"] = time_alive + SS_CD
+	_ways_count("b_sidestep")
+
+# where a shooter aims at him: where he is, or (a smart one) where he is going
+func _brain_aim(e: Dictionary, from: Vector2, shot_v: float) -> Vector2:
+	if not e.has("aim_lead"):
+		return soldier_pos
+	var t: float = from.distance_to(soldier_pos) / maxf(shot_v, 1.0)
+	var p: Vector2 = soldier_pos + _hero_v * t * AIM_LEAD
+	return Vector2(clampf(p.x, 20.0, FIELD_W - 20.0), clampf(p.y, 110.0, BASE_Y - 40.0))
+
+# half the width of a bearer's plate: BEARER_HALF, or wider under a big bug (it covers the body)
+func _plate_half(e: Dictionary) -> float:
+	return maxf(BEARER_HALF, float(e.r) * 1.6)
+
+# a bolt going up into a bearer's plate stops there (true = it is spent)
+func _plate_block(b: Dictionary, delta: float) -> bool:
+	var v: Vector2 = b.vel
+	if v.y >= 0.0 or b.get("ghost", false):
+		return false
+	var py0: float = float(b.pos.y) - v.y * delta
+	for e in enemies:
+		var pl: float = float(e.get("plate", 0.0))
+		if pl <= 0.0 or float(e.hp) <= 0.0:
+			continue
+		var yp: float = float(e.pos.y) + float(e.r) + 8.0
+		if py0 < yp or float(b.pos.y) > yp:
+			continue
+		if absf(float(b.pos.x) - float(e.pos.x)) > _plate_half(e):
+			continue
+		e.plate = pl - float(b.get("dmg", 1.0)) * _elem_mult
+		e["plate_hit"] = 0.12
+		_ways_count("b_blocked")
+		var at := Vector2(float(b.pos.x), yp)
+		_fx_add("impact", at, 16.0, 0.14, rng.randf() * TAU, 1.4, Color(0.7, 0.9, 1.0))
+		if float(e.plate) <= 0.0:   # it breaks: shards fall away
+			_ways_count("b_plate_broken")
+			Sfx.play("shield")
+			for k in 8:
+				sparks.append({"pos": Vector2(e.pos) + Vector2(rng.randf_range(-_plate_half(e), _plate_half(e)), float(e.r) + 8.0), "vel": Vector2(rng.randf_range(-60.0, 60.0), rng.randf_range(20.0, 110.0)), "life": 0.45, "col": Color(0.7, 0.85, 1.0)})
+		return true
+	return false
+
+# the tells, drawn over the bug: the leader's halo and crest, the daze, the plate, a smart shooter's reticle
+func _draw_brains(e: Dictionary, size: float) -> void:
+	if e.has("leader"):
+		var gold := Color(1.0, 0.82, 0.35)
+		var pul: float = 0.5 + 0.5 * sin(time_alive * 3.0 + float(e.ph))
+		draw_arc(Vector2(e.pos), size * 0.62, 0.0, TAU, 28, Color(gold, 0.22 + 0.18 * pul), 2.0, true)
+		var top: Vector2 = Vector2(e.pos) + Vector2(0.0, -size * 0.62 - 5.0)
+		for k in 3:   # a small three-point crest above it
+			Backdrop.dot(self, top + Vector2((k - 1) * 6.0, -3.0 if k == 1 else 0.0), 2.2, Color(gold, 0.85))
+	if float(e.get("daze_t", 0.0)) > 0.0:
+		var dk: float = clampf(float(e.daze_t) / 0.3, 0.0, 1.0)
+		for k in 2:   # two little sparks circling over its head
+			var a: float = time_alive * 9.0 + PI * k
+			Backdrop.dot(self, Vector2(e.pos) + Vector2(cos(a) * size * 0.32, -size * 0.45 + sin(a) * size * 0.1), 3.2, Color(1.0, 0.9, 0.5, 0.9 * dk))
+	var pl: float = float(e.get("plate", 0.0))
+	if pl > 0.0:
+		var k2: float = pl / maxf(float(e.get("plate_max", 1.0)), 1.0)
+		var flash: float = float(e.get("plate_hit", 0.0))
+		if flash > 0.0:
+			e.plate_hit = flash - get_process_delta_time()
+		var y: float = float(e.pos.y) + float(e.r) + 8.0
+		var pts := PackedVector2Array()
+		for i in 13:   # a shallow curved plate, bowed toward him
+			var u: float = float(i) / 12.0 * 2.0 - 1.0
+			pts.append(Vector2(float(e.pos.x) + u * _plate_half(e), y - 7.0 * u * u))
+		var steel := Color(0.55, 0.72, 0.9).lerp(Color.WHITE, clampf(flash * 6.0, 0.0, 1.0))
+		draw_polyline(pts, Color(0.1, 0.16, 0.26, 0.85), 7.0, true)
+		draw_polyline(pts, Color(steel, 0.45 + 0.5 * k2), 4.0, true)
+		draw_polyline(pts, Color(0.85, 0.95, 1.0, 0.35 + 0.5 * k2), 1.2, true)   # its lit edge
+	if e.has("aim_lead") and float(e.fire_t) < AIM_WARN and e.pos.y > 40.0 and (int(e.get("shots", 0)) + 1) % 3 != 0 and pilot_hp > 0.0:
+		var wk: float = 1.0 - float(e.fire_t) / AIM_WARN
+		var shot: String = String(StageData.ENEMIES[e.type].get("shot", "goo"))
+		var at: Vector2 = _brain_aim(e, Vector2(e.pos), 200.0 if shot == "rivet" else (230.0 if shot == "laser" else (185.0 if shot == "arc" else (170.0 if shot == "shard" else (150.0 if shot == "lava" else 135.0)))))   # (the speeds of the hover shot)
+		var c := Color(1.0, 0.45, 0.35, 0.25 + 0.55 * wk)
+		var r: float = 13.0 - 5.0 * wk
+		draw_arc(at, r, 0.0, TAU, 20, c, 1.5, true)
+		for k in 4:   # four ticks closing on the spot
+			var d := Vector2.RIGHT.rotated(PI * 0.5 * k)
+			draw_line(at + d * (r + 2.0), at + d * (r + 7.0), c, 1.5, true)
+
+# captures (tools/dev/capture.gd CAP_CALL="_dbg_brains|sidestep"): one habit staged in the sky
+func _dbg_brains(which: String) -> void:
+	wave_spawn_t = 99.0
+	wave_queue.clear()
+	enemies.clear()
+	var tough := func(id: String, at: Vector2) -> Dictionary:
+		var e := _make_enemy(id, at)
+		e.erase("variant")
+		e.erase("shield_hp")
+		e.hp_max = 9999.0
+		e.hp = 9999.0
+		enemies.append(e)
+		return e
+	match which:
+		"sidestep":
+			soldier_pos.x = 240.0
+			for i in 3:
+				var s: Dictionary = tough.call("scout", Vector2(150.0 + 90.0 * i, 450.0 + 30.0 * (i % 2)))
+				s["sidestep"] = true
+				s["ss_side"] = 1.0 if i != 0 else -1.0
+				s["ss_lean"] = SS_LEAN * (0.4 + 0.6 * i)
+		"flank":
+			var m: Array = []
+			for i in 5:
+				m.append(tough.call("drifter", Vector2(240.0, 60.0)))
+			for i in m.size():
+				_flank_start(m[i], -1.0, 90.0, FIELD_W * 0.7 - i * 46.0, maxf(FLANK_GAP, float(m[i].r) * 4.5) * i / maxf(float(m[i].speed) * FLANK_PACE, 1.0))
+		"leader":
+			var lm: Array = []
+			for i in 5:
+				lm.append(tough.call("probe", Vector2(140.0 + 50.0 * i, 430.0 + absf(i - 2.0) * 30.0)))
+			lm[2]["leader"] = true
+			for m2 in lm:
+				m2["pack"] = int(lm[2].id)
+				m2["pack_left"] = LEADER_HOLD
+				m2["form_t"] = 9.0
+				m2["form_speed"] = 1.0
+		"scatter":
+			for i in 4:
+				var d: Dictionary = tough.call("probe", Vector2(140.0 + 66.0 * i, 470.0 - absf(i - 1.5) * 20.0))
+				d["daze_t"] = 60.0
+				d["ss_v"] = (-1.0 if i < 2 else 1.0) * 140.0
+		"aim":
+			soldier_pos.x = 100.0
+			_dbg_drift = 170.0
+			_hero_prev = Vector2.INF
+			_hero_v = Vector2(170.0, 0.0)
+			for i in 2:
+				var g: Dictionary = tough.call("gunner", Vector2(200.0 + 140.0 * i, 200.0))
+				g["aim_lead"] = true
+				g["fire_t"] = 0.7 + 0.25 * i
+				g["shots"] = 0
+		"bearer":
+			for i in 3:
+				tough.call("probe", Vector2(190.0 + 50.0 * i, 430.0))
+			var b: Dictionary = tough.call("probe", Vector2(240.0, 490.0))
+			b["plate"] = 100.0
+			b["plate_max"] = 100.0
+			soldier_pos.x = 240.0
+	_intro = {}   # no new-enemy card over the picture
+
 func _spawn_formation(half: float = 0.0) -> void:   # half: -1 = the left half of the sky, 1 = the right, 0 = anywhere
 	var id: String = wave_queue[0]
 	var most: int = 3 if stage <= 5 else (4 if stage <= 10 else (5 if stage <= 20 else (6 if stage <= 40 else 7)))
@@ -1622,10 +1974,14 @@ func _spawn_formation(half: float = 0.0) -> void:   # half: -1 = the left half o
 	var cx: float = rng.randf_range(minf(reach, FIELD_W * 0.5), maxf(FIELD_W - reach, FIELD_W * 0.5))
 	if half != 0.0:
 		cx = FIELD_W * (0.5 + 0.25 * half) + rng.randf_range(-30.0, 30.0)
+	var members: Array = []
 	for o in offs:
 		_spawn(id, Vector2(clampf(cx + float(o.x), 24.0, FIELD_W - 24.0), 60.0 + float(o.y)))
+		members.append(enemies[-1])
 		if ward != "":
 			enemies[-1]["form_t"] = ESCORT_HOLD
+	if ward == "" and not (run_mode and Runs.eff_step(_run) <= 0):
+		_brains_formation(members, half)   # ENEMY BRAINS: a flanking line, a pack with a leader, a bearer in front
 	if ward != "":   # the escorted one: behind the point, inside the wedge; the wedge holds much longer than a plain formation
 		_spawn(ward, Vector2(clampf(cx, 24.0, FIELD_W - 24.0), 60.0 - FORM_GAP * 0.95))
 		enemies[-1]["form_t"] = ESCORT_HOLD
@@ -2253,6 +2609,8 @@ func _update_bullets(delta: float) -> void:
 		if b.has("hk"):   # the second six: a moon disc that hangs and drops, wisps that weave, a small sun that scorches as it passes
 			_hk_move(b, delta)
 		b.pos += b.vel * delta
+		if _plates > 0 and _plate_block(b, delta):
+			continue   # ENEMY BRAINS: stopped by a bearer's plate
 		var hit := false
 		if b.has("ttl"):   # a short-range bolt (the Sun Rifle's fan) fades out
 			b.ttl = float(b.ttl) - delta
@@ -2386,6 +2744,7 @@ func _update_bullets(delta: float) -> void:
 					if hsh == "ball":   # the snowball bursts: a second, slower puff around the first
 						_fx_add("impact", b.pos, 22.0, 0.34, rng.randf() * TAU, 2.3, Color(hcol, 0.55))
 				dmg = _through_shield(e, dmg)   # a shielded variant's bubble first
+				_brains_hit(e, dmg)   # ENEMY BRAINS: a sidestepper leans and dashes out of his column
 				e.hp -= dmg
 				e.hit_t = HIT_FLINCH_T
 				_hevo_hit(b, e)
@@ -2573,7 +2932,9 @@ func _update_enemies(delta: float) -> void:
 			e.vel.y += 90.0 * delta
 			if e.t > 0.7:
 				e.state = "fly"
-		match ("dummy" if e.has("dummy") else ("runner" if e.has("runner") else ("form" if float(e.get("form_t", 0.0)) > 0.0 else String(def.move)))):
+		match ("dummy" if e.has("dummy") else ("runner" if e.has("runner") else ("flank" if e.has("flank") else ("form" if float(e.get("form_t", 0.0)) > 0.0 else String(def.move))))):
+			"flank":   # ENEMY BRAINS: in from an upper side on a curve
+				_flank_step(e, delta)
 			"form":   # in formation: straight down at the formation's pace, so the shape holds
 				e.pos.y += maxf(float(e.get("form_speed", e.speed)), FORM_SPEED * _bug_speed) * delta   # its own pace (one kind = one pace), never a crawl
 				e.form_t = float(e.form_t) - delta
@@ -2658,11 +3019,13 @@ func _update_enemies(delta: float) -> void:
 					e.fire_t = float(def.fire_every) * _spit_mult
 					e.shots = int(e.get("shots", 0)) + 1
 					# every other shot goes for the base instead of the pilot
-					var aim_at: Vector2 = soldier_pos if e.shots % 3 != 0 else Vector2(e.pos.x + rng.randf_range(-60, 60), BASE_Y - 40.0)
 					# a goo glob leaves the mouth of the sac on the art; a Rivet Gun fires a faster rivet
 					var mouth := _muzzle_of(e, float(def.size) * 1.35, float(e.get("tilt_s", 0.0)))
 					var shot: String = String(def.get("shot", "goo"))
 					var shot_v: float = 200.0 if shot == "rivet" else (230.0 if shot == "laser" else (185.0 if shot == "arc" else (170.0 if shot == "shard" else (150.0 if shot == "lava" else 135.0))))
+					var aim_at: Vector2 = _brain_aim(e, mouth, shot_v) if e.shots % 3 != 0 else Vector2(e.pos.x + rng.randf_range(-60, 60), BASE_Y - 40.0)   # (ENEMY BRAINS: a smart one leads him)
+					if e.has("aim_lead") and e.shots % 3 != 0:
+						_ways_count("b_aimed")
 					var dir: Vector2 = (aim_at - mouth).normalized()
 					enemy_bullets.append({"pos": mouth + dir * 4.0, "vel": dir * shot_v, "kind": shot, "ph": rng.randf() * TAU})
 					# from stage 25 a Spitter sometimes spits two globs in a small V
@@ -2783,6 +3146,7 @@ func _update_enemies(delta: float) -> void:
 				e.pos += e.vel * delta + Vector2(sin(e.t * 2.3 + e.ph) * 14.0 * delta, 0.0)
 			"boss":
 				_boss_move(e, def, delta, live)   # the whole boss move lives in the BOSS ENTRANCE AND DEFEAT block now
+		_brains_move(e, prev, delta)   # ENEMY BRAINS: a sidestep's lean and dash, a scattered pack's daze
 		_ways_move(e, prev, delta)   # FAMILY WAYS: a charging Nimbus holds still, a Junk Bolt is pulled to a machine
 		# frozen solid: it does not move (or shoot) until the ice breaks
 		if float(e.get("freeze_t", 0.0)) > 0.0:
@@ -2822,7 +3186,7 @@ func _update_enemies(delta: float) -> void:
 						if o != e and o.type != "spore" and float(o.get("burn_t", 0.0)) <= 0.0 and o.pos.distance_to(e.pos) < (float(e.r) + float(o.r)) * 0.75:
 							o.burn_t = 1.5 + 0.75 * _burn_level
 							o.burn_dps = (0.01 if _is_boss(o) else 0.05) * float(o.hp_max)
-		if not _is_boss(e):
+		if not _is_boss(e) and not e.has("flank"):   # (a flanker comes in from just outside the side)
 			e.pos.x = clampf(e.pos.x, 16.0, FIELD_W - 16.0)   # never drifts off the sides (a wave must stay killable)
 			if e.pos.y < -120.0:
 				e.pos.y = -120.0
@@ -2932,6 +3296,8 @@ func _enemy_tilt(e: Dictionary) -> float:
 		return (Vector2(e.target) - e.pos).angle() + PI / 2.0 if e.has("target") else e.vel.angle() + PI / 2.0
 	if _is_boss(e):
 		return 0.0
+	if float(e.get("ss_lean", 0.0)) > 0.0:
+		return float(e.ss_side) * 0.55   # ENEMY BRAINS: the sidestep's tell, a lean into the dash
 	return clampf(e.vel.x * 0.004, -0.35, 0.35) + sin(e.t * 6.0 + e.ph) * 0.05
 
 func _kill(e: Dictionary) -> void:
@@ -5698,6 +6064,7 @@ func _draw_enemy(e: Dictionary) -> void:
 	_draw_variant(e, size)
 	_draw_runner(e, size)
 	_draw_mark(e, size)
+	_draw_brains(e, size)   # ENEMY BRAINS: a leader's halo, a daze, a plate, a reticle
 	_draw_elem_signs(e, size)
 	_draw_weak(e, size)
 	if e.hp < e.hp_max and not _is_boss(e):
