@@ -99,9 +99,11 @@ static func name_of(item: Dictionary) -> String:
 static func merged(items: Array) -> Array:
 	return Rewards.merged(items)
 
-# one card a kind (phone note 2026-12-02: a pod's extra coins and its main coins came as two tiles,
-# "x400 Now 3072" and "x600 Now 3072"): the same thing twice is folded into one card before the deal,
-# with the higher rarity of the two and a bonus find kept a bonus. Gear pieces stay one card each.
+# one card a kind (phone note 2026-12-02: a pod's coins came as two tiles, "x400 Now 3072" and
+# "x600 Now 3072"): the same thing twice is folded into one card before the deal, with the higher
+# rarity of the two. A bonus find keeps its OWN card (shown off, "BONUS FIND", its own amount), so a
+# kind can still have two cards: then only the last of them says "Now n" (the others carry "quiet").
+# Gear pieces stay one card each.
 static func fold(items: Array) -> Array:
 	var out: Array = []
 	var at := {}
@@ -109,21 +111,34 @@ static func fold(items: Array) -> Array:
 		if typeof(it) != TYPE_DICTIONARY:
 			continue
 		var k := String(it.get("k", ""))
-		var key := "%s/%s" % [k, String(it.get("hero", ""))]
+		var key := "%s/%s%s" % [k, String(it.get("hero", "")), "/bonus" if bool(it.get("bonus", false)) else ""]
 		if k == "gear" or not at.has(key):
 			if k != "gear":
 				at[key] = out.size()
-			out.append(Dictionary(it).duplicate())
+			var c: Dictionary = Dictionary(it).duplicate()
+			c.erase("quiet")
+			out.append(c)
 			continue
 		var m: Dictionary = out[int(at[key])]
 		m["n"] = int(m.get("n", 0)) + int(it.get("n", 0))
 		if Rewards.rank(String(it.get("rarity", "common"))) > Rewards.rank(String(m.get("rarity", "common"))):
 			m["rarity"] = String(it.get("rarity", "common"))
-		if bool(it.get("bonus", false)):
-			m["bonus"] = true
 	out.sort_custom(func(a, b): return Rewards.rank(String(a.get("rarity", "common"))) < Rewards.rank(String(b.get("rarity", "common"))))
-	for it in out:
-		it["kn"] = int(it.get("n", 0)) if String(it.get("k", "")) != "gear" else int(it.get("kn", 1))
+	var per := {}    # the whole reward's count of a kind (NEW and the shard bar agree across its cards)
+	var last := {}   # the last card of a kind: the only one that says "Now"
+	for i in out.size():
+		var pk := "%s/%s" % [String(out[i].get("k", "")), String(out[i].get("hero", ""))]
+		per[pk] = int(per.get(pk, 0)) + int(out[i].get("n", 0))
+		last[pk] = i
+	for i in out.size():
+		var it: Dictionary = out[i]
+		var pk2 := "%s/%s" % [String(it.get("k", "")), String(it.get("hero", ""))]
+		if String(it.get("k", "")) == "gear":
+			it["kn"] = int(it.get("kn", 1))
+			continue
+		it["kn"] = int(per[pk2])
+		if int(last[pk2]) != i:
+			it["quiet"] = true
 	return out
 
 # is this item shown off (Epic grade or better, or a bonus find)

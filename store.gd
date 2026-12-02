@@ -1815,6 +1815,9 @@ func _dbg_pod(spec: String = "u:three:deal") -> void:
 		"bonus":
 			r = {"items": [{"k": "coins", "n": 150, "rarity": "common"}, {"k": "alloy", "n": 2, "rarity": "common"}, {"k": "key_e", "n": 1, "rarity": "epic", "bonus": true}]}
 			Progress.grant(d, {"coins": 150, "alloy": 2, "key_e": 1})
+		"coins2":   # the phone note of 2026-12-02: main coins and a bonus find of coins (two cards, one "Now")
+			r = {"items": [{"k": "coins", "n": 600, "rarity": "common"}, {"k": "alloy", "n": 2, "rarity": "common"}, {"k": "coins", "n": 400, "rarity": "uncommon", "bonus": true}]}
+			Progress.grant(d, {"coins": 1000, "alloy": 2})
 		"main":
 			if tier == "l":
 				r = {"items": [{"k": "coins", "n": 2200, "rarity": "common"}, {"k": "cell", "n": 3, "rarity": "common"}, {"k": "lens", "n": 1, "rarity": "common"}, {"k": "crystals", "n": 400, "rarity": "legendary"}]}

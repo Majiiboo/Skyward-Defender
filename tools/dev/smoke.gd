@@ -1898,9 +1898,16 @@ func _check_store2() -> void:
 		_expect(int(s.coins) - c0 == coin_sum, "chest %s: the coins on the cards are the coins paid (%d = %d)" % [tier, int(s.coins) - c0, coin_sum])
 	_expect(ChestReveal.merged([{"k": "coins", "n": 100, "rarity": "common"}, {"k": "coins", "n": 50, "rarity": "common"}, {"k": "core", "n": 1, "rarity": "epic"}]).size() == 2, "the same kind folds into one card")
 	# a pod's extra coins and its main coins are ONE card before the deal (phone note 2026-12-02: two coin tiles, both "Now 3072")
-	var fd := ChestReveal.fold(Rewards.items({"items": [{"k": "coins", "n": 400, "rarity": "common"}, {"k": "alloy", "n": 2, "rarity": "common"}, {"k": "coins", "n": 600, "rarity": "uncommon", "bonus": true}, {"k": "gear", "n": 1, "rarity": "rare", "gear": {}}, {"k": "gear", "n": 1, "rarity": "rare", "gear": {}}]}))
+	var fd := ChestReveal.fold(Rewards.items({"items": [{"k": "coins", "n": 400, "rarity": "common"}, {"k": "alloy", "n": 2, "rarity": "common"}, {"k": "coins", "n": 600, "rarity": "uncommon"}, {"k": "gear", "n": 1, "rarity": "rare", "gear": {}}, {"k": "gear", "n": 1, "rarity": "rare", "gear": {}}]}))
 	var fcoins: Array = fd.filter(func(it): return String(it.k) == "coins")
-	_expect(fd.size() == 4 and fcoins.size() == 1 and int(fcoins[0].n) == 1000 and int(fcoins[0].kn) == 1000 and String(fcoins[0].rarity) == "uncommon" and bool(fcoins[0].get("bonus", false)), "a pod's coins twice fold into one x1000 card (its higher rarity, still a bonus find); gear stays one card each (%s)" % str(fd))
+	_expect(fd.size() == 4 and fcoins.size() == 1 and int(fcoins[0].n) == 1000 and int(fcoins[0].kn) == 1000 and String(fcoins[0].rarity) == "uncommon" and not bool(fcoins[0].get("quiet", false)), "a pod's coins twice fold into one x1000 card (its higher rarity); gear stays one card each (%s)" % str(fd))
+	# a bonus find keeps its own card and its own amount (BONUS FIND x400, not x1000); only the last coin card says "Now"
+	var fb := ChestReveal.fold(Rewards.items({"items": [{"k": "coins", "n": 600, "rarity": "common"}, {"k": "coins", "n": 400, "rarity": "uncommon", "bonus": true}]}))
+	var fbc: Array = fb.filter(func(it): return bool(it.get("bonus", false)))
+	var fmc: Array = fb.filter(func(it): return not bool(it.get("bonus", false)))
+	var fsv := {"coins": 3072}
+	_expect(fb.size() == 2 and fbc.size() == 1 and int(fbc[0].n) == 400 and fmc.size() == 1 and int(fmc[0].n) == 600 and int(fmc[0].kn) == 1000, "a bonus find stays its own x400 card beside the main x600 (%s)" % str(fb))
+	_expect(fb.size() == 2 and int(Rewards.detail(fb[0], fsv).have) == -1 and int(Rewards.detail(fb[1], fsv).have) == 3072, "one kind on two cards: only the last says Now (%s)" % str(fb))
 	var seen := {}
 	for tier in ["u", "e", "l"]:
 		var rr := RandomNumberGenerator.new()
@@ -1910,8 +1917,8 @@ func _check_store2() -> void:
 		for i in 10:
 			all10.append_array(Array(STORE.chest_open_in(s10, tier, "gift", rr).get("items", [])))
 		for it in ChestReveal.fold(Rewards.items({"items": all10})):
-			var kk := "%s/%s/%s" % [tier, String(it.k), String(it.get("hero", ""))]
-			_expect(String(it.k) == "gear" or not seen.has(kk), "ten %s pods: %s appears on one card only" % [tier, String(it.k)])
+			var kk := "%s/%s/%s/%s" % [tier, String(it.k), String(it.get("hero", "")), str(bool(it.get("bonus", false)))]
+			_expect(String(it.k) == "gear" or not seen.has(kk), "ten %s pods: %s appears on one card only (a bonus find on its own)" % [tier, String(it.k)])
 			seen[kk] = true
 	# the keycard unlock (REVIEW-pods.md "The keycard unlock"): every pod has a slot row and a card, the beat's lengths
 	for tier in ["u", "e", "l"]:

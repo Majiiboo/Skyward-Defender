@@ -224,6 +224,10 @@ static func detail(item: Dictionary, save: Dictionary) -> Dictionary:
 				var have2 := int(Parts.read(save).get(k, 0))
 				out.have = have2
 				out.new = have2 > 0 and have2 - kn <= 0   # the first of its kind in your hold
+	if bool(item.get("quiet", false)):   # one kind on two cards (a pod's bonus find): only the last says "Now n"
+		out.have = -1
+		out.bar = -1.0
+		out.bar_text = ""
 	return out
 
 # ------------------------------------------------------------------ THE TILE (one look, every level)
