@@ -4038,10 +4038,6 @@ func _card_pic(id: String, h: float) -> Control:
 	icon.texture = _card_tex(id)
 	if pic_path != "":
 		icon.custom_minimum_size = Vector2(0, h)
-		if id == "nova_burst":
-			var add := CanvasItemMaterial.new()
-			add.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD   # painted as light on black
-			icon.material = add
 	else:
 		icon.custom_minimum_size = Vector2(0, h * 0.76)
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
