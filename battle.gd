@@ -2185,6 +2185,14 @@ func _muzzle_world() -> Vector2:
 	var pose := _current_pose()
 	return soldier_pos + PilotSprite.muzzle(pose, PILOT_HEIGHT, _flipped(pose)).rotated(-draw_bank * 0.6)
 
+# the barrel of one gun of two (0 right, 1 left, -2 = the one that just fired): what shows ON a gun after a shot
+# (Blaze's flame cones, the hot muzzle, a burst's next bolt) sits on the gun that fired; the Railshot beam keeps
+# to the right gun so it does not hop between his hands
+func _muzzle_at(which: int) -> Vector2:
+	if _rig_view:
+		return _rig_view.muzzle_of(which)
+	return _muzzle_world()
+
 func _kick(v: float) -> void:
 	gun_recoil = v
 	if _rig_view:
@@ -2284,7 +2292,7 @@ func _aim_and_fire(delta: float) -> void:
 			burst_timer = 0.07
 			burst_left -= 1
 			_kick(0.9)
-			_fire(_muzzle_world() + burst_dir * 4.0, burst_dir, burst_tid, _burst_pierce and burst_left == 0)
+			_fire(_muzzle_at(-2) + burst_dir * 4.0, burst_dir, burst_tid, _burst_pierce and burst_left == 0)
 	var interval: float = float(weapon.interval) / (fire_rate_mult * (1.12 if _bcards.has("arc_tether") and _near_base() else 1.0))
 	if burst_count > 1:
 		# BURST FIRE BY CLASS (the card rework): the pistol taps again and again, the twins throw their extra
@@ -6366,7 +6374,7 @@ func _draw() -> void:
 	# Rapid Pulse: the muzzle stays hot between shots
 	if fire_rate_mult > 1.01:
 		var heat: float = clampf((fire_rate_mult - 1.0) / 0.5, 0.0, 1.0)
-		Backdrop.dot(self, _muzzle_world(), 3.0 + 4.0 * heat, Color(1.0, 0.75, 0.5, 0.25 + 0.35 * heat))
+		Backdrop.dot(self, _muzzle_at(-2), 3.0 + 4.0 * heat, Color(1.0, 0.75, 0.5, 0.25 + 0.35 * heat))
 	_thorn_draw_walls()   # the Thornwing's walls of poison (THORNWING block)
 	for eb in enemy_bullets:
 		if eb.get("kind", "") == "spine":   # the Thornwing's venom spine (THORNWING block)
@@ -8510,7 +8518,7 @@ func _hevo_tick2(delta: float) -> void:
 			_beam_k += delta
 			if _beam_k >= 0.1:
 				_beam_k = 0.0
-				var bx: float = _muzzle_world().x
+				var bx: float = _muzzle_at(0).x
 				for e in enemies:
 					if float(e.hp) > 0.0 and _can_hurt(e) and float(e.pos.y) < soldier_pos.y and absf(float(e.pos.x) - bx) < BEAM_W + float(e.r):
 						_hevo_hurt(e, _hevo_shot() * 0.8 * _evo_k("railstorm") * (BOSS_BEAM if _is_boss(e) else 1.0), "railstorm")
@@ -8590,7 +8598,7 @@ func _p1_strip(tex: Texture2D, length: float, width: float, scroll: float, col: 
 
 func _hevo_draw2() -> void:
 	if _beam_t > 0.0:
-		var m: Vector2 = _muzzle_world()
+		var m: Vector2 = _muzzle_at(0)
 		var k: float = clampf(_beam_t / BEAM_T, 0.0, 1.0)
 		var w: float = BEAM_W * (0.55 + 0.45 * sin(k * PI)) * (1.0 + 0.12 * sin(time_alive * 40.0))
 		var el: Color = Heroes.element_color(Heroes.element_of(_hero_id))
@@ -8608,7 +8616,7 @@ func _hevo_draw2() -> void:
 			draw_rect(Rect2(m.x - w * 0.35, 0.0, w * 0.7, m.y), Color(1, 1, 1, 0.9))
 			Backdrop.dot(self, m, w * 1.5, Color(1, 1, 1, 0.7))
 	elif _railstorm and _beam_cd < 0.6 and not enemies.is_empty():   # the half second before: a thin line shows where it will go
-		var m2: Vector2 = _muzzle_world()
+		var m2: Vector2 = _muzzle_at(0)
 		draw_line(m2, Vector2(m2.x, 0.0), Color(1, 1, 1, 0.25), 1.0)
 	if _wall_t > 0.0:
 		var a: float = clampf(_wall_t / 0.4, 0.0, 1.0) * clampf((WALL_T - _wall_t) / 0.2, 0.0, 1.0)
@@ -13383,13 +13391,13 @@ func _hk_draw() -> void:
 	var glow: Color = cols[1]
 	if _shot_shape == "stream" and Shots.stream_look(_shot_key) == "cone" and time_alive - _hk_fire_t < 0.16 and not picking:
 		var w: Dictionary = _weapon()
-		Shots.draw_cone(_fx, _muzzle_world(), _hk_dir, float(w.get("spread", 0.5)) * 0.5 + 0.12, float(w.get("range", 230.0)) * 1.05, _shot_key, time_alive)
+		Shots.draw_cone(_fx, _muzzle_at(-2), _hk_dir, float(w.get("spread", 0.5)) * 0.5 + 0.12, float(w.get("range", 230.0)) * 1.05, _shot_key, time_alive)
 	if _shot_shape == "stream" and Shots.stream_look(_shot_key) == "ray" and time_alive - _hk_fire_t < 0.4 and not picking:   # it lingers a moment after the last shot (AUTO fires in short bursts: a ray that blinked off between them read as nothing)
-		Shots.draw_ray(_fx, _muzzle_world(), _hk_dir, float(_weapon().get("range", 600.0)), _shot_key, time_alive, clampf(1.0 - (time_alive - _hk_fire_t - 0.12) / 0.28, 0.0, 1.0))
+		Shots.draw_ray(_fx, _muzzle_at(-2), _hk_dir, float(_weapon().get("range", 600.0)), _shot_key, time_alive, clampf(1.0 - (time_alive - _hk_fire_t - 0.12) / 0.28, 0.0, 1.0))
 	if _hk == "blaze" and time_alive - _hk_fire_t < 0.13 and not picking and float(_weapon().get("fan", 0.0)) > 0.0:   # Flame Fans: a short cone of fire from each forearm as he fires
 		var fw: Dictionary = _weapon()
 		for fs in [-1.0, 1.0]:
-			Shots.draw_cone(_fx, _muzzle_world() - _hk_dir.orthogonal() * fs * 11.0, _hk_dir.rotated(fs * 0.06), float(fw.fan) * 0.5 + 0.14, float(fw.get("range", 300.0)) * 0.9, _shot_key, time_alive + fs)
+			Shots.draw_cone(_fx, _muzzle_at(-2) - _hk_dir.orthogonal() * fs * 11.0, _hk_dir.rotated(fs * 0.06), float(fw.fan) * 0.5 + 0.14, float(fw.get("range", 300.0)) * 0.9, _shot_key, time_alive + fs)
 	if time_alive - _echo_t < 0.3 and not picking:   # Echo Shot: the decoy that fired, a shape of light fading out (the look of the Mirror Image phantoms)
 		var ea: float = 1.0 - (time_alive - _echo_t) / 0.3
 		if not _hk_phantom_pic(_echo_at, ea, 0):

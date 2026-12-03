@@ -550,6 +550,7 @@ class State:
 	var kick2 := 0.0               # the LEFT weapon, when he carries two
 	var kick2_v := 0.0
 	var hand := 0                  # two pistols: whose turn it is (0 right, 1 left)
+	var shot := 0                  # two pistols: the one that fired last (its flash, cones and beam start there)
 	var nod := 0.0                 # the head follows a kick a beat late
 	var nod_v := 0.0
 	var aim := 0.0                 # the weapon's angle off straight up
@@ -606,6 +607,7 @@ class State:
 			kick2_v += v
 		else:
 			kick_v += v
+		shot = hand if cls == "twin" else 0
 		hand = (1 - hand) if cls == "twin" else 0
 
 	func hit() -> void:
@@ -800,11 +802,11 @@ static func draw_flames(c: CanvasItem, s: State, pos: Vector2, height: float, al
 	c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 # where his bolts start: the tip of the weapon, wherever the pose has put it (with two pistols,
-# the one whose turn it is)
-static func muzzle(s: State, pos: Vector2, height: float) -> Vector2:
+# the one whose turn it is; which = 0 / 1 asks for that gun, e.g. s.shot = the one that just fired)
+static func muzzle(s: State, pos: Vector2, height: float, which: int = -1) -> Vector2:
 	var kit: Dictionary = kit_for(PilotRig.fight_hero)
 	_use(kit)
-	var left := wclass() == "twin" and s.hand == 1
+	var left := wclass() == "twin" and (s.hand if which < 0 else which) == 1
 	var rf := _rifle(s, kit, -s.aim if left else s.aim, s.kick2 if left else s.kick)
 	var rsize: Vector2 = rf[4]
 	var m := _root(s, pos, height)

@@ -127,6 +127,13 @@ func muzzle() -> Vector2:
 		return PilotRig.hero_muzzle(rig, pos, height * PilotRig.SIZE)
 	return PilotRig.muzzle_screen(rig, X, pos, height * PilotRig.SIZE)
 
+# the barrel of a given gun of two (0 right, 1 left; -2 = the one that just fired): the flash, Blaze's flame cones
+# and the heat dot sit on the gun that fired, not the one whose turn is next (muzzle() is where the NEXT shot starts)
+func muzzle_of(which: int) -> Vector2:
+	if not _fight():
+		return muzzle()
+	return HeroFight.muzzle(fstate, pos, height * PilotRig.SIZE, fstate.shot if which == -2 else which)
+
 # The pilot: the side rig, and while he turns, the front pose taking over (Luna's
 # front parts) so he swings round through facing the camera instead of mirroring.
 func _side_a() -> float:
@@ -210,7 +217,7 @@ func _draw_front() -> void:
 			var fh := height * PilotRig.SIZE
 			HeroFight.draw_flames(_front, fstate, pos, fh, alpha)
 			if rig.recoil > 0.2:
-				_front.draw_circle(HeroFight.muzzle(fstate, pos, fh), height * 0.085 * rig.recoil, Color(Heroes.element_color(Heroes.element_of(PilotRig.hero)), 0.7 * alpha))
+				_front.draw_circle(HeroFight.muzzle(fstate, pos, fh, fstate.shot), height * 0.085 * rig.recoil, Color(Heroes.element_color(Heroes.element_of(PilotRig.hero)), 0.7 * alpha))
 			return
 		if PilotRig.hero_mode():
 			if rig.recoil > 0.2:   # the muzzle flash at the weapon's barrel
