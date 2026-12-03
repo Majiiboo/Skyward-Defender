@@ -138,3 +138,43 @@ was missing on the very first picture; in a confirm card fading in, its words an
 4. The press on big and small buttons: one soft bounce, never rubbery; is 90 ms in lists too slow to feel the press?
 5. Buy something in the Store: the wallet rolls; buy again mid-roll: it keeps rolling.
 6. The "Buy ...?" question for a big crystal spend (100+): the centred card, then Back.
+
+## Fixed after review (2026-12-03, code review of phase 2)
+
+Six findings, all real, all fixed (tab_pager.gd, tab_strip.gd, ui_kit.gd; the dims in ui_kit.gd, rewards.gd,
+chest_reveal.gd, gear.gd). Measured with a throwaway script on this PC (480 x 960 window, save_rich), old code vs new:
+
+1. **Pages left off to the side kept drawing.** A page that had been seen stayed visible, clipped, so the Hero page's
+   stand and showcase (and Store / Quests ambient loops) kept running and redrawing while another tab was on show.
+   Now only the open page stays visible: the slide's other pages are hidden on the frame the slide settles (a still
+   frame), and a page that is about to slide in is shown on the touch frame, off to the side (so its first draw is
+   still not in the middle of the slide). Heroes > Base: Hero page visible after the slide: before yes, now no.
+   NOT fixed by this: Heroes > Base left alone still draws 30 a second (before and after): the Base page's own
+   base_deck.gd loop, the bottom bar's icons and Home behind are still unregistered loops (phase 8). The safety net
+   holds them to 30, as before.
+2. **Full-screen dims got the button press.** The dark tap-outside-to-close of a sheet (and the reward card, the pod
+   opening, the weapon sheet and the Try window) shrank on touch, showing undimmed bands at its edges, and played a
+   tap sound. Now: those five dims are marked "no_press", and a general rule skips any button anchored to the whole of
+   a full-screen layer (the same shape AppGuard.close_top_sheet knows a dim by). Checked: a sheet open on Home, 1
+   full-screen button, 0 with the press; 67 other buttons keep it.
+3. **Slides ended with a jump.** The pager and the strip's pill settled at 0.1 PAGE (about 48 u) instead of 0.1 u;
+   the last 13-20 u of every slide jumped in one frame. Now 0.1 u and 1 u/s in page / cell units (MOTION-STANDARD
+   2.2). Heroes > Base: last frame's jump before 18.8 u, now 0.04 u. The slide now eases all the way in, so it is
+   "moving" for about 25 frames instead of 10 (the visible part is the same; the tail is sub-pixel).
+4. **A long tab scrolled down, then a short tab: empty screen.** On Heroes and Quests the whole page scrolls. Now a
+   page sliding in while the page is scrolled down past the tabs is drawn with its TOP at the top of the view, and
+   when the slide settles the scroll moves up by the same amount in the same frame (nothing visible moves), and the
+   pager takes the new page's height. Quests, Collection scrolled to the bottom then Trophies: before the pager stayed
+   984 u tall (Trophies 642 u: 342 u of empty room) and the scroll stayed; now 642 u, the scroll re-based, Trophies
+   fills the view during the slide. (This save's lists are short: the scroll only reached 233 u; the big case the
+   review describes was not reproduced, the code path is the same.) The scroll is set through the scroll bar's
+   value: it is a re-base, not motion, so the lint's "scroll_vertical =" rule does not apply to it.
+5. **A disabled button said "no" after a scroll.** The "locked" dip and sound now need a tap: armed on the press,
+   disarmed once the finger travels past Gesture.SLOP. Not tested with a real flick (logic only; smoke OK).
+6. **A second tap mid-slide lurched.** A staged slide (two tabs away, drawn one page wide) kept its spring speed when
+   it became a plain slide, so the pages jumped to twice their speed. The speed is now divided by the staged span.
+   Store, first tab -> third, middle tab tapped mid-slide, pixels per frame: before -70 -77 -70 -67 +12 (carried on
+   and swung back), now -70 -77 -70 -24 +25 (turns back at once, no extra lurch).
+
+Pictures: captures_review/fix2_before and fix2_after (tab_capture.gd, Heroes and Quests): same look; the slides now
+ease in over a few more frames. Smoke: SMOKE OK. Long check: MODES OK, 78 of 78.
