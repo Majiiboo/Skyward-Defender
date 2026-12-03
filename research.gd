@@ -86,7 +86,21 @@ static func level(r: Dictionary, id: String) -> int:
 	return int(r.levels.get(id, 0))
 
 static func text(id: String, lv: int) -> String:
-	return String(PROJECTS[id].text) % roundi(float(PROJECTS[id].per) * lv * 100.0)
+	return String(PROJECTS[id].text) % roundi(amount(id, lv) * 100.0)
+
+# THE LATE LAB LEVELS (2026-12-02, REVIEW-buildings-2.md): a level weighs LEVEL_W of "per" (Lv.1-2 as before;
+# Lv.3 2, Lv.4 3, Lv.5 4), so the 4,000-, 9,000- and 20,000-coin levels and their long waits are worth it:
+# a project at Lv.5 gives 11 x per (was 5 x). Salvage (coins) stays a straight line: the income is not touched.
+static var LEVEL_W: Array = [1.0, 1.0, 2.0, 3.0, 4.0]   # (SIM_LAB_W in tools/balance_sim.gd)
+const LINEAR := ["salvage"]
+static func amount(id: String, lv: int) -> float:
+	var n := clampi(lv, 0, MAX_LEVEL)
+	if LINEAR.has(id):
+		return float(PROJECTS[id].per) * n
+	var w := 0.0
+	for i in n:
+		w += float(LEVEL_W[i])
+	return float(PROJECTS[id].per) * w
 
 static func cost(lv: int) -> int:
 	return int(COST[clampi(lv, 0, MAX_LEVEL - 1)])
@@ -186,7 +200,7 @@ static func bonus(save: Dictionary) -> Dictionary:
 	var out := {"shield": 0.0, "hull": 0.0, "damage": 0.0, "hp": 0.0, "crit": 0.0, "drone": 0.0, "ability": 0.0, "coins": 0.0}
 	var r := read(save)
 	for id in r.levels:
-		out[String(PROJECTS[id].stat)] = float(out[String(PROJECTS[id].stat)]) + float(PROJECTS[id].per) * int(r.levels[id])
+		out[String(PROJECTS[id].stat)] = float(out[String(PROJECTS[id].stat)]) + amount(String(id), int(r.levels[id]))
 	return out
 
 # "2h 05m" / "14m" / "40s"
@@ -228,7 +242,7 @@ static func group_of(id: String) -> int:
 
 # the percent `lv` levels give (3 levels of Shield Cells = 9)
 static func pct(id: String, lv: int) -> int:
-	return roundi(float(PROJECTS[id].per) * lv * 100.0)
+	return roundi(amount(id, lv) * 100.0)
 
 # "+3% → +6%" for the next level, "+15%" when there is no next one
 static func gain_text(id: String, lv: int) -> String:

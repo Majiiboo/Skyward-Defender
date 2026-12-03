@@ -205,6 +205,13 @@ func _check_cooldowns() -> void:
 	_expect(is_equal_approx(Heroes.cd_cut_weapon(14), 0.0) and is_equal_approx(Heroes.cd_cut_weapon(15), 0.05), "weapon: -5% ability wait from Lv.15")
 	_expect(is_equal_approx(Base.pulse_cut("reactor", 10), 0.2) and is_equal_approx(Base.pulse_cut("armory", 10), 0.0), "Reactor: -2% pulse wait a level, other buildings nothing")
 	_expect(is_equal_approx(DroneData.pulse_cut(20), 0.1) and is_equal_approx(DroneData.pulse_cut(1), 0.005), "drone: -0.5% pulse wait a level")
+	# LATE LEVELS COUNT MORE (REVIEW-buildings-2.md): early levels as before, late ones worth more
+	_expect(is_equal_approx(Base.amount("armory", 4), 0.12) and Base.amount("armory", 10) > 0.3 + 0.1 and Base.amount("shield_gen", 8) > Base.amount("shield_gen", 7) + 0.08, "buildings: Lv.1-4 a straight line, later levels add more (got %.3f at Lv.10)" % Base.amount("armory", 10))
+	_expect(is_equal_approx(Research.amount("ammunition", 2), 0.04) and is_equal_approx(Research.amount("ammunition", 5), 0.22) and is_equal_approx(Research.amount("salvage", 5), 0.15) and Research.pct("ammunition", 5) == 22, "lab: Lv.1-2 as before, Lv.5 = 11 x per; Salvage (coins) stays straight")
+	var rbs := {"research": {"levels": {"ammunition": 5, "salvage": 5}}}
+	_expect(is_equal_approx(float(Research.bonus(rbs).damage), 0.22) and is_equal_approx(float(Research.bonus(rbs).coins), 0.15), "lab: the fight reads the same numbers the page shows")
+	_expect(is_equal_approx(DroneData.shot_base(1), 0.8) and is_equal_approx(DroneData.shot_base(5), 0.8) and DroneData.shot_base(20) > 1.3, "drone: its shot is the old 0.8 to weapon Lv.5, then keeps pace with the weapon")
+	_expect(is_equal_approx(DroneData.level_mult(6), 2.25) and DroneData.level_mult(10) > 4.0 and is_equal_approx(DroneData.star_power(2), 1.08) and DroneData.star_power(5) > 2.0, "drone: Lv.1-6 and stars 1-2 as before, later ones worth more")
 	_expect(Heroes.cd_line(0.04) == "Ability wait -4%" and Heroes.cd_line(0.005, "Pulse wait") == "Pulse wait -0.5%" and Heroes.cd_line(0.0) == "", "the line the pages show (got '%s')" % Heroes.cd_line(0.04))
 	var lo := {"hero": {"selected": "rook", "owned": ["rook"], "levels": {"rook": 9}}}
 	var hi := {"hero": {"selected": "rook", "owned": ["rook"], "levels": {"rook": 30}}}
