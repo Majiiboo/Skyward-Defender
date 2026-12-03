@@ -1529,10 +1529,16 @@ func _on_nav_tap(tapped: String, path: String) -> void:
 	# The page is built FIRST, at the tap, while nothing moves yet; the bar and the page then move together,
 	# a frame later, so the build can never eat the start of an animation (a long frame makes a tween jump).
 	# It used to wait 0.3 s for the icons and then build: the build hitched right in the middle of the motion.
+	# the new page comes in from the side of the tab that was tapped, the old one leaves the other way, so the
+	# page and the bar's gliding notch agree (2026-12-02 motion pass; UIKit.nav_dir, read by enter and leave)
+	var was_i: int = NAV_TABS.find(_current_view_name if _current_view_name != "" else "NavBattle")
+	var now_i: int = NAV_TABS.find(tapped)
+	UIKit.nav_dir = signi(now_i - was_i) if (was_i >= 0 and now_i >= 0) else 0
 	if tapped == "NavBattle":
 		_show_home()
 	else:
 		_show_view(tapped, path)
+	UIKit.nav_dir = 0
 	await get_tree().process_frame
 	var edge := -1 if tapped == "NavStore" else (1 if tapped == "NavQuests" else 0)
 	var tapped_btn := _nav_btn(tapped)
@@ -2022,6 +2028,7 @@ func _patrol_fill() -> void:
 		bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		bar.add_theme_stylebox_override("background", UIKit.pill(Color(0.1, 0.153, 0.25), 3, Vector2.ZERO))
 		bar.add_theme_stylebox_override("fill", UIKit.pill(GOLD if float(p.stored_s) >= Patrol.CAP_S else CYAN, 3, Vector2.ZERO))
+		UIKit.glide_bar(bar)
 		brow.add_child(bar)
 		brow.add_child(UIKit.title("%dh %02dm / 8h" % [int(hrs), int(fmod(hrs, 1.0) * 60.0)], 12, UIKit.SOFT))
 		v.add_child(brow)
@@ -2385,6 +2392,7 @@ func _intel_sheet() -> void:
 			bar.add_theme_stylebox_override("background", UIKit.pill(Color(1, 1, 1, 0.08), 4, Vector2.ZERO))
 			bar.add_theme_stylebox_override("fill", UIKit.pill(UIKit.CYAN, 4, Vector2.ZERO))
 			h.add_child(bar)
+			UIKit.glide_bar(bar)
 			var pc := UIKit.label("%d%%" % maxi(roundi(float(e.share) * 100.0), 1), 11, UIKit.TEXT, HORIZONTAL_ALIGNMENT_RIGHT)
 			pc.custom_minimum_size = Vector2(34, 0)
 			h.add_child(pc)

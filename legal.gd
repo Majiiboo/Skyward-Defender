@@ -155,13 +155,10 @@ static func _sheet(host: Control, title: String, sub: String) -> VBoxContainer:
 	sheet.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 	sheet.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	slider.add_child(sheet)
-	dim.modulate.a = 0.0
-	dim.create_tween().tween_property(dim, "modulate:a", 1.0, 0.2)
-	slider.position.y = 800.0
-	slider.create_tween().tween_property(slider, "position:y", 0.0, 0.34).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 8)
 	sheet.add_child(v)
+	v.add_child(UIKit.sheet_grip())
 	v.add_child(UIKit.popup_title(title))
 	v.add_child(UIKit.label(sub, 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
 	var sc := ScrollContainer.new()
@@ -173,6 +170,15 @@ static func _sheet(host: Control, title: String, sub: String) -> VBoxContainer:
 	list.add_theme_constant_override("separation", 8)
 	sc.add_child(list)
 	UIKit.smooth_scroll(sc)
+	# a drawer like every house sheet (2026-12-02 motion pass): drag it down by its handle or head to close it, the
+	# list hands the drag over at its top; it rises and leaves the same way (sheet_drag.gd)
+	ss.content_margin_bottom += SheetDrag.LIP
+	sheet.offset_bottom = SheetDrag.LIP
+	sheet.set_meta("lip", true)
+	layer.set_meta("slider", slider)
+	layer.set_meta("panel", sheet)
+	var drag := SheetDrag.attach(layer, dim, slider, sheet, sc, func(): UIKit.close_sheet(layer))
+	drag.rise()   # (the dim fades in with it)
 	var ok := UIKit.gold_button("CLOSE", 15)
 	ok.custom_minimum_size = Vector2(0, 48)
 	ok.pressed.connect(func(): UIKit.close_sheet(layer))

@@ -1891,12 +1891,19 @@ func _sheet(title_text: String) -> Array:
 	sheet.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 	sheet.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	slider.add_child(sheet)
-	if not Perf.lite():
-		slider.position.y = 600.0
-		slider.create_tween().tween_property(slider, "position:y", 0.0, 0.3).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	# a drawer like every house sheet (2026-12-02 motion pass): drag it down to close, it rises and leaves the
+	# same way (sheet_drag.gd); a lip below the screen so a pull upwards shows no gap
+	ss.content_margin_bottom += SheetDrag.LIP
+	sheet.offset_bottom = SheetDrag.LIP
+	sheet.set_meta("lip", true)
+	layer.set_meta("slider", slider)
+	layer.set_meta("panel", sheet)
+	var drag := SheetDrag.attach(layer, dim, slider, sheet, null, func(): UIKit.close_sheet(layer))
+	drag.rise()   # (the dim fades in with it)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 12)
 	sheet.add_child(v)
+	v.add_child(UIKit.sheet_grip())
 	var head := HBoxContainer.new()
 	var tl := UIKit.title(title_text, 22, UIKit.TEXT)
 	tl.size_flags_horizontal = Control.SIZE_EXPAND_FILL

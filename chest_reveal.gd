@@ -157,6 +157,7 @@ static func show(host: Control, tier: String, reward: Dictionary, on_close: Call
 	_again_next = false
 	_played[o.tier] = int(_played.get(o.tier, 0)) + 1
 	host.add_child(o)
+	o.add_to_group("sheet_cover")   # a drawer under the opening does not take a drag (sheet_drag.gd)
 	return o
 
 # The screen behind the opening (a LOCAL recipe, to be swapped for the shared one in ui_kit.gd): a deep
@@ -253,10 +254,13 @@ class Opening extends Control:
 	var over: Control         # over the card: the lock light
 	var tag: Control          # "FREE" or "x10" beside the card
 	var key_skipped := false  # a tap went past the unlock beat: its sounds stay silent
+	var frame_dt := 1.0 / 60.0  # this frame's delta (eases that chase a target stay the same speed at 30, 60 or 120 fps)
+	var ff := false            # a tap during the unlock beat: the rest of the beat plays 4x fast instead of jumping
 
 	func _ready() -> void:
 		set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)   # it fills the host by its anchors (a plain "size =" here warned on the phone)
 		z_index = 60
+		add_to_group("motion")   # PerfIdle keeps the full frame rate while the show plays (perf_idle.gd)
 		col = Rewards.tier_col(tier)
 		lite = Perf.lite()
 		var w: float = host.size.x
@@ -571,8 +575,8 @@ class Opening extends Control:
 			return
 		if phase == 0:
 			if t < T_DROP + t_lock:   # a tap skips the unlock beat: straight to the opening
-				key_skipped = true
-				t = T_DROP + t_lock
+				# (key_skipped stays false: the keycard and its sounds play out at 4x instead of vanishing)
+				ff = true   # (2026-12-02 motion pass: the rest of the beat plays fast; the doors no longer snap open)
 			else:
 				t = maxf(t, t_cards)   # the pod is open now
 			return
@@ -758,8 +762,9 @@ class Opening extends Control:
 
 	func _process(delta: float) -> void:
 		real_t += delta
+		frame_dt = delta
 		if not frozen:
-			t += delta * sp
+			t += delta * sp * (4.0 if ff and t < T_DROP + t_lock else 1.0)
 			if phase == 0 and t >= t_cards:
 				phase = 1
 				rt = 0.0
@@ -768,6 +773,8 @@ class Opening extends Control:
 				_run(delta * sp)
 			elif phase == 2:
 				sum_t += delta
+				if sum_t > 1.0 and is_in_group("motion"):   # the summary stands still now: the screen may rest
+					remove_from_group("motion")
 				if String(opts.get("dbg_stop", "")) == "sum" and sum_t > 0.9:
 					frozen = true
 			if phase == 0 and String(opts.get("dbg_stop", "")) == "sum" and t > 0.2:
@@ -813,6 +820,7 @@ class Opening extends Control:
 			var rot := 0.0
 			var tile_a := 0.0
 			var lift := Vector2(14.0, -10.0) if c.rare else Vector2.ZERO   # a show-off stands in the very middle
+			var glow := 1.0
 			back.modulate = Color.WHITE
 			match c.state:
 				WAIT:
@@ -832,14 +840,18 @@ class Opening extends Control:
 						sc = Vector2.ONE * lerpf(0.2, 1.0, e)
 						a = clampf(k * 4.0, 0.0, 1.0)
 					else:
-						c.pos = c.pos.lerp(target, 0.22)
-						c.rot = lerpf(c.rot, trot, 0.22)
+						var kf: float = 1.0 - exp(-15.0 * frame_dt)   # = 0.22 a frame at 60 fps, the same speed at any rate
+						c.pos = c.pos.lerp(target, kf)
+						c.rot = lerpf(c.rot, trot, kf)
 					pos = c.pos
 					rot = c.rot
 				TURN:
 					if not c.rare:
 						var k2: float = clampf(c.st / T_TURN, 0.0, 1.0)
-						pos = c.pos.lerp(stage_c, k2)
+						k2 = k2 * k2 * (3.0 - 2.0 * k2)   # eased (was linear): it leaves and lands softly
+						if k2 >= 0.5 and k2 < 0.72:
+							glow = 1.0 + 0.5 * (1.0 - (k2 - 0.5) / 0.22)   # the face catches the light as it comes round
+						pos = c.pos.lerp(stage_c, k2) + Vector2(0.0, -8.0 * sin(PI * k2))   # a small lift while edge-on
 						rot = c.rot * (1.0 - k2)
 						sc = Vector2(absf(1.0 - 2.0 * k2), 1.0) * (1.0 + 0.06 * sin(PI * k2))
 						up = k2 >= 0.5
@@ -886,7 +898,7 @@ class Opening extends Control:
 					tile_a = 1.0
 			face.visible = up
 			back.visible = not up
-			big.modulate.a = a
+			big.modulate = Color(glow, glow, glow, a)
 			big.z_index = 2 if (c.state == TURN or c.state == SHOWN) else (1 if c.state == LEAVE else 0)
 			_put(big, pos, sc, rot)
 			# the number counts up on a card of a long run
@@ -909,7 +921,7 @@ class Opening extends Control:
 			_put(c.tile, tp, Vector2.ONE * ts, 0.0)
 		if sheet != null:
 			sheet.modulate.a = clampf(sum_t / T_SUM, 0.0, 1.0) if phase == 2 else 0.0
-		show_a = lerpf(show_a, want_rays, 0.2)
+		show_a = lerpf(show_a, want_rays, 1.0 - exp(-13.4 * frame_dt))
 		show_rays.modulate.a = show_a * 0.9
 		show_rays.position = stage_c + Vector2(14.0, -10.0)
 		skip_btn.visible = phase == 1 and n > 1 and not frozen

@@ -236,11 +236,63 @@ static func press_fx(b: Button) -> void:
 		_tapped = b
 		_tapped_ms = Time.get_ticks_msec()
 		b.pivot_offset = b.size * 0.5
-		var tw := b.create_tween()
-		tw.tween_property(b, "scale", Vector2(0.95, 0.95), 0.06))
+		var tw := _press_tween(b)
+		tw.tween_property(b, "scale", Vector2(0.95, 0.95), 0.07).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tw.tween_method(_press_tint.bind(b), b.self_modulate.r, 0.9, 0.07))
 	b.button_up.connect(func():
-		var tw := b.create_tween()
-		tw.tween_property(b, "scale", Vector2.ONE, 0.2).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT))
+		var tw := _press_tween(b)
+		tw.tween_property(b, "scale", Vector2.ONE, 0.2).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		tw.tween_method(_press_tint.bind(b), b.self_modulate.r, 1.0, 0.14))
+
+# one press tween per button: a new press or release kills the last one, so fast taps never leave two
+# tweens fighting over the scale (2026-12-02 motion pass)
+static func _press_tween(b: Button) -> Tween:
+	var old: Tween = b.get_meta("press_tw") as Tween if b.has_meta("press_tw") else null
+	if old != null and old.is_valid():
+		old.kill()
+	var tw := b.create_tween().set_parallel(true)
+	b.set_meta("press_tw", tw)
+	return tw
+
+# the press darkens the button a touch (its own alpha is left alone: some pages fade a button by it)
+static func _press_tint(v: float, b: Button) -> void:
+	if is_instance_valid(b):
+		b.self_modulate = Color(v, v, v, b.self_modulate.a)
+
+# ---- MOTION, one place (2026-12-02 motion pass, Rudy: "smoothness overall") ----
+# The house timings and eases. New motion should use these so every page moves alike.
+const T_QUICK := 0.15     # a small answer to a tap (a chip, a tint)
+const T_MOVE := 0.24      # something moves to a new place (a tab's pill, a page sliding in)
+const T_BAR := 0.5        # a bar or a number glides to its value
+# ease with a small overshoot (the same curve as the bottom bar's notch, nav_dock.gd _back_out)
+static func back_out(t: float) -> float:
+	var c := 1.05   # one soft settle, no second wobble
+	var u := t - 1.0
+	return 1.0 + (c + 1.0) * u * u * u + c * u * u
+# a per-frame "chase": the share of the gap to close this frame, the same speed at 30, 60 or 120 fps
+# (rate 13.4 = 0.2 a frame at 60 fps)
+static func chase(rate: float, delta: float) -> float:
+	return 1.0 - exp(-rate * delta)
+
+# A bar arrives at its value instead of being drawn there: it glides up from `from` (0 by default)
+# when it enters the screen. Battery saver: drawn at its value. Works for ProgressBar and TextureProgressBar.
+static func glide_bar(bar: Range, from: float = 0.0, secs: float = T_BAR) -> void:
+	if bar == null or Perf.lite() or DisplayServer.get_name() == "headless":
+		return
+	var to: float = bar.value
+	if is_equal_approx(to, from):
+		return
+	bar.step = 0.0   # (a whole-number step would make it tick instead of glide)
+	bar.value = from
+	var go := func():
+		if not is_instance_valid(bar):
+			return
+		var tw := bar.create_tween()
+		tw.tween_property(bar, "value", to, secs).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT).set_delay(0.08)
+	if bar.is_inside_tree():
+		go.call()
+	else:
+		bar.tree_entered.connect(go, CONNECT_ONE_SHOT)
 
 # Entrance (dev145): the children of a container rise and fade in one after another, so a
 # page or a tab's content arrives instead of appearing. Call after filling the container.
@@ -707,7 +759,7 @@ static func _clean_tabs(row: HBoxContainer, names: Array, on_pick: Callable, sel
 		buttons.append(b)
 		map.append(i)
 	row.set_meta("tab_map", map)
-	var paint := func(sel: int):
+	var paint := func(sel: int, animate: bool):
 		for j in buttons.size():
 			var bj: Button = buttons[j]
 			var on: bool = int(map[j]) == sel
@@ -735,14 +787,19 @@ static func _clean_tabs(row: HBoxContainer, names: Array, on_pick: Callable, sel
 				# icon-only when closed, icon + name when open (the open one takes more room)
 				bj.text = String(bj.get_meta("tab_name")) if on else ""
 				bj.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT if on else HORIZONTAL_ALIGNMENT_CENTER
-				bj.size_flags_stretch_ratio = 2.2 if on else 1.0
+				# the open tab WIDENS and the old one narrows over T_MOVE instead of jumping (2026-12-02 motion pass)
+				var want: float = 2.2 if on else 1.0
+				if animate and not Perf.lite() and bj.is_inside_tree() and not is_equal_approx(bj.size_flags_stretch_ratio, want):
+					bj.create_tween().tween_property(bj, "size_flags_stretch_ratio", want, T_MOVE).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+				else:
+					bj.size_flags_stretch_ratio = want
 			press_fx(bj)
 	for j in buttons.size():
 		var i: int = int(map[j])
 		buttons[j].pressed.connect(func():
-			paint.call(i)
+			paint.call(i, true)
 			on_pick.call(i))
-	paint.call(tab_shown(names, selected, hidden))
+	paint.call(tab_shown(names, selected, hidden), false)
 	tab_dots(row, dots)
 	if buttons.size() <= 1:   # one tab only (the others not reached yet): nothing to switch, so no strip at all
 		row.visible = false
@@ -777,12 +834,20 @@ static func screen_title(text: String) -> Label:
 # ---- page transitions (dev157): one style everywhere, no black cuts ----
 # A page arrives: it rises a little and fades in over the world behind it (the Home
 # wallpaper or its own MenuBackdrop). Replaces the old fade-from-black overlays.
+# Home's bottom bar sets nav_dir while it changes tabs (1 = the new tab lies to the right, -1 = left): the page
+# then slides in sideways from that side instead of rising (2026-12-02 motion pass). 0 = the usual rise.
+static var nav_dir := 0
 static func enter(page: Control) -> void:
 	if page.is_inside_tree():
 		tap_fix(page.get_tree())
 	page.modulate.a = 0.0
 	var y0 := page.position.y
-	page.position.y = y0 + 28.0
+	var dir: int = nav_dir if not Perf.lite() else 0
+	var x0 := page.position.x
+	if dir != 0:
+		page.position.x = x0 + 40.0 * float(dir)
+	else:
+		page.position.y = y0 + 28.0
 	# The motion starts two frames after the page is built (2026-12-01): the frame that builds a page and its
 	# first draw are the long ones, and a tween started before them jumped a third of the way at once (menu
 	# stutter on dev408, tools/dev/menu_probe.gd). Hidden meanwhile, so nothing shows the wait.
@@ -793,7 +858,10 @@ static func enter(page: Control) -> void:
 			return
 	var tw := page.create_tween().set_parallel(true)
 	tw.tween_property(page, "modulate:a", 1.0, 0.22)
-	tw.tween_property(page, "position:y", y0, 0.3).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	if dir != 0:
+		tw.tween_property(page, "position:x", x0, T_MOVE).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	else:
+		tw.tween_property(page, "position:y", y0, 0.3).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 
 # A page leaves: it sinks and fades, then frees itself. Returns at once.
 static func leave(page: Control) -> void:
@@ -803,7 +871,10 @@ static func leave(page: Control) -> void:
 			c.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var tw := page.create_tween().set_parallel(true)
 	tw.tween_property(page, "modulate:a", 0.0, 0.16)
-	tw.tween_property(page, "position:y", page.position.y + 18.0, 0.16).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+	if nav_dir != 0 and not Perf.lite():   # a bottom-bar tab change: it leaves the other way, sideways
+		tw.tween_property(page, "position:x", page.position.x - 30.0 * float(nav_dir), 0.16).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+	else:
+		tw.tween_property(page, "position:y", page.position.y + 18.0, 0.16).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
 	tw.chain().tween_callback(page.queue_free)
 
 # A floating panel (pause menu, pop-ups) pops into place: from slightly small and clear.
@@ -1039,10 +1110,25 @@ static func popup_title(text: String) -> Label:
 # A row of SUB-TABS under a page's main tab strip: dark pills, the open one lighter. One style for
 # the Workshop (Parts / Gear / Craft), the Shop sections and the Collection categories, so a
 # second white strip never sits under the first. `dots` = red dots by index. tab_dots() works on it.
+# The row is rebuilt on every pick, so the lit pill is drawn by the ROW and glides from the tab that was open
+# to the new one (2026-12-02 motion pass); the open button itself is see-through.
+# Only a row rebuilt for a PICK glides: a tap notes the tab it came from (and when), the next row of the same
+# names within a moment takes it. A page built fresh (opened again later) starts still on its own tab.
+static var _sub_from := {}   # key -> [from index, ticks msec of the tap]
 static func sub_tabs(names: Array, selected: int, on_pick: Callable, dots: Array = []) -> HBoxContainer:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
 	var map: Array = []
+	var key := ",".join(names)
+	var from_i: int = selected
+	if _sub_from.has(key):
+		var note: Array = _sub_from[key]
+		_sub_from.erase(key)
+		if Time.get_ticks_msec() - int(note[1]) < 600:
+			from_i = clampi(int(note[0]), 0, maxi(names.size() - 1, 0))
+	var lit := accented(pill(CARD_HI, 18, Vector2(8, 2)), SURF_NONE)
+	var clear := pill(Color(0, 0, 0, 0), 18, Vector2(8, 2))
+	var btns: Array = []
 	for i in names.size():
 		var b := TapButton.new()
 		b.text = String(names[i])
@@ -1050,19 +1136,37 @@ static func sub_tabs(names: Array, selected: int, on_pick: Callable, dots: Array
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.add_theme_font_size_override("font_size", 13)
 		var on: bool = i == selected
-		var sb := accented(pill(CARD_HI if on else Color(CARD, 0.6), 18, Vector2(8, 2)), SURF_NONE)   # a pill with the card depth (rule 7)
+		var sb: StyleBox = clear if on else accented(pill(Color(CARD, 0.6), 18, Vector2(8, 2)), SURF_NONE)   # a pill with the card depth (rule 7)
 		for st in ["normal", "hover", "pressed", "disabled"]:
 			b.add_theme_stylebox_override(st, sb)
 		b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 		for c in ["font_color", "font_hover_color", "font_pressed_color"]:
 			b.add_theme_color_override(c, TEXT if on else SOFT)
 		var k: int = i
-		b.pressed.connect(func(): on_pick.call(k))
+		b.pressed.connect(func():
+			_sub_from[key] = [selected, Time.get_ticks_msec()]
+			on_pick.call(k))
 		press_fx(b)
 		row.add_child(b)
 		map.append(i)
+		btns.append(b)
 	row.set_meta("tab_map", map)
 	row.set_meta("sub_tabs", true)   # (reveal_under looks for it)
+	if selected >= 0 and selected < btns.size():
+		row.set_meta("glide", 1.0 if (from_i == selected or Perf.lite()) else 0.0)
+		row.draw.connect(func():
+			var a: Control = btns[from_i] if from_i < btns.size() else btns[selected]
+			var b2: Control = btns[selected]
+			if b2.size.x <= 0.0:
+				return
+			var e: float = back_out(clampf(float(row.get_meta("glide", 1.0)), 0.0, 1.0))
+			row.draw_style_box(lit, Rect2(a.position.lerp(b2.position, e), a.size.lerp(b2.size, e))))
+		row.resized.connect(row.queue_redraw)
+		if float(row.get_meta("glide")) < 1.0:
+			row.ready.connect(func():
+				row.create_tween().tween_method(func(v: float):
+					row.set_meta("glide", v)
+					row.queue_redraw(), 0.0, 1.0, T_MOVE + 0.06))
 	tab_dots(row, dots)
 	return row
 
@@ -1210,6 +1314,12 @@ static func close_sheet(layer: Node) -> void:
 	if not layer.is_inside_tree() or DisplayServer.get_name() == "headless":
 		layer.queue_free()
 		return
+	# a house sheet slides back down the way it came (from wherever a finger left it): sheet_drag.gd
+	var sl: Control = layer.get_meta("slider") as Control if layer.has_meta("slider") else null
+	var sp: Control = layer.get_meta("panel") as Control if layer.has_meta("panel") else null
+	if sl != null and is_instance_valid(sl):
+		SheetDrag.slide_out(layer as Control, sl, sp)
+		return
 	var tw := layer.create_tween().set_parallel(true)
 	var i := 0
 	for c in layer.get_children():
@@ -1292,21 +1402,19 @@ static func sheet_frame(host: Control, on_close: Callable = Callable(), accent: 
 	ss.content_margin_left = SHEET_PAD
 	ss.content_margin_right = SHEET_PAD
 	ss.content_margin_top = 8
-	ss.content_margin_bottom = 22
+	ss.content_margin_bottom = 22 + SheetDrag.LIP   # (a lip below the screen: pulled up a little, no gap shows)
 	panel.add_theme_stylebox_override("panel", ss)
 	surface(dim, SURF_NONE, "dim")         # the page behind is pushed back, not blacked out (rule 7)
 	surface(panel, accent, "sheet")        # the sheet is lit from its top edge, in the colour of what it holds
 	panel.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 	panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	panel.offset_bottom = SheetDrag.LIP
+	panel.set_meta("lip", true)
 	slider.add_child(panel)
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 12)
 	panel.add_child(col)
-	var grip := Control.new()   # the small handle: "this slides"
-	grip.custom_minimum_size = Vector2(0, 8)
-	grip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	grip.draw.connect(func(): grip.draw_style_box(pill(Color(1, 1, 1, 0.16), 2, Vector2.ZERO), Rect2(grip.size.x * 0.5 - 20.0, 2.0, 40.0, 4.0)))
-	col.add_child(grip)
+	col.add_child(sheet_grip())   # the handle: "this slides" - and it does (drag it down: sheet_drag.gd)
 	var sc := ScrollContainer.new()
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	col.add_child(sc)
@@ -1328,12 +1436,14 @@ static func sheet_frame(host: Control, on_close: Callable = Callable(), accent: 
 	body.resized.connect(fit_h)
 	fit_h.call_deferred()
 	smooth_scroll(sc)
+	# a drawer (Rudy 2026-12-02): drag it down by its handle, its head or any still part to close it; its list
+	# hands the drag over once it is scrolled to the top. Closing by drag runs `closer` (on_close once).
+	layer.set_meta("slider", slider)
+	layer.set_meta("panel", panel)
+	var drag := SheetDrag.attach(layer, dim, slider, panel, sc, closer)
 	if host.is_inside_tree() and DisplayServer.get_name() != "headless":
-		dim.modulate.a = 0.0
-		dim.create_tween().tween_property(dim, "modulate:a", 1.0, 0.12 if Perf.lite() else 0.2)
-		slider.position.y = 80.0 if Perf.lite() else 520.0
-		slider.create_tween().tween_property(slider, "position:y", 0.0, 0.16 if Perf.lite() else 0.32).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	return {"layer": layer, "body": body, "foot": foot, "close": closer}
+		drag.rise()   # rises from just below the screen edge, by its own height, ease-out 0.28 s; the dim fades in with it
+	return {"layer": layer, "body": body, "foot": foot, "close": closer, "panel": panel, "drag": drag, "dim": dim}
 
 # rows of a list arrive one after the other (a fade only, 30 ms apart: safe inside any container or
 # scroller, where moving a row by hand can leave it out of place). Nothing runs once they are in.
@@ -1382,6 +1492,7 @@ static func sheet_bar(value: float, top: float, text: String = "", col: Color = 
 	bar.add_theme_stylebox_override("background", pill(Color(0.1, 0.153, 0.25), 4, Vector2.ZERO))
 	bar.add_theme_stylebox_override("fill", pill(col, 4, Vector2.ZERO))
 	v.add_child(bar)
+	glide_bar(bar)   # it fills to its value as the sheet opens (2026-12-02 motion pass)
 	if text != "":
 		v.add_child(label(text, 12, SOFT, HORIZONTAL_ALIGNMENT_CENTER))
 	return v
@@ -1961,3 +2072,11 @@ static func surface_hook(tree: SceneTree) -> void:
 		seen.call(n)
 		for ch in n.get_children():
 			walk.append(ch)
+
+# the handle at the top of every drawer (sheet_frame, and the hand-built sheets that use SheetDrag)
+static func sheet_grip() -> Control:
+	var grip := Control.new()
+	grip.custom_minimum_size = Vector2(0, 10)
+	grip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	grip.draw.connect(func(): grip.draw_style_box(pill(Color(1, 1, 1, 0.22), 2, Vector2.ZERO), Rect2(grip.size.x * 0.5 - 22.0, 3.0, 44.0, 5.0)))
+	return grip

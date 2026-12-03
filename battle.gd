@@ -282,6 +282,14 @@ var _outro_t := -1.0              # >= 0: stage won, the closing flight is playi
 var _outro_lift := -1.0           # when (in _outro_t) he lifted off
 var _press := {}                 # finger down: {pos, t, moved} (long-press on a turret shows its range)
 var _boss_bar_hp := 0.0           # the white "damage taken" chunk that trails the boss bar
+# the hero's HP bar and the XP bar glide (motion pass 2026-12-02): a pale "lost" chunk that holds, then shrinks;
+# the XP fill chases its value and wraps through the end on a level-up. _hud_bars_step / _draw_hud.
+var _hp_seen := -1.0
+var _hp_lag := -1.0
+var _hp_hold := 0.0
+var _hp_flash := 0.0
+var _xp_shown := -1.0           # in levels: run_level + the share of the next one
+var _xp_flash := 0.0
 var _boss_bar_max := 0.0
 var _boss_bar_in := 0.0           # 0 -> 1 as the boss bar slides in
 var _boss_flash := 0.0            # the bar flashes when a layer breaks
@@ -1144,6 +1152,7 @@ func _process(delta: float) -> void:
 		position = Vector2(0, _safe_top)
 		queue_redraw()
 		return
+	_hud_bars_step(delta)
 	delta *= game_speed
 	if _lesson > 0 and _lesson < 4:
 		delta = _lesson_step(delta)   # the ability lesson on stage 1: the world slows while it waits for the tap
@@ -1166,7 +1175,7 @@ func _process(delta: float) -> void:
 	_aegis_flash = maxf(_aegis_flash - delta * 1.2, 0.0)
 	var vy: float = (soldier_pos.y - prev_soldier_y) / maxf(delta, 0.001)
 	prev_soldier_y = soldier_pos.y
-	vy_smooth = lerpf(vy_smooth, vy, 0.15)
+	vy_smooth = lerpf(vy_smooth, vy, 1.0 - exp(-9.75 * delta))   # (= 0.15 a frame at 60 fps, the same feel at 30 or 120)
 	_bc_tick(delta)
 	_hevo_tick(delta)
 	_hevo_tick2(delta)
@@ -4295,6 +4304,7 @@ func _open_cards() -> void:
 		dim.modulate.a = 1.0
 	else:
 		dim.create_tween().tween_property(dim, "modulate:a", 1.0, 0.18)   # the fight dims, it does not blink dark
+	dim.set_meta("pick_dim", true)   # (_cards_leave leaves the dim to _undim)
 	dim.mouse_filter = Control.MOUSE_FILTER_STOP
 	_card_panel.add_child(dim)
 	var evo_pick: bool = _evo_due > 0 and _evo_any()
@@ -4325,6 +4335,7 @@ func _open_cards() -> void:
 	for i in picks.size():
 		var id: String = picks[i]
 		var card := _make_card(id, Vector2(x0 + i * (cw + gap), FIELD_H * 0.5 - 190), Vector2(cw, ch))
+		card.set_meta("pick_id", id)   # (_cards_leave: the picked one flies to where it goes)
 		_card_panel.add_child(card)
 		# the three cards rise in one after another and settle with a small overshoot
 		card.pivot_offset = Vector2(cw, ch) * 0.5
@@ -4393,6 +4404,22 @@ func _open_cards() -> void:
 	if _card_panel.get_child_count() > 3:
 		Tips.first(get_tree(), [["cards", _card_panel.get_child(3)]])   # the first card
 	_card_panel.add_child(refresh)
+	# the words and buttons arrive too (motion pass 2026-12-02; they used to appear in one frame): the title and
+	# its line drop 6 px into place as they fade, the buttons and the hint fade in after the third card
+	if not _card_panel.visible and not Perf.lite() and DisplayServer.get_name() != "headless":
+		for c in _card_panel.get_children():
+			if not (c is Control) or c.is_queued_for_deletion() or c.has_meta("pick_dim") or c.has_meta("pick_id"):
+				continue
+			var ctl: Control = c
+			ctl.modulate.a = 0.0
+			var tw := ctl.create_tween().set_parallel(true)
+			if ctl == title or ctl == sub:
+				var y0: float = ctl.position.y
+				ctl.position.y = y0 - 6.0
+				tw.tween_property(ctl, "position:y", y0, 0.15).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+				tw.tween_property(ctl, "modulate:a", 1.0, 0.15)
+			else:
+				tw.tween_property(ctl, "modulate:a", 1.0, 0.18).set_delay(0.25)
 	_card_panel.visible = true
 
 # A card's picture: Luna's cards/pic_<id>.png, else a menu icon. A fusion without its
@@ -4725,6 +4752,7 @@ func _card_info(id: String) -> void:
 	p.create_tween().tween_property(p, "modulate:a", 1.0, 0.15)
 
 func _pick_card(id: String) -> void:
+	_cards_leave(id)   # the pick does not cut away: the cards leave in motion while the fight resumes (motion pass)
 	var cs := _read_save()   # the collection book (Codex): a card picked for the first time ever goes in
 	if Codex.note_card(cs, id):
 		_write_save({"cards_seen": cs.cards_seen})
@@ -4899,6 +4927,88 @@ func _pick_twice(id: String) -> void:
 	_replaying = false
 	_pick_card(id)
 
+# THE PICK LEAVES (2026-12-02 motion pass; it used to vanish in one frame). The cards move to a layer of their
+# own so the panel can close (or open the next pick) at once and the fight resumes under the motion: the card
+# taken shrinks and flies to where it goes (its slot in the HUD card row; an evolution flies INTO the hero),
+# the others drop 20 px and fade, the title and buttons fade. The dim is _undim's. No text is added.
+func _cards_leave(id: String) -> void:
+	if _preview or _replaying or not _card_panel.visible or DisplayServer.get_name() == "headless":
+		return
+	var out := Control.new()
+	out.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(out)
+	var evo: bool = Cards.is_evo(id)
+	var to: Vector2 = soldier_pos if evo else _card_row_slot(id)
+	var lite: bool = Perf.lite()
+	for c in _card_panel.get_children():
+		if not (c is Control) or c.is_queued_for_deletion() or c.has_meta("pick_dim"):
+			continue
+		var ctl: Control = c
+		_card_panel.remove_child(ctl)
+		out.add_child(ctl)
+		ctl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var tw := ctl.create_tween().set_parallel(true)
+		if String(ctl.get_meta("pick_id", "")) == id and not lite:
+			ctl.pivot_offset = ctl.size * 0.5
+			ctl.z_index = 2
+			var s: float = 0.22 if evo else 0.13   # (a HUD slot is 18 px; the card 144)
+			tw.tween_property(ctl, "position", to - ctl.size * 0.5, 0.28).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+			tw.tween_property(ctl, "scale", Vector2(s, s), 0.28).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+			tw.tween_property(ctl, "modulate:a", 0.0, 0.08).set_delay(0.22)
+		else:
+			tw.tween_property(ctl, "position:y", ctl.position.y + 20.0, 0.15).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+			tw.tween_property(ctl, "modulate:a", 0.0, 0.15)
+	var life := out.create_tween()
+	life.tween_interval(0.32)
+	life.tween_callback(func():
+		if evo and not lite:   # it lands IN him: his body pops as the evolution takes
+			_burst(soldier_pos, 30.0, Cards.COLOR.fusion, 12)
+			if _rig_view != null:
+				_rig_view.cast()
+		out.queue_free())
+
+# the HP and XP bars' shown values, a step a frame (cheap: a few floats; battery saver = drawn at the value)
+func _hud_bars_step(dt: float) -> void:
+	var hk: float = clampf(pilot_hp / maxf(pilot_hp_max, 1.0), 0.0, 1.0)
+	var xt: float = float(run_level) + clampf(run_xp / maxf(_xp_need(), 1.0), 0.0, 1.0)
+	if Perf.lite() or _hp_seen < 0.0:
+		_hp_seen = hk
+		_hp_lag = hk
+		_xp_shown = xt
+		return
+	if hk < _hp_seen - 0.0001:   # a hit: the chunk holds a beat, the fill blinks white
+		_hp_hold = 0.25
+		_hp_flash = 1.0
+	_hp_seen = hk
+	_hp_flash = maxf(_hp_flash - dt * 10.0, 0.0)
+	if _hp_lag <= hk:   # healed: no chunk
+		_hp_lag = hk
+	elif _hp_hold > 0.0:
+		_hp_hold -= dt
+	else:
+		_hp_lag = lerpf(_hp_lag, hk, 1.0 - exp(-9.0 * dt))
+		if _hp_lag - hk < 0.003:
+			_hp_lag = hk
+	if xt < _xp_shown or xt - _xp_shown > 2.0:   # a new fight state or a long jump: no chase
+		_xp_shown = xt if xt < _xp_shown else xt - 1.0
+	var was_lv: int = floori(_xp_shown)
+	_xp_shown = lerpf(_xp_shown, xt, 1.0 - exp(-10.0 * dt))
+	if xt - _xp_shown < 0.002:
+		_xp_shown = xt
+	if floori(_xp_shown) > was_lv:   # it ran through the end: a flash as it wraps
+		_xp_flash = 1.0
+	_xp_flash = maxf(_xp_flash - dt * 4.0, 0.0)
+
+# where a card sits in the HUD card row (_draw_card_row at (14, HUD_H + 26), 18 px boxes 23 px apart); a card
+# taken for the first time goes at the end
+func _card_row_slot(id: String) -> Vector2:
+	var ids: Array = card_levels.keys()
+	var i: int = ids.find(id)
+	if i < 0:
+		i = ids.size()
+	var room: int = maxi(int((FIELD_W - 150.0 - 14.0) / 23.0), 1)
+	return Vector2(14.0 + float(mini(i, room - 1)) * 23.0 + 9.0, HUD_H + 26.0 + 9.0)
+
 # the TOP (fifth) pick of a card: only its moment now (Rudy 2026-12-02: no extra trick on top; the old
 # tricks moved into the evolutions, _fuse)
 func _overcharge(_id: String) -> void:
@@ -4968,6 +5078,7 @@ func _fuse(id: String) -> void:
 	_burst(soldier_pos, 46.0, pink, 26)
 	_fx_add("nova", soldier_pos, 60.0, 0.6, 0.0, 2.2, pink)
 	shake = maxf(shake, 0.35)
+	hitstop = maxf(hitstop, 0.15)   # the bigger event gets the bigger beat (an overcharge has 0.12): motion pass 2026-12-02
 
 # The three cards of a pick; a ready fusion takes the middle slot.
 # capture hook (tools/dev/capture.gd CAP_CALL="_dbg_cards|sparks_weld,frost_freeze,nyx_mark"): a pick of these cards
@@ -5706,6 +5817,12 @@ func _end_place(p: PanelContainer, v: VBoxContainer, dim: ColorRect, obj_rows: A
 	var pt := p.create_tween().set_parallel(true)
 	pt.tween_property(p, "modulate:a", 1.0, 0.25)
 	pt.tween_property(p, "position:y", p.position.y - 30.0, 0.35).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	# ... and what is on it arrives row by row (loot, objectives, damage, buttons) instead of all at once
+	# (motion pass 2026-12-02; a fade only, safe inside the container and the scroller)
+	var rows_box: Node = v
+	if v.get_child_count() > 0 and v.get_child(0) is ScrollContainer and v.get_child(0).get_child_count() > 0:
+		UIKit.fade_rows(v.get_child(0).get_child(0), 0.05)
+	UIKit.fade_rows(rows_box, 0.05)
 
 # the loot tiles in centred rows: five big ones a row, or seven small ones when a lucky stage drops a lot
 func _loot_rows(src: Control) -> Control:
@@ -6563,8 +6680,11 @@ func _draw_hud() -> void:
 	_hc.draw_texture_rect(heart, Rect2(bar.position.x - 20.0, y2 - 13.0, 15.0, 15.0 * heart.get_height() / heart.get_width()), false)
 	_hc.draw_style_box(UIKit.pill(Color(0.16, 0.05, 0.08, 0.9), 6, Vector2.ZERO), bar)
 	var hk := clampf(pilot_hp / maxf(pilot_hp_max, 1.0), 0.0, 1.0)
+	if _hp_lag > hk + 0.003:   # what the last hit took: a pale chunk that holds, then shrinks (_hud_bars_step)
+		_hc.draw_style_box(UIKit.pill(Color(1.0, 0.86, 0.86, 0.6), 6, Vector2.ZERO), Rect2(bar.position, Vector2(maxf(bar.size.x * _hp_lag, 12.0), bar.size.y)))
 	if hk > 0.0:
-		_hc.draw_style_box(UIKit.pill(Color(1.0, 0.35, 0.42) if hk > 0.3 else Color(1.0, 0.2, 0.25), 6, Vector2.ZERO), Rect2(bar.position, Vector2(maxf(bar.size.x * hk, 12.0), bar.size.y)))
+		var hcol: Color = Color(1.0, 0.35, 0.42) if hk > 0.3 else Color(1.0, 0.2, 0.25)
+		_hc.draw_style_box(UIKit.pill(hcol.lerp(Color.WHITE, 0.7 * _hp_flash), 6, Vector2.ZERO), Rect2(bar.position, Vector2(maxf(bar.size.x * hk, 12.0), bar.size.y)))
 	_hc.draw_string(title_font, Vector2(bar.position.x, y2 - 1.0), "%d / %d" % [ceili(pilot_hp), roundi(pilot_hp_max)], HORIZONTAL_ALIGNMENT_CENTER, int(bar.size.x), 10, Color.WHITE)
 	# a trial's advantages and disadvantages, announced under the bar for the first seconds
 	if not _mods.is_empty() and time_alive > 3.5 and time_alive < 11.0 and not picking:   # after the objectives box has gone
@@ -6588,6 +6708,8 @@ func _draw_hud() -> void:
 	# run XP: a thin pill under the bar, filled cyan to purple, the run level on a chip
 	var need := _xp_need()
 	var xp := clampf(run_xp / need, 0.0, 1.0)
+	if _xp_shown >= 0.0 and not Perf.lite():   # the shown fill chases the real one and wraps through the end (_hud_bars_step)
+		xp = clampf(_xp_shown - floorf(_xp_shown), 0.0, 1.0)
 	var track := Rect2(70, HUD_H + 7, FIELD_W - 84, 5)
 	if not _rc_on: _hc.draw_style_box(UIKit.pill(Color(0.1, 0.153, 0.25, 0.9), 3, Vector2.ZERO), track)
 	if xp > 0.02 and not _rc_on:   # (an Expedition has no XP bar: nothing levels in its fights)
@@ -6597,6 +6719,8 @@ func _draw_hud() -> void:
 		for q in pts:
 			cols.append(Glass.CYAN.lerp(Glass.PURPLE, clampf((q.x - track.position.x) / track.size.x, 0.0, 1.0)))
 		_hc.draw_polygon(pts, cols)
+	if _xp_flash > 0.0 and not _rc_on:   # a level came: the track blinks as the fill wraps round
+		_hc.draw_style_box(UIKit.pill(Color(1, 1, 1, 0.55 * _xp_flash), 3, Vector2.ZERO), track)
 	var chip := Rect2(14, HUD_H, 48, 19)
 	if not _rc_on: _hc.draw_style_box(UIKit.pill(Color(0.094, 0.145, 0.239, 0.95), 9, Vector2.ZERO), chip)
 	if not _rc_on: _hc.draw_string(title_font, Vector2(chip.position.x, chip.position.y + 14), "LV %d" % run_level, HORIZONTAL_ALIGNMENT_CENTER, chip.size.x, 11, Color(0.9, 0.84, 1.0))
@@ -9752,9 +9876,14 @@ func _use_pulse() -> void:
 	for i in Base.SLOTS:
 		_pod_ping_t[i] = time_alive
 
+var _pulse_pop := 0.0           # the moment the charge turns READY: a 0.3 s pop of the gold ring (motion pass)
 var _ai_pulse := 1.0
 func _update_pulse(delta: float) -> void:
+	var was_t: float = _pulse_t
 	_pulse_t = maxf(_pulse_t - delta, 0.0)
+	if was_t > 0.0 and _pulse_t <= 0.0 and not Perf.lite():
+		_pulse_pop = 0.3
+	_pulse_pop = maxf(_pulse_pop - delta, 0.0)
 	_pulse_live = maxf(_pulse_live - delta, 0.0)
 	_pulse_flash = maxf(_pulse_flash - delta * 1.6, 0.0)
 	_pulse_drone_t = maxf(_pulse_drone_t - delta, 0.0)
@@ -9800,22 +9929,27 @@ func _draw_pulse() -> void:
 		draw_arc(bp, 30.0 if _pulse_dmg_t > 0.0 else 20.0, -PI / 2.0, -PI / 2.0 + TAU * bk, 40, Color(cyan, 0.8), 2.0, true)
 	if ready:
 		var beat := 0.5 + 0.5 * sin(time_alive * 5.0)
-		draw_arc(eye, 21.0 + 2.0 * beat, 0.0, TAU, 48, Color(1.0, 0.78, 0.27, 0.7 + 0.3 * beat), 2.5, true)
+		var pk: float = 1.0 - _pulse_pop / 0.3   # 0..1 through the ready pop (1 = none running)
+		var pop: float = 1.0 + 0.25 * sin(PI * pk) if _pulse_pop > 0.0 else 1.0
+		draw_arc(eye, (21.0 + 2.0 * beat) * pop, 0.0, TAU, 48, Color(1.0, 0.78, 0.27, 0.7 + 0.3 * beat), 2.5, true)
+		if _pulse_pop > 0.0:   # ... and a soft gold ring breaks off it
+			draw_arc(eye, 21.0 + 34.0 * (1.0 - pow(1.0 - pk, 3.0)), 0.0, TAU, 48, Color(1.0, 0.78, 0.27, 0.6 * (1.0 - pk)), 2.0, true)
 	else:
 		draw_arc(eye, 21.0, 0.0, TAU, 48, Color(1, 1, 1, 0.1), 2.0, true)
 		draw_arc(eye, 21.0, -PI / 2.0, -PI / 2.0 + TAU * clampf(1.0 - _pulse_t / _pulse_wait(), 0.0, 1.0), 48, Color(cyan, 0.85), 2.5, true)
 	if _pulse_live > 0.0:
 		var k := minf(_pulse_live / PULSE_T, 1.0)
+		var fade: float = clampf(_pulse_live / 0.3, 0.0, 1.0)   # the wall fades over its last 0.3 s (it used to snap off)
 		var c := Vector2(FIELD_W * 0.5, BASE_Y)
 		var pts := Backdrop._ell_pts(c, DOME_RX + 4.0, DOME_RY + 4.0, PI, TAU)
-		draw_polyline(pts, Color(1, 1, 1, 0.35 + 0.4 * k), 5.0, true)
-		draw_polyline(pts, Color(cyan, 0.9), 2.0, true)
+		draw_polyline(pts, Color(1, 1, 1, (0.35 + 0.4 * k) * fade), 5.0, true)
+		draw_polyline(pts, Color(cyan, 0.9 * fade), 2.0, true)
 		if _p2.has("dome_shell"):   # the wall while the pulse holds: Luna s shell lit up bright over the dome
-			draw_texture_rect(_p2["dome_shell"], Rect2(c.x - DOME_RX - 4.0, c.y - DOME_RY - 4.0, DOME_RX * 2.0 + 8.0, DOME_RY + 4.0), false, Color(cyan.lerp(Color.WHITE, 0.5), 0.55 + 0.25 * sin(time_alive * 12.0)))
+			draw_texture_rect(_p2["dome_shell"], Rect2(c.x - DOME_RX - 4.0, c.y - DOME_RY - 4.0, DOME_RX * 2.0 + 8.0, DOME_RY + 4.0), false, Color(cyan.lerp(Color.WHITE, 0.5), (0.55 + 0.25 * sin(time_alive * 12.0)) * fade))
 		else:
-			draw_colored_polygon(Backdrop._ell_pts(c, DOME_RX, DOME_RY, PI, TAU), Color(cyan, 0.06 + 0.06 * sin(time_alive * 12.0)))
+			draw_colored_polygon(Backdrop._ell_pts(c, DOME_RX, DOME_RY, PI, TAU), Color(cyan, (0.06 + 0.06 * sin(time_alive * 12.0)) * fade))
 	if _pulse_flash > 0.0:
-		draw_arc(eye, 21.0 + 150.0 * (1.0 - _pulse_flash), 0.0, TAU, 64, Color(cyan, _pulse_flash), 3.0, true)
+		draw_arc(eye, 21.0 + 150.0 * (1.0 - pow(_pulse_flash, 3.0)), 0.0, TAU, 64, Color(cyan, _pulse_flash), 3.0, true)   # eased out: fast off the core, slowing as it spreads
 
 # capture hook (tools/dev/capture.gd CAP_CALL="_dbg_pulse"): the Core Pulse fires now
 func _dbg_pulse() -> void:
@@ -10984,7 +11118,20 @@ func _boss_enter_step(e: Dictionary, delta: float) -> void:
 		e["card"] = _intro   # the first-meeting card waits until she is in
 		_intro = {}
 	var k: float = clampf(float(e.t) / BOSS_ENTER_T, 0.0, 1.0)
-	e.pos = Vector2(FIELD_W * 0.5, lerpf(BOSS_ENTER_FROM, 210.0, 1.0 - pow(1.0 - k, 2.2)))
+	# she comes down 10 px PAST her place and settles back over the last quarter (motion pass 2026-12-02: she
+	# used to stop dead); the landing (nova, shake, roar) hits at the bottom of that, as she lands
+	if k < 0.75:
+		e.pos = Vector2(FIELD_W * 0.5, lerpf(BOSS_ENTER_FROM, 220.0, 1.0 - pow(1.0 - k / 0.75, 2.2)))
+	else:
+		var ks: float = (k - 0.75) / 0.25
+		e.pos = Vector2(FIELD_W * 0.5, lerpf(220.0, 210.0, ks * ks * (3.0 - 2.0 * ks)))
+		if not e.has("landed"):
+			e["landed"] = true
+			Sfx.play("boss")
+			shake = maxf(shake, 0.7)
+			_buzz(90)
+			_fx_add("nova", e.pos, 150.0, 0.5, 0.0, 2.4, Color(_boss_col(String(e.type)), 0.9))
+			rings.append({"pos": Vector2(e.pos), "life": 0.6, "max": 0.6, "r": 300.0, "col": _boss_col(String(e.type))})
 	shake = maxf(shake, 0.42)   # a steady, gentle tremble
 	if int(float(e.t) / 0.4) != int((float(e.t) - delta) / 0.4):
 		_buzz(45)
@@ -10999,11 +11146,7 @@ func _boss_enter_step(e: Dictionary, delta: float) -> void:
 		e.arrived = true
 		_boss_bar_in = 1.0
 		_boss_bar_hp = e.hp
-		Sfx.play("boss")
-		shake = maxf(shake, 0.7)
-		_buzz(90)
-		_fx_add("nova", e.pos, 150.0, 0.5, 0.0, 2.4, Color(_boss_col(String(e.type)), 0.9))
-		rings.append({"pos": Vector2(e.pos), "life": 0.6, "max": 0.6, "r": 300.0, "col": _boss_col(String(e.type))})
+		e.erase("landed")   # (the landing played at the bottom of the settle, above)
 		if e.has("card"):
 			_intro = e.card
 			_intro.t = 0.0

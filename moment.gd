@@ -14,6 +14,11 @@ static func show(host: Control, o: Dictionary) -> Control:
 	layer.set_anchors_preset(Control.PRESET_FULL_RECT)
 	layer.mouse_filter = Control.MOUSE_FILTER_STOP   # nothing behind it can be tapped
 	host.add_child(layer)
+	layer.add_to_group("sheet_cover")   # a drawer under it does not take a drag (sheet_drag.gd)
+	layer.add_to_group("motion")   # full frame rate for its entrance (perf_idle.gd); it leaves the group after 1.5 s
+	layer.get_tree().create_timer(1.5).timeout.connect(func():
+		if is_instance_valid(layer):
+			layer.remove_from_group("motion"))
 	var dim := UIKit.moment_bg(col, Vector2(0.5, 0.34))   # lit in the colour of what opened, not a flat black (rule 7)
 	layer.add_child(dim)
 	layer.modulate.a = 0.0
@@ -35,9 +40,10 @@ static func show(host: Control, o: Dictionary) -> Control:
 	rays.create_tween().tween_property(rays, "scale", Vector2.ONE, 0.5).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	if not Perf.lite():
 		rays.create_tween().set_loops().tween_property(rays, "rotation", TAU, 24.0).from(0.0)
+	var pic: TextureRect = null
 	var tex: Texture2D = o.get("tex", null)
 	if tex != null:
-		var pic := TextureRect.new()
+		pic = TextureRect.new()
 		pic.texture = tex
 		pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE   # before the size, or the picture's own size wins
 		pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -71,10 +77,33 @@ static func show(host: Control, o: Dictionary) -> Control:
 	text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var gap := Control.new()
 	gap.custom_minimum_size = Vector2(0, 8)
-	var close := func():
-		var out := layer.create_tween()
-		out.tween_property(layer, "modulate:a", 0.0, 0.2)
-		out.tween_callback(layer.queue_free)
+	# leaving (2026-12-02 motion pass): never a hard cut. "Later" = the picture shrinks back while it all fades;
+	# the gold button = the whole layer steps back (0.96) and fades, THEN takes you there.
+	var leave := func(then: Callable, pic_out: bool):
+		if not is_instance_valid(layer) or layer.has_meta("closing"):
+			return
+		layer.set_meta("closing", true)   # (its buttons stop answering; the layer stays STOP so no tap falls through while it fades)
+		if Perf.lite() or DisplayServer.get_name() == "headless":
+			layer.queue_free()
+			then.call()
+			return
+		if not pic_out:   # the gold button answers at once; the step back plays over the change
+			then.call()
+			then = func(): pass
+			if not is_instance_valid(layer) or layer.is_queued_for_deletion():
+				return
+		var secs: float = 0.2 if pic_out else 0.15
+		layer.pivot_offset = layer.size * 0.5
+		var out := layer.create_tween().set_parallel(true)
+		out.tween_property(layer, "modulate:a", 0.0, secs).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+		if pic_out and pic != null:
+			out.tween_property(pic, "scale", Vector2(0.85, 0.85), secs).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+		elif not pic_out:
+			out.tween_property(layer, "scale", Vector2(0.96, 0.96), secs).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+		out.chain().tween_callback(func():
+			layer.queue_free()
+			then.call())
+	var close := func(): leave.call(func(): pass, true)
 	# "say": true = the commander tells it (the unlock moments on Home): her tile beside the line
 	var told: Control = Commander.line(String(o.get("text", "")), String(o.get("mood", "calm"))) if bool(o.get("say", false)) else text
 	if told != text:
@@ -84,9 +113,7 @@ static func show(host: Control, o: Dictionary) -> Control:
 	if go.is_valid():
 		var gb := UIKit.gold_button(String(o.get("go_text", "SHOW ME")), 20)
 		gb.custom_minimum_size = Vector2(0, 56)
-		gb.pressed.connect(func():
-			layer.queue_free()
-			go.call())
+		gb.pressed.connect(func(): leave.call(go, false))
 		items.append(gb)
 	var later := UIKit.ghost_button("Later" if go.is_valid() else "Got it", 14)
 	later.custom_minimum_size = Vector2(0, 44)
@@ -98,7 +125,13 @@ static func show(host: Control, o: Dictionary) -> Control:
 		(it as Control).modulate.a = 0.0
 		var tw := (it as Control).create_tween()
 		tw.tween_interval(0.25 + 0.12 * i)
-		tw.tween_property(it, "modulate:a", 1.0, 0.25)
+		var ctl: Control = it
+		if not Perf.lite():   # it rises 10 px as it fades in (the box has laid it out by then: the delay is longer than a frame)
+			tw.tween_callback(func(): ctl.set_meta("y0", ctl.position.y))
+			tw.tween_method(func(k: float): ctl.position.y = float(ctl.get_meta("y0", ctl.position.y)) + 10.0 * (1.0 - k), 0.0, 1.0, 0.3).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+			tw.parallel().tween_property(ctl, "modulate:a", 1.0, 0.25)
+		else:
+			tw.tween_property(ctl, "modulate:a", 1.0, 0.25)
 		i += 1
 	Sfx.play("unlock")
 	return layer

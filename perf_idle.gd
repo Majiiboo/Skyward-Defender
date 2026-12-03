@@ -42,5 +42,9 @@ func may_rest() -> bool:
 	if String(sc.scene_file_path).ends_with("battle.tscn"):
 		# a fight rests only while it stands still: the pause menu or an end screen left open
 		return bool(sc.get("paused")) or bool(sc.get("game_over")) or bool(sc.get("stage_cleared")) or bool(sc.get("picking"))   # (a card pick left open stands still too)
+	# a long motion still playing (a pod opening, an unlock moment, a page or sheet moving): keep it smooth.
+	# Such nodes join the group "motion" and leave it (or are freed) when they are done (2026-12-02).
+	if tree.get_node_count_in_group("motion") > 0:
+		return false
 	# a fight preview running inside a page (FightPreview): keep it smooth
 	return tree.root.find_children("*", "SubViewport", true, false).is_empty()
