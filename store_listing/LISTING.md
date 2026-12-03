@@ -246,7 +246,7 @@ Hold the dome
 
 **Picture behind it (a brief for Luna, when she has time):** the domed base with its four pods low in the frame, the swarm coming down in a wedge from the top, one hero between them firing upward, a planet's glow on the horizon. Keep the name and the hero away from the edges (the store crops them). Strong colour from the dome's light and the shots; no flat dark background.
 
-The current store_assets/feature_1024x500.png was made under the old name: it must be redone before upload.
+store_assets/feature_1024x500.png was remade on 2 December 2026 from Luna's title painting and her STARHOLD logo (tools/make_store_assets.gd): the heroes on the left, the logo on the right. The picture described above would still need a new wide painting from her; see ASSETS-TODO.md.
 
 ---
 

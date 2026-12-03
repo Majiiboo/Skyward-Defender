@@ -1,81 +1,128 @@
 extends SceneTree
-# Puts the app icon and the boot logo where the build reads them (store build, 2026-11-28).
-# It paints nothing: it only copies / places pictures that tools/dev/store_art/render.gd already made
-# from Luna's art into store_listing/art/ (three icon candidates A, B, C).
+# The Play Store pictures, put together from Luna's art (2026-12-02, the Starhold name).
+# It paints nothing: it crops, scales, blends and places her pictures.
 #
-#   godot --headless --path . --script res://tools/make_store_assets.gd            (icon A, the default)
-#   ICON=B godot --headless --path . --script res://tools/make_store_assets.gd     (another candidate)
+#   godot --headless --path . --script res://tools/make_store_assets.gd
 #
-# Writes:
-#   store_assets/icon_512.png              the Play Console store icon (upload by hand)
-#   store_assets/icon_192.png              export preset: launcher_icons/main_192x192
-#   store_assets/icon_fg_432.png           export preset: launcher_icons/adaptive_foreground_432x432
-#   store_assets/icon_bg_432.png           export preset: launcher_icons/adaptive_background_432x432
-#   store_assets/icon_mono_432.png         (icon A only) adaptive_monochrome_432x432, left unwired
-#   store_assets/feature_1024x500.png      the Play Console feature graphic (upload by hand)
-#   icon.png                               project.godot application/config/icon (a copy of icon_192)
-#   boot_splash.png                        project.godot application/boot_splash/image: the name logo in
-#                                          the middle 70% of a see-through 1024 square, so "Keep" stretch
-#                                          never runs the letters to the screen edge; the navy comes from
-#                                          application/boot_splash/bg_color
-# store_assets/ has a .gdignore: nothing in it is imported or packed into the game. The export presets
-# point at those files by path, and the exporter reads them straight from disk.
+# Reads (her originals, full size):
+#   art_src/title/title_art.png    her title painting (four heroes, the swarm, the boss shadow, the dome)
+#   title/logo_full.png            the winged STARHOLD / CHIBI HEROES logo (see-through around it)
+#   art_src/title/app_icon.png     her app icon (Nyx firing, two bugs), 1024 square
+#   icon/icon_192.png, icon_fg_432.png, icon_bg_432.png   the launcher icons the export presets use
+# Writes (store_assets/ has a .gdignore: nothing in it goes into the game):
+#   store_assets/feature_1024x500.png   Play Console feature graphic: the heroes on the left, the logo on the right
+#   store_assets/icon_512.png           Play Console store icon: her app icon, nothing added
+#   store_assets/icon_192.png, icon_fg_432.png, icon_bg_432.png   copies of the launcher icons, so this
+#                                       folder holds one matching set (the presets read res://icon/)
+# Before 2026-12-02 this script copied the old candidates from store_listing/art/ (A, B, C) and also wrote
+# icon.png and boot_splash.png; that is in git history. It no longer touches anything outside store_assets/.
+#
+# FEATURE dials (pixels of her painting, which is 1080 x 2400):
+#   HERO_TOP / HERO_BOTTOM: the band with the four heroes (penguin helmet top to the lion's feet)
+#   SKY_TOP: where the sky band starts (boss shadow and swarm) that fills the background
+#   LOGO_W / LOGO_CX / LOGO_CY: the logo's width and centre on the 1024 x 500 picture
 
-const SRC := "res://store_listing/art/"
+const ART := "res://art_src/title/"
 const OUT := "res://store_assets/"
-const SPLASH_SIZE := 1024
+const FW := 1024
+const FH := 500
+const HERO_TOP := 850        # was 925 (helmet 5 px from the top, Nyx's blaster cut): now both clear the outer 5%
+const HERO_BOTTOM := 1765
+const SKY_TOP := 0
+const FEATHER := 110        # px over which the hero band melts into the sky band
+const HERO_X := 28          # the band starts this far in from the left edge (Blaze's mane was flush with it)
+const FEATHER_L := 36       # px over which its left edge melts into the sky
+const LOGO_W := 360
+const LOGO_CX := 826
+const LOGO_CY := 236
 
 func _initialize() -> void:
-	var which := OS.get_environment("ICON").to_upper()
-	if which == "":
-		which = "A"
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(OUT))
 	var gi := FileAccess.open(OUT + ".gdignore", FileAccess.WRITE)
 	if gi:
 		gi.close()
 	var ok := true
-	ok = _copy("icon_%s_512.png" % which, "icon_512.png", Vector2i(512, 512), false) and ok
-	ok = _copy("icon_%s_192.png" % which, "icon_192.png", Vector2i(192, 192), true) and ok
-	ok = _copy("icon_%s_fg_432.png" % which, "icon_fg_432.png", Vector2i(432, 432), true) and ok
-	ok = _copy("icon_%s_bg_432.png" % which, "icon_bg_432.png", Vector2i(432, 432), false) and ok
-	if FileAccess.file_exists(SRC + "icon_%s_mono_432.png" % which):
-		_copy("icon_%s_mono_432.png" % which, "icon_mono_432.png", Vector2i(432, 432), true)
-	_copy("feature_A_1024x500.png", "feature_1024x500.png", Vector2i(1024, 500), false)
-	# the project icon (project.godot application/config/icon): what the engine falls back to and the editor shows
-	var pi := Image.load_from_file(ProjectSettings.globalize_path(OUT + "icon_192.png"))
-	if pi != null and not pi.is_empty():
-		pi.save_png(ProjectSettings.globalize_path("res://icon.png"))
-		print("  icon.png  192 x 192")
-	ok = _splash() and ok
-	print("STORE ASSETS OK (icon %s)" % which if ok else "STORE ASSETS: something is missing, see above")
+	ok = _icon() and ok
+	ok = _feature() and ok
+	for f in ["icon_192.png", "icon_fg_432.png", "icon_bg_432.png"]:
+		ok = _copy_launcher(f) and ok
+	# the old monochrome icon belonged to the penguin candidate; nothing reads it
+	var mono := ProjectSettings.globalize_path(OUT + "icon_mono_432.png")
+	if FileAccess.file_exists(mono):
+		DirAccess.remove_absolute(mono)
+		print("  removed icon_mono_432.png (old penguin candidate, never wired)")
+	print("STORE ASSETS OK" if ok else "STORE ASSETS: something is missing, see above")
 	quit(0 if ok else 1)
 
-# copies one picture and checks its size; see_through false = it must have no see-through pixel
-func _copy(from: String, to: String, want: Vector2i, see_through: bool) -> bool:
-	var im := Image.load_from_file(ProjectSettings.globalize_path(SRC + from))
+func _load(path: String) -> Image:
+	var im := Image.load_from_file(ProjectSettings.globalize_path(path))
 	if im == null or im.is_empty():
-		push_error("missing: " + SRC + from)
+		push_error("missing: " + path)
+		return null
+	return im
+
+func _icon() -> bool:
+	var im := _load(ART + "app_icon.png")
+	if im == null:
 		return false
-	if im.get_size() != want:
-		push_error("%s is %s, wanted %s" % [from, im.get_size(), want])
-		return false
-	if not see_through and im.detect_alpha() != Image.ALPHA_NONE:
-		push_error("%s has see-through pixels; this one must be solid" % from)
-		return false
-	im.save_png(ProjectSettings.globalize_path(OUT + to))
-	print("  ", to, "  ", want.x, " x ", want.y)
+	print("  app_icon.png is ", im.get_size())
+	im.convert(Image.FORMAT_RGB8)       # Google: a full square, no see-through pixel
+	im.resize(512, 512, Image.INTERPOLATE_LANCZOS)
+	im.save_png(ProjectSettings.globalize_path(OUT + "icon_512.png"))
+	print("  icon_512.png  512 x 512  (", FileAccess.get_file_as_bytes(OUT + "icon_512.png").size() / 1024, " KB)")
 	return true
 
-func _splash() -> bool:
-	var logo := Image.load_from_file(ProjectSettings.globalize_path(SRC + "splash_logo.png"))
-	if logo == null or logo.is_empty():
-		push_error("missing: " + SRC + "splash_logo.png")
+func _copy_launcher(f: String) -> bool:
+	var im := _load("res://icon/" + f)
+	if im == null:
 		return false
+	im.save_png(ProjectSettings.globalize_path(OUT + f))
+	print("  ", f, "  ", im.get_width(), " x ", im.get_height(), "  (copy of res://icon/", f, ")")
+	return true
+
+func _feature() -> bool:
+	var art := _load(ART + "title_art.png")
+	var logo := _load("res://title/logo_full.png")   # the cut-out one (her original in art_src has a black ground)
+	if art == null or logo == null:
+		return false
+	art.convert(Image.FORMAT_RGB8)
 	logo.convert(Image.FORMAT_RGBA8)
-	var canvas := Image.create(SPLASH_SIZE, SPLASH_SIZE, false, Image.FORMAT_RGBA8)
-	canvas.fill(Color(0, 0, 0, 0))
-	var at := Vector2i((SPLASH_SIZE - logo.get_width()) / 2, (SPLASH_SIZE - logo.get_height()) / 2)
-	canvas.blit_rect(logo, Rect2i(Vector2i.ZERO, logo.get_size()), at)
-	canvas.save_png(ProjectSettings.globalize_path("res://boot_splash.png"))
-	print("  boot_splash.png  ", SPLASH_SIZE, " x ", SPLASH_SIZE, "  (logo ", logo.get_width(), " px wide in the middle)")
+	var aw := art.get_width()
+	print("  title_art.png is ", art.get_size(), ", logo_full.png is ", logo.get_size())
+	# 1. the background: the sky band (boss shadow, swarm) at the feature's shape, a little soft and dark
+	var sky_h := int(round(float(aw) * FH / FW))
+	var sky := art.get_region(Rect2i(0, SKY_TOP, aw, sky_h))
+	sky.resize(FW / 3, FH / 3, Image.INTERPOLATE_BILINEAR)     # down and up again = a soft blur
+	sky.resize(FW, FH, Image.INTERPOLATE_CUBIC)
+	# 2. the heroes band, scaled to the full height, on the left
+	var hero := art.get_region(Rect2i(0, HERO_TOP, aw, HERO_BOTTOM - HERO_TOP))
+	var hw := int(round(float(aw) * FH / (HERO_BOTTOM - HERO_TOP)))
+	hero.resize(hw, FH, Image.INTERPOLATE_LANCZOS)
+	var out := Image.create(FW, FH, false, Image.FORMAT_RGB8)
+	for y in FH:
+		for x in FW:
+			var s := sky.get_pixel(x, y)
+			# darker towards the logo's middle so the letters stand out (a soft pool of shade)
+			var d := Vector2((x - LOGO_CX) / 260.0, (y - LOGO_CY) / 210.0).length()
+			s = s * lerpf(0.55, 0.85, clampf(d, 0.0, 1.0))
+			var c := s
+			if x >= HERO_X and x < HERO_X + hw:
+				var t := minf(clampf(float(HERO_X + hw - x) / FEATHER, 0.0, 1.0), clampf(float(x - HERO_X) / FEATHER_L, 0.0, 1.0))
+				t = t * t * (3.0 - 2.0 * t)
+				c = s.lerp(hero.get_pixel(x - HERO_X, y), t)
+			c.a = 1.0
+			out.set_pixel(x, y, c)
+	# 3. the logo, trimmed to what is drawn
+	var used := logo.get_used_rect()
+	if used.size.x > 0:
+		logo = logo.get_region(used)
+	var lh := int(round(float(logo.get_height()) * LOGO_W / logo.get_width()))
+	logo.resize(LOGO_W, lh, Image.INTERPOLATE_LANCZOS)
+	var at := Vector2i(LOGO_CX - LOGO_W / 2, LOGO_CY - lh / 2)
+	var rgba := out.duplicate() as Image
+	rgba.convert(Image.FORMAT_RGBA8)
+	rgba.blend_rect(logo, Rect2i(Vector2i.ZERO, logo.get_size()), at)
+	rgba.convert(Image.FORMAT_RGB8)       # Google: 24-bit, no see-through
+	rgba.save_png(ProjectSettings.globalize_path(OUT + "feature_1024x500.png"))
+	print("  feature_1024x500.png  ", FW, " x ", FH, "  heroes ", hw, " px wide, logo ", LOGO_W, " x ", lh, " at ", at)
 	return true

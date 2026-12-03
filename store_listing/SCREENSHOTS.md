@@ -80,7 +80,7 @@ It sits at the top of the store page, and behind the play button if you add a vi
 - Do not just repeat the icon.
 - The game's name may be on it. No other text is needed. No "free", no "new", no "play now".
 - Suggested picture: the dome and its four pods at the bottom, the swarm coming down in a wedge above it, one hero between them firing upward, a boss shape in the sky behind, the name in the middle: "STARHOLD" large, "Chibi Heroes" smaller beneath it.
-- **The current store_assets/feature_1024x500.png still says "Skybound Defender"** and has the penguin in the middle. It must be redone before upload (a brief for Luna; never redrawn in code).
+- **Done 2 December 2026:** store_assets/feature_1024x500.png is now made from Luna's art by `tools/make_store_assets.gd`: the four heroes of her title painting (Blaze the lion in front, the penguin, Nyx, Patch) fill the left two-thirds, they melt into her stormy sky with the swarm, and her winged STARHOLD / CHIBI HEROES logo sits on the right in a pool of shade. Nothing in it is drawn by us. It is not the "dome, swarm, boss, hero" picture suggested above: that one would need a new wide painting from Luna (see ASSETS-TODO.md). The store icon (store_assets/icon_512.png) is her app icon, Nyx firing between two bugs, with nothing added.
 
 ---
 
@@ -103,6 +103,11 @@ About the captions: "Defend the dome" and "Build your base" say what you do in t
 
 Every caption is true for build dev436: the dome is the base you defend, cards are picked and evolve in the fight, each planet ends with a boss, there are twelve heroes with a weapon of their own each, the base takes four buildings you choose, there are sixty stages on six planets, and Today's Mission changes every day.
 
+### How the shots are taken (checked 2 December 2026)
+`bash tools/dev/store_shots.sh <folder> [names]` takes real 1080 x 1920 captures of the game (store_listing/screenshots/README.md). It already knows these shots: `fight` (row 1/3), `cards` (row 2), `boss` (row 4), `heroes` (row 5), `base` (row 6), `campaign` (row 7), `modes` (row 8), plus `home` and `weapon`. Row 3 (an evolved card firing, Blaze or Ember) is the `fight` shot with `SHOT_STAGE=20` or higher and `SHOT_EVO=<the evolution>`; row 5 with Blaze is `SHOT_HERO=blaze` in front of the command (Blaze must be owned in tools/dev/store_shots_save.json).
+
+Three examples from build dev445 are in store_assets/screens/: `01_home.png`, `02_heroes.png` (Ember on the stand), `03_fight.png` (stage 45, Ember's flame stream). The first two were retaken after the bottom bar's shader (nav_crystal.gdshader) was fixed on 2026-12-02: the crystal bar shows. The eight pictures in store_listing/screenshots/ are older (six heroes, the old bottom bar): retake all eight before upload.
+
 ### To make these shots, the save file needs
 - Stage 30 or higher reached (shots 3, 4, 7), and all modes unlocked (shot 8).
 - The hero shown in shot 5 (Blaze, Ember or Nyx) owned and levelled.
@@ -124,11 +129,12 @@ Play Console lets you add a description to each screenshot for people who use a 
 | 3 | An evolved power card fills the screen with light as a crowd of enemies comes down. | 83 |
 | 4 | A large volcano boss with a health bar above the hero, who dodges falling lava. | 79 |
 | 5 | The heroes page: a lion hero in armour on a platform, with level, rarity and his weapon. | 88 |
+| 5b | The heroes page: a small dragon hero in armour on a platform, with level, rarity and her weapon. | 96 |
 | 6 | The base page: a core with four building pods coloured by one theme, and its bonus. | 83 |
 | 7 | The campaign trail: a path of numbered stages across a planet, with stars and a boss stage. | 91 |
 | 8 | The list of game modes, including Today's Mission, Expedition, Boss Rush and Horde. | 83 |
 
-Change an alt text if the picture ends up showing something else (another boss, another hero).
+Use 5 or 5b, not both: 5 if shot 5 shows the lion (Blaze), 5b if it shows Ember. Change an alt text if the picture ends up showing something else (another boss, another hero).
 
 ---
 
