@@ -5,7 +5,7 @@ detail, word for word) are in HISTORY.md: do not read it whole, Grep it for a na
 need how something was built. The long-term plan is in ROADMAP.md. Findings of measured
 reviews are in the REVIEW-*.md files.
 
-## NEWEST (2026-12-02, late): pushed as dev442 (name Starhold: Chibi Heroes via BuildInfo.GAME_*, Luna title/logo/icon, wording style + UIKit.stat_list, motion_fx.gd effects, hero grounding + pose slot (heroes/<id>/pose.png, tools/cut_pose.gd, hero_feet.gd), audits; earlier dev436: dev428 + bottom bar B, title.tscn first scene, SheetDrag drawers, motion pass, forge/elements guide, Luna art, economy-2, buildings-2, 10 bug fixes; BALANCE.md change log)
+## NEWEST (2026-12-02, late): pushed as dev445 (balance round 2: REVIEW-difficulty-2.md, BALANCE.md log; 4 hero poses; then dev442: name Starhold: Chibi Heroes via BuildInfo.GAME_*, Luna title/logo/icon, wording style + UIKit.stat_list, motion_fx.gd effects, hero grounding + pose slot (heroes/<id>/pose.png, tools/cut_pose.gd, hero_feet.gd), audits; earlier dev436: dev428 + bottom bar B, title.tscn first scene, SheetDrag drawers, motion pass, forge/elements guide, Luna art, economy-2, buildings-2, 10 bug fixes; BALANCE.md change log)
 - Power cards: every growing card 5 levels (Cards.LEVELS), no overcharge trick on the 5th (the old tricks moved into
   the evolutions, battle.gd _fuse); evolution READY with the main card at level 3 (Cards.MAIN_TOP / evo_level) + partner
   once, main card weighted up (EVO_MAIN_W 3), partner dealt once the main card reaches 3; partners re-chosen per theme,
@@ -121,7 +121,7 @@ of each REVIEW file. Decided 2026-12-01: healing from a building, drone or card 
 
 ## Rules that matter
 - Build number: export_presets.cfg version/code and version/name ("1.0-devNN") must go UP
-  every package. Current: dev442 (code 442). Commit every finished item locally; push ONLY when Rudy
+  every package. Current: dev445 (code 445). Commit every finished item locally; push ONLY when Rudy
   asks, then `bash tools/dev/bump_build.sh N` (N = updates since the last push), one
   README-RUDY.md block in plain English, WhatsNew.NOTES (at most 8 lines).
 - Never commit `a.tmp` (`git add -A . ':!a.tmp'`). Never leave `override.cfg` behind.

@@ -1,7 +1,7 @@
 # Skybound Defender — source package for Rudy
 
 This is the full Godot project for the game you have been playtesting.
-Build 1.0-dev442 (version/code=442 and version/name="1.0-dev442" in export_presets.cfg). The phone installs over an existing app only if the version code is HIGHER than the installed one and the APK is signed with the same key. Each push raises the build by the number of updates it carries (dev167 + 4 updates = dev171).
+Build 1.0-dev445 (version/code=445 and version/name="1.0-dev445" in export_presets.cfg). The phone installs over an existing app only if the version code is HIGHER than the installed one and the APK is signed with the same key. Each push raises the build by the number of updates it carries (dev167 + 4 updates = dev171).
 Package name: com.skybound.defender. Main scene: hub.tscn (the Home screen).
 
 ## What you need to open it
@@ -2188,6 +2188,16 @@ Other useful files:
 - menu_style.gd / menu_anim.gd — shared button look and press animation.
 - export_presets.cfg — the Android export settings. Do not change the
   version code to a lower number; the next build must be 54 or higher.
+
+## dev445: the balance pass (round 2) and four hero poses (3 updates since dev442)
+
+Played on the PC only (quick check, long check 78 of 78). Not seen on a phone before it was pushed.
+
+- **Balance:** bosses are no longer walls (a boss takes about 1.5-2 minutes, was 4-5). Enemy hits on the hero no longer
+  grow four times harder by stage 60: more enemies instead. With the kit you would normally have, the simulated player
+  wins about two thirds to nine tenths of every stage from 10 to 60. AUTO plays a bit worse than by hand again. Every
+  number is logged in BALANCE.md.
+- **Hero poses:** Rook, Cpt. Frost, Sparks and Hollow strike their own pose on the Heroes page, all the same size.
 
 ## dev442: Starhold: Chibi Heroes - new name, Luna's title screen and icon, clearer wording, hero poses (6 updates since dev436)
 
