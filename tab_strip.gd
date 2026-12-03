@@ -22,6 +22,7 @@ static func mo() -> MotionT:
 enum { MAIN, SUB }
 const MAIN_H := 38.0
 const SUB_H := 36.0
+const SOFT_TINT := Color(0.6, 0.663, 0.74)   # UIKit.TEXT times this = UIKit.SOFT: a closed tab's name
 
 var style := MAIN
 var names: Array = []
@@ -93,11 +94,13 @@ func _build(selected: int, hidden: Array, icons: Array) -> void:
 		var l := Label.new()
 		l.text = String(names[i])
 		l.add_theme_font_size_override("font_size", 14 if style == MAIN else 13)
+		l.add_theme_color_override("font_color", UIKit.TEXT)
 		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		ink.add_child(l)
 		add_child(b)
+		b.resized.connect(queue_redraw)   # (the pill is drawn from the cells: redraw once they are laid out)
 		cells.append(b)
 		map.append(i)
 		_icons.append(tr)
@@ -164,7 +167,7 @@ func _paint(at: float) -> void:
 	for j in cells.size():
 		var on := 1.0 - clampf(absf(float(j) - at), 0.0, 1.0)
 		var l: Label = _names[j]
-		l.add_theme_color_override("font_color", UIKit.SOFT.lerp(UIKit.TEXT, on))
+		l.self_modulate = SOFT_TINT.lerp(Color.WHITE, on)   # (a tint, not a font colour: a colour override relays the text out every frame)
 		var tr: TextureRect = _icons[j]
 		if tr != null:
 			tr.modulate = Color(1, 1, 1, lerpf(0.45, 1.0, on))
@@ -208,7 +211,7 @@ func _fit() -> void:
 			l.get_parent().remove_child(l)
 			l.modulate.a = 1.0
 			ink.add_child(l)
-		l.clip_text = true
+		l.clip_text = crowded and tr != null   # (in the row a clipped label would shrink to nothing)
 	_paint(pos)
 
 func _draw() -> void:

@@ -2060,6 +2060,8 @@ var _tick_save := {}
 var _tick_sig := ""
 
 func _on_power_tick() -> void:
+	if UIKit.mo() != null and UIKit.mo().count() > 0:
+		return   # (phase 2: 1.5-3.5 ms of reading on this PC, a missed frame on the phone: never in the middle of a motion; the next tick catches up)
 	if _energy_btn == null:
 		return
 	if _tick_save.is_empty() or ("%d %s" % [SaveIO.writes, SaveIO._stat()]) != _tick_sig:   # (every write made by the game is counted, so none is missed)

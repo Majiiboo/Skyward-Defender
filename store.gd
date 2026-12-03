@@ -99,6 +99,8 @@ const TAB_NAMES := ["Store", "Offers", "Event"]   # rebuilt after the dev265 pla
 var tab := 0
 var d := {}
 var _page: VBoxContainer
+var _tab_pages: Array[VBoxContainer] = []   # one list per main tab (phase 2: kept in a TabPager)
+var _pager: TabPager
 var _wallet: HBoxContainer
 var _tabs_row: HBoxContainer
 var _gift_btn: Button   # the daily gift (tips)
@@ -375,21 +377,38 @@ func _build() -> void:
 	col.add_child(_tabs_row)
 	if not hide_tabs.has(2):
 		_new_here("event", UIKit.tab_button(_tabs_row, 2))   # the Event tab that has just appeared: NEW until opened
-	var psc := ScrollContainer.new()   # every tab scrolls; a drag works from anywhere (UIKit.smooth_scroll)
-	psc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	psc.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	col.add_child(psc)
-	UIKit.smooth_scroll(psc)
-	_page = VBoxContainer.new()
-	_page.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	psc.add_child(_page)
-	_page.add_theme_constant_override("separation", 10)
-	_page.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	# THE TAB PAGES (MOTION-STANDARD.md phase 2): one list per tab, side by side in a TabPager. A tab tap slides to
+	# its page, a sideways swipe moves them; a page is built when first seen and then KEPT (its scroll too), and
+	# refreshed in place when the save changed while it was away (_prep_tab).
+	var pages := {}
+	for i in TAB_NAMES.size():
+		var psc := ScrollContainer.new()   # every tab scrolls; a drag works from anywhere (UIKit.smooth_scroll)
+		psc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		var v := VBoxContainer.new()
+		v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		v.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		v.add_theme_constant_override("separation", 10)
+		psc.add_child(v)
+		_tab_pages.append(v)
+		pages[i] = psc
+	_pager = UIKit.tab_pager(_tabs_row, pages, Callable(), false)
+	col.add_child(_pager)
+	_page = _tab_pages[tab]
 	var code := UIKit.ghost_button("Have a code?", 12)
 	code.custom_minimum_size = Vector2(0, 32)
 	code.pressed.connect(_code_popup)
 	col.add_child(code)
 	_fill("arrive")
+	_pager.mark_fresh(tab)
+	_pager.prepare = _prep_tab
+
+# the TabPager's prepare: fill tab page i (first time: as it is; later: in place, the list where it was)
+func _prep_tab(i: int, first: bool) -> void:
+	var keep := tab
+	tab = i
+	_fill("prep" if first else "refresh")
+	tab = keep
+	_page = _tab_pages[tab]
 
 # SMOOTH (Rudy 2026-11-26: "the page feels like it refreshes every time you click something"): `how` says
 # why the page is being filled. "arrive" = you opened the Store or one of its three tabs: the content
@@ -400,36 +419,37 @@ func _build() -> void:
 # from the side that tab lies on (`dir`); "sub" does the same under the sub-tab row. After a "tap" the tile
 # that was tapped springs back in place (the rebuilt one takes over from the pressed one) and the wallet
 # swells once when its numbers changed; nothing else moves.
+# PHASE 2 (TabPager): "tab" = the pager has slid to the tab (it filled the page itself if it was new or out of
+# date, through _prep_tab): nothing is rebuilt, only the wallet, the dots and what opening the tab means.
+# "prep" / "refresh" = the pager fills a tab page (first time / in place); no entrance, no tips.
 func _fill(how: String = "tap", dir: int = 0) -> void:
-	if how != "arrive" and how != "tab":
+	_page = _tab_pages[tab]
+	if how == "tab":
+		_fill_frame()
+		if tab == 2:
+			_seen_here("event")
+			UIKit.unpin_new(UIKit.tab_button(_tabs_row, 2))
+		if tab == (0 if UIKit.CLEAN else 1):
+			call_deferred("_tips")
+		return
+	if how != "arrive" and how != "prep":
 		UIKit.hold_scroll(_page)
 	var place := UIKit.tapped_place(_page) if how == "tap" else ""
 	UIKit.clear(_page)
 	_gold_left = true
-	var wsig := "%d|%d" % [int(d.get("coins", 0)), int(d.get("crystals", 0))]
-	if String(_wallet.get_meta("sig", "")) != wsig:
-		var first := not _wallet.has_meta("sig")
-		_wallet.set_meta("sig", wsig)
-		UIKit.clear(_wallet)
-		_wallet.add_child(UIKit.wallet(int(d.get("coins", 0)), int(d.get("crystals", 0))))
-		if not first:
-			UIKit.pulse(_wallet, 1.08)
-	var chest_free := free_left_s(d, "chest_u", DAY_S) == 0
-	var pack_free := false
-	for p in PACKS_FREE:
-		pack_free = pack_free or free_left_s(d, "pack_" + String(p.id), int(p.every)) == 0
-	UIKit.tab_dots(_tabs_row, [chest_free or bool(Progress.attend(d).claimable), pack_free or Spin.free_ready(d) or bool(d.get("stage_offer_dot", false)), false])
+	_fill_frame()
 	match tab:
 		0: _fill_main()
 		1: _fill_offers2()
 		_:
-			_seen_here("event")
-			UIKit.unpin_new(UIKit.tab_button(_tabs_row, 2))
+			if how != "prep" and how != "refresh":
+				_seen_here("event")
+				UIKit.unpin_new(UIKit.tab_button(_tabs_row, 2))
 			_fill_event()
+	if how == "prep" or how == "refresh":
+		return
 	if how == "arrive":
 		UIKit.reveal(_page)
-	elif how == "tab":
-		UIKit.slide_in(_page, dir)
 	elif how == "sub":
 		UIKit.slide_under(_page, dir)
 	elif place != "":
@@ -438,6 +458,26 @@ func _fill(how: String = "tap", dir: int = 0) -> void:
 			UIKit.pulse(again, 0.95)
 	if tab == (0 if UIKit.CLEAN else 1):   # the daily gift's tip, wherever the gift is
 		call_deferred("_tips")
+
+# the frame around the tab pages: the wallet (its numbers ROLL to a new total on a VALUE spring, phase 2: a second buy
+# mid-roll keeps rolling, never restarts) and the tabs' red dots
+func _fill_frame() -> void:
+	var coins := int(d.get("coins", 0))
+	var crys := int(d.get("crystals", 0))
+	var wsig := "%d|%d" % [coins, crys]
+	if String(_wallet.get_meta("sig", "")) != wsig:
+		var first := not _wallet.has_meta("sig") or _wallet.get_child_count() == 0
+		_wallet.set_meta("sig", wsig)
+		if first:
+			UIKit.clear(_wallet)
+			_wallet.add_child(UIKit.wallet(coins, crys))
+		else:
+			UIKit.wallet_roll(_wallet.get_child(0), coins, crys)
+	var chest_free := free_left_s(d, "chest_u", DAY_S) == 0
+	var pack_free := false
+	for p in PACKS_FREE:
+		pack_free = pack_free or free_left_s(d, "pack_" + String(p.id), int(p.every)) == 0
+	UIKit.tab_dots(_tabs_row, [chest_free or bool(Progress.attend(d).claimable), pack_free or Spin.free_ready(d) or bool(d.get("stage_offer_dot", false)), false])
 
 # A shop tile: a big picture, a big number, one short line, the button.
 func _tile(icon: Texture2D, big: String, small: String, color: String, button: Button) -> PanelContainer:
@@ -2443,8 +2483,7 @@ func _dbg_motion(what: String = "tab") -> void:
 	await get_tree().create_timer(1.0).timeout
 	match what:
 		"tab":
-			tab = 1
-			_fill("tab", 1)
+			(_tabs_row as TabStrip).tap(1)   # (as a finger would: the pager slides, phase 2)
 		"sub":
 			_offers_tab = 1
 			_fill("sub", 1)

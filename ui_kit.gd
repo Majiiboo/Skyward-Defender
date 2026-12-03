@@ -696,7 +696,32 @@ static func wallet(coins: int, crystals: int) -> HBoxContainer:
 	h.add_theme_constant_override("separation", 10)
 	h.add_child(amount(ic("ic_coin", "ui_coin"), coins, GOLD))
 	h.add_child(amount(ic("ic_crystal", "ui_crystal"), crystals, CYAN))
+	h.set_meta("n", [coins, crystals])
 	return h
+
+# THE WALLET ROLLS (phase 2): a wallet() row counts to new totals on a VALUE spring per number (count_up), from the
+# number on show; a second change while it still rolls keeps rolling to the newest total. The row that changed
+# answers with a POP pulse. Returns false when `w` is not a wallet() row (then build a new one).
+static func wallet_roll(w: Node, coins: int, crystals: int) -> bool:
+	if w == null or not is_instance_valid(w) or not w.has_meta("n") or w.get_child_count() < 2:
+		return false
+	var was: Array = w.get_meta("n")
+	var now := [coins, crystals]
+	w.set_meta("n", now)
+	for k in 2:
+		var row := w.get_child(k)
+		var l := row.get_child(row.get_child_count() - 1) as Label
+		if l == null or int(was[k]) == int(now[k]):
+			continue
+		# the number keeps one width while it rolls (the widest of the two ends), so the row is not laid out again
+		# every frame (a container's new layout would also cut the pulse short)
+		var f := l.get_theme_font("font")
+		var px := l.get_theme_font_size("font_size")
+		l.custom_minimum_size.x = ceilf(maxf(f.get_string_size(num(int(was[k])), HORIZONTAL_ALIGNMENT_LEFT, -1, px).x,
+			f.get_string_size(num(int(now[k])), HORIZONTAL_ALIGNMENT_LEFT, -1, px).x) + 4.0)   # (+4: a number on the way may be a little wider)
+		count_up(l, int(was[k]), int(now[k]), func(n: int) -> void: l.text = num(n))
+		pulse(row as Control, 1.08)
+	return true
 
 static func gold_button(text: String, size_px: int = 16) -> Button:
 	# The main action (Claim, Upgrade, Go).

@@ -76,6 +76,7 @@ func show_now(i: int) -> void:
 	mo().stop(self, "@pager")
 	_target = p
 	_settled_on = p
+	_height_from([p] as Array[int])
 	_set_pos(float(p))
 	_arrived()
 
@@ -91,7 +92,9 @@ func go(i: int) -> void:
 	_unstage()
 	_stamp_leaving(p)
 	_ensure(p)
+	var shown := clampi(roundi(pos), 0, _pages.size() - 1)
 	_target = p
+	_height_from([shown, p] as Array[int])
 	if absf(float(p) - pos) > 1.0:
 		# staged: the target page is drawn next to the page on show, on the side it lies, so the slide is one
 		# page wide; the pill still travels the whole way along the strip
@@ -105,12 +108,19 @@ func go(i: int) -> void:
 
 # the page has its content and it is fresh
 func _ensure(p: int) -> void:
+	if not prepare.is_valid():   # (no filler yet: the page is still being built; it is filled when one is set)
+		return
 	var first := _rev[p] < 0
 	if first or _rev[p] != SaveIO.writes:
-		if prepare.is_valid():
-			prepare.call(_ids[p], first)
-		_rev[p] = SaveIO.writes
+		prepare.call(_ids[p], first)
+		_rev[p] = SaveIO.writes   # (after: a fill that writes the save itself is fresh)
 		update_minimum_size()
+
+# the page of names index i was just filled by its own page (its first build, with the page's entrance)
+func mark_fresh(i: int) -> void:
+	var p := _ids.find(i)
+	if p >= 0:
+		_rev[p] = SaveIO.writes
 
 # the page being left was fresh up to now (its own taps kept it so): only writes after this make it stale
 func _stamp_leaving(to_p: int) -> void:
@@ -160,15 +170,13 @@ func _set_pos(x: float) -> void:
 		var pg := _pages[p]
 		if on:
 			live.append(p)
-			if not pg.visible:
-				pg.visible = true
-			pg.position.x = roundf(off * w * 4.0) / 4.0
-		elif pg.visible:
-			pg.visible = false
-	if live != _live:
-		_live = live
-		if fit_height:
-			update_minimum_size()
+		# a page once shown STAYS visible, off to the side and clipped by the pager: hiding and showing pages made a
+		# layout pass and a first draw at the start and the end of every slide (its worst frames)
+		if on and not pg.visible:
+			pg.visible = true
+		if pg.visible:
+			pg.position.x = roundf(clampf(off, -2.0, 2.0) * w * 4.0) / 4.0
+	_live = live
 	if strip != null and is_instance_valid(strip):
 		strip.start_at(_strip_pos())
 	if not _dragging and _spring != null and _spring.settled() and is_equal_approx(x, float(_target)):   # (the settling step: Motion snaps it to the target)
@@ -193,11 +201,15 @@ func _arrived() -> void:
 	if _settled_on != _target:
 		_settled_on = _target
 		Haptic.tick()
-	for p in _pages.size():
-		var on := p == _target
-		if _pages[p].visible != on:
-			_pages[p].visible = on
-	_live = [_target]
+
+# fit_height: the pages the pager's height is taken from. Set ONLY in the frame a finger acts (a tap, a grab, a
+# release), never during the slide: a new height lays out the whole page around the pager (2-3 ms on this PC, a
+# missed frame on the phone in the middle of the slide). After a slide to a shorter page the pager keeps the
+# taller height until the next touch (empty room below, nothing visible moves).
+var _tall: Array[int] = []
+
+func _height_from(pages: Array[int]) -> void:
+	_tall = pages
 	if fit_height:
 		update_minimum_size()
 
@@ -205,8 +217,8 @@ func _get_minimum_size() -> Vector2:
 	if not fit_height:
 		return Vector2.ZERO
 	var h := 0.0
-	var show: Array[int] = _live.duplicate()
-	if not show.has(_target):
+	var show: Array[int] = _tall.duplicate()
+	if show.is_empty():
 		show.append(_target)
 	for p in show:
 		if p >= 0 and p < _pages.size():
@@ -289,9 +301,14 @@ func _begin(at: Vector2) -> void:
 	_start = at
 	_pos0 = pos
 	var here := clampi(roundi(pos), 0, _pages.size() - 1)
+	var near: Array[int] = []
+	for q in [here - 1, here, here + 1]:
+		if q >= 0 and q < _pages.size():
+			near.append(q)
 	for p in [here - 1, here + 1]:   # the neighbours a finger may pull in are built before they show
 		if p >= 0 and p < _pages.size():
 			_ensure(p)
+	_height_from(near)
 	Gesture.cancel_press(get_viewport())   # the button or list under the finger lets go: this touch is the pager's
 	mo().tag("tab")
 
@@ -318,6 +335,7 @@ func _let_go() -> void:
 	_stamp_leaving(to)
 	_ensure(to)
 	_target = to
+	_height_from([here, to] as Array[int])
 	var s := mo().drive(self, &"pager", pos, float(to), MotionT.SETTLE, _set_pos)
 	_spring = s
 	if s != null:

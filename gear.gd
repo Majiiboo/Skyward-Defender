@@ -32,6 +32,7 @@ var _pilot_box: VBoxContainer
 var _turret_box: VBoxContainer
 var _drone_box: VBoxContainer
 var _workshop_box: VBoxContainer
+var _pager: TabPager          # Hero, Base and Drone side by side (phase 2)
 var _ws_icons := {}        # part kind -> its TextureRect (merge pop)
 var _suit_btn: Button
 var _start_page := 0
@@ -74,6 +75,8 @@ func _ready() -> void:
 	_start_page = UIKit.tab_shown([0, 1, 2, 3], _start_page, _hidden_pages())   # a page not reached yet falls back to Pilot
 	_build()
 	_select(selected_slot)
+	_pager.prepare = _prep_page   # (set once the whole page is built: a page's first fill may read any of it)
+	_pager.show_now(_start_page)
 	if _start_page != 0:
 		_show_page(_start_page)
 	call_deferred("_page_tips", _start_page)
@@ -272,17 +275,17 @@ func _build() -> void:
 	_workshop_box.add_theme_constant_override("separation", 10)
 	_workshop_box.visible = false
 	col.add_child(_workshop_box)
+	# THE PAGES (MOTION-STANDARD.md phase 2): Hero, Base and Drone sit side by side in one TabPager; a tab tap
+	# slides to its page, a sideways swipe moves them, each page is built when first seen and then kept (the
+	# Forge tab opens its own page). The pager is as tall as the page on show (the whole page scrolls).
 	_drone_box = VBoxContainer.new()
 	_drone_box.add_theme_constant_override("separation", 10)
-	_drone_box.visible = false
-	col.add_child(_drone_box)
 	_turret_box = VBoxContainer.new()
 	_turret_box.add_theme_constant_override("separation", 10)
-	_turret_box.visible = false
-	col.add_child(_turret_box)
 	_pilot_box = VBoxContainer.new()
 	_pilot_box.add_theme_constant_override("separation", 10)
-	col.add_child(_pilot_box)
+	_pager = UIKit.tab_pager(_tabs_row, {0: _pilot_box, 1: _turret_box, 2: _drone_box}, Callable())
+	col.add_child(_pager)
 	col = _pilot_box
 	# loadouts (Rudy): three saved kits, one tap to switch; tap the one in use to rename / overwrite
 	_loadout_row = HBoxContainer.new()
@@ -781,21 +784,29 @@ func _show_page(i: int) -> void:
 	if i != 0 and Hints.tour_on(self) != null:   # the element guide is about the Hero tab: it ends when he leaves it
 		Hints.tour_on(self).queue_free()
 		remove_meta("tour")
-	_pilot_box.visible = i == 0
-	_turret_box.visible = i == 1
-	_drone_box.visible = i == 2
-	_workshop_box.visible = i == 3
-	if i == 1:
-		_refresh_base(true)   # the base you build took the turrets place (Base, 2026-11-10)
-	elif i == 2:
-		_drone_arrive = true
-		_refresh_drone()
-		_drone_arrive = false
-	elif i == 3:
+	# (phase 2) the pager has slid to the page and filled it if it was new or out of date (_prep_page); this is
+	# what opening a tab MEANS: its word in the title row, its tips
+	_power_label.text = ("POWER %d" % Heroes.power(_read())) if i == 0 else ""
+	if i == 3:
+		_workshop_box.visible = true   # (the old Workshop: only tests open it; the Forge tab opens forge.tscn)
 		_refresh_workshop()
-	else:
-		_select(selected_slot)
 	call_deferred("_page_tips", i)
+
+# the TabPager's prepare: fill page i the first time it is seen (with its entrance), refresh it in place when the
+# save changed while it was away (no entrance). The Hero page is built with the page itself.
+func _prep_page(i: int, first: bool) -> void:
+	match i:
+		0:
+			if not first:
+				_select(selected_slot)
+		1:
+			_refresh_base(first)   # the base you build took the turrets place (Base, 2026-11-10)
+		2:
+			_drone_arrive = first
+			_refresh_drone()
+			_drone_arrive = false
+	# (a neighbour filled for a swipe must not take the title row's word from the page on show)
+	_power_label.text = ("POWER %d" % Heroes.power(_read())) if (_tabs_row as TabStrip).current == 0 else ""
 
 
 # ------------------------------------------------------------------ stats panel
