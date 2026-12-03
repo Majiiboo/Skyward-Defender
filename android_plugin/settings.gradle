@@ -1,0 +1,23 @@
+// Starhold's own Android plugin (Godot Android plugin v2), no third-party code.
+// Build: tools/dev/build_native.sh (runs gradlew :plugin:assembleRelease and copies the .aar to
+// res://addons/starhold_native/bin/).
+pluginManagement {
+    plugins {
+        // the same versions as Godot 4.7.2's own Android build template (android/build/config.gradle)
+        id 'com.android.library' version '8.6.1'
+        id 'org.jetbrains.kotlin.android' version '2.1.21'
+    }
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+dependencyResolutionManagement {
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+rootProject.name = 'StarholdNative'
+include ':plugin'

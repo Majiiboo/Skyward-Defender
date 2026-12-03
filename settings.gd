@@ -162,7 +162,10 @@ func _fill_general() -> void:
 			_save("haptics", v)
 			Sfx.haptics = v
 			if v:
-				Haptic.buzz(40)
+				if Haptic.available():
+					Haptic.confirm()   # the phone's own tick, as every menu tick now
+				else:
+					Haptic.buzz(40)
 			_fill()),
 	]))
 	var reset := UIKit.teal_button("Reset", 13)

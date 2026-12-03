@@ -59,7 +59,7 @@ const LEGACY_LOOK := 0.25   # how often the old-tween / preview checks run while
 const LEAK_LOOK := 0.5      # how often a parked screen's drawing is counted
 const LEAK_FPS := 10.0      # a parked screen drawing this often has an unregistered loop (see apply_policy)
 
-var reduced := false        # Android "Remove animations" (animator scale 0, read through Native in phase 7)
+var reduced := false        # Android "Remove animations" (animator scale 0, read through Native: read_reduced)
 var family := "still"       # what is moving now (motion_meter.gd logs frames by it)
 var parked := false         # nothing is drawn unless something changes
 var resting := false        # the safety cap is on
@@ -97,6 +97,7 @@ func _ready() -> void:
 		if RenderingServer.has_changed():   # (a frame with something new in it, whether or not low-processor mode is on)
 			_drawn_n += 1)
 	_apply(0, false)
+	read_reduced()
 	# (phase 2) the SubViewports in the tree are counted as they come and go: _legacy_moving() used to walk the whole
 	# tree for them on the frame a motion settled (2-3 ms on this PC, the worst frame of a tab slide)
 	var tree := get_tree()
@@ -598,7 +599,10 @@ func apply_policy() -> void:
 		Perf.resting = false
 		if _fight_hz < 0.0:   # the panel rate is read once when the fight starts (a JNI call on Android; an
 			_fight_hz = MotionMeter.panel_hz()   # adaptive panel changing mode must not move the cap mid-fight)
-		_apply(Perf.fight_cap(Perf.mode, _fight_hz), Perf.mode == "saver")
+		var cap := Perf.fight_cap(Perf.mode, _fight_hz)
+		_apply(cap, Perf.mode == "saver")
+		# (phase 7) the fight asks the panel only for its own cap (even pacing); uncapped it asks nothing, as before
+		Native.set_frame_rate(float(cap) if cap > 0 else 0.0)
 		return
 	_fight_hz = -1.0
 	# what the leak test learnt belongs to the screen it measured: a new scene is measured afresh
@@ -631,6 +635,19 @@ func apply_policy() -> void:
 	resting = since_touch >= REST_AFTER and (_leaky or not parked) and not _legacy_busy and _springs.is_empty() and not _held() and ambient_running() == 0 and _fingers.is_empty()
 	Perf.resting = resting
 	_apply(Perf.REST_FPS if resting else 0, parked and _leak_known and not _leaky)
+	# (phase 7, section 3.8) the panel: its highest rate while anything moves or a finger was just there, no
+	# preference once parked or held to the rest cap (the panel then drops by itself). Only changes reach the phone.
+	if Native.can_set_rate():
+		Native.set_frame_rate(0.0 if (parked or resting) else Native.max_refresh())
+
+# (phase 7) Android "Remove animations" (Developer options, animator duration scale 0) -> reduced motion. Read at
+# start and whenever the game comes back to the front (the phone's setting may have changed meanwhile).
+func read_reduced() -> void:
+	reduced = Native.animator_scale() <= 0.0
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_RESUMED or what == NOTIFICATION_APPLICATION_FOCUS_IN:
+		read_reduced()
 
 func _apply(fps: int, low: bool) -> void:
 	if fps != _applied_fps or Engine.max_fps != fps:

@@ -4,6 +4,12 @@
 
 # Android build output and signing keys (never commit a keystore)
 android/build/
+android/.build_version
+# Starhold's own Android plugin: Gradle's work folders (the built .aar is kept in addons/starhold_native/bin/)
+android_plugin/.gradle/
+android_plugin/build/
+android_plugin/plugin/build/
+android_plugin/local.properties
 *.apk
 *.aab
 *.keystore

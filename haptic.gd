@@ -9,10 +9,11 @@ extends RefCounted
 #   grab()     a finger takes a sheet             (GESTURE_START)
 #   drop()     a drag dismisses a sheet           (GESTURE_END)
 #   heavy()    an Epic-or-better reward lands     (EFFECT_HEAVY_CLICK)
-# SILENT FOR NOW: the standard keeps menu haptics off until the phone's own system ticks can be played (the
-# Native bridge, phase 7); a raw motor buzz feels cheap next to them. Settings > Vibration is honoured here.
-# buzz(ms) is the old raw buzz the purchase and pod moments already had: it stays exactly as it was (Sfx.buzz
-# calls it) until the system ticks replace it.
+# (phase 7) These are the phone's own system ticks, played through Native (View.performHapticFeedback, at the
+# strength set in the phone). Where Native is missing (the PC, an APK without the plugin and without
+# AndroidRuntime) they stay silent: a raw motor buzz feels cheap next to them. Settings > Vibration is honoured.
+# buzz(ms) is the old raw buzz the pod and fight moments have: it stays as it was (Sfx.buzz calls it); the
+# purchase / claim / upgrade sounds take confirm() instead once Native is there (sfx.gd SYSTEM_CONFIRM).
 
 enum { KEYBOARD_TAP, CLOCK_TICK, CONFIRM, REJECT, GESTURE_START, GESTURE_END, HEAVY_CLICK }
 
@@ -42,7 +43,18 @@ static func heavy() -> void:
 
 # true once the phone's own haptic effects can be played (phase 7: the Native bridge)
 static func available() -> bool:
-	return false
+	return Native.available()
+
+# our names -> android.view.HapticFeedbackConstants (heavy has no View tick of its own: the long-press thud)
+const SYSTEM := {
+	KEYBOARD_TAP: Native.KEYBOARD_TAP,
+	CLOCK_TICK: Native.CLOCK_TICK,
+	CONFIRM: Native.CONFIRM,
+	REJECT: Native.REJECT,
+	GESTURE_START: Native.GESTURE_START,
+	GESTURE_END: Native.GESTURE_END,
+	HEAVY_CLICK: Native.LONG_PRESS,
+}
 
 static func _fire(effect: int) -> void:
 	fired += 1
@@ -51,9 +63,9 @@ static func _fire(effect: int) -> void:
 		return
 	_system(effect)
 
-# phase 7: View.performHapticFeedback(effect) through Native (it respects the phone's own strength setting)
-static func _system(_effect: int) -> void:
-	pass
+# View.performHapticFeedback(effect) through Native (it respects the phone's own strength setting)
+static func _system(effect: int) -> void:
+	Native.haptic(int(SYSTEM.get(effect, Native.KEYBOARD_TAP)))
 
 # The raw motor buzz (Settings > Vibration). 10-20 ms = a small thing, 30-60 = a big one. Kept as it was for the
 # purchase and pod moments until the system ticks replace it (phase 7).
