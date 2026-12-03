@@ -129,7 +129,7 @@ func _initialize() -> void:
 	if OS.get_environment("SIM_AUTO_LATE") != "": bs.AUTO_LATE = float(OS.get_environment("SIM_AUTO_LATE"))
 	if OS.get_environment("SIM_AUTO_LEVEL") != "": bs.AUTO_LEVEL = float(OS.get_environment("SIM_AUTO_LEVEL"))
 	if OS.get_environment("SIM_AUTO_CONE") != "": bs.AUTO_CONE = float(OS.get_environment("SIM_AUTO_CONE"))
-	for bk in ["BOSS_HP", "BOSS_STAGE_HP", "BOSS_WALL", "MINI_HP", "BOSS_ATK", "BOSS_LAY", "BOSS_PLANET_ATK", "BOSS_PLANET_LAY", "BOSS_FIRST_HP", "BOSS_PLANET_HP", "THORN_WALL_SPEED", "THORN_SPINE_DMG", "THORN_WALL_DMG"]:   # the boss dials (REVIEW-bosses.md): SIM_BOSS_HP, SIM_BOSS_WALL, SIM_MINI_HP, SIM_BOSS_ATK, SIM_BOSS_LAY
+	for bk in ["HIT_HERO_STAGE", "VANGUARD", "BOSS_HP", "BOSS_STAGE_HP", "BOSS_WALL", "MINI_HP", "BOSS_ATK", "BOSS_LAY", "BOSS_PLANET_ATK", "BOSS_PLANET_LAY", "BOSS_FIRST_HP", "BOSS_PLANET_HP", "THORN_WALL_SPEED", "THORN_SPINE_DMG", "THORN_WALL_DMG"]:   # the boss dials (REVIEW-bosses.md): SIM_BOSS_HP, SIM_BOSS_WALL, SIM_MINI_HP, SIM_BOSS_ATK, SIM_BOSS_LAY
 		if OS.get_environment("SIM_" + bk) != "": bs.set(bk, float(OS.get_environment("SIM_" + bk)))
 	if OS.get_environment("SIM_HORDE") != "":   # the Horde climb: step,late,count,from
 		var hd := OS.get_environment("SIM_HORDE").split(",")
