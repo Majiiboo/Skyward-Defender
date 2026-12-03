@@ -91,7 +91,8 @@ func _ready() -> void:
 		Progress.write(sv)
 	_show_state(false)
 	UIKit.enter(self)
-	if not Runs.active(d).is_empty():
+	var ar := Runs.active(d)
+	if not ar.is_empty() and not Runs.over(ar):   # (not on the attempt-over card: no board, no field works there)
 		Hints.show(self, ["works"])
 
 func _process(delta: float) -> void:
@@ -232,7 +233,7 @@ func _frame() -> VBoxContainer:
 	var root := MarginContainer.new()
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	for m in ["margin_left", "margin_right"]:
-		root.add_theme_constant_override(m, 12)
+		root.add_theme_constant_override(m, UIKit.SIDE)   # (visual check 2026-12-03: 12 put Back 4 px off the other pages)
 	root.add_theme_constant_override("margin_top", 10 + int(SafeAreaMargin.top_inset(get_viewport())))
 	root.add_theme_constant_override("margin_bottom", 0)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1742,6 +1743,10 @@ func _mute(n: Node) -> void:
 const PRIZE_DEF := {"name": "Elite prize", "icon": "ic_elite", "col": Color(1.0, 0.82, 0.36)}
 func _sheet(kind: String, hdef: Dictionary = {}) -> VBoxContainer:
 	_close_sheet()
+	# a hint card still up gives way: the sheets live in their own layer, so Hints' own "a new child of the
+	# page sends it away" never sees them, and it sat over the sheet's offers (visual check 2026-12-03)
+	if has_meta("hint_card") and is_instance_valid(get_meta("hint_card")):
+		(get_meta("hint_card") as Node).queue_free()
 	var def: Dictionary = hdef if not hdef.is_empty() else (PRIZE_DEF if kind == "prize" else Runs.KINDS[kind])
 	var col: Color = def.col
 	_sheets.mouse_filter = Control.MOUSE_FILTER_STOP

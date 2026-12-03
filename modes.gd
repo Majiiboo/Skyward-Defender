@@ -410,8 +410,11 @@ func _clean_card(id: String, locked: bool) -> Button:
 	disc.custom_minimum_size = Vector2(52, 52)
 	disc.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	disc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# a card with a state tag in its top-right corner draws its disc a little lower, so the tag and the
+	# disc never touch (visual check 2026-12-03: WAITING FOR YOU sat on the gold play button)
+	var drop: float = 5.0 if (not locked and String(stt[0]) != "") else 0.0
 	disc.draw.connect(func():
-		var c := disc.size * 0.5
+		var c := disc.size * 0.5 + Vector2(0, drop)
 		if locked:   # a padlock
 			disc.draw_arc(c + Vector2(0, -4), 6.0, PI, TAU, 16, UIKit.SOFT, 2.2, true)
 			disc.draw_style_box(UIKit.pill(UIKit.SOFT, 3, Vector2.ZERO), Rect2(c.x - 9.0, c.y - 4.0, 18.0, 14.0))
@@ -434,7 +437,7 @@ func _clean_card(id: String, locked: bool) -> Button:
 		tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		tag.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 		tag.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-		tag.offset_top = 7.0
+		tag.offset_top = 5.0
 		tag.offset_right = -10.0
 		tag.offset_left = -10.0
 		b.add_child(tag)
