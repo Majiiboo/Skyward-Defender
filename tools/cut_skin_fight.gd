@@ -91,6 +91,23 @@ const SPECS := {
 		},
 		"jets": [],
 	},
+	# Nyx: the big cat-ear helmet is her head; hood collar, backpack and the short neon-edged cape her body; the
+	# tail an extra that swings behind; no painted jets (sneakers glow)
+	"nyx_neon": {
+		"src": "res://art_src/skins_in/nyx_neon_fight_whole.png",
+		"out": "res://heroes/nyx/skins/neon/fight/",
+		"origin": Vector2(510, 515), "len": 810.0,   # ear tip (105) to soles (915)
+		"pieces": {
+			"helmet": {"pivot": Vector2(450, 330), "poly": [Vector2(226, 176), Vector2(345, 203), Vector2(420, 173), Vector2(500, 163), Vector2(510, 138), Vector2(592, 102), Vector2(614, 140), Vector2(617, 250), Vector2(652, 300), Vector2(667, 380), Vector2(642, 442), Vector2(602, 472), Vector2(562, 517), Vector2(500, 527), Vector2(440, 517), Vector2(380, 502), Vector2(298, 502), Vector2(260, 462), Vector2(256, 390), Vector2(268, 330), Vector2(238, 280)]},
+			"body": {"pivot": Vector2(510, 515), "poly": [Vector2(338, 520), Vector2(420, 503), Vector2(560, 498), Vector2(612, 508), Vector2(682, 548), Vector2(762, 558), Vector2(798, 580), Vector2(782, 602), Vector2(702, 612), Vector2(652, 652), Vector2(622, 682), Vector2(500, 702), Vector2(420, 707), Vector2(350, 748), Vector2(336, 700), Vector2(368, 640), Vector2(378, 580)]},
+			"flipper": {"pivot": Vector2(395, 580), "poly": [Vector2(202, 620), Vector2(240, 598), Vector2(300, 578), Vector2(360, 558), Vector2(402, 553), Vector2(422, 590), Vector2(402, 632), Vector2(330, 652), Vector2(270, 657), Vector2(222, 668)]},
+			"arm": {"pivot": Vector2(630, 470), "hand": Vector2(720, 365), "poly": [Vector2(598, 440), Vector2(630, 408), Vector2(668, 378), Vector2(688, 348), Vector2(720, 336), Vector2(758, 370), Vector2(742, 406), Vector2(712, 432), Vector2(692, 472), Vector2(652, 512), Vector2(614, 517)]},
+			"leg_l": {"pivot": Vector2(460, 700), "poly": [Vector2(408, 688), Vector2(512, 688), Vector2(522, 760), Vector2(557, 800), Vector2(562, 902), Vector2(500, 918), Vector2(468, 882), Vector2(418, 832), Vector2(408, 760)]},
+			"leg_r": {"pivot": Vector2(610, 690), "poly": [Vector2(558, 678), Vector2(652, 678), Vector2(672, 760), Vector2(692, 820), Vector2(687, 907), Vector2(620, 918), Vector2(598, 862), Vector2(588, 800), Vector2(558, 740)]},
+			"tail": {"pivot": Vector2(590, 720), "poly": [Vector2(558, 700), Vector2(640, 688), Vector2(700, 668), Vector2(728, 618), Vector2(780, 606), Vector2(818, 638), Vector2(812, 682), Vector2(772, 702), Vector2(742, 742), Vector2(692, 782), Vector2(640, 792), Vector2(588, 772)]},
+		},
+		"jets": [],
+	},
 }
 
 # colourways painted over the SAME fight picture (checked with tools/dev/piece_align.gd: shift 0, 0): the look's
@@ -130,8 +147,9 @@ func _cut(key: String, sp: Dictionary) -> void:
 	var kit := {"origin": sp.origin, "len": sp.len, "jets": sp.jets}
 	var n := 0
 	var order: Array = ["leg_l", "leg_r", "flipper", "arm", "body", "helmet"]   # the fight's drawing order
-	if (sp.pieces as Dictionary).has("flame"):
-		order.append("flame")   # the jet flame, cut from one of her painted flames (no joint: hero_fight draws it at the jets)
+	for extra in sp.pieces:   # any other piece: the jet flame (drawn at the jets) or an extra (a tail: hero_fight "extras")
+		if not order.has(extra):
+			order.append(extra)
 	for pname in order:
 		var pc: Dictionary = sp.pieces[pname]
 		var poly := PackedVector2Array(pc.poly)

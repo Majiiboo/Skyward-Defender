@@ -276,6 +276,22 @@ const LOOK_SETS := {
 		"top_scale": 1.07,                 # his normal picture is len 620
 		"extras": [],                      # the cape strips are painted into the body piece here
 	},
+	# Nyx's Neon Runner (cut_skin_fight.gd nyx_neon): cat-ear helmet, short cape in the body, the tail swings
+	"nyx/neon": {
+		"origin": Vector2(510, 515), "len": 810.0,
+		"body":    {"at": Vector2(510, 515), "pv": Vector2(0.377, 0.071)},
+		"helmet":  {"at": Vector2(450, 330), "pv": Vector2(0.51, 0.535)},
+		"flipper": {"at": Vector2(395, 580), "pv": Vector2(0.871, 0.241)},
+		"arm":     {"at": Vector2(630, 470), "pv": Vector2(0.206, 0.733), "rot": 0.71, "top_rot": 0.71, "skew": -0.71, "hand": 0.768},
+		"leg_l":   {"at": Vector2(460, 700), "pv": Vector2(0.344, 0.056)},
+		"leg_r":   {"at": Vector2(610, 690), "pv": Vector2(0.393, 0.054)},
+		"jets":    [],                     # no painted jets: her sneakers glow
+		"splay": 0.0,                      # her legs are painted apart already
+		"top_scale": 1.31,                 # her normal picture is len 620
+		"extras": [
+			{"p": "tail", "at": Vector2(590, 720), "pv": Vector2(0.126, 0.61), "layer": "back", "kind": "trail", "amt": 0.7},
+		],
+	},
 }
 static var _kits := {}
 
