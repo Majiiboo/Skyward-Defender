@@ -1,0 +1,132 @@
+NEON RUNNER: ROOK'S COLOURWAYS, THEN THE OTHER ELEVEN HEROES
+Rudy approved Rook's Neon Runner look (3 Dec). This brief is everything that comes after it.
+
+Hi Luna!
+
+ORDER OF WORK
+1. Rook's fight view: DONE, thank you (the one with the hood, headphones and pink jet flames).
+2. Rook's two colourways (part A below).
+3. The other eleven heroes, three or four at a time (part B below), in this order:
+   Frost, Sparks, Hollow  -  then Nyx, Ember, Orbit  -  then Patch, Tundra, Inkwell  -  then Mirage, Blaze.
+
+
+WHAT WE LEARNED FROM ROOK (please keep these for every hero)
+
+- The neon colours must be colours the hero's NORMAL look does NOT have. Rook's first try used his own
+  cyan and violet, and he looked like his normal self. Each hero below gets two suggested colours; if one
+  looks wrong on him, swap it for another neon colour he does not have.
+- The HEAD changes too, not only the clothes. On a chibi hero the head is half the picture: a hood, a cap,
+  headphones, a visor band, a sticker. Rook's hood, headphones and lightning tag are what made him work.
+- Neon is LIGHT and SMALL LINES on a DARK street outfit: black jacket, black hoodie, black cargo pants,
+  sneakers with glowing soles. Never one colour all over, never toy-like.
+- Keep the hero recognisable: the same animal, face and body shape, and his ONE weapon in the same shape
+  (it gets neon trims in his two colours).
+- Plain black background, lots of black space round him, nothing cut off.
+
+THE SIX NEON COLOURS
+hot pink, electric cyan, acid green, laser yellow, ultraviolet (a bright violet), sunset orange.
+
+
+FOR EACH HERO, THREE PICTURES
+
+1. THE POSE (1024 x 1536): three-quarter toward us, slightly low camera, feet visible, a NEW street-cool
+   pose (different from his basic pose in the references), like Rook's hand at his visor.
+2. THE PORTRAIT (1024 x 1024): head and shoulders, the same framing as his normal portrait.
+3. THE FIGHT VIEW (1024 x 1024): him flying, seen from BEHIND and a little from above, like
+   "<hero> - fight view" in his references and like your Rook fight view (the one with the hood, the
+   headphones and the pink jet flames: that one is exactly right).
+   It does NOT have to match his old picture's size. What matters, so I can cut him into moving pieces:
+   - his head clearly above his shoulders (not sunk into them);
+   - his arms held OUT from his body, not against it (one out to the side, one raised, like Rook's);
+   - his legs a little apart;
+   - no loose scarf or long cape (a cloak or tail he always has is fine, as in his references);
+   - his weapon not needed in this picture (the game draws it in his hand).
+   Do NOT cut pieces: I cut them from your picture.
+
+File names: <hero>_neon_pose.png, <hero>_neon_portrait.png, <hero>_neon_fight_whole.png
+(for example frost_neon_pose.png). PATCH's files start with "gizmo" (his name in the game files):
+gizmo_neon_pose.png, gizmo_neon_portrait.png, gizmo_neon_fight_whole.png.
+
+Each hero's references are in the folder "references - the other eleven/<hero>": his basic pose, his
+portrait, his fight view to edit, and his weapon.
+
+
+PART A - ROOK'S TWO COLOURWAYS
+
+The SAME three Rook pictures you made (pose, portrait, fight view), only the neon colours changed.
+Nothing else moves.
+- ARCADE: laser yellow lines with a little sunset orange (instead of pink and cyan).
+  Files: rook_neon_arcade_pose.png, rook_neon_arcade_portrait.png, rook_neon_arcade_fight_whole.png
+- TOXIC: acid green lines with a little ultraviolet.
+  Files: rook_neon_toxic_pose.png, rook_neon_toxic_portrait.png, rook_neon_toxic_fight_whole.png
+
+
+PART B - THE OTHER ELEVEN
+
+FROST (the penguin in the white space suit with the bubble helmet)
+  Neon: hot pink and laser yellow (he is white and ice blue).
+  Street look: a black puffer jacket over the suit, black cargo pants, sneakers with glowing soles; his
+  glass bubble helmet stays, with a pink neon rim, a couple of small stickers on the glass, and headphones
+  over it. His ice cannon gets pink and yellow trims.
+
+SPARKS (the round rusty robot with the big green eye)
+  Neon: hot pink and ultraviolet (he is rust and green).
+  Street look: a black sleeveless hoodie over his round body with the hood up behind his antenna,
+  neon tape patches instead of the rusty patches, his antenna tip glowing pink, his eye ringed in pink,
+  sneakers. His two taped pistols get neon tape.
+
+HOLLOW (the hooded void knight with the halo)
+  Neon: acid green and electric cyan (he is black and purple).
+  Street look: a black techwear hood with glowing drawstrings over his helmet, seams lit green, his halo
+  becomes a thin neon ring, the cracks glow green instead of purple, cargo pants and sneakers.
+  His void cannon's rings glow green.
+
+NYX (the black cat helmet with the red visor)
+  Neon: electric cyan and ultraviolet (he is black and red).
+  Street look: a black cat-ear hoodie pulled over the helmet (the ears edged in cyan), the visor glows
+  cyan instead of red, a short techwear cape with neon edges, the crescent becomes a small neon sticker,
+  sneakers. His twin-barrel rifle's coils glow cyan.
+
+EMBER (the orange dragon)
+  Neon: acid green and ultraviolet (he is orange and gold).
+  Street look: a black leather jacket with neon edges over his scales, the top edges of his wings lit
+  green, the flame on his head burns green and violet, cargo pants and sneakers. His long gold flame
+  cannon becomes black with neon trims and a green glow in its fire chamber.
+
+ORBIT (the owl sniper with the big goggles)
+  Neon: sunset orange and hot pink (he is dark brown, black and cyan).
+  Street look: a black hooded jacket, his goggles with glowing orange lenses, his wing feather tips lit
+  pink, sneakers on his talons (or glowing ankle bands). His sniper rifle gets orange trims and a pink
+  laser sight.
+
+PATCH (the raccoon mechanic) - files start with "gizmo"
+  Neon: electric cyan and laser yellow (he is brown, brass and green).
+  Street look: a black work jacket with glowing reflective stripes, his goggles with cyan lenses, his crane
+  arm with small yellow lights, the rockets on his backpack in black with neon stripes, sneakers.
+  His patched pistol gets cyan trims.
+
+TUNDRA (the polar bear in grey armour)
+  Neon: sunset orange and ultraviolet (he is white, grey and blue).
+  Street look: a black fur-lined hoodie over his armour (hood up between his ears or down on his
+  shoulders), his chest core glowing orange, the ice spikes on his shoulders lit violet, big sneakers.
+  His frost cannon gets orange trims.
+
+INKWELL (the little octopus in the glass dome on a robot suit)
+  Neon: acid green and laser yellow (he is purple).
+  Street look: the robot suit painted black with neon stripes, its feet with glowing soles like sneakers,
+  a green neon rim round the dome and a couple of stickers on the glass, small yellow rings on his
+  tentacles. His ink pistol gets green trims.
+
+MIRAGE (the fox with the riveted mask)
+  Neon: acid green and electric cyan (he is orange, plum and pink).
+  Street look: a black street hoodie with neon seams, the mask's eyes glowing cyan instead of pink, the
+  tips of his tails lit green, cargo pants and sneakers. His curved-blade pistol gets cyan trims.
+
+BLAZE (the lion in red-and-gold armour)
+  Neon: electric cyan and ultraviolet (he is red, gold and orange).
+  Street look: a black jacket with neon trims over his armour, cyan and violet streaks through his mane,
+  his lion-head shoulder pads painted black with a neon tag, sneakers. His lion-crest cannons get cyan
+  trims.
+
+
+Three or four heroes at a time is perfect: send the three pictures of each. Thank you!

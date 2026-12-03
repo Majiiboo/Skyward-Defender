@@ -1,0 +1,98 @@
+FIVE-STAR POSES, ROUND 2: TEN SMALL FIXES
+
+Hi Luna!
+
+Thank you for the whole set! Two are perfect and already in the game: BLAZE five-star and ROOK CEREMONIAL.
+
+The other ten are close. Most only need the five-star ARMOUR PIECES added (that is what shows the player
+he earned five stars), and a few need a new pose or the right weapon.
+
+The folder "redo references" has three pictures for each hero:
+- <hero>_your_render.png       your picture from round 1
+- <hero>_five_star_look.png    his five-star look: copy every piece, glow and armour part from it
+- <hero>_weapon.png            his ONE weapon: copy its shape exactly
+
+The same for all ten:
+- Plain black background, 1024 x 1536, nothing cut off.
+- MAKE HIM BIG: the hero fills about 80% of the picture's height (most of round 1 sat in the bottom half).
+- Three-quarter view toward us, both feet fully visible.
+- Keep effects (snow, sparks, smoke, fire) small and close to him, so he cuts cleanly from the black.
+- Same file names as before: frost_t3_pose.png, sparks_t3_pose.png, and so on.
+
+
+1. FROST  - keep the pose
+   Keep: this pose, his face, helmet, ice crown and frost cannon exactly.
+   Add: the clear blue ICE-CRYSTAL ARMOUR PLATES of his five-star look, with thin glowing cyan lines,
+   on the shoulders (big crystal pads), upper arms, forearms, thighs and boots. The suit should read
+   blue-and-white, not plain white.
+   Fix: his free arm ends in a gloved hand, not a bare flipper. The back foot must not sink into the ice.
+   Make the snow swirl much smaller.
+
+2. SPARKS  - NEW POSE needed
+   His basic pose already has the raised finger and the spinning pistol, so this one is a repeat.
+   New pose: standing on both feet, legs apart, both pistols crossed in front of his chest, OR both
+   raised high above his head with small green sparks off the coils. No raised finger, no pistol in the air.
+   Keep: the chrome body, three antennas, green eye, yellow circuit lines, his two taped pistols.
+   Add: the backpack battery (copper coil, green glowing cell) and a few metal and taped-X patches.
+   Drop the big lightning bolt to the floor.
+
+3. HOLLOW  - stronger pose, more five-star pieces
+   Keep: the hood, purple eyes, the halo ring behind his head, his void cannon, the void swirl in his hand.
+   Add: glowing PURPLE CRACKS like lightning veins all over the helmet, chest, arms and legs.
+   Change the cloak to his STARRY COSMIC cloak (deep blue-purple, full of tiny stars) spreading wide.
+   New pose: standing tall on both feet, cannon raised high or resting upright on his shoulder, the
+   other hand open with the void swirl. A little brighter, so the armour detail shows.
+
+4. NYX  - weapon in his hands
+   Keep everything: helmet, cloak, crescent, colours, the crouched pounce and the claw.
+   Fix: his twin-barrel rifle is on his back. Put it IN HIS HANDS, whole and easy to see (dark body,
+   red lines, round dial in the middle, two long barrels wrapped in glowing red coils). Low and ready
+   across his body, or raised in one hand with the barrels up.
+
+5. EMBER  - right weapon, full armour
+   Keep: the fire ring and the proud flying pose.
+   Fix: the small gold pistol is the wrong weapon. Give him his LONG gold flame cannon (glass fire
+   chamber in the middle, pipes on top, long barrel), raised like a trophy or held across his chest.
+   Add: gold scale armour on both legs and knees, gold boots, the belt with pouches and the round sun
+   buckle. The top edges of both wings burn with small flames.
+
+6. ORBIT  - keep the pose
+   Keep: this pose, the halo ring, the goggles and the sniper rifle.
+   Add: the long wing feathers glow bright CYAN toward their tips; the gold STAR badge on his chest with
+   gold shoulder plates; small feathered wings on both boots at the ankles.
+
+7. PATCH (the raccoon)  - keep the pose
+   Keep: the pose, the crane arm, goggles, pistol and bolt spray.
+   Fix: he wears his basic jumpsuit. Give him the five-star armour: brass-and-rust shoulder plates with
+   small green lights, an armoured chest plate with the round glowing green core in the middle, THREE
+   copper rockets standing up on the backpack (now one), armoured wrist cuffs, a belt of pouches with
+   green lights, armoured boots.
+
+8. TUNDRA  - keep the pose
+   Keep: the roar, the raised fist, the cannon held upright beside him, the shattered ice.
+   Add: the long white FUR CAPE down his back to the ground, big ice-crystal clusters on BOTH shoulder
+   plates, glowing blue lines over the arm and leg armour, a thicker fur collar.
+   Fix: the cannon reads as a frozen pipe. Paint his frost cannon so its stock (three blue light slots),
+   grip, sight on top and glowing blue side window clearly show.
+
+9. INKWELL  - the walking suit is missing
+   Keep: the octopus in the dome, the brass gear ring, the ink pistol firing its ink arc.
+   Fix: draw THE SAME WALKING ROBOT SUIT AS THE FIVE-STAR PICTURE, same size, legs and feet showing:
+   a round purple armoured body with brass plates and purple light strips, two sturdy robot legs with
+   brass knee gears and big feet on the ground, the claw arm on one side, the brass-and-purple tank with
+   pipes on the other.
+   Add: a ring of small bubbles floating inside the top of the dome, like a crown.
+
+10. MIRAGE  - full five-star outfit
+   Keep: the riveted mask with the gear and the pink eyes.
+   Dress him exactly as his five-star picture: dark-plum armoured bodysuit with bronze plates and pink
+   seams, belt and pouches, knee and elbow guards, dark boots, the long tattered scarf streaming behind.
+   About THREE big orange tails with pink-flame tips, fanned out (now one).
+   Weapon: his dark-purple pistol with the long curved blade under the grip, clearly visible.
+   Pose: landing or standing, feet planted, pistol raised in a confident flourish, a little smoke.
+
+
+Order: three or four at a time is perfect. Frost, Orbit, Patch and Tundra are the quickest (same pose,
+add the pieces).
+
+Thank you!

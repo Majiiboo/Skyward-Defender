@@ -1,0 +1,54 @@
+BOTTOM BAR ICONS: THE MOVING PIECES, ONE MORE TIME
+
+Hi Luna!
+
+Your five whole icons are lovely and already in the game (Store and Heroes now look clearly different,
+thank you). When a tab is tapped, the game is meant to MOVE parts of its icon: the crate lid lifts, the
+two blasters swing in over the ring, the ring turns round the planet, the medal swings under the scroll.
+
+For that it needs each moving part as its OWN COMPLETE OBJECT. In try 1 the pieces were cut as straight
+slices of the picture, so when a part moves, it drags bits of the others with it (see the folder
+"your pieces try 1"):
+- each blaster carried half of the ring with it;
+- the ring had holes where the blasters were;
+- the planet had a band of the ring painted across it;
+- the crate had flat orange blobs where the crystals sit.
+
+THE RULE FOR EVERY PIECE
+- One object only, nothing else in the picture.
+- COMPLETE: paint the parts that are hidden behind other pieces too (the ring goes all the way round
+  behind the blasters; the planet is a whole round planet; the crate's inside is gold where the crystals
+  would be).
+- Exactly the same size and place as in the whole icon, on the same 1024 x 1024 black canvas. If you lay
+  the pieces on top of each other, they must give back your whole icon.
+
+THE PIECES (same file names as before)
+
+STORE (the gold crate)
+  nav4_store_body.png   the crate with its open gold inside, NO crystals (paint plain gold inside)
+  nav4_store_lid.png    the lid alone, the whole lid
+  nav4_store_gem.png    the purple crystals alone
+
+HEROES (Rook's helmet)
+  nav4_heroes_helmet.png   the whole helmet, with the visor glass DARK (not lit)
+  nav4_heroes_visor.png    ONLY the glowing cyan visor band, nothing else (the game lights it up)
+
+BATTLE (two blasters on the cyan ring)
+  nav4_battle_target.png   the whole ring alone, cyan with its gold rim, complete all the way round
+  nav4_battle_left.png     the left blaster alone, complete
+  nav4_battle_right.png    the right blaster alone, complete
+
+MODES (the planet and its glowing ring)
+  nav4_modes_planet.png       the planet alone, a complete round planet, no ring on it
+  nav4_modes_ring_back.png    only the part of the ring that passes BEHIND the planet (plus the little stars)
+  nav4_modes_ring_front.png   only the part of the ring that passes IN FRONT of the planet
+
+QUESTS (the metal scroll and the star medal)
+  nav4_quests_scroll.png   the scroll alone, complete (also where the ribbon hangs from it)
+  nav4_quests_ribbon.png   the ribbon alone
+  nav4_quests_medal.png    the gold star medal alone
+
+Your whole icons are in "your whole icons (approved, in the game)": please paint the pieces to match them.
+One icon first as a check (Battle is the best test) is perfect, then the rest.
+
+Thank you!
