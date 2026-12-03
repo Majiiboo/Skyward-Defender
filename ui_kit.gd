@@ -834,12 +834,20 @@ static func screen_title(text: String) -> Label:
 # ---- page transitions (dev157): one style everywhere, no black cuts ----
 # A page arrives: it rises a little and fades in over the world behind it (the Home
 # wallpaper or its own MenuBackdrop). Replaces the old fade-from-black overlays.
+# Home's bottom bar sets nav_dir while it changes tabs (1 = the new tab lies to the right, -1 = left): the page
+# then slides in sideways from that side instead of rising (2026-12-02 motion pass). 0 = the usual rise.
+static var nav_dir := 0
 static func enter(page: Control) -> void:
 	if page.is_inside_tree():
 		tap_fix(page.get_tree())
 	page.modulate.a = 0.0
 	var y0 := page.position.y
-	page.position.y = y0 + 28.0
+	var dir: int = nav_dir if not Perf.lite() else 0
+	var x0 := page.position.x
+	if dir != 0:
+		page.position.x = x0 + 40.0 * float(dir)
+	else:
+		page.position.y = y0 + 28.0
 	# The motion starts two frames after the page is built (2026-12-01): the frame that builds a page and its
 	# first draw are the long ones, and a tween started before them jumped a third of the way at once (menu
 	# stutter on dev408, tools/dev/menu_probe.gd). Hidden meanwhile, so nothing shows the wait.
@@ -850,7 +858,10 @@ static func enter(page: Control) -> void:
 			return
 	var tw := page.create_tween().set_parallel(true)
 	tw.tween_property(page, "modulate:a", 1.0, 0.22)
-	tw.tween_property(page, "position:y", y0, 0.3).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	if dir != 0:
+		tw.tween_property(page, "position:x", x0, T_MOVE).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	else:
+		tw.tween_property(page, "position:y", y0, 0.3).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 
 # A page leaves: it sinks and fades, then frees itself. Returns at once.
 static func leave(page: Control) -> void:
@@ -860,7 +871,10 @@ static func leave(page: Control) -> void:
 			c.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var tw := page.create_tween().set_parallel(true)
 	tw.tween_property(page, "modulate:a", 0.0, 0.16)
-	tw.tween_property(page, "position:y", page.position.y + 18.0, 0.16).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+	if nav_dir != 0 and not Perf.lite():   # a bottom-bar tab change: it leaves the other way, sideways
+		tw.tween_property(page, "position:x", page.position.x - 30.0 * float(nav_dir), 0.16).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+	else:
+		tw.tween_property(page, "position:y", page.position.y + 18.0, 0.16).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
 	tw.chain().tween_callback(page.queue_free)
 
 # A floating panel (pause menu, pop-ups) pops into place: from slightly small and clear.
@@ -1392,11 +1406,7 @@ static func sheet_frame(host: Control, on_close: Callable = Callable(), accent: 
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 12)
 	panel.add_child(col)
-	var grip := Control.new()   # the handle: "this slides" - and it does (drag it down: sheet_drag.gd)
-	grip.custom_minimum_size = Vector2(0, 10)
-	grip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	grip.draw.connect(func(): grip.draw_style_box(pill(Color(1, 1, 1, 0.22), 2, Vector2.ZERO), Rect2(grip.size.x * 0.5 - 22.0, 3.0, 44.0, 5.0)))
-	col.add_child(grip)
+	col.add_child(sheet_grip())   # the handle: "this slides" - and it does (drag it down: sheet_drag.gd)
 	var sc := ScrollContainer.new()
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	col.add_child(sc)
@@ -2056,3 +2066,11 @@ static func surface_hook(tree: SceneTree) -> void:
 		seen.call(n)
 		for ch in n.get_children():
 			walk.append(ch)
+
+# the handle at the top of every drawer (sheet_frame, and the hand-built sheets that use SheetDrag)
+static func sheet_grip() -> Control:
+	var grip := Control.new()
+	grip.custom_minimum_size = Vector2(0, 10)
+	grip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	grip.draw.connect(func(): grip.draw_style_box(pill(Color(1, 1, 1, 0.22), 2, Vector2.ZERO), Rect2(grip.size.x * 0.5 - 22.0, 3.0, 44.0, 5.0)))
+	return grip
