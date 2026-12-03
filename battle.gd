@@ -3668,7 +3668,7 @@ func _update_gems(delta: float) -> void:
 			g.pos = g.pos.move_toward(soldier_pos, (320.0 + maxf(magnet_radius - d, 0.0) * 4.0 + (380.0 if _vacuum_t > 0.0 else 0.0)) * delta)
 		else:
 			g.vel.y = minf(g.vel.y + 70.0 * delta, 55.0)
-			g.vel.x *= 0.98
+			g.vel.x *= pow(0.98, delta * 60.0)   # (per second, as it felt at 60 fps: the same drift at any frame rate)
 			g.pos += g.vel * delta
 
 		if d < 16.0 and g.has("part"):
@@ -4000,7 +4000,7 @@ func _step_effects(delta: float) -> void:
 	var live: Array = []
 	for s in sparks:
 		s.pos += s.vel * delta
-		s.vel *= 0.92
+		s.vel *= pow(0.92, delta * 60.0)   # (per second, as tuned at 60 fps: a spark flies as far at 30, 60 or 120 fps, and slows with the world in a hitstop)
 		s.life -= delta
 		if s.life > 0.0:
 			live.append(s)
@@ -6707,7 +6707,7 @@ func _update_shards(delta: float) -> void:
 		if sh.life <= 0.0:
 			continue
 		sh.vel.y += 480.0 * delta
-		sh.vel.x *= 0.985
+		sh.vel.x *= pow(0.985, delta * 60.0)   # (per second, as at 60 fps)
 		sh.pos += sh.vel * delta
 		sh.rot += sh.spin * delta
 		live.append(sh)
