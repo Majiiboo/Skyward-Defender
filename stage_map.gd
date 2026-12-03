@@ -84,6 +84,7 @@ var _play_sb: StyleBoxFlat
 var _deep_sb: StyleBoxFlat        # one box, re-tinted for every plate and card that _deep_box draws
 var _last_sv := -1
 var _cur_area := -1
+var _foe_done := {}               # planets whose bug pictures are loaded (_preload_area)
 var _busy_until := 0.0
 var _dip_s := 0
 var _dip_t := -9.0
@@ -189,14 +190,22 @@ func _ready() -> void:
 			if is_inside_tree() and not _card_open() and _dbg_no_note == 0:
 				_open_note(int(nr[0]), int(nr[1]))
 
-# every picture the trail draws, loaded before the first draw (a texture first loaded while drawing shows white)
-# a bug's whole picture for the plates, read the first time it is drawn
-func _foe(id: String) -> Texture2D:
-	var key := "foe_" + id
-	if not _tex.has(key):
-		_tex[key] = Codex.enemy_tex(id)
-	return _tex[key]
+# a planet's bug pictures (its five faces and both bosses), loaded OUTSIDE draw: for the selected stage's
+# planet on open, then from _process for each planet as it nears the screen (and one ahead), so the draw
+# code only reads _tex (all six planets up front made the page take ~120 ms to open; 2026-12-02 perf audit)
+func _preload_area(a: int) -> void:
+	if a < 0 or a >= StageData.AREAS.size() or _foe_done.has(a):
+		return
+	_foe_done[a] = true
+	for id in _family(a):
+		if not _tex.has("foe_" + id):
+			_tex["foe_" + id] = Codex.enemy_tex(id)
+	for mini in [true, false]:
+		var bid := StageData.boss_id(a * 10 + 1, mini)
+		if not _tex.has("foe_" + bid):
+			_tex["foe_" + bid] = Codex.enemy_tex(bid)
 
+# every picture the trail draws, loaded before the first draw (a texture first loaded while drawing shows white)
 func _load_art() -> void:
 	for n in ["platform", "platform_boss", "stone", "land_ring", "tick", "emblem_boss"]:
 		var p := "res://route/%s.png" % n
@@ -217,8 +226,9 @@ func _load_art() -> void:
 		_tex["cmd_" + who] = load(cp) if ResourceLoader.exists(cp) else null
 	for a in StageData.AREAS.size():
 		_tex["weak_%d" % a] = UIKit.element_icon(String(Heroes.FAMILIES[a].weak))
-		# (the bug pictures of each planet are loaded when its plates are first drawn: _foe. All six planets
-		# up front made the page take ~120 ms to open for one planet on screen; 2026-12-02 perf audit)
+	var sa := StageData.area_index(selected)   # the page opens on the selected stage: its planet's bugs (and the neighbours')
+	for a in [sa - 1, sa, sa + 1]:
+		_preload_area(a)
 	_plate_sb = StyleBoxFlat.new()
 	_plate_sb.bg_color = Color(NIGHT, 0.96)
 	_plate_sb.set_corner_radius_all(9)
@@ -259,6 +269,11 @@ func _process(delta: float) -> void:
 	var moved := sv != _last_sv
 	_last_sv = sv
 	if moved:
+		# bug pictures for every planet in reach of the screen, plus one ahead, before this frame's draw
+		var a_lo := _area_at(float(sv) + _scroll.size.y + 400.0)
+		var a_hi := _area_at(float(sv) - 400.0)
+		for pa in range(a_lo - 1, a_hi + 2):
+			_preload_area(pa)
 		var a := _area_at(float(sv) + _scroll.size.y * 0.5)
 		if a != _cur_area:
 			_cur_area = a
@@ -621,7 +636,7 @@ func _draw_node(s: int) -> void:
 	# a BOSS stage: the boss itself over its deck (a dark shape until you get there)
 	if boss:
 		var bid := StageData.boss_id(s, kind == "mini")
-		var bt: Texture2D = _foe(bid)
+		var bt: Texture2D = _tex.get("foe_" + bid)
 		if bt == null:
 			bt = _tex.get("emblem_boss")
 		if bt != null:
@@ -787,7 +802,7 @@ func _draw_banner(a: int) -> void:
 		var is_boss: bool = i == fam.size() - 1
 		_trail.draw_circle(c, 15.5, Color(0.015, 0.03, 0.065, 0.95))
 		_trail.draw_arc(c, 15.5, 0.0, TAU, 28, Color(BOSS_COL, 0.9 * al) if is_boss else Color(1, 1, 1, 0.14), 1.4 if is_boss else 1.0, true)
-		var ft: Texture2D = _foe(String(fam[i]))
+		var ft: Texture2D = _tex.get("foe_" + String(fam[i]))
 		if ft != null:
 			var fs: Vector2 = ft.get_size()
 			var k: float = 23.0 / maxf(fs.x, fs.y)

@@ -946,9 +946,9 @@ func _chip_button(node_name: String, icon: Texture2D, text: String) -> Button:
 		b.add_theme_color_override(c, UIKit.TEXT)
 	b.custom_minimum_size = Vector2(0, 44)   # (2026-12-02 touch audit: was 34)
 	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	b.add_theme_stylebox_override("normal", UIKit.pill(Color(UIKit.CARD, 0.85), 17, Vector2(10, 0)))
-	b.add_theme_stylebox_override("hover", UIKit.pill(Color(UIKit.CARD, 0.85), 17, Vector2(10, 0)))
-	b.add_theme_stylebox_override("pressed", UIKit.pill(Color(UIKit.CARD_HI, 0.95), 17, Vector2(10, 0)))
+	b.add_theme_stylebox_override("normal", UIKit.pill(Color(UIKit.CARD, 0.85), 22, Vector2(10, 0)))
+	b.add_theme_stylebox_override("hover", UIKit.pill(Color(UIKit.CARD, 0.85), 22, Vector2(10, 0)))
+	b.add_theme_stylebox_override("pressed", UIKit.pill(Color(UIKit.CARD_HI, 0.95), 22, Vector2(10, 0)))
 	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	UIKit.press_fx(b)
 	return b
@@ -1372,7 +1372,7 @@ func _paint_segment(b: Button, selected: bool, left: bool) -> void:
 		# a white pill for Standard, a purple one for Elite, nothing behind the other
 		var on_col: Color = UIKit.TEXT if left else Color(0.63, 0.48, 1.0)
 		for st in ["normal", "hover", "pressed"]:
-			b.add_theme_stylebox_override(st, UIKit.pill(on_col if selected else Color(1, 1, 1, 0.0), 14, Vector2(14, 0)))
+			b.add_theme_stylebox_override(st, UIKit.pill(on_col if selected else Color(1, 1, 1, 0.0), 19, Vector2(14, 0)))   # half of 38: a capsule
 		var ink: Color = (Color(0.043, 0.075, 0.133) if left else Color.WHITE) if selected else MUTED
 		b.add_theme_color_override("font_color", ink)
 		b.add_theme_color_override("font_hover_color", ink if selected else Color.WHITE)

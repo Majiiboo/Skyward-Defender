@@ -652,7 +652,7 @@ func _tile(key: String) -> Dictionary:
 		var pad := Button.new()
 		pad.flat = true
 		pad.focus_mode = Control.FOCUS_NONE
-		pad.position = Vector2(0, 0)
+		pad.position = Vector2(-8, -8)   # 44 px for a finger, reaching out into the 8 px gutter: it covers no more of the tile (picture, NEED) than the old 36 px pad
 		pad.size = Vector2(44, 44)
 		for stn in ["normal", "hover", "pressed", "focus"]:
 			pad.add_theme_stylebox_override(stn, StyleBoxEmpty.new())
