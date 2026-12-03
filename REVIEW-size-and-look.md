@@ -128,6 +128,17 @@ Not checked: a real phone (the swipe strip, touch), sound, the Skip button in a 
 it; its size is from the code), the Store's last line on a short phone. Pictures: `captures_review/menufix/`
 (b_* before, a_* after).
 
+### Fixed after review
+- Home's weakness chip (the snowflake next to the stage name): fix 7 made its finger area 44 px but kept the pill
+  drawn 30 tall. Home repaints the chip with fresh boxes when it shows (and when the element edge changes), and
+  those boxes were drawn the full 44 tall again. The repaint now pulls them back in to 30 (hub.gd `_paint_weak`).
+  The other Home chips (goal, enemies) are never repainted, so they keep their size.
+- The Lab could still open with no gold START (fix 9): when two cheapest projects cost the same (nothing is
+  "suggested") and the open group had nothing you can start, no button was gold and no tab had a dot. Now the page
+  opens on the first group with something to start, and in that case the other groups with a START get a dot
+  (research_page.gd `_has_startable`).
+- Not checked: a picture of either; smoke and the long modes check passed.
+
 ### Your decisions (taste, not faults)
 - **Mint FREE buttons in the Store.** Mint is a fourth button colour next to gold, dark and outline.
   On the Store tab the gold daily gift and the mint FREE pod both shout "tap me"; on Offers there

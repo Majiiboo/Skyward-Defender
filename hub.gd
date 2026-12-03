@@ -2108,6 +2108,7 @@ func _paint_weak(s: Dictionary) -> void:
 	for st in ["normal", "hover", "focus", "disabled", "pressed"]:
 		var sb := UIKit.box(UIKit.CARD_HI if st == "pressed" else Color(UIKit.CARD, 0.75), edge, 12, 0 if edge.a <= 0.0 else 2)
 		eb.add_theme_stylebox_override(st, sb)
+	UIKit.tap_tall(eb, 44.0, 30.0)   # the fresh boxes are drawn 30 tall again inside the 44 px tap area (size check review 2026-12-03)
 
 func _refresh_dots(s: Dictionary) -> void:
 	_paint_weak(s)

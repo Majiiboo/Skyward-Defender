@@ -226,6 +226,11 @@ func _ready() -> void:
 		_tab = Research.group_of(String(r.active))
 	elif sug != "":
 		_tab = Research.group_of(sug)
+	elif not _has_startable(_tab, r):   # a cost tie (nothing suggested) and nothing to start here: open where a START is gold
+		for g in Research.GROUPS.size():
+			if _has_startable(g, r):
+				_tab = g
+				break
 	_scroll.remember("research/%d" % _tab)   # where the group the page opens on was left, for the session
 	_paint_totals("")
 	_build_tabs()
@@ -484,12 +489,13 @@ func _build_tabs() -> void:
 	var sug := Research.suggested(d, r)
 	var names: Array = []
 	var dots: Array = []
+	var here := sug == "" and _has_startable(_tab, r)   # (a cost tie: dot the groups with a START only while the open one has none)
 	for g in Research.GROUPS.size():
 		names.append(String(Research.GROUPS[g].name))
 		var flag := false
 		if g != _tab and String(r.active) == "":   # the lab is free: where is something to start?
 			for id in Research.GROUPS[g].ids:
-				if Research.why_not_start(d, r, String(id)) == "" and sug == String(id):
+				if Research.why_not_start(d, r, String(id)) == "" and (sug == String(id) or (sug == "" and not here)):
 					flag = true
 		elif g != _tab and Research.left_s(r) == 0 and Research.group_of(String(r.active)) == g:
 			flag = true   # the finished project sits in that group
@@ -668,6 +674,14 @@ func _card(id: String) -> Button:
 
 # the project whose row START is gold: only while the bench is free and offers no suggestion of its own (then the
 # bench has the gold START), the first one of the open group that can be started now; "" = none
+func _has_startable(g: int, r: Dictionary) -> bool:
+	if g < 0 or g >= Research.GROUPS.size():
+		return false
+	for gid in Research.GROUPS[g].ids:
+		if Research.why_not_start(d, r, String(gid)) == "":
+			return true
+	return false
+
 func _row_gold_id(r: Dictionary) -> String:
 	if String(r.active) != "" or Research.suggested(d, r) != "":
 		return ""
