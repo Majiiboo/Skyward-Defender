@@ -26,7 +26,8 @@ menu page stands still.
      before. Phase 8 puts those loops on Motion; then Home parks too.
 4. **The fight keeps its own frame cap** (Battery saver 30, Balanced 60, Full no cap), unchanged on this PC
    and on 60 / 120 Hz screens. New: if a phone's screen rate is not a multiple of the cap (a 90 Hz screen with
-   Balanced), the cap moves to one that is (45), so frames come evenly. Your S25 is 120 / 60 Hz: no change.
+   Balanced), the cap moves UP to one that is (90; changed after review, see the end), so frames come evenly
+   and the fight is never slower than the mode says. Your S25 is 120 / 60 Hz: no change.
    A paused fight, a card pick or an end screen count as menus (they park when still).
 5. **The menu wallpaper** (stars, motes, asteroids, shooting stars behind every page) used to redraw every
    second frame, which made the dust step at 30 a second. It now moves at full speed while you use the
@@ -127,3 +128,35 @@ the full table; both runs are summed up above.
    at once.
 5. Dragging lists and drawers: no difference expected yet, but tell me if anything feels off (agile input and
    per-sample touches are now on).
+
+## Fixed after review
+
+A code review of phase 1 found seven real problems; all seven are fixed (smoke has new rows for them).
+
+1. **The Weapon page's Try window dropped to 30 frames a second** after 4 s without a touch (the safety net
+   capped it; the old PerfIdle never did). Now the window holds Motion at full rate while it is open, and the
+   safety net never caps while an old timed animation or a fight preview runs. Smoke checks it (preview open,
+   5 s without a touch: still no cap; the row fails on the old code with "max_fps 30").
+2. **Fight cap on 90 Hz phones (a decision for you, Rudy):** phase 1 had made Balanced 45 on a 90 Hz screen
+   (the nearest even step). Until the Native bridge (phase 7) can ask the screen to switch to 60, the cap now
+   only moves UP to an even step: Balanced = 90 on a 90 Hz screen, 72 on a 144 Hz monitor, 60 on 60 / 120 Hz
+   (your S25: no change). The screen rate is read once when a fight starts, not every frame, so an adaptive
+   screen changing mode cannot move the cap in the middle of a fight.
+3. **The on-phone frame log could grow without end** in dev mode (about 25 MB an hour). It now starts again
+   whenever it passes 4 MB, checked at every write.
+4. **Home judders for half a second after every pause in touching** (low-processor mode came on before the
+   "does this screen still draw by itself?" check had run). Low-processor mode now waits for that check, and
+   its answer is kept across touches on the same screen (a new screen is checked afresh).
+5. **On the PC, a drawer dragged closed with the mouse left Motion thinking a finger was still down** (the
+   drawer ate the release). Motion now drops the mouse "finger" as soon as the button is really up. Phones
+   were not affected.
+6. **stop() / velocity() on something not moving gave a plain 0** even for a position or a colour; they now
+   give a zero of the right kind (Vector2.ZERO, a clear Color, 0). Checked in the unit rows.
+7. **Starting or stopping a spring from inside another spring's paint** (likely in phase 2: a counter that
+   pops the wallet icon) could skip or double-step springs. Springs are now stepped from a snapshot; a spring
+   started there takes its first step next frame, and one retargeted after it settled is not dropped. Checked
+   in the unit rows.
+
+Re-measured on the PC after the fixes (motion_probe, press / sheet / parked / fight): the same numbers as the
+table above (Settings and Research park at 0 redraws, Home held to 30 after 4 s, the fight at 60, first touch
+wakes in 1 loop). Not checked: a 90 Hz phone, a long dev-mode session on the phone.

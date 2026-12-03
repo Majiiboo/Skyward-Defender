@@ -163,6 +163,25 @@ static func _motion(fails: Array) -> void:
 	M.call("step_for_test", 1.0 / 60.0, f0 + 901)
 	var left := int(M.call("count"))
 	_ok(fails, left <= 1, "motion: a freed object's springs are dropped (%d left)" % left)
+	# nothing driving it: stop() / velocity() give a zero of the property's own type (a finger grabbing a still sheet)
+	var vz: Variant = M.call("stop", c, "position")
+	var vcz: Variant = M.call("velocity", c, "modulate")
+	_ok(fails, typeof(vz) == TYPE_VECTOR2 and vz == Vector2.ZERO and typeof(vcz) == TYPE_COLOR and float(M.call("velocity", c, "position:x")) == 0.0,
+		"motion: stop() / velocity() with nothing driving give Vector2.ZERO / a Color / 0.0 (%s, %s)" % [type_string(typeof(vz)), type_string(typeof(vcz))])
+	# a paint callback that starts and stops other springs while the springs are being stepped
+	var c2 := Control.new()
+	var once: Array = []
+	M.call("to", c, "position:x", 500.0, Motion.SPATIAL)
+	M.call("drive", c, &"chain", 0.0, 10.0, Motion.VALUE, func(_x: float) -> void:
+		if once.is_empty():
+			once.append(true)
+			M.call("stop", c, "position:x")
+			M.call("to", c2, "rotation", 1.0, Motion.SNAP))
+	for i in 90:
+		M.call("step_for_test", 1.0 / 60.0, f0 + 1000 + i)
+	_ok(fails, once.size() == 1 and is_equal_approx(c2.rotation, 1.0) and not bool(M.call("moving", c, "position:x")) and int(M.call("count")) == 0,
+		"motion: springs started or stopped from a paint callback mid-step are handled (rot %.3f, %d left)" % [c2.rotation, int(M.call("count"))])
+	c2.free()
 	c.free()
 	M.free()
 
@@ -229,8 +248,8 @@ static func _gesture(fails: Array) -> void:
 static func _fight_cap(fails: Array) -> void:
 	_ok(fails, Perf.fight_cap("balanced", 60.0) == 60 and Perf.fight_cap("balanced", 120.0) == 60 and Perf.fight_cap("balanced", 0.0) == 60 and Perf.fight_cap("balanced", -1.0) == 60,
 		"motion: the Balanced fight stays at 60 on 60 / 120 Hz panels and when the rate is unknown")
-	_ok(fails, Perf.fight_cap("balanced", 90.0) == 45 and Perf.fight_cap("saver", 90.0) == 30 and Perf.fight_cap("saver", 120.0) == 30 and Perf.fight_cap("full", 120.0) == 0,
-		"motion: a fight cap that does not divide the panel rate moves to one that does (90 Hz: 45)")
+	_ok(fails, Perf.fight_cap("balanced", 90.0) == 90 and Perf.fight_cap("balanced", 144.0) == 72 and Perf.fight_cap("balanced", 75.0) == 75 and Perf.fight_cap("saver", 90.0) == 30 and Perf.fight_cap("saver", 120.0) == 30 and Perf.fight_cap("full", 120.0) == 0,
+		"motion: a fight cap that does not divide the panel rate moves UP to one that does (90 Hz: 90, 144 Hz: 72)")
 
 # ================================================================================================ the lint
 

@@ -13,7 +13,7 @@ extends RefCounted
 # nothing drawn once everything is still, in every mode ("Balanced" now means: menus at full speed while
 # moving). The modes' caps below are the FIGHT's. A cap must divide the panel's refresh rate, or frames come
 # unevenly (a 60 cap on a 90 Hz panel shows frames for 1, 2, 1, 2 refreshes): fight_cap() picks the divisor
-# of the panel rate nearest the mode's number.
+# of the panel rate at or above the mode's number.
 # RESTING: `resting` is set by Motion while its safety net holds an unattended screen to REST_FPS.
 
 const MODES := ["saver", "balanced", "full"]
@@ -42,22 +42,21 @@ static func cap(m: String, rest: bool) -> int:
 		return REST_FPS
 	return fps
 
-# the fight's cap on a panel of `panel_hz` (0 = unknown): the mode's number, moved to the nearest whole divisor
-# of the panel rate (ties go up) so every frame stays on screen for the same number of refreshes. 60 on a 60
-# or 120 Hz panel stays 60; on a 90 Hz panel it becomes 45; 30 stays 30 on 60 / 90 / 120.
+# the fight's cap on a panel of `panel_hz` (0 = unknown): the mode's number, moved UP to the nearest whole divisor
+# of the panel rate so every frame stays on screen for the same number of refreshes, and the fight is never
+# slower than the mode says. 60 on a 60 or 120 Hz panel stays 60; on a 90 Hz panel it becomes 90 (not 45),
+# on 144 Hz 72; 30 stays 30 on 60 / 90 / 120. (Phase 7: once Native can ask the panel for the cap's own rate,
+# "Balanced: panel 60, cap 60", the even-divisor rule of section 3.8 can take over.) Motion reads the panel
+# rate once when a fight starts, not every frame.
 static func fight_cap(m: String, panel_hz: float) -> int:
 	var fps := cap(m, false)
 	var hz := roundi(panel_hz)
 	if fps <= 0 or hz <= 0 or fps >= hz or hz % fps == 0:
 		return fps
-	var best := hz
-	for d in range(1, 9):
-		if hz % d != 0:
-			continue
-		var c := hz / d
-		if absi(c - fps) < absi(best - fps) or (absi(c - fps) == absi(best - fps) and c > best):
-			best = c
-	return best
+	for d in range(hz / fps, 0, -1):   # the largest d with hz / d >= fps: the smallest divisor not below fps
+		if hz % d == 0 and hz / d >= fps:
+			return hz / d
+	return hz
 
 static func apply(m: String) -> void:
 	mode = m if INFO.has(m) else "balanced"

@@ -112,6 +112,7 @@ func _initialize() -> void:
 	await _check_fx5_prep()      # (draws the four heroes' shots for real: waits two frames)
 	_check_fx6_prep()
 	await _check_ad_stand_in()   # (the tree runs by then; waits one stand-in ad, about 1.7 s)
+	await _check_motion_preview_rest()
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
 
@@ -710,6 +711,23 @@ func _check_motion_core() -> void:
 	var mo: Node = root.get_node_or_null("Motion")
 	if mo != null:
 		_expect(mo.process_mode == Node.PROCESS_MODE_ALWAYS or not mo.is_node_ready(), "motion: Motion runs while the game is paused")
+
+# the Try window (FightPreview: a SubViewport) is never held to the rest cap: open, 5 s without a touch, the
+# menus still have no frame cap (the old PerfIdle never rested it either; review of phase 1)
+func _check_motion_preview_rest() -> void:
+	var mo: Node = root.get_node_or_null("Motion")
+	if mo == null:
+		return
+	var vp := SubViewport.new()
+	vp.size = Vector2i(8, 8)
+	root.add_child(vp)
+	mo.set("_touch_t", float(mo.get("_now")) - 5.0)
+	mo.set("_legacy_t", 0.0)
+	for i in 4:
+		await process_frame
+	_expect(Engine.max_fps == 0 and not bool(mo.get("resting")), "motion: a fight preview left 5 s without a touch keeps the full rate (max_fps %d)" % Engine.max_fps)
+	vp.queue_free()
+	await process_frame
 
 func _fail(msg: String) -> void:
 	fails += 1

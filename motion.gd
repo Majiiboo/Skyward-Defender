@@ -85,6 +85,9 @@ var _drawn_n := 0           # frames that had something new to draw (RenderingSe
 var _leak_n := 0
 var _leak_t := 0.0
 var _leaky := false
+var _leak_known := false    # the parked screen's drawing has been counted once (low-processor mode waits for it)
+var _fight_hz := -1.0       # the panel rate read once when a fight starts (-1 = not in a fight)
+var _leak_scene := 0        # instance id of the scene the leak test measured
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -183,13 +186,16 @@ func kick(obj: Object, prop: String, impulse: float, preset: Vector2) -> void:
 		s.set_preset(preset)
 		s.v += impulse
 
-# the current velocity (0 / Vector2.ZERO / a transparent Color when nothing drives it): for hand-offs
+# the current velocity (0 / Vector2.ZERO / a transparent Color when nothing drives it, matching the property's
+# own type): for hand-offs
 func velocity(obj: Object, prop: String) -> Variant:
-	if obj == null:
+	if obj == null or not is_instance_valid(obj):
 		return 0.0
 	var e: Dictionary = _springs.get(_key(obj, prop), {})
 	if e.is_empty():
-		return 0.0
+		if prop.begins_with("@"):
+			return 0.0
+		return _join(typeof(obj.get_indexed(NodePath(prop))), PackedFloat64Array([0.0, 0.0, 0.0, 0.0]))
 	var vs := PackedFloat64Array()
 	for s in (e["s"] as Array[MSpring]):
 		vs.append(s.v)
@@ -198,7 +204,7 @@ func velocity(obj: Object, prop: String) -> Variant:
 # freeze where it is now; returns the velocity it had (a finger grabbing a moving sheet)
 func stop(obj: Object, prop: String) -> Variant:
 	var v: Variant = velocity(obj, prop)
-	if obj != null:
+	if obj != null and is_instance_valid(obj):
 		_springs.erase(_key(obj, prop))
 	return v
 
@@ -404,7 +410,6 @@ func _input(event: InputEvent) -> void:
 # the first touch wakes everything at once (within one low-processor sleep)
 func _wake() -> void:
 	_still = 0.0
-	_leaky = false
 	if parked or resting:
 		parked = false
 		resting = false
@@ -416,6 +421,12 @@ func _wake() -> void:
 func _process(delta: float) -> void:
 	_now += delta
 	var dt := minf(delta, MAX_DT)
+	# a mouse release some node marked as handled never reaches Motion._input (it runs last): drop the mouse
+	# "finger" once the button is really up (SheetDrag eats the release of a drawer dragged with the mouse)
+	if _fingers.has(-1) and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+		_fingers.erase(-1)
+		if _fingers.is_empty():
+			Gesture.touch_ended()
 	_step_springs(dt, Engine.get_process_frames())
 	var amb := _step_ambient(dt)
 	_meter_t -= delta
@@ -449,7 +460,11 @@ func _process(delta: float) -> void:
 	apply_policy()
 
 func _step_springs(dt: float, frame: int) -> void:
-	for key: String in _springs:
+	# a snapshot of the keys: paint callbacks and setters may start (to / drive / kick) or stop springs while we
+	# step; a spring added now takes its first step next frame (the first-frame rule), a stopped one is skipped
+	for key: String in _springs.keys():
+		if not _springs.has(key):
+			continue
 		var e: Dictionary = _springs[key]
 		var id := int(e["id"])
 		if not is_instance_id_valid(id):
@@ -478,18 +493,26 @@ func _step_springs(dt: float, frame: int) -> void:
 			obj.set_indexed(e["path"] as NodePath, val)
 		if all:
 			_dead.append(key)
-	for key in _dead:
+	var dead := _dead.duplicate()
+	_dead.clear()
+	for key in dead:
 		var e: Dictionary = _springs.get(key, {})
-		_springs.erase(key)
 		if e.is_empty():
 			continue
 		var id := int(e["id"])
+		if is_instance_id_valid(id):
+			var rest := true   # (a paint or setter may have retargeted it after it settled: then it lives on)
+			for s in (e["s"] as Array[MSpring]):
+				if not s.settled():
+					rest = false
+			if not rest:
+				continue
+		_springs.erase(key)
 		if is_instance_id_valid(id):
 			var done: Callable = e["done"]
 			if done.is_valid():
 				done.call()
 			settled.emit(instance_from_id(id), String(e["prop"]))
-	_dead.clear()
 
 # for tools/dev/motion_unit.gd: step every spring by dt as frame `frame` (no frame policy)
 func step_for_test(dt: float, frame: int) -> void:
@@ -526,8 +549,18 @@ func apply_policy() -> void:
 		parked = false
 		resting = false
 		Perf.resting = false
-		_apply(Perf.fight_cap(Perf.mode, MotionMeter.panel_hz()), Perf.mode == "saver")
+		if _fight_hz < 0.0:   # the panel rate is read once when the fight starts (a JNI call on Android; an
+			_fight_hz = MotionMeter.panel_hz()   # adaptive panel changing mode must not move the cap mid-fight)
+		_apply(Perf.fight_cap(Perf.mode, _fight_hz), Perf.mode == "saver")
 		return
+	_fight_hz = -1.0
+	# what the leak test learnt belongs to the screen it measured: a new scene is measured afresh
+	var sc: Node = get_tree().current_scene if is_inside_tree() else null
+	var sc_id: int = sc.get_instance_id() if sc != null else 0
+	if sc_id != _leak_scene:
+		_leak_scene = sc_id
+		_leaky = false
+		_leak_known = false
 	var since_touch := _now - _touch_t
 	var still := _still > 0.0 and not _legacy_busy and since_touch >= STILL_S
 	if still and not parked:
@@ -537,16 +570,20 @@ func apply_policy() -> void:
 	# a parked screen that still draws nearly every frame has a loop nobody registered (Home's far-off battle,
 	# an old looping tween, a page not on Motion yet: phase 8 registers them). Low-processor mode would only make
 	# that loop stutter (its sleep is added to every frame), so it stays off there; the safety net below caps it.
+	# Low-processor mode waits until the screen has been measured once (_leak_known), and the answer is kept
+	# across touches on the same scene, so a leaky screen never stutters for the first half second of each pause.
 	if parked and _now - _leak_t >= LEAK_LOOK:
 		_leaky = float(_drawn_n - _leak_n) / (_now - _leak_t) >= LEAK_FPS
+		_leak_known = true
 		_leak_n = _drawn_n
 		_leak_t = _now
 	# the safety net: after REST_AFTER without a touch, such a screen is held to the old rest cap, as before
 	# phase 1. A truly still screen gets no cap: it draws nothing anyway, and without a cap its loop keeps
-	# looking for a touch every few milliseconds (the first touch wakes it at once, section 3.8)
-	resting = since_touch >= REST_AFTER and (_leaky or not parked) and _springs.is_empty() and not _held() and ambient_running() == 0 and _fingers.is_empty()
+	# looking for a touch every few milliseconds (the first touch wakes it at once, section 3.8). Never while
+	# an old finite tween or a fight preview runs (_legacy_busy: the old PerfIdle did not rest those either).
+	resting = since_touch >= REST_AFTER and (_leaky or not parked) and not _legacy_busy and _springs.is_empty() and not _held() and ambient_running() == 0 and _fingers.is_empty()
 	Perf.resting = resting
-	_apply(Perf.REST_FPS if resting else 0, parked and not _leaky)
+	_apply(Perf.REST_FPS if resting else 0, parked and _leak_known and not _leaky)
 
 func _apply(fps: int, low: bool) -> void:
 	if fps != _applied_fps or Engine.max_fps != fps:

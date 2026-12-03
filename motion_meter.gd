@@ -14,7 +14,8 @@ const LOG := "user://motion_log.csv"
 const KEEP := 720            # frames kept for the stats (6 s at 120 a second)
 const GAP_MS := 250.0        # a longer gap is a parked screen (nothing to draw), not a slow frame
 const FLUSH_S := 5.0
-const MAX_BYTES := 4 * 1024 * 1024   # the log starts again past this size
+const MAX_BYTES := 4 * 1024 * 1024   # the log starts again past this size (checked at every write)
+const HEADER := "kind,t_ms,family,frame_ms,hz,draw_calls,n,p50,p99,worst"
 
 static var _ring := PackedFloat32Array()
 static var _at := 0
@@ -92,7 +93,7 @@ func _ready() -> void:
 		if f.get_length() == 0 or f.get_length() > MAX_BYTES:
 			f.close()
 			f = FileAccess.open(LOG, FileAccess.WRITE)
-			f.store_line("kind,t_ms,family,frame_ms,hz,draw_calls,n,p50,p99,worst")
+			f.store_line(HEADER)
 		f.close()
 
 func _exit_tree() -> void:
@@ -136,6 +137,14 @@ func _flush() -> void:
 		_fam_ms.clear()
 		return
 	f.seek_end()
+	if f.get_length() > MAX_BYTES:   # a long session: start the log again rather than fill the phone
+		f.close()
+		f = FileAccess.open(LOG, FileAccess.WRITE)
+		if f == null:
+			_rows.clear()
+			_fam_ms.clear()
+			return
+		f.store_line(HEADER)
 	for r in _rows:
 		f.store_line("frame,%.1f,%s,%.2f,%.0f,%d,,,," % [float(r[0]), String(r[1]), float(r[2]), float(r[3]), int(r[4])])
 	for fam in _fam_ms:
