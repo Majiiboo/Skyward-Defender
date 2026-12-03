@@ -104,6 +104,7 @@ func _initialize() -> void:
 	_check_night_round2()
 	_check_night_round4()
 	_check_night_round5()
+	_check_motion_core()
 	await _check_forge_guide()   # (it waits two frames for the Forge page to build itself)
 	await _check_home_sweep()    # (after it: Home is built on a test save and needs a few frames)
 	await _check_heroes_page()   # (the Heroes page itself: it waits for the page to build too)
@@ -111,6 +112,7 @@ func _initialize() -> void:
 	await _check_fx5_prep()      # (draws the four heroes' shots for real: waits two frames)
 	_check_fx6_prep()
 	await _check_ad_stand_in()   # (the tree runs by then; waits one stand-in ad, about 1.7 s)
+	await _check_motion_preview_rest()
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
 
@@ -698,6 +700,34 @@ func _check_brains() -> void:
 	_expect(bn._brain_p("sidestep", B.SS_FROM, 1.0) == 0.0, "SIM_BRAINS=0 turns them all off")
 	B.BRAINS = true
 	bn.free()
+
+# THE MOTION CORE (MOTION-STANDARD.md phase 1): springs, Motion, the curves, VelocityTracker, Gesture, the fight's
+# cap, and the lint ratchet (tools/dev/motion_unit.gd, tools/dev/motion_lint.txt); the autoload is in place and
+# PerfIdle is gone from the autoloads (Motion owns the frame policy)
+func _check_motion_core() -> void:
+	for f in load("res://tools/dev/motion_unit.gd").run():
+		_fail(String(f))
+	_expect(root.get_node_or_null("Motion") != null and root.get_node_or_null("PerfIdle") == null, "motion: Motion is an autoload and PerfIdle is not")
+	var mo: Node = root.get_node_or_null("Motion")
+	if mo != null:
+		_expect(mo.process_mode == Node.PROCESS_MODE_ALWAYS or not mo.is_node_ready(), "motion: Motion runs while the game is paused")
+
+# the Try window (FightPreview: a SubViewport) is never held to the rest cap: open, 5 s without a touch, the
+# menus still have no frame cap (the old PerfIdle never rested it either; review of phase 1)
+func _check_motion_preview_rest() -> void:
+	var mo: Node = root.get_node_or_null("Motion")
+	if mo == null:
+		return
+	var vp := SubViewport.new()
+	vp.size = Vector2i(8, 8)
+	root.add_child(vp)
+	mo.set("_touch_t", float(mo.get("_now")) - 5.0)
+	mo.set("_legacy_t", 0.0)
+	for i in 4:
+		await process_frame
+	_expect(Engine.max_fps == 0 and not bool(mo.get("resting")), "motion: a fight preview left 5 s without a touch keeps the full rate (max_fps %d)" % Engine.max_fps)
+	vp.queue_free()
+	await process_frame
 
 func _fail(msg: String) -> void:
 	fails += 1
@@ -4528,12 +4558,12 @@ func _check_motion(host: Control) -> void:
 	row1.free()
 	row2.free()
 	row3.free()
-	var pi: Node = root.get_node_or_null("PerfIdle")
+	var pi: Node = root.get_node_or_null("Motion")   # (PerfIdle folded into Motion's frame policy, phase 1)
 	var m := Control.new()
 	m.add_to_group("motion")
 	host.add_child(m)
 	if m.is_inside_tree():   # (in _initialize the root is not running yet: the group is checked when it is)
-		_expect(get_node_count_in_group("motion") > 0 and (pi == null or not bool(pi.call("may_rest"))), "motion: the screen does not rest while something is moving")
+		_expect(get_node_count_in_group("motion") > 0 and (pi == null or not bool(pi.call("may_park"))), "motion: the screen does not rest while something is moving")
 	m.free()
 	var b := Button.new()
 	host.add_child(b)

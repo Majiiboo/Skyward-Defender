@@ -191,7 +191,7 @@ func _fill_fight() -> void:
 			Perf.set_mode(d, String(v))
 			Progress.write(d)
 			_fill()),
-		_switch("Frame counter", "Shows frames per second.", bool(d.get("show_fps", false)), func(v: bool):
+		_switch("Frame counter", "Frames per second, the screen's rate and the 1% low.", bool(d.get("show_fps", false)), func(v: bool):
 			_save("show_fps", v)
 			Perf.show_fps = v
 			_fill()),
@@ -413,9 +413,25 @@ func _link(name: String, open: Callable) -> Button:
 	UIKit.press_fx(b)
 	return b
 
-func _process(_delta: float) -> void:
-	if _fps:
-		_fps.text = "%d fps" % Engine.get_frames_per_second() if bool(d.get("show_fps", false)) else ""
+# the frame counter (Settings > Frame counter): frames a second, the panel's refresh rate and the 1 % low
+# (motion_meter.gd), written twice a second (a label changed every frame would keep the screen from resting)
+var _fps_t := 0.0
+
+func _process(delta: float) -> void:
+	if _fps == null:
+		return
+	if not bool(d.get("show_fps", false)):
+		if _fps.text != "":
+			_fps.text = ""
+		return
+	_fps_t -= delta
+	if _fps_t > 0.0:
+		return
+	_fps_t = 0.5
+	MotionMeter.track()
+	var t := MotionMeter.counter_text()
+	if _fps.text != t:
+		_fps.text = t
 
 # capture hooks (tools/dev/capture.gd CAP_CALL="_dbg_tab|2", "_dbg_help|1|Performance", "_dbg_licences", "_dbg_privacy")
 func _dbg_tab(i: String) -> void:
