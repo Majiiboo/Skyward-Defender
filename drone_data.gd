@@ -23,10 +23,10 @@ const BODIES := {
 	# "crystals"); each its own machine and element (DESIGN-turrets-drones.md)
 	"spark":   {"name": "Spark Bot", "unlock": 8, "rate": 1.15, "dmg": 0.9, "range": 400.0, "element": "scavenger", "grade": 2,
 		"cost": {"coins": 6000, "alloy": 20, "cell": 4}, "crystals": 120, "arc": 2,
-		"desc": "Hits arc to 2 more bugs"},
+		"desc": "Hits arc to 2 more enemies"},
 	"wisp":    {"name": "Wisp",      "unlock": 8, "rate": 1.0, "dmg": 1.0, "range": 460.0, "element": "void", "grade": 3,
 		"cost": {"coins": 14000, "cell": 10, "core": 2}, "crystals": 280, "phase": true,
-		"desc": "Its bolts pass through 1 bug"},
+		"desc": "Its bolts pass through 1 enemy"},
 	"bat":     {"name": "Night Bat", "unlock": 8, "rate": 1.2, "dmg": 1.1, "range": 520.0, "element": "nightmare", "grade": 4,
 		"cost": {"coins": 30000, "cell": 16, "core": 5}, "crystals": 520, "crit": 0.15,
 		"desc": "Crit rate +15%"},
@@ -279,8 +279,8 @@ const BODY_LINE := {
 	"scout":   "Fires fast, hits light.",
 	"striker": "Hits hard from far away.",
 	"warden":  "Slow fire. Blocks a shot every 5 s.",
-	"spark":   "Hits jump to 2 more bugs.",
-	"wisp":    "Bolts pass through one bug.",
+	"spark":   "Hits jump to 2 more enemies.",
+	"wisp":    "Bolts pass through one enemy.",
 	"bat":     "Fast, far, and more crits.",
 }
 # its job on a card: [icon, number]

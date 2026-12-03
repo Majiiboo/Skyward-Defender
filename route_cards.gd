@@ -58,7 +58,7 @@ const CARDS := {
 	"e_burst":  {"tier": "epic", "name": "Burst Fire MAX", "text": "Its top level at once", "card": {"burst_fire": 5}, "max": 1},
 	"e_chain":  {"tier": "epic", "name": "Chain Spark MAX", "text": "Its top level at once", "card": {"chain_spark": 5}, "max": 1},
 	"e_split":  {"tier": "epic", "name": "Split Shot MAX", "text": "Its top level at once", "card": {"split_shot": 5}, "max": 1},
-	"e_wind":   {"tier": "epic", "name": "Second Wind", "text": "Once a fight, a killing blow heals him to half instead", "pic": "st_hp", "wind": 1, "max": 1},
+	"e_wind":   {"tier": "epic", "name": "Second Wind", "text": "Cheat death once a fight: back at half health", "pic": "st_hp", "wind": 1, "max": 1},
 	"e_medic":  {"tier": "epic", "name": "Field Medic MAX", "text": "1% health back every 1.5 seconds", "card": {"field_medic": 3}, "max": 1},
 	"e_pulse":  {"tier": "epic", "name": "Twin Capacitors", "text": "Core Pulse twice as often", "pic": "ic_energy", "stat": {"pulse": 0.5}, "max": 1, "needs": "pulse"},
 	"e_life":   {"tier": "epic", "name": "Spare Wings", "text": "One more life", "pic": "ic_rank", "life": 1, "max": 1},

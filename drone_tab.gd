@@ -457,7 +457,7 @@ func _part_sheet(kind: String, id: String) -> void:
 			rows.add_child(TabKit.cmp_row(UIKit.ic("st_aim"), "Range", "%d" % roundi(float(now.range)), "%d" % roundi(float(then.range)), side.call(float(now.range), float(then.range), true)))
 	# what is its own: one icon + number
 	var job: Array = DroneData.BODY_JOB[id] if is_body else DroneData.pod_chip(id)
-	var special := {"scout": "Fire rate", "striker": "Damage", "warden": "Blocks a shot every", "spark": "Bugs each hit jumps to", "wisp": "Bugs a bolt passes through", "bat": "Crit rate"}
+	var special := {"scout": "Fire rate", "striker": "Damage", "warden": "Blocks a shot every", "spark": "Enemies each hit jumps to", "wisp": "Enemies a bolt passes through", "bat": "Crit rate"}
 	var jname: String = String(special.get(id, "")) if is_body else {"repair": "Base shield mended", "magnet": "Pickup reach", "attack": ""}[DroneData.pod_job(id)]
 	if jname != "" and (is_body and not ["scout", "striker"].has(id) or not is_body):
 		rows.add_child(TabKit.cmp_row(UIKit.ic(String(job[0])), jname, "", String(job[1]), 0 if in_use else 1))
@@ -559,7 +559,7 @@ func _support_view(data: Dictionary, fresh: bool) -> void:
 		var card := TabKit.pick_card(o)
 		card.pressed.connect(func(): _support_sheet(id))
 		grid.add_child(card)
-	var l := UIKit.label("A second drone with a job. Better with every Hangar level." if open else "Field a Hangar on your base to fly one.", 13, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
+	var l := UIKit.label("A second drone with its own job." if open else "Field a Hangar on your base to fly one.", 13, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_body.add_child(l)
 	if fresh:

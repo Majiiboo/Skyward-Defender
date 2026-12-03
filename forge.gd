@@ -42,7 +42,7 @@ extends Control
 
 const COIN := "coins"                        # a recipe's price sits in a forge slot like any ingredient
 const ALL := "*all"                          # the shelf's last Merge tile: every SPARE set
-const WHERE := "Alloy drops in every fight, Cells from tough bugs and boss stages, Cores from bosses."
+const WHERE := "Alloy drops in every fight, Cells from tough enemies and boss stages, Cores from bosses."
 const TILE_H := 112.0
 const RESERVE_LEVELS := 5                    # merging keeps the parts of this many next weapon levels
 const GOALS := ["3 of the same part make 1 better part", "Turn spare parts into what upgrades need"]
@@ -1131,10 +1131,10 @@ func _short_text() -> String:
 	var alloy_short := maxi(0, int(nd.get("alloy", 0)) + cell_short * Parts.MERGE_COST - h_alloy)
 	if core_short > 0:
 		if cell_short > 0:
-			return "Lv.%d is short of %s: %d more Cells make them (tough bugs, boss stages)." % [lv, _n_name("core", core_short), cell_short]
+			return "Lv.%d is short of %s: %d more Cells make them (tough enemies, boss stages)." % [lv, _n_name("core", core_short), cell_short]
 		return "Lv.%d is short of %s. Cores: bosses." % [lv, _n_name("core", core_short)]
 	if cell_short > 0:
-		return "Lv.%d is short of %d Cells. Cells: tough bugs and boss stages, or 3 Alloy each." % [lv, cell_short]
+		return "Lv.%d is short of %d Cells. Cells: tough enemies and boss stages, or 3 Alloy each." % [lv, cell_short]
 	if alloy_short > 0:
 		return "Lv.%d is short of %d Alloy. Alloy: every fight." % [lv, alloy_short]
 	return ""

@@ -30,20 +30,20 @@ const RARITY := {
 
 const ORDER := ["frag", "drill", "cryo", "fire", "sure", "arc", "guard", "bounty", "split", "leech", "mark", "over", "stun", "reaper"]
 const CHIPS := {
-	"frag": {"name": "Frag", "rarity": "common", "every": 8, "icon": "chip_frag", "text": "bursts and hurts the bugs around it"},
-	"drill": {"name": "Drill", "rarity": "common", "every": 6, "icon": "chip_drill", "text": "flies on through every bug in its way"},
-	"cryo": {"name": "Cryo", "rarity": "common", "every": 8, "icon": "chip_cryo", "text": "slows the bug it hits"},
-	"fire": {"name": "Incendiary", "rarity": "common", "every": 8, "icon": "chip_fire", "text": "sets the bug it hits burning"},
+	"frag": {"name": "Frag", "rarity": "common", "every": 8, "icon": "chip_frag", "text": "bursts and hurts the enemies around it"},
+	"drill": {"name": "Drill", "rarity": "common", "every": 6, "icon": "chip_drill", "text": "flies on through every enemy in its way"},
+	"cryo": {"name": "Cryo", "rarity": "common", "every": 8, "icon": "chip_cryo", "text": "slows the enemy it hits"},
+	"fire": {"name": "Incendiary", "rarity": "common", "every": 8, "icon": "chip_fire", "text": "sets the enemy it hits burning"},
 	"sure": {"name": "Sure Shot", "rarity": "uncommon", "every": 10, "icon": "chip_sure", "text": "is a sure critical hit"},
-	"arc": {"name": "Arc", "rarity": "uncommon", "every": 10, "icon": "chip_arc", "text": "jumps on to a second bug"},
+	"arc": {"name": "Arc", "rarity": "uncommon", "every": 10, "icon": "chip_arc", "text": "jumps on to a second enemy"},
 	"guard": {"name": "Guard", "rarity": "uncommon", "every": 20, "icon": "chip_guard", "text": "mends a little of the base shield"},
-	"bounty": {"name": "Bounty", "rarity": "uncommon", "every": 25, "icon": "chip_bounty", "text": "knocks coins out of the bug it hits"},
+	"bounty": {"name": "Bounty", "rarity": "uncommon", "every": 25, "icon": "chip_bounty", "text": "knocks coins out of the enemy it hits"},
 	"split": {"name": "Splitter", "rarity": "epic", "every": 9, "icon": "chip_split", "text": "brings two smaller shots beside it"},
 	"leech": {"name": "Leech", "rarity": "epic", "every": 15, "icon": "chip_leech", "text": "gives the hero 1% of his health back"},
-	"mark": {"name": "Tracer", "rarity": "epic", "every": 12, "icon": "chip_mark", "text": "marks the bug: every hit on it crits for a moment"},
+	"mark": {"name": "Tracer", "rarity": "epic", "every": 12, "icon": "chip_mark", "text": "marks the enemy: every hit on it crits for a moment"},
 	"over": {"name": "Overload", "rarity": "legendary", "every": 12, "icon": "chip_over", "text": "hits two and a half times as hard"},
-	"stun": {"name": "Shock", "rarity": "legendary", "every": 14, "icon": "chip_stun", "text": "stops the bug dead for a moment"},
-	"reaper": {"name": "Reaper", "rarity": "mythic", "every": 20, "icon": "chip_reaper", "text": "finishes a bug that is under a third of its health (not a boss)"},
+	"stun": {"name": "Shock", "rarity": "legendary", "every": 14, "icon": "chip_stun", "text": "stops the enemy dead for a moment"},
+	"reaper": {"name": "Reaper", "rarity": "mythic", "every": 20, "icon": "chip_reaper", "text": "finishes an enemy that is under a third of its health (not a boss)"},
 }
 
 static func def(id: String) -> Dictionary:

@@ -107,7 +107,7 @@ func _fill(arrive: bool = false) -> void:
 		if share > 0.0:
 			bar.draw_style_box(UIKit.pill(UIKit.CYAN, 5, Vector2.ZERO), Rect2(0, 0, maxf(bar.size.x * share, 10.0), bar.size.y)))
 	v.add_child(bar)
-	var note := "Every tier is yours." if tier >= Season.TIERS else "%d / %d season XP to tier %d. Every fight and daily quest pays." % [Season.tier_xp(d), Season.TIER_XP, tier + 1]
+	var note := "Every tier is yours." if tier >= Season.TIERS else "%d / %d XP to tier %d" % [Season.tier_xp(d), Season.TIER_XP, tier + 1]
 	v.add_child(UIKit.label(note, 11, UIKit.SOFT))
 	# the one gold button
 	var wait := Season.waiting(d)

@@ -207,7 +207,7 @@ func _ready() -> void:
 		get_tree().create_timer(0.6).timeout.connect(func():
 			if is_inside_tree() and _current_view == null and not _popup_open():
 				var off := StageOffers.offer(so)
-				var lay := Moment.show(self, {"title": String(off.name), "text": "A bundle worth %d crystals for %d. It waits in Store > Offers > Stage if you pass now." % [int(off.was), int(off.cost)],
+				var lay := Moment.show(self, {"title": String(off.name), "text": "Worth %d crystals, yours for %d. It stays in the Store if you pass." % [int(off.was), int(off.cost)],
 					"tex": UIKit.ic("chest2_e_closed", "ic_pack"), "col": UIKit.GOLD, "chip": "STAGE %d CLEARED" % so, "go_text": "SHOW ME",
 					"go": func():
 						get_tree().root.set_meta("store_tab", 1)
@@ -635,7 +635,7 @@ func _build_home_clean() -> void:
 			"rows": [[bolt, "A stage (stages 1-%d are free)" % Energy.FREE_STAGES, str(Energy.STAGE_COST)], [bolt, "An Elite stage", str(Energy.ELITE_COST)], [bolt, "Collecting a Patrol", str(Energy.PATROL_COST)]]}))
 	top.add_child(_energy_btn)
 	_coin_btn = _chip_button("CoinButton", UIKit.ic("ic_coin", "ui_coin"), _fmt(coins))
-	_coin_btn.pressed.connect(func(): _side_popup("Coins", "Every bug you put down drops some.\nThey pay for levels, buildings and research.", [], {"pic": UIKit.ic("coins_3", "ic_coin"), "pic_px": 80, "pic_col": GOLD, "chips": [[UIKit.ic("ic_coin", "ui_coin"), UIKit.num(coins), GOLD]]}))
+	_coin_btn.pressed.connect(func(): _side_popup("Coins", "Dropped by enemies.\nSpend them on upgrades.", [], {"pic": UIKit.ic("coins_3", "ic_coin"), "pic_px": 80, "pic_col": GOLD, "chips": [[UIKit.ic("ic_coin", "ui_coin"), UIKit.num(coins), GOLD]]}))
 	top.add_child(_coin_btn)
 	_crystal_btn = _chip_button("CrystalButton", UIKit.ic("ic_crystal", "ui_crystal"), _fmt(crystals))
 	_crystal_btn.pressed.connect(func():
@@ -928,7 +928,7 @@ func _profile_popup() -> void:
 		"rows": [
 			[UIKit.ic("ic_trial"), "Highest stage", "%d / %d" % [maxi(stage_unlocked - 1, 0), StageData.MAX_STAGE]],
 			[UIKit.ic("tab_trophies"), "Stars", UIKit.num(int(Progress.stat(sv, "stars")))],
-			[bug, "Bugs destroyed", UIKit.num(int(Progress.stat(sv, "kills")))],
+			[bug, "Enemies destroyed", UIKit.num(int(Progress.stat(sv, "kills")))],
 			[UIKit.ic("ic_elite"), "Bosses beaten", UIKit.num(int(Progress.stat(sv, "bosses")))],
 			[UIKit.ic("st_rate"), "Hours in battle", "%.1f" % Progress.stat(sv, "hours")]]})
 
@@ -1997,7 +1997,7 @@ func _patrol_fill() -> void:
 	var v := _patrol_body
 	var drone_pic: Texture2D = load("res://icons/drone_body.png")
 	if not cleared:
-		UIKit.sheet_head(v, {"title": "Patrol", "pic": drone_pic, "pic_px": 72, "pic_col": UIKit.CYAN, "sub": "Clear stage 1 and the drone starts a patrol. It collects while you are away."})
+		UIKit.sheet_head(v, {"title": "Patrol", "pic": drone_pic, "pic_px": 72, "pic_col": UIKit.CYAN, "sub": "Clear stage 1 and your drone gathers loot while you are away."})
 	else:
 		var st: int = int(p.stage)
 		UIKit.sheet_head(v, {"title": "Patrol", "pic": drone_pic, "pic_px": 72, "pic_col": UIKit.CYAN, "sub": "Stage %d  ·  %s" % [st, StageData.stage_name(st)]})
@@ -2195,7 +2195,7 @@ func _hero_gift_moment() -> void:
 	var next_planet := String(StageData.AREAS[1].name) if StageData.AREAS.size() > 1 else "the next planet"
 	Moment.show(self, {"title": String(hd.name), "chip": "A NEW HERO JOINS YOU", "col": Heroes.element_color(String(hd.element)), "big": true,
 		"tex": load(pp) if ResourceLoader.exists(pp) else null,
-		"text": "A scrap-belt robot with twin welders: every third pair of shots arcs to a second bug. The machines of %s are weak to him. He is yours, free." % next_planet,
+		"text": "A scrap-belt robot with twin welders: every third pair of shots arcs to a second enemy. The machines of %s are weak to him. He is yours, free." % next_planet,
 		"go_text": "FLY WITH HIM", "go": func():
 			get_tree().root.set_meta("gear_page", 0)
 			get_tree().root.set_meta("gear_hero", id)

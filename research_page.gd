@@ -732,7 +732,7 @@ func _on_collect() -> void:
 	_info.add_child(big)
 	_info.add_child(UIKit.label(String(Research.LABEL[id]), 12, UIKit.SOFT))
 	UIKit.count_up(self, Research.pct(id, lv - 1), Research.pct(id, lv), func(n: int): big.text = "+%d%%" % n, 0.8)
-	_foot.add_child(UIKit.label("It counts in every fight from now on.", 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
+	_foot.add_child(UIKit.label("Active in every fight.", 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
 	# the card and the strip show it too
 	if Research.group_of(id) != _tab:
 		_tab = Research.group_of(id)

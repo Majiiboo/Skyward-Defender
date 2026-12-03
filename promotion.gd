@@ -86,8 +86,12 @@ static func unlocked(save: Dictionary, pilot_level: int) -> bool:
 static func bonus(ranks: int) -> float:
 	return 1.0 + PER_RANK * ranks
 
+# what ONE rank gives, for good, as a short list (Rudy 2026-12-02: "Permanent: +6% attack, ...")
+static func rank_gives() -> Array:
+	return ["+%d%% attack" % roundi(PER_RANK * 100.0), "+%d%% base shield and hull" % roundi(PER_RANK * 100.0)]
+
 static func bonus_text(ranks: int) -> String:
-	return "+%d%% ATK  ·  +%d%% base shield and hull" % [roundi(PER_RANK * ranks * 100.0), roundi(PER_RANK * ranks * 100.0)]
+	return "+%d%% attack  ·  +%d%% shield and hull" % [roundi(PER_RANK * ranks * 100.0), roundi(PER_RANK * ranks * 100.0)]
 
 # The trial's waves: WAVES waves spread over that boss stage's wave list (the boss wave stays
 # last), every bug count x COUNT_MULT, bosses as they are. Same format as StageData.waves.
@@ -244,14 +248,14 @@ const MODS := {
 	"reinforced":   {"name": "Reinforced",     "good": true,  "text": "Pilot HP +50%", "fx": {"hero_hp": 1.5}},
 	"turret_boost": {"name": "Quick charge",   "good": true,  "text": "The ability charges 50% faster", "fx": {"ability": 1.5}},
 	"overcharge":   {"name": "Overcharge",     "good": true,  "text": "Power cards come 50% faster", "fx": {"xp": 1.5}},
-	"swift_bugs":   {"name": "Swift bugs",     "good": false, "text": "Bugs move 25% faster", "fx": {"bug_speed": 1.25}},
-	"thick_shells": {"name": "Thick shells",   "good": false, "text": "Bugs +25% health", "fx": {"bug_hp": 1.25}},
+	"swift_bugs":   {"name": "Swift enemies",     "good": false, "text": "Enemies move 25% faster", "fx": {"bug_speed": 1.25}},
+	"thick_shells": {"name": "Thick shells",   "good": false, "text": "Enemies +25% health", "fx": {"bug_hp": 1.25}},
 	"no_turrets":   {"name": "Base offline",   "good": false, "text": "No buildings on the base"},   # (was Turrets down; the id is kept for the tables)
 	"double_spit":  {"name": "Double spit",    "good": false, "text": "Spitters spit twice as often", "fx": {"spit": 0.5}},
 	"weak_shield":  {"name": "Cracked shield", "good": false, "text": "Base shield halved", "fx": {"shield": 0.5}},
 	# TODAY'S MISSION only (2026-11-30, SCENARIOS below): bolder twists than a trial carries. "icon" borrows one of
 	# Luna's eleven twist icons; "fx" are the numbers battle reads through fx() / fx_add().
-	"thin_shells":  {"name": "Brittle bugs",   "good": true,  "text": "Bugs have half their health", "fx": {"bug_hp": 0.5}, "icon": "tw_thick_shells"},
+	"thin_shells":  {"name": "Brittle enemies",   "good": true,  "text": "Enemies have half their health", "fx": {"bug_hp": 0.5}, "icon": "tw_thick_shells"},
 	"frail":        {"name": "Glass pilot",    "good": false, "text": "Pilot HP halved", "fx": {"hero_hp": 0.5}, "icon": "tw_reinforced"},
 	"no_shield":    {"name": "Shield down",    "good": false, "text": "The base shield starts empty", "fx": {"shield_start": 0.0}, "icon": "tw_weak_shield"},
 	"jackpot":      {"name": "Jackpot",        "good": true,  "text": "Coins x3", "fx": {"coins": 3.0}, "icon": "ic_coin"},
@@ -260,8 +264,8 @@ const MODS := {
 	"glancing":     {"name": "Glancing hits",  "good": false, "text": "Plain hits do half damage", "fx": {"damage": 0.5}, "icon": "tw_thick_shells"},
 	"big_waves":    {"name": "Double waves",   "good": false, "text": "Waves arrive two at a time", "icon": "tw_swift_bugs"},
 	"breach":       {"name": "Breached hull",  "good": false, "text": "The hull starts at 30%", "fx": {"hull_start": 0.3}, "icon": "tw_weak_shield"},
-	"heavy":        {"name": "Heavy bugs",     "good": false, "text": "Fewer bugs, each far tougher", "fx": {"count": 0.6, "bug_hp": 1.8}, "icon": "tw_thick_shells"},
-	"swarm":        {"name": "Swarm",          "good": false, "text": "Nearly twice the bugs, each weaker", "fx": {"count": 1.8, "bug_hp": 0.55}, "icon": "tw_swift_bugs"},
+	"heavy":        {"name": "Heavy enemies",     "good": false, "text": "Fewer enemies, each far tougher", "fx": {"count": 0.6, "bug_hp": 1.8}, "icon": "tw_thick_shells"},
+	"swarm":        {"name": "Swarm",          "good": false, "text": "Nearly twice the enemies, each weaker", "fx": {"count": 1.8, "bug_hp": 0.55}, "icon": "tw_swift_bugs"},
 	"rapid2":       {"name": "Hair trigger",   "good": true,  "text": "Fire rate +50%", "fx": {"fire_rate": 1.5}, "icon": "tw_rapid"},
 	"light_rounds": {"name": "Light rounds",   "good": false, "text": "Damage -25%", "fx": {"damage": 0.75}, "icon": "tw_thick_shells"},
 	"card_rush":    {"name": "Card rush",      "good": true,  "text": "Power cards come twice as fast", "fx": {"xp": 2.0}, "icon": "tw_overcharge"},
@@ -397,19 +401,19 @@ const DAILY_STEPS := ["Win", "Keep half the hull", "Pilot untouched"]
 const SCENARIOS := [
 	{"id": "glass_morning", "name": "Glass Morning", "text": "Everything breaks fast today. You too.",
 		"mods": ["thin_shells", "frail", "weak_shield"], "col": Color(0.62, 0.9, 1.0), "icon": "el_ice"},
-	{"id": "open_sky", "name": "Open Sky", "text": "The shield starts down. Every coin counts three times.",
+	{"id": "open_sky", "name": "Open Sky", "text": "Nothing to hide behind, for better rewards.",
 		"mods": ["jackpot", "no_shield"], "col": Color(1.0, 0.8, 0.3), "icon": "ic_coin"},
-	{"id": "dead_eye", "name": "Dead Eye", "text": "Crits do the work today. Plain hits barely scratch.",
+	{"id": "dead_eye", "name": "Dead Eye", "text": "Make every shot count.",
 		"mods": ["deadeye", "glancing"], "col": Color(1.0, 0.5, 0.45), "icon": "tw_sharpshooter"},
-	{"id": "rush_hour", "name": "Rush Hour", "text": "Waves arrive two at a time, and in a hurry.",
+	{"id": "rush_hour", "name": "Rush Hour", "text": "No time to breathe.",
 		"mods": ["overcharge", "big_waves", "swift_bugs"], "col": Color(1.0, 0.62, 0.3), "icon": "tw_swift_bugs"},
-	{"id": "last_stand", "name": "Last Stand", "text": "The hull is already broken open. Nothing gets through.",
+	{"id": "last_stand", "name": "Last Stand", "text": "Already hurt. Hold the line.",
 		"mods": ["rapid", "breach", "weak_shield"], "col": Color(1.0, 0.42, 0.42), "icon": "ic_base"},
-	{"id": "heavy_hitters", "name": "Heavy Hitters", "text": "Few bugs today, each one a tank.",
+	{"id": "heavy_hitters", "name": "Heavy Hitters", "text": "Few enemies today, each one a tank.",
 		"mods": ["sharpshooter", "heavy"], "col": Color(0.75, 0.8, 0.9), "icon": "tw_thick_shells"},
-	{"id": "swarm_day", "name": "Swarm Day", "text": "Nearly twice the bugs, half as tough. Cards come fast.",
+	{"id": "swarm_day", "name": "Swarm Day", "text": "A sky full of enemies.",
 		"mods": ["overcharge", "swarm"], "col": Color(0.6, 1.0, 0.55), "icon": "el_electric"},
-	{"id": "quick_draw", "name": "Quick Draw", "text": "A light, fast trigger against fast bugs.",
+	{"id": "quick_draw", "name": "Quick Draw", "text": "A light, fast trigger against fast enemies.",
 		"mods": ["rapid2", "light_rounds", "swift_bugs"], "col": Color(0.4, 0.9, 1.0), "icon": "tw_rapid"},
 	{"id": "card_shark", "name": "Card Shark", "text": "Cards at double speed. Build something silly.",
 		"mods": ["card_rush", "thick_shells", "double_spit"], "col": Color(0.75, 0.6, 1.0), "icon": "tw_overcharge"},
@@ -421,7 +425,7 @@ const SCENARIOS := [
 		"mods": ["rich", "swift_bugs", "double_spit"], "col": Color(1.0, 0.85, 0.35), "icon": "ic_coin"},
 	{"id": "spit_storm", "name": "Spit Storm", "text": "It rains spit. Keep moving.",
 		"mods": ["fortified", "reinforced", "spit_storm"], "col": Color(0.6, 0.95, 0.5), "icon": "tw_double_spit"},
-	{"id": "ace_day", "name": "Ace Day", "text": "The ability is nearly always ready. The trigger is slow.",
+	{"id": "ace_day", "name": "Ace Day", "text": "Lean on your ability.",
 		"mods": ["ace", "slow_trigger"], "col": Color(1.0, 0.7, 0.9), "icon": "tw_turret_boost"},
 ]
 static var daily_force := ""   # a scenario id forced by the save key "daily_test" (picked up in daily_open / daily_stage)

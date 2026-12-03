@@ -426,9 +426,9 @@ static func power(gear: Dictionary) -> int:
 # the Weapons screen: the weapon is how your hands play, so the six must feel different.
 const WEAPON_STYLE := {
 	"laser_pistol": {"style": "Charged shot", "text": "Every 5th bolt hits three times as hard"},
-	"dual_minis":   {"style": "Arc", "text": "Twin bolts; every 3rd arcs to a second bug"},
+	"dual_minis":   {"style": "Arc", "text": "Twin bolts; every 3rd arcs to a second enemy"},
 	"pulse_cannon": {"style": "Blast", "text": "One slow, heavy shot that explodes"},
-	"railgun":      {"style": "Pierce", "text": "A slow bolt through every bug in its line"},
+	"railgun":      {"style": "Pierce", "text": "A slow bolt through every enemy in its line"},
 	"laser_rifle":  {"style": "Fan", "text": "Three short-range bolts: fly close"},
 	"frost_rifle":  {"style": "Stream", "text": "A steady short-range stream that slows"},
 }
@@ -462,9 +462,9 @@ const FORM_NAMES := ["I", "II", "III"]
 const WEAPON_FORMS := {
 	"laser_pistol": [
 		{"name": "Quick charge", "text": "Every 4th bolt is charged", "mods": {"charge": 4}},
-		{"name": "Lance shot", "text": "Charged bolts fly through every bug", "mods": {"charge": 4, "charge_pierce": true}}],
+		{"name": "Lance shot", "text": "Charged bolts fly through every enemy", "mods": {"charge": 4, "charge_pierce": true}}],
 	"dual_minis": [
-		{"name": "Packed shots", "text": "Shots burst and slow the bugs around the one they hit", "mods": {"splash": 36.0, "splash_share": 0.35, "splash_slow": 0.25}},
+		{"name": "Packed shots", "text": "Shots burst and slow the enemies around the one they hit", "mods": {"splash": 36.0, "splash_share": 0.35, "splash_slow": 0.25}},
 		{"name": "Third hand", "text": "Every other volley throws a third shot", "mods": {"splash": 36.0, "splash_share": 0.35, "splash_slow": 0.25, "extra_every": 2}}],
 	"pulse_cannon": [
 		{"name": "Wide blast", "text": "The blast reaches a third further", "mods": {"splash": 82.0}},
@@ -476,7 +476,7 @@ const WEAPON_FORMS := {
 		{"name": "Wide fan", "text": "A fan of four", "mods": {"projectiles": 4, "damage": 0.52, "spread": 0.62}},
 		{"name": "Sunburst", "text": "A fan of five that reaches further", "mods": {"projectiles": 5, "damage": 0.46, "spread": 0.72, "range": 420.0}}],
 	"frost_rifle": [
-		{"name": "Ice lock", "text": "The stream now and then freezes a bug solid", "mods": {"freeze_every": 16}},
+		{"name": "Ice lock", "text": "The stream now and then freezes an enemy solid", "mods": {"freeze_every": 16}},
 		{"name": "Deep freeze", "text": "Slows twice as much and freezes twice as often", "mods": {"frost_slow": 0.3, "freeze_every": 8}}],
 }
 
@@ -513,11 +513,11 @@ const RETIRED := {"nightmare_weapon": "frost_weapon", "solar_weapon": "frost_wea
 # one line about it. (Until now each hero had a name for each of four weapons.)
 const HERO_WEAPON := {
 	"rook":   {"name": "Ion Pistol", "text": "A quick, exact sidearm. Every few bolts one is charged."},
-	"sparks": {"name": "Arc Welders", "text": "A welder in each hand. Their bolts jump from bug to bug."},
+	"sparks": {"name": "Arc Welders", "text": "A welder in each hand. Their bolts jump from enemy to enemy."},
 	"frost":  {"name": "Frost Sprayer", "text": "A tank of cold and a wide nozzle: a steady stream that slows."},
-	"hollow": {"name": "Pulse Cannon", "text": "A shoulder launcher. Slow shells that burst and pull bugs in."},
+	"hollow": {"name": "Pulse Cannon", "text": "A shoulder launcher. Slow shells that burst and pull enemies in."},
 	"nyx":    {"name": "Dread Rifle", "text": "Quick bursts of shade blades that mark their prey."},
-	"ember":  {"name": "Sun Thrower", "text": "A stream of fire, short and wide, that sets bugs alight."},
+	"ember":  {"name": "Sun Thrower", "text": "A stream of fire, short and wide, that sets enemies alight."},
 	"orbit":  {"name": "Longshot Rifle", "text": "A long, thin sniper rifle. One round, the whole line."},
 	"gizmo":  {"name": "Junk Hopper", "text": "A home-made pipe launcher, fed from a hopper of nuts and bolts."},
 	"tundra": {"name": "Berg Cannon", "text": "A short, fat cannon that throws ice."},

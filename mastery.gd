@@ -22,7 +22,7 @@ const TRACKS := {
 		{"name": "Sharp eye", "text": "Crit chance +5%", "fx": {"crit": 0.05}},
 		{"name": "Quick draw", "text": "Fire rate +8%", "fx": {"rate": 0.08}},
 		{"name": "Kill shot", "text": "Crits hit 25% harder", "fx": {"crit_dmg": 0.25}},
-		{"name": "Hair trigger", "text": "The charged shot comes one shot sooner and hits once more as hard", "fx": {"charge_minus": 1, "charge_mult_add": 1.0}},
+		{"name": "Hair trigger", "text": "Charged shots come sooner and hit harder", "fx": {"charge_minus": 1, "charge_mult_add": 1.0}},
 	],
 	"twin": [
 		{"name": "Both barrels", "text": "Attack +8%", "fx": {"atk": 0.08}},
@@ -36,7 +36,7 @@ const TRACKS := {
 		{"name": "Smooth action", "text": "Fire rate +6%", "fx": {"rate": 0.06}},
 		{"name": "Sharp eye", "text": "Crit chance +5%", "fx": {"crit": 0.05}},
 		{"name": "Kill shot", "text": "Crits hit 25% harder", "fx": {"crit_dmg": 0.25}},
-		{"name": "Punch through", "text": "Every 4th bolt flies through the bug it hits, and fire rate +10%", "fx": {"pierce_every": 4, "rate": 0.1}},
+		{"name": "Punch through", "text": "Every 4th bolt flies through the enemy it hits, and fire rate +10%", "fx": {"pierce_every": 4, "rate": 0.1}},
 	],
 	"heavy": [
 		{"name": "Bigger charge", "text": "Attack +8%", "fx": {"atk": 0.08}},

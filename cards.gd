@@ -18,116 +18,116 @@ const COLOR := {"common": Color(0.75, 0.78, 0.85), "uncommon": Color(0.2, 0.9, 1
 const CARDS := {
 	# offence
 	"rapid_pulse":     {"name": "Rapid Pulse",     "family": "pilot",  "rarity": "common",    "max": 5, "icon": "nav_battle",
-		"desc": "Fire rate +10%"},
+		"desc": "Your gun fires faster"},
 	"heavy_bolts":     {"name": "Heavy Bolts",     "family": "pilot",  "rarity": "common",    "max": 5, "icon": "nav_battle",
-		"desc": "Bolt damage +15%: bigger, hotter bolts"},
+		"desc": "Bigger, hotter shots"},
 	"burst_fire":      {"name": "Burst Fire",      "family": "pilot",  "rarity": "uncommon",  "max": 5, "icon": "nav_battle",
-		"desc": "Fires bursts of 2, then 3, then 4 bolts"},
+		"desc": "Shots come out in bursts"},
 	"piercing_rounds": {"name": "Piercing Rounds", "family": "pilot",  "rarity": "uncommon",  "max": 5, "icon": "nav_battle",
-		"desc": "Bolts pass through 1 more bug per level"},
+		"desc": "Shots punch through enemies"},
 	"chain_spark":     {"name": "Chain Spark",     "family": "pilot",  "rarity": "uncommon",  "max": 5, "icon": "event",
-		"desc": "Every 5th bolt sparks to 1 more bug per level"},
+		"desc": "Sparks leap from enemy to enemy"},
 	"frost_rounds":    {"name": "Frost Rounds",    "family": "pilot",  "rarity": "uncommon",  "max": 5, "icon": "event",
-		"desc": "Hits slow bugs by 15% (more each level)"},
+		"desc": "Icy shots slow what they hit"},
 	"split_shot":      {"name": "Split Shot",      "family": "pilot",  "rarity": "uncommon",  "max": 5, "pic": "res://icons/chip_split.png",
-		"desc": "Some volleys throw extra shots to the sides"},
+		"desc": "Extra shots fly out to the sides"},
 	"seeker":          {"name": "Seeker",          "family": "pilot",  "rarity": "uncommon",  "max": 5, "pic": "res://icons/st_aim.png",
-		"desc": "Your shots curve toward the nearest bug"},
+		"desc": "Shots curve toward enemies"},
 	"drone_barrage":   {"name": "Drone Barrage",   "family": "pilot",  "rarity": "uncommon",  "max": 5, "building": "*drone", "pic": "res://drone/body_scout.png",
-		"desc": "The drone hits harder"},
+		"desc": "Your drone hits harder"},
 	# FIVE NEW CARDS (Rudy 2026-11-18, from his ideas): a kill meter, a bouncing shot, a bursting kill, and two trade-offs
 	"overdrive":       {"name": "Overdrive",       "family": "pilot",  "rarity": "uncommon",  "max": 5, "pic": "res://icons/chip_over.png",
-		"desc": "Kills fill a meter; when it is full you fire charged shots for a few seconds"},
+		"desc": "Kills charge a burst of power shots"},
 	"ricochet":        {"name": "Ricochet",        "family": "pilot",  "rarity": "uncommon",  "max": 5, "pic": "res://icons/chip_arc.png",
-		"desc": "A shot that hits bounces on to the next bug"},
+		"desc": "Shots bounce on to the next enemy"},
 	"shrapnel":        {"name": "Shrapnel",        "family": "pilot",  "rarity": "uncommon",  "max": 5, "pic": "res://icons/chip_frag.png",
-		"desc": "A bug you kill bursts into shards that hit its neighbours"},
+		"desc": "Enemies burst into shards when they die"},
 	"hair_trigger":    {"name": "Hair Trigger",    "family": "pilot",  "rarity": "common",    "max": 5, "pic": "res://icons/st_rate.png",
-		"desc": "Much faster fire, a little less damage a shot"},
+		"desc": "Much faster fire, lighter shots"},
 	"heavy_caliber":   {"name": "Heavy Caliber",   "family": "pilot",  "rarity": "common",    "max": 5, "pic": "res://icons/st_atk.png",
-		"desc": "Much bigger hits, a little slower fire"},
+		"desc": "Much bigger hits, slower fire"},
 	# passive, open to everyone: the partner that evolves Piercing Rounds
 	"killer_instinct": {"name": "Killer Instinct", "family": "pilot",  "rarity": "common",    "max": 5, "pic": "res://icons/st_crit.png",
-		"desc": "Critical hits hit 20% harder"},
+		"desc": "Critical hits strike harder"},
 	# CLOSE AND FAR (Rudy 2026-12-02): two ways to fight, open to every hero. Point Blank pays for flying right up
 	# to the bugs, Far Reach for hanging back along the bottom and shooting up the sky.
 	"point_blank":     {"name": "Point Blank",     "family": "pilot",  "rarity": "common",    "max": 5, "pic": "res://icons/st_atk.png",
-		"desc": "Bugs close to you take more damage"},
+		"desc": "Hit harder up close"},
 	"far_reach":       {"name": "Far Reach",       "family": "pilot",  "rarity": "common",    "max": 5, "pic": "res://icons/st_aim.png",
-		"desc": "Bugs far from you take more damage"},
+		"desc": "Hit harder from far away"},
 	# defence
 	"aegis":           {"name": "Aegis",           "family": "pilot",  "rarity": "uncommon",  "max": 5, "icon": "nav_gear",
-		"desc": "+30 max HP, healed now, and a shield of light"},
+		"desc": "More health and a shield of light"},
 	"reinforced_hull": {"name": "Reinforced Hull", "family": "base",   "rarity": "common",    "max": 5, "icon": "chest",
-		"desc": "Base shield +30 and hull +20, repaired now"},
+		"desc": "A tougher base, repaired now"},
 	"shield_recharge": {"name": "Shield Recharge", "family": "base",   "rarity": "uncommon",  "max": 5, "icon": "chest", "from_level": 4,
-		"desc": "Shield recharges 1%/s, more per level"},
+		"desc": "The base shield mends itself"},
 	"field_medic":     {"name": "Field Medic",     "family": "pilot",  "rarity": "uncommon",  "max": 5, "pic": "res://icons/st_hp.png",
-		"desc": "The hero slowly gets health back"},
+		"desc": "The hero slowly heals"},
 	# utility
 	"magnet":          {"name": "Magnet",          "family": "pilot",  "rarity": "common",    "max": 5, "icon": "gem",
-		"desc": "Pulls gems and coins from further, +10% XP"},
+		"desc": "Pickups fly to you from further"},
 	# BASE CARDS (Rudy 2026-11-18): ONE per building, taken ONCE ("max": 1, "bcard"), offered only while
 	# that building stands ("building"), from in-fight level 4 ("from_level"), never two in one pick
 	# (draw). Each changes what the building DOES; no "+5%" filler. "*pulse" = the Core Pulse is open.
 	"reflective_barrier": {"name": "Reflective Barrier", "family": "base", "rarity": "epic", "max": 1, "bcard": true, "from_level": 4, "building": "shield_gen", "pic": "res://base/bld_shield_gen.png",
-		"desc": "Each hit the shield takes fires a bolt back"},
+		"desc": "The shield strikes back", "stats": ["Each hit on the shield fires a bolt back"]},
 	"field_repairs":      {"name": "Field Repairs",      "family": "base", "rarity": "epic", "max": 1, "bcard": true, "from_level": 4, "building": "repair_bay", "pic": "res://base/bld_repair_bay.png",
-		"desc": "Every 25 kills mend 2% of the shield"},
+		"desc": "Kills patch up the shield", "stats": ["2% shield back every 25 kills"]},
 	"full_magazine":      {"name": "Full Magazine",      "family": "base", "rarity": "epic", "max": 1, "bcard": true, "from_level": 4, "building": "armory", "pic": "res://base/bld_armory.png",
-		"desc": "+15% damage while the shield is above 80%"},
+		"desc": "Hit harder while the shield holds", "stats": ["+15% damage while the shield is above 80%"]},
 	"low_orbit_care":     {"name": "Low Orbit Care",     "family": "base", "rarity": "epic", "max": 1, "bcard": true, "from_level": 4, "building": "medbay", "pic": "res://base/bld_medbay.png",
-		"desc": "Fly close to the base: 1% health every 2 s"},
+		"desc": "Heal close to the base", "stats": ["1% health every 2 s close to the base"]},
 	"spiked_hull":        {"name": "Spiked Hull",        "family": "base", "rarity": "epic", "max": 1, "bcard": true, "from_level": 4, "building": "plating", "pic": "res://base/bld_plating.png",
-		"desc": "A bug that hits the base blasts the bugs near it"},
+		"desc": "Enemies that ram the base get blasted", "stats": ["A hit on the base blasts the enemies near it"]},
 	"guard_wing":         {"name": "Guard Wing",         "family": "base", "rarity": "epic", "max": 1, "bcard": true, "from_level": 4, "building": "hangar", "pic": "res://base/bld_hangar.png",
-		"desc": "The Hangar shoots bugs that come near the base"},
+		"desc": "The Hangar guards the base", "stats": ["The Hangar shoots enemies near the base"]},
 	"arc_tether":         {"name": "Arc Tether",         "family": "base", "rarity": "epic", "max": 1, "bcard": true, "from_level": 4, "building": "reactor", "pic": "res://base/bld_reactor.png",
-		"desc": "Fly close to the base: fire rate +12%"},
+		"desc": "Fire faster close to the base", "stats": ["+12% fire rate close to the base"]},
 	"target_lock":        {"name": "Target Lock",        "family": "base", "rarity": "epic", "max": 1, "bcard": true, "from_level": 4, "building": "radar", "pic": "res://base/bld_radar.png",
-		"desc": "The first 3 bugs of a wave are marked: every hit crits"},
+		"desc": "The first enemies of a wave are marked", "stats": ["First 3 enemies a wave: every hit crits"]},
 	"coolant_vent":       {"name": "Coolant Vent",       "family": "base", "rarity": "epic", "max": 1, "bcard": true, "from_level": 4, "building": "refinery", "pic": "res://base/bld_refinery.png",
-		"desc": "Bugs close to the base are slowed 25%"},
+		"desc": "Cold air around the base", "stats": ["Enemies near the base slowed 25%"]},
 	"core_overload":  {"name": "Core Overload",  "family": "base", "rarity": "epic", "max": 5, "building": "*pulse", "pic": "res://base/core_light.png",
-		"desc": "The Core Pulse recharges 20% faster"},
+		"desc": "The Core Pulse charges faster"},
 	# talent cards (dev197, Talents.CARD_AT): the talent map's 10th / 20th / 30th / 40th node
 	# unlocks one each ("talent" = the node); pictures borrow the stat icons until Luna paints them
 	"focus_fire":   {"name": "Focus Fire",   "family": "pilot", "rarity": "uncommon", "max": 5, "talent": 10, "pic": "res://icons/st_atk.png",
-		"desc": "Bolt damage +6% per level"},
+		"desc": "Steadier, harder shots"},
 	"salvage":      {"name": "Salvage",      "family": "pilot", "rarity": "uncommon", "max": 5, "talent": 20, "pic": "res://icons/ic_coin.png",
-		"desc": "Bugs drop +25% coins per level"},
+		"desc": "Enemies drop more coins"},
 	"second_wind":  {"name": "Second Wind",  "family": "pilot", "rarity": "epic", "max": 5, "talent": 30, "pic": "res://icons/st_hp.png",
-		"desc": "Once a run, a killing blow heals you to 50% (then 75%, then full)"},
+		"desc": "Cheat death once a run"},
 	"mirror_shell": {"name": "Mirror Shell", "family": "pilot", "rarity": "epic", "max": 5, "talent": 40, "pic": "res://icons/st_def.png",
-		"desc": "A bolt that stops a bug's shot throws it back for 50% damage (then 75%, then full)"},
+		"desc": "Your shots knock enemy fire back"},
 	# hero cards (Rudy, dev172): one per hero, offered only while he is on duty ("hero" key).
 	# They BUILD UP like every card: pick 1 the basic form, pick 2 more of it, pick 3 (the
 	# overcharge) his max specialty. Not a legendary handed over: earned in the run.
 	"rook_twin":    {"name": "Twin Trigger",  "family": "pilot", "rarity": "uncommon", "max": 5, "hero": "rook", "pic": "res://gear/ion_weapon_t1.png",
-		"desc": "Every 4th bolt fires a twin (then every 3rd, then every 2nd)"},
+		"desc": "Every few shots fires a twin"},
 	"sparks_weld":  {"name": "Arc Weld",      "family": "pilot", "rarity": "uncommon", "max": 5, "hero": "sparks", "pic": "res://gear/scavenger_weapon_t1.png",
-		"desc": "Every 3rd bolt arcs to 1 more bug per level"},
+		"desc": "Shots arc to nearby enemies"},
 	"frost_freeze": {"name": "Deep Freeze",   "family": "pilot", "rarity": "uncommon", "max": 5, "hero": "frost", "pic": "res://gear/frost_weapon_t1.png",
-		"desc": "Hits slow bugs 20% (more per level)"},
+		"desc": "Icy shots slow enemies down"},
 	"hollow_phase": {"name": "Phase Bolts",   "family": "pilot", "rarity": "uncommon", "max": 5, "hero": "hollow", "pic": "res://gear/void_weapon_t1.png",
-		"desc": "Bolts pass through 1 more bug per level"},
+		"desc": "Shots phase through enemies"},
 	"nyx_mark":     {"name": "Marked Prey",   "family": "pilot", "rarity": "uncommon", "max": 5, "hero": "nyx", "pic": "res://gear/nightmare_weapon_t1.png",
-		"desc": "Crit rate +10% per level"},
+		"desc": "Sharper crits, more often"},
 	"ember_burn":   {"name": "Afterburn",     "family": "pilot", "rarity": "uncommon", "max": 5, "hero": "ember", "pic": "res://gear/solar_weapon_t1.png",
-		"desc": "Hits set bugs burning: 5% HP a second, longer per level"},
+		"desc": "Shots set enemies burning"},
 	# the second six (2026-11-27): one each, built up the same way (battle.gd "THE SECOND SIX")
 	"orbit_sight":  {"name": "Long Shot",     "family": "pilot", "rarity": "uncommon", "max": 5, "hero": "orbit", "pic": "res://gear/ion_weapon_t1.png",
-		"desc": "Bugs far from him take more damage, more per level"},
+		"desc": "Far-off enemies take more damage"},
 	"gizmo_scrap":  {"name": "Loose Screws",  "family": "pilot", "rarity": "uncommon", "max": 5, "hero": "gizmo", "pic": "res://gear/scavenger_weapon_t1.png",
-		"desc": "Every few shots a stray bolt flies off to the side"},
+		"desc": "Stray bolts fly off to the side"},
 	"tundra_paw":   {"name": "Heavy Paw",     "family": "pilot", "rarity": "uncommon", "max": 5, "hero": "tundra", "pic": "res://gear/frost_weapon_t1.png",
-		"desc": "Every few shots one hits twice as hard and shoves its bug back"},
+		"desc": "Heavy shots shove enemies back"},
 	"inkwell_stain": {"name": "Ink Stain",    "family": "pilot", "rarity": "uncommon", "max": 5, "hero": "inkwell", "pic": "res://gear/void_weapon_t1.png",
-		"desc": "Every hit coats its bug: it takes more damage"},
+		"desc": "Ink makes enemies take more damage"},
 	"mirage_wisp":  {"name": "Fox Wisps",     "family": "pilot", "rarity": "uncommon", "max": 5, "hero": "mirage", "pic": "res://gear/nightmare_weapon_t1.png",
-		"desc": "Every few shots a wisp flies off to hunt a bug by itself"},
+		"desc": "Wisps fly off to hunt enemies"},
 	"blaze_fury":   {"name": "Fury",          "family": "pilot", "rarity": "uncommon", "max": 5, "hero": "blaze", "pic": "res://gear/solar_weapon_t1.png",
-		"desc": "Bugs close to him take more damage, more per level"},
+		"desc": "Close-up enemies take more damage"},
 	# (Nova Burst left the cards on 2026-12-02, Rudy: it is a Core Pulse power now, with a long recharge)
 }
 
@@ -187,16 +187,17 @@ const BLD_OVER := {"shield_gen": "shield_surge", "repair_bay": "nanobots", "armo
 # special evolution on the next evolution pick (never among the normal three). One per building.
 # The hero's element flavours what a bond fires (battle _bond_flavour).
 const BOND_AT := 3
+# "desc" = one short flavour line (what it feels like); "stats" = what you get, with the numbers (WORDING 2026-12-02)
 const BONDS := {
-	"mirror_dome":    {"name": "Mirror Dome",    "building": "shield_gen", "card": "ricochet",        "desc": "Bolts the shield fires back bounce on to 3 more bugs"},
-	"overhaul":       {"name": "Overhaul",       "building": "repair_bay", "card": "overdrive",       "desc": "Each time Overdrive fires, the shield gets 5% back"},
-	"arsenal_volley": {"name": "Arsenal Volley", "building": "armory",     "card": "burst_fire",      "desc": "Every 4th shot fires twice"},
-	"mending_volley": {"name": "Mending Volley", "building": "medbay",     "card": "split_shot",      "desc": "Side shots give a little health back on each hit"},
-	"bastion_rounds": {"name": "Bastion Rounds", "building": "plating",    "card": "piercing_rounds", "desc": "Piercing shots shove every bug they pass back"},
-	"carrier_strike": {"name": "Carrier Strike", "building": "hangar",     "card": "drone_barrage",   "desc": "Every 6 s the Hangar launches 4 missiles"},
-	"lightning_rod":  {"name": "Lightning Rod",  "building": "reactor",    "card": "chain_spark",     "desc": "Every 10th shot arcs from you to the base, hitting what is between"},
-	"hunter_net":     {"name": "Hunter Net",     "building": "radar",      "card": "seeker",          "desc": "A marked bug that dies passes its mark to the nearest bug"},
-	"fallout":        {"name": "Fallout",        "building": "refinery",   "card": "shrapnel",        "desc": "Shards carry the dead bug's burn or chill to the bugs they hit"},
+	"mirror_dome":    {"name": "Mirror Dome",    "building": "shield_gen", "card": "ricochet",        "desc": "The shield's bolts bounce around", "stats": ["Shield bolts bounce to 3 more enemies"]},
+	"overhaul":       {"name": "Overhaul",       "building": "repair_bay", "card": "overdrive",       "desc": "Overdrive repairs the base", "stats": ["5% shield back each time Overdrive fires"]},
+	"arsenal_volley": {"name": "Arsenal Volley", "building": "armory",     "card": "burst_fire",      "desc": "The Armory doubles up your fire", "stats": ["Every 4th shot fires twice"]},
+	"mending_volley": {"name": "Mending Volley", "building": "medbay",     "card": "split_shot",      "desc": "Side shots heal you", "stats": ["A little health back on each side-shot hit"]},
+	"bastion_rounds": {"name": "Bastion Rounds", "building": "plating",    "card": "piercing_rounds", "desc": "Piercing shots push enemies away", "stats": ["Every enemy a shot passes is shoved back"]},
+	"carrier_strike": {"name": "Carrier Strike", "building": "hangar",     "card": "drone_barrage",   "desc": "The Hangar launches missiles", "stats": ["4 missiles every 6 s"]},
+	"lightning_rod":  {"name": "Lightning Rod",  "building": "reactor",    "card": "chain_spark",     "desc": "Lightning links you to the base", "stats": ["Every 10th shot arcs to the base, hitting all between"]},
+	"hunter_net":     {"name": "Hunter Net",     "building": "radar",      "card": "seeker",          "desc": "Marks pass from prey to prey", "stats": ["A marked enemy that dies passes its mark on"]},
+	"fallout":        {"name": "Fallout",        "building": "refinery",   "card": "shrapnel",        "desc": "Shards carry fire and frost", "stats": ["Shards pass on the dead enemy's burn or chill"]},
 }
 
 # the bonds that can be offered now: the building stands, the paired card has BOND_AT levels, not taken yet
@@ -243,17 +244,17 @@ const LEVELS := {
 	"heavy_caliber": ["Damage +18%, fire rate -7%", "Damage +18%, fire rate -7%", "Damage +18%, fire rate -7%", "Damage +18%, fire rate -7%", "Damage +25%"],
 	"killer_instinct": ["Crits +20%, crit rate +3%", "Crits +20%, crit rate +3%", "Crits +20%, crit rate +3%", "Crits +20%, crit rate +3%", "Crits +30%, crit rate +5%"],
 	"focus_fire": ["Damage +6%", "Damage +6%", "Damage +6%", "Damage +6%", "Damage +10%"],
-	"point_blank": ["Close bugs take +15%", "Close bugs take +30%", "Close bugs take +45%", "Close bugs take +55%", "Close bugs take +70%"],
-	"far_reach": ["Far bugs take +12%", "Far bugs take +24%", "Far bugs take +36%", "Far bugs take +45%", "Far bugs take +60%"],
-	"frost_rounds": ["Hits slow bugs 15%", "Hits slow bugs 30%", "Hits slow bugs 45%", "Hits slow bugs 50%", "Hits slow bugs 60%"],
+	"point_blank": ["Close enemies take +15%", "Close enemies take +30%", "Close enemies take +45%", "Close enemies take +55%", "Close enemies take +70%"],
+	"far_reach": ["Far enemies take +12%", "Far enemies take +24%", "Far enemies take +36%", "Far enemies take +45%", "Far enemies take +60%"],
+	"frost_rounds": ["Hits slow enemies 15%", "Hits slow enemies 30%", "Hits slow enemies 45%", "Hits slow enemies 50%", "Hits slow enemies 60%"],
 	"burst_fire": ["2-shot bursts", "3-shot bursts", "Bursts fire closer together", "4-shot bursts", "5-shot bursts"],
-	"piercing_rounds": ["Shots pierce 1 bug", "Shots pierce 2 bugs", "Shot damage +6%", "Shots pierce 3 bugs", "Shots pierce 4 bugs, damage +8%"],
-	"chain_spark": ["Every 5th shot chains to 1 bug", "Chains to 2 bugs", "Every 4th shot chains", "Chains to 3 bugs", "Chains to 4 bugs, sparks +50%"],
+	"piercing_rounds": ["Shots pierce 1 enemy", "Shots pierce 2 enemies", "Shot damage +6%", "Shots pierce 3 enemies", "Shots pierce 4 enemies, damage +8%"],
+	"chain_spark": ["Every 5th shot chains to 1 enemy", "Chains to 2 enemies", "Every 4th shot chains", "Chains to 3 enemies", "Chains to 4 enemies, sparks +50%"],
 	"split_shot": ["A side shot every 4th volley", "Every 3rd volley", "2 side shots", "Every 2nd volley", "Side shots hit almost as hard"],
-	"seeker": ["Shots curve toward bugs, damage +5%", "Curve harder, damage +5%", "Curve harder, damage +5%", "Curve harder, damage +5%", "Curve hardest, damage +10%"],
+	"seeker": ["Shots curve toward enemies, damage +5%", "Curve harder, damage +5%", "Curve harder, damage +5%", "Curve harder, damage +5%", "Curve hardest, damage +10%"],
 	"drone_barrage": ["Drone damage x2", "Drone damage x3", "Drone damage x4", "Drone damage x5", "Drone damage x8"],
 	"overdrive": ["30 kills charge 4 s of double-damage shots", "Charges in 25 kills", "Lasts 5.5 s", "Charges in 20 kills", "Lasts 7 s"],
-	"ricochet": ["Shots bounce on to 1 more bug", "Bounce on to 2 bugs", "Bounces keep more of their hit", "Bounce on to 3 bugs", "Bounces lose no damage"],
+	"ricochet": ["Shots bounce on to 1 more enemy", "Bounce on to 2 enemies", "Bounces keep more of their hit", "Bounce on to 3 enemies", "Bounces lose no damage"],
 	"shrapnel": ["A kill throws 4 shards", "Shards hit harder", "6 shards", "Shards hit harder", "8 shards, hit harder"],
 	# defense
 	"aegis": ["+30 HP and a light shield", "+30 HP", "+30 HP", "+30 HP", "+40 HP"],
@@ -266,20 +267,20 @@ const LEVELS := {
 	"second_wind": ["Once a run: survive a killing hit at 50% HP", "Survive at 60% HP", "Survive at 75% HP", "Survive at 90% HP", "Survive at full HP"],
 	# utility
 	"magnet": ["Wider magnet, XP +10%", "Wider magnet, XP +10%", "Wider magnet, XP +10%", "Wider magnet, XP +10%", "Much wider magnet, XP +15%"],
-	"salvage": ["Bugs drop +15% coins", "+15% coins", "+15% coins", "+15% coins", "+25% coins"],
+	"salvage": ["Enemies drop +15% coins", "+15% coins", "+15% coins", "+15% coins", "+25% coins"],
 	# hero cards
 	"rook_twin": ["Every 4th shot fires twice", "Every 3rd shot fires twice", "Twins hit 40% harder", "Every 2nd shot fires twice", "Twins hit 80% harder"],
-	"sparks_weld": ["Every 3rd shot arcs to 1 bug", "Arcs to 2 bugs", "Every 2nd shot arcs", "Arcs to 3 bugs", "Every shot arcs"],
-	"frost_freeze": ["Hits slow bugs 12%", "Hits slow bugs 24%", "Hits slow bugs 36%", "Hits slow bugs 48%", "Hits slow bugs 60%"],
-	"hollow_phase": ["Shots pierce 1 bug", "Shots pierce 2 bugs", "Shot damage +6%", "Shots pierce 3 bugs", "Shots pierce 4 bugs, damage +8%"],
+	"sparks_weld": ["Every 3rd shot arcs to 1 enemy", "Arcs to 2 enemies", "Every 2nd shot arcs", "Arcs to 3 enemies", "Every shot arcs"],
+	"frost_freeze": ["Hits slow enemies 12%", "Hits slow enemies 24%", "Hits slow enemies 36%", "Hits slow enemies 48%", "Hits slow enemies 60%"],
+	"hollow_phase": ["Shots pierce 1 enemy", "Shots pierce 2 enemies", "Shot damage +6%", "Shots pierce 3 enemies", "Shots pierce 4 enemies, damage +8%"],
 	"nyx_mark": ["Crit rate +8%, crits 15% harder", "Crit rate +8%, crits 15% harder", "Crit rate +8%, crits 15% harder", "Crit rate +8%, crits 15% harder", "Crit rate +10%, crits 40% harder"],
-	"ember_burn": ["Hits set bugs burning", "Burns longer and hotter", "Burns longer and hotter", "Burns longer and hotter", "Burns much longer and hotter"],
-	"orbit_sight": ["Far bugs take +8% damage", "Far bugs take +16%", "Far bugs take +24%", "Far bugs take +32%", "Far bugs take +45%"],
-	"gizmo_scrap": ["Every 5th shot throws a stray bolt", "Every 4th shot", "Stray bolts bounce to a second bug", "Every 3rd shot", "Stray bolts hit harder"],
-	"tundra_paw": ["Every 5th shot hits twice as hard and shoves", "Every 4th shot", "Heavy shots slow their bug 40%", "Every 3rd shot", "Heavy shots hit 3x"],
-	"inkwell_stain": ["Hits coat bugs: +8% damage taken", "Coated bugs take +16%", "Coated bugs are slowed 15%", "Coated bugs take +24%", "Coated bugs take +34%"],
+	"ember_burn": ["Hits set enemies burning", "Burns longer and hotter", "Burns longer and hotter", "Burns longer and hotter", "Burns much longer and hotter"],
+	"orbit_sight": ["Far enemies take +8% damage", "Far enemies take +16%", "Far enemies take +24%", "Far enemies take +32%", "Far enemies take +45%"],
+	"gizmo_scrap": ["Every 5th shot throws a stray bolt", "Every 4th shot", "Stray bolts bounce to a second enemy", "Every 3rd shot", "Stray bolts hit harder"],
+	"tundra_paw": ["Every 5th shot hits twice as hard and shoves", "Every 4th shot", "Heavy shots slow their enemy 40%", "Every 3rd shot", "Heavy shots hit 3x"],
+	"inkwell_stain": ["Hits coat enemies: +8% damage taken", "Coated enemies take +16%", "Coated enemies are slowed 15%", "Coated enemies take +24%", "Coated enemies take +34%"],
 	"mirage_wisp": ["Every 5th shot looses a seeking wisp", "Every 4th shot", "Wisps hit 25% harder", "Every 3rd shot", "Wisps hit 50% harder"],
-	"blaze_fury": ["Close bugs take +10% damage", "Close bugs take +20%", "Close hits knock bugs back", "Close bugs take +30%", "Close bugs take +45%"],
+	"blaze_fury": ["Close enemies take +10% damage", "Close enemies take +20%", "Close hits knock enemies back", "Close enemies take +30%", "Close enemies take +45%"],
 }
 
 # EVOLUTIONS (Rudy 2026-11-17; the table keeps its old name FUSIONS because the fight, the HUD row and the
@@ -290,43 +291,43 @@ const LEVELS := {
 # trick each main card's old top level gave is now part of its evolution ("+ ..." at the end of the text).
 const FUSIONS := {
 	"storm_volley":  {"name": "Storm Volley",  "parts": ["burst_fire", "rapid_pulse"], "rarity": "fusion", "max": 1,
-		"desc": "Bursts grow by one shot, the last shot of a burst pierces, and every 6 seconds a fan of bolts sweeps the sky"},
+		"desc": "A storm of bursts and sweeping bolts", "stats": ["Bursts +1 shot, the last one pierces", "A fan of 11 bolts every 6 s"]},
 	"railstorm":     {"name": "Railshot",      "parts": ["piercing_rounds", "far_reach"], "rarity": "fusion", "max": 1,
-		"desc": "Every 5 seconds he holds a beam that burns every bug in the column above him; pierced bugs take +25% for each one passed"},
+		"desc": "A burning beam straight up the sky", "stats": ["A beam every 5 s, held 1.3 s", "Pierced enemies take +25% each"]},
 	"thunder_lance": {"name": "Thunder Lance", "parts": ["chain_spark", "heavy_bolts"], "rarity": "fusion", "max": 1,
-		"desc": "Hits plant a lightning rod in the bug that arcs to every bug around it, and sparks hit twice as hard"},
+		"desc": "Lightning rods that zap everything near", "stats": ["Rods arc to nearby enemies for 2.2 s", "Sparks hit 2x", "Shots pierce 1 more enemy"]},
 	"flak_wall":     {"name": "Flak Wall",     "parts": ["split_shot", "point_blank"], "rarity": "fusion", "max": 1,
-		"desc": "Two more side shots, and a wall of flak hangs above him: bugs that cross it are hurt and slowed"},
+		"desc": "A wall of flak hangs above you", "stats": ["+2 side shots", "A wall every 8 s for 3.5 s", "Enemies crossing it are hurt and slowed 50%"]},
 	"gem_barrage":   {"name": "Hunter Swarm",  "parts": ["seeker", "magnet"], "rarity": "fusion", "max": 1,
-		"desc": "Every 4th shot is a hunter: it latches on, drills, and jumps to the next bug"},
+		"desc": "Hunters that latch on and drill", "stats": ["Every 4th shot is a hunter", "It drills, then jumps to the next enemy"]},
 	"guardian_wing": {"name": "Guardian Wing", "parts": ["drone_barrage", "shield_recharge"], "rarity": "fusion", "max": 1,
-		"desc": "Two wingmen fly beside him and shoot; the drone hits far harder and mends the shield"},
+		"desc": "Two wingmen fly at your side", "stats": ["2 wingmen shoot with you", "Drone damage x1.6", "Shield mends 0.5% a second"]},
 	"afterburner":   {"name": "Afterburner",   "parts": ["overdrive", "hair_trigger"], "rarity": "fusion", "max": 1,
-		"desc": "Overdrive lasts longer, its shots pierce, and he leaves a burning wake: bugs that cross it catch fire"},
+		"desc": "A trail of fire behind you", "stats": ["Overdrive +1.5 s, its shots pierce", "Enemies crossing the trail catch fire"]},
 	"prism_shot":    {"name": "Prism Shot",    "parts": ["ricochet", "killer_instinct"], "rarity": "fusion", "max": 1,
-		"desc": "A shot that bounces splits to two bugs at once, and each split bounces on once"},
+		"desc": "Bounces split like light", "stats": ["A bounce splits to 2 enemies", "Each split bounces once more"]},
 	"cluster_storm": {"name": "Cluster Storm", "parts": ["shrapnel", "heavy_caliber"], "rarity": "fusion", "max": 1,
-		"desc": "Dead bugs burst into shards that hunt the nearest bugs and burst them too, and hits shove bugs back"},
-	# the twelve heroes: his own card at its top + his partner = his signature
-	"sig_rook":   {"name": "Crossfire",     "parts": ["rook_twin", "rapid_pulse"], "rarity": "fusion", "max": 1, "desc": "Damage +25%, and a ring of energy round him hurts every bug inside it"},
-	"sig_sparks": {"name": "Storm Coil",    "parts": ["sparks_weld", "heavy_bolts"], "rarity": "fusion", "max": 1, "desc": "Damage +25%, and a ring round him zaps the nearest bug inside it"},
-	"sig_frost":  {"name": "Absolute Zero", "parts": ["frost_freeze", "frost_rounds"], "rarity": "fusion", "max": 1, "desc": "Damage +25%, a ring of cold round him slows every bug inside it, and a slowed bug that dies blasts its neighbours"},
-	"sig_hollow": {"name": "Event Horizon", "parts": ["hollow_phase", "field_medic"], "rarity": "fusion", "max": 1, "desc": "Damage +25%, a ring round him drains the bugs inside it and feeds him, and shots hit +30% harder for each bug passed"},
-	"sig_nyx":    {"name": "Blood Moon",    "parts": ["nyx_mark", "killer_instinct"], "rarity": "fusion", "max": 1, "desc": "Damage +25%, and a ring round her marks the bugs inside it: every hit on them is a crit"},
-	"sig_ember":  {"name": "Inferno",       "parts": ["ember_burn", "hair_trigger"], "rarity": "fusion", "max": 1, "desc": "Damage +25%, a ring of fire round her sets the bugs inside it alight, and a burning bug that dies spreads the fire"},
-	"sig_orbit":  {"name": "Eclipse",       "parts": ["orbit_sight", "far_reach"], "rarity": "fusion", "max": 1, "desc": "Damage +25%, a ring round him pushes the bugs inside it back up the sky, and a shot at the far end of the sky always crits"},
-	"sig_gizmo":  {"name": "Scrap Halo",    "parts": ["gizmo_scrap", "magnet"], "rarity": "fusion", "max": 1, "desc": "Damage +25%, a ring of whirling scrap hurts the bugs inside it and shakes coins loose, and stray bolts hit as hard as the shot"},
-	"sig_tundra": {"name": "Permafrost",    "parts": ["tundra_paw", "heavy_caliber"], "rarity": "fusion", "max": 1, "desc": "Damage +25%, a ring of cold round him freezes the bugs inside it solid now and then, and heavy shots freeze their bug"},
-	"sig_inkwell": {"name": "Deep Ink",     "parts": ["inkwell_stain", "aegis"], "rarity": "fusion", "max": 1, "desc": "Damage +25%, a ring round him coats the bugs inside it, and coated bugs cannot shoot"},
-	"sig_mirage": {"name": "Fox Lights",    "parts": ["mirage_wisp", "seeker"], "rarity": "fusion", "max": 1, "desc": "Damage +25%, a ring round him looses a seeking wisp at the nearest bug inside it, and each wisp jumps on to a second bug"},
-	"sig_blaze":  {"name": "Corona",        "parts": ["blaze_fury", "point_blank"], "rarity": "fusion", "max": 1, "desc": "Damage +25%, every bug inside the ring round him makes him hit 5% harder, and close hits set bugs alight"},
+		"desc": "Shards that hunt and burst", "stats": ["Shards home in on enemies", "Enemies they kill burst too", "Hits shove enemies back"]},
+	# the twelve heroes: his own card at its top + his partner = his signature (each: damage x battle.gd SIG_DMG 1.25, damage taken -15%)
+	"sig_rook":   {"name": "Crossfire",     "parts": ["rook_twin", "rapid_pulse"], "rarity": "fusion", "max": 1, "desc": "A ring of energy around you", "stats": ["+25% damage, -15% damage taken", "The ring hurts every enemy inside"]},
+	"sig_sparks": {"name": "Storm Coil",    "parts": ["sparks_weld", "heavy_bolts"], "rarity": "fusion", "max": 1, "desc": "A crackling coil around you", "stats": ["+25% damage, -15% damage taken", "The ring zaps the nearest enemy"]},
+	"sig_frost":  {"name": "Absolute Zero", "parts": ["frost_freeze", "frost_rounds"], "rarity": "fusion", "max": 1, "desc": "A ring of deep cold", "stats": ["+25% damage, -15% damage taken", "The ring slows every enemy inside", "Slowed enemies blast when they die"]},
+	"sig_hollow": {"name": "Event Horizon", "parts": ["hollow_phase", "field_medic"], "rarity": "fusion", "max": 1, "desc": "A ring that drains enemies to feed you", "stats": ["+25% damage, -15% damage taken", "Shots +30% for each enemy passed"]},
+	"sig_nyx":    {"name": "Blood Moon",    "parts": ["nyx_mark", "killer_instinct"], "rarity": "fusion", "max": 1, "desc": "A ring that marks your prey", "stats": ["+25% damage, -15% damage taken", "Every hit on a marked enemy crits"]},
+	"sig_ember":  {"name": "Inferno",       "parts": ["ember_burn", "hair_trigger"], "rarity": "fusion", "max": 1, "desc": "A ring of fire around you", "stats": ["+25% damage, -15% damage taken", "Burning enemies spread the fire when they die"]},
+	"sig_orbit":  {"name": "Eclipse",       "parts": ["orbit_sight", "far_reach"], "rarity": "fusion", "max": 1, "desc": "A ring that pushes enemies away", "stats": ["+25% damage, -15% damage taken", "Shots at the top of the sky always crit"]},
+	"sig_gizmo":  {"name": "Scrap Halo",    "parts": ["gizmo_scrap", "magnet"], "rarity": "fusion", "max": 1, "desc": "A whirl of scrap around you", "stats": ["+25% damage, -15% damage taken", "The ring shakes coins loose", "Stray bolts hit full strength"]},
+	"sig_tundra": {"name": "Permafrost",    "parts": ["tundra_paw", "heavy_caliber"], "rarity": "fusion", "max": 1, "desc": "A ring of freezing cold", "stats": ["+25% damage, -15% damage taken", "The ring freezes enemies now and then", "Heavy shots freeze what they hit"]},
+	"sig_inkwell": {"name": "Deep Ink",     "parts": ["inkwell_stain", "aegis"], "rarity": "fusion", "max": 1, "desc": "A ring of ink around you", "stats": ["+25% damage, -15% damage taken", "Coated enemies cannot shoot"]},
+	"sig_mirage": {"name": "Fox Lights",    "parts": ["mirage_wisp", "seeker"], "rarity": "fusion", "max": 1, "desc": "A ring of fox fire around you", "stats": ["+25% damage, -15% damage taken", "The ring sends wisps at enemies", "Each wisp jumps to a second enemy"]},
+	"sig_blaze":  {"name": "Corona",        "parts": ["blaze_fury", "point_blank"], "rarity": "fusion", "max": 1, "desc": "A blazing ring of pride", "stats": ["+25% damage, -15% damage taken", "+5% damage per enemy in the ring", "Close hits set enemies alight"]},
 }
 
 # AN OFFENSIVE CARD READS DIFFERENTLY PER WEAPON (agreed with Rudy 2026-11-13). Keyed by the shot
 # shape of the weapon in hand (Shots.SHAPE: ball = twin pistols, stream = rifle, boulder = launcher;
 # the pistol s pellet uses the plain lines above). battle.gd does the same split in _fire.
 const CLASS_STEPS := {
-	"ricochet": {"stream": ["Every 3rd stream shot bounces to 1 more bug", "Bounces on to 2 bugs", "Bounces keep more of their hit", "Bounces on to 3 bugs", "Bounces lose no damage"]},
+	"ricochet": {"stream": ["Every 3rd stream shot bounces to 1 more enemy", "Bounces on to 2 enemies", "Bounces keep more of their hit", "Bounces on to 3 enemies", "Bounces lose no damage"]},
 	"burst_fire": {
 		"ball": ["Both pistols throw a 2nd ball", "A 3rd ball each volley", "Volleys come faster", "A 4th ball each volley", "A 5th ball each volley"],
 		"stream": ["The stream surges: fire rate +48%", "Fire rate +19% more", "Fire rate +9% more", "Fire rate +13% more", "Fire rate +8% more"],
@@ -392,6 +393,23 @@ static func def(id: String) -> Dictionary:
 	if BONDS.has(id):
 		return {"name": String(BONDS[id].name), "desc": String(BONDS[id].desc), "max": 1, "rarity": "fusion", "pic": "res://base/bld_%s.png" % String(BONDS[id].building)}
 	return CARDS[id] if CARDS.has(id) else FUSIONS[id]
+
+# FLAVOUR + NUMBERS (Rudy 2026-12-02): every card shows ONE short line saying what it is in feel ("desc",
+# no numbers), and under it a small, quiet list of what you actually get, with the real numbers.
+static func flavour(id: String) -> String:
+	return String(def(id).get("desc", ""))
+
+# what this pick gives (lvl = the level the card has now, so the pick takes it to lvl + 1); an
+# evolution, a bond or a once-only card lists its own "stats"
+static func stats(id: String, lvl: int = 0, shape: String = "") -> Array:
+	var d := def(id)
+	if d.has("stats"):
+		return Array(d.stats)
+	if is_bld(id) or is_bevo(id):
+		return []
+	if LEVELS.has(id) or CLASS_STEPS.has(id):
+		return [pick_text(id, lvl, shape)]
+	return []
 
 # UNLOCKED OVER THE GAME (Rudy 2026-11-18): a new hero starts with a few basic cards and ONE
 # evolution, his own; more open as HE levels up. A card not listed is open from level 1 (the

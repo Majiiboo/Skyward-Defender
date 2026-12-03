@@ -235,7 +235,7 @@ static func perks(save: Dictionary) -> Array:
 # Cards.BEVO carried while buildings were cards. The fight side is battle.gd, block BUILDING EVOLUTIONS.
 const EVO_LEVEL := 10
 const EVOS := {
-	"shield_gen": {"name": "Aegis Dome",     "text": "When the shield breaks it bursts: bugs near the base are stunned 3 s and lose 20% health"},
+	"shield_gen": {"name": "Aegis Dome",     "text": "When the shield breaks it bursts: enemies near the base are stunned 3 s and lose 20% health"},
 	"repair_bay": {"name": "Nanoforge",      "text": "A standing shield mends itself: 1% every 4 s after 8 s without a hit"},
 	"armory":     {"name": "War Forge",      "text": "Every 12th hero shot is a sure crit"},
 	"medbay":     {"name": "Trauma Ward",    "text": "Once a wave, a hero under 30% health gets 15% back"},
@@ -279,26 +279,26 @@ const THEMES := {
 	"fortress": {"name": "Fortress", "icon": "link_bulwark", "col": Color(0.42, 0.7, 1.0),
 		"bld": ["shield_gen", "plating", "repair_bay", "reactor"],
 		"at": {2: {"dr": 0.05}, 3: {"dr": 0.10, "shield": 0.10}, 4: {"dr": 0.15, "shield": 0.20, "pulse": 0.20}},
-		"pulse": "Bastion Burst", "pulse_short": "Every bug on screen is thrown back and stunned"},
+		"pulse": "Bastion Burst", "pulse_short": "Throws every enemy back", "pulse_stats": ["Every enemy on screen shoved back, stunned 2.5 s", "The wall stands 1 s longer"]},
 	"war_machine": {"name": "War Machine", "icon": "link_arsenal", "col": Color(1.0, 0.42, 0.25),
 		"bld": ["armory", "radar", "reactor", "hangar"],
 		"at": {2: {"dmg": 0.05}, 3: {"dmg": 0.08, "ult": 0.10}, 4: {"dmg": 0.12, "ult": 0.15, "drone": 0.25}},
-		"pulse": "Missile Barrage", "pulse_short": "A volley of missiles at the toughest bugs"},
+		"pulse": "Missile Barrage", "pulse_short": "Missiles rain on the toughest enemies", "pulse_stats": ["12 missiles", "Each takes 30% of an enemy's health (2% of a boss)"]},
 	"lifeline": {"name": "Lifeline", "icon": "link_hospital", "col": Color(0.42, 1.0, 0.6),
 		"bld": ["medbay", "repair_bay", "shield_gen", "hangar"],
 		"at": {2: {"hp": 0.08}, 3: {"hp": 0.12, "mend": 0.4}, 4: {"hp": 0.15, "mend": 0.5, "pulse": 0.10}},
-		"pulse": "Lifeline Surge", "pulse_short": "The hero heals 20%, the shield 20%, the hull 8%"},
+		"pulse": "Lifeline Surge", "pulse_short": "A wave of healing", "pulse_stats": ["Hero +20% health", "Shield +20%, hull +8%"]},
 	"prospector": {"name": "Prospector", "icon": "link_prospector", "col": Color(1.0, 0.8, 0.3),
 		"bld": ["refinery", "radar", "armory", "plating"],
 		"at": {2: {"coins": 0.06}, 3: {"coins": 0.10, "crit": 0.04}, 4: {"coins": 0.16, "crit": 0.05, "pulse": 0.15}},
-		"pulse": "Gold Rush", "pulse_short": "Every bug on screen loses a quarter of its health and drops its coins"},
+		"pulse": "Gold Rush", "pulse_short": "Shakes the coins out of every enemy", "pulse_stats": ["Every enemy on screen loses 25% health", "They drop all their coins at once"]},
 	# STARFALL (Rudy 2026-12-02): the theme that brings NOVA BURST, once a power card. Its power clears every
 	# bug on screen but waits much longer than any other (battle.gd NOVA_WAIT_K). It opens by itself: the four
 	# slots are open from stage 18 and these four buildings are the late ones.
 	"starfall": {"name": "Starfall", "icon": "link_capacitor", "col": Color(1.0, 0.9, 0.6),
 		"bld": ["reactor", "radar", "refinery", "hangar"],
 		"at": {2: {"crit": 0.03}, 3: {"crit": 0.05, "dmg": 0.04}, 4: {"crit": 0.06, "dmg": 0.06}},
-		"pulse": "Nova Burst", "pulse_short": "Every bug on screen is gone; a boss takes a big hit. A long wait"},
+		"pulse": "Nova Burst", "pulse_short": "Clears the screen of all enemies", "pulse_stats": ["A boss loses 15% of her health instead"]},
 }
 const THEME_ORDER := ["fortress", "war_machine", "lifeline", "prospector", "starfall"]
 const THEME_FX := ["dr", "shield", "hull", "hp", "dmg", "crit", "drone", "mend", "ult", "pulse", "coins"]
@@ -408,11 +408,11 @@ const PULSE := {
 	"repair_bay": {"name": "Patch-Up",      "text": "it mends 8% of the hull (8% more shield when the hull is whole)"},
 	"armory":     {"name": "Loaded",        "text": "the hero's shots hit 25% harder for 5 s"},
 	"medbay":     {"name": "Healing",       "text": "the hero gets 12% of his health back"},
-	"plating":    {"name": "Ram",           "text": "bugs it catches are shoved 60 px back up"},
+	"plating":    {"name": "Ram",           "text": "enemies it catches are shoved 60 px back up"},
 	"hangar":     {"name": "Scramble",      "text": "the gun drone fires twice as fast for 6 s"},
 	"reactor":    {"name": "Power Surge",   "text": "the hero's ability gains 25% of its charge"},
-	"radar":      {"name": "Target Sweep",  "text": "bugs it catches are marked for 6 s: every hit on them crits"},
-	"refinery":   {"name": "Shakedown",     "text": "every bug it catches drops half its coins at once"},
+	"radar":      {"name": "Target Sweep",  "text": "enemies it catches are marked for 6 s: every hit on them crits"},
+	"refinery":   {"name": "Shakedown",     "text": "every enemy it catches drops half its coins at once"},
 }
 
 const PULSE_FROM := 7   # the Core Pulse opens once this stage is cleared (battle.gd reads it)
@@ -451,6 +451,23 @@ static func power_short(p: String) -> String:
 		return String(THEMES[p].pulse_short)
 	return String(PULSE_SHORT.get(p, PULSE_LINE))
 
+# FLAVOUR + NUMBERS (Rudy 2026-12-02): the power in a few words, and under it what you get
+const PULSE_WAIT := 70.0      # = battle.gd PULSE_CD (the menus show it; smoke checks they match)
+const NOVA_WAIT := 2.2        # = battle.gd NOVA_WAIT_K: Nova Burst waits this many times as long
+const PULSE_WALL := "Base safe for 4 s, enemies near it stunned 2 s"   # battle.gd PULSE_T and _use_pulse
+static func power_flavour(p: String) -> String:
+	if THEMES.has(p):
+		return String(THEMES[p].pulse_short)
+	return "A wall that shields the base"
+
+static func power_stats(p: String) -> Array:
+	if THEMES.has(p):
+		return Array(THEMES[p].get("pulse_stats", [])).duplicate()
+	var out: Array = [PULSE_WALL]
+	if PULSE_SHORT.has(p):
+		out.append(String(PULSE_SHORT[p]))
+	return out
+
 # a building's picture: Luna's render (base/bld_<id>.png, tools/cut_base2.gd), else its icon
 static var _pics := {}
 static func pic(id: String) -> Texture2D:
@@ -482,14 +499,14 @@ const PERK_SHORT := {
 	"repair_bay": "Double repairs under half hull",
 	"armory":     "Crit rate +5%",
 	"medbay":     "Survive one deadly blow a fight",
-	"plating":    "Runners that slip through hit half",
+	"plating":    "Runners that slip through hit half as hard",
 	"hangar":     "Gun drone hits 20% harder",
 	"reactor":    "Start with the ability ready",
 	"radar":      "A caught runner pays double",
 	"refinery":   "+2 Alloy for every stage cleared",
 }
 const EVO_SHORT := {
-	"shield_gen": "A breaking shield stuns and hurts nearby bugs",
+	"shield_gen": "A breaking shield blasts nearby enemies",
 	"repair_bay": "A shield left alone mends itself",
 	"armory":     "Every 12th shot is a sure crit",
 	"medbay":     "Once a wave: 15% health back when low",
@@ -504,13 +521,13 @@ const PULSE_SHORT := {
 	"repair_bay": "Mends 8% of the hull",
 	"armory":     "Hero shots +25% for 5 s",
 	"medbay":     "The hero heals 12%",
-	"plating":    "Shoves caught bugs back",
+	"plating":    "Shoves caught enemies back",
 	"hangar":     "Gun drone fires twice as fast, 6 s",
 	"reactor":    "Ability gains 25% charge",
-	"radar":      "Caught bugs take crits for 6 s",
-	"refinery":   "Caught bugs drop half their coins",
+	"radar":      "Caught enemies take crits for 6 s",
+	"refinery":   "Caught enemies drop half their coins",
 }
-const PULSE_LINE := "Tap the core: a wall that stops everything."
+const PULSE_LINE := "Tap the core for a wall that stops everything."
 
 static func line(id: String) -> String:
 	return String(LINE.get(id, ""))

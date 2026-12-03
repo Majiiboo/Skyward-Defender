@@ -29,7 +29,7 @@ static func text(kind: String, goal: int) -> String:
 	var n := _nice(goal)
 	match kind:
 		"kills":
-			return "Kill %s bugs" % n
+			return "Kill %s enemies" % n
 		"wins":
 			return "Win %s stages" % n
 		"ability":
@@ -41,7 +41,7 @@ static func text(kind: String, goal: int) -> String:
 		"evolve":
 			return "Evolve a card" if goal <= 1 else "Evolve %s cards" % n
 		"held":
-			return "Win %s, base over half" % n
+			return "Win %s with the base above half" % n
 	return kind
 
 # the picture of a kind (pictures already in the game)

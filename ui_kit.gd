@@ -104,6 +104,23 @@ static func label(text: String, size_px: int = 14, col: Color = Color.WHITE, ali
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return l
 
+# FLAVOUR + NUMBERS (Rudy 2026-12-02): under a short flavour line, a small quiet list of what you
+# actually get ("+20% damage", "Cooldown 70 s"). Small, dim, one line each, never a paragraph.
+const STAT_DIM := Color(0.6, 0.68, 0.8, 0.85)
+static func stat_list(lines: Array, align: int = HORIZONTAL_ALIGNMENT_CENTER, size_px: int = 12, col: Color = STAT_DIM) -> VBoxContainer:
+	var v := VBoxContainer.new()
+	v.name = "StatList"
+	v.add_theme_constant_override("separation", 0)
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for ln in lines:
+		if String(ln) == "":
+			continue
+		var l := label(String(ln), size_px, col, align)
+		l.add_theme_font_size_override("font_size", size_px)   # (label() lifts small text a size: this list stays small on purpose)
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		v.add_child(l)
+	return v
+
 static func header(text: String) -> Control:
 	# Section header bar with an angled tag on the left (the style from the reference).
 	var row := HBoxContainer.new()
