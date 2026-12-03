@@ -1,17 +1,18 @@
 class_name Loadouts
 extends RefCounted
-# Saved kits (Rudy, dev139): three named presets of the equipped gear, the turrets on the
-# mounts and the drone's body and pod, switched in one tap on the Gear page. Upgrade
-# levels are never part of a preset (they belong to the piece), only what is worn.
-# Save: "loadouts": [slot or null, x3] with {name, gear {slot: id}, turrets [4], drone {body, pod}},
-# "loadout_active": index of the one in use (-1 none).
+# Saved kits (Rudy, dev139): three named presets of what is worn, switched in one tap on the Heroes
+# page: the hero on duty (dev172), his weapon, the buildings on the base's four pods (2026-12-02 sweep:
+# the base replaced the turrets, and a kit kept only the old turret mounts) and the drone's body and
+# pod. Upgrade levels are never part of a preset (they belong to the piece), only what is worn.
+# Save: "loadouts": [slot or null, x3] with {name, hero, gear {slot: id}, base [4 ids], turrets [4]
+# (the old mounts, kept for old saves), drone {body, pod}}, "loadout_active": index of the one in use (-1 none).
 
 const SLOTS := 3
 
 static func default_name(i: int) -> String:
 	return "Loadout %d" % (i + 1)
 
-# the three slots: {name, set (bool), gear, turrets, drone}
+# the three slots: {name, set (bool), hero, gear, base, turrets, drone}
 static func read(save: Dictionary) -> Array:
 	var out: Array = []
 	var raw = save.get("loadouts", [])
@@ -19,8 +20,8 @@ static func read(save: Dictionary) -> Array:
 		var one = raw[i] if typeof(raw) == TYPE_ARRAY and i < raw.size() else null
 		if typeof(one) == TYPE_DICTIONARY and one.has("gear"):
 			var name := String(one.get("name", ""))
-			out.append({"name": name if name != "" else default_name(i), "set": true,
-				"gear": one.get("gear", {}), "turrets": one.get("turrets", []), "drone": one.get("drone", {})})
+			out.append({"name": name if name != "" else default_name(i), "set": true, "hero": String(one.get("hero", "")),
+				"gear": one.get("gear", {}), "base": one.get("base", []), "turrets": one.get("turrets", []), "drone": one.get("drone", {})})
 		else:
 			out.append({"name": default_name(i), "set": false})
 	return out
@@ -40,7 +41,7 @@ static func save_slot(save: Dictionary, i: int, name: String = "") -> void:
 	var gear := GearData.read(save)
 	var dr := DroneData.read(save)
 	raw[i] = {"name": name if name != "" else (String(slots[i].name) if slots[i].set else default_name(i)),
-		"gear": gear.equipped.duplicate(), "turrets": Turrets.read(save).loadout.duplicate(),
+		"gear": gear.equipped.duplicate(), "base": Array(Base.read(save).slots).duplicate(), "turrets": Turrets.read(save).loadout.duplicate(),
 		"drone": {"body": dr.body, "pod": dr.pod}, "hero": Heroes.selected(Heroes.read(save))}   # the hero too (dev172)
 	save["loadouts"] = raw
 	save["loadout_active"] = i
@@ -55,7 +56,7 @@ static func rename(save: Dictionary, i: int, name: String) -> void:
 	raw[i]["name"] = name.strip_edges().substr(0, 14) if name.strip_edges() != "" else default_name(i)
 	save["loadouts"] = raw
 
-# Wear slot `i`: gear, turrets and drone as saved (pieces you don't own stay as they are).
+# Wear slot `i`: hero, gear, base, turrets and drone as saved (pieces you don't own stay as they are).
 # Returns false when the slot is empty.
 static func apply(save: Dictionary, i: int) -> bool:
 	var slots := read(save)
@@ -76,6 +77,7 @@ static func apply(save: Dictionary, i: int) -> bool:
 		hh.selected = hid
 		save["hero"] = Heroes.write(hh)
 	save["thruster"] = GearData.SETS[GearData.ITEMS[gear.equipped["Jetpack"]].set].thruster
+	_apply_base(save, one.get("base", []))
 	var t: Dictionary = save.get("turrets", {}) if typeof(save.get("turrets", {})) == TYPE_DICTIONARY else {}
 	var lo = one.get("turrets", [])
 	if typeof(lo) == TYPE_ARRAY:
@@ -94,7 +96,28 @@ static func apply(save: Dictionary, i: int) -> bool:
 	save["loadout_active"] = i
 	return true
 
+# The kit's buildings go back on their pods: each one he still has, on a pod that is open. A building it
+# moves off a pod takes the pod the kit's building came from, so nothing he fielded is lost, and a pod the
+# kit left empty (it was shut when the kit was saved) keeps what stands on it. A save that has not met the
+# base yet is left alone (Base.migrate still owes it the turrets' refund).
+static func _apply_base(save: Dictionary, kit) -> void:
+	if typeof(kit) != TYPE_ARRAY or not save.has("base"):
+		return
+	var b := Base.read(save)
+	var su := int(save.get("stage_unlocked", 1))
+	for k in mini(kit.size(), Base.SLOTS):
+		var bid := String(kit[k])
+		if bid == "" or not b.levels.has(bid) or not Base.slot_open(k, su):
+			continue
+		var was := String(b.slots[k])
+		var old: int = b.slots.find(bid)
+		Base.place(b, k, bid)
+		if old >= 0 and old != k and was != "":
+			b.slots[old] = was
+	save["base"] = Base.write(b)
+
 static func _raw(slot: Dictionary):
 	if not slot.set:
 		return null
-	return {"name": slot.name, "gear": slot.gear, "turrets": slot.turrets, "drone": slot.drone}
+	return {"name": slot.name, "hero": String(slot.get("hero", "")), "gear": slot.gear, "base": slot.get("base", []),
+		"turrets": slot.turrets, "drone": slot.drone}
