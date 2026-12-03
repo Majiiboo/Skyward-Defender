@@ -8,6 +8,7 @@ extends Control
 # copies (filter, merge by hand, Quick Merge); LOADOUTS (Loadouts) switch whole kits.
 
 var gear := {}             # GearData.read(save): {equipped, levels, copies, recent}
+var _lv_was := {}          # hero id -> the level his bar last showed (the bar glides from it: motion pass 2026-12-02)
 var _loadout_row: HBoxContainer
 var _tabs_row: HBoxContainer       # Pilot / Turrets / Drone / Workshop (red dot on Workshop when a merge waits)
 var _ws_tabs_row: HBoxContainer    # Parts / Gear
@@ -2150,6 +2151,10 @@ func _paint_hero_clean(id: String, own: bool) -> void:
 	bar.add_theme_stylebox_override("background", UIKit.pill(Color(0.1, 0.153, 0.25), 3, Vector2.ZERO))
 	bar.add_theme_stylebox_override("fill", UIKit.pill(UIKit.CYAN, 3, Vector2.ZERO))
 	_hero_bar.add_child(bar)
+	# the bar glides: from where it stood for this hero (a level-up answers), or from 0 on arrival (motion pass)
+	var was: float = float(_lv_was.get(id, 0.0))
+	_lv_was[id] = float(lv)
+	UIKit.glide_bar(bar, was)
 	_hero_bar.add_child(UIKit.title(str(cap), 14, UIKit.SOFT))
 	# LEVEL UP with the cost beside the coin, or what is in the way
 	# one gold button: it opens the LEVEL UP sheet (stats now -> next, the cost, hold to repeat); at
@@ -4401,6 +4406,7 @@ func _mastery_card(cls: String, layer: Control) -> Control:
 		bar.show_percentage = false
 		bar.custom_minimum_size = Vector2(0, 8)
 		bar.add_theme_stylebox_override("background", UIKit.pill(Color(UIKit.CARD_HI, 0.9), 4, Vector2.ZERO))
+		UIKit.glide_bar(bar)
 		bar.add_theme_stylebox_override("fill", UIKit.pill(UIKit.CYAN, 4, Vector2.ZERO))
 		v.add_child(bar)
 		v.add_child(UIKit.label("%s / %s kills with this weapon" % [UIKit.num(have), UIKit.num(need)], 11, UIKit.MUTED))

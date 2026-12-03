@@ -236,11 +236,63 @@ static func press_fx(b: Button) -> void:
 		_tapped = b
 		_tapped_ms = Time.get_ticks_msec()
 		b.pivot_offset = b.size * 0.5
-		var tw := b.create_tween()
-		tw.tween_property(b, "scale", Vector2(0.95, 0.95), 0.06))
+		var tw := _press_tween(b)
+		tw.tween_property(b, "scale", Vector2(0.95, 0.95), 0.07).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tw.tween_method(_press_tint.bind(b), b.self_modulate.r, 0.9, 0.07))
 	b.button_up.connect(func():
-		var tw := b.create_tween()
-		tw.tween_property(b, "scale", Vector2.ONE, 0.2).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT))
+		var tw := _press_tween(b)
+		tw.tween_property(b, "scale", Vector2.ONE, 0.2).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		tw.tween_method(_press_tint.bind(b), b.self_modulate.r, 1.0, 0.14))
+
+# one press tween per button: a new press or release kills the last one, so fast taps never leave two
+# tweens fighting over the scale (2026-12-02 motion pass)
+static func _press_tween(b: Button) -> Tween:
+	var old: Tween = b.get_meta("press_tw", null) as Tween
+	if old != null and old.is_valid():
+		old.kill()
+	var tw := b.create_tween().set_parallel(true)
+	b.set_meta("press_tw", tw)
+	return tw
+
+# the press darkens the button a touch (its own alpha is left alone: some pages fade a button by it)
+static func _press_tint(v: float, b: Button) -> void:
+	if is_instance_valid(b):
+		b.self_modulate = Color(v, v, v, b.self_modulate.a)
+
+# ---- MOTION, one place (2026-12-02 motion pass, Rudy: "smoothness overall") ----
+# The house timings and eases. New motion should use these so every page moves alike.
+const T_QUICK := 0.15     # a small answer to a tap (a chip, a tint)
+const T_MOVE := 0.24      # something moves to a new place (a tab's pill, a page sliding in)
+const T_BAR := 0.5        # a bar or a number glides to its value
+# ease with a small overshoot (the same curve as the bottom bar's notch, nav_dock.gd _back_out)
+static func back_out(t: float) -> float:
+	var c := 1.05   # one soft settle, no second wobble
+	var u := t - 1.0
+	return 1.0 + (c + 1.0) * u * u * u + c * u * u
+# a per-frame "chase": the share of the gap to close this frame, the same speed at 30, 60 or 120 fps
+# (rate 13.4 = 0.2 a frame at 60 fps)
+static func chase(rate: float, delta: float) -> float:
+	return 1.0 - exp(-rate * delta)
+
+# A bar arrives at its value instead of being drawn there: it glides up from `from` (0 by default)
+# when it enters the screen. Battery saver: drawn at its value. Works for ProgressBar and TextureProgressBar.
+static func glide_bar(bar: Range, from: float = 0.0, secs: float = T_BAR) -> void:
+	if bar == null or Perf.lite() or DisplayServer.get_name() == "headless":
+		return
+	var to: float = bar.value
+	if is_equal_approx(to, from):
+		return
+	bar.step = 0.0   # (a whole-number step would make it tick instead of glide)
+	bar.value = from
+	var go := func():
+		if not is_instance_valid(bar):
+			return
+		var tw := bar.create_tween()
+		tw.tween_property(bar, "value", to, secs).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT).set_delay(0.08)
+	if bar.is_inside_tree():
+		go.call()
+	else:
+		bar.tree_entered.connect(go, CONNECT_ONE_SHOT)
 
 # Entrance (dev145): the children of a container rise and fade in one after another, so a
 # page or a tab's content arrives instead of appearing. Call after filling the container.
@@ -707,7 +759,7 @@ static func _clean_tabs(row: HBoxContainer, names: Array, on_pick: Callable, sel
 		buttons.append(b)
 		map.append(i)
 	row.set_meta("tab_map", map)
-	var paint := func(sel: int):
+	var paint := func(sel: int, animate: bool):
 		for j in buttons.size():
 			var bj: Button = buttons[j]
 			var on: bool = int(map[j]) == sel
@@ -735,14 +787,19 @@ static func _clean_tabs(row: HBoxContainer, names: Array, on_pick: Callable, sel
 				# icon-only when closed, icon + name when open (the open one takes more room)
 				bj.text = String(bj.get_meta("tab_name")) if on else ""
 				bj.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT if on else HORIZONTAL_ALIGNMENT_CENTER
-				bj.size_flags_stretch_ratio = 2.2 if on else 1.0
+				# the open tab WIDENS and the old one narrows over T_MOVE instead of jumping (2026-12-02 motion pass)
+				var want: float = 2.2 if on else 1.0
+				if animate and not Perf.lite() and bj.is_inside_tree() and not is_equal_approx(bj.size_flags_stretch_ratio, want):
+					bj.create_tween().tween_property(bj, "size_flags_stretch_ratio", want, T_MOVE).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+				else:
+					bj.size_flags_stretch_ratio = want
 			press_fx(bj)
 	for j in buttons.size():
 		var i: int = int(map[j])
 		buttons[j].pressed.connect(func():
-			paint.call(i)
+			paint.call(i, true)
 			on_pick.call(i))
-	paint.call(tab_shown(names, selected, hidden))
+	paint.call(tab_shown(names, selected, hidden), false)
 	tab_dots(row, dots)
 	if buttons.size() <= 1:   # one tab only (the others not reached yet): nothing to switch, so no strip at all
 		row.visible = false
@@ -1039,10 +1096,19 @@ static func popup_title(text: String) -> Label:
 # A row of SUB-TABS under a page's main tab strip: dark pills, the open one lighter. One style for
 # the Workshop (Parts / Gear / Craft), the Shop sections and the Collection categories, so a
 # second white strip never sits under the first. `dots` = red dots by index. tab_dots() works on it.
+# The row is rebuilt on every pick, so the lit pill is drawn by the ROW and glides from the tab that was open
+# to the new one (2026-12-02 motion pass); the open button itself is see-through.
+static var _sub_last := {}
 static func sub_tabs(names: Array, selected: int, on_pick: Callable, dots: Array = []) -> HBoxContainer:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
 	var map: Array = []
+	var key := ",".join(names)
+	var from_i: int = clampi(int(_sub_last.get(key, selected)), 0, maxi(names.size() - 1, 0))
+	_sub_last[key] = selected
+	var lit := accented(pill(CARD_HI, 18, Vector2(8, 2)), SURF_NONE)
+	var clear := pill(Color(0, 0, 0, 0), 18, Vector2(8, 2))
+	var btns: Array = []
 	for i in names.size():
 		var b := TapButton.new()
 		b.text = String(names[i])
@@ -1050,7 +1116,7 @@ static func sub_tabs(names: Array, selected: int, on_pick: Callable, dots: Array
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.add_theme_font_size_override("font_size", 13)
 		var on: bool = i == selected
-		var sb := accented(pill(CARD_HI if on else Color(CARD, 0.6), 18, Vector2(8, 2)), SURF_NONE)   # a pill with the card depth (rule 7)
+		var sb: StyleBox = clear if on else accented(pill(Color(CARD, 0.6), 18, Vector2(8, 2)), SURF_NONE)   # a pill with the card depth (rule 7)
 		for st in ["normal", "hover", "pressed", "disabled"]:
 			b.add_theme_stylebox_override(st, sb)
 		b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
@@ -1061,8 +1127,24 @@ static func sub_tabs(names: Array, selected: int, on_pick: Callable, dots: Array
 		press_fx(b)
 		row.add_child(b)
 		map.append(i)
+		btns.append(b)
 	row.set_meta("tab_map", map)
 	row.set_meta("sub_tabs", true)   # (reveal_under looks for it)
+	if selected >= 0 and selected < btns.size():
+		row.set_meta("glide", 1.0 if (from_i == selected or Perf.lite()) else 0.0)
+		row.draw.connect(func():
+			var a: Control = btns[from_i] if from_i < btns.size() else btns[selected]
+			var b2: Control = btns[selected]
+			if b2.size.x <= 0.0:
+				return
+			var e: float = back_out(clampf(float(row.get_meta("glide", 1.0)), 0.0, 1.0))
+			row.draw_style_box(lit, Rect2(a.position.lerp(b2.position, e), a.size.lerp(b2.size, e))))
+		row.resized.connect(row.queue_redraw)
+		if float(row.get_meta("glide")) < 1.0:
+			row.ready.connect(func():
+				row.create_tween().tween_method(func(v: float):
+					row.set_meta("glide", v)
+					row.queue_redraw(), 0.0, 1.0, T_MOVE + 0.06))
 	tab_dots(row, dots)
 	return row
 
@@ -1394,6 +1476,7 @@ static func sheet_bar(value: float, top: float, text: String = "", col: Color = 
 	bar.add_theme_stylebox_override("background", pill(Color(0.1, 0.153, 0.25), 4, Vector2.ZERO))
 	bar.add_theme_stylebox_override("fill", pill(col, 4, Vector2.ZERO))
 	v.add_child(bar)
+	glide_bar(bar)   # it fills to its value as the sheet opens (2026-12-02 motion pass)
 	if text != "":
 		v.add_child(label(text, 12, SOFT, HORIZONTAL_ALIGNMENT_CENTER))
 	return v

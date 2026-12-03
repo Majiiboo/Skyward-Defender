@@ -1973,6 +1973,7 @@ func _patrol_fill() -> void:
 		bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		bar.add_theme_stylebox_override("background", UIKit.pill(Color(0.1, 0.153, 0.25), 3, Vector2.ZERO))
 		bar.add_theme_stylebox_override("fill", UIKit.pill(GOLD if float(p.stored_s) >= Patrol.CAP_S else CYAN, 3, Vector2.ZERO))
+		UIKit.glide_bar(bar)
 		brow.add_child(bar)
 		brow.add_child(UIKit.title("%dh %02dm / 8h" % [int(hrs), int(fmod(hrs, 1.0) * 60.0)], 12, UIKit.SOFT))
 		v.add_child(brow)
@@ -2336,6 +2337,7 @@ func _intel_sheet() -> void:
 			bar.add_theme_stylebox_override("background", UIKit.pill(Color(1, 1, 1, 0.08), 4, Vector2.ZERO))
 			bar.add_theme_stylebox_override("fill", UIKit.pill(UIKit.CYAN, 4, Vector2.ZERO))
 			h.add_child(bar)
+			UIKit.glide_bar(bar)
 			var pc := UIKit.label("%d%%" % maxi(roundi(float(e.share) * 100.0), 1), 11, UIKit.TEXT, HORIZONTAL_ALIGNMENT_RIGHT)
 			pc.custom_minimum_size = Vector2(34, 0)
 			h.add_child(pc)
