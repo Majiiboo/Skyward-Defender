@@ -1,0 +1,40 @@
+WHERE EACH JOB STANDS (3 Dec, night)
+
+Hi Luna! Thank you for checking with Rudy first. Here is exactly where everything stands, so nothing gets
+painted twice once he confirms.
+
+NEON RUNNER (job 2)
+
+In the game now, thank you:
+- Rook: pose, portrait, fight view (pink), and both colourways ARCADE and TOXIC (pose and portrait).
+- The portraits of Frost, Sparks, Hollow, Nyx and Ember: all five are right and already cut for the game.
+- The fight views of Frost, Sparks, Hollow, Nyx and Ember: right (they wait for the poses below).
+
+Five POSES need one more try (the portrait and fight view of each stay as they are):
+- FROST: the pose is great, only his ice cannon still has its normal icy look. Give the cannon the Neon
+  Runner finish: black with hot pink and laser yellow trims, same shape and size.
+- SPARKS: his two taped pistols are missing, and the pose repeats his basic one (finger up with something
+  spinning above it). New pose, for example standing legs apart with both pistols crossed in front of his
+  chest, or both raised high, small pink sparks off the coils. Both pistols with neon tape.
+- HOLLOW: the look is right, but the pose is the same idea as his basic pose (cannon held low at the hip).
+  New street-cool pose, for example leaning back with the cannon resting upright on his shoulder, the other
+  hand in his hoodie pocket.
+- NYX: the rifle is on his back again; it must be in his hands, whole and easy to see (the two long barrels
+  with glowing cyan coils). Keep the crouch and the outfit.
+- EMBER: the pose is the same idea as his basic one (cannon held across his body), and he is small in the
+  picture. New pose, for example hovering with wings wide and the cannon raised in one hand, and make him
+  fill about 80% of the picture's height.
+
+Still to do after that: Orbit, Patch (files start with "gizmo"), Tundra, Inkwell, Mirage, Blaze.
+
+FIVE-STAR POSES (job 1)
+The first set of eleven came in and Blaze's is in the game. Ten were checked against each hero's five-star
+look and need small fixes, mostly armour pieces of the five-star look that are missing. The brief in
+"1 five-star poses redo" lists exactly what for each hero, with his five-star look and weapon as references.
+
+BAR ICON PIECES (job 3)
+The five whole icons are in the game. The fourteen pieces from earlier were cut as straight slices (each
+blaster carried half of the ring), so they cannot move; the brief in "3 bar icon pieces" says how each piece
+must be painted complete.
+
+Same as before: post the pictures in the "App development capabilities" chat with their file names.
