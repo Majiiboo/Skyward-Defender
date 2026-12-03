@@ -418,12 +418,60 @@ func _rail_item(def: Dictionary) -> Control:
 	if def.id in LABELED:
 		box.add_child(_small_label(def.label, 12, MUTED))
 	if def.has("go"):
-		b.pressed.connect(func():
-			get_tree().root.set_meta(def.go[1], def.go[2])
-			_on_nav_tap(def.go[0], NAV_PATHS[def.go[0]]))
+		b.pressed.connect(_rail_go.bind(def))
 	else:
 		b.pressed.connect(func(): _side_popup(def.title, def.body))
 	return box
+
+# a rail button's page: its "go" (Gifts: the Store tab that holds what is waiting, gifts_go)
+func _rail_go(def: Dictionary) -> void:
+	var go: Array = gifts_go(Progress.read()) if String(def.id) == "GiftsButton" else Array(def.go)
+	get_tree().root.set_meta(String(go[1]), int(go[2]))
+	if go.size() >= 5:
+		get_tree().root.set_meta(String(go[3]), int(go[4]))
+	_on_nav_tap(String(go[0]), String(NAV_PATHS[String(go[0])]))
+
+# THE CALENDAR AND THE GIFT ONLY WHILE THEY HOLD SOMETHING (2026-12-02 sweep): Daily shows while a daily mission
+# waits to be claimed, Gifts while the Store has a gift waiting (the daily gift, the 30-day track, the free spin, a
+# new stage offer: the Store's red dot). The rest of the time they are not on Home at all. `at` = Progress.attention
+static func rail_claim(id: String, s: Dictionary, at: Dictionary = {}) -> bool:
+	if at.is_empty():
+		at = Progress.attention(s)
+	match id:
+		"DailyButton":
+			var q: Array = at.get("quests_tabs", [])
+			return not q.is_empty() and bool(q[0])
+		"GiftsButton":
+			return bool(at.get("store", false))
+	return true
+
+# where Gifts leads: [nav tab, meta, value (, meta, value)]. The daily gift and the 30-day track head the Store
+# tab; the free spin is under Offers, a new stage offer under Offers > Stage. (It used to open Offers whatever
+# was waiting, and the daily gift is not there.)
+static func gifts_go(s: Dictionary) -> Array:
+	if bool(Progress.attend(s).claimable) or Monthly.waiting(s):
+		return ["NavStore", "store_tab", 0]
+	if bool(s.get("stage_offer_dot", false)) and not Spin.free_ready(s):
+		return ["NavStore", "store_tab", 1, "offers_tab", 3]
+	return ["NavStore", "store_tab", 1]
+
+# the small word at the foot of a side-column button: the same tag as the Lab's (research_badge.gd)
+func _foot_tag(b: Control, word: String) -> void:
+	var tb := PanelContainer.new()
+	tb.name = "FootTag"
+	tb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sb := UIKit.box(Color(0.03, 0.055, 0.11, 0.96), Color(1, 1, 1, 0.1), 7, 1)
+	sb.content_margin_left = 5
+	sb.content_margin_right = 5
+	sb.content_margin_top = 0
+	sb.content_margin_bottom = 0
+	tb.add_theme_stylebox_override("panel", sb)
+	tb.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	tb.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	tb.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	tb.offset_bottom = 5.0
+	tb.add_child(UIKit.title(word.to_upper(), 9, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
+	b.add_child(tb)
 
 # ------------------------------------------------------------- Home build
 
@@ -470,7 +518,7 @@ func _build_home() -> void:
 	dockL.add_child(_crystal_btn)
 	# power tokens: playing a stage and collecting Patrol cost them (Energy)
 	_energy_btn = _pill_button("EnergyButton", "ui_energy", "")
-	_energy_btn.pressed.connect(func(): _side_popup("POWER", "A stage: %d  ·  stages 1-%d free  ·  Elite: %d\nCollect Patrol: %d\n+1 every 6 min, up to %d" % [Energy.STAGE_COST, Energy.FREE_STAGES, Energy.ELITE_COST, Energy.PATROL_COST, Energy.MAX]))
+	_energy_btn.pressed.connect(func(): _side_popup(Energy.WORD.to_upper(), "A stage: %d  ·  stages 1-%d free  ·  Elite: %d\nCollect Patrol: %d\n+1 every 6 min, up to %d" % [Energy.STAGE_COST, Energy.FREE_STAGES, Energy.ELITE_COST, Energy.PATROL_COST, Energy.MAX]))
 	dockL.add_child(_energy_btn)
 	_on_energy_changed()
 	var et := Timer.new()
@@ -635,11 +683,13 @@ func _build_home_clean() -> void:
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top.add_child(spacer)
+	# the fuel counter (Energy.WORD): hidden while every stage the player can pick is free (fuel_shown)
 	_energy_btn = _chip_button("EnergyButton", load("res://icons/ic_bolt.svg"), "")
+	_energy_btn.visible = fuel_shown(Progress.read())
 	_energy_btn.pressed.connect(func():
 		var bolt: Texture2D = load("res://icons/ic_bolt.svg")
 		var es := Progress.read()
-		_side_popup("Power", "+1 every 6 minutes, up to %d." % Energy.MAX, [], {"pic": bolt, "pic_px": 56, "pic_col": Color(0.44, 0.94, 0.72),
+		_side_popup(Energy.WORD, "+1 every 6 minutes, up to %d." % Energy.MAX, [], {"pic": bolt, "pic_px": 56, "pic_col": Color(0.44, 0.94, 0.72),
 			"bar": [float(Energy.update(es)), float(Energy.MAX), "%d / %d" % [Energy.update(es), Energy.MAX]],
 			"rows": [[bolt, "A stage (stages 1-%d are free)" % Energy.FREE_STAGES, str(Energy.STAGE_COST)], [bolt, "An Elite stage", str(Energy.ELITE_COST)], [bolt, "Collecting a Patrol", str(Energy.PATROL_COST)]]}))
 	top.add_child(_energy_btn)
@@ -781,14 +831,20 @@ func _build_home_clean() -> void:
 	col.offset_right = -16.0
 	col.offset_top = 70.0
 	home.add_child(col)
-	col.add_child(_prop_button("ChestButton", "chest", _chest_popup))
-	if Unlocks.open(Progress.read(), "patrol"):   # Patrol appears after stage 6 (Unlocks)
-		col.add_child(_prop_button("PatrolButton", "drone", _patrol_open))
+	# every button of the column carries a short word at its foot, the same tag as the Lab's (2026-12-02 sweep)
+	var pods := _prop_button("ChestButton", "chest", _chest_popup)
+	_foot_tag(pods, "Pods")
+	col.add_child(pods)
+	if Unlocks.open(Progress.read(), "patrol"):   # Patrol appears after stage 4 (Unlocks)
+		var pat := _prop_button("PatrolButton", "drone", _patrol_open)
+		_foot_tag(pat, "Patrol")
+		col.add_child(pat)
 	if Season.open(Progress.read()):   # the Season Pass (Season): its own page
 		var sbtn := _round_button("SeasonButton", UIKit.ic("tab_trophies"), 54.0, 36)
 		_add_dot(sbtn)
 		_dot_btns["SeasonButton"] = sbtn
 		sbtn.pressed.connect(func(): _smooth_change_scene("res://season_page.tscn"))
+		_foot_tag(sbtn, "Season")
 		col.add_child(sbtn)
 	if Research.open(Progress.read()):   # the Research Lab on Home (Rudy 2026-11-26: he never found it on the Base page)
 		var rbtn := _round_button("ResearchButton", Research.lab_pic(), 54.0, 34)
@@ -1026,10 +1082,9 @@ func _round_rail(def: Dictionary) -> Button:
 	if def.dot:
 		_add_dot(b)
 	_dot_btns[def.id] = b
+	_foot_tag(b, String(def.label))
 	if def.has("go"):
-		b.pressed.connect(func():
-			get_tree().root.set_meta(def.go[1], def.go[2])
-			_on_nav_tap(def.go[0], NAV_PATHS[def.go[0]]))
+		b.pressed.connect(_rail_go.bind(def))
 	else:
 		b.pressed.connect(func(): _side_popup(def.title, def.body))
 	return b
@@ -1040,12 +1095,20 @@ func _play_button() -> Button:
 		var r := PlayReactor.new()
 		r.cost_fn = func() -> int: return Energy.cost(mode == "Elite", stage)
 		r.pressed.connect(func():
-			if not Energy.try_play(self, mode == "Elite", stage):   # a stage costs power tokens (stages 1-5 free)
+			# ONE LAUNCH, NEVER LOST (2026-12-02 sweep): while a page or a scene is changing, this tap starts nothing and
+			# charges nothing. Once the fuel is paid the launch owns the screen (a bar tap waits, a page button does
+			# nothing): a tap in the 0.3 s spin-up used to take the change first, and the fight never started, the fuel
+			# stayed spent and PLAY stayed dead.
+			if _transitioning:
 				return
+			if not Energy.try_play(self, mode == "Elite", stage):   # a stage costs fuel (the first stages are free)
+				return
+			_transitioning = true
 			r.disabled = true   # one launch per tap (no double charge while it spins up)
 			r.launch()
 			await get_tree().create_timer(0.3).timeout
-			_smooth_change_scene("res://battle.tscn"))
+			if is_inside_tree():
+				UIKit.go(self, "res://battle.tscn"))   # (not _smooth_change_scene: it refuses while _transitioning)
 		return r
 	var b := Button.new()
 	b.name = "PlayButton"
@@ -1071,7 +1134,9 @@ func _play_button() -> Button:
 		b.queue_redraw(), 0.0, 1.0, 2.4)
 	UIKit.press_fx(b)
 	b.pressed.connect(func():
-		if not Energy.try_play(self, mode == "Elite", stage):   # a stage costs power tokens (stages 1-5 free)
+		if _transitioning:   # a change already under way would refuse the fight after the fuel was paid
+			return
+		if not Energy.try_play(self, mode == "Elite", stage):   # a stage costs fuel (the first stages are free)
 			return
 		_spawn_spark_burst(b)
 		_smooth_change_scene("res://battle.tscn"))
@@ -1946,7 +2011,7 @@ func _find_button(n: Node, nm: String) -> Button:
 			return r
 	return null
 
-# the power counter: tokens / max, and the next one's countdown when not full
+# the fuel counter (Energy.WORD): tokens / max; and the top bar's coins and crystals with it
 func _on_energy_changed() -> void:
 	if _energy_btn == null:
 		return
@@ -1954,10 +2019,21 @@ func _on_energy_changed() -> void:
 	var e := Energy.update(s)
 	_energy_btn.text = "%d/%d" % [e, Energy.MAX]
 	_load_save()
+	# (2026-12-02 sweep: the coin pill kept the number it was built with: coins spent on a tab, claimed on Quests or
+	# given by Welcome back never showed on Home until the next scene change, while the crystals did)
+	if _coin_btn != null:
+		_coin_btn.text = _fmt(coins)
 	_crystal_btn.text = _fmt(crystals)
+	_energy_btn.visible = fuel_shown(s)
 	_refresh_dots(s)
 	_tick_save = s
 	_tick_sig = "%d %s" % [SaveIO.writes, SaveIO._stat()]
+
+# FUEL ONLY ONCE IT COSTS (2026-12-02 sweep): the counter stays off the top bar while every stage the player can
+# pick is free (Energy.FREE_STAGES) and Patrol (which costs fuel) is not open, so a new player sees coins and
+# crystals only. It comes with stage 5, the first stage that costs.
+static func fuel_shown(s: Dictionary) -> bool:
+	return StageData.stage_top(s) > Energy.FREE_STAGES or Unlocks.open(s, "patrol")
 
 # The 2-second tick of the power counter and the red dots (performance pass 2026-11-30). It used to open
 # and read the whole save twice every 2 seconds for as long as Home was on screen. Now it only LOOKS at
@@ -2008,6 +2084,14 @@ func _refresh_dots(s: Dictionary) -> void:
 	for id in want:
 		if _dot_btns.has(id) and is_instance_valid(_dot_btns[id]):
 			UIKit.dot(_dot_btns[id], want[id])
+	# the calendar and the gift only while they hold something (rail_claim); the old look hides the button's box
+	for id in ["DailyButton", "GiftsButton"]:
+		if _dot_btns.has(id) and is_instance_valid(_dot_btns[id]):
+			var rb: Control = _dot_btns[id]
+			var shown_on := rail_claim(String(id), s, at)
+			var tgt: Control = rb if UIKit.CLEAN else rb.get_parent() as Control
+			if tgt != null and tgt.visible != shown_on:
+				tgt.visible = shown_on
 
 # ------------------------------------------------------------- Patrol (offline farming)
 # Patrol farms a cleared stage wave by wave while you're away (Patrol class). This window:
@@ -2174,7 +2258,6 @@ func _home_tips() -> void:
 const STORE := preload("res://store.gd")
 
 func _chest_popup() -> void:
-	_chest_open_fx(true)
 	var sv := Progress.read()
 	var mats := Materials.read(sv)
 	var rows: Array = []
@@ -2209,6 +2292,10 @@ func _chest_popup() -> void:
 	extra["chips"] = [[UIKit.ic("ic_crystal", "ui_crystal"), UIKit.num(int(sv.get("crystals", 0)))],
 		[Materials.icon("key_u"), str(int(mats.get("key_u", 0)))], [Materials.icon("key_e"), str(int(mats.get("key_e", 0)))]]
 	_side_popup("Supply pods", "", actions, extra)
+	# the pod opens AFTER the sheet is up (2026-12-02 sweep): _side_popup first settles any pod still open, and it used
+	# to shut this one in the same breath, so the pod snapped open and closed again 0.4 s later under its own sheet.
+	# It now stays open until the sheet goes (on_close and the sheet's buttons settle it).
+	_chest_open_fx(true)
 
 # the ONE open the Home pods sheet offers as its gold button: [tier, "free" | "key"], [] = nothing to open
 # here (then the gold button is "All pods"). The free pod first, else the grandest keycard you hold.
@@ -2361,9 +2448,16 @@ func _paint_intel() -> void:
 	_intel_btn.visible = not list.is_empty()
 	var seen := _intel_seen()
 	var row := HBoxContainer.new()
+	row.name = "IntelRow"
 	row.add_theme_constant_override("separation", 5)
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.position = Vector2(5, 4)
+	row.position = Vector2(14, 4)
+	# a word first (2026-12-02 sweep): to a new player, who has met none of them, the chip was a row of "?" faces
+	var word := UIKit.label("Enemies", 12, UIKit.SOFT)
+	word.name = "IntelWord"
+	word.custom_minimum_size = Vector2(0, 30)
+	word.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	row.add_child(word)
 	for e in list:
 		row.add_child(_intel_face(e, 30.0, seen.has(e.id)))
 	var more := UIKit.label("›", 15, UIKit.SOFT)
@@ -2371,7 +2465,7 @@ func _paint_intel() -> void:
 	more.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	row.add_child(more)
 	_intel_btn.add_child(row)
-	_intel_btn.custom_minimum_size = Vector2(list.size() * 35.0 + 12.0 + 12.0, 38)
+	_intel_btn.custom_minimum_size = Vector2(row.position.x + row.get_combined_minimum_size().x + 10.0, 38)
 
 # the bottom sheet "This stage": every enemy with its share, the threat tags, the buildings that answer them
 func _intel_sheet() -> void:
@@ -2521,8 +2615,12 @@ func _resume_ask(rz: Dictionary) -> void:
 			Progress.write(d)]})
 	_popup_layer = r.layer
 
-func _dbg_power() -> void:   # capture hook: the "not enough power" sheet
+func _dbg_power() -> void:   # capture hook: the "not enough fuel" sheet
 	Energy.show_short(self, 99)
+
+func _dbg_fuel() -> void:   # capture hook: the fuel counter's own sheet (a tap on it)
+	if _energy_btn != null:
+		_energy_btn.pressed.emit()
 
 func _dbg_resume() -> void:
 	_resume_ask({"stage": 12, "elite": false, "wave": 4})
