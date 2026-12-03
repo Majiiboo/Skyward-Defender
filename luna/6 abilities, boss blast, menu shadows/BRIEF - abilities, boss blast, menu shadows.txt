@@ -1,0 +1,39 @@
+JOB 6: THE NEWER HEROES' SPECIAL ABILITIES, THE BOSS EXPLOSION, AND SOFT MENU SHADOWS
+
+Hi Luna!
+
+Your death pop and the shots are in the fight and look great. These are the next moments that are still
+drawn as simple shapes. Same rules: each picture on its own 1024 x 1024 canvas, plain black background,
+nothing touching an edge, glow tight to the shape, nothing as dark as the background. References in
+"references".
+
+PART A: SPECIAL ABILITIES (the big moment of each newer hero), in the hero's colours
+- AVALANCHE (Tundra): avalanche_front_0.png, _1, _2: a wide rolling wall of snow and ice dust seen from
+  above, its left and right edges continuing into each other so it can repeat sideways; the front edge bright
+  at the top, powder trailing below; three frames of it rolling.
+- INK CLOUD (Inkwell): ink_cloud_0.png, _1, _2: three different soft blots of ink smoke, deep violet with
+  lilac lit edges.
+- ROAR (Blaze): roar_wave.png: a half-ring shockwave of fire and heat haze opening upward, white-gold.
+- JUNK STORM (Patch, files "gizmo"): junk_fall.png: a piece of scrap falling nose-down with a short orange
+  streak behind it.
+- MIRROR IMAGE (Mirage): mirage_phantom_0.png, _1: Mirage seen from behind as a figure of pale foxfire
+  light, two flicker frames, same pose and size as his fight view in the references.
+- NIGHT WATCH (Orbit): night_watch_ring.png: a ring of moonlight with small feathers drifting round it,
+  white, a true circle.
+
+PART B: THE BOSS EXPLOSION (when a planet's boss falls), in fire colours with a white core
+- boss_blast_0.png ... boss_blast_5.png: six frames of one big explosion seen from above: 0 white-hot core,
+  1 fireball, 2 fireball tearing apart with streaks, 3 smoke ring with embers, 4 thinning smoke, 5 last wisps.
+  The centre is the middle of the canvas in every frame.
+- boss_shock.png: one wide shock ring, white, thick soft edge, a true circle with room to spare.
+- boss_debris.png: four separate glowing debris pieces spread apart on one canvas.
+
+PART C: SOFT SHADOWS FOR THE MENUS (they make drawers and cards look lifted)
+Pure black-to-transparent soft shadow shapes painted in WHITE on black (the game turns them into shadow):
+- shadow_sheet_top.png: a soft shadow along the top edge of a drawer that slides up (a wide horizontal soft
+  band, strongest at its bottom edge, fading up), 1024 wide.
+- shadow_card.png: a soft shadow round a rounded card, square, even on all four sides, the inside empty.
+- press_glow.png: a soft rounded light, wider than tall, bright in the middle fading to nothing, for a card
+  pressed under the thumb.
+
+Order: Part A one hero at a time, then Part B, then Part C. Thank you!
