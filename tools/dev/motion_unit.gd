@@ -364,7 +364,38 @@ static func _kinetic(fails: Array) -> void:
 	wc.free()
 	_ok(fails, is_equal_approx(w.scroll_y, 2500.0), "scroll: a remembered place waits for the content to grow (%.0f)" % w.scroll_y)
 	ScrollMemory.forget("unit/test")
-	for x in [ks, e, a, b, r, w]:
+	# (review fixes) a drag owns the place: a waiting place that cannot be reached never pulls the list under the finger
+	var q := _ks(800.0, 1500.0)
+	q.scroll_to(100.0, false)
+	q.keep_across_refill()
+	q._want = 2000.0   # (a place past the new end, as after a claim at the bottom)
+	q._state = KineticScroll.DRAG
+	q._layout()
+	_ok(fails, is_equal_approx(q.scroll_y, 100.0), "scroll: a re-layout during a drag leaves a waiting place alone (%.0f, want 100)" % q.scroll_y)
+	q._state = KineticScroll.IDLE
+	# rekey: the new key takes over without a jump; the old one keeps where the list was
+	q._want = -1.0
+	q.rekey("unit/a")
+	q.scroll_to(300.0, false)
+	q.rekey("unit/b")
+	_ok(fails, is_equal_approx(q.scroll_y, 300.0) and is_equal_approx(ScrollMemory.at("unit/a"), 300.0) and q.memory_key() == "unit/b", "scroll: rekey keeps the place (%.0f) and stores the old key's (%.0f)" % [q.scroll_y, ScrollMemory.at("unit/a")])
+	ScrollMemory.forget("unit/a")
+	ScrollMemory.forget("unit/b")
+	# a flick back toward the content from a stretch: it glides, and the stretch never crosses to the far edge
+	var g := _ks(800.0, 3000.0)
+	g.scroll_to(0.0, false)
+	g.drag_for_test(-200.0)
+	g.lift_for_test(1500.0)
+	var flipped := false
+	for i in 120:
+		f += 1
+		Motion.step_for_test(1.0 / 120.0, f)
+		g.step_for_test(1.0 / 120.0)
+		if g.over_for_test() > 0.001:
+			flipped = true
+	_ok(fails, not flipped and g.scroll_y > 300.0, "scroll: a flick back out of the top stretch glides (%.0f u) and never stretches the far edge" % g.scroll_y)
+	Motion.stop(g, "@over")
+	for x in [ks, e, a, b, r, w, q, g]:
 		(x as Node).free()
 
 # ---- Gesture ----

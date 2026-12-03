@@ -103,6 +103,7 @@ var _mem_key := ""
 var _layout_queued := false
 var _anchor: Control = null
 var _anchor_at := 0.0
+var _lay := {}                     # content child id -> its place along the axis after the last sort
 var _last_cmin := Vector2(-1, -1)
 
 func _init() -> void:
@@ -133,6 +134,7 @@ func set_content(c: Control) -> void:
 		if content.get_parent() == _mover:
 			_mover.remove_child(content)
 	content = c
+	_lay.clear()
 	if c == null:
 		_queue_layout()
 		return
@@ -263,6 +265,9 @@ func _layout() -> void:
 
 func _clamp() -> void:
 	var m := max_scroll()
+	if _flinging or _state == DRAG or mo() != null and mo().moving(self, "@scroll"):
+		return   # (the finger or a glide owns the place: a waiting place never pulls the list from under them; a glide
+		# that crosses the new end is turned into the edge by its own step)
 	if _want >= 0.0:
 		if not is_visible_in_tree():   # (a tab page built later, hidden till then: the wait starts when it shows)
 			_want_until = maxi(_want_until, Time.get_ticks_msec() + WANT_MS)
@@ -273,8 +278,6 @@ func _clamp() -> void:
 			if m + 0.5 >= _want:
 				_want = -1.0
 			return
-	if _flinging or _state == DRAG or mo() != null and mo().moving(self, "@scroll"):
-		return   # (a glide that crosses the new end is turned into the edge by its own step)
 	_y = clampf(_y, 0.0, m)
 
 # screen pixels per canvas unit (the S25 at 480 u wide: about 2.25)
@@ -417,6 +420,7 @@ func _down(p: Vector2) -> void:
 	_dragged = false
 	if not _hit(p):
 		return
+	_want = -1.0   # (the finger is on the list: from here the place is where the user puts it, not a waiting one)
 	var v := speed()
 	var stretched := absf(_over) > 0.5
 	if absf(v) > 0.01 or stretched or _follow.is_valid() or _flinging:
@@ -451,6 +455,7 @@ func _move(p: Vector2) -> void:
 			return
 		_state = DRAG
 		_dragged = true
+		_want = -1.0
 		_last = p
 		Gesture.cancel_press(get_viewport())   # the button or row under the finger lets go: this touch is a scroll
 		_begin_active()
@@ -568,7 +573,13 @@ func _adopt(at: Vector2, left: float) -> void:
 func _let_go(v: float) -> void:
 	v = clampf(v, -V_MAX, V_MAX)
 	if absf(_over) > 0.0001:
-		_spring_over(v)
+		if absf(v) >= V_MIN and signf(v) != signf(_over) and max_scroll() > 0.5:
+			# a flick back toward the content from inside a stretch: the stretch springs home from rest and the
+			# flick glides the list (handed to the edge spring it would overshoot past 0 and stretch the far edge)
+			_spring_over(0.0)
+			fling(v)
+		else:
+			_spring_over(v)
 	elif absf(v) >= V_MIN and max_scroll() > 0.5:
 		fling(v)
 
@@ -649,13 +660,17 @@ func _spring_over(v: float) -> void:
 		_over = 0.0
 		_apply()
 		return
+	_over_sign = signf(_over)
 	var s := mo().drive(self, &"over", _over, 0.0, MotionT.EDGE, _paint_over)
 	if s != null:
 		s.x = _over
 		s.v = v
 	_begin_active()
 
+var _over_sign := 0.0   # the side the stretch springs home from: it never crosses to the other edge
 func _paint_over(x: float) -> void:
+	if _over_sign != 0.0 and signf(x) == -_over_sign:
+		x = 0.0   # (home: an overshoot would stretch the far edge for a moment)
 	_over = x
 	_apply()
 
@@ -737,9 +752,22 @@ func remember(key: String) -> void:
 	_apply()
 	_queue_layout()
 
+# (where it is; a place still waiting for content only while the list is not on show, i.e. the content may not have
+# been laid out yet: on show, a waiting place that was never reached is not where the user left the list)
 func _keep_place() -> void:
 	if _mem_key != "":
-		ScrollMemory.put(_mem_key, _want if _want >= 0.0 else _y)
+		ScrollMemory.put(_mem_key, _want if _want >= 0.0 and not is_visible_in_tree() else _y)
+
+# the list now shows another tab's (or sub-tab's) content in place: the old key keeps where it was, the new key takes
+# over from here WITHOUT moving the list (the tab change has placed it already: the TabPager's re-base, a refill)
+func rekey(key: String) -> void:
+	if key == _mem_key:
+		return
+	_keep_place()
+	_mem_key = key
+
+func memory_key() -> String:
+	return _mem_key
 
 # the content is about to be cleared and refilled: the list stays where it is (not clamped while it is short)
 func keep_across_refill() -> void:
@@ -751,20 +779,34 @@ func is_catching() -> bool:
 	return _caught or _dragged or (_state == DRAG)
 
 # the anchor-row rule: a row above the view that grows (a picture arrives) must not push what is on show
+# Rows are compared by where the LAST SORT put them (_lay), never by where they are drawn now: an entrance (UIKit.
+# reveal, slide_in, swap_in) moves a row by hand for a moment, and a re-sort that puts it back is not a layout shift
+# (review fix: the list jumped by the rise for good). A row the container has not placed yet is not an anchor.
 func _anchor_pick() -> void:
 	_anchor = null
 	if content == null or _y <= 0.5 or _state == DRAG:
 		return
 	for c in content.get_children():
 		var cc := c as Control
-		if cc != null and cc.visible and _along(cc.position) + _along(cc.size) > _y:
+		if cc == null or not cc.visible:
+			continue
+		var id := cc.get_instance_id()
+		if not _lay.has(id):
+			continue
+		var at := float(_lay[id])
+		if at + _along(cc.size) > _y:
 			_anchor = cc
-			_anchor_at = _along(cc.position)
+			_anchor_at = at
 			return
 
 func _anchor_fix() -> void:
 	var a := _anchor
 	_anchor = null
+	_lay.clear()
+	if content != null and is_instance_valid(content):
+		for c in content.get_children():
+			if c is Control:
+				_lay[c.get_instance_id()] = _along((c as Control).position)
 	if a == null or not is_instance_valid(a) or a.get_parent() != content:
 		return
 	var d := _along(a.position) - _anchor_at
