@@ -182,9 +182,20 @@ static func bump(key: String, n: int = 1) -> void:
 	d["stats"] = s
 	write(d)
 
+# A ROLE IN EVERY FAMILY (sweep 2026-12-02): since each planet sends its own family (StageData.family_mix), the
+# Hive's own Divers and Spitters stop coming after stage 14, so "Shoot down 10 Divers" could not move on any later
+# planet (and the day's all-done bonus with it). These two count the role in every family: the Hive's Divers plus
+# the Darts, Comets, Daggers, Flashes and Lancets that dive the same way (Spitters: Rivets, Spitfires...).
+const ROLE_STATS := {"kills_diver": "diver", "kills_spitter": "spitter"}
+
 # A stat's current value; some are worked out from the save, not counted.
 static func stat(d: Dictionary, key: String) -> float:
 	var s: Dictionary = d.get("stats", {})
+	if ROLE_STATS.has(key):
+		var n := 0.0
+		for fr in StageData.FAMILY_ROLES:
+			n += float(s.get("kills_" + String((fr as Dictionary).get(String(ROLE_STATS[key]), "")), 0.0))
+		return n
 	match key:
 		"best_stage":
 			return float(int(d.get("stage_unlocked", 1)) - 1)

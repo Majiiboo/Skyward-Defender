@@ -4,7 +4,8 @@ extends RefCounted
 # flies beside the pilot in battle. You pick its BODY (how it behaves) and its weapon
 # POD (how it shoots), and upgrade it with coins. Pictures: drone/body_*.png,
 # drone/pod_*.png, drone/flash_*.png (Luna's batch D, tools/cut_batch_d.gd).
-# Save: "drone": {"body": id, "pod": id, "level": 1..10}.
+# Save: "drone": {"body": id, "pod": id, "level": 1..20 (one level for every body; eff_level holds it to the cap
+# of the body on duty), "stars": {body: n}, "owned": [bought bodies], "support": id}.
 # Element (dev172, Rudy): each BODY has its OWN element (Scout Energy, Striker Fire, Warden Ice):
 # a drone you own can be strong on a planet your heroes are not. Same weak / resist table.
 # Pods stay jobs (what it does with the element). Support pods deal no damage.
@@ -160,6 +161,15 @@ static func star(dr: Dictionary, body: String = "") -> int:
 static func level_cap(dr: Dictionary) -> int:
 	return Gates.level_cap("drone", star(dr))
 
+# THE LEVEL THE DRONE FLIES AT (sweep 2026-12-02): the save keeps ONE level for every body, but the cap is the
+# star of the body on duty. A body with fewer stars flies at its own cap (a Lv.10 drone put in a 1-star
+# Spark Bot flies at Lv.2), and the full level comes back when a body with the stars for it is on duty again.
+# The saved level is never lowered. Read this wherever the drone's level counts (the fight, the drone page,
+# the next star, the Stats sheet); numbers() holds its level the same way.
+static func eff_level(dr: Dictionary, body: String = "") -> int:
+	var b := body if body != "" else String(dr.get("body", "scout"))
+	return clampi(int(dr.get("level", 1)), 1, Gates.level_cap("drone", star(dr, b)))
+
 static func star_mult(dr: Dictionary) -> float:
 	return star_power(star(dr))
 
@@ -174,7 +184,7 @@ static func star_need(dr: Dictionary) -> Dictionary:
 	return Gates.need("drone", star(dr) + 1, body_element(String(dr.body)))
 
 static func why_not_star(save: Dictionary, dr: Dictionary) -> String:
-	return Gates.why_not(save, "drone", star(dr), int(dr.level), 0, body_element(String(dr.body)))
+	return Gates.why_not(save, "drone", star(dr), eff_level(dr), 0, body_element(String(dr.body)))
 
 # take the body's next star: pays (Gates.pay), raises dr.stars[body]; "" on success
 static func star_up(save: Dictionary, dr: Dictionary) -> String:
@@ -307,9 +317,11 @@ const SUPPORT_LINE := {
 
 # the drone's numbers with a given body, weapon and level, as the page shows them (the fight
 # multiplies the damage by its shot base, shot_base, on top). A support pod has no damage and no rate.
+# `lvl` is held to that body's level cap, as the fight holds it (eff_level).
 static func numbers(dr: Dictionary, body: String, pod: String, lvl: int) -> Dictionary:
 	var b: Dictionary = BODIES[body]
 	var p: Dictionary = PODS[pod]
+	lvl = clampi(lvl, 1, Gates.level_cap("drone", star(dr, body)))
 	var gun: bool = float(p.every) > 0.0
 	return {"gun": gun,
 		"dmg": float(p.damage) * float(b.dmg) * level_mult(lvl) * dmg_bonus(lvl) * star_power(star(dr, body)),
