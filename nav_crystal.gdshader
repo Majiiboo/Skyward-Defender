@@ -61,10 +61,11 @@ void fragment() {
 	float d = body_d(p);
 	// far from the bar and the socket nothing shows (shadow and glow under 1%): skip the rest, the four extra body_d
 	// of the normal included (2026-12-02 perf audit: the quad covers much empty screen)
-	if (d > 40.0 && (socket.z <= 0.0 || length((p - socket.xy) / sock_k) > 60.0)) {
+	// (no `return` here: Godot does not allow it in fragment(); it broke the whole bar into a white strip in dev445)
+	bool far_off = d > 40.0 && (socket.z <= 0.0 || length((p - socket.xy) / sock_k) > 60.0);
+	if (far_off) {
 		COLOR = vec4(0.0);
-		return;
-	}
+	} else {
 	// the outline's normal (which way the edge faces): lights the rim from above
 	vec2 n = normalize(vec2(body_d(p + vec2(1.0, 0.0)) - body_d(p - vec2(1.0, 0.0)),
 		body_d(p + vec2(0.0, 1.0)) - body_d(p - vec2(0.0, 1.0))) + 0.00001);
@@ -158,4 +159,5 @@ void fragment() {
 		outc = over(outc, mix(vec3(0.6, 0.92, 1.0), warm, gold * 0.4), br);
 	}
 	COLOR = outc;
+	}
 }
