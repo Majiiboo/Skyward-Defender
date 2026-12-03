@@ -15,6 +15,7 @@ const SPAN := {
 	"res://heroes/blaze/turn_4.png": [0.0094, 0.9937],
 	"res://heroes/blaze/turn_5.png": [0.0094, 0.9937],
 	"res://heroes/ember/pose.png": [0.0000, 0.9984],
+	"res://heroes/ember/skins/neon/pose.png": [0.0000, 1.0000],
 	"res://heroes/ember/t3/pose.png": [0.0151, 0.9966],
 	"res://heroes/ember/t3/turn_1.png": [0.0688, 0.9891],
 	"res://heroes/ember/t3/turn_2.png": [0.0688, 0.9891],
