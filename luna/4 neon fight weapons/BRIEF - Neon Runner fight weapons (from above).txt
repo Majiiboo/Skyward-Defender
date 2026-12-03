@@ -1,0 +1,27 @@
+NEON RUNNER: EACH HERO'S WEAPON SEEN FROM ABOVE, IN HIS NEON COLOURS
+
+Hi Luna!
+
+In a fight the hero flies away from us and we see his weapon from ABOVE, in his hand. Today every hero in
+his Neon Runner look still holds his NORMAL weapon there (Frost's icy cannon, Nyx's red rifle...), while his
+Neon pose shows the weapon black with neon trims. This job makes them match.
+
+For each of the twelve heroes, the folder "references" has two pictures:
+- <hero> - fight weapon now, from above.png   his weapon exactly as the fight draws it today
+- <hero> - neon pose (the colours).png         his Neon pose: copy the weapon's Neon finish from here
+
+PAINT FOR EACH HERO
+- The SAME weapon from the SAME angle (from above), the SAME shape and proportions as "fight weapon now":
+  only the finish changes, to the Neon one of his pose (black body, his two neon colours as thin glowing
+  lines and trims, glowing parts in his neon colours). Nothing added, nothing taken away.
+- 1024 x 1024, plain black background, the weapon alone, big, nothing touching an edge.
+- Keep the glow tight to the weapon (no big haze), so it lifts cleanly off the black.
+- No part of the weapon as dark as the background: use dark charcoal, not pure black, with a thin neon edge.
+
+FILE NAMES (one each)
+rook_neon_top_weapon.png, frost_neon_top_weapon.png, sparks_neon_top_weapon.png,
+hollow_neon_top_weapon.png, nyx_neon_top_weapon.png, ember_neon_top_weapon.png,
+orbit_neon_top_weapon.png, gizmo_neon_top_weapon.png (Patch), tundra_neon_top_weapon.png,
+inkwell_neon_top_weapon.png, mirage_neon_top_weapon.png, blaze_neon_top_weapon.png
+
+Four at a time is perfect. Thank you!
