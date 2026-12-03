@@ -1,7 +1,7 @@
 # Skybound Defender — source package for Rudy
 
 This is the full Godot project for the game you have been playtesting.
-Build 1.0-dev457 (version/code=457 and version/name="1.0-dev457" in export_presets.cfg). The phone installs over an existing app only if the version code is HIGHER than the installed one and the APK is signed with the same key. Each push raises the build by the number of updates it carries (dev167 + 4 updates = dev171).
+Build 1.0-dev458 (version/code=458 and version/name="1.0-dev458" in export_presets.cfg). The phone installs over an existing app only if the version code is HIGHER than the installed one and the APK is signed with the same key. Each push raises the build by the number of updates it carries (dev167 + 4 updates = dev171).
 Package name: com.skybound.defender. Main scene: hub.tscn (the Home screen).
 
 ## What you need to open it
@@ -2188,6 +2188,24 @@ Other useful files:
 - menu_style.gd / menu_anim.gd — shared button look and press animation.
 - export_presets.cfg — the Android export settings. Do not change the
   version code to a lower number; the next build must be 54 or higher.
+
+## dev458: the night's second round - Neon in the fight, every hero evened out, fixes (5 updates since dev457)
+
+Played on the PC only (quick check, long check of every mode). Not seen on a phone before it was pushed.
+
+- **Rook's Neon Runner flies in its own look** in the fight (and the Arcade and Toxic colourways, now in the Looks
+  drawer). Checked through every move and in a real fight (pictures in captures_review/neon_fight).
+- **All twelve heroes evened out at stage 60:** the middle hero now wins about 84% there (was 46%); weak ones
+  (Inkwell, Frost, Patch, Ember, Mirage, Orbit) lifted, bosses no longer take 5-6 minutes for anyone.
+- **Modes re-tuned:** Expeditions 9-12 a little harder at the end, Horde climbs longer (6-9 minutes), rank and
+  element trials with more enemies. Numbers in BALANCE.md and REVIEW-modes-2.md.
+- **Leaving an Expedition fight on purpose costs a life** (the pop-up says so). One switch makes it free again.
+- **15 more bugs fixed** after following four player journeys (REVIEW-night-round2.md). Among them: a big crystal
+  spend (100 or more) now asks once; the pause menu cannot open during the winning flight; a crash resume keeps
+  everything you had; a leftover mode can no longer make PLAY start the wrong fight.
+- **Fixed my own mistake from dev457:** drones in old saves could have fought weaker (the drone level change waits
+  for your decision).
+- **Balance check:** no slip after tonight's changes (127 of 168 test fights won, as logged).
 
 ## dev457: the big code sweep, Luna's new bar icons, Rook's Neon Runner, the first hour smoother (8 updates since dev449)
 

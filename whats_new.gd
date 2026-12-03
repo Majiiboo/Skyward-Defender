@@ -6,11 +6,11 @@ extends RefCounted
 # README-RUDY.md keeps the full story). Also opened from Settings > About.
 
 const NOTES := [
-	["Neon Runner", "Rook's first street skin, in the Store."],
+	["Neon Runner", "Rook's first street skin, in three colours. It flies in fights too."],
 	["New tab icons", "A fresh painted icon for every tab."],
 	["Fuel", "Fights cost Fuel, the lightning bolt. Power is your hero's strength."],
 	["Next up", "One card shows what opens next. NEW marks what just did."],
-	["Hero quests", "Each hero has his own quest ladder."],
+	["Every hero counts", "All twelve heroes hold their own, even at stage 60."],
 	["Clearer Store", "The daily gift and the 30-day track have their own cards."],
 	["After a loss", "The loss card shows what to level up, one tap away."],
 	["Many fixes", "Dozens of small bugs fixed all over the game."],
