@@ -3598,8 +3598,6 @@ func _hurt_base(amount: float, soft: bool = false) -> void:   # soft = a small s
 		Sfx.play("shield")
 		shield = maxf(shield - amount, 0.0)
 		if shield <= 0.0: Sfx.play("shield_break")
-		if shield <= 0.0:   # Luna s shell bursts into its eight shards
-			_mx.shatter(Vector2(FIELD_W * 0.5, BASE_Y), DOME_RX, DOME_RY, MotionFx.shield_col(elite, _theme_col))
 		if shield <= 0.0:
 			_evo_aegis()   # Aegis Dome (Shield Generator Lv.10): the breaking shield bursts
 		if shield <= 0.0 and _base_perks.has("shield_gen") and not _dome_used:   # Shield Generator Lv.5: it comes back once
@@ -3609,6 +3607,8 @@ func _hurt_base(amount: float, soft: bool = false) -> void:   # soft = a small s
 			_fx_add("nova", Vector2(FIELD_W * 0.5, BASE_Y - DOME_RY * 0.5), 220.0, 0.6, 0.0, 2.2, Color(0.31, 0.88, 1.0))
 			_float_text(Vector2(FIELD_W * 0.5, BASE_Y - DOME_RY - 30.0), "EMERGENCY SHIELD", Color(0.5, 0.92, 1.0), true)
 			return
+		if shield <= 0.0:   # Luna s shell bursts into its eight shards (only when it stays down: not on the Lv.5 save)
+			_mx.shatter(Vector2(FIELD_W * 0.5, BASE_Y), DOME_RX, DOME_RY, MotionFx.shield_col(elite, _theme_col))
 		if _bastion and shield <= 0.0:
 			_bastion_blast()
 	else:
@@ -4944,6 +4944,7 @@ func _pick_twice(id: String) -> void:
 # taken shrinks and flies to where it goes (its slot in the HUD card row; an evolution flies INTO the hero),
 # the others drop 20 px and fade, the title and buttons fade. The dim is _undim's. No text is added.
 func _cards_leave(id: String) -> void:
+	_evo_fly = false
 	if _preview or _replaying or not _card_panel.visible or DisplayServer.get_name() == "headless":
 		return
 	var out := Control.new()
@@ -4952,6 +4953,7 @@ func _cards_leave(id: String) -> void:
 	var evo: bool = Cards.is_evo(id)
 	var to: Vector2 = soldier_pos if evo else _card_row_slot(id)
 	var lite: bool = Perf.lite()
+	_evo_fly = evo and not lite   # the evolve burst goes off when the card lands (below), in real time
 	for c in _card_panel.get_children():
 		if not (c is Control) or c.is_queued_for_deletion() or c.has_meta("pick_dim"):
 			continue
@@ -4976,6 +4978,7 @@ func _cards_leave(id: String) -> void:
 	life.tween_callback(func():
 		if evo and not lite:   # it lands IN him: his body pops as the evolution takes
 			_burst(soldier_pos, 30.0, Cards.COLOR.fusion, 12)
+			_mx.evolve(0.0)   # Luna s gold burst, as the card lands in him
 			if _rig_view != null:
 				_rig_view.cast()
 		out.queue_free())
@@ -5090,7 +5093,9 @@ func _fuse(id: String) -> void:
 	var pink: Color = Cards.COLOR.fusion
 	_burst(soldier_pos, 46.0, pink, 26)
 	_fx_add("nova", soldier_pos, 60.0, 0.6, 0.0, 2.2, pink)
-	_mx.evolve(0.28)   # Luna s gold burst, as the card lands in him (_cards_leave)
+	if not _evo_fly:   # no card flight (battery saver, headless, a replay): the burst at once
+		_mx.evolve(0.0)
+	_evo_fly = false
 	shake = maxf(shake, 0.35)
 	hitstop = maxf(hitstop, 0.15)   # the bigger event gets the bigger beat (an overcharge has 0.12): motion pass 2026-12-02
 
@@ -9897,6 +9902,7 @@ func _use_pulse() -> void:
 		_pod_ping_t[i] = time_alive
 
 var _mx := MotionFx.new()      # Luna s motion extras: sparks, ripples, shards, bursts (motion_fx.gd)
+var _evo_fly := false            # an evolution card is flying into him: its landing (_cards_leave) fires the evolve burst
 var _pulse_pop := 0.0           # the moment the charge turns READY: a 0.3 s pop of the gold ring (motion pass)
 var _ai_pulse := 1.0
 func _update_pulse(delta: float) -> void:

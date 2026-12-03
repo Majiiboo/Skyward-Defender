@@ -58,6 +58,8 @@ var _dust_pos := Vector2.ZERO
 var _dust_col := Color.WHITE
 var _flare_t := 0.0
 var _spin := 0.0                      # a turn for the sparks, stepped (no random numbers needed)
+var _shards: Array[Texture2D] = []    # the eight shards and the three spark frames, looked up once in setup()
+var _spark_frames: Array[Texture2D] = []
 
 func setup() -> void:
 	var lite: bool = Perf.lite()
@@ -78,6 +80,12 @@ func setup() -> void:
 	_dust_t = 0.0
 	_flare_t = 0.0
 	tex("_")
+	_shards.clear()
+	for i in 8:
+		_shards.append(tex("shield_shard_%d" % (i + 1)))
+	_spark_frames.clear()
+	for i in 3:
+		_spark_frames.append(tex("impact_spark_%d" % (i + 1)))
 
 func step(dt: float) -> void:
 	for i in _n_sp:
@@ -170,7 +178,7 @@ func draw_light(ci: CanvasItem, hero: Vector2, eye: Vector2) -> void:
 		var foot := Vector2(_sh_box.get_center().x, _sh_box.end.y)
 		var a: float = pow(1.0 - k, 1.3)
 		for i in 8:
-			var st: Texture2D = _tex.get("shield_shard_%d" % (i + 1))
+			var st: Texture2D = _shards[i] if i < _shards.size() else null
 			if st == null:
 				continue
 			var sr: Rect2 = SHARD_AT[i]
@@ -211,7 +219,7 @@ func draw_light(ci: CanvasItem, hero: Vector2, eye: Vector2) -> void:
 				continue
 			var k: float = 1.0 - _sp_t[i] / T_SPARK
 			var f: int = mini(int(k * 3.0), 2)
-			var st: Texture2D = _tex.get("impact_spark_%d" % (f + 1))
+			var st: Texture2D = _spark_frames[f] if f < _spark_frames.size() else null
 			if st == null:
 				continue
 			var w: float = _sp_size[i]
