@@ -5403,5 +5403,15 @@ func _check_gameplay_polish() -> void:
 	# 15-16. a boss shot aimed at him never costs the base (even once she is dead); it is gone on the dome only once past him
 	_expect(bsrc.contains("if not b.get(\"nobase\", false) and not at_him:") and bsrc.contains("and (not at_him or b.pos.y > soldier_pos.y + 16.0):"), "polish: a boss shot at the hero never hurts the base, and reaches a hero sitting low")
 	_expect(bsrc.contains("DOME_RY + 22.0, eb.pos) and float(eb.pos.y) > soldier_pos.y + 16.0:") and bsrc.contains("float(w.y) > soldier_pos.y + THORN_WALL_H):"), "polish: boss shots and Thornwing walls fade on the dome only once past him")
+	# 17. a frozen picker on the shield does not peck
+	var bp = load("res://battle.gd").new()
+	var pk := {"pick_at": Vector2(240, 680), "pos": Vector2(240, 680), "pick_t": 0.01, "pick_left": 5.0, "freeze_t": 1.0, "t": 0.0, "ph": 0.0}
+	bp.shield = 100.0
+	bp.shield_max = 100.0
+	var sat: bool = bp._pick_step(pk, Vector2(240, 786), 0.1)
+	_expect(sat and is_equal_approx(float(pk.pick_t), 0.01) and is_equal_approx(float(bp.shield), 100.0), "polish: a frozen picker sits still and does not peck")
+	bp.free()
+	# 18. a Wrecker goes for a pod whose holder died
+	_expect(bsrc.contains("if t.drop >= 1.0 and not _pod_held(int(t.mount)):"), "polish: a pod held by a dead Wrecker is free again")
 	bb.free()
 	_expect(bsrc.contains("s.vel *= pow(0.92, delta * 60.0)") and bsrc.contains("g.vel.x *= pow(0.98, delta * 60.0)") and bsrc.contains("sh.vel.x *= pow(0.985, delta * 60.0)") and not bsrc.contains("s.vel *= 0.92\n"), "polish: the fades are per second")

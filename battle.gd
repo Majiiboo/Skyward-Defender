@@ -1412,6 +1412,8 @@ func _pick_step(e: Dictionary, centre: Vector2, delta: float) -> bool:
 		e["pick_t"] = PICK_EVERY
 		e["form_t"] = 0.0
 		return true
+	if float(e.get("freeze_t", 0.0)) > 0.0:
+		return true   # frozen solid: it stays seated and still, does not peck, and its stay does not run
 	var peck: float = absf(sin(e.t * 7.5))
 	e.pos = Vector2(e.pick_at) + Vector2(sin(e.t * 3.1 + float(e.ph)) * 3.0, peck * 5.0)   # it bobs down onto the shield
 	e.pick_t = float(e.pick_t) - delta
@@ -3266,7 +3268,7 @@ func _update_enemies(delta: float) -> void:
 							var bd := 1e9
 							var last_m: int = int(e.get("last_mount", -99))
 							for t in _pods:
-								if t.drop >= 1.0 and not t.get("held_by", -1) >= 0:
+								if t.drop >= 1.0 and not _pod_held(int(t.mount)):   # (a pod held by a Wrecker that died is free again)
 									var dx: float = absf(t.pos.x - e.pos.x) + (9999.0 if int(t.mount) == last_m and _pods.size() > 1 else 0.0)
 									if dx < bd:
 										bd = dx
