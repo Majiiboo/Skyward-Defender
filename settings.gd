@@ -5,9 +5,8 @@ extends Control
 #     only the tab's content sits in the scroll list;
 #   - one short row a setting: its name, and a switch or a row of pills at the right. No help line
 #     under every row: where one is needed it sits behind a small "i" (one open at a time);
-#   - THE SCROLL FIX: the list goes through UIKit.smooth_scroll, which this page never called. Every
-#     row was a card that swallowed the finger, so only a drag that began in the thin gap between two
-#     cards moved the page.
+#   - THE SCROLL FIX: every row was a card that swallowed the finger, so only a drag that began in the thin gap
+#     between two cards moved the page. The lists are KineticScrolls now (motion phase 3): a drag works from anywhere.
 # Save keys and what each control does are the same as before.
 
 const TABS := ["General", "Fight", "About"]
@@ -18,10 +17,10 @@ var d := {}
 var _tab := 0
 var _help := ""          # the row whose "i" is open ("" = none)
 var _tabs_box: Control
-var _scroll: ScrollContainer
+var _scroll: KineticScroll
 var _page: VBoxContainer
 var _pages: Array[VBoxContainer] = []      # one list per tab (phase 2: kept in a TabPager)
-var _scrolls: Array[ScrollContainer] = []
+var _scrolls: Array[KineticScroll] = []
 var _pager: TabPager
 var _fps: Label
 
@@ -82,13 +81,13 @@ func _build() -> void:
 	_tabs_box.add_child(strip)
 	var pages := {}
 	for i in _tab_names().size():
-		var sc := ScrollContainer.new()
-		sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		var sc := KineticScroll.new()   # the house list
+		sc.remember("settings/%d" % i)   # each tab comes back where it was, for the session
 		var pad := MarginContainer.new()
 		pad.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		pad.add_theme_constant_override("margin_top", 2)
 		pad.add_theme_constant_override("margin_bottom", 20)
-		sc.add_child(pad)
+		sc.set_content(pad)
 		var v := VBoxContainer.new()
 		v.add_theme_constant_override("separation", 12)
 		pad.add_child(v)

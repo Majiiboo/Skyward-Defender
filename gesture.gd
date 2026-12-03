@@ -56,7 +56,7 @@ static func touch_ended() -> void:
 	catching = false
 
 # the control under the finger is told the finger moved far away and lifted: a pressed button lets go without
-# firing, a ScrollContainer ends its own drag
+# firing (a KineticScroll ignores these events: Gesture.sending)
 static func cancel_press(vp: Viewport) -> void:
 	if vp == null:
 		return
@@ -70,9 +70,17 @@ static func cancel_press(vp: Viewport) -> void:
 	mb.global_position = far
 	mb.button_index = MOUSE_BUTTON_LEFT
 	mb.pressed = false
+	# (phase 3, found by the probe) Godot 4.7's buttons also answer the screen touch itself, not only the mouse
+	# events made from it: the touch is let go far away too, or a button pressed by the touch would fire when the
+	# finger lifts over it after a scroll
+	var st := InputEventScreenTouch.new()
+	st.index = 0
+	st.position = far
+	st.pressed = false
 	_sending = true
 	vp.push_input(mm)
 	vp.push_input(mb)
+	vp.push_input(st)
 	_sending = false
 
 static func sending() -> bool:
@@ -82,6 +90,8 @@ static func sending() -> bool:
 static func catch(vp: Viewport) -> void:
 	if vp == null:
 		return
-	vp.set_input_as_handled()
+	# (phase 3, found by the probe: the "finger left" events are pushed FIRST. Pushing an event resets the viewport's
+	# "handled" flag, so a press marked handled before them reached the button under the finger after all.)
 	cancel_press(vp)
+	vp.set_input_as_handled()
 	catching = true

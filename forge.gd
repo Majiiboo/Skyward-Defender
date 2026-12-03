@@ -65,7 +65,7 @@ var _back_to := "res://hub.tscn"
 var _box: ForgeBox
 var _coin_lbl: Label
 var _tabs_slot: VBoxContainer
-var _scroll: ScrollContainer
+var _scroll: KineticScroll
 var _grid: GridContainer
 var _note: Label
 var _tiles := {}            # key -> {btn, pic, name, count, badge, col}
@@ -185,16 +185,14 @@ func _ready() -> void:
 	UIKit.surface(_need_box)
 	outer.add_child(_need_box)
 	# 4. the shelf
-	_scroll = ScrollContainer.new()
-	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER   # a finger scrolls it; no bar over the tiles
+	_scroll = KineticScroll.new()   # the house list: a drag scrolls from anywhere, a tile still takes a tap
 	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	outer.add_child(_scroll)
-	UIKit.smooth_scroll(_scroll)   # a drag scrolls from anywhere, a tile still takes a tap
+	_scroll.remember("forge/%d" % _tab)   # each tab comes back where it was, for the session
 	var sv := VBoxContainer.new()
 	sv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sv.add_theme_constant_override("separation", 10)
-	_scroll.add_child(sv)
+	_scroll.set_content(sv)
 	_grid = GridContainer.new()
 	_grid.columns = 4
 	_grid.add_theme_constant_override("h_separation", 8)
@@ -556,7 +554,7 @@ func _set_tab(i: int) -> void:
 		_pick_needed()
 	_paint_tabs()
 	_build_shelf()
-	_scroll.scroll_vertical = 0
+	_scroll.remember("forge/%d" % _tab)
 	_box.pulse()
 	_paint()
 	if Hints.tour_on(self) != null:   # a guide of the other tab gives way to this one's

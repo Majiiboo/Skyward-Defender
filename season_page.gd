@@ -6,7 +6,7 @@ extends Control
 
 var d := {}
 var _col: VBoxContainer
-var _scroll: ScrollContainer
+var _scroll: KineticScroll
 var _here: Control = null
 var _from_store := false   # opened from Store > Offers > Monthly: Back goes back there, not to Home (sweep 2026-12-02)
 
@@ -29,8 +29,7 @@ func _ready() -> void:
 	_col = VBoxContainer.new()
 	_col.add_theme_constant_override("separation", 10)
 	outer.add_child(_col)
-	_scroll = ScrollContainer.new()
-	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_scroll = KineticScroll.new()   # the house list
 	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	outer.add_child(_scroll)
 	_fill(true)
@@ -69,9 +68,12 @@ func _fill(arrive: bool = false) -> void:
 	for c in _col.get_children():
 		_col.remove_child(c)
 		c.queue_free()
-	for c in _scroll.get_children():
-		_scroll.remove_child(c)
-		c.queue_free()
+	if not arrive:
+		_scroll.keep_across_refill()   # (after a claim the list stays where it is)
+	var old := _scroll.content
+	if old != null:
+		_scroll.set_content(null)
+		old.queue_free()
 	var st := Season.state(d)
 	var tier := Season.tier(d)
 	var prem: bool = bool(st.premium)
@@ -150,7 +152,7 @@ func _fill(arrive: bool = false) -> void:
 	pad.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	pad.add_theme_constant_override("margin_right", 10)
 	pad.add_child(list)
-	_scroll.add_child(pad)
+	_scroll.set_content(pad)
 	var gap := Control.new()
 	gap.custom_minimum_size = Vector2(2, 0)
 	names.add_child(gap)
@@ -198,8 +200,8 @@ func _fill(arrive: bool = false) -> void:
 		UIKit.reveal(_col)
 	await get_tree().process_frame
 	await get_tree().process_frame
-	if is_instance_valid(_here):
-		_scroll.scroll_vertical = maxi(int(_here.position.y) - 60, 0)
+	if arrive and is_instance_valid(_here):   # opened: at "you are here" (after a claim it stays where it is)
+		_scroll.scroll_to(maxf(_here.position.y - 60.0, 0.0), false)
 
 func _on_back() -> void:
 	if _from_store:   # back to the Store's Offers > Monthly, where the Season Pass tile was tapped

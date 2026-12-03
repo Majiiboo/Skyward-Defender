@@ -820,13 +820,15 @@ func _sheet_for_drag(host: Control, closes: Array) -> Dictionary:
 	p.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	p.position = Vector2(0, 560)
 	p.size = Vector2(480, 400 + SheetDrag.LIP)
-	var sc: ScrollContainer = (r.drag as SheetDrag).sc
+	var sc: KineticScroll = (r.drag as SheetDrag).sc
 	sc.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	sc.position = Vector2(18, 40)   # (in the sheet: 600 to 800 on the screen)
 	sc.size = Vector2(444, 200)
 	return r
 
 func _press(x: float, y: float, down: bool) -> InputEventMouseButton:
+	if down:   # a new touch: the last one ended (Motion ends a touch at its real lift; these events are fed by hand)
+		Gesture.touch_ended()
 	var e := InputEventMouseButton.new()
 	e.button_index = MOUSE_BUTTON_LEFT
 	e.pressed = down

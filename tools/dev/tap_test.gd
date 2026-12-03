@@ -13,7 +13,7 @@ extends SceneTree
 #                       first at frame 40 (use with --write-movie to see the frames around each)
 #   TAP_SCENE, TAP_SAVE, TAP_META ("gear_page=1,store_tab=2")
 #   TAP_SLIDE  pixels the finger slides while down (default 6)
-#   TAP_DZ     force every list's scroll_deadzone to this (0 = as the game was before UIKit.tap_fix)
+#   TAP_DZ     force every list's scroll_deadzone to this (phase 3: no longer used, Gesture.SLOP decides)
 #   TAP_PICK   index into the target list, or a piece of the target's printed name
 #   TAP_AFTER  (open) frames to wait after the page arrives before the tap (default 2)
 #   TAP_LIST=1 print the targets and stop
@@ -146,8 +146,8 @@ func _dz() -> void:
 	var walk: Array = [root]
 	while not walk.is_empty():
 		var n: Node = walk.pop_back()
-		if n is ScrollContainer:
-			(n as ScrollContainer).scroll_deadzone = int(v)
+		if n is KineticScroll:   # (phase 3: lists have no dead zone of their own; Gesture.SLOP decides for all)
+			print("TAP_DZ: KineticScroll uses Gesture.SLOP (%d u); %s not changed" % [int(Gesture.SLOP), n.name])
 		for ch in n.get_children():
 			walk.append(ch)
 

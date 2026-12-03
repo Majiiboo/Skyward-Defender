@@ -6213,11 +6213,10 @@ func _end_place(p: PanelContainer, v: VBoxContainer, dim: ColorRect, obj_rows: A
 			if not keep.has(c):
 				v.remove_child(c)
 				body.add_child(c)
-		var sc := ScrollContainer.new()
-		sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		var sc := KineticScroll.new()   # the house list (motion phase 3)
 		sc.custom_minimum_size = Vector2(0, maxf(room - keep_h - pad_h - 4.0, 120.0))
 		sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		sc.add_child(body)
+		sc.set_content(body)
 		v.add_child(sc)
 		v.move_child(sc, 0)
 		h = room
@@ -6234,8 +6233,8 @@ func _end_place(p: PanelContainer, v: VBoxContainer, dim: ColorRect, obj_rows: A
 	# ... and what is on it arrives row by row (loot, objectives, damage, buttons) instead of all at once
 	# (motion pass 2026-12-02; a fade only, safe inside the container and the scroller)
 	var rows_box: Node = v
-	if v.get_child_count() > 0 and v.get_child(0) is ScrollContainer and v.get_child(0).get_child_count() > 0:
-		UIKit.fade_rows(v.get_child(0).get_child(0), 0.05)
+	if v.get_child_count() > 0 and v.get_child(0) is KineticScroll and (v.get_child(0) as KineticScroll).content != null:
+		UIKit.fade_rows((v.get_child(0) as KineticScroll).content, 0.05)
 	UIKit.fade_rows(rows_box, 0.05)
 
 # the loot tiles in centred rows: five big ones a row, or seven small ones when a lucky stage drops a lot
@@ -7335,10 +7334,9 @@ func _toggle_cards() -> void:
 	var grid_h: float = rows * 90.0
 	var room: float = FIELD_H - _safe_bot - HUD_H - 170.0
 	if grid_h > room:
-		var sc := ScrollContainer.new()
-		sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		var sc := KineticScroll.new()   # the house list (motion phase 3)
 		sc.custom_minimum_size = Vector2(0, room)
-		sc.add_child(grid)
+		sc.set_content(grid)
 		grid.size_flags_horizontal = Control.SIZE_EXPAND | Control.SIZE_SHRINK_CENTER
 		v.add_child(sc)
 	else:

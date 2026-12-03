@@ -66,7 +66,7 @@ var t := 0.0
 var _lite := false
 var _top_h := 64.0
 var _safe_t := 0.0   # the cutout at the top of the screen (status bar, camera hole)
-var _scroll: ScrollContainer
+var _scroll: KineticScroll
 var _sky: Control                # the painted skies, behind the trail (parallax)
 var _trail: Control
 var _over: Control               # drawn over the hero: the PLAY chip
@@ -82,13 +82,12 @@ var _tex := {}
 var _debris: Array = []          # [rocks], [wrecks]
 var _play_sb: StyleBoxFlat
 var _deep_sb: StyleBoxFlat        # one box, re-tinted for every plate and card that _deep_box draws
-var _last_sv := -1
+var _last_sv := -1.0
 var _cur_area := -1
 var _foe_done := {}               # planets whose bug pictures are loaded (_preload_area)
 var _busy_until := 0.0
 var _dip_s := 0
 var _dip_t := -9.0
-var _glide: Tween
 var _d := {}                     # the save, as read when the page opened (re-read after a claim or a note)
 var _pstars: Array = []          # stars earned per planet
 var _taken: Array = []           # star chests taken per planet
@@ -130,19 +129,18 @@ func _ready() -> void:
 	_sky.clip_contents = true
 	_sky.draw.connect(_draw_sky)
 	add_child(_sky)
-	_scroll = ScrollContainer.new()
+	_scroll = KineticScroll.new()   # the trail: a map rubber-bands at its ends (it moves, it does not stretch), no bar
+	_scroll.edge_mode = 1
+	_scroll.show_bar = false
 	_scroll.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_scroll.offset_top = _top_h
-	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
 	add_child(_scroll)
 	_trail = Control.new()
 	_trail.custom_minimum_size = Vector2(0, _total_h())
 	_trail.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_trail.draw.connect(_draw_trail)
 	_trail.gui_input.connect(_on_trail_input)
-	_scroll.add_child(_trail)
-	UIKit.smooth_scroll(_scroll)
+	_scroll.set_content(_trail)
+	_make_chunks()   # the trail in pieces that draw once and are only moved (MOTION-STANDARD 3.3)
 	# the hero on the next stage's platform: his jets (light, behind him), himself, then the PLAY chip
 	PilotRig.set_gear(_d)
 	var jp := "res://heroes/%s/fight/flame.png" % PilotRig.fight_hero
@@ -179,9 +177,8 @@ func _ready() -> void:
 	_refresh_marks()
 	var focus := selected if DevTools.on else unlocked
 	var target := _scroll_for(focus)
-	_scroll.scroll_vertical = target + 150
-	_glide = create_tween()
-	_glide.tween_property(_scroll, "scroll_vertical", target, 0.6).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	_scroll.scroll_to(target + 150.0, false)
+	_scroll.scroll_to(target)   # a short glide up to it (EDGE; a touch stops it and takes its speed)
 	modulate.a = 0.0
 	create_tween().tween_property(self, "modulate:a", 1.0, 0.25)
 	if not elite and Campaign.unread(Progress.read()).is_empty():   # not on top of a story message
@@ -201,6 +198,9 @@ func _preload_area(a: int) -> void:
 	if a < 0 or a >= StageData.AREAS.size() or _foe_done.has(a):
 		return
 	_foe_done[a] = true
+	if a < _chunks.size():   # (its pieces draw again with the pictures)
+		_chunks[a].queue_redraw()
+		_tops[a].queue_redraw()
 	for id in _family(a):
 		if not _tex.has("foe_" + id):
 			_tex["foe_" + id] = Codex.enemy_tex(id)
@@ -269,10 +269,11 @@ func _process(delta: float) -> void:
 	t += delta
 	if _scroll == null or _trail == null or _rig == null:
 		return
-	var sv := _scroll.scroll_vertical
-	var moved := sv != _last_sv
+	var sv := _scroll.scroll_y   # (the float offset: the parallax and the chunks follow it to the pixel)
+	var moved := absf(sv - _last_sv) > 0.001
 	_last_sv = sv
 	if moved:
+		_show_chunks(sv)
 		# bug pictures for every planet in reach of the screen, plus one ahead, before this frame's draw
 		var a_lo := _area_at(float(sv) + _scroll.size.y + 400.0)
 		var a_hi := _area_at(float(sv) - 400.0)
@@ -289,7 +290,8 @@ func _process(delta: float) -> void:
 		_sky.queue_redraw()
 	if not (moved or live):
 		return   # nothing that breathes is on screen and the page is still: the trail keeps its last picture
-	_trail.queue_redraw()
+	if live:
+		_redraw_live(sv)   # only the pieces with something breathing redraw; a scroll only moves them
 	_over.queue_redraw()
 	# the hero hovers on the next stage's platform
 	var hp := _hero_at()
@@ -408,6 +410,8 @@ func _refresh_marks() -> void:
 			_notes.append({"a": a, "i": i, "pos": Vector2(clampf(np.x + side * (_pw(ns) * 0.5 + 30.0), 36.0, w - 36.0), np.y - 6.0),
 				"fresh": not Campaign.note_read(_d, a, i), "tex": _tex.get(who)})
 	_busy_until = t + 0.3
+	if not _chunks.is_empty():
+		_redraw_chunks()
 	if _sticky != null:
 		_sticky.queue_redraw()
 
@@ -426,7 +430,7 @@ func _pod_pos(a: int, k: int) -> Vector2:
 # so the skies slide slower than the trail in front of them
 func _sky_y(y: float, par: float) -> float:
 	var vh := _sky.size.y
-	return vh * 0.5 + (y - float(_scroll.scroll_vertical) - vh * 0.5) * (1.0 - par)
+	return vh * 0.5 + (y - _scroll.scroll_y - vh * 0.5) * (1.0 - par)
 
 func _zone_tex(q: int) -> Texture2D:
 	var key: String = "bg_" + String(StageData.SECTORS[q].bg)
@@ -487,7 +491,7 @@ func _draw_sky() -> void:
 		return
 	# LIFE, kept quiet: Luna's debris drifting at the sides between the sky and the trail (wrecks over the
 	# Scrap Belt, rocks elsewhere) ...
-	var sv := float(_scroll.scroll_vertical)
+	var sv := _scroll.scroll_y
 	for a in StageData.AREAS.size():
 		var list: Array = _debris[1 if a == 1 else 0] if _debris.size() == 2 else []
 		if list.is_empty():
@@ -520,28 +524,99 @@ func _hash01(n: int) -> float:
 
 # ------------------------------------------------------------------ the trail
 
-func _draw_trail() -> void:
-	if _scroll == null:
+# THE TRAIL IN PIECES (MOTION-STANDARD.md 3.3, phase 3). The trail used to be one canvas that drew what was on screen
+# again on every frame it scrolled. Now each planet is a piece (a Control over the whole trail that draws only its
+# own stages and paths), and each planet's banner and story notes are a second piece drawn over all of them. A piece
+# draws once and is then only MOVED with the list; it is drawn again only when what it shows changes (a chest
+# claimed, a note read, a bug picture loaded) or while something in it breathes on screen (the next stage, the gold
+# path into it, a ready chest, an unread note). Pieces far off the screen are hidden (they draw when they come near).
+# The order keeps the old overlap: planets from the top of the trail down (nearer the player over further up), then
+# the banners and notes over every planet, then the jets, the hero and his PLAY chip.
+var _chunks: Array[Control] = []   # per planet: its stages and paths
+var _tops: Array[Control] = []     # per planet: its banner and its story notes
+var _cv: CanvasItem = null         # the piece being drawn
+
+func _make_chunks() -> void:
+	var n := StageData.AREAS.size()
+	_chunks.resize(n)
+	_tops.resize(n)
+	for layer in 2:
+		for a in range(n - 1, -1, -1):
+			var c := Control.new()
+			c.name = ("Planet%d" if layer == 0 else "Banner%d") % a
+			c.set_anchors_preset(Control.PRESET_FULL_RECT)
+			c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			c.visible = false   # (shown when it comes near the screen: _show_chunks)
+			if layer == 0:
+				c.draw.connect(_draw_chunk.bind(a))
+				_chunks[a] = c
+			else:
+				c.draw.connect(_draw_top.bind(a))
+				_tops[a] = c
+			_trail.add_child(c)
+
+# a planet's piece spans its band (and what its glows and the top / foot of the trail reach)
+func _chunk_span(a: int) -> Vector2:
+	var top := _band_bottom(a) - BAND_H - (PAD_TOP if a == StageData.AREAS.size() - 1 else 0.0) - 220.0
+	var bot := _band_bottom(a) + (PAD_BOT if a == 0 else 0.0) + 220.0
+	return Vector2(top, bot)
+
+func _show_chunks(sv: float) -> void:
+	var y0 := sv - 300.0
+	var y1 := sv + _scroll.size.y + 300.0
+	for a in _chunks.size():
+		var sp := _chunk_span(a)
+		var on := sp.y > y0 and sp.x < y1
+		if _chunks[a].visible != on:
+			_chunks[a].visible = on   # (shown: it draws on its next frame)
+			_tops[a].visible = on
+
+# every piece draws again (the marks changed: a chest claimed, a note read, a tap's dip)
+func _redraw_chunks() -> void:
+	for a in _chunks.size():
+		_chunks[a].queue_redraw()
+		_tops[a].queue_redraw()
+
+# only the pieces on screen with something breathing in them
+func _redraw_live(sv: float) -> void:
+	if t < _busy_until:   # a tap's dip or fresh marks: every piece on show
+		for a in _chunks.size():
+			if _chunks[a].visible:
+				_chunks[a].queue_redraw()
+				_tops[a].queue_redraw()
 		return
-	var sv := float(_scroll.scroll_vertical)
-	var y0 := sv - 190.0
-	var y1 := sv + _scroll.size.y + 150.0
-	# from the top of the screen down, so what is nearer the player overlaps what is further up
+	var y0 := sv - 160.0
+	var y1 := sv + _scroll.size.y + 160.0
+	if not _all_done:   # the next stage (its glow, ring, beam, boss) and the gold path climbing into it
+		for s in [unlocked, unlocked - 1]:
+			if s >= 1 and s <= StageData.MAX_STAGE:
+				var py := _node_pos(s).y
+				if py > y0 - STEP and py < y1 + STEP:
+					_chunks[StageData.area_index(s)].queue_redraw()
+	for pd in _pods:
+		if pd.pos.y > y0 and pd.pos.y < y1:
+			_tops[int(pd.a)].queue_redraw()
+	for nt in _notes:
+		if nt.fresh and nt.pos.y > y0 and nt.pos.y < y1:
+			_tops[int(nt.a)].queue_redraw()
+
+# a planet's stages and paths, from the top of the trail down, so what is nearer the player overlaps what is
+# further up (the path from s up to s + 1 belongs to s)
+func _draw_chunk(a: int) -> void:
+	_cv = _chunks[a]
 	for s in range(StageData.MAX_STAGE, 0, -1):
-		var p := _node_pos(s)
-		if p.y < y0 - STEP or p.y > y1 + STEP:
+		if StageData.area_index(s) != a:
 			continue
 		if s < StageData.MAX_STAGE:
 			_draw_path(s)
-		if p.y > y0 and p.y < y1:
-			_draw_node(s)
-	for a in StageData.AREAS.size():
-		var r := _banner_rect(a)
-		if r.end.y > y0 and r.position.y < y1:
-			_draw_banner(a)
-	for n in _notes:
-		if n.pos.y > y0 and n.pos.y < y1:
-			_draw_note(n)
+		_draw_node(s)
+
+func _draw_top(a: int) -> void:
+	_cv = _tops[a]
+	_draw_banner(a)
+	for nt in _notes:
+		if int(nt.a) == a:
+			_draw_note(nt)
 
 # THE PATH from stage s up to s + 1: Luna's stepping stones. Travelled = lit, on a faint line of the
 # planet's light; the last stretch, into the next stage, is gold with a spark climbing it (the one
@@ -561,7 +636,7 @@ func _draw_path(s: int) -> void:
 	var ban := _banner_rect(StageData.area_index(s + 1)).grow(12.0)
 	var crosses := StageData.area_stage(s) == 10
 	if done and not crosses:
-		_trail.draw_line(p0 + dn * d0, p0 + dn * d1, Color(col, 0.22), 3.0, true)
+		_cv.draw_line(p0 + dn * d0, p0 + dn * d1, Color(col, 0.22), 3.0, true)
 	var stone: Texture2D = _tex.get("stone")
 	var n := maxi(int((d1 - d0) / 30.0), 1)
 	for i in n + 1:
@@ -569,22 +644,22 @@ func _draw_path(s: int) -> void:
 		if crosses and ban.has_point(q):
 			continue   # the path runs under the planet's banner
 		if stone == null:
-			_trail.draw_circle(q, 3.0 if done else 2.0, Color(col, 0.8) if done else Color(1, 1, 1, 0.25))
+			_cv.draw_circle(q, 3.0 if done else 2.0, Color(col, 0.8) if done else Color(1, 1, 1, 0.25))
 			continue
 		var sw := 27.0
 		var sh: float = sw * float(stone.get_height()) / float(stone.get_width())
 		var sl := 0.92 if done else 0.4
-		_trail.draw_texture_rect(stone, Rect2(q.x - sw * 0.5, q.y - sh * 0.43, sw, sh), false, Color(sl, sl, sl * 1.06, 1.0 if done else 0.62))
+		_cv.draw_texture_rect(stone, Rect2(q.x - sw * 0.5, q.y - sh * 0.43, sw, sh), false, Color(sl, sl, sl * 1.06, 1.0 if done else 0.62))
 		if done:
-			_trail.draw_set_transform(q, 0.0, Vector2(1.0, 0.44))
-			_trail.draw_arc(Vector2.ZERO, sw * 0.47, 0.0, TAU, 28, Color(col, 0.8), 2.2, true)
-			_trail.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+			_cv.draw_set_transform(q, 0.0, Vector2(1.0, 0.44))
+			_cv.draw_arc(Vector2.ZERO, sw * 0.47, 0.0, TAU, 28, Color(col, 0.8), 2.2, true)
+			_cv.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	if s + 1 == unlocked and not _all_done and not crosses:
 		var u := fposmod(t * 0.45, 1.0)
 		var sp := p0 + dn * lerpf(d0, d1, u)
 		var al := sin(u * PI)
-		_trail.draw_circle(sp, 5.0, Color(col, 0.22 * al))
-		_trail.draw_circle(sp, 2.2, Color(col.lightened(0.6), 0.9 * al))
+		_cv.draw_circle(sp, 5.0, Color(col, 0.22 * al))
+		_cv.draw_circle(sp, 2.2, Color(col.lightened(0.6), 0.9 * al))
 
 func _draw_node(s: int) -> void:
 	var kind := StageData.boss_kind(s)
@@ -602,40 +677,40 @@ func _draw_node(s: int) -> void:
 	var rim_r := pw * (0.3 if boss else 0.485)
 	# the light under and round it
 	if current:
-		Backdrop.soft_glow(_trail, p, pw * 1.25, Color(GOLD, 0.3 + 0.14 * breathe))
+		Backdrop.soft_glow(_cv, p, pw * 1.25, Color(GOLD, 0.3 + 0.14 * breathe))
 	elif cleared:
-		Backdrop.soft_glow(_trail, p + Vector2(0, 6), pw * 0.7, Color(col, 0.12))
+		Backdrop.soft_glow(_cv, p + Vector2(0, 6), pw * 0.7, Color(col, 0.12))
 	# LUNA'S PLATFORM: her deck, seen from above and a little in front
 	var plat: Texture2D = _tex.get("platform_boss" if boss else "platform")
 	var lit := 1.7 if current else (1.3 if cleared else 0.36)   # locked decks sit back in the dark, cool and grey (menu pass)
 	if plat != null:
 		var dc := Color(lit * 0.9, lit * 0.95, lit * 1.2, 0.8) if locked else Color(lit, lit, lit * 1.06, 1.0)
-		_trail.draw_texture_rect(plat, Rect2(p.x - pw * 0.5, p.y - ph * top_y, pw, ph), false, dc)
+		_cv.draw_texture_rect(plat, Rect2(p.x - pw * 0.5, p.y - ph * top_y, pw, ph), false, dc)
 	else:
-		_trail.draw_set_transform(p, 0.0, Vector2(1.0, squash))
-		_trail.draw_circle(Vector2.ZERO, pw * 0.48, Color(0.08, 0.11, 0.18) if not locked else Color(0.04, 0.05, 0.09))
-		_trail.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		_cv.draw_set_transform(p, 0.0, Vector2(1.0, squash))
+		_cv.draw_circle(Vector2.ZERO, pw * 0.48, Color(0.08, 0.11, 0.18) if not locked else Color(0.04, 0.05, 0.09))
+		_cv.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	# its rim: the planet's colour when cleared, breathing gold on the next stage, nothing when locked
-	_trail.draw_set_transform(p, 0.0, Vector2(1.0, squash))
+	_cv.draw_set_transform(p, 0.0, Vector2(1.0, squash))
 	var lw := 2.4 / squash * 0.7
 	if current:
-		_trail.draw_circle(Vector2.ZERO, rim_r * 0.9, Color(GOLD, 0.1 + 0.06 * breathe))
-		_trail.draw_arc(Vector2.ZERO, rim_r, 0.0, TAU, 64, GOLD, lw * 1.25, true)
-		_trail.draw_arc(Vector2.ZERO, rim_r + 7.0 + 4.0 * breathe, 0.0, TAU, 64, Color(GOLD, 0.7 - 0.45 * breathe), lw * 0.8, true)
+		_cv.draw_circle(Vector2.ZERO, rim_r * 0.9, Color(GOLD, 0.1 + 0.06 * breathe))
+		_cv.draw_arc(Vector2.ZERO, rim_r, 0.0, TAU, 64, GOLD, lw * 1.25, true)
+		_cv.draw_arc(Vector2.ZERO, rim_r + 7.0 + 4.0 * breathe, 0.0, TAU, 64, Color(GOLD, 0.7 - 0.45 * breathe), lw * 0.8, true)
 		var ring: Texture2D = _tex.get("land_ring")
 		if ring != null and not _lite:   # Luna's landing ring, widening and fading: land here
 			var u := fposmod(t * 0.55, 1.0)
 			var rr := rim_r * (0.5 + 0.9 * u)
-			_trail.draw_texture_rect(ring, Rect2(-rr, -rr, rr * 2.0, rr * 2.0), false, Color(GOLD, 0.5 * (1.0 - u)))
+			_cv.draw_texture_rect(ring, Rect2(-rr, -rr, rr * 2.0, rr * 2.0), false, Color(GOLD, 0.5 * (1.0 - u)))
 	elif cleared:
-		_trail.draw_arc(Vector2.ZERO, rim_r, 0.0, TAU, 64, Color(col, 0.95), lw, true)
+		_cv.draw_arc(Vector2.ZERO, rim_r, 0.0, TAU, 64, Color(col, 0.95), lw, true)
 	else:
-		_trail.draw_arc(Vector2.ZERO, rim_r, 0.0, TAU, 64, Color(1, 1, 1, 0.09), lw * 0.6, true)
+		_cv.draw_arc(Vector2.ZERO, rim_r, 0.0, TAU, 64, Color(1, 1, 1, 0.09), lw * 0.6, true)
 	if s == selected and not current:   # the stage picked for Home
-		_trail.draw_arc(Vector2.ZERO, rim_r + 6.0, 0.0, TAU, 64, Color(1, 1, 1, 0.85), lw * 0.7, true)
-	_trail.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		_cv.draw_arc(Vector2.ZERO, rim_r + 6.0, 0.0, TAU, 64, Color(1, 1, 1, 0.85), lw * 0.7, true)
+	_cv.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	if current:   # a soft beam of light up from the deck
-		_trail.draw_polygon(PackedVector2Array([p + Vector2(-pw * 0.3, 0), p + Vector2(pw * 0.3, 0), p + Vector2(pw * 0.2, -150), p + Vector2(-pw * 0.2, -150)]),
+		_cv.draw_polygon(PackedVector2Array([p + Vector2(-pw * 0.3, 0), p + Vector2(pw * 0.3, 0), p + Vector2(pw * 0.2, -150), p + Vector2(-pw * 0.2, -150)]),
 			PackedColorArray([Color(GOLD, 0.2 + 0.06 * breathe), Color(GOLD, 0.2 + 0.06 * breathe), Color(GOLD, 0.0), Color(GOLD, 0.0)]))
 	# a BOSS stage: the boss itself over its deck (a dark shape until you get there)
 	if boss:
@@ -652,13 +727,13 @@ func _draw_node(s: int) -> void:
 			var bob := sin(t * 1.7) * 2.4 if current else 0.0   # only the one you are about to fight stirs
 			var bc := p + Vector2(pw * 0.17 if current else 0.0, -bh * 0.5 - 6.0 + bob)
 			var bcol := BOSS_COL if kind == "boss" else MINI_COL
-			_trail.draw_set_transform(Vector2(bc.x, p.y + 2.0), 0.0, Vector2(1.0, 0.4))
-			_trail.draw_circle(Vector2.ZERO, bw * 0.34, Color(0, 0, 0, 0.4))
-			_trail.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+			_cv.draw_set_transform(Vector2(bc.x, p.y + 2.0), 0.0, Vector2(1.0, 0.4))
+			_cv.draw_circle(Vector2.ZERO, bw * 0.34, Color(0, 0, 0, 0.4))
+			_cv.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 			if not locked:
-				Backdrop.soft_glow(_trail, bc, bh * 0.75, Color(bcol, 0.22 if current else 0.1))
+				Backdrop.soft_glow(_cv, bc, bh * 0.75, Color(bcol, 0.22 if current else 0.1))
 			var bm := Color(0.15, 0.18, 0.26, 0.97) if locked else (Color(0.66, 0.68, 0.76, 0.95) if cleared else Color.WHITE)
-			_trail.draw_texture_rect(bt, Rect2(bc.x - bw * 0.5, bc.y - bh * 0.5, bw, bh), false, bm)
+			_cv.draw_texture_rect(bt, Rect2(bc.x - bw * 0.5, bc.y - bh * 0.5, bw, bh), false, bm)
 	# the NUMBER: big on the deck; on a small plate at the front lip when something stands on the deck
 	var label := str(s)
 	var plate_y := p.y + _under(s) - (15.0 if boss else 9.0)
@@ -672,29 +747,29 @@ func _draw_node(s: int) -> void:
 		var phh := 25.0 if current else 21.0
 		var pr := Rect2(p.x - pw2 * 0.5, plate_y - phh * 0.5, pw2, phh)
 		if current:   # the stage to play: a lit GOLD plate with a dark number, in a breathing gold glow
-			Backdrop.soft_glow(_trail, pr.get_center(), 46.0, Color(GOLD, 0.34 + 0.14 * breathe))
+			Backdrop.soft_glow(_cv, pr.get_center(), 46.0, Color(GOLD, 0.34 + 0.14 * breathe))
 			_deep_box(pr, 12, Color(GOLD.darkened(0.08), 0.98), Color.WHITE, Color(1.0, 0.95, 0.75, 0.95), 2.2)
 		elif locked:
 			_deep_box(pr, 10, Color(NIGHT, 0.8), Color.WHITE, Color(1, 1, 1, 0.08), 0.15)
 		else:
 			_deep_box(pr, 10, Color(NIGHT, 0.96), edge, Color(edge, 0.6), 0.55)
-		_trail.draw_string(_title_font, Vector2(pr.position.x, plate_y + (6.5 if current else 5.5)), label, HORIZONTAL_ALIGNMENT_CENTER, pr.size.x, 18 if current else 15,
+		_cv.draw_string(_title_font, Vector2(pr.position.x, plate_y + (6.5 if current else 5.5)), label, HORIZONTAL_ALIGNMENT_CENTER, pr.size.x, 18 if current else 15,
 			(Color(0.2, 0.12, 0.0) if current else Color.WHITE) if not locked else Color(0.75, 0.8, 0.9, 0.32))
 		foot_y = plate_y + phh
 	elif locked:
-		_trail.draw_string(_title_font, Vector2(p.x - pw * 0.5, p.y + 6.5), label, HORIZONTAL_ALIGNMENT_CENTER, pw, 18, Color(0.72, 0.78, 0.9, 0.3))
+		_cv.draw_string(_title_font, Vector2(p.x - pw * 0.5, p.y + 6.5), label, HORIZONTAL_ALIGNMENT_CENTER, pw, 18, Color(0.72, 0.78, 0.9, 0.3))
 	else:
 		# a CLEARED stage: its number on a calm dark chip edged in the cleared colour (quiet depth, nothing shouting)
 		var cr := Rect2(p.x - 22.0, p.y - 12.5, 44.0, 27.0)
 		_deep_box(cr, 13, Color(NIGHT, 0.82), col, Color(col, 0.45), 0.6)
-		_trail.draw_string_outline(_title_font, Vector2(p.x - pw * 0.5, p.y + 8.0), label, HORIZONTAL_ALIGNMENT_CENTER, pw, 23, 5, Color(0.02, 0.035, 0.08, 0.92))
-		_trail.draw_string(_title_font, Vector2(p.x - pw * 0.5, p.y + 8.0), label, HORIZONTAL_ALIGNMENT_CENTER, pw, 23, Color.WHITE)
+		_cv.draw_string_outline(_title_font, Vector2(p.x - pw * 0.5, p.y + 8.0), label, HORIZONTAL_ALIGNMENT_CENTER, pw, 23, 5, Color(0.02, 0.035, 0.08, 0.92))
+		_cv.draw_string(_title_font, Vector2(p.x - pw * 0.5, p.y + 8.0), label, HORIZONTAL_ALIGNMENT_CENTER, pw, 23, Color.WHITE)
 	if locked:
 		var pl: Texture2D = _tex.get("padlock")
 		if pl != null:
 			var lc := p + Vector2(pw * 0.36, -ph * 0.26)
-			_trail.draw_circle(lc, 10.0, Color(NIGHT, 0.9))
-			_trail.draw_texture_rect(pl, Rect2(lc.x - 5.5, lc.y - 7.5, 11.0, 15.0), false, Color(1, 1, 1, 0.6))
+			_cv.draw_circle(lc, 10.0, Color(NIGHT, 0.9))
+			_cv.draw_texture_rect(pl, Rect2(lc.x - 5.5, lc.y - 7.5, 11.0, 15.0), false, Color(1, 1, 1, 0.6))
 		return
 	if not cleared:
 		return
@@ -708,15 +783,15 @@ func _draw_node(s: int) -> void:
 	# the stage's BOUNTY, one small medal at the deck's shoulder: a hollow gold ring = still to win, gold with a tick = won
 	if s >= Bounties.BOUNTY_FROM:
 		var mc := p + Vector2(pw * 0.4, -ph * 0.3)
-		_trail.draw_circle(mc, 9.0, Color(NIGHT, 0.95))
+		_cv.draw_circle(mc, 9.0, Color(NIGHT, 0.95))
 		if _bounty_won.has(s):
-			_trail.draw_circle(mc, 7.5, GOLD)
+			_cv.draw_circle(mc, 7.5, GOLD)
 			var tk: Texture2D = _tex.get("tick")
 			if tk != null:
-				_trail.draw_texture_rect(tk, Rect2(mc - Vector2(6, 6), Vector2(12, 12)), false, Color(0.2, 0.13, 0.0))
+				_cv.draw_texture_rect(tk, Rect2(mc - Vector2(6, 6), Vector2(12, 12)), false, Color(0.2, 0.13, 0.0))
 		else:
-			_trail.draw_arc(mc, 7.0, 0.0, TAU, 24, Color(GOLD, 0.8), 1.5, true)
-			_trail.draw_circle(mc, 2.0, Color(GOLD, 0.8))
+			_cv.draw_arc(mc, 7.0, 0.0, TAU, 24, Color(GOLD, 0.8), 1.5, true)
+			_cv.draw_circle(mc, 2.0, Color(GOLD, 0.8))
 
 func _star(c: Vector2, rad: float, on: bool) -> void:
 	var pts := PackedVector2Array()
@@ -726,20 +801,20 @@ func _star(c: Vector2, rad: float, on: bool) -> void:
 	var edge := pts.duplicate()
 	edge.append(pts[0])
 	if on:
-		_trail.draw_colored_polygon(pts, GOLD)
-		_trail.draw_polyline(edge, Color(0.36, 0.2, 0.0, 0.95), 1.3, true)
+		_cv.draw_colored_polygon(pts, GOLD)
+		_cv.draw_polyline(edge, Color(0.36, 0.2, 0.0, 0.95), 1.3, true)
 	else:
-		_trail.draw_colored_polygon(pts, Color(0.05, 0.07, 0.14, 0.92))
-		_trail.draw_polyline(edge, Color(1, 1, 1, 0.3), 1.1, true)
+		_cv.draw_colored_polygon(pts, Color(0.05, 0.07, 0.14, 0.92))
+		_cv.draw_polyline(edge, Color(1, 1, 1, 0.3), 1.1, true)
 
 # Luna's tick, green on a dark disc
 func _tick(c: Vector2, r: float) -> void:
-	_trail.draw_circle(c, r, Color(NIGHT, 0.96))
+	_cv.draw_circle(c, r, Color(NIGHT, 0.96))
 	var tk: Texture2D = _tex.get("tick")
 	if tk != null:
-		_trail.draw_texture_rect(tk, Rect2(c - Vector2(r, r) * 1.02, Vector2(r, r) * 2.04), false, GREEN)
+		_cv.draw_texture_rect(tk, Rect2(c - Vector2(r, r) * 1.02, Vector2(r, r) * 2.04), false, GREEN)
 	else:
-		_trail.draw_polyline(PackedVector2Array([c + Vector2(-3.4, 0.2), c + Vector2(-0.9, 2.8), c + Vector2(3.6, -2.6)]), GREEN, 2.0, true)
+		_cv.draw_polyline(PackedVector2Array([c + Vector2(-3.4, 0.2), c + Vector2(-0.9, 2.8), c + Vector2(3.6, -2.6)]), GREEN, 2.0, true)
 
 # a picture cut to a circle: the widest square from the TOP of the picture (head and shoulders)
 func _round_face(tex: Texture2D, c: Vector2, r: float, mod: Color) -> void:
@@ -755,7 +830,7 @@ func _round_face(tex: Texture2D, c: Vector2, r: float, mod: Color) -> void:
 		pts.append(c + dv * r)
 		uvs.append((sq.position + (dv * 0.5 + Vector2(0.5, 0.5)) * sq.size) / ts)
 		cols.append(mod)
-	_trail.draw_polygon(pts, cols, uvs, tex)
+	_cv.draw_polygon(pts, cols, uvs, tex)
 
 # a STORY NOTE beside its platform: the commander calling. Unread = a gold ring that breathes and a
 # gold "!"; read = quiet
@@ -765,18 +840,18 @@ func _draw_note(n: Dictionary) -> void:
 	var r := 19.0
 	if fresh:
 		var pulse := 0.5 + 0.5 * sin(t * 3.0)
-		Backdrop.soft_glow(_trail, c, r * 2.0, Color(GOLD, 0.18 + 0.14 * pulse))
-		_trail.draw_arc(c, r + 4.0 + 2.5 * pulse, 0.0, TAU, 36, Color(GOLD, 0.7 - 0.4 * pulse), 1.5, true)
-	_trail.draw_circle(c, r + 1.5, Color(NIGHT, 0.96))
+		Backdrop.soft_glow(_cv, c, r * 2.0, Color(GOLD, 0.18 + 0.14 * pulse))
+		_cv.draw_arc(c, r + 4.0 + 2.5 * pulse, 0.0, TAU, 36, Color(GOLD, 0.7 - 0.4 * pulse), 1.5, true)
+	_cv.draw_circle(c, r + 1.5, Color(NIGHT, 0.96))
 	var tex: Texture2D = n.tex
 	if tex != null:
 		_round_face(tex, c, r - 1.0, Color.WHITE if fresh else Color(0.6, 0.64, 0.74))
-	_trail.draw_arc(c, r, 0.0, TAU, 36, GOLD if fresh else Color(1, 1, 1, 0.4), 2.0 if fresh else 1.4, true)
+	_cv.draw_arc(c, r, 0.0, TAU, 36, GOLD if fresh else Color(1, 1, 1, 0.4), 2.0 if fresh else 1.4, true)
 	if fresh:
 		var bc := c + Vector2(r * 0.78, -r * 0.78)
-		_trail.draw_circle(bc, 8.0, Color(NIGHT, 0.96))
-		_trail.draw_circle(bc, 6.6, GOLD)
-		_trail.draw_string(_title_font, bc + Vector2(-8.0, 4.4), "!", HORIZONTAL_ALIGNMENT_CENTER, 16.0, 12, UIKit.GOLD_INK)
+		_cv.draw_circle(bc, 8.0, Color(NIGHT, 0.96))
+		_cv.draw_circle(bc, 6.6, GOLD)
+		_cv.draw_string(_title_font, bc + Vector2(-8.0, 4.4), "!", HORIZONTAL_ALIGNMENT_CENTER, 16.0, 12, UIKit.GOLD_INK)
 
 # A PLANET'S BANNER, at its start: number, name, what it is weak to, its enemy family, and its stars as
 # a bar with the three star-chest pods standing on it (a ready pod breathes in a gold light: tap it)
@@ -790,68 +865,68 @@ func _draw_banner(a: int) -> void:
 	var x := r.position.x + 18.0
 	var y := r.position.y
 	var head := "PLANET %d" % (a + 1)
-	_trail.draw_string(_font, Vector2(x, y + 26.0), head, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(col, al))
+	_cv.draw_string(_font, Vector2(x, y + 26.0), head, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(col, al))
 	var hx := x + _font.get_string_size(head, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x + 12.0
 	var wk: Texture2D = _tex.get("weak_%d" % a)
-	_trail.draw_string(_font, Vector2(hx, y + 26.0), "weak to", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(MUTED, 0.85 * al))
+	_cv.draw_string(_font, Vector2(hx, y + 26.0), "weak to", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(MUTED, 0.85 * al))
 	hx += _font.get_string_size("weak to", HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x + 5.0
 	if wk != null:
-		_trail.draw_texture_rect(wk, Rect2(hx, y + 13.0, 17.0, 17.0), false, Color(1, 1, 1, al))
-	_trail.draw_string(_title_font, Vector2(x, y + 56.0), String(StageData.AREAS[a].name).to_upper(), HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 200.0, 23, Color(1, 1, 1, al))
+		_cv.draw_texture_rect(wk, Rect2(hx, y + 13.0, 17.0, 17.0), false, Color(1, 1, 1, al))
+	_cv.draw_string(_title_font, Vector2(x, y + 56.0), String(StageData.AREAS[a].name).to_upper(), HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 200.0, 23, Color(1, 1, 1, al))
 	# who lives here: the family's five faces (dark shapes on a planet not reached yet)
 	var fam := _family(a)
 	var fx := r.end.x - 16.0 - fam.size() * 34.0 + 2.0
 	for i in fam.size():
 		var c := Vector2(fx + i * 34.0 + 16.0, y + 38.0)
 		var is_boss: bool = i == fam.size() - 1
-		_trail.draw_circle(c, 15.5, Color(0.015, 0.03, 0.065, 0.95))
-		_trail.draw_arc(c, 15.5, 0.0, TAU, 28, Color(BOSS_COL, 0.9 * al) if is_boss else Color(1, 1, 1, 0.14), 1.4 if is_boss else 1.0, true)
+		_cv.draw_circle(c, 15.5, Color(0.015, 0.03, 0.065, 0.95))
+		_cv.draw_arc(c, 15.5, 0.0, TAU, 28, Color(BOSS_COL, 0.9 * al) if is_boss else Color(1, 1, 1, 0.14), 1.4 if is_boss else 1.0, true)
 		var ft: Texture2D = _tex.get("foe_" + String(fam[i]))
 		if ft != null:
 			var fs: Vector2 = ft.get_size()
 			var k: float = 23.0 / maxf(fs.x, fs.y)
-			_trail.draw_texture_rect(ft, Rect2(c - fs * k * 0.5, fs * k), false, Color.WHITE if reached else Color(0.16, 0.2, 0.28))
+			_cv.draw_texture_rect(ft, Rect2(c - fs * k * 0.5, fs * k), false, Color.WHITE if reached else Color(0.16, 0.2, 0.28))
 	# the foot of the card
 	var bar := _bar(a)
 	if not reached:   # locked: a padlock and the one condition
 		var pl: Texture2D = _tex.get("padlock")
 		if pl != null:
-			_trail.draw_texture_rect(pl, Rect2(x, bar.position.y - 12.0, 13.0, 17.5), false, Color(1, 1, 1, 0.6))
-		_trail.draw_string(_font, Vector2(x + 22.0, bar.position.y + 2.0), "Beat the %s" % String(StageData.AREAS[a - 1].boss), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(MUTED, 0.9))
+			_cv.draw_texture_rect(pl, Rect2(x, bar.position.y - 12.0, 13.0, 17.5), false, Color(1, 1, 1, 0.6))
+		_cv.draw_string(_font, Vector2(x + 22.0, bar.position.y + 2.0), "Beat the %s" % String(StageData.AREAS[a - 1].boss), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(MUTED, 0.9))
 		return
 	if elite:   # Elite has no stars: how far up this planet you are
 		var done := clampi(_cleared - a * 10, 0, 10)
-		_trail.draw_string(_title_font, Vector2(x, bar.position.y + 9.0), "%d / 10" % done, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, ELITE)
+		_cv.draw_string(_title_font, Vector2(x, bar.position.y + 9.0), "%d / 10" % done, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, ELITE)
 		_bar_fill(bar, float(done) / 10.0, ELITE)
 		return
 	var have := int(_pstars[a]) if a < _pstars.size() else 0
 	_star(Vector2(x + 8.0, bar.position.y + 3.0), 8.0, true)
-	_trail.draw_string(_title_font, Vector2(x + 21.0, bar.position.y + 9.0), "%d / 30" % have, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, GOLD)
+	_cv.draw_string(_title_font, Vector2(x + 21.0, bar.position.y + 9.0), "%d / 30" % have, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, GOLD)
 	_bar_fill(bar, float(have) / 30.0, GOLD)
 	var taken := int(_taken[a]) if a < _taken.size() else 0
 	var earned := int(_earned[a]) if a < _earned.size() else 0
 	for k in 3:
 		var c := _pod_pos(a, k)
 		var key := String(POD_KEYS[k])
-		_trail.draw_string(_font, Vector2(c.x - 20.0, bar.end.y + 14.0), str(Campaign.STAR_MARKS[k]), HORIZONTAL_ALIGNMENT_CENTER, 40.0, 11, Color(MUTED, 0.9))
+		_cv.draw_string(_font, Vector2(c.x - 20.0, bar.end.y + 14.0), str(Campaign.STAR_MARKS[k]), HORIZONTAL_ALIGNMENT_CENTER, 40.0, 11, Color(MUTED, 0.9))
 		var sz := 30.0 + 3.0 * k
 		if k < taken:   # opened
 			var ot: Texture2D = _tex.get("pod_open_" + key)
 			if ot != null:
-				_trail.draw_texture_rect(ot, Rect2(c.x - sz * 0.5, c.y - sz * 0.5, sz, sz), false, Color(0.55, 0.58, 0.66, 0.9))
+				_cv.draw_texture_rect(ot, Rect2(c.x - sz * 0.5, c.y - sz * 0.5, sz, sz), false, Color(0.55, 0.58, 0.66, 0.9))
 			_tick(c + Vector2(sz * 0.36, -sz * 0.3), 6.5)
 		elif k < earned:   # READY: bigger, in a gold light that breathes, rising and settling
 			var pulse := 0.5 + 0.5 * sin(t * 3.0 + k)
-			Backdrop.soft_glow(_trail, c, sz * 1.0, Color(GOLD, 0.3 + 0.2 * pulse))
-			_trail.draw_arc(c, sz * 0.72 + 2.0 * pulse, 0.0, TAU, 32, Color(GOLD, 0.85 - 0.4 * pulse), 1.6, true)
+			Backdrop.soft_glow(_cv, c, sz * 1.0, Color(GOLD, 0.3 + 0.2 * pulse))
+			_cv.draw_arc(c, sz * 0.72 + 2.0 * pulse, 0.0, TAU, 32, Color(GOLD, 0.85 - 0.4 * pulse), 1.6, true)
 			var pt: Texture2D = _tex.get("pod_" + key)
 			if pt != null:
 				var big := sz * 1.18
-				_trail.draw_texture_rect(pt, Rect2(c.x - big * 0.5, c.y - big * 0.5 - 2.0 * pulse, big, big), false)
+				_cv.draw_texture_rect(pt, Rect2(c.x - big * 0.5, c.y - big * 0.5 - 2.0 * pulse, big, big), false)
 		else:   # still to earn
 			var pt2: Texture2D = _tex.get("pod_" + key)
 			if pt2 != null:
-				_trail.draw_texture_rect(pt2, Rect2(c.x - sz * 0.5, c.y - sz * 0.5, sz, sz), false, Color(0.62, 0.65, 0.74, 1.0))
+				_cv.draw_texture_rect(pt2, Rect2(c.x - sz * 0.5, c.y - sz * 0.5, sz, sz), false, Color(0.62, 0.65, 0.74, 1.0))
 
 # A BOX WITH QUIET DEPTH, drawn on the trail (the trail is one canvas, so the kit's surface shader cannot be
 # put on each plate; this is the same recipe by hand): a soft shadow under it, the body, a light in `accent`
@@ -866,7 +941,7 @@ func _deep_box(r: Rect2, rad: int, base: Color, accent: Color, edge: Color, lit:
 	sb.shadow_color = Color(0, 0, 0, 0.42 * base.a)
 	sb.shadow_size = 7 if r.size.y < 40.0 else 14
 	sb.shadow_offset = Vector2(0, 3)
-	_trail.draw_style_box(sb, r)
+	_cv.draw_style_box(sb, r)
 	sb.shadow_size = 0
 	sb.shadow_offset = Vector2.ZERO
 	var steps := 3 if _lite else 6
@@ -878,21 +953,21 @@ func _deep_box(r: Rect2, rad: int, base: Color, accent: Color, edge: Color, lit:
 		sb.corner_radius_bottom_left = low
 		sb.corner_radius_bottom_right = low
 		sb.bg_color = Color(accent, 0.032 * lit * (6.0 / steps))
-		_trail.draw_style_box(sb, Rect2(r.position, Vector2(r.size.x, h)))
+		_cv.draw_style_box(sb, Rect2(r.position, Vector2(r.size.x, h)))
 	sb.set_corner_radius_all(rad)
 	sb.draw_center = false
 	sb.set_border_width_all(1)
 	sb.border_color = edge
-	_trail.draw_style_box(sb, r)
+	_cv.draw_style_box(sb, r)
 	if lit > 0.05:   # the lit top edge
 		var y := r.position.y + 1.0
 		var inset := float(rad) * 0.8
-		_trail.draw_line(Vector2(r.position.x + inset, y), Vector2(r.end.x - inset, y), Color(accent.lightened(0.5), 0.45 * lit), 1.2, true)
+		_cv.draw_line(Vector2(r.position.x + inset, y), Vector2(r.end.x - inset, y), Color(accent.lightened(0.5), 0.45 * lit), 1.2, true)
 
 func _bar_fill(bar: Rect2, share: float, col: Color) -> void:
-	_trail.draw_rect(bar, Color(1, 1, 1, 0.1))
+	_cv.draw_rect(bar, Color(1, 1, 1, 0.1))
 	if share > 0.0:
-		_trail.draw_rect(Rect2(bar.position, Vector2(bar.size.x * clampf(share, 0.0, 1.0), bar.size.y)), col)
+		_cv.draw_rect(Rect2(bar.position, Vector2(bar.size.x * clampf(share, 0.0, 1.0), bar.size.y)), col)
 
 # over the hero: the PLAY chip, rising and settling above his head
 func _draw_over() -> void:
@@ -960,10 +1035,8 @@ func _on_trail_input(ev: InputEvent) -> void:
 		return
 	if ev.pressed:
 		_press_pos = ev.global_position
-		if _glide != null and _glide.is_valid():
-			_glide.kill()
 		return
-	if ev.global_position.distance_to(_press_pos) >= float(UIKit.TAP_SLOP):
+	if ev.global_position.distance_to(_press_pos) >= Gesture.SLOP or _scroll.is_catching():   # (a scroll or a caught glide is not a tap)
 		return
 	_tap_at(ev.position)
 
@@ -1361,9 +1434,7 @@ func _dbg_chest(a) -> void:
 	_claim_chest(int(a))
 
 func _dbg_stage(s) -> void:   # show stage s (scroll there, no glide)
-	if _glide != null and _glide.is_valid():
-		_glide.kill()
-	_scroll.scroll_vertical = _scroll_for(int(s))
+	_scroll.scroll_to(_scroll_for(int(s)), false)
 
 func _dbg_tap(s) -> void:   # tap stage s as a finger would (the dip, then the sheet)
 	_dbg_stage(s)

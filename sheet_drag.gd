@@ -17,7 +17,7 @@ extends Node
 # in: a sheet hosted inside another one's page would otherwise lose its touches to the older one), and only when
 # no Moment or pod opening ("sheet_cover" group) sits over it.
 
-const SLOP := 10.0            # px of travel before a touch counts as a drag (UIKit.TAP_SLOP is 14 for lists)
+const SLOP := 10.0            # px of travel before a touch counts as a drag (Gesture.SLOP, the same for lists)
 const CLOSE_PART := 0.3       # let go past this share of the height = close
 const FLICK_V := 900.0        # px/s downward at release = close (when it has moved at least FLICK_MIN)
 const FLICK_MIN := 24.0
@@ -31,7 +31,7 @@ var layer: Control
 var dim: Control
 var slider: Control
 var panel: Control
-var sc: ScrollContainer
+var sc: KineticScroll         # the sheet's list (phase 3: a KineticScroll with hand_top: at its top a pull down is ours)
 var dismiss: Callable
 var _test_scroll := -1        # smoke: stands in for the list's scroll position (no layout headless)
 
@@ -50,7 +50,7 @@ var _tw: Tween
 var _dim_tw: Tween
 var _base := 0.0              # where the sheet was when the finger took it (mid-rise: part way up)
 
-static func attach(p_layer: Control, p_dim: Control, p_slider: Control, p_panel: Control, p_sc: ScrollContainer, p_dismiss: Callable) -> SheetDrag:
+static func attach(p_layer: Control, p_dim: Control, p_slider: Control, p_panel: Control, p_sc: KineticScroll, p_dismiss: Callable) -> SheetDrag:
 	var d := SheetDrag.new()
 	d.name = "SheetDrag"
 	d.layer = p_layer
@@ -61,8 +61,21 @@ static func attach(p_layer: Control, p_dim: Control, p_slider: Control, p_panel:
 	d.dismiss = p_dismiss
 	p_layer.add_child(d)
 	p_layer.set_meta("sheet_drag", d)
+	if p_sc != null:
+		p_sc.hand_top = true   # the list hands a pull down at its top to the sheet (through Gesture)
 	_open.append(d)
 	return d
+
+# the layer of the sheet on top now (null when none is open): a list under it does not take a touch (kinetic_scroll.gd)
+static func top_layer() -> Control:
+	for i in range(_open.size() - 1, -1, -1):
+		var o: Variant = _open[i]
+		if not is_instance_valid(o):
+			continue
+		var sd: SheetDrag = o as SheetDrag
+		if sd != null and sd._active() and not sd._covered():
+			return sd.layer
+	return null
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_PREDELETE:
@@ -159,11 +172,11 @@ func _active() -> bool:
 func _scrolled() -> bool:
 	if _test_scroll >= 0:
 		return _test_scroll > 0
-	return sc != null and is_instance_valid(sc) and sc.scroll_vertical > 0
+	return sc != null and is_instance_valid(sc) and sc.scroll_y > 0.5
 
 # one input event (from _input; smoke calls it directly, with `t` = the time in seconds). True = it was taken.
 func feed(ev: InputEvent, t: float = -1.0) -> bool:
-	if _synthetic or not _active():
+	if _synthetic or Gesture.sending() or not _active():
 		return false
 	var now: float = t if t >= 0.0 else float(Time.get_ticks_usec()) / 1000000.0
 	if ev is InputEventMouseButton:
@@ -191,6 +204,7 @@ func feed(ev: InputEvent, t: float = -1.0) -> bool:
 		if not _dragging:
 			return false
 		_dragging = false
+		Gesture.release(self)
 		if absf(mb.position.y - _last_y) > 0.5 or now - _last_t > 0.08:   # (a lift right where the last move was keeps its speed)
 			_track(mb.position.y, now)
 		_let_go()
@@ -203,7 +217,9 @@ func feed(ev: InputEvent, t: float = -1.0) -> bool:
 				_pull_from = mm.position.y   # the list is scrolling: the pull to close counts from where it reaches its top
 			var dy: float = mm.position.y - _pull_from
 			var dx: float = absf(mm.position.x - _start.x)
-			if dy > SLOP and dy > dx and not (_in_list and _scrolled()):
+			# the hand-over at the list top goes through Gesture: the sheet takes the touch only when nobody owns it
+			# (the list releases it when it reaches its top with the finger still pulling down)
+			if dy > SLOP and dy > dx and not (_in_list and _scrolled()) and Gesture.claim(self):
 				_begin(mm.position.y, now)
 			else:
 				_last_y = mm.position.y
@@ -239,19 +255,8 @@ func _begin(y: float, now: float) -> void:
 func _cancel_gui() -> void:
 	if not is_inside_tree():
 		return
-	var far := Vector2(-99999, -99999)
-	var mm := InputEventMouseMotion.new()
-	mm.position = far
-	mm.global_position = far
-	mm.button_mask = MOUSE_BUTTON_MASK_LEFT
-	var mb := InputEventMouseButton.new()
-	mb.position = far
-	mb.global_position = far
-	mb.button_index = MOUSE_BUTTON_LEFT
-	mb.pressed = false
 	_synthetic = true
-	get_viewport().push_input(mm)
-	get_viewport().push_input(mb)
+	Gesture.cancel_press(get_viewport())   # (the one "finger left" of the game: lists and the pager ignore it too)
 	_synthetic = false
 
 func _track(y: float, now: float) -> void:

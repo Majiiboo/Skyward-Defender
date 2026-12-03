@@ -25,6 +25,7 @@ static func run() -> Array:
 	_tracker(fails)
 	_gesture(fails)
 	_fight_cap(fails)
+	_kinetic(fails)
 	fails.append_array(lint(OS.get_environment("MOTION_LINT_WRITE") == "1"))
 	return fails
 
@@ -233,8 +234,142 @@ static func _tracker(fails: Array) -> void:
 	tr3.add(1000, Vector2(5, 5))
 	_ok(fails, tr3.velocity() == Vector2.ZERO, "motion: one sample has no speed")
 
+# ---- KineticScroll (phase 3): the fling and the edge maths, stepped by hand (no tree, no frames) ----
+static func _ks(len_px: float, content_px: float) -> KineticScroll:
+	var ks := KineticScroll.new()
+	ks.size = Vector2(480, len_px)
+	var c := Control.new()
+	c.custom_minimum_size = Vector2(0, content_px)
+	ks.set_content(c)
+	ks._layout()
+	return ks
+
+static func _kinetic(fails: Array) -> void:
+	var ks := _ks(800.0, 40000.0)
+	_ok(fails, absf(ks.max_scroll() - 39200.0) < 1.0, "scroll: the list's room is content - view (%.0f)" % ks.max_scroll())
+	# the fling glides v0 x TAU in all (within 2 %), the same at 30, 60 and 120 frames a second
+	for v0: float in [300.0, 1500.0, 4000.0, 8000.0]:
+		for hz: float in [30.0, 60.0, 120.0]:
+			ks.scroll_to(1000.0, false)
+			ks.fling(v0)
+			var n := 0
+			var at_tau := -1.0
+			var t_tau := 0.0
+			while ks._flinging and n < 4000:
+				ks.step_for_test(1.0 / hz)
+				n += 1
+				if at_tau < 0.0 and float(n) / hz >= KineticScroll.TAU - 0.0001:
+					at_tau = ks.scroll_y - 1000.0
+					t_tau = float(n) / hz
+			var went := ks.scroll_y - 1000.0
+			var want := v0 * KineticScroll.TAU
+			_ok(fails, absf(went - want) <= 0.02 * want, "scroll: a %.0f u/s fling at %d fps glides v0 x TAU = %.1f u (got %.1f)" % [v0, int(hz), want, went])
+			var want_tau := KineticScroll.fling_at(v0, t_tau)
+			_ok(fails, absf(at_tau - want_tau) <= 0.005 * want_tau + 0.5, "scroll: the fling follows y0 + v0 TAU (1 - exp(-t / TAU)) at %d fps (%.1f, want %.1f)" % [int(hz), at_tau, want_tau])
+	# the cap and the floor
+	ks.scroll_to(1000.0, false)
+	ks.fling(50000.0)
+	while ks._flinging:
+		ks.step_for_test(1.0 / 60.0)
+	_ok(fails, absf(ks.scroll_y - 1000.0 - KineticScroll.V_MAX * KineticScroll.TAU) <= 0.02 * KineticScroll.V_MAX * KineticScroll.TAU, "scroll: a fling is capped at V_MAX (%.0f u)" % (ks.scroll_y - 1000.0))
+	ks.fling(40.0)
+	_ok(fails, not ks._flinging, "scroll: under V_MIN there is no fling")
+	# EDGES: the pull meets resistance and never passes STRETCH_MAX x the view; the stretch is at most 1.06
+	var e := _ks(800.0, 3000.0)
+	var mx := KineticScroll.STRETCH_MAX * 800.0
+	var o := 0.0
+	var prev := 0.0
+	var mono := true
+	for i in 4000:
+		o = KineticScroll.resist(o, -1.0, mx)
+		if o > prev:
+			mono = false
+		prev = o
+	_ok(fails, mono and o < 0.0 and o > -mx and o < -0.8 * mx, "scroll: a long pull past the top grows ever slower and stays under %.0f u (%.2f)" % [mx, o])
+	_ok(fails, is_equal_approx(KineticScroll.resist(-20.0, 5.0, mx), -15.0), "scroll: easing back from the edge is 1:1")
+	e.scroll_to(0.0, false)
+	e.drag_for_test(-5000.0)
+	var mov: Node2D = e._mover
+	_ok(fails, e.over_for_test() < 0.0 and e.over_for_test() > -mx and mov.scale.y > 1.0 and mov.scale.y <= 1.0 + KineticScroll.STRETCH_MAX + 0.0001 and absf(mov.position.y) < 0.001,
+		"scroll: pulled past its top the list stretches (scale %.4f, at most 1.06) anchored at the top" % mov.scale.y)
+	e.scroll_to(e.max_scroll(), false)
+	e.drag_for_test(5000.0)
+	var vl := 800.0
+	var anchored := (mov.position.y + mov.scale.y * (vl + e.max_scroll())) - vl
+	_ok(fails, e.over_for_test() > 0.0 and mov.scale.y <= 1.0 + KineticScroll.STRETCH_MAX + 0.0001 and absf(anchored) < 0.01, "scroll: past its end it stretches anchored at the bottom (the bottom stays put: %.3f)" % anchored)
+	# let go: the stretch springs back with EDGE (within 1 % in the token's time, then rests)
+	var f0 := Engine.get_process_frames() + 10
+	var peak := absf(e.over_for_test())
+	e.lift_for_test(0.0)
+	var t := 0.0
+	var at_settle := 999.0
+	var f := f0
+	while t < 1.0:
+		f += 1
+		Motion.step_for_test(1.0 / 120.0, f)
+		t += 1.0 / 120.0
+		if at_settle > 900.0 and absf(e.over_for_test()) <= 0.01 * peak:
+			at_settle = t
+	_ok(fails, at_settle <= float(Motion.SETTLE_S["EDGE"]) + 0.02 and e.over_for_test() == 0.0 and not Motion.moving(e, "@over"), "scroll: let go, the stretch is back within 1 %% in %.2f s (EDGE %.2f s) and rests" % [at_settle, float(Motion.SETTLE_S["EDGE"])])
+	# a fling into an edge is absorbed into the stretch: its peak is v / (e sqrt(k)) for the EDGE spring
+	var a := _ks(800.0, 3000.0)
+	a.scroll_to(a.max_scroll(), false)
+	a._spring_over(3000.0)
+	var top := 0.0
+	for i in 240:
+		f += 1
+		Motion.step_for_test(1.0 / 240.0, f)
+		top = maxf(top, a.over_for_test())
+	var want_peak := 3000.0 / (exp(1.0) * sqrt(Motion.EDGE.x))
+	_ok(fails, absf(top - want_peak) <= 0.02 * want_peak, "scroll: a 3000 u/s fling into the end stretches %.1f u at most (the EDGE spring: %.1f)" % [top, want_peak])
+	for i in 240:
+		f += 1
+		Motion.step_for_test(1.0 / 120.0, f)
+	_ok(fails, a.over_for_test() == 0.0 and absf(a.scroll_y - a.max_scroll()) < 0.01, "scroll: ... and comes back to rest at the end")
+	# a fling that runs into the end: it stops there and the speed goes into the stretch
+	var b := _ks(800.0, 3000.0)
+	b.scroll_to(b.max_scroll() - 100.0, false)
+	b.fling(4000.0)
+	var steps := 0
+	while b._flinging and steps < 200:
+		b.step_for_test(1.0 / 60.0)
+		steps += 1
+	_ok(fails, absf(b.scroll_y - b.max_scroll()) < 0.01 and Motion.moving(b, "@over"), "scroll: a fling into the end stops there and goes into the stretch")
+	Motion.stop(b, "@over")
+	# a map rubber-bands by moving (no scale)
+	var r := _ks(800.0, 3000.0)
+	r.edge_mode = 1
+	r.scroll_to(0.0, false)
+	r.drag_for_test(-300.0)
+	var rm: Node2D = r._mover
+	_ok(fails, rm.scale.y == 1.0 and rm.position.y > 0.0 and rm.position.y < mx, "scroll: a map rubber-bands by moving (%.1f u, scale 1)" % rm.position.y)
+	# the compatibility shim and the jump
+	r.lift_for_test(0.0)
+	Motion.stop(r, "@over")
+	r.scroll_vertical = 250
+	_ok(fails, r.scroll_vertical == 250 and is_equal_approx(r.scroll_y, 250.0), "scroll: scroll_vertical still reads and jumps (the old code keeps working)")
+	# a place that waits for the content to be tall enough (remember / keep_across_refill)
+	ScrollMemory.put("unit/test", 2500.0)
+	var w := KineticScroll.new()
+	w.size = Vector2(480, 800)
+	var wc := Control.new()
+	wc.custom_minimum_size = Vector2(0, 1000)
+	w.set_content(wc)
+	w.remember("unit/test")
+	w._layout()
+	var wc2 := Control.new()   # (the content grew: a fresh one, as minimum sizes do not update outside the tree)
+	wc2.custom_minimum_size = Vector2(0, 4000)
+	w.set_content(wc2)
+	w._layout()
+	wc.free()
+	_ok(fails, is_equal_approx(w.scroll_y, 2500.0), "scroll: a remembered place waits for the content to grow (%.0f)" % w.scroll_y)
+	ScrollMemory.forget("unit/test")
+	for x in [ks, e, a, b, r, w]:
+		(x as Node).free()
+
 # ---- Gesture ----
 static func _gesture(fails: Array) -> void:
+	Gesture.touch_ended()   # (a new touch: earlier checks may have left an owner)
 	_ok(fails, Gesture.axis(Vector2(5, 5)) == Gesture.AXIS_NONE and Gesture.axis(Vector2(12, 5)) == Gesture.AXIS_X and Gesture.axis(Vector2(12, 8)) == Gesture.AXIS_Y and Gesture.axis(Vector2(0, -11)) == Gesture.AXIS_Y,
 		"motion: Gesture decides the axis at SLOP, sideways only within 30 degrees of horizontal")
 	var a := RefCounted.new()
