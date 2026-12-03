@@ -397,7 +397,7 @@ class Bar extends Control:
 		var r := Rect2(6.0, size.y - 5.0, w, 4.0)
 		draw_rect(r, Color(1, 1, 1, 0.14))
 		draw_rect(Rect2(r.position, Vector2(w * k, 4.0)), col if k < 1.0 else UIKit.GOLD)
-		draw_string(ThemeDB.fallback_font if UIKit.title_font() == null else UIKit.title_font(), Vector2(0, size.y - 7.0), text, HORIZONTAL_ALIGNMENT_CENTER, size.x, 10, UIKit.SOFT)
+		draw_string(ThemeDB.fallback_font if UIKit.title_font() == null else UIKit.title_font(), Vector2(0, size.y - 7.0), text, HORIZONTAL_ALIGNMENT_CENTER, size.x, 11, UIKit.SOFT)
 
 # ------------------------------------------------------------------ where the counters are
 

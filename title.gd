@@ -551,7 +551,8 @@ func _layout() -> void:
 		if lt != null:
 			lt.size = Vector2(ht * 1.25, ht * 1.25)
 			lt.position = Vector2(x, y - ht * 0.55) - lt.size * 0.5
-	_bottom.position = Vector2(0, h - 150)
+	var gest := NavDock.gesture_inset(get_viewport())   # (2026-12-02 audit: Sign in and the version sat on the swipe-home strip)
+	_bottom.position = Vector2(0, h - 150 - gest)
 	_bottom.size = Vector2(w, 150)
 	var bw := minf(w - 80.0, 340.0)
 	_line.position = Vector2(0, 30)
@@ -563,10 +564,10 @@ func _layout() -> void:
 	_pct_l.position = Vector2((w + bw) * 0.5 - 60, 76)
 	_pct_l.size = Vector2(60, 16)
 	_centre(_tap, Vector2(w * 0.5, 50))
-	_sign.size = Vector2(190, 42)
+	_sign.size = Vector2(190, 44)
 	_sign.position = Vector2((w - 190.0) * 0.5, 82)
 	_ver.size = Vector2(120, 14)
-	_ver.position = Vector2(w - 132, h - 22)
+	_ver.position = Vector2(w - 132, h - 22 - gest)
 
 # ------------------------------------------------------------------ the logo moment
 

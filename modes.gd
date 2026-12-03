@@ -72,7 +72,7 @@ func _build() -> void:
 	top.add_theme_constant_override("separation", 10)
 	var back := UIKit.ghost_button("Back")
 	back.name = "BackButton"
-	back.custom_minimum_size = Vector2(70, 32)
+	back.custom_minimum_size = UIKit.BACK_SIZE
 	back.pressed.connect(_on_back_pressed)
 	top.add_child(back)
 	top.add_child(UIKit.screen_title("MODES"))
@@ -930,7 +930,7 @@ func _ladder() -> void:
 				pips.draw_arc(c, 10.0, 0.0, TAU, 32, col, 2.0, true)
 			else:
 				pips.draw_arc(c, 6.0, 0.0, TAU, 24, col, 1.5, true)
-			pips.draw_string(UIKit.title_font(), Vector2(c.x - 20.0, 36.0), str(i + 1), HORIZONTAL_ALIGNMENT_CENTER, 40.0, 10, Color(col, 0.9)))
+			pips.draw_string(UIKit.title_font(), Vector2(c.x - 20.0, 36.0), str(i + 1), HORIZONTAL_ALIGNMENT_CENTER, 40.0, 11, Color(col, 0.9)))
 	v.add_child(pips)
 	var nxt := Promotion.next(_save)
 	if nxt < 0:

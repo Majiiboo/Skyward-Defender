@@ -237,7 +237,7 @@ func _top_bar(col: VBoxContainer, text: String) -> HBoxContainer:
 	var top := HBoxContainer.new()
 	top.add_theme_constant_override("separation", 10)
 	var back := UIKit.ghost_button("Back")
-	back.custom_minimum_size = Vector2(70, 32)
+	back.custom_minimum_size = UIKit.BACK_SIZE
 	back.pressed.connect(func(): UIKit.go(self, "res://hub.tscn"))
 	top.add_child(back)
 	var tl := UIKit.title(text, 22, UIKit.TEXT)
@@ -388,7 +388,7 @@ func _build_run() -> void:
 	var top := HBoxContainer.new()
 	top.add_theme_constant_override("separation", 8)
 	var back := UIKit.ghost_button("Back")
-	back.custom_minimum_size = Vector2(64, 32)
+	back.custom_minimum_size = UIKit.BACK_SIZE
 	back.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	back.pressed.connect(func(): UIKit.go(self, "res://hub.tscn"))
 	top.add_child(back)
@@ -746,7 +746,7 @@ func _draw_carry() -> void:
 			_carry.draw_texture_rect(tex, Rect2(x0 + 2.0, y0 + 2.0, px - 4.0, px - 4.0), false)
 		if int(cd.n) > 1:
 			_carry.draw_circle(Vector2(x0 + px - 2.0, y0 + px - 3.0), 6.5, Color(0.02, 0.04, 0.08))
-			_carry.draw_string(_title_font, Vector2(x0 + px - 8.0, y0 + px + 1.0), str(int(cd.n)), HORIZONTAL_ALIGNMENT_CENTER, 12.0, 10, UIKit.GOLD)
+			_carry.draw_string(_title_font, Vector2(x0 + px - 8.0, y0 + px + 1.0), str(int(cd.n)), HORIZONTAL_ALIGNMENT_CENTER, 12.0, 11, UIKit.GOLD)
 		x0 += slot
 	x0 = w - 10.0 - wn * 44.0 + 4.0
 	for id in works:
