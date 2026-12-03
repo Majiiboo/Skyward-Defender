@@ -315,6 +315,9 @@ static func _draw_kind(c: CanvasItem, sh: String, k: String, core: Color, glow: 
 # STAND-IN LOOKS FOR THE SECOND SIX (2026-11-27), until Luna paints their shots. Each hero has a
 # silhouette of his own: feathers (Orbit), nuts / bolts / gears (Gizmo), chunks of ice (Tundra), ink
 # (Inkwell), foxfire wisps (Mirage), claw crescents and a small sun (Blaze). Light only, x = the way it flies.
+# Luna's job 5 (tools/cut_fx5.gd, REVIEW-fx5-prep.md) replaces them piece by piece as each file arrives:
+# orbit_lance (_draw_lance), tundra_boulder and blaze_ball (draw's painted path), inkwell_stream (draw_stream);
+# their hit / burst / bit_* pictures go through battle's _shot_fx like the first six's.
 static func _ngon(n: int, r: float, rot: float, r2: float = -1.0) -> PackedVector2Array:
 	var pts := PackedVector2Array()
 	for i in n:
@@ -330,7 +333,7 @@ static func _spin_tex(c: CanvasItem, t2: Texture2D, size: float, rot: float, col
 	c.draw_primitive(PackedVector2Array([-a - b, a - b, a + b, -a + b]), PackedColorArray([col, col, col, col]),
 		PackedVector2Array([Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1)]), t2)
 
-static func _draw_hero_kind(c: CanvasItem, sh: String, k: String, core: Color, glow: Color, big: float, seed: int, t: float, age: float) -> bool:
+static func _draw_hero_kind(c: CanvasItem, sh: String, k: String, core: Color, glow: Color, big: float, seed: int, t: float, age: float, element: String = "") -> bool:
 	match k:
 		"feather":
 			match sh:
@@ -343,7 +346,7 @@ static func _draw_hero_kind(c: CanvasItem, sh: String, k: String, core: Color, g
 					c.draw_line(Vector2(-L * 0.2, 0), Vector2(-L * 0.46, -W * 1.25), Color(core, 0.75), 1.0)
 					c.draw_line(Vector2(-L * 0.2, 0), Vector2(-L * 0.46, W * 1.25), Color(core, 0.75), 1.0)
 				"lance":     # the sniper round (2026-11-30): a long, thin, bright tracer with a hard white point
-					_draw_lance(c, core, glow, big, t, seed)
+					_draw_lance(c, core, glow, big, t, seed, element)
 				"boulder":   # a moon disc: a bright round with a crescent of shade and a thin ring
 					var R := 11.5 * big
 					c.draw_circle(Vector2.ZERO, R * 1.8, Color(glow, 0.14))
@@ -448,6 +451,8 @@ static func _draw_hero_kind(c: CanvasItem, sh: String, k: String, core: Color, g
 					for i in 3:
 						c.draw_circle(Vector2(-R * (1.4 + 0.8 * i), sin(t * 8.0 + i + seed) * 3.0), R * (0.3 - 0.07 * i), Color(glow, 0.6 - 0.15 * i))
 				_:
+					if element != "" and tex(element, "stream") != null:   # Luna's painted ribbon (draw_stream) needs no droplets on each bolt, like the first six's glint
+						return true
 					c.draw_circle(Vector2(0, wob * 2.0), 2.6 * big, Color(glow, 0.75))   # droplets riding the jet
 			return true
 		"wisp":
@@ -508,8 +513,15 @@ static func _draw_hero_kind(c: CanvasItem, sh: String, k: String, core: Color, g
 
 # A LANCE: one sniper round. A tracer far longer than it is wide: the glow thins out to nothing behind
 # it, the core is a hair of near-white light, the head a hard point. Drawn with x = the way it flies.
-static func _draw_lance(c: CanvasItem, core: Color, glow: Color, big: float, t: float, seed: int) -> void:
+static func _draw_lance(c: CanvasItem, core: Color, glow: Color, big: float, t: float, seed: int, element: String = "") -> void:
 	var L := 150.0 * big           # the tracer behind the round
+	var lt := tex(element, "lance") if element != "" else null
+	if lt != null:   # Luna's feather tracer (tools/cut_fx5.gd: cut to what is lit, its point at the right): over the same length as the code tracer, its own shape for the height
+		var x1 := 21.0 * big
+		var lw := L + x1
+		var lh := lw * lt.get_height() / float(lt.get_width())
+		c.draw_texture_rect(lt, Rect2(-L, -lh * 0.5, lw, lh), false, Color.WHITE)
+		return
 	var n := 8
 	for i in n:
 		var u0 := float(i) / n
@@ -591,7 +603,7 @@ static func draw(c: CanvasItem, sh: String, element: String, big: float, seed: i
 	var core: Color = cols[0]
 	var glow: Color = cols[1]
 	var fl := 0.85 + 0.15 * sin(t * 31.0 + seed * 1.7)   # flicker
-	if HERO.has(element) and not painted and _draw_hero_kind(c, sh, k, core, glow, big, seed, t, age):
+	if HERO.has(element) and not painted and _draw_hero_kind(c, sh, k, core, glow, big, seed, t, age, element):
 		return true
 	if (k == "volt" or k == "dark" or k == "shade") and not painted and _draw_kind(c, sh, k, core, glow, big, seed, t):
 		return true
@@ -621,6 +633,9 @@ static func draw(c: CanvasItem, sh: String, element: String, big: float, seed: i
 			if bt != null:   # Luna's snowball: its loose flakes trail behind it
 				var S := 21.0 * big / BALL_FILL
 				c.draw_circle(Vector2(-r * 1.9, sin(t * 14.0 + seed) * 1.2), r * 0.7, Color(glow, 0.14))
+				if k == "claw":   # Blaze's flame-claw (job 5): leaning left or right like the code claws, the same size as the snowball picture
+					_spin_tex(c, bt, S, 0.5 if seed % 2 == 0 else -0.5, Color(1, 1, 1, 0.96))
+					return true
 				c.draw_texture_rect(bt, Rect2(-S * 0.5, -S * 0.5, S, S), false, Color(1, 1, 1, 0.96))
 				return true
 			for i in 3:   # a short trail of puffs
@@ -671,7 +686,7 @@ static func draw(c: CanvasItem, sh: String, element: String, big: float, seed: i
 				c.draw_circle(Vector2.ZERO, R, Color(glow.lerp(core, 0.3), 0.95))
 				c.draw_circle(Vector2(R * 0.12, 0), R * 0.6 * fl, core)
 		"lance":   # a sniper round in any element (only Orbit fires one today)
-			_draw_lance(c, core, glow, big, t, seed)
+			_draw_lance(c, core, glow, big, t, seed, element)
 		_:
 			return false
 	return true

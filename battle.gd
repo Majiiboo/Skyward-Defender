@@ -283,7 +283,14 @@ const DOUBLE_CHANCE := 0.2        # how often a pick offers one of its cards twi
 var _double_force := 0             # captures: 1 = every pick carries the offer
 var sparks: Array = []
 var rings: Array = []
+var _pops: Array = []              # enemy deaths drawn with Luna's pop frames (fx/death/, light, additive): only while they exist
 var floaters: Array = []
+# LUNA'S DEATH POP (job 5, tools/cut_fx5.gd -> fx/death/pop_0..4.png + sparks_0..3.png): loaded once a run of the
+# game. Empty while she has not painted them: an enemy's death is then the old thin ring and dots (_burst).
+static var _pop_tex: Array[Texture2D] = []
+static var _dspark_tex: Array[Texture2D] = []
+static var _death_loaded := false
+const DEATH_SPARK_PX := 10.0       # how big a spark picture is drawn (the old dot was 4 px across, its picture has a glow round it)
 var next_enemy_id := 0
 var stat_shots := 0
 var stat_hits := 0
@@ -479,6 +486,7 @@ func _ready() -> void:
 			_tex["part_" + k] = load("res://parts/%s.png" % k)
 	for n in FX_NAMES:
 		_fx_tex[n] = load("res://fx/%s.png" % n)
+	_death_load()   # Luna s death pop (fx/death/), when it is there
 	_bfx_load()   # Luna s boss shots (fx/boss/)
 	_mx.setup()   # Luna s motion extras (motion_fx.gd, fx/motion/)
 	# Luna s effects pack 1 (tools/cut_fx1.gd -> fx/pack1/): each picture replaces a code-drawn shape
@@ -742,7 +750,7 @@ func _start_stage() -> void:
 	for cid in Array(sv0.get("cards_seen", [])):
 		_cards_seen_k[String(cid)] = true
 	_intro = {}
-	sparks.clear(); rings.clear(); floaters.clear()
+	sparks.clear(); rings.clear(); floaters.clear(); _pops.clear()
 	fxs.clear()
 	stat_pilot_dmg = 0.0
 	stat_special_dmg = 0.0
@@ -3594,7 +3602,7 @@ func _kill(e: Dictionary) -> void:
 	_kills_by[e.type] = int(_kills_by.get(e.type, 0)) + 1
 	if _is_boss(e) and not e.get("mini", false):
 		_hq_boss = true
-	_burst(e.pos, float(e.r), Color(1.0, 0.8, 0.4), 12 if _is_boss(e) else 7)
+	_death_burst(e.pos, float(e.r), Color(1.0, 0.8, 0.4), 12 if _is_boss(e) else 7)
 	if _is_boss(e):
 		hitstop = 0.18
 		shake = maxf(shake, 0.8)
@@ -3816,6 +3824,56 @@ func _burst(p: Vector2, radius: float, col: Color, count: int = 7) -> void:
 	for k in count:
 		sparks.append({"pos": p, "vel": Vector2(rng.randf_range(-120, 120), rng.randf_range(-120, 120)), "life": 0.4, "col": col})
 
+# AN ENEMY'S DEATH (Luna's job 5). Without her pictures: exactly _burst (the thin ring and the dots). With them:
+# her five pop frames over the same 0.4 s, as big as the ring grew, tinted the same colour, and the sparks fly
+# the same way as her spark pictures. The random numbers drawn are the same as _burst's, so nothing else changes.
+func _death_burst(p: Vector2, radius: float, col: Color, count: int = 7) -> void:
+	if _pop_tex.is_empty():
+		_burst(p, radius, col, count)
+		return
+	_pops.append({"pos": p, "life": 0.4, "max": 0.4, "r": radius * 2.6, "col": col})
+	for k in count:
+		var v := Vector2(rng.randf_range(-120, 120), rng.randf_range(-120, 120))
+		var s := {"pos": p, "vel": v, "life": 0.4, "col": col}
+		if not _dspark_tex.is_empty():
+			s["pic"] = (k + int(absf(v.x) + absf(v.y))) % _dspark_tex.size()   # (from the throw itself: no extra random number)
+		sparks.append(s)
+
+static func _death_load() -> void:
+	if _death_loaded:
+		return
+	_death_loaded = true
+	for i in 5:
+		var pp := "res://fx/death/pop_%d.png" % i
+		if ResourceLoader.exists(pp):
+			_pop_tex.append(load(pp) as Texture2D)
+	for i in 4:
+		var sp := "res://fx/death/sparks_%d.png" % i
+		if ResourceLoader.exists(sp):
+			_dspark_tex.append(load(sp) as Texture2D)
+
+# on the light layer: the pop frame for how far along it is, then the spark pictures, each turned the way it flies
+func _draw_death_pops() -> void:
+	if _pops.is_empty() and _dspark_tex.is_empty():
+		return
+	var n := _pop_tex.size()
+	_fx.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	for r in _pops:
+		var k: float = 1.0 - float(r.life) / float(r.max)
+		var w: float = float(r.r) * 2.0
+		var c: Color = r.col
+		_fx.draw_texture_rect(_pop_tex[mini(int(k * n), n - 1)], Rect2(Vector2(r.pos) - Vector2(w, w) * 0.5, Vector2(w, w)), false, Color(c.r, c.g, c.b, 1.0 - 0.35 * k))
+	if _dspark_tex.is_empty():
+		return
+	var h := DEATH_SPARK_PX * 0.5
+	for s in sparks:
+		if not s.has("pic"):
+			continue
+		var sc: Color = s.col
+		_fx.draw_set_transform(Vector2(s.pos), Vector2(s.vel).angle(), Vector2.ONE)
+		_fx.draw_texture_rect(_dspark_tex[int(s.pic)], Rect2(-h, -h, DEATH_SPARK_PX, DEATH_SPARK_PX), false, Color(sc.r, sc.g, sc.b, clampf(float(s.life) * 2.5, 0.0, 1.0)))
+	_fx.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
 func _float_text(p: Vector2, text: String, col: Color, big: bool = false) -> void:
 	floaters.append({"pos": p + Vector2(rng.randf_range(-6, 6), 0), "text": text, "life": 1.1 if big else (2.2 if text.length() > 8 else 0.9), "col": col, "big": big})
 
@@ -3881,6 +3939,13 @@ func _step_effects(delta: float) -> void:
 		if r.life > 0.0:
 			live.append(r)
 	rings = live
+	if not _pops.is_empty():
+		live = []
+		for r in _pops:
+			r.life -= delta
+			if r.life > 0.0:
+				live.append(r)
+		_pops = live
 	live = []
 	for f in floaters:
 		f.pos.y -= 40.0 * delta
@@ -6358,6 +6423,8 @@ func _draw() -> void:
 		var k: float = 1.0 - r.life / r.max
 		draw_arc(r.pos, r.r * k, 0.0, TAU, 20, Color(r.col, (1.0 - k) * 0.7), 2.0, true)
 	for s in sparks:
+		if s.has("pic"):   # a death spark with Luna s picture: drawn on the light layer (_draw_death_pops)
+			continue
 		Backdrop.dot(self, s.pos, 2.0, Color(s.col, clampf(s.life * 2.5, 0.0, 1.0)))
 	for f in (floaters if not picking else []):
 		var big: bool = f.get("big", false)
@@ -6687,6 +6754,7 @@ func _draw_fx() -> void:
 	_draw_bossfx()   # Luna s boss shots: noted by the fight s drawing, drawn here as light
 	_hk_draw()   # the second six: cones, ability effects
 	_mx.draw_light(_fx, soldier_pos, Backdrop.core_eye(FIELD_W, BASE_Y))   # Luna s motion extras (motion_fx.gd)
+	_draw_death_pops()   # Luna s death pop and its sparks (light, like fx/impact.png), when painted
 	for f in _fxs_by_picture():
 		var k: float = 1.0 - f.life / f.max
 		var tex: Texture2D = _fx_tex[f.tex]
@@ -12332,6 +12400,20 @@ func _dbg_fx2b(set_id: String = "scavenger") -> void:
 			_fx_add(names[i], Vector2(80.0 + 160.0 * (i % 3), 420.0 + 130.0 * (i / 3)) + Vector2(80.0 if i >= 3 else 0.0, 0.0), STRIKE_R * 2.1, 40.0, 0.0, 1.35, Color.WHITE)
 	if not _bcards.has("coolant_vent"):
 		_bcards.append("coolant_vent")
+
+# capture hook (CAP_CALL="_dbg_fx5"): a row of enemy deaths, each a little further along, so every pop frame
+# shows in one picture (the old ring and dots while Luna's pop is not there), then again every 0.5 s
+func _dbg_fx5() -> void:
+	wave_spawn_t = 999.0
+	for i in 5:
+		_death_burst(Vector2(60.0 + 90.0 * i, 300.0), 22.0, Color(1.0, 0.8, 0.4), 7)
+		var age := 0.4 * (float(i) + 0.5) / 5.0
+		if not _pops.is_empty():
+			_pops[-1].life = 0.4 - age
+		else:
+			rings[-1].life = 0.4 - age
+	_death_burst(Vector2(240.0, 460.0), 60.0, Color(0.5, 1.0, 0.6), 12)
+	get_tree().create_timer(0.5).timeout.connect(_dbg_fx5)
 
 # captures: jump a Boss Rush to round k (12+ = a pair)
 func _dbg_rush(k) -> void:

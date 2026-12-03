@@ -108,6 +108,7 @@ func _initialize() -> void:
 	await _check_home_sweep()    # (after it: Home is built on a test save and needs a few frames)
 	await _check_heroes_page()   # (the Heroes page itself: it waits for the page to build too)
 	await _check_store_page()    # (it too waits for the Store page to build itself)
+	await _check_fx5_prep()      # (draws the four heroes' shots for real: waits two frames)
 	await _check_ad_stand_in()   # (the tree runs by then; waits one stand-in ad, about 1.7 s)
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
@@ -5207,3 +5208,37 @@ func _check_night_round5() -> void:
 			continue
 		var sz: Vector2 = hf.get_multiline_string_size(it, HORIZONTAL_ALIGNMENT_LEFT, 236.0, 11)
 		_expect(sz.y <= two, "round5: the %s intro is cut off on its card (%d px over 2 lines): %s" % [eid, roundi(sz.y - two), it])
+
+# LUNA'S JOB 5 READY (REVIEW-fx5-prep.md): the death pop and the shots of Orbit, Tundra, Inkwell and Blaze use her
+# pictures only when they are there; without them the fight looks exactly as before (the thin ring and the dots,
+# the code shots), and every shot of the four still draws
+func _check_fx5_prep() -> void:
+	_expect(load("res://tools/cut_fx5.gd") != null, "fx5: the cutter tools/cut_fx5.gd loads")
+	var B = load("res://battle.gd")
+	B._death_load()
+	var has_pop := ResourceLoader.exists("res://fx/death/pop_0.png")
+	var bn = B.new()
+	bn._death_burst(Vector2(100, 100), 20.0, Color(1.0, 0.8, 0.4), 7)
+	if has_pop:
+		_expect(bn._pops.size() == 1 and bn.rings.is_empty() and bn.sparks.size() == 7, "fx5: with Luna's pop an enemy's death plays her frames (no ring) and throws its 7 sparks")
+	else:
+		_expect(bn._pops.is_empty() and bn.rings.size() == 1 and bn.sparks.size() == 7 and not (bn.sparks[0] as Dictionary).has("pic"), "fx5: without Luna's pop an enemy's death is today's ring and 7 dots")
+	bn.free()
+	var miss := []
+	for h in ["orbit", "tundra", "inkwell", "blaze"]:
+		for p in ["lance", "ball", "boulder", "hit", "burst", "stream", "stream_end", "bit_0"]:
+			if Shots.tex(h, p) != null and not ResourceLoader.exists("res://fx/shots/%s_%s.png" % [h, p]):
+				miss.append("%s_%s" % [h, p])
+	_expect(miss.is_empty(), "fx5: a shot picture is only used when its file is there (%s)" % str(miss))
+	# every shape the four fire, drawn for real (pictures or the code stand-ins), and their streams
+	var gs := GDScript.new()
+	gs.source_code = "extends Node2D\nvar n := 0\nfunc _draw() -> void:\n\tn = 0\n\tfor h in [\"orbit\", \"tundra\", \"inkwell\", \"blaze\"]:\n\t\tfor sh in [\"pellet\", \"ball\", \"stream\", \"boulder\", \"lance\"]:\n\t\t\tfor big in [1.0, 1.6]:\n\t\t\t\tdraw_set_transform(Vector2(200, 300), -PI / 2.0, Vector2.ONE)\n\t\t\t\tif Shots.draw(self, sh, h, big, 3, 1.25, 0.1):\n\t\t\t\t\tn += 1\n\t\tdraw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)\n\t\tShots.draw_stream(self, PackedVector2Array([Vector2(200, 600), Vector2(200, 500), Vector2(205, 400), Vector2(210, 300)]), h, 1.25, 340.0)\n"
+	_expect(gs.reload() == OK, "fx5: the shot drawing test builds")
+	var nd: Node2D = Node2D.new()
+	nd.set_script(gs)
+	root.add_child(nd)
+	nd.queue_redraw()
+	await process_frame
+	await process_frame
+	_expect(int(nd.get("n")) == 40, "fx5: every shape of Orbit, Tundra, Inkwell and Blaze draws (%d of 40)" % int(nd.get("n")))
+	nd.queue_free()
