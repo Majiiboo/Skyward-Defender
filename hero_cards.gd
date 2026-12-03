@@ -611,7 +611,7 @@ static func show(host: Control, hero_id: String, save: Dictionary) -> Control:
 	ctx["layer"] = layer   # (its tabs' NEW painter: _tabs_news)
 	var body: VBoxContainer = r.body
 	var foot: VBoxContainer = r.foot
-	var sc := body.get_parent() as ScrollContainer
+	var sc := KineticScroll.of(body)
 	var col := sc.get_parent() as VBoxContainer
 	# the head stays put above the scroller: his name and level, and the sub-tabs
 	var head := VBoxContainer.new()
@@ -644,8 +644,11 @@ static func show(host: Control, hero_id: String, save: Dictionary) -> Control:
 		counts.append(of_kind(String(k), hero_id).size())
 	var badges: Array = []
 	var tabs := UIKit.tabs(names, func(i: int):
+		# each kind keeps where it was scrolled to for the session (MOTION-STANDARD 2.3, phase 3)
+		if layer.has_meta("tab"):
+			ScrollMemory.put("cards/%s/%d" % [hero_id, int(layer.get_meta("tab", 0))], sc.scroll_y)
 		_fill(body, String(Cards.KIND_ORDER[i]), ctx, host)
-		sc.scroll_vertical = 0
+		sc.scroll_to(maxf(ScrollMemory.at("cards/%s/%d" % [hero_id, i]), 0.0), false)
 		for j in badges.size():
 			(badges[j] as Control).visible = j != i
 		layer.set_meta("tab", i)

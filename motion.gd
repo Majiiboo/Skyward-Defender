@@ -431,6 +431,10 @@ func tag(fam: String) -> void:
 # ================================================================================================ input
 
 func _input(event: InputEvent) -> void:
+	# (phase 3) the "finger left" events Gesture.cancel_press sends are not a finger: on the PC its release ended the
+	# real mouse "finger" and with it the touch's owner, mid-scroll
+	if Gesture.sending():
+		return
 	_touched = true
 	if event is InputEventScreenTouch:
 		var st := event as InputEventScreenTouch

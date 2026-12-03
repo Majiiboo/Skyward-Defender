@@ -67,15 +67,10 @@ func _page_eps(s: MSpring) -> void:
 		s.eps = 0.1 / maxf(size.x, 1.0)
 
 # the page's scroller (fit_height pagers only: the whole page scrolls)
-func _scroller() -> ScrollContainer:
+func _scroller() -> KineticScroll:
 	if not fit_height:
 		return null
-	var n := get_parent()
-	while n != null:
-		if n is ScrollContainer:
-			return n as ScrollContainer
-		n = n.get_parent()
-	return null
+	return KineticScroll.of(get_parent())
 
 # pages about to come in (not on show now) are drawn so their top is at the top of the view when the page is
 # scrolled down past the pager's top; pages on show keep their place
@@ -83,8 +78,8 @@ func _drop_in(pages: Array[int]) -> void:
 	var sc := _scroller()
 	var dy := 0.0
 	if sc != null and is_inside_tree():
-		var top := global_position.y - sc.global_position.y + float(sc.scroll_vertical)   # the pager's top in the scroll
-		dy = maxf(float(sc.scroll_vertical) - top, 0.0)
+		var top := global_position.y - sc.global_position.y + sc.scroll_y   # the pager's top in the scroll
+		dy = maxf(sc.scroll_y - top, 0.0)
 	for p in pages:
 		if p >= 0 and p < _pages.size() and not _live.has(p):
 			_dy[p] = dy
@@ -260,9 +255,9 @@ func _arrived() -> void:
 	var dy := _dy[_target] if _target < _dy.size() else 0.0
 	var sc := _scroller()
 	if dy != 0.0 and sc != null:
-		var by := minf(dy, float(sc.scroll_vertical))
+		var by := minf(dy, sc.scroll_y)
 		# (not motion: a re-base in the same frame as the page's own move back up, so nothing on screen moves)
-		sc.get_v_scroll_bar().value = roundf(float(sc.scroll_vertical) - by)
+		sc.scroll_to(sc.scroll_y - by, false)
 	for p in _dy.size():
 		_dy[p] = 0.0
 	if _target < _pages.size():
@@ -317,13 +312,11 @@ func _covered(at: Vector2) -> bool:
 	if not (hov == self or is_ancestor_of(hov)):
 		return true   # a pop-up, a sheet or the bar is over the pages there
 	var n: Node = hov
-	while n != null and n != self:   # a sideways list or a slider keeps a sideways touch
+	# a slider keeps a sideways touch; a sideways list (KineticScroll) claims it first through Gesture while it can
+	# still move that way, and hands it to the pages at its end (phase 3)
+	while n != null and n != self:
 		if n is Slider or n is LineEdit:
 			return true
-		if n is ScrollContainer:
-			var sc := n as ScrollContainer
-			if sc.horizontal_scroll_mode != ScrollContainer.SCROLL_MODE_DISABLED and sc.get_h_scroll_bar().max_value > sc.size.x + 1.0:
-				return true
 		n = n.get_parent()
 	return not get_global_rect().has_point(at)
 
