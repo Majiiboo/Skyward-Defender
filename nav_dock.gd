@@ -44,6 +44,24 @@ var _mat: ShaderMaterial
 # copied the WHOLE screen in the middle of every frame for a bar that covers a tenth of it. The dock now
 # shrinks that copy to its own rectangle (the look is the same: the blur only ever read what is behind
 # the bar), and in Battery saver it switches the copy off and draws a plain pill (nav_glass_flat.gdshader).
+# THE BAR'S LOOK (Rudy 2026-12-02: "the whole thing is not doing it for me"). "floating" = the floating crystal
+# (nav_crystal.gdshader: a deep glass bar with a lit top edge and a soft glow, a raised round socket for
+# Battle in the middle, a glowing orb behind the open tab's icon that slides with a light trail; never reads
+# the screen). "old" = the glass pill + blue capsule above (blur on PC, flat navy on phones).
+const NAV_STYLE := "floating"
+const F_SIDE := 10.0           # floating: the bar sits this far in from the screen sides
+const F_TOP := 10.0            # ... starts this far below the dock's top (under bump_h)
+const F_BOTTOM := 10.0         # ... ends this far above the screen bottom
+const F_ORB_R := 31.0          # the orb's radius
+const F_SOCKET_R := 33.0       # the Battle socket's radius
+const F_LIFT := 6.0            # an open icon rides this far up (its name shows under it); NavIcon uses it too
+var floating := false          # set by setup
+var battle_tab: Control        # the socket sits under this tab (hub.gd sets it)
+var _trail_x := 0.0            # the trail's end: lags behind the orb, catches up at rest
+
+static func is_floating() -> bool:
+	return UIKit.CLEAN and NAV_STYLE == "floating"
+
 const BB_NAME := "NavBackBuffer"
 const BB_GROW := 16.0          # room for the blur's reach (9 px) and the capsule's glow
 var _bb: BackBufferCopy
@@ -52,7 +70,14 @@ var _flat := false
 func _fit_backbuffer() -> void:
 	if _mat == null:
 		return
-	var lite := Perf.lite() or OS.has_feature("mobile")   # (phone, 2026-12-02: the blur read a stale, blocky copy of the screen on the S25: a fuzzy blue blob behind Battle)
+	if floating:   # the crystal never reads the screen: the copy stays off
+		if _bb == null or not is_instance_valid(_bb):
+			var fp := get_parent()
+			_bb = (fp.get_node_or_null(BB_NAME) as BackBufferCopy) if fp != null else null
+		if _bb != null and _bb.copy_mode != BackBufferCopy.COPY_MODE_DISABLED:
+			_bb.copy_mode = BackBufferCopy.COPY_MODE_DISABLED
+		return
+	var lite :=Perf.lite() or OS.has_feature("mobile")   # (phone, 2026-12-02: the blur read a stale, blocky copy of the screen on the S25: a fuzzy blue blob behind Battle)
 	if lite != _flat:
 		_flat = lite
 		_mat.shader = load("res://nav_glass_flat.gdshader" if _flat else "res://nav_glass.gdshader")
@@ -75,9 +100,10 @@ func setup(bar: Control) -> void:
 	_bar = bar
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	glass = UIKit.CLEAN
+	floating = is_floating()
 	if glass:
 		_mat = ShaderMaterial.new()
-		_mat.shader = load("res://nav_glass.gdshader")
+		_mat.shader = load("res://nav_crystal.gdshader" if floating else "res://nav_glass.gdshader")
 		material = _mat
 	_follow_bar()
 
@@ -88,6 +114,7 @@ func snap_to_tab(tab: Control, edge: int) -> void:
 	_kill_tween()
 	notch_x = _target_x()
 	slide_p = 1.0
+	_trail_x = notch_x + bump_w * 0.5
 
 func slide_to_tab(tab: Control, edge: int) -> void:
 	_tab = tab
@@ -131,12 +158,41 @@ func _update_glass() -> void:
 	_mat.set_shader_parameter("cap", Vector4(cap.position.x, cap.position.y, cap.size.x, cap.size.y))
 	_mat.set_shader_parameter("cap_a", 1.0 if _tab != null else 0.0)
 
+# the floating crystal's shapes, in this node's own pixels (nav_crystal.gdshader draws them)
+func _update_crystal(delta: float) -> void:
+	var pill := Rect2(F_SIDE, bump_h + F_TOP, size.x - F_SIDE * 2.0, size.y - bump_h - F_TOP - F_BOTTOM)
+	_mat.set_shader_parameter("pill", Vector4(pill.position.x, pill.position.y, pill.size.x, pill.size.y))
+	if battle_tab != null and is_instance_valid(battle_tab):
+		var bc := battle_tab.get_global_rect().get_center() - global_position
+		_mat.set_shader_parameter("socket", Vector3(bc.x, bc.y - F_LIFT, F_SOCKET_R))
+	var ox := notch_x + bump_w * 0.5
+	var oy := pill.get_center().y
+	var on_battle := false
+	if _tab != null and is_instance_valid(_tab):
+		oy = _tab.get_global_rect().get_center().y - global_position.y - F_LIFT + 2.0   # (a touch low: the orb is a lens the icon stands on)
+		on_battle = _tab == battle_tab
+		if on_battle:
+			oy -= 2.0   # in the socket: dead centre
+	# the trail: its end follows the orb a little late, so a slide leaves a streak that shrinks back into it
+	_trail_x = lerpf(_trail_x, ox, 1.0 - exp(-delta * 6.0))
+	if absf(_trail_x - ox) < 0.5:
+		_trail_x = ox
+	var p := clampf(slide_p, 0.0, 1.0)
+	var kx := NavIcon._k(p, [[0.0, 1.0], [0.35, 1.3], [0.75, 0.94], [1.0, 1.0]])
+	var ky := NavIcon._k(p, [[0.0, 1.0], [0.35, 0.86], [0.75, 1.04], [1.0, 1.0]])
+	var r := F_SOCKET_R - 5.0 if on_battle else F_ORB_R   # in the socket the orb fills its bowl
+	_mat.set_shader_parameter("orb", Vector4(ox, oy, r, 1.0 if _tab != null else 0.0))
+	_mat.set_shader_parameter("orb_k", Vector2(kx, ky))
+	_mat.set_shader_parameter("trail_x", _trail_x)
+	_mat.set_shader_parameter("socket_on", 1.0 if on_battle else 0.0)
+	_mat.set_shader_parameter("pulse", 0.0 if Perf.lite() else 1.0)   # (Battery saver: the screen is not redrawn each frame)
+
 func _kill_tween() -> void:
 	if _tween != null and _tween.is_valid():
 		_tween.kill()
 	_tween = null
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	_follow_bar()
 	if _slide_wait > 0:
 		_slide_wait -= 1
@@ -151,7 +207,10 @@ func _process(_delta: float) -> void:
 		var x := _target_x()
 		if absf(x - notch_x) > 0.5:
 			notch_x = x
-	if glass:
+	if floating:
+		_update_crystal(delta)
+		_fit_backbuffer()
+	elif glass:
 		_update_glass()
 		_fit_backbuffer()
 

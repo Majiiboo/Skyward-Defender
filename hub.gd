@@ -1143,6 +1143,11 @@ func _setup_nav() -> void:
 			var ic := NavIcon.new()
 			ic.name = "NavIcon"
 			ic.set_anchors_preset(Control.PRESET_FULL_RECT)
+			if NavDock.is_floating():   # the floating crystal: icons 15% bigger (Battle a little more, in its
+				ic.soft = true          # socket), closed ones dimmed but still in colour
+				ic.big = 1.27 if tab == "NavBattle" else 1.15
+				ic.lift = NavDock.F_LIFT
+				ic.lift_closed = NavDock.F_LIFT if tab == "NavBattle" else 0.0
 			nb.add_child(ic)
 			ic.setup(NAV_KIND[tab])
 			ic.set_open(tab == "NavBattle")
@@ -1168,6 +1173,12 @@ func _setup_nav() -> void:
 		if UIKit.CLEAN:   # the name shows only under the open tab, in Oxanium caps
 			nl.text = String(NAV_NAMES[tab]).to_upper()
 			nl.add_theme_font_override("font", UIKit.title_font())
+			if NavDock.is_floating():   # a little cyan glow under the name, so it reads on the orb's light pool
+				nl.add_theme_color_override("font_shadow_color", Color(0.31, 0.88, 1.0, 0.45))
+				nl.add_theme_constant_override("shadow_outline_size", 4)
+				nl.add_theme_constant_override("shadow_offset_x", 0)
+				nl.add_theme_constant_override("shadow_offset_y", 0)
+				nl.add_theme_constant_override("outline_size", 0)
 		_paint_nav_label(tab, tab == "NavBattle")
 		if UIKit.CLEAN:   # start already faded (no flash of every name while the game opens)
 			nl.modulate.a = 1.0 if tab == "NavBattle" else 0.0
@@ -1206,7 +1217,11 @@ func _setup_view_manager() -> void:
 	move_child(_frost, _view_container.get_index())
 	_nav_dock = NavDock.new()
 	_nav_dock.name = "NavDock"
-	if UIKit.CLEAN:   # the glass pill: room above for the capsule + its glow, a capsule width
+	if NavDock.is_floating():   # the floating crystal: room above for the Battle socket, the orb's halo and the glow
+		_nav_dock.bump_h = 18.0
+		_nav_dock.bump_w = 70.0
+		_nav_dock.battle_tab = _nav_btn("NavBattle")
+	elif UIKit.CLEAN:   # the glass pill: room above for the capsule + its glow, a capsule width
 		_nav_dock.bump_h = 14.0
 		_nav_dock.bump_w = 70.0
 		# a fresh copy of the screen right before the dock, so its blur sees the open page
@@ -1689,7 +1704,7 @@ func _paint_nav_label(tab: String, on: bool) -> void:
 	if UIKit.CLEAN:
 		# icons only; the open tab's name fades in under it (cyan for every tab, Battle too;
 		# white inside the blue capsule)
-		l.add_theme_color_override("font_color", Color(0.95, 0.98, 1.0) if _nav3 else CYAN)
+		l.add_theme_color_override("font_color", Color(0.86, 0.97, 1.0) if NavDock.is_floating() else (Color(0.95, 0.98, 1.0) if _nav3 else CYAN))
 		l.create_tween().tween_property(l, "modulate:a", 1.0 if on else 0.0, 0.22)
 		return
 	l.add_theme_color_override("font_color", (GOLD if tab == "NavBattle" else CYAN) if on else MUTED)
@@ -1898,6 +1913,14 @@ func _refresh_dots(s: Dictionary) -> void:
 	UIKit.dot(_nav_btn("NavQuests"), at.quests)
 	UIKit.dot(_nav_btn("NavStore"), at.store)
 	UIKit.dot(_nav_btn("NavGear"), at.gear)
+	if NavDock.is_floating():   # the bigger icons: the dot sits out on the icon's shoulder, clear of the picture
+		for tab in ["NavQuests", "NavStore", "NavGear"]:
+			var d := _nav_btn(tab).get_node_or_null("Dot") as Control
+			if d != null:
+				d.offset_left = -6.0
+				d.offset_right = 4.0
+				d.offset_top = 2.0
+				d.offset_bottom = 12.0
 	var want := {"DailyButton": at.quests, "GiftsButton": at.store, "PatrolButton": at.patrol, "SeasonButton": Season.claimable(s), "ResearchButton": Research.wants(s)}
 	for id in want:
 		if _dot_btns.has(id) and is_instance_valid(_dot_btns[id]):
