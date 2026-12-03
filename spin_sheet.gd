@@ -133,7 +133,7 @@ class Wheel extends Control:
 static func show(host: Control, on_done: Callable = Callable()) -> void:
 	# THE HOUSE SHEET (night round 4): it was a hand-built drawer with a flat dim, no drag, no Close at all and a hard
 	# cut on closing. Now UIKit.sheet_frame: SPIN and Close pinned at the foot; while the wheel turns, the dim, the
-	# drag and Close are switched off (a disabled dim is skipped by Back and by the drag), so it cannot close mid-turn
+	# drag and Close are switched off (a disabled dim stops the drag), and the layer's own "back" meta swallows Back
 	var fr := UIKit.sheet_frame(host, on_done)
 	var v: VBoxContainer = fr.body
 	var foot: VBoxContainer = fr.foot
@@ -189,6 +189,14 @@ static func show(host: Control, on_done: Callable = Callable()) -> void:
 			dim.disabled = on
 		if is_instance_valid(x):
 			x.disabled = on
+	# BACK MID-TURN (round 4 review): Back skips a layer whose dim is off and went on to the page under it (the Store
+	# closed to Home under the turning wheel, the result and on_done lost). The layer names its own Back instead:
+	# nothing while the wheel turns, the usual close after
+	var layer: Control = fr.layer
+	var closer: Callable = fr.close
+	layer.set_meta("back", func():
+		if not busy[0]:
+			closer.call())
 	var paint := func():
 		var s := Progress.read()
 		var why := Spin.why_not(s)

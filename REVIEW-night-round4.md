@@ -125,3 +125,25 @@ at 480x960, Welcome and the pod sheet also at 480x800.
 - The Patrol chips with barrels / essence were not seen in a picture (the test save had nothing stored).
 - The Campaign map after stage 60 and the Elite 10 / 10 were not seen in a picture.
 - The event week-end toast was not seen; the payout itself is in smoke.
+
+## Fixed after review
+
+A second look at this round's changes found four problems. All four are fixed; smoke prints SMOKE OK.
+
+1. **Standard and Elite each keep their own stage (hub.gd).** Only the ladder you switched TO was saved, so the
+   Standard stage you left could come back as an old one (Standard 21 shown, back from one Elite fight: stage 12).
+   Now both ladders are saved every time, the save's live pick (selected_stage, which a win moves on) wins for the
+   ladder you are on, and a first clear, "Next stage" and a tap on the Campaign trail also move that ladder's own pick
+   (battle.gd, stage_map.gd _select).
+2. **Back while the daily wheel turns (spin_sheet.gd).** A switched-off dim made Back skip the wheel and close the
+   Store under it (the result, the Jackpot moment and the Store refill were lost; the prize itself was paid). The
+   sheet now names its own Back: nothing while the wheel turns, the usual close after. Taps on the dim and the drag
+   stay off while it turns.
+3. **Elite trail with no next step (stage_map.gd).** The "stage 60 won" test also fired whenever Elite had caught up
+   with Standard: no gold stage, no PLAY chip. Now only a fully cleared ladder (stage 60 won) hides them; Elite
+   waiting on Standard shows its top stage and PLAY as before. Not added: a "Clear Standard stage N first" line.
+4. **Today's Mission on an old save with the clock set back (battle.gd).** The save write read "mission" and
+   "daily_day" without defaults and could stop the end card on a save from before 2 Dec. It now reads them safely.
+   The clock-back guard itself is unchanged (the end card still shows the steps reached, nothing is paid again).
+
+Not checked: none of the four was seen in a picture or played by hand; smoke only.

@@ -3912,7 +3912,7 @@ func _end_run(won: bool) -> void:
 		_daily_res = Promotion.daily_finish(d, won, hull / maxf(hull_max * clampf(Promotion.fx(_mods, "hull_start"), 0.05, 1.0), 1.0), _hp_lost)
 		_daily_reward = _daily_res.reward
 		if int(_daily_res.steps) > 0:
-			_write_save({"mission": d.mission, "daily_day": int(d.daily_day), "crystals": int(d.get("crystals", 0)), "materials": d.get("materials", {})})
+			_write_save({"mission": d.get("mission", {}), "daily_day": int(d.get("daily_day", -1)), "crystals": int(d.get("crystals", 0)), "materials": d.get("materials", {})})
 	# a stage bounty: a win under the restriction pays its reward, once (Bounties.finish)
 	_bounty = {}
 	if bounty != "" and not won:   # a LOST bounty gives its power tokens back (Rudy 2026-11-18): trying a hard one costs nothing
@@ -4019,6 +4019,7 @@ func _end_run(won: bool) -> void:
 		stage_unlocked = patch["stage_unlocked"]
 		if stage + 1 > was and stage + 1 <= StageData.MAX_STAGE:   # a first clear: Home moves on to the new stage (it kept offering the one just beaten)
 			patch["selected_stage"] = stage + 1
+			patch["stage_std"] = stage + 1   # Home's own Standard pick moves on too (hub.gd _stage_of)
 		# THE FIRST BOSS GIVES THE SECOND HERO (Heroes.boss_gift): his at once, so "Next stage" can already
 		# be flown with him; the end screen shows his face among the loot and Home gives him his moment
 		var gd := {"stage_unlocked": int(patch["stage_unlocked"]), "boss_gift": int(d.get("boss_gift", 0))}
@@ -5840,7 +5841,7 @@ func _show_end(won: bool) -> void:
 				return
 			if not Energy.try_play(_end_panel, elite, stage + 1):   # a stage costs power tokens (stages 1-5 free)
 				return
-			_write_save({"selected_stage": stage + 1})
+			_write_save({"selected_stage": stage + 1, ("stage_elite" if elite else "stage_std"): stage + 1})   # (and that ladder's own pick on Home)
 			stage += 1
 			_start_stage()
 			_undim(1.0, 0.3))   # the new stage fades in, it does not snap

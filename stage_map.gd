@@ -57,6 +57,7 @@ const GOALS := ["Clear the stage", "Base hull above half", "Take no damage"]   #
 
 var unlocked := 1
 var _cleared := 0   # stages really cleared on this ladder: past the last one `unlocked` stays at 60 (night round 4)
+var _all_done := false   # the WHOLE ladder is cleared (stage 60 won): no current stage, no PLAY chip. NOT when Elite only waits on Standard (round 4 review)
 var _bounty_won := {}            # stages whose bounty is won (the medal on the trail)
 var selected := 1
 var stars := {}
@@ -108,6 +109,7 @@ func _ready() -> void:
 	elite = elite_open and bool(root.get_meta("campaign_elite", false))
 	unlocked = StageData.elite_top(_d) if elite else StageData.stage_top(_d)   # dev mode: every stage
 	_cleared = (unlocked - 1) if DevTools.on else mini((int(_d.get("elite_unlocked", 1)) if elite else int(_d.get("stage_unlocked", 1))) - 1, StageData.MAX_STAGE)
+	_all_done = not DevTools.on and _cleared >= StageData.MAX_STAGE
 	for bs in range(Bounties.BOUNTY_FROM, StageData.MAX_STAGE + 1):
 		if Bounties.done(_d, bs):
 			_bounty_won[bs] = true
@@ -543,9 +545,9 @@ func _draw_path(s: int) -> void:
 	var dn := dv / ln
 	var d0 := 44.0 if StageData.boss_kind(s) == "" else 118.0   # clear of the deck (a boss: of its picture)
 	var d1 := ln - _under(s + 1) - 34.0
-	var done := s < unlocked or s < _cleared
+	var done := s < unlocked or _all_done
 	var col := ELITE if elite else CYAN
-	if s + 1 == unlocked and s + 1 > _cleared:
+	if s + 1 == unlocked and not _all_done:
 		col = GOLD
 	var ban := _banner_rect(StageData.area_index(s + 1)).grow(12.0)
 	var crosses := StageData.area_stage(s) == 10
@@ -568,7 +570,7 @@ func _draw_path(s: int) -> void:
 			_trail.draw_set_transform(q, 0.0, Vector2(1.0, 0.44))
 			_trail.draw_arc(Vector2.ZERO, sw * 0.47, 0.0, TAU, 28, Color(col, 0.8), 2.2, true)
 			_trail.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-	if s + 1 == unlocked and s + 1 > _cleared and not crosses:
+	if s + 1 == unlocked and not _all_done and not crosses:
 		var u := fposmod(t * 0.45, 1.0)
 		var sp := p0 + dn * lerpf(d0, d1, u)
 		var al := sin(u * PI)
@@ -581,7 +583,7 @@ func _draw_node(s: int) -> void:
 	var p := _node_pos(s) + Vector2(0.0, _lift(s))
 	var pw := _pw(s)
 	var ph := _ph(s)
-	var cleared := s < unlocked or s <= _cleared
+	var cleared := s < unlocked or _all_done
 	var current := s == unlocked and not cleared
 	var locked := s > unlocked
 	var col := ELITE if elite else CYAN   # cleared = cyan on every planet (gold is kept for the one stage to play)
@@ -885,7 +887,7 @@ func _bar_fill(bar: Rect2, share: float, col: Color) -> void:
 
 # over the hero: the PLAY chip, rising and settling above his head
 func _draw_over() -> void:
-	if _scroll == null or _rig == null or not _rig.visible or unlocked <= _cleared:
+	if _scroll == null or _rig == null or not _rig.visible or _all_done:
 		return
 	var hp := _hero_at()
 	var c := hp + Vector2(0.0, -RIG_UP - RIG_H * 0.62 - 12.0 - sin(t * 3.0) * 2.5)
@@ -1321,6 +1323,7 @@ func _select(s: int) -> void:
 	var d := Progress.read()
 	d["selected_stage"] = s
 	d["selected_elite"] = elite
+	d["stage_elite" if elite else "stage_std"] = s   # that ladder's own pick on Home (hub.gd _stage_of)
 	Promotion.clear_ask(d)   # a Campaign stage chosen on purpose: no mode request left in the save flies instead (night round 2)
 	Progress.write(d)
 

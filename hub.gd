@@ -307,6 +307,7 @@ func _load_save() -> void:
 				for k in [["Normal", "stage_std"], ["Elite", "stage_elite"]]:
 					if data.has(String(k[1])):
 						_stage_of[String(k[0])] = int(data[String(k[1])])
+				_stage_of[mode] = stage   # the live pick of this ladder (battle and the Campaign trail move selected_stage) beats an older stage_std / stage_elite
 				pilot_xp = int(data.get("pilot_xp", 0))
 				level = Turrets.pilot_level(pilot_xp)
 				elite_unlocked = Unlocks.open(data, "elite")   # (was pilot Lv.10 while Modes said stage 25: one gate, Unlocks, 2026-12-02)
@@ -1618,7 +1619,11 @@ func _write_selection() -> void:
 				DevTools.on = bool(d.get("dev_mode", false))
 	data["selected_stage"] = stage
 	data["selected_elite"] = mode == "Elite"
-	data["stage_elite" if mode == "Elite" else "stage_std"] = stage   # each ladder keeps its own pick (_stage_of)
+	# each ladder keeps its own pick (_stage_of); BOTH are written every time (round 4 review: the one you left lived only in memory)
+	_stage_of[mode] = stage
+	for k in [["Normal", "stage_std"], ["Elite", "stage_elite"]]:
+		if _stage_of.has(String(k[0])):   # (a ladder never picked keeps no key: switching to it starts at its top stage)
+			data[String(k[1])] = int(_stage_of[String(k[0])])
 	SaveIO.write(data)   # the safe write (save_io.gd)
 
 func _set_home_visible(visible: bool) -> void:
