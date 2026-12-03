@@ -95,6 +95,7 @@ func _initialize() -> void:
 	_check_title()
 	_check_skins()
 	_check_nav4()
+	_check_fight_sweep()
 	await _check_forge_guide()   # (last: it waits two frames for the Forge page to build itself)
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
@@ -159,6 +160,163 @@ func _check_bugfix_dec2() -> void:
 	# 7. the "Unlock <hero>" button on a locked hero's quest ladder opens that hero
 	_expect(FileAccess.get_file_as_string("res://quests.gd").contains("set_meta(\"gear_hero\", hid)"), "Unlock <hero> opens the hero it names")
 	bn.free()
+
+# FIGHT SWEEP 2026-12-02 (REVIEW-sweep-fight.md): each fix and build of the fight held in place. Nothing here
+# writes the save: where a step would, the Try window's switch (_preview) is on, which reads FightPreview.save
+func _check_fight_sweep() -> void:
+	var B = load("res://battle.gd")
+	var bn = B.new()
+	var src := FileAccess.get_file_as_string("res://battle.gd")
+	var panel := Control.new()
+	bn._card_panel = panel
+	bn._mx.setup()   # (the fight does this in _ready: the hit flashes' pools)
+	bn.soldier_pos = Vector2(240.0, 300.0)
+	# 1. the closing flight of a won stage is safe: what still lands hurts neither the base nor the hero, and the end runs once
+	bn._outro_t = 0.5
+	bn.shield = 0.0
+	bn.hull = 5.0
+	bn._hurt_base(8.0)
+	bn.pilot_hp = 10.0
+	bn.inv_t = 0.0
+	var landed: bool = bn._hurt_pilot(50.0)
+	_expect(is_equal_approx(bn.hull, 5.0) and is_equal_approx(bn.pilot_hp, 10.0) and not landed, "a won stage's closing flight: a glob still falling hurts neither the base nor the hero")
+	bn._outro_t = -1.0
+	_expect(src.contains("if stage_cleared or game_over:   # it already ran") and src.contains("if (pilot_hp <= 0.0 or hull <= 0.0) and _outro_t < 0.0 and not stage_cleared:"), "the end of a fight runs once, and never as a loss after the win")
+	_expect(src.contains("\t\t\tenemy_bullets.clear()\n\t\t\t_thorn_walls.clear()\n\t\t\t_strikes.clear()"), "the stage won: the shots left in the air pop")
+	# 2. Second Wind saves him once a fight: a later level of the card does not bring it back, and its card is not dealt again
+	bn.pilot_hp_max = 100.0
+	bn.pilot_hp = 5.0
+	bn.inv_t = 0.0
+	bn._second_wind = 1
+	bn._wind_used = false
+	bn.card_levels = {"second_wind": 1}
+	bn._hurt_pilot(50.0)
+	_expect(bn.pilot_hp > 0.0 and bn._wind_used and int(bn._second_wind) == 0, "Second Wind saves him from a killing hit")
+	bn._preview = true
+	bn._pick_card("second_wind")
+	bn._preview = false
+	_expect(int(bn._second_wind) == 0 and int(bn.card_levels.get("second_wind", 0)) == 2, "a level of Second Wind taken after it saved him does not bring it back")
+	var dl: Dictionary = bn._draw_levels()
+	var pool_used: Array = Cards.draw(dl, 99, null, 99, true, [], "rook", 99, 99)
+	var pool_fresh: Array = Cards.draw(bn.card_levels, 99, null, 99, true, [], "rook", 99, 99)
+	_expect(not pool_used.has("second_wind") and pool_fresh.has("second_wind") and int(bn.card_levels.second_wind) == 2, "a spent Second Wind is not dealt again (the fight's own levels stay as they are)")
+	# 3. the pause menu's Music switch switches the music
+	_expect(src.contains("elif key == \"music_on\":") and src.contains("Music.set_on(now)"), "the pause menu's Music switch turns the music off and on")
+	# 4. a hit on a shielded variant: what is counted and shown is what got through its bubble
+	var se: Dictionary = bn._make_enemy("scout", Vector2(240.0, 200.0))
+	se["variant"] = ""
+	se["shield_hp"] = 6.0
+	se.hp = 50.0
+	se.hp_max = 50.0
+	bn.enemies = [se]
+	bn._elem_mult = 1.0
+	bn.stat_pilot_dmg = 0.0
+	bn.bullets = [{"pos": Vector2(240.0, 200.0), "vel": Vector2.ZERO, "dmg": 1.0, "r": 6.0, "tid": -1, "col": "cyan", "big": false, "pierce": false, "hits": []}]
+	bn._update_bullets(0.0)
+	_expect(is_equal_approx(float(se.hp), 50.0) and is_equal_approx(float(se.shield_hp), 5.0) and is_zero_approx(bn.stat_pilot_dmg), "a hit the bubble takes is not counted as damage done (stat %.2f, bubble %.2f)" % [bn.stat_pilot_dmg, float(se.shield_hp)])
+	_expect(src.contains("var sdmg: float = (dmg / ramp_x) if own_bu else dmg") and src.contains("_chain(e, int(b.weld), dmg * 0.6)") and not src.contains("var raw: float = dmg"), "the blast and the arcs carry what got through the bubble, as before the sweep (no balance change)")
+	bn.enemies = []
+	# 5 + 6. a Gold Rush wave pushed on by the timer pays nothing; a lost bounty says the power is back
+	_expect(src.contains("if prev_kind == \"gold\" and not forced:"), "a Gold Rush wave pays its pile only when cleared")
+	_expect(src.contains("elif String(_bounty.get(\"why\", \"\")) != \"\":"), "a lost bounty's card says the power is back")
+	# 7. the Hive picker's peck that breaks the shield breaks it, with no jolt (the cuts came off twice and left a sliver)
+	bn.shield_max = 100.0
+	bn.shield = 0.16
+	bn.hull = 50.0
+	bn._base_dr = 0.3
+	bn._shield_dr = 0.0
+	bn.shake = 0.0
+	bn._hurt_base(B.PICK_DMG, true)
+	_expect(bn.shield <= 0.0 and is_equal_approx(bn.hull, 50.0) and bn.shake <= 0.0, "the peck that breaks the shield breaks it, with no jolt (shield %.3f)" % bn.shield)
+	bn._base_dr = 0.0
+	# 8. a fight put back after a crash: the hero card in hand from the start is not counted twice, a spent Second Wind stays spent
+	bn._hero_id = "rook"
+	bn.card_levels = {}
+	bn._second_wind = 0
+	bn._wind_used = false
+	bn._start_hero_card()   # (Epic and up: Twin Trigger in hand at level 1)
+	bn._resume = {"cards": {"rook_twin": 3, "second_wind": 1}, "wind": true, "hp": 1.0, "shield": 1.0, "hull": 1.0, "wave": 0}
+	bn._preview = true
+	bn._resume_begin()
+	bn._preview = false
+	_expect(int(bn.card_levels.get("rook_twin", 0)) == 3 and int(bn.card_levels.get("second_wind", 0)) == 1, "after a crash the hero card is at the level it had (3, got %d)" % int(bn.card_levels.get("rook_twin", 0)))
+	_expect(bn._wind_used and int(bn._second_wind) == 0, "after a crash a Second Wind spent before it stays spent")
+	_expect(src.contains("for i in maxi(int(cards[id]) - int(card_levels.get(id, 0)), 0):   # only the levels it lacks (the ASCEND"), "an old-style Expedition run's cards do not add a hero card level every fight")
+	# 9. Execute kills on a planet that resists the hero
+	var ex: Dictionary = bn._make_enemy("scout", Vector2(200.0, 200.0))
+	ex.hp = 200.0
+	ex.hp_max = 500.0
+	bn._elem_mult = 0.9
+	bn._ult_kill(ex)
+	_expect(float(ex.hp) < 0.0, "Execute kills outright where the planet resists the hero (left %.1f)" % float(ex.hp))
+	bn._elem_mult = 1.0
+	# 10. a hit lights the red edge round the screen
+	bn.inv_t = 0.0
+	bn.pilot_hp = 100.0
+	bn._hurt_edge_t = 0.0
+	bn._hurt_pilot(5.0)
+	_expect(bn._hurt_edge_t > 0.0 and not src.contains("var start: float = 1.5 * _recovery"), "a hit lights the red edge round the screen")
+	# 11. the Hive Mother's poison: none when the Guard drone stops the hit
+	bn.inv_t = 0.0
+	bn._poison_t = 0.0
+	bn._sup = "shield"
+	bn._sup_guard_t = 0.0
+	bn.bullets = []
+	bn.enemy_bullets = [{"pos": bn.soldier_pos, "vel": Vector2.ZERO, "kind": "poison", "ph": 0.0, "boss": true, "base": false}]
+	var hp_g: float = bn.pilot_hp
+	bn._update_bullets(0.0)
+	_expect(bn._poison_t <= 0.0 and is_equal_approx(bn.pilot_hp, hp_g), "the Guard drone stops the poison glob: no hit, no poison")
+	bn._sup = ""
+	bn.enemy_bullets = []
+	# 12. a wingmate's assist waits for the hero's running move instead of cutting it short
+	bn.stage_unlocked = 99
+	bn._wing_id = "rook"
+	bn._hero_id = "hollow"
+	bn._ult_live = 3.0
+	bn._ult_kind = "phase"
+	bn._live_ups = 3
+	bn._wing_t = 0.0
+	for i in 5:
+		bn.enemies.append(bn._make_enemy("scout", Vector2(60.0 + 70.0 * float(i), 200.0)))
+	bn._update_wing(0.1)
+	_expect(String(bn._ult_kind) == "phase" and int(bn._live_ups) == 3, "a wingmate's assist waits while the hero's Phase Storm runs")
+	bn._ult_live = 0.0
+	bn._update_wing(0.1)
+	_expect(String(bn._ult_kind) == "volley", "and comes once it is over")
+	_expect(B._timed_move("rook") and B._timed_move("hollow") and B._timed_move("orbit") and B._timed_move("mirage") and not B._timed_move("frost") and not B._timed_move("inkwell"), "the timed moves are Volley, Phase Storm, Night Watch and Mirror Image")
+	bn.enemies = []
+	bn._wing_id = ""
+	# BUILT 1. a lost stage with the coins for a level: the gold line and a gold "Level up <hero>" button to the Heroes page
+	var fp_was: Dictionary = FightPreview.save
+	bn._preview = true
+	bn._hero_id = "rook"
+	FightPreview.save = {"coins": 999999}
+	var fx_rich: Dictionary = bn._loss_fix()
+	FightPreview.save = {"coins": 0}
+	var fx_poor: Dictionary = bn._loss_fix()
+	_expect(String(fx_rich.get("button", "")) == "Level up Rook" and String(fx_rich.get("hero", "")) == "rook" and String(bn._loss_tip()) != "" and fx_poor.is_empty(), "a loss with the coins for a level: Level up Rook; none without")
+	_expect(src.contains("set_meta(\"gear_hero\", fix_hero)") and src.contains("if has_next or won or not loss_fix.is_empty() else UIKit.gold_button(\"Retry\", 16)"), "the loss card's gold button opens the Heroes page on him, and Retry turns dark")
+	# BUILT 2. an evolution with nothing beside it: its own title, no Refresh
+	bn.card_levels = {}
+	FightPreview.save = {}
+	var first_ever: bool = bn._first_evo()
+	FightPreview.save = {"hero_q": {"v": 2, "rook": {"evolve": 2}}}
+	var not_first: bool = bn._first_evo()
+	bn.card_levels = {"storm_volley": 1}
+	FightPreview.save = {}
+	var not_first2: bool = bn._first_evo()
+	_expect(first_ever and not not_first and not not_first2, "the first evolution ever is named so (not after one in the tallies or in this fight)")
+	_expect(src.contains("var lone: bool = picks.size() == 1 and Cards.is_evo(String(picks[0]))") and src.contains("refresh.visible = not lone"), "a lone evolution has its own title and no Refresh")
+	# BUILT 4. AUTO: a soft ring the first fight it is open, until it is tapped
+	bn._auto_hint = true
+	bn.auto_on = false
+	bn._toggle_auto()
+	_expect(not bn._auto_hint and bn.auto_on, "a tap on AUTO stops its first-fight ring")
+	_expect(src.contains("_auto_hint = _auto_open() and not auto_on and not _preview and not bool(sv.get(\"auto_hinted\", false))"), "AUTO's ring: only the first fight it is open")
+	bn._preview = false
+	FightPreview.save = fp_was
+	bn.free()
+	panel.free()
 
 # ENEMY BRAINS (battle.gd, REVIEW-enemy-brains.md): none before stage 11, each from its own stage; a sidestep
 # leans then dashes out of his column and cannot repeat at once; a flanker's curve never comes low; a pack
