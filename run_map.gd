@@ -1775,7 +1775,8 @@ func _sheet(kind: String, hdef: Dictionary = {}) -> VBoxContainer:
 	ss.content_margin_left = 16
 	ss.content_margin_right = 16
 	ss.content_margin_top = 16
-	ss.content_margin_bottom = 26
+	# (final menu pass 2026-12-03: as every kit sheet, TAKE stays above the phone's swipe-home strip)
+	ss.content_margin_bottom = 26 + (NavDock.gesture_inset(get_viewport()) if is_inside_tree() else 0.0)
 	sheet.add_theme_stylebox_override("panel", ss)
 	sheet.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 	sheet.grow_vertical = Control.GROW_DIRECTION_BEGIN
@@ -1983,10 +1984,15 @@ func _cache_sheet() -> void:
 	_choice_sheet("supply", items, "TAKE", func(i: int):
 		d = Progress.read()
 		var r := Runs.active(d)
+		var paid := Runs.cache_coins(r) if not r.is_empty() and String(offers[i]) == "coins" else 0   # (read before the take moves him on)
 		if not r.is_empty() and Runs.take_cache(d, r, String(offers[i])):
 			d["run"] = r
 			Progress.write(d)
-		_station_done("claim"))
+		else:
+			paid = 0
+		_station_done("claim")
+		if paid > 0:   # THE REWARDS FAMILY (final menu pass 2026-12-03): coins taken here fly up as every claim's do; they were paid without a sign
+			Rewards.small(self, Vector2(size.x * 0.5, size.y * 0.78), {"coins": paid}))
 
 # FIELD WORKS: three upgrades for the base, build one (it stays for the rest of the run)
 func _works_sheet() -> void:

@@ -3548,7 +3548,8 @@ func _weapon_sheet(wlayer: Control, slide: bool = true) -> VBoxContainer:
 	ss.content_margin_left = 16
 	ss.content_margin_right = 16
 	ss.content_margin_top = 14
-	ss.content_margin_bottom = 20
+	# (final menu pass 2026-12-03: as every kit sheet, its last button stays above the phone's swipe-home strip)
+	ss.content_margin_bottom = 20 + (NavDock.gesture_inset(wlayer.get_viewport()) if wlayer.is_inside_tree() else 0.0)
 	sheet.add_theme_stylebox_override("panel", ss)
 	sheet.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 	sheet.grow_vertical = Control.GROW_DIRECTION_BEGIN
