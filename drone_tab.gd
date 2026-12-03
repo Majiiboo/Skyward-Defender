@@ -376,6 +376,9 @@ func _parts_grid(data: Dictionary, kind: String, fresh: bool) -> void:
 	grid.add_theme_constant_override("v_separation", 8)
 	_body.add_child(grid)
 	var defs: Dictionary = DroneData.BODIES if kind == "body" else DroneData.PODS
+	var next_lv := 0          # the nearest part a pilot level opens: hidden until then, named on the Next card (2026-12-02)
+	var next_def: Dictionary = {}
+	var next_id := ""
 	for id in defs:
 		var def: Dictionary = defs[id]
 		var is_body: bool = kind == "body"
@@ -399,11 +402,19 @@ func _parts_grid(data: Dictionary, kind: String, fresh: bool) -> void:
 				var cc := int(Dictionary(def.cost).get("coins", 0))
 				o["price"] = UIKit.price(UIKit.ic("ic_coin", "ui_coin"), cc, _coins() >= cc, 13)
 		else:
-			o["lock"] = "Pilot Lv.%d" % int(def.unlock)
+			if next_lv == 0 or int(def.unlock) < next_lv:
+				next_lv = int(def.unlock)
+				next_def = def
+				next_id = String(id)
+			continue   # not open yet: not shown (Rudy 2026-12-02)
 		var card := TabKit.pick_card(o)
 		var pick := String(id)
 		card.pressed.connect(func(): _part_sheet(kind, pick))
 		grid.add_child(card)
+	if next_lv > 0:
+		var nc := UIKit.next_card({"name": String(next_def.name), "when": "pilot Lv.%d" % next_lv, "pic": _body_tex(next_id) if kind == "body" else _pod_tex(next_id)})
+		nc.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		_body.add_child(nc)
 	if fresh:
 		UIKit.fade_rows(grid)
 

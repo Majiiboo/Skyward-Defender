@@ -690,6 +690,12 @@ static func tab_dots(row: HBoxContainer, flags: Array) -> void:
 		if i < flags.size():
 			dot(row.get_child(j), bool(flags[i]))
 
+# the button of tab `i` (indexed like `names` in tabs(); null when that tab is hidden)
+static func tab_button(row: HBoxContainer, i: int) -> Control:
+	var map: Array = row.get_meta("tab_map", [])
+	var j := map.find(i) if not map.is_empty() else i
+	return row.get_child(j) as Control if j >= 0 and j < row.get_child_count() else null
+
 # the index a hidden `selected` tab falls back to (the first shown one)
 static func tab_shown(names: Array, selected: int, hidden: Array) -> int:
 	if not hidden.has(selected):
@@ -1706,9 +1712,12 @@ static func toast(host: Control, text: String, icon: Texture2D = null, col: Colo
 #   price        UIKit.price(icon, 300, can_pay): white when you can pay, RED when you cannot (never gold)
 #   buttons      gold_button = the ONE thing to do on the screen, teal_button = second, ghost_button = third
 #   sheet        UIKit.sheet(host, {...}), UIKit.confirm(...), UIKit.toast(...)   (see above)
-#   locked       UIKit.locked_chip("Stage 12"): a padlock and the ONE condition; the thing itself stays
-#                visible as a dark shape (UIKit.LOCKED_TINT on its picture)
-#   new          UIKit.new_chip(): the small gold NEW chip, until the thing was opened once
+#   locked       NOT SHOWN (Rudy 2026-12-02): a system, mode, tab, building or Store section that a stage
+#                opens later is not drawn at all; ONE UIKit.next_card(Unlocks.next_up(save, page)) names the
+#                next one. UIKit.locked_chip("Hero Lv.20") stays for things inside an open system (a card,
+#                a weapon step) that a level opens
+#   new          UIKit.pin_new(tile) when Unlocks.news(...) says so: the gold NEW chip at the tile's top-right
+#                corner, until the thing was opened once (Unlocks.opened); UIKit.pop_new(tile) the first sight
 #   empty        UIKit.empty_state("One short line.", pic): the commander (or pic) and one line, nothing else
 #   red dot      UIKit.dot(control, on), UIKit.tab_dots(row, flags)
 #   colour       gold = act now, cyan = info / selected, red = cannot, rarity colours only for rarity
@@ -1766,6 +1775,82 @@ static func new_chip() -> PanelContainer:
 	p.add_theme_stylebox_override("panel", pill(GOLD, 9, Vector2(7, 1)))
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	p.add_child(title("NEW", 10, GOLD_INK))
+	return p
+
+# THE NEW CHIP IN ITS ONE PLACE (2026-12-02): pinned to the top-right corner of a tile, card, tab or round
+# button, a little over its edge, above everything in it. Returns the chip (named "NewChip"; one a host).
+static func pin_new(host: Control, inset: Vector2 = Vector2(-4, -6)) -> PanelContainer:
+	if host == null or not is_instance_valid(host):
+		return null
+	var old := host.get_node_or_null("NewChip")
+	if old != null:
+		return old as PanelContainer
+	var p := new_chip()
+	p.name = "NewChip"
+	p.z_index = 3
+	p.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	p.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	p.offset_left = -inset.x
+	p.offset_right = -inset.x
+	p.offset_top = inset.y
+	host.add_child(p)
+	return p
+
+static func unpin_new(host: Control) -> void:
+	if host != null and is_instance_valid(host):
+		var old := host.get_node_or_null("NewChip")
+		if old != null:
+			old.queue_free()
+
+# THE SHORT REVEAL of something that has just opened (2026-12-02): it grows in from small with a soft
+# flash, once (Unlocks.first_sight decides "once"); nothing under battery saver.
+static func pop_new(ctl: Control, delay: float = 0.25) -> void:
+	if ctl == null or not is_instance_valid(ctl) or Perf.lite() or DisplayServer.get_name() == "headless":
+		return
+	ctl.scale = Vector2(0.55, 0.55)
+	ctl.modulate = Color(1, 1, 1, 0.0)
+	var go := func():
+		if not is_instance_valid(ctl):
+			return
+		ctl.pivot_offset = ctl.size * 0.5
+		var tw := ctl.create_tween()
+		tw.tween_interval(delay)
+		tw.tween_property(ctl, "modulate", Color(1.6, 1.5, 1.1, 1.0), 0.18)
+		tw.parallel().tween_property(ctl, "scale", Vector2(1.08, 1.08), 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		tw.tween_property(ctl, "scale", Vector2.ONE, 0.16).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		tw.parallel().tween_property(ctl, "modulate", Color.WHITE, 0.35)
+	go.call_deferred()
+
+# ONE "NEXT UP" CARD (2026-12-02): the very next unlock (Unlocks.next_up), small and quiet: its picture,
+# "Next" and "<thing> · stage N". Nothing to tap. null when there is nothing left.
+static func next_card(info: Dictionary) -> Control:
+	if info.is_empty():
+		return null
+	var p := PanelContainer.new()
+	p.name = "NextUp"
+	p.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p.add_theme_stylebox_override("panel", pill(Color(CARD, 0.82), 16, Vector2(10, 5)))
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 8)
+	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p.add_child(h)
+	var tex: Texture2D = info.get("pic", null)
+	if tex != null:
+		var tr := TextureRect.new()
+		tr.texture = tex
+		tr.custom_minimum_size = Vector2(22, 22)
+		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		tr.modulate = Color(0.75, 0.82, 0.95, 0.9)
+		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		h.add_child(tr)
+	var nx := title("NEXT", 11, CYAN)
+	nx.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	h.add_child(nx)
+	var l := label("%s  ·  %s" % [String(info.get("name", "")), String(info.get("when", ""))], 13, TEXT)
+	l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	h.add_child(l)
 	return p
 
 # the empty state: a picture (the commander when none is given) and ONE short line

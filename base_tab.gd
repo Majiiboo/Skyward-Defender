@@ -97,6 +97,8 @@ func refresh(arrive: bool = false) -> void:
 	if TabKit.mark_seen(data, "base", [], _open_ids(data)):   # the first visit: what is open now is not "new"
 		host._write_data(data)
 	host._paint_wallet()
+	if sub == 3 and not _core_open(data):
+		sub = 0
 	var fresh: bool = arrive or _shown != sub
 	_paint_tabs(data)
 	if fresh:
@@ -117,17 +119,33 @@ func _paint_tabs(data: Dictionary) -> void:
 	var b := Base.read(data)
 	var fresh_ids := _new_ids(data, b)
 	var dots := [false, not fresh_ids.is_empty(), false, Research.open(data) and Research.wants(data)]
+	var names: Array = NAMES if _core_open(data) else NAMES.slice(0, 3)   # Core only once the pulse is open (hidden, not greyed: 2026-12-02)
+	dots.resize(names.size())
 	var sig := "%d|%s" % [sub, dots]
 	if String(_tabs_slot.get_meta("sig", "")) == sig:
 		return
 	_tabs_slot.set_meta("sig", sig)
 	TabKit.clear(_tabs_slot)
-	_tabs_slot.add_child(UIKit.sub_tabs(NAMES, sub, func(i: int):
+	_tabs_slot.add_child(UIKit.sub_tabs(names, sub, func(i: int):
 		if i == sub:
 			return
 		sub = i
 		Sfx.play("tap")
 		refresh(), dots))
+
+func _core_open(data: Dictionary) -> bool:
+	return Base.pulse_open(data) or Research.open(data)
+
+# THE ONE NEXT CARD of the Base page (2026-12-02): the next building or pod a stage opens (Unlocks.next_up "base")
+func _next_under(box: Control, data: Dictionary) -> void:
+	var old := box.get_node_or_null("NextUp")
+	if old != null:
+		box.remove_child(old)
+		old.queue_free()
+	var nc := UIKit.next_card(Unlocks.next_up(data, "base"))
+	if nc != null:
+		nc.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		box.add_child(nc)
 
 func _new_ids(data: Dictionary, b: Dictionary) -> Array:
 	var was: Array = TabKit.seen(data, "base", _open_ids(data))
@@ -164,7 +182,7 @@ func _loadout(data: Dictionary, fresh: bool) -> void:
 			else:
 				pd["flash"] = float(old.get("flash", 0.0))
 		pods.append(pd)
-		locked.append("" if open else "Stage %d" % int(Base.SLOT_OPENS_AFTER[i]))
+		locked.append("")   # (a closed pod: no padlock and stage under it any more; its card names when it opens, 2026-12-02)
 	var full := Base.full_theme_for(_on_for(b.slots))   # a whole theme: the base wears its colour
 	# pod 1's beads to the core: only while pod 1 shapes the pulse (a whole theme or Nova Burst take its place)
 	var pmark := "off" if not Base.pulse_open(data) else ("on" if Base.pulse_power(data) == String(b.slots[0]) else "")
@@ -175,6 +193,8 @@ func _loadout(data: Dictionary, fresh: bool) -> void:
 	var id_now := String(b.slots[slot]) if _open(slot) else ""
 	var card := _pod_card(data, b, old_lv if old_id == id_now else -1)
 	_card_slot.add_child(card)
+	if _open(slot):
+		_next_under(_card_slot, data)
 	_card_slot.set_meta("id", id_now)
 	_card_slot.set_meta("lv", Base.level(b, id_now) if id_now != "" else 0)
 	if not fresh and old_id != id_now:
@@ -196,8 +216,9 @@ func _pod_card(data: Dictionary, b: Dictionary, from_lv: int) -> PanelContainer:
 	v.add_theme_constant_override("separation", 10)
 	p.add_child(v)
 	if not _open(slot):
-		v.add_child(UIKit.title("Pod %d" % (slot + 1), 22, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
-		v.add_child(UIKit.locked_chip_row("Stage %d" % int(Base.SLOT_OPENS_AFTER[slot])))
+		var nc := UIKit.next_card({"name": "Pod %d" % (slot + 1), "when": "stage %d" % int(Base.SLOT_OPENS_AFTER[slot]), "pic": UIKit.ic("ic_base")})
+		nc.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		v.add_child(nc)
 		return p
 	var id := String(b.slots[slot])
 	if id == "":
@@ -294,7 +315,7 @@ func _buildings(data: Dictionary, fresh: bool) -> void:
 			if b.slots.has(id):
 				o["badge"] = str(b.slots.find(id) + 1)
 		elif not Base.can_build(data, id):
-			o["lock"] = "Stage %d" % int(def.from)
+			continue   # not open yet: not shown (Rudy 2026-12-02); the Next card under the grid names the next one
 		else:
 			o["dim"] = true
 			o["new"] = fresh_ids.has(id)
@@ -307,6 +328,7 @@ func _buildings(data: Dictionary, fresh: bool) -> void:
 		_grid.add_child(card)
 		if not fresh and old.has(id) and String(old[id]) != sig:
 			UIKit.pulse(card, 1.06)   # only the card that changed answers
+	_next_under(_body, data)
 	if fresh:
 		UIKit.fade_rows(_grid)
 
@@ -501,8 +523,6 @@ func _core(data: Dictionary, fresh: bool) -> void:
 			UIKit.go(host, "res://research_page.tscn"))
 		_body.add_child(lab)
 		(lab.get_node("LabBadge") as ResearchBadge).refresh()
-	else:
-		_body.add_child(UIKit.locked_chip_row("Stage 12", "Research Lab"))
 	if fresh:
 		UIKit.fade_rows(_body)
 
