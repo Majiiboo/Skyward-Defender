@@ -1,7 +1,7 @@
 # Skybound Defender — source package for Rudy
 
 This is the full Godot project for the game you have been playtesting.
-Build 1.0-dev460 (version/code=460 and version/name="1.0-dev460" in export_presets.cfg). The phone installs over an existing app only if the version code is HIGHER than the installed one and the APK is signed with the same key. Each push raises the build by the number of updates it carries (dev167 + 4 updates = dev171).
+Build 1.0-dev461 (version/code=461 and version/name="1.0-dev461" in export_presets.cfg). The phone installs over an existing app only if the version code is HIGHER than the installed one and the APK is signed with the same key. Each push raises the build by the number of updates it carries (dev167 + 4 updates = dev171).
 Package name: com.skybound.defender. Main scene: hub.tscn (the Home screen).
 
 ## What you need to open it
@@ -2188,6 +2188,20 @@ Other useful files:
 - menu_style.gd / menu_anim.gd — shared button look and press animation.
 - export_presets.cfg — the Android export settings. Do not change the
   version code to a lower number; the next build must be 54 or higher.
+
+## dev461: the night's fifth round - everything does what it says (1 update since dev460)
+
+Played on the PC only (quick check, long check 78 of 78). Not seen on a phone before it was pushed.
+
+- **Cards, heroes, buildings and enemies checked against their own text**, and fixed where they did not match:
+  Split Shot and the side shots copy your real main shot; the Arsenal Volley echo fires every 4th volley as it
+  says; a frost hit never weakens a stronger slow; blinded or frozen enemies stop shooting; the support drone flies
+  only with a Hangar on the base; the Warden drone guards with every pod; Repair Bay doubles both repairs; the
+  Stats sheet now shows the same weapon numbers as the fight; the hero's power text shows his real level of it;
+  enemy intro cards and the "This stage" intel describe what each enemy really does (16 new short lines).
+- No balance number changed: two fixes that would have made Frost's and Inkwell's cards stronger were undone, and
+  only their words were corrected ("at least"). Whether Ink Stain Lv.3 should do more is a question for you.
+- Details: REVIEW-night-round5.md.
 
 ## dev460: the night's fourth round - time, side modes, the end game, the last old pop-ups (2 updates since dev459)
 
