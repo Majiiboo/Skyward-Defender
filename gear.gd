@@ -1324,6 +1324,7 @@ class PilotShowcase extends Control:
 		view = PilotRigView.new()
 		view.height = 200.0   # big on the platform (heroes, dev172)
 		view.front_only = true   # facing you, chunky and big-headed (Rudy)
+		view.rig.calm = true     # the showcase bobs him itself, slower and smaller (grounded, 2026-12-02)
 		view.face_override = 0.0
 		add_child(view)
 		mouse_filter = Control.MOUSE_FILTER_STOP
@@ -1348,19 +1349,98 @@ class PilotShowcase extends Control:
 			_idle += delta
 			if _idle > (1.2 if UIKit.CLEAN else 4.0):
 				swivel = move_toward(swivel, 0.0, delta * 0.8)   # drifts back to face you
-		if PilotRig.spin_ready():
+		# what depends on the hero and his tier (folders, pose, ring) is looked up only when they
+		# change: nothing is built or searched for every frame (review 2026-12-02)
+		var who_changed: bool = PilotRig.hero != _k_hero or PilotRig.hero_tier != _k_tier
+		if who_changed:
+			_k_hero = PilotRig.hero
+			_k_tier = PilotRig.hero_tier
+			_spin_ok = PilotRig.spin_ready()
+			var pp := PilotRig.pose_path()
+			if pp != _pose_path:
+				_pose_path = pp
+				_pose = load(pp) if pp != "" else null
+				_pose_span = HeroFeet.span(pp) if pp != "" else Vector2(0.0, 1.0)
+		if _spin_ok:
 			view.face_override = 2.0
 			view.spin_override = fposmod((1.0 - swivel) * 0.25, 1.0)
 		else:
 			view.spin_override = -1.0
 			view.face_override = swivel
 		var aim := -PI / 2.0 - 0.3 + sin(t * 0.7) * 0.35
-		# hovering just above the platform floor
+		# GROUNDED (Rudy, 2026-12-02: "hovering a little bit high over their glow platform"): his
+		# measured soles (PilotRig.sole_below) a hair over the stand point, a slow small bob
+		# (2.5 px over 3.5 s) so he is alive but on the disc; none in battery saver
 		var feet: float = plat.feet_y() if plat else size.y - 40.0
-		view.update(delta, Vector2(size.x * 0.5, feet - 162.0 + sin(t * 1.1) * 7.0), aim, sin(t * 0.5) * 0.2 + swivel * 0.1, 1.0 + sin(t * 0.9) * 0.2, 0.0)   # hovering a little above the disc, centred on it (Rudy)
-		if _hint > 0.0:
+		var lite := Perf.lite()
+		_bob = 0.0 if lite else (1.0 - cos(t * TAU / BOB_S)) * 0.5 * BOB_PX
+		var h: float = view.height * PilotRig.SIZE
+		if who_changed or view.spin_override != _k_spin or view.face_override != _k_face or h != _k_h:
+			_k_spin = view.spin_override
+			_k_face = view.face_override
+			_k_h = h
+			# the facing the view is about to give him (as PilotRigView.update sets it), so the frame measured is the one shown
+			view.rig.spin = view.spin_override
+			if view.spin_override >= 0.0:
+				view.rig.face = cos(view.spin_override * TAU)
+			elif view.face_override >= -1.0 and view.face_override <= 1.0:
+				view.rig.face = view.face_override
+			_sole = PilotRig.sole_below(view.rig, h)
+			_fig = PilotRig.figure_h(view.rig, h)
+		view.update(delta, Vector2(size.x * 0.5, feet - LIFT_PX - _bob - _sole), aim, 0.0 if lite else sin(t * 0.5) * 0.12 + swivel * 0.1, 1.0, 0.0)
+		# a SHOWCASE POSE (Luna's, tools/cut_pose.gd) replaces the turn frames while nobody drags him round
+		var posing: bool = _pose != null and not (_drag and SWIVEL_ON) and absf(swivel) < 0.02
+		view.visible = not posing
+		if plat:
+			plat.lift = LIFT_PX + (0.0 if posing else _bob)
+			plat.foot_w = POSE_FOOT_W if posing else 1.0
+		# redraw when the pose comes or goes (evolve, another hero, a tier with or without one) or
+		# another pose replaces it, else the frames and the pose would both show, or neither
+		if posing != _was_posing or _pose_path != _drawn_path:
+			_was_posing = posing
+			_drawn_path = _pose_path
 			queue_redraw()
+		elif posing or (_hint > 0.0 and SWIVEL_ON):
+			queue_redraw()
+	const BOB_S := 3.5     # one slow breath of the hover, seconds
+	const BOB_PX := 2.5    # how far he rises
+	const LIFT_PX := 2.0   # his soles over the stand point at rest
+	const POSE_FOOT_W := 1.15
+	var _bob := 0.0
+	var _pose: Texture2D
+	var _pose_path := "~"
+	var _pose_span := Vector2(0.0, 1.0)
+	var _k_hero := "~"       # the hero / tier / facing the cached numbers below belong to
+	var _k_tier := -1
+	var _k_spin := -9.0
+	var _k_face := -9.0
+	var _k_h := -1.0
+	var _spin_ok := false    # PilotRig.spin_ready() for this hero and tier
+	var _sole := 0.0         # PilotRig.sole_below for the shown frame
+	var _fig := 0.0          # PilotRig.figure_h for the shown frame
+	var _was_posing := false
+	var _drawn_path := "~"
+	# the showcase pose: as tall as his figure, soles on the stand point, breathing (scale 1.0 - 1.01
+	# about his feet) instead of bobbing; his tier's halo behind it as the frames have. A hero you do
+	# not own is shaded through view.modulate (Heroes page _shade_showcase): the pose takes it too
+	func _draw_pose() -> void:
+		var shade: Color = view.modulate
+		var canvas_h: float = _fig / maxf(_pose_span.y - _pose_span.x, 0.05)
+		var cw: float = canvas_h * _pose.get_width() / _pose.get_height()
+		var feet := Vector2(size.x * 0.5, (plat.feet_y() if plat else size.y - 40.0) - LIFT_PX + canvas_h * (1.0 - _pose_span.y))
+		var br: float = 1.0 if Perf.lite() else 1.0 + 0.005 * (1.0 - cos(t * TAU / BOB_S))
+		var rect := Rect2(-cw * 0.5, -canvas_h, cw, canvas_h)
+		var tier: int = PilotRig.hero_tier
+		if tier >= 2:
+			var hcol: Color = Gates.RED_COL if Gates.is_red(tier) else UIKit.RARITY.get(String(Heroes.ROSTER.get(PilotRig.hero, {}).get("element", "ion")), UIKit.CYAN)
+			draw_set_transform(feet, 0.0, Vector2(br, br) * 1.04)
+			draw_texture_rect(_pose, rect, false, Color(hcol, 0.22 + 0.08 * sin(t * 2.2)) * shade)
+		draw_set_transform(feet, 0.0, Vector2(br, br))
+		draw_texture_rect(_pose, rect, false, PilotRig.LIFT * shade)
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	func _draw() -> void:
+		if view and not view.visible and _pose:
+			_draw_pose()
 		if _hint <= 0.0:
 			return
 		var a: float = _hint * (0.45 + 0.25 * sin(t * 3.0))
@@ -2544,6 +2624,9 @@ class HeroStand extends Control:
 	var _ring_a: Texture2D
 	var _ring_b: Texture2D
 	var _light_layer: Control
+	var _shadow_layer: Control   # his contact shadow, over the platform's light, under him
+	var lift := 0.0              # how high his soles are over the stand point right now (the showcase's bob)
+	var foot_w := 1.0            # his stance's width as a share of the usual (a pose may stand wider)
 	func _ready() -> void:
 		for spec in [["_disc", "stand_disc"], ["_lights", "stand_glow"], ["_beam", "stand_beam"], ["_pool", "stand_pool"], ["_ring_a", "stand_ring_a"], ["_ring_b", "stand_ring_b"]]:
 			var p := "res://gear/%s.png" % spec[1]
@@ -2557,6 +2640,11 @@ class HeroStand extends Control:
 		_light_layer.material = add
 		_light_layer.draw.connect(_draw_lights)
 		add_child(_light_layer)
+		_shadow_layer = Control.new()
+		_shadow_layer.set_anchors_preset(Control.PRESET_FULL_RECT)
+		_shadow_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_shadow_layer.draw.connect(_draw_shadow)
+		add_child(_shadow_layer)
 	func flash() -> void:
 		_flash = 1.0
 	func _process(delta: float) -> void:
@@ -2564,14 +2652,32 @@ class HeroStand extends Control:
 		_flash = maxf(_flash - delta * 1.6, 0.0)
 		queue_redraw()
 		_light_layer.queue_redraw()
+		_shadow_layer.queue_redraw()
+	# GROUNDED (Rudy, 2026-12-02: "they're hovering a little bit high over their glow platform"):
+	# a soft dark contact shadow under his soles, a little smaller and lighter while the bob lifts him
+	func _draw_shadow() -> void:
+		var r := _radii()
+		var at := Vector2(size.x * 0.5, feet_y() + 2.0)
+		var up: float = clampf(lift / 8.0, 0.0, 1.0)
+		var w: float = r.x * 0.42 * foot_w * (1.0 - 0.08 * up)
+		var L := _shadow_layer
+		L.draw_set_transform(at, 0.0, Vector2(1.0, 0.24))
+		var dark := Color(0.0, 0.01, 0.04)
+		if Perf.lite():
+			L.draw_circle(Vector2.ZERO, w * 0.7, Color(dark, 0.32 * (1.0 - 0.2 * up)))
+		else:
+			Backdrop.soft_glow(L, Vector2.ZERO, w, Color(dark, 0.42 * (1.0 - 0.2 * up)))          # the soft spread
+			Backdrop.soft_glow(L, Vector2.ZERO, w * 0.55, Color(dark, 0.3 *(1.0 - 0.25 * up)))   # the darker core right under him
+		L.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	func _centre() -> Vector2:
 		return Vector2(size.x * 0.5, size.y - FLOOR_UP)
 	func _radii() -> Vector2:
 		var rx := minf(size.x * 0.36, DISC_W * 0.5)
 		return Vector2(rx, rx * 0.36)
-	# where his feet hover: a little above the disc
+	# where his soles stand: just behind the middle of the disc, so he is ON it (was 0.6 of the
+	# disc's depth up, plus a 33 px hover: he floated over it, Rudy 2026-12-02)
 	func feet_y() -> float:
-		return _centre().y - _radii().y * 0.6
+		return _centre().y - _radii().y * 0.08
 	func _draw() -> void:
 		var c := _centre()
 		var r := _radii()
@@ -2648,6 +2754,13 @@ class HeroStand extends Control:
 		var r := _radii()
 		var k: float = 0.55 + 0.25 * glow + 0.2 * sin(t * 2.0) + _flash * 0.8
 		var col := Color(glow_col, clampf(k, 0.0, 1.0))
+		# the platform's light rising from under his feet (his shadow sits in the middle of it)
+		if not Perf.lite():
+			var at := Vector2(c.x, feet_y())
+			_light_layer.draw_set_transform(at, 0.0, Vector2(1.0, 0.3))
+			Backdrop.soft_glow(_light_layer, Vector2.ZERO, r.x * 0.62 * foot_w, Color(glow_col, 0.5 * clampf(k, 0.0, 1.0)))
+			_light_layer.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+			Backdrop.soft_glow(_light_layer, at + Vector2(0, -r.y * 0.5), r.x * 0.32 * foot_w, Color(glow_col, 0.22 * clampf(k, 0.0, 1.0)))
 		if _pool:
 			_draw_v2_lights(c, r, k)
 			return
