@@ -2777,7 +2777,7 @@ func _update_bullets(delta: float) -> void:
 						e.freeze_t = 0.9
 				if _burn_level > 0 and e.type != "spore":
 					e.burn_t = 1.5 + 0.75 * _burn_level
-					e.burn_dps = (0.01 if _is_boss(e) else 0.05 + 0.0125 * (_burn_level - 1)) * float(e.hp_max)   # (a boss burns a fifth as fast, like every other fire: REVIEW-elements.md; levels 2-5 also burn hotter, 5% to 10% a second: REVIEW-heroes-twelve.md)
+					e.burn_dps = (0.004 if _is_boss(e) else 0.05 + 0.0125 * (_burn_level - 1)) * float(e.hp_max)   # (a boss 0.4% a second, was 1% until 2026-12-02: with it Ember killed every boss in about half the median time, REVIEW-heroes-balance.md) (a boss burns a fifth as fast, like every other fire: REVIEW-elements.md; levels 2-5 also burn hotter, 5% to 10% a second: REVIEW-heroes-twelve.md)
 				if float(e.get("mark_t", 0.0)) > 0.0 and not b.get("lucky", false):   # a Dread Beacon's mark: every bolt crits (dev196)
 					dmg *= _crit_dmg
 					b.lucky = true
@@ -7822,7 +7822,7 @@ func _ability_effect(hid: String, assist: bool) -> void:
 				if ups >= 3:
 					_ult_hit(e, base * 3.0)
 				e.burn_t = 6.0 if ups >= 1 else 4.0
-				e.burn_dps = (0.03 if _is_boss(e) else 0.14) * float(e.hp_max)
+				e.burn_dps = (0.01 if _is_boss(e) else 0.17) * float(e.hp_max)   # (2026-12-02, REVIEW-heroes-balance.md: was 0.03 on a boss, 0.14 on a bug: Ember killed bosses in half the median time and lost the stage 60 waves)
 			for i in patches:
 				if _fire_patches.size() < 10:
 					_fire_patches.append({"pos": Vector2(FIELD_W * (0.5 + (float(i) - (patches - 1) * 0.5) * (0.25 if patches == 3 else 0.18)), FIELD_H * 0.42), "life": 4.0, "max": 4.0, "r": 60.0, "ph": rng.randf() * TAU})
@@ -12812,7 +12812,7 @@ func _hk_ability(hid: String, ups: int, base: float, assist: bool) -> void:
 					e.freeze_t = maxf(float(e.get("freeze_t", 0.0)), 2.5 if ups >= 1 else 1.5)
 				if e.type != "spore":
 					e.burn_t = maxf(float(e.get("burn_t", 0.0)), 4.0)
-					e.burn_dps = maxf(float(e.get("burn_dps", 0.0)), (0.015 if _is_boss(e) else 0.07) * float(e.hp_max) * (2.0 if ups >= 2 else 1.0))
+					e.burn_dps = maxf(float(e.get("burn_dps", 0.0)), (0.007 if _is_boss(e) else 0.07) * float(e.hp_max) * (2.0 if ups >= 2 else 1.0))   # (a boss 0.015 until 2026-12-02: Blaze killed bosses in 40-60% of the median time, REVIEW-heroes-balance.md)
 			_hk_ab.append({"kind": "roar", "t": 0.6, "dur": 0.6})
 
 func _hk_tick(delta: float) -> void:
