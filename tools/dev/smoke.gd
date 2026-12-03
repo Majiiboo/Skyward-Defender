@@ -4036,5 +4036,13 @@ func _check_skins() -> void:
 	var q := {"hero_q": {"rook": {"step": HeroQuests.STEPS.size()}}}
 	_expect(Skins.owned(q, "rook", "basic/veteran") and not Skins.owned({}, "rook", "basic/veteran"), "skins: the hero quest look is not tied to the ladder's top")
 	_expect(Skins.swatch("rook", "ceremonial").a > 0.9, "skins: no swatch colour")
+	# a colourway counts only with its look (no cheap way into a skin, none past the five-star step)
+	var cwsave := {"crystals": 1000}
+	Skins.grant(cwsave, "rook", "ceremonial/dawn")
+	_expect(not Skins.owned(cwsave, "rook", "ceremonial/dawn") and Skins.parent_missing(cwsave, "rook", "ceremonial/dawn") == "Ceremonial", "skins: a colourway counts without its look")
+	_expect(not Skins.owned(cwsave, "rook", "five/dawn"), "skins: a five-star colourway counts before five stars")
+	Skins.grant(cwsave, "rook", "ceremonial")
+	_expect(Skins.owned(cwsave, "rook", "ceremonial/dawn"), "skins: a colourway with its look is not owned")
+	_expect(Skins.store_items({"crystals": 0}).all(func(it): return Heroes.unlocked({}, String(it.hero))), "skins: the Store sells looks for a hero he does not have")
 	PilotRig._gear_sig = ""
 	PilotRig.set_gear({})

@@ -2323,10 +2323,20 @@ func _fill_looks(g: GridContainer, items: Array) -> void:
 		if owned:
 			b.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		else:
-			b.pressed.connect(func(): _buy_look(hid, key))
+			b.pressed.connect(func(): _open_look(hid, key))
 		g.add_child(b)
 		n += 1
 
+# a Looks tile opens that hero's Looks drawer with the look picked (a big picture to judge it by; its gold
+# BUY is the one place that spends the crystals: no stray tap while scrolling costs 300)
+func _open_look(hid: String, key: String) -> void:
+	Sfx.play("tap")
+	get_tree().root.set_meta("gear_page", 0)
+	get_tree().root.set_meta("gear_hero", hid)
+	get_tree().root.set_meta("gear_look", key)   # (gear.gd _ready opens the drawer on it)
+	UIKit.to_tab(self, "NavGear")
+
+# (kept for tests: buys at once, with no drawer)
 func _buy_look(hid: String, key: String) -> void:
 	d = Progress.read()
 	var why := Skins.buy(d, hid, key)

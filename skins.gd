@@ -28,12 +28,25 @@ const CW_PRICE := 120     # crystals for a colourway
 # the themed skins painted or planned; a folder Luna adds that is not listed here still shows (named
 # from its folder, sold in the Store at SKIN_PRICE)
 const THEMED := {
-	"rook": [{"id": "ceremonial", "theme": "Ceremonial", "name": "Ceremonial", "source": "store", "price": SKIN_PRICE}],
+	"rook": [{"id": "ceremonial", "theme": "Ceremonial", "name": "Ceremonial", "source": "store", "price": SKIN_PRICE,
+		"dot": Color(0.96, 0.82, 0.42)}],   # (white and gold: the gold is what tells it apart)
 }
 
-# colourway folder -> the name shown (a folder not listed shows its own name, capitalised)
-const COLOURWAYS := {"midnight": "Midnight", "dawn": "Dawn", "veteran": "Veteran", "aurora": "Aurora",
-	"eclipse": "Eclipse", "tidal": "Tidal", "royal": "Royal", "phantom": "Phantom"}
+# colourway folder -> its name and the dot the drawer shows (set by hand: the average colour of a painted
+# figure is muddy and two colourways of one skin often average to the same grey). A folder not listed shows
+# its own name, capitalised, and a dot from the art's most saturated colour.
+const COLOURWAYS := {
+	"midnight": {"name": "Midnight", "dot": Color(0.25, 0.30, 0.62)},
+	"dawn": {"name": "Dawn", "dot": Color(1.0, 0.62, 0.45)},
+	"veteran": {"name": "Veteran", "dot": Color(0.55, 0.60, 0.38)},
+	"aurora": {"name": "Aurora", "dot": Color(0.35, 0.95, 0.70)},
+	"eclipse": {"name": "Eclipse", "dot": Color(0.55, 0.25, 0.70)},
+	"tidal": {"name": "Tidal", "dot": Color(0.20, 0.70, 0.90)},
+	"royal": {"name": "Royal", "dot": Color(0.62, 0.20, 0.35)},
+	"phantom": {"name": "Phantom", "dot": Color(0.78, 0.84, 0.95)},
+}
+# one hero's colourway painted in other colours than the name usually means: "<id>/<look>/<cw>" -> dot
+const CW_DOT := {}
 # where a colourway comes from when nothing else says (default: the Store at CW_PRICE)
 const CW_SOURCE := {"veteran": "quest"}   # basic/veteran: the top step of his hero quests
 
@@ -91,7 +104,29 @@ static func _sub_dirs(path: String) -> Array:
 	return out
 
 static func _cw_name(cw: String) -> String:
-	return String(COLOURWAYS.get(cw, cw.capitalize()))
+	var e = COLOURWAYS.get(cw, {})
+	return String((e as Dictionary).get("name", cw.capitalize())) if typeof(e) == TYPE_DICTIONARY else cw.capitalize()
+
+# the dot set by hand for a look or colourway (alpha 0 = none: the art decides)
+static func _hand_dot(id: String, key: String) -> Color:
+	var cw := cw_of(key)
+	if cw != "":
+		if CW_DOT.has(id + "/" + key):
+			return CW_DOT[id + "/" + key]
+		var e = COLOURWAYS.get(cw, {})
+		if typeof(e) == TYPE_DICTIONARY and (e as Dictionary).has("dot"):
+			return (e as Dictionary).dot
+		return Color(0, 0, 0, 0)
+	for s in THEMED.get(id, []):
+		if String(s.id) == key and (s as Dictionary).has("dot"):
+			return (s as Dictionary).dot
+	return Color(0, 0, 0, 0)
+
+# a colourway needs its look first ("" = it has none, or he owns it)
+static func parent_missing(save: Dictionary, id: String, key: String) -> String:
+	if cw_of(key) == "" or owned(save, id, skin_of(key)):
+		return ""
+	return String(info(id, skin_of(key)).name)
 
 # the themed skins of a hero: the table, then any folder on disk the table does not list
 static func themed(id: String) -> Array:
@@ -158,6 +193,8 @@ static func _block(save: Dictionary) -> Dictionary:
 static func owned(save: Dictionary, id: String, key: String) -> bool:
 	if key == "basic":
 		return true
+	if cw_of(key) != "" and not owned(save, id, skin_of(key)):
+		return false   # a colourway counts only with its look (no cheap way into a skin or past the five-star step)
 	var src := String(info(id, key).source)
 	if src == "stars" or (key == "five"):
 		return PilotRig.look_tier(Heroes.tier(Heroes.read(save), id)) >= 3
@@ -202,6 +239,9 @@ static func shown(save: Dictionary, id: String) -> String:
 static func equip(save: Dictionary, id: String, key: String) -> String:
 	if not available(id, key):
 		return "Not painted yet"
+	var need := parent_missing(save, id, key)
+	if need != "":
+		return "Get %s first" % need
 	if not owned(save, id, key):
 		return "Locked"
 	var b := _block(save).duplicate(true)
@@ -216,6 +256,11 @@ static func equip(save: Dictionary, id: String, key: String) -> String:
 static func buy(save: Dictionary, id: String, key: String) -> String:
 	if not available(id, key):
 		return "Not painted yet"
+	if not Heroes.unlocked(save, id):
+		return "Hero locked"
+	var need := parent_missing(save, id, key)
+	if need != "":
+		return "Get %s first" % need
 	if owned(save, id, key):
 		return "Already yours"
 	var e := info(id, key)
@@ -233,11 +278,13 @@ static func store_items(save: Dictionary) -> Array:
 	var out: Array = []
 	for hid in Heroes.ORDER:
 		var id := String(hid)
+		if not Heroes.unlocked(save, id):
+			continue   # (a look for a hero he does not have could not be worn)
 		for e in looks(id):
 			var all: Array = [e]
 			all.append_array(e.cws)
 			for x in all:
-				if String(x.source) == "store":
+				if String(x.source) == "store" and parent_missing(save, id, String(x.key)) == "":
 					var it: Dictionary = (x as Dictionary).duplicate()
 					it.erase("cws")
 					it["hero"] = id
@@ -307,13 +354,19 @@ static func tile_path(id: String, key: String) -> String:
 			return p
 	return look_portrait(id, key)
 
-# the swatch: the average colour of the look's art (its portrait, else its front frame), cached
+# the swatch: the dot set by hand (THEMED "dot", COLOURWAYS "dot", CW_DOT), else the art's most saturated
+# colour band (a plain average of a white-and-metal look comes out grey, and two colourways of one skin
+# often average to the same grey), cached
 static var _swatch := {}
 static func swatch(id: String, key: String) -> Color:
 	var k := id + "|" + key
 	if _swatch.has(k):
 		return _swatch[k]
-	var col := Heroes.hero_color(id) if Heroes.ROSTER.has(id) else Color(0.6, 0.7, 0.8)
+	var col := _hand_dot(id, key)
+	if col.a > 0.0:
+		_swatch[k] = col
+		return col
+	col = Heroes.hero_color(id) if Heroes.ROSTER.has(id) else Color(0.6, 0.7, 0.8)
 	var p := look_portrait(id, key)
 	if p == "" and ResourceLoader.exists(dir_of(id, key) + "turn_1.png"):
 		p = dir_of(id, key) + "turn_1.png"
@@ -323,20 +376,29 @@ static func swatch(id: String, key: String) -> Color:
 		if img != null:
 			if img.is_compressed():
 				img.decompress()
-			img.resize(16, 16, Image.INTERPOLATE_BILINEAR)
-			var sum := Vector3.ZERO
-			var wsum := 0.0
-			for y in 16:
-				for x in 16:
+			img.resize(24, 24, Image.INTERPOLATE_BILINEAR)
+			# twelve hue bands, each pixel weighted by how coloured it is; the strongest band wins
+			var bands: Array = []
+			var wts: Array = []
+			for i in 12:
+				bands.append(Vector3.ZERO)
+				wts.append(0.0)
+			for y in 24:
+				for x in 24:
 					var c := img.get_pixel(x, y)
-					if c.a > 0.5:
-						sum += Vector3(c.r, c.g, c.b) * c.a
-						wsum += c.a
-			if wsum > 0.0:
-				var a := sum / wsum
+					if c.a < 0.5 or c.v < 0.12:
+						continue
+					var w := c.s * c.s * c.a
+					var bi := int(c.h * 12.0) % 12
+					bands[bi] = (bands[bi] as Vector3) + Vector3(c.r, c.g, c.b) * w
+					wts[bi] = float(wts[bi]) + w
+			var best := 0
+			for i in 12:
+				if float(wts[i]) > float(wts[best]):
+					best = i
+			if float(wts[best]) > 0.5:
+				var a: Vector3 = (bands[best] as Vector3) / float(wts[best])
 				col = Color(a.x, a.y, a.z)
-				# the average of a painted figure is muddy: lift it so the dot reads as the look's main colour
-				var hsv_s := clampf(col.s * 1.5, 0.0, 1.0)
-				col = Color.from_hsv(col.h, hsv_s, clampf(col.v * 1.25, 0.25, 1.0))
+				col = Color.from_hsv(col.h, clampf(col.s * 1.2, 0.35, 1.0), clampf(col.v * 1.15, 0.45, 1.0))
 	_swatch[k] = col
 	return col

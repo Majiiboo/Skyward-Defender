@@ -17,19 +17,23 @@ colours. Even for their basic skins, different colours. A variety so people can 
   from five stars, else basic).
 
 ## Where you see it
-- **Heroes page:** a new **Looks** square on the left (under Loadout / Wingmate). It opens a drawer
-  (drag it down to close): the looks as tiles (his picture, the name), colourway dots under a look that has
-  them (each dot is the art's own average colour; tap a dot and its name pops up), locked looks dimmed with
-  where they come from ("5 stars", "Store 300", "Hero quests"). Tapping a look shows it on the platform at once
-  (a preview: nothing is saved). The ONE gold button reads **EQUIP**, **WORN**, **BUY 300** (crystals) or where
-  it comes from.
+- **Heroes page:** a new **Looks** square on the left (right under Loadout / Wingmate, no gap). It opens a drawer
+  (drag it down to close): the picked look shown BIG at the top (so you can judge it before paying), then the
+  looks as tiles (his picture, the name), colourway dots under a look that has them (thumb-sized, 44 px; past
+  three colourways two dots and a "+N" that steps through the rest; tap a dot and its name pops up), locked
+  looks dimmed with where they come from ("5 stars", "Store 300", "Hero quests"). Tapping a look also shows
+  it on the platform (a preview: nothing is saved; closing the drawer, or leaving the page, puts back what he
+  wears). The ONE gold button reads **EQUIP**, **WORN**, **BUY 300** (crystals), **Get Ceremonial first**
+  (a colourway of a skin you do not have) or where it comes from.
 - When a look has no fight pieces painted yet the drawer says **"Menus only for now"**: in the fight he flies in
   his normal pieces.
 - **The worn look drives:** the Heroes page figure and his pose, his portrait (Heroes roster faces and Wingmate
   square, the Home profile picture, the Expedition board), and the fight figure when the look has its own fight
-  pieces.
+  pieces. A five-star hero who picks **Basic** shows his basic portrait everywhere (not the five-star one).
 - **Store:** a **Looks** tab under Supplies (only when at least one look is for sale), one tile per look with
-  its picture, the hero, the look's name and the price, or "Owned".
+  its picture, the hero, the look's name and the price, or "Owned". Only heroes you have, and a colourway only
+  once you own its skin. Tapping a tile does NOT pay: it opens that hero's Looks drawer on that look, and the
+  gold BUY there is the one place that spends crystals.
 
 ## The folder rule for Luna's files
 Everything for a look goes in one folder, at the SAME size and angle as the hero's normal pictures:
@@ -85,13 +89,16 @@ wears it on a test save only; smoke tests it on a made-up save.
   the capture hook and smoke, not real taps).
 - Faces still showing the old picture: the fight HUD, reward cards and the shard tiles, the Codex, Modes kits
   (they show who the hero IS, so I left them).
-- A colourway can be bought without owning its skin. Rudy may want "skin first".
+- A colourway needs its skin first (and a five-star colourway needs five stars): it cannot be a cheap way into a
+  300 skin. Rudy may want it the other way.
 - The season track, events, trophies and pods do not give looks yet (hook only, above).
-- The swatch colour is an average of the picture, lifted a little; on a mostly white look (Ceremonial) the dot is
-  grey. Luna's own pick per colourway would read better (a `"dot"` colour in COLOURWAYS would do it).
+- Each colourway and themed skin has its dot colour set by hand ("dot" in COLOURWAYS / THEMED, CW_DOT for one
+  hero); only a folder not in the tables takes its dot from the art (its most saturated colour band, not the grey
+  average). Luna can tell us the colour she means for each one.
 - The five-star look is called "Five-star" in the drawer; a theme name for it is Rudy's call.
+- The Store tile opening the Heroes page on the drawer was not run (no capture or tap): the code path only.
 
 ## Questions for Rudy
 1. Prices: 300 crystals a skin, 120 a colourway, right?
-2. Should a colourway need its skin first?
+2. A colourway now needs its skin first: keep it?
 3. Which looks go on the season track, events and trophies?
