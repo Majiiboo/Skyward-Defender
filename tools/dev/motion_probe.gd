@@ -1,0 +1,611 @@
+extends SceneTree
+# MOTION PROBE (MOTION-STANDARD.md section 3.9; grew out of menu_probe.gd and the smooth_probe*.gd measurements of
+# 2026-12-03). Opens Home in a real window and drives every motion family the way a finger would (synthetic touches
+# where a touch is what starts it, the page's own capture hooks where a tap would need a real menu), and logs per
+# frame: the frame's length, the main thread's work (see _watch), draw calls, and the LATENCY in frames from the input to the
+# first frame the moving thing changed. Each family is judged against the PC proxy column of section 3.9 and printed
+# PASS / FAIL, then one summary table (the numbers that go into the REVIEW files).
+#
+# Needs a window and an override.cfg with its own save folder (the real save is never touched):
+#   cp tools/sim_override.cfg override.cfg; sed -i 's/"skybound_sim"/"skybound_sim_probe"/' override.cfg
+#   printf '\n[display]\nwindow/size/viewport_width=480\nwindow/size/viewport_height=960\nwindow/size/mode=0\n' >> override.cfg
+#   godot --path . --script res://tools/dev/motion_probe.gd
+#   rm override.cfg
+# Env: MP_SAVE (default tools/dev/save_rich.json), MP_ONLY=press,tab,bar,sheet,dialog,toast,page,fling,reward,parked,fight
+# (a comma list: only those families), MP_PERF (balanced / full / saver, default balanced).
+# The PC is a proxy (a 60 Hz monitor, a fast CPU): the truth is the phone (motion_meter.gd, section 3.9).
+
+const BUDGET := {   # family: [latency frames, process ms during the motion, build ms (-1 = none)]
+	"press": [1, 1.5, -1.0], "tab": [1, 1.5, -1.0], "bar": [1, 1.5, -1.0], "fling": [1, 1.5, -1.0],
+	"sheet": [1, 1.5, 5.0], "dialog": [1, 1.5, 5.0], "toast": [1, 1.5, 5.0],
+	"page": [3, 2.0, -1.0], "reward": [1, 2.0, -1.0]}
+
+var _hub: Node = null
+var _draws := 0
+var _pre_us := 0
+var _proc_us := 0
+var _rows: Array = []      # the summary: [family, label, latency, worst process ms, p95 frame ms, worst frame ms, draw calls, verdict]
+var _only: PackedStringArray = []
+
+func _initialize() -> void:
+	if not bool(ProjectSettings.get_setting("application/config/use_custom_user_dir", false)):
+		push_error("motion_probe.gd: no override.cfg with a custom user dir; the real save is not touched, stopping")
+		quit(1)
+		return
+	var sv := OS.get_environment("MP_SAVE")
+	if sv == "":
+		sv = "res://tools/dev/save_rich.json"
+	var f := FileAccess.open(sv, FileAccess.READ)
+	if f == null:
+		push_error("motion_probe.gd: no save at " + sv)
+		quit(1)
+		return
+	var d: Variant = JSON.parse_string(f.get_as_text())
+	if typeof(d) == TYPE_DICTIONARY:
+		(d as Dictionary)["hints_on"] = false
+		(d as Dictionary)["sound_on"] = false
+		(d as Dictionary)["music_on"] = false
+		(d as Dictionary)["perf"] = OS.get_environment("MP_PERF") if OS.get_environment("MP_PERF") != "" else "balanced"
+		var out := FileAccess.open("user://skybound_save.json", FileAccess.WRITE)
+		out.store_string(JSON.stringify(d))
+		out.close()
+	_only = OS.get_environment("MP_ONLY").split(",", false)
+	RenderingServer.frame_post_draw.connect(func() -> void: _draws += 1)
+	RenderingServer.frame_pre_draw.connect(func() -> void: _pre_us = Time.get_ticks_usec())
+	process_frame.connect(func() -> void: _proc_us = Time.get_ticks_usec())
+	Input.emulate_mouse_from_touch = true
+	Input.emulate_touch_from_mouse = true   # (the PC counts as a touch screen: lists scroll under a dragged finger as on the phone)
+	_run.call_deferred()
+
+func _want(fam: String) -> bool:
+	return _only.is_empty() or _only.has(fam)
+
+# keeps the screen awake between families the way a finger resting on it would (both the old PerfIdle and Motion
+# read any input event as "someone is here"); NOT called while a parked screen is measured
+func _touch() -> void:
+	for nm in ["Motion", "PerfIdle"]:
+		var n := root.get_node_or_null(nm)
+		if n != null and n.has_method("_input"):
+			n.call("_input", InputEventMouseMotion.new())
+
+func _idle(n: int) -> void:
+	for i in n:
+		await process_frame
+		_touch()
+
+func _policy() -> String:
+	return "max_fps %d  low_processor %s  vsync %d  panel %.0f Hz" % [Engine.max_fps, str(OS.low_processor_usage_mode), DisplayServer.window_get_vsync_mode(), DisplayServer.screen_get_refresh_rate()]
+
+# ---- real touches (screen pixels: the window may be scaled) ----
+func _scr(p: Vector2) -> Vector2:
+	return root.get_final_transform() * p
+
+func _down(p: Vector2) -> void:
+	var d := InputEventScreenTouch.new()
+	d.index = 0
+	d.position = _scr(p)
+	d.pressed = true
+	Input.parse_input_event(d)
+
+func _drag(p: Vector2, rel: Vector2, vel: Vector2 = Vector2.ZERO) -> void:
+	var m := InputEventScreenDrag.new()
+	m.index = 0
+	m.position = _scr(p)
+	m.relative = root.get_final_transform().basis_xform(rel)
+	m.velocity = root.get_final_transform().basis_xform(vel)
+	Input.parse_input_event(m)
+
+func _up(p: Vector2) -> void:
+	var u := InputEventScreenTouch.new()
+	u.index = 0
+	u.position = _scr(p)
+	u.pressed = false
+	Input.parse_input_event(u)
+
+# ---- what "moved" means: a cheap signature of a node and (some of) what is under it ----
+func _sig(n: Variant, depth: int = 4, cap: int = 160) -> Variant:
+	if n == null or not is_instance_valid(n):
+		return "gone"
+	var nd := n as Node
+	var acc := 0.0
+	var cnt := 0
+	var walk: Array = [[nd, 0]]
+	while not walk.is_empty() and cnt < cap:
+		var it: Array = walk.pop_front()
+		var c: Node = it[0]
+		cnt += 1
+		if c is CanvasItem:
+			var ci := c as CanvasItem
+			if not ci.visible:
+				continue
+			var x := ci.get_global_transform_with_canvas()
+			acc += x.origin.x * 1.3 + x.origin.y * 1.7 + x.x.x * 97.0 + x.y.y * 89.0 + ci.modulate.a * 53.0 + ci.self_modulate.r * 11.0
+		if int(it[1]) < depth:
+			for ch in c.get_children():
+				walk.append([ch, int(it[1]) + 1])
+	return "%d|%.2f" % [cnt, acc]
+
+# ---- one watch: n frames after an input; the signature is read on the first `sig_frames` only ----
+# returns {latency, worst_proc, p95, worst, dc, frames: Array}
+# touch = true: the input was handed to Input this frame and reaches the game on the NEXT frame, so that frame
+# is frame 1 (a code call, like a capture hook, acts on this very frame: frame 1 is this one).
+# "process" = the main thread's work of a frame: from the start of the frame (process_frame) to the start of
+# drawing (frame_pre_draw): scripts, tweens, layout. Performance.TIME_PROCESS was tried first: on this PC it
+# reads the whole frame including the wait for the screen (about 18 ms on an idle frame), so it says nothing.
+func _watch(n: int, target: Callable = Callable(), sig_frames: int = 8, touch: bool = false) -> Dictionary:
+	if _quiet_on:
+		_quiet(true)
+	var before: Variant = target.call() if target.is_valid() else null
+	var lat := -1
+	var frames: Array = []
+	var procs: Array = []
+	var dc := 0
+	var last := Time.get_ticks_usec()
+	for i in n:
+		await RenderingServer.frame_post_draw   # (each step = one frame actually drawn: what the eye sees)
+		procs.append(float(_pre_us - _proc_us) / 1000.0 if _pre_us > _proc_us else 0.0)
+		_touch()
+		var now := Time.get_ticks_usec()
+		frames.append(float(now - last) / 1000.0)
+		last = now
+		dc = maxi(dc, int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)))
+		if lat < 0 and target.is_valid() and i < sig_frames:
+			if target.call() != before:
+				lat = i + 1 - (1 if touch else 0)
+	var sorted := frames.duplicate()
+	sorted.sort()
+	var worst_proc := 0.0
+	for p in procs.slice(1):   # (the first frame after the input carries the build: reported as build_proc)
+		worst_proc = maxf(worst_proc, float(p))
+	_quiet(false)
+	return {"latency": lat, "worst_proc": worst_proc, "build_proc": float(procs[0]) if not procs.is_empty() else 0.0,
+		"p95": float(sorted[int(sorted.size() * 0.95)]) if not sorted.is_empty() else 0.0,
+		"worst": float(sorted[sorted.size() - 1]) if not sorted.is_empty() else 0.0, "dc": dc, "frames": frames, "procs": procs}
+
+func _judge(fam: String, label: String, w: Dictionary, build_ms: float = -1.0, judged: bool = true) -> void:
+	var b: Array = BUDGET.get(fam, [1, 1.5, -1.0])
+	var why := []
+	if int(w.latency) < 0 or int(w.latency) > int(b[0]):
+		why.append("latency %s > %d" % ["none seen" if int(w.latency) < 0 else str(w.latency), int(b[0])])
+	if float(w.worst_proc) > float(b[1]):
+		why.append("process %.1f > %.1f ms" % [float(w.worst_proc), float(b[1])])
+	if float(b[2]) > 0.0 and build_ms > float(b[2]):
+		why.append("build %.1f > %.1f ms" % [build_ms, float(b[2])])
+	var verdict := ("PASS" if why.is_empty() else "FAIL (" + ", ".join(why) + ")") if judged else "(cold, not judged)"
+	if OS.get_environment("MP_FRAMES") != "" and w.has("procs"):   # (each frame's main-thread work, for hunting the worst one)
+		var ps: Array = []
+		for p in (w.procs as Array).slice(0, 48):
+			ps.append("%.1f" % float(p))
+		print("        procs: ", " ".join(ps))
+	_rows.append([fam, label, int(w.latency), float(w.worst_proc), float(w.p95), float(w.worst), int(w.dc), build_ms, verdict])
+	print("%-7s %-30s latency %2s  process worst %5.1f ms  frame p95 %5.1f worst %6.1f ms  dc %3d  %s  %s" % [fam, label,
+		str(w.latency) if int(w.latency) >= 0 else "-", float(w.worst_proc), float(w.p95), float(w.worst), int(w.dc),
+		("build %.1f ms" % build_ms) if build_ms >= 0.0 else "", verdict])
+
+# ---- Home ----
+func _home() -> void:
+	change_scene_to_file("res://hub.tscn")
+	await _idle(120)
+	_hub = current_scene
+	for i in 4:
+		for nm in ["Moment", "WhatsNew", "Welcome", "MenuDrop"]:
+			var pop := _hub.get_node_or_null(nm)
+			if pop != null:
+				pop.free()
+		for s in _hub.find_children("KitSheet", "Control", true, false):
+			s.free()
+		if _hub.has_method("_hide_panels"):
+			_hub.call("_hide_panels")
+		await process_frame
+
+func _view() -> Node:
+	if _hub == null or not is_instance_valid(_hub):
+		return null
+	var v: Variant = _hub.get("_current_view")
+	return v as Node if v != null and is_instance_valid(v) else null
+
+func _go_tab(tab: String) -> void:
+	if _hub == null or not is_instance_valid(_hub) or current_scene != _hub:
+		await _home()
+	_hub.call("_on_nav_tap", tab, String((_hub.get("NAV_PATHS") as Dictionary).get(tab, "")))
+	await _idle(60)
+
+# THE MOTION'S OWN COST (phase 2). Home and its pages still run per-frame loops that are not motions (the far-off
+# battle, the PLAY reactor, the pods, the nav icons, the hero's idle bob: about 2-3.5 ms of this PC's main thread
+# every frame, moving or not). They are ambient loops: phase 8 puts them on Motion and they park while a screen is
+# used. Until then the press / tab / dialog / toast rows are judged with every script's own _process paused for
+# the frames watched (set_process(false): input, layout, drawing and Motion keep running), so the number is what
+# the motion itself costs: its springs, the layout and the drawing it causes, a page it builds. MP_LOOPS=1 keeps
+# the loops on (the whole screen's cost, as phase 1 measured it). _baseline() prints both for each screen.
+var _quiet_on := false
+var _quieted: Array = []
+
+func _quiet(on: bool) -> void:
+	var mo := root.get_node_or_null("Motion")
+	if mo != null:
+		mo.set("ambient_off", on)   # (Motion's own ambient loops, the wallpaper: parked too)
+	if not on:
+		for q in _quieted:
+			var n: Variant = q[0]   # (it may be gone: a page rebuilt meanwhile)
+			if is_instance_valid(n):
+				if n is Timer:
+					(n as Timer).paused = bool(q[1])
+					continue
+				(n as Node).set_process(bool(q[1]))
+				(n as Node).set_physics_process(bool(q[2]))
+		_quieted.clear()
+		return
+	if not _quieted.is_empty() or current_scene == null:
+		return
+	var all: Array = current_scene.find_children("*", "Node", true, false)
+	all.append(current_scene)
+	for n: Node in all:
+		if n is Timer:   # (Home's 2-second power tick, the lab badge's 10-second look: timed loops, paused too)
+			_quieted.append([n, (n as Timer).paused, false])
+			(n as Timer).paused = true
+			continue
+		if n.get_script() != null and (n.is_processing() or n.is_physics_processing()):
+			_quieted.append([n, n.is_processing(), n.is_physics_processing()])
+			n.set_process(false)
+			n.set_physics_process(false)
+
+func _baseline(label: String) -> void:
+	var on := 0.0
+	var off := 0.0
+	var worst_off := 0.0
+	for k in 2:
+		if k == 1:
+			_quiet(true)
+		var t := 0.0
+		for i in 120:
+			await RenderingServer.frame_post_draw
+			_touch()
+			var pr := float(_pre_us - _proc_us) / 1000.0 if _pre_us > _proc_us else 0.0
+			t += pr
+			if k == 1:
+				worst_off = maxf(worst_off, pr)
+		if k == 0:
+			on = t / 120.0
+		else:
+			off = t / 120.0
+	_quiet(false)
+	print("baseline %-24s idle main-thread work a frame: %.2f ms with its loops, %.2f ms with them paused (worst idle frame %.1f ms)" % [label, on, off, worst_off])
+
+func _run() -> void:
+	print("MOTION PROBE  ", _policy(), "  perf ", Perf.mode, "  Motion autoload: ", root.get_node_or_null("Motion") != null)
+	await _home()
+	_quiet_on = OS.get_environment("MP_LOOPS") != "1"
+	await _baseline("Home")
+	if _want("press"):
+		await _press()
+	if _want("bar"):
+		_quiet_on = false
+		await _bar()
+		_quiet_on = OS.get_environment("MP_LOOPS") != "1"
+	if _want("tab"):
+		await _tabs()
+	_quiet_on = false
+	if _want("sheet"):
+		await _sheets()
+	_quiet_on = OS.get_environment("MP_LOOPS") != "1"
+	if _want("dialog"):
+		await _dialog()
+	if _want("toast"):
+		await _toast()
+	_quiet_on = false
+	if _want("fling"):
+		await _fling()
+	if _want("reward"):
+		await _reward()
+	if _want("page"):
+		await _pages()
+	if _want("parked"):
+		await _parked()
+	if _want("fight"):
+		await _fight()
+	print("\n=== MOTION PROBE SUMMARY (PC proxy, section 3.9) ===")
+	print("family  what                            lat  proc-worst  frame-p95  frame-worst  dc   build   verdict")
+	for r in _rows:
+		print("%-7s %-30s %4s %9.1f %10.1f %12.1f %4d %7s   %s" % [r[0], r[1], str(r[2]) if int(r[2]) >= 0 else "-", float(r[3]), float(r[4]), float(r[5]), int(r[6]),
+			("%.1f" % float(r[7])) if float(r[7]) >= 0.0 else "", r[8]])
+	print("MOTION PROBE DONE")
+	quit(0)
+
+# PRESS: a finger lands on a Home button (the squeeze must start on the next frame), then slides off and lifts
+# (the button must come back and NOT fire)
+func _press() -> void:
+	for round_i in 2:
+		var b := _pick_button(_hub)
+		if b == null:
+			print("press: no pressable button on Home")
+			return
+		var c := b.get_global_rect().get_center()
+		await process_frame   # (every touch is handed over inside a frame's process step: it reaches the game on the next frame)
+		_down(c)
+		var w := await _watch(20, func() -> Variant: return _sig(b, 0), 8, true)
+		_judge("press", "squeeze (%s)" % b.name, w, -1.0, round_i == 1)
+		await process_frame
+		_drag(c + Vector2(0, -400), Vector2(0, -400))
+		_up(c + Vector2(0, -400))
+		var w2 := await _watch(30, func() -> Variant: return _sig(b, 0), 8, true)
+		_judge("press", "release, finger slid off", w2, -1.0, round_i == 1)
+		await _home()
+
+func _pick_button(host: Node) -> Button:
+	var best: Button = null
+	for n in host.find_children("*", "Button", true, false):
+		var b := n as Button
+		if not b.is_visible_in_tree() or not b.has_meta("press_fx") or b.disabled:
+			continue
+		if String(b.name).begins_with("Nav"):
+			continue
+		var r := b.get_global_rect()
+		if r.size.x < 60.0 or r.position.y < 120.0 or r.end.y > 760.0:
+			continue
+		if best == null or r.size.x * r.size.y > best.size.x * best.size.y:
+			best = b
+	return best
+
+# BOTTOM BAR: a real tap on each bar button; round 2 counts (pictures cached)
+func _bar() -> void:
+	for round_i in 2:
+		for tab in ["NavGear", "NavStore", "NavQuests", "NavModes", "NavBattle"]:
+			var btn: Button = _hub.call("_nav_btn", tab)
+			var c := btn.get_global_rect().get_center()
+			var vc: Node = _hub.get_node_or_null("ViewContainer")
+			await process_frame
+			_down(c)
+			_up(c)   # (both reach the game on the next frame: a quick tap)
+			var w := await _watch(50, func() -> Variant: return _sig(vc, 2, 60), 8, true)
+			_judge("bar", "to %s" % tab.substr(3), w, -1.0, round_i == 1)
+	await _idle(20)
+
+# SUB-TABS: on Heroes and the Store, each tab of the page's strips tapped for real
+func _tabs() -> void:
+	await _tabs_settings()
+	for page_tab in ["NavGear", "NavStore"]:
+		await _go_tab(page_tab)
+		await _baseline(page_tab.substr(3))
+		for round_i in 2:
+			var names: Array = []
+			var page := _view()
+			if page == null:
+				continue
+			for n in page.find_children("*", "Button", true, false):
+				if (n as Button).has_meta("tab_name") and (n as Button).is_visible_in_tree() and not (n as Button).get_parent().has_meta("sub_tabs"):   # (the main tabs; sub-tabs come with Settings)
+					names.append(String((n as Button).get_meta("tab_name")))
+			names.erase("Forge")   # (phase 2: the Forge tab opens its own page, a page change: the "page" family, not a tab slide)
+			names = names.slice(0, 4)
+			if names.size() > 1:
+				names = names.slice(1) + [names[0]]   # (the open tab last, so every tap changes something)
+			for nm in names:
+				page = _view()   # (a tab may rebuild the page: never hold a node across a tap; menu_probe.gd crashed here)
+				if page == null:
+					break
+				var b := _tab_button(page, String(nm))
+				if b == null:
+					continue
+				var c := b.get_global_rect().get_center()
+				await process_frame
+				_down(c)
+				_up(c)
+				var w := await _watch(40, func() -> Variant: return _sig(_view(), 5, 220), 8, true)
+				if nm == "Forge":   # (this tab opens the Forge as its own page: a page change, phase 6, not a tab slide)
+					_judge("page", "%s > %s (its own page)" % [page_tab.substr(3), nm], w, -1.0, false)
+				else:
+					_judge("tab", "%s > %s" % [page_tab.substr(3), nm], w, -1.0, round_i == 1)
+				if current_scene != _hub:   # (a tab that is its own page, the Forge: back Home and on)
+					await _idle(60)
+					await _home()
+					await _go_tab(page_tab)
+
+# Settings (phase 2): a page of its own with no loops, its four tabs in a TabPager; each tab tapped for real
+func _tabs_settings() -> void:
+	change_scene_to_file("res://settings.tscn")
+	await _idle(90)
+	await _baseline("Settings")
+	for round_i in 2:
+		var names: Array = []
+		for n in current_scene.find_children("*", "Button", true, false):
+			if (n as Button).has_meta("tab_name") and (n as Button).is_visible_in_tree():
+				names.append(String((n as Button).get_meta("tab_name")))
+		if names.size() > 1:
+			names = names.slice(1) + [names[0]]
+		for nm in names:
+			var b := _tab_button(current_scene, String(nm))
+			if b == null:
+				continue
+			var c := b.get_global_rect().get_center()
+			await process_frame
+			_down(c)
+			_up(c)
+			var w := await _watch(40, func() -> Variant: return _sig(current_scene, 6, 260), 8, true)
+			_judge("tab", "Settings > %s" % nm, w, -1.0, round_i == 1)
+			await _idle(10)
+	await _home()
+
+func _tab_button(page: Node, nm: String) -> Button:
+	for n in page.find_children("*", "Button", true, false):
+		var b := n as Button
+		if is_instance_valid(b) and b.has_meta("tab_name") and String(b.get_meta("tab_name")) == nm and b.is_visible_in_tree():
+			return b
+	return null
+
+# SHEETS: open (build time + rise) and close, cold then warm
+func _top_sheet(host: Node) -> Control:
+	var best: Control = null
+	if host == null:
+		return null
+	for n in host.find_children("KitSheet", "Control", true, false):
+		if not n.has_meta("closing"):
+			best = n as Control
+	return best
+
+func _sheets() -> void:
+	await _home()
+	for round_i in 2:
+		for pair in [["fuel", "_dbg_fuel"], ["welcome", "_dbg_welcome"]]:
+			var t0 := Time.get_ticks_usec()
+			_hub.call(String(pair[1]))
+			var build := float(Time.get_ticks_usec() - t0) / 1000.0
+			var s := _top_sheet(_hub)
+			var sl: Variant = s.get_meta("slider") if s != null and s.has_meta("slider") else s
+			var w := await _watch(30, func() -> Variant: return _sig(sl, 0), 12)
+			_judge("sheet", "open %s" % pair[0], w, build, round_i == 1)
+			s = _top_sheet(_hub)
+			if s != null:
+				UIKit.close_sheet(s)
+				var w2 := await _watch(25, func() -> Variant: return _sig(sl, 0))
+				_judge("sheet", "close %s" % pair[0], w2, -1.0, round_i == 1)
+			await _idle(10)
+
+# DIALOG: the drop-down menu of Home's top corner (the pop-up family today), open and close
+func _dialog() -> void:
+	await _home()
+	for round_i in 2:
+		var t0 := Time.get_ticks_usec()
+		_hub.call("_menu_popup")
+		var build := float(Time.get_ticks_usec() - t0) / 1000.0
+		var w := await _watch(25, func() -> Variant: return _sig(_hub.get_node_or_null("MenuDrop"), 3, 40))
+		_judge("dialog", "menu drop-down open", w, build, round_i == 1)
+		_hub.call("_menu_popup")   # (a second call closes it)
+		var w2 := await _watch(20, func() -> Variant: return _sig(_hub.get_node_or_null("MenuDrop"), 3, 40))
+		_judge("dialog", "menu drop-down close", w2, -1.0, round_i == 1)
+		await _idle(10)
+
+func _toast() -> void:
+	for round_i in 2:
+		var t0 := Time.get_ticks_usec()
+		UIKit.toast(_hub, "Probe toast")
+		var build := float(Time.get_ticks_usec() - t0) / 1000.0
+		var w := await _watch(30, func() -> Variant: return _sig(_hub.get_node_or_null("KitToast"), 2, 20))
+		_judge("toast", "toast in", w, build, round_i == 1)
+		await _idle(140)
+
+# FLING on the Store's list: a finger moving up 18 u a frame for 14 frames, then lifting
+func _fling() -> void:
+	await _go_tab("NavStore")
+	var page := _view()
+	var best: ScrollContainer = null
+	if page != null:
+		for sc in page.find_children("*", "ScrollContainer", true, false):
+			var s := sc as ScrollContainer
+			if s.is_visible_in_tree() and s.get_v_scroll_bar().max_value - s.size.y > 200.0 and (best == null or s.size.y > best.size.y):
+				best = s
+	if best == null:
+		print("fling: no long list on the Store")
+		return
+	for round_i in 2:
+		best.scroll_vertical = 0
+		await _idle(10)
+		var p: Vector2 = best.get_global_rect().get_center() + Vector2(0, 120)
+		_down(p)
+		await process_frame
+		var lst := best
+		await _watch(1)
+		var lat := -1
+		var y0 := lst.scroll_vertical
+		var frames: Array = []
+		for i in 14:
+			p += Vector2(0, -18)
+			_drag(p, Vector2(0, -18), Vector2(0, -1080))
+			var w1 := await _watch(1)
+			frames.append(w1)
+			if lat < 0 and lst.scroll_vertical != y0:
+				lat = i + 1
+		_up(p)
+		var y_lift := float(lst.scroll_vertical)
+		var w := await _watch(70, func() -> Variant: return lst.scroll_vertical, 70)
+		var proc := 0.0
+		for f in frames:
+			proc = maxf(proc, float((f as Dictionary).build_proc))
+		var dw := {"latency": lat, "worst_proc": maxf(proc, float(w.worst_proc)), "p95": w.p95, "worst": w.worst, "dc": w.dc}
+		_judge("fling", "Store list, drag + glide", dw, -1.0, round_i == 1)
+		var f2: Array = w.frames
+		print("        glide after the lift: %d px in about %d frames (dragged %d px)" % [int(lst.scroll_vertical - y_lift), f2.size(), int(y_lift - float(y0))])
+
+# REWARD MOMENT: an unlock Moment on Home
+func _reward() -> void:
+	await _home()
+	var ids: Array = Unlocks.UNLOCKS.keys()
+	for round_i in 2:
+		var t0 := Time.get_ticks_usec()
+		_hub.call("_dbg_moment", String(ids[round_i % ids.size()]))
+		var build := float(Time.get_ticks_usec() - t0) / 1000.0
+		var w := await _watch(60, func() -> Variant: return _sig(_hub.get_node_or_null("Moment"), 2, 40))
+		_judge("reward", "unlock moment", w, build, round_i == 1)
+		var m := _hub.get_node_or_null("Moment")
+		if m != null:
+			m.free()
+		await _idle(20)
+
+# PAGE CHANGE through Flow (today: the navy veil): latency, the worst frame, and tap -> settled (the new page
+# fully shown: the veil gone again)
+func _pages() -> void:
+	for p in ["res://settings.tscn", "res://research_page.tscn"]:
+		for round_i in 2:
+			var flow := root.get_node("Flow")
+			var veil: ColorRect = flow.get("_veil")
+			var t0 := Time.get_ticks_usec()
+			var gone := [-1.0]
+			flow.call("go", p)
+			var w := await _watch(60, func() -> Variant: return "%.3f|%s" % [veil.color.a, str(veil.visible)], 60)
+			_judge("page", "open %s" % p.get_file(), w, -1.0, round_i == 1)
+			while veil.visible and float(Time.get_ticks_usec() - t0) < 4000000.0:
+				await process_frame
+				_touch()
+			gone[0] = float(Time.get_ticks_usec() - t0) / 1000.0
+			print("        tap -> page settled (veil gone): %.0f ms" % float(gone[0]))
+			flow.call("go", "res://hub.tscn")
+			await _idle(90)
+			_hub = current_scene
+	await _home()
+
+# PARKED: a menu left alone. Nobody touches it; after 10 s the redraws in the next 3 s are counted
+# (Home still draws: its far-off battle, pods, PLAY reactor and nav icon are loops nobody registered yet;
+# MOTION-STANDARD.md phase 8 registers them. The safety net holds such a screen to 30 a second, as before.)
+func _parked() -> void:
+	for p in ["res://settings.tscn", "res://research_page.tscn", "res://hub.tscn"]:
+		change_scene_to_file(p)
+		for i in 60:
+			await process_frame
+		if p.ends_with("hub.tscn"):
+			for nm in ["Moment", "WhatsNew", "Welcome"]:
+				var pop := current_scene.get_node_or_null(nm)
+				if pop != null:
+					pop.free()
+			if current_scene.has_method("_hide_panels"):
+				current_scene.call("_hide_panels")
+		var t_end := Time.get_ticks_msec() + 10000   # (past the ambient loops' 8 s after the last touch)
+		while Time.get_ticks_msec() < t_end:
+			await process_frame
+		var d0 := _draws
+		var f0 := Engine.get_process_frames()
+		var t1 := Time.get_ticks_msec() + 3000
+		while Time.get_ticks_msec() < t1:
+			await process_frame
+		var per_s := float(_draws - d0) / 3.0
+		var ok := per_s < 0.5
+		var label := "%s left alone" % p.get_file().get_basename()
+		_rows.append(["parked", label, -1, 0.0, 0.0, 0.0, 0, -1.0, ("PASS" if ok else "FAIL (%.1f redraws a second, budget 0)" % per_s)])
+		print("parked  %-30s redraws %.1f a second, process loops %.0f a second  %s  %s" % [label, per_s, float(Engine.get_process_frames() - f0) / 3.0, _policy(), "PASS" if ok else "FAIL"])
+		# the first touch after parking: how many frames until the screen draws again
+		_touch()
+		var d1 := _draws
+		var n := 0
+		while _draws == d1 and n < 30:
+			await process_frame
+			n += 1
+		print("        first touch after parking: drawing again after %d loop(s); %s" % [n, _policy()])
+
+# FIGHT: the frame cap stays the Perf mode's (a fight is NOT a menu)
+func _fight() -> void:
+	change_scene_to_file("res://battle.tscn")
+	await _idle(180)
+	var d0 := _draws
+	var t0 := Time.get_ticks_msec()
+	await _idle(120)
+	var fps := float(_draws - d0) * 1000.0 / float(maxi(1, Time.get_ticks_msec() - t0))
+	var cap := Engine.max_fps
+	_rows.append(["fight", "battle running (%s)" % Perf.mode, -1, 0.0, 0.0, 0.0, 0, -1.0, "cap %d, drawn %.0f a second, low_processor %s" % [cap, fps, str(OS.low_processor_usage_mode)]])
+	print("fight   cap %d  drawn %.0f a second  %s" % [cap, fps, _policy()])

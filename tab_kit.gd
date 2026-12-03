@@ -231,9 +231,8 @@ static func level_bar(lv: int, cap: int, from: int = -1) -> HBoxContainer:
 	bar.add_theme_stylebox_override("background", UIKit.pill(Color(0.1, 0.153, 0.25), 3, Vector2.ZERO))
 	bar.add_theme_stylebox_override("fill", UIKit.pill(UIKit.CYAN, 3, Vector2.ZERO))
 	if from >= 0 and from != lv and not Perf.lite():
-		bar.step = 0.01
-		bar.value = mini(from, cap)
-		bar.create_tween().tween_property(bar, "value", float(mini(lv, cap)), 0.25).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		bar.value = mini(lv, cap)
+		UIKit.glide_bar(bar, float(mini(from, cap)))   # (phase 2: the house VALUE spring, from the old level)
 	row.add_child(bar)
 	row.add_child(UIKit.title(str(cap), 14, UIKit.SOFT))
 	return row
@@ -285,10 +284,10 @@ static func fly(host: Control, tex: Texture2D, from: Vector2, to: Vector2, px: f
 	tr.pivot_offset = Vector2(px, px) * 0.5
 	host.add_child(tr)
 	var k := end_px / px
-	var tw := tr.create_tween().set_parallel(true)
-	tw.tween_property(tr, "position", to - Vector2(px, px) * 0.5, 0.25).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
-	tw.tween_property(tr, "scale", Vector2(k, k), 0.25).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
-	tw.chain().tween_callback(func():
+	# (phase 2) on SPATIAL springs: it lands when its place settles, then goes
+	UIKit.mo().to(tr, "position", to - Vector2(px, px) * 0.5, UIKit.MotionT.SPATIAL)
+	UIKit.mo().to(tr, "scale", Vector2(k, k), UIKit.MotionT.SPATIAL)
+	UIKit.mo().then(tr, "position", func() -> void:
 		tr.queue_free()
 		if then.is_valid():
 			then.call())

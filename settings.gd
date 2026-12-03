@@ -20,6 +20,9 @@ var _help := ""          # the row whose "i" is open ("" = none)
 var _tabs_box: Control
 var _scroll: ScrollContainer
 var _page: VBoxContainer
+var _pages: Array[VBoxContainer] = []      # one list per tab (phase 2: kept in a TabPager)
+var _scrolls: Array[ScrollContainer] = []
+var _pager: TabPager
 var _fps: Label
 
 func _ready() -> void:
@@ -73,41 +76,50 @@ func _build() -> void:
 	col.add_child(top)
 	_tabs_box = VBoxContainer.new()
 	col.add_child(_tabs_box)
-	_scroll = ScrollContainer.new()
-	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	col.add_child(_scroll)
-	UIKit.smooth_scroll(_scroll)   # a drag scrolls from anywhere: a card, a switch, a pill (this was the freeze)
-	var pad := MarginContainer.new()
-	pad.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	pad.add_theme_constant_override("margin_top", 2)
-	pad.add_theme_constant_override("margin_bottom", 20)
-	_scroll.add_child(pad)
-	_page = VBoxContainer.new()
-	_page.add_theme_constant_override("separation", 12)
-	pad.add_child(_page)
-	_paint_tabs()
+	# THE TAB PAGES (MOTION-STANDARD.md phase 2): one list per tab side by side in a TabPager under the strip; a tab
+	# tap slides there, a sideways swipe moves them, a page is built when first seen and kept (with its scroll)
+	var strip := UIKit.sub_tabs(_tab_names(), _tab, _pick_tab)
+	_tabs_box.add_child(strip)
+	var pages := {}
+	for i in _tab_names().size():
+		var sc := ScrollContainer.new()
+		sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		var pad := MarginContainer.new()
+		pad.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		pad.add_theme_constant_override("margin_top", 2)
+		pad.add_theme_constant_override("margin_bottom", 20)
+		sc.add_child(pad)
+		var v := VBoxContainer.new()
+		v.add_theme_constant_override("separation", 12)
+		pad.add_child(v)
+		_scrolls.append(sc)
+		_pages.append(v)
+		pages[i] = sc
+	_pager = UIKit.tab_pager(strip, pages, Callable(), false)
+	col.add_child(_pager)
+	_scroll = _scrolls[_tab]
+	_page = _pages[_tab]
 	_fill(true)
+	_pager.mark_fresh(_tab)
+	_pager.prepare = _prep_tab
 
-func _paint_tabs() -> void:
-	for c in _tabs_box.get_children():
-		_tabs_box.remove_child(c)
-		c.queue_free()
-	_tabs_box.add_child(UIKit.sub_tabs(_tab_names(), _tab, _pick_tab))
+# the TabPager's prepare: fill tab page i (first time or in place after a change elsewhere)
+func _prep_tab(i: int, _first: bool) -> void:
+	var keep := _tab
+	_tab = i
+	_page = _pages[i]
+	_fill(false)
+	_tab = keep
+	_page = _pages[_tab]
 
+# a tab was opened (the pager slides there and has filled it): the open tab's list is the one the page works on
 func _pick_tab(i: int) -> void:
 	if i == _tab:
 		return
-	var dir := signi(i - _tab)
 	_tab = i
 	_help = ""
-	_paint_tabs()
-	_scroll.scroll_vertical = 0
-	# a tab switch slides the new cards in from its side (UIKit.slide_in, the kit's tab move). The rise of
-	# UIKit.reveal read the cards' places before the list had laid them out, so on Fight and About the
-	# second card sat ON the first (visual check 2026-12-03)
-	_fill(false)
-	UIKit.slide_in(_page, dir)
+	_scroll = _scrolls[i]
+	_page = _pages[i]
 
 # rebuild the open tab. `arrive` = the cards rise in (a tab was opened); a switch only repaints.
 func _fill(arrive: bool = false) -> void:
@@ -150,7 +162,7 @@ func _fill_general() -> void:
 			_save("haptics", v)
 			Sfx.haptics = v
 			if v:
-				Input.vibrate_handheld(40)
+				Haptic.buzz(40)
 			_fill()),
 	]))
 	var reset := UIKit.teal_button("Reset", 13)
@@ -191,7 +203,7 @@ func _fill_fight() -> void:
 			Perf.set_mode(d, String(v))
 			Progress.write(d)
 			_fill()),
-		_switch("Frame counter", "Shows frames per second.", bool(d.get("show_fps", false)), func(v: bool):
+		_switch("Frame counter", "Frames per second, the screen's rate and the 1% low.", bool(d.get("show_fps", false)), func(v: bool):
 			_save("show_fps", v)
 			Perf.show_fps = v
 			_fill()),
@@ -413,13 +425,29 @@ func _link(name: String, open: Callable) -> Button:
 	UIKit.press_fx(b)
 	return b
 
-func _process(_delta: float) -> void:
-	if _fps:
-		_fps.text = "%d fps" % Engine.get_frames_per_second() if bool(d.get("show_fps", false)) else ""
+# the frame counter (Settings > Frame counter): frames a second, the panel's refresh rate and the 1 % low
+# (motion_meter.gd), written twice a second (a label changed every frame would keep the screen from resting)
+var _fps_t := 0.0
+
+func _process(delta: float) -> void:
+	if _fps == null:
+		return
+	if not bool(d.get("show_fps", false)):
+		if _fps.text != "":
+			_fps.text = ""
+		return
+	_fps_t -= delta
+	if _fps_t > 0.0:
+		return
+	_fps_t = 0.5
+	MotionMeter.track()
+	var t := MotionMeter.counter_text()
+	if _fps.text != t:
+		_fps.text = t
 
 # capture hooks (tools/dev/capture.gd CAP_CALL="_dbg_tab|2", "_dbg_help|1|Performance", "_dbg_licences", "_dbg_privacy")
 func _dbg_tab(i: String) -> void:
-	_pick_tab(clampi(int(i), 0, _tab_names().size() - 1))
+	(_tabs_box.get_child(0) as TabStrip).tap(clampi(int(i), 0, _tab_names().size() - 1))   # (as a finger would: the pager slides)
 
 func _dbg_help(i: String, id: String) -> void:
 	_dbg_tab(i)
