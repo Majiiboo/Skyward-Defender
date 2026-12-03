@@ -40,13 +40,19 @@ static func show(host: Control, o: Dictionary) -> Control:
 	rays.create_tween().tween_property(rays, "scale", Vector2.ONE, 0.5).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	if not Perf.lite():
 		rays.create_tween().set_loops().tween_property(rays, "rotation", TAU, 24.0).from(0.0)
-	var pic: TextureRect = null
+	var pic: Control = null
 	var tex: Texture2D = o.get("tex", null)
 	if tex != null:
-		pic = TextureRect.new()
-		pic.texture = tex
-		pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE   # before the size, or the picture's own size wins
-		pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		if bool(o.get("big", false)):   # a hero's face, inside the ring (sweep 2026-12-02: the square picture's bottom corners ran past it)
+			var disc := Disc.new()
+			disc.tex = tex
+			pic = disc
+		else:
+			var tr := TextureRect.new()
+			tr.texture = tex
+			tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE   # before the size, or the picture's own size wins
+			tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			pic = tr
 		var ps: float = 172.0 if bool(o.get("big", false)) else 124.0   # "big": a hero (the new-hero moment), larger than an icon
 		pic.size = Vector2(ps, ps)
 		pic.position = mid - Vector2(ps, ps) * 0.5
@@ -135,3 +141,24 @@ static func show(host: Control, o: Dictionary) -> Control:
 		i += 1
 	Sfx.play("unlock")
 	return layer
+
+# a picture drawn inside a circle, kept to its aspect and centred as a TextureRect would be (a hero's portrait is a
+# square picture: drawn whole, its lower corners stood out past the ring). The circle never reaches past the picture.
+class Disc extends Control:
+	var tex: Texture2D
+	func _draw() -> void:
+		if tex == null or size.x <= 0.0 or size.y <= 0.0:
+			return
+		var ts := tex.get_size()
+		var k := minf(size.x / ts.x, size.y / ts.y)
+		var shown := ts * k
+		var origin := (size - shown) * 0.5
+		var c := size * 0.5
+		var r := minf(shown.x, shown.y) * 0.5
+		var pts := PackedVector2Array()
+		var uvs := PackedVector2Array()
+		for i in 64:
+			var p := c + Vector2.from_angle(TAU * float(i) / 64.0) * r
+			pts.append(p)
+			uvs.append((p - origin) / shown)
+		draw_colored_polygon(pts, Color.WHITE, uvs, tex)

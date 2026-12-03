@@ -8,9 +8,13 @@ var d := {}
 var _col: VBoxContainer
 var _scroll: ScrollContainer
 var _here: Control = null
+var _from_store := false   # opened from Store > Offers > Monthly: Back goes back there, not to Home (sweep 2026-12-02)
 
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
+	if get_tree().root.has_meta("season_from_store"):
+		_from_store = true
+		get_tree().root.remove_meta("season_from_store")
 	MenuBackdrop.add_to(self)
 	var root := MarginContainer.new()
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -71,14 +75,8 @@ func _fill(arrive: bool = false) -> void:
 	var st := Season.state(d)
 	var tier := Season.tier(d)
 	var prem: bool = bool(st.premium)
-	var top := HBoxContainer.new()
-	top.add_theme_constant_override("separation", 10)
-	var back := UIKit.ghost_button("Back")
-	back.custom_minimum_size = Vector2(70, 32)
-	back.pressed.connect(func(): UIKit.go(self, "res://hub.tscn"))
-	top.add_child(back)
-	top.add_child(UIKit.screen_title("SEASON"))
-	_col.add_child(top)
+	# the house page header (UIKit.page_header: a finger-sized Back, was 70 x 32) with the wallet: the premium track is paid in crystals
+	_col.add_child(UIKit.page_header("SEASON", _on_back, UIKit.wallet(int(d.get("coins", 0)), int(d.get("crystals", 0)))))
 	# the head card
 	var card := UIKit.panel(22)
 	var v := VBoxContainer.new()
@@ -203,19 +201,21 @@ func _fill(arrive: bool = false) -> void:
 	if is_instance_valid(_here):
 		_scroll.scroll_vertical = maxi(int(_here.position.y) - 60, 0)
 
+func _on_back() -> void:
+	if _from_store:   # back to the Store's Offers > Monthly, where the Season Pass tile was tapped
+		get_tree().root.set_meta("store_tab", 1)
+		get_tree().root.set_meta("offers_tab", 2)
+		UIKit.to_tab(self, "NavStore")
+	else:
+		UIKit.go(self, "res://hub.tscn")
+
 func _on_claim() -> void:
 	d = Progress.read()
 	var got := Season.claim_all(d)
 	if got.is_empty():
 		return
 	Progress.write(d)
-	Sfx.play("coin")
-	var total := {}
-	for r in got:
-		for k in r:
-			if typeof(r[k]) == TYPE_INT or typeof(r[k]) == TYPE_FLOAT:
-				total[k] = int(total.get(k, 0)) + int(r[k])
-	Rewards.card(self, "Season rewards", Rewards.sum(got), {"save": d, "sub": "" if got.size() < 2 else "%d tiers claimed" % got.size()})   # MEDIUM (rewards.gd)
+	Rewards.card(self, "Season rewards", Rewards.sum(got), {"save": d, "sub": "" if got.size() < 2 else "%d tiers claimed" % got.size()})   # MEDIUM (rewards.gd; it plays the claim sound)
 	_fill()
 
 func _on_premium() -> void:
@@ -225,8 +225,9 @@ func _on_premium() -> void:
 		_toast(why)
 		return
 	Progress.write(d)
-	Sfx.play("level")
-	_toast("Premium track unlocked for this season")
+	# an unlock: the unlock moment (sweep 2026-12-02: it was a toast)
+	Moment.show(self, {"title": "Premium track", "chip": "UNLOCKED", "col": UIKit.GOLD, "tex": UIKit.ic("tab_trophies", "ic_rank"),
+		"text": "Every tier now pays a premium reward too, all season."})
 	_fill()
 
 func _toast(text: String) -> void:

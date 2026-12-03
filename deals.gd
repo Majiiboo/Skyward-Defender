@@ -64,7 +64,11 @@ static func day() -> int:
 static func open(save: Dictionary) -> bool:
 	return DevTools.on or int(save.get("stage_unlocked", 1)) > DEALS_FROM
 
-# today's three: one coin deal and two crystal deals, by the date
+# today's three: one coin deal and two crystal deals, by the date. The day number seeds a fixed draw, so every
+# phone shows the same three and any deal can come up beside any other; the coin deal never sells what a crystal
+# deal of the day already sells (the Plasma Cells are in both lists).
+# (until 2026-12-02 the picks were (3d+1) mod 3 and 5d mod 5: the coin deal was ALWAYS the Plasma Cells, and the two
+# crystal deals always neighbours in POOL, 6 of the 15 pairs in a fixed six-day cycle. Sweep, REVIEW-sweep-store.md)
 static func today(d: int = -1) -> Array:
 	if d < 0:
 		d = day()
@@ -75,9 +79,17 @@ static func today(d: int = -1) -> Array:
 			coin.append(p)
 		else:
 			crys.append(p)
-	var a: int = absi(d * 7 + 3) % crys.size()
-	var b: int = (a + 1 + absi(d * 5) % (crys.size() - 1)) % crys.size()
-	return [crys[a], crys[b], coin[absi(d * 3 + 1) % coin.size()]]
+	var r := RandomNumberGenerator.new()
+	r.seed = d
+	var a: int = r.randi_range(0, crys.size() - 1)
+	var b: int = (a + r.randi_range(1, crys.size() - 1)) % crys.size()
+	var c: int = r.randi_range(0, coin.size() - 1)
+	for i in coin.size():
+		var cand: Dictionary = coin[(c + i) % coin.size()]
+		if Dictionary(cand.give) != Dictionary(crys[a].give) and Dictionary(cand.give) != Dictionary(crys[b].give):
+			c = (c + i) % coin.size()
+			break
+	return [crys[a], crys[b], coin[c]]
 
 static func bought(save: Dictionary) -> Array:
 	var s = save.get("deals", {})
@@ -88,11 +100,25 @@ static func bought(save: Dictionary) -> Array:
 static func off_percent(deal: Dictionary) -> int:
 	return roundi(100.0 * (1.0 - float(deal.cost) / float(deal.was)))
 
+# a reason no money can fix today ("" = none). Season XP lands only on an open season track with room left:
+# Season.add_xp does nothing before stage Season.SEASON_FROM is cleared (the deals open earlier, DEALS_FROM) or
+# once all its tiers are reached, and the crystals were taken for nothing (sweep 2026-12-02).
+static func locked(save: Dictionary, deal: Dictionary) -> String:
+	if Dictionary(deal.give).has("season_xp"):
+		if not Season.open(save):
+			return "Opens after stage %d" % Season.SEASON_FROM
+		if Season.tier(save) >= Season.TIERS:
+			return "Season track complete"
+	return ""
+
 static func why_not(save: Dictionary, deal: Dictionary) -> String:
 	if not open(save):
 		return "Opens after stage %d" % DEALS_FROM
 	if bought(save).has(String(deal.id)):
 		return "Bought today"
+	var lock := locked(save, deal)
+	if lock != "":
+		return lock
 	if not DevTools.on and int(save.get(String(deal.cur), 0)) < int(deal.cost):
 		return "%s %s needed" % [UIKit.num(int(deal.cost)), String(deal.cur)]
 	return ""

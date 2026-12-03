@@ -100,8 +100,58 @@ func _initialize() -> void:
 	await _check_forge_guide()   # (it waits two frames for the Forge page to build itself)
 	await _check_home_sweep()    # (after it: Home is built on a test save and needs a few frames)
 	await _check_heroes_page()   # (the Heroes page itself: it waits for the page to build too)
+	await _check_store_page()    # (it too waits for the Store page to build itself)
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
+
+# THE STORE PAGE (sweep 2026-12-02, REVIEW-sweep-store.md): the daily gift and the 30-day track are two cards, and
+# the page has ONE gold thing at a time: today's gift first, then a waiting 30-day prize, then a pod's OPEN
+func _check_store_page() -> void:
+	var keep := Progress.read()
+	var STORE = load("res://store.gd")
+	var s := {"stage_unlocked": 27, "selected_stage": 26, "coins": 5000, "crystals": 500, "hints_on": false, "tips": ["calendar"],
+		"attend": {"day": 4, "last": Progress.today() - 1}, "month": {"n": 13, "owed": [7]}, "materials": {"key_u": 3, "key_e": 2},
+		"store_free": {"chest_u": int(STORE.now_s())}}
+	Progress.write(s)
+	var st: Control = (load("res://store.tscn") as PackedScene).instantiate()
+	root.add_child(st)
+	await process_frame
+	await process_frame
+	var page: VBoxContainer = st.get("_page")
+	var gift := page.get_node_or_null("GiftCard")
+	var month := page.get_node_or_null("MonthCard")
+	_expect(gift != null and month != null and gift.get_index() < month.get_index(), "Store: the daily gift and the 30-day track are two cards, the gift first")
+	var golds := _gold_buttons(page)
+	_expect(golds.size() == 1 and gift != null and gift.is_ancestor_of(golds[0]), "Store: today's gift is the one gold thing (%d gold)" % golds.size())
+	s["attend"] = {"day": 5, "last": Progress.today()}   # today's gift taken: the gold moves to the waiting prize
+	Progress.write(s)
+	st.set("d", Progress.read())
+	st.call("_fill")
+	await process_frame
+	golds = _gold_buttons(page)
+	_expect(golds.size() == 1 and String(golds[0].name) == "MonthPrize7", "Store: gift taken, the day-7 prize is the gold thing (%s)" % str(golds.map(func(b): return b.name)))
+	s["month"] = {"n": 13, "owed": []}   # nothing waits: the first pod with a Keycard says OPEN in gold, the next one not
+	Progress.write(s)
+	st.set("d", Progress.read())
+	st.call("_fill")
+	await process_frame
+	golds = _gold_buttons(page)
+	_expect(golds.size() == 1 and String(golds[0].text) == "OPEN", "Store: then the first pod's OPEN, and only it (%d gold)" % golds.size())
+	st.queue_free()
+	Progress.write(keep)
+	await create_timer(0.5).timeout
+	await process_frame
+
+# the buttons of `n` that wear the gold fill (UIKit.gold_button, today's gift cell, a gold prize)
+func _gold_buttons(n: Node) -> Array:
+	var out: Array = []
+	for c in n.find_children("*", "Button", true, false):
+		var b := c as Button
+		if b.has_theme_stylebox_override("normal") and b.is_visible_in_tree():
+			var sb := b.get_theme_stylebox("normal") as StyleBoxFlat
+			if sb != null and sb.bg_color.is_equal_approx(UIKit.GOLD):
+				out.append(b)
+	return out
 
 # BUG SWEEP 2026-12-02 (ten verified bugs since dev416): each fix held in place
 func _check_bugfix_dec2() -> void:
@@ -739,6 +789,22 @@ func _check_attend() -> void:
 	s.gear = GearData.write(g)
 	at = Progress.attention(s)
 	_expect(not at.store and not at.gear_ws[1], "attention: no gear merge dot any more (%s)" % str(at))
+	# the Store's gift cells (sweep 2026-12-02): the day day 7 is claimed the whole week shows taken (days 1-6 read
+	# as unclaimed: `next` had wrapped to 1); mid-week, the days before today are taken and today is not until claimed
+	var STORE = load("res://store.gd")
+	var dg := {"coins": 0, "attend": {"day": 7, "last": Progress.today() - 1}}
+	Progress.claim_attend(dg)
+	var at7 := Progress.attend(dg)
+	var week_done := true
+	for day in range(1, Progress.ATTEND.size() + 1):
+		week_done = week_done and bool(STORE.gift_taken(at7, day))
+	_expect(week_done, "Store: on the day day 7 is claimed every cell of the week is ticked (%s)" % str(at7))
+	dg["attend"] = {"day": 3, "last": Progress.today() - 1}
+	var at3 := Progress.attend(dg)
+	_expect(STORE.gift_taken(at3, 2) and not STORE.gift_taken(at3, 3) and not STORE.gift_taken(at3, 7), "Store: mid-week, days 1-2 ticked, today (3) and later not")
+	Progress.claim_attend(dg)
+	var at3c := Progress.attend(dg)
+	_expect(STORE.gift_taken(at3c, 3) and not STORE.gift_taken(at3c, 4), "Store: today's gift claimed: day 3 ticked, day 4 not")
 
 func _check_promotion() -> void:
 	var s := {"pilot_xp": 0}
@@ -2407,6 +2473,34 @@ func _check_deals() -> void:
 	_expect(Deals.buy(s, "no_such") == "Not on offer today", "only today's three")
 	s["deals"]["day"] = Deals.day() - 1
 	_expect(Deals.bought(s).is_empty(), "a new day: all three back")
+	# SWEEP 2026-12-02: every deal comes round (the coin deal was always the Plasma Cells, the two crystal deals always
+	# neighbours in POOL), the same three on every phone on a day, never the same goods twice in one day
+	var seen := {}
+	var pairs := {}
+	var coin_ids := {}
+	var same_goods := 0
+	for dday in range(20000, 20060):
+		var t := Deals.today(dday)
+		for x in t:
+			seen[String(x.id)] = true
+		pairs["%s+%s" % [String(t[0].id), String(t[1].id)]] = true
+		coin_ids[String(t[2].id)] = true
+		if Dictionary(t[2].give) == Dictionary(t[0].give) or Dictionary(t[2].give) == Dictionary(t[1].give):
+			same_goods += 1
+		_expect(Deals.today(dday) == t, "day %d: the same three every time it is asked" % dday)
+	_expect(seen.size() == Deals.POOL.size(), "in 60 days every deal comes up (%d of %d)" % [seen.size(), Deals.POOL.size()])
+	_expect(pairs.size() >= 12 and coin_ids.size() == 3 and same_goods == 0, "the crystal pairs change (%d kinds), all three coin deals show (%d), never the same goods twice a day (%d)" % [pairs.size(), coin_ids.size(), same_goods])
+	# the Season XP deal is not sold while it would pay nothing: the season track shut (the deals open earlier) or full
+	var sx: Dictionary = {}
+	for p in Deals.POOL:
+		if Dictionary(p.give).has("season_xp"):
+			sx = p
+	var s_shut := {"stage_unlocked": Season.SEASON_FROM, "crystals": 1000}
+	_expect(Deals.open(s_shut) and not Season.open(s_shut) and Deals.locked(s_shut, sx) != "" and Deals.why_not(s_shut, sx) == Deals.locked(s_shut, sx), "Season XP is not sold before the season opens (%s)" % Deals.why_not(s_shut, sx))
+	var s_on := {"stage_unlocked": Season.SEASON_FROM + 1, "crystals": 1000}
+	_expect(Deals.why_not(s_on, sx) == "", "... and is once it is")
+	s_on["season"] = {"n": Season.number(), "xp": Season.TIERS * Season.TIER_XP}
+	_expect(Deals.why_not(s_on, sx) != "" and Deals.why_not(s_on, Deals.POOL[0]) == "", "... nor once every tier is reached (the other deals still are)")
 
 # the Campaign: story notes open with progress, star chests at 10 / 20 / 30 stars a planet
 func _check_campaign() -> void:
@@ -3207,6 +3301,27 @@ func _check_monthly() -> void:
 	d["attend"] = {"day": 1, "last": Progress.today() - 1}
 	Progress.claim_attend(d)
 	_expect(int(Monthly.state(d).n) == 1, "after day 30 the track starts over")
+	# SWEEP 2026-12-02: a prize still waiting when the next round reaches its day is not lost: both wait, taken one by one
+	var dm := {"coins": 0, "crystals": 0, "month": {"n": 30, "owed": [7]}}
+	for i in 7:
+		Monthly.note_claim(dm)
+	_expect(Monthly.owed_n(dm, 7) == 2 and int(Monthly.state(dm).n) == 7, "a day-7 prize left a whole round: the next one waits beside it (%s)" % str(Monthly.state(dm)))
+	var c1 := Monthly.claim(dm, 7)
+	var c2 := Monthly.claim(dm, 7)
+	_expect(not c1.has("why") and not c2.has("why") and Monthly.claim(dm, 7).has("why") and int(Materials.read(dm).get("key_e", 0)) == 2 * int(Monthly.KEYS_REWARD.key_e), "both are paid, then no more")
+	# what a prize says it is (the Store shows a chip or a hero in the unlock moment, a hero's shards on a reward card)
+	var dp := {"coins": 0, "crystals": 0, "month": {"n": 30, "owed": [14, 30]}}
+	var c14 := String(Monthly.options(dp, 14)[0].id)
+	var h30 := String(Monthly.missing_heroes(dp)[0])
+	_expect(String(Monthly.claim(dp, 14, c14).get("chip", "")) == c14 and String(Monthly.claim(dp, 30, h30).get("hero", "")) == h30, "days 14 and 30 say which chip and which hero")
+	var ha := Heroes.read(dp)
+	for id in Heroes.ROSTER:
+		if not ha.owned.has(id):
+			ha.owned.append(id)
+	dp["hero"] = Heroes.write(ha)
+	dp["month"] = {"n": 30, "owed": [30]}
+	var r30 := Monthly.claim(dp, 30, "frost")
+	_expect(Monthly.missing_heroes(dp).is_empty() and int(Dictionary(Dictionary(r30.get("reward", {})).get("shards", {})).get("frost", 0)) == Monthly.HERO_SHARDS, "every hero owned: day 30's shards come as a reward (%s)" % str(r30))
 
 # THE SENTINEL WORLD family (Luna, 2026-11-26): planet 6, the last.
 func _check_sentinel() -> void:
