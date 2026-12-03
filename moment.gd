@@ -14,6 +14,7 @@ static func show(host: Control, o: Dictionary) -> Control:
 	layer.set_anchors_preset(Control.PRESET_FULL_RECT)
 	layer.mouse_filter = Control.MOUSE_FILTER_STOP   # nothing behind it can be tapped
 	host.add_child(layer)
+	layer.add_to_group("sheet_cover")   # a drawer under it does not take a drag (sheet_drag.gd)
 	layer.add_to_group("motion")   # full frame rate for its entrance (perf_idle.gd); it leaves the group after 1.5 s
 	layer.get_tree().create_timer(1.5).timeout.connect(func():
 		if is_instance_valid(layer):
@@ -81,12 +82,16 @@ static func show(host: Control, o: Dictionary) -> Control:
 	var leave := func(then: Callable, pic_out: bool):
 		if not is_instance_valid(layer) or layer.has_meta("closing"):
 			return
-		layer.set_meta("closing", true)
-		layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		layer.set_meta("closing", true)   # (its buttons stop answering; the layer stays STOP so no tap falls through while it fades)
 		if Perf.lite() or DisplayServer.get_name() == "headless":
 			layer.queue_free()
 			then.call()
 			return
+		if not pic_out:   # the gold button answers at once; the step back plays over the change
+			then.call()
+			then = func(): pass
+			if not is_instance_valid(layer) or layer.is_queued_for_deletion():
+				return
 		var secs: float = 0.2 if pic_out else 0.15
 		layer.pivot_offset = layer.size * 0.5
 		var out := layer.create_tween().set_parallel(true)

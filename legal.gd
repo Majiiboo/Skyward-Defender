@@ -178,9 +178,7 @@ static func _sheet(host: Control, title: String, sub: String) -> VBoxContainer:
 	layer.set_meta("slider", slider)
 	layer.set_meta("panel", sheet)
 	var drag := SheetDrag.attach(layer, dim, slider, sheet, sc, func(): UIKit.close_sheet(layer))
-	dim.modulate.a = 0.0
-	dim.create_tween().tween_property(dim, "modulate:a", 1.0, 0.16 if Perf.lite() else 0.26)
-	drag.rise()
+	drag.rise()   # (the dim fades in with it)
 	var ok := UIKit.gold_button("CLOSE", 15)
 	ok.custom_minimum_size = Vector2(0, 48)
 	ok.pressed.connect(func(): UIKit.close_sheet(layer))

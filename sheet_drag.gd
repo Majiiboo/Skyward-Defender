@@ -13,7 +13,9 @@ extends Node
 #     under the finger is told the finger left (it never fires after a drag)
 # It reads only mouse events (on the phone they come from the finger: emulate_mouse_from_touch is on) in
 # _input, before the controls see them. Nothing runs between touches: no _process, no per-frame allocation.
-# Only the TOP sheet answers a touch (the first one to see it claims it).
+# Only the TOP sheet answers a touch: the one opened last of those still shown (_open, not the order _input runs
+# in: a sheet hosted inside another one's page would otherwise lose its touches to the older one), and only when
+# no Moment or pod opening ("sheet_cover" group) sits over it.
 
 const SLOP := 10.0            # px of travel before a touch counts as a drag (UIKit.TAP_SLOP is 14 for lists)
 const CLOSE_PART := 0.3       # let go past this share of the height = close
@@ -23,6 +25,7 @@ const RUBBER := 26.0          # the furthest it can be pulled above where it res
 const LIP := 40.0             # the sheet reaches this far below the screen, so a pull upwards shows no gap
 
 static var _claim: int = 0    # the press a sheet took (the top sheet sees a press first and claims it)
+static var _open: Array = []  # every SheetDrag, oldest first (the last one shown is the top)
 
 var layer: Control
 var dim: Control
@@ -44,6 +47,8 @@ var _last_t := 0.0
 var _vel := 0.0               # px/s, smoothed
 var _synthetic := false
 var _tw: Tween
+var _dim_tw: Tween
+var _base := 0.0              # where the sheet was when the finger took it (mid-rise: part way up)
 
 static func attach(p_layer: Control, p_dim: Control, p_slider: Control, p_panel: Control, p_sc: ScrollContainer, p_dismiss: Callable) -> SheetDrag:
 	var d := SheetDrag.new()
@@ -56,7 +61,46 @@ static func attach(p_layer: Control, p_dim: Control, p_slider: Control, p_panel:
 	d.dismiss = p_dismiss
 	p_layer.add_child(d)
 	p_layer.set_meta("sheet_drag", d)
+	_open.append(d)
 	return d
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE:
+		_open.erase(self)
+
+# the top sheet: the newest one still shown and not closing
+func _is_top() -> bool:
+	for i in range(_open.size() - 1, -1, -1):
+		var o: Variant = _open[i]
+		if not is_instance_valid(o):
+			_open.remove_at(i)
+			continue
+		var sd: SheetDrag = o as SheetDrag
+		if sd != null and sd._active():
+			return sd == self
+	return true
+
+static func _z(c: CanvasItem) -> int:
+	var z := 0
+	var n: Node = c
+	while n is CanvasItem:
+		z += (n as CanvasItem).z_index
+		if not (n as CanvasItem).z_as_relative:
+			break
+		n = n.get_parent()
+	return z
+
+# a Moment or a pod opening drawn over this sheet: the touch is theirs
+func _covered() -> bool:
+	if not is_inside_tree():
+		return false
+	for n in get_tree().get_nodes_in_group("sheet_cover"):
+		var c: CanvasItem = n as CanvasItem
+		if c == null or c.is_queued_for_deletion() or not c.is_visible_in_tree():
+			continue
+		if layer.is_ancestor_of(c) or (c.is_greater_than(layer) and _z(c) >= _z(layer)):
+			return true
+	return false
 
 # the visible height of the sheet (its lip below the screen left out)
 func height() -> float:
@@ -68,16 +112,34 @@ static func _headless() -> bool:
 	return DisplayServer.get_name() == "headless"
 
 # OPENING: a smooth rise (ease-out) once the sheet knows its own height, the dim fading in with it
+# The height is read only once the layout has run: a sheet is built inside a tap, and process_frame comes BEFORE
+# the deferred sorts and fit_h are flushed (on a 120 Hz phone often with no physics step between to flush them),
+# so the first frame can still read 0. It waits two frames, then until the panel has a size (a few at most).
 func rise() -> void:
 	if _headless() or not is_inside_tree():
+		if dim != null and is_instance_valid(dim):
+			dim.modulate.a = 1.0
 		return
-	slider.position.y = 2000.0   # out of sight for the one frame the layout takes
-	await get_tree().process_frame
-	if not is_instance_valid(slider) or _dragging or layer.has_meta("closing"):
-		return
-	slider.position.y = height() + 16.0
+	var secs: float = 0.18 if Perf.lite() else 0.28
+	slider.position.y = 2000.0   # out of sight while the layout settles
+	if dim != null and is_instance_valid(dim):
+		dim.modulate.a = 0.0
+		_dim_tw = dim.create_tween()
+		_dim_tw.tween_property(dim, "modulate:a", 1.0, secs)
+	var h := 0.0
+	for i in 6:
+		await get_tree().process_frame
+		if not is_instance_valid(slider) or not is_instance_valid(panel) or not is_inside_tree() or _dragging or layer.has_meta("closing"):
+			return
+		if i >= 1:
+			h = maxf(panel.size.y, panel.get_combined_minimum_size().y) - (LIP if panel.has_meta("lip") else 0.0)
+			if h > 1.0:
+				break
+	if h <= 1.0:   # never known: from the bottom of the screen, so it never pops in half shown
+		h = get_viewport().get_visible_rect().size.y
+	slider.position.y = h + 16.0
 	_tw = slider.create_tween()
-	_tw.tween_property(slider, "position:y", 0.0, 0.18 if Perf.lite() else 0.28).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	_tw.tween_property(slider, "position:y", 0.0, secs).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 
 func _input(ev: InputEvent) -> void:
 	feed(ev)
@@ -110,8 +172,9 @@ func feed(ev: InputEvent, t: float = -1.0) -> bool:
 			return false
 		if mb.pressed:
 			var id: int = mb.get_instance_id()
-			if _claim == id:
-				return false   # a sheet above this one has it
+			if _claim == id or not _is_top() or _covered():
+				_down = false
+				return false   # a sheet (or a Moment) above this one has it
 			_claim = id
 			_down = panel != null and panel.get_global_rect().has_point(mb.position)
 			_dragging = false
@@ -160,8 +223,12 @@ func _begin(y: float, now: float) -> void:
 	_dragging = true
 	if _tw != null and _tw.is_valid():
 		_tw.kill()
+	if _dim_tw != null and _dim_tw.is_valid():   # (the opening fade would fight the drag's own dim)
+		_dim_tw.kill()
 	_grab_y = y
 	_grab_off = maxf(slider.position.y, 0.0)
+	_base = _grab_off   # taken mid-rise: only what the finger adds counts toward closing
+	_dim_to(_grab_off)
 	_last_y = y
 	_last_t = now
 	if is_inside_tree() and not _headless():
@@ -212,7 +279,8 @@ func offset() -> float:
 func _let_go() -> void:
 	var off: float = slider.position.y
 	var h: float = height()
-	if off > h * CLOSE_PART or (_vel > FLICK_V and off > FLICK_MIN):
+	var pulled: float = off - _base   # (a drag taken mid-rise starts part way down: that part is not a pull)
+	if pulled > h * CLOSE_PART or (_vel > FLICK_V and pulled > FLICK_MIN):
 		layer.set_meta("fling_v", maxf(_vel, 0.0))
 		if dismiss.is_valid():
 			dismiss.call()

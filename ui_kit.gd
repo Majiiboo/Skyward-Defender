@@ -1112,14 +1112,20 @@ static func popup_title(text: String) -> Label:
 # second white strip never sits under the first. `dots` = red dots by index. tab_dots() works on it.
 # The row is rebuilt on every pick, so the lit pill is drawn by the ROW and glides from the tab that was open
 # to the new one (2026-12-02 motion pass); the open button itself is see-through.
-static var _sub_last := {}
+# Only a row rebuilt for a PICK glides: a tap notes the tab it came from (and when), the next row of the same
+# names within a moment takes it. A page built fresh (opened again later) starts still on its own tab.
+static var _sub_from := {}   # key -> [from index, ticks msec of the tap]
 static func sub_tabs(names: Array, selected: int, on_pick: Callable, dots: Array = []) -> HBoxContainer:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
 	var map: Array = []
 	var key := ",".join(names)
-	var from_i: int = clampi(int(_sub_last.get(key, selected)), 0, maxi(names.size() - 1, 0))
-	_sub_last[key] = selected
+	var from_i: int = selected
+	if _sub_from.has(key):
+		var note: Array = _sub_from[key]
+		_sub_from.erase(key)
+		if Time.get_ticks_msec() - int(note[1]) < 600:
+			from_i = clampi(int(note[0]), 0, maxi(names.size() - 1, 0))
 	var lit := accented(pill(CARD_HI, 18, Vector2(8, 2)), SURF_NONE)
 	var clear := pill(Color(0, 0, 0, 0), 18, Vector2(8, 2))
 	var btns: Array = []
@@ -1137,7 +1143,9 @@ static func sub_tabs(names: Array, selected: int, on_pick: Callable, dots: Array
 		for c in ["font_color", "font_hover_color", "font_pressed_color"]:
 			b.add_theme_color_override(c, TEXT if on else SOFT)
 		var k: int = i
-		b.pressed.connect(func(): on_pick.call(k))
+		b.pressed.connect(func():
+			_sub_from[key] = [selected, Time.get_ticks_msec()]
+			on_pick.call(k))
 		press_fx(b)
 		row.add_child(b)
 		map.append(i)
@@ -1434,9 +1442,7 @@ static func sheet_frame(host: Control, on_close: Callable = Callable(), accent: 
 	layer.set_meta("panel", panel)
 	var drag := SheetDrag.attach(layer, dim, slider, panel, sc, closer)
 	if host.is_inside_tree() and DisplayServer.get_name() != "headless":
-		dim.modulate.a = 0.0
-		dim.create_tween().tween_property(dim, "modulate:a", 1.0, 0.16 if Perf.lite() else 0.26)
-		drag.rise()   # rises from just below the screen edge, by its own height, ease-out 0.28 s
+		drag.rise()   # rises from just below the screen edge, by its own height, ease-out 0.28 s; the dim fades in with it
 	return {"layer": layer, "body": body, "foot": foot, "close": closer, "panel": panel, "drag": drag, "dim": dim}
 
 # rows of a list arrive one after the other (a fade only, 30 ms apart: safe inside any container or

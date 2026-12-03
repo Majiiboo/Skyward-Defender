@@ -130,7 +130,7 @@ func _back_on_home(hub: Node) -> bool:
 static func close_top_sheet(host: Node) -> bool:
 	for i in range(host.get_child_count() - 1, -1, -1):
 		var layer := host.get_child(i) as Control
-		if layer == null or not layer.visible or layer.is_queued_for_deletion() or layer.get_child_count() == 0:
+		if layer == null or not layer.visible or layer.is_queued_for_deletion() or layer.has_meta("closing") or layer.get_child_count() == 0:   # (a sheet sliding out: Back goes to the one under it)
 			continue
 		var dim: Button = null   # the first Control child: a BackBufferCopy may stand before the dim (review 2026-12-02: Back closed no pop-up)
 		for ch in layer.get_children():

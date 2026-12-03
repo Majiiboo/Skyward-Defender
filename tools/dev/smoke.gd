@@ -406,6 +406,33 @@ func _check_sheet_drag(host: Control) -> void:
 	_expect(not d.feed(_move(240, 700), 51.0) and absf(d.offset()) < 0.5, "sheet drag: the sheet under another one stays put")
 	UIKit.close_sheet(top.layer)
 	UIKit.close_sheet(r.layer)
+	# taken while still rising (part way down): only what the finger adds counts, a short pull settles
+	closes[0] = 0
+	r = _sheet_for_drag(host, closes)
+	d = r.drag
+	d.slider.position.y = 250.0
+	d.feed(_press(240, 820, true), 60.0)
+	d.feed(_move(240, 840), 60.3)
+	d.feed(_move(240, 860), 60.6)
+	d.feed(_press(240, 860, false), 61.2)
+	_expect(int(closes[0]) == 0 and absf(d.offset()) < 0.5, "sheet drag: a short pull taken mid-rise settles open (not closed)")
+	# a sheet opened inside an older sheet's layer is the top one, though the older one is later in _input order
+	var inner := _sheet_for_drag(r.layer, [0])
+	var ev2 := _press(240, 570, true)
+	_expect(not d.feed(ev2, 70.0), "sheet drag: the older sheet lets the newer one have the press")
+	(inner.drag as SheetDrag).feed(ev2, 70.0)
+	_expect((inner.drag as SheetDrag).feed(_move(240, 640), 70.3) and absf(d.offset()) < 0.5, "sheet drag: the newer sheet inside the older one takes the drag")
+	(inner.drag as SheetDrag).feed(_press(240, 640, false), 71.5)
+	UIKit.close_sheet(inner.layer)
+	# a Moment over the sheet: a finger on it never drags the sheet underneath
+	var cover := Control.new()
+	cover.add_to_group("sheet_cover")
+	host.add_child(cover)
+	d.feed(_press(240, 570, true), 80.0)
+	_expect(not d.feed(_move(240, 640), 80.3) and absf(d.offset()) < 0.5, "sheet drag: a Moment over the sheet keeps its touches")
+	d.feed(_press(240, 640, false), 80.5)
+	cover.free()
+	UIKit.close_sheet(r.layer)
 
 func _check_energy() -> void:
 	_expect(Energy.cost(false, 1) == 0, "stage 1 should be free")
@@ -3706,11 +3733,16 @@ func _check_title() -> void:
 func _check_motion(host: Control) -> void:
 	_expect(is_equal_approx(UIKit.back_out(0.0), 0.0) and is_equal_approx(UIKit.back_out(1.0), 1.0) and UIKit.back_out(0.8) > 1.0, "motion: back_out starts at 0, overshoots, ends at 1")
 	_expect(absf(UIKit.chase(13.4, 1.0 / 60.0) - 0.2) < 0.01 and UIKit.chase(13.4, 1.0 / 30.0) > UIKit.chase(13.4, 1.0 / 120.0), "motion: chase = 0.2 a frame at 60 fps and frame-rate fair")
-	var row1 := UIKit.sub_tabs(["A", "B", "C"], 0, func(_i: int): pass)
-	var row2 := UIKit.sub_tabs(["A", "B", "C"], 2, func(_i: int): pass)
+	var rows: Array = []
+	var row1 := UIKit.sub_tabs(["A", "B", "C"], 0, func(i: int): rows.append(UIKit.sub_tabs(["A", "B", "C"], i, func(_j: int): pass)))
+	(row1.get_child(2) as BaseButton).pressed.emit()
+	var row2: Control = rows[0] if rows.size() > 0 else Control.new()
 	_expect(float(row1.get_meta("glide", -1.0)) == 1.0 and float(row2.get_meta("glide", -1.0)) == 0.0, "motion: a sub-tab row rebuilt on a new pick glides its pill from the old tab")
+	var row3 := UIKit.sub_tabs(["A", "B", "C"], 0, func(_i: int): pass)
+	_expect(float(row3.get_meta("glide", -1.0)) == 1.0, "motion: a page built again later starts still on its own tab (no glide from the last visit)")
 	row1.free()
 	row2.free()
+	row3.free()
 	var pi: Node = root.get_node_or_null("PerfIdle")
 	var m := Control.new()
 	m.add_to_group("motion")

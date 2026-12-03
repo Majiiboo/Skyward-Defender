@@ -3169,8 +3169,7 @@ func _weapon_sheet(wlayer: Control, slide: bool = true) -> VBoxContainer:
 		dim.disabled = true
 		UIKit.close_sheet(layer))   # (slides down from wherever the finger left it: the slider and panel metas below)
 	if slide:
-		dim.modulate.a = 0.0
-		dim.create_tween().tween_property(dim, "modulate:a", 1.0, 0.16 if Perf.lite() else 0.26)
+		dim.modulate.a = 0.0   # (drag.rise() below fades it in with the sheet)
 	var sheet := PanelContainer.new()
 	var ss := UIKit.box(UIKit.CARD, Color(1, 1, 1, 0.08), 26)
 	ss.corner_radius_bottom_left = 0

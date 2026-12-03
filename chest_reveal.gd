@@ -157,6 +157,7 @@ static func show(host: Control, tier: String, reward: Dictionary, on_close: Call
 	_again_next = false
 	_played[o.tier] = int(_played.get(o.tier, 0)) + 1
 	host.add_child(o)
+	o.add_to_group("sheet_cover")   # a drawer under the opening does not take a drag (sheet_drag.gd)
 	return o
 
 # The screen behind the opening (a LOCAL recipe, to be swapped for the shared one in ui_kit.gd): a deep

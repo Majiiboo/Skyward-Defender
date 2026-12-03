@@ -1899,9 +1899,7 @@ func _sheet(title_text: String) -> Array:
 	layer.set_meta("slider", slider)
 	layer.set_meta("panel", sheet)
 	var drag := SheetDrag.attach(layer, dim, slider, sheet, null, func(): UIKit.close_sheet(layer))
-	dim.modulate.a = 0.0
-	dim.create_tween().tween_property(dim, "modulate:a", 1.0, 0.16 if Perf.lite() else 0.26)
-	drag.rise()
+	drag.rise()   # (the dim fades in with it)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 12)
 	sheet.add_child(v)
