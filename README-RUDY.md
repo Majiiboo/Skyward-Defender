@@ -1,7 +1,7 @@
 # Skybound Defender — source package for Rudy
 
 This is the full Godot project for the game you have been playtesting.
-Build 1.0-dev416 (version/code=416 and version/name="1.0-dev416" in export_presets.cfg). The phone installs over an existing app only if the version code is HIGHER than the installed one and the APK is signed with the same key. Each push raises the build by the number of updates it carries (dev167 + 4 updates = dev171).
+Build 1.0-dev428 (version/code=428 and version/name="1.0-dev428" in export_presets.cfg). The phone installs over an existing app only if the version code is HIGHER than the installed one and the APK is signed with the same key. Each push raises the build by the number of updates it carries (dev167 + 4 updates = dev171).
 Package name: com.skybound.defender. Main scene: hub.tscn (the Home screen).
 
 ## What you need to open it
@@ -2188,6 +2188,28 @@ Other useful files:
 - menu_style.gd / menu_anim.gd — shared button look and press animation.
 - export_presets.cfg — the Android export settings. Do not change the
   version code to a lower number; the next build must be 54 or higher.
+
+## dev428: power cards, base themes, one family a planet, smarter bugs (12 updates since dev416)
+
+Played on the PC only (quick check, long check 78 of 78). Not seen on a phone before it was pushed.
+
+- **Power cards have 5 levels.** The 5th is a bigger step, no extra trick. An evolution opens with its main card at
+  level 3 plus its partner once; the main card comes up more often and its partner is dealt to you. About 1.3-2
+  evolutions a fight. Partners now fit their evolution; each hero's signature has its own partner.
+- **Card book** (Heroes > Cards): tabs by kind, levels 1 to 5 in order, every evolution as card + card = evolution.
+- **Base themes** (Heroes > Base > Themes): Fortress, War Machine, Lifeline, Prospector, Starfall. 2, 3 or 4 of a theme's
+  buildings give bonuses; all four colour the base and turn the Core Pulse into the theme's power. Starfall's is Nova Burst.
+- **One enemy family a planet:** the new family eases in over a planet's first 4 stages, the old one fades out; every
+  family mixes past stage 60. Tougher families send fewer bugs.
+- **Smarter bugs:** sidestep out of your line (stage 11), flankers from the upper sides (13), pack leaders (16), shooters
+  that aim ahead (19), shield-bearers (23).
+- **New Hive mini-boss, the Thornwing** (stage 5). **The Wrecker** sweeps and throws rivets between grabs.
+- **Hero quests:** a ladder of 10 for every hero (Quests > Career > Heroes).
+- **Faster recharges from levelling** your hero, weapon, Reactor and drone.
+- **Weapon page rebuilt:** each hero's own weapon from the side, a clear upgrade list.
+- **Expeditions re-tuned;** each waits for its Campaign stage. **Sparks and Nyx** build up on one big target.
+- **Menus:** pods sheet down to one gold button, Campaign plates readable, more pop-ups close with Back, the bottom bar
+  does not blur on phones.
 
 ## dev416: your phone notes of 2 December (8 updates since dev408)
 

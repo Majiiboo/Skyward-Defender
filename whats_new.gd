@@ -6,14 +6,14 @@ extends RefCounted
 # README-RUDY.md keeps the full story). Also opened from Settings > About.
 
 const NOTES := [
-	["Waves flow on", "No pause and no gem pull between waves. Your gems fly to you when the stage is won."],
-	["Two new cards", "Point Blank hits close bugs harder, Far Reach hits far bugs harder."],
-	["Gentler starts", "From stage 10 the first waves are lighter and your first cards come quicker."],
-	["Smoother on phones", "The game now uses the lighter graphics mode on phones."],
-	["Sparks joins you", "Beat the stage 10 boss and Sparks is yours, free."],
-	["Store pods on display", "Pods stand on a lit platform with a slow glow."],
-	["Fixes", "Back closes pop-ups again, Next stage moves one stage, daily quests work again, the bottom bar stays after the Forge."],
-	["A harder, longer game", "More bugs from stage 6. The first boss can be lost. Coins and crystals come slower."],
+	["Power cards, 5 levels", "Evolve with the main card at level 3 plus its partner. See every recipe in Heroes > Cards."],
+	["Base themes", "Field 2, 3 or 4 buildings of a theme for bonuses. All four change the base and its Core Pulse."],
+	["One family a planet", "Each planet brings its own enemies in, and the old ones fade out."],
+	["Smarter bugs", "From the Scrap Belt bugs sidestep, flank, follow leaders and aim ahead of you."],
+	["Hero quests", "Every hero has his own ladder of quests in Quests > Career > Heroes."],
+	["New bosses", "The Thornwing guards the Hive. The Wrecker fights back between grabs."],
+	["Weapon page", "Your hero's own weapon, seen from the side, with a clear upgrade list."],
+	["Smoother menus", "Fewer buttons, clearer Campaign map, Back closes every pop-up."],
 ]
 
 # a NEW player has never seen any build: he is not shown a list of changes (the first-hour review found
