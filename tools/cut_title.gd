@@ -12,7 +12,8 @@ extends SceneTree
 
 const SRC := "res://art_src/title/"
 const OUT := "res://title/"
-const KEY := 0.09       # darker than this, and joined to the border: background
+const KEY := 0.14       # darker than this, and joined to the border: background (soft from SOFT_FLOOR up to here)
+const SOFT_FLOOR := 0.045  # objects: darker than this is fully clear
 const FLOOR := 0.03     # light pictures: darker than this is fully clear
 # name -> [how, width it is saved at]
 const JOBS := {
@@ -93,7 +94,17 @@ func _key_object(im: Image) -> void:
 	for y in h:
 		for x in w:
 			if bg[y * w + x] == 1:
-				im.set_pixel(x, y, Color(0, 0, 0, 0))
+				# the soft glow round the edge was painted over black: its brightness becomes the alpha and its
+				# colour is lifted back up, so the edge reads as light on any picture, never as a dark rim
+				var c := im.get_pixel(x, y)
+				var m := _lum(c)
+				var a := clampf((m - SOFT_FLOOR) / (KEY - SOFT_FLOOR), 0.0, 1.0)
+				a = a * a * (3.0 - 2.0 * a)
+				if a <= 0.004:
+					im.set_pixel(x, y, Color(0, 0, 0, 0))
+				else:
+					var k := minf(1.0 / a, 1.0 / maxf(m, 0.001))   # lifted, never past full brightness
+					im.set_pixel(x, y, Color(c.r * k, c.g * k, c.b * k, a))
 
 # a glow painted on black: its brightness becomes how see-through it is
 func _key_light(im: Image) -> void:

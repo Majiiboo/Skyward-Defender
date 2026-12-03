@@ -3852,6 +3852,32 @@ func _check_title() -> void:
 		_expect(missing <= 3, "the title loads ahead what Home shows (%d of its paths are gone: update title.gd WARM)" % missing)
 		t.free()
 	_expect(not Cloud.sign_in_offered(), "no sign-in offered until Play Games is wired (cloud.gd)")
+	# Luna's title painting and logo (tools/cut_title.gd) and her app icon (tools/make_app_icon.gd)
+	var art := load("res://title/title_art.png") as Texture2D
+	_expect(art != null and art.get_width() == 1080 and art.get_height() >= 2000, "the title painting is there, full size (title/title_art.png)")
+	var logo := load("res://title/logo_full.png") as Texture2D
+	_expect(logo != null and logo.get_width() >= 600 and logo.get_width() > logo.get_height(), "the title logo is there (title/logo_full.png)")
+	if logo != null:   # keyed: the corners are see-through, the middle is not
+		var li := logo.get_image()
+		if li.is_compressed():
+			li.decompress()
+		_expect(li.get_pixel(1, 1).a < 0.05 and li.get_pixel(li.get_width() - 2, li.get_height() - 2).a < 0.05 and li.get_pixel(li.get_width() / 2, li.get_height() / 2).a > 0.9, "the title logo's black is keyed away")
+	var icons := {"main_192x192": ["res://icon/icon_192.png", 192], "adaptive_foreground_432x432": ["res://icon/icon_fg_432.png", 432],
+		"adaptive_background_432x432": ["res://icon/icon_bg_432.png", 432]}
+	for k in icons:
+		var p := String(icons[k][0])
+		var ic := Image.load_from_file(ProjectSettings.globalize_path(p))
+		_expect(ic != null and not ic.is_empty() and ic.get_width() == int(icons[k][1]) and ic.get_height() == int(icons[k][1]), "app icon %s is there at %d px" % [p, int(icons[k][1])])
+	var pc := ConfigFile.new()
+	_expect(pc.load("res://export_presets.cfg") == OK, "export_presets.cfg reads")
+	var androids := 0
+	for sec in pc.get_sections():
+		if String(sec).ends_with(".options") and String(pc.get_value(String(sec).trim_suffix(".options"), "platform", "")) == "Android":
+			androids += 1
+			for k in icons:
+				_expect(String(pc.get_value(sec, "launcher_icons/" + String(k), "")) == String(icons[k][0]), "%s: launcher icon %s is Luna's (%s)" % [String(pc.get_value(String(sec).trim_suffix(".options"), "name", sec)), k, String(icons[k][0])])
+	_expect(androids >= 2, "both Android presets were checked for the icon (%d)" % androids)
+	_expect(String(ProjectSettings.get_setting("application/config/icon", "")) == "res://icon/icon_192.png", "the project icon is Luna's app icon")
 
 # THE MOTION PASS (2026-12-02, REVIEW-motion.md): the shared curves land where they should, a sub-tab row
 # remembers the tab it came from (its pill glides from there), a node in the "motion" group keeps the

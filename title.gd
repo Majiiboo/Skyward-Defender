@@ -21,6 +21,9 @@ extends Control
 #   logo_name.png + logo_sub.png (+ logo_emblem.png, logo_glow.png)   the logo in pieces
 #   logo_full.png                       the logo in one piece
 # With none of them the name is set in the title font (Oxanium), as the store banner does.
+# With her painting (2026-12-02: four heroes on a ridge, the boss in the storm above, the base below) the logo
+# rests higher (LOGO_Y_ART) in a deeper dark band over the boss, at LOGO_W of the width; the painting settles
+# from a little closer (ZOOM_IN) and then breathes very slowly (DRIFT).
 # Android Back on this page: app_guard.gd (press twice to leave, as on Home).
 
 const NEXT := "res://hub.tscn"
@@ -37,7 +40,13 @@ const SETTLE_S := 0.65     # the logo rising and the wallpaper coming in
 const LINE_S := 0.8        # how long each loading line stays
 const NAVY := Color(0.027, 0.047, 0.094)
 const LOGO_Y := 0.21      # where the logo rests (share of the screen height); it plays at 0.43, a little larger
+const LOGO_Y_ART := 0.155 # with Luna's painting: higher, in the dark band over her boss, clear of the heroes
+const LOGO_W := 0.86      # Luna's logo picture: this share of the screen width (capped by LOGO_W_MAX)
+const LOGO_W_MAX := 470.0
 const LOGO_BIG := 1.1
+const ZOOM_IN := 1.07     # the painting settles from this size to its own (a slow camera pull back), then drifts
+const PUSH_S := 2.0       # how long that settling takes
+const DRIFT := 1.025      # at rest the painting breathes between its own size and this, very slowly
 
 const LINES := ["Charging shields...", "Counting bugs...", "Waking the Hive Mother...", "Fuelling jetpacks...",
 	"Polishing visors...", "Loading the blasters...", "Plotting six planets...", "Warming up the Core...",
@@ -98,6 +107,8 @@ var _phase := 0            # 0 the logo moment, 1 settling, 2 the title, 3 leavi
 var _line_i := 0
 var _line_t := 0.0
 var _headless := false
+var _art := false          # Luna's painting is the wallpaper (not the stand-in)
+var _rest_y := LOGO_Y
 
 var _bg: TextureRect
 var _cast: Control
@@ -275,10 +286,20 @@ func _build() -> void:
 	add_child(_cast)
 	if art == null:
 		_build_cast()
-	# the shade: dark at the top behind the logo and at the bottom behind the bar, the art clear between
+	else:
+		_art = true
+		_rest_y = LOGO_Y_ART
+	# the shade: dark at the top behind the logo and at the bottom behind the bar, the art clear between.
+	# Luna's painting: her boss fills the top, so a deeper band there (about the top 30%) lets the logo read, and
+	# the heroes in the middle stay fully clear; the bottom darkens late so her base dome still shows.
 	var g := Gradient.new()
-	g.offsets = PackedFloat32Array([0.0, 0.3, 0.52, 0.8, 1.0])
-	g.colors = PackedColorArray([Color(NAVY, 0.82), Color(NAVY, 0.12), Color(NAVY, 0.0), Color(NAVY, 0.45), Color(NAVY, 0.94)])
+	if _art:
+		g.offsets = PackedFloat32Array([0.0, 0.14, 0.3, 0.36, 0.74, 0.87, 1.0])
+		g.colors = PackedColorArray([Color(NAVY, 0.9), Color(NAVY, 0.66), Color(NAVY, 0.1), Color(NAVY, 0.0),
+			Color(NAVY, 0.0), Color(NAVY, 0.55), Color(NAVY, 0.9)])
+	else:
+		g.offsets = PackedFloat32Array([0.0, 0.3, 0.52, 0.8, 1.0])
+		g.colors = PackedColorArray([Color(NAVY, 0.82), Color(NAVY, 0.12), Color(NAVY, 0.0), Color(NAVY, 0.45), Color(NAVY, 0.94)])
 	var gt := GradientTexture2D.new()
 	gt.gradient = g
 	gt.fill_from = Vector2(0, 0)
@@ -422,7 +443,7 @@ func _build_logo() -> void:
 		_w2 = _piece(DIR + "logo_sub.png", 270)
 		_centre(_w2, Vector2(0, _w1.size.y * 0.5 + _w2.size.y * 0.5 + 4))
 	elif ResourceLoader.exists(DIR + "logo_full.png"):
-		_w1 = _piece(DIR + "logo_full.png", 420)
+		_w1 = _piece(DIR + "logo_full.png", minf(get_viewport_rect().size.x * LOGO_W, LOGO_W_MAX))
 		_centre(_w1, Vector2.ZERO)
 	else:
 		_w1 = _title_label(BuildInfo.GAME_NAME.to_upper(), 64, UIKit.TEXT, 3, 12)
@@ -448,6 +469,11 @@ func _build_logo() -> void:
 		_logo.add_child(_w2)
 		_add_sweep(_w2)
 
+# a dark rim under small text, so it reads over the bright parts of a painting
+func _ink(l: Label) -> void:
+	l.add_theme_color_override("font_outline_color", Color(0.01, 0.03, 0.08, 0.85))
+	l.add_theme_constant_override("outline_size", 5)
+
 func _build_bottom() -> void:
 	_bottom = Control.new()
 	_bottom.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -455,6 +481,7 @@ func _build_bottom() -> void:
 	_line = UIKit.label(LINES[0], 14, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
 	_line.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_bottom.add_child(_line)
+	_ink(_line)
 	_track = Panel.new()
 	_track.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_track.add_theme_stylebox_override("panel", UIKit.box(Color(0.02, 0.05, 0.12, 0.85), Color(UIKit.CYAN, 0.28), 6, 1))
@@ -468,6 +495,7 @@ func _build_bottom() -> void:
 	_pct_l = UIKit.label("0%", 12, Color(UIKit.CYAN, 0.85), HORIZONTAL_ALIGNMENT_RIGHT)
 	_pct_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_bottom.add_child(_pct_l)
+	_ink(_pct_l)
 	_tap = _title_label("TAP TO START", 26, UIKit.GOLD, 4, 8)
 	_tap.visible = false
 	_bottom.add_child(_tap)
@@ -484,7 +512,8 @@ func _layout() -> void:
 		return
 	var w := size.x
 	var h := size.y
-	_logo.position = Vector2(w * 0.5, h * (0.43 if _phase == 0 else LOGO_Y))
+	_logo.position = Vector2(w * 0.5, h * (0.43 if _phase == 0 else _rest_y))
+	_bg.pivot_offset = Vector2(w, h) * 0.5
 	# the heroes stand on the painting's horizon, Frost in front
 	var feet := h * 0.8
 	for c in _cast.get_children():
@@ -597,7 +626,10 @@ func _settle() -> void:
 	_phase = 1
 	var s := SETTLE_S * (0.5 if Perf.lite() else 1.0)
 	var tw := create_tween().set_parallel(true)
-	tw.tween_property(_logo, "position:y", size.y * LOGO_Y, s).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	tw.tween_property(_logo, "position:y", size.y * _rest_y, s).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	if _art and not Perf.lite():   # the painting comes in from a little closer: a slow camera pull back (own tween)
+		var z := create_tween()
+		z.tween_property(_bg, "scale", Vector2.ONE, PUSH_S).from(Vector2(ZOOM_IN, ZOOM_IN)).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
 	tw.tween_property(_logo, "scale", Vector2.ONE, s).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
 	tw.tween_property(_bg, "modulate:a", 1.0, s * 1.1).set_trans(Tween.TRANS_SINE)
 	tw.tween_property(_shade, "modulate:a", 1.0, s * 0.6)
@@ -615,6 +647,11 @@ func _idle() -> void:
 	var ga := _glow.modulate.a
 	g.tween_property(_glow, "modulate:a", ga * 0.65, 1.8).set_trans(Tween.TRANS_SINE)
 	g.tween_property(_glow, "modulate:a", ga, 1.8).set_trans(Tween.TRANS_SINE)
+	if _art and not Perf.lite():   # once the pull back is done: a slow breath in and out
+		var d := create_tween().set_loops()
+		d.tween_interval(maxf(PUSH_S - SETTLE_S, 0.0))
+		d.tween_property(_bg, "scale", Vector2(DRIFT, DRIFT), 9.0).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		d.tween_property(_bg, "scale", Vector2.ONE, 9.0).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	if _hero_mid != null and not Perf.lite():
 		var b := create_tween().set_loops()
 		var y0 := _hero_mid.position.y
