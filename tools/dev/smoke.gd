@@ -310,6 +310,7 @@ func _check_menu_pass() -> void:
 	var r := UIKit.sheet_frame(host)
 	_expect(guard.close_top_sheet(host) and (r.layer as Control).is_queued_for_deletion(), "a sheet_frame closes with Back")
 	_check_sheet_drag(host)
+	_check_motion(host)
 	host.queue_free()
 
 # DRAG A SHEET DOWN TO CLOSE IT (sheet_drag.gd, Rudy 2026-12-02: "like the Android app drawer"). No layout runs
@@ -3679,3 +3680,37 @@ func _check_weapon_pictures() -> void:
 			var st: Dictionary = WeaponSteps.step(item, Heroes.style_of(hid), n)
 			_expect(String(st.get("name", "")) != "" and String(st.get("text", "")) != "", "%s weapon step %d has a name and a line" % [hid, n])
 		_expect(not Arsenal.special(hid).is_empty(), "%s has a Specialty" % hid)
+
+# THE MOTION PASS (2026-12-02, REVIEW-motion.md): the shared curves land where they should, a sub-tab row
+# remembers the tab it came from (its pill glides from there), a node in the "motion" group keeps the
+# screen from resting at 30 fps, a press never leaves two tweens fighting, the quests sheet is a drawer.
+func _check_motion(host: Control) -> void:
+	_expect(is_equal_approx(UIKit.back_out(0.0), 0.0) and is_equal_approx(UIKit.back_out(1.0), 1.0) and UIKit.back_out(0.8) > 1.0, "motion: back_out starts at 0, overshoots, ends at 1")
+	_expect(absf(UIKit.chase(13.4, 1.0 / 60.0) - 0.2) < 0.01 and UIKit.chase(13.4, 1.0 / 30.0) > UIKit.chase(13.4, 1.0 / 120.0), "motion: chase = 0.2 a frame at 60 fps and frame-rate fair")
+	var row1 := UIKit.sub_tabs(["A", "B", "C"], 0, func(_i: int): pass)
+	var row2 := UIKit.sub_tabs(["A", "B", "C"], 2, func(_i: int): pass)
+	_expect(float(row1.get_meta("glide", -1.0)) == 1.0 and float(row2.get_meta("glide", -1.0)) == 0.0, "motion: a sub-tab row rebuilt on a new pick glides its pill from the old tab")
+	row1.free()
+	row2.free()
+	var pi: Node = root.get_node_or_null("PerfIdle")
+	var m := Control.new()
+	m.add_to_group("motion")
+	host.add_child(m)
+	if m.is_inside_tree():   # (in _initialize the root is not running yet: the group is checked when it is)
+		_expect(get_node_count_in_group("motion") > 0 and (pi == null or not bool(pi.call("may_rest"))), "motion: the screen does not rest while something is moving")
+	m.free()
+	var b := Button.new()
+	host.add_child(b)
+	UIKit.press_fx(b)
+	b.button_down.emit()
+	var t1: Tween = b.get_meta("press_tw", null) as Tween
+	b.button_up.emit()
+	var t2: Tween = b.get_meta("press_tw", null) as Tween
+	_expect(t1 != null and t2 != null and t1 != t2 and not t1.is_valid() and t2.is_valid(), "motion: a release kills the press tween before its own (no fight over the scale)")
+	b.free()
+	var q: Node = (load("res://quests.tscn") as PackedScene).instantiate()
+	host.add_child(q)
+	var made: Array = q.call("_sheet", "Test")
+	var layer: Control = made[0]
+	_expect(layer.has_meta("sheet_drag") and layer.has_meta("slider"), "motion: the Quests sheet is a drawer (drag down to close)")
+	q.free()

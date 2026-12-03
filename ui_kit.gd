@@ -247,7 +247,7 @@ static func press_fx(b: Button) -> void:
 # one press tween per button: a new press or release kills the last one, so fast taps never leave two
 # tweens fighting over the scale (2026-12-02 motion pass)
 static func _press_tween(b: Button) -> Tween:
-	var old: Tween = b.get_meta("press_tw", null) as Tween
+	var old: Tween = b.get_meta("press_tw") as Tween if b.has_meta("press_tw") else null
 	if old != null and old.is_valid():
 		old.kill()
 	var tw := b.create_tween().set_parallel(true)
@@ -1307,8 +1307,8 @@ static func close_sheet(layer: Node) -> void:
 		layer.queue_free()
 		return
 	# a house sheet slides back down the way it came (from wherever a finger left it): sheet_drag.gd
-	var sl: Control = layer.get_meta("slider", null) as Control
-	var sp: Control = layer.get_meta("panel", null) as Control
+	var sl: Control = layer.get_meta("slider") as Control if layer.has_meta("slider") else null
+	var sp: Control = layer.get_meta("panel") as Control if layer.has_meta("panel") else null
 	if sl != null and is_instance_valid(sl):
 		SheetDrag.slide_out(layer as Control, sl, sp)
 		return
