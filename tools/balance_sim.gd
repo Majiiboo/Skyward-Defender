@@ -113,6 +113,18 @@ func _initialize() -> void:
 			for c in Dictionary(WeaponSteps.BUILD_UP.get(kv[0], {})):
 				WeaponSteps.BUILD_UP[kv[0]][c] = {"ramp_hit": float(nums[0]), "ramp_max": int(nums[1]), "ramp_hold": float(nums[2])}
 	if OS.get_environment("SIM_THEMES") == "0": Base.THEMES_ON = false   # the base themes (Base.THEMES) give nothing: what they are worth
+	# the late-level dials (REVIEW-buildings-2.md): SIM_BLD_K = Base.LATE_K (0 = the old straight line),
+	# SIM_DRONE_FROM = DroneData.WPN_FROM (99 = the old 0.8 shot), SIM_LAB_W = "1,1,1,1,1" Research.LEVEL_W (old)
+	if OS.get_environment("SIM_BLD_K") != "": Base.LATE_K = float(OS.get_environment("SIM_BLD_K"))
+	if OS.get_environment("SIM_BLD_CUBE") != "": Base.LEVEL_CUBE = int(OS.get_environment("SIM_BLD_CUBE"))   # the building price curve (20)
+	if OS.get_environment("SIM_DRONE_FROM") != "": DroneData.WPN_FROM = int(OS.get_environment("SIM_DRONE_FROM"))
+	if OS.get_environment("SIM_DRONE_LATE") != "": DroneData.LATE_LEVEL = float(OS.get_environment("SIM_DRONE_LATE"))   # 0 = the old straight line
+	if OS.get_environment("SIM_DRONE_STAR") != "": DroneData.STAR_EXTRA = float(OS.get_environment("SIM_DRONE_STAR"))   # 0 = Gates' +8% a star only
+	if OS.get_environment("SIM_LAB_W") != "":
+		var lw: Array = []
+		for x in OS.get_environment("SIM_LAB_W").split(","):
+			lw.append(float(x))
+		Research.LEVEL_W = lw
 	if OS.get_environment("SIM_AUTO_FIRE") != "": bs.AUTO_FIRE = float(OS.get_environment("SIM_AUTO_FIRE"))   # the AUTO dials (REVIEW-auto-late.md)
 	if OS.get_environment("SIM_AUTO_LATE") != "": bs.AUTO_LATE = float(OS.get_environment("SIM_AUTO_LATE"))
 	if OS.get_environment("SIM_AUTO_LEVEL") != "": bs.AUTO_LEVEL = float(OS.get_environment("SIM_AUTO_LEVEL"))

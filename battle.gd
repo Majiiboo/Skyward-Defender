@@ -5165,7 +5165,7 @@ func _update_drone(delta: float) -> void:
 		return
 	_drone_cd = float(pod.every)
 	_drone_flash = 0.12
-	var dmg: float = float(WEAPONS.laser_pistol.damage) * float(pod.damage) * float(body.dmg) * DroneData.level_mult(int(_drone.level)) * DroneData.dmg_bonus(int(_drone.level)) * DroneData.star_mult(_drone)   # its own element is applied on the hit (_drone_mult)
+	var dmg: float = DroneData.shot_base(_weapon_lv) * float(pod.damage) * float(body.dmg) * DroneData.level_mult(int(_drone.level)) * DroneData.dmg_bonus(int(_drone.level)) * DroneData.star_mult(_drone)   # its own element is applied on the hit (_drone_mult)
 	# round 2 body passives: the Night Bat crits, the Wisp phases through a bug, the Spark Bot arcs
 	var d_lucky: bool = rng.randf() < float(body.get("crit", 0.0))
 	if d_lucky:
