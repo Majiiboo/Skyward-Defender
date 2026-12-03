@@ -498,10 +498,10 @@ func _lists(page: Node) -> Array[KineticScroll]:
 			out.append(n as KineticScroll)
 	return out
 
-func _long_list(page: Node) -> KineticScroll:
+func _long_list(page: Node, at_least: float = 200.0) -> KineticScroll:
 	var best: KineticScroll = null
 	for s in _lists(page):
-		if s.is_visible_in_tree() and not s.horizontal and s.max_scroll() > 200.0 and (best == null or s.size.y > best.size.y):
+		if s.is_visible_in_tree() and not s.horizontal and s.max_scroll() > at_least and (best == null or s.size.y > best.size.y):
 			best = s
 	return best
 
@@ -539,12 +539,26 @@ func _scroll_rows() -> void:
 			ks.scroll_to(0.0, false)
 			await _idle(10)
 			var p: Vector2 = ks.get_global_rect().get_center() + Vector2(0, 120)
+			var fired := [0]   # a scroll that starts on a card must press nothing
+			var fire := func() -> void: fired[0] = int(fired[0]) + 1
+			var fb: Array = []
+			for b in ks.content.find_children("*", "BaseButton", true, false):
+				(b as BaseButton).pressed.connect(fire)
+				fb.append(b)
 			var r := await _flick(ks, p, 18.0, 14, 150)
+			for b in fb:
+				if is_instance_valid(b):
+					(b as BaseButton).pressed.disconnect(fire)
 			# the glide is measured from the frame after the lift (y_lift, with the speed then): it must come to v0 x TAU
+			# (or end at the list's end, the rest going into the stretch)
 			var glide := float(r.end) - float(r.y_lift)
 			var want := float(r.v0) * KineticScroll.TAU
+			var room := ks.max_scroll() - float(r.y_lift)
 			_judge("scroll", "Store list, drag + glide", r, -1.0, round_i == 1)
-			var ok := absf(glide - want) <= 0.02 * absf(want) + 1.0 and not bool(r.moving)
+			var ok := (absf(glide - want) <= 0.02 * absf(want) + 1.0 or (want > room and absf(glide - room) < 0.5)) and not bool(r.moving)
+			print("        presses during the scroll that began on a card: %d  %s" % [int(fired[0]), "PASS" if int(fired[0]) == 0 else "FAIL"])
+			if round_i == 1:
+				_rows.append(["scroll", "scroll from a card presses none", -1, 0.0, 0.0, 0.0, 0, -1.0, "PASS" if int(fired[0]) == 0 else "FAIL (%d)" % int(fired[0])])
 			print("        glide after the lift: %.1f u (release speed %.0f u/s x TAU = %.1f u) %s; dragged %.0f u" % [glide, float(r.v0), want, "PASS" if ok else "FAIL", float(r.y_lift) - float(r.y0)])
 			if round_i == 1:
 				_rows.append(["scroll", "Store glide = v0 x TAU", -1, 0.0, 0.0, 0.0, 0, -1.0, "PASS" if ok else "FAIL (%.0f u, want %.0f)" % [glide, want]])
@@ -552,19 +566,27 @@ func _scroll_rows() -> void:
 		for round_i in 2:
 			ks.scroll_to(0.0, false)
 			await _idle(10)
-			var presses := [0]
+			var p: Vector2 = ks.get_global_rect().get_center() + Vector2(0, 120)
+			await _flick(ks, p, 30.0, 8, 6)
+			var presses := [0]   # (counted from here: the flick itself may start on a card)
 			var count := func() -> void: presses[0] = int(presses[0]) + 1
 			var btns: Array = []
 			for b in ks.content.find_children("*", "BaseButton", true, false):
 				(b as BaseButton).button_down.connect(count)
+				if OS.get_environment("MP_DEBUG") != "":
+					var bn := (b as Node).name
+					(b as BaseButton).gui_input.connect(func(e: InputEvent) -> void: print("        catch debug: gui_input on ", bn, " ", e.get_class(), " dev ", e.device, " ", e.as_text()))
+					(b as BaseButton).button_down.connect(func() -> void: print("        catch debug: button_down on ", bn, " frame ", Engine.get_process_frames(), " caught ", ks.get("_caught"), " state ", ks.get("_state")))
 				(b as BaseButton).pressed.connect(count)
 				btns.append(b)
-			var p: Vector2 = ks.get_global_rect().get_center() + Vector2(0, 120)
-			await _flick(ks, p, 30.0, 8, 6)
 			var sp := ks.speed()
 			var tap := ks.get_global_rect().get_center()
 			_down(tap)
+			if OS.get_environment("MP_DEBUG") != "":
+				print("        catch debug: tap down queued at frame ", Engine.get_process_frames(), " speed ", ks.speed())
 			var w := await _watch(2)
+			if OS.get_environment("MP_DEBUG") != "":
+				print("        catch debug: after down caught ", ks.get("_caught"), " state ", ks.get("_state"), " owner ", Gesture.owner())
 			var y_c := ks.scroll_y
 			_up(tap)
 			await _watch(6)
@@ -596,23 +618,31 @@ func _scroll_rows() -> void:
 				top = maxf(top, mover.scale.y)
 				if lat < 0 and mover.scale.y > 1.0001:
 					lat = i + 1
+			if OS.get_environment("MP_DEBUG") != "":
+				print("        stretch debug: state %d over %.2f y %.1f max %.1f owner %s hovered %s" % [int(ks.get("_state")), float(ks.get("_over")), ks.scroll_y, ks.max_scroll(), str(Gesture.owner()), str(root.gui_get_hovered_control())])
 			_up(p)
 			var back := -1
-			for i in 60:
+			var back_s := -1.0
+			var t_up := Time.get_ticks_usec()
+			for i in 150:
 				var w2 := await _watch(1)
 				proc = maxf(proc, float(w2.build_proc))
 				if mover.scale.y <= 1.0 and back < 0:
 					back = i + 1
+					back_s = float(Time.get_ticks_usec() - t_up) / 1000000.0
 			var dw := {"latency": maxi(lat - 1, 1) if lat > 0 else -1, "worst_proc": proc, "p95": 0.0, "worst": 0.0, "dc": 0}
 			_judge("scroll", "Store list, stretch at the top", dw, -1.0, round_i == 1)
-			var ok := top > 1.0 and top <= 1.0 + KineticScroll.STRETCH_MAX + 0.0001 and back > 0 and back <= 30
-			print("        stretched to %.4f (at most %.2f), back to rest in %d frames  %s" % [top, 1.0 + KineticScroll.STRETCH_MAX, back, "PASS" if ok else "FAIL"])
+			# back at rest (within 0.1 u, Motion's settle) in at most 0.6 s: EDGE is within 1 % in 0.30 s
+			var ok := top > 1.0 and top <= 1.0 + KineticScroll.STRETCH_MAX + 0.0001 and back > 0 and back_s <= 0.6
+			print("        stretched to %.4f (at most %.2f), back to rest in %d frames (%.2f s)  %s" % [top, 1.0 + KineticScroll.STRETCH_MAX, back, back_s, "PASS" if ok else "FAIL"])
 			if round_i == 1:
-				_rows.append(["scroll", "stretch <= 1.06, back", -1, 0.0, 0.0, 0.0, 0, -1.0, "PASS" if ok else "FAIL (%.3f, %d frames)" % [top, back]])
+				_rows.append(["scroll", "stretch <= 1.06, back", -1, 0.0, 0.0, 0.0, 0, -1.0, "PASS" if ok else "FAIL (%.3f, %.2f s)" % [top, back_s]])
 	# the Heroes page, dragged from a card (the whole page scrolls; a drag that starts on a card or a button scrolls it)
-	await _go_tab("NavHeroes")
-	var hk := _long_list(_view())
-	if hk != null:
+	await _go_tab("NavGear")
+	var hk := _long_list(_view(), 40.0)
+	if hk == null:
+		print("scroll: the Heroes page does not scroll with this save (%d lists)" % _lists(_view()).size())
+	else:
 		for round_i in 2:
 			hk.scroll_to(0.0, false)
 			await _idle(10)
@@ -660,6 +690,10 @@ func _scroll_rows() -> void:
 	# the Campaign trail (its own page): drag + glide, the pieces only move
 	_quiet_on = OS.get_environment("MP_LOOPS") != "1"
 	change_scene_to_file("res://stage_map.tscn")
+	await process_frame
+	await process_frame
+	if current_scene != null:
+		current_scene.set("_dbg_no_note", 1)   # (the unread story note would open over the trail)
 	await _idle(120)
 	var sm := current_scene
 	var tk: KineticScroll = sm.get("_scroll") as KineticScroll if sm != null else null

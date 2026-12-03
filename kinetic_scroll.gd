@@ -336,6 +336,15 @@ static func fling_at(v0: float, t: float) -> float:
 func _input(ev: InputEvent) -> void:
 	if Gesture.sending():
 		return
+	# the screen touch itself (Godot 4.7's buttons answer it too): while this list holds the touch (a scroll or a
+	# catch) nothing under the finger sees it. The mouse event made from a touch comes first, so the list has
+	# already decided when the touch arrives.
+	if ev is InputEventScreenTouch or ev is InputEventScreenDrag:
+		if _state == DRAG and Gesture.owned_by(self) and is_inside_tree():
+			if mo() != null:
+				mo()._input(ev)   # (Motion runs last and would not see a handled touch: its finger count and timing)
+			get_viewport().set_input_as_handled()
+		return
 	if ev is InputEventMouseButton:
 		var mb := ev as InputEventMouseButton
 		if mb.button_index == MOUSE_BUTTON_LEFT:
@@ -446,7 +455,14 @@ func _move(p: Vector2) -> void:
 		Gesture.cancel_press(get_viewport())   # the button or row under the finger lets go: this touch is a scroll
 		_begin_active()
 		scroll_started.emit()
-		get_viewport().set_input_as_handled()
+		# the travel past SLOP moves the list on this very event (the answer is on the next picture; the first
+		# SLOP of travel only decided what the touch is, as on Android)
+		var along := _along(travel)
+		var past := absf(along) - SLOP
+		if past > 0.0:
+			_drag_by(-signf(along) * past)
+		if _state == DRAG:
+			get_viewport().set_input_as_handled()
 		return
 	if _state == DRAG:
 		_vt.add(_now_us(), p)
