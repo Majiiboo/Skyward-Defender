@@ -238,6 +238,13 @@ static var _packed := {}   # path -> PackedScene
 func _warm_pages() -> void:
 	if DisplayServer.get_name() == "headless":
 		return
+	# THE "merge_chamber.png" PARSE ERROR (2026-12-02, REVIEW-crafting-elements.md): a capture (--write-movie with
+	# --quit-after) quits while this warm-up is still loading gear.tscn on a thread; the engine tears its resources
+	# down under the load and the FIRST preload it meets fails to parse (merge_chamber.png in gear.gd; with that one
+	# made a plain load the error moved on to the fonts). Nothing was broken in the files. The pictures of a capture
+	# need no warm-up, so it is skipped while a movie is written.
+	if Engine.get_write_movie_path() != "":
+		return
 	for path in WARM:
 		if _packed.has(path):
 			continue
@@ -2194,8 +2201,18 @@ func _dbg_moment(id: String) -> void:
 	Moment.show(self, {"title": String(u.name), "text": String(u.text), "tex": Unlocks.pic(id), "say": true, "go": (func(): pass) if not Array(u.get("go", [])).is_empty() else Callable()})
 
 # capture hook: the Elements chart
-func _dbg_elements() -> void:
-	ElementsChart.show(self, stage)
+func _dbg_elements(tab = 0) -> void:
+	ElementsChart.show(self, stage, int(tab))
+
+# capture hook: the Elements explainer's first-time guide at step `step` (0 = the first)
+func _dbg_elements_guide(step = 0) -> void:
+	ElementsChart.show(self, stage, 1)
+	var lay := get_node_or_null("ElementsSheet") as Control
+	if lay == null:
+		return
+	await get_tree().create_timer(0.4).timeout   # the sheet slides up first
+	Hints.tour(lay, "elements", ElementsChart._tour_targets(lay), true)
+	await Hints.dbg_advance(lay, int(step))
 # ----------------------------------------------------- what the stage throws at you (StageIntel)
 
 # one round enemy portrait: a dark circle, the picture inside, a gold edge on a boss; an enemy the

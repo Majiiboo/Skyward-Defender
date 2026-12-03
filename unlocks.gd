@@ -39,6 +39,11 @@ const UNLOCKS := {
 		"text": "From stage 11 most stages carry one advantage and one disadvantage that change each day, and pay 20% more coins. Home shows them under the stage name."},
 	"turrets":   {"stage": 5,  "name": "The Base",   "go": ["NavGear", "gear_page", 1], "pic": "ic_base",
 		"text": "Two slots are open on your base. The Shield Generator stands on the first; build on the second. Each building gives one kind of help."},
+	# ELEMENTS (2026-12-02, Rudy: "There was no introduction to elements"): the stage after the first boss, whose
+	# win paid the first essence. Show me opens the hero page, where the commander points at his element badge
+	# (Hints.tour "hero_element"), and the badge opens the explainer (ElementsChart, with its own guide)
+	"elements":  {"stage": 6,  "name": "Elements",  "go": ["NavGear", "gear_page", 0], "pic": "el_fire",
+		"text": "Every hero has an element. On each planet the bugs take a little more damage from one element: a small bonus, not a must. Bosses drop essence (a part in an element's colour); ranking up your hero needs essence of HIS element."},
 	# pilot Lv.5 is about stage 4, when a hero who is levelled sensibly reaches his cap: this is the one
 	# place that says where the shards and the essence for his Ascend come from (Modes > Trials)
 	# (2026-11-30: Trials named first and what it pays said in numbers. Measured with the kit of a player
@@ -61,8 +66,8 @@ const UNLOCKS := {
 		"text": "A themed week: its own twists, and a track of ten rewards you fill by fighting in it."},
 	"research":  {"stage": 12, "quiet": true, "name": "Research Lab", "go": ["NavGear", "gear_page", 1], "pic": "st_aim",
 		"text": "Slow, permanent upgrades that run on real time, even while the game is closed. Heroes > Base > Core > Research."},
-	"workshop":  {"stage": 8,  "name": "Workshop",  "go": ["NavGear", "gear_page", 3], "pic": "ic_cell",
-		"text": "Heroes > Workshop: merge three parts into a better one. Weapon Lv.10 asks for Void Cores: three Plasma Cells make one."},
+	"workshop":  {"stage": 8,  "name": "Forge",  "go": ["NavGear", "gear_page", 3], "pic": "ic_cell",
+		"text": "Heroes > Forge: three of the same part make one better part, and recipes make what high levels need. A short guide shows you how."},
 	"repeat":    {"stage": 3,  "quiet": true, "name": "Repeat quests", "go": ["NavQuests", "quests_tab", 1],
 		"text": "Quests > Career, at the bottom: goals that come back bigger every time you claim them."},
 	"elite":     {"stage": 25, "name": "Elite",     "go": ["NavModes", "", 0], "pic": "ic_elite",

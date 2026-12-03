@@ -92,6 +92,7 @@ func _initialize() -> void:
 	_check_mods()
 	_check_menu_pass()
 	_check_bugfix_dec2()
+	await _check_forge_guide()   # (last: it waits two frames for the Forge page to build itself)
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
 
@@ -537,7 +538,8 @@ func _check_unlocks() -> void:
 		Unlocks.mark_seen(s, nid)
 	_expect(Unlocks.fresh(s).is_empty(), "announced once")
 	s["stage_unlocked"] = 7
-	_expect(Unlocks.fresh(s).is_empty() and Unlocks.open(s, "patrol"), "stage 6 cleared: Patrol opens, quietly")
+	_expect(Unlocks.fresh(s) == ["elements"] and Unlocks.open(s, "patrol"), "stage 6 cleared: Patrol opens, quietly; Elements is announced (2026-12-02, the guide to elements) (%s)" % str(Unlocks.fresh(s)))
+	Unlocks.mark_seen(s, "elements")
 	s["pilot_xp"] = Turrets.xp_for_level(8)
 	_expect(Unlocks.open(s, "drone") and not Unlocks.open(s, "promotion") and Unlocks.open({"stage_unlocked": 10}, "promotion") and not Unlocks.open({"stage_unlocked": 25}, "elite") and Unlocks.open({"stage_unlocked": 26}, "elite"), "Lv.8: the drone; Trials after stage 9, Elite after stage 25 (2026-12-02)")
 	var old := {"pilot_xp": Turrets.xp_for_level(12), "stage_unlocked": 20}
@@ -2119,6 +2121,89 @@ func _check_hints() -> void:
 	_expect(Hints.next(s, ["base", "research"]) == "", "nothing left: nothing shows")
 	s["hints_on"] = false
 	_expect(Hints.next(s, ["spin"]) == "", "switched off in Settings: none")
+
+# THE PLAIN FORGE AND THE ELEMENTS GUIDE (2026-12-02, REVIEW-crafting-elements.md): merging keeps the reserve of
+# the next weapon levels and the gold button says what it does; Craft opens on what the hero is short of; the
+# first-time guides start on the real controls; the Elements explainer lists the six. Writes a test save (its own
+# folder: override.cfg) and puts the one that was there back.
+func _check_forge_guide() -> void:
+	for id in Hints.TOURS:
+		var steps: Array = Hints.TOURS[id]
+		_expect(steps.size() >= 1 and steps.size() <= 4, "guide %s: 1-4 steps" % String(id))
+		for st in steps:
+			_expect(String(st.title).length() <= 16 and String(st.text).length() <= 112 and Hints._step_pic(String(st.pic), {}) != null, "guide %s: a short title, one short line (%d), a picture: %s" % [String(id), String(st.text).length(), String(st.title)])
+	_expect(not Hints.tour_due({"hints": ["elements"]}, "elements") and Hints.tour_due({}, "elements") and not Hints.tour_due({"hints_on": false}, "elements"), "a guide shows once, and not with hints off")
+	var keep := Progress.read()
+	var cls := Arsenal.first("rook")
+	var s := {"hints": ["forge_merge", "forge_craft", "elements", "hero_element"], "stage_unlocked": 30, "selected_stage": 25, "coins": 50000, "parts": {"alloy": 600, "cell": 80, "core": 0}, "materials": {},
+		"hero": {"selected": "rook", "owned": ["rook"], "levels": {"rook": 20}, "tiers": {"rook": 2}},
+		"arsenal": {"rook": {"owned": [cls], "equipped": cls, "levels": {cls: 12}}}}
+	Progress.write(s)
+	var fg: Control = load("res://forge.tscn").instantiate()
+	root.add_child(fg)
+	await process_frame
+	await process_frame
+	var res: Dictionary = fg._reserve()
+	var want := {"alloy": 0, "cell": 0}
+	for l in range(12, 12 + int(fg.RESERVE_LEVELS)):
+		var nd := Parts.need(l)
+		want.alloy += int(nd.get("alloy", 0))
+		want.cell += int(nd.get("cell", 0))
+	_expect(int(res.alloy) == int(want.alloy) and int(res.cell) == int(want.cell), "Forge: merging keeps what the next weapon levels ask for (%s, want %s)" % [str(res), str(want)])
+	var spare: int = maxi(0, 600 - int(want.alloy)) / 3 + maxi(0, 80 - int(want.cell)) / 3
+	var lv12 := Parts.need(12)   # no Cores held: the gold button first makes the Cores Lv.12 asks for, from Cells it does not need
+	var cores := mini(int(lv12.get("core", 0)), (80 - int(lv12.get("cell", 0))) / 3)
+	_expect(fg._plan() == {"cell": cores} and String(fg._go_title.text) == fg._go_words({"cell": cores}) and String(fg._go_title.text).begins_with("MAKE ") and String(fg._go_title.text).contains("CORE") and not fg._go_btn.disabled, "Forge: the empty forge's gold button makes the Cores the next level is short of, and says so (%s, %s)" % [str(fg._plan()), fg._go_title.text])
+	fg._disp["core"] = 9
+	fg._paint()
+	_expect(int(fg._spare_left()) == spare and fg._plan_sets(fg._plan()) == spare and String(fg._go_title.text) == fg._go_words(fg._plan()) and not String(fg._go_title.text).contains("INTO"), "Forge: nothing short: it merges every spare set beyond the reserve and says so (%s)" % fg._go_title.text)
+	fg._add_all()
+	_expect(spare > 0 and 600 - int(fg._in.get("alloy", 0)) >= int(want.alloy) and 80 - int(fg._in.get("cell", 0)) >= int(want.cell), "Forge: All spare leaves the reserve on the shelf")
+	fg._clear_forge()
+	# (review of 2026-12-02) "Keeps" never more than he holds; a shortage merging cannot fill says what is missing
+	var d0: Dictionary = fg._disp.duplicate()
+	fg._disp["alloy"] = 10
+	fg._disp["cell"] = 2
+	fg._disp["core"] = 0
+	_expect(String(fg._keep_text()).begins_with("Keeps all your Alloy and Cells") and String(fg._short_text()).contains("short of"), "Forge: a small pile is kept whole, and the shortage is named (%s / %s)" % [fg._keep_text(), fg._short_text()])
+	fg._disp = d0
+	fg._paint()
+	# the guide: no plain hint on top of it; seen only once its last step shows
+	var s2 := Progress.read()
+	(s2.hints as Array).erase("forge_merge")
+	Progress.write(s2)
+	fg._guide(true)
+	_expect(Hints.tour_on(fg) != null and Hints.show(fg, ["base"]) == "" and not Hints.seen(Progress.read(), "forge_merge"), "Forge: a guide playing blocks a plain hint and is not marked seen at its start")
+	await Hints.dbg_advance(fg, Hints.TOURS["forge_merge"].size() - 1)
+	_expect(Hints.seen(Progress.read(), "forge_merge") and Hints.tour_on(fg) != null, "Forge: the guide is marked seen at its last step")
+	await Hints.dbg_advance(fg, 1)
+	await process_frame
+	fg._guide(true)
+	var lay := Hints.tour_on(fg)
+	_expect(lay != null and Hints.dbg_step(fg) == "TourCard0" and (lay.get_child(0) as Hints.TourPointer).target == fg._box, "Forge: the Merge guide starts on the forge itself")
+	if lay != null:
+		lay.free()
+		fg.remove_meta("tour")
+	fg._set_tab(1)
+	var sn: Dictionary = Heroes.star_need(Heroes.read(s), "rook").get("mats", {})
+	var ess := Materials.essence_of(Heroes.element_of("rook"))
+	if sn.has(ess):
+		_expect(String(fg._recipe) == "essence" and String(fg._el) == Heroes.element_of("rook") and (fg._tiles["essence"].need as Control).visible, "Forge: Craft opens on the essence his next star needs, in his element, tagged NEED (%s %s)" % [fg._recipe, fg._el])
+	_expect(fg._need_box.get_child_count() > 0, "Forge: the need strip is filled")
+	fg.queue_free()
+	var host := Control.new()
+	host.size = Vector2(480, 960)
+	root.add_child(host)
+	ElementsChart.show(host, 25, 1)
+	var list := host.find_child("ElementList", true, false)
+	var tg := ElementsChart._tour_targets(host)
+	_expect(list != null and list.get_child_count() == Heroes.ELEMENTS.size() and tg.has("duty") and tg.has("essence") and tg.has("list"), "Elements explainer: six rows, the hero on duty ringed, the guide's targets found")
+	for el in Heroes.ELEMENTS:
+		_expect(ElementsChart.planet_weak_to(String(el)) >= 0 and ElementsChart.planet_resisting(String(el)) >= 0, "Elements: %s is strong on one planet and resisted on one" % String(el))
+	host.queue_free()
+	Progress.write(keep)
+	await create_timer(0.8).timeout   # (the page, the sheet and the timers they started are gone before the smoke quits)
+	await process_frame
 
 # the Store after the dev265 playtest: chests give a set, stage offers, the event store
 func _check_store2() -> void:

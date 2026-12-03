@@ -126,25 +126,25 @@ static func tier_need(element: String, next_tier: int) -> Dictionary:
 # "pick" = the player picks the element of the essence made
 const RECIPES := [
 	{"id": "barrel", "name": "Scrap Barrel", "makes": {"barrel": 1}, "needs": {"alloy": 10}, "coins": 200,
-		"desc": "Weapon line, step 1. Weapon levels from Lv.15 need them."},
+		"desc": "For weapon levels from Lv.15. Made from spare Alloy."},
 	{"id": "lens", "name": "Focus Lens", "makes": {"lens": 1}, "needs": {"barrel": 3}, "coins": 400,
-		"desc": "Weapon line, step 2. From Lv.20."},
+		"desc": "For weapon levels from Lv.20. Three Scrap Barrels make one."},
 	{"id": "coil", "name": "Prime Coil", "makes": {"coil": 1}, "needs": {"lens": 3, "core": 1}, "coins": 800,
-		"desc": "Weapon line, step 3. From Lv.25."},
+		"desc": "For weapon levels from Lv.25 and high hero stars."},
 	{"id": "rotor", "name": "Rotor", "makes": {"rotor": 1}, "needs": {"alloy": 10}, "coins": 200,
-		"desc": "Drone line, step 1. Drone levels from Lv.5 need them."},
+		"desc": "For drone levels from Lv.5. Made from spare Alloy."},
 	{"id": "gyro", "name": "Gyro", "makes": {"gyro": 1}, "needs": {"rotor": 3}, "coins": 400,
-		"desc": "Drone line, step 2. From Lv.10."},
+		"desc": "For drone levels from Lv.10. Three Rotors make one."},
 	{"id": "flightcore", "name": "Flight Core", "makes": {"flightcore": 1}, "needs": {"gyro": 3, "core": 1}, "coins": 800,
-		"desc": "Drone line, step 3. From Lv.15."},
+		"desc": "For drone levels from Lv.15 and drone stars."},
 	{"id": "key_e", "name": "Epic Keycard", "makes": {"key_e": 1}, "needs": {"key_u": 5}, "coins": 1500,   # (was 3 and 500: Epic Pods are worked for, REVIEW-pods.md)
 		"desc": "Five Uncommon Keycards become an Epic Keycard for the Epic Pod."},
 	{"id": "essence", "name": "Essence", "makes": {"ess_ion": 1}, "needs": {"cell": 10, "core": 2}, "coins": 1000, "pick": true,
-		"desc": "One essence of the element you pick. Hero tiers, 3-star heroes, high weapon and turret levels."},
+		"desc": "Essence of the element you pick. Ranking up a hero takes essence of his own element."},
 	# THE SINK FOR THE PILES (2026-12-01, REVIEW-economy.md): Alloy and Cells piled up by the thousand with
 	# nothing to spend them on, while hero shards are what the long game waits for. The shards go to the hero on duty.
 	{"id": "shards", "name": "Hero Shards", "makes": {"shards": 5}, "needs": {"alloy": 300, "cell": 30}, "coins": 6000,
-		"desc": "Five shards for the hero on duty, from spare Alloy and Cells."},
+		"desc": "Spare Alloy and Cells become five shards for the hero on duty."},
 ]
 
 static func recipe(id: String) -> Dictionary:

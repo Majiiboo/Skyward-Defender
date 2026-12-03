@@ -23,10 +23,29 @@ extends Control
 # Root metas read on open: "forge_tab" (0 Merge, 1 Craft), "forge_back" (the scene Back returns to).
 # Capture hooks: _dbg_tab(i), _dbg_fill(), _dbg_recipe(id, n), _dbg_go(hold_at_second, recipe, n).
 
+#
+# THE PLAIN FORGE (2026-12-02, Rudy: "all I click is 'all in' because I don't understand anything ... merging and
+# crafting need a complete overhaul. They need an introduction into what they do and how they work, where you
+# get them from"; REVIEW-crafting-elements.md):
+#   - ONE GOAL LINE under the tabs ("3 of the same part make 1 better part" / "Turn spare parts into what your
+#     upgrades need"), with a "?" that plays the first-time guide again (Hints.tour "forge_merge" / "forge_craft",
+#     played by itself the first time each tab opens), and on Craft an "Elements" button (ElementsChart).
+#   - WHAT YOU NEED: a strip of have / need for the hero on duty (his next weapon level; on Craft also his next
+#     star), red when short; a tap on any of them says where it drops (Sources).
+#   - MERGE KEEPS A RESERVE: "All in" (now "All spare") and the gold button merge only what is beyond what the
+#     next RESERVE_LEVELS weapon levels of the hero on duty ask for (it used to merge every Alloy and Cell, the
+#     Alloy the next levels needed too). The gold button says what it will do: "MERGE 12 INTO 4"; with the
+#     forge empty it merges every spare set in one tap.
+#   - CRAFT PICKS WHAT YOU NEED: the Craft tab opens on the recipe that makes what the strip is short of (an
+#     essence: in his element), with a gold NEED tag on its tile; the essence recipe starts on his element.
+#   - every tile has a small "i": where that item comes from (Sources.show).
+
 const COIN := "coins"                        # a recipe's price sits in a forge slot like any ingredient
-const ALL := "*all"                          # the shelf's last Merge tile: everything that makes a set
-const WHERE := "Parts drop in fights. Patrol and chests bring more."
+const ALL := "*all"                          # the shelf's last Merge tile: every SPARE set
+const WHERE := "Alloy drops in every fight, Cells from tough bugs and boss stages, Cores from bosses."
 const TILE_H := 112.0
+const RESERVE_LEVELS := 5                    # merging keeps the parts of this many next weapon levels
+const GOALS := ["3 of the same part make 1 better part", "Turn spare parts into what upgrades need"]
 
 var d := {}                 # the save as last read
 var _have := {}             # what he owns (Parts.read: parts and materials)
@@ -58,6 +77,11 @@ var _plus: Button
 var _clear: Button
 var _fly_layer: Control
 var _catch: Control = null
+var _goal: Label            # the page's one goal, under the tabs
+var _help: Button           # "?": the first-time guide again
+var _el_btn: Button         # Craft: the Elements explainer
+var _need_box: PanelContainer   # WHAT YOU NEED: have / need for the hero on duty
+var _need_ids: Array = []   # what the strip is short of (Craft opens on the recipe that makes one)
 
 # hold a tile, a slot or plus / minus: it repeats, faster and faster, while the finger stays down
 var _hold_btn: BaseButton = null
@@ -131,6 +155,35 @@ func _ready() -> void:
 	# 3. Merge | Craft
 	_tabs_slot = VBoxContainer.new()
 	outer.add_child(_tabs_slot)
+	# 3b. the goal of this tab in one line, "?" (the guide again), on Craft the Elements explainer
+	var grow := HBoxContainer.new()
+	grow.add_theme_constant_override("separation", 6)
+	_goal = UIKit.label("", 13, UIKit.TEXT)
+	_goal.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_goal.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	UIKit.fit(_goal, 11)
+	grow.add_child(_goal)
+	_el_btn = UIKit.ghost_button("Elements", 12)
+	_el_btn.custom_minimum_size = Vector2(0, 36)
+	_el_btn.pressed.connect(func(): ElementsChart.show(self, int(d.get("selected_stage", d.get("stage_unlocked", 1))), 1))
+	grow.add_child(_el_btn)
+	_help = UIKit.ghost_button("?", 15)
+	_help.name = "ForgeHelp"
+	_help.custom_minimum_size = Vector2(36, 36)
+	_help.pressed.connect(func(): _guide(true))
+	grow.add_child(_help)
+	outer.add_child(grow)
+	# 3c. what the hero on duty needs next: have / need
+	_need_box = PanelContainer.new()
+	_need_box.name = "ForgeNeed"
+	var nsb := UIKit.box(Color(UIKit.CARD, 0.9), Color(1, 1, 1, 0.06), 14, 1)
+	nsb.content_margin_left = 10
+	nsb.content_margin_right = 10
+	nsb.content_margin_top = 5
+	nsb.content_margin_bottom = 5
+	_need_box.add_theme_stylebox_override("panel", nsb)
+	UIKit.surface(_need_box)
+	outer.add_child(_need_box)
 	# 4. the shelf
 	_scroll = ScrollContainer.new()
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -150,6 +203,7 @@ func _ready() -> void:
 	_note = UIKit.label("", 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
 	_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	sv.add_child(_note)
+	sv.move_child(_note, 0)   # above the shelf: the recipe's one line of what it is for is never cut off at the gold button
 	# 5. the one gold button (Craft: minus and plus beside it)
 	var bot := HBoxContainer.new()
 	bot.add_theme_constant_override("separation", 8)
@@ -188,10 +242,14 @@ func _ready() -> void:
 	_fly_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_fly_layer)
 	_read()
+	_el = Heroes.element_of(_duty())   # the essence recipe starts on the element of the hero on duty
+	if _tab == 1:
+		_pick_needed()
 	_paint_tabs()
 	_build_shelf()
 	_paint()
 	UIKit.enter(self)
+	get_tree().create_timer(0.6).timeout.connect(_guide.bind(false))   # the first time: the guide of this tab
 
 func _process(delta: float) -> void:
 	if _hold_btn == null:
@@ -238,6 +296,154 @@ func _holds() -> Dictionary:
 	var hh := Heroes.read(d)
 	have[Materials.SHARDS] = Heroes.shards(hh, Heroes.selected(hh))
 	return have
+
+# ---- what the hero on duty needs next (the strip, the reserve merging keeps, the recipe Craft opens on)
+
+# "Rook's", "Sparks'"
+func _whose(hid: String) -> String:
+	var n := String(Heroes.ROSTER[hid].name) if Heroes.ROSTER.has(hid) else "Your hero"
+	return n + ("'" if n.ends_with("s") else "'s")
+
+# (both read once per save read, _read: a hold on a tile repaints the page many times a second)
+var _duty_id := ""
+var _wlv := 1
+
+func _duty() -> String:
+	if _duty_id == "":
+		_duty_id = String(Heroes.selected(Heroes.read(d)))
+	return _duty_id
+
+# his weapon's level now
+func _weapon_lv() -> int:
+	return _wlv
+
+func _weapon_lv_read() -> int:
+	var a := Arsenal.read(d)
+	var hid := _duty()
+	if not a.has(hid):
+		return 1
+	return Arsenal.level(a, hid, Arsenal.equipped(a, hid))
+
+# what his next `n` weapon levels ask for, parts and materials (Parts.need + Materials.weapon_need)
+func _weapon_need(n: int) -> Dictionary:
+	var out := {}
+	var lv := _weapon_lv()
+	var el := Heroes.element_of(_duty())
+	for l in range(lv, mini(lv + n, GearData.MAX_LEVEL)):
+		var nd := Parts.need(l)
+		nd.merge(Materials.weapon_need(l, el))
+		for k in nd:
+			out[k] = int(out.get(k, 0)) + int(nd[k])
+	return out
+
+# what merging keeps back: the Alloy and Cells of his next RESERVE_LEVELS weapon levels
+func _reserve() -> Dictionary:
+	var w := _weapon_need(RESERVE_LEVELS)
+	return {"alloy": int(w.get("alloy", 0)), "cell": int(w.get("cell", 0))}
+
+# full sets of `k` beyond the reserve (what "All spare" and the gold button may merge)
+func _spare_sets(k: String) -> int:
+	if not Parts.MERGE.has(k):
+		return 0
+	return maxi(0, int(_disp.get(k, 0)) - int(_reserve().get(k, 0))) / Parts.MERGE_COST
+
+# the strip's rows: [label, {id: need}]; Merge shows the parts of his next weapon level, Craft its materials
+# and his next star's (essence, coils)
+func _need_rows() -> Array:
+	var rows: Array = []
+	var hid := _duty()
+	var who := _whose(hid)
+	var lv := _weapon_lv()
+	var w := _weapon_need(1)
+	var parts := {}
+	var mats := {}
+	for k in w:
+		if Parts.KINDS.has(k):
+			parts[k] = w[k]
+		else:
+			mats[k] = w[k]
+	if lv >= GearData.MAX_LEVEL:
+		pass
+	elif _tab == 0:
+		rows.append(["%s weapon Lv.%d" % [who, lv + 1], parts])
+	elif not mats.is_empty():
+		rows.append(["%s weapon Lv.%d" % [who, lv + 1], mats])
+	if _tab == 1:
+		var hh := Heroes.read(d)
+		if Heroes.tier(hh, hid) < Heroes.MAX_TIER:
+			var sn: Dictionary = Heroes.star_need(hh, hid).get("mats", {})
+			if not sn.is_empty():
+				rows.append(["%s next star" % who, sn])
+	return rows
+
+# Craft: pick the recipe that makes something the strip is short of (an essence: in his element)
+func _pick_needed() -> void:
+	_need_ids = []
+	for row in _need_rows():
+		for k in row[1]:
+			if int(_have.get(k, 0)) < int(row[1][k]):
+				_need_ids.append(String(k))
+	if _recipe != "":
+		return
+	for k in _need_ids:
+		for r in Materials.RECIPES:
+			var mk := Materials.makes(r, Heroes.element_of(_duty()))
+			if r.get("pick", false) and String(k).begins_with("ess_"):
+				_recipe = String(r.id)
+				_el = String(Materials.KINDS[k].element)
+				return
+			if mk.has(k):
+				_recipe = String(r.id)
+				return
+
+func _recipe_needed(r: Dictionary) -> bool:
+	if r.get("pick", false):
+		for k in _need_ids:
+			if String(k).begins_with("ess_"):
+				return true
+		return false
+	for k in r.makes:
+		if _need_ids.has(String(k)):
+			return true
+	return false
+
+func _paint_need() -> void:
+	for c in _need_box.get_children():
+		_need_box.remove_child(c)
+		c.queue_free()
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 3)
+	_need_box.add_child(v)
+	var rows := _need_rows()
+	if rows.is_empty() or (rows.size() == 1 and Dictionary(rows[0][1]).is_empty()):
+		var l := UIKit.label("Your next weapon level needs no parts. Merge or craft for later." if _tab == 0 else "Nothing short right now. Recipes are for later levels.", 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		v.add_child(l)
+		return
+	for row in rows:
+		var h := HBoxContainer.new()
+		h.add_theme_constant_override("separation", 8)
+		var nl := UIKit.label(String(row[0]), 12, UIKit.SOFT)
+		nl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		UIKit.fit(nl, 10)
+		h.add_child(nl)
+		for k in row[1]:
+			var need := int(row[1][k])
+			var have := int(_disp.get(k, 0))
+			var short := have < need
+			var chip := UIKit.iconed(_tex(String(k)), "%s/%s" % [UIKit.num(have), UIKit.num(need)], 12, Color(1.0, 0.45, 0.5) if short else UIKit.TEXT, 22.0)
+			chip.name = "Need_" + String(k)
+			chip.custom_minimum_size = Vector2(0, 30)   # (a finger's height: a tap says where it drops)
+			Sources.tap(chip, String(k))
+			h.add_child(chip)
+		v.add_child(h)
+
+# the first-time guide of this tab (Hints.tour); `again` = the "?" button
+func _guide(again: bool) -> void:
+	if not is_inside_tree() or _busy:
+		return
+	var tgt := {"box": _box, "need": _need_box, "shelf": _grid, "go": _go_btn}
+	Hints.tour(self, "forge_merge" if _tab == 0 else "forge_craft", tgt, again)
 
 func _tex(k: String) -> Texture2D:
 	if k == COIN:
@@ -300,6 +506,8 @@ func _toast(text: String) -> void:
 
 func _read() -> void:
 	d = Progress.read()
+	_duty_id = ""
+	_wlv = _weapon_lv_read()
 	_have = _holds()
 	_disp = _have.duplicate()
 	_coins_shown = int(d.get("coins", 0))
@@ -344,11 +552,17 @@ func _set_tab(i: int) -> void:
 	_tab = i
 	_hold_btn = null
 	_read()
+	if _tab == 1:
+		_pick_needed()
 	_paint_tabs()
 	_build_shelf()
 	_scroll.scroll_vertical = 0
 	_box.pulse()
 	_paint()
+	if Hints.tour_on(self) != null:   # a guide of the other tab gives way to this one's
+		Hints.tour_on(self).queue_free()
+		remove_meta("tour")
+	get_tree().create_timer(0.4).timeout.connect(_guide.bind(false))
 
 func _build_shelf() -> void:
 	for c in _grid.get_children():
@@ -363,7 +577,7 @@ func _build_shelf() -> void:
 			_tiles[k].name.text = String(Parts.KINDS[k].name)
 			_tiles[k]["col"] = _col(String(k))
 		_tiles[ALL] = _tile(ALL)
-		_tiles[ALL].name.text = "All in"
+		_tiles[ALL].name.text = "All spare"
 		var ap: TextureRect = _tiles[ALL].pic
 		ap.draw.connect(_draw_all_pic.bind(ap))
 	else:
@@ -407,6 +621,44 @@ func _tile(key: String) -> Dictionary:
 	var cnt := UIKit.title("", 12, Color(0.04, 0.07, 0.13), HORIZONTAL_ALIGNMENT_CENTER)
 	badge.add_child(cnt)
 	b.add_child(badge)
+	# NEED (Craft): this recipe makes what the hero on duty is short of
+	var need := PanelContainer.new()
+	need.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	need.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	need.offset_left = 30.0
+	need.offset_top = 7.0
+	need.add_theme_stylebox_override("panel", UIKit.pill(Color(UIKit.GOLD, 0.95), 8, Vector2(5, 0)))
+	need.add_child(UIKit.title("NEED", 10, UIKit.GOLD_INK))
+	need.visible = false
+	b.add_child(need)
+	# "i": where this comes from (Sources), a small round button in the corner; a tap on it is not a tap on the tile
+	if key != ALL:
+		var info := Button.new()
+		info.name = "Info"
+		info.text = "i"
+		info.focus_mode = Control.FOCUS_NONE
+		info.add_theme_font_override("font", UIKit.title_font())
+		info.add_theme_font_size_override("font_size", 12)
+		info.add_theme_color_override("font_color", UIKit.SOFT)
+		var isb := UIKit.box(Color(0.02, 0.04, 0.09, 0.7), Color(1, 1, 1, 0.18), 11, 1)
+		isb.set_content_margin_all(0)
+		for stn in ["normal", "hover", "pressed"]:
+			info.add_theme_stylebox_override(stn, isb)
+		info.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+		info.position = Vector2(4, 4)
+		info.size = Vector2(22, 22)
+		info.pressed.connect(func(): _where(key))
+		# a finger needs more than 22 px: a clear button around it takes the tap too
+		var pad := Button.new()
+		pad.flat = true
+		pad.focus_mode = Control.FOCUS_NONE
+		pad.position = Vector2(0, 0)
+		pad.size = Vector2(36, 36)
+		for stn in ["normal", "hover", "pressed", "focus"]:
+			pad.add_theme_stylebox_override(stn, StyleBoxEmpty.new())
+		pad.pressed.connect(func(): _where(key))
+		b.add_child(pad)
+		b.add_child(info)
 	UIKit.press_fx(b)
 	b.button_down.connect(func(): _hold_start(b, func(): return _tile_step(key)))
 	b.pressed.connect(func():
@@ -415,7 +667,20 @@ func _tile(key: String) -> Dictionary:
 			return
 		_tile_step(key, true))
 	_grid.add_child(b)
-	return {"btn": b, "pic": pic, "name": nm, "count": cnt, "badge": badge, "col": UIKit.CYAN}
+	return {"btn": b, "pic": pic, "name": nm, "count": cnt, "badge": badge, "col": UIKit.CYAN, "need": need}
+
+# the "i" of a tile: where it comes from (a recipe: what it makes)
+func _where(key: String) -> void:
+	if _busy:
+		return
+	var id := key
+	if _tab == 1:
+		var r := Materials.recipe(key)
+		if r.is_empty():
+			return
+		id = String(Materials.makes(r, _el).keys()[0])
+	Sfx.play("tap", 0.9)
+	Sources.show(self, id)
 
 # a tap (or one beat of a hold) on a shelf tile; false = it can do no more
 func _tile_step(key: String, tap: bool = false) -> bool:
@@ -448,14 +713,12 @@ func _tile_n(key: String, kind: String) -> int:
 
 func _paint_tiles() -> void:
 	if _tab == 0:
-		var spare := 0   # what "All in" would still add
+		var spare := _spare_left()   # what "All spare" would still add
 		for k in Parts.ORDER:
 			if not _tiles.has(k):
 				continue
 			var left := _tile_n(String(k), String(k))
 			_tile_look(_tiles[k], _col(String(k)), int(_in.get(k, 0)) > 0, left <= 0, "x%s" % UIKit.num(left), left <= 0)
-			if Parts.MERGE.has(k):
-				spare += left / Parts.MERGE_COST
 		if _tiles.has(ALL):
 			_tile_look(_tiles[ALL], UIKit.CYAN, false, spare <= 0, "", true)
 		return
@@ -468,9 +731,71 @@ func _paint_tiles() -> void:
 		var tl: Dictionary = _tiles[id]
 		tl["col"] = _col(pk)
 		(tl.pic as TextureRect).texture = _tex(pk)
-		(tl.name as Label).text = Materials.name_of(pk)
+		(tl.name as Label).text = "Essence" if pk.begins_with("ess_") else Materials.name_of(pk)   # (which essence: the line under the machine)
 		var own := _tile_n(id, pk)
 		_tile_look(tl, _col(pk), id == _recipe, not Materials.can_craft(d, r), "x%s" % UIKit.num(own), own <= 0)
+		(tl.need as Control).visible = _recipe_needed(r)
+
+# sets "All spare" would still put in: the spare sets of each part less what is in the forge already
+func _spare_left() -> int:
+	var n := 0
+	for k in Parts.MERGE:
+		n += maxi(0, _spare_sets(String(k)) - int(_in.get(k, 0)) / Parts.MERGE_COST)
+	return n
+
+# WHAT THE EMPTY FORGE'S GOLD BUTTON MERGES: {part: sets}. First what his NEXT weapon level is short of: Cores
+# from the Cells that level does not need, then Cells from the Alloy it does not need ("MAKE 2 CORES"); else
+# every spare set beyond the reserve; else nothing. `why` gets the words for the line under the machine.
+func _plan(why: Array = []) -> Dictionary:
+	var nd := _weapon_need(1)
+	var h_alloy := int(_disp.get("alloy", 0))
+	var h_cell := int(_disp.get("cell", 0))
+	var h_core := int(_disp.get("core", 0))
+	var out := {}
+	var core_short := maxi(0, int(nd.get("core", 0)) - h_core)
+	var cell_free := h_cell - int(nd.get("cell", 0))
+	if core_short > 0 and cell_free >= Parts.MERGE_COST:
+		out["cell"] = mini(core_short, cell_free / Parts.MERGE_COST)
+	var cell_short := int(nd.get("cell", 0)) + core_short * Parts.MERGE_COST - h_cell   # (all the Cells the level and its missing Cores take: Alloy now, Cores on the next tap)
+	var alloy_free := h_alloy - int(nd.get("alloy", 0))
+	if cell_short > 0 and alloy_free >= Parts.MERGE_COST:
+		out["alloy"] = mini(cell_short, alloy_free / Parts.MERGE_COST)   # (one set of Alloy makes one Cell)
+	if not out.is_empty():
+		var bits: Array = []
+		if out.has("cell"):
+			bits.append(_n_name("core", int(out.cell)))
+		if out.has("alloy"):
+			bits.append(_n_name("cell", int(out.alloy)))
+		if core_short > int(out.get("cell", 0)):   # the Cores themselves come on the next tap, from these Cells
+			why.append("Cells first: %s weapon Lv.%d is short of %s." % [_whose(_duty()), _weapon_lv() + 1, _n_name("core", core_short)])
+		else:
+			why.append("Makes the %s %s weapon Lv.%d is short of." % [" and ".join(bits), _whose(_duty()), _weapon_lv() + 1])
+		return out
+	for k in Parts.MERGE:
+		if _spare_sets(String(k)) > 0:
+			out[k] = _spare_sets(String(k))
+	if not out.is_empty():
+		why.append(_keep_text() if _keep_text() != "" else "Every set here is spare.")
+	return out
+
+func _plan_sets(p: Dictionary) -> int:
+	var n := 0
+	for k in p:
+		n += int(p[k])
+	return n
+
+# put the plan in the forge (then the button merges it)
+func _fill_plan(p: Dictionary) -> void:
+	for k in Parts.ORDER:
+		if not p.has(k):
+			continue
+		if not _in.has(k):
+			if _order.size() >= ForgeBox.SLOTS:
+				continue
+			_order.append(k)
+		_in[k] = int(p[k]) * Parts.MERGE_COST
+		_box.punch(_order.find(k))
+		_hop(String(k), true)
 
 # the "All in" tile has no picture of its own: three small rings closing on one (drawn, not painted)
 func _draw_all_pic(pic: TextureRect) -> void:
@@ -491,15 +816,16 @@ func _paint() -> void:
 		_paint_box()
 	_paint_button()
 	_coin_lbl.text = UIKit.num(_coins_shown)
+	_goal.text = String(GOALS[_tab])
+	_el_btn.visible = _tab == 1
+	if not _busy:
+		_paint_need()
 	if _tab == 0:
-		var names: Array = []
-		for k in Parts.ORDER:
-			names.append(String(Parts.KINDS[k].name))
-		_note.text = "%d of a kind make 1 of the next: %s." % [Parts.MERGE_COST, ", then ".join(names)]
+		_note.text = WHERE
 	elif _recipe != "":
 		_note.text = String(Materials.recipe(_recipe).get("desc", ""))
 	else:
-		_note.text = "Recipes turn parts into the materials high levels ask for. " + WHERE
+		_note.text = "Recipes turn spare parts into what high levels and stars ask for."
 
 # what the forge box holds and promises, from the page's state
 func _paint_box() -> void:
@@ -537,12 +863,19 @@ func _paint_button() -> void:
 	var title := ""
 	var cost := 0
 	var can := false
-	if _tab == 0:
+	if _tab == 0:   # the button says what it will do: "MERGE 12 INTO 4"
 		if _sets_in() > 0:
-			title = "MERGE"
+			var inn := {}
+			for k in _order:
+				if int(_in.get(k, 0)) >= Parts.MERGE_COST:
+					inn[k] = int(_in.get(k, 0)) / Parts.MERGE_COST
+			title = _go_words(inn)
+			can = true
+		elif _order.is_empty() and _plan_sets(_plan()) > 0:   # the forge is empty: what the next level is short of, else every spare set, in one tap
+			title = _go_words(_plan())
 			can = true
 		elif _order.is_empty():
-			title = "PUT PARTS IN" if _can_merge_any() else "NEED %d OF A KIND" % Parts.MERGE_COST
+			title = "NOTHING SPARE" if _can_merge_any() else "NEED %d OF A KIND" % Parts.MERGE_COST
 		elif _order.size() == 1:
 			title = "ADD %d MORE" % (Parts.MERGE_COST - int(_in.get(_order[0], 0)))
 		else:
@@ -574,6 +907,17 @@ func _paint_button() -> void:
 	if _busy:
 		_clear.visible = false
 
+# the Merge button's words for {part going in: sets}: what COMES OUT, named ("MAKE 3 CELLS", "MAKE 65 CELLS + 9 CORES");
+# what goes in is named under the machine (_foot_merge chips)
+func _go_words(sets: Dictionary) -> String:
+	var bits: Array = []
+	for k in Parts.ORDER:
+		if int(sets.get(k, 0)) > 0 and Parts.MERGE.has(k):
+			bits.append(_n_name(String(Parts.MERGE[k]), int(sets[k])).to_upper())
+	if bits.is_empty():
+		return "MERGE"
+	return "MAKE " + " + ".join(bits)
+
 # ---- the line under the chamber
 
 func _foot_text(head: String, line: String) -> Control:
@@ -603,16 +947,42 @@ func _arrow() -> Control:
 # MERGE: "9 Alloy -> 3 Cells", one chip per kind in the forge
 func _foot_merge() -> Control:
 	if _order.is_empty():
+		var keep := _keep_text()
+		var short := _short_text()
+		var why: Array = []
+		var p := _plan(why)
+		if _plan_sets(p) > 0:   # what the gold button will merge, named part by part, and why
+			var n_in := {}
+			var ord: Array = []
+			for k in Parts.ORDER:
+				if p.has(k):
+					n_in[k] = int(p[k]) * Parts.MERGE_COST
+					ord.append(k)
+			var v := VBoxContainer.new()
+			v.alignment = BoxContainer.ALIGNMENT_CENTER
+			v.add_theme_constant_override("separation", 4)
+			v.add_child(_merge_chips(n_in, ord))
+			var l := UIKit.label(String(why[0]), 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
+			l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			l.custom_minimum_size = Vector2(_box.foot_width(), 0)
+			v.add_child(l)
+			return v
+		if short != "":   # a shortage merging cannot fill yet: what is missing and where it drops
+			return _foot_text("", short)
 		if _can_merge_any():
-			return _foot_text("", "Tap a part below to put it in. Hold to add fast.")
-		return _foot_text("Nothing to merge yet", WHERE)
+			return _foot_text("Nothing spare", keep + " Tap a part to merge it anyway.")
+		return _foot_text("Nothing to merge yet", "Collect 3 of the same part. Fights drop them.")
+	return _merge_chips(_in, _order)
+
+# "9 Alloy -> 3 Cells" chips: one per kind of `n_in` ({part: how many go in}), in the order `ord`
+func _merge_chips(n_in: Dictionary, ord: Array) -> Control:
 	var flow := HFlowContainer.new()
 	flow.alignment = FlowContainer.ALIGNMENT_CENTER
 	flow.add_theme_constant_override("h_separation", 8)
 	flow.add_theme_constant_override("v_separation", 6)
 	flow.custom_minimum_size = Vector2(_box.foot_width(), 0)
-	for k in _order:
-		var n := int(_in.get(k, 0))
+	for k in ord:
+		var n := int(n_in.get(k, 0))
 		var sets := n / Parts.MERGE_COST
 		var over := n - sets * Parts.MERGE_COST
 		var p := PanelContainer.new()
@@ -699,7 +1069,7 @@ func _add(k: String, tap: bool = true) -> bool:
 	_paint()
 	return true
 
-# MERGE: everything that makes a set, in one tap (the Workshop's old "All")
+# MERGE: every SPARE set in one tap (the Workshop's old "All"; since 2026-12-02 it keeps the reserve: _reserve)
 func _add_all() -> bool:
 	if _busy or _tab != 0:
 		return false
@@ -707,7 +1077,7 @@ func _add_all() -> bool:
 	for k in Parts.ORDER:
 		if not Parts.MERGE.has(k):
 			continue
-		var sets := int(_disp.get(k, 0)) / Parts.MERGE_COST
+		var sets := _spare_sets(String(k))
 		if sets <= 0 or int(_in.get(k, 0)) >= sets * Parts.MERGE_COST:
 			continue
 		if not _in.has(k):
@@ -720,10 +1090,54 @@ func _add_all() -> bool:
 		any = true
 	if not any:
 		Sfx.play("locked")
+		_toast("Nothing spare. " + (_short_text() if _short_text() != "" else _keep_text()))
 		return false
 	Sfx.play("upgrade")
 	_paint()
 	return true
+
+# "Keeps 99 Alloy and 18 Cells for Sparks's weapon."
+func _keep_text() -> String:
+	var r := _reserve()
+	var bits: Array = []
+	var all_kept := true
+	var kinds: Array = []
+	for k in ["alloy", "cell"]:
+		var have := int(_disp.get(k, 0))
+		var kept := mini(int(r.get(k, 0)), have)   # never "keeps" more than he holds
+		if kept <= 0:
+			continue
+		bits.append(_n_name(k, kept))
+		kinds.append("Alloy" if k == "alloy" else "Cells")
+		if kept < have:
+			all_kept = false
+	if bits.is_empty():
+		return ""
+	var hid := _duty()
+	if all_kept:
+		return "Keeps all your %s for %s next weapon levels." % [" and ".join(kinds), _whose(hid)]
+	return "Keeps %s for %s next weapon levels." % [" and ".join(bits), _whose(hid)]
+
+# what his NEXT weapon level still lacks that merging cannot make yet, and where to get it ("" = nothing):
+# "Lv.11 is short of 2 Cores: 4 more Cells make them. Cells: tough bugs and boss stages."
+func _short_text() -> String:
+	var nd := _weapon_need(1)
+	var h_alloy := int(_disp.get("alloy", 0))
+	var h_cell := int(_disp.get("cell", 0))
+	var h_core := int(_disp.get("core", 0))
+	var lv := _weapon_lv() + 1
+	var core_short := maxi(0, int(nd.get("core", 0)) - h_core)
+	var cell_short := maxi(0, int(nd.get("cell", 0)) + core_short * Parts.MERGE_COST - h_cell)
+	var alloy_short := maxi(0, int(nd.get("alloy", 0)) + cell_short * Parts.MERGE_COST - h_alloy)
+	if core_short > 0:
+		if cell_short > 0:
+			return "Lv.%d is short of %s: %d more Cells make them (tough bugs, boss stages)." % [lv, _n_name("core", core_short), cell_short]
+		return "Lv.%d is short of %s. Cores: bosses." % [lv, _n_name("core", core_short)]
+	if cell_short > 0:
+		return "Lv.%d is short of %d Cells. Cells: tough bugs and boss stages, or 3 Alloy each." % [lv, cell_short]
+	if alloy_short > 0:
+		return "Lv.%d is short of %d Alloy. Alloy: every fight." % [lv, alloy_short]
+	return ""
 
 # MERGE: one `k` back to the shelf
 func _take(k: String) -> bool:
@@ -852,6 +1266,8 @@ func _go() -> void:
 		return
 	_hold_btn = null
 	if _tab == 0:
+		if _order.is_empty() and _plan_sets(_plan()) > 0:   # the empty forge's gold button: the plan (_plan), then merge
+			_fill_plan(_plan())
 		_go_merge()
 	else:
 		_go_craft()
@@ -999,6 +1415,16 @@ func _end_moment() -> void:
 
 func _dbg_tab(i = 0) -> void:
 	_set_tab(int(i))
+
+# the first-time guide of tab `tab` at its step `step` (0 = the first)
+func _dbg_guide(tab = 0, step = 0) -> void:
+	if int(tab) != _tab:
+		_set_tab(int(tab))
+	if Hints.tour_on(self) != null:
+		Hints.tour_on(self).free()
+		remove_meta("tour")
+	_guide(true)
+	await Hints.dbg_advance(self, int(step))
 
 # Merge: 10 Alloy and 6 Cells (or what he has); Craft: the Prime Coil recipe
 func _dbg_fill() -> void:
