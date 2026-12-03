@@ -1,0 +1,47 @@
+JOB 7: THE BASE'S POWERS, THE HERO'S CAST, THE SUPPLY DROP, THE BASE FALLING, AND ENEMY MARKS
+
+Hi Luna!
+
+Your fight art is in and looks wonderful. These are the last fight moments still drawn as plain shapes.
+Same rules: each picture on its own 1024 x 1024 canvas, plain black background, nothing touching an edge, glow
+tight to the shape, nothing as dark as the background. "WHITE light" means paint it in white and pale grey so the
+game can colour it; "painted colours" means its own colours. Seen from above unless it says otherwise.
+References are in "references".
+
+PART A: THE BASE'S POWERS (the core sends these out)
+- core_pulse_wave.png: the shock ring that leaves the core. WHITE, thick lit edge, soft glow inside, a true
+  circle with room to spare.
+- bastion_wave.png: a heavy steel-blue shockwave arc rising from the bottom middle, with shield-plate shards in it.
+- missile.png: a small solid missile, nose UP, painted colours. missile_flame_0.png, _1, _2: its exhaust flame,
+  three flicker frames, the flame's base at the top. missile_blast.png: a small burst.
+- lifeline_wave.png: a soft green healing ring with small plus-shaped glints.
+- nova_star.png: a big four-point star flare, white-gold.
+- gold_burst.png: a ring burst of gold sparkles and coin glints.
+
+PART B: THE HERO'S CAST (every hero's ability moment)
+- cast_flare_0.png, _1, _2: an upward flare bursting from the hero as he casts (bright core, vertical streaks).
+  WHITE.
+- power_aura_0.png ... _3: a looping aura of rising light round a figure, hollow in the middle, four frames that
+  loop. WHITE.
+- execute_slash_0.png, _1: a sharp crossing double slash mark, two frames. WHITE.
+
+PART C: THE SUPPLY DROP (a crate that falls into the fight with a reward)
+- supply_pod.png: a small drop pod hanging from a little parachute, seen from above at the game's angle, solid,
+  painted colours.
+- supply_pod_hit_1.png, supply_pod_hit_2.png: the same pod with dents and cracks (two damage stages).
+- supply_pod_open.png: the lid blown off, green light and a loot glint rising out.
+
+PART D: THE BASE FALLING (when the base is lost)
+- core_crack_1.png, core_crack_2.png: your base core (see references) with cracks and sparks, two stages, the same
+  framing as your core picture.
+- core_blast_0.png ... _3: the core blowing apart, four frames, painted colours with a white-hot centre.
+
+PART E: ENEMY MARKS
+- leader_crest.png: a small gold crest with a soft halo (floats over a pack leader).
+- daze_stars_0.png, _1: a little ring of three stars and sparks, two frames (over a dazed enemy).
+- bearer_plate_0.png, _1, _2: a curved shield plate (steel with a lit energy edge), bowed downward: intact,
+  cracked, breaking.
+- ghost_flame_0.png ... _3: pale foxfire licking up off an enemy, four loop frames. WHITE.
+- ink_coat_0.png, _1: ink dripping and clinging round an enemy, violet with lit edges, two frames.
+
+Order: A, then B, C, D, E. One part at a time is perfect. Thank you!
