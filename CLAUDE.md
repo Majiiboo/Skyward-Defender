@@ -5,7 +5,7 @@ detail, word for word) are in HISTORY.md: do not read it whole, Grep it for a na
 need how something was built. The long-term plan is in ROADMAP.md. Findings of measured
 reviews are in the REVIEW-*.md files.
 
-## NEWEST (2026-12-03, night): pushed as dev458 (dev457 + Neon fight look, 12-hero balance, modes re-tune, round-2 fixes: REVIEW-night-round2.md, REVIEW-balance-night.md, REVIEW-heroes-balance.md, REVIEW-modes-2.md)
+## NEWEST (2026-12-03, night): pushed as dev459 (round 3 visual check: REVIEW-visual-*.md; dev458 = dev457 + Neon fight look, 12-hero balance, modes re-tune, round-2 fixes: REVIEW-night-round2.md, REVIEW-balance-night.md, REVIEW-heroes-balance.md, REVIEW-modes-2.md)
 - Code sweep in 7 areas (REVIEW-sweep-<area>.md: fight, home, heroes, store, modes, data, infra) + their hand-offs.
   The currency is "Fuel" (Energy.WORD); hero POWER stays. Open question for Rudy: should leaving an Expedition
   fight cost a life (REVIEW-sweep-modes.md)?
@@ -136,7 +136,7 @@ of each REVIEW file. Decided 2026-12-01: healing from a building, drone or card 
 
 ## Rules that matter
 - Build number: export_presets.cfg version/code and version/name ("1.0-devNN") must go UP
-  every package. Current: dev458 (code 458). Commit every finished item locally; push ONLY when Rudy
+  every package. Current: dev459 (code 459). Commit every finished item locally; push ONLY when Rudy
   asks, then `bash tools/dev/bump_build.sh N` (N = updates since the last push), one
   README-RUDY.md block in plain English, WhatsNew.NOTES (at most 8 lines).
 - Never commit `a.tmp` (`git add -A . ':!a.tmp'`). Never leave `override.cfg` behind.

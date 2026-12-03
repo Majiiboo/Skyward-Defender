@@ -1,7 +1,7 @@
 # Skybound Defender — source package for Rudy
 
 This is the full Godot project for the game you have been playtesting.
-Build 1.0-dev458 (version/code=458 and version/name="1.0-dev458" in export_presets.cfg). The phone installs over an existing app only if the version code is HIGHER than the installed one and the APK is signed with the same key. Each push raises the build by the number of updates it carries (dev167 + 4 updates = dev171).
+Build 1.0-dev459 (version/code=459 and version/name="1.0-dev459" in export_presets.cfg). The phone installs over an existing app only if the version code is HIGHER than the installed one and the APK is signed with the same key. Each push raises the build by the number of updates it carries (dev167 + 4 updates = dev171).
 Package name: com.skybound.defender. Main scene: hub.tscn (the Home screen).
 
 ## What you need to open it
@@ -2188,6 +2188,20 @@ Other useful files:
 - menu_style.gd / menu_anim.gd — shared button look and press animation.
 - export_presets.cfg — the Android export settings. Do not change the
   version code to a lower number; the next build must be 54 or higher.
+
+## dev459: the night's third round - every page looked at, normal and short phone (2 updates since dev458)
+
+Played on the PC only (quick check, long check of every mode). Not seen on a phone before it was pushed.
+
+- **Every page was captured and looked at** on a normal phone and a short one (480 x 800), against the design
+  rules. Fixed what was off, among them: on a short phone the weapon page's UPGRADE button sat under the bottom
+  bar (the page now scrolls, UPGRADE stays put); the Welcome back sheet ran off the top (now scrolls, with a half
+  row showing that there is more); a locked hero's power and price ran together on one line; the weapon card said
+  "every 5th" while its step said "every 4th"; long names were cut in the Elements guide. Details and before/after
+  pictures: REVIEW-visual-*.md (pictures in captures_review/).
+- A million now shows as 1.2M (it showed "1239.0k"); the Next card says "after stage 16"; Offence/Defence spelt
+  the same everywhere.
+- Nothing needed new art from Luna.
 
 ## dev458: the night's second round - Neon in the fight, every hero evened out, fixes (5 updates since dev457)
 
