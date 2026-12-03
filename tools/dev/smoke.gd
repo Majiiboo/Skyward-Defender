@@ -4022,7 +4022,7 @@ func _check_skins() -> void:
 	PilotRig._gear_sig = ""
 	PilotRig.set_gear(back)
 	_expect(PilotRig.look_dir == "res://heroes/rook/skins/ceremonial/", "skins: the menu figure ignores the worn look (%s)" % PilotRig.look_dir)
-	_expect(PilotRig.hero_mode() and PilotRig.pose_path() == "", "skins: Ceremonial should show its turn frames, not the basic pose")
+	_expect(PilotRig.hero_mode() and PilotRig.pose_path() in ["", "res://heroes/rook/skins/ceremonial/pose.png"], "skins: Ceremonial shows its own pose or its turn frames, never the basic pose (%s)" % PilotRig.pose_path())
 	_expect(Skins.portrait_path("rook") == "res://heroes/rook/skins/ceremonial/portrait.png", "skins: the portrait ignores the worn look")
 	# the fight: no fight/ pieces painted for Ceremonial yet, so his normal pieces
 	_expect(not Skins.has_fight("rook", "ceremonial") and PilotRig.fight_look_dir == "", "skins: a skin without fight pieces set a fight folder")
