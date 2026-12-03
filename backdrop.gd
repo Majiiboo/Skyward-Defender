@@ -542,6 +542,25 @@ const POD_LOOK_FILL := {"pod_1": 0.8889, "pod_2": 0.961, "pod_3": 0.992}   # how
 const BLD_FIT := {"bld_armory": 0.91, "bld_hangar": 1.12, "bld_medbay": 1.11, "bld_plating": 1.0, "bld_radar": 0.95,
 	"bld_reactor": 0.9, "bld_refinery": 0.98, "bld_repair_bay": 1.03, "bld_shield_gen": 0.93}
 const POD_D := 68.0                          # a plain pod's diameter on a 480 screen
+# THE THEME CORES (Luna 2026-12-02; tools/cut_base2.gd CUT_ONLY=cores -> base/core_<theme>.png): with a whole
+# theme fielded (Base.full_theme) the core wears her dressed core. Each picture's crop as shares of the plain
+# core's (her antenna, drill and steam reach past it), so it sits exactly where the plain core sits. Starfall
+# has none yet: the plain core with its colour.
+const CORE_THEME_RECT := {
+	"fortress": Rect2(0.0, 0.0, 1.0, 1.0),
+	"war_machine": Rect2(-0.0147, -0.1465, 1.0325, 1.1465),
+	"lifeline": Rect2(-0.0283, -0.0605, 1.0577, 1.0605),
+	"prospector": Rect2(-0.0157, -0.0430, 1.0325, 1.0430),
+}
+
+# the whole theme a base colour belongs to (the fight and the Base tab hand the core its theme's colour, Base.theme_col)
+static func theme_of_col(col: Color) -> String:
+	if col.a <= 0.0:
+		return ""
+	for th in Base.THEME_ORDER:
+		if Base.theme_col(String(th)).is_equal_approx(Color(col, 1.0)):
+			return String(th)
+	return ""
 static var _base_tex := {}
 
 static func base_art(name: String) -> Texture2D:
@@ -581,10 +600,16 @@ static func _draw_core_art(c: CanvasItem, width: float, base_y: float, t: float,
 	var cw := CORE_W * k
 	var ch := cw * CORE_ASPECT
 	var cr := Rect2(eye - Vector2(cw * CORE_EYE_IN.x, ch * CORE_EYE_IN.y), Vector2(cw, ch))
-	c.draw_texture_rect(base_art("core"), cr, false)
+	var th_id := theme_of_col(theme)
+	var dressed: Texture2D = base_art("core_" + th_id) if th_id != "" and CORE_THEME_RECT.has(th_id) else null
+	if dressed != null:   # a whole theme fielded: Luna's core dressed for it, on the plain core's canvas
+		var tr: Rect2 = CORE_THEME_RECT[th_id]
+		c.draw_texture_rect(dressed, Rect2(cr.position + cr.size * tr.position, cr.size * tr.size), false)
+	else:
+		c.draw_texture_rect(base_art("core"), cr, false)
 	var lcol := Color(1, 1, 1, 0.7 + 0.3 * beat) if live else Color(2.2, 0.75, 0.35, 0.75 + 0.25 * beat)
 	c.draw_texture_rect(base_art("core_light"), cr, false, lcol)
-	if live and theme.a > 0.0:   # a whole theme (Base.THEMES): a glow and a ring of its colour over the eye (her dressed cores come later)
+	if live and theme.a > 0.0:   # a whole theme (Base.THEMES): a glow and a ring of its colour over the eye
 		soft_glow(c, eye, 40.0 * k, Color(theme, 0.75 + 0.25 * beat))
 		c.draw_arc(eye, 15.0 * k, 0.0, TAU, 40, Color(theme.lerp(Color.WHITE, 0.2), 0.85), 2.5 * k, true)
 	# the pods

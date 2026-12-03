@@ -862,6 +862,25 @@ func _check_thornwing() -> void:
 	_expect(StageData.is_boss("thornwing") and not def.has("spawns") and not def.has("lay_every") and not def.has("launches") and String(def.get("intro", "")) != "", "the Thornwing: a boss with no brood, and a line for the Collection")
 	_expect(String(StageData.FAMILY_BOSS[0][0]) == "thornwing" and String(StageData.FAMILY_BOSS[0][1]) == "hive_mother" and StageData.family_boss(0, true) == "thornwing","the Hive family: Thornwing young, Hive Mother grown")
 	_expect(Codex.enemy_tex("thornwing") != null and ResourceLoader.exists(StageIntel.pic_path("thornwing")), "the Thornwing has a picture in the menus (a stand-in until Luna's)")
+	# LUNA'S RENDERS of 2 December (tools/cut_thornwing.gd, cut_wpn_side.gd, cut_base2.gd CUT_ONLY=cores, cut_cards4.gd)
+	_expect(StageIntel.pic_path("thornwing") == "res://enemies/thornwing.png", "the Thornwing's menus show Luna's own whole picture, not the stand-in")
+	for n in ["body", "glow", "claw_l", "claw_r", "wing"]:
+		_expect(ResourceLoader.exists("res://enemies/parts/thornwing_%s.png" % n), "the Thornwing's %s is cut" % n)
+	_expect(EnemyRig.thornwing_pieces().size() == 4 and EnemyRig.thornwing_pieces()[0] == EnemyRig._t("thornwing_wing"), "the Thornwing throws its own wings and claws on a boss death")
+	for i in 6:
+		_expect(ResourceLoader.exists("res://enemies/parts/thornwing_chunk_%d.png" % i), "the Thornwing's death chunk %d is cut (every kill throws them)" % i)
+	var bsrc: String = (load("res://battle.gd") as GDScript).source_code
+	_expect(bsrc.contains("\"diver\", \"thornwing\", \"mite\", \"hulk\", \"rivet\", \"dart\", \"queen\""), "a killed Thornwing breaks into Luna's chunks (battle.gd _spawn_shards)")
+	var tip: Vector2 = EnemyRig.thornwing_tip(Vector2(240.0, 220.0), 104.0 * 1.35)
+	_expect(tip.y > 260.0 and tip.y < 330.0, "the Thornwing's spines leave the tip of its head (y %.0f)" % tip.y)
+	for hid in ["rook", "sparks", "frost", "hollow", "nyx", "ember", "orbit", "gizmo", "tundra", "inkwell", "mirage", "blaze"]:
+		_expect(ResourceLoader.exists("res://gear/wpn_side_%s.png" % hid), "%s's weapon has Luna's side view" % hid)
+	for th in Backdrop.CORE_THEME_RECT:
+		_expect(ResourceLoader.exists("res://base/core_%s.png" % th) and Base.THEMES.has(th), "the %s theme has Luna's dressed core" % th)
+		_expect(Backdrop.theme_of_col(Base.theme_col(String(th))) == String(th), "the core knows the %s theme by its colour" % th)
+	_expect(Backdrop.theme_of_col(Color(0, 0, 0, 0)) == "" and not Backdrop.CORE_THEME_RECT.has("starfall"), "no theme = the plain core; Starfall keeps the plain core until she paints one")
+	for cid in ["point_blank", "far_reach"]:
+		_expect(ResourceLoader.exists("res://cards/pic_%s.png" % cid), "the %s card has Luna's emblem" % cid)
 	var B = load("res://battle.gd")
 	_expect(B.THORN_ROUND.has("spines") and B.THORN_ROUND.has("wall") and B.THORN_ROUND.has("aim") and String(B.BOSS_SHOT.get("thornwing", "")) == "spine", "the Thornwing's round: spines, the aimed mark, the wall")
 	var bn = B.new()

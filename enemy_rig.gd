@@ -190,13 +190,90 @@ static func draw_hive_mother(c: CanvasItem, pos: Vector2, size: float, t: float,
 			var a := t * 3.0 + i * 1.6
 			Backdrop.dot(c, pos + Vector2(cos(a) * 0.3, sin(a * 1.3) * 0.2) * bsz, 2.0 * s, Color(1.0, 0.6, 0.3, 0.6))
 
-# THE THORNWING (the Hive's mini-boss, 2026-12-02): a STAND-IN built from Luna's existing Hive pieces until
-# her own come (brief: Desktop "Luna to-do 3 Dec/2 hive mini-boss"): the Diver's lance-shaped body, legs,
-# feelers and wings, much bigger and with slower wings, and the Hive Mother's two claws at its shoulders.
-# rear 0..1: it rears back before an attack (the body lifts, the claws spread, venom light gathers at its
-# tip); `size` is the fight's own (def.size x 1.35), the body is drawn THORN_K of it.
+# THE THORNWING (the Hive's mini-boss, 2026-12-02) in Luna's own pieces (tools/cut_thornwing.gd -> enemies/parts/
+# thornwing_body, _glow, _claw_l, _claw_r, _wing, _chunk_0..5): a long gold lance of a body, tail up and head
+# DOWN like every bug, two pairs of see-through wings beating behind it, two claws at the head. Each piece sits
+# where she painted it on her 1024 canvas (THORN_CROP = its crop there, in her pixels; THORN_O = the point drawn
+# at `pos`). rear 0..1: it rears back before an attack (the body lifts and swells a little, the claws spread,
+# the wings beat harder, the venom light along its back and at its tip burns up). `size` is the fight's own
+# (def.size x 1.35); the body is THORN_BODY_H x THORN_K x size tall. Until the pieces exist: the stand-in below.
 const THORN_K := 0.85
+const THORN_BODY_H := 1.4
+const THORN_O := Vector2(512.0, 510.0)
+const THORN_CROP := {"body": Rect2(382, 36, 259, 952), "glow": Rect2(487, 89, 49, 902), "claw_l": Rect2(310, 556, 118, 408),
+	"claw_r": Rect2(596, 556, 118, 408), "wing": Rect2(36, 94, 952, 323)}
+const THORN_F := {"body": 0.5, "glow": 0.5, "claw_l": 0.5, "claw_r": 0.5, "wing": 0.1625}   # the cut picture's size / her pixels
+const THORN_SHOULDER := Vector2(84.0, 140.0)   # where the right claw's shoulder knob is drawn, from THORN_O (mirrored for the left), her pixels
+const THORN_KNOB := Vector2(93.0, 145.0)       # where that knob is on her claw picture, from THORN_O
+const THORN_HINGE := Vector2(44.0, 58.0)       # the right wings' hinge from THORN_O
+const THORN_WING_HINGE := Vector2(50.0, 182.0) # the hinge on her wing picture
+const THORN_WING_K := 0.325                    # her wing picture is painted ~3x the body's scale
+const THORN_WING_REST := -1.0                  # the right wings point up and out (the left mirrored)
+const THORN_TIP_Y := 985.0                     # the tip of its head in her pixels (where the spines and the mist leave it)
+
+static func _thorn_s(size: float) -> float:   # screen pixels per her pixel
+	return size * THORN_K * THORN_BODY_H / float(THORN_CROP.body.size.y)
+
+# a piece of her canvas drawn in place: pivot (her pixels) at `at`, turned by rot, scaled by sc (x, y)
+static func _thorn_piece(c: CanvasItem, n: String, at: Vector2, s: float, pivot_src: Vector2, rot: float, sc: Vector2, col: Color) -> void:
+	var tex: Texture2D = _t("thornwing_" + n)
+	var cr: Rect2 = THORN_CROP[n]
+	c.draw_set_transform(at, rot, sc)
+	c.draw_texture_rect(tex, Rect2((cr.position - pivot_src) * s, cr.size * s), false, col)
+	c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
 static func draw_thornwing(c: CanvasItem, pos: Vector2, size: float, t: float, phase: float = 0.0, rear: float = 0.0, alpha: float = 1.0, bright: float = 1.0, wall: bool = false) -> void:
+	if not _has("thornwing_body"):
+		_draw_thornwing_stand_in(c, pos, size, t, phase, rear, alpha, bright, wall)
+		return
+	var k: float = smoothstep(0.0, 1.0, rear)
+	var s: float = _thorn_s(size) * (1.0 + 0.05 * k)
+	var at: Vector2 = pos + Vector2(0.0, -10.0 * k)   # it draws itself up
+	var col := Color(bright * tint.r, bright * tint.g, bright * tint.b, alpha)
+	var venom := Color(0.55, 1.0, 0.35)
+	if k > 0.01:   # a haze of venom round it while it rears (wider for the wall)
+		Backdrop.dot(c, at + Vector2(0.0, 200.0 * s), 520.0 * s * (0.5 + (0.35 if wall else 0.15) * k), Color(venom, 0.16 * k * alpha))
+	# the wings: fore and hind wing on their chain, beating round the hinge; each beat folds them a little
+	# across (the squash), faster and wider while it rears
+	var beat: float = t * (10.0 + 6.0 * k) + phase
+	var flap: float = 0.20 * sin(beat) * (1.0 + 0.5 * k)
+	var fold: float = 0.78 + 0.22 * absf(cos(beat))
+	var wcol := Color(col.r, col.g, col.b, alpha * 0.92)
+	var ws: float = s * THORN_WING_K
+	_thorn_piece(c, "wing", at + THORN_HINGE * s, ws, THORN_WING_HINGE, THORN_WING_REST + flap, Vector2(1.0, fold), wcol)
+	_thorn_piece(c, "wing", at + Vector2(-THORN_HINGE.x, THORN_HINGE.y) * s, ws, THORN_WING_HINGE, -THORN_WING_REST - flap, Vector2(-1.0, fold), wcol)
+	# the claws hang at its head, hinged at the shoulder: a slow sway, spread wide as it rears (and back in
+	# as the attack leaves it)
+	var sway: float = sin(t * 1.9 + phase) * 0.07
+	var spread: float = 0.55 * k
+	_thorn_piece(c, "claw_r", at + THORN_SHOULDER * s, s, THORN_O + THORN_KNOB, -(sway + spread), Vector2.ONE, col)
+	_thorn_piece(c, "claw_l", at + Vector2(-THORN_SHOULDER.x, THORN_SHOULDER.y) * s, s, THORN_O + Vector2(-THORN_KNOB.x, THORN_KNOB.y), sway + spread, Vector2.ONE, col)
+	# the body, then the venom light along its back and at its tip (its charge): a slow breath, burning up as it rears
+	_thorn_piece(c, "body", at, s, THORN_O, 0.0, Vector2.ONE, col)
+	var glow_a: float = (0.45 + 0.15 * sin(t * 3.0 + phase) + 0.55 * k) * alpha
+	var gb: float = 1.0 + 0.6 * k
+	_thorn_piece(c, "glow", at, s, THORN_O, 0.0, Vector2.ONE, Color(gb, gb, gb, minf(glow_a, 1.0)))
+	var tip: Vector2 = at + Vector2(0.0, (THORN_TIP_Y - THORN_O.y) * s)
+	var pulse: float = 0.5 + 0.5 * sin(t * 18.0)
+	Backdrop.dot(c, tip, 4.0 + 12.0 * k, Color(venom, (0.25 + 0.45 * k) * alpha))
+	if k > 0.05:
+		Backdrop.dot(c, tip, 4.0 + 5.0 * k * pulse, Color(0.9, 1.0, 0.8, 0.8 * k * alpha))
+
+# the big pieces that fly off when it dies as a planet's boss (battle.gd _boss_pieces): both wings, both claws
+# (her six chunks, thornwing_chunk_0..5, fly from every kill: battle.gd _spawn_shards);
+# thornwing_piece_scale = screen pixels per pixel of those pictures
+static func thornwing_pieces() -> Array:
+	if not _has("thornwing_body"):
+		return [_t("diver_wing"), _t("diver_wing"), _t("hive_claw_l"), _t("hive_claw_r")]
+	return [_t("thornwing_wing"), _t("thornwing_wing"), _t("thornwing_claw_l"), _t("thornwing_claw_r")]
+
+static func thornwing_piece_scale(size: float) -> float:
+	if not _has("thornwing_body"):
+		return size * THORN_K / 220.0
+	return _thorn_s(size) / float(THORN_F.body)
+
+# the stand-in (before her pieces): the Diver's body, legs, feelers and wings, bigger, and the Hive Mother's claws
+static func _draw_thornwing_stand_in(c: CanvasItem, pos: Vector2, size: float, t: float, phase: float = 0.0, rear: float = 0.0, alpha: float = 1.0, bright: float = 1.0, wall: bool = false) -> void:
 	var sz: float = size * THORN_K
 	var k: float = smoothstep(0.0, 1.0, rear)
 	var at: Vector2 = pos + Vector2(0.0, -10.0 * k)   # it draws itself up
@@ -221,6 +298,9 @@ static func draw_thornwing(c: CanvasItem, pos: Vector2, size: float, t: float, p
 
 # where the Thornwing's shots leave it: the tip of its body (as drawn by draw_thornwing)
 static func thornwing_tip(pos: Vector2, size: float, rear: float = 0.0) -> Vector2:
+	if _has("thornwing_body"):
+		var k: float = smoothstep(0.0, 1.0, rear)
+		return pos + Vector2(0.0, -10.0 * k + (THORN_TIP_Y - THORN_O.y) * _thorn_s(size) * (1.0 + 0.05 * k))
 	var bh: float = _t("diver_body").get_size().y * size * THORN_K / 220.0
 	return pos + Vector2(0.0, -10.0 * smoothstep(0.0, 1.0, rear) + bh * 0.47)
 
