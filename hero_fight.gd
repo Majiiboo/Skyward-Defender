@@ -248,6 +248,20 @@ const LOOK_SETS := {
 		"top_scale": 1.17,                 # his top-view weapon was cut against his normal picture (len 605)
 		"flap": 0.2,                       # painted out straight in her picture: sways, does not beat down
 	},
+	# Sparks's Neon Runner (cut_skin_fight.gd sparks_neon): hoodie hood with the antenna, belly core, one thruster
+	"sparks/neon": {
+		"origin": Vector2(530, 425), "len": 675.0,
+		"body":    {"at": Vector2(530, 425), "pv": Vector2(0.503, 0.032)},
+		"helmet":  {"at": Vector2(515, 320), "pv": Vector2(0.528, 0.644)},
+		"flipper": {"at": Vector2(405, 445), "pv": Vector2(0.909, 0.254)},
+		"arm":     {"at": Vector2(640, 385), "pv": Vector2(0.11, 0.897), "rot": 0.74, "top_rot": 0.74, "skew": -0.74, "hand": 0.909},
+		"leg_l":   {"at": Vector2(440, 615), "pv": Vector2(0.717, 0.086)},
+		"leg_r":   {"at": Vector2(665, 605), "pv": Vector2(0.252, 0.092)},
+		"jets":    [Vector2(555, 660)],
+		"splay": 0.0,                      # her legs are painted apart already
+		"top_scale": 1.04,                 # his normal picture is len 650
+		"extras": [],                      # the antenna is part of the hood here; no hose on the street look
+	},
 }
 static var _kits := {}
 

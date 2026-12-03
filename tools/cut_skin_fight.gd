@@ -57,6 +57,23 @@ const SPECS := {
 		},
 		"jets": [Vector2(505, 560), Vector2(590, 556)],
 	},
+	# Sparks (the round robot): the hoodie's hood with the antenna is his head, the hoodie hem and the round
+	# belly with its green eye-core his body, one thruster under the belly; arms out, sneakers apart
+	"sparks_neon": {
+		"src": "res://art_src/skins_in/sparks_neon_fight_whole.png",
+		"out": "res://heroes/sparks/skins/neon/fight/",
+		"origin": Vector2(530, 425), "len": 675.0,   # antenna tip (115) to soles (790)
+		"pieces": {
+			"helmet": {"pivot": Vector2(515, 320), "poly": [Vector2(420, 120), Vector2(432, 92), Vector2(468, 84), Vector2(500, 94), Vector2(510, 130), Vector2(490, 180), Vector2(560, 192), Vector2(612, 236), Vector2(634, 300), Vector2(632, 390), Vector2(612, 422), Vector2(560, 440), Vector2(480, 440), Vector2(420, 432), Vector2(384, 392), Vector2(382, 318), Vector2(408, 240), Vector2(444, 196)]},
+			"body": {"pivot": Vector2(530, 425), "poly": [Vector2(380, 432), Vector2(420, 418), Vector2(560, 436), Vector2(630, 418), Vector2(656, 440), Vector2(678, 520), Vector2(670, 600), Vector2(640, 630), Vector2(600, 648), Vector2(560, 668), Vector2(510, 660), Vector2(462, 622), Vector2(432, 562), Vector2(400, 482)]},
+			"flipper": {"pivot": Vector2(405, 445), "poly": [Vector2(158, 492), Vector2(220, 468), Vector2(300, 448), Vector2(360, 428), Vector2(400, 410), Vector2(428, 438), Vector2(422, 472), Vector2(362, 482), Vector2(300, 512), Vector2(250, 528), Vector2(204, 552), Vector2(162, 548)]},
+			"arm": {"pivot": Vector2(640, 385), "hand": Vector2(795, 215), "poly": [Vector2(614, 368), Vector2(650, 330), Vector2(700, 298), Vector2(720, 250), Vector2(750, 198), Vector2(780, 156), Vector2(832, 166), Vector2(862, 214), Vector2(832, 252), Vector2(790, 302), Vector2(742, 332), Vector2(702, 372), Vector2(666, 402), Vector2(634, 410)]},
+			"leg_l": {"pivot": Vector2(440, 615), "poly": [Vector2(400, 598), Vector2(472, 598), Vector2(478, 660), Vector2(472, 740), Vector2(452, 790), Vector2(400, 806), Vector2(342, 792), Vector2(342, 740), Vector2(378, 670), Vector2(402, 640)]},
+			"leg_r": {"pivot": Vector2(665, 605), "poly": [Vector2(628, 588), Vector2(702, 588), Vector2(712, 640), Vector2(772, 718), Vector2(778, 772), Vector2(730, 782), Vector2(660, 742), Vector2(640, 690), Vector2(628, 640)]},
+			"flame": {"pivot": Vector2(555, 662), "poly": [Vector2(522, 662), Vector2(592, 662), Vector2(588, 720), Vector2(572, 784), Vector2(540, 784), Vector2(528, 720)]},
+		},
+		"jets": [Vector2(555, 660)],
+	},
 }
 
 # colourways painted over the SAME fight picture (checked with tools/dev/piece_align.gd: shift 0, 0): the look's
