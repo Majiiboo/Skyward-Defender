@@ -1,0 +1,39 @@
+JOB 5: THE DEATH POP, AND THE SHOTS OF FOUR HEROES
+
+Hi Luna!
+
+Two things in the fight are still drawn as simple shapes instead of your paintings. These are the moments
+players see most, so they make the biggest difference to how the fight feels.
+
+Same rules as always: each picture on its own 1024 x 1024 canvas, plain black background, nothing touching
+an edge, the glow tight to the shape. The folder "references" has your shots that are already in the game,
+so the new ones match their style.
+
+PART A: THE DEATH POP (every enemy that dies, hundreds of times a fight)
+
+Now it is a thin circle and a few dots. Paint the burst seen from straight above, in WHITE and very pale grey
+light only (the game colours it for each enemy family), with its centre at the middle of the canvas in every
+frame:
+  death_pop_0.png   a hard bright flash, small and round
+  death_pop_1.png   a round puff with a bright rim, bigger
+  death_pop_2.png   the puff breaking up into wisps
+  death_pop_3.png   thin wisps and a few embers, faint
+  death_pop_4.png   the last faint embers, almost gone
+  death_sparks.png  four small separate sparks spread apart on one canvas: a streak, a four-point star,
+                    a round ember, a little chip (they fly out of the pop)
+
+PART B: SHOTS FOR ORBIT, TUNDRA, INKWELL, BLAZE (seen from above, flying UP the screen)
+
+In the hero's own colours (see his pose). Like your Frost and other shots in "references".
+ORBIT (sniper): orbit_lance.png (a long thin light tracer shaped like a feather, a hard white point at the top,
+  the tail fading down), orbit_hit.png (a small star-shaped splash), orbit_bits.png (four feather fragments
+  spread apart on one canvas).
+TUNDRA (heavy ice cannon): tundra_boulder.png (a big faceted ice shell), tundra_burst.png (it shatters: a ring
+  of ice chips and snow puff), tundra_hit.png, tundra_bits.png (four ice chips spread apart).
+INKWELL (ink pistol): inkwell_stream.png (a straight vertical ribbon of ink, deep violet with bright lilac
+  edges, that can repeat top to bottom), inkwell_stream_end.png (the splashing front of the stream),
+  inkwell_hit.png (an ink splat), inkwell_bits.png (four droplets spread apart).
+BLAZE (twin flame blasters): blaze_ball.png (one flame-claw crescent of three talons, white-hot edge),
+  blaze_hit.png, blaze_bits.png (four embers spread apart).
+
+Part A first please (one set), then the heroes one at a time. Thank you!
