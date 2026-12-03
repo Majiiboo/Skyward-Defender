@@ -8,23 +8,79 @@ extends RefCounted
 # this was added (an old save starts at zero), so a later step can already be done when it opens.
 # Save "hero_q": {hero: {"kills", "wins", "ability", "bosses", "maxed", "evolve", "held": n, "step": steps claimed}}.
 # Pays the hero's own shards and coins, a few crystals on steps 6, 8 and 10 (REVIEW-hero-quests.md).
+# HIS OWN QUESTS (2026-12-02, REVIEW-hero-quests-2.md): steps 5 and 9 ("mine") are a kind that fits the hero
+# (MINE): Frost slows enemies, Orbit kills from far off... battle.gd counts it for the hero on duty only (one
+# int, no allocation) at the spot where the effect already happens; the CODE_* says which spot.
 
 const KINDS := ["kills", "wins", "ability", "bosses", "maxed", "evolve", "held"]
 
+# which spot in the fight counts a hero's own kind (battle.gd _hq_k)
+const CODE_SHOTS := 1   # a volley fired (_fire)
+const CODE_ARC := 2     # a hit of his bolt that arcs on (_chain)
+const CODE_SLOW := 3    # an enemy newly slowed by his shot
+const CODE_BLAST := 4   # an enemy caught in his blast (the one hit and each one around)
+const CODE_CRIT := 5    # a critical hit of his shot
+const CODE_BURN := 6    # an enemy newly set burning by his shot
+const CODE_STRAY := 7   # a hit by a stray bolt or loose scrap (lanes 40 and 47, shrapnel)
+const CODE_COAT := 8    # an enemy newly coated in ink
+const CODE_FAR := 9     # a kill by his shot, far from him
+const CODE_CLOSE := 10  # a kill by his shot, close to him
+const CODE_WISP := 11   # a kill by one of his wisps (his own bolts)
+const FAR_PX := 360.0     # (Long Shot's full-crit range)
+const CLOSE_PX := 280.0   # (Point Blank's outer edge; 210 px gave Blaze 1 in 100 kills on stage 5)
+
+# hero: [kind, code, goal at step 5, goal at step 9]. Goals from one measured fight a hero on stages 5 and 20
+# (SIM_KIT=auto, human pilot; REVIEW-hero-quests-2.md): his own count per kill there, times about 700 kills for
+# step 5 (just after "Kill 500") and about 3,000 for step 9 (where "Kill 2,000" stood).
+const MINE := {
+	"rook":    ["shots",  CODE_SHOTS, 3000, 15000],
+	"sparks":  ["arcs",   CODE_ARC,   1500, 6000],
+	"frost":   ["slowed", CODE_SLOW,  600,  2500],
+	"hollow":  ["blast",  CODE_BLAST, 2000, 8000],
+	"nyx":     ["crits",  CODE_CRIT,  1500, 6000],
+	"ember":   ["burned", CODE_BURN,  400,  1800],
+	"orbit":   ["far",    CODE_FAR,   200,  900],
+	"gizmo":   ["stray",  CODE_STRAY, 600,  2500],
+	"tundra":  ["shells", CODE_SHOTS, 1500, 6000],
+	"inkwell": ["coated", CODE_COAT,  700,  3000],
+	"mirage":  ["wisps",  CODE_WISP,  600,  2500],
+	"blaze":   ["close",  CODE_CLOSE, 60,   800],
+}
+
+# a "mine" step takes the hero's own kind; "tier" picks its goal in MINE (2 = step 5, 3 = step 9)
 const STEPS := [
 	{"kind": "kills",   "goal": 100,  "reward": {"coins": 150,  "shards": 3}},
 	{"kind": "wins",    "goal": 5,    "reward": {"coins": 200,  "shards": 4}},
 	{"kind": "ability", "goal": 25,   "reward": {"coins": 250,  "shards": 5}},
 	{"kind": "kills",   "goal": 500,  "reward": {"coins": 350,  "shards": 6}},
-	{"kind": "maxed",   "goal": 3,    "reward": {"coins": 450,  "shards": 8}},
+	{"kind": "mine",    "goal": 0, "tier": 2, "reward": {"coins": 450,  "shards": 8}},
 	{"kind": "bosses",  "goal": 3,    "reward": {"coins": 600,  "shards": 10, "crystals": 5}},
 	{"kind": "evolve",  "goal": 1,    "reward": {"coins": 800,  "shards": 12}},
 	{"kind": "held",    "goal": 10,   "reward": {"coins": 1000, "shards": 15, "crystals": 5}},
-	{"kind": "kills",   "goal": 2000, "reward": {"coins": 1300, "shards": 18}},
+	{"kind": "mine",    "goal": 0, "tier": 3, "reward": {"coins": 1300, "shards": 18}},
 	{"kind": "kills",   "goal": 8000, "reward": {"coins": 2000, "shards": 25, "crystals": 10}},
 ]
 
-# short words: "Kill 500 bugs"
+# the hero's own kind ("" for an unknown hero) and the spot in the fight that counts it (0 = none)
+static func mine_kind(hero: String) -> String:
+	return String(MINE[hero][0]) if MINE.has(hero) else ""
+
+static func code(hero: String) -> int:
+	return int(MINE[hero][1]) if MINE.has(hero) else 0
+
+# a step's kind and goal for this hero ("mine" resolved)
+static func step_kind(hero: String, s: Dictionary) -> String:
+	if String(s.kind) == "mine":
+		var k := mine_kind(hero)
+		return k if k != "" else "kills"
+	return String(s.kind)
+
+static func step_goal(hero: String, s: Dictionary) -> int:
+	if String(s.kind) == "mine":
+		return int(MINE[hero][int(s.get("tier", 2))]) if MINE.has(hero) else 500
+	return int(s.goal)
+
+# short words: "Kill 500 enemies"
 static func text(kind: String, goal: int) -> String:
 	var n := _nice(goal)
 	match kind:
@@ -42,6 +98,30 @@ static func text(kind: String, goal: int) -> String:
 			return "Evolve a card" if goal <= 1 else "Evolve %s cards" % n
 		"held":
 			return "Win %s with the base above half" % n
+		"shots":
+			return "Fire %s shots" % n
+		"arcs":
+			return "Arc %s times" % n
+		"slowed":
+			return "Slow %s enemies" % n
+		"blast":
+			return "Blast %s enemies" % n
+		"crits":
+			return "Land %s crits" % n
+		"burned":
+			return "Burn %s enemies" % n
+		"far":
+			return "Kill %s from far off" % n
+		"stray":
+			return "Hit %s with stray bolts" % n
+		"shells":
+			return "Fire %s ice shells" % n
+		"coated":
+			return "Coat %s enemies in ink" % n
+		"wisps":
+			return "Kill %s with wisps" % n
+		"close":
+			return "Kill %s up close" % n
 	return kind
 
 # the picture of a kind (pictures already in the game)
@@ -61,11 +141,63 @@ static func pic(kind: String) -> Texture2D:
 			return UIKit.ic("ic_energy", "ic_rank")
 		"held":
 			return UIKit.ic("st_def", "ic_base")
+		"shots":
+			return UIKit.ic("el_energy", "ic_rank")
+		"arcs":
+			return UIKit.ic("chip_arc", "el_electric")
+		"slowed":
+			return UIKit.ic("chip_cryo", "el_ice")
+		"blast":
+			return UIKit.ic("el_void", "ic_rank")
+		"crits":
+			return UIKit.ic("st_crit", "el_dark")
+		"burned":
+			return UIKit.ic("chip_fire", "el_fire")
+		"far":
+			return UIKit.ic("st_aim", "ic_rank")
+		"stray":
+			return UIKit.ic("chip_frag", "ic_rank")
+		"shells":
+			return UIKit.ic("el_ice", "ic_rank")
+		"coated":
+			return UIKit.ic("role_control", "ic_rank")
+		"wisps":
+			return UIKit.ic("role_swarm", "ic_rank")
+		"close":
+			return UIKit.ic("role_striker", "ic_rank")
 	return UIKit.ic("ic_rank")
 
 static func _all(save: Dictionary) -> Dictionary:
 	var a = save.get("hero_q", {})
 	return a if typeof(a) == TYPE_DICTIONARY else {}
+
+# OLD SAVES (before his own kind, hero_q without "v"): a hero standing on step 5 or 9 then keeps that one
+# step's old quest ("Max 3 cards" / "Kill 2,000 enemies", "legacy" = the step), so a claim he had earned
+# stays his. Once per save; a later step uses his own kind.
+const V := 2
+const OLD := {4: ["maxed", 3], 8: ["kills", 2000]}
+
+static func _migrate(save: Dictionary) -> void:
+	var a = save.get("hero_q", null)
+	if typeof(a) == TYPE_DICTIONARY and int((a as Dictionary).get("v", 0)) >= V:
+		return
+	var all: Dictionary = (a as Dictionary).duplicate(true) if typeof(a) == TYPE_DICTIONARY else {}
+	for hid in all.keys():
+		var h = all[hid]
+		if typeof(h) != TYPE_DICTIONARY:
+			continue
+		var at := int((h as Dictionary).get("step", 0))
+		if OLD.has(at):
+			(h as Dictionary)["legacy"] = at
+	all["v"] = V
+	save["hero_q"] = all
+
+# the step's kind and goal, an old save's kept step included
+static func _kind_goal(save: Dictionary, hero: String, i: int) -> Array:
+	if OLD.has(i) and int(_of(save, hero).get("legacy", -1)) == i:
+		return OLD[i]
+	var s: Dictionary = STEPS[i]
+	return [step_kind(hero, s), step_goal(hero, s)]
 
 static func _of(save: Dictionary, hero: String) -> Dictionary:
 	var h = _all(save).get(hero, {})
@@ -80,10 +212,11 @@ static func step(save: Dictionary, hero: String) -> int:
 static func owned(save: Dictionary, hero: String) -> bool:
 	return Heroes.ROSTER.has(hero) and Heroes.owned(Heroes.read(save), hero)
 
-# After a fight: what the hero on duty did. run = {kills, won, ability, boss (bool), maxed, evolve, held (bool)}
+# After a fight: what the hero on duty did. run = {kills, won, ability, boss (bool), maxed, evolve, held (bool), mine (his own kind)}
 static func add(save: Dictionary, hero: String, run: Dictionary) -> void:
 	if not Heroes.ROSTER.has(hero):
 		return
+	_migrate(save)
 	var all := _all(save).duplicate()
 	var h := _of(save, hero).duplicate()
 	var won := bool(run.get("won", false))
@@ -91,6 +224,9 @@ static func add(save: Dictionary, hero: String, run: Dictionary) -> void:
 	h["ability"] = int(h.get("ability", 0)) + maxi(int(run.get("ability", 0)), 0)
 	h["maxed"] = int(h.get("maxed", 0)) + maxi(int(run.get("maxed", 0)), 0)
 	h["evolve"] = int(h.get("evolve", 0)) + maxi(int(run.get("evolve", 0)), 0)
+	var mk := mine_kind(hero)   # his own kind (battle.gd counts it for him only)
+	if mk != "" and int(run.get("mine", 0)) > 0:
+		h[mk] = int(h.get(mk, 0)) + int(run.mine)
 	if won:
 		h["wins"] = int(h.get("wins", 0)) + 1
 		if bool(run.get("boss", false)):
@@ -102,11 +238,13 @@ static func add(save: Dictionary, hero: String, run: Dictionary) -> void:
 
 # one step as it stands: {i, kind, goal, progress, reward, text, state "done" | "ready" | "live" | "next" | "later"}
 static func entry(save: Dictionary, hero: String, i: int) -> Dictionary:
+	_migrate(save)
 	var s: Dictionary = STEPS[i]
 	var at := step(save, hero)
-	var kind := String(s.kind)
+	var kg := _kind_goal(save, hero, i)
+	var kind := String(kg[0])
 	var prog := count(save, hero, kind)
-	var goal := int(s.goal)
+	var goal := int(kg[1])
 	var state := "later"
 	if i < at:
 		state = "done"

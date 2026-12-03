@@ -243,6 +243,8 @@ var _shot_n := 0
 var _stars_got := 0
 var _hq_counted := false   # HERO QUESTS (hero_quests.gd): this fight has been added to the hero on duty
 var _hq_boss := false      # HERO QUESTS: a real boss (not a mini-boss) was killed in this fight, whatever the mode or stage number
+var _hq_k := 0             # HERO QUESTS: which spot counts the hero on duty's own kind (HeroQuests.CODE_*; 0 = none, the Try window)
+var _hq_n := 0             # ... and how many this fight (added once at the end; kept in the resume note)
 var _level_before := 1
 var _level_after := 1
 var fxs: Array = []               # short effect sprites {tex, pos, size, rot, life, max, grow, col}
@@ -722,6 +724,7 @@ func _start_stage() -> void:
 	HeroFight.warm(PilotRig.fight_hero)
 	_elem_mult = Heroes.element_mult(String(gs.element), _cstage())   # his element against this planet's family
 	_hero_id = String(gs.get("hero", "rook"))
+	_hq_k = 0 if _preview else HeroQuests.code(_hero_id)   # HERO QUESTS: his own kind (never in the Try window)
 	_hk_setup(gs)   # the second six (their own firing style, passives)
 	_hero_lv = 99 if DevTools.on else Heroes.level(Heroes.read(sv), _hero_id)
 	_drone_el = DroneData.body_element(String(DroneData.read(sv).body))
@@ -866,6 +869,7 @@ func _start_stage() -> void:
 	_stars_got = 0
 	_hq_counted = false   # HERO QUESTS: this fight is counted once, at its end
 	_hq_boss = false
+	_hq_n = 0
 	_poison_t = 0.0
 	_thorn_reset()
 	_gems_got = 0
@@ -2433,6 +2437,8 @@ func _fire(origin: Vector2, dir: Vector2, target_id: int = -2, pierce: bool = fa
 		spread = maxf(spread, 0.11 * float(count - 1))
 	# level milestones: the twins' third shot every other volley, the Blizzard fan every 10th
 	_volley_n += 1
+	if _hq_k == HeroQuests.CODE_SHOTS and not _echo:   # HERO QUESTS: Rook's shots, Tundra's ice shells
+		_hq_n += 1
 	if int(w.get("extra_every", 0)) > 0 and _volley_n % int(w.extra_every) == 0:
 		count += 1
 		spread = maxf(spread, 0.14)
@@ -2742,10 +2748,14 @@ func _update_bullets(delta: float) -> void:
 				if _frost_bonus and float(e.get("slow_t", 0.0)) > 0.0:
 					dmg *= 1.2
 				if b.get("frost", false):
+					if _hq_k == HeroQuests.CODE_SLOW and float(e.get("slow_t", 0.0)) <= 0.0 and not b.get("drone", false):
+						_hq_n += 1   # HERO QUESTS: an enemy newly slowed (Frost)
 					e.slow_t = 1.5
 					e.slow = minf(maxf(float(FROST_SLOW[clampi(frost_level, 0, 5)]), float(b.get("fslow", 0.0))) + _chill_bonus, 0.6)
 					if b.get("freeze", false) and not _is_boss(e):   # the Frost Rifle's third shape: Ice lock
 						e.freeze_t = maxf(float(e.get("freeze_t", 0.0)), 0.9)
+				if _hq_k == HeroQuests.CODE_BURN and float(e.get("burn_t", 0.0)) <= 0.0 and (b.get("burn", false) or _burn_level > 0) and e.type != "spore" and not b.get("drone", false):
+					_hq_n += 1   # HERO QUESTS: an enemy newly set burning (Ember)
 				if b.get("burn", false) and e.type != "spore":   # a fire stream (Shots): a light burn in place of the chill
 					e.burn_t = maxf(float(e.get("burn_t", 0.0)), 1.2)
 					e.burn_dps = maxf(float(e.get("burn_dps", 0.0)), (0.004 if _is_boss(e) else 0.02) * float(e.hp_max) * float(b.get("burn_x", 1.0)))
@@ -2771,6 +2781,8 @@ func _update_bullets(delta: float) -> void:
 				if float(e.get("mark_t", 0.0)) > 0.0 and not b.get("lucky", false):   # a Dread Beacon's mark: every bolt crits (dev196)
 					dmg *= _crit_dmg
 					b.lucky = true
+				if _hq_k == HeroQuests.CODE_CRIT and b.get("lucky", false) and not b.get("drone", false) and not b.has("src"):
+					_hq_n += 1   # HERO QUESTS: a crit of his (Nyx)
 				stat_pilot_dmg += minf(dmg, maxf(e.hp, 0.0))
 				_hevo_count(b, dmg, e)   # the hero s row, the drone s, or the evolution that fired it
 				_show_dmg(e, dmg, bool(b.get("lucky", false)), emult)
@@ -2794,6 +2806,8 @@ func _update_bullets(delta: float) -> void:
 				_brains_hit(e, dmg)   # ENEMY BRAINS: a sidestepper leans and dashes out of his column
 				e.hp -= dmg
 				e.hit_t = HIT_FLINCH_T
+				if _hq_k >= HeroQuests.CODE_STRAY and not b.get("drone", false) and not b.has("src"):
+					_hq_hit(b, e, dmg)   # HERO QUESTS: stray bolts, far / close / wisp kills
 				_hevo_hit(b, e)
 				_hk_post(b, e, dmg)   # the second six: coins, icicle rings, puddles, ghost-flame, seekers
 				if b.get("shrap", false):
@@ -2823,9 +2837,14 @@ func _update_bullets(delta: float) -> void:
 				if float(b.get("splash", 0.0)) > 0.0:
 					var own_bu: bool = WeaponSteps.BUILD_UP.has(_shot_key)   # Sparks / Nyx: their build-up is for the ONE bug hit, not the bugs around it
 					var sdmg: float = (dmg / ramp_x) if own_bu else dmg
+					var hq_blast: bool = _hq_k == HeroQuests.CODE_BLAST and not b.get("drone", false) and not b.has("src")
+					if hq_blast:
+						_hq_n += 1   # HERO QUESTS: the enemy his blast hit, and below each one it caught (Hollow)
 					for o in enemies:
 						if o != e and o.pos.distance_to(b.pos) < float(b.splash):
 							if _can_hurt(o):
+								if hq_blast:
+									_hq_n += 1
 								_hevo_count(b, sdmg * float(b.get("splash_share", 0.6)), o)   # the blast counts too (the damage list)
 							o.hp -= (sdmg * float(b.get("splash_share", 0.6))) if _can_hurt(o) else 0.0
 							if _can_hurt(o):
@@ -2861,6 +2880,8 @@ func _update_bullets(delta: float) -> void:
 				if int(b.get("weld", 0)) > 0:   # Arc Weld (Sparks card)
 					_chain(e, int(b.weld), dmg * 0.6)
 				if int(b.get("spark", 0)) > 0:
+					if _hq_k == HeroQuests.CODE_ARC and not b.get("drone", false):
+						_hq_n += 1   # HERO QUESTS: a bolt of his that arcs on (Sparks)
 					_chain(e, int(b.spark), dmg * (0.5 + (float(_steps.get("arc_dmg", 0.0)) if b.get("arc", false) else 0.0)) * _chain_mult)
 				# Void set bonus: every 5th bolt flies on through
 				hit = not b.get("pierce", false)
@@ -3788,7 +3809,7 @@ func _end_run(won: bool) -> void:
 			elif Cards.overcharged(card_levels, String(cid)):
 				hq_max += 1
 		HeroQuests.add(d, _hero_id, {"kills": kills, "won": won, "ability": _abilities_used, "boss": _hq_boss,
-			"maxed": hq_max, "evolve": hq_evo, "held": hull >= hull_max * 0.5})
+			"maxed": hq_max, "evolve": hq_evo, "held": hull >= hull_max * 0.5, "mine": _hq_n})
 		_write_save({"hero_q": d.get("hero_q", {})})
 	_abilities_used = 0
 	# season XP for every fight (Season): more for a win, a little on top for the special modes
@@ -12633,6 +12654,26 @@ func _hk_post(b: Dictionary, e: Dictionary, dmg: float) -> void:
 		_hk_patch(b.pos, maxf(float(b.splash), 58.0) * 1.25 * float(b.get("pool_r", 1.0)), float(b.pool), bool(b.get("pool_hurt", false)))
 		b.erase("pool")
 
+# HERO QUESTS (hero_quests.gd): a hit of the hero s own shot, for the kinds that look at the shot or the kill.
+# Ints and floats only: it runs on hits, so it allocates nothing.
+func _hq_hit(b: Dictionary, e: Dictionary, dmg: float) -> void:
+	if _hq_k == HeroQuests.CODE_STRAY:   # Patch: Loose Screws (lane 40), his gear s loose scrap (lane 47), shrapnel
+		var ln: int = int(b.get("lane", 0))
+		if ln == 40 or ln == 47 or b.get("shrap", false):
+			_hq_n += 1
+		return
+	if float(e.hp) > 0.0 or float(e.hp) + dmg <= 0.0:
+		return   # not the blow that killed it
+	match _hq_k:
+		HeroQuests.CODE_FAR:
+			if soldier_pos.distance_to(e.pos) >= HeroQuests.FAR_PX:
+				_hq_n += 1
+		HeroQuests.CODE_CLOSE:
+			if soldier_pos.distance_to(e.pos) <= HeroQuests.CLOSE_PX:
+				_hq_n += 1
+		HeroQuests.CODE_WISP:
+			_hq_n += 1
+
 func _hk_burst_ring(b: Dictionary, e: Dictionary, n: int, share: float, ttl: float, shape: String, pierce: bool, frost: bool) -> void:
 	for si in n:
 		var sb := _hk_plain(b)
@@ -12649,6 +12690,8 @@ func _hk_burst_ring(b: Dictionary, e: Dictionary, n: int, share: float, ttl: flo
 		_shard_q.append(sb)
 
 func _hk_coat(e: Dictionary, amt: float, slow: float, blind: bool) -> void:
+	if _hq_k == HeroQuests.CODE_COAT and float(e.get("coat_until", 0.0)) <= time_alive:
+		_hq_n += 1   # HERO QUESTS: an enemy newly coated (Inkwell)
 	e["coat_amt"] = maxf(float(e.get("coat_amt", 0.0)) if float(e.get("coat_until", 0.0)) > time_alive else 0.0, amt)
 	e["coat_until"] = time_alive + 2.0
 	if slow > 0.0:
@@ -13181,7 +13224,7 @@ func _checkpoint() -> void:
 	_write_save({"resume": {"stage": stage, "elite": elite, "wave": wave_index, "cards": card_levels.duplicate(true),
 		"level": run_level, "xp": run_xp, "picks": _hero_picks, "refreshes": refreshes,
 		"hp": pilot_hp / maxf(pilot_hp_max, 1.0), "shield": shield / maxf(shield_max, 1.0), "hull": hull / maxf(hull_max, 1.0),
-		"score": score, "kills": kills, "coins": _coins_f, "hero": _hero_id}})
+		"score": score, "kills": kills, "coins": _coins_f, "hero": _hero_id, "hq": _hq_n}})
 
 func _resume_clear() -> void:
 	if _preview:
@@ -13217,6 +13260,7 @@ func _resume_begin() -> void:
 	hull = clampf(float(rs.get("hull", 1.0)), 0.05, 1.0) * hull_max
 	score = maxi(int(rs.get("score", 0)), 0)
 	kills = maxi(int(rs.get("kills", 0)), 0)
+	_hq_n = maxi(int(rs.get("hq", 0)), 0)   # HERO QUESTS: his own kind up to the note (counted once, at the end)
 	_coins_f = maxf(float(rs.get("coins", 0.0)), 0.0)
 	wave_index = clampi(int(rs.get("wave", 0)), 0, maxi(waves.size() - 1, 0))
 

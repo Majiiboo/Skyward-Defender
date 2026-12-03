@@ -60,8 +60,9 @@ const PACKS_FREE := [
 # THE LAUNCH BUILD SELLS NOTHING FOR REAL MONEY (2026-11-25, for the Google Play release): while this is
 # false the real-money packs below, the "paid part" of the weekly pack and every "opens with the Google
 # Play release" line are not shown at all. A store page must not show prices nobody can pay. Set it true
-# only once Google Play Billing is wired in.
-const REAL_MONEY := false
+# only once Google Play Billing is wired in. The switch lives in BuildInfo.REAL_PURCHASES (2026-12-02): the
+# crystal pack tiles below (both pages) are not built at all while it is off.
+const REAL_MONEY := BuildInfo.REAL_PURCHASES
 # placeholder prices until Google Play Billing; one of Luna's five crystal piles per size.
 # THE RATE GROWS WITH THE SIZE (2026-12-02, REVIEW-economy-2.md; smoke checks it): 61, 66, 72, 80, 90 crystals
 # a dollar, so "best value" is the best value (it was 64 a dollar, and the $0.99 pack the best at 81). The
@@ -1362,6 +1363,8 @@ func _buy_kind(deal: Dictionary) -> void:
 
 # ------------------------------------------------------------------ crystals (real money, later)
 func _fill_crystals() -> void:
+	if not REAL_MONEY:
+		return   # no tiles with prices nobody can pay (BuildInfo.REAL_PURCHASES)
 	if UIKit.CLEAN:
 		_fill_crystals_clean()
 		return
@@ -1606,6 +1609,8 @@ func _fill_shop_clean() -> void:
 
 # Crystals: the Starter Pack as one wide card, then the packs three across (real money: later)
 func _fill_crystals_clean() -> void:
+	if not REAL_MONEY:
+		return   # no tiles with prices nobody can pay (BuildInfo.REAL_PURCHASES)
 	var soon := func(): _toast("Opens with the Google Play release")
 	var g: GridContainer = null
 	var n := 0

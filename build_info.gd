@@ -17,6 +17,10 @@ const DEV := false   # off for Rudy's dev166 playtest (he plays it as a new play
 static func store() -> bool:
 	return OS.has_feature("store")
 
+# REAL-MONEY PURCHASES (2026-12-02). Off: the Store shows no crystal packs, no prices and no "coming soon" for
+# them (store.gd REAL_MONEY reads this). Turn on only once Google Play Billing is wired in.
+const REAL_PURCHASES := false
+
 # Shown in Settings > About when filled in. Leave "" until they exist.
 const PRIVACY_URL := ""      # the public address of the privacy policy (store_listing/privacy-policy.html, hosted)
 const SUPPORT_EMAIL := ""    # where players write for help

@@ -2117,6 +2117,41 @@ func _check_hero_quests() -> void:
 	_expect(HeroQuests.text("kills", 2000) == "Kill 2,000 enemies", "short words")
 	for k in HeroQuests.KINDS:
 		_expect(HeroQuests.pic(String(k)) != null, "hero quest kind %s has a picture" % k)
+	# HIS OWN QUESTS (REVIEW-hero-quests-2.md): every hero has his own kind on two steps, with words and a picture
+	var mines := 0
+	for st in HeroQuests.STEPS:
+		mines += 1 if String(st.kind) == "mine" else 0
+	_expect(mines >= 1 and mines <= 3 and HeroQuests.STEPS.size() == 10, "his own kind on one to three of the ten steps")
+	var seen_k := {}
+	for hid in Heroes.ORDER:
+		var mk := HeroQuests.mine_kind(String(hid))
+		_expect(mk != "" and HeroQuests.code(String(hid)) > 0, "%s has his own quest kind" % hid)
+		_expect(HeroQuests.text(mk, 300) != mk and HeroQuests.pic(mk) != null, "%s's own kind has words and a picture" % hid)
+		seen_k[mk] = true
+		var lad := HeroQuests.ladder(s, String(hid))
+		var own_n := 0
+		var last_goal := 0
+		for e in lad:
+			if String(e.kind) == mk:
+				own_n += 1
+				_expect(int(e.goal) > last_goal, "%s's own steps grow" % hid)
+				last_goal = int(e.goal)
+		_expect(own_n == mines, "%s's ladder carries his own kind" % hid)
+	_expect(seen_k.size() == Heroes.ORDER.size(), "twelve heroes, twelve own kinds")
+	_expect(HeroQuests.text("slowed", 300) == "Slow 300 enemies", "short words for his own kind")
+	HeroQuests.add(s, "frost", {"kills": 10, "won": false, "mine": 40})
+	HeroQuests.add(s, "rook", {"kills": 10, "won": false, "mine": 7})
+	_expect(HeroQuests.count(s, "frost", "slowed") == 40 and HeroQuests.count(s, "rook", "slowed") == 0 and HeroQuests.count(s, "rook", "shots") == 7,
+		"his own kind counts for the hero on duty only")
+	# an old save (no "v") keeps the step he stood on: an earned claim stays his; a new save gets his own kind
+	var oq := {"hero_q": {"rook": {"step": 8, "kills": 2400}, "frost": {"step": 4, "maxed": 3}, "nyx": {"step": 3}}}
+	_expect(String(HeroQuests.entry(oq, "rook", 8).kind) == "kills" and int(HeroQuests.entry(oq, "rook", 8).goal) == 2000
+		and String(HeroQuests.entry(oq, "frost", 4).kind) == "maxed" and String(HeroQuests.entry(oq, "nyx", 4).kind) == "crits"
+		and String(HeroQuests.entry(oq, "rook", 4).kind) == "shots", "an old save keeps the old quest on the step it stood on, only that one")
+	_expect(int(oq.hero_q.get("v", 0)) == HeroQuests.V, "the old save is marked once")
+	var nq := {"hero_q": {"v": HeroQuests.V, "rook": {"step": 8, "kills": 2400}}}
+	_expect(String(HeroQuests.entry(nq, "rook", 8).kind) == "shots", "a new save's step 9 is his own kind")
+	_expect(bool(load("res://store.gd").REAL_MONEY) == BuildInfo.REAL_PURCHASES, "the Store's crystal packs follow BuildInfo.REAL_PURCHASES")
 	DevTools.on = was_dev
 
 # the HUD card row and the card pick share one lookup (battle card_tex_of): no card, evolution, bond
