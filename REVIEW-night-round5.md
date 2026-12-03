@@ -85,8 +85,26 @@ attacks, which is the safer choice) and the spitter half in code.
 - Nothing was played by hand or on a phone. The fight changes (slows, side shots, drone, pulse) were checked by
   reading the code and by smoke, not by watching a fight. The long check (modes_check) was not run.
 - Fixes 2-5 make some picks a little stronger or weaker than before, because they now do what the card says.
-  The balance simulator was not run. Deep Freeze and Ink Stain Lv.3 are slightly stronger. Arsenal Volley
+  The balance simulator was not run. (Deep Freeze and Ink Stain Lv.3 were made stronger here; undone, see "Fixed after review".) Arsenal Volley
   fires a quarter less often than before (as it says).
 - No picture of the fight's intro card or of the Home "This stage" sheet. The intro text fit was measured,
   not looked at.
 - Your call: whether the bosses should also be blinded by Ink Cloud (now the words say they are not).
+
+## Fixed after review
+
+A second look found that fixes 3 and 4 above were balance changes, not text fixes. Both are undone; only the
+words changed. So the earlier lines "Deep Freeze and Ink Stain Lv.3 are slightly stronger" and "the freeze-solid
+chance still starts at Lv.5 only" no longer hold. No balance number is changed now.
+
+1. **Deep Freeze is back as it was.** A hit slows by the higher of the card (12% a level, up to 60%) and the
+   shot's own frost slow, as before round 5. A hit can freeze an enemy solid whenever its slow reaches 60%, as
+   before (a Frost with strong Frost Rounds can do that before Deep Freeze Lv.5). New wording: "Hits slow enemies
+   at least 12%" (24, 36, 48), Lv.5 "Hits slow enemies 60%". The separate frost-hit fix (a frost hit no longer
+   lowers a stronger slow) stays.
+2. **Ink Stain Lv.3 is back as it was.** Inkwell's stream coat already slows 25-40%, so the card adds nothing
+   to it; the 15-point extra slow (bosses too) is gone. New wording: "Coated enemies slowed at least 15%".
+   Your call: whether Lv.3 should give Inkwell something real (that needs a balance test first).
+
+Smoke prints SMOKE OK (its round-5 checks now test the old balance and the new words). Not checked: not played,
+no balance run (nothing to measure: the numbers are as before round 5).

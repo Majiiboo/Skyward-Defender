@@ -271,14 +271,14 @@ const LEVELS := {
 	# hero cards
 	"rook_twin": ["Every 4th shot fires twice", "Every 3rd shot fires twice", "Twins hit 40% harder", "Every 2nd shot fires twice", "Twins hit 80% harder"],
 	"sparks_weld": ["Every 3rd shot arcs to 1 enemy", "Arcs to 2 enemies", "Every 2nd shot arcs", "Arcs to 3 enemies", "Every shot arcs"],
-	"frost_freeze": ["Hits slow enemies 12% more", "Hits slow enemies 24% more", "Hits slow enemies 36% more", "Hits slow enemies 48% more", "Hits slow enemies 60%"],
+	"frost_freeze": ["Hits slow enemies at least 12%", "Hits slow enemies at least 24%", "Hits slow enemies at least 36%", "Hits slow enemies at least 48%", "Hits slow enemies 60%"],
 	"hollow_phase": ["Shots pierce 1 enemy", "Shots pierce 2 enemies", "Shot damage +6%", "Shots pierce 3 enemies", "Shots pierce 4 enemies, damage +8%"],
 	"nyx_mark": ["Crit rate +8%, crits 15% harder", "Crit rate +8%, crits 15% harder", "Crit rate +8%, crits 15% harder", "Crit rate +8%, crits 15% harder", "Crit rate +10%, crits 40% harder"],
 	"ember_burn": ["Hits set enemies burning", "Burns longer and hotter", "Burns longer and hotter", "Burns longer and hotter", "Burns much longer and hotter"],
 	"orbit_sight": ["Far enemies take +8% damage", "Far enemies take +16%", "Far enemies take +24%", "Far enemies take +32%", "Far enemies take +45%"],
 	"gizmo_scrap": ["Every 5th shot throws a stray bolt", "Every 4th shot", "Stray bolts bounce to a second enemy", "Every 3rd shot", "Stray bolts hit harder"],
 	"tundra_paw": ["Every 5th shot hits twice as hard and shoves", "Every 4th shot", "Heavy shots slow their enemy 40%", "Every 3rd shot", "Heavy shots hit 3x"],
-	"inkwell_stain": ["Hits coat enemies: +8% damage taken", "Coated enemies take +16%", "Coated enemies slowed 15% more", "Coated enemies take +24%", "Coated enemies take +34%"],
+	"inkwell_stain": ["Hits coat enemies: +8% damage taken", "Coated enemies take +16%", "Coated enemies slowed at least 15%", "Coated enemies take +24%", "Coated enemies take +34%"],
 	"mirage_wisp": ["Every 5th shot looses a seeking wisp", "Every 4th shot", "Wisps hit 25% harder", "Every 3rd shot", "Wisps hit 50% harder"],
 	"blaze_fury": ["Close enemies take +10% damage", "Close enemies take +20%", "Close hits knock enemies back", "Close enemies take +30%", "Close enemies take +45%"],
 }

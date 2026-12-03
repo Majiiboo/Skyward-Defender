@@ -5168,9 +5168,9 @@ func _check_night_round5() -> void:
 	_expect(bat5.contains("var big_b: Dictionary = main_nb") and bat5.contains("var main_b: Dictionary = main_nb") and bat5.contains("var last: Dictionary = main_nb"), "round5: side shots must copy the volley's main shot, not the last bullet")
 	# 2. the Arsenal Volley echo does not use up a count
 	_expect(bat5.contains("var vn: int = _volley_n") and bat5.contains("_volley_n = vn"), "round5: the Arsenal Volley echo must not shift the 4-volley count")
-	# 3. slows: Ink Stain Lv.3 on the stream, Deep Freeze on top of the chill, a frost hit never lowers a slow, a slow wears off
-	_expect(bat5.contains("float(w.get(\"coat_slow\", 0.25)) + (0.15 if _stain_slow else 0.0)"), "round5: Ink Stain Lv.3 must slow stream-coated enemies")
-	_expect(bat5.contains("minf(shot_chill + 0.12 * _freeze_level, 0.6)") and bat5.contains("e.slow = maxf(float(e.get(\"slow\", 0.0)), shot_chill)"), "round5: Deep Freeze stacks on the shot's chill; a frost hit keeps a stronger slow")
+	# 3. slows: Ink Stain Lv.3 and Deep Freeze keep their balance (the cards say "at least"), a frost hit never lowers a slow, a slow wears off
+	_expect(not bat5.contains("(0.15 if _stain_slow else 0.0), bool(w.get") and String(Cards.LEVELS["inkwell_stain"][2]) == "Coated enemies slowed at least 15%", "round5 review: Ink Stain Lv.3 keeps its balance and says 'at least'")
+	_expect(bat5.contains("minf(0.12 * _freeze_level, 0.6))") and bat5.contains("if float(e.slow) >= 0.6 and not _is_boss(e)") and bat5.contains("e.slow = maxf(float(e.get(\"slow\", 0.0)), shot_chill)"), "round5 review: Deep Freeze keeps its old balance (higher of the two, freeze-solid at 60%); a frost hit keeps a stronger slow")
 	_expect(bat5.contains("if float(e.slow_t) <= 0.0:\n\t\t\t\te.slow = 0.0"), "round5: a slow must wear off with its timer")
 	# 4. blind and frozen spitters hold their fire, also under a booster; a blinded Nimbus holds its lightning
 	_expect(bat5.contains("if e.fire_t <= 0.0 and e.pos.y > 40.0 and float(e.get(\"freeze_t\", 0.0)) <= 0.0 and not _hk_blind(e):") and bat5.contains("if def.has(\"fire_every\") and float(e.get(\"freeze_t\", 0.0)) <= 0.0 and not _hk_blind(e):"), "round5: a blinded or frozen spitter must not fire under a booster")

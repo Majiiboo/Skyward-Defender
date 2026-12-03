@@ -2813,9 +2813,9 @@ func _update_bullets(delta: float) -> void:
 				# hero cards: Deep Freeze slows, Afterburn sets burning
 				if _freeze_level > 0:
 					e.slow_t = maxf(float(e.get("slow_t", 0.0)), 1.5)
-					e.slow = maxf(float(e.get("slow", 0.0)), minf(shot_chill + 0.12 * _freeze_level, 0.6))   # ON TOP of the shot's own chill (Frost's rifle already slows 15-25%: Lv.1 used to add nothing)
+					e.slow = maxf(float(e.get("slow", 0.0)), minf(0.12 * _freeze_level, 0.6))   # the higher of this and the shot's own chill (the card reads "at least": round 5 review kept the balance)
 					# at full strength a hit can freeze a bug solid for a moment (dev209: ice must SHOW)
-					if _freeze_level >= 5 and not _is_boss(e) and rng.randf() < 0.25:
+					if float(e.slow) >= 0.6 and not _is_boss(e) and rng.randf() < 0.25:
 						e.freeze_t = 0.9
 				if _burn_level > 0 and e.type != "spore":   # (lit through _ignite since 2026-12-03: it used to REPLACE the fire of the stream it rides on, so the stream's own hotter flame never burned)
 					_ignite(e, 1.5 + 0.75 * _burn_level, (0.004 if _is_boss(e) else 0.05 + 0.0125 * (_burn_level - 1)) * float(e.hp_max))   # (a boss 0.4% a second, was 1% until 2026-12-02: with it Ember killed every boss in about half the median time, REVIEW-heroes-balance.md) (a boss burns a fifth as fast, like every other fire: REVIEW-elements.md; levels 2-5 also burn hotter, 5% to 10% a second: REVIEW-heroes-twelve.md)
@@ -12798,7 +12798,7 @@ func _hk_post(b: Dictionary, e: Dictionary, dmg: float) -> void:
 	if _hk != "" and String(b.get("shape", "")) == "stream":
 		match _stream_fx:
 			"coat":    # Inkwell s jet
-				_hk_coat(e, 0.15 + float(_steps.get("coat_add", 0.0)) + _stain, float(w.get("coat_slow", 0.25)) + (0.15 if _stain_slow else 0.0), bool(w.get("coat_blind", false)) or _stain_blind)   # (Ink Stain Lv.3's 15% on top: his every hit is a stream hit, so it used to add nothing)
+				_hk_coat(e, 0.15 + float(_steps.get("coat_add", 0.0)) + _stain, float(w.get("coat_slow", 0.25)), bool(w.get("coat_blind", false)) or _stain_blind)   # (the stream's own coat already slows 25-40%, above Ink Stain Lv.3's "at least 15%")
 				coat = 0.0
 			"ghost":   # Mirage s ribbon: the bug keeps burning in ghost-flame
 				_hk_ghost(e, float(b.dmg) * 3.0 * (1.0 + float(_steps.get("ghost_add", 0.0))), float(w.get("ghost_t", 1.0)), bool(w.get("ghost_spread", false)))
