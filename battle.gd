@@ -6111,7 +6111,7 @@ var _shards: Array = []
 var _shard_atlas := {}   # enemy type -> [Texture2D]: Luna's chunk pieces (enemies/parts/<bug>_chunk_N.png, dev160), else six cuts of the body
 
 func _spawn_shards(e: Dictionary, def: Dictionary) -> void:
-	if not ["scout", "drifter", "spitter", "diver", "mite", "hulk", "rivet", "dart", "queen", "cinder", "crust", "spitfire", "comet", "smelter", "caldera", "sliver", "geode", "lancer", "spike", "refractor", "monolith", "mote", "nimbus", "arcer", "flash", "tempest", "stormheart", "probe", "bulwark", "gunner", "lancet", "overseer", "prime"].has(String(e.type)) or _shards.size() > 90:
+	if not ["scout", "drifter", "spitter", "diver", "thornwing", "mite", "hulk", "rivet", "dart", "queen", "cinder", "crust", "spitfire", "comet", "smelter", "caldera", "sliver", "geode", "lancer", "spike", "refractor", "monolith", "mote", "nimbus", "arcer", "flash", "tempest", "stormheart", "probe", "bulwark", "gunner", "lancet", "overseer", "prime"].has(String(e.type)) or _shards.size() > 90:
 		return
 	if not _shard_atlas.has(e.type):
 		var list: Array = []
@@ -11204,9 +11204,9 @@ func _boss_pieces(e: Dictionary, def: Dictionary) -> void:
 					at.atlas = body
 					at.region = Rect2(body.get_width() * gx * 0.5, body.get_height() * gy * 0.5, body.get_width() * 0.5, body.get_height() * 0.5)
 					list.append(at)
-		"thornwing":   # its wings and claws fly off (the stand-in's own pieces: the Diver's wing, the Hive Mother's claws)
-			sc = float(def.size) * 1.35 * EnemyRig.THORN_K / 220.0
-			list = [EnemyRig._t("diver_wing"), EnemyRig._t("diver_wing"), EnemyRig._t("hive_claw_l"), EnemyRig._t("hive_claw_r")]
+		"thornwing":   # its wings and claws fly off (EnemyRig picks them: Luna's, or the stand-in's before them; her six chunks come from _spawn_shards)
+			sc = EnemyRig.thornwing_piece_scale(float(def.size) * 1.35)
+			list = EnemyRig.thornwing_pieces()
 		"queen":
 			list = [EnemyRig._m("queen_arm_l"), EnemyRig._m("queen_arm_r")]
 		"caldera":

@@ -102,6 +102,22 @@ func _initialize() -> void:
 				sy += y * a
 				sw += a
 	print("CORE eye at (%.4f, %.4f) of the crop; crop aspect h / w = %.4f" % [(sx / sw - cc.position.x) / cc.size.x, (sy / sw - cc.position.y) / cc.size.y, float(cc.size.y) / cc.size.x])
+	# THE THEME CORES (Luna 2026-12-02: base2_core_<theme>, the plain core dressed for a whole theme, painted on
+	# the same canvas at the same place). Each is cut at the plain core's scale, but with its own crop (her
+	# antenna, drill and steam reach outside the plain one); Backdrop.CORE_THEME_RECT places it from the numbers
+	# printed here (its crop as shares of the plain core's). CUT_ONLY=cores cuts these and nothing else.
+	for th in ["fortress", "war_machine", "lifeline", "prospector", "starfall"]:
+		if not FileAccess.file_exists(ProjectSettings.globalize_path(SRC + "base2_core_" + th + ".webp")):
+			print("core_%s: not painted yet" % th)
+			continue
+		var tcore := _load("base2_core_" + th)
+		_key_solid(tcore)
+		var tc: Rect2i = tcore.get_used_rect().grow(2).intersection(Rect2i(0, 0, tcore.get_width(), tcore.get_height())).merge(cc)
+		_save(tcore, tc, roundi(400.0 * tc.size.x / cc.size.x), "core_" + th)
+		print("  \"%s\": Rect2(%.4f, %.4f, %.4f, %.4f)," % [th, float(tc.position.x - cc.position.x) / cc.size.x, float(tc.position.y - cc.position.y) / cc.size.y, float(tc.size.x) / cc.size.x, float(tc.size.y) / cc.size.y])
+	if OS.get_environment("CUT_ONLY") == "cores":
+		quit(0)
+		return
 	# the pods: one crop for all three
 	var pods: Array = []
 	for i in 3:
