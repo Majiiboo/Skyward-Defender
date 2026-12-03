@@ -93,6 +93,7 @@ func _initialize() -> void:
 	_check_menu_pass()
 	_check_bugfix_dec2()
 	_check_title()
+	_check_skins()
 	await _check_forge_guide()   # (last: it waits two frames for the Forge page to build itself)
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
@@ -3990,3 +3991,50 @@ func _check_motion_fx(host: Control) -> void:
 	MotionFx.card_glint(card)
 	_expect(Perf.lite() or card.get_child_count() == 1, "motion fx: the picked card gets its glint sweep")
 	card.free()
+
+# HERO LOOKS (skins.gd, 2026-12-02): a look exists only with its art, equip survives a save, an old save looks as
+# before, a skin without fight pieces flies in his normal ones, the Store takes the crystals once
+func _check_skins() -> void:
+	_expect(Skins.available("rook", "ceremonial"), "skins: Rook's Ceremonial art is on disk but not available")
+	_expect(not Skins.available("rook", "nosuch"), "skins: a look with no art shows as available")
+	_expect(not Skins.available("rook", "basic/veteran"), "skins: a colourway with no art shows as available")
+	var keys: Array = []
+	for e in Skins.looks("rook"):
+		keys.append(String(e.key))
+	_expect(keys.has("basic") and keys.has("ceremonial") and not keys.has("nosuch"), "skins: Rook's looks are %s" % str(keys))
+	# an old save: nothing worn, the star rule as before
+	var old := {}
+	_expect(Skins.equipped(old, "rook") == "" and Skins.shown(old, "rook") == "basic", "skins: an old save does not default to basic")
+	PilotRig._gear_sig = ""
+	PilotRig.set_gear(old)
+	_expect(PilotRig.look_dir == "" and PilotRig.fight_look_dir == "", "skins: an old save sets a look folder")
+	# equip: locked first, then owned, then it survives the save round trip
+	var sv := {"crystals": 500}
+	_expect(Skins.equip(sv, "rook", "ceremonial") != "", "skins: an unowned look was equipped")
+	_expect(Skins.buy(sv, "rook", "ceremonial") == "" and int(sv.crystals) == 500 - Skins.SKIN_PRICE, "skins: buying Ceremonial did not take %d crystals (%d left)" % [Skins.SKIN_PRICE, int(sv.crystals)])
+	_expect(Skins.buy(sv, "rook", "ceremonial") != "" and int(sv.crystals) == 500 - Skins.SKIN_PRICE, "skins: a second buy took crystals again")
+	var poor := {"crystals": Skins.SKIN_PRICE - 1}
+	_expect(Skins.buy(poor, "rook", "ceremonial") != "" and int(poor.crystals) == Skins.SKIN_PRICE - 1 and not Skins.owned(poor, "rook", "ceremonial"), "skins: bought without enough crystals")
+	_expect(Skins.equip(sv, "rook", "ceremonial") == "", "skins: an owned look would not equip")
+	var back = JSON.parse_string(JSON.stringify(sv))
+	_expect(typeof(back) == TYPE_DICTIONARY and Skins.equipped(back, "rook") == "ceremonial", "skins: the worn look did not survive the save")
+	PilotRig._gear_sig = ""
+	PilotRig.set_gear(back)
+	_expect(PilotRig.look_dir == "res://heroes/rook/skins/ceremonial/", "skins: the menu figure ignores the worn look (%s)" % PilotRig.look_dir)
+	_expect(PilotRig.hero_mode() and PilotRig.pose_path() == "", "skins: Ceremonial should show its turn frames, not the basic pose")
+	_expect(Skins.portrait_path("rook") == "res://heroes/rook/skins/ceremonial/portrait.png", "skins: the portrait ignores the worn look")
+	# the fight: no fight/ pieces painted for Ceremonial yet, so his normal pieces
+	_expect(not Skins.has_fight("rook", "ceremonial") and PilotRig.fight_look_dir == "", "skins: a skin without fight pieces set a fight folder")
+	_expect(HeroFight.piece_path("rook", "body") == "res://heroes/rook/fight/body.png", "skins: the fight does not fall back to his normal pieces")
+	# the Store lists it, owned now
+	var sold := false
+	for it in Skins.store_items(back):
+		if String(it.hero) == "rook" and String(it.key) == "ceremonial":
+			sold = bool(it.owned)
+	_expect(sold, "skins: the Store does not list Ceremonial as owned")
+	# the hero quests' look: earned with the ladder's top step (not on disk yet, so not shown)
+	var q := {"hero_q": {"rook": {"step": HeroQuests.STEPS.size()}}}
+	_expect(Skins.owned(q, "rook", "basic/veteran") and not Skins.owned({}, "rook", "basic/veteran"), "skins: the hero quest look is not tied to the ladder's top")
+	_expect(Skins.swatch("rook", "ceremonial").a > 0.9, "skins: no swatch colour")
+	PilotRig._gear_sig = ""
+	PilotRig.set_gear({})
