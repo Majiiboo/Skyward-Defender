@@ -259,7 +259,7 @@ func _build() -> void:
 	col.add_child(top)
 	# Pilot / Turrets switch
 	# pages the player has not reached yet are not built (Unlocks: turrets, drone, workshop)
-	_tabs_row = UIKit.tabs(["Hero", "Base", "Drone", "Workshop"], _show_page, _start_page, [], _hidden_pages(), [UIKit.ic("tab_hero"), UIKit.ic("ic_base"), UIKit.ic("tab_drone"), UIKit.ic("tab_workshop")])
+	_tabs_row = UIKit.tabs(["Hero", "Base", "Drone", "Forge"], _show_page, _start_page, [], _hidden_pages(), [UIKit.ic("tab_hero"), UIKit.ic("ic_base"), UIKit.ic("tab_drone"), UIKit.ic("tab_workshop")])
 	col.add_child(_tabs_row)
 	_paint_dots()
 	_workshop_box = VBoxContainer.new()
@@ -1729,6 +1729,12 @@ func _page_tips(i: int) -> void:
 		2:
 			if DroneData.support_open(sv):
 				hl.append("support")
+	# the first-time guide to elements (Hints.tour "hero_element"): once they are open (Unlocks "elements", the
+	# first boss), the hand points at his element badge; it goes before the one-line hints
+	if i == 0 and Unlocks.open(sv, "elements") and Hints.tour_due(sv, "hero_element"):
+		var eb := _hero_tags.get_node_or_null("HeroElement") if _hero_tags != null else null
+		if eb != null and Hints.tour(self, "hero_element", {"element": eb}):
+			return
 	Hints.show(self, hl)
 
 # ------------------------------------------------------------------ heroes (dev172)
@@ -2045,11 +2051,33 @@ func _paint_hero_clean(id: String, own: bool) -> void:
 		if is_instance_valid(sq):
 			sq.queue_redraw()
 	call_deferred("_hold_hero_panel")
-	var ei := TextureRect.new()
-	ei.texture = UIKit.element_icon(el)
-	ei.custom_minimum_size = Vector2(24, 24)
-	ei.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	ei.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	# his element, by name, as a button: the Elements explainer (2026-12-02, Rudy: "There was no introduction to
+	# elements"; ElementsChart "All elements": where he hits harder, his essence, where it drops)
+	var ei := Button.new()
+	ei.name = "HeroElement"
+	ei.focus_mode = Control.FOCUS_NONE
+	var eh := UIKit.iconed(UIKit.element_icon(el), Heroes.element_name(el), 12, UIKit.TEXT, 20.0)
+	eh.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for c in eh.get_children():
+		(c as Control).mouse_filter = Control.MOUSE_FILTER_IGNORE
+	eh.set_anchors_preset(Control.PRESET_FULL_RECT)
+	eh.alignment = BoxContainer.ALIGNMENT_CENTER
+	ei.add_child(eh)
+	ei.custom_minimum_size = Vector2(eh.get_combined_minimum_size().x + 18.0, 30)
+	ei.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var ecol := Heroes.element_color(el)
+	var esb := UIKit.pill(Color(ecol, 0.16), 15, Vector2(8, 2))
+	esb.border_color = Color(ecol, 0.6)
+	esb.set_border_width_all(1)
+	for st in ["normal", "hover", "pressed"]:
+		ei.add_theme_stylebox_override(st, esb)
+	ei.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	for cn in ["font_color", "font_hover_color", "font_pressed_color"]:
+		ei.add_theme_color_override(cn, UIKit.TEXT)
+	ei.pressed.connect(func():
+		var sv := _read()
+		ElementsChart.show(self, int(sv.get("selected_stage", sv.get("stage_unlocked", 1))), 1))
+	UIKit.press_fx(ei)
 	_hero_tags.add_child(ei)
 	# his rarity step (ASCEND): one chip in the step's colour; a locked hero shows where he starts
 	var hs := Heroes.tier(hero, id)
