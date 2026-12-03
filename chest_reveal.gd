@@ -282,6 +282,7 @@ class Opening extends Control:
 			dim.add_theme_stylebox_override(stn, ds)
 		add_child(dim)
 		dim.pressed.connect(_tap)
+		set_meta("back", _on_back)   # the phone's Back skips to the summary, then closes (app_guard.gd; night round 4)
 		modulate.a = 0.0
 		create_tween().tween_property(self, "modulate:a", 1.0, 0.14)
 		n = items.size()
@@ -598,6 +599,16 @@ class Opening extends Control:
 			SHOWN:
 				if not c.rare or c.st > 0.25:
 					_advance()
+
+	# Back (AppGuard.close_top_sheet): the shade stands before the tap catcher, so Back never found this opening and
+	# fell through to "Press back again to leave"
+	func _on_back() -> void:
+		if closing or frozen:
+			return
+		if phase == 2:
+			_close(false)
+		else:
+			_skip()
 
 	func _skip() -> void:
 		if closing or phase == 2:

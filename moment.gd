@@ -110,6 +110,7 @@ static func show(host: Control, o: Dictionary) -> Control:
 			layer.queue_free()
 			then.call())
 	var close := func(): leave.call(func(): pass, true)
+	layer.set_meta("back", close)   # the phone's Back = "Later" / "Got it" (app_guard.gd close_top_sheet; night round 4)
 	# "say": true = the commander tells it (the unlock moments on Home): her tile beside the line
 	var told: Control = Commander.line(String(o.get("text", "")), String(o.get("mood", "calm"))) if bool(o.get("say", false)) else text
 	if told != text:

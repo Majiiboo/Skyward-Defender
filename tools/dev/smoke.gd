@@ -102,6 +102,7 @@ func _initialize() -> void:
 	_check_sweep_heroes()
 	_check_infra()
 	_check_night_round2()
+	_check_night_round4()
 	await _check_forge_guide()   # (it waits two frames for the Forge page to build itself)
 	await _check_home_sweep()    # (after it: Home is built on a test save and needs a few frames)
 	await _check_heroes_page()   # (the Heroes page itself: it waits for the page to build too)
@@ -4545,7 +4546,7 @@ func _check_motion(host: Control) -> void:
 	var made: Array = q.call("_sheet", "Test")
 	var layer: Control = made[0]
 	_expect(layer.has_meta("sheet_drag") and layer.has_meta("slider"), "motion: the Quests sheet is a drawer (drag down to close)")
-	q.free()
+	q.queue_free()   # (queued: the house sheet has a deferred fit waiting, night round 4)
 
 # Luna's motion extras (motion_fx.gd, tools/cut_fx_motion.gd): every picture cut and loading, the shards' places
 # inside the dome, the pools fixed in size (a burst of hits never grows them), the card glint cleans up after itself
@@ -5019,6 +5020,94 @@ func _check_ad_stand_in() -> void:
 	await create_timer(Ads.STAND_IN_S + 0.3).timeout
 	_expect(int(paid[0]) == 1 and (layer == null or not is_instance_valid(layer) or layer.is_queued_for_deletion()), "infra: the stand-in ad did not end by itself and pay once (paid %d)" % int(paid[0]))
 	Ads.LIVE = was
+
+# NIGHT ROUND 4 (2026-12-03, REVIEW-night-round4.md): a phone clock moved back or forth pays nothing twice; side
+# modes and the end of the campaign; the phone's Back on every layer; the last hand-built drawers on the house sheet
+func _check_night_round4() -> void:
+	var now := int(Time.get_unix_time_from_system())
+	# 1. Today's Mission: a clock set back past a day already played pays nothing again
+	var ms := {"stage_unlocked": 30}
+	var first := Promotion.daily_finish(ms, true, 1.0, 0.0)
+	_expect(int(first.new) == 3 and not Dictionary(first.reward).is_empty(), "round4: a first clean Mission win pays its three steps (%s)" % str(first))
+	var back := Promotion.daily_finish(ms, true, 1.0, 0.0, Promotion.day() - 1)
+	_expect(int(back.new) == 0 and Dictionary(back.reward).is_empty() and int(ms.daily_day) == Promotion.day(), "round4: the Mission must not pay again with the clock a day back (%s)" % str(back))
+	_expect(not Promotion.daily_won(ms, Promotion.day() - 1), "round4: a day back is no new first win")
+	# 2. Welcome back: the stamp never moves backwards
+	var ws := {"stage_unlocked": 20, "last_seen": now + 3 * 86400}
+	Welcome.check(ws)
+	_expect(int(ws.last_seen) == now + 3 * 86400 or int(ws.last_seen) >= now + 3 * 86400, "round4: Welcome.check must not move last_seen back")
+	# 3. Fuel: a full bar keeps a refill stamp that is ahead of the clock
+	var es := {"energy": Energy.MAX, "energy_t": float(now + 3600)}
+	Energy.update(es)
+	_expect(float(es.energy_t) >= float(now + 3600) - 1.0, "round4: a full Fuel bar must not move its refill clock back")
+	_expect(Energy.try_spend(es, 1) and float(es.energy_t) >= float(now + 3600) - 1.0, "round4: the first spend must not move the refill clock back")
+	# 4. the weekly event and its store: a week saved ahead of the clock is kept, not started fresh
+	var ev := {"stage_unlocked": 40, "event": {"week": Events.week() + 1, "points": 120, "claimed": 4}}
+	var st := Events.state(ev)
+	_expect(int(st.points) == 120 and int(st.claimed) == 4 and int(st.week) == Events.week() + 1, "round4: a clock set back must not hand out a fresh event track (%s)" % str(st))
+	ev["event_shop"] = {"week": Events.week() + 1, "bought": {"key_e": 1}}
+	_expect(Events.shop_bought(ev, "key_e") == 1, "round4: the event store limit must hold with the clock set back")
+	# ... and an ended week pays what it reached but did not claim
+	var old := {"event": {"week": Events.week() - 1, "points": 100, "claimed": 1}, "crystals": 0}
+	var paid := Events.settle_week(old)
+	_expect(int(paid.get("crystals", 0)) == 10 and int(paid.get("cell", 0)) == 5 and int(paid.get("key_u", 0)) == 1 and int(old.crystals) == 10, "round4: last week's reached steps 2-4 must be paid (%s)" % str(paid))
+	_expect(int(Events.state(old).points) == 0 and Events.settle_week(old).is_empty(), "round4: the new week starts fresh and pays once")
+	# 5. the Season: a season saved ahead is kept (and its premium)
+	var sn := {"stage_unlocked": 30, "season": {"n": Season.number() + 1, "xp": 900, "free": 2, "prem": 0, "premium": true}}
+	_expect(int(Season.state(sn).xp) == 900 and bool(Season.state(sn).premium), "round4: a clock set back must not wipe the Season or its premium")
+	# 6. deals: with the saved day ahead, today's three count as taken
+	var ds := {"deals": {"day": Deals.day() + 1, "bought": []}}
+	_expect(Deals.bought(ds).size() >= 3, "round4: a clock set back must not open a second set of deals")
+	# 7. the lab: a start counts from its high-water clock; time left is never more than one level
+	var rs := {"stage_unlocked": 30, "coins": 100000, "research": {"levels": {}, "active": "", "done_at": 0, "hw": now + 7200}}
+	_expect(Research.start(rs, "optics") == "" and int(rs.research.done_at) >= now + 7200 + Research.time_s(0), "round4: a lab start must not count from a clock set back")
+	var rl := Research.read(rs)
+	_expect(Research.left_s(rl) <= Research.time_s(0), "round4: time left is never more than the whole level")
+	# 8. a number just under a million
+	_expect(UIKit.num(999970) == "1.0M" and UIKit.num(999949) == "999.9k", "round4: 999,970 must read 1.0M (%s)" % UIKit.num(999970))
+	# 9-12. source checks: Horde / Boss Rush leave ends the run, Elite peek keeps the Standard stage, the profile and
+	# the Campaign know the whole campaign is won, the streak line names what today's win pays
+	var bat := FileAccess.get_file_as_string("res://battle.gd")
+	var hub_src := FileAccess.get_file_as_string("res://hub.gd")
+	_expect(bat.contains("var ends: bool = (horde or boss_rush) and not game_over and not stage_cleared") and bat.contains("_end_run(false)   # the HORDE OVER"), "round4: leaving a Horde or Boss Rush run must end and pay it")
+	_expect(hub_src.contains("stage = clampi(int(_stage_of.get(m, _top_stage())), 1, _top_stage())"), "round4: a peek at Elite must not cut the Standard stage")
+	_expect(not hub_src.contains("maxi(stage_unlocked - 1, 0), StageData.MAX_STAGE"), "round4: the profile must read the real stage count")
+	_expect(FileAccess.get_file_as_string("res://stage_map.gd").contains("var current := s == unlocked and not cleared"), "round4: stage 60 won must not show as the next stage")
+	_expect(FileAccess.get_file_as_string("res://modes.gd").contains("\"Win today: day %d  ·  +%d crystals\" % [pay_streak, pay_streak]"), "round4: the streak line must name what today's win pays")
+	_expect(hub_src.contains("UIKit.dot(_nav_btn(\"NavModes\")") and Progress.attention({"stage_unlocked": 1}).has("modes"), "round4: the Modes tab must wear a dot for a waiting event reward")
+	_expect(not hub_src.contains("load(\"res://icons/gear_on.png\") if kind == \"gear\""), "round4: the Patrol sheet must not show a weapon it never pays")
+	# 13. the phone's Back on a layer that names its own Back, and a sheet inside it first
+	var host := Control.new()
+	host.size = Vector2(480, 960)
+	root.add_child(host)
+	var page := Control.new()
+	page.set_anchors_preset(Control.PRESET_FULL_RECT)
+	host.add_child(page)
+	page.add_child(Control.new())
+	var hits: Array = [0]
+	page.set_meta("back", func(): hits[0] = int(hits[0]) + 1)
+	var inner := UIKit.sheet_frame(page)
+	var guard: GDScript = load("res://app_guard.gd")
+	_expect(guard.close_top_sheet(host) and (inner.layer as Node).has_meta("closing") and int(hits[0]) == 0, "round4: Back must close the sheet inside a page first")
+	_expect(guard.close_top_sheet(host) and int(hits[0]) == 1, "round4: Back must then run the page's own back")
+	page.remove_meta("back")
+	for src in ["res://moment.gd", "res://chest_reveal.gd", "res://hub.gd", "res://gear.gd"]:
+		_expect(FileAccess.get_file_as_string(src).contains("set_meta(\"back\""), "round4: %s must name its Back" % src)
+	# 14. the last hand-built drawers are house sheets: they slide, and Back closes them
+	for kind in ["whats_new", "welcome", "privacy", "spin"]:
+		var before := host.get_child_count()
+		match kind:
+			"whats_new": WhatsNew.show(host)
+			"welcome": Welcome.show(host, {"away_s": 90000, "gift": {"coins": 300}, "items": [["ic_lab", "Research is done"]]})
+			"privacy": Legal.show_privacy(host)
+			"spin": SpinSheet.show(host)
+		var top: Node = host.get_child(host.get_child_count() - 1) if host.get_child_count() > before else null
+		_expect(top != null and top.has_meta("slider") and top.has_meta("panel"), "round4: %s must be a house sheet (UIKit.sheet_frame)" % kind)
+		_expect(guard.close_top_sheet(host) and top != null and top.has_meta("closing"), "round4: Back must close %s" % kind)
+	for pair in [["res://store.gd", "var fr := UIKit.sheet_frame(self, Callable(), Color(col, 0.8))"], ["res://quests.gd", "layer.name = \"Sheet\"\n\tvar v: VBoxContainer = fr.body"],
+			["res://gear.gd", "_lvl_layer = layer\n\tvar v: VBoxContainer = fr.body"], ["res://gear.gd", "_abl_layer.set_meta(\"abl_body\", v)"]]:
+		_expect(FileAccess.get_file_as_string(String(pair[0])).contains(String(pair[1])), "round4: %s must use the house sheet" % String(pair[0]))
+	host.queue_free()   # (queued: each sheet has a deferred fit waiting)
 
 # NIGHT ROUND 2 (2026-12-03, REVIEW-night-round2.md): the player-journey findings that were real
 func _check_night_round2() -> void:

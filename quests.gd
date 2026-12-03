@@ -1872,64 +1872,26 @@ func _entry_sheet(cat: String, e: Dictionary) -> void:
 
 # ------------------------------------------------------------------ the sheet, the way on, the hooks
 
-# A bottom sheet (the same build as the Modes page's; when ui_kit.gd has its one standard sheet, this
-# function is the single place to switch over). Returns [layer, the column to fill].
+# A bottom sheet: the house sheet (UIKit.sheet_frame), as on the Modes page. Returns [layer, the column to fill].
 func _sheet(title_text: String) -> Array:
 	var old := get_node_or_null("Sheet")
 	if old != null:
 		old.name = "SheetOld"
 		UIKit.close_sheet(old)
-	var layer := Control.new()
+	# THE HOUSE SHEET (night round 4): this was the hand copy of the old drawer the comment above waited to switch
+	# over (no screen copy, no gesture inset, no scrolling body, Close at the top right); now UIKit.sheet_frame, the
+	# same shape as the Modes page's _sheet: a centred title, Close pinned at the foot
+	var fr := UIKit.sheet_frame(self)
+	var layer: Control = fr.layer
 	layer.name = "Sheet"
-	layer.set_anchors_preset(Control.PRESET_FULL_RECT)
-	layer.z_index = 20
-	add_child(layer)
-	var dim := Button.new()
-	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
-	var ds := StyleBoxFlat.new()
-	ds.bg_color = Color(0.01, 0.024, 0.055, 0.62)
-	for s in ["normal", "hover", "pressed", "focus"]:
-		dim.add_theme_stylebox_override(s, ds)
-	dim.pressed.connect(func(): UIKit.close_sheet(layer))
-	layer.add_child(dim)
-	var slider := Control.new()
-	slider.set_anchors_preset(Control.PRESET_FULL_RECT)
-	slider.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	layer.add_child(slider)
-	var sheet := PanelContainer.new()
-	var ss := UIKit.box(UIKit.CARD, Color(1, 1, 1, 0.06), 28)
-	ss.corner_radius_bottom_left = 0
-	ss.corner_radius_bottom_right = 0
-	ss.content_margin_left = 18
-	ss.content_margin_right = 18
-	ss.content_margin_top = 14
-	ss.content_margin_bottom = 22
-	sheet.add_theme_stylebox_override("panel", ss)
-	sheet.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	sheet.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	slider.add_child(sheet)
-	# a drawer like every house sheet (2026-12-02 motion pass): drag it down to close, it rises and leaves the
-	# same way (sheet_drag.gd); a lip below the screen so a pull upwards shows no gap
-	ss.content_margin_bottom += SheetDrag.LIP
-	sheet.offset_bottom = SheetDrag.LIP
-	sheet.set_meta("lip", true)
-	layer.set_meta("slider", slider)
-	layer.set_meta("panel", sheet)
-	var drag := SheetDrag.attach(layer, dim, slider, sheet, null, func(): UIKit.close_sheet(layer))
-	drag.rise()   # (the dim fades in with it)
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 12)
-	sheet.add_child(v)
-	v.add_child(UIKit.sheet_grip())
-	var head := HBoxContainer.new()
-	var tl := UIKit.title(title_text, 22, UIKit.TEXT)
-	tl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	head.add_child(tl)
+	var v: VBoxContainer = fr.body
+	var tl := UIKit.popup_title(title_text)
+	tl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	v.add_child(tl)
 	var x := UIKit.ghost_button("Close", 13)
-	x.custom_minimum_size = Vector2(80, 44)
-	x.pressed.connect(func(): UIKit.close_sheet(layer))
-	head.add_child(x)
-	v.add_child(head)
+	x.custom_minimum_size = Vector2(0, 40)
+	x.pressed.connect(fr.close)
+	(fr.foot as VBoxContainer).add_child(x)
 	return [layer, v]
 
 func _on_back_pressed() -> void:

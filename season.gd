@@ -43,9 +43,11 @@ static func open(save: Dictionary) -> bool:
 
 static func state(save: Dictionary) -> Dictionary:
 	var e = save.get("season", {})
-	if typeof(e) != TYPE_DICTIONARY or int(e.get("n", -1)) != number():
+	# only an OLDER saved season is stale (night round 4): a clock set back must neither give the tiers again
+	# nor wipe this season (and its premium track); a season saved ahead of the clock is kept as it is
+	if typeof(e) != TYPE_DICTIONARY or int(e.get("n", -1)) < number():
 		return {"n": number(), "xp": 0, "free": 0, "prem": 0, "premium": false}
-	return {"n": number(), "xp": maxi(int(e.get("xp", 0)), 0), "free": clampi(int(e.get("free", 0)), 0, TIERS),
+	return {"n": maxi(int(e.get("n", -1)), number()), "xp": maxi(int(e.get("xp", 0)), 0), "free": clampi(int(e.get("free", 0)), 0, TIERS),
 		"prem": clampi(int(e.get("prem", 0)), 0, TIERS), "premium": bool(e.get("premium", false))}
 
 # tiers reached (0..TIERS)

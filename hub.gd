@@ -57,6 +57,7 @@ const NAV_PATHS := {"NavStore": "res://store.tscn", "NavGear": "res://gear.tscn"
 
 var stage := 1
 var mode := "Normal"
+var _stage_of := {}   # the stage picked on each ladder ("Normal" / "Elite"): a peek at Elite no longer cuts the Standard stage (night round 4)
 var _popup_layer: Control = null   # the open glass pop-up (_side_popup)
 var _dot_btns := {}                # Home buttons that can carry a red dot (_refresh_dots)
 var _info_text := ""               # the selected stage's facts (Chest tap)
@@ -124,6 +125,7 @@ func _ready() -> void:
 	Promotion.etrial_restore(ps)   # the hero an element trial borrowed goes back on duty (written below)
 	Arsenal.settle(ps)   # once per save: every hero gets his own weapons (arsenal.gd)
 	Patrol.tick(ps)
+	var ev_paid := Events.settle_week(ps)   # last week's event steps reached but not claimed are paid, not lost (night round 4)
 	Unlocks.settle(ps)     # what is open is kept open for good, and an old save takes it as seen (Unlocks)
 	Unlocks.baseline(ps)   # the NEW chips: what is open now counts as seen the first time (Unlocks.news)
 	Progress.write(ps)
@@ -157,6 +159,10 @@ func _ready() -> void:
 	_setup_view_manager()
 	call_deferred("_animate_nav_in")
 	_on_energy_changed()   # the red dots, now that every button exists
+	if not ev_paid.is_empty():
+		get_tree().create_timer(1.4).timeout.connect(func():
+			if is_inside_tree():
+				UIKit.toast(self, "Last week's event rewards collected", UIKit.ic("event"), UIKit.GOLD, 2.4))
 	# WELCOME BACK (Welcome): after four hours or more away, one sheet with what is waiting; the
 	# unlock moment waits for the next visit to Home so the two never stack
 	var ws := Progress.read()
@@ -298,6 +304,9 @@ func _load_save() -> void:
 				elite_stage_unlocked = StageData.elite_top(data)   # the Elite ladder, never past your Standard progress (dev168)
 				stage = clampi(int(data.get("selected_stage", 1)), 1, elite_stage_unlocked if bool(data.get("selected_elite", false)) else stage_unlocked)
 				mode = "Elite" if bool(data.get("selected_elite", false)) else "Normal"
+				for k in [["Normal", "stage_std"], ["Elite", "stage_elite"]]:
+					if data.has(String(k[1])):
+						_stage_of[String(k[0])] = int(data[String(k[1])])
 				pilot_xp = int(data.get("pilot_xp", 0))
 				level = Turrets.pilot_level(pilot_xp)
 				elite_unlocked = Unlocks.open(data, "elite")   # (was pilot Lv.10 while Modes said stage 25: one gate, Unlocks, 2026-12-02)
@@ -508,7 +517,7 @@ func _build_home() -> void:
 		_side_popup("%s  ·  LEVEL %d" % [Promotion.rank_name(sv).to_upper(), level], "Rank %d of %d\n%s\n%d / %d XP to level %d\nHighest stage %d of %d  ·  %d stars\nBugs destroyed %d  ·  bosses %d\nStages cleared %d  ·  %.1f hours in battle" % [
 			Promotion.rank(sv), Promotion.RANKS.size(), Promotion.bonus_text(Promotion.rank(sv)),
 			pilot_xp - Turrets.xp_for_level(level), Turrets.xp_for_level(level + 1) - Turrets.xp_for_level(level), level + 1,
-			maxi(stage_unlocked - 1, 0), StageData.MAX_STAGE, int(Progress.stat(sv, "stars")),
+			clampi(int(sv.get("stage_unlocked", 1)) - 1, 0, StageData.MAX_STAGE), StageData.MAX_STAGE, int(Progress.stat(sv, "stars")),
 			int(Progress.stat(sv, "kills")), int(Progress.stat(sv, "bosses")), int(Progress.stat(sv, "stages")), Progress.stat(sv, "hours")],
 			[["Trophies", func():
 				get_tree().root.set_meta("quests_tab", 2)
@@ -943,6 +952,7 @@ func _menu_popup() -> void:
 		var out := layer.create_tween()
 		out.tween_property(layer, "modulate:a", 0.0, 0.12)
 		out.tween_callback(layer.queue_free)
+	layer.set_meta("back", shut)   # the phone's Back closes the drop-down (app_guard.gd close_top_sheet; night round 4)
 	layer.gui_input.connect(func(ev: InputEvent):
 		if ev is InputEventMouseButton and not ev.pressed:
 			shut.call())
@@ -1022,7 +1032,7 @@ func _profile_popup() -> void:
 		"sub": "Rank %d of %d  ·  %s" % [Promotion.rank(sv), Promotion.RANKS.size(), Promotion.bonus_text(Promotion.rank(sv))],
 		"bar": [float(xp_in), float(xp_top), "%s / %s XP to level %d" % [UIKit.num(xp_in), UIKit.num(xp_top), level + 1]],
 		"rows": [
-			[UIKit.ic("ic_trial"), "Highest stage", "%d / %d" % [maxi(stage_unlocked - 1, 0), StageData.MAX_STAGE]],
+			[UIKit.ic("ic_trial"), "Highest stage", "%d / %d" % [clampi(int(sv.get("stage_unlocked", 1)) - 1, 0, StageData.MAX_STAGE), StageData.MAX_STAGE]],
 			[UIKit.ic("tab_trophies"), "Stars", UIKit.num(int(Progress.stat(sv, "stars")))],
 			[bug, "Enemies destroyed", UIKit.num(int(Progress.stat(sv, "kills")))],
 			[UIKit.ic("ic_elite"), "Bosses beaten", UIKit.num(int(Progress.stat(sv, "bosses")))],
@@ -1504,8 +1514,9 @@ func _set_mode(m: String) -> void:
 		_tag_timer.timeout.connect(_update_stage_label)
 		return
 	var changed := m != mode
+	_stage_of[mode] = stage
 	mode = m
-	stage = clampi(stage, 1, _top_stage())
+	stage = clampi(int(_stage_of.get(m, _top_stage())), 1, _top_stage())
 	_write_selection()
 	if not changed or Perf.lite() or not is_inside_tree():
 		_update_stage_label()
@@ -1607,6 +1618,7 @@ func _write_selection() -> void:
 				DevTools.on = bool(d.get("dev_mode", false))
 	data["selected_stage"] = stage
 	data["selected_elite"] = mode == "Elite"
+	data["stage_elite" if mode == "Elite" else "stage_std"] = stage   # each ladder keeps its own pick (_stage_of)
 	SaveIO.write(data)   # the safe write (save_io.gd)
 
 func _set_home_visible(visible: bool) -> void:
@@ -2100,6 +2112,7 @@ func _refresh_dots(s: Dictionary) -> void:
 	UIKit.dot(_nav_btn("NavQuests"), at.quests)
 	UIKit.dot(_nav_btn("NavStore"), at.store)
 	UIKit.dot(_nav_btn("NavGear"), at.gear)
+	UIKit.dot(_nav_btn("NavModes"), bool(at.get("modes", false)))   # a weekly event reward waiting to be claimed (night round 4)
 	var want := {"DailyButton": at.quests, "GiftsButton": at.store, "PatrolButton": at.patrol, "SeasonButton": Season.claimable(s), "ResearchButton": Research.wants(s)}
 	for id in want:
 		if _dot_btns.has(id) and is_instance_valid(_dot_btns[id]):
@@ -2161,11 +2174,20 @@ func _patrol_fill() -> void:
 		var have := HBoxContainer.new()
 		have.alignment = BoxContainer.ALIGNMENT_CENTER
 		have.add_theme_constant_override("separation", 8)
-		for k in ["coins", "alloy", "cell", "core", "gear"]:
-			if got.has(k):
+		# EVERYTHING COLLECT PAYS (night round 4): the chips showed a weapon icon for "gear" (Patrol.claim turns it
+		# into coins) and never the barrels, rotors and essence it also pays. Gear now shows as "+" on the coins.
+		var keys: Array = ["coins", "alloy", "cell", "core"]
+		for k in got:
+			if not keys.has(String(k)) and String(k) != "gear":
+				keys.append(String(k))
+		for k in keys:
+			if got.has(k) or (k == "coins" and got.has("gear")):
 				var chip := PanelContainer.new()
 				chip.add_theme_stylebox_override("panel", UIKit.pill(UIKit.CARD_HI, 16, Vector2(12, 6)))
-				chip.add_child(_patrol_amount(k, UIKit.num(int(got[k]))))
+				var amt: String = UIKit.num(int(got.get(k, 0))) if got.has(k) else ""
+				if k == "coins" and got.has("gear"):
+					amt += "+"   # salvage coins on top, rolled at COLLECT
+				chip.add_child(_patrol_amount(String(k), amt))
 				have.add_child(chip)
 		if got.is_empty():
 			have.add_child(UIKit.label("Nothing yet. The drone has only just left.", 14, UIKit.SOFT))
@@ -2246,7 +2268,7 @@ func _patrol_amount(kind: String, text: String) -> HBoxContainer:
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 4)
 	var tr := TextureRect.new()
-	tr.texture = load("res://icons/ui_coin.png") if kind == "coins" else (load("res://icons/gear_on.png") if kind == "gear" else Parts.icon(kind))
+	tr.texture = load("res://icons/ui_coin.png") if kind == "coins" else (Materials.icon(kind) if Materials.is_material(kind) else Parts.icon(kind))
 	tr.custom_minimum_size = Vector2(22, 22)
 	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED

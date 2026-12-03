@@ -46,7 +46,7 @@ static func items(save: Dictionary) -> Array:
 static func check(save: Dictionary) -> Dictionary:
 	var now := int(Time.get_unix_time_from_system())
 	var last := int(save.get("last_seen", 0))
-	save["last_seen"] = now
+	save["last_seen"] = maxi(now, last)   # never backwards: a clock moved ahead and back cannot pay the gift again (night round 4)
 	if last <= 0 or now - last < AWAY_S or int(save.get("stage_unlocked", 1)) <= 3:
 		return {}
 	var away := now - last
@@ -61,40 +61,12 @@ static func away_text(s: int) -> String:
 	return "%dh %02dm" % [s / 3600, (s % 3600) / 60]
 
 static func show(host: Control, info: Dictionary) -> void:
-	var layer := Control.new()
-	layer.set_anchors_preset(Control.PRESET_FULL_RECT)
-	host.add_child(layer)
-	var dim := Button.new()
-	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
-	var ds := StyleBoxFlat.new()
-	ds.bg_color = Color(0.01, 0.024, 0.055, 0.66)
-	for st in ["normal", "hover", "pressed", "focus"]:
-		dim.add_theme_stylebox_override(st, ds)
-	dim.pressed.connect(func(): UIKit.close_sheet(layer))
-	layer.add_child(dim)
-	var slider := Control.new()
-	slider.set_anchors_preset(Control.PRESET_FULL_RECT)
-	slider.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	layer.add_child(slider)
-	var sheet := PanelContainer.new()
-	var ss := UIKit.box(UIKit.CARD, Color(1, 1, 1, 0.06), 28)
-	ss.corner_radius_bottom_left = 0
-	ss.corner_radius_bottom_right = 0
-	ss.content_margin_left = 18
-	ss.content_margin_right = 18
-	ss.content_margin_top = 14
-	ss.content_margin_bottom = 22
-	sheet.add_theme_stylebox_override("panel", ss)
-	sheet.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	sheet.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	slider.add_child(sheet)
-	dim.modulate.a = 0.0
-	dim.create_tween().tween_property(dim, "modulate:a", 1.0, 0.2)
-	slider.position.y = 700.0
-	slider.create_tween().tween_property(slider, "position:y", 0.0, 0.34).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	var v := VBoxContainer.new()
+	# THE HOUSE SHEET (night round 4): a hand copy of the old drawer before (flat dim, no drag, the gold button on the
+	# swipe-home strip, no z order so a first-time hint card drew over it, its own scroll box sized by hand); now
+	# UIKit.sheet_frame: the body scrolls by itself on a short phone
+	var fr := UIKit.sheet_frame(host)
+	var v: VBoxContainer = fr.body
 	v.add_theme_constant_override("separation", 8)
-	sheet.add_child(v)
 	v.add_child(Commander.header("Welcome back", "You were away %s" % away_text(int(info.away_s))))
 	var gift: Dictionary = info.get("gift", {})
 	if not gift.is_empty():
@@ -115,23 +87,9 @@ static func show(host: Control, info: Dictionary) -> void:
 	var list: Array = info.get("items", [])
 	if list.is_empty():
 		v.add_child(UIKit.label("Nothing is waiting. Back to the fight.", 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
-	# A LONG LIST SCROLLS (visual check 2026-12-03): eight rows ran the sheet off the top of a short phone (480x800),
-	# so the rows sit in a scroll box that takes what the screen has left. A row is about 62 px with its gap; the box
-	# ends half way down a row, so the cut row shows there is more to scroll (review fix: it ended flush on a row)
+	# A LONG LIST SCROLLS (visual check 2026-12-03): eight rows ran the sheet off the top of a short phone (480x800).
+	# The house sheet's body scrolls by itself now (sheet_frame), with LET'S GO pinned under it (night round 4)
 	var rows: Container = v
-	var room: float = host.get_viewport_rect().size.y - (430.0 if not gift.is_empty() else 300.0)
-	if float(list.size()) * 62.0 - 8.0 > room:
-		var sc := ScrollContainer.new()
-		sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-		var vis: float = floorf((maxf(room, 108.0) + 31.0) / 62.0) * 62.0 - 31.0
-		sc.custom_minimum_size = Vector2(0, maxf(vis, 93.0))
-		var inner := VBoxContainer.new()
-		inner.add_theme_constant_override("separation", 8)
-		inner.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		sc.add_child(inner)
-		v.add_child(sc)
-		UIKit.smooth_scroll(sc)   # rows are PanelContainers (they STOP the touch): a drag on a row must scroll
-		rows = inner
 	for it in list:
 		var row := PanelContainer.new()
 		row.add_theme_stylebox_override("panel", UIKit.box(Color(UIKit.CARD_HI, 0.5), Color(1, 1, 1, 0.04), 14, 1))
@@ -155,5 +113,5 @@ static func show(host: Control, info: Dictionary) -> void:
 		rows.add_child(row)
 	var go := UIKit.gold_button("LET'S GO", 17)
 	go.custom_minimum_size = Vector2(0, 52)
-	go.pressed.connect(func(): UIKit.close_sheet(layer))
-	v.add_child(go)
+	go.pressed.connect(fr.close)
+	(fr.foot as VBoxContainer).add_child(go)

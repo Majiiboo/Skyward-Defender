@@ -131,39 +131,14 @@ class Wheel extends Control:
 		Backdrop.dot(self, top + Vector2(0, -6).rotated(kick), 4.0, Color(1, 1, 1, 0.9))
 
 static func show(host: Control, on_done: Callable = Callable()) -> void:
-	var layer := Control.new()
-	layer.set_anchors_preset(Control.PRESET_FULL_RECT)
-	host.add_child(layer)
-	var dim := Button.new()
-	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
-	var ds := StyleBoxFlat.new()
-	ds.bg_color = Color(0.01, 0.024, 0.055, 0.66)
-	for st in ["normal", "hover", "pressed", "focus"]:
-		dim.add_theme_stylebox_override(st, ds)
-	layer.add_child(dim)
-	var slider := Control.new()
-	slider.set_anchors_preset(Control.PRESET_FULL_RECT)
-	slider.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	layer.add_child(slider)
-	var sheet := PanelContainer.new()
-	var ss := UIKit.box(UIKit.CARD, Color(1, 1, 1, 0.06), 28)
-	ss.corner_radius_bottom_left = 0
-	ss.corner_radius_bottom_right = 0
-	ss.content_margin_left = 18
-	ss.content_margin_right = 18
-	ss.content_margin_top = 14
-	ss.content_margin_bottom = 26
-	sheet.add_theme_stylebox_override("panel", ss)
-	sheet.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	sheet.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	slider.add_child(sheet)
-	dim.modulate.a = 0.0
-	dim.create_tween().tween_property(dim, "modulate:a", 1.0, 0.2)
-	slider.position.y = 700.0
-	slider.create_tween().tween_property(slider, "position:y", 0.0, 0.34).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 10)
-	sheet.add_child(v)
+	# THE HOUSE SHEET (night round 4): it was a hand-built drawer with a flat dim, no drag, no Close at all and a hard
+	# cut on closing. Now UIKit.sheet_frame: SPIN and Close pinned at the foot; while the wheel turns, the dim, the
+	# drag and Close are switched off (a disabled dim is skipped by Back and by the drag), so it cannot close mid-turn
+	var fr := UIKit.sheet_frame(host, on_done)
+	var v: VBoxContainer = fr.body
+	var foot: VBoxContainer = fr.foot
+	var dim: Button = fr.dim
+	dim.add_theme_stylebox_override("disabled", dim.get_theme_stylebox("normal"))   # (a disabled dim keeps its look)
 	# the title row: the name in the middle, the odds behind a small "i" on the right
 	var head := HBoxContainer.new()
 	var lpad := Control.new()
@@ -202,8 +177,18 @@ static func show(host: Control, on_done: Callable = Callable()) -> void:
 	v.add_child(result)
 	var go := UIKit.gold_button("SPIN", 18)
 	go.custom_minimum_size = Vector2(0, 56)
-	v.add_child(go)
+	foot.add_child(go)
+	var x := UIKit.ghost_button("Close", 13)
+	x.custom_minimum_size = Vector2(0, 40)
+	x.pressed.connect(fr.close)
+	foot.add_child(x)
 	var busy := [false]
+	var hold := func(on: bool):   # while the wheel turns, nothing closes the sheet
+		busy[0] = on
+		if is_instance_valid(dim):
+			dim.disabled = on
+		if is_instance_valid(x):
+			x.disabled = on
 	var paint := func():
 		var s := Progress.read()
 		var why := Spin.why_not(s)
@@ -219,13 +204,6 @@ static func show(host: Control, on_done: Callable = Callable()) -> void:
 			wheel.hub_text = "%d left" % Spin.left(s)
 		go.disabled = why != "" or busy[0]
 	paint.call()
-	var shut := func():
-		if busy[0]:
-			return
-		layer.queue_free()
-		if on_done.is_valid():
-			on_done.call()
-	dim.pressed.connect(shut)   # (no Close button: a tap outside the sheet closes it)
 	var rng := RandomNumberGenerator.new()
 	rng.randomize()
 	go.pressed.connect(func():
@@ -237,7 +215,7 @@ static func show(host: Control, on_done: Callable = Callable()) -> void:
 			result.text = Spin.why_not(s)
 			return
 		Progress.write(s)
-		busy[0] = true
+		hold.call(true)
 		go.disabled = true
 		wheel.glow = -1
 		wheel.spinning = true
@@ -254,7 +232,7 @@ static func show(host: Control, on_done: Callable = Callable()) -> void:
 		var tw := wheel.create_tween()
 		tw.tween_property(wheel, "rot", to, 3.8).set_trans(Tween.TRANS_QUART).set_ease(Tween.EASE_OUT)
 		tw.tween_callback(func():
-			busy[0] = false
+			hold.call(false)
 			wheel.spinning = false
 			wheel.glow = pick
 			wheel.glow_t = 0.0

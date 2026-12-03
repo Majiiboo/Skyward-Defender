@@ -4373,8 +4373,11 @@ func _confirm_leave() -> void:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 10)
 	var costs := run_mode and Runs.LEAVE_COSTS   # an Expedition fight left on purpose costs a life (runs.gd leave_fight)
-	v.add_child(UIKit.popup_title("LEAVE THE FIGHT?" if costs else "LEAVE THE STAGE?"))
-	var msg := UIKit.label("It costs a life." if costs else "You will restart it from wave 1.", 13, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
+	# a Horde or Boss Rush climb has no other way to stop: leaving ENDS the run and pays it, as when the base falls
+	# (night round 4: Leave went straight Home and the best wave, milestones and wave coins were all lost)
+	var ends: bool = (horde or boss_rush) and not game_over and not stage_cleared
+	v.add_child(UIKit.popup_title("END THE RUN?" if ends else ("LEAVE THE FIGHT?" if costs else "LEAVE THE STAGE?")))
+	var msg := UIKit.label("You keep what you earned." if ends else ("It costs a life." if costs else "You will restart it from wave 1."), 13, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
 	msg.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(msg)
 	var row := HBoxContainer.new()
@@ -4384,10 +4387,16 @@ func _confirm_leave() -> void:
 	stay.custom_minimum_size = Vector2(0, 44)
 	stay.pressed.connect(func(): UIKit.close_sheet(layer))
 	row.add_child(stay)
-	var go := UIKit.ghost_button("Leave", 15)
+	var go := UIKit.ghost_button("End run" if ends else "Leave", 15)
 	go.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	go.custom_minimum_size = Vector2(0, 44)
 	go.pressed.connect(func():
+		if ends:
+			layer.queue_free()
+			paused = false
+			_pause_panel.visible = false
+			_end_run(false)   # the HORDE OVER / RUSH OVER card pays the run and has its own Home button
+			return
 		_resume_clear()   # he chose to leave: nothing to pick up
 		if run_mode and not game_over and not stage_cleared:   # an Expedition fight left on purpose: a life, as a lost fight
 			var d := _read_save()
@@ -6751,7 +6760,7 @@ static func _grp(n: int) -> String:
 
 # a big number said short: 2,937,400 -> "2.9M", 334,567 -> "335k", small ones whole
 static func _short(n: int) -> String:
-	if n >= 1000000:
+	if n >= 999500:   # (999,500+ rounded to "1000k", night round 4)
 		return "%.1fM" % (n / 1000000.0)
 	if n >= 10000:
 		return "%dk" % roundi(n / 1000.0)

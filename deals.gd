@@ -95,7 +95,12 @@ static func bought(save: Dictionary) -> Array:
 	var s = save.get("deals", {})
 	if typeof(s) != TYPE_DICTIONARY or int(s.get("day", -1)) < day():   # "<": a clock set back does not re-open a deal bought "tomorrow"
 		return []
-	return Array(s.get("bought", []))
+	var out: Array = Array(s.get("bought", [])).duplicate()
+	if int(s.get("day", -1)) > day():
+		# a clock set back shows an earlier day's three OTHER deals: they count as taken too (night round 4)
+		for deal in today():
+			out.append(String(deal.id))
+	return out
 
 static func off_percent(deal: Dictionary) -> int:
 	return roundi(100.0 * (1.0 - float(deal.cost) / float(deal.was)))

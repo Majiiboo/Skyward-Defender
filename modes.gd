@@ -699,7 +699,8 @@ func _daily_sheet() -> void:
 	sv.add_child(pips)
 	var stxt := "Come back daily: +1 crystal a day"
 	if streak > 0:
-		stxt = "Streak day %d  ·  +%d crystals" % [streak, streak]
+		# the bonus today's win pays (pay_streak, as on the Win row above); it read one crystal short (night round 4)
+		stxt = ("Streak day %d  ·  +%d crystals" % [streak, streak]) if won_today else ("Win today: day %d  ·  +%d crystals" % [pay_streak, pay_streak])
 	var sl := UIKit.label(stxt, 11, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
 	sl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	sv.add_child(sl)

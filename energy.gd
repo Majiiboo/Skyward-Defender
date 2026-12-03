@@ -41,7 +41,7 @@ static func update(save: Dictionary) -> int:
 			e = mini(MAX, e + gained)
 			t += gained * REGEN_S
 	if e >= MAX:
-		t = now
+		t = maxf(t, now)   # never backwards: a clock set back must not start the refill hours early (night round 4)
 	save["energy"] = e
 	save["energy_t"] = t
 	return e
@@ -60,7 +60,7 @@ static func try_spend(save: Dictionary, n: int) -> bool:
 	var was_full := e >= MAX
 	save["energy"] = e - n
 	if was_full:
-		save["energy_t"] = Time.get_unix_time_from_system()   # the refill clock starts now
+		save["energy_t"] = maxf(Time.get_unix_time_from_system(), float(save.get("energy_t", 0.0)))   # the refill clock starts now (never backwards)
 	return true
 
 # Pay for a stage from the saved file; true = go ahead. Shows the "not enough" box on

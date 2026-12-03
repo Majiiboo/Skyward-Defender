@@ -31,50 +31,17 @@ static func mark(save: Dictionary) -> void:
 	save["seen_build"] = BuildInfo.BUILD
 
 static func show(host: Control) -> void:
-	var layer := Control.new()
-	layer.set_anchors_preset(Control.PRESET_FULL_RECT)
-	host.add_child(layer)
-	var dim := Button.new()
-	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
-	var ds := StyleBoxFlat.new()
-	ds.bg_color = Color(0.01, 0.024, 0.055, 0.7)
-	for st in ["normal", "hover", "pressed", "focus"]:
-		dim.add_theme_stylebox_override(st, ds)
-	dim.pressed.connect(func(): UIKit.close_sheet(layer))
-	layer.add_child(dim)
-	var slider := Control.new()
-	slider.set_anchors_preset(Control.PRESET_FULL_RECT)
-	slider.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	layer.add_child(slider)
-	var sheet := PanelContainer.new()
-	var ss := UIKit.box(UIKit.CARD, Color(1, 1, 1, 0.06), 28)
-	ss.corner_radius_bottom_left = 0
-	ss.corner_radius_bottom_right = 0
-	ss.content_margin_left = 18
-	ss.content_margin_right = 18
-	ss.content_margin_top = 14
-	ss.content_margin_bottom = 22
-	sheet.add_theme_stylebox_override("panel", ss)
-	sheet.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	sheet.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	slider.add_child(sheet)
-	dim.modulate.a = 0.0
-	dim.create_tween().tween_property(dim, "modulate:a", 1.0, 0.2)
-	slider.position.y = 800.0
-	slider.create_tween().tween_property(slider, "position:y", 0.0, 0.34).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	var v := VBoxContainer.new()
+	# THE HOUSE SHEET (night round 4): a hand copy of the old drawer before (flat dim, no drag, GOT IT on the
+	# swipe-home strip, no z order, its own scroll box); now UIKit.sheet_frame: the body scrolls by itself
+	var fr := UIKit.sheet_frame(host)
+	var v: VBoxContainer = fr.body
 	v.add_theme_constant_override("separation", 7)
-	sheet.add_child(v)
 	v.add_child(Commander.header("What's new", "Build %s" % BuildInfo.BUILD))
-	# big, easy text; the list scrolls (Rudy, dev265: small writing in a lot of boxes)
-	var sc := ScrollContainer.new()
-	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	sc.custom_minimum_size = Vector2(0, minf(host.size.y * 0.58, 520.0))
-	v.add_child(sc)
+	# big, easy text; the list scrolls with the sheet's body (Rudy, dev265: small writing in a lot of boxes)
 	var list := VBoxContainer.new()
 	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	list.add_theme_constant_override("separation", 10)
-	sc.add_child(list)
+	v.add_child(list)
 	for n in NOTES:
 		var row := PanelContainer.new()
 		row.add_theme_stylebox_override("panel", UIKit.box(Color(UIKit.CARD_HI, 0.5), Color(1, 1, 1, 0.04), 18, 1))
@@ -96,5 +63,5 @@ static func show(host: Control) -> void:
 		list.add_child(row)
 	var go := UIKit.gold_button("GOT IT", 17)
 	go.custom_minimum_size = Vector2(0, 50)
-	go.pressed.connect(func(): UIKit.close_sheet(layer))
-	v.add_child(go)
+	go.pressed.connect(fr.close)
+	(fr.foot as VBoxContainer).add_child(go)

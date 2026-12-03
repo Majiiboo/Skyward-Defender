@@ -609,7 +609,7 @@ static func daily_reward(save: Dictionary) -> Dictionary:
 static func daily_won(save: Dictionary, d: int = -1) -> bool:
 	if d < 0:
 		d = day()
-	if int(save.get("daily_day", -1)) == d:
+	if int(save.get("daily_day", -1)) >= d:   # ">=": a clock set back never makes a new first win
 		return false
 	var s := _daily(save)
 	s.streak = clampi(daily_streak(save, d) + 1, 1, STREAK_MAX)
@@ -630,6 +630,9 @@ static func daily_finish(save: Dictionary, won: bool, hull_share: float, hp_lost
 	var got := daily_steps(won, hull_share, hp_lost)
 	if got <= 0:
 		return {"steps": 0, "new": 0, "reward": {}, "streak": daily_streak(save, d), "streak_up": false}
+	if int(_daily(save).day) > d or int(save.get("daily_day", -1)) > d:
+		# the phone clock was set back past a day already played: nothing is paid again (night round 4)
+		return {"steps": got, "new": 0, "reward": {}, "streak": daily_streak(save, d), "streak_up": false}
 	var before := daily_streak(save, d)
 	var first := daily_won(save, d)
 	var s := _daily(save)

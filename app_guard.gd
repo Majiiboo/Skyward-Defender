@@ -101,6 +101,16 @@ static func close_top_sheet(host: Node) -> bool:
 		var layer := host.get_child(i) as Control
 		if layer == null or not layer.visible or layer.is_queued_for_deletion() or layer.has_meta("closing") or layer.get_child_count() == 0:   # (a sheet sliding out: Back goes to the one under it)
 			continue
+		# A LAYER WITH ITS OWN BACK (night round 4): a full-screen page or moment that is not a dim-first sheet (the
+		# weapon page, an unlock moment, the pod opening, Home's menu drop-down) names what Back does with
+		# set_meta("back", callable). A sheet open INSIDE it closes first.
+		if layer.has_meta("back"):
+			if close_top_sheet(layer):
+				return true
+			var cb = layer.get_meta("back")
+			if cb is Callable and (cb as Callable).is_valid():
+				(cb as Callable).call()
+				return true
 		var dim: Button = null   # the first Control child: a BackBufferCopy may stand before the dim (review 2026-12-02: Back closed no pop-up)
 		for ch in layer.get_children():
 			if ch is Control:

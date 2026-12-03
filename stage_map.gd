@@ -56,6 +56,7 @@ const POD_KEYS := ["u", "e", "l"]   # the three star chests of a planet: Luna's 
 const GOALS := ["Clear the stage", "Base hull above half", "Take no damage"]   # the three stars (battle _objectives)
 
 var unlocked := 1
+var _cleared := 0   # stages really cleared on this ladder: past the last one `unlocked` stays at 60 (night round 4)
 var _bounty_won := {}            # stages whose bounty is won (the medal on the trail)
 var selected := 1
 var stars := {}
@@ -106,6 +107,7 @@ func _ready() -> void:
 	var elite_open: bool = DevTools.on or (Unlocks.open(_d, "elite") and Turrets.pilot_level(int(_d.get("pilot_xp", 0))) >= 10)
 	elite = elite_open and bool(root.get_meta("campaign_elite", false))
 	unlocked = StageData.elite_top(_d) if elite else StageData.stage_top(_d)   # dev mode: every stage
+	_cleared = (unlocked - 1) if DevTools.on else mini((int(_d.get("elite_unlocked", 1)) if elite else int(_d.get("stage_unlocked", 1))) - 1, StageData.MAX_STAGE)
 	for bs in range(Bounties.BOUNTY_FROM, StageData.MAX_STAGE + 1):
 		if Bounties.done(_d, bs):
 			_bounty_won[bs] = true
@@ -541,9 +543,9 @@ func _draw_path(s: int) -> void:
 	var dn := dv / ln
 	var d0 := 44.0 if StageData.boss_kind(s) == "" else 118.0   # clear of the deck (a boss: of its picture)
 	var d1 := ln - _under(s + 1) - 34.0
-	var done := s < unlocked
+	var done := s < unlocked or s < _cleared
 	var col := ELITE if elite else CYAN
-	if s + 1 == unlocked:
+	if s + 1 == unlocked and s + 1 > _cleared:
 		col = GOLD
 	var ban := _banner_rect(StageData.area_index(s + 1)).grow(12.0)
 	var crosses := StageData.area_stage(s) == 10
@@ -566,7 +568,7 @@ func _draw_path(s: int) -> void:
 			_trail.draw_set_transform(q, 0.0, Vector2(1.0, 0.44))
 			_trail.draw_arc(Vector2.ZERO, sw * 0.47, 0.0, TAU, 28, Color(col, 0.8), 2.2, true)
 			_trail.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-	if s + 1 == unlocked and not crosses:
+	if s + 1 == unlocked and s + 1 > _cleared and not crosses:
 		var u := fposmod(t * 0.45, 1.0)
 		var sp := p0 + dn * lerpf(d0, d1, u)
 		var al := sin(u * PI)
@@ -579,8 +581,8 @@ func _draw_node(s: int) -> void:
 	var p := _node_pos(s) + Vector2(0.0, _lift(s))
 	var pw := _pw(s)
 	var ph := _ph(s)
-	var cleared := s < unlocked
-	var current := s == unlocked
+	var cleared := s < unlocked or s <= _cleared
+	var current := s == unlocked and not cleared
 	var locked := s > unlocked
 	var col := ELITE if elite else CYAN   # cleared = cyan on every planet (gold is kept for the one stage to play)
 	var breathe := 0.5 + 0.5 * sin(t * 3.0)
@@ -807,7 +809,7 @@ func _draw_banner(a: int) -> void:
 		_trail.draw_string(_font, Vector2(x + 22.0, bar.position.y + 2.0), "Beat the %s" % String(StageData.AREAS[a - 1].boss), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(MUTED, 0.9))
 		return
 	if elite:   # Elite has no stars: how far up this planet you are
-		var done := clampi(unlocked - 1 - a * 10, 0, 10)
+		var done := clampi(_cleared - a * 10, 0, 10)
 		_trail.draw_string(_title_font, Vector2(x, bar.position.y + 9.0), "%d / 10" % done, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, ELITE)
 		_bar_fill(bar, float(done) / 10.0, ELITE)
 		return
@@ -883,7 +885,7 @@ func _bar_fill(bar: Rect2, share: float, col: Color) -> void:
 
 # over the hero: the PLAY chip, rising and settling above his head
 func _draw_over() -> void:
-	if _scroll == null or _rig == null or not _rig.visible:
+	if _scroll == null or _rig == null or not _rig.visible or unlocked <= _cleared:
 		return
 	var hp := _hero_at()
 	var c := hp + Vector2(0.0, -RIG_UP - RIG_H * 0.62 - 12.0 - sin(t * 3.0) * 2.5)
@@ -931,7 +933,7 @@ func _draw_sticky() -> void:
 	if wk != null:
 		_sticky.draw_texture_rect(wk, Rect2(nx, 6.0, 16.0, 16.0), false)
 	if elite:
-		_sticky.draw_string(_title_font, Vector2(w - SIDE - 120.0, 19.0), "%d / 10" % clampi(unlocked - 1 - a * 10, 0, 10), HORIZONTAL_ALIGNMENT_RIGHT, 120.0, 13, ELITE)
+		_sticky.draw_string(_title_font, Vector2(w - SIDE - 120.0, 19.0), "%d / 10" % clampi(_cleared - a * 10, 0, 10), HORIZONTAL_ALIGNMENT_RIGHT, 120.0, 13, ELITE)
 	elif StageData.area_index(unlocked) >= a:
 		_sticky.draw_string(_title_font, Vector2(w - SIDE - 120.0, 19.0), "★ %d / 30" % (int(_pstars[a]) if a < _pstars.size() else 0), HORIZONTAL_ALIGNMENT_RIGHT, 120.0, 13, GOLD)
 	else:
@@ -1140,7 +1142,7 @@ func _open_card(s: int) -> void:
 			gv.add_child(row)
 		v.add_child(gp)
 		# a first clear pays once: pilot XP, and whatever the stage opens
-		if s == unlocked and not DevTools.on:
+		if s == unlocked and s > _cleared and not DevTools.on:
 			var rw := HBoxContainer.new()
 			rw.alignment = BoxContainer.ALIGNMENT_CENTER
 			rw.add_theme_constant_override("separation", 8)

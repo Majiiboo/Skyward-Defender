@@ -127,60 +127,21 @@ static func _row(head: String, body: String) -> Control:
 
 # the shared bottom sheet: returns the list the rows go into
 static func _sheet(host: Control, title: String, sub: String) -> VBoxContainer:
-	var layer := Control.new()
-	layer.set_anchors_preset(Control.PRESET_FULL_RECT)
-	layer.z_index = 30
-	host.add_child(layer)
-	var dim := Button.new()
-	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
-	var ds := StyleBoxFlat.new()
-	ds.bg_color = Color(0.01, 0.024, 0.055, 0.7)
-	for st in ["normal", "hover", "pressed", "focus"]:
-		dim.add_theme_stylebox_override(st, ds)
-	dim.pressed.connect(func(): UIKit.close_sheet(layer))
-	layer.add_child(dim)
-	var slider := Control.new()
-	slider.set_anchors_preset(Control.PRESET_FULL_RECT)
-	slider.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	layer.add_child(slider)
-	var sheet := PanelContainer.new()
-	var ss := UIKit.box(UIKit.CARD, Color(1, 1, 1, 0.06), 28)
-	ss.corner_radius_bottom_left = 0
-	ss.corner_radius_bottom_right = 0
-	ss.content_margin_left = 16
-	ss.content_margin_right = 16
-	ss.content_margin_top = 14
-	ss.content_margin_bottom = 18
-	sheet.add_theme_stylebox_override("panel", ss)
-	sheet.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	sheet.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	slider.add_child(sheet)
-	var v := VBoxContainer.new()
+	# THE HOUSE SHEET (night round 4): a hand-built drawer before, with a GOLD "CLOSE" as its only button (the gold
+	# button is for the action; Close is the outline one), a flat dim, no gesture inset and a fixed-height list; now
+	# UIKit.sheet_frame (over Settings: z 30), the list scrolls with the body, Close pinned at the foot
+	var fr := UIKit.sheet_frame(host)
+	(fr.layer as Control).z_index = 30
+	var v: VBoxContainer = fr.body
 	v.add_theme_constant_override("separation", 8)
-	sheet.add_child(v)
-	v.add_child(UIKit.sheet_grip())
 	v.add_child(UIKit.popup_title(title))
 	v.add_child(UIKit.label(sub, 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
-	var sc := ScrollContainer.new()
-	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	sc.custom_minimum_size = Vector2(0, minf(host.size.y * 0.62, 560.0))
-	v.add_child(sc)
 	var list := VBoxContainer.new()
 	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	list.add_theme_constant_override("separation", 8)
-	sc.add_child(list)
-	UIKit.smooth_scroll(sc)
-	# a drawer like every house sheet (2026-12-02 motion pass): drag it down by its handle or head to close it, the
-	# list hands the drag over at its top; it rises and leaves the same way (sheet_drag.gd)
-	ss.content_margin_bottom += SheetDrag.LIP
-	sheet.offset_bottom = SheetDrag.LIP
-	sheet.set_meta("lip", true)
-	layer.set_meta("slider", slider)
-	layer.set_meta("panel", sheet)
-	var drag := SheetDrag.attach(layer, dim, slider, sheet, sc, func(): UIKit.close_sheet(layer))
-	drag.rise()   # (the dim fades in with it)
-	var ok := UIKit.gold_button("CLOSE", 15)
-	ok.custom_minimum_size = Vector2(0, 48)
-	ok.pressed.connect(func(): UIKit.close_sheet(layer))
-	v.add_child(ok)
+	v.add_child(list)
+	var x := UIKit.ghost_button("Close", 13)
+	x.custom_minimum_size = Vector2(0, 40)
+	x.pressed.connect(fr.close)
+	(fr.foot as VBoxContainer).add_child(x)
 	return list

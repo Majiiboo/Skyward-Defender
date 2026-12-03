@@ -50,6 +50,7 @@ static func read(save: Dictionary) -> Dictionary:
 		for id in lv:
 			if PROJECTS.has(id):
 				out.levels[id] = clampi(int(lv[id]), 0, MAX_LEVEL)
+	out["hw"] = maxi(int(r.get("hw", 0)), 0)   # the lab's high-water clock (night round 4, _now_for)
 	if PROJECTS.has(String(r.get("last", ""))):
 		out.last = String(r.last)
 	if PROJECTS.has(String(r.get("active", ""))):
@@ -126,7 +127,15 @@ static func time_s(lv: int) -> int:
 static func left_s(r: Dictionary) -> int:
 	if String(r.active) == "":
 		return -1
-	return maxi(int(r.done_at) - now(), 0)
+	# never more than one full level (night round 4): a phone clock set back after the start showed "26h" on a
+	# 24 h project and asked a rush price above a full rush
+	return clampi(int(r.done_at) - now(), 0, time_s(level(r, String(r.active))))
+
+# THE LAB'S CLOCK ONLY MOVES FORWARD (night round 4): a project started with the phone clock set back ended in the
+# real past and could be collected at once. A start counts from the latest time the lab has seen: this clock or the
+# lab's own stamp "hw" (written on every start, collect and rush).
+static func _now_for(r: Dictionary) -> int:
+	return maxi(now(), int(r.get("hw", 0)))
 
 static func ready(save: Dictionary) -> bool:
 	return open(save) and left_s(read(save)) == 0
@@ -159,7 +168,8 @@ static func start(save: Dictionary, id: String) -> String:
 		return why
 	r.active = id
 	r.last = id
-	r.done_at = now() + time_s(level(r, id))
+	r.hw = _now_for(r)
+	r.done_at = int(r.hw) + time_s(level(r, id))
 	save["research"] = r
 	return ""
 
@@ -172,6 +182,7 @@ static func collect(save: Dictionary) -> String:
 	r.levels[id] = mini(level(r, id) + 1, MAX_LEVEL)
 	r.active = ""
 	r.done_at = 0
+	r.hw = _now_for(r)
 	save["research"] = r
 	return id
 
@@ -192,6 +203,7 @@ static func rush(save: Dictionary) -> String:
 			return "%d crystals needed" % c
 		save["crystals"] = int(save.get("crystals", 0)) - c
 	r.done_at = now()
+	r.hw = _now_for(r)
 	save["research"] = r
 	return ""
 

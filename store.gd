@@ -1108,53 +1108,20 @@ func _chest_sheet(tier: String) -> void:
 	var mats := Materials.read(d)
 	var keys := int(mats.get(c.key, 0)) if String(c.key) != "" else 0
 	var crystals := int(d.get("crystals", 0))
-	var layer := Control.new()
-	layer.set_anchors_preset(Control.PRESET_FULL_RECT)
-	add_child(layer)
-	var dim := Button.new()
-	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
-	var ds := StyleBoxFlat.new()
-	ds.bg_color = Color(0.01, 0.024, 0.055, 0.62)
-	for st in ["normal", "hover", "pressed", "focus"]:
-		dim.add_theme_stylebox_override(st, ds)
-	dim.pressed.connect(func(): UIKit.close_sheet(layer))
-	layer.add_child(dim)
-	dim.modulate.a = 0.0
-	dim.create_tween().tween_property(dim, "modulate:a", 1.0, 0.2)
-	var sheet := PanelContainer.new()
-	var ss := UIKit.box(UIKit.CARD, Color(1, 1, 1, 0.06), 28)
-	ss.corner_radius_bottom_left = 0
-	ss.corner_radius_bottom_right = 0
-	ss.content_margin_left = 18
-	ss.content_margin_right = 18
-	ss.content_margin_top = 12
-	ss.content_margin_bottom = 22
-	sheet.add_theme_stylebox_override("panel", ss)
-	# the sheet hangs from the bottom of a full-screen slider; the slider moves, so the sheet's own
-	# layout (its height follows its wrapped text) is never fought by the animation
-	var slider := Control.new()
-	slider.set_anchors_preset(Control.PRESET_FULL_RECT)
-	slider.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	layer.add_child(slider)
-	sheet.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	sheet.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	slider.add_child(sheet)
-	slider.position.y = 700.0
-	slider.create_tween().tween_property(slider, "position:y", 0.0, 0.34).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 12)
-	sheet.add_child(v)
-	var head := HBoxContainer.new()
-	if String(c.key) != "":
-		head.add_child(UIKit.iconed(Materials.icon(String(c.key)), str(keys), 15, UIKit.TEXT, 22.0))
-	var sp := Control.new()
-	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	head.add_child(sp)
+	# THE HOUSE SHEET (night round 4): it was a hand-built drawer (flat dim, no drag, no screen copy, the Buy row on
+	# the swipe-home strip, Close at the top right); now UIKit.sheet_frame like every other sheet: lit in the pod's
+	# colour, the buttons pinned at the foot with Close last, and a button slides the sheet away instead of a hard cut
+	var fr := UIKit.sheet_frame(self, Callable(), Color(col, 0.8))
+	var layer: Control = fr.layer
+	var v: VBoxContainer = fr.body
+	var foot: VBoxContainer = fr.foot
+	if String(c.key) != "":   # the Keycards held, small over the pod
+		var kc := UIKit.iconed(Materials.icon(String(c.key)), str(keys), 15, UIKit.TEXT, 22.0)
+		kc.alignment = BoxContainer.ALIGNMENT_CENTER
+		v.add_child(kc)
 	var x := UIKit.ghost_button("Close", 13)
-	x.custom_minimum_size = Vector2(80, 44)
-	x.pressed.connect(func(): UIKit.close_sheet(layer))
-	head.add_child(x)
-	v.add_child(head)
+	x.custom_minimum_size = Vector2(0, 40)
+	x.pressed.connect(fr.close)
 	v.add_child(_floating(UIKit.ic("chest2_%s_closed" % tier, String(c.icon)), 150.0, 0.0, HomeProp.pic_scale(tier), _pod_col(tier)))
 	v.add_child(UIKit.title(String(c.name), 26, col.lerp(Color.WHITE, 0.4), HORIZONTAL_ALIGNMENT_CENTER))
 	if int(c.pity) > 0:
@@ -1171,9 +1138,9 @@ func _chest_sheet(tier: String) -> void:
 			var fb := UIKit.gold_button("OPEN FREE", 20)
 			fb.custom_minimum_size = Vector2(0, 56)
 			fb.pressed.connect(func():
-				layer.queue_free()
+				UIKit.close_sheet(layer)
 				_open_many(tier, "free", 1))
-			v.add_child(fb)
+			foot.add_child(fb)
 		else:
 			v.add_child(UIKit.label("Next free open in %s" % left_text(left_s), 13, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
 	else:
@@ -1190,28 +1157,28 @@ func _chest_sheet(tier: String) -> void:
 			kb.disabled = keys < n
 			var nn: int = n
 			kb.pressed.connect(func():
-				layer.queue_free()
+				UIKit.close_sheet(layer)
 				_open_many(tier, "key", nn))
 			kr.add_child(kb)
-		v.add_child(kr)
-	if int(c.crystals) <= 0:   # earned only (the Epic Pod): no Buy row
-		return
-	var br := HBoxContainer.new()
-	br.add_theme_constant_override("separation", 10)
-	for n in ([1, 10] if (crystals >= int(c.crystals) * 9 or DevTools.on) else [1]):   # Buy 10 only when it can be paid
-		var price: int = int(c.crystals) * (9 if n == 10 else 1)   # ten for the price of nine
-		var bb := UIKit.teal_button("Buy %d  ·  %d%s" % [n, price, "  (-10%)" if n == 10 else ""], 14)
-		bb.icon = UIKit.ic("ic_crystal", "ui_crystal")
-		bb.add_theme_constant_override("icon_max_width", 18)
-		bb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		bb.custom_minimum_size = Vector2(0, 50)
-		bb.disabled = crystals < price and not DevTools.on
-		var nn: int = n
-		bb.pressed.connect(func():
-			layer.queue_free()
-			_open_many(tier, "crystals", nn))
-		br.add_child(bb)
-	v.add_child(br)
+		foot.add_child(kr)
+	if int(c.crystals) > 0:   # earned only (the Epic Pod): no Buy row
+		var br := HBoxContainer.new()
+		br.add_theme_constant_override("separation", 10)
+		for n in ([1, 10] if (crystals >= int(c.crystals) * 9 or DevTools.on) else [1]):   # Buy 10 only when it can be paid
+			var price: int = int(c.crystals) * (9 if n == 10 else 1)   # ten for the price of nine
+			var bb := UIKit.teal_button("Buy %d  ·  %d%s" % [n, price, "  (-10%)" if n == 10 else ""], 14)
+			bb.icon = UIKit.ic("ic_crystal", "ui_crystal")
+			bb.add_theme_constant_override("icon_max_width", 18)
+			bb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			bb.custom_minimum_size = Vector2(0, 50)
+			bb.disabled = crystals < price and not DevTools.on
+			var nn: int = n
+			bb.pressed.connect(func():
+				UIKit.close_sheet(layer)
+				_open_many(tier, "crystals", nn))
+			br.add_child(bb)
+		foot.add_child(br)
+	foot.add_child(x)   # Close, last and pinned at the foot like every house sheet
 
 # open a chest n times (Open 10 / Buy 10): one reward screen with everything added up
 func _open_many(tier: String, how: String, n: int) -> void:
@@ -1953,6 +1920,9 @@ func _dbg_moment(what: String = "speed") -> void:
 # capture hook: the Daily Spin sheet
 func _dbg_spin() -> void:
 	SpinSheet.show(self)
+
+func _dbg_pod_sheet(t: String = "u") -> void:   # capture hook: a pod's sheet (CAP_CALL="_dbg_pod_sheet|e")
+	_chest_sheet(t)
 
 # capture hook (REVIEW-pods.md): a pod opening with a FIXED sample reward, held at a named moment.
 # spec "tier:what:stop": what = three (three plain cards), main (the pod's own best card), bonus (a bonus find),

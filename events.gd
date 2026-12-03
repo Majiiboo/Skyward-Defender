@@ -101,9 +101,11 @@ static func stage(save: Dictionary) -> int:
 static func state(save: Dictionary) -> Dictionary:
 	_sync(save)
 	var e = save.get("event", {})
-	if typeof(e) != TYPE_DICTIONARY or int(e.get("week", -1)) != week():
+	# only an OLDER saved week is stale (night round 4): a phone clock set back must neither hand out a fresh
+	# track to fill again nor wipe this week's points; a week saved ahead of the clock is kept as it is
+	if typeof(e) != TYPE_DICTIONARY or int(e.get("week", -1)) < week():
 		return {"week": week(), "points": 0, "claimed": 0}
-	return {"week": week(), "points": maxi(int(e.get("points", 0)), 0), "claimed": clampi(int(e.get("claimed", 0)), 0, TRACK.size())}
+	return {"week": maxi(int(e.get("week", -1)), week()), "points": maxi(int(e.get("points", 0)), 0), "claimed": clampi(int(e.get("claimed", 0)), 0, TRACK.size())}
 
 # the points a fight pays: a win, +5 with the hull above half, +5 with the hero untouched; 5 for a loss
 static func points_for(won: bool, hull_share: float, hp_lost: float) -> int:
@@ -133,6 +135,25 @@ static func next_step(save: Dictionary) -> Dictionary:
 
 static func claimable(save: Dictionary) -> bool:
 	return int(state(save).claimed) < reached(save)
+
+# A WEEK THAT ENDED (night round 4): the track steps it reached but nobody claimed were lost when the week
+# turned over. Hub calls this on opening Home: it pays them and starts the new week. Returns what it paid.
+static func settle_week(save: Dictionary) -> Dictionary:
+	var e = save.get("event", {})
+	if typeof(e) != TYPE_DICTIONARY or int(e.get("week", -1)) < 0 or int(e.get("week", -1)) >= week():
+		return {}
+	var pts := maxi(int(e.get("points", 0)), 0)
+	var out := {}
+	for i in range(clampi(int(e.get("claimed", 0)), 0, TRACK.size()), TRACK.size()):
+		if pts < int(TRACK[i].points):
+			break
+		var r: Dictionary = TRACK[i].reward
+		for k in r:
+			out[k] = int(out.get(k, 0)) + int(r[k])
+	save["event"] = {"week": week(), "points": 0, "claimed": 0}
+	if not out.is_empty():
+		Progress.grant(save, out)
+	return out
 
 # take the next reward on the track; returns it ({} = nothing to take)
 static func claim_next(save: Dictionary) -> Dictionary:
@@ -242,7 +263,7 @@ static func tokens(save: Dictionary) -> int:
 
 static func shop_bought(save: Dictionary, id: String) -> int:
 	var s = save.get("event_shop", {})
-	if typeof(s) != TYPE_DICTIONARY or int(s.get("week", -1)) != week():
+	if typeof(s) != TYPE_DICTIONARY or int(s.get("week", -1)) < week():   # "<": a week saved ahead of a clock set back keeps its limits
 		return 0
 	var b = s.get("bought", {})
 	return int(b.get(id, 0)) if typeof(b) == TYPE_DICTIONARY else 0
@@ -281,8 +302,10 @@ static func shop_buy(save: Dictionary, id: String) -> String:
 	var n := shop_bought(save, id) + 1
 	var s = save.get("event_shop", {})
 	var b: Dictionary = {}
-	if typeof(s) == TYPE_DICTIONARY and int(s.get("week", -1)) == week() and typeof(s.get("bought", {})) == TYPE_DICTIONARY:
+	var sw := week()
+	if typeof(s) == TYPE_DICTIONARY and int(s.get("week", -1)) >= week() and typeof(s.get("bought", {})) == TYPE_DICTIONARY:
 		b = s.bought
+		sw = int(s.get("week", -1))
 	b[id] = n
-	save["event_shop"] = {"week": week(), "bought": b}
+	save["event_shop"] = {"week": sw, "bought": b}
 	return ""

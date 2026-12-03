@@ -3336,6 +3336,7 @@ func _weapons_screen(old: Control = null) -> void:
 	head.add_theme_constant_override("separation", 8)
 	var back := UIKit.ghost_button("Back", 12)
 	back.custom_minimum_size = UIKit.BACK_SIZE
+	layer.set_meta("back", func(): UIKit.close_sheet(layer))   # the phone's Back: a drawer on the page first, then the page (app_guard.gd; night round 4)
 	back.pressed.connect(func(): UIKit.close_sheet(layer))
 	head.add_child(back)
 	var nm := UIKit.title(GearData.weapon_name(eq, hid), 20, UIKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
@@ -3759,42 +3760,14 @@ func _level_sheet() -> void:
 		return
 	if is_instance_valid(_lvl_layer):
 		_lvl_layer.queue_free()
-	var layer := Control.new()
+	# THE HOUSE SHEET (night round 4): a hand copy of the old drawer before (flat dim, no drag, the gold button on the
+	# swipe-home strip, Close in the head); now UIKit.sheet_frame, lit in his element, LEVEL UP and Close at the foot
+	var fr := UIKit.sheet_frame(self, Callable(), Color(Heroes.element_color(Heroes.element_of(id)), 0.8))
+	var layer: Control = fr.layer
 	_lvl_layer = layer
-	layer.set_anchors_preset(Control.PRESET_FULL_RECT)
-	add_child(layer)
-	var dim := Button.new()
-	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
-	var ds := StyleBoxFlat.new()
-	ds.bg_color = Color(0.01, 0.024, 0.055, 0.62)
-	for st in ["normal", "hover", "pressed", "focus"]:
-		dim.add_theme_stylebox_override(st, ds)
-	dim.pressed.connect(func(): UIKit.close_sheet(layer))
-	layer.add_child(dim)
-	dim.modulate.a = 0.0
-	dim.create_tween().tween_property(dim, "modulate:a", 1.0, 0.2)
-	var slider := Control.new()
-	slider.set_anchors_preset(Control.PRESET_FULL_RECT)
-	slider.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	layer.add_child(slider)
-	var sheet := PanelContainer.new()
-	var ss := UIKit.box(UIKit.CARD, Color(1, 1, 1, 0.06), 28)
-	ss.corner_radius_bottom_left = 0
-	ss.corner_radius_bottom_right = 0
-	ss.content_margin_left = 18
-	ss.content_margin_right = 18
-	ss.content_margin_top = 14
-	ss.content_margin_bottom = 22
-	sheet.add_theme_stylebox_override("panel", ss)
-	sheet.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	sheet.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	slider.add_child(sheet)
-	slider.position.y = 700.0
-	slider.create_tween().tween_property(slider, "position:y", 0.0, 0.34).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 12)
-	sheet.add_child(v)
-	# the head: his face, name, element + rarity, Close
+	var v: VBoxContainer = fr.body
+	var foot: VBoxContainer = fr.foot
+	# the head: his face, name, element + rarity
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 12)
 	var face := TextureRect.new()
@@ -3821,11 +3794,6 @@ func _level_sheet() -> void:
 	tags.add_child(rar)
 	nv.add_child(tags)
 	head.add_child(nv)
-	var x := UIKit.ghost_button("Close", 13)
-	x.custom_minimum_size = Vector2(80, 44)
-	x.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	x.pressed.connect(func(): UIKit.close_sheet(layer))
-	head.add_child(x)
 	v.add_child(head)
 	# the ladder: ten pips, Common to Mythic V, his step ringed
 	var ladder := Control.new()
@@ -3916,9 +3884,13 @@ func _level_sheet() -> void:
 	go.button_down.connect(_lvl_press_down)
 	go.button_up.connect(func(): _lvl_token += 1)
 	go.pressed.connect(_lvl_pressed)
-	v.add_child(go)
+	foot.add_child(go)
 	var hint := UIKit.label("", 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
-	v.add_child(hint)
+	foot.add_child(hint)
+	var x := UIKit.ghost_button("Close", 13)
+	x.custom_minimum_size = Vector2(0, 40)
+	x.pressed.connect(fr.close)
+	foot.add_child(x)
 	_lv_ui = {"id": id, "face": face, "rar": rar, "ladder": ladder, "lv": lv_l, "bar": bar, "cap": cap_l, "rows": rows,
 		"perk": perk, "perk_t": perk_t, "perk_s": perk_s, "needs": needs, "go": go, "go_box": gb, "go_cost": gcost, "hint": hint, "ab": ab_l, "cd": cd_row}
 	_lvl_refresh(false)
@@ -4552,49 +4524,35 @@ func _ability_sheet(slide: bool = true) -> void:
 	if not Heroes.owned(hero, id):
 		_toast("Unlock him first")
 		return
-	if is_instance_valid(_abl_layer):
-		_abl_layer.queue_free()
-	var layer := Control.new()
-	_abl_layer = layer
-	layer.set_anchors_preset(Control.PRESET_FULL_RECT)
-	add_child(layer)
-	var dim := Button.new()
-	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
-	var ds := StyleBoxFlat.new()
-	ds.bg_color = Color(0.01, 0.024, 0.055, 0.62)
-	for st in ["normal", "hover", "pressed", "focus"]:
-		dim.add_theme_stylebox_override(st, ds)
-	dim.pressed.connect(func(): UIKit.close_sheet(layer))
-	layer.add_child(dim)
-	var slider := Control.new()
-	slider.set_anchors_preset(Control.PRESET_FULL_RECT)
-	slider.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	layer.add_child(slider)
-	var sheet := PanelContainer.new()
-	var ss := UIKit.box(UIKit.CARD, Color(1, 1, 1, 0.06), 28)
-	ss.corner_radius_bottom_left = 0
-	ss.corner_radius_bottom_right = 0
-	ss.content_margin_left = 18
-	ss.content_margin_right = 18
-	ss.content_margin_top = 14
-	ss.content_margin_bottom = 22
-	sheet.add_theme_stylebox_override("panel", ss)
-	sheet.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	sheet.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	slider.add_child(sheet)
-	if slide:
-		dim.modulate.a = 0.0
-		dim.create_tween().tween_property(dim, "modulate:a", 1.0, 0.2)
-		slider.position.y = 700.0
-		slider.create_tween().tween_property(slider, "position:y", 0.0, 0.34).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 10)
-	sheet.add_child(v)
 	var el := Heroes.element_of(id)
 	var col := Heroes.element_color(el)
+	# THE HOUSE SHEET (night round 4): a hand copy of the old drawer before; now UIKit.sheet_frame (drag, screen copy,
+	# gesture inset, scrolls on a short phone), UPGRADE and Close pinned at the foot. After an upgrade (slide false) the
+	# open sheet is refilled in place: a new frame would rise again
+	var v: VBoxContainer = null
+	var sfoot: VBoxContainer = null
+	var close_cb := Callable()
+	if not slide and is_instance_valid(_abl_layer) and not _abl_layer.has_meta("closing") and _abl_layer.has_meta("abl_body"):
+		v = _abl_layer.get_meta("abl_body") as VBoxContainer
+		sfoot = _abl_layer.get_meta("abl_foot") as VBoxContainer
+		close_cb = _abl_layer.get_meta("abl_close")
+		for c in v.get_children() + sfoot.get_children():
+			c.get_parent().remove_child(c)
+			c.queue_free()
+	else:
+		if is_instance_valid(_abl_layer):
+			_abl_layer.queue_free()
+		var fr := UIKit.sheet_frame(self, Callable(), Color(col, 0.8))
+		_abl_layer = fr.layer
+		v = fr.body
+		sfoot = fr.foot
+		close_cb = fr.close
+		_abl_layer.set_meta("abl_body", v)
+		_abl_layer.set_meta("abl_foot", sfoot)
+		_abl_layer.set_meta("abl_close", close_cb)
 	var ab: Dictionary = Heroes.ABILITIES.get(id, {})
 	var have := Heroes.ability_ups(hero, id)
-	# the head: the element, the move's name, whose it is and its cooldown, Close
+	# the head: the element, the move's name, whose it is and its cooldown
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 12)
 	var ei := TextureRect.new()
@@ -4610,11 +4568,6 @@ func _ability_sheet(slide: bool = true) -> void:
 	nv.add_child(UIKit.title(String(ab.get("name", "Ability")), 22, UIKit.TEXT))
 	nv.add_child(UIKit.label(String(Heroes.ROSTER[id].name), 12, UIKit.SOFT))
 	head.add_child(nv)
-	var x := UIKit.ghost_button("Close", 13)
-	x.custom_minimum_size = Vector2(80, 44)
-	x.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	x.pressed.connect(func(): UIKit.close_sheet(layer))
-	head.add_child(x)
 	v.add_child(head)
 	# FLAVOUR + NUMBERS (Rudy 2026-12-02): what it is in a few words, then, small and quiet, what you get
 	var what := UIKit.label(String(ab.get("text", "")), 14, UIKit.TEXT)
@@ -4689,9 +4642,13 @@ func _ability_sheet(slide: bool = true) -> void:
 	if why == "":
 		go.pressed.connect(_on_ability_up)
 	foot.add_child(go)
-	v.add_child(foot)
+	sfoot.add_child(foot)
 	if have < 3:   # short of shards: where they come from (the chip lists every place); else what else they buy
-		v.add_child(UIKit.label(("%s. His hero quests give them." % why) if why != "" else "Shards also pay for Ascend.", 11, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
+		sfoot.add_child(UIKit.label(("%s. His hero quests give them." % why) if why != "" else "Shards also pay for Ascend.", 11, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
+	var x := UIKit.ghost_button("Close", 13)
+	x.custom_minimum_size = Vector2(0, 40)
+	x.pressed.connect(close_cb)
+	sfoot.add_child(x)
 
 func _on_ability_up() -> void:
 	var id := _view_id
@@ -4721,6 +4678,9 @@ func _dbg_cards_page(hero_id: String = "", tab: String = "0", card: String = "",
 
 func _dbg_ability() -> void:
 	_ability_sheet()
+
+func _dbg_level() -> void:   # capture hook: the Level Up sheet
+	_level_sheet()
 
 # WEAPON MASTERY (Mastery, 2026-11-13): the five steps of the class of the weapon in hand, on the
 # Weapons screen: pips, the next step, the kills toward it, and one gold button once they are in.
