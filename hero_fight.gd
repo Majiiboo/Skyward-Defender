@@ -337,6 +337,22 @@ const LOOK_SETS := {
 			{"p": "tail", "at": Vector2(560, 640), "pv": Vector2(0.927, 0.316), "layer": "back", "kind": "trail", "amt": 0.45},
 		],
 	},
+	# Blaze's Neon Runner (cut_skin_fight.gd blaze_neon): flame mane, his own gauntlet arm, thrusters, thin tail
+	"blaze/neon": {
+		"origin": Vector2(545, 480), "len": 780.0,
+		"body":    {"at": Vector2(545, 480), "pv": Vector2(0.553, 0.058)},
+		"helmet":  {"at": Vector2(500, 330), "pv": Vector2(0.528, 0.57)},
+		"flipper": {"at": Vector2(430, 550), "pv": Vector2(0.916, 0.363)},
+		"arm":     {"at": Vector2(660, 470), "pv": Vector2(0.113, 0.916), "rot": 0.54, "top_rot": 0.54, "skew": -0.54, "hand": 0.814},
+		"leg_l":   {"at": Vector2(485, 700), "pv": Vector2(0.511, 0.066)},
+		"leg_r":   {"at": Vector2(625, 700), "pv": Vector2(0.446, 0.087)},
+		"jets":    [Vector2(425, 688), Vector2(680, 680)],   # the two back thrusters
+		"splay": 0.0,                      # his legs are painted apart already
+		"top_scale": 1.06,                 # his normal picture is len 735
+		"extras": [
+			{"p": "tail", "at": Vector2(552, 690), "pv": Vector2(0.157, 0.046), "layer": "back", "kind": "trail", "amt": 0.6},
+		],
+	},
 	# Ember's Neon Runner (cut_skin_fight.gd ember_neon): green-violet head flame, leather jacket, wings and tail
 	"ember/neon": {
 		"origin": Vector2(510, 470), "len": 640.0,
