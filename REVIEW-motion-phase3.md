@@ -157,3 +157,52 @@ the Expedition board, the Season track at "you are here", the Research Lab scrol
 6. Text and icons while a list moves slowly: sharp, no shimmer; at rest: as sharp as before.
 7. The Campaign trail flung from planet to planet: smooth at 120 Hz (it was the heaviest list to draw).
 8. Leave the Store on its Offers tab half-way down, go Home, come back: it is where you left it.
+
+## Fixed after review (2026-12-03, code review of phase 3)
+
+Seven findings, all real, all fixed (kinetic_scroll.gd, quests.gd, research_page.gd, gear.gd, store.gd,
+hero_cards.gd, sheet_drag.gd, stage_map.gd). Measured on this PC (480 x 960 window, save_rich).
+
+1. **A page opened at a place that belonged to another tab.** Quests, Research and Heroes kept ONE place for the whole
+   page, so Trophies scrolled to 1800 then a hero's "Quests n/10" chip opened Career > Heroes 1800 down. Now the
+   place is kept per tab and sub-tab: `quests/<tab>` (Career and Collection per sub-tab), `research/<group>`,
+   `heroes/<page>`, `store/<tab>/<section>`. A tab change gives the list the new tab's key WITHOUT moving it
+   (KineticScroll.rekey: the old key keeps where it was, the pager's re-base has already placed the page). A page
+   opened by a link (quests_tab / quests_sub / quests_hero / book_cat, gear_page / gear_hero, store_tab / offers_tab /
+   shop_tab / supply_tab) opens at the top of what was asked for. Research has no link: it opens on the running or
+   suggested group, where THAT group was left.
+2. **A waiting place could snap the list under the finger, and a stale one was stored.** A touch on the list now
+   clears a waiting place (remember / keep_across_refill), and so does a drag when it claims; a re-layout during a
+   drag, a fling or a glide no longer applies one at all. A rest or a page exit now stores where the list IS (a
+   waiting place only while the list is hidden, i.e. its content may not be laid out yet).
+3. **Entrances shifted a scrolled list for good.** The anchor-row rule compared a row's live place, which
+   UIKit.reveal / slide_in / swap_in move by hand for a moment. Rows are now compared by where the last sort put them
+   (a row not yet placed is never the anchor). Check: a list scrolled to 1000, reveal, a re-sort mid-rise: before it
+   moved by the rise, now it stays at 1000.00.
+4. **The card book's memory.** The open kind's place is now stored when the sheet closes (and at every rest), and the
+   kind it opens on comes back where it was (the list's own remember, the same as the other pages). Check: Rook's
+   book scrolled to 200, closed, reopened: 200.
+5. **A flick back out of a stretch stretched the far edge.** Let go inside a stretch with a flick toward the content,
+   the stretch now springs home from rest and the flick glides the list; and the edge spring can never paint past 0
+   to the other side (its only overshoot case). Unit check: pulled 200 u past the top, released at 1500 u/s: the far
+   edge never stretches and the list glides (over 300 u).
+6. **The Campaign page at rest redrew whole planets.** The trail is now a piece per STAGE (its deck and the path up
+   from it; banners and notes stay per planet, same stacking order), so at rest only the next stage and the path into
+   it redraw, and only the stages near the screen are drawn at all. New tools/dev/trail_rest_probe.gd (3 runs each,
+   phase-3 trail -> now): at rest, main thread mean 5.1 -> 3.2 ms (worst 6.3 -> 4.2), draw calls 551 -> 519; the open
+   (frames 2-20) worst main thread 13.3 -> 10.0 ms. motion_probe's trail drag + glide: draw calls 531 -> 374 (PASS).
+   Pictures of the trail at its opening place and scrolled 1500 / 4000 / 6000 u: identical, pixel for pixel. (The
+   one-canvas trail from before phase 3 cannot run any more: it used the deleted smooth_scroll; not compared.)
+7. **A list inside a drawer lost the pull down to the drawer.** Before taking a pull down, the drawer now looks once
+   per press for a vertical list inside its body under the finger that is scrolled down; then the touch is that
+   list's (Star Chart "All bonuses", Home's stage intel).
+
+Checks: tools/dev/scroll_memory_check.gd (new, real pages in a window): a link opens at the top, a plain open comes
+back, a tab change keeps the place under the new key, the card book on close / reopen, the entrance re-sort: SCROLL
+MEMORY OK. Unit checks in smoke (motion_unit.gd: drag vs a waiting place, rekey, the flick out of a stretch): SMOKE OK.
+motion_probe scroll rows: all PASS. Long check: MODES OK, 78 of 78. Pictures: captures_review/p3fix_before and
+p3fix_after (Campaign, Quests, Research, Heroes, Heroes > Base, Store, Store > Offers, the card book; at the top and
+scrolled 600 u) and p3fix_before2 / p3fix_after2 (the trail): the same, the only differing pixels are the pointing
+hand's and a breathing glow's animation.
+Not checked: the phone (the at-rest and open numbers above are the PC proxy); finding 7 was read in code and smoke,
+not driven with a real nested list by the probe; the "same place per tab" behaviour has not been felt by hand.
