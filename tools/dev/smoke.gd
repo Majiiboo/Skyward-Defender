@@ -96,8 +96,10 @@ func _initialize() -> void:
 	_check_skins()
 	_check_nav4()
 	_check_fight_sweep()
-	await _check_forge_guide()   # (last: it waits two frames for the Forge page to build itself)
+	_check_sweep_heroes()
+	await _check_forge_guide()   # (it waits two frames for the Forge page to build itself)
 	await _check_home_sweep()    # (after it: Home is built on a test save and needs a few frames)
+	await _check_heroes_page()   # (the Heroes page itself: it waits for the page to build too)
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
 
@@ -4378,3 +4380,177 @@ func _check_home_sweep() -> void:
 	await process_frame
 	Progress.write(keep)
 	DevTools.on = dev0
+
+# HEROES SWEEP (2026-12-02, REVIEW-sweep-heroes.md), the logic: a saved kit keeps its hero and its base, the Star
+# Chart's Back returns to the Heroes tab, unlocking a hero puts the page on him, NEW chips in the card book and
+# on the weapon's ladder (a first look takes what is there as seen)
+func _check_sweep_heroes() -> void:
+	var lk := {"stage_unlocked": 20, "pilot_xp": 99999, "hero": {"selected": "rook", "owned": ["rook", "sparks"]},
+		"base": {"slots": ["shield_gen", "armory", "", ""], "levels": {"shield_gen": 1, "armory": 2, "medbay": 1, "hangar": 1}}}
+	var lv_b: Dictionary = lk.base.levels
+	Loadouts.save_slot(lk, 0, "Rook kit")
+	var hh := Heroes.read(lk)
+	hh.selected = "sparks"
+	lk["hero"] = Heroes.write(hh)
+	lk["base"] = {"slots": ["shield_gen", "medbay", "hangar", ""], "levels": lv_b}
+	Loadouts.save_slot(lk, 1, "Sparks kit")
+	Loadouts.rename(lk, 1, "Sparky")   # (a rename rewrites every kit: their heroes must live through it)
+	_expect(String(Loadouts.read(lk)[0].get("hero", "")) == "rook" and String(Loadouts.read(lk)[1].get("hero", "")) == "sparks", "kits keep their hero through a save and a rename")
+	_expect(Loadouts.apply(lk, 0) and Heroes.selected(Heroes.read(lk)) == "rook", "a kit puts its hero back on duty")
+	var bs: Array = Base.read(lk).slots
+	_expect(String(bs[0]) == "shield_gen" and String(bs[1]) == "armory" and String(bs[2]) == "hangar", "a kit puts its buildings back, and a pod it left empty keeps its building (%s)" % str(bs))
+	_expect(Loadouts.apply(lk, 1) and Heroes.selected(Heroes.read(lk)) == "sparks" and String(Base.read(lk).slots[1]) == "medbay", "and the other kit brings back its own hero and base")
+	lk["base"] = {"slots": ["shield_gen", "hangar", "armory", ""], "levels": lv_b}
+	Loadouts.apply(lk, 0)
+	bs = Base.read(lk).slots
+	_expect(String(bs[1]) == "armory" and String(bs[2]) == "hangar", "a kit's building trades pods with the one it moves, nothing is lost (%s)" % str(bs))
+	var lj = JSON.parse_string(JSON.stringify(lk))
+	_expect(String(Loadouts.read(lj)[1].get("hero", "")) == "sparks" and Array(Loadouts.read(lj)[0].get("base", [])).has("armory"), "kits keep hero and base in the save file")
+	var nb := {"stage_unlocked": 20, "hero": {"selected": "rook", "owned": ["rook"]}}
+	Loadouts.save_slot(nb, 0)
+	_expect(Loadouts.apply(nb, 0) and not nb.has("base"), "a kit does not hand a base to a save before its migration (the turrets' refund)")
+	# the Star Chart is opened only from the Heroes page: its Back returns there; an unlocked hero takes the page
+	var gsrc := FileAccess.get_file_as_string("res://gear.gd")
+	_expect(gsrc.contains("set_meta(\"hub_tab\", \"NavGear\")   # Back returns to Home on the Heroes tab, as from the Forge and the Lab\n\t\t\tUIKit.go(self, \"res://star_chart.tscn\")"), "the Star Chart's Back returns to the Heroes tab")
+	var ou_at := gsrc.find("func _on_unlock(")
+	var ou_end := gsrc.find("\nfunc ", ou_at + 10)
+	var ou := gsrc.substr(ou_at, (ou_end if ou_end > ou_at else gsrc.length()) - ou_at)
+	_expect(ou.contains("\t_select_hero(id)\n") and not ou.contains("PilotRig.set_gear(data)"), "unlocking a hero puts the page on him (weapon view, lit showcase, Weapon tile)")
+	# the card book: what is open at the first look is not NEW; a card a level opens is NEW until tapped
+	var cs := {"stage_unlocked": 30, "pilot_xp": 0, "hero": {"selected": "rook", "owned": ["rook"], "levels": {"rook": 5}}}
+	_expect(HeroCards.news(cs, "rook").is_empty() and Dictionary(cs.get("new_seen", {})).has(HeroCards.NEW_CAT + "rook"), "card book: the first look takes what is open as seen (no flood)")
+	var o5 := HeroCards.open_ids(cs, "rook")
+	var want: Array = []
+	var at_lv := 0
+	for l in range(6, 31):
+		cs.hero.levels["rook"] = l
+		for id in HeroCards.open_ids(cs, "rook"):
+			if not o5.has(id):
+				want.append(id)
+		if not want.is_empty():
+			at_lv = l
+			break
+	var nw := HeroCards.news(cs, "rook")
+	var same := nw.size() == want.size() and not nw.is_empty()
+	for id in want:
+		same = same and nw.has(id)
+	_expect(same, "card book: the cards Lv.%d opens are NEW (%s, want %s)" % [at_lv, str(nw), str(want)])
+	if not nw.is_empty():
+		Unlocks._add_seen(cs, HeroCards.NEW_CAT + "rook", String(nw[0]))
+		_expect(not HeroCards.news(cs, "rook").has(nw[0]), "card book: a NEW card tapped is NEW no more")
+	_expect(HeroCards.news(cs, "sparks").is_empty() and not Dictionary(cs.new_seen).has(HeroCards.NEW_CAT + "sparks"), "card book: no NEW cards for a hero he does not have")
+	# the weapon's ladder: rows at Lv.10, 15, 20, 30; a row the weapon reaches is NEW until seen
+	_expect(WeaponSteps.row_levels() == [10, Heroes.CD_WEAPON_LV, 20, 30], "weapon ladder: its rows (%s)" % str(WeaponSteps.row_levels()))
+	var cls := Arsenal.first("rook")
+	var ws := {"hero": {"selected": "rook", "owned": ["rook"], "levels": {"rook": 30}}, "arsenal": {"rook": {"owned": [cls], "equipped": cls, "levels": {cls: 9}}}}
+	_expect(WeaponSteps.news(ws).is_empty() and Dictionary(ws.get("new_seen", {})).has(WeaponSteps.NEW_CAT), "weapon ladder: the first look takes what is reached as seen")
+	ws.arsenal.rook.levels[cls] = 16
+	var wn := WeaponSteps.news(ws)
+	_expect(wn.size() == 2 and wn.has("rook:10") and wn.has("rook:15"), "weapon ladder: the rows a weapon reaches are NEW (%s)" % str(wn))
+	Unlocks._add_seen(ws, WeaponSteps.NEW_CAT, "rook:10")
+	_expect(WeaponSteps.news(ws) == ["rook:15"], "weapon ladder: a row seen is NEW no more")
+
+# HEROES SWEEP, on the real page: the ability hint waits for shards he can spend, LEVEL UP carries its price,
+# holding the Loadout square with no kit in use opens the first kit, the Weapons page's UPGRADE follows the
+# wallet, and the NEW chips come and go on the Weapon tile, the ladder, the Cards square and the card book
+func _check_heroes_page() -> void:
+	var keep := Progress.read()
+	var cls := Arsenal.first("rook")
+	var s := {"hints_on": false, "stage_unlocked": 30, "selected_stage": 25, "coins": 100, "crystals": 0, "pilot_xp": 0,
+		"hero": {"selected": "rook", "owned": ["rook"], "levels": {"rook": 5}, "tiers": {"rook": 1}},
+		"arsenal": {"rook": {"owned": [cls], "equipped": cls, "levels": {cls: 9}}}}
+	Progress.write(s)
+	var gp: Control = load("res://gear.tscn").instantiate()
+	root.add_child(gp)
+	await process_frame
+	await process_frame
+	# 1. the "spend his shards" hint: not while he cannot pay, yes once he can
+	_expect(not gp._ability_hint_due(), "Heroes: no ability hint while he cannot pay its first upgrade")
+	gp.hero.shards["rook"] = Heroes.ability_up_cost(gp.hero, "rook")
+	_expect(gp._ability_hint_due(), "Heroes: the ability hint once he can pay it")
+	gp.hero.shards["rook"] = 0
+	# 2. LEVEL UP with its price inside
+	var lv: int = Heroes.level(gp.hero, "rook")
+	_expect(gp._level_box != null and gp._level_box.visible and String(gp._level_cost.text) == UIKit.num(Heroes.level_cost(lv)) and String(gp._level_btn.text) == "", "Heroes: LEVEL UP carries its price (%s)" % (gp._level_cost.text if gp._level_cost != null else "none"))
+	# 3. holding the Loadout square with no kit in use: the first kit, not "Loadout 0" reading the third
+	var n0: int = gp.get_child_count()
+	gp._loadout_box(-1)
+	var eds: Array = gp.find_children("*", "LineEdit", true, false)
+	_expect(not eds.is_empty() and String((eds[eds.size() - 1] as LineEdit).text) == "Loadout 1", "Heroes: the Loadout sheet with no kit in use opens kit 1")
+	_drop_children(gp, n0)
+	# 4. the Weapons page's UPGRADE follows the wallet
+	var wid: String = gp.gear.equipped["Weapon"]
+	if gp._lvl(wid) < GearData.cap_of(gp.gear, wid):
+		gp.coins = 99999999
+		gp._weapons_screen()
+		var wl: Control = gp.get_child(gp.get_child_count() - 1)
+		var ub := wl.find_child("UpgradeGo", true, false) as Button
+		_expect(ub != null and not ub.disabled, "Weapons page: UPGRADE lit with the coins for it")
+		gp.coins = 0
+		gp._repaint_upgrade(wl)
+		_expect(ub != null and ub.disabled, "Weapons page: UPGRADE goes dark once a purchase on the page leaves him short")
+		_drop_children(gp, gp.get_child_count() - 1)
+	gp.coins = int(gp._read().get("coins", 0))
+	# 5. NEW on the Weapon tile when his weapon reaches a ladder row; its page shows the row and clears the tile
+	var tile: Control = gp._slot_tiles["Weapon"]
+	_expect(tile.get_node_or_null("NewChip") == null, "Weapon tile: no NEW at the first look")
+	gp.gear.levels[wid] = 10
+	gp._save()
+	gp._select("Weapon")
+	_expect(tile.get_node_or_null("NewChip") != null, "Weapon tile: NEW once his weapon reaches Lv.10")
+	gp._weapons_screen()
+	var wl2: Control = gp.get_child(gp.get_child_count() - 1)
+	_expect(wl2.find_child("NewOver", true, false) != null and tile.get_node_or_null("NewChip") == null and not Unlocks.is_new(Progress.read(), WeaponSteps.NEW_CAT, "rook:10"), "Weapons page: the Lv.10 row wears NEW, the tile's chip goes, the row counts as seen")
+	_drop_children(gp, gp.get_child_count() - 1)
+	gp._select("Weapon")
+	_expect(tile.get_node_or_null("NewChip") == null, "Weapon tile: NEW no more once its page was opened")
+	# 6. the Cards square and the card book: a card his next level opens
+	_expect(gp._cards_btn.get_node_or_null("NewChip") == null, "Cards square: no NEW at the first look")
+	var o_now := HeroCards.open_ids(gp._read(), "rook")
+	var newc := ""
+	var lvl_to := lv
+	while newc == "" and lvl_to < 30:
+		lvl_to += 1
+		var probe: Dictionary = gp._read()
+		probe["hero"]["levels"]["rook"] = lvl_to
+		for id in HeroCards.open_ids(probe, "rook"):
+			if not o_now.has(id) and newc == "":
+				newc = String(id)
+	var d2: Dictionary = gp._read()
+	gp.hero.levels["rook"] = lvl_to
+	d2["hero"] = Heroes.write(gp.hero)
+	gp._write_data(d2)
+	gp._paint_hero()
+	_expect(newc != "" and gp._cards_btn.get_node_or_null("NewChip") != null, "Cards square: NEW once Lv.%d opens %s" % [lvl_to, newc])
+	var c0: int = gp.get_child_count()
+	gp._cards_book()
+	var book: Control = gp.get_child(gp.get_child_count() - 1)
+	var ki := -1
+	for k in Cards.KIND_ORDER.size():
+		if HeroCards.of_kind(String(Cards.KIND_ORDER[k]), "rook").has(newc):
+			ki = k
+			break
+	if ki >= 0:
+		(book.get_meta("pick_tab") as Callable).call(ki)
+		var tabs := book.find_child("Tabs", true, false) as HBoxContainer
+		var tb := UIKit.tab_button(tabs, ki)
+		var tile_c := book.find_child(("Recipe_" if Cards.KIND_ORDER[ki] == "evo" else "Tile_") + newc, true, false) as Button
+		_expect(tb != null and tb.get_node_or_null("NewChip") != null and tile_c != null and tile_c.get_node_or_null("NewChip") != null, "card book: NEW on the new card and on its tab")
+		if tile_c != null:
+			tile_c.pressed.emit()
+			_expect(tile_c.get_node_or_null("NewChip") == null and not Unlocks.is_new(Progress.read(), HeroCards.NEW_CAT + "rook", newc), "card book: a NEW card tapped loses its chip, and is seen in the save")
+	_drop_children(gp, c0)
+	gp._cards_new_chip()
+	var still := HeroCards.news(gp._read(), "rook")
+	_expect((gp._cards_btn.get_node_or_null("NewChip") != null) == not still.is_empty(), "Cards square: its NEW follows what is left unseen (%s)" % str(still))
+	gp.queue_free()
+	Progress.write(keep)
+	await create_timer(0.8).timeout
+	await process_frame
+
+# take the sheets and pages a check opened off a page (every child from index `from` on), at once
+func _drop_children(host: Node, from: int) -> void:
+	for i in range(host.get_child_count() - 1, from - 1, -1):
+		var c := host.get_child(i)
+		host.remove_child(c)
+		c.queue_free()

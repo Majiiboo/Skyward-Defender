@@ -463,7 +463,10 @@ static func _grid(ids: Array, ctx: Dictionary, host: Control) -> GridContainer:
 		var sid := String(id)
 		var t := _tile(sid, _note(sid, ctx))
 		t.name = "Tile_" + sid
-		t.pressed.connect(func(): detail(host, sid, ctx))
+		_pin(ctx, sid, t)
+		t.pressed.connect(func():
+			_seen(ctx, sid, t)
+			detail(host, sid, ctx))
 		grid.add_child(t)
 	for i in (COLS - ids.size() % COLS) % COLS:   # fill the last row so its tiles keep their width
 		var gap := Control.new()
@@ -497,7 +500,10 @@ static func _fill(body: VBoxContainer, kind: String, ctx: Dictionary, host: Cont
 			var sf := String(f)
 			var row := _recipe_row(sf, _note(sf, ctx))
 			row.name = "Recipe_" + sf
-			row.pressed.connect(func(): detail(host, sf, ctx))
+			_pin(ctx, sf, row)
+			row.pressed.connect(func():
+				_seen(ctx, sf, row)
+				detail(host, sf, ctx))
 			body.add_child(row)
 		UIKit.fade_rows(body)
 		return
@@ -509,8 +515,74 @@ static func _fill(body: VBoxContainer, kind: String, ctx: Dictionary, host: Cont
 		if Cards.FUSIONS.has(sig):
 			body.add_child(_caption("Signature"))
 			var row := _recipe_row(sig, _note(sig, ctx))
-			row.pressed.connect(func(): detail(host, sig, ctx))
+			_pin(ctx, sig, row)
+			row.pressed.connect(func():
+				_seen(ctx, sig, row)
+				detail(host, sig, ctx))
 			body.add_child(row)
+
+# ------------------------------------------------------------------ NEW CHIPS (2026-12-02 sweep; REVIEW-unlocks.md)
+# A card that has opened for this hero since his book was first looked at (a hero level, a Star Chart star, the
+# drone, the Core Pulse) wears the gold NEW chip (UIKit.pin_new) on its tile, on its sub-tab and on the Cards
+# square of the Heroes page, until it is tapped. Save "new_seen" (Unlocks.news), one list a hero, "card:<hero>":
+# the first look takes what is open then as seen, so an old save, or a hero who has just joined, is not covered
+# in chips. A base card waiting only for its building counts as open (that comes and goes with the base layout).
+const NEW_CAT := "card:"
+
+# what the book reads about this player (the same things the fight's draw reads)
+static func ctx_for(save: Dictionary, hero_id: String) -> Dictionary:
+	return {"hero": hero_id, "lvl": 99 if DevTools.on else Heroes.level(Heroes.read(save), hero_id),
+		"drone": DroneData.unlocked(Turrets.pilot_level(int(save.get("pilot_xp", 0)))),
+		"talents": 99 if DevTools.on else Talents.count(save), "shape": shape_of(hero_id),
+		"pulse": Base.pulse_open(save), "built": _built(save)}
+
+# every card and evolution of his book that is open now (keys of the NEW chips)
+static func open_ids(save: Dictionary, hero_id: String) -> Array:
+	var ctx := ctx_for(save, hero_id)
+	var out: Array = []
+	for k in Cards.KIND_ORDER:
+		for id in of_kind(String(k), hero_id):
+			var n := _note(String(id), ctx)
+			if (n == "" or n == "Not built") and not out.has(String(id)):
+				out.append(String(id))
+	return out
+
+# his cards that are NEW (open, not tapped yet); none for a hero he does not have, none in dev mode. The first
+# ask writes the list of what is open now into `save` (Unlocks.news): the caller keeps it.
+static func news(save: Dictionary, hero_id: String) -> Array:
+	if DevTools.on or not Heroes.ROSTER.has(hero_id) or not Heroes.owned(Heroes.read(save), hero_id):
+		return []
+	return Unlocks.news(save, NEW_CAT + hero_id, open_ids(save, hero_id))
+
+# a NEW card was tapped: its chip goes (here, in the file, and on the tab and square that counted it)
+static func _seen(ctx: Dictionary, id: String, ctl: Control) -> void:
+	var fresh: Array = ctx.get("new", [])
+	if not fresh.has(id):
+		return
+	fresh.erase(id)
+	Unlocks.opened({}, NEW_CAT + String(ctx.get("hero", "")), id)
+	UIKit.unpin_new(ctl)
+	_tabs_news(ctx)
+
+# the book's tabs look again at what is NEW (the painter lives on the book's layer, not in ctx: a lambda kept in
+# the dictionary it reads would hold itself, and both would outlive the book)
+static func _tabs_news(ctx: Dictionary) -> void:
+	var lay = ctx.get("layer", null)
+	if lay is Node and is_instance_valid(lay) and (lay as Node).has_meta("on_seen"):
+		var cb = (lay as Node).get_meta("on_seen")
+		if cb is Callable and (cb as Callable).is_valid():
+			(cb as Callable).call()
+
+# the NEW chip a tile or a row wears (inside its edge: the tiles clip what hangs over). Kept in the book's own
+# drawing order (the kit lifts its chip three layers up, over the card's sheet opened above the book)
+static func _pin(ctx: Dictionary, id: String, ctl: Control) -> void:
+	if Array(ctx.get("new", [])).has(id):
+		_pin_low(ctl, Vector2(5, 5))
+
+static func _pin_low(ctl: Control, inset: Vector2) -> void:
+	var chip := UIKit.pin_new(ctl, inset)
+	if chip != null:
+		chip.z_index = 0
 
 # the buildings standing on his base as the fight sees them (battle _apply_base: an open slot with a building)
 static func _built(save: Dictionary) -> Array:
@@ -524,14 +596,12 @@ static func _built(save: Dictionary) -> Array:
 	return out
 
 static func show(host: Control, hero_id: String, save: Dictionary) -> Control:
-	var hs := Heroes.read(save)
-	var ctx := {"hero": hero_id, "lvl": 99 if DevTools.on else Heroes.level(hs, hero_id),
-		"drone": DroneData.unlocked(Turrets.pilot_level(int(save.get("pilot_xp", 0)))),
-		"talents": 99 if DevTools.on else Talents.count(save), "shape": shape_of(hero_id),
-		"pulse": Base.pulse_open(save), "built": _built(save)}
+	var ctx := ctx_for(save, hero_id)
+	ctx["new"] = news(save, hero_id)   # the cards that opened since he last looked (NEW chips)
 	var r := UIKit.sheet_frame(host)
 	var layer: Control = r.layer
 	layer.name = "HeroCards"
+	ctx["layer"] = layer   # (its tabs' NEW painter: _tabs_news)
 	var body: VBoxContainer = r.body
 	var foot: VBoxContainer = r.foot
 	var sc := body.get_parent() as ScrollContainer
@@ -571,7 +641,8 @@ static func show(host: Control, hero_id: String, save: Dictionary) -> Control:
 		sc.scroll_vertical = 0
 		for j in badges.size():
 			(badges[j] as Control).visible = j != i
-		layer.set_meta("tab", i), 0, [], [], icons)
+		layer.set_meta("tab", i)
+		_tabs_news(ctx), 0, [], [], icons)   # (a tab with NEW cards keeps its chip in place of its count)
 	tabs.name = "Tabs"
 	head.add_child(tabs)
 	# each tab s count, a small number at its top right corner (the open tab says its count in the body)
@@ -589,6 +660,27 @@ static func show(host: Control, hero_id: String, save: Dictionary) -> Control:
 		bl.visible = i != 0
 		bt.add_child(bl)
 		badges.append(bl)
+	# a sub-tab holding NEW cards wears the NEW chip where its count stood, until each of them is tapped
+	var tab_news := func():
+		if not is_instance_valid(tabs):
+			return
+		var fresh: Array = ctx.get("new", [])
+		for j in tabs.get_child_count():
+			var i: int = int(map[j]) if j < map.size() else j
+			var bt := tabs.get_child(j) as Control
+			var any := false
+			for id in of_kind(String(Cards.KIND_ORDER[i]), hero_id):
+				if fresh.has(String(id)):
+					any = true
+					break
+			if any:
+				_pin_low(bt, Vector2(-2, -9))
+			else:
+				UIKit.unpin_new(bt)
+			if j < badges.size():
+				(badges[j] as Control).visible = not any and i != int(layer.get_meta("tab", 0))
+	layer.set_meta("on_seen", tab_news)
+	tab_news.call()
 	# the foot: the whole book in one line
 	var all_b: Array = []
 	for k in ["off", "def", "heal", "util", "hero", "base"]:

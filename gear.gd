@@ -352,7 +352,9 @@ func _build() -> void:
 		stats_btn.visible = false
 		_talent_btn.visible = false
 		var tal := _side_square("Talents", "talents")
-		tal.pressed.connect(func(): UIKit.go(self, "res://star_chart.tscn"))
+		tal.pressed.connect(func():
+			get_tree().root.set_meta("hub_tab", "NavGear")   # Back returns to Home on the Heroes tab, as from the Forge and the Lab
+			UIKit.go(self, "res://star_chart.tscn"))
 		stage.add_child(tal)
 		_talent_btn = tal
 		var sts := _side_square("Stats", "stats")
@@ -366,7 +368,7 @@ func _build() -> void:
 			get_tree().create_timer(0.55).timeout.connect(func():
 				if is_instance_valid(_kit_btn) and _kit_btn.button_pressed:
 					held[0] = true
-					_loadout_box(Loadouts.active(_read()))))
+					_loadout_box(maxi(Loadouts.active(_read()), 0))))   # no kit in use yet: the first one (-1 read the third)
 		_kit_btn.pressed.connect(func():
 			if held[0]:
 				return
@@ -382,8 +384,9 @@ func _build() -> void:
 		stage.add_child(_abl_btn)
 		# his cards in tiers (HeroCards): the basic ones, then the evolutions, locked ones with their level
 		var crd := _side_square("Cards", "cards")
-		crd.pressed.connect(func(): HeroCards.show(self, _view_id, _read()))
+		crd.pressed.connect(_cards_book)
 		stage.add_child(crd)
+		_cards_btn = crd
 		# his LOOKS (skins.gd): the drawer of skins and colourways he can wear (cosmetic only)
 		_looks_btn = _side_square("Looks", "looks")
 		_looks_btn.name = "LooksBtn"
@@ -404,7 +407,8 @@ func _build() -> void:
 	_hero_panel = UIKit.panel(10)
 	var hv := VBoxContainer.new()
 	hv.add_theme_constant_override("separation", 4)
-	_hero_name = UIKit.label("", 16, Color.WHITE)
+	if not UIKit.CLEAN:   # (made only where it is used: the clean page's own name label left this one out of the tree, kept on every visit)
+		_hero_name = UIKit.label("", 16, Color.WHITE)
 	if UIKit.CLEAN:
 		# centred: the name big, a tag row (element, stars, grade), the numbers as chips, the level bar
 		hv.add_theme_constant_override("separation", 8)
@@ -463,9 +467,31 @@ func _build() -> void:
 		_level_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_level_btn.custom_minimum_size = Vector2(0, 56)
 		_level_btn.add_theme_font_size_override("font_size", 20)
-		_level_btn.icon = UIKit.ic("ic_coin", "ui_coin")
-		_level_btn.add_theme_constant_override("icon_max_width", 22)
-		_level_btn.icon_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		# the price rides inside the button, as on the LEVEL UP sheet: LEVEL UP, the coin, the number, centred
+		# together (the page's button said only LEVEL UP: the price waited behind it)
+		_level_box = HBoxContainer.new()
+		_level_box.name = "LevelCost"
+		_level_box.set_anchors_preset(Control.PRESET_FULL_RECT)
+		_level_box.alignment = BoxContainer.ALIGNMENT_CENTER
+		_level_box.add_theme_constant_override("separation", 8)
+		_level_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_level_box.add_child(UIKit.title("LEVEL UP", 20, UIKit.GOLD_INK))
+		var lsp := Control.new()
+		lsp.custom_minimum_size = Vector2(6, 0)
+		lsp.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_level_box.add_child(lsp)
+		var lcoin := TextureRect.new()
+		lcoin.texture = UIKit.ic("ic_coin", "ui_coin")
+		lcoin.custom_minimum_size = Vector2(24, 24)
+		lcoin.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		lcoin.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		lcoin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_level_box.add_child(lcoin)
+		_level_cost = UIKit.title("", 20, UIKit.GOLD_INK)
+		_level_box.add_child(_level_cost)
+		_level_box.visible = false
+		_level_btn.add_child(_level_box)
+		UIKit.on_gold(_level_box)   # (the gold coin vanished on the gold button)
 		_evolve_btn.custom_minimum_size = Vector2(96, 56)
 		_evolve_btn.visible = false   # ASCEND lives in the LEVEL UP sheet
 		srow.visible = false          # ... and so do the shards and the next perk
@@ -535,6 +561,7 @@ func _toggle_suit() -> void:
 func _paint_slot(s: String) -> void:
 	var b: Button = _slot_tiles[s]
 	for c in b.get_children():
+		b.remove_child(c)   # out at once: its NEW chip is pinned again below by name (a queued one still answered to it)
 		c.queue_free()
 	var id: String = gear.equipped[s]
 	b.queue_redraw()
@@ -578,8 +605,12 @@ func _draw_slot(b: Button, s: String) -> void:
 	UIKit.draw_depth(b, b.size, col, true, 0.38)   # the same lift as every card (dev150)
 
 func _fill_bag() -> void:
+	if _bag_grid == null or not is_instance_valid(_bag_grid):
+		return
 	for c in _bag_grid.get_children():
 		c.queue_free()
+	if not _bag_grid.is_inside_tree():   # (the CHOOSE grid left the page in dev186 and is never shown: six tiles a tap were built for nothing, and kept)
+		return
 	for set_id in GearData.SETS:
 		var id: String = "%s_%s" % [set_id, selected_slot.to_lower()]
 		var info: Dictionary = GearData.ITEMS[id]
@@ -607,6 +638,8 @@ func _select(slot: String) -> void:
 	selected_slot = slot
 	for s in ["Weapon"]:
 		_paint_slot(s)
+	if not _weapon_news().is_empty():   # his weapon reached a new step: NEW on the tile until its page is opened
+		_pin_new(_slot_tiles["Weapon"], Vector2(-4, -6))
 	_fill_bag()
 	var id: String = gear.equipped[slot]
 	var info: Dictionary = GearData.ITEMS[id]
@@ -666,6 +699,29 @@ func _equip(id: String) -> void:
 	_save()
 	_select(selected_slot)
 
+# the weapon's UPGRADE cannot be bought now: at its cap, or short of coins (parts can be made up with
+# crystals, _pay_upgrade asks). The one rule for the Heroes page's button and the Weapons page's.
+func _upgrade_off() -> bool:
+	var id: String = gear.equipped["Weapon"]
+	var lv := _lvl(id)
+	return lv >= GearData.cap_of(gear, id) or coins < GearData.upgrade_cost(lv)
+
+# coins spent on the Weapons page without rebuilding it (a chip bought in the drawer): its UPGRADE and the
+# coin price under it follow the wallet (they were set when the page was built: a lit UPGRADE did nothing)
+func _repaint_upgrade(wlayer: Control) -> void:
+	_upgrade_btn.disabled = _upgrade_off()
+	if wlayer == null or not is_instance_valid(wlayer):
+		return
+	var ub = wlayer.get_meta("up_btn", null)
+	if ub is Button and is_instance_valid(ub):
+		(ub as Button).disabled = _upgrade_off()
+	var cp = wlayer.get_meta("coin_pill", null)
+	if cp is Control and is_instance_valid(cp):
+		var labels: Array = (cp as Control).find_children("*", "Label", true, false)
+		if not labels.is_empty():
+			var short := coins < GearData.upgrade_cost(_lvl(gear.equipped["Weapon"])) and not DevTools.on
+			(labels[0] as Label).add_theme_color_override("font_color", Color(1.0, 0.42, 0.42) if short else UIKit.TEXT)
+
 func _on_upgrade_pressed() -> void:
 	var id: String = gear.equipped[selected_slot]
 	var lv := _lvl(id)
@@ -701,7 +757,7 @@ func _new_tab_chips() -> void:
 		var tb := UIKit.tab_button(_tabs_row, int(i))
 		if tb == null or not fresh.has(tid) or not Unlocks.open(d, tid):
 			continue
-		UIKit.pin_new(tb, Vector2(-2, -9))
+		_pin_new(tb, Vector2(-2, -9))
 		if Unlocks.first_sight("tab", tid):
 			UIKit.pop_new(tb, 0.3)
 
@@ -1225,12 +1281,13 @@ func _on_loadout(i: int) -> void:
 		_write_data(data)
 		_load()
 		_paint_loadouts()
-		_select(selected_slot)
+		_select_hero(_hero_id())   # the kit's hero is on duty now: the showcase, roster, panel and Weapon tile show him
 		if _plat:
 			_plat.flash()
 
 # the kit in use: rename (a text box) or save what you wear now over it
 func _loadout_box(i: int) -> void:
+	i = clampi(i, 0, Loadouts.SLOTS - 1)   # (a -1 opened "Loadout 0", read the third kit and saved nothing)
 	var data := _read()
 	var s: Dictionary = Loadouts.read(data)[i]
 	# the standard sheet (UIKit.sheet, 2026-11-30)
@@ -1263,6 +1320,7 @@ func _loadout_box(i: int) -> void:
 		_write_data(d2)
 		UIKit.close_sheet(layer)
 		_paint_loadouts())
+	ren.visible = bool(s.set)   # an empty kit has nothing to rename: SAVE names it
 	v.add_child(ren)
 	var close := UIKit.ghost_button("Cancel", 13)
 	close.custom_minimum_size = Vector2(0, 40)
@@ -1844,7 +1902,7 @@ func _page_tips(i: int) -> void:
 		0:
 			if Heroes.read(sv).owned.size() > 1:   # a second hero is his (the first boss gives one): what heroes are for, how more are got
 				hl.append("heroes")
-			if _abl_btn != null and is_instance_valid(_abl_btn) and _abl_btn.visible:
+			if _ability_hint_due():
 				hl.append("ability")
 			if _wing_btn != null and is_instance_valid(_wing_btn) and _wing_btn.visible:
 				hl.append("wingmate")
@@ -1863,6 +1921,59 @@ func _page_tips(i: int) -> void:
 			return
 	Hints.show(self, hl)
 
+# every NEW chip of this page (UIKit.pin_new) keeps the page's own drawing order: the kit lifts its chip three
+# layers up, so a chip on the Cards square or a tab showed through the Weapons page, the LEVEL UP sheet and every
+# drawer opened over the page. As the host's last child it is still drawn over the host itself.
+func _pin_new(host: Control, inset: Vector2) -> void:
+	var chip := UIKit.pin_new(host, inset)
+	if chip != null:
+		chip.z_index = 0
+
+# his card book (HeroCards); the Cards square's NEW chip is looked at again when the book closes
+func _cards_book() -> void:
+	var layer := HeroCards.show(self, _view_id, _read())
+	if layer != null:
+		layer.tree_exited.connect(func():
+			if is_inside_tree():
+				_cards_new_chip())
+
+# the Cards square wears NEW while a card has opened in his book and was not tapped yet (HeroCards.news). The
+# first look at a hero's book keeps what is open then as seen, in the file too, so an old save starts clean.
+func _cards_new_chip() -> void:
+	if _cards_btn == null or not is_instance_valid(_cards_btn):
+		return
+	var d := _read()
+	var first := not d.is_empty() and not Dictionary(d.get("new_seen", {})).has(HeroCards.NEW_CAT + _view_id)   # (no save yet: none is made of this list alone)
+	var fresh := HeroCards.news(d, _view_id)
+	if first and Dictionary(d.get("new_seen", {})).has(HeroCards.NEW_CAT + _view_id):
+		_write_data(d)
+	if fresh.is_empty():
+		UIKit.unpin_new(_cards_btn)
+	else:
+		_pin_new(_cards_btn, Vector2(-2, -4))
+
+# the NEW steps of the duty hero's weapon (WeaponSteps.news: a ladder row it has just reached). The first ask
+# keeps what every hero has reached then as seen, in the file too.
+func _weapon_news() -> Array:
+	var d := _read()
+	var first := not d.is_empty() and not Dictionary(d.get("new_seen", {})).has(WeaponSteps.NEW_CAT)   # (no save yet: none is made of this list alone)
+	var every := WeaponSteps.news(d)
+	if first and Dictionary(d.get("new_seen", {})).has(WeaponSteps.NEW_CAT):
+		_write_data(d)
+	var out: Array = []
+	var pre := _hero_id() + ":"
+	for k in every:
+		if String(k).begins_with(pre):
+			out.append(String(k))
+	return out
+
+# the "spend his shards" hint waits for the visit on which he CAN pay his next ability upgrade (the square
+# opens after stage 2, long before any shards: the hint used to come then and pointed at nothing he could do)
+func _ability_hint_due() -> bool:
+	if _abl_btn == null or not is_instance_valid(_abl_btn) or not _abl_btn.visible:
+		return false
+	return Heroes.owned(hero, _view_id) and Heroes.why_not_ability_up(hero, _view_id) == ""
+
 # ------------------------------------------------------------------ heroes (dev172)
 # The Pilot tab became the HERO page (DESIGN-heroes.md): a roster of complete characters
 # instead of armour slots, rated by star grade and BOUGHT (coins + parts, or crystals), a
@@ -1880,8 +1991,11 @@ var _hero_chips: HBoxContainer   # (clean) ATK and HP as chips
 var _hero_bar: HBoxContainer     # (clean) Lv.N ---- cap
 var _kit_btn: Button             # (clean) the Loadout square
 var _wing_btn: Button            # (clean) the Wingmate square
+var _cards_btn: Button           # (clean) the Cards square: NEW while a card has opened in his book (HeroCards.news)
 var _hero_line: Label
 var _level_btn: Button
+var _level_box: HBoxContainer    # (clean) LEVEL UP + coin + price inside the gold button
+var _level_cost: Label
 var _stars_l: Label
 var _evolve_btn: Button
 var _unlock_btn: Button
@@ -2001,7 +2115,7 @@ func _paint_roster_clean() -> void:
 		row.add_child(b)
 		_roster_faces.append(b)
 		if _new_heroes.has(id):   # a hero who has just joined: NEW until he is tapped (Unlocks.news, "hero")
-			UIKit.pin_new(b, Vector2(-14, -2))
+			_pin_new(b, Vector2(-14, -2))
 	var mid := CenterContainer.new()
 	mid.add_child(row)
 	_roster_row.add_child(mid)
@@ -2093,6 +2207,9 @@ func _shade_showcase(on: bool) -> void:
 
 func _exit_tree() -> void:
 	PilotRig.set_gear(_read())   # the hero on duty again, wherever the showcase was left
+	if _bag_grid != null and is_instance_valid(_bag_grid) and not _bag_grid.is_inside_tree():
+		_bag_grid.free()   # never in the page's tree, so the page's end did not take it (a grid lost on every visit)
+		_bag_grid = null
 
 func _select_hero(id: String) -> void:
 	hero.selected = id
@@ -2196,6 +2313,7 @@ func _paint_hero_clean(id: String, own: bool) -> void:
 		_looks_new_chip()
 		_place_looks.call_deferred()
 		_looks_btn.queue_redraw()
+	_cards_new_chip()   # a card opened in his book (NEW until tapped)
 	call_deferred("_hold_hero_panel")
 	# his element, by name, as a button: the Elements explainer (2026-12-02, Rudy: "There was no introduction to
 	# elements"; ElementsChart "All elements": where he hits harder, his essence, where it drops)
@@ -2304,7 +2422,14 @@ func _paint_hero_clean(id: String, own: bool) -> void:
 	var can_ascend: bool = lv >= cap and Heroes.why_not_evolve(hero, id, data) == ""
 	_level_btn.icon = null
 	_level_btn.disabled = false
-	_level_btn.text = "MAX" if (lv >= Heroes.MAX_LEVEL and t >= Gates.MAX_STAR) else ("ASCEND" if lv >= cap else "LEVEL UP")
+	var maxed := lv >= Heroes.MAX_LEVEL and t >= Gates.MAX_STAR
+	_level_btn.text = "MAX" if maxed else ("ASCEND" if lv >= cap else "")
+	if _level_box != null:   # below his cap: LEVEL UP with its price, the same price the sheet asks
+		_level_box.visible = not maxed and lv < cap
+		_level_cost.text = UIKit.num(0 if DevTools.on else Heroes.level_cost(lv))
+		_level_box.modulate.a = 0.85 if coins < Heroes.level_cost(lv) and not DevTools.on else 1.0   # short of it: a touch paler, as on the sheet
+	if _level_btn.text == "" and (_level_box == null or not _level_box.visible):
+		_level_btn.text = "LEVEL UP"
 	UIKit.dot(_level_btn, can_ascend)
 	# the shard line: only the next star's shards (the rest is in Stats / the Evolve button)
 	var need := Heroes.next_tier_cost(hero, id)
@@ -2360,8 +2485,13 @@ func _side_square(text: String, kind: String) -> Button:
 					b.draw_line(c + Vector2(0, -9), c + Vector2(0, 9), UIKit.SOFT, 3.0, true)
 			"ability":
 				b.draw_texture_rect(UIKit.element_icon(Heroes.element_of(_view_id)), Rect2(c - Vector2(15, 18), Vector2(30, 30)), false)
-				for i in 3:   # a pip per upgrade bought
-					b.draw_circle(Vector2(c.x - 9.0 + i * 9.0, c.y + 19.0), 2.6, UIKit.GOLD if i < Heroes.ability_ups(hero, _view_id) else Color(1, 1, 1, 0.18))
+				var ups := Heroes.ability_ups(hero, _view_id)
+				if ups == 0 and Heroes.owned(hero, _view_id) and Heroes.why_not_ability_up(hero, _view_id) != "":
+					# nothing bought and not payable yet: his shards against the first price, in place of three empty pips
+					b.draw_string(get_theme_default_font(), Vector2(0, c.y + 24.0), "%d/%d" % [Heroes.shards(hero, _view_id), Heroes.ability_up_cost(hero, _view_id)], HORIZONTAL_ALIGNMENT_CENTER, 56.0, 12, UIKit.TEXT)
+				else:
+					for i in 3:   # a pip per upgrade bought
+						b.draw_circle(Vector2(c.x - 9.0 + i * 9.0, c.y + 19.0), 2.6, UIKit.GOLD if i < ups else Color(1, 1, 1, 0.18))
 			"cards":   # two cards fanned: orange behind, gold-pink in front
 				for k in 2:
 					b.draw_set_transform(c + Vector2(-5.0 + k * 9.0, 1.0 - k * 1.0), -0.22 + k * 0.36, Vector2.ONE)
@@ -2457,12 +2587,12 @@ func _on_unlock(with_crystals: bool) -> void:
 	Sfx.play("buy")
 	Progress.bump("upgrades")
 	_toast("%s joins the roster" % h.name)
-	PilotRig.set_gear(data)
+	# he is on duty now (Heroes.unlock): the page takes HIM, as a tap on an owned face does: his weapon view
+	# (the old hero's stayed loaded, so an UPGRADE went to the wrong weapon), the lit showcase (it stayed a
+	# dark shape), the Weapon tile, roster, panel and suit
+	_select_hero(id)
 	if _plat:
 		_plat.flash()
-	_paint_roster()
-	_paint_hero()
-	_paint_suit()
 
 # The HERO STAND (Rudy, dev172: no base under the heroes): a glowing hover disc the hero floats
 # over. Code-drawn for now in the hero's element colour (the disc, an etched grid, a floating
@@ -3173,6 +3303,16 @@ func _weapons_screen(old: Control = null) -> void:
 	add_child(layer)
 	UIKit.surface(layer, Color(Heroes.element_color(_hero_el()), 0.6), "page", Vector2(0.5, 0.0))   # the page body is lit in his element (rule 7)
 	Hints.show(self, ["weapon"])
+	# NEW steps (WeaponSteps.news): opening the page is seeing them. Their rows keep the chip for this visit
+	# (the page is rebuilt after every upgrade); the Weapon tile's chip goes at once.
+	if old == null:
+		_ws_new = []
+	for k in _weapon_news():
+		if not _ws_new.has(k):
+			_ws_new.append(k)
+		Unlocks.opened({}, WeaponSteps.NEW_CAT, String(k))
+	if _slot_tiles.has("Weapon"):
+		UIKit.unpin_new(_slot_tiles["Weapon"])
 	var eq: String = gear.equipped["Weapon"]
 	var hid := _hero_id()
 	var eq_el: String = _hero_el()
@@ -3297,7 +3437,9 @@ func _weapons_screen(old: Control = null) -> void:
 		var crow := HBoxContainer.new()
 		crow.alignment = BoxContainer.ALIGNMENT_CENTER
 		crow.add_theme_constant_override("separation", 6)
-		crow.add_child(_cost_pill(UIKit.ic("ic_coin"), GearData.upgrade_cost(up_lv), coins))
+		var coin_pill := _cost_pill(UIKit.ic("ic_coin"), GearData.upgrade_cost(up_lv), coins)
+		layer.set_meta("coin_pill", coin_pill)   # (a chip bought on the page re-colours it: _repaint_upgrade)
+		crow.add_child(coin_pill)
 		var needs: Dictionary = Parts.need(up_lv)
 		needs.merge(Materials.weapon_need(up_lv, eq_el))
 		var have_p: Dictionary = Parts.read(sdata)
@@ -3305,8 +3447,10 @@ func _weapons_screen(old: Control = null) -> void:
 			crow.add_child(_cost_pill(Parts.icon(String(k)), int(needs[k]), int(have_p.get(k, 0))))
 		v.add_child(crow)
 	var ub := UIKit.gold_button(up_text, 16)
+	ub.name = "UpgradeGo"
 	ub.custom_minimum_size = Vector2(0, 56)
-	ub.disabled = _upgrade_btn.disabled
+	ub.disabled = _upgrade_off()   # from the wallet now (it copied the Heroes page's button, stale after a mastery step or a chip was bought)
+	layer.set_meta("up_btn", ub)
 	ub.pressed.connect(func():
 		var item_was: String = gear.equipped["Weapon"]
 		var ms_was := Chips.slots(_lvl(item_was))
@@ -4499,14 +4643,21 @@ func _ability_sheet(slide: bool = true) -> void:
 		m.add_child(h)
 		row.add_child(m)
 		v.add_child(row)
-	# what he holds, and the one gold button
+	# what he holds against what the next one costs, and the one gold button
+	var why := Heroes.why_not_ability_up(hero, id)
 	var foot := HBoxContainer.new()
 	foot.add_theme_constant_override("separation", 12)
-	var held := UIKit.iconed(UIKit.ic("mat_shard", "ic_shard"), "%d shards" % Heroes.shards(hero, id), 13, UIKit.TEXT, 20.0)
-	held.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	held.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	foot.add_child(held)
-	var why := Heroes.why_not_ability_up(hero, id)
+	var left := HBoxContainer.new()
+	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	left.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	if have < 3:   # have / need, green or red as on the LEVEL UP sheet; a tap says where shards come from (Sources)
+		var held := _need_chip(UIKit.ic("mat_shard", "ic_shard"), "%d/%d" % [Heroes.shards(hero, id), Heroes.ability_up_cost(hero, id)], why == "")
+		held.name = "AbilityShards"
+		Sources.tap(held, "shards:" + id)
+		left.add_child(held)
+	else:
+		left.add_child(UIKit.iconed(UIKit.ic("mat_shard", "ic_shard"), "%d shards" % Heroes.shards(hero, id), 13, UIKit.TEXT, 20.0))
+	foot.add_child(left)
 	var go := UIKit.gold_button("UPGRADE" if have < 3 else "ALL THREE BOUGHT", 16)
 	go.custom_minimum_size = Vector2(210, 50)
 	go.disabled = why != ""
@@ -4514,10 +4665,8 @@ func _ability_sheet(slide: bool = true) -> void:
 		go.pressed.connect(_on_ability_up)
 	foot.add_child(go)
 	v.add_child(foot)
-	if why != "" and have < 3:
-		v.add_child(UIKit.label("%s. Shards also pay for Ascend." % why, 11, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
-	elif have < 3:
-		v.add_child(UIKit.label("Shards also pay for Ascend.", 11, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
+	if have < 3:   # short of shards: where they come from (the chip lists every place); else what else they buy
+		v.add_child(UIKit.label(("%s. His hero quests give them." % why) if why != "" else "Shards also pay for Ascend.", 11, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
 
 func _on_ability_up() -> void:
 	var id := _view_id
@@ -4717,6 +4866,7 @@ class ChipTile extends Button:
 var _chip_pop := -1   # the socket a chip was just put into: it snaps in once
 var _chip_note := ""  # "+  Frag": shown once beside ATK after a chip went in or out
 var _ws_fx := ""       # the motion the Weapon page owes when it is next built: "swap" or "upgrade"
+var _ws_new: Array = []  # this visit's NEW ladder rows (WeaponSteps.new_key): their chips stay while the page is open
 
 # all five mastery steps of a weapon as a short track: done, next (kills to go), later
 func _mastery_track(key: String) -> Control:
@@ -4914,6 +5064,8 @@ func _chip_sheet(wlayer: Control, hid: String, item: String, slot: int, pick: St
 				return
 			_write_data(d)
 			coins = int(d.get("coins", 0))
+			_paint_wallet()
+			_repaint_upgrade(wlayer)
 			Sfx.play("claim")
 			_chip_sheet(wlayer, hid, item, slot, pick)
 			return
@@ -5035,8 +5187,9 @@ func _steps_ladder(hid: String, eq: String, cls: String, c: Color, sdata: Dictio
 		if not cd_done and at_lv > Heroes.CD_WEAPON_LV:
 			cd_done = true
 			var cd_got := lv >= Heroes.CD_WEAPON_LV
-			col.add_child(_step_row(str(Heroes.CD_WEAPON_LV), "Fast recharge", Heroes.cd_line(Heroes.CD_WEAPON), "live" if cd_got else ("next" if cd_next else "later"), c,
-				"IN USE" if cd_got else (("%d Lv. to go" % (Heroes.CD_WEAPON_LV - lv) if Heroes.CD_WEAPON_LV <= GearData.level_cap(GearData.rarity(gear, eq)) else "Ascend first") if cd_next else "")))
+			col.add_child(_new_row(_step_row(str(Heroes.CD_WEAPON_LV), "Fast recharge", Heroes.cd_line(Heroes.CD_WEAPON), "live" if cd_got else ("next" if cd_next else "later"), c,
+				"IN USE" if cd_got else (("%d Lv. to go" % (Heroes.CD_WEAPON_LV - lv) if Heroes.CD_WEAPON_LV <= GearData.level_cap(GearData.rarity(gear, eq)) else "Ascend first") if cd_next else "")),
+				WeaponSteps.new_key(hid, Heroes.CD_WEAPON_LV)))
 		var est: Dictionary = WeaponSteps.step(eq, key, [1, 3, 5][ei])
 		var got := lv >= at_lv
 		var live: bool = got and fit.has(String(Chips.OWN[ei]))   # its chip sits in a slot: this is how it fires now
@@ -5049,13 +5202,24 @@ func _steps_ladder(hid: String, eq: String, cls: String, c: Color, sdata: Dictio
 				right = "Not fitted"
 			"next":
 				right = "%d Lv. to go" % (at_lv - lv) if at_lv <= GearData.level_cap(GearData.rarity(gear, eq)) else "Ascend first"
-		col.add_child(_step_row(str(at_lv), String(est.get("name", "")), String(est.get("text", "")), state, c, right))
+		col.add_child(_new_row(_step_row(str(at_lv), String(est.get("name", "")), String(est.get("text", "")), state, c, right), WeaponSteps.new_key(hid, at_lv)))
 	var sp_def: Dictionary = Arsenal.special(hid)
 	if not sp_def.is_empty():   # his Specialty weapon: the special last step, in its own colour
 		var sp_ok := Arsenal.special_earned(sdata, hid) or bool(sdata.get("special_test", false))
-		col.add_child(_step_row("", String(sp_def.get("name", "")), String(sp_def.get("text", "")), "special_on" if sp_ok else "special",
-			Chips.color(Chips.SPECIAL), "Fits a slot" if sp_ok else "Legendary"))
+		col.add_child(_new_row(_step_row("", String(sp_def.get("name", "")), String(sp_def.get("text", "")), "special_on" if sp_ok else "special",
+			Chips.color(Chips.SPECIAL), "Fits a slot" if sp_ok else "Legendary"), WeaponSteps.new_key(hid, 0)))
 	return card
+
+# a ladder row reached on this visit (_ws_new) wears the NEW chip at its top-right corner. The row is a
+# container, which would stretch a chip of its own over the whole row: the chip rides on a bare layer in it
+func _new_row(row: Control, key: String) -> Control:
+	if _ws_new.has(key):
+		var over := Control.new()
+		over.name = "NewOver"
+		over.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_child(over)
+		_pin_new(over, Vector2(-2, -8))
+	return row
 
 # one step of the ladder: a round badge (the level, or the Specialty mark), a short name, one line, its state
 func _step_row(badge: String, name_t: String, text_t: String, state: String, c: Color, right: String) -> Control:
@@ -5414,7 +5578,7 @@ func _looks_tile(id: String, data: Dictionary, e: Dictionary, keys: Array, show_
 	b.custom_minimum_size = Vector2(128, 214 if keys.size() > 1 else 176)   # (the dots row is 44 px: thumb-sized)
 	var skey := "%s:%s" % [id, String(e.key)]   # a look he has just got: NEW until its tile is tapped
 	if String(e.key) != "basic" and Skins.owned(data, id, String(e.key)) and Unlocks.is_new(data, "skin", skey):
-		UIKit.pin_new(b, Vector2(-4, -4))
+		_pin_new(b, Vector2(-4, -4))
 		b.pressed.connect(func():
 			Unlocks.opened(data, "skin", skey)
 			UIKit.unpin_new(b)
@@ -5577,6 +5741,6 @@ func _looks_new_chip() -> void:
 				any = true
 				break
 	if any:
-		UIKit.pin_new(_looks_btn, Vector2(-2, -4))
+		_pin_new(_looks_btn, Vector2(-2, -4))
 	else:
 		UIKit.unpin_new(_looks_btn)

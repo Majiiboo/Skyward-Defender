@@ -341,3 +341,45 @@ static func bonus(cls: String, element: String, lv: int, with_cap: bool = true) 
 			else:
 				out[k] = float(out[k]) + float(fx[k])
 	return out
+
+# ------------------------------------------------------------------ NEW CHIPS (2026-12-02 sweep; REVIEW-unlocks.md)
+# A row of the Weapons page's ladder that a hero's weapon has just reached (Lv.10, 15, 20, 30, and his Specialty
+# at Legendary) wears the gold NEW chip on that page, and the Weapon tile of the Heroes page wears one, until the
+# page is opened. Save "new_seen" (Unlocks.news), category "wstep", keys "<hero>:<level>" and "<hero>:sp"; the
+# first look takes what every hero has reached then as seen, so an old save gets no flood of chips.
+const NEW_CAT := "wstep"
+
+# the levels of the ladder's rows: the weapon's own chips (Chips.SLOT_LEVELS) and its Fast recharge (Heroes.CD_WEAPON_LV)
+static func row_levels() -> Array:
+	var out: Array = Array(Chips.SLOT_LEVELS).duplicate()
+	if not out.has(Heroes.CD_WEAPON_LV):
+		out.append(Heroes.CD_WEAPON_LV)
+	out.sort()
+	return out
+
+# the key of a ladder row (lv 0 = his Specialty)
+static func new_key(hid: String, lv: int) -> String:
+	return "%s:%s" % [hid, "sp" if lv <= 0 else str(lv)]
+
+# every row reached by the weapon of every hero he has
+static func reached(save: Dictionary) -> Array:
+	var out: Array = []
+	var a := Arsenal.read(save)
+	for hid in Heroes.read(save).owned:
+		var h := String(hid)
+		if not a.has(h):
+			continue
+		var lv := Arsenal.level(a, h, Arsenal.equipped(a, h))
+		for at in row_levels():
+			if lv >= int(at):
+				out.append(new_key(h, int(at)))
+		if not Arsenal.special(h).is_empty() and Arsenal.special_earned(save, h):
+			out.append(new_key(h, 0))
+	return out
+
+# the reached rows that are NEW (not opened yet); none in dev mode. The first ask writes the list of what is
+# reached now into `save` (Unlocks.news): the caller keeps it.
+static func news(save: Dictionary) -> Array:
+	if DevTools.on:
+		return []
+	return Unlocks.news(save, NEW_CAT, reached(save))
