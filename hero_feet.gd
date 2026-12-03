@@ -136,6 +136,7 @@ const SPAN := {
 	"res://heroes/rook/skins/ceremonial/turn_6.png": [0.0234, 0.9906],
 	"res://heroes/rook/skins/ceremonial/turn_7.png": [0.0234, 0.9906],
 	"res://heroes/rook/skins/ceremonial/turn_8.png": [0.0234, 0.9906],
+	"res://heroes/rook/skins/neon/pose.png": [0.0000, 1.0000],
 	"res://heroes/rook/t3/pose.png": [0.0047, 1.0000],
 	"res://heroes/rook/t3/turn_1.png": [0.0078, 0.9906],
 	"res://heroes/rook/t3/turn_2.png": [0.0078, 0.9906],

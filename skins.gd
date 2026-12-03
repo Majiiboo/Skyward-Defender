@@ -15,8 +15,9 @@ extends RefCounted
 #   res://heroes/<id>/skins/<skin>/<colourway>/      the same set for a colourway of that skin
 #   res://heroes/<id>/skins/basic/<colourway>/       a colourway of his basic look
 #   res://heroes/<id>/skins/five/<colourway>/        a colourway of his five-star look
-# A look counts when turn_1.png (the menu figure) is there. fight/body.png is optional: without it he
-# flies in his normal pieces ("Menus only for now" in the drawer).
+# A look counts when its menu figure is there: turn_1.png (the turning figure) or pose.png (a showcase pose,
+# tools/cut_pose.gd: the Heroes page draws the pose; places that turn the figure keep his normal one).
+# fight/body.png is optional: without it he flies in his normal pieces ("Menus only for now" in the drawer).
 #
 # Save "looks": {"own": {hero: [keys]}, "on": {hero: key}}. No "on" = today's rule (the five-star look
 # from five stars, else basic): an old save looks exactly as before.
@@ -29,7 +30,9 @@ const CW_PRICE := 120     # crystals for a colourway
 # from its folder, sold in the Store at SKIN_PRICE)
 const THEMED := {
 	"rook": [{"id": "ceremonial", "theme": "Ceremonial", "name": "Ceremonial", "source": "store", "price": SKIN_PRICE,
-		"dot": Color(0.96, 0.82, 0.42)}],   # (white and gold: the gold is what tells it apart)
+		"dot": Color(0.96, 0.82, 0.42)},   # (white and gold: the gold is what tells it apart)
+		{"id": "neon", "theme": "Neon Runner", "name": "Neon Runner", "source": "store", "price": SKIN_PRICE,
+		"dot": Color(1.0, 0.32, 0.78)}],   # (Luna's try 2, 2026-12-03: hot pink neon on a black street outfit, hood over the helmet)
 }
 
 # colourway folder -> its name and the dot the drawer shows (set by hand: the average colour of a painted
@@ -83,7 +86,8 @@ static func available(id: String, key: String) -> bool:
 		return true
 	var k := id + "|" + key
 	if not _avail.has(k):
-		_avail[k] = ResourceLoader.exists(dir_of(id, key) + "turn_1.png")
+		var d := dir_of(id, key)
+		_avail[k] = ResourceLoader.exists(d + "turn_1.png") or (key != "five" and ResourceLoader.exists(d + "pose.png"))
 	return bool(_avail[k])
 
 # does the look fly in its own fight pieces?

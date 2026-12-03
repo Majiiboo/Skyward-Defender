@@ -5,37 +5,88 @@ extends "res://tools/cut_ui_art.gd"
 #     -> heroes/<id>/pose.png   keyed off black, cropped tight to the figure (his soles on the
 #        bottom edge), scaled to the height of his turn frames' figure, so he stands as tall as now
 #   art_src/poses/<id>_t3_pose.(png|webp) -> heroes/<id>/t3/pose.png   (his five-star look's pose)
+#   art_src/poses/<id>_<skin>_pose.(png|webp) -> heroes/<id>/skins/<skin>/pose.png   (a themed skin, skins.gd)
+#   art_src/poses/<id>_<skin>_portrait.(png|webp) -> heroes/<id>/skins/<skin>/portrait.png   (its roster
+#        picture: keyed, trimmed, centred on a square, 256 px, the way cut_heroes.gd cuts portraits)
 # The Heroes page shows heroes/<id>/pose.png (the earned tier's first) in place of the turn frames,
 # standing on the platform and breathing (gear.gd PilotShowcase, PilotRig.pose_path).
-# Run: godot --headless --path . --script res://tools/cut_pose.gd   (CUT_ONLY=rook,frost cuts just those)
+# Run: godot --headless --path . --script res://tools/cut_pose.gd   (CUT_ONLY=rook,frost cuts just those heroes;
+#   CUT_STEMS=rook_neon cuts just those pictures)
 #   then tools/dev/measure_feet.gd (writes hero_feet.gd) and --headless --import --path .
 
 const POSE_SRC := "res://art_src/poses/"
 const FRAME_H := 640   # the turn frames' height (cut_heroes.gd TARGET_H)
+const PORTRAIT := 256  # a roster picture's side (cut_heroes.gd PORTRAIT)
+# looks painted black on black (Neon Runner: a black street outfit): the usual key (anything darker than about
+# 31 of 255 counts as background) eats the clothes, so these key only the true black of Luna's background (0)
+const TIGHT_KEY_LOOKS := ["neon"]
+
+func _key(img: Image, look: String, portrait: bool) -> Image:
+	if TIGHT_KEY_LOOKS.has(look):
+		return _solid(img, 1.0, 5.0, 3, not portrait)
+	return _solid(img, 14.0, 34.0, 3, not portrait)
+
+# where a picture of <id>[_<look>] goes: the base folder, a tier folder (t2, t3) or a skin's folder
+func _look_dir(id: String, look: String) -> String:
+	if look == "":
+		return "res://heroes/%s/" % id
+	if look.length() == 2 and look.begins_with("t") and look.substr(1).is_valid_int():
+		return "res://heroes/%s/%s/" % [id, look]
+	return "res://heroes/%s/skins/%s/" % [id, look]
 
 func _initialize() -> void:
 	var only := OS.get_environment("CUT_ONLY")
+	var stems := OS.get_environment("CUT_STEMS")
 	var n := 0
 	if not DirAccess.dir_exists_absolute(ProjectSettings.globalize_path(POSE_SRC)):
 		print("no art_src/poses/ folder yet: nothing to cut")
 		quit()
 		return
 	for f in DirAccess.get_files_at(POSE_SRC):
-		if not (f.ends_with("_pose.png") or f.ends_with("_pose.webp")):
+		var is_pose := f.ends_with("_pose.png") or f.ends_with("_pose.webp")
+		var is_por := f.ends_with("_portrait.png") or f.ends_with("_portrait.webp")
+		if not (is_pose or is_por):
 			continue
-		var stem := f.get_basename().trim_suffix("_pose")   # "rook" or "rook_t3"
+		var stem := f.get_basename().trim_suffix("_pose").trim_suffix("_portrait")   # "rook", "rook_t3", "rook_neon"
 		var id := stem.get_slice("_", 0)
 		var tier := stem.get_slice("_", 1) if stem.contains("_") else ""
 		if only != "" and not only.split(",").has(id):
+			continue
+		if stems != "" and not stems.split(",").has(stem):
 			continue
 		if not DirAccess.dir_exists_absolute(ProjectSettings.globalize_path("res://heroes/" + id)):
 			print("skipped %s: no hero called %s" % [f, id])
 			continue
 		var img := Image.load_from_file(ProjectSettings.globalize_path(POSE_SRC + f))
 		img.convert(Image.FORMAT_RGBA8)
-		var cut := _trim(_solid(img), 0)
-		var out_dir := "res://heroes/%s/%s" % [id, (tier + "/") if tier != "" else ""]
+		var out_dir := _look_dir(id, tier)
 		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(out_dir))
+		if is_por:
+			# a bust fades into black at its bottom: cut that strip off first, so the clothes meet the bottom edge
+			# (which the key does not search from) and the black clothes are not keyed away through the fade
+			var last_lit := img.get_height() - 1
+			while last_lit > img.get_height() / 2:
+				var lit_row := false
+				for x in range(0, img.get_width(), 2):
+					var c := img.get_pixel(x, last_lit)
+					if maxf(c.r, maxf(c.g, c.b)) > 40.0 / 255.0:
+						lit_row = true
+						break
+				if lit_row:
+					break
+				last_lit -= 1
+			img = img.get_region(Rect2i(0, 0, img.get_width(), maxi(last_lit - 6, img.get_height() / 2)))
+			var por := _key(img, tier, true)
+			var pr := por.get_used_rect().grow(4).intersection(Rect2i(Vector2i.ZERO, por.get_size()))
+			var p2 := por.get_region(pr)
+			var side := maxi(p2.get_width(), p2.get_height())
+			var sq := Image.create(side, side, false, Image.FORMAT_RGBA8)
+			sq.blit_rect(p2, Rect2i(Vector2i.ZERO, p2.get_size()), Vector2i((side - p2.get_width()) / 2, (side - p2.get_height()) / 2))
+			sq.resize(PORTRAIT, PORTRAIT, Image.INTERPOLATE_LANCZOS)
+			_save(sq, out_dir + "portrait.png")
+			n += 1
+			continue
+		var cut := _trim(_key(img, tier, false), 0)
 		var want := roundi(FRAME_H * _figure_share(out_dir))
 		var s := float(want) / cut.get_height()
 		cut.resize(maxi(1, roundi(cut.get_width() * s)), want, Image.INTERPOLATE_LANCZOS)

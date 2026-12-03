@@ -148,8 +148,9 @@ func _light(img: Image) -> Image:
 	return img.get_region(lit.grow(2).intersection(Rect2i(0, 0, w, h))) if any else img
 
 # Black -> alpha with soft edges; dark parts inside the object stay solid (see
-# tools/cut_bug_art.gd for the same method).
-func _solid(img: Image, lo: float = 14.0, span: float = 34.0, close: int = 3) -> Image:
+# tools/cut_bug_art.gd for the same method). seed_bottom = false: the background is not looked for from the
+# bottom edge (a portrait cut off at the chest: its dark clothes touch that edge and would be keyed away).
+func _solid(img: Image, lo: float = 14.0, span: float = 34.0, close: int = 3, seed_bottom: bool = true) -> Image:
 	var w := img.get_width(); var h := img.get_height()
 	var d := img.get_data()
 	var grown := PackedByteArray(); grown.resize(w * h)
@@ -166,7 +167,9 @@ func _solid(img: Image, lo: float = 14.0, span: float = 34.0, close: int = 3) ->
 	var outside := PackedByteArray(); outside.resize(w * h)
 	var stack: Array = []
 	for x in w:
-		stack.append(x); stack.append((h - 1) * w + x)
+		stack.append(x)
+		if seed_bottom:
+			stack.append((h - 1) * w + x)
 	for y in h:
 		stack.append(y * w); stack.append(y * w + w - 1)
 	while not stack.is_empty():
