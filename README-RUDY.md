@@ -1,7 +1,7 @@
 # Skybound Defender — source package for Rudy
 
 This is the full Godot project for the game you have been playtesting.
-Build 1.0-dev428 (version/code=428 and version/name="1.0-dev428" in export_presets.cfg). The phone installs over an existing app only if the version code is HIGHER than the installed one and the APK is signed with the same key. Each push raises the build by the number of updates it carries (dev167 + 4 updates = dev171).
+Build 1.0-dev436 (version/code=436 and version/name="1.0-dev436" in export_presets.cfg). The phone installs over an existing app only if the version code is HIGHER than the installed one and the APK is signed with the same key. Each push raises the build by the number of updates it carries (dev167 + 4 updates = dev171).
 Package name: com.skybound.defender. Main scene: hub.tscn (the Home screen).
 
 ## What you need to open it
@@ -2188,6 +2188,20 @@ Other useful files:
 - menu_style.gd / menu_anim.gd — shared button look and press animation.
 - export_presets.cfg — the Android export settings. Do not change the
   version code to a lower number; the next build must be 54 or higher.
+
+## dev436: new bottom bar, title screen, drawer pop-ups, crafting made clear, Luna's art, balance round 1 (8 updates since dev428)
+
+Played on the PC only (quick check, long check 78 of 78). Not seen on a phone before it was pushed.
+
+- **New bottom bar:** a glowing floating bar; the raised bowl glides to whichever tab is open, names under every tab.
+- **Title screen:** a logo moment, real loading, TAP TO START (stand-in art until Luna paints the title picture).
+- **Pop-ups are drawers:** drag them down by the handle to close, like the Android app drawer. Smoother motion across
+  menus and fights (cards fly to your card row, bars glide, bosses land with a settle).
+- **Merging, crafting and elements made clear:** a short guide the first time, the Merge button says what it makes,
+  an "All elements" page shows what each element is strong and weak on.
+- **Luna's art:** 12 weapon side views, the Thornwing in her pieces, four theme cores, two card pictures.
+- **Balance:** Epic pods earned only, one price table in the Store, buildings and drones worth it late.
+- **10 bugs fixed** (base repair growing between stages, the Wrecker's rivets hurting the base, hero quest counts...).
 
 ## dev428: power cards, base themes, one family a planet, smarter bugs (12 updates since dev416)
 

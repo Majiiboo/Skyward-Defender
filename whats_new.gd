@@ -6,14 +6,14 @@ extends RefCounted
 # README-RUDY.md keeps the full story). Also opened from Settings > About.
 
 const NOTES := [
-	["Power cards, 5 levels", "Evolve with the main card at level 3 plus its partner. See every recipe in Heroes > Cards."],
-	["Base themes", "Field 2, 3 or 4 buildings of a theme for bonuses. All four change the base and its Core Pulse."],
-	["One family a planet", "Each planet brings its own enemies in, and the old ones fade out."],
-	["Smarter bugs", "From the Scrap Belt bugs sidestep, flank, follow leaders and aim ahead of you."],
-	["Hero quests", "Every hero has his own ladder of quests in Quests > Career > Heroes."],
-	["New bosses", "The Thornwing guards the Hive. The Wrecker fights back between grabs."],
-	["Weapon page", "Your hero's own weapon, seen from the side, with a clear upgrade list."],
-	["Smoother menus", "Fewer buttons, clearer Campaign map, Back closes every pop-up."],
+	["A new bottom bar", "The lit bowl glides to the tab you open."],
+	["Drag to close", "Pull any pop-up down by its handle to close it."],
+	["A proper start", "A title screen greets you when the game opens."],
+	["Crafting made clear", "A short guide, and the Merge button says what it makes."],
+	["Elements explained", "See which planet each element is strong on."],
+	["Weapons from the side", "Every hero's weapon, painted from the side."],
+	["The Thornwing", "The Hive's mini-boss, in Luna's art."],
+	["Fairer Store", "Epic pods are earned, and every price follows one table."],
 ]
 
 # a NEW player has never seen any build: he is not shown a list of changes (the first-hour review found
