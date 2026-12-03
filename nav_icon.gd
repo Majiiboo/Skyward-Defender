@@ -51,12 +51,21 @@ var _idle := -1.0                       # seconds into an idle move (-1 = none)
 var _idle_wait := 0.0
 var _time := 0.0
 var _mat: ShaderMaterial
-# set by hub.gd for the floating crystal bar (nav_dock.gd NAV_STYLE): bigger icons, a closed look that keeps
-# some colour, and how far an open icon rides up
+# set by hub.gd for the floating crystal bar (nav_dock.gd): bigger icons, a closed look in soft full colour,
+# and how far an open icon rides up into the socket's bowl
 var big := 1.0                          # size against the old bar
 var lift := 7.0                         # px an open icon rides up (clear of its name)
-var lift_closed := 0.0                  # ... and a closed one (Battle sits in its socket either way)
+var lift_closed := 0.0                  # ... and a closed one
 var soft := false
+# seated = the size and the lift follow the SOCKET (1 = it stands right under this icon), not the tap: the icon
+# rises into the bowl as the socket arrives and settles back down as it leaves. Colour still follows the tap.
+var seated := false
+var seat := 0.0:
+	set(v):
+		if absf(v - seat) > 0.0005 or absf(v - _seat_shown) > 0.0005:
+			set_process(true)
+		seat = v
+var _seat_shown := 0.0
 
 static var _boxes := {}   # picture path -> the part of it that is not see-through (0..1)
 
@@ -123,7 +132,14 @@ func _process(delta: float) -> void:
 		elif _idle_wait > IDLE_S.get(kind, 4.0):
 			_idle_wait = 0.0
 			_idle = 0.0
-	if _open or lit > 0.0 or _move >= 0.0:
+	if seated:   # rising: follow the socket exactly; settling: ease down (a quick socket would drop it at once)
+		if seat >= _seat_shown:
+			_seat_shown = seat
+		else:
+			_seat_shown = lerpf(_seat_shown, seat, 1.0 - exp(-delta * 11.0))
+			if _seat_shown - seat < 0.004:
+				_seat_shown = seat
+	if _open or lit > 0.0 or _move >= 0.0 or (seated and _seat_shown > 0.0):
 		queue_redraw()
 	else:
 		set_process(false)
@@ -157,6 +173,12 @@ func _part(p: String, local := Transform2D(), col := Color.WHITE) -> void:
 	col.a *= _alpha
 	draw_texture_rect(_tex[p], Rect2(0, 0, _side, _side), false, col)
 
+# the icon's top-right shoulder in this control's own pixels (hub.gd puts the red dot there)
+func dot_point() -> Vector2:
+	var up := _seat_shown if seated else lit
+	var sd := minf(size.x, size.y) * FILL * lerpf(CLOSED_K, 1.0, up) * big
+	return size * 0.5 + Vector2(sd * 0.36, -sd * 0.36 - lerpf(lift_closed, lift, up))
+
 func _centre(p: String) -> Vector2:
 	var r: Rect2 = _box.get(p, Rect2(0, 0, 1, 1))
 	return r.get_center()
@@ -184,7 +206,8 @@ func _draw() -> void:
 		return
 	var m := _move
 	var i := _idle
-	_side = minf(size.x, size.y) * FILL * lerpf(CLOSED_K, 1.0, lit) * big
+	var up := _seat_shown if seated else lit
+	_side = minf(size.x, size.y) * FILL * lerpf(CLOSED_K, 1.0, up) * big
 	# the whole icon: pop / drop / hop / bob on the open move, a slow float while open
 	var s := 1.0
 	var sx := 1.0
@@ -206,7 +229,7 @@ func _draw() -> void:
 			dy += _k(m - 0.3, [[0.0, 0.0], [0.55, -0.07], [1.1, 0.0]])
 	elif _open:
 		dy = -0.025 * (0.5 - 0.5 * cos(TAU * _time / 3.2))
-	var c := size * 0.5 + Vector2(0.0, dy * _side - lerpf(lift_closed, lift, lit))   # an open icon sits higher, clear of its name under it (Rudy 2026-12-02: the letters ran over the icon)
+	var c := size * 0.5 + Vector2(0.0, dy * _side - lerpf(lift_closed, lift, up))   # an open icon sits higher, clear of its name under it (Rudy 2026-12-02: the letters ran over the icon)
 	_base = Transform2D(0.0, Vector2(s * sx, s * sy), 0.0, c) * Transform2D(0.0, -Vector2(_side, _side) * 0.5)
 	match kind:
 		"store": _draw_store(m, i)

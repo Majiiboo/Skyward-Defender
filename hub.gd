@@ -107,6 +107,9 @@ var _nav_layers := {}   # tab name -> {layer name: TextureRect}
 const NAV_KIND := {"NavStore": "store", "NavGear": "heroes", "NavBattle": "battle", "NavModes": "modes", "NavQuests": "quests"}
 var _nav3 := false
 var _nav_icons := {}    # tab name -> NavIcon
+var _nav_prev := ""     # the tab that was open before the last tap (its icon settles as the socket leaves)
+var _nav_box: StyleBoxEmpty   # the bar's padding (its bottom grows by the phone's gesture bar)
+const NAV_PAD_BOTTOM := 14
 
 func _ready() -> void:
 	UIKit.tap_fix(get_tree())   # a tap that slides a few pixels stays a tap, on every list of every page
@@ -1143,11 +1146,13 @@ func _setup_nav() -> void:
 			var ic := NavIcon.new()
 			ic.name = "NavIcon"
 			ic.set_anchors_preset(Control.PRESET_FULL_RECT)
-			if NavDock.is_floating():   # the floating crystal: icons 15% bigger (Battle a little more, in its
-				ic.soft = true          # socket), closed ones dimmed but still in colour
-				ic.big = 1.27 if tab == "NavBattle" else 1.15
+			if NavDock.is_floating():   # the floating crystal: icons 15% bigger (Battle a little more), closed ones
+				ic.soft = true          # in soft full colour; the open one rises into the socket's bowl as it arrives
+				ic.big = 1.22 if tab == "NavBattle" else 1.15
 				ic.lift = NavDock.F_LIFT
-				ic.lift_closed = NavDock.F_LIFT if tab == "NavBattle" else 0.0
+				ic.lift_closed = 0.0
+				ic.seated = true
+				ic.seat = 1.0 if tab == "NavBattle" else 0.0
 			nb.add_child(ic)
 			ic.setup(NAV_KIND[tab])
 			ic.set_open(tab == "NavBattle")
@@ -1155,11 +1160,13 @@ func _setup_nav() -> void:
 	# The bar's look is drawn by nav_dock.gd; the PanelContainer only keeps padding.
 	var bar_box := StyleBoxEmpty.new()
 	bar_box.content_margin_top = 10
-	bar_box.content_margin_bottom = 14
+	bar_box.content_margin_bottom = NAV_PAD_BOTTOM   # + the phone's gesture bar (_process keeps it up to date)
 	bar_box.content_margin_left = 20 if _nav3 else 14   # keeps the end tabs' capsule over the pill
 	bar_box.content_margin_right = 20 if _nav3 else 14
 	$NavBar.add_theme_stylebox_override("panel", bar_box)
-	$NavBar/NavVBox.add_theme_constant_override("separation", -8)
+	_nav_box = bar_box
+	# the names sit under the icons (a little lower in the crystal bar: clear of the socket's ring)
+	$NavBar/NavVBox.add_theme_constant_override("separation", -6 if NavDock.is_floating() else -8)
 	_nav_empty = StyleBoxEmpty.new()
 	for tab in NAV_TABS:
 		var nb := _nav_btn(tab)
@@ -1173,14 +1180,14 @@ func _setup_nav() -> void:
 		if UIKit.CLEAN:   # the name shows only under the open tab, in Oxanium caps
 			nl.text = String(NAV_NAMES[tab]).to_upper()
 			nl.add_theme_font_override("font", UIKit.title_font())
-			if NavDock.is_floating():   # a little cyan glow under the name, so it reads on the orb's light pool
-				nl.add_theme_color_override("font_shadow_color", Color(0.31, 0.88, 1.0, 0.45))
-				nl.add_theme_constant_override("shadow_outline_size", 4)
+			if NavDock.is_floating():   # every tab keeps its name (Rudy chose "B, plus the names"); a soft glow
+				nl.add_theme_font_size_override("font_size", 10)   # under the open one (_paint_nav_label)
+				nl.add_theme_constant_override("shadow_outline_size", 5)
 				nl.add_theme_constant_override("shadow_offset_x", 0)
 				nl.add_theme_constant_override("shadow_offset_y", 0)
 				nl.add_theme_constant_override("outline_size", 0)
 		_paint_nav_label(tab, tab == "NavBattle")
-		if UIKit.CLEAN:   # start already faded (no flash of every name while the game opens)
+		if UIKit.CLEAN and not NavDock.is_floating():   # start already faded (no flash of every name while the game opens)
 			nl.modulate.a = 1.0 if tab == "NavBattle" else 0.0
 	for tab in NAV_TABS:
 		var btn := _nav_btn(tab)
@@ -1217,19 +1224,10 @@ func _setup_view_manager() -> void:
 	move_child(_frost, _view_container.get_index())
 	_nav_dock = NavDock.new()
 	_nav_dock.name = "NavDock"
-	if NavDock.is_floating():   # the floating crystal: room above for the Battle socket, the orb's halo and the glow
-		_nav_dock.bump_h = 18.0
+	if NavDock.is_floating():   # the floating crystal: room above for the socket's bump and its glow
+		_nav_dock.bump_h = 22.0
 		_nav_dock.bump_w = 70.0
 		_nav_dock.battle_tab = _nav_btn("NavBattle")
-	elif UIKit.CLEAN:   # the glass pill: room above for the capsule + its glow, a capsule width
-		_nav_dock.bump_h = 14.0
-		_nav_dock.bump_w = 70.0
-		# a fresh copy of the screen right before the dock, so its blur sees the open page
-		var bb := BackBufferCopy.new()
-		bb.name = "NavBackBuffer"
-		bb.copy_mode = BackBufferCopy.COPY_MODE_VIEWPORT
-		add_child(bb)
-		move_child(bb, $NavBar.get_index())
 	add_child(_nav_dock)
 	move_child(_nav_dock, $NavBar.get_index())
 	_nav_dock.setup($NavBar)
@@ -1274,6 +1272,27 @@ func _process(_delta: float) -> void:
 	if size != vp:
 		size = vp
 	var nb: Control = $NavBar
+	# The phone's gesture bar: the bar floats above it (the bar's padding and the dock's glass grow by it)
+	if _nav_box != null and _nav_dock != null:
+		var inset := NavDock.gesture_inset(get_viewport())
+		if int(_nav_box.content_margin_bottom) != NAV_PAD_BOTTOM + int(inset):
+			_nav_box.content_margin_bottom = NAV_PAD_BOTTOM + int(inset)
+			nb.update_minimum_size()   # (the bar grows upward: anchored to the bottom)
+		_nav_dock.bottom_pad = float(int(inset))
+	# The crystal bar: each icon's size and lift follow the socket (the open one and the one it just left)
+	if _nav3 and _nav_dock != null and NavDock.is_floating():
+		for tab in NAV_TABS:
+			var ic := _nav_icons.get(tab) as NavIcon
+			if ic == null:
+				continue
+			var btn := _nav_btn(tab)
+			ic.seat = _nav_dock.seat_of(btn) if (tab == _nav_active or tab == _nav_prev) else 0.0
+			var d := btn.get_node_or_null("Dot") as Control
+			if d != null:   # the red dot rides the icon's top-right shoulder
+				var dp := ic.dot_point()
+				d.set_anchors_preset(Control.PRESET_TOP_LEFT)
+				d.position = dp - Vector2(5.0, 5.0)
+				d.size = Vector2(10.0, 10.0)
 	# Keep the Home buttons above the nav bar and its notch.
 	var pad := int(nb.size.y + NAV_BUMP + 10.0)
 	if $Safe.get_theme_constant("margin_bottom") != pad:
@@ -1517,6 +1536,8 @@ func _on_nav_tap(tapped: String, path: String) -> void:
 		_icon_fx(tapped, tapped_btn)
 	# The notch glides along the bar; it is part of the bar's own outline.
 	_nav_dock.slide_to_tab(tapped_btn, edge)
+	if _nav_active != tapped:
+		_nav_prev = _nav_active
 	# Icons: the tapped one lights up and lifts (small bounce), the rest dim and settle.
 	var tw := create_tween().set_parallel(true)
 	if _nav3:   # Luna's icons: the tapped one turns to colour and plays its move, the rest go grey
@@ -1701,6 +1722,15 @@ func _fade_in_overlay() -> void:
 # Battle, cyan elsewhere), the others muted.
 func _paint_nav_label(tab: String, on: bool) -> void:
 	var l := _nav_label(tab)
+	if NavDock.is_floating():
+		# the crystal bar: every name shows; the open one lit (cyan, Battle gold) with a soft glow, the others
+		# a calm blue-grey that still reads on the dark glass
+		var gold_on := tab == "NavBattle"
+		var lit_c: Color = GOLD if gold_on else Color(0.45, 0.9, 1.0)
+		l.add_theme_color_override("font_color", lit_c if on else Color(0.62, 0.70, 0.82))
+		l.add_theme_color_override("font_shadow_color", Color(lit_c, 0.35) if on else Color(0, 0, 0, 0.0))
+		l.modulate.a = 1.0
+		return
 	if UIKit.CLEAN:
 		# icons only; the open tab's name fades in under it (cyan for every tab, Battle too;
 		# white inside the blue capsule)
@@ -1913,14 +1943,6 @@ func _refresh_dots(s: Dictionary) -> void:
 	UIKit.dot(_nav_btn("NavQuests"), at.quests)
 	UIKit.dot(_nav_btn("NavStore"), at.store)
 	UIKit.dot(_nav_btn("NavGear"), at.gear)
-	if NavDock.is_floating():   # the bigger icons: the dot sits out on the icon's shoulder, clear of the picture
-		for tab in ["NavQuests", "NavStore", "NavGear"]:
-			var d := _nav_btn(tab).get_node_or_null("Dot") as Control
-			if d != null:
-				d.offset_left = -6.0
-				d.offset_right = 4.0
-				d.offset_top = 2.0
-				d.offset_bottom = 12.0
 	var want := {"DailyButton": at.quests, "GiftsButton": at.store, "PatrolButton": at.patrol, "SeasonButton": Season.claimable(s), "ResearchButton": Research.wants(s)}
 	for id in want:
 		if _dot_btns.has(id) and is_instance_valid(_dot_btns[id]):
