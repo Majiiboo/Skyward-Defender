@@ -5667,7 +5667,7 @@ func _show_end(won: bool) -> void:
 		v.add_child(UIKit.label("BOUNTY  ·  %s" % Bounties.name_of(stage).to_upper(), 13, UIKit.CYAN, HORIZONTAL_ALIGNMENT_CENTER))
 		if bool(_bounty.get("paid", false)):
 			var brp := Progress.reward_text(_bounty.reward).split(" + ")   # three to five rewards: a second line keeps the card on the screen
-			v.add_child(UIKit.label("BOUNTY REWARD:  " + " + ".join(brp.slice(0, 2)) + ("\n" + " + ".join(brp.slice(2)) if brp.size() > 2 else ""), 12, UIKit.GOLD, HORIZONTAL_ALIGNMENT_CENTER))
+			v.add_child(UIKit.label("REWARD:  " + " + ".join(brp.slice(0, 2)) + ("\n+ " + " + ".join(brp.slice(2)) if brp.size() > 2 else ""), 12, UIKit.GOLD, HORIZONTAL_ALIGNMENT_CENTER))   # (the title and the line above already say BOUNTY; the second line starts with + like Today's Mission)
 		elif String(_bounty.get("why", "")) != "":   # a win already paid, or a loss: "Your N power is back" (it was written and never shown)
 			v.add_child(UIKit.label(String(_bounty.get("why", "")), 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
 	if promo >= 0:
@@ -5681,6 +5681,9 @@ func _show_end(won: bool) -> void:
 				v.add_child(UIKit.label("Next prize: clear wave %d" % Horde.next_mile(_read_save()), 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
 		else:
 			v.add_child(UIKit.label(("%s  ·  STAGE %d OF %d" % [Runs.exp_name(int(_run.get("exp", 1))).to_upper(), _run_stage0 + 1, int(_run.get("stages", 1))]) if run_mode else "%s %d  ·  %s" % ["ELITE" if elite else "STAGE", stage, StageData.stage_name(stage).to_upper()], 13, UIKit.CYAN, HORIZONTAL_ALIGNMENT_CENTER))
+			if run_mode and not won and not Runs.over(_run):   # LIFE LOST: how many are left (the Leave pop-up says "It costs a life", the card never said what remains)
+				var lv_left: int = Runs.lives_left(_run)
+				v.add_child(UIKit.label("%d %s left" % [lv_left, "life" if lv_left == 1 else "lives"], 12, Color(1.0, 0.6, 0.6), HORIZONTAL_ALIGNMENT_CENTER))
 	if _promoted:
 		var pr := Promotion.rank(_read_save())
 		v.add_child(UIKit.label("RANK: %s" % String(Promotion.RANKS[promo].name).to_upper(), 16, UIKit.GOLD, HORIZONTAL_ALIGNMENT_CENTER))
@@ -5813,7 +5816,9 @@ func _show_end(won: bool) -> void:
 			loss_fix = _loss_fix()
 			# (no wrap of its own: a wrapping label with no width yet measured one letter a line, and the loss card stood
 			# about 500 px taller than its contents; _end_place wraps a line that is wider than the card)
-			v.add_child(UIKit.label(String(loss_fix.tip) if not loss_fix.is_empty() else _loss_tip(), 12, UIKit.GOLD, HORIZONTAL_ALIGNMENT_CENTER))
+			# (with an upgrade to pay for, the gold button under it says "Ascend Rook": the line said the same words again,
+			# so it gives the fight tip instead: what went wrong. Visual check v_fight, 2026-12-03)
+			v.add_child(UIKit.label(_loss_tip(not loss_fix.is_empty()), 12, UIKit.GOLD, HORIZONTAL_ALIGNMENT_CENTER))
 	var sp := Control.new(); sp.custom_minimum_size = Vector2(0, 4)
 	v.add_child(sp)
 	var has_next: bool = won and stage < StageData.MAX_STAGE and not _is_trial() and (not elite or stage < StageData.elite_top(_read_save()))   # (Elite never runs past its ladder: it used to start one stage beyond)
@@ -9461,10 +9466,10 @@ func _loss_fix() -> Dictionary:
 
 # The one helpful line on a lost campaign stage: the upgrade he can pay for right now, else what
 # went wrong in the fight (the boss's weak point, the hero falling, the base falling).
-func _loss_tip() -> String:
+func _loss_tip(fight_only: bool = false) -> String:   # fight_only: skip the upgrade line (the gold button already says it)
 	var d := _read_save()
 	# SHORT TIPS (Rudy 2026-12-02: "Hit her weak point while it glows" - one short line, more of that kind)
-	var fix := _loss_fix()
+	var fix := {} if fight_only else _loss_fix()
 	if not fix.is_empty():
 		return String(fix.tip)
 	if StageData.boss_kind(stage) != "" and wave_index >= waves.size() - 1:
