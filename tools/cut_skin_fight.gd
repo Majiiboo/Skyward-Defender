@@ -179,6 +179,23 @@ const SPECS := {
 		},
 		"jets": [Vector2(425, 688), Vector2(680, 680)],
 	},
+	# Inkwell (the octopus in the dome): the dome with him inside and its collar ring is his head; the black suit
+	# his body; two claw arms; one thruster with a green flame (cut as his flame); the tentacles stay in the dome
+	"inkwell_neon": {
+		"src": "res://art_src/skins_in/inkwell_neon_fight_whole.png",
+		"out": "res://heroes/inkwell/skins/neon/fight/",
+		"origin": Vector2(510, 500), "len": 815.0,   # dome top (105) to soles (920)
+		"pieces": {
+			"helmet": {"pivot": Vector2(480, 300), "poly": [Vector2(260, 300), Vector2(283, 220), Vector2(328, 158), Vector2(400, 118), Vector2(480, 103), Vector2(560, 108), Vector2(632, 148), Vector2(682, 208), Vector2(704, 290), Vector2(702, 380), Vector2(697, 460), Vector2(692, 502), Vector2(640, 522), Vector2(520, 532), Vector2(400, 522), Vector2(328, 502), Vector2(316, 472), Vector2(273, 400)]},
+			"body": {"pivot": Vector2(510, 500), "poly": [Vector2(388, 500), Vector2(460, 518), Vector2(560, 518), Vector2(650, 498), Vector2(682, 520), Vector2(667, 600), Vector2(642, 682), Vector2(600, 707), Vector2(500, 707), Vector2(428, 692), Vector2(398, 620), Vector2(393, 560)]},
+			"flipper": {"pivot": Vector2(395, 580), "poly": [Vector2(110, 580), Vector2(138, 508), Vector2(200, 503), Vector2(230, 538), Vector2(280, 548), Vector2(330, 548), Vector2(380, 538), Vector2(412, 560), Vector2(407, 622), Vector2(340, 642), Vector2(260, 642), Vector2(200, 612), Vector2(150, 622), Vector2(118, 617)]},
+			"arm": {"pivot": Vector2(705, 490), "hand": Vector2(835, 160), "poly": [Vector2(678, 500), Vector2(698, 468), Vector2(718, 428), Vector2(728, 368), Vector2(733, 298), Vector2(758, 268), Vector2(788, 208), Vector2(798, 138), Vector2(830, 106), Vector2(882, 116), Vector2(914, 160), Vector2(892, 192), Vector2(862, 172), Vector2(842, 232), Vector2(822, 292), Vector2(802, 352), Vector2(792, 422), Vector2(762, 472), Vector2(732, 502), Vector2(700, 517)]},
+			"leg_l": {"pivot": Vector2(450, 700), "poly": [Vector2(393, 688), Vector2(502, 688), Vector2(512, 760), Vector2(507, 830), Vector2(502, 922), Vector2(398, 922), Vector2(393, 840)]},
+			"leg_r": {"pivot": Vector2(650, 670), "poly": [Vector2(598, 658), Vector2(702, 648), Vector2(722, 700), Vector2(732, 800), Vector2(737, 892), Vector2(618, 892), Vector2(603, 800)]},
+			"flame": {"pivot": Vector2(550, 725), "poly": [Vector2(516, 723), Vector2(587, 723), Vector2(577, 800), Vector2(555, 864), Vector2(533, 800)]},
+		},
+		"jets": [Vector2(550, 725)],
+	},
 	# Ember (the dragon): head with horns and the green-violet head flame, leather jacket and belt his body, the
 	# two wings and the tail extras (as on his normal rig); no jets, he flies on his wings
 	"ember_neon": {

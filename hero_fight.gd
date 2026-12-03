@@ -353,6 +353,20 @@ const LOOK_SETS := {
 			{"p": "tail", "at": Vector2(552, 690), "pv": Vector2(0.157, 0.046), "layer": "back", "kind": "trail", "amt": 0.6},
 		],
 	},
+	# Inkwell's Neon Runner (cut_skin_fight.gd inkwell_neon): dome with him inside, black suit, claw arms, green thruster
+	"inkwell/neon": {
+		"origin": Vector2(510, 500), "len": 815.0,
+		"body":    {"at": Vector2(510, 500), "pv": Vector2(0.416, 0.014)},
+		"helmet":  {"at": Vector2(480, 300), "pv": Vector2(0.496, 0.459)},
+		"flipper": {"at": Vector2(395, 580), "pv": Vector2(0.94, 0.533)},
+		"arm":     {"at": Vector2(705, 490), "pv": Vector2(0.12, 0.932), "rot": 0.38, "top_rot": 0.38, "skew": -0.38, "hand": 0.863},
+		"leg_l":   {"at": Vector2(450, 700), "pv": Vector2(0.479, 0.055)},
+		"leg_r":   {"at": Vector2(650, 670), "pv": Vector2(0.39, 0.084)},
+		"jets":    [Vector2(550, 725)],
+		"splay": 0.0,                      # his legs are painted apart already
+		"top_scale": 1.27,                 # his normal picture is len 640
+		"extras": [],                      # his tentacles are inside the dome here: no swaying tentacles outside
+	},
 	# Ember's Neon Runner (cut_skin_fight.gd ember_neon): green-violet head flame, leather jacket, wings and tail
 	"ember/neon": {
 		"origin": Vector2(510, 470), "len": 640.0,
