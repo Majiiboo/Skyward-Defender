@@ -961,6 +961,9 @@ drone pilot Lv.8.
 - Never measured: the coin balance of Horde, Boss Rush, Elite and the Expedition.
 
 **Open questions**
+- Horde (2026-12-02 modes re-check): runs 6.5-9 min, short of the 9.2 / 12.4 min targets at stage-40 / 60 kits;
+  accept, or measure 0.04 / 1.12 / 0.025 from 10 with more runs? Its new milestone rewards (+105 crystals,
+  3 key_u, maybe 1 key_e) are not in economy_check yet.
 - Expedition 12: DIFF[11] 34 -> 33 no longer needed (2026-12-02 modes re-check: 12 won 8 of 16 after EXP_LATE 0.4).
 - The Capacitor field work still cuts Pulse and ability waits 15%, against the 2026-12-02
   "no cooldown card" decision. Does it count?
@@ -1105,6 +1108,6 @@ One row per dial change. Fill "measured result" after the re-measure.
 | 2026-12-02 (round 2) | AUTO_LATE (battle.gd) | 0.70 | 0.65 | T3 at stage 60: AUTO won 38 of 48, by hand 39 of 48 | AUTO at 60: 22 of 32 (69%); at 50 9/16, at 55 12/16 |
 | 2026-12-02 (modes re-check) | EXP_LATE (runs.gd) | 0.25 | 0.4 | After difficulty pass 2 expeditions 9-12 were won 14, 12, 13, 10 of 16 (late not a real challenge) | REVIEW-modes-2, same seeds: 13, 13, 10, 8 of 16 |
 | 2026-12-02 (modes re-check) | DIFF[4] (runs.gd) | 24 | 23 | The biggest step of the ladder (20 -> 24) | expedition 5: 12 -> 13 of 16 (noise-sized) |
-| 2026-12-02 (modes re-check) | HP_STEP / HP_LATE / LATE_FROM / COUNT_STEP (horde.gd) | 0.08 / 1.18 / 6 / 0.05 | 0.05 / 1.10 / 8 / 0.03 | A run lasted 3.8-5.5 min (waves 16-20) after pass 2 | waves 26-36, 6.5-9 min at stage-20..60 kits; +105 crystals and 3 key_u (maybe a key_e at 40) of milestones, once a player |
+| 2026-12-02 (modes re-check) | HP_STEP / HP_LATE / LATE_FROM / COUNT_STEP (horde.gd) | 0.08 / 1.18 / 6 / 0.05 | 0.05 / 1.10 / 8 / 0.03 | A run lasted 3.8-5.5 min (waves 16-20) after pass 2 | waves 26-36, 6.5-9 min at stage-20..60 kits; late targets still SHORT (stage-40 kit 6.8 vs 9.2 min, stage-60 kit 9.0 vs 12.4; open for Rudy); +105 crystals and 3 key_u (maybe a key_e at 40) of milestones, once a player, not yet in economy_check |
 | 2026-12-02 (modes re-check) | RANKS count (promotion.gd) | 1.3, 1.3, 1.3, 1.3, 1.3, 1.35, 1.4, 1.45, 1.5, 1.6 | 1.3, 1.3, 1.7, 2.4, 2.4, 2.4, 2.0, 2.6, 2.7, 2.8 | Every rank won 4/4, shield mostly above half; health x2.4 changed nothing | expected kit 79/80 (lowest shield down on 3, 5, 6, 7), economy kit 25/30; fights up to 226 s (was 164) |
 | 2026-12-02 (modes re-check) | ETRIAL_COUNT (promotion.gd; now one per step) | 1.2 | 1.2, 1.2, 1.2, 2.4, 2.6 | Steps 4-5 won 12/12 with the shield never below half | steps 4-5 8/8, lowest shield 45% / 31% |

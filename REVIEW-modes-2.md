@@ -11,12 +11,14 @@ the "human" pilot. **Nothing here was played on a phone.** Smoke prints SMOKE OK
   the Expedition. So pass 2's crowd changes did not reach them, but the easier bug health (HP_A / HP_B) and the softer
   hero hits did: the trials and the Mission got easier. And because their waves are thin, **bug health is a weak
   dial in them** (rank trials with health x2.4 instead of x1.3-1.95 were still won almost every time). Bug NUMBERS
-  move them, as Rudy's rule says. The re-tune uses numbers.
+  move them, as Rudy's rule says. The trials were re-tuned by bug numbers; the expeditions by bug health (EXP_LATE,
+  their own late-game dial), Horde by its climb dials.
 - **Expeditions**: still a smooth climb; 1-10 won 75-100%, the last two got easier than planned. Late ones now a
   little harder (EXP_LATE 0.25 -> 0.4), and the one step in the ladder that was too big smoothed (5th DIFF 24 -> 23).
   After: 12 is won half the time, 11 about 6 in 10.
 - **Horde was too short** (a run lasted 4 to 5.5 minutes, the base falling around wave 16-20). Gentler climb: about
-  6.5 to 9 minutes now, waves 26-36.
+  6.5 to 9 minutes now, waves 26-36. **Still short of the late targets** (9 min against 12.4 at a stage-60 kit;
+  the stage-40 kit 6.8 min against 9.2), and a better kit climbs only a little further: open, for Rudy (below).
 - **Boss Rush**: fine, unchanged (7 to 11 minutes, 22-26 rounds, longer with a better kit).
 - **Rank trials**: won every time by the expected kit, shield mostly above half. More bugs on ranks 3-10 (count
   1.3-1.6 -> 1.7-2.8). The expected kit still wins (79 of 80) but the fights are longer and some go close; the
@@ -46,7 +48,7 @@ before and after, so the boards are the same.
 | 12 | 58 | 31% | 10/16 (5 + 5) | **8/16** (3 + 5) |
 
 Read: pass 2 made the late expeditions much easier (12 from 31% to 63%), as it made the campaign's late stages.
-The two dials only touch 5 (DIFF) and 9-12 (EXP_LATE: bug health x1.06 at 9 up to x1.15 at 12). 9 and 10 moved
+The two dials only touch 5 (DIFF) and 9-12 (EXP_LATE: bug health x1.09 at 9, x1.15 at 10, x1.19 at 11, x1.23 at 12; at 12 from 2.66 to 3.26 times the base). 9 and 10 moved
 within the noise (one attempt in 16); 11 and 12 came down to "a real challenge". With 8 to 16 attempts a cell, one
 attempt either way is noise: 5's change is a smoothing, not a measured gain.
 
@@ -71,9 +73,16 @@ changed nothing (waves 11 / 18 / 22): the wave timer is not why runs got short. 
 hero is rarely hurt. The climb from a stage-20 kit to a stage-60 kit is still flat-ish (26 -> 34 waves): Horde is
 built from your own stage's waves, so a better kit meets tougher bugs.
 
+**Targets NOT met (open).** The stage-20 kit is on target (6.5 vs 6.9 min); the stage-40 kit (6.8 vs 9.2) and the
+stage-60 kit (9.0 vs 12.4) are short, and the stage-40 kit lasted less than the stage-30 kit (6.8 vs 7.3; 3-4 runs a
+cell, so that dip may be noise). The variant with the most late headroom (0.04, 1.12, 0.025 from 10: waves 29 / 32 / 33)
+was tried with only 3 runs a cell and is not clearly better at the top. Left as is for Rudy to choose (For Rudy, 4):
+more runs a cell first, or accept a run of 6.5-9 minutes.
+
 **Rewards it moves (one time per player)**: reaching waves 25, 30, 35 pays 30 + 35 + 40 = 105 crystals and 3 Uncommon
 Keycards more than before over the whole game, and a strong late kit now sometimes reaches wave 40 (45 crystals and
-an Epic Keycard, Horde.mile_reward). Not in the economy check. The per-run drop (a barrel and a rotor per ten waves)
+an Epic Keycard, Horde.mile_reward). NOT in the economy check (tools/dev/economy_check.gd was outside this pass's
+files): Epic is meant to be earned (REVIEW-pods.md), so an economy_check run with these milestones is still owed. The per-run drop (a barrel and a rotor per ten waves)
 pays a little more per run too.
 
 ## Boss Rush
@@ -152,4 +161,8 @@ was 44% (Iron Sky, stage 12). Not changed (DAILY_HP 1.15).
    bite (more bugs in the scenarios, like the trials now)?
 2. Element trial step 1 is a walk for anyone who reaches it. Fine as the door into the ladder?
 3. Horde now pays its milestones 25, 30, 35 (and 40 for a strong kit) that most players did not reach before:
-   about 105 crystals, 3 Uncommon and maybe 1 Epic Keycard more, once in the whole game. OK?
+   about 105 crystals, 3 Uncommon and maybe 1 Epic Keycard more, once in the whole game. OK? (Not yet in the
+   economy check.)
+4. Horde runs are now 6.5-9 minutes, short of the 9.2 / 12.4 minutes planned for stage-40 / stage-60 kits, and a
+   better kit climbs only a little further (26 -> 34 waves). Accept that, or measure the gentler late variant
+   (0.04 / 1.12 / 0.025 from wave 10) with more runs a cell and take it if it holds?
