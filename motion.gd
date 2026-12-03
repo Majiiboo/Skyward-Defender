@@ -317,11 +317,19 @@ static func _cbd(p1: float, p2: float, t: float) -> float:
 
 # Fade a composite layer as ONE picture (cards over backdrops do not show through each other): canvas-group mode
 # is switched on only while it fades and off when the fade settles (section 3.7).
+# GROUP_MODE OFF (phase 2, seen in pictures on this PC, GL Compatibility): a pop-up card in canvas-group mode drew
+# only its own box, every button and word inside it stayed invisible until the fade ended. Until phase 0's spike
+# (b) settles it on the phone (or the fallback, a real CanvasGroup in the dialog root, is built), group_fade is a
+# plain modulate fade: the children fade with the card, a little of the card shows through them half-way.
+const GROUP_MODE := false
 func group_fade(ctl: CanvasItem, alpha: float, preset: Vector2 = FADE) -> void:
 	if ctl == null or not is_instance_valid(ctl):
 		return
 	var rid := ctl.get_canvas_item()
 	if is_equal_approx(ctl.modulate.a, alpha) and not moving(ctl, "modulate:a"):
+		return
+	if not GROUP_MODE:   # (see GROUP_MODE: a plain fade, each child fading with its parent)
+		_to(ctl, "modulate:a", alpha, preset, null, Callable())
 		return
 	RenderingServer.canvas_item_set_canvas_group_mode(rid, RenderingServer.CANVAS_GROUP_MODE_TRANSPARENT)
 	_to(ctl, "modulate:a", alpha, preset, null, func() -> void:

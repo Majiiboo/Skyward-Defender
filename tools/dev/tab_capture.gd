@@ -185,7 +185,39 @@ func _swipe_pages(tag: String, page_get: Callable, y_frac: float = 0.55) -> void
 	await _strip("%s_swipe_left" % tag, func() -> void: await _swipe(from, -200.0))
 	await _strip("%s_swipe_back" % tag, func() -> void: await _swipe(Vector2(120, from.y), 200.0))
 
+# the other phase 2 families on Home (TC_ONLY=dialog): the menu drop-down opening and closing, a confirm, two
+# toasts (the second pushes the first away), a press held on a big button
+func _dialogs() -> void:
+	await _home()
+	await _strip("drop_open", func() -> void: _hub.call("_menu_popup"))
+	await _strip("drop_close", func() -> void: _hub.call("_menu_popup"))
+	await _strip("confirm_open", func() -> void: UIKit.confirm(_hub as Control, "Buy the pack?", "300 crystals", "Buy"))
+	var c := _hub.get_node_or_null("KitConfirm") as Control
+	if c != null:
+		await _strip("confirm_close", func() -> void: UIKit.dialog_close(c))
+	await _strip("toast_in", func() -> void: UIKit.toast(_hub as Control, "First toast", UIKit.ic("ic_coin", "ui_coin"), UIKit.GOLD))
+	await _strip("toast_push", func() -> void: UIKit.toast(_hub as Control, "Second toast pushes it away"))
+	var best: Button = null
+	for n in _hub.find_children("*", "Button", true, false):
+		var b := n as Button
+		if b.is_visible_in_tree() and b.has_meta("press_fx") and not String(b.name).begins_with("Nav") and (best == null or b.size.x * b.size.y > best.size.x * best.size.y) and b.get_global_rect().position.y > 120.0:
+			best = b
+	if best != null:
+		var at := best.get_global_rect().get_center()
+		await _strip("press_hold", func() -> void:
+			await process_frame
+			_touch(at, true))
+		await _strip("press_release", func() -> void:
+			await process_frame
+			_touch(at + Vector2(0, -300), false))
+
 func _run() -> void:
+	if _want("dialog"):
+		await _dialogs()
+		if _only.size() == 1:
+			print("TAB CAPTURE DONE (%d strips)" % _shots)
+			quit(0)
+			return
 	for tab in ["NavGear", "NavStore", "NavQuests"]:
 		var key: String = {"NavGear": "gear", "NavStore": "store", "NavQuests": "quests"}[tab]
 		if not _want(key):
