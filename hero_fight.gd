@@ -217,6 +217,43 @@ const SETS := {
 	},
 }
 
+# A LOOK'S OWN JOINTS (2026-12-03): a skin whose fight figure Luna painted at another size or pose than his normal
+# one. tools/cut_skin_fight.gd cuts its pieces from her one picture and prints these numbers; "<hero>/<skin>" ->
+# the keys that differ from his SETS entry (the rest, like rifle_len and flap, carry over). Its colourways share it
+# (painted over the same picture: same polygons, same pivots).
+const LOOK_SETS := {
+	"rook/neon": {
+		"origin": Vector2(515, 487), "len": 765.0,
+		"body":    {"at": Vector2(537, 470), "pv": Vector2(0.5, 0.005)},
+		"helmet":  {"at": Vector2(500, 310), "pv": Vector2(0.496, 0.492)},
+		"flipper": {"at": Vector2(442, 528), "pv": Vector2(0.878, 0.424)},
+		"arm":     {"at": Vector2(622, 486), "pv": Vector2(0.13, 0.842), "rot": 0.73, "top_rot": 0.73, "skew": -0.73, "hand": 0.951},
+		"leg_l":   {"at": Vector2(482, 662), "pv": Vector2(0.576, 0.13)},
+		"leg_r":   {"at": Vector2(616, 662), "pv": Vector2(0.529, 0.13)},
+		"jets":    [Vector2(425, 650), Vector2(655, 640)],
+		"splay": 0.0,                      # her legs are painted apart already
+		"top_scale": 1.2,                  # his top-view weapon was cut against his normal picture (len 637): same size on him
+	},
+}
+static var _kits := {}
+
+# the kit the fight draws a hero with: his SETS entry, or, while he wears a look with its own joints, that look's
+static func kit_for(id: String) -> Dictionary:
+	var base: Dictionary = SETS[id]
+	var d := PilotRig.fight_look_dir
+	if d == "" or id != PilotRig.fight_hero or not d.contains("/skins/"):
+		return base
+	var key := id + "/" + d.get_slice("/skins/", 1).get_slice("/", 0)
+	if not LOOK_SETS.has(key):
+		return base
+	if not _kits.has(key):
+		var merged: Dictionary = base.duplicate()
+		var own: Dictionary = LOOK_SETS[key]
+		for k in own:
+			merged[k] = own[k]
+		_kits[key] = merged
+	return _kits[key]
+
 static var _tex := {}
 static var _org := ORIGIN                  # the hero being drawn: his neck and his length on his own whole picture
 static var _len := BODY_LEN
@@ -254,9 +291,9 @@ static func warm(id: String) -> void:
 	if has(id):
 		for p in ["body", "helmet", "flipper", "arm", "leg_l", "leg_r"]:
 			tex(id, p)
-		if not (SETS[id].get("jets", []) as Array).is_empty():
+		if not (kit_for(id).get("jets", []) as Array).is_empty():
 			tex(id, "flame")
-		for ex in SETS[id].get("extras", []):
+		for ex in kit_for(id).get("extras", []):
 			tex(id, String(ex.p))
 		_top()
 
@@ -469,7 +506,7 @@ static func _rifle(s: State, kit: Dictionary, aim: float, kick: float) -> Array:
 	var sc := float(kit.rifle_len) * (1.12 if heavy else 1.0) * float(PilotRig.HELD_LEN.get(PilotRig.held, 760.0)) / 760.0 / tx.get_height()
 	var size := Vector2(tx.get_size()) * sc
 	if top != null:
-		size = Vector2(tx.get_size()) * 2.0   # cut at half the whole picture, like his pieces
+		size = Vector2(tx.get_size()) * 2.0 * float(kit.get("top_scale", 1.0))   # cut at half the whole picture, like his pieces (a look painted bigger scales it: LOOK_SETS)
 	var arm: Dictionary = kit.arm
 	var arm_len := float(arm.hand) * tex(PilotRig.fight_hero, "arm").get_height() * 2.0
 	var hand: Vector2 = arm.at + Vector2(0, -arm_len).rotated(_arm_rot(s, kit, aim)) + Vector2(0, kick * 0.45)
@@ -499,7 +536,7 @@ static func _draw_rifle(c: CanvasItem, m: Transform2D, rf: Array, col: Color) ->
 
 static func draw(c: CanvasItem, s: State, pos: Vector2, height: float, alpha: float = 1.0, lift: Color = PilotRig.LIFT) -> void:
 	var id := PilotRig.fight_hero
-	var kit: Dictionary = SETS[id]
+	var kit: Dictionary = kit_for(id)
 	_use(kit)
 	var root := _root(s, pos, height)
 	var cls := wclass()
@@ -553,7 +590,7 @@ static func draw(c: CanvasItem, s: State, pos: Vector2, height: float, alpha: fl
 # and trailing a little behind a sideways move
 static func draw_flames(c: CanvasItem, s: State, pos: Vector2, height: float, alpha: float = 1.0) -> void:
 	var id := PilotRig.fight_hero
-	var kit: Dictionary = SETS[id]
+	var kit: Dictionary = kit_for(id)
 	_use(kit)
 	if (kit.get("jets", []) as Array).is_empty():   # a hero who drifts or flies on wings has no jets
 		return
@@ -573,7 +610,7 @@ static func draw_flames(c: CanvasItem, s: State, pos: Vector2, height: float, al
 # where his bolts start: the tip of the weapon, wherever the pose has put it (with two pistols,
 # the one whose turn it is)
 static func muzzle(s: State, pos: Vector2, height: float) -> Vector2:
-	var kit: Dictionary = SETS[PilotRig.fight_hero]
+	var kit: Dictionary = kit_for(PilotRig.fight_hero)
 	_use(kit)
 	var left := wclass() == "twin" and s.hand == 1
 	var rf := _rifle(s, kit, -s.aim if left else s.aim, s.kick2 if left else s.kick)

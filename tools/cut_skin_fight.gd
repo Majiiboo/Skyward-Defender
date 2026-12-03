@@ -42,12 +42,21 @@ const SPECS := {
 	},
 }
 
+# colourways painted over the SAME fight picture (checked with tools/dev/piece_align.gd: shift 0, 0): the look's
+# polygons cut them too, from art_src/skins_in/<look>_<cw>_fight_whole.png into the colourway's fight folder
+const COLOURWAYS := {"rook_neon": ["arcade", "toxic"]}
+
 func _initialize() -> void:
 	var only := OS.get_environment("CUT_ONLY")
 	for key in SPECS:
 		if only != "" and only != key:
 			continue
 		_cut(String(key), SPECS[key])
+		for cw in COLOURWAYS.get(key, []):
+			var sp: Dictionary = (SPECS[key] as Dictionary).duplicate()
+			sp["src"] = "res://art_src/skins_in/%s_%s_fight_whole.png" % [key, cw]
+			sp["out"] = String(sp.out).trim_suffix("fight/") + "%s/fight/" % cw
+			_cut("%s_%s" % [key, cw], sp)
 	quit()
 
 func _cut(key: String, sp: Dictionary) -> void:
