@@ -961,6 +961,44 @@ drone pilot Lv.8.
 
 ---
 
+### 3.11 Unlock pacing
+
+Files: unlocks.gd (the table, `next_up`), goals.gd. Rudy 2026-12-02: never everything at once, never
+20 hours of nothing. Locked things are hidden; one "Next" card names the next one (Home and its page).
+"Stage" = the stage you clear. Only the rows marked * moved; the rest are other files' own numbers.
+
+| Stage | Opens | Was |
+|---|---|---|
+| 3 | AUTO, Repeat quests | same |
+| 4 | Daily Spin, Patrol * | Daily Spin |
+| 5 (boss) | The Base: pod 2, Shield Generator, Repair Bay; first stage offer | same |
+| 6 | Elements, Bounties, Hero contracts, Deals | + Patrol |
+| 7 | Core Pulse, Today's Mission | same |
+| 8 | Season Pass, Armory, Uncommon chips | + Forge |
+| 9 | Trials and Promotion | same |
+| 10 (boss) | Second hero, planet 2, pod 3, Med Bay, twists, speed x1.5, Weekly and Monthly packs | same |
+| 11 | Forge * | nothing |
+| 12 | Horde, Research Lab, Hull Plating | + Loadouts |
+| 13 | Loadouts * | nothing |
+| 14 | Hangar | same |
+| 15 (boss) | Expedition | same |
+| 16 | Reactor | same |
+| 18 | Weekly event, pod 4 | same |
+| 19 | Expedition 2 | same |
+| 20 (boss) | Planet 3, Radar, Epic chips | same |
+| 21 | Boss Rush | same |
+| 23 | Expedition 3 | same |
+| 25 (boss) | Elite (Modes and the Home switch *), Refinery | Home switch at pilot Lv.10 |
+| 26, 30, 34, 37, 41, 45, 49, 53, 57 | Expeditions 4-12 | same |
+| 30, 40, 50 (bosses) | Planets 4, 5, 6 (50: Mythic chips) | same |
+| 35 | Legendary chips | same |
+| pilot Lv.8 | Drone (about stage 7-12) | same |
+
+Late game the Next card never points more than four stages ahead. Anything already open on a
+save stays open (save "unlocks_kept"); a mode already played stays.
+
+---
+
 ## 4. Known problems
 
 Most important first. "Fix" means a suggestion, not a decision.

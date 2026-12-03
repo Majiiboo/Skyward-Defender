@@ -270,6 +270,7 @@ func _build() -> void:
 	_tabs_row = UIKit.tabs(["Hero", "Base", "Drone", "Forge"], _show_page, _start_page, [], _hidden_pages(), [UIKit.ic("tab_hero"), UIKit.ic("ic_base"), UIKit.ic("tab_drone"), UIKit.ic("tab_workshop")])
 	col.add_child(_tabs_row)
 	_paint_dots()
+	_new_tab_chips()
 	_workshop_box = VBoxContainer.new()
 	_workshop_box.add_theme_constant_override("separation", 10)
 	_workshop_box.visible = false
@@ -689,6 +690,21 @@ func _on_upgrade_pressed() -> void:
 
 
 # Gear pages the player has not reached (Unlocks): 1 Turrets, 2 Drone, 3 Workshop
+# A TAB THAT HAS JUST APPEARED (2026-12-02): Base, Drone and Forge are hidden until they open (Unlocks); the
+# first time one shows it pops in and wears the NEW chip until it is opened (Unlocks.news, category "tab")
+const TAB_UNLOCK := {1: "turrets", 2: "drone", 3: "workshop"}
+func _new_tab_chips() -> void:
+	var d := _read()
+	var fresh := Unlocks.news(d, "tab", Unlocks.open_tabs(d))
+	for i in TAB_UNLOCK:
+		var tid := String(TAB_UNLOCK[i])
+		var tb := UIKit.tab_button(_tabs_row, int(i))
+		if tb == null or not fresh.has(tid) or not Unlocks.open(d, tid):
+			continue
+		UIKit.pin_new(tb, Vector2(-2, -9))
+		if Unlocks.first_sight("tab", tid):
+			UIKit.pop_new(tb, 0.3)
+
 func _hidden_pages() -> Array:
 	var d := _read()
 	var out: Array = []
@@ -698,6 +714,11 @@ func _hidden_pages() -> Array:
 	return out
 
 func _show_page(i: int) -> void:
+	if i >= 1 and i <= 3 and _tabs_row != null and is_instance_valid(_tabs_row):   # a tab opened once: its NEW chip goes
+		var tid := String(TAB_UNLOCK[i])
+		if Unlocks.is_new(_read(), "tab", tid):
+			Unlocks.opened({}, "tab", tid)
+			UIKit.unpin_new(UIKit.tab_button(_tabs_row, i))
 	if i == 3 and is_inside_tree() and DisplayServer.get_name() != "headless" and not Flow.busy:
 		# the Workshop is the Forge page now (forge.gd, 2026-11-25); the old one below stays for tests
 		get_tree().root.set_meta("forge_back", "res://hub.tscn")
@@ -1850,6 +1871,7 @@ func _page_tips(i: int) -> void:
 # his price and Unlock buttons instead. The weapon stays as the one gear slot under it.
 var hero := {}                 # Heroes.read(save): {selected, owned, levels, tiers, shards}
 var _view_id := ""             # the hero the panel talks about (the one on duty, or a locked one you tapped)
+var _new_heroes: Array = []    # heroes who joined and were not tapped yet: the NEW chip on their face (Unlocks.news)
 var _roster_row: VBoxContainer   # the grade rows (one scrolling row per star grade)
 var _hero_panel: PanelContainer
 var _hero_name: Label
@@ -1939,6 +1961,8 @@ func _paint_roster() -> void:
 # (clean) the roster as one row of round portraits: the hero on duty ringed in cyan, the one you are
 # looking at in white, locked ones dimmed with a padlock; the grade colour as a thin ring
 func _paint_roster_clean() -> void:
+	var nd := _read()
+	_new_heroes = Unlocks.news(nd, "hero", Array(Heroes.read(nd).owned))
 	# TWELVE HEROES (2026-11-27): a grid of two rows of six, no scrolling. The second six sit under the
 	# first six, each under the other hero of his element, so a column is an element. A little smaller
 	# than the single row was (52 px), so both rows take about the height one row and its gap took.
@@ -1976,6 +2000,8 @@ func _paint_roster_clean() -> void:
 		UIKit.press_fx(b)
 		row.add_child(b)
 		_roster_faces.append(b)
+		if _new_heroes.has(id):   # a hero who has just joined: NEW until he is tapped (Unlocks.news, "hero")
+			UIKit.pin_new(b, Vector2(-14, -2))
 	var mid := CenterContainer.new()
 	mid.add_child(row)
 	_roster_row.add_child(mid)
@@ -2031,6 +2057,12 @@ func _hero_portrait(id: String) -> Texture2D:
 
 # an owned hero goes on duty; a locked one is shown with his price
 func _tap_hero(id: String) -> void:
+	if _new_heroes.has(id):   # seen: his NEW chip goes
+		_new_heroes.erase(id)
+		Unlocks.opened({}, "hero", id)
+		for fb in _roster_faces:
+			if is_instance_valid(fb) and String(fb.tooltip_text) == String(Heroes.ROSTER[id].name):
+				UIKit.unpin_new(fb)
 	if Heroes.owned(hero, id):
 		_select_hero(id)
 	else:
@@ -2161,6 +2193,7 @@ func _paint_hero_clean(id: String, own: bool) -> void:
 			sq.queue_redraw()
 	if _looks_btn != null and is_instance_valid(_looks_btn):
 		_looks_btn.visible = own   # (his looks: only a hero you have)
+		_looks_new_chip()
 		_place_looks.call_deferred()
 		_looks_btn.queue_redraw()
 	call_deferred("_hold_hero_panel")
@@ -5379,6 +5412,13 @@ func _looks_tile(id: String, data: Dictionary, e: Dictionary, keys: Array, show_
 	b.name = "Look_" + String(e.key)
 	b.focus_mode = Control.FOCUS_NONE
 	b.custom_minimum_size = Vector2(128, 214 if keys.size() > 1 else 176)   # (the dots row is 44 px: thumb-sized)
+	var skey := "%s:%s" % [id, String(e.key)]   # a look he has just got: NEW until its tile is tapped
+	if String(e.key) != "basic" and Skins.owned(data, id, String(e.key)) and Unlocks.is_new(data, "skin", skey):
+		UIKit.pin_new(b, Vector2(-4, -4))
+		b.pressed.connect(func():
+			Unlocks.opened(data, "skin", skey)
+			UIKit.unpin_new(b)
+			_looks_new_chip())
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	for st in ["normal", "hover", "pressed", "focus", "disabled"]:
 		b.add_theme_stylebox_override(st, StyleBoxEmpty.new())
@@ -5521,3 +5561,22 @@ func _place_looks() -> void:
 	if _wing_btn != null and is_instance_valid(_wing_btn) and _wing_btn.visible:
 		y = SLOT_PX + 30.0 + 168.0
 	_looks_btn.position = Vector2(0.0, y)
+
+# A LOOK HE HAS JUST GOT (2026-12-02): the gold NEW chip on the Looks square while one of his looks is new
+# (Unlocks.news, category "skin", key "<hero>:<look>"); the look's own tile carries it too (_looks_tile)
+func _looks_new_chip() -> void:
+	if _looks_btn == null or not is_instance_valid(_looks_btn):
+		return
+	var d := _read()
+	var any := false
+	if _looks_btn.visible and Heroes.ROSTER.has(_view_id):
+		for e in Skins.looks(_view_id):
+			var ed: Dictionary = e
+			var k := String(ed.key)
+			if k != "basic" and Skins.owned(d, _view_id, k) and Unlocks.is_new(d, "skin", "%s:%s" % [_view_id, k]):
+				any = true
+				break
+	if any:
+		UIKit.pin_new(_looks_btn, Vector2(-2, -4))
+	else:
+		UIKit.unpin_new(_looks_btn)

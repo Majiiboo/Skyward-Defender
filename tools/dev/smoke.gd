@@ -677,7 +677,7 @@ func _check_unlocks() -> void:
 	_expect(Unlocks.open(s, "nothing_like_this"), "unknown ids are always open")
 	_expect(Unlocks.fresh(s).is_empty(), "fresh save: nothing to announce")
 	s["stage_unlocked"] = 6
-	_expect(Unlocks.open(s, "turrets") and not Unlocks.open(s, "patrol"), "stage 5 cleared: turrets open, patrol not yet")
+	_expect(Unlocks.open(s, "turrets") and Unlocks.open(s, "patrol") and not Unlocks.open({"stage_unlocked": 4}, "patrol"), "stage 5 cleared: turrets open; patrol after stage 4 (unlock pacing 2026-12-02)")
 	_expect(Unlocks.fresh(s) == ["auto", "turrets"], "stage 5 cleared: AUTO and the Base to announce (the ability is taught in stage 1) (the Expedition waits for stage 15 since 2026-12-02), table order; the quiet ones (Daily Challenge, repeat quests) get no moment (%s)" % str(Unlocks.fresh(s)))
 	_expect(Unlocks.open({"stage_unlocked": 8}, "daily") and not Unlocks.open(s, "daily") and Unlocks.open(s, "repeat") and not Unlocks.open({"stage_unlocked": 2, "parts": {"alloy": 9}}, "workshop"), "quiet systems still open on their stage; three Alloy no longer open the Workshop")
 	Unlocks.mark_seen(s, "turrets")
@@ -686,7 +686,7 @@ func _check_unlocks() -> void:
 		Unlocks.mark_seen(s, nid)
 	_expect(Unlocks.fresh(s).is_empty(), "announced once")
 	s["stage_unlocked"] = 7
-	_expect(Unlocks.fresh(s) == ["elements"] and Unlocks.open(s, "patrol"), "stage 6 cleared: Patrol opens, quietly; Elements is announced (2026-12-02, the guide to elements) (%s)" % str(Unlocks.fresh(s)))
+	_expect(Unlocks.fresh(s) == ["elements"] and Unlocks.open(s, "patrol"), "stage 6 cleared: Patrol (open since 4) quiet; Elements is announced (2026-12-02, the guide to elements) (%s)" % str(Unlocks.fresh(s)))
 	Unlocks.mark_seen(s, "elements")
 	s["pilot_xp"] = Turrets.xp_for_level(8)
 	_expect(Unlocks.open(s, "drone") and not Unlocks.open(s, "promotion") and Unlocks.open({"stage_unlocked": 10}, "promotion") and not Unlocks.open({"stage_unlocked": 25}, "elite") and Unlocks.open({"stage_unlocked": 26}, "elite"), "Lv.8: the drone; Trials after stage 9, Elite after stage 25 (2026-12-02)")
@@ -694,6 +694,40 @@ func _check_unlocks() -> void:
 	Unlocks.settle(old)
 	_expect(Unlocks.fresh(old).is_empty(), "an old save takes what it has as seen")
 	_expect(UIKit.tab_shown([0, 1, 2, 3], 2, [2, 3]) == 0 and UIKit.tab_shown([0, 1, 2, 3], 1, [2]) == 1, "hidden tab falls back to the first shown")
+	# HIDE WHAT IS LOCKED, NEXT UP, NEW CHIPS (2026-12-02)
+	var n1 := {"pilot_xp": 0, "stage_unlocked": 1}
+	Unlocks.settle(n1)
+	_expect(Unlocks.open_modes(n1) == ["standard"], "a new save: Modes shows just the Campaign (%s)" % str(Unlocks.open_modes(n1)))
+	var nu := Unlocks.next_up(n1)
+	_expect(not nu.is_empty() and int(nu.stage) == 3, "a new save: the Next card names a stage-3 unlock (%s)" % str(nu))
+	_expect(String(Unlocks.next_up(n1, "modes").get("name", "")) == "Today's Mission", "the Modes page's Next card: Today's Mission (%s)" % str(Unlocks.next_up(n1, "modes")))
+	var late := {"pilot_xp": Turrets.xp_for_level(40), "stage_unlocked": 41, "exped": {"done": 7}}   # (kept up with Expeditions)
+	_expect(not Unlocks.next_up(late).is_empty() and int(Unlocks.next_up(late).stage) <= 45, "stage 40: something new within five stages (%s)" % str(Unlocks.next_up(late)))
+	var behind := {"pilot_xp": Turrets.xp_for_level(40), "stage_unlocked": 41}   # no Expedition played: 1-7 are open, so no "Expedition 8" teaser
+	var exp_tease := false
+	for m in Unlocks.milestones(behind):
+		if String((m as Dictionary).id).begins_with("exp_"):
+			exp_tease = true
+	_expect(not exp_tease, "the Expedition teaser names only the next one to play")
+	var hostc := Control.new()
+	UIKit.dot(hostc, true)
+	UIKit.pin_new(hostc)
+	var dotn := hostc.get_node("Dot") as CanvasItem
+	_expect(not dotn.visible, "the NEW chip covers the corner: the red dot waits")
+	UIKit.unpin_new(hostc)
+	_expect(dotn.visible and hostc.get_node_or_null("NewChip") == null, "the red dot is back once the NEW chip goes")
+	hostc.free()
+	_expect(Unlocks.next_up({"stage_unlocked": 61, "pilot_xp": Turrets.xp_for_level(60), "heroes": {"owned": ["rook", "sparks"]}}, "base").is_empty(), "nothing left: no Next card")
+	var old2 := {"pilot_xp": 0, "stage_unlocked": 10, "seen_new": []}
+	_expect(Unlocks.open(old2, "workshop"), "an old save, not settled: the Forge it had at stage 8 stays")
+	Unlocks.settle(old2)
+	_expect(Unlocks.open(old2, "workshop") and Array(old2.unlocks_kept).has("workshop"), "settled: the Forge is kept for good")
+	_expect(not Unlocks.open({"pilot_xp": 0, "stage_unlocked": 10, "unlocks_kept": []}, "workshop"), "a new save at stage 9 cleared: the Forge waits for stage 11")
+	_expect(Unlocks.open({"stage_unlocked": 2, "elite_unlocked": 3}, "elite") and Unlocks.open({"stage_unlocked": 2, "best_horde": 4}, "horde"), "a mode already played stays")
+	var ns := {"stage_unlocked": 1}
+	_expect(Unlocks.news(ns, "mode", ["standard"]).is_empty() and Unlocks.news(ns, "mode", ["standard", "daily"]) == ["daily"], "NEW: what was there first is seen, what opens later is new")
+	Unlocks._add_seen(ns, "mode", "daily")
+	_expect(not Unlocks.is_new(ns, "mode", "daily") and Unlocks.news(ns, "mode", ["standard", "daily"]).is_empty(), "NEW: gone once opened")
 
 # the hero s card page (hero_cards.gd, 2026-11-18): his own card leads the basic tier, and a new hero has an evolution to earn
 func _check_hero_cards() -> void:

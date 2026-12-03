@@ -116,8 +116,9 @@ static func stage_goal(stage_unlocked: int) -> Dictionary:
 		opens[int(s)] = String(STAGE_OPENS[s])
 	for uid in Unlocks.UNLOCKS:
 		var u: Dictionary = Unlocks.UNLOCKS[uid]
-		if u.has("stage") and not opens.has(int(u.stage)):
-			opens[int(u.stage)] = String(u.name)
+		# (a quiet one is not named: the Next card on Home names it; the goal line keeps the big ones, 2026-12-02)
+		if u.has("stage") and not bool(u.get("quiet", false)) and not opens.has(Unlocks.stage_of(String(uid))):
+			opens[Unlocks.stage_of(String(uid))] = String(u.name)
 	var slot_text := {}   # stage -> "base slot n"
 	for i in Base.SLOT_OPENS_AFTER.size():
 		var ms := int(Base.SLOT_OPENS_AFTER[i])

@@ -91,6 +91,7 @@ var _action_row: Control
 var _mode_tag: Label
 var _twist_box: HBoxContainer   # today's twist on the selected stage (Promotion.stage_twist)
 var _goal_btn: Button           # the next goal, one line, one tap (Goals.next)
+var _next_slot: VBoxContainer     # holds the one Next card (Unlocks.next_up, UIKit.next_card)
 var _goal := {}
 var _intel_btn: Button   # what the selected stage throws at you: a row of small enemy portraits (StageIntel)
 var _weak_icon: TextureRect   # the element the stage is weak to, beside the tag
@@ -121,6 +122,8 @@ func _ready() -> void:
 	var ps := Progress.read()
 	Arsenal.settle(ps)   # once per save: every hero gets his own weapons (arsenal.gd)
 	Patrol.tick(ps)
+	Unlocks.settle(ps)     # what is open is kept open for good, and an old save takes it as seen (Unlocks)
+	Unlocks.baseline(ps)   # the NEW chips: what is open now counts as seen the first time (Unlocks.news)
 	Progress.write(ps)
 	Perf.apply_from(ps)   # performance mode and frame counter (Settings)
 	Sfx.apply_from(ps)    # sound on/off
@@ -289,7 +292,13 @@ func _load_save() -> void:
 				mode = "Elite" if bool(data.get("selected_elite", false)) else "Normal"
 				pilot_xp = int(data.get("pilot_xp", 0))
 				level = Turrets.pilot_level(pilot_xp)
-				elite_unlocked = level >= 10 or DevTools.on
+				elite_unlocked = Unlocks.open(data, "elite")   # (was pilot Lv.10 while Modes said stage 25: one gate, Unlocks, 2026-12-02)
+				if not elite_unlocked and mode == "Elite":   # (a save that picked Elite under the old pilot-level gate)
+					mode = "Normal"
+					stage = clampi(int(data.get("selected_stage", 1)), 1, stage_unlocked)
+					data["selected_elite"] = false   # written back now: PLAY reads the save (battle.gd _load), not this page
+					data["selected_stage"] = stage
+					SaveIO.write(data)
 
 # ---------------------------------------------------------------- styles
 
@@ -733,6 +742,7 @@ func _build_home_clean() -> void:
 	_elite_btn.pressed.connect(func(): _set_mode("Elite"))
 	seg.add_child(_elite_btn)
 	ctl.add_child(toggle)
+	toggle.visible = elite_unlocked   # Standard / Elite only once Elite is open (hidden, not greyed: Rudy 2026-12-02)
 	var prev := _round_button("PrevButton", Icons.get_icon("chev_l"), 44.0, 16)
 	prev.pressed.connect(func(): _change_stage(-1))
 	ctl.add_child(prev)
@@ -756,6 +766,10 @@ func _build_home_clean() -> void:
 	_goal_btn.pressed.connect(_on_goal)
 	UIKit.press_fx(_goal_btn)
 	sb.add_child(_goal_btn)
+	_next_slot = VBoxContainer.new()   # ONE "Next" card: the very next unlock (Unlocks.next_up), painted with the goal
+	_next_slot.name = "NextSlot"
+	_next_slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	sb.add_child(_next_slot)
 
 	# the side column, top right: Chest, Patrol, then the rail buttons (Starter, Daily, Gifts)
 	var col := VBoxContainer.new()
@@ -783,6 +797,20 @@ func _build_home_clean() -> void:
 		_dot_btns["ResearchButton"] = rbtn
 		rbtn.pressed.connect(func(): _smooth_change_scene("res://research_page.tscn"))
 		col.add_child(rbtn)
+	# A BUTTON THAT HAS JUST APPEARED (2026-12-02): it pops in once and wears NEW until it is tapped (Unlocks.news)
+	var hs := Progress.read()
+	var fresh_home := Unlocks.news(hs, "home", Unlocks.open_home(hs))
+	for pair in [["patrol", "PatrolButton"], ["season", "SeasonButton"], ["research", "ResearchButton"]]:
+		var hb := col.get_node_or_null(String(pair[1])) as Control
+		if hb == null or not fresh_home.has(String(pair[0])):
+			continue
+		UIKit.pin_new(hb, Vector2(-8, -4))
+		if Unlocks.first_sight("home", String(pair[0])):
+			UIKit.pop_new(hb, 0.6)
+		var hid := String(pair[0])
+		(hb as BaseButton).pressed.connect(func():
+			Unlocks.opened({}, "home", hid)
+			UIKit.unpin_new(hb))
 	for d in LEFT_RAIL + RIGHT_RAIL:
 		if String(d.id) == "StarterButton" and not load("res://store.gd").REAL_MONEY:
 			continue   # the Starter pack is real money and not on sale yet (store.gd REAL_MONEY): no button that leads to nothing (first-30-minutes review)
@@ -1395,7 +1423,7 @@ func _paint_segment(b: Button, selected: bool, left: bool) -> void:
 
 func _set_mode(m: String) -> void:
 	if m == "Elite" and not elite_unlocked:
-		_mode_tag.text = "ELITE UNLOCKS AT LEVEL 10"
+		_mode_tag.text = "ELITE OPENS AFTER STAGE %d" % Unlocks.stage_of("elite")
 		_mode_tag.add_theme_color_override("font_color", GOLD)
 		_tag_timer = get_tree().create_timer(1.8)
 		_tag_timer.timeout.connect(_update_stage_label)
@@ -1440,6 +1468,15 @@ func _paint_goal(s: Dictionary) -> void:
 	_goal = Goals.next(s)
 	_goal_btn.text = String(_goal.get("text", "")) + "   ›"
 	_goal_btn.visible = not _goal.is_empty()
+	# NEXT UP (2026-12-02): the very next unlock, unless the goal line already names that stage
+	if _next_slot != null and is_instance_valid(_next_slot):
+		for c in _next_slot.get_children():
+			c.queue_free()
+		var nu := Unlocks.next_up(s)
+		if not nu.is_empty() and int(_goal.get("stage", -1)) != int(nu.stage):
+			var card := UIKit.next_card(nu)
+			if card != null:
+				_next_slot.add_child(card)
 
 func _on_goal() -> void:
 	if _goal.has("scene"):   # a page of its own (Research, Season)
