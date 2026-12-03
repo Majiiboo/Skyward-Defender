@@ -416,12 +416,22 @@ static func works_offers(run: Dictionary) -> Array:
 		pool.remove_at(k)
 	return out
 
-static func take_works(run: Dictionary, id: String) -> void:
+static func take_works(run: Dictionary, id: String) -> bool:
+	if not at_station(run, "works"):
+		return false
 	if UPGRADES.has(id) and boost(run, id) < UPGRADE_MAX:
 		var b := boosts(run)
 		b[id] = boost(run, id) + 1
 		run["boosts"] = b
 	_advance(run)
+	return true
+
+# A STATION IS USED ONCE (sweep 2026-12-02): he stands on a station of this kind that he has not used yet (the
+# map writes run.node when he lands; _advance clears it). The take_* calls check it first: a quick second tap on
+# a sheet's gold button, while the sheet slid away, took the station again (paid twice, and _advance flew him
+# a second row on without playing it). False = nothing was taken.
+static func at_station(run: Dictionary, kind: String) -> bool:
+	return bool(run.get("alive", true)) and String(run.get("node", "")) == kind
 
 static func open(save: Dictionary) -> bool:
 	return DevTools.on or int(save.get("stage_unlocked", 1)) > RUN_FROM or not active(save).is_empty()   # (an Expedition already under way stays reachable)
@@ -1147,11 +1157,45 @@ static func go_slip(run: Dictionary) -> String:
 	var j := slip_to(run)
 	if j < 0:
 		return ""
-	var k := kind_at(run, int(run.get("step", 0)) + 2, j)
+	var row := int(run.get("step", 0)) + 2
+	var k := kind_at(run, row, j)
 	run["to"] = j
 	run["node"] = k
 	run["skip"] = true
+	if k == "fight" and rage_at(run, row, j):   # an ENRAGED PACK, as go() marks it (a launcher may land on the red platform:
+		run["rage"] = true                      # it was fought as a plain fight and paid a plain card)
+	else:
+		run.erase("rage")
 	return k
+
+# THE FIGHT HE LANDED ON BUT NEVER FOUGHT TO ITS END (sweep 2026-12-02): left from the pause menu, or the game
+# died in it. A fight reports to the run only when it ends (fight_done), so the run still says "landed there"
+# (run.to, a fight's node) and nothing would ever start that fight again: every hop was refused and Retreat
+# did nothing. He is put back where he stood before he landed (the stone or stop he flew from, its retreats and
+# lives untouched): the fight wrote nothing, so tapping it again starts the same fight over. True = it changed.
+static func unland(run: Dictionary) -> bool:
+	if run.is_empty() or not bool(run.get("alive", true)) or not run.has("to") or not is_fight(String(run.get("node", ""))):
+		return false
+	run.erase("to")
+	run.erase("skip")
+	run.erase("rage")
+	run["node"] = ""
+	return true
+
+# LEAVING A FIGHT ON PURPOSE (review of the sweep, 2026-12-03): unland puts a left fight back for free, so a fight
+# going badly could be left from pause and tried again fresh, lives untouched ("three lives" never came into play).
+# The fight's Leave button (battle.gd _confirm_leave, when run_mode) calls leave_fight before it goes Home: a
+# deliberate Leave counts as a lost fight (a life, as fight_done(false)), and unland only ever meets a fight the
+# game died in, which stays free. LEAVE_COSTS = false makes leaving free again (Rudy's call, REVIEW-sweep-modes.md).
+const LEAVE_COSTS := true
+
+# he leaves the fight he landed on from the pause menu: a life, as a lost fight. True = it cost one (the caller
+# writes the run). Nothing for a station or a run not standing on a fight.
+static func leave_fight(run: Dictionary) -> bool:
+	if not LEAVE_COSTS or run.is_empty() or not bool(run.get("alive", true)) or not run.has("to") or not is_fight(String(run.get("node", ""))):
+		return false
+	lose_life(run)
+	return true
 
 # the rows behind him when his stop's fight starts: a slipstream's landing is one row further on
 static func eff_step(run: Dictionary) -> int:
@@ -1509,15 +1553,20 @@ const MENDS := ["heal", "patch"]
 
 # what: "hero" or "base" (Rudy 2026-11-27: "a chance to heal your hero or heal your shield for the base";
 # whole already = it does nothing, the turn is spent), "both" = the old station
-static func take_rest(run: Dictionary, what: String = "both") -> void:
+static func take_rest(run: Dictionary, what: String = "both") -> bool:
+	if not at_station(run, "rest"):
+		return false
 	if what != "base":
 		run["hp"] = minf(float(run.get("hp", 1.0)) + REST_HP, 1.0)
 	if what != "hero":
 		run["shield"] = minf(float(run.get("shield", 1.0)) + REST_BASE, 1.0)
 		run["hull"] = minf(float(run.get("hull", 1.0)) + REST_BASE, 1.0)
 	_advance(run)
+	return true
 
-static func take_cache(save: Dictionary, run: Dictionary, id: String) -> void:
+static func take_cache(save: Dictionary, run: Dictionary, id: String) -> bool:
+	if not at_station(run, "supply"):
+		return false
 	match id:
 		"heal": run["hp"] = minf(float(run.get("hp", 1.0)) + CACHE_HEAL, 1.0)
 		"patch":
@@ -1526,6 +1575,7 @@ static func take_cache(save: Dictionary, run: Dictionary, id: String) -> void:
 		"refresh": run["refreshes"] = int(run.get("refreshes", 0)) + 2
 		"coins": Progress.grant(save, {"coins": cache_coins(run)})
 	_advance(run)
+	return true
 
 static func cache_coins(run: Dictionary) -> int:
 	return 150 + 60 * mini(int(run.get("exp", 1)), 12) * (int(run.get("step", 0)) + 1)
@@ -1553,17 +1603,20 @@ static func card_offers(save: Dictionary, run: Dictionary) -> Array:
 	var lvl := 99 if DevTools.on else Heroes.level(h, hero)
 	return Cards.draw(card_levels(run), 3, rng, 1 + mini(int(run.get("step", 0)), 6), false, [], hero, Talents.count(save), lvl)
 
-static func take_card(run: Dictionary, id: String) -> void:
+static func take_card(run: Dictionary, id: String) -> bool:
+	if not at_station(run, "card"):
+		return false
 	if RouteCards.on(run):   # EXPEDITION CARDS: the beacon's free pick
 		RouteCards.take(run, id)
 		_advance(run)
-		return
+		return true
 	if Cards.CARDS.has(id):
 		var c := card_levels(run)
 		if int(c.get(id, 0)) < int(Cards.CARDS[id].max):
 			c[id] = int(c.get(id, 0)) + 1
 		run["cards"] = c
 	_advance(run)
+	return true
 
 # the stop is done: he stands on the platform he flew to (run.to; without one, the first lane)
 static func _advance(run: Dictionary) -> void:
@@ -1736,6 +1789,20 @@ static func reward(run: Dictionary) -> Dictionary:
 	var st := int(run.get("stages_done", 0))
 	return {"coins": CONSOLE_COINS * mini(int(run.get("exp", 1)), 12) * st} if st > 0 else {}
 
+# WHAT COMES NEXT, as the attempt-over screen says it (sweep 2026-12-02: it read "Expedition 3 opens in 24 h" and
+# "Locked for 8 h" from the constants; the wait really runs from when the attempt ENDED, so one that timed out
+# while he was away may be open again already, and the next expedition also waits for its campaign stage).
+# The same sums collect writes (next_at, lock_at) and can_start reads (stage_ok); dev mode waits for nothing.
+static func next_text(save: Dictionary, run: Dictionary) -> String:
+	var n := int(run.get("exp", 1))
+	var won := bool(run.get("won", false))
+	var wait := 0 if DevTools.on else maxi(int(run.get("ended", now())) + (NEXT_OPENS_HOURS if won else LOCK_HOURS) * 3600 - now(), 0)
+	if not won:
+		return ("Locked for %s, then a new roll" % span_text(wait)) if wait > 0 else "Ready to try again"
+	if not DevTools.on and int(save.get("stage_unlocked", 1)) < open_stage(n + 1):
+		return "Expedition %d opens after stage %d" % [n + 1, open_stage(n + 1) - 1]
+	return ("Expedition %d opens in %s" % [n + 1, span_text(wait)]) if wait > 0 else ("Expedition %d is open" % (n + 1))
+
 # collect the reward of a finished run; returns it ({} = nothing to collect)
 static func collect(save: Dictionary) -> Dictionary:
 	var run := active(save)
@@ -1791,7 +1858,16 @@ static func now() -> int:
 	return NOW if NOW >= 0 else int(Time.get_unix_time_from_system())
 
 static func lives_left(run: Dictionary) -> int:
-	return clampi(int(run.get("lives", LIVES)), 0, LIVES)
+	return clampi(int(run.get("lives", LIVES)), 0, max_lives(run))
+
+# the most lives this attempt can hold: LIVES and one for every life card held (Spare Wings). The cap was LIVES
+# alone, so a life card taken with all three lives left was clamped away on the next loss (sweep 2026-12-02)
+static func max_lives(run: Dictionary) -> int:
+	var extra := 0
+	var h := RouteCards.held(run)
+	for id in h:
+		extra += int(RouteCards.CARDS[id].get("life", 0)) * int(h[id])
+	return LIVES + extra
 
 static func lose_life(run: Dictionary) -> void:
 	run["lives"] = lives_left(run) - 1

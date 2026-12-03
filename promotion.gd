@@ -207,16 +207,51 @@ static func etrial_waves(k: int) -> Array:
 static func etrial_hp(k: int) -> float:
 	return float(ETRIAL_HP[clampi(k, 0, ETRIAL_STEPS - 1)])
 
-# Modes: start step `k` of the `el` ladder with that element's hero on duty
+# Modes: start step `k` of the `el` ladder with that element's hero on duty. The hero he had on duty is noted
+# (save "etrial_back" {was, put}) and goes back on duty afterwards (etrial_restore): the trial borrows the hero,
+# it does not choose for him (sweep 2026-12-02: after an Ice trial every later stage was flown with Frost)
 static func start_etrial(save: Dictionary, el: String, k: int) -> void:
 	var hid := etrial_owned_hero(save, el)
 	if hid != "":
 		var h := Heroes.read(save)
+		var was := Heroes.selected(h)
+		if was != hid:
+			var back = save.get("etrial_back", {})
+			if typeof(back) == TYPE_DICTIONARY and not back.is_empty() and String(back.get("put", "")) == was:
+				was = String(back.get("was", was))   # two trials in a row: the hero from before the first one
+			save["etrial_back"] = {"was": was, "put": hid}
 		h.selected = hid
 		save["hero"] = Heroes.write(h)
 	save["selected_mode"] = "etrial"
 	save["etrial_el"] = el
 	save["etrial_step"] = k
+
+# the hero a trial borrowed goes back: the one on duty before it. Only once no trial is waiting to start, and only
+# while the trial's hero is still the one on duty (a hero he picked himself since stays). True = the save changed:
+# the caller writes it. Called by the pages a fight starts from (Modes, Campaign, Expedition; Home too).
+static func etrial_restore(save: Dictionary) -> bool:
+	if not save.has("etrial_back") or String(save.get("selected_mode", "normal")) == "etrial":
+		return false
+	var back = save.get("etrial_back")
+	save.erase("etrial_back")
+	if typeof(back) != TYPE_DICTIONARY:
+		return true
+	var h := Heroes.read(save)
+	var was := String(back.get("was", ""))
+	if Heroes.selected(h) == String(back.get("put", "")) and Heroes.ROSTER.has(was) and Heroes.owned(h, was):
+		h.selected = was
+		save["hero"] = Heroes.write(h)
+	return true
+
+# HE CHOSE A HERO HIMSELF (review 2026-12-03): the borrowed-hero note is dropped, so no page later puts the hero from
+# before the trial back over his choice (he kept Frost after an Ice trial and flew him: opening Modes swapped Rook
+# back in). Called wherever a hero is put on duty on purpose (Quests' hero Go here; the hero list, a new hero and a
+# kit in gear.gd and loadouts.gd: see REVIEW-sweep-modes.md). True = the save changed.
+static func etrial_keep(save: Dictionary) -> bool:
+	if not save.has("etrial_back"):
+		return false
+	save.erase("etrial_back")
+	return true
 
 # battle: the element trial the save asks for ({} = none); the ask is used up
 static func take_etrial(save: Dictionary) -> Dictionary:
