@@ -201,7 +201,7 @@ func _fill_about() -> void:
 	head.add_theme_stylebox_override("panel", sb)
 	var hv := VBoxContainer.new()
 	hv.add_theme_constant_override("separation", 4)
-	hv.add_child(UIKit.title("Skybound Defender", 20, UIKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER))
+	hv.add_child(UIKit.title(BuildInfo.GAME_FULL, 20, UIKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER))
 	hv.add_child(UIKit.label("Build %s%s" % [BuildInfo.BUILD, "  ·  developer build" if BuildInfo.DEV else ""], 13, UIKit.CYAN, HORIZONTAL_ALIGNMENT_CENTER))
 	hv.add_child(UIKit.label("Art: Luna  ·  Design: Rudy  ·  Made with Godot Engine", 11, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
 	head.add_child(hv)

@@ -165,7 +165,7 @@ static func step_perk(star: int) -> String:
 # "build" (Rudy): small heroes are drawn smaller and move faster, bulky ones slower but
 # tougher ("tough" = hit recovery now; a DEF stat once the pilot is on HP, DESIGN-heroes.md)
 const ROSTER := {
-	"rook":   {"name": "Rook", "title": "Cadet of the Skybound Guard", "element": "ion", "grade": 1,
+	"rook":   {"name": "Rook", "title": "Cadet of the Starhold Guard", "element": "ion", "grade": 1,
 		"weapon": "ion_weapon", "passive": "Gem XP +15%", "look": "pilot",
 		"cost": {}, "crystals": 0, "build": {"scale": 1.0, "speed": 1.0, "tough": 1.0},
 		"blurb": "The pilot who held the first dome. Learns fast."},

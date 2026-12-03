@@ -18,7 +18,7 @@ extends Control
 #
 # LUNA'S PIECES are picked up by themselves when they are cut into res://title/ (tools/cut_title.gd):
 #   title_art.png                       the wallpaper (else a stand-in: her Hive painting and three heroes)
-#   logo_skybound.png + logo_defender.png (+ logo_emblem.png, logo_glow.png)   the logo in pieces
+#   logo_name.png + logo_sub.png (+ logo_emblem.png, logo_glow.png)   the logo in pieces
 #   logo_full.png                       the logo in one piece
 # With none of them the name is set in the title font (Oxanium), as the store banner does.
 # Android Back on this page: app_guard.gd (press twice to leave, as on Home).
@@ -412,22 +412,22 @@ func _build_logo() -> void:
 	_glow.modulate = Color(0.3, 0.8, 1.0, 0.5) if lg == null else Color.WHITE
 	_centre(_glow, Vector2.ZERO)
 	_logo.add_child(_glow)
-	if ResourceLoader.exists(DIR + "logo_skybound.png") and ResourceLoader.exists(DIR + "logo_defender.png"):
+	if ResourceLoader.exists(DIR + "logo_name.png") and ResourceLoader.exists(DIR + "logo_sub.png"):
 		_emblem = _piece(DIR + "logo_emblem.png", 150)
 		if _emblem != null:
 			_centre(_emblem, Vector2(0, -_emblem.size.y * 0.5 - 30))
 			_logo.add_child(_emblem)
-		_w1 = _piece(DIR + "logo_skybound.png", 400)
+		_w1 = _piece(DIR + "logo_name.png", 400)
 		_centre(_w1, Vector2(0, 0))
-		_w2 = _piece(DIR + "logo_defender.png", 270)
+		_w2 = _piece(DIR + "logo_sub.png", 270)
 		_centre(_w2, Vector2(0, _w1.size.y * 0.5 + _w2.size.y * 0.5 + 4))
 	elif ResourceLoader.exists(DIR + "logo_full.png"):
 		_w1 = _piece(DIR + "logo_full.png", 420)
 		_centre(_w1, Vector2.ZERO)
 	else:
-		_w1 = _title_label("SKYBOUND", 64, UIKit.TEXT, 3, 12)
+		_w1 = _title_label(BuildInfo.GAME_NAME.to_upper(), 64, UIKit.TEXT, 3, 12)
 		_centre(_w1, Vector2(0, -20))
-		_w2 = _title_label("DEFENDER", 28, UIKit.CYAN, 14, 8)
+		_w2 = _title_label(BuildInfo.GAME_SUB.to_upper(), 28, UIKit.CYAN, 14, 8)
 		_centre(_w2, Vector2(0, 34))   # the label and both rules share x = 0
 		var half := (float(_w2.get_meta("text_w")) - 14.0) * 0.5   # drawn letters only (no spacing after the R)
 		for side in [-1.0, 1.0]:

@@ -2,8 +2,8 @@ extends SceneTree
 # THE TITLE'S PICTURES (title.gd). Luna paints them on plain black; this keys the black away, crops and scales
 # them into res://title/, where the title screen picks each one up by itself (no code change needed).
 #   art_src/title/title_art.(png|webp)      -> title/title_art.png      the wallpaper: kept solid, 1080 wide
-#   art_src/title/logo_skybound.(png|webp)  -> title/logo_skybound.png  an object: black joined to the border removed
-#   art_src/title/logo_defender.(png|webp)  -> title/logo_defender.png  (same)
+#   art_src/title/logo_name.(png|webp)  -> title/logo_name.png  an object: black joined to the border removed
+#   art_src/title/logo_sub.(png|webp)  -> title/logo_sub.png  (same)
 #   art_src/title/logo_emblem.(png|webp)    -> title/logo_emblem.png    (same)
 #   art_src/title/logo_full.(png|webp)      -> title/logo_full.png      (same; used when the pieces are not there)
 #   art_src/title/logo_glow.(png|webp)      -> title/logo_glow.png      light on black: brightness becomes the alpha
@@ -17,8 +17,8 @@ const FLOOR := 0.03     # light pictures: darker than this is fully clear
 # name -> [how, width it is saved at]
 const JOBS := {
 	"title_art": ["solid", 1080],
-	"logo_skybound": ["object", 900],
-	"logo_defender": ["object", 640],
+	"logo_name": ["object", 900],
+	"logo_sub": ["object", 640],
 	"logo_emblem": ["object", 400],
 	"logo_full": ["object", 960],
 	"logo_glow": ["light", 900],

@@ -10,8 +10,8 @@ config_version=5
 
 [application]
 
-config/name="Skybound Defender"
-config/description="Skybound Defender: a portrait shooter. A small armoured pilot defends a base you build, across six planets."
+config/name="Starhold: Chibi Heroes"
+config/description="Starhold: Chibi Heroes, a portrait shooter. A small armoured pilot defends a base you build, across six planets."
 run/main_scene="res://title.tscn"
 config/quit_on_go_back=false
 config/features=PackedStringArray("4.7", "GL Compatibility")

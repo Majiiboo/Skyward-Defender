@@ -17,7 +17,7 @@ const FONTS := [
 ]
 
 const PRIVACY := [
-	["No personal data", "Skybound Defender does not collect, store or share any personal information."],
+	["No personal data", "Starhold: Chibi Heroes does not collect, store or share any personal information."],
 	["No account, no ads, no tracking", "There is no sign-in, no advertising and no analytics in the game."],
 	["Plays offline", "The game does not use the internet."],
 	["Your progress stays on this device", "Your save is a file on this phone. Uninstalling the game deletes it. Nobody else can see it."],

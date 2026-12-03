@@ -2,6 +2,11 @@ class_name BuildInfo
 extends RefCounted
 # The build name shown in Settings and the Home menu. tools/dev/bump_build.sh updates it.
 const BUILD := "1.0-dev436"
+# THE GAME S NAME (Rudy 2026-12-02: "Starhold: Chibi Heroes"; it was the stand-in "Skybound Defender"). Shown on the title
+# screen, Settings and the legal page. The Android package id stays com.skybound.defender (changing it would make a new app).
+const GAME_NAME := "Starhold"
+const GAME_SUB := "Chibi Heroes"
+const GAME_FULL := "Starhold: Chibi Heroes"
 # Developer build: Settings shows the DEVELOPER section (DevTools). Set false for a store build.
 const DEV := false   # off for Rudy's dev166 playtest (he plays it as a new player)
 
