@@ -1425,9 +1425,10 @@ class PilotShowcase extends Control:
 	# the showcase pose: as tall as his figure, soles on the stand point, breathing (scale 1.0 - 1.01
 	# about his feet) instead of bobbing; his tier's halo behind it as the frames have. A hero you do
 	# not own is shaded through view.modulate (Heroes page _shade_showcase): the pose takes it too
+	const POSE_SHARE := 0.95   # a pose stands this share of the figure box tall, the same for every hero (Rudy 2026-12-02: they must match)
 	func _draw_pose() -> void:
 		var shade: Color = view.modulate
-		var canvas_h: float = _fig / maxf(_pose_span.y - _pose_span.x, 0.05)
+		var canvas_h: float = (_k_h * PilotRig.HERO_SCALE * POSE_SHARE) / maxf(_pose_span.y - _pose_span.x, 0.05)   # every pose the same height (Rook s old frames are a smaller part rig)
 		var cw: float = canvas_h * _pose.get_width() / _pose.get_height()
 		var feet := Vector2(size.x * 0.5, (plat.feet_y() if plat else size.y - 40.0) - LIFT_PX + canvas_h * (1.0 - _pose_span.y))
 		var br: float = 1.0 if Perf.lite() else 1.0 + 0.005 * (1.0 - cos(t * TAU / BOB_S))
