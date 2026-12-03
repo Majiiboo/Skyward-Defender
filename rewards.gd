@@ -507,6 +507,8 @@ static func small(host: Control, from, reward: Dictionary, opts: Dictionary = {}
 # (the save after the grant; read from disk when left out), "on_close" (Callable), "tier" ("u" / "e"
 # / "l": the card wears that pod's colour), "pic" (a Texture2D beside the title), "foot" (a small
 # grey line under the tiles, e.g. what comes next).
+# (phase 4) It is a UIKit.dialog: the house dim with its frozen blur, the card's soft shadow, the dialog's open and
+# close springs. A first tap before every tile is in lands them all; the next one closes it.
 static func card(host: Control, title: String, reward: Dictionary, opts: Dictionary = {}) -> Control:
 	var list := items(reward)
 	var save: Dictionary = opts.get("save", {})
@@ -518,49 +520,19 @@ static func card(host: Control, title: String, reward: Dictionary, opts: Diction
 			best = String(it.rarity)
 	var col: Color = tier_col(String(opts.tier)) if opts.has("tier") else UIKit.GOLD
 	var lite := Perf.lite()
-	var layer := Control.new()
-	layer.name = "RewardCard"
-	layer.set_anchors_preset(Control.PRESET_FULL_RECT)
-	layer.z_index = 60
-	host.add_child(layer)
-	var dim := Button.new()
-	dim.set_meta("no_press", true)   # an overlay, not a button (no press, no tap sound)
-	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
-	var ds := StyleBoxFlat.new()
-	ds.bg_color = Color(0.008, 0.016, 0.04, 0.72)
-	for st in ["normal", "hover", "pressed", "focus", "disabled"]:
-		dim.add_theme_stylebox_override(st, ds)
-	layer.add_child(dim)
-	layer.modulate.a = 0.0
-	layer.create_tween().tween_property(layer, "modulate:a", 1.0, 0.14)
 	var w: float = host.size.x
-	var h: float = host.size.y
 	var n := list.size()
 	var cols: int = clampi(n, 1, 4) if n != 5 and n != 6 else 3
 	var tw_px: float = minf((minf(w - 40.0, 420.0) - 28.0 - 8.0 * (cols - 1)) / cols, 104.0)
 	var tsz := Vector2(tw_px, tw_px * 1.36)
-	if not lite:   # slow rays behind the card in its colour
-		var rays := Rays.new()
-		rays.col = col
-		rays.count = 12
-		rays.reach = 250.0
-		rays.position = Vector2(w * 0.5, h * 0.46)
-		rays.modulate.a = 0.55
-		rays.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		layer.add_child(rays)
-	var centre := CenterContainer.new()
-	centre.set_anchors_preset(Control.PRESET_FULL_RECT)
-	centre.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	layer.add_child(centre)
 	var panel := PanelContainer.new()
-	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE   # (a tap anywhere is the dialog's)
 	var ps := UIKit.box(UIKit.CARD, Color(col, 0.55), 24, 2)
 	ps.content_margin_left = 14
 	ps.content_margin_right = 14
 	ps.content_margin_top = 16
 	ps.content_margin_bottom = 14
 	panel.add_theme_stylebox_override("panel", ps)
-	centre.add_child(panel)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 6)
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -611,6 +583,7 @@ static func card(host: Control, title: String, reward: Dictionary, opts: Diction
 		tt.tween_property(t, "modulate:a", 1.0, 0.1)
 		tt.parallel().tween_property(t, "scale", Vector2.ONE, 0.24).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		tt.tween_callback(func(): shine(t))
+		t.set_meta("tw", tt)
 	if String(opts.get("foot", "")) != "":
 		var fl := UIKit.label(String(opts.foot), 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
 		fl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -620,39 +593,59 @@ static func card(host: Control, title: String, reward: Dictionary, opts: Diction
 	v.add_child(tip)
 	var all_in: float = 0.12 + step_s * n + 0.2
 	tip.create_tween().tween_property(tip, "modulate:a", 1.0, 0.25).set_delay(all_in)
-	panel.pivot_offset = Vector2(minf(w - 40.0, 420.0) * 0.5, 120.0)
-	panel.scale = Vector2(0.92, 0.92)
-	panel.create_tween().tween_property(panel, "scale", Vector2.ONE, 0.2).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	Sfx.play("reveal" if rank(best) >= 3 else "claim")
 	var born := [Time.get_ticks_msec()]
-	var closing := [false]
 	var on_close: Callable = opts.get("on_close", Callable())
-	dim.pressed.connect(func():
-		if closing[0]:
-			return
-		if Time.get_ticks_msec() - int(born[0]) < int(all_in * 1000.0):
-			# a tap before every tile is in: they all land now; the next tap closes
-			born[0] = 0
-			for t2 in tiles:
-				var c2 := t2 as Control
-				c2.create_tween().tween_property(c2, "scale", Vector2.ONE, 0.08)
-				c2.modulate.a = 1.0
-			tip.modulate.a = 1.0
-			return
-		closing[0] = true
+	# a tap before every tile is in: they all land now (the dialog stays); the next tap closes it
+	var early := func() -> bool:
+		if Time.get_ticks_msec() - int(born[0]) >= int(all_in * 1000.0):
+			return false
+		born[0] = 0
+		for t2 in tiles:
+			var c2 := t2 as Control
+			var tw2: Variant = c2.get_meta("tw") if c2.has_meta("tw") else null
+			if tw2 is Tween and (tw2 as Tween).is_valid():
+				(tw2 as Tween).kill()
+			UIKit.mo().to(c2, "scale", Vector2.ONE, UIKit.MotionT.SNAP)
+			c2.modulate.a = 1.0
+		tip.modulate.a = 1.0
+		return true
+	# closing: the coins and crystals fly from their tiles to the wallet as the card goes
+	# (as before: they fly, and on_close runs, once the card has faded; the dialog's on_close comes when it starts to)
+	var held: Array = [null]
+	var closed := func() -> void:
 		var pairs: Array = []
 		for i2 in tiles.size():
 			var k2 := String(list[i2].get("k", ""))
-			if k2 == "coins" or k2 == "crystals":
+			if (k2 == "coins" or k2 == "crystals") and is_instance_valid(tiles[i2]):
 				pairs.append([list[i2], (tiles[i2] as Control).get_global_rect().get_center() - host.global_position])
-		var out := layer.create_tween()
-		out.tween_property(layer, "modulate:a", 0.0, 0.16)
-		out.tween_callback(func():
-			layer.queue_free()
+		var after := func() -> void:
+			if not is_instance_valid(host):
+				return
 			for pr2 in pairs:
 				fly(host, pr2[1], [pr2[0]])
 			if on_close.is_valid():
-				on_close.call()))
+				on_close.call()
+		# (deferred: the dialog starts its closing springs right after this, and the wait is put on them)
+		(func() -> void: UIKit.mo().then(held[0] as Object, "modulate:a", after)).call_deferred()
+	var d := UIKit.dialog(host, panel, {"name": "RewardCard", "z": 60, "bg": UIKit.dim_rect(0.72), "tap": early, "on_close": closed})
+	held[0] = d.holder
+	var layer: Control = d.layer
+	if not lite:   # slow rays behind the card in its colour (in the card's holder: they open and fade with it)
+		var holder: Control = d.holder
+		var rays := Rays.new()
+		rays.col = col
+		rays.count = 12
+		rays.reach = 250.0
+		rays.modulate.a = 0.55
+		rays.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		holder.add_child(rays)
+		holder.move_child(rays, 0)
+		var centre := func() -> void:
+			if is_instance_valid(rays) and is_instance_valid(panel):
+				rays.position = panel.position + panel.size * 0.5
+		holder.resized.connect(centre)
+		centre.call()
 	return layer
 
 # turning rays of light (behind a pod or a card), or one outward burst (behind a tile as it flips)

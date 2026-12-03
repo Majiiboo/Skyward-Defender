@@ -53,7 +53,7 @@ static func check(save: Dictionary) -> Dictionary:
 	var gift := gift_for(away)
 	if not gift.is_empty():
 		Progress.grant(save, gift)
-	return {"away_s": away, "gift": gift, "items": items(save)}
+	return {"away_s": away, "gift": gift, "items": items(save), "save": save}   # (the save after the gift: the tiles read it, phase 4)
 
 static func away_text(s: int) -> String:
 	if s >= 86400:
@@ -79,8 +79,11 @@ static func show(host: Control, info: Dictionary) -> void:
 		gh.alignment = BoxContainer.ALIGNMENT_CENTER
 		gh.add_theme_constant_override("separation", 14)
 		gh.add_child(UIKit.title("A gift for coming back", 14, UIKit.GOLD))
+		var sv: Dictionary = info.get("save", {})   # (phase 4: the save check() had, or read once: each read parses the whole save)
+		if sv.is_empty():
+			sv = Progress.read()
 		for git in Rewards.items(gift):   # the same reward tiles as everywhere (rewards.gd)
-			gh.add_child(Rewards.tile(git, Vector2(88, 104), Progress.read()))   # (88 wide: a "Now ..." line of 7 figures was clipped at 78)
+			gh.add_child(Rewards.tile(git, Vector2(88, 104), sv))   # (88 wide: a "Now ..." line of 7 figures was clipped at 78)
 		gm.add_child(gh)
 		gp.add_child(gm)
 		v.add_child(gp)
@@ -90,14 +93,16 @@ static func show(host: Control, info: Dictionary) -> void:
 	# A LONG LIST SCROLLS (visual check 2026-12-03): eight rows ran the sheet off the top of a short phone (480x800).
 	# The house sheet's body scrolls by itself now (sheet_frame), with LET'S GO pinned under it (night round 4)
 	var rows: Container = v
+	# (phase 4: one box for every row, its own margins in place of a MarginContainer a row: the same look, fewer nodes
+	# in the frame the sheet is built)
+	var rs := UIKit.box(Color(UIKit.CARD_HI, 0.5), Color(1, 1, 1, 0.04), 14, 1)
+	rs.content_margin_left = 22
+	rs.content_margin_right = 22
+	rs.content_margin_top = 14
+	rs.content_margin_bottom = 14
 	for it in list:
 		var row := PanelContainer.new()
-		row.add_theme_stylebox_override("panel", UIKit.box(Color(UIKit.CARD_HI, 0.5), Color(1, 1, 1, 0.04), 14, 1))
-		var m := MarginContainer.new()
-		for side in ["left", "right"]:
-			m.add_theme_constant_override("margin_" + side, 12)
-		for side in ["top", "bottom"]:
-			m.add_theme_constant_override("margin_" + side, 6)
+		row.add_theme_stylebox_override("panel", rs)
 		var h := HBoxContainer.new()
 		h.add_theme_constant_override("separation", 12)
 		var ic := TextureRect.new()
@@ -108,8 +113,7 @@ static func show(host: Control, info: Dictionary) -> void:
 		ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		h.add_child(ic)
 		h.add_child(UIKit.label(String(it[1]), 13, UIKit.TEXT))
-		m.add_child(h)
-		row.add_child(m)
+		row.add_child(h)
 		rows.add_child(row)
 	var go := UIKit.gold_button("LET'S GO", 17)
 	go.custom_minimum_size = Vector2(0, 52)
