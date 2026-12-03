@@ -366,6 +366,9 @@ var _talents := 0                 # talent map nodes bought (Talents, dev197): g
 var _salvage := false             # Salvage overcharged: every 10th kill drops a part
 var _salvage_n := 0
 var _second_wind := 0             # Second Wind card level: once a run, a killing blow heals instead (0 = used / none)
+var _wind_used := false           # Second Wind has saved him in this fight: once a fight, a later level of the card does not bring it back (sweep 2026-12-02)
+var _hurt_edge_t := 0.0           # the red flash round the screen edge, from the moment a hit lands (_draw_hurt_edge)
+var _auto_hint := false           # THE FIRST FIGHT WITH AUTO OPEN: a soft ring breathes out from its button until it is tapped (save "auto_hinted")
 var _mirror := 0                  # Mirror Shell card level: a bolt that stops a shot throws it back
 var _mirror_through := false      # its overcharge: the bolt flies on
 var frost_level := 0              # Frost Rounds: hits slow bugs
@@ -621,6 +624,8 @@ func _start_stage() -> void:
 	_salvage = false
 	_salvage_n = 0
 	_second_wind = 0
+	_wind_used = false
+	_hurt_edge_t = 0.0
 	_mirror = 0
 	_mirror_through = false
 	_phase_bonus = false
@@ -844,6 +849,7 @@ func _start_stage() -> void:
 	PilotSprite.style = gs.thruster
 	game_speed = float(sv.get("game_speed", 1.0))
 	auto_on = (bool(sv.get("auto_play", false)) and _auto_open()) or _preview   # the Try window flies itself
+	_auto_hint = _auto_open() and not auto_on and not _preview and not bool(sv.get("auto_hinted", false))   # the first fight with AUTO open: its ring breathes (first-30-minutes review: nobody noticed it)
 	_lefty = bool(sv.get("left_hand", false))   # Settings: left-handed
 	_haptics = bool(sv.get("haptics", true))            # Settings: the phone buzzes on hits
 	_shake_mult = float(sv.get("shake", 1.0))            # Settings: screen shake full / less / off
@@ -957,7 +963,7 @@ func _start_wave(forced: bool = false) -> void:
 	var wk: Dictionary = WAVE_KINDS.get(_wave_kind, {})
 	_wave_hp = float(wk.get("hp", 1.0))
 	_wave_speed = float(wk.get("speed", 1.0))
-	if prev_kind == "gold":   # the Gold Rush wave just cleared: its pile of coins
+	if prev_kind == "gold" and not forced:   # the Gold Rush wave just cleared: its pile of coins (not when the timer pushed the next wave in over it: it was not cleared)
 		for i in 8:
 			gems.append({"pos": Vector2(FIELD_W * 0.5 + rng.randf_range(-90, 90), 200.0 + rng.randf_range(-20, 20)), "tier": 0, "coin": true, "life": 16.0,
 				"value": (12.0 + 1.0 * stage) / 8.0, "vel": Vector2(rng.randf_range(-80, 80), rng.randf_range(-40, 60))})
@@ -1155,6 +1161,7 @@ func _process(delta: float) -> void:
 		FIELD_H = vp_h
 		_safe_bot = bot
 		BASE_Y = FIELD_H - 14.0 - _safe_bot
+	_hurt_edge_t = maxf(_hurt_edge_t - delta, 0.0)   # (in real time, so the killing hit's flash fades under the end card too)
 	if paused or picking or game_over or stage_cleared:
 		position = Vector2(0, _safe_top)
 		queue_redraw()
@@ -1258,7 +1265,7 @@ func _process(delta: float) -> void:
 				if not enemies.is_empty() and wave_index + 1 < waves.size() and not _wave_has_boss(wave_index + 1):
 					wave_index += 1
 					_start_wave(true)
-	if pilot_hp <= 0.0 or hull <= 0.0:
+	if (pilot_hp <= 0.0 or hull <= 0.0) and _outro_t < 0.0 and not stage_cleared:   # (never once the stage is won: the closing flight is safe)
 		_end_run(false)
 	elif wave_queue.is_empty() and enemies.is_empty() and _lanes.is_empty() and not stage_cleared and _outro_t < 0.0 and not _preview:
 		wave_index += 1
@@ -1274,6 +1281,13 @@ func _process(delta: float) -> void:
 			_start_wave()
 		elif wave_index >= waves.size():
 			_outro_t = 0.0   # the stage ends with a short flight off the top (_update_outro)
+			# STAGE WON: what the last enemies left in the air pops (a glob still falling cost the base after the win,
+			# sweep 2026-12-02); nothing can hurt him or the base from here on (_hurt_pilot, _hurt_base)
+			for eb in enemy_bullets:
+				_burst(eb.pos, 5.0, Color(1.0, 0.6, 0.9), 2)
+			enemy_bullets.clear()
+			_thorn_walls.clear()
+			_strikes.clear()
 		else:
 			_start_wave()
 	queue_redraw()
@@ -2386,7 +2400,8 @@ func _toggle_auto() -> void:
 	auto_on = not auto_on
 	_ai_x = -1.0
 	Sfx.play("tap")
-	_write_save({"auto_play": auto_on})
+	_write_save({"auto_play": auto_on, "auto_hinted": true})   # (found: its first-fight ring stops)
+	_auto_hint = false
 	_float_text(Vector2(90.0 if _lefty else FIELD_W - 90, _auto_rect().position.y - 14.0), "AUTO ON" if auto_on else "MANUAL", Color(0.31, 0.88, 1.0) if auto_on else Color(1.0, 0.85, 0.4))
 	queue_redraw()
 
@@ -2411,12 +2426,13 @@ func _draw_auto_btn() -> void:
 		var a0 := time_alive * 2.2
 		_hc.draw_arc(c, 21.0, a0, a0 + PI * 1.3, 24, Color(cy, 0.9 if not dragging else 0.3), 2.0, true)
 	else:
-		# LOCKED AND OPEN LOOKED THE SAME (first-30-minutes review): open = a cyan ring and white letters;
-		# in the first fights after it opens (to stage 6) a ring breathes out from it for five seconds
+		# LOCKED AND OPEN LOOKED THE SAME (first-30-minutes review): open = a cyan ring and white letters.
+		# THE FIRST FIGHT WITH IT OPEN (sweep 2026-12-02; it was five seconds of the fights to stage 6, easy to miss): a
+		# soft ring breathes out from it the whole fight, until it is tapped (_auto_hint; save "auto_hinted" after it)
 		_hc.draw_arc(c, 21.0, 0.0, TAU, 32, Color(cy, 0.55) if open else Color(1, 1, 1, 0.07), 1.5, true)
-		if open and stage <= AUTO_FROM + 3 and time_alive < 5.0 and not _is_trial():
-			var pk: float = fposmod(time_alive, 1.25) / 1.25
-			_hc.draw_arc(c, 21.0 + 12.0 * pk, 0.0, TAU, 32, Color(cy, 0.6 * (1.0 - pk)), 2.0, true)
+		if _auto_hint:
+			var pk: float = fposmod(time_alive, 1.6) / 1.6
+			_hc.draw_arc(c, 21.0 + 14.0 * pk, 0.0, TAU, 32, Color(cy, 0.5 * (1.0 - pk) * (1.0 - pk)), 2.0, true)
 	_hc.draw_string(title_font, Vector2(r.position.x, c.y + 4.5), "AUTO", HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 11, cy if auto_on else Color(1, 1, 1, 0.95 if open else 0.3))
 
 func _fire(origin: Vector2, dir: Vector2, target_id: int = -2, pierce: bool = false) -> void:
@@ -2783,6 +2799,11 @@ func _update_bullets(delta: float) -> void:
 					b.lucky = true
 				if _hq_k == HeroQuests.CODE_CRIT and b.get("lucky", false) and not b.get("drone", false) and not b.has("src"):
 					_hq_n += 1   # HERO QUESTS: a crit of his (Nyx)
+				# a shielded variant's bubble (and a Geode's ward) first: what is counted and shown is what gets through,
+				# as everywhere else (_sp_hit, _hk_hurt). The blast and the arcs below use the hit's own strength: this
+				# bug's bubble does not shield its neighbours (sweep 2026-12-02: a "10" floated over an unhurt bubble)
+				var raw: float = dmg
+				dmg = _through_shield(e, dmg)
 				stat_pilot_dmg += minf(dmg, maxf(e.hp, 0.0))
 				_hevo_count(b, dmg, e)   # the hero s row, the drone s, or the evolution that fired it
 				_show_dmg(e, dmg, bool(b.get("lucky", false)), emult)
@@ -2802,7 +2823,6 @@ func _update_bullets(delta: float) -> void:
 						_shot_bits(b.pos, 3 if hsh == "ball" else 1, 90.0)
 					if hsh == "ball":   # the snowball bursts: a second, slower puff around the first
 						_fx_add("impact", b.pos, 22.0, 0.34, rng.randf() * TAU, 2.3, Color(hcol, 0.55))
-				dmg = _through_shield(e, dmg)   # a shielded variant's bubble first
 				_brains_hit(e, dmg)   # ENEMY BRAINS: a sidestepper leans and dashes out of his column
 				e.hp -= dmg
 				e.hit_t = HIT_FLINCH_T
@@ -2836,7 +2856,7 @@ func _update_bullets(delta: float) -> void:
 				shake = maxf(shake, float(hfeel.hit_shake) if hsh != "" else 0.0)
 				if float(b.get("splash", 0.0)) > 0.0:
 					var own_bu: bool = WeaponSteps.BUILD_UP.has(_shot_key)   # Sparks / Nyx: their build-up is for the ONE bug hit, not the bugs around it
-					var sdmg: float = (dmg / ramp_x) if own_bu else dmg
+					var sdmg: float = (raw / ramp_x) if own_bu else raw
 					var hq_blast: bool = _hq_k == HeroQuests.CODE_BLAST and not b.get("drone", false) and not b.has("src")
 					if hq_blast:
 						_hq_n += 1   # HERO QUESTS: the enemy his blast hit, and below each one it caught (Hollow)
@@ -2878,11 +2898,11 @@ func _update_bullets(delta: float) -> void:
 						Sfx.play("boom", rng.randf_range(0.94, 1.06))
 						hitstop = maxf(hitstop, 0.03)
 				if int(b.get("weld", 0)) > 0:   # Arc Weld (Sparks card)
-					_chain(e, int(b.weld), dmg * 0.6)
+					_chain(e, int(b.weld), raw * 0.6)
 				if int(b.get("spark", 0)) > 0:
 					if _hq_k == HeroQuests.CODE_ARC and not b.get("drone", false):
 						_hq_n += 1   # HERO QUESTS: a bolt of his that arcs on (Sparks)
-					_chain(e, int(b.spark), dmg * (0.5 + (float(_steps.get("arc_dmg", 0.0)) if b.get("arc", false) else 0.0)) * _chain_mult)
+					_chain(e, int(b.spark), raw * (0.5 + (float(_steps.get("arc_dmg", 0.0)) if b.get("arc", false) else 0.0)) * _chain_mult)
 				# Void set bonus: every 5th bolt flies on through
 				hit = not b.get("pierce", false)
 				if b.has("pass_splash"):   # Gizmo s gear: it rolled through this bug, the burst waits for the next
@@ -2972,12 +2992,12 @@ func _update_bullets(delta: float) -> void:
 			_burst(b.pos, 6.0, Color(0.18, 0.9, 1.0), 4)
 			continue
 		if String(b.get("kind", "")) == "poison" and b.pos.distance_to(soldier_pos) < 18.0:
-			# the Hive Mother's poison: a lighter hit, then it eats at him for a few seconds
-			if inv_t <= 0.0 and not (_ult_live > 0.0 and _ult_kind == "phase" and _live_ups >= 3):
+			# the Hive Mother's poison: a lighter hit, then it eats at him for a few seconds (only when the hit lands:
+			# the Guard drone or a Decoy dodge used to stop the hit and still let the poison on, sweep 2026-12-02)
+			if _hurt_pilot(GOO_DMG * 0.5):
 				stat_hit_bullet += 1
 				_poison_t = POISON_T
 				_float_text(soldier_pos + Vector2(0, -52), "POISONED", Color(0.55, 1.0, 0.4), true)
-			_hurt_pilot(GOO_DMG * 0.5)
 			_burst(b.pos, 14.0, Color(0.5, 1.0, 0.35), 10)
 			continue
 		if _eb_hit(b):
@@ -3595,7 +3615,7 @@ func _xp_need() -> float:
 # ------------------------------------------------------------------ damage, effects, end
 
 func _hurt_base(amount: float, soft: bool = false) -> void:   # soft = a small steady nibble (a Hive picker): no jolt, no card or perk fires
-	if _preview:
+	if _preview or _outro_t >= 0.0 or stage_cleared or game_over:   # the stage is won (or over): a glob still falling does nothing (sweep 2026-12-02)
 		return
 	if soft:
 		if _pulse_live > 0.0:
@@ -3604,12 +3624,13 @@ func _hurt_base(amount: float, soft: bool = false) -> void:   # soft = a small s
 		_took_damage = true
 		if shield > amount:
 			shield -= amount
-			return
-		if shield > 0.0:   # the nibble that breaks the shield goes the normal way (the break has its own moments)
-			amount = shield + 0.01
+		elif shield > 0.0:   # the nibble that breaks the shield: the break has its own moments. (It went the hard way, where the cuts
+			shield = 0.0     # came off a second time and left a sliver: the next pecks jolted, fired Reflective Barrier, spent Bastion Plate.)
+			hit_t = 0.0
+			_shield_broke()
 		else:
 			hull = maxf(hull - amount, 0.0)
-			return
+		return
 	if _pulse_live > 0.0:   # the Core Pulse stands: nothing gets through
 		_pulse_blocked += 1
 		_pulse_flash = maxf(_pulse_flash, 0.35)
@@ -3628,54 +3649,60 @@ func _hurt_base(amount: float, soft: bool = false) -> void:   # soft = a small s
 	if shield > 0.0:
 		Sfx.play("shield")
 		shield = maxf(shield - amount, 0.0)
-		if shield <= 0.0: Sfx.play("shield_break")
 		if shield <= 0.0:
-			_evo_aegis()   # Aegis Dome (Shield Generator Lv.10): the breaking shield bursts
-		if shield <= 0.0 and _base_perks.has("shield_gen") and not _dome_used:   # Shield Generator Lv.5: it comes back once
-			_dome_used = true
-			_pod_ping("shield_gen")
-			shield = shield_max * 0.3
-			_fx_add("nova", Vector2(FIELD_W * 0.5, BASE_Y - DOME_RY * 0.5), 220.0, 0.6, 0.0, 2.2, Color(0.31, 0.88, 1.0))
-			_float_text(Vector2(FIELD_W * 0.5, BASE_Y - DOME_RY - 30.0), "EMERGENCY SHIELD", Color(0.5, 0.92, 1.0), true)
-			return
-		if shield <= 0.0:   # Luna s shell bursts into its eight shards (only when it stays down: not on the Lv.5 save)
-			_mx.shatter(Vector2(FIELD_W * 0.5, BASE_Y), DOME_RX, DOME_RY, MotionFx.shield_col(elite, _theme_col))
-		if _bastion and shield <= 0.0:
-			_bastion_blast()
+			_shield_broke()
 	else:
 		Sfx.play("hull")
 		hull = maxf(hull - amount, 0.0)
 
-func _hurt_pilot(amount: float = GOO_DMG) -> void:
-	if _preview:
+# the shield has just gone down (a crash, or the peck that finishes it): its own moments
+func _shield_broke() -> void:
+	Sfx.play("shield_break")
+	_evo_aegis()   # Aegis Dome (Shield Generator Lv.10): the breaking shield bursts
+	if _base_perks.has("shield_gen") and not _dome_used:   # Shield Generator Lv.5: it comes back once
+		_dome_used = true
+		_pod_ping("shield_gen")
+		shield = shield_max * 0.3
+		_fx_add("nova", Vector2(FIELD_W * 0.5, BASE_Y - DOME_RY * 0.5), 220.0, 0.6, 0.0, 2.2, Color(0.31, 0.88, 1.0))
+		_float_text(Vector2(FIELD_W * 0.5, BASE_Y - DOME_RY - 30.0), "EMERGENCY SHIELD", Color(0.5, 0.92, 1.0), true)
 		return
+	_mx.shatter(Vector2(FIELD_W * 0.5, BASE_Y), DOME_RX, DOME_RY, MotionFx.shield_col(elite, _theme_col))   # Luna s shell bursts into its eight shards (only when it stays down: not on the Lv.5 save)
+	if _bastion:
+		_bastion_blast()
+
+# true = the hit landed (a dodge, the Guard drone, Out of Phase, the moments after a hit and a won stage stop it)
+func _hurt_pilot(amount: float = GOO_DMG) -> bool:
+	if _preview or _outro_t >= 0.0 or stage_cleared or game_over:   # the stage is won: he cannot dodge in his closing flight, so nothing lands (sweep 2026-12-02)
+		return false
 	if inv_t > 0.0:
-		return
+		return false
 	if _ult_live > 0.0 and _ult_kind == "phase" and _live_ups >= 3:   # Out of Phase (Hollow s third upgrade)
-		return
+		return false
 	if _dodge > 0.0 and rng.randf() < _dodge:   # Decoy (Mirage): this one hit the wrong fox
 		inv_t = 0.35
 		_fx_add("impact", soldier_pos + Vector2(rng.randf_range(-26.0, 26.0), rng.randf_range(-10.0, 10.0)), 30.0, 0.3, rng.randf() * TAU, 1.6, Shots.colours(_shot_key)[1])
-		return
+		return false
 	if _support_blocks():   # the Guard drone takes this one
-		return
+		return false
 	inv_t = 1.0 * _recovery
+	_hurt_edge_t = HURT_EDGE_T   # the red edge, from this moment (it read inv_t, which no longer reached its start)
 	if _rig_view:
 		_rig_view.hit()   # he flinches and flashes
 	_buzz(45)
 	_streak_break()   # a hit ends the kill streak
 	var dmg := amount * _enemy_hit() * (1.0 - _def)   # DEF takes its share off; bugs hit harder (dev272)
 	pilot_hp = maxf(pilot_hp - dmg, 0.0)
-	# Second Wind (talent card): once a run, the blow that would finish him heals him instead
+	# Second Wind (talent card): once a fight, the blow that would finish him heals him instead
 	if pilot_hp <= 0.0 and _second_wind > 0:
 		pilot_hp = pilot_hp_max * float(WIND_HP[clampi(_second_wind - 1, 0, 4)])
 		_second_wind = 0
+		_wind_used = true   # (a later level of the card does not bring it back: _pick_card, _draw_levels)
 		inv_t = 2.0
 		_fx_add("nova", soldier_pos, 120.0, 0.6, 0.0, 2.2, Color(0.6, 1.0, 0.7))
 		_float_text(soldier_pos + Vector2(0, -60), "SECOND WIND", Color(0.6, 1.0, 0.7), true)
 		Sfx.play("shield")
 		shake = maxf(shake, 0.4)
-		return
+		return true
 	Sfx.play("hurt")
 	if pilot_hp < pilot_hp_max * 0.3: Sfx.play("low_hp")   # two beeps, at most every 2.6 s
 	_hp_lost += dmg
@@ -3683,6 +3710,7 @@ func _hurt_pilot(amount: float = GOO_DMG) -> void:
 	shake = maxf(shake, 0.7)
 	_burst(soldier_pos, 16.0, Color(1.0, 0.35, 0.42), 10)
 	_float_text(soldier_pos + Vector2(0, -30), "-%d" % roundi(dmg), Color(1.0, 0.4, 0.45))
+	return true
 
 func _burst(p: Vector2, radius: float, col: Color, count: int = 7) -> void:
 	rings.append({"pos": p, "life": 0.4, "max": 0.4, "r": radius * 2.6, "col": col})
@@ -3766,6 +3794,11 @@ func _end_run(won: bool) -> void:
 	if _preview:
 		_start_stage()   # the Try window never ends: the stage starts over
 		return
+	if stage_cleared or game_over:   # it already ran: a loss in the very frame of the win ran it twice (coins and season XP paid twice, the loss card over the win)
+		return
+	if _auto_hint:   # the first fight with AUTO open is over: its ring has had its turn
+		_auto_hint = false
+		_write_save({"auto_hinted": true})
 	if won:
 		stage_cleared = true
 		Sfx.play("win")
@@ -3934,7 +3967,7 @@ func _end_run(won: bool) -> void:
 	_shards_got = {}
 	if won and not _is_trial() and (StageData.boss_kind(stage) != "" or elite):
 		var hh := Heroes.read(d)
-		var hid := Heroes.hero_for_planet_owned(hh, stage, _hero_id)   # the hero on duty when the planet is weak to HIS element, else one of it the player OWNS, else the first of it
+		var hid := Heroes.hero_for_planet_owned(hh, stage, _hero_id)   # the hero on duty when the planet is weak to HIS element, else one of it the player OWNS, else the hero on duty (never a hero he does not have)
 		var sn := (3 if StageData.boss_kind(stage) == "boss" else 2) + (1 if elite else 0)
 		Heroes.add_shards(hh, hid, sn)
 		patch["hero"] = Heroes.write(hh)
@@ -4265,6 +4298,10 @@ func _fill_pause() -> void:
 			_write_save({key: now})
 			if key == "sound_on":
 				Sfx.set_on(now)
+			elif key == "music_on":   # (it only saved the switch: the music played on until the next screen)
+				Music.set_on(now)
+				if now and not _preview:
+					Music.play("battle")
 			b.text = "%s: %s" % [spec[1], "On" if now else "Off"])
 		srow.add_child(b)
 	v.add_child(srow)
@@ -4376,13 +4413,16 @@ func _open_cards() -> void:
 	var cw := 144.0
 	var ch := 238.0
 	var gap := 8.0
-	var x0 := FIELD_W * 0.5 - (cw * 3.0 + gap * 2.0) * 0.5
-	# AN EVOLUTION PICK WITH ONE CARD (a new player's second fight): it said "choose one" over a single
-	# card standing at the left, with a Refresh under it that would only be thrown away
-	var lone: bool = evo_pick and picks.size() == 1
+	# a short pick (the pool has run dry: a new player's few open cards all taken up) stands in the middle, not at the left
+	var x0 := FIELD_W * 0.5 - (cw * float(picks.size()) + gap * float(picks.size() - 1)) * 0.5
+	# AN EVOLUTION WITH NOTHING BESIDE IT (a new player's early fights): it said "LEVEL n · Choose a power card" over a
+	# single card, with a Refresh under it that could only deal the same card again. Its own title, no Refresh.
+	# (The old test, an "evolution pick" owed, never comes now: a READY evolution sits in any pick, _offer. Sweep 2026-12-02.)
+	var lone: bool = picks.size() == 1 and Cards.is_evo(String(picks[0]))
 	if lone:
+		title.text = "YOUR FIRST EVOLUTION" if _first_evo() else "EVOLUTION"
+		title.add_theme_color_override("font_color", Color(1.0, 0.82, 0.32))
 		sub.text = "Tap to take it"
-		x0 = FIELD_W * 0.5 - cw * 0.5
 	for i in picks.size():
 		var id: String = picks[i]
 		var card := _make_card(id, Vector2(x0 + i * (cw + gap), FIELD_H * 0.5 - 190), Vector2(cw, ch))
@@ -4435,7 +4475,7 @@ func _open_cards() -> void:
 			dbl.pressed.connect(func():
 				Ads.show(self, 1, func(): _pick_twice(did)))
 			_card_panel.add_child(dbl)
-	var hold_hint := UIKit.label("Tap a card to take it  ·  hold to read more", 11, UIKit.MUTED, HORIZONTAL_ALIGNMENT_CENTER)
+	var hold_hint := UIKit.label("Hold it to read more" if lone else "Tap a card to take it  ·  hold to read more", 11, UIKit.MUTED, HORIZONTAL_ALIGNMENT_CENTER)   # (a lone card's line above already says "Tap to take it")
 	hold_hint.position = Vector2(0, FIELD_H * 0.5 + 110)
 	hold_hint.size = Vector2(FIELD_W, 16)
 	_card_panel.add_child(hold_hint)
@@ -4934,7 +4974,9 @@ func _pick_card(id: String) -> void:
 			var sal_was := _salvage_bonus
 			_salvage_bonus += 0.25 if top else 0.15
 			_coin_mult *= (1.0 + _salvage_bonus) / (1.0 + sal_was)
-		"second_wind": _second_wind = int(card_levels[id])
+		"second_wind":
+			if not _wind_used:   # once a fight: a level taken after it saved him does not bring it back (it gave up to five lives)
+				_second_wind = int(card_levels[id])
 		"mirror_shell": _mirror = maxi(_mirror, int(card_levels[id]))   # never below what Flak Wall gave
 		"shield_recharge": _shield_rate += [0.01, 0.01, 0.01, 0.005, 0.01][i5]
 		"field_medic": _regen_every = [5.0, 4.0, 3.0, 2.0, 1.5][i5]
@@ -5162,6 +5204,14 @@ func _owed_pick() -> void:
 		if _outro_t < 0.0 and not stage_cleared:   # (the gems that fly in as the stage ends open no pick)
 			_open_cards()
 
+# the card levels the draw sees: a spent Second Wind counts as full, so its card is not dealt again (it would do nothing now)
+func _draw_levels() -> Dictionary:
+	if not _wind_used or not Cards.CARDS.has("second_wind"):
+		return card_levels
+	var lv: Dictionary = card_levels.duplicate()
+	lv["second_wind"] = int(Cards.CARDS["second_wind"].max)
+	return lv
+
 func _offer() -> Array:
 	if not _dbg_offer.is_empty():
 		var forced := _dbg_offer
@@ -5192,7 +5242,7 @@ func _offer() -> Array:
 				bonds = bonds.slice(0, 2)
 			bonds.append_array(evos)
 			return bonds.slice(0, 3)
-	var picks := Cards.draw(card_levels, 3, rng, run_level, false, fielded, _hero_id, _talents, _hero_lv)
+	var picks := Cards.draw(_draw_levels(), 3, rng, run_level, false, fielded, _hero_id, _talents, _hero_lv)
 	# EVOLUTIONS EARNED, NOT HANDED OUT (Rudy 2026-12-02): an evolution whose main card is at its top level
 	# and whose partner was taken once sits in the MIDDLE slot of every pick until it is taken; a bond that
 	# is ready takes the first slot. Nothing is forced: the player may still take a plain card.
@@ -5570,7 +5620,7 @@ func _show_end(won: bool) -> void:
 		if bool(_bounty.get("paid", false)):
 			var brp := Progress.reward_text(_bounty.reward).split(" + ")   # three to five rewards: a second line keeps the card on the screen
 			v.add_child(UIKit.label("BOUNTY REWARD:  " + " + ".join(brp.slice(0, 2)) + ("\n" + " + ".join(brp.slice(2)) if brp.size() > 2 else ""), 12, UIKit.GOLD, HORIZONTAL_ALIGNMENT_CENTER))
-		elif won:
+		elif String(_bounty.get("why", "")) != "":   # a win already paid, or a loss: "Your N power is back" (it was written and never shown)
 			v.add_child(UIKit.label(String(_bounty.get("why", "")), 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
 	if promo >= 0:
 		v.add_child(UIKit.label("PROMOTION TRIAL  ·  %s" % String(Promotion.RANKS[promo].name).to_upper(), 13, UIKit.CYAN, HORIZONTAL_ALIGNMENT_CENTER))
@@ -5705,12 +5755,14 @@ func _show_end(won: bool) -> void:
 		v.add_child(dmg_block)
 	if _level_after > _level_before:
 		v.add_child(UIKit.label("PILOT LEVEL %d!" % _level_after, 15, Color(0.85, 0.75, 1.0), HORIZONTAL_ALIGNMENT_CENTER))
+	var loss_fix := {}   # (a lost campaign stage: the hero upgrade he can pay for now; its line, and the gold button below)
 	if not won and not horde and not boss_rush:   # (those two already say the wave they reached)
 		v.add_child(UIKit.label("Reached wave %d of %d" % [mini(wave_index + 1, waves.size()), waves.size()], 12, UIKit.MUTED, HORIZONTAL_ALIGNMENT_CENTER))
 		if not _is_trial() and not elite:   # ONE line on what to do about it (first-30-minutes review: a loss gave no advice)
-			var tip := UIKit.label(_loss_tip(), 12, UIKit.GOLD, HORIZONTAL_ALIGNMENT_CENTER)
-			tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			v.add_child(tip)
+			loss_fix = _loss_fix()
+			# (no wrap of its own: a wrapping label with no width yet measured one letter a line, and the loss card stood
+			# about 500 px taller than its contents; _end_place wraps a line that is wider than the card)
+			v.add_child(UIKit.label(String(loss_fix.tip) if not loss_fix.is_empty() else _loss_tip(), 12, UIKit.GOLD, HORIZONTAL_ALIGNMENT_CENTER))
 	var sp := Control.new(); sp.custom_minimum_size = Vector2(0, 4)
 	v.add_child(sp)
 	var has_next: bool = won and stage < StageData.MAX_STAGE and not _is_trial() and (not elite or stage < StageData.elite_top(_read_save()))   # (Elite never runs past its ladder: it used to start one stage beyond)
@@ -5798,6 +5850,17 @@ func _show_end(won: bool) -> void:
 				start_count.call()
 		else:
 			tick_row.free()
+	if not loss_fix.is_empty():   # THE LOSS POINTS AT THE FIX: the gold button opens the Heroes page on the hero on duty (Retry turns dark)
+		var up := UIKit.gold_button(String(loss_fix.button), 17)
+		up.custom_minimum_size = Vector2(0, 46)
+		var fix_hero := String(loss_fix.hero)
+		up.pressed.connect(func():
+			if not _end_panel.visible:
+				return
+			get_tree().root.set_meta("gear_page", 0)
+			get_tree().root.set_meta("gear_hero", fix_hero)
+			UIKit.to_tab(self, "NavGear"))
+		v.add_child(up)
 	if run_mode:   # an Expedition fight ends on the map, never on Next stage / Play again
 		var cont := UIKit.gold_button("Continue" if not Runs.over(_run) else "See the run", 17)
 		cont.custom_minimum_size = Vector2(0, 50)
@@ -5807,7 +5870,7 @@ func _show_end(won: bool) -> void:
 		return
 	var brow := HBoxContainer.new()
 	brow.add_theme_constant_override("separation", 8)
-	var again := UIKit.teal_button("Retry" if not won else "Play again") if has_next or won else UIKit.gold_button("Retry", 16)   # one gold button a screen: Next stage, else Retry after a loss, else Home
+	var again := UIKit.teal_button("Retry" if not won else "Play again") if has_next or won or not loss_fix.is_empty() else UIKit.gold_button("Retry", 16)   # one gold button a screen: Next stage, else the hero's fix after a loss, else Retry, else Home
 	again.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	again.custom_minimum_size = Vector2(0, 44)
 	again.pressed.connect(func():
@@ -7146,11 +7209,13 @@ func _is_trial() -> bool:
 
 # A red flash round the screen edge the moment the pilot loses a heart (dev156), fading
 # over a third of a second; drawn on the HUD layer so it sits over the whole field.
+# (It read inv_t against 1.5 x recovery; since a hit gives 1.0 x recovery, inv_t never reached it and the
+# flash never showed. It has its own clock now, set where a hit lands: _hurt_pilot. Sweep 2026-12-02.)
+const HURT_EDGE_T := 0.4
 func _draw_hurt_edge() -> void:
-	var start: float = 1.5 * _recovery
-	if inv_t <= 0.0 or start <= 0.0:
+	if _hurt_edge_t <= 0.0:
 		return
-	var k: float = smoothstep(start - 0.4, start, inv_t)
+	var k: float = smoothstep(0.0, HURT_EDGE_T, _hurt_edge_t)
 	if k <= 0.01:
 		return
 	var red := Color(1.0, 0.22, 0.25, 0.5 * k)
@@ -7697,6 +7762,11 @@ func _ult_hit(e: Dictionary, dmg: float) -> void:
 	_count_dmg("hero", dmg, e)
 	_show_dmg(e, dmg, true, _elem_mult)
 
+# an outright kill (Execute, Firestorm on a spore): _ult_hit takes the element first, so on a planet that resists
+# the hero "health + 1" came out at x0.9 and the enemy lived on with a tenth of its health (sweep 2026-12-02)
+func _ult_kill(e: Dictionary) -> void:
+	_ult_hit(e, (float(e.hp) + 1.0) / maxf(_elem_mult, 0.01))
+
 func _update_ability(delta: float) -> void:
 	_ult_t = maxf(_ult_t - delta, 0.0)
 	_ult_live = maxf(_ult_live - delta, 0.0)
@@ -7750,8 +7820,15 @@ func _update_wing(delta: float) -> void:
 	for e in enemies:
 		boss = boss or (_is_boss(e) and e.get("arrived", false))
 	if boss or enemies.size() >= 4:
+		if _ult_live > 0.0 and _timed_move(_wing_id):   # a timed move is running (the duty hero's Phase Storm, Volley...): his assist waits
+			return   # for it to end instead of cutting it short (it ended Out of Phase mid-move, sweep 2026-12-02)
 		_wing_t = WING_CD
 		_ability_effect(_wing_id, true)
+
+# an ability that runs for a while on _ult_live / _ult_kind (only one such move can run at a time): Rook's Volley
+# (and any hero without his own branch in _ability_effect), Hollow's Phase Storm, Orbit's Night Watch, Mirage's Mirror Image
+static func _timed_move(hid: String) -> bool:
+	return not ["sparks", "frost", "nyx", "ember", "gizmo", "tundra", "inkwell", "blaze"].has(hid)
 
 # what an ability does (the hero on duty, or the wingmate's assist)
 func _ability_effect(hid: String, assist: bool) -> void:
@@ -7805,7 +7882,7 @@ func _ability_effect(hid: String, assist: bool) -> void:
 				if not _can_hurt(e):
 					continue
 				if not _is_boss(e) and e.type != "crate" and e.hp <= line * float(e.hp_max):
-					_ult_hit(e, float(e.hp) + 1.0)
+					_ult_kill(e)
 					downed += 1
 				else:
 					_ult_hit(e, base * 4.0)
@@ -7817,7 +7894,7 @@ func _ability_effect(hid: String, assist: bool) -> void:
 			var patches: int = 5 if ups >= 2 else 3
 			for e in enemies:
 				if String(StageData.ENEMIES[e.type].move) == "spore":
-					_ult_hit(e, float(e.hp) + 1.0)
+					_ult_kill(e)
 					continue
 				if ups >= 3:
 					_ult_hit(e, base * 3.0)
@@ -7899,6 +7976,10 @@ func _dbg_win() -> void:
 	_end_run(true)
 
 func _dbg_lose() -> void:
+	_end_run(false)
+
+func _dbg_hero_down() -> void:   # the loss card when the hero fell (HERO DOWN, its line and its button)
+	pilot_hp = 0.0
 	_end_run(false)
 
 # ------------------------------------------------------------------ KILL STREAK (2026-11-10)
@@ -8924,7 +9005,7 @@ func _run_begin() -> void:
 	var cards: Dictionary = RouteCards.fight_cards(_run, _hero_id) if _rc_on else _run.get("cards", {})
 	_replaying = true
 	for id in cards:
-		for i in int(cards[id]):
+		for i in maxi(int(cards[id]) - int(card_levels.get(id, 0)), 0):   # only the levels it lacks (the ASCEND hero card is already in hand: an old-style run's cards count it, so it gained a level every fight)
 			if Cards.CARDS.has(id) or Cards.FUSIONS.has(id) or Cards.BONDS.has(id):
 				_pick_card(String(id))
 	_replaying = false
@@ -9317,16 +9398,29 @@ func _draw_support() -> void:
 	if _sup_flash > 0.0:
 		draw_arc(soldier_pos, 34.0 + 16.0 * (1.0 - _sup_flash), 0.0, TAU, 40, Color(col, _sup_flash), 2.5, true)
 
+# THE LOSS POINTS AT THE FIX (sweep 2026-12-02, first-30-minutes review): the hero upgrade he can pay for right now,
+# for the hero on duty ({} = none): the loss card's gold line says it and its gold button takes him there
+func _loss_fix() -> Dictionary:
+	var d := _read_save()
+	var h := Heroes.read(d)
+	var hid := _hero_id if Heroes.ROSTER.has(_hero_id) and Heroes.owned(h, _hero_id) else Heroes.selected(h)
+	var nm := String(Heroes.ROSTER[hid].name)
+	var lv := Heroes.level(h, hid)
+	var cap := Heroes.level_cap(h, hid)
+	if lv < cap and int(d.get("coins", 0)) >= Heroes.level_cost(lv):
+		return {"hero": hid, "tip": "Level up %s, then try again." % nm, "button": "Level up %s" % nm}
+	if lv >= cap and Heroes.tier(h, hid) < Gates.MAX_STAR and Heroes.why_not_evolve(h, hid, d) == "":
+		return {"hero": hid, "tip": "Ascend %s, then try again." % nm, "button": "Ascend %s" % nm}
+	return {}
+
 # The one helpful line on a lost campaign stage: the upgrade he can pay for right now, else what
 # went wrong in the fight (the boss's weak point, the hero falling, the base falling).
 func _loss_tip() -> String:
 	var d := _read_save()
-	var h := Heroes.read(d)
-	var hid := Heroes.selected(h)
-	var lv := Heroes.level(h, hid)
 	# SHORT TIPS (Rudy 2026-12-02: "Hit her weak point while it glows" - one short line, more of that kind)
-	if lv < Heroes.level_cap(h, hid) and int(d.get("coins", 0)) >= Heroes.level_cost(lv):
-		return "Level up %s, then try again." % String(Heroes.ROSTER[hid].name)
+	var fix := _loss_fix()
+	if not fix.is_empty():
+		return String(fix.tip)
 	if StageData.boss_kind(stage) != "" and wave_index >= waves.size() - 1:
 		return ["Hit her weak point while it glows.", "Save your ability for the boss."].pick_random()
 	if pilot_hp <= 0.0:
@@ -9595,6 +9689,18 @@ func _fielded() -> Array:
 
 func _evo_any() -> bool:
 	return not Cards.bonds_open(card_levels, _fielded()).is_empty() or not Cards.evos_ready(_hero_id, _hero_lv, card_levels, _drone_on).is_empty()
+
+# no evolution taken yet, ever: none in this fight, none in the hero-quest tallies (they count every fight's
+# evolutions at its end, HeroQuests "evolve"): the lone evolution's title says "YOUR FIRST EVOLUTION"
+func _first_evo() -> bool:
+	for cid in card_levels:
+		if Cards.is_evo(String(cid)):
+			return false
+	var sv := _read_save()
+	for hid in Heroes.ROSTER:
+		if HeroQuests.count(sv, String(hid), "evolve") > 0:
+			return false
+	return true
 
 func _bond(id: String) -> void:
 	if _bonds.has(id):
@@ -10565,11 +10671,10 @@ func _thorn_tick(delta: float) -> void:
 		w.y = float(w.y) + float(w.v) * delta
 		if not bool(w.hit) and float(w.fade) >= 1.0 and absf(soldier_pos.y - float(w.y)) < THORN_WALL_H * 0.5 + 8.0 and absf(soldier_pos.x - float(w.gap)) > THORN_GAP * 0.5 - 10.0:
 			w.hit = true
-			if inv_t <= 0.0 and not (_ult_live > 0.0 and _ult_kind == "phase" and _live_ups >= 3):
+			if _hurt_pilot(GOO_DMG * THORN_WALL_DMG):   # the poison only when the hit lands (not through the Guard drone or a Decoy dodge)
 				stat_hit_bullet += 1
 				stat_thorn.wall_hits = int(stat_thorn.get("wall_hits", 0)) + 1
 				_poison_t = POISON_T
-			_hurt_pilot(GOO_DMG * THORN_WALL_DMG)
 			_burst(soldier_pos, 14.0, Color(0.5, 1.0, 0.35), 10)
 		if not alive or float(w.y) > BASE_Y - DOME_RY - 16.0:   # it thins away above the dome (the base is not its target), or once the Thornwing is gone; a thinning wall no longer hurts
 			w.fade = float(w.fade) - delta * 2.5
@@ -13224,7 +13329,7 @@ func _checkpoint() -> void:
 	_write_save({"resume": {"stage": stage, "elite": elite, "wave": wave_index, "cards": card_levels.duplicate(true),
 		"level": run_level, "xp": run_xp, "picks": _hero_picks, "refreshes": refreshes,
 		"hp": pilot_hp / maxf(pilot_hp_max, 1.0), "shield": shield / maxf(shield_max, 1.0), "hull": hull / maxf(hull_max, 1.0),
-		"score": score, "kills": kills, "coins": _coins_f, "hero": _hero_id, "hq": _hq_n}})
+		"score": score, "kills": kills, "coins": _coins_f, "hero": _hero_id, "hq": _hq_n, "wind": _wind_used}})
 
 func _resume_clear() -> void:
 	if _preview:
@@ -13243,10 +13348,13 @@ func _resume_begin() -> void:
 	if typeof(cards) == TYPE_DICTIONARY:
 		_replaying = true
 		for id in cards:
-			for i in int(cards[id]):
+			for i in maxi(int(cards[id]) - int(card_levels.get(id, 0)), 0):   # only the levels it lacks: the ASCEND hero card is already in hand at 1 (_start_hero_card), and the note counts that level too
 				if Cards.CARDS.has(id) or Cards.FUSIONS.has(id) or Cards.BONDS.has(id):
 					_pick_card(String(id))
 		_replaying = false
+	_wind_used = bool(rs.get("wind", false))   # Second Wind spent before the crash stays spent
+	if _wind_used:
+		_second_wind = 0
 	picking = false
 	if _card_panel:
 		_card_panel.visible = false
