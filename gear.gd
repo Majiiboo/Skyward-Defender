@@ -833,7 +833,7 @@ func _show_stats() -> void:
 	_stat_rows(v, [
 		["Shield", "%d" % roundi(BATTLE.BASE_SHIELD * float(gs.shield) * float(gs.fortress))],
 		["Hull", "%d" % roundi(BATTLE.BASE_HULL * float(gs.fortress))],
-		["Damage taken", ("-%d%%" % roundi(float(gs.base_dr) * 100.0)) if roundi(float(gs.base_dr) * 100.0) > 0 else "100%"],   # (it read "-0%": nothing cuts it yet)
+		["Damage taken", "%d%%" % (100 - roundi(clampf(float(gs.base_dr), 0.0, 0.6) * 100.0))],   # always the share the base takes: 100% with nothing built, 95% with a 5% cut (one meaning; it read "-0%", then switched between a total and a cut)
 	])
 	# COOLDOWNS FROM LEVELLING (Heroes.cd_total): both waits as a fight starts, and how much the kit has cut them
 	var cdt := Heroes.cd_total(data, BATTLE.PULSE_CD)
@@ -3363,6 +3363,16 @@ func _weapons_screen(old: Control = null) -> void:
 	mid.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	v.add_child(mid)
 	UIKit.smooth_scroll(mid)
+	layer.set_meta("mid", mid)
+	# a rebuild (after UPGRADE, a chip in or out, a mastery step) keeps where the player had scrolled to: the ladder
+	# row he was watching stays in view, and the cross-fade does not jump from a scrolled page to the top
+	var keep_y := 0
+	if old != null and is_instance_valid(old) and old.has_meta("mid"):
+		var om: Variant = old.get_meta("mid")
+		if is_instance_valid(om) and om is ScrollContainer:
+			keep_y = (om as ScrollContainer).scroll_vertical
+	if keep_y > 0:
+		_ws_keep_scroll(mid, keep_y, 6)
 	var body := VBoxContainer.new()
 	body.add_theme_constant_override("separation", 10)
 	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -5125,7 +5135,7 @@ func _fire_line(hid: String, cls: String, eq: String = "") -> String:
 			return String(hs.text)
 	match cls:
 		"sidearm":
-			var nth := "%dth" % _charge_every(hid, cls, eq)   # the live count: a reached step (Quick charge) makes it every 4th
+			var nth := _ordinal(_charge_every(hid, cls, eq))   # the live count: a reached step (Quick charge) and the mastery step Hair trigger each bring it sooner
 			return ("Fast bolts that build up; every %s is charged" if key == "ion" else "Fast shots; every %s is charged") % nth
 		"main":
 			if Shots.shape_of(key, cls) != "stream":   # Nyx: bursts of blades
@@ -5770,10 +5780,36 @@ func _dbg_elements(tab: String = "0") -> void:
 func _dbg_loadout(i: String = "0") -> void:
 	_loadout_box(int(i))
 
-# every how many bolts a sidearm charges one, with the weapon's reached step (WeaponSteps.form mods "charge")
+# every how many bolts a sidearm charges one, as the fight counts it: the weapon's reached step (WeaponSteps.form
+# mods "charge"), then the mastery step Hair trigger (Mastery charge_minus; the same rule as battle.gd _weapon)
 func _charge_every(hid: String, cls: String, eq: String) -> int:
-	if eq == "":
-		return 5
-	var f := int(Chips.live(_read(), hid, cls, _lvl(eq)).form)
-	var mods: Dictionary = WeaponSteps.form(eq, Heroes.style_of(hid), f).get("mods", {})
-	return int(mods.get("charge", 5))
+	var sv := _read()
+	var n := 5
+	if eq != "":
+		var f := int(Chips.live(sv, hid, cls, _lvl(eq)).form)
+		var mods: Dictionary = WeaponSteps.form(eq, Heroes.style_of(hid), f).get("mods", {})
+		n = int(mods.get("charge", 5))
+	var mb: Dictionary = Mastery.bonus(sv, Arsenal.key(hid, cls))
+	if int(mb.get("charge_minus", 0)) > 0:
+		n = maxi(n - int(mb.get("charge_minus", 0)), 2)
+	return n
+
+# the rebuilt weapon page's scroll put back where the old one was: on the next frame, and again for a few frames
+# until the new page is laid out tall enough to hold it (before that the ScrollContainer clamps it to 0)
+func _ws_keep_scroll(sc: ScrollContainer, y: int, tries: int) -> void:
+	await get_tree().process_frame
+	if not is_instance_valid(sc):
+		return
+	sc.scroll_vertical = y
+	if sc.scroll_vertical < y and tries > 1:
+		_ws_keep_scroll(sc, y, tries - 1)
+
+# 2 -> "2nd", 3 -> "3rd", 4 -> "4th" (the charged-shot line)
+static func _ordinal(n: int) -> String:
+	if n % 100 >= 11 and n % 100 <= 13:
+		return "%dth" % n
+	match n % 10:
+		1: return "%dst" % n
+		2: return "%dnd" % n
+		3: return "%drd" % n
+	return "%dth" % n

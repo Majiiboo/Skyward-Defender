@@ -24,6 +24,9 @@ Lab (three sub-tabs), Elements guide (both tabs), a Loadout sheet.
    "Every 4th bolt is charged (IN USE)". The card now reads the live number, so it says every 4th once
    Quick charge is reached (and every 5th before).
    Before: `weapon_960.png`. After: `weapon_fix_960.png`, `weapon_fix_800.png`.
+   (`weapon_fix_800.png` is the stand-alone harness view: there the gear scene's own root is taller than
+   the window, so the page does not scroll and UPGRADE sits cut off at the bottom edge. It shows fix 2
+   only. The game always shows this page inside Home; for fix 1 on the short phone see `hubw_fix_800.png`.)
 3. **A locked hero's price ran into his passive.** "Crit rate +5% · 40.0k coins + 20 Cell, 6 Core,
    6 Dark Ember" on one line read as one thing. Now the flavour line, the passive and the price are three
    short lines. Before: `hero_nyx_locked_960.png`. After: `hero_nyx_fix_960.png`, `hero_nyx_fix_800.png`.
@@ -35,6 +38,27 @@ Lab (three sub-tabs), Elements guide (both tabs), a Loadout sheet.
    Before: `stats_960.png`. After: `stats_fix_960.png`.
 
 Also added two capture hooks in gear.gd for pictures only (`_dbg_elements`, `_dbg_loadout`).
+
+## Fixed after review
+
+A second reader checked the fixes above; four of five findings were real.
+
+- **The charged-shot count left out the mastery step.** The card counted only the weapon's step (Quick
+  charge). The fight also takes one off for the sidearm mastery step Hair trigger (never below every 2nd).
+  The card now counts both, by the fight's own rule, and says "2nd" / "3rd" / "4th" properly (it would
+  have printed "3th").
+- **The weapon page jumped to the top after every UPGRADE** (and after a chip or mastery step) on a short
+  phone, because the page is rebuilt. It now keeps where the player had scrolled to. Checked inside Home at
+  480x800: scrolled to the bottom (90 px), rebuilt, still at 90 px with the ladder in view
+  (`captures_review/v_heroesf/hubw_rebuilt_scrolled_800.png`).
+- **Stats, Base "Damage taken" changed meaning** (100% with nothing built, then "-5%" once something cut
+  it). It now always shows the share the base takes: 100%, then 95%.
+- **The report's after picture for fix 1** (`weapon_fix_800.png`) is the stand-alone view that does not
+  scroll; the note under fix 2 now says so and points to the in-Home picture.
+- Not changed: **Elements guide, long planet names on the short phone.** Taken at 480x800 with a save past
+  stage 60 (real planet names): the longest lines ("Strong on Sentinel World  Weak on Plasma Storm") end
+  about 15 px clear of the hero faces, nothing is pushed wider or cut
+  (`captures_review/v_heroesf/elements_1_late_800.png`).
 
 ## For Luna
 
