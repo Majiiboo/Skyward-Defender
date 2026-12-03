@@ -347,9 +347,18 @@ static func early_bump(stage: int) -> float:
 
 # the long-game knobs (16 g): bug health per stage 11-30, per stage after 30, and the Elite
 # factor; the balance simulator can override them (SIM_HP_A, SIM_HP_B, SIM_ELITE)
-static var HP_A: float = _knob("SIM_HP_A", 1.06)   # 2026-11-10 (MANUAL / AUTO sweep): 1.05 left even the autopilot untouched; 1.06 scratches AUTO, a manual player stays clean; 1.06 + HP_B 1.04 is a wall at 60
-static var HP_B: float = _knob("SIM_HP_B", 1.035)   # dev198 sweep (stars + talents + turrets 2): 1-60 never threatened at 1.02
+static var HP_A: float = _knob("SIM_HP_A", 1.05)   # (difficulty pass 2: was 1.06) 2026-11-10 (MANUAL / AUTO sweep): 1.05 left even the autopilot untouched; 1.06 scratches AUTO, a manual player stays clean; 1.06 + HP_B 1.04 is a wall at 60
+static var HP_B: float = _knob("SIM_HP_B", 1.03)   # (difficulty pass 2: was 1.035) dev198 sweep (stars + talents + turrets 2): 1-60 never threatened at 1.02
 static var ELITE_HP: float = _knob("SIM_ELITE", 2.0)   # was 1.85 (difficulty sweep 2026-11-30): Elite sat about half a planet above Standard; 2.15 measured as a full planet, 2.0 taken (Elite 50 is the tight rung)
+
+static func _knobs(env: String, dflt: Array) -> Array:   # a list dial for the simulator: "1,0.9,0.85"
+	var v := OS.get_environment(env)
+	if v == "":
+		return dflt
+	var out: Array = []
+	for x in v.split(","):
+		out.append(float(x))
+	return out
 
 static func _knob(env: String, dflt: float) -> float:
 	var v := OS.get_environment(env)
@@ -473,7 +482,7 @@ const FAMILY_BOSS := [["thornwing", "hive_mother"], ["wrecker", "queen"], ["smel
 # takes]. Its first stage is half and half with the family before; from the fifth stage it is alone.
 const FAMILY_EASE := [0.5, 0.65, 0.8, 0.9]   # the new family's share on a planet's stages 1-4; 1.0 after
 const MIX_ALL_FROM := 60   # past the last planet (the endgame: Elite, Boss Rush, Horde climbs) every family mixes
-const FAMILY_COUNT := [1.0, 0.9, 0.85, 0.8, 0.8, 0.78]   # the share of the Hive count each family sends (its bugs are tougher: StageData.ENEMIES hp)
+static var FAMILY_COUNT: Array = _knobs("SIM_FAMILY_COUNT", [1.0, 0.85, 0.78, 0.68, 0.62, 0.9])   # (difficulty pass 2: was 1, 0.9, 0.85, 0.8, 0.8, 0.78; round 2: Sentinel 0.78 -> 0.9, stage 55 won 23 of 24 by hand; Machine, Magma, Crystal, Plasma stages lost the base in waves 6-10; each planet's 5th stage brings its new diver) the share of the Hive count each family sends (its bugs are tougher: StageData.ENEMIES hp)
 const UNIT_FROM := {"rivet": 13, "dart": 15, "spitfire": 23, "comet": 25, "lancer": 32, "spike": 35, "arcer": 42, "flash": 45, "gunner": 52, "lancet": 55}
 
 static func family_mix(stage: int) -> Array:

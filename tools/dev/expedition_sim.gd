@@ -82,6 +82,10 @@ func _initialize() -> void:
 	pilot = OS.get_environment("SIM_PILOT") if OS.get_environment("SIM_PILOT") != "" else "human"
 	kit_auto = true
 	MAX_T = 900.0
+	var bsc: Script = load("res://battle.gd")   # a few fight dials, as in balance_sim (to set the campaign dials of an older build: SIM_CROWD_HP, SIM_PACE, SIM_GENTLE_STEP, SIM_HIT_HERO_STAGE)
+	for bk in [["SIM_CROWD_HP", "CROWD_HP"], ["SIM_PACE", "CROWD_PACE"], ["SIM_GENTLE_STEP", "GENTLE_STEP"], ["SIM_HIT_HERO_STAGE", "HIT_HERO_STAGE"], ["SIM_AI_MISS", "AI_MISS"]]:
+		if OS.get_environment(bk[0]) != "":
+			bsc.set(bk[1], float(OS.get_environment(bk[0])))
 	var set_txt := OS.get_environment("EXP_SET")
 	var rs: Script = load("res://runs.gd")
 	for kv in set_txt.split(",", false):

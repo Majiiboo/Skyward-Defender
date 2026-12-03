@@ -347,8 +347,8 @@ static var XP_STEEP := 18           # past this run level each pick costs half a
 # THE CROWD (Rudy 2026-11-18: pressure by MORE ENEMIES ON SCREEN, not harder hits). Eased in over stages 6-15 (_crowd).
 static var COINS_ON_SCREEN := false   # false = coins are banked at once and never drawn (set true to bring the pickups back)
 static var CROWD := 2.1           # how many bugs a wave brings (bosses not counted); XP and coins a kill are divided by it
-static var CROWD_HP := 0.8        # the health of each of them
-static var CROWD_PACE := 1.8      # how fast a wave arrives: bigger groups, shorter gaps
+static var CROWD_HP := 0.7        # the health of each of them (was 0.8; difficulty pass 2: weaker bugs, the same count)
+static var CROWD_PACE := 1.6      # how fast a wave arrives: bigger groups, shorter gaps (was 1.8; difficulty pass 2)
 static var CROWD_CAP := 28        # with this many on the field the next group waits longer
 var _xp_cut := 1.0                # Quick Study overcharged: levels need less XP
 var _aegis_heal := false
@@ -895,7 +895,7 @@ func _start_stage() -> void:
 
 # a crowd dial at this stage: nothing through stage 5, all of it from stage 15, and past stage 30 it keeps
 # growing (CROWD_LATE: twice the dial by stage 60), except the health cut, which stops at the dial
-static var CROWD_LATE := 20.0     # stages past 30 for the dial to double (a dial for the simulator: SIM_LATE)
+static var CROWD_LATE := 20.0     # stages past 30 for the dial to double (a dial for the simulator: SIM_LATE); 17 tried in difficulty pass 2: stage 45 fell to 7 of 24
 static var CROWD_FROM := 5.0      # no crowd through this stage (SIM_CROWD_FROM)
 static var CROWD_FULL := 8.0      # all of it from this stage (SIM_CROWD_FULL); was 15: stages 6-9 were a walkover (REVIEW-difficulty-final.md)
 # CROWD_EARLY (difficulty sweep, 2026-12-01): a second helping of the crowd on stages 6 to 19 only. A new player meets
@@ -910,7 +910,7 @@ static var CROWD_WAVE_STEP := 0.1   # and what each later wave adds, up to all o
 # EARLY_XP of their gem XP, so the hero has his build going before the full crowd arrives.
 static var GENTLE_FROM := 10       # (SIM_GENTLE_FROM; 999 = off)
 static var GENTLE_W0 := 0.15       # (SIM_GENTLE_W0)
-static var GENTLE_STEP := 0.06     # (SIM_GENTLE_STEP)
+static var GENTLE_STEP := 0.1      # (SIM_GENTLE_STEP) was 0.06: the crowd never reached full strength; now full from wave 10 (difficulty pass 2)
 static var EARLY_PICKS := 6        # (SIM_EARLY_PICKS)
 static var EARLY_XP := 0.4         # (SIM_EARLY_XP)
 func _crowd(v: float) -> float:
@@ -2142,11 +2142,11 @@ func _update_outro(delta: float) -> void:
 #     that is nearly above him (ASSIST), so lining up feels good on a thumb. Standing still no
 #     longer aims for you: you fly under what you want dead.
 #   AUTO on, finger up: the autopilot aims for him at AUTO_FIRE of the rate and dodges like a
-#     person (_auto_pilot: a quarter second to react, about one dodge in three missed), so a hand on
+#     person (_auto_pilot: a quarter second to react, a bit under half its dodges missed: AI_MISS), so a hand on
 #     the screen beats it. A finger down takes over at once; lifting it hands back.
 const AUTO_FROM := 3      # AUTO unlocks once this stage is cleared (the first stages teach flying)
 static var AUTO_FIRE := 0.75      # AUTO's share of the fire rate (a dial for the simulator: SIM_AUTO_FIRE)
-static var AUTO_LATE := 0.70      # the share from stage 45 on; it slides down from AUTO_FIRE after stage 30 (SIM_AUTO_LATE). See REVIEW-auto-late.md
+static var AUTO_LATE := 0.65      # (was 0.70; difficulty pass 2 round 2: AUTO won stage 60 as often as the hand player, 38 vs 39 of 48) the share from stage 45 on; it slides down from AUTO_FIRE after stage 30 (SIM_AUTO_LATE). See REVIEW-auto-late.md
 static var AUTO_LEVEL := 0.0      # how much of the hero-level "auto fire" bonus (+1% a level) AUTO gets: 1 = all (the old rule: a Lv.50 hero fired at 112% on AUTO), 0 = none (SIM_AUTO_LEVEL)
 static var AUTO_CONE := 1.2       # AUTO aims only at bugs within this many radians either side of straight up; 1.2 = anywhere (SIM_AUTO_CONE)
 const ASSIST := 0.26      # radians either side of straight up (0.16 until the turrets went: alone, the manual bot lost stage 30 that AUTO won)
@@ -2244,9 +2244,11 @@ func _aim_and_fire(delta: float) -> void:
 		burst_tid = tid
 
 # The autopilot's hands (AUTO on, no finger down). It decides four times a second, misses about one
-# decision in three, slides out of the way of shots and diving bugs, and when nothing is near it
+# decision in two (AI_MISS), slides out of the way of shots and diving bugs, and when nothing is near it
 # drifts to pickups. Never as sharp as a player: that is the point.
 const AI_SPEED := 420.0
+static var AI_MISS := 0.45   # the share of its decisions the autopilot misses (SIM_AI_MISS); was 0.3: after the dodge fixes AUTO came level with the hand player (difficulty pass 2, round 2)
+static var AI_BEAT := 0.25   # seconds between its decisions (SIM_AI_BEAT)
 var _ai_t := 0.0
 var _ai_x := -1.0          # where it is sliding to (-1 = staying put)
 var _ai_gem := false
@@ -2273,11 +2275,13 @@ func _ai_threat(p0: Vector2, target_x: float) -> float:
 		_ai_v.clear()
 		_ai_o.clear()
 		_ai_far.clear()
+		var slide := AI_SPEED * _move_mult   # (difficulty pass 2: the slide is x his build, 336-525 px/s, not a flat 420)
 		for eb in enemy_bullets:
+			var wide := CRES_W * 0.5 if String(eb.get("kind", "")) == "crescent" else 0.0   # the Monolith's crescent is a wide bar, not a point (it flew into it)
 			_ai_p.append(eb.pos)
 			_ai_v.append(eb.vel)
-			_ai_o.append(0.0)
-			_ai_far.append((Vector2(eb.vel).length() + AI_SPEED) * 0.7 + 1.0)
+			_ai_o.append(wide)
+			_ai_far.append((Vector2(eb.vel).length() + slide) * 0.7 + 1.0 + wide)
 		for e in enemies:
 			var off := 8.0 if (e.type == "diver" and e.state != "fly") else (6.0 if not _is_boss(e) else -1.0)
 			if off < 0.0:
@@ -2285,12 +2289,12 @@ func _ai_threat(p0: Vector2, target_x: float) -> float:
 			_ai_p.append(e.pos)
 			_ai_v.append(e.vel)
 			_ai_o.append(off)
-			_ai_far.append((Vector2(e.vel).length() + AI_SPEED) * 0.7 + 1.0)
+			_ai_far.append((Vector2(e.vel).length() + slide) * 0.7 + 1.0)
 		_ai_marks = _boss_marks()   # a boss's target mark that has stopped following him: the shot is coming there
 	var worst := 9999.0
 	var xs := PackedFloat32Array()
 	for k in 15:
-		var p := Vector2(move_toward(p0.x, target_x, AI_SPEED * (0.05 * k)), p0.y)
+		var p := Vector2(move_toward(p0.x, target_x, AI_SPEED * _move_mult * (0.05 * k)), p0.y)
 		xs.append(p.x)
 		for s in _strikes:   # a planet hazard about to land: inside its circle is not safe
 			if float(s.t) < 1.3:
@@ -2312,8 +2316,8 @@ func _ai_threat(p0: Vector2, target_x: float) -> float:
 func _auto_pilot(delta: float) -> void:
 	_ai_t -= delta
 	if _ai_t <= 0.0:
-		_ai_t = 0.25
-		if rng.randf() > 0.3:   # (a missed beat keeps doing what it was doing)
+		_ai_t = AI_BEAT
+		if rng.randf() > AI_MISS:   # (a missed beat keeps doing what it was doing)
 			var p := soldier_pos
 			_ai_fresh = false   # (the threat list is built again for this decision)
 			var here := _ai_threat(p, p.x)
@@ -2364,8 +2368,8 @@ func _auto_pilot(delta: float) -> void:
 						_ai_x = hx
 						_ai_hunt = true
 	if _ai_x >= 0.0:
-		var step := (AI_HUNT_SPEED if _ai_hunt else (AI_SPEED if not _ai_gem else 220.0)) * delta
-		_drag_by(Vector2(clampf(_ai_x - soldier_pos.x, -step, step), 0.0))
+		var step := (AI_HUNT_SPEED if _ai_hunt else (AI_SPEED if not _ai_gem else 220.0)) * delta * _move_mult
+		_drag_by(Vector2(clampf(_ai_x - soldier_pos.x, -step, step) / maxf(_move_mult, 0.1), 0.0))   # (_drag_by multiplies by his build again: no overshoot)
 		if absf(_ai_x - soldier_pos.x) < 2.0:
 			_ai_x = -1.0
 
@@ -10979,12 +10983,12 @@ const BOSS_CURVE := [[1, 0.8], [5, 0.8], [10, 0.95], [20, 2.3], [30, 2.55], [40,
 # BOSS_FIRST_HP: the health of the stage 10 boss alone (the first boss is the game's first lesson).
 static var BOSS_PLANET_ATK := 2.0   # (SIM_BOSS_PLANET_ATK)
 static var BOSS_PLANET_LAY := 0.6   # (SIM_BOSS_PLANET_LAY)
-static var BOSS_FIRST_HP := 2.75     # (SIM_BOSS_FIRST_HP)
+static var BOSS_FIRST_HP := 1.4      # (SIM_BOSS_FIRST_HP) was 2.75: the stage 10 boss took 4 min and the base fell in 7 of 8 (difficulty pass 2)
 static var BOSS_PLANET_HP := 1.75    # their health on top of BOSS_WALL, in a campaign boss stage only: the Expedition, Boss Rush and Horde keep their own numbers (SIM_BOSS_PLANET_HP)
 
 # EACH PLANET BOSS HER OWN NUMBERS (REVIEW-difficulty-final.md, "Bosses against different builds"): by stage,
 # [attacks, time between broods, health] as multipliers on the three dials above. 1 = the dial as it is.
-static var BOSS_TUNE := {20: [1.3, 0.75, 1.35], 30: [1.5, 0.6, 1.35], 40: [1.3, 0.6, 1.0], 50: [1.5, 0.6, 1.2], 60: [1.15, 0.6, 1.0]}   # (SIM_BOSS_TUNE="20:1,0.8,1.3;40:..")
+static var BOSS_TUNE := {20: [1.3, 0.75, 0.85], 30: [1.3, 0.6, 0.75], 40: [1.3, 0.6, 0.65], 50: [1.5, 0.6, 1.15], 60: [1.15, 0.6, 1.15]}   # difficulty pass 2, round 2: 20 hp 0.65 -> 0.85 (under-levelled AUTO won 13 of 32 at 0.65), 50 hp 0.75 -> 1.15 (won 23 of 24 by hand; the 50 -> 60 boss step was 2.1x, now 1.37x) (was 20 [1.3,0.75,1.35] 30 [1.5,0.6,1.35] 40 [..,1.0] 50 [..,1.2] 60 [..,1.0]: 3-5 minute bosses)   # (SIM_BOSS_TUNE="20:1,0.8,1.3;40:..")
 static var CRES_DMG := 0.85      # what the Monolith's crescent takes, against an ordinary boss shot (SIM_CRES_DMG)
 static var CROWD_BOSS := 1.0    # the crowd of a planet boss stage (20 .. 60), against an ordinary stage (SIM_CROWD_BOSS)
 
@@ -11490,7 +11494,7 @@ func _dbg_boss_die() -> void:
 const TOUGH_HP := 1.15         # to stage 20, easing to TOUGH_LATE by stage 30 (1.3 everywhere lost every stage-30 and stage-45 test: the base fell by wave 4)
 const TOUGH_LATE := 1.05
 const HIT_HERO := 1.6
-const HIT_HERO_STAGE := 0.03
+static var HIT_HERO_STAGE := 0.01   # (SIM_HIT_HERO_STAGE) was 0.03 (x4.19 at stage 60, against "more enemies, not harder hits"); now x1.54 (difficulty pass 2, REVIEW-difficulty-2.md)
 const HIT_BASE := 1.15
 const HIT_BASE_STAGE := 0.0
 static var TOUGH_ON := true   # the sim can switch it off to compare

@@ -525,15 +525,15 @@ Files: stage_data.gd, battle.gd.
 |---|---|---|---|---|
 | MAX_STAGE | stage_data.gd | 60 | Last stage | - |
 | hp_mult | stage_data.gd | x1.07 (1-5), x1.08 (6-10) | Bug health per stage | stage |
-| HP_A | stage_data.gd | 1.06 (SIM_HP_A) | Health growth a stage, 11-30 | stage |
-| HP_B | stage_data.gd | 1.035 (SIM_HP_B) | Health growth a stage after 30 | stage |
+| HP_A | stage_data.gd | 1.05 (SIM_HP_A; was 1.06) | Health growth a stage, 11-30 | stage |
+| HP_B | stage_data.gd | 1.03 (SIM_HP_B; was 1.035) | Health growth a stage after 30 | stage |
 | ELITE_HP | stage_data.gd | 2.0 (SIM_ELITE) | Elite health (full from wave 5) | wave |
 | speed_mult | stage_data.gd | +3% a stage, cap x1.6 | Bug speed | stage |
 | _wave_count | stage_data.gd | 5, 7, 11, then 13 / 16 | Waves per stage | stage |
 | waves() extra | stage_data.gd | +1 per 2 stages to 30, then per 4 | Extra bugs (21 at stage 60) | stage |
 | WAVE_MULT | stage_data.gd | 1.0 (SIM_WAVES) | Wave count multiplier | - |
 
-hp_mult values: s1 1.0, s10 1.93, s20 3.45, s30 6.18, s40 8.71, s50 12.29, s60 17.34.
+hp_mult values (since difficulty pass 2): s1 1.0, s10 1.93, s20 3.14, s30 5.11, s40 6.86, s50 9.22, s60 12.40 (were s20 3.45, s30 6.18, s40 8.71, s50 12.29, s60 17.34).
 
 **Toughness and hits (battle.gd)**
 
@@ -542,7 +542,7 @@ hp_mult values: s1 1.0, s10 1.93, s20 3.45, s30 6.18, s40 8.71, s50 12.29, s60 1
 | NO_TURRET_HP | battle.gd | 0.64 | Health cut (1.0 at s5 to 0.64 at s20) | stage |
 | TOUGH_HP / TOUGH_LATE | battle.gd | 1.15 / 1.05 | Tougher bugs, easing to 1.05 by s30 | stage |
 | HIT_HERO | battle.gd | 1.6 | Bug hits on the hero (eased in to s6) | stage |
-| HIT_HERO_STAGE | battle.gd | 0.03 | +3% hero damage a stage after 6 (x4.19 at s60) | stage |
+| HIT_HERO_STAGE | battle.gd | 0.01 (was 0.03) | +1% hero damage a stage after 6 (x1.54 at s60; was x4.19) | stage |
 | HIT_BASE | battle.gd | 1.15 | Bug hits on the base, back to 1.0 by s30 | stage |
 | base_dmg | stage_data.gd | 10-16 per bug | Contact damage on the base | flat |
 | GOO_DMG | battle.gd | 25 | Spitter glob; unit for boss shots | flat |
@@ -552,14 +552,14 @@ hp_mult values: s1 1.0, s10 1.93, s20 3.45, s30 6.18, s40 8.71, s50 12.29, s60 1
 | Dial | File | Value | What it does | Scales by |
 |---|---|---|---|---|
 | CROWD | battle.gd | 2.1 | Bug count multiplier (XP, coins divided by it) | stage |
-| CROWD_HP | battle.gd | 0.8 | Health of each crowd bug | stage |
-| CROWD_PACE | battle.gd | 1.8 | Bigger groups, shorter gaps | stage |
+| CROWD_HP | battle.gd | 0.7 (was 0.8) | Health of each crowd bug | stage |
+| CROWD_PACE | battle.gd | 1.6 (was 1.8) | Bigger groups, shorter gaps | stage |
 | CROWD_CAP | battle.gd | 28 | Field count before the next group waits | stage |
 | CROWD_FROM / FULL | battle.gd | 5 / 8 | Crowd starts after 5, full from 8 | stage |
 | CROWD_EARLY | battle.gd | 0.9 | Extra helping, peak at s9-10, gone by 18 | stage |
 | CROWD_LATE | battle.gd | 20 | Past 30, +1 crowd step every 20 stages | stage |
 | CROWD_WAVE0 / CROWD_WAVE_STEP | battle.gd | 0.4 / 0.1 | Ramp in a stage below s10 | wave |
-| GENTLE_W0 / STEP | battle.gd | 0.15 / 0.06 | Ramp in a stage from s10 | wave |
+| GENTLE_W0 / STEP | battle.gd | 0.15 / 0.1 (step was 0.06) | Ramp in a stage from s10: full strength from wave 10 (was never full on 11- and 13-wave stages) | wave |
 | CROWD_BOSS | battle.gd | 1.0 | Crowd on boss stages: OFF | - |
 | WAVE_T_EARLY / LATE | battle.gd | 20 s / 12 s | Wave timer pushes the next wave | stage |
 
@@ -570,7 +570,7 @@ Count multiplier at full ramp: s9-10 x3.09, s18-30 x2.1, s40 x2.65, s50 x3.2, s6
 | Dial | File | Value | What it does | Scales by |
 |---|---|---|---|---|
 | FAMILY_EASE | stage_data.gd | 0.5, 0.65, 0.8, 0.9 | New family's share on planet stages 1-4 | stage |
-| FAMILY_COUNT | stage_data.gd | 1.0, 0.9, 0.85, 0.8, 0.8, 0.78 | Count on the new family's part | planet |
+| FAMILY_COUNT | stage_data.gd | 1.0, 0.85, 0.78, 0.68, 0.62, 0.9 (was 1.0, 0.9, 0.85, 0.8, 0.8, 0.78; Sentinel 0.78 -> 0.9 in round 2) | Count on the new family's part | planet |
 | UNIT_FROM | stage_data.gd | rivet 13 ... lancet 55 | First stage of each family bug | - |
 | FAMILY_BOSS | stage_data.gd | thornwing/hive_mother ... overseer/prime | Mini and boss per planet | - |
 
@@ -592,16 +592,15 @@ Count multiplier at full ramp: s9-10 x3.09, s18-30 x2.1, s40 x2.65, s50 x3.2, s6
 |---|---|---|---|---|
 | BOSS_STAGE_HP | battle.gd | 25 | Boss health on boss stages | - |
 | BOSS_CURVE | battle.gd | 1:0.8, 5:0.8, 10:0.95, 20:2.3, 30:2.55, 40:3.8, 50:3.6, 60:3.4 | x BOSS_STAGE_HP | stage |
-| BOSS_FIRST_HP | battle.gd | 2.75 | Stage 10 boss (Standard) | - |
+| BOSS_FIRST_HP | battle.gd | 1.4 (was 2.75) | Stage 10 boss (Standard) | - |
 | BOSS_PLANET_HP / ATK / LAY | battle.gd | 1.75 / 2.0 / 0.6 | Planet bosses: health, attack rate, brood gap | - |
-| BOSS_TUNE | battle.gd | per boss [atk, lay, hp] | 20 [1.3,0.75,1.35] · 30 [1.5,0.6,1.35] · 40 [1.3,0.6,1.0] · 50 [1.5,0.6,1.2] · 60 [1.15,0.6,1.0] | stage |
+| BOSS_TUNE | battle.gd | per boss [atk, lay, hp] | 20 [1.3,0.75,0.85] · 30 [1.3,0.6,0.75] · 40 [1.3,0.6,0.65] · 50 [1.5,0.6,1.15] · 60 [1.15,0.6,1.15] (round 1 had 20 0.65, 50 0.75; before pass 2: 20 [..,1.35] · 30 [1.5,..,1.35] · 40 [..,1.0] · 50 [..,1.2] · 60 [..,1.0]) | stage |
 | BOSS_WALL | battle.gd | 1.5 | Extra on planet bosses from 10 | - |
 | BOSS_HP / MINI_HP | battle.gd | 3.4 / 0.48 | Bosses outside boss stages; mini share | - |
 | HM_EVERY | battle.gd | 2.7 s | Time between boss attacks | enrage |
 | WEAK_MULT | battle.gd | 2.5 | Damage on an open weak point | flat |
 
-Boss health factor (x listed HP x hp_mult): s10 about 171, s20 204, s30 226, s40 249,
-s50 284, s60 223.
+Planet boss health (listed hp x BOSS_CURVE x BOSS_TUNE hp x hp_mult; the shared BOSS_STAGE_HP, BOSS_PLANET_HP and BOSS_WALL left out): s20 392, s30 664, s40 1,217, s50 2,978, s60 4,074 since difficulty pass 2 round 2 (round 1: s20 300, s50 1,942; before: 685, 1,447, 2,383, 4,142, 4,956). The stage 60 boss has 1.37x the stage 50 boss (round 1 2.1x, before 1.2x). Stage 10: BOSS_FIRST_HP 1.4.
 
 **Connects to**
 - Fed by: hero, weapon, card and base power; mode factors (Promotion, Runs, Horde, Boss
@@ -616,11 +615,21 @@ s50 284, s60 223.
   15/25/35/45 won 4/4/4/3.
 - REVIEW-family-ways: habits on vs off, within noise. REVIEW-enemy-brains: no drop in wins.
 - REVIEW-hive-miniboss: Thornwing stage 5 won 16 of 16 by hand and on AUTO.
-- NOT re-measured together: families + FAMILY_COUNT + gentle start + wave timer + brains.
+- 2026-12-02 REVIEW-difficulty-2 (all of today's changes together, Rook, expected kit, 24
+  fights a stage by hand, 16 on AUTO): by hand stages 5-60 won 24/16/18/15/21/20/16/18/18/23/23/19
+  of 24 (80%); AUTO 16/9/12/11/11/11/11/8/7/16/13/12 of 16 (71%).
+- 2026-12-02 difficulty pass 2 ROUND 2 (stage 20 boss 0.85, stage 50 boss 1.15, Sentinel count 0.9,
+  AUTO misses 45%, AUTO_LATE 0.65), Rook, expected kit, 24 fights a stage by hand: stages
+  5/10/15/20/25/30/35/40/45/50/55/60 won 24/18/23/15/17/20/16/14/18/22/20/19 (226/288, 78%). The
+  same 24 fights with every pre-pass-2 dial put back (SIM_ env): 24/6/21/6/14/1/13/9/13/14/18/20
+  (159/288, 55%). Stages 11-14 by hand: 17/22/19/19 of 24. Stage 10 is won 18 of 24 but the
+  shield ends at 1% on average: tight. Cpt. Frost (12 a stage) 10/20/30/40/50/60: 2/2/8/10/5/4
+  (before pass 2: 0/0/-/-/0/1): Frost is far weaker than Rook at the expected kit (T6), boss
+  kills 4-7 minutes. Economy kit: see problem 1.
 
 **Open questions**
-- HIT_HERO_STAGE makes hero hits x4.19 at stage 60. That goes against T2. Lower it?
-- BOSS_CURVE dips after 40: the stage 60 boss is weaker than 40 and 50. Intended?
+- (answered 2026-12-02: HIT_HERO_STAGE 0.01.)
+- (answered 2026-12-02: the stage 60 boss is now the toughest.)
 
 ---
 
@@ -641,7 +650,7 @@ Files: battle.gd, heroes.gd, energy.gd, unlocks.gd.
 | Dial | File | Value | What it does | Scales by |
 |---|---|---|---|---|
 | AUTO_FIRE | battle.gd | 0.75 (SIM_AUTO_FIRE) | AUTO fires at 75% of hand rate to s30 | stage |
-| AUTO_LATE | battle.gd | 0.70 | Slides to 70% by s45 | stage |
+| AUTO_LATE | battle.gd | 0.65 (was 0.70) | Slides to 65% by s45 | stage |
 | AUTO_LEVEL | battle.gd | 0.0 | Share of the per-level AUTO bonus (none) | - |
 | AUTO_CONE | battle.gd | 1.2 (off) | Aim cone if below 1.2 | - |
 | aim_turn_speed | battle.gd | 10 x aim | Gun turn speed | level |
@@ -654,9 +663,9 @@ Files: battle.gd, heroes.gd, energy.gd, unlocks.gd.
 | Dial | File | Value | What it does | Scales by |
 |---|---|---|---|---|
 | _move_mult | heroes.gd build.speed | 0.8 to 1.25 | Drag 1:1 with the finger x this | hero |
-| AI_SPEED | battle.gd | 420 px/s | AUTO dodge slide (x build speed) | hero |
+| AI_SPEED | battle.gd | 420 px/s | AUTO dodge slide (x build speed; since pass 2 its look-ahead uses the same x build speed, and it sees the Monolith crescent as a 150 px bar) | hero |
 | AI_HUNT_SPEED | battle.gd | 170 px/s | AUTO flying under a bug | hero |
-| decision tick | battle.gd | 0.25 s, 30% skipped | AUTO decides 4 times a second | flat |
+| decision tick | battle.gd | AI_BEAT 0.25 s, AI_MISS 45% skipped (was 30%; SIM_AI_BEAT, SIM_AI_MISS) | AUTO decides 4 times a second | flat |
 | dodge trigger | battle.gd | 24 px, look-ahead 0.7 s | When AUTO dodges | flat |
 | MAGNET_BASE | battle.gd | 90 px | Pickup reach before stats | level |
 
@@ -690,13 +699,20 @@ Files: battle.gd, heroes.gd, energy.gd, unlocks.gd.
   16. Eight stages under: 8 / 7 / 3. Stage 10 boss, new kit: by hand 8/9, AUTO 2/6.
 - Under-levelled AUTO at stage 20: 2 of 16 (REVIEW-auto-late, 2026-11-18) and 2 of 6
   (difficulty-final). T4 is NOT cleanly met.
+- 2026-12-02 REVIEW-difficulty-2: under-levelled AUTO at 20 won 15 of 32 (worse: stage 20 is
+  easier for everyone). On-level AUTO 71% against 80% by hand over stages 5-60.
+- 2026-12-02 pass 2 round 2: AUTO (16 a stage) 5-45 with AI_MISS 0.45: 16/9/7/4/5/6/8/6/8 of
+  16; 50/55/60 with the final dials 10/9/13 of 16, and at 60 with AUTO_LATE 0.65 22 of 32
+  (by hand 39 of 48). About 53% against 78% by hand. Under-levelled AUTO at 20: 5 of 32.
+  AUTO wins fewer than the hand pilot on every stage but 5 (both all). Its lowest shield is
+  under the hand pilot's everywhere but stage 10 (2% vs 1%) and 45 (27% vs 23%), inside noise.
 - REVIEW-first-30-minutes: nobody loses anything in the first 37 minutes.
 - Not measured anywhere: hit-stop, drag feel, x1.5, the lesson on a phone.
 
 **Open questions**
 - T4: block an under-levelled AUTO at stage 20 harder? (Cause: hero cap Lv.20 from stage 9
   to 22 makes "8 under" nearly the same kit.)
-- AUTO does not see the Monolith's crescent. Fix, or keep as part of "AUTO plays worse"?
+- (done 2026-12-02: AUTO sees the crescent; its dodge uses the real slide speed.)
 
 ---
 
@@ -929,6 +945,12 @@ drone pilot Lv.8.
   toss weighted against him". Then OPEN_AT was added (day-by-day player hit a wall).
 - 2026-11-30 REVIEW-modes-jobs: Horde 6.9 / 9.2 / 12.4 min at stage-20/40/60 kits. Boss
   Rush 11.9 min / 27 rounds. Mission won 249 of 252. Anomaly weeks on AUTO 9 of 36.
+- 2026-12-02 difficulty pass 2 round 2 (the campaign dials HP_A/HP_B, FAMILY_COUNT, crowd,
+  HIT_HERO_STAGE are shared): expedition_sim 1-4 (4 attempts each, human, fair kit) with the
+  new dials won 16 of 16, with the old dials 15 of 16; lives lost 4 against 2 (noise); ends
+  of fights about the same. Promotion trials (rank index 2 and 5, 8 fights): 8/8 both ways,
+  lowest shield 43% / 80% new against 20% / 60% old: a little easier. Element trials, the
+  daily and events were not measured (no sim for them).
 - Never measured: the coin balance of Horde, Boss Rush, Elite and the Expedition.
 
 **Open questions**
@@ -943,9 +965,12 @@ drone pilot Lv.8.
 
 Most important first. "Fix" means a suggestion, not a decision.
 
-1. **Stages 45-60 are too hard for the kit the economy delivers.** Stage 50 wants hero 40
-   / weapon 21; the economy gives 35 / 16 (wins 2 of 9). Stage 60: 0 of 9. The base falls
-   in the waves before the boss. (REVIEW-difficulty-final, Known open 1.)
+1. **Stages 45-60 are too hard for the kit the economy delivers. STILL OPEN.** Eased for the
+   EXPECTED kit only (REVIEW-difficulty-2): by hand stages 45/50/55/60 won 18/22/20/19 of 24.
+   The ECONOMY kit (SIM_KIT=econ, Rook, by hand, 16 fights, after pass 2 round 2) still loses:
+   stages 40/45/50/55/60 won 9/6/4/3/1 of 16, the shield at 0-1% from stage 50, hero health
+   about 82% (the base falls in the waves, not to the boss). The fix is the economy (more
+   kit by stage 45) or a gentler late crowd, not the boss dials.
 2. **The evolution rule broke stages 10+ and the current mix was never measured.** Under
    main + partner, 0.3-1 evolutions a fight (was 4-6). The gentle start, five levels per
    card and MAIN_TOP 3 were built after the last numbers. Rudy's open decision.
@@ -960,15 +985,19 @@ Most important first. "Fix" means a suggestion, not a decision.
    15/48 (was 8/48), drone-and-weapon 15/48 (was 8/48), balanced 22/48 (was 26/48). Base-first
    still 0/16 at stage 50
    (no Epic ascend): unproven late. Toys NOT fixed: 4/48 (was 7/48). Noise is about 6 in 48.
-5. **Hero hits grow x4.19 by stage 60** (HIT_HERO_STAGE 0.03). Goes against "more enemies,
-   not harder hits" (T2).
-6. **The crowd never reaches full strength from stage 10 on.** The gentle ramp tops out at
-   0.75 (11 waves) and 0.87 (13 waves); only 16-wave stages reach 1.0, in their last two
-   waves. Early bugs are also near full health. The difficulty sweep assumed full crowd by
-   wave 7.
-7. **"Under-levelled AUTO must not win stage 20" is not met** (2 of 16, 2 of 6). And AUTO
-   does not see the Monolith's crescent; its dodge assumes 420 px/s while the real slide is
-   x build speed (336-525).
+5. ~~**Hero hits grow x4.19 by stage 60**~~ FIXED 2026-12-02: HIT_HERO_STAGE 0.01 (x1.54 at 60);
+   lowest hero health at stage 60 by hand 9% -> 61%.
+6. ~~**The crowd never reaches full strength from stage 10 on.**~~ FIXED 2026-12-02: GENTLE_STEP
+   0.1, full from wave 10 (an 11-wave stage reaches 0.96 in its last wave). Paid for with
+   CROWD_HP 0.7, CROWD_PACE 1.6, HP_A 1.05, HP_B 1.03 (REVIEW-difficulty-2).
+7. **"Under-levelled AUTO must not win stage 20" is NOT met (round 2: about as before).** After
+   pass 2 round 1 it won 15 of 32 (was 2 of 16). Round 2 (stage 20 boss hp 0.65 -> 0.85, AUTO
+   misses 45% of its decisions, was 30%) brought it to 5 of 32 (16%); on-level AUTO 4-19 of
+   16-32 (25-59%), by hand 15 of 24. Zero needs the decision below. Cause
+   unchanged: "8 stages under" at 20 is hero Lv.20, weapon 8, buildings 2/2/1 against Lv.20,
+   weapon 9, 3/3/3 + Med Bay 1. AUTO_FIRE 0.70 did not help (9 of 16). Needs a decision (a real
+   gap in the kit, or a different test), not a dial. FIXED 2026-12-02: AUTO now sees the
+   Monolith's crescent as a 150 px bar and its look-ahead uses the real slide (420 x build).
 8. ~~**Epic Keycards can be bought with crystals**~~ FIXED 2026-12-02 (REVIEW-economy-2):
    no deal, Store tile, stage offer, premium tier, paid spin or crystal open of the Epic
    Pod sells one; smoke checks every shop. The Forge path (5 bought key_u -> key_e) closed
@@ -998,8 +1027,8 @@ Most important first. "Fix" means a suggestion, not a decision.
 15. **Starfall's Nova clears the screen 20 s into every fight** (first charge not scaled
     by NOVA_WAIT_K 2.2). Theme pulses, slot-1 shapes and building evolutions are all
     "first guesses", never balanced. Med Bay heal cap 0.2 is passed by Lifeline (30%).
-16. **BOSS_CURVE dips after stage 40:** the stage 60 boss (factor about 223) is weaker than
-    40 (249) and 50 (284).
+16. ~~**BOSS_CURVE dips after stage 40**~~ FIXED 2026-12-02: BOSS_TUNE hp 60 1.15, 50 0.75; the
+    stage 60 boss now has 2.1x the stage 50 boss's health (was 1.2x).
 17. **Stale player text:** the hold text says "every third hero card earns an evolution";
     several card descriptions (nyx_mark, salvage, core_overload, frost_freeze, second_wind,
     mirror_shell) do not match the code.
@@ -1051,3 +1080,19 @@ One row per dial change. Fill "measured result" after the re-measure.
 | 2026-12-02 | REPAIR_CAP (battle.gd, new) | none | 0.2 a wave (before the below-half perk) | Like the Med Bay's 0.2 cap: themes could push repair past it | in the round-2 sweep below |
 | 2026-12-02 | ABILITY_FLOOR (battle.gd, new) | none | buildings + lab at most halve the ability wait | Reactor Lv.10 (/1.62) and lab Lv.5 (/1.33) together cut it to 46% | in the round-2 sweep below |
 | 2026-12-02 | (round-2 sweep, all of the above) | - | - | REVIEW-buildings-2 round 2: same 16 fights a cell before (dials off: SIM_BLD_K=0 SIM_DRONE_FROM=99 SIM_DRONE_LATE=0 SIM_DRONE_STAR=0 SIM_LAB_W=1,1,1,1,1) and after, stages 20/35/50 | weapon 21/48 -> 15/48, base 8 -> 15, toys 7 -> 4, balanced 26 -> 22, drone+weapon (new SIM_BUILD=drone) 8 -> 15. Base-first and drone-first now level with weapon-first; toys unfixed; base-first 0/16 at 50 both times; the balanced kit is NOT eased (13/16 -> 12/16 at stage 50) |
+| 2026-12-02 | HIT_HERO_STAGE (battle.gd; now a static var, SIM_HIT_HERO_STAGE) | 0.03 (x4.19 at s60) | 0.01 (x1.54 at s60) | T2: more enemies, not harder hits (problem 5) | REVIEW-difficulty-2, all rows below measured together: human 24 fights a stage, AUTO 16, Rook, SIM_KIT=expect. Lowest hero health at s60 9% -> 61%; no hero death at 60 (was 1 of 8) |
+| 2026-12-02 | GENTLE_STEP (battle.gd) | 0.06 (never full on 11/13-wave stages) | 0.1 (full from wave 10) | Problem 6: the crowd never reached full strength | (with the rows below) human wins stages 10-60: 207/264 (78%), was 46/88 (52%) |
+| 2026-12-02 | BOSS_FIRST_HP (battle.gd) | 2.75 | 1.4 | Stage 10 boss took 4 min, base fell in 7 of 8 | stage 10 by hand 1/8 -> 16/24, boss kill 246 s -> 130 s; AUTO 0/6 -> 9/16 |
+| 2026-12-02 | BOSS_TUNE hp (battle.gd) | 20 1.35, 30 1.35, 40 1.0, 50 1.2, 60 1.0; 30 atk 1.5 | 20 0.65, 30 0.75, 40 0.65, 50 0.75, 60 1.15; 30 atk 1.3 | Boss walls (3-5 min bosses); problem 16 (60 weaker than 50) | boss kill s20 173 -> 88 s, s30 332 -> 106, s40 170 -> 112, s50 296 -> 134, s60 144 -> 135; by hand s20 2/8 -> 15/24, s30 0/8 -> 20/24, s50 4/8 -> 23/24, s60 7/8 -> 19/24 |
+| 2026-12-02 | CROWD_HP (battle.gd) | 0.8 | 0.7 | Pay for the full ramp with weaker bugs, same count (T2) | in the sweep: CROWD_HP 0.7 alone +3 human wins of 144 (noise); together with the rows below the 25-45 stages went from ~50% to 67-88% |
+| 2026-12-02 | CROWD_PACE (battle.gd) | 1.8 | 1.6 | Bunched arrivals broke the base in waves 6-10 | round K vs I (same otherwise): human 104 -> 118 of 144 |
+| 2026-12-02 | HP_A / HP_B (stage_data.gd) | 1.06 / 1.035 | 1.05 / 1.03 | Base fell in the waves at 20-45 | hp_mult s30 6.18 -> 5.11, s60 17.34 -> 12.40 |
+| 2026-12-02 | FAMILY_COUNT (stage_data.gd; now a static var, SIM_FAMILY_COUNT) | 1, 0.9, 0.85, 0.8, 0.8, 0.78 | 1, 0.85, 0.78, 0.68, 0.62, 0.78 | One family a planet made 25, 35, 40, 45 the hard stages (each planet's 5th stage also brings its new diver) | by hand s25 6/8 -> 21/24, s35 6/8 -> 16/24, s40 3/8 -> 18/24, s45 3/8 -> 18/24 |
+| 2026-12-02 | CROWD_LATE (battle.gd) | 20 | 17 tried, kept 20 | Stages 50-60 won 92-96% by hand | 17 dropped stage 45 to 7 of 24; not taken |
+| 2026-12-02 | AUTO_FIRE / AUTO_LATE (battle.gd) | 0.75 / 0.70 | unchanged | AUTO_LATE 0.75 made AUTO safer than by hand at 50 and 60 (T3); AUTO_FIRE 0.70 did not stop the under-levelled kit at 20 (9 of 16) | - |
+| 2026-12-02 | AUTO dodge (battle.gd _ai_threat, _auto_pilot) | look-ahead at a flat 420 px/s; crescent seen as a point; a slide could overshoot (x build twice) | look-ahead and slide at 420 x build speed, no overshoot; the crescent is a 150 px bar | Problem 7 (AUTO rules) | AUTO wins 10-60: 20/66 (30%) -> 121/176 (69%) with all rows; by hand 80%. Under-levelled AUTO at 20: 2/16 -> 15/32 (T4 NOT met, see problem 7) |
+| 2026-12-02 (round 2) | AI_MISS (battle.gd, new static var, SIM_AI_MISS; AI_BEAT 0.25 also a dial now) | 0.3 (a flat number) | 0.45 | T3: after the dodge fixes AUTO came level with the hand player (s15, s20, s35, s50) | stage 20, 32 fights a cell: on-level AUTO 24 -> 19 (boss 0.65), under-levelled AUTO 13 -> 6; campaign AUTO 5-60 (16 a stage) 137/192 (71%) -> 101/192 (53%), by hand 78% |
+| 2026-12-02 (round 2) | BOSS_TUNE 20 hp (battle.gd) | 0.65 | 0.85 | T4 (under-levelled AUTO won 13-15 of 32) | under-levelled AUTO 5/32; by hand 27/32 (0.65) -> 24/32 (0.85) -> 15/24 in the final run; boss kill 89 -> 115-118 s |
+| 2026-12-02 (round 2) | BOSS_TUNE 50 hp (battle.gd) | 0.75 | 1.15 | Stage 50 won 23-24 of 24 by hand; the 50 -> 60 boss step was 2.1x | 50 hp 0.95 / 1.15 / 1.3: by hand 24 / 23 / 21 of 24 (the boss is not where 50 is lost); final 22/24, boss kill 134 -> 186 s; step to 60 now 1.37x |
+| 2026-12-02 (round 2) | FAMILY_COUNT Sentinel (stage_data.gd) | 0.78 | 0.9 | Stage 55 won 23-24 of 24 by hand | 0.85 / 0.9 / 0.95: stage 55 21 / 19 / 20 of 24, stage 60 21 / 18 / 18; final 55 20/24, 60 19-20/24 |
+| 2026-12-02 (round 2) | AUTO_LATE (battle.gd) | 0.70 | 0.65 | T3 at stage 60: AUTO won 38 of 48, by hand 39 of 48 | AUTO at 60: 22 of 32 (69%); at 50 9/16, at 55 12/16 |
