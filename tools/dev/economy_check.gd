@@ -92,8 +92,10 @@ var _band_buys := {}
 var _band_fights := {}
 var _salv := {}
 # what the fight's coins are after the income dial (StageData.COIN_PAY): MEASURED was taken with the dial at 1.0;
-# the dial moves the bugs' coins, not the salvage pile
+# the dial moves the bugs' coins; since 2026-12-02 (StageData.SALVAGE_DIALLED) the salvage pile too
 func _pay(stage: int, coins: float) -> float:
+	if _SD.get_script_constant_map().has("SALVAGE_DIALLED") and bool(_SD.get_script_constant_map()["SALVAGE_DIALLED"]):
+		return coins * _coin_pay(stage)
 	if not _salv.has(stage):
 		_salv[stage] = _salvage_ev(stage, false)
 	var sal: float = minf(float(_salv[stage]), coins)
@@ -359,10 +361,12 @@ func _section_costs() -> void:
 
 # ------------------------------------------------------------------ C: crystals
 func _chest_ev(tier: String, n: int) -> Dictionary:
-	var s := {"crystals": 2000000000, "selected_stage": 1}
+	var s := {"crystals": 2000000000, "selected_stage": 1, "materials": {"key_u": n + 10, "key_e": n + 10}}
+	# (the Epic Pod has no crystal price since 2026-12-02: it is opened with its Keycard)
+	var how := "crystals" if int(STORE.KEY_CHESTS[tier].crystals) > 0 else "key"
 	var sum := {}
 	for i in n:
-		var r: Dictionary = STORE.chest_open_in(s, tier, "crystals", rng)
+		var r: Dictionary = STORE.chest_open_in(s, tier, how, rng)
 		for k in r:
 			if typeof(r[k]) == TYPE_INT or typeof(r[k]) == TYPE_FLOAT:
 				sum[k] = float(sum.get(k, 0.0)) + float(r[k]) / n
@@ -373,12 +377,12 @@ func _section_crystals() -> void:
 	var ev := {}
 	for t in STORE.CHEST_ORDER:
 		ev[t] = _chest_ev(String(t), 4000)
-		print("   one %s open pays on average (pity counted): %s   [crystal price %d%s]" % [String(STORE.KEY_CHESTS[t].name), _short(ev[t]), int(STORE.KEY_CHESTS[t].crystals), ", one free open a day" if bool(STORE.KEY_CHESTS[t].free) else ""])
+		print("   one %s open pays on average (pity counted): %s   [%s%s]" % [String(STORE.KEY_CHESTS[t].name), _short(ev[t]), ("crystal price %d" % int(STORE.KEY_CHESTS[t].crystals)) if int(STORE.KEY_CHESTS[t].crystals) > 0 else "Keycard only", ", one free open a day" if bool(STORE.KEY_CHESTS[t].free) else ""])
 	var daily := {}
 	var q := 0.0
 	for m in Progress.DAILY_POOL:
 		q += float(Dictionary(m.reward).get("crystals", 0)) * Progress.DAILY_COUNT / Progress.DAILY_POOL.size()
-	daily["daily quests (all five done)"] = q + float(Progress.DAILY_ALL_BONUS.crystals)
+	daily["daily quests (all %d done)" % Progress.DAILY_COUNT] = q + float(Progress.DAILY_ALL_BONUS.crystals)
 	daily["Daily Challenge (after stage %d)" % Promotion.DAILY_FROM] = float(Promotion.daily_reward({"stage_unlocked": 20}).crystals) + float(ev["u"].get("crystals", 0.0))
 	var att := 0.0
 	for a in Progress.ATTEND:
@@ -422,6 +426,10 @@ func _section_crystals() -> void:
 	for m in Progress.CAREER:
 		c += int(Dictionary(m.reward).get("crystals", 0))
 	once["career quests"] = c
+	c = 0
+	for st in HeroQuests.STEPS:   # (2026-12-02) every hero's own ten steps; counted for the two heroes a player usually plays
+		c += int(Dictionary(st.reward).get("crystals", 0))
+	once["hero quests (%d a hero; two heroes counted, %d for all %d)" % [c, c * Heroes.ROSTER.size(), Heroes.ROSTER.size()]] = c * 2
 	c = 0
 	for r in Progress.TROPHY_REWARD:
 		c += int(r.crystals)
@@ -475,7 +483,8 @@ func _section_crystals() -> void:
 			prices["hero %s%s" % [String(Heroes.ROSTER[id].name), " (crystals only)" if Heroes.premium(id) else ""]] = Heroes.crystal_price(id)
 	prices["Season premium track (pays back %d crystals over its 30 tiers)" % _season_prem_crystals()] = Season.PREMIUM_COST
 	for t in STORE.CHEST_ORDER:
-		prices["%s, one open" % String(STORE.KEY_CHESTS[t].name)] = int(STORE.KEY_CHESTS[t].crystals)
+		if int(STORE.KEY_CHESTS[t].crystals) > 0:   # (the Epic Pod: Keycard only)
+			prices["%s, one open" % String(STORE.KEY_CHESTS[t].name)] = int(STORE.KEY_CHESTS[t].crystals)
 	for o in STORE.OFFERS:
 		prices["Store: %s (%s)" % [String(o.name), String(o.text)]] = int(o.price)
 	prices["an extra spin (%d a day)" % Spin.EXTRA_MAX] = Spin.EXTRA_COST
@@ -501,6 +510,48 @@ func _section_crystals() -> void:
 		print("   %-16s %-28s %s" % [String(p[0]), String(p[1]), String(p[2])])
 	for p in STORE.PACKS_FREE:
 		print("   %s: the free part is real; its PAID part ('%s') is a 'SOON' tile / line" % [String(p.name), String(p.paid)])
+	_section_price_table()
+
+# THE ONE PRICE TABLE (2026-12-02, REVIEW-economy-2.md): every crystal price against its worth (Deals.worth),
+# where an Epic Keycard can be bought, and the crystals a dollar of each real-money pack
+func _section_price_table() -> void:
+	print("-- THE PRICE TABLE: worth in crystals (a crystal = %d coins) against the price" % int(Deals.COIN_CR))
+	for o in STORE.OFFERS:
+		if Dictionary(o.get("reward", {})).has("coins"):
+			print("   Store %-22s %5d crystals for %6d coins = %5.1f coins a crystal" % [String(o.name), int(o.price), int(o.reward.coins), float(o.reward.coins) / float(o.price)])
+	for p in Deals.POOL:
+		var w: float = Deals.worth(Dictionary(p.give))
+		print("   deal  %-22s worth %6.0f, price %5d %-8s (%d%% off)" % [String(p.name), w * (float(Deals.COIN_CR) if String(p.cur) == "coins" else 1.0), int(p.cost), String(p.cur), Deals.off_percent(p)])
+	for k in range(1, StageData.MAX_STAGE / StageOffers.EVERY + 1):
+		var so := StageOffers.offer(k * StageOffers.EVERY)
+		print("   stage offer %2d: worth %4d, price %4d (%d%% off)  %s" % [k * StageOffers.EVERY, int(so.was), int(so.cost), roundi(100.0 * (1.0 - float(so.cost) / float(so.was))), Progress.reward_text(Dictionary(so.reward))])
+	var epic_buy: Array = []
+	for p in Deals.POOL:
+		if Dictionary(p.give).has("key_e"):
+			epic_buy.append("deal " + String(p.id))
+	for dl in STORE.KEY_DEALS:
+		if String(dl.kind) == "key_e":
+			epic_buy.append("Store keys")
+	if int(STORE.KEY_CHESTS["e"].crystals) > 0:
+		epic_buy.append("Epic Pod for %d crystals" % int(STORE.KEY_CHESTS["e"].crystals))
+	for k in range(1, StageData.MAX_STAGE / StageOffers.EVERY + 1):
+		if Dictionary(StageOffers.offer(k * StageOffers.EVERY).reward).has("key_e"):
+			epic_buy.append("stage offers")
+			break
+	for t in range(1, Season.TIERS + 1):
+		if Season.reward(t, true).has("key_e"):
+			epic_buy.append("Season premium")
+			break
+	for sg in Spin.SEGMENTS:
+		if Dictionary(sg.reward).has("key_e"):
+			epic_buy.append("paid spins")
+	print("   an Epic Keycard / Epic Pod for crystals: %s" % ("NOWHERE (earned only)" if epic_buy.is_empty() else ", ".join(epic_buy)))
+	for p in STORE.PACKS:
+		var nm := String(p[0])
+		if nm.begins_with("Crystals x"):
+			var n := int(nm.get_slice("x", 1))
+			var usd := float(String(p[2]).trim_prefix("$"))
+			print("   %-16s %5.1f crystals a dollar%s" % [nm, float(n) / usd, "  (labelled best value)" if String(p[1]).begins_with("best") else ""])
 
 func _season_prem_crystals() -> int:
 	var n := 0
@@ -588,7 +639,11 @@ func _section_materials() -> void:
 		for x in Promotion.ETRIAL_SHARDS:
 			tt += int(x)
 		print("      %-10s planets: %-28s | contracts %d + his trial ladder %d, once | needs %d to the top step" % [String(Heroes.ROSTER[id].name), ", ".join(per.get(id, ["NONE"])), ct, tt, _shards_to_top(id)])
-	print("      for the hero on duty: event store %d a week, daily deal 12 for 90 crystals (some days), stage offers, Season premium" % (10 * 3))
+	var deal_sh := 0
+	for p in Deals.POOL:
+		if String(p.id) == "shards":
+			deal_sh = int(p.cost)
+	print("      for the hero on duty: event store %d a week, daily deal 12 for %d crystals (some days), stage offers, Season premium; boss and Elite wins on the planets weak to his element (repeatable)" % [10 * 3, deal_sh])
 
 static func _shards_to_top(id: String) -> int:
 	var n := 0

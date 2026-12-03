@@ -7,8 +7,9 @@ extends RefCounted
 # run is a climb of some minutes that ends: the wave you reach is the score.
 #   a BOSS every BOSS_EVERY waves: the young boss, then the grown one, of each enemy family you have met,
 #   in campaign order, round and round.
-#   COINS for every wave cleared (battle), a barrel + a rotor + a key per ten waves every run
-#   (Materials.horde_drop), and the FIRST time you reach each milestone (every MILE waves) crystals and a key.
+#   COINS for every wave cleared (battle, through the income dial), a barrel + a rotor per ten waves every run
+#   (Materials.horde_drop; its Keycard is dropped by battle since 2026-12-02: a key every run, won or lost, was a
+#   farm, REVIEW-economy-2.md), and the FIRST time you reach each milestone (every MILE waves) crystals and a key.
 # Not a trial (battle `horde`): it pays like a fight, but gives no stars and opens no stage.
 # Save "best_horde" (the best wave), "best_horde_score", "horde": {"paid": the furthest milestone paid,
 # "runs": runs played, "kills": the most kills in one run}. THE SHEET (modes.gd _horde_sheet, Rudy 2026-11-27):

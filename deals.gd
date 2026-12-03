@@ -5,20 +5,58 @@ extends RefCounted
 # cannot be re-rolled. One of them is always paid in coins, the others in crystals. A reason to
 # look into the Store daily and a place for both currencies to go.
 # Save "deals": {"day": n, "bought": [ids]}. Opens once stage DEALS_FROM is cleared.
+#
+# THE ONE PRICE TABLE (REVIEW-economy-2.md, 2026-12-02). Every crystal price in the shops is read off
+# the same worth: a crystal is COIN_CR coins (the Store's Coin Pouch), a part or a material is its
+# Parts / Materials "crystals" price, a hero shard SHARD_CR, a point of Season XP XP_CR. worth() adds a
+# bundle up. A deal's "was" is that worth, its "cost" OFF below it (price_for: rounded down to 5
+# crystals, or to 50 coins for a coin deal); smoke checks every row against the rule. Stage offers use
+# the same worth (StageOffers.OFF). Epic Keycards are never sold: Epic pods are earned only.
 
 const DEALS_FROM := 6
-# "give" = the reward (hero shards go to the hero on duty: "shards_duty"); "cost" in "cur"; "was" = the usual price
+const COIN_CR := 20       # coins a crystal is worth everywhere (the Store's Coin Pouch: 600 coins for 30)
+const SHARD_CR := 6       # a hero shard
+const XP_CR := 0.2        # a point of Season XP (a 250-XP tier = 50 crystals)
+const OFF := 0.34         # a deal is this much below its worth (a third or more off, as the Today hint says)
+# "give" = the reward (hero shards go to the hero on duty: "shards_duty"); "cost" in "cur"; "was" = its worth
+# (until 2026-12-02: an Epic Keycard for 80; 3 cores for 70 where the Store asked 45; 6,000 coins for 45 = 133 a crystal)
 const POOL := [
-	{"id": "keys_u",   "name": "3 Uncommon Keycards", "give": {"key_u": 3},        "cur": "crystals", "cost": 40,   "was": 60,   "icon": "mat_key_u"},
-	{"id": "key_e",    "name": "Epic Keycard", "give": {"key_e": 1},        "cur": "crystals", "cost": 80,   "was": 120,  "icon": "mat_key_e"},
-	{"id": "shards",   "name": "12 Hero Shards",   "give": {"shards_duty": 12}, "cur": "crystals", "cost": 90,   "was": 140,  "icon": "mat_shard"},
-	{"id": "cores",    "name": "3 Power Cores",    "give": {"core": 3},         "cur": "crystals", "cost": 70,   "was": 105,  "icon": "ic_core"},
-	{"id": "coins_big", "name": "6,000 Coins",     "give": {"coins": 6000},     "cur": "crystals", "cost": 45,   "was": 70,   "icon": "ic_coin"},
-	{"id": "season_xp", "name": "300 Season XP",   "give": {"season_xp": 300},  "cur": "crystals", "cost": 60,   "was": 90,   "icon": "tab_trophies"},
-	{"id": "alloy",    "name": "30 Alloy",         "give": {"alloy": 30},       "cur": "coins",    "cost": 1800, "was": 3000, "icon": "ic_alloy"},
-	{"id": "cells",    "name": "10 Plasma Cells",  "give": {"cell": 10},        "cur": "coins",    "cost": 3500, "was": 5500, "icon": "ic_cell"},
-	{"id": "key_coin", "name": "Uncommon Keycard", "give": {"key_u": 1},        "cur": "coins",    "cost": 2500, "was": 4000, "icon": "mat_key_u"},
+	{"id": "keys_u",   "name": "3 Uncommon Keycards", "give": {"key_u": 3},        "cur": "crystals", "cost": 75,   "was": 120,  "icon": "mat_key_u"},
+	{"id": "cells_cr", "name": "8 Plasma Cells",   "give": {"cell": 8},         "cur": "crystals", "cost": 30,   "was": 48,   "icon": "ic_cell"},
+	{"id": "shards",   "name": "12 Hero Shards",   "give": {"shards_duty": 12}, "cur": "crystals", "cost": 45,   "was": 72,   "icon": "mat_shard"},
+	{"id": "cores",    "name": "3 Void Cores",     "give": {"core": 3},         "cur": "crystals", "cost": 25,   "was": 45,   "icon": "ic_core"},
+	{"id": "coins_big", "name": "3,000 Coins",     "give": {"coins": 3000},     "cur": "crystals", "cost": 95,   "was": 150,  "icon": "ic_coin"},
+	{"id": "season_xp", "name": "300 Season XP",   "give": {"season_xp": 300},  "cur": "crystals", "cost": 35,   "was": 60,   "icon": "tab_trophies"},
+	{"id": "alloy",    "name": "30 Alloy",         "give": {"alloy": 30},       "cur": "coins",    "cost": 750,  "was": 1200, "icon": "ic_alloy"},
+	{"id": "cells",    "name": "8 Plasma Cells",   "give": {"cell": 8},         "cur": "coins",    "cost": 600,  "was": 960,  "icon": "ic_cell"},
+	{"id": "key_coin", "name": "Uncommon Keycard", "give": {"key_u": 1},        "cur": "coins",    "cost": 500,  "was": 800,  "icon": "mat_key_u"},
 ]
+
+# what a bundle is worth in crystals (the one price table above)
+static func worth(give: Dictionary) -> float:
+	var w := 0.0
+	for k in give:
+		var key := String(k)
+		var v = give[k]
+		var n := 0.0
+		if typeof(v) == TYPE_DICTIONARY:   # shards: {hero: n}
+			for h in v:
+				n += float(v[h])
+		else:
+			n = float(v)
+		match key:
+			"coins": w += n / float(COIN_CR)
+			"crystals": w += n
+			"shards", "shards_duty": w += n * float(SHARD_CR)
+			"season_xp": w += n * XP_CR
+			_: w += n * float(Parts.kind(key).crystals)
+	return w
+
+# what a bundle worth `w` crystals costs `off` below it: crystals rounded down to 5, coins (w x COIN_CR) down to 50
+static func price_for(w: float, cur: String, off: float = OFF) -> int:
+	if cur == "coins":
+		return int(floor(w * float(COIN_CR) * (1.0 - off) / 50.0)) * 50
+	return int(floor(w * (1.0 - off) / 5.0)) * 5
 
 static func day() -> int:
 	return Promotion.day()

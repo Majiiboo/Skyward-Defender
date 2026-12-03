@@ -2074,7 +2074,7 @@ func _chest_popup() -> void:
 	for tier in STORE.CHEST_ORDER:
 		var c: Dictionary = STORE.KEY_CHESTS[tier]
 		var t2 := String(tier)
-		var when := "%d crystals" % int(c.crystals)
+		var when := "%d crystals" % int(c.crystals) if int(c.crystals) > 0 else "Keycard only"   # (the Epic Pod is earned only, 2026-12-02)
 		if c.free:
 			var left_s: int = STORE.free_left_s(sv, "chest_" + t2, STORE.DAY_S)
 			when = "FREE" if left_s == 0 else "free in " + STORE.left_text(left_s)

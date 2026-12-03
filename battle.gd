@@ -208,6 +208,7 @@ var _magnet_base := MAGNET_BASE
 var _recovery := 1.0
 var _gem_xp_mult := 1.0
 var _coin_mult := 1.0
+var _salvage_bonus := 0.0         # the Salvage card's share (+0.15 a level): it multiplies _coin_mult, so it is the same +% at every stage
 var _pilot_xp_mult := 1.0         # Solar gear: more pilot XP per run
 var _bolt_set := "ion"             # the weapon's set: its colour on the pilot's bolts (Luna's bolts recoloured)
 var _elem_mult := 1.0              # the hero's element vs this planet's family (Heroes.element_mult): x1.2 weak, x0.9 resists
@@ -748,6 +749,7 @@ func _start_stage() -> void:
 	idle_power = gs.auto_fire
 	_gem_xp_mult = gs.gem_xp * (Promotion.GEM_XP_MULT if _is_trial() and bounty == "" else 1.0)   # trials: cards come faster
 	_coin_mult = gs.coins * StageData.coin_pay(stage)   # (the income dial, REVIEW-pods.md part E)
+	_salvage_bonus = 0.0
 	if _twist:
 		_coin_mult *= Promotion.TWIST_COINS   # a twisted stage pays more
 	_coins_f = 0.0
@@ -3858,6 +3860,8 @@ func _end_run(won: bool) -> void:
 		_mats_got = Materials.horde_drop(wave_index + 1) if horde else Materials.stage_drop(stage, elite, rng, (stage >= was) if not elite else stage >= int(d.get("elite_unlocked", 1)), Heroes.element_of(_hero_id))   # (an Elite boss stage: the Epic Keycard on its first clear only; one essence of the hero on duty)
 	elif horde and not won:
 		_mats_got = Materials.horde_drop(wave_index)
+	if horde:   # Horde Keycards come from its milestones, the first time (Horde.mile_reward), like Boss Rush; a key every run was a farm (REVIEW-economy-2.md)
+		_mats_got.erase("key_u")
 	if not _mats_got.is_empty():
 		var md := {"materials": Materials.read(d)}
 		for k in _mats_got:
@@ -3868,7 +3872,8 @@ func _end_run(won: bool) -> void:
 	_gear_got = {}
 	if won and rng.randf() < GearData.drop_chance(stage, elite):
 		_gear_got = GearData.roll_drop(stage, rng)
-		patch["coins"] = int(patch.coins) + GearData.drop_coins(String(_gear_got.rarity))
+		_gear_got["coins"] = StageData.salvage_coins(String(_gear_got.rarity), stage)   # through the income dial (2026-12-02, REVIEW-economy-2.md)
+		patch["coins"] = int(patch.coins) + int(_gear_got.coins)
 	# hero shards (heroes, dev172): a boss stage or an Elite win drops shards of the hero this
 	# planet is weak to (Heroes.hero_for_planet), so stars come from playing where he shines
 	_shards_got = {}
@@ -4838,7 +4843,10 @@ func _pick_card(id: String) -> void:
 		"frost_rounds": frost_level += 1
 		# talent cards (Talents.CARD_AT, dev197)
 		"focus_fire": damage_mult *= 1.10 if top else 1.06
-		"salvage": _coin_mult += 0.25 if top else 0.15
+		"salvage":   # +15% coins a level (+25% the top one), of what the fight pays: it used to ADD to the multiplier, worth +150% at stage 60 where the dial is 0.17 (REVIEW-economy-2.md)
+			var sal_was := _salvage_bonus
+			_salvage_bonus += 0.25 if top else 0.15
+			_coin_mult *= (1.0 + _salvage_bonus) / (1.0 + sal_was)
 		"second_wind": _second_wind = int(card_levels[id])
 		"mirror_shell": _mirror = int(card_levels[id])
 		"shield_recharge": _shield_rate += [0.01, 0.01, 0.01, 0.005, 0.01][i5]
@@ -5501,7 +5509,7 @@ func _show_end(won: bool) -> void:
 		if int(_parts_got.get(k, 0)) > 0:
 			loot.add_child(_loot_tile(Parts.icon(k), "+%d" % int(_parts_got[k]), Color(0.75, 0.9, 1.0), String(Parts.KINDS[k].name)))
 	if not _gear_got.is_empty():
-		loot.add_child(_loot_tile(UIKit.ic("ic_coin"), "+%s" % UIKit.num(GearData.drop_coins(String(_gear_got.rarity))), GearData.rarity_color(_gear_got.rarity), "Coins"))
+		loot.add_child(_loot_tile(UIKit.ic("ic_coin"), "+%s" % UIKit.num(int(_gear_got.get("coins", GearData.drop_coins(String(_gear_got.rarity))))), GearData.rarity_color(_gear_got.rarity), "Coins"))
 	if not _shards_got.is_empty():
 		var sid: String = _shards_got.id
 		var pp := "res://heroes/%s/portrait.png" % Heroes.art_id(sid)
