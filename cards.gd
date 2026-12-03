@@ -483,11 +483,19 @@ static func evos_ready(hero: String, hero_level: int, levels: Dictionary, has_dr
 	var ready := fusions_ready(levels)
 	return evos_open(hero, hero_level, levels, has_drone).filter(func(f): return ready.has(f))
 
+# an evolution this hero can work toward now: open at his level and, a signature, his own. No hero named
+# (hero "") = any hero, as before. (Sweep 2026-12-02: the partner badge and the extra draw weight used to
+# point at evolutions still locked for his level, e.g. Flak Wall for a Lv.12 Rook, which evos_ready never offers.)
+static func within_reach(f: String, hero: String, hero_level: int) -> bool:
+	if unlock_level(f) > hero_level:
+		return false
+	return hero == "" or not f.begins_with("sig_") or f == "sig_" + hero
+
 # the evolution a card is the PARTNER of, whose main card is already held ("" when none): the badge on a
 # pick card that says "this pairs with what you have"
-static func partner_for(id: String, levels: Dictionary) -> String:
+static func partner_for(id: String, levels: Dictionary, hero: String = "", hero_level: int = 99) -> String:
 	for f in FUSIONS:
-		if String(FUSIONS[f].parts[1]) == id and not levels.has(f) and int(levels.get(String(FUSIONS[f].parts[0]), 0)) > 0:
+		if String(FUSIONS[f].parts[1]) == id and not levels.has(f) and int(levels.get(String(FUSIONS[f].parts[0]), 0)) > 0 and within_reach(String(f), hero, hero_level):
 			return f
 	return ""
 
@@ -495,17 +503,18 @@ static func partner_for(id: String, levels: Dictionary) -> String:
 # hold: with about 19 picks a stage, a build has to be able to come together.
 static var EVO_MAIN_W := 3.0      # (dials for the simulator: SIM_EVO_MAIN_W / SIM_EVO_PARTNER_W)
 static var EVO_PARTNER_W := 4.0
-static func _weight(levels: Dictionary, id: String) -> float:
+static func _weight(levels: Dictionary, id: String, hero: String = "", hero_level: int = 99) -> float:
 	var w := float(WEIGHTS[CARDS[id].rarity])
 	# EVOLUTIONS WITHIN REACH (2026-12-02: with the main card + partner rule the test player took about 0.3 evolutions a
 	# fight where the stages were tuned for 4 to 6): a main card he has started comes back more often, and so does
-	# the partner of a main card he holds (battle _offer also deals that partner once the main card is at its top)
+	# the partner of a main card he holds (battle _offer also deals that partner once the main card is at its top).
+	# Only for an evolution he can be offered at his level (within_reach).
 	if int(levels.get(id, 0)) > 0:
 		w *= 3.0 if type_of(id) == "off" else 1.6
 		var ev := evolves_to(id)
-		if ev != "" and not levels.has(ev):
+		if ev != "" and not levels.has(ev) and within_reach(ev, hero, hero_level):
 			w *= EVO_MAIN_W
-	elif partner_for(id, levels) != "":
+	elif partner_for(id, levels, hero, hero_level) != "":
 		w *= EVO_PARTNER_W
 	return w
 
@@ -525,11 +534,11 @@ static func draw(levels: Dictionary, count: int = 3, rng: RandomNumberGenerator 
 	while picks.size() < count and pool.size() > 0:
 		var total := 0.0
 		for id in pool:
-			total += _weight(levels, id)
+			total += _weight(levels, id, hero, hero_level)
 		var r := rng.randf() * total
 		var chosen: String = pool[pool.size() - 1]
 		for id in pool:
-			r -= _weight(levels, id)
+			r -= _weight(levels, id, hero, hero_level)
 			if r <= 0.0:
 				chosen = id
 				break

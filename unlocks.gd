@@ -234,9 +234,10 @@ static func milestones(save: Dictionary) -> Array:
 			continue
 		var s := stage_of(id)
 		out.append({"id": id, "name": String(u.name), "stage": s, "when": "stage %d" % s, "pic": pic(id), "where": String(u.get("where", "home"))})
+	var have_bld: Dictionary = Base.read(save).levels   # (every base starts with the Shield Generator: never "next" when it stands)
 	for bid in Base.ORDER:   # a new building (the Base tab)
 		var bf := int(Base.BUILDINGS[bid].from)
-		if su <= bf:
+		if su <= bf and not have_bld.has(String(bid)):
 			out.append({"id": "bld_" + String(bid), "name": String(Base.BUILDINGS[bid].name), "stage": bf, "when": "stage %d" % bf, "pic": UIKit.ic(String(Base.BUILDINGS[bid].icon)), "where": "base"})
 	for i in Base.SLOT_OPENS_AFTER.size():   # a base slot
 		var ss := int(Base.SLOT_OPENS_AFTER[i])
@@ -257,7 +258,9 @@ static func milestones(save: Dictionary) -> Array:
 		var rs := int(Chips.RARITY[r].stage)
 		if rs > 0 and su <= rs:
 			out.append({"id": "chips_" + String(r), "name": "%s chips" % String(Chips.RARITY[r].name), "stage": rs, "when": "stage %d" % rs, "pic": UIKit.ic("chip_core"), "where": "heroes"})
-	out.sort_custom(func(x: Dictionary, y: Dictionary) -> bool: return int(x.stage) < int(y.stage))
+	for i in out.size():   # (a tie keeps the order above, the systems first: sort_custom alone may swap equal stages)
+		(out[i] as Dictionary)["n"] = i
+	out.sort_custom(func(x: Dictionary, y: Dictionary) -> bool: return int(x.stage) < int(y.stage) or (int(x.stage) == int(y.stage) and int(x.n) < int(y.n)))
 	return out
 
 static func next_up(save: Dictionary, where: String = "") -> Dictionary:
