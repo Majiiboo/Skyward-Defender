@@ -169,6 +169,7 @@ func _fill_general() -> void:
 	]))
 	var reset := UIKit.teal_button("Reset", 13)
 	reset.custom_minimum_size = Vector2(76, 34)
+	UIKit.tap_tall(reset, 44.0, 34.0)   # a 44 px finger area, drawn 34 as before (size check 2026-12-03)
 	reset.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	reset.pressed.connect(func():
 		Tips.reset()

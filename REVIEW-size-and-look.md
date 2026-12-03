@@ -96,6 +96,38 @@ The Android rule is about 56 game px for main buttons; your gold ones are at or 
 
 None of these needs Luna. All are small number changes except #1.
 
+### Done (2026-12-03, late night): fix list items 1 to 10
+1. **Bottom bar during a pod opening**: a bar tap does nothing while a pod opening is on (hub.gd `_pod_show_up`, checked
+   first in `_on_nav_tap`); once the opening closes the bar works again. Tested headless: a MODES tap during the
+   opening left Home and the opening in place; the same tap after it went to Modes.
+2. **Smallest text to 12 px**: Home side labels (PODS, PATROL, SEASON, GIFTS, and LAB in research_badge.gd), the
+   Home NEXT chip, Modes corner tags, every NEW chip (ui_kit.gd new_chip and the reward tile's NEW), Quests BONUS,
+   "WHAT YOUR LAB GIVES NOW". Pod opening: the tray under the card stack may now be full size (was at most 80%),
+   so a few tiles read at 12 px while the cards turn; a 10-item pod's tray still shrinks to fit (a passing preview,
+   the summary after it is all 12 px and up).
+3. **Tab strips**: 38 -> 44 (page tabs), 36 -> 40 (sub-tabs), tab_strip.gd.
+4. **Star Chart**: 16 px side margins, the house Back (76 x 44), "All bonuses" 44 tall, and the page's bottom margin
+   adds the phone's swipe-strip height (NavDock.gesture_inset) so it is clear of it.
+5. **Forge**: 16 px side margins. The "i" dot already had a clear 44 x 44 tap area around it (it was added in an
+   earlier round); its look is unchanged.
+6. **Home menu button**: 44 x 44, round, like the pills beside it (icon 18).
+7. **Short tap areas now 44 tall, same look** (new UIKit.tap_tall: the button grows, its drawn box is pulled in by a
+   negative expand margin): Home's weakness chip, the enemies chip, Standard / Elite (the toggle's 44 is all
+   finger now, the lit capsule still 38), "Rook is ready to ASCEND"; the hero's element chip (the other chips of
+   that row keep their own height); Try; Mastery; Settings Reset; the pod opening's Skip; Research START. The rows
+   holding them grew by the difference (a few px; Home's stage block about 30 px in all).
+8. **"Have a code?"** is the last line of the Store tab's list (a 44 px outline button), no longer pinned under
+   every tab.
+9. **Research**: when the bench has no suggestion of its own (equal prices, a new lab), the first START of the open
+   group you can pay is gold (and its card has the gold edge); the others stay dark. With a suggestion, the gold
+   START stays on the bench as before.
+10. **Headers**: Modes and Quests now keep Back, the title (and on Quests the wallet and tabs) fixed and only the
+   list scrolls, as Store, Heroes and the Lab already did.
+
+Not checked: a real phone (the swipe strip, touch), sound, the Skip button in a picture (the capture stops hide
+it; its size is from the code), the Store's last line on a short phone. Pictures: `captures_review/menufix/`
+(b_* before, a_* after).
+
 ### Your decisions (taste, not faults)
 - **Mint FREE buttons in the Store.** Mint is a fourth button colour next to gold, dark and outline.
   On the Store tab the gold daily gift and the mint FREE pod both shout "tap me"; on Offers there

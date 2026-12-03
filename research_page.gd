@@ -431,7 +431,7 @@ func _totals_card() -> Control:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 5)
 	card.add_child(v)
-	v.add_child(UIKit.title("WHAT YOUR LAB GIVES NOW", 11, UIKit.SOFT))
+	v.add_child(UIKit.title("WHAT YOUR LAB GIVES NOW", 12, UIKit.SOFT))
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 2)
 	v.add_child(row)
@@ -540,6 +540,8 @@ func _card(id: String) -> Button:
 	var why := Research.why_not_start(d, r, id)
 	var can: bool = why == ""
 	var gold: bool = can and Research.suggested(d, r) == id   # one gold button a page: the suggested one
+	# no suggestion (equal prices, a new lab): the first START of the open group you can pay is the gold one
+	var row_gold: bool = can and id == _row_gold_id(r)
 	var busy: bool = String(r.active) != "" and not active
 	var short: bool = not can and not busy and not maxed and not active   # the coins, the Alloy or the Cells are missing
 	var b := Button.new()
@@ -551,7 +553,7 @@ func _card(id: String) -> Button:
 		edge = Color(UIKit.GOLD, 0.8)
 	elif active:
 		edge = Color(UIKit.CYAN, 0.9)
-	elif gold:
+	elif gold or row_gold:
 		edge = Color(UIKit.GOLD, 0.55)
 	elif maxed:
 		edge = Color(UIKit.GOLD, 0.25)
@@ -644,6 +646,8 @@ func _card(id: String) -> Button:
 		if gold:
 			sbn = UIKit.teal_button("START", 13)   # (the gold START for it is on the bench)
 			sbn.add_theme_font_override("font", UIKit.title_font())
+		elif row_gold:   # the bench offers nothing: this START is the page's one gold button (size check 2026-12-03)
+			sbn = UIKit.gold_button("START", 13)
 		elif can:
 			sbn = UIKit.teal_button("START", 13)
 			sbn.add_theme_font_override("font", UIKit.title_font())
@@ -652,6 +656,7 @@ func _card(id: String) -> Button:
 			sbn.add_theme_font_override("font", UIKit.title_font())
 			sbn.modulate = Color(1, 1, 1, 0.55)
 		sbn.custom_minimum_size = Vector2(84, 42)
+		UIKit.tap_tall(sbn, 44.0, 42.0)   # a 44 px finger area, drawn 42 as before (size check 2026-12-03)
 		sbn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		sbn.pressed.connect(func(): _on_start(id))
 		act = sbn
@@ -660,6 +665,16 @@ func _card(id: String) -> Button:
 		tile.modulate = Color(1, 1, 1, 0.5)   # one project at a time: the others step back
 		v.modulate = Color(1, 1, 1, 0.6)
 	return b
+
+# the project whose row START is gold: only while the bench is free and offers no suggestion of its own (then the
+# bench has the gold START), the first one of the open group that can be started now; "" = none
+func _row_gold_id(r: Dictionary) -> String:
+	if String(r.active) != "" or Research.suggested(d, r) != "":
+		return ""
+	for gid in Research.GROUPS[_tab].ids:
+		if Research.why_not_start(d, r, String(gid)) == "":
+			return String(gid)
+	return ""
 
 func _state_word(text: String, col: Color) -> Control:
 	var l := UIKit.title(text, 13, col, HORIZONTAL_ALIGNMENT_CENTER)

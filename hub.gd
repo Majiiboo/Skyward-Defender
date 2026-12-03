@@ -485,7 +485,7 @@ func _foot_tag(b: Control, word: String) -> void:
 	tb.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	tb.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	tb.offset_bottom = 5.0
-	tb.add_child(UIKit.title(word.to_upper(), 9, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
+	tb.add_child(UIKit.title(word.to_upper(), 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
 	b.add_child(tb)
 
 # ------------------------------------------------------------- Home build
@@ -717,7 +717,7 @@ func _build_home_clean() -> void:
 		_on_nav_tap("NavStore", NAV_PATHS["NavStore"]))
 	top.add_child(_crystal_btn)
 	# the menu (Rudy, 2026-11-09: back in the corner): Settings and everything that is not the profile
-	var menu := _round_button("MenuButton", Icons.get_icon("menu"), 34.0, 16)
+	var menu := _round_button("MenuButton", Icons.get_icon("menu"), 44.0, 18)   # 44 like the pills beside it (size check 2026-12-03; was 34)
 	menu.pressed.connect(_menu_popup)
 	top.add_child(menu)
 	var et := Timer.new()
@@ -757,8 +757,11 @@ func _build_home_clean() -> void:
 		eb.add_theme_stylebox_override(st, UIKit.pill(Color(UIKit.CARD, 0.75), 12, Vector2.ZERO))
 	eb.add_theme_stylebox_override("pressed", UIKit.pill(UIKit.CARD_HI, 12, Vector2.ZERO))
 	_weak_icon.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 6)   # centred inside its pill
+	_weak_icon.offset_top = 13.0   # (the button is 44 tall to the finger, its pill drawn 30: the icon stays 18 in the middle)
+	_weak_icon.offset_bottom = -13.0
 	eb.add_child(_weak_icon)
 	eb.pressed.connect(func(): ElementsChart.show(self, stage))
+	UIKit.tap_tall(eb, 44.0, 30.0)   # the weakness chip: a 44 px finger area, drawn 30 as before (size check 2026-12-03)
 	UIKit.press_fx(eb)
 	tag_row.add_child(eb)
 	sb.add_child(tag_row)
@@ -788,6 +791,7 @@ func _build_home_clean() -> void:
 		_intel_btn.add_theme_stylebox_override(st, UIKit.pill(Color(UIKit.CARD, 0.6), 20, Vector2.ZERO))
 	_intel_btn.add_theme_stylebox_override("pressed", UIKit.pill(UIKit.CARD_HI, 20, Vector2.ZERO))
 	_intel_btn.pressed.connect(_intel_sheet)
+	UIKit.tap_tall(_intel_btn, 44.0, 38.0)   # a 44 px finger area, the pill still drawn 38 (size check 2026-12-03)
 	UIKit.press_fx(_intel_btn)
 	sb.add_child(_intel_btn)
 	var ctl := HBoxContainer.new()
@@ -796,7 +800,7 @@ func _build_home_clean() -> void:
 	sb.add_child(ctl)
 	ctl.visible = DevTools.on or int(Progress.read().get("stage_unlocked", 1)) > 1   # before the first win there is one stage and no Elite: nothing to switch (first-30-minutes review)
 	var toggle := PanelContainer.new()
-	toggle.add_theme_stylebox_override("panel", UIKit.pill(Color(UIKit.CARD, 0.85), 22, Vector2(3, 3)))
+	toggle.add_theme_stylebox_override("panel", UIKit.pill(Color(UIKit.CARD, 0.85), 22, Vector2(3, 0)))   # (no padding top and bottom: the 44 px segments fill it, size check 2026-12-03)
 	var seg := HBoxContainer.new()
 	seg.add_theme_constant_override("separation", 0)
 	toggle.add_child(seg)
@@ -829,6 +833,7 @@ func _build_home_clean() -> void:
 	for c in ["font_color", "font_hover_color", "font_pressed_color"]:
 		_goal_btn.add_theme_color_override(c, UIKit.TEXT)
 	_goal_btn.pressed.connect(_on_goal)
+	UIKit.tap_tall(_goal_btn, 44.0, 31.0)   # "Rook is ready to ASCEND": a 44 px finger area, the pill drawn as before (size check 2026-12-03)
 	UIKit.press_fx(_goal_btn)
 	sb.add_child(_goal_btn)
 	_next_slot = VBoxContainer.new()   # ONE "Next" card: the very next unlock (Unlocks.next_up), painted with the goal
@@ -1216,7 +1221,7 @@ func _segment_button(node_name: String, text: String) -> Button:
 	b.custom_minimum_size = Vector2(100, 34)
 	b.add_theme_font_size_override("font_size", 14)
 	if UIKit.CLEAN:
-		b.custom_minimum_size = Vector2(0, 38)   # (+3 + 3 of the pill = 44: 2026-12-02 touch audit, was 28)
+		b.custom_minimum_size = Vector2(0, 44)   # the whole 44 of the toggle is the finger's (size check 2026-12-03; the lit capsule is still drawn 38: _paint_segment)
 		b.add_theme_font_size_override("font_size", 13)
 	for st in ["normal", "hover", "pressed", "focus"]:
 		b.add_theme_stylebox_override(st, StyleBoxEmpty.new())
@@ -1468,8 +1473,11 @@ func _paint_segment(b: Button, selected: bool, left: bool) -> void:
 	if UIKit.CLEAN:
 		# a white pill for Standard, a purple one for Elite, nothing behind the other
 		var on_col: Color = UIKit.TEXT if left else Color(0.63, 0.48, 1.0)
+		var cap := UIKit.pill(on_col if selected else Color(1, 1, 1, 0.0), 19, Vector2(14, 0))   # half of 38: a capsule
+		cap.expand_margin_top = -3.0   # drawn 38 inside the 44 px button (size check 2026-12-03)
+		cap.expand_margin_bottom = -3.0
 		for st in ["normal", "hover", "pressed"]:
-			b.add_theme_stylebox_override(st, UIKit.pill(on_col if selected else Color(1, 1, 1, 0.0), 19, Vector2(14, 0)))   # half of 38: a capsule
+			b.add_theme_stylebox_override(st, cap)
 		var ink: Color = (Color(0.043, 0.075, 0.133) if left else Color.WHITE) if selected else MUTED
 		b.add_theme_color_override("font_color", ink)
 		b.add_theme_color_override("font_hover_color", ink if selected else Color.WHITE)
@@ -1623,10 +1631,20 @@ func _set_home_visible(visible: bool) -> void:
 		$AFK.process_mode = Node.PROCESS_MODE_DISABLED
 		$AFK.visible = false   # a page covers it with its own wallpaper: do not draw the battle underneath (heat, Rudy dev265)
 
+# a pod opening (ChestReveal, it marks itself "sheet_cover") is on the screen and not already closing
+func _pod_show_up() -> bool:
+	for n in get_tree().get_nodes_in_group("sheet_cover"):
+		var o := n as ChestReveal.Opening
+		if o != null and not o.closing and not o.is_queued_for_deletion() and o.is_visible_in_tree():
+			return true
+	return false
+
 func _on_nav_tap(tapped: String, path: String) -> void:
 	# A TAP IS NEVER LOST (Rudy 2026-12-02: "sometimes I have to click 2 or 3 times"): a tap made while a page
 	# is still changing is kept and carried out when the change ends (it used to be dropped). (A bar button of
 	# the tab already open does nothing: _setup_nav.)
+	if _pod_show_up():   # (size check 2026-12-03) a pod opening is on: a bar tap would cut the show off, so it waits
+		return
 	if _transitioning:
 		_nav_queued = [tapped, path]
 		return
@@ -2479,7 +2497,7 @@ func _paint_intel() -> void:
 	row.name = "IntelRow"
 	row.add_theme_constant_override("separation", 5)
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.position = Vector2(14, 4)
+	row.position = Vector2(14, 7)   # (centred in the 44 px tap area; the pill is drawn 38 tall: UIKit.tap_tall)
 	# a word first (2026-12-02 sweep): to a new player, who has met none of them, the chip was a row of "?" faces
 	var word := UIKit.label("Enemies", 12, UIKit.SOFT)
 	word.name = "IntelWord"
@@ -2493,7 +2511,7 @@ func _paint_intel() -> void:
 	more.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	row.add_child(more)
 	_intel_btn.add_child(row)
-	_intel_btn.custom_minimum_size = Vector2(row.position.x + row.get_combined_minimum_size().x + 10.0, 38)
+	_intel_btn.custom_minimum_size = Vector2(row.position.x + row.get_combined_minimum_size().x + 10.0, 44)
 
 # the bottom sheet "This stage": every enemy with its share, the threat tags, the buildings that answer them
 func _intel_sheet() -> void:

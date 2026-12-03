@@ -56,20 +56,27 @@ func _save_patch(patch: Dictionary) -> void:
 	SaveIO.write(d)   # the safe write (save_io.gd)
 
 func _build() -> void:
-	var scroll := KineticScroll.new()   # the house list: a drag scrolls from anywhere (Rudy, dev265)
-	scroll.set_anchors_preset(Control.PRESET_FULL_RECT)
-	add_child(scroll)
-	scroll.remember("modes")   # where the page was, for the session
+	# THE HEADER STAYS (size check 2026-12-03, as on Store, Heroes, the Lab): Back and the title sit above the list,
+	# only the cards scroll (the title used to scroll away with them)
 	var root := MarginContainer.new()
-	root.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	for m in ["margin_left", "margin_right"]:
-		root.add_theme_constant_override(m, 16)
+		root.add_theme_constant_override(m, UIKit.SIDE)
 	root.add_theme_constant_override("margin_top", 10 + int(SafeAreaMargin.top_inset(get_viewport())))   # the page's picture runs up behind the camera cutout; its buttons start below it
 	root.add_theme_constant_override("margin_bottom", 16)
-	scroll.set_content(root)
+	add_child(root)
+	var page := VBoxContainer.new()
+	page.add_theme_constant_override("separation", 10)
+	root.add_child(page)
+	var scroll := KineticScroll.new()   # the house list: a drag scrolls from anywhere (Rudy, dev265)
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var lm := MarginContainer.new()   # (room above the first card for its corner tag, which sits over the card's edge)
+	lm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	lm.add_theme_constant_override("margin_top", 6)
+	scroll.set_content(lm)
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 10)   # five cards on one screen
-	root.add_child(col)
+	lm.add_child(col)
 	var top := HBoxContainer.new()
 	top.add_theme_constant_override("separation", 10)
 	var back := UIKit.ghost_button("Back")
@@ -78,7 +85,9 @@ func _build() -> void:
 	back.pressed.connect(_on_back_pressed)
 	top.add_child(back)
 	top.add_child(UIKit.screen_title("MODES"))
-	col.add_child(top)
+	page.add_child(top)
+	page.add_child(scroll)
+	scroll.remember("modes")   # where the page was, for the session
 	if UIKit.CLEAN:
 		col.add_theme_constant_override("separation", 12)
 		_build_clean(col)
@@ -431,7 +440,7 @@ func _clean_card(id: String, locked: bool) -> Button:
 		var tcol: Color = stt[1]
 		if String(stt[0]) != "NEW":
 			tag.add_theme_stylebox_override("panel", UIKit.pill(Color(tcol.r * 0.3, tcol.g * 0.3, tcol.b * 0.34, 0.95), 9, Vector2(8, 1)))
-			tag.add_child(UIKit.title(String(stt[0]), 10, tcol.lerp(Color.WHITE, 0.25)))
+			tag.add_child(UIKit.title(String(stt[0]), 12, tcol.lerp(Color.WHITE, 0.25)))
 		tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		tag.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 		tag.grow_horizontal = Control.GROW_DIRECTION_BEGIN

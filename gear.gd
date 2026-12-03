@@ -2366,6 +2366,8 @@ func _paint_hero_clean(id: String, own: bool) -> void:
 		(c as Control).mouse_filter = Control.MOUSE_FILTER_IGNORE
 	eh.set_anchors_preset(Control.PRESET_FULL_RECT)
 	eh.alignment = BoxContainer.ALIGNMENT_CENTER
+	eh.offset_top = 7.0   # (inside the 30 px pill of the 44 px tap area)
+	eh.offset_bottom = -7.0
 	ei.add_child(eh)
 	ei.custom_minimum_size = Vector2(eh.get_combined_minimum_size().x + 18.0, 30)
 	ei.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -2381,6 +2383,7 @@ func _paint_hero_clean(id: String, own: bool) -> void:
 	ei.pressed.connect(func():
 		var sv := _read()
 		ElementsChart.show(self, int(sv.get("selected_stage", sv.get("stage_unlocked", 1))), 1))
+	UIKit.tap_tall(ei, 44.0, 30.0)   # his element chip: a 44 px finger area, drawn 30 as before (size check 2026-12-03)
 	UIKit.press_fx(ei)
 	_hero_tags.add_child(ei)
 	# his rarity step (ASCEND): one chip in the step's colour; a locked hero shows where he starts
@@ -2419,6 +2422,9 @@ func _paint_hero_clean(id: String, own: bool) -> void:
 			UIKit.to_tab(self, "NavQuests"))
 		qh.add_child(qb)
 		_hero_tags.add_child(qh)   # (gold = a step ready; no dot: on a chip this small it sat on the numbers)
+	for tc in _hero_tags.get_children():   # (the row is 44 tall for the element chip's finger area: the chips keep their own height)
+		if tc is Control:
+			(tc as Control).size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_hero_line.visible = not own   # a locked hero: his passive and price stay as text
 	_evolve_btn.visible = false   # ASCEND lives in the LEVEL UP sheet
 	_hero_chips.visible = own
@@ -3477,6 +3483,7 @@ func _weapons_screen(old: Control = null) -> void:
 	var mkey := Arsenal.key(hid, eq_cls)
 	var mb := UIKit.ghost_button("Mastery %d / %d  ›" % [Mastery.level(sdata, mkey), Mastery.track(mkey).size()], 12)
 	mb.custom_minimum_size = Vector2(132, 36)
+	UIKit.tap_tall(mb, 44.0, 36.0)   # a 44 px finger area, drawn 36 as before (size check 2026-12-03)
 	UIKit.dot(mb, Mastery.ready(sdata, mkey))
 	mb.pressed.connect(func(): _weapon_info(layer, hid, eq))
 	bar.add_child(mb)
@@ -5311,6 +5318,7 @@ const LIVE_ON_PAGE := false   # the weapon firing at a target ON the page (Weapo
 func _try_button() -> Button:
 	var b := UIKit.ghost_button("▶  Try", 12)
 	b.custom_minimum_size = Vector2(76, 34)
+	UIKit.tap_tall(b, 44.0, 34.0)   # a 44 px finger area, drawn 34 as before (size check 2026-12-03)
 	return b
 
 func _try_window(wlayer: Control, hid: String, item: String, chips: Array) -> void:

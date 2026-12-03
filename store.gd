@@ -400,13 +400,19 @@ func _build() -> void:
 	_pager = UIKit.tab_pager(_tabs_row, pages, Callable(), false)
 	col.add_child(_pager)
 	_page = _tab_pages[tab]
-	var code := UIKit.ghost_button("Have a code?", 12)
-	code.custom_minimum_size = Vector2(0, 32)
-	code.pressed.connect(_code_popup)
-	col.add_child(code)
+	# ("Have a code?" was a strip pinned under every tab: it is the last line of the Store list now, _code_line)
 	_fill("arrive")
 	_pager.mark_fresh(tab)
 	_pager.prepare = _prep_tab
+
+# "Have a code?": the last line of the Store tab's list (size check 2026-12-03: it was a strip pinned under every tab,
+# eating list room and cutting the Legendary Pod card in half on a shorter phone)
+func _code_line() -> Control:
+	var code := UIKit.ghost_button("Have a code?", 12)
+	code.name = "CodeButton"
+	code.custom_minimum_size = Vector2(0, 44)
+	code.pressed.connect(_code_popup)
+	return code
 
 # the key of tab i's scroll place (ScrollMemory): the tab and the section open in it
 func _place_key(i: int) -> String:
@@ -456,7 +462,9 @@ func _fill(how: String = "tap", dir: int = 0) -> void:
 	_gold_left = true
 	_fill_frame()
 	match tab:
-		0: _fill_main()
+		0:
+			_fill_main()
+			_page.add_child(_code_line())
 		1: _fill_offers2()
 		_:
 			if how != "prep" and how != "refresh":

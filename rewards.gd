@@ -315,7 +315,7 @@ static func tile(item: Dictionary, sz: Vector2, save: Dictionary = {}) -> Contro
 		var chip := PanelContainer.new()
 		chip.name = "New"
 		chip.add_theme_stylebox_override("panel", UIKit.pill(UIKit.GOLD, 8, Vector2(6, 0)))
-		var cl := UIKit.title("NEW", 10, UIKit.GOLD_INK)
+		var cl := UIKit.title("NEW", 12, UIKit.GOLD_INK)
 		chip.add_child(cl)
 		chip.position = Vector2(-3, -5)
 		chip.rotation = -0.1

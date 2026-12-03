@@ -103,7 +103,7 @@ func _ready() -> void:
 	var root := MarginContainer.new()
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	for m in ["margin_left", "margin_right"]:
-		root.add_theme_constant_override(m, 12)
+		root.add_theme_constant_override(m, UIKit.SIDE)   # the house margins (size check 2026-12-03: was 12)
 	root.add_theme_constant_override("margin_top", 10 + int(SafeAreaMargin.top_inset(get_viewport())))
 	root.add_theme_constant_override("margin_bottom", 16)
 	add_child(root)

@@ -32,7 +32,7 @@ static func attach(btn: Control) -> ResearchBadge:
 	b._tag_box.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	b._tag_box.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	b._tag_box.offset_bottom = 5.0
-	b._tag = UIKit.title("LAB", 9, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
+	b._tag = UIKit.title("LAB", 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
 	var sb: StyleBoxFlat = b._tag_box.get_theme_stylebox("panel")
 	sb.content_margin_left = 5
 	sb.content_margin_right = 5

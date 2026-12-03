@@ -49,9 +49,10 @@ func _ready() -> void:
 	var root := MarginContainer.new()
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	for m in ["margin_left", "margin_right"]:
-		root.add_theme_constant_override(m, 12)
+		root.add_theme_constant_override(m, UIKit.SIDE)   # the house margins (size check 2026-12-03: was 12)
 	root.add_theme_constant_override("margin_top", 10 + int(SafeAreaMargin.top_inset(get_viewport())))
-	root.add_theme_constant_override("margin_bottom", 12)
+	# clear of the phone's swipe-home strip ("All bonuses" sat on it)
+	root.add_theme_constant_override("margin_bottom", 16 + int(NavDock.gesture_inset(get_viewport())))
 	add_child(root)
 	_col = VBoxContainer.new()
 	_col.add_theme_constant_override("separation", 8)
@@ -118,7 +119,8 @@ func _build_top() -> void:
 	var top := HBoxContainer.new()
 	top.add_theme_constant_override("separation", 10)
 	var back := UIKit.ghost_button("Back")
-	back.custom_minimum_size = Vector2(70, 32)
+	back.name = "BackButton"
+	back.custom_minimum_size = UIKit.BACK_SIZE   # the house Back, 76 x 44 (size check 2026-12-03: was 70 x 32)
 	back.pressed.connect(func(): get_tree().change_scene_to_file("res://hub.tscn"))
 	top.add_child(back)
 	var ttl := UIKit.screen_title("STAR CHART")
@@ -215,7 +217,7 @@ func _build_foot() -> void:
 	_col.add_child(_buy)
 	var all := Button.new()
 	all.text = "All bonuses  ›"
-	all.custom_minimum_size = Vector2(0, 28)
+	all.custom_minimum_size = Vector2(0, 44)   # a finger-sized line (size check 2026-12-03: was 28)
 	all.add_theme_font_size_override("font_size", 13)
 	for st in ["normal", "hover", "pressed", "focus", "disabled"]:
 		all.add_theme_stylebox_override(st, StyleBoxEmpty.new())

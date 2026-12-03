@@ -2068,6 +2068,29 @@ const SIDE := 16
 const RED := Color(1.0, 0.5, 0.5)                 # "you cannot" (a price you cannot pay, a missing material)
 const LOCKED_TINT := Color(0.32, 0.37, 0.48, 0.85)   # multiply a locked thing's picture by this: a dark shape, still readable
 
+# A FINGER-SIZED TAP AREA, THE SAME LOOK (size check 2026-12-03): a short button grows to `h` px tall and its
+# drawn shape stays the height it was (each state's box is pulled in by a negative expand margin, as hub.gd's
+# glass buttons do). Call it once the button's look and size are set. Its row grows by the difference.
+static func tap_tall(b: Control, h: float = 44.0, drawn: float = -1.0) -> void:
+	if b == null:
+		return
+	if drawn < 0.0:
+		drawn = maxf(b.custom_minimum_size.y, b.get_combined_minimum_size().y)
+	if drawn >= h:
+		return
+	var k := (h - drawn) * 0.5
+	for st in ["normal", "hover", "pressed", "disabled", "focus", "hover_pressed", "panel"]:
+		if not b.has_theme_stylebox(st):
+			continue
+		var s := b.get_theme_stylebox(st)
+		if not (s is StyleBoxFlat or s is StyleBoxTexture):
+			continue
+		var s2: StyleBox = s.duplicate()
+		s2.set("expand_margin_top", float(s.get("expand_margin_top")) - k)
+		s2.set("expand_margin_bottom", float(s.get("expand_margin_bottom")) - k)
+		b.add_theme_stylebox_override(st, s2)
+	b.custom_minimum_size.y = h
+
 static func page_header(text: String, on_back: Callable, right: Control = null) -> HBoxContainer:
 	var top := HBoxContainer.new()
 	top.add_theme_constant_override("separation", 10)
@@ -2113,7 +2136,7 @@ static func new_chip() -> PanelContainer:
 	var p := PanelContainer.new()
 	p.add_theme_stylebox_override("panel", pill(GOLD, 9, Vector2(7, 1)))
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	p.add_child(title("NEW", 10, GOLD_INK))
+	p.add_child(title("NEW", 12, GOLD_INK))
 	return p
 
 # THE NEW CHIP IN ITS ONE PLACE (2026-12-02): pinned to the top-right corner of a tile, card, tab or round
@@ -2193,7 +2216,7 @@ static func next_card(info: Dictionary) -> Control:
 		tr.modulate = Color(0.75, 0.82, 0.95, 0.9)
 		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		h.add_child(tr)
-	var nx := title("NEXT", 11, CYAN)
+	var nx := title("NEXT", 12, CYAN)
 	nx.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	h.add_child(nx)
 	var l := label("%s  ·  %s" % [String(info.get("name", "")), String(info.get("when", ""))], 13, TEXT)

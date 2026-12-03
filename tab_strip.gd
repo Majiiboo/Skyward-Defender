@@ -20,8 +20,8 @@ static func mo() -> MotionT:
 # to names, UIKit.tab_dots / tab_button / pin_new work on it unchanged.
 
 enum { MAIN, SUB }
-const MAIN_H := 38.0
-const SUB_H := 36.0
+const MAIN_H := 44.0   # (size check 2026-12-03: 38 -> 44, a finger-sized tab)
+const SUB_H := 40.0
 const SOFT_TINT := Color(0.6, 0.663, 0.74)   # UIKit.TEXT times this = UIKit.SOFT: a closed tab's name
 
 var style := MAIN

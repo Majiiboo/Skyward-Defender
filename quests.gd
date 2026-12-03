@@ -44,19 +44,25 @@ func _ready() -> void:
 	_fade_in_overlay()
 
 func _build() -> void:
-	_scroll = KineticScroll.new()   # the house list: a drag scrolls from anywhere, cards and buttons included
-	_scroll.set_anchors_preset(Control.PRESET_FULL_RECT)
-	add_child(_scroll)
+	# THE HEADER STAYS (size check 2026-12-03, as on Store and Heroes): Back, the title, the wallet and the tabs sit
+	# above the list; only the open tab's list scrolls (the header used to scroll away with it)
 	var root := MarginContainer.new()
-	root.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	for m in ["margin_left", "margin_right"]:
-		root.add_theme_constant_override(m, 16)
+		root.add_theme_constant_override(m, UIKit.SIDE)
 	root.add_theme_constant_override("margin_top", 10 + int(SafeAreaMargin.top_inset(get_viewport())))   # the page's picture runs up behind the camera cutout; its buttons start below it
-	root.add_theme_constant_override("margin_bottom", 24)
-	_scroll.set_content(root)
+	root.add_theme_constant_override("margin_bottom", 16)
+	add_child(root)
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 10)
 	root.add_child(col)
+	_scroll = KineticScroll.new()   # the house list: a drag scrolls from anywhere, cards and buttons included
+	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var lm := MarginContainer.new()   # (room above the first card for a corner chip over its edge, and below the last)
+	lm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	lm.add_theme_constant_override("margin_top", 6)
+	lm.add_theme_constant_override("margin_bottom", 8)
+	_scroll.set_content(lm)
 	var top := HBoxContainer.new()
 	top.add_theme_constant_override("separation", 10)
 	var back := UIKit.ghost_button("Back")
@@ -108,7 +114,8 @@ func _build() -> void:
 		_tab_lists[i] = v
 		pages[i] = v
 	_pager = UIKit.tab_pager(_tabs_row, pages, Callable())
-	col.add_child(_pager)
+	lm.add_child(_pager)
+	col.add_child(_scroll)
 	_list = _tab_lists[tab]
 	_fill("arrive")
 	# where the page was, for the session: one place per tab (and Career / Collection sub-tab). Opened by a link to
@@ -892,7 +899,7 @@ func _bonus_tile() -> Control:
 	hv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hv.alignment = BoxContainer.ALIGNMENT_CENTER
 	hv.add_theme_constant_override("separation", 0)
-	hv.add_child(UIKit.title("BONUS", 11, UIKit.SOFT))
+	hv.add_child(UIKit.title("BONUS", 12, UIKit.SOFT))
 	hv.add_child(UIKit.label(String(t.title), 14, UIKit.TEXT))
 	head.add_child(hv)
 	v.add_child(head)

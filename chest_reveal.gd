@@ -312,7 +312,9 @@ class Opening extends Control:
 		var grid_h: float = rows * (tile_h + 10.0) - 10.0
 		var sum_top: float = sum_top0 + maxf(sum_bot - sum_top0 - grid_h, 0.0) * 0.28
 		var tray_top: float = stage_c.y + card_sz.y * 0.5 + 46.0
-		tray_s = clampf((h - 70.0 - tray_top) / grid_h, 0.36, 0.8)
+		# (size check 2026-12-03: up to full size, was 0.8, so the names and "Now n" on a few tiles read at 12 px when
+		# there is room; a big pod's tray still shrinks to fit)
+		tray_s = clampf((h - 70.0 - tray_top) / grid_h, 0.36, 1.0)
 		for i in n:
 			var r: int = i / cols
 			var row_n: int = mini(cols, n - r * cols)   # the last row is centred
@@ -447,8 +449,9 @@ class Opening extends Control:
 		add_child(flash)
 		# ---- Skip (while the cards turn), then the summary's buttons
 		skip_btn = UIKit.ghost_button("Skip", 13)
-		skip_btn.position = Vector2(w * 0.5 - 54.0, h - 56.0)
-		skip_btn.size = Vector2(108, 38)
+		UIKit.tap_tall(skip_btn, 44.0, 38.0)   # a 44 px finger area, the outline still drawn 38 (size check 2026-12-03)
+		skip_btn.position = Vector2(w * 0.5 - 54.0, h - 59.0)
+		skip_btn.size = Vector2(108, 44)
 		skip_btn.pressed.connect(_skip)
 		add_child(skip_btn)
 		var again: Dictionary = opts.get("again", {})
