@@ -43,6 +43,10 @@ var _pos0 := 0.0
 var _vt := VelocityTracker.new()
 var _live: Array[int] = []           # pages drawn now
 var _spring: MSpring = null          # the spring moving the pages (its settling step ends a slide)
+# fit_height pagers share the page's one scroll: a page coming in while the page is scrolled down into the pages is
+# drawn _dy lower, so its TOP is on show (not empty room); when the slide settles the scroll moves up by the same
+# amount and _dy goes back to 0 in the same frame (nothing on screen moves; review 2026-12-03)
+var _dy: Array[float] = []
 
 func _init() -> void:
 	clip_contents = true
@@ -52,8 +56,48 @@ func add_page(i: int, page: Control) -> void:
 	_pages.append(page)
 	_ids.append(i)
 	_rev.append(-1)
+	_dy.append(0.0)
 	page.visible = false
 	add_child(page)
+
+# the spring's settle thresholds in PAGES: 0.1 u and 1 u/s (MOTION-STANDARD 2.2), not 0.1 page (review 2026-12-03:
+# the last 13-20 u of every slide jumped in one frame)
+func _page_eps(s: MSpring) -> void:
+	if s != null:
+		s.eps = 0.1 / maxf(size.x, 1.0)
+
+# the page's scroller (fit_height pagers only: the whole page scrolls)
+func _scroller() -> ScrollContainer:
+	if not fit_height:
+		return null
+	var n := get_parent()
+	while n != null:
+		if n is ScrollContainer:
+			return n as ScrollContainer
+		n = n.get_parent()
+	return null
+
+# pages about to come in (not on show now) are drawn so their top is at the top of the view when the page is
+# scrolled down past the pager's top; pages on show keep their place
+func _drop_in(pages: Array[int]) -> void:
+	var sc := _scroller()
+	var dy := 0.0
+	if sc != null and is_inside_tree():
+		var top := global_position.y - sc.global_position.y + float(sc.scroll_vertical)   # the pager's top in the scroll
+		dy = maxf(float(sc.scroll_vertical) - top, 0.0)
+	for p in pages:
+		if p >= 0 and p < _pages.size() and not _live.has(p):
+			_dy[p] = dy
+			if _pages[p].visible:
+				_pages[p].position.y = dy
+
+# show a page before it slides in (on the touch frame, off to the side: its first draw is not in the slide)
+func _reveal(p: int) -> void:
+	if p < 0 or p >= _pages.size() or _pages[p].visible:
+		return
+	var pg := _pages[p]
+	pg.visible = true
+	pg.position = Vector2(roundf(clampf(_offset(p), -2.0, 2.0) * size.x), _dy[p])
 
 func has_tab(i: int) -> bool:
 	return _ids.has(i)
@@ -94,6 +138,7 @@ func go(i: int) -> void:
 	_ensure(p)
 	var shown := clampi(roundi(pos), 0, _pages.size() - 1)
 	_target = p
+	_drop_in([p] as Array[int])
 	_height_from([shown, p] as Array[int])
 	if absf(float(p) - pos) > 1.0:
 		# staged: the target page is drawn next to the page on show, on the side it lies, so the slide is one
@@ -101,7 +146,9 @@ func go(i: int) -> void:
 		var from := clampi(roundi(pos), 0, _pages.size() - 1)
 		_stage_from = from
 		_stage_to = p
+	_reveal(p)
 	_spring = mo().drive(self, &"pager", pos, float(p), MotionT.SPATIAL, _set_pos)
+	_page_eps(_spring)
 	mo().tag("tab")
 
 # ----------------------------------------------------------------------------------------- pages and places
@@ -135,12 +182,17 @@ func _unstage() -> void:
 	var d := signf(float(_stage_to - _stage_from))
 	var base := _stage_from if u < 0.5 else _stage_to   # the page more on show keeps its place on the screen
 	var at := float(base) + (u * d if base == _stage_from else -(1.0 - u) * d)
+	var span := absf(float(_stage_to - _stage_from))
 	_stage_from = -1
 	_stage_to = -1
 	var s := mo().drive(self, &"pager", at, float(_target), MotionT.SPATIAL, _set_pos)
 	_spring = s
 	if s != null:
 		s.x = at
+		# staged, v ran over `span` pages drawn one page wide: the same on-screen speed in plain pages is v / span
+		# (review 2026-12-03: kept as it was, the pages lurched at double speed on a retarget)
+		s.v /= maxf(span, 1.0)
+		_page_eps(s)
 	_set_pos(at)
 
 func _progress() -> float:
@@ -170,12 +222,13 @@ func _set_pos(x: float) -> void:
 		var pg := _pages[p]
 		if on:
 			live.append(p)
-		# a page once shown STAYS visible, off to the side and clipped by the pager: hiding and showing pages made a
-		# layout pass and a first draw at the start and the end of every slide (its worst frames)
+		# a page coming in is shown on the touch frame (_reveal: its first draw is not in the slide) and hidden again
+		# once the slide settles (_arrived: a hidden page's loops and redraws stop, so the screen can park; review
+		# 2026-12-03); this only catches a page a finger pulls in that was not revealed
 		if on and not pg.visible:
 			pg.visible = true
 		if pg.visible:
-			pg.position.x = roundf(clampf(off, -2.0, 2.0) * w * 4.0) / 4.0
+			pg.position = Vector2(roundf(clampf(off, -2.0, 2.0) * w * 4.0) / 4.0, _dy[p])
 	_live = live
 	if strip != null and is_instance_valid(strip):
 		strip.start_at(_strip_pos())
@@ -198,14 +251,33 @@ func _strip_pos() -> float:
 func _arrived() -> void:
 	_stage_from = -1
 	_stage_to = -1
+	# only the page on show stays visible (review 2026-12-03: pages left off to the side kept redrawing and their
+	# ambient loops running, so the screen never parked on Heroes > Base)
+	for p in _pages.size():
+		if p != _target and _pages[p].visible:
+			_pages[p].visible = false
+	# a page drawn lower (_drop_in) takes its place: the scroll moves up by as much, in the same frame
+	var dy := _dy[_target] if _target < _dy.size() else 0.0
+	var sc := _scroller()
+	if dy != 0.0 and sc != null:
+		var by := minf(dy, float(sc.scroll_vertical))
+		# (not motion: a re-base in the same frame as the page's own move back up, so nothing on screen moves)
+		sc.get_v_scroll_bar().value = roundf(float(sc.scroll_vertical) - by)
+	for p in _dy.size():
+		_dy[p] = 0.0
+	if _target < _pages.size():
+		_pages[_target].position.y = 0.0
+	# the pager takes the open page's height now (a still frame: the slide is over), so a long page left for a short
+	# one leaves no empty room (review 2026-12-03)
+	if fit_height and not (_tall.size() == 1 and _tall[0] == _target):
+		_height_from([_target] as Array[int])
 	if _settled_on != _target:
 		_settled_on = _target
 		Haptic.tick()
 
-# fit_height: the pages the pager's height is taken from. Set ONLY in the frame a finger acts (a tap, a grab, a
-# release), never during the slide: a new height lays out the whole page around the pager (2-3 ms on this PC, a
-# missed frame on the phone in the middle of the slide). After a slide to a shorter page the pager keeps the
-# taller height until the next touch (empty room below, nothing visible moves).
+# fit_height: the pages the pager's height is taken from. Set in the frame a finger acts (a tap, a grab, a release)
+# and when a slide settles, never during the slide: a new height lays out the whole page around the pager (2-3 ms
+# on this PC, a missed frame on the phone in the middle of the slide).
 var _tall: Array[int] = []
 
 func _height_from(pages: Array[int]) -> void:
@@ -222,7 +294,7 @@ func _get_minimum_size() -> Vector2:
 		show.append(_target)
 	for p in show:
 		if p >= 0 and p < _pages.size():
-			h = maxf(h, _pages[p].get_combined_minimum_size().y)
+			h = maxf(h, _pages[p].get_combined_minimum_size().y + _dy[p])
 	return Vector2(0.0, h)
 
 func _notification(what: int) -> void:
@@ -232,7 +304,7 @@ func _notification(what: int) -> void:
 			var h := size.y
 			if fit_height:
 				h = maxf(pg.get_combined_minimum_size().y, size.y) if p == _target else pg.get_combined_minimum_size().y
-			fit_child_in_rect(pg, Rect2(Vector2(_offset(p) * size.x, 0.0), Vector2(size.x, h)))
+			fit_child_in_rect(pg, Rect2(Vector2(_offset(p) * size.x, _dy[p]), Vector2(size.x, h)))
 	elif what == NOTIFICATION_RESIZED:
 		_set_pos(pos)
 
@@ -305,9 +377,14 @@ func _begin(at: Vector2) -> void:
 	for q in [here - 1, here, here + 1]:
 		if q >= 0 and q < _pages.size():
 			near.append(q)
-	for p in [here - 1, here + 1]:   # the neighbours a finger may pull in are built before they show
+	var sides: Array[int] = []
+	for p in [here - 1, here + 1]:   # the neighbours a finger may pull in are built (and shown off to the side) before they show
 		if p >= 0 and p < _pages.size():
 			_ensure(p)
+			sides.append(p)
+	_drop_in(sides)
+	for p in sides:
+		_reveal(p)
 	_height_from(near)
 	Gesture.cancel_press(get_viewport())   # the button or list under the finger lets go: this touch is the pager's
 	mo().tag("tab")
@@ -340,6 +417,7 @@ func _let_go() -> void:
 	_spring = s
 	if s != null:
 		s.v = -vx / w
+		_page_eps(s)
 	if to != from_p and strip != null and is_instance_valid(strip):
 		strip.current = _ids[to]
 		if strip.on_pick.is_valid():

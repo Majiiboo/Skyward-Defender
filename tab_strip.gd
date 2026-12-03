@@ -155,7 +155,9 @@ func glide_to(at: float) -> void:
 		mo().stop(self, "@pill")
 		_paint(at)
 		return
-	mo().drive(self, &"pill", pos, at, MotionT.SNAP, _paint)
+	var s := mo().drive(self, &"pill", pos, at, MotionT.SNAP, _paint)
+	if s != null:   # settle at 0.1 u and 1 u/s (MOTION-STANDARD 2.2) in CELLS, not 0.1 cell (review 2026-12-03)
+		s.eps = 0.1 / maxf(size.x / float(maxi(cells.size(), 1)), 1.0)
 
 # start the pill somewhere else first (a row rebuilt on a pick starts where the old one's pill was)
 func start_at(at: float) -> void:
