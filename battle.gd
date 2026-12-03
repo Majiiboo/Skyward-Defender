@@ -299,6 +299,7 @@ static var _shock_tex: Texture2D = null
 static var _debris_tex: Array[Texture2D] = []
 static var _fx6_loaded := false
 const FX6_AB := {"avalanche_front": 3, "ink_cloud": 3, "roar_wave": 1, "junk_fall": 1, "mirage_phantom": 2, "night_watch_ring": 1}
+const ROAR_MID := 0.59   # where the centre of the ring sits on roar_wave.png (share of its height from the top)
 const BOSS_BLAST_T := 0.9          # her blast plays over the old burst's longest light (the last ring, 0.5 + 0.2 * 2 s)
 const BOSS_BLAST_PX := 640.0       # how wide the blast grows (the old novas and rings spread from ~300 to ~840 px)
 const DEBRIS_PX := 22.0            # a debris piece (its spark was a 4 px dot)
@@ -12521,7 +12522,6 @@ func _dbg_fx6(which: String = "abil") -> void:
 	if which == "watch":
 		_ult_kind = "watch"
 		_ult_live = 99.0
-		_phantoms = 1   # (only so the light layer's ability drawing runs for a hero of the first six)
 		return
 	_ult_kind = "mirror"
 	_ult_live = 99.0
@@ -13352,7 +13352,7 @@ func _hk_tick(delta: float) -> void:
 # STAND-IN LOOKS on the light layer (no art yet): the cone of a blizzard / heat-haze rifle, ghost-flame
 # and ink on the bugs, the abilities, the phantoms
 func _hk_draw() -> void:
-	if _hk == "" and _hk_ab.is_empty() and _phantoms == 0:
+	if _hk == "" and _hk_ab.is_empty() and _phantoms == 0 and not (_ult_live > 0.0 and _ult_kind == "watch"):   # (a Night Watch from Orbit as the wingmate is live while one of the first six is on duty: its ring is drawn)
 		return
 	_fx.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	var cols: Array = Shots.colours(_shot_key)
@@ -13457,11 +13457,11 @@ func _hk_draw() -> void:
 					_fx.draw_circle(ip, 30.0, Color(glow, 0.06 * ia))
 			"roar":   # a shockwave leaving him
 				var rpic: Array = _ab_pic("roar_wave")
-				if not rpic.is_empty():   # her half ring, as wide as the outer code arc, its bottom middle on him
+				if not rpic.is_empty():   # her ring of fire (open at the bottom), as wide as the outer code arc, its CENTRE on him: the circle sits ROAR_MID of the way down her picture (measured: widest bright row y 235-275 of 445)
 					var rt: Texture2D = rpic[0]
 					var rw: float = (60.0 + 420.0 * k) * 2.0
 					var rh: float = rw * float(rt.get_height()) / float(rt.get_width())
-					_fx.draw_texture_rect(rt, Rect2(soldier_pos.x - rw * 0.5, soldier_pos.y - rh, rw, rh), false, Color(1, 1, 1, (1.0 - k) * 0.9))
+					_fx.draw_texture_rect(rt, Rect2(soldier_pos.x - rw * 0.5, soldier_pos.y - rh * ROAR_MID, rw, rh), false, Color(1, 1, 1, (1.0 - k) * 0.9))
 					continue
 				for i in 3:
 					var rr: float = (60.0 + 420.0 * k) * (1.0 - 0.14 * i)
