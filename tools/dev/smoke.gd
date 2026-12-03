@@ -93,6 +93,7 @@ func _initialize() -> void:
 	_check_menu_pass()
 	_check_bugfix_dec2()
 	_check_sweep_modes()
+	_check_sweep_data()
 	_check_title()
 	_check_skins()
 	_check_nav4()
@@ -505,6 +506,47 @@ func _check_fight_sweep() -> void:
 	bn.free()
 	panel.free()
 
+# THE DATA SWEEP (2026-12-02, REVIEW-sweep-data.md): each fix held in place
+func _check_sweep_data() -> void:
+	# 1. the partner badge and the extra draw weight point only at evolutions open at the hero's level
+	_expect(Cards.partner_for("point_blank", {"split_shot": 1}, "rook", 12) == "" and Cards.partner_for("point_blank", {"split_shot": 1}, "rook", 20) == "flak_wall", "a Lv.12 Rook gets no partner badge for Flak Wall (opens at Lv.20); a Lv.20 one does")
+	_expect(Cards.partner_for("point_blank", {"split_shot": 1, "blaze_fury": 1}, "blaze", 12) == "sig_blaze", "a locked evolution is passed over: Blaze's badge names his signature (%s)" % Cards.partner_for("point_blank", {"split_shot": 1, "blaze_fury": 1}, "blaze", 12))
+	_expect(Cards.partner_for("point_blank", {"split_shot": 1}) == "flak_wall" and Cards.partner_for("rapid_pulse", {"rook_twin": 1}, "sparks", 99) == "", "no hero named: as before; another hero's signature is never his")
+	var held := {"split_shot": 1}
+	_expect(is_equal_approx(Cards._weight(held, "split_shot", "rook", 12) * Cards.EVO_MAIN_W, Cards._weight(held, "split_shot", "rook", 20)) and is_equal_approx(Cards._weight(held, "point_blank", "rook", 12), float(Cards.WEIGHTS.common)), "no extra weight toward a locked evolution (main card or partner)")
+	# 2. one saved drone level, held to the cap of the body on duty
+	var dr := {"body": "spark", "pod": "blaster", "level": 10, "stars": {"scout": 5}, "owned": ["spark"]}
+	_expect(DroneData.eff_level(dr) == 2 and DroneData.eff_level(dr, "scout") == 10 and int(dr.level) == 10, "a Lv.10 drone in a 1-star Spark Bot flies at Lv.2; back in the 5-star Scout at Lv.10; the saved level is kept")
+	# (review fix: until battle.gd and drone_tab.gd take eff_level in the same update, the page's numbers and the
+	# Stats sheet read the saved level, as the fight does, so no screen disagrees with the fight)
+	_expect(float(DroneData.numbers(dr, "spark", "blaster", 10).dmg) > float(DroneData.numbers(dr, "spark", "blaster", 2).dmg), "the page's drone numbers use the level they are given, as the fight does")
+	var ds := {"stage_unlocked": 30, "pilot_xp": Turrets.xp_for_level(20), "drone": dr}
+	_expect(absf(float(Heroes.cd_total(ds, 70.0).pulse) - 70.0 * (1.0 - DroneData.pulse_cut(10))) < 0.01, "the Stats sheet's pulse wait counts the saved drone level, as the fight does")
+	_expect(not FileAccess.get_file_as_string("res://battle.gd").contains("eff_level") or (FileAccess.get_file_as_string("res://heroes.gd").contains("eff_level") and FileAccess.get_file_as_string("res://drone_tab.gd").contains("eff_level")), "eff_level goes into the fight only together with the page and the Stats sheet")
+	_expect(DroneData.eff_level(DroneData.read({"drone": {"level": 7}})) == 2 and DroneData.eff_level(DroneData.read({})) == 1, "an old save's drone: held to its body's cap; no drone: Lv.1")
+	# 3. the Forge's Hero Shards tile counts up from the shards he has
+	_expect(FileAccess.get_file_as_string("res://forge.gd").contains("var before := _holds()"), "Forge craft: the shelf starts from what he holds, shards included")
+	# 4. Next up never names a building the base already has; a tie keeps the table's order
+	var n5 := {"stage_unlocked": 5, "pilot_xp": 0}
+	var ids5: Array = Unlocks.milestones(n5).map(func(m: Dictionary) -> String: return String(m.id))
+	_expect(not ids5.has("bld_shield_gen") and ids5.has("bld_repair_bay"), "Next up: the Shield Generator every base starts with is not teased; the Repair Bay is")
+	_expect(String(Unlocks.next_up(n5).get("name", "")) == "The Base", "stage 4 cleared: the Next card names The Base (%s)" % str(Unlocks.next_up(n5).get("name", "")))
+	# 5. "Shoot down 10 Divers" / "Destroy 15 Spitters" count the role in every family (the Hive's are gone after stage 14)
+	var ks := {"stats": {"kills_diver": 3.0, "kills_dart": 4.0, "kills_lancet": 2.0, "kills_spitter": 1.0, "kills_rivet": 5.0, "kills_scout": 50.0}}
+	_expect(is_equal_approx(Progress.stat(ks, "kills_diver"), 9.0) and is_equal_approx(Progress.stat(ks, "kills_spitter"), 6.0), "diver and spitter kills count every family's (got %.0f, %.0f)" % [Progress.stat(ks, "kills_diver"), Progress.stat(ks, "kills_spitter")])
+	for fr in StageData.FAMILY_ROLES:
+		for role in Progress.ROLE_STATS.values():
+			_expect(StageData.ENEMIES.has(String((fr as Dictionary).get(String(role), ""))), "every family has a %s" % role)
+	# every quest, trophy and repeat goal counts a stat the game keeps (record_run, bump, or worked out)
+	var kept := ["runs", "kills", "gems", "cards", "seconds", "coins_total", "stages", "perfect", "bosses", "bosses_any", "upgrades", "turret_upgrades",
+		"merges", "chests", "best_stage", "pilot_level", "planets", "hours", "stars"]
+	for tbl in [Progress.DAILY_POOL, Progress.CAREER, Progress.TROPHIES, Progress.REPEAT]:
+		for m in tbl:
+			var st := String((m as Dictionary).stat)
+			_expect(kept.has(st) or Progress.ROLE_STATS.has(st) or (st.begins_with("kills_") and StageData.ENEMIES.has(st.trim_prefix("kills_"))), "quest %s counts a stat the game keeps (%s)" % [String((m as Dictionary).id), st])
+	for m in Progress.DAILY_POOL:
+		_expect(not (m as Dictionary).has("needs") or Unlocks.UNLOCKS.has(String((m as Dictionary).needs)), "daily %s waits on a real unlock" % String((m as Dictionary).id))
+
 # ENEMY BRAINS (battle.gd, REVIEW-enemy-brains.md): none before stage 11, each from its own stage; a sidestep
 # leans then dashes out of his column and cannot repeat at once; a flanker's curve never comes low; a pack
 # breaks when its leader dies; a smart shooter aims ahead of him; a plate stops bolts from below only over its width
@@ -649,7 +691,7 @@ func _check_cooldowns() -> void:
 	# a maxed kit: Reactor Lv.10, the Lab s Power Grid full, the drone Lv.20, Rook Lv.100: no floor takes back
 	# what the older sources give, and the hero s level cut still counts on top of them
 	var mx := {"stage_unlocked": 99, "pilot_xp": Turrets.xp_for_level(40), "hero": {"selected": "rook", "owned": ["rook"], "levels": {"rook": 100}},
-		"base": {"slots": ["reactor", "", "", ""], "levels": {"reactor": 10}}, "research": {"levels": {"power_grid": Research.MAX_LEVEL}}, "drone": {"level": 20}}
+		"base": {"slots": ["reactor", "", "", ""], "levels": {"reactor": 10}}, "research": {"levels": {"power_grid": Research.MAX_LEVEL}}, "drone": {"level": 20, "stars": {"scout": Gates.MAX_STAR}}}   # (Lv.20 needs its body at red 5: DroneData.eff_level)
 	var tm := Heroes.cd_total(mx, 70.0)
 	var mx0: Dictionary = mx.duplicate(true)
 	mx0.hero.levels.rook = 9

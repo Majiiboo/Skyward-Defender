@@ -1313,7 +1313,7 @@ func _go_craft() -> void:
 		return
 	d = Progress.read()
 	var r := Materials.recipe(_recipe)
-	var before := Parts.read(d)
+	var before := _holds()   # (with the shards of the hero on duty: the Hero Shards tile counts up from what he had, not from 0)
 	var coins0 := int(d.get("coins", 0))
 	var why := Materials.craft_many(d, r, _el, _qty)   # all of them or none
 	if why != "":
