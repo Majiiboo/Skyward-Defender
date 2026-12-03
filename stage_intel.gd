@@ -54,6 +54,8 @@ static func name_of(id: String) -> String:
 
 # the first sentence of the enemy's "intro" text ("" when it has none)
 static func line(id: String) -> String:
+	if StageData.ENEMIES[id].has("line"):   # a short line of what it DOES, where the intro opens with its looks (night round 5)
+		return String(StageData.ENEMIES[id].line)
 	var s := String(StageData.ENEMIES[id].get("intro", ""))
 	var cut := s.length()
 	for mark in [". ", "! ", ": "]:

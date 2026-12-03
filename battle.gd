@@ -97,6 +97,23 @@ func _weapon() -> Dictionary:
 		_wpn_key = key
 	return _wpn
 
+# the same row for a MENU (the hero Stats sheet): his own version of the class, his shape, the level's pace,
+# built the way _weapon() builds it in a fight (night round 5: the sheet read the plain class row only)
+static func menu_weapon(hid: String, wkey: String, wlv: int, form: int) -> Dictionary:
+	var cls: String = String(GearData.WEAPON_CLASS.get(wkey, "main"))
+	var style: String = Heroes.style_of(hid)
+	var r: Dictionary = Dictionary(WEAPONS[wkey]).duplicate()
+	if HERO_WPN.has(hid):
+		r.merge(Dictionary(HERO_WPN[hid].get(cls, {})), true)
+	elif ELEM_WPN.has(style):
+		r.merge(Dictionary(ELEM_WPN[style].get(cls, {})), true)
+	r.merge(WeaponSteps.form_mods(wkey, style, form), true)
+	if r.has("rate_per_level") and Shots.shape_of(style, cls) == "lance":
+		r["damage"] = float(r.damage) * (1.0 + float(r.rate_per_level) * (wlv - 1))
+	elif r.has("rate_per_level"):
+		r["interval"] = float(r.interval) / (1.0 + float(r.rate_per_level) * (wlv - 1))
+	return r
+
 # ---- auto-aim feel ----
 var aim_turn_speed := 10.0
 var aim_error := 0.05
@@ -1445,7 +1462,7 @@ func _ways_tick(delta: float) -> void:
 						o["ward_t"] = 0.2
 						_way_lines.append([Vector2(e.pos), Vector2(o.pos), "ward", float(o.r)])
 			"nimbus":
-				if float(e.get("freeze_t", 0.0)) > 0.0 or float(e.hp) <= 0.0 or WAYS_OFF.has("plasma"):
+				if float(e.get("freeze_t", 0.0)) > 0.0 or _hk_blind(e) or float(e.hp) <= 0.0 or WAYS_OFF.has("plasma"):
 					continue
 				if float(e.get("bolt_w", 0.0)) > 0.0:
 					e.bolt_w = float(e.bolt_w) - delta
@@ -2465,6 +2482,7 @@ func _fire(origin: Vector2, dir: Vector2, target_id: int = -2, pierce: bool = fa
 	if int(_steps.get("fan_every", 0)) > 0 and _volley_n % int(_steps.fan_every) == 0:
 		count = maxi(count, int(_steps.fan))
 		spread = maxf(spread, 0.55)
+	var main_nb: Dictionary = {}   # the volley's own last main shot (side shots and shells copy THIS, not whatever was appended last)
 	for i in count:
 		var off := 0.0
 		if count > 1:
@@ -2501,6 +2519,7 @@ func _fire(origin: Vector2, dir: Vector2, target_id: int = -2, pierce: bool = fa
 			"weld": _weld_count if _weld_count > 0 and _shot_n % _weld_every == 0 else 0})
 		# arcs from the electric stream and from milestones (Shots.STREAM_FX "arc", WeaponSteps)
 		var nb: Dictionary = bullets[-1]
+		main_nb = nb
 		if _shot_shape == "stream" and _stream_fx == "arc" and _shot_n % int(w.get("arc_every", 6)) == 0:
 			nb.spark = maxi(int(nb.spark), int(w.get("arc_n", 1)))
 			nb["arc"] = true
@@ -2564,8 +2583,8 @@ func _fire(origin: Vector2, dir: Vector2, target_id: int = -2, pierce: bool = fa
 			bullets.append(tw)
 		stat_shots += 1
 	# Burst Fire on the launcher: small shells beside the big one
-	if burst_count > 1 and _shot_shape == "boulder" and not bullets.is_empty():
-		var big_b: Dictionary = bullets[-1]
+	if burst_count > 1 and _shot_shape == "boulder" and not main_nb.is_empty():
+		var big_b: Dictionary = main_nb
 		for k in burst_count - 1:
 			var small_b: Dictionary = big_b.duplicate(true)
 			var s_side := -1.0 if k % 2 == 0 else 1.0
@@ -2580,8 +2599,8 @@ func _fire(origin: Vector2, dir: Vector2, target_id: int = -2, pierce: bool = fa
 			small_b["lane"] = 30 + k
 			bullets.append(small_b)
 	# Split Shot (card): some volleys throw extra shots out to the sides
-	if _split_n > 0 and not bullets.is_empty():
-		var main_b: Dictionary = bullets[-1]
+	if _split_n > 0 and not main_nb.is_empty():
+		var main_b: Dictionary = main_nb
 		for k in _split_n:
 			# Flak Wall s own two side shots (the last two) keep their own rhythm, every FLAK_EVERY volleys,
 			# whatever the Split Shot card s level (on the card s faster rhythm they did 21% of all damage)
@@ -2600,7 +2619,7 @@ func _fire(origin: Vector2, dir: Vector2, target_id: int = -2, pierce: bool = fa
 				side_b["mend"] = true
 				_bond_flavour(side_b)
 			bullets.append(side_b)
-	_hk_volley(origin, dir)   # the second six: Eight Arms, the phantoms of Mirror Image, the second moon
+	_hk_volley(origin, dir, main_nb)   # the second six: Eight Arms, the phantoms of Mirror Image, the second moon
 	# BONDS that ride on a volley
 	if _bonds.has("lightning_rod") and not _echo:
 		_rod_n += 1
@@ -2609,7 +2628,9 @@ func _fire(origin: Vector2, dir: Vector2, target_id: int = -2, pierce: bool = fa
 			_bond_rod()
 	if _bonds.has("arsenal_volley") and not _echo and _volley_n % 4 == 0:
 		_echo = true
+		var vn: int = _volley_n   # the echo must not use up a count: every 4th REAL volley fires twice
 		_fire(origin + Vector2(9.0, 0.0), dir, target_id, pierce)
+		_volley_n = vn
 		_fx_add("impact", origin + Vector2(9.0, 0.0) + dir * 10.0, 22.0, 0.14, dir.angle(), 1.5, BOND_GOLD)   # the second firing leaves the barrel gold
 		_bond_sign("arsenal_volley", 1.5)
 		_echo = false
@@ -2767,11 +2788,13 @@ func _update_bullets(delta: float) -> void:
 					pilot_hp = minf(pilot_hp + pilot_hp_max * float(_steps.hit_heal), pilot_hp_max)   # Hunger (Hollow's twins)
 				if _frost_bonus and float(e.get("slow_t", 0.0)) > 0.0:
 					dmg *= 1.2
+				var shot_chill: float = 0.0   # this shot's own frost slow (Deep Freeze stacks on it)
 				if b.get("frost", false):
 					if _hq_k == HeroQuests.CODE_SLOW and float(e.get("slow_t", 0.0)) <= 0.0 and not b.get("drone", false):
 						_hq_n += 1   # HERO QUESTS: an enemy newly slowed (Frost)
-					e.slow_t = 1.5
-					e.slow = minf(maxf(float(FROST_SLOW[clampi(frost_level, 0, 5)]), float(b.get("fslow", 0.0))) + _chill_bonus, 0.6)
+					e.slow_t = maxf(float(e.get("slow_t", 0.0)), 1.5)
+					shot_chill = minf(maxf(float(FROST_SLOW[clampi(frost_level, 0, 5)]), float(b.get("fslow", 0.0))) + _chill_bonus, 0.6)
+					e.slow = maxf(float(e.get("slow", 0.0)), shot_chill)   # never lowers a stronger slow already on it (it used to ASSIGN: a Frost Rounds hit cut a Flak Wall's 50% to 15%)
 					if b.get("freeze", false) and not _is_boss(e):   # the Frost Rifle's third shape: Ice lock
 						e.freeze_t = maxf(float(e.get("freeze_t", 0.0)), 0.9)
 				if _hq_k == HeroQuests.CODE_BURN and float(e.get("burn_t", 0.0)) <= 0.0 and (b.get("burn", false) or _burn_level > 0) and e.type != "spore" and not b.get("drone", false):
@@ -2790,9 +2813,9 @@ func _update_bullets(delta: float) -> void:
 				# hero cards: Deep Freeze slows, Afterburn sets burning
 				if _freeze_level > 0:
 					e.slow_t = maxf(float(e.get("slow_t", 0.0)), 1.5)
-					e.slow = maxf(float(e.get("slow", 0.0)), minf(0.12 * _freeze_level, 0.6))
+					e.slow = maxf(float(e.get("slow", 0.0)), minf(shot_chill + 0.12 * _freeze_level, 0.6))   # ON TOP of the shot's own chill (Frost's rifle already slows 15-25%: Lv.1 used to add nothing)
 					# at full strength a hit can freeze a bug solid for a moment (dev209: ice must SHOW)
-					if float(e.slow) >= 0.6 and not _is_boss(e) and rng.randf() < 0.25:
+					if _freeze_level >= 5 and not _is_boss(e) and rng.randf() < 0.25:
 						e.freeze_t = 0.9
 				if _burn_level > 0 and e.type != "spore":   # (lit through _ignite since 2026-12-03: it used to REPLACE the fire of the stream it rides on, so the stream's own hotter flame never burned)
 					_ignite(e, 1.5 + 0.75 * _burn_level, (0.004 if _is_boss(e) else 0.05 + 0.0125 * (_burn_level - 1)) * float(e.hp_max))   # (a boss 0.4% a second, was 1% until 2026-12-02: with it Ember killed every boss in about half the median time, REVIEW-heroes-balance.md) (a boss burns a fifth as fast, like every other fire: REVIEW-elements.md; levels 2-5 also burn hotter, 5% to 10% a second: REVIEW-heroes-twelve.md)
@@ -3109,7 +3132,7 @@ func _update_enemies(delta: float) -> void:
 					Sfx.play("spit")   # the telegraph starts (drawn in _draw_enemy)
 				if float(e.get("freeze_t", 0.0)) <= 0.0 and not _hk_blind(e):   # frozen bugs hold their fire; so do bugs in an Ink Cloud or coated in blinding ink
 					e.fire_t -= delta
-				if e.fire_t <= 0.0 and e.pos.y > 40.0:
+				if e.fire_t <= 0.0 and e.pos.y > 40.0 and float(e.get("freeze_t", 0.0)) <= 0.0 and not _hk_blind(e):   # (a booster's aura kept counting down a frozen or blinded spitter: it fired anyway)
 					e.fire_t = float(def.fire_every) * _spit_mult
 					e.shots = int(e.get("shots", 0)) + 1
 					# every other shot goes for the base instead of the pilot
@@ -3251,6 +3274,8 @@ func _update_enemies(delta: float) -> void:
 		# Frost Rounds: a slowed bug covers only part of its move
 		if float(e.get("slow_t", 0.0)) > 0.0:
 			e.slow_t = float(e.slow_t) - delta
+			if float(e.slow_t) <= 0.0:
+				e.slow = 0.0   # the slow wears off with its timer (a later small slow used to bring back the biggest one it ever had)
 			e.pos = prev.lerp(e.pos, 1.0 - float(e.get("slow", 0.0)))
 		if float(e.get("mark_t", 0.0)) > 0.0:   # a Dread Beacon's mark wears off
 			e.mark_t = float(e.mark_t) - delta
@@ -3258,7 +3283,7 @@ func _update_enemies(delta: float) -> void:
 		if float(e.get("boost_t", 0.0)) > 0.0 and e.state != "aim" and e.state != "hatch" and e.type != "spore":   # a spore keeps its motion in e.vel: stretching it would compound
 			e.boost_t = float(e.boost_t) - delta
 			e.pos = prev.lerp(e.pos, 1.3)
-			if def.has("fire_every"):
+			if def.has("fire_every") and float(e.get("freeze_t", 0.0)) <= 0.0 and not _hk_blind(e):
 				e.fire_t = float(e.fire_t) - delta * 0.5   # spits sooner
 		# Afterburn (Ember card): a burning bug loses HP every frame and sheds embers (every fire is lit by _ignite;
 		# when its time is out, _fire_out at the end of this block puts it out or lets the cooler one under it carry on)
@@ -5410,6 +5435,18 @@ func _update_drone(delta: float) -> void:
 	var body: Dictionary = DroneData.BODIES[_drone.body]
 	var pod: Dictionary = DroneData.PODS[_drone.pod]
 	var p := _drone_pos()
+	# Warden: swats one enemy shot near the pilot every few seconds (before the support pods' early return:
+	# with the Repair or Magnet Pod fitted it never blocked a shot; night round 5)
+	if body.has("guard"):
+		_drone_guard = maxf(_drone_guard - delta, 0.0)
+		if _drone_guard <= 0.0:
+			for b in enemy_bullets:
+				if b.pos.distance_to(soldier_pos) < 70.0:
+					_drone_beam = {"a": p, "b": b.pos, "life": 0.15, "col": Color(0.71, 0.55, 1.0)}
+					_burst(b.pos, 8.0, Color(0.71, 0.55, 1.0), 6)
+					b.pos = Vector2(-999, -999)
+					_drone_guard = float(body.guard)
+					break
 	# support pods (dev172, DESIGN-turrets-drones.md): a job instead of guns
 	match DroneData.pod_job(String(_drone.pod)):
 		"repair":
@@ -5427,17 +5464,6 @@ func _update_drone(delta: float) -> void:
 					g.pos = Vector2(g.pos).move_toward(soldier_pos, 300.0 * delta)
 			_drone_aim = lerp_angle(_drone_aim, -PI / 2.0, delta * 3.0)
 			return
-	# Warden: swats one enemy shot near the pilot every few seconds
-	if body.has("guard"):
-		_drone_guard = maxf(_drone_guard - delta, 0.0)
-		if _drone_guard <= 0.0:
-			for b in enemy_bullets:
-				if b.pos.distance_to(soldier_pos) < 70.0:
-					_drone_beam = {"a": p, "b": b.pos, "life": 0.15, "col": Color(0.71, 0.55, 1.0)}
-					_burst(b.pos, 8.0, Color(0.71, 0.55, 1.0), 6)
-					b.pos = Vector2(-999, -999)
-					_drone_guard = float(body.guard)
-					break
 	var best := {}
 	var bd: float = float(body.range)
 	for e in enemies:
@@ -7022,7 +7048,8 @@ func _draw_intro() -> void:
 	else:
 		EnemyRig.draw_bug(_hc, id, icon, 46.0, time_alive, 0.0, 0.0, 0.0, 1.0, a)
 	var head := "NEW VARIANT" if vv != "" else "NEW ENEMY"
-	var title := (String(VARIANTS[vv].name).capitalize() + " " + id.replace("_", " ").capitalize()) if vv != "" else id.replace("_", " ").capitalize()
+	var nm: String = String(StageData.ENEMIES[id].get("name", id.replace("_", " ").capitalize()))   # its real name, as everywhere else (StageIntel.name_of; the card read "Spike" for the Dagger)
+	var title := (String(VARIANTS[vv].name).capitalize() + " " + nm) if vv != "" else nm
 	var body := String(VARIANTS[vv].desc) if vv != "" else String(StageData.ENEMIES[id].intro)
 	_hc.draw_string(title_font, r.position + Vector2(76.0, 20.0), head, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(edge.lightened(0.2), a))
 	_hc.draw_string(hud_font, r.position + Vector2(76.0, 38.0), title, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(1, 1, 1, a))
@@ -7773,6 +7800,7 @@ func _runner_caught(e: Dictionary) -> void:
 func _wave_patch() -> void:
 	_pod_ping("repair_bay")
 	_pod_ping("medbay")
+	var low: bool = _base_perks.has("repair_bay") and hull < hull_max * 0.5   # read ONCE, as the wave ends: the hull repair used to lift it past half before the shield's turn (night round 5)
 	if _wave_coins:   # Rich Seam overcharged: the Refinery throws up a pile of coins
 		var from := Backdrop.core_eye(FIELD_W, BASE_Y) + Vector2(0, -DOME_RY)
 		for i in 5:
@@ -7780,12 +7808,12 @@ func _wave_patch() -> void:
 				"value": (6.0 + 0.5 * stage) / 5.0, "vel": Vector2(rng.randf_range(-90, 90), rng.randf_range(-160, -70))})
 	# the Repair Bay mends the hull too, the Med Bay the hero (Base)
 	if _base_repair > 0.0 and hull < hull_max:
-		hull = minf(hull + hull_max * _base_repair * (2.0 if _base_perks.has("repair_bay") and hull < hull_max * 0.5 else 1.0), hull_max)
+		hull = minf(hull + hull_max * _base_repair * (2.0 if low else 1.0), hull_max)
 	if _base_heal > 0.0 and pilot_hp < pilot_hp_max:   # the Med Bay mends the hero after a wave; nothing else does (Rudy 2026-11-17: his health not coming back IS the challenge; the Field Medic card is the way to earn it)
 		pilot_hp = minf(pilot_hp + pilot_hp_max * _base_heal, pilot_hp_max)
 	if shield >= shield_max or shield_max <= 0.0:
 		return
-	var add: float = shield_max * (WAVE_PATCH + _base_repair * (2.0 if _base_perks.has("repair_bay") and hull < hull_max * 0.5 else 1.0))
+	var add: float = shield_max * (WAVE_PATCH + _base_repair * (2.0 if low else 1.0))
 	if add <= 0.0:
 		return
 	shield = minf(shield + add, shield_max)
@@ -9400,8 +9428,9 @@ var _sup_guard_t := 0.0
 var _sup_flash := 0.0
 
 func _setup_support(sv: Dictionary) -> void:
-	_sup = String(DroneData.read(sv).get("support", "")) if (_drone_on and DroneData.support_open(sv)) else ""
-	_sup_lvl = DroneData.hangar_level(sv)
+	# the Hangar this FIGHT fields (_apply_base ran first): a Base offline twist or a dark slot 4 grounds the drone too (night round 5)
+	_sup = String(DroneData.read(sv).get("support", "")) if (_drone_on and (_base_slots.has("hangar") or (DevTools.on and not _mods.has("no_turrets")))) else ""
+	_sup_lvl = maxi(int(_bld_menu.get("hangar", DroneData.hangar_level(sv))), 1)
 	_sup_p = Vector2.ZERO
 	_sup_guard_t = 3.0
 	if _sup != "":
@@ -9928,6 +9957,9 @@ func _pulse_shape(caught: Array) -> void:
 				_float_text(soldier_pos + Vector2(0, -60), "+%d" % int(_pulse_shaped), col)
 		"plating":
 			for e in caught:
+				if e.has("pick_at"):   # a picker sitting on the shield is knocked off it too (else _pick_step put it straight back: night round 5)
+					e.erase("pick_at")
+					e.erase("picker")
 				e.pos = Vector2(e.pos) + Vector2(0.0, -PULSE_SHOVE)
 				_pulse_shaped += 1.0
 		"hangar":
@@ -12308,7 +12340,7 @@ const HERO_WPN := {
 	"inkwell": {   # ink
 		"sidearm": {"damage": 0.8, "speed": 480.0, "hit_radius": 24.0, "splash": 30.0, "splash_share": 0.3, "splash_slow": 0.2},
 		"twin": {"damage": 0.56, "puddle_r": 40.0},
-		"main": {"damage": 0.5, "range": 460.0, "pierce1": 1, "coat_slow": 0.25, "puddle_every": 10, "puddle_r": 36.0, "puddle_t": 2.2},   # (signature mode, 2026-11-30: every 14th bolt leaves a short-lived puddle of ink that slows)
+		"main": {"damage": 0.5, "range": 460.0, "pierce1": 1, "coat_slow": 0.25, "puddle_every": 10, "puddle_r": 36.0, "puddle_t": 2.2},   # (signature mode, 2026-11-30: every 10th bolt leaves a short-lived puddle of ink that slows)
 		"heavy": {"damage": 2.3, "splash": 58.0, "splash_share": 0.45, "pool": 3.5},
 	},
 	"mirage": {   # foxfire: wisps that curve toward a bug
@@ -12606,10 +12638,10 @@ func _hk_trick(nb: Dictionary) -> void:
 			nb.burn = true   # (his element on his one weapon: the claw that shoves also sets its bug alight)
 
 # what rides on a whole volley: Eight Arms, the phantoms of Mirror Image, the second moon
-func _hk_volley(origin: Vector2, dir: Vector2) -> void:
-	if bullets.is_empty():
+func _hk_volley(origin: Vector2, dir: Vector2, main_nb: Dictionary) -> void:
+	if main_nb.is_empty():
 		return
-	var last: Dictionary = bullets[-1]
+	var last: Dictionary = main_nb
 	var w: Dictionary = _weapon()
 	if w.get("moon2", false) and last.has("moon"):   # Twin moons: a smaller disc for the second toughest bug
 		var mb: Dictionary = last.duplicate(true)
@@ -12766,7 +12798,7 @@ func _hk_post(b: Dictionary, e: Dictionary, dmg: float) -> void:
 	if _hk != "" and String(b.get("shape", "")) == "stream":
 		match _stream_fx:
 			"coat":    # Inkwell s jet
-				_hk_coat(e, 0.15 + float(_steps.get("coat_add", 0.0)) + _stain, float(w.get("coat_slow", 0.25)), bool(w.get("coat_blind", false)) or _stain_blind)
+				_hk_coat(e, 0.15 + float(_steps.get("coat_add", 0.0)) + _stain, float(w.get("coat_slow", 0.25)) + (0.15 if _stain_slow else 0.0), bool(w.get("coat_blind", false)) or _stain_blind)   # (Ink Stain Lv.3's 15% on top: his every hit is a stream hit, so it used to add nothing)
 				coat = 0.0
 			"ghost":   # Mirage s ribbon: the bug keeps burning in ghost-flame
 				_hk_ghost(e, float(b.dmg) * 3.0 * (1.0 + float(_steps.get("ghost_add", 0.0))), float(w.get("ghost_t", 1.0)), bool(w.get("ghost_spread", false)))

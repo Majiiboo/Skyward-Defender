@@ -83,7 +83,7 @@ const ABILITIES := {
 	"orbit":   {"name": "Night Watch",  "text": "Every shot becomes a piercing ray", "stats": ["6 s of shots that pierce and always crit"]},
 	"gizmo":   {"name": "Junk Storm",   "text": "Scrap rains over the whole sky", "stats": ["4 s of falling scrap"]},
 	"tundra":  {"name": "Avalanche",    "text": "A wall of snow sweeps up the sky", "stats": ["Shoves enemies back", "3x a shot's damage each"]},
-	"inkwell": {"name": "Ink Cloud",    "text": "A cloud that blinds every enemy", "stats": ["4 s: enemies cannot shoot", "Enemies slowed 35%"]},
+	"inkwell": {"name": "Ink Cloud",    "text": "A cloud that blinds every enemy", "stats": ["4 s: enemies cannot shoot (not bosses)", "Enemies slowed 35%"]},
 	"mirage":  {"name": "Mirror Image", "text": "Two phantom copies fight beside him", "stats": ["6 s, 2 copies", "Each copy fires at half strength"]},
 	"blaze":   {"name": "Roar",         "text": "A shockwave of fire", "stats": ["Shoves enemies back, stuns 1.5 s", "Sets them burning for 4 s"]},
 }
@@ -868,7 +868,7 @@ const ABILITY_UPS := {
 			   {"name": "Moonlit",       "text": "Enemies a ray passes through are marked: every hit on them crits"}],
 	"gizmo":  [{"name": "Long Storm",    "text": "Junk Storm lasts 6 seconds"},
 			   {"name": "Heavy Scrap",   "text": "Falling scrap hits 30% harder"},
-			   {"name": "Loose Change",  "text": "Every enemy the scrap hits drops a coin"}],
+			   {"name": "Loose Change",  "text": "About one enemy in three the scrap hits drops a coin"}],
 	"tundra": [{"name": "Big Slide",     "text": "Avalanche shoves the enemies half again as far"},
 			   {"name": "Packed Snow",   "text": "Avalanche hits twice as hard"},
 			   {"name": "Snowed In",     "text": "Enemies it hit stay slowed for 4 seconds"}],
@@ -909,7 +909,7 @@ static func ability_stats(id: String, ups: int) -> Array:
 		"tundra":
 			return ["Shoves enemies back", "%dx a shot's damage each" % (6 if u2 else 3)]
 		"inkwell":
-			return ["%d s: enemies cannot shoot" % (6 if u1 else 4), "Enemies slowed %d%%" % (60 if u2 else 35)]
+			return ["%d s: enemies cannot shoot (not bosses)" % (6 if u1 else 4), "Enemies slowed %d%%" % (60 if u2 else 35)]
 		"mirage":
 			return ["%d s, %d copies" % [8 if u1 else 6, 3 if ups >= 3 else 2], "Each copy fires at half strength"]
 		"blaze":

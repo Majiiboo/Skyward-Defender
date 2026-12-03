@@ -181,7 +181,7 @@ const FORMS_BY_ELEMENT := {
 			{"name": "Packed shots", "text": "Shots burst and scorch the enemies around the one they hit", "mods": {"splash": 36.0, "splash_share": 0.5}},
 			{"name": "Third hand", "text": "Every other volley throws a third shot", "mods": {"splash": 36.0, "splash_share": 0.5, "extra_every": 2}}],
 		"main": [
-			{"name": "Hotter flame", "text": "Burns three times as hard", "mods": {"burn_x": 3.0}},   # (x3, was x2 until 2026-12-02: Ember lost the stage 60 waves early, 9 of 24; REVIEW-heroes-balance.md)
+			{"name": "Hotter flame", "text": "Burns three times as hard (not bosses)", "mods": {"burn_x": 3.0}},   # (x3, was x2 until 2026-12-02: Ember lost the stage 60 waves early, 9 of 24; REVIEW-heroes-balance.md)
 			{"name": "Flashover", "text": "The fire now and then leaps to an enemy nearby", "mods": {"burn_x": 3.0, "leap_every": 12}}],
 	},
 	# THE SECOND SIX (2026-11-27), keyed by the hero: twins, rifle and launcher each change HIS way
@@ -224,8 +224,8 @@ const FORMS_BY_ELEMENT := {
 			{"name": "Wide puddles", "text": "Puddles are 50% wider", "mods": {"puddle_r": 58.0}},
 			{"name": "Third blob", "text": "Every other volley throws a third blob", "mods": {"puddle_r": 58.0, "extra_every": 2}}],
 		"main": [
-			{"name": "Thick ink", "text": "Coated enemies slow 40%; puddles 50% more often and wider", "mods": {"coat_slow": 0.4, "puddle_every": 9, "puddle_r": 46.0}},
-			{"name": "Blinding", "text": "A coated enemy cannot shoot", "mods": {"coat_slow": 0.4, "puddle_every": 9, "puddle_r": 46.0, "coat_blind": true}}],
+			{"name": "Thick ink", "text": "Coated enemies slow 40%; puddles a little more often and wider", "mods": {"coat_slow": 0.4, "puddle_every": 9, "puddle_r": 46.0}},
+			{"name": "Blinding", "text": "A coated enemy cannot shoot (not a boss)", "mods": {"coat_slow": 0.4, "puddle_every": 9, "puddle_r": 46.0, "coat_blind": true}}],
 		"heavy": [
 			{"name": "Wide pool", "text": "The pool is a third wider", "mods": {"pool_r": 1.35}},
 			{"name": "Acid ink", "text": "Enemies standing in the pool are hurt", "mods": {"pool_r": 1.35, "pool_hurt": true}}],
@@ -246,7 +246,7 @@ const FORMS_BY_ELEMENT := {
 	},
 	"blaze": {
 		"twin": [
-			{"name": "Long claws", "text": "The flame-claws reach 20% further", "mods": {"range": 410.0}},
+			{"name": "Long claws", "text": "The flame-claws reach a little further", "mods": {"range": 410.0}},
 			{"name": "Fifth claw", "text": "Every other swipe adds a fifth flame-claw", "mods": {"range": 410.0, "extra_every": 2}}],
 		"main": [
 			{"name": "Wide haze", "text": "Four waves of heat in a fan", "mods": {"projectiles": 4, "damage": 0.25, "spread": 0.66}},

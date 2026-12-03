@@ -809,10 +809,21 @@ const BATTLE := preload("res://battle.gd")
 func _show_stats() -> void:
 	var data := _read()
 	var gs := Heroes.stats(data)
-	var w: Dictionary = BATTLE.WEAPONS[gs.weapon]
-	var hit: float = float(w.damage) * float(gs.damage) * (1.0 + float(gs.dmg_boost))
-	var per_s: float = float(w.projectiles) * float(gs.fire_rate) / float(w.interval)
-	var crit_avg: float = 1.0 + float(gs.crit_rate) * (float(gs.crit_dmg) - 1.0)
+	# his weapon as the fight builds it (night round 5): his own version of the class, its shape chip, the level's
+	# pace, the level steps and the mastery (the sheet used to read the plain class row: wrong for 11 of the 12)
+	var s_hid: String = String(gs.get("hero", _hero_id()))
+	var s_wk: String = String(gs.weapon)
+	var s_cls: String = String(GearData.WEAPON_CLASS.get(s_wk, "main"))
+	var s_wlv: int = int(gs.get("weapon_level", 1))
+	var s_live: Dictionary = Chips.live(data, s_hid, s_cls, s_wlv)
+	var w: Dictionary = BATTLE.menu_weapon(s_hid, s_wk, s_wlv, int(s_live.form))
+	var s_steps: Dictionary = WeaponSteps.bonus(s_cls, Heroes.style_of(s_hid), s_wlv, bool(s_live.cap))
+	var s_mast: Dictionary = Mastery.bonus(data, Arsenal.key(s_hid, s_cls))
+	var hit: float = float(w.damage) * float(gs.damage) * (1.0 + float(gs.dmg_boost)) * (1.0 + float(s_steps.atk)) * (1.0 + float(s_mast.atk))
+	var per_s: float = float(w.projectiles) * float(maxi(int(w.get("burst", 1)), 1)) * float(gs.fire_rate) * (1.0 + float(s_steps.rate)) * (1.0 + float(s_mast.rate)) / float(w.interval)
+	var c_rate: float = float(gs.crit_rate) + float(s_steps.crit) + float(s_mast.crit)
+	var c_dmg: float = float(gs.crit_dmg) + float(s_steps.crit_dmg) + float(s_mast.crit_dmg)
+	var crit_avg: float = 1.0 + minf(c_rate, 1.0) * (c_dmg - 1.0)
 	# the standard sheet (UIKit.sheet, 2026-11-30): his face on top, it scrolls on a short phone
 	var sh := UIKit.sheet(self, {"title": "Stats", "sub": String(Heroes.ROSTER[_hero_id()].name), "pic": _hero_portrait(_hero_id()), "pic_px": 72,
 		"pic_col": Heroes.element_color(Heroes.element_of(_hero_id()))})
@@ -823,8 +834,8 @@ func _show_stats() -> void:
 		["Damage per hit", "%.2f" % hit],
 		["Shots per second", "%.1f" % per_s],
 		["Damage per second", "%.1f" % (hit * per_s * crit_avg)],
-		["Crit rate", "%d%%" % roundi(float(gs.crit_rate) * 100.0)],
-		["Crit damage", "x%.2f" % float(gs.crit_dmg)],
+		["Crit rate", "%d%%" % roundi(c_rate * 100.0)],
+		["Crit damage", "x%.2f" % c_dmg],
 		["Damage boost", "+%d%%" % roundi(float(gs.dmg_boost) * 100.0)],
 		["HP", "%d" % roundi(float(gs.hp))],
 		["Defence", "-%d%% damage taken" % roundi(float(gs.def) * 100.0)],
@@ -2237,6 +2248,7 @@ func _paint_hero() -> void:
 	var col := Heroes.element_color(el)
 	var own := Heroes.owned(hero, id)
 	var hstar := Heroes.tier(hero, id)   # the stars he earned (Gates); the grade stays a word
+	var p_txt: String = Heroes.passive_text(id, hstar) if Heroes.passive_text(id, hstar) != "" else String(h.passive)   # the passive at HIS step (a grade 2-4 hero arrives on his grade's step: the ROSTER line is step 1; night round 5)
 	_hero_name.text = "%s  %s  ·  %s %s" % [h.name, (Gates.text(hstar) + (" red" if Gates.is_red(hstar) else "")) if own else "", Heroes.grade_name(id), Heroes.element_name(el)]
 	_hero_name.add_theme_color_override("font_color", col)
 	_level_btn.visible = own
@@ -2270,13 +2282,13 @@ func _paint_hero() -> void:
 		var need := Heroes.next_tier_cost(hero, id)
 		var have := Heroes.shards(hero, id)
 		var sn := Heroes.star_need(hero, id)
-		_stars_l.text = "%s  ·  %s  ·  %s" % [("%d / %d shards + %s" % [have, need, Gates.need_text({"mats": sn.mats, "coins": sn.coins})]) if t < Gates.MAX_STAR else "max stars", Gates.long_text(t), h.passive]
+		_stars_l.text = "%s  ·  %s  ·  %s" % [("%d / %d shards + %s" % [have, need, Gates.need_text({"mats": sn.mats, "coins": sn.coins})]) if t < Gates.MAX_STAR else "max stars", Gates.long_text(t), p_txt]
 		var why := Heroes.why_not_evolve(hero, id, data)
 		_evolve_btn.disabled = why != ""
 		_evolve_btn.text = "Evolve" if why == "" else (why.replace(" first", "\nfirst") if (why.begins_with("Lv.") or why.begins_with("Pilot")) else ("Max" if why == "Max stars" else "Evolve"))
 	else:
 		var gate_txt := "" if Heroes.gate_open(data, id) else ("\nBeat the first boss (stage %d): he joins you for free" % Heroes.gate(id))   # the reward for the first boss (Heroes.boss_gift)
-		_hero_line.text = "%s\n%s\n%s%s" % [h.blurb, h.passive, "Not for sale" if Heroes.gift_locked(data, id) else Heroes.cost_text(id), gate_txt]   # who he is first (a line of flavour), then his passive and price
+		_hero_line.text = "%s\n%s\n%s%s" % [h.blurb, p_txt, "Not for sale" if Heroes.gift_locked(data, id) else Heroes.cost_text(id), gate_txt]   # who he is first (a line of flavour), then his passive and price
 		_unlock_btn.text = "Beat the first boss" if Heroes.gift_locked(data, id) else "Unlock"
 		_crystal_btn.visible = _crystal_btn.visible and not Heroes.gift_locked(data, id)
 		_unlock_btn.disabled = not (Heroes.gate_open(data, id) and Heroes.can_afford(data, id))
@@ -3571,6 +3583,22 @@ func _weapon_info(wlayer: Control, hid: String, eq: String) -> void:
 		v.add_child(trait_box)
 	v.add_child(_mastery_card(Arsenal.key(hid, eq_cls), wlayer))
 	v.add_child(_mastery_track(Arsenal.key(hid, eq_cls)))
+	# the small steps at Lv.5, 15 and 25 (WeaponSteps rows 0, 2, 4): no chip, always on once reached. The fight has
+	# always given them; no page named them (night round 5). Here, not on the ladder: three more rows there squeezed
+	# the weapon picture at the top of the page.
+	var s_col := Heroes.element_color(Heroes.element_of(hid))
+	var s_lv_now := _lvl(eq)
+	var s_rows: Array = []
+	for si in [0, 2, 4]:
+		var sst: Dictionary = WeaponSteps.step(eq, Heroes.style_of(hid), si)
+		if sst.is_empty() or String(sst.get("name", "")) == "":
+			continue
+		var s_at: int = int(WeaponSteps.LEVELS[si])
+		s_rows.append(_step_row(str(s_at), String(sst.get("name", "")), String(sst.get("text", "")), "live" if s_lv_now >= s_at else "later", s_col, "IN USE" if s_lv_now >= s_at else ""))
+	if not s_rows.is_empty():
+		v.add_child(UIKit.header("Level steps"))
+		for r in s_rows:
+			v.add_child(r)
 	var cap := Arsenal.cap(_read(), hid)
 	if cap < GearData.MAX_LEVEL:
 		var cl := UIKit.label("Lv.%d is as far as it goes for now. Ascend %s to raise the cap." % [cap, String(Heroes.ROSTER[hid].name)], 11, UIKit.MUTED, HORIZONTAL_ALIGNMENT_CENTER)

@@ -57,7 +57,7 @@ const CARDS := {
 		"desc": "Hit harder from far away"},
 	# defence
 	"aegis":           {"name": "Aegis",           "family": "pilot",  "rarity": "uncommon",  "max": 5, "icon": "nav_gear",
-		"desc": "More health and a shield of light"},
+		"desc": "More health, wrapped in light"},
 	"reinforced_hull": {"name": "Reinforced Hull", "family": "base",   "rarity": "common",    "max": 5, "icon": "chest",
 		"desc": "A tougher base, repaired now"},
 	"shield_recharge": {"name": "Shield Recharge", "family": "base",   "rarity": "uncommon",  "max": 5, "icon": "chest", "from_level": 4,
@@ -247,7 +247,7 @@ const LEVELS := {
 	"point_blank": ["Close enemies take +15%", "Close enemies take +30%", "Close enemies take +45%", "Close enemies take +55%", "Close enemies take +70%"],
 	"far_reach": ["Far enemies take +12%", "Far enemies take +24%", "Far enemies take +36%", "Far enemies take +45%", "Far enemies take +60%"],
 	"frost_rounds": ["Hits slow enemies 15%", "Hits slow enemies 30%", "Hits slow enemies 45%", "Hits slow enemies 50%", "Hits slow enemies 60%"],
-	"burst_fire": ["2-shot bursts", "3-shot bursts", "Bursts fire closer together", "4-shot bursts", "5-shot bursts"],
+	"burst_fire": ["2-shot bursts", "3-shot bursts", "Bursts come faster", "4-shot bursts", "5-shot bursts"],
 	"piercing_rounds": ["Shots pierce 1 enemy", "Shots pierce 2 enemies", "Shot damage +6%", "Shots pierce 3 enemies", "Shots pierce 4 enemies, damage +8%"],
 	"chain_spark": ["Every 5th shot chains to 1 enemy", "Chains to 2 enemies", "Every 4th shot chains", "Chains to 3 enemies", "Chains to 4 enemies, sparks +50%"],
 	"split_shot": ["A side shot every 4th volley", "Every 3rd volley", "2 side shots", "Every 2nd volley", "Side shots hit almost as hard"],
@@ -257,7 +257,7 @@ const LEVELS := {
 	"ricochet": ["Shots bounce on to 1 more enemy", "Bounce on to 2 enemies", "Bounces keep more of their hit", "Bounce on to 3 enemies", "Bounces lose no damage"],
 	"shrapnel": ["A kill throws 4 shards", "Shards hit harder", "6 shards", "Shards hit harder", "8 shards, hit harder"],
 	# defense
-	"aegis": ["+30 HP and a light shield", "+30 HP", "+30 HP", "+30 HP", "+40 HP"],
+	"aegis": ["+30 HP", "+30 HP", "+30 HP", "+30 HP", "+40 HP"],
 	"reinforced_hull": ["Base shield +30, hull +20", "Base shield +30, hull +20", "Base shield +30, hull +20", "Base shield +30, hull +20", "Base shield +40, hull +25"],
 	"shield_recharge": ["Shield heals 1% a second", "Shield heals 2% a second", "Shield heals 3% a second", "Shield heals 3.5% a second", "Shield heals 4.5% a second"],
 	"mirror_shell": ["Stopped shots fly back (50%)", "Fly back at 65%", "Fly back at 80%", "Fly back at 90%", "Fly back at full damage"],
@@ -271,14 +271,14 @@ const LEVELS := {
 	# hero cards
 	"rook_twin": ["Every 4th shot fires twice", "Every 3rd shot fires twice", "Twins hit 40% harder", "Every 2nd shot fires twice", "Twins hit 80% harder"],
 	"sparks_weld": ["Every 3rd shot arcs to 1 enemy", "Arcs to 2 enemies", "Every 2nd shot arcs", "Arcs to 3 enemies", "Every shot arcs"],
-	"frost_freeze": ["Hits slow enemies 12%", "Hits slow enemies 24%", "Hits slow enemies 36%", "Hits slow enemies 48%", "Hits slow enemies 60%"],
+	"frost_freeze": ["Hits slow enemies 12% more", "Hits slow enemies 24% more", "Hits slow enemies 36% more", "Hits slow enemies 48% more", "Hits slow enemies 60%"],
 	"hollow_phase": ["Shots pierce 1 enemy", "Shots pierce 2 enemies", "Shot damage +6%", "Shots pierce 3 enemies", "Shots pierce 4 enemies, damage +8%"],
 	"nyx_mark": ["Crit rate +8%, crits 15% harder", "Crit rate +8%, crits 15% harder", "Crit rate +8%, crits 15% harder", "Crit rate +8%, crits 15% harder", "Crit rate +10%, crits 40% harder"],
 	"ember_burn": ["Hits set enemies burning", "Burns longer and hotter", "Burns longer and hotter", "Burns longer and hotter", "Burns much longer and hotter"],
 	"orbit_sight": ["Far enemies take +8% damage", "Far enemies take +16%", "Far enemies take +24%", "Far enemies take +32%", "Far enemies take +45%"],
 	"gizmo_scrap": ["Every 5th shot throws a stray bolt", "Every 4th shot", "Stray bolts bounce to a second enemy", "Every 3rd shot", "Stray bolts hit harder"],
 	"tundra_paw": ["Every 5th shot hits twice as hard and shoves", "Every 4th shot", "Heavy shots slow their enemy 40%", "Every 3rd shot", "Heavy shots hit 3x"],
-	"inkwell_stain": ["Hits coat enemies: +8% damage taken", "Coated enemies take +16%", "Coated enemies are slowed 15%", "Coated enemies take +24%", "Coated enemies take +34%"],
+	"inkwell_stain": ["Hits coat enemies: +8% damage taken", "Coated enemies take +16%", "Coated enemies slowed 15% more", "Coated enemies take +24%", "Coated enemies take +34%"],
 	"mirage_wisp": ["Every 5th shot looses a seeking wisp", "Every 4th shot", "Wisps hit 25% harder", "Every 3rd shot", "Wisps hit 50% harder"],
 	"blaze_fury": ["Close enemies take +10% damage", "Close enemies take +20%", "Close hits knock enemies back", "Close enemies take +30%", "Close enemies take +45%"],
 }
@@ -321,7 +321,7 @@ const FUSIONS := {
 	"sig_orbit":  {"name": "Eclipse",       "parts": ["orbit_sight", "far_reach"], "rarity": "fusion", "max": 1, "desc": "A ring that pushes enemies away", "stats": ["+25% damage, -15% damage taken", "Shots at the top of the sky always crit"]},
 	"sig_gizmo":  {"name": "Scrap Halo",    "parts": ["gizmo_scrap", "magnet"], "rarity": "fusion", "max": 1, "desc": "A whirl of scrap around you", "stats": ["+25% damage, -15% damage taken", "The ring shakes coins loose", "Stray bolts hit full strength"]},
 	"sig_tundra": {"name": "Permafrost",    "parts": ["tundra_paw", "heavy_caliber"], "rarity": "fusion", "max": 1, "desc": "A ring of freezing cold", "stats": ["+25% damage, -15% damage taken", "The ring freezes enemies now and then", "Heavy shots freeze what they hit"]},
-	"sig_inkwell": {"name": "Deep Ink",     "parts": ["inkwell_stain", "aegis"], "rarity": "fusion", "max": 1, "desc": "A ring of ink around you", "stats": ["+25% damage, -15% damage taken", "Coated enemies cannot shoot"]},
+	"sig_inkwell": {"name": "Deep Ink",     "parts": ["inkwell_stain", "aegis"], "rarity": "fusion", "max": 1, "desc": "A ring of ink around you", "stats": ["+25% damage, -15% damage taken", "Coated enemies cannot shoot (not bosses)"]},
 	"sig_mirage": {"name": "Fox Lights",    "parts": ["mirage_wisp", "seeker"], "rarity": "fusion", "max": 1, "desc": "A ring of fox fire around you", "stats": ["+25% damage, -15% damage taken", "The ring sends wisps at enemies", "Each wisp jumps to a second enemy"]},
 	"sig_blaze":  {"name": "Corona",        "parts": ["blaze_fury", "point_blank"], "rarity": "fusion", "max": 1, "desc": "A blazing ring of pride", "stats": ["+25% damage, -15% damage taken", "+5% damage per enemy in the ring (up to +25%)", "Close hits set enemies alight"]},
 }

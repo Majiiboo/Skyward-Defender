@@ -16,7 +16,7 @@ const CHEST_CRYSTALS := [5, 10, 30]   # (were 10 / 20 / 40: the first two of pla
 # "at" = how many of the planet's ten stages must be cleared before the note opens
 const STORY := [
 	[{"at": 0, "title": "First contact", "text": "Pilot, the swarms that hit our colonies come from this planet. You are all we could get down there. Hold the base, thin them out, and find what is breeding them."},
-	 {"at": 5, "title": "Something bigger", "text": "That was a young one. The scans show the same shape far below, ten times the size. The swarm is guarding its mother."},
+	 {"at": 5, "title": "Something bigger", "text": "That was one of her guards. The scans show something ten times its size far below. The swarm is guarding its mother."},
 	 {"at": 10, "title": "The Hive Mother falls", "text": "She is down, and the swarm did not scatter. It turned, all at once, toward the Scrap Belt. Bugs do not do that on their own. Follow them."}],
 	[{"at": 0, "title": "The Scrap Belt", "text": "A ring of dead ships, ours and older. The bugs came here for a reason: something in the wreckage is building machines, and it builds fast."},
 	 {"at": 5, "title": "Made, not born", "text": "We opened one up. No pilot, no nest: it was put together from our own wrecks. Somebody is using the junk as a factory."},

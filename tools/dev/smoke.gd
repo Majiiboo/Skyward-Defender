@@ -103,6 +103,7 @@ func _initialize() -> void:
 	_check_infra()
 	_check_night_round2()
 	_check_night_round4()
+	_check_night_round5()
 	await _check_forge_guide()   # (it waits two frames for the Forge page to build itself)
 	await _check_home_sweep()    # (after it: Home is built on a test save and needs a few frames)
 	await _check_heroes_page()   # (the Heroes page itself: it waits for the page to build too)
@@ -5159,3 +5160,50 @@ func _check_night_round2() -> void:
 	_expect(hub_src.count("_clear_ask()") >= 2 and hub_src.contains("Promotion.clear_ask(ps)") and FileAccess.get_file_as_string("res://stage_map.gd").contains("Promotion.clear_ask(d)") and FileAccess.get_file_as_string("res://quests.gd").contains("Promotion.clear_ask(qd)"), "round2: every Campaign PLAY must clear a leftover mode request")
 	# 16. a save that has used AUTO gets no beginner ring
 	_expect(bat.contains("and not sv.has(\"auto_play\")"), "round2: an old save that used AUTO must not get its first-fight ring")
+
+func _check_night_round5() -> void:
+	var bat5 := FileAccess.get_file_as_string("res://battle.gd")
+	var BAT = load("res://battle.gd")
+	# 1. side shots, small shells, Eight Arms and Mirror Image copy the volley's own main shot
+	_expect(bat5.contains("var big_b: Dictionary = main_nb") and bat5.contains("var main_b: Dictionary = main_nb") and bat5.contains("var last: Dictionary = main_nb"), "round5: side shots must copy the volley's main shot, not the last bullet")
+	# 2. the Arsenal Volley echo does not use up a count
+	_expect(bat5.contains("var vn: int = _volley_n") and bat5.contains("_volley_n = vn"), "round5: the Arsenal Volley echo must not shift the 4-volley count")
+	# 3. slows: Ink Stain Lv.3 on the stream, Deep Freeze on top of the chill, a frost hit never lowers a slow, a slow wears off
+	_expect(bat5.contains("float(w.get(\"coat_slow\", 0.25)) + (0.15 if _stain_slow else 0.0)"), "round5: Ink Stain Lv.3 must slow stream-coated enemies")
+	_expect(bat5.contains("minf(shot_chill + 0.12 * _freeze_level, 0.6)") and bat5.contains("e.slow = maxf(float(e.get(\"slow\", 0.0)), shot_chill)"), "round5: Deep Freeze stacks on the shot's chill; a frost hit keeps a stronger slow")
+	_expect(bat5.contains("if float(e.slow_t) <= 0.0:\n\t\t\t\te.slow = 0.0"), "round5: a slow must wear off with its timer")
+	# 4. blind and frozen spitters hold their fire, also under a booster; a blinded Nimbus holds its lightning
+	_expect(bat5.contains("if e.fire_t <= 0.0 and e.pos.y > 40.0 and float(e.get(\"freeze_t\", 0.0)) <= 0.0 and not _hk_blind(e):") and bat5.contains("if def.has(\"fire_every\") and float(e.get(\"freeze_t\", 0.0)) <= 0.0 and not _hk_blind(e):"), "round5: a blinded or frozen spitter must not fire under a booster")
+	# 5. base: support drone needs the Hangar this fight fields; Ram knocks pickers off; Warden guards with any pod; Repair Bay reads hull once
+	_expect(bat5.contains("_base_slots.has(\"hangar\")") and not bat5.contains("DroneData.support_open(sv)) else"), "round5: the support drone must fly only with a fielded Hangar")
+	var ram_at := bat5.find("\t\t\"plating\":\n\t\t\tfor e in caught:\n\t\t\t\tif e.has(\"pick_at\"):")
+	_expect(ram_at > 0, "round5: the Ram pulse must knock pickers off the shield")
+	_expect(bat5.find("if body.has(\"guard\"):") < bat5.find("match DroneData.pod_job(String(_drone.pod)):"), "round5: the Warden must guard before the support pods return")
+	_expect(bat5.contains("(2.0 if low else 1.0), hull_max)") and bat5.contains("(WAVE_PATCH + _base_repair * (2.0 if low else 1.0))"), "round5: Repair Bay doubles both repairs from one reading")
+	# 6. the NEW ENEMY card uses the enemy's real name
+	_expect(bat5.contains("var nm: String = String(StageData.ENEMIES[id].get(\"name\""), "round5: the new-enemy card must use the real name")
+	# 7. the Stats sheet builds his weapon as the fight does
+	var ow: Dictionary = BAT.menu_weapon("orbit", "frost_rifle", 1, 1)   # (his rifle: the class row says 10 shots a second, his own sniper round one)
+	var ocls := "main"
+	var ohw: Dictionary = Dictionary(BAT.HERO_WPN.orbit).get(ocls, {})
+	_expect(ohw.has("interval") and is_equal_approx(float(ow.interval), float(ohw.interval)), "round5: menu_weapon must lay Orbit's own row over the class (%s)" % str(ow.get("interval")))
+	_expect(not ohw.has("damage") or is_equal_approx(float(ow.damage), float(ohw.damage)), "round5: menu_weapon must use Orbit's own damage (%s)" % str(ow.get("damage")))
+	var gsrc := FileAccess.get_file_as_string("res://gear.gd")
+	_expect(gsrc.contains("BATTLE.menu_weapon(") and gsrc.contains("WeaponSteps.bonus(s_cls"), "round5: the Stats sheet must read the weapon the fight builds")
+	# 8. a hero's passive is shown at his own step (a grade 4 hero arrives on step 4)
+	_expect(gsrc.contains("[h.blurb, p_txt, ") and Heroes.passive_text("ember", 4) != String(Heroes.ROSTER.ember.passive), "round5: a locked hero's passive must read at his grade's step")
+	_expect(gsrc.contains("_step_row(str(s_at)"), "round5: the weapon's Lv.5 / 15 / 25 steps must be shown somewhere")
+	# 9. words that matched nothing
+	_expect(String(Cards.LEVELS.aegis[0]) == "+30 HP" and String(Cards.LEVELS.burst_fire[2]) == "Bursts come faster", "round5: Aegis and Burst Fire Lv.3 say what they do")
+	_expect(String(Heroes.ABILITY_UPS.gizmo[2].text).begins_with("About one enemy in three"), "round5: Loose Change says one in three")
+	_expect(StageIntel.line("gunner") == "Fires at your hero" and StageIntel.line("spitter") == "Spits goo at you", "round5: the Home stage sheet says what an enemy does (%s)" % StageIntel.line("gunner"))
+	_expect(not FileAccess.get_file_as_string("res://campaign.gd").contains("That was a young one"), "round5: the stage 5 note must not call the Thornwing a young Hive Mother")
+	# 10. every enemy intro fits the two lines of its card (236 px, size 11, the HUD font)
+	var hf: Font = load("res://fonts/inter_text.tres")
+	var two: float = hf.get_height(11) * 2.0 + 1.0
+	for eid in StageData.ENEMIES:
+		var it := String(StageData.ENEMIES[eid].get("intro", ""))
+		if it == "":
+			continue
+		var sz: Vector2 = hf.get_multiline_string_size(it, HORIZONTAL_ALIGNMENT_LEFT, 236.0, 11)
+		_expect(sz.y <= two, "round5: the %s intro is cut off on its card (%d px over 2 lines): %s" % [eid, roundi(sz.y - two), it])
