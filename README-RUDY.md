@@ -1,7 +1,7 @@
 # Skybound Defender — source package for Rudy
 
 This is the full Godot project for the game you have been playtesting.
-Build 1.0-dev461 (version/code=461 and version/name="1.0-dev461" in export_presets.cfg). The phone installs over an existing app only if the version code is HIGHER than the installed one and the APK is signed with the same key. Each push raises the build by the number of updates it carries (dev167 + 4 updates = dev171).
+Build 1.0-dev462 (version/code=462 and version/name="1.0-dev462" in export_presets.cfg). The phone installs over an existing app only if the version code is HIGHER than the installed one and the APK is signed with the same key. Each push raises the build by the number of updates it carries (dev167 + 4 updates = dev171).
 Package name: com.skybound.defender. Main scene: hub.tscn (the Home screen).
 
 ## What you need to open it
@@ -2188,6 +2188,21 @@ Other useful files:
 - menu_style.gd / menu_anim.gd — shared button look and press animation.
 - export_presets.cfg — the Android export settings. Do not change the
   version code to a lower number; the next build must be 54 or higher.
+
+## dev462: the night's sixth round - measured and made lighter (1 update since dev461)
+
+Played on the PC only (quick check, long check 78 of 78). Nothing looks or plays differently.
+
+- **The fight does less work a frame** at a stage-60 crowd (about 12% less script time; the hero figure half as
+  much). Measured on the PC only: how it feels on your phone is still to be seen.
+- **Two leaks closed:** every lost fight (and every Heroes-page visit) left a few hidden objects behind; over a
+  long session they piled up. Now flat.
+- **Fewer save writes:** the end of a fight writes the save once instead of five times; Home after a fight two
+  times instead of five.
+- **Pages open faster on later visits** (their pictures are kept instead of loaded again): the card book, Campaign
+  trail, Collection, Forge and the pod opening most of all; the Expedition board, Forge and Star Chart are loaded
+  ahead with the rest.
+- Details with all numbers: REVIEW-night-round6.md.
 
 ## dev461: the night's fifth round - everything does what it says (1 update since dev460)
 
