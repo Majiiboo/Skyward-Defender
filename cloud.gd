@@ -36,6 +36,11 @@ static func available() -> bool:
 			return ClassDB.class_exists(IOS_CLASS)
 	return false
 
+# Is there a sign-in the title screen should offer (its "Sign in" button, title.gd)? False until the Play Games
+# sign-in in the TODO block below is wired; then: available() and not signed_in().
+static func sign_in_offered() -> bool:
+	return false
+
 static func signed_in() -> bool:
 	return available() and _signed_in
 

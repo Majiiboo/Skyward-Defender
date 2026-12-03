@@ -166,6 +166,8 @@ of each REVIEW file. Decided 2026-12-01: healing from a building, drone or card 
 - cards.gd: power cards, evolutions (FUSIONS), bonds, unlock levels, weighted draw.
 - base.gd (buildings, perks, links, evolutions, Core Pulse shapes), base_deck.gd,
   research.gd + research_page.gd, forge.gd, parts.gd, materials.gd.
+- Title (the first scene, run/main_scene): title.gd + title.tscn (logo moment, real loading ahead of Home,
+  TAP TO START, hidden Sign in; Luna's pictures from title/ via tools/cut_title.gd; REVIEW-title-screen.md).
 - Menus: hub.gd (Home), gear.gd (Heroes: hero, weapons, base, drone tabs), store.gd,
   modes.gd, quests.gd, settings.gd, stage_map.gd (Campaign), season_page.gd, ui_kit.gd
   (every shared control and motion helper), flow.gd (page changes), nav_dock.gd + nav_icon.gd,
