@@ -2800,9 +2800,8 @@ func _update_bullets(delta: float) -> void:
 				if _hq_k == HeroQuests.CODE_CRIT and b.get("lucky", false) and not b.get("drone", false) and not b.has("src"):
 					_hq_n += 1   # HERO QUESTS: a crit of his (Nyx)
 				# a shielded variant's bubble (and a Geode's ward) first: what is counted and shown is what gets through,
-				# as everywhere else (_sp_hit, _hk_hurt). The blast and the arcs below use the hit's own strength: this
-				# bug's bubble does not shield its neighbours (sweep 2026-12-02: a "10" floated over an unhurt bubble)
-				var raw: float = dmg
+				# as everywhere else (_sp_hit, _hk_hurt). The blast and the arcs below use what got through, as before
+				# (whether a bubble should shield its neighbours is a balance question; sweep 2026-12-02: a "10" floated over an unhurt bubble)
 				dmg = _through_shield(e, dmg)
 				stat_pilot_dmg += minf(dmg, maxf(e.hp, 0.0))
 				_hevo_count(b, dmg, e)   # the hero s row, the drone s, or the evolution that fired it
@@ -2856,7 +2855,7 @@ func _update_bullets(delta: float) -> void:
 				shake = maxf(shake, float(hfeel.hit_shake) if hsh != "" else 0.0)
 				if float(b.get("splash", 0.0)) > 0.0:
 					var own_bu: bool = WeaponSteps.BUILD_UP.has(_shot_key)   # Sparks / Nyx: their build-up is for the ONE bug hit, not the bugs around it
-					var sdmg: float = (raw / ramp_x) if own_bu else raw
+					var sdmg: float = (dmg / ramp_x) if own_bu else dmg
 					var hq_blast: bool = _hq_k == HeroQuests.CODE_BLAST and not b.get("drone", false) and not b.has("src")
 					if hq_blast:
 						_hq_n += 1   # HERO QUESTS: the enemy his blast hit, and below each one it caught (Hollow)
@@ -2898,11 +2897,11 @@ func _update_bullets(delta: float) -> void:
 						Sfx.play("boom", rng.randf_range(0.94, 1.06))
 						hitstop = maxf(hitstop, 0.03)
 				if int(b.get("weld", 0)) > 0:   # Arc Weld (Sparks card)
-					_chain(e, int(b.weld), raw * 0.6)
+					_chain(e, int(b.weld), dmg * 0.6)
 				if int(b.get("spark", 0)) > 0:
 					if _hq_k == HeroQuests.CODE_ARC and not b.get("drone", false):
 						_hq_n += 1   # HERO QUESTS: a bolt of his that arcs on (Sparks)
-					_chain(e, int(b.spark), raw * (0.5 + (float(_steps.get("arc_dmg", 0.0)) if b.get("arc", false) else 0.0)) * _chain_mult)
+					_chain(e, int(b.spark), dmg * (0.5 + (float(_steps.get("arc_dmg", 0.0)) if b.get("arc", false) else 0.0)) * _chain_mult)
 				# Void set bonus: every 5th bolt flies on through
 				hit = not b.get("pierce", false)
 				if b.has("pass_splash"):   # Gizmo s gear: it rolled through this bug, the burst waits for the next

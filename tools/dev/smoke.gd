@@ -214,7 +214,7 @@ func _check_fight_sweep() -> void:
 	bn.bullets = [{"pos": Vector2(240.0, 200.0), "vel": Vector2.ZERO, "dmg": 1.0, "r": 6.0, "tid": -1, "col": "cyan", "big": false, "pierce": false, "hits": []}]
 	bn._update_bullets(0.0)
 	_expect(is_equal_approx(float(se.hp), 50.0) and is_equal_approx(float(se.shield_hp), 5.0) and is_zero_approx(bn.stat_pilot_dmg), "a hit the bubble takes is not counted as damage done (stat %.2f, bubble %.2f)" % [bn.stat_pilot_dmg, float(se.shield_hp)])
-	_expect(src.contains("var sdmg: float = (raw / ramp_x) if own_bu else raw") and src.contains("_chain(e, int(b.weld), raw * 0.6)"), "a bubble on the bug hit does not stop the blast and the arcs on its neighbours")
+	_expect(src.contains("var sdmg: float = (dmg / ramp_x) if own_bu else dmg") and src.contains("_chain(e, int(b.weld), dmg * 0.6)") and not src.contains("var raw: float = dmg"), "the blast and the arcs carry what got through the bubble, as before the sweep (no balance change)")
 	bn.enemies = []
 	# 5 + 6. a Gold Rush wave pushed on by the timer pays nothing; a lost bounty says the power is back
 	_expect(src.contains("if prev_kind == \"gold\" and not forced:"), "a Gold Rush wave pays its pile only when cleared")
@@ -2982,7 +2982,7 @@ func _check_four_weapons() -> void:
 	_expect(float(nx3.get("ramp_hit", 0.0)) > 0.0 and int(nx3.get("burst", 0)) == 4 and int(nx3.get("blade_pierce", 0)) == 1, "Nyx's blades cut deeper on one bug and keep their shape")
 	_expect(WeaponSteps.form_mods("dual_minis", "scavenger", 1).is_empty() and not WeaponSteps.form_mods("dual_minis", "solar", 3).has("ramp_hit") and not WeaponSteps.form_mods("frost_rifle", "frost", 3).has("ramp_hit") and not GearData.form_mods("dual_minis", 3).has("ramp_hit"), "the build-up is theirs alone, and not before Lv.10")
 	var bsrc: String = FileAccess.get_file_as_string("res://battle.gd")
-	_expect(bsrc.contains("not own_bu and float(_weapon().get(\"ramp_hit\"") and bsrc.contains("(raw / ramp_x) if own_bu else raw"), "Sparks' build-up stays on the bug he hits: his blast neither builds it up on the bugs around nor carries it to them (Orbit's focus is his own)")
+	_expect(bsrc.contains("not own_bu and float(_weapon().get(\"ramp_hit\"") and bsrc.contains("(dmg / ramp_x) if own_bu else dmg"), "Sparks' build-up stays on the bug he hits: his blast neither builds it up on the bugs around nor carries it to them (Orbit's focus is his own)")
 	_expect(is_equal_approx(float(WeaponSteps.bonus("main", "orbit", 25).range_x), 1.0) and int(WeaponSteps.bonus("main", "orbit", 30).sure_every) == 3 and int(WeaponSteps.bonus("main", "frost", 30).sure_every) == 0, "the sniper rifle has its own milestones")
 	_expect(Chips.every("frag", "main", "orbit") < Chips.every("frag", "sidearm") and Chips.every("frag", "main", "frost") == Chips.every("frag", "main") and Chips.every("frag", "main", "nyx") < Chips.every("frag", "main"), "chips count rounds and blades at their own pace")
 	_expect(String(Mastery.track("orbit:main")[4].name) != String(Mastery.TRACKS["main"][4].name) and Mastery.track("frost:main") == Mastery.TRACKS["main"] and Mastery.track("orbit:main").size() == Mastery.STEPS, "the sniper rifle s last mastery step is its own")

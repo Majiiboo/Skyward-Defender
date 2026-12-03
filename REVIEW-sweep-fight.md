@@ -120,3 +120,13 @@ skipping the assist; I made it wait instead, so it is not wasted.
 - Balance: a few fixes move it slightly. The blast and arcs are a little stronger next to shielded or warded
   enemies (as before the bubbles came), Execute kills on resisting planets, Second Wind saves once, Gold Rush pays
   only when cleared. Not measured beyond the short run above.
+
+## Fixed after review
+- **Item 4 changed balance; taken back.** The sweep let the blast and the arcs (Arc Weld, Chain Spark) hit the
+  neighbours with the full hit, before the bubble or Geode ward of the enemy hit. Before the sweep they carried what
+  got through, so blast and arc heroes would have done up to 1/WARD_KEEP more area damage against warded packs.
+  Now: the number and the damage list still show what got through (the real fix), and the blast and the arcs carry
+  what got through, exactly as before the sweep. No balance change. The balance note above ("the blast and arcs are
+  a little stronger next to shielded or warded enemies") no longer holds.
+- Open for Rudy: should a bubble on one enemy also soften the blast on the enemies around it? (It does, as always.)
+- Smoke checks updated (fight sweep item 4, Sparks' build-up). Smoke OK.
