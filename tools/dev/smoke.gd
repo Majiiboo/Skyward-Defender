@@ -5378,4 +5378,13 @@ func _check_gameplay_polish() -> void:
 	bn.free()
 	_expect(bsrc.contains("if not e.get(\"boom_kill\", false):") and bsrc.contains("o[\"boom_kill\"] = true") and bsrc.contains("_boss_falling = false   # she is gone"), "polish: bugs killed by her burst drop no lava, wreck or spores; the flag clears when she is gone")
 	# 10. sparks, gem drift and boss pieces slow per second, not per frame
+	# 11. the phone's Back does nothing while the planet briefing holds the fight
+	var bb = load("res://battle.gd").new()
+	var card := Control.new()
+	bb._brief_panel = card
+	bb.paused = true
+	bb._toggle_pause()
+	_expect(bool(bb.paused), "polish: Back does not unpause the fight behind the planet briefing")
+	card.free()
+	bb.free()
 	_expect(bsrc.contains("s.vel *= pow(0.92, delta * 60.0)") and bsrc.contains("g.vel.x *= pow(0.98, delta * 60.0)") and bsrc.contains("sh.vel.x *= pow(0.985, delta * 60.0)") and not bsrc.contains("s.vel *= 0.92\n"), "polish: the fades are per second")

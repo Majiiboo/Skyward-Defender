@@ -4634,6 +4634,8 @@ func _confirm_leave() -> void:
 	UIKit.pop_in(p)
 
 func _toggle_pause() -> void:
+	if _brief_panel != null and is_instance_valid(_brief_panel) and not _brief_panel.is_queued_for_deletion():
+		return   # the planet briefing holds the fight until Launch: Back must not unpause it behind the card (or open the menu under it)
 	if _cards_open:
 		_toggle_cards()
 		return
@@ -7360,6 +7362,8 @@ func _toggle_cards() -> void:
 
 # The first time a player reaches a planet (its first stage), a comms message from base
 # says where they are; the battle waits until they tap Launch. Save "areas_briefed".
+var _brief_panel: Control = null   # the planet briefing while it shows: it holds the fight itself (paused), outside the pause menu
+
 func _maybe_brief() -> void:
 	if _preview or run_mode:   # (an Expedition names no planet: no briefing)
 		return
@@ -7411,11 +7415,13 @@ func _maybe_brief() -> void:
 	go.custom_minimum_size = Vector2(0, 46)
 	go.pressed.connect(func():
 		paused = false
+		_brief_panel = null
 		panel.queue_free())
 	v.add_child(go)
 	box.add_child(v)
 	panel.add_child(box)
 	add_child(panel)
+	_brief_panel = panel   # (the phone's Back leaves the briefing alone: _toggle_pause)
 	# the message types itself out, like a radio transmission
 	var full: String = a.brief
 	box.modulate.a = 0.0
