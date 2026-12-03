@@ -42,7 +42,7 @@ extends Control
 
 const COIN := "coins"                        # a recipe's price sits in a forge slot like any ingredient
 const ALL := "*all"                          # the shelf's last Merge tile: every SPARE set
-const WHERE := "Alloy drops in every fight, Cells from tough enemies and boss stages, Cores from bosses."
+const WHERE := "Alloy: every fight. Cells: tough enemies, boss stages. Cores: bosses."
 const TILE_H := 112.0
 const RESERVE_LEVELS := 5                    # merging keeps the parts of this many next weapon levels
 const GOALS := ["3 of the same part make 1 better part", "Turn spare parts into what upgrades need"]
@@ -825,7 +825,7 @@ func _paint() -> void:
 	elif _recipe != "":
 		_note.text = String(Materials.recipe(_recipe).get("desc", ""))
 	else:
-		_note.text = "Recipes turn spare parts into what high levels and stars ask for."
+		_note.text = " "   # (the goal line above and the machine's screen already say it: no third telling)
 
 # what the forge box holds and promises, from the page's state
 func _paint_box() -> void:
