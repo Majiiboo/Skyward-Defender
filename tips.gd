@@ -10,8 +10,8 @@ extends RefCounted
 const TIPS := {
 	"patrol":        {"title": "PATROL FARMS FOR YOU", "text": "Your pilot farms a cleared stage while you are away: coins, parts, now and then a gear copy. Collect here."},
 	"stage_map":     {"title": "THE STAGE MAP", "text": "Tap the stage name to see every stage, its stars and what it drops."},
-	"elite":         {"title": "ELITE UNLOCKED", "text": "Cleared stages, bugs almost twice as tough, better parts. Switch here when you feel strong."},
-	"red_dots":      {"title": "A RED DOT MEANS A REWARD", "text": "Anywhere you see a red dot, something is waiting: a finished task, a gift, a merge. Tap it."},
+	"elite":         {"title": "ELITE UNLOCKED", "text": "Your stages again, much tougher. Better loot."},
+	"red_dots":      {"title": "A RED DOT MEANS A REWARD", "text": "A red dot means something is waiting. Tap it."},
 	"gear_upgrade":  {"title": "UPGRADE YOUR GEAR", "text": "Coins make the piece you wear stronger. Every slot boosts one battle stat; every 5 levels is a milestone."},
 	"gear_kits":     {"title": "SAVED KITS", "text": "Save what you wear, your turrets and your drone as a kit, and switch kits in one tap."},
 	"turrets":       {"title": "TURRETS GUARD THE BASE", "text": "Pick a turret, place it on a mount, then upgrade its ATK, Rate and Range. More mounts open as you clear stages."},
@@ -19,9 +19,9 @@ const TIPS := {
 	"workshop":      {"title": "THE WORKSHOP", "text": "Three parts of one kind merge into one of the next: Alloy into Cells, Cells into Cores. Higher upgrades need them."},
 	"workshop_gear": {"title": "GEAR COPIES", "text": "Stages and Patrol drop copies of gear. Three copies of one rarity merge into the next rarity, which raises that piece's level cap."},
 	"quick_merge":   {"title": "QUICK MERGE", "text": "Merges every Common and Uncommon stack at once. Rare and above you merge by hand, so you keep what you like."},
-	"promotion":     {"title": "RANK TRIALS", "text": "One hard stage per rank. Win it once and you are promoted for good: more damage and a tougher base, forever."},
-	"calendar":      {"title": "YOUR DAILY GIFT", "text": "A gift every day you come back; day 7 is the big one. Missing a day does not reset the week."},
-	"cards":         {"title": "POWER CARDS", "text": "Gems fill your run level; each level offers three cards. Pick one: they stack for the whole stage."},
+	"promotion":     {"title": "RANK TRIALS", "text": "One hard fight per rank. Win it, keep the power."},
+	"calendar":      {"title": "YOUR DAILY GIFT", "text": "A gift every day you come back. Day 7 is the big one."},
+	"cards":         {"title": "POWER CARDS", "text": "Collect gems to level up. Each level, pick a card."},
 }
 static var active := false
 const ENABLED := false   # Rudy (dev166 playtest): off until the tips are redone for new elements only

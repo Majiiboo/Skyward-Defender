@@ -417,20 +417,20 @@ static func detail(host: Control, id: String, ctx: Dictionary) -> Dictionary:
 		var subl := _find_label(body, sub)
 		if subl != null:
 			subl.add_theme_color_override("font_color", LOCK_COL)
+	# FLAVOUR + NUMBERS (Rudy 2026-12-02): one short line of what it is, the numbers under it, small
+	var dl := UIKit.label(Cards.flavour(id), 14, Color(0.82, 0.87, 0.95), HORIZONTAL_ALIGNMENT_CENTER)
+	dl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	body.add_child(dl)
 	if fusion:
+		body.add_child(UIKit.stat_list(Cards.stats(id)))
 		body.add_child(_caption("Recipe"))
 		body.add_child(_recipe(id, 52.0, false))
-		var dl := UIKit.label(String(d.desc), 14, Color(0.82, 0.87, 0.95), HORIZONTAL_ALIGNMENT_CENTER)
-		dl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		body.add_child(dl)
 		body.add_child(UIKit.label(EVO_RULE, 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
 		return r
 	if top > 1:
 		body.add_child(_level_rows(Cards.level_lines(id, String(ctx.get("shape", ""))), col))
 	else:
-		var dl := UIKit.label(String(d.desc), 14, Color(0.82, 0.87, 0.95), HORIZONTAL_ALIGNMENT_CENTER)
-		dl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		body.add_child(dl)
+		body.add_child(UIKit.stat_list(Cards.stats(id)))
 	var bld := String(d.get("building", ""))
 	if d.has("bcard") and Base.BUILDINGS.has(bld):
 		body.add_child(UIKit.sheet_row(UIKit.ic(String(Base.BUILDINGS[bld].get("icon", "ic_base")), "ic_base"), "Needs the " + String(Base.BUILDINGS[bld].name), "", Cards.BLD_COLOR))

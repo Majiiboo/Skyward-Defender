@@ -125,17 +125,17 @@ static func shape(cls: String) -> String:
 #             sniper rifle, so his "main" fires a LANCE (one slow round through the whole line), not a stream
 # (the "words" say what a mode FIRES; the modes' own names are GearData.HERO_WEAPONS)
 const HERO := {
-	"orbit": {"kind": "feather", "stream_fx": "focus", "look": "", "shapes": {"main": "lance"}, "trick": ["Pierce", "Twin feathers that cross; every 3rd pair flies on through a bug"],
+	"orbit": {"kind": "feather", "stream_fx": "focus", "look": "", "shapes": {"main": "lance"}, "trick": ["Pierce", "Twin feathers that cross; every 3rd pair flies on through an enemy"],
 		"words": {"pellet": "Needle feathers", "ball": "Crossing feathers", "stream": "Focus ray", "lance": "Sniper rounds", "boulder": "Moon disc"}},
-	"gizmo": {"kind": "junk", "stream_fx": "coin", "look": "bits", "trick": ["Ricochet", "Twin bolts; each bounces on to a second bug"],
+	"gizmo": {"kind": "junk", "stream_fx": "coin", "look": "bits", "trick": ["Ricochet", "Twin bolts; each bounces on to a second enemy"],
 		"words": {"pellet": "Spinning nuts", "ball": "Bouncing bolts", "stream": "Stream of rivets", "boulder": "A gear and loose scrap"}},
-	"tundra": {"kind": "ice", "stream_fx": "slow", "look": "cone", "trick": ["Cold burst", "Twin snow lumps that burst; every 3rd burst slows the bugs around it"],
+	"tundra": {"kind": "ice", "stream_fx": "slow", "look": "cone", "trick": ["Cold burst", "Twin snow lumps that burst; every 3rd burst slows the enemies around it"],
 		"words": {"pellet": "Heavy icicles", "ball": "Snow lumps", "stream": "Cone of snow", "boulder": "Great ice shell"}},
 	"inkwell": {"kind": "ink", "stream_fx": "coat", "look": "", "trick": ["Puddle", "Twin blobs; every 3rd leaves a small puddle that slows"],
 		"words": {"pellet": "Ink blobs", "ball": "Twin blobs", "stream": "Stream of ink", "boulder": "Pooling bomb"}},
-	"mirage": {"kind": "wisp", "stream_fx": "ghost", "look": "", "trick": ["Ghost-flame", "Twin wisps that weave; every 3rd sets its bug burning in ghost-flame"],
+	"mirage": {"kind": "wisp", "stream_fx": "ghost", "look": "", "trick": ["Ghost-flame", "Twin wisps that weave; every 3rd sets its enemy burning in ghost-flame"],
 		"words": {"pellet": "Homing wisps", "ball": "Weaving wisps", "stream": "Curving flame", "boulder": "Splitting wisp"}},
-	"blaze": {"kind": "claw", "stream_fx": "haze", "look": "cone", "trick": ["Scorch", "A short, wide fan of flame-claws from each forearm; every 3rd claw sets its bug alight and shoves it back"],
+	"blaze": {"kind": "claw", "stream_fx": "haze", "look": "cone", "trick": ["Scorch", "A short, wide fan of flame-claws from each forearm; every 3rd claw sets its enemy alight and shoves it back"],
 		"words": {"pellet": "Wide claws", "ball": "Short flame cones", "stream": "Cone of heat", "boulder": "Slow sun"}},
 }
 
@@ -157,27 +157,27 @@ const ELEM_SHAPES := {"nightmare": {"main": "pellet"}}
 # the Weapon page for the second six: [style word, one line, tag, tag] per class (the twins' line is
 # their trick, HERO "trick")
 const HERO_STYLE := {
-	"orbit": {"sidearm": ["Needle", "A fast, slim feather that flies far and on through one bug; every 5th is charged", "Long range", "Pierces 1"],
+	"orbit": {"sidearm": ["Needle", "A fast, slim feather that flies far and on through one enemy; every 5th is charged", "Long range", "Pierces 1"],
 		"twin": ["", "", "Crossing", "3rd: Pierce"],
-		"main": ["Sniper round", "One slow, heavy round that flies through every bug in its line", "Slow", "Pierces all"],
-		"heavy": ["Moon drop", "A disc that rises, hangs a moment, then drops on the toughest bug", "Slow", "Hits the toughest"]},
+		"main": ["Sniper round", "One slow, heavy round that flies through every enemy in its line", "Slow", "Pierces all"],
+		"heavy": ["Moon drop", "A disc that rises, hangs a moment, then drops on the toughest enemy", "Slow", "Hits the toughest"]},
 	"gizmo": {"sidearm": ["Nut", "A fat spinning nut; every 5th is charged and bursts", "Wide", "5th bursts"],
 		"twin": ["", "", "Pairs", "Ricochet"],
-		"main": ["Rivets", "A rattling stream; now and then a rivet knocks a coin out of a bug", "Stream", "Coins"],
-		"heavy": ["Scrap", "A gear that rolls through the first bug and bursts on the second, with a handful of loose nuts and bolts thrown wide", "Scatter", "Shrapnel"]},
-	"tundra": {"sidearm": ["Icicle", "Slow, heavy and chilling; every 5th freezes its bug", "Slow", "Chills"],
+		"main": ["Rivets", "A rattling stream; now and then a rivet knocks a coin out of an enemy", "Stream", "Coins"],
+		"heavy": ["Scrap", "A gear that rolls through the first enemy and bursts on the second, with a handful of loose nuts and bolts thrown wide", "Scatter", "Shrapnel"]},
+	"tundra": {"sidearm": ["Icicle", "Slow, heavy and chilling; every 5th freezes its enemy", "Slow", "Chills"],
 		"twin": ["", "", "Bursts", "3rd: Cold burst"],
 		"main": ["Blizzard", "A short, wide cone of snow that slows hard", "Very short", "Slows hard"],
 		"heavy": ["Ice shell", "A slow, huge shell: a wide blast that chills, then a ring of icicles", "Wide blast", "Chills"]},
-	"inkwell": {"sidearm": ["Splat", "A blob that splats and slows the bugs around it", "Splats", "Slows"],
+	"inkwell": {"sidearm": ["Splat", "A blob that splats and slows the enemies around it", "Splats", "Slows"],
 		"twin": ["", "", "Pairs", "3rd: Puddle"],
-		"main": ["Ink", "Coats a bug: slowed, and it takes 15% more damage. Now and then it leaves a puddle that slows", "Coats", "Puddles"],
+		"main": ["Ink", "Coats an enemy: slowed, and it takes 15% more damage. Now and then it leaves a puddle that slows", "Coats", "Puddles"],
 		"heavy": ["Ink bomb", "A blast that leaves a large pool that slows", "Blast", "Slow pool"]},
-	"mirage": {"sidearm": ["Wisp", "A wisp that curves toward a bug; every 3rd is fired again by a decoy beside him", "Homing", "3rd: Echo"],
+	"mirage": {"sidearm": ["Wisp", "A wisp that curves toward an enemy; every 3rd is fired again by a decoy beside him", "Homing", "3rd: Echo"],
 		"twin": ["", "", "Weaving", "3rd: Ghost-flame"],
-		"main": ["Foxfire", "A ribbon that curves; bugs it touches keep burning in ghost-flame", "Curves", "Ghost-flame"],
+		"main": ["Foxfire", "A ribbon that curves; enemies it touches keep burning in ghost-flame", "Curves", "Ghost-flame"],
 		"heavy": ["Great wisp", "Splits into three seekers where it lands", "Splits", "3 seekers"]},
-	"blaze": {"sidearm": ["Claw", "A wide swipe that cuts through a bug; short range", "Short range", "Cuts through"],
+	"blaze": {"sidearm": ["Claw", "A wide swipe that cuts through an enemy; short range", "Short range", "Cuts through"],
 		"twin": ["", "", "Short, wide", "3rd: Scorch"],
 		"main": ["Heat haze", "A short cone of heat, far stronger up close", "Very short", "Close = strong"],
 		"heavy": ["Small sun", "Flies slowly and scorches everything it passes", "Slow", "Scorches a path"]},
@@ -767,12 +767,12 @@ static func feel(sh: String) -> Dictionary:
 # electric arc for every hero; now only Sparks arcs, the others do what their element does.
 # [chip, line for the Weapons screen]
 const TWIN_TRICK := {
-	"scavenger": ["Arc", "Twin shots; every 3rd arcs to a second bug"],
-	"frost": ["Chill", "Twin snowballs; every 3rd chills the bug it hits"],
-	"solar": ["Ignite", "Twin fireballs; every 3rd sets its bug burning"],
+	"scavenger": ["Arc", "Twin shots; every 3rd arcs to a second enemy"],
+	"frost": ["Chill", "Twin snowballs; every 3rd chills the enemy it hits"],
+	"solar": ["Ignite", "Twin fireballs; every 3rd sets its enemy burning"],
 	"ion": ["Sure shot", "Twin bolts; every 3rd is a sure critical hit"],
 	"void": ["Leech", "Twin shades; every 3rd heals him a little"],
-	"nightmare": ["Mark", "Twin crescents; every 3rd marks its bug so shots crit it"],
+	"nightmare": ["Mark", "Twin crescents; every 3rd marks its enemy so shots crit it"],
 }
 
 static func twin_trick(element: String) -> Array:

@@ -14,29 +14,29 @@ extends RefCounted
 const HOLD := 9.0
 const HINTS := {
 	# Heroes
-	"ability":   {"title": "Ability upgrades", "text": "Three upgrades for his move, bought with his shards. Shards: Modes > Trials, Quests > Career."},
-	"heroes":    {"title": "Heroes and planets", "text": "Each planet is weak to one element. Tap a locked face to see what a hero costs."},
-	"wingmate":  {"title": "Wingmate", "text": "A second hero you own flies in support: half his passive, and his ability fires by itself."},
-	"weapon":    {"title": "Chip slots", "text": "A chip is a power-up for the weapon. Slots open at Lv.10, 20 and 30. Try shows one at work."},
-	"base":      {"title": "Your base", "text": "Up to four buildings; slots open at stages 5, 10 and 18. Each gives a bonus and a perk at Lv.5."},
+	"ability":   {"title": "Ability upgrades", "text": "Spend his shards to power up his move."},
+	"heroes":    {"title": "Heroes and planets", "text": "Each planet is weak to one element."},
+	"wingmate":  {"title": "Wingmate", "text": "A second hero flies beside you and uses his move on his own."},
+	"weapon":    {"title": "Chip slots", "text": "Chips power up the weapon. More slots open as it levels."},
+	"base":      {"title": "Your base", "text": "Build up to four buildings to guard your base. More slots open as you go."},
 	"research":  {"title": "Research Lab", "text": "One project at a time. It keeps running while the game is closed."},
 	"support":   {"title": "Support drone", "text": "With a Hangar on the base, a second drone guards, heals or collects for you."},
 	# Store
-	"spin":      {"title": "Daily Spin", "text": "Offers > Daily: one free spin a day."},
-	"deals":     {"title": "Today's deals", "text": "Offers > Daily: three deals a day, a third or more off, each once."},
+	"spin":      {"title": "Daily Spin", "text": "One free spin a day."},
+	"deals":     {"title": "Today's deals", "text": "Three fresh deals every day."},
 	# Modes
-	"daily":     {"title": "Today's Mission", "text": "A new scenario every day. Three steps to win, and a streak."},
-	"event":     {"title": "Weekly event", "text": "A themed week. Every fight earns points toward ten rewards."},
-	"run":       {"title": "Expedition", "text": "Reach the last platform of each stage. Cards, health and the base carry all the way."},
-	"bossrush":  {"title": "Boss Rush", "text": "Every boss you have beaten, in a row, against the clock."},
+	"daily":     {"title": "Today's Mission", "text": "A new twist every day. Keep the streak."},
+	"event":     {"title": "Weekly event", "text": "A themed week. Every fight earns rewards."},
+	"run":       {"title": "Expedition", "text": "Reach the boss at the end. Your cards and health carry over."},
+	"bossrush":  {"title": "Boss Rush", "text": "Every boss, back to back."},
 	# Quests
-	"contracts": {"title": "Hero contracts", "text": "Career: fight with a hero to fill his contracts. They pay his own shards, which his Ascend needs."},
-	"codex":     {"title": "Collection", "text": "Everything you have met. Each quarter of a category pays crystals."},
+	"contracts": {"title": "Hero contracts", "text": "Fight with a hero to collect his shards."},
+	"codex":     {"title": "Collection", "text": "Everything you have met. Fill it up for crystals."},
 	# pages of their own
-	"season":    {"title": "Season Pass", "text": "Fights and daily quests earn season XP. Every 100 XP is a tier with a reward."},
-	"campaign":  {"title": "Stars and chests", "text": "Three stars a stage. 10, 20 and 30 stars on a planet each open a chest."},
-	"bounty":    {"title": "Bounties", "text": "A medal on a cleared stage: win it again under one rule, for a one-time reward."},
-	"works":     {"title": "Field works", "text": "A Field works stop bolts an upgrade onto the base for the rest of the expedition."},
+	"season":    {"title": "Season Pass", "text": "Every fight moves you up the track. Each step pays a reward."},
+	"campaign":  {"title": "Stars and chests", "text": "Earn stars on each planet to open its chests."},
+	"bounty":    {"title": "Bounties", "text": "Win a cleared stage again under one rule, for a reward."},
+	"works":     {"title": "Field works", "text": "Stop here to upgrade your base for the rest of the run."},
 }
 
 static func on(save: Dictionary) -> bool:
@@ -115,7 +115,7 @@ const TOURS := {
 		{"title": "What you need", "at": "need", "pic": "ic_alloy",
 			"text": "What your hero's next weapon level asks for: have / need, red when short. Tap one to see where it drops."},
 		{"title": "Your parts", "at": "shelf", "pic": "ic_cell",
-			"text": "Bugs drop Alloy, tough bugs Cells, bosses Cores. Tap a part to put it in. The i says where it comes from."},
+			"text": "Enemies drop Alloy, tough enemies Cells, bosses Cores."},
 		{"title": "Merge", "at": "go", "pic": "ic_core",
 			"text": "The gold button makes what your next level is short of, or merges spare parts. It keeps what levels need."},
 	],
@@ -129,7 +129,7 @@ const TOURS := {
 	],
 	"elements": [
 		{"title": "Six elements", "at": "list", "pic": "el_fire",
-			"text": "Every hero has one. Each planet's bugs take 20% more from one element and 10% less from another."},
+			"text": "Each planet's enemies take 20% more from one element, 10% less from another."},
 		{"title": "Essence", "at": "essence", "pic": "el_ice",
 			"text": "Each element has its essence. Ranking up a hero (his stars) takes his own. Bosses, Trials and the Forge give it."},
 		{"title": "Any hero wins", "at": "duty", "pic": "@el",
@@ -137,7 +137,7 @@ const TOURS := {
 	],
 	"hero_element": [
 		{"title": "His element", "at": "element", "pic": "@el",
-			"text": "Tap his element: where he hits harder, the essence his rank-ups need, and where it drops."},
+			"text": "Tap his element to see where he hits harder."},
 	],
 }
 

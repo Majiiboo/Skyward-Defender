@@ -463,7 +463,7 @@ func _group_head(text: String, count: String, col: Color) -> Control:
 # every stat's total from all four constellations, then the four power cards
 func _bonus_sheet() -> void:
 	d = Progress.read()
-	var made := _sheet("All bonuses", "Every star you have charted, added up. They count for every hero.")
+	var made := _sheet("All bonuses", "For every hero")
 	var v: VBoxContainer = made[1]
 	var sc := ScrollContainer.new()
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED

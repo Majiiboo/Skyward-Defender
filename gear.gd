@@ -986,7 +986,7 @@ func _refresh_ws_gear() -> void:
 	var stacks := _inv_stacks()
 	if stacks.is_empty():
 		var lp := UIKit.panel(12)
-		var t := UIKit.label("Nothing here yet.\nGear copies drop when you clear a stage (always on boss stages) and from Patrol." if total == 0 else "Nothing matches this filter.", 12, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
+		var t := UIKit.label("Nothing yet. Clear stages to find copies." if total == 0 else "Nothing matches this filter.", 12, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
 		t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		lp.add_child(t)
 		_ws_gear_box.add_child(lp)
@@ -1195,7 +1195,7 @@ func _loadout_box(i: int) -> void:
 	var data := _read()
 	var s: Dictionary = Loadouts.read(data)[i]
 	# the standard sheet (UIKit.sheet, 2026-11-30)
-	var sh := UIKit.sheet(self, {"title": "Loadout %d" % (i + 1), "sub": "Your hero, his weapon and the base, saved as one kit.", "close": ""})
+	var sh := UIKit.sheet(self, {"title": "Loadout %d" % (i + 1), "sub": "Hero, weapon and base in one tap.", "close": ""})
 	var layer: Control = sh.layer
 	var v: VBoxContainer = sh.foot
 	var input := LineEdit.new()
@@ -3268,7 +3268,7 @@ func _refresh_ws_craft() -> void:
 		flow.add_child(UIKit.iconed(Materials.icon(k), "%s  x%d" % [Materials.name_of(k), int(have[k])], 11, Materials.color_of(k), 20.0))
 		shown += 1
 	if shown == 0:
-		var hint := UIKit.label("None yet. Boss stages and Elite wins drop that planet's essence, element trials their own, Horde and Patrol drop barrels and rotors. Or craft them here.", 11, UIKit.MUTED)
+		var hint := UIKit.label("None yet. Tap a material to see where it drops.", 11, UIKit.MUTED)
 		hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		_ws_craft_box.add_child(hint)
 	else:
@@ -3673,7 +3673,7 @@ func _lvl_refresh(pop: bool) -> void:
 		go.text = "ASCEND"
 		_lv_ui.go_box.visible = false
 		go.disabled = why != ""
-		hint.text = why if (why.begins_with("Pilot") or why == "") else ("His shards come from Modes > Trials and Quests > Career" if why.ends_with("shards") else "Collect what is in red")   # (first-30-minutes review: the grey ASCEND button named nothing and pointed nowhere)
+		hint.text = why if (why.begins_with("Pilot") or why == "") else ("Collect his shards in Trials and hero quests" if why.ends_with("shards") else "Collect what is in red")   # (first-30-minutes review: the grey ASCEND button named nothing and pointed nowhere)
 	else:
 		_lv_ui.perk.add_theme_stylebox_override("panel", UIKit.pill(Color(UIKit.CARD_HI, 0.6), 16, Vector2(14, 10)))
 		var next_lv := ((lv / Heroes.MILESTONE_EVERY) + 1) * Heroes.MILESTONE_EVERY
@@ -3995,7 +3995,7 @@ func _refresh_ws_gear_clean() -> void:
 	_ws_gear_box.add_child(row)
 	var stacks := _inv_stacks()
 	if stacks.is_empty():
-		var t := UIKit.label("Weapon copies drop when you clear a stage and from Patrol." if total == 0 else "Nothing matches this filter.", 13, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
+		var t := UIKit.label("Clear stages to find copies." if total == 0 else "Nothing matches this filter.", 13, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
 		t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		t.custom_minimum_size = Vector2(0, 80)
 		t.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -4258,7 +4258,7 @@ func _ability_sheet(slide: bool = true) -> void:
 	nv.alignment = BoxContainer.ALIGNMENT_CENTER
 	nv.add_theme_constant_override("separation", 2)
 	nv.add_child(UIKit.title(String(ab.get("name", "Ability")), 22, UIKit.TEXT))
-	nv.add_child(UIKit.label("%s  ·  ready every %d s" % [String(Heroes.ROSTER[id].name), roundi(Heroes.ability_cd(Heroes.tier(hero, id)))], 12, UIKit.SOFT))
+	nv.add_child(UIKit.label(String(Heroes.ROSTER[id].name), 12, UIKit.SOFT))
 	head.add_child(nv)
 	var x := UIKit.ghost_button("Close", 13)
 	x.custom_minimum_size = Vector2(80, 34)
@@ -4266,9 +4266,15 @@ func _ability_sheet(slide: bool = true) -> void:
 	x.pressed.connect(func(): UIKit.close_sheet(layer))
 	head.add_child(x)
 	v.add_child(head)
-	var what := UIKit.label(String(ab.get("text", "")), 13, UIKit.TEXT)
+	# FLAVOUR + NUMBERS (Rudy 2026-12-02): what it is in a few words, then, small and quiet, what you get
+	var what := UIKit.label(String(ab.get("text", "")), 14, UIKit.TEXT)
 	what.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(what)
+	var ab_stats: Array = Array(ab.get("stats", [])).duplicate()
+	ab_stats.append("Cooldown %d s" % roundi(Heroes.ability_cd(Heroes.tier(hero, id))))
+	var abl := UIKit.stat_list(ab_stats, HORIZONTAL_ALIGNMENT_LEFT)
+	v.add_child(abl)
+	v.move_child(abl, what.get_index() + 1)
 	# the three upgrades, in order: bought (tick), next (ringed), later (dim)
 	var ups: Array = Heroes.ABILITY_UPS.get(id, [])
 	for i in ups.size():
@@ -4328,9 +4334,9 @@ func _ability_sheet(slide: bool = true) -> void:
 	foot.add_child(go)
 	v.add_child(foot)
 	if why != "" and have < 3:
-		v.add_child(UIKit.label("%s. Shards also pay for Ascend, so choose." % why, 11, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
+		v.add_child(UIKit.label("%s. Shards also pay for Ascend." % why, 11, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
 	elif have < 3:
-		v.add_child(UIKit.label("Shards also pay for Ascend, so choose.", 11, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
+		v.add_child(UIKit.label("Shards also pay for Ascend.", 11, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
 
 func _on_ability_up() -> void:
 	var id := _view_id
@@ -4665,7 +4671,7 @@ func _chip_sheet(wlayer: Control, hid: String, item: String, slot: int, pick: St
 	if old != null:   # another chip was tapped in the open drawer: its words fade up, the drawer itself stays
 		UIKit.swap_in(iv, 0, 0.0, 0.14)
 	if pick == "":
-		var hl := UIKit.label("Tap a chip to see what it does.", 12, UIKit.MUTED, HORIZONTAL_ALIGNMENT_CENTER)
+		var hl := UIKit.label("Tap a chip for details", 12, UIKit.MUTED, HORIZONTAL_ALIGNMENT_CENTER)
 		hl.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		hl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		iv.add_child(hl)
@@ -4759,8 +4765,8 @@ func _dbg_winfo() -> void:
 	_weapon_info(get_child(get_child_count() - 1), _hero_id(), gear.equipped["Weapon"])
 
 # HOW IT FIRES in plain words, one line (Rudy 2026-12-02: the old tags "Pairs", "3rd: Arc", "5th charged" said nothing)
-const STREAM_LINE := {"slow": "slows the bugs it touches", "burn": "sets the bugs it touches burning", "ramp": "hits harder the longer it stays on a bug",
-	"arc": "jumps on to the bugs nearby", "drain": "heals you as it hits", "mark": "marks bugs so they take more damage"}
+const STREAM_LINE := {"slow": "slows the enemies it touches", "burn": "sets the enemies it touches burning", "ramp": "hits harder the longer it stays on an enemy",
+	"arc": "jumps on to the enemies nearby", "drain": "heals you as it hits", "mark": "marks enemies so they take more damage"}
 func _fire_line(hid: String, cls: String) -> String:
 	var key := Heroes.style_of(hid)
 	if cls == "twin":
@@ -4774,7 +4780,7 @@ func _fire_line(hid: String, cls: String) -> String:
 			return "Fast bolts that build up; every 5th is charged" if key == "ion" else "Fast shots; every 5th is charged"
 		"main":
 			if Shots.shape_of(key, cls) != "stream":   # Nyx: bursts of blades
-				return "Quick bursts of three blades that mark the bugs they hit"
+				return "Bursts of blades that mark their target"
 			return "A short-range stream that " + String(STREAM_LINE.get(Shots.stream_fx(key), STREAM_LINE["slow"]))
 		"heavy":
 			return "A slow, heavy shell with a wide blast; every hit heals you a little" if key == "void" else "A slow, heavy shell with a wide blast"

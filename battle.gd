@@ -4587,13 +4587,20 @@ func _make_card(id: String, pos: Vector2, size: Vector2) -> Control:
 	v.add_theme_constant_override("separation", 5)
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	# the picture gives way to a long text (an evolution's four or five lines), so nothing spills out of the card
-	var fit_line: String = String(def.desc) if fusion else (Cards.over_text(id, _shot_shape) if over else Cards.pick_text(id, lvl, _shot_shape))
+	# FLAVOUR + NUMBERS (Rudy 2026-12-02): one short line of what the card is, and under it, smaller and
+	# quieter, what this pick gives with its numbers (Cards.flavour / Cards.stats)
+	var fit_line: String = Cards.flavour(id)
+	var st_lines: Array = Cards.stats(id, lvl, _shot_shape)
+	var st_txt: String = "\n".join(PackedStringArray(st_lines.map(func(x): return String(x))))
 	var fit_w: float = size.x - 20.0
 	var fit_fs := 12
-	var fit_rest: float = size.y - (32.0 if worded else 20.0) - 10.0 - title_font.get_multiline_string_size(String(def.name), HORIZONTAL_ALIGNMENT_CENTER, fit_w, 14).y - (16.0 if fusion else 29.0)   # (the labels add 3 px a line over the bare text height)
+	var fit_rest: float = size.y - (32.0 if worded else 20.0) - 10.0 - title_font.get_multiline_string_size(String(def.name), HORIZONTAL_ALIGNMENT_CENTER, fit_w, 14).y - (16.0 if fusion else 29.0) - (5.0 if st_txt != "" else 0.0)   # (the labels add 3 px a line over the bare text height)
 	var fit_h := func(fs: int) -> float:
 		var th: float = hud_font.get_multiline_string_size(fit_line, HORIZONTAL_ALIGNMENT_CENTER, fit_w, fs).y
-		return th + 3.0 * roundf(th / hud_font.get_height(fs))
+		var sh: float = 0.0
+		for sl in st_lines:
+			sh += hud_font.get_multiline_string_size(String(sl), HORIZONTAL_ALIGNMENT_CENTER, fit_w, fs - 1).y + 3.0
+		return th + 3.0 * roundf(th / hud_font.get_height(fs)) + sh
 	var fit_pic: float = fit_rest - float(fit_h.call(fit_fs))
 	if fit_pic < 62.0:   # still too long: the text one size down as well
 		fit_fs = 11
@@ -4618,11 +4625,12 @@ func _make_card(id: String, pos: Vector2, size: Vector2) -> Control:
 				var c: Color = tc if k < lvl else (gold if k == lvl else Color(1, 1, 1, 0.14))
 				pips.draw_style_box(UIKit.box(c, Color(0, 0, 0, 0), 3.0, 0), Rect2(x0 + k * (pw + gp), 1.0, pw, 6.0)))
 		v.add_child(pips)
-	var line: String = String(def.desc) if fusion else (Cards.over_text(id, _shot_shape) if over else Cards.pick_text(id, lvl, _shot_shape))
-	var d := UIKit.label(line, 11, gold if over else Color(0.82, 0.89, 1.0), HORIZONTAL_ALIGNMENT_CENTER)
+	var d := UIKit.label(fit_line, 11, Color(0.86, 0.91, 1.0), HORIZONTAL_ALIGNMENT_CENTER)
 	d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	d.add_theme_font_size_override("font_size", fit_fs)
 	v.add_child(d)
+	if st_txt != "":   # the numbers: small and quiet (gold on the top pick)
+		v.add_child(UIKit.stat_list(st_lines, HORIZONTAL_ALIGNMENT_CENTER, fit_fs - 1, Color(gold, 0.85) if over else Color(0.62, 0.74, 0.9, 0.9)))
 	b.add_child(v)
 	if fusion:
 		# AN EVOLUTION STANDS OUT: a soft halo round its box that swells and fades, pink into gold,
@@ -4736,15 +4744,10 @@ func _card_info(id: String) -> void:
 	var hl := UIKit.label(head, 13, Color.WHITE)
 	hl.add_theme_font_override("font", title_font)
 	v.add_child(hl)
-	var lines: Array = [String(def.desc) + "."]
-	if fusion:
-		lines.append("An evolution. Every third hero card you take in a fight earns one.")
-	else:
-		pass
-	for ln in lines:
-		var l := UIKit.label(String(ln), 12, Color(0.8, 0.87, 1.0))
-		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		v.add_child(l)
+	var l := UIKit.label(Cards.flavour(id), 12, Color(0.8, 0.87, 1.0))
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	v.add_child(l)
+	v.add_child(UIKit.stat_list(Cards.stats(id, int(card_levels.get(id, 0)), _shot_shape), HORIZONTAL_ALIGNMENT_LEFT, 11))
 	m.add_child(v)
 	p.add_child(m)
 	_card_panel.add_child(p)
@@ -5498,7 +5501,7 @@ func _show_end(won: bool) -> void:
 			var drp := Progress.reward_text(_daily_reward).split(" + ")   # up to three rewards: a second line keeps the card on the screen
 			v.add_child(UIKit.label("TODAY'S REWARD:  " + " + ".join(drp.slice(0, 2)) + ("\n+ " + " + ".join(drp.slice(2)) if drp.size() > 2 else ""), 12, UIKit.GOLD, HORIZONTAL_ALIGNMENT_CENTER))
 		elif won:
-			v.add_child(UIKit.label("Those steps are already yours today", 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
+			v.add_child(UIKit.label("Already claimed today", 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
 		if won and dgot < 3:
 			v.add_child(UIKit.label("Still open today:  " + String(Promotion.DAILY_STEPS[dgot]), 11, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
 		if bool(_daily_res.get("streak_up", false)):
@@ -5530,9 +5533,9 @@ func _show_end(won: bool) -> void:
 		if won:
 			v.add_child(UIKit.label(("FIRST CLEAR:  " if _etrial_first else "REPLAY:  ") + Progress.reward_text(_etrial_reward), 12, UIKit.GOLD, HORIZONTAL_ALIGNMENT_CENTER))
 		else:
-			v.add_child(UIKit.label("Bugs are x%.1f tougher and more of them. Level him up, then try again." % Promotion.etrial_hp(int(etrial.step)), 11, UIKit.MUTED, HORIZONTAL_ALIGNMENT_CENTER))
+			v.add_child(UIKit.label("Enemies are x%.1f tougher here. Level up and come back." % Promotion.etrial_hp(int(etrial.step)), 11, UIKit.MUTED, HORIZONTAL_ALIGNMENT_CENTER))
 	elif promo >= 0 and not won:
-		v.add_child(UIKit.label("Bugs are x%.2f tougher here. Upgrade, then try again." % Promotion.hp_mult(promo), 11, UIKit.MUTED, HORIZONTAL_ALIGNMENT_CENTER))
+		v.add_child(UIKit.label("Enemies are x%.2f tougher here. Upgrade and come back." % Promotion.hp_mult(promo), 11, UIKit.MUTED, HORIZONTAL_ALIGNMENT_CENTER))
 	# three stars, popping in one after another (none in a trial)
 	var got: int = _stars_got if won and not elite and not _is_trial() else (int(_daily_res.get("steps", 0)) if daily else 0)   # (Today s Mission: its steps)
 	var srow := HBoxContainer.new()
@@ -5583,7 +5586,7 @@ func _show_end(won: bool) -> void:
 			var suit_l := UIKit.label("NEW SUIT: COMMANDER ARMOUR", 16, UIKit.GOLD, HORIZONTAL_ALIGNMENT_CENTER)
 			suit_l.add_theme_font_override("font", title_font)
 			v.add_child(suit_l)
-			v.add_child(UIKit.label("Switch suits in Gear", 11, UIKit.MUTED, HORIZONTAL_ALIGNMENT_CENTER))
+			v.add_child(UIKit.label("Wear it from the Heroes page", 11, UIKit.MUTED, HORIZONTAL_ALIGNMENT_CENTER))
 	if not _boss_trophy.is_empty():   # the first clear of a planet boss: its trophy, a gold line of its own
 		v.add_child(_boss_trophy_row())
 	# rewards on glass tiles
@@ -5610,10 +5613,10 @@ func _show_end(won: bool) -> void:
 		tv.add_child(tnum)
 		tile.add_child(_padded(tv, 4, 0, 4))
 		rw.add_child(tile)
-		_tip_on(tile, {"ic_coin": "Coins", "q_xp": "Pilot XP", "ic_kills": "Bugs destroyed"}.get(String(spec[0]), ""))
+		_tip_on(tile, {"ic_coin": "Coins", "q_xp": "Pilot XP", "ic_kills": "Enemies destroyed"}.get(String(spec[0]), ""))
 	v.add_child(rw)
 	if _xp_bonus > 0:
-		v.add_child(UIKit.label("includes first clear bonus +%d XP" % _xp_bonus, 11, UIKit.MUTED, HORIZONTAL_ALIGNMENT_CENTER))
+		v.add_child(UIKit.label("First clear +%d XP" % _xp_bonus, 11, UIKit.MUTED, HORIZONTAL_ALIGNMENT_CENTER))
 	# everything this stage dropped, as tiles (big icon, amount) that wrap onto more rows, so a
 	# lucky stage never pushes the box off the screen (Rudy, dev209 playtest)
 	var loot := Control.new()   # (only gathers the tiles; _loot_rows lays them out in centred rows of a known height)
@@ -7104,8 +7107,8 @@ func _can_hurt(e: Dictionary) -> bool:
 const VARIANTS := {
 	"armoured": {"from": 6,  "name": "ARMOURED", "col": Color(0.75, 0.78, 0.85), "desc": "Steel bands soak the hits and break off as it weakens."},
 	"shielded": {"from": 11, "name": "SHIELDED", "col": Color(0.4, 0.9, 1.0), "desc": "An energy shell takes the hits until it breaks."},
-	"booster":  {"from": 16, "name": "BOOSTER",  "col": Color(1.0, 0.6, 0.2), "desc": "Speeds up the bugs around it."},
-	"healer":   {"from": 21, "name": "HEALER",   "col": Color(0.4, 1.0, 0.5), "desc": "Mends the bugs around it."},
+	"booster":  {"from": 16, "name": "BOOSTER",  "col": Color(1.0, 0.6, 0.2), "desc": "Speeds up the enemies around it."},
+	"healer":   {"from": 21, "name": "HEALER",   "col": Color(0.4, 1.0, 0.5), "desc": "Mends the enemies around it."},
 }
 const AURA_R := 120.0
 var _variants_seen := {}   # variant -> true once its card showed this run
@@ -8611,7 +8614,7 @@ const SUPPLIES := {
 	"patch":   {"name": "Shield patch", "text": "Shield +30%", "icon": "st_def"},
 	"refresh": {"name": "Spare deck", "text": "+1 card refresh", "icon": "ic_pack"},
 	"medkit":  {"name": "Medkit", "text": "Hero heals 40%", "icon": "st_hp"},
-	"charge":  {"name": "Charge", "text": "Ability ready now, 25% faster this stage", "icon": "ic_energy"},
+	"charge":  {"name": "Charge", "text": "Ability ready now, charges 25% faster", "icon": "ic_energy"},
 	"bounty":  {"name": "Bounty", "text": "A purse of coins", "icon": "ic_coin"},
 	"cursed":  {"name": "Cursed core", "text": "Damage +30%, hero max HP -25%", "icon": "ic_elite", "cursed": true},
 }
@@ -9251,13 +9254,17 @@ func _loss_tip() -> String:
 	var h := Heroes.read(d)
 	var hid := Heroes.selected(h)
 	var lv := Heroes.level(h, hid)
+	# SHORT TIPS (Rudy 2026-12-02: "Hit her weak point while it glows" - one short line, more of that kind)
 	if lv < Heroes.level_cap(h, hid) and int(d.get("coins", 0)) >= Heroes.level_cost(lv):
-		return "You have the coins for it: level up %s on the Heroes page, then try again." % String(Heroes.ROSTER[hid].name)
+		return "Level up %s, then try again." % String(Heroes.ROSTER[hid].name)
 	if StageData.boss_kind(stage) != "" and wave_index >= waves.size() - 1:
-		return "Hit her while the gold ring is on her: every shot then counts for more than double."
+		return ["Hit her weak point while it glows.", "Save your ability for the boss."].pick_random()
 	if pilot_hp <= 0.0:
-		return "Keep moving and stay out of their shots. His ability clears a crowd."
-	return "The base fell: catch the low bugs and the runners first." + (" Buildings on the Base page make it tougher." if Unlocks.open(d, "turrets") else "")
+		return ["Keep moving: dodge their shots.", "Save your ability for a crowd.", "Stay out of their line of fire."].pick_random()
+	var base_tips: Array = ["Catch the low enemies first.", "Stop runners before they reach the base.", "Tap the core when the base is in trouble."] if Base.pulse_open(d) else ["Catch the low enemies first.", "Stop runners before they reach the base."]
+	if Unlocks.open(d, "turrets"):
+		base_tips.append("Buildings make the base tougher.")
+	return String(base_tips.pick_random())
 
 # THE FIRST FIGHT'S HINT (first-stages check, 2026-11-10): on stage 1, until it has been seen once,
 # two short lines under the hero say how to play, because nothing else does (the tip boxes are off).
@@ -9269,7 +9276,7 @@ func _draw_move_tip() -> void:
 	var a: float = clampf(_move_tip, 0.0, 1.0) * clampf((7.0 - _move_tip) * 2.0, 0.0, 1.0)
 	var y: float = soldier_pos.y + 64.0
 	_hc.draw_string(title_font, Vector2(0, y), "HOLD TO FIRE, DRAG TO FLY", HORIZONTAL_ALIGNMENT_CENTER, FIELD_W, 18, Color(1, 1, 1, a))
-	_hc.draw_string(hud_font, Vector2(0, y + 20.0), "He fires straight up while your finger is down. Get under the bugs.", HORIZONTAL_ALIGNMENT_CENTER, FIELD_W, 12, Color(0.8, 0.86, 0.95, a))
+	_hc.draw_string(hud_font, Vector2(0, y + 20.0), "Fly under the enemies and keep firing.", HORIZONTAL_ALIGNMENT_CENTER, FIELD_W, 12, Color(0.8, 0.86, 0.95, a))
 
 # ---- THE CORE BASE in the fight (Backdrop.draw_core_base; stand-in shapes until Luna's art).
 # A pod flashes when its building does something you can see: _pod_ping(id).
@@ -9992,8 +9999,8 @@ func _buzz(ms: int) -> void:
 const SPECIAL_FROM := 8
 static var SPECIAL_WAVE_FROM := 4   # the first wave (counted from 0) that may be a special one (SIM_SPECIAL_WAVE). Was 1: a Swarm as wave 3, before the hero has cards, was the stage 15 / 40 / 41 spike (REVIEW-difficulty-final.md)
 const WAVE_KINDS := {
-	"swarm": {"name": "SWARM", "text": "twice the bugs, half as tough", "count": 1.9, "hp": 0.5, "col": Color(1.0, 0.6, 0.3)},
-	"heavy": {"name": "HEAVY WAVE", "text": "fewer bugs, much tougher", "count": 0.6, "hp": 1.8, "col": Color(0.75, 0.8, 0.9)},
+	"swarm": {"name": "SWARM", "text": "twice the enemies, half as tough", "count": 1.9, "hp": 0.5, "col": Color(1.0, 0.6, 0.3)},
+	"heavy": {"name": "HEAVY WAVE", "text": "fewer enemies, much tougher", "count": 0.6, "hp": 1.8, "col": Color(0.75, 0.8, 0.9)},
 	"rush":  {"name": "RUSH", "text": "they come fast", "hp": 0.85, "speed": 1.3, "col": Color(1.0, 0.45, 0.5)},
 	"gold":  {"name": "GOLD RUSH", "text": "clear it for a pile of coins", "col": Color(1.0, 0.82, 0.3)},
 }

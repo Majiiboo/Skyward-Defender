@@ -12,8 +12,8 @@ const SAVE := "user://skybound_save.json"
 
 # ---- daily missions: DAILY_COUNT a day picked from this pool (the same for everyone on that day)
 const DAILY_POOL := [
-	{"id": "d_kill40", "text": "Destroy 40 bugs", "stat": "kills", "goal": 40, "reward": {"coins": 40, "pilot_xp": 40}},
-	{"id": "d_kill120", "text": "Destroy 120 bugs", "stat": "kills", "goal": 120, "reward": {"coins": 80, "pilot_xp": 80}},
+	{"id": "d_kill40", "text": "Destroy 40 enemies", "stat": "kills", "goal": 40, "reward": {"coins": 40, "pilot_xp": 40}},
+	{"id": "d_kill120", "text": "Destroy 120 enemies", "stat": "kills", "goal": 120, "reward": {"coins": 80, "pilot_xp": 80}},
 	{"id": "d_stage2", "text": "Clear 2 stages", "stat": "stages", "goal": 2, "reward": {"coins": 50, "pilot_xp": 50}},
 	{"id": "d_stage5", "text": "Clear 5 stages", "stat": "stages", "goal": 5, "reward": {"coins": 100, "pilot_xp": 100}},
 	{"id": "d_gems80", "text": "Collect 80 gems", "stat": "gems", "goal": 80, "reward": {"coins": 45, "pilot_xp": 40}},
@@ -42,8 +42,8 @@ const CAREER := [
 	{"id": "c_planet1", "text": "Complete the Hive World", "stat": "best_stage", "goal": 10, "reward": {"coins": 600, "crystals": 15}},
 	{"id": "c_planet2", "text": "Complete the Scrap Belt", "stat": "best_stage", "goal": 20, "reward": {"coins": 1000, "crystals": 30}},
 	{"id": "c_planet3", "text": "Complete the Magma World", "stat": "best_stage", "goal": 30, "reward": {"coins": 1500, "crystals": 40}},
-	{"id": "c_kill500", "text": "Destroy 500 bugs", "stat": "kills", "goal": 500, "reward": {"coins": 400, "pilot_xp": 300}},
-	{"id": "c_kill5000", "text": "Destroy 5,000 bugs", "stat": "kills", "goal": 5000, "reward": {"coins": 1500, "crystals": 30}},
+	{"id": "c_kill500", "text": "Destroy 500 enemies", "stat": "kills", "goal": 500, "reward": {"coins": 400, "pilot_xp": 300}},
+	{"id": "c_kill5000", "text": "Destroy 5,000 enemies", "stat": "kills", "goal": 5000, "reward": {"coins": 1500, "crystals": 30}},
 	{"id": "c_level5", "text": "Reach pilot level 5", "stat": "pilot_level", "goal": 5, "reward": {"coins": 300}},
 	{"id": "c_level10", "text": "Reach pilot level 10", "stat": "pilot_level", "goal": 10, "reward": {"coins": 800, "crystals": 10}},
 	{"id": "c_stars30", "text": "Earn 30 stars", "stat": "stars", "goal": 30, "reward": {"coins": 500, "crystals": 10}},
@@ -52,7 +52,7 @@ const CAREER := [
 
 # ---- trophies: three tiers each (bronze, silver, gold), claimed for crystals
 const TROPHIES := [
-	{"id": "t_hunter", "name": "Bug Hunter", "text": "Destroy bugs", "stat": "kills", "tiers": [200, 2000, 20000]},
+	{"id": "t_hunter", "name": "Enemy Hunter", "text": "Destroy enemies", "stat": "kills", "tiers": [200, 2000, 20000]},
 	{"id": "t_slayer", "name": "Boss Slayer", "text": "Defeat bosses", "stat": "bosses", "tiers": [1, 5, 20]},
 	{"id": "t_flawless", "name": "Flawless", "text": "Perfect stages", "stat": "perfect", "tiers": [1, 10, 40]},
 	{"id": "t_explorer", "name": "Explorer", "text": "Reach planets", "stat": "planets", "tiers": [2, 4, 6]},
@@ -402,7 +402,7 @@ static func has_claimable(d: Dictionary) -> bool:
 # its first level (a veteran gets a welcome-back claim or two).
 # Save: "repeat": {id: {"lv": n, "base": the stat's value when this level started}}.
 const REPEAT := [
-	{"id": "r_kills",  "text": "Destroy %d bugs",      "stat": "kills",      "goal": 150, "step": 100, "coins": 60,  "xp": 40},
+	{"id": "r_kills",  "text": "Destroy %d enemies",      "stat": "kills",      "goal": 150, "step": 100, "coins": 60,  "xp": 40},
 	{"id": "r_stages", "text": "Clear %d stages",      "stat": "stages",     "goal": 3,   "step": 1,   "coins": 90,  "xp": 60},
 	{"id": "r_gems",   "text": "Collect %d gems",      "stat": "gems",       "goal": 250, "step": 150, "coins": 50,  "xp": 40},
 	{"id": "r_bosses", "text": "Defeat %d bosses",     "stat": "bosses_any", "goal": 2,   "step": 1,   "coins": 120, "crystals": 2},

@@ -473,9 +473,13 @@ func _core(data: Dictionary, fresh: bool) -> void:
 		v.add_child(ll)
 	else:
 		v.add_child(UIKit.title(Base.power_name(power) if power != "" else "No shape", 24, col if Base.THEMES.has(power) else UIKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER))
-		var sl := UIKit.label(Base.power_short(power), 13, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
+		var sl := UIKit.label(Base.power_flavour(power), 14, UIKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
 		sl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		v.add_child(sl)
+		var pst := Base.power_stats(power)   # what you get, small and quiet, with its cooldown (cuts included)
+		var wait: float = float(Heroes.cd_total(data, Base.PULSE_WAIT).pulse) * (Base.NOVA_WAIT if power == "starfall" else 1.0)
+		pst.append("Cooldown %d s" % roundi(wait))
+		v.add_child(UIKit.stat_list(pst))
 		var who := HBoxContainer.new()   # where the power comes from
 		who.alignment = BoxContainer.ALIGNMENT_CENTER
 		if Base.THEMES.has(power):

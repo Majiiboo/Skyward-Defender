@@ -157,10 +157,10 @@ func _fill_general() -> void:
 		reset.text = "Done"
 		reset.disabled = true)
 	_page.add_child(_card([
-		_switch("Left-handed", "Swaps the AUTO and ability buttons in a fight.", bool(d.get("left_hand", false)), func(v: bool):
+		_switch("Left-handed", "Swaps the fight buttons.", bool(d.get("left_hand", false)), func(v: bool):
 			_save("left_hand", v)
 			_fill()),
-		_switch("Hints", "One line the first time a new screen opens.", Hints.on(d), func(v: bool):
+		_switch("Hints", "Tips on new screens.", Hints.on(d), func(v: bool):
 			_save("hints_on", v)
 			_fill()),
 		_row("Show hints again", reset),
@@ -175,18 +175,18 @@ func _fill_fight() -> void:
 		_choice("Screen shake", "", [["Off", 0.0], ["Less", 0.5], ["Full", 1.0]], float(d.get("shake", 1.0)), func(v):
 			_save("shake", float(v))
 			_fill()),
-		_switch("Auto next stage", "After a win the next stage starts by itself.", bool(d.get("auto_next", false)), func(v: bool):
+		_switch("Auto next stage", "Keep playing after a win.", bool(d.get("auto_next", false)), func(v: bool):
 			_save("auto_next", v)
 			_fill()),
 	]))
 	_page.add_child(_card([
-		_choice("Performance", "Saver is the easiest on the battery. Balanced is smooth with every effect on. Full is the smoothest on a fast screen and uses the most battery.",
+		_choice("Performance", "Saver lasts longest; Full looks smoothest.",
 			[["Saver", "saver"], ["Balanced", "balanced"], ["Full", "full"]], Perf.read(d), func(v):
 			d = Progress.read()
 			Perf.set_mode(d, String(v))
 			Progress.write(d)
 			_fill()),
-		_switch("Frame counter", "A small speed number in the corner of a fight, and here at the top.", bool(d.get("show_fps", false)), func(v: bool):
+		_switch("Frame counter", "Shows frames per second.", bool(d.get("show_fps", false)), func(v: bool):
 			_save("show_fps", v)
 			Perf.show_fps = v
 			_fill()),

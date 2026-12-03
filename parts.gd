@@ -6,7 +6,7 @@ extends RefCounted
 # Save: "parts": {"alloy": n, "cell": n, "core": n}.
 
 const KINDS := {
-	"alloy": {"name": "Alloy Scrap", "color": Color(0.55, 0.9, 1.0), "crystals": 2, "desc": "Common: bugs sometimes drop it."},
+	"alloy": {"name": "Alloy Scrap", "color": Color(0.55, 0.9, 1.0), "crystals": 2, "desc": "Common: enemies sometimes drop it."},
 	"cell":  {"name": "Plasma Cell", "color": Color(0.35, 0.95, 0.9), "crystals": 6, "desc": "Rare: from mini-bosses and stage clears."},
 	"core":  {"name": "Void Core",   "color": Color(1.0, 0.8, 0.35), "crystals": 15, "desc": "Epic: from bosses."},
 }

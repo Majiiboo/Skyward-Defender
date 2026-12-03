@@ -172,12 +172,11 @@ static func _drop_lines(id: String, elite: bool) -> Array:
 		var bosses := sure.all(func(s): return int(s) % 5 == 0)
 		var everywhere := sure.size() >= (StageData.MAX_STAGE / 5 if bosses else StageData.MAX_STAGE)
 		var where := "" if everywhere else (" on the %s" % _planets_of(sure) if _planets_of(sure).find("planets") < 0 else " from stage %d" % int(sure[0]))
-		out.append({"text": "%s: every win of a boss stage (every 5th)%s" % [who, where] if bosses else "%s: every win%s" % [who, where], "go": go})
+		out.append({"text": "%s: boss stages%s" % [who, where] if bosses else "%s: every win%s" % [who, where], "go": go})
 	if not maybe.is_empty():
-		var one_in := maxi(roundi(1.0 / maxf(rate / maybe.size(), 0.001)), 2)
 		var from := "" if int(maybe[0]) <= 1 else " from stage %d" % int(maybe[0])
 		var only := "" if maybe.size() >= StageData.MAX_STAGE / 2 or from != "" else " on the %s" % _planets_of(maybe)
-		out.append({"text": "%s: now and then for a win%s%s (about 1 in %d)" % [who, from, only, one_in], "go": go})
+		out.append({"text": "%s: sometimes for a win%s%s" % [who, from, only], "go": go})
 	return out
 
 static func _a(word: String) -> String:   # "an Energy", "a Fire"
@@ -208,45 +207,45 @@ static func _build(id: String) -> Array:
 	# ---- inside a fight (written by hand: it happens in battle.gd while the fight runs)
 	match id:
 		"coins":
-			add.call("Every bug you put down pays coins, win or lose", GO_CAMPAIGN)
-			add.call("Salvage: a pile of coins for every boss stage and Elite win, now and then for any win", GO_CAMPAIGN)
+			add.call("Every fight, win or lose", GO_CAMPAIGN)
+			add.call("Salvage after boss and Elite wins", GO_CAMPAIGN)
 		"pilot_xp":
-			add.call("Every bug you put down, and a bonus the first time a stage is cleared", GO_CAMPAIGN)
+			add.call("Every fight, plus a bonus for a first clear", GO_CAMPAIGN)
 		"alloy":
-			add.call("Bugs drop it in every fight, and every stage win adds a few", GO_CAMPAIGN)
+			add.call("Every fight", GO_CAMPAIGN)
 		"cell":
-			add.call("Tougher bugs drop it; every boss stage win (every 5th) adds one", GO_CAMPAIGN)
+			add.call("Tough enemies and boss stages", GO_CAMPAIGN)
 		"core":
 			add.call("Bosses drop it now and then", GO_CAMPAIGN)
 		"power":
-			add.call("Fills by itself: 1 every %d minutes, up to %d" % [int(Energy.REGEN_S / 60.0), Energy.MAX])
-			add.call("%d power for %d crystals, when you run short at the start of a fight" % [Energy.REFILL, Energy.REFILL_PRICE])
+			add.call("Refills by itself: 1 every %d min" % int(Energy.REGEN_S / 60.0))
+			add.call("Top up: %d for %d crystals" % [Energy.REFILL, Energy.REFILL_PRICE])
 			add.call("Stages 1 to %d cost none" % Energy.FREE_STAGES, GO_CAMPAIGN)
 		"season_xp":
-			add.call("Every fight: %d for a win, %d for a loss, %d more in a special mode" % [Season.XP_WIN, Season.XP_LOSS, Season.XP_SPECIAL], GO_SEASON)
-			add.call("Every daily quest claimed: %d" % Season.XP_QUEST, GO_QUESTS)
+			add.call("Every fight (%d for a win)" % Season.XP_WIN, GO_SEASON)
+			add.call("Daily quests", GO_QUESTS)
 		"event_tokens":
-			add.call("Weekly Event fights: one token for every point", GO_MODES)
+			add.call("Weekly Event fights", GO_MODES)
 	if shards:
 		var hid := _hero_of(id)
 		var named := id != "shards" and Heroes.ROSTER.has(hid)
 		var planets := _planets_weak(String(Heroes.ROSTER[hid].element)) if named else []
 		if named and not planets.is_empty():
-			add.call("Boss stages (every 5th) on the %s with this hero on duty: 2 or 3 a win" % " and ".join(planets), GO_CAMPAIGN)
-			add.call("Elite wins on the %s with this hero on duty: 3 or 4 a win" % " and ".join(planets), GO_ELITE)
+			add.call("%s bosses, with this hero" % " and ".join(planets), GO_CAMPAIGN)
+			add.call("Elite on the %s, with this hero" % " and ".join(planets), GO_ELITE)
 		else:
-			add.call("Boss stages (every 5th) on the planet weak to the hero's element: 2 or 3 a win", GO_CAMPAIGN)
-			add.call("Elite wins on that planet: 3 or 4 a win", GO_ELITE)
-		add.call("Hero quests: a ladder of ten with this hero on duty", {"tab": "NavQuests", "meta": {"quests_tab": 1, "quests_sub": 0, "quests_hero": hid}})
-		add.call("Hero contracts: wins, kills and ability uses with this hero", {"tab": "NavQuests", "meta": {"quests_tab": 1}})
-		add.call("The trial of the hero's element: shards the first time a step is won", GO_MODES)
+			add.call("Bosses where his element is strong", GO_CAMPAIGN)
+			add.call("Elite on that planet", GO_ELITE)
+		add.call("Hero quests", {"tab": "NavQuests", "meta": {"quests_tab": 1, "quests_sub": 0, "quests_hero": hid}})
+		add.call("Hero contracts", {"tab": "NavQuests", "meta": {"quests_tab": 1}})
+		add.call("His element's trial", GO_MODES)
 		var src: Dictionary = Materials.recipe(Materials.SHARDS)
 		if not src.is_empty():
-			add.call("Forge, with this hero on duty: %d from %s + %s coins" % [int(src.makes[Materials.SHARDS]), _needs_text(src.needs), UIKit.num(int(src.coins))], GO_CRAFT)
+			add.call("Forge: %d from %s" % [int(src.makes[Materials.SHARDS]), _needs_text(src.needs)], GO_CRAFT)
 	# ---- stage wins, Elite, Patrol: asked from the drop code
 	var other := 5 if String(Heroes.family(5).weak) != el else 15   # a boss stage on a planet NOT weak to it: only the hero-on-duty rule can pay it there
 	if is_ess and int(Materials.stage_drop(other, false, RandomNumberGenerator.new(), true, el).get(id, 0)) > 0:
-		add.call("Every boss stage win (every 5th stage) with %s hero on duty: 1" % _a(Heroes.element_name(el)), GO_CAMPAIGN)
+		add.call("Boss stages, with %s hero" % _a(Heroes.element_name(el)), GO_CAMPAIGN)
 	if Materials.is_material(id):
 		out.append_array(_drop_lines(id, false))
 		out.append_array(_drop_lines(id, true))
@@ -275,14 +274,14 @@ static func _build(id: String) -> Array:
 			if first == 0 and _in(Promotion.etrial_reward(k, true, el if is_ess else "ion"), id) > 0:
 				first = k + 1
 		if is_ess and first > 0:
-			add.call("The %s trial: %d for a step won the first time (needs %s hero)" % [Heroes.element_name(el), int(Promotion.etrial_reward(0, true, el).materials[id]), _a(Heroes.element_name(el))], GO_MODES)
+			add.call("The %s trial" % Heroes.element_name(el), GO_MODES)
 	var b_first := 0
 	for s in range(Bounties.BOUNTY_FROM, StageData.MAX_STAGE + 1):
 		if b_first == 0 and _in(Bounties.reward(s), id) > 0:
 			b_first = s
 	if b_first > 0:
 		var b_where := " on the %s" % " and ".join(_planets_weak(el)) if is_ess else ("" if b_first <= Bounties.BOUNTY_FROM else " from stage %d" % b_first)
-		add.call("Stage bounties%s: replay a cleared stage under one rule, paid once" % b_where, GO_CAMPAIGN)
+		add.call("Stage bounties%s" % b_where, GO_CAMPAIGN)
 	var chests: Array = []
 	for a in StageData.AREAS.size():
 		for k in Campaign.STAR_MARKS.size():
@@ -308,7 +307,7 @@ static func _build(id: String) -> Array:
 		for n in range(1, Runs.PRIZE_CRYSTALS.size() + 1):
 			if r_first == 0 and _in(Runs.prize(n), id) > 0:
 				r_first = n
-		add.call("Expedition: the prize for beating one%s (after stage %d)" % ["" if r_first <= 1 else ", from Expedition %d" % r_first, Runs.RUN_FROM], GO_MODES)
+		add.call("Expedition wins%s" % ("" if r_first <= 1 else ", from Expedition %d" % r_first), GO_MODES)
 	# (a Horde run itself pays no Keycard: battle.gd takes key_u out of its drop, 2026-12-02)
 	var h_run: Dictionary = Materials.horde_drop(20).duplicate()
 	h_run.erase("key_u")
@@ -326,7 +325,7 @@ static func _build(id: String) -> Array:
 	for m in range(BossRush.MILE, 49, BossRush.MILE):
 		rush.append(BossRush.mile_reward(m))
 	if _any(rush, id) > 0:
-		add.call("Boss Rush: every %d rounds reached the first time (after stage %d)" % [BossRush.MILE, BossRush.RUSH_FROM], GO_MODES)
+		add.call("Boss Rush milestones", GO_MODES)
 	# ---- the Store: pods, free things, deals
 	var pods: Array = []
 	for t in store.CHEST_ORDER:
@@ -346,7 +345,7 @@ static func _build(id: String) -> Array:
 	if _in(Monthly.KEYS_REWARD, id) > 0:
 		add.call("Day 7 of the 30-day gifts", GO_PODS)
 	if shards:
-		add.call("Day 30 of the 30-day gifts, once you own every hero: %d shards" % Monthly.HERO_SHARDS, GO_PODS)
+		add.call("Day 30 of the 30-day gifts", GO_PODS)
 	for p in store.PACKS_FREE:
 		if _in(p.free, id) > 0:
 			add.call("%s: free in Store, Offers" % String(p.name), GO_OFFERS)
@@ -360,12 +359,12 @@ static func _build(id: String) -> Array:
 		if _in(dl.give, id) > 0 and not deal_cur.has(String(dl.cur)):
 			deal_cur.append(String(dl.cur))
 	if not deal_cur.is_empty():
-		add.call("Today's deals, some days, for %s (after stage %d)" % [" or ".join(deal_cur), Deals.DEALS_FROM], GO_OFFERS)
+		add.call("Today's deals, some days", GO_OFFERS)
 	var offers: Array = []
 	for k in range(1, StageData.MAX_STAGE / StageOffers.EVERY + 1):
 		offers.append(StageOffers.offer(k * StageOffers.EVERY).reward)
 	if _any(offers, id) > 0:
-		add.call("Stage offers: one for every 5th stage cleared, for crystals", GO_OFFERS)
+		add.call("Stage offers", GO_OFFERS)
 	var sold := false
 	for o in store.OFFERS:
 		if o.has("reward") and _in(o.reward, id) > 0 and id == "coins":

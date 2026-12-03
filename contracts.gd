@@ -12,8 +12,8 @@ const CONTRACTS_FROM := 6
 # everything"): every mark about 1.6 times further than before, the shards paid unchanged)
 const KINDS := {
 	"wins":    {"text": "Win %d fights with %s",          "marks": [5, 15, 35, 75, 150],          "shards": [5, 8, 12, 18, 30], "stat": "stages"},
-	"kills":   {"text": "Put down %d bugs with %s",       "marks": [300, 1600, 5000, 13000, 32000], "shards": [4, 6, 10, 15, 25], "stat": "kills"},
-	"ability": {"text": "Fire %2$s's ability %1$d times", "marks": [15, 60, 160, 400, 800],        "shards": [4, 6, 10, 15, 25], "stat": "stages"},
+	"kills":   {"text": "Put down %d enemies with %s",       "marks": [300, 1600, 5000, 13000, 32000], "shards": [4, 6, 10, 15, 25], "stat": "kills"},
+	"ability": {"text": "Use %2$s's ability %1$d times", "marks": [15, 60, 160, 400, 800],        "shards": [4, 6, 10, 15, 25], "stat": "stages"},
 }
 const ORDER := ["wins", "kills", "ability"]
 

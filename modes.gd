@@ -9,7 +9,7 @@ const MODES := [
 	{"id": "standard", "name": "Normal", "banner": "", "tint": Color(0.2, 0.85, 1.0), "unlock": 0,
 		"desc": "6 planets · bosses · up to 3 stars a stage"},
 	{"id": "elite", "name": "Elite", "banner": "sentinel", "tint": Color(0.71, 0.45, 1.0), "unlock": 10,
-		"desc": "Its own ladder from stage 1, never past your Standard stage · bugs x1.85 tougher"},
+		"desc": "Its own ladder from stage 1, never past your Standard stage · enemies x1.85 tougher"},
 	# rank trials (Promotion, dev143): one hard stage per rank, win once = stronger for good
 	{"id": "promotion", "name": "Promotion", "banner": "crystal", "tint": Color(1.0, 0.8, 0.3), "unlock": 0,
 		"desc": "Ten rank trials · win once, stronger for good"},
@@ -473,7 +473,7 @@ func _play_bossrush() -> void:
 func _horde_sheet() -> void:
 	_save = Progress.read()
 	var orange := Color(1.0, 0.6, 0.3)
-	var sh := _sheet("Horde", "Every wave tougher. A boss every tenth.", _mode_pic("horde"), _mode_tint("horde"))
+	var sh := _sheet("Horde", "Wave after wave. How high can you climb?", _mode_pic("horde"), _mode_tint("horde"))
 	var layer: Control = sh[0]
 	layer.name = "HordeSheet"
 	var v: VBoxContainer = sh[1]
@@ -499,7 +499,7 @@ func _horde_sheet() -> void:
 func _rush_sheet() -> void:
 	_save = Progress.read()
 	var red := Color(1.0, 0.45, 0.5)
-	var sh := _sheet("Boss Rush", "Bosses only. After twelve, they come in pairs.", _mode_pic("bossrush"), _mode_tint("bossrush"))
+	var sh := _sheet("Boss Rush", "Boss after boss. How far can you go?", _mode_pic("bossrush"), _mode_tint("bossrush"))
 	var layer: Control = sh[0]
 	layer.name = "RushSheet"
 	var v: VBoxContainer = sh[1]
@@ -512,7 +512,7 @@ func _rush_sheet() -> void:
 		bv.add_child(UIKit.label("your best", 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
 	v.add_child(bv)
 	v.add_child(_prize_track(int(rb.paid), BossRush.MILE, BossRush.mile_reward, red, "FIRST-TIME PRIZES"))
-	v.add_child(_number_row([["Best time", BossRush.time_text(float(rb.t)) if best > 0 else "-"], ["Bugs of stage", str(BossRush.stage(_save))], ["Coins a round", str(BossRush.round_coins(BossRush.stage(_save)))]]))
+	v.add_child(_number_row([["Best time", BossRush.time_text(float(rb.t)) if best > 0 else "-"], ["Enemies of stage", str(BossRush.stage(_save))], ["Coins a round", str(BossRush.round_coins(BossRush.stage(_save)))]]))
 	var go := UIKit.gold_button("START", 18)
 	go.custom_minimum_size = Vector2(0, 54)
 	go.pressed.connect(func(): _play_bossrush())
@@ -679,7 +679,7 @@ func _daily_sheet() -> void:
 			else:
 				pips.draw_arc(c, 6.0, 0.0, TAU, 24, Color(1, 1, 1, 0.25), 1.5, true))
 	sv.add_child(pips)
-	var stxt := "Streak: +1 crystal a day in a row"
+	var stxt := "Come back daily: +1 crystal a day"
 	if streak > 0:
 		stxt = "Streak day %d  ·  +%d crystals" % [streak, streak]
 	var sl := UIKit.label(stxt, 11, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
@@ -819,7 +819,7 @@ func _promotion_row(row: HBoxContainer) -> Control:
 	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	info.add_theme_constant_override("separation", 0)
 	info.add_child(UIKit.label("%s  ·  %s" % [Promotion.rank_name(_save), Promotion.bonus_text(r)] if r > 0 else "Rookie  ·  no rank yet", 11, UIKit.GOLD))
-	var next_txt := "All ranks won" if nxt < 0 else ("Next: %s trial  ·  recommended Lv.%d%s" % [Promotion.RANKS[nxt].name, int(Promotion.RANKS[nxt].level), "" if Promotion.unlocked(_save, player_level) else "  ·  opens at Lv.%d" % Promotion.open_level(nxt)])
+	var next_txt := "All ranks won" if nxt < 0 else ("Next: %s  ·  Lv.%d%s" % [Promotion.RANKS[nxt].name, int(Promotion.RANKS[nxt].level), "" if Promotion.unlocked(_save, player_level) else "  ·  opens at Lv.%d" % Promotion.open_level(nxt)])
 	info.add_child(UIKit.label(next_txt, 11, UIKit.MUTED))
 	for l in info.get_children():
 		(l as Label).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -911,7 +911,7 @@ func _sheet(title_text: String, sub: String = "", pic: Texture2D = null, tint: C
 func _ladder() -> void:
 	_save = Progress.read()
 	var r := Promotion.rank(_save)
-	var made := _sheet("Pilot ranks", "Win once, stronger for good: +%d%% attack, +%d%% shield and hull." % [roundi(Promotion.PER_RANK * 100.0), roundi(Promotion.PER_RANK * 100.0)], _mode_pic("promotion"), _mode_tint("promotion"))
+	var made := _sheet("Pilot ranks", "Beat a trial once to rank up for good.", _mode_pic("promotion"), _mode_tint("promotion"))
 	var v: VBoxContainer = made[1]
 	var total := Promotion.RANKS.size()
 	var pips := Control.new()
@@ -948,8 +948,12 @@ func _ladder() -> void:
 	top.add_child(nm)
 	top.add_child(UIKit.chip("Pilot Lv.%d" % int(rk.level), UIKit.CYAN if player_level >= int(rk.level) else Color(1.0, 0.55, 0.55)))
 	cv.add_child(top)
+	# THE RANK'S NAME AND WHAT IT GIVES FOR GOOD (Rudy 2026-12-02): "Permanent:" and a small list
+	var perm := UIKit.label("Permanent:", 13, UIKit.GOLD)
+	cv.add_child(perm)
+	cv.add_child(UIKit.stat_list(Promotion.rank_gives(), HORIZONTAL_ALIGNMENT_LEFT, 13, Color(UIKit.TEXT, 0.85)))
 	cv.add_child(Promotion.mods_row(Promotion.RANK_MODS[nxt], 12, 20.0))
-	var what := UIKit.label("Stage %d bugs, tougher and more of them. Power cards come faster." % int(rk.stage), 12, UIKit.SOFT)
+	var what := UIKit.label("Stage %d enemies, tougher and more of them" % int(rk.stage), 12, UIKit.SOFT)
 	what.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART   # a long single line would push the sheet wider than the phone
 	cv.add_child(what)
 	card.add_child(cv)
@@ -1062,7 +1066,7 @@ func _tips() -> void:
 # The whole square is the button.
 func _etrials() -> void:
 	_save = Progress.read()
-	var made := _sheet("Element trials", "Only a hero of that element may fight. Wins pay his shards.", _mode_pic("trials"), _mode_tint("trials"))
+	var made := _sheet("Element trials", "Bring a hero of that element. Collect his shards.", _mode_pic("trials"), _mode_tint("trials"))
 	var layer: Control = made[0]
 	var v: VBoxContainer = made[1]
 	var grid := GridContainer.new()

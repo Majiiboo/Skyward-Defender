@@ -14,19 +14,19 @@ const EVENT_HP := 1.1
 const ANOMALY_HP := 2.4        # a loadout week with no "hp" of its own (the given kit walks through the fight untouched; see anomaly_hp)
 const EVENT_WIN := 20
 const THEMES := [
-	{"id": "scrap_rush", "name": "Scrap Rush", "text": "Your ability charges fast. Bugs wear thick shells.",
+	{"id": "scrap_rush", "name": "Scrap Rush", "text": "Scrap flies. Lean on your ability.",
 		"mods": ["turret_boost", "thick_shells"], "col": Color(0.75, 0.8, 0.9), "icon": "ic_alloy"},
-	{"id": "night_hunt", "name": "Night Hunt", "text": "Crits come easy. Bugs come fast.",
+	{"id": "night_hunt", "name": "Night Hunt", "text": "Hunt in the dark.",
 		"mods": ["sharpshooter", "swift_bugs"], "col": Color(0.71, 0.55, 1.0), "icon": "el_dark"},
 	{"id": "iron_dome", "name": "Iron Dome", "text": "A stronger shield under heavier spit.",
 		"mods": ["fortified", "double_spit"], "col": Color(0.31, 0.88, 1.0), "icon": "st_def"},
-	{"id": "overdrive", "name": "Overdrive", "text": "Cards come faster. The shield is cracked.",
+	{"id": "overdrive", "name": "Overdrive", "text": "Build fast, live fast.",
 		"mods": ["overcharge", "weak_shield"], "col": Color(1.0, 0.78, 0.27), "icon": "ic_energy"},
 	# ANOMALY weeks: a theme with a "loadout" hands EVERYONE the same kit (see THE ANOMALY below)
-	{"id": "borrowed_wings", "name": "Borrowed Wings", "text": "Cpt. Frost and his stream rifle behind a wall of a base. Hold the line.",
+	{"id": "borrowed_wings", "name": "Borrowed Wings", "text": "Fly Frost. Hold the line.",
 		"mods": ["fortified", "swift_bugs"], "col": Color(0.55, 0.85, 1.0), "icon": "el_ice",
 		"loadout": {"hp": [[14, 2.0], [22, 2.9], [30, 3.3], [38, 3.9], [46, 4.5], [58, 6.2]], "hero": "frost", "weapon_class": "main", "base": ["shield_gen", "repair_bay", "plating", "medbay"]}},
-	{"id": "glass_arsenal", "name": "Glass Arsenal", "text": "Ember and her fire stream over a base that only knows attack. Kill fast.",
+	{"id": "glass_arsenal", "name": "Glass Arsenal", "text": "Fly Ember. All attack, no walls.",
 		"mods": ["sharpshooter", "weak_shield"], "col": Color(1.0, 0.55, 0.3), "icon": "el_fire",
 		"loadout": {"hp": [[14, 2.6], [22, 2.3], [30, 2.5], [38, 3.8], [46, 4.8], [58, 6.2]], "hero": "ember", "weapon_class": "main", "base": ["armory", "reactor", "radar", "hangar"]}},
 ]

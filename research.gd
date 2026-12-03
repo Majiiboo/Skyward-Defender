@@ -224,13 +224,13 @@ const GROUPS := [
 const LABEL := {"shield_cells": "Base shield", "hull_alloy": "Base hull", "ammunition": "Hero damage", "field_medic": "Hero health",
 	"optics": "Crit rate", "drone_ai": "Drone damage", "power_grid": "Ability charge", "salvage": "Fight coins"}
 const FLAVOUR := {
-	"shield_cells": "Denser cells for the dome. The shield holds longer.",
+	"shield_cells": "Denser cells for the dome.",
 	"hull_alloy":   "A tougher mix for the base plates.",
-	"ammunition":   "Hotter rounds for every weapon your hero carries.",
+	"ammunition":   "Hotter rounds. Every shot hits harder.",
 	"field_medic":  "Better patches and a sturdier suit.",
 	"optics":       "Sharper sights. More shots land where it hurts.",
 	"drone_ai":     "The drone learns to pick its targets.",
-	"power_grid":   "More power to the suit: the ability is ready sooner.",
+	"power_grid":   "More power to the suit.",
 	"salvage":      "Crews that strip every wreck after a fight.",
 }
 

@@ -1802,8 +1802,8 @@ func _entry_tile(e: Dictionary, _i: int) -> Control:
 # what the book says about an entry (one line), and where an entry you lack is found
 static func entry_line(cat: String, id: String, have: bool) -> String:
 	if not have:
-		return String({"enemies": "Not met yet. It waits on a later stage.", "bosses": "Not met yet. Bosses guard every fifth stage.",
-			"heroes": "Not yours yet. Unlock him on the Heroes page.", "turrets": "Not built yet. Build it on the Base page.",
+		return String({"enemies": "Not met yet.", "bosses": "Not met yet.",
+			"heroes": "Not yours yet.", "turrets": "Not built yet.",
 			"cards": "Not picked yet. It will come up in a fight."}.get(cat, "Not found yet."))
 	match cat:
 		"enemies", "bosses":

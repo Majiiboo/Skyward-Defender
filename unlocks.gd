@@ -30,50 +30,50 @@ extends RefCounted
 const UNLOCKS := {
 	# the battle buttons and modes of 2026-11-10 (battle.gd ABILITY_FROM / AUTO_FROM, Promotion.DAILY_FROM / TWIST_FROM)
 	"ability":   {"stage": 0,  "quiet": true, "name": "Hero ability", "go": [], "pic": "el_energy",   # (stage 1 teaches it in the fight since 2026-12-02)
-		"text": "The round button at the bottom left of a fight: your hero's big move, about every 40 seconds."},
+		"text": "Your hero's big move: the round button, bottom left."},
 	"auto":      {"stage": 3,  "name": "AUTO pilot", "go": [], "pic": "ic_energy",
-		"text": "Tap AUTO in a fight and an autopilot flies and aims for you. Your own hands still beat it."},
+		"text": "Let the autopilot fly for you. Your own hands still do better."},
 	"pulse":     {"stage": 7,  "name": "Core Pulse", "go": [], "pic": "st_def",
-		"text": "Tap the glowing core of your base in a fight: for 4 seconds nothing can hurt the base, and bugs close to it are stunned."},
+		"text": "Tap your base's glowing core in a pinch: it shields the base and stuns enemies near it."},
 	"twists":    {"stage": 10, "name": "Daily twists", "go": [], "pic": "tw_rapid",
-		"text": "From stage 11 most stages carry one advantage and one disadvantage that change each day, and pay 20% more coins. Home shows them under the stage name."},
+		"text": "Each day, stages get a twist: one boost, one catch, and more coins."},
 	"turrets":   {"stage": 5,  "name": "The Base",   "go": ["NavGear", "gear_page", 1], "pic": "ic_base",
-		"text": "Two slots are open on your base. The Shield Generator stands on the first; build on the second. Each building gives one kind of help."},
+		"text": "Your base has a free slot. Build something to help it hold."},
 	# ELEMENTS (2026-12-02, Rudy: "There was no introduction to elements"): the stage after the first boss, whose
 	# win paid the first essence. Show me opens the hero page, where the commander points at his element badge
 	# (Hints.tour "hero_element"), and the badge opens the explainer (ElementsChart, with its own guide)
 	"elements":  {"stage": 6,  "name": "Elements",  "go": ["NavGear", "gear_page", 0], "pic": "el_fire",
-		"text": "Every hero has an element. On each planet the bugs take a little more damage from one element: a small bonus, not a must. Bosses drop essence (a part in an element's colour); ranking up your hero needs essence of HIS element."},
+		"text": "Every hero has an element: a small boost on some planets, never a must. Ranking up needs essence of his element."},
 	# pilot Lv.5 is about stage 4, when a hero who is levelled sensibly reaches his cap: this is the one
 	# place that says where the shards and the essence for his Ascend come from (Modes > Trials)
 	# (2026-11-30: Trials named first and what it pays said in numbers. Measured with the kit of a player
 	# who has just cleared stage 4: the first Energy trial won 4 of 4, by hand and on AUTO, shield low 42-92%.)
 	"promotion": {"stage": 9,  "name": "Trials", "go": ["NavModes", "", 0], "pic": "ic_rank",
-		"text": "New in Modes. Trials: a tough fight for your hero. The first win pays 10 of his shards, and 5 shards let him ASCEND past Lv.10. Promotion: one very hard stage; a win makes you stronger for good."},
+		"text": "New in Modes. Trials: collect shards to ascend your hero. Promotion: beat one hard fight to grow stronger for good."},
 	# the Expedition before the drone: it opens with the Base (stage 5) and was announced three stages late
 	"run":       {"stage": 15, "name": "Expedition", "go": ["NavModes", "", 0], "pic": "ic_rank",
-		"text": "A ladder of expeditions, each several stages. Your cards and health carry from fight to fight; a boss waits on every last platform."},
+		"text": "A run of fights in a row. Your cards and health carry over; a boss waits at the end."},
 	"drone":     {"level": 8,  "name": "Drone",     "go": ["NavGear", "gear_page", 2], "pic": "res://drone/body_scout.png",
-		"text": "A sidekick that flies with you and shoots. Pick one and level it in Heroes > Drone."},
+		"text": "A sidekick that flies and shoots with you."},
 	# Patrol only matters once you have been away, and the Welcome back sheet says so then ("Patrol has loot to collect")
 	"patrol":    {"stage": 6,  "quiet": true, "name": "Patrol",    "go": [], "pic": "res://drone/body_scout.png",
-		"text": "Patrol farms your furthest stage while you are away: coins and parts. Collect them with the drone button on Home."},
+		"text": "Your drone gathers coins and parts while you are away."},
 	"daily":     {"stage": 7,  "quiet": true, "name": "Today's Mission", "go": ["NavModes", "", 0], "pic": "ic_gift",
-		"text": "One named scenario a day, the same for everyone. Three steps to win, and a streak for coming back."},
+		"text": "A new twist every day. Keep the streak going."},
 	"season":    {"stage": 8,  "quiet": true, "name": "Season Pass", "go": [], "pic": "tab_trophies",
-		"text": "Thirty tiers of rewards every 30 days. Every fight and daily quest moves you up. The trophy button on Home."},
+		"text": "Every fight moves you up a track of rewards."},
 	"event":     {"stage": 18, "quiet": true, "name": "Weekly event", "go": ["NavModes", "", 0], "pic": "ic_gift",
-		"text": "A themed week: its own twists, and a track of ten rewards you fill by fighting in it."},
+		"text": "A themed week with its own twists and rewards."},
 	"research":  {"stage": 12, "quiet": true, "name": "Research Lab", "go": ["NavGear", "gear_page", 1], "pic": "st_aim",
-		"text": "Slow, permanent upgrades that run on real time, even while the game is closed. Heroes > Base > Core > Research."},
+		"text": "Permanent upgrades that keep working while you are away."},
 	"workshop":  {"stage": 8,  "name": "Forge",  "go": ["NavGear", "gear_page", 3], "pic": "ic_cell",
-		"text": "Heroes > Forge: three of the same part make one better part, and recipes make what high levels need. A short guide shows you how."},
+		"text": "Merge three parts into a better one, and craft what high levels need."},
 	"repeat":    {"stage": 3,  "quiet": true, "name": "Repeat quests", "go": ["NavQuests", "quests_tab", 1],
-		"text": "Quests > Career, at the bottom: goals that come back bigger every time you claim them."},
+		"text": "Goals that come back bigger every time you claim them."},
 	"elite":     {"stage": 25, "name": "Elite",     "go": ["NavModes", "", 0], "pic": "ic_elite",
-		"text": "A second ladder from stage 1 with far tougher bugs and better drops."},
+		"text": "Your stages again, much tougher. Better loot."},
 	"loadouts":  {"stage": 12, "quiet": true, "name": "Loadouts",  "go": ["NavGear", "gear_page", 0],
-		"text": "Save three kits of hero, weapon and drone and switch in one tap."},
+		"text": "Save three kits and switch in one tap."},
 }
 
 # is this system shown yet?

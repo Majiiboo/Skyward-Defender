@@ -385,19 +385,19 @@ static func reset(save: Dictionary, hid: String, cls: String) -> bool:
 # It rides in the EXTRA slot: it fires by itself every `cd` seconds beside the weapon in hand
 # (battle _update_special). Stand-in looks drawn in code until Luna paints them.
 const SPECIALS := {
-	"frost": {"name": "Snow Globe", "text": "Lobs a globe that freezes every bug where it lands", "cd": 9.0},
+	"frost": {"name": "Snow Globe", "text": "Lobs a globe that freezes every enemy where it lands", "cd": 9.0},
 	"ember": {"name": "Dragon Breath", "text": "Breathes a wide cone of fire, short range", "cd": 8.0},
-	"sparks": {"name": "Tesla Coil", "text": "Tosses a coil under the bugs that zaps them on its own", "cd": 12.0},
-	"rook": {"name": "Orbital Strike", "text": "Marks the toughest bug and calls a beam down on it", "cd": 9.0},
-	"hollow": {"name": "Rift", "text": "Opens a rift that drags bugs in and swallows the weak ones", "cd": 12.0},
-	"nyx": {"name": "Glaive", "text": "Throws a glaive that cuts through bugs and flies back", "cd": 6.0},
+	"sparks": {"name": "Tesla Coil", "text": "Tosses a coil under the enemies that zaps them on its own", "cd": 12.0},
+	"rook": {"name": "Orbital Strike", "text": "Marks the toughest enemy and calls a beam down on it", "cd": 9.0},
+	"hollow": {"name": "Rift", "text": "Opens a rift that drags enemies in and swallows the weak ones", "cd": 12.0},
+	"nyx": {"name": "Glaive", "text": "Throws a glaive that cuts through enemies and flies back", "cd": 6.0},
 	# the second six (2026-11-27)
-	"orbit": {"name": "Satellite", "text": "A small moon orbits him for a while and fires at the nearest bug", "cd": 11.0},
-	"gizmo": {"name": "Magnet Mine", "text": "Tosses a mine that pulls bugs together, then blows", "cd": 11.0},
+	"orbit": {"name": "Satellite", "text": "A small moon orbits him for a while and fires at the nearest enemy", "cd": 11.0},
+	"gizmo": {"name": "Magnet Mine", "text": "Tosses a mine that pulls enemies together, then blows", "cd": 11.0},
 	"tundra": {"name": "Ice Wall", "text": "Raises a wall in front of the base that stops enemy shots", "cd": 14.0},
-	"inkwell": {"name": "Tentacle", "text": "Grabs the toughest bug and holds it still", "cd": 9.0},
+	"inkwell": {"name": "Tentacle", "text": "Grabs the toughest enemy and holds it still", "cd": 9.0},
 	"mirage": {"name": "Fox Ring", "text": "A ring of foxfire circles him and burns what it touches", "cd": 10.0},
-	"blaze": {"name": "Solar Flare", "text": "A burst of light round him that scorches every bug near", "cd": 7.0},
+	"blaze": {"name": "Solar Flare", "text": "A burst of light round him that scorches every enemy near", "cd": 7.0},
 }
 
 static func special(hid: String) -> Dictionary:

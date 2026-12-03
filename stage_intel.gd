@@ -20,7 +20,7 @@ const TAGS := {
 	"shooters": {"name": "Shooters", "text": "They fire at your hero", "min": 0.12},
 	"divers":   {"name": "Divers", "text": "They dive at your base", "min": 0.1},
 	"armoured": {"name": "Armoured", "text": "Thick shells, slow to kill", "min": 0.12},
-	"swarm":    {"name": "Swarm", "text": "Many small bugs", "min": 0.5},
+	"swarm":    {"name": "Swarm", "text": "Many small enemies", "min": 0.5},
 }
 # the buildings that answer a tag, best first (base.gd): shooters hurt the hero (Med Bay), divers hit
 # the base (Hull Plating, then the shield), a swarm or thick shells want more damage (Armory; a

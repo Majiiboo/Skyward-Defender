@@ -412,7 +412,7 @@ func _build_run() -> void:
 	_lives.draw.connect(_draw_lives)
 	_lives.pressed.connect(func():
 		if not _busy:
-			_say_text(null, "Lives  %d / %d" % [Runs.lives_left(run), Runs.LIVES], Color(1.0, 0.82, 0.36), "A lost fight costs one and patches you up" if Runs.LIFE_MEND > 0.0 else "A lost fight costs one and puts you back"))
+			_say_text(null, "Lives  %d / %d" % [Runs.lives_left(run), Runs.LIVES], Color(1.0, 0.82, 0.36), "Lose a fight, lose a life" if Runs.LIFE_MEND > 0.0 else "A lost fight costs one and puts you back"))
 	top.add_child(_lives)
 	if _boarded:   # THE RETREATS: a back arrow and a pip for each one left; a tap steps him back one hop
 		_pips = Button.new()
@@ -427,7 +427,7 @@ func _build_run() -> void:
 			if Runs.can_retreat(run):
 				_retreat()
 			else:
-				_say_text(null, "Retreats  %d / %d" % [Runs.retreats_left(run), Runs.RETREATS], UIKit.CYAN, "Step back one hop from a stepping stone"))
+				_say_text(null, "Retreats  %d / %d" % [Runs.retreats_left(run), Runs.RETREATS], UIKit.CYAN, "Undo one hop"))
 		top.add_child(_pips)
 	# what he carries: three thin bars, then the cards and field works
 	for k in ["hp", "shield", "hull"]:
@@ -660,7 +660,7 @@ func _place_hero(arrive: bool) -> void:
 			get_tree().create_timer(0.35).timeout.connect(func():
 				if is_instance_valid(self):
 					var left := Runs.lives_left(run)
-					var back := "Patched up. The enemy is worn down too." if Runs.LIFE_MEND > 0.0 and Runs.LIFE_EASE < 1.0 else ("Patched up." if Runs.LIFE_MEND > 0.0 else "You are back where you were.")   # (a lost life gives a real second chance: Runs.LIFE_MEND / LIFE_EASE)
+					var back := "Patched up. Go again." if Runs.LIFE_MEND > 0.0 and Runs.LIFE_EASE < 1.0 else ("Patched up." if Runs.LIFE_MEND > 0.0 else "You are back where you were.")   # (a lost life gives a real second chance: Runs.LIFE_MEND / LIFE_EASE)
 					_say_text(null, "Life lost", Color(1.0, 0.82, 0.36), ("%d left. " % left if left != 1 else "Your last one. ") + back))
 
 func _scroll_for(y: float) -> int:
@@ -1148,7 +1148,7 @@ func _tap_stone(r: int, k: int) -> void:
 	elif r == step and Runs.on_stone(run) == k:
 		_say_text(null, "Stepping stone", Color(0.8, 0.9, 1.0), "You are here")
 	elif r == step and Runs.on_stone(run) < 0 and Runs.is_dead_end(run, r, k) and Runs.retreats_left(run) <= 0:
-		_say_text(null, "Dead end", Color(1.0, 0.72, 0.3), "No retreat left to come back from it")
+		_say_text(null, "Dead end", Color(1.0, 0.72, 0.3), "No retreats left")
 	else:
 		_say_text(null, "Stepping stone", Color(0.8, 0.9, 1.0), "Behind you" if r < step else ("Debris blocks the way" if r == step else "An empty platform on the way"))
 
@@ -1815,7 +1815,7 @@ func _rest_sheet() -> void:
 			Progress.write(d)
 		_station_done("claim")
 	if hero_full and base_full:
-		var none := UIKit.label("Hero and base are whole: nothing to mend here.", 13, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
+		var none := UIKit.label("All mended", 13, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
 		none.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		v.add_child(none)
 		var on := UIKit.gold_button("MOVE ON", 19)

@@ -61,7 +61,7 @@ const PASSIVES := {
 	"nyx":    {"stat": "crit_rate",   "base": 0.05, "text": "Crit rate +%d%%"},
 	"ember":  {"stat": "hp_mult",     "base": 0.20, "text": "Max HP +%d%%"},
 	# THE SECOND SIX (2026-11-27): one more hero per element, each with his own way of fighting
-	"orbit":   {"stat": "far_sight", "base": 0.20, "text": "+%d%% damage to bugs in the top half of the sky"},
+	"orbit":   {"stat": "far_sight", "base": 0.20, "text": "+%d%% damage to enemies in the top half of the sky"},
 	"gizmo":   {"stat": "coins",     "base": 0.10, "text": "Coins +%d%%; gems fly in from further and each one charges his ability"},   # (2026-11-30: was coins +15% and the wider pickup only, which read as Sparks' passive again; now he is the one who flies THROUGH the gems)
 	"tundra":  {"stat": "def",       "base": 0.15, "text": "Damage taken -%d%%"},
 	"inkwell": {"stat": "arms",      "base": 0.25, "text": "Every 4th volley: two side shots at %d%%"},
@@ -72,18 +72,20 @@ const ORDINAL := {2: "2nd", 3: "3rd", 4: "4th", 5: "5th"}
 # HERO ABILITIES (2026-11-10): one big move each on a cooldown (battle _use_ability, the button
 # bottom left). The cooldown shortens two seconds per rarity step.
 const ABILITIES := {
-	"rook":   {"name": "Volley",      "text": "4 seconds at two and a half times the fire rate"},
-	"sparks": {"name": "Overload",    "text": "Lightning jumps through the 8 nearest bugs"},
-	"frost":  {"name": "Whiteout",    "text": "Freezes every bug for 3 seconds"},
-	"hollow": {"name": "Phase Storm", "text": "5 seconds of bolts that pass through everything"},
-	"nyx":    {"name": "Execute",     "text": "Weak bugs die, the rest are marked: every hit crits"},
-	"ember":  {"name": "Firestorm",   "text": "Sets every bug on fire"},
-	"orbit":   {"name": "Night Watch",  "text": "6 seconds in which every shot is a piercing critical ray"},
-	"gizmo":   {"name": "Junk Storm",   "text": "Scrap rains over the whole sky for 4 seconds"},
-	"tundra":  {"name": "Avalanche",    "text": "A wall of snow sweeps up the sky and shoves the bugs back"},
-	"inkwell": {"name": "Ink Cloud",    "text": "4 seconds in which bugs cannot shoot and are slowed"},
-	"mirage":  {"name": "Mirror Image", "text": "Two phantom copies fly beside him and fire for 6 seconds"},
-	"blaze":   {"name": "Roar",         "text": "A shockwave shoves the bugs back, stuns them and sets them alight"},
+	# WORDING (Rudy 2026-12-02): "text" = one short flavour line, "stats" = what you get with the numbers,
+	# shown small under it (no upgrades bought; battle.gd _ability_effect / _hk_ability hold the numbers)
+	"rook":   {"name": "Volley",      "text": "A burst of rapid fire", "stats": ["4 s at 2.5x fire rate"]},
+	"sparks": {"name": "Overload",    "text": "Lightning leaps from enemy to enemy", "stats": ["Hits the 8 nearest enemies", "7x a shot's damage each"]},
+	"frost":  {"name": "Whiteout",    "text": "Freezes the whole sky", "stats": ["Enemies frozen 3 s", "A boss is slowed instead"]},
+	"hollow": {"name": "Phase Storm", "text": "Shots that pass through everything", "stats": ["5 s of shots that pierce every enemy", "+43% fire rate"]},
+	"nyx":    {"name": "Execute",     "text": "Finishes the weak, marks the rest", "stats": ["Enemies under 40% health fall", "The rest are marked 6 s: every hit crits"]},
+	"ember":  {"name": "Firestorm",   "text": "Sets the whole sky on fire", "stats": ["Every enemy burns for 4 s", "3 patches of burning ground"]},
+	"orbit":   {"name": "Night Watch",  "text": "Every shot becomes a piercing ray", "stats": ["6 s of shots that pierce and always crit"]},
+	"gizmo":   {"name": "Junk Storm",   "text": "Scrap rains over the whole sky", "stats": ["4 s of falling scrap"]},
+	"tundra":  {"name": "Avalanche",    "text": "A wall of snow sweeps up the sky", "stats": ["Shoves enemies back", "3x a shot's damage each"]},
+	"inkwell": {"name": "Ink Cloud",    "text": "A cloud that blinds every enemy", "stats": ["4 s: enemies cannot shoot", "Enemies slowed 35%"]},
+	"mirage":  {"name": "Mirror Image", "text": "Two phantom copies fight beside him", "stats": ["6 s, 2 copies", "Each copy fires at half strength"]},
+	"blaze":   {"name": "Roar",         "text": "A shockwave of fire", "stats": ["Shoves enemies back, stuns 1.5 s", "Sets them burning for 4 s"]},
 }
 const ABILITY_CD := 40.0
 
@@ -184,7 +186,7 @@ const ROSTER := {
 	"nyx":    {"name": "Nyx", "title": "Night huntress", "element": "nightmare", "grade": 4,
 		"weapon": "nightmare_weapon", "passive": "Crit rate +5%", "look": "nyx",
 		"cost": {"coins": 40000, "cell": 20, "core": 6, "ess_nightmare": 6}, "crystals": 650, "stage": 20, "build": {"scale": 0.9, "speed": 1.2, "tough": 0.9},
-		"blurb": "Sees the weak spot before the bug knows it has one."},
+		"blurb": "Sees the weak spot before the enemy knows it has one."},
 	"ember":  {"name": "Ember", "title": "Dragon-kin, flight harness", "element": "solar", "grade": 4,
 		"weapon": "solar_weapon", "passive": "Max HP +20%", "look": "ember",
 		"cost": {"coins": 40000, "alloy": 40, "cell": 20, "core": 6, "ess_solar": 6}, "crystals": 650, "stage": 30, "premium": true, "build": {"scale": 1.15, "speed": 0.85, "tough": 1.3},   # premium (Gates): crystals only
@@ -193,9 +195,9 @@ const ROSTER := {
 	# differently. "color" = his OWN colour (shots, the tint on his stand-in figure); "role" = one word.
 	# No art yet: each borrows the figure of the first hero of his element (ART_OF) until Luna paints him. (PATCH: the raccoon, id "gizmo" in code and file names; renamed 2026-11-28 so he shares no name with a film creature.)
 	"orbit":  {"name": "Orbit", "title": "Owl, long-range scout", "element": "ion", "grade": 1, "role": "Sniper",
-		"weapon": "ion_weapon", "passive": "Far bugs take +20% damage", "look": "orbit", "color": Color(1.0, 0.9, 0.5),
+		"weapon": "ion_weapon", "passive": "Far enemies take +20% damage", "look": "orbit", "color": Color(1.0, 0.9, 0.5),
 		"cost": {"coins": 3000, "alloy": 14}, "crystals": 70, "build": {"scale": 0.95, "speed": 1.0, "tough": 0.85},
-		"blurb": "Sees the whole sky at once and picks the one bug that matters."},
+		"blurb": "Sees the whole sky at once and picks the one enemy that matters."},
 	"gizmo":  {"name": "Patch", "title": "Raccoon tinkerer", "element": "scavenger", "grade": 1, "role": "Collector",
 		"weapon": "scavenger_weapon", "passive": "Gems charge his ability", "look": "gizmo", "color": Color(1.0, 0.62, 0.28),
 		"cost": {"coins": 4500, "alloy": 18}, "crystals": 90, "build": {"scale": 0.9, "speed": 1.15, "tough": 0.9},
@@ -215,7 +217,7 @@ const ROSTER := {
 	"blaze":  {"name": "Blaze", "title": "Lion in gold-and-red armour", "element": "solar", "grade": 4, "role": "Brawler",
 		"weapon": "solar_weapon", "passive": "Kill streaks add damage", "look": "blaze", "color": Color(1.0, 0.78, 0.25), "tint": Color(1.4, 1.2, 0.62),   # (his stand-in is an orange dragon: gold alone left it looking the same)
 		"cost": {"coins": 42000, "alloy": 40, "cell": 20, "core": 6, "ess_solar": 6}, "crystals": 680, "stage": 35, "build": {"scale": 1.15, "speed": 0.95, "tough": 1.2},
-		"blurb": "Fights from close up, and louder with every bug that falls."},
+		"blurb": "Fights from close up, and louder with every enemy that falls."},
 }
 const ORDER := ["rook", "sparks", "frost", "hollow", "nyx", "ember", "orbit", "gizmo", "tundra", "inkwell", "mirage", "blaze"]
 const SECOND := ["orbit", "gizmo", "tundra", "inkwell", "mirage", "blaze"]
@@ -305,7 +307,7 @@ const MILESTONES := [
 	{"stat": "twin_shot", "per": 1.0,  "text": "Every 6th shot fires a twin"},
 	{"stat": "crit_rate", "per": 0.03, "text": "Crit rate +3%"},
 	{"stat": "hp_mult",   "per": 0.15, "text": "Max HP +15%"},
-	{"stat": "pierce1",   "per": 1.0,  "text": "Bolts pass through 1 bug"},
+	{"stat": "pierce1",   "per": 1.0,  "text": "Bolts pass through 1 enemy"},
 	{"stat": "dmg_boost", "per": 0.05, "text": "Damage boost +5%"},
 	{"stat": "burst2",    "per": 1.0,  "text": "Fires in bursts of 2"},
 ]
@@ -843,40 +845,40 @@ const ABILITY_UP_COST := [10, 25, 45]
 const ABILITY_UPS := {
 	"rook":   [{"name": "Long Volley",   "text": "Volley lasts 6 seconds"},
 			   {"name": "Heavy Volley",  "text": "Volley bolts hit 30% harder"},
-			   {"name": "Piercing Volley", "text": "Volley bolts pass through bugs"}],
-	"sparks": [{"name": "Wide Overload", "text": "Lightning jumps through 12 bugs"},
+			   {"name": "Piercing Volley", "text": "Volley bolts pass through enemies"}],
+	"sparks": [{"name": "Wide Overload", "text": "Lightning jumps through 12 enemies"},
 			   {"name": "High Voltage",  "text": "Overload hits about 30% harder"},
-			   {"name": "Short Circuit", "text": "Bugs hit by Overload are stunned for 1.5 seconds"}],
+			   {"name": "Short Circuit", "text": "Enemies hit by Overload are stunned for 1.5 seconds"}],
 	"frost":  [{"name": "Deep Freeze",   "text": "Whiteout holds for 4.5 seconds"},
 			   {"name": "Bitter Cold",   "text": "Whiteout hits twice as hard"},
 			   {"name": "Ice Wall",      "text": "Whiteout also mends 10% of the base shield"}],
 	"hollow": [{"name": "Long Storm",    "text": "Phase Storm lasts 7 seconds"},
 			   {"name": "Heavy Storm",   "text": "Phase Storm bolts hit 30% harder"},
 			   {"name": "Out of Phase",  "text": "Nothing can hurt him during Phase Storm"}],
-	"nyx":    [{"name": "Sharper Edge",  "text": "Execute finishes bugs below half health"},
+	"nyx":    [{"name": "Sharper Edge",  "text": "Execute finishes enemies below half health"},
 			   {"name": "Long Mark",     "text": "The mark lasts 10 seconds"},
-			   {"name": "Reaper",        "text": "Every bug Execute puts down takes a second off its cooldown"}],
+			   {"name": "Reaper",        "text": "Every enemy Execute puts down takes a second off its cooldown"}],
 	"ember":  [{"name": "Slow Burn",     "text": "Firestorm burns for 6 seconds"},
 			   {"name": "Scorched Sky",  "text": "Firestorm leaves five patches of burning ground"},
-			   {"name": "Backdraft",     "text": "Firestorm opens with a blast that hits every bug"}],
+			   {"name": "Backdraft",     "text": "Firestorm opens with a blast that hits every enemy"}],
 	"orbit":  [{"name": "Long Watch",    "text": "Night Watch lasts 8 seconds"},
 			   {"name": "Keen Talons",   "text": "Night Watch rays hit 30% harder"},
-			   {"name": "Moonlit",       "text": "Bugs a ray passes through are marked: every hit on them crits"}],
+			   {"name": "Moonlit",       "text": "Enemies a ray passes through are marked: every hit on them crits"}],
 	"gizmo":  [{"name": "Long Storm",    "text": "Junk Storm lasts 6 seconds"},
 			   {"name": "Heavy Scrap",   "text": "Falling scrap hits 30% harder"},
-			   {"name": "Loose Change",  "text": "Every bug the scrap hits drops a coin"}],
-	"tundra": [{"name": "Big Slide",     "text": "Avalanche shoves the bugs half again as far"},
+			   {"name": "Loose Change",  "text": "Every enemy the scrap hits drops a coin"}],
+	"tundra": [{"name": "Big Slide",     "text": "Avalanche shoves the enemies half again as far"},
 			   {"name": "Packed Snow",   "text": "Avalanche hits twice as hard"},
-			   {"name": "Snowed In",     "text": "Bugs it hit stay slowed for 4 seconds"}],
+			   {"name": "Snowed In",     "text": "Enemies it hit stay slowed for 4 seconds"}],
 	"inkwell": [{"name": "Thick Cloud",  "text": "Ink Cloud lasts 6 seconds"},
-			   {"name": "Tar",           "text": "Bugs in the cloud are slowed far more"},
-			   {"name": "Blind Spot",    "text": "Bugs in the cloud take 20% more damage"}],
+			   {"name": "Tar",           "text": "Enemies in the cloud are slowed far more"},
+			   {"name": "Blind Spot",    "text": "Enemies in the cloud take 20% more damage"}],
 	"mirage": [{"name": "Long Mirage",   "text": "Mirror Image lasts 8 seconds"},
 			   {"name": "Sharp Copies",  "text": "Shots hit 30% harder while the phantoms fly"},
 			   {"name": "Third Tail",    "text": "A third phantom joins them"}],
 	"blaze":  [{"name": "Stagger",       "text": "Roar stuns for 2.5 seconds"},
 			   {"name": "Searing Roar",  "text": "The fire Roar sets burns twice as hard"},
-			   {"name": "Thunderclap",   "text": "Roar also hits every bug hard"}],
+			   {"name": "Thunderclap",   "text": "Roar also hits every enemy hard"}],
 }
 
 static func ability_ups(h: Dictionary, id: String) -> int:

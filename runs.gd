@@ -42,9 +42,9 @@ const SECOND_FROM := 3       # from this expedition on a stage also rolls a seco
 const KINDS := {
 	"start":  {"name": "Landing pad", "text": "Where the route begins", "icon": "ic_base", "col": Color(0.6, 0.68, 0.8)},
 	"fight":  {"name": "Fight", "text": "A short battle. Win: a card", "icon": "role_striker", "col": Color(0.31, 0.88, 1.0)},
-	"elite":  {"name": "Elite fight", "text": "Tougher bugs. Win: take TWO of three cards", "icon": "ic_elite", "col": Color(0.71, 0.55, 1.0)},
-	"champ":  {"name": "Champion", "text": "Three waves, then a mini-boss. Win: a LEGENDARY card", "icon": "ic_elite", "col": Color(1.0, 0.36, 0.3)},
-	"rest":   {"name": "Healing station", "text": "Mend the hero OR the base. Nothing if you are whole", "icon": "st_hp", "col": Color(0.44, 0.94, 0.72)},
+	"elite":  {"name": "Elite fight", "text": "Tougher enemies. Win: pick two cards", "icon": "ic_elite", "col": Color(0.71, 0.55, 1.0)},
+	"champ":  {"name": "Champion", "text": "A mini-boss. Win: a Legendary card", "icon": "ic_elite", "col": Color(1.0, 0.36, 0.3)},
+	"rest":   {"name": "Healing station", "text": "Mend the hero or the base", "icon": "st_hp", "col": Color(0.44, 0.94, 0.72)},
 	"supply": {"name": "Supply cache", "text": "Take one of two", "icon": "ic_chest_u", "col": Color(1.0, 0.78, 0.27)},
 	"works":  {"name": "Field works", "text": "Build an upgrade onto the base", "icon": "ic_base", "col": Color(0.55, 0.8, 1.0)},
 	"card":   {"name": "Signal beacon", "text": "A free card: take one of three", "icon": "st_xp", "col": Color(1.0, 0.56, 0.78)},
@@ -62,7 +62,7 @@ const REST_BASE := 0.3
 const CACHE := {
 	"heal":    {"name": "Medkit", "text": "Hero +25% health", "icon": "st_hp"},
 	"patch":   {"name": "Repair crew", "text": "Shield and hull +20%", "icon": "st_def"},
-	"refresh": {"name": "Spare deck", "text": "+2 card refreshes for the rest of the run", "icon": "ic_pack"},
+	"refresh": {"name": "Spare deck", "text": "+2 card refreshes", "icon": "ic_pack"},
 	"coins":   {"name": "Bounty", "text": "A purse of coins", "icon": "ic_coin"},
 }
 
@@ -291,7 +291,7 @@ static var RAGE_UP := 1
 static var RAGE_CROWD := 1.35
 static var RAGE_HP := 1.0
 const RAGE_NAME := "Enraged pack"
-const RAGE_TEXT := "More of them, and angry. Win: a better card"
+const RAGE_TEXT := "An angry swarm. Win: a better card"
 static func rage_chance(n: int) -> float:
 	return 0.0 if n < RAGE_FROM else minf(RAGE_CHANCE + RAGE_CHANCE_STEP * (n - RAGE_FROM), RAGE_CHANCE_MAX)
 

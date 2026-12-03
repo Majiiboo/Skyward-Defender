@@ -73,80 +73,80 @@ static func _rows(cls: String, element: String) -> Array:
 # the Lv.30 capstone, by the hero's element and the class
 const CAPSTONE := {
 	"frost": {
-		"sidearm": {"name": "Shatter", "text": "A bug killed by a charged shot bursts into ice shards", "fx": {"shatter": 6}},
+		"sidearm": {"name": "Shatter", "text": "An enemy killed by a charged shot bursts into ice shards", "fx": {"shatter": 6}},
 		"twin": {"name": "Blizzard", "text": "Every 10th volley is a fan of five", "fx": {"fan_every": 10, "fan": 5}},
-		"main": {"name": "Frostbite", "text": "Bugs the stream has slowed take 25% more damage", "fx": {"chill_dmg": 0.25}},
-		"heavy": {"name": "Ice field", "text": "The blast leaves a patch of ice that slows bugs for 3 seconds", "fx": {"patch": 3.0}},
+		"main": {"name": "Frostbite", "text": "Enemies the stream has slowed take 25% more damage", "fx": {"chill_dmg": 0.25}},
+		"heavy": {"name": "Ice field", "text": "The blast leaves a patch of ice that slows enemies for 3 seconds", "fx": {"patch": 3.0}},
 	},
 	# Rook (energy): precise, builds up
 	"ion": {
-		"sidearm": {"name": "Prism", "text": "A bug killed by a charged shot bursts into bolts", "fx": {"shatter": 6}},
+		"sidearm": {"name": "Prism", "text": "An enemy killed by a charged shot bursts into bolts", "fx": {"shatter": 6}},
 		"twin": {"name": "Crossfire", "text": "Every 10th volley is a fan of five", "fx": {"fan_every": 10, "fan": 5}},
 		"main": {"name": "Burn through", "text": "The beam builds up 20% further", "fx": {"ramp_max_add": 4}},
-		"heavy": {"name": "Aftershock", "text": "The blast leaves a field that slows bugs for 3 seconds", "fx": {"patch": 3.0}},
+		"heavy": {"name": "Aftershock", "text": "The blast leaves a field that slows enemies for 3 seconds", "fx": {"patch": 3.0}},
 	},
 	# Sparks (electric): everything jumps
 	"scavenger": {
-		"sidearm": {"name": "Static", "text": "Charged shots arc to a second bug", "fx": {"charged_spark": 1}},
-		"twin": {"name": "Overvolt", "text": "Arcs jump to one more bug", "fx": {"spark_add": 1}},
+		"sidearm": {"name": "Static", "text": "Charged shots arc to a second enemy", "fx": {"charged_spark": 1}},
+		"twin": {"name": "Overvolt", "text": "Arcs jump to one more enemy", "fx": {"spark_add": 1}},
 		"main": {"name": "Chain lightning", "text": "The arc hits as hard as the stream", "fx": {"arc_dmg": 0.5}},
-		"heavy": {"name": "Charged ground", "text": "The blast leaves a field that slows bugs for 3 seconds", "fx": {"patch": 3.0}},
+		"heavy": {"name": "Charged ground", "text": "The blast leaves a field that slows enemies for 3 seconds", "fx": {"patch": 3.0}},
 	},
 	# Hollow (void): takes from the bugs
 	"void": {
-		"sidearm": {"name": "Splinter", "text": "A bug killed by a charged shot bursts into needles", "fx": {"shatter": 6}},
+		"sidearm": {"name": "Splinter", "text": "An enemy killed by a charged shot bursts into needles", "fx": {"shatter": 6}},
 		"twin": {"name": "Hunger", "text": "Every hit heals him a little", "fx": {"hit_heal": 0.001}},
-		"main": {"name": "Devour", "text": "A bug that dies in the beam heals him 2%", "fx": {"kill_heal": 0.02}},
-		"heavy": {"name": "Singularity", "text": "The blast pulls bugs in three times as hard", "fx": {"pull_x": 2.0}},
+		"main": {"name": "Devour", "text": "An enemy that dies in the beam heals him 2%", "fx": {"kill_heal": 0.02}},
+		"heavy": {"name": "Singularity", "text": "The blast pulls enemies in three times as hard", "fx": {"pull_x": 2.0}},
 	},
 	# Nyx (nightmare): marks and finishes
 	"nightmare": {
-		"sidearm": {"name": "Execution", "text": "Charged shots hit 50% harder on bugs under half health", "fx": {"exec": 0.5}},
+		"sidearm": {"name": "Execution", "text": "Charged shots hit 50% harder on enemies under half health", "fx": {"exec": 0.5}},
 		"twin": {"name": "Flurry", "text": "Every 10th volley is a fan of five", "fx": {"fan_every": 10, "fan": 5}},
-		"main": {"name": "Dread", "text": "Marked bugs are slowed", "fx": {"mark_slow": 0.3}},
-		"heavy": {"name": "Terror", "text": "Bugs caught in the blast are marked for 2 seconds", "fx": {"blast_mark": 2.0}},
+		"main": {"name": "Dread", "text": "Marked enemies are slowed", "fx": {"mark_slow": 0.3}},
+		"heavy": {"name": "Terror", "text": "Enemies caught in the blast are marked for 2 seconds", "fx": {"blast_mark": 2.0}},
 	},
 	# Ember (2026-11-16): fire spreads and lingers
 	"solar": {
-		"sidearm": {"name": "Flare", "text": "A bug killed by a charged shot bursts into embers", "fx": {"shatter": 6}},
-		"twin": {"name": "Wildfire", "text": "Every fireball sets the bug it hits burning", "fx": {"burn_hit": 1}},
-		"main": {"name": "Scorch", "text": "Burning bugs take 25% more damage", "fx": {"burn_dmg": 0.25}},
-		"heavy": {"name": "Lava pool", "text": "The blast leaves a pool of fire that burns bugs for 3 seconds", "fx": {"patch": 3.0, "patch_burn": 1}},
+		"sidearm": {"name": "Flare", "text": "An enemy killed by a charged shot bursts into embers", "fx": {"shatter": 6}},
+		"twin": {"name": "Wildfire", "text": "Every fireball sets the enemy it hits burning", "fx": {"burn_hit": 1}},
+		"main": {"name": "Scorch", "text": "Burning enemies take 25% more damage", "fx": {"burn_dmg": 0.25}},
+		"heavy": {"name": "Lava pool", "text": "The blast leaves a pool of fire that burns enemies for 3 seconds", "fx": {"patch": 3.0, "patch_burn": 1}},
 	},
 	# THE SECOND SIX (2026-11-27): keyed by the HERO (Heroes.style_of), each his own
 	"orbit": {
 		"sidearm": {"name": "Dead eye", "text": "Critical hits land 35% harder", "fx": {"crit_dmg": 0.35}},
-		"twin": {"name": "Sharp pair", "text": "Every pair flies on through a bug", "fx": {"trick_all": 1}},
+		"twin": {"name": "Sharp pair", "text": "Every pair flies on through an enemy", "fx": {"trick_all": 1}},
 		"main": {"name": "Unblinking", "text": "Every 3rd round is a sure critical hit", "fx": {"sure_every": 3}},
-		"heavy": {"name": "Moonlight", "text": "The disc leaves a field of light that slows bugs for 3 seconds", "fx": {"patch": 3.0}},
+		"heavy": {"name": "Moonlight", "text": "The disc leaves a field of light that slows enemies for 3 seconds", "fx": {"patch": 3.0}},
 	},
 	"gizmo": {
-		"sidearm": {"name": "Jackpot", "text": "Every charged nut knocks a coin out of its bug", "fx": {"charge_coin": 1}},
+		"sidearm": {"name": "Jackpot", "text": "Every charged nut knocks a coin out of its enemy", "fx": {"charge_coin": 1}},
 		"twin": {"name": "Pinball", "text": "Bolts bounce on once more", "fx": {"rico_add": 1}},
 		"main": {"name": "Magnetised", "text": "Coins fall twice as often and rivets hit 10% harder", "fx": {"coin_x": 1.0, "atk": 0.1}},
 		"heavy": {"name": "Scrapyard", "text": "The gear bursts into four more pieces of shrapnel", "fx": {"shrap_add": 4}},
 	},
 	"tundra": {
-		"sidearm": {"name": "Deep pin", "text": "A charged icicle freezes its bug twice as long", "fx": {"pin_add": 0.7}},
-		"twin": {"name": "Snowed under", "text": "Every burst slows the bugs around it", "fx": {"trick_all": 1}},
+		"sidearm": {"name": "Deep pin", "text": "A charged icicle freezes its enemy twice as long", "fx": {"pin_add": 0.7}},
+		"twin": {"name": "Snowed under", "text": "Every burst slows the enemies around it", "fx": {"trick_all": 1}},
 		"main": {"name": "Long winter", "text": "The blizzard reaches 30% further", "fx": {"range_x": 1.3}},
 		"heavy": {"name": "Glacier", "text": "The shell shatters into four more icicles", "fx": {"ring_add": 4}},
 	},
 	"inkwell": {
-		"sidearm": {"name": "Splatter", "text": "A bug killed by a charged blob bursts into droplets", "fx": {"shatter": 6}},
+		"sidearm": {"name": "Splatter", "text": "An enemy killed by a charged blob bursts into droplets", "fx": {"shatter": 6}},
 		"twin": {"name": "Slick", "text": "Puddles last twice as long", "fx": {"puddle_add": 2.5}},
-		"main": {"name": "Tar", "text": "Coated bugs take another 10% more damage", "fx": {"coat_add": 0.1}},
+		"main": {"name": "Tar", "text": "Coated enemies take another 10% more damage", "fx": {"coat_add": 0.1}},
 		"heavy": {"name": "Deep pool", "text": "The pool stays 3 seconds longer", "fx": {"pool_add": 3.0}},
 	},
 	"mirage": {
 		"sidearm": {"name": "Split tail", "text": "A charged wisp splits into two seekers when it lands", "fx": {"charged_wisps": 2}},
-		"twin": {"name": "Twin flames", "text": "Every pair sets its bug burning in ghost-flame", "fx": {"trick_all": 1}},
+		"twin": {"name": "Twin flames", "text": "Every pair sets its enemy burning in ghost-flame", "fx": {"trick_all": 1}},
 		"main": {"name": "Soul fire", "text": "Ghost-flame burns 50% harder", "fx": {"ghost_add": 0.5}},
 		"heavy": {"name": "Five tails", "text": "The great wisp splits into two more seekers", "fx": {"wisp_add": 2}},
 	},
 	"blaze": {
-		"sidearm": {"name": "Rend", "text": "A swipe cuts through one more bug", "fx": {"claw_add": 1}},
-		"twin": {"name": "Maul", "text": "Every claw sets its bug alight and shoves it back", "fx": {"trick_all": 1}},
+		"sidearm": {"name": "Rend", "text": "A swipe cuts through one more enemy", "fx": {"claw_add": 1}},
+		"twin": {"name": "Maul", "text": "Every claw sets its enemy alight and shoves it back", "fx": {"trick_all": 1}},
 		"main": {"name": "Furnace", "text": "The haze hits harder still up close", "fx": {"haze_add": 0.4}},
 		"heavy": {"name": "High noon", "text": "The sun scorches a path a third wider", "fx": {"sun_r_add": 0.33}},
 	},
@@ -158,28 +158,28 @@ const PEAK := {"name": "Peak", "text": "Attack +12%", "fx": {"atk": 0.12}}   # a
 # FORMS_BY_ELEMENT replaces them: {element: {class: [form II, form III]}}.
 const FORMS_BY_ELEMENT := {
 	"ion": {"main": [
-		{"name": "Tight beam", "text": "Builds up to +50% on one bug", "mods": {"ramp_max": 10}},
+		{"name": "Tight beam", "text": "Builds up to +50% on one enemy", "mods": {"ramp_max": 10}},
 		{"name": "Overdrive", "text": "At full build-up the beam flies on through", "mods": {"ramp_max": 10, "ramp_pierce": true}}]},
 	"scavenger": {"main": [
 		{"name": "Live wire", "text": "Arcs twice as often", "mods": {"arc_every": 3}},
-		{"name": "Forked", "text": "Arcs jump to two bugs", "mods": {"arc_every": 3, "arc_n": 2}}],
+		{"name": "Forked", "text": "Arcs jump to two enemies", "mods": {"arc_every": 3, "arc_n": 2}}],
 		# Sparks' welders: the shared twin shapes (GearData dual_minis), plus his STATIC (BUILD_UP below)
 		"twin": [
-			{"name": "Packed shots", "text": "Shots burst and slow the bugs around; bolts on one bug build up static", "mods": {"splash": 36.0, "splash_share": 0.35, "splash_slow": 0.25}},
+			{"name": "Packed shots", "text": "Shots burst and slow the enemies around; bolts on one enemy build up static", "mods": {"splash": 36.0, "splash_share": 0.35, "splash_slow": 0.25}},
 			{"name": "Third hand", "text": "Every other volley a third shot; the static builds twice as high", "mods": {"splash": 36.0, "splash_share": 0.35, "splash_slow": 0.25, "extra_every": 2}}]},
 	"void": {"main": [
 		{"name": "Deep drain", "text": "Heals twice as much", "mods": {"drain_x": 2.0}},
-		{"name": "Leech", "text": "Drained bugs are slowed", "mods": {"drain_x": 2.0, "drain_slow": 0.25}}]},
+		{"name": "Leech", "text": "Drained enemies are slowed", "mods": {"drain_x": 2.0, "drain_slow": 0.25}}]},
 	"nightmare": {"main": [
-		{"name": "Four blades", "text": "Bursts of four; blades on one bug cut deeper and deeper", "mods": {"burst": 4, "damage": 0.62, "mark_every": 16}},
-		{"name": "Long blades", "text": "Blades fly on through a bug, a mark lasts longer, they cut deeper still", "mods": {"burst": 4, "damage": 0.62, "mark_every": 16, "mark_t": 0.4, "blade_pierce": 1}}]},
+		{"name": "Four blades", "text": "Bursts of four; blades on one enemy cut deeper and deeper", "mods": {"burst": 4, "damage": 0.62, "mark_every": 16}},
+		{"name": "Long blades", "text": "Blades fly on through an enemy, a mark lasts longer, they cut deeper still", "mods": {"burst": 4, "damage": 0.62, "mark_every": 16, "mark_t": 0.4, "blade_pierce": 1}}]},
 	"solar": {
 		"twin": [
-			{"name": "Packed shots", "text": "Shots burst and scorch the bugs around the one they hit", "mods": {"splash": 36.0, "splash_share": 0.5}},
+			{"name": "Packed shots", "text": "Shots burst and scorch the enemies around the one they hit", "mods": {"splash": 36.0, "splash_share": 0.5}},
 			{"name": "Third hand", "text": "Every other volley throws a third shot", "mods": {"splash": 36.0, "splash_share": 0.5, "extra_every": 2}}],
 		"main": [
 			{"name": "Hotter flame", "text": "Burns twice as hard", "mods": {"burn_x": 2.0}},
-			{"name": "Flashover", "text": "The fire now and then leaps to a bug nearby", "mods": {"burn_x": 2.0, "leap_every": 12}}],
+			{"name": "Flashover", "text": "The fire now and then leaps to an enemy nearby", "mods": {"burn_x": 2.0, "leap_every": 12}}],
 	},
 	# THE SECOND SIX (2026-11-27), keyed by the hero: twins, rifle and launcher each change HIS way
 	# (the pistol's two shapes are the shared ones: a quicker charge, then a charged shot that flies on)
@@ -189,10 +189,10 @@ const FORMS_BY_ELEMENT := {
 			{"name": "Third feather", "text": "Every other volley throws a third feather", "mods": {"speed": 860.0, "damage": 0.57, "extra_every": 2}}],
 		"main": [
 			{"name": "Steady hand", "text": "Every 4th round is charged: it hits 60% harder", "mods": {"charge": 4, "charge_mult": 1.6}},
-			{"name": "Splinter round", "text": "The first bug a round strikes bursts into five feathers of light", "mods": {"charge": 4, "charge_mult": 1.6, "splinter": 5}}],
+			{"name": "Splinter round", "text": "The first enemy a round strikes bursts into five feathers of light", "mods": {"charge": 4, "charge_mult": 1.6, "splinter": 5}}],
 		"heavy": [
 			{"name": "Wide moon", "text": "The blast reaches a third further", "mods": {"splash": 82.0}},
-			{"name": "Twin moons", "text": "A second, smaller disc drops on another bug", "mods": {"splash": 82.0, "moon2": true}}],
+			{"name": "Twin moons", "text": "A second, smaller disc drops on another enemy", "mods": {"splash": 82.0, "moon2": true}}],
 	},
 	"gizmo": {
 		"twin": [
@@ -202,8 +202,8 @@ const FORMS_BY_ELEMENT := {
 			{"name": "Loose change", "text": "Coins drop 50% more often", "mods": {"coin_every": 11}},
 			{"name": "Hot rivets", "text": "Every 8th rivet bursts", "mods": {"coin_every": 11, "rivet_burst": 8}}],
 		"heavy": [
-			{"name": "Big gear", "text": "Rolls through two bugs before it bursts", "mods": {"gear": 2}},
-			{"name": "Saw teeth", "text": "Bugs the gear rolls through take 50% more damage", "mods": {"gear": 2, "gear_dmg": 1.5}}],
+			{"name": "Big gear", "text": "Rolls through two enemies before it bursts", "mods": {"gear": 2}},
+			{"name": "Saw teeth", "text": "Enemies the gear rolls through take 50% more damage", "mods": {"gear": 2, "gear_dmg": 1.5}}],
 	},
 	"tundra": {
 		"twin": [
@@ -211,21 +211,21 @@ const FORMS_BY_ELEMENT := {
 			{"name": "Third lump", "text": "Every other volley throws a third lump", "mods": {"splash": 42.0, "extra_every": 2}}],
 		"main": [
 			{"name": "Bitter wind", "text": "Slows harder still", "mods": {"frost_slow": 0.5}},
-			{"name": "Hard freeze", "text": "The blizzard now and then freezes a bug solid", "mods": {"frost_slow": 0.5, "freeze_every": 20}}],
+			{"name": "Hard freeze", "text": "The blizzard now and then freezes an enemy solid", "mods": {"frost_slow": 0.5, "freeze_every": 20}}],
 		"heavy": [
 			{"name": "More icicles", "text": "The shell bursts into a ring of 12 icicles", "mods": {"ring": 12}},
-			{"name": "Long icicles", "text": "The icicles fly on through a bug", "mods": {"ring": 12, "ring_pierce": true}}],
+			{"name": "Long icicles", "text": "The icicles fly on through an enemy", "mods": {"ring": 12, "ring_pierce": true}}],
 	},
 	"inkwell": {
 		"twin": [
 			{"name": "Wide puddles", "text": "Puddles are 50% wider", "mods": {"puddle_r": 58.0}},
 			{"name": "Third blob", "text": "Every other volley throws a third blob", "mods": {"puddle_r": 58.0, "extra_every": 2}}],
 		"main": [
-			{"name": "Thick ink", "text": "Coated bugs slow 40%; puddles 50% more often and wider", "mods": {"coat_slow": 0.4, "puddle_every": 9, "puddle_r": 46.0}},
-			{"name": "Blinding", "text": "A coated bug cannot shoot", "mods": {"coat_slow": 0.4, "puddle_every": 9, "puddle_r": 46.0, "coat_blind": true}}],
+			{"name": "Thick ink", "text": "Coated enemies slow 40%; puddles 50% more often and wider", "mods": {"coat_slow": 0.4, "puddle_every": 9, "puddle_r": 46.0}},
+			{"name": "Blinding", "text": "A coated enemy cannot shoot", "mods": {"coat_slow": 0.4, "puddle_every": 9, "puddle_r": 46.0, "coat_blind": true}}],
 		"heavy": [
 			{"name": "Wide pool", "text": "The pool is a third wider", "mods": {"pool_r": 1.35}},
-			{"name": "Acid ink", "text": "Bugs standing in the pool are hurt", "mods": {"pool_r": 1.35, "pool_hurt": true}}],
+			{"name": "Acid ink", "text": "Enemies standing in the pool are hurt", "mods": {"pool_r": 1.35, "pool_hurt": true}}],
 	},
 	"mirage": {
 		"sidearm": [
@@ -236,7 +236,7 @@ const FORMS_BY_ELEMENT := {
 			{"name": "Third wisp", "text": "Every other volley throws a third wisp", "mods": {"seek": 3.4, "extra_every": 2}}],
 		"main": [
 			{"name": "Lingering flame", "text": "Ghost-flame burns twice as long", "mods": {"ghost_t": 2.0}},
-			{"name": "Will-o'-the-wisp", "text": "A bug that dies in ghost-flame passes it to its neighbour", "mods": {"ghost_t": 2.0, "ghost_spread": true}}],
+			{"name": "Will-o'-the-wisp", "text": "An enemy that dies in ghost-flame passes it to its neighbour", "mods": {"ghost_t": 2.0, "ghost_spread": true}}],
 		"heavy": [
 			{"name": "Four tails", "text": "Splits into four seekers", "mods": {"wisps": 4}},
 			{"name": "Hungry wisps", "text": "The seekers hit 50% harder", "mods": {"wisps": 4, "wisp_dmg": 0.45}}],
@@ -247,7 +247,7 @@ const FORMS_BY_ELEMENT := {
 			{"name": "Fifth claw", "text": "Every other swipe adds a fifth flame-claw", "mods": {"range": 410.0, "extra_every": 2}}],
 		"main": [
 			{"name": "Wide haze", "text": "Four waves of heat in a fan", "mods": {"projectiles": 4, "damage": 0.25, "spread": 0.66}},
-			{"name": "Furnace breath", "text": "Up close the haze sets bugs alight", "mods": {"projectiles": 4, "damage": 0.25, "spread": 0.66, "haze_burn": true}}],
+			{"name": "Furnace breath", "text": "Up close the haze sets enemies alight", "mods": {"projectiles": 4, "damage": 0.25, "spread": 0.66, "haze_burn": true}}],
 		"heavy": [
 			{"name": "Bigger sun", "text": "Scorches a wider path", "mods": {"sun_r": 80.0}},
 			{"name": "Noon", "text": "The sun burns hotter the longer it flies", "mods": {"sun_r": 80.0, "sun_grow": true}}],

@@ -279,6 +279,18 @@ func _check_cooldowns() -> void:
 	_expect(is_equal_approx(DroneData.star_power(10) - DroneData.star_power(5), Gates.power_mult(10) - Gates.power_mult(5)), "drone: red stars add only what Gates gives (the extra stops at 5 gold stars)")
 	_expect(is_equal_approx(Base.amount("repair_bay", 10), 0.15) and is_equal_approx(Base.amount("radar", 10), 0.8), "buildings: Repair Bay and Radar stay a straight line")
 	_expect(float(preload("res://battle.gd").REPAIR_CAP) <= 0.2 and float(preload("res://battle.gd").ABILITY_FLOOR) >= 0.5, "battle: Repair Bay mends at most 20%% a wave, buildings and lab at most halve the ability wait")
+	# WORDING (2026-12-02): the numbers the menus show must match the fight's
+	var bw: Dictionary = (preload("res://battle.gd") as Script).get_script_constant_map()
+	_expect(is_equal_approx(Base.PULSE_WAIT, float(bw.PULSE_CD)) and is_equal_approx(Base.NOVA_WAIT, float(bw.NOVA_WAIT_K)), "words: the Core Pulse cooldown shown = battle.gd PULSE_CD / NOVA_WAIT_K")
+	_expect(String(Cards.FUSIONS.sig_rook.stats[0]).begins_with("+%d%% damage" % roundi((float(bw.SIG_DMG) - 1.0) * 100.0)), "words: a signature's damage shown = battle.gd SIG_DMG")
+	_expect(String(Cards.FUSIONS.railstorm.stats[0]) == "A beam every %d s, held %.1f s" % [roundi(float(bw.BEAM_CD)), float(bw.BEAM_T)] and String(Cards.FUSIONS.storm_volley.stats[1]) == "A fan of %d bolts every %d s" % [int(bw.FAN_N), roundi(float(bw.FAN_CD))], "words: Railshot and Storm Volley numbers = battle.gd")
+	_expect(String(Cards.FUSIONS.flak_wall.stats[1]) == "A wall every %d s for %.1f s" % [roundi(float(bw.WALL_CD)), float(bw.WALL_T)] and String(Cards.FUSIONS.guardian_wing.stats[1]) == "Drone damage x%.1f" % float(bw.WM_DRONE), "words: Flak Wall and Guardian Wing numbers = battle.gd")
+	for wid in Cards.FUSIONS:
+		_expect(Cards.flavour(String(wid)) != "" and not Cards.stats(String(wid)).is_empty(), "words: evolution %s has a flavour line and a stat list" % wid)
+	for wid in Cards.CARDS:
+		_expect(Cards.flavour(String(wid)) != "" and not Cards.stats(String(wid)).is_empty() and not Cards.flavour(String(wid)).contains("%"), "words: card %s has a flavour line (no numbers) and a stat line" % wid)
+	for wid in Heroes.ABILITIES:
+		_expect(not Array(Heroes.ABILITIES[wid].get("stats", [])).is_empty(), "words: %s's ability lists what it gives" % wid)
 	_expect(Heroes.cd_line(0.04) == "Ability wait -4%" and Heroes.cd_line(0.005, "Pulse wait") == "Pulse wait -0.5%" and Heroes.cd_line(0.0) == "", "the line the pages show (got '%s')" % Heroes.cd_line(0.04))
 	var lo := {"hero": {"selected": "rook", "owned": ["rook"], "levels": {"rook": 9}}}
 	var hi := {"hero": {"selected": "rook", "owned": ["rook"], "levels": {"rook": 30}}}
@@ -2065,7 +2077,7 @@ func _check_hero_quests() -> void:
 		sh += int(st.reward.get("shards", 0))
 	_expect(crys <= 30 and crys * Heroes.ORDER.size() <= 400, "a ladder pays at most 30 crystals (all twelve under 400)")
 	_expect(sh > 0 and HeroQuests.STEPS.size() >= 8 and HeroQuests.STEPS.size() <= 12, "8-12 steps, paid in his shards")
-	_expect(HeroQuests.text("kills", 2000) == "Kill 2,000 bugs", "short words")
+	_expect(HeroQuests.text("kills", 2000) == "Kill 2,000 enemies", "short words")
 	for k in HeroQuests.KINDS:
 		_expect(HeroQuests.pic(String(k)) != null, "hero quest kind %s has a picture" % k)
 	DevTools.on = was_dev

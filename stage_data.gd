@@ -137,7 +137,7 @@ const ENEMIES := {
 		"intro": "Locks on, then dives at your base. Shoot it before it lands!"},
 	"hive_mother": {"tex": "res://enemies/hive_mother.png", "name": "Hive Mother", "size": 120.0, "hp": 60.0, "speed": 22.0, "move": "boss",
 		"xp_tier": 3, "coins": 40, "traits": ["boss"], "lay_every": 6.0, "base_dmg": 0.0, "launch_every": 7.0,
-		"intro": "Lays eggs that hatch Scouts. Hit her while she lays: she is weak then!"},
+		"intro": "Lays eggs that hatch Scouts. Hit her while she lays!"},
 	# the Hive's own mini-boss (Rudy 2026-12-02: the Hive Mother was both its mini-boss and its boss): a hive
 	# warrior with no sacs and no brood. It throws FANS of slow venom spines and breathes a WALL of poison mist
 	# that drifts down the sky with one gap to fly through (battle.gd THORNWING block). Until Luna's own pieces
@@ -172,12 +172,12 @@ const ENEMIES := {
 	# the mini-boss: a crane-claw machine that grabs a turret's socket and must be shot off
 	"wrecker": {"tex": "", "family": "scrap", "name": "Wrecker", "size": 96.0, "hp": 58.0, "speed": 26.0, "move": "wrecker",
 		"xp_tier": 2, "coins": 24, "traits": ["boss", "armoured"], "base_dmg": 0.0, "grab_every": 7.0,
-		"intro": "Grabs one of your turrets and holds it. Shoot it off before it wrecks the mount!"},
+		"intro": "Grabs a pod of your base. Shoot it off!"},
 	# the boss: a crane queen whose hold opens to release Mites; angry, she launches Darts
 	"queen":   {"tex": "", "family": "scrap", "name": "Salvage Queen", "size": 120.0, "hp": 64.0, "speed": 22.0, "move": "boss",
 		"xp_tier": 3, "coins": 40, "traits": ["boss", "armoured"], "lay_every": 6.0, "base_dmg": 0.0, "launch_every": 7.0,
 		"spawns": "mite", "launches": "dart",
-		"intro": "Her hold opens to drop Mites. Hit her while it is open: she is weak then!"},
+		"intro": "Her hold opens to drop Mites. Hit her while it is open!"},
 	# THE MAGMA WORLD FAMILY (Luna, 2026-11-10): creatures of black rock and lava, planet 3 on.
 	# Each takes a role the game already knows (EnemyRig.MACHINES draws them from enemies/magma/).
 	"cinder":  {"tex": "", "family": "magma", "name": "Cinder Fly", "size": 34.0, "hp": 1.7, "speed": 70.0, "move": "flit",
@@ -198,12 +198,12 @@ const ENEMIES := {
 	"smelter": {"tex": "", "family": "magma", "name": "Smelter", "size": 100.0, "hp": 60.0, "speed": 24.0, "move": "boss",
 		"xp_tier": 2, "coins": 26, "traits": ["boss", "armoured"], "lay_every": 5.5, "base_dmg": 0.0, "launch_every": 8.0,
 		"spawns": "coal", "launches": "comet",
-		"intro": "Its furnace mouth opens to pour Hot Coals on your base. Hit it while it pours: it is weak then!"},
+		"intro": "Its furnace mouth opens to pour Hot Coals on your base. Hit it while it pours!"},
 	# the boss: a living volcano whose crater opens to throw Cinder Flies; angry, she hurls Comets
 	"caldera": {"tex": "", "family": "magma", "name": "Caldera Queen", "size": 124.0, "hp": 68.0, "speed": 22.0, "move": "boss",
 		"xp_tier": 3, "coins": 44, "traits": ["boss", "armoured"], "lay_every": 6.0, "base_dmg": 0.0, "launch_every": 6.5,
 		"spawns": "cinder", "launches": "comet",
-		"intro": "Her crater erupts with Cinder Flies. Hit her while it is open: she is weak then!"},
+		"intro": "Her crater erupts with Cinder Flies. Hit her while it is open!"},
 	# THE CRYSTAL WORLD FAMILY (Luna, 2026-11-26): living violet crystal with a pink heart, planet 4 on.
 	# Each takes a role the game already knows (EnemyRig.MACHINES draws them from enemies/crystal/).
 	"sliver":  {"tex": "", "family": "crystal", "name": "Sliver", "size": 34.0, "hp": 1.8, "speed": 72.0, "move": "flit",
@@ -224,12 +224,12 @@ const ENEMIES := {
 	"refractor": {"tex": "", "family": "crystal", "name": "Refractor", "size": 100.0, "hp": 62.0, "speed": 24.0, "move": "boss",
 		"xp_tier": 2, "coins": 28, "traits": ["boss", "armoured"], "lay_every": 5.5, "base_dmg": 0.0, "launch_every": 8.0,
 		"spawns": "shardling", "launches": "spike",
-		"intro": "Its core opens to pour Shardlings on your base. Hit it while it is open: it is weak then!"},
+		"intro": "Its core opens to pour Shardlings on your base. Hit it while it is open!"},
 	# the boss: the biggest crystal of the planet; her core opens to let Slivers out; angry, she throws Daggers
 	"monolith": {"tex": "", "family": "crystal", "name": "Monolith Queen", "size": 122.0, "hp": 72.0, "speed": 22.0, "move": "boss",
 		"xp_tier": 3, "coins": 48, "traits": ["boss", "armoured"], "lay_every": 6.0, "base_dmg": 0.0, "launch_every": 6.5,
 		"spawns": "sliver", "launches": "spike",
-		"intro": "Her core opens to let Slivers out. Hit her while it is open: she is weak then!"},
+		"intro": "Her core opens to let Slivers out. Hit her while it is open!"},
 	# THE PLASMA STORM FAMILY (Luna, 2026-11-26): dark blue storm-glass and yellow-white lightning, planet 5
 	# on. Each takes a role the game already knows (EnemyRig.MACHINES draws them from enemies/plasma/).
 	"mote":    {"tex": "", "family": "plasma", "name": "Spark Mote", "size": 40.0, "hp": 1.8, "speed": 76.0, "move": "blink",
@@ -250,12 +250,12 @@ const ENEMIES := {
 	"tempest": {"tex": "", "family": "plasma", "name": "Tempest", "size": 104.0, "hp": 66.0, "speed": 24.0, "move": "boss",
 		"xp_tier": 2, "coins": 30, "traits": ["boss", "armoured"], "lay_every": 5.5, "base_dmg": 0.0, "launch_every": 8.0,
 		"spawns": "static", "launches": "flash",
-		"intro": "Its eye opens to throw Static Beads at your base. Hit it while it is open: it is weak then!"},
+		"intro": "Its eye opens to throw Static Beads at your base. Hit it while it is open!"},
 	# the boss: a ball of lightning in a cage of storm-glass; the cage opens to let Spark Motes out; angry, it throws Flashes
 	"stormheart": {"tex": "", "family": "plasma", "name": "Stormheart", "size": 126.0, "hp": 78.0, "speed": 22.0, "move": "boss",
 		"xp_tier": 3, "coins": 52, "traits": ["boss", "armoured"], "lay_every": 6.0, "base_dmg": 0.0, "launch_every": 6.5,
 		"spawns": "mote", "launches": "flash",
-		"intro": "Its cage opens to let Spark Motes out. Hit it while it is open: it is weak then!"},
+		"intro": "Its cage opens to let Spark Motes out. Hit it while it is open!"},
 	# THE SENTINEL WORLD FAMILY (Luna, 2026-11-26): white armour, matt black joints, one red eye, planet 6
 	# (the last). Each takes a role the game already knows (EnemyRig.MACHINES draws them from enemies/sentinel/).
 	"probe":   {"tex": "", "family": "sentinel", "name": "Probe", "size": 42.0, "hp": 1.9, "speed": 78.0, "move": "flit",
@@ -276,12 +276,12 @@ const ENEMIES := {
 	"overseer": {"tex": "", "family": "sentinel", "name": "Overseer", "size": 106.0, "hp": 70.0, "speed": 24.0, "move": "boss",
 		"xp_tier": 2, "coins": 32, "traits": ["boss", "armoured"], "lay_every": 5.5, "base_dmg": 0.0, "launch_every": 8.0,
 		"spawns": "nanite", "launches": "lancet",
-		"intro": "The bay in its nose opens to let Nanites out. Hit it while it is open: it is weak then!"},
+		"intro": "The bay in its nose opens to let Nanites out. Hit it while it is open!"},
 	# the LAST boss: the machine mind itself; its dome opens on the red core to let Probes out; angry, it sends Lancets
 	"prime":   {"tex": "", "family": "sentinel", "name": "Sentinel", "size": 130.0, "hp": 84.0, "speed": 22.0, "move": "boss",
 		"xp_tier": 3, "coins": 56, "traits": ["boss", "armoured"], "lay_every": 6.0, "base_dmg": 0.0, "launch_every": 6.5,
 		"spawns": "probe", "launches": "lancet",
-		"intro": "Its dome opens on a red core to let Probes out. Hit it while it is open: it is weak then!"},
+		"intro": "Its dome opens on a red core to let Probes out. Hit it while it is open!"},
 }
 const SENTINEL := ["probe", "bulwark", "gunner", "lancet", "nanite", "overseer", "prime"]
 const PLASMA := ["mote", "nimbus", "arcer", "flash", "static", "tempest", "stormheart"]

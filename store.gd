@@ -534,7 +534,7 @@ func _fill_chests() -> void:
 		p.add_child(v)
 		UIKit.depth(p, col, true, 0.3)
 		_page.add_child(p)
-	_page.add_child(UIKit.label("Keycards drop on boss stages, in Elite and on Horde and Boss Rush milestones. Essence and gear match the planet you have selected.", 10, UIKit.MUTED, HORIZONTAL_ALIGNMENT_CENTER))
+	_page.add_child(UIKit.label("Earn Keycards from bosses, Elite and Horde.", 10, UIKit.MUTED, HORIZONTAL_ALIGNMENT_CENTER))
 	_page.get_child(_page.get_child_count() - 1).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 
 # ---- the CLEAN Chests tab (Rudy, 2026-11-09, mock-up "Round 2 · Clean") ----
@@ -1016,7 +1016,7 @@ func _chest_sheet(tier: String) -> void:
 		else:
 			v.add_child(UIKit.label("Next free open in %s" % left_text(left_s), 13, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
 	else:
-		v.add_child(UIKit.label("Keycards are earned: bosses, events, the season" if String(c.key) != "" else "The best pod in the game", 13, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
+		v.add_child(UIKit.label("Earned from bosses and events" if String(c.key) != "" else "The best pod in the game", 13, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
 	if String(c.key) != "":
 		var kr := HBoxContainer.new()
 		kr.add_theme_constant_override("separation", 10)
@@ -1320,7 +1320,7 @@ func _fill_shop() -> void:
 	var gs := _grid(col)
 	for deal in SPECIALTY:
 		gs.add_child(_deal_tile(deal, have, crystals))
-	col.add_child(UIKit.label("Crystals stand in for what you are short of at the same rate, so buying here is a shortcut, never a better deal.", 10, UIKit.MUTED, HORIZONTAL_ALIGNMENT_CENTER))
+	col.add_child(UIKit.label("A shortcut, not a discount.", 10, UIKit.MUTED, HORIZONTAL_ALIGNMENT_CENTER))
 	col.get_child(col.get_child_count() - 1).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 
 # a tile selling n of a part, material or key ("ess" = the selected planet's essence)
