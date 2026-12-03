@@ -9,11 +9,11 @@ const NOTES := [
 	["Starhold: Chibi Heroes", "The game has its name, a new title screen and a new icon."],
 	["Clearer cards", "A short line for each power, with what you get listed under it."],
 	["Fairer fights", "Bosses are no longer walls. More enemies, not harder hits."],
-	["Hero poses", "Rook, Frost, Sparks and Hollow strike their own pose."],
+	["Hero poses", "Every hero strikes his own pose on the Heroes page."],
+	["Looks", "Choose a look for your hero: skins and colours, more to come."],
 	["Shield effects", "Watch the shield crack, ripple and shatter as it takes hits."],
 	["Easier to tap", "Bigger buttons and clearer text across the menus."],
 	["A new bottom bar", "The lit bowl glides to the tab you open."],
-	["Drag to close", "Pull any pop-up down by its handle to close it."],
 ]
 
 # a NEW player has never seen any build: he is not shown a list of changes (the first-hour review found

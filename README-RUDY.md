@@ -1,7 +1,7 @@
 # Skybound Defender — source package for Rudy
 
 This is the full Godot project for the game you have been playtesting.
-Build 1.0-dev445 (version/code=445 and version/name="1.0-dev445" in export_presets.cfg). The phone installs over an existing app only if the version code is HIGHER than the installed one and the APK is signed with the same key. Each push raises the build by the number of updates it carries (dev167 + 4 updates = dev171).
+Build 1.0-dev449 (version/code=449 and version/name="1.0-dev449" in export_presets.cfg). The phone installs over an existing app only if the version code is HIGHER than the installed one and the APK is signed with the same key. Each push raises the build by the number of updates it carries (dev167 + 4 updates = dev171).
 Package name: com.skybound.defender. Main scene: hub.tscn (the Home screen).
 
 ## What you need to open it
@@ -2188,6 +2188,17 @@ Other useful files:
 - menu_style.gd / menu_anim.gd — shared button look and press animation.
 - export_presets.cfg — the Android export settings. Do not change the
   version code to a lower number; the next build must be 54 or higher.
+
+## dev449: the bottom bar fixed, every hero posed, hero Looks (4 updates since dev445)
+
+Played on the PC only (quick check, long check 78 of 78). Not seen on a phone before it was pushed.
+
+- **The bottom bar draws as dark glass again.** In dev445 a speed tweak broke its shader and it showed as a flat white
+  strip.
+- **Every hero has his own pose** on the Heroes page (Luna's twelve), and Rook's five-star look has its own pose.
+- **Looks:** a Looks square on the hero page opens a drawer with his basic look, his five-star look and skins (Rook's
+  Ceremonial first), each with colour swatches; preview before you buy. Looks change only how he looks.
+- The bar is ready for Luna's new icon set (each piece will animate when tapped).
 
 ## dev445: the balance pass (round 2) and four hero poses (3 updates since dev442)
 
