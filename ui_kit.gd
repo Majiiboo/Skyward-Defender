@@ -373,11 +373,27 @@ static func _press_fired(b: Button) -> void:
 		_unsqueeze(b)
 
 # the "no" of a disabled button: a POP dip to PRESS_NO and back (an impulse, the spring brings it home)
+# Only for a TAP: armed on the press, disarmed once the finger travels past Gesture.SLOP (a scroll that began on
+# the greyed tile; review 2026-12-03: a flick of the Store list played the "locked" sound).
 static func _press_no(b: Button, ev: InputEvent) -> void:
-	if not b.disabled or not (ev is InputEventMouseButton):
+	if not b.disabled:
+		return
+	if ev is InputEventMouseMotion:
+		if b.has_meta("no_at") and Gesture.past_slop((ev as InputEventMouseMotion).global_position - (b.get_meta("no_at") as Vector2)):
+			b.remove_meta("no_at")
+		return
+	if not (ev is InputEventMouseButton):
 		return
 	var mb := ev as InputEventMouseButton
-	if mb.button_index != MOUSE_BUTTON_LEFT or mb.pressed or not Rect2(Vector2.ZERO, b.size).has_point(mb.position):
+	if mb.button_index != MOUSE_BUTTON_LEFT:
+		return
+	if mb.pressed:
+		b.set_meta("no_at", mb.global_position)
+		return
+	var armed := b.has_meta("no_at") and not Gesture.past_slop(mb.global_position - (b.get_meta("no_at") as Vector2))
+	if b.has_meta("no_at"):
+		b.remove_meta("no_at")
+	if not armed or not Rect2(Vector2.ZERO, b.size).has_point(mb.position):
 		return
 	b.pivot_offset = b.size * 0.5
 	mo().kick(b, "scale", (PRESS_NO - 1.0) / POP_PEAK, MotionT.POP)
@@ -416,12 +432,29 @@ static func _press_auto(n: Node) -> void:
 		return
 	if n is CheckBox or n is CheckButton or String(n.name).begins_with("Nav"):
 		return
+	if _is_dim(n as Button):
+		return
 	var up := n.get_parent()
 	while up != null:
 		if up.scene_file_path.ends_with("battle.tscn") or up.has_meta("no_press"):
 			return
 		up = up.get_parent()
 	press_fx(n as Button)
+
+# a full-screen dim (the tap-outside-to-close of a sheet, a pop-up, a reward, the pod opening): anchored to the
+# whole of a layer that is itself full-screen. It is an overlay, not a button: no press, no tap sound (review
+# 2026-12-03: the dim shrank on touch and showed undimmed bands at its edges). The same shape AppGuard.close_top_sheet
+# knows a dim by.
+static func _is_dim(b: Button) -> bool:
+	if b == null:
+		return false
+	if not _full_rect(b):
+		return false
+	var up := b.get_parent()
+	return not (up is Control) or _full_rect(up as Control) or up.get_parent() is Viewport
+
+static func _full_rect(c: Control) -> bool:
+	return c.anchor_left < 0.01 and c.anchor_top < 0.01 and c.anchor_right > 0.99 and c.anchor_bottom > 0.99
 
 # ---- MOTION, one place (2026-12-02 motion pass, Rudy: "smoothness overall") ----
 # The house timings and eases. New motion should use these so every page moves alike.
@@ -1622,6 +1655,7 @@ static func sheet_frame(host: Control, on_close: Callable = Callable(), accent: 
 	bbc.copy_mode = BackBufferCopy.COPY_MODE_VIEWPORT
 	layer.add_child(bbc)
 	var dim := Button.new()
+	dim.set_meta("no_press", true)   # an overlay, not a button (no press, no tap sound)
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	var ds := StyleBoxFlat.new()
 	ds.bg_color = Color(0.01, 0.024, 0.055, 0.66)

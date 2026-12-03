@@ -276,6 +276,7 @@ class Opening extends Control:
 		shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		add_child(shade)
 		dim = Button.new()   # every tap that is not a button lands here: the next card
+		dim.set_meta("no_press", true)   # an overlay, not a button (no press, no tap sound)
 		dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 		var ds := StyleBoxEmpty.new()
 		for stn in ["normal", "hover", "pressed", "focus", "disabled"]:

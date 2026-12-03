@@ -524,6 +524,7 @@ static func card(host: Control, title: String, reward: Dictionary, opts: Diction
 	layer.z_index = 60
 	host.add_child(layer)
 	var dim := Button.new()
+	dim.set_meta("no_press", true)   # an overlay, not a button (no press, no tap sound)
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	var ds := StyleBoxFlat.new()
 	ds.bg_color = Color(0.008, 0.016, 0.04, 0.72)
