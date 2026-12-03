@@ -26,6 +26,9 @@ extends SceneTree
 # exactly as the game refills them.
 #
 # TWO THINGS ARE MEASURED, NOT RULES (they live inside a running fight and cannot be called):
+#   (2026-12-02: the table in use is MEASURED_1202B, which also holds the share of fights won and how long a lost
+#   one lasts; a first clear pays for its lost tries. Switches ECON_MEAS=old|won|econ, ECON_LOSS=0. The lines below
+#   describe the first table.)
 #   MEASURED  what a WON fight paid and how long it took: tools/balance_sim.gd, SIM_KIT=auto
 #             SIM_PILOT=human, 3 runs a stage, dev369, 2026-11-25 ("earned:" lines). Stages between
 #             the measured ones are read off the nearest measured stages of the same zone.
@@ -41,7 +44,7 @@ extends SceneTree
 
 const MENU_S := 25.0   # seconds between two fights (end screen, an upgrade, the next start)
 # stage: [seconds, kills, card picks, coins, alloy, cells, cores, pilot XP] of one won first clear
-const MEASURED := {
+const MEASURED_1130 := {
 	# RE-MEASURED 2026-11-30 on the build after dev369 (2 runs a stage, human bot, auto kit; the averages).
 	# Against the 2026-11-25 table: fights last a quarter to a half longer (stage 10 150 -> 205 s, 30 187 ->
 	# 248 s, 60 156 -> 230 s), coins much the same except the last planet (stage 60 3,715 -> 9,800: its
@@ -56,6 +59,57 @@ const MEASURED := {
 	35: [193, 1034, 18, 2491, 58, 11.0, 0.0, 2997], 40: [240, 1602, 21, 2991, 87, 18.7, 0.3, 4377], 45: [163, 1371, 18, 1908, 82.5, 13.0, 0.0, 4046],
 	50: [280, 2216, 21, 4274, 152, 30.0, 1.0, 6152], 55: [184, 1535, 18, 4364, 113, 23.0, 0.0, 4685], 60: [230, 2439, 20, 9828, 185, 36.5, 2.0, 6848],
 }
+# RE-MEASURED 2026-12-02 after difficulty round 2 (REVIEW-economy-3.md): balance_sim SIM_KIT=expect SIM_PILOT=human,
+# 6 fights a stage, the averages of the WON ones (how many after each row). Coins are taken back through the dial
+# (earned / StageData.coin_pay); the stage-60 boss trophy (6,000 coins, 2 cores) is taken out: this script pays it itself.
+# Against 30 Nov: boss stages last 30-40% longer (10: 205 -> 262 s, 30: 248 -> 311, 50: 280 -> 362, 60: 230 -> 322),
+# the early stages have 1.5-2x the bugs (GENTLE_STEP 0.1). Coins still swing by a third (the salvage roll).
+# ECON_MEAS=old plays the 30 November table instead.
+const MEASURED_1202 := {
+	1: [57, 34, 3, 110, 2.7, 0.0, 0.0, 148], 2: [41, 49, 3, 96, 2.7, 0.0, 0.0, 187], 3: [45, 50, 4, 149, 3.0, 0.0, 0.0, 209],   # 6/6 6/6 6/6
+	4: [75, 91, 6, 192, 4.7, 0.0, 0.0, 303], 5: [114, 100, 8, 330, 7.8, 2.0, 0.0, 368], 6: [124, 300, 10, 481, 11.5, 0.0, 0.0, 730],   # 6/6 6/6 6/6
+	7: [136, 445, 10, 486, 15.7, 0.0, 0.0, 1002], 8: [140, 618, 11, 551, 20.7, 0.0, 0.0, 1337], 9: [151, 745, 12, 618, 24.2, 0.0, 0.0, 1596],   # 6/6 6/6 5/6
+	10: [262, 744, 14, 886, 30.4, 3.0, 0.0, 1665], 12: [152, 761, 13, 818, 31.5, 0.0, 0.0, 1819], 15: [201, 857, 15, 1509, 40.4, 2.0, 0.0, 2183],   # 5/6 4/6 5/6
+	18: [185, 915, 16, 1398, 40.0, 0.0, 0.0, 2344], 20: [323, 1235, 18, 2268, 55.8, 3.0, 0.2, 3077], 22: [166, 978, 16, 1289, 58.0, 9.0, 0.0, 2586],   # 6/6 4/6 2/6
+	25: [190, 874, 15, 1984, 44.0, 9.8, 0.0, 2456], 28: [199, 1379, 18, 1704, 82.3, 11.8, 0.0, 3616], 30: [311, 1321, 18, 3320, 76.8, 14.8, 0.6, 3536],   # 4/6 6/6 5/6
+	35: [179, 1013, 15, 2118, 61.7, 13.7, 0.0, 2984], 40: [312, 1738, 18, 5949, 117.0, 22.7, 1.0, 4746], 45: [200, 1170, 15, 3290, 82.2, 12.0, 0.0, 3653],   # 3/6 3/6 5/6
+	50: [362, 2161, 18, 5972, 158.0, 22.2, 0.8, 6075], 55: [190, 2032, 18, 4074, 146.4, 23.4, 0.0, 5881], 60: [322, 3406, 20, 7636, 239.3, 42.0, 0.0, 9117],   # 6/6 5/6 3/6
+}
+# RE-MEASURED AGAIN 2026-12-02 (REVIEW-economy-3, round 2, after its review): the table above averaged WON fights only,
+# 6 a stage, so a stage the kit loses half the time looked as quick as one it always wins. Now: balance_sim
+# SIM_KIT=expect SIM_PILOT=human, 12 fights at every row (288 fights), the same build. Columns 1-8 are still the
+# averages of the WON fights (coins through the dial as above, the stage-60 trophy out); column 9 = the share of
+# the 12 the kit WON, column 10 = how long a LOST one lasted (seconds). _win_stage charges a first clear the lost
+# tries (1/w - 1 of them: their time and their power, no pay). ECON_MEAS=won plays the table above (wins only),
+# ECON_MEAS=econ this one with the win shares of balance_sim's SIM_KIT=econ (stages 35-60; see ECON_KIT_W).
+const MEASURED_1202B := {
+	1: [57, 34, 3, 73, 2.8, 0.0, 0.0, 148, 1.00, 0], 2: [42, 49, 4, 73, 2.8, 0.0, 0.0, 187, 1.00, 0], 3: [45, 50, 5, 121, 3.5, 0.0, 0.0, 208, 1.00, 0],   # 12/12 12/12 12/12
+	4: [77, 92, 7, 204, 3.8, 0.0, 0.0, 304, 1.00, 0], 5: [120, 100, 8, 330, 6.8, 2.0, 0.0, 368, 1.00, 0], 6: [125, 300, 10, 582, 9.9, 0.0, 0.0, 732, 1.00, 0],   # 12/12 12/12 12/12
+	7: [141, 443, 10, 506, 13.8, 0.0, 0.0, 998, 1.00, 0], 8: [138, 623, 11, 578, 21.5, 0.0, 0.0, 1340, 0.67, 100], 9: [146, 745, 12, 692, 23.6, 0.0, 0.0, 1594, 0.92, 97],   # 12/12 8/12 11/12
+	10: [251, 736, 14, 941, 28.8, 3.0, 0.0, 1639, 0.75, 250], 12: [141, 770, 14, 842, 29.3, 0.0, 0.0, 1835, 0.83, 114], 15: [199, 835, 15, 1344, 45.5, 2.0, 0.0, 2149, 0.67, 80],   # 9/12 10/12 8/12
+	18: [173, 954, 16, 1385, 42.8, 0.0, 0.0, 2418, 1.00, 0], 20: [314, 1184, 19, 2128, 68.1, 3.0, 0.3, 2987, 0.75, 220], 22: [164, 968, 16, 1384, 51.6, 8.0, 0.0, 2571, 0.83, 77],   # 12/12 9/12 10/12
+	25: [186, 861, 15, 1457, 43.6, 9.1, 0.0, 2430, 0.67, 103], 28: [205, 1367, 18, 2126, 75.9, 12.1, 0.0, 3585, 0.75, 139], 30: [264, 1300, 18, 2440, 74.4, 13.5, 0.5, 3496, 0.67, 137],   # 8/12 9/12 8/12
+	35: [208, 980, 15, 3343, 61.0, 10.6, 0.0, 2926, 0.67, 107], 40: [321, 1718, 19, 4647, 105.3, 16.7, 0.5, 4700, 0.50, 127], 45: [199, 1166, 15, 3036, 81.8, 13.1, 0.0, 3631, 0.92, 95],   # 8/12 6/12 11/12
+	50: [385, 2171, 19, 6771, 151.9, 27.7, 0.6, 6088, 1.00, 0], 55: [186, 2021, 18, 4327, 147.7, 24.1, 0.0, 5850, 0.83, 130], 60: [372, 3423, 20, 8429, 253.9, 40.9, 0.8, 9169, 0.67, 126],   # 12/12 10/12 8/12
+}
+# SIM_KIT=econ (the economy player's hero, weapon and buildings WITHOUT his Lab, Star Chart and mastery), 12 fights a
+# stage, 2026-12-02: [share won, seconds of a lost fight]. 55: 0 of 12 (held at 0.25, the floor _win_stage allows).
+const ECON_KIT_W := {35: [0.75, 62], 40: [0.92, 146], 45: [0.67, 108], 50: [0.25, 101], 55: [0.0, 83], 60: [0.08, 71]}
+static func _meas_table() -> Dictionary:
+	match OS.get_environment("ECON_MEAS"):
+		"old":
+			return MEASURED_1130
+		"won":
+			return MEASURED_1202
+		"econ":
+			var t: Dictionary = MEASURED_1202B.duplicate(true)
+			for st in ECON_KIT_W:
+				var row: Array = t[st]
+				row[8] = float(ECON_KIT_W[st][0])
+				row[9] = float(ECON_KIT_W[st][1])
+			return t
+	return MEASURED_1202B
+var MEASURED: Dictionary = _meas_table()
 # the kit a stage needs (see _kit): [stage, kit number]; and the average level of the buildings fielded
 const D_REQ := [[1, 1.0], [10, 1.45], [15, 1.9], [20, 2.3], [25, 2.9], [30, 3.5], [35, 4.1], [40, 4.6], [45, 5.5], [50, 6.0], [55, 6.6], [60, 7.2]]
 const B_REQ := [[1, 0.0], [6, 0.5], [12, 1.0], [20, 2.0], [30, 3.0], [45, 4.0], [60, 5.0]]
@@ -82,6 +136,8 @@ var notes: Array = []
 var day_n := 0
 var _spent := {}
 var _got_crystals := {}
+var _lost_e := 0.0   # power of lost tries not yet taken (see _win_stage)
+var _lost_s := 0.0   # seconds spent on lost tries in all (printed at the end of a test player)
 var _nocraft := false
 var _bare := false
 var _opts_left := 0        # how many things were still for sale when the test player last stopped buying (0 = coins have nowhere to go)
@@ -103,6 +159,7 @@ func _pay(stage: int, coins: float) -> float:
 # (read by name, so this script also runs on the game as it was BEFORE these dials existed: the "before" columns)
 var _SD: Script = load("res://stage_data.gd")
 var _PG: Script = load("res://progress.gd")
+var _BT: Script = load("res://battle.gd")
 var _pay_try: Array = []   # ECON_PAY="8:1,20:0.7,60:0.5" tries another income dial without touching the game
 func _coin_pay(stage: int) -> float:
 	if OS.get_environment("ECON_PAY") != "":
@@ -138,17 +195,77 @@ func _initialize() -> void:
 		quit(1)
 		return
 	rng.seed = 369
+	# the building round-2 dials (REVIEW-buildings-2.md), as balance_sim reads them: ECON_BLD_K=0 and
+	# ECON_LAB_W=1,1,1,1,1 give the straight lines back (they move the kit number this script judges by)
+	if OS.get_environment("ECON_BLD_K") != "":
+		Base.LATE_K = float(OS.get_environment("ECON_BLD_K"))
+	if OS.get_environment("ECON_LAB_W") != "":
+		var lw: Array = []
+		for x in OS.get_environment("ECON_LAB_W").split(","):
+			lw.append(float(x))
+		Research.LEVEL_W = lw
 	print("ECONOMY CHECK  build %s  save folder %s" % [BuildInfo.BUILD, OS.get_user_data_dir()])
 	Promotion.TWISTS = false
 	_section_income()
 	_section_costs()
 	_section_crystals()
 	_section_materials()
+	if OS.get_environment("ECON_KITS") != "0":
+		_section_kits()
 	var only := OS.get_environment("ECON_ONLY")
 	for pf in PROFILES:
 		if only == "" or only.split(",").has(String(pf.id)):
 			_simulate(pf)
 	quit()
+
+# ------------------------------------------------------------------ F. the two sides of the kit (REVIEW-economy-3.md)
+# The kits balance_sim plays the stages with (SIM_KITS=1 prints them; 2026-12-02 after difficulty round 2):
+# [stage, hero level, step, weapon level, the four building levels]. EXPECT = SIM_KIT=expect (what the stages are
+# tuned against); ECON = SIM_KIT=econ (balance_sim's ECON table, meant to be this script's light player).
+# WR = won by hand in balance_sim (REVIEW-difficulty-2.md final runs; econ 16 fights, expect 24).
+# Neither balance_sim kit holds talents (Star Chart), research or mastery; this script's players do.
+const KITS_EXPECT := [[20, 20, 2, 9, [3, 3, 3, 1]], [25, 24, 3, 11, [3, 3, 3, 3]], [30, 30, 3, 13, [4, 4, 4, 3]], [35, 30, 3, 15, [5, 4, 4, 4]],
+	[40, 33, 4, 17, [5, 5, 4, 4]], [45, 40, 4, 19, [6, 5, 5, 5]], [50, 40, 4, 21, [6, 6, 5, 5]], [55, 40, 4, 21, [6, 6, 6, 5]], [60, 45, 5, 22, [6, 6, 6, 6]]]
+const KITS_ECON := [[20, 20, 2, 9, [4, 4, 4, 4]], [25, 23, 3, 10, [4, 4, 4, 4]], [30, 26, 3, 12, [5, 5, 5, 5]], [35, 28, 3, 13, [5, 5, 5, 5]],
+	[40, 30, 4, 14, [6, 6, 6, 6]], [45, 32, 4, 15, [6, 6, 6, 6]], [50, 35, 4, 16, [7, 7, 7, 7]], [55, 37, 4, 17, [7, 7, 7, 7]], [60, 39, 4, 18, [8, 8, 8, 8]]]
+const WR_EXPECT := {20: "15/24", 25: "21/24", 30: "20/24", 35: "16/24", 40: "18/24", 45: "18/24", 50: "22/24", 55: "20/24", 60: "19/24"}
+const WR_ECON := {40: "9/16", 45: "6/16", 50: "4/16", 55: "3/16", 60: "1/16"}
+
+# the kit number (see _kit) of a bare kit: hero, weapon and buildings only, no talents, research or mastery
+func _kit_of(row: Array) -> float:
+	var keep := sv
+	var hid := "rook"
+	var cls := Arsenal.equipped(Arsenal.read({}), hid)
+	var lv: Array = row[4]
+	var levels := {}
+	for i in BASE_WANT.size():
+		levels[BASE_WANT[i]] = int(lv[i])
+	sv = {"stage_unlocked": int(row[0]), "coins": 0, "crystals": 0, "pilot_xp": 0,
+		"hero": {"selected": hid, "owned": [hid], "levels": {hid: int(row[1])}, "def": {hid: 1}, "tiers": {hid: maxi(int(row[2]) - Heroes.grade(hid) + 1, 1)}, "shards": {}},
+		"arsenal": {hid: {"equipped": cls, "owned": [cls], "levels": {cls: int(row[3])}}},
+		"base": {"slots": BASE_WANT.duplicate(), "levels": levels}}
+	var k := _kit_full()
+	sv = keep
+	return k
+
+# the test player's own hero, weapon and buildings as a bare kit (what balance_sim could play)
+func _bare_now() -> float:
+	var hs := Heroes.read(sv)
+	var ar := Arsenal.read(sv)
+	var b := Base.read(sv)
+	var lv: Array = []
+	for id in BASE_WANT:
+		lv.append(Base.level(b, String(id)) if b.slots.has(id) else 0)
+	return _kit_of([int(sv.get("stage_unlocked", 1)), Heroes.level(hs, _hid()), Heroes.tier(hs, _hid()), Arsenal.level(ar, _hid(), Arsenal.equipped(ar, _hid())), lv])
+
+func _section_kits() -> void:
+	print("\n==== F. THE KIT A STAGE IS TUNED FOR (balance_sim) AGAINST THE KIT THIS SCRIPT SAYS A STAGE NEEDS")
+	print("stage | this script's need | EXPECT kit: number, won by hand | ECON kit: number, won by hand   (bare kits: no talents, research, mastery)")
+	for i in KITS_EXPECT.size():
+		var st := int(KITS_EXPECT[i][0])
+		print("  %2d  |   %5.2f            | %5.2f  %-6s  (Lv.%d step %d, weapon %d) | %5.2f  %-6s  (Lv.%d step %d, weapon %d)" % [st, _need(st),
+			_kit_of(KITS_EXPECT[i]), String(WR_EXPECT.get(st, "-")), int(KITS_EXPECT[i][1]), int(KITS_EXPECT[i][2]), int(KITS_EXPECT[i][3]),
+			_kit_of(KITS_ECON[i]), String(WR_ECON.get(st, "-")), int(KITS_ECON[i][1]), int(KITS_ECON[i][2]), int(KITS_ECON[i][3])])
 
 # ------------------------------------------------------------------ helpers
 static func _lin(table: Array, x: float) -> float:
@@ -183,6 +300,12 @@ func _meas(stage: int) -> Dictionary:
 	var out := {"exact": MEASURED.has(stage)}
 	for i in keys.size():
 		out[keys[i]] = lerpf(float(MEASURED[lo][i]), float(MEASURED[hi][i]), k)
+	# columns 9 and 10 (tables since REVIEW-economy-3 round 2): the share of fights the measured kit WON and how long a
+	# LOST one lasted. Older tables have neither: every fight won (w 1).
+	var lo_r: Array = MEASURED[lo]
+	var hi_r: Array = MEASURED[hi]
+	out["w"] = lerpf(float(lo_r[8]) if lo_r.size() > 8 else 1.0, float(hi_r[8]) if hi_r.size() > 8 else 1.0, k)
+	out["s_lost"] = lerpf(float(lo_r[9]) if lo_r.size() > 9 else 0.0, float(hi_r[9]) if hi_r.size() > 9 else 0.0, k)
 	return out
 
 func _mc_drop(stage: int, elite: bool, n: int) -> Dictionary:
@@ -708,7 +831,13 @@ func _wkey() -> String:
 
 # THE KIT NUMBER: the hero's damage as the game works it out (level, step, weapon level, talents,
 # rank) with the Armory, the Ammunition research and the weapon's mastery on top
+# ECON_BARE=1 (REVIEW-economy-3.md, a bound): judge every stage by the BARE kit (hero, weapon, buildings), as if the
+# Star Chart, the Lab and mastery were worth nothing in a fight; balance_sim's kits never hold them
+var _judge_bare := OS.get_environment("ECON_BARE") == "1"
 func _kit() -> float:
+	return _bare_now() if _judge_bare else _kit_full()
+
+func _kit_full() -> float:
 	var st := Heroes.stats(sv)
 	return float(st.damage) * (1.0 + float(Base.stats(sv).damage)) * (1.0 + float(Research.bonus(sv).damage)) * (1.0 + float(Mastery.bonus(sv, _wkey()).atk))
 
@@ -780,11 +909,29 @@ func _win_stage(stage: int) -> float:
 	stars[str(stage)] = maxi(int(stars.get(str(stage), 0)), 3 if perfect else 2)
 	sv["stars"] = stars
 	if first:
+		# THE BOSS TROPHY (battle.gd boss_trophy_reward): the first clear of 10, 20 ... 60 pays it once, on top
+		# (missing from this script before 2026-12-02, REVIEW-economy-3.md: 340 crystals, 6 Epic Keycards, 6,000 coins)
+		var trophy: Dictionary = _BT.call("boss_trophy_reward", stage)
+		if not trophy.is_empty():
+			_grant("boss trophies", trophy)
 		sv["stage_unlocked"] = stage + 1
 		sv["selected_stage"] = mini(stage + 1, StageData.MAX_STAGE)
 		if stage == 30 or stage == 60 or stage == 10 or stage == 20:
 			notes.append("day %d: stage %d cleared" % [day_n, stage])
 	_after(stage, m, 1.0, coins, false, true)
+	# THE LOST TRIES (REVIEW-economy-3 round 2): a first clear is tried with about the kit the stage is tuned for,
+	# which wins only a share w of its fights. Each won first clear therefore also costs (1/w - 1) lost tries, at
+	# their measured length and their power, and they pay nothing (the game pays a little: the careful side).
+	# Replays are of a stage already beaten with a kit that has grown since: counted as won. ECON_LOSS=0 = never lost.
+	if first and OS.get_environment("ECON_LOSS") != "0":
+		var lost := 1.0 / clampf(float(m.w), 0.25, 1.0) - 1.0
+		if lost > 0.0:
+			_lost_e += lost * float(Energy.cost(false, stage))
+			var whole := int(floor(_lost_e))
+			if whole > 0 and Energy.try_spend(sv, whole):
+				_lost_e -= float(whole)
+			_lost_s += lost * float(m.s_lost)
+			return float(m.s) + lost * float(m.s_lost)
 	return float(m.s)
 
 # a fight in a special mode on `stage`: the bugs' coins only (no salvage, no drops), fewer bugs (no crowd)
@@ -1180,6 +1327,8 @@ func _simulate(pf: Dictionary) -> void:
 	_band_buys = {}
 	_band_fights = {}
 	_got_crystals = {}
+	_lost_e = 0.0
+	_lost_s = 0.0
 	_bare = bool(pf.get("bare", false))
 	_nocraft = bool(pf.get("nocraft", false))
 	_policy = String(pf.get("policy", "cheap"))
@@ -1305,7 +1454,7 @@ func _simulate(pf: Dictionary) -> void:
 				var hc: int = Heroes.level_cost(Heroes.level(hs, _hid()))
 				var wc: int = GearData.upgrade_cost(Arsenal.level(ar, _hid(), Arsenal.equipped(ar, _hid())))
 				var asc: int = int(Heroes.star_need(hs, _hid()).coins) if Heroes.tier(hs, _hid()) < Gates.MAX_STAR else 0
-				notes.append("AT STAGE %d (day %d): a won fight pays %s coins (dial %.2f), %s pilot XP; next hero level (Lv.%d) %s coins = %.1f fights; next weapon level %s = %.1f fights; next Ascend (%s) %s coins = %.0f fights; %d crystals so far; KIT hero Lv.%d %s, weapon Lv.%d, base %s, kit number %.2f" % [int(ms_stage), day_n, _n(payf), _coin_pay(int(ms_stage)), _n(float(_meas(int(ms_stage)).xp) - Turrets.first_clear_bonus(int(ms_stage))), Heroes.level(hs, _hid()) + 1, _n(hc), hc / maxf(payf, 1.0), _n(wc), wc / maxf(payf, 1.0), Gates.step_name(Heroes.tier(hs, _hid()) + 1), _n(asc), asc / maxf(payf, 1.0), int(sv.get("crystals", 0)), Heroes.level(hs, _hid()), Gates.step_name(Heroes.tier(hs, _hid())), Arsenal.level(ar, _hid(), Arsenal.equipped(ar, _hid())), _base_txt(), _kit()])
+				notes.append("AT STAGE %d (day %d): a won fight pays %s coins (dial %.2f), %s pilot XP; next hero level (Lv.%d) %s coins = %.1f fights; next weapon level %s = %.1f fights; next Ascend (%s) %s coins = %.0f fights; %d crystals so far; KIT hero Lv.%d %s, weapon Lv.%d, base %s, kit number %.2f (bare %.2f: no talents, research or mastery)" % [int(ms_stage), day_n, _n(payf), _coin_pay(int(ms_stage)), _n(float(_meas(int(ms_stage)).xp) - Turrets.first_clear_bonus(int(ms_stage))), Heroes.level(hs, _hid()) + 1, _n(hc), hc / maxf(payf, 1.0), _n(wc), wc / maxf(payf, 1.0), Gates.step_name(Heroes.tier(hs, _hid()) + 1), _n(asc), asc / maxf(payf, 1.0), int(sv.get("crystals", 0)), Heroes.level(hs, _hid()), Gates.step_name(Heroes.tier(hs, _hid())), Arsenal.level(ar, _hid(), Arsenal.equipped(ar, _hid())), _base_txt(), _kit(), _bare_now()])
 		# what holds him back today, by kind: the first day of each is the day that system became the brake
 		var cat := _waiting_cat(ran_dry)
 		if not first_wait.has(cat):
@@ -1327,6 +1476,11 @@ func _simulate(pf: Dictionary) -> void:
 			print("%3d | %5d %-4s Lv.%-3d %-9s %3d  %-18s %5d | %7s %8d | %6d %10d | %17d | %s%s" % [day_n, cleared, String(Heroes.ROSTER[hid].name), Heroes.level(h, hid), Gates.step_name(Heroes.tier(h, hid)),
 				Arsenal.level(a, hid, Arsenal.equipped(a, hid)), "/".join(bl), Turrets.pilot_level(int(sv.get("pilot_xp", 0))), _n(sv.get("coins", 0)), int(sv.get("crystals", 0)), fights, Energy.update(sv),
 				int(sv.get("crystals", 0)) - c_day0, _waiting(), "  [5 of 5 quests]" if done == Progress.DAILY_COUNT else ""])
+			if day_n == 1:   # DAY ONE by source (REVIEW-economy-3 round 2: the target is 60; "other" = paid without a tag)
+				var tagged := 0
+				for k in _got_crystals:
+					tagged += int(_got_crystals[k])
+				print("      DAY ONE crystals %d by source: %s, other %d" % [int(sv.get("crystals", 0)), _short(_got_crystals), int(sv.get("crystals", 0)) - tagged])
 			if OS.get_environment("ECON_HOLDS") != "0":   # what he holds at the end of the day (ECON_HOLDS=0 leaves the line out)
 				var dr2 := DroneData.read(sv)
 				print("      kit %.2f, the next stage needs %.2f | holds: %s | shards %d | drone Lv.%d step %d | chips %d" % [_kit(), _need(mini(int(sv.get("stage_unlocked", 1)), StageData.MAX_STAGE)), _short(Parts.read(sv)), Heroes.shards(h, hid), int(dr2.level), DroneData.star(dr2), Array(Chips.read(sv).owned).size()])
@@ -1354,6 +1508,7 @@ func _simulate(pf: Dictionary) -> void:
 	print("   FIGHTS AN UPGRADE (anything bought with coins), by the stage he stood on: %s" % "; ".join(bl2))
 	print("   coins spent on: %s" % _short(_spent))
 	print("   crystals came from: %s   (none were spent)" % _short(_got_crystals))
+	print("   lost tries (first clears with the kit the stage is tuned for): %.1f hours in all" % (_lost_s / 3600.0))
 	print("   PODS OPENED in %d days (every Keycard used): Uncommon %d (%.1f a day), Epic %d (%.1f a week)" % [day_n, STORE.opens_of(sv, "u"), float(STORE.opens_of(sv, "u")) / day_n, STORE.opens_of(sv, "e"), float(STORE.opens_of(sv, "e")) * 7.0 / day_n])
 	print("   materials in hand: %s" % _short(Parts.read(sv)))
 	print("   shards in hand: %s" % _short(h2.shards))
