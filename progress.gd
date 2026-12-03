@@ -52,7 +52,7 @@ const CAREER := [
 
 # ---- trophies: three tiers each (bronze, silver, gold), claimed for crystals
 const TROPHIES := [
-	{"id": "t_hunter", "name": "Enemy Hunter", "text": "Destroy enemies", "stat": "kills", "tiers": [200, 2000, 20000]},
+	{"id": "t_hunter", "name": "Enemy Hunter", "text": "Destroy enemies", "stat": "kills", "tiers": [200, 3000, 30000]},   # (was 2000 / 20000: difficulty round 2 put 1.5x the bugs in a fight, so Silver fell on day one; REVIEW-economy-3)
 	{"id": "t_slayer", "name": "Boss Slayer", "text": "Defeat bosses", "stat": "bosses", "tiers": [1, 5, 20]},
 	{"id": "t_flawless", "name": "Flawless", "text": "Perfect stages", "stat": "perfect", "tiers": [1, 10, 40]},
 	{"id": "t_explorer", "name": "Explorer", "text": "Reach planets", "stat": "planets", "tiers": [2, 4, 6]},

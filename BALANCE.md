@@ -754,6 +754,7 @@ areas above).
 | DAILY_KEY_AT | progress.gd | 3rd claim: 1 key_u | Daily keycard | - |
 | ATTEND | progress.gd | 7-day loop: 25 cr + 1,250c a week | Login track | day |
 | TROPHY_REWARD | progress.gd | 5 / 15 / 40 cr per tier | 600 cr for all 30 | one-time |
+| TROPHIES t_hunter tiers | progress.gd | 200 / 3,000 / 30,000 kills (was 2,000 / 20,000, 2026-12-02) | Enemy Hunter cups; Silver kept off day one | kills |
 | REPEAT | progress.gd | grows 25% a level | Repeat quests | level |
 | DAILY_CRYSTALS | promotion.gd | 3 + streak, and 2 | Today's Mission crystals | streak |
 | SEGMENTS | spin.gd | EV 2.2 cr + 276c a spin | Daily spin | flat |
@@ -802,8 +803,28 @@ areas above).
   The new fight table moved it one day. Judged by hero + weapon + buildings alone (as if
   Lab, Chart and mastery did nothing in a fight): day 68 / 38 / 53. Epic pods 2.3 a week
   (light; boss trophies counted now), all earned. Day one 88 crystals (target 60).
+- 2026-12-02 REVIEW-economy-3 round 2 (after its review): the fight table re-measured with
+  12 fights at every row and LOST fights counted (a first clear pays for its lost tries in
+  time and power). Stage 60 on day 44 (light, 6.3 weeks), 25 (regular), 11 (heavy), 13
+  (skilled), 28 (careless), 29 (fights only), 25 (never finds trials). With the win shares
+  of balance_sim's econ kit (no Lab, Chart, mastery): light 45. Day one 73 crystals (Enemy
+  Hunter Silver moved to 3,000 kills: the extra bugs had brought it to day one). Income
+  what-if at stages 30-55: x0.85 -> day 45, x0.75 -> day 48.
+- KNOWN MISS, day one: 73 crystals against the 60 target (it was 73 before difficulty
+  round 2 too). Day one is 30 trophies (Bronze cups), 20 career, 15 star chests, 5 daily
+  challenge, 3 daily quests. Not cut: Rudy's call (the cups are the first thing a new
+  player claims).
 
 **Open questions**
+- RUDY'S DECISION (2026-12-02, REVIEW-economy-3): the model's light player now clears
+  stage 60 in 6.3 weeks (day 44), not 7 (day 49). The move comes from how the model values
+  the building round-2 dials (Base.LATE_K, Research.LEVEL_W) as damage; a fight with the
+  economy player's real Lab, Chart and mastery has not been played (balance_sim cannot
+  yet). Income barely moves it (x0.75 at stages 30-55 only gets day 48), and the same
+  kit without Lab/Chart/mastery loses 50-60 (balance_sim econ kit: 3/12, 0/12, 1/12).
+  Options: (a) accept about 6.3 weeks; (b) cut income at 30-55 by a quarter for about
+  7 weeks; (c) wait for balance_sim to play the full economy kit, then decide. NOT accepted
+  yet: do not read 6.3 weeks as the target.
 - Known open 1: match economy and difficulty at stages 45-60 (more income, or easier
   stages, or cheaper weapon levels). Rudy wants to play a test run first.
 - ~~DAILY_COUNT 8 and the reward cut came after the 34-a-day model.~~ Re-measured
@@ -1112,3 +1133,6 @@ One row per dial change. Fill "measured result" after the re-measure.
 | 2026-12-02 (round 2) | AUTO_LATE (battle.gd) | 0.70 | 0.65 | T3 at stage 60: AUTO won 38 of 48, by hand 39 of 48 | AUTO at 60: 22 of 32 (69%); at 50 9/16, at 55 12/16 |
 | 2026-12-02 | (none: model only) economy_check MEASURED (tools/dev/economy_check.gd) | 30 Nov table (auto kit, 2 runs) | 2 Dec table (expected kit, human, 6 runs a stage; ECON_MEAS=old for the old one) | Difficulty round 2 changed fight length and bug counts (REVIEW-economy-3) | boss stages 30-40% longer, early stages 1.5-2x the bugs; light player stage 60 day 42 -> 43 |
 | 2026-12-02 | (none: model only) boss trophy in economy_check | not paid | paid on the first clear of 10..60 (battle.gd boss_trophy_reward) | The model left out 340 crystals, 6 Epic Keycards and 6,000 coins | light stage 60 day 44 -> 42; Epic pods 1.7 -> 2.3 a week |
+| 2026-12-02 (econ-3 round 2) | (none: model only) economy_check MEASURED (tools/dev/economy_check.gd) | 2 Dec table: won fights only, 6 a stage | MEASURED_1202B: expected kit, human, 12 fights at all 24 rows (288), won-fight averages PLUS the share won and a lost fight's length; a first clear is charged its lost tries (time and power, no pay). ECON_MEAS=won = the table before, ECON_MEAS=econ = win shares of SIM_KIT=econ, ECON_LOSS=0 = never lost | Review: the won-only table understated time where pace matters | light stage 60 day 43 -> 44 (lost tries 0.6 h in all); with the econ kit's win shares 45; regular 26 -> 25, heavy 11, skilled 12 -> 13, careless 26 -> 28 |
+| 2026-12-02 (econ-3 round 2) | Enemy Hunter trophy tiers (progress.gd TROPHIES t_hunter) | 200 / 2,000 / 20,000 kills | 200 / 3,000 / 30,000 | Difficulty round 2 put 1.5-2x the bugs in early fights, so Silver (15 cr) fell on day one: day-one crystals 73 -> 88 | day one 88 -> 73 (light; the 15 crystals come on day 2 as before). Still above the 60 target, as it was before round 2 |
+| 2026-12-02 (econ-3 round 2) | COIN_PAY 30-55 what-if (ECON_PAY, NOT applied) | as now | x0.85 / x0.75 at stages 30-55 | Would income bring the light player back to 7 weeks? | light stage 60 day 44 -> 45 (x0.85) / 48 (x0.75): the pace hardly moves with income; left for Rudy (Open questions 3.8) |

@@ -126,3 +126,107 @@ anyway.
   and skips Elite, Horde, Boss Rush, the Expedition and a second hero.
 - Day-one crystals 88 against a target of 60 was not looked into.
 - Not on a phone, not by a person.
+
+---
+
+## Round 2 (after the review of this file), 2026-12-02
+
+The review found three real problems. All three are fixed or written down.
+
+### 1. The fight table counted only won fights (FIXED in the tool)
+
+The table had 6 fights a stage, used only the won ones, and some rows rested on 2-3 wins.
+A stage the kit loses half the time looked as quick as one it always wins.
+
+- **Re-measured every row** (all 24, stages 1 to 60): balance_sim, expected kit, by hand,
+  **12 fights a row** (288 fights). The table now also keeps the share of fights won and
+  how long a lost fight lasts (`MEASURED_1202B`).
+- **A first clear now pays for its lost tries**: if the kit wins 2 of 3, each first clear
+  also costs half a lost fight, in time and in power, and a lost fight pays nothing (the
+  game pays a little: the careful side). Replays count as won (the stage was beaten
+  already, with a kit that has grown since).
+- The kit: the expected kit, because its kit number matches what the light player really
+  arrives with (Lab, Chart and mastery included; table in the first round). I also played
+  balance_sim's economy kit (no Lab, Chart or mastery), 12 fights at 35-60, and kept its
+  win shares as a switch (`ECON_MEAS=econ`).
+
+| Stage | Expected kit won | Lost fight lasts | Econ kit (bare) won |
+|---|---|---|---|
+| 8 | 8 of 12 | 100 s | - |
+| 10 | 9 of 12 | 250 s | - |
+| 20 | 9 of 12 | 220 s | - |
+| 30 | 8 of 12 | 137 s | - |
+| 35 | 8 of 12 | 107 s | 9 of 12 |
+| 40 | 6 of 12 | 127 s | 11 of 12 |
+| 45 | 11 of 12 | 95 s | 8 of 12 |
+| 50 | 12 of 12 | - | 3 of 12 |
+| 55 | 10 of 12 | 130 s | 0 of 12 |
+| 60 | 8 of 12 | 126 s | 1 of 12 |
+
+A lost fight is short (the base falls at waves 7-10), so the lost tries add up to only
+**0.6 hours** over the whole campaign (1.3 hours with the econ kit's win shares).
+
+**The day stage 60 falls:**
+
+| Player | Round 1 (won fights only) | Now (losses counted) | Never loses | Econ kit's win shares |
+|---|---|---|---|---|
+| Light (20 min) | 43 | **44** | 43 | 45 |
+| Regular (an hour) | 26 | **25** | 24 | 26 |
+| Heavy | 11 | **11** | 11 | 12 |
+| Skilled | 12 | **13** | 11 | 13 |
+| Careless | 26 | **28** | 29 | 33 |
+| Fights only | 30 | **29** | 29 | 31 |
+| Never finds Trials | 23 | **25** | 23 | 25 |
+
+("Round 1" here is the round-1 table re-run today, `ECON_MEAS=won`; the hour-a-day players
+move a day or two either way because the chests they open are random.)
+
+So the review was right that the old table was too kind, but it hid only a day. The light
+player: stage 30 on day 12, 40 on day 22, 45 on 25, 50 on 30, 60 on **44**.
+
+### 2. 6.3 weeks, not 7: NOT tuned, written down as Rudy's decision
+
+I tried the income dial at stages 30-55 (`ECON_PAY`, nothing in the game changed):
+
+| Income at stages 30-55 | Light player, stage 60 |
+|---|---|
+| as now | day 44 |
+| x0.85 | day 45 |
+| x0.75 | day 48 |
+
+The pace barely moves with income: the light player is held back by his 20 minutes more
+than by coins. Getting back to day 49 would need a cut of about a third, on top of a kit
+whose real fight value is not proven (balance_sim's kit without Lab, Chart and mastery
+loses stages 50-60). Cutting that hard on an unproven number could leave the light player
+stuck instead. So no dial was changed. BALANCE.md "Open questions" (3.8) now lists it as
+**Rudy's decision**: (a) accept about 6.3 weeks, (b) cut income at 30-55 by about a
+quarter to a third, or (c) wait until balance_sim can play the full economy kit, then
+decide. (CLAUDE.md is not a file I may edit in this task; it should get the same line.)
+
+### 3. Day-one crystals: found the cause, FIXED
+
+economy_check now prints day one by source. Light player, day one:
+
+| | Before difficulty round 2 | After (round 1) | Now |
+|---|---|---|---|
+| Trophies | 30 | **45** | 30 |
+| Career | 20 | 20 | 20 |
+| Star chests | 15 | 15 | 15 |
+| Daily challenge | 5 | 5 | 5 |
+| Daily quests | 3 | 3 | 3 |
+| **Day one** | 73 | **88** | **73** |
+
+The 15 extra crystals were the **Silver Enemy Hunter cup** (2,000 kills): the early stages
+now have 1.5-2x the bugs, so the light player passes 2,000 kills on day one instead of day
+two. The boss trophy was not it (stage 10 falls on day 2). **Fix:** the Enemy Hunter cups
+now want 200 / 3,000 / 30,000 kills (was 200 / 2,000 / 20,000), in step with the extra
+bugs. Same crystals in all, one day later. Day one is back to 73: still above the 60
+target, as it was before round 2. That is written in BALANCE.md as a known miss.
+
+### Still NOT checked
+
+- No fight with the economy player's real Lab, Chart and mastery (balance_sim cannot do it
+  yet; not my file). This is still the big unknown under the 6.3 weeks.
+- Rows still swing by about a third in coins (the salvage roll), even with 12 fights.
+- Lost fights in the model pay nothing; in the game they pay a little.
+- Rook only, no Elite, Horde, Boss Rush, Expedition or second hero. Not on a phone.
