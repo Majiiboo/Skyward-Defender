@@ -49,6 +49,7 @@ const SPAN := {
 	"res://heroes/frost/turn_7.png": [0.0219, 0.9875],
 	"res://heroes/frost/turn_8.png": [0.0219, 0.9891],
 	"res://heroes/gizmo/pose.png": [0.0252, 1.0000],
+	"res://heroes/gizmo/t3/pose.png": [0.0000, 0.9969],
 	"res://heroes/gizmo/t3/turn_1.png": [0.0078, 0.9922],
 	"res://heroes/gizmo/t3/turn_2.png": [0.0078, 0.9922],
 	"res://heroes/gizmo/t3/turn_3.png": [0.0078, 0.9922],
