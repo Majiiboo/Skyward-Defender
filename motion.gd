@@ -542,8 +542,9 @@ func apply_policy() -> void:
 		_leak_n = _drawn_n
 		_leak_t = _now
 	# the safety net: after REST_AFTER without a touch, such a screen is held to the old rest cap, as before
-	# phase 1 (a truly still screen draws nothing, so the cap costs it nothing)
-	resting = since_touch >= REST_AFTER and _springs.is_empty() and not _held() and ambient_running() == 0 and _fingers.is_empty()
+	# phase 1. A truly still screen gets no cap: it draws nothing anyway, and without a cap its loop keeps
+	# looking for a touch every few milliseconds (the first touch wakes it at once, section 3.8)
+	resting = since_touch >= REST_AFTER and (_leaky or not parked) and _springs.is_empty() and not _held() and ambient_running() == 0 and _fingers.is_empty()
 	Perf.resting = resting
 	_apply(Perf.REST_FPS if resting else 0, parked and not _leaky)
 
