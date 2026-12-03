@@ -81,7 +81,8 @@ its first second, and then it would only print a line to the log.
   Fixed from the pictures: the planet line of each element row was squeezed to nothing (clipped labels), long "drops"
   lines cut off, a hero's name clipped, the element button showed no icon, the "Your parts" step ringed the whole empty
   shelf instead of the tiles.
-- modes_check: see the result line at the end of this file.
+- modes_check (every way into a fight, played to its end): MODES OK, 78 of 78 cases passed. (The usual leak
+  lines at exit, as before.)
 
 ## Not checked
 
