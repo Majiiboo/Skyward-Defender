@@ -6,14 +6,14 @@ extends RefCounted
 # README-RUDY.md keeps the full story). Also opened from Settings > About.
 
 const NOTES := [
-	["Starhold: Chibi Heroes", "The game has its name, a new title screen and a new icon."],
-	["Clearer cards", "A short line for each power, with what you get listed under it."],
-	["Fairer fights", "Bosses are no longer walls. More enemies, not harder hits."],
-	["Hero poses", "Every hero strikes his own pose on the Heroes page."],
-	["Looks", "Choose a look for your hero: skins and colours, more to come."],
-	["Shield effects", "Watch the shield crack, ripple and shatter as it takes hits."],
-	["Easier to tap", "Bigger buttons and clearer text across the menus."],
-	["A new bottom bar", "The lit bowl glides to the tab you open."],
+	["Neon Runner", "Rook's first street skin, in the Store."],
+	["New tab icons", "A fresh painted icon for every tab."],
+	["Fuel", "Fights cost Fuel, the lightning bolt. Power is your hero's strength."],
+	["Next up", "One card shows what opens next. NEW marks what just did."],
+	["Hero quests", "Each hero has his own quest ladder."],
+	["Clearer Store", "The daily gift and the 30-day track have their own cards."],
+	["After a loss", "The loss card shows what to level up, one tap away."],
+	["Many fixes", "Dozens of small bugs fixed all over the game."],
 ]
 
 # a NEW player has never seen any build: he is not shown a list of changes (the first-hour review found

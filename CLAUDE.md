@@ -5,7 +5,22 @@ detail, word for word) are in HISTORY.md: do not read it whole, Grep it for a na
 need how something was built. The long-term plan is in ROADMAP.md. Findings of measured
 reviews are in the REVIEW-*.md files.
 
-## NEWEST (2026-12-02, late): pushed as dev449 (nav_crystal shader fixed: no return in fragment; all 12 poses + rook t3 pose; skins.gd Looks; nav4-ready nav_icon.gd + tools/cut_nav4.gd; then dev445: balance round 2: REVIEW-difficulty-2.md, BALANCE.md log; 4 hero poses; then dev442: name Starhold: Chibi Heroes via BuildInfo.GAME_*, Luna title/logo/icon, wording style + UIKit.stat_list, motion_fx.gd effects, hero grounding + pose slot (heroes/<id>/pose.png, tools/cut_pose.gd, hero_feet.gd), audits; earlier dev436: dev428 + bottom bar B, title.tscn first scene, SheetDrag drawers, motion pass, forge/elements guide, Luna art, economy-2, buildings-2, 10 bug fixes; BALANCE.md change log)
+## NEWEST (2026-12-03, night): pushed as dev457
+- Code sweep in 7 areas (REVIEW-sweep-<area>.md: fight, home, heroes, store, modes, data, infra) + their hand-offs.
+  The currency is "Fuel" (Energy.WORD); hero POWER stays. Open question for Rudy: should leaving an Expedition
+  fight cost a life (REVIEW-sweep-modes.md)?
+- LUNA IS ON MUSE (muse.ai, Meta; the side chat "App development capabilities", signed in in the app's built-in
+  browser). Rudy 2026-12-03: talk to her directly, push her jobs to the repo's luna/ folder (.gdignore) without asking,
+  save her renders from that chat into art_src without asking; check each against its brief; anything that does not
+  match goes back to her (memory art-redo-over-workaround), never a code workaround that may look off.
+  The built-in browser cannot attach files: references reach her through luna/ on GitHub.
+- Skins: Skins.LINES (theme lines by folder name: any hero's skins/neon/ = Neon Runner); tools/cut_pose.gd cuts
+  <id>_<look>[_<cw>]_pose/_portrait into the look's folder (tight key for black-on-black looks); tools/cut_skin_fight.gd
+  cuts a skin's fight pieces from Luna's one fight picture along polygons (Rook Neon measured; NOT wired: hero_fight.gd
+  needs per-look joint points, and the result must look right flying before it ships).
+- Bar icons: Luna's whole nav4 pictures in (whole-picture pop); her moving pieces go back to her (luna/3).
+
+## Earlier (2026-12-02, late): pushed as dev449 (nav_crystal shader fixed: no return in fragment; all 12 poses + rook t3 pose; skins.gd Looks; nav4-ready nav_icon.gd + tools/cut_nav4.gd; then dev445: balance round 2: REVIEW-difficulty-2.md, BALANCE.md log; 4 hero poses; then dev442: name Starhold: Chibi Heroes via BuildInfo.GAME_*, Luna title/logo/icon, wording style + UIKit.stat_list, motion_fx.gd effects, hero grounding + pose slot (heroes/<id>/pose.png, tools/cut_pose.gd, hero_feet.gd), audits; earlier dev436: dev428 + bottom bar B, title.tscn first scene, SheetDrag drawers, motion pass, forge/elements guide, Luna art, economy-2, buildings-2, 10 bug fixes; BALANCE.md change log)
 - Power cards: every growing card 5 levels (Cards.LEVELS), no overcharge trick on the 5th (the old tricks moved into
   the evolutions, battle.gd _fuse); evolution READY with the main card at level 3 (Cards.MAIN_TOP / evo_level) + partner
   once, main card weighted up (EVO_MAIN_W 3), partner dealt once the main card reaches 3; partners re-chosen per theme,
@@ -121,7 +136,7 @@ of each REVIEW file. Decided 2026-12-01: healing from a building, drone or card 
 
 ## Rules that matter
 - Build number: export_presets.cfg version/code and version/name ("1.0-devNN") must go UP
-  every package. Current: dev449 (code 449). Commit every finished item locally; push ONLY when Rudy
+  every package. Current: dev457 (code 457). Commit every finished item locally; push ONLY when Rudy
   asks, then `bash tools/dev/bump_build.sh N` (N = updates since the last push), one
   README-RUDY.md block in plain English, WhatsNew.NOTES (at most 8 lines).
 - Never commit `a.tmp` (`git add -A . ':!a.tmp'`). Never leave `override.cfg` behind.

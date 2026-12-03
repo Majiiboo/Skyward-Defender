@@ -1,7 +1,7 @@
 # Skybound Defender — source package for Rudy
 
 This is the full Godot project for the game you have been playtesting.
-Build 1.0-dev449 (version/code=449 and version/name="1.0-dev449" in export_presets.cfg). The phone installs over an existing app only if the version code is HIGHER than the installed one and the APK is signed with the same key. Each push raises the build by the number of updates it carries (dev167 + 4 updates = dev171).
+Build 1.0-dev457 (version/code=457 and version/name="1.0-dev457" in export_presets.cfg). The phone installs over an existing app only if the version code is HIGHER than the installed one and the APK is signed with the same key. Each push raises the build by the number of updates it carries (dev167 + 4 updates = dev171).
 Package name: com.skybound.defender. Main scene: hub.tscn (the Home screen).
 
 ## What you need to open it
@@ -2188,6 +2188,28 @@ Other useful files:
 - menu_style.gd / menu_anim.gd — shared button look and press animation.
 - export_presets.cfg — the Android export settings. Do not change the
   version code to a lower number; the next build must be 54 or higher.
+
+## dev457: the big code sweep, Luna's new bar icons, Rook's Neon Runner, the first hour smoother (8 updates since dev449)
+
+Played on the PC only (quick check; long check of every mode). Not seen on a phone before it was pushed.
+
+- **Code sweep (7 areas, each checked by a second reviewer):** about 45 bugs fixed. Among them: after a win, shots in
+  the air could still hurt the base or the hero; Second Wind could save you twice; the pause menu's Music switch did
+  nothing; leaving an Expedition fight stranded the run; a failed Horde payment turned the next Campaign PLAY into a
+  Horde climb; the daily coin deal was always the same; a 30-day prize could be lost; the stand-in ad never ended;
+  a double tap on a sheet button could charge twice; loadouts forgot their hero. Every fix is listed in the
+  REVIEW-sweep-*.md files.
+- **Clearer for a new player:** the loss card says HERO DOWN or BASE LOST and offers "Level up <hero>"; the first
+  evolution pick says so (no wasted Refresh); AUTO glows the first fight it opens; Home's side buttons have names
+  (PODS, PATROL, SEASON, DAILY, GIFTS) and hide while empty; the fuel counter appears only once fights cost.
+- **Fuel:** the lightning-bolt currency is now called Fuel everywhere, so "power" means only the hero's strength.
+- **Locked things hidden:** one "Next up" card shows what opens next; NEW marks on what just opened (also in the card
+  book and on the weapon's steps); hero-specific quests.
+- **Store:** the daily gift and the 30-day track are two clear cards; one gold button at a time.
+- **Luna's new bottom bar icons** (gold crate, Rook's helmet, blasters on a ring, planet, metal scroll).
+- **Rook's Neon Runner** skin (pink neon street look): menus for now, Store 300 crystals. Blaze's five-star pose and
+  Rook's Ceremonial pose are in.
+- **Luna's jobs** are in the luna/ folder of the repo (she reads them there).
 
 ## dev449: the bottom bar fixed, every hero posed, hero Looks (4 updates since dev445)
 
