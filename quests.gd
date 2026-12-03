@@ -60,7 +60,7 @@ func _build() -> void:
 	top.add_theme_constant_override("separation", 10)
 	var back := UIKit.ghost_button("Back")
 	back.name = "BackButton"
-	back.custom_minimum_size = Vector2(70, 32)
+	back.custom_minimum_size = UIKit.BACK_SIZE
 	back.pressed.connect(_on_back_pressed)
 	top.add_child(back)
 	top.add_child(UIKit.screen_title("QUESTS"))
@@ -579,7 +579,7 @@ func _task_button(t: Dictionary, card: Control, tile: bool) -> Control:
 		b = UIKit.teal_button("Go", 13)
 		var stat := String(t.stat)
 		b.pressed.connect(func(): _go(stat))
-	b.custom_minimum_size = Vector2(64, 36) if tile else Vector2(72, 44)
+	b.custom_minimum_size = Vector2(64, 44) if tile else Vector2(72, 44)
 	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	return b
 
@@ -1039,7 +1039,7 @@ func _hero_card(hid: String) -> Control:
 		for band in b.get_children():
 			if band is Control:
 				(band as Control).visible = false
-		b.custom_minimum_size = Vector2(112, 34)
+		b.custom_minimum_size = Vector2(112, 44)
 		var bi := UIKit.iconed(UIKit.ic("mat_shard", "ic_shard"), "Claim  +%d" % shards, 13, UIKit.GOLD if _many_ready else UIKit.GOLD_INK, 16.0)
 		bi.set_anchors_preset(Control.PRESET_FULL_RECT)
 		bi.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -1909,7 +1909,7 @@ func _sheet(title_text: String) -> Array:
 	tl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(tl)
 	var x := UIKit.ghost_button("Close", 13)
-	x.custom_minimum_size = Vector2(80, 34)
+	x.custom_minimum_size = Vector2(80, 44)
 	x.pressed.connect(func(): UIKit.close_sheet(layer))
 	head.add_child(x)
 	v.add_child(head)

@@ -4934,6 +4934,7 @@ func _pick_card(id: String) -> void:
 
 # a card taken TWICE (the ad offer on a pick): two levels of it; the first lands quietly
 func _pick_twice(id: String) -> void:
+	_cards_leave(id)   # the leave motion once, while the panel is still up (both picks below find it hidden)
 	_replaying = true
 	_pick_card(id)
 	_replaying = false
@@ -5905,8 +5906,8 @@ func _draw() -> void:
 		if g.get("pull", false):
 			# flying to the pilot: a short fading streak behind it
 			var back: Vector2 = (p - soldier_pos).normalized() * (10.0 + 3.0 * g.tier)
-			draw_line(p + back, p, Color(c, 0.0), r * 1.2, true)
-			draw_line(p + back * 0.6, p, Color(c, 0.45), r * 0.9, true)
+			draw_line(p + back, p, Color(c, 0.0), r * 1.2)   # (no AA: a feathered line breaks the batch; 2026-12-02 perf audit)
+			draw_line(p + back * 0.6, p, Color(c, 0.45), r * 0.9)
 		# Luna's gem, turning slowly (a squeeze across its width) and bobbing
 		var gtx: Texture2D = _tex["gem_%d" % int(g.tier)]
 		var gs: float = r * 4.2 / maxf(gtx.get_width(), gtx.get_height())
@@ -6125,7 +6126,7 @@ func _glint(a: Vector2, b: Vector2, col: Color) -> void:
 
 func _glints_out() -> void:
 	for i in _glint_cols.size():
-		draw_line(_glint_pts[i * 2], _glint_pts[i * 2 + 1], _glint_cols[i], 1.0, true)
+		draw_line(_glint_pts[i * 2], _glint_pts[i * 2 + 1], _glint_cols[i], 1.0)   # (no AA on these thin glints: one batch, 2026-12-02 perf audit)
 	_glint_pts.clear()
 	_glint_cols.clear()
 
@@ -6167,7 +6168,7 @@ func _draw_enemy(e: Dictionary) -> void:
 		var n := int(seg.length() / 14.0)
 		for k in n:
 			if k % 2 == 0:
-				draw_line(e.pos + seg * (float(k) / n), e.pos + seg * (float(k + 1) / n), Color(1.0, 0.3, 0.3, 0.55 * la), 1.2, true)
+				draw_line(e.pos + seg * (float(k) / n), e.pos + seg * (float(k + 1) / n), Color(1.0, 0.3, 0.3, 0.55 * la), 1.2)
 		draw_set_transform(tgt, 0.0, Vector2(1.0, 0.4))
 		draw_arc(Vector2.ZERO, 10.0 + 4.0 * sin(time_alive * 10.0), 0.0, TAU, 20, Color(1.0, 0.3, 0.3, 0.7 * la), 1.2, true)
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)

@@ -63,6 +63,7 @@ var elite := false
 var t := 0.0
 var _lite := false
 var _top_h := 64.0
+var _safe_t := 0.0   # the cutout at the top of the screen (status bar, camera hole)
 var _scroll: ScrollContainer
 var _sky: Control                # the painted skies, behind the trail (parallax)
 var _trail: Control
@@ -115,7 +116,8 @@ func _ready() -> void:
 	bg.color = Color(0.01, 0.012, 0.03)
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(bg)
-	_top_h = 108.0 if elite_open else 64.0
+	_safe_t = SafeAreaMargin.top_inset(get_viewport())   # (2026-12-02 audit: the bar sat under the status bar and camera hole)
+	_top_h = (108.0 if elite_open else 64.0) + _safe_t
 	_sky = Control.new()
 	_sky.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_sky.offset_top = _top_h
@@ -188,6 +190,13 @@ func _ready() -> void:
 				_open_note(int(nr[0]), int(nr[1]))
 
 # every picture the trail draws, loaded before the first draw (a texture first loaded while drawing shows white)
+# a bug's whole picture for the plates, read the first time it is drawn
+func _foe(id: String) -> Texture2D:
+	var key := "foe_" + id
+	if not _tex.has(key):
+		_tex[key] = Codex.enemy_tex(id)
+	return _tex[key]
+
 func _load_art() -> void:
 	for n in ["platform", "platform_boss", "stone", "land_ring", "tick", "emblem_boss"]:
 		var p := "res://route/%s.png" % n
@@ -208,13 +217,8 @@ func _load_art() -> void:
 		_tex["cmd_" + who] = load(cp) if ResourceLoader.exists(cp) else null
 	for a in StageData.AREAS.size():
 		_tex["weak_%d" % a] = UIKit.element_icon(String(Heroes.FAMILIES[a].weak))
-		for id in _family(a):
-			if not _tex.has("foe_" + id):
-				_tex["foe_" + id] = Codex.enemy_tex(id)
-		for mini in [true, false]:
-			var bid := StageData.boss_id(a * 10 + 1, mini)
-			if not _tex.has("foe_" + bid):
-				_tex["foe_" + bid] = Codex.enemy_tex(bid)
+		# (the bug pictures of each planet are loaded when its plates are first drawn: _foe. All six planets
+		# up front made the page take ~120 ms to open for one planet on screen; 2026-12-02 perf audit)
 	_plate_sb = StyleBoxFlat.new()
 	_plate_sb.bg_color = Color(NIGHT, 0.96)
 	_plate_sb.set_corner_radius_all(9)
@@ -617,7 +621,7 @@ func _draw_node(s: int) -> void:
 	# a BOSS stage: the boss itself over its deck (a dark shape until you get there)
 	if boss:
 		var bid := StageData.boss_id(s, kind == "mini")
-		var bt: Texture2D = _tex.get("foe_" + bid)
+		var bt: Texture2D = _foe(bid)
 		if bt == null:
 			bt = _tex.get("emblem_boss")
 		if bt != null:
@@ -783,7 +787,7 @@ func _draw_banner(a: int) -> void:
 		var is_boss: bool = i == fam.size() - 1
 		_trail.draw_circle(c, 15.5, Color(0.015, 0.03, 0.065, 0.95))
 		_trail.draw_arc(c, 15.5, 0.0, TAU, 28, Color(BOSS_COL, 0.9 * al) if is_boss else Color(1, 1, 1, 0.14), 1.4 if is_boss else 1.0, true)
-		var ft: Texture2D = _tex.get("foe_" + String(fam[i]))
+		var ft: Texture2D = _foe(String(fam[i]))
 		if ft != null:
 			var fs: Vector2 = ft.get_size()
 			var k: float = 23.0 / maxf(fs.x, fs.y)
@@ -993,20 +997,20 @@ func _build_top(elite_open: bool) -> void:
 	bar.size = Vector2(4000, _top_h)
 	add_child(bar)
 	var back := UIKit.ghost_button("Back", 13)   # the same Back as every other page
-	back.position = Vector2(12, 14)
-	back.size = Vector2(76, 36)
+	back.position = Vector2(12, 10.0 + _safe_t)
+	back.size = UIKit.BACK_SIZE
 	back.pressed.connect(_go_home)
 	add_child(back)
 	var title := UIKit.title("CAMPAIGN", 20, UIKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
 	title.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	title.offset_top = 19.0
+	title.offset_top = 19.0 + _safe_t
 	title.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(title)
 	var st := UIKit.label("★ %d / %d" % [Campaign.total_stars(_d), StageData.MAX_STAGE * 3], 13, GOLD, HORIZONTAL_ALIGNMENT_RIGHT)
 	st.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	st.offset_left = -120.0
 	st.offset_right = -SIDE
-	st.offset_top = 23.0
+	st.offset_top = 23.0 + _safe_t
 	add_child(st)
 	if elite_open:
 		# Standard | Elite: the same trail, two ladders
@@ -1017,8 +1021,8 @@ func _build_top(elite_open: bool) -> void:
 		tabs.set_anchors_preset(Control.PRESET_TOP_WIDE)
 		tabs.offset_left = SIDE
 		tabs.offset_right = -SIDE
-		tabs.offset_top = 62.0
-		tabs.offset_bottom = 98.0
+		tabs.offset_top = 62.0 + _safe_t
+		tabs.offset_bottom = 98.0 + _safe_t
 		add_child(tabs)
 
 # the shared bottom sheet: returns its VBox (tap outside closes it)

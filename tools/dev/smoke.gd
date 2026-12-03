@@ -2463,6 +2463,30 @@ func _check_forge_guide() -> void:
 	for el in Heroes.ELEMENTS:
 		_expect(ElementsChart.planet_weak_to(String(el)) >= 0 and ElementsChart.planet_resisting(String(el)) >= 0, "Elements: %s is strong on one planet and resisted on one" % String(el))
 	host.queue_free()
+	# 2026-12-02 audit: a guide on a sheet_frame layer stays visible (the layer's SheetDrag node is named "SheetDrag"
+	# and used to hide every such guide), and hides when a real sheet opens over it
+	var h2 := Control.new()
+	h2.size = Vector2(480, 960)
+	root.add_child(h2)
+	var fr2 := UIKit.sheet_frame(h2)
+	var tl := Control.new()
+	(fr2.layer as Control).add_child(tl)
+	var tp := Hints.TourPointer.new()
+	tl.add_child(tp)
+	tp._process(0.0)
+	_expect(tl.visible, "a first-time guide on a sheet is not hidden by the sheet's own drag handler")
+	var over := Control.new()
+	over.name = "OtherSheet"
+	(fr2.layer as Control).add_child(over)
+	tp._scan_t = 0.0
+	tp._process(0.0)
+	_expect(not tl.visible, "a first-time guide hides while a sheet is open over it")
+	h2.queue_free()
+	# 2026-12-02 perf: SaveIO.read hands out copies of one parse: a change to one copy never shows in the next
+	var c1 := Progress.read()
+	c1["smoke_cache_probe"] = 1
+	var c2 := Progress.read()
+	_expect(not c2.has("smoke_cache_probe") and c2.hash() == Progress.read().hash(), "SaveIO.read: each read is its own copy, the same as the last")
 	Progress.write(keep)
 	await create_timer(0.8).timeout   # (the page, the sheet and the timers they started are gone before the smoke quits)
 	await process_frame

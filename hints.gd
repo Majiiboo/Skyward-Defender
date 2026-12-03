@@ -263,8 +263,15 @@ class TourPointer extends Control:
 	var target: Control = null
 	var _hand: Texture2D = null
 	var at_end := false   # point at the right end of a wide target (a guide on a sheet), not its middle
+	var _ring: StyleBoxFlat = null   # made once (it used to be a new box every frame)
+	var _scan_t := 0.0   # the sheet scan runs a few times a second, not every frame
 
 	func _ready() -> void:
+		_ring = StyleBoxFlat.new()
+		_ring.draw_center = false
+		_ring.set_corner_radius_all(16)
+		_ring.set_border_width_all(3)
+		_ring.anti_aliasing = true
 		if ResourceLoader.exists("res://icons/tutorial_hand.png"):
 			_hand = load("res://icons/tutorial_hand.png")
 
@@ -275,13 +282,15 @@ class TourPointer extends Control:
 		var g := target.get_global_rect()
 		return Rect2(inv * g.position, g.size)
 
-	func _process(_delta: float) -> void:
+	func _process(delta: float) -> void:
+		_scan_t -= delta
 		var layer := get_parent() as Control
 		var host := layer.get_parent() if layer != null else null
-		if host != null:
+		if host != null and _scan_t <= 0.0:
+			_scan_t = 0.15
 			var sheet := false
 			for c in host.get_children():
-				if c != layer and String(c.name).contains("Sheet"):
+				if c != layer and c is Control and String(c.name).contains("Sheet"):   # (only Controls: SheetDrag is a plain Node named "SheetDrag" on every sheet_frame layer)
 					sheet = true
 			# a sheet opened higher up, over the host (Sources opens on the page's top Control, so its "where it
 			# drops" sheet is not the host's child when the guide plays on another sheet): any "*Sheet" added
@@ -290,7 +299,8 @@ class TourPointer extends Control:
 			while not sheet and n != null and n.get_parent() is Control:
 				var par := n.get_parent()
 				for j in range(n.get_index() + 1, par.get_child_count()):
-					if String(par.get_child(j).name).contains("Sheet"):
+					var sib := par.get_child(j)
+					if sib is Control and String(sib.name).contains("Sheet"):
 						sheet = true
 						break
 				n = par
@@ -303,13 +313,8 @@ class TourPointer extends Control:
 			return
 		var t := float(Time.get_ticks_msec()) / 1000.0
 		var p: float = 0.5 + 0.5 * sin(t * 6.0)
-		var ring := StyleBoxFlat.new()
-		ring.draw_center = false
-		ring.set_corner_radius_all(16)
-		ring.set_border_width_all(3)
-		ring.border_color = Color(1.0, 0.86, 0.35, 0.55 + 0.45 * p)
-		ring.anti_aliasing = true
-		draw_style_box(ring, r.grow(4.0 + 2.0 * p))
+		_ring.border_color = Color(1.0, 0.86, 0.35, 0.55 + 0.45 * p)
+		draw_style_box(_ring, r.grow(4.0 + 2.0 * p))
 		if _hand == null:
 			return
 		var hh := 48.0 if at_end else 64.0   # (smaller on a sheet: its lines sit close together)

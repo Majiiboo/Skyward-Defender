@@ -122,7 +122,8 @@ static func _radial_tex(s: int, lut: PackedByteArray) -> Texture2D:
 	return ImageTexture.create_from_image(img)
 
 # A filled circle as one batched quad (see soft_glow for why): a small white disc picture, tinted.
-# Three sizes of picture so a spark and a big aura both keep a clean edge.
+# ONE picture for every size (2026-12-02 perf audit: three sizes broke the draw batch wherever sparks, glows and
+# shots interleaved); its mipmaps keep a small dot smooth.
 static var _dot_tex := {}
 
 static func dot(c: CanvasItem, centre: Vector2, radius: float, col: Color) -> void:
@@ -131,7 +132,7 @@ static func dot(c: CanvasItem, centre: Vector2, radius: float, col: Color) -> vo
 		return
 	if radius <= 0.0:
 		return
-	var s: int = 16 if radius <= 3.0 else (64 if radius <= 24.0 else 128)
+	var s := 128
 	if not _dot_tex.has(s):
 		var lut := PackedByteArray()
 		lut.resize(s * 3)

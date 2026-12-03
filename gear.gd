@@ -247,7 +247,7 @@ func _build() -> void:
 	top.add_theme_constant_override("separation", 10)
 	var back := UIKit.ghost_button("Back")
 	back.name = "BackButton"
-	back.custom_minimum_size = Vector2(70, 32)
+	back.custom_minimum_size = UIKit.BACK_SIZE
 	back.pressed.connect(_on_back_pressed)
 	top.add_child(back)
 	top.add_child(UIKit.screen_title("HEROES"))
@@ -982,7 +982,9 @@ func _refresh_ws_gear() -> void:
 	qb.pressed.connect(_quick_merge)
 	row.add_child(qb)
 	_ws_gear_box.add_child(row)
-	_ws_gear_box.add_child(UIKit.label("Quick Merge: Common and Uncommon. Rare and up: by hand (tap a stack).  ·  %d copies" % total, 10, UIKit.MUTED, HORIZONTAL_ALIGNMENT_CENTER))
+	var qm := UIKit.label("Quick Merge: Common and Uncommon. Rare and up: by hand (tap a stack).  ·  %d copies" % total, 10, UIKit.MUTED, HORIZONTAL_ALIGNMENT_CENTER)
+	qm.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART   # (one line was ~560 px on 448 of room and pushed the box off screen: 2026-12-02 audit)
+	_ws_gear_box.add_child(qm)
 	var stacks := _inv_stacks()
 	if stacks.is_empty():
 		var lp := UIKit.panel(12)
@@ -1120,12 +1122,12 @@ func _filter_box() -> void:
 	for spec in rows:
 		v.add_child(UIKit.header(spec[1]))
 		var flow := HFlowContainer.new()
-		flow.add_theme_constant_override("h_separation", 6)
-		flow.add_theme_constant_override("v_separation", 6)
+		flow.add_theme_constant_override("h_separation", 8)
+		flow.add_theme_constant_override("v_separation", 8)
 		var key: String = spec[0]
 		for opt in spec[2]:
 			var b := UIKit.ghost_button(opt[1], 12)
-			b.custom_minimum_size = Vector2(0, 30)
+			b.custom_minimum_size = Vector2(0, 42)
 			var val: String = opt[0]
 			var on: bool = _inv_filter[key] == val
 			if on:
@@ -1161,7 +1163,7 @@ func _paint_loadouts() -> void:
 		var s: Dictionary = slots[i]
 		var b := UIKit.ghost_button(String(s.name) if s.set else "+ Save", 12)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		b.custom_minimum_size = Vector2(0, 32)
+		b.custom_minimum_size = Vector2(0, 44)
 		if i == act:
 			b.add_theme_stylebox_override("normal", UIKit.box(Color(UIKit.GOLD, 0.22), UIKit.GOLD, 10))
 		elif not s.set:
@@ -2880,7 +2882,7 @@ func _talents_screen() -> void:
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 8)
 	var back := UIKit.ghost_button("Back", 12)
-	back.custom_minimum_size = Vector2(70, 34)
+	back.custom_minimum_size = UIKit.BACK_SIZE
 	back.pressed.connect(func(): UIKit.close_sheet(layer))
 	head.add_child(back)
 	var title := UIKit.popup_title("STAR MAP  ·  %d / %d" % [have, Talents.SIZE])
@@ -3012,7 +3014,7 @@ func _weapons_screen(old: Control = null) -> void:
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 8)
 	var back := UIKit.ghost_button("Back", 12)
-	back.custom_minimum_size = Vector2(64, 36)
+	back.custom_minimum_size = UIKit.BACK_SIZE
 	back.pressed.connect(func(): UIKit.close_sheet(layer))
 	head.add_child(back)
 	var nm := UIKit.title(GearData.weapon_name(eq, hid), 20, UIKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
@@ -3307,12 +3309,12 @@ func _refresh_ws_craft() -> void:
 		# the essence recipe: pick the element
 		if rec.get("pick", false):
 			var erow := HBoxContainer.new()
-			erow.add_theme_constant_override("separation", 4)
+			erow.add_theme_constant_override("separation", 8)
 			for el in Heroes.ELEMENTS:
 				var b := UIKit.ghost_button("", 11)
 				b.icon = UIKit.element_icon(String(el))
 				b.expand_icon = true
-				b.custom_minimum_size = Vector2(44, 36)
+				b.custom_minimum_size = Vector2(44, 44)
 				b.modulate = Color(1, 1, 1, 1.0 if String(el) == _craft_el else 0.45)
 				var elid := String(el)
 				b.pressed.connect(func():
@@ -3472,7 +3474,7 @@ func _level_sheet() -> void:
 	nv.add_child(tags)
 	head.add_child(nv)
 	var x := UIKit.ghost_button("Close", 13)
-	x.custom_minimum_size = Vector2(80, 34)
+	x.custom_minimum_size = Vector2(80, 44)
 	x.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	x.pressed.connect(func(): UIKit.close_sheet(layer))
 	head.add_child(x)
@@ -3841,7 +3843,7 @@ func _pick_square(tex: Texture2D, name: String, h: float, selected: bool, col: C
 	var nl := UIKit.label(name, 10, UIKit.SOFT if dim else UIKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
 	nl.clip_text = true
 	if name.length() > 13:   # a long name in a narrow tile: a size down, so it never touches the edge
-		nl.add_theme_font_size_override("font_size", 10)
+		nl.add_theme_font_size_override("font_size", 11)
 	v.add_child(nl)
 	if sub != "":
 		var sl := UIKit.label(sub, 10, UIKit.GOLD, HORIZONTAL_ALIGNMENT_CENTER)
@@ -4261,7 +4263,7 @@ func _ability_sheet(slide: bool = true) -> void:
 	nv.add_child(UIKit.label(String(Heroes.ROSTER[id].name), 12, UIKit.SOFT))
 	head.add_child(nv)
 	var x := UIKit.ghost_button("Close", 13)
-	x.custom_minimum_size = Vector2(80, 34)
+	x.custom_minimum_size = Vector2(80, 44)
 	x.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	x.pressed.connect(func(): UIKit.close_sheet(layer))
 	head.add_child(x)
@@ -5030,7 +5032,7 @@ func _try_window(wlayer: Control, hid: String, item: String, chips: Array) -> vo
 	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(sp)
 	var x := UIKit.ghost_button("✕", 13)
-	x.custom_minimum_size = Vector2(36, 32)
+	x.custom_minimum_size = Vector2(44, 44)
 	x.pressed.connect(func(): UIKit.close_sheet(layer))
 	head.add_child(x)
 	v.add_child(head)

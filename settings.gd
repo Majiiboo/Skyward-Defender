@@ -50,7 +50,7 @@ func _build() -> void:
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	for m in ["margin_left", "margin_right"]:
 		root.add_theme_constant_override(m, UIKit.SIDE)
-	root.add_theme_constant_override("margin_top", 10)
+	root.add_theme_constant_override("margin_top", 10 + int(SafeAreaMargin.top_inset(get_viewport())))   # below the status bar and camera hole (2026-12-02 audit)
 	root.add_theme_constant_override("margin_bottom", 0)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(root)
@@ -61,7 +61,7 @@ func _build() -> void:
 	top.add_theme_constant_override("separation", 10)
 	var back := UIKit.ghost_button("Back")
 	back.name = "BackButton"
-	back.custom_minimum_size = Vector2(70, 32)
+	back.custom_minimum_size = UIKit.BACK_SIZE
 	back.pressed.connect(func(): UIKit.go(self, "res://hub.tscn"))
 	top.add_child(back)
 	top.add_child(UIKit.screen_title("Settings"))
@@ -366,19 +366,19 @@ func _switch(name: String, help: String, on: bool, on_change: Callable, soon: bo
 	b.disabled = soon
 	var r := _row(name, b, help, UIKit.TEXT if not soon else UIKit.MUTED)
 	if soon:
-		r.modulate.a = 0.6
+		r.modulate.a = 0.8   # (0.6 over MUTED was about 3:1 on the card; 2026-12-02 audit)
 	return r
 
 # a row with a name and a few pills to choose from: options = [[label, value], ...] (numbers or words)
 func _choice(name: String, help: String, options: Array, current: Variant, on_pick: Callable) -> Control:
 	var h := HBoxContainer.new()
-	h.add_theme_constant_override("separation", 6)
+	h.add_theme_constant_override("separation", 8)
 	h.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	for o in options:
 		var on: bool = String(o[1]) == String(current) if o[1] is String else is_equal_approx(float(o[1]), float(current))
 		var b := Button.new()
 		b.text = String(o[0])
-		b.custom_minimum_size = Vector2(64, 36)
+		b.custom_minimum_size = Vector2(64, 44)
 		b.add_theme_font_size_override("font_size", 13)
 		for c in ["font_color", "font_pressed_color", "font_hover_color", "font_focus_color"]:
 			b.add_theme_color_override(c, UIKit.GOLD_INK if on else UIKit.SOFT)
