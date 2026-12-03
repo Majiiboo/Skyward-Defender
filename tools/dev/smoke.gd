@@ -807,6 +807,40 @@ func _check_store() -> void:
 		if Dictionary(sg.reward).has("key_e"):
 			epic_sold.append("spin (extra spins cost crystals)")
 	_expect(epic_sold.is_empty(), "no Epic Keycard for crystals: %s" % str(epic_sold))
+	# THE FORGE PATH (2026-12-02 round 3): five Uncommon Keycards make an Epic one (Materials recipe key_e), so no
+	# Uncommon Keycard is sold either, and an Epic find from a pod opened with crystals holds no Epic Keycard
+	var key_sold: Array = []
+	for dl in STORE.KEY_DEALS:
+		key_sold.append("Store %s" % String(dl.kind))
+	for p in Deals.POOL:
+		if Dictionary(p.give).has("key_u") or Dictionary(p.give).has("key_e"):
+			key_sold.append("deal " + String(p.id))
+	for k in range(1, StageData.MAX_STAGE / StageOffers.EVERY + 1):
+		if Dictionary(StageOffers.offer(k * StageOffers.EVERY).reward).has("key_u"):
+			key_sold.append("stage offer %d" % (k * StageOffers.EVERY))
+	for t in range(1, Season.TIERS + 1):
+		if Season.reward(t, true).has("key_u"):
+			key_sold.append("season premium %d" % t)
+	for i_sp in Spin.SEGMENTS.size():   # the free spin of the day may land on a key; a paid one never
+		if Spin.has_key(i_sp) and Spin.chance(i_sp, true) > 0.0:
+			key_sold.append("paid spin")
+	_expect(key_sold.is_empty(), "no Keycard of any kind for crystals or coins (the Forge turns Uncommon into Epic): %s" % str(key_sold))
+	var s_pu := {"crystals": 100000, "selected_stage": 12, "stage_unlocked": 13, "chest_opens": {"u": int(STORE.POD_COUNTER["u"]) - 1}}
+	var pity_buy: Dictionary = STORE.chest_open_in(s_pu, "u", "crystals", rb)
+	_expect(bool(pity_buy.get("pity", false)) and not pity_buy.has("key_e") and int(Materials.read(s_pu).get("key_e", 0)) == 0, "an Epic find from a crystal-bought Uncommon Pod holds no Epic Keycard")
+	var s_pk := {"crystals": 0, "selected_stage": 12, "stage_unlocked": 13, "chest_opens": {"u": int(STORE.POD_COUNTER["u"]) - 1}}
+	Materials.add(s_pk, "key_u", 1)
+	var pity_key: Dictionary = STORE.chest_open_in(s_pk, "u", "key", rb)
+	_expect(bool(pity_key.get("pity", false)) and int(Materials.read(s_pk).get("key_e", 0)) == 1, "an Epic find from a Keycard-opened Uncommon Pod still holds its Epic Keycard")
+	# PATROL'S salvage goes through the income dial (2026-12-02 round 3)
+	_expect(StageData.salvage_coins("legendary", 60) < GearData.drop_coins("legendary"), "salvage at stage 60 is dialled")
+	# BOSS RUSH never pays less a round as you go on
+	var rush_prev := 0
+	var rush_ok := true
+	for s_r in range(BossRush.RUSH_FROM, StageData.MAX_STAGE + 1):
+		rush_ok = rush_ok and BossRush.round_coins(s_r) >= rush_prev
+		rush_prev = BossRush.round_coins(s_r)
+	_expect(rush_ok, "a Boss Rush round never pays less at a later stage")
 	# THE ONE PRICE TABLE: every deal is its worth (Deals.worth) and Deals.OFF below it, by the rule
 	for p in Deals.POOL:
 		var w: float = Deals.worth(Dictionary(p.give))
@@ -835,7 +869,7 @@ func _check_store() -> void:
 	# Spin: a paid spin pays back about its price, never much more
 	var spin_w := 0.0
 	for i in Spin.SEGMENTS.size():
-		spin_w += Spin.chance(i) * Deals.worth(Dictionary(Spin.SEGMENTS[i].reward))
+		spin_w += Spin.chance(i, true) * Deals.worth(Dictionary(Spin.SEGMENTS[i].reward))
 	_expect(spin_w <= float(Spin.EXTRA_COST) * 1.1, "a paid spin is worth %.1f crystals for %d" % [spin_w, Spin.EXTRA_COST])
 	# every coin a fight pays goes through the income dial: the salvage pile too
 	_expect(StageData.salvage_coins("legendary", 60) == roundi(float(GearData.drop_coins("legendary")) * StageData.coin_pay(60)) and StageData.salvage_coins("common", 1) == GearData.drop_coins("common"), "salvage coins go through the dial (stage 60 Legendary: %d)" % StageData.salvage_coins("legendary", 60))

@@ -25,7 +25,16 @@ const COINS := 200         # (the old flat pay of a round, kept for old readers;
 # whatever the stage or the dial: 5,400 coins a 27-round run, about twice a campaign minute at stage 21.
 const ROUND_SHARE := 0.6
 
+# NEVER LESS LATER (2026-12-02 round 3): the dial falls faster than a stage's bug coins rise, so the raw rule paid
+# 143 a round at stage 21 and 93 at 60: the mode got worse the further you got. A round pays the best of the
+# rule over every stage from RUSH_FROM up to yours, so a full rush still pays more than a campaign win late on.
 static func round_coins(stage_n: int) -> int:
+	var best := _round_raw(stage_n)
+	for s in range(mini(RUSH_FROM, stage_n), stage_n):
+		best = maxi(best, _round_raw(s))
+	return best
+
+static func _round_raw(stage_n: int) -> int:
 	var floor_c := 0.0
 	for wave in StageData.waves(stage_n):
 		for spec in wave:

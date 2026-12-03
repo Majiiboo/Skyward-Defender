@@ -717,6 +717,7 @@ areas above).
 |---|---|---|---|---|
 | hero quests | hero_quests.gd | 7,100c, 106 shards, 20 cr | Per hero, 10 steps | flat |
 | COIN_RATE | patrol.gd | 0.4 | An hour of Patrol pays about 0.4 of a clear | stage |
+| Patrol salvage | patrol.gd | StageData.salvage_coins (x COIN_PAY, 2026-12-02 round 3; was DROP_COINS flat) | Coins for the salvage piles a collect rolls; an hour at full speed: s20 180 -> 160, s40 221 -> 127, s60 389 -> 134 coins | stage |
 | FULL_S / HALF_S / CAP_S | patrol.gd | 2 h / 6 h / 8 h | Full speed, half, cap | time |
 | PATROL_COST | energy.gd | 5 | Power to collect | - |
 | TIER_XP | season.gd | 250 (was 100) | Season XP per tier, 30 tiers | - |
@@ -784,22 +785,24 @@ Bonus finds: Uncommon = key_e + core + ess + 3,600c. Epic = 3 core + 3 ess + 7,0
 | Speed Pack | store.gd | 300 cr once (also $2.99) | x2 game speed | - |
 | Parts.KINDS | parts.gd | alloy 2, cell 6, core 15 cr | Unit crystal price | - |
 | key prices | materials.gd | key_u 40 cr (key_e 120 = its worth; NOT sold) | Keycards for crystals | - |
-| KEY_DEALS | store.gd | key_u x1, x3, x5 (was x1, key_e x1, x5) | Store keycards | - |
+| KEY_DEALS | store.gd | empty: no keycard sold (was key_u x1, x3, x5; before that x1, key_e x1, x5) | Store keycards; the Keycards sub-tab is gone, the big square sells the planet essence | - |
 | PACKS_FREE | store.gd | daily 300c+3 alloy; weekly 3 cell+2 key_u; monthly 20 cr+core+ess | Free packs (weekly/monthly after s10) | - |
 | DEALS_FROM | deals.gd | 6 | Today's Deals open | - |
 | deals pool / OFF | deals.gd | 9 deals at worth x0.66, rounded down to 5 cr / 50c (34-44% off) | 2 crystal + 1 coin deal a day (was key_e 80 cr, 3 cores 70, 6000c 45) | - |
-| stage offer / OFF | stage_offers.gd | 600k c + key_u 2+k/3 + shards 8+2k + cells 2k + cores k/3; worth x0.5 | Every 5th stage, once: 85 cr (s5) ... 495 cr (s60) (was 1500k c + key_e k/2, 60+30k cr) | stage |
+| stage offer / OFF | stage_offers.gd | 600k + 800(2+k/3) c + shards 8+2k + cells 2k + cores k/3 (the key_u were turned into coins 2026-12-02 round 3); worth x0.5 | Every 5th stage, once: 85 cr (s5) ... 495 cr (s60) (was 1500k c + key_e k/2, 60+30k cr) | stage |
 | PACKS | store.gd | 60/$0.99, 330/$4.99, 720/$9.99, 1600/$19.99, 4500/$49.99 | Real money: 61-90 cr a dollar, rising with size (was 81/60/65/70/64) | - |
 | REAL_MONEY | store.gd | false | Real-money packs hidden | - |
 
 **Where Keycards come from**: first clear of boss stages (key_e on 10s, key_u on 5s),
 Elite (real chance 9.75%), Horde and Boss Rush milestones (first time only; the Horde key
-every run was removed 2026-12-02), daily quests, spin (key_u x1, and x3 where key_e was),
-event track and shop, season (free track: key_e at tier 30; premium: key_u only), star
-chests, 30-day gift, weekly pack, deals and Store (key_u only), stage offers (key_u only),
-Expedition prizes, Forge (5 key_u + 1,500c = 1 key_e). **An Epic Keycard is never sold for
-crystals** (smoke checks every shop); the one path left is buying 5 key_u (200 cr) and
-the Forge (materials.gd, another builder's file).
+every run was removed 2026-12-02), daily quests, the FREE daily spin (key_u x1 and x3; a
+paid spin never lands on a key), event track and shop, season free track (key_u, key_e at
+tier 30), star chests, 30-day gift, the free weekly pack, Expedition prizes, Forge (5 key_u
++ 1,500c = 1 key_e), the Epic find of a Keycard-opened Uncommon Pod. **No Keycard of either
+kind is sold** (2026-12-02 round 3): not in the Store, deals, stage offers, season premium or
+paid spins, and the Epic find of an Uncommon Pod opened with crystals holds a Void Core in
+place of its Epic Keycard. So the Forge path (5 key_u -> key_e) only ever eats earned keys.
+smoke checks every shop and both pod paths.
 
 **Connects to**
 - Fed by: keycards and crystals from almost everything; the selected stage sets the
@@ -865,7 +868,7 @@ drone pilot Lv.8.
 | horde run drop | battle.gd | barrel + rotor per 10 waves (key_u removed 2026-12-02) | Every run, won or lost | wave |
 | RUSH_FROM | bossrush.gd | 21 | Boss Rush opens | - |
 | RUSH_HP / STEP / LATE | bossrush.gd | 0.9 / 0.2 / 1.22 from round 12 | Boss health per round | round |
-| ROUND_SHARE | bossrush.gd | 0.6 x the stage's kill-coin floor x COIN_PAY | Coins a round: 143 (s21), 127 (s30), 120 (s40), 128 (s50), 93 (s60). Was COINS 200 flat, undialled | round, stage |
+| ROUND_SHARE | bossrush.gd | 0.6 x the stage's kill-coin floor x COIN_PAY, the best of it over stages 21..yours (never less later) | Coins a round: 143 (s21-29), 155 (s30-44), 161 (s45-60); a 27-round run 3,861-4,347, more than one s60 campaign win (2,312). Was COINS 200 flat, undialled | round, stage |
 
 **Promotion, Mission, Event, Bounties**
 
@@ -931,12 +934,14 @@ Most important first. "Fix" means a suggestion, not a decision.
    x build speed (336-525).
 8. ~~**Epic Keycards can be bought with crystals**~~ FIXED 2026-12-02 (REVIEW-economy-2):
    no deal, Store tile, stage offer, premium tier, paid spin or crystal open of the Epic
-   Pod sells one; smoke checks every shop. Left: Store key_u x5 -> Forge -> key_e
-   (materials.gd, the merging builder's file).
+   Pod sells one; smoke checks every shop. The Forge path (5 bought key_u -> key_e) closed
+   2026-12-02 round 3: no Keycard of either kind is sold, paid spins skip the key wedges, and
+   a crystal-opened Uncommon Pod's Epic find holds a Void Core in place of the Epic Keycard.
 9. ~~**Coins leak past the income dial.**~~ FIXED 2026-12-02: the Salvage card multiplies
    (+15% a level, +85% at most, at every stage); salvage drops and Boss Rush rounds go
    through COIN_PAY (rows raised so a won fight pays what it did); Horde keys only from its
-   milestones.
+   milestones. Round 3: Patrol's salvage piles go through the dial too, and a Boss Rush
+   round never pays less at a later stage.
 10. ~~**Shop prices disagree.**~~ FIXED 2026-12-02: one price table (Deals.COIN_CR 20,
     Deals.worth): deals 34-44% off their worth, stage offers 50%, the Store at worth,
     real-money packs 61-90 crystals a dollar rising with size. Smoke checks the rule.
@@ -988,3 +993,11 @@ One row per dial change. Fill "measured result" after the re-measure.
 | 2026-12-02 | BossRush COINS -> ROUND_SHARE (bossrush.gd) | 200 a round flat | 0.6 x kill floor x COIN_PAY | Leak past the dial | 143 (s21) ... 93 (s60) a round; a 27-round run ~3,300 (was 5,400) |
 | 2026-12-02 | Horde run drop (battle.gd) | key_u per 10 waves every run | none (milestones keep theirs) | A key every run, won or lost, was a farm | not measured (test players skip Horde) |
 | 2026-12-02 | NEED.hero.shards (gates.gd) | ..., 300, 400, 500 (1,710) | ..., 250, 300, 350 (1,410) | Red stars a wall for a second hero | the played hero was never shard-bound |
+| 2026-12-02 | KEY_DEALS (store.gd) round 3 | key_u 1, 3, 5 | none (Keycards sub-tab gone; the big square sells the planet essence) | 5 bought key_u + 1,500c at the Forge = an Epic Keycard for ~200 cr | smoke: no keycard sold anywhere |
+| 2026-12-02 | Deals.POOL keys_u / key_coin (deals.gd) | 3 key_u 75 cr; 1 key_u 500c | 2 cores + 4 cells 35 cr (worth 54); 1 core 150c (worth 300) | Same Forge path | priced by the rule (worth x0.66) |
+| 2026-12-02 | StageOffers.offer key_u (stage_offers.gd) | key_u 2+k/3 | +800 coins a key (2+k/3) | Same Forge path | worth and price follow (half off) |
+| 2026-12-02 | Season premium keys (season.gd) | key_u 3 (x5), 2 (x6), 6 at 30 | coins 2,400 / 1,600 + 2 cells / 4,800 | Premium is bought with crystals | - |
+| 2026-12-02 | Spin paid odds (spin.gd has_key / weight) | a paid spin could land on key_u 1 or 3 | a paid spin skips the key wedges (free spin unchanged) | Same Forge path | paid spin worth 24.8 cr for 30 (free 29.5); taking the keys off the FREE spin too cost the light player 2 days to stage 60 (51 -> 53), so it keeps them |
+| 2026-12-02 | Uncommon Pod Epic find (store.gd chest_open_in) | key_e whatever paid for the open | crystal-opened: a Void Core in place of the key_e | A crystal open moved the counter to a key_e | smoke checks both paths |
+| 2026-12-02 | Patrol salvage (patrol.gd) | GearData.drop_coins (undialled) | StageData.salvage_coins (x COIN_PAY) | The last coin path past the dial | Patrol an hour: s20 180 -> 160, s40 221 -> 127, s60 389 -> 134; stage 60 day: regular 31 -> 32, others unchanged |
+| 2026-12-02 | BossRush.round_coins (bossrush.gd) | dialled rule, fell late (143 s21 -> 93 s60) | best of the rule over stages 21..yours | The mode got worse the further you got | 143 / 155 / 161 a round; a 27-round run at s60 4,347 (> a 2,312 campaign win) |

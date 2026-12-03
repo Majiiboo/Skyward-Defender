@@ -21,7 +21,7 @@ const OFF := 0.34         # a deal is this much below its worth (a third or more
 # "give" = the reward (hero shards go to the hero on duty: "shards_duty"); "cost" in "cur"; "was" = its worth
 # (until 2026-12-02: an Epic Keycard for 80; 3 cores for 70 where the Store asked 45; 6,000 coins for 45 = 133 a crystal)
 const POOL := [
-	{"id": "keys_u",   "name": "3 Uncommon Keycards", "give": {"key_u": 3},        "cur": "crystals", "cost": 75,   "was": 120,  "icon": "mat_key_u"},
+	{"id": "core_cell", "name": "2 Cores + 4 Cells", "give": {"core": 2, "cell": 4}, "cur": "crystals", "cost": 35,   "was": 54,   "icon": "ic_core"},   # (was 3 Uncommon Keycards: no keycard is sold, five make an Epic one)
 	{"id": "cells_cr", "name": "8 Plasma Cells",   "give": {"cell": 8},         "cur": "crystals", "cost": 30,   "was": 48,   "icon": "ic_cell"},
 	{"id": "shards",   "name": "12 Hero Shards",   "give": {"shards_duty": 12}, "cur": "crystals", "cost": 45,   "was": 72,   "icon": "mat_shard"},
 	{"id": "cores",    "name": "3 Void Cores",     "give": {"core": 3},         "cur": "crystals", "cost": 25,   "was": 45,   "icon": "ic_core"},
@@ -29,7 +29,7 @@ const POOL := [
 	{"id": "season_xp", "name": "300 Season XP",   "give": {"season_xp": 300},  "cur": "crystals", "cost": 35,   "was": 60,   "icon": "tab_trophies"},
 	{"id": "alloy",    "name": "30 Alloy",         "give": {"alloy": 30},       "cur": "coins",    "cost": 750,  "was": 1200, "icon": "ic_alloy"},
 	{"id": "cells",    "name": "8 Plasma Cells",   "give": {"cell": 8},         "cur": "coins",    "cost": 600,  "was": 960,  "icon": "ic_cell"},
-	{"id": "key_coin", "name": "Uncommon Keycard", "give": {"key_u": 1},        "cur": "coins",    "cost": 500,  "was": 800,  "icon": "mat_key_u"},
+	{"id": "core_coin", "name": "Void Core",        "give": {"core": 1},         "cur": "coins",    "cost": 150,  "was": 300,  "icon": "ic_core"},   # (was an Uncommon Keycard for 500 coins: no keycard is sold)
 ]
 
 # what a bundle is worth in crystals (the one price table above)

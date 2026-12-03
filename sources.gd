@@ -309,11 +309,19 @@ static func _build(id: String) -> Array:
 			if r_first == 0 and _in(Runs.prize(n), id) > 0:
 				r_first = n
 		add.call("Expedition: the prize for beating one%s (after stage %d)" % ["" if r_first <= 1 else ", from Expedition %d" % r_first, Runs.RUN_FROM], GO_MODES)
-	var horde: Array = [Materials.horde_drop(20)]
+	# (a Horde run itself pays no Keycard: battle.gd takes key_u out of its drop, 2026-12-02)
+	var h_run: Dictionary = Materials.horde_drop(20).duplicate()
+	h_run.erase("key_u")
+	var h_miles: Array = []
 	for m in range(Horde.MILE, 41, Horde.MILE):
-		horde.append(Horde.mile_reward(m))
-	if _any(horde, id) > 0:
-		add.call("Horde: every %d waves reached the first time, and for every 10 waves survived" % Horde.MILE, GO_MODES)
+		h_miles.append(Horde.mile_reward(m))
+	var h_mile: bool = _any(h_miles, id) > 0
+	var h_wave: bool = _in(h_run, id) > 0
+	if h_mile or h_wave:
+		var h_text: String = ("every %d waves reached the first time" % Horde.MILE) if h_mile else ""
+		if h_wave:
+			h_text += (", and " if h_mile else "") + "for every 10 waves survived"
+		add.call("Horde: " + h_text, GO_MODES)
 	var rush: Array = []
 	for m in range(BossRush.MILE, 49, BossRush.MILE):
 		rush.append(BossRush.mile_reward(m))
@@ -321,18 +329,18 @@ static func _build(id: String) -> Array:
 		add.call("Boss Rush: every %d rounds reached the first time (after stage %d)" % [BossRush.MILE, BossRush.RUSH_FROM], GO_MODES)
 	# ---- the Store: pods, free things, deals
 	var pods: Array = []
-	var pod_free := false
 	for t in store.CHEST_ORDER:
 		var c: Dictionary = store.KEY_CHESTS[t]
 		var pool: Array = [c.get("pity_reward", {})] + Array(c.get("extras", []))
 		for rr in c.rolls:
 			pool.append(rr[1])
 		if _any(pool, id) > 0:
-			pods.append(String(c.name).trim_suffix(" Pod"))
-			pod_free = pod_free or bool(c.free)
-	if not pods.is_empty():
-		var pod_how := " (%s)" % ("with the %s picked on Home" % String(_planets_weak(el)[0]) if is_ess else("one free a day, or a Keycard" if pod_free else "crystals, or day 21 of the 30-day gifts"))
-		add.call("Supply Pods: %s%s" % [", ".join(pods), pod_how], GO_PODS)
+			# how THIS pod opens (2026-12-02: the Epic Pod opens by Epic Keycard only, never crystals)
+			var p_how: String = "one free a day, a Keycard or crystals" if bool(c.free) else ("an Epic Keycard" if int(c.crystals) <= 0 else "crystals, or day 21 of the 30-day gifts")
+			pods.append("%s: %s" % [String(c.name), p_how])
+	var pod_where := (" (with the %s picked on Home)" % String(_planets_weak(el)[0])) if is_ess and not pods.is_empty() else ""
+	for pl in pods:   # one line a pod, so each says how IT opens
+		add.call(String(pl) + pod_where, GO_PODS)
 	if _any(Progress.ATTEND, id) > 0:
 		add.call("The daily gift: a seven-day round in the Store", GO_PODS)
 	if _in(Monthly.KEYS_REWARD, id) > 0:

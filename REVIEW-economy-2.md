@@ -148,3 +148,35 @@ Pod opening with its Keycard).
 2. Boss Rush pays about a campaign minute a round at stages 21-50 and less at 55-60. Fine,
    or should the top stages pay more?
 3. Deals at "a third or more off" and stage offers at half price: right size?
+
+## Round 3 (a check of this work found four holes; all four fixed)
+
+1. **An Epic Pod could still be bought, through the Forge.** Five Uncommon Keycards make an
+   Epic one at the Forge, and the Store sold Uncommon Keycards (40 crystals each), so an Epic
+   Pod cost about 200 crystals. Now **no Keycard of either kind is sold**: the Store's
+   Keycards sub-tab is gone (its big square sells the planet's essence instead), the two key
+   deals are "2 Cores + 4 Cells" (35 crystals) and "Void Core" (150 coins), stage offers give
+   800 coins for each key they held, the season premium track gives coins for its keys, a
+   spin bought with crystals never lands on a key wedge (the free spin of the day still can:
+   taking those away too made the light player 2 days slower), and an Uncommon Pod opened
+   with crystals gives a Void Core where its counter's Epic find had an Epic Keycard.
+   The Forge recipe itself is untouched (another builder's file); it now only ever eats
+   earned keys. Smoke checks every shop and both pod paths.
+2. **Patrol's salvage piles went past the income dial** (a stage 60 Legendary pile paid
+   3,500 where a fight pays 735). They go through it now. Patrol an hour at full speed:
+   stage 20 180 -> 160 coins, stage 40 221 -> 127, stage 60 389 -> 134. Patrol is small next
+   to fights: the regular player reaches stage 60 on day 32 (was 31), the rest unchanged.
+3. **Boss Rush paid less a round the further you got** (143 at stage 21, 93 at 60). A round
+   now pays the best of the rule over every stage from 21 up to yours: 143 (21-29), 155
+   (30-44), 161 (45-60). A full 27-round rush at stage 60 pays 4,347, about two campaign wins.
+4. **"Where do I get this" was wrong twice**: it still promised a Keycard for every 10 Horde
+   waves, and offered the Epic Pod for crystals. Now each pod gets its own line saying how
+   IT opens (Epic: "an Epic Keycard"), and the Horde line only names what a run really pays.
+
+Measured again (economy_check, 49 days, same tool): stage 60 on day light 51, regular 32,
+heavy 13, skilled 13, careless 55, fights only 35, never finds trials 30. Epic pods a week
+1.6 / 2.1 / 2.7 / 1.7 / 1.9 / 1.3 / 1.9. Crystals a day unchanged (33.3, 52.8 with the
+event). Note: the "light, day 49" in section 6 does not reproduce on this branch merged with
+main: the same tool gives day 51 before round 3 too, so round 3 did not move it.
+Not checked: the Store page without its Keycards tab and the spin sheet's new odds line were
+not looked at in a picture.

@@ -115,7 +115,7 @@ static func claim(save: Dictionary) -> Dictionary:
 	if got.has("gear"):
 		var rng := RandomNumberGenerator.new()
 		for i in int(got.gear):
-			got["coins"] = float(got.get("coins", 0)) + GearData.drop_coins(String(GearData.roll_drop(int(p.stage), rng).rarity))
+			got["coins"] = float(got.get("coins", 0)) + StageData.salvage_coins(String(GearData.roll_drop(int(p.stage), rng).rarity), int(p.stage))   # through the income dial like a fight's pile (2026-12-02 round 3)
 		got.erase("gear")
 	Progress.grant(save, got)
 	p.stored_s = 0.0

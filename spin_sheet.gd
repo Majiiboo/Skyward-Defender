@@ -187,7 +187,7 @@ static func show(host: Control, on_done: Callable = Callable()) -> void:
 	var odds: Array = []
 	for i in Spin.SEGMENTS.size():
 		odds.append(("%s %d%%" % [Progress.reward_text(Spin.SEGMENTS[i].reward), roundi(Spin.chance(i) * 100.0)]).replace(" ", " "))   # (no line break inside one item)
-	var small := UIKit.label("Odds: " + ",  ".join(odds), 11, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
+	var small := UIKit.label("Odds: " + ",  ".join(odds) + ".  Spins bought with crystals never land on a Keycard.", 11, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
 	small.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	small.visible = false
 	v.add_child(small)

@@ -82,14 +82,15 @@ static func reward(t: int, premium: bool, save: Dictionary = {}) -> Dictionary:
 	# (2026-12-02, REVIEW-economy-2.md: the premium track is bought with crystals, so it holds no Epic Keycard:
 	# Epic pods are earned only. Each Epic key it held is three Uncommon ones, the same worth. The free track's
 	# last tier keeps its Epic key: that one is played for.)
+	# (2026-12-02 round 3: nor Uncommon keys, five make an Epic one at the Forge: each is its worth in coins, 800.)
 	if t == TIERS:
-		return {"crystals": 300, "key_u": 6, "shards": {hero: 30}}
+		return {"crystals": 300, "coins": 4800, "shards": {hero: 30}}
 	if t % 5 == 0:
-		return {"crystals": 40 + 2 * t, "key_u": 3}
+		return {"crystals": 40 + 2 * t, "coins": 2400}
 	match t % 5:
 		1: return {"coins": 1000 + 200 * t}
 		2: return {"shards": {hero: 4 + t / 6}}
-		3: return {"key_u": 2}
+		3: return {"coins": 1600, "cell": 2}
 		_: return {"core": 1 + t / 10, "cell": 4}
 
 static func unlock_premium(save: Dictionary) -> String:

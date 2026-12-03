@@ -53,8 +53,8 @@ const KEY_CHESTS := {
 const CHEST_ORDER := ["u", "e", "l"]
 # the packs: the free part is claimable every `every` seconds; the paid part waits for billing
 const PACKS_FREE := [
-	{"id": "daily", "name": "Daily Pack", "every": DAY_S, "free": {"coins": 300, "alloy": 3}, "paid": "Coins x3 + 2 Keycards", "color": "rare"},
-	{"id": "weekly", "name": "Weekly Pack", "every": 7 * DAY_S, "free": {"cell": 3, "key_u": 2}, "paid": "Cores + 5 Uncommon Keycards", "color": "epic"},   # (paid part was "+ an Epic Keycard": Epic is earned only)
+	{"id": "daily", "name": "Daily Pack", "every": DAY_S, "free": {"coins": 300, "alloy": 3}, "paid": "Coins x3 + Alloy", "color": "rare"},
+	{"id": "weekly", "name": "Weekly Pack", "every": 7 * DAY_S, "free": {"cell": 3, "key_u": 2}, "paid": "Cores + Plasma Cells", "color": "epic"},   # (paid part was "+ an Epic Keycard", then "+ 5 Uncommon Keycards": no keycard is bought, KEY_DEALS)
 	{"id": "monthly", "name": "Monthly Pack", "every": 30 * DAY_S, "free": {"crystals": 20, "core": 1, "ess": 1}, "paid": "Crystals x300 + a Legendary pod", "color": "legendary"},
 ]
 # THE LAUNCH BUILD SELLS NOTHING FOR REAL MONEY (2026-11-25, for the Google Play release): while this is
@@ -88,8 +88,9 @@ const CODES := {
 const PART_DEALS := [{"kind": "alloy", "n": 5}, {"kind": "cell", "n": 3}, {"kind": "core", "n": 1}]
 const PART_COLOR := {"alloy": "rare", "cell": "epic", "core": "legendary"}
 # keys and the material lines for crystals (Materials.KINDS crystals x n)
-# (no Epic Keycard: Epic pods are earned only, 2026-12-02; the slot it had is three Uncommon ones)
-const KEY_DEALS := [{"kind": "key_u", "n": 1, "color": "rare"}, {"kind": "key_u", "n": 3, "color": "rare"}, {"kind": "key_u", "n": 5, "color": "rare"}]
+# (2026-12-02, round 3: NO KEYCARD IS SOLD. Five Uncommon Keycards make an Epic one at the Forge, so a bought Uncommon
+# key was an Epic Pod for about 200 crystals. The Uncommon Pod still opens for its crystals on its own sheet.)
+const KEY_DEALS: Array = []
 const SPECIALTY := [{"kind": "ess", "n": 1, "color": "legendary"}, {"kind": "barrel", "n": 3, "color": "rare"}, {"kind": "rotor", "n": 3, "color": "rare"}, {"kind": "lens", "n": 1, "color": "epic"}]
 
 const TAB_NAMES := ["Store", "Offers", "Event"]   # rebuilt after the dev265 playtest (was Chests / Offers / Shop / Crystals / Exchange)
@@ -238,6 +239,11 @@ static func chest_open_in(save: Dictionary, tier: String, how: String, rng: Rand
 	var lucky := not pity and c.has("pity_reward") and r.randf() < float(POD_LUCKY.get(tier, 0.0))
 	if pity or lucky:
 		reward = resolve(save, c.pity_reward, r)
+		# an Epic find from a pod BOUGHT with crystals holds no Epic Keycard (Epic pods are earned only,
+		# 2026-12-02 round 3): a second Void Core instead
+		if not (how in ["free", "gift", "key"]) and reward.has("key_e"):
+			reward.erase("key_e")
+			reward["core"] = int(reward.get("core", 0)) + 1
 	else:
 		var roll := r.randi() % 100
 		var picked: Dictionary = c.rolls[0][1]
@@ -528,7 +534,7 @@ func _fill_chests() -> void:
 		p.add_child(v)
 		UIKit.depth(p, col, true, 0.3)
 		_page.add_child(p)
-	_page.add_child(UIKit.label("Keycards drop on boss stages, in Elite and every 10 Horde waves. Essence and gear match the planet you have selected.", 10, UIKit.MUTED, HORIZONTAL_ALIGNMENT_CENTER))
+	_page.add_child(UIKit.label("Keycards drop on boss stages, in Elite and on Horde and Boss Rush milestones. Essence and gear match the planet you have selected.", 10, UIKit.MUTED, HORIZONTAL_ALIGNMENT_CENTER))
 	_page.get_child(_page.get_child_count() - 1).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 
 # ---- the CLEAN Chests tab (Rudy, 2026-11-09, mock-up "Round 2 · Clean") ----
@@ -901,7 +907,7 @@ func _chest_square(tier: String, mats: Dictionary) -> Button:
 	return b
 
 func _key_square() -> Button:
-	var deal: Dictionary = KEY_DEALS[2]   # five Uncommon keys
+	var deal: Dictionary = SPECIALTY[0]   # the planet essence (was five Uncommon keys: no keycard is sold, KEY_DEALS)
 	var resolved := resolve(d, {String(deal.kind): int(deal.n)})
 	var real: String = resolved.keys()[0]
 	var price: int = int(deal.n) * int(Parts.kind(real).crystals)
@@ -1303,11 +1309,6 @@ func _fill_shop() -> void:
 		var oc: int = int(Dictionary(o.get("reward", {})).get("coins", 0))
 		var pile: int = 1 + (1 if oc >= 1000 else 0) + (1 if oc >= 3000 else 0) + (1 if oc >= 10000 else 0)
 		g.add_child(_tile(UIKit.ic("ic_energy", "ui_energy") if speed else UIKit.ic("coins_%d" % pile, "ic_coin"), big, o.name, o.color, b))
-	# keys
-	col.add_child(UIKit.header("KEYS"))
-	var gk := _grid(col)
-	for deal in KEY_DEALS:
-		gk.add_child(_deal_tile(deal, have, crystals))
 	# parts (once the Workshop is open)
 	if Unlocks.open(d, "workshop"):
 		col.add_child(UIKit.header("PARTS"))
@@ -1524,11 +1525,11 @@ func _sub_tabs(names: Array, selected: int, on_pick: Callable) -> HBoxContainer:
 	return row
 
 func _fill_shop_clean() -> void:
-	var names: Array = ["Coins", "Keycards", "Special"]
-	var lists: Array = [OFFERS, KEY_DEALS, SPECIALTY]
+	var names: Array = ["Coins", "Special"]   # (no Keycards tab: no keycard is sold, KEY_DEALS)
+	var lists: Array = [OFFERS, SPECIALTY]
 	if Unlocks.open(d, "workshop"):   # parts once the Workshop is open
-		names.insert(2, "Parts")
-		lists.insert(2, PART_DEALS)
+		names.insert(1, "Parts")
+		lists.insert(1, PART_DEALS)
 	var deals_on: bool = Deals.open(d)   # Today: three deals that change every day (Deals)
 	if deals_on:
 		names.insert(0, "Today")
@@ -1906,11 +1907,11 @@ func _fill_main() -> void:
 		_page.add_child(UIKit.header("Crystals"))
 		_fill_crystals_clean()
 	_page.add_child(UIKit.header("Supplies"))
-	var names: Array = ["Keycards", "Special"]
-	var lists: Array = [KEY_DEALS, SPECIALTY]
+	var names: Array = ["Special"]   # (no Keycards tab: no keycard is sold, KEY_DEALS)
+	var lists: Array = [SPECIALTY]
 	if Unlocks.open(d, "workshop"):   # parts once the Workshop is open
-		names.insert(1, "Parts")
-		lists.insert(1, PART_DEALS)
+		names.insert(0, "Parts")
+		lists.insert(0, PART_DEALS)
 	_supply_tab = clampi(_supply_tab, 0, names.size() - 1)
 	_page.add_child(UIKit.sub_tabs(names, _supply_tab, func(i): var sd := signi(i - _supply_tab); _supply_tab = i; _fill("sub", sd)))
 	var sg := _wide_grid()
