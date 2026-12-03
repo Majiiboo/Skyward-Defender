@@ -1356,6 +1356,7 @@ func _process(delta: float) -> void:
 			enemy_bullets.clear()
 			_thorn_walls.clear()
 			_strikes.clear()
+			_crate_due = -1.0   # (a supply crate still due does not drop over the winning flight)
 		else:
 			_start_wave()
 	queue_redraw()
@@ -9090,6 +9091,10 @@ func _update_supply(delta: float) -> void:
 			Sfx.play("card_open")
 	if _supply_pending and not picking:
 		_supply_pending = false
+		if _outro_t >= 0.0:   # a crate broken with the last bug: the fight is over, so no choice stops the winning flight;
+			_coins_f += 60.0 + 12.0 * stage   # it pays its Bounty purse, the one offer that still means anything
+			coins_earned = int(_coins_f)
+			return
 		_open_supply()
 
 # the crate: Luna's Uncommon chest, swaying, with a thin health line under it

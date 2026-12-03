@@ -5386,5 +5386,14 @@ func _check_gameplay_polish() -> void:
 	bb._toggle_pause()
 	_expect(bool(bb.paused), "polish: Back does not unpause the fight behind the planet briefing")
 	card.free()
+	# 12. a crate broken with the last bug pays its Bounty and opens no choice over the winning flight
+	bb.paused = false
+	bb._outro_t = 0.4
+	bb.stage = 18
+	bb._coins_f = 0.0
+	bb._supply_pending = true
+	bb._update_supply(0.016)
+	_expect(not bool(bb.picking) and not bool(bb._supply_pending) and int(bb.coins_earned) == 60 + 12 * 18, "polish: a supply won with the stage pays its Bounty without a choice (%d coins)" % int(bb.coins_earned))
+	_expect(bsrc.contains("_crate_due = -1.0   # (a supply crate still due"), "polish: no supply crate drops over the winning flight")
 	bb.free()
 	_expect(bsrc.contains("s.vel *= pow(0.92, delta * 60.0)") and bsrc.contains("g.vel.x *= pow(0.98, delta * 60.0)") and bsrc.contains("sh.vel.x *= pow(0.985, delta * 60.0)") and not bsrc.contains("s.vel *= 0.92\n"), "polish: the fades are per second")
