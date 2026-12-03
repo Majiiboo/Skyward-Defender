@@ -8,6 +8,7 @@ extends Control
 # copies (filter, merge by hand, Quick Merge); LOADOUTS (Loadouts) switch whole kits.
 
 var gear := {}             # GearData.read(save): {equipped, levels, copies, recent}
+var _lv_was := {}          # hero id -> the level his bar last showed (the bar glides from it: motion pass 2026-12-02)
 var _loadout_row: HBoxContainer
 var _tabs_row: HBoxContainer       # Pilot / Turrets / Drone / Workshop (red dot on Workshop when a merge waits)
 var _ws_tabs_row: HBoxContainer    # Parts / Gear
@@ -2150,6 +2151,10 @@ func _paint_hero_clean(id: String, own: bool) -> void:
 	bar.add_theme_stylebox_override("background", UIKit.pill(Color(0.1, 0.153, 0.25), 3, Vector2.ZERO))
 	bar.add_theme_stylebox_override("fill", UIKit.pill(UIKit.CYAN, 3, Vector2.ZERO))
 	_hero_bar.add_child(bar)
+	# the bar glides: from where it stood for this hero (a level-up answers), or from 0 on arrival (motion pass)
+	var was: float = float(_lv_was.get(id, 0.0))
+	_lv_was[id] = float(lv)
+	UIKit.glide_bar(bar, was)
 	_hero_bar.add_child(UIKit.title(str(cap), 14, UIKit.SOFT))
 	# LEVEL UP with the cost beside the coin, or what is in the way
 	# one gold button: it opens the LEVEL UP sheet (stats now -> next, the cost, hold to repeat); at
@@ -3153,8 +3158,8 @@ func _weapon_sheet(wlayer: Control, slide: bool = true) -> VBoxContainer:
 	for st in ["normal", "hover", "pressed", "focus", "disabled"]:
 		dim.add_theme_stylebox_override(st, ds)
 	layer.add_child(dim)
-	# the drawer rides on a slider: up in 0.24 s (fast off the line, easing in), away in 0.18 s,
-	# always quicker out than in so nobody waits on a panel
+	# the drawer rides on a slider. It rises and leaves the house way (SheetDrag.rise / slide_out, the same timings
+	# as every UIKit sheet: up 0.28 s ease-out by its own height, down the way it came, a flick keeps its speed)
 	var slider := Control.new()
 	slider.name = "Slider"   # found by name (a BackBufferCopy may be put before the dim)
 	slider.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -3162,15 +3167,10 @@ func _weapon_sheet(wlayer: Control, slide: bool = true) -> VBoxContainer:
 	layer.add_child(slider)
 	dim.pressed.connect(func():
 		dim.disabled = true
-		var tw := slider.create_tween().set_parallel(true)
-		tw.tween_property(slider, "position:y", 640.0, 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-		tw.tween_property(dim, "modulate:a", 0.0, 0.18)
-		tw.chain().tween_callback(layer.queue_free))
+		UIKit.close_sheet(layer))   # (slides down from wherever the finger left it: the slider and panel metas below)
 	if slide:
 		dim.modulate.a = 0.0
-		dim.create_tween().tween_property(dim, "modulate:a", 1.0, 0.18)
-		slider.position.y = 640.0
-		slider.create_tween().tween_property(slider, "position:y", 0.0, 0.24).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		dim.create_tween().tween_property(dim, "modulate:a", 1.0, 0.16 if Perf.lite() else 0.26)
 	var sheet := PanelContainer.new()
 	var ss := UIKit.box(UIKit.CARD, Color(1, 1, 1, 0.08), 26)
 	ss.corner_radius_bottom_left = 0
@@ -3186,11 +3186,22 @@ func _weapon_sheet(wlayer: Control, slide: bool = true) -> VBoxContainer:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 10)
 	sheet.add_child(v)
-	var grip := ColorRect.new()   # the handle: this is a drawer, tap outside it to shut it
+	var grip := ColorRect.new()   # the handle: this is a drawer, drag it down (or tap outside) to shut it
 	grip.color = Color(1, 1, 1, 0.5)
 	grip.custom_minimum_size = Vector2(44, 4)
 	grip.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	v.add_child(grip)
+	# drag it down to close (sheet_drag.gd): a lip below the screen so a pull upwards shows no gap
+	ss.content_margin_bottom += SheetDrag.LIP
+	sheet.offset_bottom = SheetDrag.LIP
+	sheet.set_meta("lip", true)
+	layer.set_meta("slider", slider)
+	layer.set_meta("panel", sheet)
+	var drag := SheetDrag.attach(layer, dim, slider, sheet, null, func():
+		if is_instance_valid(dim) and not dim.disabled:
+			dim.pressed.emit())
+	if slide:
+		drag.rise()
 	return v
 
 # what the Mastery button opens: how it fires, its mastery, the level cap, the reset
@@ -4392,6 +4403,7 @@ func _mastery_card(cls: String, layer: Control) -> Control:
 		bar.show_percentage = false
 		bar.custom_minimum_size = Vector2(0, 8)
 		bar.add_theme_stylebox_override("background", UIKit.pill(Color(UIKit.CARD_HI, 0.9), 4, Vector2.ZERO))
+		UIKit.glide_bar(bar)
 		bar.add_theme_stylebox_override("fill", UIKit.pill(UIKit.CYAN, 4, Vector2.ZERO))
 		v.add_child(bar)
 		v.add_child(UIKit.label("%s / %s kills with this weapon" % [UIKit.num(have), UIKit.num(need)], 11, UIKit.MUTED))

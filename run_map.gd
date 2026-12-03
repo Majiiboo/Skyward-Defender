@@ -1743,6 +1743,10 @@ func _sheet(kind: String, hdef: Dictionary = {}) -> VBoxContainer:
 	dim.create_tween().tween_property(dim, "modulate:a", 1.0, 0.18)
 	slider.position.y = 460.0
 	slider.create_tween().tween_property(slider, "position:y", 0.0, 0.3).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	# it leaves the house way: slides back down the way it came (UIKit.close_sheet reads these). No drag to close
+	# here: a station sheet stays until he takes what it offers.
+	layer.set_meta("slider", slider)
+	layer.set_meta("panel", sheet)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 12)
 	sheet.add_child(v)

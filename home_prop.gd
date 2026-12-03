@@ -319,7 +319,14 @@ func _draw_pod2() -> void:
 	var r := _pod_rect()
 	var row := _row()
 	draw_texture_rect(_tex.pod2_frame, r, false)
-	var ease := _open * _open * (3.0 - 2.0 * _open)
+	# the doors reach full open at 80% of the way, run about 3% past their stops and settle back (motion pass
+	# 2026-12-02: they used to stop dead)
+	var o8: float = clampf(_open / 0.8, 0.0, 1.0)
+	var ease := o8 * o8 * (3.0 - 2.0 * o8)
+	if _open > 0.8:
+		var ks: float = clampf((_open - 0.8) / 0.2, 0.0, 1.0)
+		ease += 0.03 * sin(PI * ks) * (1.0 - ks * 0.5)
+		ease = lerpf(ease, 1.0, ks * ks)   # (exactly 1 at full open)
 	var sl: float = ease * r.size.x * float(row.door)
 	draw_texture_rect(_tex.pod2_door_l, Rect2(r.position + Vector2(-sl, 0), r.size), false)
 	draw_texture_rect(_tex.pod2_door_r, Rect2(r.position + Vector2(sl, 0), r.size), false)

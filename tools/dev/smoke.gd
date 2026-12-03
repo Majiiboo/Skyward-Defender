@@ -310,7 +310,102 @@ func _check_menu_pass() -> void:
 	_expect(host.get_child_count() == 1 and guard.close_top_sheet(host), "not enough power: the house sheet, Back closes it")
 	var r := UIKit.sheet_frame(host)
 	_expect(guard.close_top_sheet(host) and (r.layer as Control).is_queued_for_deletion(), "a sheet_frame closes with Back")
+	_check_sheet_drag(host)
+	_check_motion(host)
 	host.queue_free()
+
+# DRAG A SHEET DOWN TO CLOSE IT (sheet_drag.gd, Rudy 2026-12-02: "like the Android app drawer"). No layout runs
+# headless, so the sheet is given its place by hand (480 wide, 400 tall, resting at the bottom of 960).
+func _sheet_for_drag(host: Control, closes: Array) -> Dictionary:
+	var r := UIKit.sheet_frame(host, func(): closes[0] = int(closes[0]) + 1)
+	var p: Control = r.panel
+	p.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	p.position = Vector2(0, 560)
+	p.size = Vector2(480, 400 + SheetDrag.LIP)
+	var sc: ScrollContainer = (r.drag as SheetDrag).sc
+	sc.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	sc.position = Vector2(18, 40)   # (in the sheet: 600 to 800 on the screen)
+	sc.size = Vector2(444, 200)
+	return r
+
+func _press(x: float, y: float, down: bool) -> InputEventMouseButton:
+	var e := InputEventMouseButton.new()
+	e.button_index = MOUSE_BUTTON_LEFT
+	e.pressed = down
+	e.position = Vector2(x, y)
+	return e
+
+func _move(x: float, y: float) -> InputEventMouseMotion:
+	var e := InputEventMouseMotion.new()
+	e.button_mask = MOUSE_BUTTON_MASK_LEFT
+	e.position = Vector2(x, y)
+	return e
+
+# press at (x, y0), move down to y1 in `steps` over `secs`, let go: -> the drag node
+func _drag_sheet(r: Dictionary, y0: float, y1: float, steps: int, secs: float) -> SheetDrag:
+	var d: SheetDrag = r.drag
+	d.feed(_press(240, y0, true), 10.0)
+	for i in steps:
+		d.feed(_move(240, lerpf(y0, y1, float(i + 1) / float(steps))), 10.0 + secs * float(i + 1) / float(steps))
+	d.feed(_press(240, y1, false), 10.0 + secs + 0.01)
+	return d
+
+func _check_sheet_drag(host: Control) -> void:
+	var closes: Array = [0]
+	# a slow pull past 30 % of the height: it closes, through the same path as Back (on_close once)
+	var r := _sheet_for_drag(host, closes)
+	var d: SheetDrag = r.drag
+	_expect(d != null and r.layer.get_node_or_null("SheetDrag") == d, "every house sheet has its drag")
+	d.feed(_press(240, 570, true), 10.0)
+	_expect(not d.feed(_move(240, 576), 10.05), "sheet drag: 6 px is still a tap (nothing taken)")
+	_expect(d.feed(_move(240, 640), 10.4), "sheet drag: past the slop the sheet takes the drag (no jump)")
+	d.feed(_move(240, 704), 10.6)
+	_expect(absf(d.offset() - 64.0) < 0.5, "sheet drag: it follows 1:1 (%.1f px for a 64 px pull)" % d.offset())
+	_expect((r.dim as Control).modulate.a < 1.0, "sheet drag: the dim fades with the drag")
+	d.feed(_move(240, 780), 11.0)
+	d.feed(_press(240, 780, false), 11.5)
+	_expect(int(closes[0]) == 1 and (r.layer as Control).is_queued_for_deletion(), "sheet drag: 140 of 400 px (35 %) closes it, on_close once")
+	# a short slow drag springs back and stays open
+	closes[0] = 0
+	r = _sheet_for_drag(host, closes)
+	d = _drag_sheet(r, 570, 640, 8, 1.2)
+	_expect(int(closes[0]) == 0 and not (r.layer as Control).is_queued_for_deletion() and absf(d.offset()) < 0.5, "sheet drag: a short slow pull springs back")
+	# pulled up past its rest: a small rubber band, never more than RUBBER
+	d.feed(_press(240, 700, true), 20.0)
+	d.feed(_move(240, 715), 20.1)
+	d.feed(_move(240, 400), 20.3)
+	_expect(d.offset() < 0.0 and d.offset() > -SheetDrag.RUBBER - 0.1, "sheet drag: up past its rest is a small rubber band (%.1f)" % d.offset())
+	d.feed(_press(240, 400, false), 21.0)
+	_expect(absf(d.offset()) < 0.5 and int(closes[0]) == 0, "sheet drag: let go above its rest = back to rest")
+	# a quick short flick closes it
+	d = _drag_sheet(r, 570, 640, 4, 0.05)
+	_expect(int(closes[0]) == 1, "sheet drag: a quick flick of 70 px closes it")
+	# a list scrolled down scrolls: the pull goes to the sheet only once the list is at its top
+	closes[0] = 0
+	r = _sheet_for_drag(host, closes)
+	d = r.drag
+	d._test_scroll = 120
+	d.feed(_press(240, 650, true), 30.0)
+	_expect(not d.feed(_move(240, 700), 30.2) and absf(d.offset()) < 0.5, "sheet drag: a scrolled list keeps the drag")
+	d._test_scroll = 0
+	_expect(not d.feed(_move(240, 705), 30.3), "sheet drag: list just reached its top: the pull counts from here")
+	_expect(d.feed(_move(240, 730), 30.5), "sheet drag: list at its top, still pulling down: the sheet takes it")
+	d.feed(_move(240, 760), 30.7)
+	_expect(absf(d.offset() - 30.0) < 0.5, "sheet drag: ... and follows from there")
+	d.feed(_press(240, 760, false), 31.5)
+	_expect(int(closes[0]) == 0 and absf(d.offset()) < 0.5, "sheet drag: a short pull from the list springs back")
+	# a press outside the sheet (on the dim) is never a drag; only the TOP sheet answers a press
+	d.feed(_press(240, 200, true), 40.0)
+	_expect(not d.feed(_move(240, 400), 40.3), "sheet drag: a press on the dim is not a drag")
+	d.feed(_press(240, 400, false), 40.5)
+	var top := _sheet_for_drag(host, [0])
+	var ev := _press(240, 570, true)
+	(top.drag as SheetDrag).feed(ev, 50.0)
+	d.feed(ev, 50.0)
+	(top.drag as SheetDrag).feed(_move(240, 700), 51.0)
+	_expect(not d.feed(_move(240, 700), 51.0) and absf(d.offset()) < 0.5, "sheet drag: the sheet under another one stays put")
+	UIKit.close_sheet(top.layer)
+	UIKit.close_sheet(r.layer)
 
 func _check_energy() -> void:
 	_expect(Energy.cost(false, 1) == 0, "stage 1 should be free")
@@ -3604,3 +3699,37 @@ func _check_title() -> void:
 		_expect(missing <= 3, "the title loads ahead what Home shows (%d of its paths are gone: update title.gd WARM)" % missing)
 		t.free()
 	_expect(not Cloud.sign_in_offered(), "no sign-in offered until Play Games is wired (cloud.gd)")
+
+# THE MOTION PASS (2026-12-02, REVIEW-motion.md): the shared curves land where they should, a sub-tab row
+# remembers the tab it came from (its pill glides from there), a node in the "motion" group keeps the
+# screen from resting at 30 fps, a press never leaves two tweens fighting, the quests sheet is a drawer.
+func _check_motion(host: Control) -> void:
+	_expect(is_equal_approx(UIKit.back_out(0.0), 0.0) and is_equal_approx(UIKit.back_out(1.0), 1.0) and UIKit.back_out(0.8) > 1.0, "motion: back_out starts at 0, overshoots, ends at 1")
+	_expect(absf(UIKit.chase(13.4, 1.0 / 60.0) - 0.2) < 0.01 and UIKit.chase(13.4, 1.0 / 30.0) > UIKit.chase(13.4, 1.0 / 120.0), "motion: chase = 0.2 a frame at 60 fps and frame-rate fair")
+	var row1 := UIKit.sub_tabs(["A", "B", "C"], 0, func(_i: int): pass)
+	var row2 := UIKit.sub_tabs(["A", "B", "C"], 2, func(_i: int): pass)
+	_expect(float(row1.get_meta("glide", -1.0)) == 1.0 and float(row2.get_meta("glide", -1.0)) == 0.0, "motion: a sub-tab row rebuilt on a new pick glides its pill from the old tab")
+	row1.free()
+	row2.free()
+	var pi: Node = root.get_node_or_null("PerfIdle")
+	var m := Control.new()
+	m.add_to_group("motion")
+	host.add_child(m)
+	if m.is_inside_tree():   # (in _initialize the root is not running yet: the group is checked when it is)
+		_expect(get_node_count_in_group("motion") > 0 and (pi == null or not bool(pi.call("may_rest"))), "motion: the screen does not rest while something is moving")
+	m.free()
+	var b := Button.new()
+	host.add_child(b)
+	UIKit.press_fx(b)
+	b.button_down.emit()
+	var t1: Tween = b.get_meta("press_tw", null) as Tween
+	b.button_up.emit()
+	var t2: Tween = b.get_meta("press_tw", null) as Tween
+	_expect(t1 != null and t2 != null and t1 != t2 and not t1.is_valid() and t2.is_valid(), "motion: a release kills the press tween before its own (no fight over the scale)")
+	b.free()
+	var q: Node = (load("res://quests.tscn") as PackedScene).instantiate()
+	host.add_child(q)
+	var made: Array = q.call("_sheet", "Test")
+	var layer: Control = made[0]
+	_expect(layer.has_meta("sheet_drag") and layer.has_meta("slider"), "motion: the Quests sheet is a drawer (drag down to close)")
+	q.free()
