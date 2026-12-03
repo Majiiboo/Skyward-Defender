@@ -382,13 +382,13 @@ func _build() -> void:
 	# refreshed in place when the save changed while it was away (_prep_tab).
 	var pages := {}
 	for i in TAB_NAMES.size():
-		var psc := ScrollContainer.new()   # every tab scrolls; a drag works from anywhere (UIKit.smooth_scroll)
-		psc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		var psc := KineticScroll.new()   # every tab scrolls (the house list: a drag works from anywhere, a glide is caught)
+		psc.remember("store/%d" % i)   # each tab comes back where it was, for the session
 		var v := VBoxContainer.new()
 		v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		v.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		v.add_theme_constant_override("separation", 10)
-		psc.add_child(v)
+		psc.set_content(v)
 		_tab_pages.append(v)
 		pages[i] = psc
 	_pager = UIKit.tab_pager(_tabs_row, pages, Callable(), false)
@@ -433,7 +433,9 @@ func _fill(how: String = "tap", dir: int = 0) -> void:
 			call_deferred("_tips")
 		return
 	if how != "arrive" and how != "prep":
-		UIKit.hold_scroll(_page)
+		var ks := KineticScroll.of(_page)
+		if ks != null:
+			ks.keep_across_refill()   # (the list stays where it is across the refill)
 	var place := UIKit.tapped_place(_page) if how == "tap" else ""
 	UIKit.clear(_page)
 	_gold_left = true
@@ -1431,7 +1433,7 @@ func _teaser(icon: Texture2D, big: String, small: String) -> PanelContainer:
 
 # A BIG CRYSTAL SPEND ASKS ONCE (night round 2): the Legendary Pod (300), OPEN 10, the Speed Pack (300) and the stage
 # offers were spent on one tap of a tile in a scrolling page, where a thumb that starts a scroll can count as a tap
-# (UIKit.tap_fix). From CONFIRM_FROM crystals up, a sheet asks first, as the Lab's Rush does. A price he cannot pay
+# (KineticScroll and Gesture make that rare). From CONFIRM_FROM crystals up, a sheet asks first, as the Lab's Rush does. A price he cannot pay
 # goes straight through (the buy then says "Not enough crystals"); the tests (headless) are never asked.
 const CONFIRM_FROM := 100
 
@@ -1466,14 +1468,13 @@ func _fill_shop() -> void:
 	if UIKit.CLEAN:
 		_fill_shop_clean()
 		return
-	var scroll := ScrollContainer.new()
+	var scroll := KineticScroll.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_page.add_child(scroll)
 	var col := VBoxContainer.new()
 	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	col.add_theme_constant_override("separation", 10)
-	scroll.add_child(col)
+	scroll.set_content(col)
 	var have := Parts.read(d)
 	var crystals := int(d.get("crystals", 0))
 	# coins

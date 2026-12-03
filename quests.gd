@@ -24,7 +24,7 @@ var _tab_state := {}               # tab -> [_sum, _sum_make, _many_ready] of th
 var _pager: TabPager
 var _wallet: HBoxContainer
 var _tabs_row: HBoxContainer
-var _scroll: ScrollContainer
+var _scroll: KineticScroll
 var _sum: PanelContainer          # the summary card of the open tab
 var _sum_make := Callable()       # fills it again after a claim
 var _wc := 0                      # the wallet as shown (it counts up after a claim)
@@ -44,18 +44,17 @@ func _ready() -> void:
 	_fade_in_overlay()
 
 func _build() -> void:
-	_scroll = ScrollContainer.new()
+	_scroll = KineticScroll.new()   # the house list: a drag scrolls from anywhere, cards and buttons included
 	_scroll.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	add_child(_scroll)
-	UIKit.smooth_scroll(_scroll)   # a drag scrolls from anywhere, cards and buttons included
+	_scroll.remember("quests")   # where the page was, for the session
 	var root := MarginContainer.new()
 	root.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	for m in ["margin_left", "margin_right"]:
 		root.add_theme_constant_override(m, 16)
 	root.add_theme_constant_override("margin_top", 10 + int(SafeAreaMargin.top_inset(get_viewport())))   # the page's picture runs up behind the camera cutout; its buttons start below it
 	root.add_theme_constant_override("margin_bottom", 24)
-	_scroll.add_child(root)
+	_scroll.set_content(root)
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 10)
 	root.add_child(col)
@@ -153,10 +152,8 @@ func _fill(how: String = "arrive", dir: int = 0) -> void:
 		_dots()
 		call_deferred("_tab_hint")
 		return
-	if how != "arrive" and how != "prep":
-		UIKit.hold_scroll(_list)
-	elif how == "arrive" and _scroll != null:
-		_scroll.scroll_vertical = 0
+	if how != "arrive" and how != "prep" and _scroll != null:
+		_scroll.keep_across_refill()   # (the list stays where it is across the refill; on arrival it is where it was left)
 	UIKit.clear(_list)
 	_sum = null
 	_sum_make = Callable()

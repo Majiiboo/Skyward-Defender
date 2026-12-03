@@ -41,8 +41,8 @@ func _initialize() -> void:
 		_pending = call.split("|")
 
 func _scroll(n: Node, px: int) -> void:
-	if n is ScrollContainer:
-		n.scroll_vertical = px
+	if n is KineticScroll and not (n as KineticScroll).horizontal:
+		(n as KineticScroll).scroll_to(float(px), false)
 	for c in n.get_children():
 		_scroll(c, px)
 

@@ -145,6 +145,7 @@ func set_content(c: Control) -> void:
 	if c is Container:
 		(c as Container).pre_sort_children.connect(_anchor_pick)
 		(c as Container).sort_children.connect(_anchor_fix)
+	_sync_theme()
 	_last_cmin = Vector2(-1, -1)
 	update_minimum_size()
 	_queue_layout()
@@ -214,6 +215,8 @@ func _notification(what: int) -> void:
 	match what:
 		NOTIFICATION_RESIZED:
 			_queue_layout()
+		NOTIFICATION_ENTER_TREE, NOTIFICATION_THEME_CHANGED:
+			_sync_theme()
 		NOTIFICATION_EXIT_TREE:
 			_keep_place()
 			if _held:
@@ -261,6 +264,8 @@ func _layout() -> void:
 func _clamp() -> void:
 	var m := max_scroll()
 	if _want >= 0.0:
+		if not is_visible_in_tree():   # (a tab page built later, hidden till then: the wait starts when it shows)
+			_want_until = maxi(_want_until, Time.get_ticks_msec() + WANT_MS)
 		if Time.get_ticks_msec() > _want_until:
 			_want = -1.0
 		else:
@@ -363,6 +368,30 @@ func _hit(p: Vector2) -> bool:
 		return false
 	return true
 
+# something drawn over the list takes a touch there (the bottom bar over a page's list, a guide's card): looked at
+# only when a touch would CATCH the list (a press is not seen by the GUI yet when the list decides that)
+func _above_at(p: Vector2) -> bool:
+	var n: Node = self
+	while n.get_parent() != null:
+		var par := n.get_parent()
+		var after := false
+		for c in par.get_children():
+			if c == n:
+				after = true
+				continue
+			if not after or not (c is CanvasItem) or not (c as CanvasItem).is_visible_in_tree():
+				continue
+			if c is Control and _takes(c as Control, p):
+				return true
+			for d in c.find_children("*", "Control", true, false):
+				if _takes(d as Control, p):
+					return true
+		n = par
+	return false
+
+static func _takes(c: Control, p: Vector2) -> bool:
+	return c.mouse_filter != Control.MOUSE_FILTER_IGNORE and c.is_visible_in_tree() and c.get_global_rect().has_point(p)
+
 # the control the touch went to is ours (read at SLOP: by then the GUI has seen the press)
 func _ours_now() -> bool:
 	if not is_inside_tree():
@@ -382,6 +411,8 @@ func _down(p: Vector2) -> void:
 	var v := speed()
 	var stretched := absf(_over) > 0.5
 	if absf(v) > 0.01 or stretched or _follow.is_valid() or _flinging:
+		if _above_at(p):
+			return   # (the touch is for what is drawn over the list there: the list keeps moving)
 		_stop_motion()
 	_vt.reset()
 	_vt.add(_now_us(), p)
@@ -674,13 +705,21 @@ func ensure_visible(c: Control, margin: float = 12.0, animated := true) -> void:
 
 # put the list back where it was (ScrollMemory) before its first picture, and keep where it rests
 func remember(key: String) -> void:
+	if _mem_key != "" and _mem_key != key:   # (a sub-tab switch: the old key keeps where it was)
+		_keep_place()
+	elif _mem_key == key:
+		return
 	_mem_key = key
 	var at := ScrollMemory.at(key)
+	if _active:
+		_stop_motion()
+	_over = 0.0
+	_y = maxf(at, 0.0)   # (never seen: from its top)
 	if at > 0.0:
-		_y = at
 		_want = at
 		_want_until = Time.get_ticks_msec() + WANT_MS
-		_queue_layout()
+	_apply()
+	_queue_layout()
 
 func _keep_place() -> void:
 	if _mem_key != "":
@@ -821,3 +860,28 @@ func drag_for_test(d: float) -> void:
 func lift_for_test(v: float) -> void:
 	_state = IDLE
 	_let_go(v)
+
+# ------------------------------------------------------------------------------------------------ the theme
+
+# Godot hands a Control's theme down only through Controls and Windows, and the content sits under a Node2D mover, so
+# it would lose the theme its page set (Home's game_theme.tres: the default font size, the button boxes). The theme
+# the list itself sees is given to the content (never over a theme the content has of its own).
+func _sync_theme() -> void:
+	if content == null or not is_instance_valid(content) or not is_inside_tree():
+		return
+	if content.theme != null and not content.has_meta("ks_theme"):
+		return
+	var t: Theme = null
+	var n: Node = self
+	while n != null and t == null:
+		if n is Control:
+			t = (n as Control).theme
+		elif n is Window:
+			t = (n as Window).theme
+		n = n.get_parent()
+	if content.theme != t:
+		content.theme = t
+		if t != null:
+			content.set_meta("ks_theme", true)
+		elif content.has_meta("ks_theme"):
+			content.remove_meta("ks_theme")

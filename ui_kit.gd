@@ -305,7 +305,7 @@ static func press_depth(b: Control) -> float:
 static func _in_scroller(b: Node) -> bool:
 	var n := b.get_parent()
 	while n != null:
-		if n is KineticScroll or n is ScrollContainer or n is TabPager:
+		if n is KineticScroll or n is TabPager:
 			return true
 		n = n.get_parent()
 	return false
@@ -2420,86 +2420,3 @@ static func sheet_grip() -> Control:
 	grip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	grip.draw.connect(func(): grip.draw_style_box(pill(Color(1, 1, 1, 0.22), 2, Vector2.ZERO), Rect2(grip.size.x * 0.5 - 22.0, 3.0, 44.0, 5.0)))
 	return grip
-
-# ==== TEMPORARY (phase 3 migration): goes when the last page is on KineticScroll
-# Keep a scrolling list where it is across a refill of its content: call before the refill.
-static func hold_scroll(n: Node) -> void:
-	var up := n
-	while up != null and not (up is ScrollContainer):
-		up = up.get_parent()
-	if up == null or not up.is_inside_tree():
-		return
-	var sc: ScrollContainer = up
-	var at := sc.scroll_vertical
-	if at <= 0:
-		return
-	for i in 2:
-		await sc.get_tree().process_frame
-		if not is_instance_valid(sc):
-			return
-		sc.scroll_vertical = at
-
-# ---- scrolling that never sticks (Rudy, dev265: "it's hard to drag sometimes") ----
-# A ScrollContainer only feels a finger-drag that reaches it. A card or a button in the list
-# swallows the touch (mouse filter STOP), so a drag that starts on one does nothing. This watches
-# a scroll list and sets everything inside it to PASS as it is built: taps still work (a Button
-# drops its press when the list starts to move), drags scroll from anywhere.
-# A control inside a Button keeps STOP, or its tap would press the Button under it as well.
-static func smooth_scroll(sc: ScrollContainer) -> void:
-	if sc == null or not is_instance_valid(sc) or not sc.is_inside_tree() or sc.has_meta("smooth"):
-		return
-	sc.set_meta("smooth", true)
-	tap_fix(sc.get_tree())
-	var fix := func(n: Node):
-		if not is_instance_valid(sc) or not (n is Control) or n == sc or not sc.is_ancestor_of(n):
-			return
-		var c: Control = n
-		if c.mouse_filter != Control.MOUSE_FILTER_STOP or c is ScrollContainer or c is ScrollBar or c is LineEdit or c is Slider:
-			return
-		var up := c.get_parent()
-		while up != null and up != sc:
-			if up is BaseButton and not (c is BaseButton):   # a button INSIDE a button (a card with its own FREE button) must pass the drag on too
-				return
-			up = up.get_parent()
-		c.mouse_filter = Control.MOUSE_FILTER_PASS
-	var tree := sc.get_tree()
-	tree.node_added.connect(fix)
-	sc.tree_exiting.connect(func():
-		if tree.node_added.is_connected(fix):
-			tree.node_added.disconnect(fix))
-	var walk: Array = [sc]
-	while not walk.is_empty():
-		var n: Node = walk.pop_back()
-		for ch in n.get_children():
-			fix.call(ch)
-			walk.append(ch)
-
-# TAPS THAT NEED A SECOND TRY (Rudy 2026-11-26, on his phone: "on every page I have to click more than
-# once to select something"). A finger never lands perfectly still: it slides a few pixels while it is
-# down. A scrolling list took any such slide as the start of a scroll and cancelled the button under
-# the finger (ScrollContainer.scroll_deadzone is 0 unless set). Every list now waits for TAP_SLOP pixels
-# of travel before it scrolls, so a tap stays a tap. Hooked once on the tree: it reaches every list of
-# every page from then on, however it is built. Called from UIKit.enter and smooth_scroll.
-const TAP_SLOP := 14
-
-static func tap_fix(tree: SceneTree) -> void:
-	if tree == null or tree.root.has_meta("tap_fix"):
-		return
-	tree.root.set_meta("tap_fix", true)
-	var fix := func(n: Node):
-		if n is ScrollContainer:
-			(n as ScrollContainer).scroll_deadzone = TAP_SLOP
-			# ... and EVERY list scrolls from any spot (Rudy 2026-11-26: "the screen freezes while I am scrolling,
-			# I have to lift my finger and put it down again"): a card or a row under the finger swallowed the drag
-			# on every list that had not been given smooth_scroll by hand (the Campaign trail, lists on the Heroes
-			# page, What is new). Deferred: the list must be in the tree first.
-			if not n.has_meta("smooth"):
-				UIKit.smooth_scroll.call_deferred(n)
-	tree.node_added.connect(fix)
-	var walk: Array = [tree.root]
-	while not walk.is_empty():
-		var n: Node = walk.pop_back()
-		fix.call(n)
-		for ch in n.get_children():
-			walk.append(ch)
-

@@ -234,18 +234,17 @@ func _hero_el() -> String:
 # ------------------------------------------------------------------ build
 
 func _build() -> void:
-	var scroll := ScrollContainer.new()
+	var scroll := KineticScroll.new()   # the house list: a drag that starts on a card or a button still scrolls the page (Rudy, dev271)
 	scroll.set_anchors_preset(Control.PRESET_FULL_RECT)
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	add_child(scroll)
-	UIKit.smooth_scroll(scroll)   # a drag that starts on a card or a button still scrolls the page (Rudy, dev271: the Base page would not scroll)
+	scroll.remember("heroes/%d" % _start_page)   # where the page was, for the session
 	var root := MarginContainer.new()
 	root.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	for m in ["margin_left", "margin_right"]:
 		root.add_theme_constant_override(m, UIKit.SIDE)
 	root.add_theme_constant_override("margin_top", 10 + int(SafeAreaMargin.top_inset(get_viewport())))   # the page's picture runs up behind the camera cutout; its buttons start below it
 	root.add_theme_constant_override("margin_bottom", 16)
-	scroll.add_child(root)
+	scroll.set_content(root)
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 10)
 	root.add_child(col)
@@ -2058,9 +2057,8 @@ func _paint_roster() -> void:
 		if ids.is_empty():
 			head.add_child(UIKit.label("coming", 11, UIKit.MUTED))
 			continue
-		var scroll := ScrollContainer.new()
-		scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-		scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+		var scroll := KineticScroll.new()   # a sideways list (it hands a swipe at its end to the page around it)
+		scroll.horizontal = true
 		scroll.custom_minimum_size = Vector2(0, 100)
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 8)
@@ -2088,7 +2086,7 @@ func _paint_roster() -> void:
 			var tap: String = hid
 			t.pressed.connect(func(): _tap_hero(tap))
 			row.add_child(t)
-		scroll.add_child(row)
+		scroll.set_content(row)
 		_roster_row.add_child(scroll)
 
 # (clean) the roster as one row of round portraits: the hero on duty ringed in cyan, the one you are
@@ -3237,15 +3235,14 @@ func _talents_screen() -> void:
 	hp.add_child(head)
 	page.add_child(hp)
 	# the chart
-	var sc := ScrollContainer.new()
-	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	var sc := KineticScroll.new()
 	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var map := StarMap.new(w)
 	map.have = have
 	map.nxt = nxt
 	map.picked = mini(nxt, Talents.SIZE)
 	map.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	sc.add_child(map)
+	sc.set_content(map)
 	page.add_child(sc)
 	# the detail panel: the star picked (the next one at first) and the one button
 	var dp := UIKit.panel(10)
@@ -3324,7 +3321,7 @@ func _talents_screen() -> void:
 	# open on the next star
 	await get_tree().process_frame
 	if is_instance_valid(sc):
-		sc.scroll_vertical = maxi(0, int(StarMap.node_pos(mini(nxt, Talents.SIZE), w).y - size.y * 0.38))
+		sc.scroll_to(maxf(0.0, StarMap.node_pos(mini(nxt, Talents.SIZE), w).y - size.y * 0.38), false)
 
 func _weapons_screen(old: Control = null) -> void:
 	# THE WEAPON PAGE in three zones (Rudy s layout notes, 2026-11-16): the weapon big with its
@@ -3390,26 +3387,24 @@ func _weapons_screen(old: Control = null) -> void:
 	# zones 1 and 2 scroll; the cost row and UPGRADE stay put at the bottom (a 480x800 phone inside Home lost
 	# the UPGRADE button under the bottom bar: the page did not scroll). On a tall phone nothing scrolls and the
 	# weapon stage takes the spare height as before.
-	var mid := ScrollContainer.new()
-	mid.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	var mid := KineticScroll.new()
 	mid.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	v.add_child(mid)
-	UIKit.smooth_scroll(mid)
 	layer.set_meta("mid", mid)
 	# a rebuild (after UPGRADE, a chip in or out, a mastery step) keeps where the player had scrolled to: the ladder
 	# row he was watching stays in view, and the cross-fade does not jump from a scrolled page to the top
-	var keep_y := 0
+	var keep_y := 0.0
 	if old != null and is_instance_valid(old) and old.has_meta("mid"):
 		var om: Variant = old.get_meta("mid")
-		if is_instance_valid(om) and om is ScrollContainer:
-			keep_y = (om as ScrollContainer).scroll_vertical
-	if keep_y > 0:
-		_ws_keep_scroll(mid, keep_y, 6)
+		if is_instance_valid(om) and om is KineticScroll:
+			keep_y = (om as KineticScroll).scroll_y
+	if keep_y > 0.0:
+		mid.scroll_to(keep_y, false)   # (the place waits until the new page is tall enough to hold it)
 	var body := VBoxContainer.new()
 	body.add_theme_constant_override("separation", 10)
 	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	mid.add_child(body)
+	mid.set_content(body)
 	# ---- ZONE 1, the stage: HIS weapon big, from the side, still and whole (Rudy 2026-12-02)
 	var ws := WeaponShow.new()
 	ws.custom_minimum_size = Vector2(0, 168)
@@ -5806,16 +5801,6 @@ func _charge_every(hid: String, cls: String, eq: String) -> int:
 	if int(mb.get("charge_minus", 0)) > 0:
 		n = maxi(n - int(mb.get("charge_minus", 0)), 2)
 	return n
-
-# the rebuilt weapon page's scroll put back where the old one was: on the next frame, and again for a few frames
-# until the new page is laid out tall enough to hold it (before that the ScrollContainer clamps it to 0)
-func _ws_keep_scroll(sc: ScrollContainer, y: int, tries: int) -> void:
-	await get_tree().process_frame
-	if not is_instance_valid(sc):
-		return
-	sc.scroll_vertical = y
-	if sc.scroll_vertical < y and tries > 1:
-		_ws_keep_scroll(sc, y, tries - 1)
 
 # 2 -> "2nd", 3 -> "3rd", 4 -> "4th" (the charged-shot line)
 static func _ordinal(n: int) -> String:

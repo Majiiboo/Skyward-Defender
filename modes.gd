@@ -56,18 +56,17 @@ func _save_patch(patch: Dictionary) -> void:
 	SaveIO.write(d)   # the safe write (save_io.gd)
 
 func _build() -> void:
-	var scroll := ScrollContainer.new()
+	var scroll := KineticScroll.new()   # the house list: a drag scrolls from anywhere (Rudy, dev265)
 	scroll.set_anchors_preset(Control.PRESET_FULL_RECT)
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	add_child(scroll)
-	UIKit.smooth_scroll(scroll)   # a drag scrolls from anywhere (Rudy, dev265)
+	scroll.remember("modes")   # where the page was, for the session
 	var root := MarginContainer.new()
 	root.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	for m in ["margin_left", "margin_right"]:
 		root.add_theme_constant_override(m, 16)
 	root.add_theme_constant_override("margin_top", 10 + int(SafeAreaMargin.top_inset(get_viewport())))   # the page's picture runs up behind the camera cutout; its buttons start below it
 	root.add_theme_constant_override("margin_bottom", 16)
-	scroll.add_child(root)
+	scroll.set_content(root)
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 10)   # five cards on one screen
 	root.add_child(col)

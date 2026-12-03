@@ -195,15 +195,14 @@ func _ready() -> void:
 	root.add_child(outer)
 	outer.add_child(_top_bar())
 	outer.add_child(_bench())
-	var scroll := ScrollContainer.new()
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	var scroll := KineticScroll.new()   # the house list: a drag scrolls from anywhere (Rudy, dev265)
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	outer.add_child(scroll)
-	UIKit.smooth_scroll(scroll)   # a drag scrolls from anywhere (Rudy, dev265)
+	scroll.remember("research")   # where the page was, for the session
 	var col := VBoxContainer.new()
 	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	col.add_theme_constant_override("separation", 10)
-	scroll.add_child(col)
+	scroll.set_content(col)
 	col.add_child(_totals_card())
 	_tabs_slot = VBoxContainer.new()
 	col.add_child(_tabs_slot)

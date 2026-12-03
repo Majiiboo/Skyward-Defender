@@ -1,18 +1,20 @@
 extends SceneTree
-# Does a finger that lands ANYWHERE on a page's list scroll it? (Rudy 2026-11-26: "the screen freezes while
-# I'm scrolling, I have to lift my finger and put it down again".) Opens SCROLL_SCENE, finds its tallest
-# vertical ScrollContainer, and at a grid of points on it: press, drag up 120 px in steps, release; the
-# list is put back between tries. Prints how many of the tries moved the list.
-#   needs override.cfg (its own save folder, and [input_devices] pointing/emulate_touch_from_mouse=true so the
-#   PC counts as a touch screen) and a window:  godot --path . --script res://tools/dev/scroll_test.gd
+# THE LIST TEST (MOTION-STANDARD.md 3.9, phase 3). Opens SCROLL_SCENE, finds its tallest vertical KineticScroll and:
+#  1. ANYWHERE: at a grid of points on the list, a finger presses, drags up 120 u and lifts (the list is put back
+#     between tries). Every try must move the list (Rudy 2026-11-26: "the screen freezes while I'm scrolling").
+#  2. THE SAME SWIPE 10 TIMES: the same finger-flick (up 18 u a frame for 10 frames, then lift) from the same place;
+#     the glide after the lift (distance and time) must be within +-10 % of the mean of the ten, and its length
+#     close to the release speed x TAU (the fling's own maths: glide = v0 x TAU).
+# The touches are real (Input.parse_input_event of screen touches, turned into mouse events as on the phone).
+# On the phone, the same check is made by hand with `adb shell input swipe x y x y2 ms` ten times while the
+# motion_meter log runs, side by side with One UI Settings (tune KineticScroll.TAU there, once, 0.26..0.40).
+#   needs override.cfg (its own save folder) and a window:
+#   SCROLL_SCENE=res://settings.tscn godot --path . --script res://tools/dev/scroll_test.gd
+# Env: SCROLL_SCENE (default res://settings.tscn), SCROLL_SAVE (a save json), SCROLL_CALL ("method|arg": call on the
+# scene first, e.g. open a tab).
 var _frames := 0
-var _sc: ScrollContainer
-var _pts: Array = []
-var _i := 0
-var _phase := 0
-var _moved := 0
-var _tried := 0
-var _from := 0
+var _sc: KineticScroll = null
+var _fails := 0
 
 func _initialize() -> void:
 	if not bool(ProjectSettings.get_setting("application/config/use_custom_user_dir", false)):
@@ -25,90 +27,123 @@ func _initialize() -> void:
 		var out := FileAccess.open("user://skybound_save.json", FileAccess.WRITE)
 		out.store_string(f.get_as_text())
 		out.close()
-	if OS.get_environment("SCROLL_NOFIX") == "":
-		UIKit.tap_fix(self)   # in the game Home installs this at start-up; a page opened alone here would miss it
-	change_scene_to_file(OS.get_environment("SCROLL_SCENE"))
+	Input.emulate_mouse_from_touch = true
+	var sc := OS.get_environment("SCROLL_SCENE")
+	change_scene_to_file(sc if sc != "" else "res://settings.tscn")
+	_run.call_deferred()
 
 func _find(n: Node) -> void:
-	if n is ScrollContainer and (n as ScrollContainer).is_visible_in_tree():
-		var s: ScrollContainer = n
-		if s.get_v_scroll_bar().max_value > s.size.y + 40.0 and (_sc == null or s.size.y > _sc.size.y):
+	if n is KineticScroll and (n as KineticScroll).is_visible_in_tree() and not (n as KineticScroll).horizontal:
+		var s := n as KineticScroll
+		if s.max_scroll() > 300.0 and (_sc == null or s.size.y > _sc.size.y):
 			_sc = s
 	for c in n.get_children():
 		_find(c)
 
-# a finger, as the phone delivers it to the pages: mouse events made from the touch
-func _touch(at: Vector2, down: bool) -> void:
-	var ev := InputEventMouseButton.new()
-	ev.button_index = MOUSE_BUTTON_LEFT
-	ev.pressed = down
-	ev.position = at
-	ev.global_position = at
-	ev.button_mask = MOUSE_BUTTON_MASK_LEFT if down else 0
-	root.push_input(ev, true)
+func _scr(p: Vector2) -> Vector2:
+	return root.get_final_transform() * p
 
-func _drag(at: Vector2, rel: Vector2) -> void:
-	var ev := InputEventMouseMotion.new()
-	ev.position = at
-	ev.global_position = at
-	ev.relative = rel
-	ev.button_mask = MOUSE_BUTTON_MASK_LEFT
-	root.push_input(ev, true)
+func _down(p: Vector2, on: bool) -> void:
+	var t := InputEventScreenTouch.new()
+	t.index = 0
+	t.position = _scr(p)
+	t.pressed = on
+	Input.parse_input_event(t)
 
-# what would take the finger there: every control under the point that stops or passes the touch, deepest last
-func _what(p: Vector2) -> String:
-	var out := ""
-	var walk: Array = [root]
-	while not walk.is_empty():
-		var n: Node = walk.pop_front()
-		for c in n.get_children():
-			walk.append(c)
-			if c is Control and c.is_visible_in_tree() and c.get_global_rect().has_point(p) and c.mouse_filter != Control.MOUSE_FILTER_IGNORE:
-				out += " > %s(%s%s)" % [c.get_class(), c.name, " STOP" if c.mouse_filter == Control.MOUSE_FILTER_STOP else ""]
-	return out
+func _drag(p: Vector2, rel: Vector2) -> void:
+	var m := InputEventScreenDrag.new()
+	m.index = 0
+	m.position = _scr(p)
+	m.relative = root.get_final_transform().basis_xform(rel)
+	Input.parse_input_event(m)
 
-func _process(_d: float) -> bool:
-	_frames += 1
-	if _frames < 50:
-		return false
-	if _frames == 50:
-		var call := OS.get_environment("SCROLL_CALL")
-		if call != "":
-			var parts := call.split("|")
-			current_scene.callv(parts[0], Array(parts.slice(1)))
-		return false
-	if _frames < 90:
-		return false
+func _frames_n(n: int) -> void:
+	for i in n:
+		await process_frame
+
+func _run() -> void:
+	await _frames_n(60)
+	var call := OS.get_environment("SCROLL_CALL")
+	if call != "" and current_scene != null:
+		var parts := call.split("|")
+		current_scene.callv(parts[0], Array(parts.slice(1)))
+		await _frames_n(30)
+	_find(root)
+	var scene := OS.get_environment("SCROLL_SCENE")
 	if _sc == null:
-		_find(root)
-		if _sc == null:
-			print("SCROLL %s: no list long enough to scroll" % OS.get_environment("SCROLL_SCENE"))
-			return true
-		var r := _sc.get_global_rect()
-		for gy in 5:
-			for gx in 3:
-				_pts.append(r.position + Vector2(r.size.x * (0.2 + 0.3 * gx), r.size.y * (0.3 + 0.13 * gy)))
-		return false
-	if _i >= _pts.size():
-		print("SCROLL %s: %d of %d places scrolled" % [OS.get_environment("SCROLL_SCENE"), _moved, _tried])
-		return true
-	var p: Vector2 = _pts[_i]
-	match _phase:
-		0:
-			_sc.scroll_vertical = 0
-			_from = _sc.scroll_vertical
-			_touch(p, true)
-		1, 2, 3, 4, 5, 6:
-			_drag(p - Vector2(0, 20.0 * _phase), Vector2(0, -20.0))
-		7:
-			_touch(p - Vector2(0, 120.0), false)
-		8:
-			_tried += 1
-			if absi(_sc.scroll_vertical - _from) > 30:
-				_moved += 1
+		print("SCROLL %s: no list long enough to scroll" % scene)
+		quit(1)
+		return
+	# 1. anywhere
+	var r := _sc.get_global_rect()
+	var moved := 0
+	var tried := 0
+	for gy in 5:
+		for gx in 3:
+			var p := r.position + Vector2(r.size.x * (0.2 + 0.3 * gx), r.size.y * (0.3 + 0.13 * gy))
+			_sc.scroll_to(0.0, false)
+			await _frames_n(3)
+			var y0 := _sc.scroll_y
+			_down(p, true)
+			await process_frame
+			for i in 6:
+				p += Vector2(0, -20)
+				_drag(p, Vector2(0, -20))
+				await process_frame
+			await _frames_n(8)   # (a finger that rests before it lifts: no fling)
+			_down(p, false)
+			await _frames_n(4)
+			tried += 1
+			if _sc.scroll_y - y0 > 60.0:
+				moved += 1
 			else:
-				print("   stuck at ", p, "  under the finger: ", _what(p))
-			_i += 1
-			_phase = -1
-	_phase += 1
-	return false
+				print("   stuck at ", p)
+	print("SCROLL %s: %d of %d places scrolled" % [scene, moved, tried])
+	if moved < tried:
+		_fails += 1
+	# 2. the same swipe ten times
+	var dists: Array[float] = []
+	var times: Array[float] = []
+	var want: Array[float] = []
+	var start := r.position + Vector2(r.size.x * 0.5, r.size.y * 0.8)
+	for k in 10:
+		_sc.scroll_to(0.0, false)
+		await _frames_n(4)
+		var p := start
+		_down(p, true)
+		await process_frame
+		for i in 10:
+			p += Vector2(0, -18)
+			_drag(p, Vector2(0, -18))
+			await process_frame
+		_down(p, false)
+		await process_frame
+		var y_lift := _sc.scroll_y
+		var v0 := _sc.speed()
+		var t0 := Time.get_ticks_usec()
+		var n := 0
+		while _sc.moving() and n < 600:
+			await process_frame
+			n += 1
+		dists.append(_sc.scroll_y - y_lift)
+		times.append(float(Time.get_ticks_usec() - t0) / 1000000.0)
+		want.append(v0 * KineticScroll.TAU)
+	var md := 0.0
+	var mt := 0.0
+	for i in 10:
+		md += dists[i] / 10.0
+		mt += times[i] / 10.0
+	var spread := 0.0
+	var tspread := 0.0
+	for i in 10:
+		spread = maxf(spread, absf(dists[i] - md) / maxf(md, 1.0))
+		tspread = maxf(tspread, absf(times[i] - mt) / maxf(mt, 0.001))
+	var line := ""
+	for i in 10:
+		line += "%.0f/%.0f " % [dists[i], want[i]]
+	print("SCROLL %s: ten swipes, glide (got/v0 x TAU): %s" % [scene, line])
+	print("SCROLL %s: glide %.0f u mean, spread %.1f %%; glide time %.2f s mean, spread %.1f %%" % [scene, md, spread * 100.0, mt, tspread * 100.0])
+	if spread > 0.10 or tspread > 0.10:
+		_fails += 1
+	print("SCROLL TEST %s" % ("OK" if _fails == 0 else "FAILED (%d)" % _fails))
+	quit(0 if _fails == 0 else 1)

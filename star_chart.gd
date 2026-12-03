@@ -465,12 +465,11 @@ func _bonus_sheet() -> void:
 	d = Progress.read()
 	var made := _sheet("All bonuses", "For every hero")
 	var v: VBoxContainer = made[1]
-	var sc := ScrollContainer.new()
-	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	var sc := KineticScroll.new()
 	var inner := VBoxContainer.new()
 	inner.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	inner.add_theme_constant_override("separation", 5)
-	sc.add_child(inner)
+	sc.set_content(inner)
 	v.add_child(sc)
 	var tot := Talents.totals(d)
 	for id in Talents.ORDER:
@@ -526,7 +525,6 @@ func _bonus_sheet() -> void:
 		pad.add_theme_constant_override("margin_left", 11)
 		pad.add_child(row)
 		inner.add_child(pad)
-	UIKit.smooth_scroll(sc)
 	var fit := func():
 		if is_instance_valid(sc):
 			sc.custom_minimum_size.y = minf(inner.get_combined_minimum_size().y, maxf(size.y - 230.0, 200.0))

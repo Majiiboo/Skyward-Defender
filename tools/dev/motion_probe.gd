@@ -11,12 +11,12 @@ extends SceneTree
 #   printf '\n[display]\nwindow/size/viewport_width=480\nwindow/size/viewport_height=960\nwindow/size/mode=0\n' >> override.cfg
 #   godot --path . --script res://tools/dev/motion_probe.gd
 #   rm override.cfg
-# Env: MP_SAVE (default tools/dev/save_rich.json), MP_ONLY=press,tab,bar,sheet,dialog,toast,page,fling,reward,parked,fight
+# Env: MP_SAVE (default tools/dev/save_rich.json), MP_ONLY=press,tab,bar,sheet,dialog,toast,page,scroll (or fling),reward,parked,fight
 # (a comma list: only those families), MP_PERF (balanced / full / saver, default balanced).
 # The PC is a proxy (a 60 Hz monitor, a fast CPU): the truth is the phone (motion_meter.gd, section 3.9).
 
 const BUDGET := {   # family: [latency frames, process ms during the motion, build ms (-1 = none)]
-	"press": [1, 1.5, -1.0], "tab": [1, 1.5, -1.0], "bar": [1, 1.5, -1.0], "fling": [1, 1.5, -1.0],
+	"press": [1, 1.5, -1.0], "tab": [1, 1.5, -1.0], "bar": [1, 1.5, -1.0], "fling": [1, 1.5, -1.0], "scroll": [1, 1.5, -1.0],
 	"sheet": [1, 1.5, 5.0], "dialog": [1, 1.5, 5.0], "toast": [1, 1.5, 5.0],
 	"page": [3, 2.0, -1.0], "reward": [1, 2.0, -1.0]}
 
@@ -244,6 +244,8 @@ func _quiet(on: bool) -> void:
 			_quieted.append([n, (n as Timer).paused, false])
 			(n as Timer).paused = true
 			continue
+		if n is KineticScroll:   # (the list IS the motion measured: its glide runs in its _process)
+			continue
 		if n.get_script() != null and (n.is_processing() or n.is_physics_processing()):
 			_quieted.append([n, n.is_processing(), n.is_physics_processing()])
 			n.set_process(false)
@@ -293,8 +295,8 @@ func _run() -> void:
 	if _want("toast"):
 		await _toast()
 	_quiet_on = false
-	if _want("fling"):
-		await _fling()
+	if _want("scroll") or _want("fling"):
+		await _scroll_rows()
 	if _want("reward"):
 		await _reward()
 	if _want("page"):
@@ -482,48 +484,194 @@ func _toast() -> void:
 		_judge("toast", "toast in", w, build, round_i == 1)
 		await _idle(140)
 
-# FLING on the Store's list: a finger moving up 18 u a frame for 14 frames, then lifting
-func _fling() -> void:
+# SCROLL (phase 3, MOTION-STANDARD.md 2.3 "Scroll", 3.3): the house list (KineticScroll) under real touches.
+# Rows: a drag and its glide (the glide must be the release speed x TAU), a tap on a gliding list (it only stops it:
+# nothing under the finger is pressed), the stretch at the top and back, the Campaign trail (one piece a planet,
+# only moved while it scrolls), the Heroes page dragged from a card, and a sheet's list handing a pull at its top
+# to the sheet. Judged on the "scroll" row of the PC proxy (latency 1 frame, main thread <= 1.5 ms a frame).
+func _lists(page: Node) -> Array[KineticScroll]:
+	var out: Array[KineticScroll] = []
+	if page == null:
+		return out
+	for n in page.find_children("*", "Control", true, false):
+		if n is KineticScroll:
+			out.append(n as KineticScroll)
+	return out
+
+func _long_list(page: Node) -> KineticScroll:
+	var best: KineticScroll = null
+	for s in _lists(page):
+		if s.is_visible_in_tree() and not s.horizontal and s.max_scroll() > 200.0 and (best == null or s.size.y > best.size.y):
+			best = s
+	return best
+
+# a finger flick on list ks from p: up `step` u a frame for `n` frames, then the lift. -> the watch of drag + glide
+func _flick(ks: KineticScroll, p: Vector2, step: float, n: int, glide_frames: int) -> Dictionary:
+	_down(p)
+	await process_frame
+	await _watch(1)
+	var y0 := ks.scroll_y
+	var lat := -1
+	var proc := 0.0
+	for i in n:
+		p += Vector2(0, -step)
+		_drag(p, Vector2(0, -step), Vector2(0, -step * 60.0))
+		var w1 := await _watch(1)
+		proc = maxf(proc, float(w1.build_proc))
+		if lat < 0 and absf(ks.scroll_y - y0) > 0.01:
+			lat = i + 1
+	_up(p)
+	var w := await _watch(2)
+	var y_lift := ks.scroll_y
+	var v0 := ks.speed()
+	var w2 := await _watch(glide_frames)
+	return {"latency": lat, "worst_proc": maxf(proc, maxf(float(w.worst_proc), float(w2.worst_proc))), "p95": w2.p95, "worst": w2.worst, "dc": w2.dc,
+		"y0": y0, "y_lift": y_lift, "v0": v0, "end": ks.scroll_y, "moving": ks.moving()}
+
+func _scroll_rows() -> void:
+	_quiet_on = OS.get_environment("MP_LOOPS") != "1"
 	await _go_tab("NavStore")
-	var page := _view()
-	var best: ScrollContainer = null
-	if page != null:
-		for sc in page.find_children("*", "ScrollContainer", true, false):
-			var s := sc as ScrollContainer
-			if s.is_visible_in_tree() and s.get_v_scroll_bar().max_value - s.size.y > 200.0 and (best == null or s.size.y > best.size.y):
-				best = s
-	if best == null:
-		print("fling: no long list on the Store")
-		return
-	for round_i in 2:
-		best.scroll_vertical = 0
-		await _idle(10)
-		var p: Vector2 = best.get_global_rect().get_center() + Vector2(0, 120)
+	var ks := _long_list(_view())
+	if ks == null:
+		print("scroll: no long list on the Store")
+	else:
+		for round_i in 2:
+			ks.scroll_to(0.0, false)
+			await _idle(10)
+			var p: Vector2 = ks.get_global_rect().get_center() + Vector2(0, 120)
+			var r := await _flick(ks, p, 18.0, 14, 150)
+			# the glide is measured from the frame after the lift (y_lift, with the speed then): it must come to v0 x TAU
+			var glide := float(r.end) - float(r.y_lift)
+			var want := float(r.v0) * KineticScroll.TAU
+			_judge("scroll", "Store list, drag + glide", r, -1.0, round_i == 1)
+			var ok := absf(glide - want) <= 0.02 * absf(want) + 1.0 and not bool(r.moving)
+			print("        glide after the lift: %.1f u (release speed %.0f u/s x TAU = %.1f u) %s; dragged %.0f u" % [glide, float(r.v0), want, "PASS" if ok else "FAIL", float(r.y_lift) - float(r.y0)])
+			if round_i == 1:
+				_rows.append(["scroll", "Store glide = v0 x TAU", -1, 0.0, 0.0, 0.0, 0, -1.0, "PASS" if ok else "FAIL (%.0f u, want %.0f)" % [glide, want]])
+		# a tap on a gliding list: it stops there, nothing under the finger is pressed
+		for round_i in 2:
+			ks.scroll_to(0.0, false)
+			await _idle(10)
+			var presses := [0]
+			var count := func() -> void: presses[0] = int(presses[0]) + 1
+			var btns: Array = []
+			for b in ks.content.find_children("*", "BaseButton", true, false):
+				(b as BaseButton).button_down.connect(count)
+				(b as BaseButton).pressed.connect(count)
+				btns.append(b)
+			var p: Vector2 = ks.get_global_rect().get_center() + Vector2(0, 120)
+			await _flick(ks, p, 30.0, 8, 6)
+			var sp := ks.speed()
+			var tap := ks.get_global_rect().get_center()
+			_down(tap)
+			var w := await _watch(2)
+			var y_c := ks.scroll_y
+			_up(tap)
+			await _watch(6)
+			var held := absf(ks.scroll_y - y_c) < 0.5 and not ks.moving()
+			for b in btns:
+				if is_instance_valid(b):
+					(b as BaseButton).button_down.disconnect(count)
+					(b as BaseButton).pressed.disconnect(count)
+			var ok := sp > KineticScroll.CATCH_V and int(presses[0]) == 0 and held
+			print("scroll  tap on a glide (%.0f u/s): presses %d, list held %s, caught %s  %s" % [sp, int(presses[0]), str(held), str(ks.is_catching()), "PASS" if ok else "FAIL"])
+			if round_i == 1:
+				_rows.append(["scroll", "tap on a glide: caught, no press", 1, float(w.worst_proc), 0.0, 0.0, 0, -1.0, "PASS" if ok else "FAIL (presses %d, held %s)" % [int(presses[0]), str(held)]])
+		# the stretch at the top and back
+		for round_i in 2:
+			ks.scroll_to(0.0, false)
+			await _idle(10)
+			var mover: Node2D = ks.get_node("Mover")
+			var p: Vector2 = ks.get_global_rect().get_center()
+			_down(p)
+			await process_frame
+			var top := 1.0
+			var lat := -1
+			var proc := 0.0
+			for i in 10:
+				p += Vector2(0, 14)
+				_drag(p, Vector2(0, 14), Vector2(0, 840))
+				var w1 := await _watch(1)
+				proc = maxf(proc, float(w1.build_proc))
+				top = maxf(top, mover.scale.y)
+				if lat < 0 and mover.scale.y > 1.0001:
+					lat = i + 1
+			_up(p)
+			var back := -1
+			for i in 60:
+				var w2 := await _watch(1)
+				proc = maxf(proc, float(w2.build_proc))
+				if mover.scale.y <= 1.0 and back < 0:
+					back = i + 1
+			var dw := {"latency": maxi(lat - 1, 1) if lat > 0 else -1, "worst_proc": proc, "p95": 0.0, "worst": 0.0, "dc": 0}
+			_judge("scroll", "Store list, stretch at the top", dw, -1.0, round_i == 1)
+			var ok := top > 1.0 and top <= 1.0 + KineticScroll.STRETCH_MAX + 0.0001 and back > 0 and back <= 30
+			print("        stretched to %.4f (at most %.2f), back to rest in %d frames  %s" % [top, 1.0 + KineticScroll.STRETCH_MAX, back, "PASS" if ok else "FAIL"])
+			if round_i == 1:
+				_rows.append(["scroll", "stretch <= 1.06, back", -1, 0.0, 0.0, 0.0, 0, -1.0, "PASS" if ok else "FAIL (%.3f, %d frames)" % [top, back]])
+	# the Heroes page, dragged from a card (the whole page scrolls; a drag that starts on a card or a button scrolls it)
+	await _go_tab("NavHeroes")
+	var hk := _long_list(_view())
+	if hk != null:
+		for round_i in 2:
+			hk.scroll_to(0.0, false)
+			await _idle(10)
+			var start: Vector2 = hk.get_global_rect().get_center()
+			for b in hk.content.find_children("*", "Button", true, false):
+				var bb := b as Button
+				if bb.is_visible_in_tree() and hk.get_global_rect().encloses(bb.get_global_rect()) and bb.get_global_rect().size.y > 30.0:
+					start = bb.get_global_rect().get_center()
+					break
+			var r := await _flick(hk, start, 16.0, 10, 80)
+			_judge("scroll", "Heroes page, drag from a card", r, -1.0, round_i == 1)
+	_quiet_on = false
+	# a sheet's list: scrolled down, a long pull down scrolls it to its top, then the sheet takes the rest
+	await _home()
+	var sh := UIKit.sheet_frame(_hub)
+	var body: VBoxContainer = sh.body
+	for i in 40:
+		body.add_child(UIKit.label("Row %d" % i, 15, UIKit.TEXT))
+	await _idle(40)
+	var sks := KineticScroll.of(body)
+	var slider: Control = (sh.layer as Control).get_meta("slider")
+	if sks != null and sks.max_scroll() > 100.0:
+		sks.scroll_to(160.0, false)
+		await _idle(5)
+		var p: Vector2 = sks.get_global_rect().get_center()
 		_down(p)
 		await process_frame
-		var lst := best
-		await _watch(1)
-		var lat := -1
-		var y0 := lst.scroll_vertical
-		var frames: Array = []
-		for i in 14:
-			p += Vector2(0, -18)
-			_drag(p, Vector2(0, -18), Vector2(0, -1080))
-			var w1 := await _watch(1)
-			frames.append(w1)
-			if lat < 0 and lst.scroll_vertical != y0:
-				lat = i + 1
+		var y_list := sks.scroll_y
+		for i in 30:
+			p += Vector2(0, 12)
+			_drag(p, Vector2(0, 12), Vector2(0, 720))
+			await process_frame
+		var at_top := sks.scroll_y < 0.5
+		var sheet_moved := slider.position.y
 		_up(p)
-		var y_lift := float(lst.scroll_vertical)
-		var w := await _watch(70, func() -> Variant: return lst.scroll_vertical, 70)
-		var proc := 0.0
-		for f in frames:
-			proc = maxf(proc, float((f as Dictionary).build_proc))
-		var dw := {"latency": lat, "worst_proc": maxf(proc, float(w.worst_proc)), "p95": w.p95, "worst": w.worst, "dc": w.dc}
-		_judge("fling", "Store list, drag + glide", dw, -1.0, round_i == 1)
-		var f2: Array = w.frames
-		print("        glide after the lift: %d px in about %d frames (dragged %d px)" % [int(lst.scroll_vertical - y_lift), f2.size(), int(y_lift - float(y0))])
-
+		await _idle(40)
+		var ok := at_top and sheet_moved > 40.0
+		print("scroll  sheet list: scrolled %.0f u, pulled down 360 u: list at its top %s, the sheet then moved %.0f u  %s" % [y_list, str(at_top), sheet_moved, "PASS" if ok else "FAIL"])
+		_rows.append(["scroll", "sheet list hands over at its top", -1, 0.0, 0.0, 0.0, 0, -1.0, "PASS" if ok else "FAIL (top %s, sheet %.0f u)" % [str(at_top), sheet_moved]])
+	else:
+		print("scroll: the test sheet's list is too short (%s)" % str(sks.max_scroll() if sks != null else -1.0))
+	if is_instance_valid(sh.layer):
+		(sh.layer as Control).queue_free()
+	await _idle(10)
+	# the Campaign trail (its own page): drag + glide, the pieces only move
+	_quiet_on = OS.get_environment("MP_LOOPS") != "1"
+	change_scene_to_file("res://stage_map.tscn")
+	await _idle(120)
+	var sm := current_scene
+	var tk: KineticScroll = sm.get("_scroll") as KineticScroll if sm != null else null
+	if tk != null:
+		for round_i in 2:
+			tk.scroll_to(tk.max_scroll() * 0.5, false)
+			await _idle(20)
+			var p: Vector2 = tk.get_global_rect().get_center() + Vector2(0, 150)
+			var r := await _flick(tk, p, 20.0, 12, 120)
+			_judge("scroll", "Campaign trail, drag + glide", r, -1.0, round_i == 1)
+			print("        glide %.0f u (v0 x TAU %.0f u)" % [float(r.end) - float(r.y_lift), float(r.v0) * KineticScroll.TAU])
+	_quiet_on = false
 # REWARD MOMENT: an unlock Moment on Home
 func _reward() -> void:
 	await _home()

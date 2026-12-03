@@ -42,7 +42,7 @@ var _font: Font = preload("res://fonts/inter_text.tres")
 var _title_font: Font = preload("res://fonts/oxanium_heavy.tres")
 var _t := 0.0
 # the run view
-var _scroll: ScrollContainer
+var _scroll: KineticScroll
 var _map: Control
 var _carry: Control
 var _stop_label: Label
@@ -279,15 +279,13 @@ const LADDER_AHEAD := 3       # locked ones shown under it
 func _build_start() -> void:
 	var col := _frame()
 	_top_bar(col, "EXPEDITION")
-	var scroll := ScrollContainer.new()
+	var scroll := KineticScroll.new()   # the house list
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	col.add_child(scroll)
-	UIKit.smooth_scroll(scroll)
 	var list := VBoxContainer.new()
 	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	list.add_theme_constant_override("separation", 8)
-	scroll.add_child(list)
+	scroll.set_content(list)
 	var done := Runs.done(d)
 	var n := done + 1
 	if done > LADDER_BEHIND:
@@ -462,10 +460,10 @@ func _build_run() -> void:
 			_list_sheet())
 	_carry.add_child(_carry_btn)
 	# the map
-	_scroll = ScrollContainer.new()
+	_scroll = KineticScroll.new()   # the board: a map rubber-bands at its ends (it moves, it does not stretch), no bar
+	_scroll.edge_mode = 1
+	_scroll.show_bar = false
 	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
 	col.add_child(_scroll)
 	_map = Control.new()
 	_map.custom_minimum_size = Vector2(0, _map_h())
@@ -473,7 +471,7 @@ func _build_run() -> void:
 	_map.mouse_filter = Control.MOUSE_FILTER_PASS   # a drag scrolls, a tap lands on a platform
 	_map.draw.connect(_draw_map)
 	_map.gui_input.connect(_on_map_input)
-	_scroll.add_child(_map)
+	_scroll.set_content(_map)
 	var quit := UIKit.ghost_button("Abandon", 12)
 	quit.custom_minimum_size = Vector2(110, 32)
 	quit.modulate.a = 0.7
@@ -500,7 +498,6 @@ func _build_run() -> void:
 	quit.offset_right = 62.0
 	quit.offset_top = -46.0
 	quit.offset_bottom = -12.0
-	UIKit.smooth_scroll(_scroll)   # a drag scrolls from anywhere
 	# the line that says what a platform is (a tap on one he cannot fly to)
 	_info = PanelContainer.new()
 	_info.add_theme_stylebox_override("panel", UIKit.box(Color(UIKit.CARD, 0.96), Color(1, 1, 1, 0.12), 18))
@@ -648,7 +645,7 @@ func _place_hero(arrive: bool) -> void:
 		return
 	var st := _stand()
 	_hero_pos = _home_pos()
-	_scroll.scroll_vertical = _scroll_for(_hero_pos.y)
+	_scroll.scroll_to(_scroll_for(_hero_pos.y), false)
 	if arrive:   # the entrance: he settles onto his platform; back from a won fight its tick pops
 		_squash()
 		if int(run.get("step", 0)) > 0:
@@ -688,6 +685,10 @@ func _place_hero(arrive: bool) -> void:
 
 func _scroll_for(y: float) -> int:
 	return int(clampf(y - _scroll.size.y * 0.66, 0.0, maxf(_map_h() - _scroll.size.y, 0.0)))
+
+# the board keeps the flying hero in view (KineticScroll.follow: an EDGE glide chasing him; a touch stops it)
+func _follow_hero() -> float:
+	return float(_scroll_for(_hero_pos.y))
 
 func _squash() -> void:
 	_hero_sq = Vector2(1.22, 0.74)
@@ -1093,8 +1094,10 @@ func _hop(k: int, is_retreat: bool = false) -> void:
 	Sfx.play("tap")
 	var tw := create_tween().set_parallel(true)
 	tw.tween_method(_fly_step.bind(from, to), 0.0, 1.0, HOP_T)
-	tw.tween_property(_scroll, "scroll_vertical", _scroll_for(to.y), HOP_T + 0.1).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	tw.tween_interval(HOP_T + 0.1)   # (he lands when he did before; the board follows him meanwhile)
+	_scroll.follow(_follow_hero)
 	tw.chain().tween_callback(func():
+		_scroll.follow(Callable())   # (the glide settles where he landed)
 		_flying = false
 		_hero_pos = to
 		_squash()
@@ -1119,8 +1122,10 @@ func _launch() -> void:
 		var e := u * u * (3.0 - 2.0 * u)
 		_hero_pos = _slip_arc(r, k, to_i, e)
 		_trail.append([_hero_pos + Vector2(0, HERO_R * 0.6), _t]), 0.0, 1.0, 0.75)
-	tw.tween_property(_scroll, "scroll_vertical", _scroll_for(land.y), 0.85).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	tw.tween_interval(0.85)
+	_scroll.follow(_follow_hero)   # the board keeps him in view along the arc
 	tw.chain().tween_callback(func():
+		_scroll.follow(Callable())
 		_flying = false
 		_hero_pos = land
 		_ping_at = land + Vector2(0, HERO_UP)
@@ -1574,7 +1579,7 @@ func _on_map_input(ev: InputEvent) -> void:
 		_press_pos = ev.position
 		_press_t = _t
 		return
-	if ev.position.distance_to(_press_pos) >= 12.0 or _busy:
+	if ev.position.distance_to(_press_pos) >= Gesture.SLOP or _busy or _scroll.is_catching():   # (a scroll or a caught glide is not a tap)
 		return
 	var m := Runs.rows(run)
 	for r in m.size():
@@ -1662,8 +1667,11 @@ func _fly(i: int) -> void:
 	var tw := create_tween().set_parallel(true)
 	var ft := HOP_T if _boarded else FLY_T   # a hop from a stone is short and quick
 	tw.tween_method(_fly_step.bind(from, to), 0.0, 1.0, ft)
-	tw.tween_property(_scroll, "scroll_vertical", _scroll_for(to.y), ft + 0.1).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	tw.chain().tween_callback(func(): _land(i, to))
+	tw.tween_interval(ft + 0.1)
+	_scroll.follow(_follow_hero)   # the board keeps him in view along the lane
+	tw.chain().tween_callback(func():
+		_scroll.follow(Callable())
+		_land(i, to))
 
 func _land(i: int, to: Vector2) -> void:
 	_flying = false
@@ -2148,15 +2156,14 @@ func _list_sheet() -> void:
 	_busy = true
 	var v := _sheet("list", {"name": "Your cards", "icon": "st_xp", "col": UIKit.CYAN})
 	var hero := _hero_id()
-	var sc := ScrollContainer.new()
-	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	var sc := KineticScroll.new()
 	var rows := RouteCards.list(run)
 	sc.custom_minimum_size = Vector2(0, minf(rows.size() * 58.0, 440.0))
 	v.add_child(sc)
 	var list := VBoxContainer.new()
 	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	list.add_theme_constant_override("separation", 6)
-	sc.add_child(list)
+	sc.set_content(list)
 	for e in rows:
 		var cid := String(e.id)
 		var tc := RouteCards.tier_color(String(e.tier))
@@ -2192,7 +2199,6 @@ func _list_sheet() -> void:
 		cnt.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		h.add_child(cnt)
 		list.add_child(row)
-	UIKit.smooth_scroll(sc)
 	var close := UIKit.ghost_button("Close", 15)
 	close.custom_minimum_size = Vector2(0, 46)
 	_sheet_take = func():
@@ -2338,7 +2344,7 @@ func _dbg_works() -> void:
 
 func _dbg_scroll(px) -> void:
 	if _scroll != null:
-		_scroll.scroll_vertical = int(px)
+		_scroll.scroll_to(float(px), false)
 
 func _dbg_station(kind) -> void:   # use a station a lane leads to, as a tap and its gold button would
 	_take(String(kind))

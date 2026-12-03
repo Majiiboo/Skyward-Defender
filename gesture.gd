@@ -56,7 +56,7 @@ static func touch_ended() -> void:
 	catching = false
 
 # the control under the finger is told the finger moved far away and lifted: a pressed button lets go without
-# firing, a ScrollContainer ends its own drag
+# firing (a KineticScroll ignores these events: Gesture.sending)
 static func cancel_press(vp: Viewport) -> void:
 	if vp == null:
 		return

@@ -17,7 +17,7 @@ extends Node
 # in: a sheet hosted inside another one's page would otherwise lose its touches to the older one), and only when
 # no Moment or pod opening ("sheet_cover" group) sits over it.
 
-const SLOP := 10.0            # px of travel before a touch counts as a drag (UIKit.TAP_SLOP is 14 for lists)
+const SLOP := 10.0            # px of travel before a touch counts as a drag (Gesture.SLOP, the same for lists)
 const CLOSE_PART := 0.3       # let go past this share of the height = close
 const FLICK_V := 900.0        # px/s downward at release = close (when it has moved at least FLICK_MIN)
 const FLICK_MIN := 24.0

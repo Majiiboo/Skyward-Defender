@@ -116,7 +116,6 @@ const NAV_PAD_BOTTOM := 14
 
 func _ready() -> void:
 	get_viewport().size_changed.connect(func() -> void: _nav_inset = -1.0)
-	UIKit.tap_fix(get_tree())   # a tap that slides a few pixels stays a tap, on every list of every page
 	var th := load("res://game_theme.tres")
 	if th: theme = th
 	# Patrol farms while the game is closed: count what it earned since last time
@@ -2572,12 +2571,10 @@ func _intel_sheet() -> void:
 			h.add_child(pc)
 		row.add_child(h)
 		rows.add_child(row)
-	var sc := ScrollContainer.new()
-	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	var sc := KineticScroll.new()
 	sc.custom_minimum_size = Vector2(0, minf(all.size() * 59.0, 400.0))
-	sc.add_child(rows)
+	sc.set_content(rows)
 	v.add_child(sc)
-	UIKit.smooth_scroll(sc)
 	var sug := StageIntel.suggest(stage)
 	if not sug.is_empty():
 		v.add_child(UIKit.label("Good against it:", 11, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
