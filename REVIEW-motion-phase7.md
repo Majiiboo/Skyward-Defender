@@ -96,3 +96,17 @@ Nothing was installed on the phone and nothing was pushed.
   Project > Install Android Build Template (or add `--install-android-build-template` to the export command),
   and the APK build is now slower (a Gradle build: about 1-2 minutes once the cache is warm).
 - modes_check and motion_probe were not run for this phase (smoke OK).
+
+## Fixed after review (2026-12-03)
+1. **Frame-rate request stuck after a return from the background (Android 11+).** When the game came back, the
+   request ran before the game's surface was made again and fell through to the window's preferred display mode,
+   which outranks the surface vote: the panel then stayed at 120 Hz (or at the fight cap) until the app restarted.
+   Now Android 11+ uses only the surface vote; while the surface is not ready it waits, and the surface tells it
+   again once made (onGLSurfaceChanged). Every successful vote also clears any window preference left behind.
+2. **Older phones (before Android 11) switched display mode at every park and wake** (a window relayout, maybe a
+   blank on some panels). They now get no frame-rate request at all (they are almost all 60 Hz). The plugin was
+   rebuilt (`bash tools/dev/build_native.sh`, about 14 s; Gradle cache already warm: nothing new downloaded).
+3. **Gold buy / claim / upgrade buttons gave two system haptics at once** (the tap tick plus CONFIRM). A tap or
+   tick now waits for the end of its frame; a CONFIRM or REJECT in the same frame replaces it (haptic.gd _fire).
+Checked: plugin compiles, smoke OK, haptic.gd parses. NOT checked: any of it on a phone (felt or seen); the
+test APK in build/ was not rebuilt.

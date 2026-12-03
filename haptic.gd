@@ -56,12 +56,39 @@ const SYSTEM := {
 	HEAVY_CLICK: Native.LONG_PRESS,
 }
 
+static var _held := -1          # a tap / tick waiting for the end of this frame (-1 = none)
+static var _strong_frame := -1  # the frame a CONFIRM or REJECT went out
+
+# A light tick (tap, tick) waits for the end of the frame: when the same tap also buys, claims or upgrades (or is
+# refused), the CONFIRM / REJECT replaces it instead of stacking a third pulse on top (review 2026-12-03: a gold
+# buy button gave KEYBOARD_TAP + CONFIRM at once, a muddy buzz).
 static func _fire(effect: int) -> void:
 	fired += 1
 	last = effect
 	if not Sfx.haptics or not available():
 		return
+	var frame := Engine.get_process_frames()
+	if effect == CONFIRM or effect == REJECT:
+		_held = -1
+		_strong_frame = frame
+		_system(effect)
+		return
+	if effect == KEYBOARD_TAP or effect == CLOCK_TICK:
+		if _strong_frame == frame:
+			return
+		var tree := Engine.get_main_loop() as SceneTree
+		if tree != null:
+			if not tree.process_frame.is_connected(_flush):
+				tree.process_frame.connect(_flush, CONNECT_ONE_SHOT)
+			_held = effect
+			return
 	_system(effect)
+
+static func _flush() -> void:
+	var effect := _held
+	_held = -1
+	if effect >= 0:
+		_system(effect)
 
 # View.performHapticFeedback(effect) through Native (it respects the phone's own strength setting)
 static func _system(effect: int) -> void:

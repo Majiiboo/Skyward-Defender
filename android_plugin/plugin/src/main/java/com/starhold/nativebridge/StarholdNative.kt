@@ -13,7 +13,8 @@ import org.godotengine.godot.plugin.UsedByGodot
  * Starhold's bridge to the phone (MOTION-STANDARD.md section 3.10). GDScript reaches it through native.gd:
  *   Engine.get_singleton("StarholdNative")
  * Every call returns at once; anything that touches a View or the window runs on Android's UI thread.
- *  - setFrameRate(hz): asks the panel for hz while the menus move (0 = no preference: the panel drops by itself)
+ *  - setFrameRate(hz): asks the panel for hz while the menus move (0 = no preference: the panel drops by itself);
+ *    Android 11+ only (a vote on the game's surface): older phones get no request
  *  - haptic(kind): the phone's own touch ticks (View.performHapticFeedback), at the strength set in the phone
  *  - maxRefresh(): the panel's highest rate (120 on an S25 Ultra)
  *  - animatorScale(): Settings > Developer options > Animator duration scale (0 = "Remove animations")
@@ -85,55 +86,38 @@ class StarholdNative(godot: Godot) : GodotPlugin(godot) {
         null
     }
 
-    // UI thread. Android 11+: a vote on the game's own surface (seamless changes only, so the panel never blanks);
-    // older phones: the window's preferred display mode.
+    // UI thread. Android 11+ only: a vote on the game's own surface (seamless changes only, so the panel never
+    // blanks). No window display-mode fallback (review 2026-12-03): preferredDisplayModeId outranks the surface
+    // vote and stayed pinned (120 Hz, or the fight cap) after a return from the background; on older phones it
+    // switched the display mode (a window relayout, maybe a blank) at every park and wake. Phones before
+    // Android 11 are almost all 60 Hz: they get no request at all.
     private fun applyFrameRate() {
+        if (Build.VERSION.SDK_INT < 30) return
         val hz = wantHz
         if (hz == appliedHz) return
-        if (Build.VERSION.SDK_INT >= 30) {
-            val surface = (renderView() as? android.view.SurfaceView)?.holder?.surface
-            if (surface != null && surface.isValid) {
-                try {
-                    if (Build.VERSION.SDK_INT >= 31) {
-                        surface.setFrameRate(hz, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT, Surface.CHANGE_FRAME_RATE_ONLY_IF_SEAMLESS)
-                    } else {
-                        surface.setFrameRate(hz, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT)
-                    }
-                    appliedHz = hz
-                    return
-                } catch (e: Exception) {
-                    // fall through to the window's display mode
-                }
-            }
-        }
-        val act = activity ?: return
+        val surface = (renderView() as? android.view.SurfaceView)?.holder?.surface
+        // not made yet (onMainResume runs before the surface is back): onGLSurfaceChanged tells it
+        if (surface == null || !surface.isValid) return
         try {
-            val win = act.window
-            val lp = win.attributes
-            var mode = 0
-            if (hz > 0f) {
-                @Suppress("DEPRECATION")
-                val display = if (Build.VERSION.SDK_INT >= 30) act.display else act.windowManager.defaultDisplay
-                val now = display?.mode
-                var best = Float.MAX_VALUE
-                display?.supportedModes?.forEach {
-                    // the same resolution as now, the rate nearest the one asked for
-                    if (now == null || (it.physicalWidth == now.physicalWidth && it.physicalHeight == now.physicalHeight)) {
-                        val d = Math.abs(it.refreshRate - hz)
-                        if (d < best) {
-                            best = d
-                            mode = it.modeId
-                        }
-                    }
-                }
-            }
-            if (lp.preferredDisplayModeId != mode) {
-                lp.preferredDisplayModeId = mode
-                win.attributes = lp
+            if (Build.VERSION.SDK_INT >= 31) {
+                surface.setFrameRate(hz, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT, Surface.CHANGE_FRAME_RATE_ONLY_IF_SEAMLESS)
+            } else {
+                surface.setFrameRate(hz, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT)
             }
             appliedHz = hz
         } catch (e: Exception) {
-            // no window yet: tried again on the next request or resume
+            return
+        }
+        // a window preference (an older build of this plugin set one) would outrank the vote: clear it
+        try {
+            val win = activity?.window ?: return
+            val lp = win.attributes
+            if (lp.preferredDisplayModeId != 0) {
+                lp.preferredDisplayModeId = 0
+                win.attributes = lp
+            }
+        } catch (e: Exception) {
+            // no window: nothing left over to clear
         }
     }
 
