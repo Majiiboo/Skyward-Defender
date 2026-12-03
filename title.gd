@@ -163,8 +163,7 @@ func _add(path: String) -> void:
 func _queue(save: Dictionary) -> void:
 	for p in WARM:
 		_add(String(p))
-	var hd = save.get("hero", {})
-	var hero := Heroes.selected(hd if typeof(hd) == TYPE_DICTIONARY else {})
+	var hero := Heroes.selected(Heroes.read(save))   # (read fills the missing keys: a new save has no "hero" yet)
 	for piece in HERO_PIECES:
 		_add("res://heroes/%s/%s" % [hero, String(piece)])
 	var stage := maxi(int(save.get("selected_stage", 1)), 1)
@@ -429,14 +428,15 @@ func _build_logo() -> void:
 		_w1 = _title_label("SKYBOUND", 64, UIKit.TEXT, 3, 12)
 		_centre(_w1, Vector2(0, -20))
 		_w2 = _title_label("DEFENDER", 28, UIKit.CYAN, 14, 8)
-		_centre(_w2, Vector2(7, 34))   # (+7: the letter spacing adds room after the last letter too)
+		_centre(_w2, Vector2(0, 34))   # the label and both rules share x = 0
+		var half := (float(_w2.get_meta("text_w")) - 14.0) * 0.5   # drawn letters only (no spacing after the R)
 		for side in [-1.0, 1.0]:
 			var r := ColorRect.new()
 			r.color = UIKit.CYAN
 			r.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			r.size = Vector2(44, 3)
 			r.pivot_offset = Vector2(22 - 22 * side, 1.5)   # each grows outward from the word
-			r.position = Vector2(side * (float(_w2.get_meta("text_w")) * 0.5 + 6.0) + (0.0 if side > 0 else -44.0), 33)
+			r.position = Vector2(side * (half + 12.0) + (0.0 if side > 0 else -44.0), 33)
 			_logo.add_child(r)
 			if side < 0:
 				_rule_l = r
@@ -644,7 +644,9 @@ func _show_ready() -> void:
 # ------------------------------------------------------------------ every frame
 
 func _process(delta: float) -> void:
-	if _pending > 0:
+	# also while the bar is short of full or pages wait: if no load ever went pending (every request refused),
+	# _poll still sets the bar to full and asks for Home's pages, so TAP TO START always comes
+	if _pending > 0 or _real < 1.0 or _asked < _paths.size():
 		_poll()
 	if _headless:
 		if loaded() and _phase != 3:
