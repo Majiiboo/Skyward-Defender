@@ -18,7 +18,7 @@ button a screen, no plain flat page. The fixes are wording and one number that r
 2. **30-day track said "Day 0 of 30"** before the first day counts. Now "0 of 30 days".
    Before `store_main_800.png`, after `store_main_after_800.png`. (store.gd)
 3. **Event tab header was long:** "Earn them in the weekly event (Modes). Scrap Rush: 6d 17h left."
-   Now "Win them in Scrap Rush (Modes). 6d 17h left." (one line instead of two).
+   Now "Earn them in Scrap Rush (Modes). 6d 17h left." (one line instead of two).
    Before `event_960.png`, after `event_after_960.png`. (store.gd)
 4. **Forge, Merge tab: the "where parts drop" line was two lines.** Now one plain line:
    "Alloy: every fight. Cells: tough enemies, boss stages. Cores: bosses."
@@ -57,3 +57,12 @@ read well at phone size.
 - The Season page with XP and claimable tiers (the test save has none), the Premium-owned look.
 - The Store with real money crystals on (REAL_MONEY is off).
 - The small reward (coins flying to the counter) ended before the frame was taken.
+
+## Fixed after review
+- Event tab header went back to "Earn" ("Earn them in Scrap Rush (Modes). 6d 17h left."): a lost event
+  fight still pays 5 points, and every point is a token (events.gd points_for / add_points), so "Win"
+  was not quite true. Still one line.
+- Skipped: making the Daily gift ("Day 1 of 7") and the 30-day track ("0 of 30 days") the same shape.
+  They count different things: the gift names the day you are on (the next one to claim, 1..7), the track
+  counts days already claimed (0..30). "1 of 7 days" would read as one claimed when none is, and
+  "Day 0 of 30" was the line that read like a fault. Each says what is true as it stands.

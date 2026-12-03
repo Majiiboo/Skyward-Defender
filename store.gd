@@ -2438,7 +2438,7 @@ func _fill_event() -> void:
 	hv.alignment = BoxContainer.ALIGNMENT_CENTER
 	hv.add_theme_constant_override("separation", 2)
 	hv.add_child(UIKit.title("%s event tokens" % UIKit.num(Events.tokens(d)), 20, UIKit.GOLD))
-	var sub := UIKit.label(("Win them in %s (Modes). %s left." % [String(Events.theme().name), Events.left_text()]) if Events.open(d) else "The weekly event opens after stage %d." % Events.EVENT_FROM, 12, UIKit.SOFT)
+	var sub := UIKit.label(("Earn them in %s (Modes). %s left." % [String(Events.theme().name), Events.left_text()]) if Events.open(d) else "The weekly event opens after stage %d." % Events.EVENT_FROM, 12, UIKit.SOFT)
 	sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hv.add_child(sub)
 	hh.add_child(hv)
