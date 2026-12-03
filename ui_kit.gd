@@ -1050,14 +1050,20 @@ static func pop_in(panel: Control, from_scale: float = 0.92, pivot: Vector2 = Ve
 	mo().to(panel, "scale", Vector2.ONE, MotionT.SPATIAL)
 	mo().group_fade(panel, 1.0)
 
-# THE DIALOG (MOTION-STANDARD.md 2.3 "Dialog / pop-up", phase 2): one card over a dim, the same open and close for
-# confirm, Home's menu drop-down and every centred pop-up.
+# THE DIALOG (MOTION-STANDARD.md 2.3 "Dialog / pop-up", phases 2 and 4): one card over a dim, the same open and close
+# for confirm, Home's menu drop-down, the rewards card, the rarity moment and every centred pop-up.
 #   var d := UIKit.dialog(host, card, {"at": Vector2(x, y) (top-left; centred when not given), "pivot": Vector2(1, 0)
-#       (the point it grows from, 0..1 of the card), "dim": true, "name": "KitDialog", "z": 40, "on_close": callable})
-#   -> {"layer", "card", "close": Callable}
+#       (the point it grows from, 0..1 of the card), "dim": true, "name": "KitDialog", "z": 40, "on_close": callable,
+#       "bg": Control (a backdrop of its own in place of the dim, e.g. UIKit.moment_bg: it fades the same way),
+#       "tap": Callable -> bool (a tap anywhere: true = it was used, the dialog stays), "hold": seconds (taps and Back
+#       do nothing before; the first beat of a moment), "shadow": true (Luna's soft shadow round the card)})
+#   -> {"layer", "card", "holder", "close": Callable}
+# The card rides in a plain holder (not a container, so the springs own its scale) together with its soft shadow
+# (ui/shadow_card.png, tinted dark): they scale and fade as one. Anything to show BEHIND the card (rays) goes into
+# the holder before the shadow (move_child to 0).
 # Opens: scale 0.92 -> 1 with SPATIAL, opacity and dim with FADE. Closes (a tap outside, Back, close.call()): scale to
 # 0.96 with SNAP, opacity to 0 with FADE (exits quicker than entrances), then the layer is freed; on_close runs once.
-# A close while it still opens retargets the same springs (no jump). The card fades as one picture.
+# A close while it still opens retargets the same springs (no jump).
 const DIALOG_FROM := 0.92
 const DIALOG_TO := 0.96
 
@@ -1068,46 +1074,89 @@ static func dialog(host: Control, card: Control, o: Dictionary = {}) -> Dictiona
 	layer.z_index = int(o.get("z", 40))
 	layer.mouse_filter = Control.MOUSE_FILTER_STOP   # a tap outside the card closes it
 	host.add_child(layer)
-	if bool(o.get("dim", true)):
+	var bg: Variant = o.get("bg", null)
+	if bg is Control:
+		var b := bg as Control
+		b.name = "Dim"
+		b.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.modulate.a = 0.0
+		layer.add_child(b)
+		mo().to(b, "modulate:a", 1.0, MotionT.FADE)
+	elif bool(o.get("dim", true)):
 		var dim := dim_rect()
 		dim.name = "Dim"
 		dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		dim.modulate.a = 0.0
 		layer.add_child(dim)
 		mo().to(dim, "modulate:a", 1.0, MotionT.FADE)
+	var holder := Control.new()
+	holder.name = "Holder"
+	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	holder.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	layer.add_child(holder)
+	var pad := Vector4.ZERO
+	if bool(o.get("shadow", true)):
+		pad = CARD_SHADOW_PAD
+		var sh := NinePatchRect.new()
+		sh.name = "Shadow"
+		sh.texture = CARD_SHADOW
+		sh.patch_margin_left = 64
+		sh.patch_margin_top = 64
+		sh.patch_margin_right = 64
+		sh.patch_margin_bottom = 64
+		sh.self_modulate = Color(0, 0, 0, CARD_SHADOW_A)
+		sh.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		sh.set_anchors_preset(Control.PRESET_FULL_RECT)
+		holder.add_child(sh)
+		var cs: Variant = card.get_theme_stylebox("panel") if card.has_theme_stylebox_override("panel") else null
+		if cs is StyleBoxFlat:
+			(cs as StyleBoxFlat).shadow_size = 0   # (Luna's shadow in place of the box's own)
 	card.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	layer.add_child(card)
-	layer.set_meta("dialog_card", card)
+	holder.add_child(card)
+	layer.set_meta("dialog_card", holder)
 	if o.has("on_close"):
 		layer.set_meta("on_close", o.on_close)
-	var close := func() -> void: dialog_close(layer)
+	var born := Time.get_ticks_msec()
+	var hold_ms := int(float(o.get("hold", 0.0)) * 1000.0)
+	var tap: Callable = o.get("tap", Callable())
+	var close := func() -> void:
+		if Time.get_ticks_msec() - born >= hold_ms:
+			dialog_close(layer)
 	layer.set_meta("back", close)   # the phone's Back closes it (AppGuard.close_top_sheet)
 	layer.gui_input.connect(func(ev: InputEvent) -> void:
 		if ev is InputEventMouseButton and (ev as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT and not ev.pressed:
+			if Time.get_ticks_msec() - born < hold_ms or layer.has_meta("closing"):
+				return
+			if tap.is_valid() and bool(tap.call()):
+				return
 			dialog_close(layer))
 	var at: Variant = o.get("at", null)
+	var pv: Vector2 = o.get("pivot", Vector2(0.5, 0.5))
 	var place := func() -> void:   # (placed by hand: a Container would reset the scale the springs drive)
 		if not is_instance_valid(card) or not is_instance_valid(layer):
 			return
 		card.size = card.get_combined_minimum_size()
-		if at is Vector2:
-			card.position = at
-		else:
-			card.position = ((layer.size - card.size) * 0.5).round()
+		card.position = Vector2(pad.x, pad.y)
+		var cpos: Vector2 = at if at is Vector2 else ((layer.size - card.size) * 0.5).round()
+		holder.size = card.size + Vector2(pad.x + pad.z, pad.y + pad.w)
+		holder.position = cpos - Vector2(pad.x, pad.y)
+		holder.pivot_offset = card.position + card.size * pv   # (the card's own point, not the holder's)
+		holder.set_meta("pop_pivot", holder.pivot_offset / holder.size if holder.size.x > 0.0 and holder.size.y > 0.0 else pv)
 	card.minimum_size_changed.connect(place)
 	layer.resized.connect(place)
 	place.call()
-	pop_in(card, DIALOG_FROM, o.get("pivot", Vector2(0.5, 0.5)))
+	pop_in(holder, DIALOG_FROM, holder.get_meta("pop_pivot", pv))
 	mo().tag("dialog")
-	return {"layer": layer, "card": card, "close": close}
+	return {"layer": layer, "card": card, "holder": holder, "close": close}
 
 static func dialog_close(layer: Control) -> void:
 	if layer == null or not is_instance_valid(layer) or layer.has_meta("closing"):
 		return
 	layer.set_meta("closing", true)
+	layer.set_meta("closing_frame", Engine.get_process_frames())   # (frost.gd: a dim shown in this same frame shares its picture)
 	still_inside(layer)
 	layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var cb: Variant = layer.get_meta("on_close", null)
+	var cb: Variant = layer.get_meta("on_close") if layer.has_meta("on_close") else null
 	if cb is Callable and (cb as Callable).is_valid():
 		(cb as Callable).call()
 	if not layer.is_inside_tree() or DisplayServer.get_name() == "headless":
@@ -1274,7 +1323,7 @@ static func ic(name: String, fallback: String = "") -> Texture2D:
 
 static func _ic_load(name: String, fallback: String = "") -> Texture2D:
 	var p := "res://icons/%s.png" % name
-	if ResourceLoader.exists(p):
+	if ResourceLoader.has_cached(p) or ResourceLoader.exists(p):   # (phase 4: a picture already loaded skips the look on disk)
 		return load(p)
 	return load("res://icons/%s.png" % fallback) if fallback != "" and ResourceLoader.exists("res://icons/%s.png" % fallback) else null
 
@@ -1476,21 +1525,23 @@ static func go(from: Node, path: String) -> void:
 	else:
 		tree.change_scene_to_file(path)
 
-# Close a sheet or pop-up the house way: its dim (the first child) fades, everything else sinks and fades,
-# then it is freed. Safe to call twice.
+# Close a sheet or pop-up the house way. A house drawer (it has a SheetDrag) goes back down the way it came, from
+# wherever it is, with SETTLE (sheet_drag.gd leave); any other layer: its dim (the first child) fades, everything
+# else sinks and fades, then it is freed. Safe to call twice. A dismissal's on_close (set by sheet_frame as
+# "dismiss_cb") runs once the layer has gone.
 static func close_sheet(layer: Node) -> void:
 	if layer == null or not is_instance_valid(layer) or layer.is_queued_for_deletion() or layer.has_meta("closing"):
 		return
 	layer.set_meta("closing", true)
+	layer.set_meta("closing_frame", Engine.get_process_frames())   # (frost.gd: a dim shown in this same frame shares its picture)
 	still_inside(layer)
-	if not layer.is_inside_tree() or DisplayServer.get_name() == "headless":
-		layer.queue_free()
+	var drag: Variant = layer.get_meta("sheet_drag") if layer.has_meta("sheet_drag") else null
+	if drag is SheetDrag and is_instance_valid(drag):
+		(drag as SheetDrag).leave()   # (headless or out of the tree: it goes at once, on_close with it)
 		return
-	# a house sheet slides back down the way it came (from wherever a finger left it): sheet_drag.gd
-	var sl: Control = layer.get_meta("slider") as Control if layer.has_meta("slider") else null
-	var sp: Control = layer.get_meta("panel") as Control if layer.has_meta("panel") else null
-	if sl != null and is_instance_valid(sl):
-		SheetDrag.slide_out(layer as Control, sl, sp)
+	if not layer.is_inside_tree() or DisplayServer.get_name() == "headless":
+		_dismissed(layer)
+		layer.queue_free()
 		return
 	var tw := layer.create_tween().set_parallel(true)
 	var i := 0
@@ -1501,24 +1552,45 @@ static func close_sheet(layer: Node) -> void:
 			tw.tween_property(ctl, "modulate:a", 0.0, 0.16)
 			if i > 0:
 				tw.tween_property(ctl, "position:y", ctl.position.y + 46.0, 0.18).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
-			i += 1   # (Controls only: a pop-up now starts with its screen copy, which is not the dim)
-	tw.chain().tween_callback(layer.queue_free)
+			i += 1
+	tw.chain().tween_callback(func() -> void:
+		_dismissed(layer)
+		layer.queue_free())
+
+static func _dismissed(layer: Node) -> void:
+	var cb: Variant = layer.get_meta("dismiss_cb") if layer.has_meta("dismiss_cb") else null
+	layer.remove_meta("dismiss_cb")
+	if cb is Callable and (cb as Callable).is_valid():
+		(cb as Callable).call()
 
 # A sheet on its way out: every control INSIDE it stops answering a finger at once (2026-12-02 sweep). Its buttons
 # sit deep in the panel and stayed pressable while it slid out, so a quick second tap ran a purchase twice. The
 # layer keeps its own filter (a full-screen layer still takes that tap) and the sheet's body still takes a tap on
-# itself, so nothing behind a leaving sheet is pressed through it either.
+# itself, so nothing behind a leaving sheet is pressed through it either. What each control had is kept, so a
+# drawer caught on its way out (sheet_drag.gd) answers again: hear_again.
 static func still_inside(layer: Node) -> void:
-	_deaf(layer)
+	var saved: Array = []
+	_deaf(layer, saved)
+	if not layer.has_meta("deaf"):
+		layer.set_meta("deaf", saved)
 	var p = layer.get_meta("panel") if layer.has_meta("panel") else null
 	if is_instance_valid(p) and p is Control:
 		(p as Control).mouse_filter = Control.MOUSE_FILTER_STOP
 
-static func _deaf(n: Node) -> void:
+static func hear_again(layer: Node) -> void:
+	var saved: Array = layer.get_meta("deaf", [])
+	layer.remove_meta("deaf")
+	for pair in saved:
+		var a: Array = pair
+		if is_instance_valid(a[0]):
+			(a[0] as Control).mouse_filter = int(a[1]) as Control.MouseFilter
+
+static func _deaf(n: Node, saved: Array = []) -> void:
 	for c in n.get_children():
 		if c is Control:
+			saved.append([c, (c as Control).mouse_filter])
 			(c as Control).mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_deaf(c)
+		_deaf(c, saved)
 
 # =====================================================================================
 # THE ONE STANDARD FOR POP-UPS, SHEETS AND TOASTS (2026-11-30, Rudy: "consistency all over")
@@ -1553,56 +1625,90 @@ static func _deaf(n: Node) -> void:
 const BACK_SIZE := Vector2(76, 44)
 const SHEET_RADIUS := 28
 const SHEET_PAD := 18
+# Luna's soft shadows (phase 4; white on clear, tinted dark here): over a sheet's top edge, and round a dialog card
+const SHEET_SHADOW := preload("res://ui/shadow_sheet_top.png")
+const SHEET_SHADOW_H := 60.0
+const SHEET_SHADOW_A := 0.62
+const CARD_SHADOW := preload("res://ui/shadow_card.png")
+const CARD_SHADOW_A := 0.6
+const CARD_SHADOW_PAD := Vector4(38, 34, 38, 46)   # left, top, right, bottom: how far the picture reaches out of the card
 
 # the bare frame: dim + rising sheet + scrolling body + pinned foot. -> {layer, body, foot, close}
-static func sheet_frame(host: Control, on_close: Callable = Callable(), accent: Color = SURF_NONE) -> Dictionary:
+static func sheet_frame(host: Control, on_close: Callable = Callable(), accent: Color = SURF_NONE, o: Dictionary = {}) -> Dictionary:
+	# o (phase 4: every drawer of the game on this one frame): "name" (default "KitSheet"), "z" (20), "dim" (the dim's
+	# strength, 0.66), "lock" (true: it stays until its own buttons close it: no tap outside, the finger only
+	# stretches it; the Expedition station sheet), "rise" (false: shown in place, no opening: a drawer replacing
+	# another), "replaces" (the drawer it replaces: its frozen blur is kept), "pad" (side margins, SHEET_PAD),
+	# "top" (top margin, 8)
+	var locked: bool = bool(o.get("lock", false))
 	var layer := Control.new()
-	layer.name = "KitSheet"
+	layer.name = String(o.get("name", "KitSheet"))
 	layer.set_anchors_preset(Control.PRESET_FULL_RECT)
-	layer.z_index = 20
+	layer.z_index = int(o.get("z", 20))
 	host.add_child(layer)
+	# a dismissal (a tap outside, Back, a pull down): on_close runs once, when the drawer has gone (sheet_drag.gd: a
+	# drawer sent away can be caught again on its way out, and then on_close does not run)
 	var closer := func():
-		if on_close.is_valid() and is_instance_valid(layer) and not layer.has_meta("closing"):
-			on_close.call()
+		if not is_instance_valid(layer) or layer.has_meta("closing") or locked:
+			return
+		layer.set_meta("dismissed", true)
+		if on_close.is_valid():
+			layer.set_meta("dismiss_cb", on_close)
 		UIKit.close_sheet(layer)
-	# a FRESH copy of the screen right before the dim (2026-12-02, Rudy on the phone: the blur behind a pop-up showed
-	# Home, pixelated, while he was on the Base page): the dim's blur reads the screen copy, and without a copy of its
-	# own it read whatever copy was made last, frames or pages ago
-	var bbc := BackBufferCopy.new()
-	bbc.copy_mode = BackBufferCopy.COPY_MODE_VIEWPORT
-	layer.add_child(bbc)
 	var dim := Button.new()
+	dim.name = "Dim"
 	dim.set_meta("no_press", true)   # an overlay, not a button (no press, no tap sound)
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	var ds := StyleBoxFlat.new()
-	ds.bg_color = Color(0.01, 0.024, 0.055, 0.66)
-	for st in ["normal", "hover", "pressed", "focus"]:
+	ds.bg_color = Color(0.01, 0.024, 0.055, float(o.get("dim", 0.66)))
+	for st in ["normal", "hover", "pressed", "focus", "disabled"]:
 		dim.add_theme_stylebox_override(st, ds)
-	dim.pressed.connect(closer)
+	if not locked:   # (a locked drawer's dim only holds the page still: Back passes it to the page, as before)
+		dim.pressed.connect(closer)
+	dim.modulate.a = 0.0   # (it follows the sheet: sheet_drag.gd _paint)
 	layer.add_child(dim)
 	var slider := Control.new()   # the slider moves, so the sheet's own layout is never fought by the motion
+	slider.name = "Slider"
 	slider.set_anchors_preset(Control.PRESET_FULL_RECT)
 	slider.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(slider)
+	# Luna's soft shadow over the sheet's top edge (ui/shadow_sheet_top.png, white on clear, tinted dark here): the
+	# sheet lifts off the page. It fades with the dim.
+	var shade := TextureRect.new()
+	shade.name = "TopShadow"
+	shade.texture = SHEET_SHADOW
+	shade.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	shade.stretch_mode = TextureRect.STRETCH_SCALE
+	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	shade.self_modulate = Color(0, 0, 0, SHEET_SHADOW_A)
+	shade.modulate.a = 0.0
+	slider.add_child(shade)
 	var panel := PanelContainer.new()
+	var pad: int = int(o.get("pad", SHEET_PAD))
 	var ss := box(CARD, Color(1, 1, 1, 0.07), SHEET_RADIUS)
 	ss.corner_radius_bottom_left = 0
 	ss.corner_radius_bottom_right = 0
-	ss.shadow_color = Color(0, 0, 0, 0.5)
-	ss.shadow_size = 22
-	ss.content_margin_left = SHEET_PAD
-	ss.content_margin_right = SHEET_PAD
-	ss.content_margin_top = 8
+	ss.shadow_size = 0   # (the soft shadow is Luna's picture above)
+	ss.content_margin_left = pad
+	ss.content_margin_right = pad
+	ss.content_margin_top = int(o.get("top", 8))
 	var gest := NavDock.gesture_inset(host.get_viewport()) if host.is_inside_tree() else 0.0   # (2026-12-02 audit: the pinned Close sat on the swipe-home strip)
 	ss.content_margin_bottom = 22 + SheetDrag.LIP + gest   # (a lip below the screen: pulled up a little, no gap shows)
 	panel.add_theme_stylebox_override("panel", ss)
-	surface(dim, SURF_NONE, "dim")         # the page behind is pushed back, not blacked out (rule 7)
+	surface(dim, SURF_NONE, "dim")         # the page behind is pushed back and frosted, not blacked out (rule 7, frost.gd)
 	surface(panel, accent, "sheet")        # the sheet is lit from its top edge, in the colour of what it holds
 	panel.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 	panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	panel.offset_bottom = SheetDrag.LIP
 	panel.set_meta("lip", true)
 	slider.add_child(panel)
+	var place_shade := func() -> void:
+		if not is_instance_valid(shade) or not is_instance_valid(panel):
+			return
+		var wide: float = panel.size.x * 0.06
+		shade.position = Vector2(panel.position.x - wide, panel.position.y - SHEET_SHADOW_H + 8.0)
+		shade.size = Vector2(panel.size.x + wide * 2.0, SHEET_SHADOW_H)
+	panel.item_rect_changed.connect(place_shade)
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 12)
 	panel.add_child(col)
@@ -1631,8 +1737,17 @@ static func sheet_frame(host: Control, on_close: Callable = Callable(), accent: 
 	layer.set_meta("slider", slider)
 	layer.set_meta("panel", panel)
 	var drag := SheetDrag.attach(layer, dim, slider, panel, sc, closer)
-	if host.is_inside_tree() and DisplayServer.get_name() != "headless":
-		drag.rise()   # rises from just below the screen edge, by its own height, ease-out 0.28 s; the dim fades in with it
+	drag.locked = locked
+	drag.shadow = shade
+	var old: Variant = o.get("replaces", null)
+	if old is Control and is_instance_valid(old):
+		var od: Variant = (old as Control).get_node_or_null("Dim")
+		if od is CanvasItem and (od as CanvasItem).has_meta("frost") and dim.has_meta("frost"):
+			(dim.get_meta("frost") as Frost).adopt((od as CanvasItem).get_meta("frost") as Frost)
+	if host.is_inside_tree() and DisplayServer.get_name() != "headless" and bool(o.get("rise", true)):
+		drag.rise()   # rises by its own height with SPATIAL from the frame after it is built; the dim and frost follow it
+	else:
+		drag.open_now()
 	return {"layer": layer, "body": body, "foot": foot, "close": closer, "panel": panel, "drag": drag, "dim": dim}
 
 # rows of a list arrive one after the other (a fade only, 30 ms apart: safe inside any container or
@@ -2191,26 +2306,6 @@ void fragment() {
 	}
 }"
 
-const _SURF_DIM := "shader_type canvas_item;
-uniform sampler2D screen_tex : hint_screen_texture, filter_linear, repeat_disable;
-uniform float px = 1.0;
-void fragment() {
-	float a = COLOR.a;
-	// ten taps on a small disc (this renderer keeps no smaller copies of the screen to read a blur from)
-	vec3 b = vec3(0.0);
-	for (int i = 0; i < 10; i++) {
-		float fi = float(i) + 0.5;
-		float t = fi * 2.39996;
-		b += texture(screen_tex, SCREEN_UV + vec2(cos(t), sin(t)) * sqrt(fi / 10.0) * 5.0 * px * SCREEN_PIXEL_SIZE).rgb;
-	}
-	b *= 0.1;
-	b = mix(vec3(dot(b, vec3(0.3, 0.59, 0.11))), b, 0.8);
-	vec2 v = SCREEN_UV - vec2(0.5, 0.36);
-	float rim = clamp(dot(v, v) * 1.7, 0.0, 1.0);
-	vec3 tint = mix(vec3(0.03, 0.062, 0.135), vec3(0.006, 0.014, 0.036), rim);
-	COLOR = vec4(mix(b, tint, clamp(a * (0.9 + 0.22 * rim), 0.0, 1.0)), smoothstep(0.0, 0.25, a));
-}"
-
 const _SURF_DIM_LITE := "shader_type canvas_item;
 void fragment() {
 	vec2 v = SCREEN_UV - vec2(0.5, 0.36);
@@ -2261,7 +2356,7 @@ static func surface_mat(kind: String = "card", accent: Color = SURF_NONE, at: Ve
 		px = maxf(tree.root.get_final_transform().get_scale().x, 0.25)
 	match kind:
 		"dim":
-			m.shader = _surf_shader(_SURF_DIM if DIM_BLUR and not lite and not OS.has_feature("mobile") else _SURF_DIM_LITE)
+			m.shader = _surf_shader(_SURF_DIM_LITE)   # (the blurred dim wears its own frozen blur: frost.gd, phase 4)
 			m.set_shader_parameter("px", px)
 		"moment", "page":
 			m.shader = _surf_shader(_SURF_DEEP)
@@ -2281,9 +2376,10 @@ static func surface_mat(kind: String = "card", accent: Color = SURF_NONE, at: Ve
 static func surface(n: CanvasItem, accent: Color = SURF_NONE, kind: String = "card", at: Vector2 = Vector2(0.5, 0.34)) -> void:
 	if not SURFACES or n == null or DisplayServer.get_name() == "headless":
 		return
-	n.material = surface_mat(kind, accent, at)
-	if kind == "dim" and n is Control and (n.material as ShaderMaterial).shader == _surf_shader(_SURF_DIM):
-		_copy_before.call_deferred(n)
+	if kind == "dim" and Frost.enabled():
+		Frost.attach(n)   # (phase 4) the page behind, frozen and blurred once when it shows: frost.gd
+	else:
+		n.material = surface_mat(kind, accent, at)
 	n.remove_meta("surf_auto")
 
 # a StyleBoxFlat whose surface glows in `accent` (when the border is not that colour already)
@@ -2332,22 +2428,6 @@ static func _surf_accent(f: StyleBoxFlat) -> Color:
 		return Color(b.r, b.g, b.b, clampf(b.a * 1.3, 0.45, 1.0))
 	return SURF_NONE
 
-# A BLURRED DIM GETS ITS OWN FRESH SCREEN COPY (2026-12-02): the blur reads the last copy of the screen, and
-# without one just before it that copy could be frames or a whole page old (the phone showed Home behind a pop-up
-# on the Base page, pixelated, then a frozen frame as it closed). A BackBufferCopy is put right before every node
-# that wears the blurred dim, by hand or by the hook.
-static func _copy_before(ctl: Control) -> void:
-	if not is_instance_valid(ctl) or ctl.get_parent() == null or not ctl.is_inside_tree():
-		return
-	var par := ctl.get_parent()
-	var at := ctl.get_index()
-	if at > 0 and par.get_child(at - 1) is BackBufferCopy:
-		return
-	var bbc := BackBufferCopy.new()
-	bbc.copy_mode = BackBufferCopy.COPY_MODE_VIEWPORT
-	par.add_child(bbc)
-	par.move_child(bbc, ctl.get_index())
-
 static func _surf_is_dim(c: Color, ctl: Control) -> bool:
 	if c.a < 0.35 or c.a > 0.97 or c.get_luminance() > 0.08:
 		return false
@@ -2389,13 +2469,27 @@ static func _surf_auto(n, first: bool = false) -> void:
 		ctl.set_meta("surf_watch", true)
 		ctl.theme_changed.connect(func(): UIKit._surf_auto.call_deferred(ctl))
 	if mat != null:
-		ctl.material = mat
-		if mat.shader == _surf_shader(_SURF_DIM):
-			_copy_before.call_deferred(ctl)
+		if mat.shader == _surf_shader(_SURF_DIM_LITE) and Frost.enabled() and (_fading_in(ctl) or ctl.has_meta("frost")):
+			# (phase 4) a dim found by the hook gets the frozen blur too (frost.gd), when it is fading IN over a page that
+			# then holds still (a pop-up, the fight's pause and pick screens). A wash that is already up and only fades
+			# away while the page behind moves again (battle.gd _undim after a pick) keeps the plain tint: a frozen
+			# picture would hide the fight coming back to life under it.
+			Frost.attach(ctl)
+		else:
+			ctl.material = mat
 		ctl.set_meta("surf_auto", true)
 	elif own:
 		ctl.material = null
 		ctl.remove_meta("surf_auto")
+
+# is this control (with its parents) still nearly invisible: about to fade in?
+static func _fading_in(ctl: CanvasItem) -> bool:
+	var a := ctl.self_modulate.a
+	var n: Node = ctl
+	while n is CanvasItem:
+		a *= (n as CanvasItem).modulate.a
+		n = n.get_parent()
+	return a < 0.5
 
 # installed once on the tree (Flow._ready): every surface of every page gets its recipe as it is built
 static func surface_hook(tree: SceneTree) -> void:

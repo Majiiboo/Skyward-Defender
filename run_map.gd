@@ -1762,44 +1762,11 @@ func _sheet(kind: String, hdef: Dictionary = {}) -> VBoxContainer:
 	var def: Dictionary = hdef if not hdef.is_empty() else (PRIZE_DEF if kind == "prize" else Runs.KINDS[kind])
 	var col: Color = def.col
 	_sheets.mouse_filter = Control.MOUSE_FILTER_STOP
-	var layer := Control.new()
-	layer.set_anchors_preset(Control.PRESET_FULL_RECT)
-	layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_sheets.add_child(layer)
-	var dim := ColorRect.new()
-	dim.color = Color(0.01, 0.024, 0.055, 0.5)
-	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
-	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	layer.add_child(dim)
-	var slider := Control.new()
-	slider.set_anchors_preset(Control.PRESET_FULL_RECT)
-	slider.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	layer.add_child(slider)
-	var sheet := PanelContainer.new()
-	var ss := UIKit.box(UIKit.CARD, Color(col, 0.5), 28)
-	ss.corner_radius_bottom_left = 0
-	ss.corner_radius_bottom_right = 0
-	ss.border_width_bottom = 0
-	ss.content_margin_left = 16
-	ss.content_margin_right = 16
-	ss.content_margin_top = 16
-	# (final menu pass 2026-12-03: as every kit sheet, TAKE stays above the phone's swipe-home strip)
-	ss.content_margin_bottom = 26 + (NavDock.gesture_inset(get_viewport()) if is_inside_tree() else 0.0)
-	sheet.add_theme_stylebox_override("panel", ss)
-	sheet.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	sheet.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	slider.add_child(sheet)
-	dim.modulate.a = 0.0
-	dim.create_tween().tween_property(dim, "modulate:a", 1.0, 0.18)
-	slider.position.y = 460.0
-	slider.create_tween().tween_property(slider, "position:y", 0.0, 0.3).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	# it leaves the house way: slides back down the way it came (UIKit.close_sheet reads these). No drag to close
-	# here: a station sheet stays until he takes what it offers.
-	layer.set_meta("slider", slider)
-	layer.set_meta("panel", sheet)
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 12)
-	sheet.add_child(v)
+	# (phase 4) the house drawer, UIKit.sheet_frame, lit in the station's colour: it rises by its own height on the
+	# drawer's springs over the frozen, frosted board. Locked: it stays until he takes what it offers (no tap outside;
+	# a finger only stretches it and it settles back), and it leaves the house way when the station is used.
+	var fr := UIKit.sheet_frame(_sheets, Callable(), Color(col, 0.8), {"name": "StationSheet", "dim": 0.5, "lock": true, "pad": 16, "top": 10})
+	var v: VBoxContainer = fr.body
 	var head := HBoxContainer.new()
 	head.alignment = BoxContainer.ALIGNMENT_CENTER
 	head.add_theme_constant_override("separation", 8)

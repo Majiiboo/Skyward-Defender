@@ -3531,64 +3531,13 @@ func _weapons_screen(old: Control = null) -> void:
 	UIKit.cross_fade(old, layer)   # the rebuilt page fades in over the old one: what changed cross-fades, the rest never flickers
 
 # a sheet that slides over the lower part of the weapon page (a child of it, so it goes when the page does)
-func _weapon_sheet(wlayer: Control, slide: bool = true) -> VBoxContainer:
-	var layer := Control.new()
-	layer.name = "WeaponSheet"
-	layer.z_index = 5   # over the weapon tiles and their level pills
-	layer.set_anchors_preset(Control.PRESET_FULL_RECT)
-	wlayer.add_child(layer)
-	var dim := Button.new()
-	dim.set_meta("no_press", true)   # an overlay, not a button (no press, no tap sound)
-	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
-	var ds := StyleBoxFlat.new()
-	ds.bg_color = Color(0.01, 0.024, 0.055, 0.45)
-	for st in ["normal", "hover", "pressed", "focus", "disabled"]:
-		dim.add_theme_stylebox_override(st, ds)
-	layer.add_child(dim)
-	# the drawer rides on a slider. It rises and leaves the house way (SheetDrag.rise / slide_out, the same timings
-	# as every UIKit sheet: up 0.28 s ease-out by its own height, down the way it came, a flick keeps its speed)
-	var slider := Control.new()
-	slider.name = "Slider"   # found by name (a BackBufferCopy may be put before the dim)
-	slider.set_anchors_preset(Control.PRESET_FULL_RECT)
-	slider.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	layer.add_child(slider)
-	dim.pressed.connect(func():
-		dim.disabled = true
-		UIKit.close_sheet(layer))   # (slides down from wherever the finger left it: the slider and panel metas below)
-	if slide:
-		dim.modulate.a = 0.0   # (drag.rise() below fades it in with the sheet)
-	var sheet := PanelContainer.new()
-	var ss := UIKit.box(UIKit.CARD, Color(1, 1, 1, 0.08), 26)
-	ss.corner_radius_bottom_left = 0
-	ss.corner_radius_bottom_right = 0
-	ss.content_margin_left = 16
-	ss.content_margin_right = 16
-	ss.content_margin_top = 14
-	# (final menu pass 2026-12-03: as every kit sheet, its last button stays above the phone's swipe-home strip)
-	ss.content_margin_bottom = 20 + (NavDock.gesture_inset(wlayer.get_viewport()) if wlayer.is_inside_tree() else 0.0)
-	sheet.add_theme_stylebox_override("panel", ss)
-	sheet.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	sheet.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	slider.add_child(sheet)
-	var v := VBoxContainer.new()
+# (phase 4) the house drawer, UIKit.sheet_frame, no longer a hand copy of it: the same springs, finger, frost and
+# soft shadow as every drawer. A drawer replacing another in place (`replaces`, slide false) keeps its frozen blur.
+func _weapon_sheet(wlayer: Control, slide: bool = true, replaces: Control = null) -> VBoxContainer:
+	var fr := UIKit.sheet_frame(wlayer, Callable(), UIKit.SURF_NONE, {"name": "WeaponSheet", "z": 5, "dim": 0.45, "pad": 16, "top": 8,
+		"rise": slide, "replaces": replaces})   # (z 5: over the weapon tiles and their level pills)
+	var v: VBoxContainer = fr.body
 	v.add_theme_constant_override("separation", 10)
-	sheet.add_child(v)
-	var grip := ColorRect.new()   # the handle: this is a drawer, drag it down (or tap outside) to shut it
-	grip.color = Color(1, 1, 1, 0.5)
-	grip.custom_minimum_size = Vector2(44, 4)
-	grip.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	v.add_child(grip)
-	# drag it down to close (sheet_drag.gd): a lip below the screen so a pull upwards shows no gap
-	ss.content_margin_bottom += SheetDrag.LIP
-	sheet.offset_bottom = SheetDrag.LIP
-	sheet.set_meta("lip", true)
-	layer.set_meta("slider", slider)
-	layer.set_meta("panel", sheet)
-	var drag := SheetDrag.attach(layer, dim, slider, sheet, null, func():
-		if is_instance_valid(dim) and not dim.disabled:
-			dim.pressed.emit())
-	if slide:
-		drag.rise()
 	return v
 
 # what the Mastery button opens: how it fires, its mastery, the level cap, the reset
@@ -4112,19 +4061,16 @@ func _ascend_fx(id: String, from_star: int) -> void:
 
 # the same moment for anything on the rarity ladder (a hero, a turret, a drone body)
 func _rarity_fx(who: String, tex: Texture2D, from_star: int, star: int, perk_text: String, more_text: String) -> void:
+	# (phase 4) a UIKit.dialog: the backdrop is the moment's own (lit in the new rank colour, rule 7), the card is the
+	# face, its rays and the words; it opens and closes on the dialog's springs. The first beat cannot be skipped
+	# (hold 0.9 s); then a tap anywhere, or Back, closes it.
 	var col := Gates.step_color(star)
-	var layer := Button.new()
-	layer.set_anchors_preset(Control.PRESET_FULL_RECT)
-	var ls := StyleBoxFlat.new()
-	ls.bg_color = Color(0.01, 0.02, 0.05, 0.95)
-	for st in ["normal", "hover", "pressed", "focus", "disabled"]:
-		layer.add_theme_stylebox_override(st, ls)
-	layer.disabled = true   # no skipping the first beat
-	add_child(layer)
-	UIKit.surface(layer, col, "moment", Vector2(0.5, 0.4))   # lit in the new rank colour, not a flat black (rule 7)
-	layer.modulate.a = 0.0
-	layer.create_tween().tween_property(layer, "modulate:a", 1.0, 0.18)
-	var mid := Vector2(size.x * 0.5, size.y * 0.4)
+	var cw: float = minf(size.x - 32.0, 440.0)
+	var card := Control.new()
+	card.name = "RarityCard"
+	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.custom_minimum_size = Vector2(cw, 470.0)
+	var mid := Vector2(cw * 0.5, 150.0)
 	var rays := Control.new()
 	rays.position = mid
 	rays.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -4135,9 +4081,9 @@ func _rarity_fx(who: String, tex: Texture2D, from_star: int, star: int, perk_tex
 			rays.draw_colored_polygon(PackedVector2Array([Vector2.ZERO, Vector2(cos(a - w), sin(a - w)) * 420.0, Vector2(cos(a + w), sin(a + w)) * 420.0]), Color(col, 0.13 if i % 2 == 0 else 0.07))
 		rays.draw_circle(Vector2.ZERO, 96.0, Color(col, 0.16))
 		rays.draw_arc(Vector2.ZERO, 96.0, 0.0, TAU, 64, Color(col, 0.8), 2.0, true))
-	layer.add_child(rays)
+	card.add_child(rays)
 	rays.scale = Vector2(0.2, 0.2)
-	rays.create_tween().tween_property(rays, "scale", Vector2.ONE, 0.5).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	UIKit.mo().to(rays, "scale", Vector2.ONE, UIKit.MotionT.POP)
 	if not Perf.lite():
 		rays.create_tween().set_loops().tween_property(rays, "rotation", TAU, 24.0).from(0.0)
 	var face := TextureRect.new()
@@ -4148,15 +4094,15 @@ func _rarity_fx(who: String, tex: Texture2D, from_star: int, star: int, perk_tex
 	face.position = mid - Vector2(85, 85)
 	face.pivot_offset = Vector2(85, 85)
 	face.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	layer.add_child(face)
+	card.add_child(face)
 	face.scale = Vector2(0.5, 0.5)
-	face.create_tween().tween_property(face, "scale", Vector2.ONE, 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	UIKit.mo().to(face, "scale", Vector2.ONE, UIKit.MotionT.POP)
 	var col_box := VBoxContainer.new()
-	col_box.position = Vector2(24.0, mid.y + 118.0)
-	col_box.size = Vector2(size.x - 48.0, 0.0)
+	col_box.position = Vector2(0.0, mid.y + 118.0)
+	col_box.size = Vector2(cw, 0.0)
 	col_box.add_theme_constant_override("separation", 8)
 	col_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	layer.add_child(col_box)
+	card.add_child(col_box)
 	var was := UIKit.label("%s  ·  %s" % [who, Gates.step_name(from_star)], 14, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
 	var now_l := UIKit.title(Gates.step_name(star).to_upper(), 40, col.lerp(Color.WHITE, 0.2), HORIZONTAL_ALIGNMENT_CENTER)
 	var perk := UIKit.label(perk_text, 16, UIKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
@@ -4171,16 +4117,10 @@ func _rarity_fx(who: String, tex: Texture2D, from_star: int, star: int, perk_tex
 		tw.tween_interval(0.25 + 0.16 * i + (0.5 if l == tap else 0.0))
 		tw.tween_property(l, "modulate:a", 1.0, 0.25)
 		i += 1
+	UIKit.dialog(self, card, {"name": "RarityMoment", "z": 50, "bg": UIKit.moment_bg(col, Vector2(0.5, 0.4), 0.95), "shadow": false, "hold": 0.9})
 	Sfx.play("ascend")
 	if _plat:
 		_plat.flash()
-	get_tree().create_timer(0.9).timeout.connect(func():
-		if is_instance_valid(layer):
-			layer.disabled = false)
-	layer.pressed.connect(func():
-		var out := layer.create_tween()
-		out.tween_property(layer, "modulate:a", 0.0, 0.2)
-		out.tween_callback(layer.queue_free))
 
 # capture hook (tools/dev/capture.gd CAP_CALL="_dbg_ascend"): the ASCEND moment for the hero in view
 func _dbg_ascend() -> void:
@@ -5002,7 +4942,7 @@ func _chip_sheet(wlayer: Control, hid: String, item: String, slot: int, pick: St
 	var now: Array = Chips.fitted(data, hid, cls, lv)
 	if pick == "-":
 		pick = String(now[slot])
-	var v := _weapon_sheet(wlayer, old == null)
+	var v := _weapon_sheet(wlayer, old == null, old as Control)
 	v.add_child(UIKit.popup_title("Slot %d" % (slot + 1)))
 	var grid := GridContainer.new()
 	grid.columns = 5
@@ -5117,8 +5057,8 @@ func _chip_sheet(wlayer: Control, hid: String, item: String, slot: int, pick: St
 		_write_data(d)
 		Sfx.play("upgrade")
 		var sh := wlayer.get_node_or_null("WeaponSheet")   # the drawer drops away while the page behind it changes
-		if sh != null and sh.get_node_or_null("Slider") != null and not Perf.lite():
-			sh.create_tween().tween_property(sh.get_node("Slider"), "position:y", 640.0, 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		if sh != null:
+			UIKit.close_sheet(sh)   # (phase 4: the house close, a SETTLE spring down from where it is)
 		_weapons_screen(wlayer))
 	v.add_child(go)
 

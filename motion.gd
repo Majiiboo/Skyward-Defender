@@ -102,12 +102,15 @@ func _ready() -> void:
 	# tree for them on the frame a motion settled (2-3 ms on this PC, the worst frame of a tab slide)
 	var tree := get_tree()
 	tree.node_added.connect(func(n: Node) -> void:
-		if n is SubViewport:
+		if n is SubViewport and not n.has_meta("frost"):   # (phase 4: the frozen blur's passes draw once and idle)
 			_subvp += 1)
 	tree.node_removed.connect(func(n: Node) -> void:
-		if n is SubViewport:
+		if n is SubViewport and not n.has_meta("frost"):
 			_subvp = maxi(_subvp - 1, 0))
 	_subvp = tree.root.find_children("*", "SubViewport", true, false).size()
+	# (phase 4) the frozen blur's passes are made and their shaders compiled a moment after start, not on the first
+	# sheet's open frame (frost.gd prewarm; nothing in battery saver or headless)
+	tree.create_timer(1.0).timeout.connect(func() -> void: Frost.prewarm(get_tree()))
 
 # ================================================================================================ springs
 
