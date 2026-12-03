@@ -644,6 +644,7 @@ func _write_save(patch: Dictionary) -> void:
 
 func _start_stage() -> void:
 	stat_peak = 0
+	_boss_falling = false
 	waves = Promotion.waves(promo) if promo >= 0 else (Promotion.etrial_waves(int(etrial.step)) if not etrial.is_empty() else StageData.waves(stage))
 	if daily:
 		waves = Promotion.daily_waves(stage)   # Today s Mission: the stage s waves in the scenario s shape
@@ -3623,12 +3624,13 @@ func _kill(e: Dictionary) -> void:
 	elif int(def.xp_tier) >= 1:
 		hitstop = maxf(hitstop, 0.05)
 	pass   # (a shout text stood here: trimmed, Rudy 2026-11-18: less clutter)
-	_ways_kill(e)   # FAMILY WAYS: a wreck to salvage, a drop of lava
-	# a Drifter bursts into spore pods that drift down at the base
-	for k in int(def.get("spores", 0)):
-		var pod := _make_enemy(String(def.get("spawns_on_death", "spore")), e.pos)   # a Hulk bursts into Junk Bolts
-		pod.vel = Vector2(rng.randf_range(-70.0, 70.0), rng.randf_range(-70.0, -30.0))
-		spawned.append(pod)
+	if not e.get("boom_kill", false):   # (a bug that dies in a planet boss's burst leaves nothing that fights on)
+		_ways_kill(e)   # FAMILY WAYS: a wreck to salvage, a drop of lava
+		# a Drifter bursts into spore pods that drift down at the base
+		for k in int(def.get("spores", 0)):
+			var pod := _make_enemy(String(def.get("spawns_on_death", "spore")), e.pos)   # a Hulk bursts into Junk Bolts
+			pod.vel = Vector2(rng.randf_range(-70.0, 70.0), rng.randf_range(-70.0, -30.0))
+			spawned.append(pod)
 	var tier: int = int(def.xp_tier)
 	var count: int = 1
 	if _is_boss(e):
@@ -3711,6 +3713,8 @@ func _gain_xp(amount: float) -> void:
 	if _rc_on:   # an Expedition under its own cards: nothing levels inside a fight
 		return
 	run_xp += amount
+	if _boss_falling:   # her rain of gems as the stage ends opens no pick (kept: an Expedition's next wave levels on its first gem)
+		return
 	var need := _xp_need()
 	if run_xp >= need:
 		run_xp -= need
@@ -3736,7 +3740,7 @@ func _xp_need() -> float:
 # ------------------------------------------------------------------ damage, effects, end
 
 func _hurt_base(amount: float, soft: bool = false) -> void:   # soft = a small steady nibble (a Hive picker): no jolt, no card or perk fires
-	if _preview or _outro_t >= 0.0 or stage_cleared or game_over:   # the stage is won (or over): a glob still falling does nothing (sweep 2026-12-02)
+	if _preview or _outro_t >= 0.0 or stage_cleared or game_over or _boss_falling:   # the stage is won (or over), or its planet boss is going down: a glob still falling does nothing (sweep 2026-12-02)
 		return
 	if soft:
 		if _pulse_live > 0.0:
@@ -3793,7 +3797,7 @@ func _shield_broke() -> void:
 
 # true = the hit landed (a dodge, the Guard drone, Out of Phase, the moments after a hit and a won stage stop it)
 func _hurt_pilot(amount: float = GOO_DMG) -> bool:
-	if _preview or _outro_t >= 0.0 or stage_cleared or game_over:   # the stage is won: he cannot dodge in his closing flight, so nothing lands (sweep 2026-12-02)
+	if _preview or _outro_t >= 0.0 or stage_cleared or game_over or _boss_falling:   # the stage is won (or its planet boss is going down): he cannot dodge in his closing flight, so nothing lands (sweep 2026-12-02)
 		return false
 	if inv_t > 0.0:
 		return false
@@ -11744,6 +11748,7 @@ func _boss_scene_hud(e: Dictionary) -> void:
 # true = this function has dealt with her this frame (she stays on the field while it plays).
 const BOSS_DIE_T := 1.3
 const BOSS_DIE_LOOT := 1.9      # seconds after the burst for the rain to fly in
+var _boss_falling := false   # a planet boss is going down (her last health gone, the burst, the rain) with no other boss left: nothing hurts him or the base, no card pick opens (2026-12-03)
 
 func _boss_defeat_step(e: Dictionary, delta: float, live: Array) -> bool:
 	if not e.has("dying"):
@@ -11751,6 +11756,10 @@ func _boss_defeat_step(e: Dictionary, delta: float, live: Array) -> bool:
 			return false
 		e["dying"] = 0.0
 		e["burst_t"] = 0.0
+		_boss_falling = true
+		for o in enemies:   # (a Boss Rush pair: while the other one fights on, the fight goes on as usual)
+			if _is_boss(o) and int(o.id) != int(e.id) and float(o.hp) > 0.0:
+				_boss_falling = false
 		e.erase("lock")
 		e.laying = 0.0
 		enemy_bullets.clear()
@@ -11784,6 +11793,7 @@ func _boss_defeat_step(e: Dictionary, delta: float, live: Array) -> bool:
 		for o in enemies:   # every small bug left dies with her
 			if not _is_boss(o) and o.type != "crate" and float(o.hp) > 0.0:
 				o.hp = 0.0
+				o["boom_kill"] = true   # (it leaves no drip, wreck or spores behind: _kill)
 		wave_queue.clear()
 		_runner_due.clear()
 		_lanes.clear()
@@ -11833,6 +11843,8 @@ func _boss_defeat_step(e: Dictionary, delta: float, live: Array) -> bool:
 		_vacuum_t = maxf(_vacuum_t, 0.3)   # the rain flies to him
 	if since < BOSS_DIE_LOOT and not (since > 1.0 and gems.is_empty()):
 		live.append(e)
+	else:
+		_boss_falling = false   # she is gone: the fight (an Expedition's next wave) is as usual again
 	return true   # (not kept once the rain is in: the wave is over and the stage ends as it does today)
 
 # her own big pieces thrown out with the chunks: wings, claws, arms (the artist's pictures, as they are)

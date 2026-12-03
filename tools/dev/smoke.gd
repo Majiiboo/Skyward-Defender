@@ -5362,3 +5362,18 @@ func _check_gameplay_polish() -> void:
 	_expect(bsrc.contains("if b.pos.y < FIELD_H + 20.0 and b.pos.y > -80.0 and b.pos.x > -80.0 and b.pos.x < FIELD_W + 80.0:"), "polish: enemy shots off the top or a side are dropped")
 	# 7. a boss never starts her brood in the middle of her own move
 	_expect(bsrc.contains("not e.has(\"lock\") and not e.has(\"sig\") and not e.has(\"charge\") and int(e.get(\"atk_left\", 0)) <= 0:"), "polish: a boss lays only between her moves")
+	# 8-9. while a planet boss goes down nothing hurts him or the base, her bugs leave nothing behind, no pick opens
+	var bn = load("res://battle.gd").new()
+	bn._boss_falling = true
+	bn.pilot_hp = 50.0
+	bn.hull = 40.0
+	bn.shield = 0.0
+	var hit: bool = bn._hurt_pilot(30.0)
+	bn._hurt_base(30.0)
+	bn.run_xp = 0.0
+	bn.run_level = 1
+	bn._gain_xp(5000.0)
+	_expect(not hit and is_equal_approx(float(bn.pilot_hp), 50.0) and is_equal_approx(float(bn.hull), 40.0), "polish: nothing hurts him or the base while a planet boss goes down")
+	_expect(int(bn.run_level) == 1 and float(bn.run_xp) >= 5000.0, "polish: her gems open no pick while she goes down (the XP is kept)")
+	bn.free()
+	_expect(bsrc.contains("if not e.get(\"boom_kill\", false):") and bsrc.contains("o[\"boom_kill\"] = true") and bsrc.contains("_boss_falling = false   # she is gone"), "polish: bugs killed by her burst drop no lava, wreck or spores; the flag clears when she is gone")
