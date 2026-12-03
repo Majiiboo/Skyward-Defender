@@ -74,6 +74,23 @@ const SPECS := {
 		},
 		"jets": [Vector2(555, 660)],
 	},
+	# Hollow: techwear hood with the green halo is his head; the armoured back and the ragged cape strips on both
+	# sides his body (his normal "tatters" extra is painted in here); no jets, he drifts
+	"hollow_neon": {
+		"src": "res://art_src/skins_in/hollow_neon_fight_whole.png",
+		"key": [10.0, 20.0],
+		"out": "res://heroes/hollow/skins/neon/fight/",
+		"origin": Vector2(540, 455), "len": 665.0,   # halo top (135) to soles (800)
+		"pieces": {
+			"helmet": {"pivot": Vector2(525, 320), "poly": [Vector2(352, 178), Vector2(370, 128), Vector2(470, 100), Vector2(560, 98), Vector2(640, 120), Vector2(652, 180), Vector2(636, 210), Vector2(646, 250), Vector2(674, 300), Vector2(674, 370), Vector2(652, 410), Vector2(612, 446), Vector2(540, 456), Vector2(470, 452), Vector2(424, 432), Vector2(394, 400), Vector2(381, 340), Vector2(393, 260), Vector2(418, 216), Vector2(388, 202)]},
+			"body": {"pivot": Vector2(540, 455), "poly": [Vector2(440, 450), Vector2(480, 444), Vector2(610, 440), Vector2(652, 450), Vector2(702, 520), Vector2(748, 590), Vector2(732, 612), Vector2(690, 582), Vector2(660, 562), Vector2(640, 582), Vector2(500, 586), Vector2(470, 576), Vector2(440, 602), Vector2(400, 652), Vector2(372, 694), Vector2(348, 652), Vector2(380, 600), Vector2(420, 540), Vector2(444, 500)]},
+			"flipper": {"pivot": Vector2(448, 505), "poly": [Vector2(310, 520), Vector2(340, 504), Vector2(400, 488), Vector2(440, 476), Vector2(460, 500), Vector2(454, 532), Vector2(410, 542), Vector2(360, 550), Vector2(328, 558)]},
+			"arm": {"pivot": Vector2(655, 445), "hand": Vector2(720, 315), "poly": [Vector2(638, 452), Vector2(654, 410), Vector2(680, 370), Vector2(690, 330), Vector2(698, 298), Vector2(732, 290), Vector2(754, 320), Vector2(742, 352), Vector2(716, 386), Vector2(702, 422), Vector2(676, 452), Vector2(656, 466)]},
+			"leg_l": {"pivot": Vector2(500, 590), "poly": [Vector2(462, 580), Vector2(546, 580), Vector2(540, 640), Vector2(526, 690), Vector2(526, 762), Vector2(500, 778), Vector2(458, 772), Vector2(456, 700), Vector2(470, 640)]},
+			"leg_r": {"pivot": Vector2(595, 590), "poly": [Vector2(546, 580), Vector2(640, 574), Vector2(656, 630), Vector2(642, 690), Vector2(630, 760), Vector2(616, 804), Vector2(558, 802), Vector2(552, 740), Vector2(560, 690), Vector2(548, 640)]},
+		},
+		"jets": [],
+	},
 }
 
 # colourways painted over the SAME fight picture (checked with tools/dev/piece_align.gd: shift 0, 0): the look's
@@ -99,7 +116,10 @@ func _cut(key: String, sp: Dictionary) -> void:
 		print(key, ": no picture at ", sp.src)
 		return
 	src.convert(Image.FORMAT_RGBA8)
-	var keyed := _solid(src, 1.0, 5.0, 3)   # a black street look on black: key only the true black (cut_pose.gd TIGHT_KEY_LOOKS)
+	# a black street look on black: key only the true black (cut_pose.gd TIGHT_KEY_LOOKS); a look painted in a cloud of
+	# dim smoke (Hollow) sets "key": [lo, span] higher so the smoke goes and the cut lines do not show as dark shapes
+	var k: Array = sp.get("key", [1.0, 5.0])
+	var keyed := _solid(src, float(k[0]), float(k[1]), 3)
 	var out := String(sp.out)
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(out))
 	var w := keyed.get_width()

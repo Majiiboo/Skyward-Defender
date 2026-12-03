@@ -262,6 +262,20 @@ const LOOK_SETS := {
 		"top_scale": 1.04,                 # his normal picture is len 650
 		"extras": [],                      # the antenna is part of the hood here; no hose on the street look
 	},
+	# Hollow's Neon Runner (cut_skin_fight.gd hollow_neon): hood with the green halo, cape strips in the body
+	"hollow/neon": {
+		"origin": Vector2(540, 455), "len": 665.0,
+		"body":    {"at": Vector2(540, 455), "pv": Vector2(0.451, 0.063)},
+		"helmet":  {"at": Vector2(525, 320), "pv": Vector2(0.527, 0.614)},
+		"flipper": {"at": Vector2(448, 505), "pv": Vector2(0.913, 0.357)},
+		"arm":     {"at": Vector2(655, 445), "pv": Vector2(0.155, 0.875), "rot": 0.46, "top_rot": 0.46, "skew": -0.46, "hand": 0.826},
+		"leg_l":   {"at": Vector2(500, 590), "pv": Vector2(0.489, 0.055)},
+		"leg_r":   {"at": Vector2(595, 590), "pv": Vector2(0.446, 0.073)},
+		"jets":    [],
+		"splay": 0.0,                      # her legs are painted apart already
+		"top_scale": 1.07,                 # his normal picture is len 620
+		"extras": [],                      # the cape strips are painted into the body piece here
+	},
 }
 static var _kits := {}
 
