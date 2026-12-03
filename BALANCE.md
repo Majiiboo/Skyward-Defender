@@ -895,10 +895,10 @@ drone pilot Lv.8.
 | OPEN_AT | runs.gd | 16,20,24,27,31,35,38,42,46,50,54,58 | Stage needed for expedition n | expedition |
 | LIVES | runs.gd | 3 | Lives an attempt | - |
 | LIFE_MEND / LIFE_EASE | runs.gd | 0.5 / 0.8 | Lost life lifts to 50%; bugs x0.8 per life lost | lives |
-| DIFF | runs.gd | 11,15,19,20,24,26,27,29,30,32,33,34 | Campaign stage each expedition borrows | expedition |
+| DIFF | runs.gd | 11,15,19,20,23,26,27,29,30,32,33,34 | Campaign stage each expedition borrows | expedition |
 | RUN_HP / STEP_HP | runs.gd | 0.6 / 0.12 | Base ease; +12% per row | row |
 | STAGE_UPS | runs.gd | table per expedition | Health per board vs board 1 | board |
-| EXP_HP / EXP_LATE | runs.gd | 0.06 / 0.25 from 8 | Health per expedition | expedition |
+| EXP_HP / EXP_LATE | runs.gd | 0.06 / 0.4 from 8 | Health per expedition | expedition |
 | ELITE_HP / CHAMP_HP | runs.gd | 1.5 / 2.0 | Elite x1.5, champion x3.0 | - |
 | RAGE_CHANCE | runs.gd | 0.35 + 0.03/exp, max 0.6, from 5 | Enraged pack chance | expedition |
 | HIT_STEPS | runs.gd | 0,0,0,0.15, then 0.45 | Hits grow per board | board |
@@ -910,8 +910,8 @@ drone pilot Lv.8.
 | Dial | File | Value | What it does | Scales by |
 |---|---|---|---|---|
 | HORDE_FROM | modes.gd | 12 | Horde opens | - |
-| HP_STEP / HP_LATE | horde.gd | 0.08 / 1.18 from wave 6 | Bug health per wave | wave |
-| COUNT_STEP / MAX | horde.gd | 0.05 / 3.0 | More bugs per wave | wave |
+| HP_STEP / HP_LATE | horde.gd | 0.05 / 1.10 from wave 8 | Bug health per wave | wave |
+| COUNT_STEP / MAX | horde.gd | 0.03 / 3.0 | More bugs per wave | wave |
 | BOSS_EVERY | horde.gd | 10 | Boss every 10th wave | wave |
 | MILE | horde.gd | 5 | Crystals 5+5(m/5) and a key_u per milestone, once | wave |
 | horde run drop | battle.gd | barrel + rotor per 10 waves (key_u removed 2026-12-02) | Every run, won or lost | wave |
@@ -924,8 +924,8 @@ drone pilot Lv.8.
 | Dial | File | Value | What it does | Scales by |
 |---|---|---|---|---|
 | PER_RANK | promotion.gd | 0.06 | +6% damage and base per rank (max +60%) | rank |
-| rank trials | promotion.gd | 10 ranks, health x1.3-1.95 | Trial difficulty | rank |
-| ETRIAL_HP | promotion.gd | 1.2-1.6 | Element trials at 10-50 | step |
+| rank trials | promotion.gd | 10 ranks, health x1.3-1.95, bugs x1.3 (ranks 1-2), 1.7-2.8 (3-10) | Trial difficulty | rank |
+| ETRIAL_HP / ETRIAL_COUNT | promotion.gd | 1.2-1.6 / 1.2,1.2,1.2,2.4,2.6 | Element trials at 10-50 | step |
 | ETRIAL_SHARDS | promotion.gd | 10, 15, 20, 30, 40 | Element trial shards | step |
 | DAILY_HP | promotion.gd | 1.15 | Today's Mission bug health | - |
 | EVENT_HP | events.gd | 1.1 | Weekly event bug health | - |
@@ -951,13 +951,20 @@ drone pilot Lv.8.
   of fights about the same. Promotion trials (rank index 2 and 5, 8 fights): 8/8 both ways,
   lowest shield 43% / 80% new against 20% / 60% old: a little easier. Element trials, the
   daily and events were not measured (no sim for them).
+- 2026-12-02 REVIEW-modes-2 (after difficulty pass 2, then re-tuned; human, Rook): expeditions
+  1-12 at their OPEN_AT kits won 7, 7, 8, 7 / 13 of 16 / 7, 7, 6 of 8 / 13, 13, 10, 8 of 16
+  (88% early, 50% at 12). Horde (expect kit) waves 26 / 30 / 29 / 36 / 34 at stages 20-60,
+  6.5 to 9 min (was 16-20 waves, 4-5.5 min after pass 2). Boss Rush 22-26 rounds, 7-11 min.
+  Rank trials, expected kit 79 of 80, economy kit 25 of 30 (losses at ranks 5-9). Element
+  trials 4-5 8/8 with the lowest shield 31-45% (was 65-73%). Mission 126 of 126. The modes
+  have NO campaign crowd (battle _crowd), so bug health barely moves them; bug numbers do.
 - Never measured: the coin balance of Horde, Boss Rush, Elite and the Expedition.
 
 **Open questions**
-- Expedition 12: try DIFF[11] 34 -> 33 (suggested, not measured).
+- Expedition 12: DIFF[11] 34 -> 33 no longer needed (2026-12-02 modes re-check: 12 won 8 of 16 after EXP_LATE 0.4).
 - The Capacitor field work still cuts Pulse and ability waits 15%, against the 2026-12-02
   "no cooldown card" decision. Does it count?
-- Expeditions measured before the new evolution rule. Re-measure.
+- Expeditions re-measured after the evolution rule and difficulty pass 2 (REVIEW-modes-2.md).
 
 ---
 
@@ -1096,3 +1103,8 @@ One row per dial change. Fill "measured result" after the re-measure.
 | 2026-12-02 (round 2) | BOSS_TUNE 50 hp (battle.gd) | 0.75 | 1.15 | Stage 50 won 23-24 of 24 by hand; the 50 -> 60 boss step was 2.1x | 50 hp 0.95 / 1.15 / 1.3: by hand 24 / 23 / 21 of 24 (the boss is not where 50 is lost); final 22/24, boss kill 134 -> 186 s; step to 60 now 1.37x |
 | 2026-12-02 (round 2) | FAMILY_COUNT Sentinel (stage_data.gd) | 0.78 | 0.9 | Stage 55 won 23-24 of 24 by hand | 0.85 / 0.9 / 0.95: stage 55 21 / 19 / 20 of 24, stage 60 21 / 18 / 18; final 55 20/24, 60 19-20/24 |
 | 2026-12-02 (round 2) | AUTO_LATE (battle.gd) | 0.70 | 0.65 | T3 at stage 60: AUTO won 38 of 48, by hand 39 of 48 | AUTO at 60: 22 of 32 (69%); at 50 9/16, at 55 12/16 |
+| 2026-12-02 (modes re-check) | EXP_LATE (runs.gd) | 0.25 | 0.4 | After difficulty pass 2 expeditions 9-12 were won 14, 12, 13, 10 of 16 (late not a real challenge) | REVIEW-modes-2, same seeds: 13, 13, 10, 8 of 16 |
+| 2026-12-02 (modes re-check) | DIFF[4] (runs.gd) | 24 | 23 | The biggest step of the ladder (20 -> 24) | expedition 5: 12 -> 13 of 16 (noise-sized) |
+| 2026-12-02 (modes re-check) | HP_STEP / HP_LATE / LATE_FROM / COUNT_STEP (horde.gd) | 0.08 / 1.18 / 6 / 0.05 | 0.05 / 1.10 / 8 / 0.03 | A run lasted 3.8-5.5 min (waves 16-20) after pass 2 | waves 26-36, 6.5-9 min at stage-20..60 kits; +105 crystals and 3 key_u (maybe a key_e at 40) of milestones, once a player |
+| 2026-12-02 (modes re-check) | RANKS count (promotion.gd) | 1.3, 1.3, 1.3, 1.3, 1.3, 1.35, 1.4, 1.45, 1.5, 1.6 | 1.3, 1.3, 1.7, 2.4, 2.4, 2.4, 2.0, 2.6, 2.7, 2.8 | Every rank won 4/4, shield mostly above half; health x2.4 changed nothing | expected kit 79/80 (lowest shield down on 3, 5, 6, 7), economy kit 25/30; fights up to 226 s (was 164) |
+| 2026-12-02 (modes re-check) | ETRIAL_COUNT (promotion.gd; now one per step) | 1.2 | 1.2, 1.2, 1.2, 2.4, 2.6 | Steps 4-5 won 12/12 with the shield never below half | steps 4-5 8/8, lowest shield 45% / 31% |

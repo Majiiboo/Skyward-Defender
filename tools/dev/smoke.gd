@@ -1969,7 +1969,7 @@ func _check_horde_climb() -> void:
 	for k in 40:
 		_expect(Horde.hp(k) > last and Horde.count(k) >= Horde.count(maxi(k - 1, 0)), "Horde wave %d is tougher than the one before" % (k + 1))
 		last = Horde.hp(k)
-	_expect(Horde.hp(24) > 40.0 and Horde.hp(9) < 4.0, "the climb is gentle for ten waves and a wall by the 25th (x%.1f at 10, x%.0f at 25)" % [Horde.hp(9), Horde.hp(24)])
+	_expect(Horde.hp(39) > 40.0 and Horde.hp(9) < 4.0, "the climb is gentle for ten waves and a wall by the 40th (x%.1f at 10, x%.0f at 40)" % [Horde.hp(9), Horde.hp(39)])   # (was "by the 25th" until the 2026-12-02 modes re-check, REVIEW-modes-2.md: runs now end at waves 26-36)
 	_expect(Horde.boss_at(20, 9).size() == 2 and Horde.boss_at(20, 8).is_empty(), "a boss closes every tenth wave")
 	var s := {"crystals": 0}
 	var r := Horde.finish(s, 12, 50)
