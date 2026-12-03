@@ -450,6 +450,7 @@ func _ready() -> void:
 	for n in FX_NAMES:
 		_fx_tex[n] = load("res://fx/%s.png" % n)
 	_bfx_load()   # Luna s boss shots (fx/boss/)
+	_mx.setup()   # Luna s motion extras (motion_fx.gd, fx/motion/)
 	# Luna s effects pack 1 (tools/cut_fx1.gd -> fx/pack1/): each picture replaces a code-drawn shape
 	# when it is there; the code shapes stay as the fallback
 	for n in P1_NAMES:
@@ -2774,6 +2775,7 @@ func _update_bullets(delta: float) -> void:
 					var hpic := _shot_fx("hit") if hsh != "" else ""   # Luna's frost splash when it is painted
 					var hsize: float = (float(hfeel.hit) if hsh != "" else 26.0) * (1.35 if b.get("big", false) and hsh == "pellet" else 1.0)
 					_fx_add(hpic if hpic != "" else "impact", b.pos, hsize * (1.5 if hpic != "" else 1.0), 0.24, rng.randf() * TAU, 1.6, Color.WHITE if hpic != "" else hcol)
+					_mx.spark(b.pos, hcol, hsize * 1.3)   # Luna s three-frame flash (pooled)
 					if hsh != "":
 						_shot_bits(b.pos, 3 if hsh == "ball" else 1, 90.0)
 					if hsh == "ball":   # the snowball bursts: a second, slower puff around the first
@@ -2933,6 +2935,8 @@ func _update_bullets(delta: float) -> void:
 			continue
 		if Backdrop.inside_field(Vector2(FIELD_W / 2, BASE_Y), DOME_RX, DOME_RY, b.pos):
 			if not b.get("nobase", false):   # a shot aimed at the hero (the Wrecker's rivets) dies on the field harmlessly
+				if shield > 0.0 and _pulse_live <= 0.0:
+					_mx.ripple(b.pos, MotionFx.shield_col(elite, _theme_col))   # a ring where it lands
 				_hurt_base(8.0)
 			_burst(b.pos, 6.0, Color(0.18, 0.9, 1.0), 4)
 			continue
@@ -3266,6 +3270,8 @@ func _update_enemies(delta: float) -> void:
 			_kill(e)
 			continue
 		if not _is_boss(e) and Backdrop.inside_field(centre, DOME_RX, DOME_RY, e.pos):
+			if shield > 0.0 and _pulse_live <= 0.0:
+				_mx.ripple(Vector2(e.pos), MotionFx.shield_col(elite, _theme_col))
 			_hurt_base((RUNNER_DMG * (0.5 if _base_perks.has("plating") else 1.0)) if e.has("runner") else float(def.get("base_dmg", 10.0)))
 			if _bcards.has("spiked_hull"):
 				_bc_spikes(e.pos)
@@ -3592,6 +3598,8 @@ func _hurt_base(amount: float, soft: bool = false) -> void:   # soft = a small s
 		Sfx.play("shield")
 		shield = maxf(shield - amount, 0.0)
 		if shield <= 0.0: Sfx.play("shield_break")
+		if shield <= 0.0:   # Luna s shell bursts into its eight shards
+			_mx.shatter(Vector2(FIELD_W * 0.5, BASE_Y), DOME_RX, DOME_RY, MotionFx.shield_col(elite, _theme_col))
 		if shield <= 0.0:
 			_evo_aegis()   # Aegis Dome (Shield Generator Lv.10): the breaking shield bursts
 		if shield <= 0.0 and _base_perks.has("shield_gen") and not _dome_used:   # Shield Generator Lv.5: it comes back once
@@ -3690,6 +3698,7 @@ func _flush_dmg(id: int = -1) -> void:
 
 func _step_effects(delta: float) -> void:
 	_flush_dmg()
+	_mx.step(delta)
 	var live_fx: Array = []
 	for f in fxs:
 		f.life -= delta
@@ -4958,6 +4967,7 @@ func _cards_leave(id: String) -> void:
 			tw.tween_property(ctl, "position", to - ctl.size * 0.5, 0.28).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
 			tw.tween_property(ctl, "scale", Vector2(s, s), 0.28).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
 			tw.tween_property(ctl, "modulate:a", 0.0, 0.08).set_delay(0.22)
+			MotionFx.card_glint(ctl, 0.24)   # Luna s shine sweeps the picked card as it goes
 		else:
 			tw.tween_property(ctl, "position:y", ctl.position.y + 20.0, 0.15).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 			tw.tween_property(ctl, "modulate:a", 0.0, 0.15)
@@ -5080,6 +5090,7 @@ func _fuse(id: String) -> void:
 	var pink: Color = Cards.COLOR.fusion
 	_burst(soldier_pos, 46.0, pink, 26)
 	_fx_add("nova", soldier_pos, 60.0, 0.6, 0.0, 2.2, pink)
+	_mx.evolve(0.28)   # Luna s gold burst, as the card lands in him (_cards_leave)
 	shake = maxf(shake, 0.35)
 	hitstop = maxf(hitstop, 0.15)   # the bigger event gets the bigger beat (an overcharge has 0.12): motion pass 2026-12-02
 
@@ -5862,6 +5873,7 @@ func _draw() -> void:
 		Backdrop.draw_horizon(self, fsize, BASE_Y, elite, _city, time_alive, sec.rim)
 	Backdrop.draw_base_shade(self, Vector2(FIELD_W * 0.5, BASE_Y), DOME_RX, DOME_RY)
 	Backdrop.draw_force_field(self, Vector2(FIELD_W * 0.5, BASE_Y), DOME_RX, DOME_RY, clampf(shield / shield_max, 0.0, 1.0), clampf(hull / hull_max, 0.0, 1.0), time_alive, elite, hit_t, _p2.get("dome_shell"), _theme_col)   # a whole theme fielded: the shield in its colour (Base.THEMES)
+	_mx.draw_crack(self, Vector2(FIELD_W * 0.5, BASE_Y), DOME_RX, DOME_RY, clampf(shield / shield_max, 0.0, 1.0), hit_t)   # the shell cracks as the shield goes
 	_draw_core_base()
 	_draw_pulse()
 	_draw_lanes()   # a runner is coming down this lane
@@ -6413,6 +6425,7 @@ func _draw_fx() -> void:
 	_draw_special()
 	_draw_bossfx()   # Luna s boss shots: noted by the fight s drawing, drawn here as light
 	_hk_draw()   # the second six: cones, ability effects
+	_mx.draw_light(_fx, soldier_pos, Backdrop.core_eye(FIELD_W, BASE_Y))   # Luna s motion extras (motion_fx.gd)
 	for f in _fxs_by_picture():
 		var k: float = 1.0 - f.life / f.max
 		var tex: Texture2D = _fx_tex[f.tex]
@@ -9883,6 +9896,7 @@ func _use_pulse() -> void:
 	for i in Base.SLOTS:
 		_pod_ping_t[i] = time_alive
 
+var _mx := MotionFx.new()      # Luna s motion extras: sparks, ripples, shards, bursts (motion_fx.gd)
 var _pulse_pop := 0.0           # the moment the charge turns READY: a 0.3 s pop of the gold ring (motion pass)
 var _ai_pulse := 1.0
 func _update_pulse(delta: float) -> void:
@@ -9890,6 +9904,7 @@ func _update_pulse(delta: float) -> void:
 	_pulse_t = maxf(_pulse_t - delta, 0.0)
 	if was_t > 0.0 and _pulse_t <= 0.0 and not Perf.lite():
 		_pulse_pop = 0.3
+		_mx.flare()   # Luna s twinkle on the core
 	_pulse_pop = maxf(_pulse_pop - delta, 0.0)
 	_pulse_live = maxf(_pulse_live - delta, 0.0)
 	_pulse_flash = maxf(_pulse_flash - delta * 1.6, 0.0)
@@ -11139,6 +11154,7 @@ func _boss_enter_step(e: Dictionary, delta: float) -> void:
 			_buzz(90)
 			_fx_add("nova", e.pos, 150.0, 0.5, 0.0, 2.4, Color(_boss_col(String(e.type)), 0.9))
 			rings.append({"pos": Vector2(e.pos), "life": 0.6, "max": 0.6, "r": 300.0, "col": _boss_col(String(e.type))})
+			_mx.dust(Vector2(e.pos), _boss_col(String(e.type)).lerp(Color.WHITE, 0.5))   # Luna s dust ring on the ground
 	shake = maxf(shake, 0.42)   # a steady, gentle tremble
 	if int(float(e.t) / 0.4) != int((float(e.t) - delta) / 0.4):
 		_buzz(45)
@@ -13260,3 +13276,28 @@ func _dbg_lesson() -> void:   # captures: CAP_CALL="_dbg_lesson": the lesson's s
 		_spawn("scout", Vector2(FIELD_W * (0.12 + 0.76 * float(i) / float(LESSON_RUSH - 1)), 140.0 + 30.0 * float(i % 3)))
 	_ult_t = 0.0
 	_lesson = 3
+
+# capture hook (tools/dev/capture.gd CAP_CALL="_dbg_mx|all" or "_dbg_mx|shatter"): Luna s motion extras at once.
+# all = a low shield (its cracks) with three ripples on it, sparks on a row of hits, the evolve burst on the hero,
+# a boss landing s dust and the core s ready flare. shatter = the shield breaking.
+func _dbg_mx(which: String = "all") -> void:
+	wave_spawn_t = 999.0
+	var sc := MotionFx.shield_col(elite, _theme_col)
+	if which == "glint":   # a pick of three, the middle one taken half a second later (its shine sweeps as it leaves)
+		_dbg_cards("burst_fire,rapid_pulse,far_reach")
+		get_tree().create_timer(0.5).timeout.connect(func(): _pick_card("rapid_pulse"))
+		return
+	if which == "shatter":
+		shield = 0.0
+		_mx.shatter(Vector2(FIELD_W * 0.5, BASE_Y), DOME_RX, DOME_RY, sc)
+		return
+	shield = shield_max * 0.15
+	hit_t = 0.0
+	for i in 3:
+		_mx.ripple(Vector2(FIELD_W * (0.2 + 0.3 * i), BASE_Y - DOME_RY * (0.95 if i == 1 else 0.82)), sc)   # on the dome s rim, where bugs reach it
+	var cols := [Color.WHITE, Color(1.0, 0.6, 0.3), Color(0.6, 0.9, 1.0), Color(0.7, 1.0, 0.5)]
+	for i in 4:
+		_mx.spark(Vector2(90.0 + 100.0 * i, 380.0), Color(cols[i]), 34.0)
+	_mx.evolve(0.0)
+	_mx.dust(Vector2(FIELD_W * 0.5, 210.0), Color(0.9, 0.5, 1.0).lerp(Color.WHITE, 0.5))
+	_mx.flare()

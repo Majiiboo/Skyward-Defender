@@ -334,6 +334,7 @@ func _check_menu_pass() -> void:
 	_expect(guard.close_top_sheet(host) and (r.layer as Control).is_queued_for_deletion(), "a sheet_frame closes with Back")
 	_check_sheet_drag(host)
 	_check_motion(host)
+	_check_motion_fx(host)
 	host.queue_free()
 
 # DRAG A SHEET DOWN TO CLOSE IT (sheet_drag.gd, Rudy 2026-12-02: "like the Android app drawer"). No layout runs
@@ -3903,3 +3904,39 @@ func _check_motion(host: Control) -> void:
 	var layer: Control = made[0]
 	_expect(layer.has_meta("sheet_drag") and layer.has_meta("slider"), "motion: the Quests sheet is a drawer (drag down to close)")
 	q.free()
+
+# Luna's motion extras (motion_fx.gd, tools/cut_fx_motion.gd): every picture cut and loading, the shards' places
+# inside the dome, the pools fixed in size (a burst of hits never grows them), the card glint cleans up after itself
+func _check_motion_fx(host: Control) -> void:
+	var missing: Array = []
+	for n in MotionFx.NAMES:
+		if MotionFx.tex(n) == null:
+			missing.append(n)
+	_expect(missing.is_empty(), "motion fx: every picture of Luna's motion extras is in fx/motion/ (missing: %s)" % [missing])
+	var inside := true
+	for r in MotionFx.SHARD_AT:
+		var sr: Rect2 = r
+		inside = inside and sr.position.x >= 0.0 and sr.position.y >= 0.0 and sr.end.x <= 1.001 and sr.end.y <= 1.001
+	_expect(MotionFx.SHARD_AT.size() == 8 and inside, "motion fx: eight shards, each placed inside the dome shell's box")
+	var mx := MotionFx.new()
+	mx.setup()
+	for i in 50:
+		mx.spark(Vector2(i, i), Color.WHITE, 30.0)
+		mx.ripple(Vector2(i, 300), Color.CYAN)
+	_expect(mx._sp_t.size() <= MotionFx.SPARKS and mx._rp_t.size() <= MotionFx.RIPPLES, "motion fx: sparks and ripples live in fixed pools (50 hits make no more)")
+	mx.shatter(Vector2(240, 700), 300.0, 112.0, Color.CYAN)
+	mx.evolve(0.28)
+	mx.dust(Vector2(240, 210), Color.WHITE)
+	mx.flare()
+	for i in 90:
+		mx.step(1.0 / 60.0)
+	var quiet := mx._sh_t == 0.0 and mx._evo_t == 0.0 and mx._dust_t == 0.0 and mx._flare_t == 0.0
+	for t in mx._sp_t:
+		quiet = quiet and t == 0.0
+	_expect(quiet, "motion fx: every moment is over after 1.5 s")
+	var card := Control.new()
+	card.size = Vector2(144, 200)
+	host.add_child(card)
+	MotionFx.card_glint(card)
+	_expect(Perf.lite() or card.get_child_count() == 1, "motion fx: the picked card gets its glint sweep")
+	card.free()
