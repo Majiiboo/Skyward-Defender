@@ -12,9 +12,10 @@ config_version=5
 
 config/name="Skybound Defender"
 config/description="Skybound Defender: a portrait shooter. A small armoured pilot defends a base you build, across six planets."
-run/main_scene="res://hub.tscn"
+run/main_scene="res://title.tscn"
 config/quit_on_go_back=false
 config/features=PackedStringArray("4.7", "GL Compatibility")
+boot_splash/show_image=false
 boot_splash/bg_color=Color(0.027, 0.047, 0.094, 1)
 boot_splash/image="res://boot_splash.png"
 config/icon="res://icon.png"

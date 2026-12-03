@@ -92,6 +92,7 @@ func _initialize() -> void:
 	_check_mods()
 	_check_menu_pass()
 	_check_bugfix_dec2()
+	_check_title()
 	await _check_forge_guide()   # (last: it waits two frames for the Forge page to build itself)
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
@@ -3585,3 +3586,21 @@ func _check_weapon_pictures() -> void:
 			var st: Dictionary = WeaponSteps.step(item, Heroes.style_of(hid), n)
 			_expect(String(st.get("name", "")) != "" and String(st.get("text", "")) != "", "%s weapon step %d has a name and a line" % [hid, n])
 		_expect(not Arsenal.special(hid).is_empty(), "%s has a Specialty" % hid)
+
+# THE TITLE (title.gd, REVIEW-title-screen.md): the game starts on it, it loads, and it leads to Home
+func _check_title() -> void:
+	_expect(String(ProjectSettings.get_setting("application/run/main_scene", "")) == "res://title.tscn", "the game starts on the title screen (run/main_scene)")
+	_expect(not bool(ProjectSettings.get_setting("application/boot_splash/show_image", true)), "the boot splash is plain navy (no second logo before the title's)")
+	var ps = load("res://title.tscn")
+	_expect(ps is PackedScene, "title.tscn loads")
+	if ps is PackedScene:
+		var t = (ps as PackedScene).instantiate()
+		_expect(t != null and t.get_script() != null and String(t.NEXT) == "res://hub.tscn", "the title's next scene is hub.tscn")
+		_expect(ResourceLoader.exists(String(t.NEXT)), "the title's next scene exists")
+		var missing := 0
+		for p in t.WARM:
+			if not ResourceLoader.exists(String(p)):
+				missing += 1
+		_expect(missing <= 3, "the title loads ahead what Home shows (%d of its paths are gone: update title.gd WARM)" % missing)
+		t.free()
+	_expect(not Cloud.sign_in_offered(), "no sign-in offered until Play Games is wired (cloud.gd)")

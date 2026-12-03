@@ -85,9 +85,10 @@ func go_back() -> void:
 	if path.ends_with("battle.tscn"):
 		_back_in_fight(sc)
 		return
-	if path.ends_with("hub.tscn"):
-		if _back_on_home(sc):
+	if path.ends_with("hub.tscn") or path.ends_with("title.tscn"):
+		if path.ends_with("hub.tscn") and _back_on_home(sc):
 			return
+		# Home with nothing open, or the title screen (title.gd): a second press within two seconds leaves
 		var now := Time.get_ticks_msec()
 		if now - _back_ms < int(AGAIN_S * 1000.0):
 			backup_now()
