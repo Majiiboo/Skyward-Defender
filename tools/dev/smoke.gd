@@ -5413,6 +5413,15 @@ func _check_gameplay_polish() -> void:
 	bp.free()
 	# 18. a Wrecker goes for a pod whose holder died
 	_expect(bsrc.contains("if t.drop >= 1.0 and not _pod_held(int(t.mount)):"), "polish: a pod held by a dead Wrecker is free again")
+	# 19-21, 23. drawing order: the burning ground under every shot; the shots on their own layer above the bugs and the
+	# hero; the spit warning over the bug's body, on the very point the shot leaves from
+	var d0 := bsrc.find("func _draw() -> void:")
+	_expect(bsrc.find("\t_draw_fire_patches()", d0) < bsrc.find("\t_draw_lanes()", d0) and bsrc.find("\t_draw_lava_pools()", d0) < bsrc.find("\t_draw_lanes()", d0), "polish: the burning ground is drawn under lanes, gems and shots")
+	_expect(bsrc.contains("_eb_layer.draw.connect(_draw_eb_layer)") and bsrc.find("_eb_layer.draw.connect") > bsrc.find("add_child(_rig_view)") and bsrc.find("_eb_layer.draw.connect") < bsrc.find("add_child(_fx)") and bsrc.contains("_eb_layer.queue_redraw()"), "polish: the enemy shots have their own layer between the hero and the light layer")
+	var es := bsrc.substr(bsrc.find("func _draw_enemy_shots(c: CanvasItem)"), 9000)
+	es = es.substr(0, es.find("\nfunc ", 10))
+	_expect(not es.contains("self") and es.contains("for eb in enemy_bullets:") and not bsrc.substr(d0, bsrc.find("\nfunc ", d0 + 10) - d0).contains("for eb in enemy_bullets:"), "polish: every enemy shot is drawn on the shot layer, none in the fight's own _draw")
+	_expect(bsrc.contains("var mouth := _muzzle_of(e, float(def.size) * 1.35, ang)") and bsrc.find("if warn_k >= 0.0:") > bsrc.find("EnemyRig.tint = Color.WHITE\n\tif warn_k"), "polish: the spit warning is drawn over the body, on the shot's own mouth point")
 	# 22. the screen shake keeps its own clock, not slowed by a hitstop
 	_expect(bsrc.contains("Vector2(sin(_shake_clock * 93.0), cos(_shake_clock * 71.0)) * sk") and bsrc.find("_shake_clock += delta") < bsrc.find("\t\tdelta *= 0.2\n\tshake = maxf("), "polish: the shake is a shudder in a hitstop, not a slow sway")
 	bb.free()

@@ -271,6 +271,8 @@ var _level_before := 1
 var _level_after := 1
 var fxs: Array = []               # short effect sprites {tex, pos, size, rot, life, max, grow, col}
 var _fx: Node2D                   # additive effect layer
+var _eb_layer: Node2D             # the enemy shots, over the bugs and the hero (_draw_eb_layer)
+var _cv: CanvasItem = null        # where the shot pictures go while they are drawn (_eb_layer), else null = the fight itself
 var _hc: Node2D                   # top bar layer (_draw_hud draws on it)
 var _fx_tex := {}
 var stat_pilot_dmg := 0.0
@@ -527,6 +529,9 @@ func _ready() -> void:
 		_rig_view.fight = true   # a hero with fight pieces flies from above, in moving parts (HeroFight)
 		_rig_view.height = PILOT_HEIGHT
 		add_child(_rig_view)
+	_eb_layer = Node2D.new()   # the enemy shots: above the hero, under the light layer (_draw_eb_layer)
+	_eb_layer.draw.connect(_draw_eb_layer)
+	add_child(_eb_layer)
 	_fx.draw.connect(_draw_fx)
 	HomeProp.load_drone()   # Wingman Drone card
 	add_child(_fx)
@@ -6296,6 +6301,8 @@ func _draw() -> void:
 	_mx.draw_crack(self, Vector2(FIELD_W * 0.5, BASE_Y), DOME_RX, DOME_RY, clampf(shield / shield_max, 0.0, 1.0), hit_t)   # the shell cracks as the shield goes
 	_draw_core_base()
 	_draw_pulse()
+	_draw_lava_pools()   # (the burning ground lies under the lanes, hazard circles, gems and every shot: 2026-12-03)
+	_draw_fire_patches()   # burning patches under the bugs (dev209)
 	_draw_lanes()   # a runner is coming down this lane
 	_draw_strikes()   # the planet's hazard about to land
 	# gems
@@ -6381,125 +6388,6 @@ func _draw() -> void:
 		var heat: float = clampf((fire_rate_mult - 1.0) / 0.5, 0.0, 1.0)
 		Backdrop.dot(self, _muzzle_at(-2), 3.0 + 4.0 * heat, Color(1.0, 0.75, 0.5, 0.25 + 0.35 * heat))
 	_thorn_draw_walls()   # the Thornwing's walls of poison (THORNWING block)
-	for eb in enemy_bullets:
-		if eb.get("kind", "") == "spine":   # the Thornwing's venom spine (THORNWING block)
-			_thorn_draw_spine(eb)
-			continue
-		if eb.get("kind", "") == "bossgoo":
-			if _p2.has("shot_bossgoo"):
-				_p2_shot("shot_bossgoo", eb, 24.0, 0.34)
-				continue
-			# the Hive Mother's own goo: bigger and brighter than a Spitter's, with a hard white rim (it cannot be shot down)
-			var bd: Vector2 = eb.vel.normalized()
-			draw_line(eb.pos - bd * 18.0, eb.pos, Color(1.0, 0.35, 0.8, 0.3), 7.0, true)
-			Backdrop.dot(self, eb.pos, 7.5, Color(0.85, 0.2, 0.7, 0.95))
-			Backdrop.dot(self, eb.pos, 3.5, Color(1.0, 0.85, 0.95))
-			draw_arc(eb.pos, 8.5 + 1.0 * sin(time_alive * 14.0 + float(eb.ph)), 0.0, TAU, 18, Color(1, 1, 1, 0.75), 1.4, true)
-			continue
-		if eb.get("kind", "") == "poison":
-			if _p2.has("shot_poison"):   # (her glob sits at the BOTTOM of the picture with the mist rising off it: the bottom leads)
-				_p2_shot("shot_poison", eb, 30.0, 0.74, true)
-				continue
-			# the Hive Mother's poison glob: a big green drop with a bubbling skin and a trail
-			var pd: Vector2 = eb.vel.normalized()
-			var pw: float = 1.0 + 0.12 * sin(time_alive * 12.0 + float(eb.ph))
-			draw_line(eb.pos - pd * 22.0, eb.pos, Color(0.4, 1.0, 0.3, 0.3), 9.0, true)
-			Backdrop.dot(self, eb.pos, 10.0 * pw, Color(0.25, 0.75, 0.2, 0.9))
-			Backdrop.dot(self, eb.pos + Vector2(-2.5, -3.0), 4.0, Color(0.75, 1.0, 0.55, 0.9))
-			draw_arc(eb.pos, 12.5 * pw, 0.0, TAU, 20, Color(0.6, 1.0, 0.4, 0.6), 1.5, true)
-			continue
-		if eb.get("kind", "") == "lava":
-			if _p2.has("shot_lava"):
-				_p2_shot("shot_lava", eb, 19.0, 0.42)
-				continue
-			# a Spitfire's lava glob (2026-11-10): a white-hot drop with an orange skin and a short trail
-			var ld: Vector2 = eb.vel.normalized()
-			draw_line(eb.pos - ld * 16.0, eb.pos, Color(1.0, 0.45, 0.1, 0.35), 6.0, true)
-			Backdrop.dot(self, eb.pos, 6.5 + 0.8 * sin(time_alive * 16.0 + float(eb.ph)), Color(1.0, 0.42, 0.1, 0.85))
-			Backdrop.dot(self, eb.pos + ld * 1.5, 3.4, Color(1.0, 0.92, 0.6))
-			continue
-		if eb.get("kind", "") == "laser":
-			if _bfx_shot("laser", eb):   # Luna s bar of red light (fx/boss/laser.png), on the light layer
-				continue
-			# a Gunner's shot (2026-11-26): a short straight red dart with a pale pink-white middle, no
-			# wobble (a machine's shot); a boss's is longer with a hard pale head (it cannot be shot down)
-			var zd: Vector2 = eb.vel.normalized()
-			var zl: float = 1.6 if eb.get("boss", false) else 1.0
-			draw_line(eb.pos - zd * 15.0 * zl, eb.pos + zd * 6.0 * zl, Color(1.0, 0.16, 0.24, 0.35), 5.5 + zl, true)
-			draw_line(eb.pos - zd * 12.0 * zl, eb.pos + zd * 6.0 * zl, Color(1.0, 0.16, 0.24), 2.6 + 0.6 * zl, true)
-			draw_line(eb.pos - zd * 6.0 * zl, eb.pos + zd * 5.0 * zl, Color(1.0, 0.88, 0.9), 1.2, true)
-			if eb.get("boss", false):
-				var zn := Vector2(-zd.y, zd.x)
-				var ztip: Vector2 = eb.pos + zd * 6.0 * zl
-				draw_colored_polygon(PackedVector2Array([ztip + zd * 9.0, ztip + zn * 5.5, ztip - zd * 6.0, ztip - zn * 5.5]), Color(1.0, 0.9, 0.92))
-				draw_polyline(PackedVector2Array([ztip + zd * 9.0, ztip + zn * 5.5, ztip - zd * 6.0, ztip - zn * 5.5, ztip + zd * 9.0]), Color(1.0, 0.16, 0.24, 0.95), 1.4, true)
-			continue
-		if eb.get("kind", "") == "crescent":
-			_draw_crescent(eb.pos, Vector2(eb.vel).normalized(), 1.0)
-			continue
-		if eb.get("kind", "") == "orb":
-			_draw_orb(eb.pos, ORB_BIG_R if eb.get("big", false) else ORB_R, float(eb.ph), 1.0)
-			continue
-		if eb.get("kind", "") == "arc":
-			if _bfx_shot("arc", eb):   # Luna s bolt (fx/boss/arc.png)
-				continue
-			# an Arc Caster's bolt (2026-11-26): a short yellow-white lightning dart, three kinks that
-			# jitter as it flies; a boss's is longer with a hard white-hot head (it cannot be shot down)
-			var ad: Vector2 = eb.vel.normalized()
-			var an := Vector2(-ad.y, ad.x)
-			var al: float = 1.6 if eb.get("boss", false) else 1.0
-			var aj: float = 1.0 if fmod(time_alive * 14.0 + float(eb.ph), 2.0) < 1.0 else -1.0
-			var apts := PackedVector2Array([eb.pos - ad * 17.0 * al, eb.pos - ad * 10.0 * al + an * 4.0 * aj, eb.pos - ad * 4.0 * al - an * 4.0 * aj, eb.pos + ad * 3.0 * al + an * 2.5 * aj, eb.pos + ad * 8.0 * al])
-			draw_polyline(apts, Color(1.0, 0.91, 0.23, 0.35), 5.5 + al, true)
-			draw_polyline(apts, Color(1.0, 0.91, 0.23), 2.6 + 0.6 * al, true)
-			draw_polyline(apts, Color(1.0, 0.99, 0.91), 1.2, true)
-			if eb.get("boss", false):
-				var atip: Vector2 = eb.pos + ad * 8.0 * al
-				draw_colored_polygon(PackedVector2Array([atip + ad * 8.0, atip + an * 5.5, atip - ad * 6.0, atip - an * 5.5]), Color(1.0, 0.99, 0.88))
-				draw_polyline(PackedVector2Array([atip + ad * 8.0, atip + an * 5.5, atip - ad * 6.0, atip - an * 5.5, atip + ad * 8.0]), Color(1.0, 0.91, 0.23, 0.95), 1.4, true)
-			continue
-		if eb.get("kind", "") == "shard":
-			if _bfx_shot("shard", eb):   # Luna s splinter of crystal light (fx/boss/shard.png)
-				continue
-			# a Lancer's shard (2026-11-26): a thin violet splinter with a white-pink point and a pink tail,
-			# flying straight; a boss's is longer (it cannot be shot down)
-			var sd: Vector2 = eb.vel.normalized()
-			var sl: float = 1.7 if eb.get("boss", false) else 1.0
-			draw_line(eb.pos - sd * 16.0 * sl, eb.pos + sd * 3.0, Color(1.0, 0.27, 0.78, 0.35), 5.0 + sl, true)
-			draw_line(eb.pos - sd * 9.0 * sl, eb.pos + sd * 6.0 * sl, Color(0.65, 0.3, 1.0), 2.4 + 0.8 * sl, true)
-			draw_line(eb.pos - sd * 2.0, eb.pos + sd * 7.0 * sl, Color(1.0, 0.88, 0.97), 1.6, true)
-			if eb.get("boss", false):
-				# a hard white-pink crystal point at its head in place of the plain circle (it still reads as "cannot be shot down")
-				var sn := Vector2(-sd.y, sd.x)
-				var tip: Vector2 = eb.pos + sd * 5.0
-				draw_colored_polygon(PackedVector2Array([tip + sd * 9.0, tip + sn * 5.5, tip - sd * 6.0, tip - sn * 5.5]), Color(1.0, 0.8, 0.96))
-				draw_polyline(PackedVector2Array([tip + sd * 9.0, tip + sn * 5.5, tip - sd * 6.0, tip - sn * 5.5, tip + sd * 9.0]), Color(1, 1, 1, 0.9), 1.2, true)
-			continue
-		if eb.get("kind", "") == "rivet":
-			if _p2.has("shot_rivet"):
-				_p2_shot("shot_rivet", eb, 13.0, 0.3, false, 0.0)
-				continue
-			# a Rivet Gun's rivet (dev198): a short steel dart with a cyan tail, flying straight
-			var rd: Vector2 = eb.vel.normalized()
-			draw_line(eb.pos - rd * 14.0, eb.pos + rd * 4.0, Color(0.3, 0.9, 1.0, 0.35), 5.0, true)
-			draw_line(eb.pos - rd * 10.0, eb.pos + rd * 5.0, Color(0.8, 0.85, 0.9), 2.5, true)
-			Backdrop.dot(self, eb.pos + rd * 5.0, 2.2, Color(0.6, 1.0, 1.0))
-			continue
-		if eb.get("kind", "") == "goo":
-			# Luna's goo glob (it travels toward the top of its picture), wobbling as it flies
-			var gd: Vector2 = eb.vel.normalized()
-			var wob: float = sin(time_alive * 14.0 + float(eb.ph))
-			var gt: Texture2D = _tex["goo"]
-			var gh := 22.0
-			var gw: float = gh * gt.get_width() / gt.get_height()
-			draw_set_transform(eb.pos, gd.angle() + PI / 2.0, Vector2(1.0 - 0.08 * wob, 1.0 + 0.08 * wob))
-			draw_texture_rect(gt, Rect2(-gw * 0.5, -gh * 0.3, gw, gh), false)
-			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-		else:
-			Backdrop.dot(self, eb.pos, 5, Color(1.0, 0.2, 0.6, 0.5))
-			Backdrop.dot(self, eb.pos, 2.5, Color(1.0, 0.8, 0.9))
-	_draw_lava_pools()
-	_draw_fire_patches()   # burning patches under the bugs (dev209)
 	_draw_poison()
 	_draw_special_solid()
 	# enemies
@@ -6528,6 +6416,7 @@ func _draw() -> void:
 			fx0 = clampf(fx0, 8.0, FIELD_W - tw - 8.0)
 		draw_string(title_font if big else hud_font, Vector2(fx0, f.pos.y), f.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 18 if big else 14, Color(f.col, clampf(f.life * 1.5, 0.0, 1.0)))
 	_hc.queue_redraw()   # the top bar lives on its own layer above the pilot (_hc)
+	_eb_layer.queue_redraw()
 	_fx.queue_redraw()
 
 # the gems' glitter lines are noted while the gems are drawn and put on screen together after them
@@ -6548,13 +6437,141 @@ func _glints_out() -> void:
 
 # an enemy shot from Luna s effects pack 2: painted flying UP its picture, turned to the way it flies;
 # `anchor` = how far down the picture the shot s middle sits; `flip` = the picture s bottom leads
-func _p2_shot(name: String, eb: Dictionary, w: float, anchor: float, flip: bool = false, wobble: float = 0.07) -> void:
+# THE ENEMY SHOTS (2026-12-03, REVIEW-gameplay-polish.md): drawn on their own layer (_eb_layer, a child after the hero
+# and before the light layer), so a shot is above the bugs, the burning ground and the hero, and under the light
+# layer and the HUD. Before, the bugs, Ember's fire and the hero himself hid a glob in the last metres before it hit.
+func _draw_eb_layer() -> void:
+	_cv = _eb_layer
+	_draw_enemy_shots(_eb_layer)
+	_cv = self
+
+func _draw_enemy_shots(c: CanvasItem) -> void:
+	for eb in enemy_bullets:
+		if eb.get("kind", "") == "spine":   # the Thornwing's venom spine (THORNWING block)
+			_thorn_draw_spine(c, eb)
+			continue
+		if eb.get("kind", "") == "bossgoo":
+			if _p2.has("shot_bossgoo"):
+				_p2_shot(c, "shot_bossgoo", eb, 24.0, 0.34)
+				continue
+			# the Hive Mother's own goo: bigger and brighter than a Spitter's, with a hard white rim (it cannot be shot down)
+			var bd: Vector2 = eb.vel.normalized()
+			c.draw_line(eb.pos - bd * 18.0, eb.pos, Color(1.0, 0.35, 0.8, 0.3), 7.0, true)
+			Backdrop.dot(c, eb.pos, 7.5, Color(0.85, 0.2, 0.7, 0.95))
+			Backdrop.dot(c, eb.pos, 3.5, Color(1.0, 0.85, 0.95))
+			c.draw_arc(eb.pos, 8.5 + 1.0 * sin(time_alive * 14.0 + float(eb.ph)), 0.0, TAU, 18, Color(1, 1, 1, 0.75), 1.4, true)
+			continue
+		if eb.get("kind", "") == "poison":
+			if _p2.has("shot_poison"):   # (her glob sits at the BOTTOM of the picture with the mist rising off it: the bottom leads)
+				_p2_shot(c, "shot_poison", eb, 30.0, 0.74, true)
+				continue
+			# the Hive Mother's poison glob: a big green drop with a bubbling skin and a trail
+			var pd: Vector2 = eb.vel.normalized()
+			var pw: float = 1.0 + 0.12 * sin(time_alive * 12.0 + float(eb.ph))
+			c.draw_line(eb.pos - pd * 22.0, eb.pos, Color(0.4, 1.0, 0.3, 0.3), 9.0, true)
+			Backdrop.dot(c, eb.pos, 10.0 * pw, Color(0.25, 0.75, 0.2, 0.9))
+			Backdrop.dot(c, eb.pos + Vector2(-2.5, -3.0), 4.0, Color(0.75, 1.0, 0.55, 0.9))
+			c.draw_arc(eb.pos, 12.5 * pw, 0.0, TAU, 20, Color(0.6, 1.0, 0.4, 0.6), 1.5, true)
+			continue
+		if eb.get("kind", "") == "lava":
+			if _p2.has("shot_lava"):
+				_p2_shot(c, "shot_lava", eb, 19.0, 0.42)
+				continue
+			# a Spitfire's lava glob (2026-11-10): a white-hot drop with an orange skin and a short trail
+			var ld: Vector2 = eb.vel.normalized()
+			c.draw_line(eb.pos - ld * 16.0, eb.pos, Color(1.0, 0.45, 0.1, 0.35), 6.0, true)
+			Backdrop.dot(c, eb.pos, 6.5 + 0.8 * sin(time_alive * 16.0 + float(eb.ph)), Color(1.0, 0.42, 0.1, 0.85))
+			Backdrop.dot(c, eb.pos + ld * 1.5, 3.4, Color(1.0, 0.92, 0.6))
+			continue
+		if eb.get("kind", "") == "laser":
+			if _bfx_shot("laser", eb):   # Luna s bar of red light (fx/boss/laser.png), on the light layer
+				continue
+			# a Gunner's shot (2026-11-26): a short straight red dart with a pale pink-white middle, no
+			# wobble (a machine's shot); a boss's is longer with a hard pale head (it cannot be shot down)
+			var zd: Vector2 = eb.vel.normalized()
+			var zl: float = 1.6 if eb.get("boss", false) else 1.0
+			c.draw_line(eb.pos - zd * 15.0 * zl, eb.pos + zd * 6.0 * zl, Color(1.0, 0.16, 0.24, 0.35), 5.5 + zl, true)
+			c.draw_line(eb.pos - zd * 12.0 * zl, eb.pos + zd * 6.0 * zl, Color(1.0, 0.16, 0.24), 2.6 + 0.6 * zl, true)
+			c.draw_line(eb.pos - zd * 6.0 * zl, eb.pos + zd * 5.0 * zl, Color(1.0, 0.88, 0.9), 1.2, true)
+			if eb.get("boss", false):
+				var zn := Vector2(-zd.y, zd.x)
+				var ztip: Vector2 = eb.pos + zd * 6.0 * zl
+				c.draw_colored_polygon(PackedVector2Array([ztip + zd * 9.0, ztip + zn * 5.5, ztip - zd * 6.0, ztip - zn * 5.5]), Color(1.0, 0.9, 0.92))
+				c.draw_polyline(PackedVector2Array([ztip + zd * 9.0, ztip + zn * 5.5, ztip - zd * 6.0, ztip - zn * 5.5, ztip + zd * 9.0]), Color(1.0, 0.16, 0.24, 0.95), 1.4, true)
+			continue
+		if eb.get("kind", "") == "crescent":
+			_draw_crescent(eb.pos, Vector2(eb.vel).normalized(), 1.0)
+			continue
+		if eb.get("kind", "") == "orb":
+			_draw_orb(eb.pos, ORB_BIG_R if eb.get("big", false) else ORB_R, float(eb.ph), 1.0)
+			continue
+		if eb.get("kind", "") == "arc":
+			if _bfx_shot("arc", eb):   # Luna s bolt (fx/boss/arc.png)
+				continue
+			# an Arc Caster's bolt (2026-11-26): a short yellow-white lightning dart, three kinks that
+			# jitter as it flies; a boss's is longer with a hard white-hot head (it cannot be shot down)
+			var ad: Vector2 = eb.vel.normalized()
+			var an := Vector2(-ad.y, ad.x)
+			var al: float = 1.6 if eb.get("boss", false) else 1.0
+			var aj: float = 1.0 if fmod(time_alive * 14.0 + float(eb.ph), 2.0) < 1.0 else -1.0
+			var apts := PackedVector2Array([eb.pos - ad * 17.0 * al, eb.pos - ad * 10.0 * al + an * 4.0 * aj, eb.pos - ad * 4.0 * al - an * 4.0 * aj, eb.pos + ad * 3.0 * al + an * 2.5 * aj, eb.pos + ad * 8.0 * al])
+			c.draw_polyline(apts, Color(1.0, 0.91, 0.23, 0.35), 5.5 + al, true)
+			c.draw_polyline(apts, Color(1.0, 0.91, 0.23), 2.6 + 0.6 * al, true)
+			c.draw_polyline(apts, Color(1.0, 0.99, 0.91), 1.2, true)
+			if eb.get("boss", false):
+				var atip: Vector2 = eb.pos + ad * 8.0 * al
+				c.draw_colored_polygon(PackedVector2Array([atip + ad * 8.0, atip + an * 5.5, atip - ad * 6.0, atip - an * 5.5]), Color(1.0, 0.99, 0.88))
+				c.draw_polyline(PackedVector2Array([atip + ad * 8.0, atip + an * 5.5, atip - ad * 6.0, atip - an * 5.5, atip + ad * 8.0]), Color(1.0, 0.91, 0.23, 0.95), 1.4, true)
+			continue
+		if eb.get("kind", "") == "shard":
+			if _bfx_shot("shard", eb):   # Luna s splinter of crystal light (fx/boss/shard.png)
+				continue
+			# a Lancer's shard (2026-11-26): a thin violet splinter with a white-pink point and a pink tail,
+			# flying straight; a boss's is longer (it cannot be shot down)
+			var sd: Vector2 = eb.vel.normalized()
+			var sl: float = 1.7 if eb.get("boss", false) else 1.0
+			c.draw_line(eb.pos - sd * 16.0 * sl, eb.pos + sd * 3.0, Color(1.0, 0.27, 0.78, 0.35), 5.0 + sl, true)
+			c.draw_line(eb.pos - sd * 9.0 * sl, eb.pos + sd * 6.0 * sl, Color(0.65, 0.3, 1.0), 2.4 + 0.8 * sl, true)
+			c.draw_line(eb.pos - sd * 2.0, eb.pos + sd * 7.0 * sl, Color(1.0, 0.88, 0.97), 1.6, true)
+			if eb.get("boss", false):
+				# a hard white-pink crystal point at its head in place of the plain circle (it still reads as "cannot be shot down")
+				var sn := Vector2(-sd.y, sd.x)
+				var tip: Vector2 = eb.pos + sd * 5.0
+				c.draw_colored_polygon(PackedVector2Array([tip + sd * 9.0, tip + sn * 5.5, tip - sd * 6.0, tip - sn * 5.5]), Color(1.0, 0.8, 0.96))
+				c.draw_polyline(PackedVector2Array([tip + sd * 9.0, tip + sn * 5.5, tip - sd * 6.0, tip - sn * 5.5, tip + sd * 9.0]), Color(1, 1, 1, 0.9), 1.2, true)
+			continue
+		if eb.get("kind", "") == "rivet":
+			if _p2.has("shot_rivet"):
+				_p2_shot(c, "shot_rivet", eb, 13.0, 0.3, false, 0.0)
+				continue
+			# a Rivet Gun's rivet (dev198): a short steel dart with a cyan tail, flying straight
+			var rd: Vector2 = eb.vel.normalized()
+			c.draw_line(eb.pos - rd * 14.0, eb.pos + rd * 4.0, Color(0.3, 0.9, 1.0, 0.35), 5.0, true)
+			c.draw_line(eb.pos - rd * 10.0, eb.pos + rd * 5.0, Color(0.8, 0.85, 0.9), 2.5, true)
+			Backdrop.dot(c, eb.pos + rd * 5.0, 2.2, Color(0.6, 1.0, 1.0))
+			continue
+		if eb.get("kind", "") == "goo":
+			# Luna's goo glob (it travels toward the top of its picture), wobbling as it flies
+			var gd: Vector2 = eb.vel.normalized()
+			var wob: float = sin(time_alive * 14.0 + float(eb.ph))
+			var gt: Texture2D = _tex["goo"]
+			var gh := 22.0
+			var gw: float = gh * gt.get_width() / gt.get_height()
+			c.draw_set_transform(eb.pos, gd.angle() + PI / 2.0, Vector2(1.0 - 0.08 * wob, 1.0 + 0.08 * wob))
+			c.draw_texture_rect(gt, Rect2(-gw * 0.5, -gh * 0.3, gw, gh), false)
+			c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		else:
+			Backdrop.dot(c, eb.pos, 5, Color(1.0, 0.2, 0.6, 0.5))
+			Backdrop.dot(c, eb.pos, 2.5, Color(1.0, 0.8, 0.9))
+	c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+func _p2_shot(c: CanvasItem, name: String, eb: Dictionary, w: float, anchor: float, flip: bool = false, wobble: float = 0.07) -> void:
 	var t: Texture2D = _p2[name]
 	var h: float = w * t.get_height() / t.get_width()
 	var wob: float = wobble * sin(time_alive * 14.0 + float(eb.get("ph", 0.0)))
-	draw_set_transform(eb.pos, Vector2(eb.vel).angle() + (-PI / 2.0 if flip else PI / 2.0), Vector2(1.0 - wob, 1.0 + wob))
-	draw_texture_rect(t, Rect2(-w * 0.5, -h * anchor, w, h), false)
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	c.draw_set_transform(eb.pos, Vector2(eb.vel).angle() + (-PI / 2.0 if flip else PI / 2.0), Vector2(1.0 - wob, 1.0 + wob))
+	c.draw_texture_rect(t, Rect2(-w * 0.5, -h * anchor, w, h), false)
+	c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 func _draw_enemy(e: Dictionary) -> void:
 	if e.type == "crate":   # a supply drop
@@ -6608,6 +6625,8 @@ func _draw_enemy(e: Dictionary) -> void:
 	var a: float = clampf((e.pos.y - 60.0) / 50.0, 0.15, 1.0) if not e.has("enter") else 1.0   # fades in as it enters (a planet boss making her entrance is solid from the start)
 	EnemyRig.tint = _status_tint(e)   # icy blue when slowed or frozen, red-orange when burning (dev209)
 	var sac_k := -1.0   # the Spitter's sac / the Rivet Gun's pod: fills over the cycle, empties on the shot
+	var warn_k := -1.0   # the spit warning's ring, 0 -> 1 as it closes (-1 = none)
+	var warn_col := Color.WHITE
 	if e.type == "spitter" or e.type == "rivet" or e.type == "spitfire" or e.type == "lancer" or e.type == "arcer" or e.type == "gunner":
 		# the sac swells before it spits and settles right after, on smooth ramps
 		var every: float = float(def.fire_every)
@@ -6621,10 +6640,9 @@ func _draw_enemy(e: Dictionary) -> void:
 		# the spit telegraph (dev168, Archero-style fairness): a third of a second before a
 		# glob, the sac flashes and a ring closes on the mouth, so you can see it coming and move
 		if float(e.fire_t) < SPIT_WARN and e.pos.y > 40.0:
-			var wk: float = 1.0 - float(e.fire_t) / SPIT_WARN
+			warn_k = 1.0 - float(e.fire_t) / SPIT_WARN   # (its ring is drawn over the body, below: the body hid half of it)
+			warn_col = scol
 			bright = maxf(bright, 1.0 + 0.7 * (0.5 + 0.5 * sin(e.t * 40.0)))
-			var mouth := _muzzle_of(e, size * 1.35, ang)
-			draw_arc(mouth, size * (0.6 - 0.4 * wk), 0.0, TAU, 24, Color(scol.lerp(Color(1.0, 0.45, 0.6), 0.5), 0.3 + 0.5 * wk), 2.0)
 	# SMALL BUGS READ ON A DARK SKY (Rudy 2026-12-02: the small ones were dark specks): a soft cool light behind every
 	# small enemy, one batched dot (Backdrop.dot), so the silhouette stands out without a new picture
 	if size < SMALL_GLOW_AT and not is_bs and a > 0.05:
@@ -6652,6 +6670,9 @@ func _draw_enemy(e: Dictionary) -> void:
 	else:
 		EnemyRig.draw_bug(self, e.type, e.pos, size, time_alive, float(e.ph), ang, fold, 1.0 + float(e.speed) / 150.0, a, float(e.get("stretch_s", 0.0)), e.vel.angle(), bright, sac_k)
 	EnemyRig.tint = Color.WHITE
+	if warn_k >= 0.0:   # the spit telegraph's ring, over the body, closing on the very point the shot leaves from (_muzzle_of at def.size * 1.35, as the shot)
+		var mouth := _muzzle_of(e, float(def.size) * 1.35, ang)
+		draw_arc(mouth, size * (0.6 - 0.4 * warn_k), 0.0, TAU, 24, Color(warn_col.lerp(Color(1.0, 0.45, 0.6), 0.5), 0.3 + 0.5 * warn_k), 2.0)
 	_draw_status(e, size)
 	_draw_variant(e, size)
 	_draw_runner(e, size)
@@ -11074,13 +11095,13 @@ func _thorn_draw_walls() -> void:
 			draw_line(Vector2(gx, y - THORN_WALL_H * 0.75), Vector2(gx, y + THORN_WALL_H * 0.75), Color(0.85, 1.0, 0.6, 0.9 * a), 2.5, true)
 
 # a venom spine: a gold needle with a green tip and a thin white core (a boss shot: it cannot be shot down)
-func _thorn_draw_spine(eb: Dictionary) -> void:
+func _thorn_draw_spine(c: CanvasItem, eb: Dictionary) -> void:
 	var d: Vector2 = Vector2(eb.vel).normalized()
 	var p: Vector2 = eb.pos
-	Backdrop.dot(self, p, 11.0, Color(0.5, 1.0, 0.3, 0.3))
-	draw_line(p - d * 28.0, p - d * 5.0, Color(0.9, 0.72, 0.3, 0.95), 4.2, true)
-	draw_line(p - d * 9.0, p + d * 6.0, Color(0.6, 1.0, 0.4), 5.0, true)
-	draw_line(p - d * 22.0, p + d * 4.0, Color(1.0, 1.0, 0.9, 0.8), 1.3, true)
+	Backdrop.dot(c, p, 11.0, Color(0.5, 1.0, 0.3, 0.3))
+	c.draw_line(p - d * 28.0, p - d * 5.0, Color(0.9, 0.72, 0.3, 0.95), 4.2, true)
+	c.draw_line(p - d * 9.0, p + d * 6.0, Color(0.6, 1.0, 0.4), 5.0, true)
+	c.draw_line(p - d * 22.0, p + d * 4.0, Color(1.0, 1.0, 0.9, 0.8), 1.3, true)
 
 func _dbg_thorn(what: String = "spines") -> void:   # capture hook: CAP_CALL="_dbg_thorn|spines" or "_dbg_thorn|wall" (or "fan" / "walldrift": the attack under way)
 	wave_spawn_t = 99.0
@@ -11139,9 +11160,10 @@ func _draw_crescent(p: Vector2, d: Vector2, a: float) -> void:
 	var c: Vector2 = p - d * rad * 0.59   # so the ends of the bow are CRES_W apart and its front is at p + a little
 	var mid: float = d.angle()
 	var half: float = asin(clampf(CRES_W * 0.5 / rad, 0.0, 1.0))
-	draw_arc(c, rad, mid - half, mid + half, 28, Color(1.0, 0.27, 0.78, 0.3 * a), 9.0, true)
-	draw_arc(c, rad, mid - half, mid + half, 28, Color(0.72, 0.36, 1.0, 0.95 * a), 4.0, true)
-	draw_arc(c, rad, mid - half * 0.94, mid + half * 0.94, 28, Color(1.0, 0.93, 1.0, a), 1.5, true)
+	var cv: CanvasItem = _cv if _cv != null else self   # (the shot layer while the shots are drawn, else the fight itself)
+	cv.draw_arc(c, rad, mid - half, mid + half, 28, Color(1.0, 0.27, 0.78, 0.3 * a), 9.0, true)
+	cv.draw_arc(c, rad, mid - half, mid + half, 28, Color(0.72, 0.36, 1.0, 0.95 * a), 4.0, true)
+	cv.draw_arc(c, rad, mid - half * 0.94, mid + half * 0.94, 28, Color(1.0, 0.93, 1.0, a), 1.5, true)
 
 # what shows while a signature move builds and runs (called from _draw_boss_warn)
 func _draw_boss_sig(e: Dictionary, col: Color) -> void:
@@ -11305,12 +11327,13 @@ func _draw_orb(p: Vector2, r: float, ph: float, a: float) -> void:
 	if _bfx.has("orb_0"):
 		_bfx_add({"k": "orb", "pos": p, "r": r, "ph": ph, "a": a})
 		return
-	draw_circle(p, r * 1.7, Color(1.0, 0.91, 0.23, 0.12 * a))
-	draw_circle(p, r * 1.25, Color(1.0, 0.91, 0.23, 0.22 * a))
-	draw_circle(p, r, Color(1.0, 0.86, 0.2, 0.95 * a))
-	draw_circle(p, r * 0.68, Color(1.0, 0.97, 0.72, a))
-	draw_circle(p, r * 0.36, Color(1, 1, 1, a))
-	draw_arc(p, r, 0.0, TAU, 28, Color(1.0, 0.99, 0.9, 0.9 * a), 1.2, true)
+	var cv: CanvasItem = _cv if _cv != null else self   # (the shot layer while the shots are drawn, else the fight itself)
+	cv.draw_circle(p, r * 1.7, Color(1.0, 0.91, 0.23, 0.12 * a))
+	cv.draw_circle(p, r * 1.25, Color(1.0, 0.91, 0.23, 0.22 * a))
+	cv.draw_circle(p, r, Color(1.0, 0.86, 0.2, 0.95 * a))
+	cv.draw_circle(p, r * 0.68, Color(1.0, 0.97, 0.72, a))
+	cv.draw_circle(p, r * 0.36, Color(1, 1, 1, a))
+	cv.draw_arc(p, r, 0.0, TAU, 28, Color(1.0, 0.99, 0.9, 0.9 * a), 1.2, true)
 	var step: float = floorf(time_alive * 16.0)
 	for i in 4:   # forks: each a three-point kink that jumps to a new place sixteen times a second
 		var h: float = fposmod(sin((step + float(i) * 7.3 + ph) * 12.9898) * 43758.5453, 1.0)
@@ -11319,7 +11342,7 @@ func _draw_orb(p: Vector2, r: float, ph: float, a: float) -> void:
 		var n := Vector2(-d.y, d.x)
 		var p0: Vector2 = p + d * r * 0.5
 		var pts := PackedVector2Array([p0, p0 + d * r * 0.55 + n * r * 0.3 * (1.0 if i % 2 == 0 else -1.0), p0 + d * r * (1.0 + 0.5 * h)])
-		draw_polyline(pts, Color(1.0, 0.99, 0.85, 0.9 * a), 1.3, true)
+		cv.draw_polyline(pts, Color(1.0, 0.99, 0.85, 0.9 * a), 1.3, true)
 
 # her mouth lights before an attack: a ring closing on it, green before poison. The target mark: a thin
 # ring closing on the hero (or on the dome) and a thin line from her, in her own colour; no words.
@@ -13942,3 +13965,30 @@ func _dbg_mx(which: String = "all") -> void:
 	_mx.evolve(0.0)
 	_mx.dust(Vector2(FIELD_W * 0.5, 210.0), Color(0.9, 0.5, 1.0).lerp(Color.WHITE, 0.5))
 	_mx.flare()
+
+# captures (CAP_CALL="_dbg_shot_order", REVIEW-gameplay-polish.md): enemy shots over a row of bugs, over a band of
+# fire and next to the hero, and the Spitters' warning rings closing; again every 0.3 s
+func _dbg_shot_order() -> void:
+	wave_spawn_t = 999.0
+	enemies.clear()
+	soldier_pos = Vector2(240.0, 650.0)
+	for i in 6:
+		var e := _make_enemy("spitter" if i % 2 == 0 else "scout", Vector2(70.0 + 68.0 * i, 440.0))
+		e.erase("variant")
+		e.erase("shield_hp")
+		e.hp_max = 999999.0
+		e.hp = 999999.0
+		e["dummy"] = 90 + i
+		e["home"] = Vector2(e.pos)
+		e.fire_t = 0.2 if i % 2 == 0 else 9.0   # the Spitters' warning ring is closing
+		enemies.append(e)
+	_fire_patches.clear()
+	for i in 3:
+		_fire_patches.append({"pos": Vector2(120.0 + 120.0 * i, 560.0), "life": 99.0, "max": 99.0, "r": 60.0, "ph": float(i)})
+	enemy_bullets.clear()
+	var kinds := ["goo", "lava", "rivet", "poison", "bossgoo", "goo"]
+	for i in 6:
+		enemy_bullets.append({"pos": Vector2(70.0 + 68.0 * i, 446.0), "vel": Vector2(0.0, 1.0), "kind": kinds[i], "ph": float(i), "boss": false})
+		enemy_bullets.append({"pos": Vector2(90.0 + 60.0 * i, 562.0), "vel": Vector2(0.0, 1.0), "kind": kinds[i], "ph": float(i) + 1.0, "boss": false})
+	enemy_bullets.append({"pos": soldier_pos + Vector2(24.0, -6.0), "vel": Vector2(0.0, 1.0), "kind": "goo", "ph": 0.0, "boss": false})
+	get_tree().create_timer(0.3).timeout.connect(_dbg_shot_order)
