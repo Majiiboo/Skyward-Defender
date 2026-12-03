@@ -12,14 +12,14 @@ extends RefCounted
 const RANKS := [
 	{"id": "cadet",       "name": "Cadet",       "level": 10, "stage": 15, "hp": 1.3,  "count": 1.3},
 	{"id": "pilot",       "name": "Pilot",       "level": 20, "stage": 30, "hp": 1.45, "count": 1.3},
-	{"id": "ace",         "name": "Ace",         "level": 25, "stage": 40, "hp": 1.65, "count": 1.3},
-	{"id": "comet",       "name": "Comet",       "level": 30, "stage": 55, "hp": 1.6,  "count": 1.3},
-	{"id": "meteor",      "name": "Meteor",      "level": 35, "stage": 60, "hp": 1.7,  "count": 1.3},
-	{"id": "nova",        "name": "Nova",        "level": 40, "stage": 60, "hp": 1.65, "count": 1.35},
-	{"id": "pulsar",      "name": "Pulsar",      "level": 45, "stage": 60, "hp": 1.7,  "count": 1.4},
-	{"id": "quasar",      "name": "Quasar",      "level": 50, "stage": 60, "hp": 1.75, "count": 1.45},
-	{"id": "supernova",   "name": "Supernova",   "level": 55, "stage": 60, "hp": 1.85, "count": 1.5},
-	{"id": "singularity", "name": "Singularity", "level": 60, "stage": 60, "hp": 1.95, "count": 1.6},
+	{"id": "ace",         "name": "Ace",         "level": 25, "stage": 40, "hp": 1.65, "count": 1.7},
+	{"id": "comet",       "name": "Comet",       "level": 30, "stage": 55, "hp": 1.6,  "count": 2.4},
+	{"id": "meteor",      "name": "Meteor",      "level": 35, "stage": 60, "hp": 1.7,  "count": 2.4},
+	{"id": "nova",        "name": "Nova",        "level": 40, "stage": 60, "hp": 1.65, "count": 2.4},
+	{"id": "pulsar",      "name": "Pulsar",      "level": 45, "stage": 60, "hp": 1.7,  "count": 2.0},
+	{"id": "quasar",      "name": "Quasar",      "level": 50, "stage": 60, "hp": 1.75, "count": 2.6},
+	{"id": "supernova",   "name": "Supernova",   "level": 55, "stage": 60, "hp": 1.85, "count": 2.7},
+	{"id": "singularity", "name": "Singularity", "level": 60, "stage": 60, "hp": 1.95, "count": 2.8},
 ]
 const PER_RANK := 0.06        # +6% bolt damage and +6% base shield / hull per rank (worth the fight)
 # "level" is the RECOMMENDED pilot level, one per ten levels (Rudy, dev168: 10, then the 20s,
@@ -29,6 +29,9 @@ const PER_RANK := 0.06        # +6% bolt damage and +6% base shield / hull per r
 # rising. The trial is tuned for the recommended level, but a player a few levels under it
 # with better gear or turrets can still take it (OPEN_EARLY).
 # "hp" and "count" per rank: bug health and bug numbers on top of that stage's normal scaling.
+# 2026-12-02 MODES RE-CHECK (REVIEW-modes-2.md): trials have no campaign crowd (battle _crowd skips them), so after
+# difficulty pass 2 every rank was won 4 of 4 by the expected kit, the shield mostly above half, and raising "hp" to
+# 2.4 changed nothing. "count" was 1.3-1.6; ranks 3-10 now bring more bugs (1.7-2.8), ranks 1-2 unchanged.
 # "Turrets down" only on the first rank / step (stage 10-15, turrets ~10% of the damage); from
 # stage 30 on it was a wall (0 of 3) wherever it sat.
 # Tuned with the balance sim (dev168, human bot, the kit of a player at that stage): hp 1.2 wins
@@ -141,7 +144,7 @@ static func won(save: Dictionary, i: int) -> bool:
 # "etrial_el" / "etrial_step" once (take_etrial clears them), like the rank trials.
 const ETRIAL_STAGES := [10, 20, 30, 40, 50]
 const ETRIAL_HP := [1.2, 1.3, 1.4, 1.5, 1.6]
-const ETRIAL_COUNT := 1.2
+const ETRIAL_COUNT := [1.2, 1.2, 1.2, 2.4, 2.6]   # bug numbers on top, per step (all 1.2 until the 2026-12-02 modes re-check: steps 4-5 were won 8 of 8 with the shield above half; REVIEW-modes-2.md) (SIM_ETRIAL_COUNT: one value for every step)
 const ETRIAL_SHARDS := [10, 15, 20, 30, 40]
 const ETRIAL_COINS := [300, 600, 900, 1200, 1800]
 const ETRIAL_CRYSTALS_LAST := 20
@@ -199,13 +202,18 @@ static func etrial_waves(k: int) -> Array:
 		for spec in wave:
 			var count := int(spec[1])
 			if not StageData.is_boss(String(spec[0])):
-				count = int(ceil(count * ETRIAL_COUNT))
+				count = int(ceil(count * etrial_count(k)))
 			w.append([spec[0], count])
 		out.append(w)
 	return out
 
+static func etrial_count(k: int) -> float:
+	var e := OS.get_environment("SIM_ETRIAL_COUNT")
+	return float(e) if e != "" else float(ETRIAL_COUNT[clampi(k, 0, ETRIAL_STEPS - 1)])
+
 static func etrial_hp(k: int) -> float:
-	return float(ETRIAL_HP[clampi(k, 0, ETRIAL_STEPS - 1)])
+	var e := OS.get_environment("SIM_ETRIAL_HP")   # (the balance simulator's dial: one value for every step)
+	return float(e) if e != "" else float(ETRIAL_HP[clampi(k, 0, ETRIAL_STEPS - 1)])
 
 # Modes: start step `k` of the `el` ladder with that element's hero on duty
 static func start_etrial(save: Dictionary, el: String, k: int) -> void:
