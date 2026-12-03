@@ -26,7 +26,7 @@ const DAILY_POOL := [
 	# Gear page tasks (dev140; their Go buttons open the right Gear tab): gear.gd calls bump()
 	{"id": "d_upgrade2", "text": "Buy 2 upgrades", "stat": "upgrades", "goal": 2, "reward": {"coins": 50, "pilot_xp": 40}},
 	{"id": "d_turret1", "text": "Build or level a base building", "needs": "turrets", "stat": "turret_upgrades", "goal": 1, "reward": {"coins": 50, "pilot_xp": 40}},
-	{"id": "d_merge1", "text": "Merge in the Workshop", "needs": "workshop", "stat": "merges", "goal": 1, "reward": {"coins": 40, "crystals": 2}},
+	{"id": "d_merge1", "text": "Merge in the Forge", "needs": "workshop", "stat": "merges", "goal": 1, "reward": {"coins": 40, "crystals": 2}},
 ]
 const DAILY_COUNT := 8   # (was 5: Rudy 2026-12-02 "8 to 10 a day, achievable"; each pays about two thirds of before, so a day pays about the same)
 const DAILY_ALL_BONUS := {"coins": 200, "crystals": 10}   # for finishing all of them

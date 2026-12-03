@@ -126,14 +126,167 @@ static func bring_row(stage: int, save: Dictionary) -> Control:
 	r.add_child(UIKit.chip(String(dv[0]), dv[1]))
 	return r
 
-static func show(host: Control, stage: int) -> void:
-	var save := Progress.read()
+# THE EXPLAINER (2026-12-02, Rudy: "I don't really understand what elements we need. There was no introduction
+# to elements"; REVIEW-crafting-elements.md). The sheet has two tabs now:
+#   This planet   the answer for the stage in view (below, as before)
+#   All elements  the six in one list: each element's heroes, the planet it hits harder (x1.2, Heroes.WEAK_MULT)
+#                 and the one that resists it (x0.9, RESIST_MULT), its essence (the name the item carries) and where
+#                 that essence comes from. The element of the hero on duty is ringed.
+# The first time the sheet opens it lands on All elements and the commander walks through it (Hints.tour
+# "elements"). It opens from Home's weakness icon, from the hero page (his element badge) and from the Forge.
+static func show(host: Control, stage: int, tab: int = 0) -> void:
 	# (menu pass 2026-12-02: the house sheet frame, UIKit.sheet_frame, as every pop-up: lit surface, handle,
 	# the dim with its own screen copy, a body that scrolls on a short phone; Back closes it through the dim)
 	var fr := UIKit.sheet_frame(host)
 	var layer: Control = fr.layer
+	layer.name = "ElementsSheet"
 	var v: VBoxContainer = fr.body
 	v.add_theme_constant_override("separation", 8)
+	var first := Hints.tour_due(Progress.read(), "elements")
+	if first:
+		tab = 1
+	var content := VBoxContainer.new()
+	content.add_theme_constant_override("separation", 8)
+	var tabs_slot := VBoxContainer.new()
+	var paint := func(i: int, self_ref: Callable) -> void:
+		for c in tabs_slot.get_children():
+			tabs_slot.remove_child(c)
+			c.queue_free()
+		tabs_slot.add_child(UIKit.sub_tabs(["This planet", "All elements"], i, func(k: int): self_ref.call(k, self_ref)))
+		for c in content.get_children():
+			content.remove_child(c)
+			c.queue_free()
+		if i == 0:
+			_fill_planet(content, stage, Progress.read())
+		else:
+			_fill_all(content, stage, Progress.read())
+	v.add_child(tabs_slot)
+	v.add_child(content)
+	paint.call(tab, paint)
+	var close := UIKit.ghost_button("Close", 13)
+	close.custom_minimum_size = Vector2(0, 40)
+	close.pressed.connect(func(): UIKit.close_sheet(layer))
+	(fr.foot as VBoxContainer).add_child(close)   # Close pinned at the foot, as on every house sheet
+	if first:   # the guide, once the sheet has slid up
+		layer.get_tree().create_timer(0.45).timeout.connect(func():
+			if is_instance_valid(content) and content.get_child_count() > 0:
+				Hints.tour(layer, "elements", _tour_targets(content)))
+
+# the controls the guide points at, found by name in the All elements list
+static func _tour_targets(content: Control) -> Dictionary:
+	var out := {}
+	var list := content.find_child("ElementList", true, false)
+	if list != null:
+		out["list"] = list
+	var duty := content.find_child("DutyRow", true, false)
+	if duty != null:
+		out["duty"] = duty
+		var ess := duty.find_child("Essence", true, false)
+		out["essence"] = ess if ess != null else duty
+	return out
+
+# the planet that is weak to `el` (its bugs take more from it) / resists it: its index
+static func planet_weak_to(el: String) -> int:
+	for p in Heroes.FAMILIES.size():
+		if String(Heroes.FAMILIES[p].weak) == el:
+			return p
+	return -1
+
+static func planet_resisting(el: String) -> int:
+	for p in Heroes.FAMILIES.size():
+		if String(Heroes.FAMILIES[p].resist) == el:
+			return p
+	return -1
+
+# a planet's name once reached, else "Planet 3" (no spoilers)
+static func _planet_name(p: int, save: Dictionary) -> String:
+	if p < 0:
+		return "-"
+	return String(StageData.AREAS[p].name) if (int(save.get("stage_unlocked", 1)) > p * 10 or DevTools.on) else "Planet %d" % (p + 1)
+
+# All elements: the six, one row each
+static func _fill_all(v: VBoxContainer, _stage: int, save: Dictionary) -> void:
+	var hs := Heroes.read(save)
+	var duty_el := Heroes.element_of(Heroes.selected(hs))
+	var head := UIKit.label("Elements make a hero stronger on some planets", 13, UIKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
+	head.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	v.add_child(head)
+	var key := HBoxContainer.new()
+	key.alignment = BoxContainer.ALIGNMENT_CENTER
+	key.add_theme_constant_override("separation", 6)
+	key.add_child(UIKit.label("Strong on: +%d%% damage" % roundi((Heroes.WEAK_MULT - 1.0) * 100.0), 12, GREEN))
+	key.add_child(UIKit.label("·", 12, UIKit.SOFT))
+	key.add_child(UIKit.label("Resisted: -%d%%" % roundi((1.0 - Heroes.RESIST_MULT) * 100.0), 12, RED))
+	v.add_child(key)
+	var list := VBoxContainer.new()
+	list.name = "ElementList"
+	list.add_theme_constant_override("separation", 6)
+	v.add_child(list)
+	for el in Heroes.ELEMENTS:
+		var e := String(el)
+		var mine := e == duty_el
+		var row := PanelContainer.new()
+		row.name = "DutyRow" if mine else "Row_" + e
+		var rb := UIKit.box(Color(Heroes.element_color(e), 0.08), UIKit.CYAN if mine else Color(1, 1, 1, 0.06), 14, 2 if mine else 1)
+		rb.content_margin_left = 10
+		rb.content_margin_right = 8
+		rb.content_margin_top = 6
+		rb.content_margin_bottom = 6
+		row.add_theme_stylebox_override("panel", rb)
+		var h := HBoxContainer.new()
+		h.add_theme_constant_override("separation", 8)
+		row.add_child(h)
+		var lv := VBoxContainer.new()
+		lv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		lv.add_theme_constant_override("separation", 2)
+		h.add_child(lv)
+		# the element, and (for the hero on duty) a YOUR HERO tag
+		var top := HBoxContainer.new()
+		top.add_theme_constant_override("separation", 6)
+		top.add_child(_icon(e, 24.0))
+		top.add_child(UIKit.title(Heroes.element_name(e), 17, UIKit.TEXT))
+		if mine:
+			top.add_child(UIKit.chip("YOUR HERO", UIKit.CYAN))
+		lv.add_child(top)
+		# strong on / resisted on
+		var pl := HBoxContainer.new()
+		pl.add_theme_constant_override("separation", 10)
+		var sw := UIKit.label("Strong on " + _planet_name(planet_weak_to(e), save), 11, GREEN)
+		pl.add_child(sw)
+		var rs := UIKit.label("Weak on " + _planet_name(planet_resisting(e), save), 11, RED)
+		pl.add_child(rs)
+		lv.add_child(pl)
+		# its essence and where it comes from
+		var ess := Materials.essence_of(e)
+		var er := HBoxContainer.new()
+		er.name = "Essence"
+		er.add_theme_constant_override("separation", 5)
+		var ei := TextureRect.new()
+		ei.texture = Materials.icon(ess)
+		ei.custom_minimum_size = Vector2(18, 18)
+		ei.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		ei.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		ei.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		er.add_child(ei)
+		var el_l := UIKit.label("%s (essence)  ·  you have %d" % [Materials.name_of(ess), int(Materials.read(save).get(ess, 0))], 11, UIKit.SOFT)
+		el_l.clip_text = true
+		el_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		er.add_child(el_l)
+		er.mouse_filter = Control.MOUSE_FILTER_PASS
+		Sources.tap(er, ess)   # a tap: every place it drops (sources.gd)
+		lv.add_child(er)
+		var where := UIKit.label("Bosses on %s · %s Trial · Forge" % [_planet_name(planet_weak_to(e), save), Heroes.element_name(e)], 11, Color(UIKit.SOFT, 0.85))
+		where.clip_text = true
+		lv.add_child(where)
+		# his heroes, small
+		for id in heroes_of(e):
+			h.add_child(_hero_cell(id, 40.0, Heroes.element_color(e), Heroes.owned(hs, id)))
+		list.add_child(row)
+	var tip := UIKit.label("Tap an essence: every place it drops.", 11, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
+	v.add_child(tip)
+
+# This planet: what to bring, what to leave at home, the hero on duty, every planet small
+static func _fill_planet(v: VBoxContainer, stage: int, save: Dictionary) -> void:
 	var here := StageData.area_index(stage)
 	var fam: Dictionary = Heroes.family(stage)
 	var hs := Heroes.read(save)
@@ -198,7 +351,3 @@ static func show(host: Control, stage: int) -> void:
 		row.add_child(h)
 		grid.add_child(row)
 	v.add_child(grid)
-	var close := UIKit.ghost_button("Close", 13)
-	close.custom_minimum_size = Vector2(0, 40)
-	close.pressed.connect(func(): UIKit.close_sheet(layer))
-	(fr.foot as VBoxContainer).add_child(close)   # Close pinned at the foot, as on every house sheet

@@ -96,13 +96,15 @@ static func header(title: String, sub: String = "", mood: String = "calm") -> Co
 
 # the comms card that slides up at the foot of a page: never dims, never blocks, a tap or `hold`
 # seconds sends it away. Returns the card (add it to the page).
-static func card(title: String, text: String, mood: String = "calm", hold: float = 9.0) -> Control:
+# (2026-12-02, the first-time guides of Hints.tour: `ch` = the card's height (a step says a little more), `ok` = the
+# word at its right ("NEXT", "GOT IT"), `pic` = a small picture of what the step is about, beside the words)
+static func card(title: String, text: String, mood: String = "calm", hold: float = 9.0, ch: float = 84.0, ok: String = "OK", pic: Texture2D = null) -> Control:
 	var wrap := Control.new()
 	wrap.name = "Hint"
 	wrap.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 	wrap.offset_left = 12.0
 	wrap.offset_right = -12.0
-	wrap.offset_top = -98.0
+	wrap.offset_top = -14.0 - ch
 	wrap.offset_bottom = -14.0
 	wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	wrap.z_index = 20
@@ -115,7 +117,7 @@ static func card(title: String, text: String, mood: String = "calm", hold: float
 	wrap.add_child(b)
 	# she stands at the left, a little taller than the card, so she rises out of its top edge
 	var who := face(92.0, mood)
-	who.position = Vector2(10.0, 84.0 - 92.0 - 3.0)
+	who.position = Vector2(10.0, ch - 92.0 - 3.0)
 	who.size = who.custom_minimum_size
 	b.add_child(who)
 	var h := HBoxContainer.new()
@@ -138,7 +140,16 @@ static func card(title: String, text: String, mood: String = "calm", hold: float
 	body.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	v.add_child(body)
 	h.add_child(v)
-	var x := UIKit.label("OK", 12, UIKit.SOFT)
+	if pic != null:
+		var pr := TextureRect.new()
+		pr.texture = pic
+		pr.custom_minimum_size = Vector2(44, 44)
+		pr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		pr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		pr.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		pr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		h.add_child(pr)
+	var x := UIKit.label(ok, 12, UIKit.GOLD if ok != "OK" else UIKit.SOFT)
 	x.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	x.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	h.add_child(x)
