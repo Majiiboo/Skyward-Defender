@@ -4331,8 +4331,9 @@ func _confirm_leave() -> void:
 	p.custom_minimum_size = Vector2(w, 0)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 10)
-	v.add_child(UIKit.popup_title("LEAVE THE STAGE?"))
-	var msg := UIKit.label("You will restart it from wave 1.", 13, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
+	var costs := run_mode and Runs.LEAVE_COSTS   # an Expedition fight left on purpose costs a life (runs.gd leave_fight)
+	v.add_child(UIKit.popup_title("LEAVE THE FIGHT?" if costs else "LEAVE THE STAGE?"))
+	var msg := UIKit.label("It costs a life." if costs else "You will restart it from wave 1.", 13, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
 	msg.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(msg)
 	var row := HBoxContainer.new()
@@ -4347,6 +4348,11 @@ func _confirm_leave() -> void:
 	go.custom_minimum_size = Vector2(0, 44)
 	go.pressed.connect(func():
 		_resume_clear()   # he chose to leave: nothing to pick up
+		if run_mode and not game_over and not stage_cleared:   # an Expedition fight left on purpose: a life, as a lost fight
+			var d := _read_save()
+			var r: Dictionary = d.get("run", _run)
+			if Runs.leave_fight(r):
+				_write_save({"run": r})
 		UIKit.go(self, "res://hub.tscn"))
 	row.add_child(go)
 	v.add_child(row)
@@ -5390,12 +5396,12 @@ func _update_drone(delta: float) -> void:
 		_drone_aim = lerp_angle(_drone_aim, -PI / 2.0, delta * 3.0)
 		return
 	_drone_aim = lerp_angle(_drone_aim, (Vector2(best.pos) - p).angle(), minf(1.0, delta * 10.0))
-	_drone_cd -= delta * float(body.rate) * DroneData.rate_bonus(DroneData.eff_level(_drone)) * _evo_drone_rate * (PULSE_DRONE_RATE if _pulse_drone_t > 0.0 else 1.0)   # Hangar in slot 1: the pulse scrambles the drone
+	_drone_cd -= delta * float(body.rate) * DroneData.rate_bonus(int(_drone.level)) * _evo_drone_rate * (PULSE_DRONE_RATE if _pulse_drone_t > 0.0 else 1.0)   # Hangar in slot 1: the pulse scrambles the drone
 	if _drone_cd > 0.0:
 		return
 	_drone_cd = float(pod.every)
 	_drone_flash = 0.12
-	var dmg: float = DroneData.shot_base(_weapon_lv) * float(pod.damage) * float(body.dmg) * DroneData.level_mult(DroneData.eff_level(_drone)) * DroneData.dmg_bonus(DroneData.eff_level(_drone)) * DroneData.star_mult(_drone)   # its own element is applied on the hit (_drone_mult)
+	var dmg: float = DroneData.shot_base(_weapon_lv) * float(pod.damage) * float(body.dmg) * DroneData.level_mult(int(_drone.level)) * DroneData.dmg_bonus(int(_drone.level)) * DroneData.star_mult(_drone)   # its own element is applied on the hit (_drone_mult)
 	# round 2 body passives: the Night Bat crits, the Wisp phases through a bug, the Spark Bot arcs
 	var d_lucky: bool = rng.randf() < float(body.get("crit", 0.0))
 	if d_lucky:
@@ -9161,7 +9167,7 @@ var _cd_drone_cut := 0.0
 func _cd_levelling(sv: Dictionary, _gs: Dictionary) -> void:
 	_cd_drone_cut = 0.0
 	if DroneData.unlocked(Turrets.pilot_level(int(sv.get("pilot_xp", 0)))):
-		_cd_drone_cut = DroneData.pulse_cut(DroneData.eff_level(DroneData.read(sv)))
+		_cd_drone_cut = DroneData.pulse_cut(int(DroneData.read(sv).level))
 		_pulse_cd_mult *= 1.0 - _cd_drone_cut
 
 # a building's special power (Base.PERKS): from Base-page level 5, or from its evolution

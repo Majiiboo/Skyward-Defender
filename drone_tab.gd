@@ -149,7 +149,7 @@ func _drone_view(fresh: bool) -> void:
 	var dr := _dr()
 	var body_id := String(dr.body)
 	var pod_id := String(dr.pod)
-	var lvl := DroneData.eff_level(dr)
+	var lvl := int(dr.level)
 	var was: Dictionary = _seen
 	_seen = {"body": body_id, "pod": pod_id, "level": lvl}
 	var new_kit: bool = not was.is_empty() and (String(was.body) != body_id or String(was.pod) != pod_id)

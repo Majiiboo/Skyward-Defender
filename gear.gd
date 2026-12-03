@@ -2216,6 +2216,7 @@ func _select_hero(id: String) -> void:
 	_view_id = id
 	var data := _read()
 	data["hero"] = Heroes.write(hero)
+	Promotion.etrial_keep(data)   # he chose this hero: a trial's borrowed hero no longer goes back over him
 	_write_data(data)
 	gear = GearData.read(data)   # his own weapons (the Weapon slot is a view of his arsenal)
 	PilotRig.set_gear(data)   # the showcase swaps to him at once
@@ -2582,6 +2583,7 @@ func _on_unlock(with_crystals: bool) -> void:
 		_toast(why)
 		return
 	data["hero"] = Heroes.write(hero)
+	Promotion.etrial_keep(data)   # a new hero goes on duty: no trial hero comes back over him
 	_write_data(data)
 	coins = int(data.get("coins", 0))
 	Sfx.play("buy")

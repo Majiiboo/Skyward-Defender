@@ -76,6 +76,7 @@ static func apply(save: Dictionary, i: int) -> bool:
 		var hh := Heroes.read(save)
 		hh.selected = hid
 		save["hero"] = Heroes.write(hh)
+		Promotion.etrial_keep(save)   # the kit's hero goes on duty: no trial hero comes back over him
 	save["thruster"] = GearData.SETS[GearData.ITEMS[gear.equipped["Jetpack"]].set].thruster
 	_apply_base(save, one.get("base", []))
 	var t: Dictionary = save.get("turrets", {}) if typeof(save.get("turrets", {})) == TYPE_DICTIONARY else {}
