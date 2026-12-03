@@ -47,3 +47,30 @@ ring and the dots on every enemy death, the code-drawn shots).
 - The spark split on her real sheet, and Inkwell's stream strip width (cut_shots.gd narrows some elements'
   strips; Inkwell uses the default until seen).
 - A phone (extra draw calls on a crowded screen: a pop and up to 12 sparks per death are pictures now).
+
+## Orbit's shot made visible (2026-12-03)
+Report: in a recorded fight Orbit's shot read as a long thin violet line from him to a bug with a small white
+flash at the hit, and Luna's feather was not seen.
+
+What it really was (measured with a temporary print in `_fire` and in the Satellite's tick, removed again):
+- **Orbit never fired in that recording.** The capture (`CAP_SCENE=res://battle.tscn`, AUTO off) plays the fight
+  in MANUAL, and in MANUAL he fires only while a finger is down. `_fire` was not called once in 5 seconds.
+- **The violet line is the drone's beam**, not his round: `_draw_drone_light` in battle.gd draws `_drone_beam`
+  (set near battle.gd line 5617: colour (0.8, 0.5, 1.0), 0.18 s, a 3 px line with a 1 px white core) from the
+  drone, which flies just beside him, to the bug it hits. The small violet ring at its start is the drone; the
+  white flash at the far end is the drone's hit. The test save (tools/dev/save_rich.json) has a drone on.
+- With AUTO on (`CAP_SET="auto_on=1"`) he fires his sniper round once a second (`shape=lance key=orbit`), and
+  all of Luna's pictures already show: `Shots._draw_lance` draws `fx/shots/orbit_lance.png` (about 171 x 52 px
+  on the 480-wide screen, point first, her blue-gold trail behind), `orbit_hit.png` bursts as a star splash at
+  the hit and `orbit_bit_0..3` fly off as feathers, through the same `_shot_fx` path as the first six.
+
+So no game code was changed: his shot already draws as her pictures, and the drone's beam is the drone's look.
+Pictures: captures_review/orbit_shot_before.png (the reported recording: no shot of his, the drone's violet
+beam), captures_review/orbit_shot_after.png (the same fight with AUTO on: the feather flying up, the star splash
+and the feather bits at the hit).
+
+To record his shot next time, add `CAP_SET="auto_on=1"` to the capture line (frames ~120-160 show a round fly
+and land).
+
+Not checked: a phone; MANUAL play with a real finger (same `_fire`, so it should look the same); whether the
+drone's violet beam beside Orbit's blue feather reads as his shot to a player (a taste question for Rudy).
