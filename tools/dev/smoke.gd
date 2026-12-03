@@ -94,6 +94,7 @@ func _initialize() -> void:
 	_check_bugfix_dec2()
 	_check_sweep_modes()
 	_check_sweep_data()
+	_check_fire_rule()
 	_check_title()
 	_check_skins()
 	_check_nav4()
@@ -548,6 +549,54 @@ func _check_sweep_data() -> void:
 			_expect(kept.has(st) or Progress.ROLE_STATS.has(st) or (st.begins_with("kills_") and StageData.ENEMIES.has(st.trim_prefix("kills_"))), "quest %s counts a stat the game keeps (%s)" % [String((m as Dictionary).id), st])
 	for m in Progress.DAILY_POOL:
 		_expect(not (m as Dictionary).has("needs") or Unlocks.UNLOCKS.has(String((m as Dictionary).needs)), "daily %s waits on a real unlock" % String((m as Dictionary).id))
+
+# FIRE ON A BUG (battle.gd _ignite / _fire_out, 2026-12-03, REVIEW-heroes-balance.md "Review fixes"): the hottest fire
+# burns its own time; a cooler one never stretches it and carries on after; a fire that is out leaves nothing
+func _check_fire_rule() -> void:
+	var B = load("res://battle.gd")
+	var bn = B.new()
+	var dt := 0.05
+	# Blaze: a Roar (7 a second for 4 s) on a boss his claws (4 a second, 1.2 s) touch every 0.6 s for 12 s, then nothing
+	var e := {"burn_t": 0.0, "burn_dps": 0.0}
+	bn.time_alive = 50.0
+	bn._ignite(e, 4.0, 7.0)
+	var hot := 0
+	var warm := 0
+	var cold := 0
+	for f in 360:   # 18 s, battle's own order: count down, out when the time is out
+		if f < 240 and f % 12 == 0:
+			bn._ignite(e, 1.2, 4.0)
+		bn.time_alive += dt
+		if float(e.burn_t) > 0.0:
+			e.burn_t = float(e.burn_t) - dt
+			if float(e.burn_t) <= 0.0:
+				bn._fire_out(e)
+		if float(e.burn_t) > 0.0 and is_equal_approx(float(e.burn_dps), 7.0):
+			hot += 1
+		elif float(e.burn_t) > 0.0 and is_equal_approx(float(e.burn_dps), 4.0):
+			warm += 1
+		elif float(e.burn_t) <= 0.0 and is_zero_approx(float(e.burn_dps)):
+			cold += 1
+	_expect(hot >= 78 and hot <= 81 and warm >= 165 and warm <= 175 and cold >= 100, "a 4 s Roar burns 4 s on a boss his claws keep touching, then the claws' own fire, then it goes out (%d / %d / %d frames)" % [hot, warm, cold])
+	# Ember: the stream (6, 1.2 s) and Afterburn (5, 2.25 s) on one hit: 6 for 1.2 s, then 5 to the end of the 2.25 s, then out
+	var g := {"burn_t": 0.0, "burn_dps": 0.0}
+	bn.time_alive = 50.0
+	bn._ignite(g, 1.2, 6.0)
+	bn._ignite(g, 2.25, 5.0)
+	var six := 0.0
+	var five := 0.0
+	for f in 80:
+		bn.time_alive += dt
+		if float(g.burn_t) > 0.0:
+			six += dt if is_equal_approx(float(g.burn_dps), 6.0) else 0.0
+			five += dt if is_equal_approx(float(g.burn_dps), 5.0) else 0.0
+			g.burn_t = float(g.burn_t) - dt
+			if float(g.burn_t) <= 0.0:
+				bn._fire_out(g)
+	_expect(absf(six - 1.2) < 0.06 and absf(five - 1.05) < 0.11 and is_zero_approx(float(g.burn_dps)) and not g.has("burn2_end"), "Ember's stream and Afterburn: the hotter burns first, the cooler carries on after, then the fire is out (%.2f s / %.2f s)" % [six, five])
+	var src := FileAccess.get_file_as_string("res://battle.gd")
+	_expect(src.contains("if float(e.burn_t) <= 0.0:\n\t\t\t\t_fire_out(e)") and not src.contains("burn_dps = maxf(") and not src.contains("[\"burn_dps\"] = maxf("), "every fire in the fight is lit through _ignite and put out when its time is out")
+	bn.free()
 
 # ENEMY BRAINS (battle.gd, REVIEW-enemy-brains.md): none before stage 11, each from its own stage; a sidestep
 # leans then dashes out of his column and cannot repeat at once; a flanker's curve never comes low; a pack
@@ -3259,7 +3308,12 @@ func _check_four_weapons() -> void:
 	var nx3: Dictionary = WeaponSteps.form_mods("frost_rifle", "nightmare", 3)
 	_expect(float(sp3.get("ramp_hit", 0.0)) > 0.0 and int(sp3.ramp_max) > int(sp2.ramp_max) and int(sp3.get("extra_every", 0)) == 2 and float(sp2.get("splash", 0.0)) > 0.0, "Sparks' welders build up static on one bug and keep their burst and third shot")
 	_expect(float(nx3.get("ramp_hit", 0.0)) > 0.0 and int(nx3.get("burst", 0)) == 4 and int(nx3.get("blade_pierce", 0)) == 1, "Nyx's blades cut deeper on one bug and keep their shape")
-	_expect(WeaponSteps.form_mods("dual_minis", "scavenger", 1).is_empty() and not WeaponSteps.form_mods("dual_minis", "solar", 3).has("ramp_hit") and not WeaponSteps.form_mods("frost_rifle", "frost", 3).has("ramp_hit") and not GearData.form_mods("dual_minis", 3).has("ramp_hit"), "the build-up is theirs alone, and not before Lv.10")
+	_expect(WeaponSteps.form_mods("dual_minis", "scavenger", 1).is_empty() and not WeaponSteps.form_mods("dual_minis", "solar", 3).has("ramp_hit") and not WeaponSteps.form_mods("frost_rifle", "solar", 3).has("ramp_hit") and not GearData.form_mods("dual_minis", 3).has("ramp_hit"), "the build-up is only where BUILD_UP puts it, and not before Lv.10")
+	# the slow four on a boss (REVIEW-heroes-balance.md, 2026-12-02): Frost, Inkwell, Patch and Hollow build up on one bug too; Ember and Tundra do not
+	_expect(WeaponSteps.form_mods("frost_rifle", "frost", 3).has("ramp_hit") and WeaponSteps.form_mods("frost_rifle", "inkwell", 3).has("ramp_hit") and WeaponSteps.form_mods("pulse_cannon", "gizmo", 3).has("ramp_hit") and WeaponSteps.form_mods("pulse_cannon", "void", 3).has("ramp_hit") and not WeaponSteps.form_mods("pulse_cannon", "tundra", 3).has("ramp_hit") and WeaponSteps.form_mods("pulse_cannon", "void", 1).is_empty(), "the slow four build up on one bug from Lv.10")
+	_expect(int(WeaponSteps.bonus("sidearm", "ion", 29).shatter) == 0 and int(WeaponSteps.bonus("sidearm", "ion", 30).shatter) == 6 and not WeaponSteps.STEPS_BY_HERO.has("ion"), "Rook: Prism only at Lv.30, the shared sidearm steps before it (he is the hero the difficulty was measured with)")
+	# Orbit's crowd help is the feathers only (2026-12-03): no plain attack at Lv.5, Far Sight +20%
+	_expect(not Dictionary(WeaponSteps.step("frost_weapon", "orbit", 0).get("fx", {"atk": 1})).has("atk") and is_equal_approx(float(Heroes.PASSIVES["orbit"].base), 0.2) and int(WeaponSteps.form_mods("frost_rifle", "orbit", 2).get("splinter", 0)) > 0, "Orbit: no plain damage lift; his feathers carry his crowd help")
 	var bsrc: String = FileAccess.get_file_as_string("res://battle.gd")
 	_expect(bsrc.contains("not own_bu and float(_weapon().get(\"ramp_hit\"") and bsrc.contains("(dmg / ramp_x) if own_bu else dmg"), "Sparks' build-up stays on the bug he hits: his blast neither builds it up on the bugs around nor carries it to them (Orbit's focus is his own)")
 	_expect(is_equal_approx(float(WeaponSteps.bonus("main", "orbit", 25).range_x), 1.0) and int(WeaponSteps.bonus("main", "orbit", 30).sure_every) == 3 and int(WeaponSteps.bonus("main", "frost", 30).sure_every) == 0, "the sniper rifle has its own milestones")

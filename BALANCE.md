@@ -136,8 +136,9 @@ Gift: GIFT_HERO "sparks", GIFT_STAGE 10, GIFT_LEVEL 1 (was 10).
 
 **Passives** (base value, x passive_mult by star): rook gem XP 0.15 · sparks coins 0.20 ·
 frost chill 0.15 · hollow pierce every 5th · nyx crit 0.05 · ember HP 0.20 · orbit far
-sight 0.20 · Patch coins 0.10 + magnet 45 px · tundra DEF 0.15 (cap 0.75) · inkwell side
-shots 0.25 · mirage dodge 0.12 (max 0.5) · blaze pride 0.03 per 10-kill streak (max 5).
+sight 0.20 (0.30 on 2026-12-02, back to 0.20 on 12-03: it hit bosses too) · Patch coins 0.10 + magnet 45 px · tundra DEF 0.15 (cap 0.75) · inkwell side
+shots 0.40 (was 0.25) · mirage dodge 0.12 (max 0.5) · blaze pride 0.05 (was 0.03) per 10-kill streak (max 5).
+(Changed 2026-12-02, REVIEW-heroes-balance.md.)
 The numbers used live in `_apply_passive` (heroes.gd), not in PASSIVES.
 
 **Ability**
@@ -235,7 +236,7 @@ Hero overlays on top (ELEM_WPN, HERO_WPN in battle.gd): e.g. Rook damage 0.9 wit
 | Dial | File | Value | What it does | Scales by |
 |---|---|---|---|---|
 | LEVELS | weapon_steps.gd | 5,10,15,20,25,30 | 5/15/25 always on; 10/20 need shape chip; 30 needs cap chip | level |
-| BUILD_UP | weapon_steps.gd | twin 0.02/80/1.2; nyx 0.04/32/0.8 | Sparks/Nyx ramp (halved at shape II) | chip |
+| BUILD_UP | weapon_steps.gd | Sparks 0.02/80/1.2; Nyx 0.04/32/0.8; since 2026-12-02 also Frost 0.012/100/0.6, Inkwell 0.01/80/0.6, Patch 0.06/16/1.6, Hollow 0.04/16/1.6, Mirage 0.03/20/1.0 (REVIEW-heroes-balance.md) | Build-up on the ONE bug hit (a boss lift; halved at shape II, nothing before Lv.10) | chip |
 | SLOT_LEVELS | chips.gd | 10, 20, 30 | Weapon levels that open chip slots | level |
 | RATE | chips.gd | sidearm 1, twin 1, main 3, heavy 0.4 | Chip fires every max(2, every x RATE) shots | class |
 | RATE_HERO | chips.gd | orbit 0.3, nyx 2.0 | Overrides RATE | hero |
@@ -1087,6 +1088,13 @@ Most important first. "Fix" means a suggestion, not a decision.
 20. **Dead dials to clear out:** GRADES mult, TIER_BONUS, ROSTER "stage", PER_LEVEL
     auto_fire, HIT_BASE_STAGE, EVO_EVERY, _evo_due path, railgun / laser_rifle rows, store
     CHESTS, Expedition ROUTE_* and others. They mislead anyone reading the code.
+21. **Hero spread at stage 60 (narrowed 2026-12-02, review fixes 12-03, REVIEW-heroes-balance.md).** Expected
+    kit, by hand: the middle hero wins 83% (was 46%) and kills the boss in 144 s; eight of twelve within 20%
+    of that. Ember is the one clearly below (38-50% over two sets of 48), Blaze 62%; Patch, Hollow 100%.
+    Boss time 110 s (Orbit) to 240 s (Tundra, 48 fights). Orbit about 60% at stage 15 (no crowd help
+    before Lv.10). Rook is not changed (the anchor of the difficulty dials), but he read 65% at stage 30
+    over 48 fights against 20 of 24 in REVIEW-difficulty-2. Re-measure problem 1 with a mix of heroes.
+    AUTO not measured per hero.
 
 ---
 
@@ -1149,3 +1157,23 @@ One row per dial change. Fill "measured result" after the re-measure.
 | 2026-12-02 (modes re-check) | HP_STEP / HP_LATE / LATE_FROM / COUNT_STEP (horde.gd) | 0.08 / 1.18 / 6 / 0.05 | 0.05 / 1.10 / 8 / 0.03 | A run lasted 3.8-5.5 min (waves 16-20) after pass 2 | waves 26-36, 6.5-9 min at stage-20..60 kits; late targets still SHORT (stage-40 kit 6.8 vs 9.2 min, stage-60 kit 9.0 vs 12.4; open for Rudy); +105 crystals and 3 key_u (maybe a key_e at 40) of milestones, once a player, not yet in economy_check |
 | 2026-12-02 (modes re-check) | RANKS count (promotion.gd) | 1.3, 1.3, 1.3, 1.3, 1.3, 1.35, 1.4, 1.45, 1.5, 1.6 | 1.3, 1.3, 1.7, 2.4, 2.4, 2.4, 2.0, 2.6, 2.7, 2.8 | Every rank won 4/4, shield mostly above half; health x2.4 changed nothing | expected kit 79/80 (lowest shield down on 3, 5, 6, 7), economy kit 25/30; fights up to 226 s (was 164) |
 | 2026-12-02 (modes re-check) | ETRIAL_COUNT (promotion.gd; now one per step) | 1.2 | 1.2, 1.2, 1.2, 2.4, 2.6 | Steps 4-5 won 12/12 with the shield never below half | steps 4-5 8/8, lowest shield 45% / 31% |
+| 2026-12-02 (heroes) | STEPS_BY_HERO "ion" sidearm Lv.5 (weapon_steps.gd) | crit +3% | crit +3% + shatter 3 (Prism early) | Rook lost half of stages 15/30 (8 fights) | Rook 15/30/45/60: 50/62/75/87% -> 88/100/100/100% (8 fights); 24 fights: 15 96%, 30 92%. TAKEN BACK 2026-12-03 (row below) |
+| 2026-12-02 (heroes) | orbit passive far_sight (heroes.gd) | 0.20 | 0.30 | Orbit's crowd got through (stage 30 1 of 8) | with the two rows below: Orbit 62/12/87/31% -> 75/75/75/56% (8-16 fights); 24 fights: 15 50%, 30 54%, 60 54%, boss 73 s. TAKEN BACK 2026-12-03 |
+| 2026-12-02 (heroes) | STEPS_BY_HERO orbit main Lv.5 (weapon_steps.gd) | crit +3% | crit +3%, atk +10% | same | (above). TAKEN BACK 2026-12-03 |
+| 2026-12-02 (heroes) | FORMS orbit main splinter (weapon_steps.gd) | II 0, III 5 | II 3, III 8 | same | stage 30 1/8 -> 6/8 |
+| 2026-12-02 (heroes) | BUILD_UP frost / inkwell / gizmo / void / mirage (weapon_steps.gd) | none | 0.012x100 / 0.01x80 / 0.06x16 / 0.04x16 / 0.03x20 (hold 0.6 / 0.6 / 1.6 / 1.6 / 1.0) | Stage 60 boss 237-356 s against a middle of ~150 | stage 60 boss: Frost 297 -> 148, Inkwell 277 -> 140, Patch 356 -> 194, Hollow 256 -> 182, Mirage 237 -> 148 s |
+| 2026-12-02 (heroes) | inkwell passive arms (heroes.gd) | 0.25 | 0.40 | Inkwell won 18% at 60 | with build-up: 18% -> 75% |
+| 2026-12-02 (heroes) | FORMS mirage sidearm III echo_dmg (weapon_steps.gd) | 0.4 | 0.7 | Mirage lost the stage 60 waves | with build-up: 43% -> 70% (24 fights; 0.55 gave 46%) |
+| 2026-12-02 (heroes) | FORMS scavenger twin splash_share (weapon_steps.gd) | 0.35 | 0.30 | Sparks won 32 of 32 at 60 | 15 of 16 twice; boss unchanged (151 -> 161 s) |
+| 2026-12-02 (heroes) | FORMS solar main burn_x (weapon_steps.gd) | 2.0 | 3.0 | Ember collapsed in the early stage 60 waves | NOT the cause of the 31% -> 54% read then: Afterburn replaced the stream's fire on every hit, so burn_x never reached a bug the stream hit (the 54% is noise; the same build read 50% over 48). Reaches bugs only since the fire rule (2026-12-03 rows); no lift measurable. leap_every 12 -> 8 -> 5 tried, no effect (Flashover was the only place burn_x worked), back to 12 |
+| 2026-12-02 (heroes) | Firestorm burn (battle.gd _ability_effect) | boss 0.03, bug 0.14 | boss 0.01, bug 0.17 | Ember killed bosses in half the middle time | On a boss it lasted about 0.1 s (the next stream bolt put it out) until the fire rule; now it burns its 4-6 s. Ember's boss with all three rows: 75 -> 123 s at 60 (48 fights, before and after the fire rule) |
+| 2026-12-02 (heroes) | Afterburn boss burn (battle.gd, Ember's card) | 0.01 | 0.004 | same | (above); since 2026-12-03 it adds to the stream's fire instead of replacing it |
+| 2026-12-02 (heroes) | Roar boss burn (battle.gd _hk_ability) | 0.015 | 0.007 | Blaze stage 60 boss 59 s (0.4x the middle) | 59 -> 103 s, but only because every claw re-lit the boss at the Roar's rate for the rest of the fight (a permanent burn, not 4 s). With the fire rule (2026-12-03) the Roar burns its 4 s: boss 106 -> 138 s at 60 (48 fights), the middle is 144 s, so 0.007 was kept |
+| 2026-12-02 (heroes) | blaze passive pride (heroes.gd) | 0.03 | 0.05 | Blaze lost the waves at 45/60 | 45: 100 -> 100%, 60: 50 -> 56% (within noise) |
+| 2026-12-03 (hero review) | How fire burns (battle.gd _ignite / _ignite_under / _fire_out, every fire write) | each fire wrote its own way: most kept the hottest rate ever lit on the bug (never cleared), Afterburn and its spread, jump and burning ground replaced the fire (=) | the hottest fire burns its own time; a cooler one waits underneath on its own clock and carries on after; a fire that is out is out | Review of the hero pass: Afterburn put out Ember's hotter stream; Blaze's 4 s Roar stayed lit all fight | 48 fights at 60, before -> after: Ember 50% -> 38% (13+11 -> 9+9 of 24: noise), boss 123 -> 123 s; Blaze 54% -> 62%, boss 106 -> 138 s; Blaze 45 83% -> 83% (48), 30 100% -> 83% (24), boss 84 -> 110 s; Ember 30 100% -> 100%, 45 96% -> 92% (24) |
+| 2026-12-03 (hero review) | stream burn_x (battle.gd, the stream's fire) | x burn_x on bugs and bosses | on bugs only (a boss keeps 0.4%) | Keep the pass's boss nerf now that Afterburn no longer pins a boss at 0.4% | (in the row above) |
+| 2026-12-03 (hero review) | Afterburn spread / overcharged jump / burning ground on a boss (battle.gd) | 0.01 | 0.004 | Same as Afterburn itself on a boss | (in the row above) |
+| 2026-12-03 (hero review) | STEPS_BY_HERO "ion" (weapon_steps.gd) | Lv.5 crit +3% + shatter 3 | removed (Rook uses STEPS.sidearm: crit +3%) | Rook is the anchor of every difficulty dial; the lift rested on 8 fights and put him at 92-96% (24) | Rook 15: 83% (48), 30: 65% (48); 45 and 60 as in REVIEW-difficulty-2 |
+| 2026-12-03 (hero review) | orbit passive far_sight (heroes.gd) and Lv.5 step atk (weapon_steps.gd) | 0.30 and +10% | 0.20 and none | Plain damage hit bosses too; he was already the fastest boss killer (73 s at 60, middle 144) | with the row below |
+| 2026-12-03 (hero review) | FORMS orbit main splinter (weapon_steps.gd) | II 3, III 8 | II 6, III 12 | His crowd help is the feathers only | 48 fights: without the lifts and with 3/8 stage 30 48%, 60 60%, boss 86 s; with 6/12 30 69%, 60 79%, boss 110 s (II 8 / III 12: 30 54% over 24). Stage 15 60% (48, nothing live before Lv.10), 45 88% (24) |
+| 2026-12-03 (hero review) | (no dial) Tundra stage 60 re-run | | | The pass read 168 s then 249 s with nothing changed | 48 fights: 94%, boss 240 s (the slowest; his role, REVIEW question 1) |

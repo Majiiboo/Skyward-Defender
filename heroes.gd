@@ -64,9 +64,9 @@ const PASSIVES := {
 	"orbit":   {"stat": "far_sight", "base": 0.20, "text": "+%d%% damage to enemies in the top half of the sky"},
 	"gizmo":   {"stat": "coins",     "base": 0.10, "text": "Coins +%d%%; gems fly in from further and each one charges his ability"},   # (2026-11-30: was coins +15% and the wider pickup only, which read as Sparks' passive again; now he is the one who flies THROUGH the gems)
 	"tundra":  {"stat": "def",       "base": 0.15, "text": "Damage taken -%d%%"},
-	"inkwell": {"stat": "arms",      "base": 0.25, "text": "Every 4th volley: two side shots at %d%%"},
+	"inkwell": {"stat": "arms",      "base": 0.40, "text": "Every 4th volley: two side shots at %d%%"},
 	"mirage":  {"stat": "dodge",     "base": 0.12, "text": "%d%% of enemy hits miss"},
-	"blaze":   {"stat": "pride",     "base": 0.03, "text": "+%d%% damage per 10 kills in a streak (5 steps)"},
+	"blaze":   {"stat": "pride",     "base": 0.05, "text": "+%d%% damage per 10 kills in a streak (5 steps)"},
 }
 const ORDINAL := {2: "2nd", 3: "3rd", 4: "4th", 5: "5th"}
 # HERO ABILITIES (2026-11-10): one big move each on a cooldown (battle _use_ability, the button
@@ -785,7 +785,7 @@ static func _apply_passive(st: Dictionary, id: String, star: int, share: float) 
 		"nyx": st.crit_rate += 0.05 * pm
 		"ember": st.hp_mult += 0.2 * pm
 		# the second six: the battle reads these keys (far_sight, arms, dodge, pride)
-		"orbit": st["far_sight"] = float(st.get("far_sight", 0.0)) + 0.2 * pm
+		"orbit": st["far_sight"] = float(st.get("far_sight", 0.0)) + 0.2 * pm   # (+30% tried 2026-12-02 and taken back 2026-12-03: it hit bosses too, and he was already the fastest boss killer; his crowd help is the feathers, REVIEW-heroes-balance.md)
 		"gizmo":
 			st.coins += 0.10 * pm
 			st.magnet += 45.0 * pm
@@ -796,9 +796,9 @@ static func _apply_passive(st: Dictionary, id: String, star: int, share: float) 
 			# worth 10 points). "def_cap" lets the battle keep the whole of it.
 			st.def = 1.0 - (1.0 - float(st.def)) * (1.0 - 0.15 * pm)
 			st["def_cap"] = 0.75
-		"inkwell": st["arms"] = float(st.get("arms", 0.0)) + 0.25 * pm
+		"inkwell": st["arms"] = float(st.get("arms", 0.0)) + 0.4 * pm   # (was 0.25 until 2026-12-02: he lost the waves at stage 60, REVIEW-heroes-balance.md)
 		"mirage": st["dodge"] = float(st.get("dodge", 0.0)) + 0.12 * pm
-		"blaze": st["pride"] = float(st.get("pride", 0.0)) + 0.03 * pm
+		"blaze": st["pride"] = float(st.get("pride", 0.0)) + 0.05 * pm   # (was 0.03 until 2026-12-02: he lost the waves at stages 45-60, REVIEW-heroes-balance.md)
 
 # THE WINGMATE IS SWITCHED OFF (Rudy 2026-11-25: "I don't want to put that in now ... save it as a thing
 # that maybe later we can implement"). Everything about it is kept: the save key hero.wing, the half-strength

@@ -48,8 +48,11 @@ const STEPS := {
 # "main" is a sniper rifle (one slow round through the whole line), so a longer nozzle and a wider
 # spray mean nothing to it. Keyed like the capstones for the second six, by the hero (Heroes.style_of).
 const STEPS_BY_HERO := {
+	# (Rook keeps the shared sidearm five. A small Prism at his Lv.5, tried 2026-12-02, was taken back on 2026-12-03:
+	# Rook is the hero every difficulty dial was measured with, and 24-fight runs had him at 75-96% at stage 15 and
+	# 83% at 30, inside the 70-85% aim; the lift rested on 8-fight runs. REVIEW-heroes-balance.md "Review fixes".)
 	"orbit": {"main": [
-		{"name": "Steady breath", "text": "Crit chance +3%", "fx": {"crit": 0.03}},
+		{"name": "Steady breath", "text": "Crit chance +3%", "fx": {"crit": 0.03}},   # (+10% attack tried 2026-12-02 and taken back 2026-12-03: plain damage hit bosses too, and he was already the fastest boss killer)
 		{"form": 2},
 		{"name": "Heavy grain", "text": "Crits hit 20% harder", "fx": {"crit_dmg": 0.2}},
 		{"form": 3},
@@ -165,8 +168,8 @@ const FORMS_BY_ELEMENT := {
 		{"name": "Forked", "text": "Arcs jump to two enemies", "mods": {"arc_every": 3, "arc_n": 2}}],
 		# Sparks' welders: the shared twin shapes (GearData dual_minis), plus his STATIC (BUILD_UP below)
 		"twin": [
-			{"name": "Packed shots", "text": "Shots burst and slow the enemies around; bolts on one enemy build up static", "mods": {"splash": 36.0, "splash_share": 0.35, "splash_slow": 0.25}},
-			{"name": "Third hand", "text": "Every other volley a third shot; the static builds twice as high", "mods": {"splash": 36.0, "splash_share": 0.35, "splash_slow": 0.25, "extra_every": 2}}]},
+			{"name": "Packed shots", "text": "Shots burst and slow the enemies around; bolts on one enemy build up static", "mods": {"splash": 36.0, "splash_share": 0.3, "splash_slow": 0.25}},
+			{"name": "Third hand", "text": "Every other volley a third shot; the static builds twice as high", "mods": {"splash": 36.0, "splash_share": 0.3, "splash_slow": 0.25, "extra_every": 2}}]},
 	"void": {"main": [
 		{"name": "Deep drain", "text": "Heals twice as much", "mods": {"drain_x": 2.0}},
 		{"name": "Leech", "text": "Drained enemies are slowed", "mods": {"drain_x": 2.0, "drain_slow": 0.25}}]},
@@ -178,8 +181,8 @@ const FORMS_BY_ELEMENT := {
 			{"name": "Packed shots", "text": "Shots burst and scorch the enemies around the one they hit", "mods": {"splash": 36.0, "splash_share": 0.5}},
 			{"name": "Third hand", "text": "Every other volley throws a third shot", "mods": {"splash": 36.0, "splash_share": 0.5, "extra_every": 2}}],
 		"main": [
-			{"name": "Hotter flame", "text": "Burns twice as hard", "mods": {"burn_x": 2.0}},
-			{"name": "Flashover", "text": "The fire now and then leaps to an enemy nearby", "mods": {"burn_x": 2.0, "leap_every": 12}}],
+			{"name": "Hotter flame", "text": "Burns three times as hard", "mods": {"burn_x": 3.0}},   # (x3, was x2 until 2026-12-02: Ember lost the stage 60 waves early, 9 of 24; REVIEW-heroes-balance.md)
+			{"name": "Flashover", "text": "The fire now and then leaps to an enemy nearby", "mods": {"burn_x": 3.0, "leap_every": 12}}],
 	},
 	# THE SECOND SIX (2026-11-27), keyed by the hero: twins, rifle and launcher each change HIS way
 	# (the pistol's two shapes are the shared ones: a quicker charge, then a charged shot that flies on)
@@ -188,8 +191,8 @@ const FORMS_BY_ELEMENT := {
 			{"name": "Long quills", "text": "Feathers fly faster and hit 10% harder", "mods": {"speed": 860.0, "damage": 0.57}},
 			{"name": "Third feather", "text": "Every other volley throws a third feather", "mods": {"speed": 860.0, "damage": 0.57, "extra_every": 2}}],
 		"main": [
-			{"name": "Steady hand", "text": "Every 4th round is charged: it hits 60% harder", "mods": {"charge": 4, "charge_mult": 1.6}},
-			{"name": "Splinter round", "text": "The first enemy a round strikes bursts into five feathers of light", "mods": {"charge": 4, "charge_mult": 1.6, "splinter": 5}}],
+			{"name": "Steady hand", "text": "Every 4th round is charged: it hits 60% harder; the first enemy a round strikes bursts into six feathers", "mods": {"charge": 4, "charge_mult": 1.6, "splinter": 6}},   # (feathers from shape II since 2026-12-02; six, was three until 12-03, when his plain +10% attack and +30% far sight were taken back: 48 fights, stage 30 48% -> 69%; REVIEW-heroes-balance.md)
+			{"name": "Splinter round", "text": "The first enemy a round strikes bursts into twelve feathers of light", "mods": {"charge": 4, "charge_mult": 1.6, "splinter": 12}}],   # (twelve: five until 2026-12-02, eight until 12-03; 48 fights, stage 60 60% -> 79%; the feathers only touch the bugs round the one struck, REVIEW-heroes-balance.md)
 		"heavy": [
 			{"name": "Wide moon", "text": "The blast reaches a third further", "mods": {"splash": 82.0}},
 			{"name": "Twin moons", "text": "A second, smaller disc drops on another enemy", "mods": {"splash": 82.0, "moon2": true}}],
@@ -230,7 +233,7 @@ const FORMS_BY_ELEMENT := {
 	"mirage": {
 		"sidearm": [
 			{"name": "Quick decoy", "text": "The decoy copies every 2nd shot", "mods": {"echo_every": 2}},
-			{"name": "Two decoys", "text": "A decoy on each side fires it again", "mods": {"echo_every": 2, "echo_n": 2, "echo_dmg": 0.4}}],
+			{"name": "Two decoys", "text": "A decoy on each side fires it again", "mods": {"echo_every": 2, "echo_n": 2, "echo_dmg": 0.7}}],   # (0.7, was 0.4 until 2026-12-02: Mirage lost the stage 60 waves, REVIEW-heroes-balance.md)
 		"twin": [
 			{"name": "Sharp turn", "text": "Wisps home in harder", "mods": {"seek": 3.4}},
 			{"name": "Third wisp", "text": "Every other volley throws a third wisp", "mods": {"seek": 3.4, "extra_every": 2}}],
@@ -276,6 +279,15 @@ static func form(item: String, element: String, f: int) -> Dictionary:
 static var BUILD_UP := {
 	"scavenger": {"twin": {"ramp_hit": 0.02, "ramp_max": 80, "ramp_hold": 1.2}},   # +2% a bolt, up to +160% after 80 bolts (about 9 s on one bug: a boss, rarely a crowd bug)
 	"nightmare": {"main": {"ramp_hit": 0.04, "ramp_max": 32, "ramp_hold": 0.8}},   # +4% a blade, up to +128% after 32 blades (about 3.5 s)
+	# THE SLOW FIVE ON A BOSS (2026-12-02, REVIEW-heroes-balance.md): with the expected kit at stage 60 Frost, Patch and
+	# Inkwell took about twice the median time to kill the Sentinel (297 / 356 / 277 s against about 150), Hollow 1.7x;
+	# at stage 30 Patch and Hollow were the slowest too. Same machinery (the ring shows it), only on the bug hit, never
+	# on the blast around it: a crowd gains next to nothing.
+	"frost": {"main": {"ramp_hit": 0.012, "ramp_max": 100, "ramp_hold": 0.6}},     # the stream: +1.2% a hit, up to +120% (about 10 s on one bug)
+	"inkwell": {"main": {"ramp_hit": 0.01, "ramp_max": 80, "ramp_hold": 0.6}},     # the ink stream: +1% a hit, up to +80% (first try 1.2% x 100 made him the fastest boss killer but Orbit)
+	"gizmo": {"heavy": {"ramp_hit": 0.06, "ramp_max": 16, "ramp_hold": 1.6}},     # the gear: +6% a hit, up to +96% (about 8 s; 6% x 24 was too much, 5% x 16 left him the slowest but Tundra)
+	"void": {"heavy": {"ramp_hit": 0.04, "ramp_max": 16, "ramp_hold": 1.6}},      # Hollow's shell: +4% a hit, up to +64% (about 8 s; he already won the most of the four)
+	"mirage": {"sidearm": {"ramp_hit": 0.03, "ramp_max": 20, "ramp_hold": 1.0}},  # Mirage's wisps: +3% a hit, up to +60% (about 4 s; stage 60 boss 237-266 s against about 140)
 }
 
 # what battle lays over the weapon's row for its shape (weapon kind `wk`, e.g. "frost_rifle")
