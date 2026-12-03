@@ -205,6 +205,7 @@ var refreshes := 1
 var hit_t := 9.0                  # seconds since the shield was last hit
 var inv_t := 0.0                  # pilot invulnerability after a hit
 var shake := 0.0                  # screen shake strength (0..1), set by hits, fades fast
+var _shake_clock := 0.0           # the shake's own clock: game time, but not slowed by a hitstop
 var hitstop := 0.0                # a moment of slow motion after a big kill (s)
 var bullets: Array = []
 var enemy_bullets: Array = []
@@ -1239,12 +1240,13 @@ func _process(delta: float) -> void:
 	if _lesson > 0 and _lesson < 4:
 		delta = _lesson_step(delta)   # the ability lesson on stage 1: the world slows while it waits for the tap
 	# hit feel: a big kill slows the world for a blink; hits shake the screen a little
+	_shake_clock += delta   # (before the hitstop slows the world: a big hit's shake stays a shudder, not a slow sway)
 	if hitstop > 0.0:
 		hitstop -= delta
 		delta *= 0.2
 	shake = maxf(shake - delta * 3.5, 0.0)
 	var sk := shake * shake * 5.0 * _shake_mult
-	position = Vector2(0, _safe_top) + Vector2(sin(time_alive * 93.0), cos(time_alive * 71.0)) * sk
+	position = Vector2(0, _safe_top) + Vector2(sin(_shake_clock * 93.0), cos(_shake_clock * 71.0)) * sk
 	time_alive += delta
 	hit_t += delta
 	if not _intro.is_empty():

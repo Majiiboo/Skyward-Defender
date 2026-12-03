@@ -5413,5 +5413,7 @@ func _check_gameplay_polish() -> void:
 	bp.free()
 	# 18. a Wrecker goes for a pod whose holder died
 	_expect(bsrc.contains("if t.drop >= 1.0 and not _pod_held(int(t.mount)):"), "polish: a pod held by a dead Wrecker is free again")
+	# 22. the screen shake keeps its own clock, not slowed by a hitstop
+	_expect(bsrc.contains("Vector2(sin(_shake_clock * 93.0), cos(_shake_clock * 71.0)) * sk") and bsrc.find("_shake_clock += delta") < bsrc.find("\t\tdelta *= 0.2\n\tshake = maxf("), "polish: the shake is a shudder in a hitstop, not a slow sway")
 	bb.free()
 	_expect(bsrc.contains("s.vel *= pow(0.92, delta * 60.0)") and bsrc.contains("g.vel.x *= pow(0.98, delta * 60.0)") and bsrc.contains("sh.vel.x *= pow(0.985, delta * 60.0)") and not bsrc.contains("s.vel *= 0.92\n"), "polish: the fades are per second")
