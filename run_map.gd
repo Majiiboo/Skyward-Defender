@@ -73,6 +73,7 @@ var _tex := {}                 # icons and card pictures, loaded before they are
 # the sheet on show, for the checks (tools/dev/modes_check.gd, capture hooks)
 var _sheet_pick: Array = []    # one Callable a choice
 var _sheet_take := Callable()
+var _left_fight := false       # the page found a fight he had left unfinished (Runs.unland): said once on arrival
 
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -85,6 +86,9 @@ func _ready() -> void:
 	_sheets.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_sheets.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_sheets)
+	var sv := Progress.read()
+	if Promotion.etrial_restore(sv):   # the hero an element trial borrowed goes back on duty (he flies the board)
+		Progress.write(sv)
 	_show_state(false)
 	UIKit.enter(self)
 	if not Runs.active(d).is_empty():
@@ -154,6 +158,12 @@ func _show_state(fade: bool = true) -> void:
 		if not paid.is_empty():
 			_old_paid = paid
 	run = Runs.active(d)
+	if not run.is_empty() and Runs.unland(run):   # a fight he landed on and never finished (left from pause, or the game died): back where he stood
+		_left_fight = true
+		d["run"] = run
+		if String(d.get("selected_mode", "")) == "run":   # (the fight never loaded: its ask must not start some later fight as this one)
+			d["selected_mode"] = "normal"
+		Progress.write(d)
 	if not run.is_empty() and (Runs.ensure_map(run) or Runs.tick(run)):   # the clock ran out while he was away
 		d["run"] = run
 		Progress.write(d)
@@ -404,15 +414,15 @@ func _build_run() -> void:
 	top.add_child(names)
 	col.add_child(top)
 	_boarded = Runs.has_board(run)
-	_lives = Button.new()   # THE LIVES: three gold wings; a tap says what they are
+	_lives = Button.new()   # THE LIVES: three gold wings (a fourth with Spare Wings); a tap says what they are
 	_lives.flat = true
-	_lives.custom_minimum_size = Vector2(54, 32)
+	_lives.custom_minimum_size = Vector2(3.0 + 17.0 * Runs.max_lives(run), 32)
 	_lives.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_lives.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	_lives.draw.connect(_draw_lives)
 	_lives.pressed.connect(func():
 		if not _busy:
-			_say_text(null, "Lives  %d / %d" % [Runs.lives_left(run), Runs.LIVES], Color(1.0, 0.82, 0.36), "Lose a fight, lose a life" if Runs.LIFE_MEND > 0.0 else "A lost fight costs one and puts you back"))
+			_say_text(null, "Lives  %d / %d" % [Runs.lives_left(run), Runs.max_lives(run)], Color(1.0, 0.82, 0.36), "Lose a fight, lose a life" if Runs.LIFE_MEND > 0.0 else "A lost fight costs one and puts you back"))
 	top.add_child(_lives)
 	if _boarded:   # THE RETREATS: a back arrow and a pip for each one left; a tap steps him back one hop
 		_pips = Button.new()
@@ -580,6 +590,9 @@ func _refresh_run(glide: bool = true) -> void:
 	_carry.custom_minimum_size = Vector2(0, 62 if has_row else 28)
 	if _carry_btn != null and is_instance_valid(_carry_btn):
 		_carry_btn.visible = RouteCards.on(run) and RouteCards.count(run) > 0
+	if _lives != null and is_instance_valid(_lives):   # Spare Wings taken here: one more wing, drawn now
+		_lives.custom_minimum_size.x = 3.0 + 17.0 * Runs.max_lives(run)
+		_lives.queue_redraw()
 	_stop_label.text = "Stage %d of %d" % [Runs.stage_i(run) + 1, int(run.get("stages", 1))]
 	var left := Runs.time_left(run)
 	if left < CLOCK_SHOW_S:   # THE CLOCK: said only when the attempt is running out
@@ -649,6 +662,11 @@ func _place_hero(arrive: bool) -> void:
 			get_tree().create_timer(0.4).timeout.connect(func():
 				if is_instance_valid(self) and not _busy:
 					_launch())
+		elif _left_fight:   # a fight left unfinished: no life lost, he stands where he was before it
+			_left_fight = false
+			get_tree().create_timer(0.35).timeout.connect(func():
+				if is_instance_valid(self) and not _busy:
+					_say_text(_tex.get("k_fight"), "Fight not finished", Runs.KINDS["fight"].col, "Land there again to restart it"))
 		elif int(run.get("lost", 0)) > int(run.get("lost_seen", 0)):   # back from a LOST fight: a life is gone, he is where he was
 			d = Progress.read()
 			var rl := Runs.active(d)
@@ -1033,7 +1051,7 @@ func _draw_slip(r: int, k: int, to: int, state: String) -> void:
 # THE LIVES: three small gold wings (a pilot's wings: not a heart, not the health bar's colour), hollow when spent
 func _draw_lives() -> void:
 	var left := Runs.lives_left(run)
-	for n in Runs.LIVES:
+	for n in Runs.max_lives(run):
 		var c := Vector2(10.0 + n * 17.0, 16.0)
 		var col := Color(1.0, 0.82, 0.36) if n < left else Color(1, 1, 1, 0.28)
 		var wing := PackedVector2Array([c + Vector2(-7.0, -3.5), c + Vector2(0.0, 1.5), c + Vector2(7.0, -3.5), c + Vector2(4.0, 2.0), c + Vector2(0.0, 5.5), c + Vector2(-4.0, 2.0)])
@@ -1709,7 +1727,16 @@ func _close_sheet() -> void:
 		return
 	_sheets.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	for c in _sheets.get_children():
+		_mute(c)
 		UIKit.close_sheet(c)
+
+# a sheet on its way out takes no more taps (it slides away for about a fifth of a second and its buttons
+# could still be pressed: a quick second tap on TAKE took the station twice; Runs.at_station guards it too)
+func _mute(n: Node) -> void:
+	if n is Control:
+		(n as Control).mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for c in n.get_children():
+		_mute(c)
 
 # a bottom sheet in the colour of its station; it stays until he takes what it offers (he has landed)
 const PRIZE_DEF := {"name": "Elite prize", "icon": "ic_elite", "col": Color(1.0, 0.82, 0.36)}
@@ -1814,8 +1841,7 @@ func _rest_sheet() -> void:
 	var take := func(what: String):
 		d = Progress.read()
 		var r := Runs.active(d)
-		if not r.is_empty():
-			Runs.take_rest(r, what)
+		if not r.is_empty() and Runs.take_rest(r, what):   # (false: the station was used already, nothing to write)
 			d["run"] = r
 			Progress.write(d)
 		_station_done("claim")
@@ -1948,8 +1974,7 @@ func _cache_sheet() -> void:
 	_choice_sheet("supply", items, "TAKE", func(i: int):
 		d = Progress.read()
 		var r := Runs.active(d)
-		if not r.is_empty():
-			Runs.take_cache(d, r, String(offers[i]))
+		if not r.is_empty() and Runs.take_cache(d, r, String(offers[i])):
 			d["run"] = r
 			Progress.write(d)
 		_station_done("claim"))
@@ -1964,8 +1989,7 @@ func _works_sheet() -> void:
 	_choice_sheet("works", items, "BUILD", func(i: int):
 		d = Progress.read()
 		var r := Runs.active(d)
-		if not r.is_empty():
-			Runs.take_works(r, String(offers[i]) if i < offers.size() else "")
+		if not r.is_empty() and Runs.take_works(r, String(offers[i]) if i < offers.size() else ""):
 			d["run"] = r
 			Progress.write(d)
 		_station_done("upgrade"))
@@ -1989,8 +2013,7 @@ func _card_sheet() -> void:
 	_choice_sheet("card", items, "TAKE", func(i: int):
 		d = Progress.read()
 		var r := Runs.active(d)
-		if not r.is_empty():
-			Runs.take_card(r, String(offers[i]) if i < offers.size() else "")
+		if not r.is_empty() and Runs.take_card(r, String(offers[i]) if i < offers.size() else ""):
 			d["run"] = r
 			Progress.write(d)
 		_station_done("card"))
@@ -2100,8 +2123,7 @@ func _rc_card_sheet() -> void:
 	_choice_sheet("card", _rc_items(offers), "TAKE", func(i: int):
 		d = Progress.read()
 		var r := Runs.active(d)
-		if not r.is_empty():
-			Runs.take_card(r, String(offers[i]) if i < offers.size() else "")
+		if not r.is_empty() and Runs.take_card(r, String(offers[i]) if i < offers.size() else ""):
 			d["run"] = r
 			Progress.write(d)
 		_station_done("card"), 1, head)
@@ -2217,17 +2239,18 @@ func _build_over() -> void:
 		for k in reward:
 			row.add_child(_chip(_reward_icon(String(k)), UIKit.num(int(reward[k])), UIKit.GOLD))
 		v.add_child(row)
-	var after := UIKit.label(("Expedition %d opens in %s" % [n + 1, Runs.span_text(Runs.NEXT_OPENS_HOURS * 3600)]) if won else ("Locked for %s, then a new roll" % Runs.span_text(Runs.LOCK_HOURS * 3600)), 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
+	var after := UIKit.label(Runs.next_text(d, run), 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)   # the real wait, from when it ended
 	v.add_child(after)
 	var cb := UIKit.gold_button("COLLECT" if not reward.is_empty() else "CLOSE", 20)
+	cb.name = "Collect"   # (_dbg_collect)
 	cb.custom_minimum_size = Vector2(0, 56)
 	cb.pressed.connect(func():
 		d = Progress.read()
 		var got := Runs.collect(d)
 		Progress.write(d)
-		if not got.is_empty():
-			Sfx.play("claim")
-		_show_state())
+		_show_state()   # the ladder comes up under the card
+		if not Rewards.items(got).is_empty():   # THE REWARDS FAMILY (sweep 2026-12-02): the prize as one card of tiles, as every prize in the game
+			Rewards.card(self, "Expedition prize" if won else "Stages cleared", got, {"save": d, "sub": Runs.exp_title(n)}))
 	v.add_child(cb)
 	col.add_child(p)
 	UIKit.pop_in(p)
@@ -2239,6 +2262,11 @@ func _dbg_pick(i) -> void:   # on the sheet on show: pick offer i and take it
 		_sheet_pick[int(i)].call()
 	if _sheet_take.is_valid():
 		_sheet_take.call()
+
+func _dbg_collect() -> void:   # the attempt-over screen's gold button, as a tap (captures: the prize card)
+	var b := find_child("Collect", true, false) as Button
+	if b != null:
+		b.pressed.emit()
 
 func _dbg_fly(i) -> void:   # tap linked platform number i (as the links list has them)
 	var ln := Runs.links(run)

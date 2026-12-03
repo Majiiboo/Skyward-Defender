@@ -25,6 +25,9 @@ var _promo_btn: Control   # the Promotion card's button (tips)
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	MenuBackdrop.add_to(self)   # the living planet wallpaper behind the page
+	var sv := Progress.read()
+	if Promotion.etrial_restore(sv):   # the hero an element trial borrowed goes back on duty
+		Progress.write(sv)
 	_load()
 	_build()
 	_fade_in_overlay()
@@ -136,6 +139,10 @@ func _build_clean(col: VBoxContainer) -> void:
 		nc.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		col.add_child(nc)
 
+# THE EXPEDITION'S PICTURE (sweep 2026-12-02): it wore Promotion's rank chevron, so two cards on this page
+# looked the same. Now the ringed planet its unlock moment and Next card already show (Unlocks "run" pic).
+const EXPEDITION_PIC := "modes_planet"
+
 # a mode's own colour (its card's edge and light, its picture tile, its sheet's title)
 func _mode_tint(id: String) -> Color:
 	match id:
@@ -152,6 +159,7 @@ func _mode_tint(id: String) -> Color:
 func _mode_pic(id: String) -> Texture2D:
 	match id:
 		"promotion": return UIKit.ic("ic_rank")
+		"run": return UIKit.ic(EXPEDITION_PIC, "ic_rank")
 		"trials": return UIKit.ic("ic_trial")
 		"daily": return UIKit.ic(String(Promotion.daily_scenario().icon))
 		"bossrush": return load("res://enemies/hive_mother.png") if ResourceLoader.exists("res://enemies/hive_mother.png") else UIKit.ic("ic_elite")
@@ -275,7 +283,7 @@ func _clean_card(id: String, locked: bool) -> Button:
 			line1 = ("Expedition %d  ·  in progress" % int(rr.exp)) if not rr.is_empty() and not Runs.over(rr) else ("Expedition %d  ·  %s" % [Runs.open_n(_save), Runs.exp_name(Runs.open_n(_save))])
 			line2 = ("Reward to collect" if Runs.reward(rr).size() > 0 else "Attempt over") if Runs.over(rr) else (("%d %s  ·  %s left" % [Runs.lives_left(rr), "life" if Runs.lives_left(rr) == 1 else "lives", Runs.span_text(Runs.time_left(rr))]) if not rr.is_empty() else ((("Clear stage %d first" % (Runs.open_stage(Runs.open_n(_save)) - 1)) if not Runs.stage_ok(_save) else ("Opens in %s" % Runs.span_text(maxi(Runs.wait_s(_save), Runs.locked_s(_save))))) if not Runs.can_start(_save) else "Reach the last platform. Cards and health carry"))
 			line2_col = UIKit.GOLD if not rr.is_empty() else UIKit.SOFT
-			pic = UIKit.ic("ic_rank")
+			pic = _mode_pic("run")
 			pic_bg = Color(0.06, 0.16, 0.2)
 			action = func(): UIKit.go(self, "res://run_map.tscn")
 		"bossrush":
@@ -706,8 +714,8 @@ func _dbg_horde() -> void:
 	_horde_sheet()
 
 func _play_horde() -> void:
-	_save_patch({"selected_mode": "horde"})   # endless waves from your best Standard stage (battle horde)
 	if Energy.try_play(self, false, 99):
+		_save_patch({"selected_mode": "horde"})   # endless waves from your best Standard stage (battle horde); set only once the fight is paid for (short of power, the ask stayed and the next Campaign PLAY became a Horde climb)
 		UIKit.go(self, "res://battle.tscn")
 
 func _card(m: Dictionary) -> Control:
@@ -801,9 +809,7 @@ func _card(m: Dictionary) -> Control:
 			var sv := Progress.read()
 			var top: int = StageData.elite_top(sv) if elite else stage_unlocked
 			if m.id == "horde":   # endless waves from your best Standard stage (battle horde)
-				_save_patch({"selected_mode": "horde"})
-				if Energy.try_play(self, false, 99):
-					UIKit.go(self, "res://battle.tscn")
+				_play_horde()
 				return
 			_save_patch({"selected_elite": elite, "selected_stage": clampi(int(sv.get("selected_stage", 1)), 1, top)})
 			if Energy.try_play(self, elite, int(Progress.read().get("selected_stage", 1))):   # a stage costs power tokens (stages 1-5 free)

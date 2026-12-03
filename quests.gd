@@ -123,6 +123,7 @@ func _fill(how: String = "arrive", dir: int = 0) -> void:
 			_trophies()
 		_:
 			_collection()
+	call_deferred("_tab_hint")
 	if how == "arrive":
 		UIKit.reveal(_list)
 	elif how == "sub":
@@ -287,49 +288,55 @@ func _wallet_to(c1: int, x1: int) -> void:
 	_wtw = create_tween()
 	_wtw.tween_method(func(k: float): _paint_wallet(roundi(lerpf(c0, c1, k)), roundi(lerpf(x0, x1, k))), 0.0, 1.0, 0.6).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 
-# a claim paid: coins and crystals fly from `from_ctl` to the wallet (which then counts up), anything
-# else (XP, shards) lifts off the card; a small line says what came
+# A CLAIM PAID, THE REWARDS FAMILY'S SMALL WAY (sweep 2026-12-02; rewards.gd, the same as a deal, a spin or a
+# purchase): coins and crystals fly from `from_ctl` to the wallet, which counts up as they land; anything else
+# (pilot XP, shards, a Keycard) pops up beside it as its picture and "+n" and drifts away. Never blocks.
+# (A daily bonus whose card is still to show is in the save already: the wallet stops short of its coins and
+# crystals until that card closes.)
 func _pay_fx(from_ctl: Control, reward: Dictionary) -> void:
-	var from: Vector2 = (from_ctl.get_global_rect().get_center() if is_instance_valid(from_ctl) else size * 0.5) - global_position
-	var to: Vector2 = _wallet.get_global_rect().get_center() - global_position
-	var c1 := int(d.get("coins", 0))
-	var x1 := int(d.get("crystals", 0))
-	var land := func(): _wallet_to(c1, x1)
-	var flew := false
-	if c1 > _wc:
-		UIKit.fly_reward(self, UIKit.ic("ic_coin", "ui_coin"), from, to, 4 if _busy else 5 + mini((c1 - _wc) / 100, 6), land)
-		flew = true
-	if x1 > _wx:
-		UIKit.fly_reward(self, UIKit.ic("ic_crystal", "ui_crystal"), from, to, 3 if _busy else 4 + mini(x1 - _wx, 6), Callable() if flew else land)
-		flew = true
-	for it in reward_items(reward):
-		if it[2] != UIKit.GOLD and it[2] != UIKit.CYAN and it[0] != null:
-			UIKit.fly_reward(self, it[0], from, from + Vector2(0, -72), 4)
-	if not flew:
-		land.call()
-	Sfx.play("claim")
-	var side: Dictionary = reward.duplicate()   # coins and crystals speak for themselves (they fly, the wallet counts up); only what has no counter is said in words
-	side.erase("coins")
-	side.erase("crystals")
-	if not side.is_empty():
-		_toast("+ " + Progress.reward_text(side), from)
+	var at = size * 0.5
+	if is_instance_valid(from_ctl):
+		at = from_ctl
+	Rewards.small(self, at, reward, {"before": {"coins": _wc, "crystals": _wx}, "paint": _paint_up,
+		"after": {"coins": int(d.get("coins", 0)) - int(_bonus_due.get("coins", 0)), "crystals": int(d.get("crystals", 0)) - int(_bonus_due.get("crystals", 0))}})
 
-# a reward line that floats up from where it was earned and fades
-func _toast(text: String, at: Vector2 = Vector2(-1, -1)) -> void:
-	if at.x < 0.0:
-		at = size * 0.5
-	var l := UIKit.label(text, 15, UIKit.GOLD, HORIZONTAL_ALIGNMENT_CENTER)
-	l.add_theme_color_override("font_outline_color", Color(0.02, 0.04, 0.09))
-	l.add_theme_constant_override("outline_size", 6)
-	l.size = Vector2(320, 26)
-	l.position = Vector2(clampf(at.x - 160.0, 4.0, maxf(size.x - 324.0, 4.0)), at.y - 34.0)
-	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	l.z_index = 60
-	add_child(l)
-	var tw := l.create_tween().set_parallel(true)
-	tw.tween_property(l, "position:y", l.position.y - 54.0, 0.9).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	tw.tween_property(l, "modulate:a", 0.0, 0.5).set_delay(0.5)
-	tw.chain().tween_callback(l.queue_free)
+# the wallet as a claim lands: it only ever counts UP (the claims of a "Claim all" land over each other)
+func _paint_up(c: int, x: int) -> void:
+	_paint_wallet(maxi(c, _wc), maxi(x, _wx))
+
+# THE DAILY BONUS as a reward card (the Rewards family's MEDIUM: a milestone): the day's Keycard on the third
+# claim, the all-done prize on the last. It waits until the claims that paid it have landed ("Claim all" too).
+var _bonus_due := {}
+func _bonus_soon() -> void:
+	if _bonus_due.is_empty() or not is_inside_tree():
+		return
+	get_tree().create_timer(0.05 if Perf.lite() else 0.6).timeout.connect(_show_bonus)
+
+func _show_bonus() -> void:
+	if _bonus_due.is_empty() or not is_inside_tree():
+		return
+	var bonus := _bonus_due
+	_bonus_due = {}
+	var n := _daily_n(d, "claimed")
+	Rewards.card(self, "Daily bonus", bonus, {"save": d, "pic": UIKit.ic("chest_open", "ic_gift"),
+		"sub": ("All %d done today" if n >= _daily_n(d, "ids") else "%d done today") % n,
+		"on_close": func():
+			if is_inside_tree():   # the coins and crystals of the card fly to the wallet: it counts up to the save
+				get_tree().create_timer(0.0 if Perf.lite() else 0.5).timeout.connect(func():
+					if is_inside_tree():
+						_wallet_to(maxi(int(d.get("coins", 0)), _wc), maxi(int(d.get("crystals", 0)), _wx)))})
+
+func _dbg_bonus() -> void:   # captures: the daily bonus card as the last claim of a day shows it (nothing is written)
+	_bonus_due = Rewards.sum([Progress.DAILY_ALL_BONUS])
+	_show_bonus()
+
+# how many of today's daily quests are claimed ("claimed") or drawn ("ids"), as Progress.claim_daily counts them
+static func _daily_n(save: Dictionary, key: String) -> int:
+	var dl = save.get("daily", {})
+	if not (dl is Dictionary):
+		return 0
+	var a = dl.get(key, [])
+	return a.size() if a is Array else 0
 
 # ONE card changed: the fresh one takes its place (same spot, same height, no refill, no jump)
 func _swap(old: Control, fresh: Control) -> void:
@@ -431,6 +438,7 @@ func _claim_all() -> void:
 				await get_tree().create_timer(0.11).timeout
 	_busy = false
 	_after_claim()
+	_bonus_soon()
 
 # one friendly line and a way on, for a view with nothing in it yet
 func _empty(text: String, go_text: String, on_go: Callable) -> void:
@@ -528,20 +536,23 @@ func _claim_task(card: Control, t: Dictionary, tile: bool) -> void:
 	if not is_instance_valid(card) or not card.has_meta("claim"):
 		return
 	card.remove_meta("claim")
-	var c0 := int(d.get("coins", 0))
-	var x0 := int(d.get("crystals", 0))
+	var dn0 := _daily_n(d, "claimed")
 	var claim: Callable = t.claim
 	claim.call()
 	var got: Dictionary = (t.reward as Dictionary).duplicate()
-	if String(t.key).begins_with("d:"):   # the fifth daily claim also pays the bonus: say so, and wake the bonus tile
-		var extra_c := int(d.get("coins", 0)) - c0 - int(got.get("coins", 0))
-		var extra_x := int(d.get("crystals", 0)) - x0 - int(got.get("crystals", 0))
-		if extra_c > 0 or extra_x > 0:
-			got["coins"] = int(got.get("coins", 0)) + maxi(extra_c, 0)
-			got["crystals"] = int(got.get("crystals", 0)) + maxi(extra_x, 0)
-		var bonus := _list.find_child("DailyBonus", true, false)
-		if bonus != null:
-			_swap(bonus, _bonus_tile())
+	if String(t.key).begins_with("d:"):   # the third daily claim also pays the day's Keycard, the last one the all-done prize (Progress.claim_daily): a reward card says so, and the bonus tile wakes
+		var dn := _daily_n(d, "claimed")
+		if dn > dn0:
+			var bonus := {}
+			if dn == Progress.DAILY_KEY_AT:
+				bonus = Rewards.sum([bonus, Progress.DAILY_KEY])
+			if dn == _daily_n(d, "ids"):
+				bonus = Rewards.sum([bonus, Progress.DAILY_ALL_BONUS])
+			if not bonus.is_empty():
+				_bonus_due = Rewards.sum([_bonus_due, bonus])
+		var bt := _list.find_child("DailyBonus", true, false)
+		if bt != null:
+			_swap(bt, _bonus_tile())
 	_pay_fx(card, got)
 	var fresh: Callable = t.fresh
 	var t2: Dictionary = fresh.call()
@@ -549,6 +560,7 @@ func _claim_task(card: Control, t: Dictionary, tile: bool) -> void:
 		_swap(card, _task_tile(t2) if tile else _task_card(t2))
 	if not _busy:
 		_after_claim()
+		_bonus_soon()
 
 # the button at the end of a card or tile: gold Claim, a quiet Go, or a tick
 func _task_button(t: Dictionary, card: Control, tile: bool) -> Control:
@@ -1925,10 +1937,19 @@ func _on_back_pressed() -> void:
 
 # the page rises and fades in over the world (UIKit.enter, dev157); no more black cut
 func _fade_in_overlay() -> void:
-	UIKit.enter(self)
-	var hl: Array = ["contracts"] if Contracts.open(Progress.read()) else []
-	hl.append("codex")
-	Hints.show(self, hl)
+	UIKit.enter(self)   # (the page's hints come with their tabs: _tab_hint)
+
+# A TAB'S HINT COMES WITH ITS TAB (sweep 2026-12-02): the Collection's was said on the Daily tab the first time the
+# page opened, about a tab nobody was looking at (and the contracts one on whatever tab was open). Now the
+# Collection's shows when the Collection is opened, the contracts' when Career > Heroes is, where the contracts
+# card is. One hint at a time, each once, as ever (Hints.show).
+func _tab_hint() -> void:
+	if not is_inside_tree():
+		return
+	if tab == 4:
+		Hints.show(self, ["codex"])
+	elif tab == 1 and _career_sub == "heroes" and Contracts.open(d):
+		Hints.show(self, ["contracts"])
 
 # "Go" (Rudy): takes you to where the task is done. Fight tasks start a battle; boss, stage, star and
 # planet tasks open the Campaign to pick one; upgrade and merge tasks open the Heroes page on the right
