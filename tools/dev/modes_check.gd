@@ -967,7 +967,7 @@ func _fight_over() -> void:
 				_expect(bool(run.get("alive", false)) or bool(run.get("won", false)), "a won stop left the run dead")
 				_expect(bool(run.get("won", false)) or Runs.stage_i(run) * 10 + int(run.get("step", 0)) > int(c.get("step_before", 0)), "a won stop did not move the run on (%d -> stage %d step %d)" % [int(c.get("step_before", 0)), Runs.stage_i(run), int(run.get("step", 0))])
 			else:
-				_expect(not bool(run.get("won", false)) and (Runs.over(run) or Runs.lives_left(run) < Runs.LIVES), "a lost stop cost neither a life nor the run")
+				_expect(not bool(run.get("won", false)) and (Runs.over(run) or Runs.lives_left(run) < int(c.get("lives_before", Runs.max_lives(run)))), "a lost stop cost neither a life nor the run")   # (against his lives before the fight: Spare Wings can hold him above LIVES)
 			if fails.is_empty():   # the end screen s one button leads back to the map
 				_prev = after
 				if _press(b, "Continue") or _press(b, "See the run"):
@@ -1152,6 +1152,7 @@ func _run_page(page: Node) -> void:
 		_run_seen.append(kind)
 	var step0 := int(run.get("step", 0))
 	c["step_before"] = Runs.stage_i(run) * 10 + step0
+	c["lives_before"] = Runs.lives_left(run)   # (a lost stop must cost one: compared after the fight)
 	c["stops"] = String(c.get("stops", "")) + ("" if String(c.get("stops", "")) == "" else ", ") + kind
 	page._take(kind)   # what tapping that stop does
 	if Runs.is_fight(kind):

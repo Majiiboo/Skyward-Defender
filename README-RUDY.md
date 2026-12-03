@@ -1,7 +1,7 @@
 # Skybound Defender — source package for Rudy
 
 This is the full Godot project for the game you have been playtesting.
-Build 1.0-dev459 (version/code=459 and version/name="1.0-dev459" in export_presets.cfg). The phone installs over an existing app only if the version code is HIGHER than the installed one and the APK is signed with the same key. Each push raises the build by the number of updates it carries (dev167 + 4 updates = dev171).
+Build 1.0-dev460 (version/code=460 and version/name="1.0-dev460" in export_presets.cfg). The phone installs over an existing app only if the version code is HIGHER than the installed one and the APK is signed with the same key. Each push raises the build by the number of updates it carries (dev167 + 4 updates = dev171).
 Package name: com.skybound.defender. Main scene: hub.tscn (the Home screen).
 
 ## What you need to open it
@@ -2188,6 +2188,23 @@ Other useful files:
 - menu_style.gd / menu_anim.gd — shared button look and press animation.
 - export_presets.cfg — the Android export settings. Do not change the
   version code to a lower number; the next build must be 54 or higher.
+
+## dev460: the night's fourth round - time, side modes, the end game, the last old pop-ups (2 updates since dev459)
+
+Played on the PC only (quick check, long check 78 of 78). Not seen on a phone before it was pushed.
+
+- **Setting the phone's clock back no longer pays twice:** Today's Mission, the Welcome back gift, Fuel, deals,
+  events, the Season and the Lab timers all ignore a clock moved backwards (and a Lab rush never costs more than
+  a full rush).
+- **Side modes:** Horde and Boss Rush now say "END THE RUN? You keep what you earned." when you leave; event
+  steps you reached but did not claim are paid at the week's end; Standard and Elite each keep their own stage;
+  the Patrol card shows everything COLLECT pays; the streak line shows today's win bonus.
+- **The end of the game:** after stage 60 the Campaign map shows it cleared (no PLAY to nowhere); the profile
+  shows 60/60; 999,950 coins and up read 1.0M.
+- **The last old pop-ups moved onto the house sheet** (Back, drag down and Close all work the same way): the pod
+  sheet, LEVEL UP and Ability sheets, the lucky wheel (Back cannot close it mid-spin), Welcome back, What's new,
+  the Quests sheet, the legal sheets.
+- Details: REVIEW-night-round4.md.
 
 ## dev459: the night's third round - every page looked at, normal and short phone (2 updates since dev458)
 
