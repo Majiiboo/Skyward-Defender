@@ -110,3 +110,15 @@ Smoke check: SMOKE OK (0 failures), with a new check for each fix (`_check_night
 - The crash-continue changes were checked by reading the code and by smoke only. tools/dev/resume_test.gd was
   not run.
 - The long check (modes_check.gd) was not run.
+
+## Fixed after review
+
+- **"X is weak to Y: level him up" quietly put the weaker hero on duty** (goals.gd, from fix 5). Real: the
+  goal carried the hero it names, and the Heroes page opens an owned hero by putting him on duty (gear.gd
+  _tap_hero then _select_hero, which saves). So with Rook Lv.20 on duty, a tap on "Scrap Belt is weak to
+  Sparks: level him up" and the next PLAY flew Sparks Lv.9 without the player ever choosing him.
+  After: only "fly him" opens the page on the named hero (that line asks for the switch). "level him up"
+  opens the Heroes page on the hero on duty, as before fix 5; the player taps the other face himself if he
+  wants him. A view-only way to open an owned hero was not built: the rest of the page (weapon tile, suit,
+  showcase) follows the hero on duty, so it would need a wider change.
+  Smoke: "level him up" carries no hero, "fly him" names Sparks. Smoke OK. Not seen in a picture or played.

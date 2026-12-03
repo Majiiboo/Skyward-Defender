@@ -62,7 +62,7 @@ static func next(save: Dictionary) -> Dictionary:
 			return {"text": "%s is weak to %s: fly him" % [pname, oname], "go": ["NavGear", "gear_page", 0], "hero": oid}   # "hero": the Heroes page opens on him (hub _on_goal)
 		var olv := Heroes.level(h, oid)
 		if olv < Heroes.level_cap(h, oid) and int(save.get("coins", 0)) >= Heroes.level_cost(olv):
-			return {"text": "%s is weak to %s: level him up" % [pname, oname], "go": ["NavGear", "gear_page", 0], "hero": oid}
+			return {"text": "%s is weak to %s: level him up" % [pname, oname], "go": ["NavGear", "gear_page", 0]}   # no "hero" here: gear.gd opens an owned hero by putting him ON DUTY, which would swap out the stronger hero unasked; he taps the face himself if he wants him
 	if lv < cap and int(save.get("coins", 0)) >= Heroes.level_cost(lv):
 		return {"text": "Level up %s" % hname, "go": ["NavGear", "gear_page", 0]}
 	# THE HERO IS AT HIS CAP AND SHORT OF SHARDS (2026-11-30): a new player has Rook at Lv.10 after stage 3

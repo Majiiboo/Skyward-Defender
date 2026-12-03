@@ -1821,6 +1821,9 @@ func _check_goals() -> void:
 	post.hero.levels["sparks"] = 1
 	post["coins"] = 200
 	_expect(Goals.next(post).text == "Scrap Belt is weak to Sparks: level him up", "the gift hero behind and coins in hand: level him up (%s)" % Goals.next(post).text)
+	_expect(not Goals.next(post).has("hero"), "round2 refix: 'level him up' must not open on (and so put on duty) the weaker hero")
+	post.hero.levels["sparks"] = 10
+	_expect(String(Goals.next(post).get("hero", "")) == "sparks", "round2: 'fly him' opens the Heroes page on the hero it names")
 	# twists: none on planet 1 or on boss stages, a good + bad pair elsewhere, the same all day, different stages differ somewhere
 	_expect(Promotion.stage_twist(5, 100).is_empty() and Promotion.stage_twist(20, 100).is_empty(), "no twist before stage 11 or on a boss stage")
 	var tw := Promotion.stage_twist(12, 100)
