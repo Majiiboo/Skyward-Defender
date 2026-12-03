@@ -1349,7 +1349,19 @@ class PilotShowcase extends Control:
 			_idle += delta
 			if _idle > (1.2 if UIKit.CLEAN else 4.0):
 				swivel = move_toward(swivel, 0.0, delta * 0.8)   # drifts back to face you
-		if PilotRig.spin_ready():
+		# what depends on the hero and his tier (folders, pose, ring) is looked up only when they
+		# change: nothing is built or searched for every frame (review 2026-12-02)
+		var who_changed: bool = PilotRig.hero != _k_hero or PilotRig.hero_tier != _k_tier
+		if who_changed:
+			_k_hero = PilotRig.hero
+			_k_tier = PilotRig.hero_tier
+			_spin_ok = PilotRig.spin_ready()
+			var pp := PilotRig.pose_path()
+			if pp != _pose_path:
+				_pose_path = pp
+				_pose = load(pp) if pp != "" else null
+				_pose_span = HeroFeet.span(pp) if pp != "" else Vector2(0.0, 1.0)
+		if _spin_ok:
 			view.face_override = 2.0
 			view.spin_override = fposmod((1.0 - swivel) * 0.25, 1.0)
 		else:
@@ -1363,20 +1375,32 @@ class PilotShowcase extends Control:
 		var lite := Perf.lite()
 		_bob = 0.0 if lite else (1.0 - cos(t * TAU / BOB_S)) * 0.5 * BOB_PX
 		var h: float = view.height * PilotRig.SIZE
-		var sole: float = PilotRig.sole_below(view.rig, h)
-		view.update(delta, Vector2(size.x * 0.5, feet - LIFT_PX - _bob - sole), aim, 0.0 if lite else sin(t * 0.5) * 0.12 + swivel * 0.1, 1.0, 0.0)
+		if who_changed or view.spin_override != _k_spin or view.face_override != _k_face or h != _k_h:
+			_k_spin = view.spin_override
+			_k_face = view.face_override
+			_k_h = h
+			# the facing the view is about to give him (as PilotRigView.update sets it), so the frame measured is the one shown
+			view.rig.spin = view.spin_override
+			if view.spin_override >= 0.0:
+				view.rig.face = cos(view.spin_override * TAU)
+			elif view.face_override >= -1.0 and view.face_override <= 1.0:
+				view.rig.face = view.face_override
+			_sole = PilotRig.sole_below(view.rig, h)
+			_fig = PilotRig.figure_h(view.rig, h)
+		view.update(delta, Vector2(size.x * 0.5, feet - LIFT_PX - _bob - _sole), aim, 0.0 if lite else sin(t * 0.5) * 0.12 + swivel * 0.1, 1.0, 0.0)
 		# a SHOWCASE POSE (Luna's, tools/cut_pose.gd) replaces the turn frames while nobody drags him round
-		var pp := PilotRig.pose_path()
-		if pp != _pose_path:
-			_pose_path = pp
-			_pose = load(pp) if pp != "" else null
-			_pose_span = HeroFeet.span(pp) if pp != "" else Vector2(0.0, 1.0)
 		var posing: bool = _pose != null and not (_drag and SWIVEL_ON) and absf(swivel) < 0.02
 		view.visible = not posing
 		if plat:
 			plat.lift = LIFT_PX + (0.0 if posing else _bob)
 			plat.foot_w = POSE_FOOT_W if posing else 1.0
-		if posing or _hint > 0.0:
+		# redraw when the pose comes or goes (evolve, another hero, a tier with or without one) or
+		# another pose replaces it, else the frames and the pose would both show, or neither
+		if posing != _was_posing or _pose_path != _drawn_path:
+			_was_posing = posing
+			_drawn_path = _pose_path
+			queue_redraw()
+		elif posing or (_hint > 0.0 and SWIVEL_ON):
 			queue_redraw()
 	const BOB_S := 3.5     # one slow breath of the hover, seconds
 	const BOB_PX := 2.5    # how far he rises
@@ -1386,12 +1410,22 @@ class PilotShowcase extends Control:
 	var _pose: Texture2D
 	var _pose_path := "~"
 	var _pose_span := Vector2(0.0, 1.0)
+	var _k_hero := "~"       # the hero / tier / facing the cached numbers below belong to
+	var _k_tier := -1
+	var _k_spin := -9.0
+	var _k_face := -9.0
+	var _k_h := -1.0
+	var _spin_ok := false    # PilotRig.spin_ready() for this hero and tier
+	var _sole := 0.0         # PilotRig.sole_below for the shown frame
+	var _fig := 0.0          # PilotRig.figure_h for the shown frame
+	var _was_posing := false
+	var _drawn_path := "~"
 	# the showcase pose: as tall as his figure, soles on the stand point, breathing (scale 1.0 - 1.01
-	# about his feet) instead of bobbing; his tier's halo behind it as the frames have
+	# about his feet) instead of bobbing; his tier's halo behind it as the frames have. A hero you do
+	# not own is shaded through view.modulate (Heroes page _shade_showcase): the pose takes it too
 	func _draw_pose() -> void:
-		var h: float = view.height * PilotRig.SIZE
-		var fig: float = PilotRig.figure_h(view.rig, h)
-		var canvas_h: float = fig / maxf(_pose_span.y - _pose_span.x, 0.05)
+		var shade: Color = view.modulate
+		var canvas_h: float = _fig / maxf(_pose_span.y - _pose_span.x, 0.05)
 		var cw: float = canvas_h * _pose.get_width() / _pose.get_height()
 		var feet := Vector2(size.x * 0.5, (plat.feet_y() if plat else size.y - 40.0) - LIFT_PX + canvas_h * (1.0 - _pose_span.y))
 		var br: float = 1.0 if Perf.lite() else 1.0 + 0.005 * (1.0 - cos(t * TAU / BOB_S))
@@ -1400,9 +1434,9 @@ class PilotShowcase extends Control:
 		if tier >= 2:
 			var hcol: Color = Gates.RED_COL if Gates.is_red(tier) else UIKit.RARITY.get(String(Heroes.ROSTER.get(PilotRig.hero, {}).get("element", "ion")), UIKit.CYAN)
 			draw_set_transform(feet, 0.0, Vector2(br, br) * 1.04)
-			draw_texture_rect(_pose, rect, false, Color(hcol, 0.22 + 0.08 * sin(t * 2.2)))
+			draw_texture_rect(_pose, rect, false, Color(hcol, 0.22 + 0.08 * sin(t * 2.2)) * shade)
 		draw_set_transform(feet, 0.0, Vector2(br, br))
-		draw_texture_rect(_pose, rect, false, PilotRig.LIFT)
+		draw_texture_rect(_pose, rect, false, PilotRig.LIFT * shade)
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	func _draw() -> void:
 		if view and not view.visible and _pose:
