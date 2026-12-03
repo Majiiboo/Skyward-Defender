@@ -197,7 +197,7 @@ Steps 7 to 10 must all be finished before Play Console lets you start the closed
 *Your time: 5 minutes.*
 
 1. Play Console > **Create app**.
-2. App name: `Skybound Defender`
+2. App name: `Starhold: Chibi Heroes`
 3. If it asks for a package name, type exactly: `com.skybound.defender` . Google says a package name is permanent and can never be reused.
 4. Default language: **English (United States)**.
 5. App or game: **Game**.
@@ -303,7 +303,7 @@ Source: https://support.google.com/googleplay/android-developer/answer/9859348 a
 2. Send every tester this message:
 
 ```
-Hi! I am about to release my game Skybound Defender on Google Play, and Google
+Hi! I am about to release my game Starhold: Chibi Heroes on Google Play, and Google
 asks me to test it with real players first. Could you help? It takes two minutes.
 
 1. On your Android phone, open this link: [YOUR OPT-IN LINK]
@@ -448,7 +448,7 @@ Source: https://support.google.com/googleplay/android-developer/answer/10787469
 6. When it is approved, your testers get it as a normal update. Tell them it is there:
 
 ```
-The update of Skybound Defender is out. It adds sign-in, cloud save, achievements and ads.
+The update of Starhold: Chibi Heroes is out. It adds sign-in, cloud save, achievements and ads.
 Please update the game in Google Play and try those four things.
 Important: please do not tap on ads just to help me. That can get my ad account closed.
 Tell me what breaks: [YOUR SUPPORT EMAIL]

@@ -1,6 +1,6 @@
 # Store pictures: what Google requires, and a shot list of eight
 
-Checked against Google's own pages on 25 November 2026. Another builder makes the pictures. This file tells them what to make and tells you what to check before you upload.
+Checked against Google's own pages on 25 November 2026. **Shot list, captions, alt texts and the feature graphic updated 2 December 2026 for the new name, Starhold: Chibi Heroes, and build dev436 (twelve heroes).** The same plan in short is in LISTING.md sections 5 and 6. Another builder makes the pictures. This file tells them what to make and tells you what to check before you upload.
 
 **Where they go:** Play Console > **Grow users > Store presence > Store listings** > the main listing, section "Graphics".
 
@@ -49,8 +49,9 @@ From Google's pages. These are the ones that get listings refused.
 - No bloody or frightening picture in the icon or the feature graphic. (The game has none.)
 
 **Special care for this game**
-- **Do not make it look like a children's game.** Google may refuse a listing that looks aimed at children when the game is not made for under-13s (see CONTENT-RATING.md). The heroes are small and cartoon-like. So lead with action, bosses, the base and the sci-fi worlds. Use Ember, Nyx, Hollow or Rook as the face of the listing. Keep Cpt. Frost the penguin as one hero among six, not as the icon.
-- **Nothing from the developer side.** No "DEV MODE" switch, no "1.0-dev369" build label, no frame counter.
+- **Do not make it look like a children's game.** Google may refuse a listing that looks aimed at children when the game is not made for under-13s (see CONTENT-RATING.md). The heroes are small and cartoon-like, and the name now says "Chibi". So lead with action, swarms, bosses, the base and the sci-fi worlds. Use Blaze, Ember, Nyx, Hollow or Rook as the face of the listing. Keep the penguin, the raccoon and the owl as heroes among twelve, not as the icon.
+- **Nothing from the developer side.** No "DEV MODE" switch, no "1.0-dev436" build label, no frame counter.
+- **No stand-in title picture.** The title screen uses stand-in art until Luna paints it; do not capture it.
 - **No money prices.** Do not capture the Store page while it still shows the crystal packs with dollar prices.
 - **No ads, and no sign-in screens.** Once the game has ads, never capture one: an ad is someone else's picture, and it will be gone tomorrow. Do not capture the platform's sign-in or achievement pop-ups either: they show a platform's name and look.
 - **No caption about ads, accounts or playing without a connection.** The launch build has ads and sign-in. The eight captions below say nothing about any of it. Keep it so.
@@ -78,7 +79,8 @@ It sits at the top of the store page, and behind the play button if you add a vi
 - No fine detail. It is often shown small.
 - Do not just repeat the icon.
 - The game's name may be on it. No other text is needed. No "free", no "new", no "play now".
-- Suggested picture: the dome and its four pods at the bottom, the swarm coming down in a wedge above it, one hero between them firing upward, a boss shape in the sky behind, the name "Skybound Defender" in the middle.
+- Suggested picture: the dome and its four pods at the bottom, the swarm coming down in a wedge above it, one hero between them firing upward, a boss shape in the sky behind, the name in the middle: "STARHOLD" large, "Chibi Heroes" smaller beneath it.
+- **The current store_assets/feature_1024x500.png still says "Skybound Defender"** and has the penguin in the middle. It must be redone before upload (a brief for Luna; never redrawn in code).
 
 ---
 
@@ -88,22 +90,22 @@ All portrait, 1080 x 1920. Captions at most five words, placed in a band at the 
 
 | # | Shot | What must be on screen | Caption | Words |
 |---|---|---|---|---|
-| 1 | **The fight** | A Campaign stage from stage 11 up (the Scrap Belt), so that two formations come down at once. The hero in the lower middle firing upward. The base at the bottom with its shield dome and built pods. Damage numbers, coins dropping. The top bar with the stage name and wave markers. | Defend the dome | 3 |
-| 2 | **The card pick** | The pick screen with three power cards side by side, in three different colours (one attack card, one defence card, one base card). The fight frozen behind it. | Pick your power | 3 |
-| 3 | **An evolution at work** | A later stage (20 or higher) with a big crowd on screen and an evolution clearly visible: the held beam of Railshot, or the sweeping fan of Storm Volley, with the two wingmen of Guardian Wing if possible. Lots of light. | Evolve mid-fight | 2 |
-| 4 | **A boss** | The Caldera Queen on Magma World (stage 30), or the Hive Mother. The boss health bar at the top with her name. The gold weak-point marker on her. The hero below, dodging. | Bring down the boss | 4 |
-| 5 | **Heroes** | The Heroes page with Ember or Nyx standing on the platform, her level and rarity showing, and the row of six heroes at the bottom. | Six heroes, six elements | 4 |
-| 6 | **The base** | The Base page: the real base drawn at the top with its numbered pods, and building cards below it with their gold "live" chips. Four buildings fielded. | Build your base | 3 |
-| 7 | **The campaign** | The Campaign page: the trail of stages on a planet, stars under cleared stages, a star chest, a bounty medal or two, a boss stage in view. | Sixty stages, six planets | 4 |
-| 8 | **The modes** | The Modes page with all its cards open: Campaign, Expedition, Daily Challenge, the weekly event, Elite, Promotion, Trials, Boss Rush, Horde. As many as fit. | A challenge every day | 4 |
+| 1 | **The fight** | A Campaign stage from stage 11 up, so that two formations come down at once. The hero in the lower middle firing upward. The base at the bottom with its shield dome and four pods. Damage numbers, coins dropping. | Defend the dome below | 4 |
+| 2 | **The card pick** | The pick screen with three power cards side by side in different colours, one showing its level pips. The fight frozen behind it. | Pick a power card | 4 |
+| 3 | **An evolution at work** | Stage 20 or higher, a big crowd on screen and an evolved card clearly firing. Lots of light. Blaze or Ember as the hero. | Evolve your cards mid-fight | 4 |
+| 4 | **A boss** | The Caldera Queen on Magma World (stage 30), or the Hive Mother (stage 10). The boss health bar at the top with her name. The hero below, dodging. | Bring down planet bosses | 4 |
+| 5 | **Heroes** | The Heroes page with Blaze, Ember or Nyx on the platform, level and rarity showing, the side view of the hero's own weapon. | Twelve heroes, twelve weapons | 4 |
+| 6 | **The base** | Heroes > Base: the base drawn with four buildings of one theme (the base coloured by the theme), the theme bonus showing. | Build your base your way | 5 |
+| 7 | **The campaign** | The Campaign trail on a planet: stars under cleared stages, a boss stage in view. | Six planets, sixty stages | 4 |
+| 8 | **The modes** | The Modes page with Today's Mission, Expedition, Boss Rush and Horde in view. As many cards as fit. | A mission every day | 4 |
 
 About the captions: "Defend the dome" and "Build your base" say what you do in the game. That is allowed. What Google forbids is telling people to act on the store ("install now").
 
-Every caption is true for build dev369: the dome is the base you defend, cards are picked in the fight, evolutions happen in the fight, each planet ends with a boss, there are six heroes with six elements, the base is built from buildings you choose, there are sixty stages on six planets, and the Daily Challenge changes every day.
+Every caption is true for build dev436: the dome is the base you defend, cards are picked and evolve in the fight, each planet ends with a boss, there are twelve heroes with a weapon of their own each, the base takes four buildings you choose, there are sixty stages on six planets, and Today's Mission changes every day.
 
 ### To make these shots, the save file needs
 - Stage 30 or higher reached (shots 3, 4, 7), and all modes unlocked (shot 8).
-- All six heroes owned (shot 5).
+- The hero shown in shot 5 (Blaze, Ember or Nyx) owned and levelled.
 - Four base slots open with four buildings built (shots 1 and 6). The fourth slot opens after stage 18.
 - A hero level high enough for the evolution in shot 3.
 
@@ -118,13 +120,13 @@ Play Console lets you add a description to each screenshot for people who use a 
 | # | Alt text | Characters |
 |---|---|---|
 | 1 | A small armoured hero fires upward at two formations of alien bugs above a domed base. | 86 |
-| 2 | Three power cards to choose from during a fight: one for attack, one for defence, one for the base. | 99 |
-| 3 | The hero holds a bright beam through a crowd of enemies while two small wingmen fire beside him. | 96 |
+| 2 | Three power cards to choose from during a fight, each in its own colour. | 72 |
+| 3 | An evolved power card fills the screen with light as a crowd of enemies comes down. | 83 |
 | 4 | A large volcano boss with a health bar above the hero, who dodges falling lava. | 79 |
-| 5 | The heroes page: a hero on a platform with level and rarity, and six heroes to choose from below. | 97 |
-| 6 | The base page: a central core with four building pods, and cards for each building underneath. | 94 |
-| 7 | The campaign trail: a path of numbered stages across a planet, with stars and reward chests. | 92 |
-| 8 | The list of game modes, including Campaign, Expedition, Daily Challenge, Boss Rush and Horde. | 93 |
+| 5 | The heroes page: a lion hero in armour on a platform, with level, rarity and his weapon. | 88 |
+| 6 | The base page: a core with four building pods coloured by one theme, and its bonus. | 83 |
+| 7 | The campaign trail: a path of numbered stages across a planet, with stars and a boss stage. | 91 |
+| 8 | The list of game modes, including Today's Mission, Expedition, Boss Rush and Horde. | 83 |
 
 Change an alt text if the picture ends up showing something else (another boss, another hero).
 

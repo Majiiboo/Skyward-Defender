@@ -48,11 +48,11 @@ How, in the HTML file: right-click **privacy-policy.html**, choose **Open with >
 
 ## The policy (same words as the web page)
 
-> # Privacy Policy for Skybound Defender
+> # Privacy Policy for Starhold: Chibi Heroes
 >
 > Effective date: [DATE]
 >
-> This privacy policy is for the mobile game **Skybound Defender**, published by **[YOUR DEVELOPER NAME AS SHOWN IN THE STORE]** ("we", "us"). It covers the game on Android phones and tablets and on iPhone and iPad.
+> This privacy policy is for the mobile game **Starhold: Chibi Heroes**, published by **[YOUR DEVELOPER NAME AS SHOWN IN THE STORE]** ("we", "us"). It covers the game on Android phones and tablets and on iPhone and iPad.
 >
 > ## The short version
 >
@@ -133,8 +133,8 @@ How, in the HTML file: right-click **privacy-policy.html**, choose **Open with >
 > We keep no copy of your data ourselves. Here is where it is and how you remove it:
 >
 > - **On your device.** The save file stays until you remove it. Uninstall the game, or clear the game's storage in your device's settings.
-> - **Cloud save and achievements on Android.** Go to https://play.google.com/games/profile and choose Your data, then Delete Play Games account & data. Under "Delete individual game data", find Skybound Defender and delete it. The same option is in the settings of the Play Games app.
-> - **Cloud save on iPhone and iPad.** Open Settings, tap your name, then iCloud, then the storage management screen. Find Skybound Defender and delete its data. If the game is not listed there, write to us and we will help.
+> - **Cloud save and achievements on Android.** Go to https://play.google.com/games/profile and choose Your data, then Delete Play Games account & data. Under "Delete individual game data", find Starhold: Chibi Heroes and delete it. The same option is in the settings of the Play Games app.
+> - **Cloud save on iPhone and iPad.** Open Settings, tap your name, then iCloud, then the storage management screen. Find Starhold: Chibi Heroes and delete its data. If the game is not listed there, write to us and we will help.
 > - **Ad data.** Google keeps the data its ad software collects for as long as Google's own policy says. Resetting or deleting your advertising ID separates future ads from the old identifier. You can review and delete what Google holds for your Google Account at https://myaccount.google.com
 > - **Emails.** If you write to us, we keep your message only as long as we need it to answer you, and we delete it when you ask.
 >
