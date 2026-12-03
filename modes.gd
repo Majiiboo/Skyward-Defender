@@ -361,6 +361,8 @@ func _clean_card(id: String, locked: bool) -> Button:
 	var b := Button.new()
 	b.name = "Mode_" + id
 	b.custom_minimum_size = Vector2(0, 72 if locked else 96)
+	if not locked and String(stt[0]) != "":   # a card wearing a state tag in its top-right corner stands 6 px taller, so the
+		b.custom_minimum_size.y += 6.0     # tag and the disc (centred, in line with every other card) never touch (visual check 2026-12-03)
 	var nb := UIKit.glass(24.0)
 	for st in ["normal", "hover", "disabled"]:
 		b.add_theme_stylebox_override(st, nb)
@@ -434,7 +436,7 @@ func _clean_card(id: String, locked: bool) -> Button:
 		tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		tag.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 		tag.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-		tag.offset_top = 7.0
+		tag.offset_top = 4.0
 		tag.offset_right = -10.0
 		tag.offset_left = -10.0
 		b.add_child(tag)

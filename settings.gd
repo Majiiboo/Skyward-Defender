@@ -98,11 +98,16 @@ func _paint_tabs() -> void:
 func _pick_tab(i: int) -> void:
 	if i == _tab:
 		return
+	var dir := signi(i - _tab)
 	_tab = i
 	_help = ""
 	_paint_tabs()
 	_scroll.scroll_vertical = 0
-	_fill(true)
+	# a tab switch slides the new cards in from its side (UIKit.slide_in, the kit's tab move). The rise of
+	# UIKit.reveal read the cards' places before the list had laid them out, so on Fight and About the
+	# second card sat ON the first (visual check 2026-12-03)
+	_fill(false)
+	UIKit.slide_in(_page, dir)
 
 # rebuild the open tab. `arrive` = the cards rise in (a tab was opened); a switch only repaints.
 func _fill(arrive: bool = false) -> void:
