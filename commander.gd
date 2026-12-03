@@ -15,11 +15,16 @@ extends RefCounted
 const ASPECT := 203.0 / 256.0   # her pictures: width over height
 const TAG := "COMMANDER"
 
+static var _tex_cache := {}   # (phase 4: looked up once a mood; two ResourceLoader.exists a call cost ~2 ms in a sheet's build)
 static func tex(mood: String = "calm") -> Texture2D:
+	if _tex_cache.has(mood):
+		return _tex_cache[mood]
 	var p := "res://ui/commander_%s.png" % mood
-	if not ResourceLoader.exists(p):
+	if not ResourceLoader.has_cached(p) and not ResourceLoader.exists(p):
 		p = "res://ui/commander_calm.png"
-	return load(p) if ResourceLoader.exists(p) else null
+	var t: Texture2D = load(p) if ResourceLoader.has_cached(p) or ResourceLoader.exists(p) else null
+	_tex_cache[mood] = t
+	return t
 
 # her bust in a tile `h` px tall: the tile is the lower three quarters, her head rises above it
 static func face(h: float, mood: String = "calm", col: Color = UIKit.CYAN) -> Control:

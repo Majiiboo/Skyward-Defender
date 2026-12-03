@@ -286,7 +286,7 @@ func _run() -> void:
 		_quiet_on = OS.get_environment("MP_LOOPS") != "1"
 	if _want("tab"):
 		await _tabs()
-	_quiet_on = false
+	_quiet_on = OS.get_environment("MP_LOOPS") != "1"   # (phase 4: the sheet rows measure the sheet itself, as the dialog rows)
 	if _want("sheet"):
 		await _sheets()
 	_quiet_on = OS.get_environment("MP_LOOPS") != "1"
@@ -433,33 +433,235 @@ func _tab_button(page: Node, nm: String) -> Button:
 			return b
 	return null
 
-# SHEETS: open (build time + rise) and close, cold then warm
+# SHEETS (phase 4, MOTION-STANDARD.md 2.3 "Sheet / drawer"): every row is judged against the "sheet" budget (latency
+# 1 frame, main thread <= 1.5 ms a frame while it moves, the build <= 5 ms). "Moved" means what the eye sees: the
+# sheet's top edge on the screen (a drawer still below the screen edge has not moved, wherever its slider is).
+#   open cold / warm (fuel, the short sheet; welcome back, the longest), close (Back), a finger pulling it down (it
+#   must follow on the frame the finger's move arrives), a flick that closes it (the sheet must leave at the finger's
+#   own speed: no jump at the release), and Back three frames into the rise (it must turn on the next frame, from
+#   where it is, with no jump). Also printed: the frozen blur's set-up time and the frame it was taken in.
+const AG := preload("res://app_guard.gd")
+const MotionT := preload("res://motion.gd")
+
 func _top_sheet(host: Node) -> Control:
 	var best: Control = null
 	if host == null:
 		return null
-	for n in host.find_children("KitSheet", "Control", true, false):
-		if not n.has_meta("closing"):
+	for n in host.find_children("*", "Control", true, false):
+		if n.has_meta("sheet_drag") and not n.has_meta("closing"):
 			best = n as Control
 	return best
 
+# the top edge of the newest drawer on screen (the screen height when none shows)
+var _sheet_watch: Control = null
+func _sheet_top() -> float:
+	var vh := root.get_visible_rect().size.y
+	if _sheet_watch == null or not is_instance_valid(_sheet_watch) or not _sheet_watch.has_meta("panel"):
+		var s := _top_sheet(_hub)
+		if s == null:
+			return vh
+		_sheet_watch = s
+	var p := _sheet_watch.get_meta("panel") as Control
+	if p == null or not is_instance_valid(p):
+		return vh
+	return snappedf(minf(p.global_position.y, vh), 0.01)
+
+# watch `n` frames; `each(i)` runs after frame i is drawn (a finger's next move). Per frame: the main thread's work,
+# the frame's length and the sheet's top edge.
+func _trace(n: int, each: Callable = Callable()) -> Dictionary:
+	if _quiet_on:
+		_quiet(true)
+	var tops: Array = []
+	var procs: Array = []
+	var frames: Array = []
+	var dc := 0
+	var last := Time.get_ticks_usec()
+	for i in n:
+		await RenderingServer.frame_post_draw
+		procs.append(float(_pre_us - _proc_us) / 1000.0 if _pre_us > _proc_us else 0.0)
+		var now := Time.get_ticks_usec()
+		frames.append(float(now - last) / 1000.0)
+		last = now
+		dc = maxi(dc, int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)))
+		tops.append(_sheet_top())
+		_touch()
+		if each.is_valid():
+			each.call(i)
+	_quiet(false)
+	return {"tops": tops, "procs": procs, "frames": frames, "dc": dc}
+
+# a trace as a _judge row: latency = frames from `from_i` (the frame the act reaches the game) to the first frame the
+# top edge differs from `ref` (a number: the edge before; an Array: another trace to compare with)
+func _row(t: Dictionary, from_i: int, ref: Variant, until_i: int = -1) -> Dictionary:
+	var tops: Array = t.tops
+	var lat := -1
+	for i in range(from_i, tops.size()):
+		if ref is Array and i >= (ref as Array).size():
+			break
+		var r: float = float((ref as Array)[i]) if ref is Array else float(ref)
+		if absf(float(tops[i]) - r) > 0.5:
+			lat = i - from_i + 1
+			break
+	var procs: Array = t.procs
+	var worst := 0.0
+	for i in range(from_i + 1, procs.size() if until_i < 0 else mini(until_i, procs.size())):
+		worst = maxf(worst, float(procs[i]))
+	var fr: Array = (t.frames as Array).duplicate()
+	fr.sort()
+	return {"latency": lat, "worst_proc": worst, "build_proc": float(procs[from_i]) if from_i < procs.size() else 0.0,
+		"p95": float(fr[int(fr.size() * 0.95)]) if not fr.is_empty() else 0.0, "worst": float(fr[fr.size() - 1]) if not fr.is_empty() else 0.0,
+		"dc": int(t.dc), "procs": procs}
+
+# the biggest step of the top edge between two frames from frame a on (a jump shows as one big step)
+func _max_step(tops: Array, a: int) -> float:
+	var m := 0.0
+	for i in range(maxi(a, 1), tops.size()):
+		m = maxf(m, absf(float(tops[i]) - float(tops[i - 1])))
+	return m
+
+var _warm_held: Array = []
 func _sheets() -> void:
 	await _home()
+	# "cold" = a sheet's first open after the title's loading, the real way into Home (title.gd WARM loads what Home and
+	# its first sheets show while the logo plays; this probe opens Home directly, so it loads that list here)
+	var cm: Dictionary = (load("res://title.gd") as GDScript).get_script_constant_map()
+	for p in cm.get("WARM", []):
+		if ResourceLoader.exists(String(p)):
+			_warm_held.append(load(String(p)))   # (held, as title.gd _held keeps them for the session)
+	await _idle(10)
+	var vh := root.get_visible_rect().size.y
+	var open_ref: Array = []
 	for round_i in 2:
+		var tag := "cold" if round_i == 0 else "warm"
 		for pair in [["fuel", "_dbg_fuel"], ["welcome", "_dbg_welcome"]]:
+			_sheet_watch = null
+			var caps := Frost.captures
+			# the GPU's own time: the frozen blur's passes (once, in the open frame) and the whole screen with Home
+			# alone and then with the sheet and its frosted dim up (every frame)
+			var rid_root := root.get_viewport_rid()
+			RenderingServer.viewport_set_measure_render_time(rid_root, true)
+			for fp in root.find_children("FrostPass*", "SubViewport", true, false):
+				RenderingServer.viewport_set_measure_render_time((fp as SubViewport).get_viewport_rid(), true)
+			await _idle(3)
+			var gpu_home := RenderingServer.viewport_get_measured_render_time_gpu(rid_root)
 			var t0 := Time.get_ticks_usec()
 			_hub.call(String(pair[1]))
 			var build := float(Time.get_ticks_usec() - t0) / 1000.0
+			for fp in root.find_children("FrostPass*", "SubViewport", true, false):   # (a chain made just now)
+				RenderingServer.viewport_set_measure_render_time((fp as SubViewport).get_viewport_rid(), true)
+			var t := await _trace(30)
+			# (a code call acts on this frame: frame 1 is this one)
+			_judge("sheet", "open %s %s" % [pair[0], tag], _row(t, 0, vh), build)
+			if pair[0] == "fuel" and round_i == 1:
+				open_ref = t.tops
+			var gpu_open := RenderingServer.viewport_get_measured_render_time_gpu(rid_root)
+			var gpu_passes := 0.0
+			var top_s := _top_sheet(_hub)
+			var dim_n: Node = top_s.get_node_or_null("Dim") if top_s != null else null
+			if dim_n != null and dim_n.has_meta("frost"):
+				for vp in ((dim_n.get_meta("frost") as Frost).get("_vps") as Array):
+					gpu_passes += RenderingServer.viewport_get_measured_render_time_gpu((vp as SubViewport).get_viewport_rid())
+			print("        frozen blur: %d picture(s) taken, set-up %.2f ms on the main thread, its passes %.2f ms of GPU once; the screen's GPU time %.2f ms with Home alone, %.2f ms with the sheet up; the open frame took %.1f ms (frame before %.1f)" % [Frost.captures - caps, Frost.last_build_ms, gpu_passes, gpu_home, gpu_open, float((t.frames as Array)[0]), float((t.frames as Array)[1])])
 			var s := _top_sheet(_hub)
-			var sl: Variant = s.get_meta("slider") if s != null and s.has_meta("slider") else s
-			var w := await _watch(30, func() -> Variant: return _sig(sl, 0), 12)
-			_judge("sheet", "open %s" % pair[0], w, build, round_i == 1)
-			s = _top_sheet(_hub)
 			if s != null:
-				UIKit.close_sheet(s)
-				var w2 := await _watch(25, func() -> Variant: return _sig(sl, 0))
-				_judge("sheet", "close %s" % pair[0], w2, -1.0, round_i == 1)
+				var top0 := _sheet_top()
+				var t2 := await _trace(25, func(i: int) -> void:
+					if i == 0:
+						AG.close_top_sheet(_hub))
+				# judged while it moves (until its top edge has left the screen, that frame included); the frame after frees the sheet's
+				# nodes (nothing moves in it any more): printed on its own
+				var out_i := (t2.tops as Array).size()
+				for oi in range(1, (t2.tops as Array).size()):
+					if float((t2.tops as Array)[oi]) >= vh - 0.5:
+						out_i = oi
+						break
+				_judge("sheet", "close %s %s (Back)" % [pair[0], tag], _row(t2, 1, top0, out_i + 1), -1.0)
+				var free_ms := 0.0
+				for oi in range(out_i + 1, mini(out_i + 3, (t2.procs as Array).size())):
+					free_ms = maxf(free_ms, float((t2.procs as Array)[oi]))
+				print("        out of sight %d frames after Back; the frame that frees its nodes afterwards: %.1f ms" % [out_i, free_ms])
 			await _idle(10)
+	# a finger on the handle pulls the sheet down 12 u a frame for 8 frames and holds; then lets go (it settles back)
+	_sheet_watch = null
+	_hub.call("_dbg_fuel")
+	await _idle(40)
+	var s2 := _top_sheet(_hub)
+	if s2 != null:
+		_sheet_watch = s2
+		var top0 := _sheet_top()
+		var grip := Vector2(240, top0 + 14.0)
+		var p := [grip]
+		_down(grip)
+		await _idle(2)
+		var t3 := await _trace(30, func(i: int) -> void:
+			if i < 8:
+				p[0] += Vector2(0, 12)
+				_drag(p[0], Vector2(0, 12), Vector2(0, 720))
+			elif i == 14:
+				_up(p[0]))
+		# the first move (15 u: past the slop) reaches the game on frame 2 (index 1)
+		var r3 := _row(t3, 1, top0)
+		var follow: float = float((t3.tops as Array)[8]) - top0
+		_judge("sheet", "drag (finger 1:1)", r3, -1.0)
+		print("        moved %.0f u for a 96 u pull (1:1 after the slop's first frame); %.1f u from rest after letting go" % [follow, float((t3.tops as Array)[29]) - top0])
+		# a flick: 4 frames of 24 u, then the finger lifts: it must go, leaving at about the finger's speed
+		await _idle(20)
+		_sheet_watch = s2
+		top0 = _sheet_top()
+		grip = Vector2(240, top0 + 14.0)
+		p[0] = grip
+		_down(grip)
+		await _idle(2)
+		var t4 := await _trace(25, func(i: int) -> void:
+			if i < 4:
+				p[0] += Vector2(0, 24)
+				_drag(p[0], Vector2(0, 24), Vector2(0, 1440))
+			elif i == 4:
+				_up(p[0]))
+		var tops4: Array = t4.tops
+		var finger_step := 24.0
+		# the lift reaches the game on frame index 5, and the closing spring takes its first step in that frame: the
+		# step into frame 5 must be what SETTLE does when it starts at the finger's speed (a spring that started from
+		# rest, the old way, would make a much smaller step: a visible stop at the lift)
+		var before_rel: float = float(tops4[4]) - float(tops4[3])
+		var after_rel: float = float(tops4[5]) - float(tops4[4])
+		var dist: float = vh - float(tops4[4])   # (how far it still had to go)
+		var dt: float = float((t4.frames as Array)[5]) / 1000.0
+		var with_v := MSpring.new()
+		with_v.set_preset(MotionT.SETTLE)
+		with_v.target = dist
+		var fsecs := 0.0   # (the finger's speed: its steps over the frames they took)
+		for fi in range(1, 5):
+			fsecs += float((t4.frames as Array)[fi]) / 1000.0
+		with_v.v = finger_step * 4.0 / maxf(fsecs, 0.001)
+		with_v.step(clampf(dt, 1.0 / 144.0, 1.0 / 30.0))
+		var from_rest := MSpring.new()
+		from_rest.set_preset(MotionT.SETTLE)
+		from_rest.target = dist
+		from_rest.step(clampf(dt, 1.0 / 144.0, 1.0 / 30.0))
+		var gone := _top_sheet(_hub) == null
+		var r4 := _row(t4, 1, top0)
+		var smooth := absf(after_rel - with_v.x) < absf(after_rel - from_rest.x) and absf(after_rel - with_v.x) <= with_v.x * 0.3
+		print("        flick: finger %.0f u a frame; the sheet %.1f u the frame before the lift, %.1f u the first frame after (a spring at the finger's speed: %.1f, from rest: %.1f; kept the speed: %s); closed: %s" % [finger_step, before_rel, after_rel, with_v.x, from_rest.x, str(smooth), str(gone)])
+		if not smooth or not gone:
+			r4["latency"] = -1   # (judged as a failure: a jump at the release, or it did not close)
+		_judge("sheet", "flick to close", r4, -1.0)
+	await _idle(20)
+	# Back three frames into the rise: from the next frame it differs from a plain opening, with no jump
+	_sheet_watch = null
+	_hub.call("_dbg_fuel")
+	var t5 := await _trace(30, func(i: int) -> void:
+		if i == 2:
+			AG.close_top_sheet(_hub))
+	var r5 := _row(t5, 3, open_ref)
+	var jump := _max_step(t5.tops, 1)
+	var open_jump := _max_step(open_ref, 1)
+	var ok5 := jump <= open_jump + 1.0 and float((t5.tops as Array)[29]) >= vh - 0.5
+	print("        back mid-open: biggest step %.1f u (a plain opening's biggest %.1f u); gone by the end: %s" % [jump, open_jump, str(float((t5.tops as Array)[29]) >= vh - 0.5)])
+	if not ok5:
+		r5["latency"] = -1
+	_judge("sheet", "back mid-open", r5, -1.0)
+	await _idle(20)
 
 # DIALOG: the drop-down menu of Home's top corner (the pop-up family today), open and close
 func _dialog() -> void:

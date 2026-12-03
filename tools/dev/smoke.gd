@@ -860,7 +860,7 @@ func _check_sheet_drag(host: Control) -> void:
 	_expect(not d.feed(_move(240, 576), 10.05), "sheet drag: 6 px is still a tap (nothing taken)")
 	_expect(d.feed(_move(240, 640), 10.4), "sheet drag: past the slop the sheet takes the drag (no jump)")
 	d.feed(_move(240, 704), 10.6)
-	_expect(absf(d.offset() - 64.0) < 0.5, "sheet drag: it follows 1:1 (%.1f px for a 64 px pull)" % d.offset())
+	_expect(absf(d.offset() - 128.0) < 0.5, "sheet drag: it follows 1:1 from the move that took it (phase 4, as Android: %.1f px for 64 + 64 px)" % d.offset())
 	_expect((r.dim as Control).modulate.a < 1.0, "sheet drag: the dim fades with the drag")
 	d.feed(_move(240, 780), 11.0)
 	d.feed(_press(240, 780, false), 11.5)
@@ -891,7 +891,7 @@ func _check_sheet_drag(host: Control) -> void:
 	_expect(not d.feed(_move(240, 705), 30.3), "sheet drag: list just reached its top: the pull counts from here")
 	_expect(d.feed(_move(240, 730), 30.5), "sheet drag: list at its top, still pulling down: the sheet takes it")
 	d.feed(_move(240, 760), 30.7)
-	_expect(absf(d.offset() - 30.0) < 0.5, "sheet drag: ... and follows from there")
+	_expect(absf(d.offset() - 55.0) < 0.5, "sheet drag: ... and follows from there (from the move before the one that took it: %.1f)" % d.offset())
 	d.feed(_press(240, 760, false), 31.5)
 	_expect(int(closes[0]) == 0 and absf(d.offset()) < 0.5, "sheet drag: a short pull from the list springs back")
 	# a press outside the sheet (on the dim) is never a drag; only the TOP sheet answers a press
@@ -933,6 +933,30 @@ func _check_sheet_drag(host: Control) -> void:
 	d.feed(_press(240, 640, false), 80.5)
 	cover.free()
 	UIKit.close_sheet(r.layer)
+	# (phase 4) a locked drawer (the Expedition station sheet): a long quick pull only stretches it, never past the
+	# rubber band, and it stays; a tap on its dim does nothing; Back is not taken by it
+	closes[0] = 0
+	var lk := UIKit.sheet_frame(host, func(): closes[0] = int(closes[0]) + 1, UIKit.SURF_NONE, {"lock": true})
+	var lp: Control = lk.panel
+	lp.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	lp.position = Vector2(0, 560)
+	lp.size = Vector2(480, 400 + SheetDrag.LIP)
+	var ld: SheetDrag = lk.drag
+	ld.feed(_press(240, 570, true), 90.0)
+	ld.feed(_move(240, 600), 90.02)
+	ld.feed(_move(240, 800), 90.05)
+	_expect(ld.offset() > 0.0 and ld.offset() < SheetDrag.RUBBER, "sheet drag: a locked drawer only stretches (%.1f u for a 230 u pull)" % ld.offset())
+	ld.feed(_press(240, 800, false), 90.06)
+	_expect(int(closes[0]) == 0 and not (lk.layer as Control).is_queued_for_deletion() and absf(ld.offset()) < 0.5, "sheet drag: a locked drawer stays after a flick")
+	(lk.dim as Button).pressed.emit()
+	_expect(int(closes[0]) == 0 and not (lk.layer as Control).has_meta("closing"), "sheet drag: a tap on a locked drawer's dim does nothing")
+	UIKit.close_sheet(lk.layer)
+	_expect((lk.layer as Control).is_queued_for_deletion() and int(closes[0]) == 0, "sheet drag: a locked drawer goes when its own code closes it (no on_close: not a dismissal)")
+	# the release speed is a least-squares fit of the last 100 ms (VelocityTracker): 70 u in 50 ms is about 1400 u/s
+	closes[0] = 0
+	r = _sheet_for_drag(host, closes)
+	d = _drag_sheet(r, 570, 640, 4, 0.05)
+	_expect(d._vel > 600.0, "sheet drag: the flick's release speed is the finger's (%.0f u/s)" % d._vel)
 
 func _check_energy() -> void:
 	_expect(Energy.cost(false, 1) == 0, "stage 1 should be free")

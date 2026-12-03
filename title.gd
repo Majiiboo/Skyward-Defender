@@ -80,7 +80,11 @@ const WARM := ["res://hub.tscn", "res://music/menu.wav", "res://fonts/Oxanium-Va
 	"res://icons/ic_lab.png", "res://icons/daily.png", "res://icons/gifts.png", "res://icons/tab_trophies.png",
 	"res://fx/merge_swirl.png", "res://fx/merge_chamber.png", "res://fx/merge_rays.png", "res://fx/merge_shock.png",
 	"res://fx/merge_ring.png", "res://fx/merge_flash.png", "res://fx/shooting_star.png",
-	"res://enemies/scout_up.png", "res://enemies/scout_down.png", "res://enemies/drifter_up.png", "res://enemies/drifter_down.png"]
+	"res://enemies/scout_up.png", "res://enemies/scout_down.png", "res://enemies/drifter_up.png", "res://enemies/drifter_down.png",
+	# (phase 4) what Welcome back (welcome.gd, the first sheet a returning player sees) shows: loaded here, not in the
+	# frame the sheet is built (eight first loads were 6-10 ms of that frame on the PC)
+	"res://ui/commander_calm.png", "res://icons/tab_drone.png", "res://icons/ic_chest_u.png", "res://icons/ic_gift.png",
+	"res://icons/tab_daily.png", "res://icons/tab_career.png", "res://icons/event.png", "res://icons/ic_bolt.svg"]
 # the chosen hero's pieces in Home's far-off fight, and his portrait (heroes/<id>/...)
 const HERO_PIECES := ["fight/body.png", "fight/helmet.png", "fight/flipper.png", "fight/arm.png", "fight/leg_l.png",
 	"fight/leg_r.png", "fight/flame.png", "fight/top_sidearm.png", "portrait.png"]

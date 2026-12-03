@@ -2021,10 +2021,10 @@ func _chest_open_fx(hold: bool = false) -> void:
 func _find_button(n: Node, nm: String) -> Button:
 	if n.name == nm and n is Button:
 		return n
-	for ch in n.get_children():
-		var r := _find_button(ch, nm)
-		if r != null:
-			return r
+	# (phase 4) the engine's own search, the same order (depth first): the script walk over all of Home cost about 1 ms
+	# of every Home sheet's opening (_side_popup -> _settle_pod looks for the pod button twice)
+	for m in n.find_children(nm, "Button", true, false):
+		return m as Button
 	return null
 
 # the fuel counter (Energy.WORD): tokens / max; and the top bar's coins and crystals with it
