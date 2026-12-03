@@ -92,12 +92,130 @@ func _initialize() -> void:
 	_check_mods()
 	_check_menu_pass()
 	_check_bugfix_dec2()
+	_check_sweep_modes()
 	_check_title()
 	_check_skins()
 	_check_nav4()
 	await _check_forge_guide()   # (last: it waits two frames for the Forge page to build itself)
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
+
+# MODES SWEEP 2026-12-02 (REVIEW-sweep-modes.md): the Expedition, Horde, Trials and Quests fixes held in place
+func _check_sweep_modes() -> void:
+	var rc0 := Runs.RC_NEW
+	Runs.RC_NEW = false   # (no free first pick waiting: he can hop at once)
+	Runs.NOW = 3000000
+	# 1. a fight left unfinished (pause > Home > Leave, or the game died in it) no longer strands him
+	var lf := Runs.new_run(1, 4242)
+	var k0: int = Runs.hops(lf).stones[0]
+	Runs.hop(lf, k0)
+	var to_i: int = Runs.hops(lf).stops[0]
+	var kind := Runs.go(lf, to_i)
+	_expect(Runs.is_fight(kind) and Runs.hops(lf).stops.is_empty() and not Runs.can_retreat(lf), "(the stranded state: landed on a fight, no hop, no retreat)")
+	_expect(Runs.unland(lf) and not lf.has("to") and String(lf.node) == "" and Runs.on_stone(lf) == k0 and Runs.hops(lf).stops.has(to_i) and Runs.can_retreat(lf) and Runs.lives_left(lf) == Runs.LIVES, "a fight left unfinished: back on the stone he flew from, the same stop open, no life lost")
+	_expect(not Runs.unland(lf), "nothing to put back when he has not landed")
+	var sl: Dictionary = lf.duplicate(true)
+	sl["to"] = to_i
+	sl["node"] = "rest"
+	_expect(not Runs.unland(sl) and sl.has("to"), "a station he landed on stays his (its sheet opens again)")
+	var rm := FileAccess.get_file_as_string("res://run_map.gd")
+	_expect(rm.contains("Runs.unland(run)"), "the Expedition page puts a left fight back when it opens")
+	# 2. Horde: the ask is written only once the fight is paid for (short of power it stayed, and the next PLAY became a Horde climb)
+	var ms := FileAccess.get_file_as_string("res://modes.gd")
+	var hi := ms.find("func _play_horde()")
+	_expect(hi >= 0 and ms.find("Energy.try_play", hi) < ms.find("\"selected_mode\": \"horde\"", hi) and ms.count("\"selected_mode\": \"horde\"") == 1, "Horde: power first, then the ask")
+	# 3. Spare Wings taken with every life left is a fourth life, and a loss spends that one
+	var wr := Runs.new_run(2, 77)
+	wr["rc"] = {}
+	_expect(RouteCards.take(wr, "e_life") and Runs.max_lives(wr) == Runs.LIVES + 1 and Runs.lives_left(wr) == Runs.LIVES + 1, "Spare Wings at full lives: a fourth life")
+	Runs.lose_life(wr)
+	_expect(Runs.lives_left(wr) == Runs.LIVES and bool(wr.alive), "a loss with Spare Wings costs the extra life, not one of the three")
+	# 4. a station is taken once (a quick second tap while its sheet slid away took it twice)
+	var tr := Runs.new_run(1, 99)
+	tr["node"] = "rest"
+	tr["hp"] = 0.2
+	_expect(Runs.take_rest(tr, "hero") and int(tr.step) == 1 and not Runs.take_rest(tr, "hero") and int(tr.step) == 1 and int(tr.cleared) == 1 and is_equal_approx(float(tr.hp), 0.2 + Runs.REST_HP), "a Healing station mends once and moves him one row")
+	var cs := {"coins": 0}
+	tr["node"] = "supply"
+	_expect(Runs.take_cache(cs, tr, "coins") and not Runs.take_cache(cs, tr, "coins") and int(cs.coins) > 0 and int(tr.step) == 2, "a supply cache pays once")
+	_expect(not Runs.take_works(tr, "guns") and not Runs.take_card(tr, "magnet") and int(tr.step) == 2, "no station under him: nothing is taken")
+	# 5. a slipstream that lands on an Enraged pack fights it as one (and a plain landing clears a stale mark)
+	var found := false
+	for sd in range(1, 300):
+		var sr := Runs.new_run(5, sd)
+		for r in Runs.STEPS:
+			var sp := Runs.slip_of(sr, r)
+			if sp.is_empty() or Runs.kind_at(sr, r + 2, int(sp.to)) != "fight":
+				continue
+			sr["step"] = r
+			sr["on"] = int(sp.k)
+			var row: Dictionary = Runs.rows(sr)[r + 2][int(sp.to)]
+			row["rage"] = true
+			var plain: Dictionary = sr.duplicate(true)
+			_expect(Runs.go_slip(sr) == "fight" and Runs.raged(sr) and int(sr.to) == int(sp.to), "a slipstream onto an Enraged pack makes it one (seed %d)" % sd)
+			Runs.rows(plain)[r + 2][int(sp.to)]["rage"] = false
+			plain["rage"] = true
+			_expect(Runs.go_slip(plain) == "fight" and not Runs.raged(plain), "a slipstream onto a plain fight is plain")
+			found = true
+			break
+		if found:
+			break
+	_expect(found, "a board with a slipstream landing on a fight")
+	# 6. an element trial borrows its hero: the one on duty before it comes back
+	var es := {"stage_unlocked": 30}
+	var hh := Heroes.read(es)
+	var was := Heroes.selected(hh)
+	var other := ""
+	var third := ""
+	for id in Heroes.ORDER:
+		if Heroes.element_of(String(id)) != Heroes.element_of(was):
+			if other == "":
+				other = String(id)
+			elif third == "" and Heroes.element_of(String(id)) != Heroes.element_of(other):
+				third = String(id)
+	hh.owned.append(other)
+	hh.owned.append(third)
+	es["hero"] = Heroes.write(hh)
+	var el := Heroes.element_of(other)
+	Promotion.start_etrial(es, el, 0)
+	_expect(Heroes.selected(Heroes.read(es)) == other and not Promotion.etrial_restore(es), "a trial puts its element's hero on duty, and keeps him while it waits to start")
+	Promotion.take_etrial(es)   # (the fight takes the ask)
+	_expect(Promotion.etrial_restore(es) and Heroes.selected(Heroes.read(es)) == was and not es.has("etrial_back") and not Promotion.etrial_restore(es), "after the trial the hero from before is back on duty, once")
+	Promotion.start_etrial(es, el, 0)
+	Promotion.take_etrial(es)
+	var h3 := Heroes.read(es)
+	h3.selected = third
+	es["hero"] = Heroes.write(h3)
+	_expect(Promotion.etrial_restore(es) and Heroes.selected(Heroes.read(es)) == third, "a hero he picked himself after the trial stays on duty")
+	for pg in ["res://modes.gd", "res://stage_map.gd", "res://run_map.gd"]:
+		_expect(FileAccess.get_file_as_string(pg).contains("Promotion.etrial_restore("), "%s gives the borrowed hero back when it opens" % pg)
+	# 7. the attempt-over screen says the real wait, from when it ended, and the next expedition's stage
+	var ns := {"stage_unlocked": 40}
+	var ov := {"exp": 2, "won": true, "ended": 3000000 - 20 * 3600}
+	_expect(Runs.next_text(ns, ov) == "Expedition 3 opens in 4 h", "won 20 h ago: Expedition 3 opens in 4 h (%s)" % Runs.next_text(ns, ov))
+	ns["stage_unlocked"] = Runs.open_stage(3) - 1
+	_expect(Runs.next_text(ns, ov) == "Expedition 3 opens after stage %d" % (Runs.open_stage(3) - 1), "its campaign stage not reached: it says which stage (%s)" % Runs.next_text(ns, ov))
+	ov["ended"] = 3000000 - 30 * 3600
+	ns["stage_unlocked"] = 40
+	_expect(Runs.next_text(ns, ov) == "Expedition 3 is open", "the wait is over: it says so")
+	var lost := {"exp": 2, "won": false, "ended": 3000000 - Runs.LOCK_HOURS * 3600 - 60}
+	_expect(Runs.next_text(ns, lost) == "Ready to try again", "an attempt that ran out long ago is not 'locked for 8 h'")
+	lost["ended"] = 3000000
+	_expect(Runs.next_text(ns, lost) == "Locked for %s, then a new roll" % Runs.span_text(Runs.LOCK_HOURS * 3600), "a fresh loss: the lock in full")
+	Runs.NOW = -1
+	Runs.RC_NEW = rc0
+	# BUILT: the Expedition no longer wears Promotion's picture; claims are the Rewards family's; the Collection hint on its tab
+	var mp = load("res://modes.gd").new()
+	_expect(mp._mode_pic("run") != null and mp._mode_pic("run") != mp._mode_pic("promotion"), "Modes: the Expedition and Promotion have pictures of their own")
+	mp.free()
+	var qs := FileAccess.get_file_as_string("res://quests.gd")
+	_expect(qs.contains("Rewards.small(self, at, reward") and qs.contains("Rewards.card(self, \"Daily bonus\"") and rm.contains("Rewards.card(self, \"Expedition prize\""), "quest, bonus and Expedition claims use the Rewards family")
+	var qi := qs.find("func _fade_in_overlay()")
+	var qe := qs.find("\n\n", qi)   # (its body: up to the blank line after it)
+	var ti := qs.find("func _tab_hint()")
+	_expect(qi >= 0 and qe > qi and not qs.substr(qi, qe - qi).contains("Hints.show") and ti > 0 and qs.find("if tab == 4:\n\t\tHints.show(self, [\"codex\"])", ti) > ti and qs.contains("call_deferred(\"_tab_hint\")"), "the Collection hint comes with the Collection tab (and the contracts one with Career), not on whatever tab opens first")
+	var QS: GDScript = load("res://quests.gd")
+	_expect(int(QS._daily_n({"daily": {"claimed": ["a", "b", "c"], "ids": ["a", "b", "c", "d"]}}, "claimed")) == 3 and int(QS._daily_n({"daily": 5}, "ids")) == 0, "the daily count the bonus card reads")
 
 # BUG SWEEP 2026-12-02 (ten verified bugs since dev416): each fix held in place
 func _check_bugfix_dec2() -> void:
@@ -1611,10 +1729,12 @@ func _check_runs() -> void:
 	run["node"] = "fight"
 	Runs.fight_done(run, true, 0.6, 0.5, 0.9, {"heavy_bolts": 2})
 	_expect(int(run.step) == 1 and is_equal_approx(float(run.hp), 0.6) and int(run.cards.heavy_bolts) == 2 and bool(run.alive), "a won fight carries the hero's health and the cards to the next stop")
+	run["node"] = "rest"   # (he has landed on it: a station is taken once, Runs.at_station)
 	Runs.take_rest(run)
 	_expect(int(run.step) == 2 and is_equal_approx(float(run.hp), 1.0) and is_equal_approx(float(run.shield), 0.8), "a rest mends and moves on")
 	var offers := Runs.cache_offers(run)
 	_expect(offers.size() == 2 and offers[0] != offers[1] and Runs.CACHE.has(offers[0]), "a supply cache offers two different things")
+	run["node"] = "supply"
 	Runs.take_cache(s, run, "refresh")
 	_expect(int(run.refreshes) == 2 and int(run.step) == 3, "the spare deck: two refreshes for the rest of the run")
 	# a stage's final platform: he flies on with everything; the last one beats the expedition
@@ -2287,10 +2407,12 @@ func _check_works() -> void:
 		run["step"] = 2
 		var offers := Runs.works_offers(run)
 		_expect(offers.size() == 3 and offers == Runs.works_offers(run), "three offers, the same each time asked")
+		run["node"] = "works"   # (landed on it)
 		Runs.take_works(run, String(offers[0]))
 		_expect(Runs.boost(run, String(offers[0])) == 1 and int(run.step) == 3, "taking one builds it and moves on")
 	var r2 := Runs.new_run(0, 5)
 	for i in 5:
+		r2["node"] = "works"
 		Runs.take_works(r2, "guns")
 	_expect(Runs.boost(r2, "guns") == Runs.UPGRADE_MAX, "an upgrade stops at %d" % Runs.UPGRADE_MAX)
 	_expect(not Runs.works_offers(r2).has("guns"), "and is no longer offered")
@@ -3224,11 +3346,13 @@ func _check_route() -> void:
 	_expect(int(run.cards[offers[0]]) == 1 and int(run.step) == 1 and int(run.at) == 0 and Array(run.path) == [0, 0] and not run.has("to"), "the card is carried like one picked in a fight, and he stands on the beacon")
 	var top := Runs.new_run(0, 9)
 	top["cards"] = {"magnet": int(Cards.CARDS["magnet"].max)}
+	top["node"] = "card"
 	Runs.take_card(top, "magnet")
 	_expect(int(top.cards.magnet) == int(Cards.CARDS["magnet"].max), "a card is never carried past its top level")
 	var nxt: Array = Runs.links(run)
 	_expect(not Runs.can_go(run, 9) and Runs.has_ways(run), "a platform no way leads to cannot be flown to")
 	Runs.go(run, int(nxt[-1]))
+	run["node"] = "rest"   # (as if that platform were a Healing station)
 	Runs.take_rest(run)
 	_expect(int(run.at) == int(nxt[-1]) and int(run.step) == 2, "a station moves him onto its platform")
 	# the supply cache: mending is partial, and never both mending offers at once
@@ -3245,7 +3369,9 @@ func _check_route() -> void:
 	hurt["hp"] = 0.3
 	hurt["shield"] = 0.1
 	hurt["hull"] = 0.5
+	hurt["node"] = "supply"
 	Runs.take_cache(s, hurt, "heal")
+	hurt["node"] = "supply"
 	Runs.take_cache(s, hurt, "patch")
 	_expect(is_equal_approx(float(hurt.hp), 0.3 + Runs.CACHE_HEAL) and is_equal_approx(float(hurt.shield), 0.1 + Runs.CACHE_PATCH) and is_equal_approx(float(hurt.hull), 0.5 + Runs.CACHE_PATCH) and Runs.CACHE_HEAL < Runs.REST_HP and Runs.CACHE_PATCH < Runs.REST_BASE, "a cache mends a part, less than the Healing station")
 	# THE ELITE PRIZE: offered once after a won elite, two levels, capped, survives the save
@@ -3692,7 +3818,8 @@ func _check_route_cards() -> void:
 	# the beacon
 	var br := Runs.new_run(1, 4242)
 	br["map"][1][0]["k"] = "card"
-	Runs.go(br, 0)
+	br.erase("prize")   # (the free first pick is not this check's: with it waiting he cannot fly, and a beacon he has not landed on gives nothing since the sweep's Runs.at_station)
+	_expect(Runs.go(br, 0) == "card", "he lands on the beacon")
 	var bo := Runs.card_offers(s, br)
 	_expect(bo.size() == 3 and RouteCards.CARDS.has(bo[0]), "the Signal beacon offers Expedition cards")
 	Runs.take_card(br, String(bo[0]))

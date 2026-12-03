@@ -78,8 +78,6 @@ var _font: Font = preload("res://fonts/inter_text.tres")
 var _title_font: Font = preload("res://fonts/oxanium_heavy.tres")
 var _tex := {}
 var _debris: Array = []          # [rocks], [wrecks]
-var _plate_sb: StyleBoxFlat
-var _card_sb: StyleBoxFlat
 var _play_sb: StyleBoxFlat
 var _deep_sb: StyleBoxFlat        # one box, re-tinted for every plate and card that _deep_box draws
 var _last_sv := -1
@@ -100,6 +98,8 @@ var _specks: Array = []
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	_d = Progress.read()
+	if Promotion.etrial_restore(_d):   # the hero an element trial borrowed goes back on duty before a stage is played
+		Progress.write(_d)
 	DevTools.on = bool(_d.get("dev_mode", false))   # before the gates (dev mode opens every stage)
 	_lite = Perf.lite() or Perf.read(_d) == "saver"
 	var root := get_tree().root
@@ -229,17 +229,8 @@ func _load_art() -> void:
 	var sa := StageData.area_index(selected)   # the page opens on the selected stage: its planet's bugs (and the neighbours')
 	for a in [sa - 1, sa, sa + 1]:
 		_preload_area(a)
-	_plate_sb = StyleBoxFlat.new()
-	_plate_sb.bg_color = Color(NIGHT, 0.96)
-	_plate_sb.set_corner_radius_all(9)
-	_plate_sb.set_border_width_all(1)
-	_plate_sb.anti_aliasing = true
 	_deep_sb = StyleBoxFlat.new()
 	_deep_sb.anti_aliasing = true
-	_card_sb = StyleBoxFlat.new()
-	_card_sb.set_corner_radius_all(20)
-	_card_sb.set_border_width_all(1)
-	_card_sb.anti_aliasing = true
 	_play_sb = StyleBoxFlat.new()
 	_play_sb.bg_color = GOLD
 	_play_sb.set_corner_radius_all(11)
