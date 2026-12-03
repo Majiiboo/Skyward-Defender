@@ -832,8 +832,8 @@ func _show_stats() -> void:
 	v.add_child(UIKit.header("Base"))
 	_stat_rows(v, [
 		["Shield", "%d" % roundi(BATTLE.BASE_SHIELD * float(gs.shield) * float(gs.fortress))],
-		["Hull (fortress HP)", "%d" % roundi(BATTLE.BASE_HULL * float(gs.fortress))],
-		["Damage taken", "-%d%%" % roundi(float(gs.base_dr) * 100.0)],
+		["Hull", "%d" % roundi(BATTLE.BASE_HULL * float(gs.fortress))],
+		["Damage taken", "%d%%" % (100 - roundi(clampf(float(gs.base_dr), 0.0, 0.6) * 100.0))],   # always the share the base takes: 100% with nothing built, 95% with a 5% cut (one meaning; it read "-0%", then switched between a total and a cut)
 	])
 	# COOLDOWNS FROM LEVELLING (Heroes.cd_total): both waits as a fight starts, and how much the kit has cut them
 	var cdt := Heroes.cd_total(data, BATTLE.PULSE_CD)
@@ -856,7 +856,7 @@ func _show_stats() -> void:
 
 # label on the left, value on the right
 # Luna'"'"'s stat icons on the STATS panel (dev182)
-const STAT_ICON := {"Damage per hit": "st_atk", "Shots per second": "st_rate", "Damage per second": "st_atk", "Crit rate": "st_crit", "Crit damage": "st_crit", "Damage boost": "st_atk", "HP": "st_hp", "Defence": "st_def", "Shield": "st_def", "Hull (fortress HP)": "ic_base", "Damage taken": "st_def", "Ability wait": "ic_energy", "Pulse wait": "ic_energy"}
+const STAT_ICON := {"Damage per hit": "st_atk", "Shots per second": "st_rate", "Damage per second": "st_atk", "Crit rate": "st_crit", "Crit damage": "st_crit", "Damage boost": "st_atk", "HP": "st_hp", "Defence": "st_def", "Shield": "st_def", "Hull": "ic_base", "Damage taken": "st_def", "Ability wait": "ic_energy", "Pulse wait": "ic_energy"}
 func _stat_rows(box: VBoxContainer, rows: Array) -> void:
 	for r in rows:
 		var h := HBoxContainer.new()
@@ -2276,7 +2276,7 @@ func _paint_hero() -> void:
 		_evolve_btn.text = "Evolve" if why == "" else (why.replace(" first", "\nfirst") if (why.begins_with("Lv.") or why.begins_with("Pilot")) else ("Max" if why == "Max stars" else "Evolve"))
 	else:
 		var gate_txt := "" if Heroes.gate_open(data, id) else ("\nBeat the first boss (stage %d): he joins you for free" % Heroes.gate(id))   # the reward for the first boss (Heroes.boss_gift)
-		_hero_line.text = "%s\n%s  ·  %s%s" % [h.blurb, h.passive, "Not for sale" if Heroes.gift_locked(data, id) else Heroes.cost_text(id), gate_txt]   # who he is first (a line of flavour), then his passive and price
+		_hero_line.text = "%s\n%s\n%s%s" % [h.blurb, h.passive, "Not for sale" if Heroes.gift_locked(data, id) else Heroes.cost_text(id), gate_txt]   # who he is first (a line of flavour), then his passive and price
 		_unlock_btn.text = "Beat the first boss" if Heroes.gift_locked(data, id) else "Unlock"
 		_crystal_btn.visible = _crystal_btn.visible and not Heroes.gift_locked(data, id)
 		_unlock_btn.disabled = not (Heroes.gate_open(data, id) and Heroes.can_afford(data, id))
@@ -3355,6 +3355,29 @@ func _weapons_screen(old: Control = null) -> void:
 		lv_chip.scale = Vector2(1.35, 1.35)
 		lv_chip.create_tween().tween_property(lv_chip, "scale", Vector2.ONE, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	v.add_child(head)
+	# zones 1 and 2 scroll; the cost row and UPGRADE stay put at the bottom (a 480x800 phone inside Home lost
+	# the UPGRADE button under the bottom bar: the page did not scroll). On a tall phone nothing scrolls and the
+	# weapon stage takes the spare height as before.
+	var mid := ScrollContainer.new()
+	mid.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	mid.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	v.add_child(mid)
+	UIKit.smooth_scroll(mid)
+	layer.set_meta("mid", mid)
+	# a rebuild (after UPGRADE, a chip in or out, a mastery step) keeps where the player had scrolled to: the ladder
+	# row he was watching stays in view, and the cross-fade does not jump from a scrolled page to the top
+	var keep_y := 0
+	if old != null and is_instance_valid(old) and old.has_meta("mid"):
+		var om: Variant = old.get_meta("mid")
+		if is_instance_valid(om) and om is ScrollContainer:
+			keep_y = (om as ScrollContainer).scroll_vertical
+	if keep_y > 0:
+		_ws_keep_scroll(mid, keep_y, 6)
+	var body := VBoxContainer.new()
+	body.add_theme_constant_override("separation", 10)
+	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	mid.add_child(body)
 	# ---- ZONE 1, the stage: HIS weapon big, from the side, still and whole (Rudy 2026-12-02)
 	var ws := WeaponShow.new()
 	ws.custom_minimum_size = Vector2(0, 168)
@@ -3382,11 +3405,11 @@ func _weapons_screen(old: Control = null) -> void:
 	try_b.position = Vector2(10, 10)
 	try_b.pressed.connect(func(): _try_window(layer, hid, eq, Chips.fitted(_read(), hid, eq_cls, _lvl(eq))))
 	ws.add_child(try_b)
-	v.add_child(ws)
+	body.add_child(ws)
 	# ---- HOW IT FIRES: one card in plain words (Rudy: "Ball lightning · Pairs · 3rd: Arc" said nothing); a tap opens the rest
-	v.add_child(_fire_card(layer, hid, eq, eq_cls, el_col))
+	body.add_child(_fire_card(layer, hid, eq, eq_cls, el_col))
 	# ---- its three chip sockets
-	v.add_child(_chip_sockets(layer, hid, eq))
+	body.add_child(_chip_sockets(layer, hid, eq))
 	# ---- the one line of numbers, and the door to everything else
 	var bar := HBoxContainer.new()
 	bar.add_theme_constant_override("separation", 8)
@@ -3421,12 +3444,12 @@ func _weapons_screen(old: Control = null) -> void:
 	UIKit.dot(mb, Mastery.ready(sdata, mkey))
 	mb.pressed.connect(func(): _weapon_info(layer, hid, eq))
 	bar.add_child(mb)
-	v.add_child(bar)
+	body.add_child(bar)
 	# ---- ZONE 2: HOW IT GROWS, as a ladder (one weapon a hero, 2026-11-30): its three evolutions at Lv.10 / 20 / 30
 	# (WeaponSteps; each is also the weapon s own chip), then his Specialty at Legendary as the special last step.
 	# A row a step: the level in a badge, a short name, one line of what it does; reached steps lit, the next one
 	# picked out with how far it is, later ones dimmed (Rudy 2026-12-02: "that section needs an overhaul")
-	v.add_child(_steps_ladder(hid, eq, eq_cls, el_col, sdata))
+	body.add_child(_steps_ladder(hid, eq, eq_cls, el_col, sdata))
 	# ---- ZONE 3: the one big button, where the thumb rests
 	var up_lv := _lvl(eq)
 	var up_cap := GearData.level_cap(GearData.rarity(gear, eq))
@@ -5102,7 +5125,7 @@ func _dbg_winfo() -> void:
 # HOW IT FIRES in plain words, one line (Rudy 2026-12-02: the old tags "Pairs", "3rd: Arc", "5th charged" said nothing)
 const STREAM_LINE := {"slow": "slows the enemies it touches", "burn": "sets the enemies it touches burning", "ramp": "hits harder the longer it stays on an enemy",
 	"arc": "jumps on to the enemies nearby", "drain": "heals you as it hits", "mark": "marks enemies so they take more damage"}
-func _fire_line(hid: String, cls: String) -> String:
+func _fire_line(hid: String, cls: String, eq: String = "") -> String:
 	var key := Heroes.style_of(hid)
 	if cls == "twin":
 		return String(Shots.twin_trick(key)[1])
@@ -5112,7 +5135,8 @@ func _fire_line(hid: String, cls: String) -> String:
 			return String(hs.text)
 	match cls:
 		"sidearm":
-			return "Fast bolts that build up; every 5th is charged" if key == "ion" else "Fast shots; every 5th is charged"
+			var nth := _ordinal(_charge_every(hid, cls, eq))   # the live count: a reached step (Quick charge) and the mastery step Hair trigger each bring it sooner
+			return ("Fast bolts that build up; every %s is charged" if key == "ion" else "Fast shots; every %s is charged") % nth
 		"main":
 			if Shots.shape_of(key, cls) != "stream":   # Nyx: bursts of blades
 				return "Bursts of blades that mark their target"
@@ -5144,7 +5168,7 @@ func _fire_card(wlayer: Control, hid: String, eq: String, cls: String, c: Color)
 	tv.add_theme_constant_override("separation", 0)
 	tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tv.add_child(UIKit.title(Shots.text(Heroes.style_of(hid), cls), 16, c.lerp(Color.WHITE, 0.55)))
-	var line := UIKit.label(_fire_line(hid, cls), 12, UIKit.MUTED)
+	var line := UIKit.label(_fire_line(hid, cls, eq), 12, UIKit.MUTED)
 	line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	tv.add_child(line)
 	h.add_child(tv)
@@ -5746,3 +5770,46 @@ func _looks_new_chip() -> void:
 		_pin_new(_looks_btn, Vector2(-2, -4))
 	else:
 		UIKit.unpin_new(_looks_btn)
+
+# capture hooks (tools/dev/capture.gd): CAP_CALL="_dbg_elements|1" opens the Elements guide on a tab,
+# "_dbg_loadout|0" one kit's sheet
+func _dbg_elements(tab: String = "0") -> void:
+	var sv := _read()
+	ElementsChart.show(self, int(sv.get("selected_stage", sv.get("stage_unlocked", 1))), int(tab))
+
+func _dbg_loadout(i: String = "0") -> void:
+	_loadout_box(int(i))
+
+# every how many bolts a sidearm charges one, as the fight counts it: the weapon's reached step (WeaponSteps.form
+# mods "charge"), then the mastery step Hair trigger (Mastery charge_minus; the same rule as battle.gd _weapon)
+func _charge_every(hid: String, cls: String, eq: String) -> int:
+	var sv := _read()
+	var n := 5
+	if eq != "":
+		var f := int(Chips.live(sv, hid, cls, _lvl(eq)).form)
+		var mods: Dictionary = WeaponSteps.form(eq, Heroes.style_of(hid), f).get("mods", {})
+		n = int(mods.get("charge", 5))
+	var mb: Dictionary = Mastery.bonus(sv, Arsenal.key(hid, cls))
+	if int(mb.get("charge_minus", 0)) > 0:
+		n = maxi(n - int(mb.get("charge_minus", 0)), 2)
+	return n
+
+# the rebuilt weapon page's scroll put back where the old one was: on the next frame, and again for a few frames
+# until the new page is laid out tall enough to hold it (before that the ScrollContainer clamps it to 0)
+func _ws_keep_scroll(sc: ScrollContainer, y: int, tries: int) -> void:
+	await get_tree().process_frame
+	if not is_instance_valid(sc):
+		return
+	sc.scroll_vertical = y
+	if sc.scroll_vertical < y and tries > 1:
+		_ws_keep_scroll(sc, y, tries - 1)
+
+# 2 -> "2nd", 3 -> "3rd", 4 -> "4th" (the charged-shot line)
+static func _ordinal(n: int) -> String:
+	if n % 100 >= 11 and n % 100 <= 13:
+		return "%dth" % n
+	match n % 10:
+		1: return "%dst" % n
+		2: return "%dnd" % n
+		3: return "%drd" % n
+	return "%dth" % n

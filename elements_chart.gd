@@ -53,8 +53,9 @@ static func _hero_cell(id: String, px: float, edge: Color, have: bool) -> Contro
 	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	frame.add_child(t)
 	cell.add_child(frame)
-	var nl := UIKit.label(String(Heroes.ROSTER[id].name), 11, UIKit.TEXT if have else UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
-	nl.custom_minimum_size = Vector2(px + 14.0, 0)
+	var hname := String(Heroes.ROSTER[id].name)
+	var nl := UIKit.label(hname, 11 if hname.length() <= 8 else 10, UIKit.TEXT if have else UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)   # (a long name, "Cpt. Frost", lost its first and last letters under the small faces)
+	nl.custom_minimum_size = Vector2(px + 18.0, 0)
 	nl.clip_text = true
 	cell.add_child(nl)
 	if not have:
