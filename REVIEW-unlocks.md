@@ -110,3 +110,17 @@ the Base tab.
 
 - Should the Next card be tappable (a one-line "what it is")? It is quiet and not tappable now.
 - Patrol at stage 4 gives a little more early income (about two stages earlier). Fine, or back to 6?
+- Stage 6 still opens four things (Elements, Bounties, Hero contracts, Deals), and stage 10 about
+  seven. Spreading them means moving other systems' own gates (Deals.DEALS_FROM in deals.gd, the
+  Bounties and contract gates), which other work owns right now, and Elements at 6 matches the
+  first essence the game pays. Suggestion: Deals to stage 7 or 8, Bounties or Hero contracts to an
+  empty stage (14, 16 or 17). Say yes and it is a small change.
+
+## Fixed after review (2026-12-02)
+
+- A save that had picked Elite under the old pilot-level gate is put back on Normal on Home AND
+  in the save, so PLAY no longer starts an Elite fight while Home shows Normal.
+- The NEW chip owns the top-right corner while it shows: the red dot and the Modes card's state
+  tag (NEW TODAY, TRIAL OPEN...) wait under it and come back once the thing is opened.
+- The Expedition teaser names only the next Expedition you will actually play (no
+  "Expedition 8 · stage 41" when 1-7 are open and unplayed).

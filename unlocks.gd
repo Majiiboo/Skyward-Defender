@@ -247,12 +247,12 @@ static func milestones(save: Dictionary) -> Array:
 			out.append({"id": "planet_%d" % a, "name": String(StageData.AREAS[a].name), "stage": a * 10, "when": "stage %d" % (a * 10), "pic": UIKit.ic("modes_planet"), "where": "home"})
 	if Heroes.gift_locked(save, Heroes.GIFT_HERO):   # the hero the first boss gives
 		out.append({"id": "gift_hero", "name": String(Heroes.ROSTER[Heroes.GIFT_HERO].name), "stage": Heroes.GIFT_STAGE, "when": "stage %d" % Heroes.GIFT_STAGE, "pic": UIKit.ic("tab_hero"), "where": "heroes"})
-	if open(save, "run"):   # the next Expedition whose campaign gate opens (Runs.OPEN_AT: that stage reached, so one less cleared)
-		for i in Runs.OPEN_AT.size():
-			var es := int(Runs.OPEN_AT[i]) - 1
-			if cleared < es and i + 1 > Runs.done(save):
-				out.append({"id": "exp_%d" % (i + 1), "name": "Expedition %d" % (i + 1), "stage": es, "when": "stage %d" % es, "pic": pic("run"), "where": "modes"})
-				break
+	if open(save, "run"):   # the NEXT Expedition to play, only while its campaign gate is still ahead (Runs.OPEN_AT: that stage reached, so one less cleared)
+		var ni := Runs.done(save)
+		if ni < Runs.OPEN_AT.size():
+			var es := int(Runs.OPEN_AT[ni]) - 1
+			if cleared < es:
+				out.append({"id": "exp_%d" % (ni + 1), "name": "Expedition %d" % (ni + 1), "stage": es, "when": "stage %d" % es, "pic": pic("run"), "where": "modes"})
 	for r in Chips.RARITIES:   # a chip rarity in the weapon's shop
 		var rs := int(Chips.RARITY[r].stage)
 		if rs > 0 and su <= rs:

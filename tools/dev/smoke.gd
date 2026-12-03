@@ -701,8 +701,22 @@ func _check_unlocks() -> void:
 	var nu := Unlocks.next_up(n1)
 	_expect(not nu.is_empty() and int(nu.stage) == 3, "a new save: the Next card names a stage-3 unlock (%s)" % str(nu))
 	_expect(String(Unlocks.next_up(n1, "modes").get("name", "")) == "Today's Mission", "the Modes page's Next card: Today's Mission (%s)" % str(Unlocks.next_up(n1, "modes")))
-	var late := {"pilot_xp": Turrets.xp_for_level(40), "stage_unlocked": 41}
+	var late := {"pilot_xp": Turrets.xp_for_level(40), "stage_unlocked": 41, "exped": {"done": 7}}   # (kept up with Expeditions)
 	_expect(not Unlocks.next_up(late).is_empty() and int(Unlocks.next_up(late).stage) <= 45, "stage 40: something new within five stages (%s)" % str(Unlocks.next_up(late)))
+	var behind := {"pilot_xp": Turrets.xp_for_level(40), "stage_unlocked": 41}   # no Expedition played: 1-7 are open, so no "Expedition 8" teaser
+	var exp_tease := false
+	for m in Unlocks.milestones(behind):
+		if String((m as Dictionary).id).begins_with("exp_"):
+			exp_tease = true
+	_expect(not exp_tease, "the Expedition teaser names only the next one to play")
+	var hostc := Control.new()
+	UIKit.dot(hostc, true)
+	UIKit.pin_new(hostc)
+	var dotn := hostc.get_node("Dot") as CanvasItem
+	_expect(not dotn.visible, "the NEW chip covers the corner: the red dot waits")
+	UIKit.unpin_new(hostc)
+	_expect(dotn.visible and hostc.get_node_or_null("NewChip") == null, "the red dot is back once the NEW chip goes")
+	hostc.free()
 	_expect(Unlocks.next_up({"stage_unlocked": 61, "pilot_xp": Turrets.xp_for_level(60), "heroes": {"owned": ["rook", "sparks"]}}, "base").is_empty(), "nothing left: no Next card")
 	var old2 := {"pilot_xp": 0, "stage_unlocked": 10, "seen_new": []}
 	_expect(Unlocks.open(old2, "workshop"), "an old save, not settled: the Forge it had at stage 8 stays")

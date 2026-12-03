@@ -296,6 +296,9 @@ func _load_save() -> void:
 				if not elite_unlocked and mode == "Elite":   # (a save that picked Elite under the old pilot-level gate)
 					mode = "Normal"
 					stage = clampi(int(data.get("selected_stage", 1)), 1, stage_unlocked)
+					data["selected_elite"] = false   # written back now: PLAY reads the save (battle.gd _load), not this page
+					data["selected_stage"] = stage
+					SaveIO.write(data)
 
 # ---------------------------------------------------------------- styles
 

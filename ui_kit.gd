@@ -679,6 +679,7 @@ static func dot(b: Control, on: bool) -> void:
 	d.offset_right = -9.0
 	d.offset_top = 5.0
 	d.offset_bottom = 15.0
+	d.visible = b.get_node_or_null("NewChip") == null   # under a NEW chip until it goes (pin_new / unpin_new)
 	b.add_child(d)
 
 # dots on a tabs() row: flags[i] true = the i-th tab has something to claim
@@ -1794,13 +1795,23 @@ static func pin_new(host: Control, inset: Vector2 = Vector2(-4, -6)) -> PanelCon
 	p.offset_right = -inset.x
 	p.offset_top = inset.y
 	host.add_child(p)
+	_corner_others(host, false)   # the corner is the chip's while it shows: the red dot and a state tag wait under it
 	return p
 
 static func unpin_new(host: Control) -> void:
 	if host != null and is_instance_valid(host):
 		var old := host.get_node_or_null("NewChip")
 		if old != null:
+			host.remove_child(old)
 			old.queue_free()
+		_corner_others(host, true)
+
+# the other things that live in a host's top-right corner (UIKit.dot "Dot", the Modes card's "State" tag)
+static func _corner_others(host: Control, on: bool) -> void:
+	for n in ["Dot", "State"]:
+		var c := host.get_node_or_null(n)
+		if c is CanvasItem:
+			(c as CanvasItem).visible = on
 
 # THE SHORT REVEAL of something that has just opened (2026-12-02): it grows in from small with a soft
 # flash, once (Unlocks.first_sight decides "once"); nothing under battery saver.
