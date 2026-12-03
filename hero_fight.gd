@@ -292,6 +292,24 @@ const LOOK_SETS := {
 			{"p": "tail", "at": Vector2(590, 720), "pv": Vector2(0.126, 0.61), "layer": "back", "kind": "trail", "amt": 0.7},
 		],
 	},
+	# Ember's Neon Runner (cut_skin_fight.gd ember_neon): green-violet head flame, leather jacket, wings and tail
+	"ember/neon": {
+		"origin": Vector2(510, 470), "len": 640.0,
+		"body":    {"at": Vector2(510, 470), "pv": Vector2(0.379, 0.042)},
+		"helmet":  {"at": Vector2(490, 400), "pv": Vector2(0.559, 0.745)},
+		"flipper": {"at": Vector2(440, 585), "pv": Vector2(0.877, 0.329)},
+		"arm":     {"at": Vector2(610, 470), "pv": Vector2(0.278, 0.832), "rot": 0.39, "top_rot": 0.39, "skew": -0.39, "hand": 0.773},
+		"leg_l":   {"at": Vector2(445, 665), "pv": Vector2(0.629, 0.125)},
+		"leg_r":   {"at": Vector2(590, 665), "pv": Vector2(0.442, 0.115)},
+		"jets":    [],
+		"splay": 0.0,                      # his legs are painted apart already
+		"top_scale": 1.14,                 # his normal picture is len 560
+		"extras": [
+			{"p": "tail", "at": Vector2(512, 660), "pv": Vector2(0.314, 0.059), "layer": "top", "kind": "trail", "amt": 0.6, "sc": 0.85},
+			{"p": "wing_l", "at": Vector2(455, 530), "pv": Vector2(0.952, 0.711), "layer": "top", "kind": "wing", "side": -1.0, "amt": 1.0},
+			{"p": "wing_r", "at": Vector2(590, 520), "pv": Vector2(0.049, 0.841), "layer": "top", "kind": "wing", "side": 1.0, "amt": 1.0},
+		],
+	},
 }
 static var _kits := {}
 

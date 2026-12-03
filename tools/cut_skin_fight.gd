@@ -108,6 +108,26 @@ const SPECS := {
 		},
 		"jets": [],
 	},
+	# Ember (the dragon): head with horns and the green-violet head flame, leather jacket and belt his body, the
+	# two wings and the tail extras (as on his normal rig); no jets, he flies on his wings
+	"ember_neon": {
+		"src": "res://art_src/skins_in/ember_neon_fight_whole.png",
+		"key": [8.0, 16.0],
+		"out": "res://heroes/ember/skins/neon/fight/",
+		"origin": Vector2(510, 470), "len": 640.0,   # flame top (155) to soles (795)
+		"pieces": {
+			"helmet": {"pivot": Vector2(490, 400), "poly": [Vector2(345, 400), Vector2(360, 330), Vector2(372, 280), Vector2(378, 220), Vector2(398, 150), Vector2(440, 120), Vector2(510, 130), Vector2(556, 200), Vector2(560, 238), Vector2(572, 248), Vector2(584, 300), Vector2(602, 346), Vector2(596, 420), Vector2(560, 470), Vector2(500, 482), Vector2(440, 477), Vector2(400, 452), Vector2(350, 422)]},
+			"body": {"pivot": Vector2(510, 470), "poly": [Vector2(440, 468), Vector2(560, 463), Vector2(602, 468), Vector2(642, 590), Vector2(637, 642), Vector2(560, 642), Vector2(470, 652), Vector2(428, 642), Vector2(438, 560)]},
+			"flipper": {"pivot": Vector2(440, 585), "poly": [Vector2(308, 600), Vector2(330, 588), Vector2(370, 573), Vector2(420, 558), Vector2(452, 568), Vector2(457, 610), Vector2(420, 627), Vector2(370, 632), Vector2(340, 642), Vector2(312, 632)]},
+			"arm": {"pivot": Vector2(610, 470), "hand": Vector2(668, 330), "poly": [Vector2(574, 470), Vector2(590, 428), Vector2(610, 398), Vector2(624, 368), Vector2(628, 328), Vector2(660, 302), Vector2(702, 318), Vector2(707, 350), Vector2(682, 376), Vector2(662, 420), Vector2(642, 460), Vector2(626, 492), Vector2(600, 502)]},
+			"leg_l": {"pivot": Vector2(445, 665), "poly": [Vector2(418, 648), Vector2(480, 648), Vector2(476, 700), Vector2(466, 762), Vector2(440, 792), Vector2(393, 782), Vector2(383, 740), Vector2(403, 700)]},
+			"leg_r": {"pivot": Vector2(590, 665), "poly": [Vector2(556, 648), Vector2(622, 648), Vector2(642, 700), Vector2(637, 772), Vector2(600, 802), Vector2(558, 782), Vector2(550, 720), Vector2(558, 690)]},
+			"tail": {"pivot": Vector2(512, 660), "poly": [Vector2(470, 648), Vector2(552, 648), Vector2(560, 700), Vector2(546, 760), Vector2(562, 818), Vector2(600, 812), Vector2(612, 845), Vector2(582, 868), Vector2(540, 862), Vector2(500, 822), Vector2(484, 762), Vector2(478, 700)]},
+			"wing_l": {"pivot": Vector2(455, 530), "poly": [Vector2(98, 520), Vector2(180, 458), Vector2(280, 418), Vector2(330, 402), Vector2(382, 418), Vector2(432, 478), Vector2(472, 518), Vector2(472, 560), Vector2(440, 580), Vector2(380, 562), Vector2(300, 562), Vector2(240, 582), Vector2(200, 562), Vector2(140, 542), Vector2(102, 527)]},
+			"wing_r": {"pivot": Vector2(590, 520), "poly": [Vector2(574, 520), Vector2(600, 468), Vector2(660, 418), Vector2(700, 373), Vector2(760, 338), Vector2(842, 328), Vector2(922, 350), Vector2(912, 372), Vector2(862, 402), Vector2(852, 442), Vector2(802, 472), Vector2(772, 552), Vector2(720, 562), Vector2(660, 552), Vector2(600, 542)]},
+		},
+		"jets": [],
+	},
 }
 
 # colourways painted over the SAME fight picture (checked with tools/dev/piece_align.gd: shift 0, 0): the look's
