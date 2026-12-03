@@ -347,8 +347,8 @@ static var XP_STEEP := 18           # past this run level each pick costs half a
 # THE CROWD (Rudy 2026-11-18: pressure by MORE ENEMIES ON SCREEN, not harder hits). Eased in over stages 6-15 (_crowd).
 static var COINS_ON_SCREEN := false   # false = coins are banked at once and never drawn (set true to bring the pickups back)
 static var CROWD := 2.1           # how many bugs a wave brings (bosses not counted); XP and coins a kill are divided by it
-static var CROWD_HP := 0.8        # the health of each of them
-static var CROWD_PACE := 1.8      # how fast a wave arrives: bigger groups, shorter gaps
+static var CROWD_HP := 0.7        # the health of each of them (was 0.8; difficulty pass 2: weaker bugs, the same count)
+static var CROWD_PACE := 1.6      # how fast a wave arrives: bigger groups, shorter gaps (was 1.8; difficulty pass 2)
 static var CROWD_CAP := 28        # with this many on the field the next group waits longer
 var _xp_cut := 1.0                # Quick Study overcharged: levels need less XP
 var _aegis_heal := false
@@ -895,7 +895,7 @@ func _start_stage() -> void:
 
 # a crowd dial at this stage: nothing through stage 5, all of it from stage 15, and past stage 30 it keeps
 # growing (CROWD_LATE: twice the dial by stage 60), except the health cut, which stops at the dial
-static var CROWD_LATE := 20.0     # stages past 30 for the dial to double (a dial for the simulator: SIM_LATE)
+static var CROWD_LATE := 20.0     # stages past 30 for the dial to double (a dial for the simulator: SIM_LATE); 17 tried in difficulty pass 2: stage 45 fell to 7 of 24
 static var CROWD_FROM := 5.0      # no crowd through this stage (SIM_CROWD_FROM)
 static var CROWD_FULL := 8.0      # all of it from this stage (SIM_CROWD_FULL); was 15: stages 6-9 were a walkover (REVIEW-difficulty-final.md)
 # CROWD_EARLY (difficulty sweep, 2026-12-01): a second helping of the crowd on stages 6 to 19 only. A new player meets
@@ -910,7 +910,7 @@ static var CROWD_WAVE_STEP := 0.1   # and what each later wave adds, up to all o
 # EARLY_XP of their gem XP, so the hero has his build going before the full crowd arrives.
 static var GENTLE_FROM := 10       # (SIM_GENTLE_FROM; 999 = off)
 static var GENTLE_W0 := 0.15       # (SIM_GENTLE_W0)
-static var GENTLE_STEP := 0.06     # (SIM_GENTLE_STEP)
+static var GENTLE_STEP := 0.1      # (SIM_GENTLE_STEP) was 0.06: the crowd never reached full strength; now full from wave 10 (difficulty pass 2)
 static var EARLY_PICKS := 6        # (SIM_EARLY_PICKS)
 static var EARLY_XP := 0.4         # (SIM_EARLY_XP)
 func _crowd(v: float) -> float:
@@ -2273,11 +2273,13 @@ func _ai_threat(p0: Vector2, target_x: float) -> float:
 		_ai_v.clear()
 		_ai_o.clear()
 		_ai_far.clear()
+		var slide := AI_SPEED * _move_mult   # (difficulty pass 2: the slide is x his build, 336-525 px/s, not a flat 420)
 		for eb in enemy_bullets:
+			var wide := CRES_W * 0.5 if String(eb.get("kind", "")) == "crescent" else 0.0   # the Monolith's crescent is a wide bar, not a point (it flew into it)
 			_ai_p.append(eb.pos)
 			_ai_v.append(eb.vel)
-			_ai_o.append(0.0)
-			_ai_far.append((Vector2(eb.vel).length() + AI_SPEED) * 0.7 + 1.0)
+			_ai_o.append(wide)
+			_ai_far.append((Vector2(eb.vel).length() + slide) * 0.7 + 1.0 + wide)
 		for e in enemies:
 			var off := 8.0 if (e.type == "diver" and e.state != "fly") else (6.0 if not _is_boss(e) else -1.0)
 			if off < 0.0:
@@ -2285,12 +2287,12 @@ func _ai_threat(p0: Vector2, target_x: float) -> float:
 			_ai_p.append(e.pos)
 			_ai_v.append(e.vel)
 			_ai_o.append(off)
-			_ai_far.append((Vector2(e.vel).length() + AI_SPEED) * 0.7 + 1.0)
+			_ai_far.append((Vector2(e.vel).length() + slide) * 0.7 + 1.0)
 		_ai_marks = _boss_marks()   # a boss's target mark that has stopped following him: the shot is coming there
 	var worst := 9999.0
 	var xs := PackedFloat32Array()
 	for k in 15:
-		var p := Vector2(move_toward(p0.x, target_x, AI_SPEED * (0.05 * k)), p0.y)
+		var p := Vector2(move_toward(p0.x, target_x, AI_SPEED * _move_mult * (0.05 * k)), p0.y)
 		xs.append(p.x)
 		for s in _strikes:   # a planet hazard about to land: inside its circle is not safe
 			if float(s.t) < 1.3:
@@ -2364,8 +2366,8 @@ func _auto_pilot(delta: float) -> void:
 						_ai_x = hx
 						_ai_hunt = true
 	if _ai_x >= 0.0:
-		var step := (AI_HUNT_SPEED if _ai_hunt else (AI_SPEED if not _ai_gem else 220.0)) * delta
-		_drag_by(Vector2(clampf(_ai_x - soldier_pos.x, -step, step), 0.0))
+		var step := (AI_HUNT_SPEED if _ai_hunt else (AI_SPEED if not _ai_gem else 220.0)) * delta * _move_mult
+		_drag_by(Vector2(clampf(_ai_x - soldier_pos.x, -step, step) / maxf(_move_mult, 0.1), 0.0))   # (_drag_by multiplies by his build again: no overshoot)
 		if absf(_ai_x - soldier_pos.x) < 2.0:
 			_ai_x = -1.0
 
@@ -10978,12 +10980,12 @@ const BOSS_CURVE := [[1, 0.8], [5, 0.8], [10, 0.95], [20, 2.3], [30, 2.55], [40,
 # BOSS_FIRST_HP: the health of the stage 10 boss alone (the first boss is the game's first lesson).
 static var BOSS_PLANET_ATK := 2.0   # (SIM_BOSS_PLANET_ATK)
 static var BOSS_PLANET_LAY := 0.6   # (SIM_BOSS_PLANET_LAY)
-static var BOSS_FIRST_HP := 2.75     # (SIM_BOSS_FIRST_HP)
+static var BOSS_FIRST_HP := 1.4      # (SIM_BOSS_FIRST_HP) was 2.75: the stage 10 boss took 4 min and the base fell in 7 of 8 (difficulty pass 2)
 static var BOSS_PLANET_HP := 1.75    # their health on top of BOSS_WALL, in a campaign boss stage only: the Expedition, Boss Rush and Horde keep their own numbers (SIM_BOSS_PLANET_HP)
 
 # EACH PLANET BOSS HER OWN NUMBERS (REVIEW-difficulty-final.md, "Bosses against different builds"): by stage,
 # [attacks, time between broods, health] as multipliers on the three dials above. 1 = the dial as it is.
-static var BOSS_TUNE := {20: [1.3, 0.75, 1.35], 30: [1.5, 0.6, 1.35], 40: [1.3, 0.6, 1.0], 50: [1.5, 0.6, 1.2], 60: [1.15, 0.6, 1.0]}   # (SIM_BOSS_TUNE="20:1,0.8,1.3;40:..")
+static var BOSS_TUNE := {20: [1.3, 0.75, 0.65], 30: [1.3, 0.6, 0.75], 40: [1.3, 0.6, 0.65], 50: [1.5, 0.6, 0.75], 60: [1.15, 0.6, 1.15]}   # difficulty pass 2 (was 20 [1.3,0.75,1.35] 30 [1.5,0.6,1.35] 40 [..,1.0] 50 [..,1.2] 60 [..,1.0]: 3-5 minute bosses)   # (SIM_BOSS_TUNE="20:1,0.8,1.3;40:..")
 static var CRES_DMG := 0.85      # what the Monolith's crescent takes, against an ordinary boss shot (SIM_CRES_DMG)
 static var CROWD_BOSS := 1.0    # the crowd of a planet boss stage (20 .. 60), against an ordinary stage (SIM_CROWD_BOSS)
 
@@ -11489,7 +11491,7 @@ func _dbg_boss_die() -> void:
 const TOUGH_HP := 1.15         # to stage 20, easing to TOUGH_LATE by stage 30 (1.3 everywhere lost every stage-30 and stage-45 test: the base fell by wave 4)
 const TOUGH_LATE := 1.05
 const HIT_HERO := 1.6
-const HIT_HERO_STAGE := 0.03
+static var HIT_HERO_STAGE := 0.01   # (SIM_HIT_HERO_STAGE) was 0.03 (x4.19 at stage 60, against "more enemies, not harder hits"); now x1.54 (difficulty pass 2, REVIEW-difficulty-2.md)
 const HIT_BASE := 1.15
 const HIT_BASE_STAGE := 0.0
 static var TOUGH_ON := true   # the sim can switch it off to compare
