@@ -48,3 +48,14 @@ fight, unlock moments, the Sparks moment. One gold button a screen everywhere ch
   checkers own them). The Starter button (hidden until real-money packs exist).
 - The test saves are made-up: the "?" enemy faces, 0 stats on the profile and "Rank 0" come from them,
   not from the game.
+
+## Fixed after review
+1. **A drag on a Welcome back row did not scroll.** The rows are PanelContainers, which stop the touch, so on a
+   phone only the thin scroll bar moved the list. The scroll box now gets `UIKit.smooth_scroll` (rows pass the drag
+   on, the same as every other scroll list).
+2. **Nothing showed there were more rows.** The box ended flush on a row. It now counts a row as 62 px (measured)
+   and ends half way down a row, so the cut row is the cue: 480x800 shows five rows and half of "Season rewards to
+   claim" (captures_review/v_homef/welcome_after_800.png).
+3. **The 960 after-picture was retaken with the final code** (captures_review/v_homef/welcome_after_960.png): tiles
+   88 wide, "Now 1238.1k" fits, all 8 rows, LET'S GO and the Commander header on screen, no scroll box.
+Smoke: SMOKE OK (0 failures). Not checked: a real finger drag (only the code path; smooth_scroll is the shared helper).

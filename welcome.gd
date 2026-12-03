@@ -116,18 +116,21 @@ static func show(host: Control, info: Dictionary) -> void:
 	if list.is_empty():
 		v.add_child(UIKit.label("Nothing is waiting. Back to the fight.", 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
 	# A LONG LIST SCROLLS (visual check 2026-12-03): eight rows ran the sheet off the top of a short phone (480x800),
-	# so the rows sit in a scroll box that takes what the screen has left (about 54 px a row)
+	# so the rows sit in a scroll box that takes what the screen has left. A row is about 62 px with its gap; the box
+	# ends half way down a row, so the cut row shows there is more to scroll (review fix: it ended flush on a row)
 	var rows: Container = v
 	var room: float = host.get_viewport_rect().size.y - (430.0 if not gift.is_empty() else 300.0)
-	if float(list.size()) * 54.0 > room:
+	if float(list.size()) * 62.0 - 8.0 > room:
 		var sc := ScrollContainer.new()
 		sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-		sc.custom_minimum_size = Vector2(0, maxf(room, 108.0))
+		var vis: float = floorf((maxf(room, 108.0) + 31.0) / 62.0) * 62.0 - 31.0
+		sc.custom_minimum_size = Vector2(0, maxf(vis, 93.0))
 		var inner := VBoxContainer.new()
 		inner.add_theme_constant_override("separation", 8)
 		inner.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		sc.add_child(inner)
 		v.add_child(sc)
+		UIKit.smooth_scroll(sc)   # rows are PanelContainers (they STOP the touch): a drag on a row must scroll
 		rows = inner
 	for it in list:
 		var row := PanelContainer.new()
