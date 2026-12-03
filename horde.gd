@@ -16,10 +16,10 @@ extends RefCounted
 # tapping Horde opens your best wave, the prize track, three numbers and START. No continue: a run always
 # starts from nothing, that is the mode.
 
-static var HP_STEP := 0.08     # bug health, a wave (was 0.04); dials for the simulator: SIM_HORDE="step,late,count,from"
-static var HP_LATE := 1.18     # and from LATE_FROM this much again, wave on wave (was 1.09 until 2026-11-30: a stage-60 kit climbed for 21 minutes; REVIEW-modes-jobs.md)
-static var LATE_FROM := 6
-static var COUNT_STEP := 0.05  # more bugs, a wave (was 15% a LAP of the stage's wave list)
+static var HP_STEP := 0.05     # bug health, a wave (0.08 until 2026-12-02 modes re-check, REVIEW-modes-2.md; was 0.04 before that); dials for the simulator: SIM_HORDE="step,late,count,from"
+static var HP_LATE := 1.10     # and from LATE_FROM this much again, wave on wave (1.18 until 2026-12-02 modes re-check: after difficulty pass 2 a run lasted 4-5.5 min; was 1.09 until 2026-11-30: a stage-60 kit climbed for 21 minutes; REVIEW-modes-jobs.md)
+static var LATE_FROM := 8      # (was 6 until 2026-12-02)
+static var COUNT_STEP := 0.03  # more bugs, a wave (0.05 until 2026-12-02) (was 15% a LAP of the stage's wave list)
 const COUNT_MAX := 3.0         # never more than this many times a wave's own count
 const BOSS_EVERY := 10
 const MILE := 5                # a milestone every this many waves
