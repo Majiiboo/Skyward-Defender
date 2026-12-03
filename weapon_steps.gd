@@ -48,18 +48,11 @@ const STEPS := {
 # "main" is a sniper rifle (one slow round through the whole line), so a longer nozzle and a wider
 # spray mean nothing to it. Keyed like the capstones for the second six, by the hero (Heroes.style_of).
 const STEPS_BY_HERO := {
-	# Rook's pistol (2026-12-02, REVIEW-heroes-balance.md): his Lv.5 step also gives a first taste of his own
-	# Lv.30 capstone (Prism), three bolts instead of six: with the expected kit he lost half his fights at
-	# stages 15 and 30 to the crowd while every other hero but Orbit won them all. A crowd lift only.
-	"ion": {"sidearm": [
-		{"name": "Sharp sights", "text": "Crit chance +3%; an enemy killed by a charged shot bursts into 3 bolts", "fx": {"crit": 0.03, "shatter": 3}},
-		{"form": 2},
-		{"name": "Kill shot", "text": "Crits hit 20% harder", "fx": {"crit_dmg": 0.2}},
-		{"form": 3},
-		{"name": "Overcharge", "text": "Charged shots hit once more as hard", "fx": {"charge_mult_add": 1.0}},
-	]},
+	# (Rook keeps the shared sidearm five. A small Prism at his Lv.5, tried 2026-12-02, was taken back on 2026-12-03:
+	# Rook is the hero every difficulty dial was measured with, and 24-fight runs had him at 75-96% at stage 15 and
+	# 83% at 30, inside the 70-85% aim; the lift rested on 8-fight runs. REVIEW-heroes-balance.md "Review fixes".)
 	"orbit": {"main": [
-		{"name": "Steady breath", "text": "Crit chance +3%, attack +10%", "fx": {"crit": 0.03, "atk": 0.1}},   # (+10% attack 2026-12-02: the crowd got through at stages 15-30)
+		{"name": "Steady breath", "text": "Crit chance +3%", "fx": {"crit": 0.03}},   # (+10% attack tried 2026-12-02 and taken back 2026-12-03: plain damage hit bosses too, and he was already the fastest boss killer)
 		{"form": 2},
 		{"name": "Heavy grain", "text": "Crits hit 20% harder", "fx": {"crit_dmg": 0.2}},
 		{"form": 3},
@@ -198,8 +191,8 @@ const FORMS_BY_ELEMENT := {
 			{"name": "Long quills", "text": "Feathers fly faster and hit 10% harder", "mods": {"speed": 860.0, "damage": 0.57}},
 			{"name": "Third feather", "text": "Every other volley throws a third feather", "mods": {"speed": 860.0, "damage": 0.57, "extra_every": 2}}],
 		"main": [
-			{"name": "Steady hand", "text": "Every 4th round is charged: it hits 60% harder; the first enemy a round strikes bursts into three feathers", "mods": {"charge": 4, "charge_mult": 1.6, "splinter": 3}},   # (three feathers from shape II, 2026-12-02: with the expected kit he lost 7 of 8 at stage 30, the crowd through; REVIEW-heroes-balance.md)
-			{"name": "Splinter round", "text": "The first enemy a round strikes bursts into eight feathers of light", "mods": {"charge": 4, "charge_mult": 1.6, "splinter": 8}}],   # (eight, was five until 2026-12-02: the stage 60 crowd got through, REVIEW-heroes-balance.md)
+			{"name": "Steady hand", "text": "Every 4th round is charged: it hits 60% harder; the first enemy a round strikes bursts into six feathers", "mods": {"charge": 4, "charge_mult": 1.6, "splinter": 6}},   # (feathers from shape II since 2026-12-02; six, was three until 12-03, when his plain +10% attack and +30% far sight were taken back: 48 fights, stage 30 48% -> 69%; REVIEW-heroes-balance.md)
+			{"name": "Splinter round", "text": "The first enemy a round strikes bursts into twelve feathers of light", "mods": {"charge": 4, "charge_mult": 1.6, "splinter": 12}}],   # (twelve: five until 2026-12-02, eight until 12-03; 48 fights, stage 60 60% -> 79%; the feathers only touch the bugs round the one struck, REVIEW-heroes-balance.md)
 		"heavy": [
 			{"name": "Wide moon", "text": "The blast reaches a third further", "mods": {"splash": 82.0}},
 			{"name": "Twin moons", "text": "A second, smaller disc drops on another enemy", "mods": {"splash": 82.0, "moon2": true}}],

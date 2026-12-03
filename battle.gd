@@ -2757,16 +2757,15 @@ func _update_bullets(delta: float) -> void:
 				if _hq_k == HeroQuests.CODE_BURN and float(e.get("burn_t", 0.0)) <= 0.0 and (b.get("burn", false) or _burn_level > 0) and e.type != "spore" and not b.get("drone", false):
 					_hq_n += 1   # HERO QUESTS: an enemy newly set burning (Ember)
 				if b.get("burn", false) and e.type != "spore":   # a fire stream (Shots): a light burn in place of the chill
-					e.burn_t = maxf(float(e.get("burn_t", 0.0)), 1.2)
-					e.burn_dps = maxf(float(e.get("burn_dps", 0.0)), (0.004 if _is_boss(e) else 0.02) * float(e.hp_max) * float(b.get("burn_x", 1.0)))
+					# (burn_x, the hotter flame of Ember's shapes, on bugs only since 2026-12-03: a boss keeps 0.4% a second, REVIEW-heroes-balance.md)
+					_ignite(e, 1.2, (0.004 if _is_boss(e) else 0.02 * float(b.get("burn_x", 1.0))) * float(e.hp_max))
 					if b.get("leap", false):   # Flashover (a fire rifle's third shape): the fire leaps to the nearest other bug
 						var near = null
 						for o in enemies:
 							if o != e and o.type != "spore" and _can_hurt(o) and float(o.get("burn_t", 0.0)) <= 0.0 and Vector2(o.pos).distance_to(e.pos) < 110.0 and (near == null or Vector2(o.pos).distance_to(e.pos) < Vector2(near.pos).distance_to(e.pos)):
 								near = o
 						if near != null:
-							near.burn_t = 2.0
-							near.burn_dps = maxf(float(near.get("burn_dps", 0.0)), (0.004 if _is_boss(near) else 0.02) * float(near.hp_max) * float(b.get("burn_x", 1.0)))
+							_ignite(near, 2.0, (0.004 if _is_boss(near) else 0.02 * float(b.get("burn_x", 1.0))) * float(near.hp_max))
 							_fx_add("impact", near.pos, 30.0, 0.3, rng.randf() * TAU, 1.8, Color(1.0, 0.6, 0.2))
 				# hero cards: Deep Freeze slows, Afterburn sets burning
 				if _freeze_level > 0:
@@ -2775,9 +2774,8 @@ func _update_bullets(delta: float) -> void:
 					# at full strength a hit can freeze a bug solid for a moment (dev209: ice must SHOW)
 					if float(e.slow) >= 0.6 and not _is_boss(e) and rng.randf() < 0.25:
 						e.freeze_t = 0.9
-				if _burn_level > 0 and e.type != "spore":
-					e.burn_t = 1.5 + 0.75 * _burn_level
-					e.burn_dps = (0.004 if _is_boss(e) else 0.05 + 0.0125 * (_burn_level - 1)) * float(e.hp_max)   # (a boss 0.4% a second, was 1% until 2026-12-02: with it Ember killed every boss in about half the median time, REVIEW-heroes-balance.md) (a boss burns a fifth as fast, like every other fire: REVIEW-elements.md; levels 2-5 also burn hotter, 5% to 10% a second: REVIEW-heroes-twelve.md)
+				if _burn_level > 0 and e.type != "spore":   # (lit through _ignite since 2026-12-03: it used to REPLACE the fire of the stream it rides on, so the stream's own hotter flame never burned)
+					_ignite(e, 1.5 + 0.75 * _burn_level, (0.004 if _is_boss(e) else 0.05 + 0.0125 * (_burn_level - 1)) * float(e.hp_max))   # (a boss 0.4% a second, was 1% until 2026-12-02: with it Ember killed every boss in about half the median time, REVIEW-heroes-balance.md) (a boss burns a fifth as fast, like every other fire: REVIEW-elements.md; levels 2-5 also burn hotter, 5% to 10% a second: REVIEW-heroes-twelve.md)
 				if float(e.get("mark_t", 0.0)) > 0.0 and not b.get("lucky", false):   # a Dread Beacon's mark: every bolt crits (dev196)
 					dmg *= _crit_dmg
 					b.lucky = true
@@ -3239,7 +3237,8 @@ func _update_enemies(delta: float) -> void:
 			e.pos = prev.lerp(e.pos, 1.3)
 			if def.has("fire_every"):
 				e.fire_t = float(e.fire_t) - delta * 0.5   # spits sooner
-		# Afterburn (Ember card): a burning bug loses HP every frame and sheds embers
+		# Afterburn (Ember card): a burning bug loses HP every frame and sheds embers (every fire is lit by _ignite;
+		# when its time is out, _fire_out at the end of this block puts it out or lets the cooler one under it carry on)
 		if float(e.get("burn_t", 0.0)) > 0.0:
 			e.burn_t = float(e.burn_t) - delta
 			if _can_hurt(e):
@@ -3257,8 +3256,9 @@ func _update_enemies(delta: float) -> void:
 					e.spread_t = 0.3
 					for o in enemies:
 						if o != e and o.type != "spore" and float(o.get("burn_t", 0.0)) <= 0.0 and o.pos.distance_to(e.pos) < (float(e.r) + float(o.r)) * 0.75:
-							o.burn_t = 1.5 + 0.75 * _burn_level
-							o.burn_dps = (0.01 if _is_boss(o) else 0.05) * float(o.hp_max)
+							_ignite(o, 1.5 + 0.75 * _burn_level, (0.004 if _is_boss(o) else 0.05) * float(o.hp_max))   # (a boss 0.4% like Afterburn itself, was 1%: 2026-12-03)
+			if float(e.burn_t) <= 0.0:
+				_fire_out(e)
 		if not _is_boss(e) and not e.has("flank"):   # (a flanker comes in from just outside the side)
 			e.pos.x = clampf(e.pos.x, 16.0, FIELD_W - 16.0)   # never drifts off the sides (a wave must stay killable)
 			if e.pos.y < -120.0:
@@ -3317,6 +3317,43 @@ func _update_enemies(delta: float) -> void:
 		live.append(e)
 	enemies = live + spawned
 	spawned.clear()
+
+# FIRE ON A BUG (2026-12-03, REVIEW-heroes-balance.md "Review fixes"): every fire is lit through here.
+# The hottest fire burns until ITS OWN time runs out; a cooler one lit meanwhile waits underneath on
+# its own clock (burn2_end, burn2_dps) and carries on after it for what is left. A cooler fire never
+# stretches a hotter one, and a fire that is out is out (_fire_out). Before, a fire's heat outlived its
+# time: every fire kept the hottest rate ever lit on the bug, so Blaze's 4 s Roar stayed lit on a boss for
+# the whole fight while his claws kept touching it; and Afterburn REPLACED the fire of the stream it rides
+# on, so Ember's own hotter flame (her shapes' burn_x) never burned.
+func _ignite(e: Dictionary, t: float, dps: float) -> void:
+	var top_t: float = float(e.get("burn_t", 0.0))
+	var top_d: float = float(e.get("burn_dps", 0.0)) if top_t > 0.0 else 0.0
+	if top_t > 0.0 and dps < top_d:   # cooler than the fire on it: it waits underneath
+		_ignite_under(e, time_alive + t, dps)
+		return
+	if dps > top_d and top_t > t:   # hotter but shorter: the fire it covers carries on after it
+		_ignite_under(e, time_alive + top_t, top_d)
+	e.burn_t = t if dps > top_d else maxf(top_t, t)
+	e.burn_dps = dps
+
+func _ignite_under(e: Dictionary, end: float, dps: float) -> void:
+	var u_end: float = float(e.get("burn2_end", 0.0))
+	var u_d: float = float(e.get("burn2_dps", 0.0)) if u_end > time_alive else 0.0
+	if dps < u_d:
+		return   # (a third fire, cooler still: the two hotter ones are what counts)
+	e["burn2_end"] = end if dps > u_d else maxf(u_end, end)
+	e["burn2_dps"] = dps
+
+# the fire on top is out: the cooler one under it carries on for what is left of its own time, else nothing burns
+func _fire_out(e: Dictionary) -> void:
+	var left: float = float(e.get("burn2_end", 0.0)) - time_alive
+	if left > 0.0:
+		e.burn_t = left
+		e.burn_dps = float(e.get("burn2_dps", 0.0))
+	else:
+		e.burn_dps = 0.0
+	e.erase("burn2_end")
+	e.erase("burn2_dps")
 
 # Spitters watch incoming bolts and sometimes sidestep one about to hit. The
 # chance grows with the stage so early stages stay gentle.
@@ -3398,8 +3435,7 @@ func _kill(e: Dictionary) -> void:
 				nd = o.pos.distance_to(e.pos)
 				nxt = o
 		if not nxt.is_empty():
-			nxt.burn_t = 2.5
-			nxt.burn_dps = (0.01 if _is_boss(nxt) else 0.05) * float(nxt.hp_max)
+			_ignite(nxt, 2.5, (0.004 if _is_boss(nxt) else 0.05) * float(nxt.hp_max))   # (a boss 0.4% like Afterburn itself, was 1%; it no longer cools a hotter fire: 2026-12-03)
 			zaps.append({"a": e.pos, "b": nxt.pos, "life": 0.2, "seed": rng.randf() * 100.0})
 		# and it leaves a burning patch that sets bugs passing through it alight
 		if _fire_patches.size() < 8:
@@ -6408,8 +6444,7 @@ func _update_patches(delta: float) -> void:
 		for e in enemies:
 			if p.get("burn", false):   # Lava pool: it burns in place of slowing (a boss burns a fifth as fast)
 				if e.type != "spore" and Vector2(e.pos).distance_to(p.pos) < float(p.r) + float(e.r) * 0.5:
-					e.burn_t = maxf(float(e.get("burn_t", 0.0)), 0.6)
-					e.burn_dps = maxf(float(e.get("burn_dps", 0.0)), (0.008 if _is_boss(e) else 0.04) * float(e.hp_max))
+					_ignite(e, 0.6, (0.008 if _is_boss(e) else 0.04) * float(e.hp_max))
 				continue
 			if not _is_boss(e) and Vector2(e.pos).distance_to(p.pos) < float(p.r) + float(e.r) * 0.5:
 				e.slow_t = maxf(float(e.get("slow_t", 0.0)), 0.3)
@@ -7431,8 +7466,7 @@ func _update_fire_patches(delta: float) -> void:
 			continue
 		for o in enemies:
 			if o.type != "spore" and o.pos.distance_to(fp.pos) < float(fp.r):
-				o.burn_t = maxf(float(o.get("burn_t", 0.0)), 1.2)
-				o.burn_dps = (0.01 if _is_boss(o) else 0.05) * float(o.hp_max)
+				_ignite(o, 1.2, (0.004 if _is_boss(o) else 0.05) * float(o.hp_max))   # (2026-12-03: it no longer cools a hotter fire every frame, Firestorm's 17% to 5%; a boss 0.4% like Afterburn, was 1%)
 		live.append(fp)
 	_fire_patches = live
 
@@ -7821,8 +7855,7 @@ func _ability_effect(hid: String, assist: bool) -> void:
 					continue
 				if ups >= 3:
 					_ult_hit(e, base * 3.0)
-				e.burn_t = 6.0 if ups >= 1 else 4.0
-				e.burn_dps = (0.01 if _is_boss(e) else 0.17) * float(e.hp_max)   # (2026-12-02, REVIEW-heroes-balance.md: was 0.03 on a boss, 0.14 on a bug: Ember killed bosses in half the median time and lost the stage 60 waves)
+				_ignite(e, 6.0 if ups >= 1 else 4.0, (0.01 if _is_boss(e) else 0.17) * float(e.hp_max))   # (2026-12-02, REVIEW-heroes-balance.md: was 0.03 on a boss, 0.14 on a bug: Ember killed bosses in half the median time and lost the stage 60 waves) (2026-12-03: until then the next stream bolt put it out on a boss at once)
 			for i in patches:
 				if _fire_patches.size() < 10:
 					_fire_patches.append({"pos": Vector2(FIELD_W * (0.5 + (float(i) - (patches - 1) * 0.5) * (0.25 if patches == 3 else 0.18)), FIELD_H * 0.42), "life": 4.0, "max": 4.0, "r": 60.0, "ph": rng.randf() * TAU})
@@ -8185,8 +8218,7 @@ func _hevo_tick2(delta: float) -> void:
 					if float(e.get("burn_t", 0.0)) <= 0.0 or float(e.get("burn_dps", 0.0)) <= wd:   # this fire is the wake s (for the damage list)
 						e["burn_by"] = "afterburner"
 						e["burn_by_t"] = time_alive + 2.0
-					e.burn_t = maxf(float(e.get("burn_t", 0.0)), 2.0)
-					e.burn_dps = maxf(float(e.get("burn_dps", 0.0)), wd)
+					_ignite(e, 2.0, wd)
 		_wake_pts = keep
 
 # a painted strip (Luna pack 1) repeated along -y from the current origin for `length` px, `width` wide,
@@ -8482,8 +8514,7 @@ func _hevo_tick4(delta: float) -> void:
 					if float(e.get("burn_t", 0.0)) <= 0.0 or float(e.get("burn_dps", 0.0)) <= sd:   # this fire is the ring s (for the damage list)
 						e["burn_by"] = _sig_id
 						e["burn_by_t"] = time_alive + 1.5
-					e.burn_t = maxf(float(e.get("burn_t", 0.0)), 1.5)
-					e.burn_dps = maxf(float(e.get("burn_dps", 0.0)), sd)
+					_ignite(e, 1.5, sd)
 			"ion":
 				_hevo_hurt(e, _hero_unit() * 0.35, _sig_id)
 			"void":
@@ -9645,8 +9676,7 @@ func _bond_rod() -> void:
 				e["slow_t"] = maxf(float(e.get("slow_t", 0.0)), 1.5)
 				e["slow"] = maxf(float(e.get("slow", 0.0)), 0.3)
 			"solar":
-				e["burn_t"] = maxf(float(e.get("burn_t", 0.0)), 1.5)
-				e["burn_dps"] = maxf(float(e.get("burn_dps", 0.0)), (0.004 if _is_boss(e) else 0.02) * float(e.hp_max))
+				_ignite(e, 1.5, (0.004 if _is_boss(e) else 0.02) * float(e.hp_max))
 			"nightmare": e["mark_t"] = maxf(float(e.get("mark_t", 0.0)), 1.5)
 		_fx_add("impact", p, 24.0, 0.2, 0.0, 1.6, BOND_GOLD)
 	zaps.append({"a": a, "b": c, "life": 0.3, "seed": rng.randf() * 100.0, "col": BOND_GOLD})   # gold: the bond's arc, not a Chain Spark
@@ -11675,8 +11705,7 @@ func _update_special(delta: float) -> void:
 						if to_e.length() < 300.0 + float(e.r) and absf(Vector2(o.dir).angle_to(to_e)) < 0.55:
 							_sp_hit(e, 1.1)
 							if e.type != "spore":
-								e.burn_t = maxf(float(e.get("burn_t", 0.0)), 2.0)
-								e.burn_dps = maxf(float(e.get("burn_dps", 0.0)), (0.004 if _is_boss(e) else 0.025) * float(e.hp_max))
+								_ignite(e, 2.0, (0.004 if _is_boss(e) else 0.025) * float(e.hp_max))
 			"coil":   # sits where he dropped it and zaps the nearest bug
 				o.tick = float(o.tick) - delta
 				if float(o.tick) <= 0.0:
@@ -12527,8 +12556,7 @@ func _hk_move(b: Dictionary, delta: float) -> void:
 				if _can_hurt(e) and float(e.hp) > 0.0 and Vector2(e.pos).distance_to(b.pos) < float(b.sun_r) + float(e.r) * 0.5:
 					_hk_hurt(e, float(b.dmg) * grow * _elem_mult * (WEAK_MULT if _boss_weak(e) else 1.0), bool(b.get("lucky", false)))
 					if e.type != "spore":
-						e.burn_t = maxf(float(e.get("burn_t", 0.0)), 0.8)
-						e.burn_dps = maxf(float(e.get("burn_dps", 0.0)), (0.003 if _is_boss(e) else 0.015) * float(e.hp_max))
+						_ignite(e, 0.8, (0.003 if _is_boss(e) else 0.015) * float(e.hp_max))
 
 # a hit of the hero s own that is not a bullet striking (the sun s scorch, an acid pool, an ability)
 func _hk_hurt(e: Dictionary, dmg: float, crit: bool = false) -> void:
@@ -12562,8 +12590,7 @@ func _hk_pre(b: Dictionary, e: Dictionary, dmg: float) -> float:
 		if _fury_shove and not _is_boss(e):
 			e.pos = Vector2(e.pos) + Vector2(0.0, -6.0)
 		if _fury_burn and e.type != "spore":
-			e.burn_t = maxf(float(e.get("burn_t", 0.0)), 1.5)
-			e.burn_dps = maxf(float(e.get("burn_dps", 0.0)), (0.004 if _is_boss(e) else 0.03) * float(e.hp_max))
+			_ignite(e, 1.5, (0.004 if _is_boss(e) else 0.03) * float(e.hp_max))
 	if float(e.get("coat_until", 0.0)) > time_alive:   # coated in ink: it takes more
 		dmg *= 1.0 + float(e.get("coat_amt", 0.0))
 	if _ink_t > 0.0 and _ink_vuln:
@@ -12592,8 +12619,7 @@ func _hk_pre(b: Dictionary, e: Dictionary, dmg: float) -> float:
 				var hk: float = clampf(soldier_pos.distance_to(b.pos) / maxf(float(hw.get("range", 250.0)), 1.0), 0.0, 1.0)
 				dmg *= lerpf(1.6 + float(_steps.get("haze_add", 0.0)), 0.55, hk)
 				if hw.get("haze_burn", false) and hk < 0.5 and e.type != "spore":
-					e.burn_t = maxf(float(e.get("burn_t", 0.0)), 1.2)
-					e.burn_dps = maxf(float(e.get("burn_dps", 0.0)), (0.004 if _is_boss(e) else 0.02) * float(e.hp_max))
+					_ignite(e, 1.2, (0.004 if _is_boss(e) else 0.02) * float(e.hp_max))
 	return dmg
 
 # what a hit leaves behind
@@ -12811,8 +12837,7 @@ func _hk_ability(hid: String, ups: int, base: float, assist: bool) -> void:
 					e.pos = Vector2(e.pos) + Vector2(0.0, -minf(90.0, maxf(float(e.pos.y) - 30.0, 0.0)))
 					e.freeze_t = maxf(float(e.get("freeze_t", 0.0)), 2.5 if ups >= 1 else 1.5)
 				if e.type != "spore":
-					e.burn_t = maxf(float(e.get("burn_t", 0.0)), 4.0)
-					e.burn_dps = maxf(float(e.get("burn_dps", 0.0)), (0.007 if _is_boss(e) else 0.07) * float(e.hp_max) * (2.0 if ups >= 2 else 1.0))   # (a boss 0.015 until 2026-12-02: Blaze killed bosses in 40-60% of the median time, REVIEW-heroes-balance.md)
+					_ignite(e, 4.0, (0.007 if _is_boss(e) else 0.07) * float(e.hp_max) * (2.0 if ups >= 2 else 1.0))   # (a boss 0.015 until 2026-12-02: Blaze killed bosses in 40-60% of the median time, REVIEW-heroes-balance.md)
 			_hk_ab.append({"kind": "roar", "t": 0.6, "dur": 0.6})
 
 func _hk_tick(delta: float) -> void:
@@ -13012,8 +13037,7 @@ func _hk_sp_fire(crowd: Dictionary, from0: Vector2) -> void:
 				if Vector2(e.pos).distance_to(soldier_pos) < 205.0 + float(e.r) * 0.5:
 					_sp_hit(e, 7.0)
 					if e.type != "spore":
-						e.burn_t = maxf(float(e.get("burn_t", 0.0)), 2.0)
-						e.burn_dps = maxf(float(e.get("burn_dps", 0.0)), (0.004 if _is_boss(e) else 0.03) * float(e.hp_max))
+						_ignite(e, 2.0, (0.004 if _is_boss(e) else 0.03) * float(e.hp_max))
 			_sp_objs.append({"kind": "hk_flare", "pos": Vector2(soldier_pos), "t": 0.45, "dur": 0.45})
 			Sfx.play("boom", 1.3)
 			shake = maxf(shake, 0.25)
