@@ -4,7 +4,7 @@ extends RefCounted
 # flies beside the pilot in battle. You pick its BODY (how it behaves) and its weapon
 # POD (how it shoots), and upgrade it with coins. Pictures: drone/body_*.png,
 # drone/pod_*.png, drone/flash_*.png (Luna's batch D, tools/cut_batch_d.gd).
-# Save: "drone": {"body": id, "pod": id, "level": 1..20 (one level for every body; eff_level holds it to the cap
+# Save: "drone": {"body": id, "pod": id, "level": 1..20 (one level for every body; eff_level, not in use yet, would hold it to the cap
 # of the body on duty), "stars": {body: n}, "owned": [bought bodies], "support": id}.
 # Element (dev172, Rudy): each BODY has its OWN element (Scout Energy, Striker Fire, Warden Ice):
 # a drone you own can be strong on a planet your heroes are not. Same weak / resist table.
@@ -164,8 +164,11 @@ static func level_cap(dr: Dictionary) -> int:
 # THE LEVEL THE DRONE FLIES AT (sweep 2026-12-02): the save keeps ONE level for every body, but the cap is the
 # star of the body on duty. A body with fewer stars flies at its own cap (a Lv.10 drone put in a 1-star
 # Spark Bot flies at Lv.2), and the full level comes back when a body with the stars for it is on duty again.
-# The saved level is never lowered. Read this wherever the drone's level counts (the fight, the drone page,
-# the next star, the Stats sheet); numbers() holds its level the same way.
+# The saved level is never lowered. NOT IN USE YET (review fix): the fight (battle.gd), the drone page
+# (drone_tab.gd), numbers() and the Stats sheet (Heroes.cd_total) all still read the saved level, so every screen
+# agrees with the fight. They must switch together, in one update, and old saves first need their stars
+# (a drone levelled before drone stars has no stars saved and would drop to Lv.2): REVIEW-sweep-data.md.
+# Only why_not_star reads it now (same answer either way: the next star needs the level at the cap).
 static func eff_level(dr: Dictionary, body: String = "") -> int:
 	var b := body if body != "" else String(dr.get("body", "scout"))
 	return clampi(int(dr.get("level", 1)), 1, Gates.level_cap("drone", star(dr, b)))
@@ -317,11 +320,11 @@ const SUPPORT_LINE := {
 
 # the drone's numbers with a given body, weapon and level, as the page shows them (the fight
 # multiplies the damage by its shot base, shot_base, on top). A support pod has no damage and no rate.
-# `lvl` is held to that body's level cap, as the fight holds it (eff_level).
+# `lvl` is used as given: the fight, the page and the Stats sheet all read the saved level for now (eff_level, below the
+# star helpers, is ready but waits for battle.gd and drone_tab.gd to take it in the same update: REVIEW-sweep-data.md).
 static func numbers(dr: Dictionary, body: String, pod: String, lvl: int) -> Dictionary:
 	var b: Dictionary = BODIES[body]
 	var p: Dictionary = PODS[pod]
-	lvl = clampi(lvl, 1, Gates.level_cap("drone", star(dr, body)))
 	var gun: bool = float(p.every) > 0.0
 	return {"gun": gun,
 		"dmg": float(p.damage) * float(b.dmg) * level_mult(lvl) * dmg_bonus(lvl) * star_power(star(dr, body)),

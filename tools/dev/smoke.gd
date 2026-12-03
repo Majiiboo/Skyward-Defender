@@ -172,9 +172,12 @@ func _check_sweep_data() -> void:
 	# 2. one saved drone level, held to the cap of the body on duty
 	var dr := {"body": "spark", "pod": "blaster", "level": 10, "stars": {"scout": 5}, "owned": ["spark"]}
 	_expect(DroneData.eff_level(dr) == 2 and DroneData.eff_level(dr, "scout") == 10 and int(dr.level) == 10, "a Lv.10 drone in a 1-star Spark Bot flies at Lv.2; back in the 5-star Scout at Lv.10; the saved level is kept")
-	_expect(is_equal_approx(float(DroneData.numbers(dr, "spark", "blaster", 10).dmg), float(DroneData.numbers(dr, "spark", "blaster", 2).dmg)) and float(DroneData.numbers(dr, "scout", "blaster", 10).dmg) > float(DroneData.numbers(dr, "scout", "blaster", 2).dmg), "the page's drone numbers hold the level to the body's cap")
+	# (review fix: until battle.gd and drone_tab.gd take eff_level in the same update, the page's numbers and the
+	# Stats sheet read the saved level, as the fight does, so no screen disagrees with the fight)
+	_expect(float(DroneData.numbers(dr, "spark", "blaster", 10).dmg) > float(DroneData.numbers(dr, "spark", "blaster", 2).dmg), "the page's drone numbers use the level they are given, as the fight does")
 	var ds := {"stage_unlocked": 30, "pilot_xp": Turrets.xp_for_level(20), "drone": dr}
-	_expect(absf(float(Heroes.cd_total(ds, 70.0).pulse) - 70.0 * (1.0 - DroneData.pulse_cut(2))) < 0.01, "the Stats sheet's pulse wait counts the level the drone flies at")
+	_expect(absf(float(Heroes.cd_total(ds, 70.0).pulse) - 70.0 * (1.0 - DroneData.pulse_cut(10))) < 0.01, "the Stats sheet's pulse wait counts the saved drone level, as the fight does")
+	_expect(not FileAccess.get_file_as_string("res://battle.gd").contains("eff_level") or (FileAccess.get_file_as_string("res://heroes.gd").contains("eff_level") and FileAccess.get_file_as_string("res://drone_tab.gd").contains("eff_level")), "eff_level goes into the fight only together with the page and the Stats sheet")
 	_expect(DroneData.eff_level(DroneData.read({"drone": {"level": 7}})) == 2 and DroneData.eff_level(DroneData.read({})) == 1, "an old save's drone: held to its body's cap; no drone: Lv.1")
 	# 3. the Forge's Hero Shards tile counts up from the shards he has
 	_expect(FileAccess.get_file_as_string("res://forge.gd").contains("var before := _holds()"), "Forge craft: the shelf starts from what he holds, shards included")

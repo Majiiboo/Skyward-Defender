@@ -90,3 +90,22 @@ it. **No balance number was changed.**
 - Not looked at in a picture: the Home "Next" card and the Forge animation (only which name and which
   count they show changed; the smoke checks hold the values).
 - Nothing tried on a phone.
+
+## Fixed after review (2026-12-03)
+- **Drone level (item 2) held back, so every screen agrees with the fight again.** The capped level was in the
+  drone page's numbers and the Stats sheet, but the fight still flew the full saved level: a Lv.10 drone in a
+  1-star Spark Bot showed Lv.2 damage and Pulse wait on the menus while it fought at Lv.10, and the page's own
+  level bar read 10/2 next to Lv.2 numbers. `DroneData.numbers()` and `Heroes.cd_total` read the saved level
+  again, as the fight does. `DroneData.eff_level` stays, ready, but nothing that shows or uses a number reads it
+  (only the next-star check, which gives the same answer either way). Item 2 above is NOT in the game now.
+- **Old saves would lose drone levels.** A drone levelled before drone stars has no stars saved, so it counts as
+  1 star (cap Lv.2): with eff_level in the fight, a Lv.7-10 drone a player paid for would fly at Lv.2. This is
+  why the whole change waits.
+- A smoke check now fails if battle.gd reads eff_level without the drone page and the Stats sheet.
+
+**For Rudy to decide before the drone level change goes in (all of it in ONE update):**
+1. Old saves: give a body with no saved stars the stars its level needs (Lv.7 -> 4 stars, Lv.10 -> 5), so nobody
+   loses levels? That is a gift: 5 stars make the drone's damage about x2.07. Or keep the full level for a body
+   with no saved stars?
+2. Then make together: battle.gd 5344, 5349, 9084 and drone_tab.gd 152 (lines in "Outside my files" above),
+   the numbers() clamp back in drone_data.gd and `DroneData.eff_level` back in Heroes.cd_total.

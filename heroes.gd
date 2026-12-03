@@ -133,7 +133,7 @@ static func cd_total(save: Dictionary, pulse_cd: float) -> Dictionary:
 		pm *= 1.0 - clampf(Base.pulse_cut(String(id), maxi(Base.level(b, String(id)), 1)), 0.0, CD_NEW_CAP)
 	pm *= 1.0 - clampf(float(fx.pulse), 0.0, 0.6)
 	if DroneData.unlocked(Turrets.pilot_level(int(save.get("pilot_xp", 0)))):
-		pm *= 1.0 - DroneData.pulse_cut(DroneData.eff_level(DroneData.read(save)))   # (the level the body on duty flies at)
+		pm *= 1.0 - DroneData.pulse_cut(int(DroneData.read(save).level))   # (the saved level, as the fight reads it; eff_level waits: REVIEW-sweep-data.md)
 	var ab_base := float(gs.ability_base)
 	return {"ability": ab, "ability_base": ab_base, "pulse": pulse_cd * pm, "pulse_base": pulse_cd}
 
