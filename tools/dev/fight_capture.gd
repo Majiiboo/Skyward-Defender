@@ -27,6 +27,9 @@ func _initialize() -> void:
 		PilotRig.fight_tint = Color.WHITE
 		PilotRig.held = String(GearData.CLASS_ITEM[String((Arsenal.SETS[who] as Array)[0])])
 		HeroFight.on = true
+		var look := OS.get_environment("FC_LOOK")   # FC_LOOK=neon: in that skin's fight pieces (skins/<look>[/<cw>]/fight/)
+		if look != "":
+			PilotRig.fight_look_dir = "res://heroes/%s/skins/%s/fight/" % [who, look]
 	HeroFight.warm(PilotRig.fight_hero)
 	view = PilotRigView.new()
 	view.fight = true

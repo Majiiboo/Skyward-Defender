@@ -234,6 +234,20 @@ const LOOK_SETS := {
 		"splay": 0.0,                      # her legs are painted apart already
 		"top_scale": 1.2,                  # his top-view weapon was cut against his normal picture (len 637): same size on him
 	},
+	# Frost's Neon Runner (tools/cut_skin_fight.gd frost_neon): puffer jacket, headphones, glowing soles
+	"frost/neon": {
+		"origin": Vector2(525, 365), "len": 710.0,
+		"body":    {"at": Vector2(525, 365), "pv": Vector2(0.481, 0.136)},
+		"helmet":  {"at": Vector2(510, 250), "pv": Vector2(0.506, 0.532)},
+		"flipper": {"at": Vector2(402, 478), "pv": Vector2(0.879, 0.5)},
+		"arm":     {"at": Vector2(652, 400), "pv": Vector2(0.187, 0.86), "rot": 0.62, "top_rot": 0.62, "skew": -0.62, "hand": 0.875},
+		"leg_l":   {"at": Vector2(470, 600), "pv": Vector2(0.5, 0.077)},
+		"leg_r":   {"at": Vector2(612, 592), "pv": Vector2(0.467, 0.101)},
+		"jets":    [Vector2(505, 560), Vector2(590, 556)],   # her painted streaks start at the two nozzles
+		"splay": 0.0,                      # her legs are painted apart already
+		"top_scale": 1.17,                 # his top-view weapon was cut against his normal picture (len 605)
+		"flap": 0.2,                       # painted out straight in her picture: sways, does not beat down
+	},
 }
 static var _kits := {}
 

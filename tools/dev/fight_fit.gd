@@ -16,7 +16,7 @@ class Board extends Node2D:
 	var over := 0.5
 
 	func _draw() -> void:
-		var kit: Dictionary = HeroFight.SETS[id]
+		var kit: Dictionary = HeroFight.kit_for(id)
 		var org: Vector2 = kit.get("origin", HeroFight.ORIGIN)
 		var h := float(kit.get("len", HeroFight.BODY_LEN)) / HeroFight.SIZE   # one rig pixel = one pixel of the whole
 		draw_rect(Rect2(0, 0, 1024, 1024), Color(0.42, 0.44, 0.5))
@@ -49,7 +49,7 @@ class Glow extends Node2D:
 	var board: Board
 
 	func _draw() -> void:
-		var kit: Dictionary = HeroFight.SETS[board.id]
+		var kit: Dictionary = HeroFight.kit_for(board.id)
 		var org: Vector2 = kit.get("origin", HeroFight.ORIGIN)
 		HeroFight.draw_flames(self, board.st, org, float(kit.get("len", HeroFight.BODY_LEN)) / HeroFight.SIZE, 1.0)
 
@@ -61,6 +61,9 @@ func _initialize() -> void:
 	var id := OS.get_environment("FIT_HERO")
 	PilotRig.hero = id
 	PilotRig.fight_hero = id
+	var look := OS.get_environment("FIT_LOOK")   # FIT_LOOK=neon: a skin's fight pieces and joints (LOOK_SETS) against art_src/skins_in/<id>_<look>_fight_whole.png
+	if look != "":
+		PilotRig.fight_look_dir = "res://heroes/%s/skins/%s/fight/" % [id, look]
 	PilotRig.held = String(GearData.CLASS_ITEM[String((Arsenal.SETS[id] as Array)[0])])
 	HeroFight.on = true
 	HeroFight.warm(id)
@@ -73,9 +76,12 @@ func _initialize() -> void:
 	board.mark = OS.get_environment("FIT_MARK") == "1"
 	if OS.get_environment("FIT_ALPHA") != "":
 		board.over = float(OS.get_environment("FIT_ALPHA"))
-	var img := Image.load_from_file(ProjectSettings.globalize_path("res://art_src/heroes/%s/fight/%sfight_whole.webp" % [id, id]))
+	var src := "res://art_src/heroes/%s/fight/%sfight_whole.webp" % [id, id]
+	if look != "":
+		src = "res://art_src/skins_in/%s_%s_fight_whole.png" % [id, look]
+	var img := Image.load_from_file(ProjectSettings.globalize_path(src))
 	board.whole = ImageTexture.create_from_image(img)
-	var kit: Dictionary = HeroFight.SETS[id]
+	var kit: Dictionary = HeroFight.kit_for(id)
 	var at: Vector2 = kit.get("origin", HeroFight.ORIGIN)
 	var idle := float(OS.get_environment("FIT_T")) if OS.get_environment("FIT_T") != "" else 0.0
 	var n := 0

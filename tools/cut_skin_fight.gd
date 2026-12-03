@@ -40,6 +40,23 @@ const SPECS := {
 		},
 		"jets": [Vector2(425, 650), Vector2(655, 640)],
 	},
+	# Frost (penguin, built like Rook): bubble helmet with headphones, puffer jacket and jetpack, flipper out to
+	# his right of the picture, arm raised, legs with glowing soles; her jet streaks start at the two nozzles
+	"frost_neon": {
+		"src": "res://art_src/skins_in/frost_neon_fight_whole.png",
+		"out": "res://heroes/frost/skins/neon/fight/",
+		"origin": Vector2(525, 365), "len": 710.0,   # his neck; helmet top (100) to soles (810)
+		"pieces": {
+			"helmet": {"pivot": Vector2(510, 250), "poly": [Vector2(306, 260), Vector2(326, 180), Vector2(380, 128), Vector2(450, 100), Vector2(530, 96), Vector2(612, 112), Vector2(664, 158), Vector2(704, 214), Vector2(708, 300), Vector2(672, 322), Vector2(648, 334), Vector2(600, 346), Vector2(530, 366), Vector2(460, 372), Vector2(400, 380), Vector2(344, 380), Vector2(310, 334)]},
+			"body": {"pivot": Vector2(525, 365), "poly": [Vector2(392, 380), Vector2(420, 350), Vector2(520, 360), Vector2(640, 330), Vector2(664, 360), Vector2(694, 450), Vector2(694, 560), Vector2(664, 592), Vector2(612, 566), Vector2(560, 566), Vector2(470, 580), Vector2(424, 584), Vector2(404, 540), Vector2(372, 482), Vector2(378, 420)]},
+			"flipper": {"pivot": Vector2(402, 478), "poly": [Vector2(216, 500), Vector2(238, 468), Vector2(300, 450), Vector2(360, 438), Vector2(396, 428), Vector2(422, 460), Vector2(426, 512), Vector2(400, 524), Vector2(330, 520), Vector2(250, 528)]},
+			"arm": {"pivot": Vector2(652, 400), "hand": Vector2(772, 232), "poly": [Vector2(618, 402), Vector2(640, 360), Vector2(680, 320), Vector2(704, 288), Vector2(714, 238), Vector2(744, 200), Vector2(792, 194), Vector2(808, 230), Vector2(792, 292), Vector2(772, 322), Vector2(760, 352), Vector2(722, 396), Vector2(690, 422), Vector2(650, 432)]},
+			"leg_l": {"pivot": Vector2(470, 600), "poly": [Vector2(420, 574), Vector2(542, 574), Vector2(542, 650), Vector2(516, 700), Vector2(508, 740), Vector2(508, 760), Vector2(500, 930), Vector2(400, 930), Vector2(398, 760), Vector2(414, 700), Vector2(424, 640)]},
+			"leg_r": {"pivot": Vector2(612, 592), "poly": [Vector2(542, 568), Vector2(672, 556), Vector2(694, 620), Vector2(694, 700), Vector2(684, 760), Vector2(696, 930), Vector2(560, 930), Vector2(558, 760), Vector2(570, 700), Vector2(546, 650)]},
+			"flame": {"pivot": Vector2(452, 812), "poly": [Vector2(412, 812), Vector2(494, 812), Vector2(488, 870), Vector2(470, 932), Vector2(432, 932), Vector2(418, 870)]},
+		},
+		"jets": [Vector2(505, 560), Vector2(590, 556)],
+	},
 }
 
 # colourways painted over the SAME fight picture (checked with tools/dev/piece_align.gd: shift 0, 0): the look's
@@ -75,7 +92,10 @@ func _cut(key: String, sp: Dictionary) -> void:
 	var tints := [Color(1, 0.3, 0.3), Color(0.3, 1, 0.3), Color(0.3, 0.5, 1), Color(1, 1, 0.3), Color(1, 0.3, 1), Color(0.3, 1, 1)]
 	var kit := {"origin": sp.origin, "len": sp.len, "jets": sp.jets}
 	var n := 0
-	for pname in ["leg_l", "leg_r", "flipper", "arm", "body", "helmet"]:   # the fight's drawing order
+	var order: Array = ["leg_l", "leg_r", "flipper", "arm", "body", "helmet"]   # the fight's drawing order
+	if (sp.pieces as Dictionary).has("flame"):
+		order.append("flame")   # the jet flame, cut from one of her painted flames (no joint: hero_fight draws it at the jets)
+	for pname in order:
 		var pc: Dictionary = sp.pieces[pname]
 		var poly := PackedVector2Array(pc.poly)
 		var bb := Rect2i(Vector2i(poly[0]), Vector2i.ONE)
