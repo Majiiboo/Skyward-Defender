@@ -34,18 +34,24 @@ func _ready() -> void:
 	_t = _rng.randf() * 100.0
 	_life_init()
 	_next_shoot = _t + 2.0
+	# AN AMBIENT LOOP (MOTION-STANDARD.md section 3.8, phase 1): the drift, the motes and the shooting star run at
+	# the panel's full rate while the screen is in use and park 8 s after the last touch (the picture holds its
+	# last pose; the wallpaper moves a fraction of a unit a second, so nothing jumps). The old every-second-frame
+	# redraw is gone (it made the motes step at 30 a second). Battery saver: no ambient loops, a still wallpaper.
+	Motion.ambient(self, _run, _park)
 
-func _process(delta: float) -> void:
+func _run(delta: float) -> void:
 	_t += delta
-	if Perf.lite():
-		# battery saver: the wallpaper only redraws a few times a second
-		if Engine.get_process_frames() % 6 != 0:
-			return
-	elif Perf.mode == "balanced" and Engine.get_process_frames() % 2 != 0:
-		# (performance pass 2026-11-30) the sky drifts a fraction of a pixel a frame: drawn again every
-		# second frame it looks the same and the menus do half the wallpaper work. Full throttle: every frame.
-		return
+	if _shoot.t >= 0.0:
+		_shoot.t += delta
 	queue_redraw()
+
+# parked: a shooting star still crossing ends now (one last redraw without it), the rest holds its pose
+func _park() -> void:
+	if _shoot.t >= 0.0:
+		_shoot.t = -1.0
+		_next_shoot = _t + _rng.randf_range(4.0, 9.0)
+		queue_redraw()
 
 # the page's size can lag a frame behind the screen when a scene opens on its own: always
 # cover at least the whole screen (a container clips what it does not need)
@@ -99,7 +105,6 @@ func _life_draw(sz: Vector2, dt_total: float) -> void:
 		draw_polyline(pts, Color(0.45, 0.6, 0.8, 0.35), 1.0, true)
 	# a shooting star every few seconds: a streak that fades as it crosses
 	if _shoot.t >= 0.0:
-		_shoot.t += 1.0 / 60.0
 		var k: float = _shoot.t / 0.7
 		if k > 1.0:
 			_shoot.t = -1.0

@@ -454,9 +454,11 @@ func _pages() -> void:
 			_hub = current_scene
 	await _home()
 
-# PARKED: a menu left alone. Nobody touches it; after 6 s the redraws in the next 3 s are counted
+# PARKED: a menu left alone. Nobody touches it; after 10 s the redraws in the next 3 s are counted
+# (Home still draws: its far-off battle, pods, PLAY reactor and nav icon are loops nobody registered yet;
+# MOTION-STANDARD.md phase 8 registers them. The safety net holds such a screen to 30 a second, as before.)
 func _parked() -> void:
-	for p in ["res://settings.tscn", "res://hub.tscn"]:
+	for p in ["res://settings.tscn", "res://research_page.tscn", "res://hub.tscn"]:
 		change_scene_to_file(p)
 		for i in 60:
 			await process_frame
@@ -467,7 +469,7 @@ func _parked() -> void:
 					pop.free()
 			if current_scene.has_method("_hide_panels"):
 				current_scene.call("_hide_panels")
-		var t_end := Time.get_ticks_msec() + 6000
+		var t_end := Time.get_ticks_msec() + 10000   # (past the ambient loops' 8 s after the last touch)
 		while Time.get_ticks_msec() < t_end:
 			await process_frame
 		var d0 := _draws

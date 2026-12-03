@@ -104,6 +104,7 @@ func _initialize() -> void:
 	_check_night_round2()
 	_check_night_round4()
 	_check_night_round5()
+	_check_motion_core()
 	await _check_forge_guide()   # (it waits two frames for the Forge page to build itself)
 	await _check_home_sweep()    # (after it: Home is built on a test save and needs a few frames)
 	await _check_heroes_page()   # (the Heroes page itself: it waits for the page to build too)
@@ -697,6 +698,17 @@ func _check_brains() -> void:
 	_expect(bn._brain_p("sidestep", B.SS_FROM, 1.0) == 0.0, "SIM_BRAINS=0 turns them all off")
 	B.BRAINS = true
 	bn.free()
+
+# THE MOTION CORE (MOTION-STANDARD.md phase 1): springs, Motion, the curves, VelocityTracker, Gesture, the fight's
+# cap, and the lint ratchet (tools/dev/motion_unit.gd, tools/dev/motion_lint.txt); the autoload is in place and
+# PerfIdle is gone from the autoloads (Motion owns the frame policy)
+func _check_motion_core() -> void:
+	for f in load("res://tools/dev/motion_unit.gd").run():
+		_fail(String(f))
+	_expect(root.get_node_or_null("Motion") != null and root.get_node_or_null("PerfIdle") == null, "motion: Motion is an autoload and PerfIdle is not")
+	var mo: Node = root.get_node_or_null("Motion")
+	if mo != null:
+		_expect(mo.process_mode == Node.PROCESS_MODE_ALWAYS or not mo.is_node_ready(), "motion: Motion runs while the game is paused")
 
 func _fail(msg: String) -> void:
 	fails += 1
@@ -4527,12 +4539,12 @@ func _check_motion(host: Control) -> void:
 	row1.free()
 	row2.free()
 	row3.free()
-	var pi: Node = root.get_node_or_null("PerfIdle")
+	var pi: Node = root.get_node_or_null("Motion")   # (PerfIdle folded into Motion's frame policy, phase 1)
 	var m := Control.new()
 	m.add_to_group("motion")
 	host.add_child(m)
 	if m.is_inside_tree():   # (in _initialize the root is not running yet: the group is checked when it is)
-		_expect(get_node_count_in_group("motion") > 0 and (pi == null or not bool(pi.call("may_rest"))), "motion: the screen does not rest while something is moving")
+		_expect(get_node_count_in_group("motion") > 0 and (pi == null or not bool(pi.call("may_park"))), "motion: the screen does not rest while something is moving")
 	m.free()
 	var b := Button.new()
 	host.add_child(b)
