@@ -26,9 +26,9 @@ static func items(save: Dictionary) -> Array:
 	if bool(at.patrol):
 		out.append(["tab_drone", "Patrol has loot to collect"])
 	if Research.ready(save):
-		out.append(["st_aim", "Research is done"])
+		out.append(["ic_lab", "Research is done"])
 	elif Research.idle(save):
-		out.append(["st_aim", "The research lab is free"])
+		out.append(["ic_lab", "The research lab is free"])
 	if load("res://store.gd").free_waiting(save):
 		out.append(["ic_chest_u", "A free supply pod is waiting"])
 	if Spin.free_ready(save):
@@ -108,13 +108,27 @@ static func show(host: Control, info: Dictionary) -> void:
 		gh.add_theme_constant_override("separation", 14)
 		gh.add_child(UIKit.title("A gift for coming back", 14, UIKit.GOLD))
 		for git in Rewards.items(gift):   # the same reward tiles as everywhere (rewards.gd)
-			gh.add_child(Rewards.tile(git, Vector2(78, 104), Progress.read()))
+			gh.add_child(Rewards.tile(git, Vector2(88, 104), Progress.read()))   # (88 wide: a "Now ..." line of 7 figures was clipped at 78)
 		gm.add_child(gh)
 		gp.add_child(gm)
 		v.add_child(gp)
 	var list: Array = info.get("items", [])
 	if list.is_empty():
 		v.add_child(UIKit.label("Nothing is waiting. Back to the fight.", 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
+	# A LONG LIST SCROLLS (visual check 2026-12-03): eight rows ran the sheet off the top of a short phone (480x800),
+	# so the rows sit in a scroll box that takes what the screen has left (about 54 px a row)
+	var rows: Container = v
+	var room: float = host.get_viewport_rect().size.y - (430.0 if not gift.is_empty() else 300.0)
+	if float(list.size()) * 54.0 > room:
+		var sc := ScrollContainer.new()
+		sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		sc.custom_minimum_size = Vector2(0, maxf(room, 108.0))
+		var inner := VBoxContainer.new()
+		inner.add_theme_constant_override("separation", 8)
+		inner.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		sc.add_child(inner)
+		v.add_child(sc)
+		rows = inner
 	for it in list:
 		var row := PanelContainer.new()
 		row.add_theme_stylebox_override("panel", UIKit.box(Color(UIKit.CARD_HI, 0.5), Color(1, 1, 1, 0.04), 14, 1))
@@ -135,7 +149,7 @@ static func show(host: Control, info: Dictionary) -> void:
 		h.add_child(UIKit.label(String(it[1]), 13, UIKit.TEXT))
 		m.add_child(h)
 		row.add_child(m)
-		v.add_child(row)
+		rows.add_child(row)
 	var go := UIKit.gold_button("LET'S GO", 17)
 	go.custom_minimum_size = Vector2(0, 52)
 	go.pressed.connect(func(): UIKit.close_sheet(layer))

@@ -2649,3 +2649,9 @@ func _dbg_fuel() -> void:   # capture hook: the fuel counter's own sheet (a tap 
 
 func _dbg_resume() -> void:
 	_resume_ask({"stage": 12, "elite": false, "wave": 4})
+
+func _dbg_welcome() -> void:   # capture hook: Welcome back with the gift and every row it can list (the longest sheet)
+	Welcome.show(self, {"away_s": 90000, "gift": {"coins": 300, "crystals": 2}, "items": [["tab_drone", "Patrol has loot to collect"],
+		["ic_lab", "Research is done"], ["ic_chest_u", "A free supply pod is waiting"], ["ic_gift", "Your free spin is ready"],
+		["tab_daily", "A new Mission today"], ["tab_trophies", "Season rewards to claim"], ["tab_career", "Quests to claim"],
+		["event", "Scrap Rush: ends in 6d 17h"]]})
