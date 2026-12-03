@@ -92,8 +92,12 @@ func _ready() -> void:
 	_show_state(false)
 	UIKit.enter(self)
 	var ar := Runs.active(d)
-	if not ar.is_empty() and not Runs.over(ar):   # (not on the attempt-over card: no board, no field works there)
-		Hints.show(self, ["works"])
+	# (not on the attempt-over card: no board, no field works there; and not when _place_hero is about to open the
+	# prize or a station sheet, which would send the hint away in under a second: it waits, unseen, for a later visit)
+	if not ar.is_empty() and not Runs.over(ar) and not run.is_empty():
+		var sheet_soon: bool = Runs.prize_due(run) or int(_stand()[0]) > int(run.get("step", 0))
+		if not sheet_soon:
+			Hints.show(self, ["works"])
 
 func _process(delta: float) -> void:
 	_t += delta

@@ -78,3 +78,15 @@ Smoke: SMOKE OK after the fixes.
 - Station sheets after their offers are taken; the prize sheet after a won elite; Elite Campaign tab.
 - The bonus card of the last daily claim; trophy and collection entry sheets; What's New from Settings.
 - Modes with a NEW chip on a mode that just opened (the saves used had every mode seen or none open).
+
+## Fixed after review
+
+- **Modes, fix 2 redone.** Moving the circle 5 px down on tagged cards put it off its card's centre (the
+  circles of Campaign, Today's Mission and Scrap Rush sat lower than the rest, and below their own box).
+  Now every circle is centred again; a card that wears a tag (WAITING FOR YOU, NEW TODAY, NEW WEEK,
+  TRIAL OPEN, NEW) stands 6 px taller and its tag sits 1 px higher, so tag and circle keep a clear gap.
+  After: `captures_review/v_modesf/modes_save_rich_960.png`, `modes_save_rich_800.png`.
+- **Expedition, fix 4 follow-up.** A sheet sends the hint away, but the page can open a sheet by itself
+  half a second after it opens (the prize after a won elite, or the station he landed on before the page
+  closed). The "Field works" hint then flashed for under a second and was marked seen for good. On such an
+  opening the hint now waits (still unseen) for a later visit. Logic only, checked by reading; smoke OK.
