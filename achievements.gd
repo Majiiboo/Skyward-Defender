@@ -34,7 +34,7 @@ const TABLE := [
 	{"id": "elite_10",        "name": "Elite Wings",        "text": "Clear Elite stage 10.",                            "rule": "elite_stage",   "goal": 10,    "inc": false, "points": 30},
 	# --- heroes
 	{"id": "heroes_3",        "name": "Wingmates",          "text": "Own 3 heroes.",                                    "rule": "heroes_owned",  "goal": 3,     "inc": false, "points": 15},
-	{"id": "heroes_6",        "name": "Full Squadron",      "text": "Own all six heroes.",                              "rule": "heroes_owned",  "goal": 6,     "inc": true,  "points": 40},
+	{"id": "heroes_12",       "name": "Full Squadron",      "text": "Own all twelve heroes.",                           "rule": "heroes_owned",  "goal": 12,    "inc": true,  "points": 40},
 	{"id": "hero_legend",     "name": "Living Legend",      "text": "Raise any hero to Legendary.",                     "rule": "hero_star_max", "goal": 5,     "inc": false, "points": 40},
 	# --- builds made in a fight
 	{"id": "evolutions_25",   "name": "Shape Shifter",      "text": "Take 25 evolutions.",                              "rule": "evolutions",    "goal": 25,    "inc": true,  "points": 20},

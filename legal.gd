@@ -21,7 +21,7 @@ const PRIVACY := [
 	["No account, no ads, no tracking", "There is no sign-in, no advertising and no analytics in the game."],
 	["Plays offline", "The game does not use the internet."],
 	["Your progress stays on this device", "Your save is a file on this phone. Uninstalling the game deletes it. Nobody else can see it."],
-	["One permission: vibration", "It is used for the short buzz when you or the base are hit. You can turn it off under Fight in Settings."],
+	["One permission: vibration", "It is used for the short buzz when you or the base are hit. You can turn it off under General in Settings."],
 	["Children", "The game is not directed at children under 13."],
 ]
 

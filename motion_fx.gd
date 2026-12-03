@@ -37,14 +37,14 @@ static func tex(n: String) -> Texture2D:
 		_tex["_"] = null   # (loaded: nothing more to look for)
 	return _tex.get(n)
 
-var _n_sp := SPARKS
-var _sp_pos := PackedVector2Array()
+var _n_sp := 0                        # pool sizes: 0 until setup() makes the pools (a moment before it is skipped,
+var _sp_pos := PackedVector2Array()   # never an index past an empty pool once another page has loaded the pictures)
 var _sp_t := PackedFloat32Array()     # time left (0 = free)
 var _sp_col := PackedColorArray()
 var _sp_size := PackedFloat32Array()
 var _sp_rot := PackedFloat32Array()
 var _sp_i := 0
-var _n_rp := RIPPLES
+var _n_rp := 0
 var _rp_pos := PackedVector2Array()
 var _rp_t := PackedFloat32Array()
 var _rp_col := PackedColorArray()
