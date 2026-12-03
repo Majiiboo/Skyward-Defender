@@ -97,7 +97,7 @@ const PARTS4 := {   # in drawing order (back to front); keep in step with tools/
 const MOVE4_S := 1.1                    # a nav4 tap move's length
 const IDLE4_LEN := 0.9                  # ... and its idle's
 const WHOLE := "whole"                  # the key of the whole picture in _tex / _box
-const TARGET_RED := Color(1.0, 0.36, 0.3)
+const TARGET_RING := Color(0.55, 0.92, 1.0)   # Battle's tap ripple: the cyan of the new ring (Rudy 2026-12-03: no red on the bar)
 # keyframes [[t, value], ...] (consts: shared, read-only, never built a frame)
 const K4_POP := [[0.0, 0.78], [0.22, 1.1], [0.42, 0.98], [0.55, 1.0]]
 const K4_HOP := [[0.0, 0.06], [0.22, -0.06], [0.42, 0.0]]
@@ -585,7 +585,7 @@ func _draw4_battle(m: float, i: float, amp: float) -> void:
 	if m >= 0.4 and m < 1.05:
 		var t := (m - 0.4) / 0.65
 		draw_set_transform_matrix(_base)
-		draw_arc(mid * _side, _side * 0.5 * lerpf(0.4, 1.35, t), 0.0, TAU, 48, Color(TARGET_RED, 0.85 * (1.0 - t) * _alpha), 2.0, true)
+		draw_arc(mid * _side, _side * 0.5 * lerpf(0.4, 1.35, t), 0.0, TAU, 48, Color(TARGET_RING, 0.85 * (1.0 - t) * _alpha), 2.0, true)
 
 # the ring swings open round the planet, its light runs one way along the back and the other way along
 # the front (it reads as turning); the planet bobs
