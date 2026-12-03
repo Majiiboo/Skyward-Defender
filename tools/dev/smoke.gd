@@ -2109,6 +2109,14 @@ func _check_hero_quests() -> void:
 	HeroQuests.add(s, "rook", {"kills": 10, "won": false, "mine": 7})
 	_expect(HeroQuests.count(s, "frost", "slowed") == 40 and HeroQuests.count(s, "rook", "slowed") == 0 and HeroQuests.count(s, "rook", "shots") == 7,
 		"his own kind counts for the hero on duty only")
+	# an old save (no "v") keeps the step he stood on: an earned claim stays his; a new save gets his own kind
+	var oq := {"hero_q": {"rook": {"step": 8, "kills": 2400}, "frost": {"step": 4, "maxed": 3}, "nyx": {"step": 3}}}
+	_expect(String(HeroQuests.entry(oq, "rook", 8).kind) == "kills" and int(HeroQuests.entry(oq, "rook", 8).goal) == 2000
+		and String(HeroQuests.entry(oq, "frost", 4).kind) == "maxed" and String(HeroQuests.entry(oq, "nyx", 4).kind) == "crits"
+		and String(HeroQuests.entry(oq, "rook", 4).kind) == "shots", "an old save keeps the old quest on the step it stood on, only that one")
+	_expect(int(oq.hero_q.get("v", 0)) == HeroQuests.V, "the old save is marked once")
+	var nq := {"hero_q": {"v": HeroQuests.V, "rook": {"step": 8, "kills": 2400}}}
+	_expect(String(HeroQuests.entry(nq, "rook", 8).kind) == "shots", "a new save's step 9 is his own kind")
 	_expect(bool(load("res://store.gd").REAL_MONEY) == BuildInfo.REAL_PURCHASES, "the Store's crystal packs follow BuildInfo.REAL_PURCHASES")
 	DevTools.on = was_dev
 

@@ -18,7 +18,7 @@
    | Tundra | Fire ice shells | 1,500 | 6,000 |
    | Inkwell | Coat enemies in ink | 700 | 3,000 |
    | Mirage | Kill with wisps | 600 | 2,500 |
-   | Blaze | Kill up close | 300 | 1,500 |
+   | Blaze | Kill up close | 60 | 800 |
 
 2. **The Store shows no crystal packs and no "coming soon".** One switch, `BuildInfo.REAL_PURCHASES`
    (off). While it is off, the crystal pack tiles are not built at all (both the current page and the old
@@ -56,8 +56,15 @@ Step 5 = that rate times about 700 kills (it comes just after "Kill 500"); step 
 - **Try window:** `_hq_k` is 0 there, and the Try window never reaches the end-of-fight tally.
 - **Resume after a crash:** the count is kept in the resume note ("hq") with the kills and put back; it is
   only added at the end, so a resumed fight counts once.
-- An old save starts his own kind at zero. A player already standing on step 5 sees the new quest there
-  (his "Max 3 cards" count does not carry over).
+- An old save starts his own kind at zero. A hero already standing on step 5 or 9 keeps that one step's
+  old quest ("Max 3 cards" / "Kill 2,000 enemies"), so a claim he had earned stays his (once per save:
+  hero_q "v" = 2, that hero marked "legacy"); his own kind starts on the next one.
+
+## Review fixes (2026-12-02)
+- Blaze's own goals were out of line (300 close kills at step 5 meant about 4,300 kills at the stage-5
+  rate). Now set by the same rule as the others: 60 at step 5, 800 at step 9.
+- Old saves keep an earned step 5 / step 9 claim (above). Smoke checks it.
+- Smoke OK, modes_check 78 of 78 after the fixes.
 
 ## Pictures (captures_review/)
 - hq2_quests_frost.png: Frost on step 5, "Slow 600 enemies", 410 / 600.

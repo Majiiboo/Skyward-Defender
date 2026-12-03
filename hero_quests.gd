@@ -44,7 +44,7 @@ const MINE := {
 	"tundra":  ["shells", CODE_SHOTS, 1500, 6000],
 	"inkwell": ["coated", CODE_COAT,  700,  3000],
 	"mirage":  ["wisps",  CODE_WISP,  600,  2500],
-	"blaze":   ["close",  CODE_CLOSE, 300,  1500],
+	"blaze":   ["close",  CODE_CLOSE, 60,   800],
 }
 
 # a "mine" step takes the hero's own kind; "tier" picks its goal in MINE (2 = step 5, 3 = step 9)
@@ -171,6 +171,34 @@ static func _all(save: Dictionary) -> Dictionary:
 	var a = save.get("hero_q", {})
 	return a if typeof(a) == TYPE_DICTIONARY else {}
 
+# OLD SAVES (before his own kind, hero_q without "v"): a hero standing on step 5 or 9 then keeps that one
+# step's old quest ("Max 3 cards" / "Kill 2,000 enemies", "legacy" = the step), so a claim he had earned
+# stays his. Once per save; a later step uses his own kind.
+const V := 2
+const OLD := {4: ["maxed", 3], 8: ["kills", 2000]}
+
+static func _migrate(save: Dictionary) -> void:
+	var a = save.get("hero_q", null)
+	if typeof(a) == TYPE_DICTIONARY and int((a as Dictionary).get("v", 0)) >= V:
+		return
+	var all: Dictionary = (a as Dictionary).duplicate(true) if typeof(a) == TYPE_DICTIONARY else {}
+	for hid in all.keys():
+		var h = all[hid]
+		if typeof(h) != TYPE_DICTIONARY:
+			continue
+		var at := int((h as Dictionary).get("step", 0))
+		if OLD.has(at):
+			(h as Dictionary)["legacy"] = at
+	all["v"] = V
+	save["hero_q"] = all
+
+# the step's kind and goal, an old save's kept step included
+static func _kind_goal(save: Dictionary, hero: String, i: int) -> Array:
+	if OLD.has(i) and int(_of(save, hero).get("legacy", -1)) == i:
+		return OLD[i]
+	var s: Dictionary = STEPS[i]
+	return [step_kind(hero, s), step_goal(hero, s)]
+
 static func _of(save: Dictionary, hero: String) -> Dictionary:
 	var h = _all(save).get(hero, {})
 	return h if typeof(h) == TYPE_DICTIONARY else {}
@@ -188,6 +216,7 @@ static func owned(save: Dictionary, hero: String) -> bool:
 static func add(save: Dictionary, hero: String, run: Dictionary) -> void:
 	if not Heroes.ROSTER.has(hero):
 		return
+	_migrate(save)
 	var all := _all(save).duplicate()
 	var h := _of(save, hero).duplicate()
 	var won := bool(run.get("won", false))
@@ -209,11 +238,13 @@ static func add(save: Dictionary, hero: String, run: Dictionary) -> void:
 
 # one step as it stands: {i, kind, goal, progress, reward, text, state "done" | "ready" | "live" | "next" | "later"}
 static func entry(save: Dictionary, hero: String, i: int) -> Dictionary:
+	_migrate(save)
 	var s: Dictionary = STEPS[i]
 	var at := step(save, hero)
-	var kind := step_kind(hero, s)
+	var kg := _kind_goal(save, hero, i)
+	var kind := String(kg[0])
 	var prog := count(save, hero, kind)
-	var goal := step_goal(hero, s)
+	var goal := int(kg[1])
 	var state := "later"
 	if i < at:
 		state = "done"
