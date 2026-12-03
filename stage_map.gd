@@ -198,9 +198,8 @@ func _preload_area(a: int) -> void:
 	if a < 0 or a >= StageData.AREAS.size() or _foe_done.has(a):
 		return
 	_foe_done[a] = true
-	if a < _chunks.size():   # (its pieces draw again with the pictures)
-		_chunks[a].queue_redraw()
-		_tops[a].queue_redraw()
+	if not _chunks.is_empty():   # (its pieces draw again with the pictures)
+		_redraw_planet(a)
 	for id in _family(a):
 		if not _tex.has("foe_" + id):
 			_tex["foe_" + id] = Codex.enemy_tex(id)
@@ -525,74 +524,101 @@ func _hash01(n: int) -> float:
 # ------------------------------------------------------------------ the trail
 
 # THE TRAIL IN PIECES (MOTION-STANDARD.md 3.3, phase 3). The trail used to be one canvas that drew what was on screen
-# again on every frame it scrolled. Now each planet is a piece (a Control over the whole trail that draws only its
-# own stages and paths), and each planet's banner and story notes are a second piece drawn over all of them. A piece
-# draws once and is then only MOVED with the list; it is drawn again only when what it shows changes (a chest
-# claimed, a note read, a bug picture loaded) or while something in it breathes on screen (the next stage, the gold
-# path into it, a ready chest, an unread note). Pieces far off the screen are hidden (they draw when they come near).
-# The order keeps the old overlap: planets from the top of the trail down (nearer the player over further up), then
+# again on every frame it scrolled. Now each STAGE is a piece (a Control over the whole trail that draws only its own
+# deck and the path from it up to the next stage), and each planet's banner and story notes are a second piece drawn
+# over all of them. A piece draws once and is then only MOVED with the list; it is drawn again only when what it shows
+# changes (a chest claimed, a note read, a bug picture loaded) or while something in it breathes (the next stage and
+# the gold path into it: two small pieces, so the page at rest redraws two stages, not a planet; review fix). Pieces
+# far off the screen are hidden (they draw when they come near), so only the stages near the screen cost draw calls.
+# The order keeps the old overlap: stages from the top of the trail down (nearer the player over further up), then
 # the banners and notes over every planet, then the jets, the hero and his PLAY chip.
-var _chunks: Array[Control] = []   # per planet: its stages and paths
+var _chunks: Array[Control] = []   # per stage s (index s; 0 unused): its deck and the path up from it
 var _tops: Array[Control] = []     # per planet: its banner and its story notes
 var _cv: CanvasItem = null         # the piece being drawn
+const PIECE_REACH := 260.0         # how far a stage's glows, beam and boss reach past its deck
 
 func _make_chunks() -> void:
 	var n := StageData.AREAS.size()
-	_chunks.resize(n)
+	_chunks.resize(StageData.MAX_STAGE + 1)
 	_tops.resize(n)
-	for layer in 2:
-		for a in range(n - 1, -1, -1):
-			var c := Control.new()
-			c.name = ("Planet%d" if layer == 0 else "Banner%d") % a
-			c.set_anchors_preset(Control.PRESET_FULL_RECT)
-			c.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			c.visible = false   # (shown when it comes near the screen: _show_chunks)
-			if layer == 0:
-				c.draw.connect(_draw_chunk.bind(a))
-				_chunks[a] = c
-			else:
-				c.draw.connect(_draw_top.bind(a))
-				_tops[a] = c
-			_trail.add_child(c)
+	for s in range(StageData.MAX_STAGE, 0, -1):
+		var c := Control.new()
+		c.name = "Stage%d" % s
+		c.set_anchors_preset(Control.PRESET_FULL_RECT)
+		c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		c.visible = false   # (shown when it comes near the screen: _show_chunks)
+		c.draw.connect(_draw_chunk.bind(s))
+		_chunks[s] = c
+		_trail.add_child(c)
+	for a in range(n - 1, -1, -1):
+		var c := Control.new()
+		c.name = "Banner%d" % a
+		c.set_anchors_preset(Control.PRESET_FULL_RECT)
+		c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		c.visible = false
+		c.draw.connect(_draw_top.bind(a))
+		_tops[a] = c
+		_trail.add_child(c)
 
-# a planet's piece spans its band (and what its glows and the top / foot of the trail reach)
+# a planet's banner piece spans its band (and what its glows and the top / foot of the trail reach)
 func _chunk_span(a: int) -> Vector2:
 	var top := _band_bottom(a) - BAND_H - (PAD_TOP if a == StageData.AREAS.size() - 1 else 0.0) - 220.0
 	var bot := _band_bottom(a) + (PAD_BOT if a == 0 else 0.0) + 220.0
 	return Vector2(top, bot)
 
+# a stage's piece spans its deck and the path up to the next one, with what its glows reach
+func _stage_span(s: int) -> Vector2:
+	var y := _node_pos(s).y
+	var up := _node_pos(s + 1).y if s < StageData.MAX_STAGE else y - PAD_TOP
+	return Vector2(minf(up, y) - PIECE_REACH, y + PIECE_REACH + (PAD_BOT if s == 1 else 0.0))
+
 func _show_chunks(sv: float) -> void:
 	var y0 := sv - 300.0
 	var y1 := sv + _scroll.size.y + 300.0
-	for a in _chunks.size():
+	for s in range(1, _chunks.size()):
+		var sp := _stage_span(s)
+		var on := sp.y > y0 and sp.x < y1
+		if _chunks[s].visible != on:
+			_chunks[s].visible = on   # (shown: it draws on its next frame)
+	for a in _tops.size():
 		var sp := _chunk_span(a)
 		var on := sp.y > y0 and sp.x < y1
-		if _chunks[a].visible != on:
-			_chunks[a].visible = on   # (shown: it draws on its next frame)
+		if _tops[a].visible != on:
 			_tops[a].visible = on
+
+# a planet's pieces draw again (its bug pictures arrived)
+func _redraw_planet(a: int) -> void:
+	for s in range(1, _chunks.size()):
+		if StageData.area_index(s) == a:
+			_chunks[s].queue_redraw()
+	if a < _tops.size():
+		_tops[a].queue_redraw()
 
 # every piece draws again (the marks changed: a chest claimed, a note read, a tap's dip)
 func _redraw_chunks() -> void:
-	for a in _chunks.size():
-		_chunks[a].queue_redraw()
+	for s in range(1, _chunks.size()):
+		_chunks[s].queue_redraw()
+	for a in _tops.size():
 		_tops[a].queue_redraw()
 
 # only the pieces on screen with something breathing in them
 func _redraw_live(sv: float) -> void:
 	if t < _busy_until:   # a tap's dip or fresh marks: every piece on show
-		for a in _chunks.size():
-			if _chunks[a].visible:
-				_chunks[a].queue_redraw()
+		for s in range(1, _chunks.size()):
+			if _chunks[s].visible:
+				_chunks[s].queue_redraw()
+		for a in _tops.size():
+			if _tops[a].visible:
 				_tops[a].queue_redraw()
 		return
 	var y0 := sv - 160.0
 	var y1 := sv + _scroll.size.y + 160.0
-	if not _all_done:   # the next stage (its glow, ring, beam, boss) and the gold path climbing into it
+	if not _all_done:   # the next stage (its glow, ring, beam, boss) and the gold path climbing into it (stage s - 1's)
 		for s in [unlocked, unlocked - 1]:
-			if s >= 1 and s <= StageData.MAX_STAGE:
-				var py := _node_pos(s).y
-				if py > y0 - STEP and py < y1 + STEP:
-					_chunks[StageData.area_index(s)].queue_redraw()
+			if s >= 1 and s <= StageData.MAX_STAGE and _chunks[s].visible:
+				var sp := _stage_span(s)
+				if sp.y > y0 and sp.x < y1:
+					_chunks[s].queue_redraw()
 	for pd in _pods:
 		if pd.pos.y > y0 and pd.pos.y < y1:
 			_tops[int(pd.a)].queue_redraw()
@@ -600,16 +626,13 @@ func _redraw_live(sv: float) -> void:
 		if nt.fresh and nt.pos.y > y0 and nt.pos.y < y1:
 			_tops[int(nt.a)].queue_redraw()
 
-# a planet's stages and paths, from the top of the trail down, so what is nearer the player overlaps what is
-# further up (the path from s up to s + 1 belongs to s)
-func _draw_chunk(a: int) -> void:
-	_cv = _chunks[a]
-	for s in range(StageData.MAX_STAGE, 0, -1):
-		if StageData.area_index(s) != a:
-			continue
-		if s < StageData.MAX_STAGE:
-			_draw_path(s)
-		_draw_node(s)
+# a stage's deck and the path from it up to s + 1 (the pieces are stacked from the top of the trail down, so what is
+# nearer the player overlaps what is further up, as the one big trail drew it)
+func _draw_chunk(s: int) -> void:
+	_cv = _chunks[s]
+	if s < StageData.MAX_STAGE:
+		_draw_path(s)
+	_draw_node(s)
 
 func _draw_top(a: int) -> void:
 	_cv = _tops[a]
