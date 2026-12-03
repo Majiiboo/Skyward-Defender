@@ -321,6 +321,22 @@ const LOOK_SETS := {
 			{"p": "tail", "at": Vector2(470, 690), "pv": Vector2(0.927, 0.425), "layer": "back", "kind": "trail", "amt": 0.6},
 		],
 	},
+	# Mirage's Neon Runner (cut_skin_fight.gd mirage_neon): hooded fox, big tail extra, green flames in his sneakers
+	"mirage/neon": {
+		"origin": Vector2(565, 480), "len": 770.0,
+		"body":    {"at": Vector2(565, 480), "pv": Vector2(0.405, 0.074)},
+		"helmet":  {"at": Vector2(550, 360), "pv": Vector2(0.503, 0.64)},
+		"flipper": {"at": Vector2(505, 500), "pv": Vector2(0.921, 0.311)},
+		"arm":     {"at": Vector2(640, 470), "pv": Vector2(0.078, 0.869), "rot": 0.84, "top_rot": 0.84, "skew": -0.84, "hand": 1.066},
+		"leg_l":   {"at": Vector2(540, 650), "pv": Vector2(0.5, 0.056)},
+		"leg_r":   {"at": Vector2(630, 640), "pv": Vector2(0.473, 0.098)},
+		"jets":    [Vector2(538, 868), Vector2(612, 838)],   # under his sneakers (boot_jets: each rides its leg)
+		"splay": 0.0,                      # his legs are painted apart already
+		"top_scale": 1.05,                 # his normal picture is len 730
+		"extras": [
+			{"p": "tail", "at": Vector2(560, 640), "pv": Vector2(0.927, 0.316), "layer": "back", "kind": "trail", "amt": 0.45},
+		],
+	},
 	# Ember's Neon Runner (cut_skin_fight.gd ember_neon): green-violet head flame, leather jacket, wings and tail
 	"ember/neon": {
 		"origin": Vector2(510, 470), "len": 640.0,

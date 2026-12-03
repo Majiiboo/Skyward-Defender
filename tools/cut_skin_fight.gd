@@ -141,6 +141,25 @@ const SPECS := {
 		},
 		"jets": [Vector2(455, 652), Vector2(545, 652)],
 	},
+	# Mirage (the fox): hooded head with the ears; hoodie his body; the big tail an extra; green flames under his
+	# sneakers (his rig puts the jets in his boots: boot_jets), one cut as his flame
+	"mirage_neon": {
+		"src": "res://art_src/skins_in/mirage_neon_fight_whole.png",
+		"key": [8.0, 16.0],
+		"out": "res://heroes/mirage/skins/neon/fight/",
+		"origin": Vector2(565, 480), "len": 770.0,   # ear tip (100) to soles (870)
+		"pieces": {
+			"helmet": {"pivot": Vector2(550, 360), "poly": [Vector2(378, 135), Vector2(400, 96), Vector2(442, 138), Vector2(480, 203), Vector2(540, 198), Vector2(590, 208), Vector2(640, 143), Vector2(667, 100), Vector2(692, 180), Vector2(692, 260), Vector2(717, 320), Vector2(714, 400), Vector2(682, 452), Vector2(620, 492), Vector2(540, 502), Vector2(470, 482), Vector2(418, 432), Vector2(398, 360), Vector2(393, 290), Vector2(388, 220)]},
+			"body": {"pivot": Vector2(565, 480), "poly": [Vector2(498, 468), Vector2(560, 488), Vector2(627, 478), Vector2(652, 500), Vector2(664, 560), Vector2(660, 632), Vector2(600, 642), Vector2(520, 632), Vector2(503, 560)]},
+			"flipper": {"pivot": Vector2(505, 500), "poly": [Vector2(290, 530), Vector2(298, 508), Vector2(360, 498), Vector2(440, 488), Vector2(505, 478), Vector2(522, 505), Vector2(517, 537), Vector2(450, 547), Vector2(380, 550), Vector2(328, 555)]},
+			"arm": {"pivot": Vector2(640, 470), "hand": Vector2(780, 345), "poly": [Vector2(626, 470), Vector2(650, 438), Vector2(690, 418), Vector2(720, 398), Vector2(745, 358), Vector2(760, 318), Vector2(802, 313), Vector2(824, 350), Vector2(807, 382), Vector2(777, 407), Vector2(742, 442), Vector2(702, 472), Vector2(660, 492)]},
+			"leg_l": {"pivot": Vector2(540, 650), "poly": [Vector2(503, 638), Vector2(577, 638), Vector2(577, 700), Vector2(572, 780), Vector2(567, 870), Vector2(508, 870), Vector2(503, 780)]},
+			"leg_r": {"pivot": Vector2(630, 640), "poly": [Vector2(583, 628), Vector2(667, 618), Vector2(692, 680), Vector2(687, 740), Vector2(652, 792), Vector2(642, 842), Vector2(588, 842), Vector2(583, 760), Vector2(578, 700)]},
+			"tail": {"pivot": Vector2(560, 640), "poly": [Vector2(203, 640), Vector2(228, 553), Vector2(270, 598), Vector2(330, 668), Vector2(420, 668), Vector2(500, 638), Vector2(560, 628), Vector2(587, 650), Vector2(572, 702), Vector2(500, 762), Vector2(420, 812), Vector2(330, 832), Vector2(270, 812), Vector2(228, 772), Vector2(208, 700)]},
+			"flame": {"pivot": Vector2(540, 868), "poly": [Vector2(512, 866), Vector2(568, 866), Vector2(558, 900), Vector2(542, 922), Vector2(524, 900)]},
+		},
+		"jets": [Vector2(538, 868), Vector2(612, 838)],
+	},
 	# Ember (the dragon): head with horns and the green-violet head flame, leather jacket and belt his body, the
 	# two wings and the tail extras (as on his normal rig); no jets, he flies on his wings
 	"ember_neon": {
