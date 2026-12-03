@@ -353,6 +353,9 @@ static func set_on(on: bool) -> void:
 static func buzz(ms: int) -> void:
 	Haptic.buzz(ms)
 
+# the menu sounds whose buzz becomes the phone's own CONFIRM tick when Native is there (Haptic.confirm)
+const SYSTEM_CONFIRM := ["buy", "claim", "upgrade", "merge"]
+
 # Play a sound. pitch 1.0 = as built; vol_db on top of the sound's own level.
 static func play(name: String, pitch: float = 1.0, vol_db: float = 0.0) -> void:
 	if not DEFS.has(name):
@@ -365,8 +368,11 @@ static func play(name: String, pitch: float = 1.0, vol_db: float = 0.0) -> void:
 	if gap > 0 and now - int(_last.get(name, -100000)) < gap:
 		return
 	_last[name] = now
-	if def.has("buzz"):
-		buzz(int(def.buzz))   # the tick comes with the moment, sound on or off
+	if def.has("buzz"):   # the tick comes with the moment, sound on or off
+		if SYSTEM_CONFIRM.has(name) and Haptic.available():
+			Haptic.confirm()   # (phase 7) a purchase, claim or upgrade: the phone's own CONFIRM tick
+		else:
+			buzz(int(def.buzz))
 	if not enabled:
 		return
 	if not _ready():

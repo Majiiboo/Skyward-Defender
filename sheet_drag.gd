@@ -280,6 +280,7 @@ func _let_go() -> void:
 	var off: float = slider.position.y
 	var h: float = height()
 	var pulled: float = off - _base   # (a drag taken mid-rise starts part way down: that part is not a pull)
+	Haptic.drop()   # (phase 7) the sheet snaps, away or back: the phone's own gesture-end tick
 	if pulled > h * CLOSE_PART or (_vel > FLICK_V and pulled > FLICK_MIN):
 		layer.set_meta("fling_v", maxf(_vel, 0.0))
 		if dismiss.is_valid():
