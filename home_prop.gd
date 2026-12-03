@@ -150,6 +150,7 @@ func _draw_light() -> void:
 		return
 	if _pod2:
 		# the chamber's light as the doors part: Luna's lit orb, added as light, grown to fill the chamber
+		MotionFx.draw_pod_puff(_light, _pod_rect(), _open)   # and a puff of steam out of the gap (motion_fx.gd)
 		if not has_orb():
 			return
 		var r2 := _pod_rect()
