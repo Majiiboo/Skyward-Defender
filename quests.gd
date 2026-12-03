@@ -1297,6 +1297,7 @@ func _hq_ladder(hid: String) -> Control:
 		b.custom_minimum_size = Vector2(0, 44)
 		b.pressed.connect(func():
 			get_tree().root.set_meta("gear_page", 0)
+			get_tree().root.set_meta("gear_hero", hid)   # open on the hero this button names (gear.gd _ready)
 			UIKit.to_tab(self, "NavGear"))
 		v.add_child(b)
 	p.add_child(v)

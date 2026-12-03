@@ -240,6 +240,7 @@ var _chill_bonus := 0.0            # Frost's passive on the higher steps: extra 
 var _shot_n := 0
 var _stars_got := 0
 var _hq_counted := false   # HERO QUESTS (hero_quests.gd): this fight has been added to the hero on duty
+var _hq_boss := false      # HERO QUESTS: a real boss (not a mini-boss) was killed in this fight, whatever the mode or stage number
 var _level_before := 1
 var _level_after := 1
 var fxs: Array = []               # short effect sprites {tex, pos, size, rot, life, max, grow, col}
@@ -851,6 +852,7 @@ func _start_stage() -> void:
 	_parts_got = {}
 	_stars_got = 0
 	_hq_counted = false   # HERO QUESTS: this fight is counted once, at its end
+	_hq_boss = false
 	_poison_t = 0.0
 	_thorn_reset()
 	_gems_got = 0
@@ -2919,7 +2921,8 @@ func _update_bullets(delta: float) -> void:
 			score += 10
 			continue
 		if Backdrop.inside_field(Vector2(FIELD_W / 2, BASE_Y), DOME_RX, DOME_RY, b.pos):
-			_hurt_base(8.0)
+			if not b.get("nobase", false):   # a shot aimed at the hero (the Wrecker's rivets) dies on the field harmlessly
+				_hurt_base(8.0)
 			_burst(b.pos, 6.0, Color(0.18, 0.9, 1.0), 4)
 			continue
 		if String(b.get("kind", "")) == "poison" and b.pos.distance_to(soldier_pos) < 18.0:
@@ -3123,7 +3126,7 @@ func _update_enemies(delta: float) -> void:
 									var aim: Vector2 = (soldier_pos - mouth).normalized()
 									for k in 3:
 										var dk: Vector2 = aim.rotated(0.26 * float(k - 1))
-										enemy_bullets.append({"pos": mouth + dk * 6.0, "vel": dk * 190.0, "kind": "rivet", "ph": rng.randf() * TAU})
+										enemy_bullets.append({"pos": mouth + dk * 6.0, "vel": dk * 190.0, "kind": "rivet", "ph": rng.randf() * TAU, "nobase": true})   # aimed at the hero: a miss fizzles on the force field (still shootable)
 									_burst(mouth, 14.0, Color(1.0, 0.7, 0.35), 8)
 							e.ext = move_toward(float(e.get("ext", 0.0)), 0.0, delta * 2.0)
 							if not target.is_empty() and e.grab_cd <= 0.0 and absf(e.pos.x - float(target.pos.x)) < 12.0:
@@ -3422,6 +3425,8 @@ func _kill(e: Dictionary) -> void:
 	if e.has("runner"):
 		_runner_caught(e)
 	_kills_by[e.type] = int(_kills_by.get(e.type, 0)) + 1
+	if _is_boss(e) and not e.get("mini", false):
+		_hq_boss = true
 	_burst(e.pos, float(e.r), Color(1.0, 0.8, 0.4), 12 if _is_boss(e) else 7)
 	if _is_boss(e):
 		hitstop = 0.18
@@ -3751,7 +3756,7 @@ func _end_run(won: bool) -> void:
 				hq_evo += 1
 			elif Cards.overcharged(card_levels, String(cid)):
 				hq_max += 1
-		HeroQuests.add(d, _hero_id, {"kills": kills, "won": won, "ability": _abilities_used, "boss": StageData.boss_kind(stage) != "",
+		HeroQuests.add(d, _hero_id, {"kills": kills, "won": won, "ability": _abilities_used, "boss": _hq_boss,
 			"maxed": hq_max, "evolve": hq_evo, "held": hull >= hull_max * 0.5})
 		_write_save({"hero_q": d.get("hero_q", {})})
 	_abilities_used = 0
@@ -4840,7 +4845,7 @@ func _pick_card(id: String) -> void:
 		"focus_fire": damage_mult *= 1.10 if top else 1.06
 		"salvage": _coin_mult += 0.25 if top else 0.15
 		"second_wind": _second_wind = int(card_levels[id])
-		"mirror_shell": _mirror = int(card_levels[id])
+		"mirror_shell": _mirror = maxi(_mirror, int(card_levels[id]))   # never below what Flak Wall gave
 		"shield_recharge": _shield_rate += [0.01, 0.01, 0.01, 0.005, 0.01][i5]
 		"field_medic": _regen_every = [5.0, 4.0, 3.0, 2.0, 1.5][i5]
 		# base cards (Cards "bcard"): one per building, taken once; what each does is in _bc_* below
@@ -7269,7 +7274,9 @@ func _start_hero_card() -> void:
 		"sparks_weld": _weld_count += 1
 		"frost_freeze": _freeze_level += 1
 		"hollow_phase": pierce_level += 1
-		"nyx_mark": _crit_rate += 0.08
+		"nyx_mark":   # as a level-1 pick: crit rate and crit damage
+			_crit_rate += 0.08
+			_crit_dmg += 0.15
 		"ember_burn": _burn_level += 1
 		_:
 			_hk_card(id, 1)   # the second six
@@ -8773,6 +8780,9 @@ var _themes_on := {}              # the themes live this fight (Base.THEMES): {t
 var _theme_full := ""             # the theme fielded whole ("" = none): its colour on the base, its pulse
 
 func _apply_base(sv: Dictionary) -> void:
+	_base_repair = 0.0   # these build up with += and *= below: reset each fight (chained stages, Retry, Try)
+	_base_heal = 0.0
+	_warn_mult = 1.0
 	_themes_on = {}
 	_theme_full = ""
 	_theme_col = Color(0, 0, 0, 0)
@@ -8897,7 +8907,7 @@ func _bld_themes() -> void:
 	_drone_mult *= 1.0 + float(fx.drone)
 	_base_repair *= 1.0 + float(fx.mend)
 	_base_heal *= 1.0 + float(fx.mend)
-	_ult_cd /= 1.0 + float(fx.ult)
+	_ult_cd *= 1.0 - clampf(float(fx.ult), 0.0, 0.6)   # "Ability wait -10%" means 10% off the wait (base.gd FX_SHORT)
 	_pulse_cd_mult *= 1.0 - clampf(float(fx.pulse), 0.0, 0.6)
 	_coin_mult *= 1.0 + float(fx.coins)
 
@@ -9908,7 +9918,10 @@ func _boss_hands(e: Dictionary) -> Array:
 
 func _boss_glob(e: Dictionary, dir: Vector2, kind: String, speed: float, at_base: bool = false) -> void:
 	var mouth := _boss_mouth(e)
-	enemy_bullets.append({"pos": mouth + dir * 6.0, "vel": dir * speed, "kind": "bossgoo" if kind == "goo" else kind, "ph": rng.randf() * TAU, "boss": true, "base": at_base})   # only a shot AIMED at the base hurts it (_boss_shots_fizzle)
+	var gb := {"pos": mouth + dir * 6.0, "vel": dir * speed, "kind": "bossgoo" if kind == "goo" else kind, "ph": rng.randf() * TAU, "boss": true, "base": at_base}   # only a shot AIMED at the base hurts it (_boss_shots_fizzle)
+	if kind == "spine":
+		gb["dmg"] = GOO_DMG * THORN_SPINE_DMG   # the Thornwing's aimed spines hit like its fan spines (they look the same)
+	enemy_bullets.append(gb)
 	e.hand = int(e.get("hand", 0)) + 1   # the next shot leaves the next hand / plate
 	for k in 3:
 		sparks.append({"pos": mouth, "vel": dir.rotated(rng.randf_range(-0.8, 0.8)) * rng.randf_range(30, 90), "life": 0.3,

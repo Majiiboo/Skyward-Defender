@@ -329,7 +329,7 @@ const CLASS_STEPS := {
 	"ricochet": {"stream": ["Every 3rd stream shot bounces to 1 more bug", "Bounces on to 2 bugs", "Bounces keep more of their hit", "Bounces on to 3 bugs", "Bounces lose no damage"]},
 	"burst_fire": {
 		"ball": ["Both pistols throw a 2nd ball", "A 3rd ball each volley", "Volleys come faster", "A 4th ball each volley", "A 5th ball each volley"],
-		"stream": ["The stream surges: fire rate +48%", "Fire rate +19% more", "Fire rate +9% more", "Fire rate +13% more", "Fire rate +12% more"],
+		"stream": ["The stream surges: fire rate +48%", "Fire rate +19% more", "Fire rate +9% more", "Fire rate +13% more", "Fire rate +8% more"],
 		"boulder": ["A small second shell", "A third small shell", "Small shells hit harder", "A fourth small shell", "A fifth small shell"],
 	},
 }

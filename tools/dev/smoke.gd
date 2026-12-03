@@ -91,8 +91,70 @@ func _initialize() -> void:
 	_check_etrials()
 	_check_mods()
 	_check_menu_pass()
+	_check_bugfix_dec2()
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
+
+# BUG SWEEP 2026-12-02 (ten verified bugs since dev416): each fix held in place
+func _check_bugfix_dec2() -> void:
+	var B = load("res://battle.gd")
+	var bn = B.new()
+	var src := FileAccess.get_file_as_string("res://battle.gd")
+	# 1. Repair Bay / Med Bay / Radar do not build up from one chained stage to the next
+	bn._base_repair = 0.9
+	bn._base_heal = 0.5
+	bn._warn_mult = 3.0
+	bn._mods = ["no_turrets"]
+	bn._apply_base({})
+	_expect(is_zero_approx(bn._base_repair) and is_zero_approx(bn._base_heal) and is_equal_approx(bn._warn_mult, 1.0), "the base's repair, heal and warning start fresh each fight")
+	bn._mods = []
+	# 2. a Wrecker rivet that misses the hero fizzles on the force field: the base is not hurt, and it can still be shot down
+	bn.shield = 100.0
+	bn.hull = 100.0
+	bn.enemy_bullets = [{"pos": Vector2(bn.FIELD_W * 0.5, bn.BASE_Y), "vel": Vector2.ZERO, "kind": "rivet", "ph": 0.0, "nobase": true}]
+	bn._update_bullets(0.0)
+	_expect(bn.enemy_bullets.is_empty() and is_equal_approx(bn.shield, 100.0) and is_equal_approx(bn.hull, 100.0), "a missed Wrecker rivet dies on the force field without hurting the base")
+	_expect(src.contains("\"kind\": \"rivet\", \"ph\": rng.randf() * TAU, \"nobase\": true}"), "the Wrecker's rivet fans carry the no-base mark")
+	# 3. the Thornwing's aimed spines hit like its fan spines
+	bn.enemy_bullets = []
+	var tw := {"type": "thornwing", "pos": Vector2(240.0, 220.0), "mini": true, "ph": 0.0, "r": 50.0, "hp": 100.0}
+	bn._boss_glob(tw, Vector2.DOWN, "spine", 200.0)
+	_expect(bn.enemy_bullets.size() == 1 and is_equal_approx(float(bn.enemy_bullets[0].get("dmg", -1.0)), bn.GOO_DMG * B.THORN_SPINE_DMG), "an aimed Thornwing spine hits like a fan spine")
+	bn.enemy_bullets = []
+	bn._boss_glob(tw, Vector2.DOWN, "goo", 200.0)
+	_expect(bn.enemy_bullets.size() == 1 and not bn.enemy_bullets[0].has("dmg"), "other boss shots keep the full hit")
+	bn.enemy_bullets = []
+	# 4 + 6. Hero Quests count a real boss killed in the fight (not a mini-boss, not the stage number)
+	_expect(src.contains("\"boss\": _hq_boss,") and src.contains("if _is_boss(e) and not e.get(\"mini\", false):\n\t\t_hq_boss = true") and not src.contains("\"boss\": StageData.boss_kind(stage) != \"\","), "Hero Quests: a boss is a real boss beaten in the fight")
+	# 5. Mirror Shell taken after Flak Wall does not lower the reflection
+	_expect(src.contains("\"mirror_shell\": _mirror = maxi(_mirror, int(card_levels[id]))"), "Mirror Shell never lowers what Flak Wall gave")
+	# 10. Nyx's card in hand at the start (Ascend) gives what a level-1 pick gives
+	bn._hero_id = "nyx"
+	bn.card_levels = {}
+	var cr0: float = bn._crit_rate
+	var cd0: float = bn._crit_dmg
+	bn._start_hero_card()
+	_expect(is_equal_approx(bn._crit_rate - cr0, 0.08) and is_equal_approx(bn._crit_dmg - cd0, 0.15), "Nyx's card in hand: crit rate +8% and crits 15% harder")
+	# 9. War Machine "Ability wait -10% / -15%": the fight and the Stats sheet cut the wait by exactly that
+	for n in [3, 4]:
+		var on: Array = (Base.THEMES["war_machine"].bld as Array).slice(0, n)
+		var fx: Dictionary = Base.theme_bonus_for(on)
+		var slots: Array = on.duplicate()
+		while slots.size() < 4:
+			slots.append("")
+		bn._base_slots = slots
+		bn._ult_cd = 40.0
+		bn._bld_themes()
+		_expect(is_equal_approx(bn._ult_cd, 40.0 * (1.0 - float(fx.ult))), "War Machine at %d: the ability wait is cut by the share shown" % n)
+	_expect(FileAccess.get_file_as_string("res://heroes.gd").contains("* (1.0 - clampf(float(fx.ult), 0.0, 0.6))"), "the Stats sheet cuts the ability wait the same way")
+	# 8. Burst Fire's fifth stream line matches the code (rate n / (1 + 0.28 (n-1)), level 4 -> 5)
+	var f4: float = 4.0 / (1.0 + 0.28 * 3.0)
+	var f5: float = 5.0 / (1.0 + 0.28 * 4.0)
+	var shown := "Fire rate +%d%% more" % roundi((f5 / f4 - 1.0) * 100.0)
+	_expect(String(Cards.CLASS_STEPS["burst_fire"]["stream"][4]) == shown, "Burst Fire's fifth stream line says what it gives (%s)" % shown)
+	# 7. the "Unlock <hero>" button on a locked hero's quest ladder opens that hero
+	_expect(FileAccess.get_file_as_string("res://quests.gd").contains("set_meta(\"gear_hero\", hid)"), "Unlock <hero> opens the hero it names")
+	bn.free()
 
 # ENEMY BRAINS (battle.gd, REVIEW-enemy-brains.md): none before stage 11, each from its own stage; a sidestep
 # leans then dashes out of his column and cannot repeat at once; a flanker's curve never comes low; a pack

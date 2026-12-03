@@ -123,7 +123,7 @@ static func cd_total(save: Dictionary, pulse_cd: float) -> Dictionary:
 	var bs := Base.stats(save)
 	var b := Base.read(save)
 	var fx := Base.theme_bonus_for(bs.on)
-	var ab := float(gs.ability_cd) / (1.0 + float(bs.ability)) / (1.0 + float(fx.ult)) / (1.0 + float(Research.bonus(save).ability))
+	var ab := float(gs.ability_cd) / (1.0 + float(bs.ability)) * (1.0 - clampf(float(fx.ult), 0.0, 0.6)) / (1.0 + float(Research.bonus(save).ability))
 	var pm := 1.0
 	for id in bs.on:
 		pm *= 1.0 - clampf(Base.pulse_cut(String(id), maxi(Base.level(b, String(id)), 1)), 0.0, CD_NEW_CAP)
