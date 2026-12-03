@@ -130,6 +130,7 @@ var _track: Panel
 var _fill: Panel
 var _pct_l: Label
 var _tap: Label
+var _tap_band: TextureRect = null   # the soft dark band behind TAP TO START
 var _sign: Button
 var _ver: Label
 var _moment: Tween
@@ -496,6 +497,27 @@ func _build_bottom() -> void:
 	_pct_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_bottom.add_child(_pct_l)
 	_ink(_pct_l)
+	# a soft dark band under TAP TO START (first-hour audit: the gold letters were lost on the busy painting):
+	# an oval of dusk that fades out at every edge, no box and no line
+	_tap_band = TextureRect.new()
+	_tap_band.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var bg := Gradient.new()
+	bg.set_color(0, Color(0.01, 0.02, 0.05, 0.8))
+	bg.set_color(1, Color(0.01, 0.02, 0.05, 0.0))
+	bg.add_point(0.55, Color(0.01, 0.02, 0.05, 0.62))
+	var bt := GradientTexture2D.new()
+	bt.gradient = bg
+	bt.fill = GradientTexture2D.FILL_RADIAL
+	bt.fill_from = Vector2(0.5, 0.5)
+	bt.fill_to = Vector2(0.5, 0.0)
+	bt.width = 256
+	bt.height = 64
+	_tap_band.texture = bt
+	_tap_band.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_tap_band.stretch_mode = TextureRect.STRETCH_SCALE
+	_tap_band.visible = false
+	_tap_band.set_meta("flat", true)
+	_bottom.add_child(_tap_band)
 	_tap = _title_label("TAP TO START", 26, UIKit.GOLD, 4, 8)
 	_tap.visible = false
 	_bottom.add_child(_tap)
@@ -564,6 +586,9 @@ func _layout() -> void:
 	_pct_l.position = Vector2((w + bw) * 0.5 - 60, 76)
 	_pct_l.size = Vector2(60, 16)
 	_centre(_tap, Vector2(w * 0.5, 50))
+	if _tap_band != null:
+		_tap_band.size = Vector2(minf(w * 0.92, 440.0), 74.0)
+		_tap_band.position = Vector2((w - _tap_band.size.x) * 0.5, 50.0 - 37.0)
 	_sign.size = Vector2(190, 44)
 	_sign.position = Vector2((w - 190.0) * 0.5, 82)
 	_ver.size = Vector2(120, 14)
@@ -671,6 +696,10 @@ func _show_ready() -> void:
 	_pct_l.visible = false
 	_tap.visible = true
 	_tap.modulate.a = 0.0
+	if _tap_band != null:
+		_tap_band.visible = true
+		_tap_band.modulate.a = 0.0
+		create_tween().tween_property(_tap_band, "modulate:a", 1.0, 0.35)   # (it stays; only the words pulse)
 	var tw := create_tween()
 	tw.tween_property(_tap, "modulate:a", 1.0, 0.25)
 	tw.tween_callback(func():

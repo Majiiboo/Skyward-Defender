@@ -28,7 +28,12 @@ const DAILY_POOL := [
 	{"id": "d_turret1", "text": "Build or level a base building", "needs": "turrets", "stat": "turret_upgrades", "goal": 1, "reward": {"coins": 50, "pilot_xp": 40}},
 	{"id": "d_merge1", "text": "Merge in the Forge", "needs": "workshop", "stat": "merges", "goal": 1, "reward": {"coins": 40, "crystals": 2}},
 ]
-const DAILY_COUNT := 8   # (was 5: Rudy 2026-12-02 "8 to 10 a day, achievable"; each pays about two thirds of before, so a day pays about the same)
+# A NEW PLAYER'S DAY (first-hour audit: "Shoot down 10 Divers" and "Defeat a boss" on day one meant nothing to
+# him): until stage DAILY_NEW_UNTIL is open, the day is drawn from these only (destroy, pick cards, clear stages,
+# level up); no enemy kinds, no boss (the first boss is stage 5). Rewards as in DAILY_POOL.
+const DAILY_NEW_UNTIL := 6
+const DAILY_NEW := ["d_kill40", "d_kill120", "d_stage2", "d_stage5", "d_cards8", "d_upgrade2"]
+const DAILY_COUNT := 8  # (was 5: Rudy 2026-12-02 "8 to 10 a day, achievable"; each pays about two thirds of before, so a day pays about the same)
 const DAILY_ALL_BONUS := {"coins": 200, "crystals": 10}   # for finishing all of them
 # THE KEYCARD OF THE DAY (REVIEW-pods.md, 2026-12-01; Rudy: "every couple of things you do you can unlock
 # another one"): the DAILY_KEY_AT-th daily quest claimed in a day also pays DAILY_KEY. The Quests page's bonus
@@ -215,7 +220,10 @@ static func _roll_daily(d: Dictionary) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = day * 7919
 	var pool: Array = []   # only tasks whose page is open to this player ("needs" = an Unlocks id)
+	var fresh := int(d.get("stage_unlocked", 1)) < DAILY_NEW_UNTIL   # a new player: only tasks he understands (first-hour audit)
 	for m0 in DAILY_POOL:
+		if fresh and not DAILY_NEW.has(String(m0.id)):
+			continue
 		if not m0.has("needs") or Unlocks.open(d, String(m0.needs)):
 			pool.append(m0)
 	var ids: Array = []

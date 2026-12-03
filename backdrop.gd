@@ -259,7 +259,14 @@ const FLOAT_LANES := [
 	{"y": 0.42, "spd": 0.018, "px": 22.0, "spin": 0.2, "phase": 2.8},
 ]
 
-static func draw_sky_layers(c: CanvasItem, size: Vector2, bottom_y: float, key: String, t: float, shift: float = 0.0, alpha: float = 1.0) -> void:
+# CALM (a fight): the floaters are pushed back into the sky (first-hour audit: on stage 1 the big dark lit sphere
+# drifting past read as an enemy). Smaller (CALM_SCALE), dimmer, and tinted to the haze of the far sky
+# (CALM_TINT, CALM_ALPHA), so they are scenery, never targets. Luna's pictures are not changed, only how they sit.
+const CALM_SCALE := 0.6
+const CALM_ALPHA := 0.38
+const CALM_TINT := Color(0.52, 0.6, 0.8)
+
+static func draw_sky_layers(c: CanvasItem, size: Vector2, bottom_y: float, key: String, t: float, shift: float = 0.0, alpha: float = 1.0, calm: bool = false) -> void:
 	var p := planet_of(key)
 	var stars: Texture2D = _sky(p + "_stars.webp")
 	var clouds: Texture2D = _sky(p + "_clouds.webp")
@@ -294,11 +301,14 @@ static func draw_sky_layers(c: CanvasItem, size: Vector2, bottom_y: float, key: 
 		var k: float = fposmod(t * float(lane.spd) + float(lane.phase) * 0.17, 1.0)   # 0..1 across
 		var fx: float = lerpf(-0.12, 1.12, k) * size.x - shift * size.x * (0.08 if float(lane.px) < 60.0 else 0.03)
 		var fy: float = (float(lane.y) + 0.03 * sin(t * 0.23 + float(lane.phase))) * size.y
-		var px: float = float(lane.px) * size.x / 480.0
+		var px: float = float(lane.px) * size.x / 480.0 * (CALM_SCALE if calm else 1.0)
 		var fs: Vector2 = ft.get_size() * (px / maxf(ft.get_width(), ft.get_height()))
+		var fa: float = alpha * (0.85 if float(lane.px) < 60.0 else 0.7)
 		c.draw_set_transform(Vector2(fx, fy), t * float(lane.spin) + float(lane.phase), Vector2.ONE)
-		c.draw_texture_rect(ft, Rect2(-fs * 0.5, fs), false, Color(1, 1, 1, alpha * (0.85 if float(lane.px) < 60.0 else 0.7)))
+		c.draw_texture_rect(ft, Rect2(-fs * 0.5, fs), false, Color(CALM_TINT, fa * CALM_ALPHA) if calm else Color(1, 1, 1, fa))
 		c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		if calm:   # a thin veil of the sky's haze over it: behind the air, not in the fight
+			soft_glow(c, Vector2(fx, fy), maxf(fs.x, fs.y) * 0.75, Color(CALM_TINT.darkened(0.55), 0.5 * alpha))
 	# the planet along the bottom, breathing very slowly, and its atmosphere rim pulsing
 	var zoom := 1.0 + 0.012 * sin(t * 0.07)
 	var pw: float = size.x * 1.1 * zoom
@@ -307,9 +317,9 @@ static func draw_sky_layers(c: CanvasItem, size: Vector2, bottom_y: float, key: 
 	c.draw_texture_rect(planet, prect, false, col)
 	if glow != null:
 		c.draw_texture_rect(glow, prect, false, Color(1, 1, 1, alpha * (0.55 + 0.35 * (0.5 + 0.5 * sin(t * 0.8)))))
-static func draw_world(c: CanvasItem, size: Vector2, bottom_y: float, key: String, stars: Array, t: float, shift: float = 0.0, alpha: float = 1.0) -> void:
+static func draw_world(c: CanvasItem, size: Vector2, bottom_y: float, key: String, stars: Array, t: float, shift: float = 0.0, alpha: float = 1.0, calm: bool = false) -> void:
 	if has_sky_layers(key):   # Luna's layered sky when it exists (Home round 2)
-		draw_sky_layers(c, size, bottom_y, key, t, shift, alpha)
+		draw_sky_layers(c, size, bottom_y, key, t, shift, alpha, calm)
 		draw_sky_extras(c, size, stars, t, shift, 0.35 * alpha)
 		return
 	if not _worlds.has(key):
