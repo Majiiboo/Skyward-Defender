@@ -23,8 +23,8 @@ The old penguin monochrome icon (icon_mono_432.png) was deleted: it was never us
 
 ## Before upload (not Luna's job)
 
-- **The bottom bar of the game is a plain white strip in today's captures.** Its shader (nav_crystal.gdshader, line 66: a `return` inside the fragment part, which Godot refuses) does not compile, so the bar is drawn white. 01_home.png and 02_heroes.png show it: do not upload them. Fix the shader, then retake. This probably shows on the phone too.
-- **The eight screenshots in store_listing/screenshots/ are older** (the old bottom bar, six heroes). Retake all eight with `bash tools/dev/store_shots.sh store_listing/screenshots` after the bar is fixed, and look at each one.
+- **The bottom bar was a plain white strip (fixed 2026-12-02).** Its shader (nav_crystal.gdshader) had a `return` inside the fragment part, which Godot refuses, so the bar drew white. The shader is fixed and 01_home.png and 02_heroes.png in store_assets/screens/ are retaken: the crystal bar shows.
+- **The eight screenshots in store_listing/screenshots/ are older** (the old bottom bar, six heroes). Retake all eight with `bash tools/dev/store_shots.sh store_listing/screenshots`, and look at each one.
 - **The made-up player for the screenshots owns only six heroes** (tools/dev/store_shots_save.json). For "Twelve heroes" in shot 5 and Blaze as the face of the listing, add the six new heroes (blaze, orbit, gizmo, tundra, inkwell, mirage) to that save.
-- **Alt text 5 says "a lion hero"** (Blaze). If the heroes shot shows Ember, change it to "a small dragon hero".
+- **Alt text 5 or 5b:** 5 is for a heroes shot showing Blaze (the lion), 5b for one showing Ember. Paste only the one that matches.
 - **boot_splash.png still says "SKYBOUND DEFENDER".** It is switched off today (project.godot boot_splash/show_image=false), so no player sees it, but it should be replaced or deleted before launch.

@@ -106,7 +106,7 @@ Every caption is true for build dev436: the dome is the base you defend, cards a
 ### How the shots are taken (checked 2 December 2026)
 `bash tools/dev/store_shots.sh <folder> [names]` takes real 1080 x 1920 captures of the game (store_listing/screenshots/README.md). It already knows these shots: `fight` (row 1/3), `cards` (row 2), `boss` (row 4), `heroes` (row 5), `base` (row 6), `campaign` (row 7), `modes` (row 8), plus `home` and `weapon`. Row 3 (an evolved card firing, Blaze or Ember) is the `fight` shot with `SHOT_STAGE=20` or higher and `SHOT_EVO=<the evolution>`; row 5 with Blaze is `SHOT_HERO=blaze` in front of the command (Blaze must be owned in tools/dev/store_shots_save.json).
 
-Three examples from build dev445 are in store_assets/screens/: `01_home.png`, `02_heroes.png` (Ember on the stand), `03_fight.png` (stage 45, Ember's flame stream). **Do not upload the first two:** the bottom bar is drawn as a plain white strip, because its shader (nav_crystal.gdshader) does not compile today. Retake them once that is fixed. The eight pictures in store_listing/screenshots/ are older (six heroes, the old bottom bar): retake all eight before upload.
+Three examples from build dev445 are in store_assets/screens/: `01_home.png`, `02_heroes.png` (Ember on the stand), `03_fight.png` (stage 45, Ember's flame stream). The first two were retaken after the bottom bar's shader (nav_crystal.gdshader) was fixed on 2026-12-02: the crystal bar shows. The eight pictures in store_listing/screenshots/ are older (six heroes, the old bottom bar): retake all eight before upload.
 
 ### To make these shots, the save file needs
 - Stage 30 or higher reached (shots 3, 4, 7), and all modes unlocked (shot 8).
@@ -128,12 +128,13 @@ Play Console lets you add a description to each screenshot for people who use a 
 | 2 | Three power cards to choose from during a fight, each in its own colour. | 72 |
 | 3 | An evolved power card fills the screen with light as a crowd of enemies comes down. | 83 |
 | 4 | A large volcano boss with a health bar above the hero, who dodges falling lava. | 79 |
-| 5 | The heroes page: a lion hero in armour on a platform, with level, rarity and his weapon. (If the shot shows Ember, write "a small dragon hero" and "her weapon".) | 88 |
+| 5 | The heroes page: a lion hero in armour on a platform, with level, rarity and his weapon. | 88 |
+| 5b | The heroes page: a small dragon hero in armour on a platform, with level, rarity and her weapon. | 96 |
 | 6 | The base page: a core with four building pods coloured by one theme, and its bonus. | 83 |
 | 7 | The campaign trail: a path of numbered stages across a planet, with stars and a boss stage. | 91 |
 | 8 | The list of game modes, including Today's Mission, Expedition, Boss Rush and Horde. | 83 |
 
-Change an alt text if the picture ends up showing something else (another boss, another hero).
+Use 5 or 5b, not both: 5 if shot 5 shows the lion (Blaze), 5b if it shows Ember. Change an alt text if the picture ends up showing something else (another boss, another hero).
 
 ---
 

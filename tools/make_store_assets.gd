@@ -26,10 +26,12 @@ const ART := "res://art_src/title/"
 const OUT := "res://store_assets/"
 const FW := 1024
 const FH := 500
-const HERO_TOP := 925
+const HERO_TOP := 850        # was 925 (helmet 5 px from the top, Nyx's blaster cut): now both clear the outer 5%
 const HERO_BOTTOM := 1765
 const SKY_TOP := 0
 const FEATHER := 110        # px over which the hero band melts into the sky band
+const HERO_X := 28          # the band starts this far in from the left edge (Blaze's mane was flush with it)
+const FEATHER_L := 36       # px over which its left edge melts into the sky
 const LOGO_W := 360
 const LOGO_CX := 826
 const LOGO_CY := 236
@@ -104,10 +106,10 @@ func _feature() -> bool:
 			var d := Vector2((x - LOGO_CX) / 260.0, (y - LOGO_CY) / 210.0).length()
 			s = s * lerpf(0.55, 0.85, clampf(d, 0.0, 1.0))
 			var c := s
-			if x < hw:
-				var t := clampf(float(hw - x) / FEATHER, 0.0, 1.0)
+			if x >= HERO_X and x < HERO_X + hw:
+				var t := minf(clampf(float(HERO_X + hw - x) / FEATHER, 0.0, 1.0), clampf(float(x - HERO_X) / FEATHER_L, 0.0, 1.0))
 				t = t * t * (3.0 - 2.0 * t)
-				c = s.lerp(hero.get_pixel(x, y), t)
+				c = s.lerp(hero.get_pixel(x - HERO_X, y), t)
 			c.a = 1.0
 			out.set_pixel(x, y, c)
 	# 3. the logo, trimmed to what is drawn

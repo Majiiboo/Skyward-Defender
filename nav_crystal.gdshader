@@ -63,8 +63,7 @@ void fragment() {
 	// of the normal included (2026-12-02 perf audit: the quad covers much empty screen)
 	if (d > 40.0 && (socket.z <= 0.0 || length((p - socket.xy) / sock_k) > 60.0)) {
 		COLOR = vec4(0.0);
-		return;
-	}
+	} else {   // (no return in fragment(): Godot refuses it; the rest sits in this else)
 	// the outline's normal (which way the edge faces): lights the rim from above
 	vec2 n = normalize(vec2(body_d(p + vec2(1.0, 0.0)) - body_d(p - vec2(1.0, 0.0)),
 		body_d(p + vec2(0.0, 1.0)) - body_d(p - vec2(0.0, 1.0))) + 0.00001);
@@ -158,4 +157,5 @@ void fragment() {
 		outc = over(outc, mix(vec3(0.6, 0.92, 1.0), warm, gold * 0.4), br);
 	}
 	COLOR = outc;
+	}
 }
