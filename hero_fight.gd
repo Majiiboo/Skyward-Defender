@@ -305,6 +305,22 @@ const LOOK_SETS := {
 		"splay": 0.0,                      # his legs are painted apart already
 		"top_scale": 1.13,                 # his normal picture is len 718
 	},
+	# Patch's Neon Runner (cut_skin_fight.gd gizmo_neon): goggles, rockets in the body, the crane arm held up, tail
+	"gizmo/neon": {
+		"origin": Vector2(510, 470), "len": 708.0,
+		"body":    {"at": Vector2(510, 470), "pv": Vector2(0.517, 0.046)},
+		"helmet":  {"at": Vector2(490, 360), "pv": Vector2(0.483, 0.555)},
+		"flipper": {"at": Vector2(385, 520), "pv": Vector2(0.913, 0.442)},
+		"arm":     {"at": Vector2(650, 470), "pv": Vector2(0.14, 0.929), "rot": 0.75, "top_rot": 0.75, "skew": -0.75, "hand": 0.241},
+		"leg_l":   {"at": Vector2(400, 770), "pv": Vector2(0.606, 0.079)},
+		"leg_r":   {"at": Vector2(545, 710), "pv": Vector2(0.469, 0.099)},
+		"jets":    [Vector2(455, 652), Vector2(545, 652)],   # the two rockets
+		"splay": 0.0,                      # his legs are painted apart already
+		"top_scale": 1.05,                 # his normal picture is len 673
+		"extras": [
+			{"p": "tail", "at": Vector2(470, 690), "pv": Vector2(0.927, 0.425), "layer": "back", "kind": "trail", "amt": 0.6},
+		],
+	},
 	# Ember's Neon Runner (cut_skin_fight.gd ember_neon): green-violet head flame, leather jacket, wings and tail
 	"ember/neon": {
 		"origin": Vector2(510, 470), "len": 640.0,
