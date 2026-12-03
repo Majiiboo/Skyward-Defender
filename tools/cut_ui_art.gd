@@ -150,7 +150,9 @@ func _light(img: Image) -> Image:
 # Black -> alpha with soft edges; dark parts inside the object stay solid (see
 # tools/cut_bug_art.gd for the same method). seed_bottom = false: the background is not looked for from the
 # bottom edge (a portrait cut off at the chest: its dark clothes touch that edge and would be keyed away).
-func _solid(img: Image, lo: float = 14.0, span: float = 34.0, close: int = 3, seed_bottom: bool = true) -> Image:
+# holes > 0: a pocket of background black the outline closes in (between a hero's legs over an ice floor, inside
+# an arm's loop) is also keyed away when it is at least `holes` pixels; smaller dark bits inside stay solid
+func _solid(img: Image, lo: float = 14.0, span: float = 34.0, close: int = 3, seed_bottom: bool = true, holes: int = 0) -> Image:
 	var w := img.get_width(); var h := img.get_height()
 	var d := img.get_data()
 	var grown := PackedByteArray(); grown.resize(w * h)
@@ -182,6 +184,32 @@ func _solid(img: Image, lo: float = 14.0, span: float = 34.0, close: int = 3, se
 		if x < w - 1: stack.append(p + 1)
 		if p >= w: stack.append(p - w)
 		if p < w * (h - 1): stack.append(p + w)
+	if holes > 0:
+		var seen := PackedByteArray(); seen.resize(w * h)
+		for s in w * h:
+			if seen[s] == 1 or outside[s] == 1 or grown[s] == 1:
+				continue
+			var pocket: Array[int] = []
+			var st: Array[int] = [s]
+			seen[s] = 1
+			while not st.is_empty():
+				var q: int = st.pop_back()
+				pocket.append(q)
+				var qx := q % w
+				for nb in [q - 1 if qx > 0 else -1, q + 1 if qx < w - 1 else -1, q - w, q + w]:
+					var n: int = nb
+					if n >= 0 and n < w * h and seen[n] == 0 and outside[n] == 0 and grown[n] == 0:
+						seen[n] = 1
+						st.append(n)
+			if pocket.size() < holes:
+				continue
+			# Luna's background is exact black (0); dark cloth (Orbit's black suit) has texture: keep it
+			var total := 0.0
+			for q in pocket:
+				total += maxf(maxf(d[q * 4], d[q * 4 + 1]), d[q * 4 + 2])
+			if total / pocket.size() <= 1.5:
+				for q in pocket:
+					outside[q] = 1
 	for i in w * h:
 		var m: float = maxf(maxf(d[i * 4], d[i * 4 + 1]), d[i * 4 + 2])
 		var a: float = clampf((m - lo) / span, 0.0, 1.0)

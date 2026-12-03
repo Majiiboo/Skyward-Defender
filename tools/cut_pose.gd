@@ -22,11 +22,15 @@ const PORTRAIT := 256  # a roster picture's side (cut_heroes.gd PORTRAIT)
 # looks painted black on black (Neon Runner: a black street outfit): the usual key (anything darker than about
 # 31 of 255 counts as background) eats the clothes, so these key only the true black of Luna's background (0)
 const TIGHT_KEY_LOOKS := ["neon"]
+# pictures checked BY EYE whose closed-in black pockets are background (not on Orbit: his black shadows are pure black too)
+const HOLE_STEMS := ["frost_t3"]
+const HOLE_PX := 1500   # a closed-in black pocket at least this big (Luna's 1024 x 1536 picture) is background
 
-func _key(img: Image, look: String, portrait: bool) -> Image:
+func _key(img: Image, look: String, portrait: bool, stem: String = "") -> Image:
 	if TIGHT_KEY_LOOKS.has(look):
 		return _solid(img, 1.0, 5.0, 3, not portrait)
-	return _solid(img, 14.0, 34.0, 3, not portrait)
+	# an ice floor or a fire ring can close the outline: big black pockets keyed too, for the listed pictures only
+	return _solid(img, 14.0, 34.0, 3, not portrait, HOLE_PX if HOLE_STEMS.has(stem) else 0)
 
 # where a picture of <id>[_<look>[_<cw>]] goes: the base folder, a tier folder (t2, t3), a skin's folder, or a
 # colourway's folder inside its look (skins.gd dir_of: skins/<skin>/<cw>/, skins/basic/<cw>/, skins/five/<cw>/)
@@ -95,7 +99,7 @@ func _initialize() -> void:
 			_save(sq, out_dir + "portrait.png")
 			n += 1
 			continue
-		var cut := _trim(_key(img, tier, false), 0)
+		var cut := _trim(_key(img, tier, false, stem), 0)
 		var want := roundi(FRAME_H * _figure_share(out_dir))
 		var s := float(want) / cut.get_height()
 		cut.resize(maxi(1, roundi(cut.get_width() * s)), want, Image.INTERPOLATE_LANCZOS)
