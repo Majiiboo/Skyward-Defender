@@ -37,6 +37,7 @@ const IDLE_S := {"store": 4.2, "heroes": 3.8, "battle": 3.0, "modes": 5.0, "ques
 const IDLE_LEN := 1.3
 const CLOSED_K := 0.82                  # a closed icon's size against an open one
 const FILL := 0.86                      # an open icon's share of this control's short side
+const FIT4 := {"store": 0.84, "quests": 0.92}   # Luna's nav4 icons that are wide and square-cornered: a little smaller, so they sit inside the round socket
 const NECK := Vector2(0.5, 0.57)        # the pilot's head turns round this point
 const STORE_OPEN_DX := 0.062            # the pod: how far each half moves to stand as on the open picture (tools/cut_nav3.gd prints it; the vault pod since 2026-12-01)
 const STORE_REST := 0.3                 # ... and the share of that it keeps while the Store tab is open
@@ -303,6 +304,8 @@ func _draw() -> void:
 	var i := _idle
 	var up := _seat_shown if seated else lit
 	_side = minf(size.x, size.y) * FILL * lerpf(CLOSED_K, 1.0, up) * big
+	if _src != "nav3":
+		_side *= float(FIT4.get(kind, 1.0))
 	_drawn_seat = _seat_shown
 	_drawn_lit = lit
 	if _src != "nav3":
