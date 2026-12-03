@@ -5398,5 +5398,7 @@ func _check_gameplay_polish() -> void:
 	# 13. two guns: what shows on a gun after a shot sits on the gun that fired; the Railshot beam keeps to one gun
 	var pv := FileAccess.get_file_as_string("res://pilot_rig_view.gd")
 	_expect(hsrc.contains("shot = hand if cls == \"twin\" else 0\n\t\thand = (1 - hand)") and pv.contains("HeroFight.muzzle(fstate, pos, fh, fstate.shot)") and bsrc.contains("Shots.draw_cone(_fx, _muzzle_at(-2) - _hk_dir.orthogonal()") and bsrc.contains("var bx: float = _muzzle_at(0).x") and bsrc.contains("Backdrop.dot(self, _muzzle_at(-2), 3.0 + 4.0 * heat"), "polish: flash, flame cones and heat dot on the gun that fired; the beam on the right gun")
+	# 14. Twin Trigger and the Lv.35 twin copy the volley's own main shot
+	_expect(bsrc.contains("var tw: Dictionary = nb.duplicate(true)") and not bsrc.contains("var tw: Dictionary = bullets[-1]"), "polish: the twin copies the main shot, not a stray bolt appended after it")
 	bb.free()
 	_expect(bsrc.contains("s.vel *= pow(0.92, delta * 60.0)") and bsrc.contains("g.vel.x *= pow(0.98, delta * 60.0)") and bsrc.contains("sh.vel.x *= pow(0.985, delta * 60.0)") and not bsrc.contains("s.vel *= 0.92\n"), "polish: the fades are per second")

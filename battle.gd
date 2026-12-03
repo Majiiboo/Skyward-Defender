@@ -2632,7 +2632,7 @@ func _fire(origin: Vector2, dir: Vector2, target_id: int = -2, pierce: bool = fa
 			nb.spark = int(nb.spark) + int(_steps.get("spark_add", 0))
 		# Twin Trigger (Rook card): every Nth bolt brings a twin beside it
 		if (_twin_every > 0 and _shot_n % _twin_every == 0) or (_perk_twin and _shot_n % 6 == 0):
-			var tw: Dictionary = bullets[-1].duplicate(true)
+			var tw: Dictionary = nb.duplicate(true)   # (this volley's main shot: a screw, wisp or split side shot appended after it used to be copied)
 			tw.vel = Vector2(tw.vel).rotated(0.09)
 			tw.pos = Vector2(tw.pos) + Vector2(10.0, 0.0)
 			tw.dmg = float(tw.dmg) * _twin_dmg
