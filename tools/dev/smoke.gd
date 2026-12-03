@@ -94,6 +94,7 @@ func _initialize() -> void:
 	_check_bugfix_dec2()
 	_check_title()
 	_check_skins()
+	_check_nav4()
 	await _check_forge_guide()   # (last: it waits two frames for the Forge page to build itself)
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
@@ -4046,3 +4047,36 @@ func _check_skins() -> void:
 	_expect(Skins.store_items({"crystals": 0}).all(func(it): return Heroes.unlocked({}, String(it.hero))), "skins: the Store sells looks for a hero he does not have")
 	PilotRig._gear_sig = ""
 	PilotRig.set_gear({})
+
+# The bottom bar picks Luna's new nav4 icons for a tab as soon as its whole picture is imported (with every
+# piece: animated pieces; without: the whole-picture pop), and the nav3 set otherwise (nav_icon.gd source_of).
+func _check_nav4() -> void:
+	var have := {}
+	var has := func(p: String) -> bool: return have.has(p)
+	for k in NavIcon.PARTS:
+		for p in NavIcon.PARTS[k]:
+			have[NavIcon.DIR + "%s_%s.png" % [k, p]] = true
+	have[NavIcon.DIR + "modes_moon.png"] = true
+	have[NavIcon.DIR + "spark.png"] = true
+	for k in NavIcon.PARTS:
+		_expect(NavIcon.pick_source(k, has) == "nav3", "nav icon %s: nav3 while there is no nav4 picture" % k)
+	have[NavIcon.DIR4 + "store.png"] = true
+	_expect(NavIcon.pick_source("store", has) == "nav4_whole", "nav icon store: nav4 whole picture alone -> the whole-picture pop")
+	for p in NavIcon.PARTS4["store"]:
+		have[NavIcon.DIR4 + "store_%s.png" % p] = true
+	_expect(NavIcon.pick_source("store", has) == "nav4", "nav icon store: nav4 with every piece -> its pieces")
+	_expect(NavIcon.pick_source("heroes", has) == "nav3", "nav icon heroes: still nav3 while only Store has nav4")
+	have.erase(NavIcon.DIR + "spark.png")
+	_expect(NavIcon.pick_source("store", has) == "nav4", "nav icon store: nav4 does not need nav3's spark")
+	# the cutter writes exactly the pieces NavIcon reads
+	var cut_src := FileAccess.get_file_as_string("res://tools/cut_nav4.gd")
+	for k in NavIcon.PARTS4:
+		for p in NavIcon.PARTS4[k]:
+			_expect(cut_src.contains("\"_%s\"" % p), "cut_nav4.gd cuts the %s piece %s" % [k, p])
+	# the real project: every tab has a source today (nav3 now, nav4 once Luna's set is cut)
+	for k in NavIcon.PARTS:
+		var s := NavIcon.source_of(k)
+		_expect(s != "", "nav icon %s has pictures" % k)
+		if not ResourceLoader.exists(NavIcon.DIR4 + k + ".png"):
+			_expect(s == "nav3", "nav icon %s: nav3 while icons/nav4/%s.png is not there" % [k, k])
+	_expect(NavIcon.pictures_ready(), "NavIcon.pictures_ready() with the pictures in the project")

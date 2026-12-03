@@ -12,6 +12,15 @@ extends Control
 #   modes   the planet bobs, a shine runs along its ring, a moon orbits (behind it, then in front)
 #   quests  the clip snaps down, the ticks pop in one by one, then the third (a quest to claim)
 #
+#
+# ROUND 4 (Luna's new set, brief "Luna to-do 3 Dec/9 bottom bar icons"; cut by tools/cut_nav4.gd into
+# icons/nav4/<kind>.png + <kind>_<piece>.png): a tab whose icons/nav4/<kind>.png is there uses it, else nav3
+# as before (source_of). With all its pieces it plays its own short move (MOVE4_S) and a calm idle:
+#   store   the lid lifts and the gem flashes      heroes  the visor lights and the helmet tilts
+#   battle  the blasters cross in, the target pulses   modes  the ring spins round the planet
+#   quests  the scroll unrolls a little and the medal swings
+# Only the whole picture (pieces missing): a scale pop and a glow. Battery saver: idles half as often and
+# half as big, no float. Every keyframe list is a const (nothing allocated a frame).
 # hub.gd: NavIcon.pictures_ready() (all pictures there) -> icon := NavIcon.new(); icon.setup(kind);
 #         icon.set_open(on, play_move)
 
@@ -69,36 +78,119 @@ var _seat_shown := 0.0
 
 static var _boxes := {}   # picture path -> the part of it that is not see-through (0..1)
 
+var _src := "nav3"                      # where this icon's pictures come from: "nav3", "nav4" (pieces), "nav4_whole"
+var _lite := false                      # battery saver (Perf.lite) when set up: calmer idle, no float
+var _move_len := MOVE_S
+var _idle_len := IDLE_LEN
+var _drawn_seat := -1.0                 # the seat and the colour the last frame was drawn at
+var _drawn_lit := -1.0                  # (battery saver: no redraw while nothing moves)
+
+# ---- round 4 (icons/nav4) ----
+const DIR4 := "res://icons/nav4/"
+const PARTS4 := {   # in drawing order (back to front); keep in step with tools/cut_nav4.gd SETS
+	"store": ["body", "lid", "gem"],
+	"heroes": ["helmet", "visor"],
+	"battle": ["target", "left", "right"],
+	"modes": ["ring_back", "planet", "ring_front"],
+	"quests": ["scroll", "ribbon", "medal"],
+}
+const MOVE4_S := 1.1                    # a nav4 tap move's length
+const IDLE4_LEN := 0.9                  # ... and its idle's
+const WHOLE := "whole"                  # the key of the whole picture in _tex / _box
+const TARGET_RED := Color(1.0, 0.36, 0.3)
+# keyframes [[t, value], ...] (consts: shared, read-only, never built a frame)
+const K4_POP := [[0.0, 0.78], [0.22, 1.1], [0.42, 0.98], [0.55, 1.0]]
+const K4_HOP := [[0.0, 0.06], [0.22, -0.06], [0.42, 0.0]]
+const K4_GLOW := [[0.0, 0.0], [0.2, 1.0], [0.7, 0.0]]
+const K4_BREATHE := [[0.0, 0.0], [0.4, 1.0], [0.8, 0.0]]
+const K4_LID := [[0.0, 0.0], [0.18, 1.0], [0.55, 1.0], [0.8, 0.0]]
+const K4_LID_IDLE := [[0.0, 0.0], [0.3, 0.45], [0.75, 0.0]]
+const K4_FLASH := [[0.0, 0.0], [0.12, 1.0], [0.5, 0.0]]
+const K4_TILT := [[0.0, 0.0], [0.2, -0.16], [0.45, 0.07], [0.65, 0.0]]
+const K4_TILT_IDLE := [[0.0, 0.0], [0.35, -0.06], [0.85, 0.0]]
+const K4_VISOR := [[0.0, 0.0], [0.15, 1.0], [0.6, 0.3], [0.8, 0.0]]
+const K4_VISOR_IDLE := [[0.0, 0.0], [0.3, 0.6], [0.85, 0.0]]
+const K4_IN := [[0.0, 1.0], [0.3, -0.1], [0.45, 0.0]]
+const K4_FADE_IN := [[0.0, 0.0], [0.18, 1.0]]
+const K4_PULSE := [[0.0, 0.0], [0.15, 1.0], [0.4, 0.0]]
+const K4_PULSE_IDLE := [[0.0, 0.0], [0.3, 1.0], [0.7, 0.0]]
+const K4_RECOIL := [[0.0, 0.0], [0.08, 1.0], [0.4, 0.0]]
+const K4_RING_ROT := [[0.0, -0.6], [0.45, 0.06], [0.7, 0.0]]
+const K4_RING_SY := [[0.0, 0.35], [0.45, 1.06], [0.7, 1.0]]
+const K4_BOB := [[0.0, 0.0], [0.45, -1.0], [0.9, 0.0]]
+const K4_UNROLL := [[0.0, 0.82], [0.3, 1.06], [0.5, 1.0]]
+const K4_UNROLL_IDLE := [[0.0, 1.0], [0.35, 1.025], [0.8, 1.0]]
+const K4_SWING := [[0.0, 0.0], [0.15, 0.35], [0.35, -0.22], [0.55, 0.12], [0.75, -0.05], [0.9, 0.0]]
+const K4_SWING_IDLE := [[0.0, 0.0], [0.2, 0.12], [0.45, -0.08], [0.7, 0.03], [0.85, 0.0]]
+
+# Which pictures a tab uses. has = "is this picture there" (ResourceLoader.exists in the game; smoke passes a
+# made-up list). Luna's nav4 wins as soon as its whole picture is there; with every piece too it animates them.
+static func pick_source(k: String, has: Callable) -> String:
+	if PARTS4.has(k) and bool(has.call(DIR4 + k + ".png")):
+		for p in PARTS4[k]:
+			if not bool(has.call(DIR4 + "%s_%s.png" % [k, p])):
+				return "nav4_whole"
+		return "nav4"
+	if not PARTS.has(k):
+		return ""
+	for p in PARTS[k]:
+		if not bool(has.call(DIR + "%s_%s.png" % [k, p])):
+			return ""
+	if k == "modes" and not bool(has.call(DIR + "modes_moon.png")):
+		return ""
+	if k == "store" and not bool(has.call(DIR + "spark.png")):
+		return ""
+	return "nav3"
+
+static func _exists(path: String) -> bool:
+	return ResourceLoader.exists(path)
+
+static func source_of(k: String) -> String:
+	return pick_source(k, _exists)
+
 static func pictures_ready() -> bool:
 	for k in PARTS:
-		for p in PARTS[k]:
-			if not ResourceLoader.exists(DIR + "%s_%s.png" % [k, p]):
-				return false
-	return ResourceLoader.exists(DIR + "modes_moon.png") and ResourceLoader.exists(DIR + "spark.png")
+		if source_of(k) == "":
+			return false
+	return true
 
 func setup(k: String) -> void:
 	kind = k
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	for p in PARTS[k]:
-		var path := DIR + "%s_%s.png" % [k, p]
-		var t: Texture2D = load(path)
-		_tex[p] = t
-		if _boxes.has(path):   # measured once a run: reading a picture back from the graphics card and
-			_box[p] = _boxes[path]   # scanning it cost about 50 ms each time Home was built (2026-12-01)
-			continue
-		var img := t.get_image()
-		if img != null:
-			var r := img.get_used_rect()
-			var s := float(img.get_width())
-			_box[p] = Rect2(Vector2(r.position) / s, Vector2(r.size) / s)
-			_boxes[path] = _box[p]
-	_moon = load(DIR + "modes_moon.png")
-	_spark = load(DIR + "spark.png")
+	_src = source_of(k)
+	_lite = Perf.lite()
 	_mat = ShaderMaterial.new()
 	_mat.shader = load("res://nav_icon.gdshader")
 	material = _mat
 	_mat.set_shader_parameter("grey", 1.0)
 	_mat.set_shader_parameter("soft", 1.0 if soft else 0.0)
+	if _src.begins_with("nav4"):
+		_move_len = MOVE4_S
+		_idle_len = IDLE4_LEN
+		_load(WHOLE, DIR4 + k + ".png")
+		if _src == "nav4":
+			for p in PARTS4[k]:
+				_load(p, DIR4 + "%s_%s.png" % [k, p])
+		return
+	for p in PARTS[k]:
+		_load(p, DIR + "%s_%s.png" % [k, p])
+	_moon = load(DIR + "modes_moon.png")
+	_spark = load(DIR + "spark.png")
+
+func _load(p: String, path: String) -> void:
+	var t: Texture2D = load(path)
+	if t == null:
+		return
+	_tex[p] = t
+	if _boxes.has(path):   # measured once a run: reading a picture back from the graphics card and
+		_box[p] = _boxes[path]   # scanning it cost about 50 ms each time Home was built (2026-12-01)
+		return
+	var img := t.get_image()
+	if img != null:
+		var r := img.get_used_rect()
+		var s := float(img.get_width())
+		_box[p] = Rect2(Vector2(r.position) / s, Vector2(r.size) / s)
+		_boxes[path] = _box[p]
 
 # on = this tab is open; play = run its open move now
 func set_open(on: bool, play: bool = false) -> void:
@@ -121,15 +213,15 @@ func _process(delta: float) -> void:
 		_mat.set_shader_parameter("grey", 1.0 - lit)
 	if _move >= 0.0:
 		_move += delta
-		if _move > MOVE_S:
+		if _move > _move_len:
 			_move = -1.0
 	elif _open:
 		_idle_wait += delta
 		if _idle >= 0.0:
 			_idle += delta
-			if _idle > IDLE_LEN:
+			if _idle > _idle_len:
 				_idle = -1.0
-		elif _idle_wait > IDLE_S.get(kind, 4.0):
+		elif _idle_wait > float(IDLE_S.get(kind, 4.0)) * (2.0 if _lite else 1.0):   # battery saver: half as often
 			_idle_wait = 0.0
 			_idle = 0.0
 	if seated:   # rising: follow the socket exactly; settling: ease down (a quick socket would drop it at once)
@@ -140,7 +232,10 @@ func _process(delta: float) -> void:
 			if _seat_shown - seat < 0.004:
 				_seat_shown = seat
 	if _open or lit > 0.0 or _move >= 0.0 or (seated and _seat_shown > 0.0):
-		queue_redraw()
+		# battery saver with Luna's nav4 (no float, no orbiting moon): a still icon is not drawn again
+		var still := _lite and _src != "nav3" and _move < 0.0 and _idle < 0.0 and lit == _drawn_lit and _seat_shown == _drawn_seat
+		if not still:
+			queue_redraw()
 	else:
 		set_process(false)
 
@@ -208,6 +303,12 @@ func _draw() -> void:
 	var i := _idle
 	var up := _seat_shown if seated else lit
 	_side = minf(size.x, size.y) * FILL * lerpf(CLOSED_K, 1.0, up) * big
+	_drawn_seat = _seat_shown
+	_drawn_lit = lit
+	if _src != "nav3":
+		_draw4(m, i, up)
+		draw_set_transform_matrix(Transform2D())
+		return
 	# the whole icon: pop / drop / hop / bob on the open move, a slow float while open
 	var s := 1.0
 	var sx := 1.0
@@ -369,3 +470,162 @@ func _draw_quests(m: float, i: float) -> void:
 		var s3 := _k(t3, [[0.0, 0.0], [0.16, 1.25], [0.26, 1.0]])
 		var a3 := _k(t3, [[0.0, 0.0], [0.16, 1.0], [0.52, 1.0], [0.65, 0.0]])
 		_part("tick_3", _xf(_centre("tick_3"), 0.0, Vector2(s3, s3)), Color(1, 1, 1, a3))
+
+# ---- round 4: Luna's nav4 set (icons/nav4) ----
+
+# a point of one piece's box: fx, fy = 0..1 across it (0.5, 1.0 = the middle of its bottom edge)
+func _piv(p: String, fx: float, fy: float) -> Vector2:
+	var r: Rect2 = _box.get(p, Rect2(0, 0, 1, 1))
+	return r.position + r.size * Vector2(fx, fy)
+
+func _draw4(m: float, i: float, up: float) -> void:
+	var s := 1.0
+	var dy := 0.0
+	_alpha = 1.0
+	if m >= 0.0:
+		s = _k(m, K4_POP)
+		dy = _k(m, K4_HOP)
+	elif _open and not _lite:   # a slow float while open (none on battery saver)
+		dy = -0.02 * (0.5 - 0.5 * cos(TAU * _time / 3.2))
+	var c := size * 0.5 + Vector2(0.0, dy * _side - lerpf(lift_closed, lift, up))
+	_base = Transform2D(0.0, Vector2(s, s), 0.0, c) * Transform2D(0.0, -Vector2(_side, _side) * 0.5)
+	var amp := 0.5 if _lite else 1.0   # battery saver: idles half as big
+	if _src == "nav4_whole":
+		_draw4_whole(m, i, amp)
+		return
+	match kind:
+		"store": _draw4_store(m, i, amp)
+		"heroes": _draw4_heroes(m, i, amp)
+		"battle": _draw4_battle(m, i, amp)
+		"modes": _draw4_modes(m, i, amp)
+		"quests": _draw4_quests(m, i, amp)
+
+# only the whole picture: a pop (the shared one above) and a glow; idle = a breath and a shine
+func _draw4_whole(m: float, i: float, amp: float) -> void:
+	var glow := 0.0
+	var br := 0.0
+	var su := -1.0
+	if m >= 0.0:
+		glow = _k(m, K4_GLOW)
+		su = (m - 0.3) / 0.6
+	elif i >= 0.0:
+		br = _k(i, K4_BREATHE) * amp
+		su = i / 0.8
+	var mid := _centre(WHOLE)
+	var sc := 1.0 + 0.04 * br
+	var xf := _xf(mid, 0.0, Vector2(sc, sc))
+	_part(WHOLE, xf)
+	if glow > 0.01:   # the same picture again, bright and a little bigger, fading: a soft bloom
+		_part(WHOLE, _xf(mid, 0.0, Vector2.ONE * (1.0 + 0.07 * glow)), Color(1.8, 1.8, 1.8, 0.45 * glow))
+	_shine(WHOLE, xf, su)
+
+# the vault pod: the lid lifts on its back edge, the gem flashes (and rides the lid when it sits on it)
+func _draw4_store(m: float, i: float, amp: float) -> void:
+	var lid := 0.0
+	var flash := 0.0
+	var su := -1.0
+	if m >= 0.0:
+		lid = _k(m - 0.15, K4_LID)
+		flash = _k(m - 0.25, K4_FLASH)
+		su = (m - 0.35) / 0.45
+	elif i >= 0.0:
+		lid = _k(i, K4_LID_IDLE) * amp
+		flash = _k(i - 0.1, K4_FLASH) * 0.5 * amp
+		su = i / 0.6
+	var lid_xf := _xf(_piv("lid", 0.5, 1.0), -0.1 * lid, Vector2.ONE, Vector2(0.0, -0.08 * lid))
+	_part("body")
+	_part("lid", lid_xf)
+	var lr: Rect2 = _box.get("lid", Rect2())
+	var on_lid := lr.has_point(_centre("gem"))
+	var gs := 1.0 + 0.25 * flash
+	var gem_xf := (lid_xf if on_lid else Transform2D()) * _xf(_centre("gem"), 0.0, Vector2(gs, gs))
+	var b := 1.0 + 1.6 * flash
+	_part("gem", gem_xf, Color(b, b, b, 1.0))
+	_shine("gem", gem_xf, su)
+
+# Rook's helmet: it tilts on its chin, the visor lights up (and glows), a shine runs across it
+func _draw4_heroes(m: float, i: float, amp: float) -> void:
+	var tilt := 0.0
+	var vis := 0.0
+	var su := -1.0
+	if m >= 0.0:
+		tilt = _k(m - 0.2, K4_TILT)
+		vis = _k(m - 0.3, K4_VISOR)
+		su = (m - 0.45) / 0.5
+	elif i >= 0.0:
+		tilt = _k(i, K4_TILT_IDLE) * amp
+		vis = _k(i, K4_VISOR_IDLE) * amp
+	var head := _xf(_piv("helmet", 0.5, 0.95), tilt, Vector2.ONE)
+	_part("helmet", head)
+	var b := 1.0 + 1.4 * vis
+	_part("visor", head, Color(b, b, b, 1.0))
+	if vis > 0.01:
+		_part("visor", head * _xf(_centre("visor"), 0.0, Vector2.ONE * (1.0 + 0.08 * vis)), Color(1.6, 1.6, 1.6, 0.4 * vis))
+	_shine("visor", head, su)
+
+# two blasters swing in from the sides and cross over the target, which pulses and sends out a ring
+func _draw4_battle(m: float, i: float, amp: float) -> void:
+	var inn := 0.0
+	var fade := 1.0
+	var pulse := 0.0
+	var recoil := 0.0
+	if m >= 0.0:
+		inn = _k(m, K4_IN)
+		fade = _k(m, K4_FADE_IN)
+		pulse = _k(m - 0.3, K4_PULSE)
+	elif i >= 0.0:
+		pulse = _k(i, K4_PULSE_IDLE) * amp
+		recoil = _k(i - 0.1, K4_RECOIL) * amp
+	var mid := _centre("target")
+	var ts := 1.0 + 0.18 * pulse
+	var tb := 1.0 + 0.8 * pulse
+	_part("target", _xf(mid, 0.0, Vector2(ts, ts)), Color(tb, tb, tb, 1.0))
+	_part("left", _xf(_centre("left"), -0.45 * inn, Vector2.ONE, Vector2(-0.35 * inn - 0.025 * recoil, 0.03 * recoil)), Color(1, 1, 1, fade))
+	_part("right", _xf(_centre("right"), 0.45 * inn, Vector2.ONE, Vector2(0.35 * inn + 0.025 * recoil, 0.03 * recoil)), Color(1, 1, 1, fade))
+	if m >= 0.4 and m < 1.05:
+		var t := (m - 0.4) / 0.65
+		draw_set_transform_matrix(_base)
+		draw_arc(mid * _side, _side * 0.5 * lerpf(0.4, 1.35, t), 0.0, TAU, 48, Color(TARGET_RED, 0.85 * (1.0 - t) * _alpha), 2.0, true)
+
+# the ring swings open round the planet, its light runs one way along the back and the other way along
+# the front (it reads as turning); the planet bobs
+func _draw4_modes(m: float, i: float, amp: float) -> void:
+	var rot := 0.0
+	var sy := 1.0
+	var bob := 0.0
+	var su := -1.0
+	if m >= 0.0:
+		rot = _k(m, K4_RING_ROT)
+		sy = _k(m, K4_RING_SY)
+		bob = _k(m - 0.2, K4_BOB)
+		su = (m - 0.3) / 0.7
+	elif i >= 0.0:
+		bob = _k(i, K4_BOB) * amp
+		su = i / 0.8
+	var pc := _centre("planet")
+	var ring := _xf(pc, rot, Vector2(1.0, sy))
+	_part("ring_back", ring)
+	_shine("ring_back", ring, 1.0 - su)   # (su < 0: 1 - su > 1, no shine)
+	_part("planet", _xf(pc, 0.0, Vector2.ONE, Vector2(0.0, 0.03 * bob)))
+	_part("ring_front", ring)
+	_shine("ring_front", ring, su)
+
+# the scroll unrolls a little along its long side, the medal swings on its ribbon and glints
+func _draw4_quests(m: float, i: float, amp: float) -> void:
+	var un := 1.0
+	var sw := 0.0
+	var su := -1.0
+	if m >= 0.0:
+		un = _k(m, K4_UNROLL)
+		sw = _k(m - 0.2, K4_SWING)
+		su = (m - 0.6) / 0.4
+	elif i >= 0.0:
+		un = lerpf(1.0, _k(i, K4_UNROLL_IDLE), amp)
+		sw = _k(i, K4_SWING_IDLE) * amp
+	var r: Rect2 = _box.get("scroll", Rect2(0, 0, 1, 1))
+	var scl := Vector2(un, 1.0) if r.size.x >= r.size.y else Vector2(1.0, un)
+	_part("scroll", _xf(_centre("scroll"), 0.0, scl))
+	var hang := _xf(_piv("ribbon" if _box.has("ribbon") else "medal", 0.5, 0.0), sw, Vector2.ONE)
+	_part("ribbon", hang)
+	_part("medal", hang)
+	_shine("medal", hang, su)
