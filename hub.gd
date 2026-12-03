@@ -400,11 +400,12 @@ func _xp_ring(b: Button) -> void:
 		# level badge, bottom-right
 		var bc := c + Vector2(r * 0.72, r * 0.72)
 		var txt := str(level)
-		var br := 8.0 if txt.length() < 2 else 9.5
+		# (level 100+ since the cap at 60 went, REVIEW-smalls.md: three digits ran over the old 9.5 circle)
+		var br := 8.0 if txt.length() < 2 else (9.5 if txt.length() < 3 else 11.0)
 		ring.draw_circle(bc, br, Color(0.04, 0.06, 0.17))
 		ring.draw_arc(bc, br, 0.0, TAU, 24, CYAN.lerp(PURPLE, f), 1.2, true)
 		var font := ring.get_theme_default_font()
-		var fs := 10
+		var fs := 10 if txt.length() < 3 else 9
 		var w := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 		ring.draw_string(font, bc + Vector2(-w * 0.5, fs * 0.36), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color.WHITE))
 	b.add_child(ring)
