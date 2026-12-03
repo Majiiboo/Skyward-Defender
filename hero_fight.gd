@@ -452,7 +452,29 @@ static func piece_path(id: String, piece: String) -> String:
 		var sp := PilotRig.fight_look_dir + piece + ".png"
 		if ResourceLoader.exists(sp):
 			return sp
+		var pp := _skin_parent(PilotRig.fight_look_dir) + piece + ".png"   # a colourway (skins/<skin>/<cw>/fight/) without a piece borrows its skin's own (Rook's Arcade / Toxic: the Neon pistol)
+		if pp.begins_with("res://") and ResourceLoader.exists(pp):
+			return pp
 	return "res://heroes/%s/fight/%s.png" % [id, piece]
+
+# a colourway's fight folder -> its skin's fight folder (".../skins/neon/arcade/fight/" -> ".../skins/neon/fight/"); "" when it is no colourway
+static func _skin_parent(d: String) -> String:
+	if not d.contains("/skins/"):
+		return ""
+	var rest := d.get_slice("/skins/", 1)   # "neon/arcade/fight/" (a colourway) or "neon/fight/" (the skin itself)
+	if rest.get_slice_count("/") < 4:
+		return ""
+	return d.get_slice("/skins/", 0) + "/skins/" + rest.get_slice("/", 0) + "/fight/"
+
+# whole-picture px of the worn look against the picture a piece was cut on: a borrowed normal flame is drawn
+# top_scale bigger on a look painted bigger (the same correction as the borrowed weapon), once per look
+static var _flame_k := {}
+static func _flame_scale(id: String, kit: Dictionary) -> float:
+	var key := id + "|" + PilotRig.fight_look_dir
+	if not _flame_k.has(key):
+		var own: bool = PilotRig.fight_look_dir == "" or id != PilotRig.fight_hero or not piece_path(id, "flame").begins_with("res://heroes/%s/fight/" % id)
+		_flame_k[key] = 1.0 if own else float(kit.get("top_scale", 1.0))
+	return _flame_k[key]
 
 # load every picture before the first draw (a texture first loaded inside _draw shows white)
 static func warm(id: String) -> void:
@@ -765,10 +787,11 @@ static func draw_flames(c: CanvasItem, s: State, pos: Vector2, height: float, al
 		return
 	var root := _root(s, pos, height)
 	var tx := tex(id, "flame")
+	var fk := _flame_scale(id, kit)
 	for i in (kit.jets as Array).size():
 		var flick := 0.86 + 0.14 * sin(s.t * 31.0 + i * 2.1) + 0.06 * sin(s.t * 53.0 + i)
 		var ln := (0.5 + 0.55 * maxf(s.trail, 0.0) - 0.25 * maxf(-s.trail, 0.0) + 0.25 * s.speed + 0.5 * sin(clampf(s.cast, 0.0, 1.0) * PI)) * flick
-		var size := Vector2(tx.get_width() * 1.5, tx.get_height() * 2.0 * ln)
+		var size := Vector2(tx.get_width() * 1.5, tx.get_height() * 2.0 * ln) * fk
 		if bool(kit.get("boot_jets", false)) and i < 2:   # jets in his boots: each flame rides its own leg
 			c.draw_set_transform_matrix(root * _leg(s, kit, i) * Transform2D(0.0, (kit.jets[i] as Vector2) - (kit["leg_l" if i == 0 else "leg_r"].at as Vector2)))
 		else:

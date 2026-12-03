@@ -104,6 +104,7 @@ func _initialize() -> void:
 	_check_night_round2()
 	_check_night_round4()
 	_check_night_round5()
+	_check_gameplay_polish()
 	_check_motion_core()
 	await _check_forge_guide()   # (it waits two frames for the Forge page to build itself)
 	await _check_home_sweep()    # (after it: Home is built on a test save and needs a few frames)
@@ -5322,3 +5323,26 @@ func _check_fx5_prep() -> void:
 	await process_frame
 	_expect(int(nd.get("n")) == 40, "fx5: every shape of Orbit, Tundra, Inkwell and Blaze draws (%d of 40)" % int(nd.get("n")))
 	nd.queue_free()
+
+# GAMEPLAY POLISH (REVIEW-gameplay-polish.md, 2026-12-03): the fight-side fixes of that round stay in
+func _check_gameplay_polish() -> void:
+	var bsrc := FileAccess.get_file_as_string("res://battle.gd")
+	var hsrc := FileAccess.get_file_as_string("res://hero_fight.gd")
+	# 1-2. Night Watch's ring is drawn for a wingmate's Night Watch; the Roar ring's centre is on him
+	_expect(bsrc.contains("and not (_ult_live > 0.0 and _ult_kind == \"watch\"):") and not bsrc.contains("_phantoms = 1   # (only so"), "polish: a wingmate's Night Watch draws its ring (no debug workaround)")
+	_expect(bsrc.contains("soldier_pos.y - rh * ROAR_MID, rw, rh)"), "polish: Luna's roar ring is centred on Blaze")
+	# 3-4. a colourway borrows its skin's pieces before his normal ones; a borrowed normal flame is scaled to the look
+	_expect(HeroFight._skin_parent("res://heroes/rook/skins/neon/arcade/fight/") == "res://heroes/rook/skins/neon/fight/" and HeroFight._skin_parent("res://heroes/rook/skins/neon/fight/") == "" and HeroFight._skin_parent("") == "", "polish: a colourway's parent skin folder")
+	_expect(hsrc.contains("Vector2(tx.get_width() * 1.5, tx.get_height() * 2.0 * ln) * fk") and hsrc.contains("static func _flame_scale("), "polish: a borrowed flame is drawn at the look's scale")
+	var was_h: String = PilotRig.fight_hero
+	var was_d: String = PilotRig.fight_look_dir
+	PilotRig.fight_hero = "rook"
+	PilotRig.fight_look_dir = "res://heroes/rook/skins/neon/arcade/fight/"
+	var arcade_gun := HeroFight.piece_path("rook", "top_sidearm")
+	var arcade_k := HeroFight._flame_scale("rook", HeroFight.kit_for("rook"))
+	PilotRig.fight_look_dir = ""
+	var plain_k := HeroFight._flame_scale("rook", HeroFight.kit_for("rook"))
+	PilotRig.fight_hero = was_h
+	PilotRig.fight_look_dir = was_d
+	_expect(arcade_gun == "res://heroes/rook/skins/neon/fight/top_sidearm.png", "polish: Rook Arcade carries the Neon pistol (%s)" % arcade_gun)
+	_expect(is_equal_approx(arcade_k, 1.2) and is_equal_approx(plain_k, 1.0), "polish: Rook Arcade's borrowed flame x1.2, plain Rook x1 (%.2f / %.2f)" % [arcade_k, plain_k])
