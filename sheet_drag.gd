@@ -40,6 +40,7 @@ var _dragging := false        # ... and took it
 var _start := Vector2.ZERO
 var _pull_from := 0.0         # the finger's height when the list was last scrolled (the pull counts from here)
 var _in_list := false
+var _inner_at := -1            # this press: 1 = a list inside the body under it is scrolled down, 0 = not, -1 = not looked yet
 var _grab_y := 0.0            # finger y when the drag began
 var _grab_off := 0.0          # the slider's y then
 var _last_y := 0.0
@@ -174,6 +175,23 @@ func _scrolled() -> bool:
 		return _test_scroll > 0
 	return sc != null and is_instance_valid(sc) and sc.scroll_y > 0.5
 
+# is there a vertical list inside the sheet (not the body's own) under point p that is scrolled down? (looked at only
+# when a pull would start, once a press: the deepest list claims, so this touch stays the list's)
+func _inner_scrolled(p: Vector2) -> bool:
+	if _inner_at >= 0:
+		return _inner_at == 1
+	_inner_at = 0
+	if panel == null or not is_instance_valid(panel) or not panel.is_inside_tree():
+		return false
+	for n in panel.find_children("*", "Control", true, false):
+		var ks := n as KineticScroll
+		if ks == null or ks == sc or ks.horizontal or not ks.is_visible_in_tree():
+			continue
+		if ks.scroll_y > 0.5 and ks.get_global_rect().has_point(p):
+			_inner_at = 1
+			return true
+	return false
+
 # one input event (from _input; smoke calls it directly, with `t` = the time in seconds). True = it was taken.
 func feed(ev: InputEvent, t: float = -1.0) -> bool:
 	if _synthetic or Gesture.sending() or not _active():
@@ -194,6 +212,7 @@ func feed(ev: InputEvent, t: float = -1.0) -> bool:
 			_start = mb.position
 			_pull_from = mb.position.y
 			_in_list = sc != null and is_instance_valid(sc) and sc.get_global_rect().has_point(mb.position)
+			_inner_at = -1
 			_last_y = mb.position.y
 			_last_t = now
 			_vel = 0.0
@@ -219,7 +238,8 @@ func feed(ev: InputEvent, t: float = -1.0) -> bool:
 			var dx: float = absf(mm.position.x - _start.x)
 			# the hand-over at the list top goes through Gesture: the sheet takes the touch only when nobody owns it
 			# (the list releases it when it reaches its top with the finger still pulling down)
-			if dy > SLOP and dy > dx and not (_in_list and _scrolled()) and Gesture.claim(self):
+			# (a list INSIDE the body under the finger, scrolled down, is the deepest list: it scrolls back up first)
+			if dy > SLOP and dy > dx and not (_in_list and _scrolled()) and not _inner_scrolled(_start) and Gesture.claim(self):
 				_begin(mm.position.y, now)
 			else:
 				_last_y = mm.position.y
