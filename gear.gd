@@ -58,9 +58,16 @@ func _ready() -> void:
 	if get_tree().root.has_meta("gear_hero"):   # Home's new-hero moment ("FLY WITH HIM"): open on that hero, as a tap on his face would
 		var gh := String(get_tree().root.get_meta("gear_hero"))
 		get_tree().root.remove_meta("gear_hero")
+		var gl := ""
+		if get_tree().root.has_meta("gear_look"):   # a Store Looks tile: open his Looks drawer on that look
+			gl = String(get_tree().root.get_meta("gear_look"))
+			get_tree().root.remove_meta("gear_look")
 		get_tree().create_timer(0.35).timeout.connect(func():
 			if is_inside_tree() and Heroes.ROSTER.has(gh):
-				_tap_hero(gh))
+				_tap_hero(gh)
+				if gl != "" and Heroes.owned(hero, gh):
+					_looks_sheet()
+					_looks_pick(gl))
 	_load()
 	for el in UIKit.ELEMENT_ICON:   # the Ability square draws these: loaded before the first draw (a locked hero showed a white square)
 		UIKit.element_icon(el)
@@ -376,13 +383,21 @@ func _build() -> void:
 		var crd := _side_square("Cards", "cards")
 		crd.pressed.connect(func(): HeroCards.show(self, _view_id, _read()))
 		stage.add_child(crd)
+		# his LOOKS (skins.gd): the drawer of skins and colourways he can wear (cosmetic only)
+		_looks_btn = _side_square("Looks", "looks")
+		_looks_btn.name = "LooksBtn"
+		_looks_btn.pressed.connect(_looks_sheet)
+		stage.add_child(_looks_btn)
+		_place_looks.call_deferred()   # (after the Loadout square found out whether it shows)
 		stage.resized.connect(func():
 			tal.position = Vector2(stage.size.x - 56.0, 6.0)
 			sts.position = Vector2(stage.size.x - 56.0, 92.0)
 			_kit_btn.position = Vector2(0.0, SLOT_PX + 30.0)
 			_abl_btn.position = Vector2(stage.size.x - 56.0, 264.0)
 			crd.position = Vector2(stage.size.x - 56.0, 178.0)   # always there, so it sits above the Ability square (which opens at stage 2)
-			_wing_btn.position = Vector2(0.0, SLOT_PX + 30.0 + 84.0))
+			_wing_btn.position = Vector2(0.0, SLOT_PX + 30.0 + 84.0)
+			_looks_btn.position = Vector2(0.0, SLOT_PX + 30.0 + 162.0)
+			_place_looks())
 	_paint_suit()
 	# the hero (heroes, dev172): name + element, passive and level, LEVEL UP, stars + EVOLVE
 	_hero_panel = UIKit.panel(10)
@@ -617,6 +632,7 @@ to raise it" % cap   # the cap follows the hero s step (Arsenal)
 	if _wing_btn:
 		_wing_btn.visible = not Heroes.wing_choices(hero).is_empty()
 		_wing_btn.queue_redraw()
+		_place_looks()
 	if _abl_btn:
 		_abl_btn.visible = Unlocks.open(_read(), "ability")
 		_abl_btn.modulate.a = 1.0 if (Heroes.ability_ups(hero, _view_id) > 0 or Heroes.shards(hero, _view_id) >= Heroes.ability_up_cost(hero, _view_id)) else 0.45   # dim until its first upgrade can be paid (it appears after stage 2, long before any shards)
@@ -1353,10 +1369,11 @@ class PilotShowcase extends Control:
 				swivel = move_toward(swivel, 0.0, delta * 0.8)   # drifts back to face you
 		# what depends on the hero and his tier (folders, pose, ring) is looked up only when they
 		# change: nothing is built or searched for every frame (review 2026-12-02)
-		var who_changed: bool = PilotRig.hero != _k_hero or PilotRig.hero_tier != _k_tier
+		var who_changed: bool = PilotRig.hero != _k_hero or PilotRig.hero_tier != _k_tier or PilotRig.look_dir != _k_look   # (a look put on: skins.gd)
 		if who_changed:
 			_k_hero = PilotRig.hero
 			_k_tier = PilotRig.hero_tier
+			_k_look = PilotRig.look_dir
 			_spin_ok = PilotRig.spin_ready()
 			var pp := PilotRig.pose_path()
 			if pp != _pose_path:
@@ -1414,6 +1431,7 @@ class PilotShowcase extends Control:
 	var _pose_span := Vector2(0.0, 1.0)
 	var _k_hero := "~"       # the hero / tier / facing the cached numbers below belong to
 	var _k_tier := -1
+	var _k_look := ""
 	var _k_spin := -9.0
 	var _k_face := -9.0
 	var _k_h := -1.0
@@ -1989,8 +2007,12 @@ func _round_face(ci: CanvasItem, tex: Texture2D, c: Vector2, r: float, alpha: fl
 
 # Luna's portrait when it exists, else his weapon picture as a stand-in
 func _hero_portrait(id: String) -> Texture2D:
+	var sk := Skins.portrait_path(id)   # the look he wears (skins.gd), when it has a portrait
+	if sk != "":
+		return load(sk)
 	# an evolved hero shows his tier portrait when Luna has painted it (dev189)
-	for k in range(PilotRig.look_tier(Heroes.tier(hero, id)), 1, -1):   # tier 2 portrait from 2 stars, tier 3 from 5 (Rudy)
+	var top_k := 1 if Skins.skin_of(Skins.worn(id)) == "basic" else PilotRig.look_tier(Heroes.tier(hero, id))   # (he chose Basic: no star portrait)
+	for k in range(top_k, 1, -1):   # tier 2 portrait from 2 stars, tier 3 from 5 (Rudy)
 		var tp := "res://heroes/%s/portrait_t%d.png" % [Heroes.art_id(id), k]   # (a hero without art borrows: Heroes.ART_OF)
 		if ResourceLoader.exists(tp):
 			return load(tp)
@@ -2137,6 +2159,10 @@ func _paint_hero_clean(id: String, own: bool) -> void:
 	for sq in [_abl_btn, _wing_btn, _kit_btn]:   # the side squares draw from the hero in view
 		if is_instance_valid(sq):
 			sq.queue_redraw()
+	if _looks_btn != null and is_instance_valid(_looks_btn):
+		_looks_btn.visible = own   # (his looks: only a hero you have)
+		_place_looks.call_deferred()
+		_looks_btn.queue_redraw()
 	call_deferred("_hold_hero_panel")
 	# his element, by name, as a button: the Elements explainer (2026-12-02, Rudy: "There was no introduction to
 	# elements"; ElementsChart "All elements": where he hits harder, his essence, where it drops)
@@ -2309,6 +2335,12 @@ func _side_square(text: String, kind: String) -> Button:
 					var cr := Rect2(-9, -13, 18, 26)
 					b.draw_style_box(UIKit.box((Cards.TYPE_COLOR.off if k == 0 else Cards.COLOR.fusion).darkened(0.25), Color(1, 1, 1, 0.85), 4.0, 1), cr)
 				b.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+			"looks":   # three swatches of his looks, fanned
+				var sw: Array = _looks_swatches(_view_id)
+				for i in 3:
+					var sc: Color = sw[i % sw.size()]
+					b.draw_circle(c + Vector2(-10.0 + i * 10.0, 2.0 - absf(i - 1.0) * -3.0), 9.0, Color(0.03, 0.05, 0.09))
+					b.draw_circle(c + Vector2(-10.0 + i * 10.0, 2.0 - absf(i - 1.0) * -3.0), 7.5, sc)
 			"loadout":
 				var act_kit := Loadouts.active(_read())
 				var n := str(act_kit + 1) if act_kit >= 0 else "-"   # no kit in use yet: a dash, not "0"
@@ -5192,3 +5224,300 @@ func _dbg_motion(what: String = "wswap") -> void:
 		_:
 			drone["support"] = "medic" if String(drone.get("support", "")) != "medic" else ""
 			_refresh_drone()
+
+# ------------------------------------------------------------------ LOOKS (skins.gd)
+# Rudy 2026-12-02: "more skins for the heroes, different themes, and different colours". A drawer from
+# the Looks square: his looks as tiles (picture, name), the colourways of each as dots under it (the art's
+# own average colour; a tap says its name), locked ones dimmed with where they come from. Tapping a look
+# shows it on the platform at once; EQUIP (the gold button) keeps it. Cosmetic only.
+var _looks_btn: Button = null
+var _lk_sel := ""          # the look tapped in the drawer (previewed on the platform)
+var _lk_grid: GridContainer = null
+var _lk_note: Label = null
+var _lk_main: Button = null
+var _lk_layer: Control = null
+var _lk_big: TextureRect = null   # the picked look, large, at the top of the drawer (the platform sits behind the dim)
+
+func _looks_swatches(id: String) -> Array:
+	var out: Array = []
+	if not Heroes.ROSTER.has(id):
+		return [UIKit.CYAN]
+	for e in Skins.looks(id):
+		out.append(Skins.swatch(id, String(e.key)))
+	if out.size() < 3:
+		out.append(Heroes.hero_color(id))
+	if out.size() < 3:
+		out.append(Heroes.element_color(Heroes.element_of(id)))
+	return out
+
+func _looks_sheet() -> void:
+	var id := _view_id
+	if not Heroes.owned(hero, id):
+		return
+	var data := _read()
+	Skins.sync(data)
+	_lk_sel = Skins.shown(data, id)
+	var r := UIKit.sheet_frame(self, _looks_closed, Color(Heroes.hero_color(id), 0.8))
+	_lk_layer = r.layer
+	_lk_layer.name = "LooksSheet"
+	var body: VBoxContainer = r.body
+	var top := HBoxContainer.new()
+	top.alignment = BoxContainer.ALIGNMENT_CENTER
+	top.add_child(UIKit.popup_title("%s  ·  Looks" % String(Heroes.ROSTER[id].name)))
+	body.add_child(top)
+	# try it on: the picked look shown big in the drawer itself (behind the drawer the platform is dimmed
+	# and blurred, too faint to judge a look by before paying for it)
+	_lk_big = TextureRect.new()
+	_lk_big.name = "LooksPreview"
+	_lk_big.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_lk_big.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_lk_big.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_lk_big.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var stand := Control.new()
+	stand.custom_minimum_size = Vector2(0, 200)
+	stand.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var hc := Heroes.hero_color(id)
+	stand.draw.connect(func():   # a pool of light behind him (rule 7)
+		var c := Vector2(stand.size.x * 0.5, stand.size.y * 0.55)
+		for i in 5:
+			stand.draw_circle(c, 96.0 - i * 16.0, Color(hc, 0.035 + 0.02 * i)))
+	stand.add_child(_lk_big)
+	body.add_child(stand)
+	_lk_grid = GridContainer.new()
+	_lk_grid.columns = 3
+	_lk_grid.add_theme_constant_override("h_separation", 10)
+	_lk_grid.add_theme_constant_override("v_separation", 10)
+	body.add_child(_lk_grid)
+	_lk_note = UIKit.label("", 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
+	_lk_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	body.add_child(_lk_note)
+	_lk_main = UIKit.gold_button("EQUIP")
+	_lk_main.name = "LooksMain"
+	_lk_main.pressed.connect(_looks_main)
+	(r.foot as VBoxContainer).add_child(_lk_main)
+	_looks_paint()
+
+func _looks_closed() -> void:
+	PilotRig._gear_sig = ""
+	PilotRig.set_gear(_read())   # the preview ends: he wears what is equipped
+	_paint_roster()
+	if _looks_btn != null and is_instance_valid(_looks_btn):
+		_looks_btn.queue_redraw()
+
+func _looks_pick(key: String) -> void:
+	_lk_sel = key
+	_looks_paint()
+
+func _looks_paint() -> void:
+	if _lk_grid == null or not is_instance_valid(_lk_grid):
+		return
+	var id := _view_id
+	var data := _read()
+	PilotRig.look_dir = Skins.dir_of(id, _lk_sel)   # the platform shows it at once (a preview: nothing is saved)
+	PilotRig._gear_sig = ""   # (so the next set_gear, whichever way the drawer goes, puts back what he has equipped)
+	if _lk_big != null and is_instance_valid(_lk_big):
+		var bp := _looks_pic(id, _lk_sel)
+		_lk_big.texture = bp
+		_lk_big.modulate = Color.WHITE
+	if _showcase != null and is_instance_valid(_showcase):
+		_showcase.queue_redraw()
+	for c in _lk_grid.get_children():
+		_lk_grid.remove_child(c)
+		c.queue_free()
+	var worn := Skins.shown(data, id)
+	for e in Skins.looks(id):
+		var keys: Array = [String(e.key)]
+		for cw in e.cws:
+			keys.append(String(cw.key))
+		var sel_here: bool = keys.has(_lk_sel)
+		var show_key: String = _lk_sel if sel_here else String(e.key)
+		_lk_grid.add_child(_looks_tile(id, data, e, keys, show_key, sel_here, worn))
+	# the gold button: EQUIP, WORN, a price, or where it comes from
+	var own := Skins.owned(data, id, _lk_sel)
+	var inf := Skins.info(id, _lk_sel)
+	_lk_main.disabled = false
+	_lk_main.icon = null
+	if _lk_sel == worn:
+		_lk_main.text = "WORN"
+		_lk_main.disabled = true
+	elif own:
+		_lk_main.text = "EQUIP"
+	elif Skins.parent_missing(data, id, _lk_sel) != "":   # a colourway needs its look first
+		_lk_main.text = "Get %s first" % Skins.parent_missing(data, id, _lk_sel)
+		_lk_main.disabled = true
+	elif String(inf.source) == "store":
+		_lk_main.text = "BUY  %d" % int(inf.price)
+		_lk_main.icon = UIKit.ic("ic_crystal", "ui_crystal")
+		_lk_main.add_theme_constant_override("icon_max_width", 22)
+	else:
+		_lk_main.text = Skins.source_text(id, _lk_sel)
+		_lk_main.disabled = true
+	var note := String(inf.name)
+	if String(inf.theme) != "" and String(inf.theme) != String(inf.name):
+		note = "%s  ·  %s" % [String(inf.theme), String(inf.name)]
+	if not Skins.has_fight(id, _lk_sel):
+		note += "  ·  Menus only for now"
+	_lk_note.text = note
+
+# a look's picture for the drawer: its pose, portrait or front frame (Rook's basic look has no portrait
+# of its own: his front turn frame)
+func _looks_pic(id: String, key: String) -> Texture2D:
+	var tp := Skins.tile_path(id, key)
+	if tp != "":
+		return load(tp)
+	if key == "basic":
+		for bp in ["res://pilot_turn/commander_1.png"]:
+			if ResourceLoader.exists(String(bp)):
+				return load(String(bp))
+	return null
+
+func _looks_tile(id: String, data: Dictionary, e: Dictionary, keys: Array, show_key: String, sel_here: bool, worn: String) -> Control:
+	var col := Heroes.hero_color(id)
+	var own := Skins.owned(data, id, show_key)
+	var glow := Skins.swatch(id, show_key)
+	var b := Button.new()
+	b.name = "Look_" + String(e.key)
+	b.focus_mode = Control.FOCUS_NONE
+	b.custom_minimum_size = Vector2(128, 214 if keys.size() > 1 else 176)   # (the dots row is 44 px: thumb-sized)
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for st in ["normal", "hover", "pressed", "focus", "disabled"]:
+		b.add_theme_stylebox_override(st, StyleBoxEmpty.new())
+	b.draw.connect(func():
+		var r := Rect2(Vector2.ZERO, b.size)
+		b.draw_style_box(UIKit.box(Color(UIKit.CARD_HI, 0.9), Color(col, 0.95) if sel_here else Color(1, 1, 1, 0.07), 16, 2 if sel_here else 1), r)
+		# a soft pool of light behind the picture (rule 7: no flat surface)
+		for i in 4:
+			b.draw_circle(Vector2(b.size.x * 0.5, 70.0), 52.0 - i * 10.0, Color(glow, 0.04 + 0.025 * i)))
+	b.pressed.connect(func(): _looks_pick(show_key))
+	var v := VBoxContainer.new()
+	v.set_anchors_preset(Control.PRESET_FULL_RECT)
+	v.offset_left = 4
+	v.offset_right = -4
+	v.offset_top = 6
+	v.offset_bottom = -6
+	v.add_theme_constant_override("separation", 3)
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(v)
+	var tr := TextureRect.new()
+	tr.texture = _looks_pic(id, show_key)
+	tr.custom_minimum_size = Vector2(0, 112)
+	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if not own:
+		tr.modulate = Color(0.45, 0.5, 0.6, 0.75)   # locked: dimmed
+	v.add_child(tr)
+	var inf := Skins.info(id, String(e.key))
+	var nm := UIKit.title(String(inf.name), 13, UIKit.TEXT if own else UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
+	nm.clip_text = true
+	nm.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(nm)
+	var own_look := Skins.owned(data, id, String(e.key))   # (the sub-label speaks for the look; the gold button for a colourway)
+	var sub := "Worn" if show_key == worn else ("" if own_look else Skins.source_text(id, String(e.key)))
+	var sl := UIKit.label(sub, 11, UIKit.GOLD if sub == "Worn" else UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
+	sl.clip_text = true
+	sl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(sl)
+	# the colourways: a dot each (the first dot = the look as painted). Each dot is a 44 px touch target
+	# (DESIGN-BAR); a tile holds three, so past three: two dots and a "+N" chip that steps through the rest
+	if keys.size() > 1:
+		var row := HBoxContainer.new()
+		row.alignment = BoxContainer.ALIGNMENT_CENTER
+		row.add_theme_constant_override("separation", 0)
+		var shown_keys: Array = keys.duplicate()
+		if keys.size() > 3:
+			var second: String = _lk_sel if keys.has(_lk_sel) and _lk_sel != String(keys[0]) else String(keys[1])
+			shown_keys = [keys[0], second]
+		for k in shown_keys:
+			var ck := String(k)
+			var d := Button.new()
+			d.name = "Cw_" + ck.replace("/", "_")
+			d.focus_mode = Control.FOCUS_NONE
+			d.custom_minimum_size = Vector2(44, 44)
+			for st in ["normal", "hover", "pressed", "focus"]:
+				d.add_theme_stylebox_override(st, StyleBoxEmpty.new())
+			var dc := Skins.swatch(id, ck)
+			var lit: bool = ck == _lk_sel
+			var mine: bool = Skins.owned(data, id, ck)
+			d.draw.connect(func():
+				var cc := d.size * 0.5
+				if lit:
+					d.draw_arc(cc, 12.0, 0.0, TAU, 28, UIKit.TEXT, 2.0, true)
+				d.draw_circle(cc, 8.0, Color(dc, 1.0 if mine else 0.4)))
+			d.pressed.connect(func():
+				_looks_pick(ck)
+				UIKit.toast(self, String(Skins.info(id, ck).name)))
+			row.add_child(d)
+		if keys.size() > 3:
+			var more := Button.new()
+			more.name = "CwMore_" + String(e.key)
+			more.focus_mode = Control.FOCUS_NONE
+			more.custom_minimum_size = Vector2(44, 44)
+			more.text = "+%d" % (keys.size() - 2)
+			more.add_theme_font_override("font", UIKit.title_font())
+			more.add_theme_font_size_override("font_size", 13)
+			more.add_theme_color_override("font_color", UIKit.SOFT)
+			for st in ["normal", "hover", "pressed", "focus"]:
+				more.add_theme_stylebox_override(st, StyleBoxEmpty.new())
+			more.pressed.connect(func():
+				var at := keys.find(_lk_sel)
+				var nk := String(keys[(at + 1) % keys.size()]) if at >= 1 else String(keys[1])
+				if at == keys.size() - 1:
+					nk = String(keys[1])
+				_looks_pick(nk)
+				UIKit.toast(self, String(Skins.info(id, nk).name)))
+			row.add_child(more)
+		v.add_child(row)
+	UIKit.press_fx(b)
+	return b
+
+func _looks_main() -> void:
+	var id := _view_id
+	var data := _read()
+	var why := ""
+	if Skins.owned(data, id, _lk_sel):
+		why = Skins.equip(data, id, _lk_sel)
+		if why == "":
+			_write_data(data)
+			Sfx.play("buy")
+			UIKit.toast(self, "%s on" % String(Skins.info(id, _lk_sel).name))
+	else:
+		why = Skins.buy(data, id, _lk_sel)
+		if why == "":
+			_write_data(data)
+			Sfx.play("buy")
+			UIKit.toast(self, "%s is yours" % String(Skins.info(id, _lk_sel).name))
+			_paint_wallet()
+	if why != "":
+		Sfx.play("locked")
+		UIKit.toast(self, why)
+	_looks_paint()
+
+# capture hook (tools/dev/capture.gd CAP_CALL="_dbg_looks|rook|ceremonial|1"): own and wear a look (a test save only), open the drawer
+func _dbg_looks(id: String = "rook", key: String = "", open: String = "1", pick: String = "") -> void:
+	var data := _read()
+	if key != "":
+		Skins.grant(data, id, key)
+		Skins.equip(data, id, key)
+		_write_data(data)
+	if Heroes.owned(Heroes.read(data), id) and _view_id != id:
+		_select_hero(id)
+	PilotRig._gear_sig = ""
+	PilotRig.set_gear(data)
+	if open == "1":
+		_looks_sheet()
+		if pick != "":
+			_looks_pick(pick)
+
+# the Looks square sits under the lowest square of the left column that shows (no hole where the
+# Wingmate or the Loadout is not open yet). Worked out from the squares' fixed places (Loadout at
+# SLOT_PX+30, Wingmate 84 below it), never from positions read mid-layout.
+func _place_looks() -> void:
+	if _looks_btn == null or not is_instance_valid(_looks_btn):
+		return
+	var y := SLOT_PX + 30.0
+	if _kit_btn != null and is_instance_valid(_kit_btn) and _kit_btn.visible:
+		y = SLOT_PX + 30.0 + 84.0
+	if _wing_btn != null and is_instance_valid(_wing_btn) and _wing_btn.visible:
+		y = SLOT_PX + 30.0 + 168.0
+	_looks_btn.position = Vector2(0.0, y)

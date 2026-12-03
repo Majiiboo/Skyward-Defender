@@ -106,9 +106,10 @@ static func gun() -> String:
 static var _gear_sig := ""   # what the figure was last set up for: the same again does nothing (it cost 13 ms a call, 2026-12-02)
 static func set_gear(save: Dictionary) -> void:
 	var duty := Heroes.selected(Heroes.read(save))
+	Skins.sync(save)   # the look each hero wears (skins.gd)
 	var g0 := GearData.read(save)
 	var w0: String = g0.equipped["Weapon"]
-	var sig := "%s|%d|%s|%s|%d|%s|%s|%s" % [duty, Heroes.tier(Heroes.read(save), duty), suit_for(save), w0, GearData.tier(GearData.level(g0, w0)), Heroes.element_of(duty), str(Heroes.tint(duty)), str(Heroes.fight_tint(duty))]
+	var sig := "%s|%d|%s|%s|%d|%s|%s|%s" % [duty, Heroes.tier(Heroes.read(save), duty), suit_for(save), w0, GearData.tier(GearData.level(g0, w0)), Heroes.element_of(duty), str(Heroes.tint(duty)), str(Heroes.fight_tint(duty)) + "|" + Skins.worn(duty)]
 	if sig == _gear_sig:
 		return
 	_gear_sig = sig
@@ -117,6 +118,8 @@ static func set_gear(save: Dictionary) -> void:
 	fight_tint = Heroes.fight_tint(duty)
 	hero_tint = Heroes.tint(duty)   # ... tinted in his own colour, so he reads as someone else
 	hero_tier = Heroes.tier(Heroes.read(save), duty)
+	look_dir = Skins.menu_dir(duty)   # an equipped look (skins.gd): its folder, "" = the star rule
+	fight_look_dir = Skins.fight_dir(duty) if fight_hero == duty else ""   # its fight pieces, when painted
 	var want := suit_for(save)
 	if want != suit:
 		suit = want
@@ -753,6 +756,8 @@ static var fight_hero := "rook"       # whose fight pieces (Heroes.fight_art_id)
 static var fight_tint := Color.WHITE
 static var hero_tint := Color.WHITE   # what a borrowed figure is multiplied by (white = his own art)
 static var hero_tier := 1   # his evolution tier (Heroes.tier): tier frames in heroes/<id>/t<k>/ when Luna paints them (dev189)
+static var look_dir := ""        # the equipped look's folder (Skins.menu_dir); "" = the star rule below
+static var fight_look_dir := ""  # the equipped look's fight pieces (Skins.fight_dir); "" = his normal pieces
 
 # which painted look a star count earns (Rudy, 2026-11-06): the base at 1 star, a minor change
 # at 2-4 (the tier 2 portrait, brighter lights and a rim in code), the BIG change (Luna's tier 3
@@ -768,6 +773,8 @@ static func look_tier(stars: int) -> int:
 
 # the folder of the frames to show: the highest painted tier his stars earn, else the base
 static func _hero_dir() -> String:
+	if look_dir != "":
+		return look_dir
 	for k in range(look_tier(hero_tier), 1, -1):
 		if ResourceLoader.exists("res://heroes/%s/t%d/turn_1.png" % [hero, k]):
 			return "res://heroes/%s/t%d/" % [hero, k]
@@ -852,6 +859,8 @@ static func pose_path() -> String:
 	var p := _hero_dir() + "pose.png"
 	if ResourceLoader.exists(p):
 		return p
+	if look_dir.contains("/skins/"):
+		return ""   # a skin without its own pose shows its turn frames, never the basic pose
 	p = "res://heroes/%s/pose.png" % hero
 	return p if ResourceLoader.exists(p) else ""
 

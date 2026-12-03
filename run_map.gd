@@ -1522,7 +1522,12 @@ func _round_face(ci: CanvasItem, tex: Texture2D, c: Vector2, r: float) -> void:
 func _portrait() -> Texture2D:
 	var h := Heroes.read(d)
 	var id := Heroes.selected(h)
-	for k in range(PilotRig.look_tier(Heroes.tier(h, id)), 1, -1):
+	Skins.sync(d)
+	var sk := Skins.portrait_path(id)   # the look he wears (skins.gd)
+	if sk != "":
+		return load(sk)
+	var top_k := 1 if Skins.skin_of(Skins.worn(id)) == "basic" else PilotRig.look_tier(Heroes.tier(h, id))   # (he chose Basic: no star portrait)
+	for k in range(top_k, 1, -1):
 		var tp := "res://heroes/%s/portrait_t%d.png" % [id, k]
 		if ResourceLoader.exists(tp):
 			return load(tp)

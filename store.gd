@@ -1530,6 +1530,10 @@ func _fill_shop_clean() -> void:
 	if Unlocks.open(d, "workshop"):   # parts once the Workshop is open
 		names.insert(1, "Parts")
 		lists.insert(1, PART_DEALS)
+	var look_items: Array = Skins.store_items(d)   # LOOKS (skins.gd): every painted skin and colourway sold for crystals
+	if not look_items.is_empty():
+		names.append("Looks")
+		lists.append([])
 	var deals_on: bool = Deals.open(d)   # Today: three deals that change every day (Deals)
 	if deals_on:
 		names.insert(0, "Today")
@@ -1559,6 +1563,9 @@ func _fill_shop_clean() -> void:
 			g.add_child(dsq)
 			di += 1
 		g.add_child(_item_square(UIKit.ic("tab_daily"), "New deals", "", _state_pill("Tomorrow", "plain", null, UIKit.SOFT), _small("Three a day, one of each"), 206.0, 88.0, 1.2, true))
+		return
+	if String(names[_shop_tab]) == "Looks":
+		_fill_looks(g, look_items)
 		return
 	var have := Parts.read(d)
 	var crystals := int(d.get("crystals", 0))
@@ -1912,10 +1919,18 @@ func _fill_main() -> void:
 	if Unlocks.open(d, "workshop"):   # parts once the Workshop is open
 		names.insert(0, "Parts")
 		lists.insert(0, PART_DEALS)
+	var look_items: Array = Skins.store_items(d)   # LOOKS (skins.gd): every painted skin and colourway, for crystals
+	if not look_items.is_empty():
+		names.append("Looks")
+		lists.append([])
 	_supply_tab = clampi(_supply_tab, 0, names.size() - 1)
 	_page.add_child(UIKit.sub_tabs(names, _supply_tab, func(i): var sd := signi(i - _supply_tab); _supply_tab = i; _fill("sub", sd)))
 	var sg := _wide_grid()
 	sg.columns = 3
+	if String(names[_supply_tab]) == "Looks":
+		sg.columns = 2
+		_fill_looks(sg, look_items)
+		return
 	var have := Parts.read(d)
 	var m := 0
 	for item in lists[_supply_tab]:
@@ -2289,3 +2304,47 @@ func _dbg_motion(what: String = "tab") -> void:
 
 static func _pod_col(tier: String) -> Color:   # the light of a pod's tier on its platform
 	return {"u": Color(0.3, 0.85, 0.9), "e": Color(0.72, 0.45, 1.0), "l": Color(1.0, 0.78, 0.3)}.get(tier, Color(0.4, 0.8, 1.0))
+
+# LOOKS (skins.gd; Rudy 2026-12-02: skins and colourways): every painted look sold for crystals, a tile
+# each (its picture, the hero and the look, the price or Owned). Cosmetic only: a look changes no number.
+func _fill_looks(g: GridContainer, items: Array) -> void:
+	var crystals := int(d.get("crystals", 0))
+	var n := 0
+	for it in items:
+		var x: Dictionary = it
+		var hid := String(x.hero)
+		var key := String(x.key)
+		var tp := Skins.tile_path(hid, key)
+		var tex: Texture2D = load(tp) if tp != "" else UIKit.ic("ic_gift")
+		var owned: bool = bool(x.owned)
+		var state := _state_pill("Owned", "plain", null, UIKit.SOFT) if owned else _price_pill(int(x.price), crystals >= int(x.price))
+		var b := _item_square(tex, String(Heroes.ROSTER[hid].name), "", state, _small(String(x.name)), 206.0, 96.0, n * 0.4)
+		b.name = "LookItem_%s_%s" % [hid, key.replace("/", "_")]
+		if owned:
+			b.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		else:
+			b.pressed.connect(func(): _open_look(hid, key))
+		g.add_child(b)
+		n += 1
+
+# a Looks tile opens that hero's Looks drawer with the look picked (a big picture to judge it by; its gold
+# BUY is the one place that spends the crystals: no stray tap while scrolling costs 300)
+func _open_look(hid: String, key: String) -> void:
+	Sfx.play("tap")
+	get_tree().root.set_meta("gear_page", 0)
+	get_tree().root.set_meta("gear_hero", hid)
+	get_tree().root.set_meta("gear_look", key)   # (gear.gd _ready opens the drawer on it)
+	UIKit.to_tab(self, "NavGear")
+
+# (kept for tests: buys at once, with no drawer)
+func _buy_look(hid: String, key: String) -> void:
+	d = Progress.read()
+	var why := Skins.buy(d, hid, key)
+	if why != "":
+		Sfx.play("locked")
+		_toast(why)
+		return
+	Progress.write(d)
+	Sfx.play("buy")
+	_toast("%s: %s is yours. Wear it from Heroes > Looks" % [String(Heroes.ROSTER[hid].name), String(Skins.info(hid, key).name)])
+	_fill()
