@@ -292,6 +292,19 @@ const LOOK_SETS := {
 			{"p": "tail", "at": Vector2(590, 720), "pv": Vector2(0.126, 0.61), "layer": "back", "kind": "trail", "amt": 0.7},
 		],
 	},
+	# Tundra's Neon Runner (cut_skin_fight.gd tundra_neon): fur-lined hood, ice clusters and pom-pom in the body
+	"tundra/neon": {
+		"origin": Vector2(520, 375), "len": 810.0,
+		"body":    {"at": Vector2(520, 375), "pv": Vector2(0.475, 0.225)},
+		"helmet":  {"at": Vector2(515, 260), "pv": Vector2(0.505, 0.565)},
+		"flipper": {"at": Vector2(380, 455), "pv": Vector2(0.922, 0.479)},
+		"arm":     {"at": Vector2(690, 390), "pv": Vector2(0.193, 0.857), "rot": 0.65, "top_rot": 0.65, "skew": -0.65, "hand": 0.88},
+		"leg_l":   {"at": Vector2(440, 620), "pv": Vector2(0.695, 0.077)},
+		"leg_r":   {"at": Vector2(620, 620), "pv": Vector2(0.393, 0.1)},
+		"jets":    [Vector2(475, 545), Vector2(600, 545)],   # the two jetpack nozzles
+		"splay": 0.0,                      # his legs are painted apart already
+		"top_scale": 1.13,                 # his normal picture is len 718
+	},
 	# Ember's Neon Runner (cut_skin_fight.gd ember_neon): green-violet head flame, leather jacket, wings and tail
 	"ember/neon": {
 		"origin": Vector2(510, 470), "len": 640.0,
@@ -566,7 +579,8 @@ static func _rifle(s: State, kit: Dictionary, aim: float, kick: float) -> Array:
 	else:
 		var key := PilotRig.fight_hero + "/weapon"
 		if not _tex.has(key):
-			_tex[key] = load("res://heroes/%s/weapon.png" % PilotRig.fight_hero)
+			var wp := "res://heroes/%s/weapon.png" % PilotRig.fight_hero   # not every hero has a side-view weapon picture
+			_tex[key] = load(wp) if ResourceLoader.exists(wp) else null
 		tx = _tex[key]
 	var top := _top()
 	if top != null:

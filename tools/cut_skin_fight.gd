@@ -108,6 +108,22 @@ const SPECS := {
 		},
 		"jets": [],
 	},
+	# Tundra (the polar bear): fur-lined hood with the ears his head; jacket, jetpack, both violet ice clusters and
+	# the pom-pom tail his body; left arm out, right arm raised; legs with the spiked sneakers
+	"tundra_neon": {
+		"src": "res://art_src/skins_in/tundra_neon_fight_whole.png",
+		"out": "res://heroes/tundra/skins/neon/fight/",
+		"origin": Vector2(520, 375), "len": 810.0,   # hood top (105) to soles (915)
+		"pieces": {
+			"helmet": {"pivot": Vector2(515, 260), "poly": [Vector2(348, 250), Vector2(353, 180), Vector2(385, 148), Vector2(440, 123), Vector2(520, 103), Vector2(600, 113), Vector2(658, 148), Vector2(670, 200), Vector2(660, 250), Vector2(650, 320), Vector2(640, 347), Vector2(590, 372), Vector2(520, 380), Vector2(450, 374), Vector2(400, 352), Vector2(363, 312)]},
+			"body": {"pivot": Vector2(520, 375), "poly": [Vector2(328, 380), Vector2(380, 343), Vector2(450, 372), Vector2(520, 378), Vector2(590, 370), Vector2(650, 328), Vector2(700, 298), Vector2(732, 330), Vector2(722, 380), Vector2(682, 420), Vector2(692, 500), Vector2(682, 570), Vector2(652, 602), Vector2(560, 642), Vector2(480, 642), Vector2(400, 622), Vector2(380, 560), Vector2(400, 470), Vector2(338, 430)]},
+			"flipper": {"pivot": Vector2(380, 455), "poly": [Vector2(106, 470), Vector2(128, 428), Vector2(190, 413), Vector2(260, 403), Vector2(320, 398), Vector2(382, 418), Vector2(402, 460), Vector2(382, 507), Vector2(320, 517), Vector2(240, 517), Vector2(170, 507), Vector2(118, 502)]},
+			"arm": {"pivot": Vector2(690, 390), "hand": Vector2(850, 180), "poly": [Vector2(638, 400), Vector2(658, 358), Vector2(698, 318), Vector2(738, 278), Vector2(758, 228), Vector2(788, 168), Vector2(830, 133), Vector2(882, 138), Vector2(912, 180), Vector2(907, 232), Vector2(862, 272), Vector2(822, 342), Vector2(782, 382), Vector2(732, 422), Vector2(680, 432)]},
+			"leg_l": {"pivot": Vector2(440, 620), "poly": [Vector2(380, 598), Vector2(500, 598), Vector2(507, 700), Vector2(472, 722), Vector2(467, 762), Vector2(457, 882), Vector2(400, 897), Vector2(288, 882), Vector2(288, 820), Vector2(328, 760), Vector2(368, 700)]},
+			"leg_r": {"pivot": Vector2(620, 620), "poly": [Vector2(540, 600), Vector2(682, 588), Vector2(702, 680), Vector2(692, 740), Vector2(732, 800), Vector2(747, 882), Vector2(700, 917), Vector2(600, 907), Vector2(558, 862), Vector2(558, 762), Vector2(538, 700)]},
+		},
+		"jets": [Vector2(475, 545), Vector2(600, 545)],
+	},
 	# Ember (the dragon): head with horns and the green-violet head flame, leather jacket and belt his body, the
 	# two wings and the tail extras (as on his normal rig); no jets, he flies on his wings
 	"ember_neon": {
