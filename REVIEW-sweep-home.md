@@ -66,3 +66,16 @@ None. All three reported problems were real.
 - "What's new" was not touched (not this job's to edit): the Fuel rename may deserve a line there.
 - The old, unused Home layout got the same changes so the two stay alike, but it was not run.
 - Luna's Rook Neon Runner renders were not looked at here (not part of this job).
+
+## Fixed after review
+One finding, real, but not in a Home file, so it is handed to the lead and not edited here:
+- **Two names for one currency.** Home now says Fuel, but three screens still call it power: the
+  Campaign's PLAY button ("PLAY · 5 power"), the "where do I get this" sheet (title "Power") and the
+  lost-bounty line at the end of a fight ("Your 5 power is back."). Checked in this branch: all three
+  are still there. Changes for the lead (only the shown words; the id "power" stays everywhere):
+  - stage_map.gd:1169 `"PLAY   ·   %d power" % cost` -> `"PLAY   ·   %d %s" % [cost, Energy.WORD.to_lower()]`
+  - sources.gd:23 NAMES `"power": "Power"` -> `"power": Energy.WORD`
+  - battle.gd:3854 (end screen, not the fight HUD) `"Not this time. Your %d power is back." % back`
+    -> `"Not this time. Your %d %s is back." % [back, Energy.WORD.to_lower()]`
+  - settings.gd:229 and 248 are developer-only lines and can stay.
+Smoke: SMOKE OK after the merge of main and the Home builder's branch.
