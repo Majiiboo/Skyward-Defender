@@ -677,7 +677,7 @@ func _month_card() -> void:
 	var t := UIKit.title("30-day track", 18, UIKit.TEXT)
 	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(t)
-	head.add_child(UIKit.label("Day %d of %d" % [n, Monthly.DAYS], 12, UIKit.SOFT))
+	head.add_child(UIKit.label("%d of %d days" % [n, Monthly.DAYS], 12, UIKit.SOFT))   # ("Day 0 of 30" before the first day read as a fault)
 	v.add_child(head)
 	var bar := Control.new()
 	bar.custom_minimum_size = Vector2(0, 6)
@@ -1936,6 +1936,20 @@ func _tips() -> void:
 		hl.append("deals")
 	Hints.show(self, hl)
 
+# capture hook: the "ask once" sheet of a big crystal spend (CAP_CALL="_dbg_confirm")
+func _dbg_confirm() -> void:
+	await _spend_ok(300, "Open the Legendary Pod?", "Open")
+
+# capture hook: the unlock moments the Store shows (CAP_CALL="_dbg_moment|chip:splitter", "hero:orbit", "speed")
+func _dbg_moment(what: String = "speed") -> void:
+	match what.get_slice(":", 0):
+		"chip":
+			_chip_moment(what.get_slice(":", 1))
+		"hero":
+			_hero_joins(what.get_slice(":", 1))
+		_:
+			Moment.show(self, {"title": "Speed Pack", "chip": "UNLOCKED", "col": UIKit.GOLD, "tex": UIKit.ic("ic_energy", "ui_energy"), "text": "Fights can now run at double speed."})
+
 # capture hook: the Daily Spin sheet
 func _dbg_spin() -> void:
 	SpinSheet.show(self)
@@ -2424,7 +2438,7 @@ func _fill_event() -> void:
 	hv.alignment = BoxContainer.ALIGNMENT_CENTER
 	hv.add_theme_constant_override("separation", 2)
 	hv.add_child(UIKit.title("%s event tokens" % UIKit.num(Events.tokens(d)), 20, UIKit.GOLD))
-	var sub := UIKit.label(("Earn them in the weekly event (Modes). %s: %s left." % [String(Events.theme().name), Events.left_text()]) if Events.open(d) else "The weekly event opens after stage %d." % Events.EVENT_FROM, 12, UIKit.SOFT)
+	var sub := UIKit.label(("Win them in %s (Modes). %s left." % [String(Events.theme().name), Events.left_text()]) if Events.open(d) else "The weekly event opens after stage %d." % Events.EVENT_FROM, 12, UIKit.SOFT)
 	sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hv.add_child(sub)
 	hh.add_child(hv)
