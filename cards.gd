@@ -143,7 +143,7 @@ const KIND := {
 	"magnet": "util", "salvage": "util",
 }
 const KIND_ORDER := ["off", "def", "heal", "util", "hero", "base", "evo"]
-const KIND_NAME := {"off": "Offense", "def": "Defense", "heal": "Healing", "util": "Utility", "hero": "Hero", "base": "Base", "evo": "Evolutions"}
+const KIND_NAME := {"off": "Offence", "def": "Defence", "heal": "Healing", "util": "Utility", "hero": "Hero", "base": "Base", "evo": "Evolutions"}
 
 static func kind_of(id: String) -> String:
 	if FUSIONS.has(id) or BONDS.has(id):

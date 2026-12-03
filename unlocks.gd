@@ -233,31 +233,31 @@ static func milestones(save: Dictionary) -> Array:
 			out.append({"id": id, "name": String(u.name), "stage": maxi(DRONE_STAGE_GUESS, cleared + 1) + (1 if plv < int(u.level) - 2 else 0), "when": "pilot Lv.%d" % int(u.level), "pic": pic(id), "where": String(u.get("where", "home"))})
 			continue
 		var s := stage_of(id)
-		out.append({"id": id, "name": String(u.name), "stage": s, "when": "stage %d" % s, "pic": pic(id), "where": String(u.get("where", "home"))})
+		out.append({"id": id, "name": String(u.name), "stage": s, "when": "after stage %d" % s, "pic": pic(id), "where": String(u.get("where", "home"))})
 	var have_bld: Dictionary = Base.read(save).levels   # (every base starts with the Shield Generator: never "next" when it stands)
 	for bid in Base.ORDER:   # a new building (the Base tab)
 		var bf := int(Base.BUILDINGS[bid].from)
 		if su <= bf and not have_bld.has(String(bid)):
-			out.append({"id": "bld_" + String(bid), "name": String(Base.BUILDINGS[bid].name), "stage": bf, "when": "stage %d" % bf, "pic": UIKit.ic(String(Base.BUILDINGS[bid].icon)), "where": "base"})
+			out.append({"id": "bld_" + String(bid), "name": String(Base.BUILDINGS[bid].name), "stage": bf, "when": "after stage %d" % bf, "pic": UIKit.ic(String(Base.BUILDINGS[bid].icon)), "where": "base"})
 	for i in Base.SLOT_OPENS_AFTER.size():   # a base slot
 		var ss := int(Base.SLOT_OPENS_AFTER[i])
 		if ss > 0 and su <= ss:
-			out.append({"id": "slot_%d" % i, "name": "Base slot %d" % (i + 1), "stage": ss, "when": "stage %d" % ss, "pic": UIKit.ic("ic_base"), "where": "base"})
+			out.append({"id": "slot_%d" % i, "name": "Base slot %d" % (i + 1), "stage": ss, "when": "after stage %d" % ss, "pic": UIKit.ic("ic_base"), "where": "base"})
 	for a in range(1, StageData.AREAS.size()):   # a new planet
 		if su <= a * 10:
-			out.append({"id": "planet_%d" % a, "name": String(StageData.AREAS[a].name), "stage": a * 10, "when": "stage %d" % (a * 10), "pic": UIKit.ic("modes_planet"), "where": "home"})
+			out.append({"id": "planet_%d" % a, "name": String(StageData.AREAS[a].name), "stage": a * 10, "when": "after stage %d" % (a * 10), "pic": UIKit.ic("modes_planet"), "where": "home"})
 	if Heroes.gift_locked(save, Heroes.GIFT_HERO):   # the hero the first boss gives
-		out.append({"id": "gift_hero", "name": String(Heroes.ROSTER[Heroes.GIFT_HERO].name), "stage": Heroes.GIFT_STAGE, "when": "stage %d" % Heroes.GIFT_STAGE, "pic": UIKit.ic("tab_hero"), "where": "heroes"})
+		out.append({"id": "gift_hero", "name": String(Heroes.ROSTER[Heroes.GIFT_HERO].name), "stage": Heroes.GIFT_STAGE, "when": "after stage %d" % Heroes.GIFT_STAGE, "pic": UIKit.ic("tab_hero"), "where": "heroes"})
 	if open(save, "run"):   # the NEXT Expedition to play, only while its campaign gate is still ahead (Runs.OPEN_AT: that stage reached, so one less cleared)
 		var ni := Runs.done(save)
 		if ni < Runs.OPEN_AT.size():
 			var es := int(Runs.OPEN_AT[ni]) - 1
 			if cleared < es:
-				out.append({"id": "exp_%d" % (ni + 1), "name": "Expedition %d" % (ni + 1), "stage": es, "when": "stage %d" % es, "pic": pic("run"), "where": "modes"})
+				out.append({"id": "exp_%d" % (ni + 1), "name": "Expedition %d" % (ni + 1), "stage": es, "when": "after stage %d" % es, "pic": pic("run"), "where": "modes"})
 	for r in Chips.RARITIES:   # a chip rarity in the weapon's shop
 		var rs := int(Chips.RARITY[r].stage)
 		if rs > 0 and su <= rs:
-			out.append({"id": "chips_" + String(r), "name": "%s chips" % String(Chips.RARITY[r].name), "stage": rs, "when": "stage %d" % rs, "pic": UIKit.ic("chip_core"), "where": "heroes"})
+			out.append({"id": "chips_" + String(r), "name": "%s chips" % String(Chips.RARITY[r].name), "stage": rs, "when": "after stage %d" % rs, "pic": UIKit.ic("chip_core"), "where": "heroes"})
 	for i in out.size():   # (a tie keeps the order above, the systems first: sort_custom alone may swap equal stages)
 		(out[i] as Dictionary)["n"] = i
 	out.sort_custom(func(x: Dictionary, y: Dictionary) -> bool: return int(x.stage) < int(y.stage) or (int(x.stage) == int(y.stage) and int(x.n) < int(y.n)))

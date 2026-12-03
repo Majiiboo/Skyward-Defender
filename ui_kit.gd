@@ -533,6 +533,8 @@ static func amount(icon: Texture2D, n: int, col: Color, px: float = 18.0, font: 
 	return h
 
 static func num(n: int) -> String:
+	if n >= 1000000:
+		return "%.1fM" % (n / 1000000.0)
 	return str(n) if n < 10000 else "%.1fk" % (n / 1000.0)
 
 # the same coins + crystals wallet at the top of every menu page (Store, Quests, Gear)
