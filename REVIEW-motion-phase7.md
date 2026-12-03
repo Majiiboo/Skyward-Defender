@@ -30,7 +30,7 @@ Nothing was installed on the phone and nothing was pushed.
   (it needs the game's own drawing surface and, on older phones, a window field that JavaClassWrapper cannot
   set). Route 1 is kept in native.gd as the fallback for haptics and the animator scale if an APK is ever built
   without the plugin.
-- **Route 2 (our own plugin) is what the APK uses**: `android_plugin/` (one Kotlin file, about 170 lines,
+- **Route 2 (our own plugin) is what the APK uses**: `android_plugin/` (one Kotlin file, 156 lines,
   no third-party code), built to `addons/starhold_native/bin/StarholdNative.aar` (5.5 KB). It asks for the
   frame rate on the game's own surface (Surface.setFrameRate, "only if seamless", so the panel never blanks;
   older phones: the window's preferred display mode), plays View.performHapticFeedback, reads the panel's top
