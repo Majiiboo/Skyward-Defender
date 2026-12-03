@@ -3162,9 +3162,11 @@ func _weapon_sheet(wlayer: Control, slide: bool = true) -> VBoxContainer:
 	layer.add_child(slider)
 	dim.pressed.connect(func():
 		dim.disabled = true
+		var fling: float = float(layer.get_meta("fling_v", 0.0))   # let go of a drag with a flick: it keeps the finger's speed
+		var secs: float = clampf(640.0 / fling, 0.1, 0.18) if fling > 0.0 else 0.18
 		var tw := slider.create_tween().set_parallel(true)
-		tw.tween_property(slider, "position:y", 640.0, 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-		tw.tween_property(dim, "modulate:a", 0.0, 0.18)
+		tw.tween_property(slider, "position:y", maxf(slider.position.y, 0.0) + 640.0, secs).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT if fling > 0.0 else Tween.EASE_IN)
+		tw.tween_property(dim, "modulate:a", 0.0, secs)
 		tw.chain().tween_callback(layer.queue_free))
 	if slide:
 		dim.modulate.a = 0.0
@@ -3186,11 +3188,18 @@ func _weapon_sheet(wlayer: Control, slide: bool = true) -> VBoxContainer:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 10)
 	sheet.add_child(v)
-	var grip := ColorRect.new()   # the handle: this is a drawer, tap outside it to shut it
+	var grip := ColorRect.new()   # the handle: this is a drawer, drag it down (or tap outside) to shut it
 	grip.color = Color(1, 1, 1, 0.5)
 	grip.custom_minimum_size = Vector2(44, 4)
 	grip.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	v.add_child(grip)
+	# drag it down to close (sheet_drag.gd): a lip below the screen so a pull upwards shows no gap
+	ss.content_margin_bottom += SheetDrag.LIP
+	sheet.offset_bottom = SheetDrag.LIP
+	sheet.set_meta("lip", true)
+	SheetDrag.attach(layer, dim, slider, sheet, null, func():
+		if is_instance_valid(dim) and not dim.disabled:
+			dim.pressed.emit())
 	return v
 
 # what the Mastery button opens: how it fires, its mastery, the level cap, the reset
