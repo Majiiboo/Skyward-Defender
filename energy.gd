@@ -5,7 +5,11 @@ extends RefCounted
 # Every way into a battle (Home, Modes, Stage Map, Quests, the end screen's Next / Retry)
 # calls try_play() first; Patrol's Collect calls try_spend(PATROL_COST).
 # Save: "energy": tokens, "energy_t": unix time the next token started counting from.
+# THE PLAYER'S WORD IS "FUEL" (2026-12-02 sweep): "power" also meant the hero's POWER rating and the power
+# cards, so the currency got its own word (same lightning icon). Every screen takes it from WORD; the code
+# keeps saying energy / power tokens.
 
+const WORD := "Fuel"
 const MAX := 60
 const REGEN_S := 360.0          # one token every 6 minutes (empty to full in 6 hours)
 const STAGE_COST := 5
@@ -84,7 +88,7 @@ static func refill(save: Dictionary) -> bool:
 static func clock(seconds: int) -> String:
 	return "%d:%02d" % [seconds / 60, seconds % 60]
 
-# The "not enough power" box: what you have, when the next one comes, a crystal refill.
+# The "not enough fuel" box: what you have, when the next one comes, a crystal refill.
 static func show_short(parent: Control, need: int) -> void:
 	var s := Progress.read()
 	var have := update(s)
@@ -93,11 +97,11 @@ static func show_short(parent: Control, need: int) -> void:
 	# for it; when you cannot, its price shows red as a chip (the family rule) and there is no button to press.
 	var bolt: Texture2D = load("res://icons/ic_bolt.svg")
 	var can_pay: bool = int(s.get("crystals", 0)) >= REFILL_PRICE
-	var o := {"title": "Not enough power", "pic": bolt, "pic_px": 56, "pic_col": Color(0.44, 0.94, 0.72),
+	var o := {"title": "Not enough %s" % WORD.to_lower(), "pic": bolt, "pic_px": 56, "pic_col": Color(0.44, 0.94, 0.72),
 		"bar": [float(have), float(need), "%d / %d  ·  next in %s" % [have, need, clock(next_in(s))]],
 		"close": "OK"}
 	if can_pay:
-		o["main"] = ["+%d POWER  ·  %d CRYSTALS" % [REFILL, REFILL_PRICE], func():
+		o["main"] = ["+%d %s  ·  %d CRYSTALS" % [REFILL, WORD.to_upper(), REFILL_PRICE], func():
 			var s2 := Progress.read()
 			if refill(s2):
 				Progress.write(s2)

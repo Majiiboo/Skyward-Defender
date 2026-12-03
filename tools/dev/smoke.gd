@@ -97,6 +97,7 @@ func _initialize() -> void:
 	_check_nav4()
 	_check_fight_sweep()
 	await _check_forge_guide()   # (last: it waits two frames for the Forge page to build itself)
+	await _check_home_sweep()    # (after it: Home is built on a test save and needs a few frames)
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
 
@@ -4307,3 +4308,73 @@ func _check_nav4() -> void:
 		if not ResourceLoader.exists(NavIcon.DIR4 + k + ".png"):
 			_expect(s == "nav3", "nav icon %s: nav3 while icons/nav4/%s.png is not there" % [k, k])
 	_expect(NavIcon.pictures_ready(), "NavIcon.pictures_ready() with the pictures in the project")
+
+# THE HOME SWEEP (2026-12-02, REVIEW-sweep-home.md): the coin pill follows the save, the pods sheet keeps its pod
+# open, PLAY charges nothing while a change is under way, fuel (Energy.WORD) shows once a stage costs, the side
+# column's buttons carry their word, the calendar and the gift show only with something to claim, the enemy chip
+# says "Enemies". Builds Home on a test save (its own folder: override.cfg) and puts the save that was there back.
+func _check_home_sweep() -> void:
+	var hub_s: GDScript = load("res://hub.gd")
+	var dev0: bool = DevTools.on
+	DevTools.on = false
+	_expect(Energy.WORD == "Fuel", "the fuel word is Energy.WORD")
+	_expect(not hub_s.fuel_shown({"stage_unlocked": Energy.FREE_STAGES}) and hub_s.fuel_shown({"stage_unlocked": Energy.FREE_STAGES + 1}), "fuel shows on Home from stage %d, the first that costs" % (Energy.FREE_STAGES + 1))
+	var today := Progress.today()
+	var fresh := {"stage_unlocked": 2}
+	_expect(hub_s.rail_claim("GiftsButton", fresh) and not hub_s.rail_claim("DailyButton", fresh), "Home rail: a new day shows Gifts (the daily gift waits), not Daily (no mission done)")
+	_expect(hub_s.gifts_go(fresh) == ["NavStore", "store_tab", 0], "Gifts opens the Store tab that holds the daily gift")
+	var offer := {"stage_unlocked": 2, "attend": {"day": 2, "last": today}, "stage_offer_dot": true}
+	_expect(hub_s.rail_claim("GiftsButton", offer) and hub_s.gifts_go(offer) == ["NavStore", "store_tab", 1, "offers_tab", 3], "Gifts opens Offers > Stage for a new stage offer")
+	var none := {"stage_unlocked": 2, "attend": {"day": 2, "last": today}}
+	_expect(not hub_s.rail_claim("GiftsButton", none), "Gifts hides when the Store holds nothing to claim")
+	var dd := {"stage_unlocked": 2}
+	var ms := Progress.daily(dd)
+	if not ms.is_empty():
+		var m0: Dictionary = ms[0].def
+		dd.daily.base[m0.stat] = float(dd.daily.base.get(m0.stat, 0.0)) - float(m0.goal)
+		_expect(hub_s.rail_claim("DailyButton", dd), "Daily shows when a daily mission waits to be claimed")
+	# Home itself: stage 3 (every stage it offers is free), a new day (the daily gift waits), no daily mission done
+	var keep := Progress.read()
+	Progress.write({"stage_unlocked": 3, "coins": 1234, "crystals": 55, "energy": Energy.MAX, "energy_t": Time.get_unix_time_from_system(), "hints_on": false})
+	var hub: Control = (load("res://hub.tscn") as PackedScene).instantiate()
+	root.add_child(hub)
+	for i in 4:
+		await process_frame
+	var eb: Button = hub._energy_btn
+	_expect(eb != null and not eb.visible, "Home: no fuel counter while every stage is free")
+	var iw := hub.find_child("IntelWord", true, false) as Label
+	_expect(iw != null and iw.text == "Enemies" and iw.is_visible_in_tree(), "Home: the enemy chip says Enemies")
+	var pods: Button = hub._find_button(hub, "ChestButton")
+	var tag: Node = pods.get_node_or_null("FootTag") if pods != null else null
+	_expect(tag != null and (tag.get_child(0) as Label).text == "PODS", "Home: the pods button carries its word")
+	var gifts: Button = hub._find_button(hub, "GiftsButton")
+	var daily: Button = hub._find_button(hub, "DailyButton")
+	_expect(gifts != null and gifts.visible and gifts.get_node_or_null("FootTag") != null and daily != null and not daily.visible, "Home: Gifts shows with its word (the daily gift waits), the calendar hides (nothing to claim)")
+	var sv := Progress.read()
+	sv["coins"] = 777
+	Progress.write(sv)
+	hub._on_energy_changed()
+	_expect(String(hub._coin_btn.text) == "777", "Home: the coin pill follows the save (shows %s)" % String(hub._coin_btn.text))
+	hub._chest_popup()
+	var prop: HomeProp = pods.get_node_or_null("Prop") as HomeProp if pods != null else null
+	_expect(prop != null and prop.hold, "Home: the pod stays open while its sheet shows")
+	hub._hide_panels()
+	_expect(prop != null and not prop.hold, "Home: the pod settles once its sheet goes")
+	sv = Progress.read()
+	sv["stage_unlocked"] = 10
+	sv["selected_stage"] = 6
+	Progress.write(sv)
+	hub._load_save()
+	hub._on_energy_changed()
+	_expect(eb != null and eb.visible, "Home: the fuel counter shows once a stage costs")
+	var play: Button = hub._find_button(hub, "PlayButton")
+	var e0: int = Energy.update(Progress.read())
+	hub._transitioning = true
+	if play != null:
+		play.pressed.emit()
+	_expect(play != null and Energy.update(Progress.read()) == e0 and not play.disabled and int(hub.stage) == 6, "Home: PLAY charges no fuel while a page is changing (%d -> %d)" % [e0, Energy.update(Progress.read())])
+	hub._transitioning = false
+	hub.queue_free()
+	await process_frame
+	Progress.write(keep)
+	DevTools.on = dev0
