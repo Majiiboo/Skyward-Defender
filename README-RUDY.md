@@ -1,7 +1,7 @@
 # Skybound Defender — source package for Rudy
 
 This is the full Godot project for the game you have been playtesting.
-Build 1.0-dev436 (version/code=436 and version/name="1.0-dev436" in export_presets.cfg). The phone installs over an existing app only if the version code is HIGHER than the installed one and the APK is signed with the same key. Each push raises the build by the number of updates it carries (dev167 + 4 updates = dev171).
+Build 1.0-dev442 (version/code=442 and version/name="1.0-dev442" in export_presets.cfg). The phone installs over an existing app only if the version code is HIGHER than the installed one and the APK is signed with the same key. Each push raises the build by the number of updates it carries (dev167 + 4 updates = dev171).
 Package name: com.skybound.defender. Main scene: hub.tscn (the Home screen).
 
 ## What you need to open it
@@ -2188,6 +2188,20 @@ Other useful files:
 - menu_style.gd / menu_anim.gd — shared button look and press animation.
 - export_presets.cfg — the Android export settings. Do not change the
   version code to a lower number; the next build must be 54 or higher.
+
+## dev442: Starhold: Chibi Heroes - new name, Luna's title screen and icon, clearer wording, hero poses (6 updates since dev436)
+
+Played on the PC only (quick check, long check 78 of 78). Not seen on a phone before it was pushed.
+
+- **The game is named Starhold: Chibi Heroes.** Luna's title painting, her winged logo and Rook as the app icon.
+- **Clearer wording everywhere:** a short line saying what a thing does, with the real numbers in a small list under it
+  (cards, evolutions, hero moves, base powers, Promotion ranks). Menus say "enemies", not "bugs". Short tips on the
+  lose screen.
+- **Luna's motion effects:** the cracked shield and its shards, ripples on hits, sparks, the evolve burst, the card
+  glint, boss landing dust, the Core Pulse flare, steam from the pod doors.
+- **Heroes stand on their platforms** (they floated before). Rook has his new pose; the others follow as Luna paints them.
+- **Easier to tap and read:** thumb-sized Back and close buttons, no tiny text, nothing under the notch.
+- **Fixes:** first-time guides on pop-ups now show; smoother saves and Campaign map on phones.
 
 ## dev436: new bottom bar, title screen, drawer pop-ups, crafting made clear, Luna's art, balance round 1 (8 updates since dev428)
 

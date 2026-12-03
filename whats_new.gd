@@ -6,14 +6,14 @@ extends RefCounted
 # README-RUDY.md keeps the full story). Also opened from Settings > About.
 
 const NOTES := [
+	["Starhold: Chibi Heroes", "The game has its name, a new title screen and a new icon."],
+	["Clearer cards", "A short line for each power, with what you get listed under it."],
+	["Heroes on their feet", "Heroes stand on their platforms. Rook strikes a new pose."],
+	["Shield effects", "Watch the shield crack, ripple and shatter as it takes hits."],
+	["Easier to tap", "Bigger buttons and clearer text across the menus."],
 	["A new bottom bar", "The lit bowl glides to the tab you open."],
 	["Drag to close", "Pull any pop-up down by its handle to close it."],
-	["A proper start", "A title screen greets you when the game opens."],
 	["Crafting made clear", "A short guide, and the Merge button says what it makes."],
-	["Elements explained", "See which planet each element is strong on."],
-	["Weapons from the side", "Every hero's weapon, painted from the side."],
-	["The Thornwing", "The Hive's mini-boss, in Luna's art."],
-	["Fairer Store", "Epic pods are earned, and every price follows one table."],
 ]
 
 # a NEW player has never seen any build: he is not shown a list of changes (the first-hour review found
