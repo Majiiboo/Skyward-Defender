@@ -36,6 +36,8 @@ var _pager: TabPager          # Hero, Base and Drone side by side (phase 2)
 var _ws_icons := {}        # part kind -> its TextureRect (merge pop)
 var _suit_btn: Button
 var _start_page := 0
+var _deep_page := false    # opened on a page asked for by a link ("gear_page", "gear_hero"): it opens at its top
+var _page_scroll: KineticScroll = null   # the whole page's list (its place is kept per page: "heroes/<page>")
 var drone := {}            # DroneData.read(save)
 var _plat                    # HeroStand (the hero floats over it; glow = his tier)
 var _showcase                # PilotShowcase (swivel)
@@ -50,6 +52,7 @@ func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	MenuBackdrop.add_to(self)   # the living planet wallpaper behind the page
 	# a Quests "Go" button can ask for a tab (0 Pilot, 1 Turrets, 2 Drone, 3 Workshop)
+	_deep_page = get_tree().root.has_meta("gear_page") or get_tree().root.has_meta("gear_hero")
 	if get_tree().root.has_meta("gear_page"):
 		_start_page = int(get_tree().root.get_meta("gear_page"))
 		get_tree().root.remove_meta("gear_page")
@@ -237,7 +240,11 @@ func _build() -> void:
 	var scroll := KineticScroll.new()   # the house list: a drag that starts on a card or a button still scrolls the page (Rudy, dev271)
 	scroll.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(scroll)
-	scroll.remember("heroes/%d" % _start_page)   # where the page was, for the session
+	_page_scroll = scroll
+	if _deep_page:   # (a link asked for this page: it opens at its top; its rests are kept from here)
+		scroll.rekey("heroes/%d" % _start_page)
+	else:
+		scroll.remember("heroes/%d" % _start_page)   # where the page was, for the session
 	var root := MarginContainer.new()
 	root.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	for m in ["margin_left", "margin_right"]:
@@ -780,6 +787,8 @@ func _show_page(i: int) -> void:
 		get_tree().root.set_meta("hub_tab", "NavGear")   # Back returns to Home on the Heroes tab (with its bar)
 		UIKit.go(self, "res://forge.tscn")
 		return
+	if _page_scroll != null:   # (the pager has placed the page: from here the rests are this page's; no jump)
+		_page_scroll.rekey("heroes/%d" % i)
 	if i != 0 and Hints.tour_on(self) != null:   # the element guide is about the Hero tab: it ends when he leaves it
 		Hints.tour_on(self).queue_free()
 		remove_meta("tour")

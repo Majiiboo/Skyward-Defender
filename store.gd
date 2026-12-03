@@ -356,6 +356,9 @@ func _build() -> void:
 	top.add_child(_wallet)
 	col.add_child(top)
 	# Home's Gifts / Starter / Chest buttons can ask for a tab ("store_tab" meta on the tree root)
+	var deep := false   # opened by a link to a tab or a section: that list opens at its top
+	for mk in ["store_tab", "offers_tab", "shop_tab", "supply_tab"]:
+		deep = deep or get_tree().root.has_meta(mk)
 	if get_tree().root.has_meta("store_tab"):
 		tab = int(get_tree().root.get_meta("store_tab"))
 		get_tree().root.remove_meta("store_tab")
@@ -383,7 +386,10 @@ func _build() -> void:
 	var pages := {}
 	for i in TAB_NAMES.size():
 		var psc := KineticScroll.new()   # every tab scrolls (the house list: a drag works from anywhere, a glide is caught)
-		psc.remember("store/%d" % i)   # each tab comes back where it was, for the session
+		if deep and i == tab:
+			psc.rekey(_place_key(i))
+		else:
+			psc.remember(_place_key(i))   # each tab (and section) comes back where it was, for the session
 		var v := VBoxContainer.new()
 		v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		v.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -401,6 +407,15 @@ func _build() -> void:
 	_fill("arrive")
 	_pager.mark_fresh(tab)
 	_pager.prepare = _prep_tab
+
+# the key of tab i's scroll place (ScrollMemory): the tab and the section open in it
+func _place_key(i: int) -> String:
+	match i:
+		0:
+			return "store/0/%d" % _supply_tab
+		1:
+			return "store/1/%d" % _offers_tab
+	return "store/%d" % i
 
 # the TabPager's prepare: fill tab page i (first time: as it is; later: in place, the list where it was)
 func _prep_tab(i: int, first: bool) -> void:
@@ -448,6 +463,9 @@ func _fill(how: String = "tap", dir: int = 0) -> void:
 				_seen_here("event")
 				UIKit.unpin_new(UIKit.tab_button(_tabs_row, 2))
 			_fill_event()
+	var pks := KineticScroll.of(_page)
+	if pks != null:   # (another section in place: its rests are its own; the list does not jump)
+		pks.rekey(_place_key(tab))
 	if how == "prep" or how == "refresh":
 		return
 	if how == "arrive":

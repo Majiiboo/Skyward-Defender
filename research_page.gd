@@ -29,6 +29,7 @@ var _crys_l: Label
 var _totals := {}                  # stat -> {"lab": Label, "pic": TextureRect, "cell": Control, "id": project}
 var _tabs_slot: VBoxContainer
 var _list: VBoxContainer
+var _scroll: KineticScroll = null   # the page's list (its place is kept per group: "research/<group>")
 var _cards := {}                   # project id -> its card (only the open group)
 var _fx: Control                   # flying pictures and toasts live here (not children of the page: the hint stays)
 var _timer: Timer
@@ -198,7 +199,7 @@ func _ready() -> void:
 	var scroll := KineticScroll.new()   # the house list: a drag scrolls from anywhere (Rudy, dev265)
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	outer.add_child(scroll)
-	scroll.remember("research")   # where the page was, for the session
+	_scroll = scroll
 	var col := VBoxContainer.new()
 	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	col.add_theme_constant_override("separation", 10)
@@ -225,6 +226,7 @@ func _ready() -> void:
 		_tab = Research.group_of(String(r.active))
 	elif sug != "":
 		_tab = Research.group_of(sug)
+	_scroll.remember("research/%d" % _tab)   # where the group the page opens on was left, for the session
 	_paint_totals("")
 	_build_tabs()
 	_fill_list()
@@ -504,6 +506,8 @@ func _on_tab(i: int) -> void:
 	UIKit.slide_in(_list, dir)
 
 func _fill_list() -> void:
+	if _scroll != null:
+		_scroll.rekey("research/%d" % _tab)   # (another group in place: its rests are its own; the list does not jump)
 	UIKit.clear(_list)
 	_cards = {}
 	for id in Research.GROUPS[_tab].ids:

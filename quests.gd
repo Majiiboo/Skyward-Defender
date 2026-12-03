@@ -47,7 +47,6 @@ func _build() -> void:
 	_scroll = KineticScroll.new()   # the house list: a drag scrolls from anywhere, cards and buttons included
 	_scroll.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(_scroll)
-	_scroll.remember("quests")   # where the page was, for the session
 	var root := MarginContainer.new()
 	root.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	for m in ["margin_left", "margin_right"]:
@@ -76,6 +75,7 @@ func _build() -> void:
 	# "quests_tab" 0 Daily, 1 Career (3, the old Repeat tab, opens Career > Repeat), 2 Trophies, 4 Collection;
 	# "quests_sub" 0 Heroes, 1 Milestones, 2 Repeat; "book_cat" = the Collection category
 	var rt := get_tree().root
+	var deep := rt.has_meta("book_cat") or rt.has_meta("quests_tab") or rt.has_meta("quests_sub") or rt.has_meta("quests_hero")
 	if rt.has_meta("book_cat"):
 		_book_cat = String(Codex.CATS[clampi(int(rt.get_meta("book_cat")), 0, Codex.CATS.size() - 1)])
 		rt.remove_meta("book_cat")
@@ -111,8 +111,23 @@ func _build() -> void:
 	col.add_child(_pager)
 	_list = _tab_lists[tab]
 	_fill("arrive")
+	# where the page was, for the session: one place per tab (and Career / Collection sub-tab). Opened by a link to
+	# a tab (a hero's "Quests n/10" chip, Home's trophies) it opens at the top of what it was asked for.
+	if deep:
+		_scroll.rekey(_place_key())
+	else:
+		_scroll.remember(_place_key())
 	_pager.mark_fresh(tab)
 	_pager.prepare = _prep_tab
+
+# the key of the open tab's scroll place (ScrollMemory)
+func _place_key() -> String:
+	match tab:
+		1:
+			return "quests/1/" + _career_sub
+		4:
+			return "quests/4/" + _book_cat
+	return "quests/%d" % tab
 
 # the open list's own state, kept with it while another tab is on show
 func _keep_state() -> void:
@@ -130,6 +145,7 @@ func _use_tab(i: int) -> void:
 func _pick_tab(i: int) -> void:
 	_keep_state()
 	_use_tab(i)
+	_scroll.rekey(_place_key())   # (the pager places the page; from here its rests are this tab's)
 	_fill("tab")
 
 # the TabPager's prepare: fill tab i's list (first time or in place), keeping the open tab's state
@@ -169,6 +185,8 @@ func _fill(how: String = "arrive", dir: int = 0) -> void:
 			_trophies()
 		_:
 			_collection()
+	if how == "sub" and _scroll != null:
+		_scroll.rekey(_place_key())
 	if how == "prep" or how == "refresh":
 		return
 	call_deferred("_tab_hint")

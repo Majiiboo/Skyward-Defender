@@ -644,11 +644,11 @@ static func show(host: Control, hero_id: String, save: Dictionary) -> Control:
 		counts.append(of_kind(String(k), hero_id).size())
 	var badges: Array = []
 	var tabs := UIKit.tabs(names, func(i: int):
-		# each kind keeps where it was scrolled to for the session (MOTION-STANDARD 2.3, phase 3)
-		if layer.has_meta("tab"):
-			ScrollMemory.put("cards/%s/%d" % [hero_id, int(layer.get_meta("tab", 0))], sc.scroll_y)
+		# each kind keeps where it was scrolled to for the session (MOTION-STANDARD 2.3, phase 3): the list's memory
+		# stores the old kind's place and puts the new kind back where it was (it also stores the open kind's place
+		# whenever it rests and when the sheet closes)
 		_fill(body, String(Cards.KIND_ORDER[i]), ctx, host)
-		sc.scroll_to(maxf(ScrollMemory.at("cards/%s/%d" % [hero_id, i]), 0.0), false)
+		sc.remember("cards/%s/%d" % [hero_id, i])
 		for j in badges.size():
 			(badges[j] as Control).visible = j != i
 		layer.set_meta("tab", i)
@@ -713,4 +713,5 @@ static func show(host: Control, hero_id: String, save: Dictionary) -> Control:
 		if bt != null:
 			bt.pressed.emit())
 	_fill(body, String(Cards.KIND_ORDER[0]), ctx, host)
+	sc.remember("cards/%s/0" % hero_id)   # the kind it opens on comes back where it was left
 	return layer
