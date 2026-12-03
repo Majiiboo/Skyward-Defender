@@ -51,6 +51,12 @@ var _idle := -1.0                       # seconds into an idle move (-1 = none)
 var _idle_wait := 0.0
 var _time := 0.0
 var _mat: ShaderMaterial
+# set by hub.gd for the floating crystal bar (nav_dock.gd NAV_STYLE): bigger icons, a closed look that keeps
+# some colour, and how far an open icon rides up
+var big := 1.0                          # size against the old bar
+var lift := 7.0                         # px an open icon rides up (clear of its name)
+var lift_closed := 0.0                  # ... and a closed one (Battle sits in its socket either way)
+var soft := false
 
 static var _boxes := {}   # picture path -> the part of it that is not see-through (0..1)
 
@@ -83,6 +89,7 @@ func setup(k: String) -> void:
 	_mat.shader = load("res://nav_icon.gdshader")
 	material = _mat
 	_mat.set_shader_parameter("grey", 1.0)
+	_mat.set_shader_parameter("soft", 1.0 if soft else 0.0)
 
 # on = this tab is open; play = run its open move now
 func set_open(on: bool, play: bool = false) -> void:
@@ -177,7 +184,7 @@ func _draw() -> void:
 		return
 	var m := _move
 	var i := _idle
-	_side = minf(size.x, size.y) * FILL * lerpf(CLOSED_K, 1.0, lit)
+	_side = minf(size.x, size.y) * FILL * lerpf(CLOSED_K, 1.0, lit) * big
 	# the whole icon: pop / drop / hop / bob on the open move, a slow float while open
 	var s := 1.0
 	var sx := 1.0
@@ -199,7 +206,7 @@ func _draw() -> void:
 			dy += _k(m - 0.3, [[0.0, 0.0], [0.55, -0.07], [1.1, 0.0]])
 	elif _open:
 		dy = -0.025 * (0.5 - 0.5 * cos(TAU * _time / 3.2))
-	var c := size * 0.5 + Vector2(0.0, dy * _side - 7.0 * lit)   # an open icon sits higher, clear of its name under it (Rudy 2026-12-02: the letters ran over the icon)
+	var c := size * 0.5 + Vector2(0.0, dy * _side - lerpf(lift_closed, lift, lit))   # an open icon sits higher, clear of its name under it (Rudy 2026-12-02: the letters ran over the icon)
 	_base = Transform2D(0.0, Vector2(s * sx, s * sy), 0.0, c) * Transform2D(0.0, -Vector2(_side, _side) * 0.5)
 	match kind:
 		"store": _draw_store(m, i)
