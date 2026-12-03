@@ -479,6 +479,7 @@ const BUILDS := {
 	"weapon":  {"weapon": 0.6, "hero": 0.25, "base": 0.15},
 	"base":    {"base": 0.6, "hero": 0.25, "weapon": 0.15},
 	"toys":    {"drone": 0.2, "research": 0.2, "talents": 0.2, "hero": 0.2, "weapon": 0.1, "base": 0.1},
+	"drone":   {"drone": 0.35, "weapon": 0.35, "hero": 0.2, "base": 0.1},   # the drone levelled with the weapon (REVIEW-buildings-2.md round 2)
 	"neglect": {"hero": 1.0, "weapon": 1.0, "base": 1.0, "drone": 1.0, "research": 1.0, "talents": 1.0, "keep": 0.17},
 }
 
@@ -746,6 +747,10 @@ func _auto_kit(d: Dictionary, stage: int) -> void:
 		d["research"] = {"levels": got.research}
 		d["talents"] = int(got.talents)
 		_bkit = " | build %s: %d of %d coins spent; drone Lv.%d, research %d levels, chart %d stars" % [bname, int(got.spent), int(got.budget), int(got.drone), int(got.rlevels), int(got.talents)]
+	# SIM_DRONE_LV / SIM_DRONE_STARS: force the drone (Scout) to a level and stars over any kit (an endgame drone)
+	if OS.get_environment("SIM_DRONE_LV") != "":
+		d["drone"] = {"level": int(OS.get_environment("SIM_DRONE_LV")), "stars": {"scout": int(OS.get_environment("SIM_DRONE_STARS"))}}
+		_bkit += " | drone forced Lv.%s, %s stars" % [OS.get_environment("SIM_DRONE_LV"), OS.get_environment("SIM_DRONE_STARS")]
 	# the save: "tiers" holds the steps climbed (1 = none), Heroes.tier adds his grade
 	d["hero"] = {"selected": hid, "owned": ["rook", hid] if hid != "rook" else ["rook"], "levels": {hid: hl}, "def": {hid: 1},
 		"tiers": {hid: maxi(star - Heroes.grade(hid) + 1, 1)}, "shards": {}}

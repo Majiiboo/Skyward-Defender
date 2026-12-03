@@ -275,6 +275,9 @@ func _check_cooldowns() -> void:
 	_expect(is_equal_approx(float(Research.bonus(rbs).damage), 0.22) and is_equal_approx(float(Research.bonus(rbs).coins), 0.15), "lab: the fight reads the same numbers the page shows")
 	_expect(is_equal_approx(DroneData.shot_base(1), 0.8) and is_equal_approx(DroneData.shot_base(5), 0.8) and DroneData.shot_base(20) > 1.3, "drone: its shot is the old 0.8 to weapon Lv.5, then keeps pace with the weapon")
 	_expect(is_equal_approx(DroneData.level_mult(6), 2.25) and DroneData.level_mult(10) > 4.0 and is_equal_approx(DroneData.star_power(2), 1.08) and DroneData.star_power(5) > 2.0, "drone: Lv.1-6 and stars 1-2 as before, later ones worth more")
+	_expect(is_equal_approx(DroneData.star_power(10) - DroneData.star_power(5), Gates.power_mult(10) - Gates.power_mult(5)), "drone: red stars add only what Gates gives (the extra stops at 5 gold stars)")
+	_expect(is_equal_approx(Base.amount("repair_bay", 10), 0.15) and is_equal_approx(Base.amount("radar", 10), 0.8), "buildings: Repair Bay and Radar stay a straight line")
+	_expect(float(preload("res://battle.gd").REPAIR_CAP) <= 0.2 and float(preload("res://battle.gd").ABILITY_FLOOR) >= 0.5, "battle: Repair Bay mends at most 20%% a wave, buildings and lab at most halve the ability wait")
 	_expect(Heroes.cd_line(0.04) == "Ability wait -4%" and Heroes.cd_line(0.005, "Pulse wait") == "Pulse wait -0.5%" and Heroes.cd_line(0.0) == "", "the line the pages show (got '%s')" % Heroes.cd_line(0.04))
 	var lo := {"hero": {"selected": "rook", "owned": ["rook"], "levels": {"rook": 9}}}
 	var hi := {"hero": {"selected": "rook", "owned": ["rook"], "levels": {"rook": 30}}}

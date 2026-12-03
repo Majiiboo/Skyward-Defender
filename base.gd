@@ -97,7 +97,7 @@ static func level_weight(lv: int) -> float:
 	return float(lv) + LATE_K * over * over
 
 # (the Refinery's coins stay a straight line: the income dial is not the base's to move)
-const LINEAR := ["refinery"]
+const LINEAR := ["refinery", "repair_bay", "radar"]   # (review fix: the Repair Bay mends per wave with no cap, the Radar has no use for more)
 static func amount(id: String, lv: int) -> float:
 	if LINEAR.has(id):
 		return float(BUILDINGS[id].per) * lv

@@ -168,7 +168,7 @@ static func star_mult(dr: Dictionary) -> float:
 # 10,000s of coins a late drone star costs buy a drone that matters
 static var STAR_EXTRA := 0.25   # (SIM_DRONE_STAR in tools/balance_sim.gd)
 static func star_power(s: int) -> float:
-	return Gates.power_mult(s) + STAR_EXTRA * maxi(s - 2, 0)
+	return Gates.power_mult(s) + STAR_EXTRA * maxi(mini(s, 5) - 2, 0)   # gold stars 3-5 only: red stars add Gates.power_mult alone (review fix)
 
 static func star_need(dr: Dictionary) -> Dictionary:
 	return Gates.need("drone", star(dr) + 1, body_element(String(dr.body)))
