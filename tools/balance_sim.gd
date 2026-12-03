@@ -62,6 +62,7 @@ var _mode := "idle"
 #   SIM_LOW=n      the human bot hovers n px above the base line (the game starts him at 200)
 #   SIM_SHARP=1    the human bot decides every 0.13 s and never misses a decision
 #   SIM_TOUGH=0    the dev272 tougher-bugs dials off (battle TOUGH_ON), to see how much they weigh
+#   SIM_FIRE_CARRY=0  the hero fires at the old frame-bound pace (the time past each shot thrown away, before 2026-12-03)
 var _pick_mode := OS.get_environment("SIM_PICK")
 var _low := float(OS.get_environment("SIM_LOW")) if OS.get_environment("SIM_LOW") != "" else 0.0
 var _sharp := OS.get_environment("SIM_SHARP") == "1"
@@ -71,6 +72,8 @@ func _initialize() -> void:
 	Promotion.TWISTS = false   # no daily stage twists in a sweep: the numbers must not change with the date
 	if OS.get_environment("SIM_TOUGH") == "0":
 		load("res://battle.gd").TOUGH_ON = false
+	if OS.get_environment("SIM_FIRE_CARRY") == "0":   # the old frame-bound fire pace (before 2026-12-03), to compare
+		load("res://battle.gd").FIRE_CARRY = false
 	if OS.get_environment("SIM_WAVES") != "":   # what-if dials for the card rework
 		StageData.WAVE_MULT = float(OS.get_environment("SIM_WAVES"))
 	var bs = load("res://battle.gd")   # the crowd dials (more enemies on screen)

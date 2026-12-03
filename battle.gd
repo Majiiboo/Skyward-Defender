@@ -2319,7 +2319,7 @@ func _aim_and_fire(delta: float) -> void:
 		interval *= 0.5   # Rapid Pulse overcharged: overdrive window
 	if auto:
 		if idle_aiming and fire_timer <= 0.0 and not target.get("doomed", false) and absf(angle_difference(idle_aim_ang, aim_goal)) <= aim_ready_angle:
-			fire_timer = maxf(fire_timer, -delta) + interval * idle_fire_ratio / (lerpf(1.0, idle_power, AUTO_LEVEL) * lerpf(AUTO_FIRE, AUTO_LATE, clampf((stage - 30) / 15.0, 0.0, 1.0)))   # (the overshoot carried, at most a frame: see the manual shot below)
+			fire_timer = (maxf(fire_timer, -delta) if FIRE_CARRY else 0.0) + interval * idle_fire_ratio / (lerpf(1.0, idle_power, AUTO_LEVEL) * lerpf(AUTO_FIRE, AUTO_LATE, clampf((stage - 30) / 15.0, 0.0, 1.0)))   # (the overshoot carried, at most a frame: see the manual shot below)
 			_kick(1.0)
 			var shot_ang := idle_aim_ang + rng.randf_range(-aim_error, aim_error)
 			var d2 := Vector2(cos(shot_ang), sin(shot_ang))
@@ -2337,7 +2337,7 @@ func _aim_and_fire(delta: float) -> void:
 		var help := _assist_target(muzzle_base, ang, float(weapon.speed))
 		if _shot_shape == "lance" and help.is_empty() and fire_timer > -0.45:
 			return   # the sniper holds his round up to half a second for a bug to cross his sights (one round a second is too dear to throw at the empty sky)
-		fire_timer = maxf(fire_timer, -delta) + interval   # FIRE PACE (2026-12-03): the time past the shot is carried (at most one frame), so the pace is the same at 30, 60 or 120 fps and at x2 speed
+		fire_timer = (maxf(fire_timer, -delta) if FIRE_CARRY else 0.0) + interval   # FIRE PACE (2026-12-03): the time past the shot is carried (at most one frame), so the pace is the same at 30, 60 or 120 fps and at x2 speed
 		_kick(1.0)
 		if not help.is_empty():
 			ang = float(help.ang)
@@ -12019,6 +12019,7 @@ static var HIT_HERO_STAGE := 0.01   # (SIM_HIT_HERO_STAGE) was 0.03 (x4.19 at st
 const HIT_BASE := 1.15
 const HIT_BASE_STAGE := 0.0
 static var TOUGH_ON := true   # the sim can switch it off to compare
+static var FIRE_CARRY := true   # FIRE PACE (2026-12-03): the time past a shot is carried; false = the old frame-bound pace (balance_sim SIM_FIRE_CARRY=0 compares)
 
 func _ease_in() -> float:
 	return clampf((stage - 1) / 5.0, 0.0, 1.0)

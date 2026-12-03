@@ -5390,7 +5390,7 @@ func _check_gameplay_polish() -> void:
 	_expect(arcade_gun == "res://heroes/rook/skins/neon/fight/top_sidearm.png", "polish: Rook Arcade carries the Neon pistol (%s)" % arcade_gun)
 	_expect(is_equal_approx(arcade_k, 1.2) and is_equal_approx(plain_k, 1.0), "polish: Rook Arcade's borrowed flame x1.2, plain Rook x1 (%.2f / %.2f)" % [arcade_k, plain_k])
 	# 5. the hero's fire pace carries the time past a shot (at most a frame): the same at any frame rate or game speed
-	_expect(bsrc.contains("fire_timer = maxf(fire_timer, -delta) + interval   #") and bsrc.contains("fire_timer = maxf(fire_timer, -delta) + interval * idle_fire_ratio") and not bsrc.contains("\t\tfire_timer = interval\n"), "polish: the fire timer carries its overshoot (manual and AUTO)")
+	_expect(bsrc.contains("fire_timer = (maxf(fire_timer, -delta) if FIRE_CARRY else 0.0) + interval   #") and bsrc.contains("fire_timer = (maxf(fire_timer, -delta) if FIRE_CARRY else 0.0) + interval * idle_fire_ratio") and load("res://battle.gd").FIRE_CARRY and not bsrc.contains("\t\tfire_timer = interval\n"), "polish: the fire timer carries its overshoot (manual and AUTO)")
 	for fps in [30.0, 60.0, 120.0]:   # the rule itself: a 0.077 s gun held down for 10 s fires 10 / 0.077 shots whatever the frame rate
 		var ft := 0.0
 		var shots := 0

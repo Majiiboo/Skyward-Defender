@@ -131,3 +131,39 @@ played to its end): see the last section. Pictures were taken before and after e
 
 `tools/dev/modes_check.gd` on the finished branch: **MODES OK, 78 of 78 cases passed** (every mode, every hero
 and weapon class, buildings, bonds, evolutions, a lost fight, the end screens, the Try window). Smoke: SMOKE OK.
+
+## Fixed after review
+
+One finding: **item 5 (the fire pace) makes the hero's guns stronger, and that was not measured.** True. The fix
+is kept (it is a real bug: how fast a gun fired depended on the frame rate, its level and the game speed), but it
+is now treated as a balance change and measured.
+
+- A switch, `battle.gd FIRE_CARRY` (true in the game), and a sim dial `SIM_FIRE_CARRY=0` in
+  `tools/balance_sim.gd` that brings the old pace back, so the two can be compared. Smoke checks the game keeps
+  the new pace.
+- **Measured** (the simulator steps at 30 frames a second, where the old pace lost the most; human player,
+  the economy's kit `SIM_KIT=econ`; old pace -> new pace; 3 fights a cell unless said):
+
+| Hero (gun) | Stage 40 | Stage 50 | Stage 60 |
+|---|---|---|---|
+| Frost (stream, the fastest gun) | 3/3 -> 3/3, boss 245 -> 155 s | 1/3 -> 2/3 | **3/9 -> 8/9** (9 fights) |
+| Sparks (twins) | 3/3 -> 3/3, boss 259 -> 184 s | 2/3 -> 1/3 | 1/3 -> 1/3 |
+| Rook (pistol, the anchor) | 2/3 -> 2/3 | 0/3 -> 1/3 | 0/3 -> 1/3 |
+
+  Rule "an under-levelled player on AUTO must not win stage 20" (AUTO, the expected kit 8 stages under):
+  **0/12 -> 2/12**, bosses killed faster (median about 150 -> 105 s). REVIEW-difficulty-final.md had already
+  measured 2/6 there before this change (the hero is capped at Lv.20 from stage 9 to 22, so "8 under" is nearly
+  a full kit), so the rule was not holding cleanly before either.
+- What it means: the twins and the pistol move within noise. **The frost rifle jumps clear at stage 60.** It is
+  the gun that lost the most: at Lv.14 it fired every 0.100 s instead of 0.084 s at 30 AND at 60 frames a second
+  (a fifth of its damage gone; before any fire-rate card or perk); at Lv.16 it lost a fifth at 30 frames but almost nothing at 60. So "the old pace"
+  was not one pace: it changed with the phone's frame rate and the weapon level, which is the bug.
+- **Not changed, for Rudy to choose** (balance is his, and he asked to hold the pace until his test run):
+  1. Keep it as it is now (my pick): every gun fires as written; Frost is a little stronger late, which he was
+     not before.
+  2. Slow the frost rifle's rate gain a little (`rate_per_level` 0.015 -> about 0.010: Lv.16 0.087 s a shot in
+     place of 0.082) to take back part of the lift, then re-measure.
+  Either way, the stage 40-60 table in REVIEW-difficulty-final.md was measured at the old pace and reads a bit
+  low now for fast guns; re-run it with the next balance pass. Logged in BALANCE.md (change log, 2026-12-03).
+- Not measured: the other stream heroes (Nyx, Ember, Inkwell, Orbit's sniper is slow and unaffected), Blaze's
+  twins, Horde and Boss Rush, Expeditions; any sample here is a hint (3-12 fights), not a measurement.
