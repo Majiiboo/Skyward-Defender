@@ -291,6 +291,18 @@ static var _pop_tex: Array[Texture2D] = []
 static var _dspark_tex: Array[Texture2D] = []
 static var _death_loaded := false
 const DEATH_SPARK_PX := 10.0       # how big a spark picture is drawn (the old dot was 4 px across, its picture has a glow round it)
+# LUNA'S JOB 6 (tools/cut_fx6.gd -> fx/ability/*.png, fx/boss/blast_0..5, shock, debris_0..3): loaded once a run
+# of the game. A list stays empty while she has not painted it: that moment keeps today's code-drawn look.
+static var _ab_tex: Dictionary = {}           # ability picture name -> Array[Texture2D] (frames; the ink's three blots)
+static var _blast_tex: Array[Texture2D] = []
+static var _shock_tex: Texture2D = null
+static var _debris_tex: Array[Texture2D] = []
+static var _fx6_loaded := false
+const FX6_AB := {"avalanche_front": 3, "ink_cloud": 3, "roar_wave": 1, "junk_fall": 1, "mirage_phantom": 2, "night_watch_ring": 1}
+const BOSS_BLAST_T := 0.9          # her blast plays over the old burst's longest light (the last ring, 0.5 + 0.2 * 2 s)
+const BOSS_BLAST_PX := 640.0       # how wide the blast grows (the old novas and rings spread from ~300 to ~840 px)
+const DEBRIS_PX := 22.0            # a debris piece (its spark was a 4 px dot)
+var _boss_fx: Array = []           # the boss burst's blast and shock rings with her pictures (light layer)
 var next_enemy_id := 0
 var stat_shots := 0
 var stat_hits := 0
@@ -487,6 +499,7 @@ func _ready() -> void:
 	for n in FX_NAMES:
 		_fx_tex[n] = load("res://fx/%s.png" % n)
 	_death_load()   # Luna s death pop (fx/death/), when it is there
+	_fx6_load()   # Luna s job 6 (fx/ability/, the boss blast in fx/boss/), when it is there
 	_bfx_load()   # Luna s boss shots (fx/boss/)
 	_mx.setup()   # Luna s motion extras (motion_fx.gd, fx/motion/)
 	# Luna s effects pack 1 (tools/cut_fx1.gd -> fx/pack1/): each picture replaces a code-drawn shape
@@ -750,7 +763,7 @@ func _start_stage() -> void:
 	for cid in Array(sv0.get("cards_seen", [])):
 		_cards_seen_k[String(cid)] = true
 	_intro = {}
-	sparks.clear(); rings.clear(); floaters.clear(); _pops.clear()
+	sparks.clear(); rings.clear(); floaters.clear(); _pops.clear(); _boss_fx.clear()
 	fxs.clear()
 	stat_pilot_dmg = 0.0
 	stat_special_dmg = 0.0
@@ -3874,6 +3887,60 @@ func _draw_death_pops() -> void:
 		_fx.draw_texture_rect(_dspark_tex[int(s.pic)], Rect2(-h, -h, DEATH_SPARK_PX, DEATH_SPARK_PX), false, Color(sc.r, sc.g, sc.b, clampf(float(s.life) * 2.5, 0.0, 1.0)))
 	_fx.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
+static func _fx6_load() -> void:
+	if _fx6_loaded:
+		return
+	_fx6_loaded = true
+	for n in FX6_AB:
+		var fr: Array[Texture2D] = []
+		for i in int(FX6_AB[n]):
+			var p := "res://fx/ability/%s.png" % (String(n) if int(FX6_AB[n]) == 1 else "%s_%d" % [n, i])
+			if ResourceLoader.exists(p):
+				fr.append(load(p) as Texture2D)
+		if not fr.is_empty():
+			_ab_tex[n] = fr
+	for i in 6:
+		var bp := "res://fx/boss/blast_%d.png" % i
+		if ResourceLoader.exists(bp):
+			_blast_tex.append(load(bp) as Texture2D)
+	if ResourceLoader.exists("res://fx/boss/shock.png"):
+		_shock_tex = load("res://fx/boss/shock.png") as Texture2D
+	for i in 4:
+		var dp := "res://fx/boss/debris_%d.png" % i
+		if ResourceLoader.exists(dp):
+			_debris_tex.append(load(dp) as Texture2D)
+
+# one ability picture's frame list (empty = not painted yet: draw the stand-in)
+func _ab_pic(n: String) -> Array:
+	return _ab_tex.get(n, [])
+
+# THE BOSS BURST with Luna's pictures (light layer): her six blast frames over BOSS_BLAST_T, her shock picture in
+# place of each wide ring (same size, same fade), her debris on the burst's thrown pieces turning as they fly
+func _draw_boss_fx() -> void:
+	if _boss_fx.is_empty() and _debris_tex.is_empty():
+		return
+	_fx.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	for r in _boss_fx:
+		var k: float = 1.0 - float(r.life) / float(r.max)
+		if String(r.kind) == "blast":
+			var n := _blast_tex.size()
+			var w: float = BOSS_BLAST_PX * (0.4 + 0.6 * sqrt(k))
+			_fx.draw_texture_rect(_blast_tex[mini(int(k * n), n - 1)], Rect2(Vector2(r.pos) - Vector2(w, w) * 0.5, Vector2(w, w)), false, Color(1, 1, 1, clampf((1.0 - k) * 3.0, 0.0, 1.0)))
+		else:   # the shock: as wide as the old ring at this moment (its picture's ring sits inside a soft edge)
+			var d: float = float(r.r) * k * 2.0 * 1.15
+			var c: Color = r.col
+			_fx.draw_texture_rect(_shock_tex, Rect2(Vector2(r.pos) - Vector2(d, d) * 0.5, Vector2(d, d)), false, Color(c.r, c.g, c.b, (1.0 - k) * 0.7))
+	if _debris_tex.is_empty():
+		return
+	var h := DEBRIS_PX * 0.5
+	for s in sparks:
+		if not s.has("deb"):
+			continue
+		var sc: Color = s.col
+		_fx.draw_set_transform(Vector2(s.pos), float(s.deb) * 1.7 + (0.4 - float(s.life)) * 9.0, Vector2.ONE)
+		_fx.draw_texture_rect(_debris_tex[int(s.deb) % _debris_tex.size()], Rect2(-h, -h, DEBRIS_PX, DEBRIS_PX), false, Color(sc.r, sc.g, sc.b, clampf(float(s.life) * 2.5, 0.0, 1.0)))
+	_fx.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
 func _float_text(p: Vector2, text: String, col: Color, big: bool = false) -> void:
 	floaters.append({"pos": p + Vector2(rng.randf_range(-6, 6), 0), "text": text, "life": 1.1 if big else (2.2 if text.length() > 8 else 0.9), "col": col, "big": big})
 
@@ -3946,6 +4013,13 @@ func _step_effects(delta: float) -> void:
 			if r.life > 0.0:
 				live.append(r)
 		_pops = live
+	if not _boss_fx.is_empty():
+		live = []
+		for r in _boss_fx:
+			r.life -= delta
+			if r.life > 0.0:
+				live.append(r)
+		_boss_fx = live
 	live = []
 	for f in floaters:
 		f.pos.y -= 40.0 * delta
@@ -6423,7 +6497,7 @@ func _draw() -> void:
 		var k: float = 1.0 - r.life / r.max
 		draw_arc(r.pos, r.r * k, 0.0, TAU, 20, Color(r.col, (1.0 - k) * 0.7), 2.0, true)
 	for s in sparks:
-		if s.has("pic"):   # a death spark with Luna s picture: drawn on the light layer (_draw_death_pops)
+		if s.has("pic") or s.has("deb"):   # a death spark / boss debris with Luna s picture: drawn on the light layer (_draw_death_pops, _draw_boss_fx)
 			continue
 		Backdrop.dot(self, s.pos, 2.0, Color(s.col, clampf(s.life * 2.5, 0.0, 1.0)))
 	for f in (floaters if not picking else []):
@@ -6755,6 +6829,7 @@ func _draw_fx() -> void:
 	_hk_draw()   # the second six: cones, ability effects
 	_mx.draw_light(_fx, soldier_pos, Backdrop.core_eye(FIELD_W, BASE_Y))   # Luna s motion extras (motion_fx.gd)
 	_draw_death_pops()   # Luna s death pop and its sparks (light, like fx/impact.png), when painted
+	_draw_boss_fx()   # Luna s boss blast, shock and debris (job 6), when painted
 	for f in _fxs_by_picture():
 		var k: float = 1.0 - f.life / f.max
 		var tex: Texture2D = _fx_tex[f.tex]
@@ -11719,11 +11794,28 @@ func _boss_defeat_step(e: Dictionary, delta: float, live: Array) -> bool:
 		_kill(e)   # her worth, her shards, her gems and coins, her parts
 		_spawn_shards(e, def)   # twice the pieces of an ordinary kill
 		_boss_pieces(e, def)
+		# (Luna s job 6: with her blast frames they play in place of the five novas, her shock picture in place of
+		# the three wide rings, her debris on every fifth thrown piece; the same random numbers are drawn either way)
 		for i in 5:
-			_fx_add("nova", e.pos + Vector2(rng.randf_range(-40, 40), rng.randf_range(-30, 30)), 120.0 + 60.0 * i, 0.55 + 0.08 * i, rng.randf() * TAU, 2.6, Color(1, 1, 1) if i % 2 == 0 else _boss_col(String(e.type)))
+			var nv: Vector2 = e.pos + Vector2(rng.randf_range(-40, 40), rng.randf_range(-30, 30))
+			var nr := rng.randf() * TAU
+			if _blast_tex.is_empty():
+				_fx_add("nova", nv, 120.0 + 60.0 * i, 0.55 + 0.08 * i, nr, 2.6, Color(1, 1, 1) if i % 2 == 0 else _boss_col(String(e.type)))
+		if not _blast_tex.is_empty():
+			_boss_fx.append({"kind": "blast", "pos": Vector2(e.pos), "life": BOSS_BLAST_T, "max": BOSS_BLAST_T})
 		for i in 3:
-			rings.append({"pos": Vector2(e.pos), "life": 0.5 + 0.2 * i, "max": 0.5 + 0.2 * i, "r": 180.0 + 120.0 * i, "col": Color(1.0, 0.9, 0.7)})
+			var ring := {"pos": Vector2(e.pos), "life": 0.5 + 0.2 * i, "max": 0.5 + 0.2 * i, "r": 180.0 + 120.0 * i, "col": Color(1.0, 0.9, 0.7)}
+			if _shock_tex != null:
+				ring["kind"] = "shock"
+				_boss_fx.append(ring)
+			else:
+				rings.append(ring)
+		var s0 := sparks.size()
 		_burst(e.pos, float(e.r) * 1.6, Color(1.0, 0.85, 0.5), 40)
+		if not _debris_tex.is_empty():
+			for si in range(s0, sparks.size()):
+				if (si - s0) % 5 == 0:
+					sparks[si]["deb"] = (si - s0) / 5
 		# the rain: more coins and gems than an ordinary boss kill throws, thrown high and wide
 		for i in 16:
 			gems.append({"pos": e.pos + Vector2(rng.randf_range(-60, 60), rng.randf_range(-40, 40)), "tier": 0, "coin": true, "life": 16.0,
@@ -12414,6 +12506,35 @@ func _dbg_fx5() -> void:
 			rings[-1].life = 0.4 - age
 	_death_burst(Vector2(240.0, 460.0), 60.0, Color(0.5, 1.0, 0.6), 12)
 	get_tree().create_timer(0.5).timeout.connect(_dbg_fx5)
+
+# capture hook (CAP_CALL="_dbg_fx6|abil", "_dbg_fx6|watch" or "_dbg_fx6|boss"): Luna's job 6 moments, with her
+# pictures when cut, else today's stand-ins. abil = avalanche, ink, roar, junk storm, the phantoms and an Echo
+# decoy all at once (again every 0.5 s); watch = Night Watch's ring; boss = this stage's boss, falling at once.
+# (No damage: the effects are put straight on the list with zero damage.)
+func _dbg_fx6(which: String = "abil") -> void:
+	wave_spawn_t = 999.0
+	if which == "boss":
+		_dbg_boss_now()
+		_dbg_boss_die()
+		for e in enemies:
+			if _is_boss(e):
+				e.pos = Vector2(FIELD_W * 0.5, 300.0)   # on screen (she would still be flying in from the top)
+		return
+	if which == "watch":
+		_ult_kind = "watch"
+		_ult_live = 99.0
+		_phantoms = 1   # (only so the light layer's ability drawing runs for a hero of the first six)
+		return
+	_ult_kind = "mirror"
+	_ult_live = 99.0
+	_phantoms = 3
+	_echo_t = time_alive
+	_echo_at = soldier_pos + Vector2(110.0, -120.0)
+	_hk_ab = [{"kind": "wall", "t": 0.4, "dur": 0.7, "shove": 0.0, "dmg": 0.0, "slow": false, "hits": {}},
+		{"kind": "ink", "t": 2.0, "dur": 4.0},
+		{"kind": "roar", "t": 0.35, "dur": 0.6},
+		{"kind": "junk", "t": 2.0, "dur": 4.0, "k": 0.0, "dmg": 0.0, "coins": false, "drops": []}]
+	get_tree().create_timer(0.5).timeout.connect(_dbg_fx6.bind(which))
 
 # captures: jump a Boss Rush to round k (12+ = a pair)
 func _dbg_rush(k) -> void:
@@ -13250,10 +13371,11 @@ func _hk_draw() -> void:
 			Shots.draw_cone(_fx, _muzzle_world() - _hk_dir.orthogonal() * fs * 11.0, _hk_dir.rotated(fs * 0.06), float(fw.fan) * 0.5 + 0.14, float(fw.get("range", 300.0)) * 0.9, _shot_key, time_alive + fs)
 	if time_alive - _echo_t < 0.3 and not picking:   # Echo Shot: the decoy that fired, a shape of light fading out (the look of the Mirror Image phantoms)
 		var ea: float = 1.0 - (time_alive - _echo_t) / 0.3
-		_fx.draw_circle(_echo_at, 18.0, Color(glow, 0.16 * ea))
-		_fx.draw_colored_polygon(PackedVector2Array([_echo_at + Vector2(0, -20), _echo_at + Vector2(11, -4), _echo_at + Vector2(7, 16), _echo_at + Vector2(-7, 16), _echo_at + Vector2(-11, -4)]), Color(glow, 0.5 * ea))
-		_fx.draw_colored_polygon(PackedVector2Array([_echo_at + Vector2(-9, -15), _echo_at + Vector2(-5, -28), _echo_at + Vector2(-1, -17)]), Color(core, 0.6 * ea))
-		_fx.draw_colored_polygon(PackedVector2Array([_echo_at + Vector2(9, -15), _echo_at + Vector2(5, -28), _echo_at + Vector2(1, -17)]), Color(core, 0.6 * ea))
+		if not _hk_phantom_pic(_echo_at, ea, 0):
+			_fx.draw_circle(_echo_at, 18.0, Color(glow, 0.16 * ea))
+			_fx.draw_colored_polygon(PackedVector2Array([_echo_at + Vector2(0, -20), _echo_at + Vector2(11, -4), _echo_at + Vector2(7, 16), _echo_at + Vector2(-7, 16), _echo_at + Vector2(-11, -4)]), Color(glow, 0.5 * ea))
+			_fx.draw_colored_polygon(PackedVector2Array([_echo_at + Vector2(-9, -15), _echo_at + Vector2(-5, -28), _echo_at + Vector2(-1, -17)]), Color(core, 0.6 * ea))
+			_fx.draw_colored_polygon(PackedVector2Array([_echo_at + Vector2(9, -15), _echo_at + Vector2(5, -28), _echo_at + Vector2(1, -17)]), Color(core, 0.6 * ea))
 	for e in enemies:
 		if float(e.get("ghost_t", 0.0)) > 0.0:   # ghost-flame: two pale tongues over the bug
 			for i in 2:
@@ -13270,39 +13392,94 @@ func _hk_draw() -> void:
 			break
 		var pp: Vector2 = soldier_pos + _phantom_off(p)
 		var pa: float = 0.5 + 0.2 * sin(time_alive * 9.0 + p)
+		if _hk_phantom_pic(pp, pa, p):
+			continue
 		_fx.draw_circle(pp, 20.0, Color(glow, 0.14 * pa))
 		_fx.draw_colored_polygon(PackedVector2Array([pp + Vector2(0, -20), pp + Vector2(11, -4), pp + Vector2(7, 16), pp + Vector2(-7, 16), pp + Vector2(-11, -4)]), Color(glow, 0.5 * pa))
 		_fx.draw_colored_polygon(PackedVector2Array([pp + Vector2(-9, -15), pp + Vector2(-5, -28), pp + Vector2(-1, -17)]), Color(core, 0.6 * pa))
 		_fx.draw_colored_polygon(PackedVector2Array([pp + Vector2(9, -15), pp + Vector2(5, -28), pp + Vector2(1, -17)]), Color(core, 0.6 * pa))
 	if _ult_live > 0.0 and _ult_kind == "watch":   # Night Watch: a ring of moonlight round him
-		_fx.draw_arc(soldier_pos, 34.0 + 2.0 * sin(time_alive * 8.0), 0.0, TAU, 32, Color(core, 0.55), 1.6, true)
+		var wr: float = 34.0 + 2.0 * sin(time_alive * 8.0)
+		var wpic: Array = _ab_pic("night_watch_ring")
+		if wpic.is_empty():
+			_fx.draw_arc(soldier_pos, wr, 0.0, TAU, 32, Color(core, 0.55), 1.6, true)
+		else:   # her ring, as wide as the code ring (her feathers drift a little outside it), turning slowly
+			var wd: float = wr * 2.0 * 1.3
+			_fx.draw_set_transform(soldier_pos, time_alive * 0.6, Vector2.ONE)
+			_fx.draw_texture_rect(wpic[0], Rect2(-wd * 0.5, -wd * 0.5, wd, wd), false, Color(1, 1, 1, 0.9))
+			_fx.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	for a in _hk_ab:
 		var k: float = clampf(1.0 - float(a.t) / maxf(float(a.dur), 0.01), 0.0, 1.0)
 		match String(a.kind):
 			"junk":   # falling scrap: short streaks coming down on the bugs
+				var jpic: Array = _ab_pic("junk_fall")
 				for dr in a.drops:
 					var dk: float = clampf(float(dr.t) / 0.25, 0.0, 1.0)
 					var top: Vector2 = Vector2(dr.pos) + Vector2(18.0, -150.0) * dk
+					if not jpic.is_empty():   # her piece, nose first along its fall, the streak behind it where the code streak was
+						var jt: Texture2D = jpic[0]
+						var jh: float = 62.0
+						var jw: float = jh * float(jt.get_width()) / float(jt.get_height())
+						_fx.draw_set_transform(top, Vector2(-18.0, 150.0).angle() - PI * 0.5, Vector2.ONE)
+						_fx.draw_texture_rect(jt, Rect2(-jw * 0.5, -jh + 10.0, jw, jh), false, Color(1, 1, 1, 0.95))
+						_fx.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+						continue
 					_fx.draw_line(top + Vector2(6.0, -46.0), top, Color(glow, 0.5), 2.2)
 					_fx.draw_set_transform(top, time_alive * 14.0 + float(dr.seed), Vector2.ONE)
 					Shots.draw(_fx, "pellet" if int(dr.seed) % 2 == 0 else "boulder", "gizmo", 0.9 if int(dr.seed) % 2 == 0 else 0.6, int(dr.seed), time_alive)
 					_fx.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 			"wall":   # the avalanche: a bright rolling front the width of the sky
 				var wy: float = lerpf(BASE_Y - 60.0, -40.0, k)
+				var apic: Array = _ab_pic("avalanche_front")
+				if not apic.is_empty():   # her rolling band, repeated across the sky: its bright front on the code front, powder down the same 150 px
+					var at: Texture2D = apic[int(time_alive * 10.0) % apic.size()]
+					var ah: float = 178.0
+					var aw: float = ah * float(at.get_width()) / float(at.get_height())
+					var ax: float = -fmod(time_alive * 40.0, aw)
+					while ax < FIELD_W:
+						_fx.draw_texture_rect(at, Rect2(ax, wy - 28.0, aw, ah), false, Color(1, 1, 1, 0.95))
+						ax += aw
+					continue
 				_fx.draw_polygon(PackedVector2Array([Vector2(0, wy), Vector2(FIELD_W, wy), Vector2(FIELD_W, wy + 150.0), Vector2(0, wy + 150.0)]), PackedColorArray([Color(core, 0.75), Color(core, 0.75), Color(glow, 0.0), Color(glow, 0.0)]))
 				for i in 13:
 					var bx: float = FIELD_W * float(i) / 12.0
 					_fx.draw_circle(Vector2(bx, wy + sin(time_alive * 20.0 + i * 1.7) * 6.0), 22.0 + 6.0 * sin(i * 2.3), Color(core, 0.5))
 			"ink":    # the cloud: slow blots of ink drifting over the whole sky
 				var ia: float = clampf(float(a.t) * 2.0, 0.0, 1.0) * clampf(k * 8.0, 0.0, 1.0)
+				var ipic: Array = _ab_pic("ink_cloud")
 				for i in 9:
 					var ip := Vector2(FIELD_W * (0.1 + 0.1 * i) + sin(time_alive * 0.7 + i * 1.9) * 26.0, BASE_Y * (0.2 + 0.07 * ((i * 5) % 8)) + cos(time_alive * 0.5 + i) * 18.0)
+					if not ipic.is_empty():   # her blots, the same nine, as wide as the code blots, slowly turning
+						var idd: float = (62.0 + 10.0 * sin(time_alive * 1.3 + i * 0.8)) * 2.2
+						_fx.draw_set_transform(ip, time_alive * 0.15 * (1.0 if i % 2 == 0 else -1.0) + i * 0.9, Vector2.ONE)
+						_fx.draw_texture_rect(ipic[i % ipic.size()], Rect2(-idd * 0.5, -idd * 0.5, idd, idd), false, Color(1, 1, 1, 0.6 * ia))
+						_fx.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+						continue
 					_fx.draw_circle(ip, 62.0 + 10.0 * sin(time_alive * 1.3 + i * 0.8), Color(glow, 0.07 * ia))
 					_fx.draw_circle(ip, 30.0, Color(glow, 0.06 * ia))
 			"roar":   # a shockwave leaving him
+				var rpic: Array = _ab_pic("roar_wave")
+				if not rpic.is_empty():   # her half ring, as wide as the outer code arc, its bottom middle on him
+					var rt: Texture2D = rpic[0]
+					var rw: float = (60.0 + 420.0 * k) * 2.0
+					var rh: float = rw * float(rt.get_height()) / float(rt.get_width())
+					_fx.draw_texture_rect(rt, Rect2(soldier_pos.x - rw * 0.5, soldier_pos.y - rh, rw, rh), false, Color(1, 1, 1, (1.0 - k) * 0.9))
+					continue
 				for i in 3:
 					var rr: float = (60.0 + 420.0 * k) * (1.0 - 0.14 * i)
 					_fx.draw_arc(soldier_pos, rr, -PI * 0.92, -PI * 0.08, 28, Color(glow.lerp(core, 0.4), (1.0 - k) * (0.8 - 0.2 * i)), 5.0 - 1.2 * i, true)
+
+# a Mirror Image phantom / the Echo decoy as Luna's foxfire figure (her two flicker frames), over the stand-in
+# shape's place (56 px tall, its middle a little above the point); false = not painted yet, draw the shape
+func _hk_phantom_pic(at: Vector2, a: float, nth: int) -> bool:
+	var fr: Array = _ab_pic("mirage_phantom")
+	if fr.is_empty():
+		return false
+	var t: Texture2D = fr[(int(time_alive * 12.0) + nth) % fr.size()]
+	var h: float = 56.0
+	var w: float = h * float(t.get_width()) / float(t.get_height())
+	_fx.draw_texture_rect(t, Rect2(at.x - w * 0.5, at.y - 6.0 - h * 0.5, w, h), false, Color(1, 1, 1, clampf(a, 0.0, 1.0)))
+	return true
 
 # THE SPECIALTY WEAPONS of the second six (Arsenal.SPECIALS; kinds "hk_*" in _sp_objs)
 func _hk_sp_fire(crowd: Dictionary, from0: Vector2) -> void:

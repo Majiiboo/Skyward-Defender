@@ -109,6 +109,7 @@ func _initialize() -> void:
 	await _check_heroes_page()   # (the Heroes page itself: it waits for the page to build too)
 	await _check_store_page()    # (it too waits for the Store page to build itself)
 	await _check_fx5_prep()      # (draws the four heroes' shots for real: waits two frames)
+	_check_fx6_prep()
 	await _check_ad_stand_in()   # (the tree runs by then; waits one stand-in ad, about 1.7 s)
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
@@ -5212,6 +5213,38 @@ func _check_night_round5() -> void:
 # LUNA'S JOB 5 READY (REVIEW-fx5-prep.md): the death pop and the shots of Orbit, Tundra, Inkwell and Blaze use her
 # pictures only when they are there; without them the fight looks exactly as before (the thin ring and the dots,
 # the code shots), and every shot of the four still draws
+# Luna's job 6 (tools/cut_fx6.gd): a picture is used only when its file is there, else today's stand-in
+func _check_fx6_prep() -> void:
+	_expect(load("res://tools/cut_fx6.gd") != null, "fx6: the cutter tools/cut_fx6.gd loads")
+	var B = load("res://battle.gd")
+	B._fx6_load()
+	var bad := []
+	var ab: Dictionary = B._ab_tex
+	for n in B.FX6_AB:
+		var c: int = int(B.FX6_AB[n])
+		var on := 0
+		for i in c:
+			if ResourceLoader.exists("res://fx/ability/%s.png" % (String(n) if c == 1 else "%s_%d" % [n, i])):
+				on += 1
+		if (ab.get(n, []) as Array).size() != on:
+			bad.append(n)
+	var blast := 0
+	for i in 6:
+		if ResourceLoader.exists("res://fx/boss/blast_%d.png" % i):
+			blast += 1
+	if (B._blast_tex as Array).size() != blast:
+		bad.append("blast")
+	if (B._shock_tex != null) != ResourceLoader.exists("res://fx/boss/shock.png"):
+		bad.append("shock")
+	var deb := 0
+	for i in 4:
+		if ResourceLoader.exists("res://fx/boss/debris_%d.png" % i):
+			deb += 1
+	if (B._debris_tex as Array).size() != deb:
+		bad.append("debris")
+	_expect(bad.is_empty(), "fx6: each ability / boss blast picture is loaded only when its file is there (%s)" % str(bad))
+	print("fx6: pictures in: abilities %s, blast %d, shock %s, debris %d" % [str(ab.keys()), blast, str(B._shock_tex != null), deb])
+
 func _check_fx5_prep() -> void:
 	_expect(load("res://tools/cut_fx5.gd") != null, "fx5: the cutter tools/cut_fx5.gd loads")
 	var B = load("res://battle.gd")
