@@ -150,6 +150,12 @@ static func reward_text(reward: Dictionary) -> String:
 # gems, cards, seconds, coins}
 static func record_run(run: Dictionary) -> void:
 	var d := read()
+	record_run_in(d, run)
+	write(d)
+
+# the same count laid into a save already in hand (the end of a fight writes it with its own results in one
+# write: battle.gd _end_flush, night round 6)
+static func record_run_in(d: Dictionary, run: Dictionary) -> void:
 	_roll_daily(d)
 	var s: Dictionary = d.get("stats", {})
 	var add := func(k: String, n: float): s[k] = float(s.get(k, 0.0)) + n
@@ -171,7 +177,6 @@ static func record_run(run: Dictionary) -> void:
 		if run.get("boss", "") != "":
 			add.call("bosses_any", 1)
 	d["stats"] = s
-	write(d)
 
 # Count a menu action (upgrades, turret_upgrades, merges) for missions. Reads and writes
 # the save, so call it after the screen has saved its own changes.

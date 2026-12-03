@@ -172,12 +172,12 @@ static func draw_sky_extras(c: CanvasItem, size: Vector2, stars: Array, t: float
 	for st in stars:
 		var z: float = st.z
 		var d: float = (z - 0.6) / 1.2                      # 0 far .. 1 near
+		if strength < 1.0 and d < 0.5:
+			continue   # over a painting only the nearer stars show (asked first, night round 6: nothing below is needed for them)
 		var y := fmod(st.y + t * 0.004 * (1.0 + d * 5.0), 1.0)
 		var x := fposmod(st.x * size.x - shift * (3.0 + d * 16.0), size.x)
 		var tw := 0.75 + 0.25 * sin(t * (1.3 + d * 2.0) + st.x * 61.0)
 		var a := lerpf(0.25, 0.7, d) * tw * strength
-		if strength < 1.0 and d < 0.5:
-			continue   # over a painting only the nearer stars show
 		var col := Color(0.8, 0.9, 1.0, a) if d > 0.7 else Color(1, 1, 1, a)
 		dot(c, Vector2(x, y * size.y), lerpf(0.5, 1.4, d), col)
 	# a shooting star every ~9 s, somewhere across the top half
@@ -385,7 +385,20 @@ static func draw_shield(c: CanvasItem, size: Vector2, horizon_y: float, elite: b
 	c.draw_polyline(pts, Color(col, 0.14 * strength), 5.0, true)
 	c.draw_polyline(pts, Color(col, 0.2 + 0.3 * strength), 1.6, true)
 
+# the points remembered by their arguments (night round 6): the field is the same every frame, only the
+# shield and hull arcs move; a small store, emptied when full so it never grows
+static var _ell_memo := {}
 static func _ell_pts(centre: Vector2, rx: float, ry: float, a0: float, a1: float, steps: int = 40) -> PackedVector2Array:
+	var mk := [centre, rx, ry, a0, a1, steps]
+	if _ell_memo.has(mk):
+		return _ell_memo[mk]
+	if _ell_memo.size() >= 48:
+		_ell_memo.clear()
+	var out := _ell_calc(centre, rx, ry, a0, a1, steps)
+	_ell_memo[mk] = out
+	return out
+
+static func _ell_calc(centre: Vector2, rx: float, ry: float, a0: float, a1: float, steps: int) -> PackedVector2Array:
 	var pts := PackedVector2Array()
 	for i in range(steps + 1):
 		var a := lerpf(a0, a1, float(i) / steps)

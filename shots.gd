@@ -211,8 +211,17 @@ static func stream_fx(element: String) -> String:
 static func stream_look(element: String) -> String:
 	return String(HERO[element].look) if HERO.has(element) else ""
 
-# [core, glow] colours
+# [core, glow] colours (remembered per element, night round 6: asked for every shot and every bug each
+# frame; the answer only depends on the element. Read-only: callers only read it.)
+static var _cols_memo := {}
 static func colours(element: String) -> Array:
+	if not _cols_memo.has(element):
+		var c := _colours(element)
+		c.make_read_only()
+		_cols_memo[element] = c
+	return _cols_memo[element]
+
+static func _colours(element: String) -> Array:
 	if HERO.has(element):
 		var hc: Color = Heroes.hero_color(element)
 		return [hc.lerp(Color.WHITE, 0.72), hc]
@@ -576,7 +585,8 @@ static func piece(sh: String, k: String, big: float) -> String:
 # (the caller then draws Luna's bolt as before).
 static func draw(c: CanvasItem, sh: String, element: String, big: float, seed: int, t: float, age: float = 0.0) -> bool:
 	var k := kind(element)
-	var painted := piece(sh, k, big) != "" and tex(element, piece(sh, k, big)) != null   # Luna has painted this one
+	var pc := piece(sh, k, big)
+	var painted := pc != "" and tex(element, pc) != null   # Luna has painted this one
 	var cols := colours(element)
 	var core: Color = cols[0]
 	var glow: Color = cols[1]

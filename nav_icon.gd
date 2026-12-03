@@ -161,7 +161,7 @@ func setup(k: String) -> void:
 	_src = source_of(k)
 	_lite = Perf.lite()
 	_mat = ShaderMaterial.new()
-	_mat.shader = load("res://nav_icon.gdshader")
+	_mat.shader = SHADER
 	material = _mat
 	_mat.set_shader_parameter("grey", 1.0)
 	_mat.set_shader_parameter("soft", 1.0 if soft else 0.0)
@@ -175,11 +175,20 @@ func setup(k: String) -> void:
 		return
 	for p in PARTS[k]:
 		_load(p, DIR + "%s_%s.png" % [k, p])
-	_moon = load(DIR + "modes_moon.png")
-	_spark = load(DIR + "spark.png")
+	_moon = _kl(DIR + "modes_moon.png")
+	_spark = _kl(DIR + "spark.png")
+
+# the pictures and the shader kept for the run (night round 6): Home is built again after every page and
+# fight, and each build loaded the five icons and compiled the shader again
+const SHADER := preload("res://nav_icon.gdshader")
+static var _keep := {}
+static func _kl(path: String) -> Texture2D:
+	if not _keep.has(path):
+		_keep[path] = load(path)
+	return _keep[path]
 
 func _load(p: String, path: String) -> void:
-	var t: Texture2D = load(path)
+	var t: Texture2D = _kl(path)
 	if t == null:
 		return
 	_tex[p] = t

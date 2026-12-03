@@ -146,7 +146,7 @@ func _ready() -> void:
 	# the hero on the next stage's platform: his jets (light, behind him), himself, then the PLAY chip
 	PilotRig.set_gear(_d)
 	var jp := "res://heroes/%s/fight/flame.png" % PilotRig.fight_hero
-	_tex["jet"] = load(jp) if ResourceLoader.exists(jp) else null
+	_tex["jet"] = _kl(jp)
 	_jets = Node2D.new()
 	var jm := CanvasItemMaterial.new()
 	jm.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
@@ -210,16 +210,25 @@ func _preload_area(a: int) -> void:
 			_tex["foe_" + bid] = Codex.enemy_tex(bid)
 
 # every picture the trail draws, loaded before the first draw (a texture first loaded while drawing shows white)
+# the trail's fixed pictures kept for the run (night round 6; the planet backdrops are not: they are big):
+# Home's stage button leads here often, and every visit loaded them all again
+static var _keep := {}
+static func _kl(p: String) -> Texture2D:
+	if not _keep.has(p):
+		_keep[p] = load(p) if ResourceLoader.exists(p) else null
+	return _keep[p]
+
 func _load_art() -> void:
 	for n in ["platform", "platform_boss", "stone", "land_ring", "tick", "emblem_boss"]:
 		var p := "res://route/%s.png" % n
-		_tex[n] = load(p) if ResourceLoader.exists(p) else null
+		_tex[n] = _kl(p)
 	for kind in ["rock", "wreck"]:
 		var list: Array = []
 		for n in range(1, 5):
 			var dp := "res://route/debris_%s_%d.png" % [kind, n]
-			if ResourceLoader.exists(dp):
-				list.append(load(dp))
+			var dt := _kl(dp)
+			if dt != null:
+				list.append(dt)
 		_debris.append(list)
 	for k in POD_KEYS:
 		_tex["pod_" + k] = UIKit.ic("chest2_%s_closed" % k)
@@ -227,7 +236,7 @@ func _load_art() -> void:
 	_tex["padlock"] = UIKit.ic("ui_padlock")
 	for who in ["calm", "urgent", "helmet_calm"]:
 		var cp := "res://ui/commander_%s.png" % who
-		_tex["cmd_" + who] = load(cp) if ResourceLoader.exists(cp) else null
+		_tex["cmd_" + who] = _kl(cp)
 	for a in StageData.AREAS.size():
 		_tex["weak_%d" % a] = UIKit.element_icon(String(Heroes.FAMILIES[a].weak))
 	var sa := StageData.area_index(selected)   # the page opens on the selected stage: its planet's bugs (and the neighbours')

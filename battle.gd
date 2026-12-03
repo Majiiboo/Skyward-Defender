@@ -58,12 +58,13 @@ var _shot_shape := "pellet"     # what the weapon in hand fires (Shots.shape by 
 var _stream_fx := "slow"        # what the rifle's stream does, by the hero's element (Shots.stream_fx)
 var _weapon_lv := 1             # the level of the weapon in hand (the cannon fires faster as it levels)
 var _wpn := {}
-var _wpn_key := ""
+var _wpn_id := ""              # what _wpn was built for (compared as is: no key string a call, night round 6)
+var _wpn_form := -1
+var _wpn_dirty := true          # set to force a rebuild (the level or the steps changed)
 
 # the weapon in hand: its WEAPONS row with its form's changes laid over it (cached)
 func _weapon() -> Dictionary:
-	var key := "%s/%d" % [weapon_id, weapon_form]
-	if key != _wpn_key:
+	if _wpn_dirty or weapon_id != _wpn_id or weapon_form != _wpn_form:
 		_wpn = Dictionary(WEAPONS[weapon_id]).duplicate()
 		if _hk != "":   # the second six: HIS version of this class (HERO_WPN), then his shapes
 			_wpn.merge(Dictionary(HERO_WPN[_hk].get(String(GearData.WEAPON_CLASS.get(weapon_id, "main")), {})), true)
@@ -94,7 +95,9 @@ func _weapon() -> Dictionary:
 			if _wpn.has("splash"):
 				_wpn["splash"] = float(_wpn.splash) * float(_mastery.splash_x)
 				_wpn["splash_share"] = minf(float(_wpn.get("splash_share", 0.6)) + float(_mastery.splash_share_add), 1.2)
-		_wpn_key = key
+		_wpn_id = weapon_id
+		_wpn_form = weapon_form
+		_wpn_dirty = false
 	return _wpn
 
 # the same row for a MENU (the hero Stats sheet): his own version of the class, his shape, the level's pace,
@@ -208,6 +211,7 @@ var enemy_bullets: Array = []
 var enemies: Array = []
 var spawned: Array = []            # enemies born this frame (spore pods), joined after the enemy update
 var _seen: Array = []              # enemy types this player has met (save "seen_enemies")
+var _cards_seen_k := {}           # card ids in save "cards_seen" (night round 6: _pick_card reads the save only for a new one)
 var _intro := {}                  # the "new enemy" card showing now: {id, t}
 var gems: Array = []
 var stage_unlocked := 1           # from the save: decides which base slots are open (Base.slot_open)
@@ -291,6 +295,7 @@ var hive_brains := true           # debug: false turns off flit, dodge and feint
 var _stars: Array = []
 var _city: Array = []
 var _tex := {}
+var _gem_tex: Array[Texture2D] = []   # the four gem pictures by tier (_load)
 var _safe_top := 0.0              # notch / camera cutout height (SafeAreaMargin.top_inset)
 var _hp_lost := 0.0               # this stage (star objective 3: take no damage)
 var _vacuum_t := 0.0              # > 0: every pickup flies to the pilot (wave end)
@@ -463,6 +468,7 @@ func _ready() -> void:
 		_fx_tex["drone_flash_" + n] = load("res://drone/flash_%s.png" % n)
 	for i in 4:
 		_tex["gem_%d" % i] = load("res://pickups/gem_%d.png" % i)
+		_gem_tex.append(_tex["gem_%d" % i])   # (by tier, no key string a gem a frame: night round 6)
 	_tex["goo"] = load("res://fx/goo.png")
 	_tex["ui_heart"] = load("res://icons/ui_heart.png")
 	_tex["ui_coin"] = load("res://icons/ui_coin.png")
@@ -578,20 +584,34 @@ func _load() -> void:
 			stage = clampi(int(rs.get("stage", stage)), 1, StageData.MAX_STAGE)
 			elite = bool(rs.get("elite", false))
 
+# THE END OF A FIGHT IN ONE WRITE (night round 6): _end_run used to write the whole save 6 to 8 times in one
+# frame (resume note, mastery, contracts, hero quests, season, the mode's own keys, the results, the stats),
+# about 112 ms on this PC. While _save_batch is on, _write_save keeps each patch (as the file would give it
+# back: through JSON) and _read_save lays them over what is on disk, so every step reads exactly what it
+# read before; _end_flush then writes it all once, with the run's stats (Progress.record_run_in).
+var _save_batch := false
+var _save_pending := {}
+
 func _read_save() -> Dictionary:
 	if _preview:
 		return FightPreview.save.duplicate(true)
-	if SaveIO.exists():
-		var f := FileAccess.open(SAVE, FileAccess.READ)
-		if f:
-			var d = SaveIO.read()
-			if typeof(d) == TYPE_DICTIONARY:
-				DevTools.on = bool(d.get("dev_mode", false))
-				return d
-	return {}
+	var out := {}
+	if SaveIO.exists():   # (no second open of the file here: SaveIO reads it; night round 6)
+		var d = SaveIO.read()
+		if typeof(d) == TYPE_DICTIONARY:
+			DevTools.on = bool(d.get("dev_mode", false))
+			out = d
+	if _save_batch:
+		for k in _save_pending:
+			out[k] = JSON.parse_string(JSON.stringify(_save_pending[k]))
+	return out
 
 func _write_save(patch: Dictionary) -> void:
 	if _preview:
+		return
+	if _save_batch:
+		for k in patch:
+			_save_pending[k] = JSON.parse_string(JSON.stringify(patch[k]))
 		return
 	var d := _read_save()
 	for k in patch:
@@ -716,7 +736,11 @@ func _start_stage() -> void:
 	magnet_level = 0
 	bullets.clear(); enemy_bullets.clear(); enemies.clear(); gems.clear()
 	spawned.clear()
-	_seen = Array(_read_save().get("seen_enemies", []))
+	var sv0 := _read_save()
+	_seen = Array(sv0.get("seen_enemies", []))
+	_cards_seen_k = {}   # the cards this player has picked before (save "cards_seen"): a pick only reads the save for a new one
+	for cid in Array(sv0.get("cards_seen", [])):
+		_cards_seen_k[String(cid)] = true
 	_intro = {}
 	sparks.clear(); rings.clear(); floaters.clear()
 	fxs.clear()
@@ -843,7 +867,7 @@ func _start_stage() -> void:
 	_mastery_cls = Arsenal.key(String(gs.get("hero", "rook")), String(GearData.WEAPON_CLASS.get(weapon_id, "main")))   # per WEAPON: this hero s own (Arsenal)
 	_shot_shape = Shots.shape_of(Heroes.style_of(String(gs.get("hero", "rook"))), String(GearData.WEAPON_CLASS.get(weapon_id, "main")))   # (a hero can fire another shape than the class default: Orbit s sniper round)
 	_weapon_lv = int(gs.get("weapon_level", 1))
-	_wpn_key = ""   # rebuilt with the level in
+	_wpn_dirty = true   # rebuilt with the level in
 	_stream_fx = Shots.stream_fx(_shot_key)
 	_mastery = Mastery.bonus(sv, _mastery_cls)
 	damage_mult *= 1.0 + float(_mastery.atk)
@@ -865,7 +889,7 @@ func _start_stage() -> void:
 	_chips = chip_live.chips
 	_chip_special = bool(chip_live.special)
 	_special_setup(sv, String(gs.get("hero", "rook")))   # his Specialty weapon, when earned
-	_wpn_key = ""
+	_wpn_dirty = true
 	weapon_form = int(chip_live.form)   # the shape chip in its slots (Chips)
 	PilotSprite.style = gs.thruster
 	game_speed = float(sv.get("game_speed", 1.0))
@@ -2708,9 +2732,19 @@ func _update_bullets(delta: float) -> void:
 			if float(b.ttl) <= 0.0:
 				continue
 				continue
+		# the shot's place and size read once, not once a bug (night round 6); read again after any bug that
+		# got past the quick test, since a hit can move or resize the shot (ricochet, pierce)
+		var bp: Vector2 = b.pos
+		var br: float = float(b.r)
+		var b_stale := false
 		for e in (_NO_BUGS if b.get("ghost", false) else enemies):   # (a "ghost" shot touches nothing itself: the rising moon disc, the sun)
-			if b.pos.distance_to(e.pos) >= float(b.r) + float(e.r) * 0.5:
+			if b_stale:
+				bp = b.pos
+				br = float(b.r)
+				b_stale = false
+			if bp.distance_to(e.pos) >= br + float(e.r) * 0.5:
 				continue   # (performance pass: nowhere near it, the commonest answer by far, asked first)
+			b_stale = true
 			if b.has("hits") and Array(b.hits).has(e.id):
 				continue   # a piercing bolt hits each bug once
 			if not _can_hurt(e):
@@ -3307,7 +3341,8 @@ func _update_enemies(delta: float) -> void:
 							_ignite(o, 1.5 + 0.75 * _burn_level, (0.004 if _is_boss(o) else 0.05) * float(o.hp_max))   # (a boss 0.4% like Afterburn itself, was 1%: 2026-12-03)
 			if float(e.burn_t) <= 0.0:
 				_fire_out(e)
-		if not _is_boss(e) and not e.has("flank"):   # (a flanker comes in from just outside the side)
+		var e_boss: bool = _is_boss(e)   # (asked once here; a type never changes)
+		if not e_boss and not e.has("flank"):   # (a flanker comes in from just outside the side)
 			e.pos.x = clampf(e.pos.x, 16.0, FIELD_W - 16.0)   # never drifts off the sides (a wave must stay killable)
 			if e.pos.y < -120.0:
 				e.pos.y = -120.0
@@ -3320,7 +3355,7 @@ func _update_enemies(delta: float) -> void:
 		e.tilt_s = lerp_angle(float(e.get("tilt_s", want_tilt)), want_tilt, minf(1.0, delta * 10.0))
 		var want_fold: float = 1.0 if _lunging(e) or (e.state == "hatch" and e.t < 0.45) else 0.0
 		e.fold = move_toward(float(e.get("fold", want_fold)), want_fold, delta * 5.0)
-		if _is_boss(e):
+		if e_boss:
 			_boss_stat(e, delta)   # what the test player measures about a boss fight
 			if _boss_defeat_step(e, delta, live):   # BOSS ENTRANCE AND DEFEAT: a planet boss goes down in a sequence of its own
 				continue
@@ -3348,7 +3383,7 @@ func _update_enemies(delta: float) -> void:
 		if e.hp <= 0.0:
 			_kill(e)
 			continue
-		if not _is_boss(e) and Backdrop.inside_field(centre, DOME_RX, DOME_RY, e.pos):
+		if not e_boss and Backdrop.inside_field(centre, DOME_RX, DOME_RY, e.pos):
 			if shield > 0.0 and _pulse_live <= 0.0:
 				_mx.ripple(Vector2(e.pos), MotionFx.shield_col(elite, _theme_col))
 			_hurt_base((RUNNER_DMG * (0.5 if _base_perks.has("plating") else 1.0)) if e.has("runner") else float(def.get("base_dmg", 10.0)))
@@ -3860,6 +3895,8 @@ func _end_run(won: bool) -> void:
 		return
 	if stage_cleared or game_over:   # it already ran: a loss in the very frame of the win ran it twice (coins and season XP paid twice, the loss card over the win)
 		return
+	_save_batch = true   # every save change below goes into one write (_end_flush)
+	_save_pending = {}
 	if _auto_hint:   # the first fight with AUTO open is over: its ring has had its turn
 		_auto_hint = false
 		_write_save({"auto_hinted": true})
@@ -4059,10 +4096,21 @@ func _end_run(won: bool) -> void:
 	var ncards := 0
 	for k in card_levels:
 		ncards += int(card_levels[k])
-	Progress.record_run({"kills": kills, "kills_by_type": _kills_by, "won": won, "stage": stage,
+	_end_flush({"kills": kills, "kills_by_type": _kills_by, "won": won, "stage": stage,
 		"boss": StageData.boss_kind(stage) if won else "", "perfect": won and _stars_got == 3, "gems": _gems_got,
 		"cards": ncards, "seconds": time_alive, "coins": coins_earned})
 	_show_end(won)
+
+# the end of the fight's one write: the save as on disk, every change _end_run made laid over it in order,
+# then the run's stats (what Progress.record_run did with its own read and write)
+func _end_flush(run: Dictionary) -> void:
+	_save_batch = false
+	var full := _read_save()
+	for k in _save_pending:
+		full[k] = _save_pending[k]
+	_save_pending = {}
+	Progress.record_run_in(full, run)
+	SaveIO.write(full)
 
 # ------------------------------------------------------------------ UI
 
@@ -4930,9 +4978,11 @@ func _card_info(id: String) -> void:
 
 func _pick_card(id: String) -> void:
 	_cards_leave(id)   # the pick does not cut away: the cards leave in motion while the fight resumes (motion pass)
-	var cs := _read_save()   # the collection book (Codex): a card picked for the first time ever goes in
-	if Codex.note_card(cs, id):
-		_write_save({"cards_seen": cs.cards_seen})
+	if not _cards_seen_k.has(id):   # (known from the fight's start: no save read on every pick, night round 6)
+		var cs := _read_save()   # the collection book (Codex): a card picked for the first time ever goes in
+		if Codex.note_card(cs, id):
+			_write_save({"cards_seen": cs.cards_seen})
+		_cards_seen_k[id] = true
 	if not _replaying:
 		Sfx.play("card")
 	_card_tex(id)   # its HUD-row picture, loaded now: a texture first loaded while drawing shows white
@@ -5758,7 +5808,10 @@ func _show_end(won: bool) -> void:
 		tw.tween_property(s, "scale", Vector2.ONE, 0.12)
 		srow.add_child(s)
 	var obj_rows: Array = []   # the first thing to go when the card would not fit a short phone
-	if won and not elite and not horde and not boss_rush and (daily or not _is_trial()):   # only where stars are earned (Today s Mission shows its three steps as the stars)
+	var show_stars: bool = won and not elite and not horde and not boss_rush and (daily or not _is_trial())
+	if not show_stars:   # never shown: freed here, or it stayed an orphan with its three tweens (night round 6)
+		srow.free()
+	if show_stars:   # only where stars are earned (Today s Mission shows its three steps as the stars)
 		v.add_child(srow)
 		# why each star was earned or missed
 		for o in _objectives(won):
@@ -6111,7 +6164,7 @@ func _draw() -> void:
 			draw_line(p + back, p, Color(c, 0.0), r * 1.2)   # (no AA: a feathered line breaks the batch; 2026-12-02 perf audit)
 			draw_line(p + back * 0.6, p, Color(c, 0.45), r * 0.9)
 		# Luna's gem, turning slowly (a squeeze across its width) and bobbing
-		var gtx: Texture2D = _tex["gem_%d" % int(g.tier)]
+		var gtx: Texture2D = _gem_tex[int(g.tier)]
 		var gs: float = r * 4.2 / maxf(gtx.get_width(), gtx.get_height())
 		var spin: float = 0.75 + 0.25 * cos(time_alive * 3.0 + p.x * 0.05)
 		draw_set_transform(p + Vector2(0, sin(time_alive * 4.0 + p.x) * 1.2), 0.0, Vector2(gs * spin * 1.18, gs * 1.18))
@@ -6375,11 +6428,12 @@ func _draw_enemy(e: Dictionary) -> void:
 		draw_arc(Vector2.ZERO, 10.0 + 4.0 * sin(time_alive * 10.0), 0.0, TAU, 20, Color(1.0, 0.3, 0.3, 0.7 * la), 1.2, true)
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	var size: float = float(def.size) * 1.35
-	if _is_boss(e):
+	var is_bs: bool = _is_boss(e)   # asked once a bug a frame (night round 6): its type never changes inside a draw
+	if is_bs:
 		if _boss_scene_draw(e):   # BOSS ENTRANCE AND DEFEAT: the sky dims behind her entrance; she is gone once she has burst
 			return
 		size *= _boss_grow(e)   # larger than life while she comes in
-	var ang: float = float(e.get("tilt_s", _enemy_tilt(e)))
+	var ang: float = float(e.tilt_s) if e.has("tilt_s") else _enemy_tilt(e)   # (get()'s default was worked out every time)
 	var fold: float = float(e.get("fold", 0.0))
 	# the flinch (dev147): a hit bug shrinks for a tenth of a second and springs back
 	var flinch: float = float(e.get("hit_t", 0.0))
@@ -6412,7 +6466,7 @@ func _draw_enemy(e: Dictionary) -> void:
 			draw_arc(mouth, size * (0.6 - 0.4 * wk), 0.0, TAU, 24, Color(scol.lerp(Color(1.0, 0.45, 0.6), 0.5), 0.3 + 0.5 * wk), 2.0)
 	# SMALL BUGS READ ON A DARK SKY (Rudy 2026-12-02: the small ones were dark specks): a soft cool light behind every
 	# small enemy, one batched dot (Backdrop.dot), so the silhouette stands out without a new picture
-	if size < SMALL_GLOW_AT and not _is_boss(e) and a > 0.05:
+	if size < SMALL_GLOW_AT and not is_bs and a > 0.05:
 		Backdrop.dot(self, e.pos, size * 0.95, Color(0.55, 0.8, 1.0, 0.11 * a))
 	if e.type == "thornwing":   # the Hive's mini-boss (THORNWING block)
 		_thorn_draw(e, size, a, bright)
@@ -6421,9 +6475,9 @@ func _draw_enemy(e: Dictionary) -> void:
 		_draw_boss_warn(e, size)
 	elif EnemyRig.is_machine(String(e.type)):
 		# the Scrap Belt machines from Luna's pieces (dev198); the bosses a little bigger
-		var msz: float = size * ((0.68 if e.get("mini", false) else 0.9) if _is_boss(e) else 1.0)
+		var msz: float = size * ((0.68 if e.get("mini", false) else 0.9) if is_bs else 1.0)
 		EnemyRig.draw_machine(self, e.type, e.pos, msz, time_alive, float(e.ph), ang, a, bright, sac_k, float(e.get("ext", 0.0)), float(e.get("laying", 0.0)), float(e.get("stretch_s", 0.0)), e.vel.angle())
-		if _is_boss(e):
+		if is_bs:
 			e["dsz"] = msz   # where its hands are: _boss_hands
 			_draw_boss_warn(e, size)   # the Queens warn before they fire, like the Hive Mother
 	elif e.get("hatchling", false) and fold > 0.01:
@@ -6444,7 +6498,7 @@ func _draw_enemy(e: Dictionary) -> void:
 	_draw_brains(e, size)   # ENEMY BRAINS: a leader's halo, a daze, a plate, a reticle
 	_draw_elem_signs(e, size)
 	_draw_weak(e, size)
-	if e.hp < e.hp_max and not _is_boss(e):
+	if e.hp < e.hp_max and not is_bs:
 		var w := size * 0.9
 		draw_rect(Rect2(e.pos.x - w * 0.5, e.pos.y - size * 0.6, w, 3), Color(1, 1, 1, 0.15))
 		draw_rect(Rect2(e.pos.x - w * 0.5, e.pos.y - size * 0.6, w * clampf(e.hp / e.hp_max, 0.0, 1.0), 3), Color(1.0, 0.5, 0.4))

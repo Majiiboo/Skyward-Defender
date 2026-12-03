@@ -14,8 +14,13 @@ const NAMES := {"enemies": "Enemies", "bosses": "Bosses", "heroes": "Heroes", "t
 const STEPS := [0.25, 0.5, 0.75, 1.0]      # the share of a category that pays
 const CRYSTALS := [10, 15, 25, 50]
 
+# kept for the run (night round 6): the one door for enemy and hero portraits in Quests, the Home intel strip
+# and the Campaign trail; each page loaded them again on every visit (at most the bestiary and the portraits)
+static var _keep := {}
 static func _tex(path: String) -> Texture2D:
-	return load(path) if path != "" and ResourceLoader.exists(path) else null
+	if not _keep.has(path):
+		_keep[path] = load(path) if path != "" and ResourceLoader.exists(path) else null
+	return _keep[path]
 
 static func hero_tex(id: String) -> Texture2D:
 	var p := _tex("res://heroes/%s/portrait.png" % Heroes.art_id(id))   # (a hero without art borrows: Heroes.ART_OF)

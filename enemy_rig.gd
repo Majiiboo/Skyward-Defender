@@ -435,6 +435,11 @@ static func _mote_sparks(c: CanvasItem, pos: Vector2, s: float, t: float, phase:
 # circle, every plate whole; the old one is art_src/sentinel/prime_ring_v2_ragged.webp): it turns now.
 const PRIME_RING_TURN := true
 
+# where a point of the whole picture (0..1) lands on screen: the rig turned by tilt about pos
+# (a plain static helper; it was a lambda made on every call, night round 6)
+static func _mat(pos: Vector2, a: Vector2, wsz: Vector2, tilt: float) -> Vector2:
+	return pos + ((a - Vector2(0.5, 0.5)) * wsz).rotated(tilt)
+
 static func draw_machine(c: CanvasItem, kind: String, pos: Vector2, size: float, t: float, phase: float, tilt: float = 0.0, alpha: float = 1.0, bright: float = 1.0, sac: float = -1.0, ext: float = 0.0, lay: float = 0.0, stretch: float = 0.0, stretch_ang: float = 0.0) -> void:
 	var spec: Dictionary = MACHINES[kind]
 	var s: float = size / 220.0
@@ -444,8 +449,6 @@ static func draw_machine(c: CanvasItem, kind: String, pos: Vector2, size: float,
 		pre = Transform2D(0.0, pos) * Transform2D(stretch_ang, Vector2.ZERO) * Transform2D(0.0, Vector2(1.0 + stretch, 1.0 - stretch * 0.5), 0.0, Vector2.ZERO) * Transform2D(-stretch_ang, Vector2.ZERO) * Transform2D(0.0, -pos)
 	if kind == "overseer" and _mhas("overseer_body"):   # the great disc sways a touch as it floats (a machine: slow and even)
 		tilt += sin(t * 0.9 + phase) * 0.02
-	var at := func(a: Vector2) -> Vector2:
-		return pos + ((a - Vector2(0.5, 0.5)) * wsz).rotated(tilt)
 	if not _mhas(kind + "_body"):
 		# no pieces: the whole picture (the Junk Bolt tumbles)
 		var spin: float = t * 2.4 + phase if (kind == "bolt" or kind == "coal" or kind == "shardling" or kind == "static" or kind == "nanite") else 0.0
@@ -480,19 +483,19 @@ static func draw_machine(c: CanvasItem, kind: String, pos: Vector2, size: float,
 			for r in spec.rotors:
 				for i in 3:
 					var ang: float = t * (28.0 if kind == "mite" else 9.0) + phase + float(i) * 0.5
-					_draw_tex(c, rt, at.call(r), s, tilt + ang, Vector2(0.5, 0.5), false, alpha * (0.55 if i == 0 else 0.3), pre, bright)
+					_draw_tex(c, rt, _mat(pos, r, wsz, tilt), s, tilt + ang, Vector2(0.5, 0.5), false, alpha * (0.55 if i == 0 else 0.3), pre, bright)
 		"hulk":
 			# the two thruster panels, swaying a touch, slung at the sides
 			var i := 0
 			for p in spec.panels:
 				var tx: Texture2D = _m(kind + ("_panel_l" if i == 0 else "_panel_r"))
-				_draw_tex(c, tx, at.call(p), s, tilt + sin(t * 2.0 + phase + float(i) * PI) * 0.05, Vector2(0.5, 0.42), false, alpha, pre, bright)
+				_draw_tex(c, tx, _mat(pos, p, wsz, tilt), s, tilt + sin(t * 2.0 + phase + float(i) * PI) * 0.05, Vector2(0.5, 0.42), false, alpha, pre, bright)
 				i += 1
 		"dart", "comet":
 			# the tail flame: flickers and stretches with the engine
 			var fl: Texture2D = _m(kind + "_flame")
 			var k: float = 0.85 + 0.25 * absf(sin(t * 23.0 + phase)) + 0.3 * stretch
-			c.draw_set_transform_matrix(pre * Transform2D(tilt, Vector2(1.0, k), 0.0, at.call(spec.flame)))
+			c.draw_set_transform_matrix(pre * Transform2D(tilt, Vector2(1.0, k), 0.0, _mat(pos, spec.flame, wsz, tilt)))
 			var fs := fl.get_size() * s * (0.7 if kind == "comet" else 1.0)
 			c.draw_texture_rect(fl, Rect2(-fs.x * 0.5, -fs.y * 0.86, fs.x, fs.y), false, Color(1, 1, 1, alpha * 0.95))
 			c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
@@ -502,7 +505,7 @@ static func draw_machine(c: CanvasItem, kind: String, pos: Vector2, size: float,
 			if _mhas("spike_trail"):
 				var tr: Texture2D = _m("spike_trail")
 				var tk: float = 0.6 + 0.08 * sin(t * 17.0 + phase) + 1.2 * stretch
-				c.draw_set_transform_matrix(pre * Transform2D(tilt, Vector2(1.0, tk), 0.0, at.call(spec.flame)))
+				c.draw_set_transform_matrix(pre * Transform2D(tilt, Vector2(1.0, tk), 0.0, _mat(pos, spec.flame, wsz, tilt)))
 				var ts := tr.get_size() * s
 				c.draw_texture_rect(tr, Rect2(-ts.x * 0.5, -ts.y * 0.9, ts.x, ts.y), false, Color(1, 1, 1, alpha * clampf(0.5 + 2.0 * stretch, 0.0, 0.95)))
 				c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
@@ -512,7 +515,7 @@ static func draw_machine(c: CanvasItem, kind: String, pos: Vector2, size: float,
 			if _mhas("flash_trail"):
 				var ftr: Texture2D = _m("flash_trail")
 				var fk: float = 0.3 * (1.0 + 0.12 * sin(t * 23.0 + phase) + 1.6 * stretch)
-				c.draw_set_transform_matrix(pre * Transform2D(tilt, Vector2(0.3, fk), 0.0, at.call(spec.flame)))
+				c.draw_set_transform_matrix(pre * Transform2D(tilt, Vector2(0.3, fk), 0.0, _mat(pos, spec.flame, wsz, tilt)))
 				var fts := ftr.get_size() * s
 				c.draw_texture_rect(ftr, Rect2(-fts.x * 0.46, -fts.y * 0.97, fts.x, fts.y), false, Color(1, 1, 1, alpha * clampf(0.6 + 0.25 * sin(t * 31.0 + phase * 2.0) + 2.0 * stretch, 0.0, 0.95)))
 				c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
@@ -523,14 +526,14 @@ static func draw_machine(c: CanvasItem, kind: String, pos: Vector2, size: float,
 			var pwt: Texture2D = _m("probe_wing")
 			var pbank: float = clampf(-tilt * 0.45, -0.22, 0.22) + sin(t * 1.3 + phase) * 0.02
 			var pfold: float = clampf(stretch * 1.6, 0.0, 0.42)
-			_draw_tex(c, pwt, at.call(spec.fins[0]), s, tilt + pbank + pfold, Vector2(0.94, 0.9), false, alpha, pre, bright)
-			_draw_tex(c, pwt, at.call(spec.fins[1]), s, tilt + pbank - pfold, Vector2(0.94, 0.9), true, alpha, pre, bright)
+			_draw_tex(c, pwt, _mat(pos, spec.fins[0], wsz, tilt), s, tilt + pbank + pfold, Vector2(0.94, 0.9), false, alpha, pre, bright)
+			_draw_tex(c, pwt, _mat(pos, spec.fins[1], wsz, tilt), s, tilt + pbank - pfold, Vector2(0.94, 0.9), true, alpha, pre, bright)
 		"lancet":
 			# the Lancet's jet: a thin straight flame behind its tail, flickering, long when it dives
 			# (stretch). Luna painted it far larger than the machine: drawn at a third of its length.
 			var lfl: Texture2D = _m("lancet_flame")
 			var lk: float = 0.3 * (1.0 + 0.14 * absf(sin(t * 23.0 + phase)) + 1.4 * stretch)
-			c.draw_set_transform_matrix(pre * Transform2D(tilt, Vector2(0.8, lk), 0.0, at.call(spec.flame)))
+			c.draw_set_transform_matrix(pre * Transform2D(tilt, Vector2(0.8, lk), 0.0, _mat(pos, spec.flame, wsz, tilt)))
 			var lfs := lfl.get_size() * s
 			for _lp in 2:   # laid twice: the picture is mostly soft light, once reads too faint on the sky
 				c.draw_texture_rect(lfl, Rect2(-lfs.x * 0.5, -lfs.y, lfs.x, lfs.y), false, Color(1, 1, 1, alpha * 0.95))
@@ -545,7 +548,7 @@ static func draw_machine(c: CanvasItem, kind: String, pos: Vector2, size: float,
 			var topen: float = smoothstep(3.0, 2.4, lay) * smoothstep(0.0, 0.4, lay) if lay > 0.0 else 0.0
 			var pt: Texture2D = _m("tempest_plate")
 			var poff: Vector2 = (Vector2(spec.plate) - Vector2(spec.hold)) * wsz * (1.0 + 0.16 * topen)
-			var hub: Vector2 = at.call(spec.hold)
+			var hub: Vector2 = _mat(pos, spec.hold, wsz, tilt)
 			for pi in 6:
 				var pa: float = tilt + t * 0.3 + phase + TAU * float(pi) / 6.0
 				_draw_tex(c, pt, hub + poff.rotated(pa), s, pa, Vector2(0.5, 0.5), false, alpha, pre, bright)
@@ -555,14 +558,14 @@ static func draw_machine(c: CanvasItem, kind: String, pos: Vector2, size: float,
 			for a in spec.arms:
 				var stx: Texture2D = _m("stormheart_arm_l" if si == 0 else "stormheart_arm_r")
 				var ssw: float = sin(t * 1.1 + phase + float(si) * 1.7) * 0.07 + (0.2 if lay > 1.8 else 0.0) * (1.0 if si == 0 else -1.0)
-				_draw_tex(c, stx, at.call(a), s, tilt + ssw, Vector2(0.4 if si == 0 else 0.6, 0.08), false, alpha, pre, bright)
+				_draw_tex(c, stx, _mat(pos, a, wsz, tilt), s, tilt + ssw, Vector2(0.4 if si == 0 else 0.6, 0.08), false, alpha, pre, bright)
 				si += 1
 		"sliver":
 			# two thin fins hinged at the body (one picture, mirrored): they tremble, and flick now and then
 			var ft: Texture2D = _m("sliver_fin")
 			var flick: float = sin(t * 11.0 + phase) * 0.12 + pow(maxf(sin(t * 3.3 + phase * 1.7), 0.0), 10.0) * 0.55
-			_draw_tex(c, ft, at.call(spec.fins[0]), s, tilt + flick, Vector2(0.97, 0.45), false, alpha, pre, bright)
-			_draw_tex(c, ft, at.call(spec.fins[1]), s, tilt - flick, Vector2(0.97, 0.45), true, alpha, pre, bright)
+			_draw_tex(c, ft, _mat(pos, spec.fins[0], wsz, tilt), s, tilt + flick, Vector2(0.97, 0.45), false, alpha, pre, bright)
+			_draw_tex(c, ft, _mat(pos, spec.fins[1], wsz, tilt), s, tilt - flick, Vector2(0.97, 0.45), true, alpha, pre, bright)
 		"refractor":
 			# the ring of six plates floats round the core and turns slowly; it spreads while the core is open
 			var ropen: float = smoothstep(3.0, 2.4, lay) * smoothstep(0.0, 0.4, lay) if lay > 0.0 else 0.0
@@ -573,21 +576,21 @@ static func draw_machine(c: CanvasItem, kind: String, pos: Vector2, size: float,
 			for a in spec.arms:
 				var mtx: Texture2D = _m("monolith_arm_l" if mi == 0 else "monolith_arm_r")
 				var msw: float = sin(t * 1.0 + phase + float(mi) * 1.7) * 0.07 + (0.22 if lay > 1.8 else 0.0) * (1.0 if mi == 0 else -1.0)
-				_draw_tex(c, mtx, at.call(a), s, tilt + msw, Vector2(0.5, 0.06), false, alpha, pre, bright)
+				_draw_tex(c, mtx, _mat(pos, a, wsz, tilt), s, tilt + msw, Vector2(0.5, 0.06), false, alpha, pre, bright)
 				mi += 1
 		"cinder":
 			# two wings of lava-glass hinged at the body, beating fast (one picture, mirrored)
 			var wt: Texture2D = _m("cinder_wing")
 			var beat: float = sin(t * 30.0 + phase) * 0.45
-			_draw_tex(c, wt, at.call(spec.wings[0]), s, tilt + beat, Vector2(0.95, 0.5), false, alpha, pre, bright)
-			_draw_tex(c, wt, at.call(spec.wings[1]), s, tilt - beat, Vector2(0.95, 0.5), true, alpha, pre, bright)
+			_draw_tex(c, wt, _mat(pos, spec.wings[0], wsz, tilt), s, tilt + beat, Vector2(0.95, 0.5), false, alpha, pre, bright)
+			_draw_tex(c, wt, _mat(pos, spec.wings[1], wsz, tilt), s, tilt - beat, Vector2(0.95, 0.5), true, alpha, pre, bright)
 		"caldera":
 			# her two arms of rock hang from the shoulders and swing; they open wide while she erupts
 			var ci := 0
 			for a in spec.arms:
 				var ctx: Texture2D = _m("caldera_arm_l" if ci == 0 else "caldera_arm_r")
 				var csw: float = sin(t * 1.1 + phase + float(ci) * 1.7) * 0.12 + (0.3 if lay > 1.8 else 0.0) * (1.0 if ci == 0 else -1.0)
-				_draw_tex(c, ctx, at.call(a), s, tilt + csw, Vector2(0.5, 0.06), false, alpha, pre, bright)
+				_draw_tex(c, ctx, _mat(pos, a, wsz, tilt), s, tilt + csw, Vector2(0.5, 0.06), false, alpha, pre, bright)
 				ci += 1
 		"queen":
 			# the two claw arms hinged at the shoulders, swinging out and in
@@ -595,7 +598,7 @@ static func draw_machine(c: CanvasItem, kind: String, pos: Vector2, size: float,
 			for a in spec.arms:
 				var tx: Texture2D = _m("queen_arm_l" if i == 0 else "queen_arm_r")
 				var swing: float = sin(t * 1.3 + phase + float(i) * 1.7) * 0.18 + (0.35 if lay > 1.8 else 0.0) * (1.0 if i == 0 else -1.0)
-				_draw_tex(c, tx, at.call(a), s, tilt + (-0.35 if i == 0 else 0.35) + swing, Vector2(0.5, 0.06), false, alpha, pre, bright)
+				_draw_tex(c, tx, _mat(pos, a, wsz, tilt), s, tilt + (-0.35 if i == 0 else 0.35) + swing, Vector2(0.5, 0.06), false, alpha, pre, bright)
 				i += 1
 		"prime":
 			# the Sentinel's two shields hang from the black hinges under its shoulder blocks ("arms" = the
@@ -606,7 +609,7 @@ static func draw_machine(c: CanvasItem, kind: String, pos: Vector2, size: float,
 			for a in spec.arms:
 				var ptx: Texture2D = _m("prime_shield_l" if pi2 == 0 else "prime_shield_r")
 				var psw: float = sin(t * 0.8 + phase + float(pi2) * PI) * 0.06 + 0.2 * popen * (1.0 if pi2 == 0 else -1.0)
-				_draw_tex(c, ptx, at.call(a), s, tilt + psw, Vector2(0.449 if pi2 == 0 else 0.551, 0.071), false, alpha, pre, bright)
+				_draw_tex(c, ptx, _mat(pos, a, wsz, tilt), s, tilt + psw, Vector2(0.449 if pi2 == 0 else 0.551, 0.071), false, alpha, pre, bright)
 				pi2 += 1
 	# the body
 	_draw_tex(c, _m(kind + "_body"), pos, s, tilt, Vector2(0.5, 0.5), false, alpha, pre, bright)
@@ -621,34 +624,34 @@ static func draw_machine(c: CanvasItem, kind: String, pos: Vector2, size: float,
 				for a in spec.arms:
 					var otx: Texture2D = _m("overseer_arm_l" if oi == 0 else "overseer_arm_r")
 					var osw: float = sin(t * 0.9 + phase + float(oi) * PI) * 0.09 + 0.16 * zopen * (1.0 if oi == 0 else -1.0)
-					_draw_tex(c, otx, at.call(a), s, tilt + osw, Vector2(0.138 if oi == 0 else 0.847, 0.058), false, alpha, pre, bright)
+					_draw_tex(c, otx, _mat(pos, a, wsz, tilt), s, tilt + osw, Vector2(0.138 if oi == 0 else 0.847, 0.058), false, alpha, pre, bright)
 					oi += 1
 			else:
 				# the shoulders (the lower half of each wing, the block under it and the hull corner beside
 				# it): Luna's body picture has a square cut out there, her arm pictures hold what belongs in it
-				_draw_tex(c, _m("prime_shoulder_l"), at.call(spec.shoulders[0]), s, tilt, Vector2(0.5, 0.5), false, alpha, pre, bright)
-				_draw_tex(c, _m("prime_shoulder_r"), at.call(spec.shoulders[1]), s, tilt, Vector2(0.5, 0.5), false, alpha, pre, bright)
+				_draw_tex(c, _m("prime_shoulder_l"), _mat(pos, spec.shoulders[0], wsz, tilt), s, tilt, Vector2(0.5, 0.5), false, alpha, pre, bright)
+				_draw_tex(c, _m("prime_shoulder_r"), _mat(pos, spec.shoulders[1], wsz, tilt), s, tilt, Vector2(0.5, 0.5), false, alpha, pre, bright)
 				# the ring of plates turns slowly on its charcoal track, like a wheel
-				_draw_tex(c, _m("prime_ring"), at.call(spec.ring), s, tilt + ((t * 0.25 + phase) if PRIME_RING_TURN else 0.0), Vector2(0.5, 0.5), false, alpha, pre, bright)
+				_draw_tex(c, _m("prime_ring"), _mat(pos, spec.ring, wsz, tilt), s, tilt + ((t * 0.25 + phase) if PRIME_RING_TURN else 0.0), Vector2(0.5, 0.5), false, alpha, pre, bright)
 			# the bay in the Overseer's nose / the Sentinel's dome opens while it lets its brood out
 			# (lay > 0): Luna's open picture fades in over the closed one, lit hard red inside
 			var zname: String = "overseer_bay_open" if kind == "overseer" else "prime_core_open"
 			if zopen > 0.0 and _mhas(zname):
-				var z_at: Vector2 = at.call(spec.hold)
+				var z_at: Vector2 = _mat(pos, spec.hold, wsz, tilt)
 				_draw_tex(c, _m(zname), z_at, s, tilt, Vector2(0.5, 0.5), false, alpha * zopen, pre, 1.0)
 				if zopen > 0.5:
 					Backdrop.dot(c, z_at, (30.0 if kind == "prime" else 12.0) * s * (1.0 + 0.2 * sin(t * 9.0)), Color(1.0, 0.16, 0.24, 0.2 * zopen * alpha))
 		"geode":
 			# the two shell halves lie over the crystal heart and breathe apart, showing it glow between them
 			var ggap: float = (0.5 + 0.5 * sin(t * 2.0 + phase)) * 0.035
-			_draw_tex(c, _m("geode_shell_l"), at.call(Vector2(spec.plates[0]) - Vector2(ggap, 0.0)), s, tilt, Vector2(0.5, 0.5), false, alpha, pre, bright)
-			_draw_tex(c, _m("geode_shell_r"), at.call(Vector2(spec.plates[1]) + Vector2(ggap, 0.0)), s, tilt, Vector2(0.5, 0.5), false, alpha, pre, bright)
+			_draw_tex(c, _m("geode_shell_l"), _mat(pos, Vector2(spec.plates[0]) - Vector2(ggap, 0.0), wsz, tilt), s, tilt, Vector2(0.5, 0.5), false, alpha, pre, bright)
+			_draw_tex(c, _m("geode_shell_r"), _mat(pos, Vector2(spec.plates[1]) + Vector2(ggap, 0.0), wsz, tilt), s, tilt, Vector2(0.5, 0.5), false, alpha, pre, bright)
 		"lancer":
 			# the bud on its back: a closed knob, opening into a bright star before it fires
 			var bk: float = clampf(sac, 0.0, 1.0)
-			var bud_at: Vector2 = at.call(spec.pod)
+			var bud_at: Vector2 = _mat(pos, spec.pod, wsz, tilt)
 			if _mhas("lancer_bud_empty"):
-				_draw_tex(c, _m("lancer_bud_empty"), at.call(Vector2(spec.pod) + Vector2(0.0, 0.015)), s, tilt, Vector2(0.5, 0.5), false, alpha * (1.0 - bk), pre, bright)
+				_draw_tex(c, _m("lancer_bud_empty"), _mat(pos, Vector2(spec.pod) + Vector2(0.0, 0.015), wsz, tilt), s, tilt, Vector2(0.5, 0.5), false, alpha * (1.0 - bk), pre, bright)
 			if _mhas("lancer_bud_full"):
 				_draw_tex(c, _m("lancer_bud_full"), bud_at, s * (0.7 + 0.3 * bk), tilt, Vector2(0.5, 0.5), false, alpha * bk, pre, bright)
 		"refractor", "monolith":
@@ -656,20 +659,20 @@ static func draw_machine(c: CanvasItem, kind: String, pos: Vector2, size: float,
 			# core is drawn as soon as Luna's picture is there)
 			if lay > 0.0 and _mhas(kind + "_core_open"):
 				var copen: float = smoothstep(3.0, 2.4, lay) * smoothstep(0.0, 0.4, lay)
-				_draw_tex(c, _m(kind + "_core_open"), at.call(spec.hold), s, tilt, Vector2(0.5, 0.5), false, alpha * copen, pre, 1.0)
+				_draw_tex(c, _m(kind + "_core_open"), _mat(pos, spec.hold, wsz, tilt), s, tilt, Vector2(0.5, 0.5), false, alpha * copen, pre, 1.0)
 				if copen > 0.5:
-					Backdrop.dot(c, at.call(spec.hold), 26.0 * s * (1.0 + 0.2 * sin(t * 9.0)), Color(1.0, 0.27, 0.78, 0.2 * copen * alpha))
+					Backdrop.dot(c, _mat(pos, spec.hold, wsz, tilt), 26.0 * s * (1.0 + 0.2 * sin(t * 9.0)), Color(1.0, 0.27, 0.78, 0.2 * copen * alpha))
 		"bulwark":
 			# the two armour plates lie on its back and slide a little apart and back, slowly, so the red
 			# bar between them widens and narrows
 			var bgap: float = (0.5 + 0.5 * sin(t * 1.4 + phase)) * 0.03
-			_draw_tex(c, _m("bulwark_plate_l"), at.call(Vector2(spec.plates[0]) - Vector2(bgap, 0.0)), s, tilt, Vector2(0.5, 0.5), false, alpha, pre, bright)
-			_draw_tex(c, _m("bulwark_plate_r"), at.call(Vector2(spec.plates[1]) + Vector2(bgap, 0.0)), s, tilt, Vector2(0.5, 0.5), false, alpha, pre, bright)
+			_draw_tex(c, _m("bulwark_plate_l"), _mat(pos, Vector2(spec.plates[0]) - Vector2(bgap, 0.0), wsz, tilt), s, tilt, Vector2(0.5, 0.5), false, alpha, pre, bright)
+			_draw_tex(c, _m("bulwark_plate_r"), _mat(pos, Vector2(spec.plates[1]) + Vector2(bgap, 0.0), wsz, tilt), s, tilt, Vector2(0.5, 0.5), false, alpha, pre, bright)
 		"gunner":
 			# the power cell on its back: dark, lighting up hard red before it fires (the same cell, same
 			# size: only its window changes)
 			var gk: float = smoothstep(0.5, 0.95, sac)
-			var cell_at: Vector2 = at.call(spec.pod)
+			var cell_at: Vector2 = _mat(pos, spec.pod, wsz, tilt)
 			_draw_tex(c, _m("gunner_cell_empty"), cell_at, s, tilt, Vector2(0.5, 0.5), false, alpha, pre, bright)
 			_draw_tex(c, _m("gunner_cell_full"), cell_at, s, tilt, Vector2(0.5, 0.5), false, alpha * gk, pre, bright)
 		"mote":
@@ -677,12 +680,12 @@ static func draw_machine(c: CanvasItem, kind: String, pos: Vector2, size: float,
 		"nimbus":
 			# the two shell halves lie over the three beads and breathe apart, so the gap opens and closes
 			var ngap: float = (0.5 + 0.5 * sin(t * 1.8 + phase)) * 0.035
-			_draw_tex(c, _m("nimbus_shell_l"), at.call(Vector2(spec.plates[0]) - Vector2(ngap, 0.0)), s, tilt, Vector2(0.5, 0.5), false, alpha, pre, bright)
-			_draw_tex(c, _m("nimbus_shell_r"), at.call(Vector2(spec.plates[1]) + Vector2(ngap, 0.0)), s, tilt, Vector2(0.5, 0.5), false, alpha, pre, bright)
+			_draw_tex(c, _m("nimbus_shell_l"), _mat(pos, Vector2(spec.plates[0]) - Vector2(ngap, 0.0), wsz, tilt), s, tilt, Vector2(0.5, 0.5), false, alpha, pre, bright)
+			_draw_tex(c, _m("nimbus_shell_r"), _mat(pos, Vector2(spec.plates[1]) + Vector2(ngap, 0.0), wsz, tilt), s, tilt, Vector2(0.5, 0.5), false, alpha, pre, bright)
 		"arcer":
 			# the charge sac on its back: small and dim, swelling bright before it throws
 			var ak: float = clampf(sac, 0.0, 1.0)
-			var asac_at: Vector2 = at.call(spec.pod)
+			var asac_at: Vector2 = _mat(pos, spec.pod, wsz, tilt)
 			_draw_tex(c, _m("arcer_sac_empty"), asac_at, s, tilt, Vector2(0.5, 0.5), false, alpha * (1.0 - ak), pre, bright)
 			_draw_tex(c, _m("arcer_sac_full"), asac_at, s * (0.67 + 0.33 * ak), tilt, Vector2(0.5, 0.5), false, alpha * ak, pre, bright)
 		"tempest", "stormheart":
@@ -690,30 +693,30 @@ static func draw_machine(c: CanvasItem, kind: String, pos: Vector2, size: float,
 			var oname: String = "tempest_eye_open" if kind == "tempest" else "stormheart_cage_open"
 			if lay > 0.0 and _mhas(oname):
 				var sopen: float = smoothstep(3.0, 2.4, lay) * smoothstep(0.0, 0.4, lay)
-				_draw_tex(c, _m(oname), at.call(spec.hold), s, tilt, Vector2(0.5, 0.5), false, alpha * sopen, pre, 1.0)
+				_draw_tex(c, _m(oname), _mat(pos, spec.hold, wsz, tilt), s, tilt, Vector2(0.5, 0.5), false, alpha * sopen, pre, 1.0)
 				if sopen > 0.5:
-					Backdrop.dot(c, at.call(spec.hold), 26.0 * s * (1.0 + 0.2 * sin(t * 9.0)), Color(1.0, 0.92, 0.3, 0.18 * sopen * alpha))
+					Backdrop.dot(c, _mat(pos, spec.hold, wsz, tilt), 26.0 * s * (1.0 + 0.2 * sin(t * 9.0)), Color(1.0, 0.92, 0.3, 0.18 * sopen * alpha))
 		"crust":
 			# the two shell plates lie on its back and breathe apart, showing the lava between them
 			var gap: float = (0.5 + 0.5 * sin(t * 2.2 + phase)) * 0.03
-			_draw_tex(c, _m("crust_plate_l"), at.call(Vector2(spec.plates[0]) - Vector2(gap, 0.0)), s, tilt, Vector2(0.5, 0.5), false, alpha, pre, bright)
-			_draw_tex(c, _m("crust_plate_r"), at.call(Vector2(spec.plates[1]) + Vector2(gap, 0.0)), s, tilt, Vector2(0.5, 0.5), false, alpha, pre, bright)
+			_draw_tex(c, _m("crust_plate_l"), _mat(pos, Vector2(spec.plates[0]) - Vector2(gap, 0.0), wsz, tilt), s, tilt, Vector2(0.5, 0.5), false, alpha, pre, bright)
+			_draw_tex(c, _m("crust_plate_r"), _mat(pos, Vector2(spec.plates[1]) + Vector2(gap, 0.0), wsz, tilt), s, tilt, Vector2(0.5, 0.5), false, alpha, pre, bright)
 		"spitfire":
 			# the lava sac on its back: small and dim, swelling bright before it spits
 			var sk: float = clampf(sac, 0.0, 1.0)
-			var sac_at: Vector2 = at.call(spec.pod)
+			var sac_at: Vector2 = _mat(pos, spec.pod, wsz, tilt)
 			_draw_tex(c, _m("spitfire_sac_empty"), sac_at, s, tilt, Vector2(0.5, 0.5), false, alpha * (1.0 - sk), pre, bright)
 			_draw_tex(c, _m("spitfire_sac_full"), sac_at, s * (0.62 + 0.38 * sk), tilt, Vector2(0.5, 0.5), false, alpha * sk, pre, bright)
 		"caldera":
 			# her crater opens while she throws Cinder Flies (lay > 0), white-hot inside
 			if lay > 0.0 and _mhas("caldera_vent_open"):
 				var vopen: float = smoothstep(3.0, 2.4, lay) * smoothstep(0.0, 0.4, lay)
-				_draw_tex(c, _m("caldera_vent_open"), at.call(spec.hold), s * 0.92, tilt, Vector2(0.5, 0.5), false, alpha * vopen, pre, 1.0)
+				_draw_tex(c, _m("caldera_vent_open"), _mat(pos, spec.hold, wsz, tilt), s * 0.92, tilt, Vector2(0.5, 0.5), false, alpha * vopen, pre, 1.0)
 				if vopen > 0.5:
-					Backdrop.dot(c, at.call(spec.hold), 30.0 * s * (1.0 + 0.2 * sin(t * 9.0)), Color(1.0, 0.55, 0.15, 0.22 * vopen * alpha))
+					Backdrop.dot(c, _mat(pos, spec.hold, wsz, tilt), 30.0 * s * (1.0 + 0.2 * sin(t * 9.0)), Color(1.0, 0.55, 0.15, 0.22 * vopen * alpha))
 		"rivet":
 			if sac >= 0.0 and _mhas("rivet_pod_full"):
-				var pod_at: Vector2 = at.call(spec.pod)
+				var pod_at: Vector2 = _mat(pos, spec.pod, wsz, tilt)
 				_draw_tex(c, _m("rivet_pod_empty"), pod_at, s, tilt, Vector2(0.5, 0.5), false, alpha * (1.0 - sac), pre, bright)
 				_draw_tex(c, _m("rivet_pod_full"), pod_at, s * (0.9 + 0.15 * sac), tilt, Vector2(0.5, 0.5), false, alpha * sac, pre, bright)
 		"wrecker":
@@ -721,7 +724,7 @@ static func draw_machine(c: CanvasItem, kind: String, pos: Vector2, size: float,
 			# claw opens as it reaches
 			var arm: Texture2D = _m("wrecker_arm")
 			var reach: float = 0.9 + 0.5 * ext
-			var arm_at: Vector2 = at.call(spec.arm)
+			var arm_at: Vector2 = _mat(pos, spec.arm, wsz, tilt)
 			c.draw_set_transform_matrix(pre * Transform2D(tilt + PI * 0.5, Vector2(reach, 1.0), 0.0, arm_at))
 			var asz := arm.get_size() * s
 			c.draw_texture_rect(arm, Rect2(-asz.x * 0.05, -asz.y * 0.5, asz.x, asz.y), false, Color(bright * tint.r, bright * tint.g, bright * tint.b, alpha))
@@ -732,9 +735,9 @@ static func draw_machine(c: CanvasItem, kind: String, pos: Vector2, size: float,
 			# the hold on her back opens while she releases Mites (lay > 0), lit inside
 			if lay > 0.0 and _mhas("queen_hold_open"):
 				var open: float = smoothstep(3.0, 2.4, lay) * smoothstep(0.0, 0.4, lay)
-				_draw_tex(c, _m("queen_hold_open"), at.call(spec.hold), s, tilt, Vector2(0.5, 0.5), false, alpha * open, pre, bright)
+				_draw_tex(c, _m("queen_hold_open"), _mat(pos, spec.hold, wsz, tilt), s, tilt, Vector2(0.5, 0.5), false, alpha * open, pre, bright)
 				if open > 0.5:
-					Backdrop.dot(c, at.call(spec.hold), 16.0 * s * (1.0 + 0.2 * sin(t * 9.0)), Color(0.3, 0.9, 1.0, 0.25 * open * alpha))
+					Backdrop.dot(c, _mat(pos, spec.hold, wsz, tilt), 16.0 * s * (1.0 + 0.2 * sin(t * 9.0)), Color(0.3, 0.9, 1.0, 0.25 * open * alpha))
 
 # ANY enemy by its id, standing still (the Expedition board shows who waits on a platform, Rudy
 # 2026-11-27: "they would actually be like the enemy figures ... hovering in place, flapping their

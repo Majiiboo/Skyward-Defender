@@ -19,6 +19,7 @@ var play_mode := false              # (kept for hub.gd; the clean Home has its o
 # Left edge of the socket's footprint in this node's own pixels.
 var notch_x := 0.0
 
+const CRYSTAL := preload("res://nav_crystal.gdshader")
 const NAV_STYLE := "floating"       # the one look now (the old glass pill + blur was removed 2026-12-02)
 const F_SIDE := 10.0           # the bar sits this far in from the screen sides
 const F_TOP := 10.0            # ... starts this far below the NavBar's top
@@ -64,7 +65,7 @@ func setup(bar: Control) -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	if UIKit.CLEAN:
 		_mat = ShaderMaterial.new()
-		_mat.shader = load("res://nav_crystal.gdshader")
+		_mat.shader = CRYSTAL   # (kept for the run: compiled once, night round 6)
 		material = _mat
 	_follow_bar()
 

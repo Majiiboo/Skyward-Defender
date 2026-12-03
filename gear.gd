@@ -80,13 +80,10 @@ func _ready() -> void:
 	_fade_in_overlay()
 
 func _read() -> Dictionary:
-	if SaveIO.exists():
-		var f := FileAccess.open("user://skybound_save.json", FileAccess.READ)
-		if f:
-			var d = SaveIO.read()
-			if typeof(d) == TYPE_DICTIONARY:
-				return d
-				DevTools.on = bool(d.get("dev_mode", false))
+	if SaveIO.exists():   # (no second open of the file here: SaveIO reads it; night round 6)
+		var d = SaveIO.read()
+		if typeof(d) == TYPE_DICTIONARY:
+			return d
 	return {}
 
 func _load() -> void:
@@ -2115,7 +2112,8 @@ func _paint_roster_clean() -> void:
 			var c := b.size * 0.5
 			b.draw_circle(c, 28.0 * rk, Color(0.086, 0.141, 0.239))
 			if face != null:
-				_round_face(b, face, c, 25.5 * rk, 1.0 if own else (0.9 if Heroes.gift_locked(_read(), id) else 0.35), Color(0.03, 0.05, 0.1) if (not own and Heroes.gift_locked(_read(), id)) else Heroes.tint(id))   # the hero the first boss gives stands as a dark shape until then
+				var g_locked: bool = (not own) and Heroes.gift_locked(_read(), id)   # (the save read once a face, not twice: night round 6)
+				_round_face(b, face, c, 25.5 * rk, 1.0 if own else (0.9 if g_locked else 0.35), Color(0.03, 0.05, 0.1) if g_locked else Heroes.tint(id))   # the hero the first boss gives stands as a dark shape until then
 			b.draw_arc(c, 27.0 * rk, 0.0, TAU, 48, UIKit.CYAN if duty else (Color.WHITE if looking else Color(gc, 0.55)), 3.0 if duty or looking else 1.5, true)
 			if not own:   # a padlock
 				b.draw_arc(c + Vector2(0, -4), 6.0, PI, TAU, 12, Color.WHITE, 2.4, true)
@@ -2157,12 +2155,22 @@ func _round_face(ci: CanvasItem, tex: Texture2D, c: Vector2, r: float, alpha: fl
 	ci.draw_colored_polygon(pts, Color(tint.r, tint.g, tint.b, alpha), uvs, base)   # tint: a borrowed face in the new hero s colour (Heroes.tint)
 
 # Luna's portrait when it exists, else his weapon picture as a stand-in
+# the portraits kept for the run by what picks them (night round 6): the 12 roster faces loaded their
+# pictures inside their draw, again on every visit and every redraw
+static var _faces := {}
 func _hero_portrait(id: String) -> Texture2D:
 	var sk := Skins.portrait_path(id)   # the look he wears (skins.gd), when it has a portrait
+	var top_k := 0
+	if sk == "":   # an evolved hero shows his tier portrait when Luna has painted it (dev189)
+		top_k = 1 if Skins.skin_of(Skins.worn(id)) == "basic" else PilotRig.look_tier(Heroes.tier(hero, id))   # (he chose Basic: no star portrait)
+	var key := "%s|%s|%d" % [id, sk, top_k]
+	if not _faces.has(key):
+		_faces[key] = _hero_portrait_find(id, sk, top_k)
+	return _faces[key]
+
+func _hero_portrait_find(id: String, sk: String, top_k: int) -> Texture2D:
 	if sk != "":
 		return load(sk)
-	# an evolved hero shows his tier portrait when Luna has painted it (dev189)
-	var top_k := 1 if Skins.skin_of(Skins.worn(id)) == "basic" else PilotRig.look_tier(Heroes.tier(hero, id))   # (he chose Basic: no star portrait)
 	for k in range(top_k, 1, -1):   # tier 2 portrait from 2 stars, tier 3 from 5 (Rudy)
 		var tp := "res://heroes/%s/portrait_t%d.png" % [Heroes.art_id(id), k]   # (a hero without art borrows: Heroes.ART_OF)
 		if ResourceLoader.exists(tp):
@@ -3650,6 +3658,7 @@ func _refresh_ws_craft() -> void:
 		var hint := UIKit.label("None yet. Tap a material to see where it drops.", 11, UIKit.MUTED)
 		hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		_ws_craft_box.add_child(hint)
+		flow.free()
 	else:
 		_ws_craft_box.add_child(flow)
 	_ws_craft_box.add_child(UIKit.header("CRAFT"))
@@ -4387,6 +4396,8 @@ func _refresh_ws_craft_clean() -> void:
 		flow.add_child(cp)
 	if flow.get_child_count() > 0:
 		_ws_craft_box.add_child(flow)
+	else:
+		flow.free()   # empty: never shown, freed (it stayed an orphan on every visit; night round 6)
 	# the essence recipe makes the element you pick here
 	var erow := HBoxContainer.new()
 	erow.add_theme_constant_override("separation", 6)

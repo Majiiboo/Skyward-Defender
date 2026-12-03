@@ -772,17 +772,31 @@ static func look_tier(stars: int) -> int:
 	return best
 
 # the folder of the frames to show: the highest painted tier his stars earn, else the base
+# Answers remembered per look/hero/tier (night round 6): ResourceLoader.exists asks the disk
+# (about 60 µs a miss) and the files do not change while the game runs.
+static var _dir_memo := {}
+static var _mode_memo := {}
+
 static func _hero_dir() -> String:
 	if look_dir != "":
 		return look_dir
+	var mk := "%s|%d" % [hero, hero_tier]
+	if _dir_memo.has(mk):
+		return _dir_memo[mk]
+	var out := "res://heroes/%s/" % hero
 	for k in range(look_tier(hero_tier), 1, -1):
 		if ResourceLoader.exists("res://heroes/%s/t%d/turn_1.png" % [hero, k]):
-			return "res://heroes/%s/t%d/" % [hero, k]
-	return "res://heroes/%s/" % hero
+			out = "res://heroes/%s/t%d/" % [hero, k]
+			break
+	_dir_memo[mk] = out
+	return out
 static var _hero_tex := {}
 
 static func hero_mode() -> bool:
-	return ResourceLoader.exists(_hero_dir() + "turn_1.png")   # Rook too, once his tier 3 frames exist
+	var d := _hero_dir()
+	if not _mode_memo.has(d):
+		_mode_memo[d] = ResourceLoader.exists(d + "turn_1.png")
+	return _mode_memo[d]   # Rook too, once his tier 3 frames exist
 
 static func hero_tex(n: int) -> Texture2D:
 	var key := "%s%d" % [_hero_dir(), n]

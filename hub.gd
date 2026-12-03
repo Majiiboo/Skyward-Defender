@@ -167,10 +167,8 @@ func _ready() -> void:
 	# unlock moment waits for the next visit to Home so the two never stack
 	var ws := Progress.read()
 	var back := Welcome.check(ws)
-	Progress.write(ws)
 	# WHAT IS NEW (WhatsNew): once per build, a short list of what changed and where it is
-	if WhatsNew.settle(ws):
-		Progress.write(ws)
+	WhatsNew.settle(ws)
 	var news: bool = back.is_empty() and WhatsNew.due(ws)
 	# NEVER TWO SHEETS IN A ROW (Rudy 2026-11-18): when What is new or Welcome back takes this visit,
 	# a stage offer that was due is not saved up for the next one: it goes straight to
@@ -180,13 +178,11 @@ func _ready() -> void:
 	var new_waits: bool = ws.has("seen_new") and not Unlocks.fresh(ws).is_empty()
 	# THE HERO THE FIRST BOSS GIVES (Heroes.boss_gift): a save already past that boss gets him here; his
 	# moment takes this visit (after What is new / Welcome back, before an offer or a new system)
-	if Heroes.boss_gift(ws):
-		Progress.write(ws)
+	Heroes.boss_gift(ws)
 	var hero_gift: bool = Heroes.boss_gift_moment(ws)
 	if (news or not back.is_empty() or new_waits or hero_gift) and StageOffers.due(ws) > 0:
 		StageOffers.mark_seen(ws, StageOffers.due(ws))
 		ws["stage_offer_dot"] = true
-		Progress.write(ws)
 	var rz = ws.get("resume", {})   # RESUME AFTER A CRASH: a fight that never ended (battle.gd _checkpoint)
 	# HOME OPENED STRAIGHT ONTO A TAB (UIKit.to_tab: a loss card's "Level up", the Forge, the Lab): the tab covers Home
 	# before any moment below could show, so none is marked seen on this visit; the next plain visit shows it (night
@@ -200,7 +196,6 @@ func _ready() -> void:
 		pass
 	elif news:
 		WhatsNew.mark(ws)
-		Progress.write(ws)
 		get_tree().create_timer(0.6).timeout.connect(func():
 			if is_inside_tree() and _current_view == null and not _popup_open():
 				WhatsNew.show(self))
@@ -211,7 +206,6 @@ func _ready() -> void:
 				_refresh_dots(Progress.read()))
 	elif hero_gift:
 		Heroes.boss_gift_seen(ws)
-		Progress.write(ws)
 		get_tree().create_timer(0.6).timeout.connect(func():
 			if is_inside_tree() and _current_view == null and not _popup_open():
 				_hero_gift_moment())
@@ -220,7 +214,6 @@ func _ready() -> void:
 		# Store > Offers > Stage
 		var so := StageOffers.due(ws)
 		StageOffers.mark_seen(ws, so)
-		Progress.write(ws)
 		get_tree().create_timer(0.6).timeout.connect(func():
 			if is_inside_tree() and _current_view == null and not _popup_open():
 				var off := StageOffers.offer(so)
@@ -236,6 +229,9 @@ func _ready() -> void:
 							get_tree().create_timer(0.35).timeout.connect(_announce_new)))
 	else:
 		get_tree().create_timer(0.7).timeout.connect(_announce_new)   # NEW: a system opened since the last visit (Unlocks)
+	# ONE WRITE for everything this visit changed above (Welcome back, What is new, the hero gift, the stage
+	# offer): it wrote the save up to five times in this frame; nothing in between reads it (night round 6)
+	Progress.write(ws)
 	call_deferred("_home_tips")   # guided first-time tips (Tips)
 	# a page left for another scene asked to come back to one of Home's tabs (UIKit.to_tab: the Forge, the Lab)
 	var tr0 := get_tree().root
@@ -248,13 +244,16 @@ func _ready() -> void:
 					_on_nav_tap(want, String(NAV_PATHS[want])))
 	get_tree().create_timer(1.0).timeout.connect(_warm_pages)
 
+const FROST := preload("res://frost.gdshader")   # the frosted glass behind menu screens (kept for the run: compiled once, night round 6)
+
 # PAGES LOADED AHEAD (2026-12-01, Rudy on dev408: "very janky and stuttery in the menus"). Measured
 # (tools/dev/menu_probe.gd): the first tap on Heroes froze the screen 1.5 s on this PC while gear.tscn and
 # everything it uses were read from disk, on a phone several seconds. Home now reads the pages its buttons
 # open in the background, one after the other, a second after it shows; a tap then only builds the page.
 # Kept in a static so they stay loaded when Home is rebuilt (coming back from a fight or a page).
 const WARM := ["res://gear.tscn", "res://quests.tscn", "res://store.tscn", "res://modes.tscn", "res://stage_map.tscn",
-	"res://research_page.tscn", "res://season_page.tscn", "res://settings.tscn"]
+	"res://research_page.tscn", "res://season_page.tscn", "res://settings.tscn",
+	"res://run_map.tscn", "res://forge.tscn", "res://star_chart.tscn"]   # (the last three: night round 6, their first open was 140-260 ms)
 static var _packed := {}   # path -> PackedScene
 
 func _warm_pages() -> void:
@@ -291,32 +290,30 @@ static func packed(path: String) -> PackedScene:
 
 func _load_save() -> void:
 	if SaveIO.exists():
-		var f := FileAccess.open("user://skybound_save.json", FileAccess.READ)
-		if f:
-			var data = SaveIO.read()
-			if typeof(data) == TYPE_DICTIONARY:
-				coins = int(data.get("coins", 0))
-				crystals = int(data.get("crystals", 0))
-				best_score = int(data.get("best_score", 0))
-				best_kills = int(data.get("best_kills", 0))
-				DevTools.on = bool(data.get("dev_mode", false))   # before the gates below (dev mode opens every stage)
-				stage_unlocked = StageData.stage_top(data)
-				elite_stage_unlocked = StageData.elite_top(data)   # the Elite ladder, never past your Standard progress (dev168)
-				stage = clampi(int(data.get("selected_stage", 1)), 1, elite_stage_unlocked if bool(data.get("selected_elite", false)) else stage_unlocked)
-				mode = "Elite" if bool(data.get("selected_elite", false)) else "Normal"
-				for k in [["Normal", "stage_std"], ["Elite", "stage_elite"]]:
-					if data.has(String(k[1])):
-						_stage_of[String(k[0])] = int(data[String(k[1])])
-				_stage_of[mode] = stage   # the live pick of this ladder (battle and the Campaign trail move selected_stage) beats an older stage_std / stage_elite
-				pilot_xp = int(data.get("pilot_xp", 0))
-				level = Turrets.pilot_level(pilot_xp)
-				elite_unlocked = Unlocks.open(data, "elite")   # (was pilot Lv.10 while Modes said stage 25: one gate, Unlocks, 2026-12-02)
-				if not elite_unlocked and mode == "Elite":   # (a save that picked Elite under the old pilot-level gate)
-					mode = "Normal"
-					stage = clampi(int(data.get("selected_stage", 1)), 1, stage_unlocked)
-					data["selected_elite"] = false   # written back now: PLAY reads the save (battle.gd _load), not this page
-					data["selected_stage"] = stage
-					SaveIO.write(data)
+		var data = SaveIO.read()
+		if typeof(data) == TYPE_DICTIONARY:
+			coins = int(data.get("coins", 0))
+			crystals = int(data.get("crystals", 0))
+			best_score = int(data.get("best_score", 0))
+			best_kills = int(data.get("best_kills", 0))
+			DevTools.on = bool(data.get("dev_mode", false))   # before the gates below (dev mode opens every stage)
+			stage_unlocked = StageData.stage_top(data)
+			elite_stage_unlocked = StageData.elite_top(data)   # the Elite ladder, never past your Standard progress (dev168)
+			stage = clampi(int(data.get("selected_stage", 1)), 1, elite_stage_unlocked if bool(data.get("selected_elite", false)) else stage_unlocked)
+			mode = "Elite" if bool(data.get("selected_elite", false)) else "Normal"
+			for k in [["Normal", "stage_std"], ["Elite", "stage_elite"]]:
+				if data.has(String(k[1])):
+					_stage_of[String(k[0])] = int(data[String(k[1])])
+			_stage_of[mode] = stage   # the live pick of this ladder (battle and the Campaign trail move selected_stage) beats an older stage_std / stage_elite
+			pilot_xp = int(data.get("pilot_xp", 0))
+			level = Turrets.pilot_level(pilot_xp)
+			elite_unlocked = Unlocks.open(data, "elite")   # (was pilot Lv.10 while Modes said stage 25: one gate, Unlocks, 2026-12-02)
+			if not elite_unlocked and mode == "Elite":   # (a save that picked Elite under the old pilot-level gate)
+				mode = "Normal"
+				stage = clampi(int(data.get("selected_stage", 1)), 1, stage_unlocked)
+				data["selected_elite"] = false   # written back now: PLAY reads the save (battle.gd _load), not this page
+				data["selected_stage"] = stage
+				SaveIO.write(data)
 
 # ---------------------------------------------------------------- styles
 
@@ -1258,7 +1255,8 @@ func _setup_nav() -> void:
 	_nav3 = UIKit.CLEAN and NavIcon.pictures_ready()
 	for tab in NAV_TABS:
 		var nb := _nav_btn(tab)
-		nb.icon = Icons.get_icon(NAV_ICONS[tab])
+		if not _nav3:   # (with Luna's icons it ended as null: no longer loaded for nothing, night round 6)
+			nb.icon = Icons.get_icon(NAV_ICONS[tab])
 		nb.modulate = Color.WHITE if tab == "NavBattle" else NAV_DIM
 		if _nav3:   # Luna's parts, drawn and animated by NavIcon; it greys the closed tabs itself
 			nb.icon = null
@@ -1337,7 +1335,7 @@ func _setup_view_manager() -> void:
 	_frost.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_frost.set_anchors_preset(Control.PRESET_FULL_RECT)
 	var fm := ShaderMaterial.new()
-	fm.shader = load("res://frost.gdshader")
+	fm.shader = FROST   # (kept for the run: compiled once, night round 6)
 	_frost.material = fm
 	_frost.visible = false
 	add_child(_frost)

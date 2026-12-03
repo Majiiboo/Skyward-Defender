@@ -27,30 +27,30 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	load_drone()
 	for n in ["drone_body", "drone_prop", "drone_thrust"]:
-		_tex[n] = load("res://icons/%s.png" % n)
+		_tex[n] = _kl("res://icons/%s.png" % n)
 	var pt := tier if tier != "" else "u"
 	if kind == "chest" and not has_pod(pt):
 		# the old treasure chest: only ever a stand-in for a pod that is not cut, and only if its
 		# pictures still ship (2026-11-30: with the three pods in, icons/chest3d_* can leave the build)
 		for n in ["chest3d_body", "chest3d_lid", "chest3d_burst"]:
 			if ResourceLoader.exists("res://icons/%s.png" % n):
-				_tex[n] = load("res://icons/%s.png" % n)
+				_tex[n] = _kl("res://icons/%s.png" % n)
 	if kind == "chest" and has_pod2(pt):
 		# THE KEYCARD POD (LUNA-BRIEF-keycard-pod-set.md): picked up by itself the day its pieces are cut
 		for p in POD2_NEED + POD2_MAY:
 			if ResourceLoader.exists("res://icons/pod2_%s_%s.png" % [pt, p]):
-				_tex["pod2_" + p] = load("res://icons/pod2_%s_%s.png" % [pt, p])
+				_tex["pod2_" + p] = _kl("res://icons/pod2_%s_%s.png" % [pt, p])
 		_pod = true
 		_pod2 = true
 	elif has_pod(pt):
 		for p in ["base", "left", "right", "burst"]:
-			_tex["pod_" + p] = load("res://icons/pod_%s_%s.png" % [pt, p])
+			_tex["pod_" + p] = _kl("res://icons/pod_%s_%s.png" % [pt, p])
 		if ResourceLoader.exists("res://icons/pod_%s_rings.png" % pt):
-			_tex["pod_rings"] = load("res://icons/pod_%s_rings.png" % pt)
+			_tex["pod_rings"] = _kl("res://icons/pod_%s_rings.png" % pt)
 		_pod = true
 	elif tier != "" and has_tier(tier):
 		for p in ["body", "lid", "burst"]:
-			_tex["chest3d_" + p] = load("res://icons/chest3d_%s_%s.png" % [tier, p])
+			_tex["chest3d_" + p] = _kl("res://icons/chest3d_%s_%s.png" % [tier, p])
 		_stacked = true
 	_light = Node2D.new()
 	var add := CanvasItemMaterial.new()
@@ -108,6 +108,14 @@ func _draw() -> void:
 
 func _draw_drone() -> void:
 	draw_drone(self, size * 0.5, size.x * 1.05, t)
+
+# the pod and chest pictures kept for the run (night round 6): Home is built again after every page
+# and fight, and each build loaded them again (they are small: the three pod tiers' parts)
+static var _keep := {}
+static func _kl(path: String) -> Texture2D:
+	if not _keep.has(path):
+		_keep[path] = load(path)
+	return _keep[path]
 
 # Load the drone pictures before the first draw (a texture loaded mid-draw shows white).
 static var _drone := {}

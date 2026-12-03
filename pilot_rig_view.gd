@@ -23,6 +23,10 @@ var face_override := 2.0    # Heroes page swivel (Rudy, dev172): -1..1 sets the 
 var spin_override := -1.0   # the full circle (dev188): 0..1 round the figure (0 left side, .25 camera, .5 right, .75 back); -1 = off
 var fight := false            # the fight and the Home battle set this: a hero with fight pieces (HeroFight) is drawn from them
 var fstate := HeroFight.State.new()
+var _muz := Vector2.ZERO      # the muzzle point remembered (muzzle())
+var _muz_pos := Vector2.INF
+var _muz_h := -1.0
+var _muz_ok := false
 
 func _init() -> void:
 	# rim: his whole outline in one flat cool colour, nudged a pixel each way, behind him
@@ -79,7 +83,11 @@ func update(delta: float, at: Vector2, aim: float, lean: float, hover: float, vy
 		rig.face_target = face_override
 	elif front_only and PilotRig.front_ready():
 		rig.face = 0.0
-	X = PilotRig.solve(rig)
+	_muz_ok = false
+	# the side rig's bones: the fight figure (HeroFight) never draws them, it only needs X not to be
+	# empty, so in a fight it is solved once (night round 6); solved every frame again off fight mode
+	if X.is_empty() or not _fight():
+		X = PilotRig.solve(rig)
 	queue_redraw()
 	_rim.queue_redraw()
 	_shield.queue_redraw()
@@ -91,20 +99,30 @@ func _fight() -> bool:
 
 # power: 1 = a normal shot, more for a heavy or charged one (the weapon kicks harder)
 func fire(power: float = 1.0) -> void:
+	_muz_ok = false
 	rig.fire()
 	fstate.fire(power)
 
 func hit() -> void:
+	_muz_ok = false
 	fstate.hit()
 
 func cast() -> void:
+	_muz_ok = false
 	fstate.do_cast()
 
 func muzzle() -> Vector2:
 	if X.is_empty():
 		X = PilotRig.solve(rig)
 	if _fight():
-		return HeroFight.muzzle(fstate, pos, height * PilotRig.SIZE)
+		# remembered until his pose changes (update, fire, hit, cast) or he moves (night round 6):
+		# the fight asks it several times a frame and the answer is the same each time
+		if not (_muz_ok and _muz_pos == pos and _muz_h == height):
+			_muz = HeroFight.muzzle(fstate, pos, height * PilotRig.SIZE)
+			_muz_pos = pos
+			_muz_h = height
+			_muz_ok = true
+		return _muz
 	if PilotRig.hero_mode():
 		return PilotRig.hero_muzzle(rig, pos, height * PilotRig.SIZE)
 	return PilotRig.muzzle_screen(rig, X, pos, height * PilotRig.SIZE)
@@ -183,7 +201,7 @@ func _draw_behind() -> void:
 	if not X.is_empty():
 		var h := height * PilotRig.SIZE
 		Backdrop.soft_glow(_behind, pos + Vector2(0, -h * 0.1), h * 0.5, Color(PilotRig.BACKLIGHT, PilotRig.BACKLIGHT.a * alpha))
-		if not PilotRig.hero_mode() and not _fight():   # heroes carry their own flames in the frames
+		if not _fight() and not PilotRig.hero_mode():   # heroes carry their own flames in the frames
 			PilotRig.draw_light(_behind, rig, X, pos, h, PilotSprite.style, 0.0, alpha)
 
 func _draw_front() -> void:

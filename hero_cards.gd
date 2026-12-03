@@ -142,7 +142,14 @@ static func shape_of(hero_id: String) -> String:
 
 # the picture: Luna s own when painted, else what the card borrows; an evolution without one
 # shows the card it grew from (as the pick in the fight does)
+# kept for the run by card (night round 6): the card book loaded every picture again each time it opened
+static var _pic_keep := {}
 static func pic(id: String) -> Texture2D:
+	if not _pic_keep.has(id):
+		_pic_keep[id] = _pic_find(id)
+	return _pic_keep[id]
+
+static func _pic_find(id: String) -> Texture2D:
 	var own := "res://cards/pic_%s.png" % id
 	if ResourceLoader.exists(own):
 		return load(own)

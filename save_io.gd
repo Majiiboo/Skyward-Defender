@@ -48,10 +48,19 @@ static var _rotated_ms := -1
 static var _gave_up := false    # nothing readable anywhere: do not try again on every call
 static var _cache: Dictionary = {}   # the dictionary _disk parses to (read hands out deep copies of it)
 static var _backed := ""        # the text backup() last put in the .bak ("" = unknown: the .bak changed since)
+# SAME-FRAME MEMO (night round 6): a page asks for the save dozens of times while it builds (Heroes 49 reads,
+# Home 18), and each ask went to the disk. In the game only SaveIO.write changes the file (nothing else opens
+# it for writing) and a real write empties _cache, so a second ask in the same frame is handed a copy of the
+# last read. Test tools write the file themselves, so the memo is off while a --script tool runs, unless it
+# is started with SAVEIO_MEMO=1 (the menu probe, to measure it).
+static var _memo_f := -1
+static var _memo_on := -1      # -1 = not decided yet, 0 off, 1 on
 
 # ------------------------------------------------------------------ the four calls
 
 static func exists() -> bool:
+	if _memo_hit():
+		return true
 	if FileAccess.file_exists(PATH):
 		if _disk != "" and _sig == _stat():
 			return true   # the file read or written here last: known good
@@ -61,9 +70,12 @@ static func exists() -> bool:
 	return FileAccess.file_exists(PATH)
 
 static func read() -> Dictionary:
+	if _memo_hit():
+		return _cache.duplicate(true)
 	var text := _text(PATH)
 	if text != "" and text == _disk and not _cache.is_empty():
 		_sig = _stat()
+		_memo_f = Engine.get_process_frames()
 		return _cache.duplicate(true)   # the same text as last parsed: a copy, no JSON parse (2026-12-02 perf audit)
 	var d = _parse(text)
 	if d == null:
@@ -77,9 +89,20 @@ static func read() -> Dictionary:
 	_sig = _stat()
 	var m := _migrate(out)
 	_cache = m.duplicate(true)
+	_memo_f = Engine.get_process_frames()
 	return m
 
+# the memo is good: read in this frame, nothing written since (a write empties _cache or clears _memo_f)
+static func _memo_hit() -> bool:
+	if _memo_f != Engine.get_process_frames() or _cache.is_empty():
+		return false
+	if _memo_on < 0:
+		var ml := Engine.get_main_loop()
+		_memo_on = 1 if (ml == null or ml.get_script() == null or OS.get_environment("SAVEIO_MEMO") == "1") else 0
+	return _memo_on == 1
+
 static func write(d: Dictionary) -> bool:
+	_memo_f = -1
 	if d.is_empty():
 		return false   # an empty save is never a real save: it is what a failed read looks like
 	var came := int(_num(d.get("rev", -1))) if d.has("rev") else -1
