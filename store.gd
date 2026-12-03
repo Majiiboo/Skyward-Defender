@@ -103,6 +103,10 @@ var _wallet: HBoxContainer
 var _tabs_row: HBoxContainer
 var _gift_btn: Button   # the daily gift (tips)
 var _shop_tab := 0      # the Shop's section (clean look): Coins / Keys / Parts / Special
+# ONE GOLD THING A SCREEN (DESIGN-BAR; sweep 2026-12-02: today's gift, a 30-day prize and a pod's OPEN were all gold
+# at once). Each fill hands out the gold top-down: the first thing to do now takes it, the next ones wear the dark
+# button (a waiting prize keeps a gold edge and gold words). Claim one and the gold moves on to the next.
+var _gold_left := true
 
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -401,6 +405,7 @@ func _fill(how: String = "tap", dir: int = 0) -> void:
 		UIKit.hold_scroll(_page)
 	var place := UIKit.tapped_place(_page) if how == "tap" else ""
 	UIKit.clear(_page)
+	_gold_left = true
 	var wsig := "%d|%d" % [int(d.get("coins", 0)), int(d.get("crystals", 0))]
 	if String(_wallet.get_meta("sig", "")) != wsig:
 		var first := not _wallet.has_meta("sig")
@@ -560,9 +565,26 @@ func _fill_chests_clean() -> void:
 		g.add_child(_chest_square(String(tier), mats))
 	g.add_child(_key_square())
 
+# THE DAILY GIFT AND THE 30-DAY TRACK, TWO CARDS (sweep 2026-12-02: they were one card with two calendars, which
+# read as one muddled calendar). The daily gift: seven day cells, today's one gold and pulsing. The 30-day track:
+# a bar in four steps and its four prizes as pictures. Every daily gift claimed is one day on the track.
 func _gift_strip() -> void:
+	_gift_card()
+	_month_card()
+
+# is day `day` (1..7) of the daily gift week taken? `at` = Progress.attend(). Once today's gift is claimed, every
+# day up to it is (the day 7 is claimed `next` has wrapped to 1: that is the whole week done, not none of it; until
+# the sweep of 2026-12-02 days 1-6 showed as unclaimed for the rest of that day).
+static func gift_taken(at: Dictionary, day: int) -> bool:
+	if bool(at.get("claimed_today", false)):
+		return day <= int(at.get("day", 0))
+	return day < int(at.get("next", 1))
+
+func _gift_card() -> void:
 	var at := Progress.attend(d)
+	_gift_btn = null   # (only today's cell, when there is one: never a cell freed by an earlier fill)
 	var p := UIKit.panel(22)
+	p.name = "GiftCard"
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 10)
 	var head := HBoxContainer.new()
@@ -577,7 +599,7 @@ func _gift_strip() -> void:
 		var day := i + 1
 		var r: Dictionary = Progress.ATTEND[i]
 		var is_today: bool = day == int(at.day) and not at.claimed_today
-		var done: bool = day < int(at.next) or (day == int(at.day) and at.claimed_today)
+		var done: bool = gift_taken(at, day)
 		var last: bool = day == Progress.ATTEND.size()
 		var icon: Texture2D = null
 		var amount := 0
@@ -624,14 +646,14 @@ func _gift_strip() -> void:
 			cv.add_child(UIKit.title(str(amount), 12, UIKit.GOLD_INK if is_today else UIKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER))
 		cell.add_child(cv)
 		if is_today:
+			_gold_left = false   # today's gift is the page's one gold thing
 			_gift_btn = cell
 			cell.pressed.connect(func():
 				d = Progress.read()
 				var got := Progress.claim_attend(d)
 				Progress.write(d)
 				if not got.is_empty():
-					Sfx.play("claim")
-					Rewards.card(self, "Daily gift", got, {"save": d})   # MEDIUM (rewards.gd)
+					Rewards.card(self, "Daily gift", got, {"save": d})   # MEDIUM (rewards.gd; it plays the claim sound)
 				_fill())
 			UIKit.press_fx(cell)
 			# a slow pulse so today's gift is the thing you notice (Rudy: highlight what is not collected)
@@ -643,68 +665,145 @@ func _gift_strip() -> void:
 			cell.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		cells.add_child(cell)
 	v.add_child(cells)
-	_month_row(v)
 	p.add_child(v)
 	_page.add_child(p)
 
-# THE 30-DAY TRACK (Monthly): a thin bar of the days claimed and the four prizes; a waiting prize is
-# gold and pulses, a taken one is ticked, the rest are dim with their day.
-func _month_row(v: VBoxContainer) -> void:
+# THE 30-DAY TRACK (Monthly), its own card: the bar in four steps (one over each prize, filling toward its day) and
+# the four prizes as pictures. A waiting prize says CLAIM (gold when it is the page's gold thing, else a gold edge);
+# a taken one is ticked; one still ahead shows its day, and a tap says what it is.
+func _month_card() -> void:
 	var ms := Monthly.state(d)
 	var n: int = int(ms.n)
-	var line := HBoxContainer.new()
-	var lt := UIKit.label("30-day track", 12, UIKit.SOFT)
-	lt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	line.add_child(lt)
-	line.add_child(UIKit.label("Day %d of %d" % [n, Monthly.DAYS], 12, UIKit.SOFT))
-	v.add_child(line)
+	var owed: Array = ms.owed
+	var p := UIKit.panel(22)
+	p.name = "MonthCard"
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 10)
+	var head := HBoxContainer.new()
+	var t := UIKit.title("30-day track", 18, UIKit.TEXT)
+	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(t)
+	head.add_child(UIKit.label("Day %d of %d" % [n, Monthly.DAYS], 12, UIKit.SOFT))
+	v.add_child(head)
 	var bar := Control.new()
 	bar.custom_minimum_size = Vector2(0, 6)
-	var share := float(n) / Monthly.DAYS
+	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bar.draw.connect(func():
-		bar.draw_style_box(UIKit.pill(Color(1, 1, 1, 0.08), 3, Vector2.ZERO), Rect2(Vector2.ZERO, bar.size))
-		if share > 0.0:
-			bar.draw_style_box(UIKit.pill(UIKit.GOLD, 3, Vector2.ZERO), Rect2(0, 0, maxf(bar.size.x * share, 6.0), bar.size.y)))
+		var marks: Array = Monthly.MARKS
+		var gap := 6.0   # (the prize row's own separation: each step sits over its prize)
+		var seg: float = (bar.size.x - gap * float(marks.size() - 1)) / float(marks.size())
+		var from := 0
+		for i in marks.size():
+			var mk: int = int(marks[i])
+			var k: float = clampf(float(n - from) / float(mk - from), 0.0, 1.0)
+			var rr := Rect2(float(i) * (seg + gap), 0.0, seg, bar.size.y)
+			bar.draw_style_box(UIKit.pill(Color(1, 1, 1, 0.08), 3, Vector2.ZERO), rr)
+			if k > 0.0:
+				bar.draw_style_box(UIKit.pill(UIKit.GOLD, 3, Vector2.ZERO), Rect2(rr.position, Vector2(maxf(seg * k, 6.0), rr.size.y)))
+			from = mk)
 	v.add_child(bar)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 6)
 	for mark in Monthly.MARKS:
-		var owed: bool = ms.owed.has(mark)
-		var done: bool = n >= mark and not owed
-		var b := Button.new()
-		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		b.custom_minimum_size = Vector2(0, 50)
-		var hero_day: bool = mark == Monthly.DAYS
-		var fill: Color = UIKit.GOLD if owed else (Color(0.11, 0.086, 0.25) if hero_day else Color(0.075, 0.122, 0.208))
-		var bs := UIKit.box(fill, Color(0.63, 0.48, 1.0) if hero_day and not owed else Color(0, 0, 0, 0), 12, 1 if hero_day and not owed else 0)
-		for st in ["normal", "hover", "pressed", "disabled"]:
-			b.add_theme_stylebox_override(st, bs)
-		b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
-		var bv := VBoxContainer.new()
-		bv.set_anchors_preset(Control.PRESET_FULL_RECT)
-		bv.alignment = BoxContainer.ALIGNMENT_CENTER
-		bv.add_theme_constant_override("separation", 0)
-		bv.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var ink: Color = UIKit.GOLD_INK if owed else UIKit.TEXT
-		bv.add_child(UIKit.title("✓" if done else ("CLAIM" if owed else "Day %d" % mark), 13, Color(0.44, 0.94, 0.72) if done else ink, HORIZONTAL_ALIGNMENT_CENTER))
-		var nm := UIKit.label(String(Monthly.NAMES[mark]), 10, UIKit.GOLD_INK if owed else UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
-		UIKit.fit(nm)
-		bv.add_child(nm)
-		b.add_child(bv)
-		if done:
-			b.modulate.a = 0.55
-		if owed:
-			var mk: int = mark
-			b.pressed.connect(func(): _month_claim(mk))
-			UIKit.press_fx(b)
-			b.pivot_offset = Vector2(50, 25)
-			var tw := b.create_tween().set_loops()
-			tw.tween_property(b, "scale", Vector2(1.05, 1.05), 0.8).set_trans(Tween.TRANS_SINE)
-			tw.tween_property(b, "scale", Vector2.ONE, 0.8).set_trans(Tween.TRANS_SINE)
-		else:
-			b.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		row.add_child(b)
+		row.add_child(_month_prize(int(mark), n, owed.count(mark)))
 	v.add_child(row)
+	p.add_child(v)
+	_page.add_child(p)
+
+# one prize of the 30-day track: its picture, its name, and its day / CLAIM / a tick
+func _month_prize(mark: int, n: int, owed: int) -> Button:
+	var done: bool = n >= mark and owed == 0
+	var gold: bool = owed > 0 and _gold_left
+	if gold:
+		_gold_left = false
+	var hero_day: bool = mark == Monthly.DAYS
+	var b := Button.new()
+	b.name = "MonthPrize%d" % mark
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.custom_minimum_size = Vector2(0, 86)
+	var fill: Color = UIKit.GOLD if gold else (Color(0.11, 0.086, 0.25) if hero_day else Color(0.075, 0.122, 0.208))
+	var edge := Color(0, 0, 0, 0)
+	if owed > 0 and not gold:
+		edge = UIKit.GOLD
+	elif hero_day and owed == 0:
+		edge = Color(0.63, 0.48, 1.0)
+	var bs := UIKit.box(fill, edge, 12, 1 if edge.a > 0.0 else 0)
+	for st in ["normal", "hover", "pressed", "disabled"]:
+		b.add_theme_stylebox_override(st, bs)
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	var bv := VBoxContainer.new()
+	bv.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bv.offset_top = 6.0
+	bv.offset_bottom = -6.0
+	bv.alignment = BoxContainer.ALIGNMENT_CENTER
+	bv.add_theme_constant_override("separation", 1)
+	bv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bv.add_child(_month_pic(mark))
+	var nm := UIKit.label(String(Monthly.NAMES[mark]), 10, UIKit.GOLD_INK if gold else UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
+	UIKit.fit(nm)
+	bv.add_child(nm)
+	var state := "Day %d" % mark
+	var ink: Color = UIKit.TEXT
+	if done:
+		state = "✓"
+		ink = Color(0.44, 0.94, 0.72)
+	elif owed > 0:
+		state = "CLAIM" if owed == 1 else "CLAIM x%d" % owed   # (a round can come round before its prize is taken: both wait)
+		ink = UIKit.GOLD_INK if gold else UIKit.GOLD
+	bv.add_child(UIKit.title(state, 13, ink, HORIZONTAL_ALIGNMENT_CENTER))
+	b.add_child(bv)
+	if done:
+		b.modulate.a = 0.55
+	var mk: int = mark
+	if owed > 0:
+		b.pressed.connect(func(): _month_claim(mk))
+		UIKit.press_fx(b)
+		b.resized.connect(func(): b.pivot_offset = b.size * 0.5)
+		var tw := b.create_tween().set_loops()
+		tw.tween_property(b, "scale", Vector2(1.05, 1.05), 0.8).set_trans(Tween.TRANS_SINE)
+		tw.tween_property(b, "scale", Vector2.ONE, 0.8).set_trans(Tween.TRANS_SINE)
+	elif done:
+		b.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	else:   # still ahead: a tap says what it is
+		b.pressed.connect(func(): _toast("Day %d: %s" % [mk, String(Monthly.TEXT.get(mk, Monthly.NAMES[mk]))]))
+	return b
+
+# the picture of a 30-day prize: the Epic Keycard, the first Epic chip you can still choose (in its colour), the
+# Legendary pod, a hero you can still choose as a dark shape with a "?" (a hero's shards once you have them all)
+func _month_pic(mark: int) -> Control:
+	var holder := Control.new()
+	holder.custom_minimum_size = Vector2(0, 36)
+	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var tr := TextureRect.new()
+	tr.set_anchors_preset(Control.PRESET_FULL_RECT)
+	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	holder.add_child(tr)
+	if mark == 14:
+		var opts: Array = Monthly.options(d, 14)
+		if opts.is_empty():   # every Epic chip owned: crystals
+			tr.texture = UIKit.ic("ic_crystal", "ui_crystal")
+		else:
+			var cid := String(opts[0].id)
+			tr.texture = UIKit.ic(String(Chips.def(cid).get("icon", "st_atk")), "st_atk")
+			tr.modulate = Chips.color(cid)   # (the chip pictures are white shapes, worn in their rarity colour)
+	elif mark == 21:
+		tr.texture = UIKit.ic("chest2_l_closed", "ic_chest_l")
+	elif mark == Monthly.DAYS:
+		var miss: Array = Monthly.missing_heroes(d)
+		if not miss.is_empty():
+			tr.texture = Rewards.hero_face(String(miss[0]))
+			tr.modulate = Color(0.34, 0.31, 0.55)   # a hero still to choose: a shape with a "?", not a face
+			var q := UIKit.title("?", 22, UIKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
+			q.set_anchors_preset(Control.PRESET_FULL_RECT)
+			q.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			holder.add_child(q)
+		else:
+			tr.texture = UIKit.ic("mat_shard", "ic_shard")
+	else:
+		tr.texture = Materials.icon("key_e")
+	return holder
 
 func _month_claim(mark: int, pick: String = "") -> void:
 	d = Progress.read()
@@ -717,59 +816,118 @@ func _month_claim(mark: int, pick: String = "") -> void:
 		_toast(String(got.why))
 		return
 	Progress.write(d)
-	Sfx.play("claim")
+	# every prize on the Rewards family (sweep 2026-12-02: a chosen chip or hero was only a line of toast text)
 	if got.has("chest"):
-		_chest_fx(got.chest, "l")
+		_chest_fx(got.chest, "l")   # BIG: the Legendary pod opens
+	elif got.has("hero"):
+		_hero_joins(String(got.hero))   # a hero joins: the new-hero moment, as Home's
+	elif got.has("chip"):
+		_chip_moment(String(got.chip))
 	else:
-		if Dictionary(got.get("reward", {})).is_empty():
-			_toast("+ " + String(got.text))
-		else:
-			Rewards.card(self, "Monthly gift", got.reward, {"save": d})   # MEDIUM (rewards.gd)
+		Rewards.card(self, "Day %d prize" % mark, Dictionary(got.get("reward", {})), {"save": d})   # MEDIUM (rewards.gd)
 	_fill()
 
-# choose one: the Epic chip of day 14, the hero of day 30
+# choose one, on the standard sheet: the Epic chip of day 14 (each with its picture and what it does), the hero of
+# day 30 (their faces in a grid). "Later" keeps the prize waiting.
 func _month_pick(mark: int, opts: Array) -> void:
-	var layer := Control.new()
-	layer.set_anchors_preset(Control.PRESET_FULL_RECT)
-	add_child(layer)
-	var dim := Button.new()
-	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
-	var ds := StyleBoxFlat.new()
-	ds.bg_color = Color(0.01, 0.024, 0.055, 0.62)
-	for st in ["normal", "hover", "pressed", "focus"]:
-		dim.add_theme_stylebox_override(st, ds)
-	dim.pressed.connect(func(): UIKit.close_sheet(layer))
-	layer.add_child(dim)
-	var cc := CenterContainer.new()
-	cc.set_anchors_preset(Control.PRESET_FULL_RECT)
-	cc.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	layer.add_child(cc)
-	var box := UIKit.popup_panel()
-	box.custom_minimum_size = Vector2(340, 0)
-	cc.add_child(box)
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 8)
-	box.add_child(v)
-	v.add_child(UIKit.popup_title("Day %d  ·  choose one" % mark))
+	var heroes: bool = mark == Monthly.DAYS
+	var joins: bool = heroes and not Monthly.missing_heroes(d).is_empty()
+	var sub := "Fits any weapon"
+	if heroes:
+		sub = "Joins your roster" if joins else "%d shards for the one you choose" % Monthly.HERO_SHARDS
+	var sh := UIKit.sheet(self, {"title": "Choose a hero" if heroes else "Choose an Epic chip", "sub": sub, "close": "Later"})
+	var layer: Control = sh.layer
+	var body: VBoxContainer = sh.body
+	var take := func(oid: String):
+		UIKit.close_sheet(layer)
+		_month_claim(mark, oid)
+	var box: Container
+	if heroes:
+		var g := GridContainer.new()
+		g.columns = 3
+		g.add_theme_constant_override("h_separation", 8)
+		g.add_theme_constant_override("v_separation", 8)
+		box = g
+	else:
+		var list := VBoxContainer.new()
+		list.add_theme_constant_override("separation", 8)
+		box = list
 	for o in opts:
-		var b := UIKit.ghost_button("", 13)
-		b.custom_minimum_size = Vector2(0, 52)
-		var bv := VBoxContainer.new()
-		bv.set_anchors_preset(Control.PRESET_FULL_RECT)
-		bv.alignment = BoxContainer.ALIGNMENT_CENTER
-		bv.add_theme_constant_override("separation", 0)
-		bv.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		bv.add_child(UIKit.title(String(o.name), 15, UIKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER))
-		var tl := UIKit.label(String(o.text), 11, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
-		UIKit.fit(tl)
-		bv.add_child(tl)
-		b.add_child(bv)
 		var oid := String(o.id)
-		b.pressed.connect(func():
-			UIKit.close_sheet(layer)
-			_month_claim(mark, oid))
-		v.add_child(b)
-	UIKit.pop_in(box)
+		var col: Color = Heroes.element_color(String(Heroes.ROSTER[oid].get("element", ""))) if heroes else Chips.color(oid)
+		var b := Button.new()
+		b.name = "Pick_" + oid
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.custom_minimum_size = Vector2(0, 116 if heroes else 66)
+		var bs := UIKit.box(Color(col.r * 0.12 + 0.04, col.g * 0.12 + 0.06, col.b * 0.12 + 0.1), Color(col, 0.55), 16, 1)
+		for st in ["normal", "hover", "pressed", "disabled"]:
+			b.add_theme_stylebox_override(st, bs)
+		b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+		var pic := TextureRect.new()
+		pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var nm := UIKit.title(String(o.name), 14 if heroes else 15, col.lightened(0.35), HORIZONTAL_ALIGNMENT_CENTER if heroes else HORIZONTAL_ALIGNMENT_LEFT)
+		UIKit.fit(nm)
+		if heroes:   # a face and the name under it
+			pic.texture = Rewards.hero_face(oid)
+			pic.custom_minimum_size = Vector2(0, 76)
+			var v := VBoxContainer.new()
+			v.set_anchors_preset(Control.PRESET_FULL_RECT)
+			v.offset_left = 6.0
+			v.offset_right = -6.0
+			v.offset_top = 8.0
+			v.offset_bottom = -6.0
+			v.add_theme_constant_override("separation", 4)
+			v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			v.add_child(pic)
+			v.add_child(nm)
+			b.add_child(v)
+		else:   # the chip in its colour, its name, what it does
+			pic.texture = UIKit.ic(String(Chips.def(oid).get("icon", "st_atk")), "st_atk")
+			pic.modulate = col
+			pic.custom_minimum_size = Vector2(44, 44)
+			pic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			var h := HBoxContainer.new()
+			h.set_anchors_preset(Control.PRESET_FULL_RECT)
+			h.offset_left = 12.0
+			h.offset_right = -12.0
+			h.add_theme_constant_override("separation", 12)
+			h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			h.add_child(pic)
+			var tv := VBoxContainer.new()
+			tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			tv.alignment = BoxContainer.ALIGNMENT_CENTER
+			tv.add_theme_constant_override("separation", 1)
+			tv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			tv.add_child(nm)
+			var line := String(o.text)
+			var tl := UIKit.label(line.substr(0, 1).to_upper() + line.substr(1), 12, UIKit.SOFT)
+			tl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			tv.add_child(tl)
+			h.add_child(tv)
+			b.add_child(h)
+		UIKit.press_fx(b)
+		b.pressed.connect(take.bind(oid))
+		box.add_child(b)
+	body.add_child(box)
+	UIKit.fade_rows(box)
+
+# a chosen Epic chip (day 14): the unlock moment, the chip in its colour and what it does
+func _chip_moment(id: String) -> void:
+	var cd := Chips.def(id)
+	Moment.show(self, {"title": String(cd.get("name", id)), "chip": "EPIC CHIP", "col": Chips.color(id),
+		"tex": UIKit.ic(String(cd.get("icon", "st_atk")), "st_atk"),
+		"text": "Every few shots it %s.\nFits any weapon." % String(cd.get("text", ""))})
+
+# a hero who joined from day 30: the same moment as Home's new hero, with a way to him
+func _hero_joins(id: String) -> void:
+	var hd: Dictionary = Heroes.ROSTER[id]
+	Moment.show(self, {"title": String(hd.name), "chip": "A NEW HERO JOINS YOU", "col": Heroes.element_color(String(hd.get("element", ""))), "big": true,
+		"tex": Rewards.hero_face(id), "text": String(hd.get("blurb", "")), "go_text": "SHOW ME", "go": func():
+			get_tree().root.set_meta("gear_page", 0)
+			get_tree().root.set_meta("gear_hero", id)
+			UIKit.to_tab(self, "NavGear")})
 
 # a big square: the button, a chest picture that floats, keys held, the pity bar, the state
 func _square() -> Button:
@@ -1160,7 +1318,7 @@ func _fill_offers() -> void:
 		var day := i + 1
 		var r: Dictionary = Progress.ATTEND[i]
 		var is_today: bool = day == int(at.day)
-		var done: bool = day < int(at.next) or (day == int(at.day) and at.claimed_today)
+		var done: bool = gift_taken(at, day)
 		var last: bool = day == Progress.ATTEND.size()
 		var col: Color = UIKit.GOLD if last else UIKit.CYAN
 		var c := PanelContainer.new()
@@ -1279,11 +1437,13 @@ func _buy(o: Dictionary) -> void:
 	Sfx.play("buy")
 	if o.has("flag"):
 		d[o.flag] = true
-		_toast(o.text)
 	else:
 		Progress.grant(d, o.reward)
-		Rewards.small(self, get_local_mouse_position(), o.reward)   # SMALL: flies to the counters
 	Progress.write(d)
+	if o.has("flag"):   # x2 speed is an unlock: the unlock moment (sweep 2026-12-02: it was a toast)
+		Moment.show(self, {"title": String(o.name), "chip": "UNLOCKED", "col": UIKit.GOLD, "tex": UIKit.ic("ic_energy", "ui_energy"), "text": "Fights can now run at double speed."})
+	else:
+		Rewards.small(self, get_local_mouse_position(), o.reward)   # SMALL: flies to the counters
 	_fill()
 
 # ------------------------------------------------------------------ shop (one scrolling page)
@@ -1710,15 +1870,15 @@ func _code_popup() -> void:
 			d["codes_used"] = used
 			Progress.grant(d, CODES[code])
 			Progress.write(d)
-			msg.text = "+ " + Progress.reward_text(CODES[code])
-			msg.add_theme_color_override("font_color", UIKit.GOLD)
+			# on the Rewards family (sweep 2026-12-02: it was a gold line inside the sheet): the sheet goes, the card comes
+			UIKit.close_sheet(layer)
+			Rewards.card(self, "Gift code", Dictionary(CODES[code]), {"save": d})   # MEDIUM (rewards.gd)
 			_fill()
 	go.pressed.connect(redeem)
 	input.text_submitted.connect(func(_t): redeem.call())
 	input.grab_focus()
 
-# the chest opens in the middle of the screen: lid up, light out, then the reward (the pity
-# item says so in gold)
+# the pod opening (the old lid-and-light animation that sat dead after this return went in the sweep of 2026-12-02)
 func _chest_fx(reward: Dictionary, tier: String = "", count: int = 1, how: String = "") -> void:
 	# BIG: the one pod opening (ChestReveal). The gold button on its summary offers the next pod while
 	# one can still be opened: "Open another" (a Keycard, or the crystal price), "Open 10 more" with ten held.
@@ -1727,60 +1887,6 @@ func _chest_fx(reward: Dictionary, tier: String = "", count: int = 1, how: Strin
 	if not again.is_empty():
 		o["again"] = again
 	ChestReveal.show(self, tier, reward, Callable(), o)
-	return
-	var dim := ColorRect.new()
-	dim.color = Color(0, 0.01, 0.04, 0.7)
-	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
-	add_child(dim)
-	# Luna's tier chest in three pieces (store2 chest_<t>_body / _lid / _burst): the lid lifts and the
-	# light bursts out (HomeProp with a tier); until all three are cut, the closed chest pops and its
-	# open picture takes over; without those, the old three-piece Home chest opens
-	var closed := "res://icons/chest2_%s_closed.png" % tier
-	var opened := "res://icons/chest2_%s_open.png" % tier
-	if tier != "" and HomeProp.has_tier(tier):
-		var hp3 := HomeProp.new()
-		hp3.kind = "chest"
-		hp3.tier = tier
-		hp3.size = Vector2(220, 220)
-		hp3.position = size * 0.5 - Vector2(110, 140)
-		dim.add_child(hp3)
-		hp3.call_deferred("open")
-	elif tier != "" and ResourceLoader.exists(closed) and ResourceLoader.exists(opened):
-		var pic := TextureRect.new()
-		pic.texture = load(closed)
-		pic.size = Vector2(200, 200)
-		pic.position = size * 0.5 - Vector2(100, 130)
-		pic.pivot_offset = Vector2(100, 120)
-		pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		dim.add_child(pic)
-		var ct := pic.create_tween()
-		ct.tween_property(pic, "scale", Vector2(0.92, 1.06), 0.12)
-		ct.tween_property(pic, "scale", Vector2(1.08, 0.94), 0.12)
-		ct.tween_callback(func(): pic.texture = load(opened))
-		ct.tween_property(pic, "scale", Vector2(1.18, 1.18), 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-		ct.tween_property(pic, "scale", Vector2(1.0, 1.0), 0.4).set_trans(Tween.TRANS_SINE)
-	else:
-		var hp := HomeProp.new()
-		hp.kind = "chest"
-		hp.size = Vector2(180, 180)
-		hp.position = size * 0.5 - Vector2(90, 120)
-		dim.add_child(hp)
-		hp.call_deferred("open")
-	var shown := reward.duplicate()
-	shown.erase("pity")
-	var l := UIKit.label(("PITY ITEM!\n" if reward.get("pity", false) else "") + "+ " + Progress.reward_text(shown), 20, UIKit.GOLD, HORIZONTAL_ALIGNMENT_CENTER)
-	l.position = Vector2(0, size.y * 0.5 + 80.0)
-	l.size = Vector2(size.x, 60)
-	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	l.modulate.a = 0.0
-	dim.add_child(l)
-	var tw := dim.create_tween()
-	tw.tween_interval(0.35)
-	tw.tween_property(l, "modulate:a", 1.0, 0.25)
-	tw.tween_interval(1.6)
-	tw.tween_property(dim, "modulate:a", 0.0, 0.3)
-	tw.tween_callback(dim.queue_free)
 
 # what the summary's gold button offers after `count` pods opened by `how`: {} = nothing more to open
 func _again(tier: String, count: int, how: String) -> Dictionary:
@@ -2051,7 +2157,9 @@ func _chest_card(tier: String, mats: Dictionary) -> Button:
 		UIKit.press_fx(act)
 	elif keys > 0:
 		how = "key"
-		act = UIKit.gold_button("OPEN", 16)
+		act = UIKit.gold_button("OPEN", 16) if _gold_left else UIKit.teal_button("OPEN", 16)   # (one gold thing a screen: _gold_left)
+		_gold_left = false
+		act.add_theme_font_override("font", UIKit.title_font())
 		act.icon = Materials.icon(String(c.key))
 		act.add_theme_constant_override("icon_max_width", 20)
 	elif int(c.crystals) <= 0:   # earned only (the Epic Pod, 2026-12-02): no crystal price; the card's sheet says where Keycards come from
@@ -2142,9 +2250,17 @@ func _fill_offers2() -> void:
 					var dl: Dictionary = deal
 					var gone: bool = Deals.bought(d).has(String(dl.id))
 					var can: bool = Deals.why_not(d, dl) == ""
+					var shut: bool = not gone and Deals.locked(d, dl) != ""   # Season XP while the season track is shut or full (Deals.locked)
 					var cur_icon: Texture2D = UIKit.ic("ic_crystal", "ui_crystal") if String(dl.cur) == "crystals" else UIKit.ic("ic_coin", "ui_coin")
-					var dstate := _state_pill("Bought", "plain", null, UIKit.SOFT) if gone else _state_pill(UIKit.num(int(dl.cost)), "plain", cur_icon, UIKit.TEXT if can else Color(1.0, 0.55, 0.55))
-					var dsq := _item_square(UIKit.ic(String(dl.icon), "ic_gift"), String(dl.name), "-%d%%" % Deals.off_percent(dl), dstate, _small("Was %s" % UIKit.num(int(dl.was))), 196.0, 80.0, di * 0.4, gone)
+					var dstate: PanelContainer
+					if gone:
+						dstate = _state_pill("Bought", "plain", null, UIKit.SOFT)
+					elif shut:   # the locked state (a padlock and the stage), not a red price money cannot fix
+						var season_on := Season.open(d)
+						dstate = _state_pill("Track full" if season_on else "Stage %d" % Season.SEASON_FROM, "plain", null if season_on else UIKit.ic("ui_padlock"), UIKit.SOFT)
+					else:
+						dstate = _state_pill(UIKit.num(int(dl.cost)), "plain", cur_icon, UIKit.TEXT if can else Color(1.0, 0.55, 0.55))
+					var dsq := _item_square(UIKit.ic(String(dl.icon), "ic_gift"), String(dl.name), "-%d%%" % Deals.off_percent(dl), dstate, _small("Was %s" % UIKit.num(int(dl.was))), 196.0, 80.0, di * 0.4, gone or shut)
 					dsq.pressed.connect(func():
 						d = Progress.read()
 						var why := Deals.buy(d, String(dl.id))
@@ -2170,6 +2286,7 @@ func _fill_offers2() -> void:
 				var ss := _item_square(UIKit.ic("tab_trophies", "ic_rank"), "Season Pass", "", _state_pill("OPEN", "plain", null, UIKit.TEXT), _small("Thirty tiers every 30 days"), 206.0, 84.0, 0.4, false)
 				ss.pressed.connect(func():
 					_seen_here("season")
+					get_tree().root.set_meta("season_from_store", true)   # (its Back comes back here)
 					UIKit.go(self, "res://season_page.tscn"))
 				g.add_child(ss)
 				_new_here("season", ss)
@@ -2319,8 +2436,8 @@ func _fill_event() -> void:
 		g.add_child(sq)
 		i += 1
 
-func _dbg_month_pick() -> void:
-	_month_claim(14)
+func _dbg_month_pick(mark: String = "14") -> void:   # capture hook: the 30-day pick (CAP_CALL="_dbg_month_pick|30" for the heroes)
+	_month_claim(int(mark))
 
 # capture hook for the motion pass: one second in, do what a tap would (CAP_CALL="_dbg_motion|tab", "sub", "buy")
 func _dbg_motion(what: String = "tab") -> void:

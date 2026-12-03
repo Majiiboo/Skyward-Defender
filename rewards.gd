@@ -160,6 +160,8 @@ static func icon_of(item: Dictionary) -> Texture2D:
 			return UIKit.ic("ic_crystal", "ui_crystal")
 		"pilot_xp":
 			return UIKit.ic("q_xp", "st_xp")   # her pilot wings (the purple gem before)
+		"season_xp":
+			return UIKit.ic("tab_trophies", "ic_rank")   # the Season Pass's trophy (a deal pays it: it flew as a gift box)
 		"shards":
 			return hero_face(String(item.get("hero", "")))
 		"key_l":
@@ -182,6 +184,8 @@ static func name_of(item: Dictionary) -> String:
 			return "Crystals"
 		"pilot_xp":
 			return "Pilot XP"
+		"season_xp":
+			return "Season XP"
 		"key_l":
 			return "Legendary Keycard"
 		"shards":
@@ -203,7 +207,7 @@ static func detail(item: Dictionary, save: Dictionary) -> Dictionary:
 	match k:
 		"coins", "crystals":
 			out.have = int(save.get(k, 0)) if save.has(k) else -1
-		"pilot_xp":
+		"pilot_xp", "season_xp":
 			out.amount = "+%s" % UIKit.num(n)
 		"gear":
 			# weapon copies are gone (Arsenal): a piece pays coins by its rarity, and the tile says so

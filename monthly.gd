@@ -12,6 +12,7 @@ extends RefCounted
 const DAYS := 30
 const MARKS := [7, 14, 21, 30]
 const NAMES := {7: "Keycards", 14: "Epic chip", 21: "Legendary pod", 30: "Hero"}
+const TEXT := {7: "Keycards and coins", 14: "An Epic chip you choose", 21: "A Legendary pod", 30: "A hero you choose"}   # (a tap on a prize still ahead, in the Store)
 const KEYS_REWARD := {"key_e": 1, "key_u": 3, "coins": 1000}   # (was 3 Epic and 5 Uncommon, REVIEW-pods.md)
 const CHIP_FALLBACK := {"crystals": 60}
 const HERO_SHARDS := 40
@@ -24,9 +25,13 @@ static func state(d: Dictionary) -> Dictionary:
 	var raw = m.get("owed", [])
 	if typeof(raw) == TYPE_ARRAY:
 		for x in raw:
-			if MARKS.has(int(x)) and not owed.has(int(x)):
+			if MARKS.has(int(x)):   # (a mark may wait twice: one round's prize left unclaimed when the next round reaches it)
 				owed.append(int(x))
 	return {"n": clampi(int(m.get("n", 0)), 0, DAYS), "owed": owed}
+
+# how many of mark `mark`'s prize wait (0, 1, or more when a round came round before it was taken)
+static func owed_n(d: Dictionary, mark: int) -> int:
+	return state(d).owed.count(mark)
 
 static func waiting(d: Dictionary) -> bool:
 	return not state(d).owed.is_empty()
@@ -38,9 +43,18 @@ static func note_claim(d: Dictionary) -> void:
 	if n >= DAYS:
 		n = 0
 	n += 1
-	if MARKS.has(n) and not st.owed.has(n):
+	if MARKS.has(n):   # every round's prize waits, even when the last round's one at this mark is still not taken (it was lost until 2026-12-02)
 		st.owed.append(n)
 	d["month"] = {"n": n, "owed": st.owed}
+
+# the heroes day 30 can still give (not owned; never the first hero, everyone has him)
+static func missing_heroes(d: Dictionary) -> Array:
+	var h := Heroes.read(d)
+	var missing: Array = []
+	for id in Heroes.ROSTER:
+		if not (id == Heroes.DEFAULT or h.owned.has(id)):
+			missing.append(id)
+	return missing
 
 # what the player may choose from at this mark ([] = nothing to choose)
 static func options(d: Dictionary, mark: int) -> Array:
@@ -51,18 +65,16 @@ static func options(d: Dictionary, mark: int) -> Array:
 			if String(Chips.CHIPS[id].get("rarity", "")) == "epic" and not have.has(id):
 				out.append({"id": id, "name": String(Chips.CHIPS[id].name), "text": String(Chips.CHIPS[id].get("text", ""))})
 	elif mark == 30:
-		var h := Heroes.read(d)
-		var missing: Array = []
-		for id in Heroes.ROSTER:
-			if not (id == Heroes.DEFAULT or h.owned.has(id)):
-				missing.append(id)
+		var missing := missing_heroes(d)
 		for id in (missing if not missing.is_empty() else Heroes.ROSTER.keys()):
 			out.append({"id": id, "name": String(Heroes.ROSTER[id].get("name", id)),
 				"text": "Joins your roster" if not missing.is_empty() else "%d of his shards" % HERO_SHARDS})
 	return out
 
-# take the prize of a waiting mark; returns {"text": what you got} plus "chest": the chest reward at 21,
-# or {"why": ...} when it cannot be taken (not waiting, or a choice is needed and `pick` is not one)
+# take the prize of a waiting mark; returns {"text": what you got} plus what to show it with: "reward" (a reward
+# dictionary: keys, coins, crystals, a hero's shards), "chest" (the opened Legendary pod at 21), "chip" (the chosen
+# chip's id at 14) or "hero" (the hero who joined at 30); or {"why": ...} when it cannot be taken (not waiting, or a
+# choice is needed and `pick` is not one)
 static func claim(d: Dictionary, mark: int, pick: String = "") -> Dictionary:
 	var st := state(d)
 	if not st.owed.has(mark):
@@ -92,15 +104,15 @@ static func claim(d: Dictionary, mark: int, pick: String = "") -> Dictionary:
 				var c := Chips.read(d)
 				c.owned.append(pick)
 				d["chips"] = c
-				out = {"text": "%s chip" % String(found.name)}
+				out = {"text": "%s chip" % String(found.name), "chip": pick}
 			else:
 				var h := Heroes.read(d)
 				if pick == Heroes.DEFAULT or h.owned.has(pick):
 					Heroes.add_shards(h, pick, HERO_SHARDS)
-					out = {"text": "%d %s shards" % [HERO_SHARDS, String(found.name)]}
+					out = {"text": "%d %s shards" % [HERO_SHARDS, String(found.name)], "reward": {"shards": {pick: HERO_SHARDS}}}
 				else:
 					h.owned.append(pick)
-					out = {"text": "%s joins you" % String(found.name)}
+					out = {"text": "%s joins you" % String(found.name), "hero": pick}
 				d["hero"] = Heroes.write(h)
 	st.owed.erase(mark)
 	d["month"] = {"n": st.n, "owed": st.owed}
