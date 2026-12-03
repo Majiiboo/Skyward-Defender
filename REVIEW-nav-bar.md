@@ -20,6 +20,9 @@ with a smooth animation. It now does.
 - **Red dots** sit on each icon's top-right corner and move with the icon.
 - **Phone gesture bar:** the bar now reads the phone's bottom inset and floats above the gesture strip
   instead of using a fixed gap; the pages above still end at the bar's top.
+  It asks the phone once and again only when the window changes size (asking every frame is a slow
+  call on Android; review fix). With the APK's immersive mode the inset is probably 0; a swipe-up that
+  shows the system bars for a moment does not resize the window, so the bar does not jump.
 - Still ONE shader quad that never reads the screen (cheap on the phone). The old glass-pill look and its
   screen copy (nav_glass*.gdshader) were removed: nothing used them any more.
 
@@ -28,7 +31,8 @@ captures_review/navfinal_home, _store, _heroes, _modes, _quests, and navfinal_sl
 captures_review/navfinal_bars/ holds the bar alone at twice the size. Made by tools/dev/nav_capture.gd.
 
 ## Not checked
-- Not seen on a phone: the real gesture-bar inset on the S25 (tested with a pretend 24-unit strip on the PC),
+- Not seen on a phone: what the S25 really reports for the bottom inset with immersive mode on, at rest
+  and after a swipe-up (tested only with a pretend 24-unit strip on the PC),
   frame times, and how the glide feels under a finger.
 - No Luna brief was needed: her icons sit well in the bowl as they are.
 - Battery saver: the breathing ring is off there (as before); the glide was not captured in that mode.

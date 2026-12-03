@@ -76,6 +76,7 @@ var _mode_tw: Tween    # the stage block's words dipping out and back when Stand
 var _transitioning := false
 var _nav_queued: Array = []   # [tab, path]: a tap made while a page was changing (carried out after)
 var _nav_dock: NavDock = null
+var _nav_inset := -1.0   # the gesture-bar inset, read once and again only when the window changes size (a phone call through JNI otherwise)
 var _nav_empty: StyleBoxEmpty = null
 var _nav_active := "NavBattle"
 var _pulse_tween: Tween = null
@@ -112,6 +113,7 @@ var _nav_box: StyleBoxEmpty   # the bar's padding (its bottom grows by the phone
 const NAV_PAD_BOTTOM := 14
 
 func _ready() -> void:
+	get_viewport().size_changed.connect(func() -> void: _nav_inset = -1.0)
 	UIKit.tap_fix(get_tree())   # a tap that slides a few pixels stays a tap, on every list of every page
 	var th := load("res://game_theme.tres")
 	if th: theme = th
@@ -1274,7 +1276,9 @@ func _process(_delta: float) -> void:
 	var nb: Control = $NavBar
 	# The phone's gesture bar: the bar floats above it (the bar's padding and the dock's glass grow by it)
 	if _nav_box != null and _nav_dock != null:
-		var inset := NavDock.gesture_inset(get_viewport())
+		if _nav_inset < 0.0:
+			_nav_inset = NavDock.gesture_inset(get_viewport())
+		var inset := _nav_inset
 		if int(_nav_box.content_margin_bottom) != NAV_PAD_BOTTOM + int(inset):
 			_nav_box.content_margin_bottom = NAV_PAD_BOTTOM + int(inset)
 			nb.update_minimum_size()   # (the bar grows upward: anchored to the bottom)

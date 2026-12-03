@@ -45,6 +45,9 @@ static func is_floating() -> bool:
 	return UIKit.CLEAN
 
 # The phone's gesture bar / navigation buttons, in game units (0 on a PC). SAFE_TEST_BOT pretends one.
+# Costly on Android (JNI): callers cache it and ask again only on a window size change (hub.gd _nav_inset).
+# NOT CHECKED ON A PHONE: with immersive mode on (export) it is probably 0; a swipe-up that shows the bars
+# for a moment does not resize the window, so the cached value (and the bar) stays put.
 static func gesture_inset(vp: Viewport) -> float:
 	if OS.has_environment("SAFE_TEST_BOT"):
 		return float(OS.get_environment("SAFE_TEST_BOT"))
