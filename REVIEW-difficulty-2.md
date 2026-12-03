@@ -134,3 +134,107 @@ a different test (for example "15 stages under").
   Boss Rush do not use the crowd dials.
 - Not on a phone and not by a person: all numbers come from the simulator's test pilots.
 - How it feels: a fuller screen of weaker bugs may feel different; nobody has looked.
+
+---
+
+# Round 2 (2026-12-02, after a review of round 1)
+
+A review found that round 1 broke two of Rudy's rules (AUTO must never be safer than by hand;
+an under-levelled player on AUTO must not win stage 20), made stage 50 too easy with a big
+boss step to 60, called problem 1 "eased" without measuring the economy kit, never checked the
+other modes, and compared 8 fights before against 24 after. Round 2 fixes or measures each.
+
+## What changed in round 2
+
+| Dial | Round 1 | Round 2 | Why |
+|---|---|---|---|
+| AUTO misses (AI_MISS, new dial) | 30% of its decisions | 45% | AUTO had come level with the hand pilot |
+| AUTO fire rate late (AUTO_LATE) | 70% from stage 45 | 65% | AUTO won stage 60 as often as by hand (38 vs 39 of 48) |
+| Stage 20 boss health (BOSS_TUNE) | 0.65 | 0.85 | Under-levelled AUTO won 13-15 of 32 |
+| Stage 50 boss health (BOSS_TUNE) | 0.75 | 1.15 | Won 23-24 of 24 by hand; the boss step 50 -> 60 was 2.1x, now 1.37x |
+| Sentinel family count (FAMILY_COUNT, stages 51-60) | 0.78 | 0.9 | Stage 55 won 23 of 24 by hand |
+
+AI_BEAT (the 0.25 s between AUTO's decisions) is now a dial too; not changed.
+Expedition_sim can now set the crowd, hit and AUTO dials (to replay an older build).
+
+## Same fights before and after (24 a stage by hand, Rook, expected kit)
+
+"Before" = every dial of the build before pass 2 put back with the simulator's switches
+(HP_A/HP_B, FAMILY_COUNT, HIT_HERO_STAGE, CROWD_HP, CROWD_PACE, GENTLE_STEP, BOSS_FIRST_HP,
+BOSS_TUNE), so both columns have 24 fights. AUTO's old dodge code cannot be switched back, so
+AUTO has no matching "before" column.
+
+| Stage | Before | Now | Shield low now | Hero low now | Boss kill now | AUTO now (of 16) |
+|---|---|---|---|---|---|---|
+| 5 | 24 | 24 | 94% | 94% | 44 s | 16 |
+| 10 | 6 | 18 | 1% | 78% | 113 s | 9 |
+| 15 | 21 | 23 | 40% | 67% | 43 s | 7 |
+| 20 | 6 | 15 | 17% | 68% | 118 s | 4 |
+| 25 | 14 | 17 | 26% | 88% | 39 s | 5 |
+| 30 | 1 | 20 | 32% | 83% | 89 s | 6 |
+| 35 | 13 | 16 | 28% | 87% | 45 s | 8 |
+| 40 | 9 | 14 | 22% | 82% | 94 s | 6 |
+| 45 | 13 | 18 | 23% | 87% | 39 s | 8 |
+| 50 | 14 | 22 | 15% | 57% | 186 s | 10 (9 with AUTO_LATE 0.65) |
+| 55 | 18 | 20 | 29% | 88% | 32 s | 9 (12 with AUTO_LATE 0.65) |
+| 60 | 20 | 19 | 20% | 69% | 122 s | 13 (22 of 32 with AUTO_LATE 0.65) |
+| **All** | **159/288 (55%)** | **226/288 (78%)** | | | | **about 53%** |
+
+(AUTO 5-45 was run before the stage 50 / Sentinel changes, which do not touch those stages.)
+Stages 11-14 by hand, now: 17, 22, 19, 19 of 24.
+
+## The rules
+
+- **AUTO never safer than by hand (T3):** AUTO now wins fewer than the hand pilot on every
+  stage but 5 (where both win all), about 53% against 78%. Its lowest shield is lower than the
+  hand pilot's everywhere except stage 10 (2% vs 1%) and 45 (27% vs 23%), both inside noise.
+- **Under-levelled AUTO at stage 20 (T4, target 0):** 5 of 32 (16%). Round 1: 15 of 32;
+  before pass 2: 2 of 16. Still not zero. What each dial did at stage 20 (32 fights a cell):
+
+  | Stage 20 boss health | AUTO misses | On-level by hand | On-level AUTO | Under-levelled AUTO |
+  |---|---|---|---|---|
+  | 0.65 | 30% | 27 | 24 | 13 |
+  | 0.65 | 45% | | 19 | 6 |
+  | 0.85 | 30% | 24 | 16 | 8 |
+  | 0.85 | 45% | | 19 | 4 |
+  | 1.0 | 30% | 19 | 19 | 4 |
+  | 1.0 | 45% | | 11 | 8 |
+
+  Noise is about 4 in 32. Zero would need stage 20 to be a wall for the on-level player too.
+  It still needs Rudy's decision (a real gap in the kit before stage 22, or a different test).
+
+## Late game
+
+- Stage 50: the boss is not where it is lost. Boss health 0.95 / 1.15 / 1.3 gave 24 / 23 / 21
+  of 24 by hand. 1.15 taken (kill about 3 minutes). Final run 22 of 24: still above the 70-85% aim.
+- Stage 55: Sentinel count 0.85 / 0.9 / 0.95 gave 21 / 19 / 20 of 24 (stage 60: 21 / 18 / 18).
+  0.9 taken; final run 20 of 24.
+- The stage 60 boss now has 1.37x the stage 50 boss's health (round 1: 2.1x; before: 1.2x).
+
+## The economy kit (problem 1): NOT fixed
+
+SIM_KIT=econ, by hand, 16 fights a stage: stages 40/45/50/55/60 won 9/6/4/3/1. The shield ends
+at 0-1% from stage 50 while the hero stays at about 82%: the base falls in the waves. Pass 2
+eased the late game only for the expected kit. Problem 1 is open again in BALANCE.md.
+
+## Other modes
+
+The campaign dials are shared. Measured with the new and the old dials:
+- Expeditions 1-4 (4 attempts each, fair kit, by hand): new 16 of 16, old 15 of 16; lives
+  lost 4 against 2. About the same; these expeditions are easy either way.
+- Promotion trials, rank index 2 and 5 (8 fights): 8 of 8 both ways; lowest shield 43% / 80%
+  now against 20% / 60% before. A little easier.
+- Not measured: element trials, the daily, events, Bounties (no simulator for them).
+
+## Another hero
+
+Cpt. Frost, expected kit, 12 fights a stage, stages 10/20/30/40/50/60: now 2/2/8/10/5/4; with
+the old dials 0/0/-/-/0/1. Frost is much weaker than Rook at the same kit (boss kills of 4-7
+minutes), before and after. That is a hero balance question (T6), not this pass; worth its own look.
+
+## Still not checked
+
+- Stage 10: won 18 of 24 but the shield ends at 1% on average, so a slightly weaker player loses it.
+- Only Rook and Frost; only every 5th stage plus 11-14.
+- Not on a phone, not by a person.
+- modes_check was not run again in round 2 (smoke only); only dials changed.

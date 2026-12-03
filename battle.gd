@@ -2142,11 +2142,11 @@ func _update_outro(delta: float) -> void:
 #     that is nearly above him (ASSIST), so lining up feels good on a thumb. Standing still no
 #     longer aims for you: you fly under what you want dead.
 #   AUTO on, finger up: the autopilot aims for him at AUTO_FIRE of the rate and dodges like a
-#     person (_auto_pilot: a quarter second to react, about one dodge in three missed), so a hand on
+#     person (_auto_pilot: a quarter second to react, a bit under half its dodges missed: AI_MISS), so a hand on
 #     the screen beats it. A finger down takes over at once; lifting it hands back.
 const AUTO_FROM := 3      # AUTO unlocks once this stage is cleared (the first stages teach flying)
 static var AUTO_FIRE := 0.75      # AUTO's share of the fire rate (a dial for the simulator: SIM_AUTO_FIRE)
-static var AUTO_LATE := 0.70      # the share from stage 45 on; it slides down from AUTO_FIRE after stage 30 (SIM_AUTO_LATE). See REVIEW-auto-late.md
+static var AUTO_LATE := 0.65      # (was 0.70; difficulty pass 2 round 2: AUTO won stage 60 as often as the hand player, 38 vs 39 of 48) the share from stage 45 on; it slides down from AUTO_FIRE after stage 30 (SIM_AUTO_LATE). See REVIEW-auto-late.md
 static var AUTO_LEVEL := 0.0      # how much of the hero-level "auto fire" bonus (+1% a level) AUTO gets: 1 = all (the old rule: a Lv.50 hero fired at 112% on AUTO), 0 = none (SIM_AUTO_LEVEL)
 static var AUTO_CONE := 1.2       # AUTO aims only at bugs within this many radians either side of straight up; 1.2 = anywhere (SIM_AUTO_CONE)
 const ASSIST := 0.26      # radians either side of straight up (0.16 until the turrets went: alone, the manual bot lost stage 30 that AUTO won)
@@ -2244,9 +2244,11 @@ func _aim_and_fire(delta: float) -> void:
 		burst_tid = tid
 
 # The autopilot's hands (AUTO on, no finger down). It decides four times a second, misses about one
-# decision in three, slides out of the way of shots and diving bugs, and when nothing is near it
+# decision in two (AI_MISS), slides out of the way of shots and diving bugs, and when nothing is near it
 # drifts to pickups. Never as sharp as a player: that is the point.
 const AI_SPEED := 420.0
+static var AI_MISS := 0.45   # the share of its decisions the autopilot misses (SIM_AI_MISS); was 0.3: after the dodge fixes AUTO came level with the hand player (difficulty pass 2, round 2)
+static var AI_BEAT := 0.25   # seconds between its decisions (SIM_AI_BEAT)
 var _ai_t := 0.0
 var _ai_x := -1.0          # where it is sliding to (-1 = staying put)
 var _ai_gem := false
@@ -2314,8 +2316,8 @@ func _ai_threat(p0: Vector2, target_x: float) -> float:
 func _auto_pilot(delta: float) -> void:
 	_ai_t -= delta
 	if _ai_t <= 0.0:
-		_ai_t = 0.25
-		if rng.randf() > 0.3:   # (a missed beat keeps doing what it was doing)
+		_ai_t = AI_BEAT
+		if rng.randf() > AI_MISS:   # (a missed beat keeps doing what it was doing)
 			var p := soldier_pos
 			_ai_fresh = false   # (the threat list is built again for this decision)
 			var here := _ai_threat(p, p.x)
@@ -10985,7 +10987,7 @@ static var BOSS_PLANET_HP := 1.75    # their health on top of BOSS_WALL, in a ca
 
 # EACH PLANET BOSS HER OWN NUMBERS (REVIEW-difficulty-final.md, "Bosses against different builds"): by stage,
 # [attacks, time between broods, health] as multipliers on the three dials above. 1 = the dial as it is.
-static var BOSS_TUNE := {20: [1.3, 0.75, 0.65], 30: [1.3, 0.6, 0.75], 40: [1.3, 0.6, 0.65], 50: [1.5, 0.6, 0.75], 60: [1.15, 0.6, 1.15]}   # difficulty pass 2 (was 20 [1.3,0.75,1.35] 30 [1.5,0.6,1.35] 40 [..,1.0] 50 [..,1.2] 60 [..,1.0]: 3-5 minute bosses)   # (SIM_BOSS_TUNE="20:1,0.8,1.3;40:..")
+static var BOSS_TUNE := {20: [1.3, 0.75, 0.85], 30: [1.3, 0.6, 0.75], 40: [1.3, 0.6, 0.65], 50: [1.5, 0.6, 1.15], 60: [1.15, 0.6, 1.15]}   # difficulty pass 2, round 2: 20 hp 0.65 -> 0.85 (under-levelled AUTO won 13 of 32 at 0.65), 50 hp 0.75 -> 1.15 (won 23 of 24 by hand; the 50 -> 60 boss step was 2.1x, now 1.37x) (was 20 [1.3,0.75,1.35] 30 [1.5,0.6,1.35] 40 [..,1.0] 50 [..,1.2] 60 [..,1.0]: 3-5 minute bosses)   # (SIM_BOSS_TUNE="20:1,0.8,1.3;40:..")
 static var CRES_DMG := 0.85      # what the Monolith's crescent takes, against an ordinary boss shot (SIM_CRES_DMG)
 static var CROWD_BOSS := 1.0    # the crowd of a planet boss stage (20 .. 60), against an ordinary stage (SIM_CROWD_BOSS)
 
