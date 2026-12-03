@@ -4270,8 +4270,8 @@ func _ability_sheet(slide: bool = true) -> void:
 	var what := UIKit.label(String(ab.get("text", "")), 14, UIKit.TEXT)
 	what.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(what)
-	var ab_stats: Array = Array(ab.get("stats", [])).duplicate()
-	ab_stats.append("Cooldown %d s" % roundi(Heroes.ability_cd(Heroes.tier(hero, id))))
+	var ab_stats: Array = Heroes.ability_stats(id, have)   # his numbers with the upgrades he has bought
+	ab_stats.append("Cooldown %d s" % roundi(_lv_ability_wait(_read(), id)))   # the wait he really has (levels, Star Chart, base, Lab)
 	var abl := UIKit.stat_list(ab_stats, HORIZONTAL_ALIGNMENT_LEFT)
 	v.add_child(abl)
 	v.move_child(abl, what.get_index() + 1)

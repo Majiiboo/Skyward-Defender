@@ -88,6 +88,7 @@ const ABILITIES := {
 	"blaze":   {"name": "Roar",         "text": "A shockwave of fire", "stats": ["Shoves enemies back, stuns 1.5 s", "Sets them burning for 4 s"]},
 }
 const ABILITY_CD := 40.0
+const ABILITY_FLOOR := 0.5   # = battle.gd ABILITY_FLOOR (the base and the Lab at most halve the wait)
 
 static func ability_cd(star: int) -> float:
 	return maxf(ABILITY_CD - 2.0 * (star - 1), 22.0)
@@ -126,6 +127,7 @@ static func cd_total(save: Dictionary, pulse_cd: float) -> Dictionary:
 	var b := Base.read(save)
 	var fx := Base.theme_bonus_for(bs.on)
 	var ab := float(gs.ability_cd) / (1.0 + float(bs.ability)) * (1.0 - clampf(float(fx.ult), 0.0, 0.6)) / (1.0 + float(Research.bonus(save).ability))
+	ab = maxf(ab, float(gs.ability_cd) * ABILITY_FLOOR)   # as battle.gd: the buildings, their themes and the Lab never cut more than half
 	var pm := 1.0
 	for id in bs.on:
 		pm *= 1.0 - clampf(Base.pulse_cut(String(id), maxi(Base.level(b, String(id)), 1)), 0.0, CD_NEW_CAP)
@@ -881,6 +883,38 @@ const ABILITY_UPS := {
 			   {"name": "Thunderclap",   "text": "Roar also hits every enemy hard"}],
 }
 
+
+# THE MOVE'S NUMBERS WITH THE UPGRADES BOUGHT (`ups` = 0..3, Heroes.ability_ups): the same numbers
+# battle.gd _ability_effect / _hk_ability use, so the sheet never says 4 s above a ticked "lasts 6 s".
+static func ability_stats(id: String, ups: int) -> Array:
+	var u1 := ups >= 1
+	var u2 := ups >= 2
+	match id:
+		"rook":
+			return ["%d s at 2.5x fire rate" % (6 if u1 else 4)]
+		"sparks":
+			return ["Hits the %d nearest enemies" % (12 if u1 else 8), "%dx a shot's damage each" % (9 if u2 else 7)]
+		"frost":
+			return ["Enemies frozen %s s" % ("4.5" if u1 else "3"), "A boss is slowed instead"]
+		"hollow":
+			return ["%d s of shots that pierce every enemy" % (7 if u1 else 5), "+43% fire rate"]
+		"nyx":
+			return ["Enemies under %d%% health fall" % (50 if u1 else 40), "The rest are marked %d s: every hit crits" % (10 if u2 else 6)]
+		"ember":
+			return ["Every enemy burns for %d s" % (6 if u1 else 4), "%d patches of burning ground" % (5 if u2 else 3)]
+		"orbit":
+			return ["%d s of shots that pierce and always crit" % (8 if u1 else 6)]
+		"gizmo":
+			return ["%d s of falling scrap" % (6 if u1 else 4)]
+		"tundra":
+			return ["Shoves enemies back", "%dx a shot's damage each" % (6 if u2 else 3)]
+		"inkwell":
+			return ["%d s: enemies cannot shoot" % (6 if u1 else 4), "Enemies slowed %d%%" % (60 if u2 else 35)]
+		"mirage":
+			return ["%d s, %d copies" % [8 if u1 else 6, 3 if ups >= 3 else 2], "Each copy fires at half strength"]
+		"blaze":
+			return ["Shoves enemies back, stuns %s s" % ("2.5" if u1 else "1.5"), "Sets them burning for 4 s"]
+	return Array(ABILITIES.get(id, {}).get("stats", []))
 static func ability_ups(h: Dictionary, id: String) -> int:
 	var a = h.get("ability", {})
 	if typeof(a) != TYPE_DICTIONARY:

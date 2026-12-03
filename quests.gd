@@ -1003,7 +1003,7 @@ func _career_repeat() -> void:
 # --- hero contracts: a compact block under his quest ladder (the ladder card above already shows his face
 # and name, so this one does not): a small "Contracts" head with the shard pay, then one line a tally
 # (its picture, bar, count, shards). Rudy's phone notes 2026-12-02: the Heroes sub-tab reads as ONE page.
-const KIND_NAME := {"wins": "Wins", "kills": "Bugs", "ability": "Ability"}
+const KIND_NAME := {"wins": "Wins", "kills": "Enemies", "ability": "Ability"}
 
 func _hero_card(hid: String) -> Control:
 	var cs := Contracts.list(d, hid)

@@ -4599,7 +4599,7 @@ func _make_card(id: String, pos: Vector2, size: Vector2) -> Control:
 		var th: float = hud_font.get_multiline_string_size(fit_line, HORIZONTAL_ALIGNMENT_CENTER, fit_w, fs).y
 		var sh: float = 0.0
 		for sl in st_lines:
-			sh += hud_font.get_multiline_string_size(String(sl), HORIZONTAL_ALIGNMENT_CENTER, fit_w, fs - 1).y + 3.0
+			sh += hud_font.get_multiline_string_size(String(sl), HORIZONTAL_ALIGNMENT_CENTER, fit_w, maxi(fs - 1, 11)).y + 3.0
 		return th + 3.0 * roundf(th / hud_font.get_height(fs)) + sh
 	var fit_pic: float = fit_rest - float(fit_h.call(fit_fs))
 	if fit_pic < 62.0:   # still too long: the text one size down as well
@@ -4630,7 +4630,7 @@ func _make_card(id: String, pos: Vector2, size: Vector2) -> Control:
 	d.add_theme_font_size_override("font_size", fit_fs)
 	v.add_child(d)
 	if st_txt != "":   # the numbers: small and quiet (gold on the top pick)
-		v.add_child(UIKit.stat_list(st_lines, HORIZONTAL_ALIGNMENT_CENTER, fit_fs - 1, Color(gold, 0.85) if over else Color(0.62, 0.74, 0.9, 0.9)))
+		v.add_child(UIKit.stat_list(st_lines, HORIZONTAL_ALIGNMENT_CENTER, maxi(fit_fs - 1, 11), Color(gold, 0.85) if over else Color(0.62, 0.74, 0.9, 0.9)))
 	b.add_child(v)
 	if fusion:
 		# AN EVOLUTION STANDS OUT: a soft halo round its box that swells and fades, pink into gold,
@@ -8614,7 +8614,7 @@ const SUPPLIES := {
 	"patch":   {"name": "Shield patch", "text": "Shield +30%", "icon": "st_def"},
 	"refresh": {"name": "Spare deck", "text": "+1 card refresh", "icon": "ic_pack"},
 	"medkit":  {"name": "Medkit", "text": "Hero heals 40%", "icon": "st_hp"},
-	"charge":  {"name": "Charge", "text": "Ability ready now, charges 25% faster", "icon": "ic_energy"},
+	"charge":  {"name": "Charge", "text": "Ability ready now, wait -25% this stage", "icon": "ic_energy"},
 	"bounty":  {"name": "Bounty", "text": "A purse of coins", "icon": "ic_coin"},
 	"cursed":  {"name": "Cursed core", "text": "Damage +30%, hero max HP -25%", "icon": "ic_elite", "cursed": true},
 }

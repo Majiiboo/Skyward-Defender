@@ -291,15 +291,18 @@ const LEVELS := {
 # trick each main card's old top level gave is now part of its evolution ("+ ..." at the end of the text).
 const FUSIONS := {
 	"storm_volley":  {"name": "Storm Volley",  "parts": ["burst_fire", "rapid_pulse"], "rarity": "fusion", "max": 1,
-		"desc": "A storm of bursts and sweeping bolts", "stats": ["Bursts +1 shot, the last one pierces", "A fan of 11 bolts every 6 s"]},
+		"desc": "A storm of bursts and sweeping bolts", "stats": ["Bursts +1 shot, the last one pierces", "A fan of 11 bolts every 6 s"],
+		"stats_shape": {"ball": ["Bursts +1 shot, the last one pierces", "A fan of 11 bolts every 6 s", "+10% fire rate"],
+			"boulder": ["Bursts +1 half-strength shell, the last one pierces", "A fan of 11 bolts every 6 s"]}},
 	"railstorm":     {"name": "Railshot",      "parts": ["piercing_rounds", "far_reach"], "rarity": "fusion", "max": 1,
-		"desc": "A burning beam straight up the sky", "stats": ["A beam every 5 s, held 1.3 s", "Pierced enemies take +25% each"]},
+		"desc": "A burning beam straight up the sky", "stats": ["A beam every 5 s, held 1.3 s", "Shots +25% for each enemy passed"]},
 	"thunder_lance": {"name": "Thunder Lance", "parts": ["chain_spark", "heavy_bolts"], "rarity": "fusion", "max": 1,
 		"desc": "Lightning rods that zap everything near", "stats": ["Rods arc to nearby enemies for 2.2 s", "Sparks hit 2x", "Shots pierce 1 more enemy"]},
 	"flak_wall":     {"name": "Flak Wall",     "parts": ["split_shot", "point_blank"], "rarity": "fusion", "max": 1,
-		"desc": "A wall of flak hangs above you", "stats": ["+2 side shots", "A wall every 8 s for 3.5 s", "Enemies crossing it are hurt and slowed 50%"]},
+		"desc": "A wall of flak hangs above you", "stats": ["+2 side shots", "A wall every 8 s for 3.5 s", "Enemies crossing it are hurt and slowed 50%", "Stopped shots fly back at full damage"]},
 	"gem_barrage":   {"name": "Hunter Swarm",  "parts": ["seeker", "magnet"], "rarity": "fusion", "max": 1,
-		"desc": "Hunters that latch on and drill", "stats": ["Every 4th shot is a hunter", "It drills, then jumps to the next enemy"]},
+		"desc": "Hunters that latch on and drill", "stats": ["Every 4th shot is a hunter", "It drills, then jumps to the next enemy"],
+		"stats_shape": {"stream": ["Every 10th shot is a hunter", "It drills, then jumps to the next enemy"]}},
 	"guardian_wing": {"name": "Guardian Wing", "parts": ["drone_barrage", "shield_recharge"], "rarity": "fusion", "max": 1,
 		"desc": "Two wingmen fly at your side", "stats": ["2 wingmen shoot with you", "Drone damage x1.6", "Shield mends 0.5% a second"]},
 	"afterburner":   {"name": "Afterburner",   "parts": ["overdrive", "hair_trigger"], "rarity": "fusion", "max": 1,
@@ -320,7 +323,7 @@ const FUSIONS := {
 	"sig_tundra": {"name": "Permafrost",    "parts": ["tundra_paw", "heavy_caliber"], "rarity": "fusion", "max": 1, "desc": "A ring of freezing cold", "stats": ["+25% damage, -15% damage taken", "The ring freezes enemies now and then", "Heavy shots freeze what they hit"]},
 	"sig_inkwell": {"name": "Deep Ink",     "parts": ["inkwell_stain", "aegis"], "rarity": "fusion", "max": 1, "desc": "A ring of ink around you", "stats": ["+25% damage, -15% damage taken", "Coated enemies cannot shoot"]},
 	"sig_mirage": {"name": "Fox Lights",    "parts": ["mirage_wisp", "seeker"], "rarity": "fusion", "max": 1, "desc": "A ring of fox fire around you", "stats": ["+25% damage, -15% damage taken", "The ring sends wisps at enemies", "Each wisp jumps to a second enemy"]},
-	"sig_blaze":  {"name": "Corona",        "parts": ["blaze_fury", "point_blank"], "rarity": "fusion", "max": 1, "desc": "A blazing ring of pride", "stats": ["+25% damage, -15% damage taken", "+5% damage per enemy in the ring", "Close hits set enemies alight"]},
+	"sig_blaze":  {"name": "Corona",        "parts": ["blaze_fury", "point_blank"], "rarity": "fusion", "max": 1, "desc": "A blazing ring of pride", "stats": ["+25% damage, -15% damage taken", "+5% damage per enemy in the ring (up to +25%)", "Close hits set enemies alight"]},
 }
 
 # AN OFFENSIVE CARD READS DIFFERENTLY PER WEAPON (agreed with Rudy 2026-11-13). Keyed by the shot
@@ -403,6 +406,8 @@ static func flavour(id: String) -> String:
 # evolution, a bond or a once-only card lists its own "stats"
 static func stats(id: String, lvl: int = 0, shape: String = "") -> Array:
 	var d := def(id)
+	if d.has("stats_shape") and Dictionary(d.stats_shape).has(shape):   # an evolution that works differently on this weapon
+		return Array(d.stats_shape[shape])
 	if d.has("stats"):
 		return Array(d.stats)
 	if is_bld(id) or is_bevo(id):

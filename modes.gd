@@ -953,7 +953,7 @@ func _ladder() -> void:
 	cv.add_child(perm)
 	cv.add_child(UIKit.stat_list(Promotion.rank_gives(), HORIZONTAL_ALIGNMENT_LEFT, 13, Color(UIKit.TEXT, 0.85)))
 	cv.add_child(Promotion.mods_row(Promotion.RANK_MODS[nxt], 12, 20.0))
-	var what := UIKit.label("Stage %d enemies, tougher and more of them" % int(rk.stage), 12, UIKit.SOFT)
+	var what := UIKit.label("Stage %d: tougher, more enemies" % int(rk.stage), 12, UIKit.SOFT)
 	what.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART   # a long single line would push the sheet wider than the phone
 	cv.add_child(what)
 	card.add_child(cv)
@@ -1066,7 +1066,7 @@ func _tips() -> void:
 # The whole square is the button.
 func _etrials() -> void:
 	_save = Progress.read()
-	var made := _sheet("Element trials", "Bring a hero of that element. Collect his shards.", _mode_pic("trials"), _mode_tint("trials"))
+	var made := _sheet("Element trials", "Bring a hero of that element. Collect shards to ascend him.", _mode_pic("trials"), _mode_tint("trials"))
 	var layer: Control = made[0]
 	var v: VBoxContainer = made[1]
 	var grid := GridContainer.new()

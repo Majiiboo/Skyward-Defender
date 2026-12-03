@@ -455,6 +455,7 @@ static func power_short(p: String) -> String:
 const PULSE_WAIT := 70.0      # = battle.gd PULSE_CD (the menus show it; smoke checks they match)
 const NOVA_WAIT := 2.2        # = battle.gd NOVA_WAIT_K: Nova Burst waits this many times as long
 const PULSE_WALL := "Base safe for 4 s, enemies near it stunned 2 s"   # battle.gd PULSE_T and _use_pulse
+const PULSE_HIT := "Caught enemies lose 15% health, shield +5%"   # battle.gd _use_pulse (a boss is slowed 2.5 s instead of stunned)
 static func power_flavour(p: String) -> String:
 	if THEMES.has(p):
 		return String(THEMES[p].pulse_short)
@@ -463,7 +464,7 @@ static func power_flavour(p: String) -> String:
 static func power_stats(p: String) -> Array:
 	if THEMES.has(p):
 		return Array(THEMES[p].get("pulse_stats", [])).duplicate()
-	var out: Array = [PULSE_WALL]
+	var out: Array = [PULSE_WALL, PULSE_HIT]
 	if PULSE_SHORT.has(p):
 		out.append(String(PULSE_SHORT[p]))
 	return out

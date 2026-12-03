@@ -68,8 +68,18 @@ nothing is clipped.
 - The hold-a-card panel and the fight's card list (pause) were not captured.
 - Buildings and drones kept their existing short line + icon-and-number chips (already that shape);
   no new stat list added there. Drone/base long texts the audit suggested deleting were left alone.
-- Ability stat lists show the move WITHOUT upgrades (the three upgrade rows say what each adds).
+- Ability stat lists now follow the upgrades bought (Heroes.ability_stats) and the cooldown is the real wait (levels, Star Chart, base, Lab, the 50% floor), as the Core tab.
 - Some audit items were left as they were where the numbers are the point (building stat lines,
   research lines, twist modifiers), or the text was already replaced since the audit (What's New).
 - Evolution stat lines that have no single number in the code (Hunter Swarm's drill, the rings'
   effects) say what happens in words.
+
+## Review round (fixes)
+Fixed against the code: the ability sheet cooldown (was the rarity base wait) and its stat list (now with the
+upgrades bought); Heroes.cd_total gets battle.gd's ABILITY_FLOOR; Hunter Swarm every 10th shot on a rifle;
+Corona capped at +25%; Charge "wait -25% this stage"; Flak Wall's shots flying back; Storm Volley +10% fire rate
+on twin pistols and a half-strength shell on the launcher (Cards.stats picks "stats_shape" by weapon); Railshot
+"Shots +25% for each enemy passed"; Core Pulse second line (15% health, shield +5%); card-pick stat lines never
+below 11 px; Scrap Belt / Magma briefs, the quest kind "Enemies", the trials sheet "Collect shards to ascend him",
+the rank card "Stage 15: tougher, more enemies". Re-captured: ability sheet (plain and with two upgrades), the
+rank card, the trials sheet. The card pick was not re-captured after the 11 px floor.
