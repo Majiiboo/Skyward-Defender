@@ -1319,6 +1319,7 @@ func _select(s: int) -> void:
 	var d := Progress.read()
 	d["selected_stage"] = s
 	d["selected_elite"] = elite
+	Promotion.clear_ask(d)   # a Campaign stage chosen on purpose: no mode request left in the save flies instead (night round 2)
 	Progress.write(d)
 
 func _go_home() -> void:

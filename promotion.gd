@@ -237,6 +237,17 @@ static func start_etrial(save: Dictionary, el: String, k: int) -> void:
 # the hero a trial borrowed goes back: the one on duty before it. Only once no trial is waiting to start, and only
 # while the trial's hero is still the one on duty (a hero he picked himself since stays). True = the save changed:
 # the caller writes it. Called by the pages a fight starts from (Modes, Campaign, Expedition; Home too).
+# A LEFTOVER FIGHT REQUEST (night round 2): every mode writes its ask (save "selected_mode") and goes straight to the
+# fight, which takes it once. An ask whose fight never loaded (an older build wrote Horde's before the fuel was
+# paid; Back while an Expedition hero was landing) stayed, and the next Campaign PLAY flew that mode instead.
+# Home (on opening) and every Campaign PLAY clear it; a borrowed trial hero then goes back. True = the save changed.
+static func clear_ask(save: Dictionary) -> bool:
+	if String(save.get("selected_mode", "normal")) == "normal":
+		return false
+	save["selected_mode"] = "normal"
+	etrial_restore(save)
+	return true
+
 static func etrial_restore(save: Dictionary) -> bool:
 	if not save.has("etrial_back") or String(save.get("selected_mode", "normal")) == "etrial":
 		return false

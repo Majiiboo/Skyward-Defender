@@ -552,6 +552,10 @@ func _load() -> void:
 	if bool(d.get("resume_go", false)):
 		var rs = d.get("resume", {})
 		_write_save({"resume_go": false})
+		var rs_hero := String(rs.get("hero", "")) if typeof(rs) == TYPE_DICTIONARY else ""
+		if rs_hero != "" and rs_hero != Heroes.selected(Heroes.read(d)):   # another hero on duty now: the note's cards are not his (night round 2)
+			rs = {}
+			_write_save({"resume": {}})
 		if typeof(rs) == TYPE_DICTIONARY and not rs.is_empty() and _resume_ok():
 			_resume = rs
 			stage = clampi(int(rs.get("stage", stage)), 1, StageData.MAX_STAGE)
@@ -849,7 +853,7 @@ func _start_stage() -> void:
 	PilotSprite.style = gs.thruster
 	game_speed = float(sv.get("game_speed", 1.0))
 	auto_on = (bool(sv.get("auto_play", false)) and _auto_open()) or _preview   # the Try window flies itself
-	_auto_hint = _auto_open() and not auto_on and not _preview and not bool(sv.get("auto_hinted", false))   # the first fight with AUTO open: its ring breathes (first-30-minutes review: nobody noticed it)
+	_auto_hint = _auto_open() and not auto_on and not _preview and not bool(sv.get("auto_hinted", false)) and not sv.has("auto_play")   # ("auto_play" is written only by a tap on AUTO: an older save that has it found the button long ago; night round 2) the first fight with AUTO open: its ring breathes (first-30-minutes review: nobody noticed it)
 	_lefty = bool(sv.get("left_hand", false))   # Settings: left-handed
 	_haptics = bool(sv.get("haptics", true))            # Settings: the phone buzzes on hits
 	_shake_mult = float(sv.get("shake", 1.0))            # Settings: screen shake full / less / off
@@ -3851,6 +3855,7 @@ func _end_run(won: bool) -> void:
 	# an element trial (Promotion): the first clear of a step pays shards, coins, crystals
 	_etrial_first = false
 	_etrial_reward = {}
+	_gift_got = ""   # (set again below on the win that gives him: a later loss in the same scene showed "SPARKS JOINS YOU" again)
 	if not etrial.is_empty() and won:
 		_etrial_first = Promotion.etrial_won(d, String(etrial.el), int(etrial.step))
 		_etrial_reward = Promotion.etrial_reward(int(etrial.step), _etrial_first, String(etrial.el), _hero_id)
@@ -4406,6 +4411,8 @@ func _toggle_pause() -> void:
 		_toggle_cards()
 		return
 	if picking or game_over or stage_cleared:
+		return
+	if _outro_t >= 0.0 and not paused:   # the winning flight is the fight's end: no pause (Leave from it skipped _end_run, so the won stage paid nothing; night round 2)
 		return
 	paused = not paused
 	if paused:
@@ -5733,10 +5740,13 @@ func _show_end(won: bool) -> void:
 		# the Area 1 boss earns the Commander suit (PilotRig.COMMANDER_STAGE), said once
 		if stage == PilotRig.COMMANDER_STAGE and not _is_trial() and not bool(_read_save().get("commander_seen", false)):
 			_write_save({"commander_seen": true})
-			var suit_l := UIKit.label("NEW SUIT: COMMANDER ARMOUR", 16, UIKit.GOLD, HORIZONTAL_ALIGNMENT_CENTER)
-			suit_l.add_theme_font_override("font", title_font)
-			v.add_child(suit_l)
-			v.add_child(UIKit.label("Wear it from the Heroes page", 11, UIKit.MUTED, HORIZONTAL_ALIGNMENT_CENTER))
+			# (only while Rook starts in the rookie suit: since 2026-12-02 he wears the Commander armour from stage 1 and
+			# the clean Heroes page has no suit switch, so the card promised a reward that changed nothing; night round 2)
+			if PilotRig.ROOKIE_SUIT and not UIKit.CLEAN:
+				var suit_l := UIKit.label("NEW SUIT: COMMANDER ARMOUR", 16, UIKit.GOLD, HORIZONTAL_ALIGNMENT_CENTER)
+				suit_l.add_theme_font_override("font", title_font)
+				v.add_child(suit_l)
+				v.add_child(UIKit.label("Wear it from the Heroes page", 11, UIKit.MUTED, HORIZONTAL_ALIGNMENT_CENTER))
 	if not _boss_trophy.is_empty():   # the first clear of a planet boss: its trophy, a gold line of its own
 		v.add_child(_boss_trophy_row())
 	# rewards on glass tiles
@@ -13358,7 +13368,11 @@ func _checkpoint() -> void:
 	_write_save({"resume": {"stage": stage, "elite": elite, "wave": wave_index, "cards": card_levels.duplicate(true),
 		"level": run_level, "xp": run_xp, "picks": _hero_picks, "refreshes": refreshes,
 		"hp": pilot_hp / maxf(pilot_hp_max, 1.0), "shield": shield / maxf(shield_max, 1.0), "hull": hull / maxf(hull_max, 1.0),
-		"score": score, "kills": kills, "coins": _coins_f, "hero": _hero_id, "hq": _hq_n, "wind": _wind_used}})
+		"score": score, "kills": kills, "coins": _coins_f, "hero": _hero_id, "hq": _hq_n, "wind": _wind_used,
+		# (night round 2: these came back as zero, so a hurt hero still earned "Take no damage" and the parts picked
+		# up before the crash were lost)
+		"hp_lost": _hp_lost, "hurt": _took_damage, "parts": _parts_got.duplicate(), "gems": _gems_got,
+		"kills_by": _kills_by.duplicate(), "abilities": _abilities_used}})
 
 func _resume_clear() -> void:
 	if _preview:
@@ -13399,6 +13413,21 @@ func _resume_begin() -> void:
 	kills = maxi(int(rs.get("kills", 0)), 0)
 	_hq_n = maxi(int(rs.get("hq", 0)), 0)   # HERO QUESTS: his own kind up to the note (counted once, at the end)
 	_coins_f = maxf(float(rs.get("coins", 0.0)), 0.0)
+	coins_earned = int(_coins_f)   # (the coin tile and the pay read this one: a fight ended before the next coin paid +0)
+	_hp_lost = maxf(float(rs.get("hp_lost", 0.0)), 0.0)
+	if _hp_lost <= 0.0 and float(rs.get("hp", 1.0)) < 0.999:   # a note from before these were kept: hurt is hurt
+		_hp_lost = (1.0 - float(rs.get("hp", 1.0))) * pilot_hp_max
+	_took_damage = bool(rs.get("hurt", false)) or _hp_lost > 0.0
+	var rparts = rs.get("parts", {})
+	if typeof(rparts) == TYPE_DICTIONARY:
+		for pk in rparts:
+			_parts_got[String(pk)] = int(_parts_got.get(String(pk), 0)) + int(rparts[pk])
+	_gems_got = maxi(int(rs.get("gems", 0)), 0)
+	var rkb = rs.get("kills_by", {})
+	if typeof(rkb) == TYPE_DICTIONARY:
+		for kk in rkb:
+			_kills_by[String(kk)] = int(_kills_by.get(String(kk), 0)) + int(rkb[kk])
+	_abilities_used = maxi(int(rs.get("abilities", 0)), 0)
 	wave_index = clampi(int(rs.get("wave", 0)), 0, maxi(waves.size() - 1, 0))
 
 # THE WAVE TIMER'S LENGTH (Rudy 2026-12-02): none on stages 1-2 ("in the beginning you can play it that way") nor in

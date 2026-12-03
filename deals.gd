@@ -109,6 +109,9 @@ static func locked(save: Dictionary, deal: Dictionary) -> String:
 			return "Opens after stage %d" % Season.SEASON_FROM
 		if Season.tier(save) >= Season.TIERS:
 			return "Season track complete"
+		# nearly full: Season.add_xp keeps only what fits, so the rest of what was paid for was lost (night round 2)
+		if Season.TIERS * Season.TIER_XP - int(Season.state(save).xp) < int(Dictionary(deal.give).season_xp):
+			return "Season track nearly full"
 	return ""
 
 static func why_not(save: Dictionary, deal: Dictionary) -> String:

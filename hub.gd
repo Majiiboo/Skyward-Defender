@@ -120,6 +120,7 @@ func _ready() -> void:
 	if th: theme = th
 	# Patrol farms while the game is closed: count what it earned since last time
 	var ps := Progress.read()
+	Promotion.clear_ask(ps)   # a fight request whose fight never loaded is dropped (a mode page always goes straight to its fight)
 	Promotion.etrial_restore(ps)   # the hero an element trial borrowed goes back on duty (written below)
 	Arsenal.settle(ps)   # once per save: every hero gets his own weapons (arsenal.gd)
 	Patrol.tick(ps)
@@ -181,10 +182,16 @@ func _ready() -> void:
 		ws["stage_offer_dot"] = true
 		Progress.write(ws)
 	var rz = ws.get("resume", {})   # RESUME AFTER A CRASH: a fight that never ended (battle.gd _checkpoint)
+	# HOME OPENED STRAIGHT ONTO A TAB (UIKit.to_tab: a loss card's "Level up", the Forge, the Lab): the tab covers Home
+	# before any moment below could show, so none is marked seen on this visit; the next plain visit shows it (night
+	# round 2: the stage 10 "A NEW HERO JOINS YOU" moment was marked seen and never shown after a loss card's Level up)
+	var tab_wait: bool = get_tree().root.has_meta("hub_tab") and NAV_PATHS.has(String(get_tree().root.get_meta("hub_tab")))
 	if typeof(rz) == TYPE_DICTIONARY and not rz.is_empty():
 		get_tree().create_timer(0.5).timeout.connect(func():
 			if is_inside_tree():
 				_resume_ask(rz))
+	elif tab_wait:
+		pass
 	elif news:
 		WhatsNew.mark(ws)
 		Progress.write(ws)
@@ -1104,6 +1111,7 @@ func _play_button() -> Button:
 				return
 			if not Energy.try_play(self, mode == "Elite", stage):   # a stage costs fuel (the first stages are free)
 				return
+			_clear_ask()
 			_transitioning = true
 			r.disabled = true   # one launch per tap (no double charge while it spins up)
 			r.launch()
@@ -1139,6 +1147,7 @@ func _play_button() -> Button:
 			return
 		if not Energy.try_play(self, mode == "Elite", stage):   # a stage costs fuel (the first stages are free)
 			return
+		_clear_ask()
 		_spawn_spark_burst(b)
 		_smooth_change_scene("res://battle.tscn"))
 	return b
@@ -1544,6 +1553,12 @@ func _paint_goal(s: Dictionary) -> void:
 			if card != null:
 				_next_slot.add_child(card)
 
+# Campaign PLAY: the fight is this stage, never a mode request left in the save (Promotion.clear_ask)
+func _clear_ask() -> void:
+	var d := Progress.read()
+	if Promotion.clear_ask(d):
+		Progress.write(d)
+
 func _on_goal() -> void:
 	if _goal.has("scene"):   # a page of its own (Research, Season)
 		_smooth_change_scene(String(_goal.scene))
@@ -1558,6 +1573,10 @@ func _on_goal() -> void:
 		return
 	if String(go[1]) != "":
 		get_tree().root.set_meta(String(go[1]), int(go[2]))
+	if _goal.has("hero"):   # a goal that names another hero: the Heroes page opens on him (gear.gd _ready), not on the one on duty
+		get_tree().root.set_meta("gear_hero", String(_goal.hero))
+	if _goal.has("offers"):   # a free pack: Store > Offers on its own section
+		get_tree().root.set_meta("offers_tab", int(_goal.offers))
 	_on_nav_tap(String(go[0]), NAV_PATHS[String(go[0])])
 
 func _paint_twist() -> void:
@@ -2607,6 +2626,11 @@ func _resume_ask(rz: Dictionary) -> void:
 			d["selected_elite"] = bool(rz.get("elite", false))
 			d["selected_mode"] = "normal"
 			d["resume_go"] = true
+			var rh := Heroes.read(d)   # the hero who flew it goes back on duty: the note's cards are his (night round 2)
+			var rid := String(rz.get("hero", ""))
+			if Heroes.ROSTER.has(rid) and Heroes.owned(rh, rid) and Heroes.selected(rh) != rid:
+				rh.selected = rid
+				d["hero"] = Heroes.write(rh)
 			Progress.write(d)
 			_smooth_change_scene("res://battle.tscn")],
 		"second": ["No, leave it", func():

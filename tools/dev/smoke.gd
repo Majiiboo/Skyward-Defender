@@ -101,6 +101,7 @@ func _initialize() -> void:
 	_check_fight_sweep()
 	_check_sweep_heroes()
 	_check_infra()
+	_check_night_round2()
 	await _check_forge_guide()   # (it waits two frames for the Forge page to build itself)
 	await _check_home_sweep()    # (after it: Home is built on a test save and needs a few frames)
 	await _check_heroes_page()   # (the Heroes page itself: it waits for the page to build too)
@@ -5015,3 +5016,54 @@ func _check_ad_stand_in() -> void:
 	await create_timer(Ads.STAND_IN_S + 0.3).timeout
 	_expect(int(paid[0]) == 1 and (layer == null or not is_instance_valid(layer) or layer.is_queued_for_deletion()), "infra: the stand-in ad did not end by itself and pay once (paid %d)" % int(paid[0]))
 	Ads.LIVE = was
+
+# NIGHT ROUND 2 (2026-12-03, REVIEW-night-round2.md): the player-journey findings that were real
+func _check_night_round2() -> void:
+	var hub_src := FileAccess.get_file_as_string("res://hub.gd")
+	var bat := FileAccess.get_file_as_string("res://battle.gd")
+	var store_src := FileAccess.get_file_as_string("res://store.gd")
+	# 1. Home opened straight onto a tab marks no moment seen
+	_expect(hub_src.contains("elif tab_wait:"), "round2: Home opened onto a tab must leave its moments for the next visit")
+	# 2. the first boss's hero is not shown again on a later loss
+	_expect(bat.contains("_gift_got = \"\"   # (set again below"), "round2: _end_run must clear the gift hero first")
+	# 3. no NEW SUIT line while Rook wears the Commander armour from the start
+	_expect(bat.contains("if PilotRig.ROOKIE_SUIT and not UIKit.CLEAN:"), "round2: the stage 10 card must not promise a suit that changes nothing")
+	# 4. a free pack points to Offers, a free pod to Pods
+	var STORE = load("res://store.gd")
+	var gs := {"stage_unlocked": 40, "store_free": {"chest_u": int(STORE.now_s())}}
+	var gg := Goals.free_store_go(gs)
+	_expect(String(gg.get("text", "")) == "A free pack is waiting" and int((gg.go as Array)[2]) == 1 and int(gg.get("offers", -1)) == 0, "round2: a ready Daily Pack must point to Store > Offers > Daily (%s)" % str(gg))
+	var gp := Goals.free_store_go({"stage_unlocked": 40})
+	_expect(String(gp.get("text", "")) == "A free supply pod is waiting" and int((gp.go as Array)[2]) == 0, "round2: a free pod points to the Pods tab (%s)" % str(gp))
+	# 5. a goal naming another hero opens the Heroes page on him
+	_expect(FileAccess.get_file_as_string("res://goals.gd").contains("\"hero\": oid") and hub_src.contains("set_meta(\"gear_hero\", String(_goal.hero))"), "round2: the weak-to goal must open on the hero it names")
+	# 6. the day 7 gift cell draws its crystals, not an Epic Pod
+	_expect(not store_src.contains("ch.texture = UIKit.ic(\"chest2_e_closed\", \"ic_chest_e\")"), "round2: day 7 of the daily gift must not draw a pod it does not give")
+	# 7. Season XP deal: locked when the track has less room than it sells
+	var sx: Dictionary = {}
+	for p in Deals.POOL:
+		if String(p.id) == "season_xp":
+			sx = p
+	if not sx.is_empty():
+		var ss := {"stage_unlocked": 20, "crystals": 1000, "season": {"n": Season.number(), "xp": Season.TIERS * Season.TIER_XP - 1}}
+		_expect(Deals.locked(ss, sx) != "", "round2: the Season XP deal must be locked with 1 XP of room left")
+		ss["season"] = {"n": Season.number(), "xp": 0}
+		_expect(Deals.locked(ss, sx) == "", "round2: the Season XP deal is open on an empty track")
+	# 8. a menu action rolls the day's quests before it is counted
+	var prog := FileAccess.get_file_as_string("res://progress.gd")
+	_expect(prog.contains("var d := read()\n\t_roll_daily(d)   # the day's quests take their starting values BEFORE"), "round2: Progress.bump must roll the daily quests first")
+	# 9. big crystal spends ask once
+	_expect(store_src.contains("const CONFIRM_FROM := 100") and store_src.count("await _spend_ok(") >= 4, "round2: the big crystal spends must ask once")
+	# 10. no pause during the winning flight
+	_expect(bat.contains("if _outro_t >= 0.0 and not paused:   # the winning flight"), "round2: the pause must be shut during the winning flight")
+	# 13. the crash note keeps the damage, parts and coins
+	_expect(bat.contains("\"hp_lost\": _hp_lost, \"hurt\": _took_damage, \"parts\": _parts_got.duplicate()") and bat.contains("coins_earned = int(_coins_f)   # (the coin tile and the pay"), "round2: the crash note must keep damage, parts and coins")
+	# 14. the crash note is for the hero who flew it
+	_expect(bat.contains("rs_hero != Heroes.selected(Heroes.read(d))") and hub_src.contains("var rid := String(rz.get(\"hero\", \"\"))"), "round2: a resumed fight must be flown by the hero of its note")
+	# 12 / 15. a leftover mode request is dropped by Home and every Campaign PLAY
+	var ca := {"selected_mode": "horde"}
+	_expect(Promotion.clear_ask(ca) and String(ca.selected_mode) == "normal", "round2: a leftover Horde request is cleared")
+	_expect(not Promotion.clear_ask({"selected_mode": "normal"}), "round2: a normal request is left alone")
+	_expect(hub_src.count("_clear_ask()") >= 2 and hub_src.contains("Promotion.clear_ask(ps)") and FileAccess.get_file_as_string("res://stage_map.gd").contains("Promotion.clear_ask(d)") and FileAccess.get_file_as_string("res://quests.gd").contains("Promotion.clear_ask(qd)"), "round2: every Campaign PLAY must clear a leftover mode request")
+	# 16. a save that has used AUTO gets no beginner ring
+	_expect(bat.contains("and not sv.has(\"auto_play\")"), "round2: an old save that used AUTO must not get its first-fight ring")

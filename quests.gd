@@ -1980,6 +1980,9 @@ func _go(stat: String) -> void:
 		get_tree().root.set_meta("gear_page", int(where.get_slice(":", 1)))
 		UIKit.to_tab(self, "NavGear")
 	elif Energy.try_play(self, bool(Progress.read().get("selected_elite", false)), int(Progress.read().get("selected_stage", 1))):   # power tokens (stages 1-5 free)
+		var qd := Progress.read()
+		if Promotion.clear_ask(qd):   # the Campaign stage, never a mode request left in the save (night round 2)
+			Progress.write(qd)
 		UIKit.go(self, "res://battle.tscn")
 
 # ---- capture hooks (tools/dev/capture.gd CAP_CALL="_dbg_sub|repeat"); they only run from the dev tools

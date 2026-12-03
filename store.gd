@@ -627,18 +627,12 @@ func _gift_card() -> void:
 		if done:
 			cv.add_child(UIKit.title("✓", 18, Color(0.44, 0.94, 0.72), HORIZONTAL_ALIGNMENT_CENTER))
 			cell.modulate.a = 0.55
-		elif last:
-			var ch := TextureRect.new()
-			ch.texture = UIKit.ic("chest2_e_closed", "ic_chest_e")
-			ch.custom_minimum_size = Vector2(0, 40)
-			ch.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-			ch.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-			ch.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			cv.add_child(ch)
 		else:
+			# (the day 7 cell drew an Epic Supply Pod, but day 7 pays coins and crystals, no pod: night round 2. It shows
+			# its crystals like the other days, a little bigger, in its own purple frame)
 			var ci := TextureRect.new()
 			ci.texture = icon
-			ci.custom_minimum_size = Vector2(0, 24)
+			ci.custom_minimum_size = Vector2(0, 30 if last else 24)
 			ci.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 			ci.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 			ci.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1428,11 +1422,25 @@ func _teaser(icon: Texture2D, big: String, small: String) -> PanelContainer:
 	UIKit.depth(p, UIKit.MUTED, false)
 	return p
 
+# A BIG CRYSTAL SPEND ASKS ONCE (night round 2): the Legendary Pod (300), OPEN 10, the Speed Pack (300) and the stage
+# offers were spent on one tap of a tile in a scrolling page, where a thumb that starts a scroll can count as a tap
+# (UIKit.tap_fix). From CONFIRM_FROM crystals up, a sheet asks first, as the Lab's Rush does. A price he cannot pay
+# goes straight through (the buy then says "Not enough crystals"); the tests (headless) are never asked.
+const CONFIRM_FROM := 100
+
+func _spend_ok(cost: int, title_text: String, yes_text: String) -> bool:
+	if cost < CONFIRM_FROM or DisplayServer.get_name() == "headless" or int(Progress.read().get("crystals", 0)) < cost:
+		return true
+	return await UIKit.confirm(self, title_text, "%s crystals" % UIKit.num(cost), yes_text, "Cancel", UIKit.ic("ic_crystal", "ui_crystal"))
+
 func _buy(o: Dictionary) -> void:
 	d = Progress.read()
 	if int(d.get("crystals", 0)) < int(o.price):
 		Sfx.play("locked"); _toast("Not enough crystals")
 		return
+	if not await _spend_ok(int(o.price), "Buy the %s?" % String(o.name), "Buy"):
+		return
+	d = Progress.read()   # (the save as it is after the question)
 	d["crystals"] = int(d.get("crystals", 0)) - int(o.price)
 	Sfx.play("buy")
 	if o.has("flag"):
@@ -2181,6 +2189,8 @@ func _chest_card(tier: String, mats: Dictionary) -> Button:
 		if open_how == "sheet":
 			_chest_sheet(tier)
 		else:
+			if open_how == "crystals" and not await _spend_ok(int(c.crystals), "Open the %s?" % String(c.name), "Open"):
+				return
 			_open_key_chest(tier, open_how))
 	# TWO BUTTONS (REVIEW-pods.md): OPEN (one; the summary then offers "Open another"), and OPEN 10 beside it
 	# only while ten can be opened at once (ten Keycards held, or the crystals for ten when none are held)
@@ -2200,7 +2210,10 @@ func _chest_card(tier: String, mats: Dictionary) -> Button:
 		ten.add_theme_font_override("font", UIKit.title_font())
 		ten.custom_minimum_size = Vector2(0, 42)
 		ten.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		ten.pressed.connect(func(): _open_many(tier, ten_how, 10))
+		ten.pressed.connect(func():
+			if ten_how == "crystals" and not await _spend_ok(int(c.crystals) * 9, "Open 10 %ss?" % String(c.name), "Open 10"):
+				return
+			_open_many(tier, ten_how, 10))
 		row.add_child(ten)
 		v.add_child(row)
 	if left_s > 0:
@@ -2381,6 +2394,8 @@ func _stage_offer_card(stage: int) -> Button:
 		b.disabled = true
 	else:
 		b.pressed.connect(func():
+			if not await _spend_ok(int(o.cost), "Buy %s?" % String(o.name), "Buy"):
+				return
 			d = Progress.read()
 			var why := StageOffers.buy(d, stage)
 			if why != "":

@@ -177,6 +177,7 @@ static func record_run(run: Dictionary) -> void:
 # the save, so call it after the screen has saved its own changes.
 static func bump(key: String, n: int = 1) -> void:
 	var d := read()
+	_roll_daily(d)   # the day's quests take their starting values BEFORE this action, as record_run does (night round 2: the first upgrades after midnight never counted)
 	var s: Dictionary = d.get("stats", {})
 	s[key] = float(s.get(key, 0.0)) + n
 	d["stats"] = s

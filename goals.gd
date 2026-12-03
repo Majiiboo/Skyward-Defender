@@ -41,8 +41,11 @@ static func next(save: Dictionary) -> Dictionary:
 	for ca in StageData.AREAS.size():   # a planet's star chest (Campaign)
 		if Campaign.chest_ready(save, ca):
 			return {"text": "A star chest is waiting in the Campaign", "go": [], "scene": "res://stage_map.tscn"}
-	if load("res://store.gd").free_waiting(save):
-		return {"text": "A free supply pod is waiting", "go": ["NavStore", "store_tab", 0]}
+	# a free POD sends him to the Pods tab; a free PACK (Daily / Weekly / Monthly) to Offers on its own section
+	# (night round 2: a ready Daily Pack said "A free supply pod is waiting" and opened the Pods tab, where nothing was free)
+	var free_go := free_store_go(save)
+	if not free_go.is_empty():
+		return free_go
 	# A SECOND HERO WHO SUITS THIS PLANET (2026-11-30, with the hero the first boss gives): every planet is
 	# weak to one element (the Elements sheet on Home). When a hero he owns but is not flying would hit
 	# as hard here as the one on duty, the line says so; when that hero is still behind, it says to level him.
@@ -56,10 +59,10 @@ static func next(save: Dictionary) -> Dictionary:
 		if _punch(h, oid, here) >= duty_pw * 0.97:
 			if StageData.area_stage(here) > 3:   # said on the planet's first three stages, not for ever to a player who prefers the other one
 				continue
-			return {"text": "%s is weak to %s: fly him" % [pname, oname], "go": ["NavGear", "gear_page", 0]}
+			return {"text": "%s is weak to %s: fly him" % [pname, oname], "go": ["NavGear", "gear_page", 0], "hero": oid}   # "hero": the Heroes page opens on him (hub _on_goal)
 		var olv := Heroes.level(h, oid)
 		if olv < Heroes.level_cap(h, oid) and int(save.get("coins", 0)) >= Heroes.level_cost(olv):
-			return {"text": "%s is weak to %s: level him up" % [pname, oname], "go": ["NavGear", "gear_page", 0]}
+			return {"text": "%s is weak to %s: level him up" % [pname, oname], "go": ["NavGear", "gear_page", 0], "hero": oid}
 	if lv < cap and int(save.get("coins", 0)) >= Heroes.level_cost(lv):
 		return {"text": "Level up %s" % hname, "go": ["NavGear", "gear_page", 0]}
 	# THE HERO IS AT HIS CAP AND SHORT OF SHARDS (2026-11-30): a new player has Rook at Lv.10 after stage 3
@@ -139,3 +142,17 @@ static func stage_goal(stage_unlocked: int) -> Dictionary:
 	if best == 0 or best > StageData.MAX_STAGE:
 		return {}
 	return {"text": "Clear stage %d: %s" % [best, String(opens[best])], "go": [], "stage": best}
+
+# something free waiting in the Store, and where it is: a free pod -> the Pods tab; a free pack -> Offers on that
+# pack's own section (store.gd _fill_offers2: 0 Daily, 1 Weekly, 2 Monthly). {} = nothing free.
+static func free_store_go(save: Dictionary) -> Dictionary:
+	var st: GDScript = load("res://store.gd")
+	for t in Array(st.CHEST_ORDER):
+		if bool(Dictionary(st.KEY_CHESTS[t]).get("free", false)) and int(st.free_left_s(save, "chest_" + String(t), int(st.DAY_S))) == 0:
+			return {"text": "A free supply pod is waiting", "go": ["NavStore", "store_tab", 0]}
+	var packs: Array = st.PACKS_FREE
+	for i in packs.size():
+		var p: Dictionary = packs[i]
+		if int(st.free_left_s(save, "pack_" + String(p.id), int(p.every))) == 0:
+			return {"text": "A free pack is waiting", "go": ["NavStore", "store_tab", 1], "offers": i}
+	return {}
