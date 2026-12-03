@@ -58,9 +58,17 @@ const MAX_STAGE := 60
 # run and you start unlocking stuff so easily, there's really no incentive"). What a fight's coins are
 # multiplied by, by stage: [stage, share], read off in a straight line between two rows. The first planet is
 # untouched (an upgrade nearly every fight in the first hour); it slides down from there. It touches COINS
-# only (bugs, pickups, the count on the HUD), not salvage, parts, shards or pilot XP, and no price.
-# To undo it: one row, [1, 1.0].
-const COIN_PAY := [[8, 1.0], [20, 0.5], [30, 0.3], [40, 0.25], [41, 0.42], [45, 0.42], [46, 0.25], [55, 0.25], [60, 0.17]]   # (2026-12-02: slowed to "7-9 weeks"; was 0.6 / 0.45 / 0.45 / 0.65 / 0.45 / 0.3)
+# only, not parts, shards or pilot XP, and no price. EVERY COIN A FIGHT PAYS GOES THROUGH IT (2026-12-02,
+# REVIEW-economy-2.md): the bugs and pickups, the salvage pile (salvage_coins), Boss Rush rounds
+# (BossRush.round_coins) and Patrol; the Salvage card is a share of it. To undo it: one row, [1, 1.0].
+# (2026-12-02: rows raised where the salvage pile, undialled until then, was a big part of a win, so a won
+# fight pays what it did, within 4% a planet: was 0.5 / 0.3 / 0.25 / 0.42 / 0.42 / 0.25 / 0.25 / 0.17)
+const COIN_PAY := [[8, 1.0], [20, 0.54], [30, 0.335], [40, 0.305], [41, 0.48], [45, 0.48], [46, 0.29], [55, 0.31], [56, 0.255], [60, 0.21]]
+const SALVAGE_DIALLED := true   # (read by tools/dev/economy_check.gd: the salvage pile goes through the dial)
+
+# the coins a salvage drop of `rarity` pays on `stage` (GearData.DROP_COINS through the dial)
+static func salvage_coins(rarity: String, stage: int) -> int:
+	return roundi(float(GearData.drop_coins(rarity)) * coin_pay(stage))
 static func coin_pay(stage: int) -> float:
 	if stage <= int(COIN_PAY[0][0]):
 		return float(COIN_PAY[0][1])

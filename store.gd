@@ -40,7 +40,9 @@ const KEY_CHESTS := {
 		"pity_text": "an Epic find", "pity_reward": {"key_e": 1, "core": 1, "ess": 1, "gear": "epic"},
 		"rolls": [[45, {"coins": 600}], [22, {"alloy": 6}], [15, {"cell": 2}], [12, {"barrel": 1, "rotor": 1}], [6, {"cell": 3}]],   # (no crystals in the Uncommon Pod: day one is a sure 60, REVIEW-pods.md)
 		"extra_n": 2, "extras": [{"coins": 150}, {"coins": 250}, {"alloy": 2}, {"barrel": 1}, {"rotor": 1}]},
-	"e": {"name": "Epic Pod", "color": "epic", "key": "key_e", "crystals": 120, "free": false, "icon": "ic_chest_e", "pity": POD_COUNTER["e"],
+	# EPIC PODS ARE EARNED ONLY (2026-12-02, REVIEW-economy-2.md): "crystals" 0 = no crystal open; only an Epic
+	# Keycard opens it (boss first clears, Elite, the event track, the free season track, star chests, the counter)
+	"e": {"name": "Epic Pod", "color": "epic", "key": "key_e", "crystals": 0, "free": false, "icon": "ic_chest_e", "pity": POD_COUNTER["e"],
 		"pity_text": "a Legendary find", "pity_reward": {"core": 3, "ess": 3, "gear": "legendary", "crystals": 150},
 		"rolls": [[32, {"coins": 2500}], [24, {"cell": 5}], [16, {"core": 1}], [16, {"ess": 1}], [12, {"crystals": 80}]],
 		"extra_n": 3, "extras": [{"coins": 600}, {"coins": 900}, {"alloy": 5}, {"cell": 1}, {"rotor": 2}, {"barrel": 2}]},
@@ -52,7 +54,7 @@ const CHEST_ORDER := ["u", "e", "l"]
 # the packs: the free part is claimable every `every` seconds; the paid part waits for billing
 const PACKS_FREE := [
 	{"id": "daily", "name": "Daily Pack", "every": DAY_S, "free": {"coins": 300, "alloy": 3}, "paid": "Coins x3 + 2 Keycards", "color": "rare"},
-	{"id": "weekly", "name": "Weekly Pack", "every": 7 * DAY_S, "free": {"cell": 3, "key_u": 2}, "paid": "Cores + an Epic Keycard", "color": "epic"},
+	{"id": "weekly", "name": "Weekly Pack", "every": 7 * DAY_S, "free": {"cell": 3, "key_u": 2}, "paid": "Cores + 5 Uncommon Keycards", "color": "epic"},   # (paid part was "+ an Epic Keycard": Epic is earned only)
 	{"id": "monthly", "name": "Monthly Pack", "every": 30 * DAY_S, "free": {"crystals": 20, "core": 1, "ess": 1}, "paid": "Crystals x300 + a Legendary pod", "color": "legendary"},
 ]
 # THE LAUNCH BUILD SELLS NOTHING FOR REAL MONEY (2026-11-25, for the Google Play release): while this is
@@ -60,10 +62,14 @@ const PACKS_FREE := [
 # Play release" line are not shown at all. A store page must not show prices nobody can pay. Set it true
 # only once Google Play Billing is wired in.
 const REAL_MONEY := false
-const PACKS := [   # placeholder prices until Google Play Billing; one of Luna's five crystal piles per size
-	["Starter Pack", "1,500 coins + 100 crystals", "$1.99"], ["Crystals x80", "premium currency", "$0.99"],
-	["Crystals x300", "premium currency", "$4.99"], ["Crystals x650", "premium currency", "$9.99"],
-	["Crystals x1400", "premium currency", "$19.99"], ["Crystals x3200", "best value", "$49.99"],
+# placeholder prices until Google Play Billing; one of Luna's five crystal piles per size.
+# THE RATE GROWS WITH THE SIZE (2026-12-02, REVIEW-economy-2.md; smoke checks it): 61, 66, 72, 80, 90 crystals
+# a dollar, so "best value" is the best value (it was 64 a dollar, and the $0.99 pack the best at 81). The
+# one-time Starter Pack (1,500 coins = 75 crystals at Deals.COIN_CR, + 100) is about 88 a dollar.
+const PACKS := [
+	["Starter Pack", "1,500 coins + 100 crystals", "$1.99"], ["Crystals x60", "premium currency", "$0.99"],
+	["Crystals x330", "premium currency", "$4.99"], ["Crystals x720", "premium currency", "$9.99"],
+	["Crystals x1600", "premium currency", "$19.99"], ["Crystals x4500", "best value", "$49.99"],
 	["Speed Pack", "x2 game speed forever", "$2.99"],
 ]
 
@@ -82,7 +88,8 @@ const CODES := {
 const PART_DEALS := [{"kind": "alloy", "n": 5}, {"kind": "cell", "n": 3}, {"kind": "core", "n": 1}]
 const PART_COLOR := {"alloy": "rare", "cell": "epic", "core": "legendary"}
 # keys and the material lines for crystals (Materials.KINDS crystals x n)
-const KEY_DEALS := [{"kind": "key_u", "n": 1, "color": "rare"}, {"kind": "key_e", "n": 1, "color": "epic"}, {"kind": "key_u", "n": 5, "color": "rare"}]
+# (no Epic Keycard: Epic pods are earned only, 2026-12-02; the slot it had is three Uncommon ones)
+const KEY_DEALS := [{"kind": "key_u", "n": 1, "color": "rare"}, {"kind": "key_u", "n": 3, "color": "rare"}, {"kind": "key_u", "n": 5, "color": "rare"}]
 const SPECIALTY := [{"kind": "ess", "n": 1, "color": "legendary"}, {"kind": "barrel", "n": 3, "color": "rare"}, {"kind": "rotor", "n": 3, "color": "rare"}, {"kind": "lens", "n": 1, "color": "epic"}]
 
 const TAB_NAMES := ["Store", "Offers", "Event"]   # rebuilt after the dev265 playtest (was Chests / Offers / Shop / Crystals / Exchange)
@@ -211,6 +218,8 @@ static func chest_open_in(save: Dictionary, tier: String, how: String, rng: Rand
 			return {"why": "No %s" % Materials.name_of(String(c.key))}
 		Materials.add(save, String(c.key), -1)
 	else:
+		if int(c.crystals) <= 0:   # earned only (the Epic Pod): no crystal open, not even in dev mode
+			return {"why": "Opens with a %s" % Materials.name_of(String(c.key))}
 		if int(save.get("crystals", 0)) < int(c.crystals) and not DevTools.on:
 			return {"why": "Not enough crystals"}
 		if not DevTools.on:
@@ -509,11 +518,12 @@ func _fill_chests() -> void:
 			kb.disabled = have <= 0
 			kb.pressed.connect(func(): _open_key_chest(t2, "key"))
 			row.add_child(kb)
-		var cb := _price_button(int(c.crystals), int(d.get("crystals", 0)) >= int(c.crystals) or DevTools.on, String(c.key) == "")
-		cb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		cb.custom_minimum_size = Vector2(0, 38)
-		cb.pressed.connect(func(): _open_key_chest(t2, "crystals"))
-		row.add_child(cb)
+		if int(c.crystals) > 0:   # (none on the Epic Pod: earned only)
+			var cb := _price_button(int(c.crystals), int(d.get("crystals", 0)) >= int(c.crystals) or DevTools.on, String(c.key) == "")
+			cb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			cb.custom_minimum_size = Vector2(0, 38)
+			cb.pressed.connect(func(): _open_key_chest(t2, "crystals"))
+			row.add_child(cb)
 		v.add_child(row)
 		p.add_child(v)
 		UIKit.depth(p, col, true, 0.3)
@@ -876,6 +886,10 @@ func _chest_square(tier: String, mats: Dictionary) -> Button:
 	elif left_s > 0:
 		state.add_theme_stylebox_override("panel", UIKit.pill(UIKit.CARD_HI, 14, Vector2(6, 0)))
 		sl = UIKit.label("Free in %s" % left_text(left_s), 14, Color(0.81, 0.86, 0.94), HORIZONTAL_ALIGNMENT_CENTER)
+	elif int(c.crystals) <= 0:   # earned only (the Epic Pod): the Keycards held, never a crystal price
+		state.add_theme_stylebox_override("panel", UIKit.pill(UIKit.CARD_HI, 14, Vector2(6, 0)))
+		sl = UIKit.iconed(Materials.icon(String(c.key)), "x%d" % int(Materials.read(d).get(c.key, 0)), 16, UIKit.TEXT, 20.0)
+		(sl as HBoxContainer).alignment = BoxContainer.ALIGNMENT_CENTER
 	else:
 		state.add_theme_stylebox_override("panel", UIKit.pill(UIKit.CARD_HI, 14, Vector2(6, 0)))
 		sl = UIKit.iconed(UIKit.ic("ic_crystal", "ui_crystal"), str(int(c.crystals)), 16, UIKit.TEXT, 20.0)
@@ -1013,6 +1027,8 @@ func _chest_sheet(tier: String) -> void:
 				_open_many(tier, "key", nn))
 			kr.add_child(kb)
 		v.add_child(kr)
+	if int(c.crystals) <= 0:   # earned only (the Epic Pod): no Buy row
+		return
 	var br := HBoxContainer.new()
 	br.add_theme_constant_override("separation", 10)
 	for n in ([1, 10] if (crystals >= int(c.crystals) * 9 or DevTools.on) else [1]):   # Buy 10 only when it can be paid
@@ -1842,7 +1858,11 @@ func _dbg_pod(spec: String = "u:three:deal") -> void:
 # capture hook: open a chest for crystals and show the reveal
 func _dbg_chest(t) -> void:
 	d = Progress.read()
-	var r := chest_open_in(d, String(t), "crystals")
+	var how := "crystals"
+	if int(KEY_CHESTS[String(t)].crystals) <= 0:   # earned only (the Epic Pod): a Keycard for the capture
+		Materials.add(d, String(KEY_CHESTS[String(t)].key), 1)
+		how = "key"
+	var r := chest_open_in(d, String(t), how)
 	if not r.has("why"):
 		ChestReveal.show(self, String(t), r, Callable(), {"save": d})
 
@@ -2000,6 +2020,11 @@ func _chest_card(tier: String, mats: Dictionary) -> Button:
 		act = UIKit.gold_button("OPEN", 16)
 		act.icon = Materials.icon(String(c.key))
 		act.add_theme_constant_override("icon_max_width", 20)
+	elif int(c.crystals) <= 0:   # earned only (the Epic Pod, 2026-12-02): no crystal price; the card's sheet says where Keycards come from
+		how = "sheet"
+		act = UIKit.ghost_button("Keycard needed", 13)
+		act.icon = Materials.icon(String(c.key))
+		act.add_theme_constant_override("icon_max_width", 18)
 	else:
 		act = UIKit.teal_button(str(int(c.crystals)), 16)
 		act.icon = UIKit.ic("ic_crystal", "ui_crystal")
@@ -2010,7 +2035,11 @@ func _chest_card(tier: String, mats: Dictionary) -> Button:
 				act.add_theme_color_override(cn, Color(1.0, 0.55, 0.55))
 	act.custom_minimum_size = Vector2(0, 42)
 	var open_how := how
-	act.pressed.connect(func(): _open_key_chest(tier, open_how))
+	act.pressed.connect(func():
+		if open_how == "sheet":
+			_chest_sheet(tier)
+		else:
+			_open_key_chest(tier, open_how))
 	# TWO BUTTONS (REVIEW-pods.md): OPEN (one; the summary then offers "Open another"), and OPEN 10 beside it
 	# only while ten can be opened at once (ten Keycards held, or the crystals for ten when none are held)
 	var ten_how := ""

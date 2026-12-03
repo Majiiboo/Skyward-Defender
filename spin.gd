@@ -17,8 +17,9 @@ const SEGMENTS := [
 	{"reward": {"key_u": 1},      "w": 12, "col": Color(0.44, 0.94, 0.72)},
 	{"reward": {"cell": 4},       "w": 12, "col": Color(0.31, 0.88, 1.0)},
 	{"reward": {"crystals": 30},  "w": 5,  "col": Color(0.9, 0.45, 1.0)},
-	{"reward": {"key_e": 1},      "w": 3,  "col": Color(1.0, 0.45, 0.5)},
+	{"reward": {"key_u": 3},      "w": 3,  "col": Color(1.0, 0.45, 0.5)},   # (was an Epic Keycard: extra spins cost crystals, and Epic pods are earned only; three Uncommon ones are the same worth, REVIEW-economy-2.md)
 ]
+# (a spin pays back about its price: about 29.5 crystals of worth (Deals.worth) for EXTRA_COST 30)
 
 static func day() -> int:
 	return Promotion.day()

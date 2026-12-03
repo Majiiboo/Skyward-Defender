@@ -23,7 +23,7 @@ const CAP_STEP := {"hero": 10, "turret": 4, "drone": 2}
 const NEED := {
 	"hero": {
 		"coins":    [2000, 10000, 30000, 80000, 120000, 170000, 230000, 300000, 400000],   # (until 2026-12-01: 2000, 6000, 15000, 40000, 60000, 90000, 130000, 170000, 220000)
-		"shards":   [5, 15, 40, 100, 150, 200, 300, 400, 500],
+		"shards":   [5, 15, 40, 100, 150, 200, 250, 300, 350],   # (until 2026-12-02: ... 300, 400, 500 = 1,710 to the top; now 1,410. REVIEW-economy-2.md: the hero you play is not held back by shards, boss and Elite wins on his planets refill them; the last three red stars were a wall for any second hero)
 		"essence":  [0, 5, 10, 20, 30, 40, 50, 60, 80],
 		"coil":     [0, 0, 0, 1, 2, 3, 4, 5, 6]},
 	"turret": {

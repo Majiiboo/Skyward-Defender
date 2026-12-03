@@ -777,11 +777,74 @@ func _check_store() -> void:
 	var rb := RandomNumberGenerator.new()
 	rb.seed = 11
 	for tb in STORE.CHEST_ORDER:
-		var sb := {"crystals": 2000000000, "selected_stage": 12, "stage_unlocked": 13}
+		var sb := {"crystals": 2000000000, "selected_stage": 12, "stage_unlocked": 13, "materials": {"key_u": 5000, "key_e": 5000}}
+		# (the Epic Pod has no crystal price since 2026-12-02: its payback is measured against its Keycard's worth)
+		var price: int = int(STORE.KEY_CHESTS[tb].crystals)
+		var how := "crystals" if price > 0 else "key"
+		if price <= 0:
+			price = int(Materials.KINDS[String(STORE.KEY_CHESTS[tb].key)].crystals)
 		var back := 0.0
 		for i in 3000:
-			back += float(Dictionary(STORE.chest_open_in(sb, String(tb), "crystals", rb)).get("crystals", 0)) / 3000.0
-		_expect(back < 0.35 * float(STORE.KEY_CHESTS[tb].crystals), "pod %s pays back %.1f crystals of its %d" % [String(tb), back, int(STORE.KEY_CHESTS[tb].crystals)])
+			back += float(Dictionary(STORE.chest_open_in(sb, String(tb), how, rb)).get("crystals", 0)) / 3000.0
+		_expect(back < 0.35 * float(price), "pod %s pays back %.1f crystals of its %d" % [String(tb), back, price])
+	# EPIC PODS ARE EARNED ONLY (2026-12-02, REVIEW-economy-2.md): nothing sells an Epic Keycard or an Epic Pod for crystals
+	var s_ep := {"crystals": 100000, "selected_stage": 12, "stage_unlocked": 13}
+	_expect(STORE.chest_open_in(s_ep, "e", "crystals", rb).has("why") and int(s_ep.crystals) == 100000, "the Epic Pod cannot be opened with crystals")
+	var epic_sold: Array = []
+	for dl in STORE.KEY_DEALS:
+		if String(dl.kind) == "key_e":
+			epic_sold.append("Store")
+	for p in Deals.POOL:
+		if Dictionary(p.give).has("key_e"):
+			epic_sold.append("deal " + String(p.id))
+	for k in range(1, StageData.MAX_STAGE / StageOffers.EVERY + 1):
+		if Dictionary(StageOffers.offer(k * StageOffers.EVERY).reward).has("key_e"):
+			epic_sold.append("stage offer %d" % (k * StageOffers.EVERY))
+	for t in range(1, Season.TIERS + 1):
+		if Season.reward(t, true).has("key_e"):
+			epic_sold.append("season premium %d" % t)
+	for sg in Spin.SEGMENTS:
+		if Dictionary(sg.reward).has("key_e"):
+			epic_sold.append("spin (extra spins cost crystals)")
+	_expect(epic_sold.is_empty(), "no Epic Keycard for crystals: %s" % str(epic_sold))
+	# THE ONE PRICE TABLE: every deal is its worth (Deals.worth) and Deals.OFF below it, by the rule
+	for p in Deals.POOL:
+		var w: float = Deals.worth(Dictionary(p.give))
+		var was_ok: bool = int(p.was) == roundi(w * (float(Deals.COIN_CR) if String(p.cur) == "coins" else 1.0))
+		_expect(was_ok and int(p.cost) == Deals.price_for(w, String(p.cur)), "deal %s: worth %d, price %d by the rule (was %d, cost %d)" % [String(p.id), roundi(w), Deals.price_for(w, String(p.cur)), int(p.was), int(p.cost)])
+	for k in range(1, StageData.MAX_STAGE / StageOffers.EVERY + 1):
+		var so := StageOffers.offer(k * StageOffers.EVERY)
+		var off_so: float = 1.0 - float(so.cost) / float(so.was)
+		_expect(off_so >= 0.45 and off_so <= 0.6 and absf(Deals.worth(Dictionary(so.reward)) - float(so.was)) < 1.0, "stage offer %d: worth %d, price %d" % [k * StageOffers.EVERY, int(so.was), int(so.cost)])
+	for o in STORE.OFFERS:
+		if Dictionary(o.get("reward", {})).has("coins"):
+			var rate: float = float(o.reward.coins) / float(o.price)
+			_expect(rate >= float(Deals.COIN_CR) and rate <= float(Deals.COIN_CR) * 1.25, "%s: %.1f coins a crystal (the table says %d, bulk up to a quarter more)" % [String(o.name), rate, Deals.COIN_CR])
+	var last_rate := 0.0
+	var best_rate := 0.0
+	var best_label := ""
+	for pk in STORE.PACKS:
+		if String(pk[0]).begins_with("Crystals x"):
+			var rate2: float = float(String(pk[0]).get_slice("x", 1)) / float(String(pk[2]).trim_prefix("$"))
+			_expect(rate2 > last_rate, "%s: %.1f crystals a dollar, more than the smaller pack" % [String(pk[0]), rate2])
+			last_rate = rate2
+			if rate2 > best_rate:
+				best_rate = rate2
+				best_label = String(pk[1])
+	_expect(best_label.begins_with("best"), "the 'best value' pack is the best rate (%.1f a dollar)" % best_rate)
+	# Spin: a paid spin pays back about its price, never much more
+	var spin_w := 0.0
+	for i in Spin.SEGMENTS.size():
+		spin_w += Spin.chance(i) * Deals.worth(Dictionary(Spin.SEGMENTS[i].reward))
+	_expect(spin_w <= float(Spin.EXTRA_COST) * 1.1, "a paid spin is worth %.1f crystals for %d" % [spin_w, Spin.EXTRA_COST])
+	# every coin a fight pays goes through the income dial: the salvage pile too
+	_expect(StageData.salvage_coins("legendary", 60) == roundi(float(GearData.drop_coins("legendary")) * StageData.coin_pay(60)) and StageData.salvage_coins("common", 1) == GearData.drop_coins("common"), "salvage coins go through the dial (stage 60 Legendary: %d)" % StageData.salvage_coins("legendary", 60))
+	# the Star Chart's price climbs smoothly from star 5 on (BALANCE.md problem 11 feared an integer step at star 10:
+	# star 9 5,130, star 10 6,000; the first stars double from a few hundred coins, which is fine)
+	var jump := 0.0
+	for n in range(5, Talents.SIZE + 1):
+		jump = maxf(jump, float(Talents.cost(n).coins) / float(Talents.cost(n - 1).coins))
+	_expect(jump < 1.4 and int(Talents.cost(9).coins) > 5000, "Star Chart: the biggest step from one star's coins to the next is x%.2f (star 9: %d)" % [jump, int(Talents.cost(9).coins)])
 	# Keycards are earned once: a boss stage pays its Keycard on the first clear only
 	_expect(int(Materials.stage_drop(10, false, rng, true).get("key_e", 0)) == 1 and int(Materials.stage_drop(5, false, rng, true).get("key_u", 0)) == 1, "first clear: the big boss an Epic Keycard, the mini-boss an Uncommon one")
 	_expect(not Materials.stage_drop(10, false, rng, false).has("key_e") and not Materials.stage_drop(10, false, rng, false).has("key_u") and not Materials.stage_drop(15, true, rng, false).has("key_e"), "a replayed boss stage pays no Keycard")
@@ -804,7 +867,7 @@ func _check_gates() -> void:
 	var n5 := Gates.need("hero", 5, "ion")
 	_expect(int(n5.shards) == 100 and int(n5.mats.get("coil", 0)) == 1 and int(n5.coins) == 80000, "5 stars: 100 shards + 20 essences + a Prime Coil + 80,000")
 	var n10 := Gates.need("hero", 10, "ion")
-	_expect(int(n10.shards) == 500 and int(n10.mats.get("ess_ion", 0)) == 80 and int(n10.mats.get("coil", 0)) == 6, "red 5: 500 shards + 80 essences + 6 coils")
+	_expect(int(n10.shards) == 350 and int(n10.mats.get("ess_ion", 0)) == 80 and int(n10.mats.get("coil", 0)) == 6, "red 5: 350 shards + 80 essences + 6 coils")
 	_expect(Gates.need_text(n2) == "5 shards + 2000 coins", "need text: " + Gates.need_text(n2))
 	_expect(Gates.need("drone", 2, "ion").mats.has("rotor") and Gates.need("drone", 3, "ion").mats.has("gyro") and Gates.need("drone", 4, "ion").mats.has("flightcore") and not Gates.need("turret", 2, "ion").mats.has("rotor"), "the drone line for drone stars, nothing of it for turrets")
 	_expect(Heroes.gate("nyx") == 0 and Heroes.gate_open({"stage_unlocked": 1}, "ember") and Turrets.gate("prism") == 0 and DroneData.gate("bat") == 0, "no stage gates anywhere")
@@ -1728,7 +1791,7 @@ func _check_bossrush() -> void:
 	var none := BossRush.finish(s, 0, 20.0)
 	_expect(int(none.reward.coins) == 0 and not bool(none.new_best) and int(BossRush.best(s).n) == 0, "no round cleared: nothing, no record")
 	var two := BossRush.finish(s, 2, 80.0)
-	_expect(int(two.reward.coins) == 2 * BossRush.COINS and bool(two.new_best) and not bool(two.first) and int(BossRush.best(s).n) == 2, "two rounds: coins and a record, no milestone yet")
+	_expect(int(two.reward.coins) == 2 * BossRush.round_coins(BossRush.stage(s)) and BossRush.round_coins(30) > 0 and bool(two.new_best) and not bool(two.first) and int(BossRush.best(s).n) == 2, "two rounds: coins and a record, no milestone yet")
 	var nine := BossRush.finish(s, 9, 300.0)
 	_expect(bool(nine.first) and int(nine.miles) == 2 and int(BossRush.best(s).paid) == 8 and int(nine.reward.crystals) == 15 + 20 and int(nine.reward.key_u) == 2, "nine rounds: the milestones at 4 and 8 are paid at once (%s)" % str(nine.reward))
 	var again := BossRush.finish(s, 9, 330.0)
@@ -2125,10 +2188,10 @@ func _check_store2() -> void:
 	var STORE = load("res://store.gd")
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 11
-	var s := {"coins": 0, "crystals": 1000, "selected_stage": 12, "stage_unlocked": 13}
+	var s := {"coins": 0, "crystals": 1000, "selected_stage": 12, "stage_unlocked": 13, "materials": {"key_e": 1}}
 	for tier in ["u", "e", "l"]:
 		var c0 := int(s.coins)
-		var r: Dictionary = STORE.chest_open_in(s, tier, "crystals", rng)
+		var r: Dictionary = STORE.chest_open_in(s, tier, "key" if tier == "e" else "crystals", rng)   # (the Epic Pod opens with its Keycard only)
 		var items: Array = r.get("items", [])
 		_expect(not r.has("why") and items.size() >= 1 + int(STORE.KEY_CHESTS[tier].extra_n), "chest %s gives a set of items (%d)" % [tier, items.size()])
 		var best := "common"
@@ -2185,7 +2248,7 @@ func _check_store2() -> void:
 	_expect(StageOffers.stages(t) == [10, 5] and StageOffers.due(t) == 10, "stage 11 cleared: the offers of 10 and 5, the newest announced (%s)" % str(StageOffers.stages(t)))
 	StageOffers.mark_seen(t, 10)
 	_expect(StageOffers.due(t) == 0 and StageOffers.waiting(t) == 2, "announced once; both still wait in the Store")
-	_expect(StageOffers.buy(t, 5) == "" and StageOffers.bought(t, 5) and StageOffers.buy(t, 5) == "Bought" and int(t.crystals) == 500 - int(StageOffers.offer(5).cost) and int(t.coins) == 1500, "an offer is bought once, for crystals")
+	_expect(StageOffers.buy(t, 5) == "" and StageOffers.bought(t, 5) and StageOffers.buy(t, 5) == "Bought" and int(t.crystals) == 500 - int(StageOffers.offer(5).cost) and int(t.coins) == int(StageOffers.offer(5).reward.coins), "an offer is bought once, for crystals")
 	_expect(StageOffers.buy(t, 15) != "" and int(StageOffers.offer(30).cost) > int(StageOffers.offer(5).cost), "a later stage's offer is closed, and bigger")
 	# the event store
 	var e := {"stage_unlocked": 20, "coins": 0}

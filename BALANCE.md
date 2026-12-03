@@ -107,7 +107,7 @@ Lv.50 339,840 · Lv.60 683,250 · Lv.100 5,054,990.
 | CAP_STEP.hero | gates.gd | 10 | Level cap = 10 x star | star |
 | DOOR | gates.gd | 0,5,12,20,28,35,40,45,50,55 | Pilot level needed for star 1..10 | star |
 | NEED.hero.coins | gates.gd | 2k,10k,30k,80k,120k,170k,230k,300k,400k | Coins for stars 2-10 (1,342,000 total) | star |
-| NEED.hero.shards | gates.gd | 5,15,40,100,150,200,300,400,500 | Shards for stars 2-10 (1,710 total) | star |
+| NEED.hero.shards | gates.gd | 5,15,40,100,150,200,250,300,350 (was ...300,400,500, 2026-12-02) | Shards for stars 2-10 (1,410 total; was 1,710) | star |
 | NEED.hero.essence | gates.gd | 0,5,10,20,30,40,50,60,80 | Essences (295 total) | star |
 | NEED.hero.coil | gates.gd | 0,0,0,1,2,3,4,5,6 | Prime Coils (21 total) | star |
 
@@ -159,7 +159,7 @@ No overall floor on the ability wait once base, theme, Research, Star Chart and 
 | Dial | File | Value | What it does | Scales by |
 |---|---|---|---|---|
 | SIZE | talents.gd | 40 stars | 4 constellations of 10 | - |
-| cost(n) | talents.gd | 300n(1+n/10) | Coins a star (bug: steps, see problems); 795,000 total | star |
+| cost(n) | talents.gd | 300n(1+n/10.0) | Coins a star; 795,000 total. Smooth (checked 2026-12-02: star 9 5,130, star 10 6,000; the code always divided by 10.0, problem 11 was a misreading; smoke checks it) | star |
 | KILLS | mastery.gd | 300, 2.5k, 12k, 45k, 120k | Kills for mastery steps 1-5 | step |
 | COST | mastery.gd | 500, 2k, 8k, 25k, 60k | Coins for mastery steps (95,500) | step |
 | CONTRACTS_FROM | contracts.gd | 6 | Contracts open after stage 6 | - |
@@ -186,7 +186,11 @@ No overall floor on the ability wait once base, theme, Research, Star Chart and 
 
 **Open questions**
 - Floor on the ability wait? (REVIEW-cooldowns asks Rudy.)
-- Is 1,710 shards per hero for star 10 reachable? Finite sources give about 300.
+- ~~Is 1,710 shards per hero for star 10 reachable?~~ 2026-12-02 (REVIEW-economy-2): the
+  hero you PLAY is never held back by shards: boss and Elite wins on the planets weak to his
+  element pay him again and again (the regular test player held 686 spare Rook shards on
+  day 49). A second hero has about 415 from finite sources (contracts 193, hero quests 106,
+  trial ladder 115) plus 30 a week from the event store. Star 10 now asks 1,410.
 - Hit recovery has no cap (Rook Lv.100: 2.98 s invulnerable; Tundra 4.3 s). Intended?
 
 ---
@@ -676,12 +680,16 @@ monthly.gd, spin.gd, promotion.gd, welcome.gd, campaign.gd, materials.gd, gear_d
 | ENEMIES.coins | stage_data.gd | bugs 1-2; bosses 24-56 | Coins per kill (divided by crowd) | flat |
 | STREAK_MAX | battle.gd | 50 | +1% coins per streak kill, max +50% | streak |
 | TWIST_COINS | promotion.gd | 1.2 | Twisted stage pays more | - |
-| DROP_COINS | gear_data.gd | 150 / 400 / 900 / 1800 / 3500 | Salvage drop coins (NOT dialled) | rarity |
+| DROP_COINS | gear_data.gd | 150 / 400 / 900 / 1800 / 3500 | Salvage drop coins, x COIN_PAY since 2026-12-02 (StageData.salvage_coins) | rarity, stage |
 | drop_chance | gear_data.gd | 1.0 every 5th / Elite, else 0.35 | Salvage chance | stage |
+| Salvage card | battle.gd | +15% a level, +25% top (x the fight's pay) | Was ADDED to the multiplier (+150% at stage 60); now a share of it, the same % everywhere | card level |
 | stage clear alloy | battle.gd | 2 + stage/10 (+2 Refinery perk) | Alloy per clear | stage |
 
-COIN_PAY (stage: multiplier, straight lines between): 8: 1.0 · 20: 0.5 · 30: 0.3 ·
-40: 0.25 · 41-45: 0.42 · 46-55: 0.25 · 60: 0.17.
+COIN_PAY (stage: multiplier, straight lines between; 2026-12-02): 8: 1.0 · 20: 0.54 ·
+30: 0.335 · 40: 0.305 · 41-45: 0.48 · 46: 0.29 · 55: 0.31 · 56: 0.255 · 60: 0.21.
+(Was 1.0 / 0.5 / 0.3 / 0.25 / 0.42 / 0.25 / 0.25 / 0.17 with salvage outside it. Every coin
+a fight pays now goes through it: bugs, pickups, salvage, Boss Rush rounds, Patrol. Rows
+raised so a won fight pays what it did, within 4% a planet.)
 
 Price curves that set how many fights a purchase takes: hero LEVEL_CUBE 0.2, weapon
 UPGRADE_CUBE 2.0, base LEVEL_CUBE 20, star coins (gates.gd), mastery, Research (see the
@@ -731,11 +739,17 @@ areas above).
   s60 day 51 Lv39, weapon 18, base 8s.
 - "No fight was re-run with the new dial."
 - REVIEW-materials (2026-12-02): stage-60 days unchanged (51 / 32 / 13).
+- 2026-12-02 REVIEW-economy-2 (49 days, economy_check, salvage inside the dial): stage 60
+  on day 49 (light, 7.0 weeks), 31 (regular), 13 (heavy), 13 (skilled), 56 (careless),
+  35 (fights only), 31 (never finds trials). Won fight at s40 / s50 / s60 (light): 994 /
+  1,392 / 2,312 coins (boss stages pay a little less, the stages between a little more).
+  Crystals 33.3 a day without the event, 52.8 with it; daily quests 14.6 of it.
 
 **Open questions**
 - Known open 1: match economy and difficulty at stages 45-60 (more income, or easier
   stages, or cheaper weapon levels). Rudy wants to play a test run first.
-- DAILY_COUNT 8 and the reward cut came after the 34-a-day model. Re-measure.
+- ~~DAILY_COUNT 8 and the reward cut came after the 34-a-day model.~~ Re-measured
+  2026-12-02: 33.3 a day without the event (the model's 34).
 
 ---
 
@@ -749,7 +763,7 @@ Files: store.gd, deals.gd, stage_offers.gd, materials.gd, parts.gd, chest_reveal
 |---|---|---|---|---|
 | KEY_CHESTS.u | store.gd | key_u or 40 cr; free every 24 h | Uncommon Pod | - |
 | u.rolls | store.gd | 45% 600c, 22% 6 alloy, 15% 2 cell, 12% barrel+rotor, 6% 3 cell | Main prize (no crystals) | flat |
-| KEY_CHESTS.e | store.gd | key_e or 120 cr; no free open | Epic Pod | - |
+| KEY_CHESTS.e | store.gd | key_e ONLY (crystals 0; was 120 cr, 2026-12-02); no free open | Epic Pod, earned only | - |
 | e.rolls | store.gd | 32% 2500c, 24% 5 cell, 16% core, 16% ess, 12% 80 cr | Main prize | flat |
 | KEY_CHESTS.l | store.gd | 300 cr only | Legendary Pod | - |
 | l.rolls | store.gd | 38% 6000c+2 core, 30% 3 ess, 22% 7000c, 10% 400 cr | Main prize | flat |
@@ -764,19 +778,28 @@ Bonus finds: Uncommon = key_e + core + ess + 3,600c. Epic = 3 core + 3 ess + 7,0
 | Dial | File | Value | What it does | Scales by |
 |---|---|---|---|---|
 | OFFERS | store.gd | 600c / 30 cr; 2000c / 90 cr | Coins for crystals (20-22 c a cr) | - |
+| COIN_CR | deals.gd | 20 | THE price table: a crystal = 20 coins everywhere (2026-12-02) | - |
+| SHARD_CR / XP_CR | deals.gd | 6 / 0.2 | A hero shard / a Season XP point in crystals | - |
+| worth() | deals.gd | coins/20 + Parts/Materials crystals + shards x6 + XP x0.2 | What any bundle is worth; deals and stage offers are priced off it (smoke checks) | - |
 | Speed Pack | store.gd | 300 cr once (also $2.99) | x2 game speed | - |
 | Parts.KINDS | parts.gd | alloy 2, cell 6, core 15 cr | Unit crystal price | - |
-| key prices | materials.gd | key_u 40, key_e 120 cr | Keycards for crystals | - |
+| key prices | materials.gd | key_u 40 cr (key_e 120 = its worth; NOT sold) | Keycards for crystals | - |
+| KEY_DEALS | store.gd | key_u x1, x3, x5 (was x1, key_e x1, x5) | Store keycards | - |
 | PACKS_FREE | store.gd | daily 300c+3 alloy; weekly 3 cell+2 key_u; monthly 20 cr+core+ess | Free packs (weekly/monthly after s10) | - |
 | DEALS_FROM | deals.gd | 6 | Today's Deals open | - |
-| deals pool | deals.gd | 9 deals, e.g. key_e 80 cr, 6000c 45 cr | 2 crystal + 1 coin deal a day | - |
-| stage offer | stage_offers.gd | every 5th stage, 60+30k cr | Coins, keys, shards, cores | stage |
+| deals pool / OFF | deals.gd | 9 deals at worth x0.66, rounded down to 5 cr / 50c (34-44% off) | 2 crystal + 1 coin deal a day (was key_e 80 cr, 3 cores 70, 6000c 45) | - |
+| stage offer / OFF | stage_offers.gd | 600k c + key_u 2+k/3 + shards 8+2k + cells 2k + cores k/3; worth x0.5 | Every 5th stage, once: 85 cr (s5) ... 495 cr (s60) (was 1500k c + key_e k/2, 60+30k cr) | stage |
+| PACKS | store.gd | 60/$0.99, 330/$4.99, 720/$9.99, 1600/$19.99, 4500/$49.99 | Real money: 61-90 cr a dollar, rising with size (was 81/60/65/70/64) | - |
 | REAL_MONEY | store.gd | false | Real-money packs hidden | - |
 
 **Where Keycards come from**: first clear of boss stages (key_e on 10s, key_u on 5s),
-Elite (real chance 9.75%), Horde (1 key_u per 10 waves, every run), daily quests, spin,
-event track and shop, season, star chests, 30-day gift, weekly pack, deals, stage offers,
-Expedition prizes, Forge (5 key_u + 1,500c = 1 key_e).
+Elite (real chance 9.75%), Horde and Boss Rush milestones (first time only; the Horde key
+every run was removed 2026-12-02), daily quests, spin (key_u x1, and x3 where key_e was),
+event track and shop, season (free track: key_e at tier 30; premium: key_u only), star
+chests, 30-day gift, weekly pack, deals and Store (key_u only), stage offers (key_u only),
+Expedition prizes, Forge (5 key_u + 1,500c = 1 key_e). **An Epic Keycard is never sold for
+crystals** (smoke checks every shop); the one path left is buying 5 key_u (200 cr) and
+the Forge (materials.gd, another builder's file).
 
 **Connects to**
 - Fed by: keycards and crystals from almost everything; the selected stage sets the
@@ -789,10 +812,15 @@ Expedition prizes, Forge (5 key_u + 1,500c = 1 key_e).
 - Crystals back per crystal-bought pod: Uncommon now 0, Epic 15 of 120, Legendary 40 of
   300. Smoke fails at 35%+.
 - Rarity steps (20 min): Rare about day 2, Epic day 6, Legendary day 12.
+- 2026-12-02 REVIEW-economy-2 (49 days): Epic pods a week light 1.7, regular 2.0, heavy
+  3.0, skilled 1.9 (before 1.8 / 2.3 / 3.1 / 1.9); Uncommon 3.2-3.7 a day. The Epic Pod
+  is opened by Keycard only (its 15-crystal average payback is now measured against the
+  key's 120 worth).
 
 **Open questions**
-- T11 says Epic pods are earned only, but key_e can be bought (deals 80 cr, store 120,
-  stage offers, season premium). Keep or remove?
+- ~~T11 says Epic pods are earned only, but key_e can be bought~~ Removed 2026-12-02
+  (REVIEW-economy-2). Left: the Forge recipe 5 key_u -> key_e with Store key_u (200 cr +
+  1,500c). Close it in materials.gd if Rudy wants it airtight.
 - Legendary find every 30 Epic opens: "on the long side" (reviewer).
 
 ---
@@ -833,10 +861,11 @@ drone pilot Lv.8.
 | HP_STEP / HP_LATE | horde.gd | 0.08 / 1.18 from wave 6 | Bug health per wave | wave |
 | COUNT_STEP / MAX | horde.gd | 0.05 / 3.0 | More bugs per wave | wave |
 | BOSS_EVERY | horde.gd | 10 | Boss every 10th wave | wave |
-| MILE | horde.gd | 5 | Crystals 5+5(m/5) per milestone, once | wave |
+| MILE | horde.gd | 5 | Crystals 5+5(m/5) and a key_u per milestone, once | wave |
+| horde run drop | battle.gd | barrel + rotor per 10 waves (key_u removed 2026-12-02) | Every run, won or lost | wave |
 | RUSH_FROM | bossrush.gd | 21 | Boss Rush opens | - |
 | RUSH_HP / STEP / LATE | bossrush.gd | 0.9 / 0.2 / 1.22 from round 12 | Boss health per round | round |
-| COINS | bossrush.gd | 200 a round, every run | Not dialled by COIN_PAY | round |
+| ROUND_SHARE | bossrush.gd | 0.6 x the stage's kill-coin floor x COIN_PAY | Coins a round: 143 (s21), 127 (s30), 120 (s40), 128 (s50), 93 (s60). Was COINS 200 flat, undialled | round, stage |
 
 **Promotion, Mission, Event, Bounties**
 
@@ -900,21 +929,25 @@ Most important first. "Fix" means a suggestion, not a decision.
 7. **"Under-levelled AUTO must not win stage 20" is not met** (2 of 16, 2 of 6). And AUTO
    does not see the Monolith's crescent; its dodge assumes 420 px/s while the real slide is
    x build speed (336-525).
-8. **Epic Keycards can be bought with crystals** (deals 80 cr, store 120, stage offers,
-   season premium where 650 of 800 cr come back), against "Epic pods earned only" (T11).
-9. **Coins leak past the income dial.** The "salvage" card ADDS +0.25 to the coin
-   multiplier (about +150% at stage 60, vs +25% at stage 1). Boss Rush pays 200 a round
-   undialled; salvage drops are undialled; Horde pays key_u every run, won or lost.
-10. **Shop prices disagree.** "3 Power Cores" deal costs 70 cr; the Store sells them for
-    45. The 6,000-coin deal pays 133 coins a crystal; the Coin Pouch pays 20. Late stage
-    offers are underpriced ("was" = cost x3). Real-money "best value" pack is not the best
-    rate.
-11. **Star Chart price jumps** (talents.gd `n / 10` is integer division): star 9 costs
-    2,700, star 10 costs 6,000. `n / 10.0` would give a smooth curve.
+8. ~~**Epic Keycards can be bought with crystals**~~ FIXED 2026-12-02 (REVIEW-economy-2):
+   no deal, Store tile, stage offer, premium tier, paid spin or crystal open of the Epic
+   Pod sells one; smoke checks every shop. Left: Store key_u x5 -> Forge -> key_e
+   (materials.gd, the merging builder's file).
+9. ~~**Coins leak past the income dial.**~~ FIXED 2026-12-02: the Salvage card multiplies
+   (+15% a level, +85% at most, at every stage); salvage drops and Boss Rush rounds go
+   through COIN_PAY (rows raised so a won fight pays what it did); Horde keys only from its
+   milestones.
+10. ~~**Shop prices disagree.**~~ FIXED 2026-12-02: one price table (Deals.COIN_CR 20,
+    Deals.worth): deals 34-44% off their worth, stage offers 50%, the Store at worth,
+    real-money packs 61-90 crystals a dollar rising with size. Smoke checks the rule.
+11. ~~**Star Chart price jumps**~~ NOT A BUG (checked 2026-12-02): talents.gd has always
+    divided by 10.0; star 9 costs 5,130, star 10 6,000. Smoke now checks the curve.
 12. **Main and heavy weapons gain 35-44% fire rate by Lv.30; sidearm and twin gain none.**
     Nyx's burst gets it as a side effect of her row.
-13. **Shard supply vs demand:** a grade-1 hero needs 1,710 shards for star 10 (+80 for
-    the ability); finite sources give about 300. Not measured.
+13. **Shard supply vs demand** (eased 2026-12-02): star 10 now asks 1,410 (was 1,710; +80
+    for the ability). Measured: the hero you play is never shard-bound (boss and Elite wins
+    on his planets repeat; 686 spare Rook shards on day 49). A second hero has about 415
+    from finite sources plus 30 a week from the event store: his red stars are months away.
 14. **No floor on the ability wait;** hit recovery has no cap (Tundra Lv.100: 4.3 s
     invulnerable after a hit).
 15. **Starfall's Nova clears the screen 20 s into every fight** (first charge not scaled
@@ -942,3 +975,16 @@ One row per dial change. Fill "measured result" after the re-measure.
 | Date | Dial (file) | Old | New | Why | Measured result |
 |---|---|---|---|---|---|
 | | | | | | |
+| 2026-12-02 | KEY_CHESTS.e.crystals (store.gd) | 120 | 0 (Keycard only) | Epic pods earned only (T11) | Epic pods a week: light 1.8 -> 1.7, regular 2.3 -> 2.0 (the spin's key_e left too) |
+| 2026-12-02 | KEY_DEALS (store.gd) | key_u 1, key_e 1, key_u 5 | key_u 1, 3, 5 | Epic earned only | smoke: no shop sells key_e |
+| 2026-12-02 | Deals.POOL (deals.gd) | key_e 80 cr; 3 cores 70; 6,000c 45 cr; ... | no key_e (8 cells 30 cr); every row worth x0.66 by COIN_CR 20 | One price table | deals 37-44% off their worth |
+| 2026-12-02 | StageOffers.offer (stage_offers.gd) | 1500k c + key_e k/2, cost 60+30k ("was" x3) | 600k c + cells 2k, cost worth x0.5 | Epic earned only; late offers were ~20% of worth | s5 85 cr (worth 170) ... s60 495 (worth 996); all 12 = 3,445 cr (was 3,060) |
+| 2026-12-02 | Season premium tiers 5..30 (season.gd) | key_e 1 (x5), key_e 2 at 30 | key_u 3 (x5), key_u 6 at 30 | Premium is bought with crystals | - |
+| 2026-12-02 | Spin.SEGMENTS (spin.gd) | key_e 1 (w 3) | key_u 3 (w 3) | Paid spins sold a key_e chance | a paid spin worth 29.5 cr for 30 |
+| 2026-12-02 | PACKS (store.gd, real money, hidden) | 80/300/650/1400/3200 | 60/330/720/1600/4500 | "Best value" was not the best rate | 61/66/72/80/90 cr a dollar |
+| 2026-12-02 | Salvage card (battle.gd) | _coin_mult += 0.15/0.25 | x(1+total)/(1+before) | Was +150% at stage 60 | +85% at most, every stage |
+| 2026-12-02 | salvage drop coins (battle.gd, StageData.salvage_coins) | DROP_COINS flat | x COIN_PAY | Leak past the dial | stage 60 Legendary 3,500 -> 735 |
+| 2026-12-02 | COIN_PAY (stage_data.gd) | 8:1, 20:.5, 30:.3, 40:.25, 41-45:.42, 46-55:.25, 60:.17 | 8:1, 20:.54, 30:.335, 40:.305, 41-45:.48, 46:.29, 55:.31, 56:.255, 60:.21 | Keep a won fight's pay with salvage inside the dial | planets within 4%; stage 60 day: light 51 -> 49, regular 31 -> 31, heavy 13 -> 13, careless 57 -> 56 |
+| 2026-12-02 | BossRush COINS -> ROUND_SHARE (bossrush.gd) | 200 a round flat | 0.6 x kill floor x COIN_PAY | Leak past the dial | 143 (s21) ... 93 (s60) a round; a 27-round run ~3,300 (was 5,400) |
+| 2026-12-02 | Horde run drop (battle.gd) | key_u per 10 waves every run | none (milestones keep theirs) | A key every run, won or lost, was a farm | not measured (test players skip Horde) |
+| 2026-12-02 | NEED.hero.shards (gates.gd) | ..., 300, 400, 500 (1,710) | ..., 250, 300, 350 (1,410) | Red stars a wall for a second hero | the played hero was never shard-bound |
