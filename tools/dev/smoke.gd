@@ -957,6 +957,25 @@ func _check_sheet_drag(host: Control) -> void:
 	r = _sheet_for_drag(host, closes)
 	d = _drag_sheet(r, 570, 640, 4, 0.05)
 	_expect(d._vel > 600.0, "sheet drag: the flick's release speed is the finger's (%.0f u/s)" % d._vel)
+	# (phase 4 review) a sheet whose dim is switched off (the Daily spin while its wheel turns) does not take a drag
+	closes[0] = 0
+	r = _sheet_for_drag(host, closes)
+	d = r.drag
+	(r.dim as Button).disabled = true
+	d.feed(_press(240, 570, true), 100.0)
+	_expect(not d.feed(_move(240, 700), 100.1) and absf(d.offset()) < 0.5, "sheet drag: a sheet with its dim off (the spin turning) does not take a drag")
+	d.feed(_move(240, 900), 100.2)
+	d.feed(_press(240, 900, false), 100.25)
+	_expect(int(closes[0]) == 0 and not (r.layer as Control).is_queued_for_deletion(), "sheet drag: ... and a long flick does not close it")
+	(r.dim as Button).disabled = false
+	# (phase 4 review) closed from code (or Back) while a finger holds it: the finger lets go of it
+	d.feed(_press(240, 570, true), 110.0)
+	d.feed(_move(240, 640), 110.1)
+	_expect(d._dragging, "sheet drag: (set-up) the finger holds the sheet")
+	UIKit.close_sheet(r.layer)
+	_expect(not d._dragging and not d._down and not Gesture.owned_by(d), "sheet drag: a sheet closed under the finger lets the finger go")
+	_expect(not d.feed(_move(240, 660), 110.2), "sheet drag: ... and the finger no longer moves it")
+	d.feed(_press(240, 660, false), 110.3)
 
 func _check_energy() -> void:
 	_expect(Energy.cost(false, 1) == 0, "stage 1 should be free")

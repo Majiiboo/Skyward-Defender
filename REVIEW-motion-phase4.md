@@ -137,3 +137,37 @@ close_sheet, dialog holder + shadow, surface / hook use the frost, the screen-co
 gear.gd (weapon drawer, rarity moment); run_map.gd (station sheet); motion.gd (frost passes do not count as a fight
 preview; passes made at start); welcome.gd, commander.gd, hub.gd, title.gd (lighter builds); tools/dev/motion_probe.gd
 (the sheet rows), tools/dev/sheet_capture.gd (new), tools/dev/smoke.gd (drawer checks), tools/dev/motion_lint.txt.
+
+## Fixed after review
+
+Five findings from the review of this round, all real, all fixed:
+
+1. **The Daily spin could be pulled away mid-turn** (`sheet_drag.gd`). The rebuilt drawer no longer looked at the
+   switched-off dim the spin uses to say "stay": a pull or a flick during the 3.8 s turn closed the sheet, and the
+   prize (already paid and written) was never shown. A sheet whose dim is off now takes no drag (it is still the top
+   sheet, so nothing under it answers either). Smoke: a dim-off sheet does not take a drag and a long flick leaves it.
+2. **The frost froze the old sheet behind the new one** (`frost.gd`, `ui_kit.gd`). When one sheet or pick closes and
+   the next opens in the same frame (Home > profile > Change picture, a pick owed right after a pick, an Expedition
+   sheet replacing another), the frame before still showed the old one fully open, and that was the picture. Now a
+   dim shown in the same frame as one going (its layer closing since this frame, freed, or its frost let go this
+   frame) shares the going one's picture (the page behind it) instead of taking a new one; checked again just before
+   the frame is drawn, for an old one closed after the new one was built. Seen: Change picture before = a dark
+   blurred copy of the old profile sheet over the top half; after = Home, blurred, as on the first open (one picture
+   taken for both sheets, not two).
+3. **A refreshed pick lost its frost** (`battle.gd` `_open_cards`): the new dim of a refresh is built at full opacity,
+   so the hook gave it the plain tint and the backdrop jumped from blurred to sharp. A refresh now frosts its new dim
+   when the old one had the frost; it shares the old picture (point 2). Not seen in a picture (no fight capture run).
+4. **A tap on a drawer still settling was lost** (`sheet_drag.gd`). A press while its spring moved took the sheet at
+   once (buzz, the control told the finger left). Now the press only stops the spring; nothing is taken before the
+   10-unit slop, so a lift is a tap (the button fires) and the drawer settles on from where it stopped. Past the slop
+   it is a drag as before (also upwards, for a sheet stopped part way up).
+5. **A drawer closed under the finger could stay open and deaf** (`sheet_drag.gd`). Back or a close from code while a
+   finger held the sheet left the drag running: the lift sprang it back to open with every control deaf. Closing now
+   lets the finger go (the drag ends, the leave spring alone moves it), and a lift on a leaving sheet carries it on out.
+   Smoke: a sheet closed under the finger lets it go and the finger no longer moves it.
+
+Checked: smoke SMOKE OK (with the new checks), modes_check MODES OK 78 of 78, motion_probe sheet rows (three runs and
+three runs of the code before these fixes for comparison: the build rows now wobble 4.5-6.6 ms on this PC either way,
+and the "latency none seen" row comes and goes on both; the fixes add no work to an open: the frost set-up is still
+0.02-0.03 ms), sheet_capture home and station strips looked at. Not checked: on a phone; a tap on a settling drawer by
+a real finger; the battle pick refresh in a picture.

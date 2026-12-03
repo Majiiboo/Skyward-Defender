@@ -4651,7 +4651,10 @@ func _open_cards() -> void:
 	picking = true
 	Sfx.play("card_open")
 	dragging = false
+	var frosted := false   # (a refresh: the pick's dim had the frozen blur; the new one keeps that same picture, frost.gd)
 	for c in _card_panel.get_children():
+		if c.has_meta("pick_dim") and c.has_meta("frost") and _card_panel.visible:
+			frosted = true
 		c.queue_free()
 	var dim := ColorRect.new()
 	dim.color = Color(0.0, 0.01, 0.04, 0.64)
@@ -4665,6 +4668,8 @@ func _open_cards() -> void:
 	dim.set_meta("pick_dim", true)   # (_cards_leave leaves the dim to _undim)
 	dim.mouse_filter = Control.MOUSE_FILTER_STOP
 	_card_panel.add_child(dim)
+	if frosted and Frost.enabled():
+		Frost.attach(dim)   # (shown over the old one going this frame: it shares the old picture, never a new one)
 	var evo_pick: bool = _evo_due > 0 and _evo_any()
 	var title := UIKit.label("EVOLUTION" if evo_pick else "LEVEL %d" % run_level, 20, Color(1.0, 0.82, 0.32) if evo_pick else Color(0.85, 0.75, 1.0), HORIZONTAL_ALIGNMENT_CENTER)
 	title.add_theme_font_override("font", title_font)

@@ -70,43 +70,129 @@ func _vis() -> void:
 	else:
 		_drop()
 
+# A NEW DIM OVER ONE THAT IS GOING, IN THE SAME FRAME (review of phase 4): one sheet or pick closed and the next opened
+# at once (Home's "Change picture", a pick owed right after a pick, a pick refreshed, an Expedition sheet replacing
+# another). The frame before still shows the old one fully open, so a new picture would freeze it behind the new
+# sheet for its whole life. The new dim shares the going one's picture instead (the page behind it, taken when it
+# opened): the picture of a dim let go in THIS frame, or of one whose layer started closing or was freed this frame.
+# Checked when the dim is shown and once more just before this frame is drawn (the old one may close after the new
+# one is built, in the same frame).
+static var _holders: Array = []     # every Frost holding a picture
+static var _refs: Dictionary = {}   # a chain (its first pass's id) -> how many dims show it
+static var _recent: Array[SubViewport] = []   # the chain let go last ...
+static var _recent_frame := -1                # ... in this process frame
+
+var _built_frame := -1              # the frame this one took a NEW picture (the check before drawing)
+
+static func _now() -> int:
+	return int(Engine.get_process_frames())
+
+static func _key(chain: Array[SubViewport]) -> int:
+	return chain[0].get_instance_id() if not chain.is_empty() and is_instance_valid(chain[0]) else 0
+
+# is this dim on its way out in this very frame (its layer closing since this frame, or freed)?
+func _going_now() -> bool:
+	if not is_instance_valid(target) or not target.is_inside_tree() or target.is_queued_for_deletion() or is_queued_for_deletion():
+		return true
+	var n: Node = target
+	var now := _now()
+	while n != null:
+		if n.is_queued_for_deletion():
+			return true
+		if n.has_meta("closing") and int(n.get_meta("closing_frame", -2)) == now:
+			return true
+		n = n.get_parent()
+	return false
+
+# the picture a dim built now should share (empty: take a new one)
+func _donor() -> Array[SubViewport]:
+	var none: Array[SubViewport] = []
+	for o in _holders:
+		var f: Frost = o as Frost
+		if f == null or not is_instance_valid(f) or f == self or f._vps.is_empty() or f._vps == _vps:
+			continue
+		if f._going_now():
+			return f._vps
+	if _recent_frame == _now() and not _recent.is_empty() and is_instance_valid(_recent[0]) and _idle.has(_recent):
+		return _recent
+	return none
+
+func _show(chain: Array[SubViewport]) -> void:
+	_vps = chain
+	var k := _key(chain)
+	_refs[k] = int(_refs.get(k, 0)) + 1
+	if not _holders.has(self):
+		_holders.append(self)
+	mat.set_shader_parameter("frost_tex", chain[chain.size() - 1].get_texture())
+	mat.set_shader_parameter("ready", 1.0)
+	live += 1
+
+func _share(chain: Array[SubViewport]) -> void:
+	if _idle.has(chain):   # (let go this frame and waiting in the pool: taken back as it is, not drawn again)
+		_idle.erase(chain)
+	_show(chain)
+
 func _build() -> void:
 	var t0 := Time.get_ticks_usec()
+	var shared := _donor()
+	if not shared.is_empty():
+		_share(shared)
+		return
 	var chain := _borrow(get_tree())
 	if chain.is_empty():
 		return
 	for vp in chain:
 		vp.render_target_update_mode = SubViewport.UPDATE_ONCE   # (drawn in this frame, before the screen: its last picture)
-	_vps = chain
-	mat.set_shader_parameter("frost_tex", chain[chain.size() - 1].get_texture())
-	mat.set_shader_parameter("ready", 1.0)
+	_show(chain)
+	_built_frame = _now()
 	captures += 1
-	live += 1
 	last_build_ms = float(Time.get_ticks_usec() - t0) / 1000.0
+	if not RenderingServer.frame_pre_draw.is_connected(_late_check):
+		RenderingServer.frame_pre_draw.connect(_late_check, CONNECT_ONE_SHOT)
 
-func _drop() -> void:
+# just before this frame is drawn: a sheet that closed AFTER this dim was built (same frame) gives its picture still
+func _late_check() -> void:
+	if not is_instance_valid(target) or _vps.is_empty() or _built_frame != _now():
+		return
+	var shared := _donor()
+	if shared.is_empty():
+		return
+	_drop(false)   # (its own new picture would have the old sheet in it: back to the pool undrawn, not kept as "let go")
+	_share(shared)
+
+func _drop(keep_recent: bool = true) -> void:
 	if _vps.is_empty():
 		return
 	live = maxi(live - 1, 0)
+	_holders.erase(self)
 	if mat != null:
 		mat.set_shader_parameter("ready", 0.0)
 		mat.set_shader_parameter("frost_tex", null)
 	var chain := _vps
 	_vps = []
+	_built_frame = -1
+	var k := _key(chain)
+	var n: int = int(_refs.get(k, 1)) - 1
+	if n > 0:
+		_refs[k] = n
+		return   # another dim still shows it
+	_refs.erase(k)
 	_give_back(chain)
+	if keep_recent:
+		_recent = chain
+		_recent_frame = _now()
 
 # take over the picture of a dim that is going (a drawer replaced by another one in place: the page behind did not
 # change, and a new picture now would have the old drawer in it)
 func adopt(from: Frost) -> void:
-	if from == null or not is_instance_valid(from) or from._vps.is_empty() or from == self:
+	if from == null or not is_instance_valid(from) or from._vps.is_empty() or from == self or from._vps == _vps:
 		return
-	_drop()
-	_vps = from._vps
-	from._vps = []
-	if from.mat != null:
-		from.mat.set_shader_parameter("ready", 0.0)
-	mat.set_shader_parameter("frost_tex", _vps[_vps.size() - 1].get_texture())
-	mat.set_shader_parameter("ready", 1.0)
+	var chain := from._vps
+	_refs[_key(chain)] = int(_refs.get(_key(chain), 0)) + 1   # (held while the two swap)
+	from._drop(false)
+	_drop(false)
+	_share(chain)
+	_refs[_key(chain)] = int(_refs.get(_key(chain), 1)) - 1
 
 # is the picture in use (tests)
 func holding() -> bool:
@@ -147,10 +233,10 @@ static func _give_back(chain: Array[SubViewport]) -> void:
 	for vp in chain:
 		if is_instance_valid(vp):
 			vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
-	if _idle.size() < POOL_IDLE:
-		_idle.append(chain)
-	else:
-		_free_chain(chain)
+	_idle.append(chain)   # (the newest stays: a dim shown in this same frame may share its picture, _donor)
+	while _idle.size() > POOL_IDLE:
+		var old: Array[SubViewport] = _idle.pop_front()
+		_free_chain(old)
 
 static func _free_chain(chain: Array[SubViewport]) -> void:
 	var outer: SubViewport = chain[chain.size() - 1] if not chain.is_empty() else null

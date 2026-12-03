@@ -71,6 +71,7 @@ var _rise_tries := 0
 var _risen := false           # the opening has started (a close before that just frees it)
 var _leaving := false         # on its way out
 var _gone := false
+var _held := false            # a press stopped its spring (mid-open, mid-settle): not taken yet, a lift is still a tap
 
 static func attach(p_layer: Control, p_dim: Control, p_slider: Control, p_panel: Control, p_sc: KineticScroll, p_dismiss: Callable) -> SheetDrag:
 	var d := SheetDrag.new()
@@ -246,6 +247,13 @@ func leave() -> void:
 	if _gone:
 		return
 	_leaving = true
+	# closed while a finger holds it (Back, a close from code): the finger lets go of it, so only the leaving spring
+	# moves it from now on (the lift then goes to nobody: the control under it was told the finger left)
+	if _dragging:
+		Gesture.release(self)
+	_dragging = false
+	_down = false
+	_held = false
 	var v0: float = float(layer.get_meta("fling_v", 0.0)) if is_instance_valid(layer) else 0.0
 	if is_instance_valid(layer):
 		layer.remove_meta("fling_v")
@@ -299,6 +307,11 @@ func _come_back() -> void:
 func _input(ev: InputEvent) -> void:
 	feed(ev)
 
+# a sheet that must stay where it is for now (the Daily spin while its wheel turns: it switches its dim off): the finger
+# does not take it. It is still the top sheet (nothing under it answers either).
+func _frozen() -> bool:
+	return dim != null and is_instance_valid(dim) and dim is BaseButton and (dim as BaseButton).disabled
+
 func _active() -> bool:
 	if not is_instance_valid(layer) or not (layer.is_inside_tree() or _headless()) or layer.has_meta("closing") or layer.is_queued_for_deletion():
 		return false
@@ -342,6 +355,10 @@ func feed(ev: InputEvent, t: float = -1.0) -> bool:
 	var catching := _catchable()
 	if not _active() and not catching:
 		return false
+	if _frozen() and not _dragging:
+		_down = false
+		_held = false
+		return false   # (still the top sheet in _is_top: a sheet under it does not take this press either)
 	var now_us: int = int(t * 1000000.0) if t >= 0.0 else Time.get_ticks_usec()
 	if ev is InputEventMouseButton:
 		var mb: InputEventMouseButton = ev
@@ -363,6 +380,7 @@ func feed(ev: InputEvent, t: float = -1.0) -> bool:
 			_vt.add(now_us, mb.position)
 			_last_us = now_us
 			_prev_y = mb.position.y
+			_held = false
 			if _down and catching:
 				# a drawer leaving that the finger lands on: it stops under the finger and is a sheet again
 				_come_back()
@@ -370,15 +388,19 @@ func feed(ev: InputEvent, t: float = -1.0) -> bool:
 				_handled()
 				return true
 			if _down and _mo() != null and _mo().moving(self, "@sheet"):
-				# (mid-open or mid-settle: the spring stops under the finger now, the drag takes over past SLOP)
-				_begin(mb.position.y, now_us)
-				_handled()
-				return true
+				# (mid-open or mid-settle: the spring stops under the finger now, but nothing is TAKEN before SLOP: the
+				# press goes on to the control under it, and a lift before SLOP is a tap; the drag takes over past SLOP)
+				_stop()
+				_held = true
 			return false
 		if not _down:
 			return false
 		_down = false
 		if not _dragging:
+			if _held:   # a tap on a sheet that was moving: it goes on from where the finger stopped it
+				_held = false
+				if not _leaving and not _gone:
+					_spring(offset(), 0.0, MotionT.SETTLE)
 			return false
 		_dragging = false
 		Gesture.release(self)
@@ -398,7 +420,7 @@ func feed(ev: InputEvent, t: float = -1.0) -> bool:
 				_pull_from = mm.position.y   # the list is scrolling: the pull to close counts from where it reaches its top
 			var dy: float = mm.position.y - _pull_from
 			var dx: float = absf(mm.position.x - _start.x)
-			var up_ok: bool = locked and -dy > SLOP and -dy > dx and not _in_list
+			var up_ok: bool = (locked or _held) and -dy > SLOP and -dy > dx and not _in_list   # (a sheet stopped mid-rise can be pushed on up)
 			# the hand-over at the list top goes through Gesture: the sheet takes the touch only when nobody owns it
 			# (the list releases it when it reaches its top with the finger still pulling down)
 			# (a list INSIDE the body under the finger, scrolled down, is the deepest list: it scrolls back up first)
@@ -427,6 +449,7 @@ static func _unband(r: float) -> float:   # the inverse: how far the finger had 
 
 func _begin(y: float, _now_us: int) -> void:
 	var was_dragging := _dragging
+	_held = false
 	_dragging = true
 	if _rising:   # (a finger before the first picture: it opens from where it waits, under the finger)
 		_rising = false
@@ -471,6 +494,9 @@ func _let_go(now_us: int) -> void:
 	var pulled: float = off - _base   # (a drag taken mid-rise starts part way down: that part is not a pull)
 	_vel = _vt.velocity(now_us).y
 	Haptic.drop()   # (phase 7) the sheet snaps, away or back: the phone's own gesture-end tick
+	if _leaving:   # (closed under the finger: it goes on out, never back to rest with its controls deaf)
+		_spring(off, height() + LIP, MotionT.SETTLE, maxf(_vel, 0.0))
+		return
 	if not locked and (pulled > h * CLOSE_PART or (_vel > FLICK_V and pulled > FLICK_MIN)):
 		if is_instance_valid(layer):
 			layer.set_meta("fling_v", maxf(_vel, 0.0))

@@ -1153,6 +1153,7 @@ static func dialog_close(layer: Control) -> void:
 	if layer == null or not is_instance_valid(layer) or layer.has_meta("closing"):
 		return
 	layer.set_meta("closing", true)
+	layer.set_meta("closing_frame", Engine.get_process_frames())   # (frost.gd: a dim shown in this same frame shares its picture)
 	still_inside(layer)
 	layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var cb: Variant = layer.get_meta("on_close") if layer.has_meta("on_close") else null
@@ -1532,6 +1533,7 @@ static func close_sheet(layer: Node) -> void:
 	if layer == null or not is_instance_valid(layer) or layer.is_queued_for_deletion() or layer.has_meta("closing"):
 		return
 	layer.set_meta("closing", true)
+	layer.set_meta("closing_frame", Engine.get_process_frames())   # (frost.gd: a dim shown in this same frame shares its picture)
 	still_inside(layer)
 	var drag: Variant = layer.get_meta("sheet_drag") if layer.has_meta("sheet_drag") else null
 	if drag is SheetDrag and is_instance_valid(drag):
