@@ -196,6 +196,25 @@ const SPECS := {
 		},
 		"jets": [Vector2(550, 725)],
 	},
+	# Orbit (the owl): hooded head with the ear tufts; jacket his body; the two wings extras drawn on top (as on his
+	# normal rig, where his small arms sit hidden under the wings: here two small patches at the wing roots)
+	"orbit_neon": {
+		"src": "res://art_src/skins_in/orbit_neon_fight_whole.png",
+		"key": [8.0, 16.0],
+		"out": "res://heroes/orbit/skins/neon/fight/",
+		"origin": Vector2(560, 560), "len": 605.0,   # ear tufts (285) to soles (890)
+		"pieces": {
+			"helmet": {"pivot": Vector2(520, 450), "poly": [Vector2(353, 380), Vector2(363, 343), Vector2(410, 353), Vector2(430, 338), Vector2(470, 333), Vector2(553, 328), Vector2(558, 286), Vector2(612, 281), Vector2(617, 330), Vector2(652, 400), Vector2(667, 480), Vector2(652, 552), Vector2(600, 577), Vector2(520, 582), Vector2(450, 572), Vector2(408, 542), Vector2(393, 480), Vector2(378, 420)]},
+			"body": {"pivot": Vector2(560, 560), "poly": [Vector2(468, 538), Vector2(540, 558), Vector2(610, 538), Vector2(662, 578), Vector2(672, 640), Vector2(670, 702), Vector2(600, 714), Vector2(520, 714), Vector2(478, 702), Vector2(468, 620)]},
+			"flipper": {"pivot": Vector2(490, 580), "poly": [Vector2(448, 558), Vector2(502, 558), Vector2(502, 602), Vector2(448, 602)]},
+			"arm": {"pivot": Vector2(625, 565), "hand": Vector2(625, 505), "poly": [Vector2(598, 538), Vector2(652, 538), Vector2(652, 592), Vector2(598, 592)]},
+			"leg_l": {"pivot": Vector2(510, 700), "poly": [Vector2(468, 688), Vector2(562, 688), Vector2(557, 760), Vector2(522, 800), Vector2(522, 892), Vector2(408, 892), Vector2(413, 820), Vector2(458, 780)]},
+			"leg_r": {"pivot": Vector2(630, 700), "poly": [Vector2(568, 688), Vector2(692, 688), Vector2(692, 760), Vector2(727, 800), Vector2(727, 887), Vector2(608, 887), Vector2(603, 800), Vector2(578, 760)]},
+			"wing_l": {"pivot": Vector2(490, 590), "poly": [Vector2(98, 580), Vector2(170, 548), Vector2(280, 543), Vector2(380, 548), Vector2(450, 563), Vector2(497, 573), Vector2(502, 620), Vector2(472, 662), Vector2(400, 692), Vector2(330, 702), Vector2(260, 692), Vector2(190, 662), Vector2(128, 637), Vector2(108, 612)]},
+			"wing_r": {"pivot": Vector2(615, 560), "poly": [Vector2(598, 560), Vector2(618, 518), Vector2(678, 468), Vector2(728, 398), Vector2(768, 328), Vector2(798, 228), Vector2(825, 128), Vector2(872, 168), Vector2(913, 250), Vector2(918, 330), Vector2(882, 422), Vector2(842, 482), Vector2(792, 542), Vector2(742, 592), Vector2(690, 607), Vector2(640, 602)]},
+		},
+		"jets": [],
+	},
 	# Ember (the dragon): head with horns and the green-violet head flame, leather jacket and belt his body, the
 	# two wings and the tail extras (as on his normal rig); no jets, he flies on his wings
 	"ember_neon": {

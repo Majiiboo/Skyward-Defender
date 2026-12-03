@@ -367,6 +367,23 @@ const LOOK_SETS := {
 		"top_scale": 1.27,                 # his normal picture is len 640
 		"extras": [],                      # his tentacles are inside the dome here: no swaying tentacles outside
 	},
+	# Orbit's Neon Runner (cut_skin_fight.gd orbit_neon): hooded owl; arms hidden under the wings (as normal)
+	"orbit/neon": {
+		"origin": Vector2(560, 560), "len": 605.0,
+		"body":    {"at": Vector2(560, 560), "pv": Vector2(0.454, 0.129)},
+		"helmet":  {"at": Vector2(520, 450), "pv": Vector2(0.519, 0.555)},
+		"flipper": {"at": Vector2(490, 580), "pv": Vector2(0.768, 0.5)},
+		"arm":     {"at": Vector2(625, 565), "pv": Vector2(0.5, 0.5), "rot": 0.3, "top_rot": 0.3, "skew": -0.3, "hand": 1.071},   # his normal rifle angle; the patch hides under the wing
+		"leg_l":   {"at": Vector2(510, 700), "pv": Vector2(0.658, 0.063)},
+		"leg_r":   {"at": Vector2(630, 700), "pv": Vector2(0.391, 0.065)},
+		"jets":    [],
+		"splay": 0.0,                      # his legs are painted apart already
+		"top_scale": 1.01,                 # his normal picture is len 597
+		"extras": [
+			{"p": "wing_l", "at": Vector2(490, 590), "pv": Vector2(0.968, 0.296), "layer": "top", "kind": "wing", "side": -1.0, "amt": 0.8, "rot": 0.1},
+			{"p": "wing_r", "at": Vector2(615, 560), "pv": Vector2(0.056, 0.902), "layer": "top", "kind": "wing", "side": 1.0, "amt": 0.8, "rot": -0.1},
+		],
+	},
 	# Ember's Neon Runner (cut_skin_fight.gd ember_neon): green-violet head flame, leather jacket, wings and tail
 	"ember/neon": {
 		"origin": Vector2(510, 470), "len": 640.0,
