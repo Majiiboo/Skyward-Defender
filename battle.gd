@@ -11505,7 +11505,7 @@ func _boss_move(e: Dictionary, def: Dictionary, delta: float, live: Array) -> vo
 		e.laying -= delta
 	else:
 		e.lay_t -= delta
-		if e.lay_t <= 0.0 and e.pos.y >= 160.0 and not e.has("lock") and int(e.get("atk_left", 0)) <= 0:
+		if e.lay_t <= 0.0 and e.pos.y >= 160.0 and not e.has("lock") and not e.has("sig") and not e.has("charge") and int(e.get("atk_left", 0)) <= 0:   # (never in the middle of her own move: a beam, slash, spiral or the Stormheart's throw froze half done and came back with no warning)
 			e.lay_t = float(def.lay_every) * BOSS_LAY * _planet_boss(BOSS_PLANET_LAY, 1) * (0.66 if e.hp < e.hp_max * 0.5 else 1.0)
 			e.laying = 3.0
 			e.hatched = false

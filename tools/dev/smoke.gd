@@ -5360,3 +5360,5 @@ func _check_gameplay_polish() -> void:
 		_expect(absi(shots - 130) <= 1, "polish: a 0.077 s gun fires 130 shots in 10 s at %d fps (%d)" % [int(fps), shots])
 	# 6. an enemy shot that leaves by the top or a side is dropped (not only below the screen)
 	_expect(bsrc.contains("if b.pos.y < FIELD_H + 20.0 and b.pos.y > -80.0 and b.pos.x > -80.0 and b.pos.x < FIELD_W + 80.0:"), "polish: enemy shots off the top or a side are dropped")
+	# 7. a boss never starts her brood in the middle of her own move
+	_expect(bsrc.contains("not e.has(\"lock\") and not e.has(\"sig\") and not e.has(\"charge\") and int(e.get(\"atk_left\", 0)) <= 0:"), "polish: a boss lays only between her moves")
