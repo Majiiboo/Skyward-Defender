@@ -3074,8 +3074,9 @@ func _update_bullets(delta: float) -> void:
 			_burst(b.pos, 5.0, Color(1.0, 0.6, 0.9), 4)
 			score += 10
 			continue
-		if Backdrop.inside_field(Vector2(FIELD_W / 2, BASE_Y), DOME_RX, DOME_RY, b.pos):
-			if not b.get("nobase", false):   # a shot aimed at the hero (the Wrecker's rivets) dies on the field harmlessly
+		var at_him: bool = b.get("boss", false) and not b.get("base", false)   # a boss shot aimed at the HERO (only a volley she aimed at the base hurts it)
+		if Backdrop.inside_field(Vector2(FIELD_W / 2, BASE_Y), DOME_RX, DOME_RY, b.pos) and (not at_him or b.pos.y > soldier_pos.y + 16.0):   # (a hero sitting low on the dome is still in its way)
+			if not b.get("nobase", false) and not at_him:   # a shot aimed at the hero (the Wrecker's rivets, a boss's fan, even once she is dead) dies on the field harmlessly
 				if shield > 0.0 and _pulse_live <= 0.0:
 					_mx.ripple(b.pos, MotionFx.shield_col(elite, _theme_col))   # a ring where it lands
 				_hurt_base(8.0)
@@ -10987,7 +10988,7 @@ func _thorn_tick(delta: float) -> void:
 				stat_thorn.wall_hits = int(stat_thorn.get("wall_hits", 0)) + 1
 				_poison_t = POISON_T
 			_burst(soldier_pos, 14.0, Color(0.5, 1.0, 0.35), 10)
-		if not alive or float(w.y) > BASE_Y - DOME_RY - 16.0:   # it thins away above the dome (the base is not its target), or once the Thornwing is gone; a thinning wall no longer hurts
+		if not alive or (float(w.y) > BASE_Y - DOME_RY - 16.0 and float(w.y) > soldier_pos.y + THORN_WALL_H):   # it thins away above the dome once it is past him (the base is not its target), or once the Thornwing is gone; a thinning wall no longer hurts
 			w.fade = float(w.fade) - delta * 2.5
 		if float(w.fade) > 0.0:
 			keep.append(w)
@@ -11480,7 +11481,7 @@ func _boss_shots_fizzle() -> void:
 	var centre := Vector2(FIELD_W * 0.5, BASE_Y)
 	var keep: Array = []
 	for eb in enemy_bullets:
-		if eb.get("boss", false) and not eb.get("base", false) and Backdrop.inside_field(centre, DOME_RX + 22.0, DOME_RY + 22.0, eb.pos):
+		if eb.get("boss", false) and not eb.get("base", false) and Backdrop.inside_field(centre, DOME_RX + 22.0, DOME_RY + 22.0, eb.pos) and float(eb.pos.y) > soldier_pos.y + 16.0:   # (only once it is past him: a hero sitting on the dome is not out of her reach)
 			_burst(eb.pos, 5.0, Color(0.18, 0.9, 1.0), 3)
 			continue
 		keep.append(eb)

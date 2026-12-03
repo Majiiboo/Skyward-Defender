@@ -5400,5 +5400,8 @@ func _check_gameplay_polish() -> void:
 	_expect(hsrc.contains("shot = hand if cls == \"twin\" else 0\n\t\thand = (1 - hand)") and pv.contains("HeroFight.muzzle(fstate, pos, fh, fstate.shot)") and bsrc.contains("Shots.draw_cone(_fx, _muzzle_at(-2) - _hk_dir.orthogonal()") and bsrc.contains("var bx: float = _muzzle_at(0).x") and bsrc.contains("Backdrop.dot(self, _muzzle_at(-2), 3.0 + 4.0 * heat"), "polish: flash, flame cones and heat dot on the gun that fired; the beam on the right gun")
 	# 14. Twin Trigger and the Lv.35 twin copy the volley's own main shot
 	_expect(bsrc.contains("var tw: Dictionary = nb.duplicate(true)") and not bsrc.contains("var tw: Dictionary = bullets[-1]"), "polish: the twin copies the main shot, not a stray bolt appended after it")
+	# 15-16. a boss shot aimed at him never costs the base (even once she is dead); it is gone on the dome only once past him
+	_expect(bsrc.contains("if not b.get(\"nobase\", false) and not at_him:") and bsrc.contains("and (not at_him or b.pos.y > soldier_pos.y + 16.0):"), "polish: a boss shot at the hero never hurts the base, and reaches a hero sitting low")
+	_expect(bsrc.contains("DOME_RY + 22.0, eb.pos) and float(eb.pos.y) > soldier_pos.y + 16.0:") and bsrc.contains("float(w.y) > soldier_pos.y + THORN_WALL_H):"), "polish: boss shots and Thornwing walls fade on the dome only once past him")
 	bb.free()
 	_expect(bsrc.contains("s.vel *= pow(0.92, delta * 60.0)") and bsrc.contains("g.vel.x *= pow(0.98, delta * 60.0)") and bsrc.contains("sh.vel.x *= pow(0.985, delta * 60.0)") and not bsrc.contains("s.vel *= 0.92\n"), "polish: the fades are per second")
