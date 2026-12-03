@@ -1967,6 +1967,7 @@ func _go_hero(hid: String, stat: String) -> void:
 	if Heroes.ROSTER.has(hid) and Heroes.owned(h, hid) and Heroes.selected(h) != hid:
 		h.selected = hid
 		d["hero"] = Heroes.write(h)
+		Promotion.etrial_keep(d)   # his choice: no page puts a trial's borrowed hero back over it
 		Progress.write(d)
 		PilotRig.set_gear(d)
 	_go(stat)

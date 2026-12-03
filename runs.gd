@@ -1182,6 +1182,21 @@ static func unland(run: Dictionary) -> bool:
 	run["node"] = ""
 	return true
 
+# LEAVING A FIGHT ON PURPOSE (review of the sweep, 2026-12-03): unland puts a left fight back for free, so a fight
+# going badly could be left from pause and tried again fresh, lives untouched ("three lives" never came into play).
+# The fight's Leave button (battle.gd _confirm_leave, when run_mode) calls leave_fight before it goes Home: a
+# deliberate Leave counts as a lost fight (a life, as fight_done(false)), and unland only ever meets a fight the
+# game died in, which stays free. LEAVE_COSTS = false makes leaving free again (Rudy's call, REVIEW-sweep-modes.md).
+const LEAVE_COSTS := true
+
+# he leaves the fight he landed on from the pause menu: a life, as a lost fight. True = it cost one (the caller
+# writes the run). Nothing for a station or a run not standing on a fight.
+static func leave_fight(run: Dictionary) -> bool:
+	if not LEAVE_COSTS or run.is_empty() or not bool(run.get("alive", true)) or not run.has("to") or not is_fight(String(run.get("node", ""))):
+		return false
+	lose_life(run)
+	return true
+
 # the rows behind him when his stop's fight starts: a slipstream's landing is one row further on
 static func eff_step(run: Dictionary) -> int:
 	return int(run.get("step", 0)) + (1 if bool(run.get("skip", false)) else 0)

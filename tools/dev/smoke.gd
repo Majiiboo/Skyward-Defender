@@ -120,6 +120,17 @@ func _check_sweep_modes() -> void:
 	_expect(not Runs.unland(sl) and sl.has("to"), "a station he landed on stays his (its sheet opens again)")
 	var rm := FileAccess.get_file_as_string("res://run_map.gd")
 	_expect(rm.contains("Runs.unland(run)"), "the Expedition page puts a left fight back when it opens")
+	# 1b. (review) leaving a fight on purpose costs a life, as losing it; a station and a crash (unland) do not
+	var lv := Runs.new_run(1, 4243)
+	Runs.hop(lv, int(Runs.hops(lv).stones[0]))
+	Runs.go(lv, int(Runs.hops(lv).stops[0]))
+	lv["node"] = "fight"   # (landed on a fight, whatever the roll put there)
+	var lv_st: Dictionary = lv.duplicate(true)
+	lv_st["node"] = "rest"
+	_expect(not Runs.leave_fight(lv_st) and Runs.lives_left(lv_st) == Runs.LIVES, "leaving a station costs nothing")
+	_expect(Runs.leave_fight(lv) == Runs.LEAVE_COSTS, "a fight left on purpose: the life rule (LEAVE_COSTS) is applied")
+	if Runs.LEAVE_COSTS:
+		_expect(Runs.lives_left(lv) == Runs.LIVES - 1 and not lv.has("to") and String(lv.node) == "" and not Runs.unland(lv) and not Runs.leave_fight(lv), "a left fight costs one life, once, as a lost fight (and nothing is left to put back)")
 	# 2. Horde: the ask is written only once the fight is paid for (short of power it stayed, and the next PLAY became a Horde climb)
 	var ms := FileAccess.get_file_as_string("res://modes.gd")
 	var hi := ms.find("func _play_horde()")
@@ -187,6 +198,11 @@ func _check_sweep_modes() -> void:
 	h3.selected = third
 	es["hero"] = Heroes.write(h3)
 	_expect(Promotion.etrial_restore(es) and Heroes.selected(Heroes.read(es)) == third, "a hero he picked himself after the trial stays on duty")
+	Promotion.start_etrial(es, el, 0)
+	Promotion.take_etrial(es)
+	_expect(Promotion.etrial_keep(es) and not es.has("etrial_back") and not Promotion.etrial_restore(es) and Heroes.selected(Heroes.read(es)) == other, "a hero he chose himself (etrial_keep) is never swapped back later, even the trial's own")
+	_expect(not Promotion.etrial_keep(es), "nothing to drop when no trial borrowed a hero")
+	_expect(FileAccess.get_file_as_string("res://quests.gd").contains("Promotion.etrial_keep("), "Quests' hero Go keeps the hero he chose")
 	for pg in ["res://modes.gd", "res://stage_map.gd", "res://run_map.gd"]:
 		_expect(FileAccess.get_file_as_string(pg).contains("Promotion.etrial_restore("), "%s gives the borrowed hero back when it opens" % pg)
 	# 7. the attempt-over screen says the real wait, from when it ended, and the next expedition's stage

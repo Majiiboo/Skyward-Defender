@@ -125,3 +125,32 @@ None of the seven claims. All were real.
    life? (One change in the fight's Leave button; the pop-up would then say so.)
 2. The Expedition's picture on Modes is the purple planet. If you would rather have one of Luna's Expedition
    pictures (the fight emblem, the boss platform), it is one word (`modes.gd EXPEDITION_PIC`).
+
+## 8. Fixed after review (2026-12-03)
+
+A review of this sweep found two real problems. Both are fixed as far as my files go; each needs a few lines in
+a file that is not mine (below, for the lead).
+
+1. **Leaving an Expedition fight made lives free.** The fix in section 1 put a left fight back with no cost, so a
+   fight going badly could be left from pause and tried again fresh: "three lives" never came into play.
+   Now: `Runs.leave_fight(run)` counts a deliberate Leave as a lost fight (one life, as losing it), and
+   `Runs.unland` only meets a fight the game died in, which stays free. `Runs.LEAVE_COSTS` (true) is the switch if
+   Rudy wants leaving free again (section 7, question 1). **Needs battle.gd** (lead):
+   - `_confirm_leave`, the `go.pressed` handler, before `UIKit.go(...)`:
+     `if run_mode and not game_over and not stage_cleared:` then
+     `var d := _read_save()`, `var r: Dictionary = d.get("run", _run)`, `if Runs.leave_fight(r): _write_save({"run": r})`.
+   - Same function: when `run_mode and Runs.LEAVE_COSTS`, title "LEAVE THE FIGHT?" and the line
+     "It costs a life." instead of "You will restart it from wave 1.".
+   Until that lands, leaving is still free (as before this review).
+2. **A trial's borrowed hero came back over the player's own choice.** Nothing dropped the note when he picked a
+   hero himself, so keeping Frost after an Ice trial and flying him from Home could end with Rook silently back
+   on duty the next time Modes opened. Now: `Promotion.etrial_keep(save)` drops the note; Quests' hero Go calls it.
+   **Needs, from the lead** (one line each, `Promotion.etrial_keep(data)` before the save is written):
+   - `gear.gd` `_select_hero` (a hero picked in the hero list);
+   - `gear.gd` after `Heroes.unlock(...)` succeeds (a bought hero is put on duty);
+   - `loadouts.gd` `apply`, where the kit's hero is put on duty;
+   - and section 5 item 1 (`Promotion.etrial_restore(ps)` in `hub.gd _ready`), so Home's PLAY and the other pages
+     agree straight after a trial.
+- Smoke: SMOKE OK, with new checks (a left fight costs one life once, a station costs nothing, a chosen hero is
+  never swapped back, Quests calls `etrial_keep`). The new life check was seen to fail when broken on purpose.
+- Not checked: the Leave button itself (its lines are the lead's), nothing on a phone, no long check run.
