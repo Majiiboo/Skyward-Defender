@@ -8,6 +8,8 @@ extends "res://tools/cut_ui_art.gd"
 #   art_src/poses/<id>_<skin>_pose.(png|webp) -> heroes/<id>/skins/<skin>/pose.png   (a themed skin, skins.gd)
 #   art_src/poses/<id>_<skin>_portrait.(png|webp) -> heroes/<id>/skins/<skin>/portrait.png   (its roster
 #        picture: keyed, trimmed, centred on a square, 256 px, the way cut_heroes.gd cuts portraits)
+#   a third name part is a COLOURWAY: <id>_<skin>_<cw>_pose -> heroes/<id>/skins/<skin>/<cw>/pose.png
+#        (<id>_basic_<cw> and <id>_five_<cw> / <id>_t3_<cw>: colourways of his basic and five-star looks)
 # The Heroes page shows heroes/<id>/pose.png (the earned tier's first) in place of the turn frames,
 # standing on the platform and breathing (gear.gd PilotShowcase, PilotRig.pose_path).
 # Run: godot --headless --path . --script res://tools/cut_pose.gd   (CUT_ONLY=rook,frost cuts just those heroes;
@@ -26,11 +28,16 @@ func _key(img: Image, look: String, portrait: bool) -> Image:
 		return _solid(img, 1.0, 5.0, 3, not portrait)
 	return _solid(img, 14.0, 34.0, 3, not portrait)
 
-# where a picture of <id>[_<look>] goes: the base folder, a tier folder (t2, t3) or a skin's folder
-func _look_dir(id: String, look: String) -> String:
+# where a picture of <id>[_<look>[_<cw>]] goes: the base folder, a tier folder (t2, t3), a skin's folder, or a
+# colourway's folder inside its look (skins.gd dir_of: skins/<skin>/<cw>/, skins/basic/<cw>/, skins/five/<cw>/)
+func _look_dir(id: String, look: String, cw: String = "") -> String:
+	var tier := look.length() == 2 and look.begins_with("t") and look.substr(1).is_valid_int()
+	if cw != "":
+		var sk := "five" if (look == "t3" or look == "five") else look
+		return "res://heroes/%s/skins/%s/%s/" % [id, sk, cw]
 	if look == "":
 		return "res://heroes/%s/" % id
-	if look.length() == 2 and look.begins_with("t") and look.substr(1).is_valid_int():
+	if tier:
 		return "res://heroes/%s/%s/" % [id, look]
 	return "res://heroes/%s/skins/%s/" % [id, look]
 
@@ -47,9 +54,11 @@ func _initialize() -> void:
 		var is_por := f.ends_with("_portrait.png") or f.ends_with("_portrait.webp")
 		if not (is_pose or is_por):
 			continue
-		var stem := f.get_basename().trim_suffix("_pose").trim_suffix("_portrait")   # "rook", "rook_t3", "rook_neon"
-		var id := stem.get_slice("_", 0)
-		var tier := stem.get_slice("_", 1) if stem.contains("_") else ""
+		var stem := f.get_basename().trim_suffix("_pose").trim_suffix("_portrait")   # "rook", "rook_t3", "rook_neon", "rook_neon_toxic"
+		var parts := stem.split("_")
+		var id := parts[0]
+		var tier := parts[1] if parts.size() > 1 else ""   # the look: t3, a skin, basic, five
+		var cw := parts[2] if parts.size() > 2 else ""     # a colourway of that look
 		if only != "" and not only.split(",").has(id):
 			continue
 		if stems != "" and not stems.split(",").has(stem):
@@ -59,7 +68,7 @@ func _initialize() -> void:
 			continue
 		var img := Image.load_from_file(ProjectSettings.globalize_path(POSE_SRC + f))
 		img.convert(Image.FORMAT_RGBA8)
-		var out_dir := _look_dir(id, tier)
+		var out_dir := _look_dir(id, tier, cw)
 		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(out_dir))
 		if is_por:
 			# a bust fades into black at its bottom: cut that strip off first, so the clothes meet the bottom edge

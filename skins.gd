@@ -35,6 +35,13 @@ const THEMED := {
 		"dot": Color(1.0, 0.32, 0.78)}],   # (Luna's try 2, 2026-12-03: hot pink neon on a black street outfit, hood over the helmet)
 }
 
+# THEME LINES that run across the heroes (Rudy 2026-12-02: skins come in themes, so they feel like a
+# collection): any hero's skin folder with one of these names is that line's skin, named and priced the same
+# (Luna paints them hero by hero; a hero's folder appears by itself, no code per hero)
+const LINES := {
+	"neon": {"theme": "Neon Runner", "name": "Neon Runner", "source": "store", "price": SKIN_PRICE},
+}
+
 # colourway folder -> its name and the dot the drawer shows (set by hand: the average colour of a painted
 # figure is muddy and two colourways of one skin often average to the same grey). A folder not listed shows
 # its own name, capitalised, and a dot from the art's most saturated colour.
@@ -47,6 +54,8 @@ const COLOURWAYS := {
 	"tidal": {"name": "Tidal", "dot": Color(0.20, 0.70, 0.90)},
 	"royal": {"name": "Royal", "dot": Color(0.62, 0.20, 0.35)},
 	"phantom": {"name": "Phantom", "dot": Color(0.78, 0.84, 0.95)},
+	"arcade": {"name": "Arcade", "dot": Color(1.0, 0.84, 0.22)},   # Neon Runner colourways (2026-12-03)
+	"toxic": {"name": "Toxic", "dot": Color(0.55, 1.0, 0.25)},
 }
 # one hero's colourway painted in other colours than the name usually means: "<id>/<look>/<cw>" -> dot
 const CW_DOT := {}
@@ -141,6 +150,11 @@ static func themed(id: String) -> Array:
 		seen[String(s.id)] = true
 	for f in _sub_dirs("res://heroes/%s/skins/" % id):
 		if f == "basic" or f == "five" or seen.has(f):
+			continue
+		if LINES.has(f):
+			var line: Dictionary = (LINES[f] as Dictionary).duplicate()
+			line["id"] = f
+			out.append(line)
 			continue
 		out.append({"id": f, "theme": f.capitalize(), "name": f.capitalize(), "source": "store", "price": SKIN_PRICE})
 	return out
