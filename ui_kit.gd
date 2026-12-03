@@ -1210,6 +1210,12 @@ static func close_sheet(layer: Node) -> void:
 	if not layer.is_inside_tree() or DisplayServer.get_name() == "headless":
 		layer.queue_free()
 		return
+	# a house sheet slides back down the way it came (from wherever a finger left it): sheet_drag.gd
+	var sl: Control = layer.get_meta("slider", null) as Control
+	var sp: Control = layer.get_meta("panel", null) as Control
+	if sl != null and is_instance_valid(sl):
+		SheetDrag.slide_out(layer as Control, sl, sp)
+		return
 	var tw := layer.create_tween().set_parallel(true)
 	var i := 0
 	for c in layer.get_children():
@@ -1292,20 +1298,22 @@ static func sheet_frame(host: Control, on_close: Callable = Callable(), accent: 
 	ss.content_margin_left = SHEET_PAD
 	ss.content_margin_right = SHEET_PAD
 	ss.content_margin_top = 8
-	ss.content_margin_bottom = 22
+	ss.content_margin_bottom = 22 + SheetDrag.LIP   # (a lip below the screen: pulled up a little, no gap shows)
 	panel.add_theme_stylebox_override("panel", ss)
 	surface(dim, SURF_NONE, "dim")         # the page behind is pushed back, not blacked out (rule 7)
 	surface(panel, accent, "sheet")        # the sheet is lit from its top edge, in the colour of what it holds
 	panel.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 	panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	panel.offset_bottom = SheetDrag.LIP
+	panel.set_meta("lip", true)
 	slider.add_child(panel)
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 12)
 	panel.add_child(col)
-	var grip := Control.new()   # the small handle: "this slides"
-	grip.custom_minimum_size = Vector2(0, 8)
+	var grip := Control.new()   # the handle: "this slides" - and it does (drag it down: sheet_drag.gd)
+	grip.custom_minimum_size = Vector2(0, 10)
 	grip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	grip.draw.connect(func(): grip.draw_style_box(pill(Color(1, 1, 1, 0.16), 2, Vector2.ZERO), Rect2(grip.size.x * 0.5 - 20.0, 2.0, 40.0, 4.0)))
+	grip.draw.connect(func(): grip.draw_style_box(pill(Color(1, 1, 1, 0.22), 2, Vector2.ZERO), Rect2(grip.size.x * 0.5 - 22.0, 3.0, 44.0, 5.0)))
 	col.add_child(grip)
 	var sc := ScrollContainer.new()
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -1328,12 +1336,16 @@ static func sheet_frame(host: Control, on_close: Callable = Callable(), accent: 
 	body.resized.connect(fit_h)
 	fit_h.call_deferred()
 	smooth_scroll(sc)
+	# a drawer (Rudy 2026-12-02): drag it down by its handle, its head or any still part to close it; its list
+	# hands the drag over once it is scrolled to the top. Closing by drag runs `closer` (on_close once).
+	layer.set_meta("slider", slider)
+	layer.set_meta("panel", panel)
+	var drag := SheetDrag.attach(layer, dim, slider, panel, sc, closer)
 	if host.is_inside_tree() and DisplayServer.get_name() != "headless":
 		dim.modulate.a = 0.0
-		dim.create_tween().tween_property(dim, "modulate:a", 1.0, 0.12 if Perf.lite() else 0.2)
-		slider.position.y = 80.0 if Perf.lite() else 520.0
-		slider.create_tween().tween_property(slider, "position:y", 0.0, 0.16 if Perf.lite() else 0.32).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	return {"layer": layer, "body": body, "foot": foot, "close": closer}
+		dim.create_tween().tween_property(dim, "modulate:a", 1.0, 0.16 if Perf.lite() else 0.26)
+		drag.rise()   # rises from just below the screen edge, by its own height, ease-out 0.28 s
+	return {"layer": layer, "body": body, "foot": foot, "close": closer, "panel": panel, "drag": drag, "dim": dim}
 
 # rows of a list arrive one after the other (a fade only, 30 ms apart: safe inside any container or
 # scroller, where moving a row by hand can leave it out of place). Nothing runs once they are in.

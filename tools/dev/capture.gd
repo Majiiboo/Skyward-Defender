@@ -49,6 +49,53 @@ func _scroll(n: Node, px: int) -> void:
 var _pending := PackedStringArray()
 var _frames := 0
 
+# CAP_DRAG="start,dy,frames,let": at frame `start` a finger goes down on the handle of the top sheet
+# (sheet_drag.gd), moves `dy` px down over `frames` frames, then lifts when let=1 (it stays down when 0).
+# Real input through the window, so it runs the same path as a phone. With --write-movie every frame is a picture.
+var _drag_from := Vector2.ZERO
+func _drag_step() -> void:
+	var spec := OS.get_environment("CAP_DRAG").split(",")
+	if spec.size() < 4:
+		return
+	var start: int = int(spec[0])
+	var dy: float = float(spec[1])
+	var n: int = maxi(int(spec[2]), 1)
+	var f: int = _frames - start
+	if f < 0 or f > n:
+		return
+	if f == 0:
+		var best: Control = null
+		var walk: Array = [root]
+		while not walk.is_empty():
+			var nd: Node = walk.pop_back()
+			if nd is Control and nd.has_meta("sheet_drag"):
+				best = nd.get_meta("panel", null) as Control
+			for c in nd.get_children():
+				walk.append(c)
+		if best == null:
+			print("CAP_DRAG: no sheet open")
+			return
+		_drag_from = Vector2(best.get_global_rect().get_center().x, best.global_position.y + 10.0)
+		var e := InputEventMouseButton.new()
+		e.button_index = MOUSE_BUTTON_LEFT
+		e.pressed = true
+		e.position = _drag_from
+		e.global_position = _drag_from
+		root.push_input(e)
+		return
+	var m := InputEventMouseMotion.new()
+	m.button_mask = MOUSE_BUTTON_MASK_LEFT
+	m.position = _drag_from + Vector2(0, dy * float(f) / float(n))
+	m.global_position = m.position
+	root.push_input(m)
+	if f == n and spec[3] == "1":
+		var u := InputEventMouseButton.new()
+		u.button_index = MOUSE_BUTTON_LEFT
+		u.pressed = false
+		u.position = m.position
+		u.global_position = m.position
+		root.push_input(u)
+
 func _process(_delta: float) -> bool:
 	# CAP_AUTOPICK=1: in a battle, take the first power card whenever the pick opens, so a
 	# movie of a run plays on by itself (dev168)
@@ -70,6 +117,7 @@ func _process(_delta: float) -> bool:
 	# CAP_SCROLL=600: scroll every list on the page down by that much (to see below the fold)
 	if _frames == 30 and OS.get_environment("CAP_SCROLL") != "":
 		_scroll(current_scene, int(OS.get_environment("CAP_SCROLL")))
+	_drag_step()
 	if _pending.is_empty():
 		return false
 	if _frames == 10:
