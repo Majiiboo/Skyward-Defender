@@ -104,6 +104,7 @@ func _initialize() -> void:
 	_check_night_round2()
 	_check_night_round4()
 	_check_night_round5()
+	_check_gameplay_polish()
 	_check_motion_core()
 	await _check_forge_guide()   # (it waits two frames for the Forge page to build itself)
 	await _check_home_sweep()    # (after it: Home is built on a test save and needs a few frames)
@@ -5365,3 +5366,106 @@ func _check_fx5_prep() -> void:
 	await process_frame
 	_expect(int(nd.get("n")) == 40, "fx5: every shape of Orbit, Tundra, Inkwell and Blaze draws (%d of 40)" % int(nd.get("n")))
 	nd.queue_free()
+
+# GAMEPLAY POLISH (REVIEW-gameplay-polish.md, 2026-12-03): the fight-side fixes of that round stay in
+func _check_gameplay_polish() -> void:
+	var bsrc := FileAccess.get_file_as_string("res://battle.gd")
+	var hsrc := FileAccess.get_file_as_string("res://hero_fight.gd")
+	# 1-2. Night Watch's ring is drawn for a wingmate's Night Watch; the Roar ring's centre is on him
+	_expect(bsrc.contains("and not (_ult_live > 0.0 and _ult_kind == \"watch\"):") and not bsrc.contains("_phantoms = 1   # (only so"), "polish: a wingmate's Night Watch draws its ring (no debug workaround)")
+	_expect(bsrc.contains("soldier_pos.y - rh * ROAR_MID, rw, rh)"), "polish: Luna's roar ring is centred on Blaze")
+	# 3-4. a colourway borrows its skin's pieces before his normal ones; a borrowed normal flame is scaled to the look
+	_expect(HeroFight._skin_parent("res://heroes/rook/skins/neon/arcade/fight/") == "res://heroes/rook/skins/neon/fight/" and HeroFight._skin_parent("res://heroes/rook/skins/neon/fight/") == "" and HeroFight._skin_parent("") == "", "polish: a colourway's parent skin folder")
+	_expect(hsrc.contains("Vector2(tx.get_width() * 1.5, tx.get_height() * 2.0 * ln) * fk") and hsrc.contains("static func _flame_scale("), "polish: a borrowed flame is drawn at the look's scale")
+	var was_h: String = PilotRig.fight_hero
+	var was_d: String = PilotRig.fight_look_dir
+	PilotRig.fight_hero = "rook"
+	PilotRig.fight_look_dir = "res://heroes/rook/skins/neon/arcade/fight/"
+	var arcade_gun := HeroFight.piece_path("rook", "top_sidearm")
+	var arcade_k := HeroFight._flame_scale("rook", HeroFight.kit_for("rook"))
+	PilotRig.fight_look_dir = ""
+	var plain_k := HeroFight._flame_scale("rook", HeroFight.kit_for("rook"))
+	PilotRig.fight_hero = was_h
+	PilotRig.fight_look_dir = was_d
+	_expect(arcade_gun == "res://heroes/rook/skins/neon/fight/top_sidearm.png", "polish: Rook Arcade carries the Neon pistol (%s)" % arcade_gun)
+	_expect(is_equal_approx(arcade_k, 1.2) and is_equal_approx(plain_k, 1.0), "polish: Rook Arcade's borrowed flame x1.2, plain Rook x1 (%.2f / %.2f)" % [arcade_k, plain_k])
+	# 5. the hero's fire pace carries the time past a shot (at most a frame): the same at any frame rate or game speed
+	_expect(bsrc.contains("fire_timer = maxf(fire_timer, -delta) + interval   #") and bsrc.contains("fire_timer = maxf(fire_timer, -delta) + interval * idle_fire_ratio") and not bsrc.contains("\t\tfire_timer = interval\n"), "polish: the fire timer carries its overshoot (manual and AUTO)")
+	for fps in [30.0, 60.0, 120.0]:   # the rule itself: a 0.077 s gun held down for 10 s fires 10 / 0.077 shots whatever the frame rate
+		var ft := 0.0
+		var shots := 0
+		var dt: float = 1.0 / fps
+		for f in int(10.0 * fps):
+			ft -= dt
+			if ft <= 0.0:
+				ft = maxf(ft, -dt) + 0.077
+				shots += 1
+		_expect(absi(shots - 130) <= 1, "polish: a 0.077 s gun fires 130 shots in 10 s at %d fps (%d)" % [int(fps), shots])
+	# 6. an enemy shot that leaves by the top or a side is dropped (not only below the screen)
+	_expect(bsrc.contains("if b.pos.y < FIELD_H + 20.0 and b.pos.y > -80.0 and b.pos.x > -80.0 and b.pos.x < FIELD_W + 80.0:"), "polish: enemy shots off the top or a side are dropped")
+	# 7. a boss never starts her brood in the middle of her own move
+	_expect(bsrc.contains("not e.has(\"lock\") and not e.has(\"sig\") and not e.has(\"charge\") and int(e.get(\"atk_left\", 0)) <= 0:"), "polish: a boss lays only between her moves")
+	# 8-9. while a planet boss goes down nothing hurts him or the base, her bugs leave nothing behind, no pick opens
+	var bn = load("res://battle.gd").new()
+	bn._boss_falling = true
+	bn.pilot_hp = 50.0
+	bn.hull = 40.0
+	bn.shield = 0.0
+	var hit: bool = bn._hurt_pilot(30.0)
+	bn._hurt_base(30.0)
+	bn.run_xp = 0.0
+	bn.run_level = 1
+	bn._gain_xp(5000.0)
+	_expect(not hit and is_equal_approx(float(bn.pilot_hp), 50.0) and is_equal_approx(float(bn.hull), 40.0), "polish: nothing hurts him or the base while a planet boss goes down")
+	_expect(int(bn.run_level) == 1 and float(bn.run_xp) >= 5000.0, "polish: her gems open no pick while she goes down (the XP is kept)")
+	bn.free()
+	_expect(bsrc.contains("if not e.get(\"boom_kill\", false):") and bsrc.contains("o[\"boom_kill\"] = true") and bsrc.contains("_boss_falling = false   # she is gone"), "polish: bugs killed by her burst drop no lava, wreck or spores; the flag clears when she is gone")
+	# 10. sparks, gem drift and boss pieces slow per second, not per frame
+	# 11. the phone's Back does nothing while the planet briefing holds the fight
+	var bb = load("res://battle.gd").new()
+	var card := Control.new()
+	bb._brief_panel = card
+	bb.paused = true
+	bb._toggle_pause()
+	_expect(bool(bb.paused), "polish: Back does not unpause the fight behind the planet briefing")
+	card.free()
+	# 12. a crate broken with the last bug pays its Bounty and opens no choice over the winning flight
+	bb.paused = false
+	bb._outro_t = 0.4
+	bb.stage = 18
+	bb._coins_f = 0.0
+	bb._supply_pending = true
+	bb._update_supply(0.016)
+	_expect(not bool(bb.picking) and not bool(bb._supply_pending) and int(bb.coins_earned) == 60 + 12 * 18, "polish: a supply won with the stage pays its Bounty without a choice (%d coins)" % int(bb.coins_earned))
+	_expect(bsrc.contains("_crate_due = -1.0   # (a supply crate still due"), "polish: no supply crate drops over the winning flight")
+	# 13. two guns: what shows on a gun after a shot sits on the gun that fired; the Railshot beam keeps to one gun
+	var pv := FileAccess.get_file_as_string("res://pilot_rig_view.gd")
+	_expect(hsrc.contains("shot = hand if cls == \"twin\" else 0\n\t\thand = (1 - hand)") and pv.contains("HeroFight.muzzle(fstate, pos, fh, fstate.shot)") and bsrc.contains("Shots.draw_cone(_fx, _muzzle_at(-2) - _hk_dir.orthogonal()") and bsrc.contains("var bx: float = _muzzle_at(0).x") and bsrc.contains("Backdrop.dot(self, _muzzle_at(-2), 3.0 + 4.0 * heat"), "polish: flash, flame cones and heat dot on the gun that fired; the beam on the right gun")
+	# 14. Twin Trigger and the Lv.35 twin copy the volley's own main shot
+	_expect(bsrc.contains("var tw: Dictionary = nb.duplicate(true)") and not bsrc.contains("var tw: Dictionary = bullets[-1]"), "polish: the twin copies the main shot, not a stray bolt appended after it")
+	# 15-16. a boss shot aimed at him never costs the base (even once she is dead); it is gone on the dome only once past him
+	_expect(bsrc.contains("if not b.get(\"nobase\", false) and not at_him:") and bsrc.contains("and (not at_him or b.pos.y > soldier_pos.y + 16.0):"), "polish: a boss shot at the hero never hurts the base, and reaches a hero sitting low")
+	_expect(bsrc.contains("DOME_RY + 22.0, eb.pos) and float(eb.pos.y) > soldier_pos.y + 16.0:") and bsrc.contains("float(w.y) > soldier_pos.y + THORN_WALL_H):"), "polish: boss shots and Thornwing walls fade on the dome only once past him")
+	# 17. a frozen picker on the shield does not peck
+	var bp = load("res://battle.gd").new()
+	var pk := {"pick_at": Vector2(240, 680), "pos": Vector2(240, 680), "pick_t": 0.01, "pick_left": 5.0, "freeze_t": 1.0, "t": 0.0, "ph": 0.0}
+	bp.shield = 100.0
+	bp.shield_max = 100.0
+	var sat: bool = bp._pick_step(pk, Vector2(240, 786), 0.1)
+	_expect(sat and is_equal_approx(float(pk.pick_t), 0.01) and is_equal_approx(float(bp.shield), 100.0), "polish: a frozen picker sits still and does not peck")
+	bp.free()
+	# 18. a Wrecker goes for a pod whose holder died
+	_expect(bsrc.contains("if t.drop >= 1.0 and not _pod_held(int(t.mount)):"), "polish: a pod held by a dead Wrecker is free again")
+	# 19-21, 23. drawing order: the burning ground under every shot; the shots on their own layer above the bugs and the
+	# hero; the spit warning over the bug's body, on the very point the shot leaves from
+	var d0 := bsrc.find("func _draw() -> void:")
+	_expect(bsrc.find("\t_draw_fire_patches()", d0) < bsrc.find("\t_draw_lanes()", d0) and bsrc.find("\t_draw_lava_pools()", d0) < bsrc.find("\t_draw_lanes()", d0), "polish: the burning ground is drawn under lanes, gems and shots")
+	_expect(bsrc.contains("_eb_layer.draw.connect(_draw_eb_layer)") and bsrc.find("_eb_layer.draw.connect") > bsrc.find("add_child(_rig_view)") and bsrc.find("_eb_layer.draw.connect") < bsrc.find("add_child(_fx)") and bsrc.contains("_eb_layer.queue_redraw()"), "polish: the enemy shots have their own layer between the hero and the light layer")
+	var es := bsrc.substr(bsrc.find("func _draw_enemy_shots(c: CanvasItem)"), 9000)
+	es = es.substr(0, es.find("\nfunc ", 10))
+	_expect(not es.contains("self") and es.contains("for eb in enemy_bullets:") and not bsrc.substr(d0, bsrc.find("\nfunc ", d0 + 10) - d0).contains("for eb in enemy_bullets:"), "polish: every enemy shot is drawn on the shot layer, none in the fight's own _draw")
+	_expect(bsrc.contains("var mouth := _muzzle_of(e, float(def.size) * 1.35, ang)") and bsrc.find("if warn_k >= 0.0:") > bsrc.find("EnemyRig.tint = Color.WHITE\n\tif warn_k"), "polish: the spit warning is drawn over the body, on the shot's own mouth point")
+	# 22. the screen shake keeps its own clock, not slowed by a hitstop
+	_expect(bsrc.contains("Vector2(sin(_shake_clock * 93.0), cos(_shake_clock * 71.0)) * sk") and bsrc.find("_shake_clock += delta") < bsrc.find("\t\tdelta *= 0.2\n\tshake = maxf("), "polish: the shake is a shudder in a hitstop, not a slow sway")
+	bb.free()
+	_expect(bsrc.contains("s.vel *= pow(0.92, delta * 60.0)") and bsrc.contains("g.vel.x *= pow(0.98, delta * 60.0)") and bsrc.contains("sh.vel.x *= pow(0.985, delta * 60.0)") and not bsrc.contains("s.vel *= 0.92\n"), "polish: the fades are per second")

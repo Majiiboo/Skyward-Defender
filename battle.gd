@@ -205,6 +205,7 @@ var refreshes := 1
 var hit_t := 9.0                  # seconds since the shield was last hit
 var inv_t := 0.0                  # pilot invulnerability after a hit
 var shake := 0.0                  # screen shake strength (0..1), set by hits, fades fast
+var _shake_clock := 0.0           # the shake's own clock: game time, but not slowed by a hitstop
 var hitstop := 0.0                # a moment of slow motion after a big kill (s)
 var bullets: Array = []
 var enemy_bullets: Array = []
@@ -270,6 +271,8 @@ var _level_before := 1
 var _level_after := 1
 var fxs: Array = []               # short effect sprites {tex, pos, size, rot, life, max, grow, col}
 var _fx: Node2D                   # additive effect layer
+var _eb_layer: Node2D             # the enemy shots, over the bugs and the hero (_draw_eb_layer)
+var _cv: CanvasItem = null        # where the shot pictures go while they are drawn (_eb_layer), else null = the fight itself
 var _hc: Node2D                   # top bar layer (_draw_hud draws on it)
 var _fx_tex := {}
 var stat_pilot_dmg := 0.0
@@ -299,6 +302,7 @@ static var _shock_tex: Texture2D = null
 static var _debris_tex: Array[Texture2D] = []
 static var _fx6_loaded := false
 const FX6_AB := {"avalanche_front": 3, "ink_cloud": 3, "roar_wave": 1, "junk_fall": 1, "mirage_phantom": 2, "night_watch_ring": 1}
+const ROAR_MID := 0.59   # where the centre of the ring sits on roar_wave.png (share of its height from the top)
 const BOSS_BLAST_T := 0.9          # her blast plays over the old burst's longest light (the last ring, 0.5 + 0.2 * 2 s)
 const BOSS_BLAST_PX := 640.0       # how wide the blast grows (the old novas and rings spread from ~300 to ~840 px)
 const DEBRIS_PX := 22.0            # a debris piece (its spark was a 4 px dot)
@@ -525,6 +529,9 @@ func _ready() -> void:
 		_rig_view.fight = true   # a hero with fight pieces flies from above, in moving parts (HeroFight)
 		_rig_view.height = PILOT_HEIGHT
 		add_child(_rig_view)
+	_eb_layer = Node2D.new()   # the enemy shots: above the hero, under the light layer (_draw_eb_layer)
+	_eb_layer.draw.connect(_draw_eb_layer)
+	add_child(_eb_layer)
 	_fx.draw.connect(_draw_fx)
 	HomeProp.load_drone()   # Wingman Drone card
 	add_child(_fx)
@@ -643,6 +650,7 @@ func _write_save(patch: Dictionary) -> void:
 
 func _start_stage() -> void:
 	stat_peak = 0
+	_boss_falling = false
 	waves = Promotion.waves(promo) if promo >= 0 else (Promotion.etrial_waves(int(etrial.step)) if not etrial.is_empty() else StageData.waves(stage))
 	if daily:
 		waves = Promotion.daily_waves(stage)   # Today s Mission: the stage s waves in the scenario s shape
@@ -1237,12 +1245,13 @@ func _process(delta: float) -> void:
 	if _lesson > 0 and _lesson < 4:
 		delta = _lesson_step(delta)   # the ability lesson on stage 1: the world slows while it waits for the tap
 	# hit feel: a big kill slows the world for a blink; hits shake the screen a little
+	_shake_clock += delta   # (before the hitstop slows the world: a big hit's shake stays a shudder, not a slow sway)
 	if hitstop > 0.0:
 		hitstop -= delta
 		delta *= 0.2
 	shake = maxf(shake - delta * 3.5, 0.0)
 	var sk := shake * shake * 5.0 * _shake_mult
-	position = Vector2(0, _safe_top) + Vector2(sin(time_alive * 93.0), cos(time_alive * 71.0)) * sk
+	position = Vector2(0, _safe_top) + Vector2(sin(_shake_clock * 93.0), cos(_shake_clock * 71.0)) * sk
 	time_alive += delta
 	hit_t += delta
 	if not _intro.is_empty():
@@ -1354,6 +1363,7 @@ func _process(delta: float) -> void:
 			enemy_bullets.clear()
 			_thorn_walls.clear()
 			_strikes.clear()
+			_crate_due = -1.0   # (a supply crate still due does not drop over the winning flight)
 		else:
 			_start_wave()
 	queue_redraw()
@@ -1409,6 +1419,8 @@ func _pick_step(e: Dictionary, centre: Vector2, delta: float) -> bool:
 		e["pick_t"] = PICK_EVERY
 		e["form_t"] = 0.0
 		return true
+	if float(e.get("freeze_t", 0.0)) > 0.0:
+		return true   # frozen solid: it stays seated and still, does not peck, and its stay does not run
 	var peck: float = absf(sin(e.t * 7.5))
 	e.pos = Vector2(e.pick_at) + Vector2(sin(e.t * 3.1 + float(e.ph)) * 3.0, peck * 5.0)   # it bobs down onto the shield
 	e.pick_t = float(e.pick_t) - delta
@@ -2182,6 +2194,14 @@ func _muzzle_world() -> Vector2:
 	var pose := _current_pose()
 	return soldier_pos + PilotSprite.muzzle(pose, PILOT_HEIGHT, _flipped(pose)).rotated(-draw_bank * 0.6)
 
+# the barrel of one gun of two (0 right, 1 left, -2 = the one that just fired): what shows ON a gun after a shot
+# (Blaze's flame cones, the hot muzzle, a burst's next bolt) sits on the gun that fired; the Railshot beam keeps
+# to the right gun so it does not hop between his hands
+func _muzzle_at(which: int) -> Vector2:
+	if _rig_view:
+		return _rig_view.muzzle_of(which)
+	return _muzzle_world()
+
 func _kick(v: float) -> void:
 	gun_recoil = v
 	if _rig_view:
@@ -2281,7 +2301,7 @@ func _aim_and_fire(delta: float) -> void:
 			burst_timer = 0.07
 			burst_left -= 1
 			_kick(0.9)
-			_fire(_muzzle_world() + burst_dir * 4.0, burst_dir, burst_tid, _burst_pierce and burst_left == 0)
+			_fire(_muzzle_at(-2) + burst_dir * 4.0, burst_dir, burst_tid, _burst_pierce and burst_left == 0)
 	var interval: float = float(weapon.interval) / (fire_rate_mult * (1.12 if _bcards.has("arc_tether") and _near_base() else 1.0))
 	if burst_count > 1:
 		# BURST FIRE BY CLASS (the card rework): the pistol taps again and again, the twins throw their extra
@@ -2299,7 +2319,7 @@ func _aim_and_fire(delta: float) -> void:
 		interval *= 0.5   # Rapid Pulse overcharged: overdrive window
 	if auto:
 		if idle_aiming and fire_timer <= 0.0 and not target.get("doomed", false) and absf(angle_difference(idle_aim_ang, aim_goal)) <= aim_ready_angle:
-			fire_timer = interval * idle_fire_ratio / (lerpf(1.0, idle_power, AUTO_LEVEL) * lerpf(AUTO_FIRE, AUTO_LATE, clampf((stage - 30) / 15.0, 0.0, 1.0)))
+			fire_timer = maxf(fire_timer, -delta) + interval * idle_fire_ratio / (lerpf(1.0, idle_power, AUTO_LEVEL) * lerpf(AUTO_FIRE, AUTO_LATE, clampf((stage - 30) / 15.0, 0.0, 1.0)))   # (the overshoot carried, at most a frame: see the manual shot below)
 			_kick(1.0)
 			var shot_ang := idle_aim_ang + rng.randf_range(-aim_error, aim_error)
 			var d2 := Vector2(cos(shot_ang), sin(shot_ang))
@@ -2317,7 +2337,7 @@ func _aim_and_fire(delta: float) -> void:
 		var help := _assist_target(muzzle_base, ang, float(weapon.speed))
 		if _shot_shape == "lance" and help.is_empty() and fire_timer > -0.45:
 			return   # the sniper holds his round up to half a second for a bug to cross his sights (one round a second is too dear to throw at the empty sky)
-		fire_timer = interval
+		fire_timer = maxf(fire_timer, -delta) + interval   # FIRE PACE (2026-12-03): the time past the shot is carried (at most one frame), so the pace is the same at 30, 60 or 120 fps and at x2 speed
 		_kick(1.0)
 		if not help.is_empty():
 			ang = float(help.ang)
@@ -2621,7 +2641,7 @@ func _fire(origin: Vector2, dir: Vector2, target_id: int = -2, pierce: bool = fa
 			nb.spark = int(nb.spark) + int(_steps.get("spark_add", 0))
 		# Twin Trigger (Rook card): every Nth bolt brings a twin beside it
 		if (_twin_every > 0 and _shot_n % _twin_every == 0) or (_perk_twin and _shot_n % 6 == 0):
-			var tw: Dictionary = bullets[-1].duplicate(true)
+			var tw: Dictionary = nb.duplicate(true)   # (this volley's main shot: a screw, wisp or split side shot appended after it used to be copied)
 			tw.vel = Vector2(tw.vel).rotated(0.09)
 			tw.pos = Vector2(tw.pos) + Vector2(10.0, 0.0)
 			tw.dmg = float(tw.dmg) * _twin_dmg
@@ -3063,8 +3083,9 @@ func _update_bullets(delta: float) -> void:
 			_burst(b.pos, 5.0, Color(1.0, 0.6, 0.9), 4)
 			score += 10
 			continue
-		if Backdrop.inside_field(Vector2(FIELD_W / 2, BASE_Y), DOME_RX, DOME_RY, b.pos):
-			if not b.get("nobase", false):   # a shot aimed at the hero (the Wrecker's rivets) dies on the field harmlessly
+		var at_him: bool = b.get("boss", false) and not b.get("base", false)   # a boss shot aimed at the HERO (only a volley she aimed at the base hurts it)
+		if Backdrop.inside_field(Vector2(FIELD_W / 2, BASE_Y), DOME_RX, DOME_RY, b.pos) and (not at_him or b.pos.y > soldier_pos.y + 16.0):   # (a hero sitting low on the dome is still in its way)
+			if not b.get("nobase", false) and not at_him:   # a shot aimed at the hero (the Wrecker's rivets, a boss's fan, even once she is dead) dies on the field harmlessly
 				if shield > 0.0 and _pulse_live <= 0.0:
 					_mx.ripple(b.pos, MotionFx.shield_col(elite, _theme_col))   # a ring where it lands
 				_hurt_base(8.0)
@@ -3084,7 +3105,7 @@ func _update_bullets(delta: float) -> void:
 				stat_hit_bullet += 1
 			_hurt_pilot(float(b.get("dmg", GOO_DMG)))
 			continue
-		if b.pos.y < FIELD_H + 20.0:
+		if b.pos.y < FIELD_H + 20.0 and b.pos.y > -80.0 and b.pos.x > -80.0 and b.pos.x < FIELD_W + 80.0:   # (off the top or a side it is gone too: a boss spiral threw half its shots up and they flew on for the whole run)
 			live_eb.append(b)
 	enemy_bullets = live_eb
 
@@ -3254,7 +3275,7 @@ func _update_enemies(delta: float) -> void:
 							var bd := 1e9
 							var last_m: int = int(e.get("last_mount", -99))
 							for t in _pods:
-								if t.drop >= 1.0 and not t.get("held_by", -1) >= 0:
+								if t.drop >= 1.0 and not _pod_held(int(t.mount)):   # (a pod held by a Wrecker that died is free again)
 									var dx: float = absf(t.pos.x - e.pos.x) + (9999.0 if int(t.mount) == last_m and _pods.size() > 1 else 0.0)
 									if dx < bd:
 										bd = dx
@@ -3622,12 +3643,13 @@ func _kill(e: Dictionary) -> void:
 	elif int(def.xp_tier) >= 1:
 		hitstop = maxf(hitstop, 0.05)
 	pass   # (a shout text stood here: trimmed, Rudy 2026-11-18: less clutter)
-	_ways_kill(e)   # FAMILY WAYS: a wreck to salvage, a drop of lava
-	# a Drifter bursts into spore pods that drift down at the base
-	for k in int(def.get("spores", 0)):
-		var pod := _make_enemy(String(def.get("spawns_on_death", "spore")), e.pos)   # a Hulk bursts into Junk Bolts
-		pod.vel = Vector2(rng.randf_range(-70.0, 70.0), rng.randf_range(-70.0, -30.0))
-		spawned.append(pod)
+	if not e.get("boom_kill", false):   # (a bug that dies in a planet boss's burst leaves nothing that fights on)
+		_ways_kill(e)   # FAMILY WAYS: a wreck to salvage, a drop of lava
+		# a Drifter bursts into spore pods that drift down at the base
+		for k in int(def.get("spores", 0)):
+			var pod := _make_enemy(String(def.get("spawns_on_death", "spore")), e.pos)   # a Hulk bursts into Junk Bolts
+			pod.vel = Vector2(rng.randf_range(-70.0, 70.0), rng.randf_range(-70.0, -30.0))
+			spawned.append(pod)
 	var tier: int = int(def.xp_tier)
 	var count: int = 1
 	if _is_boss(e):
@@ -3665,7 +3687,7 @@ func _update_gems(delta: float) -> void:
 			g.pos = g.pos.move_toward(soldier_pos, (320.0 + maxf(magnet_radius - d, 0.0) * 4.0 + (380.0 if _vacuum_t > 0.0 else 0.0)) * delta)
 		else:
 			g.vel.y = minf(g.vel.y + 70.0 * delta, 55.0)
-			g.vel.x *= 0.98
+			g.vel.x *= pow(0.98, delta * 60.0)   # (per second, as it felt at 60 fps: the same drift at any frame rate)
 			g.pos += g.vel * delta
 
 		if d < 16.0 and g.has("part"):
@@ -3710,6 +3732,8 @@ func _gain_xp(amount: float) -> void:
 	if _rc_on:   # an Expedition under its own cards: nothing levels inside a fight
 		return
 	run_xp += amount
+	if _boss_falling:   # her rain of gems as the stage ends opens no pick (kept: an Expedition's next wave levels on its first gem)
+		return
 	var need := _xp_need()
 	if run_xp >= need:
 		run_xp -= need
@@ -3735,7 +3759,7 @@ func _xp_need() -> float:
 # ------------------------------------------------------------------ damage, effects, end
 
 func _hurt_base(amount: float, soft: bool = false) -> void:   # soft = a small steady nibble (a Hive picker): no jolt, no card or perk fires
-	if _preview or _outro_t >= 0.0 or stage_cleared or game_over:   # the stage is won (or over): a glob still falling does nothing (sweep 2026-12-02)
+	if _preview or _outro_t >= 0.0 or stage_cleared or game_over or _boss_falling:   # the stage is won (or over), or its planet boss is going down: a glob still falling does nothing (sweep 2026-12-02)
 		return
 	if soft:
 		if _pulse_live > 0.0:
@@ -3792,7 +3816,7 @@ func _shield_broke() -> void:
 
 # true = the hit landed (a dodge, the Guard drone, Out of Phase, the moments after a hit and a won stage stop it)
 func _hurt_pilot(amount: float = GOO_DMG) -> bool:
-	if _preview or _outro_t >= 0.0 or stage_cleared or game_over:   # the stage is won: he cannot dodge in his closing flight, so nothing lands (sweep 2026-12-02)
+	if _preview or _outro_t >= 0.0 or stage_cleared or game_over or _boss_falling:   # the stage is won (or its planet boss is going down): he cannot dodge in his closing flight, so nothing lands (sweep 2026-12-02)
 		return false
 	if inv_t > 0.0:
 		return false
@@ -3995,7 +4019,7 @@ func _step_effects(delta: float) -> void:
 	var live: Array = []
 	for s in sparks:
 		s.pos += s.vel * delta
-		s.vel *= 0.92
+		s.vel *= pow(0.92, delta * 60.0)   # (per second, as tuned at 60 fps: a spark flies as far at 30, 60 or 120 fps, and slows with the world in a hitstop)
 		s.life -= delta
 		if s.life > 0.0:
 			live.append(s)
@@ -4629,6 +4653,8 @@ func _confirm_leave() -> void:
 	UIKit.pop_in(p)
 
 func _toggle_pause() -> void:
+	if _brief_panel != null and is_instance_valid(_brief_panel) and not _brief_panel.is_queued_for_deletion():
+		return   # the planet briefing holds the fight until Launch: Back must not unpause it behind the card (or open the menu under it)
 	if _cards_open:
 		_toggle_cards()
 		return
@@ -6280,6 +6306,8 @@ func _draw() -> void:
 	_mx.draw_crack(self, Vector2(FIELD_W * 0.5, BASE_Y), DOME_RX, DOME_RY, clampf(shield / shield_max, 0.0, 1.0), hit_t)   # the shell cracks as the shield goes
 	_draw_core_base()
 	_draw_pulse()
+	_draw_lava_pools()   # (the burning ground lies under the lanes, hazard circles, gems and every shot: 2026-12-03)
+	_draw_fire_patches()   # burning patches under the bugs (dev209)
 	_draw_lanes()   # a runner is coming down this lane
 	_draw_strikes()   # the planet's hazard about to land
 	# gems
@@ -6363,127 +6391,8 @@ func _draw() -> void:
 	# Rapid Pulse: the muzzle stays hot between shots
 	if fire_rate_mult > 1.01:
 		var heat: float = clampf((fire_rate_mult - 1.0) / 0.5, 0.0, 1.0)
-		Backdrop.dot(self, _muzzle_world(), 3.0 + 4.0 * heat, Color(1.0, 0.75, 0.5, 0.25 + 0.35 * heat))
+		Backdrop.dot(self, _muzzle_at(-2), 3.0 + 4.0 * heat, Color(1.0, 0.75, 0.5, 0.25 + 0.35 * heat))
 	_thorn_draw_walls()   # the Thornwing's walls of poison (THORNWING block)
-	for eb in enemy_bullets:
-		if eb.get("kind", "") == "spine":   # the Thornwing's venom spine (THORNWING block)
-			_thorn_draw_spine(eb)
-			continue
-		if eb.get("kind", "") == "bossgoo":
-			if _p2.has("shot_bossgoo"):
-				_p2_shot("shot_bossgoo", eb, 24.0, 0.34)
-				continue
-			# the Hive Mother's own goo: bigger and brighter than a Spitter's, with a hard white rim (it cannot be shot down)
-			var bd: Vector2 = eb.vel.normalized()
-			draw_line(eb.pos - bd * 18.0, eb.pos, Color(1.0, 0.35, 0.8, 0.3), 7.0, true)
-			Backdrop.dot(self, eb.pos, 7.5, Color(0.85, 0.2, 0.7, 0.95))
-			Backdrop.dot(self, eb.pos, 3.5, Color(1.0, 0.85, 0.95))
-			draw_arc(eb.pos, 8.5 + 1.0 * sin(time_alive * 14.0 + float(eb.ph)), 0.0, TAU, 18, Color(1, 1, 1, 0.75), 1.4, true)
-			continue
-		if eb.get("kind", "") == "poison":
-			if _p2.has("shot_poison"):   # (her glob sits at the BOTTOM of the picture with the mist rising off it: the bottom leads)
-				_p2_shot("shot_poison", eb, 30.0, 0.74, true)
-				continue
-			# the Hive Mother's poison glob: a big green drop with a bubbling skin and a trail
-			var pd: Vector2 = eb.vel.normalized()
-			var pw: float = 1.0 + 0.12 * sin(time_alive * 12.0 + float(eb.ph))
-			draw_line(eb.pos - pd * 22.0, eb.pos, Color(0.4, 1.0, 0.3, 0.3), 9.0, true)
-			Backdrop.dot(self, eb.pos, 10.0 * pw, Color(0.25, 0.75, 0.2, 0.9))
-			Backdrop.dot(self, eb.pos + Vector2(-2.5, -3.0), 4.0, Color(0.75, 1.0, 0.55, 0.9))
-			draw_arc(eb.pos, 12.5 * pw, 0.0, TAU, 20, Color(0.6, 1.0, 0.4, 0.6), 1.5, true)
-			continue
-		if eb.get("kind", "") == "lava":
-			if _p2.has("shot_lava"):
-				_p2_shot("shot_lava", eb, 19.0, 0.42)
-				continue
-			# a Spitfire's lava glob (2026-11-10): a white-hot drop with an orange skin and a short trail
-			var ld: Vector2 = eb.vel.normalized()
-			draw_line(eb.pos - ld * 16.0, eb.pos, Color(1.0, 0.45, 0.1, 0.35), 6.0, true)
-			Backdrop.dot(self, eb.pos, 6.5 + 0.8 * sin(time_alive * 16.0 + float(eb.ph)), Color(1.0, 0.42, 0.1, 0.85))
-			Backdrop.dot(self, eb.pos + ld * 1.5, 3.4, Color(1.0, 0.92, 0.6))
-			continue
-		if eb.get("kind", "") == "laser":
-			if _bfx_shot("laser", eb):   # Luna s bar of red light (fx/boss/laser.png), on the light layer
-				continue
-			# a Gunner's shot (2026-11-26): a short straight red dart with a pale pink-white middle, no
-			# wobble (a machine's shot); a boss's is longer with a hard pale head (it cannot be shot down)
-			var zd: Vector2 = eb.vel.normalized()
-			var zl: float = 1.6 if eb.get("boss", false) else 1.0
-			draw_line(eb.pos - zd * 15.0 * zl, eb.pos + zd * 6.0 * zl, Color(1.0, 0.16, 0.24, 0.35), 5.5 + zl, true)
-			draw_line(eb.pos - zd * 12.0 * zl, eb.pos + zd * 6.0 * zl, Color(1.0, 0.16, 0.24), 2.6 + 0.6 * zl, true)
-			draw_line(eb.pos - zd * 6.0 * zl, eb.pos + zd * 5.0 * zl, Color(1.0, 0.88, 0.9), 1.2, true)
-			if eb.get("boss", false):
-				var zn := Vector2(-zd.y, zd.x)
-				var ztip: Vector2 = eb.pos + zd * 6.0 * zl
-				draw_colored_polygon(PackedVector2Array([ztip + zd * 9.0, ztip + zn * 5.5, ztip - zd * 6.0, ztip - zn * 5.5]), Color(1.0, 0.9, 0.92))
-				draw_polyline(PackedVector2Array([ztip + zd * 9.0, ztip + zn * 5.5, ztip - zd * 6.0, ztip - zn * 5.5, ztip + zd * 9.0]), Color(1.0, 0.16, 0.24, 0.95), 1.4, true)
-			continue
-		if eb.get("kind", "") == "crescent":
-			_draw_crescent(eb.pos, Vector2(eb.vel).normalized(), 1.0)
-			continue
-		if eb.get("kind", "") == "orb":
-			_draw_orb(eb.pos, ORB_BIG_R if eb.get("big", false) else ORB_R, float(eb.ph), 1.0)
-			continue
-		if eb.get("kind", "") == "arc":
-			if _bfx_shot("arc", eb):   # Luna s bolt (fx/boss/arc.png)
-				continue
-			# an Arc Caster's bolt (2026-11-26): a short yellow-white lightning dart, three kinks that
-			# jitter as it flies; a boss's is longer with a hard white-hot head (it cannot be shot down)
-			var ad: Vector2 = eb.vel.normalized()
-			var an := Vector2(-ad.y, ad.x)
-			var al: float = 1.6 if eb.get("boss", false) else 1.0
-			var aj: float = 1.0 if fmod(time_alive * 14.0 + float(eb.ph), 2.0) < 1.0 else -1.0
-			var apts := PackedVector2Array([eb.pos - ad * 17.0 * al, eb.pos - ad * 10.0 * al + an * 4.0 * aj, eb.pos - ad * 4.0 * al - an * 4.0 * aj, eb.pos + ad * 3.0 * al + an * 2.5 * aj, eb.pos + ad * 8.0 * al])
-			draw_polyline(apts, Color(1.0, 0.91, 0.23, 0.35), 5.5 + al, true)
-			draw_polyline(apts, Color(1.0, 0.91, 0.23), 2.6 + 0.6 * al, true)
-			draw_polyline(apts, Color(1.0, 0.99, 0.91), 1.2, true)
-			if eb.get("boss", false):
-				var atip: Vector2 = eb.pos + ad * 8.0 * al
-				draw_colored_polygon(PackedVector2Array([atip + ad * 8.0, atip + an * 5.5, atip - ad * 6.0, atip - an * 5.5]), Color(1.0, 0.99, 0.88))
-				draw_polyline(PackedVector2Array([atip + ad * 8.0, atip + an * 5.5, atip - ad * 6.0, atip - an * 5.5, atip + ad * 8.0]), Color(1.0, 0.91, 0.23, 0.95), 1.4, true)
-			continue
-		if eb.get("kind", "") == "shard":
-			if _bfx_shot("shard", eb):   # Luna s splinter of crystal light (fx/boss/shard.png)
-				continue
-			# a Lancer's shard (2026-11-26): a thin violet splinter with a white-pink point and a pink tail,
-			# flying straight; a boss's is longer (it cannot be shot down)
-			var sd: Vector2 = eb.vel.normalized()
-			var sl: float = 1.7 if eb.get("boss", false) else 1.0
-			draw_line(eb.pos - sd * 16.0 * sl, eb.pos + sd * 3.0, Color(1.0, 0.27, 0.78, 0.35), 5.0 + sl, true)
-			draw_line(eb.pos - sd * 9.0 * sl, eb.pos + sd * 6.0 * sl, Color(0.65, 0.3, 1.0), 2.4 + 0.8 * sl, true)
-			draw_line(eb.pos - sd * 2.0, eb.pos + sd * 7.0 * sl, Color(1.0, 0.88, 0.97), 1.6, true)
-			if eb.get("boss", false):
-				# a hard white-pink crystal point at its head in place of the plain circle (it still reads as "cannot be shot down")
-				var sn := Vector2(-sd.y, sd.x)
-				var tip: Vector2 = eb.pos + sd * 5.0
-				draw_colored_polygon(PackedVector2Array([tip + sd * 9.0, tip + sn * 5.5, tip - sd * 6.0, tip - sn * 5.5]), Color(1.0, 0.8, 0.96))
-				draw_polyline(PackedVector2Array([tip + sd * 9.0, tip + sn * 5.5, tip - sd * 6.0, tip - sn * 5.5, tip + sd * 9.0]), Color(1, 1, 1, 0.9), 1.2, true)
-			continue
-		if eb.get("kind", "") == "rivet":
-			if _p2.has("shot_rivet"):
-				_p2_shot("shot_rivet", eb, 13.0, 0.3, false, 0.0)
-				continue
-			# a Rivet Gun's rivet (dev198): a short steel dart with a cyan tail, flying straight
-			var rd: Vector2 = eb.vel.normalized()
-			draw_line(eb.pos - rd * 14.0, eb.pos + rd * 4.0, Color(0.3, 0.9, 1.0, 0.35), 5.0, true)
-			draw_line(eb.pos - rd * 10.0, eb.pos + rd * 5.0, Color(0.8, 0.85, 0.9), 2.5, true)
-			Backdrop.dot(self, eb.pos + rd * 5.0, 2.2, Color(0.6, 1.0, 1.0))
-			continue
-		if eb.get("kind", "") == "goo":
-			# Luna's goo glob (it travels toward the top of its picture), wobbling as it flies
-			var gd: Vector2 = eb.vel.normalized()
-			var wob: float = sin(time_alive * 14.0 + float(eb.ph))
-			var gt: Texture2D = _tex["goo"]
-			var gh := 22.0
-			var gw: float = gh * gt.get_width() / gt.get_height()
-			draw_set_transform(eb.pos, gd.angle() + PI / 2.0, Vector2(1.0 - 0.08 * wob, 1.0 + 0.08 * wob))
-			draw_texture_rect(gt, Rect2(-gw * 0.5, -gh * 0.3, gw, gh), false)
-			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-		else:
-			Backdrop.dot(self, eb.pos, 5, Color(1.0, 0.2, 0.6, 0.5))
-			Backdrop.dot(self, eb.pos, 2.5, Color(1.0, 0.8, 0.9))
-	_draw_lava_pools()
-	_draw_fire_patches()   # burning patches under the bugs (dev209)
 	_draw_poison()
 	_draw_special_solid()
 	# enemies
@@ -6512,6 +6421,7 @@ func _draw() -> void:
 			fx0 = clampf(fx0, 8.0, FIELD_W - tw - 8.0)
 		draw_string(title_font if big else hud_font, Vector2(fx0, f.pos.y), f.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 18 if big else 14, Color(f.col, clampf(f.life * 1.5, 0.0, 1.0)))
 	_hc.queue_redraw()   # the top bar lives on its own layer above the pilot (_hc)
+	_eb_layer.queue_redraw()
 	_fx.queue_redraw()
 
 # the gems' glitter lines are noted while the gems are drawn and put on screen together after them
@@ -6532,13 +6442,141 @@ func _glints_out() -> void:
 
 # an enemy shot from Luna s effects pack 2: painted flying UP its picture, turned to the way it flies;
 # `anchor` = how far down the picture the shot s middle sits; `flip` = the picture s bottom leads
-func _p2_shot(name: String, eb: Dictionary, w: float, anchor: float, flip: bool = false, wobble: float = 0.07) -> void:
+# THE ENEMY SHOTS (2026-12-03, REVIEW-gameplay-polish.md): drawn on their own layer (_eb_layer, a child after the hero
+# and before the light layer), so a shot is above the bugs, the burning ground and the hero, and under the light
+# layer and the HUD. Before, the bugs, Ember's fire and the hero himself hid a glob in the last metres before it hit.
+func _draw_eb_layer() -> void:
+	_cv = _eb_layer
+	_draw_enemy_shots(_eb_layer)
+	_cv = self
+
+func _draw_enemy_shots(c: CanvasItem) -> void:
+	for eb in enemy_bullets:
+		if eb.get("kind", "") == "spine":   # the Thornwing's venom spine (THORNWING block)
+			_thorn_draw_spine(c, eb)
+			continue
+		if eb.get("kind", "") == "bossgoo":
+			if _p2.has("shot_bossgoo"):
+				_p2_shot(c, "shot_bossgoo", eb, 24.0, 0.34)
+				continue
+			# the Hive Mother's own goo: bigger and brighter than a Spitter's, with a hard white rim (it cannot be shot down)
+			var bd: Vector2 = eb.vel.normalized()
+			c.draw_line(eb.pos - bd * 18.0, eb.pos, Color(1.0, 0.35, 0.8, 0.3), 7.0, true)
+			Backdrop.dot(c, eb.pos, 7.5, Color(0.85, 0.2, 0.7, 0.95))
+			Backdrop.dot(c, eb.pos, 3.5, Color(1.0, 0.85, 0.95))
+			c.draw_arc(eb.pos, 8.5 + 1.0 * sin(time_alive * 14.0 + float(eb.ph)), 0.0, TAU, 18, Color(1, 1, 1, 0.75), 1.4, true)
+			continue
+		if eb.get("kind", "") == "poison":
+			if _p2.has("shot_poison"):   # (her glob sits at the BOTTOM of the picture with the mist rising off it: the bottom leads)
+				_p2_shot(c, "shot_poison", eb, 30.0, 0.74, true)
+				continue
+			# the Hive Mother's poison glob: a big green drop with a bubbling skin and a trail
+			var pd: Vector2 = eb.vel.normalized()
+			var pw: float = 1.0 + 0.12 * sin(time_alive * 12.0 + float(eb.ph))
+			c.draw_line(eb.pos - pd * 22.0, eb.pos, Color(0.4, 1.0, 0.3, 0.3), 9.0, true)
+			Backdrop.dot(c, eb.pos, 10.0 * pw, Color(0.25, 0.75, 0.2, 0.9))
+			Backdrop.dot(c, eb.pos + Vector2(-2.5, -3.0), 4.0, Color(0.75, 1.0, 0.55, 0.9))
+			c.draw_arc(eb.pos, 12.5 * pw, 0.0, TAU, 20, Color(0.6, 1.0, 0.4, 0.6), 1.5, true)
+			continue
+		if eb.get("kind", "") == "lava":
+			if _p2.has("shot_lava"):
+				_p2_shot(c, "shot_lava", eb, 19.0, 0.42)
+				continue
+			# a Spitfire's lava glob (2026-11-10): a white-hot drop with an orange skin and a short trail
+			var ld: Vector2 = eb.vel.normalized()
+			c.draw_line(eb.pos - ld * 16.0, eb.pos, Color(1.0, 0.45, 0.1, 0.35), 6.0, true)
+			Backdrop.dot(c, eb.pos, 6.5 + 0.8 * sin(time_alive * 16.0 + float(eb.ph)), Color(1.0, 0.42, 0.1, 0.85))
+			Backdrop.dot(c, eb.pos + ld * 1.5, 3.4, Color(1.0, 0.92, 0.6))
+			continue
+		if eb.get("kind", "") == "laser":
+			if _bfx_shot("laser", eb):   # Luna s bar of red light (fx/boss/laser.png), on the light layer
+				continue
+			# a Gunner's shot (2026-11-26): a short straight red dart with a pale pink-white middle, no
+			# wobble (a machine's shot); a boss's is longer with a hard pale head (it cannot be shot down)
+			var zd: Vector2 = eb.vel.normalized()
+			var zl: float = 1.6 if eb.get("boss", false) else 1.0
+			c.draw_line(eb.pos - zd * 15.0 * zl, eb.pos + zd * 6.0 * zl, Color(1.0, 0.16, 0.24, 0.35), 5.5 + zl, true)
+			c.draw_line(eb.pos - zd * 12.0 * zl, eb.pos + zd * 6.0 * zl, Color(1.0, 0.16, 0.24), 2.6 + 0.6 * zl, true)
+			c.draw_line(eb.pos - zd * 6.0 * zl, eb.pos + zd * 5.0 * zl, Color(1.0, 0.88, 0.9), 1.2, true)
+			if eb.get("boss", false):
+				var zn := Vector2(-zd.y, zd.x)
+				var ztip: Vector2 = eb.pos + zd * 6.0 * zl
+				c.draw_colored_polygon(PackedVector2Array([ztip + zd * 9.0, ztip + zn * 5.5, ztip - zd * 6.0, ztip - zn * 5.5]), Color(1.0, 0.9, 0.92))
+				c.draw_polyline(PackedVector2Array([ztip + zd * 9.0, ztip + zn * 5.5, ztip - zd * 6.0, ztip - zn * 5.5, ztip + zd * 9.0]), Color(1.0, 0.16, 0.24, 0.95), 1.4, true)
+			continue
+		if eb.get("kind", "") == "crescent":
+			_draw_crescent(eb.pos, Vector2(eb.vel).normalized(), 1.0)
+			continue
+		if eb.get("kind", "") == "orb":
+			_draw_orb(eb.pos, ORB_BIG_R if eb.get("big", false) else ORB_R, float(eb.ph), 1.0)
+			continue
+		if eb.get("kind", "") == "arc":
+			if _bfx_shot("arc", eb):   # Luna s bolt (fx/boss/arc.png)
+				continue
+			# an Arc Caster's bolt (2026-11-26): a short yellow-white lightning dart, three kinks that
+			# jitter as it flies; a boss's is longer with a hard white-hot head (it cannot be shot down)
+			var ad: Vector2 = eb.vel.normalized()
+			var an := Vector2(-ad.y, ad.x)
+			var al: float = 1.6 if eb.get("boss", false) else 1.0
+			var aj: float = 1.0 if fmod(time_alive * 14.0 + float(eb.ph), 2.0) < 1.0 else -1.0
+			var apts := PackedVector2Array([eb.pos - ad * 17.0 * al, eb.pos - ad * 10.0 * al + an * 4.0 * aj, eb.pos - ad * 4.0 * al - an * 4.0 * aj, eb.pos + ad * 3.0 * al + an * 2.5 * aj, eb.pos + ad * 8.0 * al])
+			c.draw_polyline(apts, Color(1.0, 0.91, 0.23, 0.35), 5.5 + al, true)
+			c.draw_polyline(apts, Color(1.0, 0.91, 0.23), 2.6 + 0.6 * al, true)
+			c.draw_polyline(apts, Color(1.0, 0.99, 0.91), 1.2, true)
+			if eb.get("boss", false):
+				var atip: Vector2 = eb.pos + ad * 8.0 * al
+				c.draw_colored_polygon(PackedVector2Array([atip + ad * 8.0, atip + an * 5.5, atip - ad * 6.0, atip - an * 5.5]), Color(1.0, 0.99, 0.88))
+				c.draw_polyline(PackedVector2Array([atip + ad * 8.0, atip + an * 5.5, atip - ad * 6.0, atip - an * 5.5, atip + ad * 8.0]), Color(1.0, 0.91, 0.23, 0.95), 1.4, true)
+			continue
+		if eb.get("kind", "") == "shard":
+			if _bfx_shot("shard", eb):   # Luna s splinter of crystal light (fx/boss/shard.png)
+				continue
+			# a Lancer's shard (2026-11-26): a thin violet splinter with a white-pink point and a pink tail,
+			# flying straight; a boss's is longer (it cannot be shot down)
+			var sd: Vector2 = eb.vel.normalized()
+			var sl: float = 1.7 if eb.get("boss", false) else 1.0
+			c.draw_line(eb.pos - sd * 16.0 * sl, eb.pos + sd * 3.0, Color(1.0, 0.27, 0.78, 0.35), 5.0 + sl, true)
+			c.draw_line(eb.pos - sd * 9.0 * sl, eb.pos + sd * 6.0 * sl, Color(0.65, 0.3, 1.0), 2.4 + 0.8 * sl, true)
+			c.draw_line(eb.pos - sd * 2.0, eb.pos + sd * 7.0 * sl, Color(1.0, 0.88, 0.97), 1.6, true)
+			if eb.get("boss", false):
+				# a hard white-pink crystal point at its head in place of the plain circle (it still reads as "cannot be shot down")
+				var sn := Vector2(-sd.y, sd.x)
+				var tip: Vector2 = eb.pos + sd * 5.0
+				c.draw_colored_polygon(PackedVector2Array([tip + sd * 9.0, tip + sn * 5.5, tip - sd * 6.0, tip - sn * 5.5]), Color(1.0, 0.8, 0.96))
+				c.draw_polyline(PackedVector2Array([tip + sd * 9.0, tip + sn * 5.5, tip - sd * 6.0, tip - sn * 5.5, tip + sd * 9.0]), Color(1, 1, 1, 0.9), 1.2, true)
+			continue
+		if eb.get("kind", "") == "rivet":
+			if _p2.has("shot_rivet"):
+				_p2_shot(c, "shot_rivet", eb, 13.0, 0.3, false, 0.0)
+				continue
+			# a Rivet Gun's rivet (dev198): a short steel dart with a cyan tail, flying straight
+			var rd: Vector2 = eb.vel.normalized()
+			c.draw_line(eb.pos - rd * 14.0, eb.pos + rd * 4.0, Color(0.3, 0.9, 1.0, 0.35), 5.0, true)
+			c.draw_line(eb.pos - rd * 10.0, eb.pos + rd * 5.0, Color(0.8, 0.85, 0.9), 2.5, true)
+			Backdrop.dot(c, eb.pos + rd * 5.0, 2.2, Color(0.6, 1.0, 1.0))
+			continue
+		if eb.get("kind", "") == "goo":
+			# Luna's goo glob (it travels toward the top of its picture), wobbling as it flies
+			var gd: Vector2 = eb.vel.normalized()
+			var wob: float = sin(time_alive * 14.0 + float(eb.ph))
+			var gt: Texture2D = _tex["goo"]
+			var gh := 22.0
+			var gw: float = gh * gt.get_width() / gt.get_height()
+			c.draw_set_transform(eb.pos, gd.angle() + PI / 2.0, Vector2(1.0 - 0.08 * wob, 1.0 + 0.08 * wob))
+			c.draw_texture_rect(gt, Rect2(-gw * 0.5, -gh * 0.3, gw, gh), false)
+			c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		else:
+			Backdrop.dot(c, eb.pos, 5, Color(1.0, 0.2, 0.6, 0.5))
+			Backdrop.dot(c, eb.pos, 2.5, Color(1.0, 0.8, 0.9))
+	c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+func _p2_shot(c: CanvasItem, name: String, eb: Dictionary, w: float, anchor: float, flip: bool = false, wobble: float = 0.07) -> void:
 	var t: Texture2D = _p2[name]
 	var h: float = w * t.get_height() / t.get_width()
 	var wob: float = wobble * sin(time_alive * 14.0 + float(eb.get("ph", 0.0)))
-	draw_set_transform(eb.pos, Vector2(eb.vel).angle() + (-PI / 2.0 if flip else PI / 2.0), Vector2(1.0 - wob, 1.0 + wob))
-	draw_texture_rect(t, Rect2(-w * 0.5, -h * anchor, w, h), false)
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	c.draw_set_transform(eb.pos, Vector2(eb.vel).angle() + (-PI / 2.0 if flip else PI / 2.0), Vector2(1.0 - wob, 1.0 + wob))
+	c.draw_texture_rect(t, Rect2(-w * 0.5, -h * anchor, w, h), false)
+	c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 func _draw_enemy(e: Dictionary) -> void:
 	if e.type == "crate":   # a supply drop
@@ -6592,6 +6630,8 @@ func _draw_enemy(e: Dictionary) -> void:
 	var a: float = clampf((e.pos.y - 60.0) / 50.0, 0.15, 1.0) if not e.has("enter") else 1.0   # fades in as it enters (a planet boss making her entrance is solid from the start)
 	EnemyRig.tint = _status_tint(e)   # icy blue when slowed or frozen, red-orange when burning (dev209)
 	var sac_k := -1.0   # the Spitter's sac / the Rivet Gun's pod: fills over the cycle, empties on the shot
+	var warn_k := -1.0   # the spit warning's ring, 0 -> 1 as it closes (-1 = none)
+	var warn_col := Color.WHITE
 	if e.type == "spitter" or e.type == "rivet" or e.type == "spitfire" or e.type == "lancer" or e.type == "arcer" or e.type == "gunner":
 		# the sac swells before it spits and settles right after, on smooth ramps
 		var every: float = float(def.fire_every)
@@ -6605,10 +6645,9 @@ func _draw_enemy(e: Dictionary) -> void:
 		# the spit telegraph (dev168, Archero-style fairness): a third of a second before a
 		# glob, the sac flashes and a ring closes on the mouth, so you can see it coming and move
 		if float(e.fire_t) < SPIT_WARN and e.pos.y > 40.0:
-			var wk: float = 1.0 - float(e.fire_t) / SPIT_WARN
+			warn_k = 1.0 - float(e.fire_t) / SPIT_WARN   # (its ring is drawn over the body, below: the body hid half of it)
+			warn_col = scol
 			bright = maxf(bright, 1.0 + 0.7 * (0.5 + 0.5 * sin(e.t * 40.0)))
-			var mouth := _muzzle_of(e, size * 1.35, ang)
-			draw_arc(mouth, size * (0.6 - 0.4 * wk), 0.0, TAU, 24, Color(scol.lerp(Color(1.0, 0.45, 0.6), 0.5), 0.3 + 0.5 * wk), 2.0)
 	# SMALL BUGS READ ON A DARK SKY (Rudy 2026-12-02: the small ones were dark specks): a soft cool light behind every
 	# small enemy, one batched dot (Backdrop.dot), so the silhouette stands out without a new picture
 	if size < SMALL_GLOW_AT and not is_bs and a > 0.05:
@@ -6636,6 +6675,9 @@ func _draw_enemy(e: Dictionary) -> void:
 	else:
 		EnemyRig.draw_bug(self, e.type, e.pos, size, time_alive, float(e.ph), ang, fold, 1.0 + float(e.speed) / 150.0, a, float(e.get("stretch_s", 0.0)), e.vel.angle(), bright, sac_k)
 	EnemyRig.tint = Color.WHITE
+	if warn_k >= 0.0:   # the spit telegraph's ring, over the body, closing on the very point the shot leaves from (_muzzle_of at def.size * 1.35, as the shot)
+		var mouth := _muzzle_of(e, float(def.size) * 1.35, ang)
+		draw_arc(mouth, size * (0.6 - 0.4 * warn_k), 0.0, TAU, 24, Color(warn_col.lerp(Color(1.0, 0.45, 0.6), 0.5), 0.3 + 0.5 * warn_k), 2.0)
 	_draw_status(e, size)
 	_draw_variant(e, size)
 	_draw_runner(e, size)
@@ -6707,7 +6749,7 @@ func _update_shards(delta: float) -> void:
 		if sh.life <= 0.0:
 			continue
 		sh.vel.y += 480.0 * delta
-		sh.vel.x *= 0.985
+		sh.vel.x *= pow(0.985, delta * 60.0)   # (per second, as at 60 fps)
 		sh.pos += sh.vel * delta
 		sh.rot += sh.spin * delta
 		live.append(sh)
@@ -7360,6 +7402,8 @@ func _toggle_cards() -> void:
 
 # The first time a player reaches a planet (its first stage), a comms message from base
 # says where they are; the battle waits until they tap Launch. Save "areas_briefed".
+var _brief_panel: Control = null   # the planet briefing while it shows: it holds the fight itself (paused), outside the pause menu
+
 func _maybe_brief() -> void:
 	if _preview or run_mode:   # (an Expedition names no planet: no briefing)
 		return
@@ -7411,11 +7455,13 @@ func _maybe_brief() -> void:
 	go.custom_minimum_size = Vector2(0, 46)
 	go.pressed.connect(func():
 		paused = false
+		_brief_panel = null
 		panel.queue_free())
 	v.add_child(go)
 	box.add_child(v)
 	panel.add_child(box)
 	add_child(panel)
+	_brief_panel = panel   # (the phone's Back leaves the briefing alone: _toggle_pause)
 	# the message types itself out, like a radio transmission
 	var full: String = a.brief
 	box.modulate.a = 0.0
@@ -8503,7 +8549,7 @@ func _hevo_tick2(delta: float) -> void:
 			_beam_k += delta
 			if _beam_k >= 0.1:
 				_beam_k = 0.0
-				var bx: float = _muzzle_world().x
+				var bx: float = _muzzle_at(0).x
 				for e in enemies:
 					if float(e.hp) > 0.0 and _can_hurt(e) and float(e.pos.y) < soldier_pos.y and absf(float(e.pos.x) - bx) < BEAM_W + float(e.r):
 						_hevo_hurt(e, _hevo_shot() * 0.8 * _evo_k("railstorm") * (BOSS_BEAM if _is_boss(e) else 1.0), "railstorm")
@@ -8583,7 +8629,7 @@ func _p1_strip(tex: Texture2D, length: float, width: float, scroll: float, col: 
 
 func _hevo_draw2() -> void:
 	if _beam_t > 0.0:
-		var m: Vector2 = _muzzle_world()
+		var m: Vector2 = _muzzle_at(0)
 		var k: float = clampf(_beam_t / BEAM_T, 0.0, 1.0)
 		var w: float = BEAM_W * (0.55 + 0.45 * sin(k * PI)) * (1.0 + 0.12 * sin(time_alive * 40.0))
 		var el: Color = Heroes.element_color(Heroes.element_of(_hero_id))
@@ -8601,7 +8647,7 @@ func _hevo_draw2() -> void:
 			draw_rect(Rect2(m.x - w * 0.35, 0.0, w * 0.7, m.y), Color(1, 1, 1, 0.9))
 			Backdrop.dot(self, m, w * 1.5, Color(1, 1, 1, 0.7))
 	elif _railstorm and _beam_cd < 0.6 and not enemies.is_empty():   # the half second before: a thin line shows where it will go
-		var m2: Vector2 = _muzzle_world()
+		var m2: Vector2 = _muzzle_at(0)
 		draw_line(m2, Vector2(m2.x, 0.0), Color(1, 1, 1, 0.25), 1.0)
 	if _wall_t > 0.0:
 		var a: float = clampf(_wall_t / 0.4, 0.0, 1.0) * clampf((WALL_T - _wall_t) / 0.2, 0.0, 1.0)
@@ -9084,6 +9130,10 @@ func _update_supply(delta: float) -> void:
 			Sfx.play("card_open")
 	if _supply_pending and not picking:
 		_supply_pending = false
+		if _outro_t >= 0.0:   # a crate broken with the last bug: the fight is over, so no choice stops the winning flight;
+			_coins_f += 60.0 + 12.0 * stage   # it pays its Bounty purse, the one offer that still means anything
+			coins_earned = int(_coins_f)
+			return
 		_open_supply()
 
 # the crate: Luna's Uncommon chest, swaying, with a thin health line under it
@@ -10968,7 +11018,7 @@ func _thorn_tick(delta: float) -> void:
 				stat_thorn.wall_hits = int(stat_thorn.get("wall_hits", 0)) + 1
 				_poison_t = POISON_T
 			_burst(soldier_pos, 14.0, Color(0.5, 1.0, 0.35), 10)
-		if not alive or float(w.y) > BASE_Y - DOME_RY - 16.0:   # it thins away above the dome (the base is not its target), or once the Thornwing is gone; a thinning wall no longer hurts
+		if not alive or (float(w.y) > BASE_Y - DOME_RY - 16.0 and float(w.y) > soldier_pos.y + THORN_WALL_H):   # it thins away above the dome once it is past him (the base is not its target), or once the Thornwing is gone; a thinning wall no longer hurts
 			w.fade = float(w.fade) - delta * 2.5
 		if float(w.fade) > 0.0:
 			keep.append(w)
@@ -11050,13 +11100,13 @@ func _thorn_draw_walls() -> void:
 			draw_line(Vector2(gx, y - THORN_WALL_H * 0.75), Vector2(gx, y + THORN_WALL_H * 0.75), Color(0.85, 1.0, 0.6, 0.9 * a), 2.5, true)
 
 # a venom spine: a gold needle with a green tip and a thin white core (a boss shot: it cannot be shot down)
-func _thorn_draw_spine(eb: Dictionary) -> void:
+func _thorn_draw_spine(c: CanvasItem, eb: Dictionary) -> void:
 	var d: Vector2 = Vector2(eb.vel).normalized()
 	var p: Vector2 = eb.pos
-	Backdrop.dot(self, p, 11.0, Color(0.5, 1.0, 0.3, 0.3))
-	draw_line(p - d * 28.0, p - d * 5.0, Color(0.9, 0.72, 0.3, 0.95), 4.2, true)
-	draw_line(p - d * 9.0, p + d * 6.0, Color(0.6, 1.0, 0.4), 5.0, true)
-	draw_line(p - d * 22.0, p + d * 4.0, Color(1.0, 1.0, 0.9, 0.8), 1.3, true)
+	Backdrop.dot(c, p, 11.0, Color(0.5, 1.0, 0.3, 0.3))
+	c.draw_line(p - d * 28.0, p - d * 5.0, Color(0.9, 0.72, 0.3, 0.95), 4.2, true)
+	c.draw_line(p - d * 9.0, p + d * 6.0, Color(0.6, 1.0, 0.4), 5.0, true)
+	c.draw_line(p - d * 22.0, p + d * 4.0, Color(1.0, 1.0, 0.9, 0.8), 1.3, true)
 
 func _dbg_thorn(what: String = "spines") -> void:   # capture hook: CAP_CALL="_dbg_thorn|spines" or "_dbg_thorn|wall" (or "fan" / "walldrift": the attack under way)
 	wave_spawn_t = 99.0
@@ -11115,9 +11165,10 @@ func _draw_crescent(p: Vector2, d: Vector2, a: float) -> void:
 	var c: Vector2 = p - d * rad * 0.59   # so the ends of the bow are CRES_W apart and its front is at p + a little
 	var mid: float = d.angle()
 	var half: float = asin(clampf(CRES_W * 0.5 / rad, 0.0, 1.0))
-	draw_arc(c, rad, mid - half, mid + half, 28, Color(1.0, 0.27, 0.78, 0.3 * a), 9.0, true)
-	draw_arc(c, rad, mid - half, mid + half, 28, Color(0.72, 0.36, 1.0, 0.95 * a), 4.0, true)
-	draw_arc(c, rad, mid - half * 0.94, mid + half * 0.94, 28, Color(1.0, 0.93, 1.0, a), 1.5, true)
+	var cv: CanvasItem = _cv if _cv != null else self   # (the shot layer while the shots are drawn, else the fight itself)
+	cv.draw_arc(c, rad, mid - half, mid + half, 28, Color(1.0, 0.27, 0.78, 0.3 * a), 9.0, true)
+	cv.draw_arc(c, rad, mid - half, mid + half, 28, Color(0.72, 0.36, 1.0, 0.95 * a), 4.0, true)
+	cv.draw_arc(c, rad, mid - half * 0.94, mid + half * 0.94, 28, Color(1.0, 0.93, 1.0, a), 1.5, true)
 
 # what shows while a signature move builds and runs (called from _draw_boss_warn)
 func _draw_boss_sig(e: Dictionary, col: Color) -> void:
@@ -11281,12 +11332,13 @@ func _draw_orb(p: Vector2, r: float, ph: float, a: float) -> void:
 	if _bfx.has("orb_0"):
 		_bfx_add({"k": "orb", "pos": p, "r": r, "ph": ph, "a": a})
 		return
-	draw_circle(p, r * 1.7, Color(1.0, 0.91, 0.23, 0.12 * a))
-	draw_circle(p, r * 1.25, Color(1.0, 0.91, 0.23, 0.22 * a))
-	draw_circle(p, r, Color(1.0, 0.86, 0.2, 0.95 * a))
-	draw_circle(p, r * 0.68, Color(1.0, 0.97, 0.72, a))
-	draw_circle(p, r * 0.36, Color(1, 1, 1, a))
-	draw_arc(p, r, 0.0, TAU, 28, Color(1.0, 0.99, 0.9, 0.9 * a), 1.2, true)
+	var cv: CanvasItem = _cv if _cv != null else self   # (the shot layer while the shots are drawn, else the fight itself)
+	cv.draw_circle(p, r * 1.7, Color(1.0, 0.91, 0.23, 0.12 * a))
+	cv.draw_circle(p, r * 1.25, Color(1.0, 0.91, 0.23, 0.22 * a))
+	cv.draw_circle(p, r, Color(1.0, 0.86, 0.2, 0.95 * a))
+	cv.draw_circle(p, r * 0.68, Color(1.0, 0.97, 0.72, a))
+	cv.draw_circle(p, r * 0.36, Color(1, 1, 1, a))
+	cv.draw_arc(p, r, 0.0, TAU, 28, Color(1.0, 0.99, 0.9, 0.9 * a), 1.2, true)
 	var step: float = floorf(time_alive * 16.0)
 	for i in 4:   # forks: each a three-point kink that jumps to a new place sixteen times a second
 		var h: float = fposmod(sin((step + float(i) * 7.3 + ph) * 12.9898) * 43758.5453, 1.0)
@@ -11295,7 +11347,7 @@ func _draw_orb(p: Vector2, r: float, ph: float, a: float) -> void:
 		var n := Vector2(-d.y, d.x)
 		var p0: Vector2 = p + d * r * 0.5
 		var pts := PackedVector2Array([p0, p0 + d * r * 0.55 + n * r * 0.3 * (1.0 if i % 2 == 0 else -1.0), p0 + d * r * (1.0 + 0.5 * h)])
-		draw_polyline(pts, Color(1.0, 0.99, 0.85, 0.9 * a), 1.3, true)
+		cv.draw_polyline(pts, Color(1.0, 0.99, 0.85, 0.9 * a), 1.3, true)
 
 # her mouth lights before an attack: a ring closing on it, green before poison. The target mark: a thin
 # ring closing on the hero (or on the dome) and a thin line from her, in her own colour; no words.
@@ -11461,7 +11513,7 @@ func _boss_shots_fizzle() -> void:
 	var centre := Vector2(FIELD_W * 0.5, BASE_Y)
 	var keep: Array = []
 	for eb in enemy_bullets:
-		if eb.get("boss", false) and not eb.get("base", false) and Backdrop.inside_field(centre, DOME_RX + 22.0, DOME_RY + 22.0, eb.pos):
+		if eb.get("boss", false) and not eb.get("base", false) and Backdrop.inside_field(centre, DOME_RX + 22.0, DOME_RY + 22.0, eb.pos) and float(eb.pos.y) > soldier_pos.y + 16.0:   # (only once it is past him: a hero sitting on the dome is not out of her reach)
 			_burst(eb.pos, 5.0, Color(0.18, 0.9, 1.0), 3)
 			continue
 		keep.append(eb)
@@ -11509,7 +11561,7 @@ func _boss_move(e: Dictionary, def: Dictionary, delta: float, live: Array) -> vo
 		e.laying -= delta
 	else:
 		e.lay_t -= delta
-		if e.lay_t <= 0.0 and e.pos.y >= 160.0 and not e.has("lock") and int(e.get("atk_left", 0)) <= 0:
+		if e.lay_t <= 0.0 and e.pos.y >= 160.0 and not e.has("lock") and not e.has("sig") and not e.has("charge") and int(e.get("atk_left", 0)) <= 0:   # (never in the middle of her own move: a beam, slash, spiral or the Stormheart's throw froze half done and came back with no warning)
 			e.lay_t = float(def.lay_every) * BOSS_LAY * _planet_boss(BOSS_PLANET_LAY, 1) * (0.66 if e.hp < e.hp_max * 0.5 else 1.0)
 			e.laying = 3.0
 			e.hatched = false
@@ -11748,6 +11800,7 @@ func _boss_scene_hud(e: Dictionary) -> void:
 # true = this function has dealt with her this frame (she stays on the field while it plays).
 const BOSS_DIE_T := 1.3
 const BOSS_DIE_LOOT := 1.9      # seconds after the burst for the rain to fly in
+var _boss_falling := false   # a planet boss is going down (her last health gone, the burst, the rain) with no other boss left: nothing hurts him or the base, no card pick opens (2026-12-03)
 
 func _boss_defeat_step(e: Dictionary, delta: float, live: Array) -> bool:
 	if not e.has("dying"):
@@ -11755,6 +11808,10 @@ func _boss_defeat_step(e: Dictionary, delta: float, live: Array) -> bool:
 			return false
 		e["dying"] = 0.0
 		e["burst_t"] = 0.0
+		_boss_falling = true
+		for o in enemies:   # (a Boss Rush pair: while the other one fights on, the fight goes on as usual)
+			if _is_boss(o) and int(o.id) != int(e.id) and float(o.hp) > 0.0:
+				_boss_falling = false
 		e.erase("lock")
 		e.laying = 0.0
 		enemy_bullets.clear()
@@ -11788,6 +11845,7 @@ func _boss_defeat_step(e: Dictionary, delta: float, live: Array) -> bool:
 		for o in enemies:   # every small bug left dies with her
 			if not _is_boss(o) and o.type != "crate" and float(o.hp) > 0.0:
 				o.hp = 0.0
+				o["boom_kill"] = true   # (it leaves no drip, wreck or spores behind: _kill)
 		wave_queue.clear()
 		_runner_due.clear()
 		_lanes.clear()
@@ -11837,6 +11895,8 @@ func _boss_defeat_step(e: Dictionary, delta: float, live: Array) -> bool:
 		_vacuum_t = maxf(_vacuum_t, 0.3)   # the rain flies to him
 	if since < BOSS_DIE_LOOT and not (since > 1.0 and gems.is_empty()):
 		live.append(e)
+	else:
+		_boss_falling = false   # she is gone: the fight (an Expedition's next wave) is as usual again
 	return true   # (not kept once the rain is in: the wave is over and the stage ends as it does today)
 
 # her own big pieces thrown out with the chunks: wings, claws, arms (the artist's pictures, as they are)
@@ -12526,7 +12586,6 @@ func _dbg_fx6(which: String = "abil") -> void:
 	if which == "watch":
 		_ult_kind = "watch"
 		_ult_live = 99.0
-		_phantoms = 1   # (only so the light layer's ability drawing runs for a hero of the first six)
 		return
 	_ult_kind = "mirror"
 	_ult_live = 99.0
@@ -13357,7 +13416,7 @@ func _hk_tick(delta: float) -> void:
 # STAND-IN LOOKS on the light layer (no art yet): the cone of a blizzard / heat-haze rifle, ghost-flame
 # and ink on the bugs, the abilities, the phantoms
 func _hk_draw() -> void:
-	if _hk == "" and _hk_ab.is_empty() and _phantoms == 0:
+	if _hk == "" and _hk_ab.is_empty() and _phantoms == 0 and not (_ult_live > 0.0 and _ult_kind == "watch"):   # (a Night Watch from Orbit as the wingmate is live while one of the first six is on duty: its ring is drawn)
 		return
 	_fx.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	var cols: Array = Shots.colours(_shot_key)
@@ -13365,13 +13424,13 @@ func _hk_draw() -> void:
 	var glow: Color = cols[1]
 	if _shot_shape == "stream" and Shots.stream_look(_shot_key) == "cone" and time_alive - _hk_fire_t < 0.16 and not picking:
 		var w: Dictionary = _weapon()
-		Shots.draw_cone(_fx, _muzzle_world(), _hk_dir, float(w.get("spread", 0.5)) * 0.5 + 0.12, float(w.get("range", 230.0)) * 1.05, _shot_key, time_alive)
+		Shots.draw_cone(_fx, _muzzle_at(-2), _hk_dir, float(w.get("spread", 0.5)) * 0.5 + 0.12, float(w.get("range", 230.0)) * 1.05, _shot_key, time_alive)
 	if _shot_shape == "stream" and Shots.stream_look(_shot_key) == "ray" and time_alive - _hk_fire_t < 0.4 and not picking:   # it lingers a moment after the last shot (AUTO fires in short bursts: a ray that blinked off between them read as nothing)
-		Shots.draw_ray(_fx, _muzzle_world(), _hk_dir, float(_weapon().get("range", 600.0)), _shot_key, time_alive, clampf(1.0 - (time_alive - _hk_fire_t - 0.12) / 0.28, 0.0, 1.0))
+		Shots.draw_ray(_fx, _muzzle_at(-2), _hk_dir, float(_weapon().get("range", 600.0)), _shot_key, time_alive, clampf(1.0 - (time_alive - _hk_fire_t - 0.12) / 0.28, 0.0, 1.0))
 	if _hk == "blaze" and time_alive - _hk_fire_t < 0.13 and not picking and float(_weapon().get("fan", 0.0)) > 0.0:   # Flame Fans: a short cone of fire from each forearm as he fires
 		var fw: Dictionary = _weapon()
 		for fs in [-1.0, 1.0]:
-			Shots.draw_cone(_fx, _muzzle_world() - _hk_dir.orthogonal() * fs * 11.0, _hk_dir.rotated(fs * 0.06), float(fw.fan) * 0.5 + 0.14, float(fw.get("range", 300.0)) * 0.9, _shot_key, time_alive + fs)
+			Shots.draw_cone(_fx, _muzzle_at(-2) - _hk_dir.orthogonal() * fs * 11.0, _hk_dir.rotated(fs * 0.06), float(fw.fan) * 0.5 + 0.14, float(fw.get("range", 300.0)) * 0.9, _shot_key, time_alive + fs)
 	if time_alive - _echo_t < 0.3 and not picking:   # Echo Shot: the decoy that fired, a shape of light fading out (the look of the Mirror Image phantoms)
 		var ea: float = 1.0 - (time_alive - _echo_t) / 0.3
 		if not _hk_phantom_pic(_echo_at, ea, 0):
@@ -13462,11 +13521,11 @@ func _hk_draw() -> void:
 					_fx.draw_circle(ip, 30.0, Color(glow, 0.06 * ia))
 			"roar":   # a shockwave leaving him
 				var rpic: Array = _ab_pic("roar_wave")
-				if not rpic.is_empty():   # her half ring, as wide as the outer code arc, its bottom middle on him
+				if not rpic.is_empty():   # her ring of fire (open at the bottom), as wide as the outer code arc, its CENTRE on him: the circle sits ROAR_MID of the way down her picture (measured: widest bright row y 235-275 of 445)
 					var rt: Texture2D = rpic[0]
 					var rw: float = (60.0 + 420.0 * k) * 2.0
 					var rh: float = rw * float(rt.get_height()) / float(rt.get_width())
-					_fx.draw_texture_rect(rt, Rect2(soldier_pos.x - rw * 0.5, soldier_pos.y - rh, rw, rh), false, Color(1, 1, 1, (1.0 - k) * 0.9))
+					_fx.draw_texture_rect(rt, Rect2(soldier_pos.x - rw * 0.5, soldier_pos.y - rh * ROAR_MID, rw, rh), false, Color(1, 1, 1, (1.0 - k) * 0.9))
 					continue
 				for i in 3:
 					var rr: float = (60.0 + 420.0 * k) * (1.0 - 0.14 * i)
@@ -13911,3 +13970,30 @@ func _dbg_mx(which: String = "all") -> void:
 	_mx.evolve(0.0)
 	_mx.dust(Vector2(FIELD_W * 0.5, 210.0), Color(0.9, 0.5, 1.0).lerp(Color.WHITE, 0.5))
 	_mx.flare()
+
+# captures (CAP_CALL="_dbg_shot_order", REVIEW-gameplay-polish.md): enemy shots over a row of bugs, over a band of
+# fire and next to the hero, and the Spitters' warning rings closing; again every 0.3 s
+func _dbg_shot_order() -> void:
+	wave_spawn_t = 999.0
+	enemies.clear()
+	soldier_pos = Vector2(240.0, 650.0)
+	for i in 6:
+		var e := _make_enemy("spitter" if i % 2 == 0 else "scout", Vector2(70.0 + 68.0 * i, 440.0))
+		e.erase("variant")
+		e.erase("shield_hp")
+		e.hp_max = 999999.0
+		e.hp = 999999.0
+		e["dummy"] = 90 + i
+		e["home"] = Vector2(e.pos)
+		e.fire_t = 0.2 if i % 2 == 0 else 9.0   # the Spitters' warning ring is closing
+		enemies.append(e)
+	_fire_patches.clear()
+	for i in 3:
+		_fire_patches.append({"pos": Vector2(120.0 + 120.0 * i, 560.0), "life": 99.0, "max": 99.0, "r": 60.0, "ph": float(i)})
+	enemy_bullets.clear()
+	var kinds := ["goo", "lava", "rivet", "poison", "bossgoo", "goo"]
+	for i in 6:
+		enemy_bullets.append({"pos": Vector2(70.0 + 68.0 * i, 446.0), "vel": Vector2(0.0, 1.0), "kind": kinds[i], "ph": float(i), "boss": false})
+		enemy_bullets.append({"pos": Vector2(90.0 + 60.0 * i, 562.0), "vel": Vector2(0.0, 1.0), "kind": kinds[i], "ph": float(i) + 1.0, "boss": false})
+	enemy_bullets.append({"pos": soldier_pos + Vector2(24.0, -6.0), "vel": Vector2(0.0, 1.0), "kind": "goo", "ph": 0.0, "boss": false})
+	get_tree().create_timer(0.3).timeout.connect(_dbg_shot_order)
