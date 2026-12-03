@@ -34,6 +34,11 @@ static func make_view(host: Control, width: float) -> TextureRect:
 	vp.gui_disable_input = true
 	host.add_child(vp)
 	vp.add_child(load("res://battle.tscn").instantiate())
+	# the fight in the window keeps the menus at full rate (no park, no rest cap); the hold drops when vp is freed
+	var tree := Engine.get_main_loop() as SceneTree
+	var mo: Node = tree.root.get_node_or_null("Motion") if tree != null else null
+	if mo != null:
+		mo.call("hold", vp)
 	var tr := TextureRect.new()
 	tr.texture = vp.get_texture()
 	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE

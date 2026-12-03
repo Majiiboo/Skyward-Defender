@@ -233,11 +233,27 @@ func _subtabs() -> void:
 		await _watch("%s idle, before any tab" % tab, -1)
 		var done := {}
 		for round in 2:
-			var btns: Array = page.find_children("*", "Button", true, false).filter(func(b): return (b as Button).has_meta("tab_name") and (b as Button).is_visible_in_tree())
-			for b in btns:
-				var nm := String((b as Button).get_meta("tab_name"))
-				if done.has(nm + str(round)):
+			# (a tab press may rebuild the page and free every button found before it: the old loop crashed on the
+			# freed ones at this line; now the names are read first and each button is found again just before its press)
+			page = _hub.get("_current_view")
+			if page == null or not is_instance_valid(page):
+				break
+			var names: Array = []
+			for b in page.find_children("*", "Button", true, false):
+				if (b as Button).has_meta("tab_name") and (b as Button).is_visible_in_tree():
+					names.append(String((b as Button).get_meta("tab_name")))
+			for nm in names:
+				if done.has(String(nm) + str(round)):
 					continue
-				done[nm + str(round)] = true
-				(b as Button).pressed.emit()
+				done[String(nm) + str(round)] = true
+				page = _hub.get("_current_view")
+				if page == null or not is_instance_valid(page):
+					break
+				var btn: Button = null
+				for b in page.find_children("*", "Button", true, false):
+					if is_instance_valid(b) and (b as Button).has_meta("tab_name") and String((b as Button).get_meta("tab_name")) == String(nm) and (b as Button).is_visible_in_tree():
+						btn = b as Button
+				if btn == null:
+					continue
+				btn.pressed.emit()
 				await _watch("%s > %s" % [tab, nm], -1)
