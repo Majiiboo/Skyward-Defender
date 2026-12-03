@@ -185,10 +185,11 @@ static func card(title: String, text: String, mood: String = "calm", hold: float
 		var pw := who.create_tween()
 		pw.tween_interval(0.6)
 		pw.tween_property(who, "scale", Vector2.ONE, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-		var tm := Timer.new()
-		tm.one_shot = true
-		tm.wait_time = hold
-		tm.autostart = true
-		tm.timeout.connect(close)
-		wrap.add_child(tm))
+		if hold > 0.0:   # (hold <= 0: the card stays until its button: a guide step, Hints.tour)
+			var tm := Timer.new()
+			tm.one_shot = true
+			tm.wait_time = hold
+			tm.autostart = true
+			tm.timeout.connect(close)
+			wrap.add_child(tm))
 	return wrap

@@ -687,6 +687,9 @@ func _show_page(i: int) -> void:
 		get_tree().root.set_meta("hub_tab", "NavGear")   # Back returns to Home on the Heroes tab (with its bar)
 		UIKit.go(self, "res://forge.tscn")
 		return
+	if i != 0 and Hints.tour_on(self) != null:   # the element guide is about the Hero tab: it ends when he leaves it
+		Hints.tour_on(self).queue_free()
+		remove_meta("tour")
 	_pilot_box.visible = i == 0
 	_turret_box.visible = i == 1
 	_drone_box.visible = i == 2
@@ -1733,7 +1736,7 @@ func _page_tips(i: int) -> void:
 	# first boss), the hand points at his element badge; it goes before the one-line hints
 	if i == 0 and Unlocks.open(sv, "elements") and Hints.tour_due(sv, "hero_element"):
 		var eb := _hero_tags.get_node_or_null("HeroElement") if _hero_tags != null else null
-		if eb != null and Hints.tour(self, "hero_element", {"element": eb}):
+		if eb != null and Hints.tour(self, "hero_element", {"element": eb, "pic": UIKit.element_icon(String(eb.get_meta("el", "ion")))}):
 			return
 	Hints.show(self, hl)
 
@@ -2055,6 +2058,7 @@ func _paint_hero_clean(id: String, own: bool) -> void:
 	# elements"; ElementsChart "All elements": where he hits harder, his essence, where it drops)
 	var ei := Button.new()
 	ei.name = "HeroElement"
+	ei.set_meta("el", el)   # (the guide shows HIS element's picture: Hints.tour "pic")
 	ei.focus_mode = Control.FOCUS_NONE
 	var eh := UIKit.iconed(UIKit.element_icon(el), Heroes.element_name(el), 12, UIKit.TEXT, 20.0)
 	eh.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -3070,9 +3074,9 @@ func _weapons_screen(old: Control = null) -> void:
 	# does his element help on the stage picked on Home (Heroes.element_mult)
 	var st_mult := Heroes.element_mult(eq_el, int(sdata.get("selected_stage", sdata.get("stage_unlocked", 1))))
 	if st_mult > 1.0:
-		bar.add_child(UIKit.chip("ADVANTAGE", Color(0.45, 0.95, 0.55)))
+		bar.add_child(UIKit.chip("STRONG HERE", Color(0.45, 0.95, 0.55)))
 	elif st_mult < 1.0:
-		bar.add_child(UIKit.chip("RESISTED", Color(1.0, 0.45, 0.45)))
+		bar.add_child(UIKit.chip("WEAK HERE", Color(1.0, 0.45, 0.45)))
 	if _chip_note != "":   # a chip just went in or came out: say so once, beside the numbers
 		var cn := UIKit.label(_chip_note, 13, Color(0.5, 1.0, 0.6) if _chip_note.begins_with("+") else UIKit.MUTED)
 		bar.add_child(cn)

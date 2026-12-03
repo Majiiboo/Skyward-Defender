@@ -203,6 +203,7 @@ func _ready() -> void:
 	_note = UIKit.label("", 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
 	_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	sv.add_child(_note)
+	sv.move_child(_note, 0)   # above the shelf: the recipe's one line of what it is for is never cut off at the gold button
 	# 5. the one gold button (Craft: minus and plus beside it)
 	var bot := HBoxContainer.new()
 	bot.add_theme_constant_override("separation", 8)
@@ -730,7 +731,7 @@ func _paint_tiles() -> void:
 		var tl: Dictionary = _tiles[id]
 		tl["col"] = _col(pk)
 		(tl.pic as TextureRect).texture = _tex(pk)
-		(tl.name as Label).text = Materials.name_of(pk)
+		(tl.name as Label).text = "Essence" if pk.begins_with("ess_") else Materials.name_of(pk)   # (which essence: the line under the machine)
 		var own := _tile_n(id, pk)
 		_tile_look(tl, _col(pk), id == _recipe, not Materials.can_craft(d, r), "x%s" % UIKit.num(own), own <= 0)
 		(tl.need as Control).visible = _recipe_needed(r)
@@ -755,7 +756,7 @@ func _plan(why: Array = []) -> Dictionary:
 	var cell_free := h_cell - int(nd.get("cell", 0))
 	if core_short > 0 and cell_free >= Parts.MERGE_COST:
 		out["cell"] = mini(core_short, cell_free / Parts.MERGE_COST)
-	var cell_short := int(nd.get("cell", 0)) + int(out.get("cell", 0)) * Parts.MERGE_COST - h_cell
+	var cell_short := int(nd.get("cell", 0)) + core_short * Parts.MERGE_COST - h_cell   # (all the Cells the level and its missing Cores take: Alloy now, Cores on the next tap)
 	var alloy_free := h_alloy - int(nd.get("alloy", 0))
 	if cell_short > 0 and alloy_free >= Parts.MERGE_COST:
 		out["alloy"] = mini(cell_short, alloy_free / Parts.MERGE_COST)   # (one set of Alloy makes one Cell)
@@ -765,13 +766,16 @@ func _plan(why: Array = []) -> Dictionary:
 			bits.append(_n_name("core", int(out.cell)))
 		if out.has("alloy"):
 			bits.append(_n_name("cell", int(out.alloy)))
-		why.append("Makes the %s %s weapon Lv.%d is short of." % [" and ".join(bits), _whose(_duty()), _weapon_lv() + 1])
+		if core_short > int(out.get("cell", 0)):   # the Cores themselves come on the next tap, from these Cells
+			why.append("Cells first: %s weapon Lv.%d is short of %s." % [_whose(_duty()), _weapon_lv() + 1, _n_name("core", core_short)])
+		else:
+			why.append("Makes the %s %s weapon Lv.%d is short of." % [" and ".join(bits), _whose(_duty()), _weapon_lv() + 1])
 		return out
 	for k in Parts.MERGE:
 		if _spare_sets(String(k)) > 0:
 			out[k] = _spare_sets(String(k))
 	if not out.is_empty():
-		why.append("The gold button merges your spare parts. " + _keep_text())
+		why.append(_keep_text() if _keep_text() != "" else "Every set here is spare.")
 	return out
 
 func _plan_sets(p: Dictionary) -> int:
@@ -861,10 +865,14 @@ func _paint_button() -> void:
 	var can := false
 	if _tab == 0:   # the button says what it will do: "MERGE 12 INTO 4"
 		if _sets_in() > 0:
-			title = "MERGE %d INTO %d" % [_sets_in() * Parts.MERGE_COST, _sets_in()]
+			var inn := {}
+			for k in _order:
+				if int(_in.get(k, 0)) >= Parts.MERGE_COST:
+					inn[k] = int(_in.get(k, 0)) / Parts.MERGE_COST
+			title = _go_words(inn)
 			can = true
 		elif _order.is_empty() and _plan_sets(_plan()) > 0:   # the forge is empty: what the next level is short of, else every spare set, in one tap
-			title = "MERGE %d INTO %d" % [_plan_sets(_plan()) * Parts.MERGE_COST, _plan_sets(_plan())]
+			title = _go_words(_plan())
 			can = true
 		elif _order.is_empty():
 			title = "NOTHING SPARE" if _can_merge_any() else "NEED %d OF A KIND" % Parts.MERGE_COST
@@ -899,6 +907,17 @@ func _paint_button() -> void:
 	if _busy:
 		_clear.visible = false
 
+# the Merge button's words for {part going in: sets}: what COMES OUT, named ("MAKE 3 CELLS", "MAKE 65 CELLS + 9 CORES");
+# what goes in is named under the machine (_foot_merge chips)
+func _go_words(sets: Dictionary) -> String:
+	var bits: Array = []
+	for k in Parts.ORDER:
+		if int(sets.get(k, 0)) > 0 and Parts.MERGE.has(k):
+			bits.append(_n_name(String(Parts.MERGE[k]), int(sets[k])).to_upper())
+	if bits.is_empty():
+		return "MERGE"
+	return "MAKE " + " + ".join(bits)
+
 # ---- the line under the chamber
 
 func _foot_text(head: String, line: String) -> Control:
@@ -929,19 +948,41 @@ func _arrow() -> Control:
 func _foot_merge() -> Control:
 	if _order.is_empty():
 		var keep := _keep_text()
+		var short := _short_text()
 		var why: Array = []
-		if _plan_sets(_plan(why)) > 0:
-			return _foot_text("", String(why[0]))
+		var p := _plan(why)
+		if _plan_sets(p) > 0:   # what the gold button will merge, named part by part, and why
+			var n_in := {}
+			var ord: Array = []
+			for k in Parts.ORDER:
+				if p.has(k):
+					n_in[k] = int(p[k]) * Parts.MERGE_COST
+					ord.append(k)
+			var v := VBoxContainer.new()
+			v.alignment = BoxContainer.ALIGNMENT_CENTER
+			v.add_theme_constant_override("separation", 4)
+			v.add_child(_merge_chips(n_in, ord))
+			var l := UIKit.label(String(why[0]), 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
+			l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			l.custom_minimum_size = Vector2(_box.foot_width(), 0)
+			v.add_child(l)
+			return v
+		if short != "":   # a shortage merging cannot fill yet: what is missing and where it drops
+			return _foot_text("", short)
 		if _can_merge_any():
 			return _foot_text("Nothing spare", keep + " Tap a part to merge it anyway.")
 		return _foot_text("Nothing to merge yet", "Collect 3 of the same part. Fights drop them.")
+	return _merge_chips(_in, _order)
+
+# "9 Alloy -> 3 Cells" chips: one per kind of `n_in` ({part: how many go in}), in the order `ord`
+func _merge_chips(n_in: Dictionary, ord: Array) -> Control:
 	var flow := HFlowContainer.new()
 	flow.alignment = FlowContainer.ALIGNMENT_CENTER
 	flow.add_theme_constant_override("h_separation", 8)
 	flow.add_theme_constant_override("v_separation", 6)
 	flow.custom_minimum_size = Vector2(_box.foot_width(), 0)
-	for k in _order:
-		var n := int(_in.get(k, 0))
+	for k in ord:
+		var n := int(n_in.get(k, 0))
 		var sets := n / Parts.MERGE_COST
 		var over := n - sets * Parts.MERGE_COST
 		var p := PanelContainer.new()
@@ -1049,7 +1090,7 @@ func _add_all() -> bool:
 		any = true
 	if not any:
 		Sfx.play("locked")
-		_toast("Nothing spare. " + _keep_text())
+		_toast("Nothing spare. " + (_short_text() if _short_text() != "" else _keep_text()))
 		return false
 	Sfx.play("upgrade")
 	_paint()
@@ -1059,13 +1100,44 @@ func _add_all() -> bool:
 func _keep_text() -> String:
 	var r := _reserve()
 	var bits: Array = []
+	var all_kept := true
+	var kinds: Array = []
 	for k in ["alloy", "cell"]:
-		if int(r.get(k, 0)) > 0:
-			bits.append(_n_name(k, int(r[k])))
+		var have := int(_disp.get(k, 0))
+		var kept := mini(int(r.get(k, 0)), have)   # never "keeps" more than he holds
+		if kept <= 0:
+			continue
+		bits.append(_n_name(k, kept))
+		kinds.append("Alloy" if k == "alloy" else "Cells")
+		if kept < have:
+			all_kept = false
 	if bits.is_empty():
 		return ""
 	var hid := _duty()
+	if all_kept:
+		return "Keeps all your %s for %s next weapon levels." % [" and ".join(kinds), _whose(hid)]
 	return "Keeps %s for %s next weapon levels." % [" and ".join(bits), _whose(hid)]
+
+# what his NEXT weapon level still lacks that merging cannot make yet, and where to get it ("" = nothing):
+# "Lv.11 is short of 2 Cores: 4 more Cells make them. Cells: tough bugs and boss stages."
+func _short_text() -> String:
+	var nd := _weapon_need(1)
+	var h_alloy := int(_disp.get("alloy", 0))
+	var h_cell := int(_disp.get("cell", 0))
+	var h_core := int(_disp.get("core", 0))
+	var lv := _weapon_lv() + 1
+	var core_short := maxi(0, int(nd.get("core", 0)) - h_core)
+	var cell_short := maxi(0, int(nd.get("cell", 0)) + core_short * Parts.MERGE_COST - h_cell)
+	var alloy_short := maxi(0, int(nd.get("alloy", 0)) + cell_short * Parts.MERGE_COST - h_alloy)
+	if core_short > 0:
+		if cell_short > 0:
+			return "Lv.%d is short of %s: %d more Cells make them (tough bugs, boss stages)." % [lv, _n_name("core", core_short), cell_short]
+		return "Lv.%d is short of %s. Cores: bosses." % [lv, _n_name("core", core_short)]
+	if cell_short > 0:
+		return "Lv.%d is short of %d Cells. Cells: tough bugs and boss stages, or 3 Alloy each." % [lv, cell_short]
+	if alloy_short > 0:
+		return "Lv.%d is short of %d Alloy. Alloy: every fight." % [lv, alloy_short]
+	return ""
 
 # MERGE: one `k` back to the shelf
 func _take(k: String) -> bool:

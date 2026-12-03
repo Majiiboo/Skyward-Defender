@@ -140,7 +140,7 @@ const RECIPES := [
 	{"id": "key_e", "name": "Epic Keycard", "makes": {"key_e": 1}, "needs": {"key_u": 5}, "coins": 1500,   # (was 3 and 500: Epic Pods are worked for, REVIEW-pods.md)
 		"desc": "Five Uncommon Keycards become an Epic Keycard for the Epic Pod."},
 	{"id": "essence", "name": "Essence", "makes": {"ess_ion": 1}, "needs": {"cell": 10, "core": 2}, "coins": 1000, "pick": true,
-		"desc": "Essence of the element you pick. Your hero's stars need his own element's."},
+		"desc": "Essence of the element you pick. Ranking up a hero takes essence of his own element."},
 	# THE SINK FOR THE PILES (2026-12-01, REVIEW-economy.md): Alloy and Cells piled up by the thousand with
 	# nothing to spend them on, while hero shards are what the long game waits for. The shards go to the hero on duty.
 	{"id": "shards", "name": "Hero Shards", "makes": {"shards": 5}, "needs": {"alloy": 300, "cell": 30}, "coins": 6000,

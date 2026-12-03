@@ -5,7 +5,7 @@ extends RefCounted
 #   1. THIS PLANET, big: the element with a BONUS here (its bugs are weak to it: +20% damage) with the faces of
 #      the two heroes who carry it, and the element that is A LITTLE WEAKER here (they resist it: -10%) with its two. Small on purpose: any hero wins anywhere.
 #      A hero you do not own is dimmed; when you own neither, a line says so.
-#   2. the hero ON DUTY and the verdict in the same words the Weapon page uses (ADVANTAGE / RESISTED / NO BONUS).
+#   2. the hero ON DUTY and the verdict in the same words the Weapon page uses (STRONG HERE / WEAK HERE / NO BONUS; one wording, from the HERO's side, 2026-12-02).
 #   3. every planet, small: its weakness (green) and what it resists (red), the one you are on ringed.
 # ElementsChart.show(host, stage). No rule lives here: everything is read from Heroes (FAMILIES, element_mult).
 
@@ -103,9 +103,9 @@ static func _side(head: String, el: String, col: Color, what: String, hs: Dictio
 # the verdict chip, in the Weapon page's words
 static func verdict(mult: float) -> Array:
 	if mult > 1.0:
-		return ["ADVANTAGE", GREEN]
+		return ["STRONG HERE", GREEN]
 	if mult < 1.0:
-		return ["RESISTED", RED]
+		return ["WEAK HERE", RED]
 	return ["NO BONUS", UIKit.SOFT]
 
 # one small line for another sheet (Home's "This stage"): "Bring [icon] Fire  ·  Rook [NO BONUS]"
@@ -157,6 +157,9 @@ static func show(host: Control, stage: int, tab: int = 0) -> void:
 			content.remove_child(c)
 			c.queue_free()
 		if i == 0:
+			if Hints.tour_on(layer) != null:   # the guide is about the All elements list: it ends with it (and plays again next time)
+				Hints.tour_on(layer).queue_free()
+				layer.remove_meta("tour")
 			_fill_planet(content, stage, Progress.read())
 		else:
 			_fill_all(content, stage, Progress.read())
@@ -216,7 +219,7 @@ static func _fill_all(v: VBoxContainer, _stage: int, save: Dictionary) -> void:
 	key.add_theme_constant_override("separation", 6)
 	key.add_child(UIKit.label("Strong on: +%d%% damage" % roundi((Heroes.WEAK_MULT - 1.0) * 100.0), 12, GREEN))
 	key.add_child(UIKit.label("·", 12, UIKit.SOFT))
-	key.add_child(UIKit.label("Resisted: -%d%%" % roundi((1.0 - Heroes.RESIST_MULT) * 100.0), 12, RED))
+	key.add_child(UIKit.label("Weak on: -%d%% damage" % roundi((1.0 - Heroes.RESIST_MULT) * 100.0), 12, RED))
 	v.add_child(key)
 	var list := VBoxContainer.new()
 	list.name = "ElementList"
@@ -293,8 +296,8 @@ static func _fill_planet(v: VBoxContainer, stage: int, save: Dictionary) -> void
 	# 1. this planet: what to bring, what to leave at home
 	v.add_child(UIKit.popup_title(String(StageData.AREAS[here].name)))
 	v.add_child(UIKit.label(String(fam.name), 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
-	v.add_child(_side("SMALL BONUS", String(fam.weak), GREEN, "Hits %d%% harder here" % roundi((Heroes.WEAK_MULT - 1.0) * 100.0), hs))
-	v.add_child(_side("A LITTLE WEAKER", String(fam.resist), RED, "Hits %d%% softer here" % roundi((1.0 - Heroes.RESIST_MULT) * 100.0), hs))
+	v.add_child(_side("STRONG HERE", String(fam.weak), GREEN, "+%d%% damage" % roundi((Heroes.WEAK_MULT - 1.0) * 100.0), hs))
+	v.add_child(_side("WEAK HERE", String(fam.resist), RED, "-%d%% damage" % roundi((1.0 - Heroes.RESIST_MULT) * 100.0), hs))
 	# 2. the hero on duty
 	var duty := Heroes.selected(hs)
 	var dv: Array = verdict(Heroes.element_mult(Heroes.element_of(duty), stage))
@@ -311,9 +314,9 @@ static func _fill_planet(v: VBoxContainer, stage: int, save: Dictionary) -> void
 	key.alignment = BoxContainer.ALIGNMENT_CENTER
 	key.add_theme_constant_override("separation", 6)
 	key.add_child(UIKit.label("All planets  ·", 11, UIKit.SOFT))
-	key.add_child(UIKit.label("weak to", 11, GREEN))
+	key.add_child(UIKit.label("strong here", 11, GREEN))
 	key.add_child(UIKit.label("·", 11, UIKit.SOFT))
-	key.add_child(UIKit.label("resists", 11, RED))
+	key.add_child(UIKit.label("weak here", 11, RED))
 	v.add_child(key)
 	var grid := GridContainer.new()
 	grid.columns = 2

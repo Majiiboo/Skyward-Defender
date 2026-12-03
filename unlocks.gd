@@ -43,7 +43,7 @@ const UNLOCKS := {
 	# win paid the first essence. Show me opens the hero page, where the commander points at his element badge
 	# (Hints.tour "hero_element"), and the badge opens the explainer (ElementsChart, with its own guide)
 	"elements":  {"stage": 6,  "name": "Elements",  "go": ["NavGear", "gear_page", 0], "pic": "el_fire",
-		"text": "Every hero has an element. Each planet takes 20% more from one element. Bosses pay essence of it: your hero's stars need his own."},
+		"text": "Every hero has an element. On each planet the bugs take a little more damage from one element: a small bonus, not a must. Bosses drop essence (a part in an element's colour); ranking up your hero needs essence of HIS element."},
 	# pilot Lv.5 is about stage 4, when a hero who is levelled sensibly reaches his cap: this is the one
 	# place that says where the shards and the essence for his Ascend come from (Modes > Trials)
 	# (2026-11-30: Trials named first and what it pays said in numbers. Measured with the kit of a player

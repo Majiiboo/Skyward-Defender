@@ -74,6 +74,8 @@ static func show(host: Control, ids: Array) -> String:
 		return ""
 	if host.has_meta("hint_card") and is_instance_valid(host.get_meta("hint_card")):
 		return ""   # one at a time
+	if tour_on(host) != null:
+		return ""   # a guide is playing: no plain hint on top of it
 	var d := Progress.read()
 	var id := next(d, ids)
 	if id == "":
@@ -122,20 +124,20 @@ const TOURS := {
 			"text": "Recipes turn spare parts into what high levels and stars ask for. NEED = your hero is short of it."},
 		{"title": "What it takes", "at": "box", "pic": "ic_alloy",
 			"text": "The forge shows have / need for the recipe you picked. Red is short. + and - pick how many."},
-		{"title": "Make it", "at": "go", "pic": "el_energy",
-			"text": "The gold button makes it. Essence: pick an element. Your hero's stars need HIS element."},
+		{"title": "Make it", "at": "go", "pic": "@el",
+			"text": "The gold button makes it. Essence: pick an element first. Ranking up your hero (his stars) takes HIS element."},
 	],
 	"elements": [
 		{"title": "Six elements", "at": "list", "pic": "el_fire",
 			"text": "Every hero has one. Each planet's bugs take 20% more from one element and 10% less from another."},
 		{"title": "Essence", "at": "essence", "pic": "el_ice",
-			"text": "Each element has its essence. Your hero's stars need his own. Boss stages, Trials and the Forge give it."},
-		{"title": "Any hero wins", "at": "duty", "pic": "el_energy",
+			"text": "Each element has its essence. Ranking up a hero (his stars) takes his own. Bosses, Trials and the Forge give it."},
+		{"title": "Any hero wins", "at": "duty", "pic": "@el",
 			"text": "The right element is a small boost, not a must. A levelled favourite wins anywhere."},
 	],
 	"hero_element": [
-		{"title": "His element", "at": "element", "pic": "el_electric",
-			"text": "Tap his element: where he hits harder, the essence his stars need, and where it drops."},
+		{"title": "His element", "at": "element", "pic": "@el",
+			"text": "Tap his element: where he hits harder, the essence his rank-ups need, and where it drops."},
 	],
 }
 
@@ -151,8 +153,8 @@ static func tour(host: Control, id: String, targets: Dictionary, again: bool = f
 	var d := Progress.read()
 	if not again and not tour_due(d, id):
 		return false
-	mark(d, id)
-	Progress.write(d)
+	# (marked seen when its LAST step shows, _tour_step: a guide cut short by a tab change or leaving the page
+	# plays again next time, so one stray tap never loses the introduction)
 	if host.has_meta("hint_card") and is_instance_valid(host.get_meta("hint_card")):
 		(host.get_meta("hint_card") as Node).queue_free()   # a plain hint gives way to the guide
 	var layer := Control.new()
@@ -190,14 +192,22 @@ static func _tour_step(layer: Control, ptr: TourPointer, id: String, targets: Di
 	var tgt = targets.get(String(st.get("at", "")), null)
 	ptr.target = tgt if (tgt is Control and is_instance_valid(tgt)) else null
 	var last := i == steps.size() - 1
+	if last:   # seen once its last step shows (not at the start: see tour)
+		var d := Progress.read()
+		if not seen(d, id):
+			mark(d, id)
+			Progress.write(d)
 	var title := "%s   %d/%d" % [String(st.title), i + 1, steps.size()] if steps.size() > 1 else String(st.title)
-	var pic: Texture2D = UIKit.ic(String(st.get("pic", ""))) if String(st.get("pic", "")) != "" else null
-	var card := Commander.card(title, String(st.text), "calm", 600.0, CARD_H, "GOT IT" if last else "NEXT", pic)
+	var pic: Texture2D = _step_pic(String(st.get("pic", "")), targets)
+	var card := Commander.card(title, String(st.text), "calm", 0.0, CARD_H, "GOT IT" if last else "NEXT", pic)   # (no timer: it stays until NEXT)
 	card.name = "TourCard%d" % i
 	card.z_index = 0   # (inside the layer, which already stands above the page)
-	# the card stays clear of the control it is about: at the top of the page when that control is low
+	# the card stays clear of the control it is about: at the top of the page when that control is low, and
+	# always at the top on a sheet (its pinned Close and its last lines sit at the foot)
 	var r := ptr.target_rect()
-	if r.size != Vector2.ZERO and r.get_center().y > layer.get_viewport_rect().size.y * 0.5:
+	var on_sheet := String(layer.get_parent().name).contains("Sheet")
+	ptr.at_end = on_sheet
+	if on_sheet or (r.size != Vector2.ZERO and r.get_center().y > layer.get_viewport_rect().size.y * 0.5):
 		card.set_anchors_preset(Control.PRESET_TOP_WIDE)
 		card.offset_left = 12.0
 		card.offset_right = -12.0
@@ -210,6 +220,18 @@ static func _tour_step(layer: Control, ptr: TourPointer, id: String, targets: Di
 		_tour_step.call_deferred(layer, ptr, id, targets, i + 1))
 
 const CARD_H := 100.0
+
+# a step's small picture: an icon name, or "@el" = the element of the hero the step is about (the page passes
+# it as targets "pic"; else the hero on duty's), so "his element" never shows another element's icon
+static func _step_pic(name: String, targets: Dictionary) -> Texture2D:
+	if name == "":
+		return null
+	if name == "@el":
+		var t = targets.get("pic", null)
+		if t is Texture2D:
+			return t
+		return UIKit.element_icon(Heroes.element_of(Heroes.selected(Heroes.read(Progress.read()))))
+	return UIKit.ic(name)
 
 # capture hooks and smoke: tap the guide's card `n` times (its next steps)
 static func dbg_advance(host: Control, n: int) -> void:
@@ -240,6 +262,7 @@ static func dbg_step(host: Control) -> String:
 class TourPointer extends Control:
 	var target: Control = null
 	var _hand: Texture2D = null
+	var at_end := false   # point at the right end of a wide target (a guide on a sheet), not its middle
 
 	func _ready() -> void:
 		if ResourceLoader.exists("res://icons/tutorial_hand.png"):
@@ -260,6 +283,17 @@ class TourPointer extends Control:
 			for c in host.get_children():
 				if c != layer and String(c.name).contains("Sheet"):
 					sheet = true
+			# a sheet opened higher up, over the host (Sources opens on the page's top Control, so its "where it
+			# drops" sheet is not the host's child when the guide plays on another sheet): any "*Sheet" added
+			# after the branch that holds the guide, at every level up to the scene's top
+			var n: Node = host
+			while not sheet and n != null and n.get_parent() is Control:
+				var par := n.get_parent()
+				for j in range(n.get_index() + 1, par.get_child_count()):
+					if String(par.get_child(j).name).contains("Sheet"):
+						sheet = true
+						break
+				n = par
 			layer.visible = not sheet
 		queue_redraw()
 
@@ -278,9 +312,12 @@ class TourPointer extends Control:
 		draw_style_box(ring, r.grow(4.0 + 2.0 * p))
 		if _hand == null:
 			return
-		var hh := 64.0
+		var hh := 48.0 if at_end else 64.0   # (smaller on a sheet: its lines sit close together)
 		var hw := hh * float(_hand.get_width()) / float(_hand.get_height())
-		var x := clampf(r.get_center().x, hw, size.x - hw)
+		var cx := r.get_center().x
+		if at_end and r.size.x > 200.0:   # on a sheet the rows are packed with words: point at the right end, where the row is empty
+			cx = r.end.x - 26.0
+		var x := clampf(cx, hw, size.x - hw)
 		if r.position.y > hh + 60.0:   # above it, pointing down
 			var tip := Vector2(x, r.position.y - 2.0 - 8.0 * p)
 			draw_texture_rect(_hand, Rect2(tip.x - hw * 0.27, tip.y - hh, hw, hh), false)
