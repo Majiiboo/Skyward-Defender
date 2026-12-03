@@ -213,6 +213,7 @@ static func local(name: String, p: Vector2) -> Vector2:
 class Rig:
 	# Smoothed state. update() every frame with what the pilot is doing; fire() on a shot.
 	var t := 0.0
+	var calm := false          # the Heroes page moves him itself (a slow bob there): no bob of the frames
 	var aim := -PI / 2.0       # rifle angle (0 = right, -PI/2 = up), smoothed
 	var face := 1.0            # +1 rifle on the left of the screen, -1 mirrored; passes through 0 when turning
 	var face_target := 1.0
@@ -790,7 +791,7 @@ static func draw_hero(c: CanvasItem, r: Rig, pos: Vector2, height: float, alpha:
 	var w: float = pick[2]
 	var canvas_h := height * HERO_SCALE
 	var feet := Vector2(pos.x, pos.y + HERO_FEET * height)
-	var bob := sin(r.t * TAU / 2.6) * height * 0.006
+	var bob := 0.0 if r.calm else sin(r.t * TAU / 2.6) * height * 0.006
 	# the body language the rig already computes: lean tilts him about his feet, bounce squashes
 	var tilt: float = clampf(r.lean * 0.14, -0.2, 0.2)
 	var sq: float = clampf(r.bounce, -0.3, 0.3)
@@ -820,6 +821,39 @@ static func draw_hero(c: CanvasItem, r: Rig, pos: Vector2, height: float, alpha:
 		c.draw_set_transform(feet + Vector2(0, bob + kick), tilt, Vector2(1.0 + sq * 0.5, 1.0 - sq * 0.5))
 		c.draw_texture_rect(tx, Rect2(-cw * 0.5, -canvas_h, cw, canvas_h), false, _lift_col(lift, a))
 	c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+# ---- standing on the Heroes page platform (Rudy, 2026-12-02: "hovering a little high") ----
+# Where his visible soles are, in px below `pos`, for the figure the showcase draws (h = the
+# view's height * SIZE). Hero frames: from the measured pictures (HeroFeet, tools/dev/measure_feet.gd);
+# the old part rig (Rook before his five-star frames): measured once from a capture.
+const RIG_SOLE := 0.645    # the part rig's soles below pos, as a share of h
+const RIG_FIG := 0.80      # the part rig's figure, head to soles, as a share of h
+
+static func _shown_frame(r: Rig) -> String:
+	var pick := _ring_pick(hero_ring(), _spin_of(r))
+	return _hero_dir() + "turn_%d.png" % int(pick[0])
+
+static func sole_below(r: Rig, h: float) -> float:
+	if hero_mode():
+		var sp := HeroFeet.span(_shown_frame(r))
+		return HERO_FEET * h - h * HERO_SCALE * (1.0 - sp.y)
+	return RIG_SOLE * h
+
+# his figure's height on screen, head to soles (a showcase pose is drawn this tall)
+static func figure_h(r: Rig, h: float) -> float:
+	if hero_mode():
+		var sp := HeroFeet.span(_shown_frame(r))
+		return h * HERO_SCALE * (sp.y - sp.x)
+	return RIG_FIG * h
+
+# a SHOWCASE POSE (Luna, when she paints one: tools/cut_pose.gd): heroes/<id>/pose.png, the
+# earned tier's own pose first (heroes/<id>/t<k>/pose.png); "" when there is none
+static func pose_path() -> String:
+	var p := _hero_dir() + "pose.png"
+	if ResourceLoader.exists(p):
+		return p
+	p = "res://heroes/%s/pose.png" % hero
+	return p if ResourceLoader.exists(p) else ""
 
 # where his bolts start: the weapon is in his right hand, barrel up, on the side he faces
 static func hero_muzzle(r: Rig, pos: Vector2, height: float) -> Vector2:
