@@ -7,13 +7,14 @@ extends RefCounted
 #   SaveIO.read()    -> the save as a Dictionary ({} = a new player)
 #   SaveIO.write(d)  -> true when d is safely on disk
 #   SaveIO.wipe()    -> a new player on purpose (the Settings / dev reset)
+#   SaveIO.backup()  -> the save as it is now becomes the .bak, the same safe way (AppGuard: at start, to the background)
 #
 # WRITE: the text goes to skybound_save.tmp first, is checked, and only then takes the place of the real
 #   file by a rename. A phone that dies in the middle leaves the old save whole. Before that, at most once
 #   every ROTATE_S seconds, the save that was there becomes skybound_save.bak (the previous good one).
 #   A write that would change nothing is skipped (no flash wear).
 # READ: the main file; if it is missing, empty, cut short or not a save: the finished .tmp (a write that was
-#   killed just before the rename), then the .bak. A file that does not read is never overwritten: it is
+#   killed just before the rename), then the .bak (then backup()'s finished .bak.tmp). A file that does not read is never overwritten: it is
 #   moved aside as skybound_save.broken-<unix time> (the newest KEEP_BROKEN are kept).
 # STAMPS written into the save: "version" (VERSION, for _migrate), "rev" (one up with every real write;
 #   it shows a page writing an OLD copy over a newer one: stale_writes), "saved_at" (unix seconds; cloud.gd reads it).
@@ -23,6 +24,7 @@ extends RefCounted
 static var PATH := "user://skybound_save.json"
 static var BAK := "user://skybound_save.bak"
 static var TMP := "user://skybound_save.tmp"
+static var BAK_TMP := "user://skybound_save.bak.tmp"   # backup()'s own temp file (a finished one is a good spare too)
 static var BROKEN := "user://skybound_save.broken-"
 const VERSION := 1          # raise it when the save's SHAPE changes, and add the step to _migrate
 const ROTATE_S := 60.0      # the .bak is at least this much older than the newest write of a session
@@ -45,6 +47,7 @@ static var _sig := ""           # main's size + time when _disk was taken (someb
 static var _rotated_ms := -1
 static var _gave_up := false    # nothing readable anywhere: do not try again on every call
 static var _cache: Dictionary = {}   # the dictionary _disk parses to (read hands out deep copies of it)
+static var _backed := ""        # the text backup() last put in the .bak ("" = unknown: the .bak changed since)
 
 # ------------------------------------------------------------------ the four calls
 
@@ -53,7 +56,7 @@ static func exists() -> bool:
 		if _disk != "" and _sig == _stat():
 			return true   # the file read or written here last: known good
 		read()   # look at it NOW, before the caller opens it: a file that does not read is put right first
-	elif not _gave_up and (FileAccess.file_exists(BAK) or FileAccess.file_exists(TMP)):
+	elif not _gave_up and (FileAccess.file_exists(BAK) or FileAccess.file_exists(TMP) or FileAccess.file_exists(BAK_TMP)):
 		read()   # the main file is gone but a spare is there: put it back
 	return FileAccess.file_exists(PATH)
 
@@ -115,10 +118,30 @@ static func write(d: Dictionary) -> bool:
 	writes += 1
 	return true
 
+# THE SPARE COPY ON PURPOSE (AppGuard: at start and when the app goes to the background; 2026-12-02 sweep). It was a
+# plain write straight into the .bak, so a phone that died or a full disk in that instant left a cut .bak where the
+# good one had been. Now only a save that reads is copied, and the same safe way as a save (a temp file, checked,
+# then renamed over the .bak); the same copy twice in a row is skipped. True = the .bak holds the save as it is now.
+static func backup() -> bool:
+	var text := _text(PATH)
+	if text == "":
+		return false
+	if text == _backed and FileAccess.file_exists(BAK):
+		return true
+	var known: bool = text == _disk and _sig == _stat()   # the file read or written here last: known good
+	if not known and _parse(text) == null:
+		return false   # never a copy of a file that does not read (the next read puts it right)
+	if not _write_checked(text, BAK_TMP):
+		return false   # (the old .bak is untouched)
+	if not _move(BAK_TMP, BAK):
+		return false   # (the finished temp file stays: a reader takes it as a spare)
+	_backed = text
+	return true
+
 # a new player ON PURPOSE: the save and its spare copies go (files kept aside as broken stay)
 static func wipe() -> void:
 	_cache = {}
-	for p in [PATH, BAK, TMP]:
+	for p in [PATH, BAK, TMP, BAK_TMP]:
 		if FileAccess.file_exists(p):
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(p))
 	_rev = 0
@@ -127,6 +150,7 @@ static func wipe() -> void:
 	_canon = ""
 	_sig = ""
 	_rotated_ms = -1
+	_backed = ""
 	recovered = ""
 
 # TESTS ONLY (tools/dev/save_check.gd): work in another folder, so a check never touches a real save.
@@ -135,6 +159,7 @@ static func use_dir(dir: String) -> void:
 	PATH = dir + "skybound_save.json"
 	BAK = dir + "skybound_save.bak"
 	TMP = dir + "skybound_save.tmp"
+	BAK_TMP = dir + "skybound_save.bak.tmp"
 	BROKEN = dir + "skybound_save.broken-"
 	_rev = 0
 	_saved_at = 0
@@ -142,6 +167,8 @@ static func use_dir(dir: String) -> void:
 	_canon = ""
 	_sig = ""
 	_rotated_ms = -1
+	_backed = ""
+	_cache = {}
 	_gave_up = false
 	recovered = ""
 	writes = 0
@@ -204,17 +231,23 @@ static func _move(from: String, to: String) -> bool:
 		DirAccess.remove_absolute(_abs(to))
 	return DirAccess.rename_absolute(_abs(from), _abs(to)) == OK
 
-# text -> the temp file, checked -> the real file. False = nothing was changed.
-static func _commit(text: String, rotate: bool) -> bool:
-	var f := FileAccess.open(TMP, FileAccess.WRITE)
+# text -> a temp file, flushed and checked for its full size. False = it did not take (and the temp file is gone).
+static func _write_checked(text: String, tmp: String) -> bool:
+	var f := FileAccess.open(tmp, FileAccess.WRITE)
 	if f == null:
 		return false
 	f.store_string(text)
 	f.flush()
 	var ok := f.get_error() == OK
 	f.close()
-	if not ok or FileAccess.get_size(TMP) != text.to_utf8_buffer().size():
-		DirAccess.remove_absolute(_abs(TMP))
+	if not ok or FileAccess.get_size(tmp) != text.to_utf8_buffer().size():
+		DirAccess.remove_absolute(_abs(tmp))
+		return false
+	return true
+
+# text -> the temp file, checked -> the real file. False = nothing was changed.
+static func _commit(text: String, rotate: bool) -> bool:
+	if not _write_checked(text, TMP):
 		return false
 	if rotate:
 		var now := Time.get_ticks_msec()
@@ -223,6 +256,7 @@ static func _commit(text: String, rotate: bool) -> bool:
 			if good or _parse(_text(PATH)) != null:
 				_move(PATH, BAK)   # (a reader that lands between the two renames finds the finished .tmp)
 				_rotated_ms = now
+				_backed = ""
 	if _move(TMP, PATH):
 		return true
 	# the rename is refused (it should not be): write the file the plain way, better than not saving
@@ -236,7 +270,7 @@ static func _commit(text: String, rotate: bool) -> bool:
 # the main file does not read. Take the newest spare that does; keep what is broken; never overwrite it.
 static func _recover(main_text: String) -> Dictionary:
 	var keep := FileAccess.file_exists(PATH) and main_text.strip_edges().length() > 2   # an empty file or "{}" holds nothing to keep
-	for src in [TMP, BAK]:
+	for src in [TMP, BAK, BAK_TMP]:   # (BAK_TMP: a finished copy of backup() that a death kept from its rename)
 		var t := _text(src)
 		var c = _parse(t)
 		if c == null:

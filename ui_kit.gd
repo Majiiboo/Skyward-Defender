@@ -320,6 +320,8 @@ static func glide_bar(bar: Range, from: float = 0.0, secs: float = T_BAR) -> voi
 # updates that thing; it does not call this. `from` = only the children from that index on (the part
 # under a row of sub-tabs, when a sub-tab is switched: reveal_under).
 static func reveal(box: Node, stagger: float = 0.035, rise: float = 14.0, from: int = 0) -> void:
+	if box == null or not box.is_inside_tree():
+		return   # (not on screen: nothing to animate, and nothing may be left see-through for ever)
 	var items: Array = []
 	for c in box.get_children():
 		if c.get_index() < from:
@@ -327,7 +329,7 @@ static func reveal(box: Node, stagger: float = 0.035, rise: float = 14.0, from: 
 		if c is Control and c.visible:
 			c.modulate.a = 0.0
 			items.append(c)
-	if items.is_empty() or not box.is_inside_tree():
+	if items.is_empty():
 		return
 	await box.get_tree().process_frame   # let the container lay them out first
 	var i := 0
@@ -395,7 +397,7 @@ static func swap_in(ctl: Control, dir: int = 0, rise: float = 0.0, secs: float =
 		return
 	ctl.modulate.a = 0.0
 	if not ctl.is_inside_tree():
-		await ctl.ready
+		await ctl.tree_entered   # (not `ready`: it comes once in a node's life, so a control added again would stay see-through)
 	ctl.create_tween().tween_property(ctl, "modulate:a", 1.0, secs * 0.9)   # the fade starts at once: no empty frame
 	if dir == 0 and rise == 0.0:
 		return
@@ -411,7 +413,7 @@ static func pulse(ctl: Control, amount: float = 1.06) -> void:
 	if Perf.lite() or ctl == null or not is_instance_valid(ctl):
 		return
 	if not ctl.is_inside_tree():
-		await ctl.ready
+		await ctl.tree_entered
 	await ctl.get_tree().process_frame   # after the container has given it its size
 	if not is_instance_valid(ctl) or ctl.is_queued_for_deletion():
 		return
@@ -1298,7 +1300,10 @@ static func fly_reward(host: Control, icon: Texture2D, from: Vector2, to: Vector
 			tw.tween_callback(func(): Sfx.play("coin", 1.0 + 0.04 * float(i)))
 		tw.tween_callback(tr.queue_free)
 
-# count a number label-maker up from `a` to `b` over `secs`: calls paint(value) each step
+# count a number label-maker up from `a` to `b` over `secs`: calls paint(value) each step.
+# `host` = the label (or the box) that paint writes into: the count runs on a tween of host and dies with it. A
+# page passed as host outlives a label it rebuilds, and every step then hits the freed label ("Lambda capture
+# ... was freed" in the log, 2026-12-02 sweep).
 static func count_up(host: Node, a: int, b: int, paint: Callable, secs: float = 0.6) -> void:
 	if host == null or not host.is_inside_tree() or a == b:
 		paint.call(b)
@@ -1337,6 +1342,7 @@ static func close_sheet(layer: Node) -> void:
 	if layer == null or not is_instance_valid(layer) or layer.is_queued_for_deletion() or layer.has_meta("closing"):
 		return
 	layer.set_meta("closing", true)
+	still_inside(layer)
 	if not layer.is_inside_tree() or DisplayServer.get_name() == "headless":
 		layer.queue_free()
 		return
@@ -1357,6 +1363,22 @@ static func close_sheet(layer: Node) -> void:
 				tw.tween_property(ctl, "position:y", ctl.position.y + 46.0, 0.18).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
 			i += 1   # (Controls only: a pop-up now starts with its screen copy, which is not the dim)
 	tw.chain().tween_callback(layer.queue_free)
+
+# A sheet on its way out: every control INSIDE it stops answering a finger at once (2026-12-02 sweep). Its buttons
+# sit deep in the panel and stayed pressable while it slid out, so a quick second tap ran a purchase twice. The
+# layer keeps its own filter (a full-screen layer still takes that tap) and the sheet's body still takes a tap on
+# itself, so nothing behind a leaving sheet is pressed through it either.
+static func still_inside(layer: Node) -> void:
+	_deaf(layer)
+	var p = layer.get_meta("panel") if layer.has_meta("panel") else null
+	if is_instance_valid(p) and p is Control:
+		(p as Control).mouse_filter = Control.MOUSE_FILTER_STOP
+
+static func _deaf(n: Node) -> void:
+	for c in n.get_children():
+		if c is Control:
+			(c as Control).mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_deaf(c)
 
 # =====================================================================================
 # THE ONE STANDARD FOR POP-UPS, SHEETS AND TOASTS (2026-11-30, Rudy: "consistency all over")
@@ -1628,6 +1650,8 @@ static func sheet(host: Control, o: Dictionary) -> Dictionary:
 		b.custom_minimum_size = Vector2(0, 54 if gold else 44)
 		var fn: Callable = spec[1]
 		b.pressed.connect(func():
+			if not is_instance_valid(layer) or layer.has_meta("closing"):
+				return   # the sheet is already leaving: a second tap does not run it again (a double tap paid a refill twice)
 			if not keep:
 				UIKit.close_sheet(layer)
 			if fn.is_valid():

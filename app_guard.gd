@@ -2,10 +2,11 @@ extends Node
 # APP GUARD (2026-11-25, for the store build). One small node that is always there (project.godot [autoload]).
 # It never changes the game's rules; it only looks after three things a phone does to a game:
 #
-#  1. THE SAVE. Every page writes the save file directly. If the phone dies in the middle of a write the file
-#     is cut short, the next start reads nothing, and the player would silently begin again as a new player.
-#     So at the start: a save that still reads is copied to skybound_save.bak; a save that no longer reads is
-#     put back from that copy. The copy is refreshed whenever the app goes to the background.
+#  1. THE SAVE. At the start SaveIO.exists() puts a save that no longer reads back from its spare copies (and
+#     keeps the broken file aside); then the save that reads is copied to skybound_save.bak. The copy is
+#     refreshed whenever the app goes to the background. Both copies go through SaveIO.backup(): a temp file,
+#     checked, then renamed over the .bak (2026-12-02 sweep: it was a plain write, so a phone that died or a
+#     full disk in that instant left a cut .bak where the good one had been).
 #  2. THE ANDROID BACK BUTTON / GESTURE. (project.godot: quit_on_go_back is off.) In a fight it opens the
 #     pause menu; with a sheet or pop-up open it closes that; on a page it goes back to Home; on Home a second
 #     press within two seconds leaves the game.
@@ -14,8 +15,6 @@ extends Node
 #
 # No other script refers to this node, so tools that run without autoloads work exactly as before.
 
-const SAVE := "user://skybound_save.json"
-const BAK := "user://skybound_save.bak"
 const AGAIN_S := 2.0
 
 var restored := false          # this start put the save back from the backup
@@ -35,45 +34,15 @@ func _notification(what: int) -> void:
 
 # ------------------------------------------------------------------ 1. the save
 
-static func reads(text: String) -> bool:
-	if text.strip_edges() == "":
-		return false
-	var parser := JSON.new()   # (JSON.parse_string would print an engine error for a cut file)
-	if parser.parse(text) != OK:
-		return false
-	var j = parser.data
-	return typeof(j) == TYPE_DICTIONARY and not (j as Dictionary).is_empty()
-
-# true when the save was put back from the backup
+# true when this start put the save back from a spare copy (SaveIO.exists(), just before, did the putting back,
+# the safe way); then the spare copy is refreshed from the save that reads. A new player has no save: nothing to copy.
 func guard_save() -> bool:
-	if not FileAccess.file_exists(SAVE):
-		return false   # a new player (never bring a backup back over a save that was deleted on purpose)
-	var text := FileAccess.get_file_as_string(SAVE)
-	if reads(text):
-		_copy(text, BAK)
-		return false
-	if not FileAccess.file_exists(BAK):
-		return false
-	var bak := FileAccess.get_file_as_string(BAK)
-	if not reads(bak):
-		return false
-	_copy(bak, SAVE)
-	restored = true
-	return true
+	restored = SaveIO.recovered == "tmp" or SaveIO.recovered == "bak"
+	SaveIO.backup()
+	return restored
 
 func backup_now() -> void:
-	if not FileAccess.file_exists(SAVE):
-		return
-	var text := FileAccess.get_file_as_string(SAVE)
-	if reads(text):
-		_copy(text, BAK)
-
-func _copy(text: String, to: String) -> void:
-	var out := FileAccess.open(to, FileAccess.WRITE)
-	if out == null:
-		return
-	out.store_string(text)
-	out.close()
+	SaveIO.backup()
 
 # ------------------------------------------------------------------ 2. Back
 

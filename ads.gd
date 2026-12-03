@@ -40,19 +40,27 @@ static func show(host: Node, n: int, on_done: Callable) -> void:
 	v.add_child(head)
 	v.add_child(sub)
 	dim.add_child(v)
+	layer.name = "AdStandIn"
 	host.add_child(layer)
-	var left := [n]
-	var step := func(): pass
-	step = func():
-		if not is_instance_valid(layer):
-			return
-		if left[0] <= 0:
-			layer.queue_free()
-			if on_done.is_valid():
-				on_done.call()
-			return
-		sub.text = "A stand-in: no ad network yet  ·  %d of %d" % [n - left[0] + 1, n]
-		left[0] -= 1
-		var tm := host.get_tree().create_timer(STAND_IN_S, true, false, true)
-		tm.timeout.connect(step)
-	step.call()
+	layer.set_meta("left", n)
+	_step(layer, sub, n, on_done)
+
+# One stand-in ad, then the next; none left: the layer goes and on_done is paid. It waits on a tween BOUND TO THE
+# LAYER (nothing runs once the layer is gone, the fight's pause and speed do not touch it) and calls itself again
+# by name. (2026-12-02 sweep: it was a lambda calling itself through a local; a lambda copies a local when it is
+# made, so the timer ran the empty placeholder, the "AD 1 of 1" screen never left and the reward never came.)
+static func _step(layer: CanvasLayer, sub: Label, n: int, on_done: Callable) -> void:
+	if not is_instance_valid(layer) or not layer.is_inside_tree():
+		return
+	var left: int = int(layer.get_meta("left", 0))
+	if left <= 0:
+		layer.queue_free()
+		if on_done.is_valid():
+			on_done.call()
+		return
+	sub.text = "A stand-in: no ad network yet  ·  %d of %d" % [n - left + 1, n]
+	layer.set_meta("left", left - 1)
+	var tw := layer.create_tween()
+	tw.set_ignore_time_scale(true)
+	tw.tween_interval(STAND_IN_S)
+	tw.tween_callback(_step.bind(layer, sub, n, on_done))

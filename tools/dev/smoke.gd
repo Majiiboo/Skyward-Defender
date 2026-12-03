@@ -99,10 +99,12 @@ func _initialize() -> void:
 	_check_nav4()
 	_check_fight_sweep()
 	_check_sweep_heroes()
+	_check_infra()
 	await _check_forge_guide()   # (it waits two frames for the Forge page to build itself)
 	await _check_home_sweep()    # (after it: Home is built on a test save and needs a few frames)
 	await _check_heroes_page()   # (the Heroes page itself: it waits for the page to build too)
 	await _check_store_page()    # (it too waits for the Store page to build itself)
+	await _check_ad_stand_in()   # (the tree runs by then; waits one stand-in ad, about 1.7 s)
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
 
@@ -4854,3 +4856,108 @@ func _drop_children(host: Node, from: int) -> void:
 		var c := host.get_child(i)
 		host.remove_child(c)
 		c.queue_free()
+
+# THE INFRA SWEEP (2026-12-02, REVIEW-sweep-infra.md): a sheet's button runs once however fast it is tapped while the
+# sheet slides out; the spare copy of the save is made the safe way (never from a file that does not read; a finished
+# temp copy is a spare too; AppGuard goes through it); every switch the Settings page saves is read back by the game;
+# the privacy sheet names the tab that has the Vibration switch; a motion moment before setup() is skipped.
+func _check_infra() -> void:
+	# 1. a double tap on a sheet's gold button: the second tap lands while the sheet leaves and must not run it again
+	var host := Control.new()
+	host.size = Vector2(480, 960)
+	root.add_child(host)
+	var runs: Array = [0, 0]
+	var r := UIKit.sheet(host, {"title": "Test", "main": ["GO", func(): runs[0] = int(runs[0]) + 1]})
+	var go_btn: Button = (r.foot as Node).get_child(0) as Button
+	go_btn.pressed.emit()
+	go_btn.pressed.emit()
+	_expect(int(runs[0]) == 1, "infra: a double tap on a sheet's button ran it %d times (once wanted)" % int(runs[0]))
+	_expect(go_btn.mouse_filter == Control.MOUSE_FILTER_IGNORE, "infra: a closing sheet's buttons still answer a finger")
+	_expect((r.panel as Control).mouse_filter == Control.MOUSE_FILTER_STOP and (r.layer as Control).mouse_filter == Control.MOUSE_FILTER_STOP, "infra: a closing sheet lets a tap through to the page behind it")
+	var rk := UIKit.sheet(host, {"title": "Keep", "keep": true, "main": ["+1", func(): runs[1] = int(runs[1]) + 1]})
+	var k_btn: Button = (rk.foot as Node).get_child(0) as Button
+	k_btn.pressed.emit()
+	k_btn.pressed.emit()
+	_expect(int(runs[1]) == 2, "infra: a sheet that stays open ran its button %d times for two taps" % int(runs[1]))
+	UIKit.close_sheet(rk.layer)
+	host.queue_free()
+	# 2. the spare copy (SaveIO.backup, used by AppGuard at start and when the app goes to the background)
+	var dir := "user://infra_check/"
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(dir))
+	for f in DirAccess.get_files_at(dir):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(dir + f))
+	SaveIO.use_dir(dir)
+	SaveIO.quiet = true
+	_expect(not SaveIO.backup() and not FileAccess.file_exists(SaveIO.BAK), "infra: a spare copy was made with no save")
+	SaveIO.write({"coins": 5})
+	_expect(SaveIO.backup() and _coins_in(SaveIO.BAK) == 5 and not FileAccess.file_exists(SaveIO.BAK_TMP), "infra: the spare copy does not hold the save, or its temp file was left")
+	_expect(SaveIO.backup() and _coins_in(SaveIO.BAK) == 5, "infra: the same spare copy twice in a row failed")
+	var cut := FileAccess.open(SaveIO.PATH, FileAccess.WRITE)
+	cut.store_string("{\"coins\": 9")
+	cut.close()
+	_expect(not SaveIO.backup() and _coins_in(SaveIO.BAK) == 5, "infra: a save that does not read became the spare copy")
+	# a spare copy finished but killed before its rename, then the save and the .bak lost: it brings the save back
+	DirAccess.rename_absolute(ProjectSettings.globalize_path(SaveIO.BAK), ProjectSettings.globalize_path(SaveIO.BAK_TMP))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(SaveIO.PATH))
+	SaveIO.use_dir(dir)   # (the next start)
+	_expect(SaveIO.exists() and int(SaveIO.read().get("coins", 0)) == 5, "infra: a finished spare temp copy did not bring the save back")
+	SaveIO.wipe()
+	_expect(not FileAccess.file_exists(SaveIO.BAK_TMP) and not SaveIO.exists(), "infra: a reset on purpose left the spare temp copy")
+	SaveIO.write({"coins": 7})
+	var guard: Node = load("res://app_guard.gd").new()
+	guard.call("guard_save")
+	_expect(_coins_in(SaveIO.BAK) == 7 and not FileAccess.file_exists(SaveIO.BAK_TMP), "infra: AppGuard's start-up copy is not the save")
+	guard.free()
+	for f in DirAccess.get_files_at(dir):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(dir + f))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(dir))
+	SaveIO.use_dir("user://")
+	SaveIO.quiet = false
+	# 3. every switch the Settings page saves is read back somewhere else (else it would not stick after a restart)
+	var src := FileAccess.get_file_as_string("res://settings.gd")
+	var others := ""
+	for f in DirAccess.get_files_at("res://"):
+		if f.ends_with(".gd") and f != "settings.gd":
+			others += FileAccess.get_file_as_string("res://" + f)
+	var keys: Array = ["perf"]   # (saved through Perf.set_mode)
+	for m in RegEx.create_from_string("_save\\(\"([a-z_]+)\"").search_all(src):
+		keys.append(m.get_string(1))
+	for k in keys:
+		_expect(others.contains("get(\"%s\"" % String(k)), "infra: Settings saves \"%s\" but nothing reads it back" % String(k))
+	_expect(keys.size() >= 12, "infra: the Settings switches were not all found (%d)" % keys.size())
+	# 4. the privacy sheet sends the player to the tab that has the Vibration switch
+	var vib_at := src.find("\"Vibration\"")
+	var priv := ""
+	for row in Legal.PRIVACY:
+		if String(row[0]).to_lower().contains("vibration"):
+			priv = String(row[1])
+	_expect(vib_at > src.find("func _fill_general") and vib_at < src.find("func _fill_fight") and priv.contains("under General"), "infra: the privacy sheet names the wrong Settings tab for vibration")
+	# 5. the store achievement for owning every hero counts every hero
+	var full := Achievements.by_id("heroes_12")
+	_expect(not full.is_empty() and int(full.goal) == Heroes.ROSTER.size(), "infra: 'Full Squadron' does not ask for all %d heroes" % Heroes.ROSTER.size())
+	# 6. a motion moment before setup() is skipped (the pictures may already be loaded by another page)
+	MotionFx.tex("_")
+	var mx := MotionFx.new()
+	mx.spark(Vector2.ZERO, Color.WHITE, 20.0)
+	mx.ripple(Vector2.ZERO, Color.WHITE)
+	mx.step(0.1)
+	_expect(mx._n_sp == 0 and mx._n_rp == 0 and mx._sp_t.is_empty(), "infra: a motion moment before setup() reached an empty pool")
+
+func _coins_in(path: String) -> int:
+	if not FileAccess.file_exists(path):
+		return -1
+	var j = JSON.parse_string(FileAccess.get_file_as_string(path))
+	return int((j as Dictionary).get("coins", -1)) if j is Dictionary else -1
+
+# the stand-in ad (ads.gd) ends by itself and pays once. It used to wait on a lambda that called the empty
+# placeholder it had replaced, so the "AD 1 of 1" screen never left and blocked every touch.
+func _check_ad_stand_in() -> void:
+	var was: bool = Ads.LIVE
+	Ads.LIVE = true
+	var paid: Array = [0]
+	Ads.show(root, 1, func(): paid[0] = int(paid[0]) + 1)
+	var layer: Node = root.get_node_or_null("AdStandIn")
+	_expect(layer != null, "infra: the stand-in ad did not show")
+	await create_timer(Ads.STAND_IN_S + 0.3).timeout
+	_expect(int(paid[0]) == 1 and (layer == null or not is_instance_valid(layer) or layer.is_queued_for_deletion()), "infra: the stand-in ad did not end by itself and pay once (paid %d)" % int(paid[0]))
+	Ads.LIVE = was
