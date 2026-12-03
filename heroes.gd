@@ -61,12 +61,12 @@ const PASSIVES := {
 	"nyx":    {"stat": "crit_rate",   "base": 0.05, "text": "Crit rate +%d%%"},
 	"ember":  {"stat": "hp_mult",     "base": 0.20, "text": "Max HP +%d%%"},
 	# THE SECOND SIX (2026-11-27): one more hero per element, each with his own way of fighting
-	"orbit":   {"stat": "far_sight", "base": 0.20, "text": "+%d%% damage to enemies in the top half of the sky"},
+	"orbit":   {"stat": "far_sight", "base": 0.30, "text": "+%d%% damage to enemies in the top half of the sky"},
 	"gizmo":   {"stat": "coins",     "base": 0.10, "text": "Coins +%d%%; gems fly in from further and each one charges his ability"},   # (2026-11-30: was coins +15% and the wider pickup only, which read as Sparks' passive again; now he is the one who flies THROUGH the gems)
 	"tundra":  {"stat": "def",       "base": 0.15, "text": "Damage taken -%d%%"},
-	"inkwell": {"stat": "arms",      "base": 0.25, "text": "Every 4th volley: two side shots at %d%%"},
+	"inkwell": {"stat": "arms",      "base": 0.40, "text": "Every 4th volley: two side shots at %d%%"},
 	"mirage":  {"stat": "dodge",     "base": 0.12, "text": "%d%% of enemy hits miss"},
-	"blaze":   {"stat": "pride",     "base": 0.03, "text": "+%d%% damage per 10 kills in a streak (5 steps)"},
+	"blaze":   {"stat": "pride",     "base": 0.05, "text": "+%d%% damage per 10 kills in a streak (5 steps)"},
 }
 const ORDINAL := {2: "2nd", 3: "3rd", 4: "4th", 5: "5th"}
 # HERO ABILITIES (2026-11-10): one big move each on a cooldown (battle _use_ability, the button
@@ -197,7 +197,7 @@ const ROSTER := {
 	# differently. "color" = his OWN colour (shots, the tint on his stand-in figure); "role" = one word.
 	# No art yet: each borrows the figure of the first hero of his element (ART_OF) until Luna paints him. (PATCH: the raccoon, id "gizmo" in code and file names; renamed 2026-11-28 so he shares no name with a film creature.)
 	"orbit":  {"name": "Orbit", "title": "Owl, long-range scout", "element": "ion", "grade": 1, "role": "Sniper",
-		"weapon": "ion_weapon", "passive": "Far enemies take +20% damage", "look": "orbit", "color": Color(1.0, 0.9, 0.5),
+		"weapon": "ion_weapon", "passive": "Far enemies take +30% damage", "look": "orbit", "color": Color(1.0, 0.9, 0.5),
 		"cost": {"coins": 3000, "alloy": 14}, "crystals": 70, "build": {"scale": 0.95, "speed": 1.0, "tough": 0.85},
 		"blurb": "Sees the whole sky at once and picks the one enemy that matters."},
 	"gizmo":  {"name": "Patch", "title": "Raccoon tinkerer", "element": "scavenger", "grade": 1, "role": "Collector",
@@ -785,7 +785,7 @@ static func _apply_passive(st: Dictionary, id: String, star: int, share: float) 
 		"nyx": st.crit_rate += 0.05 * pm
 		"ember": st.hp_mult += 0.2 * pm
 		# the second six: the battle reads these keys (far_sight, arms, dodge, pride)
-		"orbit": st["far_sight"] = float(st.get("far_sight", 0.0)) + 0.2 * pm
+		"orbit": st["far_sight"] = float(st.get("far_sight", 0.0)) + 0.3 * pm   # (was 0.2 until 2026-12-02: his sniper let the crowd through at stages 15-30, REVIEW-heroes-balance.md)
 		"gizmo":
 			st.coins += 0.10 * pm
 			st.magnet += 45.0 * pm
@@ -796,9 +796,9 @@ static func _apply_passive(st: Dictionary, id: String, star: int, share: float) 
 			# worth 10 points). "def_cap" lets the battle keep the whole of it.
 			st.def = 1.0 - (1.0 - float(st.def)) * (1.0 - 0.15 * pm)
 			st["def_cap"] = 0.75
-		"inkwell": st["arms"] = float(st.get("arms", 0.0)) + 0.25 * pm
+		"inkwell": st["arms"] = float(st.get("arms", 0.0)) + 0.4 * pm   # (was 0.25 until 2026-12-02: he lost the waves at stage 60, REVIEW-heroes-balance.md)
 		"mirage": st["dodge"] = float(st.get("dodge", 0.0)) + 0.12 * pm
-		"blaze": st["pride"] = float(st.get("pride", 0.0)) + 0.03 * pm
+		"blaze": st["pride"] = float(st.get("pride", 0.0)) + 0.05 * pm   # (was 0.03 until 2026-12-02: he lost the waves at stages 45-60, REVIEW-heroes-balance.md)
 
 # THE WINGMATE IS SWITCHED OFF (Rudy 2026-11-25: "I don't want to put that in now ... save it as a thing
 # that maybe later we can implement"). Everything about it is kept: the save key hero.wing, the half-strength

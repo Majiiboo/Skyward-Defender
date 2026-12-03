@@ -136,8 +136,9 @@ Gift: GIFT_HERO "sparks", GIFT_STAGE 10, GIFT_LEVEL 1 (was 10).
 
 **Passives** (base value, x passive_mult by star): rook gem XP 0.15 · sparks coins 0.20 ·
 frost chill 0.15 · hollow pierce every 5th · nyx crit 0.05 · ember HP 0.20 · orbit far
-sight 0.20 · Patch coins 0.10 + magnet 45 px · tundra DEF 0.15 (cap 0.75) · inkwell side
-shots 0.25 · mirage dodge 0.12 (max 0.5) · blaze pride 0.03 per 10-kill streak (max 5).
+sight 0.30 (was 0.20) · Patch coins 0.10 + magnet 45 px · tundra DEF 0.15 (cap 0.75) · inkwell side
+shots 0.40 (was 0.25) · mirage dodge 0.12 (max 0.5) · blaze pride 0.05 (was 0.03) per 10-kill streak (max 5).
+(Changed 2026-12-02, REVIEW-heroes-balance.md.)
 The numbers used live in `_apply_passive` (heroes.gd), not in PASSIVES.
 
 **Ability**
@@ -235,7 +236,7 @@ Hero overlays on top (ELEM_WPN, HERO_WPN in battle.gd): e.g. Rook damage 0.9 wit
 | Dial | File | Value | What it does | Scales by |
 |---|---|---|---|---|
 | LEVELS | weapon_steps.gd | 5,10,15,20,25,30 | 5/15/25 always on; 10/20 need shape chip; 30 needs cap chip | level |
-| BUILD_UP | weapon_steps.gd | twin 0.02/80/1.2; nyx 0.04/32/0.8 | Sparks/Nyx ramp (halved at shape II) | chip |
+| BUILD_UP | weapon_steps.gd | Sparks 0.02/80/1.2; Nyx 0.04/32/0.8; since 2026-12-02 also Frost 0.012/100/0.6, Inkwell 0.01/80/0.6, Patch 0.06/16/1.6, Hollow 0.04/16/1.6, Mirage 0.03/20/1.0 (REVIEW-heroes-balance.md) | Build-up on the ONE bug hit (a boss lift; halved at shape II, nothing before Lv.10) | chip |
 | SLOT_LEVELS | chips.gd | 10, 20, 30 | Weapon levels that open chip slots | level |
 | RATE | chips.gd | sidearm 1, twin 1, main 3, heavy 0.4 | Chip fires every max(2, every x RATE) shots | class |
 | RATE_HERO | chips.gd | orbit 0.3, nyx 2.0 | Overrides RATE | hero |
@@ -1039,6 +1040,10 @@ Most important first. "Fix" means a suggestion, not a decision.
 20. **Dead dials to clear out:** GRADES mult, TIER_BONUS, ROSTER "stage", PER_LEVEL
     auto_fire, HIT_BASE_STAGE, EVO_EVERY, _evo_due path, railgun / laser_rifle rows, store
     CHESTS, Expedition ROUTE_* and others. They mislead anyone reading the code.
+21. **Hero spread at stage 60 (narrowed 2026-12-02, REVIEW-heroes-balance.md).** Expected kit, by hand:
+    every hero now wins 54-100% (was 18-100%), middle 84% (was 46%). Ember, Orbit, Blaze ~55%; Rook,
+    Patch, Hollow 100%. Boss time 68 s (Orbit) to 249 s (Tundra). The difficulty dials were tuned on
+    Rook: re-measure problem 1 with a mix of heroes. AUTO not measured per hero.
 
 ---
 
@@ -1096,3 +1101,16 @@ One row per dial change. Fill "measured result" after the re-measure.
 | 2026-12-02 (round 2) | BOSS_TUNE 50 hp (battle.gd) | 0.75 | 1.15 | Stage 50 won 23-24 of 24 by hand; the 50 -> 60 boss step was 2.1x | 50 hp 0.95 / 1.15 / 1.3: by hand 24 / 23 / 21 of 24 (the boss is not where 50 is lost); final 22/24, boss kill 134 -> 186 s; step to 60 now 1.37x |
 | 2026-12-02 (round 2) | FAMILY_COUNT Sentinel (stage_data.gd) | 0.78 | 0.9 | Stage 55 won 23-24 of 24 by hand | 0.85 / 0.9 / 0.95: stage 55 21 / 19 / 20 of 24, stage 60 21 / 18 / 18; final 55 20/24, 60 19-20/24 |
 | 2026-12-02 (round 2) | AUTO_LATE (battle.gd) | 0.70 | 0.65 | T3 at stage 60: AUTO won 38 of 48, by hand 39 of 48 | AUTO at 60: 22 of 32 (69%); at 50 9/16, at 55 12/16 |
+| 2026-12-02 (heroes) | STEPS_BY_HERO "ion" sidearm Lv.5 (weapon_steps.gd) | crit +3% | crit +3% + shatter 3 (Prism early) | Rook lost half of stages 15/30 (expected kit, by hand) | Rook 15/30/45/60: 50/62/75/87% -> 88/100/100/100% (REVIEW-heroes-balance.md) |
+| 2026-12-02 (heroes) | orbit passive far_sight (heroes.gd) | 0.20 | 0.30 | Orbit's crowd got through (stage 30 1 of 8) | with the two rows below: Orbit 62/12/87/31% -> 75/75/75/56% |
+| 2026-12-02 (heroes) | STEPS_BY_HERO orbit main Lv.5 (weapon_steps.gd) | crit +3% | crit +3%, atk +10% | same | (above) |
+| 2026-12-02 (heroes) | FORMS orbit main splinter (weapon_steps.gd) | II 0, III 5 | II 3, III 8 | same | stage 30 1/8 -> 6/8 |
+| 2026-12-02 (heroes) | BUILD_UP frost / inkwell / gizmo / void / mirage (weapon_steps.gd) | none | 0.012x100 / 0.01x80 / 0.06x16 / 0.04x16 / 0.03x20 (hold 0.6 / 0.6 / 1.6 / 1.6 / 1.0) | Stage 60 boss 237-356 s against a middle of ~150 | stage 60 boss: Frost 297 -> 148, Inkwell 277 -> 140, Patch 356 -> 194, Hollow 256 -> 182, Mirage 237 -> 148 s |
+| 2026-12-02 (heroes) | inkwell passive arms (heroes.gd) | 0.25 | 0.40 | Inkwell won 18% at 60 | with build-up: 18% -> 75% |
+| 2026-12-02 (heroes) | FORMS mirage sidearm III echo_dmg (weapon_steps.gd) | 0.4 | 0.7 | Mirage lost the stage 60 waves | with build-up: 43% -> 70% (24 fights; 0.55 gave 46%) |
+| 2026-12-02 (heroes) | FORMS scavenger twin splash_share (weapon_steps.gd) | 0.35 | 0.30 | Sparks won 32 of 32 at 60 | 15 of 16 twice; boss unchanged (151 -> 161 s) |
+| 2026-12-02 (heroes) | FORMS solar main burn_x (weapon_steps.gd) | 2.0 | 3.0 | Ember collapsed in the early stage 60 waves | with the two rows below: 31% -> 54% (24), boss 75 -> 135 s; leap_every 12 -> 8 -> 5 tried, no effect, back to 12 |
+| 2026-12-02 (heroes) | Firestorm burn (battle.gd _ability_effect) | boss 0.03, bug 0.14 | boss 0.01, bug 0.17 | Ember killed bosses in half the middle time | (above) |
+| 2026-12-02 (heroes) | Afterburn boss burn (battle.gd, Ember's card) | 0.01 | 0.004 | same | (above) |
+| 2026-12-02 (heroes) | Roar boss burn (battle.gd _hk_ability) | 0.015 | 0.007 | Blaze stage 60 boss 59 s (0.4x the middle) | 59 -> 103 s |
+| 2026-12-02 (heroes) | blaze passive pride (heroes.gd) | 0.03 | 0.05 | Blaze lost the waves at 45/60 | 45: 100 -> 100%, 60: 50 -> 56% (within noise) |
