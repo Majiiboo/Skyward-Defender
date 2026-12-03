@@ -794,6 +794,14 @@ areas above).
   35 (fights only), 31 (never finds trials). Won fight at s40 / s50 / s60 (light): 994 /
   1,392 / 2,312 coins (boss stages pay a little less, the stages between a little more).
   Crystals 33.3 a day without the event, 52.8 with it; daily quests 14.6 of it.
+- 2026-12-02 REVIEW-economy-3 (after buildings round 2 and difficulty round 2; fight pay
+  re-measured, boss trophies now paid in the model; no game dial changed): stage 60 on day
+  43 (light, 6.1 weeks), 26 (regular), 11 (heavy), 11 (skilled), 28 (careless), 28 (fights
+  only), 24 (never finds trials). The speed-up is the building round (Armory late levels,
+  Lab weights) counted as damage: with those dials at the old lines it is day 50 / 29 / 49.
+  The new fight table moved it one day. Judged by hero + weapon + buildings alone (as if
+  Lab, Chart and mastery did nothing in a fight): day 68 / 38 / 53. Epic pods 2.3 a week
+  (light; boss trophies counted now), all earned. Day one 88 crystals (target 60).
 
 **Open questions**
 - Known open 1: match economy and difficulty at stages 45-60 (more income, or easier
@@ -971,6 +979,12 @@ Most important first. "Fix" means a suggestion, not a decision.
    stages 40/45/50/55/60 won 9/6/4/3/1 of 16, the shield at 0-1% from stage 50, hero health
    about 82% (the base falls in the waves, not to the boss). The fix is the economy (more
    kit by stage 45) or a gentler late crowd, not the boss dials.
+   2026-12-02 REVIEW-economy-3: the ECON table (balance_sim) is NOT what the economy model's
+   20-minute player holds. He arrives at 50 with Lv.33 / weapon 15 / buildings 7 PLUS 16 Star
+   Chart talents, 32 Lab levels and weapon mastery: his kit number 7.34 is level with the
+   expected kit (7.02), but only 5.77 of it is hero + weapon + buildings (ECON kit 6.14).
+   balance_sim never gives a kit the Lab, Chart or mastery, so nobody has measured whether
+   he really wins 45-60. Next step: SIM_KIT=econ with his research, talents and mastery.
 2. **The evolution rule broke stages 10+ and the current mix was never measured.** Under
    main + partner, 0.3-1 evolutions a fight (was 4-6). The gentle start, five levels per
    card and MAIN_TOP 3 were built after the last numbers. Rudy's open decision.
@@ -1096,3 +1110,5 @@ One row per dial change. Fill "measured result" after the re-measure.
 | 2026-12-02 (round 2) | BOSS_TUNE 50 hp (battle.gd) | 0.75 | 1.15 | Stage 50 won 23-24 of 24 by hand; the 50 -> 60 boss step was 2.1x | 50 hp 0.95 / 1.15 / 1.3: by hand 24 / 23 / 21 of 24 (the boss is not where 50 is lost); final 22/24, boss kill 134 -> 186 s; step to 60 now 1.37x |
 | 2026-12-02 (round 2) | FAMILY_COUNT Sentinel (stage_data.gd) | 0.78 | 0.9 | Stage 55 won 23-24 of 24 by hand | 0.85 / 0.9 / 0.95: stage 55 21 / 19 / 20 of 24, stage 60 21 / 18 / 18; final 55 20/24, 60 19-20/24 |
 | 2026-12-02 (round 2) | AUTO_LATE (battle.gd) | 0.70 | 0.65 | T3 at stage 60: AUTO won 38 of 48, by hand 39 of 48 | AUTO at 60: 22 of 32 (69%); at 50 9/16, at 55 12/16 |
+| 2026-12-02 | (none: model only) economy_check MEASURED (tools/dev/economy_check.gd) | 30 Nov table (auto kit, 2 runs) | 2 Dec table (expected kit, human, 6 runs a stage; ECON_MEAS=old for the old one) | Difficulty round 2 changed fight length and bug counts (REVIEW-economy-3) | boss stages 30-40% longer, early stages 1.5-2x the bugs; light player stage 60 day 42 -> 43 |
+| 2026-12-02 | (none: model only) boss trophy in economy_check | not paid | paid on the first clear of 10..60 (battle.gd boss_trophy_reward) | The model left out 340 crystals, 6 Epic Keycards and 6,000 coins | light stage 60 day 44 -> 42; Epic pods 1.7 -> 2.3 a week |
