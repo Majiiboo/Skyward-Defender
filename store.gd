@@ -362,9 +362,14 @@ func _build() -> void:
 		_supply_tab = int(get_tree().root.get_meta("supply_tab"))
 		get_tree().root.remove_meta("supply_tab")
 	tab = clampi(tab, 0, TAB_NAMES.size() - 1)
-	_tabs_row = UIKit.tabs(TAB_NAMES, func(i): var td := signi(i - tab); tab = i; _fill("tab" if td != 0 else "tap", td), tab, [], [],
+	var hide_tabs: Array = [] if Events.open(d) else [2]   # the Event tab only once the weekly event is open (hidden, not greyed: 2026-12-02)
+	if hide_tabs.has(tab):
+		tab = 0
+	_tabs_row = UIKit.tabs(TAB_NAMES, func(i): var td := signi(i - tab); tab = i; _fill("tab" if td != 0 else "tap", td), tab, [], hide_tabs,
 		[UIKit.ic("ic_chest_e"), UIKit.ic("ic_gift"), UIKit.ic("ic_token", "ic_exchange")])
 	col.add_child(_tabs_row)
+	if not hide_tabs.has(2):
+		_new_here("event", UIKit.tab_button(_tabs_row, 2))   # the Event tab that has just appeared: NEW until opened
 	var psc := ScrollContainer.new()   # every tab scrolls; a drag works from anywhere (UIKit.smooth_scroll)
 	psc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	psc.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -411,7 +416,10 @@ func _fill(how: String = "tap", dir: int = 0) -> void:
 	match tab:
 		0: _fill_main()
 		1: _fill_offers2()
-		_: _fill_event()
+		_:
+			_seen_here("event")
+			UIKit.unpin_new(UIKit.tab_button(_tabs_row, 2))
+			_fill_event()
 	if how == "arrive":
 		UIKit.reveal(_page)
 	elif how == "tab":
@@ -1924,7 +1932,12 @@ func _fill_main() -> void:
 		names.append("Looks")
 		lists.append([])
 	_supply_tab = clampi(_supply_tab, 0, names.size() - 1)
-	_page.add_child(UIKit.sub_tabs(names, _supply_tab, func(i): var sd := signi(i - _supply_tab); _supply_tab = i; _fill("sub", sd)))
+	var srow := UIKit.sub_tabs(names, _supply_tab, func(i): var sd := signi(i - _supply_tab); _supply_tab = i; _fill("sub", sd))
+	_page.add_child(srow)
+	for pk in [["Parts", "parts"], ["Looks", "looks"]]:   # a section that has just appeared: NEW until it is opened
+		if names.has(pk[0]):
+			_new_here(String(pk[1]), UIKit.tab_button(srow, names.find(pk[0])))
+	_seen_here(String({"Parts": "parts", "Looks": "looks"}.get(String(names[_supply_tab]), "")))
 	var sg := _wide_grid()
 	sg.columns = 3
 	if String(names[_supply_tab]) == "Looks":
@@ -2088,14 +2101,36 @@ func _fill_offers2() -> void:
 		return free_left_s(d, "pack_" + id, every) == 0
 	var dots: Array = [pack_ready.call("daily", DAY_S) or Spin.free_ready(d), pack_ready.call("weekly", 7 * DAY_S), pack_ready.call("monthly", 30 * DAY_S), bool(d.get("stage_offer_dot", false)) and _offers_tab != 3]
 	_offers_tab = clampi(_offers_tab, 0, 3)
-	_page.add_child(UIKit.sub_tabs(["Daily", "Weekly", "Monthly", "Stage"], _offers_tab, func(i): var od := signi(i - _offers_tab); _offers_tab = i; _fill("sub", od), dots))
+	# ONLY WHAT IS THERE (2026-12-02): Weekly and Monthly once their free pack is (stage 10), Stage once a stage offer exists
+	var shown: Array = [0]
+	if REAL_MONEY or not free_locked(d, "pack_weekly"):
+		shown.append_array([1, 2])
+	if not StageOffers.stages(d).is_empty():
+		shown.append(3)
+	if not shown.has(_offers_tab):
+		_offers_tab = 0
+	var all_names := ["Daily", "Weekly", "Monthly", "Stage"]
+	var names: Array = shown.map(func(k): return all_names[k])
+	var sdots: Array = shown.map(func(k): return dots[k])
+	var orow := UIKit.sub_tabs(names, shown.find(_offers_tab), func(i): var od := signi(int(shown[i]) - _offers_tab); _offers_tab = int(shown[i]); _fill("sub", od), sdots)
+	_page.add_child(orow)
+	for pair in [[1, "packs"], [3, "stage"]]:   # a section that has just appeared: NEW until it is opened
+		if shown.has(pair[0]):
+			_new_here(String(pair[1]), UIKit.tab_button(orow, shown.find(pair[0])))
+	_seen_here(String({1: "packs", 2: "packs", 3: "stage"}.get(_offers_tab, "")))
 	match _offers_tab:
 		0:
 			var g := _wide_grid()
 			g.add_child(_pack_square(PACKS_FREE[0], 0))
-			g.add_child(_spin_square())
+			if Spin.open(d):   # (hidden until it opens: 2026-12-02)
+				var sq := _spin_square()
+				g.add_child(sq)
+				_new_here("spin", sq)
+				sq.pressed.connect(func(): _seen_here("spin"))
 			if Deals.open(d):
-				_page.add_child(UIKit.header("Today's deals"))
+				var dh := UIKit.header("Today's deals")
+				_page.add_child(dh)
+				_new_here("deals", dh, true)
 				var dg := _wide_grid()
 				var di := 0
 				for deal in Deals.today():
@@ -2117,8 +2152,6 @@ func _fill_offers2() -> void:
 						_fill())
 					dg.add_child(dsq)
 					di += 1
-			else:
-				_page.add_child(UIKit.locked_chip_row("Stage %d" % Deals.DEALS_FROM, "Three deals a day"))
 		1:
 			var g := _wide_grid()
 			g.add_child(_pack_square(PACKS_FREE[1], 0))
@@ -2128,11 +2161,13 @@ func _fill_offers2() -> void:
 		2:
 			var g := _wide_grid()
 			g.add_child(_pack_square(PACKS_FREE[2], 0))
-			var ss := _item_square(UIKit.ic("tab_trophies", "ic_rank"), "Season Pass", "", _state_pill("OPEN", "plain", null, UIKit.TEXT) if Season.open(d) else _state_pill("Stage %d" % Season.SEASON_FROM, "plain", null, UIKit.SOFT), _small("Thirty tiers every 30 days"), 206.0, 84.0, 0.4, not Season.open(d))
-			ss.pressed.connect(func():
-				if Season.open(d):
+			if Season.open(d):   # (hidden until it opens: 2026-12-02)
+				var ss := _item_square(UIKit.ic("tab_trophies", "ic_rank"), "Season Pass", "", _state_pill("OPEN", "plain", null, UIKit.TEXT), _small("Thirty tiers every 30 days"), 206.0, 84.0, 0.4, false)
+				ss.pressed.connect(func():
+					_seen_here("season")
 					UIKit.go(self, "res://season_page.tscn"))
-			g.add_child(ss)
+				g.add_child(ss)
+				_new_here("season", ss)
 		3:
 			if bool(d.get("stage_offer_dot", false)):   # seen: the red dot that stood in for the Home sheet goes
 				d.erase("stage_offer_dot")
@@ -2348,3 +2383,20 @@ func _buy_look(hid: String, key: String) -> void:
 	Sfx.play("buy")
 	_toast("%s: %s is yours. Wear it from Heroes > Looks" % [String(Heroes.ROSTER[hid].name), String(Skins.info(hid, key).name)])
 	_fill()
+
+# NEW IN THE STORE (2026-12-02): a section or item that has just appeared (the Daily Spin, the deals, the Weekly and
+# Monthly packs, stage offers, the Season Pass, Parts, Looks, the Event tab) wears the gold NEW chip at its top-right
+# corner until it is opened once (Unlocks.news, category "store"; the first list is taken on Home: Unlocks.baseline).
+# `seen_now`: something that cannot be tapped (a header) shows it this once.
+func _new_here(key: String, ctl: Control, seen_now: bool = false) -> void:
+	if ctl == null or not Unlocks.is_new(d, "store", key):
+		return
+	UIKit.pin_new(ctl)
+	if Unlocks.first_sight("store", key):
+		UIKit.pop_new(ctl, 0.3)
+	if seen_now:
+		Unlocks.opened(d, "store", key)
+
+func _seen_here(key: String) -> void:
+	if key != "" and Unlocks.is_new(d, "store", key):
+		Unlocks.opened(d, "store", key)

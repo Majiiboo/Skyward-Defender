@@ -1,10 +1,10 @@
 extends Control
 # Modes screen (redesigned dev111): one big glass card per mode with a painted world
 # banner (Luna's backdrops) and the title over it, what the mode is, what it pays, and
-# its button. Locked modes say what unlocks them; modes not built yet say so.
+# its button. Locked modes are not shown (Rudy 2026-12-02); one Next card names the next one (Unlocks.next_up).
 # Add a mode = add an entry to MODES.
 
-const HORDE_FROM := 12   # Horde opens once this stage is cleared (was pilot Lv.5; modes spaced out, Rudy 2026-12-02)
+const HORDE_FROM := 12   # (only for the words: the gate is Unlocks "horde", the same stage; was pilot Lv.5, spaced out 2026-12-02)
 const MODES := [
 	{"id": "standard", "name": "Normal", "banner": "", "tint": Color(0.2, 0.85, 1.0), "unlock": 0,
 		"desc": "6 planets · bosses · up to 3 stars a stage"},
@@ -107,30 +107,34 @@ const CLEAN_ORDER := ["standard", "run", "daily", "event", "elite", "promotion",
 func _build_clean(col: VBoxContainer) -> void:
 	# WHAT SHOULD I DO TODAY (2026-11-30): the open modes are ordered by what is fresh. Campaign stays on
 	# top; then whatever has a reward waiting, then what is new today or this week, then the rest in their
-	# usual order, and last what is done for now. One teaser for the next mode to open closes the list.
+	# usual order, and last what is done for now.
+	# HIDE WHAT IS LOCKED (Rudy 2026-12-02: "under Modes a new player sees just the Campaign; when something
+	# unlocks, its card shows up"): a mode not reached yet is not drawn; ONE small Next card under the list
+	# names the next mode (Unlocks.next_up). A mode that has just opened pops in once and wears NEW until tapped.
 	var open_ids: Array = []
-	var tease: Array = []
+	var reached_ids := Unlocks.open_modes(_save)
 	for id in CLEAN_ORDER:
-		var reached := true
-		match id:
-			"elite": reached = Unlocks.open(_save, "elite")
-			"promotion", "trials": reached = Unlocks.open(_save, "promotion")
-			"horde": reached = int(_save.get("stage_unlocked", 1)) > HORDE_FROM
-			"bossrush": reached = BossRush.open(_save)
-			"daily": reached = Promotion.daily_open(_save)
-			"run": reached = Runs.open(_save)
-			"event": reached = Events.open(_save)
-		if DevTools.on:
-			reached = true
-		if reached:
+		if reached_ids.has(id) or DevTools.on:
 			open_ids.append([int(_card_state(id)[2]), open_ids.size(), id])
-		else:   # every mode still to open is shown: a dark shape, a padlock, its one condition
-			tease.append(id)
 	open_ids.sort_custom(func(a, b): return int(a[0]) < int(b[0]) if int(a[0]) != int(b[0]) else int(a[1]) < int(b[1]))
+	var fresh := Unlocks.news(_save, "mode", reached_ids)
+	if not _save.is_empty():
+		var f := Progress.read()   # (the first look takes what is open now as seen: kept in the file)
+		if not f.get("new_seen", {}).has("mode"):
+			Unlocks.news(f, "mode", reached_ids)
+			Progress.write(f)
 	for e in open_ids:
-		col.add_child(_clean_card(String(e[2]), false))
-	for tid in tease:
-		col.add_child(_clean_card(String(tid), true))
+		var mid := String(e[2])
+		var card := _clean_card(mid, false)
+		col.add_child(card)
+		if fresh.has(mid):
+			UIKit.pin_new(card)
+			if Unlocks.first_sight("mode", mid):
+				UIKit.pop_new(card, 0.35)
+	var nc := UIKit.next_card(Unlocks.next_up(_save, "modes"))
+	if nc != null:
+		nc.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		col.add_child(nc)
 
 # a mode's own colour (its card's edge and light, its picture tile, its sheet's title)
 func _mode_tint(id: String) -> Color:
@@ -188,10 +192,10 @@ func _card_state(id: String) -> Array:
 				return ["TRIAL OPEN", new_col, 3]
 		"bossrush":
 			if int(BossRush.best(_save).n) == 0:
-				return ["NEW", new_col, 2]
+				return ["", new_col, 2]   # (never played: first in its group; the NEW chip itself is the seen flag, Unlocks.news)
 		"horde":
 			if int(_save.get("best_horde", 0)) == 0:
-				return ["NEW", new_col, 2]
+				return ["", new_col, 2]   # (never played: first in its group; the NEW chip itself is the seen flag, Unlocks.news)
 	return ["", UIKit.SOFT, 3]
 
 func _clean_card(id: String, locked: bool) -> Button:
@@ -430,6 +434,10 @@ func _clean_card(id: String, locked: bool) -> Button:
 		b.disabled = true
 		b.modulate = Color(1, 1, 1, 0.8)
 	elif action.is_valid():
+		b.pressed.connect(func():   # opened once: its NEW chip goes (Unlocks.opened)
+			if Unlocks.is_new(_save, "mode", id):
+				Unlocks.opened(_save, "mode", id)
+				UIKit.unpin_new(b))
 		b.pressed.connect(action)
 	UIKit.press_fx(b)
 	if id == "promotion":

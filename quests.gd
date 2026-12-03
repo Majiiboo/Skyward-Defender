@@ -921,11 +921,16 @@ func _career() -> void:
 			_career_repeat()
 		_:
 			_career_milestones()
-	# what is still shut is shown, with the one thing that opens it
-	if not Contracts.open(d):
-		_locked_line("Hero contracts", "Stage %d" % Contracts.CONTRACTS_FROM)
+	# what is still shut is NOT shown (Rudy 2026-12-02); one Next card names the nearest one
+	var nq: Dictionary = {}
 	if not Unlocks.open(d, "repeat"):
-		_locked_line("Repeat quests", "Stage %d" % int(Unlocks.UNLOCKS["repeat"].get("stage", 3)))
+		nq = {"name": "Repeat quests", "when": "stage %d" % Unlocks.stage_of("repeat"), "pic": UIKit.ic("tab_repeat")}
+	elif not Contracts.open(d):
+		nq = {"name": "Hero contracts", "when": "stage %d" % Contracts.CONTRACTS_FROM, "pic": UIKit.ic("tab_career")}
+	var nqc := UIKit.next_card(nq)
+	if nqc != null:
+		nqc.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		_list.add_child(nqc)
 
 # something not open yet: a padlock, its name and the one condition
 func _locked_line(what: String, when: String) -> void:
