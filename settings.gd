@@ -150,7 +150,7 @@ func _fill_general() -> void:
 			_save("haptics", v)
 			Sfx.haptics = v
 			if v:
-				Input.vibrate_handheld(40)
+				Haptic.buzz(40)
 			_fill()),
 	]))
 	var reset := UIKit.teal_button("Reset", 13)

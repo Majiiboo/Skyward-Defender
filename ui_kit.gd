@@ -172,7 +172,7 @@ static func draw_bevel(c: CanvasItem, s: Vector2) -> void:
 		PackedColorArray([Color(0, 0, 0, 0.0), Color(0, 0, 0, 0.0), Color(0, 0, 0, 0.2), Color(0, 0, 0, 0.2)]))
 	c.draw_line(Vector2(9, 1.5), Vector2(s.x - 9, 1.5), Color(1, 1, 1, 0.26), 1.0, true)
 
-static func _style_btn(b: Button, normal: StyleBoxFlat, pressed: StyleBoxFlat, text_col: Color) -> void:
+static func _style_btn(b: Button, normal: StyleBoxFlat, _pressed: StyleBoxFlat, text_col: Color) -> void:
 	lift(normal)   # the drop shadow
 	normal.shadow_size = 6
 	normal.shadow_offset = Vector2(0, 3)
@@ -190,7 +190,7 @@ static func _style_btn(b: Button, normal: StyleBoxFlat, pressed: StyleBoxFlat, t
 				_ink.call_deferred(b, b.disabled))
 	b.add_theme_stylebox_override("normal", normal)
 	b.add_theme_stylebox_override("hover", normal)
-	b.add_theme_stylebox_override("pressed", pressed)
+	b.add_theme_stylebox_override("pressed", normal)   # (phase 2: no pressed swap; the press is the springs. _pressed is kept for the callers)
 	b.add_theme_stylebox_override("disabled", box(Color(0.1, 0.1, 0.14, 0.6), Color(1, 1, 1, 0.08), 10))
 	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	b.add_theme_color_override("font_color", text_col)
@@ -244,39 +244,184 @@ static func fit(l: Label, min_px: int = 11) -> void:
 		if px != l.get_theme_font_size("font_size"):
 			l.add_theme_font_size_override("font_size", px))
 
-# Touch feedback on every kit button (dev140): a small squeeze while held, a springy
-# release. Connected once per button.
+# THE PRESS (MOTION-STANDARD.md 2.3 "Button press", phase 2): every kit button, and through press_hook every menu
+# Button, answers a finger the same way, on springs (Motion):
+#  - it squeezes to s = 1 - clamp(6 / max(w, h), 0.02, 0.05) with PRESS_IN (a 104 px tile 0.95, a full-width gold
+#    button 0.98: the same felt depth on every size) and darkens to 0.9 with FADE;
+#  - outside a scrolling list on touch-down; inside one PRESS_DELAY_MS later (Android's tap timeout), or at the
+#    release if the tap was quicker, so a scroll never dents the card it starts on;
+#  - it comes back with PRESS_OUT from where it is (one soft overshoot), the pressed look held PRESS_HOLD_MS at least;
+#  - a scroll taking the touch cancels it: it comes back, no sound, no haptic, the button never fires;
+#  - the sound and the haptic come with the confirmed tap (the release), never on touch-down;
+#  - a DISABLED button tapped gives the "no": a POP dip to 0.97 and back, the soft "no" sound, Haptic.reject().
+# The press look comes only from the springs: press_fx makes the hover and pressed styleboxes the normal one
+# (Godot swapped those in one frame: a hard cut, and hover stuck after a tap on a touch screen). Toggle buttons
+# keep their pressed box (it means "on" there).
+# The Motion autoload, reachable from static code and from scripts compiled before the autoloads exist (a test run
+# with --script): its tokens are MotionT.SPATIAL ..., the running node is mo().
+const MotionT := preload("res://motion.gd")
+static var _mo: MotionT = null
+static func mo() -> MotionT:
+	if _mo == null or not is_instance_valid(_mo):
+		var tree := Engine.get_main_loop() as SceneTree
+		_mo = tree.root.get_node_or_null("Motion") as MotionT if tree != null else null
+	return _mo
+
+const PRESS_DELAY_MS := 90
+const PRESS_HOLD_MS := 70
+const PRESS_NO := 0.97
+
 static func press_fx(b: Button) -> void:
-	if b.has_meta("press_fx"):
+	if b == null or b.has_meta("press_fx"):
 		return
 	b.set_meta("press_fx", true)
-	b.button_down.connect(func():
-		Sfx.play("tap")
-		_tapped = b
-		_tapped_ms = Time.get_ticks_msec()
-		b.pivot_offset = b.size * 0.5
-		var tw := _press_tween(b)
-		tw.tween_property(b, "scale", Vector2(0.95, 0.95), 0.07).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-		tw.tween_method(_press_tint.bind(b), b.self_modulate.r, 0.9, 0.07))
-	b.button_up.connect(func():
-		var tw := _press_tween(b)
-		tw.tween_property(b, "scale", Vector2.ONE, 0.2).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-		tw.tween_method(_press_tint.bind(b), b.self_modulate.r, 1.0, 0.14))
+	b.pivot_offset = b.size * 0.5
+	b.resized.connect(func() -> void: b.pivot_offset = b.size * 0.5)
+	b.button_down.connect(func() -> void: _press_down(b))
+	b.button_up.connect(func() -> void: _press_up(b))
+	b.pressed.connect(func() -> void: _press_fired(b))
+	b.gui_input.connect(func(ev: InputEvent) -> void: _press_no(b, ev))
+	_unswap(b)
 
-# one press tween per button: a new press or release kills the last one, so fast taps never leave two
-# tweens fighting over the scale (2026-12-02 motion pass)
-static func _press_tween(b: Button) -> Tween:
-	var old: Tween = b.get_meta("press_tw") as Tween if b.has_meta("press_tw") else null
-	if old != null and old.is_valid():
-		old.kill()
-	var tw := b.create_tween().set_parallel(true)
-	b.set_meta("press_tw", tw)
-	return tw
+# hover / pressed = normal (non-toggle buttons): read once now and again at the first touch (a page may style
+# its button after press_fx ran)
+static func _unswap(b: Button) -> void:
+	if b.toggle_mode or not b.has_theme_stylebox_override("normal"):
+		return
+	var n: StyleBox = b.get_theme_stylebox("normal")
+	for st in ["hover", "pressed", "hover_pressed"]:
+		if b.get_theme_stylebox(st) != n:
+			b.add_theme_stylebox_override(st, n)
+	if b.has_theme_color_override("font_color"):
+		var fc: Color = b.get_theme_color("font_color")
+		for c in ["font_hover_color", "font_pressed_color", "font_hover_pressed_color"]:
+			if b.get_theme_color(c) != fc:
+				b.add_theme_color_override(c, fc)
 
-# the press darkens the button a touch (its own alpha is left alone: some pages fade a button by it)
-static func _press_tint(v: float, b: Button) -> void:
-	if is_instance_valid(b):
-		b.self_modulate = Color(v, v, v, b.self_modulate.a)
+static func press_depth(b: Control) -> float:
+	return 1.0 - clampf(6.0 / maxf(maxf(b.size.x, b.size.y), 1.0), 0.02, 0.05)
+
+# is the button inside something that scrolls (its squeeze waits for the tap timeout there)?
+static func _in_scroller(b: Node) -> bool:
+	var n := b.get_parent()
+	while n != null:
+		if n is ScrollContainer or n is TabPager:
+			return true
+		n = n.get_parent()
+	return false
+
+static func _press_down(b: Button) -> void:
+	_unswap(b)
+	_tapped = b
+	_tapped_ms = Time.get_ticks_msec()
+	b.set_meta("press_held", true)
+	b.set_meta("press_in", -1)
+	if not _in_scroller(b) or not b.is_inside_tree():
+		_squeeze(b)
+		return
+	b.get_tree().create_timer(float(PRESS_DELAY_MS) / 1000.0).timeout.connect(_press_late.bind(weakref(b)))
+
+# (timers hold the button weakly: a page freed meanwhile takes its buttons with it, and nothing is left to call)
+static func _press_late(w: WeakRef) -> void:
+	var b := w.get_ref() as Button
+	if b != null and bool(b.get_meta("press_held", false)) and int(b.get_meta("press_in", -1)) < 0:
+		_squeeze(b)
+
+static func _unsqueeze_late(w: WeakRef) -> void:
+	var b := w.get_ref() as Button
+	if b != null and not bool(b.get_meta("press_held", false)):
+		_unsqueeze_now(b)
+
+static func _squeeze(b: Button) -> void:
+	if not is_instance_valid(b):
+		return
+	b.pivot_offset = b.size * 0.5
+	b.set_meta("press_in", Time.get_ticks_msec())
+	var s := press_depth(b)
+	mo().to(b, "scale", Vector2(s, s), MotionT.PRESS_IN)
+	mo().to(b, "self_modulate", Color(0.9, 0.9, 0.9, b.self_modulate.a), MotionT.FADE)
+
+static func _press_up(b: Button) -> void:
+	b.set_meta("press_held", false)
+	if int(b.get_meta("press_in", -1)) >= 0:
+		_unsqueeze(b)
+
+# back to rest with PRESS_OUT from the current scale and speed; never before the press look was shown PRESS_HOLD_MS
+static func _unsqueeze(b: Button) -> void:
+	if not is_instance_valid(b):
+		return
+	var left := PRESS_HOLD_MS - (Time.get_ticks_msec() - int(b.get_meta("press_in", 0)))
+	if left > 4 and b.is_inside_tree():
+		b.get_tree().create_timer(float(left) / 1000.0).timeout.connect(_unsqueeze_late.bind(weakref(b)))
+		return
+	_unsqueeze_now(b)
+
+static func _unsqueeze_now(b: Button) -> void:
+	b.set_meta("press_in", -1)
+	mo().to(b, "scale", Vector2.ONE, MotionT.PRESS_OUT)
+	mo().to(b, "self_modulate", Color(1, 1, 1, b.self_modulate.a), MotionT.FADE)
+
+# the confirmed tap: sound and haptic here; a tap too quick for the scroller's delay still shows a whole press
+static func _press_fired(b: Button) -> void:
+	Sfx.play("tap")
+	if maxf(b.size.x, b.size.y) < 48.0:
+		Haptic.tick()
+	else:
+		Haptic.tap()
+	if int(b.get_meta("press_in", -1)) < 0:
+		_squeeze(b)
+		_unsqueeze(b)
+
+# the "no" of a disabled button: a POP dip to PRESS_NO and back (an impulse, the spring brings it home)
+static func _press_no(b: Button, ev: InputEvent) -> void:
+	if not b.disabled or not (ev is InputEventMouseButton):
+		return
+	var mb := ev as InputEventMouseButton
+	if mb.button_index != MOUSE_BUTTON_LEFT or mb.pressed or not Rect2(Vector2.ZERO, b.size).has_point(mb.position):
+		return
+	b.pivot_offset = b.size * 0.5
+	mo().kick(b, "scale", (PRESS_NO - 1.0) / POP_PEAK, MotionT.POP)
+	Sfx.play("locked")
+	Haptic.reject()
+
+# a POP spring (k 800, z 0.6) kicked from rest with speed v peaks at v * POP_PEAK: pulse and the "no" dip size
+# their kick from it (worked out from the spring's exact solution)
+const POP_PEAK := 0.01766
+
+# EVERY MENU BUTTON gets the press (it replaces MenuAnim, which only reached Home): hooked once on the tree like
+# surface_hook. Not: the bottom bar (Nav*: the dock animates its own), check boxes and switches (their knob is
+# the answer), a button marked "no_press", anything inside a fight (the fight keeps its own feel).
+static func press_hook(tree: SceneTree) -> void:
+	if tree == null or tree.root.has_meta("press_hook"):
+		return
+	tree.root.set_meta("press_hook", true)
+	tree.node_added.connect(func(n: Node) -> void:
+		if n is Button and not n.has_meta("press_fx"):
+			_press_auto_late.call_deferred(weakref(n)))
+
+# every button already under `root` (a page built before the hook was in place)
+static func press_all(root: Node) -> void:
+	if root == null:
+		return
+	for n in root.find_children("*", "Button", true, false):
+		_press_auto(n)
+
+static func _press_auto_late(w: WeakRef) -> void:
+	var n := w.get_ref() as Node
+	if n != null:
+		_press_auto(n)
+
+static func _press_auto(n: Node) -> void:
+	if not is_instance_valid(n) or not n.is_inside_tree() or n.has_meta("press_fx") or n.has_meta("no_press"):
+		return
+	if n is CheckBox or n is CheckButton or String(n.name).begins_with("Nav"):
+		return
+	var up := n.get_parent()
+	while up != null:
+		if up.scene_file_path.ends_with("battle.tscn") or up.has_meta("no_press"):
+			return
+		up = up.get_parent()
+	press_fx(n as Button)
 
 # ---- MOTION, one place (2026-12-02 motion pass, Rudy: "smoothness overall") ----
 # The house timings and eases. New motion should use these so every page moves alike.
@@ -293,24 +438,31 @@ static func back_out(t: float) -> float:
 static func chase(rate: float, delta: float) -> float:
 	return 1.0 - exp(-rate * delta)
 
-# A bar arrives at its value instead of being drawn there: it glides up from `from` (0 by default)
-# when it enters the screen. Battery saver: drawn at its value. Works for ProgressBar and TextureProgressBar.
-static func glide_bar(bar: Range, from: float = 0.0, secs: float = T_BAR) -> void:
+# A bar arrives at its value instead of being drawn there: it glides up from `from` (0 by default) on a VALUE
+# spring (phase 2). A second glide while it still moves keeps rolling from where it is (no restart). Battery
+# saver: drawn at its value. Works for ProgressBar and TextureProgressBar. (`_secs` is no longer used: the
+# spring's own time, 0.38 s, is the house time for every value.)
+static func glide_bar(bar: Range, from: float = 0.0, _secs: float = T_BAR) -> void:
 	if bar == null or Perf.lite() or DisplayServer.get_name() == "headless":
 		return
 	var to: float = bar.value
-	if is_equal_approx(to, from):
+	var rolling := mo().moving(bar, "@glide")
+	if is_equal_approx(to, from) and not rolling:
 		return
 	bar.step = 0.0   # (a whole-number step would make it tick instead of glide)
-	bar.value = from
-	var go := func():
+	var go := func() -> void:
 		if not is_instance_valid(bar):
 			return
-		var tw := bar.create_tween()
-		tw.tween_property(bar, "value", to, secs).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT).set_delay(0.08)
+		var s := mo().drive(bar, &"glide", from, to, MotionT.VALUE, func(x: float) -> void:
+			if is_instance_valid(bar):
+				bar.value = x)
+		if s != null:
+			s.eps = maxf((bar.max_value - bar.min_value) * 0.001, 0.0001)
+			bar.value = s.x   # (rolling on: it shows where the spring is, never a frame of the end value)
 	if bar.is_inside_tree():
 		go.call()
 	else:
+		bar.value = from
 		bar.tree_entered.connect(go, CONNECT_ONE_SHOT)
 
 # Entrance (dev145): the children of a container rise and fade in one after another, so a
@@ -417,13 +569,14 @@ static func pulse(ctl: Control, amount: float = 1.06) -> void:
 	await ctl.get_tree().process_frame   # after the container has given it its size
 	if not is_instance_valid(ctl) or ctl.is_queued_for_deletion():
 		return
+	# (phase 2) a POP spring kicked from rest: it swells to about `amount` and settles back by itself, from wherever
+	# it is (a second pulse adds to the first, never restarts it); the brightness comes back with FADE
 	ctl.pivot_offset = ctl.size * 0.5
-	ctl.scale = Vector2(amount, amount)
-	var was := ctl.modulate
+	mo().kick(ctl, "scale", (amount - 1.0) / POP_PEAK, MotionT.POP)
+	var was: Color = ctl.get_meta("pulse_base") if mo().moving(ctl, "modulate") and ctl.has_meta("pulse_base") else ctl.modulate
+	ctl.set_meta("pulse_base", was)
 	ctl.modulate = Color(was.r * 1.35, was.g * 1.35, was.b * 1.35, was.a)
-	var tw := ctl.create_tween().set_parallel(true)
-	tw.tween_property(ctl, "scale", Vector2.ONE, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tw.tween_property(ctl, "modulate", was, 0.2)
+	mo().to(ctl, "modulate", was, MotionT.FADE)
 
 # A whole layer was rebuilt (a full page that redraws itself after a tap): the new one fades in OVER the old
 # one, which is freed when it is covered. What did not change does not flicker (same pixels under and over);
@@ -714,10 +867,15 @@ static func tabs(names: Array, on_pick: Callable, selected: int = 0, dots: Array
 	# A row of sub-tabs (Daily / Weekly / Monthly). Calls on_pick(index). dots: see tab_dots.
 	# hidden: indices not built at all (a system the player has not reached yet, Unlocks);
 	# on_pick and dots keep using the full `names` index.
+	# CLEAN (phase 2): the one tab strip, TabStrip (tab_strip.gd): one dark strip, the open tab's lit pill gliding
+	# along it; with icons and too little room the closed tabs show only their icon. Pair it with
+	# UIKit.tab_pager(...) for pages that slide and stay built.
+	if CLEAN:
+		var ts := TabStrip.make(names, on_pick, selected, hidden, icons, TabStrip.MAIN)
+		tab_dots(ts, dots)
+		return ts
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 6)
-	if CLEAN:
-		return _clean_tabs(row, names, on_pick, selected, dots, hidden, icons)
 	var buttons: Array = []
 	var map: Array = []
 	# five tabs or more: no icons, a size smaller, and every tab may shrink (clip_text), so the row
@@ -757,82 +915,6 @@ static func tabs(names: Array, on_pick: Callable, selected: int = 0, dots: Array
 			on_pick.call(i))
 	paint.call(tab_shown(names, selected, hidden))
 	tab_dots(row, dots)
-	return row
-
-# The CLEAN tab strip (mock-up "Round 2 · Clean"): one dark pill, the open tab a white pill with
-# dark text; with icons, the other tabs show only their icon (dimmed), so even five fit a phone.
-static func _clean_tabs(row: HBoxContainer, names: Array, on_pick: Callable, selected: int, dots: Array, hidden: Array, icons: Array) -> HBoxContainer:
-	row.add_theme_constant_override("separation", 2)
-	var bg := pill(Color(CARD, 0.9), 22, Vector2.ZERO)
-	row.draw.connect(func(): row.draw_style_box(bg, Rect2(Vector2.ZERO, row.size).grow(4.0)))
-	surface(row)   # the strip is lit from its top edge like a card (rule 7)
-	var buttons: Array = []
-	var map: Array = []
-	var has_icons := false
-	for i in names.size():
-		if hidden.has(i):
-			continue
-		var b := TapButton.new()
-		b.text = names[i]
-		b.set_meta("tab_name", names[i])
-		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		b.custom_minimum_size = Vector2(0, 38)
-		b.add_theme_font_size_override("font_size", 14)
-		b.clip_text = true
-		if i < icons.size() and icons[i] != null:
-			b.icon = icons[i]
-			b.add_theme_constant_override("icon_max_width", 26)
-			b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			b.expand_icon = true
-			has_icons = true
-		row.add_child(b)
-		buttons.append(b)
-		map.append(i)
-	row.set_meta("tab_map", map)
-	var paint := func(sel: int, animate: bool):
-		for j in buttons.size():
-			var bj: Button = buttons[j]
-			var on: bool = int(map[j]) == sel
-			# THE OPEN TAB (Rudy 2026-12-02: "one big white bar across, I don't like that"): no longer a solid white
-			# pill but a dark lit one with a thin cyan rim and a soft glow, white name and icon; closed tabs stay
-			# dimmed icons on the dark strip. White is kept for nothing that large on a dark screen.
-			var on_box := box(Color(0.075, 0.13, 0.235), Color(CYAN, 0.7), 19, 1)
-			on_box.content_margin_left = 8
-			on_box.content_margin_right = 8
-			on_box.content_margin_top = 2
-			on_box.content_margin_bottom = 2
-			on_box.shadow_color = Color(CYAN, 0.22)
-			on_box.shadow_size = 7
-			var off_box := pill(Color(1, 1, 1, 0.0), 19, Vector2(4, 2))
-			for st in ["normal", "hover", "disabled"]:
-				bj.add_theme_stylebox_override(st, on_box if on else off_box)
-			bj.add_theme_stylebox_override("pressed", on_box if on else pill(Color(1, 1, 1, 0.08), 19, Vector2(4, 2)))
-			bj.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
-			var ink: Color = TEXT if on else SOFT
-			for c in ["font_color", "font_hover_color", "font_pressed_color"]:
-				bj.add_theme_color_override(c, ink)
-			bj.add_theme_color_override("icon_normal_color", Color.WHITE if on else Color(1, 1, 1, 0.45))
-			bj.add_theme_color_override("icon_hover_color", Color.WHITE if on else Color(1, 1, 1, 0.7))
-			if bj.icon != null:
-				# icon-only when closed, icon + name when open (the open one takes more room)
-				bj.text = String(bj.get_meta("tab_name")) if on else ""
-				bj.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT if on else HORIZONTAL_ALIGNMENT_CENTER
-				# the open tab WIDENS and the old one narrows over T_MOVE instead of jumping (2026-12-02 motion pass)
-				var want: float = 2.2 if on else 1.0
-				if animate and not Perf.lite() and bj.is_inside_tree() and not is_equal_approx(bj.size_flags_stretch_ratio, want):
-					bj.create_tween().tween_property(bj, "size_flags_stretch_ratio", want, T_MOVE).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-				else:
-					bj.size_flags_stretch_ratio = want
-			press_fx(bj)
-	for j in buttons.size():
-		var i: int = int(map[j])
-		buttons[j].pressed.connect(func():
-			paint.call(i, true)
-			on_pick.call(i))
-	paint.call(tab_shown(names, selected, hidden), false)
-	tab_dots(row, dots)
-	if buttons.size() <= 1:   # one tab only (the others not reached yet): nothing to switch, so no strip at all
-		row.visible = false
 	return row
 
 static func chip(text: String, col: Color = CYAN) -> PanelContainer:
@@ -907,14 +989,104 @@ static func leave(page: Control) -> void:
 		tw.tween_property(page, "position:y", page.position.y + 18.0, 0.16).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
 	tw.chain().tween_callback(page.queue_free)
 
-# A floating panel (pause menu, pop-ups) pops into place: from slightly small and clear.
-static func pop_in(panel: Control, from_scale: float = 0.92) -> void:
-	panel.pivot_offset = panel.size * 0.5 if panel.size != Vector2.ZERO else panel.custom_minimum_size * 0.5
-	panel.scale = Vector2(from_scale, from_scale)
-	panel.modulate.a = 0.0
-	var tw := panel.create_tween().set_parallel(true)
-	tw.tween_property(panel, "scale", Vector2.ONE, 0.26).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tw.tween_property(panel, "modulate:a", 1.0, 0.16)
+# A floating panel (pause menu, pop-ups) pops into place (MOTION-STANDARD.md 2.3 "Dialog", phase 2): from
+# `from_scale` to 1 with SPATIAL, its opacity with FADE as ONE picture (Motion.group_fade), the pivot read from
+# its size AFTER layout (`pivot` = a point of the panel, 0..1; the centre by default), so it can never grow from
+# a corner because it had no size yet. A close running on it is retargeted (it opens again from where it is).
+static func pop_in(panel: Control, from_scale: float = 0.92, pivot: Vector2 = Vector2(0.5, 0.5)) -> void:
+	if panel == null or not is_instance_valid(panel):
+		return
+	if not mo().moving(panel, "scale"):
+		panel.scale = Vector2(from_scale, from_scale)
+	if not mo().moving(panel, "modulate:a"):
+		panel.modulate.a = 0.0
+	panel.set_meta("pop_pivot", pivot)
+	if not panel.has_meta("pop_pivot_hook"):
+		panel.set_meta("pop_pivot_hook", true)
+		panel.resized.connect(func() -> void:
+			var pv: Vector2 = panel.get_meta("pop_pivot", Vector2(0.5, 0.5))
+			panel.pivot_offset = panel.size * pv)
+	var sz := panel.size if panel.size != Vector2.ZERO else panel.get_combined_minimum_size()
+	panel.pivot_offset = sz * pivot
+	mo().to(panel, "scale", Vector2.ONE, MotionT.SPATIAL)
+	mo().group_fade(panel, 1.0)
+
+# THE DIALOG (MOTION-STANDARD.md 2.3 "Dialog / pop-up", phase 2): one card over a dim, the same open and close for
+# confirm, Home's menu drop-down and every centred pop-up.
+#   var d := UIKit.dialog(host, card, {"at": Vector2(x, y) (top-left; centred when not given), "pivot": Vector2(1, 0)
+#       (the point it grows from, 0..1 of the card), "dim": true, "name": "KitDialog", "z": 40, "on_close": callable})
+#   -> {"layer", "card", "close": Callable}
+# Opens: scale 0.92 -> 1 with SPATIAL, opacity and dim with FADE. Closes (a tap outside, Back, close.call()): scale to
+# 0.96 with SNAP, opacity to 0 with FADE (exits quicker than entrances), then the layer is freed; on_close runs once.
+# A close while it still opens retargets the same springs (no jump). The card fades as one picture.
+const DIALOG_FROM := 0.92
+const DIALOG_TO := 0.96
+
+static func dialog(host: Control, card: Control, o: Dictionary = {}) -> Dictionary:
+	var layer := Control.new()
+	layer.name = String(o.get("name", "KitDialog"))
+	layer.set_anchors_preset(Control.PRESET_FULL_RECT)
+	layer.z_index = int(o.get("z", 40))
+	layer.mouse_filter = Control.MOUSE_FILTER_STOP   # a tap outside the card closes it
+	host.add_child(layer)
+	if bool(o.get("dim", true)):
+		var dim := dim_rect()
+		dim.name = "Dim"
+		dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		dim.modulate.a = 0.0
+		layer.add_child(dim)
+		mo().to(dim, "modulate:a", 1.0, MotionT.FADE)
+	card.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	layer.add_child(card)
+	layer.set_meta("dialog_card", card)
+	if o.has("on_close"):
+		layer.set_meta("on_close", o.on_close)
+	var close := func() -> void: dialog_close(layer)
+	layer.set_meta("back", close)   # the phone's Back closes it (AppGuard.close_top_sheet)
+	layer.gui_input.connect(func(ev: InputEvent) -> void:
+		if ev is InputEventMouseButton and (ev as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT and not ev.pressed:
+			dialog_close(layer))
+	var at: Variant = o.get("at", null)
+	var place := func() -> void:   # (placed by hand: a Container would reset the scale the springs drive)
+		if not is_instance_valid(card) or not is_instance_valid(layer):
+			return
+		card.size = card.get_combined_minimum_size()
+		if at is Vector2:
+			card.position = at
+		else:
+			card.position = ((layer.size - card.size) * 0.5).round()
+	card.minimum_size_changed.connect(place)
+	layer.resized.connect(place)
+	place.call()
+	pop_in(card, DIALOG_FROM, o.get("pivot", Vector2(0.5, 0.5)))
+	mo().tag("dialog")
+	return {"layer": layer, "card": card, "close": close}
+
+static func dialog_close(layer: Control) -> void:
+	if layer == null or not is_instance_valid(layer) or layer.has_meta("closing"):
+		return
+	layer.set_meta("closing", true)
+	still_inside(layer)
+	layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var cb: Variant = layer.get_meta("on_close", null)
+	if cb is Callable and (cb as Callable).is_valid():
+		(cb as Callable).call()
+	if not layer.is_inside_tree() or DisplayServer.get_name() == "headless":
+		layer.queue_free()
+		return
+	var card: Control = layer.get_meta("dialog_card") as Control
+	var dim := layer.get_node_or_null("Dim") as Control
+	if dim != null:
+		mo().to(dim, "modulate:a", 0.0, MotionT.FADE)
+	if card == null or not is_instance_valid(card):
+		layer.queue_free()
+		return
+	mo().to(card, "scale", Vector2(DIALOG_TO, DIALOG_TO), MotionT.SNAP)
+	mo().group_fade(card, 0.0)
+	mo().tag("dialog")
+	mo().then(card, "modulate:a", func() -> void:
+		if is_instance_valid(layer):
+			layer.queue_free())
 
 # ---- depth (dev149-150): every card in the game lifts the same way ----
 # A sheen across the top, a shade along the bottom, a light rim on the top edge and, when
@@ -993,9 +1165,9 @@ static func nine(name: String, edge: float = 40.0, pad: Vector2 = Vector2(12, 8)
 
 # a kit button: Luna's face, pressed face and the grey disabled face
 static func _kit_btn(b: Button, face: String, text_col: Color) -> void:
-	b.add_theme_stylebox_override("normal", nine(face, 14.0, Vector2(6, 4)))
-	b.add_theme_stylebox_override("hover", nine(face, 14.0, Vector2(6, 4)))
-	b.add_theme_stylebox_override("pressed", nine(face + "_pressed" if kit_ready(face + "_pressed") else face, 14.0, Vector2(6, 5)))
+	var face_box := nine(face, 14.0, Vector2(6, 4))
+	for st in ["normal", "hover", "pressed"]:   # (phase 2: one face for every state but disabled; the press is the springs)
+		b.add_theme_stylebox_override(st, face_box)
 	b.add_theme_stylebox_override("disabled", nine("btn_off", 14.0, Vector2(6, 4)))
 	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	b.add_theme_color_override("font_color", text_col)
@@ -1006,10 +1178,9 @@ static func _kit_btn(b: Button, face: String, text_col: Color) -> void:
 
 # the kit tile's button styles (Luna's panel_tile, tinted) and the tile's body
 static func _kit_tile(b: Button, kt: StyleBoxTexture, col: Color) -> void:
-	var pressed := nine("panel_tile", 22.0, Vector2(4, 4), Color.WHITE)
 	b.add_theme_stylebox_override("normal", kt)
 	b.add_theme_stylebox_override("hover", kt)
-	b.add_theme_stylebox_override("pressed", pressed)
+	b.add_theme_stylebox_override("pressed", kt)   # (phase 2: no pressed swap; the press is the springs)
 	b.add_theme_stylebox_override("disabled", kt)
 	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	b.add_theme_color_override("font_color", Color.WHITE)
@@ -1137,69 +1308,54 @@ static func equipped_badge(parent: Control, col: Color = CYAN, text: String = "E
 static func popup_title(text: String) -> Label:
 	return title(text, 20, TEXT, HORIZONTAL_ALIGNMENT_CENTER)
 
-# A row of SUB-TABS under a page's main tab strip: dark pills, the open one lighter. One style for
-# the Workshop (Parts / Gear / Craft), the Shop sections and the Collection categories, so a
-# second white strip never sits under the first. `dots` = red dots by index. tab_dots() works on it.
-# The row is rebuilt on every pick, so the lit pill is drawn by the ROW and glides from the tab that was open
-# to the new one (2026-12-02 motion pass); the open button itself is see-through.
-# Only a row rebuilt for a PICK glides: a tap notes the tab it came from (and when), the next row of the same
-# names within a moment takes it. A page built fresh (opened again later) starts still on its own tab.
-static var _sub_from := {}   # key -> [from index, ticks msec of the tap]
+# A row of SUB-TABS under a page's main tab strip: dark pills, the open one lighter. One style for the Workshop,
+# the Shop sections and the Collection categories, so a second white strip never sits under the first. `dots` = red
+# dots by index; tab_dots() works on it. Phase 2: it is a TabStrip (style SUB, tab_strip.gd): laid out once, ONE
+# lit pill drawn by the strip that glides on a SNAP spring. A page that still rebuilds the row on a pick gets a
+# row that starts its pill where the old row's pill was (a tap notes it; the next row of the same names within
+# 600 ms takes it) and glides on from there; a page built fresh later starts still on its own tab.
+static var _sub_from := {}   # key -> [pill place in cells, ticks msec of the tap]
 static func sub_tabs(names: Array, selected: int, on_pick: Callable, dots: Array = []) -> HBoxContainer:
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 8)
-	var map: Array = []
 	var key := ",".join(names)
-	var from_i: int = selected
+	var t := TabStrip.make(names, Callable(), selected, [], [], TabStrip.SUB)
+	t.on_pick = func(i: int) -> void:
+		_sub_from[key] = [t.tap_from, Time.get_ticks_msec()]
+		on_pick.call(i)
 	if _sub_from.has(key):
 		var note: Array = _sub_from[key]
 		_sub_from.erase(key)
-		if Time.get_ticks_msec() - int(note[1]) < 600:
-			from_i = clampi(int(note[0]), 0, maxi(names.size() - 1, 0))
-	var lit := accented(pill(CARD_HI, 18, Vector2(8, 2)), SURF_NONE)
-	var clear := pill(Color(0, 0, 0, 0), 18, Vector2(8, 2))
-	var btns: Array = []
-	for i in names.size():
-		var b := TapButton.new()
-		b.text = String(names[i])
-		b.custom_minimum_size = Vector2(0, 36)
-		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		b.add_theme_font_size_override("font_size", 13)
-		var on: bool = i == selected
-		var sb: StyleBox = clear if on else accented(pill(Color(CARD, 0.6), 18, Vector2(8, 2)), SURF_NONE)   # a pill with the card depth (rule 7)
-		for st in ["normal", "hover", "pressed", "disabled"]:
-			b.add_theme_stylebox_override(st, sb)
-		b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
-		for c in ["font_color", "font_hover_color", "font_pressed_color"]:
-			b.add_theme_color_override(c, TEXT if on else SOFT)
-		var k: int = i
-		b.pressed.connect(func():
-			_sub_from[key] = [selected, Time.get_ticks_msec()]
-			on_pick.call(k))
-		press_fx(b)
-		row.add_child(b)
-		map.append(i)
-		btns.append(b)
-		b.resized.connect(row.queue_redraw)   # the lit pill is drawn from the buttons' rects: redraw once they are laid out (it sat small or missing on first build)
-	row.set_meta("tab_map", map)
-	row.set_meta("sub_tabs", true)   # (reveal_under looks for it)
-	if selected >= 0 and selected < btns.size():
-		row.set_meta("glide", 1.0 if (from_i == selected or Perf.lite()) else 0.0)
-		row.draw.connect(func():
-			var a: Control = btns[from_i] if from_i < btns.size() else btns[selected]
-			var b2: Control = btns[selected]
-			if b2.size.x <= 0.0:
-				return
-			var e: float = back_out(clampf(float(row.get_meta("glide", 1.0)), 0.0, 1.0))
-			row.draw_style_box(lit, Rect2(a.position.lerp(b2.position, e), a.size.lerp(b2.size, e))))
-		row.resized.connect(row.queue_redraw)
-		if float(row.get_meta("glide")) < 1.0:
-			row.ready.connect(func():
-				row.create_tween().tween_method(func(v: float):
-					row.set_meta("glide", v)
-					row.queue_redraw(), 0.0, 1.0, T_MOVE + 0.06))
-	tab_dots(row, dots)
-	return row
+		var from: float = clampf(float(note[0]), 0.0, float(maxi(t.cells.size() - 1, 0)))
+		var to := float(t.cell_of(t.current))
+		if Time.get_ticks_msec() - int(note[1]) < 600 and not is_equal_approx(from, to) and not Perf.lite():
+			t.start_at(from)
+			t.ready.connect(func() -> void: t.glide_to(to), CONNECT_ONE_SHOT)
+	tab_dots(t, dots)
+	return t
+
+# THE PAGES UNDER A TAB STRIP (MOTION-STANDARD.md 2.3, phase 2; tab_pager.gd): `pages` = {names index: Control};
+# prepare(i, first) fills page i the first time it is seen (first = true) and refreshes it in place when the save
+# changed while it was away (first = false). fit_height: see TabPager. The strip's taps slide the pager, a sideways
+# swipe moves it, and the strip's pill follows it. Opens on the strip's open tab.
+static func tab_pager(strip: HBoxContainer, pages: Dictionary, prepare: Callable, fit_height: bool = true) -> TabPager:
+	var pg := TabPager.new()
+	pg.fit_height = fit_height
+	pg.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	if not fit_height:
+		pg.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	pg.prepare = prepare
+	var ts := strip as TabStrip
+	var keys: Array = pages.keys()
+	keys.sort()
+	for i in keys:
+		if ts == null or ts.cell_of(int(i)) >= 0:
+			pg.add_page(int(i), pages[i] as Control)
+	if ts != null:
+		pg.strip = ts
+		ts.pager = pg
+		if pg.has_tab(ts.current):
+			pg.show_now(ts.current)
+	return pg
+
 
 # ---- scrolling that never sticks (Rudy, dev265: "it's hard to drag sometimes") ----
 # A ScrollContainer only feels a finger-drag that reaches it. A card or a button in the list
@@ -1307,13 +1463,19 @@ static func fly_reward(host: Control, icon: Texture2D, from: Vector2, to: Vector
 # `host` = the label (or the box) that paint writes into: the count runs on a tween of host and dies with it. A
 # page passed as host outlives a label it rebuilds, and every step then hits the freed label ("Lambda capture
 # ... was freed" in the log, 2026-12-02 sweep).
-static func count_up(host: Node, a: int, b: int, paint: Callable, secs: float = 0.6) -> void:
-	if host == null or not host.is_inside_tree() or a == b:
+# (phase 2) a VALUE spring: a second count on the same host while it still rolls keeps rolling from the number on
+# show to the new one (a second buy mid-roll never restarts it). `_secs` is no longer used (the house value time).
+static func count_up(host: Node, a: int, b: int, paint: Callable, _secs: float = 0.6) -> void:
+	var rolling := host != null and is_instance_valid(host) and mo().moving(host, "@count")
+	if host == null or not host.is_inside_tree() or (a == b and not rolling):
 		paint.call(b)
 		return
-	var tw := host.create_tween()
-	tw.tween_method(func(v: float): paint.call(roundi(v)), float(a), float(b), secs).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	tw.tween_callback(func(): paint.call(b))
+	var s := mo().drive(host, &"count", float(a), float(b), MotionT.VALUE, func(x: float) -> void:
+		paint.call(roundi(x)))
+	if s != null:
+		s.eps = 0.45   # (a whole number on show: within half of the end it already reads the end)
+		if not rolling:
+			paint.call(a)
 
 # ---- FLOW (2026-11-25): one way to change screens and one way to close a sheet ----
 # Change to another screen through the Flow node (a veil closes, the screen swaps under it, the veil opens).
@@ -1676,33 +1838,65 @@ static func sheet(host: Control, o: Dictionary) -> Dictionary:
 
 # a yes / no question on the standard sheet:
 #   if await UIKit.confirm(self, "Reset?", "Every coin comes back.", "Reset"): ...
+# (phase 2: a centred dialog card, UIKit.dialog, no longer a drawer: a question waits in the middle of the screen)
 static func confirm(host: Control, title_text: String, text: String, yes_text: String = "Yes", no_text: String = "Cancel", pic: Texture2D = null) -> bool:
 	var answer := [false, false]   # [answered, yes]
-	var o := {"title": title_text, "lines": [text] if text != "" else [], "close": "",
-		"main": [yes_text, func(): answer[1] = true; answer[0] = true],
-		"second": [no_text, func(): answer[0] = true],
-		"on_close": func(): answer[0] = true}
+	var card := popup_panel()
+	card.name = "ConfirmCard"
+	card.custom_minimum_size = Vector2(minf(host.size.x - 2.0 * SIDE - 24.0, 360.0) if host.size.x > 0.0 else 320.0, 0)
+	surface(card, SURF_NONE, "sheet")
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 10)
+	card.add_child(v)
 	if pic != null:
-		o["pic"] = pic
-	sheet(host, o)
+		var tr := TextureRect.new()
+		tr.texture = pic
+		tr.custom_minimum_size = Vector2(0, 56)
+		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		v.add_child(tr)
+	v.add_child(popup_title(title_text))
+	if text != "":
+		var l := label(text, 14, Color(0.82, 0.87, 0.95), HORIZONTAL_ALIGNMENT_CENTER)
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		v.add_child(l)
+	var d := dialog(host, card, {"name": "KitConfirm", "on_close": func() -> void: answer[0] = true})
+	var yes := gold_button(yes_text, 17)
+	yes.custom_minimum_size = Vector2(0, 52)
+	yes.pressed.connect(func() -> void:
+		if answer[0]:
+			return
+		answer[1] = true
+		answer[0] = true
+		dialog_close(d.layer))
+	v.add_child(yes)
+	var no := teal_button(no_text, 14)
+	no.custom_minimum_size = Vector2(0, 44)
+	no.pressed.connect(func() -> void: dialog_close(d.layer))
+	v.add_child(no)
 	while not answer[0] and is_instance_valid(host) and host.is_inside_tree():
 		await host.get_tree().process_frame
 	return answer[1]
 
 # THE ONE TOAST: a dark pill with an optional picture, low on the screen; it rises in, waits, fades.
 # A new toast sends the one before it away. col = the colour of the words (gold = something gained).
+# (phase 2, MOTION-STANDARD.md 2.3 "Toast") The pill sits on a plain wrapper Control, not a container, so the springs
+# own its place: in = it rises TOAST_RISE with SPATIAL while it fades in (FADE); out = it fades and sinks TOAST_SINK;
+# a new toast pushes the old one up and out while it comes in (no cut). One visible at a time.
+const TOAST_RISE := 16.0
+const TOAST_SINK := 8.0
+const TOAST_PUSH := 40.0
 static func toast(host: Control, text: String, icon: Texture2D = null, col: Color = TEXT, secs: float = 1.7) -> void:
 	if host == null or not is_instance_valid(host) or not host.is_inside_tree() or DisplayServer.get_name() == "headless":
 		return
-	var old := host.get_node_or_null("KitToast")
+	var old := host.get_node_or_null("KitToast") as Control
 	if old != null:
 		old.name = "KitToastGone"
-		old.queue_free()
-	var wrap := CenterContainer.new()
+		_toast_out(old, -TOAST_PUSH)
+	var wrap := Control.new()
 	wrap.name = "KitToast"
-	wrap.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	wrap.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	wrap.offset_bottom = -host.size.y * 0.2
+	wrap.set_anchors_preset(Control.PRESET_FULL_RECT)
 	wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	wrap.z_index = 40
 	var p := PanelContainer.new()
@@ -1722,13 +1916,41 @@ static func toast(host: Control, text: String, icon: Texture2D = null, col: Colo
 	p.add_child(row)
 	wrap.add_child(p)
 	host.add_child(wrap)
-	wrap.modulate.a = 0.0
-	var tw := wrap.create_tween()
-	tw.tween_property(wrap, "modulate:a", 1.0, 0.14)
-	tw.parallel().tween_property(wrap, "offset_bottom", wrap.offset_bottom, 0.22).from(wrap.offset_bottom + 16.0).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tw.tween_interval(secs)
-	tw.tween_property(wrap, "modulate:a", 0.0, 0.25)
-	tw.tween_callback(wrap.queue_free)
+	# the pill is placed by hand inside the wrapper (centred, 20 % up from the bottom); only its y is sprung
+	var rest_y := func() -> float: return host.size.y * 0.8 - p.size.y
+	var place := func() -> void:
+		if not is_instance_valid(p):
+			return
+		p.size = p.get_combined_minimum_size()
+		p.position.x = roundf((host.size.x - p.size.x) * 0.5)
+		if not mo().moving(p, "position:y") and not wrap.has_meta("leaving"):
+			p.position.y = rest_y.call()
+	p.minimum_size_changed.connect(place)
+	wrap.resized.connect(place)
+	place.call()
+	p.position.y = rest_y.call() + TOAST_RISE
+	p.modulate.a = 0.0
+	mo().to(p, "position:y", rest_y.call(), MotionT.SPATIAL)
+	mo().to(p, "modulate:a", 1.0, MotionT.FADE)
+	mo().tag("toast")
+	host.get_tree().create_timer(secs + 0.2).timeout.connect(_toast_late.bind(weakref(wrap)))
+
+static func _toast_late(w: WeakRef) -> void:
+	var wrap := w.get_ref() as Control
+	if wrap != null and not wrap.has_meta("leaving"):
+		_toast_out(wrap, TOAST_SINK)
+
+# a toast leaves: it fades out while it moves by `dy` (down = it sinks, up = a new one pushes it away), then goes
+static func _toast_out(wrap: Control, dy: float) -> void:
+	if wrap == null or not is_instance_valid(wrap) or wrap.get_child_count() == 0:
+		return
+	wrap.set_meta("leaving", true)
+	var p := wrap.get_child(0) as Control
+	mo().to(p, "position:y", p.position.y + dy, MotionT.SPATIAL)
+	mo().to(p, "modulate:a", 0.0, MotionT.FADE)
+	mo().then(p, "modulate:a", func() -> void:
+		if is_instance_valid(wrap):
+			wrap.queue_free())
 
 # =====================================================================================
 # ONE FAMILY (DESIGN-BAR.md, 2026-11-30): the standard pieces every page builds from.

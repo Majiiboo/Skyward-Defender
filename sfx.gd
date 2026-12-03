@@ -349,9 +349,9 @@ static func set_on(on: bool) -> void:
 	enabled = on
 
 # A short tick of vibration (Settings > Vibration). 10-20 ms = a small thing, 30-60 = a big one.
+# Every haptic goes through Haptic now (MOTION-STANDARD.md 3.10); this name stays for the old callers.
 static func buzz(ms: int) -> void:
-	if haptics and ms > 0 and not OS.has_feature("editor") and DisplayServer.get_name() != "headless":
-		Input.vibrate_handheld(mini(ms, 80))
+	Haptic.buzz(ms)
 
 # Play a sound. pitch 1.0 = as built; vol_db on top of the sound's own level.
 static func play(name: String, pitch: float = 1.0, vol_db: float = 0.0) -> void:

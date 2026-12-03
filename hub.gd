@@ -152,7 +152,7 @@ func _ready() -> void:
 		_build_home()
 	_setup_nav()
 	_build_layered_nav_icons()
-	MenuAnim.pop_buttons($Safe)
+	UIKit.press_all($Safe)   # every Home button gets the house press (MenuAnim is gone, phase 2; Flow hooks the rest)
 	_update_stage_label()
 	_hide_panels()
 	_fade_in_overlay()
@@ -933,28 +933,17 @@ func _hero_face() -> Texture2D:
 # THE MENU (Rudy 2026-12-02): a small drop-down that hangs from the button, not a sheet from the bottom; a
 # tap anywhere else closes it (no Close button). Settings is the one entry; the build number sits under it.
 func _menu_popup() -> void:
+	# (phase 2) the drop-down is a UIKit.dialog without a dim, unfolding from the button's corner: the same open and
+	# close springs as every pop-up; a second tap on the button closes it from where it is
 	var old := get_node_or_null("MenuDrop")
 	if old != null:
-		old.queue_free()
-		return
-	var btn := _find_button(self, "MenuButton")
-	var layer := Control.new()
-	layer.name = "MenuDrop"
-	layer.set_anchors_preset(Control.PRESET_FULL_RECT)
-	layer.z_index = 40
-	layer.mouse_filter = Control.MOUSE_FILTER_STOP   # a tap outside the drop-down closes it
-	add_child(layer)
-	var shut := func():
-		if not is_instance_valid(layer) or layer.has_meta("closing"):
+		if not old.has_meta("closing"):
+			UIKit.dialog_close(old as Control)
 			return
-		layer.set_meta("closing", true)
-		var out := layer.create_tween()
-		out.tween_property(layer, "modulate:a", 0.0, 0.12)
-		out.tween_callback(layer.queue_free)
-	layer.set_meta("back", shut)   # the phone's Back closes the drop-down (app_guard.gd close_top_sheet; night round 4)
-	layer.gui_input.connect(func(ev: InputEvent):
-		if ev is InputEventMouseButton and not ev.pressed:
-			shut.call())
+		old.name = "MenuDropGone"   # (closing: a new one opens over it)
+	var btn := _find_button(self, "MenuButton")
+	var held: Array = [null]   # (the layer, once made: a lambda keeps the value a local had when it was made)
+	var shut := func() -> void: UIKit.dialog_close(held[0] as Control)
 	var panel := PanelContainer.new()
 	var sb := UIKit.box(UIKit.CARD, Color(1, 1, 1, 0.1), 14, 1)
 	sb.shadow_color = Color(0, 0, 0, 0.45)
@@ -973,11 +962,9 @@ func _menu_popup() -> void:
 	row.add_theme_font_size_override("font_size", 15)
 	var rn := StyleBoxEmpty.new()
 	rn.content_margin_left = 12
-	var rp := UIKit.box(UIKit.CARD_HI, Color(0, 0, 0, 0), 10, 0)
-	for st in ["normal", "focus"]:
+	for st in ["normal", "focus", "hover", "pressed"]:   # (the press look comes from the springs: no stylebox swap)
 		row.add_theme_stylebox_override(st, rn)
-	for st in ["hover", "pressed"]:
-		row.add_theme_stylebox_override(st, rp)
+	UIKit.press_fx(row)
 	row.pressed.connect(func():
 		shut.call()
 		_smooth_change_scene("res://settings.tscn"))
@@ -988,17 +975,11 @@ func _menu_popup() -> void:
 	vm.add_theme_constant_override("margin_bottom", 2)
 	vm.add_child(ver)
 	col.add_child(vm)
-	layer.add_child(panel)
 	var w: float = panel.get_combined_minimum_size().x
 	var r := btn.get_global_rect() if btn != null else Rect2(size.x - 50.0, 40.0, 34.0, 34.0)
-	panel.position = Vector2(clampf(r.end.x - w, 8.0, size.x - w - 8.0), r.end.y + 8.0)
-	panel.pivot_offset = Vector2(w, 0.0)   # it unfolds from the button's corner
-	panel.scale = Vector2(0.9, 0.9)
-	panel.modulate.a = 0.0
-	var tw := panel.create_tween().set_parallel(true)
-	tw.tween_property(panel, "scale", Vector2.ONE, 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tw.tween_property(panel, "modulate:a", 1.0, 0.12)
-	Sfx.play("tap")
+	var d := UIKit.dialog(self, panel, {"name": "MenuDrop", "dim": false, "pivot": Vector2(1.0, 0.0),   # it unfolds from the button's corner
+		"at": Vector2(clampf(r.end.x - w, 8.0, size.x - w - 8.0), r.end.y + 8.0)})
+	held[0] = d.layer
 
 # the next hero you own becomes the profile picture
 func _next_profile_pic() -> void:

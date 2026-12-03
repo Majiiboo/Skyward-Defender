@@ -146,6 +146,19 @@ func _to(obj: Object, prop: String, target: Variant, preset: Vector2, v0: Varian
 		if i < vv.size():
 			s.v = float(vv[i])
 
+# Run `done` once when obj:prop has settled (at once when nothing drives it). It is added to what already waits
+# there (group_fade's own clean-up keeps running). A later retarget that brings its own clean-up replaces both.
+func then(obj: Object, prop: String, done: Callable) -> void:
+	var e: Dictionary = _springs.get(_key(obj, prop), {}) if obj != null and is_instance_valid(obj) else {}
+	if e.is_empty():
+		done.call()
+		return
+	var old: Callable = e["done"]
+	e["done"] = func() -> void:
+		if old.is_valid():
+			old.call()
+		done.call()
+
 # A value that is not a property (a counter, a bar, the pager position): paint(x) is called each frame with the
 # spring's value. A second call with the same owner and key retargets (from is then ignored).
 func drive(owner_obj: Object, key: StringName, from: float, target: float, preset: Vector2, paint: Callable) -> MSpring:
