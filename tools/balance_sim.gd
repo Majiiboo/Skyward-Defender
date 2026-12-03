@@ -113,6 +113,18 @@ func _initialize() -> void:
 			for c in Dictionary(WeaponSteps.BUILD_UP.get(kv[0], {})):
 				WeaponSteps.BUILD_UP[kv[0]][c] = {"ramp_hit": float(nums[0]), "ramp_max": int(nums[1]), "ramp_hold": float(nums[2])}
 	if OS.get_environment("SIM_THEMES") == "0": Base.THEMES_ON = false   # the base themes (Base.THEMES) give nothing: what they are worth
+	# the late-level dials (REVIEW-buildings-2.md): SIM_BLD_K = Base.LATE_K (0 = the old straight line),
+	# SIM_DRONE_FROM = DroneData.WPN_FROM (99 = the old 0.8 shot), SIM_LAB_W = "1,1,1,1,1" Research.LEVEL_W (old)
+	if OS.get_environment("SIM_BLD_K") != "": Base.LATE_K = float(OS.get_environment("SIM_BLD_K"))
+	if OS.get_environment("SIM_BLD_CUBE") != "": Base.LEVEL_CUBE = int(OS.get_environment("SIM_BLD_CUBE"))   # the building price curve (20)
+	if OS.get_environment("SIM_DRONE_FROM") != "": DroneData.WPN_FROM = int(OS.get_environment("SIM_DRONE_FROM"))
+	if OS.get_environment("SIM_DRONE_LATE") != "": DroneData.LATE_LEVEL = float(OS.get_environment("SIM_DRONE_LATE"))   # 0 = the old straight line
+	if OS.get_environment("SIM_DRONE_STAR") != "": DroneData.STAR_EXTRA = float(OS.get_environment("SIM_DRONE_STAR"))   # 0 = Gates' +8% a star only
+	if OS.get_environment("SIM_LAB_W") != "":
+		var lw: Array = []
+		for x in OS.get_environment("SIM_LAB_W").split(","):
+			lw.append(float(x))
+		Research.LEVEL_W = lw
 	if OS.get_environment("SIM_AUTO_FIRE") != "": bs.AUTO_FIRE = float(OS.get_environment("SIM_AUTO_FIRE"))   # the AUTO dials (REVIEW-auto-late.md)
 	if OS.get_environment("SIM_AUTO_LATE") != "": bs.AUTO_LATE = float(OS.get_environment("SIM_AUTO_LATE"))
 	if OS.get_environment("SIM_AUTO_LEVEL") != "": bs.AUTO_LEVEL = float(OS.get_environment("SIM_AUTO_LEVEL"))
@@ -467,6 +479,7 @@ const BUILDS := {
 	"weapon":  {"weapon": 0.6, "hero": 0.25, "base": 0.15},
 	"base":    {"base": 0.6, "hero": 0.25, "weapon": 0.15},
 	"toys":    {"drone": 0.2, "research": 0.2, "talents": 0.2, "hero": 0.2, "weapon": 0.1, "base": 0.1},
+	"drone":   {"drone": 0.35, "weapon": 0.35, "hero": 0.2, "base": 0.1},   # the drone levelled with the weapon (REVIEW-buildings-2.md round 2)
 	"neglect": {"hero": 1.0, "weapon": 1.0, "base": 1.0, "drone": 1.0, "research": 1.0, "talents": 1.0, "keep": 0.17},
 }
 
@@ -734,6 +747,10 @@ func _auto_kit(d: Dictionary, stage: int) -> void:
 		d["research"] = {"levels": got.research}
 		d["talents"] = int(got.talents)
 		_bkit = " | build %s: %d of %d coins spent; drone Lv.%d, research %d levels, chart %d stars" % [bname, int(got.spent), int(got.budget), int(got.drone), int(got.rlevels), int(got.talents)]
+	# SIM_DRONE_LV / SIM_DRONE_STARS: force the drone (Scout) to a level and stars over any kit (an endgame drone)
+	if OS.get_environment("SIM_DRONE_LV") != "":
+		d["drone"] = {"level": int(OS.get_environment("SIM_DRONE_LV")), "stars": {"scout": int(OS.get_environment("SIM_DRONE_STARS"))}}
+		_bkit += " | drone forced Lv.%s, %s stars" % [OS.get_environment("SIM_DRONE_LV"), OS.get_environment("SIM_DRONE_STARS")]
 	# the save: "tiers" holds the steps climbed (1 = none), Heroes.tier adds his grade
 	d["hero"] = {"selected": hid, "owned": ["rook", hid] if hid != "rook" else ["rook"], "levels": {hid: hl}, "def": {hid: 1},
 		"tiers": {hid: maxi(star - Heroes.grade(hid) + 1, 1)}, "shards": {}}

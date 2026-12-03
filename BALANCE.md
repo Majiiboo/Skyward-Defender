@@ -355,22 +355,24 @@ Files: base.gd, battle.gd (`_bld_apply`, `_bld_themes`, Core Pulse).
 | SLOT_OPENS_AFTER | base.gd | 0, 5, 10, 18 | Stage to clear for each slot | stage |
 | MAX_LEVEL | base.gd | 10 | Building cap | - |
 | LEVEL_CUBE | base.gd | 20 | Coins: 150·lv(lv+1)/2 + 100 + 20lv³ (66,150 to Lv.10; was 25,650) | cubic |
-| amount | base.gd | per x lv | Building bonus | linear |
+| amount / LATE_K | base.gd | per x (lv + 0.15·max(lv-4,0)²) | Building bonus: Lv.1-4 a straight line, Lv.8 x1.3, Lv.10 x1.54 of per x lv (2026-12-02; was per x lv). Refinery, Repair Bay and Radar stay per x lv (LINEAR) | grows faster late |
+| REPAIR_CAP | battle.gd | 0.2 | The most the Repair Bay and its theme mend a wave (before the below-half perk doubles it), like the Med Bay's 0.2 | - |
+| ABILITY_FLOOR | battle.gd | 0.5 | The Reactor, base themes and the lab together never cut the ability wait below half (known problem 14, partly) | - |
 | PERK_LEVEL / EVO_LEVEL | base.gd | 5 / 10 | Perk and evolution levels | - |
 | BASE_SHIELD / BASE_HULL | battle.gd | 140 / 100 | Shield and hull before gear | gear |
 | WAVE_PATCH | battle.gd | 0.0 | Free shield mend after a wave: OFF (no free healing) | - |
 
 | Building | Opens after | Cost | Per level | Lv.10 |
 |---|---|---|---|---|
-| shield_gen | 5 | 0 | shield +8% | +80% |
-| repair_bay | 5 | 800 | mend 1.5%/wave | 15%/wave |
-| armory | 8 | 1500 | damage +3% | +30% |
-| medbay | 10 | 2000 | HP +5% (+heal 2%/wave) | +50% (heal 20%) |
-| plating | 12 | 2500 | hull +8%, base dmg -1.6% | +80%, -16% |
-| hangar | 14 | 3000 | drone +10% | +100% |
-| reactor | 16 | 4000 | ability +4%, pulse -2% | +40%, -20% |
-| radar | 20 | 5000 | warning +8% | +80% |
-| refinery | 25 | 6000 | coins +4% | +40% |
+| shield_gen | 5 | 0 | shield +8% | +123% (was +80%) |
+| repair_bay | 5 | 800 | mend 1.5%/wave | 15%/wave (straight line; the fight caps all repair at 20% a wave, REPAIR_CAP) |
+| armory | 8 | 1500 | damage +3% | +46% (was +30%) |
+| medbay | 10 | 2000 | HP +5% (+heal 2%/wave) | +77% (heal capped at 20%; was +50%) |
+| plating | 12 | 2500 | hull +8%, base dmg -1.6% | +123%, -25% (was +80%, -16%) |
+| hangar | 14 | 3000 | drone +10% | +154% (was +100%) |
+| reactor | 16 | 4000 | ability +4%, pulse -2% | +62%, -20% (ability was +40%; pulse cut stays linear). Buildings + lab together at most halve the ability wait (battle.gd ABILITY_FLOOR 0.5) |
+| radar | 20 | 5000 | warning +8% | +80% (straight line) |
+| refinery | 25 | 6000 | coins +4% | +40% (stays a straight line: income) |
 
 Perks (Lv.5): shield back once at 30% · repairs x2 under half hull · crit +0.05 · second
 wind at 50% HP · runners half damage · drone x1.2 · ability ready at start · caught runner
@@ -414,13 +416,26 @@ HP) · Mother Lode (every 10th coin x5).
 - 2026-12-01 REVIEW-difficulty-final: base-first wins 23% overall vs weapon-first 73%. At
   stage 40, base-first (about 100,000 coins in buildings) wins 1 of 6 vs 5 of 6.
   "Either the buildings must do more per level late, or cost less."
+- 2026-12-02 REVIEW-buildings-2 (same coins spent four ways, human pilot, today's game; the game
+  is harder overall than on 12-01, so every build wins less). Before (8 fights a cell, stages
+  20/35/50): weapon-first 8/24, base-first 4/24, toys 3/24, balanced 7/24. After LATE_K and
+  the drone/lab changes (16 a cell): weapon-first 17/48 (35%), base-first 18/48 (38%), toys
+  3/48 (6%), balanced 24/48 (50%). Base-first now level with weapon-first overall, but wins
+  nothing at stage 50 (0/16): it never pays for the Epic ascend, so its weapon is capped at 18.
+- 2026-12-02 REVIEW-buildings-2 round 2 (corrects the line above: its before and after had
+  different fight counts, and base-first's stage 20 jump was noise). Same 16 fights a cell both
+  sides: weapon-first 21/48 -> 15/48, base-first 8/48 -> 15/48, balanced 26/48 -> 22/48. Base-first
+  gains at 20 and 35 only; at 50 it is 0/16 before and after: unproven late. Noise about 6 in 48.
 - REVIEW-base-themes (wins of 4, stages 10/20/30/40): mixed base, themes on 1/0/1/1, off
   1/3/1/2. Lifeline after the cut -/3/0/3, "still the strongest; watch it". War Machine
   1/1/0/0. Prospector and Starfall never measured.
 - REVIEW-cooldowns: Reactor + drone pulse cuts top out about -28%.
 
 **Open questions**
-- Buildings late: more per level, or cheaper? (Level cost is cubic, bonus is linear.)
+- Buildings late: more per level (done 2026-12-02, LATE_K) or also cheaper (LEVEL_CUBE, not
+  touched: it is the economy's pace dial)?
+- Base-first loses stage 50 because its hero stays Rare. Fine ("neglect the hero, hit a wall"), or
+  should the build planner of a real player be nudged to the ascend?
 - Starfall's Nova clears the whole screen 20 s into every fight. Intended?
 - Lifeline: still too strong?
 
@@ -436,7 +451,9 @@ Files: drone_data.gd, research.gd, gates.gd, battle.gd.
 |---|---|---|---|---|
 | UNLOCK_LEVEL | drone_data.gd | pilot Lv.8 | Opens the drone | - |
 | MAX_LEVEL | drone_data.gd | 20 (cap = 2 x star) | Drone level cap | star |
-| level_mult | drone_data.gd | 1 + 0.25(lv-1) | Damage: Lv.10 x3.25, Lv.20 x5.75 | linear |
+| level_mult / LATE_LEVEL | drone_data.gd | 1 + 0.25(lv-1) + 0.3·max(lv-6,0) | Damage: Lv.10 x4.45, Lv.20 x9.95 (2026-12-02; was x3.25 / x5.75; Lv.1-6 unchanged) | grows faster late |
+| star_power / STAR_EXTRA | drone_data.gd | Gates +8% a star, +0.25 a star for gold stars 3-5 only | Drone star: 5 stars x2.07 (was x1.32), 10 stars x2.67 (was x1.92; the red stars add only Gates' +8%, review fix); 1-2 stars unchanged | star |
+| shot_base / WPN_FROM | drone_data.gd | 0.8 x max((1+0.06·weapon lv)/(1+0.06·5), 1) | The drone's shot follows the hero's weapon level: Lv.10 x1.23, Lv.20 x1.69, Lv.30 x2.15 (2026-12-02; was a flat 0.8) | weapon level |
 | upgrade_cost | drone_data.gd | 140 x level | Coins (26,600 to Lv.20) | linear |
 | MILESTONES | drone_data.gd | Lv.5 rate x1.2, Lv.10 dmg x1.25 | Steps | level |
 | PULSE_PER | drone_data.gd | 0.005 | Pulse wait -0.5% a level | level |
@@ -447,7 +464,7 @@ spark 1.15/0.9/400 (6000c or 120 cr) · wisp 1.0/1.0/460 (14000c or 280 cr) · b
 1.2/1.1/520 (30000c or 520 cr).
 Pods: blaster 0.7 s x0.45 · beam 1.4 s x1.4 · repair 1.5 shield/s · magnet 150 px ·
 missile 2.2 s x1.6.
-Drone shot = 0.8 (old pistol number) x pod x body x level x star, x Hangar and others.
+Drone shot = shot_base (0.8 up to weapon Lv.5, then with the weapon) x pod x body x level x star, x Hangar and others.
 Support drone (with a Hangar, its level): guard every max(10.5 - 0.5lv, 5) s; medic
 0.004 + 0.0006lv HP/s; collect 170 + 14lv px.
 
@@ -462,8 +479,11 @@ Support drone (with a Hangar, its level): guard every max(10.5 - 0.5lv, 5) s; me
 | PARTS | research.gd | Lv.2-5: 150/15 ... 2800/400 alloy/cell | Parts per level | level |
 | RUSH_MIN / RUSH_FLOOR | research.gd | 1.5 / 2 | Rush = max(min left / 1.5, 2) crystals | time |
 
-Projects at Lv.5: shield +15%, hull +15%, damage +10%, HP +15%, crit +5%, drone +25%,
-ability +15%, coins +15%.
+| LEVEL_W | research.gd | 1, 1, 2, 3, 4 | What each level weighs of "per" (2026-12-02; was 1 each). Salvage (coins) stays 1 each | level |
+
+Projects at Lv.5 (11 x per): shield +33%, hull +33%, damage +22%, HP +33%, crit +11%, drone +55%,
+ability +33%; coins +15% (Salvage stays a straight line). Before 2026-12-02: +15/15/10/15/5/25/15/15.
+Lv.1-2 unchanged.
 
 **Connects to**
 - Fed by: coins, parts, essences and drone materials, crystals (rush, bodies), pilot level.
@@ -474,10 +494,23 @@ ability +15%, coins +15%.
   of 6 at stages 20-40. They lose against weapon-first.
 - 2026-12-02 REVIEW-materials: the lab's Alloy/Cell cost never stops a lab level; lowest
   point about 1,900 Alloy in week 3.
+- 2026-12-02 REVIEW-buildings-2: toys 3/24 before, 3/48 after (stages 20/35/50). The drone's
+  share of damage rose from about 5.5% to 8.4% (stage 50: 5% to 7-9%); toys still fall in the
+  waves. They put 20% into the Star Chart (not changed here) and their hero and weapon lag
+  (stage 50: hero 30 Rare, weapon 15 against weapon-first's 30 Epic, weapon 24). Not solved.
+  A drone strong enough to close that gap would be the best buy for every player who also
+  levels his weapon, so it was not pushed further.
+- 2026-12-02 round 2 (16 fights a cell before and after): toys 7/48 -> 4/48, NOT fixed. A new
+  build that levels the drone with the weapon (SIM_BUILD=drone) 8/48 -> 15/48 (stage 50: 1 -> 9
+  of 16), level with weapon-first. Endgame drone (Lv.20, 10 stars, stage 60): 7.6% of all damage
+  on average, 19.8% at most; red stars no longer carry STAR_EXTRA.
 
 **Open questions**
 - The drone is cheap (26,600 to Lv.20) next to a building (66,150 to Lv.10). Add a cube?
-- Should drone damage follow the hero's weapon instead of the old 0.8 pistol number?
+- Toys still lose: tune the Star Chart (talents.gd), or accept that the hero and weapon come first?
+- More drone damage moves its share slowly (a test at x10 star power: 21% in one wave fight,
+  4% in a boss fight). A guess, not checked: against a crowd of small bugs much of a big shot is
+  overkill, and a late fire-rate step (like the Lv.5 x1.2) would do more. Not tried.
 - The Repair Pod heals a flat 1.5/s at every stage. Scale it?
 
 ---
@@ -920,9 +953,13 @@ Most important first. "Fix" means a suggestion, not a decision.
    one family a planet, FAMILY_COUNT, the gentle start, the wave timer and brains.
    REVIEW-elements is at x1.35 / x0.75. Expeditions predate the evolution rule. The daily
    quest change came after the crystal model. Re-measure everything together.
-4. **Buildings and "toys" lose to weapon-first late.** Base-first wins 23% vs 73%.
-   Building cost is cubic, bonus is linear. The drone is cheap (26,600c to Lv.20) and its
-   damage still uses the old pistol number 0.8.
+4. **"Toys" lose to weapon-first late (buildings: half fixed 2026-12-02).** Late building
+   levels now give more (LATE_K), the drone's shot follows the weapon level and its late
+   levels and stars weigh more, the lab's Lv.3-5 weigh more (REVIEW-buildings-2). Measured:
+   (round 2, 16 fights a cell before and after, stages 20/35/50) weapon-first 15/48, base-first
+   15/48 (was 8/48), drone-and-weapon 15/48 (was 8/48), balanced 22/48 (was 26/48). Base-first
+   still 0/16 at stage 50
+   (no Epic ascend): unproven late. Toys NOT fixed: 4/48 (was 7/48). Noise is about 6 in 48.
 5. **Hero hits grow x4.19 by stage 60** (HIT_HERO_STAGE 0.03). Goes against "more enemies,
    not harder hits" (T2).
 6. **The crowd never reaches full strength from stage 10 on.** The gentle ramp tops out at
@@ -954,6 +991,9 @@ Most important first. "Fix" means a suggestion, not a decision.
     on his planets repeat; 686 spare Rook shards on day 49). A second hero has about 415
     from finite sources plus 30 a week from the event store: his red stars are months away.
 14. **No floor on the ability wait;** hit recovery has no cap (Tundra Lv.100: 4.3 s
+13. **Shard supply vs demand:** a grade-1 hero needs 1,710 shards for star 10 (+80 for
+    the ability); finite sources give about 300. Not measured.
+14. **No floor on the ability wait** (buildings + lab now floored at half, ABILITY_FLOOR; hero steps, cards, modes still not); hit recovery has no cap (Tundra Lv.100: 4.3 s
     invulnerable after a hit).
 15. **Starfall's Nova clears the screen 20 s into every fight** (first charge not scaled
     by NOVA_WAIT_K 2.2). Theme pulses, slot-1 shapes and building evolutions are all
@@ -1001,3 +1041,13 @@ One row per dial change. Fill "measured result" after the re-measure.
 | 2026-12-02 | Uncommon Pod Epic find (store.gd chest_open_in) | key_e whatever paid for the open | crystal-opened: a Void Core in place of the key_e | A crystal open moved the counter to a key_e | smoke checks both paths |
 | 2026-12-02 | Patrol salvage (patrol.gd) | GearData.drop_coins (undialled) | StageData.salvage_coins (x COIN_PAY) | The last coin path past the dial | Patrol an hour: s20 180 -> 160, s40 221 -> 127, s60 389 -> 134; stage 60 day: regular 31 -> 32, others unchanged |
 | 2026-12-02 | BossRush.round_coins (bossrush.gd) | dialled rule, fell late (143 s21 -> 93 s60) | best of the rule over stages 21..yours | The mode got worse the further you got | 143 / 155 / 161 a round; a 27-round run at s60 4,347 (> a 2,312 campaign win) |
+| 2026-12-02 | Base.amount / LATE_K (base.gd) | per x lv | per x (lv + 0.15·max(lv-4,0)²); Refinery stays straight | Late building levels cost cubically but gave a straight line; base-first lost to weapon-first (REVIEW-buildings-2) | Stages 20/35/50, same coins: base-first 4/24 before, 18/48 after; weapon-first 8/24, 17/48. Base-first still 0/16 at 50 |
+| 2026-12-02 | DroneData.shot_base / WPN_FROM (drone_data.gd, battle.gd) | 0.8 flat | 0.8 x max((1+0.06·weapon lv)/1.3, 1) | The drone used the old pistol number at every stage | Toys drone share 5.5% -> 8.4% (with the two below) |
+| 2026-12-02 | DroneData.level_mult / LATE_LEVEL (drone_data.gd) | 1 + 0.25(lv-1) | + 0.3·max(lv-6,0) | Late drone levels | as above |
+| 2026-12-02 | DroneData.star_power / STAR_EXTRA (drone_data.gd) | Gates +8% a star | + 0.25 a star from the 3rd | Late drone stars cost 10,000s of coins for +8% | as above; toys 3/24 before, 3/48 after |
+| 2026-12-02 | Research.LEVEL_W (research.gd) | 1,1,1,1,1 | 1,1,2,3,4 (Salvage stays 1 each) | Lab Lv.3-5 (4k-20k coins, 4-24 h) gave the same as Lv.1 | Not separable from the drone rows; balanced kit (no lab) 7/24 before, 24/48 after (noise and the building change) |
+| 2026-12-02 | DroneData.star_power (drone_data.gd) | +0.25 a star from the 3rd, red stars too | gold stars 3-5 only | Review: a drone with 10 red stars was x3.92 (old x1.92) on top of the other drone boosts, unmeasured | Stage 60, expected kit, drone forced Lv.20 10 stars: 15/16 won (drone Lv.1: 12/16), drone 7.6% of all damage on average, 19.8% at most: never the main source |
+| 2026-12-02 | Base.LINEAR (base.gd) | refinery | refinery, repair_bay, radar | Review: Repair Bay Lv.10 mended 23% (46% under half hull) a wave with no cap; the Radar warned 123% earlier | Repair Bay Lv.10 back to 15%, Radar +80% |
+| 2026-12-02 | REPAIR_CAP (battle.gd, new) | none | 0.2 a wave (before the below-half perk) | Like the Med Bay's 0.2 cap: themes could push repair past it | in the round-2 sweep below |
+| 2026-12-02 | ABILITY_FLOOR (battle.gd, new) | none | buildings + lab at most halve the ability wait | Reactor Lv.10 (/1.62) and lab Lv.5 (/1.33) together cut it to 46% | in the round-2 sweep below |
+| 2026-12-02 | (round-2 sweep, all of the above) | - | - | REVIEW-buildings-2 round 2: same 16 fights a cell before (dials off: SIM_BLD_K=0 SIM_DRONE_FROM=99 SIM_DRONE_LATE=0 SIM_DRONE_STAR=0 SIM_LAB_W=1,1,1,1,1) and after, stages 20/35/50 | weapon 21/48 -> 15/48, base 8 -> 15, toys 7 -> 4, balanced 26 -> 22, drone+weapon (new SIM_BUILD=drone) 8 -> 15. Base-first and drone-first now level with weapon-first; toys unfixed; base-first 0/16 at 50 both times; the balanced kit is NOT eased (13/16 -> 12/16 at stage 50) |

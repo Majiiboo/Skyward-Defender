@@ -5173,7 +5173,7 @@ func _update_drone(delta: float) -> void:
 		return
 	_drone_cd = float(pod.every)
 	_drone_flash = 0.12
-	var dmg: float = float(WEAPONS.laser_pistol.damage) * float(pod.damage) * float(body.dmg) * DroneData.level_mult(int(_drone.level)) * DroneData.dmg_bonus(int(_drone.level)) * DroneData.star_mult(_drone)   # its own element is applied on the hit (_drone_mult)
+	var dmg: float = DroneData.shot_base(_weapon_lv) * float(pod.damage) * float(body.dmg) * DroneData.level_mult(int(_drone.level)) * DroneData.dmg_bonus(int(_drone.level)) * DroneData.star_mult(_drone)   # its own element is applied on the hit (_drone_mult)
 	# round 2 body passives: the Night Bat crits, the Wisp phases through a bug, the Spark Bot arcs
 	var d_lucky: bool = rng.randf() < float(body.get("crit", 0.0))
 	if d_lucky:
@@ -8774,6 +8774,9 @@ func _run_end(won: bool) -> void:
 # ------------------------------------------------------------------ THE BASE YOU BUILD, in a fight (Base, 2026-11-10)
 var _base_slots: Array = ["", "", "", ""]   # the building on each slot ("" = none or the slot is closed)
 var _base_repair := 0.0     # Repair Bay: extra share mended after a wave (shield and hull)
+const REPAIR_CAP := 0.2     # the most the Repair Bay (and its theme) mends a wave, before its below-half perk doubles it
+const ABILITY_FLOOR := 0.5  # the buildings and the lab together at most halve the ability wait (BALANCE.md known problem 14)
+var _ult_cd_pre_base := 40.0   # the wait before the buildings and the lab, for ABILITY_FLOOR
 var _base_heal := 0.0       # Med Bay: share of the hero's health back after a wave
 var _warn_mult := 1.0       # Radar: runner lanes and hazards show this much longer
 var _base_perks: Array = []   # buildings at level 5 on the base: their perks (Base.PERKS)
@@ -8788,6 +8791,7 @@ var _themes_on := {}              # the themes live this fight (Base.THEMES): {t
 var _theme_full := ""             # the theme fielded whole ("" = none): its colour on the base, its pulse
 
 func _apply_base(sv: Dictionary) -> void:
+	_ult_cd_pre_base = _ult_cd
 	_base_repair = 0.0   # these build up with += and *= below: reset each fight (chained stages, Retry, Try)
 	_base_heal = 0.0
 	_warn_mult = 1.0
@@ -8913,7 +8917,7 @@ func _bld_themes() -> void:
 	damage_mult *= 1.0 + float(fx.dmg)
 	_crit_rate += float(fx.crit)
 	_drone_mult *= 1.0 + float(fx.drone)
-	_base_repair *= 1.0 + float(fx.mend)
+	_base_repair = minf(_base_repair * (1.0 + float(fx.mend)), REPAIR_CAP)   # capped like the Med Bay s 0.2 (REVIEW-buildings-2.md)
 	_base_heal *= 1.0 + float(fx.mend)
 	_ult_cd *= 1.0 - clampf(float(fx.ult), 0.0, 0.6)   # "Ability wait -10%" means 10% off the wait (base.gd FX_SHORT)
 	_pulse_cd_mult *= 1.0 - clampf(float(fx.pulse), 0.0, 0.6)
@@ -9831,6 +9835,7 @@ func _apply_research(sv: Dictionary) -> void:
 	_crit_rate += float(rb.crit)
 	_drone_mult *= 1.0 + float(rb.drone)
 	_ult_cd /= 1.0 + float(rb.ability)
+	_ult_cd = maxf(_ult_cd, _ult_cd_pre_base * ABILITY_FLOOR)   # the Reactor, its themes and the lab together never cut more than half
 	_coin_mult *= 1.0 + float(rb.coins)
 
 # ---- SETTINGS read at the stage start (settings.gd): the buzz, the shake, the numbers, auto-advance

@@ -79,7 +79,7 @@ static func build_cost(id: String) -> int:
 # coins for the next level (level 1 -> 2 costs level_cost(1))
 # (2026-12-01, REVIEW-economy.md: LEVEL_CUBE x level cubed on top; was 150 x lv x (lv + 1) / 2 + 100 alone,
 # a building to Lv.10 for 25,650 coins. The first levels barely move.)
-const LEVEL_CUBE := 20
+static var LEVEL_CUBE := 20   # (SIM_BLD_CUBE in tools/balance_sim.gd)
 static func level_cost(lv: int) -> int:
 	return 150 * lv * (lv + 1) / 2 + 100 + LEVEL_CUBE * lv * lv * lv
 
@@ -87,8 +87,21 @@ static func level_parts(lv: int) -> Dictionary:
 	return Parts.need(lv)
 
 # what `lv` levels of a building give, as the number its text shows
+# LATE LEVELS COUNT MORE (2026-12-02, REVIEW-buildings-2.md): the level price is cubic, so a straight line of
+# bonus made the late levels poor buys (base-first lost to weapon-first). Past LATE_FROM every level adds a
+# little more than the one before: Lv.1-4 as before, Lv.5 x1.03, Lv.8 x1.3, Lv.10 x1.54 of the old number.
+const LATE_FROM := 4
+static var LATE_K := 0.15   # (a var so tools/balance_sim.gd SIM_BLD_K can try others)
+static func level_weight(lv: int) -> float:
+	var over := maxi(lv - LATE_FROM, 0)
+	return float(lv) + LATE_K * over * over
+
+# (the Refinery's coins stay a straight line: the income dial is not the base's to move)
+const LINEAR := ["refinery", "repair_bay", "radar"]   # (review fix: the Repair Bay mends per wave with no cap, the Radar has no use for more)
 static func amount(id: String, lv: int) -> float:
-	return float(BUILDINGS[id].per) * lv
+	if LINEAR.has(id):
+		return float(BUILDINGS[id].per) * lv
+	return float(BUILDINGS[id].per) * level_weight(lv)
 
 # COOLDOWNS FROM LEVELLING (Rudy 2026-12-02; Heroes.CD_*): the Reactor's levels also cut the Core Pulse
 # wait, PULSE_PER a level (-20% at Lv.10), on top of its ability line. battle.gd _bld_apply reads it.

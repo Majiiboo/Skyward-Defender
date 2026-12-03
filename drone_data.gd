@@ -72,9 +72,21 @@ static func read(save: Dictionary) -> Dictionary:
 static func unlocked(pilot_level: int) -> bool:
 	return pilot_level >= UNLOCK_LEVEL or DevTools.on
 
-# +25% per level (Lv.10 = 3.25x)
+# +25% per level (Lv.10 = 3.25x before 2026-12-02); LATE_LEVEL more a level past Lv.6 (REVIEW-buildings-2.md):
+# Lv.10 x4.45, Lv.20 x9.95 (were 3.25 and 5.75). Lv.1-6 unchanged.
+static var LATE_LEVEL := 0.3   # (SIM_DRONE_LATE in tools/balance_sim.gd)
 static func level_mult(level: int) -> float:
-	return 1.0 + 0.25 * (level - 1)
+	return 1.0 + 0.25 * (level - 1) + LATE_LEVEL * maxi(level - 6, 0)
+
+# THE DRONE'S OWN SHOT (2026-12-02, REVIEW-buildings-2.md): it used to borrow the old pistol's 0.8 at every
+# stage, so a drone fell behind as the hero's weapon grew. Now its shot keeps pace with the hero's WEAPON
+# LEVEL: x(1 + 0.06 a level) like the weapon's own ATK line, counted from WPN_FROM (Lv.5 and below = the old
+# 0.8, so the first planets are unchanged). Weapon Lv.10 x1.23, Lv.16 x1.51, Lv.20 x1.69, Lv.30 x2.15.
+const SHOT_BASE := 0.8
+static var WPN_FROM := 5   # (SIM_DRONE_FROM in tools/balance_sim.gd)
+static func shot_base(weapon_lv: int) -> float:
+	var per := float(GearData.SLOT_STAT["Weapon"].per)
+	return SHOT_BASE * maxf((1.0 + per * weapon_lv) / (1.0 + per * WPN_FROM), 1.0)
 
 static func upgrade_cost(level: int) -> int:
 	return 140 * level
@@ -149,7 +161,14 @@ static func level_cap(dr: Dictionary) -> int:
 	return Gates.level_cap("drone", star(dr))
 
 static func star_mult(dr: Dictionary) -> float:
-	return Gates.power_mult(star(dr))
+	return star_power(star(dr))
+
+# a drone star is worth more than a hero's (2026-12-02, REVIEW-buildings-2.md): Gates' +8% a gold star, and
+# STAR_EXTRA more for every star from the 3rd on (1-2 stars as before; 5 stars x2.07, was x1.32), so the
+# 10,000s of coins a late drone star costs buy a drone that matters
+static var STAR_EXTRA := 0.25   # (SIM_DRONE_STAR in tools/balance_sim.gd)
+static func star_power(s: int) -> float:
+	return Gates.power_mult(s) + STAR_EXTRA * maxi(mini(s, 5) - 2, 0)   # gold stars 3-5 only: red stars add Gates.power_mult alone (review fix)
 
 static func star_need(dr: Dictionary) -> Dictionary:
 	return Gates.need("drone", star(dr) + 1, body_element(String(dr.body)))
@@ -287,13 +306,13 @@ const SUPPORT_LINE := {
 }
 
 # the drone's numbers with a given body, weapon and level, as the page shows them (the fight
-# multiplies the damage by the hero's pistol on top). A support pod has no damage and no rate.
+# multiplies the damage by its shot base, shot_base, on top). A support pod has no damage and no rate.
 static func numbers(dr: Dictionary, body: String, pod: String, lvl: int) -> Dictionary:
 	var b: Dictionary = BODIES[body]
 	var p: Dictionary = PODS[pod]
 	var gun: bool = float(p.every) > 0.0
 	return {"gun": gun,
-		"dmg": float(p.damage) * float(b.dmg) * level_mult(lvl) * dmg_bonus(lvl) * Gates.power_mult(star(dr, body)),
+		"dmg": float(p.damage) * float(b.dmg) * level_mult(lvl) * dmg_bonus(lvl) * star_power(star(dr, body)),
 		"every": (float(p.every) / float(b.rate) / rate_bonus(lvl)) if gun else 0.0,
 		"range": float(b.range)}
 
