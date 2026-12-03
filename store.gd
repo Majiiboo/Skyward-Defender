@@ -337,7 +337,7 @@ func _build() -> void:
 	top.add_theme_constant_override("separation", 10)
 	var back := UIKit.ghost_button("Back")
 	back.name = "BackButton"
-	back.custom_minimum_size = Vector2(70, 32)
+	back.custom_minimum_size = UIKit.BACK_SIZE
 	back.pressed.connect(_on_back_pressed)
 	top.add_child(back)
 	top.add_child(UIKit.screen_title("STORE"))
@@ -441,7 +441,7 @@ func _tile(icon: Texture2D, big: String, small: String, color: String, button: B
 	v.add_child(tr)
 	v.add_child(UIKit.label(big, 22, col, HORIZONTAL_ALIGNMENT_CENTER))
 	v.add_child(UIKit.label(small, 11, UIKit.MUTED, HORIZONTAL_ALIGNMENT_CENTER))
-	button.custom_minimum_size = Vector2(0, 38)
+	button.custom_minimum_size = Vector2(0, 44)
 	v.add_child(button)
 	p.add_child(v)
 	UIKit.depth(p, col, true, 0.3)
@@ -509,7 +509,7 @@ func _fill_chests() -> void:
 				fb.icon = UIKit.ic("ic_free")
 				fb.add_theme_constant_override("icon_max_width", 20)
 			fb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			fb.custom_minimum_size = Vector2(0, 38)
+			fb.custom_minimum_size = Vector2(0, 44)
 			fb.disabled = left_s > 0
 			fb.pressed.connect(func(): _open_key_chest(t2, "free"))
 			row.add_child(fb)
@@ -520,14 +520,14 @@ func _fill_chests() -> void:
 			kb.expand_icon = true
 			kb.add_theme_constant_override("icon_max_width", 18)
 			kb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			kb.custom_minimum_size = Vector2(0, 38)
+			kb.custom_minimum_size = Vector2(0, 44)
 			kb.disabled = have <= 0
 			kb.pressed.connect(func(): _open_key_chest(t2, "key"))
 			row.add_child(kb)
 		if int(c.crystals) > 0:   # (none on the Epic Pod: earned only)
 			var cb := _price_button(int(c.crystals), int(d.get("crystals", 0)) >= int(c.crystals) or DevTools.on, String(c.key) == "")
 			cb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			cb.custom_minimum_size = Vector2(0, 38)
+			cb.custom_minimum_size = Vector2(0, 44)
 			cb.pressed.connect(func(): _open_key_chest(t2, "crystals"))
 			row.add_child(cb)
 		v.add_child(row)
@@ -990,7 +990,7 @@ func _chest_sheet(tier: String) -> void:
 	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(sp)
 	var x := UIKit.ghost_button("Close", 13)
-	x.custom_minimum_size = Vector2(80, 34)
+	x.custom_minimum_size = Vector2(80, 44)
 	x.pressed.connect(func(): UIKit.close_sheet(layer))
 	head.add_child(x)
 	v.add_child(head)
@@ -1212,7 +1212,7 @@ func _fill_offers() -> void:
 		h.add_child(tv)
 		var left_s := free_left_s(d, "pack_" + String(p.id), int(p.every))
 		var b := UIKit.gold_button("Claim" if left_s == 0 else left_text(left_s), 13)
-		b.custom_minimum_size = Vector2(96, 38)
+		b.custom_minimum_size = Vector2(96, 44)
 		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		b.disabled = left_s > 0
 		var pk: Dictionary = p
@@ -1508,7 +1508,7 @@ func _sub_tabs(names: Array, selected: int, on_pick: Callable) -> HBoxContainer:
 	for i in names.size():
 		var b := Button.new()
 		b.text = String(names[i])
-		b.custom_minimum_size = Vector2(0, 34)
+		b.custom_minimum_size = Vector2(0, 44)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.add_theme_font_size_override("font_size", 13)
 		var on: bool = i == selected

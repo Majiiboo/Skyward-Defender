@@ -29,6 +29,7 @@ static func title_font() -> Font:
 	return _title_font
 
 static func title(text: String, size_px: int = 22, col: Color = TEXT, align: int = HORIZONTAL_ALIGNMENT_LEFT) -> Label:
+	size_px = maxi(size_px, 11)   # (2026-12-02 audit: nothing under 11 on a phone)
 	var l := label(text, size_px, col, align)
 	l.add_theme_font_size_override("font_size", size_px)
 	l.add_theme_font_override("font", title_font())
@@ -230,7 +231,8 @@ static func on_gold(row: Control) -> void:
 
 # A one-line label that must stay inside its box: the font steps down (to min_px) until the
 # text fits the width it was given; what still does not fit is cut with an ellipsis.
-static func fit(l: Label, min_px: int = 10) -> void:
+static func fit(l: Label, min_px: int = 11) -> void:
+	min_px = maxi(min_px, 11)   # (2026-12-02 audit: shrink no further than 11, then cut)
 	var base := l.get_theme_font_size("font_size")
 	l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	l.clip_text = true
@@ -1378,6 +1380,8 @@ static func close_sheet(layer: Node) -> void:
 # UIKit.sheet_frame(host) for the bare frame. UIKit.confirm(host, title, text, yes, no) awaits a
 # yes / no. UIKit.toast(host, text, icon) is the one toast.
 # =====================================================================================
+# every Back button (2026-12-02 touch audit: 70x32 was under a finger; 44 is the floor for a tap)
+const BACK_SIZE := Vector2(76, 44)
 const SHEET_RADIUS := 28
 const SHEET_PAD := 18
 
@@ -1419,7 +1423,8 @@ static func sheet_frame(host: Control, on_close: Callable = Callable(), accent: 
 	ss.content_margin_left = SHEET_PAD
 	ss.content_margin_right = SHEET_PAD
 	ss.content_margin_top = 8
-	ss.content_margin_bottom = 22 + SheetDrag.LIP   # (a lip below the screen: pulled up a little, no gap shows)
+	var gest := NavDock.gesture_inset(host.get_viewport()) if host.is_inside_tree() else 0.0   # (2026-12-02 audit: the pinned Close sat on the swipe-home strip)
+	ss.content_margin_bottom = 22 + SheetDrag.LIP + gest   # (a lip below the screen: pulled up a little, no gap shows)
 	panel.add_theme_stylebox_override("panel", ss)
 	surface(dim, SURF_NONE, "dim")         # the page behind is pushed back, not blacked out (rule 7)
 	surface(panel, accent, "sheet")        # the sheet is lit from its top edge, in the colour of what it holds

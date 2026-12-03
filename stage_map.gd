@@ -63,6 +63,7 @@ var elite := false
 var t := 0.0
 var _lite := false
 var _top_h := 64.0
+var _safe_t := 0.0   # the cutout at the top of the screen (status bar, camera hole)
 var _scroll: ScrollContainer
 var _sky: Control                # the painted skies, behind the trail (parallax)
 var _trail: Control
@@ -83,6 +84,7 @@ var _play_sb: StyleBoxFlat
 var _deep_sb: StyleBoxFlat        # one box, re-tinted for every plate and card that _deep_box draws
 var _last_sv := -1
 var _cur_area := -1
+var _foe_done := {}               # planets whose bug pictures are loaded (_preload_area)
 var _busy_until := 0.0
 var _dip_s := 0
 var _dip_t := -9.0
@@ -115,7 +117,8 @@ func _ready() -> void:
 	bg.color = Color(0.01, 0.012, 0.03)
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(bg)
-	_top_h = 108.0 if elite_open else 64.0
+	_safe_t = SafeAreaMargin.top_inset(get_viewport())   # (2026-12-02 audit: the bar sat under the status bar and camera hole)
+	_top_h = (108.0 if elite_open else 64.0) + _safe_t
 	_sky = Control.new()
 	_sky.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_sky.offset_top = _top_h
@@ -187,6 +190,21 @@ func _ready() -> void:
 			if is_inside_tree() and not _card_open() and _dbg_no_note == 0:
 				_open_note(int(nr[0]), int(nr[1]))
 
+# a planet's bug pictures (its five faces and both bosses), loaded OUTSIDE draw: for the selected stage's
+# planet on open, then from _process for each planet as it nears the screen (and one ahead), so the draw
+# code only reads _tex (all six planets up front made the page take ~120 ms to open; 2026-12-02 perf audit)
+func _preload_area(a: int) -> void:
+	if a < 0 or a >= StageData.AREAS.size() or _foe_done.has(a):
+		return
+	_foe_done[a] = true
+	for id in _family(a):
+		if not _tex.has("foe_" + id):
+			_tex["foe_" + id] = Codex.enemy_tex(id)
+	for mini in [true, false]:
+		var bid := StageData.boss_id(a * 10 + 1, mini)
+		if not _tex.has("foe_" + bid):
+			_tex["foe_" + bid] = Codex.enemy_tex(bid)
+
 # every picture the trail draws, loaded before the first draw (a texture first loaded while drawing shows white)
 func _load_art() -> void:
 	for n in ["platform", "platform_boss", "stone", "land_ring", "tick", "emblem_boss"]:
@@ -208,13 +226,9 @@ func _load_art() -> void:
 		_tex["cmd_" + who] = load(cp) if ResourceLoader.exists(cp) else null
 	for a in StageData.AREAS.size():
 		_tex["weak_%d" % a] = UIKit.element_icon(String(Heroes.FAMILIES[a].weak))
-		for id in _family(a):
-			if not _tex.has("foe_" + id):
-				_tex["foe_" + id] = Codex.enemy_tex(id)
-		for mini in [true, false]:
-			var bid := StageData.boss_id(a * 10 + 1, mini)
-			if not _tex.has("foe_" + bid):
-				_tex["foe_" + bid] = Codex.enemy_tex(bid)
+	var sa := StageData.area_index(selected)   # the page opens on the selected stage: its planet's bugs (and the neighbours')
+	for a in [sa - 1, sa, sa + 1]:
+		_preload_area(a)
 	_plate_sb = StyleBoxFlat.new()
 	_plate_sb.bg_color = Color(NIGHT, 0.96)
 	_plate_sb.set_corner_radius_all(9)
@@ -255,6 +269,11 @@ func _process(delta: float) -> void:
 	var moved := sv != _last_sv
 	_last_sv = sv
 	if moved:
+		# bug pictures for every planet in reach of the screen, plus one ahead, before this frame's draw
+		var a_lo := _area_at(float(sv) + _scroll.size.y + 400.0)
+		var a_hi := _area_at(float(sv) - 400.0)
+		for pa in range(a_lo - 1, a_hi + 2):
+			_preload_area(pa)
 		var a := _area_at(float(sv) + _scroll.size.y * 0.5)
 		if a != _cur_area:
 			_cur_area = a
@@ -993,20 +1012,20 @@ func _build_top(elite_open: bool) -> void:
 	bar.size = Vector2(4000, _top_h)
 	add_child(bar)
 	var back := UIKit.ghost_button("Back", 13)   # the same Back as every other page
-	back.position = Vector2(12, 14)
-	back.size = Vector2(76, 36)
+	back.position = Vector2(12, 10.0 + _safe_t)
+	back.size = UIKit.BACK_SIZE
 	back.pressed.connect(_go_home)
 	add_child(back)
 	var title := UIKit.title("CAMPAIGN", 20, UIKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
 	title.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	title.offset_top = 19.0
+	title.offset_top = 19.0 + _safe_t
 	title.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(title)
 	var st := UIKit.label("★ %d / %d" % [Campaign.total_stars(_d), StageData.MAX_STAGE * 3], 13, GOLD, HORIZONTAL_ALIGNMENT_RIGHT)
 	st.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	st.offset_left = -120.0
 	st.offset_right = -SIDE
-	st.offset_top = 23.0
+	st.offset_top = 23.0 + _safe_t
 	add_child(st)
 	if elite_open:
 		# Standard | Elite: the same trail, two ladders
@@ -1017,8 +1036,8 @@ func _build_top(elite_open: bool) -> void:
 		tabs.set_anchors_preset(Control.PRESET_TOP_WIDE)
 		tabs.offset_left = SIDE
 		tabs.offset_right = -SIDE
-		tabs.offset_top = 62.0
-		tabs.offset_bottom = 98.0
+		tabs.offset_top = 62.0 + _safe_t
+		tabs.offset_bottom = 98.0 + _safe_t
 		add_child(tabs)
 
 # the shared bottom sheet: returns its VBox (tap outside closes it)

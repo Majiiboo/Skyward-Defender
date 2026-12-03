@@ -109,22 +109,32 @@ func seat_of(tab: Control) -> float:
 
 func _update_crystal(delta: float) -> void:
 	var pill := Rect2(F_SIDE, bump_h + F_TOP, size.x - F_SIDE * 2.0, size.y - bump_h - F_TOP - F_BOTTOM - bottom_pad)
-	_mat.set_shader_parameter("pill", Vector4(pill.position.x, pill.position.y, pill.size.x, pill.size.y))
+	_param("pill", Vector4(pill.position.x, pill.position.y, pill.size.x, pill.size.y))
 	var sc := socket_centre()
-	_mat.set_shader_parameter("socket", Vector3(sc.x, sc.y, F_SOCKET_R if _tab != null else 0.0))
+	_param("socket", Vector3(sc.x, sc.y, F_SOCKET_R if _tab != null else 0.0))
 	# the streak: its end follows the socket a little late, so a glide leaves light that shrinks back into it
 	_trail_x = lerpf(_trail_x, sc.x, 1.0 - exp(-delta * 7.0))
 	if absf(_trail_x - sc.x) < 0.5:
 		_trail_x = sc.x
-	_mat.set_shader_parameter("trail_x", _trail_x)
+	_param("trail_x", _trail_x)
 	# the stretch: wide and low on the way, a small rebound as it lands
 	var p := clampf(slide_p, 0.0, 1.0)
 	var kx := NavIcon._k(p, [[0.0, 1.0], [0.3, 1.16], [0.72, 0.96], [1.0, 1.0]])
 	var ky := NavIcon._k(p, [[0.0, 1.0], [0.3, 0.92], [0.72, 1.03], [1.0, 1.0]])
-	_mat.set_shader_parameter("sock_k", Vector2(kx, ky))
+	_param("sock_k", Vector2(kx, ky))
 	var on_battle := battle_tab != null and is_instance_valid(battle_tab) and seat_of(battle_tab) > 0.0 and _tab == battle_tab
-	_mat.set_shader_parameter("gold", seat_of(battle_tab) if _tab == battle_tab else 0.0)
-	_mat.set_shader_parameter("pulse", 0.0 if (Perf.lite() or not on_battle or slide_p < 1.0) else 1.0)   # (Battery saver: the screen is not redrawn each frame)
+	_param("gold", seat_of(battle_tab) if _tab == battle_tab else 0.0)
+	_param("pulse", 0.0 if (Perf.lite() or not on_battle or slide_p < 1.0) else 1.0)   # (Battery saver: the screen is not redrawn each frame)
+
+# a shader value is sent only when it changed (2026-12-02 perf audit: seven a frame at rest kept Battery saver
+# from resting on the tab pages)
+var _sent := {}
+
+func _param(key: String, v: Variant) -> void:
+	if _sent.has(key) and _sent[key] == v:
+		return
+	_sent[key] = v
+	_mat.set_shader_parameter(key, v)
 
 func _kill_tween() -> void:
 	if _tween != null and _tween.is_valid():

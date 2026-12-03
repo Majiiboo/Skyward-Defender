@@ -44,6 +44,7 @@ static var _canon := ""         # _disk as a reader gets it back and writes it a
 static var _sig := ""           # main's size + time when _disk was taken (somebody else wrote = no match)
 static var _rotated_ms := -1
 static var _gave_up := false    # nothing readable anywhere: do not try again on every call
+static var _cache: Dictionary = {}   # the dictionary _disk parses to (read hands out deep copies of it)
 
 # ------------------------------------------------------------------ the four calls
 
@@ -58,6 +59,9 @@ static func exists() -> bool:
 
 static func read() -> Dictionary:
 	var text := _text(PATH)
+	if text != "" and text == _disk and not _cache.is_empty():
+		_sig = _stat()
+		return _cache.duplicate(true)   # the same text as last parsed: a copy, no JSON parse (2026-12-02 perf audit)
 	var d = _parse(text)
 	if d == null:
 		d = _recover(text)
@@ -68,7 +72,9 @@ static func read() -> Dictionary:
 	_disk = text
 	_canon = ""
 	_sig = _stat()
-	return _migrate(out)
+	var m := _migrate(out)
+	_cache = m.duplicate(true)
+	return m
 
 static func write(d: Dictionary) -> bool:
 	if d.is_empty():
@@ -101,6 +107,7 @@ static func write(d: Dictionary) -> bool:
 		return false
 	_rev += 1
 	_saved_at = int(d["saved_at"])
+	_cache = {}   # (the next read parses the new text once)
 	_disk = text
 	_canon = ""
 	_sig = _stat()
@@ -110,6 +117,7 @@ static func write(d: Dictionary) -> bool:
 
 # a new player ON PURPOSE: the save and its spare copies go (files kept aside as broken stay)
 static func wipe() -> void:
+	_cache = {}
 	for p in [PATH, BAK, TMP]:
 		if FileAccess.file_exists(p):
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(p))

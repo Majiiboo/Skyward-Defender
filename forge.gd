@@ -114,7 +114,7 @@ func _ready() -> void:
 	var top := HBoxContainer.new()
 	top.add_theme_constant_override("separation", 10)
 	var back := UIKit.ghost_button("Back")
-	back.custom_minimum_size = Vector2(70, 32)
+	back.custom_minimum_size = UIKit.BACK_SIZE
 	back.pressed.connect(func(): get_tree().change_scene_to_file(_back_to))
 	top.add_child(back)
 	var ttl := UIKit.screen_title("FORGE")
@@ -433,7 +433,7 @@ func _paint_need() -> void:
 			var short := have < need
 			var chip := UIKit.iconed(_tex(String(k)), "%s/%s" % [UIKit.num(have), UIKit.num(need)], 12, Color(1.0, 0.45, 0.5) if short else UIKit.TEXT, 22.0)
 			chip.name = "Need_" + String(k)
-			chip.custom_minimum_size = Vector2(0, 30)   # (a finger's height: a tap says where it drops)
+			chip.custom_minimum_size = Vector2(0, 44)   # (a finger's height: a tap says where it drops)
 			Sources.tap(chip, String(k))
 			h.add_child(chip)
 		v.add_child(h)
@@ -652,8 +652,8 @@ func _tile(key: String) -> Dictionary:
 		var pad := Button.new()
 		pad.flat = true
 		pad.focus_mode = Control.FOCUS_NONE
-		pad.position = Vector2(0, 0)
-		pad.size = Vector2(36, 36)
+		pad.position = Vector2(-8, -8)   # 44 px for a finger, reaching out into the 8 px gutter: it covers no more of the tile (picture, NEED) than the old 36 px pad
+		pad.size = Vector2(44, 44)
 		for stn in ["normal", "hover", "pressed", "focus"]:
 			pad.add_theme_stylebox_override(stn, StyleBoxEmpty.new())
 		pad.pressed.connect(func(): _where(key))

@@ -238,7 +238,7 @@ func _top_bar() -> Control:
 	var top := HBoxContainer.new()
 	top.add_theme_constant_override("separation", 8)
 	var back := UIKit.ghost_button("Back")
-	back.custom_minimum_size = Vector2(66, 32)
+	back.custom_minimum_size = UIKit.BACK_SIZE
 	back.pressed.connect(func(): UIKit.go(self, _back_to))
 	top.add_child(back)
 	var ttl := UIKit.title("RESEARCH LAB", 22, UIKit.TEXT)

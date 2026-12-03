@@ -722,7 +722,7 @@ func _build_home_clean() -> void:
 	sb.add_child(ctl)
 	ctl.visible = DevTools.on or int(Progress.read().get("stage_unlocked", 1)) > 1   # before the first win there is one stage and no Elite: nothing to switch (first-30-minutes review)
 	var toggle := PanelContainer.new()
-	toggle.add_theme_stylebox_override("panel", UIKit.pill(Color(UIKit.CARD, 0.85), 17, Vector2(3, 3)))
+	toggle.add_theme_stylebox_override("panel", UIKit.pill(Color(UIKit.CARD, 0.85), 22, Vector2(3, 3)))
 	var seg := HBoxContainer.new()
 	seg.add_theme_constant_override("separation", 0)
 	toggle.add_child(seg)
@@ -733,10 +733,10 @@ func _build_home_clean() -> void:
 	_elite_btn.pressed.connect(func(): _set_mode("Elite"))
 	seg.add_child(_elite_btn)
 	ctl.add_child(toggle)
-	var prev := _round_button("PrevButton", Icons.get_icon("chev_l"), 34.0, 14)
+	var prev := _round_button("PrevButton", Icons.get_icon("chev_l"), 44.0, 16)
 	prev.pressed.connect(func(): _change_stage(-1))
 	ctl.add_child(prev)
-	var next := _round_button("NextButton", Icons.get_icon("chev_r"), 34.0, 14)
+	var next := _round_button("NextButton", Icons.get_icon("chev_r"), 44.0, 16)
 	next.pressed.connect(func(): _change_stage(1))
 	ctl.add_child(next)
 	# today's twist on this stage (planet 2 on), then the next goal: one line, one tap
@@ -944,11 +944,11 @@ func _chip_button(node_name: String, icon: Texture2D, text: String) -> Button:
 	b.add_theme_font_size_override("font_size", 15)
 	for c in ["font_color", "font_hover_color", "font_pressed_color"]:
 		b.add_theme_color_override(c, UIKit.TEXT)
-	b.custom_minimum_size = Vector2(0, 34)
+	b.custom_minimum_size = Vector2(0, 44)   # (2026-12-02 touch audit: was 34)
 	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	b.add_theme_stylebox_override("normal", UIKit.pill(Color(UIKit.CARD, 0.85), 17, Vector2(10, 0)))
-	b.add_theme_stylebox_override("hover", UIKit.pill(Color(UIKit.CARD, 0.85), 17, Vector2(10, 0)))
-	b.add_theme_stylebox_override("pressed", UIKit.pill(Color(UIKit.CARD_HI, 0.95), 17, Vector2(10, 0)))
+	b.add_theme_stylebox_override("normal", UIKit.pill(Color(UIKit.CARD, 0.85), 22, Vector2(10, 0)))
+	b.add_theme_stylebox_override("hover", UIKit.pill(Color(UIKit.CARD, 0.85), 22, Vector2(10, 0)))
+	b.add_theme_stylebox_override("pressed", UIKit.pill(Color(UIKit.CARD_HI, 0.95), 22, Vector2(10, 0)))
 	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	UIKit.press_fx(b)
 	return b
@@ -1120,7 +1120,7 @@ func _segment_button(node_name: String, text: String) -> Button:
 	b.custom_minimum_size = Vector2(100, 34)
 	b.add_theme_font_size_override("font_size", 14)
 	if UIKit.CLEAN:
-		b.custom_minimum_size = Vector2(0, 28)
+		b.custom_minimum_size = Vector2(0, 38)   # (+3 + 3 of the pill = 44: 2026-12-02 touch audit, was 28)
 		b.add_theme_font_size_override("font_size", 13)
 	for st in ["normal", "hover", "pressed", "focus"]:
 		b.add_theme_stylebox_override(st, StyleBoxEmpty.new())
@@ -1183,7 +1183,7 @@ func _setup_nav() -> void:
 			nl.text = String(NAV_NAMES[tab]).to_upper()
 			nl.add_theme_font_override("font", UIKit.title_font())
 			if NavDock.is_floating():   # every tab keeps its name (Rudy chose "B, plus the names"); a soft glow
-				nl.add_theme_font_size_override("font_size", 10)   # under the open one (_paint_nav_label)
+				nl.add_theme_font_size_override("font_size", 12)   # under the open one (_paint_nav_label)
 				nl.add_theme_constant_override("shadow_outline_size", 5)
 				nl.add_theme_constant_override("shadow_offset_x", 0)
 				nl.add_theme_constant_override("shadow_offset_y", 0)
@@ -1256,12 +1256,14 @@ func _animate_nav_in() -> void:
 
 # ------------------------------------------------------------ per frame
 
+const NAV_PAIRS := [["on", "off"], ["lit", "dim"]]
+
 func _process(_delta: float) -> void:
 	# Base picture of each layered nav icon fades out only once the top picture is
 	# over half in, so a cross-fade never shows a see-through dip or both at once.
 	for tab in _nav_layers:
 		var L: Dictionary = _nav_layers[tab]
-		for pair in [["on", "off"], ["lit", "dim"]]:
+		for pair in NAV_PAIRS:
 			if L.has(pair[0]):
 				L[pair[1]].modulate.a = clampf((1.0 - L[pair[0]].modulate.a) * 2.0, 0.0, 1.0)
 	# Home showing: the Battle tile becomes Play (breathing gold, label "Play")
@@ -1293,10 +1295,11 @@ func _process(_delta: float) -> void:
 			ic.seat = _nav_dock.seat_of(btn) if (tab == _nav_active or tab == _nav_prev) else 0.0
 			var d := btn.get_node_or_null("Dot") as Control
 			if d != null:   # the red dot rides the icon's top-right shoulder
-				var dp := ic.dot_point()
-				d.set_anchors_preset(Control.PRESET_TOP_LEFT)
-				d.position = dp - Vector2(5.0, 5.0)
-				d.size = Vector2(10.0, 10.0)
+				var dp := ic.dot_point() - Vector2(5.0, 5.0)
+				if d.position != dp or d.size != Vector2(10.0, 10.0) or d.anchor_right != 0.0 or d.anchor_bottom != 0.0:   # (only on a change: 2026-12-02 perf audit)
+					d.set_anchors_preset(Control.PRESET_TOP_LEFT)
+					d.position = dp
+					d.size = Vector2(10.0, 10.0)
 	# Keep the Home buttons above the nav bar and its notch.
 	var pad := int(nb.size.y + NAV_BUMP + 10.0)
 	if $Safe.get_theme_constant("margin_bottom") != pad:
@@ -1369,7 +1372,7 @@ func _paint_segment(b: Button, selected: bool, left: bool) -> void:
 		# a white pill for Standard, a purple one for Elite, nothing behind the other
 		var on_col: Color = UIKit.TEXT if left else Color(0.63, 0.48, 1.0)
 		for st in ["normal", "hover", "pressed"]:
-			b.add_theme_stylebox_override(st, UIKit.pill(on_col if selected else Color(1, 1, 1, 0.0), 14, Vector2(14, 0)))
+			b.add_theme_stylebox_override(st, UIKit.pill(on_col if selected else Color(1, 1, 1, 0.0), 19, Vector2(14, 0)))   # half of 38: a capsule
 		var ink: Color = (Color(0.043, 0.075, 0.133) if left else Color.WHITE) if selected else MUTED
 		b.add_theme_color_override("font_color", ink)
 		b.add_theme_color_override("font_hover_color", ink if selected else Color.WHITE)
@@ -1936,12 +1939,19 @@ func _on_power_tick() -> void:
 # Called every 2 s with the energy counter and whenever Home comes back.
 # the weakness pill tells how the hero ON DUTY fares on this planet, with no words: a green edge = his
 # element is the one to bring, a red edge = the bugs resist him, no edge = neither (ElementsChart.verdict)
+var _weak_painted := 0   # the pill and the edge it was painted with last (the 2-second tick repaints only a change:
+var _weak_edge := Color(-1, -1, -1, -1)   # five new boxes every tick re-ran its theme and surface, 2026-12-02 perf audit)
+
 func _paint_weak(s: Dictionary) -> void:
 	if _weak_icon == null or not is_instance_valid(_weak_icon) or not (_weak_icon.get_parent() is Button):
 		return
 	var m := Heroes.element_mult(Heroes.element_of(Heroes.selected(Heroes.read(s))), stage)
 	var edge: Color = ElementsChart.GREEN if m > 1.0 else (ElementsChart.RED if m < 1.0 else Color(0, 0, 0, 0))
 	var eb: Button = _weak_icon.get_parent()
+	if eb.get_instance_id() == _weak_painted and edge == _weak_edge:
+		return
+	_weak_painted = eb.get_instance_id()
+	_weak_edge = edge
 	for st in ["normal", "hover", "focus", "disabled", "pressed"]:
 		var sb := UIKit.box(UIKit.CARD_HI if st == "pressed" else Color(UIKit.CARD, 0.75), edge, 12, 0 if edge.a <= 0.0 else 2)
 		eb.add_theme_stylebox_override(st, sb)
