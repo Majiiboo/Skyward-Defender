@@ -17,8 +17,9 @@ const SEGMENTS := [
 	{"reward": {"key_u": 1},      "w": 12, "col": Color(0.44, 0.94, 0.72)},
 	{"reward": {"cell": 4},       "w": 12, "col": Color(0.31, 0.88, 1.0)},
 	{"reward": {"crystals": 30},  "w": 5,  "col": Color(0.9, 0.45, 1.0)},
-	{"reward": {"key_e": 1},      "w": 3,  "col": Color(1.0, 0.45, 0.5)},
+	{"reward": {"key_u": 3},      "w": 3,  "col": Color(1.0, 0.45, 0.5)},   # (was an Epic Keycard: extra spins cost crystals, and Epic pods are earned only; three Uncommon ones are the same worth, REVIEW-economy-2.md; a paid spin never lands on a keycard, has_key, 2026-12-02 round 3)
 ]
+# (a paid spin pays back about 24.8 crystals of worth (Deals.worth) for EXTRA_COST 30, keys left out; the free one 29.5)
 
 static func day() -> int:
 	return Promotion.day()
@@ -45,11 +46,21 @@ static func left(save: Dictionary) -> int:
 static func cost(save: Dictionary) -> int:
 	return 0 if used(save) == 0 else EXTRA_COST
 
-static func chance(i: int) -> float:
+# A PAID SPIN LANDS ON NO KEYCARD (2026-12-02 round 3): five Uncommon Keycards make an Epic one at the Forge, so a
+# key from a spin bought with crystals would be a bought Epic Pod. The free spin of the day keeps them (the light
+# test player is 2 days slower to stage 60 without them). `paid` leaves the key segments out of the odds.
+static func has_key(i: int) -> bool:
+	var rw: Dictionary = SEGMENTS[i].reward
+	return rw.has("key_u") or rw.has("key_e")
+
+static func weight(i: int, paid: bool = false) -> float:
+	return 0.0 if paid and has_key(i) else float(SEGMENTS[i].w)
+
+static func chance(i: int, paid: bool = false) -> float:
 	var sum := 0.0
-	for s in SEGMENTS:
-		sum += float(s.w)
-	return float(SEGMENTS[i].w) / sum
+	for k in SEGMENTS.size():
+		sum += weight(k, paid)
+	return weight(i, paid) / sum
 
 static func why_not(save: Dictionary) -> String:
 	if not open(save):
@@ -64,15 +75,19 @@ static func why_not(save: Dictionary) -> String:
 static func spin(save: Dictionary, rng: RandomNumberGenerator) -> int:
 	if why_not(save) != "":
 		return -1
+	var paid := cost(save) > 0
 	if not DevTools.on:
 		save["crystals"] = int(save.get("crystals", 0)) - cost(save)
 	var sum := 0.0
-	for s in SEGMENTS:
-		sum += float(s.w)
+	for k in SEGMENTS.size():
+		sum += weight(k, paid)
 	var roll := rng.randf() * sum
-	var pick := SEGMENTS.size() - 1
+	var pick := 0
 	for i in SEGMENTS.size():
-		roll -= float(SEGMENTS[i].w)
+		if weight(i, paid) <= 0.0:
+			continue
+		pick = i
+		roll -= weight(i, paid)
 		if roll < 0.0:
 			pick = i
 			break

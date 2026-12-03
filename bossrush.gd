@@ -19,7 +19,28 @@ const LATE_HP := 1.22      # and from the second lap this much again, round on r
 const PAIR_HP := 0.6       # each boss of a pair
 const PAIR_GAP := 5        # a pair = the round's boss and the one this far down the line
 const MILE := 4            # a milestone every this many rounds
-const COINS := 200         # a round cleared
+const COINS := 200         # (the old flat pay of a round, kept for old readers; round_coins is what is paid)
+# A ROUND PAYS THROUGH THE INCOME DIAL (2026-12-02, REVIEW-economy-2.md): ROUND_SHARE of the stage's kill-coin
+# floor (its ordinary bugs x their coin value, as Patrol counts it) x StageData.coin_pay. It was a flat 200
+# whatever the stage or the dial: 5,400 coins a 27-round run, about twice a campaign minute at stage 21.
+const ROUND_SHARE := 0.6
+
+# NEVER LESS LATER (2026-12-02 round 3): the dial falls faster than a stage's bug coins rise, so the raw rule paid
+# 143 a round at stage 21 and 93 at 60: the mode got worse the further you got. A round pays the best of the
+# rule over every stage from RUSH_FROM up to yours, so a full rush still pays more than a campaign win late on.
+static func round_coins(stage_n: int) -> int:
+	var best := _round_raw(stage_n)
+	for s in range(mini(RUSH_FROM, stage_n), stage_n):
+		best = maxi(best, _round_raw(s))
+	return best
+
+static func _round_raw(stage_n: int) -> int:
+	var floor_c := 0.0
+	for wave in StageData.waves(stage_n):
+		for spec in wave:
+			if not StageData.is_boss(String(spec[0])):
+				floor_c += float(StageData.ENEMIES[spec[0]].get("coins", 0)) * float(spec[1])
+	return maxi(roundi(ROUND_SHARE * floor_c * StageData.coin_pay(stage_n)), 1)
 
 static func open(save: Dictionary) -> bool:
 	return DevTools.on or int(save.get("stage_unlocked", 1)) > RUSH_FROM
@@ -88,7 +109,7 @@ static func next_mile(save: Dictionary) -> int:
 static func finish(save: Dictionary, down: int, t: float) -> Dictionary:
 	var b := best(save)
 	down = maxi(down, 0)
-	var reward := {"coins": COINS * down}
+	var reward := {"coins": round_coins(stage(save)) * down}
 	var miles := 0
 	var m := (int(b.paid) / MILE + 1) * MILE
 	while m <= down:

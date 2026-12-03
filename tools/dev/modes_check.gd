@@ -881,7 +881,7 @@ func _fight_over() -> void:
 				notes.append("the hero fell by himself after %d rounds (the driver ends it at %d)" % [n, RUSH_TO])
 			_expect(int(br.get("n", 0)) == n and (n == 0 or float(br.get("t", 0.0)) > 0.0), "a rush of %d rounds saved %s" % [n, str(br)])
 			_expect(int(br.get("paid", 0)) == (n / BossRush.MILE) * BossRush.MILE, "milestones paid to %d after %d rounds" % [int(br.get("paid", 0)), n])
-			_expect(int(after.get("coins", 0)) >= int(before.get("coins", 0)) + BossRush.COINS * n, "a rush of %d: coins %d -> %d" % [n, int(before.get("coins", 0)), int(after.get("coins", 0))])
+			_expect(int(after.get("coins", 0)) >= int(before.get("coins", 0)) + BossRush.round_coins(BossRush.stage(before)) * n, "a rush of %d: coins %d -> %d" % [n, int(before.get("coins", 0)), int(after.get("coins", 0))])
 		"horde":
 			_special(after, su0, su1, kind)
 			var reached: int = int(b.wave_index) + 1

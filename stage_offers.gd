@@ -27,16 +27,23 @@ static func stages(save: Dictionary) -> Array:
 		s -= EVERY
 	return out
 
-# what the offer of `stage` holds and costs
+# what the offer of `stage` holds and costs. THE ONE PRICE TABLE (REVIEW-economy-2.md, 2026-12-02): `was` is
+# the bundle's worth (Deals.worth), `cost` OFF below it: a stage offer comes once, so it is the best rate in
+# the game, but no longer a giveaway. (Until 2026-12-02: 1,500 coins x k, Epic Keycards k / 2, and a price
+# of 60 + 30k that was about a fifth of the worth at stage 60: 420 crystals for about 2,100.)
+# Epic Keycards are earned only: the old Epic keys are Plasma Cells now. No keycard is sold at all (five Uncommon ones
+# make an Epic one at the Forge, 2026-12-02 round 3): the Uncommon keys it held are their worth in coins (800 a key).
+const OFF := 0.5
 static func offer(stage: int) -> Dictionary:
 	var k := maxi(stage / EVERY, 1)
-	var reward := {"coins": 1500 * k, "key_u": 2 + k / 3, "shards_duty": 8 + 2 * k}
+	var reward := {"coins": 600 * k + 800 * (2 + k / 3), "shards_duty": 8 + 2 * k}
 	if k >= 2:
-		reward["key_e"] = k / 2
+		reward["cell"] = 2 * k
 	if k >= 3:
 		reward["core"] = k / 3
-	var cost := 60 + 30 * k
-	return {"stage": stage, "name": "Stage %d offer" % stage, "reward": reward, "cost": cost, "was": cost * 3,
+	var was := roundi(Deals.worth(reward))
+	var cost := Deals.price_for(float(was), "crystals", OFF)
+	return {"stage": stage, "name": "Stage %d offer" % stage, "reward": reward, "cost": cost, "was": was,
 		"boss": stage % 10 == 0}
 
 static func bought(save: Dictionary, stage: int) -> bool:

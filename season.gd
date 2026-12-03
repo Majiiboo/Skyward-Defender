@@ -66,7 +66,7 @@ static func add_xp(save: Dictionary, n: int) -> void:
 	save["season"] = st
 
 # what tier t (1..TIERS) pays on each track. Free: coins, parts, a key now and then, crystals on
-# every fifth. Premium: about three times the worth, shards for the hero on duty, the big keys.
+# every fifth. Premium: about three times the worth, shards for the hero on duty, more keys.
 static func reward(t: int, premium: bool, save: Dictionary = {}) -> Dictionary:
 	var hero := String(Heroes.read(save).selected) if not save.is_empty() else "rook"
 	if not premium:
@@ -79,14 +79,18 @@ static func reward(t: int, premium: bool, save: Dictionary = {}) -> Dictionary:
 			2: return {"alloy": 4 + t / 3}
 			3: return {"key_u": 1}
 			_: return {"cell": 2 + t / 6}
+	# (2026-12-02, REVIEW-economy-2.md: the premium track is bought with crystals, so it holds no Epic Keycard:
+	# Epic pods are earned only. Each Epic key it held is three Uncommon ones, the same worth. The free track's
+	# last tier keeps its Epic key: that one is played for.)
+	# (2026-12-02 round 3: nor Uncommon keys, five make an Epic one at the Forge: each is its worth in coins, 800.)
 	if t == TIERS:
-		return {"crystals": 300, "key_e": 2, "shards": {hero: 30}}
+		return {"crystals": 300, "coins": 4800, "shards": {hero: 30}}
 	if t % 5 == 0:
-		return {"crystals": 40 + 2 * t, "key_e": 1}
+		return {"crystals": 40 + 2 * t, "coins": 2400}
 	match t % 5:
 		1: return {"coins": 1000 + 200 * t}
 		2: return {"shards": {hero: 4 + t / 6}}
-		3: return {"key_u": 2}
+		3: return {"coins": 1600, "cell": 2}
 		_: return {"core": 1 + t / 10, "cell": 4}
 
 static func unlock_premium(save: Dictionary) -> String:

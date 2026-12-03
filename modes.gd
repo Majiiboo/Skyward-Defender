@@ -512,7 +512,7 @@ func _rush_sheet() -> void:
 		bv.add_child(UIKit.label("your best", 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
 	v.add_child(bv)
 	v.add_child(_prize_track(int(rb.paid), BossRush.MILE, BossRush.mile_reward, red, "FIRST-TIME PRIZES"))
-	v.add_child(_number_row([["Best time", BossRush.time_text(float(rb.t)) if best > 0 else "-"], ["Bugs of stage", str(BossRush.stage(_save))], ["Coins a round", str(BossRush.COINS)]]))
+	v.add_child(_number_row([["Best time", BossRush.time_text(float(rb.t)) if best > 0 else "-"], ["Bugs of stage", str(BossRush.stage(_save))], ["Coins a round", str(BossRush.round_coins(BossRush.stage(_save)))]]))
 	var go := UIKit.gold_button("START", 18)
 	go.custom_minimum_size = Vector2(0, 54)
 	go.pressed.connect(func(): _play_bossrush())
