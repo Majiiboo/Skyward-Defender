@@ -3860,7 +3860,7 @@ func _draw_death_pops() -> void:
 	_fx.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	for r in _pops:
 		var k: float = 1.0 - float(r.life) / float(r.max)
-		var w: float = float(r.r) * 2.0
+		var w: float = float(r.r) * 2.0 * (0.45 + 0.55 * sqrt(k))   # it bursts OUT: small flash, the puff grows (fast first) to the ring's old size
 		var c: Color = r.col
 		_fx.draw_texture_rect(_pop_tex[mini(int(k * n), n - 1)], Rect2(Vector2(r.pos) - Vector2(w, w) * 0.5, Vector2(w, w)), false, Color(c.r, c.g, c.b, 1.0 - 0.35 * k))
 	if _dspark_tex.is_empty():
