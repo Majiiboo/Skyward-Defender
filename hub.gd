@@ -816,6 +816,10 @@ func _hero_face() -> Texture2D:
 	var hid: String = String(sv.get("profile_pic", ""))
 	if not Heroes.owned(h, hid):
 		hid = Heroes.selected(h)
+	Skins.sync(sv)
+	var sk := Skins.portrait_path(hid)   # the look he wears (skins.gd)
+	if sk != "":
+		return load(sk)
 	var p := "res://heroes/%s/portrait.png" % Heroes.art_id(hid)   # (a hero without art borrows: Heroes.ART_OF)
 	if ResourceLoader.exists(p):
 		return load(p)

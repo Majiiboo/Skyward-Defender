@@ -235,10 +235,19 @@ static func ready() -> bool:
 	return on and has(PilotRig.fight_hero)
 
 static func tex(id: String, piece: String) -> Texture2D:
-	var key := id + "/" + piece
+	var key := id + "/" + piece + "|" + PilotRig.fight_look_dir   # (the look is part of the key: no file check per frame)
 	if not _tex.has(key):
-		_tex[key] = load("res://heroes/%s/fight/%s.png" % [id, piece])
+		_tex[key] = load(piece_path(id, piece))
 	return _tex[key]
+
+# where a piece is: the worn look's own fight/ folder when it has that piece (skins.gd), else his normal one;
+# a skin is cut at the same size and angle as his normal pieces, so SETS (pivots) hold for it
+static func piece_path(id: String, piece: String) -> String:
+	if PilotRig.fight_look_dir != "" and id == PilotRig.fight_hero:
+		var sp := PilotRig.fight_look_dir + piece + ".png"
+		if ResourceLoader.exists(sp):
+			return sp
+	return "res://heroes/%s/fight/%s.png" % [id, piece]
 
 # load every picture before the first draw (a texture first loaded inside _draw shows white)
 static func warm(id: String) -> void:
@@ -397,9 +406,9 @@ const HELD_FIX := {"void_weapon": {"grip": Vector2(0.45, 0.5), "muzzle": Vector2
 # tucked under the arm, partly under the helmet, instead of the side-view picture held out
 static func _top() -> Texture2D:
 	var cls := wclass()
-	var key := "%s/top_%s" % [PilotRig.fight_hero, cls]
+	var key := "%s/top_%s|%s" % [PilotRig.fight_hero, cls, PilotRig.fight_look_dir]
 	if not _tex.has(key):
-		var path := "res://heroes/%s/fight/top_%s.png" % [PilotRig.fight_hero, "sidearm" if cls == "twin" else cls]   # two pistols = his pistol twice
+		var path := piece_path(PilotRig.fight_hero, "top_" + ("sidearm" if cls == "twin" else cls))   # two pistols = his pistol twice (a skin may paint its own)
 		_tex[key] = load(path) if ResourceLoader.exists(path) else null
 	return _tex[key]
 
