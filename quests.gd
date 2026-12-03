@@ -19,6 +19,9 @@ const GREEN := Color(0.44, 0.94, 0.72)
 var tab := 0
 var d := {}
 var _list: VBoxContainer
+var _tab_lists := {}               # tab -> its list (phase 2: kept in a TabPager)
+var _tab_state := {}               # tab -> [_sum, _sum_make, _many_ready] of that list
+var _pager: TabPager
 var _wallet: HBoxContainer
 var _tabs_row: HBoxContainer
 var _scroll: ScrollContainer
@@ -92,21 +95,67 @@ func _build() -> void:
 		tab = 1
 		_career_sub = "repeat"
 	tab = UIKit.tab_shown([0, 1, 2, 3, 4], tab, [3])
-	_tabs_row = UIKit.tabs(["Daily", "Career", "Trophies", "Endless", "Collection"], func(i): tab = i; _fill("arrive"), tab, [], [3],
+	_tabs_row = UIKit.tabs(["Daily", "Career", "Trophies", "Endless", "Collection"], _pick_tab, tab, [], [3],
 		[UIKit.ic("tab_daily"), UIKit.ic("tab_career"), UIKit.ic("tab_trophies"), UIKit.ic("tab_repeat"), UIKit.ic("ic_pack")])
 	col.add_child(_tabs_row)
-	_list = VBoxContainer.new()
-	_list.add_theme_constant_override("separation", 10)
-	col.add_child(_list)
+	# THE TAB PAGES (MOTION-STANDARD.md phase 2): one list per tab side by side in a TabPager (as tall as the open
+	# one: the whole page scrolls). A tab tap slides there, a sideways swipe moves them; a list is built when first
+	# seen and kept, and refreshed in place when the save changed while it was away. Each list keeps its own
+	# summary card and "Claim all" state (_tab_state).
+	var pages := {}
+	for i in [0, 1, 2, 4]:
+		var v := VBoxContainer.new()
+		v.add_theme_constant_override("separation", 10)
+		_tab_lists[i] = v
+		pages[i] = v
+	_pager = UIKit.tab_pager(_tabs_row, pages, Callable())
+	col.add_child(_pager)
+	_list = _tab_lists[tab]
 	_fill("arrive")
+	_pager.mark_fresh(tab)
+	_pager.prepare = _prep_tab
+
+# the open list's own state, kept with it while another tab is on show
+func _keep_state() -> void:
+	_tab_state[tab] = [_sum, _sum_make, _many_ready]
+
+func _use_tab(i: int) -> void:
+	tab = i
+	_list = _tab_lists[i]
+	var st: Array = _tab_state.get(i, [null, Callable(), false])
+	_sum = st[0] as PanelContainer if st[0] != null and is_instance_valid(st[0]) else null
+	_sum_make = st[1]
+	_many_ready = bool(st[2])
+
+# a tab was opened: the pager slides there (and has filled the list if it was new or out of date)
+func _pick_tab(i: int) -> void:
+	_keep_state()
+	_use_tab(i)
+	_fill("tab")
+
+# the TabPager's prepare: fill tab i's list (first time or in place), keeping the open tab's state
+func _prep_tab(i: int, first: bool) -> void:
+	_keep_state()
+	var keep := tab
+	_use_tab(i)
+	_fill("prep" if first else "refresh")
+	_keep_state()
+	_use_tab(keep)
 
 # `how` (Rudy 2026-11-26, "the page feels like it refreshes"): "arrive" = the page or one of its tabs was
 # opened, the list rises in; "sub" = a sub-tab was switched, only what is under the sub-tab row comes in
 # (from the side `dir` the new one lies on). A CLAIM never comes through here: see _swap.
+# Phase 2 (TabPager): "tab" = the pager has slid to a tab: nothing is rebuilt, only the wallet, the dots and the
+# tab's hint. "prep" / "refresh" = the pager fills a list (first time / in place): no entrance, no hint.
 func _fill(how: String = "arrive", dir: int = 0) -> void:
-	if how != "arrive":
+	if how == "tab":
+		_paint_wallet(int(d.get("coins", 0)), int(d.get("crystals", 0)))
+		_dots()
+		call_deferred("_tab_hint")
+		return
+	if how != "arrive" and how != "prep":
 		UIKit.hold_scroll(_list)
-	elif _scroll != null:
+	elif how == "arrive" and _scroll != null:
 		_scroll.scroll_vertical = 0
 	UIKit.clear(_list)
 	_sum = null
@@ -123,6 +172,8 @@ func _fill(how: String = "arrive", dir: int = 0) -> void:
 			_trophies()
 		_:
 			_collection()
+	if how == "prep" or how == "refresh":
+		return
 	call_deferred("_tab_hint")
 	if how == "arrive":
 		UIKit.reveal(_list)
@@ -1948,17 +1999,24 @@ func _go(stat: String) -> void:
 		UIKit.go(self, "res://battle.tscn")
 
 # ---- capture hooks (tools/dev/capture.gd CAP_CALL="_dbg_sub|repeat"); they only run from the dev tools
+func _dbg_go(i: int) -> void:   # open tab i at once (the pager shows it, the strip marks it)
+	if tab != i:
+		_keep_state()
+		_use_tab(i)
+		(_tabs_row as TabStrip).select(i, false)
+		_pager.show_now(i)
+
 func _dbg_sub(which: String) -> void:   # a Career sub-tab (heroes / milestones / repeat) or a Collection category
 	if Codex.CATS.has(which):
-		tab = 4
+		_dbg_go(4)
 		_book_cat = which
 	else:
-		tab = 1
+		_dbg_go(1)
 		_career_sub = which
 	_fill("sub")
 
 func _dbg_hero(hid: String) -> void:   # Career > Heroes on this hero's ladder
-	tab = 1
+	_dbg_go(1)
 	_career_sub = "heroes"
 	_hq_hero = hid
 	_fill("sub")
@@ -1980,7 +2038,7 @@ func _dbg_daily(n: String = "3") -> void:   # a TEST save only: the first n dail
 	for i in mini(int(n), ms.size()):
 		d.daily.base[String(ms[i].def.stat)] = Progress.stat(d, String(ms[i].def.stat)) - float(ms[i].def.goal)
 	Progress.write(d)
-	tab = 0
+	_dbg_go(0)
 	_fill("sub")
 
 func _dbg_two(first: String, arg: String, second: String) -> void:   # two hooks in a row: "_dbg_two|_dbg_daily|5|_dbg_claim_all"

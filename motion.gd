@@ -88,6 +88,7 @@ var _leaky := false
 var _leak_known := false    # the parked screen's drawing has been counted once (low-processor mode waits for it)
 var _fight_hz := -1.0       # the panel rate read once when a fight starts (-1 = not in a fight)
 var _leak_scene := 0        # instance id of the scene the leak test measured
+var _subvp := 0           # SubViewports in the tree now (a fight preview, a 3D picture): see _ready
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -96,6 +97,16 @@ func _ready() -> void:
 		if RenderingServer.has_changed():   # (a frame with something new in it, whether or not low-processor mode is on)
 			_drawn_n += 1)
 	_apply(0, false)
+	# (phase 2) the SubViewports in the tree are counted as they come and go: _legacy_moving() used to walk the whole
+	# tree for them on the frame a motion settled (2-3 ms on this PC, the worst frame of a tab slide)
+	var tree := get_tree()
+	tree.node_added.connect(func(n: Node) -> void:
+		if n is SubViewport:
+			_subvp += 1)
+	tree.node_removed.connect(func(n: Node) -> void:
+		if n is SubViewport:
+			_subvp = maxi(_subvp - 1, 0))
+	_subvp = tree.root.find_children("*", "SubViewport", true, false).size()
 
 # ================================================================================================ springs
 
@@ -129,7 +140,7 @@ func _to(obj: Object, prop: String, target: Variant, preset: Vector2, v0: Varian
 			var s := MSpring.new()
 			s.x = float(cur[i])
 			s.eps = eps
-			s.born = Engine.get_process_frames()
+			s.born = _born()
 			list.append(s)
 		e = {"id": obj.get_instance_id(), "path": path, "kind": typeof(target), "s": list, "paint": Callable(), "done": done, "prop": prop}
 		_springs[key] = e
@@ -146,6 +157,30 @@ func _to(obj: Object, prop: String, target: Variant, preset: Vector2, v0: Varian
 		if i < vv.size():
 			s.v = float(vv[i])
 
+# THE FIRST FRAME (phase 2). A spring waits for the frame after the one it was born in (the first-frame rule: a
+# frame that builds a page can never make its motion start a third of the way in) ... EXCEPT a spring a TOUCH
+# started: touches are handled before this frame's step, so it takes its first step in this very frame and the
+# answer is on the next picture (latency 1 frame, MOTION-STANDARD.md 2.3). _touched = an input event came since
+# the last step.
+var _touched := false
+
+func _born() -> int:
+	var f := Engine.get_process_frames()
+	return -1 if _touched else f
+
+# Run `done` once when obj:prop has settled (at once when nothing drives it). It is added to what already waits
+# there (group_fade's own clean-up keeps running). A later retarget that brings its own clean-up replaces both.
+func then(obj: Object, prop: String, done: Callable) -> void:
+	var e: Dictionary = _springs.get(_key(obj, prop), {}) if obj != null and is_instance_valid(obj) else {}
+	if e.is_empty():
+		done.call()
+		return
+	var old: Callable = e["done"]
+	e["done"] = func() -> void:
+		if old.is_valid():
+			old.call()
+		done.call()
+
 # A value that is not a property (a counter, a bar, the pager position): paint(x) is called each frame with the
 # spring's value. A second call with the same owner and key retargets (from is then ignored).
 func drive(owner_obj: Object, key: StringName, from: float, target: float, preset: Vector2, paint: Callable) -> MSpring:
@@ -158,7 +193,7 @@ func drive(owner_obj: Object, key: StringName, from: float, target: float, prese
 		s = MSpring.new()
 		s.x = from
 		s.eps = EPS_POS
-		s.born = Engine.get_process_frames()
+		s.born = _born()
 		var list: Array[MSpring] = [s]
 		e = {"id": owner_obj.get_instance_id(), "path": NodePath(), "kind": TYPE_FLOAT, "s": list, "paint": paint, "done": Callable(), "prop": "@" + String(key)}
 		_springs[k] = e
@@ -282,11 +317,19 @@ static func _cbd(p1: float, p2: float, t: float) -> float:
 
 # Fade a composite layer as ONE picture (cards over backdrops do not show through each other): canvas-group mode
 # is switched on only while it fades and off when the fade settles (section 3.7).
+# GROUP_MODE OFF (phase 2, seen in pictures on this PC, GL Compatibility): a pop-up card in canvas-group mode drew
+# only its own box, every button and word inside it stayed invisible until the fade ended. Until phase 0's spike
+# (b) settles it on the phone (or the fallback, a real CanvasGroup in the dialog root, is built), group_fade is a
+# plain modulate fade: the children fade with the card, a little of the card shows through them half-way.
+const GROUP_MODE := false
 func group_fade(ctl: CanvasItem, alpha: float, preset: Vector2 = FADE) -> void:
 	if ctl == null or not is_instance_valid(ctl):
 		return
 	var rid := ctl.get_canvas_item()
 	if is_equal_approx(ctl.modulate.a, alpha) and not moving(ctl, "modulate:a"):
+		return
+	if not GROUP_MODE:   # (see GROUP_MODE: a plain fade, each child fading with its parent)
+		_to(ctl, "modulate:a", alpha, preset, null, Callable())
 		return
 	RenderingServer.canvas_item_set_canvas_group_mode(rid, RenderingServer.CANVAS_GROUP_MODE_TRANSPARENT)
 	_to(ctl, "modulate:a", alpha, preset, null, func() -> void:
@@ -318,8 +361,10 @@ func ambient_running() -> int:
 			n += 1
 	return n
 
+var ambient_off := false   # measuring tools only (motion_probe.gd): every ambient loop parked, to time a motion on its own
+
 func _ambient_may_run() -> bool:
-	return not reduced and not Perf.lite()
+	return not reduced and not Perf.lite() and not ambient_off
 
 func _step_ambient(dt: float) -> bool:
 	var any := false
@@ -386,6 +431,7 @@ func tag(fam: String) -> void:
 # ================================================================================================ input
 
 func _input(event: InputEvent) -> void:
+	_touched = true
 	if event is InputEventScreenTouch:
 		var st := event as InputEventScreenTouch
 		if st.pressed:
@@ -428,6 +474,7 @@ func _process(delta: float) -> void:
 		if _fingers.is_empty():
 			Gesture.touch_ended()
 	_step_springs(dt, Engine.get_process_frames())
+	_touched = false   # (springs started from here on wait for the next step: the first-frame rule)
 	var amb := _step_ambient(dt)
 	_meter_t -= delta
 	if _meter_t <= 0.0:
@@ -538,7 +585,7 @@ func _legacy_moving() -> bool:
 	for t in tree.get_processed_tweens():
 		if t.is_running() and t.get_loops_left() >= 0:
 			return true
-	return not tree.root.find_children("*", "SubViewport", true, false).is_empty()
+	return _subvp > 0
 
 # may the screen park now? (the old PerfIdle.may_rest)
 func may_park() -> bool:

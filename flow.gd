@@ -31,6 +31,7 @@ func _ready() -> void:
 	_layer.add_child(_veil)
 	UIKit.surface(_veil, UIKit.SURF_NONE, "page", Vector2(0.5, 0.3))   # the veil is a lit navy, not a flat one (rule 7)
 	UIKit.surface_hook(get_tree())   # every card, sheet and dim of every page gets its depth as it is built
+	UIKit.press_hook(get_tree())     # ... and every menu button the house press (MOTION-STANDARD.md 2.3, phase 2)
 
 func go(path: String) -> void:
 	if busy:

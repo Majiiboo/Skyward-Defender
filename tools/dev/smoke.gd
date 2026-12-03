@@ -4548,15 +4548,17 @@ func _check_title() -> void:
 func _check_motion(host: Control) -> void:
 	_expect(is_equal_approx(UIKit.back_out(0.0), 0.0) and is_equal_approx(UIKit.back_out(1.0), 1.0) and UIKit.back_out(0.8) > 1.0, "motion: back_out starts at 0, overshoots, ends at 1")
 	_expect(absf(UIKit.chase(13.4, 1.0 / 60.0) - 0.2) < 0.01 and UIKit.chase(13.4, 1.0 / 30.0) > UIKit.chase(13.4, 1.0 / 120.0), "motion: chase = 0.2 a frame at 60 fps and frame-rate fair")
+	# (phase 2: sub_tabs is a TabStrip; the pill's place is its float `pos`, in cells)
 	var rows: Array = []
 	var row1 := UIKit.sub_tabs(["A", "B", "C"], 0, func(i: int): rows.append(UIKit.sub_tabs(["A", "B", "C"], i, func(_j: int): pass)))
 	(row1.get_child(2) as BaseButton).pressed.emit()
-	var row2: Control = rows[0] if rows.size() > 0 else Control.new()
-	_expect(float(row1.get_meta("glide", -1.0)) == 1.0 and float(row2.get_meta("glide", -1.0)) == 0.0, "motion: a sub-tab row rebuilt on a new pick glides its pill from the old tab")
-	var row3 := UIKit.sub_tabs(["A", "B", "C"], 0, func(_i: int): pass)
-	_expect(float(row3.get_meta("glide", -1.0)) == 1.0, "motion: a page built again later starts still on its own tab (no glide from the last visit)")
+	var row2: TabStrip = rows[0] if rows.size() > 0 else null
+	_expect(row1 is TabStrip and row2 != null and is_equal_approx(row2.pos, 0.0) and row2.current == 2, "motion: a sub-tab row rebuilt on a new pick starts its pill at the old tab (and glides to the new one)")
+	var row3 := UIKit.sub_tabs(["A", "B", "C"], 1, func(_i: int): pass) as TabStrip
+	_expect(row3 != null and is_equal_approx(row3.pos, 1.0), "motion: a page built again later starts still on its own tab (no glide from the last visit)")
 	row1.free()
-	row2.free()
+	if row2 != null:
+		row2.free()
 	row3.free()
 	var pi: Node = root.get_node_or_null("Motion")   # (PerfIdle folded into Motion's frame policy, phase 1)
 	var m := Control.new()
@@ -4568,11 +4570,23 @@ func _check_motion(host: Control) -> void:
 	var b := Button.new()
 	host.add_child(b)
 	UIKit.press_fx(b)
+	# (phase 2) the press is a spring on Motion: touch-down squeezes (outside a list at once), the release retargets
+	# the SAME spring (no second animation fighting over the scale); styleboxes never swap
+	b.size = Vector2(104, 92)
 	b.button_down.emit()
-	var t1: Tween = b.get_meta("press_tw", null) as Tween
+	var squeezing: bool = root.get_node("Motion").moving(b, "scale")
+	b.set_meta("press_in", -100000)   # (as if the pressed look had been held long enough)
 	b.button_up.emit()
-	var t2: Tween = b.get_meta("press_tw", null) as Tween
-	_expect(t1 != null and t2 != null and t1 != t2 and not t1.is_valid() and t2.is_valid(), "motion: a release kills the press tween before its own (no fight over the scale)")
+	_expect(squeezing and root.get_node("Motion").moving(b, "scale") and is_equal_approx(UIKit.press_depth(b), 0.95), "motion: the press squeezes on a spring (a 104 px tile to 0.95) and the release retargets it")
+	var wide := Button.new()
+	wide.size = Vector2(448, 54)
+	_expect(is_equal_approx(UIKit.press_depth(wide), 0.98), "motion: a full-width button squeezes to 0.98 (the size rule)")
+	wide.free()
+	var styled := UIKit.gold_button("Go")
+	_expect(styled.get_theme_stylebox("pressed") == styled.get_theme_stylebox("normal") and styled.get_theme_stylebox("hover") == styled.get_theme_stylebox("normal"), "motion: a kit button's pressed and hover boxes are its normal box (no one-frame swap)")
+	styled.free()
+	root.get_node("Motion").stop(b, "scale")
+	root.get_node("Motion").stop(b, "self_modulate")
 	b.free()
 	var q: Node = (load("res://quests.tscn") as PackedScene).instantiate()
 	host.add_child(q)
@@ -5125,7 +5139,8 @@ func _check_night_round4() -> void:
 	_expect(guard.close_top_sheet(host) and int(hits[0]) == 1, "round4: Back must then run the page's own back")
 	page.remove_meta("back")
 	for src in ["res://moment.gd", "res://chest_reveal.gd", "res://hub.gd", "res://gear.gd"]:
-		_expect(FileAccess.get_file_as_string(src).contains("set_meta(\"back\""), "round4: %s must name its Back" % src)
+		var src_text := FileAccess.get_file_as_string(src)   # (UIKit.dialog names the Back of every dialog: Home's drop-down, phase 2)
+		_expect(src_text.contains("set_meta(\"back\"") or src_text.contains("UIKit.dialog("), "round4: %s must name its Back" % src)
 	# 14. the last hand-built drawers are house sheets: they slide, and Back closes them
 	for kind in ["whats_new", "welcome", "privacy", "spin"]:
 		var before := host.get_child_count()

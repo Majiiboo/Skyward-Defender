@@ -133,6 +133,8 @@ func _sig(n: Variant, depth: int = 4, cap: int = 160) -> Variant:
 # drawing (frame_pre_draw): scripts, tweens, layout. Performance.TIME_PROCESS was tried first: on this PC it
 # reads the whole frame including the wait for the screen (about 18 ms on an idle frame), so it says nothing.
 func _watch(n: int, target: Callable = Callable(), sig_frames: int = 8, touch: bool = false) -> Dictionary:
+	if _quiet_on:
+		_quiet(true)
 	var before: Variant = target.call() if target.is_valid() else null
 	var lat := -1
 	var frames: Array = []
@@ -155,9 +157,10 @@ func _watch(n: int, target: Callable = Callable(), sig_frames: int = 8, touch: b
 	var worst_proc := 0.0
 	for p in procs.slice(1):   # (the first frame after the input carries the build: reported as build_proc)
 		worst_proc = maxf(worst_proc, float(p))
+	_quiet(false)
 	return {"latency": lat, "worst_proc": worst_proc, "build_proc": float(procs[0]) if not procs.is_empty() else 0.0,
 		"p95": float(sorted[int(sorted.size() * 0.95)]) if not sorted.is_empty() else 0.0,
-		"worst": float(sorted[sorted.size() - 1]) if not sorted.is_empty() else 0.0, "dc": dc, "frames": frames}
+		"worst": float(sorted[sorted.size() - 1]) if not sorted.is_empty() else 0.0, "dc": dc, "frames": frames, "procs": procs}
 
 func _judge(fam: String, label: String, w: Dictionary, build_ms: float = -1.0, judged: bool = true) -> void:
 	var b: Array = BUDGET.get(fam, [1, 1.5, -1.0])
@@ -169,6 +172,11 @@ func _judge(fam: String, label: String, w: Dictionary, build_ms: float = -1.0, j
 	if float(b[2]) > 0.0 and build_ms > float(b[2]):
 		why.append("build %.1f > %.1f ms" % [build_ms, float(b[2])])
 	var verdict := ("PASS" if why.is_empty() else "FAIL (" + ", ".join(why) + ")") if judged else "(cold, not judged)"
+	if OS.get_environment("MP_FRAMES") != "" and w.has("procs"):   # (each frame's main-thread work, for hunting the worst one)
+		var ps: Array = []
+		for p in (w.procs as Array).slice(0, 48):
+			ps.append("%.1f" % float(p))
+		print("        procs: ", " ".join(ps))
 	_rows.append([fam, label, int(w.latency), float(w.worst_proc), float(w.p95), float(w.worst), int(w.dc), build_ms, verdict])
 	print("%-7s %-30s latency %2s  process worst %5.1f ms  frame p95 %5.1f worst %6.1f ms  dc %3d  %s  %s" % [fam, label,
 		str(w.latency) if int(w.latency) >= 0 else "-", float(w.worst_proc), float(w.p95), float(w.worst), int(w.dc),
@@ -202,21 +210,89 @@ func _go_tab(tab: String) -> void:
 	_hub.call("_on_nav_tap", tab, String((_hub.get("NAV_PATHS") as Dictionary).get(tab, "")))
 	await _idle(60)
 
+# THE MOTION'S OWN COST (phase 2). Home and its pages still run per-frame loops that are not motions (the far-off
+# battle, the PLAY reactor, the pods, the nav icons, the hero's idle bob: about 2-3.5 ms of this PC's main thread
+# every frame, moving or not). They are ambient loops: phase 8 puts them on Motion and they park while a screen is
+# used. Until then the press / tab / dialog / toast rows are judged with every script's own _process paused for
+# the frames watched (set_process(false): input, layout, drawing and Motion keep running), so the number is what
+# the motion itself costs: its springs, the layout and the drawing it causes, a page it builds. MP_LOOPS=1 keeps
+# the loops on (the whole screen's cost, as phase 1 measured it). _baseline() prints both for each screen.
+var _quiet_on := false
+var _quieted: Array = []
+
+func _quiet(on: bool) -> void:
+	var mo := root.get_node_or_null("Motion")
+	if mo != null:
+		mo.set("ambient_off", on)   # (Motion's own ambient loops, the wallpaper: parked too)
+	if not on:
+		for q in _quieted:
+			var n: Variant = q[0]   # (it may be gone: a page rebuilt meanwhile)
+			if is_instance_valid(n):
+				if n is Timer:
+					(n as Timer).paused = bool(q[1])
+					continue
+				(n as Node).set_process(bool(q[1]))
+				(n as Node).set_physics_process(bool(q[2]))
+		_quieted.clear()
+		return
+	if not _quieted.is_empty() or current_scene == null:
+		return
+	var all: Array = current_scene.find_children("*", "Node", true, false)
+	all.append(current_scene)
+	for n: Node in all:
+		if n is Timer:   # (Home's 2-second power tick, the lab badge's 10-second look: timed loops, paused too)
+			_quieted.append([n, (n as Timer).paused, false])
+			(n as Timer).paused = true
+			continue
+		if n.get_script() != null and (n.is_processing() or n.is_physics_processing()):
+			_quieted.append([n, n.is_processing(), n.is_physics_processing()])
+			n.set_process(false)
+			n.set_physics_process(false)
+
+func _baseline(label: String) -> void:
+	var on := 0.0
+	var off := 0.0
+	var worst_off := 0.0
+	for k in 2:
+		if k == 1:
+			_quiet(true)
+		var t := 0.0
+		for i in 120:
+			await RenderingServer.frame_post_draw
+			_touch()
+			var pr := float(_pre_us - _proc_us) / 1000.0 if _pre_us > _proc_us else 0.0
+			t += pr
+			if k == 1:
+				worst_off = maxf(worst_off, pr)
+		if k == 0:
+			on = t / 120.0
+		else:
+			off = t / 120.0
+	_quiet(false)
+	print("baseline %-24s idle main-thread work a frame: %.2f ms with its loops, %.2f ms with them paused (worst idle frame %.1f ms)" % [label, on, off, worst_off])
+
 func _run() -> void:
 	print("MOTION PROBE  ", _policy(), "  perf ", Perf.mode, "  Motion autoload: ", root.get_node_or_null("Motion") != null)
 	await _home()
+	_quiet_on = OS.get_environment("MP_LOOPS") != "1"
+	await _baseline("Home")
 	if _want("press"):
 		await _press()
 	if _want("bar"):
+		_quiet_on = false
 		await _bar()
+		_quiet_on = OS.get_environment("MP_LOOPS") != "1"
 	if _want("tab"):
 		await _tabs()
+	_quiet_on = false
 	if _want("sheet"):
 		await _sheets()
+	_quiet_on = OS.get_environment("MP_LOOPS") != "1"
 	if _want("dialog"):
 		await _dialog()
 	if _want("toast"):
 		await _toast()
+	_quiet_on = false
 	if _want("fling"):
 		await _fling()
 	if _want("reward"):
@@ -286,16 +362,19 @@ func _bar() -> void:
 
 # SUB-TABS: on Heroes and the Store, each tab of the page's strips tapped for real
 func _tabs() -> void:
+	await _tabs_settings()
 	for page_tab in ["NavGear", "NavStore"]:
 		await _go_tab(page_tab)
+		await _baseline(page_tab.substr(3))
 		for round_i in 2:
 			var names: Array = []
 			var page := _view()
 			if page == null:
 				continue
 			for n in page.find_children("*", "Button", true, false):
-				if (n as Button).has_meta("tab_name") and (n as Button).is_visible_in_tree():
+				if (n as Button).has_meta("tab_name") and (n as Button).is_visible_in_tree() and not (n as Button).get_parent().has_meta("sub_tabs"):   # (the main tabs; sub-tabs come with Settings)
 					names.append(String((n as Button).get_meta("tab_name")))
+			names.erase("Forge")   # (phase 2: the Forge tab opens its own page, a page change: the "page" family, not a tab slide)
 			names = names.slice(0, 4)
 			if names.size() > 1:
 				names = names.slice(1) + [names[0]]   # (the open tab last, so every tap changes something)
@@ -311,11 +390,39 @@ func _tabs() -> void:
 				_down(c)
 				_up(c)
 				var w := await _watch(40, func() -> Variant: return _sig(_view(), 5, 220), 8, true)
-				_judge("tab", "%s > %s" % [page_tab.substr(3), nm], w, -1.0, round_i == 1)
+				if nm == "Forge":   # (this tab opens the Forge as its own page: a page change, phase 6, not a tab slide)
+					_judge("page", "%s > %s (its own page)" % [page_tab.substr(3), nm], w, -1.0, false)
+				else:
+					_judge("tab", "%s > %s" % [page_tab.substr(3), nm], w, -1.0, round_i == 1)
 				if current_scene != _hub:   # (a tab that is its own page, the Forge: back Home and on)
 					await _idle(60)
 					await _home()
 					await _go_tab(page_tab)
+
+# Settings (phase 2): a page of its own with no loops, its four tabs in a TabPager; each tab tapped for real
+func _tabs_settings() -> void:
+	change_scene_to_file("res://settings.tscn")
+	await _idle(90)
+	await _baseline("Settings")
+	for round_i in 2:
+		var names: Array = []
+		for n in current_scene.find_children("*", "Button", true, false):
+			if (n as Button).has_meta("tab_name") and (n as Button).is_visible_in_tree():
+				names.append(String((n as Button).get_meta("tab_name")))
+		if names.size() > 1:
+			names = names.slice(1) + [names[0]]
+		for nm in names:
+			var b := _tab_button(current_scene, String(nm))
+			if b == null:
+				continue
+			var c := b.get_global_rect().get_center()
+			await process_frame
+			_down(c)
+			_up(c)
+			var w := await _watch(40, func() -> Variant: return _sig(current_scene, 6, 260), 8, true)
+			_judge("tab", "Settings > %s" % nm, w, -1.0, round_i == 1)
+			await _idle(10)
+	await _home()
 
 func _tab_button(page: Node, nm: String) -> Button:
 	for n in page.find_children("*", "Button", true, false):
