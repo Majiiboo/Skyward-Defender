@@ -200,6 +200,7 @@ var _cards_open := false          # the "your cards" panel is showing (the game 
 var _cards_view: Control
 var _xp_gain := 0                 # pilot XP this run (end screen), _xp_bonus of it for a first clear
 var _xp_bonus := 0
+var _first_win := false           # the first win of a save (no DAMAGE block on its end card)
 var _took_damage := false         # any hit on the base or pilot this run (3 stars need none)
 var _gems_got := 0                # gems collected this run (missions, trophies)
 var _kills_by := {}               # enemy type -> kills this run
@@ -385,6 +386,7 @@ var auto_on := false               # AUTO: the autopilot flies and aims while no
 var _preview := false              # this fight runs inside the Weapon page s Try window
 var _firing_up := false            # manual: firing straight up this frame (finger down or not)
 var _auto_btn: Button
+var _speed_btn: Button = null   # the hit area over the x1 speed frame (hidden until a second speed opens)
 var idle_aim_ang := -PI / 2.0
 var aim_goal := -PI / 2.0
 var aim_target_id := -2
@@ -2393,6 +2395,10 @@ func _draw_auto_btn() -> void:
 	if _auto_btn:
 		_auto_btn.position = r.position - Vector2(4, 4)
 	var open := _auto_open()
+	if _auto_btn:
+		_auto_btn.visible = open
+	if not open:
+		return   # NOTHING VISIBLE-BUT-LOCKED in the first fights (first-hour audit): it appears when it opens
 	var cy := Color(0.31, 0.88, 1.0)
 	_hc.draw_style_box(UIKit.pill(Color(0.055, 0.09, 0.157, 0.86) if not auto_on else Color(0.07, 0.2, 0.3, 0.92), 16, Vector2.ZERO), r)
 	var c := r.get_center()
@@ -3752,6 +3758,7 @@ func _end_run(won: bool) -> void:
 	var was := int(d.get("stage_unlocked", 1))
 	var old_xp := int(d.get("pilot_xp", 0))
 	_xp_bonus = Turrets.first_clear_bonus(stage) if won and not elite and not _is_trial() and stage >= was else 0
+	_first_win = won and was <= 1 and not elite and not _is_trial()   # the very first win of a save: the end card shows only what matters (first-hour audit)
 	# an element trial (Promotion): the first clear of a step pays shards, coins, crystals
 	_etrial_first = false
 	_etrial_reward = {}
@@ -3960,6 +3967,8 @@ func _build_ui() -> void:
 			hb.add_theme_stylebox_override(st, StyleBoxEmpty.new())
 		hb.pressed.connect(spec[1])
 		add_child(hb)
+		if Rect2(spec[0]) == SPEED_RECT:
+			_speed_btn = hb
 	_ult_btn = Button.new()   # the hero ability (drawn in _draw_ult_btn)
 	_ult_btn.flat = true
 	_ult_btn.focus_mode = Control.FOCUS_NONE
@@ -4011,6 +4020,14 @@ func _count_dmg(src: String, dmg: float, e: Dictionary) -> void:
 
 # the DAMAGE block for the pause menu and the clear screen: every source with its share
 # and total, biggest first, a thin bar each; compact = fewer rows, smaller
+# how many sources did damage this fight (one = the hero alone: the DAMAGE block says nothing then)
+func _dmg_sources() -> int:
+	var n := 0
+	for k in _dmg_by:
+		if float(_dmg_by[k]) > 0.0:
+			n += 1
+	return n
+
 func _dmg_rows(compact: bool = false) -> Control:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 2)
@@ -5613,7 +5630,10 @@ func _show_end(won: bool) -> void:
 	# rewards on glass tiles
 	var rw := HBoxContainer.new()
 	rw.add_theme_constant_override("separation", 8)
-	for spec in [["ic_coin", "+" + _grp(coins_earned), UIKit.GOLD], ["q_xp", "+" + _grp(_xp_gain), Color(0.85, 0.75, 1.0)], ["ic_kills", _grp(kills), Color.WHITE]]:
+	# FEWER, CLEARER NUMBERS (first-hour audit): the salvage coins go into the coin tile (one coin number, not
+	# two coin pictures), the first-clear XP is already in the XP tile (its line under the tiles is gone)
+	var coin_all := coins_earned + (int(_gear_got.get("coins", 0)) if not _gear_got.is_empty() else 0)
+	for spec in [["ic_coin", "+" + _grp(coin_all), UIKit.GOLD], ["q_xp", "+" + _grp(_xp_gain), Color(0.85, 0.75, 1.0)], ["ic_kills", _grp(kills), Color.WHITE]]:
 		var tile := UIKit.panel(12)
 		tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var tv := HBoxContainer.new()   # a picture and a number: no words (coins, pilot XP, kills)
@@ -5634,10 +5654,8 @@ func _show_end(won: bool) -> void:
 		tv.add_child(tnum)
 		tile.add_child(_padded(tv, 4, 0, 4))
 		rw.add_child(tile)
-		_tip_on(tile, {"ic_coin": "Coins", "q_xp": "Pilot XP", "ic_kills": "Enemies destroyed"}.get(String(spec[0]), ""))
+		_tip_on(tile, {"ic_coin": "Coins", "q_xp": "Pilot XP" + (" (first clear +%d)" % _xp_bonus if _xp_bonus > 0 else ""), "ic_kills": "Enemies destroyed"}.get(String(spec[0]), ""))
 	v.add_child(rw)
-	if _xp_bonus > 0:
-		v.add_child(UIKit.label("First clear +%d XP" % _xp_bonus, 11, UIKit.MUTED, HORIZONTAL_ALIGNMENT_CENTER))
 	# everything this stage dropped, as tiles (big icon, amount) that wrap onto more rows, so a
 	# lucky stage never pushes the box off the screen (Rudy, dev209 playtest)
 	var loot := Control.new()   # (only gathers the tiles; _loot_rows lays them out in centred rows of a known height)
@@ -5648,8 +5666,6 @@ func _show_end(won: bool) -> void:
 	for k in Parts.ORDER:
 		if int(_parts_got.get(k, 0)) > 0:
 			loot.add_child(_loot_tile(Parts.icon(k), "+%d" % int(_parts_got[k]), Color(0.75, 0.9, 1.0), String(Parts.KINDS[k].name)))
-	if not _gear_got.is_empty():
-		loot.add_child(_loot_tile(UIKit.ic("ic_coin"), "+%s" % UIKit.num(int(_gear_got.get("coins", GearData.drop_coins(String(_gear_got.rarity))))), GearData.rarity_color(_gear_got.rarity), "Coins"))
 	if not _shards_got.is_empty():
 		var sid: String = _shards_got.id
 		var pp := "res://heroes/%s/portrait.png" % Heroes.art_id(sid)
@@ -5661,8 +5677,11 @@ func _show_end(won: bool) -> void:
 		v.add_child(_loot_rows(loot))
 	loot.queue_free()
 	# who did the damage, best first (moved here from the pause menu)
-	var dmg_block := _dmg_rows(true)
-	v.add_child(dmg_block)
+	# (not on the first win of a save, nor when the hero alone did it all: "100%" says nothing; first-hour audit)
+	var dmg_block: Control = null
+	if not _first_win and _dmg_sources() > 1:
+		dmg_block = _dmg_rows(true)
+		v.add_child(dmg_block)
 	if _level_after > _level_before:
 		v.add_child(UIKit.label("PILOT LEVEL %d!" % _level_after, 15, Color(0.85, 0.75, 1.0), HORIZONTAL_ALIGNMENT_CENTER))
 	if not won and not horde and not boss_rush:   # (those two already say the wave they reached)
@@ -5752,9 +5771,12 @@ func _show_end(won: bool) -> void:
 				stop_count.call())
 		var tick_row := CenterContainer.new()
 		tick_row.add_child(tick)
-		v.add_child(tick_row)
-		if _auto_next:
-			start_count.call()
+		if _auto_open():   # only once AUTO is open (first-hour audit: a new player does not need it on stage 1-3)
+			v.add_child(tick_row)
+			if _auto_next:
+				start_count.call()
+		else:
+			tick_row.free()
 	if run_mode:   # an Expedition fight ends on the map, never on Next stage / Play again
 		var cont := UIKit.gold_button("Continue" if not Runs.over(_run) else "See the run", 17)
 		cont.custom_minimum_size = Vector2(0, 50)
@@ -5877,7 +5899,7 @@ func _draw() -> void:
 	var sec := StageData.sector(_cstage())
 	draw_rect(Rect2(Vector2(0, -_safe_top - 20.0), get_viewport_rect().size + Vector2(0, 40.0)), sec.sky_bot)
 	if sec.has("bg"):
-		Backdrop.draw_world(self, fsize, FIELD_H, String(sec.bg), _stars, time_alive, soldier_pos.x / FIELD_W - 0.5)
+		Backdrop.draw_world(self, fsize, FIELD_H, String(sec.bg), _stars, time_alive, soldier_pos.x / FIELD_W - 0.5, 1.0, true)   # calm: the sky's floaters stay scenery (first-hour audit)
 	else:
 		Backdrop.draw_sky_palette(self, fsize, _stars, time_alive, sec.sky_top, sec.sky_bot, sec.glow, soldier_pos.x / FIELD_W - 0.5)
 		Backdrop.draw_horizon(self, fsize, BASE_Y, elite, _city, time_alive, sec.rim)
@@ -6657,8 +6679,12 @@ func _draw_hud() -> void:
 		_hc.draw_rect(Rect2(-5, -8, 10, 14), Color(0.85, 0.75, 1.0) if k == 1 else Color(cyan, 0.9), false, 1.2)
 	_hc.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	# game speed
-	_hud_frame(SPEED_RECT, game_speed > 1.0)
-	_hc.draw_string(title_font, SPEED_RECT.position + Vector2(0, 23), "x%s" % (str(game_speed) if game_speed != 1.0 else "1"), HORIZONTAL_ALIGNMENT_CENTER, SPEED_RECT.size.x, 13, Color.WHITE if _speeds().size() > 1 else Color(1, 1, 1, 0.5))
+	var sp_open := _speeds().size() > 1   # only once a second speed is open (stage 10, or the speed pack): nothing locked on show
+	if _speed_btn:
+		_speed_btn.visible = sp_open
+	if sp_open:
+		_hud_frame(SPEED_RECT, game_speed > 1.0)
+		_hc.draw_string(title_font, SPEED_RECT.position + Vector2(0, 23), "x%s" % (str(game_speed) if game_speed != 1.0 else "1"), HORIZONTAL_ALIGNMENT_CENTER, SPEED_RECT.size.x, 13, Color.WHITE)
 	# pause button: two bars (a play arrow while paused)
 	var p := PAUSE_RECT
 	_hud_frame(p, paused)
