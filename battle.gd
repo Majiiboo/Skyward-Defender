@@ -3085,7 +3085,7 @@ func _update_bullets(delta: float) -> void:
 				stat_hit_bullet += 1
 			_hurt_pilot(float(b.get("dmg", GOO_DMG)))
 			continue
-		if b.pos.y < FIELD_H + 20.0:
+		if b.pos.y < FIELD_H + 20.0 and b.pos.y > -80.0 and b.pos.x > -80.0 and b.pos.x < FIELD_W + 80.0:   # (off the top or a side it is gone too: a boss spiral threw half its shots up and they flew on for the whole run)
 			live_eb.append(b)
 	enemy_bullets = live_eb
 

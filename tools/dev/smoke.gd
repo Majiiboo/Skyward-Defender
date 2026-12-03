@@ -5358,3 +5358,5 @@ func _check_gameplay_polish() -> void:
 				ft = maxf(ft, -dt) + 0.077
 				shots += 1
 		_expect(absi(shots - 130) <= 1, "polish: a 0.077 s gun fires 130 shots in 10 s at %d fps (%d)" % [int(fps), shots])
+	# 6. an enemy shot that leaves by the top or a side is dropped (not only below the screen)
+	_expect(bsrc.contains("if b.pos.y < FIELD_H + 20.0 and b.pos.y > -80.0 and b.pos.x > -80.0 and b.pos.x < FIELD_W + 80.0:"), "polish: enemy shots off the top or a side are dropped")
