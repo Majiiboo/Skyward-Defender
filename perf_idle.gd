@@ -11,6 +11,7 @@ extends Node
 const REST_AFTER := 4.0
 
 var _still := 0.0
+var _meter_t := 0.0
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -21,6 +22,11 @@ func _input(_event: InputEvent) -> void:
 		Perf.set_resting(false)
 
 func _process(delta: float) -> void:
+	_meter_t -= delta
+	if _meter_t <= 0.0:
+		_meter_t = 1.0
+		if DevTools.on:   # the on-phone frame log (motion_meter.gd), dev mode only
+			MotionMeter.ensure(self)
 	if Perf.resting:
 		if not may_rest():   # (a fight began without a touch: Auto next stage)
 			_still = 0.0
