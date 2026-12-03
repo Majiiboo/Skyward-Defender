@@ -226,7 +226,7 @@ func _fill_dev() -> void:
 			DevTools.on = bool(d.dev_mode)
 			Progress.write(d)
 			_fill(), orange),
-			"Everything open and free: every hero, building, drone, weapon, mode and trial, with no power cost. Your real progress stays as it is.",
+			"Everything open and free: every hero, building, drone, weapon, mode and trial, with no fuel cost. Your real progress stays as it is.",
 			Color(1.0, 0.75, 0.3) if DevTools.on else UIKit.TEXT)
 		var card := _card([
 			dev_row,
@@ -245,7 +245,7 @@ func _fill_dev() -> void:
 	if BuildInfo.DEV:
 		var rows: Array = []
 		for spec in [
-			["Rich wallet", "A big pile of coins, crystals, parts and power.", DevTools.rich],
+			["Rich wallet", "A big pile of coins, crystals, parts and fuel.", DevTools.rich],
 			["Unlock everything", "All 60 stages with 3 stars, pilot level 40, Commander suit, Elite, every trial.", DevTools.unlock_all],
 			["Gear copies", "Copies of every piece you own, to try merging: 9 Common and 3 each of Uncommon, Rare and Epic.", DevTools.gear_copies],
 			["Fresh save", "Deletes the save: a brand-new player, hints and all. Tap twice.", DevTools.fresh],

@@ -171,9 +171,15 @@ static func show(host: Control, stage: int, tab: int = 0) -> void:
 	close.pressed.connect(func(): UIKit.close_sheet(layer))
 	(fr.foot as VBoxContainer).add_child(close)   # Close pinned at the foot, as on every house sheet
 	if first:   # the guide, once the sheet has slid up
+		# weak references: a lambda of a static function outlives a sheet closed within 0.45 s ("Lambda capture
+		# ... was freed"); the weakrefs come back empty instead
+		var wc: WeakRef = weakref(content)
+		var wl: WeakRef = weakref(layer)
 		layer.get_tree().create_timer(0.45).timeout.connect(func():
-			if is_instance_valid(content) and content.get_child_count() > 0:
-				Hints.tour(layer, "elements", _tour_targets(content)))
+			var c := wc.get_ref() as Control
+			var l := wl.get_ref() as Control
+			if c != null and l != null and c.get_child_count() > 0:
+				Hints.tour(l, "elements", _tour_targets(c)))
 
 # the controls the guide points at, found by name in the All elements list
 static func _tour_targets(content: Control) -> Dictionary:

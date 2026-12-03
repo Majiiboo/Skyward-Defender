@@ -149,7 +149,7 @@ func _drone_view(fresh: bool) -> void:
 	var dr := _dr()
 	var body_id := String(dr.body)
 	var pod_id := String(dr.pod)
-	var lvl := int(dr.level)
+	var lvl := DroneData.eff_level(dr)
 	var was: Dictionary = _seen
 	_seen = {"body": body_id, "pod": pod_id, "level": lvl}
 	var new_kit: bool = not was.is_empty() and (String(was.body) != body_id or String(was.pod) != pod_id)
@@ -193,7 +193,7 @@ func _drone_view(fresh: bool) -> void:
 		if new_lvl and not Perf.lite():   # the number counts up from the old level's
 			var old_n := DroneData.numbers(dr, body_id, pod_id, int(was.level))
 			var lab: Label = atk.find_children("*", "Label", true, false)[0]
-			UIKit.count_up(self, roundi(float(old_n.dmg) * 10.0), roundi(float(nums.dmg) * 10.0), func(n: int): lab.text = "ATK %.1f" % (n / 10.0), 0.4)
+			UIKit.count_up(lab, roundi(float(old_n.dmg) * 10.0), roundi(float(nums.dmg) * 10.0), func(n: int): lab.text = "ATK %.1f" % (n / 10.0), 0.4)
 	else:
 		var jc := DroneData.pod_chip(pod_id)
 		chips.add_child(TabKit.stat_chip(UIKit.ic(String(jc[0])), String(jc[1]), "", 16))

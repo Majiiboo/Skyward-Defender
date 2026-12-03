@@ -3883,7 +3883,7 @@ func _end_run(won: bool) -> void:
 			Energy.update(d)
 			d["energy"] = int(d.get("energy", 0)) + back
 			_write_save({"energy": int(d.energy), "energy_t": d.get("energy_t", 0)})
-			_bounty = {"paid": false, "reward": {}, "why": "Not this time. Your %d power is back." % back}
+			_bounty = {"paid": false, "reward": {}, "why": "Not this time. Your %d %s is back." % [back, Energy.WORD.to_lower()]}
 	if bounty != "" and won:
 		_bounty = Bounties.finish(d, stage, time_alive)
 		if bool(_bounty.paid):
@@ -4785,7 +4785,7 @@ func _make_card(id: String, pos: Vector2, size: Vector2) -> Control:
 	# is the partner of an evolution whose MAIN card you already hold. The main card's picture sits in the top
 	# left corner in the evolution's pink, with a gold pip per level the main card still needs (none = taking
 	# this card makes the evolution ready). No words: the fight screen stays clean.
-	var pf := Cards.partner_for(id, card_levels) if not fusion else ""
+	var pf := Cards.partner_for(id, card_levels, _hero_id, _hero_lv) if not fusion else ""
 	if pf != "" and int(card_levels.get(id, 0)) == 0:
 		var main_id := String(Cards.FUSIONS[pf].parts[0])
 		var mtex: Texture2D = _card_tex(main_id)
@@ -5390,12 +5390,12 @@ func _update_drone(delta: float) -> void:
 		_drone_aim = lerp_angle(_drone_aim, -PI / 2.0, delta * 3.0)
 		return
 	_drone_aim = lerp_angle(_drone_aim, (Vector2(best.pos) - p).angle(), minf(1.0, delta * 10.0))
-	_drone_cd -= delta * float(body.rate) * DroneData.rate_bonus(int(_drone.level)) * _evo_drone_rate * (PULSE_DRONE_RATE if _pulse_drone_t > 0.0 else 1.0)   # Hangar in slot 1: the pulse scrambles the drone
+	_drone_cd -= delta * float(body.rate) * DroneData.rate_bonus(DroneData.eff_level(_drone)) * _evo_drone_rate * (PULSE_DRONE_RATE if _pulse_drone_t > 0.0 else 1.0)   # Hangar in slot 1: the pulse scrambles the drone
 	if _drone_cd > 0.0:
 		return
 	_drone_cd = float(pod.every)
 	_drone_flash = 0.12
-	var dmg: float = DroneData.shot_base(_weapon_lv) * float(pod.damage) * float(body.dmg) * DroneData.level_mult(int(_drone.level)) * DroneData.dmg_bonus(int(_drone.level)) * DroneData.star_mult(_drone)   # its own element is applied on the hit (_drone_mult)
+	var dmg: float = DroneData.shot_base(_weapon_lv) * float(pod.damage) * float(body.dmg) * DroneData.level_mult(DroneData.eff_level(_drone)) * DroneData.dmg_bonus(DroneData.eff_level(_drone)) * DroneData.star_mult(_drone)   # its own element is applied on the hit (_drone_mult)
 	# round 2 body passives: the Night Bat crits, the Wisp phases through a bug, the Spark Bot arcs
 	var d_lucky: bool = rng.randf() < float(body.get("crit", 0.0))
 	if d_lucky:
@@ -9161,7 +9161,7 @@ var _cd_drone_cut := 0.0
 func _cd_levelling(sv: Dictionary, _gs: Dictionary) -> void:
 	_cd_drone_cut = 0.0
 	if DroneData.unlocked(Turrets.pilot_level(int(sv.get("pilot_xp", 0)))):
-		_cd_drone_cut = DroneData.pulse_cut(int(DroneData.read(sv).level))
+		_cd_drone_cut = DroneData.pulse_cut(DroneData.eff_level(DroneData.read(sv)))
 		_pulse_cd_mult *= 1.0 - _cd_drone_cut
 
 # a building's special power (Base.PERKS): from Base-page level 5, or from its evolution

@@ -1178,6 +1178,7 @@ static func sub_tabs(names: Array, selected: int, on_pick: Callable, dots: Array
 		row.add_child(b)
 		map.append(i)
 		btns.append(b)
+		b.resized.connect(row.queue_redraw)   # the lit pill is drawn from the buttons' rects: redraw once they are laid out (it sat small or missing on first build)
 	row.set_meta("tab_map", map)
 	row.set_meta("sub_tabs", true)   # (reveal_under looks for it)
 	if selected >= 0 and selected < btns.size():
@@ -1811,8 +1812,7 @@ static func pin_new(host: Control, inset: Vector2 = Vector2(-4, -6)) -> PanelCon
 	if old != null:
 		return old as PanelContainer
 	var p := new_chip()
-	p.name = "NewChip"
-	p.z_index = 3
+	p.name = "NewChip"   # (no z_index: it lifted the chip over pop-ups opened later; the last child draws over its host anyway)
 	p.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	p.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	p.offset_left = -inset.x

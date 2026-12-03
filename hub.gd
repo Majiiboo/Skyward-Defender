@@ -120,6 +120,7 @@ func _ready() -> void:
 	if th: theme = th
 	# Patrol farms while the game is closed: count what it earned since last time
 	var ps := Progress.read()
+	Promotion.etrial_restore(ps)   # the hero an element trial borrowed goes back on duty (written below)
 	Arsenal.settle(ps)   # once per save: every hero gets his own weapons (arsenal.gd)
 	Patrol.tick(ps)
 	Unlocks.settle(ps)     # what is open is kept open for good, and an old save takes it as seen (Unlocks)
@@ -2194,7 +2195,7 @@ func _patrol_fill() -> void:
 			_crystal_btn.text = _fmt(crystals)
 			_patrol_fill()
 			_on_energy_changed()
-			_patrol_toast("+ " + Progress.reward_text(g)))
+			Rewards.card(self, "Patrol", g, {"save": s, "pic": load("res://icons/patrol.png")}))   # the Rewards family (sweep 2026-12-03)
 		_patrol_foot.add_child(claim)
 		if not claim.disabled:
 			UIKit.sheen(claim)

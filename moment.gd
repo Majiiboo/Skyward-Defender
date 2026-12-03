@@ -16,9 +16,9 @@ static func show(host: Control, o: Dictionary) -> Control:
 	host.add_child(layer)
 	layer.add_to_group("sheet_cover")   # a drawer under it does not take a drag (sheet_drag.gd)
 	layer.add_to_group("motion")   # full frame rate for its entrance (perf_idle.gd); it leaves the group after 1.5 s
-	layer.get_tree().create_timer(1.5).timeout.connect(func():
-		if is_instance_valid(layer):
-			layer.remove_from_group("motion"))
+	# bound to the layer (not a lambda from this static function, which has no owner and outlived a moment closed
+	# sooner: "Lambda capture at index 0 was freed"): a freed layer drops the call
+	layer.get_tree().create_timer(1.5).timeout.connect(layer.remove_from_group.bind("motion"))
 	var dim := UIKit.moment_bg(col, Vector2(0.5, 0.34))   # lit in the colour of what opened, not a flat black (rule 7)
 	layer.add_child(dim)
 	layer.modulate.a = 0.0

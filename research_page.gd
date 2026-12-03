@@ -470,7 +470,7 @@ func _paint_totals(bump: String) -> void:
 		var now := Research.pct(String(t.id), lv)
 		if String(stat) == bump and lv > 0:
 			var was := Research.pct(String(t.id), lv - 1)
-			UIKit.count_up(self, was, now, func(n: int): l.text = "+%d%%" % n, 0.7)
+			UIKit.count_up(l, was, now, func(n: int): l.text = "+%d%%" % n, 0.7)
 			var cell: Control = t.cell
 			UIKit.pulse(cell, 1.25)
 		else:
@@ -676,7 +676,7 @@ func _on_start(id: String) -> void:
 		return
 	Progress.write(d)
 	Sfx.play("upgrade")
-	UIKit.count_up(self, had, int(d.get("coins", 0)), func(n: int): _coin_l.text = UIKit.num(n), 0.5)
+	UIKit.count_up(_coin_l, had, int(d.get("coins", 0)), func(n: int): _coin_l.text = UIKit.num(n), 0.5)
 	# its picture flies up into the bench, then the bench takes it
 	if Research.group_of(id) != _tab:   # started from the bench: show its group
 		_tab = Research.group_of(id)
@@ -731,7 +731,7 @@ func _on_collect() -> void:
 	var big := UIKit.title("", 30, UIKit.GOLD)
 	_info.add_child(big)
 	_info.add_child(UIKit.label(String(Research.LABEL[id]), 12, UIKit.SOFT))
-	UIKit.count_up(self, Research.pct(id, lv - 1), Research.pct(id, lv), func(n: int): big.text = "+%d%%" % n, 0.8)
+	UIKit.count_up(big, Research.pct(id, lv - 1), Research.pct(id, lv), func(n: int): big.text = "+%d%%" % n, 0.8)
 	_foot.add_child(UIKit.label("Active in every fight.", 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
 	# the card and the strip show it too
 	if Research.group_of(id) != _tab:
@@ -772,7 +772,7 @@ func _on_rush() -> void:
 		return
 	Progress.write(d)
 	Sfx.play("buy")
-	UIKit.count_up(self, had, int(d.get("crystals", 0)), func(n: int): _crys_l.text = UIKit.num(n), 0.5)
+	UIKit.count_up(_crys_l, had, int(d.get("crystals", 0)), func(n: int): _crys_l.text = UIKit.num(n), 0.5)
 	_timer.stop()
 	_bench_mode = "rushing"
 	if is_instance_valid(_rush):

@@ -20,7 +20,7 @@ extends RefCounted
 # {"scene": a scene file, "meta": {...}}; empty = no button.
 
 const EXTRA := ["coins", "crystals", "power", "pilot_xp", "season_xp", "event_tokens", "shards"]
-const NAMES := {"coins": "Coins", "crystals": "Crystals", "power": "Power", "pilot_xp": "Pilot XP", "season_xp": "Season XP",
+const NAMES := {"coins": "Coins", "crystals": "Crystals", "power": Energy.WORD, "pilot_xp": "Pilot XP", "season_xp": "Season XP",
 	"event_tokens": "Event tokens", "shards": "Hero shards"}
 const ICONS := {"coins": ["ic_coin", "ui_coin"], "crystals": ["ic_crystal", "ui_crystal"], "power": ["ic_energy", "ui_energy"],
 	"pilot_xp": ["st_xp", "tab_hero"], "season_xp": ["tab_trophies", "ic_trial"], "event_tokens": ["ic_exchange", "ic_trial"],

@@ -1157,7 +1157,7 @@ func _open_card(s: int) -> void:
 				rw.add_child(oc)
 			v.add_child(rw)
 	var cost := 0 if DevTools.on else Energy.cost(elite, s)
-	var play := UIKit.gold_button("PLAY" if cost <= 0 else "PLAY   ·   %d power" % cost, 18)
+	var play := UIKit.gold_button("PLAY" if cost <= 0 else "PLAY   ·   %d %s" % [cost, Energy.WORD.to_lower()], 18)
 	play.custom_minimum_size = Vector2(0, 52)
 	play.pressed.connect(func():
 		_select(s)
