@@ -688,3 +688,22 @@ The beacon model after stage 60, the Hero Core wall and Heat all rest on the end
 | Name, titles, frames, Wardrobe level | None | None | Planned | REVIEW-customisation.md |
 | Ranked play, guilds | Weekly | None | After launch | ROADMAP-SOCIAL.md |
 | Home background fight | Always on | Rewards nothing | Built | afk_wallpaper.gd |
+
+---
+
+## Decisions (Rudy, 4 Dec 2026, evening)
+
+**Yes to all ten questions and to the core-tap merge.** "Between the three of us, we should push ourselves, push our
+limits, as efficient as possible with no time wasted."
+1. Freeze new systems for one cycle: YES. Inside it: measure (with the early funnel first, Luna), keep the broken
+   promises, make each hero worth playing, Horde and Boss Rush that grow, Heat, fewer daily chores, the core-tap merge.
+2. Heat comes first, inside the freeze: YES.
+3. A signature of his own for every hero + catch-up for second heroes + a weekly spotlight: YES (the Wingmate stays off).
+4. The balance pass staggers the stage 45-60 costs and places one play-changing unlock there: YES.
+5. Daily list capped at about 6-8 things + a weekly track: YES.
+6. The finish line: both cosmetic marks/titles and an endless number that pays small rewards: YES.
+7. Looks earned by play (monthly colourway, trophies, mode medals): YES.
+8. The Veteran look: keep the promise: YES (Luna paints it as a colourway of each hero's pose).
+9. Launch with 12 heroes, grow on evidence: YES.
+10. After launch: anonymous "where players stop" counts with a plugin Rudy approves by name: YES (not before launch).
+After the freeze: the trophy wall (Rudy's idea, plan written separately) and the other "after" items.
