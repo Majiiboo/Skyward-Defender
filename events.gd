@@ -34,15 +34,34 @@ const THEMES := [
 const TRACK := [
 	{"points": 20,  "reward": {"coins": 500}},
 	{"points": 40,  "reward": {"key_u": 1}},
-	{"points": 70,  "reward": {"crystals": 10}},
+	{"points": 70,  "reward": {"crystals": 10, "beacon": 1}},
 	{"points": 100, "reward": {"cell": 5}},
-	{"points": 140, "reward": {"coins": 2000}},
+	{"points": 140, "reward": {"coins": 2000, "beacon": 1}},
 	{"points": 180, "reward": {"key_u": 2}},
-	{"points": 230, "reward": {"crystals": 20}},
+	{"points": 230, "reward": {"crystals": 20, "beacon": 1}},
 	{"points": 280, "reward": {"core": 2}},
 	{"points": 340, "reward": {"key_u": 2}},
-	{"points": 400, "reward": {"crystals": 50, "key_e": 1}}   # (REVIEW-pods.md: the track paid 160 crystals and two Epic Keycards a week; now 80 and one),
+	{"points": 400, "reward": {"crystals": 50, "key_e": 1, "beacon_e": 1}}   # (REVIEW-pods.md: the track paid 160 crystals and two Epic Keycards a week; now 80 and one),
 ]
+
+# RECRUIT BEACONS (HERO-PROGRESSION-PLAN.md section 8, build step 5): three tiers pay a beacon, the top tier an Epic-tagged
+# beacon, every 4th week a Legendary-tagged one instead (track_reward). TRACK_LEGEND_EVERY = that 4th week.
+const TRACK_LEGEND_EVERY := 4
+static func track_reward(i: int, w: int = -1) -> Dictionary:
+	var r: Dictionary = Dictionary(TRACK[clampi(i, 0, TRACK.size() - 1)].reward).duplicate()
+	if r.has("beacon_e") and posmod(week() if w < 0 else w, TRACK_LEGEND_EVERY) == 0:
+		r.erase("beacon_e")
+		r["beacon_l"] = 1
+	return r
+
+# the week's FEATURED hero (Beacons rule 4: his even share of beacon results is doubled): a loadout week's hero,
+# else a hero of Rare or above, in turn by the week
+static func featured(w: int = -1) -> String:
+	var th := theme(w)
+	if th.has("loadout") and Heroes.ROSTER.has(String(th.loadout.get("hero", ""))):
+		return String(th.loadout.hero)
+	var pool: Array = Beacons.wantable()
+	return String(pool[posmod(week() if w < 0 else w, pool.size())]) if not pool.is_empty() else ""
 
 # how much tougher the bugs of a loadout week are: the theme's own "hp" (each kit is tuned by itself,
 # REVIEW-modes-jobs.md), else ANOMALY_HP; the balance simulator can override it (SIM_ANOMALY)
@@ -131,7 +150,7 @@ static func reached(save: Dictionary) -> int:
 # the next reward still to be taken on the track ({} = every one is taken): {"points", "reward"}
 static func next_step(save: Dictionary) -> Dictionary:
 	var c := int(state(save).claimed)
-	return TRACK[c] if c < TRACK.size() else {}
+	return {"points": int(TRACK[c].points), "reward": track_reward(c)} if c < TRACK.size() else {}
 
 static func claimable(save: Dictionary) -> bool:
 	return int(state(save).claimed) < reached(save)
@@ -147,7 +166,7 @@ static func settle_week(save: Dictionary) -> Dictionary:
 	for i in range(clampi(int(e.get("claimed", 0)), 0, TRACK.size()), TRACK.size()):
 		if pts < int(TRACK[i].points):
 			break
-		var r: Dictionary = TRACK[i].reward
+		var r: Dictionary = track_reward(i, int(e.get("week", -1)))
 		for k in r:
 			out[k] = int(out.get(k, 0)) + int(r[k])
 	save["event"] = {"week": week(), "points": 0, "claimed": 0}
@@ -160,7 +179,7 @@ static func claim_next(save: Dictionary) -> Dictionary:
 	if not claimable(save):
 		return {}
 	var st := state(save)
-	var reward: Dictionary = TRACK[int(st.claimed)].reward
+	var reward: Dictionary = track_reward(int(st.claimed))
 	st.claimed = int(st.claimed) + 1
 	save["event"] = st
 	Progress.grant(save, reward)
@@ -188,7 +207,7 @@ static func loadout(stage_n: int, th: Dictionary = {}) -> Dictionary:
 	var lo: Dictionary = th.loadout
 	var hid := String(lo.hero)
 	var lv := clampi(stage_n + KIT_LEVEL_PLUS, 8, 60)
-	var star := clampi(int(ceil(lv / 10.0)), Heroes.grade(hid), Gates.MAX_STAR)   # the step that allows that level
+	var star := clampi(int(ceil(lv / 10.0)), Heroes.arrive_star(hid), Gates.MAX_STAR)   # the step that allows that level
 	var wcap := int(Arsenal.CAPS[clampi(star, 1, Arsenal.CAPS.size()) - 1])
 	return {"hero": hid, "hero_level": lv, "star": star, "weapon_class": String(lo.weapon_class),
 		"weapon_level": clampi(stage_n / 3 + 2, 3, mini(wcap, GearData.MAX_LEVEL)), "base": Array(lo.base).duplicate(),
@@ -212,7 +231,7 @@ static func kit_save(real: Dictionary, stage_n: int) -> Dictionary:
 		h.owned.append(hid)
 	h.selected = hid
 	h.levels[hid] = int(k.hero_level)
-	h.tiers[hid] = maxi(int(k.star) - Heroes.grade(hid) + 1, 1)
+	h.tiers[hid] = maxi(int(k.star) - Heroes.arrive_star(hid) + 1, 1)
 	h.def[hid] = 1
 	h.ability[hid] = 0
 	h["wing"] = ""

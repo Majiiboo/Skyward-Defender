@@ -121,7 +121,7 @@ const TOURS := {
 		{"title": "The Forge", "at": "box", "pic": "ic_core",
 			"text": "Three of the same part make one better part: Alloy Scrap to Plasma Cell, Cell to Void Core."},
 		{"title": "What you need", "at": "need", "tip": "left", "pic": "ic_alloy",
-			"text": "What your hero's next weapon level asks for: have / need, red when short. Tap one to see where it drops."},
+			"text": "What your next building level asks for: have / need, red when short. Tap one to see where it drops."},
 		{"title": "Your parts", "at": "shelf", "pic": "ic_cell",
 			"text": "Enemies drop Alloy, tough enemies Cells, bosses Cores."},
 		{"title": "Merge", "at": "go", "pic": "ic_core",
@@ -129,7 +129,7 @@ const TOURS := {
 	],
 	"forge_craft": [
 		{"title": "Craft", "at": "shelf", "pic": "ic_cell",
-			"text": "Recipes turn spare parts into what high levels and stars ask for. NEED = your hero is short of it."},
+			"text": "Recipes turn spare parts into what levels and stars need. Alloy makes a few a day. NEED = you are short."},
 		{"title": "What it takes", "at": "box", "pic": "ic_alloy",
 			"text": "The forge shows have / need for the recipe you picked. Red is short. + and - pick how many."},
 		{"title": "Make it", "at": "go", "pic": "@el",

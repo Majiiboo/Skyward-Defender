@@ -45,6 +45,9 @@ static func per_wave(stage: int) -> Dictionary:
 	if stage >= 11:
 		out["barrel"] = 0.0012 + 0.00002 * stage
 		out["rotor"] = 0.0012 + 0.00002 * stage
+	# the hero line (HERO-PROGRESSION-PLAN.md section 9): a trickle of Suit Patches from stage 3
+	if stage >= Materials.HERO_PARTS_FROM:
+		out["suitpatch"] = 0.0012 + 0.00002 * stage
 	out[Materials.essence_of(String(Heroes.family(stage).weak))] = 0.0004
 	return out
 

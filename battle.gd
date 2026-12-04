@@ -949,6 +949,7 @@ func _start_stage() -> void:
 	_special_setup(sv, String(gs.get("hero", "rook")))   # his Specialty weapon, when earned
 	_wpn_dirty = true
 	weapon_form = int(chip_live.form)   # the shape chip in its slots (Chips)
+	_hero_chips_setup(sv)   # HERO CHIPS (hero_chips.gd): the perks in his slots
 	PilotSprite.style = gs.thruster
 	game_speed = float(sv.get("game_speed", 1.0))
 	auto_on = (bool(sv.get("auto_play", false)) and _auto_open()) or _preview   # the Try window flies itself
@@ -2161,6 +2162,7 @@ func _spawn_step(delta: float) -> void:
 				break
 
 func _pilot_motion(delta: float) -> void:
+	_hc_motion(delta)   # HERO CHIPS: Steady Aim's clock
 	if dragging or idle_aiming or _firing_up:
 		gun_raise = minf(1.0, gun_raise + delta * 6.0)
 	else:
@@ -2713,6 +2715,7 @@ func _fire(origin: Vector2, dir: Vector2, target_id: int = -2, pierce: bool = fa
 				side_b["mend"] = true
 				_bond_flavour(side_b)
 			bullets.append(side_b)
+	_hc_double_tap(main_nb)   # HERO CHIPS: Double Tap
 	_hk_volley(origin, dir, main_nb)   # the second six: Eight Arms, the phantoms of Mirror Image, the second moon
 	# BONDS that ride on a volley
 	if _bonds.has("lightning_rod") and not _echo:
@@ -2828,6 +2831,8 @@ func _update_bullets(delta: float) -> void:
 				var emult: float = _drone_mult if b.get("drone", false) else _elem_mult   # the drone has its own element
 				dmg *= emult
 				dmg = _hk_pre(b, e, dmg)   # the second six: Far Sight, ink, haze, focus, their cards
+				if not b.get("drone", false) and not b.has("src"):
+					dmg *= _hc_hit(e)   # HERO CHIPS: Steady Aim, Last Line, Boss Breaker
 				if float(_steps.get("chill_dmg", 0.0)) > 0.0 and (float(e.get("slow_t", 0.0)) > 0.0 or float(e.get("freeze_t", 0.0)) > 0.0):
 					dmg *= 1.0 + float(_steps.chill_dmg)   # Frostbite (the rifle's Lv.30): chilled bugs take more
 				if float(_steps.get("burn_dmg", 0.0)) > 0.0 and float(e.get("burn_t", 0.0)) > 0.0:
@@ -3780,6 +3785,8 @@ func _xp_need() -> float:
 	var base := 8.0 + 7.0 * (run_level - 1)
 	if run_level > XP_STEEP:
 		base *= pow(1.5, run_level - XP_STEEP)
+	if run_level == 1:
+		base *= _hc_first   # Head Start (a hero chip): the first pick comes sooner
 	if stage >= GENTLE_FROM and run_level <= EARLY_PICKS:   # the first picks of a later stage come sooner (2026-12-02)
 		base *= EARLY_XP
 	return base * _xp_cut
@@ -3854,6 +3861,8 @@ func _hurt_pilot(amount: float = GOO_DMG) -> bool:
 	if _dodge > 0.0 and rng.randf() < _dodge:   # Decoy (Mirage): this one hit the wrong fox
 		inv_t = 0.35
 		_fx_add("impact", soldier_pos + Vector2(rng.randf_range(-26.0, 26.0), rng.randf_range(-10.0, 10.0)), 30.0, 0.3, rng.randf() * TAU, 1.6, Shots.colours(_shot_key)[1])
+		return false
+	if _hc_evade > 0.0 and rng.randf() < _hc_evade:   # Evasive (a hero chip): this one misses him
 		return false
 	if _support_blocks():   # the Guard drone takes this one
 		return false
@@ -4346,11 +4355,18 @@ func _end_run(won: bool) -> void:
 		if true:
 			_write_save({"horde": d.horde, "crystals": int(d.get("crystals", 0)), "materials": d.get("materials", {})})
 	# THE BOSS TROPHY: the first Standard clear of a planet boss stage pays once, on top of everything (boss_trophy_take)
-	_boss_trophy = boss_trophy_take(d, stage) if won and not elite and not horde and not _is_trial() else {}
+	_boss_trophy = boss_trophy_take(d, stage) if won and not elite and not horde and not _is_trial() and (StageData.boss_kind(stage) == "boss" or stage >= was) else {}   # (a mini-boss pays its beacons on its true first clear only: an old save replaying one gets none)
+	if won and elite and not horde and not _is_trial() and stage >= int(d.get("elite_unlocked", 1)):   # an Elite boss stage's first clear: its Recruit Beacon (Beacons.elite_first)
+		_boss_trophy = Beacons.elite_first(stage)
+		if not _boss_trophy.is_empty():
+			Progress.grant(d, _boss_trophy)
 	var patch := {"coins": int(d.get("coins", 0)) + coins_earned, "best_score": maxi(score, int(d.get("best_score", 0))),
 		"best_kills": maxi(kills, int(d.get("best_kills", 0))), "pilot_xp": old_xp + _xp_gain}
 	if not _boss_trophy.is_empty():   # (its coins and parts are already in d: the lines above and below carry them)
-		patch["boss_trophies"] = d.boss_trophies
+		if d.has("boss_trophies"):
+			patch["boss_trophies"] = d.boss_trophies
+		if d.has("beacon"):   # (the stage-20 guarantee)
+			patch["beacon"] = d.beacon
 		patch["crystals"] = int(d.get("crystals", 0))
 		patch["materials"] = Materials.read(d)
 	# stars for the stage map = the 3 stage objectives (_objectives): cleared, base hull
@@ -8323,7 +8339,7 @@ func _ult_kill(e: Dictionary) -> void:
 
 func _update_ability(delta: float) -> void:
 	_ult_t = maxf(_ult_t - delta, 0.0)
-	_ult_live = maxf(_ult_live - delta, 0.0)
+	_ult_live = maxf(_ult_live - delta / _hc_long, 0.0)   # (Long Burst, a hero chip: it runs longer)
 	_ult_flash = maxf(_ult_flash - delta * 2.0, 0.0)
 	# AUTO: it waits for a crowd or a boss, and is a second late
 	if auto_on and not dragging and _ult_t <= 0.0 and _ability_open():
@@ -9967,7 +9983,7 @@ func _loss_fix() -> Dictionary:
 	var nm := String(Heroes.ROSTER[hid].name)
 	var lv := Heroes.level(h, hid)
 	var cap := Heroes.level_cap(h, hid)
-	if lv < cap and int(d.get("coins", 0)) >= Heroes.level_cost(lv):
+	if lv < cap and Heroes.can_level(d, h, hid):
 		return {"hero": hid, "tip": "Level up %s, then try again." % nm, "button": "Level up %s" % nm}
 	if lv >= cap and Heroes.tier(h, hid) < Gates.MAX_STAR and Heroes.why_not_evolve(h, hid, d) == "":
 		return {"hero": hid, "tip": "Ascend %s, then try again." % nm, "button": "Ascend %s" % nm}
@@ -12184,13 +12200,18 @@ func _boss_pieces(e: Dictionary, def: Dictionary) -> void:
 var _boss_trophy := {}          # what this win paid (the end screen's gold line)
 
 static func boss_trophy_reward(stage_n: int) -> Dictionary:
+	# + RECRUIT BEACONS (HERO-PROGRESSION-PLAN.md section 8, Beacons.campaign_first): a planet an open-10's worth, a mini-boss 2,
+	# stage 60 a Legendary-tagged beacon too. A mini-boss stage pays only its beacons.
+	var out := Beacons.campaign_first(stage_n)
 	if StageData.boss_kind(stage_n) != "boss":
-		return {}
+		return out
 	if stage_n >= 60:
-		return {"crystals": 100, "coins": 6000, "core": 2, "lens": 1}   # a Legendary chest's worth (Store.KEY_CHESTS "l": its best roll and a lens)
-	if stage_n >= 40:
-		return {"crystals": 60, "key_e": 1}
-	return {"crystals": 40, "key_e": 1}
+		out.merge({"crystals": 100, "coins": 6000, "core": 2, "lens": 1})   # a Legendary chest's worth (Store.KEY_CHESTS "l": its best roll and a lens)
+	elif stage_n >= 40:
+		out.merge({"crystals": 60, "key_e": 1})
+	else:
+		out.merge({"crystals": 40, "key_e": 1})
+	return out
 
 # pays it into `d` (Progress.grant) and notes the stage; {} when it is not a boss stage or was paid before
 static func boss_trophy_take(d: Dictionary, stage_n: int) -> Dictionary:
@@ -12206,6 +12227,8 @@ static func boss_trophy_take(d: Dictionary, stage_n: int) -> Dictionary:
 	got.append(stage_n)
 	d["boss_trophies"] = got
 	Progress.grant(d, rw)
+	if stage_n == Beacons.GUARANTEE_STAGE:   # the planet's open-10 completes an Uncommon hero you lack (Beacons, plan section 7)
+		Beacons.mark_guarantee(d)
 	return rw
 
 # the end screen's line: the words in gold, then what it paid as icons
@@ -14270,3 +14293,73 @@ func _dbg_shot_order() -> void:
 		enemy_bullets.append({"pos": Vector2(90.0 + 60.0 * i, 562.0), "vel": Vector2(0.0, 1.0), "kind": kinds[i], "ph": float(i) + 1.0, "boss": false})
 	enemy_bullets.append({"pos": soldier_pos + Vector2(24.0, -6.0), "vel": Vector2(0.0, 1.0), "kind": "goo", "ph": 0.0, "boss": false})
 	get_tree().create_timer(0.3).timeout.connect(_dbg_shot_order)
+
+# ------------------------------------------------------------------ HERO CHIPS (hero_chips.gd, plan section 6)
+# The perks in his slots, read once as the fight starts. Nothing is shown for them on the fight screen.
+var _hc_still := 0.0        # Steady Aim: the damage share while he holds still
+var _hc_still_t := 0.0       # how long he has held still
+var _hc_last := Vector2.ZERO
+var _hc_low := 0.0           # Last Line: bugs in the lower third of the sky
+var _hc_boss := 0.0          # Boss Breaker
+var _hc_evade := 0.0         # Evasive: this share of enemy hits miss
+var _hc_long := 1.0          # Long Burst: his ability runs this much longer
+var _hc_first := 1.0         # Head Start: the first card pick's gem XP
+var _hc_tap := 0             # Double Tap: an extra shot every Nth volley (0 = none)
+const HC_STILL_T := 0.25     # held still this long counts as "still"
+const HC_LOW_Y := 2.0 / 3.0  # the lower third of the sky (from the top to the base line)
+
+func _hero_chips_setup(sv: Dictionary) -> void:
+	var hl: Dictionary = HeroChips.live(sv, _hero_id)
+	_crit_rate += float(hl.crit)
+	_crit_dmg += float(hl.crit_dmg)
+	if float(hl.hp) > 0.0:
+		pilot_hp_max = roundf(pilot_hp_max * (1.0 + float(hl.hp)))
+		pilot_hp = pilot_hp_max
+	if float(hl.magnet) > 0.0:
+		_magnet_base *= 1.0 + float(hl.magnet)
+		magnet_radius = _magnet_base
+	_gem_xp_mult *= 1.0 + float(hl.xp)
+	if float(hl.planet) > 0.0 and _elem_mult > 1.0:   # Planet Hunter: only where his element is strong
+		damage_mult *= 1.0 + float(hl.planet)
+	_hc_still = float(hl.still)
+	_hc_still_t = 0.0
+	_hc_last = soldier_pos
+	_hc_low = float(hl.low)
+	_hc_boss = float(hl.boss)
+	_hc_evade = float(hl.evade)
+	_hc_long = 1.0 + float(hl.ability)
+	_hc_first = 1.0 - float(hl.first_pick)
+	_hc_tap = int(hl.tap)
+
+# the hero chips' share on one of his shots hitting `e`
+func _hc_hit(e: Dictionary) -> float:
+	var m := 1.0
+	if _hc_still > 0.0 and _hc_still_t >= HC_STILL_T:
+		m += _hc_still
+	if _hc_low > 0.0 and float(Vector2(e.pos).y) >= BASE_Y * HC_LOW_Y:
+		m += _hc_low
+	if _hc_boss > 0.0 and _is_boss(e):
+		m += _hc_boss
+	return m
+
+# Steady Aim's clock: still while he has not moved more than a hair since the last frame
+func _hc_motion(delta: float) -> void:
+	if _hc_still <= 0.0:
+		return
+	if soldier_pos.distance_squared_to(_hc_last) < 0.25:
+		_hc_still_t += delta
+	else:
+		_hc_still_t = 0.0
+	_hc_last = soldier_pos
+
+# Double Tap: on every Nth volley one more copy of the main shot leaves beside it. It counts for nothing
+# else (no weapon chip trick on it, no shot counted)
+func _hc_double_tap(main_nb: Dictionary) -> void:
+	if _hc_tap <= 0 or _echo or main_nb.is_empty() or _volley_n % _hc_tap != 0:
+		return
+	var tb: Dictionary = main_nb.duplicate(true)
+	tb.erase("chip")
+	tb.vel = Vector2(tb.vel).rotated(-0.07)
+	tb.pos = Vector2(tb.pos) + Vector2(-10.0, 0.0)
+	tb["lane"] = 40
+	bullets.append(tb)
