@@ -11,7 +11,7 @@ extends RefCounted
 # time you reach each milestone (every MILE rounds) pays crystals and a key. Counted as a trial
 # (battle `boss_rush`): no stars, no stage unlocks. Opens once stage RUSH_FROM is cleared.
 # Save "bossrush": {"n": rounds in your best run, "t": its seconds, "paid": the furthest milestone paid,
-# "v": 2 (the one scale), "n_old": the best from before it}.
+# "v": 2 (the one scale), "n_old": the best from before it, "f": the round the best run started at}.
 #
 # GROWS WITH YOU (LONGEVITY-MAP.md item 5, 2026-12-04; REVIEW-fz-modes.md). It used to be fought at your best
 # stage's strength, so a better kit met tougher bosses (measured: a stage-22 kit cleared 21.7 rounds, a stage-60
@@ -129,6 +129,7 @@ static func best(save: Dictionary) -> Dictionary:
 	var b := _raw(save)
 	var now := int(b.get("v", 1)) >= V
 	return {"n": maxi(int(b.get("n", 0)), 0) if now else 0, "t": maxf(float(b.get("t", 0.0)), 0.0) if now else 0.0, "paid": maxi(int(b.get("paid", 0)), 0),
+		"f": int(b.get("f", -1)) if now else -1,   # the round the best run started at (finish: the time breaks a tie only from the same start)
 		"n_old": maxi(int(b.get("n_old", 0)), 0) if now else maxi(int(b.get("n", 0)), 0)}
 
 # has he ever cleared a round (on any scale): the NEW chip and the Modes order read this
@@ -164,10 +165,17 @@ static func finish(save: Dictionary, down: int, t: float, from: int = 0) -> Dict
 		b.paid = m
 		miles += 1
 		m += MILE
-	var new_best := down > 0 and (down > int(b.n) or (down == int(b.n) and (float(b.t) <= 0.0 or t < float(b.t))))
+	# THE TIME BREAKS A TIE ONLY BETWEEN RUNS FROM THE SAME START (review 2026-12-04): a run's time counts only the
+	# rounds it fought, and the start rises with the best (start_round), so a rerun that merely ties the best from a
+	# later round always had the shorter time and said NEW BEST. The best keeps the round it started at ("f"; -1 =
+	# not known, a best from before: no tie-break against it), and "Best time" stays the time of that one run.
+	from = maxi(from, 0)
+	var same_start := int(b.get("f", -1)) == from
+	var new_best := down > 0 and (down > int(b.n) or (down == int(b.n) and same_start and (float(b.t) <= 0.0 or t < float(b.t))))
 	if new_best:
 		b.n = down
 		b.t = t
+		b["f"] = from
 	save["bossrush"] = b
 	Progress.grant(save, reward)
 	return {"reward": reward, "new_best": new_best, "first": miles > 0, "miles": miles}

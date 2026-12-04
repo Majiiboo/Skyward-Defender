@@ -5270,7 +5270,7 @@ func _end_run(won: bool) -> void:
 	_level_after = Turrets.pilot_level(old_xp + _xp_gain)
 	if horde:   # the wave count is the score; a new best is saved (on the one Horde scale: Horde.record, LONGEVITY-MAP.md item 5)
 		_horde_best = maxi(_horde_best, Horde.best(d))   # the best in the save counts: after Retry a shorter run used to overwrite it (and said NEW BEST)
-		_horde_new_best = Horde.record(d, wave_index + 1, score)
+		_horde_new_best = Horde.record(d, wave_index + 1, score, _fz_from)   # (the all-time best_horde counts the waves fought)
 		_horde_pay = Horde.finish(d, wave_index, kills)   # the milestones reached for the first time (waves CLEARED)
 		_write_save({"horde": d.horde, "best_horde": int(d.best_horde), "best_horde_score": int(d.best_horde_score), "crystals": int(d.get("crystals", 0)), "materials": d.get("materials", {})})   # (a late milestone's Hero Core and Recruit Beacon are materials)
 	# THE BOSS TROPHY: the first Standard clear of a planet boss stage pays once, on top of everything (boss_trophy_take)
@@ -14323,13 +14323,13 @@ func _fz_modes_start() -> void:   # (from _start_stage, every fight: the scales 
 		return
 	var d := _read_save()
 	if horde:
-		Horde.scale = _fz_stage_hp(Horde.SCALE_STAGE) / maxf(_fz_stage_hp(stage), 0.001)
+		Horde.scale = _fz_stage_hp(Horde.scale_stage(stage)) / maxf(_fz_stage_hp(stage), 0.001)   # (never above his own stage: Horde opens at 12)
 		_fz_from = Horde.start_wave(d, stage)
 		_horde_best = Horde.best(d)   # (the best on this scale: the end screen's NEW BEST)
 		while waves.size() <= _fz_from:
 			waves.append(Horde.wave(stage, waves.size()))
 	else:
-		BossRush.scale = _fz_stage_hp(BossRush.SCALE_STAGE) / maxf(_fz_stage_hp(stage), 0.001)
+		BossRush.scale = _fz_stage_hp(mini(BossRush.SCALE_STAGE, stage)) / maxf(_fz_stage_hp(stage), 0.001)   # (never above his own stage either)
 		_fz_from = BossRush.start_round(d, stage)
 		while waves.size() <= _fz_from:
 			waves.append(BossRush.wave(waves.size()))

@@ -29,7 +29,9 @@ extends RefCounted
 #   Beacon and every twentieth a Hero Core (the parts a post-60 player is short of).
 #   RECORDS: bests set before this change were set against bugs of the player's own stage, so they cannot be
 #   compared. The best on this scale lives in "horde" {"best", "score", "v": 2} and starts empty; the old
-#   top-level "best_horde" is kept as the all-time number (never lowered: achievements and "played" read it).
+#   top-level "best_horde" is kept as the all-time number of waves FOUGHT in one run (never lowered: achievements
+#   and "played" read it; a run that starts further up counts only the waves it fought).
+#   Below SCALE_STAGE (Horde opens at stage 12) a player meets his own stage (scale_stage), as before the change.
 # Save "horde": {"paid": the furthest milestone paid, "runs": runs played, "kills": the most kills in one run,
 # "best": the best wave on this scale, "score": the best score on it, "v": 2}.
 
@@ -51,6 +53,13 @@ static var BEST_LIFT := 10     # but the best lifts the start at most this many 
 const FAM_SPAN := 20           # each family you have met holds the sky this many waves (its young boss closes its 10th, its grown one its 20th)
 const LATE_PRIZE_FROM := 40    # milestones from this wave also pay a Recruit Beacon every 10 waves and a Hero Core every 20
 static var scale := 1.0        # set by battle at the start of every fight (_fz_modes_start): the scale over your stage's bug health; 1 outside Horde
+
+# the stage whose strength a Horde fight is built at for a player whose fight is built at `stage`: SCALE_STAGE, but
+# never above his own (review 2026-12-04: Horde opens at stage 12, and a stage-12 to 19 player was met by stage-20
+# bugs, about 1.14x his own health and fuller waves, at the moment the mode is new). Below SCALE_STAGE he meets his
+# own stage as before the change; from SCALE_STAGE on everyone meets the same scale.
+static func scale_stage(stage: int) -> int:
+	return clampi(stage, 1, SCALE_STAGE)
 
 # the climb alone: how much tougher wave k (0-based) is than the scale's own bugs
 static func climb(k: int) -> float:
@@ -84,7 +93,7 @@ static func family_at(stage: int, k: int) -> int:
 # wave k of the climb: the role counts of the scale's stage (StageData.role_waves: no family, no boss), given to
 # the family of this stretch (tougher families send fewer: StageData.FAMILY_COUNT), grown by count(k), and the boss
 static func wave(stage: int, k: int) -> Array:
-	var src: Array = StageData.role_waves(SCALE_STAGE)
+	var src: Array = StageData.role_waves(scale_stage(stage))
 	var fam := family_at(stage, k)
 	var out: Array = []
 	for spec in src[maxi(k, 0) % src.size()]:
@@ -107,7 +116,7 @@ static func stage_of(save: Dictionary) -> int:
 # where a run starts (0-based wave index; 0 = the first wave): the higher of a start that fits your stage's bugs
 # and START_GAP under your best on this scale, at a milestone. `stage` = the stage the fight is built at.
 static func start_wave(save: Dictionary, stage: int) -> int:
-	var own: float = StageData.hp_mult(stage, false) / StageData.hp_mult(SCALE_STAGE, false)   # your campaign bugs, in the scale's units
+	var own: float = StageData.hp_mult(stage, false) / StageData.hp_mult(scale_stage(stage), false)   # your campaign bugs, in the scale's units
 	var kit := 0
 	var k := MILE
 	while k < 400 and climb(k) <= START_K * own:
@@ -154,9 +163,12 @@ static func mile_reward(m: int) -> Dictionary:
 static func next_mile(save: Dictionary) -> int:
 	return (paid(save) / MILE + 1) * MILE
 
-# a run REACHED wave `reached` (1-based) with `score`: keeps the best on this scale and the all-time numbers
-# (never lowered). Returns true for a new best on this scale.
-static func record(save: Dictionary, reached: int, score: int) -> bool:
+# a run REACHED wave `reached` (1-based) with `score`, having started at wave index `from` (Horde.start_wave): keeps
+# the best on this scale and the all-time numbers (never lowered). The all-time "best_horde" counts the waves the run
+# actually FOUGHT (reached - from), so the achievement "Survive 20 waves" and "played" mean what they say when a
+# strong kit starts further up (review 2026-12-04; a run from wave 1 counts as before). Returns true for a new best
+# on this scale.
+static func record(save: Dictionary, reached: int, score: int, from: int = 0) -> bool:
 	var h := _h(save).duplicate()
 	var nb := reached > best(save)
 	if int(h.get("v", 1)) < V:   # the first run on this scale: the old best stays only as the all-time number
@@ -167,7 +179,7 @@ static func record(save: Dictionary, reached: int, score: int) -> bool:
 		h["best"] = reached
 	h["score"] = maxi(int(h.get("score", 0)), score)
 	save["horde"] = h
-	save["best_horde"] = maxi(int(save.get("best_horde", 0)), reached)
+	save["best_horde"] = maxi(int(save.get("best_horde", 0)), maxi(reached - maxi(from, 0), 0))
 	save["best_horde_score"] = maxi(int(save.get("best_horde_score", 0)), score)
 	return nb
 

@@ -298,9 +298,10 @@ func _clean_card(id: String, locked: bool) -> Button:
 			# Boss Rush (BossRush): every boss you have beaten, in a row, against the clock
 			var rb := BossRush.best(_save)
 			title_txt = "Boss Rush"
+			var rgo := int(rb.n) > 0 or int(rb.paid) > 0   # (prizes already paid: the next one is his goal, also before his first run on the one scale)
 			line1 = ("Best: %d %s" % [int(rb.n), "round" if int(rb.n) == 1 else "rounds"]) if int(rb.n) > 0 else "Bosses only, no breaks"
-			line2 = ("Next prize: clear round %d" % BossRush.next_mile(_save)) if int(rb.n) > 0 else "A prize every %d rounds" % BossRush.MILE
-			line2_col = UIKit.GOLD if int(rb.n) > 0 else UIKit.SOFT
+			line2 = ("Next prize: clear round %d" % BossRush.next_mile(_save)) if rgo else "A prize every %d rounds" % BossRush.MILE
+			line2_col = UIKit.GOLD if rgo else UIKit.SOFT
 			pic = load("res://enemies/hive_mother.png") if ResourceLoader.exists("res://enemies/hive_mother.png") else UIKit.ic("ic_elite")
 			pic_bg = Color(0.18, 0.07, 0.1)
 			action = _rush_sheet
@@ -308,8 +309,9 @@ func _clean_card(id: String, locked: bool) -> Button:
 			var bw := Horde.best(_save)
 			title_txt = "Horde"
 			line1 = "Best wave %d" % bw if bw > 0 else "Endless waves"
-			line2 = ("Next prize: clear wave %d" % Horde.next_mile(_save)) if bw > 0 else "A prize every %d waves" % Horde.MILE
-			line2_col = UIKit.GOLD if bw > 0 else UIKit.SOFT
+			var hgo := bw > 0 or Horde.paid(_save) > 0   # (prizes already paid: the next one is his goal, also before his first run on the one scale)
+			line2 = ("Next prize: clear wave %d" % Horde.next_mile(_save)) if hgo else "A prize every %d waves" % Horde.MILE
+			line2_col = UIKit.GOLD if hgo else UIKit.SOFT
 			pic = load("res://enemies/spitter.png")
 			pic_bg = Color(0.16, 0.08, 0.08)
 			action = func(): _horde_sheet()
@@ -351,14 +353,16 @@ func _clean_card(id: String, locked: bool) -> Button:
 				line2 = ""
 		"bossrush":
 			var rn := int(BossRush.best(_save).n)
-			line1 = ("Best %d  ·  prize at %d" % [rn, BossRush.next_mile(_save)]) if rn > 0 else "Bosses only"
+			var rpd := int(BossRush.best(_save).paid)   # (a veteran on a fresh board: his paid prizes still set the next one)
+			line1 = ("Best %d  ·  prize at %d" % [rn, BossRush.next_mile(_save)]) if rn > 0 else (("Prize at round %d" % BossRush.next_mile(_save)) if rpd > 0 else "Bosses only")
 			line2 = ""
-			bar = float(rn) / float(BossRush.next_mile(_save)) if rn > 0 else -1.0
+			bar = float(rn if rn > 0 else rpd) / float(BossRush.next_mile(_save)) if rn > 0 or rpd > 0 else -1.0
 		"horde":
 			var hw := Horde.best(_save)
-			line1 = ("Best wave %d  ·  prize at %d" % [hw, Horde.next_mile(_save)]) if hw > 0 else "Endless waves"
+			var hpd := Horde.paid(_save)   # (a veteran on a fresh board: his paid prizes still set the next one)
+			line1 = ("Best wave %d  ·  prize at %d" % [hw, Horde.next_mile(_save)]) if hw > 0 else (("Prize at wave %d" % Horde.next_mile(_save)) if hpd > 0 else "Endless waves")
 			line2 = ""
-			bar = clampf(float(hw - 1) / float(Horde.next_mile(_save)), 0.0, 1.0) if hw > 0 else -1.0
+			bar = clampf(float(hw - 1 if hw > 0 else hpd) / float(Horde.next_mile(_save)), 0.0, 1.0) if hw > 0 or hpd > 0 else -1.0
 	if locked:   # a dark shape, a padlock, the one condition
 		line1 = {"elite": "Stage %d" % int(Unlocks.UNLOCKS.elite.stage), "horde": "Stage %d" % HORDE_FROM, "promotion": "Stage %d" % int(Unlocks.UNLOCKS.promotion.stage), "trials": "Stage %d" % int(Unlocks.UNLOCKS.promotion.stage), "bossrush": "Stage %d" % BossRush.RUSH_FROM, "daily": "Stage %d" % Promotion.DAILY_FROM, "event": "Stage %d" % Events.EVENT_FROM, "run": "Stage %d" % Runs.RUN_FROM}.get(id, "Keep playing")
 		line2 = ""

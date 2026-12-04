@@ -131,6 +131,7 @@ func _initialize() -> void:
 	_check_research_levels()   # (levels inside nodes, RESEARCH-TREE-PLAN.md section 13, Rudy 2026-12-04)
 	_check_research_levels_review()   # (review of the levels: whole gain under every node, pips at every zoom)
 	_check_fz_modes()   # (HORDE AND BOSS RUSH GROW WITH YOU, LONGEVITY-MAP.md item 5)
+	_check_fz_modes_fixes()   # (fixed after review: same-start time tie-break, waves fought, stage 12-19 scale, veteran cards)
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
 
@@ -7531,8 +7532,8 @@ func _check_research_levels_review() -> void:
 
 # ==== FZ MODES: HORDE AND BOSS RUSH GROW WITH YOU (LONGEVITY-MAP.md item 5; REVIEW-fz-modes.md) ====
 func _check_fz_modes() -> void:
-	# one scale: the same wave for a stage-15 and a stage-60 player while the Hive holds the sky (waves 1-20)
-	_expect(Horde.wave(15, 3) == Horde.wave(60, 3), "fz modes: Horde wave 4 is the same for a stage-15 and a stage-60 player (%s / %s)" % [str(Horde.wave(15, 3)), str(Horde.wave(60, 3))])
+	# one scale: the same wave for a stage-20 and a stage-60 player while the Hive holds the sky (waves 1-20; below stage 20 his own stage: _check_fz_modes_fixes)
+	_expect(Horde.wave(20, 3) == Horde.wave(60, 3), "fz modes: Horde wave 4 is the same for a stage-20 and a stage-60 player (%s / %s)" % [str(Horde.wave(20, 3)), str(Horde.wave(60, 3))])
 	_expect(Horde.family_at(15, 25) == 1 and Horde.family_at(15, 45) == 0 and Horde.family_at(60, 105) == 5, "fz modes: the families he has met take turns, twenty waves each")
 	var fam_ok := true
 	for spec in Horde.wave(60, 105):
@@ -7574,3 +7575,38 @@ func _check_fz_modes() -> void:
 	var g2 := String(Goals.endless_goal(late).text)
 	_expect((g2.begins_with("Boss Rush: a prize at") or g2.begins_with("Horde: a prize at")) and g2.find("Beat your best") < 0, "fz modes: with the Expedition waiting, it names the next Boss Rush or Horde prize ('%s')" % g2)
 	_expect(FileAccess.get_file_as_string("res://goals.gd").find("\"Beat your best in Horde\"") < 0, "fz modes: the goal line no longer ends on 'Beat your best in Horde'")
+
+# ==== FZ MODES, FIXED AFTER REVIEW (REVIEW-fz-modes.md "Fixed after review"; REVIEW-fz-modesfx.md) ====
+func _check_fz_modes_fixes() -> void:
+	# 1 + 4: the Boss Rush time breaks a tie only between runs from the same start
+	var r := {"stage_unlocked": 61, "bossrush": {"v": BossRush.V, "n": 0, "paid": 0}}
+	var f1 := BossRush.finish(r, 33, 900.0, 0)
+	_expect(bool(f1.new_best) and int(BossRush.best(r).f) == 0, "fz fixes: a best of 33 from round 1 keeps its start (%s)" % str(r.bossrush))
+	var f2 := BossRush.finish(r, 33, 360.0, 20)
+	_expect(not bool(f2.new_best) and is_equal_approx(float(BossRush.best(r).t), 900.0) and int(BossRush.best(r).f) == 0, "fz fixes: tying 33 from round 21 in less time is NOT a new best, the best time stays (%s)" % str(r.bossrush))
+	var f3 := BossRush.finish(r, 33, 800.0, 0)
+	_expect(bool(f3.new_best) and is_equal_approx(float(BossRush.best(r).t), 800.0), "fz fixes: tying from the same start, faster, is a new best")
+	var f4 := BossRush.finish(r, 34, 500.0, 20)
+	_expect(bool(f4.new_best) and int(BossRush.best(r).f) == 20, "fz fixes: more rounds from any start is a new best and keeps its start")
+	var ro := {"bossrush": {"v": BossRush.V, "n": 9, "t": 300.0, "paid": 8}}   # a best saved without its start: no tie-break against it
+	_expect(not bool(BossRush.finish(ro, 9, 100.0, 0).new_best), "fz fixes: a tie against a best of unknown start is not a new best")
+	# 2: the all-time best_horde (achievement 'Survive 20 waves') counts the waves fought
+	var h := {"horde": {"v": Horde.V}}
+	Horde.record(h, 20, 500, 10)
+	_expect(int(h.best_horde) == 10 and Horde.best(h) == 20, "fz fixes: a run from wave 11 to 20 counts 10 waves fought, the best on the scale is wave 20 (%s)" % str(h))
+	Horde.record(h, 25, 500)
+	_expect(int(h.best_horde) == 25, "fz fixes: a run from wave 1 counts every wave, as before")
+	# 3: below Horde.SCALE_STAGE a player meets his own stage (Horde opens at stage 12)
+	_expect(Horde.scale_stage(12) == 12 and Horde.scale_stage(15) == 15 and Horde.scale_stage(20) == Horde.SCALE_STAGE and Horde.scale_stage(60) == Horde.SCALE_STAGE, "fz fixes: Horde's scale stage is never above his own")
+	var sum15 := 0
+	for spec in Horde.wave(15, 3):
+		sum15 += int(spec[1])
+	var sum20 := 0
+	for spec in Horde.wave(20, 3):
+		sum20 += int(spec[1])
+	_expect(sum15 > 0 and sum15 < sum20, "fz fixes: a stage-15 Horde wave 4 is built from stage 15's waves, smaller than stage 20's (%d / %d bugs)" % [sum15, sum20])
+	var btl: String = FileAccess.get_file_as_string("res://battle.gd")
+	_expect(btl.find("Horde.scale = _fz_stage_hp(Horde.scale_stage(stage))") > 0 and btl.find("BossRush.scale = _fz_stage_hp(mini(BossRush.SCALE_STAGE, stage))") > 0, "fz fixes: battle never scales Horde or Boss Rush bugs above his own stage")
+	# 5: a veteran on a fresh board still sees his next prize on the Modes cards
+	var mg: String = FileAccess.get_file_as_string("res://modes.gd")
+	_expect(mg.find("(\"Prize at wave %d\" % Horde.next_mile(_save)) if hpd > 0") > 0 and mg.find("(\"Prize at round %d\" % BossRush.next_mile(_save)) if rpd > 0") > 0, "fz fixes: the Horde and Boss Rush cards show the next prize when prizes were paid but the board is fresh")

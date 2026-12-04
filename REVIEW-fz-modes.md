@@ -99,3 +99,19 @@ The open question "Horde pays about 3x a stage" (REVIEW-realistic-modes.md) is u
    OK, or would you rather keep the old number as the best (it is a little unfair either way)?
 2. First runs of strong kits last 11-15 minutes (from the second run on they are shorter). Fine, or start them higher?
 3. Horde's late prizes (a beacon every 10 waves, a Hero Core every 20, from wave 40): too much, too little?
+
+## Fixed after review (2026-12-04; REVIEW-fz-modesfx.md)
+
+1. **Boss Rush "NEW BEST" on a tie (findings 1 and 4).** The start now rises with the best, so a rerun that only
+   tied the best from a later round always had the shorter time and won the tie. The best now remembers the round it
+   started at ("f"), and the time breaks a tie only between runs from the same start. More rounds is still a new
+   best from any start. "Best time" on the sheet is the time of that one record run.
+2. **"Survive 20 waves in Horde" (finding 2).** The all-time number the achievement reads now counts the waves a run
+   actually fought (a run from wave 11 to 20 counts 10). Runs from wave 1 count as before. The best on the new scale
+   (the sheet, the start) still counts the true wave number.
+3. **Horde too hard for stages 12-19 (finding 3).** Horde opens at stage 12, but every run was built at stage 20.
+   Now the scale is never above the player's own stage (Horde.scale_stage): below stage 20 he meets his own stage
+   (its wave list and bug health), as before this item; from stage 20 everyone meets the one scale. The same guard
+   is on Boss Rush in battle.gd (it opens at 21 = its scale, so nothing changes there today).
+4. **Veterans' Modes cards (finding 5).** When prizes were already paid but the new board is still empty, the Horde
+   and Boss Rush cards now say "Prize at wave 50" / "Prize at round 36" with the bar, not first-timer text.
