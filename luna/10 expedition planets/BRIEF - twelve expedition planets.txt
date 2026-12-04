@@ -1,0 +1,29 @@
+JOB 10: TWELVE EXPEDITION PLANETS
+
+Hi Luna! The Expedition page is getting a new look: instead of plain boxes, each expedition is shown as ONE BIG
+PLANET filling the top of the screen, slowly turning and alive, with arrows to swipe to the next one. Please paint
+the twelve planets. Same rules: 1024 x 1024 canvas, plain black background, nothing touching an edge, nothing as
+dark as the background, painted colours, rich and detailed like your magma world (NOT flat like the old icon).
+
+Each planet in THREE separate pictures, all at the same size and position so they stack exactly:
+  exp_<n>_body.png   the planet sphere itself, lit from the upper left, a soft rim light on the right edge
+  exp_<n>_clouds.png the cloud / storm / ash layer ONLY (on black), so the game can drift it slowly over the body
+  exp_<n>_extra.png  its special thing ONLY (a ring, small moons, a fleet, a lighthouse beam...), or a plain black
+                     canvas if it has none
+Planet sphere about 70% of the canvas wide, centred.
+
+The twelve (the name is the theme; be bold, each must look clearly different):
+  1  Quiet Threshold   a calm pale-teal world wrapped in thin mist, a faint glowing gate ring around it (extra: the ring)
+  2  Ember Crossing    a dark world split by glowing lava rivers, ember clouds (extra: drifting burning meteors)
+  3  Hollow Meridian   a grey hollowed world with a huge crater ring and violet light inside (extra: two small moons)
+  4  Glass Horizon     a world of glass and crystal plains catching light, prism glints (extra: crystal shards orbiting)
+  5  Iron Lullaby      a sleeping metal world of plates and rivets, dim orange window lights (extra: a slow satellite)
+  6  Drifting Lantern  a deep blue ocean world with floating glowing lanterns (extra: lanterns rising)
+  7  Broken Compass    a cracked world in pieces held together by green energy (extra: broken chunks floating)
+  8  Pale Furnace      a white-hot world with pale fire storms (extra: solar flares on the edge)
+  9  Silent Armada     a dark navy world with a wrecked space fleet in orbit (extra: the fleet silhouettes)
+  10 Storm Ledger      a purple storm world full of lightning (clouds: storm bands with lightning)
+  11 Last Lighthouse   a lonely ice world with one giant beacon tower (extra: the beacon beam sweeping)
+  12 Zero Parallel     a mysterious black-and-gold world with geometric gold lines (extra: a gold halo)
+
+Please send them 3 files per message (one planet), in order 1 to 12. Thank you!
