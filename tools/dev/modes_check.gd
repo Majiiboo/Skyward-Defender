@@ -508,9 +508,9 @@ func _bot() -> void:
 	if _hx >= 0.0:
 		b._drag_by(Vector2(clampf(_hx - b.soldier_pos.x, -SPEED * DT, SPEED * DT), 0))
 	if b._ult_t <= 0.0 and b._ability_open() and b.enemies.size() >= 4:
-		b._use_ability()
+		b._core_tap()   # (CORE TAP merge: one tap on the core fires whatever is ready)
 	if b._pulse_t <= 0.0 and b._pulse_open() and b.shield < b.shield_max * 0.6 and b.enemies.size() >= 4:
-		b._use_pulse()
+		b._core_tap()
 
 func _threat(p0: Vector2, tx: float) -> float:
 	var worst := 9999.0

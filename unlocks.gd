@@ -42,11 +42,11 @@ extends RefCounted
 const UNLOCKS := {
 	# the battle buttons and modes of 2026-11-10 (battle.gd ABILITY_FROM / AUTO_FROM, Promotion.DAILY_FROM / TWIST_FROM)
 	"ability":   {"stage": 0,  "quiet": true, "name": "Hero ability", "go": [], "pic": "el_energy", "where": "fight",   # (stage 1 teaches it in the fight since 2026-12-02)
-		"text": "Your hero's big move: the round button, bottom left."},
+		"text": "Your hero's big move: tap the glowing core."},   # (CORE TAP merge 2026-12-04: it was a button bottom left)
 	"auto":      {"stage": 3,  "name": "AUTO pilot", "go": [], "pic": "ic_energy", "where": "fight",
 		"text": "Let the autopilot fly for you. Your own hands still do better."},
 	"pulse":     {"stage": 7,  "name": "Core Pulse", "go": [], "pic": "st_def", "where": "fight",
-		"text": "Tap your base's glowing core in a pinch: it shields the base and stuns enemies near it."},
+		"text": "Your core tap now also shields the base and stuns enemies near it."},   # (CORE TAP merge 2026-12-04)
 	"twists":    {"stage": 10, "name": "Daily twists", "go": [], "pic": "tw_rapid", "where": "home",
 		"text": "Each day, stages get a twist: one boost, one catch, and more coins."},
 	"turrets":   {"stage": 5,  "name": "The Base",   "go": ["NavGear", "gear_page", 1], "pic": "ic_base", "where": "heroes",

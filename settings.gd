@@ -177,7 +177,7 @@ func _fill_general() -> void:
 		reset.text = "Done"
 		reset.disabled = true)
 	_page.add_child(_card([
-		_switch("Left-handed", "Swaps the fight buttons.", bool(d.get("left_hand", false)), func(v: bool):
+		_switch("Left-handed", "Moves AUTO to the left.", bool(d.get("left_hand", false)), func(v: bool):
 			_save("left_hand", v)
 			_fill()),
 		_switch("Hints", "Tips on new screens.", Hints.on(d), func(v: bool):

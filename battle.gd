@@ -1223,7 +1223,9 @@ func _input(event: InputEvent) -> void:
 	if _preview:
 		return
 	if paused or picking or game_over or stage_cleared or _outro_t >= 0.0:
+		_ct = {}   # (CORE TAP: a touch held when a pick or the pause opened is not a tap any more)
 		return
+	_core_input(event)   # CORE TAP (LONGEVITY-MAP.md): a tap on the core fires the hero's move and the base layer
 	# long-press tracking for the turret range ring (where the finger went down, how far it moved)
 	if (event is InputEventScreenTouch or event is InputEventMouseButton) and event.pressed:
 		_press = {"pos": event.position - Vector2(0, _safe_top), "t": time_alive, "moved": 0.0}
@@ -5441,14 +5443,7 @@ func _build_ui() -> void:
 		add_child(hb)
 		if Rect2(spec[0]) == SPEED_RECT:
 			_speed_btn = hb
-	_ult_btn = Button.new()   # the hero ability (drawn in _draw_ult_btn)
-	_ult_btn.flat = true
-	_ult_btn.focus_mode = Control.FOCUS_NONE
-	_ult_btn.size = Vector2(64, 64)
-	for st in ["normal", "hover", "pressed", "focus", "hover_pressed"]:
-		_ult_btn.add_theme_stylebox_override(st, StyleBoxEmpty.new())
-	_ult_btn.pressed.connect(_use_ability)
-	add_child(_ult_btn)
+	# (the hero ability's own button bottom left stood here: since the CORE TAP merge, 2026-12-04, a tap on the core fires it)
 	_auto_btn = Button.new()   # AUTO / MANUAL (drawn in _draw_auto_btn, which also keeps it in place)
 	_auto_btn.flat = true
 	_auto_btn.focus_mode = Control.FOCUS_NONE
@@ -8491,9 +8486,8 @@ func _draw_hud() -> void:
 	if not _rc_on: _hc.draw_string(title_font, Vector2(chip.position.x, chip.position.y + 14), "LV %d" % run_level, HORIZONTAL_ALIGNMENT_CENTER, chip.size.x, 11, Color(0.9, 0.84, 1.0))
 	_draw_card_row(Vector2(14.0, HUD_H + 26.0))   # its own row under the XP bar
 	_draw_auto_btn()
-	_draw_ult_btn()
 	if _lesson == 3 and _outro_t < 0.0:
-		_draw_lesson()   # the ability lesson: rings and an arrow at the button while the world waits
+		_draw_lesson()   # the ability lesson: rings and the hand at the core while the world waits (CORE TAP)
 	_draw_wing_chip()
 	_draw_overdrive()
 	if picking:   # a pick is open over the fight: the passing items (streak, boss bar, NEW ENEMY card) stay out of its way
@@ -9364,15 +9358,14 @@ func _wave_patch() -> void:
 	_float_text(Vector2(FIELD_W * 0.5, BASE_Y - DOME_RY - 16.0), "SHIELD +%d" % roundi(add), Color(0.4, 0.9, 1.0))
 
 # ------------------------------------------------------------------ HERO ABILITIES (2026-11-10)
-# One big move per hero on a cooldown (the button bottom left, mirror of AUTO): the thing that makes
-# six heroes six ways to play. Open once stage ABILITY_FROM is cleared. The cooldown shortens with
-# his rarity step (Heroes.ability_cd). AUTO presses it too, late and only on a crowd or a boss.
+# One big move per hero on a cooldown (fired by a tap on the core since the CORE TAP merge, 2026-12-04; it was a
+# button bottom left): the thing that makes six heroes six ways to play. Open once stage ABILITY_FROM is cleared. The
+# cooldown shortens with his rarity step (Heroes.ability_cd). AUTO taps the core too, late and only on a crowd or a boss.
 const ABILITY_FROM := 0   # (was 2: the button was there but locked on stages 1-2; since 2026-12-02 it works from the start and stage 1 teaches it, _lesson)
 var _ult_cd := 40.0       # the full cooldown
 var _ult_t := 12.0        # seconds until it is ready (a run starts with a short wait)
 var _ult_live := 0.0      # Rook / Hollow: seconds of the effect left
-var _ult_btn: Button
-var _ult_flash := 0.0
+var _ult_flash := 0.0     # the moment he fires: a ring breaks off the core's inner ring (CORE TAP)
 var _runners_caught := 0
 
 func _ability_open() -> bool:
@@ -9404,10 +9397,12 @@ func _ult_kill(e: Dictionary) -> void:
 	_ult_hit(e, (float(e.hp) + 1.0) / maxf(_elem_mult, 0.01))
 
 func _update_ability(delta: float) -> void:
+	var was_ult: float = _ult_t
 	_ult_t = maxf(_ult_t - delta, 0.0)
+	_core_hero_pop(was_ult, delta)   # CORE TAP: the inner ring pops as it fills
 	_ult_live = maxf(_ult_live - delta / _hc_long, 0.0)   # (Long Burst, a hero chip: it runs longer)
 	_ult_flash = maxf(_ult_flash - delta * 2.0, 0.0)
-	# AUTO: it waits for a crowd or a boss, and is a second late
+	# AUTO: it waits for a crowd or a boss, and is a second late; then it taps the core (CORE TAP: the base layer joins if ready)
 	if auto_on and not dragging and _ult_t <= 0.0 and _ability_open():
 		var boss := false
 		for e in enemies:
@@ -9415,14 +9410,17 @@ func _update_ability(delta: float) -> void:
 		if boss or enemies.size() >= 6:
 			_ai_ult -= delta
 			if _ai_ult <= 0.0:
-				_use_ability()
+				if _preview:
+					_use_ability()   # (the Try window: as before the merge, no base there)
+				else:
+					_core_tap()
 		else:
 			_ai_ult = 1.0
 var _ai_ult := 1.0
 
 func _use_ability() -> void:
 	if not _ability_open():
-		_float_text(Vector2(100.0, _ult_rect().position.y - 14.0), "Off for this bounty" if bounty == "no_ability" else "Unlocks after stage %d" % ABILITY_FROM, Color(0.75, 0.82, 0.92))
+		_float_text(_core_eye() + Vector2(0, -54), "Off for this bounty" if bounty == "no_ability" else "Unlocks after stage %d" % ABILITY_FROM, Color(0.75, 0.82, 0.92))
 		return
 	if _ult_t > 0.0 or paused or picking or game_over or stage_cleared or _outro_t >= 0.0:
 		return
@@ -9566,49 +9564,22 @@ func _ability_effect(hid: String, assist: bool) -> void:
 			_ult_kind = "volley"
 			_live_ups = ups
 
-# the wingmate's small ring above the ability button: his element, filling as his assist charges
+# the wingmate's small ring ORBITING THE HERO (CORE TAP merge 2026-12-04: the ability button it sat above is gone): his
+# element, filling as his assist charges. The Wingmate is off (Heroes.WINGMATE); this keeps it working if switched on.
+const WING_ORBIT_R := 46.0     # px from the hero's centre
+const WING_ORBIT_SPEED := 0.9  # radians a second
 func _draw_wing_chip() -> void:
 	if _wing_id == "" or not _ability_open():
 		return
-	var r := _ult_rect()
-	var c := Vector2(r.get_center().x, r.position.y - 26.0)
+	var a: float = time_alive * WING_ORBIT_SPEED
+	var c: Vector2 = soldier_pos + Vector2(cos(a), sin(a) * 0.55) * WING_ORBIT_R   # a flat orbit, as seen from behind him
 	var col: Color = Heroes.element_color(Heroes.element_of(_wing_id))
-	Backdrop.dot(_hc, c, 17.0, Color(0.055, 0.09, 0.157, 0.88))
-	_hc.draw_arc(c, 16.0, 0.0, TAU, 32, Color(1, 1, 1, 0.1), 1.5, true)
-	_hc.draw_arc(c, 16.0, -PI / 2.0, -PI / 2.0 + TAU * (1.0 - _wing_t / WING_CD), 32, Color(col, 0.85), 2.0, true)
+	Backdrop.dot(_hc, c, 12.0, Color(0.055, 0.09, 0.157, 0.82))
+	_hc.draw_arc(c, 11.0, 0.0, TAU, 28, Color(1, 1, 1, 0.1), 1.5, true)
+	_hc.draw_arc(c, 11.0, -PI / 2.0, -PI / 2.0 + TAU * (1.0 - _wing_t / WING_CD), 28, Color(col, 0.85), 2.0, true)
 	var icon: Texture2D = _tex_cached(UIKit.ELEMENT_ICON.get(Heroes.element_of(_wing_id), "el_energy"))
 	if icon != null:
-		_hc.draw_texture_rect(icon, Rect2(c - Vector2(10, 10), Vector2(20, 20)), false, Color(1, 1, 1, 0.9))
-
-# bottom left, above the base: the mirror of AUTO
-func _ult_rect() -> Rect2:
-	return Rect2(FIELD_W - 68.0 if _lefty else 10.0, BASE_Y - 204.0, 58.0, 58.0)
-
-func _draw_ult_btn() -> void:
-	var r := _ult_rect()
-	if _ult_btn:
-		_ult_btn.position = r.position - Vector2(3, 3)
-	var open := _ability_open()
-	var col: Color = Heroes.element_color(Heroes.element_of(_hero_id))
-	var c := r.get_center()
-	var ready: bool = open and _ult_t <= 0.0
-	var pulse: float = 0.5 + 0.5 * sin(time_alive * 5.0)
-	Backdrop.dot(_hc, c, 29.0, Color(0.055, 0.09, 0.157, 0.88))
-	if ready:
-		Backdrop.dot(_hc, c, 29.0, Color(col, 0.16 + 0.1 * pulse))
-		_hc.draw_arc(c, 28.0, 0.0, TAU, 48, Color(col, 0.75 + 0.25 * pulse), 2.5, true)
-	else:
-		_hc.draw_arc(c, 28.0, 0.0, TAU, 48, Color(1, 1, 1, 0.1), 2.0, true)
-		if open:   # the ring fills clockwise as it charges
-			var k: float = 1.0 - _ult_t / maxf(_ult_cd, 1.0)
-			_hc.draw_arc(c, 28.0, -PI / 2.0, -PI / 2.0 + TAU * k, 48, Color(col, 0.8), 2.5, true)
-	if _ult_flash > 0.0:
-		_hc.draw_arc(c, 29.0 + 22.0 * (1.0 - _ult_flash), 0.0, TAU, 48, Color(col, _ult_flash), 3.0, true)
-	var icon: Texture2D = _tex_cached(UIKit.ELEMENT_ICON.get(Heroes.element_of(_hero_id), "el_energy"))
-	if icon != null:
-		_hc.draw_texture_rect(icon, Rect2(c - Vector2(17, 17), Vector2(34, 34)), false, Color(1, 1, 1, 1.0 if ready else (0.4 if open else 0.2)))
-	if open and not ready:
-		_hc.draw_string(title_font, Vector2(r.position.x, c.y + 5.0), str(ceili(_ult_t)), HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 15, Color.WHITE)
+		_hc.draw_texture_rect(icon, Rect2(c - Vector2(7, 7), Vector2(14, 14)), false, Color(1, 1, 1, 0.9))
 
 var _ult_icons := {}
 func _tex_cached(icon_name: String) -> Texture2D:
@@ -11753,6 +11724,214 @@ func _bond_carrier() -> void:
 	_fx_add("nova", from, 30.0, 0.35, 0.0, 2.2, BOND_GOLD)   # the launch: a gold ring off the Hangar pod
 	_pod_ping("hangar")
 
+# ==== CORE TAP (LONGEVITY-MAP.md: the core-tap merge, Rudy + Luna, 2026-12-04) ====
+# ONE TAP, TWO TIMERS (Luna). The hero's ability button bottom left is gone: a tap on the glowing core fires both layers.
+# - The hero's move (his ability, _use_ability: _ult_t / _ult_cd with every cut it had) fires whenever ITS timer is ready,
+#   from stage 1 as before. It still bursts from the hero.
+# - The base layer (the Core Pulse, _use_pulse: wall + stun, Pod 1's extra, the theme bonus) joins the same tap whenever
+#   ITS timer is ready, from stage 7 as before. Its extras still roll from the core.
+# Where the pulse is off (bounty "no_pulse", the "no_turrets" twist, before stage 7) the tap fires the hero's move alone;
+# where the ability is off (bounty "no_ability") it fires the pulse alone. Two rings round the core show the timers, no
+# text: inner = the hero's move (his element's colour), outer = the base layer. Everything open is full: the core
+# breathes brighter; one full: a steady glow; none full: the core is dimmed.
+# The tap: a touch that STARTS on the core, wanders less than CORE_TAP_SLOP and lifts within CORE_TAP_HOLD_MS. A touch
+# that began as a drag (steering the hero) never fires it, and the phone's mouse copy of a touch is the same tap
+# (the twin; as sheet_drag.gd born_down). AUTO taps the core: with the ability's old logic when his move is ready
+# (_update_ability) and with the pulse's old logic when the base layer is (_update_pulse), so either layer that is ready
+# joins, as for a person.
+const CORE_TAP_R := 38.0          # px from the core's light a touch may start and still be a tap (snug round the core)
+const CORE_TAP_SLOP := 14.0       # px a finger may wander before the touch is a drag, never a tap
+const CORE_TAP_HOLD_MS := 600     # ms: a press held longer than this is not a tap
+const CORE_TAP_TWIN_MS := 250     # ms: a second lift this soon after a tap is the mouse copy of the same touch
+const CORE_RING_IN := 17.0        # the hero's ring (inner)
+const CORE_RING_OUT := 24.0       # the base's ring (outer)
+const CORE_GLOW_R := 46.0         # the glow behind the core when a ring is full
+const CORE_GOLD := Color(1.0, 0.82, 0.35)   # the base ring when full (the old pulse's READY gold), and the glow
+const CORE_DIM := 0.42            # how dark the veil over the core's light is when nothing is ready
+const CORE_POP_T := 0.3           # the hero's ring pops as it fills (as the pulse's _pulse_pop)
+# THE THEME BONUS GROWS (decided with the merge): 2 of a theme's buildings fielded = a small taste of its power, 3 = a
+# stronger one, 4 = the theme's own power (today's whole-theme power, which replaces Pod 1's extra). The taste rides on top
+# of Pod 1's extra; one theme gives it (Base.core_taste_for: the most fielded, then THEME_ORDER). It is the theme's power
+# with its strength (wall, stun, shove, missiles, healing, health and coins) times this share. FIRST GUESSES, to be tuned
+# in the big balance pass.
+const CORE_THEME_K := {2: 0.25, 3: 0.5}
+const CORE_STAR_HP := 0.4         # Starfall's taste (Nova Burst cannot half-clear): every bug loses this x the share of its
+                                  # health (a boss NOVA_BOSS x the share), divided by NOVA_WAIT_K: the taste fires on the
+                                  # plain 70 s wait, Nova only every ~154 s, so per minute the taste stays under the full
+                                  # theme at 2 and 3 buildings (review 2026-12-04: undivided, 3 Starfall hurt a boss more
+                                  # than 4)
+const CORE_HERO_GOLD_SWAP := Color(1.0, 0.55, 0.25)   # the hero's ring when his element is gold-like (Solar): the outer
+                                  # ring is the base's gold, so his turns flame orange and the two never read alike
+const CORE_GOLD_DIM := 0.4        # the base ring while it charges: CORE_GOLD darkened this much (gold full, dim gold filling)
+var _ct := {}                     # the touch on the core now: {"pos", "far", "ms", "idx"} ({} = none)
+var _ct_last_ms := -100000        # real time of the last tap (for the twin)
+var _ult_pop := 0.0               # seconds of the hero ring's "full" pop left
+var _core_taps := 0               # taps that fired something this fight (for tests)
+var _core_part_did := 0.0         # what the last theme taste did, as one number (for tests)
+
+func _core_eye() -> Vector2:
+	return Backdrop.core_eye(FIELD_W, BASE_Y)
+
+# THE TAP: whatever is ready fires (the hero's move first, so the Reactor's "charge back" lands on a fresh wait)
+func _core_tap() -> bool:
+	if _preview or paused or picking or game_over or stage_cleared or _outro_t >= 0.0:
+		return false
+	var fired := false
+	if _ability_open() and _ult_t <= 0.0:
+		_use_ability()
+		fired = true
+	if _pulse_open() and _pulse_t <= 0.0:
+		_use_pulse()
+		fired = true
+	if fired:
+		_core_taps += 1
+	return fired
+
+# read from _input (after its pause / pick guard): a touch that starts on the core and lifts there, nearly still
+func _core_input(event: InputEvent) -> void:
+	var touch: bool = event is InputEventScreenTouch
+	var mouse: bool = event is InputEventMouseButton and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT
+	if touch or mouse:
+		var p: Vector2 = event.position - Vector2(0, _safe_top)
+		var idx: int = (event as InputEventScreenTouch).index if touch else 0   # (the phone's mouse copy is finger 0)
+		var down: bool = event.pressed
+		if down:
+			if not _ct.is_empty():
+				return   # the twin of the touch already held, or a second finger: one tap at a time
+			if p.distance_to(_core_eye()) <= CORE_TAP_R and (_ability_open() or _pulse_open()):
+				_ct = {"pos": p, "far": 0.0, "ms": Time.get_ticks_msec(), "idx": idx}
+			return
+		if _ct.is_empty() or idx != int(_ct.idx):
+			return   # a lift of another finger (the one steering), or the twin of a lift already read
+		var ct: Dictionary = _ct
+		_ct = {}
+		if event.is_canceled():
+			return   # the phone took the touch (a gesture-bar swipe, the shade, a palm): never a tap (review 2026-12-04)
+		var far: float = maxf(float(ct.far), p.distance_to(Vector2(ct.pos)))
+		var now: int = Time.get_ticks_msec()
+		if far <= CORE_TAP_SLOP and now - int(ct.ms) <= CORE_TAP_HOLD_MS and now - _ct_last_ms >= CORE_TAP_TWIN_MS:
+			_ct_last_ms = now
+			_core_tap()
+		return
+	if _ct.is_empty():
+		return
+	var moved_to := Vector2(-1, -1)
+	if event is InputEventScreenDrag and (event as InputEventScreenDrag).index == int(_ct.idx):
+		moved_to = (event as InputEventScreenDrag).position
+	elif event is InputEventMouseMotion and int(_ct.idx) == 0:
+		moved_to = (event as InputEventMouseMotion).position
+	if moved_to.x >= 0.0:   # (the farthest it got from where it went down: a touch and its mouse copy are not added up)
+		_ct.far = maxf(float(_ct.far), (moved_to - Vector2(0, _safe_top)).distance_to(Vector2(_ct.pos)))
+
+# the hero's ring pops as it fills (called from _update_ability with the wait before this frame)
+func _core_hero_pop(was: float, delta: float) -> void:
+	if was > 0.0 and _ult_t <= 0.0 and _ability_open() and not Perf.lite():
+		_ult_pop = CORE_POP_T
+	_ult_pop = maxf(_ult_pop - delta, 0.0)
+
+# the theme whose taste the base layer adds ({} = none): 2 or 3 of it fielded, no whole theme
+func _core_part_of() -> Dictionary:
+	var on: Array = []
+	for id in _base_slots:
+		if String(id) != "":
+			on.append(String(id))
+	return Base.core_taste_for(on)
+
+# called by _pulse_shape (no whole theme): the taste on top of Pod 1's extra
+func _core_theme_taste() -> void:
+	_core_part_did = 0.0
+	var tp := _core_part_of()
+	if tp.is_empty():
+		return
+	var keep: float = _pulse_shaped
+	_pulse_shaped = 0.0
+	_pulse_theme_fire(String(tp.th), float(CORE_THEME_K.get(int(tp.step), 0.0)))
+	_core_part_did = _pulse_shaped
+	_pulse_shaped = keep
+
+# Starfall's taste: Nova Burst cannot half-clear the screen, so every bug on it loses a share of its health
+func _core_star_taste(k: float) -> float:
+	var did := 0.0
+	for e in enemies:
+		if not _can_hurt(e) or e.type == "crate":
+			continue
+		var dmg: float = (NOVA_BOSS if _is_boss(e) else CORE_STAR_HP) * k / NOVA_WAIT_K * float(e.hp_max)
+		e.hp -= dmg
+		e.hit_t = HIT_FLINCH_T
+		_count_dmg("base", dmg, e)
+		did += 1.0
+	_fx_add("nova", soldier_pos, 150.0, 0.6, 0.0, 4.5 * k, NOVA_COL)   # Nova Burst's white-gold ring, smaller
+	return did
+
+# THE TWO RINGS round the core (drawn in _draw_pulse, under the wall): inner = the hero's move, outer = the base layer
+func _draw_core_rings() -> void:
+	var hero_on := _ability_open()
+	var base_on := _pulse_open()
+	if not hero_on and not base_on:
+		return
+	var eye := _core_eye()
+	var hcol: Color = _core_hero_col()
+	var bcol: Color = CORE_GOLD.darkened(CORE_GOLD_DIM)   # the base ring has a colour of its own, never the building's
+	var h_full: bool = hero_on and _ult_t <= 0.0
+	var b_full: bool = base_on and _pulse_t <= 0.0
+	# both layers open and both full: the core breathes brighter. With one layer open (before stage 7, no pulse, no
+	# ability) a full ring is the steady glow in ITS colour, so gold always means "the base is ready" (review 2026-12-04)
+	var all_full: bool = hero_on and base_on and h_full and b_full
+	var beat: float = 0.5 + 0.5 * sin(time_alive * 4.0)
+	if all_full:
+		Backdrop.soft_glow(self, eye, CORE_GLOW_R * (1.0 + 0.2 * beat), Color(CORE_GOLD.lerp(Color.WHITE, 0.25), 0.75 + 0.25 * beat))
+	elif h_full or b_full:   # one full: a steady glow in its colour (the hero's element; the base's gold)
+		Backdrop.soft_glow(self, eye, CORE_GLOW_R * 0.8, Color(hcol if h_full else CORE_GOLD, 0.55))
+	else:   # none: the core's light dimmed
+		Backdrop.dot(self, eye, CORE_RING_IN - 2.0, Color(0.02, 0.04, 0.08, CORE_DIM))
+	# whose base layer it is: its picture in the middle (a whole theme's sign, or Pod 1's building), as on the old pulse
+	var mid: Texture2D = null
+	if base_on:
+		if _pulse_theme != "":
+			mid = _tex.get("theme_pic")
+		elif _pulse_kind != "":
+			mid = _tex.get("bld_" + _pulse_kind)
+	if mid != null:
+		Backdrop.dot(self, eye, 12.0, Color(0.03, 0.06, 0.12, 0.72))
+		draw_texture_rect(mid, Rect2(eye - Vector2(10, 10), Vector2(20, 20)), false, Color(1, 1, 1, 1.0 if b_full else 0.55))
+	var breath: float = beat if all_full else 0.0
+	if hero_on:
+		_core_ring(eye, CORE_RING_IN, hcol, 1.0 - _ult_t / maxf(_ult_cd, 1.0), h_full, _ult_pop / CORE_POP_T, breath)
+	if base_on:
+		_core_ring(eye, CORE_RING_OUT, CORE_GOLD if b_full else bcol, 1.0 - _pulse_t / maxf(_pulse_wait(), 1.0), b_full, _pulse_pop / 0.3, breath)
+	if _ult_flash > 0.0:   # he fired: a ring in his colour breaks off the inner ring (the pulse's own wave is _pulse_flash)
+		draw_arc(eye, CORE_RING_IN + 46.0 * (1.0 - pow(_ult_flash, 3.0)), 0.0, TAU, 48, Color(hcol, _ult_flash), 3.0, true)
+
+# the hero's ring colour: his element's, unless it is gold-like (Solar), which is the base ring's colour
+func _core_hero_col() -> Color:
+	var hcol: Color = Heroes.element_color(Heroes.element_of(_hero_id))
+	var d := Vector3(hcol.r - CORE_GOLD.r, hcol.g - CORE_GOLD.g, hcol.b - CORE_GOLD.b)
+	return CORE_HERO_GOLD_SWAP if d.length() < 0.25 else hcol
+
+# one ring: a faint track that fills clockwise from the top, bright and whole when full (pop = 1..0 of its "full" pop)
+func _core_ring(c: Vector2, r: float, col: Color, k: float, full: bool, pop: float, breath: float) -> void:
+	if not full:
+		draw_arc(c, r, 0.0, TAU, 48, Color(1, 1, 1, 0.12), 2.0, true)
+		draw_arc(c, r, -PI / 2.0, -PI / 2.0 + TAU * clampf(k, 0.0, 1.0), 48, Color(col, 0.85), 2.5, true)
+		return
+	var pk: float = 1.0 - clampf(pop, 0.0, 1.0)   # 0..1 through the pop (1 = none running)
+	var sc: float = 1.0 + 0.25 * sin(PI * pk) if pop > 0.0 else 1.0
+	draw_arc(c, (r + 1.5 * breath) * sc, 0.0, TAU, 48, Color(col.lerp(Color.WHITE, 0.3), 0.8 + 0.2 * breath), 3.0, true)
+	if pop > 0.0:   # ... and a soft ring breaks off it
+		draw_arc(c, r + 30.0 * (1.0 - pow(1.0 - pk, 3.0)), 0.0, TAU, 48, Color(col, 0.6 * (1.0 - pk)), 2.0, true)
+
+# capture hook (tools/dev/capture.gd CAP_CALL="_dbg_core|state"): none / hero / base / both = which rings are full;
+# tap = both full and a crowd near the base, then the tap fires both
+func _dbg_core(state: String = "both") -> void:
+	wave_spawn_t = 999.0
+	_ult_t = 0.0 if state in ["hero", "both", "tap"] else _ult_cd * 0.45
+	_pulse_t = 0.0 if state in ["base", "both", "tap"] else _pulse_wait() * 0.6
+	if state == "tap":
+		for i in 7:
+			_spawn("scout", Vector2(FIELD_W * (0.12 + 0.76 * float(i) / 6.0), BASE_Y - 160.0 - 30.0 * float(i % 3)))
+		get_tree().create_timer(0.6).timeout.connect(func(): _core_tap())
+# ==== END CORE TAP ====
+
 # ------------------------------------------------------------------ CORE PULSE (2026-11-10)
 # The base's own button (Rudy: "the base as a whole, one can act like a shield"). Tap the core:
 # for PULSE_T seconds nothing can hurt the base, every bug close to it is stunned and takes a
@@ -11766,7 +11945,6 @@ const PULSE_REACH := 300.0     # bugs this far above the base line or closer are
 var _pulse_t := 20.0           # seconds until it is ready
 var _pulse_live := 0.0         # seconds of the wall left
 var _pulse_flash := 0.0
-var _pulse_btn: Button
 var _pulse_blocked := 0        # hits it stopped this fight (shown on nothing yet; for the sim)
 # SHAPED BY SLOT 1 (2026-11-18, Base.PULSE): the building on the first slot adds one thing to the pulse.
 # First guesses, not balanced.
@@ -11819,6 +11997,7 @@ func _pulse_shape(caught: Array) -> void:
 	if _pulse_theme != "":
 		_pulse_theme_fire()
 		return
+	_core_theme_taste()   # CORE TAP: 2 or 3 of a theme add a taste of its power, on top of Pod 1's extra
 	if _pulse_kind == "":
 		return
 	var col := _pulse_col()
@@ -11877,24 +12056,26 @@ func _pulse_shape(caught: Array) -> void:
 	_pod_ping(_pulse_kind)
 
 # the whole theme's power (Base.THEMES "pulse"); _pulse_shaped = what it did, for tests
-func _pulse_theme_fire() -> void:
-	var col := _pulse_col()
+# (CORE TAP 2026-12-04: `which` + `power_k` fire a TASTE of a theme fielded 2 or 3 strong, power_k = CORE_THEME_K)
+func _pulse_theme_fire(which: String = "", power_k: float = 1.0) -> void:
+	var th: String = which if which != "" else _pulse_theme
+	var col: Color = Base.theme_col(th) if which != "" else _pulse_col()
 	var eye := Backdrop.core_eye(FIELD_W, BASE_Y)
-	match _pulse_theme:
+	match th:
 		"fortress":   # Bastion Burst: the whole screen is shoved back and stunned, the wall stands longer
-			_pulse_live += TP_BASTION_WALL
+			_pulse_live += TP_BASTION_WALL * power_k
 			for e in enemies:
 				if not _can_hurt(e) or e.type == "crate":
 					continue
 				if _is_boss(e):
 					e.slow = 0.4
-					e.slow_t = TP_BASTION_STUN
+					e.slow_t = TP_BASTION_STUN * power_k
 					continue
 				if e.has("pick_at"):   # a picker sitting on the shield is knocked off it (else _pick_step puts it straight back)
 					e.erase("pick_at")
 					e.erase("picker")
-				e.pos = Vector2(e.pos) + Vector2(0.0, -TP_BASTION_SHOVE)
-				e.freeze_t = maxf(float(e.get("freeze_t", 0.0)), TP_BASTION_STUN)
+				e.pos = Vector2(e.pos) + Vector2(0.0, -TP_BASTION_SHOVE * power_k)
+				e.freeze_t = maxf(float(e.get("freeze_t", 0.0)), TP_BASTION_STUN * power_k)
 				_pulse_shaped += 1.0
 			if _fx7_pic("bastion_wave") != null:   # Luna s steel arc rises off the core (job 7)
 				_fx7_live.append({"kind": "bastion", "born": time_alive})
@@ -11912,7 +12093,7 @@ func _pulse_theme_fire() -> void:
 			var landed: Array[int] = []   # missiles sent to each bug of tg (only its first two burst)
 			landed.resize(tg.size())
 			landed.fill(0)
-			for k in TP_MISSILES:   # round the list; a bug already finished is skipped (no overkill)
+			for k in roundi(TP_MISSILES * power_k):   # round the list; a bug already finished is skipped (no overkill)
 				var e: Dictionary = {}
 				for s in tg.size():
 					var cand: Dictionary = tg[(idx + s) % tg.size()]
@@ -11934,34 +12115,37 @@ func _pulse_theme_fire() -> void:
 					_fx_add("nova", Vector2(e.pos), 46.0, 0.35, 0.0, 1.8, col)
 			_burst(eye + Vector2(0, -30), 40.0, col, 12)
 		"lifeline":   # Lifeline Surge: the hero, the shield and the hull mend at once
-			var hp_back: float = minf(roundf(pilot_hp_max * TP_HEAL), pilot_hp_max - pilot_hp)
+			var hp_back: float = minf(roundf(pilot_hp_max * TP_HEAL * power_k), pilot_hp_max - pilot_hp)
 			pilot_hp += hp_back
-			var sh_back: float = minf(shield_max * TP_HEAL, shield_max - shield)
+			var sh_back: float = minf(shield_max * TP_HEAL * power_k, shield_max - shield)
 			shield += sh_back
-			var hu_back: float = minf(hull_max * TP_HULL, hull_max - hull)
+			var hu_back: float = minf(hull_max * TP_HULL * power_k, hull_max - hull)
 			hull += hu_back
 			_pulse_shaped = hp_back + sh_back + hu_back
 			_fx7_add("lifeline_wave", soldier_pos, 90.0, 0.5, 2.2, col, 1.0 / FX7_WAVE_RING)   # Luna s green ring (job 7), else the old ring
 			_fx7_add("lifeline_wave", eye, 300.0, 0.6, 2.4, col, 1.0 / FX7_WAVE_RING)
 		"starfall":   # Nova Burst: every bug on screen is gone, a boss takes a big hit
-			_nova_clear()
-			_pulse_shaped = _nova_did
+			if power_k < 1.0:
+				_pulse_shaped = _core_star_taste(power_k)   # (CORE TAP: a taste hurts every bug instead of clearing them)
+			else:
+				_nova_clear()
+				_pulse_shaped = _nova_did
 		"prospector":   # Gold Rush: every bug on screen is hurt and drops its coins
 			for e in enemies:
 				if not _can_hurt(e) or e.type == "crate":
 					continue
 				if not _is_boss(e):
-					var dmg: float = TP_GOLD_HP * float(e.hp_max)
+					var dmg: float = TP_GOLD_HP * power_k * float(e.hp_max)
 					e.hp -= dmg
 					e.hit_t = HIT_FLINCH_T
 					_count_dmg("base", dmg, e)
-				var c: float = float(Dictionary(StageData.ENEMIES[e.type]).get("coins", 0.0)) * TP_GOLD_COINS
+				var c: float = float(Dictionary(StageData.ENEMIES[e.type]).get("coins", 0.0)) * TP_GOLD_COINS * power_k
 				if c > 0.0 and not _is_boss(e):
 					gems.append({"pos": Vector2(e.pos), "tier": 0, "coin": true, "life": 16.0, "value": c * _streak_mult(),
 						"vel": Vector2(rng.randf_range(-45, 45), rng.randf_range(-75, -30))})
 					_pulse_shaped += c
 			_fx7_add("gold_burst", eye, 520.0, 0.8, 3.0, col, 0.55, 2.0)   # Luna s ring of gold glints (job 7; about 290 px growing to 570, not the old ring s 520 to 1560: her glints blurred into blobs that big), else the old ring
-	for id in Array(Dictionary(Base.THEMES.get(_pulse_theme, {})).get("bld", [])):
+	for id in Array(Dictionary(Base.THEMES.get(th, {})).get("bld", [])):
 		_pod_ping(String(id))
 
 # NOVA BURST (it was a one-use power card): every bug on screen dies, as the card's did; a boss takes
@@ -12007,15 +12191,7 @@ func _pulse_setup() -> void:
 	_pulse_blocked = 0
 	_pulse_dmg_t = 0.0     # (damage_mult was worked out afresh just before: nothing to give back)
 	_pulse_drone_t = 0.0
-	if _pulse_btn == null:
-		_pulse_btn = Button.new()
-		_pulse_btn.flat = true
-		_pulse_btn.focus_mode = Control.FOCUS_NONE
-		_pulse_btn.size = Vector2(72, 60)
-		for st in ["normal", "hover", "pressed", "focus", "disabled"]:
-			_pulse_btn.add_theme_stylebox_override(st, StyleBoxEmpty.new())
-		_pulse_btn.pressed.connect(_use_pulse)
-		add_child(_pulse_btn)
+	# (its own invisible button over the core stood here: since the CORE TAP merge the tap is read in _core_input)
 
 func _use_pulse() -> void:
 	if not _pulse_open():
@@ -12078,10 +12254,7 @@ func _update_pulse(delta: float) -> void:
 		_pulse_dmg_t -= delta
 		if _pulse_dmg_t <= 0.0:
 			damage_mult /= PULSE_DMG   # the Armory's boost runs out
-	if _pulse_btn:
-		_pulse_btn.position = Backdrop.core_eye(FIELD_W, BASE_Y) - Vector2(36, 30)
-		_pulse_btn.visible = _pulse_open()
-	# AUTO: the shield is low and a crowd is close, a second late
+	# AUTO: the shield is low and a crowd is close, a second late; then it taps the core (CORE TAP: his move joins if ready)
 	if auto_on and not dragging and _pulse_t <= 0.0 and _pulse_open() and shield < shield_max * 0.6:
 		var near := 0
 		for e in enemies:
@@ -12089,41 +12262,26 @@ func _update_pulse(delta: float) -> void:
 		if near >= 4:
 			_ai_pulse -= delta
 			if _ai_pulse <= 0.0:
-				_use_pulse()
+				if _preview:
+					_use_pulse()   # (the Try window: as before the merge)
+				else:
+					_core_tap()
 		else:
 			_ai_pulse = 1.0
 
-# over the core: the charge ring, READY, and the wall itself while it stands
+# over the core: the two rings (CORE TAP, _draw_core_rings), and the wall itself while it stands
 func _draw_pulse() -> void:
 	if _preview:
 		return
+	_draw_core_rings()   # CORE TAP: the hero's ring, the base's ring, the glow, the picture in the middle
 	if not _pulse_open():
 		return
 	var eye := Backdrop.core_eye(FIELD_W, BASE_Y)
 	var cyan := _pulse_col().lerp(Color(0.31, 0.88, 1.0), 0.25)   # toward the colour of the building on slot 1
-	var ready := _pulse_t <= 0.0
-	var mid: Texture2D = null   # whose pulse it is: its picture in the middle of the button
-	if _pulse_theme != "":
-		mid = _tex.get("theme_pic")
-	elif _pulse_kind != "":
-		mid = _tex.get("bld_" + _pulse_kind)
-	if mid != null:
-		Backdrop.dot(self, eye, 13.0, Color(0.03, 0.06, 0.12, 0.72))
-		draw_texture_rect(mid, Rect2(eye - Vector2(11, 11), Vector2(22, 22)), false, Color(1, 1, 1, 1.0 if ready else 0.55))
 	if _pulse_dmg_t > 0.0 or _pulse_drone_t > 0.0:   # a boost is running: a thin arc round the hero / the drone
 		var bp: Vector2 = soldier_pos if _pulse_dmg_t > 0.0 else (_drone_pos() if _drone_on else eye)
 		var bk: float = (_pulse_dmg_t / PULSE_DMG_T) if _pulse_dmg_t > 0.0 else _pulse_drone_t / PULSE_DRONE_T
 		draw_arc(bp, 30.0 if _pulse_dmg_t > 0.0 else 20.0, -PI / 2.0, -PI / 2.0 + TAU * bk, 40, Color(cyan, 0.8), 2.0, true)
-	if ready:
-		var beat := 0.5 + 0.5 * sin(time_alive * 5.0)
-		var pk: float = 1.0 - _pulse_pop / 0.3   # 0..1 through the ready pop (1 = none running)
-		var pop: float = 1.0 + 0.25 * sin(PI * pk) if _pulse_pop > 0.0 else 1.0
-		draw_arc(eye, (21.0 + 2.0 * beat) * pop, 0.0, TAU, 48, Color(1.0, 0.78, 0.27, 0.7 + 0.3 * beat), 2.5, true)
-		if _pulse_pop > 0.0:   # ... and a soft gold ring breaks off it
-			draw_arc(eye, 21.0 + 34.0 * (1.0 - pow(1.0 - pk, 3.0)), 0.0, TAU, 48, Color(1.0, 0.78, 0.27, 0.6 * (1.0 - pk)), 2.0, true)
-	else:
-		draw_arc(eye, 21.0, 0.0, TAU, 48, Color(1, 1, 1, 0.1), 2.0, true)
-		draw_arc(eye, 21.0, -PI / 2.0, -PI / 2.0 + TAU * clampf(1.0 - _pulse_t / _pulse_wait(), 0.0, 1.0), 48, Color(cyan, 0.85), 2.5, true)
 	if _pulse_live > 0.0:
 		var k := minf(_pulse_live / PULSE_T, 1.0)
 		var fade: float = clampf(_pulse_live / 0.3, 0.0, 1.0)   # the wall fades over its last 0.3 s (it used to snap off)
@@ -15997,18 +16155,28 @@ func _wave_has_boss(i: int) -> bool:
 
 # THE ABILITY LESSON (Rudy 2026-12-02: "nobody knows what it is or what it's there for... at the end of stage 1, a rush
 # of enemies, it slows down the fight, it glows with a pointing hand, asking you to click it, and people learn it on
-# the spot"). Stage 1, Standard, once per save ("ability_taught"). As the last wave has arrived a rush of scouts comes
+# the spot"). Stage 1, Standard, once per save ("core_taught"; see LESSON_RETEACH_BUGS). As the last wave has arrived a rush of scouts comes
 # in; when the sky is full the world slows almost to a stop, the button glows and an arrow points at it; the tap
 # fires the ability and the world comes back to speed. The one time the fight screen gets something new on it.
 var _lesson := 0          # 0 off, 1 waiting for the last wave, 2 the rush is coming in, 3 slowed, waiting for the tap, 4 done
 var _lesson_t := 0.0
 const LESSON_RUSH := 9
 const LESSON_SLOW := 0.06
+# CORE TAP (2026-12-04): the lesson is remembered as "core_taught" now (it points at the core). A save that took the OLD
+# lesson ("ability_taught", the button bottom left) is shown it once more, on the core, in its next Standard campaign
+# fight: no rush of scouts there, it waits for his move to be ready with LESSON_RETEACH_BUGS bugs in the sky
+# (review 2026-12-04: the button simply vanished for those saves and nothing pointed at the core)
+const LESSON_RETEACH_BUGS := 4
 
 func _lesson_due() -> bool:
-	if stage != 1 or elite or horde or boss_rush or run_mode or daily or event_run or bounty != "" or _is_trial() or _preview:
+	if elite or horde or boss_rush or run_mode or daily or event_run or bounty != "" or _is_trial() or _preview:
 		return false
-	return _ability_open() and not bool(_read_save().get("ability_taught", false))
+	if not _ability_open():
+		return false
+	var sv: Dictionary = _read_save()
+	if bool(sv.get("core_taught", false)):
+		return false
+	return stage == 1 or bool(sv.get("ability_taught", false))
 
 func _lesson_step(delta: float) -> float:
 	if _outro_t >= 0.0 or stage_cleared or game_over or ((_lesson == 2 or _lesson == 3) and enemies.is_empty()):
@@ -16016,7 +16184,16 @@ func _lesson_step(delta: float) -> float:
 		return delta
 	match _lesson:
 		1:
-			if wave_index >= waves.size() - 1 and wave_queue.is_empty():
+			if stage != 1:   # the re-teach for an old save (no rush): his move ready and bugs in the sky
+				var up := 0
+				for e in enemies:
+					if float(e.pos.y) > 90.0 and not _is_boss(e) and e.type != "crate":
+						up += 1
+				if _ult_t <= 0.0 and up >= LESSON_RETEACH_BUGS:
+					_lesson = 3
+					_lesson_t = 0.0
+					Sfx.play("unlock")
+			elif wave_index >= waves.size() - 1 and wave_queue.is_empty():
 				for i in LESSON_RUSH:
 					_spawn("scout", Vector2(FIELD_W * (0.12 + 0.76 * float(i) / float(LESSON_RUSH - 1)), -30.0 - 26.0 * float(i % 3)))
 				_ult_t = 0.0   # ready for the lesson
@@ -16036,21 +16213,20 @@ func _lesson_step(delta: float) -> float:
 		3:
 			if _ult_t > 0.0:   # it was fired (by the tap, or by AUTO)
 				_lesson = 4
-				_write_save({"ability_taught": true})
+				_write_save({"core_taught": true})
 				return delta
 			return delta * LESSON_SLOW
 	return delta
 
 var _lesson_hand: Texture2D = null
 func _draw_lesson() -> void:
-	var r := _ult_rect()
-	var c := r.get_center()
+	var c := _core_eye()   # (CORE TAP: the lesson points at the core, where his move now fires)
 	var t := float(Time.get_ticks_msec()) / 1000.0   # real time: the world itself is slowed
 	var p: float = 0.5 + 0.5 * sin(t * 6.0)
-	for k in 3:   # rings that swell out from the button
+	for k in 3:   # rings that swell out from the core
 		var f: float = fposmod(t * 0.9 + float(k) / 3.0, 1.0)
-		_hc.draw_arc(c, 32.0 + 34.0 * f, 0.0, TAU, 48, Color(1.0, 0.86, 0.35, 0.7 * (1.0 - f)), 3.0, true)
-	_hc.draw_arc(c, 31.0, 0.0, TAU, 48, Color(1.0, 0.9, 0.45, 0.6 + 0.4 * p), 3.5, true)
+		_hc.draw_arc(c, CORE_RING_OUT + 6.0 + 34.0 * f, 0.0, TAU, 48, Color(1.0, 0.86, 0.35, 0.7 * (1.0 - f)), 3.0, true)
+	_hc.draw_arc(c, CORE_RING_OUT + 5.0, 0.0, TAU, 48, Color(1.0, 0.9, 0.45, 0.6 + 0.4 * p), 3.5, true)
 	# Luna's pointing hand (2 Dec) bobbing down at the button; the plain arrow if the picture is missing
 	var tip := c + Vector2(0, -36.0 - 8.0 * p)
 	if _lesson_hand == null and ResourceLoader.exists("res://icons/tutorial_hand.png"):
