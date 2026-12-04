@@ -1,0 +1,34 @@
+JOB 13: ART FOR THE NEW HERO SYSTEM
+
+Hi Luna! Heroes are now collected with shards from "Recruit Beacons", climb with new hero parts, and wear hero chips.
+Same rules: each picture on its own 1024 x 1024 canvas, plain black background, nothing touching an edge, nothing as
+dark as the background, painted colours, rich like your other icons, readable when small (about 64 pixels).
+
+A. HERO PARTS (a family like your weapon parts and materials; references):
+   mat_suitpatch.png   a riveted armour patch from a hero's suit, silver with a thin blue edge light (common, tier 1)
+   mat_servojoint.png  a mechanical joint/actuator with small pistons, gunmetal with a teal glow (tier 2)
+   mat_herocore.png    a glowing core in an ornate cage, gold rim, white-gold light inside (tier 3, rare)
+
+B. THE RECRUIT BEACON (it calls a hero):
+   beacon_recruit.png  a small signal beacon: a sturdy canister/tower of dark detailed metal with a glowing top and an
+                       antenna; the light only as a hint on dark metal (like your keycard pods: never toy-like)
+   beacon_open.png     the same beacon standing on a pad, firing a bright beam of light straight up, sparks around
+   beacon_card_back.png the back of a hero card that flies out of the beam (dark metal frame, a glowing star emblem)
+
+C. RARITY FRAMES for hero tiles (portrait frames 1024 x 1024 with the inside empty/black, 5 pictures):
+   frame_common.png (steel), frame_uncommon.png (green light), frame_rare.png (blue light),
+   frame_epic.png (purple light), frame_legendary.png (gold, a little ornate)
+   light and small hints on dark detailed metal, never one colour all over.
+
+D. HERO CHIPS: a chip frame family, a DIFFERENT shape from your weapon chips (for example shield-shaped):
+   hchip_frame.png  the empty chip (dark metal, an inner slot), the game tints its edge per rarity
+   and 13 small emblems that sit inside it, each its own picture:
+   hchip_keen_eye.png (a sharp eye with a crosshair), hchip_gem_magnet.png (a magnet pulling gems),
+   hchip_thick_plating.png (layered armour plates), hchip_steady_aim.png (a steady crosshair, still),
+   hchip_heavy_hitter.png (a cracking impact star), hchip_fast_learner.png (a rising XP gem with an arrow),
+   hchip_head_start.png (a sprinting chevron), hchip_evasive.png (a shot passing a dodging silhouette),
+   hchip_long_burst.png (a long glowing energy wave), hchip_planet_hunter.png (a planet in a crosshair),
+   hchip_last_line.png (a wall line with a shield), hchip_boss_breaker.png (a cracked boss skull/horn crest),
+   hchip_double_tap.png (two bullets side by side)
+
+Order: A, then B, then C, then D. Thank you!
