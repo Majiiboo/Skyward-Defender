@@ -39,8 +39,19 @@ class FarFight extends Node2D:
 		else:
 			wall.draw_fight(self)
 
-var fly_top := 220.0      # soldier stays between these two heights
-var fly_bottom := 600.0   # the base / horizon sits just under this
+# The soldier stays between these two heights. DISTANT: the far fight's own band, in its own space, set by
+# _layout only. hub.gd writes its screen numbers here every frame, AFTER the fight has stepped (Motion runs
+# first); drawn with them, a bug was still invisible 110 px under the line where he already shot at it, and his
+# shots stopped in the open sky (Rudy's phone notes 2026-12-04, item 4). Those writes are ignored now.
+var _own_band := false
+var fly_top := 220.0:
+	set(v):
+		if _own_band or not DISTANT:
+			fly_top = v
+var fly_bottom := 600.0:   # the base / horizon sits just under this
+	set(v):
+		if _own_band or not DISTANT:
+			fly_bottom = v
 var elite := false
 
 var _t := 0.0
@@ -107,14 +118,16 @@ func _ready() -> void:
 		add.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD   # light only, as in the fight (no dark edges)
 		_far_fx.material = add
 		_far.add_child(_far_fx)
-	# AN AMBIENT LOOP (MOTION-STANDARD.md 3.8): the far fight runs at the panel rate while Home is in use and
-	# parks 20 s after the last touch (it holds a calm last pose: no shots left hanging in the air)
-	Motion.ambient(self, _run, _park, 20.0)
+	# AN AMBIENT LOOP (MOTION-STANDARD.md 3.8): the far fight runs at the panel rate while Home is in use; 20 s
+	# after the last touch it goes on CALM (the screen held to 30 a second) instead of parking. Parking froze the
+	# hero mid-sky, which looked like a bug on the phone (Rudy's phone notes 2026-12-04, item 4). It still parks
+	# when a page covers Home, in battery saver and in reduced motion (no shots left hanging in the air then).
+	Motion.ambient(self, _run, _park, 20.0, true)
 	_run.call_deferred(0.016)   # one step at once: placed and drawn even where ambient loops never run (battery saver)
 
 # parked: the shots and sparks in the air go, one last redraw; the hero and the bugs hold where they are
 func _park() -> void:
-	_bullets.clear()
+	_clear_shots()
 	_sparks.clear()
 	_rings.clear()
 	_fire_t = 9.0
@@ -190,8 +203,10 @@ func _shield_y(x: float) -> float:
 func _layout() -> void:
 	if DISTANT and _far != null:
 		# the fight runs in a full-size space of its own; the layer shrinks it onto the horizon
+		_own_band = true
 		fly_top = size.y * 0.30
 		fly_bottom = size.y * 0.80
+		_own_band = false
 		_far.scale = Vector2(FAR_SCALE, FAR_SCALE)
 		var ridge := size.y * FAR_FLOOR - size.x * FAR_RIDGE   # the pilot hovers just in front of the horizon glow
 		_far.position = Vector2(size.x * 0.5 * (1.0 - FAR_SCALE), ridge - (fly_bottom - 20.0) * FAR_SCALE)
@@ -241,7 +256,13 @@ func _move_soldier(dt: float) -> void:
 	_bank = lerpf(_bank, aim_lean + clampf(_soldier_vx * 0.0015, -0.1, 0.1), 0.08)
 
 func _spawn_enemies(dt: float) -> void:
+	if not _seeded and size.y > 0.0:   # the first look: a few bugs already in the sky, a fight at once
+		_seeded = true
+		for k in 3:
+			_enemies.append(_make_enemy(Vector2(size.x * (0.25 + 0.25 * float(k)) + randf_range(-30.0, 30.0), fly_top - 40.0 + float(k % 2) * 70.0), 38.0, false))
 	_spawn -= dt
+	if _enemies.size() < MIN_BUGS:   # the sky is never empty for long: the next bug comes in soon
+		_spawn = minf(_spawn, 0.35)
 	if _spawn <= 0.0:
 		_spawn = randf_range(1.6, 2.6)
 		_enemies.append(_make_enemy(Vector2(randf_range(50.0, size.x - 50.0), fly_top - 90.0), 38.0, false))
@@ -259,14 +280,41 @@ func _make_enemy(pos: Vector2, speed: float, heavy: bool) -> Dictionary:
 	var kind: String = _heavy if heavy else String(_light[randi() % _light.size()])
 	var sz: float = float(StageData.ENEMIES[kind].size) * 1.07
 	return {"pos": pos, "speed": speed, "hp": 7.0 if heavy else 2.0, "heavy": heavy, "kind": kind,
-		"r": sz * 0.28, "size": sz, "ph": randf() * TAU}
+		"r": sz * 0.28, "size": sz, "ph": randf() * TAU, "inc": 0.0}
+
+# WHAT IS ON SCREEN (Rudy's phone notes 2026-12-04, item 4: "he shoots with no enemies on screen, the shots fly
+# into space or hit an invisible wall"). A bug fades in out of the haze over 60 px (_draw_enemies); he only aims
+# at one drawn at least 60 % (he used to aim at bugs not drawn yet, up to 140 px above the haze), and never at one
+# whose shots in the air already finish it (inc: the damage on its way; a target that dies mid-volley left the
+# rest of the volley flying at nothing). A shot that misses no longer stops at a line in the open sky: it shrinks
+# away into the haze the bugs come out of (shot_alpha), and is gone just under the stage name.
+const MIN_BUGS := 3        # fewer bugs than this in the sky: the next one comes in at once
+var _seeded := false       # the first bugs are placed (once the wallpaper has its size)
+
+var menu_floor := -1.0     # hub: the bottom of the stage block on screen (-1 = not known); shots are gone by there
+
+func on_screen(e: Dictionary) -> bool:
+	return float((e.pos as Vector2).y) >= fly_top - 64.0
+
+# how much of a shot is still there at p (far-fight space): 1 below the haze line, 0 where it reaches the menu
+func shot_alpha(p: Vector2) -> float:
+	var entry := fly_top - 64.0
+	var top := entry - 180.0
+	if menu_floor > 0.0 and _far != null:
+		top = clampf((menu_floor - _far.position.y) / FAR_SCALE, entry - 260.0, entry - 40.0)   # (a short screen: a short fade, never a cut)
+	return clampf((p.y - top) / (entry - top), 0.0, 1.0)
+
+func _clear_shots() -> void:
+	_bullets.clear()
+	for e in _enemies:
+		e["inc"] = 0.0
 
 func _nearest_enemy(from: Vector2, max_dist: float) -> int:
 	var best := -1
 	var best_d := max_dist
 	for i in _enemies.size():
 		var e: Dictionary = _enemies[i]
-		if e.pos.y < 30.0:
+		if not on_screen(e) or float(e.get("inc", 0.0)) >= float(e.hp) - 0.01:
 			continue
 		var d: float = from.distance_to(e.pos)
 		if d < best_d:
@@ -298,7 +346,9 @@ func _shoot(dt: float) -> void:
 		var lead: Vector2 = _aim + Vector2(0, float(_enemies[idx].speed) * dist / spd)
 		_fire_dir = (lead - muzzle).normalized()
 		_shot_n += 1
-		_bullets.append({"pos": muzzle, "vel": _fire_dir * spd, "col": _shot_glow, "dmg": float(f[2]), "sn": _shot_n, "born": _t})
+		var tgt: Dictionary = _enemies[idx]
+		tgt["inc"] = float(tgt.get("inc", 0.0)) + float(f[2])
+		_bullets.append({"pos": muzzle, "vel": _fire_dir * spd, "col": _shot_glow, "dmg": float(f[2]), "sn": _shot_n, "born": _t, "tgt": tgt})
 		_flash = 0.07
 		_fire_t = 0.0
 		if _rig_view:
@@ -322,7 +372,12 @@ func _step_world(dt: float) -> void:
 					for k in 3:
 						_sparks.append({"pos": b.pos, "vel": Vector2(randf_range(-90, 90), randf_range(-90, 90)), "life": 0.28, "col": b.col})
 				break
-		if hit or b.pos.y < fly_top - 110.0 or b.pos.y > size.y + 20.0 or b.pos.x < -20.0 or b.pos.x > size.x + 20.0:   # (gone before the stage block: nothing of the fight over the menu)
+		# a miss flies on and shrinks away into the haze (shot_alpha), gone before the stage block: nothing of the
+		# fight over the menu. The sides: past the screen's own edges (the far fight is drawn half size in the middle)
+		if hit or shot_alpha(b.pos) <= 0.0 or b.pos.y > size.y + 20.0 or b.pos.x < -size.x * 0.5 - 40.0 or b.pos.x > size.x * 1.5 + 40.0:
+			var tg: Dictionary = b.get("tgt", {})
+			if not tg.is_empty():
+				tg["inc"] = maxf(float(tg.get("inc", 0.0)) - float(b.dmg), 0.0)
 			_bullets.remove_at(i)
 		i -= 1
 	i = _enemies.size() - 1
@@ -463,7 +518,7 @@ func draw_shots(c: CanvasItem) -> void:
 			n = 1
 		for j in range(_bullets.size() - 1, -1, -1):   # newest first
 			var p: Vector2 = _bullets[j].pos
-			if n > 0 and _run_pts[n - 1].distance_to(p) > Shots.STREAM_GAP:
+			if (n > 0 and _run_pts[n - 1].distance_to(p) > Shots.STREAM_GAP) or shot_alpha(p) < 0.6:   # (the ribbon ends where its bolts shrink away)
 				break
 			_run_pts[n] = p
 			n += 1
@@ -476,7 +531,8 @@ func draw_shots(c: CanvasItem) -> void:
 		elif look == "ray":
 			Shots.draw_ray(c, _rig_view.muzzle_of(-2), _fire_dir, 600.0, _shot_key, _t, clampf(1.0 - _fire_t / 0.16, 0.0, 1.0))
 	for b in _bullets:
-		c.draw_set_transform(b.pos, (b.vel as Vector2).angle(), Vector2.ONE * (PELLET_SCALE if _shot_shape == "pellet" else 1.0))
+		var fade := shot_alpha(b.pos)   # (a miss shrinks away into the haze: it flies off, far away)
+		c.draw_set_transform(b.pos, (b.vel as Vector2).angle(), Vector2.ONE * (PELLET_SCALE if _shot_shape == "pellet" else 1.0) * fade)
 		if not Shots.draw(c, _shot_shape, _shot_key, 1.0, int(b.sn), _t, _t - float(b.born)):
 			c.draw_line(Vector2(-11, 0), Vector2.ZERO, b.col, 2.0, true)
 	c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
@@ -526,7 +582,7 @@ func _load_pilot() -> void:
 	var cls := GearData.weapon_class(String(GearData.read(d).equipped["Weapon"]))
 	_shot_shape = Shots.shape_of(_shot_key, cls)
 	_shot_glow = Shots.colours(_shot_key)[1]
-	_bullets.clear()
+	_clear_shots()
 
 # On a boss stage the Hive Mother hangs high in the sky, out of reach, drifting slowly.
 func _draw_boss(c: CanvasItem) -> void:

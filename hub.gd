@@ -1426,6 +1426,7 @@ func _process(_delta: float) -> void:
 	# Tell the wallpaper where the soldier may fly (between the stage name and the bottom row).
 	if $Safe.visible:
 		$AFK.fly_top = _stage_block.get_global_rect().end.y + 30.0
+		$AFK.menu_floor = _stage_block.get_global_rect().end.y   # a missed shot shrinks away before it (afk_wallpaper.gd shot_alpha)
 		$AFK.fly_bottom = _action_row.get_global_rect().position.y - 24.0
 		if _action_row.get_child_count() > 0:   # the top of the PLAY ring: the far hero keeps clear of it
 			$AFK.play_top = (_action_row.get_child(0) as Control).get_global_rect().position.y

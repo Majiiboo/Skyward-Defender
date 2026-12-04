@@ -121,6 +121,7 @@ func _initialize() -> void:
 	await _check_ad_stand_in()   # (the tree runs by then; waits one stand-in ad, about 1.7 s)
 	await _check_motion_preview_rest()
 	await _check_sheet_opening_touch_live()
+	await _check_home_afk()      # (the far fight behind Home: never frozen, never shooting at nothing; one frame)
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
 
@@ -6863,3 +6864,66 @@ func _check_hero2_review() -> void:
 	var w2 := {"stage_unlocked": 30, "beacon": {"wanted": "frost"}}
 	_expect(String(STORE._beacon_wanted_line(w2)).ends_with("% of his rarity's results go to him"), "beacons: the wanted line for a Rare is worded from the pool (%s)" % String(STORE._beacon_wanted_line(w2)))
 
+
+# HOME'S FAR FIGHT (Rudy's phone notes 2026-12-04, item 4: "the hero sometimes freezes; sometimes he shoots with no
+# enemies on screen, the shots fly into space or hit an invisible wall"). The long version: tools/dev/home_afk_probe.gd.
+func _check_home_afk() -> void:
+	var w = load("res://afk_wallpaper.gd").new()   # (by path: a class name here would compile it before the autoloads exist)
+	w.size = Vector2(480, 1040)
+	root.add_child(w)
+	await process_frame
+	w.call("_layout")
+	var own_top: float = w.fly_top
+	w.fly_top = 999.0   # hub writes its screen numbers every frame, after the fight has stepped
+	w.fly_bottom = 5.0
+	_expect(is_equal_approx(w.fly_top, own_top) and w.fly_bottom > w.fly_top, "home afk: the far fight keeps its own band (hub's screen numbers do not move where bugs fade in)")
+	_expect(is_equal_approx(w.shot_alpha(Vector2(240, w.fly_top - 64.0)), 1.0) and w.shot_alpha(Vector2(240, w.fly_top - 300.0)) == 0.0 and w.shot_alpha(Vector2(240, w.fly_top - 150.0)) > 0.0, "home afk: a missed shot shrinks away into the haze (no line where it stops)")
+	# 60 s of the fight: he fires only at a bug on screen, keeps moving, and the sky is rarely empty
+	var blind := 0
+	var still := 0
+	var empty := 0
+	var shots := 0
+	var last: Vector2 = w.get("_soldier")
+	for i in 3600:
+		var seen := 0
+		for e: Dictionary in w.get("_enemies"):
+			if w.on_screen(e) and float(e.get("inc", 0.0)) < float(e.hp) - 0.01:
+				seen += 1
+		var n0: int = int(w.get("_shot_n"))
+		w.call("_run", 1.0 / 60.0)
+		var fired: int = int(w.get("_shot_n")) - n0
+		shots += fired
+		if fired > 0 and seen == 0:
+			blind += 1
+		var p: Vector2 = w.get("_soldier")
+		if p == last:
+			still += 1
+		last = p
+		if i % 60 == 0 and seen == 0 and (w.get("_enemies") as Array).filter(func(e: Dictionary) -> bool: return w.on_screen(e)).is_empty():
+			empty += 1
+	_expect(blind == 0 and shots > 100, "home afk: he fires only at a bug on screen that his shots in the air do not already finish (%d shots, %d blind)" % [shots, blind])
+	_expect(still == 0, "home afk: the hero never stands still (%d still frames in 60 s)" % still)
+	_expect(empty <= 6, "home afk: bugs keep coming, the sky is rarely empty (%d of 60 s)" % empty)
+	# past 20 s without a touch it goes on CALM (held to 30 a second), it does not park
+	var mo: Node = root.get_node_or_null("Motion")
+	if mo != null and bool(mo.call("_ambient_may_run")):
+		var tt: float = mo.get("_touch_t")
+		mo.set("_touch_t", float(mo.get("_now")) - 100.0)
+		for a: Dictionary in mo.get("_ambient"):   # (it was registered a moment ago: born long ago too)
+			if int(a["id"]) == w.get_instance_id():
+				a["born"] = float(mo.get("_now")) - 100.0
+		var p0: Vector2 = w.get("_soldier")
+		mo.call("_step_ambient", 1.0 / 30.0)
+		mo.call("_step_ambient", 1.0 / 30.0)
+		_expect(int(mo.call("calm_running")) >= 1 and w.get("_soldier") != p0, "home afk: 20 s after the last touch the far fight goes on, calm (it used to park: the hero froze)")
+		mo.set("_still", 2.0)
+		mo.call("apply_policy")
+		_expect(Engine.max_fps == Perf.REST_FPS and not OS.low_processor_usage_mode, "home afk: while it runs calm the screen is held to %d a second (now %d)" % [Perf.REST_FPS, Engine.max_fps])
+		w.visible = false
+		mo.call("_step_ambient", 1.0 / 30.0)
+		_expect(int(mo.call("calm_running")) == 0 and (w.get("_bullets") as Array).is_empty(), "home afk: covered by a page it parks (no shots left in the air)")
+		mo.set("_touch_t", tt)
+		mo.set("_still", 0.0)
+		mo.call("apply_policy")
+	w.queue_free()
+	await process_frame
