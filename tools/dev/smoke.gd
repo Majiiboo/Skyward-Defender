@@ -122,6 +122,7 @@ func _initialize() -> void:
 	await _check_motion_preview_rest()
 	await _check_sheet_opening_touch_live()
 	await _check_supplies_page()   # (the one Supplies page: waits for the Store page to build)
+	await _check_store_numbers()   # (pack amounts in full with a comma: waits for the Store page too)
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
 
@@ -6925,3 +6926,33 @@ func _check_hero2_review() -> void:
 	var w2 := {"stage_unlocked": 30, "beacon": {"wanted": "frost"}}
 	_expect(String(STORE._beacon_wanted_line(w2)).ends_with("% of his rarity's results go to him"), "beacons: the wanted line for a Rare is worded from the pool (%s)" % String(STORE._beacon_wanted_line(w2)))
 
+
+# STORE NUMBERS (review of the one Supplies page): every pack amount and price on a Store tile in full with a thousands
+# comma, so "18,500" / "10,000" sit beside "4,500" in the same style (UIKit.num had made only the biggest "18.5k" / "10.0k")
+func _check_store_numbers() -> void:
+	var keep := Progress.read()
+	var STORE = load("res://store.gd")
+	_expect(STORE.full_num(0) == "0" and STORE.full_num(999) == "999" and STORE.full_num(1250) == "1,250" and STORE.full_num(10000) == "10,000"
+		and STORE.full_num(1234567) == "1,234,567" and STORE.full_num(-4500) == "-4,500", "Store: full_num writes 1,250 / 10,000 / 1,234,567 (%s)" % STORE.full_num(1234567))
+	var s := {"stage_unlocked": 27, "selected_stage": 26, "coins": 5000, "crystals": 500, "hints_on": false, "tips": ["calendar"],
+		"attend": {"day": 4, "last": Progress.today()}, "month": {"n": 13, "owed": []}, "store_free": {"chest_u": int(STORE.now_s())}}
+	Progress.write(s)
+	root.set_meta("store_tab", 2)
+	var st: Control = (load("res://store.tscn") as PackedScene).instantiate()
+	root.add_child(st)
+	for i in 6:
+		await process_frame
+	var page: VBoxContainer = st.get("_page")
+	var texts: Array = []
+	for l in page.find_children("*", "Label", true, false):
+		texts.append(String((l as Label).text))
+	var want: Array = []
+	for o in STORE.OFFERS:
+		if Dictionary(o.get("reward", {})).has("coins"):
+			want.append("+" + String(STORE.full_num(int(o.reward.coins))))
+	var missing: Array = want.filter(func(w): return not texts.has(w))
+	var k_style: Array = texts.filter(func(t): return String(t).begins_with("+") and String(t).ends_with("k"))
+	_expect(missing.is_empty() and k_style.is_empty() and want.has("+18,500"), "Supplies: every coin pack in full with a comma, none in k (missing %s, k %s)" % [str(missing), str(k_style)])
+	st.queue_free()
+	await process_frame
+	Progress.write(keep)

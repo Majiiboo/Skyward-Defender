@@ -96,6 +96,17 @@ static func pack_bonus(amount: int, price: String) -> int:
 static func crystal_pile(n: int) -> Texture2D:
 	var k := 1 if n < 150 else (2 if n < 500 else (3 if n < 1000 else (4 if n < 2500 else 5)))
 	return UIKit.ic("crystals_%d" % k, "ui_crystal")
+
+# a fixed amount or price on a Store tile, in full with a thousands comma ("1,250", "18,500", "10,000"), so every pack
+# on one screen reads in the same style (UIKit.num turned only the biggest into "18.5k" / "10.0k"; the wallet keeps k)
+static func full_num(n: int) -> String:
+	var s := str(absi(n))
+	var out := ""
+	while s.length() > 3:
+		out = "," + s.right(3) + out
+		s = s.left(s.length() - 3)
+	return ("-" if n < 0 else "") + s + out
+
 # Redeem codes (upper case). Add a code here to give everyone something free.
 const CODES := {
 	"SKYBOUND": {"coins": 500, "crystals": 20},
@@ -1598,7 +1609,7 @@ const CONFIRM_FROM := 100
 func _spend_ok(cost: int, title_text: String, yes_text: String) -> bool:
 	if cost < CONFIRM_FROM or DisplayServer.get_name() == "headless" or int(Progress.read().get("crystals", 0)) < cost:
 		return true
-	return await UIKit.confirm(self, title_text, "%s crystals" % UIKit.num(cost), yes_text, "Cancel", UIKit.ic("ic_crystal", "ui_crystal"))
+	return await UIKit.confirm(self, title_text, "%s crystals" % full_num(cost), yes_text, "Cancel", UIKit.ic("ic_crystal", "ui_crystal"))
 
 func _buy(o: Dictionary) -> void:
 	d = Progress.read()
@@ -1647,7 +1658,7 @@ func _fill_shop() -> void:
 		var offer: Dictionary = o
 		b.pressed.connect(func(): _buy(offer))
 		var speed: bool = o.id == "speed"
-		var big: String = "x2 speed" if speed else "+" + UIKit.num(int(o.reward.coins))
+		var big: String = "x2 speed" if speed else "+" + full_num(int(o.reward.coins))
 		# Luna's coin piles (store2): three coins, a stack, a pile, a sack, by the size of the deal
 		var oc: int = int(Dictionary(o.get("reward", {})).get("coins", 0))
 		var pile: int = 1 + (1 if oc >= 1000 else 0) + (1 if oc >= 3000 else 0) + (1 if oc >= 10000 else 0)
@@ -1783,7 +1794,7 @@ func _item_square(tex: Texture2D, name: String, corner: String, state: Control, 
 	return b
 
 func _price_pill(price: int, ok: bool) -> PanelContainer:
-	return _state_pill(str(price), "plain", UIKit.ic("ic_crystal", "ui_crystal"), UIKit.TEXT if ok else Color(1.0, 0.55, 0.55))
+	return _state_pill(full_num(price), "plain", UIKit.ic("ic_crystal", "ui_crystal"), UIKit.TEXT if ok else Color(1.0, 0.55, 0.55))
 
 func _reward_icon(k: String) -> Texture2D:
 	if k == "coins":
@@ -1800,7 +1811,7 @@ func _reward_row(reward: Dictionary) -> HBoxContainer:
 	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	for k in reward:
 		if typeof(reward[k]) == TYPE_INT or typeof(reward[k]) == TYPE_FLOAT:
-			h.add_child(UIKit.iconed(_reward_icon(String(k)), UIKit.num(int(reward[k])), 12, UIKit.TEXT, 18.0))
+			h.add_child(UIKit.iconed(_reward_icon(String(k)), full_num(int(reward[k])), 12, UIKit.TEXT, 18.0))
 	return h
 
 func _small(text: String) -> Label:
@@ -1894,8 +1905,8 @@ func _fill_shop_clean() -> void:
 			var gone: bool = Deals.bought(d).has(String(dl.id))
 			var can: bool = Deals.why_not(d, dl) == ""
 			var cur_icon: Texture2D = UIKit.ic("ic_crystal", "ui_crystal") if String(dl.cur) == "crystals" else UIKit.ic("ic_coin", "ui_coin")
-			var dstate := _state_pill("Bought", "plain", null, UIKit.SOFT) if gone else _state_pill(UIKit.num(int(dl.cost)), "plain", cur_icon, UIKit.TEXT if can else Color(1.0, 0.55, 0.55))
-			var dsq := _item_square(UIKit.ic(String(dl.icon), "ic_gift"), String(dl.name), "-%d%%" % Deals.off_percent(dl), dstate, _small("Was %s" % UIKit.num(int(dl.was))), 206.0, 88.0, di * 0.4, gone)
+			var dstate := _state_pill("Bought", "plain", null, UIKit.SOFT) if gone else _state_pill(full_num(int(dl.cost)), "plain", cur_icon, UIKit.TEXT if can else Color(1.0, 0.55, 0.55))
+			var dsq := _item_square(UIKit.ic(String(dl.icon), "ic_gift"), String(dl.name), "-%d%%" % Deals.off_percent(dl), dstate, _small("Was %s" % full_num(int(dl.was))), 206.0, 88.0, di * 0.4, gone)
 			dsq.pressed.connect(func():
 				d = Progress.read()
 				var why := Deals.buy(d, String(dl.id))
@@ -1926,7 +1937,7 @@ func _fill_shop_clean() -> void:
 			var pile: int = 1 + (1 if oc >= 1000 else 0) + (1 if oc >= 3000 else 0) + (1 if oc >= 10000 else 0)
 			var state := _state_pill("Owned", "plain", null, UIKit.SOFT) if owned else _price_pill(int(o.price), crystals >= int(o.price))
 			b = _item_square(UIKit.ic("ic_energy", "ui_energy") if speed else UIKit.ic("coins_%d" % pile, "ic_coin"), String(o.name),
-				"x2" if speed else "+" + UIKit.num(oc), state, _small("Game speed, forever") if speed else null, 206.0, 96.0, n * 0.4)
+				"x2" if speed else "+" + full_num(oc), state, _small("Game speed, forever") if speed else null, 206.0, 96.0, n * 0.4)
 			if owned:
 				b.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			else:
@@ -1970,7 +1981,7 @@ func _fill_crystals_clean() -> void:
 		var extra: Control = null
 		if bonus > 0:
 			extra = UIKit.label("+%d%% bonus" % bonus, 12, UIKit.GOLD, HORIZONTAL_ALIGNMENT_CENTER)
-		var b := _item_square(crystal_pile(amount), "Best" if String(p[1]).begins_with("best") else "", UIKit.num(amount), _state_pill(String(p[2]), "plain", null, UIKit.TEXT), extra, 176.0, 66.0, n * 0.25)
+		var b := _item_square(crystal_pile(amount), "Best" if String(p[1]).begins_with("best") else "", full_num(amount), _state_pill(String(p[2]), "plain", null, UIKit.TEXT), extra, 176.0, 66.0, n * 0.25)
 		b.pressed.connect(soon)
 		g.add_child(b)
 		n += 1
@@ -2301,7 +2312,7 @@ func _fill_sale() -> void:
 			var season_on := Season.open(d)
 			dstate = _state_pill("Track full" if season_on else "Stage %d" % Season.SEASON_FROM, "plain", null if season_on else UIKit.ic("ui_padlock"), UIKit.SOFT)
 		else:
-			dstate = _state_pill(UIKit.num(int(dl.cost)), "plain", cur_icon, UIKit.TEXT if can else Color(1.0, 0.55, 0.55))
+			dstate = _state_pill(full_num(int(dl.cost)), "plain", cur_icon, UIKit.TEXT if can else Color(1.0, 0.55, 0.55))
 		var dsq := _item_square(UIKit.ic(String(dl.icon), "ic_gift"), String(dl.name), "", dstate, _sale_tag(dl), 196.0, 62.0, di * 0.3, gone or shut)
 		dsq.pressed.connect(func():
 			d = Progress.read()
@@ -2324,7 +2335,7 @@ func _sale_tag(dl: Dictionary) -> HBoxContainer:
 	var off := UIKit.chip("-%d%%" % Deals.off_percent(dl), UIKit.GOLD)
 	off.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	h.add_child(off)
-	h.add_child(UIKit.label("was %s" % UIKit.num(int(dl.was)), 11, UIKit.MUTED))
+	h.add_child(UIKit.label("was %s" % full_num(int(dl.was)), 11, UIKit.MUTED))
 	return h
 
 # Supplies > Coin packs: six coin packs three across (crystals), then the Speed Pack as one wide card
@@ -2338,7 +2349,7 @@ func _fill_coins(crystals: int) -> void:
 		if String(oo.id) == "speed":
 			continue
 		var oc: int = int(Dictionary(oo.get("reward", {})).get("coins", 0))
-		var b := _item_square(UIKit.ic("coins_%d" % coin_pile(oc), "ic_coin"), "", "+" + UIKit.num(oc), _price_pill(int(oo.price), crystals >= int(oo.price)),
+		var b := _item_square(UIKit.ic("coins_%d" % coin_pile(oc), "ic_coin"), "", "+" + full_num(oc), _price_pill(int(oo.price), crystals >= int(oo.price)),
 			_small(String(oo.name)), 176.0, 62.0, n * 0.25)
 		b.pressed.connect(func(): _buy(oo))
 		cg.add_child(b)
@@ -2692,7 +2703,7 @@ func _stage_offer_card(stage: int) -> Button:
 	if shards > 0:
 		rr.add_child(UIKit.iconed(UIKit.ic("mat_shard", "ic_shard"), str(shards), 12, UIKit.TEXT, 18.0))
 	v.add_child(rr)
-	v.add_child(UIKit.label("Worth %s crystals" % UIKit.num(int(o.was)), 11, UIKit.SOFT))
+	v.add_child(UIKit.label("Worth %s crystals" % full_num(int(o.was)), 11, UIKit.SOFT))
 	h.add_child(v)
 	# REAL MONEY ONLY (2026-12-04): the price is a store price, as on the crystal packs; until Google Play billing is
 	# wired in a tap says so, as theirs does (the billing path will call StageOffers.buy to deliver it)
