@@ -28,6 +28,8 @@ extends SceneTree
 #               kit is the one for the trial's base stage, ranks below it already won
 #   SIM_KIT_PLUS n: the auto kit of a player n stages further on (a stronger player, dev144)
 #   SIM_ELITE_MODE=1: play the stages in Elite (dev166; no more editing this file for it)
+#   SIM_HEAT=n: play the stages at Heat n (heat.gd; the planet counted as cleared by a player whose best stage is
+#               SIM_HEAT_TOP, default 60). A stage-60 kit on planet 1: SIM_STAGES=10 SIM_KIT=auto SIM_KIT_PLUS=50
 #   SIM_WAYS=0: the enemy families lose their own habits (battle FAMILY_WAYS); each run prints a "ways:" line of how often each happened
 #   SIM_WAYS_OFF=hive,scrap,magma,crystal,plasma,sentinel: only those families lose their habit (to weigh one alone)
 #   SIM_BRAINS=0: the ENEMY BRAINS off (battle.gd: sidestep, flank, leader, aim, bearer; REVIEW-enemy-brains.md);
@@ -231,6 +233,13 @@ func _write_save(stage: int) -> void:
 			d["horde"] = {"v": Horde.V, "best": int(OS.get_environment("SIM_HORDE_BEST"))}
 		if OS.get_environment("SIM_RUSH_BEST") != "":
 			d["bossrush"] = {"v": BossRush.V, "n": int(OS.get_environment("SIM_RUSH_BEST")), "t": 600.0}
+	# SIM_HEAT=n (heat.gd): the stage at Heat n, played by a player whose best cleared stage is SIM_HEAT_TOP (60): the
+	# planet counts as cleared, steps below n as cleared, n chosen. Pair it with SIM_KIT_PLUS for a stage-60 kit on an
+	# early planet (stage 10 + SIM_KIT_PLUS=50). Heat.SIM forces the step in the fight itself.
+	if Heat.SIM >= 0:
+		var htop := int(OS.get_environment("SIM_HEAT_TOP")) if OS.get_environment("SIM_HEAT_TOP") != "" else StageData.MAX_STAGE
+		d["stage_unlocked"] = maxi(int(d.get("stage_unlocked", 1)), htop + 1)
+		d["heat"] = {str(Heat.planet_of(stage)): {"best": maxi(Heat.SIM - 1, 0), "pick": Heat.SIM}}
 	for kv in OS.get_environment("SIM_SAVE").split(",", false):   # SIM_SAVE="event_theme_test=glass_arsenal,daily_test=open_sky": extra save keys (text values)
 		d[kv.get_slice("=", 0)] = kv.get_slice("=", 1)
 	if promo >= 0:

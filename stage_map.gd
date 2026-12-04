@@ -895,6 +895,8 @@ func _draw_banner(a: int) -> void:
 	hx += _font.get_string_size("weak to", HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x + 5.0
 	if wk != null:
 		_cv.draw_texture_rect(wk, Rect2(hx, y + 13.0, 17.0, 17.0), false, Color(1, 1, 1, al))
+	if _heat_on(a):   # HEAT: the planet's dial once all its stages are cleared (tap it: _open_heat)
+		_draw_heat_chip(a)
 	_cv.draw_string(_title_font, Vector2(x, y + 56.0), String(StageData.AREAS[a].name).to_upper(), HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 200.0, 23, Color(1, 1, 1, al))
 	# who lives here: the family's five faces (dark shapes on a planet not reached yet)
 	var fam := _family(a)
@@ -1064,6 +1066,11 @@ func _on_trail_input(ev: InputEvent) -> void:
 	_tap_at(ev.position)
 
 func _tap_at(at: Vector2) -> void:
+	for ha in StageData.AREAS.size():   # HEAT: the chip on a cleared planet's banner
+		if _heat_on(ha) and _heat_chip_rect(ha).grow(8.0).has_point(at):
+			Sfx.play("tap")
+			_open_heat(ha)
+			return
 	for pd in _pods:
 		if at.distance_to(pd.pos) < 28.0:
 			_claim_chest(int(pd.a))
@@ -1268,6 +1275,8 @@ func _open_card(s: int) -> void:
 				oc.add_child(UIKit.iconed(_tex.get("padlock"), op.left(1).to_upper() + op.substr(1), 12, GOLD, 12.0))
 				rw.add_child(oc)
 			v.add_child(rw)
+	if _heat_on(a):   # HEAT: the planet's dial, right above PLAY (the whole planet plays at it)
+		v.add_child(_heat_stepper(a, true, func(): pass))
 	var cost := 0 if DevTools.on else Energy.cost(elite, s)
 	var play := UIKit.gold_button("PLAY" if cost <= 0 else "PLAY   ·   %d %s" % [cost, Energy.WORD.to_lower()], 18)
 	play.custom_minimum_size = Vector2(0, 52)
@@ -1465,3 +1474,190 @@ func _dbg_stage(s) -> void:   # show stage s (scroll there, no glide)
 func _dbg_tap(s) -> void:   # tap stage s as a finger would (the dip, then the sheet)
 	_dbg_stage(s)
 	_tap_at(_node_pos(int(s)))
+
+func _dbg_heat(a) -> void:   # capture hook: the Heat sheet of planet a (CAP_CALL="_dbg_heat|0")
+	_dbg_stage(Heat.boss_stage(int(a)) - 9)
+	_open_heat(int(a))
+
+# ==== HEAT (LONGEVITY-MAP.md item 6; the rules in heat.gd) ====
+# A planet whose ten stages are all cleared shows a HEAT chip on its banner (the step chosen, then its badges).
+# A tap opens the Heat sheet: the step (- n +), what it does (like which stage, its twists, its pay), what its
+# first clear pays, the two badges, and one gold PLAY on the planet's boss stage, the stage that clears a step.
+# The stage sheet of any stage of that planet carries the same - n + row above its PLAY.
+var _heat_sb: StyleBoxFlat = null
+
+func _heat_on(a: int) -> bool:
+	return not elite and Heat.cleared(_d, a)
+
+func _heat_text(a: int) -> String:
+	var h := Heat.pick(_d, a)
+	return ("HEAT %d" % h) if h > 0 else "HEAT"
+
+# the chip right of "weak to" on the banner's top line
+func _heat_chip_rect(a: int) -> Rect2:
+	var r := _banner_rect(a)
+	var x := r.position.x + 18.0 + _font.get_string_size("PLANET %d" % (a + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x + 12.0
+	x += _font.get_string_size("weak to", HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x + 5.0 + 17.0 + 12.0
+	var w := _title_font.get_string_size(_heat_text(a), HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x + 22.0
+	return Rect2(x, r.position.y + 10.0, w, 22.0)
+
+func _draw_heat_chip(a: int) -> void:
+	if _heat_sb == null:
+		_heat_sb = StyleBoxFlat.new()
+		_heat_sb.set_corner_radius_all(11)
+		_heat_sb.set_border_width_all(1)
+		_heat_sb.anti_aliasing = true
+	var rc := _heat_chip_rect(a)
+	var on := Heat.pick(_d, a) > 0
+	_heat_sb.bg_color = Color(Heat.COL, 0.22 if on else 0.1)
+	_heat_sb.border_color = Color(Heat.COL, 0.85 if on else 0.5)
+	_cv.draw_style_box(_heat_sb, rc)
+	if on:   # the lit top edge (rule 7: no flat chip)
+		_cv.draw_line(rc.position + Vector2(9.0, 1.5), Vector2(rc.end.x - 9.0, rc.position.y + 1.5), Color(Heat.COL.lightened(0.5), 0.5), 1.0, true)
+	_cv.draw_string(_title_font, Vector2(rc.position.x + 11.0, rc.position.y + 16.0), _heat_text(a), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Heat.COL.lightened(0.25) if on else Color(Heat.COL, 0.85))
+	for i in Heat.badges(_d, a):   # Heat 5 and Heat 10 cleared (placeholder trophies until Luna's Heat badges)
+		var bt: Texture2D = UIKit.ic(Heat.badge_icon(int(Heat.BADGES[i])))
+		if bt != null:
+			_cv.draw_texture_rect(bt, Rect2(rc.end.x + 5.0 + i * 21.0, rc.position.y + 1.0, 20.0, 20.0), false)
+
+# the - n + row; `compact` = the stage sheet's slim row. on_change runs after a step is picked and saved.
+func _heat_stepper(a: int, compact: bool, on_change: Callable) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 10)
+	if compact:
+		var hl := UIKit.title("HEAT", 15, Heat.COL)
+		hl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		row.add_child(hl)
+	var minus := UIKit.ghost_button("−", 20 if compact else 24)
+	var plus := UIKit.ghost_button("+", 20 if compact else 24)
+	var bsz := Vector2(46, 38) if compact else Vector2(58, 48)
+	minus.custom_minimum_size = bsz
+	plus.custom_minimum_size = bsz
+	var num := UIKit.title("", 22 if compact else 34, Heat.COL, HORIZONTAL_ALIGNMENT_CENTER)
+	num.custom_minimum_size = Vector2(56 if compact else 96, 0)
+	num.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var tw := HBoxContainer.new()   # (compact) the step's twist icons, beside it
+	tw.add_theme_constant_override("separation", 4)
+	var paint := func() -> void:
+		var h := Heat.pick(_d, a)
+		num.text = str(h) if h > 0 else "OFF"
+		minus.disabled = h <= 0
+		plus.disabled = h >= Heat.top_pick(_d, a)
+		minus.modulate.a = 0.35 if minus.disabled else 1.0
+		plus.modulate.a = 0.35 if plus.disabled else 1.0
+		for c in tw.get_children():
+			c.queue_free()
+		if compact:
+			for m in Heat.mods(h):
+				var ti := TextureRect.new()
+				ti.texture = Promotion.mod_icon(String(m))
+				ti.custom_minimum_size = Vector2(22, 22)
+				ti.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+				ti.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+				ti.modulate = Promotion.BAD_COL
+				ti.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+				tw.add_child(ti)
+	var go_step := func(dn: int) -> void:
+		var d := Progress.read()
+		Heat.set_pick(d, a, Heat.pick(d, a) + dn)
+		Progress.write(d)
+		_d = d
+		Sfx.play("tap")
+		paint.call()
+		_redraw_planet(a)
+		on_change.call()
+	minus.pressed.connect(func(): go_step.call(-1))
+	plus.pressed.connect(func(): go_step.call(1))
+	row.add_child(minus)
+	row.add_child(num)
+	row.add_child(plus)
+	if compact:
+		row.add_child(tw)
+	paint.call()
+	return row
+
+# THE HEAT SHEET of planet a
+func _open_heat(a: int) -> void:
+	var v := _sheet()
+	var head := VBoxContainer.new()
+	head.add_theme_constant_override("separation", 2)
+	head.add_child(UIKit.label(String(StageData.AREAS[a].name), 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
+	head.add_child(UIKit.title("HEAT", 22, Heat.COL, HORIZONTAL_ALIGNMENT_CENTER))
+	v.add_child(head)
+	var info := VBoxContainer.new()
+	info.add_theme_constant_override("separation", 10)
+	var fill := func() -> void:
+		_heat_info(info, a)
+	v.add_child(_heat_stepper(a, false, fill))
+	v.add_child(info)
+	fill.call()
+	var boss := Heat.boss_stage(a)
+	var cost := 0 if DevTools.on else Energy.cost(false, boss)
+	var play := UIKit.gold_button(("PLAY STAGE %d" % boss) if cost <= 0 else "PLAY STAGE %d   ·   %d %s" % [boss, cost, Energy.WORD.to_lower()], 18)
+	play.custom_minimum_size = Vector2(0, 52)
+	play.pressed.connect(func():
+		_select(boss)
+		if Energy.try_play(self, false, boss):
+			_leave("res://battle.tscn"))
+	v.add_child(play)
+
+# what the picked step does, what its first clear pays, the two badges
+func _heat_info(box: VBoxContainer, a: int) -> void:
+	for c in box.get_children():
+		c.queue_free()
+	var h := Heat.pick(_d, a)
+	var bst := Heat.best(_d, a)
+	var boss := Heat.boss_stage(a)
+	var card := PanelContainer.new()
+	var cs := UIKit.box(UIKit.CARD_HI, Color(Heat.COL, 0.35 if h > 0 else 0.0), 16)
+	cs.content_margin_left = 14
+	cs.content_margin_right = 14
+	cs.content_margin_top = 10
+	cs.content_margin_bottom = 10
+	card.add_theme_stylebox_override("panel", cs)
+	var cv := VBoxContainer.new()
+	cv.add_theme_constant_override("separation", 8)
+	card.add_child(cv)
+	box.add_child(card)
+	if h <= 0:
+		cv.add_child(UIKit.label("More enemies, more pay", 13, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
+	else:
+		var chips := HBoxContainer.new()
+		chips.alignment = BoxContainer.ALIGNMENT_CENTER
+		chips.add_theme_constant_override("separation", 8)
+		chips.add_child(UIKit.chip("More enemies", Heat.COL))
+		chips.add_child(UIKit.chip(Heat.like_text(boss, h, Heat.top(_d)), UIKit.CYAN))
+		chips.add_child(UIKit.chip("Pay x%s" % String.num(Heat.pay(h), 1), UIKit.GOLD))
+		cv.add_child(chips)
+		var mods := Heat.mods(h)
+		if not mods.is_empty():
+			cv.add_child(Promotion.mods_row(mods, 11, 18.0, false, true))
+	# the step's first clear
+	var fr := HBoxContainer.new()
+	fr.alignment = BoxContainer.ALIGNMENT_CENTER
+	fr.add_theme_constant_override("separation", 8)
+	if h > bst:
+		fr.add_child(UIKit.label("First clear", 12, UIKit.SOFT))
+		var rw := Heat.first_reward(h)
+		for k in rw:
+			var pc := PanelContainer.new()
+			pc.add_theme_stylebox_override("panel", UIKit.pill(Color(UIKit.GOLD, 0.14), 11, Vector2(8, 3)))
+			pc.add_child(UIKit.iconed(Materials.icon(String(k)), "+%d" % int(rw[k]), 12, UIKit.TEXT, 18.0))
+			fr.add_child(pc)
+		box.add_child(fr)
+		box.add_child(UIKit.label("Beat stage %d at Heat %d" % [boss, h], 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
+	elif h > 0:
+		fr.add_child(UIKit.label("Cleared", 13, GREEN))
+		fr.add_child(UIKit.label("✓", 15, GREEN))
+		box.add_child(fr)
+	# the planet's two badges, lit when earned
+	var br := HBoxContainer.new()
+	br.alignment = BoxContainer.ALIGNMENT_CENTER
+	br.add_theme_constant_override("separation", 18)
+	for b in Heat.BADGES:
+		var got := bst >= int(b)
+		var bi := UIKit.iconed(UIKit.ic(Heat.badge_icon(int(b))), "Heat %d" % int(b), 12, UIKit.TEXT if got else UIKit.SOFT, 26.0)
+		bi.modulate.a = 1.0 if got else 0.4
+		br.add_child(bi)
+	box.add_child(br)
