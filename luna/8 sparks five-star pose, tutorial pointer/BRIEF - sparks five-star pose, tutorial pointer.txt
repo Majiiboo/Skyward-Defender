@@ -1,0 +1,23 @@
+JOB 8: SPARKS'S FIVE-STAR POSE, AND A NEW TUTORIAL POINTER
+
+Hi Luna! Two small things. Same rules as always: each picture on its own 1024 x 1024 canvas, plain black
+background, nothing touching an edge, nothing as dark as the background. References are in "references".
+
+1. sparks_t3_pose.png
+   Sparks's five-star showcase pose came out as a TALL robot with long arms and legs ("sparks five-star pose NOW").
+   Please paint it again as the CHIBI Sparks of his five-star look ("sparks five-star, his real proportions"):
+   a huge round head (about as big as his whole body), the three glowing antenna bulbs, the big green eye, short
+   round body, short stubby arms and legs, his backpack battery with copper coils, polished silver armour with
+   the green lightning lines and patches. Use a lively showcase pose like his one-star pose (one arm up with a
+   blaster crackling green, the other blaster ready). Full body, feet visible, seen from the front, slightly
+   from below. Painted colours.
+
+2. tutorial_pointer.png
+   The game's tutorial pointer is a plain white cartoon glove ("tutorial pointer NOW"). Please paint a new one that
+   fits the game: a small armoured sci-fi glove (dark gunmetal with a thin cyan lit edge, like the heroes' armour)
+   with the index finger pointing straight DOWN, a soft cyan glow at the fingertip. Clean silhouette, readable when
+   small (it is shown about 60 pixels tall). Painted colours.
+   Also tutorial_pointer_tap.png: the same glove pressing down a little (finger slightly bent, fingertip glow
+   brighter), for the tap animation.
+
+Order: 1, then 2. Thank you!
