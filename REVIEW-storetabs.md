@@ -79,3 +79,17 @@ After (stage_offers.gd):
   `StageOffers.buy`.
 - The price ladder is my pick (taste question for Rudy: cheaper at the top end, or a $6.99/$7.99 step for 55-60?).
 - tools/dev/economy_check.gd was edited (stage offers are no longer a crystal sink) but not run.
+
+## Fixed after review
+
+- "Where do I get this" sent parts and specialty items to Store > Supplies > Coins (the sub-tab a plain
+  Supplies link opens), a page without the item. Now sources.gd names the sub-tab that sells it
+  ("supply_kind" meta: Parts for Alloy / Cell / Core, Special for Essences / Barrel / Rotor / Lens) and store.gd
+  opens that sub-tab by name, so the link stays right whether the Workshop (and so Parts) is open or not. The coin
+  pack line still opens Coins. Checked headless: each item's Go link carries the right name.
+- tools/dev/capture.gd: CAP_META now also takes a name (`supply_kind=Parts`), not only numbers.
+- Pictures in captures_review/storetabsfix/ (480x1040 and 480x960): before_* = what the old link showed (Coins),
+  parts_* and special_* = the new links land on the page with the item.
+- Left as it was: with the Workshop still closed, a part has no Parts sub-tab to show it, so its link falls back to
+  Coins (as before; the part is not on sale then).
+- SMOKE OK; MODES OK 78 of 78 (own save folder skybound_sim_storetabsfix).

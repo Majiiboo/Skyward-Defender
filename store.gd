@@ -376,7 +376,7 @@ func _build() -> void:
 	col.add_child(top)
 	# Home's Gifts / Starter / Chest buttons can ask for a tab ("store_tab" meta on the tree root)
 	var deep := false   # opened by a link to a tab or a section: that list opens at its top
-	for mk in ["store_tab", "offers_tab", "shop_tab", "supply_tab"]:
+	for mk in ["store_tab", "offers_tab", "shop_tab", "supply_tab", "supply_kind"]:
 		deep = deep or get_tree().root.has_meta(mk)
 	if get_tree().root.has_meta("store_tab"):
 		tab = int(get_tree().root.get_meta("store_tab"))
@@ -390,6 +390,9 @@ func _build() -> void:
 	if get_tree().root.has_meta("supply_tab"):   # ... and for a Supplies section (captures use it)
 		_supply_tab = int(get_tree().root.get_meta("supply_tab"))
 		get_tree().root.remove_meta("supply_tab")
+	if get_tree().root.has_meta("supply_kind"):   # ... or by its name ("Parts" / "Special": sources.gd's Go button)
+		_supply_kind = String(get_tree().root.get_meta("supply_kind"))
+		get_tree().root.remove_meta("supply_kind")
 	tab = clampi(tab, 0, TAB_NAMES.size() - 1)
 	var hide_tabs: Array = []   # a tab with nothing in it yet is hidden, not greyed (2026-12-02)
 	if Skins.store_items(d).is_empty():
@@ -2167,6 +2170,7 @@ func _dbg_chest(t) -> void:
 #   EVENT     the event store: tokens from the weekly event traded for items (Events.SHOP).
 var _offers_tab := 0
 var _supply_tab := 0
+var _supply_kind := ""   # a Supplies sub-tab asked for by name ("supply_kind" root meta), applied once
 
 func _fill_main() -> void:
 	_gold_pod = false   # a pod whose FREE is ready takes the gold ahead of the gift and the 30-day prize above it
@@ -2187,6 +2191,9 @@ func _fill_supplies() -> void:
 	if Unlocks.open(d, "workshop"):   # parts once the Workshop is open
 		names.insert(1, "Parts")
 		lists.insert(1, PART_DEALS)
+	if _supply_kind != "":   # a link asked for a section by name (the index moves when Parts is hidden)
+		_supply_tab = maxi(names.find(_supply_kind), 0)
+		_supply_kind = ""
 	_supply_tab = clampi(_supply_tab, 0, names.size() - 1)
 	var srow := UIKit.sub_tabs(names, _supply_tab, func(i): var sd := signi(i - _supply_tab); _supply_tab = i; _fill("sub", sd))
 	_page.add_child(srow)

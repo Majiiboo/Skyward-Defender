@@ -371,12 +371,19 @@ static func _build(id: String) -> Array:
 	if sold:
 		add.call("Store, Supplies: coin packs for crystals", GO_SUPPLIES)
 		sold = false
-	for group in [store.PART_DEALS, store.KEY_DEALS, store.SPECIALTY]:
+	var sub := ""   # the Supplies sub-tab that sells it, by name (store.gd _fill_supplies: Coins / Parts / Special)
+	for gi in 3:
+		var group: Array = [store.PART_DEALS, store.KEY_DEALS, store.SPECIALTY][gi]
 		for it in group:
 			if String(it.kind) == id or (String(it.kind) == "ess" and is_ess and not _planets_weak(el).is_empty()):
 				sold = true
+				if sub == "":
+					sub = ["Parts", "", "Special"][gi]
 	if sold:
-		add.call("Store, Supplies: %d crystals each%s" % [int(Parts.kind(id).crystals), " (with the %s picked on Home)" % String(_planets_weak(el)[0]) if is_ess else ""], GO_SUPPLIES)
+		var go_sub: Dictionary = GO_SUPPLIES.duplicate(true)
+		if sub != "":
+			go_sub.meta["supply_kind"] = sub
+		add.call("Store, Supplies: %d crystals each%s" % [int(Parts.kind(id).crystals), " (with the %s picked on Home)" % String(_planets_weak(el)[0]) if is_ess else ""], go_sub)
 	# ---- quests, the season, the rest
 	var season_free: Array = []
 	var season_prem: Array = []
