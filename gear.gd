@@ -5877,7 +5877,7 @@ func _dbg_wupgrade() -> void:
 const LIVE_ON_PAGE := false   # the weapon firing at a target ON the page (WeaponShow.shot): moved into the Try window
 
 func _try_button() -> Button:
-	var b := UIKit.ghost_button("▶  Try", 12)
+	var b := UIKit.ghost_button("▶  Preview", 12)   # Rudy 2026-12-04: you watch it, you do not play it
 	b.custom_minimum_size = Vector2(76, 34)
 	UIKit.tap_tall(b, 44.0, 34.0)   # a 44 px finger area, drawn 34 as before (size check 2026-12-03)
 	return b

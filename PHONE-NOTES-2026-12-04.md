@@ -38,5 +38,5 @@ Item 8 is a plan waiting for Rudy. Items 10 and 11 are still open.
    - [x] In the next build: one beacon now gives Legendary 1% (was 2%) and Epic 5% (was 8%); the open-10 bonus
      Legendary 3% (was 6%) and Epic 23% (was 34%); the free Legendary from the luck counter comes every 100 opens
      (was 50). The odds screen shows the new numbers.
-10. **Rook's basic outfit:** his cape is see-through in some areas (transparent patches).
-11. **Weapons page:** the "Try" button should say "Preview" (you watch it, you do not play it).
+10. **[in the next build: Rook and Nyx re-cut]** **Rook's basic outfit:** his cape is see-through in some areas (transparent patches).
+11. **[in the next build]** **Weapons page:** the "Try" button should say "Preview" (you watch it, you do not play it).
