@@ -188,7 +188,7 @@ of each REVIEW file. Decided 2026-12-01: healing from a building, drone or card 
   (every shared control and motion helper), flow.gd (page changes), nav_dock.gd + nav_icon.gd,
   home_prop.gd (the pod that opens), chest_reveal.gd, moment.gd, hints.gd, commander.gd,
   goals.gd (the next goal on Home), unlocks.gd (what opens when), whats_new.gd, welcome.gd.
-- Modes: campaign.gd, bounties.gd, runs.gd + run_map.gd + route_cards.gd (Expedition),
+- Modes: campaign.gd, bounties.gd, runs.gd + run_map.gd + route_cards.gd (Expedition; exp_land.gd = Expedition 1 landed on Luna's painted map, REVIEW-exp1land.md),
   horde.gd, bossrush.gd, promotion.gd (ranks, element trials, daily, MODS), events.gd.
 - Economy: progress.gd (quests, grant), energy.gd (power), patrol.gd, deals.gd,
   stage_offers.gd, spin.gd, monthly.gd, season.gd, codex.gd.
