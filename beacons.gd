@@ -110,6 +110,20 @@ static func featured(save: Dictionary) -> String:
 		return ""
 	return Events.featured()
 
+# whether the featured hero's doubling changes any share (a rarity whose results go to him alone - Ember, the only
+# Legendary - doubles nothing, so the odds drawer does not claim it)
+static func featured_doubles(save: Dictionary) -> bool:
+	var fe := featured(save)
+	if fe == "":
+		return false
+	var pl := pool(save, Heroes.rarity(fe))
+	if pl.size() < 2:
+		return false
+	for e in pl:
+		if String(e[0]) == fe:
+			return true
+	return false
+
 # ------------------------------------------------------------------ who gets a result (rules 1-4)
 static func of_rarity(r: int) -> Array:
 	var out: Array = []

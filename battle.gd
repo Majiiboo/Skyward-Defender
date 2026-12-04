@@ -3682,6 +3682,7 @@ func _kill(e: Dictionary) -> void:
 	if _is_boss(e):
 		hitstop = 0.18
 		shake = maxf(shake, 0.8)
+		_escorts_go_with(e)
 	elif int(def.xp_tier) >= 1:
 		hitstop = maxf(hitstop, 0.05)
 	pass   # (a shout text stood here: trimmed, Rudy 2026-11-18: less clutter)
@@ -8410,7 +8411,12 @@ func _update_wing(delta: float) -> void:
 # an ability that runs for a while on _ult_live / _ult_kind (only one such move can run at a time): Rook's Volley
 # (and any hero without his own branch in _ability_effect), Hollow's Phase Storm, Orbit's Night Watch, Mirage's Mirror Image
 static func _timed_move(hid: String) -> bool:
-	return not ["sparks", "frost", "nyx", "ember", "gizmo", "tundra", "inkwell", "blaze"].has(hid)
+	return Heroes.timed_ability(hid)
+
+# Long Burst on an ability that strikes at once: its strength and what it leaves behind (x _hc_long); 1 for a timed
+# move (that one runs longer on _ult_live instead) and for a wingmate's assist (the chip is the duty hero's)
+func _ab_long(hid: String, assist: bool) -> float:
+	return 1.0 if assist or _timed_move(hid) else _hc_long
 
 # what an ability does (the hero on duty, or the wingmate's assist)
 func _ability_effect(hid: String, assist: bool) -> void:
@@ -8430,6 +8436,10 @@ func _ability_effect(hid: String, assist: bool) -> void:
 	Sfx.play("ab_" + hid, 1.0 if not assist else 1.15)
 	var base := _hero_unit()   # (not the weapon s own shot: with one weapon a hero a launcher s shell is five times a twin pistol s ball, and so were the abilities)
 	var ups: int = _wing_ups if assist else _ult_ups   # ability upgrades bought (Heroes.ABILITY_UPS), in order
+	# Long Burst (a hero chip) on an ability that strikes at once (its timed ones run longer on _ult_live): it hits
+	# harder and what it leaves (freeze, burn, mark, stun, cloud, storm) lasts longer; his own cast only, not an assist
+	var lb: float = _ab_long(hid, assist)
+	base *= lb
 	match hid:
 		"sparks":
 			# Overload: lightning jumps through the nearest bugs (8; 12 with upgrade 1; harder with 2; a stun with 3)
@@ -8440,11 +8450,11 @@ func _ability_effect(hid: String, assist: bool) -> void:
 				zaps.append({"a": from, "b": pool[i].pos, "life": 0.35, "seed": rng.randf() * 100.0})
 				_ult_hit(pool[i], base * (9.0 if ups >= 2 else 7.0))
 				if ups >= 3 and not _is_boss(pool[i]):
-					pool[i].freeze_t = maxf(float(pool[i].get("freeze_t", 0.0)), 1.5)
+					pool[i].freeze_t = maxf(float(pool[i].get("freeze_t", 0.0)), 1.5 * lb)
 				from = pool[i].pos
 		"frost":
 			# Whiteout: every bug freezes solid; a boss is slowed instead (longer with 1; harder with 2; mends the shield with 3)
-			var hold: float = 4.5 if ups >= 1 else 3.0
+			var hold: float = (4.5 if ups >= 1 else 3.0) * lb
 			for e in enemies:
 				if _is_boss(e):
 					e.slow = 0.45
@@ -8470,7 +8480,7 @@ func _ability_effect(hid: String, assist: bool) -> void:
 					downed += 1
 				else:
 					_ult_hit(e, base * 4.0)
-					e.mark_t = 10.0 if ups >= 2 else 6.0
+					e.mark_t = (10.0 if ups >= 2 else 6.0) * lb
 			if ups >= 3 and downed > 0 and not assist:
 				_ult_t = maxf(_ult_t - minf(float(downed), 10.0), 0.0)
 		"ember":
@@ -8482,7 +8492,7 @@ func _ability_effect(hid: String, assist: bool) -> void:
 					continue
 				if ups >= 3:
 					_ult_hit(e, base * 3.0)
-				_ignite(e, 6.0 if ups >= 1 else 4.0, (0.01 if _is_boss(e) else 0.17) * float(e.hp_max))   # (2026-12-02, REVIEW-heroes-balance.md: was 0.03 on a boss, 0.14 on a bug: Ember killed bosses in half the median time and lost the stage 60 waves) (2026-12-03: until then the next stream bolt put it out on a boss at once)
+				_ignite(e, (6.0 if ups >= 1 else 4.0) * lb, (0.01 if _is_boss(e) else 0.17) * float(e.hp_max))   # (2026-12-02, REVIEW-heroes-balance.md: was 0.03 on a boss, 0.14 on a bug: Ember killed bosses in half the median time and lost the stage 60 waves) (2026-12-03: until then the next stream bolt put it out on a boss at once)
 			for i in patches:
 				if _fire_patches.size() < 10:
 					_fire_patches.append({"pos": Vector2(FIELD_W * (0.5 + (float(i) - (patches - 1) * 0.5) * (0.25 if patches == 3 else 0.18)), FIELD_H * 0.42), "life": 4.0, "max": 4.0, "r": 60.0, "ph": rng.randf() * TAU})
@@ -11945,6 +11955,19 @@ func _escort_group(fam: int, n: int) -> void:
 		spawned.append(e)
 		esc_sent += 1
 
+# a boss is down: when no other boss is left alive, her escorts burst with her (they drop their gems, leave nothing
+# behind). Only a planet boss's own burst cleared them before, so after a mini-boss or a young boss died her hunters
+# hung above him for good, out of the dome check, and the stage did not end until each was hunted down (review 2026-12-04)
+func _escorts_go_with(boss: Dictionary) -> void:
+	for o in enemies:
+		if o != boss and _is_boss(o) and float(o.hp) > 0.0 and not o.has("dying"):
+			return
+	for list in [enemies, spawned]:
+		for o in list:
+			if o.has("escort") and float(o.hp) > 0.0:
+				o.hp = 0.0
+				o["boom_kill"] = true
+
 # a hunting escort's move (the "escort" arm of _update_enemies), after its flank curve
 func _escort_step(e: Dictionary, delta: float) -> void:
 	match String(e.state):
@@ -13727,12 +13750,12 @@ func _hk_ability(hid: String, ups: int, base: float, assist: bool) -> void:
 			_ult_kind = "watch"
 			_live_ups = ups
 		"gizmo":    # Junk Storm: scrap rains over the whole sky (4 s; 6 with 1; harder with 2; coins with 3)
-			var jt: float = 6.0 if ups >= 1 else 4.0
+			var jt: float = (6.0 if ups >= 1 else 4.0) * _ab_long(hid, assist)
 			_hk_ab.append({"kind": "junk", "t": jt, "dur": jt, "k": 0.0, "dmg": base * (1.3 if ups >= 2 else 1.0), "coins": ups >= 3, "drops": []})
 		"tundra":   # Avalanche: a wall of snow sweeps up the sky (further with 1; harder with 2; a lasting slow with 3)
 			_hk_ab.append({"kind": "wall", "t": 0.7, "dur": 0.7, "shove": 180.0 if ups >= 1 else 120.0, "dmg": base * (6.0 if ups >= 2 else 3.0), "slow": ups >= 3, "hits": {}})
 		"inkwell":  # Ink Cloud: bugs cannot shoot and are slowed (4 s; 6 with 1; slower with 2; they take more with 3)
-			_ink_t = 6.0 if ups >= 1 else 4.0
+			_ink_t = (6.0 if ups >= 1 else 4.0) * _ab_long(hid, assist)
 			_ink_slow = 0.6 if ups >= 2 else 0.35
 			_ink_vuln = ups >= 3
 			_hk_ab.append({"kind": "ink", "t": _ink_t, "dur": _ink_t})
@@ -13750,9 +13773,9 @@ func _hk_ability(hid: String, ups: int, base: float, assist: bool) -> void:
 					_ult_hit(e, base * 3.0)
 				if not _is_boss(e):
 					e.pos = Vector2(e.pos) + Vector2(0.0, -minf(90.0, maxf(float(e.pos.y) - 30.0, 0.0)))
-					e.freeze_t = maxf(float(e.get("freeze_t", 0.0)), 2.5 if ups >= 1 else 1.5)
+					e.freeze_t = maxf(float(e.get("freeze_t", 0.0)), (2.5 if ups >= 1 else 1.5) * _ab_long(hid, assist))
 				if e.type != "spore":
-					_ignite(e, 4.0, (0.007 if _is_boss(e) else 0.07) * float(e.hp_max) * (2.0 if ups >= 2 else 1.0))   # (a boss 0.015 until 2026-12-02: Blaze killed bosses in 40-60% of the median time, REVIEW-heroes-balance.md)
+					_ignite(e, 4.0 * _ab_long(hid, assist), (0.007 if _is_boss(e) else 0.07) * float(e.hp_max) * (2.0 if ups >= 2 else 1.0))   # (a boss 0.015 until 2026-12-02: Blaze killed bosses in 40-60% of the median time, REVIEW-heroes-balance.md)
 			_hk_ab.append({"kind": "roar", "t": 0.6, "dur": 0.6})
 
 func _hk_tick(delta: float) -> void:

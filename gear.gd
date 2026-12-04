@@ -5304,7 +5304,7 @@ func _hero_chip_sheet(slot: int = -1, pick: String = "-", slide: bool = true) ->
 		top.add_child(pn)
 		top.add_child(UIKit.chip(HeroChips.rarity_name(pick), pcol))
 		iv.add_child(top)
-		var pt := UIKit.label(HeroChips.text(pick) + ".", 13, UIKit.TEXT)
+		var pt := UIKit.label(HeroChips.text_for(pick, id) + ".", 13, UIKit.TEXT)
 		pt.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		iv.add_child(pt)
 		var here: bool = String(row[_hc_slot]) == pick

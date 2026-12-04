@@ -57,6 +57,14 @@ static func chip_name(id: String) -> String:
 static func text(id: String) -> String:
 	return String(def(id).get("text", ""))
 
+# the text for one hero: Long Burst on an ability that strikes at once (Heroes.INSTANT_ABILITY) makes it hit harder
+# and what it leaves last longer (battle.gd _ab_long), and says so
+static func text_for(id: String, hid: String) -> String:
+	if id == "longburst" and hid != "" and not Heroes.timed_ability(hid):
+		var pc := roundi(float(def(id).v) * 100.0)
+		return "His ability hits %d%% harder, its effects last %d%% longer" % [pc, pc]
+	return text(id)
+
 # Luna's own picture when it is in (icons/hchip_<id>.png), else the stand-in
 static func icon_path(id: String) -> String:
 	return "res://icons/hchip_%s.png" % id

@@ -508,3 +508,56 @@ keep the game working. No balance runs, no retuning.
 - Merged main, the hero-chips branch (c03-7) and the boss-escorts branch (c03-1); battle.gd merged with no conflicts.
 - One finding, fixed: the escort clock allocated a fresh Dictionary each frame on boss stages; it now tracks the
   boss by index (see REVIEW-escorts.md). No balance numbers touched (balance is deferred).
+
+## Second review (hero2fix, 4 Dec)
+Merged main and the herofix branch (c03-10) first. Seven findings came in; six were real and are fixed, one was
+already covered by another (the featured line and the wanted line are one fix). No balance numbers were retuned,
+apart from the new early part drops, which fix a soft-lock.
+
+**Fixed**
+- **A new player's weapon got stuck at Lv.5 (soft-lock).** Since step 3, weapon Lv.5 asks for a Scrap Barrel and drone
+  Lv.5 asks for a Rotor. But Barrels only dropped from stage 11 and Rotors from stage 16, and the Forge opens at
+  stage 11. So LEVEL UP read "0/1 Scrap Barrel" for about eight stages. Now (materials.gd stage_drop) Barrels drop from
+  stage 3 and Rotors from stage 6, at the Suit Patch rate (45% a win), with a sure one on a boss stage (two in Elite).
+  This runs until the old roll takes over at stage 11 or 16. Rook's first two Suit Patches now come with the first
+  clears of stages 1 and 2 (his Lv.5 comes on their coins). These rolls are drawn after the others, so the old drops
+  still come out in the same order. Clearing stages 1-10 once pays about 4.7 Barrels on average, and weapon Lv.5-9
+  asks for 7. Pods and replays make up the rest, and the Forge opens at 11. Patrol is unchanged.
+- **The odds drawer hid the open-10 bonus while the stage-20 guarantee waited.** The bonus is still rolled, so its
+  table now always shows. The guarantee is an extra gold line above it: "Also guaranteed: an Uncommon hero (X)".
+- **The odds of the tagged beacons were shown nowhere.** While an Epic- or Legendary-tagged beacon is held, the drawer
+  has its own section ("<name>: 15 shards"). It lists that rarity's heroes with their chance, with the wanted and
+  featured rules applied (Beacons.pool).
+- **False lines in the drawer.** "This week: X's chance is doubled" now shows only when doubling changes a share
+  (Beacons.featured_doubles). Ember is the only Legendary, so his loadout week no longer claims it. The wanted line is
+  worded from the pool itself: "62.5% of his rarity's results go to him", or "All of..." for Ember. Ember stays
+  wantable, so a second Legendary later needs no change.
+- **Picking a wanted hero slid the drawer out and back in on every tap, and rebuilt the Store each time.** The drawer
+  now refills in place (store.gd _beacon_fill). The bay behind it is rebuilt once, when the drawer has gone.
+- **Long Burst did nothing for 8 of the 12 heroes.** Their abilities strike at once (Sparks, Frost, Nyx, Ember, Patch,
+  Tundra, Inkwell, Blaze). For these heroes Long Burst now makes the ability hit 20% harder (battle.gd _ab_long, on
+  `base`). What the ability leaves behind also lasts 20% longer: Frost's freeze, Nyx's mark, Ember's and Blaze's burn,
+  Sparks' and Blaze's stun, Inkwell's cloud and Patch's junk storm. It applies to his own cast only, not a wingmate's
+  assist. The drawer says so for those heroes: "His ability hits 20% harder, its effects last 20% longer"
+  (HeroChips.text_for). The list of timed moves now lives in one place (Heroes.INSTANT_ABILITY / timed_ability).
+- **A mini-boss's escorts stayed after she died.** They hung above the hero for good, and the stage did not end on
+  AUTO. Now every boss kill runs battle.gd _escorts_go_with. When no other boss is left alive, her escorts (and any
+  still flying in) burst with her and drop their gems, as in the planet boss's own burst. The wave's ordinary bugs
+  stay.
+
+**Skipped**
+- None of the seven findings were wrong. The wanted-line half of the featured finding was fixed by wording, not by
+  taking Ember out of the wanted list (see above).
+
+**Checks**: smoke `_check_hero2_review` and the beacon bay check cover each fix. Both are in SMOKE OK.
+modes_check: MODES OK, 78 of 78 (own save folder skybound_sim_hero2fix).
+
+**Not checked / left for later**
+- No fresh-save economy_check or balance_sim was run on the new early drops. The 4.7 Barrels for stages 1-10 are
+  measured by smoke on the drop code alone. Step 8 (balance) should confirm that weapon Lv.10 comes by about
+  stage 10.
+- How much Long Burst is worth on an instant ability (1.2x hits plus 1.2x effects, so Patch's storm is about 1.44x)
+  is a first guess for step 8.
+- Sources ("where do I get this") now also lists stages 1-2 for Suit Patches. These are first clears only, which is
+  the same as how it shows Keycards.
+- Not played by hand, not seen on a phone.

@@ -106,6 +106,7 @@ func _initialize() -> void:
 	_check_night_round2()
 	_check_night_round4()
 	_check_night_round5()
+	_check_hero2_review()
 	_check_gameplay_polish()
 	_check_motion_core()
 	await _check_forge_guide()   # (it waits two frames for the Forge page to build itself)
@@ -2157,7 +2158,7 @@ func _check_hero_line() -> void:
 	var early := 0
 	var mid := 0
 	for i in 200:
-		early += int(Materials.stage_drop(2, false, rng).get("suitpatch", 0))
+		early += int(Materials.stage_drop(2, false, rng, false).get("suitpatch", 0))
 		mid += int(Materials.stage_drop(7, false, rng).get("suitpatch", 0))
 	_expect(early == 0 and mid > 40 and mid < 140, "Suit Patches from stage 3, about every other win (%d / %d in 200)" % [early, mid])
 	var bs := Materials.stage_drop(15, false, rng, false)
@@ -6290,6 +6291,97 @@ func _check_beacon_bay() -> void:
 	await process_frame
 	var sh := st.find_child("BeaconSheet", true, false)
 	_expect(sh != null and sh.find_child("Want_frost", true, false) != null and sh.find_child("Want_ember", true, false) != null and sh.find_child("Want_rook", true, false) == null, "Store: the odds drawer, with the wanted hero picked from Rare and above")
+	# (second review 2026-12-04) the open-10 bonus is always rolled, so its odds always show, the guarantee a line beside
+	# them; a tagged beacon held shows its own pick; a wanted pick refills the drawer in place
+	_expect(sh != null and sh.find_child("BonusOdds", true, false) != null and sh.find_child("GuaranteeLine", true, false) != null, "Store: the guarantee waits, and the bonus odds still show beside it")
+	var tag_box := sh.find_child("TagOdds_beacon_e", true, false) if sh != null else null
+	_expect(tag_box != null and sh.find_child("TagOdds_beacon_l", true, false) == null, "Store: the Epic-tagged beacon held shows which Epic hero it picks, at what chance")
+	var wb := sh.find_child("Want_orbit", true, false) as Button if sh != null else null
+	var had_wb := wb != null
+	if wb != null:
+		wb.pressed.emit()
+		await process_frame
+		await process_frame
+	var sh2 := st.find_child("BeaconSheet", true, false)
+	_expect(had_wb and not is_instance_valid(wb) and sh2 == sh and is_instance_valid(sh) and not sh.has_meta("closing") and Beacons.wanted(Progress.read()) == "orbit" and sh.find_child("Want_orbit", true, false) != null and String((sh.find_child("WantedLine", true, false) as Label).text).contains("%"), "Store: picking a wanted hero refills the open drawer in place (no slide out and in)")
 	st.queue_free()
 	await process_frame
 	Progress.write(keep)
+
+# HERO PROGRESSION, SECOND REVIEW (REVIEW-hero-progression-build.md "Second review", 2026-12-04): each line's first
+# parts drop before they are needed, Long Burst works on an ability that strikes at once, the beacon odds drawer shows
+# every table that is rolled and no false line, and a mini-boss's escorts go with her
+func _check_hero2_review() -> void:
+	# 1. the parts of each line's first levels drop before they are needed
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 42
+	var barrels := 0
+	var rotors := 0
+	for st in range(3, 11):
+		for i in 50:
+			barrels += int(Materials.stage_drop(st, false, rng, false).get("barrel", 0))
+	for st in range(6, 16):
+		for i in 50:
+			rotors += int(Materials.stage_drop(st, false, rng, false).get("rotor", 0))
+	_expect(barrels > 150 and rotors > 150, "parts before they are needed: Scrap Barrels from stage 3 (%d in 400 wins), Rotors from stage 6 (%d in 500)" % [barrels, rotors])
+	_expect(int(Materials.stage_drop(5, false, rng, false).get("barrel", 0)) == 1 and int(Materials.stage_drop(10, false, rng, false).get("rotor", 0)) == 1, "parts before they are needed: a sure Barrel / Rotor on an early boss stage")
+	var none := 0
+	for i in 50:
+		none += int(Materials.stage_drop(2, false, rng, false).get("barrel", 0)) + int(Materials.stage_drop(5, false, rng, false).get("rotor", 0))
+	_expect(none == 0, "parts before they are needed: no Barrel before stage 3, no Rotor before stage 6")
+	_expect(int(Materials.stage_drop(1, false, rng, true).get("suitpatch", 0)) == 1 and int(Materials.stage_drop(2, false, rng, true).get("suitpatch", 0)) == 1 and not Materials.stage_drop(1, false, rng, false).has("suitpatch"), "parts before they are needed: a Suit Patch on the first clears of stages 1 and 2 (Rook's Lv.5 comes on their coins)")
+	# a fresh player who clears stages 1-10 once gets, on average, the Barrels weapon Lv.5-9 ask (1+1+1+2+2 = 7)
+	var need := 0
+	for l in range(5, 10):
+		need += int(Materials.weapon_need(l, "ion").get("barrel", 0))
+	var got := 0.0
+	var r2 := RandomNumberGenerator.new()
+	r2.seed = 9
+	for t in 200:
+		for st in range(1, 11):
+			got += float(Materials.stage_drop(st, false, r2, true).get("barrel", 0)) / 200.0
+	_expect(need == 7 and got > 4.0, "parts before they are needed: stages 1-10 cleared once pay %.1f Barrels on average (Lv.5-9 ask %d; pods and replays the rest)" % [got, need])
+	# 2. Long Burst on an ability that strikes at once
+	var B = load("res://battle.gd")
+	var bn = B.new()
+	bn._hc_long = 1.2
+	_expect(is_equal_approx(bn._ab_long("frost", false), 1.2) and is_equal_approx(bn._ab_long("inkwell", false), 1.2) and is_equal_approx(bn._ab_long("frost", true), 1.0) and is_equal_approx(bn._ab_long("rook", false), 1.0), "Long Burst: an instant ability x1.2 (his own cast), a timed move runs longer instead, an assist untouched")
+	var src := FileAccess.get_file_as_string("res://battle.gd")
+	var ae := src.substr(src.find("func _ability_effect("), 6000)
+	var hk := src.substr(src.find("func _hk_ability("), 4000)
+	_expect(ae.contains("base *= lb") and ae.contains("var hold: float = (4.5 if ups >= 1 else 3.0) * lb") and ae.contains("e.mark_t = (10.0 if ups >= 2 else 6.0) * lb") and hk.contains("_ink_t = (6.0 if ups >= 1 else 4.0) * _ab_long(hid, assist)") and hk.contains("var jt: float = (6.0 if ups >= 1 else 4.0) * _ab_long(hid, assist)"), "Long Burst: the instant abilities hit harder and their freeze, mark, cloud and storm last longer")
+	for hid in Heroes.ORDER:
+		var t := HeroChips.text_for("longburst", String(hid))
+		_expect((t == HeroChips.text("longburst")) == Heroes.timed_ability(String(hid)), "Long Burst says what it does for %s: %s" % [String(hid), t])
+	_expect(Heroes.timed_ability("rook") == B._timed_move("rook") and Heroes.timed_ability("frost") == B._timed_move("frost"), "Long Burst: one list of the timed moves (Heroes.timed_ability)")
+	# 4. a mini-boss's escorts go with her
+	var boss := {"type": "wrecker", "hp": 0.0, "mini": true, "pos": Vector2(240, 200)}
+	var esc1 := {"type": "mite", "hp": 10.0, "escort": true, "esc": true, "pos": Vector2(200, 400)}
+	var esc2 := {"type": "mite", "hp": 10.0, "escort": true, "pos": Vector2(260, 400)}
+	var plain := {"type": "mite", "hp": 10.0, "pos": Vector2(100, 300)}
+	var late := {"type": "mite", "hp": 10.0, "escort": true, "esc": true, "pos": Vector2(-40, 120)}
+	bn.enemies = [boss, esc1, esc2, plain]
+	bn.spawned = [late]
+	bn._escorts_go_with(boss)
+	_expect(float(esc1.hp) == 0.0 and float(esc2.hp) == 0.0 and float(late.hp) == 0.0 and esc1.get("boom_kill", false) and float(plain.hp) == 10.0, "a mini-boss down: her escorts burst with her (and the one still coming in), the wave's own bugs stay")
+	var other := {"type": "hive_mother", "hp": 50.0, "pos": Vector2(240, 150)}
+	var esc3 := {"type": "mite", "hp": 10.0, "escort": true, "esc": true, "pos": Vector2(200, 400)}
+	bn.enemies = [boss, other, esc3]
+	bn.spawned = []
+	bn._escorts_go_with(boss)
+	_expect(float(esc3.hp) == 10.0, "a boss down while another boss still fights: the escorts stay")
+	var kl := src.substr(src.find("func _kill(e: Dictionary)"), 6000)
+	_expect(kl.contains("_escorts_go_with(e)"), "every boss kill (a mini-boss too) runs the escort release")
+	bn.free()
+	# 3. the beacon odds: the featured line only where doubling changes a share
+	var fs := {"stage_unlocked": 30, "hero": {"selected": "rook", "owned": ["rook"]}}
+	var fe := Beacons.featured(fs)
+	if fe != "":
+		var many := Beacons.pool(fs, Heroes.rarity(fe)).size() >= 2
+		_expect(Beacons.featured_doubles(fs) == many, "beacons: 'chance is doubled' only when it changes a share (%s, %d in his rarity)" % [fe, Beacons.pool(fs, Heroes.rarity(fe)).size()])
+	var w1 := {"stage_unlocked": 30, "beacon": {"wanted": "ember"}}
+	var STORE = load("res://store.gd")
+	_expect(String(STORE._beacon_wanted_line(w1)) == "All of his rarity's results go to him", "beacons: the wanted line for Ember (the only Legendary) says all, not half")
+	var w2 := {"stage_unlocked": 30, "beacon": {"wanted": "frost"}}
+	_expect(String(STORE._beacon_wanted_line(w2)).ends_with("% of his rarity's results go to him"), "beacons: the wanted line for a Rare is worded from the pool (%s)" % String(STORE._beacon_wanted_line(w2)))
+

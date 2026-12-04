@@ -2898,13 +2898,29 @@ func _open_beacons(kind: String, n: int, how: String) -> void:
 	_fill()
 
 # THE ODDS (rule 6) and the wanted hero, in a drawer: each rarity's chance and shards, then each hero's own chance in
-# one open with every rule applied; the open-10's bonus (or the guarantee in its place); the luck counter.
+# one open with every rule applied; the open-10's bonus (always: it is always rolled; the guarantee is a line above
+# it), a tagged beacon's own pick while one is held, and the luck counter. Picking a wanted hero refills the drawer
+# in place (no slide out and in a tap); the bay behind it is rebuilt once, when the drawer has gone.
+var _beacon_dirty := false
+
 func _beacon_sheet() -> void:
 	d = Progress.read()
+	_beacon_dirty = false
 	var sh := UIKit.sheet(self, {"kicker": "Recruit", "title": "Recruit Beacon", "sub": "Only hero shards", "close": "Close", "accent": Color(0.4, 0.82, 1.0)})
 	var layer: Control = sh.layer
 	layer.name = "BeaconSheet"
-	var body: VBoxContainer = sh.body
+	layer.tree_exited.connect(func():
+		if _beacon_dirty and is_inside_tree() and not is_queued_for_deletion():
+			_beacon_dirty = false
+			_fill())
+	_beacon_fill(sh.body)
+
+func _beacon_fill(body: VBoxContainer) -> void:
+	if not is_instance_valid(body):
+		return
+	for c in body.get_children():
+		body.remove_child(c)
+		c.queue_free()
 	body.add_child(UIKit.header("Wanted hero"))
 	var wg := GridContainer.new()
 	wg.name = "WantedGrid"
@@ -2946,12 +2962,13 @@ func _beacon_sheet() -> void:
 			var sv := Progress.read()
 			Beacons.set_wanted(sv, "" if hid == Beacons.wanted(sv) else hid)
 			Progress.write(sv)
-			UIKit.close_sheet(layer)
-			_fill()
-			_beacon_sheet())
+			d = sv
+			_beacon_dirty = true
+			_beacon_fill.call_deferred(body))   # (deferred: this button is one of the children it frees)
 		wg.add_child(t)
 	body.add_child(wg)
-	var wl := UIKit.label("Half of his rarity's results go to him" if w != "" else "Pick one: half of his rarity's results go to him", 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
+	var wl := UIKit.label(_beacon_wanted_line(d), 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
+	wl.name = "WantedLine"
 	wl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.add_child(wl)
 	body.add_child(UIKit.header("Odds of one open"))
@@ -2959,15 +2976,43 @@ func _beacon_sheet() -> void:
 	body.add_child(UIKit.header("Open 10: ten opens and a bonus"))
 	var tgt := Beacons.guarantee_target(d) if Beacons.guarantee_due(d) else ""
 	if tgt != "":
-		body.add_child(UIKit.label("Guaranteed: an Uncommon hero (%s)" % String(Heroes.ROSTER[tgt].name), 13, UIKit.GOLD, HORIZONTAL_ALIGNMENT_CENTER))
-	else:
-		body.add_child(_beacon_odds(Beacons.odds(d, Beacons.BONUS)))
-	var fe := Beacons.featured(d)
-	if fe != "":
-		body.add_child(UIKit.label("This week: %s's chance is doubled" % String(Heroes.ROSTER[fe].name), 12, UIKit.GOLD, HORIZONTAL_ALIGNMENT_CENTER))
+		var gl := UIKit.label("Also guaranteed: an Uncommon hero (%s)" % String(Heroes.ROSTER[tgt].name), 13, UIKit.GOLD, HORIZONTAL_ALIGNMENT_CENTER)
+		gl.name = "GuaranteeLine"
+		gl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		body.add_child(gl)
+	var bo := _beacon_odds(Beacons.odds(d, Beacons.BONUS))
+	bo.name = "BonusOdds"
+	body.add_child(bo)
+	# a tagged beacon's pick (its rarity's heroes, wanted and featured rules applied): shown while one is held
+	for kind in Beacons.TAG:
+		if Beacons.have(d, String(kind)) <= 0:
+			continue
+		var tr := int(Beacons.TAG[kind])
+		var heroes: Array = []
+		for e in Beacons.pool(d, tr):
+			heroes.append([String(e[0]), float(e[1]) * 100.0])
+		body.add_child(UIKit.header("%s: %d shards" % [Beacons.name_of(String(kind)), Beacons.TAG_SHARDS]))
+		var tb := _beacon_odds([{"r": tr, "p": 100.0, "n": Beacons.TAG_SHARDS, "heroes": heroes}])
+		tb.name = "TagOdds_" + String(kind)
+		body.add_child(tb)
+	if Beacons.featured_doubles(d):
+		var fl := UIKit.label("This week: %s's chance is doubled" % String(Heroes.ROSTER[Beacons.featured(d)].name), 12, UIKit.GOLD, HORIZONTAL_ALIGNMENT_CENTER)
+		fl.name = "FeaturedLine"
+		body.add_child(fl)
 	var luck := UIKit.label("Every %d opens: %d shards of a Legendary hero. Next in %d." % [Beacons.LUCK_EVERY, Beacons.LUCK_SHARDS, Beacons.luck_left(d)], 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
 	luck.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.add_child(luck)
+
+# the wanted line, worded from the pool itself (a rarity of one hero: all of it is his)
+static func _beacon_wanted_line(sv: Dictionary) -> String:
+	var w := Beacons.wanted(sv)
+	if w == "":
+		return "Pick one: he gets a bigger share of his rarity's results"
+	for e in Beacons.pool(sv, Heroes.rarity(w)):
+		if String(e[0]) == w:
+			var p := float(e[1]) * 100.0
+			return "All of his rarity's results go to him" if p > 99.5 else "%s%% of his rarity's results go to him" % _pct(p)
+	return "Half of his rarity's results go to him"
 
 # one odds table: a line per rarity ("Rare   20%  ·  6 shards"), then its heroes as small chips with their own chance
 func _beacon_odds(table: Array) -> VBoxContainer:

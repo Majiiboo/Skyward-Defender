@@ -95,6 +95,12 @@ const ABILITIES := {
 }
 const ABILITY_CD := 40.0
 const ABILITY_FLOOR := 0.5   # = battle.gd ABILITY_FLOOR (the base and the Lab at most halve the wait)
+# the abilities that strike at once (no Volley-like run on battle.gd _ult_live): Long Burst (hero_chips.gd) makes
+# theirs hit harder and their effects (freeze, burn, mark, stun, cloud, storm) last longer instead
+const INSTANT_ABILITY := ["sparks", "frost", "nyx", "ember", "gizmo", "tundra", "inkwell", "blaze"]
+
+static func timed_ability(id: String) -> bool:
+	return not INSTANT_ABILITY.has(id)
 
 static func ability_cd(star: int) -> float:
 	return maxf(ABILITY_CD - 2.0 * (star - 1), 22.0)

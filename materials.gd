@@ -355,10 +355,28 @@ static func stage_drop(stage: int, elite: bool, rng: RandomNumberGenerator, firs
 			out["servojoint"] = mult
 		elif rng.randf() < PATCH_CHANCE:
 			out["suitpatch"] = mult
+	# EACH LINE'S FIRST PARTS DROP BEFORE THEY ARE NEEDED (second review, 2026-12-04): Lv.5 of a weapon asks a Scrap
+	# Barrel and of the drone a Rotor (weapon_need / drone_need), but they dropped only from stage 11 / 16 and the
+	# Forge opens at 11, so a new player's weapon sat at Lv.5 '0/1 Scrap Barrel' for about eight stages. Now Barrels
+	# drop from stage 3 and Rotors from the drone's stage at about the Suit Patch rate (a sure one on a boss stage)
+	# until the old rolls above take over; Rook's first Patches come with the first clears of stages 1 and 2.
+	# (Rolled after everything above, so those draws keep their old sequence. First numbers, balance later.)
+	var mult2 := 2 if elite else 1
+	if first and stage < HERO_PARTS_FROM:
+		out["suitpatch"] = 1
+	if stage >= EARLY_BARREL_FROM and stage < 11:
+		if stage % 5 == 0 or rng.randf() < EARLY_PART_CHANCE:
+			out["barrel"] = int(out.get("barrel", 0)) + mult2
+	if stage >= EARLY_ROTOR_FROM and stage < 16:
+		if stage % 5 == 0 or rng.randf() < EARLY_PART_CHANCE:
+			out["rotor"] = int(out.get("rotor", 0)) + mult2
 	return out
 
 const HERO_PARTS_FROM := 3      # the stage from which wins pay Suit Patches
 const PATCH_CHANCE := 0.45      # a win off a boss stage: a Suit Patch this often
+const EARLY_BARREL_FROM := 3    # Scrap Barrels from here (weapon Lv.5 asks one) until the stage-11 roll takes over
+const EARLY_ROTOR_FROM := 6     # Rotors from here (the drone opens at pilot Lv.8, about stage 9: Unlocks.DRONE_STAGE_GUESS)
+const EARLY_PART_CHANCE := 0.45 # a win off a boss stage in those early spans: one this often
 
 # Horde: a barrel and a rotor for every 10 waves survived
 static func horde_drop(waves: int) -> Dictionary:
