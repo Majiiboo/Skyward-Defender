@@ -537,6 +537,10 @@ func _build() -> void:
 		_evolve_btn.custom_minimum_size = Vector2(96, 56)
 		_evolve_btn.visible = false   # ASCEND lives in the LEVEL UP sheet
 		srow.visible = false          # ... and so do the shards and the next perk
+		srow.remove_child(_spare_btn)   # SPARE SHARDS: beside the gold button, where the page still shows (the shard line is hidden here)
+		hrow.add_child(_spare_btn)
+		hrow.move_child(_spare_btn, 0)
+		_spare_btn.custom_minimum_size = Vector2(84, 56)
 		hrow.alignment = BoxContainer.ALIGNMENT_CENTER
 	_hero_panel.add_child(hv)
 	col.add_child(_hero_panel)
@@ -5687,9 +5691,9 @@ func _dbg_hero_chips(slot: String = "-1", pick: String = "-") -> void:
 	_hero_chip_sheet(int(slot), pick)
 
 # capture hook: the chip list for slot 3 on top of the Weapons screen
-func _dbg_chips() -> void:
+func _dbg_chips(slot: String = "2") -> void:   # CAP_CALL="_dbg_chips|3": the round chip slot (Chips.CHIP_SLOT)
 	_weapons_screen()
-	_chip_sheet(get_child(get_child_count() - 1), _hero_id(), gear.equipped["Weapon"], 2)
+	_chip_sheet(get_child(get_child_count() - 1), _hero_id(), gear.equipped["Weapon"], int(slot))
 
 # one price as a small pill: a picture and a number, the number red when you have too few
 func _cost_pill(icon: Texture2D, need: int, have: int) -> Control:
