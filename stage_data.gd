@@ -126,11 +126,13 @@ static func stage_name(stage: int) -> String:
 # autopilot, stage_intel.gd and the simulators read it: "dive" = a kamikaze, "hover" = a shooter). HOW a
 # role is played is the family's own style, read inside that role's code in battle.gd (off with SIM_STYLES=0):
 #   "rush" (a diver): "lock" = stop, red line, dive straight (today's; kept for the Sentinel Lancet), "darts" =
-#     the Hive Stinger's three short darts. Still "lock" until their family is built: the Dart ("missile"),
-#     the Comet ("meteor"), the Dagger ("split"), the Flash ("zigzag").
+#     the Hive Stinger's three short darts, "missile" = the Scrap Dart's curve from a top corner, fixed at launch.
+#     Still "lock" until their family is built: the Comet ("meteor"), the Dagger ("split"), the Flash ("zigzag").
 #   "fire" (a shooter): "aimed" = a straight shot (today's), "lob" = the Hive Spitter's goo in an arc that hurts
-#     only where it lands. To come: "burst" (the Rivet Gun), "mortar", "fan3", "mine", "laser".
-#   "way" (fodder and tanks; none yet): "drone" (the Mite), "conveyor" (the Hulk), "ember", "mirror", "march".
+#     only where it lands, "burst" = the Rivet Gun's three rivets on one line (lands at most once). To come:
+#     "mortar", "fan3", "mine", "laser".
+#   "way" (fodder and tanks): "drone" = the Mite's straight legs and hard stops, "conveyor" = the Hulk straight
+#     down at an even pace (it stops only to Rebuild a Mite from a Junk Bolt). To come: "ember", "mirror", "march".
 const ENEMIES := {
 	"scout":   {"tex": "res://enemies/scout.png",   "size": 34.0, "hp": 1.6, "speed": 62.0, "move": "flit",
 		"xp_tier": 0, "coins": 1, "traits": ["swarm"], "base_dmg": 10.0,
@@ -168,18 +170,18 @@ const ENEMIES := {
 	# THE SCRAP BELT FAMILY (Luna, dev198; queue 17 b): junk machines the bugs built, planet 2 on.
 	# Each takes a Hive role so the moves carry over; "family" = drawn by EnemyRig.draw_machine
 	# (no tex: whole pictures live in enemies/scrap/). Families stack: the bugs never leave.
-	"mite":    {"tex": "", "family": "scrap", "size": 34.0, "hp": 1.8, "speed": 66.0, "move": "flit",
+	"mite":    {"tex": "", "family": "scrap", "size": 34.0, "hp": 1.8, "speed": 66.0, "move": "flit", "way": "drone",
 		"xp_tier": 0, "coins": 1, "traits": ["swarm"], "base_dmg": 10.0,
-		"intro": "A tin-can drone on two rotors. Fast and many: keep firing!", "line": "Fast swarm"},
-	"hulk":    {"tex": "", "family": "scrap", "size": 46.0, "hp": 5.0, "speed": 44.0, "move": "scurve",
+		"intro": "A tin-can drone on two rotors. Straight lines, hard stops: keep firing!", "line": "Fast swarm"},
+	"hulk":    {"tex": "", "family": "scrap", "size": 46.0, "hp": 5.0, "speed": 44.0, "move": "scurve", "way": "conveyor",
 		"xp_tier": 0, "coins": 2, "traits": ["armoured"], "base_dmg": 14.0, "spores": 2, "spawns_on_death": "bolt",
-		"intro": "Hull plates round a reactor. Bursts into Junk Bolts when it dies: shoot those too!", "line": "Tough; bursts into small ones"},
+		"intro": "Builds Mites from Junk Bolts it pulls in. Shoot the bolts, or the Hulk!", "line": "Tough; builds Mites from bolts"},
 	"rivet":   {"tex": "", "family": "scrap", "size": 38.0, "hp": 4.2, "speed": 40.0, "move": "hover",
-		"xp_tier": 0, "coins": 2, "traits": ["shooter"], "fire_every": 3.6, "base_dmg": 14.0, "shot": "rivet", "fire": "aimed",
-		"intro": "Fires rivets at you from its nose gun. Its back pod glows before it shoots: move!"},
+		"xp_tier": 0, "coins": 2, "traits": ["shooter"], "fire_every": 3.6, "base_dmg": 14.0, "shot": "rivet", "fire": "burst",
+		"intro": "Slides, stops, fires three rivets in a line. Its pod glows first: move!"},
 	"dart":    {"tex": "", "family": "scrap", "size": 40.0, "hp": 3.2, "speed": 58.0, "move": "dive",
-		"xp_tier": 1, "coins": 2, "traits": ["fast"], "base_dmg": 14.0, "dive_mult": 2.3, "rush": "lock",
-		"intro": "A missile-drone. Locks on, then dives at your base. Shoot it before it lands!", "line": "Dives at your base"},
+		"xp_tier": 1, "coins": 2, "traits": ["fast"], "base_dmg": 14.0, "dive_mult": 2.3, "rush": "missile",
+		"intro": "A missile from a corner. The pod it swoops at glows: shoot it first!", "line": "Swoops at your base"},
 	"bolt":    {"tex": "", "family": "scrap", "size": 16.0, "hp": 1.2, "speed": 36.0, "move": "spore",
 		"xp_tier": -1, "coins": 0, "traits": ["swarm"], "base_dmg": 5.0, "intro": ""},
 	# the mini-boss: a crane-claw machine that grabs a turret's socket and must be shot off
@@ -190,7 +192,7 @@ const ENEMIES := {
 	"queen":   {"tex": "", "family": "scrap", "name": "Salvage Queen", "size": 120.0, "hp": 64.0, "speed": 22.0, "move": "boss",
 		"xp_tier": 3, "coins": 40, "traits": ["boss", "armoured"], "lay_every": 6.0, "base_dmg": 0.0, "launch_every": 7.0,
 		"spawns": "mite", "launches": "dart",
-		"intro": "Her hold opens to drop Mites. Hit her while it is open!"},
+		"intro": "A crane on a rail. Her hold drops Mites and rebuilds bolts: hit her!"},
 	# THE MAGMA WORLD FAMILY (Luna, 2026-11-10): creatures of black rock and lava, planet 3 on.
 	# Each takes a role the game already knows (EnemyRig.MACHINES draws them from enemies/magma/).
 	"cinder":  {"tex": "", "family": "magma", "name": "Cinder Fly", "size": 34.0, "hp": 1.7, "speed": 70.0, "move": "flit",
@@ -497,6 +499,14 @@ const FAMILY_EASE := [0.5, 0.65, 0.8, 0.9]   # the new family's share on a plane
 const MIX_ALL_FROM := 60   # past the last planet (the endgame: Elite, Boss Rush, Horde climbs) every family mixes
 static var FAMILY_COUNT: Array = _knobs("SIM_FAMILY_COUNT", [1.0, 0.85, 0.78, 0.68, 0.62, 0.9])   # (difficulty pass 2: was 1, 0.9, 0.85, 0.8, 0.8, 0.78; round 2: Sentinel 0.78 -> 0.9, stage 55 won 23 of 24 by hand; Machine, Magma, Crystal, Plasma stages lost the base in waves 6-10; each planet's 5th stage brings its new diver) the share of the Hive count each family sends (its bugs are tougher: StageData.ENEMIES hp)
 const UNIT_FROM := {"rivet": 13, "dart": 15, "spitfire": 23, "comet": 25, "lancer": 32, "spike": 35, "arcer": 42, "flash": 45, "gunner": 52, "lancet": 55}
+# ENEMY STYLES (Rudy 2026-12-04, question 4 of ENEMY-VARIETY-PLAN.md): the Rivet Gun from stage 12 and the Dart from
+# 14, a stage earlier each, so the Scrap planet stops looking like the Hive in its first stages. SIM_STYLES=0 = as before.
+const UNIT_FROM_STYLES := {"rivet": 12, "dart": 14}
+static var STYLES_ON: bool = OS.get_environment("SIM_STYLES") != "0"
+static func unit_from(u: String) -> int:
+	if STYLES_ON and UNIT_FROM_STYLES.has(u):
+		return int(UNIT_FROM_STYLES[u])
+	return int(UNIT_FROM.get(u, 0))
 
 static func family_mix(stage: int) -> Array:
 	var fam: int = clampi((stage - 1) / 10, 0, FAMILY_ROLES.size() - 1)
@@ -510,7 +520,7 @@ static func family_unit_at(fam: int, hive_id: String, stage: int) -> String:
 	if not HIVE_FOR.has(hive_id):
 		return ""
 	var u: String = family_unit(fam, hive_id) if fam > 0 else hive_id
-	if stage < int(UNIT_FROM.get(u, 0)):
+	if stage < unit_from(u):
 		return ""
 	return u
 

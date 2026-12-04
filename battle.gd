@@ -1049,6 +1049,7 @@ func _start_wave(forced: bool = false) -> void:
 	_wave_armed = false
 	_wave_t_max = _wave_timer_len()
 	_bc_lock = 3 if _bcards.has("target_lock") else 0
+	_rb_wave = 0   # ENEMY STYLES: REBUILD's count of Mites a wave (REB_WAVE)
 	wave_queue.clear()
 	if wave_index > 0 and wave_index < waves.size():
 		Sfx.play("wave")
@@ -1102,6 +1103,9 @@ func _spawn(id: String, at: Vector2 = Vector2.INF) -> void:
 	var e := _make_enemy(id, at if at != Vector2.INF else Vector2(rng.randf_range(40.0, FIELD_W - 40.0), 60.0))
 	if at != Vector2.INF:   # part of a formation: it holds its place in the shape for a moment, then flies its own way
 		e["form_t"] = _form_hold(id)   # (ENEMY STYLES: each family holds its shapes its own time; FORM_HOLD with them off)
+	elif STYLES and String(StageData.ENEMIES[id].get("rush", "")) == "missile":   # ENEMY STYLES: a Dart comes in at a top corner, the sides taking turns
+		_mis_side = -_mis_side
+		e.pos = Vector2(MIS_CORNER.x if _mis_side < 0.0 else FIELD_W - MIS_CORNER.x, MIS_CORNER.y)
 	# (ENEMY STYLES: the Hive pecks at home, from PICK_FROM_HOME at a small share on its own planet; today's share after)
 	var pick_from: int = PICK_FROM_HOME if STYLES else PICK_FROM
 	var pick_share: float = PICK_SHARE_HOME if STYLES and stage < PICK_FROM else PICK_SHARE
@@ -1480,7 +1484,8 @@ func _pick_step(e: Dictionary, centre: Vector2, delta: float) -> bool:
 # in the Try window, all off with SIM_WAYS=0. Each is shown by motion or light, never by text.
 #   SCRAP salvages: a Mite, Rivet Gun or Dart sometimes leaves a Junk Bolt when it dies (a Hulk always did).
 #     A Junk Bolt near a living machine is PULLED to it along a thin weld line and bolted on: the machine is
-#     mended and plated (up to SALV_TOP times its health). Answer: shoot the bolt on its way.
+#     mended and plated (up to SALV_TOP times its health). Answer: shoot the bolt on its way. (With ENEMY STYLES on,
+#     as in the game, this is REBUILD instead: the bolt goes to a Hulk or the Salvage Queen and becomes a Mite.)
 #   MAGMA drips: a Spitfire (always) or a Cinder Fly (DRIP_SHARE of them) that dies lets one drop of lava fall straight down
 #     from where it was. It can be shot like any small shot and does nothing to the base. Answer: do not sit
 #     under what you just killed.
@@ -1542,9 +1547,12 @@ func _ways_tick(delta: float) -> void:
 	if not _ways():
 		return
 	var centre := Vector2(FIELD_W / 2, BASE_Y)
+	_rb_n = 0   # ENEMY STYLES: the machines rebuilding right now (REB_AT_ONCE), counted in this loop
 	for e in enemies:
 		if float(e.get("ward_t", 0.0)) > 0.0:
 			e.ward_t = float(e.ward_t) - delta
+		if float(e.get("rb_t", 0.0)) > 0.0 and float(e.hp) > 0.0:
+			_rb_n += 1
 		match String(e.type):
 			"geode":
 				if float(e.hp) <= 0.0 or e.pos.y < 30.0 or WAYS_OFF.has("crystal"):
@@ -1599,7 +1607,12 @@ func _ways_move(e: Dictionary, prev: Vector2, delta: float) -> void:
 	if float(e.get("bolt_w", 0.0)) > 0.0:
 		e.pos = prev
 		return
+	if e.has("rb_t"):   # ENEMY STYLES: a machine rebuilding a Mite (REBUILD, the Scrap block)
+		_rebuild_step(e, prev, delta)
 	if String(e.type) != "bolt" or e.state == "hatch" or e.t < 0.35 or float(e.hp) <= 0.0 or WAYS_OFF.has("scrap"):
+		return
+	if STYLES:   # ENEMY STYLES: REBUILD in place of "mend and plate up": a bolt goes only to a Hulk or the Queen, and becomes a Mite
+		_bolt_rebuild(e, delta)
 		return
 	var best = null
 	var bs := 1e9
@@ -1633,7 +1646,7 @@ func _ways_kill(e: Dictionary) -> void:
 	if not _ways():
 		return
 	var id := String(e.type)
-	if (id == "mite" or id == "rivet" or id == "dart") and rng.randf() < SALV_SHARE and not WAYS_OFF.has("scrap"):
+	if (id == "mite" or id == "rivet" or id == "dart") and not e.has("rebuilt") and rng.randf() < SALV_SHARE and not WAYS_OFF.has("scrap"):   # (ENEMY STYLES: a rebuilt Mite never leaves a bolt)
 		_ways_count("wrecks")
 		var pod := _make_enemy("bolt", e.pos)
 		pod.vel = Vector2(rng.randf_range(-50.0, 50.0), rng.randf_range(-60.0, -30.0))
@@ -1682,6 +1695,8 @@ func _dbg_ways(which: String) -> void:
 		"scrap":
 			tough.call("mite", Vector2(150, 440), 0.3)
 			tough.call("rivet", Vector2(340, 430), 0.3)
+			if STYLES:   # ENEMY STYLES: the bolts go to a Hulk now (REBUILD), and become Mites
+				tough.call("hulk", Vector2(240, 470))
 			for i in 4:
 				var jb := _make_enemy("bolt", Vector2(60.0 + 120.0 * i, 530.0 + 20.0 * (i % 2)))
 				jb.t = 0.4
@@ -2017,8 +2032,10 @@ func _plate_block(b: Dictionary, delta: float) -> bool:
 # A style is read per BUG (its "fam", StageData.family_of), never per planet: an Expedition, a Horde, Boss Rush and
 # every sky past stage 60 mix the families. No new text on the fight screen; warnings are motion, lines and glows.
 # ONE dial: SIM_STYLES=0 gives the fight exactly as it was before (for the before/after of the simulator).
-# Built: step 1 (the fields, the minds) and step 2 (the Hive: the Stinger's darts, the Spitter's lob, the Hive
-# Mother's clutch, pickers at home from stage 6, the Stinger escort). Scrap and the AUTO answers come next.
+# Built: step 1 (the fields, the minds), step 2 (the Hive: the Stinger's darts, the Spitter's lob, the Hive
+# Mother's clutch, pickers at home from stage 6, the Stinger escort) and step 3 (the Scrap, its own block after the
+# Hive's: the Mite's drone legs, the Hulk's conveyor and REBUILD, the Rivet Gun's rail and bursts, the Dart's curve
+# and its escort, the Salvage Queen's crane). The AUTO answers come next.
 static var STYLES: bool = OS.get_environment("SIM_STYLES") != "0"
 # formations per family (0 Hive .. 5 Sentinel). Hive: arcs and Vs held loosely (each bug bobs in its place).
 # Scrap: rows and columns held rigid, then they leave one by one. Magma: a falling file. Crystal: mirror-even Vs and
@@ -2294,6 +2311,345 @@ func _clutch_draw(e: Dictionary) -> void:
 	EnemyRig.tint = Color.WHITE
 	_draw_status(e, float(StageData.ENEMIES.clutch.size) * 1.35)
 
+# ---- ENEMY STYLES, THE SCRAP (step 3 of ENEMY-VARIETY-PLAN.md): machines move in straight lines at steady speeds,
+# stop hard, and Rebuild each other. Every piece is Luna's (the rotors, the Hulk's two panels, the Rivet Gun's pod,
+# the Dart's flame, the Queen's arms); the warnings are the glows, rings and weld lines the fight already draws.
+# THE MITE (way "drone"): straight down or straight sideways only, never a diagonal or a wobble; a hard stop
+# (DRONE_STOP) between two legs and a turn of 90 degrees. One steady speed on every leg, set so its pace down the
+# screen stays its own speed. The whole Mite leans toward where it is going; its rotors keep their blur.
+const DRONE_DOWN := 0.9      # s of a leg straight down
+const DRONE_SIDE := 0.35     # s of a leg sideways
+const DRONE_STOP := 0.3      # s of each hard stop
+const DRONE_TILT := 0.3      # how far it leans into a sideways leg
+# THE RIVET GUN (fire "burst"): it slides along a straight rail sideways, stops, its pod fills, then fires BURST_N
+# rivets on one line BURST_GAP apart. Each rivet does today's rivet damage, but a burst lands AT MOST ONCE: its
+# rivets share a number, and once one has hurt him the others do nothing (_burst_hit). Every third burst goes for
+# the dome, the three together doing what one rivet did there. A machine: it never dodges (FAM_DODGE).
+const BURST_N := 3
+const BURST_GAP := 0.12
+const RAIL_V := 70.0               # px a second along its rail
+const RAIL_STEP := [70.0, 150.0]   # how far one slide goes
+var _burst_id := 0           # the number of the last burst
+var _burst_hit := -1         # the burst that has landed on him: its other rivets do nothing
+# THE DART (rush "missile"): it comes in alone at a top corner (the sides take turns, never in a formation), its
+# flame flares (MIS_FLARE), then it flies a curve worked out ONCE at launch (MIS_N points) onto the dome over one
+# pod, whose rim glows amber until it lands or dies. It never steers, never stops, never orbits; its speed is set so
+# the whole way takes no less time than the old fly, lock and dive did.
+const MIS_N := 14
+const MIS_FLARE := 0.35
+const MIS_CORNER := Vector2(28.0, 92.0)   # where a Dart comes in (x from the side it comes from)
+var _mis_side := 1.0         # the corner of the next Dart
+# REBUILD (the Scrap habit, in place of "mend and plate up"): a Junk Bolt near a living Hulk (SALV_R) or the Salvage
+# Queen (QUEEN_REACH) is pulled in along the weld line (the bolt does the looking, as before). One bolt = one Mite:
+# the Hulk stops, its two side panels swing out, weld sparks fly from its middle, and REB_T later a Mite grows out
+# of its front (40% to full size, its rotors spinning up) and flies off. The Queen takes it into her hold and a Mite
+# comes out of it. Shoot the bolt (one hit) or the machine to stop it. At most REB_AT_ONCE machines rebuild at once,
+# REB_WAVE Mites a wave, and a rebuilt Mite never leaves a bolt (no endless loop); it gives gems like any Mite.
+const REB_T := 1.5
+const REB_GROW := 0.6
+const REB_AT_ONCE := 2
+const REB_WAVE := 6
+var _rb_n := 0               # machines rebuilding right now (counted once a frame in _ways_tick)
+var _rb_wave := 0            # Mites rebuilt (or under way) this wave
+# THE SALVAGE QUEEN, a crane on a rail: side to side at one speed (CRANE_V), a stop at each end (CRANE_STOP), no
+# sway. Her hold opens only at a stop (same Mites, same timing as before). Angry, her Darts come as a PAIR at every
+# other stop (about the Darts a minute of her old one every 7 s), on their curves. Her round is QUEEN_ROUND ("burst"
+# = three rivets on one line, the same one-hit rule); her rivet sweep stays her special.
+const CRANE_X := [0.22, 0.78]   # the ends of her rail, as shares of the field
+const CRANE_V := 60.0
+const CRANE_STOP := 2.5
+const QUEEN_REACH := 250.0
+const QUEEN_BURST_V := 220.0
+const QUEEN_ROUND := ["burst", "aim", "burst", "special", "base", "burst"]
+
+# a fodder's or a tank's way of moving ("" = today's)
+func _way_of(def: Dictionary) -> String:
+	return String(def.get("way", "")) if STYLES else ""
+
+# --- the Mite: one frame of its legs (the "flit" arm)
+func _drone_step(e: Dictionary, delta: float) -> void:
+	if not e.has("dr_t"):   # its first leg: down, or sideways when it leaves a held line (one by one at right angles)
+		var first_side: bool = e.has("form_t")
+		e["dr_leg"] = 1 if first_side else 0
+		e["dr_t"] = DRONE_SIDE if first_side else DRONE_DOWN * rng.randf_range(0.3, 1.0)
+		e["dr_stop"] = 0.0
+		e["dr_dx"] = _mite_side(e)
+	if float(e.dr_stop) > 0.0:   # a hard stop: then a turn of 90 degrees
+		e.dr_stop = float(e.dr_stop) - delta
+		if float(e.dr_stop) <= 0.0:
+			e.dr_leg = 1 - int(e.dr_leg)
+			e.dr_t = DRONE_SIDE if int(e.dr_leg) == 1 else DRONE_DOWN
+			if int(e.dr_leg) == 1:
+				e.dr_dx = _mite_side(e)
+		return
+	var v: float = float(e.speed) * (DRONE_DOWN + DRONE_SIDE + 2.0 * DRONE_STOP) / DRONE_DOWN   # (its pace down the screen stays its speed)
+	if int(e.dr_leg) == 0:
+		e.pos.y += v * delta
+	else:
+		e.pos.x += float(e.dr_dx) * v * delta
+	e.dr_t = float(e.dr_t) - delta
+	if float(e.dr_t) <= 0.0 or (int(e.dr_leg) == 1 and (float(e.pos.x) < 30.0 or float(e.pos.x) > FIELD_W - 30.0)):
+		e.dr_stop = DRONE_STOP
+
+func _mite_side(e: Dictionary) -> float:
+	if float(e.pos.x) < 110.0:
+		return 1.0
+	if float(e.pos.x) > FIELD_W - 110.0:
+		return -1.0
+	return -1.0 if rng.randf() < 0.5 else 1.0
+
+# its lean: into a sideways leg, upright going down and in a stop
+func _mite_tilt(e: Dictionary) -> float:
+	if int(e.dr_leg) == 1 and float(e.dr_stop) <= 0.0:
+		return float(e.dr_dx) * DRONE_TILT
+	return 0.0
+
+# --- the Rivet Gun: its rail (the "hover" arm, once it hangs at its height)
+func _rail_step(e: Dictionary, delta: float) -> void:
+	e.pos.y += 8.0 * delta   # (the old drift's slow sink: it still comes down in time)
+	if e.has("bu_left") or not e.has("rail_to"):
+		return   # stopped: its pod fills, it fires
+	e.pos.x = move_toward(float(e.pos.x), float(e.rail_to), RAIL_V * delta)
+	if absf(float(e.pos.x) - float(e.rail_to)) < 0.5:
+		e.erase("rail_to")
+
+func _rail_next(e: Dictionary) -> void:
+	var sd: float = 1.0 if float(e.pos.x) < 120.0 else (-1.0 if float(e.pos.x) > FIELD_W - 120.0 else (-1.0 if rng.randf() < 0.5 else 1.0))
+	e["rail_to"] = clampf(float(e.pos.x) + sd * rng.randf_range(float(RAIL_STEP[0]), float(RAIL_STEP[1])), 40.0, FIELD_W - 40.0)
+
+# a burst starts: the first rivet now, the rest BURST_GAP apart on the same line
+func _burst_start(e: Dictionary, mouth: Vector2, dir: Vector2, v: float, at_base: bool) -> void:
+	_burst_id += 1
+	e["bu_left"] = BURST_N - 1
+	e["bu_t"] = BURST_GAP
+	e["bu_from"] = mouth
+	e["bu_dir"] = dir
+	e["bu_v"] = v
+	e["bu_bid"] = _burst_id
+	e["bu_base"] = at_base
+	_rivet_shot(mouth, dir, v, _burst_id, at_base)
+	_ways_count("bursts")
+
+func _burst_step(e: Dictionary, delta: float) -> void:
+	if float(e.get("freeze_t", 0.0)) > 0.0 or _hk_blind(e):
+		return   # frozen or blinded: it holds the rest
+	e.bu_t = float(e.bu_t) - delta
+	if float(e.bu_t) > 0.0:
+		return
+	e.bu_t = BURST_GAP
+	e.bu_left = int(e.bu_left) - 1
+	_rivet_shot(Vector2(e.bu_from), Vector2(e.bu_dir), float(e.bu_v), int(e.bu_bid), bool(e.bu_base))
+	if int(e.bu_left) <= 0:
+		for k in ["bu_left", "bu_t", "bu_from", "bu_dir", "bu_v", "bu_bid", "bu_base"]:
+			e.erase(k)
+		_rail_next(e)
+
+func _rivet_shot(from: Vector2, dir: Vector2, v: float, bid: int, at_base: bool) -> void:
+	# (every rivet of a burst that reaches the dome, aimed there or a miss that flew on, does a third of what one did)
+	var rb := {"pos": from + dir * 4.0, "vel": dir * v, "kind": "rivet", "ph": rng.randf() * TAU, "bid": bid, "bdmg": 8.0 / float(BURST_N)}
+	if at_base:
+		rb["at_base"] = true
+	enemy_bullets.append(rb)
+
+# --- the Dart: its curve, worked out once. `swing` = the way it bends (+1 to the right); t_min = the least time the
+# whole way may take (the old fly, lock and dive); it flares MIS_FLARE before it goes (part of that time)
+func _mis_launch(e: Dictionary, swing: float, t_min: float) -> void:
+	var p0: Vector2 = e.pos
+	var pod := -1
+	var tx: float = FIELD_W * rng.randf_range(0.18, 0.82)
+	if not _pods.is_empty():
+		pod = rng.randi() % _pods.size()
+		tx = float(Vector2(_pods[pod].pos).x)
+	var p2: Vector2 = _lob_dome_spot(tx)
+	var corner: bool = p0.x < 60.0 or p0.x > FIELD_W - 60.0
+	var p1 := Vector2(clampf(p0.x + swing * FIELD_W * (0.65 if corner else 0.35), 40.0, FIELD_W - 40.0), p0.y + (FIELD_H * 0.16 if corner else -30.0))
+	_mis_path(e, p0, p1, p2, 0.0, t_min)
+	if pod >= 0:
+		e["mpp"] = Vector2(_pods[pod].pos)   # the pod it is coming for (its rim glows)
+	_ways_count("darts")
+
+func _mis_path(e: Dictionary, p0: Vector2, p1: Vector2, p2: Vector2, beyond: float, t_min: float) -> void:
+	var pts := PackedVector2Array()
+	var last: Vector2 = p0
+	var reach := 0.0   # the length to p2
+	for i in MIS_N:
+		var u: float = float(i + 1) / float(MIS_N)
+		var q: Vector2 = p0.lerp(p1, u).lerp(p1.lerp(p2, u), u)
+		reach += last.distance_to(q)
+		pts.append(q)
+		last = q
+	if beyond > 0.0:   # (an escort's curve runs on a little past where he was)
+		pts.append(p2 + (p2 - p1).normalized() * beyond)
+	e["mis"] = pts
+	e["mi"] = 0
+	e["mdir"] = (pts[0] - p0).normalized()
+	e["mhold"] = MIS_FLARE
+	e["mv"] = reach / maxf(t_min - MIS_FLARE, 0.4)
+	e.target = p2
+	e.state = "dive"
+	e.t_state = 0.0
+
+# the time the old way took from y0: fly to the lock height, lock 0.6 s, dive to ty
+func _mis_time(e: Dictionary, def: Dictionary, y0: float, ty: float) -> float:
+	var v: float = maxf(float(e.speed), 1.0)
+	var ly: float = FIELD_H * float(e.get("lock_y", 0.24))
+	return maxf(ly - y0, 0.0) / (v * 1.3) + 0.6 + maxf(ty - maxf(ly, y0), 0.0) / (v * float(def.get("dive_mult", 2.0)))
+
+# a wave's Dart sets off from its corner (the "dive" arm, its first frame)
+func _mis_wave(e: Dictionary, def: Dictionary) -> void:
+	var swing: float = 1.0 if float(e.pos.x) < FIELD_W * 0.5 else -1.0
+	_mis_launch(e, swing, _mis_time(e, def, 60.0, BASE_Y - DOME_RY * 0.85))
+
+# one frame along its curve; false once it has run off the end (it then flies straight on, along its last line)
+func _mis_step(e: Dictionary, delta: float) -> bool:
+	if float(e.mhold) > 0.0:
+		e.mhold = float(e.mhold) - delta   # its flame flares; it has not set off
+		return true
+	var pts: PackedVector2Array = e.mis
+	var i: int = int(e.mi)
+	var step: float = float(e.mv) * delta
+	while step > 0.0 and i < pts.size():
+		var to: Vector2 = pts[i] - Vector2(e.pos)
+		var d: float = to.length()
+		if d <= step:
+			e.pos = pts[i]
+			step -= d
+			i += 1
+		else:
+			e.mdir = to / d
+			e.pos = Vector2(e.pos) + to / d * step
+			step = 0.0
+	e.mi = i
+	if i >= pts.size():
+		e.pos = Vector2(e.pos) + Vector2(e.mdir) * step
+		return false
+	return true
+
+# its tells, under the body: the flame flaring at launch, the amber rim of the pod it is coming for
+func _mis_draw(e: Dictionary, size: float, ang: float) -> void:
+	var fl: float = clampf(float(e.get("mhold", 0.0)) / MIS_FLARE, 0.0, 1.0)
+	if fl > 0.0:
+		var at: Vector2 = EnemyRig.machine_anchor(String(e.type), "flame", e.pos, size, ang) if EnemyRig.is_machine(String(e.type)) else Vector2(e.pos)
+		Backdrop.dot(self, at, size * (0.3 + 0.25 * sin(PI * (1.0 - fl))), Color(1.0, 0.7, 0.3, 0.45 * sin(PI * (1.0 - fl)) + 0.15))
+	if e.has("mpp") and _rush_warn_ok():
+		var pp: Vector2 = e.mpp
+		var pul: float = 0.6 + 0.4 * sin(time_alive * 9.0 + float(e.ph))
+		var pr: float = Backdrop.POD_D * 0.5 * FIELD_W / 480.0 + 3.0
+		Backdrop.dot(self, pp, pr * 1.25, Color(1.0, 0.65, 0.2, 0.12 * pul))
+		draw_arc(pp, pr, 0.0, TAU, 32, Color(1.0, 0.68, 0.25, 0.4 + 0.4 * pul), 2.5, true)
+
+# --- Rebuild: a bolt has reached its machine
+func _rebuild_start(m: Dictionary) -> void:
+	m["rb_t"] = REB_T
+	_rb_n += 1
+	_rb_wave += 1
+	_ways_count("rebuilds")
+	_fx_add("spark", Vector2(m.pos), 34.0, 0.3, rng.randf() * TAU, 1.6, Color(1.0, 0.85, 0.35))
+
+# a machine rebuilding (from _ways_move, after its own move): the Hulk stands still with its panels out while the
+# sparks fly, then the Mite comes out of its front; the Queen goes on along her rail and the Mite leaves her hold
+func _rebuild_step(e: Dictionary, prev: Vector2, delta: float) -> void:
+	var t: float = float(e.rb_t)
+	var hulk: bool = String(e.type) != "queen"
+	if t > 0.0:
+		if hulk:
+			e.pos = prev   # it stops to build
+		if float(e.get("freeze_t", 0.0)) > 0.0:
+			return
+		var mid: Vector2 = Vector2(e.pos) if hulk else EnemyRig.machine_anchor("queen", "hold", Vector2(e.pos), float(e.get("dsz", 146.0)))   # (the Hulk's middle; her hold)
+		if rng.randf() < delta * 22.0:   # the weld sparks at its middle
+			sparks.append({"pos": mid + Vector2(rng.randf_range(-6.0, 6.0), rng.randf_range(-4.0, 6.0)), "vel": Vector2.RIGHT.rotated(rng.randf() * TAU) * rng.randf_range(40.0, 120.0), "life": 0.3, "col": Color(1.0, 0.8, 0.3)})
+		t -= delta
+		if t <= 0.0:
+			var m := _make_enemy("mite", mid + (Vector2(0.0, float(StageData.ENEMIES.hulk.size) * 1.35 * 0.42) if hulk else Vector2(rng.randf_range(-20.0, 20.0), -4.0)), true)   # (out of the Hulk's front, its lower edge)
+			m["rebuilt"] = true   # it never leaves a bolt, and the boss entrance does not send it back to the wave
+			m.state = "hatch"
+			m.vel = Vector2(0.0, 30.0) if hulk else Vector2(rng.randf_range(-50.0, 50.0), -60.0)
+			spawned.append(m)
+			_burst(Vector2(m.pos), 10.0, Color(1.0, 0.8, 0.35), 6)
+	else:
+		t -= delta   # done: the panels swing back in
+	e.rb_t = t
+	if hulk:
+		e["ext"] = move_toward(float(e.get("ext", 0.0)), 1.0 if t > 0.0 else 0.0, delta * 4.0)
+		if t < 0.0 and float(e.ext) <= 0.0:
+			e.erase("rb_t")
+	elif t < 0.0:
+		e.erase("rb_t")
+
+# a Junk Bolt looks for a machine to rebuild it into a Mite (from _ways_move; bolts are few, the loop is theirs)
+func _bolt_rebuild(e: Dictionary, delta: float) -> void:
+	if _rb_n >= REB_AT_ONCE or _rb_wave >= REB_WAVE:
+		return   # no room: it drifts down like a spore
+	var best = null
+	var bs := 1e9
+	for o in enemies:
+		var ot := String(o.type)
+		if (ot != "hulk" and ot != "queen") or float(o.hp) <= 0.0 or float(o.pos.y) < 20.0 or float(o.get("rb_t", 0.0)) > 0.0:
+			continue
+		if ot == "queen" and (not o.get("arrived", false) or o.has("dying") or o.has("enter")):
+			continue
+		var d: float = Vector2(o.pos).distance_to(e.pos)
+		if d < (QUEEN_REACH if ot == "queen" else SALV_R) and d < bs:
+			bs = d
+			best = o
+	if best == null:
+		return
+	var queen: bool = String(best.type) == "queen"
+	var dest: Vector2 = EnemyRig.machine_anchor("queen", "hold", Vector2(best.pos), float(best.get("dsz", 146.0))) if queen else Vector2(best.pos)   # (into her hold)
+	var to: Vector2 = dest - Vector2(e.pos)
+	if to.length() < (18.0 if queen else float(best.r) + 6.0):
+		_rebuild_start(best)
+		e.pos = Vector2(FIELD_W * 0.5, FIELD_H + 400.0)   # used up: it leaves the field without a kill
+		return
+	e.pos = Vector2(e.pos) + to.normalized() * SALV_PULL * delta
+	e["pull_t"] = time_alive   # (a bolt being pulled: for the autopilot's hunt, ENEMY-VARIETY-PLAN.md section 5)
+	if queen:
+		best["pull_t"] = time_alive   # her arms swing in
+	_way_lines.append([Vector2(e.pos), dest, "weld", 0.0])
+
+# --- the Salvage Queen's crane (the boss move, once she has arrived)
+func _crane_step(e: Dictionary, def: Dictionary, enraged: bool, delta: float, live: Array) -> void:
+	var lo: float = FIELD_W * float(CRANE_X[0])
+	var hi: float = FIELD_W * float(CRANE_X[1])
+	if e.has("side"):   # one of a Boss Rush pair: her rail is her own half of the sky
+		lo = FIELD_W * (0.5 + 0.24 * float(e.side) - 0.13)
+		hi = FIELD_W * (0.5 + 0.24 * float(e.side) + 0.13)
+	e["ext"] = move_toward(float(e.get("ext", 0.0)), 1.0 if time_alive - float(e.get("pull_t", -9.0)) < 0.2 else 0.0, delta * 3.0)   # her arms swing in while she pulls a bolt
+	if not e.has("cr_to"):
+		e["cr_to"] = hi if float(e.pos.x) < (lo + hi) * 0.5 else lo
+		e["cr_stop"] = 0.0
+		e["cr_n"] = 0
+	if float(e.cr_stop) > 0.0 or float(e.get("laying", 0.0)) > 0.0:   # at a stop (and while her hold is open)
+		e.cr_stop = float(e.cr_stop) - delta
+		return
+	e.pos.x = move_toward(float(e.pos.x), float(e.cr_to), CRANE_V * delta)
+	if absf(float(e.pos.x) - float(e.cr_to)) < 0.5:
+		e.cr_stop = CRANE_STOP
+		e.cr_to = lo if absf(float(e.cr_to) - hi) < 1.0 else hi
+		e.cr_n = int(e.cr_n) + 1
+		if enraged and int(e.cr_n) % 2 == 0:   # angry: a pair of Darts at every other stop
+			for k in 2:
+				var sd: float = -1.0 if k == 0 else 1.0
+				var d := _make_enemy(String(def.get("launches", "dart")), Vector2(e.pos) + Vector2(sd * 30.0, -10.0))
+				d.lock_y = (float(e.pos.y) + 60.0) / FIELD_H
+				if _rush_of(d) == "missile":
+					_mis_launch(d, sd, _mis_time(d, StageData.ENEMIES[d.type], float(d.pos.y), BASE_Y - DOME_RY * 0.85))
+				live.append(d)
+			_burst(e.pos, 16.0, Color(1.0, 0.75, 0.3), 8)
+
+# is she at a stop? (her hold opens only there)
+func _crane_stopped(e: Dictionary) -> bool:
+	return not (STYLES and String(e.type) == "queen") or float(e.get("cr_stop", 0.0)) > 0.0
+
+# a boss's round of attacks
+func _boss_round(e: Dictionary) -> Array:
+	if e.get("mini", false):
+		return BOSS_ROUND_MINI
+	if STYLES and String(e.type) == "queen":
+		return QUEEN_ROUND
+	return BOSS_ROUND
+
 # the tells, drawn over the bug: the leader's halo and crest, the daze, the plate, a smart shooter's reticle
 func _draw_brains(e: Dictionary, size: float) -> void:
 	if e.has("leader"):
@@ -2397,6 +2753,10 @@ func _dbg_brains(which: String) -> void:
 
 func _spawn_formation(half: float = 0.0) -> void:   # half: -1 = the left half of the sky, 1 = the right, 0 = anywhere
 	var id: String = wave_queue[0]
+	if STYLES and String(StageData.ENEMIES[id].get("rush", "")) == "missile":   # ENEMY STYLES: a Dart never flies in a formation: alone, from its corner
+		wave_queue.pop_front()
+		_spawn(id)
+		return
 	var most: int = 3 if stage <= 5 else (4 if stage <= 10 else (5 if stage <= 20 else (6 if stage <= 40 else 7)))
 	most = maxi(most, roundi(StageData.group_size(stage) * _crowd(CROWD_PACE)))
 	var n := 0
@@ -3446,7 +3806,7 @@ func _update_bullets(delta: float) -> void:
 			if not b.get("nobase", false) and not at_him:   # a shot aimed at the hero (the Wrecker's rivets, a boss's fan, even once she is dead) dies on the field harmlessly
 				if shield > 0.0 and _pulse_live <= 0.0:
 					_mx.ripple(b.pos, MotionFx.shield_col(elite, _theme_col))   # a ring where it lands
-				_hurt_base(8.0)
+				_hurt_base(float(b.get("bdmg", 8.0)))   # (ENEMY STYLES: a burst's rivets a third each)
 			_burst(b.pos, 6.0, Color(0.18, 0.9, 1.0), 4)
 			continue
 		if String(b.get("kind", "")) == "poison" and b.pos.distance_to(soldier_pos) < 18.0:
@@ -3459,9 +3819,12 @@ func _update_bullets(delta: float) -> void:
 			_burst(b.pos, 14.0, Color(0.5, 1.0, 0.35), 10)
 			continue
 		if _eb_hit(b):
+			if b.has("bid") and int(b.bid) == _burst_hit:
+				continue   # ENEMY STYLES: a rivet of a burst that has already landed does nothing (a burst lands at most once)
 			if inv_t <= 0.0:
 				stat_hit_bullet += 1
-			_hurt_pilot(float(b.get("dmg", GOO_DMG)))
+			if _hurt_pilot(float(b.get("dmg", GOO_DMG))) and b.has("bid"):
+				_burst_hit = int(b.bid)
 			continue
 		if b.pos.y < FIELD_H + 20.0 and b.pos.y > -80.0 and b.pos.x > -80.0 and b.pos.x < FIELD_W + 80.0:   # (off the top or a side it is gone too: a boss spiral threw half its shots up and they flew on for the whole run)
 			live_eb.append(b)
@@ -3541,7 +3904,9 @@ func _update_enemies(delta: float) -> void:
 						e.blink_t = float(e.blink_len)
 			"flit":
 				# Scouts dart sideways in quick bursts, then drift, like flies
-				if e.state != "hatch" and not hive_brains:
+				if e.state != "hatch" and hive_brains and _way_of(def) == "drone":   # ENEMY STYLES: a Mite flies straight legs with hard stops
+					_drone_step(e, delta)
+				elif e.state != "hatch" and not hive_brains:
 					e.pos.y += e.speed * delta
 				elif e.state != "hatch":
 					e.dart_t = float(e.get("dart_t", 0.5)) - delta
@@ -3557,22 +3922,32 @@ func _update_enemies(delta: float) -> void:
 					e.pos.y += e.speed * (1.15 - 0.4 * clampf(absf(e.dart_vx) / 150.0, 0.0, 1.0)) * delta
 			"scurve":
 				e.pos.y += e.speed * delta
-				e.pos.x += cos(e.t * 1.4 + e.ph) * 80.0 * delta
+				if _way_of(def) != "conveyor":   # (ENEMY STYLES: a Hulk comes straight down at an even pace, like a conveyor; it stops only to Rebuild)
+					e.pos.x += cos(e.t * 1.4 + e.ph) * 80.0 * delta
 			"hover":
 				_spitter_dodge(e, delta)
 				# descend to a third of the screen, then drift sideways and spit at the pilot
 				var hover_y := FIELD_H * 0.3 + sin(e.ph) * 40.0
+				var burst: bool = _fire_style(def) == "burst"   # ENEMY STYLES: the Rivet Gun slides on a rail and fires bursts
 				if e.pos.y < hover_y and e.t < 9.0:
 					e.pos.y += e.speed * delta
 				elif e.t < 9.0:
-					e.pos.x += sin(e.t * 0.9 + e.ph) * 50.0 * delta
-					e.pos.y += 8.0 * delta
+					if burst:
+						_rail_step(e, delta)
+					else:
+						e.pos.x += sin(e.t * 0.9 + e.ph) * 50.0 * delta
+						e.pos.y += 8.0 * delta
 				else:
 					e.pos.y += e.speed * 1.3 * delta   # done hovering: comes down for the base
-				if e.fire_t > SPIT_WARN and e.fire_t - delta <= SPIT_WARN and e.pos.y > 40.0:
+				var sliding: bool = burst and ((e.has("rail_to") and e.t < 9.0) or e.has("bu_left"))   # (it fires only once it has stopped)
+				if burst and e.has("bu_left"):
+					_burst_step(e, delta)
+				if e.fire_t > SPIT_WARN and e.fire_t - delta <= SPIT_WARN and e.pos.y > 40.0 and not sliding:
 					Sfx.play("spit")   # the telegraph starts (drawn in _draw_enemy)
 				if float(e.get("freeze_t", 0.0)) <= 0.0 and not _hk_blind(e):   # frozen bugs hold their fire; so do bugs in an Ink Cloud or coated in blinding ink
 					e.fire_t -= delta
+					if sliding:
+						e.fire_t = maxf(float(e.fire_t), SPIT_WARN + 0.05)   # its pod fills on the way, the last of it once it has stopped
 				if e.fire_t <= 0.0 and e.pos.y > 40.0 and float(e.get("freeze_t", 0.0)) <= 0.0 and not _hk_blind(e):   # (a booster's aura kept counting down a frozen or blinded spitter: it fired anyway)
 					e.fire_t = float(def.fire_every) * _spit_mult
 					e.shots = int(e.get("shots", 0)) + 1
@@ -3590,6 +3965,8 @@ func _update_enemies(delta: float) -> void:
 						_lob(mouth, land, e.shots % 3 == 0)
 						if stage >= 25 and rng.randf() < 0.3:   # two globs, side by side
 							_lob(mouth, Vector2(clampf(land.x + (44.0 if rng.randf() < 0.5 else -44.0), 20.0, FIELD_W - 20.0), land.y), e.shots % 3 == 0)
+					elif burst:   # ENEMY STYLES: three rivets on one line (a burst lands at most once; every third on the dome)
+						_burst_start(e, mouth, dir, shot_v, e.shots % 3 == 0)
 					else:
 						enemy_bullets.append({"pos": mouth + dir * 4.0, "vel": dir * shot_v, "kind": shot, "ph": rng.randf() * TAU})
 						# from stage 25 a Spitter sometimes spits two globs in a small V
@@ -3602,7 +3979,9 @@ func _update_enemies(delta: float) -> void:
 				# Kamikaze on the base (Rudy): flies in, stops to lock on (wings fold, a red line
 				# shows where it will hit), then dives at the dome about twice as fast as other
 				# bugs. It ignores the pilot. Shoot it during the dive or it hits the shield hard.
-				if e.state == "fly":
+				if e.state == "fly" and _rush_of(e) == "missile":   # ENEMY STYLES: the Scrap Dart sets off on its curve at once (no lock, no red line)
+					_mis_wave(e, def)
+				elif e.state == "fly":
 					e.pos.y += e.speed * 1.3 * delta
 					e.pos.x += sin(e.t * 1.2 + e.ph) * 30.0 * delta
 					if e.pos.y > FIELD_H * float(e.get("lock_y", 0.24)):
@@ -3621,6 +4000,8 @@ func _update_enemies(delta: float) -> void:
 				elif e.state == "stop":   # ENEMY STYLES: a Stinger's hover-twitch stop, then its next dart at today's dive speed
 					if _sting_twitch(e, delta):
 						_sting_go(e, float(e.speed) * float(def.dive_mult), false)
+				elif e.has("mis"):   # ENEMY STYLES: a Dart on its curve (then straight on along its last line, into the dome)
+					_mis_step(e, delta)
 				else:
 					if not _sting_leg_done(e):   # (a Stinger at the end of a dart stops again)
 						e.pos += Vector2(e.dive_v) * delta
@@ -3771,6 +4152,8 @@ func _update_enemies(delta: float) -> void:
 		var st_want: float = clampf(e.vel.length() / maxf(float(e.speed), 1.0) - 1.0, 0.0, 1.2) * 0.16
 		if e.state == "stop":   # ENEMY STYLES: a Stinger's body stretches as its wings snap shut, just before the dart
 			st_want = maxf(st_want, 0.15 * smoothstep(float(e.stop_len) - float(e.snap), float(e.stop_len), float(e.t_state)))
+		elif e.has("dr_t"):   # ENEMY STYLES: a Mite is a rigid machine: it does not stretch on its legs
+			st_want = 0.0
 		e.stretch_s = lerpf(float(e.get("stretch_s", 0.0)), st_want, minf(1.0, delta * 12.0))
 		# tilt and wing fold ease toward their targets so dives and hatches never snap
 		var want_tilt: float = _enemy_tilt(e)   # (worked out once: it was asked twice a bug a frame)
@@ -3919,6 +4302,10 @@ func _lunging(e: Dictionary) -> bool:
 
 # The tilt an enemy wants this frame; drawing uses e.tilt_s, which eases toward it.
 func _enemy_tilt(e: Dictionary) -> float:
+	if e.has("mis"):   # ENEMY STYLES: a Dart points along its curve (even while it flares, before it sets off)
+		return Vector2(e.mdir).angle() + PI / 2.0
+	if e.has("dr_t") and not e.has("esc"):   # ENEMY STYLES: a Mite leans into a sideways leg, upright otherwise (no wobble)
+		return _mite_tilt(e)
 	if _lunging(e):
 		return (Vector2(e.target) - e.pos).angle() + PI / 2.0 if e.has("target") else e.vel.angle() + PI / 2.0
 	if _is_boss(e):
@@ -7280,6 +7667,8 @@ func _draw_enemy(e: Dictionary) -> void:
 		return
 	if e.state == "stop" and (_is_diver(e) or e.has("esc")):   # ENEMY STYLES: a Stinger's faint green flick in its stop (never a red line)
 		_sting_draw(e, float(def.size) * 1.35)
+	elif e.has("mis"):   # ENEMY STYLES: a Dart's flame flaring at launch, the amber rim of the pod it comes for (never a red line)
+		_mis_draw(e, float(def.size) * 1.35, float(e.get("tilt_s", 0.0)))
 	elif (_is_diver(e) or e.has("esc")) and (e.state == "aim" or e.state == "dive") and e.has("target") and _rush_of(e) == "lock" and _rush_warn_ok():   # (the red line is the "lock" rush's alone: ENEMY STYLES)
 		# the lock-on: a red dashed line to where it will hit, brightening until it dives
 		var la: float = clampf(float(e.get("t_state", 0.0)) / 0.6, 0.0, 1.0) if e.state == "aim" else 0.35
@@ -7343,7 +7732,12 @@ func _draw_enemy(e: Dictionary) -> void:
 	elif EnemyRig.is_machine(String(e.type)):
 		# the Scrap Belt machines from Luna's pieces (dev198); the bosses a little bigger
 		var msz: float = size * ((0.68 if e.get("mini", false) else 0.9) if is_bs else 1.0)
-		EnemyRig.draw_machine(self, e.type, e.pos, msz, time_alive, float(e.ph), ang, a, bright, sac_k, float(e.get("ext", 0.0)), float(e.get("laying", 0.0)), float(e.get("stretch_s", 0.0)), e.vel.angle())
+		var mt: float = time_alive
+		if e.has("rebuilt") and float(e.t) < REB_GROW * 2.0:   # ENEMY STYLES: a rebuilt Mite grows out of its maker (40% to full), its rotors spinning up
+			var gt: float = float(e.t)
+			msz *= lerpf(0.4, 1.0, smoothstep(0.0, REB_GROW, gt))
+			mt = gt * gt / (4.0 * REB_GROW)   # (the spin's pace grows from nothing to full over 2 x REB_GROW)
+		EnemyRig.draw_machine(self, e.type, e.pos, msz, mt, float(e.ph), ang, a, bright, sac_k, float(e.get("ext", 0.0)), float(e.get("laying", 0.0)), float(e.get("stretch_s", 0.0)), e.vel.angle())
 		if is_bs:
 			e["dsz"] = msz   # where its hands are: _boss_hands
 			_draw_boss_warn(e, size)   # the Queens warn before they fire, like the Hive Mother
@@ -11598,7 +11992,9 @@ func _boss_attack(e: Dictionary, delta: float) -> void:
 			e.atk_left = int(e.atk_left) - 1
 			if e.has("atk_dir"):   # the rest of an aimed volley: the same line
 				e.atk_gap = 0.12
-				_boss_glob(e, (Vector2(e.get("atk_at", _boss_mouth(e) + Vector2(e.atk_dir))) - _boss_mouth(e)).normalized(), shot, BOSS_AIM_SPEED, bool(e.get("atk_base", false)))
+				_boss_glob(e, (Vector2(e.get("atk_at", _boss_mouth(e) + Vector2(e.atk_dir))) - _boss_mouth(e)).normalized(), shot, float(e.get("atk_v", BOSS_AIM_SPEED)), bool(e.get("atk_base", false)))
+				if e.has("atk_bid"):   # ENEMY STYLES: a rivet of the Queen's burst (it lands at most once)
+					enemy_bullets[-1]["bid"] = int(e.atk_bid)
 			else:
 				e.atk_gap = 0.22
 				_boss_glob(e, aim.rotated(rng.randf_range(-0.06, 0.06)), shot, 170.0)
@@ -11606,6 +12002,8 @@ func _boss_attack(e: Dictionary, delta: float) -> void:
 		return
 	e.erase("atk_dir")
 	e.erase("atk_at")
+	e.erase("atk_v")
+	e.erase("atk_bid")
 	var before: float = float(e.get("atk_t", 2.2))
 	e.atk_t = before - delta * BOSS_ATK * _planet_boss(BOSS_PLANET_ATK, 0)
 	if before > HM_WARN and float(e.atk_t) <= HM_WARN:
@@ -11613,7 +12011,7 @@ func _boss_attack(e: Dictionary, delta: float) -> void:
 	if float(e.atk_t) > 0.0:
 		return
 	e.atk_t = HM_EVERY * (1.3 if mini else 1.0) * (0.72 if enraged else 1.0)
-	var seq: Array = THORN_ROUND if e.type == "thornwing" else (BOSS_ROUND_MINI if mini else BOSS_ROUND)   # (the Thornwing: its own round, THORNWING block)
+	var seq: Array = THORN_ROUND if e.type == "thornwing" else _boss_round(e)   # (the Thornwing: its own round, THORNWING block; ENEMY STYLES: the crane Queen hers, QUEEN_ROUND)
 	var kind: String = seq[int(e.get("atk_n", 0)) % seq.size()]
 	e.atk_n = int(e.get("atk_n", 0)) + 1
 	match kind:
@@ -11631,6 +12029,19 @@ func _boss_attack(e: Dictionary, delta: float) -> void:
 			Sfx.play("spit")
 		"spines", "wall":   # the Thornwing's own two (THORNWING block)
 			_thorn_start(e, kind, enraged)
+		"burst":   # ENEMY STYLES: the crane Queen's burst, three rivets on one line through where he is (it lands at most once)
+			_burst_id += 1
+			_boss_glob(e, aim, shot, QUEEN_BURST_V)
+			enemy_bullets[-1]["bid"] = _burst_id
+			e.atk_left = BURST_N - 1
+			e.atk_gap = BURST_GAP
+			e.atk_dir = aim
+			e.atk_at = soldier_pos
+			e.atk_v = QUEEN_BURST_V
+			e.atk_bid = _burst_id
+			e.atk_base = false
+			_ways_count("bursts")
+			Sfx.play("spit", 1.1)
 		_:   # the special
 			if _boss_sig_start(e, enraged, shot):
 				pass
@@ -12278,7 +12689,7 @@ func _draw_boss_warn(e: Dictionary, _size: float) -> void:
 	if t > HM_WARN or t <= 0.0:
 		return
 	var k2: float = 1.0 - t / HM_WARN
-	var seq: Array = BOSS_ROUND_MINI if e.get("mini", false) else BOSS_ROUND
+	var seq: Array = _boss_round(e)   # (ENEMY STYLES: the crane Queen her own round)
 	var nxt: String = seq[int(e.get("atk_n", 0)) % seq.size()]
 	if nxt == "aim" or nxt == "base":
 		return   # the mark is its own warning
@@ -12423,18 +12834,16 @@ func _boss_move(e: Dictionary, def: Dictionary, delta: float, live: Array) -> vo
 		if not e.get("arrived", false):
 			e.arrived = true   # settled on screen: only now can she be hurt (Rudy, dev163)
 			Sfx.play("boss")   # (it used to play again on every frame she hovered)
-		var want_x: float = FIELD_W * 0.5 + sin(e.t * (0.8 if enraged else 0.5)) * (FIELD_W * 0.28)
-		if e.has("side"):   # one of a Boss Rush pair: it keeps to its own half of the sky
-			want_x = FIELD_W * (0.5 + 0.24 * float(e.side)) + sin(e.t * (0.8 if enraged else 0.5) + float(e.side)) * (FIELD_W * 0.13)
-		if enraged and absf(soldier_pos.x - e.pos.x) < 60.0:
-			want_x += 120.0 * (1.0 if e.pos.x < FIELD_W * 0.5 else -1.0)
-		e.pos.x = lerpf(e.pos.x, want_x, delta * (1.5 if enraged else 0.9))
+		if STYLES and e.type == "queen":   # ENEMY STYLES: the Salvage Queen is a crane on a rail (the Scrap block), no sway
+			_crane_step(e, def, enraged, delta, live)
+		else:
+			_boss_sway(e, enraged, delta)
 	if e.type == "thornwing":   # the Hive's mini-boss: no brood, no Divers; it only attacks (THORNWING block)
 		if e.get("arrived", false):
 			_boss_attack(e, delta)
 		return
-	# angry: now and then she launches a Diver from her back
-	if enraged and e.pos.y >= 160.0:
+	# angry: now and then she launches a Diver from her back (the crane Queen: a pair at every other stop instead)
+	if enraged and e.pos.y >= 160.0 and not (STYLES and e.type == "queen"):
 		e.launch_t = float(e.get("launch_t", 2.0)) - delta
 		if e.launch_t <= 0.0:
 			e.launch_t = float(def.launch_every)
@@ -12442,13 +12851,26 @@ func _boss_move(e: Dictionary, def: Dictionary, delta: float, live: Array) -> vo
 			d.lock_y = (e.pos.y + 60.0) / FIELD_H
 			live.append(d)
 			_burst(e.pos, 16.0, Color(1.0, 0.75, 0.3), 6)
+	_boss_brood(e, def, delta, live)
+
+# a boss's side to side sway (all but the crane Queen)
+func _boss_sway(e: Dictionary, enraged: bool, delta: float) -> void:
+	var want_x: float = FIELD_W * 0.5 + sin(e.t * (0.8 if enraged else 0.5)) * (FIELD_W * 0.28)
+	if e.has("side"):   # one of a Boss Rush pair: it keeps to its own half of the sky
+		want_x = FIELD_W * (0.5 + 0.24 * float(e.side)) + sin(e.t * (0.8 if enraged else 0.5) + float(e.side)) * (FIELD_W * 0.13)
+	if enraged and absf(soldier_pos.x - e.pos.x) < 60.0:
+		want_x += 120.0 * (1.0 if e.pos.x < FIELD_W * 0.5 else -1.0)
+	e.pos.x = lerpf(e.pos.x, want_x, delta * (1.5 if enraged else 0.9))
+
+# her attacks and her brood (the rest of the boss move)
+func _boss_brood(e: Dictionary, def: Dictionary, delta: float, live: Array) -> void:
 	if e.get("arrived", false):   # every boss shoots as well as hatches now (the Hive Mother since dev265)
 		_boss_attack(e, delta)
 	if e.laying > 0.0:
 		e.laying -= delta
 	else:
 		e.lay_t -= delta
-		if e.lay_t <= 0.0 and e.pos.y >= 160.0 and not e.has("lock") and not e.has("sig") and not e.has("charge") and int(e.get("atk_left", 0)) <= 0:   # (never in the middle of her own move: a beam, slash, spiral or the Stormheart's throw froze half done and came back with no warning)
+		if e.lay_t <= 0.0 and e.pos.y >= 160.0 and _crane_stopped(e) and not e.has("lock") and not e.has("sig") and not e.has("charge") and int(e.get("atk_left", 0)) <= 0:   # (never in the middle of her own move: a beam, slash, spiral or the Stormheart's throw froze half done and came back with no warning; ENEMY STYLES: the crane Queen opens her hold only at a stop)
 			e.lay_t = float(def.lay_every) * BOSS_LAY * _planet_boss(BOSS_PLANET_LAY, 1) * (0.66 if e.hp < e.hp_max * 0.5 else 1.0)
 			e.laying = 3.0
 			e.hatched = false
@@ -12612,7 +13034,11 @@ func _escort_step(e: Dictionary, delta: float) -> void:
 				if not _sting_leg_done(e):
 					e.pos += Vector2(e.dive_v) * delta
 				return
-			e.pos += Vector2(e.dive_v) * delta
+			var mis_on := true
+			if e.has("mis"):   # ENEMY STYLES: a Scrap hunter flies its fixed curve from the side (it never steers)
+				mis_on = _mis_step(e, delta)
+			else:
+				e.pos += Vector2(e.dive_v) * delta
 			if Vector2(e.pos).distance_to(soldier_pos) < float(e.r) + 14.0 and _hurt_pilot(GOO_DMG * ESCORT_HIT):
 				e["esc_hit"] = true   # it bursts on him (_update_enemies drops it, nothing to collect)
 				esc_hits += 1
@@ -12620,13 +13046,15 @@ func _escort_step(e: Dictionary, delta: float) -> void:
 				shake = maxf(shake, 0.35)
 				return
 			var tgt: Vector2 = e.target
-			var past: bool = (Vector2(e.pos) - tgt).dot(Vector2(e.dive_v)) > 0.0 and Vector2(e.pos).distance_to(tgt) > 40.0
+			var past: bool = (not mis_on) if e.has("mis") else ((Vector2(e.pos) - tgt).dot(Vector2(e.dive_v)) > 0.0 and Vector2(e.pos).distance_to(tgt) > 40.0)   # (a curve: past its end)
 			if past or e.pos.y > BASE_Y - 30.0 or e.pos.x < 16.0 or e.pos.x > FIELD_W - 16.0:
 				e.state = "fly"   # missed: it climbs back above him and tries again
 				e.esc_t = rng.randf_range(float(ESCORT_WAIT[0]), float(ESCORT_WAIT[1]))
 				e.erase("target")
 				e.erase("sting")
 				e.erase("aimed")
+				for k in ["mis", "mi", "mdir", "mhold", "mv"]:
+					e.erase(k)
 		_:
 			var want := Vector2(clampf(soldier_pos.x + float(e.esc_dx) + sin(e.t * 1.3 + float(e.ph)) * 40.0, 30.0, FIELD_W - 30.0),
 				clampf(soldier_pos.y - ESCORT_ABOVE + sin(e.t * 2.1 + float(e.ph)) * 14.0, 100.0, FIELD_H * 0.62))
@@ -12636,6 +13064,13 @@ func _escort_step(e: Dictionary, delta: float) -> void:
 				if _rush_of(e) == "darts":   # ENEMY STYLES: a Hive hunter comes as a Stinger (no red line)
 					_sting_start(e)
 					e.target = _sting_esc_spot()
+				elif _rush_of(e) == "missile":   # ENEMY STYLES: a Scrap hunter comes as a Dart, on a curve from the side fixed now,
+					# at where he is now (no lead); its flare and its whole way take as long as the old lock and dive did
+					var at: Vector2 = Vector2(clampf(soldier_pos.x, 20.0, FIELD_W - 20.0), soldier_pos.y)
+					var sd: float = 1.0 if at.x < 150.0 else (-1.0 if at.x > FIELD_W - 150.0 else (1.0 if float(e.pos.x) >= at.x else -1.0))
+					var p1 := Vector2(clampf(at.x + sd * 150.0, 30.0, FIELD_W - 30.0), float(e.pos.y))
+					_mis_path(e, Vector2(e.pos), p1, at, 50.0, ESCORT_LOCK + Vector2(e.pos).distance_to(at) / maxf(float(e.speed) * ESCORT_DIVE, 1.0))
+					_ways_count("darts")
 				else:
 					e.state = "aim"
 					e.t_state = 0.0
@@ -12679,7 +13114,7 @@ func _boss_arrives(e: Dictionary) -> void:
 		if String(odef.move) != "spore" and String(odef.move) != "clutch":   # (a Hive Mother's clutch just pops, like a spore pod: it is part of a boss, not of the wave)
 			var away: Vector2 = Vector2(-1.0 if o.pos.x < FIELD_W * 0.5 else 1.0, -0.45).normalized()
 			_boss_ghosts.append({"type": String(o.type), "pos": Vector2(o.pos), "vel": away * rng.randf_range(520.0, 700.0), "t0": time_alive, "ph": float(o.ph)})
-			if not o.has("runner") and not o.get("hatchling", false):
+			if not o.has("runner") and not o.get("hatchling", false) and not o.has("rebuilt"):   # (a rebuilt Mite was not part of the wave either: ENEMY STYLES)
 				wave_queue.append(String(o.type))   # it comes back with the rest of the wave
 		_burst(o.pos, 8.0, _boss_col(String(e.type)), 3)
 	enemies = keep
