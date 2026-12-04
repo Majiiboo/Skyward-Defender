@@ -5,7 +5,27 @@ detail, word for word) are in HISTORY.md: do not read it whole, Grep it for a na
 need how something was built. The long-term plan is in ROADMAP.md. Findings of measured
 reviews are in the REVIEW-*.md files.
 
-## NEWEST (2026-12-03, night): pushed as dev462 (round 6 measured speed and leaks: REVIEW-night-round6.md; dev461 = round 5 text-vs-effect: REVIEW-night-round5.md; dev460 = round 4: REVIEW-night-round4.md; dev459 = round 3 visual check: REVIEW-visual-*.md; dev458 = dev457 + Neon fight look, 12-hero balance, modes re-tune, round-2 fixes: REVIEW-night-round2.md, REVIEW-balance-night.md, REVIEW-heroes-balance.md, REVIEW-modes-2.md)
+## NEWEST (2026-12-04, overnight): dev465 built and INSTALLED on Rudy's phone (not pushed; nothing pushed since dev462)
+- Decisions of 3-4 Dec are in memory decisions-2026-12-03-night.md (READ IT). Highlights: BALANCE DEFERRED until the new
+  content is in (one big pass later; REVIEW-realistic-kit.md / -modes.md hold the measured plan); no fixed pace target.
+- Built and merged (each reviewed + fixed; SMOKE OK, MODES OK 78/78): HERO-PROGRESSION-PLAN.md steps 1-6 (rarities,
+  stars-only ladder, hero part line Suit Patch/Servo Joint/Hero Core, parts from ~Lv.5 for every line, shard unlocks,
+  Recruit Beacons beacons.gd with odds always shown, hero chips hero_chips.gd), boss escorts (ESCORT_* in battle.gd),
+  Store top tabs (Store|Offers|Supplies|Looks|Crystals|Event) + stage offers real money only (StageOffers.on()),
+  daily gifts drawer with mystery pods, drawer-tap fix (sheet_drag born_down), tutorial overhaul (hints.gd box beside
+  the pointer), simpler element info, What's New in the Home menu, Home background fight with the equipped hero, Blaze
+  two blasters, red glow on tough bugs, Thornwing 120, Laser + "<Element> Essence" names, Research TREE
+  (research_tree.gd, pan_zoom.gd, research_page.gd rebuilt; RESEARCH-TREE-PLAN.md), Expedition 1 "landed" map
+  (exp_land.gd, run_map.gd _ld_*, tools/cut_exp1.gd, route/exp1/; other expeditions keep the old board).
+- Plans written for Rudy: HERO-PROGRESSION-PLAN.md (approved), RESEARCH-TREE-PLAN.md (approved), SCRAP-ECONOMY-PLAN.md,
+  CAMPAIGN-100-PLAN.md (9 decisions open), REVIEW-player-types.md, REVIEW-customisation.md, ROADMAP-SOCIAL.md.
+- LUNA NOW RUNS IN RUDY'S CHROME (Claude in Chrome extension; silent saves; method in memory luna-direct-use). Jobs on
+  the luna-refs branch luna/8..13. Open with her: job 9 cards (batches; vary colours, bold, readable at 50 px), job 13
+  hero art (beacon_open redo, rarity frames, hero chips), job 7 Part E enemy marks redo, job 10 expedition planets,
+  job 11 research tree test picture. Saved art waiting to be cut: art_src/beacons/ (beacon_recruit, card back,
+  frame_common). Godot headless runs restart adb: install APKs with adb AFTER Godot runs finish.
+
+## Earlier (2026-12-03, night): pushed as dev462 (round 6 measured speed and leaks: REVIEW-night-round6.md; dev461 = round 5 text-vs-effect: REVIEW-night-round5.md; dev460 = round 4: REVIEW-night-round4.md; dev459 = round 3 visual check: REVIEW-visual-*.md; dev458 = dev457 + Neon fight look, 12-hero balance, modes re-tune, round-2 fixes: REVIEW-night-round2.md, REVIEW-balance-night.md, REVIEW-heroes-balance.md, REVIEW-modes-2.md)
 - Code sweep in 7 areas (REVIEW-sweep-<area>.md: fight, home, heroes, store, modes, data, infra) + their hand-offs.
   The currency is "Fuel" (Energy.WORD); hero POWER stays. Open question for Rudy: should leaving an Expedition
   fight cost a life (REVIEW-sweep-modes.md)?
