@@ -455,7 +455,26 @@ static func pulse_power(save: Dictionary) -> String:
 static func power_name(p: String) -> String:
 	if THEMES.has(p):
 		return String(THEMES[p].pulse)
-	return pulse_name(p) if p != "" else "Plain wall"
+	return pulse_name(p) if p != "" else PLAIN
+
+# THE CORE TAB'S WORDS (phone note 3, 2026-12-04: "what is Core for?"). One name for the pulse with nothing added
+# (an empty pod 1), everywhere; the line under the title; what EVERY pulse does as icon + words; the extra a building
+# on pod 1 adds, as "+ Name: what it does".
+const PLAIN := "Plain pulse"
+const CORE_LINE := "Tap the core in a fight"
+const PULSE_SAFE_S := 4       # = battle.gd PULSE_T: the base takes no hits this long
+const PULSE_STUN_S := 2       # battle.gd _use_pulse: enemies near the base frozen this long (a boss slowed instead)
+const PULSE_HIT_PCT := 15     # battle.gd _use_pulse: and they lose this share of their health
+const FULL_THEME_LINE := "A full theme replaces Pod 1's extra."
+static func pulse_row() -> Array:   # [[icon name, words]]
+	return [["st_def", "Base safe %d s" % PULSE_SAFE_S], ["chip_stun", "Stuns nearby %d s" % PULSE_STUN_S],
+		["st_atk", "-%d%% health" % PULSE_HIT_PCT]]
+
+static func extra_text(id: String) -> String:   # "+ Patch-Up: mends 8% of the hull"
+	if not PULSE_SHORT.has(id):
+		return PLAIN
+	var s := String(PULSE_SHORT[id])
+	return "+ %s: %s" % [pulse_name(id), s.substr(0, 1).to_lower() + s.substr(1)]
 
 static func power_short(p: String) -> String:
 	if THEMES.has(p):
@@ -470,7 +489,7 @@ const PULSE_HIT := "Caught enemies lose 15% health, shield +5%"   # battle.gd _u
 static func power_flavour(p: String) -> String:
 	if THEMES.has(p):
 		return String(THEMES[p].pulse_short)
-	return "A wall that shields the base"
+	return String(PULSE_SHORT.get(p, PLAIN))
 
 static func power_stats(p: String) -> Array:
 	if THEMES.has(p):
@@ -496,7 +515,7 @@ const LINE := {
 	"shield_gen": "A stronger shield over the base.",
 	"repair_bay": "Mends shield and hull after every wave.",
 	"armory":     "Your hero hits harder.",
-	"medbay":     "More hero health, a patch-up every wave.",
+	"medbay":     "More hero health, heals a little every wave.",
 	"plating":    "A thicker hull. Hits on it hurt less.",
 	"hangar":     "A stronger drone, and a second one.",
 	"reactor":    "The hero's ability charges faster.",

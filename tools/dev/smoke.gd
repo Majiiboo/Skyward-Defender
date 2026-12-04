@@ -125,6 +125,7 @@ func _initialize() -> void:
 	await _check_store_numbers()   # (pack amounts in full with a comma: waits for the Store page too)
 	_check_pn_research_done()
 	await _check_card_jump()   # (the card book jump: waits for the ring and the sheet, about 2 s)
+	await _check_core_tab_and_subswipe()   # (phone notes 3 and 6, 2026-12-04)
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
 
@@ -7097,3 +7098,139 @@ func _check_card_jump() -> void:
 	host.queue_free()
 	await process_frame
 	Progress.write(keep)
+# PHONE NOTES 3 AND 6 (2026-12-04): the Core tab is about the Core Pulse alone, in one wording; a row of sub-tabs with
+# no pager of its own moves with a sideways swipe over the page under it, and a touch whose lift was lost lets go
+func _sw_ev_down(p: Vector2) -> void:
+	var mb := InputEventMouseButton.new()
+	mb.button_index = MOUSE_BUTTON_LEFT
+	mb.pressed = true
+	mb.position = p
+	mb.global_position = p
+	mb.button_mask = MOUSE_BUTTON_MASK_LEFT
+	root.push_input(mb, true)   # (canvas units, as the page reads them)
+
+func _sw_ev_move(p: Vector2) -> void:
+	var mm := InputEventMouseMotion.new()
+	mm.position = p
+	mm.global_position = p
+	mm.button_mask = MOUSE_BUTTON_MASK_LEFT
+	root.push_input(mm, true)
+
+func _sw_ev_up(p: Vector2) -> void:
+	var mb := InputEventMouseButton.new()
+	mb.button_index = MOUSE_BUTTON_LEFT
+	mb.pressed = false
+	mb.position = p
+	mb.global_position = p
+	root.push_input(mb, true)
+
+func _check_core_tab_and_subswipe() -> void:
+	# 3. the words
+	var bw: Dictionary = (preload("res://battle.gd") as Script).get_script_constant_map()
+	_expect(Base.power_name("") == Base.PLAIN and Base.PLAIN == "Plain pulse", "core tab: an empty pod 1 is a 'Plain pulse' everywhere (no 'Plain wall' / 'No shape')")
+	_expect(Base.extra_text("repair_bay") == "+ Patch-Up: mends 8% of the hull", "core tab: pod 1's extra reads '+ Name: what it does' (%s)" % Base.extra_text("repair_bay"))
+	_expect(not String(Base.LINE.medbay).to_lower().contains("patch"), "core tab: 'Patch-Up' is only the Repair Bay's extra (Med Bay: %s)" % String(Base.LINE.medbay))
+	_expect(is_equal_approx(float(Base.PULSE_SAFE_S), float(bw.PULSE_T)), "core tab: 'Base safe %d s' = battle.gd PULSE_T" % Base.PULSE_SAFE_S)
+	var bt := FileAccess.get_file_as_string("res://base_tab.gd")
+	_expect(not bt.contains("func _shape_sheet") and not bt.contains("MOVE TO POD 1") and bt.contains("\"Change Pod 1\"") and bt.contains("_picker(0)"), "core tab: 'Change shape' and its MOVE TO POD 1 sheet are gone; 'Change Pod 1' opens the pod picker")
+	var core := bt.substr(bt.find("func _core("), bt.find("func _core_row(") - bt.find("func _core("))
+	_expect(not core.contains("ResearchBadge") and not core.contains("gold_button") and bt.substr(bt.find("func _loadout("), 4000).contains("_lab_tile(data)"), "core tab: no gold button and no lab tile on Core; the lab tile is at the foot of Loadout")
+	# 6. the sub-tab swipe, through the viewport's input (mouse events, as the PC and the phone's emulation send)
+	var host := Control.new()
+	host.position = Vector2.ZERO
+	host.size = Vector2(480, 800)
+	root.add_child(host)
+	var col := VBoxContainer.new()
+	col.position = Vector2.ZERO
+	col.size = Vector2(480, 800)
+	host.add_child(col)
+	var picked: Array = []
+	var strip := UIKit.sub_tabs(["A", "B", "C"], 0, func(i: int): picked.append(i)) as TabStrip
+	col.add_child(strip)
+	var body := Control.new()
+	body.custom_minimum_size = Vector2(480, 600)
+	col.add_child(body)
+	await process_frame
+	await process_frame
+	var at := Vector2(240, 400)
+	_sw_ev_down(at)
+	for k in 8:
+		_sw_ev_move(at + Vector2(-30.0 * float(k + 1), 2.0))
+	var mid := body.position.x
+	var mid_pick := picked.duplicate()
+	_sw_ev_up(at + Vector2(-240.0, 2.0))
+	var vw := root.get_visible_rect().size.x   # (the incoming body waits one screen width to the side)
+	_expect(mid_pick == [1] and absf(mid - (vw - 240.0)) < 40.0 and Gesture.owner() == null, "sub-tab swipe: the next sub-tab opens as the swipe starts and its body comes in beside the old page, with the finger (x %.0f at -240, width %.0f; picks %s); the row lets the touch go on the lift" % [mid, vw, str(mid_pick)])
+	await create_timer(1.2).timeout
+	_expect(picked == [1] and strip.current == 1 and absf(body.position.x) < 0.5 and not body.has_meta("sub_slide"), "sub-tab swipe: a swipe left opens the next sub-tab (the page's own pick) and its body rests at its place (%s, x %.1f)" % [str(picked), body.position.x])
+	# a vertical drag is not the row's
+	_sw_ev_down(at)
+	for k in 8:
+		_sw_ev_move(at + Vector2(3.0, -30.0 * float(k + 1)))
+	_sw_ev_up(at + Vector2(3.0, -240.0))
+	await create_timer(0.5).timeout
+	_expect(picked == [1] and absf(body.position.x) < 0.5, "sub-tab swipe: a vertical drag changes no sub-tab")
+	# (review 2026-12-04) with a mouse, moves with no button held never start a swipe (a lift a sideways list took)
+	_sw_ev_down(at)
+	for k in 6:
+		var hm := InputEventMouseMotion.new()
+		hm.position = at + Vector2(-20.0 * float(k + 1), 0.0)
+		hm.global_position = hm.position
+		hm.button_mask = 0
+		root.push_input(hm, true)
+	_expect(picked == [1] and not Gesture.owned_by(strip) and absf(body.position.x) < 0.5 and not strip._sw_down, "sub-tab swipe: a mouse moving with no button held starts nothing")
+	_sw_ev_up(at)
+	# a short slow drag springs back (the finger rested before the lift: no speed; the events here all come in one frame)
+	_sw_ev_down(at)
+	for k in 4:
+		_sw_ev_move(at + Vector2(-15.0 * float(k + 1), 0.0))
+	strip._sw_vt.reset()
+	_sw_ev_up(at + Vector2(-60.0, 0.0))
+	await create_timer(0.8).timeout
+	_expect(picked == [1, 2, 1] and strip.current == 1 and absf(body.position.x) < 0.5, "sub-tab swipe: a short slow drag springs back (the first sub-tab opens again under its picture: %s)" % str(picked))
+	# the lift is lost (an event handled on the way): when the last finger is up the row lets go anyway
+	_sw_ev_down(at)
+	for k in 9:
+		_sw_ev_move(at + Vector2(30.0 * float(k + 1), 0.0))
+	_expect(Gesture.owned_by(strip) and absf(body.position.x) > 50.0, "(the row holds the touch mid-swipe)")
+	Gesture.touch_ended()
+	await create_timer(1.2).timeout
+	_expect(not Gesture.owned_by(strip) and picked == [1, 2, 1, 0] and strip.current == 0 and absf(body.position.x) < 0.5, "sub-tab swipe: a lost lift does not freeze it: the row lets go and the swipe finishes (%s)" % str(picked))
+	_sw_ev_up(at)   # (the stray lift that comes after does nothing)
+	host.queue_free()
+	# the top tabs: a pager whose lift was lost settles on a page
+	var ph := Control.new()
+	ph.size = Vector2(480, 600)
+	ph.mouse_filter = Control.MOUSE_FILTER_IGNORE   # (as a page's boxes: the hover is a page inside the pager)
+	root.add_child(ph)
+	var pg := TabPager.new()
+	pg.fit_height = false
+	pg.position = Vector2(0, 0)
+	pg.size = Vector2(480, 600)
+	ph.add_child(pg)
+	var pa := Control.new()
+	var pb := Control.new()
+	pg.add_page(0, pa)
+	pg.add_page(1, pb)
+	# (review 2026-12-04) a row on a page of the top tabs hit-tests against ITS page, never the whole pager: a
+	# neighbouring page's row, off screen while the pager settles, must not take a swipe meant for the page on show
+	var pbox := VBoxContainer.new()
+	pb.add_child(pbox)
+	var prow := UIKit.sub_tabs(["A", "B"], 0, func(_i: int): pass) as TabStrip
+	pbox.add_child(prow)
+	_expect(prow._sw_page_of() == pb, "sub-tab swipe: a row's page is its own page of the top tabs, not the pager")
+	pg.show_now(0)
+	await process_frame
+	await process_frame
+	_sw_ev_move(Vector2(240, 300))   # (the GUI's hover is here first, as a finger's first small move puts it)
+	_sw_ev_down(Vector2(240, 300))
+	_sw_ev_move(Vector2(238, 300))
+	for k in 6:
+		_sw_ev_move(Vector2(240.0 - 40.0 * float(k + 1), 300))
+	var held := Gesture.owned_by(pg) and pg.pos > 0.1
+	Gesture.touch_ended()
+	await create_timer(1.0).timeout
+	_expect(held and not Gesture.owned_by(pg) and absf(pg.pos - roundf(pg.pos)) < 0.01, "top tabs: a lost lift does not leave the pages between two (pos %.2f)" % pg.pos)
+	_sw_ev_up(Vector2(0, 300))
+	ph.queue_free()
+	await process_frame

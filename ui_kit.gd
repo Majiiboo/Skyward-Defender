@@ -504,8 +504,13 @@ static func glide_bar(bar: Range, from: float = 0.0, _secs: float = T_BAR) -> vo
 # plays when you ARRIVE at a page or a tab, never after a tap inside it. A handler that changed something
 # updates that thing; it does not call this. `from` = only the children from that index on (the part
 # under a row of sub-tabs, when a sub-tab is switched: reveal_under).
+# SUB-TAB SWIPE (tab_strip.gd, 2026-12-04): while a swipe opens a sub-tab its body slides in whole under the finger's
+# motion, so the page's own entrance (reveal, slide_in, swap_in, fade_rows) stays out: a body still see-through while
+# it slides in reads as a page popping in late
+static var swipe_in := false
+
 static func reveal(box: Node, stagger: float = 0.035, rise: float = 14.0, from: int = 0) -> void:
-	if box == null or not box.is_inside_tree():
+	if box == null or not box.is_inside_tree() or swipe_in:
 		return   # (not on screen: nothing to animate, and nothing may be left see-through for ever)
 	var items: Array = []
 	for c in box.get_children():
@@ -547,7 +552,7 @@ static func reveal_under(box: Node) -> void:
 # A tab or sub-tab was switched: the children of `box` from index `from` on arrive TOGETHER (no stagger), a few
 # px from the side the tab lies on (dir 1 = the new tab is to the right, -1 = to the left, 0 = fade only).
 static func slide_in(box: Node, dir: int = 0, from: int = 0, px: float = 14.0) -> void:
-	if Perf.lite() or not box.is_inside_tree():
+	if Perf.lite() or not box.is_inside_tree() or swipe_in:
 		return
 	var items: Array = []
 	for c in box.get_children():
@@ -559,7 +564,7 @@ static func slide_in(box: Node, dir: int = 0, from: int = 0, px: float = 14.0) -
 		return
 	await box.get_tree().process_frame   # let the container lay them out first, then the slide
 	for c in items:
-		if not is_instance_valid(c) or c.is_queued_for_deletion():
+		if not is_instance_valid(c) or c.is_queued_for_deletion() or c.has_meta("sub_slide"):   # (a sub-tab swipe slides it itself)
 			continue
 		var ctl: Control = c
 		var x0 := ctl.position.x
@@ -578,7 +583,7 @@ static func slide_under(box: Node, dir: int = 0) -> void:
 # ONE control was rebuilt with new content (a card after a choice, a line of words): it fades up, optionally
 # a few px from a side or from below (rise).
 static func swap_in(ctl: Control, dir: int = 0, rise: float = 0.0, secs: float = 0.18) -> void:
-	if Perf.lite() or ctl == null:
+	if Perf.lite() or ctl == null or swipe_in:
 		return
 	ctl.modulate.a = 0.0
 	if not ctl.is_inside_tree():
@@ -587,7 +592,7 @@ static func swap_in(ctl: Control, dir: int = 0, rise: float = 0.0, secs: float =
 	if dir == 0 and rise == 0.0:
 		return
 	await ctl.get_tree().process_frame   # the move waits for the container to place it
-	if not is_instance_valid(ctl) or ctl.is_queued_for_deletion():
+	if not is_instance_valid(ctl) or ctl.is_queued_for_deletion() or ctl.has_meta("sub_slide"):   # (a sub-tab swipe slides it itself)
 		return
 	var p0 := ctl.position
 	ctl.position = p0 + Vector2(12.0 * signf(dir), rise)
@@ -1757,7 +1762,7 @@ static func sheet_frame(host: Control, on_close: Callable = Callable(), accent: 
 # rows of a list arrive one after the other (a fade only, 30 ms apart: safe inside any container or
 # scroller, where moving a row by hand can leave it out of place). Nothing runs once they are in.
 static func fade_rows(box: Node, stagger: float = 0.03) -> void:
-	if Perf.lite() or DisplayServer.get_name() == "headless":
+	if Perf.lite() or DisplayServer.get_name() == "headless" or swipe_in:
 		return
 	var i := 0
 	for c in box.get_children():

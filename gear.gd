@@ -4620,7 +4620,7 @@ func _refresh_base(arrive: bool = false) -> void:
 	_base_tab.refresh(arrive)
 
 # capture hooks (CAP_CALL="_dbg_base|sub|1", "_dbg_base|picker|0,armory", "_dbg_base|sheet|armory",
-# "_dbg_base|podsheet|medbay", "_dbg_base|shape|loaded", "_dbg_base|level|2", "_dbg_base|place|1,medbay")
+# "_dbg_base|podsheet|medbay", "_dbg_base|core|repair_bay,-,-,-", "_dbg_base|core_change", "_dbg_base|level|2", "_dbg_base|place|1,medbay")
 func _dbg_base(what: String = "sub", arg: String = "0") -> void:
 	_refresh_base()
 	_base_tab.dbg(what, arg)

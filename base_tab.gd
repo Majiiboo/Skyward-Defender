@@ -118,7 +118,7 @@ func refresh(arrive: bool = false) -> void:
 func _paint_tabs(data: Dictionary) -> void:
 	var b := Base.read(data)
 	var fresh_ids := _new_ids(data, b)
-	var dots := [false, not fresh_ids.is_empty(), false, Research.open(data) and Research.wants(data)]
+	var dots := [Research.open(data) and Research.wants(data), not fresh_ids.is_empty(), false, false]   # (the lab's dot: its tile is at the foot of Loadout)
 	var names: Array = NAMES if _core_open(data) else NAMES.slice(0, 3)   # Core only once the pulse is open (hidden, not greyed: 2026-12-02)
 	dots.resize(names.size())
 	var sig := "%d|%s" % [sub, dots]
@@ -134,7 +134,7 @@ func _paint_tabs(data: Dictionary) -> void:
 		refresh(), dots))
 
 func _core_open(data: Dictionary) -> bool:
-	return Base.pulse_open(data) or Research.open(data)
+	return Base.pulse_open(data)   # (2026-12-04: the tab is the Core Pulse alone; the lab tile moved to Loadout)
 
 # THE ONE NEXT CARD of the Base page (2026-12-02): the next building or pod a stage opens (Unlocks.next_up "base")
 func _next_under(box: Control, data: Dictionary) -> void:
@@ -199,6 +199,7 @@ func _loadout(data: Dictionary, fresh: bool) -> void:
 	_card_slot.set_meta("lv", Base.level(b, id_now) if id_now != "" else 0)
 	if not fresh and old_id != id_now:
 		UIKit.swap_in(card, 0, 6.0)
+	_lab_tile(data)   # the Research Lab at the foot (2026-12-04: it was on the Core tab)
 
 func _on_pod(i: int) -> void:
 	var b := Base.read(_data())
@@ -254,7 +255,7 @@ func _pod_card(data: Dictionary, b: Dictionary, from_lv: int) -> PanelContainer:
 		if live.has(th):
 			chips.add_child(TabKit.live_chip(Base.theme_icon(th), "%s %d/4" % [Base.theme_name(th), int(live[th])]))
 	if slot == 0 and Base.pulse_open(data) and Base.pulse_power(data) == id:
-		chips.add_child(TabKit.live_chip(UIKit.ic("ic_energy"), Base.pulse_name(id)))
+		chips.add_child(TabKit.live_chip(UIKit.ic("ic_energy"), "Pulse + %s" % Base.pulse_name(id)))
 	v.add_child(chips)
 	if from_lv > 0 and from_lv != lv:   # it just went up: the level and the number answer
 		UIKit.pulse(lvl, 1.4)
@@ -487,44 +488,105 @@ func _core(data: Dictionary, fresh: bool) -> void:
 		eye.set_anchors_preset(Control.PRESET_FULL_RECT)
 		holder.add_child(eye)
 	v.add_child(holder)
-	v.add_child(UIKit.title("CORE PULSE", 11, UIKit.CYAN, HORIZONTAL_ALIGNMENT_CENTER))
+	# REBUILT 2026-12-04 (phone note 3, Rudy: "what is Core for?"): the tab is about the Core Pulse alone. The title
+	# names it, one line says how to use it, then two rows: what EVERY pulse does, and the extra pod 1's building
+	# (or a whole theme) adds, with the building's own picture and name. "Change Pod 1" opens the pod picker.
+	v.add_child(UIKit.title("Core Pulse", 24, UIKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER))
+	v.add_child(UIKit.label(Base.CORE_LINE, 13, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
 	if not open:
 		v.add_child(UIKit.locked_chip_row("Stage %d" % Base.PULSE_FROM))
-		var ll := UIKit.label(Base.PULSE_LINE, 13, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
-		ll.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		v.add_child(ll)
-	else:
-		v.add_child(UIKit.title(Base.power_name(power) if power != "" else "No shape", 24, col if Base.THEMES.has(power) else UIKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER))
-		var sl := UIKit.label(Base.power_flavour(power), 14, UIKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
-		sl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		v.add_child(sl)
-		var pst := Base.power_stats(power)   # what you get, small and quiet, with its cooldown (cuts included)
-		var wait: float = float(Heroes.cd_total(data, Base.PULSE_WAIT).pulse) * (Base.NOVA_WAIT if power == "starfall" else 1.0)
-		pst.append("Cooldown %d s" % roundi(wait))
-		v.add_child(UIKit.stat_list(pst))
-		var who := HBoxContainer.new()   # where the power comes from
-		who.alignment = BoxContainer.ALIGNMENT_CENTER
-		if Base.THEMES.has(power):
-			who.add_child(TabKit.live_chip(Base.theme_icon(power), "%s · all four" % Base.theme_name(power), true))
-		else:
-			who.add_child(TabKit.live_chip(Base.pic(id) if id != "" else UIKit.ic("ic_base"), "Pod 1" + ((" · " + String(Base.BUILDINGS[id].name)) if id != "" else " is empty"), id != ""))
-		v.add_child(who)
-		if Base.full_theme(data) == "":
-			var chg := UIKit.teal_button("Change shape", 14)
-			chg.custom_minimum_size = Vector2(0, 46)
-			chg.pressed.connect(_shape_sheet)
-			v.add_child(chg)
 	_body.add_child(p)
-	if Research.open(data):   # the Research Lab: its own page; this tile shows its state
-		var lab: Button = ResearchBadge.tile(func():
-			get_tree().root.set_meta("lab_back", "res://hub.tscn")
-			get_tree().root.set_meta("hub_tab", "NavGear")   # Back returns to Home on the Heroes tab (with its bar)
-			get_tree().root.set_meta("gear_page", 1)
-			UIKit.go(host, "res://research_page.tscn"))
-		_body.add_child(lab)
-		(lab.get_node("LabBadge") as ResearchBadge).refresh()
+	# PULSE: every pulse, whatever stands on pod 1 (icon + words, its cooldown with the cuts in)
+	var wait: float = float(Heroes.cd_total(data, Base.PULSE_WAIT).pulse) * (Base.NOVA_WAIT if power == "starfall" else 1.0)
+	var chips := HFlowContainer.new()
+	chips.alignment = FlowContainer.ALIGNMENT_CENTER
+	chips.add_theme_constant_override("h_separation", 6)
+	chips.add_theme_constant_override("v_separation", 6)
+	for pr in Base.pulse_row():
+		chips.add_child(TabKit.stat_chip(UIKit.ic(String(pr[0]), "ic_energy"), String(pr[1]), "", 13))
+	chips.add_child(TabKit.stat_chip(UIKit.ic("q_clock", "tab_daily"), "Cooldown %d s" % roundi(wait), "", 13))
+	_body.add_child(_core_row("Pulse", UIKit.CYAN, chips))
+	# + EXTRA: a whole theme's power, else pod 1's building, else nothing (one wording: Base.PLAIN)
+	var ex := VBoxContainer.new()
+	ex.add_theme_constant_override("separation", 10)
+	var line := HBoxContainer.new()
+	line.add_theme_constant_override("separation", 12)
+	ex.add_child(line)
+	var words := VBoxContainer.new()
+	words.add_theme_constant_override("separation", 2)
+	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	words.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var kc: Color = UIKit.GOLD
+	if Base.THEMES.has(power):
+		kc = col
+		line.add_child(_core_pic(Base.theme_icon(power), false))
+		words.add_child(UIKit.title(Base.power_name(power), 17, col))
+		var tl := UIKit.label(Base.power_short(power), 13, UIKit.TEXT)
+		tl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		words.add_child(tl)
+		words.add_child(UIKit.stat_list(Base.power_stats(power), HORIZONTAL_ALIGNMENT_LEFT))
+		line.add_child(words)
+		var fl := UIKit.label(Base.FULL_THEME_LINE, 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
+		fl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		ex.add_child(fl)
+	elif id != "":
+		line.add_child(_core_pic(Base.pic(id), false))
+		words.add_child(UIKit.title("%s on Pod 1" % String(Base.BUILDINGS[id].name), 15, UIKit.TEXT))
+		var et := UIKit.label(Base.extra_text(id), 13, UIKit.GOLD)
+		et.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		words.add_child(et)
+		line.add_child(words)
+	else:
+		kc = UIKit.SOFT
+		line.add_child(_core_pic(UIKit.ic("ic_base"), true))
+		words.add_child(UIKit.title("Pod 1 is empty", 15, UIKit.TEXT))
+		words.add_child(UIKit.label("%s: no extra" % Base.PLAIN, 13, UIKit.SOFT))
+		line.add_child(words)
+	if open:
+		var chg := UIKit.teal_button("Change Pod 1", 14)   # the Loadout's pod picker: names, trades, themes, the pulse
+		chg.custom_minimum_size = Vector2(0, 46)
+		chg.pressed.connect(func(): _picker(0))
+		ex.add_child(chg)
+	_body.add_child(_core_row("+ Extra", kc, ex))
 	if fresh:
 		UIKit.fade_rows(_body)
+
+# one row of the Core tab: a small coloured heading, then what it holds, on a card
+func _core_row(head: String, col: Color, content: Control) -> PanelContainer:
+	var p := UIKit.panel(18)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 8)
+	v.add_child(UIKit.title(head.to_upper(), 11, col))
+	v.add_child(content)
+	p.add_child(v)
+	return p
+
+# a picture on a faint ring (the building on pod 1, a theme's symbol)
+func _core_pic(tex: Texture2D, dim: bool) -> Control:
+	var tr := TabKit.pic(tex, 60.0, dim)
+	tr.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	return tr
+
+# THE RESEARCH LAB tile (2026-12-04: from the Core tab to the foot of Loadout; it is on Home too)
+func _lab_tile(data: Dictionary) -> void:
+	var old := _body.get_node_or_null("LabTile")
+	if not Research.open(data):
+		if old != null:
+			_body.remove_child(old)
+			old.queue_free()
+		return
+	if old != null:
+		_body.move_child(old, -1)
+		(old.get_node("LabBadge") as ResearchBadge).refresh()
+		return
+	var lab: Button = ResearchBadge.tile(func():
+		get_tree().root.set_meta("lab_back", "res://hub.tscn")
+		get_tree().root.set_meta("hub_tab", "NavGear")   # Back returns to Home on the Heroes tab (with its bar)
+		get_tree().root.set_meta("gear_page", 1)
+		UIKit.go(host, "res://research_page.tscn"))
+	lab.name = "LabTile"
+	_body.add_child(lab)
+	(lab.get_node("LabBadge") as ResearchBadge).refresh()
 
 # ------------------------------------------------------------------ sheets
 func _open_sheet() -> Dictionary:
@@ -567,7 +629,10 @@ func _picker(at: int) -> void:
 	var r := _open_sheet()
 	var body: VBoxContainer = r.body
 	var foot: VBoxContainer = r.foot
-	UIKit.sheet_head(body, {"kicker": "Pod %d" % (at + 1), "title": "Choose a building"})
+	var head := {"kicker": "Pod %d" % (at + 1), "title": "Choose a building"}
+	if at == 0 and Base.pulse_open(data) and Base.full_theme(data) == "":   # (a full theme replaces pod 1's extra: review 2026-12-04)
+		head["sub"] = "It also adds the Core Pulse extra."
+	UIKit.sheet_head(body, head)
 	var cmp := VBoxContainer.new()
 	cmp.add_theme_constant_override("separation", 6)
 	body.add_child(cmp)
@@ -679,6 +744,9 @@ func _picker(at: int) -> void:
 # the building travels to its pod, then the pod flashes (the deck is told once it lands)
 func _fly_to_pod(id: String, at: int, from_pt: Vector2) -> void:
 	slot = at
+	if sub == 3:   # chosen from the Core tab ("Change Pod 1"): it stays, its + Extra row answers
+		refresh()
+		return
 	if sub != 0:
 		sub = 0
 		refresh(true)
@@ -759,7 +827,7 @@ func _fill_building(r: Dictionary, id: String, from_lv: int) -> void:
 		var cnt := UIKit.chip("%d/4" % Base.theme_count(th, on_now), Base.theme_col(th) if on else UIKit.SOFT)
 		rows.add_child(TabKit.mile_row(Base.theme_icon(th), "%s theme" % Base.theme_name(th), "With " + ", ".join(others), on, "", cnt))
 	var p_open: bool = Base.pulse_open(data)
-	rows.add_child(TabKit.mile_row(UIKit.ic("ic_energy"), "%s pulse" % Base.pulse_name(id), String(Base.PULSE_SHORT[id]), own and p_open and Base.pulse_power(data) == id, "Pod 1" if p_open else "Stage %d" % Base.PULSE_FROM))
+	rows.add_child(TabKit.mile_row(UIKit.ic("ic_energy"), "+ %s" % Base.pulse_name(id), String(Base.PULSE_SHORT[id]), own and p_open and Base.pulse_power(data) == id, "Pod 1" if p_open else "Stage %d" % Base.PULSE_FROM))
 	if from_lv < 0:
 		UIKit.fade_rows(rows)
 	# the one thing to do
@@ -831,64 +899,6 @@ func _pod_sheet(id: String) -> void:
 	cb.pressed.connect(r.close)
 	r.foot.add_child(cb)
 
-# THE PULSE SHAPE: the building on pod 1 shapes it; pick another and see what changes
-func _shape_sheet() -> void:
-	var data := _data()
-	var b := Base.read(data)
-	var cur := String(b.slots[0])
-	var r := _open_sheet()
-	var body: VBoxContainer = r.body
-	UIKit.sheet_head(body, {"kicker": "Core Pulse", "title": "Pick a shape", "sub": "The building on pod 1 shapes it."})
-	var cmp := VBoxContainer.new()
-	cmp.add_theme_constant_override("separation", 6)
-	body.add_child(cmp)
-	var grid := GridContainer.new()
-	grid.columns = 3
-	grid.add_theme_constant_override("h_separation", 8)
-	grid.add_theme_constant_override("v_separation", 8)
-	body.add_child(grid)
-	var go := UIKit.gold_button("MOVE TO POD 1", 17)
-	go.custom_minimum_size = Vector2(0, 54)
-	go.disabled = true
-	r.foot.add_child(go)
-	var pick := [""]
-	var cards := {}
-	for bid in Base.ORDER:
-		var id := String(bid)
-		if not Base.owned(b, id):
-			continue
-		var card := TabKit.pick_card({"tex": Base.pic(id), "name": Base.pulse_name(id), "col": Base.BUILDINGS[id].col, "h": 104.0, "on": id == cur, "sel": id == cur})
-		cards[id] = card
-		card.pressed.connect(func():
-			pick[0] = id
-			for k in cards:
-				TabKit.mark(cards[k], Base.BUILDINGS[k].col, k == id)
-			go.disabled = id == cur
-			Sfx.play("tap")
-			TabKit.clear(cmp)
-			if cur != "" and id != cur:
-				cmp.add_child(TabKit.mile_row(Base.pic(cur), "Now: %s" % Base.pulse_name(cur), String(Base.PULSE_SHORT[cur]), false))
-			cmp.add_child(TabKit.mile_row(Base.pic(id), ("Then: %s" if id != cur else "%s") % Base.pulse_name(id), String(Base.PULSE_SHORT[id]), true))
-			UIKit.fade_rows(cmp))
-		grid.add_child(card)
-	if cur != "":
-		cmp.add_child(TabKit.mile_row(Base.pic(cur), Base.pulse_name(cur), String(Base.PULSE_SHORT[cur]), true))
-	go.pressed.connect(func():
-		if pick[0] == "" or pick[0] == cur:
-			return
-		var d2 := _data()
-		var b2 := Base.read(d2)
-		_place(b2, 0, String(pick[0]))
-		_write(d2, b2)
-		Sfx.play("tap")
-		UIKit.close_sheet(r.layer)
-		refresh())
-	var cb := UIKit.ghost_button("Close", 13)
-	cb.custom_minimum_size = Vector2(0, 40)
-	cb.pressed.connect(r.close)
-	r.foot.add_child(cb)
-	UIKit.fade_rows(grid)
-
 # ------------------------------------------------------------------ build and level (the rules are Base's)
 func _build(id: String) -> bool:
 	var data := _data()
@@ -955,13 +965,22 @@ func dbg(what: String, arg: String = "") -> void:
 			sub = 1
 			refresh(true)
 			_pod_sheet(arg if Base.BUILDINGS.has(arg) else "shield_gen")
-		"shape":
+		"core":   # "slot1,slot2,slot3,slot4" ("-" = empty; the TEST save gets these four, each Lv.3), then the Core tab
+			var d2 := _data()
+			var b2 := Base.read(d2)
+			var ids := arg.split(",")
+			for i in mini(ids.size(), Base.SLOTS):
+				var bid := String(ids[i]) if String(ids[i]) != "-" else ""
+				b2.slots[i] = bid
+				if bid != "" and not b2.levels.has(bid):
+					b2.levels[bid] = 3
+			_write(d2, b2)
 			sub = 3
 			refresh(true)
-			_shape_sheet()
-			if arg != "":
-				await get_tree().create_timer(0.5).timeout
-				_dbg_press_card(arg)
+		"core_change":   # the Core tab's "Change Pod 1"
+			sub = 3
+			refresh(true)
+			_picker(0)
 		"level":
 			sub = 0
 			slot = int(arg)

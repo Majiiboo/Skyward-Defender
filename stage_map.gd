@@ -1133,6 +1133,9 @@ func _build_top(elite_open: bool) -> void:
 			if (i == 1) != elite:
 				get_tree().root.set_meta("campaign_elite", i == 1)
 				get_tree().reload_current_scene())
+		# (review 2026-12-04: no swipe here. The row sits over the trail, not above a body of its own, and a pick
+		# reloads the whole map: a sideways drag on the trail would slide the sticky header and reload the scene.)
+		(tabs as TabStrip).swipe = false
 		tabs.set_anchors_preset(Control.PRESET_TOP_WIDE)
 		tabs.offset_left = SIDE
 		tabs.offset_right = -SIDE

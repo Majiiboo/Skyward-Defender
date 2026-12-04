@@ -306,7 +306,15 @@ func _notification(what: int) -> void:
 # ----------------------------------------------------------------------------------------- the finger
 
 func _covered(at: Vector2) -> bool:
+	var top := SheetDrag.top_layer()
+	if top != null and not top.is_ancestor_of(self):
+		return true   # a sheet or a drawer is over the pages
 	var hov := get_viewport().gui_get_hovered_control()
+	# (phone note 2026-12-04, "after tapping Buildings the swipe sometimes freezes"): on a phone the hover moves only
+	# with a finger's drag events, and a drag the pager or a list takes never reaches the GUI, so the hover can be
+	# left from an EARLIER touch (the top tab strip, the bar). Read only where this touch landed; else it says nothing.
+	if hov != null and not hov.get_global_rect().has_point(_start):
+		hov = null
 	if hov == null:
 		return false
 	if not (hov == self or is_ancestor_of(hov)):
@@ -328,6 +336,9 @@ func _input(ev: InputEvent) -> void:
 		if Gesture.sending():
 			return
 		if mb.pressed:
+			if _dragging:   # (the last touch's lift never came: the pages go to a page first, never left between two)
+				_down = false
+				_let_go()
 			_down = get_global_rect().has_point(mb.position)
 			_dragging = false
 			_start = mb.position
@@ -346,6 +357,13 @@ func _input(ev: InputEvent) -> void:
 		var mm := ev as InputEventMouseMotion
 		if Gesture.sending():
 			return
+		if (mm.button_mask & MOUSE_BUTTON_MASK_LEFT) == 0:
+			# (review 2026-12-04: with a mouse, a lift handled on the way left the pages "down", and plain hover
+			# then started a drag. A finger's moves always carry the left button.)
+			_down = false
+			if _dragging:
+				_let_go()
+			return
 		_vt.add(Time.get_ticks_usec(), mm.position)
 		var travel := mm.position - _start
 		if not _dragging:
@@ -358,6 +376,12 @@ func _input(ev: InputEvent) -> void:
 			_begin(mm.position)
 		_follow(mm.position)
 		get_viewport().set_input_as_handled()
+
+# the lift was lost (Gesture.touch_ended: the last finger is up and the pager still held the touch)
+func gesture_lost() -> void:
+	if _dragging:
+		_down = false
+		_let_go()
 
 func _begin(at: Vector2) -> void:
 	_dragging = true
