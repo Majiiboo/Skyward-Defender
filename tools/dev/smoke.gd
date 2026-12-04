@@ -438,6 +438,16 @@ func _check_bugfix_dec2() -> void:
 		bn._bld_themes()
 		_expect(is_equal_approx(bn._ult_cd, 40.0 * (1.0 - float(fx.ult))), "War Machine at %d: the ability wait is cut by the share shown" % n)
 	_expect(FileAccess.get_file_as_string("res://heroes.gd").contains("* (1.0 - clampf(float(fx.ult), 0.0, 0.6))"), "the Stats sheet cuts the ability wait the same way")
+	# (tree review) Tuned + Master Workshops make the Reactor's ability cut bigger in the fight; the Stats sheet agrees
+	var wk := {"stage_unlocked": 30, "hero": {"selected": "rook", "owned": ["rook"], "levels": {"rook": 9}},
+		"base": {"slots": ["reactor", "", "", ""], "levels": {"reactor": 10}}, "research_tree": {"done": ["G1", "G2"]}}
+	var wk_lab: Dictionary = Research.bonus(wk)
+	bn._bld_menu = {"reactor": 10}
+	bn._ult_cd = 40.0
+	bn._bld_apply("reactor", 1.0 + float(wk_lab.bld))
+	var wk_cd: float = float(Heroes.stats(wk).ability_cd)
+	var wk_fight: float = maxf(wk_cd * bn._ult_cd / 40.0 / (1.0 + float(wk_lab.ability)), wk_cd * Heroes.ABILITY_FLOOR)
+	_expect(float(wk_lab.bld) > 0.09 and absf(float(Heroes.cd_total(wk, 70.0).ability) - wk_fight) < 0.01, "Workshops + Reactor: the Stats sheet's ability wait %.2f s = the fight's %.2f s" % [float(Heroes.cd_total(wk, 70.0).ability), wk_fight])
 	# 8. Burst Fire's fifth stream line matches the code (rate n / (1 + 0.28 (n-1)), level 4 -> 5)
 	var f4: float = 4.0 / (1.0 + 0.28 * 3.0)
 	var f5: float = 5.0 / (1.0 + 0.28 * 4.0)
@@ -5902,7 +5912,7 @@ func _check_gameplay_polish() -> void:
 	_expect(arcade_gun == "res://heroes/rook/skins/neon/fight/top_sidearm.png", "polish: Rook Arcade carries the Neon pistol (%s)" % arcade_gun)
 	_expect(is_equal_approx(arcade_k, 1.2) and is_equal_approx(plain_k, 1.0), "polish: Rook Arcade's borrowed flame x1.2, plain Rook x1 (%.2f / %.2f)" % [arcade_k, plain_k])
 	# 5. the hero's fire pace carries the time past a shot (at most a frame): the same at any frame rate or game speed
-	_expect(bsrc.contains("fire_timer = (maxf(fire_timer, -delta) if FIRE_CARRY else 0.0) + interval   #") and bsrc.contains("fire_timer = (maxf(fire_timer, -delta) if FIRE_CARRY else 0.0) + interval * idle_fire_ratio") and load("res://battle.gd").FIRE_CARRY and not bsrc.contains("\t\tfire_timer = interval\n"), "polish: the fire timer carries its overshoot (manual and AUTO)")
+	_expect(bsrc.contains("fire_timer = (maxf(fire_timer, -delta) if FIRE_CARRY else 0.0) + interval   #") and bsrc.contains("_ks_pace = interval * idle_fire_ratio") and bsrc.contains("fire_timer = (maxf(fire_timer, -delta) if FIRE_CARRY else 0.0) + _ks_pace") and load("res://battle.gd").FIRE_CARRY and not bsrc.contains("\t\tfire_timer = interval\n"), "polish: the fire timer carries its overshoot (manual and AUTO)")
 	for fps in [30.0, 60.0, 120.0]:   # the rule itself: a 0.077 s gun held down for 10 s fires 10 / 0.077 shots whatever the frame rate
 		var ft := 0.0
 		var shots := 0

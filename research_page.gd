@@ -36,6 +36,8 @@ const BENCH_STRIP := 88.0         # the collapsed bench's height (above the safe
 var d := {}
 var _r := {}                      # Research.read(d), refreshed after every change
 var _sel := ""
+var _bench_sb: StyleBoxFlat = null
+var _inset := -1.0                # the gesture-bar inset (_gesture)
 var _pz: PanZoom
 var _canvas: Control
 var _font: Font
@@ -259,7 +261,9 @@ func _make_bench() -> Control:
 	sb.content_margin_left = 16
 	sb.content_margin_right = 16
 	sb.content_margin_top = 6
-	sb.content_margin_bottom = 14
+	_bench_sb = sb
+	sb.content_margin_bottom = 14 + _gesture()   # (tree review) above the phone's gesture bar, as nav_dock.gd and battle.gd do
+	get_viewport().size_changed.connect(_on_vp_size)
 	_bench.add_theme_stylebox_override("panel", sb)
 	_bench.mouse_filter = Control.MOUSE_FILTER_STOP
 	_bench.gui_input.connect(_bench_input)
@@ -316,6 +320,20 @@ func _make_bench() -> Control:
 	_bench.resized.connect(_place_bench)
 	resized.connect(_place_bench)
 	return _bench
+
+# the gesture bar / navigation buttons under the bench (0 on a PC; SAFE_TEST_BOT pretends one). Read once and again
+# only when the window changes size (a JNI call on a phone: hub.gd _nav_inset)
+func _gesture() -> float:
+	if _inset < 0.0:
+		_inset = NavDock.gesture_inset(get_viewport())
+	return _inset
+
+func _on_vp_size() -> void:
+	_inset = -1.0
+	if _bench_sb != null:
+		_bench_sb.content_margin_bottom = 14 + _gesture()
+		_bench.update_minimum_size()
+	_place_bench.call_deferred()
 
 func _more_h() -> float:
 	return _bench_more.size.y + 8.0 if _bench_more.get_child_count() > 0 else 0.0
@@ -468,15 +486,23 @@ func _paint_bench() -> void:
 		_bench_more.add_child(nl)
 	if st == "dark":
 		var had := Research.pick_taken(_r, id)
-		var sl := UIKit.label("You picked %s. Swap it for this one (step nodes are never refunded)." % Research.node_name(had), 12, UIKit.SOFT)
-		sl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		_bench_more.add_child(sl)
-		var why := Research.why_not_swap(d, _r, id)
-		var sw := UIKit.teal_button("Swap  ·  %s coins" % UIKit.num(ResearchTree.SWAP_COINS), 14)
-		sw.custom_minimum_size = Vector2(0, 44)
-		sw.disabled = why != "" and is_done_pick(had)
-		sw.pressed.connect(_on_swap.bind(id))
-		_bench_more.add_child(sw)
+		if not is_done_pick(had):   # (tree review) the other one is only running: nothing picked yet, nothing to swap
+			var bl := UIKit.label("%s is being researched. This one goes dark while it runs." % Research.node_name(had), 12, UIKit.SOFT)
+			bl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			_bench_more.add_child(bl)
+		else:
+			var sl := UIKit.label("You picked %s. Swap it for this one (step nodes are never refunded)." % Research.node_name(had), 12, UIKit.SOFT)
+			sl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			_bench_more.add_child(sl)
+			var why := Research.why_not_swap(d, _r, id)
+			var sw := UIKit.teal_button("Swap  ·  %s coins" % UIKit.num(ResearchTree.SWAP_COINS), 14)
+			sw.custom_minimum_size = Vector2(0, 44)
+			sw.disabled = why != ""   # (a disabled button says why: the price in red, or the reason)
+			if why != "" and not why.ends_with("needed"):
+				sw.text = why
+			sw.add_theme_color_override("font_disabled_color", RED if why.ends_with("needed") else UIKit.SOFT)
+			sw.pressed.connect(_on_swap.bind(id))
+			_bench_more.add_child(sw)
 	elif ResearchTree.is_key(id) and String(ResearchTree.NODES[id].get("pick", "")) != "" and st != "done":
 		var pl := UIKit.label("A pick of one of two: the other goes dark (a swap later costs %s coins)." % UIKit.num(ResearchTree.SWAP_COINS), 12, UIKit.SOFT)
 		pl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -1003,7 +1029,7 @@ func _draw_node(id: String, p: Vector2, z: float, breathe: float) -> void:
 				sub = "READY"
 				sub_ink = UIKit.GOLD
 			"dark":
-				sub = "swap"
+				sub = "swap" if is_done_pick(Research.pick_taken(_r, id)) else ""   # (the other still running: nothing to swap yet)
 			"open", "done":
 				if not key:
 					sub = _gain_short(id)

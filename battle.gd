@@ -2353,7 +2353,8 @@ func _aim_and_fire(delta: float) -> void:
 		interval *= 0.5   # Rapid Pulse overcharged: overdrive window
 	if auto:
 		if idle_aiming and fire_timer <= 0.0 and not target.get("doomed", false) and absf(angle_difference(idle_aim_ang, aim_goal)) <= aim_ready_angle:
-			fire_timer = (maxf(fire_timer, -delta) if FIRE_CARRY else 0.0) + interval * idle_fire_ratio / (lerpf(1.0, idle_power, AUTO_LEVEL) * lerpf(AUTO_FIRE, AUTO_LATE, clampf((stage - 30) / 15.0, 0.0, 1.0)))   # (the overshoot carried, at most a frame: see the manual shot below)
+			_ks_pace = interval * idle_fire_ratio / (lerpf(1.0, idle_power, AUTO_LEVEL) * lerpf(AUTO_FIRE, AUTO_LATE, clampf((stage - 30) / 15.0, 0.0, 1.0)))   # (Hot Barrel measures a break against this pace)
+			fire_timer = (maxf(fire_timer, -delta) if FIRE_CARRY else 0.0) + _ks_pace   # (the overshoot carried, at most a frame: see the manual shot below)
 			_kick(1.0)
 			var shot_ang := idle_aim_ang + rng.randf_range(-aim_error, aim_error)
 			var d2 := Vector2(cos(shot_ang), sin(shot_ang))
@@ -2371,6 +2372,7 @@ func _aim_and_fire(delta: float) -> void:
 		var help := _assist_target(muzzle_base, ang, float(weapon.speed))
 		if _shot_shape == "lance" and help.is_empty() and fire_timer > -0.45:
 			return   # the sniper holds his round up to half a second for a bug to cross his sights (one round a second is too dear to throw at the empty sky)
+		_ks_pace = interval
 		fire_timer = (maxf(fire_timer, -delta) if FIRE_CARRY else 0.0) + interval   # FIRE PACE (2026-12-03): the time past the shot is carried (at most one frame), so the pace is the same at 30, 60 or 120 fps and at x2 speed
 		_kick(1.0)
 		if not help.is_empty():
@@ -10823,6 +10825,7 @@ var _lab_crit := 0.0              # the Lab's own crit rate (Wingman Link's dron
 var _ks := {}                     # keystone id -> true
 var _ks_fire_t := -99.0           # Hot Barrel: when the hero last fired, and since when he fires without a break
 var _ks_fire_from := -99.0
+var _ks_pace := 0.0               # the wait between his volleys as _aim_and_fire last worked it out (after cards, AUTO, bursts, ability)
 var _ks_spikes := 0.0             # Spiked Dome: jolts left (refills KS_SPIKE_PER_S a second)
 var _ks_stand_used := false
 var _ks_overclock := 0.0
@@ -10864,7 +10867,9 @@ func _ks_tick(delta: float) -> void:
 func _ks_hot() -> float:
 	if not _ks_on("A-b"):
 		return 1.0
-	if time_alive - _ks_fire_t > KS_HOT_GAP:
+	# A BREAK IS MEASURED AGAINST HIS OWN PACE (review of the tree): a fixed 0.6 s made every round of Orbit's sniper
+	# (one a second, held up to 0.45 s for a target) and of a heavy gun on AUTO a new start, so it never switched on
+	if time_alive - _ks_fire_t > maxf(KS_HOT_GAP, _ks_pace * 1.5 + 0.1):
 		_ks_fire_from = time_alive
 	_ks_fire_t = time_alive
 	return KS_HOT_DMG if time_alive - _ks_fire_from >= KS_HOT_AFTER else 1.0

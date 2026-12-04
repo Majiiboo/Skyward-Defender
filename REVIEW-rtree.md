@@ -81,3 +81,37 @@ Branch: worktree `wf_5eacbdfb-4b8-1`, label rtree. Committed locally, NOT pushed
 - Step 9, Luna: one test picture first (background + one frame), then the list in the plan's section 9.
 - The old `"research"` save entry is to be removed one version after this ships.
 - `tools/balance_sim.gd` still models the old eight projects (it never buys the new nodes or keystones).
+
+## Fixed after review (2026-12-04)
+
+Five findings from the review of the tree, all real, all fixed:
+
+1. **Hot Barrel never switched on for slow guns.** A pause longer than a fixed 0.6 s counted as a break, so Orbit's
+   sniper (one round a second) and a heavy gun on AUTO (0.8 s, 0.69 s from stage 45) restarted the 3 s count on every
+   shot. Now a break is measured against his own pace: `_aim_and_fire` keeps the wait it worked out (`_ks_pace`, after
+   cards, AUTO, bursts and the ability) and a break is a gap longer than `max(0.6 s, pace x 1.5 + 0.1 s)`. (This
+   replaces taste question 5 above.) `ks_probe.gd` takes `KS_HERO` and `KS_KEYS` now and prints the longest unbroken
+   firing: **Orbit on AUTO at stage 20: 44.6 s unbroken (pace 1.33 s), Hot Barrel on. Gizmo's heavy gun on AUTO at
+   stage 46: 18.7 s unbroken (pace 0.92 s), Hot Barrel on.** Before, both paces were over 0.6 s, so neither could.
+2. **The Stats sheet's ability wait left out the Workshops.** The fight multiplies the Reactor's ability cut by
+   Tuned / Master Workshops; `Heroes.cd_total` now does the same. New smoke check: with G1 + G2 done and a Reactor
+   Lv.10, the Stats sheet's wait equals the fight's own `_bld_apply` result.
+3. **The bench sat under the phone's gesture bar.** The drawer's bottom padding now adds `NavDock.gesture_inset`
+   (read once, again only when the window changes size, as hub.gd does). Captured with `SAFE_TEST_BOT=24` at 480 x 960:
+   START sits 24 px higher, clear of the pretend bar (`captures_review/rtree/start_960_gesture24.png`,
+   `keystone_960_gesture24.png`).
+4. **Keystones too close.** Hot Barrel moved out to x 2.8 (was 3.1) and Overclock to x 9.2 (was 8.9); Overwatch and
+   Stasis Pulse stay where they were (moving them right / down ran their names into Bulkhead Suit and the step nodes
+   below). Hot Barrel's name and "swap" now end about 26 px short of Overwatch's hexagon at 1.0x; Overclock's name is
+   clear of Stasis Pulse at 0.75x (`keystone_960.png`, `keystone_1040.png`, both looked at).
+5. **Swap offered while the other keystone was only running.** The pulled-up drawer now says "<other> is being
+   researched. This one goes dark while it runs." with no swap button, and the map shows no "swap" under it
+   (`keystone_other_running_960.png`). When there is something to swap, the button is disabled whenever the swap is
+   not possible (red price when short of coins, else the reason as its text) instead of toasting "Nothing to swap".
+
+Checked: SMOKE OK (0 failures), MODES OK: 78 of 78, the two Hot Barrel probes, the pictures above. NOT checked: a phone (the real
+gesture-bar inset, which with immersive mode may be 0), and Hot Barrel by hand with the sniper's half-second hold
+(the gap allows 1.5 x pace + 0.1 s, which covers 1.0 s + 0.45 s). Seen while capturing, not fixed: after the debug
+hook `_dbg_at` with the drawer left down, the collapsed bench was drawn about 270 px tall with an empty lower half (the
+same with and without the gesture change; the normal opening of the page shows the usual strip). Worth a look on a
+phone.
