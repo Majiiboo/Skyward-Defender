@@ -71,6 +71,7 @@ ONE blaster on the right arm and the big clawed gauntlet on the left. The first 
 right arm mirrored to the left. For Blaze I kept the gauntlet, because it is his look: the right shot leaves
 the blaster, the left shot leaves the claws of the gauntlet, and each arm kicks in turn. If you would rather
 have two blasters like Sparks, remove `"left_own": true` from his entry in hero_fight.gd (one word).
+DECIDED 2026-12-03: two blasters (done, REVIEW-homeafk.md).
 
 ## What Luna could redo (none of it blocks; in order of how much it would help)
 
