@@ -72,3 +72,11 @@ The taste numbers are first guesses for the big balance pass: `CORE_THEME_K` and
 ## Questions for you
 1. Two heroes share a colour with the base (Rook's cyan is close to the Shield Generator's blue). The base ring turns gold when full, so they read apart. Is gold right for "base ready", or would you rather Luna paints a small base sign?
 2. The theme taste: 25% / 50% of the full power. Too much, too little, or fine to leave for the balance pass?
+
+## Fixed after review (2026-12-04, details in REVIEW-fz-corefx.md)
+- A touch the phone takes away (gesture-bar swipe, notification shade, palm) no longer counts as a core tap.
+- Old saves (yours included) that learned the old bottom-left button get the lesson once more, on the core, in their next campaign fight. The lesson is now remembered under a new name.
+- Starfall with 3 buildings was about as strong against a boss as the full Nova Burst. Its small version now allows for Nova's longer wait, so 2 < 3 < 4 again.
+- The outer (base) ring now has its own colour: dim gold while it fills, bright gold when ready. It is never the building's colour, so it never matches the hero's ring. A Solar hero's ring turns flame orange so it never looks like the base's gold.
+- Before stage 7 (and wherever only one layer works), a ready hero move glows in the hero's colour, not gold. Gold now always means "the base is ready".
+- Core tab: "Pod 1 is empty / no extra" no longer shows above a theme bonus line.

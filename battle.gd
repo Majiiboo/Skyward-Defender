@@ -11389,7 +11389,13 @@ const CORE_POP_T := 0.3           # the hero's ring pops as it fills (as the pul
 # in the big balance pass.
 const CORE_THEME_K := {2: 0.25, 3: 0.5}
 const CORE_STAR_HP := 0.4         # Starfall's taste (Nova Burst cannot half-clear): every bug loses this x the share of its
-                                  # health (a boss NOVA_BOSS x the share)
+                                  # health (a boss NOVA_BOSS x the share), divided by NOVA_WAIT_K: the taste fires on the
+                                  # plain 70 s wait, Nova only every ~154 s, so per minute the taste stays under the full
+                                  # theme at 2 and 3 buildings (review 2026-12-04: undivided, 3 Starfall hurt a boss more
+                                  # than 4)
+const CORE_HERO_GOLD_SWAP := Color(1.0, 0.55, 0.25)   # the hero's ring when his element is gold-like (Solar): the outer
+                                  # ring is the base's gold, so his turns flame orange and the two never read alike
+const CORE_GOLD_DIM := 0.4        # the base ring while it charges: CORE_GOLD darkened this much (gold full, dim gold filling)
 var _ct := {}                     # the touch on the core now: {"pos", "far", "ms", "idx"} ({} = none)
 var _ct_last_ms := -100000        # real time of the last tap (for the twin)
 var _ult_pop := 0.0               # seconds of the hero ring's "full" pop left
@@ -11432,6 +11438,8 @@ func _core_input(event: InputEvent) -> void:
 			return   # a lift of another finger (the one steering), or the twin of a lift already read
 		var ct: Dictionary = _ct
 		_ct = {}
+		if event.is_canceled():
+			return   # the phone took the touch (a gesture-bar swipe, the shade, a palm): never a tap (review 2026-12-04)
 		var far: float = maxf(float(ct.far), p.distance_to(Vector2(ct.pos)))
 		var now: int = Time.get_ticks_msec()
 		if far <= CORE_TAP_SLOP and now - int(ct.ms) <= CORE_TAP_HOLD_MS and now - _ct_last_ms >= CORE_TAP_TWIN_MS:
@@ -11480,7 +11488,7 @@ func _core_star_taste(k: float) -> float:
 	for e in enemies:
 		if not _can_hurt(e) or e.type == "crate":
 			continue
-		var dmg: float = (NOVA_BOSS if _is_boss(e) else CORE_STAR_HP) * k * float(e.hp_max)
+		var dmg: float = (NOVA_BOSS if _is_boss(e) else CORE_STAR_HP) * k / NOVA_WAIT_K * float(e.hp_max)
 		e.hp -= dmg
 		e.hit_t = HIT_FLINCH_T
 		_count_dmg("base", dmg, e)
@@ -11495,13 +11503,15 @@ func _draw_core_rings() -> void:
 	if not hero_on and not base_on:
 		return
 	var eye := _core_eye()
-	var hcol: Color = Heroes.element_color(Heroes.element_of(_hero_id))
-	var bcol: Color = _pulse_col().lerp(Color(0.31, 0.88, 1.0), 0.25)
+	var hcol: Color = _core_hero_col()
+	var bcol: Color = CORE_GOLD.darkened(CORE_GOLD_DIM)   # the base ring has a colour of its own, never the building's
 	var h_full: bool = hero_on and _ult_t <= 0.0
 	var b_full: bool = base_on and _pulse_t <= 0.0
-	var all_full: bool = (h_full or not hero_on) and (b_full or not base_on)
+	# both layers open and both full: the core breathes brighter. With one layer open (before stage 7, no pulse, no
+	# ability) a full ring is the steady glow in ITS colour, so gold always means "the base is ready" (review 2026-12-04)
+	var all_full: bool = hero_on and base_on and h_full and b_full
 	var beat: float = 0.5 + 0.5 * sin(time_alive * 4.0)
-	if all_full:   # everything open is full: the core breathes brighter
+	if all_full:
 		Backdrop.soft_glow(self, eye, CORE_GLOW_R * (1.0 + 0.2 * beat), Color(CORE_GOLD.lerp(Color.WHITE, 0.25), 0.75 + 0.25 * beat))
 	elif h_full or b_full:   # one full: a steady glow in its colour (the hero's element; the base's gold)
 		Backdrop.soft_glow(self, eye, CORE_GLOW_R * 0.8, Color(hcol if h_full else CORE_GOLD, 0.55))
@@ -11524,6 +11534,12 @@ func _draw_core_rings() -> void:
 		_core_ring(eye, CORE_RING_OUT, CORE_GOLD if b_full else bcol, 1.0 - _pulse_t / maxf(_pulse_wait(), 1.0), b_full, _pulse_pop / 0.3, breath)
 	if _ult_flash > 0.0:   # he fired: a ring in his colour breaks off the inner ring (the pulse's own wave is _pulse_flash)
 		draw_arc(eye, CORE_RING_IN + 46.0 * (1.0 - pow(_ult_flash, 3.0)), 0.0, TAU, 48, Color(hcol, _ult_flash), 3.0, true)
+
+# the hero's ring colour: his element's, unless it is gold-like (Solar), which is the base ring's colour
+func _core_hero_col() -> Color:
+	var hcol: Color = Heroes.element_color(Heroes.element_of(_hero_id))
+	var d := Vector3(hcol.r - CORE_GOLD.r, hcol.g - CORE_GOLD.g, hcol.b - CORE_GOLD.b)
+	return CORE_HERO_GOLD_SWAP if d.length() < 0.25 else hcol
 
 # one ring: a faint track that fills clockwise from the top, bright and whole when full (pop = 1..0 of its "full" pop)
 func _core_ring(c: Vector2, r: float, col: Color, k: float, full: bool, pop: float, breath: float) -> void:
@@ -15732,18 +15748,28 @@ func _wave_has_boss(i: int) -> bool:
 
 # THE ABILITY LESSON (Rudy 2026-12-02: "nobody knows what it is or what it's there for... at the end of stage 1, a rush
 # of enemies, it slows down the fight, it glows with a pointing hand, asking you to click it, and people learn it on
-# the spot"). Stage 1, Standard, once per save ("ability_taught"). As the last wave has arrived a rush of scouts comes
+# the spot"). Stage 1, Standard, once per save ("core_taught"; see LESSON_RETEACH_BUGS). As the last wave has arrived a rush of scouts comes
 # in; when the sky is full the world slows almost to a stop, the button glows and an arrow points at it; the tap
 # fires the ability and the world comes back to speed. The one time the fight screen gets something new on it.
 var _lesson := 0          # 0 off, 1 waiting for the last wave, 2 the rush is coming in, 3 slowed, waiting for the tap, 4 done
 var _lesson_t := 0.0
 const LESSON_RUSH := 9
 const LESSON_SLOW := 0.06
+# CORE TAP (2026-12-04): the lesson is remembered as "core_taught" now (it points at the core). A save that took the OLD
+# lesson ("ability_taught", the button bottom left) is shown it once more, on the core, in its next Standard campaign
+# fight: no rush of scouts there, it waits for his move to be ready with LESSON_RETEACH_BUGS bugs in the sky
+# (review 2026-12-04: the button simply vanished for those saves and nothing pointed at the core)
+const LESSON_RETEACH_BUGS := 4
 
 func _lesson_due() -> bool:
-	if stage != 1 or elite or horde or boss_rush or run_mode or daily or event_run or bounty != "" or _is_trial() or _preview:
+	if elite or horde or boss_rush or run_mode or daily or event_run or bounty != "" or _is_trial() or _preview:
 		return false
-	return _ability_open() and not bool(_read_save().get("ability_taught", false))
+	if not _ability_open():
+		return false
+	var sv: Dictionary = _read_save()
+	if bool(sv.get("core_taught", false)):
+		return false
+	return stage == 1 or bool(sv.get("ability_taught", false))
 
 func _lesson_step(delta: float) -> float:
 	if _outro_t >= 0.0 or stage_cleared or game_over or ((_lesson == 2 or _lesson == 3) and enemies.is_empty()):
@@ -15751,7 +15777,16 @@ func _lesson_step(delta: float) -> float:
 		return delta
 	match _lesson:
 		1:
-			if wave_index >= waves.size() - 1 and wave_queue.is_empty():
+			if stage != 1:   # the re-teach for an old save (no rush): his move ready and bugs in the sky
+				var up := 0
+				for e in enemies:
+					if float(e.pos.y) > 90.0 and not _is_boss(e) and e.type != "crate":
+						up += 1
+				if _ult_t <= 0.0 and up >= LESSON_RETEACH_BUGS:
+					_lesson = 3
+					_lesson_t = 0.0
+					Sfx.play("unlock")
+			elif wave_index >= waves.size() - 1 and wave_queue.is_empty():
 				for i in LESSON_RUSH:
 					_spawn("scout", Vector2(FIELD_W * (0.12 + 0.76 * float(i) / float(LESSON_RUSH - 1)), -30.0 - 26.0 * float(i % 3)))
 				_ult_t = 0.0   # ready for the lesson
@@ -15771,7 +15806,7 @@ func _lesson_step(delta: float) -> float:
 		3:
 			if _ult_t > 0.0:   # it was fired (by the tap, or by AUTO)
 				_lesson = 4
-				_write_save({"ability_taught": true})
+				_write_save({"core_taught": true})
 				return delta
 			return delta * LESSON_SLOW
 	return delta

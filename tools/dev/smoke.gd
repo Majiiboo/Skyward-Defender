@@ -131,6 +131,7 @@ func _initialize() -> void:
 	_check_research_levels()   # (levels inside nodes, RESEARCH-TREE-PLAN.md section 13, Rudy 2026-12-04)
 	_check_research_levels_review()   # (review of the levels: whole gain under every node, pips at every zoom)
 	_check_core_tap()   # CORE TAP (LONGEVITY-MAP.md, REVIEW-fz-core.md): one tap, two timers, no drag, the twin, the theme taste
+	_check_core_tap_review()   # CORE TAP review fixes (REVIEW-fz-core.md "Fixed after review")
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
 
@@ -7643,3 +7644,68 @@ func _check_core_tap() -> void:
 	bn.free()
 	print("core tap: checked (%d failures in all so far)" % fails)
 # ==== END CORE TAP ====
+
+# ==== CORE TAP REVIEW (REVIEW-fz-core.md "Fixed after review", 2026-12-04) ====
+# A touch the phone cancels is never a tap; Starfall at 3 hurts a boss less per minute than the whole theme; the base
+# ring has its own colour (never the hero's); one open layer never glows gold for the hero; the lesson's new save key.
+func _check_core_tap_review() -> void:
+	var B = load("res://battle.gd")
+	var bn = B.new()
+	bn.stage_unlocked = 20
+	bn._hero_id = "rook"
+	var eye: Vector2 = bn._core_eye()
+	var taps := func(evs: Array) -> int:
+		bn._ult_t = 0.0
+		bn._pulse_t = 0.0
+		bn._ct = {}
+		bn._ct_last_ms = -100000
+		var n0: int = bn._core_taps
+		for ev in evs:
+			bn._core_input(ev)
+		return bn._core_taps - n0
+	var cut := InputEventScreenTouch.new()
+	cut.position = eye
+	cut.pressed = false
+	cut.canceled = true
+	_expect(taps.call([_ct_ev("touch", eye), cut]) == 0, "core tap review: a touch the phone cancels (gesture bar, shade, palm) never fires")
+	_expect(taps.call([_ct_ev("touch", eye), _ct_ev("mouse", eye), cut, _ct_ev("mouse", eye, false)]) == 0, "core tap review: ... nor does its mouse copy lifting after it")
+	_expect(taps.call([_ct_ev("touch", eye), _ct_ev("touch", eye, false)]) == 1, "core tap review: a plain touch still fires after a cancel")
+	# Starfall: per minute, 2 < 3 < the whole theme, against a boss and against a bug
+	var boss_id := ""
+	for id in StageData.ENEMIES:
+		if StageData.is_boss(String(id)):
+			boss_id = String(id)
+			break
+	var per_min := func(id: String, k: float) -> float:
+		bn.enemies = []
+		var e: Dictionary = bn._make_enemy(id, Vector2(240.0, bn.BASE_Y - 220.0), true)
+		e["arrived"] = true   # (a boss is hurt only once she has arrived)
+		bn.enemies.append(e)
+		var hp0: float = float(e.hp)
+		bn._core_star_taste(k)
+		return (hp0 - float(e.hp)) / float(e.hp_max) * 60.0 / float(B.PULSE_CD)
+	var whole_boss: float = float(B.NOVA_BOSS) * 60.0 / (float(B.PULSE_CD) * float(B.NOVA_WAIT_K))
+	var b2: float = per_min.call(boss_id, float(B.CORE_THEME_K[2]))
+	var b3: float = per_min.call(boss_id, float(B.CORE_THEME_K[3]))
+	_expect(boss_id != "" and b2 > 0.0 and b2 < b3 and b3 < whole_boss, "core tap review: Starfall vs a boss per minute: 2 = %.1f%%, 3 = %.1f%%, whole theme = %.1f%%" % [b2 * 100.0, b3 * 100.0, whole_boss * 100.0])
+	var s3: float = per_min.call("scout", float(B.CORE_THEME_K[3])) * float(B.PULSE_CD) / 60.0
+	_expect(s3 > 0.0 and s3 < float(B.TP_GOLD_HP), "core tap review: Starfall at 3 takes %.0f%% of a bug, under Gold Rush's whole power (%.0f%%)" % [s3 * 100.0, float(B.TP_GOLD_HP) * 100.0])
+	bn.enemies = []
+	# the rings: the base ring's colour is its own; a Solar hero's ring turns flame so it never reads as the base's gold
+	var src := FileAccess.get_file_as_string("res://battle.gd")
+	var rings := src.substr(src.find("func _draw_core_rings("), 2600)
+	_expect(rings.contains("var bcol: Color = CORE_GOLD.darkened(CORE_GOLD_DIM)") and not rings.contains("_pulse_col()"), "core tap review: the base ring is dim gold filling, gold full, never the building's colour")
+	_expect(rings.contains("var all_full: bool = hero_on and base_on and h_full and b_full"), "core tap review: with one layer open a full ring glows in its own colour (gold only means the base)")
+	for hid in Heroes.ROSTER:
+		bn._hero_id = String(hid)
+		var hc: Color = bn._core_hero_col()
+		var d := Vector3(hc.r - B.CORE_GOLD.r, hc.g - B.CORE_GOLD.g, hc.b - B.CORE_GOLD.b).length()
+		_expect(d >= 0.25, "core tap review: %s's ring (%s) reads apart from the base's gold" % [String(hid), hc.to_html(false)])
+	bn._hero_id = "ember"
+	_expect(bn._core_hero_col() == B.CORE_HERO_GOLD_SWAP, "core tap review: a Solar hero's ring is flame orange")
+	# the lesson: a new save key, and an old save that learned the button is shown it again on the core
+	var due := src.substr(src.find("func _lesson_due("), 500)
+	_expect(due.contains("\"core_taught\"") and due.contains("stage == 1 or bool(sv.get(\"ability_taught\", false))") and src.contains("_write_save({\"core_taught\": true})"), "core tap review: the lesson is kept as core_taught; an old ability_taught save is taught the core once")
+	bn.free()
+	print("core tap review: checked (%d failures in all so far)" % fails)
+# ==== END CORE TAP REVIEW ====

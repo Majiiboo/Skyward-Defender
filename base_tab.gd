@@ -518,6 +518,7 @@ func _core(data: Dictionary, fresh: bool) -> void:
 	words.add_theme_constant_override("separation", 2)
 	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	words.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var taste := Base.core_taste_for(_on_for(b.slots))   # CORE TAP: 2 or 3 of a theme add a taste of its power
 	var kc: Color = UIKit.GOLD
 	if Base.THEMES.has(power):
 		kc = col
@@ -542,9 +543,9 @@ func _core(data: Dictionary, fresh: bool) -> void:
 		kc = UIKit.SOFT
 		line.add_child(_core_pic(UIKit.ic("ic_base"), true))
 		words.add_child(UIKit.title("Pod 1 is empty", 15, UIKit.TEXT))
-		words.add_child(UIKit.label("%s: no extra" % Base.PLAIN, 13, UIKit.SOFT))
+		if taste.is_empty():   # (only with no theme taste either: else the card said "no extra" and then listed one)
+			words.add_child(UIKit.label("%s: no extra" % Base.PLAIN, 13, UIKit.SOFT))
 		line.add_child(words)
-	var taste := Base.core_taste_for(_on_for(b.slots))   # CORE TAP: 2 or 3 of a theme add a taste of its power
 	if not taste.is_empty():
 		var tt := UIKit.label(Base.taste_text(taste), 13, Base.theme_col(String(taste.th)))
 		tt.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
