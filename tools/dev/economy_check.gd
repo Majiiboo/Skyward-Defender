@@ -422,12 +422,10 @@ func _section_costs() -> void:
 			Gates.step_name(star), star, _n(nd.coins), int(nd.shards), int(nd.mats.get("ess_ion", 0)), int(nd.mats.get("herocore", 0)), Gates.door(star), _n(Turrets.xp_for_level(Gates.door(star))),
 			Gates.level_cap("hero", star), int(Arsenal.CAPS[clampi(star, 1, Arsenal.CAPS.size()) - 1]), _n(tot.coins), tot.shards, tot.ess, tot.coil])
 	print("   ability upgrades: %s shards of his own (three, bought in order)" % str(Heroes.ABILITY_UP_COST))
-	print("-- HEROES TO UNLOCK (Heroes.ROSTER): the coin price, or the crystal price")
+	print("-- HEROES TO UNLOCK (Heroes.UNLOCK_SHARDS): his own shards, by rarity (Sparks: the stage-%d gift)" % Heroes.GIFT_STAGE)
 	for id in Heroes.ORDER:
 		var hero: Dictionary = Heroes.ROSTER[id]
-		var aa := _as_alloy(Heroes.parts_needed(id))
-		print("   %-10s starts %-9s element %-9s: %s | or %d crystals%s   [parts counted back: %.0f alloy + %s craft coins]" % [String(hero.name), Heroes.rarity_name(id), String(hero.element),
-			"CRYSTALS ONLY" if Heroes.premium(id) else Heroes.cost_text(id), Heroes.crystal_price(id), "  (premium flag)" if Heroes.premium(id) else "", aa.alloy, _n(aa.coins)])
+		print("   %-10s %-9s element %-9s: %s" % [String(hero.name), Heroes.rarity_name(id), String(hero.element), "free" if id == Heroes.DEFAULT else Heroes.cost_text(id)])
 	print("-- WEAPONS: the 2nd / 3rd / 4th of a hero open at hero Lv.%s for %s coins. Levels (GearData.upgrade_cost + Materials.weapon_need):" % [str(Arsenal.OPEN_LEVEL.slice(1)), str(Arsenal.OPEN_COST.slice(1))])
 	acc = 0
 	var needs := {}
@@ -600,9 +598,6 @@ func _section_crystals() -> void:
 		boss_day, boss_day * (float(_meas(10).s) + MENU_S) / 3600.0, boss_day, boss_day / 3, boss_day / 3.0 * float(ev["e"].get("crystals", 0.0)), boss_day, boss_day * 2, boss_day * 3])
 	print("-- PRICED IN CRYSTALS (days of play at %.0f a day, a regular player without the event; and at %.0f)" % [sum - (tr + shop_c) / 7.0, sum])
 	var prices := {}
-	for id in Heroes.ORDER:
-		if Heroes.crystal_price(id) > 0:
-			prices["hero %s%s" % [String(Heroes.ROSTER[id].name), " (crystals only)" if Heroes.premium(id) else ""]] = Heroes.crystal_price(id)
 	prices["Season premium track (pays back %d crystals over its 30 tiers)" % _season_prem_crystals()] = Season.PREMIUM_COST
 	for t in STORE.CHEST_ORDER:
 		if int(STORE.KEY_CHESTS[t].crystals) > 0:   # (the Epic Pod: Keycard only)
@@ -727,8 +722,6 @@ func _section_materials() -> void:
 		for id in Heroes.ORDER:
 			if Materials.essence_of(Heroes.element_of(id)) == k:
 				who.append("%s's steps" % String(Heroes.ROSTER[id].name))
-			if Heroes.parts_needed(id).has(k):
-				who.append("unlocking %s (%d)" % [String(Heroes.ROSTER[id].name), int(Heroes.parts_needed(id)[k])])
 		for id in DroneData.BODIES:
 			if Materials.essence_of(DroneData.body_element(id)) == k:
 				who.append("the %s drone's steps" % String(DroneData.BODIES[id].name))

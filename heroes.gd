@@ -170,7 +170,7 @@ static func passive_text(id: String, star: int) -> String:
 static func step_perk(star: int) -> String:
 	return String(STEP_PERKS.get(star, "Power +%d%%" % roundi((Gates.RED_STEP if Gates.is_red(star) else Gates.GOLD_STEP) * 100.0)))
 
-# "cost" = coins + parts, all needed; "crystals" = the whole price in crystals instead;
+# "cost" / "crystals" / "premium" = the old coin and crystal prices, unused since heroes unlock by shards (UNLOCK_SHARDS);
 # "stage" (optional) = must have cleared that stage first (a few are gated, most are not);
 # "build" (Rudy): small heroes are drawn smaller and move faster, bulky ones slower but
 # tougher ("tough" = hit recovery now; a DEF stat once the pilot is on HP, DESIGN-heroes.md)
@@ -546,67 +546,71 @@ static func boss_gift_seen(save: Dictionary) -> void:
 static func gift_locked(save: Dictionary, id: String) -> bool:
 	return id == GIFT_HERO and not gate_open(save, id)
 
-# premium (Gates): crystals only, no coin price
-static func premium(id: String) -> bool:
-	return ROSTER.has(id) and Gates.premium(ROSTER[id])
+# HEROES ARE FOUND, NOT BOUGHT (HERO-PROGRESSION-PLAN.md section 7, build step 4): a hero you do not
+# own is unlocked with HIS shards, UNLOCK_SHARDS by his rarity (Common 40 .. Legendary 160). Shards
+# of a hero you do not own wait for him; once he joins, the rest go to his stars. Coins, parts and
+# crystals no longer buy a hero (the ROSTER "cost" / "crystals" / "premium" keys are kept, unused).
+# Sparks stays the gift of the first boss (boss_gift) and has no shard price before it.
+const UNLOCK_SHARDS := [40, 50, 75, 100, 160]
 
-# "2,500 coins + 12 Alloy" and "or 60 crystals"
+# the shards that unlock him
+static func unlock_shards(id: String) -> int:
+	return int(UNLOCK_SHARDS[rarity(id) - 1])
+
+# "75 shards"
 static func cost_text(id: String) -> String:
-	if premium(id):
-		return "Crystals only"
-	var c: Dictionary = ROSTER[id].get("cost", {})
-	var bits: Array = []
-	if int(c.get("coins", 0)) > 0:
-		bits.append("%s coins" % UIKit.num(int(c.coins)))
-	var needs := parts_needed(id)
-	if not needs.is_empty():
-		bits.append(Parts.text(needs))
-	return " + ".join(bits) if not bits.is_empty() else "Free"
+	return "%d shards" % unlock_shards(id)
 
-static func parts_needed(id: String) -> Dictionary:
-	var c: Dictionary = ROSTER[id].get("cost", {})
-	var needs := {}
-	for k in Parts.all_order():   # parts and materials (3-star+ heroes ask for essences, dev189)
-		if int(c.get(k, 0)) > 0:
-			needs[k] = int(c[k])
-	return needs
+# his shards against the unlock price, 0..1 (1 = he can join)
+static func unlock_fill(h: Dictionary, id: String) -> float:
+	return clampf(float(shards(h, id)) / float(maxi(unlock_shards(id), 1)), 0.0, 1.0)
 
-static func crystal_price(id: String) -> int:
-	return int(ROSTER[id].get("crystals", 0))
-
-# can the coins + parts price be paid right now?
+# can he be unlocked right now? (enough of his shards; never the gift hero before the first boss)
 static func can_afford(save: Dictionary, id: String) -> bool:
-	if premium(id):
-		return false
-	var c: Dictionary = ROSTER[id].get("cost", {})
-	return int(save.get("coins", 0)) >= int(c.get("coins", 0)) and Parts.has_all(Parts.read(save), parts_needed(id))
+	return ROSTER.has(id) and not gift_locked(save, id) and shards(read(save), id) >= unlock_shards(id)
 
-# Buy a hero: with_crystals = the crystal price instead of coins + parts. Changes `save` and
-# `h` in place; returns "" on success or why it failed. The new hero goes on duty.
-static func unlock(save: Dictionary, h: Dictionary, id: String, with_crystals: bool) -> String:
+# Unlock a hero with his shards. Changes `save` (only the gift check reads it) and `h` in place;
+# returns "" on success or why it failed. The new hero goes on duty when `duty`.
+static func unlock(save: Dictionary, h: Dictionary, id: String, duty: bool = true) -> String:
 	if not ROSTER.has(id):
 		return "No such hero"
-	if owned(h, id):
+	if h.owned.has(id) or id == DEFAULT:
 		return "Already yours"
 	if gift_locked(save, id):
 		return "Beat the first boss"
-	if with_crystals:
-		var price := crystal_price(id)
-		if price <= 0:
-			return "Not for crystals"
-		if int(save.get("crystals", 0)) < price:
-			return "Not enough crystals"
-		save["crystals"] = int(save.get("crystals", 0)) - price
-	else:
-		if premium(id):
-			return "Crystals only"
-		var c: Dictionary = ROSTER[id].get("cost", {})
-		var why := Parts.pay(save, int(c.get("coins", 0)), parts_needed(id), false)
-		if why != "":
-			return why
+	var need := unlock_shards(id)
+	if shards(h, id) < need:
+		return "%d more shards" % (need - shards(h, id))
+	h.shards[id] = shards(h, id) - need
 	h.owned.append(id)
-	h.selected = id
+	if duty:
+		h.selected = id
 	return ""
+
+# shards won for a hero (any hero: owned or not); when they complete a hero you do not own he joins
+# at once (not put on duty). True = he joined. (Day 30's pick; the beacons of step 5.)
+static func gain_shards(save: Dictionary, h: Dictionary, id: String, n: int) -> bool:
+	add_shards(h, id, n)
+	if h.owned.has(id) or id == DEFAULT or not can_afford_h(save, h, id):
+		return false
+	return unlock(save, h, id, false) == ""
+
+# can_afford against a hero block already read (the save only for the gift check)
+static func can_afford_h(save: Dictionary, h: Dictionary, id: String) -> bool:
+	return ROSTER.has(id) and not gift_locked(save, id) and shards(h, id) >= unlock_shards(id)
+
+# OLD SAVES (plan section 12; SaveIO save version 5): heroes you own stay owned; shards of heroes you
+# do not own start at 0 (only owned-hero sources paid shards before, so this only clears strays).
+static func convert_unlocks(save: Dictionary) -> void:
+	var hb = save.get("hero", null)
+	if typeof(hb) != TYPE_DICTIONARY:
+		return
+	var h := read(save)
+	for id in h.shards.keys():
+		var sid := String(id)
+		if sid != DEFAULT and not h.owned.has(sid) and ROSTER.has(sid):
+			h.shards.erase(id)
+	save["hero"] = write(h)
 
 static func milestones(lv: int) -> int:
 	return lv / MILESTONE_EVERY

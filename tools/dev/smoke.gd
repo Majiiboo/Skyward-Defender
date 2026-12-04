@@ -1386,13 +1386,17 @@ func _check_heroes() -> void:
 	_expect(Heroes.hero_for_planet_owned(Heroes.read({}), 5, "rook") == "rook", "a boss on a planet weak to a hero he does not own pays the hero on duty")
 	s["stage_unlocked"] = 11
 	s["boss_gift"] = 2
-	_expect(Heroes.can_afford(s, "sparks") and not Heroes.can_afford(s, "frost"), "3000 coins + 12 alloy buys Sparks, not Frost")
-	_expect(Heroes.unlock(s, h, "sparks", false) == "" and Heroes.owned(h, "sparks") and Heroes.selected(h) == "sparks", "buying Sparks puts him on duty")
-	_expect(int(s.coins) == 500 and int(Parts.read(s).alloy) == 0, "Sparks cost 2500 coins and 12 alloy")
-	_expect(Heroes.unlock(s, h, "sparks", false) == "Already yours", "cannot buy twice")
-	_expect(Heroes.unlock(s, h, "nyx", true) == "Not enough crystals" and not Heroes.owned(h, "nyx"), "no stage gate on Nyx (Rudy: stars are earned, never stage-locked); 650 crystals needed")
-	s["crystals"] = 700
-	_expect(Heroes.unlock(s, h, "nyx", true) == "" and int(s.crystals) == 50 and Heroes.owned(h, "nyx"), "Nyx for 650 crystals")
+	# SHARD UNLOCKS (build step 4): coins and crystals buy nobody; his own shards do
+	_expect(not Heroes.can_afford(s, "sparks") and Heroes.unlock(s, h, "sparks") == "40 more shards", "3000 coins + 12 alloy buy no hero now")
+	Heroes.add_shards(h, "sparks", 45)
+	s["hero"] = Heroes.write(h)
+	_expect(Heroes.can_afford(s, "sparks") and not Heroes.can_afford(s, "frost"), "40 Sparks shards unlock Sparks, not Frost")
+	_expect(Heroes.unlock(s, h, "sparks") == "" and Heroes.owned(h, "sparks") and Heroes.selected(h) == "sparks" and Heroes.shards(h, "sparks") == 5, "unlocking Sparks puts him on duty; the 5 spare shards stay his (stars)")
+	_expect(int(s.coins) == 3000 and int(Parts.read(s).alloy) == 12 and int(s.crystals) == 100, "an unlock costs no coins, parts or crystals")
+	_expect(Heroes.unlock(s, h, "sparks") == "Already yours", "cannot unlock twice")
+	_expect(Heroes.unlock(s, h, "nyx") == "100 more shards" and not Heroes.owned(h, "nyx"), "no stage gate on Nyx (Rudy: stars are earned, never stage-locked); 100 shards needed (Epic)")
+	Heroes.add_shards(h, "nyx", 100)
+	_expect(Heroes.unlock(s, h, "nyx") == "" and int(s.crystals) == 100 and Heroes.owned(h, "nyx") and Heroes.shards(h, "nyx") == 0, "Nyx for 100 of her shards")
 	s["coins"] = 1000
 	_expect(Heroes.level_up(s, h, "rook") and Heroes.level(h, "rook") == 2 and int(s.coins) == 1000 - Heroes.level_cost(1), "level up costs 60 + 30 x level")
 	Heroes.add_shards(h, "rook", 35)
@@ -1724,11 +1728,14 @@ func _check_gates() -> void:
 	_expect(DroneData.star_up(ds, dr) == "" and DroneData.star(dr) == 2 and DroneData.level_cap(dr) == 4 and int(Materials.read(ds).rotor) == 0 and int(ds.coins) == 3500 and is_equal_approx(DroneData.star_mult(dr), 1.08), "Scout to 2 stars: 2 sparks + 2 rotors + 1,500 coins; cap Lv.4, +8%")
 	ds["drone"] = dr
 	_expect(DroneData.star(DroneData.read(ds), "scout") == 2 and DroneData.star(DroneData.read(ds), "wisp") == 1, "drone stars round trip, per body")
-	# premium stays: crystals only
-	_expect(Heroes.premium("ember") and not Heroes.premium("nyx") and Heroes.cost_text("ember") == "Crystals only" and not Heroes.can_afford({"coins": 999999, "parts": {"alloy": 99, "cell": 99, "core": 99}, "materials": {"ess_solar": 9}}, "ember"), "Ember is premium: crystals only")
+	# Ember (Legendary): 160 of his shards, nothing else; he arrives at 3 stars
+	_expect(Heroes.cost_text("ember") == "160 shards" and not Heroes.can_afford({"coins": 999999, "crystals": 99999, "parts": {"alloy": 99, "cell": 99, "core": 99}, "materials": {"ess_solar": 9}}, "ember"), "Ember: 160 shards; coins and crystals buy nothing")
 	var ps := {"stage_unlocked": 1, "coins": 999999, "crystals": 700, "parts": {"alloy": 99, "cell": 99, "core": 99}, "materials": {"ess_solar": 9}}
 	var ph := Heroes.read(ps)
-	_expect(Heroes.unlock(ps, ph, "ember", false) == "Crystals only" and Heroes.unlock(ps, ph, "ember", true) == "" and Heroes.owned(ph, "ember") and int(ps.crystals) == 50 and Heroes.tier(ph, "ember") == 3, "Ember: coins refused, 650 crystals accepted, arrives at 3 stars (Legendary)")
+	Heroes.add_shards(ph, "ember", 159)
+	_expect(Heroes.unlock(ps, ph, "ember") == "1 more shards" and not Heroes.owned(ph, "ember"), "Ember: 159 shards are one short")
+	Heroes.add_shards(ph, "ember", 1)
+	_expect(Heroes.unlock(ps, ph, "ember") == "" and Heroes.owned(ph, "ember") and int(ps.crystals) == 700 and Heroes.tier(ph, "ember") == 3, "Ember: 160 shards, arrives at 3 stars (Legendary)")
 
 # the star chart (Talents: the talent map of dev197, rebuilt 2026-11-25 as four constellations of
 # ten stars; the price, the door and the power cards follow the TOTAL)
@@ -2019,6 +2026,30 @@ func _check_star_convert() -> void:
 	_expect(empty.is_empty(), "a new player is left alone")
 	_check_hero_line()
 	_check_parts_early()
+	_check_shard_unlocks()
+
+# SHARD UNLOCKS (HERO-PROGRESSION-PLAN.md section 7, build step 4): the price by rarity, shards of a hero you lack
+# wait for him and complete him (gain_shards), the old save step (version 5), the roster's shard bar
+func _check_shard_unlocks() -> void:
+	_expect(Heroes.unlock_shards("rook") == 40 and Heroes.unlock_shards("tundra") == 50 and Heroes.unlock_shards("frost") == 75 and Heroes.unlock_shards("nyx") == 100 and Heroes.unlock_shards("ember") == 160, "unlock shards: Common 40, Uncommon 50, Rare 75, Epic 100, Legendary 160")
+	var s := {"stage_unlocked": 30, "coins": 0}
+	var h := Heroes.read(s)
+	_expect(not Heroes.gain_shards(s, h, "hollow", 60) and not h.owned.has("hollow") and Heroes.shards(h, "hollow") == 60 and is_equal_approx(Heroes.unlock_fill(h, "hollow"), 0.6), "60 Hollow shards wait for him (bar at 60%)")
+	_expect(Heroes.gain_shards(s, h, "hollow", 45) and h.owned.has("hollow") and Heroes.shards(h, "hollow") == 5 and Heroes.selected(h) == Heroes.DEFAULT, "45 more complete Hollow: he joins, 5 spare shards go to his stars, Rook stays on duty")
+	_expect(not Heroes.gain_shards(s, h, "hollow", 10) and Heroes.shards(h, "hollow") == 15, "an owned hero's shards just add up")
+	var g := {"stage_unlocked": 5}
+	var gh := Heroes.read(g)
+	_expect(not Heroes.gain_shards(g, gh, "sparks", 99) and not gh.owned.has("sparks"), "Sparks never joins by shards before the first boss: he stays its gift")
+	# the old save (version 4 -> 5): owned heroes stay, stray shards of heroes you lack go, a 30-day track under way keeps its hero
+	var old := {"version": 4, "coins": 10, "hero": {"selected": "frost", "owned": ["rook", "frost"], "levels": {"frost": 12}, "tiers": {"frost": 2}, "shards": {"frost": 7, "nyx": 30, "rook": 3}}, "month": {"n": 20, "owed": [7]}}
+	var d: Dictionary = SaveIO._migrate(old.duplicate(true))
+	var dh := Heroes.read(d)
+	_expect(int(d.version) == SaveIO.VERSION and dh.owned.has("frost") and Heroes.tier(dh, "frost") == Heroes.tier(Heroes.read(old), "frost") and Heroes.shards(dh, "frost") == 7 and Heroes.shards(dh, "rook") == 3 and Heroes.shards(dh, "nyx") == 0, "old save: Frost kept with his star and shards; Nyx's stray shards start at 0")
+	_expect(int(Monthly.state(d).keep) == 1 and Monthly.state(d).owed == [7] and int(Monthly.state(d).n) == 20, "old save: the 30-day track under way keeps its whole hero")
+	var again: Dictionary = SaveIO._migrate(d.duplicate(true))
+	_expect(again == d, "the version 5 step runs once")
+	var nomonth: Dictionary = SaveIO._migrate({"version": 4, "coins": 1})
+	_expect(not nomonth.has("month") and not nomonth.has("hero"), "an old save with no track and no heroes is left alone")
 
 # PARTS START EARLY (HERO-PROGRESSION-PLAN.md section 5, build step 3): weapon, drone and building levels ask for
 # their own line from Lv.5 (buildings: Alloy from Lv.4); no Alloy, Cells or Cores in weapon or drone prices; the
@@ -3880,16 +3911,45 @@ func _check_monthly() -> void:
 	var chip := String(Monthly.options(d, 14)[0].id)
 	_expect(Monthly.claim(d, 14, chip).has("text") and Chips.read(d).owned.has(chip), "day 14 gives the chosen chip")
 	_expect(Monthly.claim(d, 21).has("chest"), "day 21 opens a Legendary chest")
-	var hid := String(Monthly.options(d, 30)[0].id)
-	_expect(hid != Heroes.DEFAULT and Monthly.claim(d, 30, hid).has("text") and Heroes.read(d).owned.has(hid), "day 30 gives the chosen hero")
+	# DAY 30 = 50 SHARDS YOU CHOOSE, not Legendary (build step 4): heroes you do not own first; never Ember, never Sparks before the first boss
+	var o30 := Monthly.options(d, 30)
+	var ids30: Array = o30.map(func(o): return String(o.id))
+	_expect(not ids30.has("ember") and not ids30.has("sparks") and ids30.has("rook") and String(ids30[0]) != Heroes.DEFAULT and ids30.find("rook") > ids30.find("tundra"), "day 30: no Legendary, no Sparks before the first boss, heroes you lack first (%s)" % str(ids30))
+	var c30 := Monthly.claim(d, 30, "tundra")
+	_expect(String(c30.get("hero", "")) == "tundra" and Heroes.read(d).owned.has("tundra") and Heroes.shards(Heroes.read(d), "tundra") == 0, "day 30: 50 shards complete an Uncommon hero, he joins (%s)" % str(c30))
 	_expect(not Monthly.waiting(d), "nothing left waiting")
+	var dr := {"coins": 0, "crystals": 0, "month": {"n": 30, "owed": [30, 30]}}
+	var r1 := Monthly.claim(dr, 30, "frost")
+	_expect(not r1.has("hero") and int(Dictionary(Dictionary(r1.get("reward", {})).get("shards", {})).get("frost", 0)) == 50 and not Heroes.read(dr).owned.has("frost") and Heroes.shards(Heroes.read(dr), "frost") == 50, "day 30: 50 Frost shards wait for him (Rare: 75)")
+	var r2 := Monthly.claim(dr, 30, "frost")
+	_expect(String(r2.get("hero", "")) == "frost" and Heroes.shards(Heroes.read(dr), "frost") == 25 and Heroes.selected(Heroes.read(dr)) == Heroes.DEFAULT, "the next 50 complete Frost: he joins (not on duty), 25 spare shards stay his")
+	_expect(Monthly.claim({"month": {"n": 30, "owed": [30]}}, 30, "ember").has("why"), "Ember (Legendary) cannot be picked on day 30")
+	# a track started before shard unlocks keeps "a hero you choose" (SaveIO save version 5: Monthly.convert_keep)
+	var dk := {"coins": 0, "crystals": 0, "month": {"n": 12, "owed": []}}
+	Monthly.convert_keep(dk)
+	_expect(int(Monthly.state(dk).keep) == 1 and Monthly.keeps_hero(dk), "an old track on day 12 keeps its whole hero")
+	for i in 18:
+		Monthly.note_claim(dk)
+	_expect(Monthly.owed_n(dk, 30) == 1 and int(Monthly.state(dk).keep) == 1 and Monthly.options(dk, 30).any(func(o): return String(o.id) == "ember"), "its day 30: any hero you lack, Ember too")
+	var ck := Monthly.claim(dk, 30, "ember")
+	_expect(String(ck.get("hero", "")) == "ember" and Heroes.read(dk).owned.has("ember") and int(Monthly.state(dk).keep) == 0 and not Monthly.keeps_hero(dk), "the old promise: Ember joins whole, once")
+	for i in 30:
+		Monthly.note_claim(dk)
+	_expect(Monthly.claim(dk, 30, "frost").has("reward") and not Heroes.read(dk).owned.has("frost"), "the next round's day 30 pays shards")
+	var dk2 := {"month": {"n": 30, "owed": [30]}}
+	Monthly.convert_keep(dk2)
+	var dk3 := {"month": {"n": 0, "owed": []}}
+	Monthly.convert_keep(dk3)
+	var dk4 := {"coins": 5}
+	Monthly.convert_keep(dk4)
+	_expect(int(Monthly.state(dk2).keep) == 1 and int(Monthly.state(dk3).keep) == 0 and not dk4.has("month"), "keep: a waiting day 30 counts, an unstarted track and no track do not")
 	var h := Heroes.read(d)
 	for id in Heroes.ROSTER:
 		if not h.owned.has(id):
 			h.owned.append(id)
 	d["hero"] = Heroes.write(h)
 	d["month"] = {"n": 30, "owed": [30]}
-	_expect(Monthly.options(d, 30).size() == Heroes.ROSTER.size() and Monthly.claim(d, 30, "frost").has("text") and Heroes.shards(Heroes.read(d), "frost") >= Monthly.HERO_SHARDS, "all heroes owned: day 30 pays shards")
+	_expect(Monthly.options(d, 30).size() == Heroes.ROSTER.size() - 1 and Monthly.claim(d, 30, "frost").has("text") and Heroes.shards(Heroes.read(d), "frost") >= Monthly.HERO_SHARDS, "all heroes owned: day 30 pays shards")
 	d["attend"] = {"day": 1, "last": Progress.today() - 1}
 	Progress.claim_attend(d)
 	_expect(int(Monthly.state(d).n) == 1, "after day 30 the track starts over")
@@ -3904,7 +3964,7 @@ func _check_monthly() -> void:
 	# what a prize says it is (the Store shows a chip or a hero in the unlock moment, a hero's shards on a reward card)
 	var dp := {"coins": 0, "crystals": 0, "month": {"n": 30, "owed": [14, 30]}}
 	var c14 := String(Monthly.options(dp, 14)[0].id)
-	var h30 := String(Monthly.missing_heroes(dp)[0])
+	var h30 := "inkwell"   # (Uncommon: 50 shards make him join)
 	_expect(String(Monthly.claim(dp, 14, c14).get("chip", "")) == c14 and String(Monthly.claim(dp, 30, h30).get("hero", "")) == h30, "days 14 and 30 say which chip and which hero")
 	var ha := Heroes.read(dp)
 	for id in Heroes.ROSTER:
@@ -4795,7 +4855,8 @@ func _check_second_six() -> void:
 	var oa := Arsenal.read(old)
 	_expect(Heroes.selected(oh) == "frost" and Heroes.level(oh, "frost") == 12 and Heroes.shards(oh, "frost") == 7 and not Heroes.owned(oh, "tundra"), "an old save keeps its heroes; the new six are not owned")
 	_expect(oa.has("orbit") and String(oa["orbit"].equipped) == "main" and int(Arsenal.level(oa, "frost", "main")) == 9, "an old arsenal gains the new heroes' rows and keeps its levels")
-	_expect(Heroes.unlock(old, oh, "orbit", false) == "" and Heroes.owned(oh, "orbit") and int(old.coins) == 2000, "Orbit is bought like any hero")
+	Heroes.add_shards(oh, "orbit", Heroes.unlock_shards("orbit"))
+	_expect(Heroes.unlock(old, oh, "orbit") == "" and Heroes.owned(oh, "orbit") and int(old.coins) == 5000, "Orbit is unlocked with his shards like any hero")
 	_expect(Heroes.hero_for_planet(15) == "sparks" and Heroes.hero_for_planet_of(15, "gizmo") == "gizmo" and Heroes.hero_for_planet_of(15, "orbit") == "sparks", "planet shards go to the hero on duty when the planet is weak to his element")
 
 # THE WEAPON PAGE (2026-12-02): every hero has his one weapon, a picture of HIS weapon to show (Luna's side

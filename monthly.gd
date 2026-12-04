@@ -7,15 +7,18 @@ extends RefCounted
 #   7  = keys and coins
 #   14 = an Epic chip of your choice (all owned: crystals)
 #   21 = a Legendary chest, opened on the spot
-#   30 = a hero of your choice you do not own (all owned: shards for a hero of your choice)
+#   30 = 50 shards of a hero you choose, not Legendary (HERO-PROGRESSION-PLAN.md decision 6, build step 4):
+#        a whole Common or Uncommon, or half an Epic; shards that complete a hero you do not own make him join.
+#        A track already started before step 4 keeps "a hero you choose" ("keep": the day-30 prizes still owed
+#        as a whole hero, set once by SaveIO save version 5).
 
 const DAYS := 30
 const MARKS := [7, 14, 21, 30]
-const NAMES := {7: "Keycards", 14: "Epic chip", 21: "Legendary pod", 30: "Hero"}
-const TEXT := {7: "Keycards and coins", 14: "An Epic chip you choose", 21: "A Legendary pod", 30: "A hero you choose"}   # (a tap on a prize still ahead, in the Store)
+const NAMES := {7: "Keycards", 14: "Epic chip", 21: "Legendary pod", 30: "Hero shards"}
+const TEXT := {7: "Keycards and coins", 14: "An Epic chip you choose", 21: "A Legendary pod", 30: "Hero shards you choose"}   # (a tap on a prize still ahead, in the Store)
 const KEYS_REWARD := {"key_e": 1, "key_u": 3, "coins": 1000}   # (was 3 Epic and 5 Uncommon, REVIEW-pods.md)
 const CHIP_FALLBACK := {"crystals": 60}
-const HERO_SHARDS := 40
+const HERO_SHARDS := 50
 
 static func state(d: Dictionary) -> Dictionary:
 	var m = d.get("month", {})
@@ -27,7 +30,7 @@ static func state(d: Dictionary) -> Dictionary:
 		for x in raw:
 			if MARKS.has(int(x)):   # (a mark may wait twice: one round's prize left unclaimed when the next round reaches it)
 				owed.append(int(x))
-	return {"n": clampi(int(m.get("n", 0)), 0, DAYS), "owed": owed}
+	return {"n": clampi(int(m.get("n", 0)), 0, DAYS), "owed": owed, "keep": maxi(int(m.get("keep", 0)), 0)}
 
 # how many of mark `mark`'s prize wait (0, 1, or more when a round came round before it was taken)
 static func owed_n(d: Dictionary, mark: int) -> int:
@@ -45,7 +48,7 @@ static func note_claim(d: Dictionary) -> void:
 	n += 1
 	if MARKS.has(n):   # every round's prize waits, even when the last round's one at this mark is still not taken (it was lost until 2026-12-02)
 		st.owed.append(n)
-	d["month"] = {"n": n, "owed": st.owed}
+	d["month"] = {"n": n, "owed": st.owed, "keep": st.keep}
 
 # the heroes day 30 can still give (not owned; never the first hero, everyone has him)
 static func missing_heroes(d: Dictionary) -> Array:
@@ -65,11 +68,43 @@ static func options(d: Dictionary, mark: int) -> Array:
 			if String(Chips.CHIPS[id].get("rarity", "")) == "epic" and not have.has(id):
 				out.append({"id": id, "name": String(Chips.CHIPS[id].name), "text": String(Chips.CHIPS[id].get("text", ""))})
 	elif mark == 30:
-		var missing := missing_heroes(d)
-		for id in (missing if not missing.is_empty() else Heroes.ROSTER.keys()):
-			out.append({"id": id, "name": String(Heroes.ROSTER[id].get("name", id)),
-				"text": "Joins your roster" if not missing.is_empty() else "%d of his shards" % HERO_SHARDS})
+		if keeps_hero(d):   # a track started before shard unlocks: a whole hero, as it promised
+			for id in missing_heroes(d):
+				out.append({"id": id, "name": String(Heroes.ROSTER[id].get("name", id)), "text": "Joins your roster"})
+			return out
+		var h := Heroes.read(d)
+		var later: Array = []
+		for id in Heroes.ORDER:   # heroes you do not own first, then your own (their shards go to his stars)
+			var sid := String(id)
+			if Heroes.rarity(sid) >= HERO_TOP_RARITY or Heroes.gift_locked(d, sid):
+				continue
+			var own: bool = sid == Heroes.DEFAULT or h.owned.has(sid)
+			var o := {"id": sid, "name": String(Heroes.ROSTER[sid].get("name", sid)), "own": own,
+				"text": "%d of his shards" % HERO_SHARDS if own else ("Joins your roster" if Heroes.shards(h, sid) + HERO_SHARDS >= Heroes.unlock_shards(sid) else "%d / %d shards" % [Heroes.shards(h, sid) + HERO_SHARDS, Heroes.unlock_shards(sid)])}
+			if own:
+				later.append(o)
+			else:
+				out.append(o)
+		out.append_array(later)
 	return out
+
+# the day-30 pick is never a Legendary hero (plan decision 6)
+const HERO_TOP_RARITY := 5
+
+# does the next day-30 prize still give a whole hero? (a track started before shard unlocks, while a hero is missing)
+static func keeps_hero(d: Dictionary) -> bool:
+	return int(state(d).keep) > 0 and not missing_heroes(d).is_empty()
+
+# OLD SAVES (SaveIO save version 5): a 30-day track already under way keeps "a hero you choose" for the day-30
+# prizes it can still reach this round (those already waiting, plus this round's if day 30 is still ahead)
+static func convert_keep(d: Dictionary) -> void:
+	if not d.has("month"):
+		return
+	var st := state(d)
+	var n: int = int(st.n)
+	var keep: int = st.owed.count(DAYS) + (1 if n > 0 and n < DAYS else 0)
+	if keep > 0:
+		d["month"] = {"n": n, "owed": st.owed, "keep": keep}
 
 # take the prize of a waiting mark; returns {"text": what you got} plus what to show it with: "reward" (a reward
 # dictionary: keys, coins, crystals, a hero's shards), "chest" (the opened Legendary pod at 21), "chip" (the chosen
@@ -107,15 +142,17 @@ static func claim(d: Dictionary, mark: int, pick: String = "") -> Dictionary:
 				out = {"text": "%s chip" % String(found.name), "chip": pick}
 			else:
 				var h := Heroes.read(d)
-				if pick == Heroes.DEFAULT or h.owned.has(pick):
-					Heroes.add_shards(h, pick, HERO_SHARDS)
-					out = {"text": "%d %s shards" % [HERO_SHARDS, String(found.name)], "reward": {"shards": {pick: HERO_SHARDS}}}
-				else:
+				if keeps_hero(d):   # the old promise: he joins whole
 					h.owned.append(pick)
+					st.keep = int(st.keep) - 1
 					out = {"text": "%s joins you" % String(found.name), "hero": pick}
+				elif Heroes.gain_shards(d, h, pick, HERO_SHARDS):   # 50 shards that complete him: he joins
+					out = {"text": "%s joins you" % String(found.name), "hero": pick, "reward": {"shards": {pick: HERO_SHARDS}}}
+				else:
+					out = {"text": "%d %s shards" % [HERO_SHARDS, String(found.name)], "reward": {"shards": {pick: HERO_SHARDS}}}
 				d["hero"] = Heroes.write(h)
 	st.owed.erase(mark)
-	d["month"] = {"n": st.n, "owed": st.owed}
+	d["month"] = {"n": st.n, "owed": st.owed, "keep": st.keep}
 	return out
 
 # ------------------------------------------------------------------ what the Store shows (2026-12-03)

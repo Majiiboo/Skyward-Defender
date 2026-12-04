@@ -2080,10 +2080,8 @@ func _paint_roster() -> void:
 				sub = "Lv.%d  ·  %s" % [Heroes.level(hero, hid), Gates.badge(Heroes.tier(hero, hid))]
 			elif not Heroes.gate_open(data, hid):
 				sub = "Stage %d first" % Heroes.gate(hid)
-			elif Heroes.premium(hid):
-				sub = "%d crystals" % Heroes.crystal_price(hid)   # premium (Gates): crystals only
-			else:
-				sub = "%s coins" % UIKit.num(int(h.cost.get("coins", 0))) if int(h.cost.get("coins", 0)) > 0 else "Unlock"
+			else:   # his shards against the unlock price (Heroes.UNLOCK_SHARDS)
+				sub = "%d / %d shards" % [Heroes.shards(hero, hid), Heroes.unlock_shards(hid)]
 			var pic: Texture2D = _hero_portrait(hid) if own else UIKit.ic("ui_padlock")
 			var t := UIKit.tile(h.name, sub, el, "", pic, Vector2(104, 92))
 			UIKit.corner_icon(t, UIKit.element_icon(el), 22.0)   # the element badge (Luna's icons)
@@ -2131,7 +2129,10 @@ func _paint_roster_clean() -> void:
 			if face != null:
 				var g_locked: bool = (not own) and Heroes.gift_locked(_read(), id)   # (the save read once a face, not twice: night round 6)
 				_round_face(b, face, c, 25.5 * rk, 1.0 if own else (0.9 if g_locked else 0.35), Color(0.03, 0.05, 0.1) if g_locked else Heroes.tint(id))   # the hero the first boss gives stands as a dark shape until then
-			b.draw_arc(c, 27.0 * rk, 0.0, TAU, 48, UIKit.CYAN if duty else (Color.WHITE if looking else Color(gc, 0.9)), 3.0 if duty or looking else 2.2, true)
+			b.draw_arc(c, 27.0 * rk, 0.0, TAU, 48, UIKit.CYAN if duty else (Color.WHITE if looking else Color(gc, 0.9 if own else 0.4)), 3.0 if duty or looking else 2.2, true)
+			var fill: float = 0.0 if own else Heroes.unlock_fill(hero, id)
+			if fill > 0.0:   # THE SHARD BAR on his ring (plan section 7): gold, filling clockwise from the top
+				b.draw_arc(c, 27.0 * rk, -PI * 0.5, -PI * 0.5 + TAU * fill, maxi(int(48.0 * fill), 4), UIKit.GOLD, 3.0, true)
 			if not own:   # a padlock
 				b.draw_arc(c + Vector2(0, -4), 6.0, PI, TAU, 12, Color.WHITE, 2.4, true)
 				b.draw_rect(Rect2(c + Vector2(-8, -3), Vector2(16, 12)), Color.WHITE))
@@ -2140,6 +2141,7 @@ func _paint_roster_clean() -> void:
 		UIKit.press_fx(b)
 		row.add_child(b)
 		_roster_faces.append(b)
+		UIKit.dot(b, not Heroes.owned(hero, id) and Heroes.can_afford(nd, id))   # enough shards: he can join
 		if _new_heroes.has(id):   # a hero who has just joined: NEW until he is tapped (Unlocks.news, "hero")
 			_pin_new(b, Vector2(-14, -2))
 	var mid := CenterContainer.new()
@@ -2281,7 +2283,7 @@ func _paint_hero() -> void:
 	_evolve_btn.visible = own
 	_stars_l.visible = own
 	_unlock_btn.visible = not own
-	_crystal_btn.visible = not own and Heroes.crystal_price(id) > 0
+	_crystal_btn.visible = false   # (heroes unlock by shards only since build step 4: no crystal price)
 	if own:
 		var lv := Heroes.level(hero, id)
 		var t := Heroes.tier(hero, id)
@@ -2313,12 +2315,10 @@ func _paint_hero() -> void:
 		_evolve_btn.text = "Evolve" if why == "" else (why.replace(" first", "\nfirst") if (why.begins_with("Lv.") or why.begins_with("Pilot")) else ("Max" if why == "Max stars" else "Evolve"))
 	else:
 		var gate_txt := "" if Heroes.gate_open(data, id) else ("\nBeat the first boss (stage %d): he joins you for free" % Heroes.gate(id))   # the reward for the first boss (Heroes.boss_gift)
-		_hero_line.text = "%s\n%s\n%s%s" % [h.blurb, p_txt, "Not for sale" if Heroes.gift_locked(data, id) else Heroes.cost_text(id), gate_txt]   # who he is first (a line of flavour), then his passive and price
+		var price_txt := "" if Heroes.gift_locked(data, id) or UIKit.CLEAN else "\n%d / %d shards" % [Heroes.shards(hero, id), Heroes.unlock_shards(id)]   # (clean: the shard bar says it)
+		_hero_line.text = "%s\n%s%s%s" % [h.blurb, p_txt, price_txt, gate_txt]   # who he is first (a line of flavour), then his passive; his shards unlock him (Heroes.UNLOCK_SHARDS)
 		_unlock_btn.text = "Beat the first boss" if Heroes.gift_locked(data, id) else "Unlock"
-		_crystal_btn.visible = _crystal_btn.visible and not Heroes.gift_locked(data, id)
-		_unlock_btn.disabled = not (Heroes.gate_open(data, id) and Heroes.can_afford(data, id))
-		_crystal_btn.text = "%d crystals" % Heroes.crystal_price(id)
-		_crystal_btn.disabled = not Heroes.gate_open(data, id) or int(data.get("crystals", 0)) < Heroes.crystal_price(id)
+		_unlock_btn.disabled = not Heroes.can_afford(data, id)
 	if UIKit.CLEAN:
 		_paint_hero_clean(id, own)
 	_power_label.text = "POWER %d" % Heroes.power(_read())
@@ -2431,6 +2431,7 @@ func _paint_hero_clean(id: String, own: bool) -> void:
 	_hero_chips.visible = own
 	_hero_bar.visible = own
 	if not own:
+		_shard_bar(id)
 		return
 	var data := _read()
 	var lv := Heroes.level(hero, id)
@@ -2485,6 +2486,32 @@ func _paint_hero_clean(id: String, own: bool) -> void:
 	var ms := Heroes.milestone_at(next_lv)
 	if not ms.is_empty():
 		_stars_l.text += "   ·   Lv.%d: %s" % [next_lv, ms.text]
+
+# THE SHARD BAR (HERO-PROGRESSION-PLAN.md section 7, build step 4): a hero you do not own, in the level bar's place:
+# his shard picture, a bar in gold, "32 / 75". Not for the hero the first boss gives (his line says so).
+func _shard_bar(id: String) -> void:
+	if Heroes.gift_locked(_read(), id):
+		return
+	_hero_bar.visible = true
+	var sp := TextureRect.new()
+	sp.texture = UIKit.ic("mat_shard", "ic_shard")
+	sp.custom_minimum_size = Vector2(22, 22)
+	sp.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	sp.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	sp.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hero_bar.add_child(sp)
+	var bar := ProgressBar.new()
+	bar.name = "ShardBar"
+	bar.max_value = Heroes.unlock_shards(id)
+	bar.value = mini(Heroes.shards(hero, id), Heroes.unlock_shards(id))
+	bar.show_percentage = false
+	bar.custom_minimum_size = Vector2(0, 8)
+	bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	bar.add_theme_stylebox_override("background", UIKit.pill(Color(0.1, 0.153, 0.25), 4, Vector2.ZERO))
+	bar.add_theme_stylebox_override("fill", UIKit.pill(UIKit.GOLD, 4, Vector2.ZERO))
+	_hero_bar.add_child(bar)
+	_hero_bar.add_child(UIKit.title("%d / %d" % [Heroes.shards(hero, id), Heroes.unlock_shards(id)], 14, UIKit.GOLD if Heroes.can_afford(_read(), id) else UIKit.TEXT))
 
 # The hero panel never gets shorter (Rudy 2026-11-26: the page "refreshes"): a locked hero's panel is a
 # few lines shorter than an owned one's, so tapping along the roster made the roster itself jump up and
@@ -2613,17 +2640,15 @@ func _on_evolve() -> void:
 	_paint_roster()
 	_paint_hero()
 
-# buy the hero shown: coins + parts, or the crystal price
-func _on_unlock(with_crystals: bool) -> void:
+# unlock the hero shown with his shards (Heroes.UNLOCK_SHARDS; nothing else buys a hero since build step 4).
+# No confirm: his shards have no other use while he is locked. Then the new-hero moment, as the Store's.
+func _on_unlock(_with_crystals: bool = false) -> void:
 	var id := _view_id
 	if Heroes.owned(hero, id):
 		return
 	var h: Dictionary = Heroes.ROSTER[id]
-	var body := "%s\n\n%s" % [h.blurb, ("%d crystals" % Heroes.crystal_price(id)) if with_crystals else Heroes.cost_text(id)]
-	if not await _confirm("Unlock %s?" % String(h.name), body, "UNLOCK", true, _hero_portrait(id)):
-		return
 	var data := _read()
-	var why := Heroes.unlock(data, hero, id, with_crystals)
+	var why := Heroes.unlock(data, hero, id)
 	if why != "":
 		_toast(why)
 		return
@@ -2633,7 +2658,8 @@ func _on_unlock(with_crystals: bool) -> void:
 	coins = int(data.get("coins", 0))
 	Sfx.play("buy")
 	Progress.bump("upgrades")
-	_toast("%s joins the roster" % h.name)
+	Moment.show(self, {"title": String(h.name), "chip": "A NEW HERO JOINS YOU", "col": Heroes.element_color(String(h.get("element", ""))), "big": true,
+		"tex": Rewards.hero_face(id), "text": String(h.get("blurb", ""))})
 	# he is on duty now (Heroes.unlock): the page takes HIM, as a tap on an owned face does: his weapon view
 	# (the old hero's stayed loaded, so an UPGRADE went to the wrong weapon), the lit showcase (it stayed a
 	# dark shape), the Weapon tile, roster, panel and suit

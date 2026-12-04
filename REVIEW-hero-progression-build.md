@@ -253,3 +253,75 @@ keep the game working. No balance runs, no retuning.
 - The coin prices were not trimmed where parts were added (plan: step 8).
 - The daily limit counts by UTC day (`Progress.today()`), the same clock as the other daily counters.
 - Not played by hand, not seen on a phone. Luna's part icons are still stand-ins.
+
+---
+
+## Step 4: Heroes unlock with shards (4 Dec)
+
+**What changed for the player**
+- **Heroes are no longer bought.** Coins, parts and crystals no longer unlock a hero (Ember's "crystals only" is gone
+  too). A hero joins with **his own shards**: Common 40, Uncommon 50, Rare 75, Epic 100, Legendary 160 (plan section 7).
+  Shards of a hero you do not own wait for him. When he joins, any spare shards stay his and go toward his stars.
+- **The shard bar.** On the Heroes page, a locked hero shows a gold bar in place of the level bar: the shard picture,
+  the bar and "64 / 100". The gold UNLOCK button wakes up when the bar is full. A tap unlocks him without a confirm,
+  because his shards have no other use while he is locked. He goes on duty and the "A new hero joins you" moment shows
+  (the same moment the Store uses). In the roster, each locked face carries his shards as a gold arc on its ring. The ring
+  fills clockwise from the top, and the rarity ring under it is dimmed. A face whose shards are complete gets the red dot.
+- **Sparks stays the gift of the first boss** (stage 10), as before. He cannot be unlocked by shards before that.
+- **Day 30 of the 30-day track** now gives **50 shards of a hero you choose**, never a Legendary (decision 6). The sheet
+  lists the heroes you lack first, then your own. Each tile says what the pick does: "Joins your roster" (in gold) when
+  50 completes him, "59 / 75 shards" otherwise, or "50 of his shards" for a hero you own. When the 50 complete a hero, he
+  joins at once and the new-hero moment shows. He is not put on duty.
+- Home's goal line now reads "A new hero can join: Tundra" when a hero's shards are complete.
+- Shards of a hero you do not own come only from day 30 in this step. Recruit Beacons (step 5) are the main source.
+- Nothing new on the fight screen.
+
+**Old saves (plan section 12)**
+- The save version goes from 4 to 5. Heroes you own stay owned. Shards saved for a hero you do not own are set to 0.
+  Before this step only owned heroes could get shards, so this only clears strays.
+- **A 30-day track already started keeps "a hero you choose"** (Monthly.convert_keep). The save remembers how many
+  day-30 prizes it still owes as a whole hero (`month.keep`): any day-30 prizes already waiting, plus this round's
+  if day 30 is still ahead. Those prizes give a whole hero, any hero you lack (Ember too, as before). After that, day
+  30 gives 50 shards. A save with no track, or a track that has not started, is left alone.
+
+**In code**
+- heroes.gd: `UNLOCK_SHARDS`, `unlock_shards`, `unlock_fill`, `can_afford` / `can_afford_h` (shards, and not the gift
+  hero before stage 10). `unlock(save, h, id, duty = true)` pays shards. `gain_shards(save, h, id, n)` adds shards and
+  lets the hero join when they complete him (for day 30 now, and the beacons of step 5). `convert_unlocks` handles the
+  old-save step. `premium`, `crystal_price` and `parts_needed` are removed. The ROSTER `cost` / `crystals` keys stay,
+  unused.
+- monthly.gd: `HERO_SHARDS` 50 (was 40), `HERO_TOP_RARITY`, `keeps_hero`, `convert_keep`, and `month.keep` in the
+  state. The `options` / `claim` of day 30 changed, and the NAMES / TEXT of day 30 now say "Hero shards".
+- gear.gd: the roster arcs and dot, `_shard_bar`, and the locked hero's line and button. `_on_unlock` now unlocks with
+  shards and shows the moment. The crystal button is always hidden.
+- store.gd `_month_pick`: the line under each hero tile, and "joins" now follows `Monthly.keeps_hero`.
+- goals.gd (wording), save_io.gd (VERSION 5), economy_check (prints the shard prices; the hero crystal prices are gone).
+- smoke.gd: the hero buy checks and Ember's crystal check now test shard unlocks. `_check_monthly` covers day 30 shards
+  (no Legendary, no Sparks before the boss, heroes you lack first; an Uncommon joins, a Rare waits and then joins with 25
+  spare) and the old-track keep (once, then shards). The new `_check_shard_unlocks` covers the prices, `gain_shards`
+  (wait, join, spare shards, Rook stays on duty), Sparks never joining early, and the version 5 step (owned heroes and
+  their star and shards kept, stray shards cleared, track keep, runs once, a bare save untouched).
+
+**Checked**
+- Smoke: SMOKE OK (0 failures). The motion lint ratchet did not go up (no new tweens).
+- tools/dev/modes_check.gd: MODES OK, 78 of 78.
+- economy_check was not run: no coin, part or crystal price moved. The hero prices left coins and crystals, and the
+  tool's hero lines were updated to print shards.
+- Captures at 480x1040 in captures_review/hp4/ (made from captures_review/hp4/save.json), each looked at:
+  - hero_locked_nyx.png: Nyx (Epic) locked. The chips read "★★" and "Epic hero". The bar reads 64 / 100, and the
+    Unlock button is dark. The roster arcs: Tundra full (gold, with the dot), Nyx at two thirds, Orbit and Hollow partly
+    full, Mirage a sliver, and heroes without shards with only the dim rarity ring.
+  - hero_ready_tundra.png: Tundra 50 / 50, the number in gold, and the gold Unlock button live.
+  - day30_pick.png: the day-30 sheet. "50 shards for the one you choose". Eleven tiles, no Ember. Hollow 70 / 100 and
+    Mirage 59 / 75; Nyx, Orbit, Patch, Tundra and Inkwell "Joins your roster" in gold; Rook, Sparks and Cpt. Frost
+    "50 of his shards".
+- Seen in the captures: the "His element" guide covers the lower roster area. That is the first-visit guide from before
+  this step.
+
+**Not checked / left for later**
+- The unlock moment itself was not captured. It is the existing Moment ("A NEW HERO JOINS YOU"), the same as the Store's.
+- Between this step and step 5, the only way to new heroes is day 30, plus Sparks at stage 10. That follows the build
+  order. The beacons come next.
+- Luna's rarity frames are still not painted. The shard arc sits on the code-drawn ring. Her frames should leave
+  room for it, or carry their own shard bar.
+- Not played by hand, not seen on a phone.

@@ -91,12 +91,12 @@ static func next(save: Dictionary) -> Dictionary:
 	# THE FIRST BOSS GIVES THE SECOND HERO (Heroes.boss_gift): the three stages before it say so
 	if su >= Heroes.GIFT_STAGE - 2 and su <= Heroes.GIFT_STAGE and Heroes.gift_locked(save, Heroes.GIFT_HERO):
 		return {"text": "Beat the %s: a new hero joins you" % String(StageData.AREAS[0].boss), "go": [], "stage": Heroes.GIFT_STAGE}
-	# MORE HEROES are bought (coins and parts, or crystals) on the Heroes page: named when the coins and
-	# parts for one are in hand, once the first boss has given the second
+	# MORE HEROES unlock with their shards (Heroes.UNLOCK_SHARDS) on the Heroes page: named when a hero's
+	# shards are all in, once the first boss has given the second
 	if su > Heroes.GIFT_STAGE:
 		for hid in Heroes.ORDER:
 			if not Heroes.owned(h, hid) and Heroes.can_afford(save, hid):
-				return {"text": "You can afford a new hero: %s" % String(Heroes.ROSTER[hid].name), "go": ["NavGear", "gear_page", 0]}
+				return {"text": "A new hero can join: %s" % String(Heroes.ROSTER[hid].name), "go": ["NavGear", "gear_page", 0]}
 	if Promotion.daily_open(save) and not Promotion.daily_done(save):
 		return {"text": "Today's Mission is waiting", "go": ["NavModes", "", 0]}
 	if Research.can_start_any(save):   # (not when the coins are short or everything is finished)

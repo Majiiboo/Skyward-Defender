@@ -970,7 +970,7 @@ func _month_claim(mark: int, pick: String = "") -> void:
 # day 30 (their faces in a grid). "Later" keeps the prize waiting.
 func _month_pick(mark: int, opts: Array) -> void:
 	var heroes: bool = mark == Monthly.DAYS
-	var joins: bool = heroes and not Monthly.missing_heroes(d).is_empty()
+	var joins: bool = heroes and Monthly.keeps_hero(d)   # (a track started before shard unlocks: a whole hero)
 	var sub := "Fits any weapon"
 	if heroes:
 		sub = "Joins your roster" if joins else "%d shards for the one you choose" % Monthly.HERO_SHARDS
@@ -1010,7 +1010,7 @@ func _month_pick(mark: int, opts: Array) -> void:
 		UIKit.fit(nm)
 		if heroes:   # a face and the name under it
 			pic.texture = Rewards.hero_face(oid)
-			pic.custom_minimum_size = Vector2(0, 76)
+			pic.custom_minimum_size = Vector2(0, 76 if joins else 62)
 			var v := VBoxContainer.new()
 			v.set_anchors_preset(Control.PRESET_FULL_RECT)
 			v.offset_left = 6.0
@@ -1021,6 +1021,10 @@ func _month_pick(mark: int, opts: Array) -> void:
 			v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			v.add_child(pic)
 			v.add_child(nm)
+			if not joins:   # where his shards would stand: "55 / 75 shards", "Joins your roster", or his stars' shards
+				var sl := UIKit.label(String(o.text), 11, UIKit.GOLD if String(o.text) == "Joins your roster" else UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
+				UIKit.fit(sl)
+				v.add_child(sl)
 			b.add_child(v)
 		else:   # the chip in its colour, its name, what it does
 			pic.texture = UIKit.ic(String(Chips.def(oid).get("icon", "st_atk")), "st_atk")
