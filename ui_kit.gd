@@ -1664,7 +1664,11 @@ static func sheet_frame(host: Control, on_close: Callable = Callable(), accent: 
 	for st in ["normal", "hover", "pressed", "focus", "disabled"]:
 		dim.add_theme_stylebox_override(st, ds)
 	if not locked:   # (a locked drawer's dim only holds the page still: Back passes it to the page, as before)
-		dim.pressed.connect(closer)
+		dim.pressed.connect(func() -> void:
+			var sd: Variant = layer.get_meta("sheet_drag") if layer.has_meta("sheet_drag") else null
+			if sd is SheetDrag and (sd as SheetDrag).born_down:
+				return   # the lift of the touch that opened it is not a tap outside (sheet_drag.gd born_down)
+			closer.call())
 	dim.modulate.a = 0.0   # (it follows the sheet: sheet_drag.gd _paint)
 	layer.add_child(dim)
 	var slider := Control.new()   # the slider moves, so the sheet's own layout is never fought by the motion

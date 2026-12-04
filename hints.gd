@@ -98,16 +98,20 @@ static func show(host: Control, ids: Array) -> String:
 # ------------------------------------------------------------------ FIRST-TIME GUIDES (tours)
 # Rudy, 2026-12-02: "The merging and the elements ... all I click is 'all in' because I don't understand
 # anything ... There was no introduction to elements ... They need an introduction into what they do and how
-# they work, where you get them from." A TOUR is the hint grown into 2-4 short steps, said by the same
-# commander on the same comms card (Commander.card): "1/3" after her title, a small picture of what the step
-# is about, NEXT (GOT IT on the last). Luna's pointing hand (icons/tutorial_hand.png, the stage-1 lesson's)
-# bobs over the REAL control the step is about, ringed in gold. The card sits at the foot of the page, or at its
-# top when the control is low. A tap on the card is the next step. Nothing dims and nothing is blocked: the
-# page under it still works; a sheet opened over the page hides the guide until it closes; leaving the page
-# ends it.
+# they work, where you get them from." A TOUR is the hint grown into 2-4 short steps, said by the commander.
+# REDONE 2026-12-03 (drawerfix, Rudy on his phone: the box sat far away at the top of the screen, its OK was hard to
+# find, and one stayed over the elements panel until he tapped outside):
+#   - the pointer (Luna's hand; her new icons/tutorial_pointer.png and _tap drop in by themselves) taps the REAL
+#     control the step is about, ringed in gold: a gentle press, a ripple where it lands, a rest;
+#   - the step's box sits RIGHT BESIDE that control, on the side with more room, its small tail pointing at it; on
+#     screen on any phone (480 x 960 and up), out of the status bar and the gesture strip;
+#   - the box has ONE obvious gold button (NEXT, GOT IT on the last); a tap on the box, or on the ringed control
+#     itself, also moves on (and the control does what it does: the guide never eats that tap);
+#   - nothing dims and nothing is blocked; a sheet opened over the page hides the guide in that same frame and
+#     brings it back when it closes; leaving the page ends it.
 # A page calls Hints.tour(host, id, {target name: Control}) when it opens; a step's "at" names its target
-# ("" = no hand). Shown once (the same save list as the hints, "hints", and the same Settings switch and
-# Reset), unless `again` (the page's "?" button plays it any time).
+# ("" = no pointer, the box sits low in the middle). Shown once (the same save list as the hints, "hints", and the
+# same Settings switch and Reset), unless `again` (the page's "?" button plays it any time).
 const TOURS := {
 	"forge_merge": [
 		{"title": "The Forge", "at": "box", "pic": "ic_core",
@@ -168,6 +172,12 @@ static func tour(host: Control, id: String, targets: Dictionary, again: bool = f
 	ptr.set_anchors_preset(Control.PRESET_FULL_RECT)
 	ptr.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(ptr)
+	# a sheet opened over the page hides the guide in the same frame (the pointer's scan keeps it so after)
+	var wl: WeakRef = weakref(layer)
+	host.child_entered_tree.connect(func(n: Node) -> void:
+		var l := wl.get_ref() as Control
+		if l != null and n != l and n is Control and String(n.name).contains("Sheet"):
+			l.visible = false)
 	_tour_step(layer, ptr, id, targets, 0)
 	return true
 
@@ -197,29 +207,115 @@ static func _tour_step(layer: Control, ptr: TourPointer, id: String, targets: Di
 		if not seen(d, id):
 			mark(d, id)
 			Progress.write(d)
-	var title := "%s   %d/%d" % [String(st.title), i + 1, steps.size()] if steps.size() > 1 else String(st.title)
-	var pic: Texture2D = _step_pic(String(st.get("pic", "")), targets)
-	var card := Commander.card(title, String(st.text), "calm", 0.0, CARD_H, "GOT IT" if last else "NEXT", pic)   # (no timer: it stays until NEXT)
-	card.name = "TourCard%d" % i
-	card.z_index = 0   # (inside the layer, which already stands above the page)
-	# the card stays clear of the control it is about: at the top of the page when that control is low, and
-	# always at the top on a sheet (its pinned Close and its last lines sit at the foot)
-	var r := ptr.target_rect()
-	var on_sheet := String(layer.get_parent().name).contains("Sheet")
-	ptr.at_end = on_sheet
-	if on_sheet or (r.size != Vector2.ZERO and r.get_center().y > layer.get_viewport_rect().size.y * 0.5):
-		card.set_anchors_preset(Control.PRESET_TOP_WIDE)
-		card.offset_left = 12.0
-		card.offset_right = -12.0
-		card.offset_top = 30.0 + SafeAreaMargin.top_inset(layer.get_viewport())   # her head (taller than the card) stays on screen
-		card.offset_bottom = card.offset_top + CARD_H
-	layer.add_child(card)
-	var b := card.get_child(0) as Button
-	b.pressed.connect(func():
+	var count := "%d/%d" % [i + 1, steps.size()] if steps.size() > 1 else ""
+	var box := _tour_box(String(st.title), count, String(st.text), _step_pic(String(st.get("pic", "")), targets), "GOT IT" if last else "NEXT")
+	box.name = "TourCard%d" % i
+	box.custom_minimum_size.x = ptr.box_w()
+	layer.add_child(box)
+	ptr.box = box
+	var done := [false]   # one move on per step, whichever tap comes first
+	var go := func() -> void:
+		if done[0] or not is_instance_valid(layer):
+			return
+		done[0] = true
 		Sfx.play("tap", 0.9)
-		_tour_step.call_deferred(layer, ptr, id, targets, i + 1))
+		_tour_step.call_deferred(layer, ptr, id, targets, i + 1)
+	ptr.on_next = go
+	(box.get_meta("next_btn") as Button).pressed.connect(go)
+	box.gui_input.connect(func(ev: InputEvent) -> void:   # a tap on the box itself (not its button) moves on too
+		if ev is InputEventMouseButton and (ev as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT and not ev.pressed:
+			go.call())
+	ptr.place_box()
+	UIKit.pop_in(box, 0.94, ptr.tail_pivot())   # (grows from its tail: it comes out of the control it is about)
 
-const CARD_H := 100.0
+# THE STEP'S BOX: the commander's small face, the title (gold) and its count, one short line, a small picture of
+# what the step is about, and ONE gold button. Its tail (drawn by itself) points at the control.
+const BOX_W := 340.0
+const TAIL := 11.0
+
+static func _tour_box(title: String, count: String, text: String, pic: Texture2D, ok: String) -> PanelContainer:
+	var box := PanelContainer.new()
+	box.mouse_filter = Control.MOUSE_FILTER_STOP
+	var sb := UIKit.box(Color(0.055, 0.09, 0.16, 0.98), Color(UIKit.CYAN, 0.6), 16, 1)
+	sb.content_margin_left = 12
+	sb.content_margin_right = 12
+	sb.content_margin_top = 10
+	sb.content_margin_bottom = 10
+	sb.shadow_color = Color(0, 0, 0, 0.45)
+	sb.shadow_size = 10
+	sb.shadow_offset = Vector2(0, 3)
+	box.add_theme_stylebox_override("panel", sb)
+	box.set_meta("tail_fill", sb.bg_color)
+	box.set_meta("tail_line", sb.border_color)
+	box.draw.connect(func() -> void: _draw_tail(box))
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 8)
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(v)
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 10)
+	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(h)
+	var who := Commander.face(46.0, "calm")
+	who.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	h.add_child(who)
+	var col := VBoxContainer.new()
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	col.add_theme_constant_override("separation", 2)
+	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	h.add_child(col)
+	var tr := HBoxContainer.new()
+	tr.add_theme_constant_override("separation", 8)
+	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tr.add_child(UIKit.title(title, 15, UIKit.GOLD))
+	if count != "":
+		var cl := UIKit.label(count, 12, UIKit.SOFT)
+		cl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		tr.add_child(cl)
+	col.add_child(tr)
+	var body := UIKit.label(text, 13, UIKit.TEXT)
+	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	body.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# (its width is known now: the box is BOX_W at most, so its height is right in the first frame)
+	body.custom_minimum_size.x = BOX_W - 24.0 - roundf(46.0 * Commander.ASPECT) - 10.0 - (46.0 if pic != null else 0.0)
+	col.add_child(body)
+	if pic != null:
+		var pr := TextureRect.new()
+		pr.texture = pic
+		pr.custom_minimum_size = Vector2(36, 36)
+		pr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		pr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		pr.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+		pr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		h.add_child(pr)
+	var foot := HBoxContainer.new()
+	foot.alignment = BoxContainer.ALIGNMENT_END
+	foot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(foot)
+	var b := UIKit.gold_button(ok, 15)
+	b.name = "Next"
+	b.custom_minimum_size = Vector2(128, 44)   # (a 44 px finger area: the floor for a tap)
+	b.focus_mode = Control.FOCUS_NONE
+	foot.add_child(b)
+	box.set_meta("next_btn", b)
+	return box
+
+# the box's tail: a small triangle on the edge that faces the control, in the box's own colours (its base covers
+# the border there, so box and tail read as one shape). Meta "tail" = Vector2(x in the box, side): side 1 = on
+# the top edge pointing up, -1 = on the bottom edge pointing down, 0 = none.
+static func _draw_tail(box: Control) -> void:
+	var t: Vector2 = box.get_meta("tail", Vector2.ZERO)
+	if t.y == 0.0:
+		return
+	var fill: Color = box.get_meta("tail_fill", Color(0.055, 0.09, 0.16, 0.98))
+	var line: Color = box.get_meta("tail_line", Color(UIKit.CYAN, 0.6))
+	var x := t.x
+	var e := 1.5 if t.y > 0.0 else box.size.y - 1.5    # (just inside the edge: it covers the border's line)
+	var tip := Vector2(x, -TAIL) if t.y > 0.0 else Vector2(x, box.size.y + TAIL)
+	var a := Vector2(x - TAIL, e)
+	var b := Vector2(x + TAIL, e)
+	box.draw_colored_polygon(PackedVector2Array([a, tip, b]), fill)
+	box.draw_polyline(PackedVector2Array([a, tip, b]), line, 1.0, true)
 
 # a step's small picture: an icon name, or "@el" = the element of the hero the step is about (the page passes
 # it as targets "pic"; else the hero on duty's), so "his element" never shows another element's icon
@@ -233,7 +329,7 @@ static func _step_pic(name: String, targets: Dictionary) -> Texture2D:
 		return UIKit.element_icon(Heroes.element_of(Heroes.selected(Heroes.read(Progress.read()))))
 	return UIKit.ic(name)
 
-# capture hooks and smoke: tap the guide's card `n` times (its next steps)
+# capture hooks and smoke: tap the guide's button `n` times (its next steps)
 static func dbg_advance(host: Control, n: int) -> void:
 	for i in n:
 		var lay := tour_on(host)
@@ -241,7 +337,7 @@ static func dbg_advance(host: Control, n: int) -> void:
 			return
 		for c in lay.get_children():
 			if String(c.name).begins_with("TourCard"):
-				(c.get_child(0) as Button).pressed.emit()
+				(c.get_meta("next_btn") as Button).pressed.emit()
 				break
 		await host.get_tree().process_frame
 		await host.get_tree().process_frame
@@ -256,15 +352,28 @@ static func dbg_step(host: Control) -> String:
 			return String(c.name)
 	return ""
 
-# the gold ring round the control a step is about, and Luna's hand bobbing over it (under it, pointing up,
-# when the control is near the top of the screen). It also hides the whole guide while a sheet is open over
-# the page (the "i" of a part opens one) and brings it back when the sheet closes.
+# THE POINTER: the gold ring round the control a step is about and the pointer that taps it (Luna's picture:
+# icons/tutorial_pointer.png and, while it presses, tutorial_pointer_tap.png when she has painted them; her old
+# hand, icons/tutorial_hand.png, until then). Its tip is found in the picture itself (its lowest solid point), so
+# any pointer she paints lands on the control. It places the step's box beside the control every frame (a page
+# that scrolls or settles takes the box with it), hides the whole guide while a sheet is open over the page, and
+# moves the guide on when the ringed control itself is tapped (that tap still reaches the control).
 class TourPointer extends Control:
+	const P := 1.7            # one press: down (0.30), held (0.12), up (0.33), rest
+	const LIFT := 14.0        # how far the pointer rises off the control between presses
+	const HAND_H := 60.0
 	var target: Control = null
+	var box: Control = null
+	var on_next: Callable = Callable()
 	var _hand: Texture2D = null
-	var at_end := false   # point at the right end of a wide target (a guide on a sheet), not its middle
-	var _ring: StyleBoxFlat = null   # made once (it used to be a new box every frame)
-	var _scan_t := 0.0   # the sheet scan runs a few times a second, not every frame
+	var _hand_tap: Texture2D = null
+	var _tip := Vector2(0.27, 1.0)       # where the fingertip is in the picture (0..1 of its size)
+	var _tip_tap := Vector2(0.27, 1.0)
+	var _ring: StyleBoxFlat = null
+	var _scan_t := 0.0
+	var _t := 0.62 * 1.7      # (starts lifted: the first press comes a beat after the box)
+	var _down := true         # the pointer points down (its body above the control); false = up, from below
+	var _press_at := Vector2(-1e9, -1e9)
 
 	func _ready() -> void:
 		_ring = StyleBoxFlat.new()
@@ -272,8 +381,27 @@ class TourPointer extends Control:
 		_ring.set_corner_radius_all(16)
 		_ring.set_border_width_all(3)
 		_ring.anti_aliasing = true
-		if ResourceLoader.exists("res://icons/tutorial_hand.png"):
+		if ResourceLoader.exists("res://icons/tutorial_pointer.png"):   # Luna's new pointer: no code change when it lands
+			_hand = load("res://icons/tutorial_pointer.png")
+			if ResourceLoader.exists("res://icons/tutorial_pointer_tap.png"):
+				_hand_tap = load("res://icons/tutorial_pointer_tap.png")
+		elif ResourceLoader.exists("res://icons/tutorial_hand.png"):
 			_hand = load("res://icons/tutorial_hand.png")
+		if _hand != null:
+			_tip = Hints.tip_of(_hand, Vector2(0.27, 1.0))
+		if _hand_tap != null:
+			_tip_tap = Hints.tip_of(_hand_tap, _tip)
+		var mo := UIKit.mo()
+		if mo != null:
+			mo.ambient(self, _run, _park, 30.0)   # (MOTION-STANDARD 3.8: it parks, at rest, when nobody touches)
+
+	func _run(dt: float) -> void:
+		_t += dt
+		queue_redraw()
+
+	func _park() -> void:
+		_t = 0.62 * P   # at rest, lifted, no ripple
+		queue_redraw()
 
 	func target_rect() -> Rect2:
 		if target == null or not is_instance_valid(target) or not target.is_visible_in_tree():
@@ -282,16 +410,93 @@ class TourPointer extends Control:
 		var g := target.get_global_rect()
 		return Rect2(inv * g.position, g.size)
 
-	func _process(delta: float) -> void:
-		_scan_t -= delta
+	# the box's width on this screen
+	func box_w() -> float:
+		var w := size.x if size.x > 0.0 else 480.0
+		return minf(BOX_W, w - 24.0)
+
+	# where the box grows from (its tail end)
+	func tail_pivot() -> Vector2:
+		if box == null or not is_instance_valid(box) or box.size.x <= 0.0:
+			return Vector2(0.5, 0.5)
+		var t: Vector2 = box.get_meta("tail", Vector2.ZERO)
+		if t.y == 0.0:
+			return Vector2(0.5, 1.0)
+		return Vector2(clampf(t.x / box.size.x, 0.0, 1.0), 0.0 if t.y > 0.0 else 1.0)
+
+	func _hand_size() -> Vector2:
+		if _hand == null:
+			return Vector2.ZERO
+		return Vector2(HAND_H * float(_hand.get_width()) / float(_hand.get_height()), HAND_H)
+
+	# the point the pointer taps: the control's middle (a wide row on a sheet: toward its right end, where rows
+	# carry no words)
+	func tap_point(r: Rect2) -> Vector2:
+		var p := r.get_center()
+		if r.size.x > 300.0 and r.size.y < 80.0:
+			p.x = r.end.x - minf(60.0, r.size.x * 0.15)
+		if r.size.y <= 80.0:   # a small control: the tip near its edge on the pointer's side, so its words stay readable
+			p.y = r.position.y + _inset(r) if _down else r.end.y - _inset(r)
+		return p
+
+	# how far inside the control the tip lands, from its edge on the pointer's side
+	static func _inset(r: Rect2) -> float:
+		return minf(10.0, r.size.y * 0.3) if r.size.y <= 80.0 else r.size.y * 0.5
+
+	# THE BOX BESIDE THE CONTROL: on the side (below / above) with more room, its tail at the control; the pointer
+	# on the other side when it fits there, else between the control and the box. Kept on screen.
+	func place_box() -> void:
+		if box == null or not is_instance_valid(box):
+			return
+		var vp := get_viewport()
+		var w := box_w()
+		var top := 8.0 + (SafeAreaMargin.top_inset(vp) if vp != null else 0.0)
+		var bottom := size.y - 8.0 - (NavDock.gesture_inset(vp) if vp != null else 0.0)
+		var bs := Vector2(w, box.get_combined_minimum_size().y)
+		var r := target_rect()
+		var pos := Vector2((size.x - w) * 0.5, bottom - bs.y - 24.0)
+		var tail := Vector2.ZERO
+		if r.size != Vector2.ZERO:
+			var reach := maxf(HAND_H - _inset(r) + 6.0, 0.0) if _hand != null else 0.0   # the pointer past the control's edge
+			var below := bottom - r.end.y
+			var above := r.position.y - top
+			var box_below := below >= above
+			var other_room := above if box_below else below
+			# (no room for the pointer on the other side: it stands between, lifted clear of the tail)
+			var push := 0.0 if other_room >= reach + LIFT else reach + LIFT
+			_down = box_below if push == 0.0 else not box_below
+			var tp := tap_point(r)
+			var gap := TAIL + 4.0 + push
+			pos.x = clampf(tp.x - w * 0.5, 12.0, maxf(size.x - 12.0 - w, 12.0))
+			if box_below:
+				pos.y = r.end.y + gap
+			else:
+				pos.y = r.position.y - gap - bs.y
+			pos.y = clampf(pos.y, top, maxf(bottom - bs.y, top))
+			var tx := clampf(tp.x - pos.x, 22.0, w - 22.0)
+			# the tail only when the box really sits beside the control (clamped onto it on a tiny screen: none)
+			if box_below and pos.y >= r.end.y + TAIL - 0.5:
+				tail = Vector2(tx, 1.0)
+			elif not box_below and pos.y + bs.y <= r.position.y - TAIL + 0.5:
+				tail = Vector2(tx, -1.0)
+		pos = pos.round()
+		if box.position != pos or box.size != bs:
+			box.position = pos
+			box.size = bs
+		if box.get_meta("tail", Vector2.ZERO) != tail:
+			box.set_meta("tail", tail)
+			box.queue_redraw()
+
+	func _process(_delta: float) -> void:
 		var layer := get_parent() as Control
 		var host := layer.get_parent() if layer != null else null
-		if host != null and _scan_t <= 0.0:
-			_scan_t = 0.15
+		if host != null:
+			_scan_t = 0.0   # (every frame: a sheet opened over the page hides the guide in the frame it shows)
 			var sheet := false
 			for c in host.get_children():
 				if c != layer and c is Control and String(c.name).contains("Sheet"):   # (only Controls: SheetDrag is a plain Node named "SheetDrag" on every sheet_frame layer)
 					sheet = true
+					break
 			# a sheet opened higher up, over the host (Sources opens on the page's top Control, so its "where it
 			# drops" sheet is not the host's child when the guide plays on another sheet): any "*Sheet" added
 			# after the branch that holds the guide, at every level up to the scene's top
@@ -305,30 +510,95 @@ class TourPointer extends Control:
 						break
 				n = par
 			layer.visible = not sheet
-		queue_redraw()
+		place_box()
+
+	# a tap on the ringed control moves the guide on; the tap itself goes on to the control
+	func _input(ev: InputEvent) -> void:
+		if not on_next.is_valid() or Gesture.sending() or not is_visible_in_tree():
+			return
+		if not (ev is InputEventMouseButton) or (ev as InputEventMouseButton).button_index != MOUSE_BUTTON_LEFT:
+			return
+		if target == null or not is_instance_valid(target) or not target.is_visible_in_tree():
+			return
+		var mb := ev as InputEventMouseButton
+		var g := target.get_global_rect().grow(6.0)
+		if mb.pressed:
+			_press_at = mb.position if g.has_point(mb.position) else Vector2(-1e9, -1e9)
+		elif _press_at.x > -1e8:
+			var ok := g.has_point(mb.position) and mb.position.distance_to(_press_at) < Gesture.SLOP * 2.0
+			_press_at = Vector2(-1e9, -1e9)
+			if ok:
+				on_next.call()
 
 	func _draw() -> void:
 		var r := target_rect()
 		if r.size == Vector2.ZERO:
 			return
-		var t := float(Time.get_ticks_msec()) / 1000.0
-		var p: float = 0.5 + 0.5 * sin(t * 6.0)
-		_ring.border_color = Color(1.0, 0.86, 0.35, 0.55 + 0.45 * p)
-		draw_style_box(_ring, r.grow(4.0 + 2.0 * p))
+		var u := fposmod(_t, P) / P
+		var glow: float = 0.5 + 0.5 * cos(u * TAU)   # (the ring is brightest when the pointer presses)
+		_ring.border_color = Color(1.0, 0.86, 0.35, 0.5 + 0.5 * (1.0 - glow))
+		draw_style_box(_ring, r.grow(4.0 + 2.0 * (1.0 - glow)))
 		if _hand == null:
 			return
-		var hh := 48.0 if at_end else 64.0   # (smaller on a sheet: its lines sit close together)
-		var hw := hh * float(_hand.get_width()) / float(_hand.get_height())
-		var cx := r.get_center().x
-		if at_end and r.size.x > 200.0:   # on a sheet the rows are packed with words: point at the right end, where the row is empty
-			cx = r.end.x - 26.0
-		var x := clampf(cx, hw, size.x - hw)
-		if r.position.y > hh + 60.0:   # above it, pointing down
-			var tip := Vector2(x, r.position.y - 2.0 - 8.0 * p)
-			draw_texture_rect(_hand, Rect2(tip.x - hw * 0.27, tip.y - hh, hw, hh), false)
-		else:   # under it, pointing up (the picture flipped)
-			var tip2 := Vector2(x, minf(r.end.y, size.y - hh - 8.0) + 2.0 + 8.0 * p)
-			draw_set_transform(Vector2(tip2.x - hw * 0.27, tip2.y + hh), 0.0, Vector2(1, -1))
-			draw_texture_rect(_hand, Rect2(0, 0, hw, hh), false)
+		# the press: down 0.30, held 0.12, up 0.33, at rest the rest (smooth both ways: no jerk at the turn)
+		var lift := 1.0
+		var pressing := false
+		if u < 0.30:
+			lift = 1.0 - _smooth(u / 0.30)
+		elif u < 0.42:
+			lift = 0.0
+			pressing = true
+		elif u < 0.75:
+			lift = _smooth((u - 0.42) / 0.33)
+		var tp := tap_point(r)
+		# the ripple where it lands: a ring that grows and fades over half a second
+		var since := (u - 0.30) * P
+		if since >= 0.0 and since < 0.55:
+			var k := since / 0.55
+			var rad := 8.0 + 26.0 * (1.0 - pow(1.0 - k, 3.0))
+			var a := 0.75 * (1.0 - k)
+			draw_circle(tp, rad, Color(1.0, 0.86, 0.35, a * 0.18))
+			draw_arc(tp, rad, 0.0, TAU, 40, Color(1.0, 0.9, 0.5, a), 2.5, true)
+		var tex: Texture2D = _hand_tap if (pressing and _hand_tap != null) else _hand
+		var tip: Vector2 = _tip_tap if (pressing and _hand_tap != null) else _tip
+		var hs := _hand_size()
+		var sq := 0.96 if pressing else 1.0   # (a touch smaller while it presses)
+		var sz := hs * sq
+		var off := LIFT * lift
+		if _down:   # body above the control, tip on it
+			var at := Vector2(tp.x - sz.x * tip.x, tp.y - sz.y * tip.y - off)
+			draw_texture_rect(tex, Rect2(at, sz), false)
+		else:       # body below, pointing up (the picture flipped)
+			var at2 := Vector2(tp.x - sz.x * tip.x, tp.y + sz.y * tip.y + off)
+			draw_set_transform(at2, 0.0, Vector2(1, -1))
+			draw_texture_rect(tex, Rect2(Vector2.ZERO, sz), false)
 			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
+	static func _smooth(x: float) -> float:
+		var c := clampf(x, 0.0, 1.0)
+		return c * c * (3.0 - 2.0 * c)
+
+# the fingertip of a pointer picture (0..1 of its size): the middle of its lowest solid row. `fallback` when the
+# picture cannot be read (a VRAM-compressed import).
+static func tip_of(tex: Texture2D, fallback: Vector2) -> Vector2:
+	if tex == null:
+		return fallback
+	var img := tex.get_image()
+	if img == null or img.is_empty():
+		return fallback
+	if img.is_compressed():
+		if img.decompress() != OK:
+			return fallback
+	var w := img.get_width()
+	var h := img.get_height()
+	for y in range(h - 1, int(h * 0.5), -1):
+		var x0 := -1
+		var x1 := -1
+		for x in range(0, w, 2):
+			if img.get_pixel(x, y).a > 0.5:
+				if x0 < 0:
+					x0 = x
+				x1 = x
+		if x0 >= 0:
+			return Vector2((float(x0 + x1) * 0.5) / float(w), float(y) / float(h))
+	return fallback

@@ -72,6 +72,15 @@ var _risen := false           # the opening has started (a close before that jus
 var _leaving := false         # on its way out
 var _gone := false
 var _held := false            # a press stopped its spring (mid-open, mid-settle): not taken yet, a lift is still a tap
+# THE TOUCH THAT OPENED IT (drawerfix, 2026-12-03, Rudy on his S25: "tap a Base pod: the drawer shows and goes at once;
+# hold it: it goes when I lift"). On a phone one touch arrives twice: first the mouse press Godot makes from it, then
+# the screen touch itself (Godot 4.7's buttons answer both). A drawer opened ON PRESS (a Base pod, a long-press) is
+# built by the first; the second then lands on the fresh dim (or a card in the sheet), which takes it, and its lift
+# "taps" the dim: the drawer closed itself. So a sheet born while a finger is down keeps that touch away from its own
+# controls until it lifts (Motion still counts the finger); the dim closes only on a press that began after it.
+var born_down := false        # a finger was down when this sheet was built, and that touch has not ended yet
+var _born_mouse_up := false   # ... its (Godot-made) mouse release has been seen
+static var test_finger := -1  # smoke: 1 = "a finger is down now" (no Input state when events are pushed by hand)
 
 static func attach(p_layer: Control, p_dim: Control, p_slider: Control, p_panel: Control, p_sc: KineticScroll, p_dismiss: Callable) -> SheetDrag:
 	var d := SheetDrag.new()
@@ -82,6 +91,7 @@ static func attach(p_layer: Control, p_dim: Control, p_slider: Control, p_panel:
 	d.panel = p_panel
 	d.sc = p_sc
 	d.dismiss = p_dismiss
+	d.born_down = finger_down()
 	p_layer.add_child(d)
 	p_layer.set_meta("sheet_drag", d)
 	if p_sc != null:
@@ -305,7 +315,39 @@ func _come_back() -> void:
 # ------------------------------------------------------------------ the finger
 
 func _input(ev: InputEvent) -> void:
+	if born_down and _opening_touch(ev):
+		return
 	feed(ev)
+
+static func finger_down() -> bool:
+	if test_finger >= 0:
+		return test_finger == 1
+	return Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
+
+# the rest of the touch that opened this sheet: its screen-touch events reach no control of the sheet (true = eaten)
+func _opening_touch(ev: InputEvent) -> bool:
+	if Gesture.sending():
+		return false
+	if ev is InputEventMouseButton and (ev as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
+		if (ev as InputEventMouseButton).pressed:
+			born_down = false   # a new press: that touch is over
+		else:
+			_born_mouse_up = true
+		return false
+	if ev is InputEventScreenTouch:
+		var st := ev as InputEventScreenTouch
+		if st.pressed and _born_mouse_up:
+			born_down = false   # (a phone that sends the touch before its mouse press: this is a new touch)
+			return false
+		if not st.pressed:
+			born_down = false
+	elif not (ev is InputEventScreenDrag):
+		return false
+	var mo := _mo()
+	if mo != null and is_instance_valid(mo):
+		mo._input(ev)   # (Motion runs last and would not see a handled touch: its finger count)
+	_handled()
+	return true
 
 # a sheet that must stay where it is for now (the Daily spin while its wheel turns: it switches its dim off): the finger
 # does not take it. It is still the top sheet (nothing under it answers either).
