@@ -100,7 +100,7 @@ static func next(save: Dictionary) -> Dictionary:
 	if Promotion.daily_open(save) and not Promotion.daily_done(save):
 		return {"text": "Today's Mission is waiting", "go": ["NavModes", "", 0]}
 	if Research.can_start_any(save):   # (not when the coins are short or everything is finished)
-		return {"text": "The lab is free: start a project", "go": [], "scene": "res://research_page.tscn"}
+		return {"text": "The lab is free: start research", "go": [], "scene": "res://research_page.tscn"}
 	var st := stage_goal(int(save.get("stage_unlocked", 1)))
 	if not st.is_empty():
 		return st

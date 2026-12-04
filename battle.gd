@@ -1323,6 +1323,7 @@ func _process(delta: float) -> void:
 			_auto_pilot(delta)
 		_aim_and_fire(delta)
 	_update_drone(delta)
+	_ks_tick(delta)
 	for z in zaps:
 		z.life -= delta
 	zaps = zaps.filter(func(z): return z.life > 0.0)
@@ -1464,6 +1465,7 @@ func _pick_step(e: Dictionary, centre: Vector2, delta: float) -> bool:
 	if e.pick_t <= 0.0:
 		e.pick_t = PICK_EVERY
 		_ways_count("pecks")
+		_ks_spike(e, false)   # the Research Tree: Spiked Dome
 		_hurt_base(PICK_DMG, true)
 		var to_c: Vector2 = (centre - Vector2(e.pick_at)).normalized()
 		_burst(Vector2(e.pick_at) + to_c * (PICK_GAP * 0.7), 7.0, Color(0.35, 0.92, 1.0) if shield > 0.0 else Color(1.0, 0.6, 0.3), 4)
@@ -2351,7 +2353,8 @@ func _aim_and_fire(delta: float) -> void:
 		interval *= 0.5   # Rapid Pulse overcharged: overdrive window
 	if auto:
 		if idle_aiming and fire_timer <= 0.0 and not target.get("doomed", false) and absf(angle_difference(idle_aim_ang, aim_goal)) <= aim_ready_angle:
-			fire_timer = (maxf(fire_timer, -delta) if FIRE_CARRY else 0.0) + interval * idle_fire_ratio / (lerpf(1.0, idle_power, AUTO_LEVEL) * lerpf(AUTO_FIRE, AUTO_LATE, clampf((stage - 30) / 15.0, 0.0, 1.0)))   # (the overshoot carried, at most a frame: see the manual shot below)
+			_ks_pace = interval * idle_fire_ratio / (lerpf(1.0, idle_power, AUTO_LEVEL) * lerpf(AUTO_FIRE, AUTO_LATE, clampf((stage - 30) / 15.0, 0.0, 1.0)))   # (Hot Barrel measures a break against this pace)
+			fire_timer = (maxf(fire_timer, -delta) if FIRE_CARRY else 0.0) + _ks_pace   # (the overshoot carried, at most a frame: see the manual shot below)
 			_kick(1.0)
 			var shot_ang := idle_aim_ang + rng.randf_range(-aim_error, aim_error)
 			var d2 := Vector2(cos(shot_ang), sin(shot_ang))
@@ -2369,6 +2372,7 @@ func _aim_and_fire(delta: float) -> void:
 		var help := _assist_target(muzzle_base, ang, float(weapon.speed))
 		if _shot_shape == "lance" and help.is_empty() and fire_timer > -0.45:
 			return   # the sniper holds his round up to half a second for a bug to cross his sights (one round a second is too dear to throw at the empty sky)
+		_ks_pace = interval
 		fire_timer = (maxf(fire_timer, -delta) if FIRE_CARRY else 0.0) + interval   # FIRE PACE (2026-12-03): the time past the shot is carried (at most one frame), so the pace is the same at 30, 60 or 120 fps and at x2 speed
 		_kick(1.0)
 		if not help.is_empty():
@@ -2579,6 +2583,7 @@ func _fire(origin: Vector2, dir: Vector2, target_id: int = -2, pierce: bool = fa
 	if int(_steps.get("fan_every", 0)) > 0 and _volley_n % int(_steps.fan_every) == 0:
 		count = maxi(count, int(_steps.fan))
 		spread = maxf(spread, 0.55)
+	var hot := _ks_hot()   # the Research Tree: Hot Barrel
 	var main_nb: Dictionary = {}   # the volley's own last main shot (side shots and shells copy THIS, not whatever was appended last)
 	for i in count:
 		var off := 0.0
@@ -2602,10 +2607,10 @@ func _fire(origin: Vector2, dir: Vector2, target_id: int = -2, pierce: bool = fa
 			Sfx.play("shot_charge", rng.randf_range(0.97, 1.03))
 			_fx_add("impact", origin + dir * 6.0, float(feel.flash) * 1.9, 0.16, rng.randf() * TAU, 1.7, Color.WHITE)
 		bullets.append({"pos": origin, "vel": dir.rotated(off) * float(w.speed) * (1.4 if rail else 1.0),
-			"dmg": float(w.damage) * damage_mult * (1.3 if _ult_live > 0.0 and _live_ups >= 2 else 1.0) * ((float(w.get("charge_mult", 3.0)) if w_charged else 3.0) if crit else 1.0) * (2.0 if rail else 1.0) * (_crit_dmg if lucky else 1.0),
+			"dmg": float(w.damage) * damage_mult * (1.3 if _ult_live > 0.0 and _live_ups >= 2 else 1.0) * ((float(w.get("charge_mult", 3.0)) if w_charged else 3.0) if crit else 1.0) * (2.0 if rail else 1.0) * (_crit_dmg if lucky else 1.0) * hot,
 			"r": float(w.hit_radius), "tid": target_id, "col": "cyan", "big": w.get("big", false) or crit or rail or lucky,
 			"pierce": pierce or rail or rail_gun or (w_charged and bool(w.get("charge_pierce", false))) or (_ult_live > 0.0 and (_ult_kind == "phase" or _ult_kind == "watch" or (_live_ups >= 3 and _ult_kind == "volley"))) or (_pierce5 and _shot_n % maxi(_pierce_every, 2) == 0) or (_mastery_pierce > 0 and _shot_n % _mastery_pierce == 0), "hits": [],
-			"spark": chain_level if chain_level > 0 and _shot_n % _chain_every == 0 else (1 if int(w.get("spark_every", 0)) > 0 and _shot_n % int(w.spark_every) == 0 else 0), "pierce_left": pierce_level + (int(w.get("pierce1", 0)) if _hk == "" else 0),
+			"spark": chain_level if chain_level > 0 and _shot_n % _chain_every == 0 else (1 if int(w.get("spark_every", 0)) > 0 and _shot_n % int(w.spark_every) == 0 else 0), "pierce_left": (1 if _lab_pierce > 0.0 and rng.randf() < _lab_pierce else 0) + pierce_level + (int(w.get("pierce1", 0)) if _hk == "" else 0),
 			"frost": frost_level > 0 or (bool(w.get("frost", false)) and _stream_fx == "slow"), "rail": rail or rail_gun, "lucky": lucky,
 			"shape": _shot_shape, "sn": _shot_n, "born": time_alive, "lane": i, "burn": (bool(w.get("frost", false)) and _stream_fx == "burn") or int(_steps.get("burn_hit", 0)) > 0,
 			"splash_share": float(w.get("splash_share", 0.6)), "fslow": float(w.get("frost_slow", 0.0)),
@@ -2834,6 +2839,7 @@ func _update_bullets(delta: float) -> void:
 				dmg = _hk_pre(b, e, dmg)   # the second six: Far Sight, ink, haze, focus, their cards
 				if not b.get("drone", false) and not b.has("src"):
 					dmg *= _hc_hit(e)   # HERO CHIPS: Steady Aim, Last Line, Boss Breaker
+					dmg *= _ks_hero_hit(e)   # the Research Tree: Overwatch, Spotter Drone
 				if float(_steps.get("chill_dmg", 0.0)) > 0.0 and (float(e.get("slow_t", 0.0)) > 0.0 or float(e.get("freeze_t", 0.0)) > 0.0):
 					dmg *= 1.0 + float(_steps.chill_dmg)   # Frostbite (the rifle's Lv.30): chilled bugs take more
 				if float(_steps.get("burn_dmg", 0.0)) > 0.0 and float(e.get("burn_t", 0.0)) > 0.0:
@@ -2959,6 +2965,8 @@ func _update_bullets(delta: float) -> void:
 						_fx_add("impact", b.pos, 22.0, 0.34, rng.randf() * TAU, 2.3, Color(hcol, 0.55))
 				_brains_hit(e, dmg)   # ENEMY BRAINS: a sidestepper leans and dashes out of his column
 				e.hp -= dmg
+				if not b.get("drone", false) and not b.has("src"):
+					_ks_after_hit(b, e, dmg)   # the Research Tree: Crit Arc, Wingman Link
 				e.hit_t = HIT_FLINCH_T
 				if _hq_k >= HeroQuests.CODE_STRAY and not b.get("drone", false) and not b.has("src"):
 					_hq_hit(b, e, dmg)   # HERO QUESTS: stray bolts, far / close / wisp kills
@@ -3468,6 +3476,7 @@ func _update_enemies(delta: float) -> void:
 		if not e_boss and not e.has("esc") and Backdrop.inside_field(centre, DOME_RX, DOME_RY, e.pos):
 			if shield > 0.0 and _pulse_live <= 0.0:
 				_mx.ripple(Vector2(e.pos), MotionFx.shield_col(elite, _theme_col))
+			_ks_spike(e, true)   # the Research Tree: Spiked Dome (the crasher is gone: the jolt goes to the bug beside it)
 			_hurt_base((RUNNER_DMG * (0.5 if _base_perks.has("plating") else 1.0)) if e.has("runner") else float(def.get("base_dmg", 10.0)))
 			if _bcards.has("spiked_hull"):
 				_bc_spikes(e.pos)
@@ -3819,6 +3828,7 @@ func _hurt_base(amount: float, soft: bool = false) -> void:   # soft = a small s
 			_shield_broke()
 		else:
 			hull = maxf(hull - amount, 0.0)
+			_ks_stand()
 		return
 	if _pulse_live > 0.0:   # the Core Pulse stands: nothing gets through
 		_pulse_blocked += 1
@@ -3843,6 +3853,7 @@ func _hurt_base(amount: float, soft: bool = false) -> void:   # soft = a small s
 	else:
 		Sfx.play("hull")
 		hull = maxf(hull - amount, 0.0)
+		_ks_stand()   # the Research Tree: Last Stand
 
 # the shield has just gone down (a crash, or the peck that finishes it): its own moments
 func _shield_broke() -> void:
@@ -5888,11 +5899,16 @@ func _update_drone(delta: float) -> void:
 		if e.pos.y > 90.0 and d < bd:
 			bd = d
 			best = e
+	if _ks_on("K3") and _ks_last_hit >= 0:   # Wingman Link: the drone shoots what the hero last hit (when it is in reach)
+		for e in enemies:
+			if int(e.id) == _ks_last_hit and float(e.hp) > 0.0 and e.pos.y > 90.0 and p.distance_to(e.pos) < float(body.range):
+				best = e
+				break
 	if best.is_empty():
 		_drone_aim = lerp_angle(_drone_aim, -PI / 2.0, delta * 3.0)
 		return
 	_drone_aim = lerp_angle(_drone_aim, (Vector2(best.pos) - p).angle(), minf(1.0, delta * 10.0))
-	_drone_cd -= delta * float(body.rate) * DroneData.rate_bonus(int(_drone.level)) * _evo_drone_rate * (PULSE_DRONE_RATE if _pulse_drone_t > 0.0 else 1.0)   # Hangar in slot 1: the pulse scrambles the drone
+	_drone_cd -= delta * float(body.rate) * DroneData.rate_bonus(int(_drone.level)) * _evo_drone_rate * (PULSE_DRONE_RATE if _pulse_drone_t > 0.0 else 1.0) * _lab_drone_rate * (2.0 if _ks_overclock > 0.0 else 1.0)   # Hangar in slot 1: the pulse scrambles the drone; the Research Tree: Drone Feed, Overclock
 	if _drone_cd > 0.0:
 		return
 	_drone_cd = float(pod.every)
@@ -5900,6 +5916,8 @@ func _update_drone(delta: float) -> void:
 	var dmg: float = DroneData.shot_base(_weapon_lv) * float(pod.damage) * float(body.dmg) * DroneData.level_mult(int(_drone.level)) * DroneData.dmg_bonus(int(_drone.level)) * DroneData.star_mult(_drone)   # its own element is applied on the hit (_drone_mult)
 	# round 2 body passives: the Night Bat crits, the Wisp phases through a bug, the Spark Bot arcs
 	var d_lucky: bool = rng.randf() < float(body.get("crit", 0.0))
+	if not d_lucky and _ks_on("K3") and _lab_crit > 0.0 and rng.randf() < _lab_crit:   # Wingman Link: the Lab's crit rate only
+		d_lucky = true
 	if d_lucky:
 		dmg *= _crit_dmg
 	var d_pierce: int = 1 if body.get("phase", false) else 0
@@ -8377,6 +8395,8 @@ func _use_ability() -> void:
 	_abilities_used += 1
 	_buzz(30)
 	_ability_effect(_hero_id, false)
+	if _ks_on("C-a"):
+		_ks_overclock = KS_OVERCLOCK_T   # the Research Tree: Overclock (the drone, not the ability, gets faster)
 	_aura7_start = time_alive   # Luna s aura round him (job 7): his cast, or the whole of a timed move
 	_aura7_end = time_alive + maxf(1.0, _ult_live if _timed_move(_hero_id) else 0.0)
 	if _rig_view:
@@ -9698,7 +9718,7 @@ func _apply_base(sv: Dictionary) -> void:
 		_base_levels[i] = lv
 		_tex["bld_" + id] = Base.pic(id)   # loaded now: a texture first loaded while drawing shows white
 		_pods.append({"mount": i, "pos": Backdrop.pod_pos(i, FIELD_W, BASE_Y), "drop": 1.0, "held_by": -1})
-		_bld_apply(id, 1.0)
+		_bld_apply(id, 1.0 + float(Research.bonus(sv).bld))   # the Research Tree's Workshops: every building's effect a little more
 		if lv >= Base.PERK_LEVEL:
 			_bld_perk(id)
 		if lv >= Base.EVO_LEVEL:
@@ -10668,6 +10688,7 @@ func _use_pulse() -> void:
 	if shield < shield_max:
 		shield = minf(shield + shield_max * 0.05, shield_max)
 	_pulse_shape(caught)
+	_ks_stasis()   # the Research Tree: Stasis Pulse
 	for i in Base.SLOTS:
 		_pod_ping_t[i] = time_alive
 
@@ -10770,6 +10791,177 @@ func _apply_research(sv: Dictionary) -> void:
 	_ult_cd /= 1.0 + float(rb.ability)
 	_ult_cd = maxf(_ult_cd, _ult_cd_pre_base * ABILITY_FLOOR)   # the Reactor, its themes and the lab together never cut more than half
 	_coin_mult *= 1.0 + float(rb.coins)
+	# THE RESEARCH TREE'S NEW KINDS AND KEYSTONES (RESEARCH-TREE-PLAN.md section 3; built 2026-12-04, NOT MEASURED YET:
+	# the plan's numbers as written; balance_sim with each one on and off is the plan's step 7)
+	_lab_pierce = clampf(float(rb.pierce), 0.0, 0.5)
+	_lab_drone_rate = 1.0 + float(rb.drone_rate)
+	_pulse_cd_mult /= 1.0 + float(rb.pulse)   # "charges 10% faster": the wait divided, as the ability's
+	_lab_crit = float(rb.crit)
+	_ks = {}
+	if not _preview:
+		for k in Research.keys(sv):
+			_ks[String(k)] = true
+	_ks_reset()
+
+# ---- THE RESEARCH TREE IN THE FIGHT (keystones; each has its cap from the plan)
+const KS_ARC_SHARE := 0.25        # Crit Arc: the jump hits for this share of the crit ...
+const KS_ARC_REACH := 160.0       # ... on the nearest other bug this close
+const KS_HOT_AFTER := 3.0         # Hot Barrel: firing this long without a break ...
+const KS_HOT_GAP := 0.6           # ... (a pause longer than this is a break) ...
+const KS_HOT_DMG := 1.08          # ... hits this much harder
+const KS_SPIKE_SHARE := 0.3       # Spiked Dome: a jolt = this share of one hero shot
+const KS_SPIKE_PER_S := 4.0       # at most this many jolts a second
+const KS_STAND_AT := 0.25         # Last Stand: the hull under this share ...
+const KS_STAND_FILL := 0.2        # ... refills the shield by this share, once a fight
+const KS_OVERCLOCK_T := 4.0       # Overclock: the drone fires twice as fast this long after the ability
+const KS_SPOT_DMG := 1.10         # Spotter Drone: the hero's hits on the marked bug
+const KS_WATCH_DMG := 1.10        # Overwatch: the hero's hits on bugs close to the shield ...
+const KS_WATCH_NEAR := 140.0      # ... (this far above the dome's top)
+const KS_STASIS_SLOW := 0.2       # Stasis Pulse: the pulse's bugs slowed this much ...
+const KS_STASIS_T := 2.0          # ... this long (after the pulse's own freeze)
+var _lab_pierce := 0.0
+var _lab_drone_rate := 1.0
+var _lab_crit := 0.0              # the Lab's own crit rate (Wingman Link's drone crits with this only)
+var _ks := {}                     # keystone id -> true
+var _ks_fire_t := -99.0           # Hot Barrel: when the hero last fired, and since when he fires without a break
+var _ks_fire_from := -99.0
+var _ks_pace := 0.0               # the wait between his volleys as _aim_and_fire last worked it out (after cards, AUTO, bursts, ability)
+var _ks_spikes := 0.0             # Spiked Dome: jolts left (refills KS_SPIKE_PER_S a second)
+var _ks_stand_used := false
+var _ks_overclock := 0.0
+var _ks_spot_id := -1             # Spotter Drone: the marked bug
+var _ks_spot_look := 0.0
+var _ks_last_hit := -1            # Wingman Link: the bug the hero hit last
+
+func _ks_reset() -> void:
+	_ks_fire_t = -99.0
+	_ks_fire_from = -99.0
+	_ks_spikes = KS_SPIKE_PER_S
+	_ks_stand_used = false
+	_ks_overclock = 0.0
+	_ks_spot_id = -1
+	_ks_spot_look = 0.0
+	_ks_last_hit = -1
+
+func _ks_on(id: String) -> bool:
+	return _ks.has(id)
+
+# every frame (beside _update_drone)
+func _ks_tick(delta: float) -> void:
+	if _ks.is_empty():
+		return
+	_ks_spikes = minf(_ks_spikes + delta * KS_SPIKE_PER_S, KS_SPIKE_PER_S)
+	_ks_overclock = maxf(_ks_overclock - delta, 0.0)
+	if _ks_on("C-b") and _drone_on:
+		_ks_spot_look -= delta
+		if _ks_spot_look <= 0.0:   # the biggest bug on screen, looked for twice a second
+			_ks_spot_look = 0.5
+			var big := -1.0
+			_ks_spot_id = -1
+			for e in enemies:
+				if float(e.pos.y) > 40.0 and e.type != "crate" and float(e.hp) > 0.0 and float(e.hp_max) > big:
+					big = float(e.hp_max)
+					_ks_spot_id = int(e.id)
+
+# Hot Barrel: called on every volley the hero fires; the damage factor for it
+func _ks_hot() -> float:
+	if not _ks_on("A-b"):
+		return 1.0
+	# A BREAK IS MEASURED AGAINST HIS OWN PACE (review of the tree): a fixed 0.6 s made every round of Orbit's sniper
+	# (one a second, held up to 0.45 s for a target) and of a heavy gun on AUTO a new start, so it never switched on
+	if time_alive - _ks_fire_t > maxf(KS_HOT_GAP, _ks_pace * 1.5 + 0.1):
+		_ks_fire_from = time_alive
+	_ks_fire_t = time_alive
+	return KS_HOT_DMG if time_alive - _ks_fire_from >= KS_HOT_AFTER else 1.0
+
+# the hero's own hit on bug e: Overwatch and Spotter Drone
+func _ks_hero_hit(e: Dictionary) -> float:
+	if _ks.is_empty():
+		return 1.0
+	var m := 1.0
+	if _ks_on("K1") and float(e.pos.y) > BASE_Y - DOME_RY - KS_WATCH_NEAR:
+		m *= KS_WATCH_DMG
+	if _ks_on("C-b") and int(e.id) == _ks_spot_id:
+		m *= KS_SPOT_DMG
+	return m
+
+# after the hero's hit on e landed: Crit Arc's one jump, Wingman Link's target
+func _ks_after_hit(b: Dictionary, e: Dictionary, dmg: float) -> void:
+	_ks_last_hit = int(e.id)
+	if not _ks_on("A-a") or not bool(b.get("lucky", false)) or bool(b.get("arced", false)) or dmg <= 0.0:
+		return
+	b["arced"] = true   # one jump a shot (it never starts Chain Spark's chains: _chain is not called)
+	var best := {}
+	var bd := KS_ARC_REACH
+	for o in enemies:
+		if int(o.id) == int(e.id) or float(o.hp) <= 0.0 or o.type == "crate" or not _can_hurt(o):
+			continue
+		var dd: float = Vector2(o.pos).distance_to(e.pos)
+		if dd < bd:
+			bd = dd
+			best = o
+	if best.is_empty():
+		return
+	var jd: float = dmg * KS_ARC_SHARE
+	best.hp -= jd
+	best.hit_t = HIT_FLINCH_T
+	stat_pilot_dmg += jd
+	_count_dmg("hero", jd, best)
+	_show_dmg(best, jd, false, 1.0)
+	_drone_beam = {"a": Vector2(e.pos), "b": Vector2(best.pos), "life": 0.12, "col": Color(1.0, 0.85, 0.4)}
+
+# Spiked Dome: bug e touched the shield (a peck; or a crash, and then the jolt goes to the nearest bug beside it)
+func _ks_spike(e: Dictionary, crashed: bool) -> void:
+	if not _ks_on("B-a") or shield <= 0.0 or _ks_spikes < 1.0:
+		return
+	var tgt: Dictionary = e
+	if crashed:
+		tgt = {}
+		var bd := 80.0
+		for o in enemies:
+			if is_same(o, e) or float(o.hp) <= 0.0 or o.type == "crate" or not _can_hurt(o):
+				continue
+			var dd: float = Vector2(o.pos).distance_to(e.pos)
+			if dd < bd:
+				bd = dd
+				tgt = o
+		if tgt.is_empty():
+			return
+	elif not _can_hurt(tgt):
+		return
+	_ks_spikes -= 1.0
+	var jd: float = float(_weapon().damage) * damage_mult * KS_SPIKE_SHARE
+	tgt.hp -= jd
+	tgt.hit_t = HIT_FLINCH_T
+	stat_pilot_dmg += jd
+	_count_dmg("base", jd, tgt)
+	_burst(Vector2(tgt.pos), 6.0, Color(0.6, 0.95, 1.0), 4)
+
+# Last Stand: once a fight, the hull under a quarter refills the shield by a fifth (a chosen heal)
+func _ks_stand() -> void:
+	if _ks_on("B-b") and not _ks_stand_used and hull > 0.0 and hull < hull_max * KS_STAND_AT:
+		_ks_stand_used = true
+		shield = minf(shield + shield_max * KS_STAND_FILL, shield_max)
+		_mx.ripple(Vector2(FIELD_W * 0.5, BASE_Y - DOME_RY * 0.6), MotionFx.shield_col(elite, _theme_col))
+
+# Stasis Pulse: the bugs the pulse hit (with Starfall's Nova Burst: the bugs left) are slowed after its freeze. The
+# slow is taken with max() against any other; a boss keeps the longer of its two slows, never both.
+func _ks_stasis() -> void:
+	if not _ks_on("K2"):
+		return
+	var all_left: bool = _pulse_theme == "starfall"
+	for e in enemies:
+		if float(e.hp) <= 0.0 or e.type == "crate" or not _can_hurt(e):
+			continue
+		if not all_left and float(e.pos.y) < BASE_Y - PULSE_REACH:
+			continue
+		if _is_boss(e):
+			if float(e.get("slow_t", 0.0)) < KS_STASIS_T:
+				e.slow_t = KS_STASIS_T
+				e.slow = maxf(float(e.get("slow", 0.0)), KS_STASIS_SLOW)
+			continue
+		e.slow_t = maxf(float(e.get("slow_t", 0.0)), float(e.get("freeze_t", 0.0)) + KS_STASIS_T)
+		e.slow = maxf(float(e.get("slow", 0.0)), KS_STASIS_SLOW)
 
 # ---- SETTINGS read at the stage start (settings.gd): the buzz, the shake, the numbers, auto-advance
 var _haptics := true

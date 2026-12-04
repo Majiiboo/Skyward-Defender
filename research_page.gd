@@ -1,181 +1,96 @@
 extends Control
-# The RESEARCH LAB page (Research; rebuilt 2026-11-30 at Rudy's word: "easier to find, easier to read").
-# Top to bottom:
-#   Back / RESEARCH LAB / coins / crystals
-#   THE BENCH (stays put): a ring with the project's picture in it. Running = the ring fills and a clock
-#     counts down once a second, with a Rush button; done = the ring is gold and COLLECT breathes; free =
-#     an empty ring and one line from the commander.
-#   WHAT YOUR LAB GIVES: the eight bonuses as picture + number, lit once you own a level of them.
-#   Sub-tabs Defence / Attack / Support, and under them that group's projects as wide cards: picture, name,
-#     five pips, "+3% → +6%", price, time, ONE button. A tap on the card itself opens its five levels.
-# Nothing is rebuilt as a whole after a tap: the bench changes its own words, a card is swapped where it
-# stands, numbers count. Nothing runs per frame while nothing moves (a one-second Timer while a project
-# runs; tweens for motion). Battery saver (Perf.lite) drops the breathing and the flying picture.
+const MotionT := preload("res://motion.gd")   # the Motion autoload's script: its tokens
 
-const BENCH_ROW_H := 60.0          # the foot of the bench (the button or the commander): one height in every state
-const RED := Color(1.0, 0.55, 0.55)   # a price you cannot pay reads red, everywhere
+# The RESEARCH LAB page as ONE TREE (RESEARCH-TREE-PLAN.md section 6, 2026-12-04). A map the finger drags and pinches
+# (pan_zoom.gd): the root at the bottom, three branches going up (Weapons & Hero, Base & Defence, Support & Economy),
+# the keystones at the top. Over it:
+#   - the top bar: Back, RESEARCH LAB, the timer chip while a node runs (a tap glides there), coins;
+#   - a row of jump chips (Weapons / Base / Support glide to that branch), Next (glides to the suggestion), All bonuses;
+#   - THE BENCH, a drawer at the bottom: collapsed, the selected node, its time and the ONE gold button (START or
+#     COLLECT; while busy the running node and a dark RUSH, tap twice); pulled up, what it gives, the parts it takes
+#     (red when short), what it needs, the keystone swap.
+# Node states: locked (dark, padlock, the stat's picture), open (lit rim; breathes when it can be paid), running (a
+# ring fills, time under it), ready (gold, breathes), done (full colour, its links glow), and the keystone not picked
+# (dark, "swap"). The page has no bottom bar (its own scene): the map gets the screen.
+# Pictures: Luna's tree art is not painted yet; the nodes use the lab's own pictures (Research.node_pic loads
+# tree/*.png once they exist) in frames and links drawn here (rings and lines only, no painted art).
+# Motion: springs only (Motion); the breathing and the running light are an ambient loop (they park when the screen
+# is left alone; never in battery saver). A one-second Timer only while a node runs.
+
+const UX := 86.0                  # world units a grid step across
+const UY := 150.0                 # ... and up
+const GX0 := -0.6                 # the grid's left edge and top
+const GY1 := 8.9
+const GY0 := -0.9
+const PAD_X := 50.0
+const PAD_TOP := 170.0            # room under the top bar and chips (world units: the overview fits whole)
+const PAD_BOT := 190.0            # room above the bench
+const R_STEP := 32.0              # a step node is 64 world units across (48 px on screen at 0.75x)
+const R_KEY := 42.0
+const R_ROOT := 40.0
+const TAP_ZOOM := 0.75            # under this a tap zooms in on that spot; from it a tap selects a node
+const OPEN_ZOOM := 1.0
+const RED := UIKit.RED
+const BENCH_STRIP := 88.0         # the collapsed bench's height (above the safe area)
 
 var d := {}
-var _tab := 0
-var _bench_mode := ""              # "free" | "run" | "done" | "reward"
-var _ring: Ring
-var _info: VBoxContainer           # the words beside the ring
-var _foot: VBoxContainer           # the foot of the bench
-var _clock: Label = null
-var _rush: Button = null
-var _rush_armed := false
-var _coin_l: Label
-var _crys_l: Label
-var _totals := {}                  # stat -> {"lab": Label, "pic": TextureRect, "cell": Control, "id": project}
-var _tabs_slot: VBoxContainer
-var _list: VBoxContainer
-var _scroll: KineticScroll = null   # the page's list (its place is kept per group: "research/<group>")
-var _cards := {}                   # project id -> its card (only the open group)
-var _fx: Control                   # flying pictures and toasts live here (not children of the page: the hint stays)
+var _r := {}                      # Research.read(d), refreshed after every change
+var _sel := ""
+var _bench_sb: StyleBoxFlat = null
+var _inset := -1.0                # the gesture-bar inset (_gesture)
+var _pz: PanZoom
+var _canvas: Control
+var _font: Font
+var _tfont: Font
+var _amb_t := 0.0                 # the ambient loop's clock (breathing, the running light)
+var _pop_id := ""
+var _pop_k := 1.0
+var _lit_id := ""
+var _lit_u := 1.0
+var _fresh: Array = []            # nodes that just opened (they fade in with _lit_u)
 var _timer: Timer
 var _back_to := "res://hub.tscn"
+# the top
+var _coin_l: Label
+var _chip: Button                 # the timer chip
+var _chips := {}                  # branch -> its jump chip
+# the bench
+var _bench: PanelContainer
+var _bench_more: VBoxContainer
+var _bench_off := 0.0             # 0 = pulled up; _more_h() = collapsed
+var _bench_open := false
+var _b_pic: TextureRect
+var _b_name: Label
+var _b_line: Label
+var _b_slot: Control              # the button's place
+var _rush: Button = null
+var _rush_armed := false
+var _b_drag := false
+var _b_down := false
+var _b_y0 := 0.0
+var _b_off0 := 0.0
+var _b_vt := VelocityTracker.new()
+var _fx: Control
 
-# ------------------------------------------------------------------------------------------------ pieces
-# The ring on the bench. `shown` is what is drawn; set_share() glides it there. No _process.
-class Ring extends Control:
-	var mode := "free"
-	var shown := 0.0:
-		set(v):
-			shown = v
-			queue_redraw()
-	var glow := 0.0:
-		set(v):
-			glow = v
-			queue_redraw()
-	var pic: TextureRect
-	var _tw: Tween = null
-	var _breath: Tween = null
+static func mo() -> MotionT:
+	return UIKit.mo()
 
-	func _init() -> void:
-		custom_minimum_size = Vector2(132, 132)
-		mouse_filter = Control.MOUSE_FILTER_IGNORE
-		pic = TextureRect.new()
-		pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		pic.size = Vector2(68, 68)
-		pic.position = Vector2(32, 32)
-		pic.pivot_offset = Vector2(34, 34)
-		add_child(pic)
+# ------------------------------------------------------------------------------------------------ the world
+static func g2w(at: Vector2) -> Vector2:
+	return Vector2(PAD_X + (at.x - GX0) * UX, PAD_TOP + (GY1 - at.y) * UY)
 
-	func centre() -> Vector2:
-		return global_position + Vector2(66, 66)
+static func world_size() -> Vector2:
+	return Vector2(PAD_X * 2.0 + (12.6 - GX0) * UX, PAD_TOP + (GY1 - GY0) * UY + PAD_BOT)
 
-	func set_mode(m: String, tex: Texture2D) -> void:
-		mode = m
-		pic.texture = tex
-		pic.modulate = Color(1, 1, 1, 0.28) if m == "free" else Color.WHITE
-		if _breath != null:
-			_breath.kill()
-			_breath = null
-		glow = 0.0
-		if m == "done" and not Perf.lite() and is_inside_tree():
-			_breath = create_tween().set_loops()
-			_breath.tween_property(self, "glow", 1.0, 0.9).set_trans(Tween.TRANS_SINE)
-			_breath.tween_property(self, "glow", 0.0, 0.9).set_trans(Tween.TRANS_SINE)
-		queue_redraw()
+static func wpos(id: String) -> Vector2:
+	return g2w(ResearchTree.NODES[id].at)
 
-	func set_share(v: float, secs: float, linear: bool = false) -> void:
-		if _tw != null:
-			_tw.kill()
-			_tw = null
-		if secs <= 0.0 or not is_inside_tree():
-			shown = v
-			return
-		_tw = create_tween()
-		var st := _tw.tween_property(self, "shown", v, secs)
-		if not linear:
-			st.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+static func radius(id: String) -> float:
+	if id == "R":
+		return R_ROOT
+	return R_KEY if ResearchTree.is_key(id) else R_STEP
 
-	func pop() -> void:
-		if Perf.lite() or not is_inside_tree():
-			return
-		pic.scale = Vector2(1.4, 1.4)
-		pic.create_tween().tween_property(pic, "scale", Vector2.ONE, 0.38).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-
-	func _draw() -> void:
-		var c := Vector2(66, 66)
-		var rad := 56.0
-		var col: Color = UIKit.GOLD if (mode == "done" or mode == "reward") else UIKit.CYAN
-		# a soft light behind the picture
-		var back: float = 0.05 if mode == "free" else (0.09 + 0.05 * glow)
-		for i in 4:
-			draw_circle(c, 46.0 - i * 9.0, Color(col, back))
-		if mode == "free":   # an empty socket: a broken ring
-			for i in 24:
-				var a: float = TAU * i / 24.0
-				draw_arc(c, rad, a, a + TAU / 48.0, 4, Color(UIKit.CYAN, 0.32), 3.0, true)
-			return
-		draw_arc(c, rad, 0.0, TAU, 72, Color(1, 1, 1, 0.09), 9.0, true)
-		if mode == "done" or mode == "reward":
-			draw_arc(c, rad + 6.0, 0.0, TAU, 72, Color(col, 0.10 + 0.16 * glow), 5.0, true)
-			draw_arc(c, rad + 10.0 + 2.0 * glow, 0.0, TAU, 72, Color(col, 0.05 + 0.08 * glow), 3.0, true)
-			draw_arc(c, rad, 0.0, TAU, 72, col, 9.0, true)
-			return
-		var s: float = clampf(shown, 0.0, 1.0)
-		var a0 := -PI * 0.5
-		var a1: float = a0 + TAU * s
-		if s > 0.002:
-			draw_arc(c, rad, a0, a1, maxi(int(72.0 * s), 4), col, 9.0, true)
-		draw_circle(c + Vector2(cos(a0), sin(a0)) * rad, 4.5, col)
-		var head := c + Vector2(cos(a1), sin(a1)) * rad
-		draw_circle(head, 4.5, col)
-		draw_circle(head, 2.2, Color.WHITE)
-
-# Five pips for a project's levels. They fill as it levels (gold when all five are in), the one being
-# worked on is ringed; pop() swells the newest.
-class Pips extends Control:
-	var lv := 0
-	var running := false
-	var pop_k := 0.0:
-		set(v):
-			pop_k = v
-			queue_redraw()
-
-	func _init() -> void:
-		custom_minimum_size = Vector2(5 * 15.0, 10)
-		mouse_filter = Control.MOUSE_FILTER_IGNORE
-		size_flags_vertical = Control.SIZE_SHRINK_CENTER
-
-	func pop() -> void:
-		if Perf.lite() or not is_inside_tree():
-			return
-		pop_k = 1.0
-		create_tween().tween_property(self, "pop_k", 0.0, 0.5).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-
-	func _draw() -> void:
-		var full: bool = lv >= Research.MAX_LEVEL
-		var on: Color = UIKit.GOLD if full else UIKit.CYAN
-		for i in Research.MAX_LEVEL:
-			var r := Rect2(i * 15.0, 2.0, 11.0, 6.0)
-			if i < lv:
-				if i == lv - 1 and pop_k > 0.0:
-					r = r.grow(3.0 * pop_k)
-				draw_style_box(UIKit.pill(on, 3, Vector2.ZERO), r)
-			elif i == lv and running:
-				draw_style_box(UIKit.box(Color(UIKit.CYAN, 0.25), UIKit.CYAN, 3, 1), r)
-			else:
-				draw_style_box(UIKit.pill(Color(1, 1, 1, 0.12), 3, Vector2.ZERO), r)
-
-# a small clock face (no clock picture in the icon set)
-class ClockMark extends Control:
-	var col := UIKit.SOFT
-	func _init() -> void:
-		custom_minimum_size = Vector2(14, 14)
-		mouse_filter = Control.MOUSE_FILTER_IGNORE
-		size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	func _draw() -> void:
-		var c := size * 0.5
-		draw_arc(c, 5.5, 0.0, TAU, 20, col, 1.5, true)
-		draw_line(c, c + Vector2(0, -3.5), col, 1.5, true)
-		draw_line(c, c + Vector2(2.8, 0.8), col, 1.5, true)
-
-# ------------------------------------------------------------------------------------------------ the page
+# ------------------------------------------------------------------------------------------------ build
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	var tr := get_tree().root
@@ -183,33 +98,27 @@ func _ready() -> void:
 		_back_to = String(tr.get_meta("lab_back"))
 		tr.remove_meta("lab_back")
 	d = Progress.read()
+	_r = Research.read(d)
+	_font = get_theme_default_font()
+	_tfont = UIKit.title_font()
 	MenuBackdrop.add_to(self)
-	var root := MarginContainer.new()
-	root.set_anchors_preset(Control.PRESET_FULL_RECT)
-	for m in ["margin_left", "margin_right"]:
-		root.add_theme_constant_override(m, 16)
-	root.add_theme_constant_override("margin_top", 10 + int(SafeAreaMargin.top_inset(get_viewport())))
-	root.add_theme_constant_override("margin_bottom", 12)
-	add_child(root)
-	var outer := VBoxContainer.new()
-	outer.add_theme_constant_override("separation", 10)
-	root.add_child(outer)
-	outer.add_child(_top_bar())
-	outer.add_child(_bench())
-	var scroll := KineticScroll.new()   # the house list: a drag scrolls from anywhere (Rudy, dev265)
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	outer.add_child(scroll)
-	_scroll = scroll
-	var col := VBoxContainer.new()
-	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	col.add_theme_constant_override("separation", 10)
-	scroll.set_content(col)
-	col.add_child(_totals_card())
-	_tabs_slot = VBoxContainer.new()
-	col.add_child(_tabs_slot)
-	_list = VBoxContainer.new()
-	_list.add_theme_constant_override("separation", 8)
-	col.add_child(_list)
+	# the map
+	_pz = PanZoom.new()
+	_pz.name = "Map"
+	_pz.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_pz.world_size = world_size()
+	add_child(_pz)
+	_canvas = Control.new()
+	_canvas.name = "Tree"
+	_canvas.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_canvas.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_canvas.draw.connect(_draw_tree)
+	_pz.add_child(_canvas)
+	_pz.moved.connect(_canvas.queue_redraw)
+	_pz.tapped.connect(_on_tap)
+	# the top and the bench over it
+	add_child(_top())
+	add_child(_make_bench())
 	_fx = Control.new()
 	_fx.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_fx.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -219,483 +128,492 @@ func _ready() -> void:
 	_timer.wait_time = 1.0
 	_timer.timeout.connect(_on_tick)
 	add_child(_timer)
-	# open on the group that matters: the running project's, else the suggested one's
-	var r := Research.read(d)
-	var sug := Research.suggested(d, r)
-	if String(r.active) != "":
-		_tab = Research.group_of(String(r.active))
-	elif sug != "":
-		_tab = Research.group_of(sug)
-	elif not _has_startable(_tab, r):   # a cost tie (nothing suggested) and nothing to start here: open where a START is gold
-		for g in Research.GROUPS.size():
-			if _has_startable(g, r):
-				_tab = g
-				break
-	_scroll.remember("research/%d" % _tab)   # where the group the page opens on was left, for the session
-	_paint_totals("")
-	_build_tabs()
-	_fill_list()
-	_bench_state(false)
-	UIKit.reveal(_list, 0.05, 14.0)   # arriving: the cards come in one after another
+	if mo() != null:
+		mo().ambient(_canvas, func(dt: float) -> void:
+			_amb_t += dt
+			_canvas.queue_redraw(), func() -> void:
+			_amb_t = 0.0
+			_canvas.queue_redraw())
+	# open on the running node, else the suggested one, else the root
+	var at := String(_r.active)
+	if at == "":
+		at = Research.next_target(d, _r)
+	if at == "":
+		at = "R"
+	_sel = at
+	_paint_all()
+	_open_on.call_deferred(at)
 	UIKit.enter(self)
 	Hints.show(self, ["research"])
 
-func _top_bar() -> Control:
+func _open_on(id: String) -> void:
+	_pz.show_at(_focus_of(id), OPEN_ZOOM)
+
+# a node's world point to centre on: a little below it, so it sits above the bench
+func _focus_of(id: String) -> Vector2:
+	return wpos(id) + Vector2(0.0, 60.0)
+
+# a soft dark fade behind the top bar and the chips (the map passes under it): drawn last on the tree's canvas
+func _draw_shade() -> void:
+	var w := _canvas.size.x
+	var top := SafeAreaMargin.top_inset(get_viewport())
+	var y1 := top + 104.0
+	var y2 := top + 150.0
+	var ink := Color(0.012, 0.024, 0.055)
+	_canvas.draw_rect(Rect2(0.0, 0.0, w, y1), Color(ink, 0.86))
+	var steps := 12   # the fade under it, in thin bands
+	for i in steps:
+		var a := 0.86 * (1.0 - float(i + 1) / float(steps + 1))
+		_canvas.draw_rect(Rect2(0.0, y1 + (y2 - y1) * float(i) / float(steps), w, (y2 - y1) / float(steps) + 0.5), Color(ink, a))
+
+func _top() -> Control:
+	var m := MarginContainer.new()
+	m.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	m.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for k in ["margin_left", "margin_right"]:
+		m.add_theme_constant_override(k, 16)
+	m.add_theme_constant_override("margin_top", 10 + int(SafeAreaMargin.top_inset(get_viewport())))
+	var v := VBoxContainer.new()
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_theme_constant_override("separation", 8)
+	m.add_child(v)
 	var top := HBoxContainer.new()
+	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top.add_theme_constant_override("separation", 8)
+	v.add_child(top)
 	var back := UIKit.ghost_button("Back")
 	back.custom_minimum_size = UIKit.BACK_SIZE
 	back.pressed.connect(func(): UIKit.go(self, _back_to))
 	top.add_child(back)
-	var ttl := UIKit.title("RESEARCH LAB", 22, UIKit.TEXT)
+	var ttl := UIKit.title("RESEARCH LAB", 20, UIKit.TEXT)
 	ttl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	ttl.clip_text = true
+	ttl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	top.add_child(ttl)
-	var cp := _wallet_pill(UIKit.ic("ic_coin"), UIKit.num(int(d.get("coins", 0))))
-	_coin_l = cp.get_meta("lab")
+	_chip = Button.new()   # the timer chip (a node runs): a tap glides there
+	_chip.focus_mode = Control.FOCUS_NONE
+	_chip.add_theme_font_override("font", _tfont)
+	_chip.add_theme_font_size_override("font_size", 14)
+	_chip.icon = Research.lab_pic()
+	_chip.expand_icon = true
+	_chip.add_theme_constant_override("icon_max_width", 20)
+	_chip.custom_minimum_size = Vector2(0, 36)
+	_chip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	for st in ["normal", "hover", "pressed", "focus"]:
+		_chip.add_theme_stylebox_override(st, UIKit.pill(Color(UIKit.CYAN, 0.16), 14, Vector2(10, 4)))
+	for k in ["font_color", "font_hover_color", "font_pressed_color"]:
+		_chip.add_theme_color_override(k, UIKit.CYAN)
+	_chip.pressed.connect(func():
+		var a := String(_r.active)
+		if a != "":
+			_select(a, true))
+	top.add_child(_chip)
+	var cp := PanelContainer.new()
+	cp.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cp.add_theme_stylebox_override("panel", UIKit.pill(Color(UIKit.CARD, 0.85), 14, Vector2(9, 4)))
+	cp.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var h := UIKit.iconed(UIKit.ic("ic_coin"), UIKit.num(int(d.get("coins", 0))), 13, UIKit.TEXT, 17.0)
+	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cp.add_child(h)
+	_coin_l = h.get_child(h.get_child_count() - 1)
 	top.add_child(cp)
-	var xp := _wallet_pill(UIKit.ic("ic_crystal"), UIKit.num(int(d.get("crystals", 0))))
-	_crys_l = xp.get_meta("lab")
-	top.add_child(xp)
-	return top
-
-func _wallet_pill(icon: Texture2D, text: String) -> PanelContainer:
-	var p := PanelContainer.new()
-	p.add_theme_stylebox_override("panel", UIKit.pill(Color(UIKit.CARD, 0.85), 14, Vector2(9, 4)))
-	p.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	var h := UIKit.iconed(icon, text, 13, UIKit.TEXT, 17.0)
-	p.add_child(h)
-	p.set_meta("lab", h.get_child(h.get_child_count() - 1))
-	return p
+	# the jump chips, Next and All bonuses
+	var row := HBoxContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_theme_constant_override("separation", 6)
+	v.add_child(row)
+	for b in ResearchTree.BRANCH_ORDER:
+		var def: Dictionary = ResearchTree.BRANCHES[b]
+		var c := Button.new()
+		c.focus_mode = Control.FOCUS_NONE
+		c.text = String(def.name)
+		c.add_theme_font_size_override("font_size", 13)
+		c.custom_minimum_size = Vector2(0, 34)
+		var col: Color = def.col
+		for st in ["normal", "hover", "pressed", "focus"]:
+			c.add_theme_stylebox_override(st, UIKit.pill(Color(col, 0.13), 14, Vector2(11, 3)))
+		for k in ["font_color", "font_hover_color", "font_pressed_color"]:
+			c.add_theme_color_override(k, col.lerp(Color.WHITE, 0.35))
+		c.pressed.connect(_jump.bind(String(b)))
+		row.add_child(c)
+		_chips[String(b)] = c
+	var gap := Control.new()
+	gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(gap)
+	var nx := UIKit.teal_button("Next", 13)
+	nx.custom_minimum_size = Vector2(62, 34)
+	nx.pressed.connect(_on_next)
+	row.add_child(nx)
+	var ab := UIKit.ghost_button("Bonuses", 13)
+	ab.custom_minimum_size = Vector2(0, 34)
+	ab.pressed.connect(_bonus_sheet)
+	row.add_child(ab)
+	return m
 
 # ------------------------------------------------------------------------------------------------ the bench
-func _bench() -> Control:
-	var card := PanelContainer.new()
-	var sb := UIKit.box(Color(UIKit.CARD, 0.94), Color(UIKit.CYAN, 0.18), 22, 1)
-	sb.content_margin_left = 14
-	sb.content_margin_right = 14
-	sb.content_margin_top = 10
-	sb.content_margin_bottom = 12
-	card.add_theme_stylebox_override("panel", sb)
+func _make_bench() -> Control:
+	_bench = PanelContainer.new()
+	_bench.name = "Bench"
+	var sb := UIKit.box(Color(UIKit.CARD, 0.97), Color(UIKit.CYAN, 0.22), 22, 1)
+	sb.corner_radius_bottom_left = 0
+	sb.corner_radius_bottom_right = 0
+	sb.content_margin_left = 16
+	sb.content_margin_right = 16
+	sb.content_margin_top = 6
+	_bench_sb = sb
+	sb.content_margin_bottom = 14 + _gesture()   # (tree review) above the phone's gesture bar, as nav_dock.gd and battle.gd do
+	get_viewport().size_changed.connect(_on_vp_size)
+	_bench.add_theme_stylebox_override("panel", sb)
+	_bench.mouse_filter = Control.MOUSE_FILTER_STOP
+	_bench.gui_input.connect(_bench_input)
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 6)
-	card.add_child(v)
-	var h := HBoxContainer.new()
-	h.add_theme_constant_override("separation", 14)
-	v.add_child(h)
-	_ring = Ring.new()
-	h.add_child(_ring)
-	_info = VBoxContainer.new()
-	_info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_info.alignment = BoxContainer.ALIGNMENT_CENTER
-	_info.add_theme_constant_override("separation", 5)
-	h.add_child(_info)
-	_foot = VBoxContainer.new()
-	_foot.custom_minimum_size = Vector2(0, BENCH_ROW_H)
-	_foot.alignment = BoxContainer.ALIGNMENT_CENTER
-	v.add_child(_foot)
-	return card
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_theme_constant_override("separation", 8)
+	_bench.add_child(v)
+	var handle := Panel.new()   # the drawer's grip
+	handle.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	handle.custom_minimum_size = Vector2(44, 5)
+	handle.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	handle.add_theme_stylebox_override("panel", UIKit.pill(Color(1, 1, 1, 0.22), 3, Vector2.ZERO))
+	v.add_child(handle)
+	var strip := HBoxContainer.new()
+	strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	strip.add_theme_constant_override("separation", 12)
+	strip.custom_minimum_size = Vector2(0, 58)
+	v.add_child(strip)
+	var ring := Panel.new()
+	ring.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ring.custom_minimum_size = Vector2(56, 56)
+	ring.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	ring.add_theme_stylebox_override("panel", UIKit.box(Color(0.02, 0.04, 0.08, 0.9), Color(UIKit.CYAN, 0.5), 28, 2))
+	strip.add_child(ring)
+	_b_pic = TextureRect.new()
+	_b_pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_b_pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_b_pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_b_pic.position = Vector2(9, 9)
+	_b_pic.size = Vector2(38, 38)
+	_b_pic.pivot_offset = Vector2(19, 19)
+	ring.add_child(_b_pic)
+	var words := VBoxContainer.new()
+	words.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	words.alignment = BoxContainer.ALIGNMENT_CENTER
+	words.add_theme_constant_override("separation", 2)
+	strip.add_child(words)
+	_b_name = UIKit.title("", 16, UIKit.TEXT)
+	_b_name.clip_text = true
+	words.add_child(_b_name)
+	_b_line = UIKit.label("", 12, UIKit.SOFT)
+	_b_line.clip_text = true
+	words.add_child(_b_line)
+	_b_slot = HBoxContainer.new()
+	_b_slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_b_slot.custom_minimum_size = Vector2(150, 50)
+	_b_slot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	strip.add_child(_b_slot)
+	_bench_more = VBoxContainer.new()
+	_bench_more.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_bench_more.add_theme_constant_override("separation", 8)
+	v.add_child(_bench_more)
+	_bench.resized.connect(_place_bench)
+	resized.connect(_place_bench)
+	return _bench
 
-# what the bench shows now; `moved` = it changed because of something that happened (the new words arrive)
-func _bench_state(moved: bool) -> void:
-	var r := Research.read(d)
-	var left := Research.left_s(r)
-	var mode := "free" if left < 0 else ("done" if left == 0 else "run")
-	_bench_mode = mode
-	_clock = null
+# the gesture bar / navigation buttons under the bench (0 on a PC; SAFE_TEST_BOT pretends one). Read once and again
+# only when the window changes size (a JNI call on a phone: hub.gd _nav_inset)
+func _gesture() -> float:
+	if _inset < 0.0:
+		_inset = NavDock.gesture_inset(get_viewport())
+	return _inset
+
+func _on_vp_size() -> void:
+	_inset = -1.0
+	if _bench_sb != null:
+		_bench_sb.content_margin_bottom = 14 + _gesture()
+		_bench.update_minimum_size()
+	_place_bench.call_deferred()
+
+func _more_h() -> float:
+	return _bench_more.size.y + 8.0 if _bench_more.get_child_count() > 0 else 0.0
+
+func _place_bench() -> void:
+	if not is_instance_valid(_bench):
+		return
+	# (its height is its content's, worked out at the page's width: a Control never shrinks by itself, and the
+	# wrapped words measured at width 0 had made it as tall as the screen)
+	_bench.size = Vector2(size.x, 0.0)
+	var h := _bench.get_combined_minimum_size().y
+	_bench.size = Vector2(size.x, h)
+	_bench.position = Vector2(0.0, size.y - h + _bench_off)
+	var mh := _more_h()   # what only the pulled-up drawer shows fades in as it rises
+	_bench_more.modulate.a = clampf(1.0 - _bench_off / maxf(mh * 0.6, 1.0), 0.0, 1.0) if mh > 0.0 else 1.0
+
+func _bench_to(open_it: bool, v0: float = 0.0) -> void:
+	_bench_open = open_it
+	var to := 0.0 if open_it else _more_h()
+	if mo() == null or not is_inside_tree():
+		_bench_off = to
+		_place_bench()
+		return
+	var s := mo().drive(self, &"bench", _bench_off, to, MotionT.SETTLE if v0 != 0.0 else MotionT.SPATIAL, func(x: float) -> void:
+		_bench_off = x
+		_place_bench())
+	if s != null and v0 != 0.0:
+		s.v = v0
+
+# the drawer under the finger: 1:1 after SLOP, settle with the finger's speed; a tap toggles it
+func _bench_input(ev: InputEvent) -> void:
+	if ev is InputEventMouseButton and (ev as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
+		var mb := ev as InputEventMouseButton
+		if mb.pressed:
+			_b_down = true
+			_b_drag = false
+			_b_y0 = mb.global_position.y
+			if mo() != null:
+				mo().stop(self, "@bench")
+			_b_off0 = _bench_off
+			_b_vt.reset()
+			_b_vt.add(Time.get_ticks_usec(), mb.global_position)
+		elif _b_down:
+			_b_down = false
+			if _b_drag:
+				_b_vt.add(Time.get_ticks_usec(), mb.global_position)
+				var vy := _b_vt.velocity().y
+				var mh := _more_h()
+				var open_it := _bench_off < mh * 0.5
+				if vy < -400.0:
+					open_it = true
+				elif vy > 400.0:
+					open_it = false
+				_bench_to(open_it, vy)
+			else:
+				_bench_to(not _bench_open)
+		_bench.accept_event()
+	elif ev is InputEventMouseMotion and _b_down:
+		var mm := ev as InputEventMouseMotion
+		_b_vt.add(Time.get_ticks_usec(), mm.global_position)
+		var dy := mm.global_position.y - _b_y0
+		if not _b_drag and absf(dy) >= Gesture.SLOP:
+			_b_drag = true
+			Haptic.grab()
+		if _b_drag:
+			var mh := _more_h()
+			var x := _b_off0 + dy
+			if x < 0.0:   # above its top: a rubber band
+				x = -SheetDrag._band(-x)
+			elif x > mh:
+				x = mh + SheetDrag._band(x - mh) * 0.5
+			_bench_off = x
+			_place_bench()
+		_bench.accept_event()
+
+# what the bench shows: the selected node (or the running one), the one gold button
+func _paint_bench() -> void:
+	var id := _sel
+	var st := Research.state(_r, id)
+	var act := String(_r.active)
+	_b_pic.texture = Research.node_pic(id)
+	_b_pic.modulate = Color(1, 1, 1, 0.45) if (st == "locked" or st == "dark") else Color.WHITE
+	_b_name.text = Research.node_name(id)
+	var line := Research.node_text(id)
+	if st == "running":
+		line = "%s left" % Research.time_text(Research.left_s(_r))
+	elif st == "ready":
+		line = "Done: collect it"
+	elif st == "done":
+		line = Research.node_text(id) + "  ·  yours"
+	_b_line.text = line
+	_b_line.add_theme_color_override("font_color", UIKit.GOLD if st == "ready" else (UIKit.CYAN if st == "running" else UIKit.SOFT))
+	# the button
+	UIKit.clear(_b_slot)
 	_rush = null
 	_rush_armed = false
-	UIKit.clear(_info)
-	UIKit.clear(_foot)
-	if mode == "free":
-		_timer.stop()
-		var sug := Research.suggested(d, r)
-		_ring.set_mode("free", UIKit.ic(String(Research.PROJECTS[sug].icon)) if sug != "" else Research.lab_pic())
-		_ring.set_share(0.0, 0.0)
-		_info.add_child(UIKit.title("The bench is free", 19, UIKit.TEXT))
-		var all_done := true
-		for id in Research.ORDER:
-			if Research.level(r, String(id)) < Research.MAX_LEVEL:
-				all_done = false
-		var line := "Pick a project below."
-		if all_done:
-			line = "Everything is researched."
-		elif sug != "":
-			line = "Next up: %s" % String(Research.PROJECTS[sug].name)
-		elif not Research.can_start_any(d):
-			line = "Not enough coins or parts yet."
-		_info.add_child(UIKit.label(line, 13, UIKit.SOFT))
-		_foot.visible = sug != ""
-		if sug != "":   # the bench offers the suggested project itself: the page's one gold button
-			_info.add_child(_gain_chip(sug, Research.level(r, sug), false))
-			var sb := UIKit.gold_button("START %s" % String(Research.PROJECTS[sug].name).to_upper(), 17)
-			sb.custom_minimum_size = Vector2(0, 52)
-			sb.pressed.connect(func(): _on_start(sug))
-			_foot.add_child(sb)
+	var b: Button
+	if st == "ready":
+		b = UIKit.gold_button("COLLECT", 17)
+		b.pressed.connect(_on_collect)
+	elif st == "running":
+		_rush = UIKit.teal_button("", 13)
+		_rush.pressed.connect(_on_rush)
+		b = _rush
+		_paint_rush()
+	elif act != "" and id != act:   # busy elsewhere: a dark button that shows the running node
+		b = UIKit.teal_button("Lab busy", 13)
+		b.pressed.connect(func(): _select(act, true))
+	elif st == "open" and Research.why_not_start(d, _r, id) == "":
+		b = UIKit.gold_button("START", 17)
+		b.pressed.connect(_on_start.bind(id))
+	elif st == "dark":
+		b = UIKit.teal_button("Swap", 13)
+		b.pressed.connect(_bench_to.bind(true))
+	elif st == "done" and Research.next_target(d, _r) != "":   # yours already: the way on to the next one
+		b = UIKit.teal_button("Next", 14)
+		b.pressed.connect(_on_next)
 	else:
-		_foot.visible = true
-		var id := String(r.active)
-		var def: Dictionary = Research.PROJECTS[id]
-		var lv := Research.level(r, id)
-		_ring.set_mode(mode, UIKit.ic(String(def.icon)))
-		_info.add_child(UIKit.title(String(def.name), 19, UIKit.TEXT))
-		_info.add_child(UIKit.label("Level %d of %d" % [lv + 1, Research.MAX_LEVEL], 12, UIKit.SOFT))
-		_info.add_child(_gain_chip(id, lv, mode == "done"))
-		if mode == "run":
-			var ch := HBoxContainer.new()
-			ch.add_theme_constant_override("separation", 6)
-			_clock = UIKit.title(Research.time_text(left), 26, UIKit.CYAN)
-			ch.add_child(_clock)
-			var lf := UIKit.label("left", 12, UIKit.SOFT)
-			lf.size_flags_vertical = Control.SIZE_SHRINK_END
-			ch.add_child(lf)
-			_info.add_child(ch)
-			_rush = UIKit.teal_button("", 14)
-			_rush.custom_minimum_size = Vector2(0, 46)
-			_rush.pressed.connect(_on_rush)
-			_paint_rush(r)
-			_foot.add_child(_rush)
-			_ring.set_share(Research.share(r), 0.7)
-			_timer.start()
+		var why := Research.why_not_start(d, _r, id)
+		b = UIKit.teal_button(why if why != "" else "—", 12)
+		b.disabled = true
+		b.add_theme_color_override("font_disabled_color", RED if (why.ends_with("needed")) else UIKit.SOFT)
+	b.custom_minimum_size = Vector2(150, 48)
+	b.clip_text = true
+	_b_slot.add_child(b)
+	# pulled up: what it gives, its price, what it needs, the swap
+	UIKit.clear(_bench_more)
+	var desc := UIKit.label(Research.node_text(id), 14, UIKit.TEXT)
+	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_bench_more.add_child(desc)
+	if st != "done" and st != "dark":
+		var pr := HBoxContainer.new()
+		pr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		pr.add_theme_constant_override("separation", 12)
+		var poor: bool = not DevTools.on and int(d.get("coins", 0)) < Research.node_cost(id)
+		pr.add_child(UIKit.iconed(UIKit.ic("ic_coin"), UIKit.num(Research.node_cost(id)), 13, RED if poor else UIKit.TEXT, 17.0))
+		var need := Research.node_parts(id)
+		var short := Research.node_short(d, id) if not DevTools.on else {}
+		for k in ["alloy", "cell", "core"]:   # only the parts this node takes, red when short
+			if need.has(k):
+				pr.add_child(UIKit.iconed(Parts.icon(k), UIKit.num(int(need[k])), 13, RED if short.has(k) else UIKit.TEXT, 17.0))
+		var tl := UIKit.label(Research.time_text(Research.node_time(id)), 13, UIKit.SOFT)
+		pr.add_child(tl)
+		for c in pr.get_children():
+			(c as Control).mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_bench_more.add_child(pr)
+	if (node_needs(id)).size() > 0 and st == "locked":
+		var nl := UIKit.label("Needs: " + _needs_text(id), 12, UIKit.SOFT)
+		nl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_bench_more.add_child(nl)
+	if st == "dark":
+		var had := Research.pick_taken(_r, id)
+		if not is_done_pick(had):   # (tree review) the other one is only running: nothing picked yet, nothing to swap
+			var bl := UIKit.label("%s is being researched. This one goes dark while it runs." % Research.node_name(had), 12, UIKit.SOFT)
+			bl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			_bench_more.add_child(bl)
 		else:
-			_timer.stop()
-			_info.add_child(UIKit.title("READY", 22, UIKit.GOLD))
-			var go := UIKit.gold_button("COLLECT", 18)
-			go.custom_minimum_size = Vector2(0, 52)
-			go.pressed.connect(_on_collect)
-			_foot.add_child(go)
-			_breathe(go)
-			_ring.set_share(1.0, 0.0)
-	if moved and not Perf.lite():
-		UIKit.swap_in(_info, 0, 8.0)
-		UIKit.swap_in(_foot, 0, 8.0)
+			var sl := UIKit.label("You picked %s. Swap it for this one (step nodes are never refunded)." % Research.node_name(had), 12, UIKit.SOFT)
+			sl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			_bench_more.add_child(sl)
+			var why := Research.why_not_swap(d, _r, id)
+			var sw := UIKit.teal_button("Swap  ·  %s coins" % UIKit.num(ResearchTree.SWAP_COINS), 14)
+			sw.custom_minimum_size = Vector2(0, 44)
+			sw.disabled = why != ""   # (a disabled button says why: the price in red, or the reason)
+			if why != "" and not why.ends_with("needed"):
+				sw.text = why
+			sw.add_theme_color_override("font_disabled_color", RED if why.ends_with("needed") else UIKit.SOFT)
+			sw.pressed.connect(_on_swap.bind(id))
+			_bench_more.add_child(sw)
+	elif ResearchTree.is_key(id) and String(ResearchTree.NODES[id].get("pick", "")) != "" and st != "done":
+		var pl := UIKit.label("A pick of one of two: the other goes dark (a swap later costs %s coins)." % UIKit.num(ResearchTree.SWAP_COINS), 12, UIKit.SOFT)
+		pl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_bench_more.add_child(pl)
+	await get_tree().process_frame   # (the drawer's new height: the collapsed place follows it)
+	if not is_instance_valid(_bench):
+		return
+	if not _bench_open and not (mo() != null and mo().moving(self, "@bench")):
+		_bench_off = _more_h()
+	_place_bench()
 
-# "Base shield  +3% → +6%" in one chip
-func _gain_chip(id: String, lv: int, gold: bool) -> Control:
-	var p := PanelContainer.new()
-	p.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	var col: Color = UIKit.GOLD if gold else UIKit.CYAN
-	p.add_theme_stylebox_override("panel", UIKit.pill(Color(col, 0.14), 11, Vector2(10, 3)))
-	var h := HBoxContainer.new()
-	h.add_theme_constant_override("separation", 7)
-	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	h.add_child(UIKit.label(String(Research.LABEL[id]), 12, UIKit.SOFT))
-	h.add_child(UIKit.label(Research.gain_text(id, lv), 13, UIKit.TEXT))
-	p.add_child(h)
-	return p
+func is_done_pick(had: String) -> bool:
+	return Research.is_done(_r, had)
 
-func _paint_rush(r: Dictionary) -> void:
+static func node_needs(id: String) -> Array:
+	return ResearchTree.NODES[id].needs
+
+func _needs_text(id: String) -> String:
+	var bits := PackedStringArray()
+	for n in node_needs(id):
+		if not Research.is_done(_r, String(n)):
+			bits.append(Research.node_name(String(n)))
+	return ", ".join(bits)
+
+func _paint_rush() -> void:
 	if not is_instance_valid(_rush):
 		return
-	var c := Research.rush_cost(r)
+	var c := Research.rush_cost(_r)
 	var short: bool = not DevTools.on and int(d.get("crystals", 0)) < c
-	_rush.text = ("Tap again: spend %d crystals" % c) if _rush_armed else ("Rush  ·  %d crystals" % c)
+	_rush.text = ("Tap again: %d" % c) if _rush_armed else ("Rush  ·  %d" % c)
+	_rush.icon = UIKit.ic("ic_crystal")
+	_rush.expand_icon = true
+	_rush.add_theme_constant_override("icon_max_width", 18)
 	for k in ["font_color", "font_hover_color", "font_pressed_color"]:
 		_rush.add_theme_color_override(k, RED if short else (UIKit.GOLD if _rush_armed else UIKit.TEXT))
 
-# a slow swell on the one gold button of the bench
-func _breathe(b: Button) -> void:
-	if Perf.lite() or not is_inside_tree():
-		return
-	await get_tree().process_frame
-	if not is_instance_valid(b):
-		return
-	b.pivot_offset = b.size * 0.5
-	var tw := b.create_tween().set_loops()
-	tw.tween_property(b, "scale", Vector2(1.025, 1.025), 0.8).set_trans(Tween.TRANS_SINE)
-	tw.tween_property(b, "scale", Vector2.ONE, 0.8).set_trans(Tween.TRANS_SINE)
-
-# once a second while a project runs: the clock, the ring, the rush price. Nothing else moves.
-func _on_tick() -> void:
-	if _bench_mode != "run":
+# ------------------------------------------------------------------------------------------------ the state
+func _paint_all() -> void:
+	_r = Research.read(d)
+	if is_instance_valid(_coin_l):
+		_coin_l.text = UIKit.num(int(d.get("coins", 0)))
+	var left := Research.left_s(_r)
+	_chip.visible = left >= 0
+	_chip.text = ("DONE" if left == 0 else Research.time_text(left)) if left >= 0 else ""
+	if left > 0:
+		if _timer.is_stopped():
+			_timer.start()
+	else:
 		_timer.stop()
-		return
-	var r := Research.read(d)
-	var left := Research.left_s(r)
+	_paint_bench()
+	_canvas.queue_redraw()
+
+func _on_tick() -> void:
+	_r = Research.read(d)
+	var left := Research.left_s(_r)
 	if left <= 0:
 		Sfx.play("level")
-		_bench_state(true)
-		_ring.pop()
-		_refresh_cards()
+		_paint_all()
 		return
-	if is_instance_valid(_clock):
-		_clock.text = Research.time_text(left)
-	_ring.set_share(Research.share(r), 1.0, true)
-	if not _rush_armed:
-		_paint_rush(r)
+	_chip.text = Research.time_text(left)
+	if _sel == String(_r.active):
+		_b_line.text = "%s left" % Research.time_text(left)
+		if not _rush_armed:
+			_paint_rush()
+	_canvas.queue_redraw()
 
-# ------------------------------------------------------------------------------------------------ totals
-func _totals_card() -> Control:
-	var card := PanelContainer.new()
-	var sb := UIKit.box(Color(UIKit.CARD, 0.8), Color(1, 1, 1, 0.05), 18, 1)
-	sb.content_margin_left = 10
-	sb.content_margin_right = 10
-	sb.content_margin_top = 7
-	sb.content_margin_bottom = 8
-	card.add_theme_stylebox_override("panel", sb)
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 5)
-	card.add_child(v)
-	v.add_child(UIKit.title("WHAT YOUR LAB GIVES NOW", 12, UIKit.SOFT))
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 2)
-	v.add_child(row)
-	for pid in Research.ORDER:
-		var def: Dictionary = Research.PROJECTS[pid]
-		var cell := VBoxContainer.new()
-		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		cell.add_theme_constant_override("separation", 1)
-		var pic := TextureRect.new()
-		pic.texture = UIKit.ic(String(def.icon))
-		pic.custom_minimum_size = Vector2(24, 24)
-		pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		cell.add_child(pic)
-		var l := UIKit.title("", 13, UIKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
-		cell.add_child(l)
-		row.add_child(cell)
-		_totals[String(def.stat)] = {"lab": l, "pic": pic, "cell": cell, "id": String(pid)}
-	return card
+func _select(id: String, glide: bool) -> void:
+	_sel = id
+	_paint_bench()
+	_canvas.queue_redraw()
+	if glide:
+		_pz.glide_to(_focus_of(id), maxf(_pz.zoom, OPEN_ZOOM) if _pz.zoom >= TAP_ZOOM else OPEN_ZOOM)
 
-# the strip's numbers from the save; `bump` = the stat that just grew (it counts up and swells)
-func _paint_totals(bump: String) -> void:
-	var r := Research.read(d)
-	for stat in _totals:
-		var t: Dictionary = _totals[stat]
-		var lv := Research.level(r, String(t.id))
-		var l: Label = t.lab
-		var pic: TextureRect = t.pic
-		pic.modulate = Color.WHITE if lv > 0 else Color(1, 1, 1, 0.3)
-		var ink: Color = Color(UIKit.SOFT, 0.6)
-		if lv >= Research.MAX_LEVEL:
-			ink = UIKit.GOLD
-		elif lv > 0:
-			ink = UIKit.TEXT
-		l.add_theme_color_override("font_color", ink)
-		var now := Research.pct(String(t.id), lv)
-		if String(stat) == bump and lv > 0:
-			var was := Research.pct(String(t.id), lv - 1)
-			UIKit.count_up(l, was, now, func(n: int): l.text = "+%d%%" % n, 0.7)
-			var cell: Control = t.cell
-			UIKit.pulse(cell, 1.25)
-		else:
-			l.text = ("+%d%%" % now) if lv > 0 else ""
-
-# ------------------------------------------------------------------------------------------------ projects
-func _build_tabs() -> void:
-	UIKit.clear(_tabs_slot)
-	var r := Research.read(d)
-	var sug := Research.suggested(d, r)
-	var names: Array = []
-	var dots: Array = []
-	var here := sug == "" and _has_startable(_tab, r)   # (a cost tie: dot the groups with a START only while the open one has none)
-	for g in Research.GROUPS.size():
-		names.append(String(Research.GROUPS[g].name))
-		var flag := false
-		if g != _tab and String(r.active) == "":   # the lab is free: where is something to start?
-			for id in Research.GROUPS[g].ids:
-				if Research.why_not_start(d, r, String(id)) == "" and (sug == String(id) or (sug == "" and not here)):
-					flag = true
-		elif g != _tab and Research.left_s(r) == 0 and Research.group_of(String(r.active)) == g:
-			flag = true   # the finished project sits in that group
-		dots.append(flag)
-	_tabs_slot.add_child(UIKit.sub_tabs(names, _tab, _on_tab, dots))
-
-func _on_tab(i: int) -> void:
-	if i == _tab:
+func _on_tap(w: Vector2) -> void:
+	if _pz.zoom < TAP_ZOOM:   # the overview: a tap zooms in on that spot
+		_pz.glide_to(w, OPEN_ZOOM)
 		return
-	var dir := 1 if i > _tab else -1
-	_tab = i
-	_build_tabs()
-	_fill_list()
-	UIKit.slide_in(_list, dir)
+	var best := ""
+	var bd := 9999.0
+	for id in ResearchTree.ORDER:
+		var dd := wpos(String(id)).distance_to(w)
+		if dd < radius(String(id)) + 10.0 and dd < bd:
+			bd = dd
+			best = String(id)
+	if best == "":
+		if _bench_open:
+			_bench_to(false)
+		return
+	Sfx.play("tap")
+	Haptic.tick()
+	_select(best, false)
+	_pop(best)
 
-func _fill_list() -> void:
-	if _scroll != null:
-		_scroll.rekey("research/%d" % _tab)   # (another group in place: its rests are its own; the list does not jump)
-	UIKit.clear(_list)
-	_cards = {}
-	for id in Research.GROUPS[_tab].ids:
-		var c := _card(String(id))
-		_cards[String(id)] = c
-		_list.add_child(c)
+func _jump(b: String) -> void:
+	var def: Dictionary = ResearchTree.BRANCHES[b]
+	_pz.glide_to(g2w(Vector2(float(def.x), 3.2)), 0.9)
 
-# the open group's cards again, each swapped where it stands (no motion, no jump)
-func _refresh_cards() -> void:
-	for id in _cards.keys():
-		var old: Control = _cards[id]
-		if not is_instance_valid(old):
-			continue
-		var at := old.get_index()
-		var fresh := _card(String(id))
-		_list.remove_child(old)
-		old.queue_free()
-		_list.add_child(fresh)
-		_list.move_child(fresh, at)
-		_cards[id] = fresh
-	_build_tabs()
+func _on_next() -> void:
+	var id := Research.next_target(d, _r)
+	if id == "":
+		_toast("Everything is researched.")
+		return
+	_select(id, true)
 
-func _card(id: String) -> Button:
-	var r := Research.read(d)
-	var def: Dictionary = Research.PROJECTS[id]
-	var lv := Research.level(r, id)
-	var active: bool = String(r.active) == id
-	var ready: bool = active and Research.left_s(r) == 0
-	var maxed: bool = lv >= Research.MAX_LEVEL
-	var why := Research.why_not_start(d, r, id)
-	var can: bool = why == ""
-	var gold: bool = can and Research.suggested(d, r) == id   # one gold button a page: the suggested one
-	# no suggestion (equal prices, a new lab): the first START of the open group you can pay is the gold one
-	var row_gold: bool = can and id == _row_gold_id(r)
-	var busy: bool = String(r.active) != "" and not active
-	var short: bool = not can and not busy and not maxed and not active   # the coins, the Alloy or the Cells are missing
-	var b := Button.new()
-	b.name = "Card_" + id
-	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	b.custom_minimum_size = Vector2(0, 92)
-	var edge := Color(1, 1, 1, 0.06)
-	if ready:
-		edge = Color(UIKit.GOLD, 0.8)
-	elif active:
-		edge = Color(UIKit.CYAN, 0.9)
-	elif gold or row_gold:
-		edge = Color(UIKit.GOLD, 0.55)
-	elif maxed:
-		edge = Color(UIKit.GOLD, 0.25)
-	var nb := UIKit.box(Color(UIKit.CARD, 0.9), edge, 22, 1)
-	for st in ["normal", "hover", "disabled"]:
-		b.add_theme_stylebox_override(st, nb)
-	b.add_theme_stylebox_override("pressed", UIKit.box(UIKit.CARD_HI, edge, 22, 1))
-	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
-	b.pressed.connect(func(): _info_sheet(id))
-	var h := HBoxContainer.new()
-	h.set_anchors_preset(Control.PRESET_FULL_RECT)
-	h.offset_left = 12.0
-	h.offset_right = -12.0
-	h.offset_top = 10.0
-	h.offset_bottom = -10.0
-	h.add_theme_constant_override("separation", 12)
-	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	b.add_child(h)
-	# the picture, on its own dark tile
-	var tile := PanelContainer.new()
-	tile.custom_minimum_size = Vector2(68, 68)
-	tile.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	tile.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	tile.add_theme_stylebox_override("panel", UIKit.box(Color(0.03, 0.055, 0.11), Color(UIKit.GOLD if maxed else UIKit.CYAN, 0.22), 16, 1))
-	var pic := TextureRect.new()
-	pic.texture = UIKit.ic(String(def.icon))
-	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var pm := MarginContainer.new()
-	pm.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	for m in ["margin_left", "margin_right", "margin_top", "margin_bottom"]:
-		pm.add_theme_constant_override(m, 5)   # Luna's project pictures fill their square: a thin rim is enough
-	pm.add_child(pic)
-	tile.add_child(pm)
-	h.add_child(tile)
-	b.set_meta("tile", tile)
-	# name + pips, the bonus, the price and the time
-	var v := VBoxContainer.new()
-	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	v.alignment = BoxContainer.ALIGNMENT_CENTER
-	v.add_theme_constant_override("separation", 5)
-	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	h.add_child(v)
-	var nh := HBoxContainer.new()
-	nh.add_theme_constant_override("separation", 8)
-	nh.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var nl := UIKit.title(String(def.name), 15, UIKit.TEXT)
-	nl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	nh.add_child(nl)
-	var pips := Pips.new()
-	pips.lv = lv
-	pips.running = active
-	nh.add_child(pips)
-	b.set_meta("pips", pips)
-	v.add_child(nh)
-	var chip := _gain_chip(id, lv, maxed)
-	chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	v.add_child(chip)
-	if not maxed:
-		var ph := HBoxContainer.new()
-		ph.add_theme_constant_override("separation", 8)
-		ph.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var poor_coins: bool = short and not DevTools.on and int(d.get("coins", 0)) < Research.cost(lv)
-		var cost_row := UIKit.iconed(UIKit.ic("ic_coin"), UIKit.num(Research.cost(lv)), 12, RED if poor_coins else UIKit.TEXT, 15.0)
-		cost_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		ph.add_child(cost_row)
-		_parts_price(ph, lv, short or busy, 15.0)   # the Alloy and Cells it also takes (2026-12-02)
-		var th := HBoxContainer.new()
-		th.add_theme_constant_override("separation", 4)
-		th.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		th.add_child(ClockMark.new())
-		th.add_child(UIKit.label(Research.time_text(Research.time_s(lv)), 12, UIKit.SOFT))
-		ph.add_child(th)
-		v.add_child(ph)
-	else:
-		v.add_child(UIKit.label("All five levels are in.", 12, UIKit.SOFT))
-	# ONE button (or the word that says why there is none)
-	var act: Control
-	if ready:
-		act = _state_word("READY", UIKit.GOLD)
-	elif active:
-		act = _state_word("RUNNING", UIKit.CYAN)
-	elif maxed:
-		act = _state_word("MAX", UIKit.GOLD)
-	elif busy:
-		act = _state_word("Lab busy", Color(UIKit.SOFT, 0.8))
-	else:
-		var sbn: Button
-		if gold:
-			sbn = UIKit.teal_button("START", 13)   # (the gold START for it is on the bench)
-			sbn.add_theme_font_override("font", UIKit.title_font())
-		elif row_gold:   # the bench offers nothing: this START is the page's one gold button (size check 2026-12-03)
-			sbn = UIKit.gold_button("START", 13)
-		elif can:
-			sbn = UIKit.teal_button("START", 13)
-			sbn.add_theme_font_override("font", UIKit.title_font())
-		else:
-			sbn = UIKit.ghost_button("START", 13)
-			sbn.add_theme_font_override("font", UIKit.title_font())
-			sbn.modulate = Color(1, 1, 1, 0.55)
-		sbn.custom_minimum_size = Vector2(84, 42)
-		UIKit.tap_tall(sbn, 44.0, 42.0)   # a 44 px finger area, drawn 42 as before (size check 2026-12-03)
-		sbn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		sbn.pressed.connect(func(): _on_start(id))
-		act = sbn
-	h.add_child(act)
-	if busy and not maxed:
-		tile.modulate = Color(1, 1, 1, 0.5)   # one project at a time: the others step back
-		v.modulate = Color(1, 1, 1, 0.6)
-	return b
-
-# the project whose row START is gold: only while the bench is free and offers no suggestion of its own (then the
-# bench has the gold START), the first one of the open group that can be started now; "" = none
-func _has_startable(g: int, r: Dictionary) -> bool:
-	if g < 0 or g >= Research.GROUPS.size():
-		return false
-	for gid in Research.GROUPS[g].ids:
-		if Research.why_not_start(d, r, String(gid)) == "":
-			return true
-	return false
-
-func _row_gold_id(r: Dictionary) -> String:
-	if String(r.active) != "" or Research.suggested(d, r) != "":
-		return ""
-	for gid in Research.GROUPS[_tab].ids:
-		if Research.why_not_start(d, r, String(gid)) == "":
-			return String(gid)
-	return ""
-
-func _state_word(text: String, col: Color) -> Control:
-	var l := UIKit.title(text, 13, col, HORIZONTAL_ALIGNMENT_CENTER)
-	l.custom_minimum_size = Vector2(84, 0)
-	l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	return l
+func _pop(id: String) -> void:
+	_pop_id = id
+	if mo() == null or Perf.lite():
+		return
+	mo().drive(self, &"pop", 1.25, 1.0, MotionT.POP, func(x: float) -> void:
+		_pop_k = x
+		_canvas.queue_redraw())
 
 # ------------------------------------------------------------------------------------------------ actions
 func _on_start(id: String) -> void:
@@ -704,271 +622,451 @@ func _on_start(id: String) -> void:
 	var why := Research.start(d, id)
 	if why != "":
 		Sfx.play("locked")
+		Haptic.reject()
 		_toast(why)
 		return
 	Progress.write(d)
 	Sfx.play("upgrade")
+	Haptic.confirm()
 	UIKit.count_up(_coin_l, had, int(d.get("coins", 0)), func(n: int): _coin_l.text = UIKit.num(n), 0.5)
-	# its picture flies up into the bench, then the bench takes it
-	if Research.group_of(id) != _tab:   # started from the bench: show its group
-		_tab = Research.group_of(id)
-		_fill_list()
-	var from := Vector2.ZERO
-	var card: Control = _cards.get(id)
-	if is_instance_valid(card) and card.size.x > 0.0:
-		var tile: Control = card.get_meta("tile")
-		from = tile.global_position + tile.size * 0.5
-	_refresh_cards()
-	if Perf.lite() or from == Vector2.ZERO:
-		_bench_state(true)
+	# the picture flies from the node into the bench's ring, then the bench takes it
+	var from := _pz.to_screen(wpos(id))
+	_paint_all()
+	_select(id, false)
+	if Perf.lite() or mo() == null:
 		return
-	_bench_mode = "flying"
 	var fly := TextureRect.new()
-	fly.texture = UIKit.ic(String(Research.PROJECTS[id].icon))
+	fly.texture = Research.node_pic(id)
 	fly.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	fly.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	fly.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	fly.size = Vector2(52, 52)
-	fly.pivot_offset = Vector2(26, 26)
-	fly.position = from - _fx.global_position - Vector2(26, 26)
+	fly.size = Vector2(44, 44)
+	fly.position = from - Vector2(22, 22)
 	_fx.add_child(fly)
-	var to := _ring.centre() - _fx.global_position - Vector2(26, 26)
-	var tw := fly.create_tween()
-	tw.tween_property(fly, "position", to, 0.42).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
-	tw.parallel().tween_property(fly, "scale", Vector2(1.3, 1.3), 0.42)
-	tw.tween_callback(func():
-		fly.queue_free()
-		_bench_state(true)
-		_ring.pop())
+	var to := _b_pic.global_position + _b_pic.size * 0.5 - _fx.global_position - Vector2(22, 22)
+	mo().to(fly, "position", to, MotionT.SPATIAL)
+	mo().then(fly, "position", func() -> void:
+		if is_instance_valid(fly):
+			fly.queue_free()
+		_b_pic.scale = Vector2(1.3, 1.3)
+		mo().to(_b_pic, "scale", Vector2.ONE, MotionT.POP))
 
 func _on_collect() -> void:
 	d = Progress.read()
+	var before := _open_now()
 	var id := Research.collect(d)
 	if id == "":
 		return
 	Progress.write(d)
 	Sfx.play("claim")
+	Haptic.confirm()
+	_paint_all()
+	_select(id, false)
+	# the node pops, its links light one after another, the nodes it opened fade in
+	_pop(id)
+	var after := _open_now()
+	_fresh = after.filter(func(x): return not before.has(x))
+	_lit_id = id
+	_lit_u = 0.0
+	if mo() == null or Perf.lite():
+		_lit_u = 1.0
+		_fresh = []
+		return
+	mo().drive(self, &"lit", 0.0, 1.0, MotionT.VALUE, func(x: float) -> void:
+		_lit_u = x
+		_canvas.queue_redraw())
+
+func _open_now() -> Array:
+	var out: Array = []
 	var r := Research.read(d)
-	var lv := Research.level(r, id)
-	# the reward moment on the bench: the picture pops, the bonus counts up
-	_bench_mode = "reward"
-	_foot.visible = true
-	_timer.stop()
-	UIKit.clear(_info)
-	UIKit.clear(_foot)
-	_ring.set_mode("reward", UIKit.ic(String(Research.PROJECTS[id].icon)))
-	_ring.pop()
-	_info.add_child(UIKit.title(String(Research.PROJECTS[id].name), 19, UIKit.TEXT))
-	_info.add_child(UIKit.label("Level %d of %d  ·  done" % [lv, Research.MAX_LEVEL], 12, UIKit.GOLD))
-	var big := UIKit.title("", 30, UIKit.GOLD)
-	_info.add_child(big)
-	_info.add_child(UIKit.label(String(Research.LABEL[id]), 12, UIKit.SOFT))
-	UIKit.count_up(big, Research.pct(id, lv - 1), Research.pct(id, lv), func(n: int): big.text = "+%d%%" % n, 0.8)
-	_foot.add_child(UIKit.label("Active in every fight.", 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
-	# the card and the strip show it too
-	if Research.group_of(id) != _tab:
-		_tab = Research.group_of(id)
-		_fill_list()
-	_refresh_cards()
-	var card: Control = _cards.get(id)
-	if is_instance_valid(card):
-		var pips: Pips = card.get_meta("pips")
-		pips.pop()
-	_paint_totals(String(Research.PROJECTS[id].stat))
-	get_tree().create_timer(1.0 if Perf.lite() else 2.0).timeout.connect(func():
-		if _bench_mode == "reward":
-			_bench_state(true))
+	for nid in ResearchTree.ORDER:
+		if Research.state(r, String(nid)) == "open":
+			out.append(String(nid))
+	return out
 
 func _on_rush() -> void:
 	d = Progress.read()
-	var r := Research.read(d)
-	if Research.left_s(r) <= 0:
+	_r = Research.read(d)
+	if Research.left_s(_r) <= 0:
 		return
-	if not DevTools.on and int(d.get("crystals", 0)) < Research.rush_cost(r):
+	if not DevTools.on and int(d.get("crystals", 0)) < Research.rush_cost(_r):
 		Sfx.play("locked")
-		_toast("%d crystals needed" % Research.rush_cost(r))
+		Haptic.reject()
+		_toast("%d crystals needed" % Research.rush_cost(_r))
 		return
 	if not _rush_armed:   # crystals are precious: the first tap asks, the second spends
 		_rush_armed = true
-		_paint_rush(r)
+		_paint_rush()
 		var rb := _rush
 		get_tree().create_timer(3.0).timeout.connect(func():
 			if is_instance_valid(rb) and rb == _rush and _rush_armed:
 				_rush_armed = false
-				_paint_rush(Research.read(d)))
+				_paint_rush())
 		return
-	var had := int(d.get("crystals", 0))
 	var why := Research.rush(d)
 	if why != "":
 		_toast(why)
 		return
 	Progress.write(d)
 	Sfx.play("buy")
-	UIKit.count_up(_crys_l, had, int(d.get("crystals", 0)), func(n: int): _crys_l.text = UIKit.num(n), 0.5)
-	_timer.stop()
-	_bench_mode = "rushing"
-	if is_instance_valid(_rush):
-		_rush.disabled = true
-	if Perf.lite():
-		_bench_state(true)
-		_refresh_cards()
+	_paint_all()
+
+func _on_swap(id: String) -> void:
+	d = Progress.read()
+	var why := Research.swap(d, id)
+	if why != "":
+		Sfx.play("locked")
+		Haptic.reject()
+		_toast(why)
 		return
-	_ring.set_share(1.0, 0.45)
-	var me: WeakRef = weakref(self)   # (the page left within half a second: nothing to update)
-	get_tree().create_timer(0.5).timeout.connect(func():
-		if me.get_ref() == null or not is_inside_tree():
-			return
-		_bench_state(true)
-		_ring.pop()
-		_refresh_cards())
-
-# ------------------------------------------------------------------------------------------------ the info sheet
-# all five levels of one project: what each gives, what it costs, how long it takes; yours are ticked
-func _info_sheet(id: String) -> void:
-	var r := Research.read(d)
-	var def: Dictionary = Research.PROJECTS[id]
-	var lv := Research.level(r, id)
-	var active: bool = String(r.active) == id
-	# (menu pass 2026-12-02: the house sheet frame, UIKit.sheet_frame, as every pop-up: lit surface, handle,
-	# the dim with its own screen copy, a body that scrolls on a short phone; Back closes it through the dim)
-	var fr := UIKit.sheet_frame(self)
-	var layer: Control = fr.layer
-	layer.name = "InfoSheet"
-	var v: VBoxContainer = fr.body
-	v.add_theme_constant_override("separation", 8)
-	var head := HBoxContainer.new()
-	head.add_theme_constant_override("separation", 12)
-	var pic := TextureRect.new()
-	pic.texture = UIKit.ic(String(def.icon))
-	pic.custom_minimum_size = Vector2(56, 56)
-	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	head.add_child(pic)
-	var hv := VBoxContainer.new()
-	hv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	hv.alignment = BoxContainer.ALIGNMENT_CENTER
-	hv.add_theme_constant_override("separation", 2)
-	hv.add_child(UIKit.title(String(def.name), 22, UIKit.TEXT))
-	var fl := UIKit.label(String(Research.FLAVOUR[id]), 12, UIKit.SOFT)
-	fl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	hv.add_child(fl)
-	head.add_child(hv)
-	var x := UIKit.ghost_button("Close", 13)
-	x.custom_minimum_size = Vector2(0, 40)
-	x.pressed.connect(func(): UIKit.close_sheet(layer))
-	(fr.foot as VBoxContainer).add_child(x)   # Close pinned at the foot, as on every house sheet
-	v.add_child(head)
-	for i in Research.MAX_LEVEL:
-		var have: bool = i < lv
-		var next: bool = i == lv
-		var row := PanelContainer.new()
-		var rs := UIKit.box(Color(UIKit.CARD_HI, 0.9 if next else 0.35), Color(UIKit.CYAN, 0.5) if next else Color(0, 0, 0, 0), 14, 1 if next else 0)
-		rs.content_margin_left = 12
-		rs.content_margin_right = 12
-		rs.content_margin_top = 8
-		rs.content_margin_bottom = 8
-		row.add_theme_stylebox_override("panel", rs)
-		var rh := HBoxContainer.new()
-		rh.add_theme_constant_override("separation", 10)
-		row.add_child(rh)
-		var mark_ink: Color = UIKit.SOFT
-		if have:
-			mark_ink = UIKit.GOLD_INK
-		elif next:
-			mark_ink = UIKit.TEXT
-		var mark := UIKit.title(str(i + 1), 13, mark_ink, HORIZONTAL_ALIGNMENT_CENTER)
-		var mp := PanelContainer.new()
-		mp.custom_minimum_size = Vector2(26, 26)
-		mp.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		var mark_bg: Color = Color(1, 1, 1, 0.1)
-		if have:
-			mark_bg = UIKit.GOLD if lv >= Research.MAX_LEVEL else UIKit.CYAN
-		mp.add_theme_stylebox_override("panel", UIKit.pill(mark_bg, 13, Vector2.ZERO))
-		mp.add_child(mark)
-		rh.add_child(mp)
-		var tl := UIKit.label(Research.text(id, i + 1), 13, UIKit.TEXT if (have or next) else UIKit.SOFT)
-		tl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		tl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		rh.add_child(tl)
-		if have:
-			rh.add_child(UIKit.label("Yours", 12, UIKit.CYAN if lv < Research.MAX_LEVEL else UIKit.GOLD))
-		elif next and active:
-			var rdy: bool = Research.left_s(r) == 0
-			rh.add_child(UIKit.title("READY" if rdy else "RUNNING", 12, UIKit.GOLD if rdy else UIKit.CYAN))
-		else:
-			var poor: bool = next and not DevTools.on and int(d.get("coins", 0)) < Research.cost(i)
-			var ink: Color = UIKit.SOFT
-			if poor:
-				ink = RED
-			elif next:
-				ink = UIKit.TEXT
-			var pv := VBoxContainer.new()   # the coins, and under them the Alloy and Cells (2026-12-02)
-			pv.add_theme_constant_override("separation", 2)
-			pv.alignment = BoxContainer.ALIGNMENT_CENTER
-			var cr := UIKit.iconed(UIKit.ic("ic_coin"), UIKit.num(Research.cost(i)), 12, ink, 15.0)
-			pv.add_child(cr)
-			if not Research.parts(i).is_empty():
-				var pr := HBoxContainer.new()
-				pr.add_theme_constant_override("separation", 6)
-				_parts_price(pr, i, next, 13.0, UIKit.TEXT if next else UIKit.SOFT)   # red only for the part that is short, not for short coins
-				pv.add_child(pr)
-			rh.add_child(pv)
-			var th := HBoxContainer.new()
-			th.add_theme_constant_override("separation", 4)
-			th.custom_minimum_size = Vector2(72, 0)
-			th.add_child(ClockMark.new())
-			th.add_child(UIKit.label(Research.time_text(Research.time_s(i)), 12, UIKit.SOFT))
-			rh.add_child(th)
-		v.add_child(row)
-
-# the Alloy and Cells a level takes, as pictures with numbers; `check` = red when the save lacks them
-func _parts_price(row: HBoxContainer, lv: int, check: bool, px: float, ink: Color = UIKit.TEXT) -> void:
-	var need := Research.parts(lv)
-	var short := Research.parts_short(d, lv) if check and not DevTools.on else {}
-	for k in ["alloy", "cell"]:
-		if not need.has(k):
-			continue
-		var pl := UIKit.iconed(Parts.icon(k), UIKit.num(int(need[k])), 12, RED if short.has(k) else ink, px)
-		pl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		row.add_child(pl)
+	Progress.write(d)
+	Sfx.play("upgrade")
+	Haptic.confirm()
+	_paint_all()
+	_pop(id)
 
 func _toast(text: String) -> void:
 	var l := UIKit.label(text, 13, UIKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var p := PanelContainer.new()
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	p.add_theme_stylebox_override("panel", UIKit.pill(Color(0.02, 0.04, 0.09, 0.95), 16, Vector2(16, 10)))
 	p.add_child(l)
-	p.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	p.set_anchors_preset(Control.PRESET_CENTER)
 	p.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	p.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	p.offset_bottom = -40.0
+	p.grow_vertical = Control.GROW_DIRECTION_BOTH
 	p.custom_minimum_size = Vector2(300, 0)
 	_fx.add_child(p)
-	var tw := p.create_tween()
-	tw.tween_interval(2.2)
-	tw.tween_property(p, "modulate:a", 0.0, 0.4)
-	tw.tween_callback(p.queue_free)
+	get_tree().create_timer(2.2).timeout.connect(func() -> void:
+		if not is_instance_valid(p):
+			return
+		if mo() == null:
+			p.queue_free()
+			return
+		mo().to(p, "modulate:a", 0.0, MotionT.FADE_SLOW)
+		mo().then(p, "modulate:a", func() -> void:
+			if is_instance_valid(p):
+				p.queue_free()))
+
+# ------------------------------------------------------------------------------------------------ ALL BONUSES
+# every total: the Lab's part, the Star Chart's part, and both together (the plan's section 5: six stats are shared)
+const BONUS_ROWS := [
+	["Hero damage", "damage", "damage", "lab_ammunition"],
+	["Crit rate", "crit", "crit_rate", "lab_optics"],
+	["Hero health", "hp", "hp_mult", "lab_field_medic"],
+	["Base shield", "shield", "fortress", "lab_shield_cells"],
+	["Base hull", "hull", "fortress", "lab_hull_alloy"],
+	["Ability charge", "ability", "ability_haste", "lab_power_grid"],
+	["Fight coins", "coins", "coins", "lab_salvage"],
+	["Drone damage", "drone", "", "lab_drone_ai"],
+	["Pierce chance", "pierce", "", "lab_ammunition"],
+	["Building effect", "bld", "", "ic_base"],
+	["Core Pulse charge", "pulse", "", "ic_energy"],
+	["Drone fire rate", "drone_rate", "", "tab_drone"],
+	["Patrol loot", "patrol", "", "patrol"],
+	["Crit damage", "", "crit_dmg", "st_crit"],
+	["Fire rate", "", "fire_rate", "st_rate"],
+	["Gem XP", "", "gem_xp", "st_xp"],
+]
+
+func _bonus_sheet() -> void:
+	var fr := UIKit.sheet_frame(self)
+	var layer: Control = fr.layer
+	layer.name = "BonusSheet"
+	var v: VBoxContainer = fr.body
+	v.add_theme_constant_override("separation", 6)
+	UIKit.sheet_head(v, {"title": "All bonuses", "pic": Research.lab_pic(), "pic_px": 48, "pic_col": UIKit.CYAN, "sub": "The Lab and the Star Chart add up."})
+	var lab := Research.bonus(d)
+	var chart := Talents.totals(d)
+	var head := _bonus_row("", "LAB", "CHART", "TOTAL", null, true)
+	v.add_child(head)
+	for row in BONUS_ROWS:
+		var lv: float = float(lab.get(String(row[1]), 0.0)) if String(row[1]) != "" else -1.0
+		var cv: float = float(chart.get(String(row[2]), 0.0)) if String(row[2]) != "" else -1.0
+		if lv <= 0.0 and cv <= 0.0:
+			continue
+		var tot := maxf(lv, 0.0) + maxf(cv, 0.0)
+		v.add_child(_bonus_row(String(row[0]), _pc(lv), _pc(cv), _pc(tot), UIKit.ic(String(row[3]), "ic_lab"), false))
+	var ks := Research.keys(d)
+	if not ks.is_empty():
+		v.add_child(UIKit.title("KEYSTONES", 12, UIKit.SOFT))
+		for k in ks:
+			var kl := UIKit.label("%s: %s" % [Research.node_name(String(k)), Research.node_text(String(k))], 12, UIKit.TEXT)
+			kl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			v.add_child(kl)
+	if v.get_child_count() <= 2:
+		v.add_child(UIKit.label("Nothing yet: research a node.", 13, UIKit.SOFT))
+	var x := UIKit.ghost_button("Close", 13)
+	x.custom_minimum_size = Vector2(0, 40)
+	x.pressed.connect(func(): UIKit.close_sheet(layer))
+	(fr.foot as VBoxContainer).add_child(x)
+
+func _pc(v: float) -> String:
+	if v <= 0.0:   # (nothing from this side: a dash, not "+0%")
+		return "-"
+	var p := v * 100.0
+	return ("+%d%%" % roundi(p)) if absf(p - roundf(p)) < 0.05 else ("+%.1f%%" % p)
+
+func _bonus_row(what: String, a: String, b: String, c: String, pic: Texture2D, head: bool) -> Control:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 8)
+	var t := TextureRect.new()
+	t.custom_minimum_size = Vector2(22, 22)
+	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	t.texture = pic
+	h.add_child(t)
+	var nl := UIKit.label(what, 13, UIKit.TEXT)
+	nl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	nl.clip_text = true
+	h.add_child(nl)
+	var cols := [a, b, c]
+	for i in 3:
+		var s: String = cols[i]
+		var l := UIKit.title(s, 11 if head else 13, UIKit.SOFT if head else (UIKit.GOLD if i == 2 else UIKit.TEXT), HORIZONTAL_ALIGNMENT_RIGHT)
+		l.custom_minimum_size = Vector2(62, 0)
+		h.add_child(l)
+	return h
+
+# ------------------------------------------------------------------------------------------------ drawing the tree
+func _draw_tree() -> void:
+	var z := _pz.zoom
+	var view := Rect2(Vector2.ZERO, _canvas.size).grow(90.0 * z)
+	var breathe := 0.5 + 0.5 * sin(_amb_t * 2.4)
+	# three soft light pools up the branches, and the branch names under them
+	for b in ResearchTree.BRANCH_ORDER:
+		var def: Dictionary = ResearchTree.BRANCHES[b]
+		var col: Color = def.col
+		for i in 3:
+			var c := _pz.to_screen(g2w(Vector2(float(def.x), 1.5 + i * 2.2)))
+			for k in 4:
+				_canvas.draw_circle(c, (260.0 - k * 55.0) * z, Color(col, 0.018))
+		var tp := _pz.to_screen(g2w(Vector2(float(def.x), -0.55)))
+		var fs := maxi(roundi(15.0 * z), 9)
+		_canvas.draw_string(_tfont, tp + Vector2(-150.0, fs * 0.4), String(def.long).to_upper(), HORIZONTAL_ALIGNMENT_CENTER, 300.0, fs, Color(col, 0.75))
+	# the links: behind the nodes
+	for id in ResearchTree.ORDER:
+		for n in node_needs(String(id)):
+			_draw_link(String(n), String(id), z, view)
+	# the nodes
+	for id in ResearchTree.ORDER:
+		var p := _pz.to_screen(wpos(String(id)))
+		if not view.has_point(p):
+			continue
+		_draw_node(String(id), p, z, breathe)
+	_draw_shade()
+
+func _link_pts(a: Vector2, b: Vector2, from_id: String, to_id: String) -> PackedVector2Array:
+	var pts := PackedVector2Array()
+	var ga: Vector2 = ResearchTree.NODES[from_id].at
+	var gb: Vector2 = ResearchTree.NODES[to_id].at
+	var dx := absf(ga.x - gb.x)
+	if dx < 2.2 and to_id != "K3":
+		pts.append(a)
+		pts.append(b)
+		return pts
+	# a long link between branches curves (K3's go up and over the top)
+	var mid := (a + b) * 0.5
+	var bend := Vector2(0.0, -absf(b.x - a.x) * (0.35 if to_id == "K3" else 0.12))
+	var ctrl := mid + bend
+	for i in 17:
+		var t := float(i) / 16.0
+		pts.append(a.lerp(ctrl, t).lerp(ctrl.lerp(b, t), t))
+	return pts
+
+func _draw_link(from_id: String, to_id: String, z: float, view: Rect2) -> void:
+	var a := _pz.to_screen(wpos(from_id))
+	var b := _pz.to_screen(wpos(to_id))
+	if not view.intersects(Rect2(a, Vector2.ZERO).expand(b)):
+		return
+	var a_done := Research.is_done(_r, from_id)
+	var b_st := Research.state(_r, to_id)
+	var col := ResearchTree.col(to_id)
+	var ink := Color(0.5, 0.56, 0.66, 0.16)
+	var w := 2.0 * z
+	if a_done and b_st == "done":
+		ink = Color(col, 0.8)
+		w = 3.5 * z
+	elif a_done:
+		ink = Color(col, 0.32)
+		w = 2.5 * z
+	if b_st == "dark":
+		ink = Color(0.5, 0.56, 0.66, 0.1)
+	# a node just collected: its links light one after another
+	if from_id == _lit_id and _lit_u < 1.0:
+		var kids := ResearchTree.children(from_id)
+		var k := kids.find(to_id)
+		var u := clampf(_lit_u * float(kids.size() + 1) - float(k), 0.0, 1.0)
+		ink = ink.lerp(Color(col.lerp(Color.WHITE, 0.4), 1.0), (1.0 - u) * u * 4.0)
+	var pts := _link_pts(a, b, from_id, to_id)
+	if a_done and b_st == "done":
+		_canvas.draw_polyline(pts, Color(col, 0.12), w * 3.0, true)
+	_canvas.draw_polyline(pts, ink, maxf(w, 1.0), true)
+	# a slow light runs into the running node
+	if String(_r.active) == to_id and _amb_t > 0.0:
+		var t := fmod(_amb_t * 0.45, 1.0)
+		var i := int(t * float(pts.size() - 1))
+		var f := t * float(pts.size() - 1) - float(i)
+		var at := pts[i].lerp(pts[mini(i + 1, pts.size() - 1)], f)
+		_canvas.draw_circle(at, 4.5 * z, Color(col, 0.35))
+		_canvas.draw_circle(at, 2.2 * z, Color(1, 1, 1, 0.9))
+
+func _hex(c: Vector2, r: float) -> PackedVector2Array:
+	var pts := PackedVector2Array()
+	for i in 7:
+		var a := -PI * 0.5 + TAU * float(i) / 6.0
+		pts.append(c + Vector2(cos(a), sin(a)) * r)
+	return pts
+
+func _draw_node(id: String, p: Vector2, z: float, breathe: float) -> void:
+	var st := Research.state(_r, id)
+	var key := ResearchTree.is_key(id)
+	var col := ResearchTree.col(id)
+	var col2 := ResearchTree.col2(id)
+	var r := radius(id) * z
+	if id == _pop_id and _pop_k != 1.0:
+		r *= _pop_k
+	var fade := 1.0
+	if _fresh.has(id) and _lit_u < 1.0:
+		fade = 0.35 + 0.65 * _lit_u
+	var can_pay := st == "open" and Research.why_not_start(d, _r, id) == ""
+	# the glow behind it
+	if st == "ready":
+		for i in 3:
+			_canvas.draw_circle(p, r * (1.5 - i * 0.15) + 4.0 * z * breathe, Color(UIKit.GOLD, 0.07 + 0.05 * breathe))
+	elif st == "done":
+		_canvas.draw_circle(p, r * 1.35, Color(col, 0.10))
+	elif can_pay:
+		_canvas.draw_circle(p, r * 1.3 + 3.0 * z * breathe, Color(col, 0.05 + 0.07 * breathe))
+	# the body
+	var fill := Color(0.03, 0.05, 0.10, 0.96)
+	if st == "done":
+		fill = Color(col.darkened(0.72), 0.97)
+	elif st == "dark":
+		fill = Color(0.02, 0.03, 0.06, 0.95)
+	var rim := Color(0.45, 0.5, 0.6, 0.4)
+	var rw := 2.0 * z
+	match st:
+		"open":
+			rim = Color(col, 0.95)
+			rw = 3.0 * z
+		"running":
+			rim = Color(1, 1, 1, 0.12)
+			rw = 5.0 * z
+		"ready":
+			rim = UIKit.GOLD
+			rw = 4.0 * z
+		"done":
+			rim = col
+			rw = 3.0 * z
+		"dark":
+			rim = Color(0.4, 0.45, 0.55, 0.22)
+	rim.a *= fade
+	if key:
+		var hx := _hex(p, r)
+		_canvas.draw_colored_polygon(hx, fill)
+		if String(ResearchTree.NODES[id].b).length() == 2 and st != "dark" and st != "locked":   # a cross keystone: two colours down the middle
+			var left := PackedVector2Array([hx[3], hx[4], hx[5], hx[0]])
+			var right := PackedVector2Array([hx[0], hx[1], hx[2], hx[3]])
+			_canvas.draw_polyline(left, Color(col, rim.a), rw, true)
+			_canvas.draw_polyline(right, Color(col2, rim.a), rw, true)
+		else:
+			_canvas.draw_polyline(hx, rim, rw, true)
+		if st == "done" or st == "ready":   # a crown of light
+			_canvas.draw_polyline(_hex(p, r + 5.0 * z), Color(rim, 0.35), 1.5 * z, true)
+	else:
+		_canvas.draw_circle(p, r, fill)
+		_canvas.draw_arc(p, r, 0.0, TAU, 48, rim, rw, true)
+	if st == "running":
+		var s := Research.share(_r)
+		_canvas.draw_arc(p, r, -PI * 0.5, -PI * 0.5 + TAU * s, maxi(int(48.0 * s), 3), col, 4.0 * z, true)
+	# the picture
+	var tex := Research.node_pic(id)
+	if tex != null:
+		var ps := r * (1.15 if key else 1.2)
+		var mod := Color.WHITE
+		match st:
+			"locked":
+				mod = Color(UIKit.LOCKED_TINT, 0.75) if key else Color(UIKit.LOCKED_TINT, 0.55)
+			"dark":
+				mod = Color(1, 1, 1, 0.16)
+			"open":
+				mod = Color(1, 1, 1, 0.9)
+		mod.a *= fade
+		_canvas.draw_texture_rect(tex, Rect2(p - Vector2(ps, ps) * 0.5, Vector2(ps, ps)), false, mod)
+	if st == "locked":
+		_lock(p + Vector2(r * 0.62, r * 0.62), z)
+	if st == "done" and not key:   # a small tick
+		var tk := p + Vector2(r * 0.66, r * 0.66)
+		_canvas.draw_circle(tk, 7.0 * z, col)
+		_canvas.draw_polyline(PackedVector2Array([tk + Vector2(-3.5, 0.2) * z, tk + Vector2(-1.0, 2.8) * z, tk + Vector2(3.6, -2.6) * z]), UIKit.INK, 1.8 * z, true)
+	# selected: a white ring
+	if id == _sel:
+		if key:
+			_canvas.draw_polyline(_hex(p, r + 7.0 * z), Color(1, 1, 1, 0.85), 2.0 * z, true)
+		else:
+			_canvas.draw_arc(p, r + 7.0 * z, 0.0, TAU, 48, Color(1, 1, 1, 0.85), 2.0 * z, true)
+	# the words under it (readable from 0.75x; keystones' names always when big enough to read)
+	var fs := roundi((12.0 if key else 11.0) * z)
+	if fs >= 8:
+		var name_ink := Color(UIKit.TEXT, 0.9 if st != "locked" else 0.55)
+		if st == "dark":
+			name_ink = Color(UIKit.SOFT, 0.5)
+		var ty := p.y + r + (8.0 if key else 6.0) * z + fs
+		var nw := (120.0 if key else 84.0) * z   # (a long name takes two lines, never runs into the next node's)
+		var nm := Research.node_name(id)
+		var two := _font.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > nw
+		_canvas.draw_multiline_string(_tfont if key else _font, Vector2(p.x - nw * 0.5, ty), nm, HORIZONTAL_ALIGNMENT_CENTER, nw, fs, 2, name_ink)
+		if two:
+			ty += fs + 1.0
+		var sub := ""
+		var sub_ink := UIKit.SOFT
+		match st:
+			"running":
+				sub = Research.time_text(Research.left_s(_r))
+				sub_ink = UIKit.CYAN
+			"ready":
+				sub = "READY"
+				sub_ink = UIKit.GOLD
+			"dark":
+				sub = "swap" if is_done_pick(Research.pick_taken(_r, id)) else ""   # (the other still running: nothing to swap yet)
+			"open", "done":
+				if not key:
+					sub = _gain_short(id)
+					sub_ink = col if st == "done" else UIKit.SOFT
+		if sub != "" and fs >= 9:
+			_canvas.draw_string(_tfont, Vector2(p.x - 90.0 * z, ty + fs + 2.0 * z), sub, HORIZONTAL_ALIGNMENT_CENTER, 180.0 * z, maxi(fs - 1, 8), sub_ink)
+
+# "+4%" for a step node (only shown once it is open)
+func _gain_short(id: String) -> String:
+	var g := Research.node_gain(id)
+	if not g.has("amt"):
+		return ""
+	return "+%d%%" % roundi(float(g.amt) * 100.0)
+
+func _lock(c: Vector2, z: float) -> void:
+	var ink := Color(0.75, 0.8, 0.9, 0.9)
+	_canvas.draw_circle(c, 8.5 * z, Color(0.02, 0.03, 0.06, 0.95))
+	_canvas.draw_arc(c + Vector2(0, -1.5) * z, 3.2 * z, PI, TAU, 10, ink, 1.6 * z, true)
+	_canvas.draw_rect(Rect2(c + Vector2(-4.2, -1.2) * z, Vector2(8.4, 6.0) * z), ink)
 
 # ------------------------------------------------------------------------------------------------ capture hooks
-func _dbg_tab(i: String = "") -> void:   # CAP_CALL="_dbg_tab|1"
-	if i != "":
-		_tab = int(i)
-	_build_tabs()
-	_fill_list()
+# CAP_CALL="_dbg_at|B-a|1.0|1": select a node, show the map there at that zoom, the bench pulled up (1) or not
+func _dbg_at(id: String = "R", zs: String = "1.0", open_it: String = "0") -> void:
+	if not ResearchTree.NODES.has(id):
+		id = "R"
+	_select(id, false)
+	_pz.show_at(_focus_of(id), float(zs))
+	if open_it == "1":
+		await get_tree().process_frame
+		await get_tree().process_frame
+		_bench_to(true)
 
-func _dbg_info(id: String = "shield_cells") -> void:
-	_info_sheet(id)
+func _dbg_overview() -> void:
+	_pz.show_at(_pz.world_size * 0.5, _pz.min_zoom)
 
-func _dbg_start(id: String = "hull_alloy") -> void:
-	_tab = Research.group_of(id)
-	_build_tabs()
-	_fill_list()
-	await get_tree().process_frame
-	_on_start(id)
+func _dbg_bonuses() -> void:
+	_bonus_sheet()
 
 func _dbg_collect() -> void:
 	_on_collect()
-
-func _dbg_rush() -> void:
-	_on_rush()
-	_on_rush()

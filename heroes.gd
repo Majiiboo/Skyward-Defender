@@ -138,11 +138,14 @@ static func cd_total(save: Dictionary, pulse_cd: float) -> Dictionary:
 	var bs := Base.stats(save)
 	var b := Base.read(save)
 	var fx := Base.theme_bonus_for(bs.on)
-	var ab := float(gs.ability_cd) / (1.0 + float(bs.ability)) * (1.0 - clampf(float(fx.ult), 0.0, 0.6)) / (1.0 + float(Research.bonus(save).ability))
+	var lab := Research.bonus(save)   # the Research Tree: Workshops (every building a little more) and the Core Pulse nodes, as the fight reads them
+	# (one building has the "ability" stat; the fight's _bld_apply multiplies its amount by the Workshops before _ult_cd /= 1 + a)
+	var ab := float(gs.ability_cd) / (1.0 + float(bs.ability) * (1.0 + float(lab.bld))) * (1.0 - clampf(float(fx.ult), 0.0, 0.6)) / (1.0 + float(lab.ability))
 	ab = maxf(ab, float(gs.ability_cd) * ABILITY_FLOOR)   # as battle.gd: the buildings, their themes and the Lab never cut more than half
 	var pm := 1.0
 	for id in bs.on:
-		pm *= 1.0 - clampf(Base.pulse_cut(String(id), maxi(Base.level(b, String(id)), 1)), 0.0, CD_NEW_CAP)
+		pm *= 1.0 - clampf(Base.pulse_cut(String(id), maxi(Base.level(b, String(id)), 1)) * (1.0 + float(lab.bld)), 0.0, CD_NEW_CAP)
+	pm /= 1.0 + float(lab.pulse)
 	pm *= 1.0 - clampf(float(fx.pulse), 0.0, 0.6)
 	if DroneData.unlocked(Turrets.pilot_level(int(save.get("pilot_xp", 0)))):
 		pm *= 1.0 - DroneData.pulse_cut(int(DroneData.read(save).level))   # (the saved level, as the fight reads it; eff_level waits: REVIEW-sweep-data.md)

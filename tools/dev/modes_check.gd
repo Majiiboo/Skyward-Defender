@@ -49,7 +49,7 @@ const BASE_SETS := [
 	["refinery", "radar", "medbay", "plating"],
 ]
 # what is the player s own: a borrowed-kit event week must leave all of it as it was
-const OWN_KEYS := ["hero", "arsenal", "base", "chips", "mastery", "talents", "research", "promotion", "drone", "contracts"]
+const OWN_KEYS := ["hero", "arsenal", "base", "chips", "mastery", "talents", "research", "research_tree", "promotion", "drone", "contracts"]
 # the modes that are not the campaign: their saves have Elite picked on Home (it must not leak into the
 # mode), and after each one a plain fight is started the way Home s PLAY does (it must be the stage again)
 const SPECIAL := ["daily", "bossrush", "horde", "event", "promo", "etrial", "run", "bounty", "lose_bounty"]
