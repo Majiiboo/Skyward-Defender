@@ -19,7 +19,7 @@ It turns the Research Lab into ONE big tree, as you asked. Revised the same day 
   faster drone, more Patrol loot) and **6 keystones** that change how you play.
 - At the top of each branch you **pick one of two keystones** (you can swap later for a fee).
   Three more keystones sit between two branches, high up in both.
-- Everything that works today stays: **one project at a time**, real timers (1 min, 30 min, 4 h, 12 h, 24 h),
+- Everything that works today stays: **one project at a time**, real timers (10 min, 2 h, 8 h, 16 h, 24 h since Rudy 2026-12-04: slower; was 1 min, 30 min, 4 h, 12 h, 24 h),
   **crystals rush**, costs in **coins + Alloy + Plasma Cells** (keystones also take **one Void Core**).
 - **Old saves: exactly the same power.** Lab level 3 of a project becomes that stat's first three nodes. Nothing
   more, nothing less.
@@ -34,7 +34,7 @@ It turns the Research Lab into ONE big tree, as you asked. Revised the same day 
 ### The Research Lab today (research.gd, research_page.gd)
 
 - Opens after stage 12. Eight projects, five levels each (40 levels).
-- One project runs at a time. Level times: 1 min, 30 min, 4 h, 12 h, 24 h.
+- One project runs at a time. Level times: 10 min, 2 h, 8 h, 16 h, 24 h (Rudy 2026-12-04: slower; was 1 min, 30 min, 4 h, 12 h, 24 h).
 - Level prices: 500, 1,500, 4,000, 9,000, 20,000 coins. Levels 2-5 also take Alloy and Cells.
 - Rush: 1 crystal for every 1.5 minutes left (a 24 h level = 960 crystals).
 - Deeper levels give more (weights 1, 1, 2, 3, 4), so Lv.5 gives 11 times the "per". Salvage Crews is flat (3% a level).
@@ -49,7 +49,7 @@ It turns the Research Lab into ONE big tree, as you asked. Revised the same day 
 | Drone Brains | Drone damage +55% |
 | Power Grid | Ability charges 33% faster |
 | Salvage Crews | Fight coins +15% |
-| **All 40 levels** | **280,000 coins, 38,800 Alloy, 5,200 Cells, 13.5 days** |
+| **All 40 levels** | **280,000 coins, 38,800 Alloy, 5,200 Cells, 16.7 days** (was 13.5 before Rudy 2026-12-04: slower) |
 
 ### The Star Chart today (talents.gd, star_chart.gd)
 
@@ -158,7 +158,7 @@ Health, shield and hull each **33%**: today's Field Medicine, Shield Cells and H
 | C5 | Golden Salvage | Fight coins +3% | 5 | C4 + P4 |
 
 Drone **55%**, ability **33%**, coins **15%** (with the root): today's Drone Brains, Power Grid, Salvage Crews.
-The coin nodes keep today's tiers, so the last 6% of coins still costs a 12 h and a 24 h node.
+The coin nodes keep today's tiers, so the last 6% of coins still costs a 16 h and a 24 h node.
 
 **Step nodes between two branches (new kinds)**
 
@@ -216,12 +216,12 @@ Every new kind is new power on top of today and is measured before it ships. Non
 | Rule | Plan |
 |---|---|
 | Projects at once | **One**, as today |
-| Tiers (time, coins, parts) | 1: 1 min, 500. 2: 30 min, 1,500, 150 Alloy + 15 Cells. 3: 4 h, 4,000, 500 + 60. 4: 12 h, 9,000, 1,400 + 175. 5: 24 h, 20,000, 2,800 + 400 (today's prices) |
-| Keystones | Tier 4 (12 h, 9,000 coins, 1,400 Alloy + 175 Cells) + **1 Void Core** each |
-| Old part (40 nodes) | 280,000 coins, 38,800 Alloy, 5,200 Cells, 13.5 days: exactly today |
-| New part (10 nodes + 6 keystones) | 106,500 coins, 16,150 Alloy, 2,000 Cells, 6 Void Cores, about 5.6 days |
-| All | about 386,500 coins, 55,000 Alloy, 7,200 Cells, 6 Cores, about 19 days of lab time |
-| Rush | As today: 1 crystal for every 1.5 minutes left, at least 2, asks twice. All nodes about 18,300 crystals: money buys speed, never the ceiling |
+| Tiers (time, coins, parts) | 1: 10 min, 500. 2: 2 h, 1,500, 150 Alloy + 15 Cells. 3: 8 h, 4,000, 500 + 60. 4: 16 h, 9,000, 1,400 + 175. 5: 24 h, 20,000, 2,800 + 400 (today's prices) |
+| Keystones | Tier 4 (16 h, 9,000 coins, 1,400 Alloy + 175 Cells) + **1 Void Core** each |
+| Old part (40 nodes) | 280,000 coins, 38,800 Alloy, 5,200 Cells, about 16.7 days (today's times; 13.5 days before Rudy 2026-12-04: slower) |
+| New part (10 nodes + 6 keystones) | 106,500 coins, 16,150 Alloy, 2,000 Cells, 6 Void Cores, about 7.8 days (was 5.6) |
+| All | about 386,500 coins, 55,000 Alloy, 7,200 Cells, 6 Cores, about 24.5 days of lab time (was 19) |
+| Rush | As today: 1 crystal for every 1.5 minutes left, at least 2, asks twice. All nodes about 23,500 crystals (was 18,300): money buys speed, never the ceiling |
 | Opens | After stage 12, as today |
 | Open means | Every node it needs is done |
 | Choice | The order everywhere, and one real choice of two at each branch top |
@@ -326,8 +326,8 @@ that each stat is **exactly** what it was (not lower, not higher).
 
 | Player | What changes for him |
 |---|---|
-| Light (about 20 min a day, 1-2 visits) | The old part has the same 8 four-hour nodes as today, so his calendar does not get longer. The new part is mostly 12 h nodes, which suit one visit a day |
-| Regular (about 1 h a day) | Same as today for the old part; the new part adds about 5.6 days of lab time |
+| Light (about 20 min a day, 1-2 visits) | The old part has the same 8 tier-3 nodes as today (8 h each since Rudy 2026-12-04: slower; were 4 h), so the tree adds nothing to his calendar beyond that change. The new part is mostly 16 h nodes, which suit one visit a day |
+| Regular (about 1 h a day) | Same as today for the old part (16.7 days since 2026-12-04); the new part adds about 7.8 days of lab time (was 5.6) |
 | Heavy (crystals) | Reaches keystones first; crystals buy time only |
 
 The old part prices each percent exactly as today, so income from coin nodes comes no earlier than today.
@@ -415,7 +415,7 @@ Taken:
   becomes the stat's nodes 1..k and nothing else; the test checks "exactly equal". (The suggested paid-spend +
   legacy-bonus fix is not needed with this mapping.)
 - Coins, crit and hero health had become cheap and early. The old part now keeps today's tier for every level, so
-  each stat still needs its 12 h and 24 h nodes.
+  each stat still needs its tier-4 and tier-5 nodes (16 h and 24 h since 2026-12-04; were 12 h and 24 h).
 - Not a real maze. Now: almost every node opens two, almost every node from the middle up needs two, four step
   nodes cross branches, three different shapes, and a real keystone pick at each branch top.
 - Only today's eight stats. Added five new kinds (pierce, buildings, Core Pulse, drone fire rate, Patrol loot),
@@ -433,7 +433,7 @@ Taken:
 - A fresh tree now suggests the root.
 - Locked keystones show name and picture, locked step nodes their stat icon.
 - Void Cores: 1 per keystone, counted in economy_check first, Cells as the fallback.
-- Light player: the old part keeps 8 four-hour nodes, as today.
+- Light player: the old part keeps its 8 tier-3 nodes, as today (8 h each since 2026-12-04; were 4 h).
 
 Not taken:
 - "heroes.gd's shown ability power does not apply the floor": it does (heroes.gd line 130). The other half of that

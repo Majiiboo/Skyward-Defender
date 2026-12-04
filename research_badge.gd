@@ -109,14 +109,14 @@ func refresh() -> void:
 	_mode = mode
 	_share = share
 	if _tag != null:
-		_tag.text = "LAB" if left < 0 else ("DONE" if left == 0 else Research.time_text(left))
+		_tag.text = "LAB" if left < 0 else ("READY" if left == 0 else Research.time_text(left))
 		_tag.add_theme_color_override("font_color", UIKit.GOLD if left == 0 else (UIKit.CYAN if left > 0 else UIKit.SOFT))
 	if _line != null:
 		if left < 0:
 			_line.text = "The bench is free" if Research.can_start_any(s) else "Slow, lasting upgrades"
 			_line.add_theme_color_override("font_color", UIKit.SOFT)
 		elif left == 0:
-			_line.text = "%s is done: collect it" % Research.node_name(String(r.active))
+			_line.text = "%s is ready: collect it" % Research.node_name(String(r.active))
 			_line.add_theme_color_override("font_color", UIKit.GOLD)
 		else:
 			_line.text = "%s  ·  %s left" % [Research.node_name(String(r.active)), Research.time_text(left)]

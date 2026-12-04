@@ -10,7 +10,8 @@ const MotionT := preload("res://motion.gd")   # the Motion autoload's script: it
 #     COLLECT; while busy the running node and a dark RUSH, tap twice); pulled up, what it gives, the parts it takes
 #     (red when short), what it needs, the keystone swap.
 # Node states: locked (dark, padlock, the stat's picture), open (lit rim; breathes when it can be paid), running (a
-# ring fills, time under it), ready (gold, breathes), done (full colour, its links glow), and the keystone not picked
+# ring fills, time under it), ready (gold, breathes), done (green rim and a green check badge top-right, its links
+# glow; Rudy 2026-12-04), and the keystone not picked
 # (dark, "swap"). The page has no bottom bar (its own scene): the map gets the screen.
 # Pictures: Luna's tree art is not painted yet; the nodes use the lab's own pictures (Research.node_pic loads
 # tree/*.png once they exist) in frames and links drawn here (rings and lines only, no painted art).
@@ -31,6 +32,14 @@ const R_ROOT := 40.0
 const TAP_ZOOM := 0.75            # under this a tap zooms in on that spot; from it a tap selects a node
 const OPEN_ZOOM := 1.0
 const RED := UIKit.RED
+# DONE (Rudy 2026-12-04: finished nodes must be unmistakable): a solid green badge with a white check at the top-right
+# of every done node (keystones too; the padlock keeps the bottom-right), a green body with a double green ring (an
+# open node is one ring on a dark body, so an open Support node no longer reads as done), "Done" in green on the bench.
+# A deep, saturated green, apart from the Support branch's pale green (ResearchTree.BRANCHES C).
+const DONE_GREEN := Color(0.13, 0.86, 0.33)       # the rim, the words
+const DONE_FILL := Color(0.07, 0.66, 0.25)        # the badge (a white check reads on it)
+const DONE_BADGE := 12.0                          # the badge's radius in world units ...
+const DONE_BADGE_MIN := 6.5                       # ... never under this on screen (the zoomed-out overview)
 const BENCH_STRIP := 88.0         # the collapsed bench's height (above the safe area)
 
 var d := {}
@@ -421,11 +430,11 @@ func _paint_bench() -> void:
 	if st == "running":
 		line = "%s left" % Research.time_text(Research.left_s(_r))
 	elif st == "ready":
-		line = "Done: collect it"
+		line = "Ready: collect it"
 	elif st == "done":
-		line = Research.node_text(id) + "  ·  yours"
+		line = "Done  ·  " + Research.node_text(id)
 	_b_line.text = line
-	_b_line.add_theme_color_override("font_color", UIKit.GOLD if st == "ready" else (UIKit.CYAN if st == "running" else UIKit.SOFT))
+	_b_line.add_theme_color_override("font_color", UIKit.GOLD if st == "ready" else (UIKit.CYAN if st == "running" else (DONE_GREEN if st == "done" else UIKit.SOFT)))
 	# the button
 	UIKit.clear(_b_slot)
 	_rush = null
@@ -546,7 +555,12 @@ func _paint_all() -> void:
 		_coin_l.text = UIKit.num(int(d.get("coins", 0)))
 	var left := Research.left_s(_r)
 	_chip.visible = left >= 0
-	_chip.text = ("DONE" if left == 0 else Research.time_text(left)) if left >= 0 else ""
+	_chip.text = ("READY" if left == 0 else Research.time_text(left)) if left >= 0 else ""
+	var chip_ink := UIKit.GOLD if left == 0 else UIKit.CYAN   # ready is gold everywhere (the node, COLLECT, the Home badge)
+	for st in ["normal", "hover", "pressed", "focus"]:
+		_chip.add_theme_stylebox_override(st, UIKit.pill(Color(chip_ink, 0.16), 14, Vector2(10, 4)))
+	for k in ["font_color", "font_hover_color", "font_pressed_color"]:
+		_chip.add_theme_color_override(k, chip_ink)
 	if left > 0:
 		if _timer.is_stopped():
 			_timer.start()
@@ -935,13 +949,13 @@ func _draw_node(id: String, p: Vector2, z: float, breathe: float) -> void:
 		for i in 3:
 			_canvas.draw_circle(p, r * (1.5 - i * 0.15) + 4.0 * z * breathe, Color(UIKit.GOLD, 0.07 + 0.05 * breathe))
 	elif st == "done":
-		_canvas.draw_circle(p, r * 1.35, Color(col, 0.10))
+		_canvas.draw_circle(p, r * 1.35, Color(DONE_GREEN, 0.12))
 	elif can_pay:
 		_canvas.draw_circle(p, r * 1.3 + 3.0 * z * breathe, Color(col, 0.05 + 0.07 * breathe))
 	# the body
 	var fill := Color(0.03, 0.05, 0.10, 0.96)
-	if st == "done":
-		fill = Color(col.darkened(0.72), 0.97)
+	if st == "done":   # a green body on every branch (review: on Support an open node's pale green rim read as done)
+		fill = Color(DONE_FILL.darkened(0.62), 0.97)
 	elif st == "dark":
 		fill = Color(0.02, 0.03, 0.06, 0.95)
 	var rim := Color(0.45, 0.5, 0.6, 0.4)
@@ -957,15 +971,15 @@ func _draw_node(id: String, p: Vector2, z: float, breathe: float) -> void:
 			rim = UIKit.GOLD
 			rw = 4.0 * z
 		"done":
-			rim = col
-			rw = 3.0 * z
+			rim = DONE_GREEN
+			rw = 3.5 * z
 		"dark":
 			rim = Color(0.4, 0.45, 0.55, 0.22)
 	rim.a *= fade
 	if key:
 		var hx := _hex(p, r)
 		_canvas.draw_colored_polygon(hx, fill)
-		if String(ResearchTree.NODES[id].b).length() == 2 and st != "dark" and st != "locked":   # a cross keystone: two colours down the middle
+		if String(ResearchTree.NODES[id].b).length() == 2 and st != "dark" and st != "locked" and st != "done":   # a cross keystone: two colours down the middle (done: all green)
 			var left := PackedVector2Array([hx[3], hx[4], hx[5], hx[0]])
 			var right := PackedVector2Array([hx[0], hx[1], hx[2], hx[3]])
 			_canvas.draw_polyline(left, Color(col, rim.a), rw, true)
@@ -973,10 +987,12 @@ func _draw_node(id: String, p: Vector2, z: float, breathe: float) -> void:
 		else:
 			_canvas.draw_polyline(hx, rim, rw, true)
 		if st == "done" or st == "ready":   # a crown of light
-			_canvas.draw_polyline(_hex(p, r + 5.0 * z), Color(rim, 0.35), 1.5 * z, true)
+			_canvas.draw_polyline(_hex(p, r + 5.0 * z), Color(rim, 0.6 if st == "done" else 0.35), (1.8 if st == "done" else 1.5) * z, true)
 	else:
 		_canvas.draw_circle(p, r, fill)
 		_canvas.draw_arc(p, r, 0.0, TAU, 48, rim, rw, true)
+		if st == "done":   # a second ring outside: done is a double ring on a green body, open a single ring on a dark one
+			_canvas.draw_arc(p, r + 5.0 * z, 0.0, TAU, 48, Color(DONE_GREEN, 0.6 * fade), maxf(1.8 * z, 1.0), true)
 	if st == "running":
 		var s := Research.share(_r)
 		_canvas.draw_arc(p, r, -PI * 0.5, -PI * 0.5 + TAU * s, maxi(int(48.0 * s), 3), col, 4.0 * z, true)
@@ -996,10 +1012,8 @@ func _draw_node(id: String, p: Vector2, z: float, breathe: float) -> void:
 		_canvas.draw_texture_rect(tex, Rect2(p - Vector2(ps, ps) * 0.5, Vector2(ps, ps)), false, mod)
 	if st == "locked":
 		_lock(p + Vector2(r * 0.62, r * 0.62), z)
-	if st == "done" and not key:   # a small tick
-		var tk := p + Vector2(r * 0.66, r * 0.66)
-		_canvas.draw_circle(tk, 7.0 * z, col)
-		_canvas.draw_polyline(PackedVector2Array([tk + Vector2(-3.5, 0.2) * z, tk + Vector2(-1.0, 2.8) * z, tk + Vector2(3.6, -2.6) * z]), UIKit.INK, 1.8 * z, true)
+	if st == "done":
+		_done_badge(p + Vector2(r * 0.7, -r * 0.7), z, fade)
 	# selected: a white ring
 	if id == _sel:
 		if key:
@@ -1033,7 +1047,7 @@ func _draw_node(id: String, p: Vector2, z: float, breathe: float) -> void:
 			"open", "done":
 				if not key:
 					sub = _gain_short(id)
-					sub_ink = col if st == "done" else UIKit.SOFT
+					sub_ink = DONE_GREEN if st == "done" else UIKit.SOFT
 		if sub != "" and fs >= 9:
 			_canvas.draw_string(_tfont, Vector2(p.x - 90.0 * z, ty + fs + 2.0 * z), sub, HORIZONTAL_ALIGNMENT_CENTER, 180.0 * z, maxi(fs - 1, 8), sub_ink)
 
@@ -1043,6 +1057,15 @@ func _gain_short(id: String) -> String:
 	if not g.has("amt"):
 		return ""
 	return "+%d%%" % roundi(float(g.amt) * 100.0)
+
+# a done node's badge: a solid green disc with a dark edge (it stands off the node) and a thick white check
+func _done_badge(c: Vector2, z: float, fade: float) -> void:
+	var br := maxf(DONE_BADGE * z, DONE_BADGE_MIN)
+	_canvas.draw_circle(c, br + maxf(2.0 * z, 1.2), Color(0.01, 0.03, 0.05, 0.92 * fade))
+	_canvas.draw_circle(c, br, Color(DONE_FILL, fade))
+	_canvas.draw_arc(c, br, 0.0, TAU, 32, Color(DONE_GREEN.lightened(0.25), 0.9 * fade), maxf(1.2 * z, 1.0), true)
+	var pts := PackedVector2Array([c + Vector2(-0.48, 0.02) * br, c + Vector2(-0.13, 0.38) * br, c + Vector2(0.50, -0.36) * br])
+	_canvas.draw_polyline(pts, Color(1, 1, 1, fade), maxf(0.26 * br, 1.6), true)
 
 func _lock(c: Vector2, z: float) -> void:
 	var ink := Color(0.75, 0.8, 0.9, 0.9)

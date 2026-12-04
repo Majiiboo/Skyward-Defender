@@ -15,7 +15,7 @@ extends RefCounted
 #      shared evenly by every hero of that rarity (him included)
 #   3  one wanted hero, Rare or above, changed any time; it applies to every beacon, the tags and the bonus
 #   4  the weekly event's FEATURED hero: his even share is doubled for the week
-#   5  the LUCK COUNTER: every 50 opens (an open-10 counts as 10) pays a Legendary result of 25 shards, on top;
+#   5  the LUCK COUNTER: every 100 opens (an open-10 counts as 10; was 50 before 2026-12-04) pays a Legendary result of 25 shards, on top;
 #      it never resets
 #   6  the odds shown are per hero with rules 1-4 applied (odds()), so the screen is always true
 # The gift hero (Sparks) is never dealt shards while the first boss still holds him.
@@ -27,13 +27,14 @@ extends RefCounted
 # today, "b10": open-10s bought today}.
 
 const KINDS := ["beacon", "beacon_e", "beacon_l"]
-# one open: [rarity 1..5, chance %, shards]
-const SINGLE := [[1, 40, 8], [2, 30, 6], [3, 20, 6], [4, 8, 5], [5, 2, 5]]
-# the open-10's bonus result: always Rare or better
-const BONUS := [[3, 60, 12], [4, 34, 10], [5, 6, 8]]
+# one open: [rarity 1..5, chance %, shards]. Rudy 2026-12-04: Legendary and Epic rarer (was 40/30/20/8/2: Legendary
+# halved, Epic a third less, the rest to Common and Rare); the luck counter below now comes every 100 opens (was 50)
+const SINGLE := [[1, 42, 8], [2, 30, 6], [3, 22, 6], [4, 5, 5], [5, 1, 5]]
+# the open-10's bonus result: always Rare or better (Rudy 2026-12-04: was Rare 60 / Epic 34 / Legendary 6)
+const BONUS := [[3, 74, 12], [4, 23, 10], [5, 3, 8]]
 const TAG := {"beacon_e": 4, "beacon_l": 5}   # a tagged beacon: its rarity
 const TAG_SHARDS := 15
-const LUCK_EVERY := 50
+const LUCK_EVERY := 100   # Rudy 2026-12-04: Legendary rarer. Was 50: the counter paid ~85-90% of Legendary shards, so halving the odds alone slowed Ember only ~10%
 const LUCK_SHARDS := 25
 const WANTED_SHARE := 0.5
 const WANTED_FROM := 3   # the wanted hero is Rare or above
@@ -75,7 +76,7 @@ static func tag_text(kind: String) -> String:
 static func tag_color(kind: String) -> Color:
 	return Heroes.RARITIES[int(TAG.get(kind, 1)) - 1].color
 
-# opens to the next luck result (1..50): "Legendary in 23"
+# opens to the next luck result (1..LUCK_EVERY): "Legendary in 23"
 static func luck_left(save: Dictionary) -> int:
 	return LUCK_EVERY - int(state(save).opens) % LUCK_EVERY
 

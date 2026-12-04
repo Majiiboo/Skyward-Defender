@@ -14,7 +14,7 @@ It replaces part of SCRAP-ECONOMY-PLAN.md (see "What changes" in section 2).
 - **Shards come from Recruit Beacons.** A beacon is a one-use item that only gives hero shards.
   Open one, or open ten at once for a better deal and a sure Rare-or-better extra result.
   Some beacons carry a tag ("Epic" or "Legendary"): 15 shards of that rarity, no luck involved.
-  A luck counter pays a Legendary result every 50 opens. The odds are always shown.
+  A luck counter pays a Legendary result every 100 opens (was 50 before Rudy 2026-12-04: Legendary rarer). The odds are always shown.
 - **One wanted hero.** You pick one hero (Rare or above). Half of the results of his rarity go to him.
 - **Rarity means how rare a hero is to find.** A rarer hero also has a small edge that shrinks:
   a Legendary arrives with +13%, down to +5% at the top. A fully built Common hero still beats every planet.
@@ -422,17 +422,17 @@ All three use the same icon; a tagged one carries a small coloured tag. During t
 
 | Result | Chance | Shards |
 |---|---|---|
-| A Common hero | 40% | 8 |
+| A Common hero | 42% | 8 |
 | An Uncommon hero | 30% | 6 |
-| A Rare hero | 20% | 6 |
-| An Epic hero | 8% | 5 |
-| A Legendary hero | 2% | 5 |
+| A Rare hero | 22% | 6 |
+| An Epic hero | 5% | 5 |
+| A Legendary hero | 1% | 5 |
 
-About 6.7 shards an open on average.
+About 6.8 shards an open on average. (Rudy 2026-12-04: Legendary and Epic rarer; was 40 / 30 / 20 / 8 / 2.)
 
 ### Open 10 at once
 
-- Ten results, plus a **bonus result that is always Rare or better**: Rare 60% (12 shards), Epic 34% (10), Legendary 6% (8).
+- Ten results, plus a **bonus result that is always Rare or better**: Rare 74% (12 shards), Epic 23% (10), Legendary 3% (8) (was 60 / 34 / 6 before 2026-12-04).
 - Bought with crystals, ten cost the price of nine. So ten at once is always better than ten singles.
 
 ### The rules, one line each
@@ -441,7 +441,7 @@ About 6.7 shards an open on average.
 2. **Who gets a Rare, Epic or Legendary result:** half goes to your wanted hero if he is of that rarity; the other half is shared evenly by every hero of that rarity, him included. With 4 Rares he gets 62.5% of Rare results; with 2 Epics, 75%.
 3. **One wanted hero**, any hero of Rare or above. Change him any time. The rule applies to every beacon, tagged beacons and the bonus result.
 4. **Featured hero** (weekly event only): his even share of his rarity is doubled for the week.
-5. **Luck counter:** every 50 opens (an open-10 counts as 10) pays a Legendary result of 25 shards. It never resets, also not when a Legendary drops by luck (a fixed interval, like the pod counters). Shown on the beacon: "Legendary in 23".
+5. **Luck counter:** every 100 opens (an open-10 counts as 10; was 50 before Rudy 2026-12-04: Legendary rarer) pays a Legendary result of 25 shards. It never resets, also not when a Legendary drops by luck (a fixed interval, like the pod counters). Shown on the beacon: "Legendary in 23".
 6. **Odds shown** before every open are per hero, with rules 1-4 already applied, so the screen is always true. (Google Play rule for paid random items, and the fair thing to do.)
 
 ### Where beacons come from (the light player, 20 minutes a day)
@@ -484,7 +484,7 @@ Legendary shards, week by week (Ember gets all of them, he is the only Legendary
 | 13 | 182 | 18 + 3 | 3 = 75 | + event week 13 = 60 | **156** |
 | 15 | 198 | 20 + 3 | 4 at opens 200 = 100 | 60 | **183** |
 
-So the first Legendary comes at about **week 14**. It leans on the event's top tier: if a light player cannot reach it,
+So the first Legendary came at about **week 14** with the first numbers. **Since 2026-12-04 (Legendary rarer: odds halved, luck counter every 100 opens) the table reads: by luck about half, the counter 1 result (25) to opens 200, 2 after; week 13 about 96, week 15 about 97, week 21 about 154: about week 22.** The tagged beacons (events, Expedition 4) are now most of his shards. It leans on the event's top tier: if a light player cannot reach it,
 it slips to about week 25. That is checked in step 8.
 
 A player who saves crystals for open-10s (34 a day = one open-10 every 2 weeks) is a few weeks faster.

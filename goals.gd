@@ -35,7 +35,7 @@ static func next(save: Dictionary) -> Dictionary:
 		if not early.is_empty():
 			return early
 	if Research.ready(save):   # a finished project (Research): collect it
-		return {"text": "Research is done: collect it", "go": [], "scene": "res://research_page.tscn"}
+		return {"text": "Research is ready: collect it", "go": [], "scene": "res://research_page.tscn"}
 	if Season.claimable(save):
 		return {"text": "Season rewards are waiting", "go": [], "scene": "res://season_page.tscn"}
 	for ca in StageData.AREAS.size():   # a planet's star chest (Campaign)
