@@ -341,6 +341,16 @@ var _wave_t := -1.0                # the wave timer: seconds left before the nex
 var _wave_t_max := 0.0             # its length on this stage (0 = no timer)
 var _wave_armed := false           # the timer has started for this wave
 const SMALL_GLOW_AT := 34.0          # enemies drawn smaller than this get a soft light behind them
+# TOUGHER BUGS GLOW RED (Rudy 2026-12-03): in an Elite stage, an Expedition elite fight, a Champion stop and an
+# Enraged pack every bug is tougher than usual, and each gets a soft red light behind its own picture, pulsing
+# gently (_draw_tough_glow), so the player sees it at a glance. No text; one batched picture a bug; ordinary
+# fights look as before. Worked out once a fight (_tough_fight), read every frame.
+var _tough_glow := false
+const TOUGH_GLOW_COL := Color(1.0, 0.16, 0.1)
+const TOUGH_GLOW_A := 0.45        # how strong at its faintest; the pulse adds up to TOUGH_GLOW_PULSE on top
+const TOUGH_GLOW_PULSE := 0.25
+const TOUGH_GLOW_R := 0.66        # its radius, against the size the bug is drawn at (a little past the body: a rim)
+const TOUGH_GLOW_KEY := 20        # Backdrop._glow picture: each of its discs 20 / 250 strong (fades all the way out: no hard disc)
 var _outro_t := -1.0              # >= 0: stage won, the closing flight is playing
 var _outro_lift := -1.0           # when (in _outro_t) he lifted off
 var _press := {}                 # finger down: {pos, t, moved} (long-press on a turret shows its range)
@@ -559,6 +569,7 @@ func _ready() -> void:
 	for n in ["hive_hatchling"]:
 		_tex[n] = load("res://enemies/%s.png" % n)
 	_load()
+	_tough_glow = _tough_fight()   # (a red light behind tougher bugs: TOUGHER BUGS GLOW RED)
 	_build_ui()
 	_start_stage()
 
@@ -1171,7 +1182,7 @@ func _make_enemy(id: String, pos: Vector2) -> Dictionary:
 	var def: Dictionary = StageData.ENEMIES[id]
 	var e := {"id": next_enemy_id, "type": id, "pos": pos,
 		"hp": float(def.hp) * _hp_mult() * (1.0 if StageData.is_boss(id) else _wave_hp * _crowd(CROWD_HP)), "hp_max": float(def.hp) * _hp_mult() * (1.0 if StageData.is_boss(id) else _wave_hp * _crowd(CROWD_HP)),
-		"speed": float(def.speed) * StageData.speed_mult(stage) * _bug_speed * _wave_speed, "r": float(def.size) * 0.4, "ph": rng.randf() * TAU,
+		"speed": float(def.speed) * StageData.speed_mult(stage) * _bug_speed * _wave_speed, "r": float(def.get("hit_size", def.size)) * 0.4, "ph": rng.randf() * TAU,   # (hit_size: a picture made bigger keeps its old hit circle)
 		"state": "fly", "t": 0.0, "vel": Vector2.ZERO, "fire_t": rng.randf_range(1.0, 2.5), "lay_t": 3.0, "laying": 0.0,
 		"dart_t": rng.randf_range(0.3, 1.0), "dart_vx": 0.0, "dodge_v": 0.0, "dodge_cd": 0.0, "feinted": false}
 	next_enemy_id += 1
@@ -6738,6 +6749,24 @@ func _p2_shot(c: CanvasItem, name: String, eb: Dictionary, w: float, anchor: flo
 	c.draw_texture_rect(t, Rect2(-w * 0.5, -h * anchor, w, h), false)
 	c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
+# TOUGHER BUGS GLOW RED: is this fight one where every bug is tougher than usual? An Elite stage, or in an
+# Expedition an elite fight, a Champion stop or an Enraged pack (Runs.raged).
+func _tough_fight() -> bool:
+	if _preview:
+		return false
+	if elite:
+		return true
+	return run_mode and (_run_kind() == "elite" or _run_kind() == "champ" or (_run_kind() == "fight" and Runs.raged(_run)))
+
+# the red light itself: one soft picture (Backdrop's glow, which batches with its neighbours), pulsing slowly,
+# each bug on its own beat (its phase). `drawn` = the size its picture is drawn at.
+func _draw_tough_glow(e: Dictionary, drawn: float, a: float) -> void:
+	var pulse: float = 0.5 + 0.5 * sin(time_alive * 2.6 + float(e.ph))
+	var r: float = drawn * TOUGH_GLOW_R * (1.0 + 0.05 * pulse)
+	var half: float = r * (Backdrop.GLOW_PX * 0.5) / (Backdrop.GLOW_PX * 0.5 - 1.0)
+	draw_texture_rect(Backdrop._glow(TOUGH_GLOW_KEY), Rect2(e.pos.x - half, e.pos.y - half, half * 2.0, half * 2.0), false,
+		Color(TOUGH_GLOW_COL.r, TOUGH_GLOW_COL.g, TOUGH_GLOW_COL.b, (TOUGH_GLOW_A + TOUGH_GLOW_PULSE * pulse) * a))
+
 func _draw_enemy(e: Dictionary) -> void:
 	if e.type == "crate":   # a supply drop
 		_draw_crate(e)
@@ -6812,6 +6841,8 @@ func _draw_enemy(e: Dictionary) -> void:
 	# small enemy, one batched dot (Backdrop.dot), so the silhouette stands out without a new picture
 	if size < SMALL_GLOW_AT and not is_bs and a > 0.05:
 		Backdrop.dot(self, e.pos, size * 0.95, Color(0.55, 0.8, 1.0, 0.11 * a))
+	if _tough_glow and a > 0.05:   # TOUGHER BUGS GLOW RED: behind the picture, so it shows as a rim round the body
+		_draw_tough_glow(e, size * ((0.68 if e.get("mini", false) else 0.9) if is_bs and e.type != "thornwing" else 1.0), a)
 	if e.type == "thornwing":   # the Hive's mini-boss (THORNWING block)
 		_thorn_draw(e, size, a, bright)
 	elif e.type == "hive_mother":
@@ -11108,6 +11139,7 @@ const THORN_STEP := 0.26          # radians between two spines of a fan (about 1
 static var THORN_SPINE_DMG := 0.6     # a spine's hit, against an ordinary boss shot (GOO_DMG)   (SIM_THORN_SPINE_DMG)
 static var THORN_WALL_SPEED := 72.0   # px a second down the sky; angry x THORN_WALL_RAGE           (SIM_THORN_WALL_SPEED)
 const THORN_WALL_RAGE := 1.2
+const THORN_HOVER_DROP := 28.0    # it hovers this much lower than other bosses: drawn at size 120 (was 104) its tail reached the boss bar
 const THORN_GAP := 124.0          # the gap's width (the hero is about 28 wide)
 const THORN_WALL_H := 28.0        # how thick the mist is
 const THORN_GAP_EDGE := 100.0     # the gap's middle stays this far from either side of the screen
@@ -11709,7 +11741,7 @@ func _boss_move(e: Dictionary, def: Dictionary, delta: float, live: Array) -> vo
 		_boss_enter_step(e, delta)
 		return
 	var enraged: bool = e.hp < e.hp_max * 0.5
-	var hover_y := 210.0 + (80.0 if enraged else 0.0)
+	var hover_y := 210.0 + (80.0 if enraged else 0.0) + (THORN_HOVER_DROP if e.type == "thornwing" else 0.0)   # (the Thornwing: a little lower, so its long tail stays clear of the boss bar)
 	if e.pos.y < hover_y:
 		e.pos.y += e.speed * delta
 	else:

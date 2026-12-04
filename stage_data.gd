@@ -143,7 +143,7 @@ const ENEMIES := {
 	# that drifts down the sky with one gap to fly through (battle.gd THORNWING block). Until Luna's own pieces
 	# come (brief: Desktop "Luna to-do 3 Dec/2 hive mini-boss"), the fight draws it from the Diver's pieces and
 	# the Hive Mother's claws, much bigger; "tex_stand_in" is the picture menus show until enemies/thornwing.png exists.
-	"thornwing": {"tex": "res://enemies/thornwing.png", "tex_stand_in": "res://enemies/diver.png", "name": "Thornwing", "size": 104.0, "hp": 70.0, "speed": 24.0, "move": "boss",
+	"thornwing": {"tex": "res://enemies/thornwing.png", "tex_stand_in": "res://enemies/diver.png", "name": "Thornwing", "size": 120.0, "hit_size": 104.0, "hp": 70.0, "speed": 24.0, "move": "boss",
 		"xp_tier": 2, "coins": 24, "traits": ["boss"], "base_dmg": 0.0,
 		"intro": "Spits venom spines and walls of poison: fly through the gap! Hit it as it rears."},
 	# spore pod from a dying Drifter: drifts down slowly; shoot it or it chips the shield
