@@ -2,7 +2,7 @@ class_name Research
 extends RefCounted
 # THE RESEARCH LAB (2026-11-10), ONE TREE since 2026-12-04 (RESEARCH-TREE-PLAN.md; the nodes are in
 # research_tree.gd). Slow, permanent upgrades that run on REAL time: start a node, come back when it is done,
-# collect it, start the next. One runs at a time. A node's tier sets its time and price (1 min .. 24 h; coins,
+# collect it, start the next. One runs at a time. A node's tier sets its time and price (10 min .. 24 h; coins,
 # and from tier 2 Alloy and Cells; a keystone also takes one Void Core). Crystals finish a node at once (1 crystal
 # for every RUSH_MIN minutes left). A node opens once every node it needs is done.
 # Opens once stage RESEARCH_FROM is cleared.
@@ -13,12 +13,12 @@ extends RefCounted
 
 const RESEARCH_FROM := 12
 const MAX_LEVEL := 5
-const TIME_S := [60, 1800, 14400, 43200, 86400]            # seconds for tier 1..5: 1 min, 30 min, 4 h, 12 h, 24 h (Rudy 2026-11-30)
+const TIME_S := [600, 7200, 28800, 57600, 86400]          # seconds for tier 1..5: 10 min, 2 h, 8 h, 16 h, 24 h (Rudy 2026-12-04: slower; tiers 1-2 of every branch were done by stage 15. Was 1 min, 30 min, 4 h, 12 h, 24 h)
 const COST := [500, 1500, 4000, 9000, 20000]             # coins for tier 1..5
 # THE LAB IS BUILT FROM ALLOY AND CELLS (2026-12-02, REVIEW-materials.md): tiers 2..5 also take Alloy Scrap and
 # Plasma Cells, on top of the coins. The 40 old nodes take 38,800 Alloy and 5,200 Cells, exactly the old Lab.
 const PARTS := [{}, {"alloy": 150, "cell": 15}, {"alloy": 500, "cell": 60}, {"alloy": 1400, "cell": 175}, {"alloy": 2800, "cell": 400}]
-const RUSH_MIN := 1.5                                    # minutes one crystal buys (24 h = 960 crystals, 1 min = 2)
+const RUSH_MIN := 1.5                                    # minutes one crystal buys (24 h = 960 crystals, 10 min = 7)
 const RUSH_FLOOR := 2
 # today's eight Lab projects: the "old" nodes are their levels. "per" = what one level weighs; "stat" = the fight's key
 const PROJECTS := {

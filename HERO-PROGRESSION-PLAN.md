@@ -422,17 +422,17 @@ All three use the same icon; a tagged one carries a small coloured tag. During t
 
 | Result | Chance | Shards |
 |---|---|---|
-| A Common hero | 40% | 8 |
+| A Common hero | 42% | 8 |
 | An Uncommon hero | 30% | 6 |
-| A Rare hero | 20% | 6 |
-| An Epic hero | 8% | 5 |
-| A Legendary hero | 2% | 5 |
+| A Rare hero | 22% | 6 |
+| An Epic hero | 5% | 5 |
+| A Legendary hero | 1% | 5 |
 
-About 6.7 shards an open on average.
+About 6.8 shards an open on average. (Rudy 2026-12-04: Legendary and Epic rarer; was 40 / 30 / 20 / 8 / 2.)
 
 ### Open 10 at once
 
-- Ten results, plus a **bonus result that is always Rare or better**: Rare 60% (12 shards), Epic 34% (10), Legendary 6% (8).
+- Ten results, plus a **bonus result that is always Rare or better**: Rare 74% (12 shards), Epic 23% (10), Legendary 3% (8) (was 60 / 34 / 6 before 2026-12-04).
 - Bought with crystals, ten cost the price of nine. So ten at once is always better than ten singles.
 
 ### The rules, one line each

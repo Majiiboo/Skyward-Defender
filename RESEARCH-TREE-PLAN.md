@@ -19,7 +19,7 @@ It turns the Research Lab into ONE big tree, as you asked. Revised the same day 
   faster drone, more Patrol loot) and **6 keystones** that change how you play.
 - At the top of each branch you **pick one of two keystones** (you can swap later for a fee).
   Three more keystones sit between two branches, high up in both.
-- Everything that works today stays: **one project at a time**, real timers (1 min, 30 min, 4 h, 12 h, 24 h),
+- Everything that works today stays: **one project at a time**, real timers (10 min, 2 h, 8 h, 16 h, 24 h since Rudy 2026-12-04: slower; was 1 min, 30 min, 4 h, 12 h, 24 h),
   **crystals rush**, costs in **coins + Alloy + Plasma Cells** (keystones also take **one Void Core**).
 - **Old saves: exactly the same power.** Lab level 3 of a project becomes that stat's first three nodes. Nothing
   more, nothing less.
@@ -34,7 +34,7 @@ It turns the Research Lab into ONE big tree, as you asked. Revised the same day 
 ### The Research Lab today (research.gd, research_page.gd)
 
 - Opens after stage 12. Eight projects, five levels each (40 levels).
-- One project runs at a time. Level times: 1 min, 30 min, 4 h, 12 h, 24 h.
+- One project runs at a time. Level times: 10 min, 2 h, 8 h, 16 h, 24 h (Rudy 2026-12-04: slower; was 1 min, 30 min, 4 h, 12 h, 24 h).
 - Level prices: 500, 1,500, 4,000, 9,000, 20,000 coins. Levels 2-5 also take Alloy and Cells.
 - Rush: 1 crystal for every 1.5 minutes left (a 24 h level = 960 crystals).
 - Deeper levels give more (weights 1, 1, 2, 3, 4), so Lv.5 gives 11 times the "per". Salvage Crews is flat (3% a level).
@@ -216,7 +216,7 @@ Every new kind is new power on top of today and is measured before it ships. Non
 | Rule | Plan |
 |---|---|
 | Projects at once | **One**, as today |
-| Tiers (time, coins, parts) | 1: 1 min, 500. 2: 30 min, 1,500, 150 Alloy + 15 Cells. 3: 4 h, 4,000, 500 + 60. 4: 12 h, 9,000, 1,400 + 175. 5: 24 h, 20,000, 2,800 + 400 (today's prices) |
+| Tiers (time, coins, parts) | 1: 10 min, 500. 2: 2 h, 1,500, 150 Alloy + 15 Cells. 3: 8 h, 4,000, 500 + 60. 4: 16 h, 9,000, 1,400 + 175. 5: 24 h, 20,000, 2,800 + 400 (today's prices) |
 | Keystones | Tier 4 (12 h, 9,000 coins, 1,400 Alloy + 175 Cells) + **1 Void Core** each |
 | Old part (40 nodes) | 280,000 coins, 38,800 Alloy, 5,200 Cells, 13.5 days: exactly today |
 | New part (10 nodes + 6 keystones) | 106,500 coins, 16,150 Alloy, 2,000 Cells, 6 Void Cores, about 5.6 days |

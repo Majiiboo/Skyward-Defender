@@ -27,10 +27,11 @@ extends RefCounted
 # today, "b10": open-10s bought today}.
 
 const KINDS := ["beacon", "beacon_e", "beacon_l"]
-# one open: [rarity 1..5, chance %, shards]
-const SINGLE := [[1, 40, 8], [2, 30, 6], [3, 20, 6], [4, 8, 5], [5, 2, 5]]
-# the open-10's bonus result: always Rare or better
-const BONUS := [[3, 60, 12], [4, 34, 10], [5, 6, 8]]
+# one open: [rarity 1..5, chance %, shards]. Rudy 2026-12-04: Legendary and Epic rarer (was 40/30/20/8/2: Legendary
+# halved, Epic a third less, the rest to Common and Rare); the luck counter below is unchanged
+const SINGLE := [[1, 42, 8], [2, 30, 6], [3, 22, 6], [4, 5, 5], [5, 1, 5]]
+# the open-10's bonus result: always Rare or better (Rudy 2026-12-04: was Rare 60 / Epic 34 / Legendary 6)
+const BONUS := [[3, 74, 12], [4, 23, 10], [5, 3, 8]]
 const TAG := {"beacon_e": 4, "beacon_l": 5}   # a tagged beacon: its rarity
 const TAG_SHARDS := 15
 const LUCK_EVERY := 50

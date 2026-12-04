@@ -121,6 +121,7 @@ func _initialize() -> void:
 	await _check_ad_stand_in()   # (the tree runs by then; waits one stand-in ad, about 1.7 s)
 	await _check_motion_preview_rest()
 	await _check_sheet_opening_touch_live()
+	_check_pn_research_done()
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
 
@@ -3224,11 +3225,12 @@ func _check_research() -> void:
 	_expect(Research.suggested(s, Research.read(s)) == "R" and Research.start(s, "ammunition") == "Locked", "a fresh tree suggests the root; the rest waits for it")
 	_expect(Research.start(s, "R") == "" and int(s.coins) == 100000 - Research.cost(0), "started: the coins are spent")
 	var r := Research.read(s)
-	_expect(Research.left_s(r) > 50 and Research.left_s(r) <= 60, "tier 1 takes one minute (%d s left)" % Research.left_s(r))
+	_expect(Research.left_s(r) > 590 and Research.left_s(r) <= 600, "tier 1 takes ten minutes (Rudy 2026-12-04: slower; %d s left)" % Research.left_s(r))
+	_expect(Research.TIME_S == [600, 7200, 28800, 57600, 86400], "research tiers take 10 min, 2 h, 8 h, 16 h, 24 h")
 	_expect(Research.start(s, "D1") == "The lab is busy", "one node at a time")
 	_expect(Research.collect(s) == "", "nothing to collect while it runs")
-	_expect(Research.rush_cost(r) == 2, "one minute left = 2 crystals (%d)" % Research.rush_cost(r))
-	_expect(Research.rush(s) == "" and int(s.crystals) == 998 and Research.ready(s), "hurried: ready now")
+	_expect(Research.rush_cost(r) == 7, "ten minutes left = 7 crystals (%d)" % Research.rush_cost(r))
+	_expect(Research.rush(s) == "" and int(s.crystals) == 993 and Research.ready(s), "hurried: ready now")
 	_expect(Research.collect(s) == "R" and Research.level(Research.read(s), "salvage") == 1 and Research.idle(s), "collected: the root is Salvage Lv.1, the lab is free")
 	_expect(is_equal_approx(float(Research.bonus(s).coins), 0.03), "the fight gets +3% coins")
 	_expect(Research.start(s, "ammunition") == "" and String(Research.read(s).active) == "D1" and Research.rush(s) == "" and Research.collect(s) == "D1", "an old project's name starts its next node (Ammunition -> D1)")
@@ -6409,7 +6411,9 @@ func _check_beacons() -> void:
 	for row in Beacons.BONUS:
 		sumb += int(row[1])
 		bonus_rare = bonus_rare and int(row[0]) >= 3
-	_expect(sum1 == 100 and sumb == 100 and bonus_rare, "beacons: one open 40/30/20/8/2, the open-10 bonus Rare or better, each adds up to 100")
+	_expect(sum1 == 100 and sumb == 100 and bonus_rare, "beacons: one open 42/30/22/5/1, the open-10 bonus Rare or better, each adds up to 100")
+	# Rudy 2026-12-04: Legendary and Epic rarer (one open was 8% Epic / 2% Legendary; the bonus 34% / 6%)
+	_expect(int(Beacons.SINGLE[4][1]) == 1 and int(Beacons.SINGLE[3][1]) == 5 and int(Beacons.BONUS[2][1]) == 3 and int(Beacons.BONUS[1][1]) == 23, "beacons: Legendary 1% an open (3% the bonus), Epic 5% (23% the bonus)")
 	for k in Beacons.KINDS:
 		_expect(Materials.ORDER.has(k) and Materials.icon(String(k)) != null and Rewards.KIND_RARITY.has(k) and not Sources.list(String(k)).is_empty(), "beacons: %s is a material with a picture, a reward rarity and a source" % String(k))
 	# the odds as shown (rule 6), per hero, add up to 100
@@ -6420,20 +6424,20 @@ func _check_beacons() -> void:
 			for e in o.heroes:
 				tot += float(e[1])
 		_expect(absf(tot - 100.0) < 0.01, "beacons: the odds per hero add up to 100 (%.2f)" % tot)
-	_expect(is_equal_approx(Beacons.chance(s, "rook"), 20.0) and is_equal_approx(Beacons.chance(s, "tundra"), 10.0) and is_equal_approx(Beacons.chance(s, "frost"), 5.0), "beacons: Commons all owned go to their stars (Rook 20%), Uncommons to the three you lack (10%), Rares shared (5%)")
+	_expect(is_equal_approx(Beacons.chance(s, "rook"), 21.0) and is_equal_approx(Beacons.chance(s, "tundra"), 10.0) and is_equal_approx(Beacons.chance(s, "frost"), 5.5), "beacons: Commons all owned go to their stars (Rook 21%), Uncommons to the three you lack (10%), Rares shared (5.5%)")
 	# rule 1: the ones you lack first
 	var s1 := {"stage_unlocked": 15, "hero": {"selected": "rook", "owned": ["rook", "sparks", "gizmo"]}}
 	_expect(is_equal_approx(Beacons.chance(s1, "gizmo"), 0.0) and is_equal_approx(Beacons.chance(s1, "tundra"), 15.0), "beacons: an Uncommon you own gets no Uncommon result while others are missing")
 	# rules 2-3: the wanted hero
 	_expect(not Beacons.set_wanted(s, "rook") and Beacons.wanted(s) == "", "beacons: a Common hero cannot be wanted")
 	_expect(Beacons.set_wanted(s, "frost") and Beacons.wanted(s) == "frost", "beacons: Frost (Rare) is the wanted hero")
-	_expect(is_equal_approx(Beacons.chance(s, "frost"), 12.5) and is_equal_approx(Beacons.chance(s, "orbit"), 2.5), "beacons: the wanted Rare gets 62.5% of Rare results (12.5% an open), the other Rares 2.5%")
+	_expect(is_equal_approx(Beacons.chance(s, "frost"), 13.75) and is_equal_approx(Beacons.chance(s, "orbit"), 2.75), "beacons: the wanted Rare gets 62.5% of Rare results (13.75% an open), the other Rares 2.75%")
 	var bon := 0.0
 	for o in Beacons.odds(s, Beacons.BONUS):
 		for e in o.heroes:
 			if String(e[0]) == "frost":
 				bon += float(e[1])
-	_expect(is_equal_approx(bon, 37.5), "beacons: the wanted hero counts for the bonus result too (37.5%)")
+	_expect(is_equal_approx(bon, 46.25), "beacons: the wanted hero counts for the bonus result too (46.25%)")
 	# the gift hero is never dealt shards before the first boss
 	var g := {"stage_unlocked": 5}
 	_expect(Beacons.pool(g, 1).size() == 1 and String(Beacons.pool(g, 1)[0][0]) == Heroes.DEFAULT, "beacons: before the first boss a Common result goes to Rook, never Sparks")
@@ -6862,4 +6866,13 @@ func _check_hero2_review() -> void:
 	_expect(String(STORE._beacon_wanted_line(w1)) == "All of his rarity's results go to him", "beacons: the wanted line for Ember (the only Legendary) says all, not half")
 	var w2 := {"stage_unlocked": 30, "beacon": {"wanted": "frost"}}
 	_expect(String(STORE._beacon_wanted_line(w2)).ends_with("% of his rarity's results go to him"), "beacons: the wanted line for a Rare is worded from the pool (%s)" % String(STORE._beacon_wanted_line(w2)))
+
+# PHONE NOTES 2026-12-04 item 1: a finished research node is unmistakable (research_page.gd DONE_*): a green badge
+# bigger than the old 7-unit tick, still readable on the 0.35x overview, its green apart from the Support branch's
+func _check_pn_research_done() -> void:
+	var RP = load("res://research_page.gd")
+	var dg: Color = RP.DONE_GREEN
+	var sup: Color = ResearchTree.BRANCHES["C"].col
+	_expect(float(RP.DONE_BADGE) >= 12.0 and float(RP.DONE_BADGE_MIN) >= 6.0 and float(RP.DONE_BADGE) * 0.35 < float(RP.DONE_BADGE_MIN), "research: the done badge is 12 units, at least 6 px on the overview")
+	_expect(dg.s > sup.s + 0.2, "research: the done green is more saturated than the Support branch's (%.2f vs %.2f)" % [dg.s, sup.s])
 
