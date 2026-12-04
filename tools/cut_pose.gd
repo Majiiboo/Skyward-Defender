@@ -22,8 +22,8 @@ const PORTRAIT := 256  # a roster picture's side (cut_heroes.gd PORTRAIT)
 # looks painted black on black (Neon Runner: a black street outfit): the usual key (anything darker than about
 # 31 of 255 counts as background) eats the clothes, so these key only the true black of Luna's background (0)
 const TIGHT_KEY_LOOKS := ["neon"]
-# single pictures painted black on black (Rook's basic pose: his dark cape fell to the usual key; Rudy 2026-12-04)
-const TIGHT_KEY_STEMS := ["rook"]
+# single pictures painted black on black (Rook's and Nyx's basic poses: their dark capes fell to the usual key; Rudy 2026-12-04)
+const TIGHT_KEY_STEMS := ["rook", "nyx"]   # checked by eye: Orbit and Hollow keep the usual key (the tight one leaves a dark floor smudge)
 # pictures checked BY EYE whose closed-in black pockets are background (not on Orbit: his black shadows are pure black too)
 const HOLE_STEMS := ["frost_t3", "ember_t3"]
 const HOLE_PX := 1500   # a closed-in black pocket at least this big (Luna's 1024 x 1536 picture) is background
