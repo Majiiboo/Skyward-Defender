@@ -461,14 +461,14 @@ static func rail_claim(id: String, s: Dictionary, at: Dictionary = {}) -> bool:
 	return true
 
 # where Gifts leads: [nav tab, meta, value (, meta, value)]. The daily gift and the 30-day track head the Store
-# tab; the free spin is under Offers, a new stage offer under Offers > Stage. (It used to open Offers whatever
-# was waiting, and the daily gift is not there.)
+# tab; the free spin is under Supplies > Today (LONGEVITY-MAP.md item 7; it was under Offers), a new stage offer
+# under Offers > Stage. (It used to open Offers whatever was waiting, and the daily gift is not there.)
 static func gifts_go(s: Dictionary) -> Array:
 	if bool(Progress.attend(s).claimable) or Monthly.waiting(s):
 		return ["NavStore", "store_tab", 0]
 	if bool(s.get("stage_offer_dot", false)) and StageOffers.on() and not Spin.free_ready(s):
 		return ["NavStore", "store_tab", 1, "offers_tab", 3]
-	return ["NavStore", "store_tab", 1]
+	return ["NavStore", "store_tab", 2]
 
 # the small word at the foot of a side-column button: the same tag as the Lab's (research_badge.gd)
 func _foot_tag(b: Control, word: String) -> void:
@@ -2143,7 +2143,7 @@ func _refresh_dots(s: Dictionary) -> void:
 
 # ------------------------------------------------------------- Patrol (offline farming)
 # Patrol farms a cleared stage wave by wave while you're away (Patrol class). This window:
-# pick the stage, see what an hour brings, see what is stored (up to 8 h), collect it.
+# pick the stage, see what an hour brings, see what is stored (up to Patrol.CAP_S, 12 h), collect it.
 var _patrol_layer: Control
 
 func _patrol_open() -> void:
@@ -2222,7 +2222,7 @@ func _patrol_fill() -> void:
 		bar.add_theme_stylebox_override("fill", UIKit.pill(GOLD if float(p.stored_s) >= Patrol.CAP_S else CYAN, 3, Vector2.ZERO))
 		UIKit.glide_bar(bar)
 		brow.add_child(bar)
-		brow.add_child(UIKit.title("%dh %02dm / 8h" % [int(hrs), int(fmod(hrs, 1.0) * 60.0)], 12, UIKit.SOFT))
+		brow.add_child(UIKit.title("%dh %02dm / %dh" % [int(hrs), int(fmod(hrs, 1.0) * 60.0), roundi(Patrol.CAP_S / 3600.0)], 12, UIKit.SOFT))   # (the store's size, Patrol.CAP_S: 12 h since the two-collect day)
 		v.add_child(brow)
 		var left := Patrol.collects_left(p)
 		var claim := UIKit.gold_button("", 18)

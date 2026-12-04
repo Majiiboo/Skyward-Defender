@@ -130,6 +130,7 @@ func _initialize() -> void:
 	await _check_heroes_roster_and_forge_tab()   # (phone notes 4 Dec, items 5 and 7: waits for the Heroes page to build)
 	_check_research_levels()   # (levels inside nodes, RESEARCH-TREE-PLAN.md section 13, Rudy 2026-12-04)
 	_check_research_levels_review()   # (review of the levels: whole gain under every node, pips at every zoom)
+	await _check_fz_chores()   # FEWER DAILY CHORES + WEEKLY TRACK (LONGEVITY-MAP.md item 7; waits for the Store and Quests pages)
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
 
@@ -388,7 +389,7 @@ func _check_sweep_modes() -> void:
 	_expect(mp._mode_pic("run") != null and mp._mode_pic("run") != mp._mode_pic("promotion"), "Modes: the Expedition and Promotion have pictures of their own")
 	mp.free()
 	var qs := FileAccess.get_file_as_string("res://quests.gd")
-	_expect(qs.contains("Rewards.small(self, at, reward") and qs.contains("Rewards.card(self, \"Daily bonus\"") and rm.contains("Rewards.card(self, \"Expedition prize\""), "quest, bonus and Expedition claims use the Rewards family")
+	_expect(qs.contains("Rewards.small(self, at, reward") and qs.contains("var head := \"Daily bonus\"") and qs.contains("Rewards.card(self, head, bonus") and rm.contains("Rewards.card(self, \"Expedition prize\""), "quest, bonus and Expedition claims use the Rewards family")
 	var qi := qs.find("func _fade_in_overlay()")
 	var qe := qs.find("\n\n", qi)   # (its body: up to the blank line after it)
 	var ti := qs.find("func _tab_hint()")
@@ -5552,7 +5553,7 @@ func _check_home_sweep() -> void:
 	_expect(hub_s.rail_claim("GiftsButton", fresh) and not hub_s.rail_claim("DailyButton", fresh), "Home rail: a new day shows Gifts (the daily gift waits), not Daily (no mission done)")
 	_expect(hub_s.gifts_go(fresh) == ["NavStore", "store_tab", 0], "Gifts opens the Store tab that holds the daily gift")
 	var offer := {"stage_unlocked": 2, "attend": {"day": 2, "last": today}, "stage_offer_dot": true}
-	var offer_go: Array = ["NavStore", "store_tab", 1, "offers_tab", 3] if StageOffers.on() else ["NavStore", "store_tab", 1]
+	var offer_go: Array = ["NavStore", "store_tab", 1, "offers_tab", 3] if StageOffers.on() else ["NavStore", "store_tab", 2]   # (otherwise Supplies, where the free spin is since LONGEVITY-MAP.md item 7)
 	_expect(hub_s.rail_claim("GiftsButton", offer) == StageOffers.on() and hub_s.gifts_go(offer) == offer_go, "Gifts opens Offers > Stage for a new stage offer (only while stage offers are on sale)")
 	var none := {"stage_unlocked": 2, "attend": {"day": 2, "last": today}}
 	_expect(not hub_s.rail_claim("GiftsButton", none), "Gifts hides when the Store holds nothing to claim")
@@ -5991,7 +5992,7 @@ func _check_night_round2() -> void:
 	var STORE = load("res://store.gd")
 	var gs := {"stage_unlocked": 40, "store_free": {"chest_u": int(STORE.now_s())}}
 	var gg := Goals.free_store_go(gs)
-	_expect(String(gg.get("text", "")) == "A free pack is waiting" and int((gg.go as Array)[2]) == 1 and int(gg.get("offers", -1)) == 0, "round2: a ready Daily Pack must point to Store > Offers > Daily (%s)" % str(gg))
+	_expect(String(gg.get("text", "")) == "A free pack is waiting" and int((gg.go as Array)[2]) == 2 and not gg.has("offers"), "round2: a ready Daily Pack must point to Store > Supplies (its Today section since LONGEVITY-MAP.md item 7) (%s)" % str(gg))
 	var gp := Goals.free_store_go({"stage_unlocked": 40})
 	_expect(String(gp.get("text", "")) == "A free supply pod is waiting" and int((gp.go as Array)[2]) == 0, "round2: a free pod points to the Pods tab (%s)" % str(gp))
 	# 5. a goal naming another hero opens the Heroes page on him
@@ -7527,3 +7528,127 @@ func _check_research_levels_review() -> void:
 	_expect(float(RP.PIP_R_MIN) >= 3.0 and float(RP.PIP_R) * 0.75 >= 3.5 and float(RP.PIP_R) * 0.35 < float(RP.PIP_R_MIN), "levels review: a pip at least 6 px across on the overview, 7 px at 0.75x")
 	var code := FileAccess.get_file_as_string("res://research_page.gd")
 	_expect(code.find("st != \"dark\" and r >= ") < 0, "levels review: the pips are not hidden when zoomed out")
+
+# ==== FEWER DAILY CHORES + WEEKLY TRACK (LONGEVITY-MAP.md item 7, REVIEW-fz-chores.md) ====
+# Patrol fills with two collects a day and pays the old three-collect day; the Daily Pack and the spin sit with the
+# daily sale (Supplies > Today, one red dot); the weekly track counts from any day, pays a ladder, rides the Daily dot.
+func _check_fz_chores() -> void:
+	var keep := Progress.read()
+	var dev0: bool = DevTools.on
+	DevTools.on = false
+	# --- Patrol: two collects, the same best day
+	var h := 3600.0
+	var old_best := 3.0 * (2.0 * h + 2.0 * h * 0.5)   # the old rule: three collects 4 h apart (full 2 h, half to 6 h)
+	var new_best := 2.0 * Patrol._full_speed_s(0.0, 6.0 * h)
+	_expect(Patrol.MAX_COLLECTS == 2 and absf(new_best - old_best) < 1.0, "chores: Patrol pays the old best day (%.1f h) with two collects (%.1f h)" % [old_best / h, new_best / h])
+	_expect(Patrol._full_speed_s(0.0, Patrol.CAP_S) >= 4.5 * h and Patrol.CAP_S >= 0.5 * Patrol.DAY_CAP_S, "chores: Patrol's store holds half a day; one collect pays at least the old full store")
+	var now := Time.get_unix_time_from_system()
+	var ps := {"stage_unlocked": 20, "patrol": {"stage": 19, "since": now - 6.0 * h, "stored_s": 0.0, "store": {}, "day": Patrol.today(), "day_s": 0.0, "day_claims": 0}}
+	var c1 := Patrol.claim(ps)
+	ps.patrol["since"] = float(ps.patrol.since) - 6.0 * h
+	var c2 := Patrol.claim(ps)
+	ps.patrol["since"] = float(ps.patrol.since) - 6.0 * h
+	var c3 := Patrol.claim(ps)
+	_expect(not c1.is_empty() and not c2.is_empty() and c3.is_empty() and Patrol.collects_left(Patrol.read(ps)) == 0, "chores: two Patrol collects a day, the third waits for tomorrow")
+	# --- the week turns on Monday (posmod(day, 7) == 4 is a Monday: promotion.gd)
+	var wk := Progress.week()
+	_expect(posmod(wk * 7 - 3, 7) == 4 and Progress.week_left_s() > 0 and Progress.week_left_s() <= 7 * 86400, "chores: the week starts on Monday 00:00 UTC and ends within seven days")
+	# --- the weekly track
+	_expect(Progress.weekly({"stage_unlocked": Progress.WEEKLY_FROM - 1}).is_empty(), "chores: no weekly goals before the first boss is beaten")
+	var ws := {"stage_unlocked": 12, "coins": 0, "crystals": 0, "stats": {"kills": 5000.0, "stages": 40.0}}
+	var goals := Progress.weekly(ws)
+	_expect(goals.size() == Progress.WEEKLY.size() and goals.size() >= 4 and goals.size() <= 8 and Progress.weekly_ready(ws) == 0, "chores: %d weekly goals, counted from the week's start (old kills do not count)" % goals.size())
+	ws.stats["kills"] = 5000.0 + 1000.0
+	ws.stats["stages"] = 40.0 + 12.0
+	_expect(Progress.weekly_ready(ws) == 2 and bool(Progress.attention(ws).quests_tabs[0]) and Progress.has_claimable(ws), "chores: done weekly goals light the Daily tab's dot (the same one, no new dot)")
+	_expect(Progress.attention(ws).keys().size() == Progress.attention({"stage_unlocked": 3}).keys().size() and Array(Progress.attention(ws).quests_tabs).size() == 5, "chores: no new red-dot key")
+	var paid1 := Progress.claim_weekly_in(ws, "w_kill1000")
+	var c_after1 := int(ws.coins)
+	var paid2 := Progress.claim_weekly_in(ws, "w_win12")
+	var step1: Dictionary = Progress.WEEKLY_LADDER[0].reward
+	_expect(paid1.is_empty() and paid2 == step1 and int(ws.coins) == c_after1 + int(Progress.WEEKLY[1].reward.coins) + int(step1.get("coins", 0)) and int(ws.crystals) == int(step1.get("crystals", 0)), "chores: a goal pays its reward, the second claim also pays the ladder's first step (%s)" % str(paid2))
+	_expect(Progress.claim_weekly_in(ws, "w_win12").is_empty() and Progress.weekly_claimed_n(ws) == 2 and Progress.weekly_step(2) == 1, "chores: a goal claims once")
+	ws.weekly["week"] = Progress.week() + 1   # a phone clock set back a week: nothing rolls (and pays) again
+	_expect(Progress.weekly_claimed_n(ws) == 2 and Progress.weekly(ws).size() == Progress.WEEKLY.size() and Array(ws.weekly.claimed).size() == 2, "chores: a clock set back does not reset the week")
+	ws.weekly["week"] = Progress.week() - 1   # last week's record: a new week starts from today's numbers
+	_expect(Progress.weekly_ready(ws) == 0 and Progress.weekly_claimed_n(ws) == 0, "chores: a new week starts fresh")
+	var lsum := 0
+	for lstep in Progress.WEEKLY_LADDER:
+		lsum += int(Dictionary(lstep.reward).get("crystals", 0))
+	_expect(int(Progress.WEEKLY_LADDER[-1].at) == Progress.WEEKLY.size() and lsum > 0 and lsum <= 30, "chores: the ladder's last step is every goal; %d crystals a week at most" % lsum)
+	# --- a daily claim counts toward "Finish 20 daily quests"
+	var dq := {"stage_unlocked": 12}
+	var dms := Progress.daily(dq)
+	Progress.weekly(dq)
+	var first_id := String(dms[0].def.id)
+	dq.daily.base[String(dms[0].def.stat)] = Progress.stat(dq, String(dms[0].def.stat)) - float(dms[0].def.goal)
+	Progress.write(dq)
+	var dq2 := Progress.claim_daily(first_id)
+	var wq: Dictionary = {}
+	for m in Progress.weekly(dq2):
+		if String(m.def.id) == "w_daily20":
+			wq = m
+	_expect(not wq.is_empty() and float(wq.progress) == 1.0, "chores: a daily quest claimed moves the weekly goal (%s)" % str(wq.get("progress", -1)))
+	# --- the Store: the Daily Pack and the spin under Supplies > Today, one dot there, no Daily under Offers
+	var STORE = load("res://store.gd")
+	_expect(Array(STORE.offers_shown({"stage_unlocked": 5})).is_empty() != bool(STORE.REAL_MONEY) and not Array(STORE.offers_shown({"stage_unlocked": 27})).has(0), "chores: Offers has no Daily section (and nothing at all before stage 10)")
+	var s := {"stage_unlocked": 27, "selected_stage": 26, "coins": 5000, "crystals": 500, "hints_on": false, "tips": ["calendar"],
+		"attend": {"day": 4, "last": Progress.today()}, "month": {"n": 13, "owed": []}, "store_free": {"chest_u": int(STORE.now_s()), "pack_weekly": int(STORE.now_s()), "pack_monthly": int(STORE.now_s())}}
+	_expect(bool(STORE.today_free(s)), "chores: a fresh day's free pack and spin light Supplies")
+	Progress.write(s)
+	root.set_meta("store_tab", 2)
+	var st: Control = (load("res://store.tscn") as PackedScene).instantiate()
+	root.add_child(st)
+	for i in 6:
+		await process_frame
+	var page: VBoxContainer = st.get("_page")
+	var heads: Array = []
+	for c in page.get_children():
+		if String(c.name).begins_with("Head"):
+			heads.append(String(c.name))
+	var tf := page.get_node_or_null("TodayFree")
+	_expect(not heads.is_empty() and String(heads[0]) == "HeadSale" and tf != null and tf.get_child_count() == 2 and tf.get_index() > page.get_node("HeadSale").get_index(), "chores: Supplies opens on Today: the Daily Pack and the Daily Spin (%s)" % str(heads))
+	_expect(page.find_child("SaleClock", true, false) != null and _gold_buttons(page).size() <= 1, "chores: the daily sale is in the same section; one gold thing")
+	var tabs_row: HBoxContainer = st.get("_tabs_row")
+	var sup_b := UIKit.tab_button(tabs_row, 2)
+	var off_b := UIKit.tab_button(tabs_row, 1)
+	var store_b := UIKit.tab_button(tabs_row, 0)
+	_expect(sup_b != null and sup_b.get_node_or_null("Dot") != null and (off_b == null or off_b.get_node_or_null("Dot") == null) and store_b.get_node_or_null("Dot") == null, "chores: one red dot for the day's pack and spin, on Supplies")
+	if off_b != null:
+		st.call("_prep_tab", 1, true)
+		await process_frame
+		var offers: VBoxContainer = st.get("_tab_pages")[1]
+		var daily_sub := false
+		for b in offers.find_children("*", "Button", true, false):
+			daily_sub = daily_sub or String((b as Button).text) == "Daily"
+		_expect(not daily_sub, "chores: no Daily sub-tab under Offers")
+	st.queue_free()
+	await process_frame
+	# --- Quests: Daily > Today | Week from stage 6, the ladder on Week
+	var qsv := {"stage_unlocked": 12, "hints_on": false, "stats": {"kills": 0.0}}
+	Progress.write(qsv)
+	var qp: Control = (load("res://quests.tscn") as PackedScene).instantiate()
+	root.add_child(qp)
+	for i in 3:
+		await process_frame
+	var lst: VBoxContainer = qp.get("_list")
+	_expect(lst.get_node_or_null("DailySubs") != null, "chores: the Daily tab has Today | Week sub-tabs once the week is open")
+	qp.call("_dbg_sub", "week")
+	for i in 2:
+		await process_frame
+	lst = qp.get("_list")
+	_expect(lst.find_child("WeekLadder", true, false) != null and _gold_buttons(lst).size() <= 1, "chores: Week shows the prize ladder; one gold thing at most")
+	qp.queue_free()
+	await process_frame
+	Progress.write({"stage_unlocked": 3, "hints_on": false})
+	var qp2: Control = (load("res://quests.tscn") as PackedScene).instantiate()
+	root.add_child(qp2)
+	for i in 3:
+		await process_frame
+	_expect((qp2.get("_list") as VBoxContainer).get_node_or_null("DailySubs") == null, "chores: before the week opens the Daily tab is as it was")
+	qp2.queue_free()
+	await process_frame
+	if root.has_meta("store_tab"):
+		root.remove_meta("store_tab")
+	DevTools.on = dev0
+	Progress.write(keep)

@@ -15,15 +15,20 @@ extends RefCounted
 # farmed since the last collect, "store": {coins, alloy, cell, core} as fractions,
 # "day": day number, "day_s": seconds counted that day, "day_claims": collects that day}.
 
+# TWO COLLECTS A DAY (LONGEVITY-MAP.md item 7, Rudy 2026-12-04: the daily list capped at about 6-8 things). It was
+# 3 collects, full speed 2 h, half to 6 h, a quarter to 8 h: the best day was three collects four hours apart
+# (12 h counted, 3 + 3 + 3 = 9 hours' worth at full speed). Now the store is bigger and stays at full speed longer:
+# two collects six hours apart give 4.5 + 4.5 = the SAME 9 hours' worth; one collect a day gives 6 (was 4.5).
+# The daily ceiling (DAY_CAP_S) is unchanged. REVIEW-fz-chores.md has the before / after table.
 const WAVE_S := 30.0
 const WAVES_PER_HOUR := 3600.0 / WAVE_S
-const FULL_S := 2.0 * 3600.0
+const FULL_S := 3.0 * 3600.0    # (was 2 h)
 const HALF_S := 6.0 * 3600.0
-const CAP_S := 8.0 * 3600.0
-const DOT_S := 4.0 * 3600.0     # the red dot shows only once four hours of loot have built up
+const CAP_S := 12.0 * 3600.0    # the store holds half a day (was 8 h)
+const DOT_S := 6.0 * 3600.0     # the red dot shows once six hours of loot have built up: one of the day's two collects (was 4 h)
 const DAY_CAP_S := 12.0 * 3600.0
 const COIN_RATE := 0.4
-const MAX_COLLECTS := 3
+const MAX_COLLECTS := 2         # (was 3)
 
 # what one cleared wave of `stage` adds at full speed (fractions add up over many waves)
 static func per_wave(stage: int) -> Dictionary:

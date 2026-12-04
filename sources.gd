@@ -370,12 +370,15 @@ static func _build(id: String) -> Array:
 		add.call("Mystery pods of the daily gifts (Store)", GO_PODS)
 	for p in store.PACKS_FREE:
 		if _in(p.free, id) > 0:
-			add.call("%s: free in Store, Offers" % String(p.name), GO_OFFERS)
+			if String(p.id) == "daily":   # (the Daily Pack and the spin are under Supplies > Today: LONGEVITY-MAP.md item 7)
+				add.call("%s: free in Store, Supplies" % String(p.name), GO_SALE)
+			else:
+				add.call("%s: free in Store, Offers" % String(p.name), GO_OFFERS)
 	var spin: Array = []
 	for sg in Spin.SEGMENTS:
 		spin.append(sg.reward)
 	if _any(spin, id) > 0:
-		add.call("Daily Spin: one free spin a day (after stage %d)" % Spin.SPIN_FROM, GO_OFFERS)
+		add.call("Daily Spin: one free spin a day (after stage %d)" % Spin.SPIN_FROM, GO_SALE)
 	var deal_cur: Array = []
 	for dl in Deals.POOL:
 		if _in(dl.give, id) > 0 and not deal_cur.has(String(dl.cur)):

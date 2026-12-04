@@ -2,7 +2,9 @@ extends Control
 # QUESTS (rebuilt 2026-11-30, Rudy: "clean that up, easier to read, more presentable... fun to scroll").
 # Four tabs, each opening on a small SUMMARY card (what is ready, one gold "Claim all" when two or more
 # are) and never a long list:
-#   Daily       five tiles two across + the bonus pod as the sixth tile, a ring for the day, the reset clock
+#   Daily       five tiles two across + the bonus pod as the sixth tile, a ring for the day, the reset clock;
+#               from stage 6 two sub-tabs, Today | Week (the weekly track, Progress.weekly: goals for the whole
+#               week, a three-step prize ladder, LONGEVITY-MAP.md item 7)
 #   Career      sub-tabs: Heroes (a row of faces; the picked hero's quest ladder, hero_quests.gd, and under
 #               it his contracts card),
 #               Milestones (ready first, finished ones folded into one "Done · n" line), Repeat
@@ -31,6 +33,8 @@ var _wc := 0                      # the wallet as shown (it counts up after a cl
 var _wx := 0
 var _wtw: Tween = null
 var _career_sub := ""             # "heroes" | "milestones" | "repeat"
+var _daily_sub := ""              # "today" | "week" (the weekly track); "" = pick the one with something to claim
+var _bonus_week := false          # the reward card that is due is the week's prize ladder, not the daily bonus
 var _book_cat := "enemies"
 var _busy := false                # a "Claim all" cascade is running
 var _many_ready := false          # two or more to claim in this view: "Claim all" is the gold button, the cards' own are outlines
@@ -130,6 +134,8 @@ func _build() -> void:
 # the key of the open tab's scroll place (ScrollMemory)
 func _place_key() -> String:
 	match tab:
+		0:
+			return "quests/0/" + _daily_sub if _daily_sub == "week" else "quests/0"
 		1:
 			return "quests/1/" + _career_sub
 		4:
@@ -185,7 +191,7 @@ func _fill(how: String = "arrive", dir: int = 0) -> void:
 	_dots()
 	match tab:
 		0:
-			_daily()
+			_daily_tab()
 		1:
 			_career()
 		2:
@@ -391,8 +397,15 @@ func _show_bonus() -> void:
 	var bonus := _bonus_due
 	_bonus_due = {}
 	var n := _daily_n(d, "claimed")
-	Rewards.card(self, "Daily bonus", bonus, {"save": d, "pic": UIKit.ic("chest_open", "ic_gift"),
-		"sub": ("All %d done today" if n >= _daily_n(d, "ids") else "%d done today") % n,
+	var head := "Daily bonus"
+	var sub := ("All %d done today" if n >= _daily_n(d, "ids") else "%d done today") % n
+	if _bonus_week:   # the week's prize ladder (Progress.WEEKLY_LADDER)
+		_bonus_week = false
+		var wn := Progress.weekly_claimed_n(d)
+		head = "Week prize"
+		sub = ("All %d done this week" if wn >= Progress.WEEKLY.size() else "%d done this week") % wn
+	Rewards.card(self, head, bonus, {"save": d, "pic": UIKit.ic("chest_open", "ic_gift"),
+		"sub": sub,
 		"on_close": func():
 			if is_inside_tree():   # the coins and crystals of the card fly to the wallet: it counts up to the save
 				get_tree().create_timer(0.0 if Perf.lite() else 0.5).timeout.connect(func():
@@ -427,6 +440,7 @@ func _swap(old: Control, fresh: Control) -> void:
 # after any claim: the dots and the summary card catch up (in place)
 func _after_claim() -> void:
 	_dots()
+	_daily_sub_dots()
 	if _sum != null and is_instance_valid(_sum) and _sum_make.is_valid():
 		for c in _sum.get_children():
 			_sum.remove_child(c)
@@ -557,7 +571,7 @@ static func stat_pic(stat: String, _goal: float = 0.0) -> Texture2D:
 	if path != "" and ResourceLoader.exists(path):
 		return load(path)
 	# Luna's quest icons (LUNA-BRIEF-lab-and-quest-icons.md); the borrowed one each replaced stays behind it
-	var want: String = {"stages": "q_stage", "best_stage": "q_stage", "planets": "q_stage", "perfect": "q_perfect", "seconds": "q_clock",
+	var want: String = {"daily_claimed": "tab_daily", "stages": "q_stage", "best_stage": "q_stage", "planets": "q_stage", "perfect": "q_perfect", "seconds": "q_clock",
 		"hours": "q_clock", "upgrades": "st_atk", "merges": "ic_core", "pilot_level": "q_xp", "stars": "q_star"}.get(stat, "ic_rank")
 	return UIKit.ic(want, String({"q_stage": "ic_trial", "q_perfect": "st_def", "q_clock": "tab_daily", "q_star": "ic_trial"}.get(want, "ic_rank")))
 
@@ -626,6 +640,10 @@ func _claim_task(card: Control, t: Dictionary, tile: bool) -> void:
 		var bt := _list.find_child("DailyBonus", true, false)
 		if bt != null:
 			_swap(bt, _bonus_tile())
+	elif String(t.key).begins_with("w:"):   # a week goal: the prize ladder moves (its step, if one paid, comes as a reward card)
+		var wl := _list.find_child("WeekLadder", true, false)
+		if wl != null:
+			_swap(wl, _week_ladder())
 	_pay_fx(card, got)
 	var fresh: Callable = t.fresh
 	var t2: Dictionary = fresh.call()
@@ -932,6 +950,163 @@ func _daily() -> void:
 	for m in Progress.daily(d):
 		grid.add_child(_task_tile(_daily_task(String(m.def.id))))
 	grid.add_child(_bonus_tile())
+	_list.add_child(grid)
+
+# ------------------------------------------------------------------ DAILY > WEEK (LONGEVITY-MAP.md item 7)
+# The Daily tab: Today (as before) and, once the weekly track is open (Progress.weekly_open), a Week sub-tab. Its
+# ready goals light the SAME Daily tab dot (Progress.attention); the sub-tabs carry their own small dots.
+func _daily_tab() -> void:
+	if not Progress.weekly_open(d):
+		_daily_sub = "today"
+		_daily()
+		return
+	if _daily_sub != "today" and _daily_sub != "week":   # open on the one with something to claim (today first)
+		_daily_sub = "week" if _today_ready() == 0 and Progress.weekly_ready(d) > 0 else "today"
+	var subs := ["today", "week"]
+	var row := UIKit.sub_tabs(["Today", "Week"], subs.find(_daily_sub), func(i: int):
+		var was := subs.find(_daily_sub)
+		_daily_sub = String(subs[i])
+		_fill("sub", signi(i - was)), [_today_ready() > 0, Progress.weekly_ready(d) > 0])
+	row.name = "DailySubs"
+	_list.add_child(row)
+	if _daily_sub == "week":
+		_weekly()
+	else:
+		_daily()
+
+func _today_ready() -> int:
+	var n := 0
+	for m in Progress.daily(d):
+		if m.done and not m.claimed:
+			n += 1
+	return n
+
+func _daily_sub_dots() -> void:
+	var row := _list.get_node_or_null("DailySubs") if _list != null else null
+	if row != null:
+		UIKit.tab_dots(row, [_today_ready() > 0, Progress.weekly_ready(d) > 0])
+
+# "New goals in 3 d 4 h" (the week turns on Monday 00:00 UTC, Progress.week)
+static func week_reset_text() -> String:
+	var left := maxi(Progress.week_left_s(), 60)
+	var dd := left / 86400
+	var h := (left % 86400) / 3600
+	if dd > 0:
+		return "New goals in %d d %d h" % [dd, h]
+	return "New goals in %d h %d min" % [h, maxi((left % 3600) / 60, 1)]
+
+func _weekly_task(id: String) -> Dictionary:
+	for m in Progress.weekly(d):
+		if String(m.def.id) == id:
+			return {"key": "w:" + id, "title": short_title(m.def), "tex": stat_pic(String(m.def.stat), float(m.def.goal)), "progress": float(m.progress), "goal": float(m.def.goal),
+				"reward": m.def.reward, "state": "done" if m.claimed else ("ready" if m.done else "go"), "stat": String(m.def.stat), "badge": "",
+				"claim": _claim_week_goal.bind(id), "fresh": func() -> Dictionary: return _weekly_task(id)}
+	return {}
+
+# a week goal's claim (the save work only; _claim_task does the rest)
+func _claim_week_goal(id: String) -> void:
+	var s := Progress.read()
+	var paid := Progress.claim_weekly_in(s, id)
+	Progress.write(s)
+	d = s
+	if not paid.is_empty():   # a ladder step paid: its reward card comes once the claims have landed
+		_bonus_due = Rewards.sum([_bonus_due, paid])
+		_bonus_week = true
+
+# the week's summary: a ring of the goals (as the day's), "This week", the reset clock, "Claim all" when 2+ are ready
+func _week_sum() -> Control:
+	var ms := Progress.weekly(d)
+	var claimed := 0
+	var ready := 0
+	var ring := Ring.new()
+	ring.custom_minimum_size = Vector2(68, 68)
+	ring.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	for m in ms:
+		ring.states.append("done" if m.claimed else ("ready" if m.done else "go"))
+		if m.claimed:
+			claimed += 1
+		elif m.done:
+			ready += 1
+	var num := UIKit.title("%d/%d" % [claimed, ms.size()], 17, UIKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
+	num.set_anchors_preset(Control.PRESET_FULL_RECT)
+	num.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	ring.add_child(num)
+	var all_done: bool = claimed >= ms.size() and not ms.is_empty()
+	var row := _sum_row(ring, "Week done!" if all_done else "This week", "Any day counts.", -1.0, ready)
+	var v: VBoxContainer = row.get_child(1)
+	var clock := UIKit.iconed(UIKit.ic("q_clock", "tab_daily"), week_reset_text(), 12, UIKit.SOFT, 16.0)
+	clock.modulate.a = 0.9
+	v.add_child(clock)
+	var tm := Timer.new()
+	tm.wait_time = 30.0
+	tm.autostart = true
+	tm.timeout.connect(func():
+		for ch in clock.get_children():
+			if ch is Label:
+				(ch as Label).text = week_reset_text())
+	clock.add_child(tm)
+	return row
+
+# the prize ladder: one bar for the goals claimed, and a pod for each step (open once paid) with what it holds.
+# Pictures already in the game (the daily bonus's pod, chest_closed / chest_open); nothing drawn.
+func _week_ladder() -> Control:
+	var n := Progress.weekly_claimed_n(d)
+	var total := Progress.WEEKLY.size()
+	var p := PanelContainer.new()
+	p.name = "WeekLadder"
+	var sb := _card_box("go")
+	sb.set_content_margin_all(12)
+	p.add_theme_stylebox_override("panel", sb)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 10)
+	var head := HBoxContainer.new()
+	var hl := UIKit.title("WEEK PRIZES", 12, UIKit.SOFT)
+	hl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(hl)
+	head.add_child(UIKit.title("%d / %d" % [mini(n, total), total], 12, UIKit.TEXT))
+	v.add_child(head)
+	v.add_child(_bar("w:ladder", float(n) / float(maxi(total, 1)), UIKit.GOLD if n >= total else UIKit.CYAN, 10.0))
+	var steps := HBoxContainer.new()
+	steps.add_theme_constant_override("separation", 8)
+	for st in Progress.WEEKLY_LADDER:
+		var at := int(st.at)
+		var paid := n >= at
+		var c := VBoxContainer.new()
+		c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		c.alignment = BoxContainer.ALIGNMENT_CENTER
+		c.add_theme_constant_override("separation", 4)
+		var pic := _pic(UIKit.ic("chest_open" if paid else "chest_closed", "ic_gift"), 40.0, false)
+		pic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		c.add_child(pic)
+		var lab := UIKit.title("Paid" if paid else "%d done" % at, 12, GREEN if paid else UIKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
+		c.add_child(lab)
+		var chips := _reward_chips(st.reward, 14.0, paid)
+		var flow := HFlowContainer.new()   # (three chips do not fit a third of the card in one line: they wrap)
+		flow.alignment = FlowContainer.ALIGNMENT_CENTER
+		flow.add_theme_constant_override("h_separation", 4)
+		flow.add_theme_constant_override("v_separation", 4)
+		flow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		flow.modulate = chips.modulate
+		for ch in chips.get_children():
+			chips.remove_child(ch)
+			flow.add_child(ch)
+		chips.free()
+		c.add_child(flow)
+		steps.add_child(c)
+	v.add_child(steps)
+	p.add_child(v)
+	return p
+
+func _weekly() -> void:
+	_many_ready = Progress.weekly_ready(d) >= 2
+	_summary(_week_sum)
+	_list.add_child(_week_ladder())
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 10)
+	grid.add_theme_constant_override("v_separation", 10)
+	for m in Progress.weekly(d):
+		grid.add_child(_task_tile(_weekly_task(String(m.def.id))))
 	_list.add_child(grid)
 
 # ------------------------------------------------------------------ CAREER
@@ -1983,6 +2158,8 @@ func _tab_hint() -> void:
 		return
 	if tab == 4:
 		Hints.show(self, ["codex"])
+	elif tab == 0 and _daily_sub == "week":
+		Hints.show(self, ["weekly"])
 	elif tab == 1 and _career_sub == "heroes" and Contracts.open(d):
 		Hints.show(self, ["contracts"])
 
@@ -2008,6 +2185,10 @@ func _go_hero(hid: String, stat: String) -> void:
 	_go(stat)
 
 func _go(stat: String) -> void:
+	if stat == "daily_claimed":   # the week goal "Finish 20 daily quests": its Go is the Today list next door
+		_daily_sub = "today"
+		_fill("sub", -1)
+		return
 	var where: String = GO.get(stat, "battle")
 	if where == "map":
 		UIKit.go(self, "res://stage_map.tscn")
@@ -2028,8 +2209,11 @@ func _dbg_go(i: int) -> void:   # open tab i at once (the pager shows it, the st
 		(_tabs_row as TabStrip).select(i, false)
 		_pager.show_now(i)
 
-func _dbg_sub(which: String) -> void:   # a Career sub-tab (heroes / milestones / repeat) or a Collection category
-	if Codex.CATS.has(which):
+func _dbg_sub(which: String) -> void:   # a Career sub-tab (heroes / milestones / repeat), Daily's today / week, or a Collection category
+	if which == "week" or which == "today":
+		_dbg_go(0)
+		_daily_sub = which
+	elif Codex.CATS.has(which):
 		_dbg_go(4)
 		_book_cat = which
 	else:
