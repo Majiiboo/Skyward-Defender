@@ -638,6 +638,7 @@ func _load() -> void:
 			_resume = rs
 			stage = clampi(int(rs.get("stage", stage)), 1, StageData.MAX_STAGE)
 			elite = bool(rs.get("elite", false))
+	_heat_load(d)   # HEAT (LONGEVITY-MAP.md): the planet's chosen step, on a plain Campaign stage of a cleared planet
 
 # THE END OF A FIGHT IN ONE WRITE (night round 6): _end_run used to write the whole save 6 to 8 times in one
 # frame (resume note, mastery, contracts, hero quests, season, the mode's own keys, the results, the stats),
@@ -845,7 +846,9 @@ func _start_stage() -> void:
 	if event_run:
 		_mods = Array(Events.theme().mods)
 	_twist = false
-	if _mods.is_empty() and not elite and not horde and not _is_trial():
+	if heat > 0:
+		_mods = Heat.mods(heat)   # HEAT: its own fixed twists, no daily pair
+	if _mods.is_empty() and not elite and not horde and not _is_trial() and heat <= 0:
 		_mods = Promotion.stage_twist(stage)   # today's pair on a Standard stage (planet 2 on)
 		_twist = not _mods.is_empty()
 	for m in _mods:
@@ -876,6 +879,7 @@ func _start_stage() -> void:
 	_salvage_bonus = 0.0
 	if _twist:
 		_coin_mult *= Promotion.TWIST_COINS   # a twisted stage pays more
+	_coin_mult *= Heat.pay(heat)   # HEAT: each step pays more (1.0 off Heat)
 	_coins_f = 0.0
 	_shield_regen = gs.shield_regen
 	# the shield never regenerates (Rudy, dev108); the Ion 6-piece bonus makes it bigger instead
@@ -1030,11 +1034,16 @@ static var GENTLE_W0 := 0.15       # (SIM_GENTLE_W0)
 static var GENTLE_STEP := 0.1      # (SIM_GENTLE_STEP) was 0.06: the crowd never reached full strength; now full from wave 10 (difficulty pass 2)
 static var EARLY_PICKS := 6        # (SIM_EARLY_PICKS)
 static var EARLY_XP := 0.4         # (SIM_EARLY_XP)
+func _crowd_k(cs: float) -> float:   # the crowd dial at stage cs (before the boss and wave shares below)
+	var k: float = clampf((cs - CROWD_FROM) / maxf(CROWD_FULL - CROWD_FROM, 1.0), 0.0, 1.0) + maxf(cs - 30.0, 0.0) / CROWD_LATE
+	return k + CROWD_EARLY * minf(clampf((cs - 5.0) / 4.0, 0.0, 1.0), clampf((18.0 - cs) / 8.0, 0.0, 1.0))
+
 func _crowd(v: float) -> float:
 	if horde or (_is_trial() and bounty == "") or _preview:
 		return 1.0
-	var k: float = clampf((stage - CROWD_FROM) / maxf(CROWD_FULL - CROWD_FROM, 1.0), 0.0, 1.0) + maxf(stage - 30, 0.0) / CROWD_LATE
-	k += CROWD_EARLY * minf(clampf((stage - 5) / 4.0, 0.0, 1.0), clampf((18 - stage) / 8.0, 0.0, 1.0))
+	var k: float = _crowd_k(float(stage))
+	if heat > 0:   # HEAT: the crowd of its "like stage", never less than the stage's own
+		k = maxf(k, _crowd_k(_heat_crowd_stage()))
 	if stage % 10 == 0 and stage >= 20:   # a planet boss stage: the boss is the fight, the waves before her are a little thinner (CROWD_BOSS)
 		k *= CROWD_BOSS
 	if v < 1.0:   # fewer hit points: never below the dial itself
@@ -1074,7 +1083,7 @@ func _start_wave(forced: bool = false) -> void:
 			gems.append({"pos": Vector2(FIELD_W * 0.5 + rng.randf_range(-90, 90), 200.0 + rng.randf_range(-20, 20)), "tier": 0, "coin": true, "life": 16.0,
 				"value": (12.0 + 1.0 * stage) / 8.0, "vel": Vector2(rng.randf_range(-80, 80), rng.randf_range(-40, 60))})
 	for entry in waves[wave_index]:
-		var many: int = int(entry[1]) if _is_boss_id(String(entry[0])) else maxi(1, roundi(int(entry[1]) * float(wk.get("count", 1.0)) * _crowd(CROWD)))
+		var many: int = int(entry[1]) if _is_boss_id(String(entry[0])) else maxi(1, roundi(int(entry[1]) * float(wk.get("count", 1.0)) * _crowd(CROWD) * _heat_n()))
 		for i in many:
 			wave_queue.append(entry[0])
 	wave_queue.shuffle()
@@ -2955,7 +2964,7 @@ func _spawn_step(delta: float) -> void:
 		return
 	wave_spawn_t -= delta
 	if wave_spawn_t <= 0.0:
-		wave_spawn_t = (StageData.spawn_gap(stage) / _crowd(CROWD_PACE)) if enemies.size() < roundi(_crowd(float(CROWD_CAP))) else 2.4
+		wave_spawn_t = (StageData.spawn_gap(stage) / (_crowd(CROWD_PACE) * _heat_n())) if enemies.size() < roundi(_crowd(float(CROWD_CAP)) * _heat_n()) else 2.4
 		if FORMATIONS and stage >= 2 and not _is_boss_id(String(wave_queue[0])) and String(wave_queue[0]) != "crate":
 			# from planet 2 two formations come at once, one on each side: you cannot cover both from one spot
 			var two: bool = stage >= 11 and wave_queue.size() > 6
@@ -4630,7 +4639,7 @@ func _kill(e: Dictionary) -> void:
 	var ncoins: int = mini(int(def.coins), 10)   # a boss drops 10 coins worth her full reward between them
 	for i in ncoins:
 		gems.append({"pos": e.pos + Vector2(rng.randf_range(-14, 14), rng.randf_range(-8, 8)), "tier": 0, "coin": true, "life": 16.0,
-			"value": float(def.coins) / float(ncoins) * _streak_mult() / (1.0 if _is_boss(e) else _crowd(CROWD)),
+			"value": float(def.coins) / float(ncoins) * _streak_mult() / (1.0 if _is_boss(e) else _crowd(CROWD) * _heat_n()),
 			"vel": Vector2(rng.randf_range(-45, 45), rng.randf_range(-75, -30))})
 
 func _update_gems(delta: float) -> void:
@@ -4665,7 +4674,7 @@ func _update_gems(delta: float) -> void:
 			_fx_add("spark", g.pos, 18.0, 0.2, 0.0, 1.7, Color(1.0, 0.85, 0.35))
 			continue
 		if d < 16.0:
-			_gain_xp(float(StageData.GEM_XP[g.tier]) * _gem_xp_mult / _crowd(CROWD))
+			_gain_xp(float(StageData.GEM_XP[g.tier]) * _gem_xp_mult / (_crowd(CROWD) * _heat_n()))
 			_gems_got += 1
 			if _sticky > 0.0:   # Sticky Fingers (Patch): every gem he grabs charges his ability a little
 				_ult_t = maxf(_ult_t - _sticky, 0.0)
@@ -5294,6 +5303,7 @@ func _end_run(won: bool) -> void:
 			patch["beacon"] = d.beacon
 		patch["crystals"] = int(d.get("crystals", 0))
 		patch["materials"] = Materials.read(d)
+	_heat_end(d, won, patch)   # HEAT: a step cleared the first time pays once
 	# stars for the stage map = the 3 stage objectives (_objectives): cleared, base hull
 	# above half, the pilot untouched (dev172: HP instead of hearts; a hit is a hit)
 	if won and not elite and not _is_trial():
@@ -5310,6 +5320,7 @@ func _end_run(won: bool) -> void:
 		_parts_got["alloy"] = int(_parts_got.get("alloy", 0)) + 2 + stage / 10 + (2 if _base_perks.has("refinery") else 0)   # Refinery Lv.5
 		if stage % 5 == 0:
 			_parts_got["cell"] = int(_parts_got.get("cell", 0)) + 1
+	_heat_parts()   # HEAT: parts x its pay
 	var owned := Parts.read(d)
 	for k in _parts_got:
 		owned[k] = int(owned.get(k, 0)) + int(_parts_got[k])
@@ -7057,7 +7068,7 @@ func _show_end(won: bool) -> void:
 			else:
 				v.add_child(UIKit.label("Next prize: clear wave %d" % Horde.next_mile(_read_save()), 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
 		else:
-			v.add_child(UIKit.label(("%s  ·  STAGE %d OF %d" % [Runs.exp_name(int(_run.get("exp", 1))).to_upper(), _run_stage0 + 1, int(_run.get("stages", 1))]) if run_mode else "%s %d  ·  %s" % ["ELITE" if elite else "STAGE", stage, StageData.stage_name(stage).to_upper()], 13, UIKit.CYAN, HORIZONTAL_ALIGNMENT_CENTER))
+			v.add_child(UIKit.label(("%s  ·  STAGE %d OF %d" % [Runs.exp_name(int(_run.get("exp", 1))).to_upper(), _run_stage0 + 1, int(_run.get("stages", 1))]) if run_mode else "%s %d  ·  %s" % ["ELITE" if elite else "STAGE", stage, ("HEAT %d" % heat) if heat > 0 else StageData.stage_name(stage).to_upper()], 13, UIKit.CYAN, HORIZONTAL_ALIGNMENT_CENTER))
 			if run_mode and not won and not Runs.over(_run):   # LIFE LOST: how many are left (the Leave pop-up says "It costs a life", the card never said what remains)
 				var lv_left: int = Runs.lives_left(_run)
 				v.add_child(UIKit.label("%d %s left" % [lv_left, "life" if lv_left == 1 else "lives"], 12, Color(1.0, 0.6, 0.6), HORIZONTAL_ALIGNMENT_CENTER))
@@ -7132,6 +7143,8 @@ func _show_end(won: bool) -> void:
 				v.add_child(UIKit.label("Wear it from the Heroes page", 11, UIKit.MUTED, HORIZONTAL_ALIGNMENT_CENTER))
 	if not _boss_trophy.is_empty():   # the first clear of a planet boss: its trophy, a gold line of its own
 		v.add_child(_boss_trophy_row())
+	if not _heat_got.is_empty():   # HEAT: a step cleared the first time
+		v.add_child(_heat_row())
 	# rewards on glass tiles
 	var rw := HBoxContainer.new()
 	rw.add_theme_constant_override("separation", 8)
@@ -8791,7 +8804,7 @@ func _mods_late() -> void:
 	hull = hull_max * clampf(Promotion.fx(_mods, "hull_start"), 0.05, 1.0)
 
 func _hp_mult() -> float:
-	return StageData.hp_mult(stage, false) * (StageData.elite_mult(wave_index) if elite else 1.0) * (Promotion.hp_mult(promo) if promo >= 0 else 1.0) * (Promotion.etrial_hp(int(etrial.step)) if not etrial.is_empty() else 1.0) * Promotion.fx(_mods, "bug_hp") * (Promotion.daily_hp() if daily else 1.0) * (BossRush.hp(wave_index) if boss_rush else 1.0) * (Events.EVENT_HP if event_run else 1.0) * (Runs.ELITE_HP if run_mode and _run_kind() == "elite" else 1.0) * (Runs.step_hp(_run) if run_mode else 1.0) * _no_turret_hp() * _tough() * (Horde.hp(wave_index) if horde else 1.0) * (Events.anomaly_hp({}, stage) if _kit_on else 1.0)
+	return StageData.hp_mult(stage, false) * (StageData.elite_mult(wave_index) if elite else 1.0) * (Promotion.hp_mult(promo) if promo >= 0 else 1.0) * (Promotion.etrial_hp(int(etrial.step)) if not etrial.is_empty() else 1.0) * Promotion.fx(_mods, "bug_hp") * (Promotion.daily_hp() if daily else 1.0) * (BossRush.hp(wave_index) if boss_rush else 1.0) * (Events.EVENT_HP if event_run else 1.0) * (Runs.ELITE_HP if run_mode and _run_kind() == "elite" else 1.0) * (Runs.step_hp(_run) if run_mode else 1.0) * _no_turret_hp() * _tough() * (Horde.hp(wave_index) if horde else 1.0) * (Events.anomaly_hp({}, stage) if _kit_on else 1.0) * _heat_hp_k
 
 # HORDE: endless waves from your best Standard stage's wave list, every wave tougher and bigger, a boss
 # every tenth (horde.gd Horde: the climb, the bosses, the milestones). The wave reached is the score.
@@ -15784,3 +15797,67 @@ func _hc_double_tap(main_nb: Dictionary) -> void:
 	tb.pos = Vector2(tb.pos) + Vector2(-10.0, 0.0)
 	tb["lane"] = 40
 	bullets.append(tb)
+
+# ==== HEAT (LONGEVITY-MAP.md item 6; heat.gd has the rules, REVIEW-fz-heat.md the numbers) ====
+# A plain Campaign stage on a planet whose ten stages are all cleared is played at the planet's chosen Heat:
+# more bugs (_heat_n on the count, the pace and the field cap; the crowd read at the Heat's "like stage" in _crowd),
+# their health from that like stage (_heat_hp_k in _hp_mult; never harder hits), the step's fixed twists (Heat.mods),
+# coins and parts x Heat.pay. The boss stage at a new step clears it once (Heat.won): its reward on the end card.
+# Nothing is added to the fight screen: the menus (Campaign) and the end card show the Heat.
+var heat := 0                  # the Heat of this fight (0 = off)
+var _heat_top := 0             # the best stage cleared: the "like stage" grows toward it
+var _heat_hp_k := 1.0          # bug health against the plain stage
+var _heat_got := {}            # a step cleared the first time: {"step", "reward", "badge"} (the end card)
+
+func _heat_load(d: Dictionary) -> void:
+	heat = 0
+	_heat_top = Heat.top(d)
+	if not (_preview or elite or horde or run_mode or event_run or boss_rush or daily or bounty != "" or promo >= 0 or not etrial.is_empty()):
+		heat = Heat.for_fight(d, stage)
+	_heat_hp_k = Heat.hp(stage, heat, _heat_top)
+
+func _heat_n() -> float:
+	return Heat.count(heat)
+
+func _heat_crowd_stage() -> float:
+	return Heat.like_stage(stage, heat, _heat_top)
+
+func _heat_parts() -> void:
+	if heat <= 0:
+		return
+	for k in _parts_got:
+		_parts_got[k] = roundi(float(int(_parts_got[k])) * Heat.pay(heat))
+
+func _heat_end(d: Dictionary, won: bool, patch: Dictionary) -> void:
+	_heat_got = {}
+	if not won or heat <= 0:
+		return
+	_heat_got = Heat.won(d, stage, heat)
+	if _heat_got.is_empty():
+		return
+	patch["heat"] = d.get("heat", {})
+	patch["materials"] = Materials.read(d)
+
+# the end card's line: HEAT n CLEARED, its badge on 5 and 10 (the placeholder trophies until Luna paints the Heat
+# badges), and what it paid
+func _heat_row() -> Control:
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 8)
+	var step := int(_heat_got.get("step", 0))
+	var l := UIKit.label("HEAT %d\nCLEARED" % step, 14, Heat.COL, HORIZONTAL_ALIGNMENT_CENTER)
+	l.add_theme_font_override("font", title_font)
+	l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(l)
+	if bool(_heat_got.get("badge", false)):
+		var bt := TextureRect.new()
+		bt.texture = UIKit.ic(Heat.badge_icon(step))
+		bt.custom_minimum_size = Vector2(34, 34)
+		bt.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		bt.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		bt.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		row.add_child(bt)
+	var rw: Dictionary = _heat_got.get("reward", {})
+	for k in rw:
+		row.add_child(_loot_tile(Materials.icon(String(k)), "+%s" % UIKit.num(int(rw[k])), UIKit.GOLD, Materials.name_of(String(k))))
+	return row

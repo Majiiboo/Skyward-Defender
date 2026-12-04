@@ -130,6 +130,9 @@ func _initialize() -> void:
 	await _check_heroes_roster_and_forge_tab()   # (phone notes 4 Dec, items 5 and 7: waits for the Heroes page to build)
 	_check_research_levels()   # (levels inside nodes, RESEARCH-TREE-PLAN.md section 13, Rudy 2026-12-04)
 	_check_research_levels_review()   # (review of the levels: whole gain under every node, pips at every zoom)
+	# ---- HEAT (freeze item, heat.gd, REVIEW-fz-heat.md) ----
+	await _check_heat()
+	# ---- end HEAT ----
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
 
@@ -7527,3 +7530,100 @@ func _check_research_levels_review() -> void:
 	_expect(float(RP.PIP_R_MIN) >= 3.0 and float(RP.PIP_R) * 0.75 >= 3.5 and float(RP.PIP_R) * 0.35 < float(RP.PIP_R_MIN), "levels review: a pip at least 6 px across on the overview, 7 px at 0.75x")
 	var code := FileAccess.get_file_as_string("res://research_page.gd")
 	_expect(code.find("st != \"dark\" and r >= ") < 0, "levels review: the pips are not hidden when zoomed out")
+
+# ==== HEAT (LONGEVITY-MAP.md item 6; heat.gd): a dial 1-10 on a cleared planet. The rules, the fight's numbers
+# (more bugs, health from the "like stage", fixed twists, pay), the first-clear reward and badges, and the sheet ====
+func _check_heat() -> void:
+	var was_sim: int = Heat.SIM
+	Heat.SIM = -1
+	var s20 := {"stage_unlocked": 15}
+	_expect(Heat.cleared(s20, 0) and not Heat.cleared(s20, 1) and Heat.top_pick(s20, 1) == 0 and Heat.for_fight(s20, 12) == 0, "heat: only a planet with all ten stages cleared has Heat")
+	var s := {"stage_unlocked": 61}
+	_expect(Heat.top_pick(s, 0) == 1 and Heat.set_pick(s, 0, 7) == 1 and Heat.pick(s, 0) == 1, "heat: the first step opens first, a pick never runs past best + 1")
+	_expect(Heat.for_fight(s, 3) == 1 and Heat.for_fight(s, 13) == 0, "heat: every stage of the planet plays at its pick, other planets not")
+	_expect(is_equal_approx(Heat.hp(10, 0, 60), 1.0) and is_equal_approx(Heat.count(0), 1.0) and is_equal_approx(Heat.pay(0), 1.0) and Heat.mods(0).is_empty(), "heat: off = the stage as it was")
+	_expect(Heat.hp(10, 5, 60) > Heat.hp(10, 1, 60) and Heat.hp(10, 10, 60) > Heat.hp(10, 5, 60) and Heat.count(10) > Heat.count(5), "heat: each step brings more and tougher bugs")
+	_expect(Heat.like_stage(60, 10, 60) > 60.0 and Heat.hp(60, 1, 60) > 1.0 and Heat.like_stage(10, 10, 90) > Heat.like_stage(10, 10, 60), "heat: it grows with the player and past stage 60")
+	_expect(Heat.mods(2).is_empty() and Heat.mods(3) == ["swift_bugs"] and Heat.mods(10).size() == 3, "heat: twists from steps 3, 6 and 9")
+	var hurt := ["damage", "hero_hp", "fire_rate", "shield_start", "hull_start"]
+	var ok_tw := true
+	for m in Heat.mods(Heat.MAX):
+		ok_tw = ok_tw and Promotion.MODS.has(m) and not bool(Promotion.MODS[m].good)
+		for k in hurt:
+			ok_tw = ok_tw and not Dictionary(Promotion.MODS[m].get("fx", {})).has(k)
+	_expect(ok_tw, "heat: its twists are existing disadvantages that never weaken the hero's hits or health")
+	_expect(Heat.pay(10) > Heat.pay(5) and Heat.pay(5) > 1.0, "heat: each step pays more")
+	_expect(Heat.FIRST.size() == Heat.MAX and Heat.BADGES == [5, 10], "heat: a first-clear reward for each step, badges at 5 and 10")
+	# a win: only the planet's boss stage at best + 1 clears a step, once
+	var d := {"stage_unlocked": 61, "materials": {}}
+	Heat.set_pick(d, 0, 1)
+	_expect(Heat.won(d, 7, 1).is_empty() and Heat.best(d, 0) == 0, "heat: a plain stage at Heat clears no step")
+	var w1 := Heat.won(d, 10, 1)
+	_expect(int(w1.get("step", 0)) == 1 and Heat.best(d, 0) == 1 and Heat.pick(d, 0) == 2 and int(Materials.read(d).get("beacon", 0)) == 1, "heat: the boss at Heat 1 clears it, pays its reward, picks the next step (%s)" % str(w1))
+	_expect(Heat.won(d, 10, 1).is_empty() and int(Materials.read(d).get("beacon", 0)) == 1, "heat: a cleared step pays once")
+	for hh in range(2, 6):
+		Heat.won(d, 10, hh)
+	_expect(Heat.best(d, 0) == 5 and Heat.badges(d, 0) == 1 and Heat.badges(d, 1) == 0, "heat: Heat 5 cleared = the planet's first badge")
+	# the fight: Heat is read for a plain Campaign stage only, and changes count, health, coins
+	var B = load("res://battle.gd")
+	var bt = B.new()
+	bt.stage = 10
+	bt._heat_load({"stage_unlocked": 61, "heat": {"0": {"best": 4, "pick": 5}}})
+	_expect(int(bt.heat) == 5 and float(bt._heat_hp_k) > 1.5 and float(bt._heat_n()) > 1.0, "heat: a plain stage of a cleared planet fights at its pick (heat %d, hp x%.2f)" % [int(bt.heat), float(bt._heat_hp_k)])
+	bt.wave_index = 12
+	var c5: float = bt._crowd(B.CROWD)
+	bt._heat_load({"stage_unlocked": 61, "heat": {"0": {"best": 9, "pick": 10}}})
+	var c10: float = bt._crowd(B.CROWD)
+	bt.elite = true
+	bt._heat_load({"stage_unlocked": 61, "heat": {"0": {"best": 4, "pick": 5}}})
+	_expect(int(bt.heat) == 0 and is_equal_approx(float(bt._heat_hp_k), 1.0), "heat: never in Elite")
+	bt.elite = false
+	bt.daily = true
+	bt._heat_load({"stage_unlocked": 61, "heat": {"0": {"best": 4, "pick": 5}}})
+	_expect(int(bt.heat) == 0, "heat: never in a mode (Today's Mission)")
+	bt.daily = false
+	bt._heat_load({"stage_unlocked": 61})
+	var c0: float = bt._crowd(B.CROWD)
+	_expect(int(bt.heat) == 0 and c5 >= c0 and c10 > c0, "heat: the crowd of the like stage, never less than the stage's own (%.2f / %.2f against %.2f)" % [c5, c10, c0])
+	bt.free()
+	var bsrc := FileAccess.get_file_as_string("res://battle.gd")
+	_expect(bsrc.contains("* _heat_hp_k\n") and bsrc.contains("_crowd(CROWD) * _heat_n()))") and bsrc.contains("_coin_mult *= Heat.pay(heat)") and bsrc.contains("_heat_parts()   # HEAT"), "heat: health, count, coins and parts go through the fight")
+	var hb := bsrc.substr(bsrc.find("# ==== HEAT (LONGEVITY-MAP.md"))
+	_expect(not hb.contains("_draw_hud") and not hb.contains("_float_text"), "heat: nothing new on the fight screen")
+	# the Campaign: the Heat sheet on a cleared planet, one gold button, the stepper saves the pick
+	var keep := Progress.read()
+	Progress.write({"stage_unlocked": 61, "selected_stage": 60, "hints_on": false, "tips": ["campaign", "bounty"], "campaign": {"read": ["0/0", "0/1", "0/2", "1/0", "1/1", "1/2", "2/0", "2/1", "2/2", "3/0", "3/1", "3/2", "4/0", "4/1", "4/2", "5/0", "5/1", "5/2"]},
+		"heat": {"0": {"best": 4, "pick": 3}}})
+	var sm: Control = (load("res://stage_map.tscn") as PackedScene).instantiate()
+	sm.set("_dbg_no_note", 1)
+	root.add_child(sm)
+	await process_frame
+	await process_frame
+	sm.call("_open_heat", 0)
+	await process_frame
+	await process_frame
+	var layer: Control = sm.get("_card_layer")
+	_expect(layer != null and _gold_buttons(layer).size() == 1, "heat: the Heat sheet has one gold button")
+	var plus: Button = null
+	if layer != null:
+		for b in layer.find_children("*", "Button", true, false):
+			if (b as Button).text == "+":
+				plus = b
+	if plus != null:
+		plus.emit_signal("pressed")
+		plus.emit_signal("pressed")
+		plus.emit_signal("pressed")
+	_expect(plus != null and Heat.pick(Progress.read(), 0) == 5 and plus.disabled, "heat: + saves the pick and stops at best + 1 (%d)" % Heat.pick(Progress.read(), 0))
+	sm.call("_open_card", 4)
+	await process_frame
+	await process_frame
+	layer = sm.get("_card_layer")
+	var found := false
+	if layer != null:
+		for l in layer.find_children("*", "Label", true, false):
+			found = found or (l as Label).text == "HEAT"
+	_expect(found and _gold_buttons(layer).size() == 1, "heat: a stage sheet of a cleared planet carries the Heat row and still one gold button")
+	sm.queue_free()
+	await process_frame
+	Progress.write(keep)
+	Heat.SIM = was_sim
