@@ -6230,11 +6230,68 @@ func _check_beacons() -> void:
 	var joined_cost := 0
 	for jid in r10.joined:
 		joined_cost += Heroes.unlock_shards(String(jid))
-	_expect(Array(r10.items).size() == 11 and bonus_n == 1 and Beacons.have(o1) == 0 and int(Beacons.state(o1).opens) == 11 and after + joined_cost - before == dealt, "beacons: open 10: ten results and one bonus, every shard dealt (%d items, %d bonus)" % [Array(r10.items).size(), bonus_n])
+	_expect(Array(r10.items).size() == r10.dealt.size() and bonus_n >= 1 and Beacons.have(o1) == 0 and int(Beacons.state(o1).opens) == 11 and after + joined_cost - before == dealt, "beacons: open 10: ten results and one bonus, every shard dealt (%d items, %d bonus)" % [Array(r10.items).size(), bonus_n])
 	var shown := 0
 	for it in Rewards.items(r10):
 		shown += int(it.n)
 	_expect(shown == dealt, "beacons: the opening shows each shard once (%d shown, %d dealt)" % [shown, dealt])
+	# ONE card a hero (bug 2026-12-04: an open-10 summary showed "x6 Mirage" with no "Now" and then "x12 Mirage Now 18"):
+	# a fixed seed where the bonus result goes to a hero the ten already dealt -> one card, his whole total, granted == shown
+	var both_seed := -1
+	for sd in range(1, 400):
+		var bs := {"stage_unlocked": 30, "hero": {"selected": "rook", "owned": ["rook", "sparks"]}, "materials": {"beacon": 10}}
+		var br := RandomNumberGenerator.new()
+		br.seed = sd
+		var bres := Beacons.open(bs, "beacon", 10, "have", br)
+		for it in bres.items:
+			var bshards := 0
+			for row in Beacons.BONUS:
+				if int(row[0]) == Heroes.rarity(String(it.hero)):
+					bshards = int(row[2])
+			if bool(it.get("bonus", false)) and bshards > 0 and int(it.n) > bshards:
+				both_seed = sd
+		if both_seed > 0:
+			break
+	_expect(both_seed > 0, "beacons: a seed found where the bonus hero is also dealt by the ten")
+	var bsv := {"stage_unlocked": 30, "hero": {"selected": "rook", "owned": ["rook", "sparks"]}, "materials": {"beacon": 10}}
+	var bh0 := Heroes.read(bsv)
+	var b_before := {}
+	for id in Heroes.ORDER:
+		b_before[String(id)] = Heroes.shards(bh0, String(id))
+	var brng := RandomNumberGenerator.new()
+	brng.seed = maxi(both_seed, 1)
+	var bopen := Beacons.open(bsv, "beacon", 10, "have", brng)
+	var bh1 := Heroes.read(bsv)
+	var cards := ChestReveal.fold(Rewards.items(bopen))
+	var seen := {}
+	var once_ok := true
+	var grant_ok := true
+	var now_ok := true
+	for it in cards:
+		var hid := String(it.hero)
+		if seen.has(hid):
+			once_ok = false
+		seen[hid] = true
+		var got := Heroes.shards(bh1, hid) - int(b_before.get(hid, 0)) + (Heroes.unlock_shards(hid) if Array(bopen.joined).has(hid) else 0)
+		if got != int(it.n) or int(Dictionary(bopen.dealt).get(hid, -1)) != int(it.n):
+			grant_ok = false
+		var det := Rewards.detail(it, bsv)
+		if bool(it.get("quiet", false)) or int(det.have) != Heroes.shards(bh1, hid):
+			now_ok = false
+	_expect(once_ok and seen.size() == Dictionary(bopen.dealt).size(), "beacons: open-10 summary: each hero ONCE (%d cards, %d heroes, seed %d)" % [cards.size(), Dictionary(bopen.dealt).size(), both_seed])
+	_expect(grant_ok, "beacons: open-10 summary: each hero's amount is his whole total and equals the shards granted")
+	_expect(now_ok, "beacons: open-10 summary: every hero card says 'Now' with his real count")
+	var b1s := {"stage_unlocked": 30, "materials": {"beacon": 1, "beacon_e": 1, "beacon_l": 1}, "beacon": {"opens": 49}}
+	for kd in Beacons.KINDS:
+		var o1r := Beacons.open(b1s, String(kd), 1, "have", brng)
+		var bc1cards := ChestReveal.fold(Rewards.items(o1r))
+		var bs1sum := 0
+		for it in bc1cards:
+			bs1sum += int(it.n)
+		var bd1sum := 0
+		for v in Dictionary(o1r.dealt).values():
+			bd1sum += int(v)
+		_expect(bc1cards.size() == Dictionary(o1r.dealt).size() and bs1sum == bd1sum, "beacons: open-1 %s: one card a hero, shown == dealt" % String(kd))
 	_expect(Beacons.open(o1, "beacon", 1, "have").get("why", "") == "Not enough beacons", "beacons: none left, none opened")
 	# rule 5: the luck counter
 	var lk := {"stage_unlocked": 30, "materials": {"beacon": 1}, "beacon": {"opens": 49}}
@@ -6242,7 +6299,7 @@ func _check_beacons() -> void:
 	var rl := Beacons.open(lk, "beacon", 1, "have", rng)
 	var luck_ok := false
 	for it in rl.items:
-		if bool(it.get("bonus", false)) and String(it.hero) == "ember" and int(it.n) == Beacons.LUCK_SHARDS:
+		if bool(it.get("bonus", false)) and String(it.hero) == "ember" and int(it.n) >= Beacons.LUCK_SHARDS and int(it.n) == int(Dictionary(rl.dealt).get("ember", 0)):   # (one card a hero: the single may be Ember too)
 			luck_ok = true
 	_expect(luck_ok and Beacons.luck_left(lk) == Beacons.LUCK_EVERY and Heroes.shards(Heroes.read(lk), "ember") >= Beacons.LUCK_SHARDS, "beacons: the 50th open pays 25 Legendary shards on top; the counter goes on")
 	# crystals and the daily limits

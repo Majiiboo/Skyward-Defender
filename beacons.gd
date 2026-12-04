@@ -311,17 +311,22 @@ static func open(save: Dictionary, kind: String, n: int, how: String = "have", r
 		if Heroes.gain_shards(save, h, String(id), int(shards[id])):
 			joined.append(String(id))
 	save["hero"] = Heroes.write(h)
+	# ONE card a hero, with everything this open dealt him (bug 2026-12-04: the open-10's bonus result was its own
+	# card, so a hero dealt by the ten AND the bonus showed twice, "x6 Mirage" with no "Now" and "x12 Mirage Now 18").
+	# A hero whose shards include a bonus (or luck) result keeps the bonus look; his amount is his whole total.
 	var items: Array = []
+	var at := {}
 	for res in results:
 		var hid := String(res[0])
 		if hid == "":
 			continue
-		var it := {"k": "shards", "hero": hid, "n": int(res[1]), "rarity": Heroes.rarity_key(hid)}
+		if not at.has(hid):
+			at[hid] = items.size()
+			items.append({"k": "shards", "hero": hid, "n": int(shards[hid]), "rarity": Heroes.rarity_key(hid)})
+			if joined.has(hid):
+				items[-1]["joined"] = true
 		if bool(res[2]):
-			it["bonus"] = true
-		if joined.has(hid):
-			it["joined"] = true
-		items.append(it)
+			items[int(at[hid])]["bonus"] = true
 	return {"items": items, "dealt": shards, "joined": joined, "guaranteed": guaranteed}   # ("dealt", not "shards": Rewards.items would count a "shards" block on top of the items)
 
 # ------------------------------------------------------------------ where they come from (first clears)
