@@ -33,7 +33,8 @@ const TAP_ZOOM := 0.75            # under this a tap zooms in on that spot; from
 const OPEN_ZOOM := 1.0
 const RED := UIKit.RED
 # DONE (Rudy 2026-12-04: finished nodes must be unmistakable): a solid green badge with a white check at the top-right
-# of every done node (keystones too; the padlock keeps the bottom-right), a green rim, "Done" in green on the bench.
+# of every done node (keystones too; the padlock keeps the bottom-right), a green body with a double green ring (an
+# open node is one ring on a dark body, so an open Support node no longer reads as done), "Done" in green on the bench.
 # A deep, saturated green, apart from the Support branch's pale green (ResearchTree.BRANCHES C).
 const DONE_GREEN := Color(0.13, 0.86, 0.33)       # the rim, the words
 const DONE_FILL := Color(0.07, 0.66, 0.25)        # the badge (a white check reads on it)
@@ -555,6 +556,11 @@ func _paint_all() -> void:
 	var left := Research.left_s(_r)
 	_chip.visible = left >= 0
 	_chip.text = ("READY" if left == 0 else Research.time_text(left)) if left >= 0 else ""
+	var chip_ink := UIKit.GOLD if left == 0 else UIKit.CYAN   # ready is gold everywhere (the node, COLLECT, the Home badge)
+	for st in ["normal", "hover", "pressed", "focus"]:
+		_chip.add_theme_stylebox_override(st, UIKit.pill(Color(chip_ink, 0.16), 14, Vector2(10, 4)))
+	for k in ["font_color", "font_hover_color", "font_pressed_color"]:
+		_chip.add_theme_color_override(k, chip_ink)
 	if left > 0:
 		if _timer.is_stopped():
 			_timer.start()
@@ -948,8 +954,8 @@ func _draw_node(id: String, p: Vector2, z: float, breathe: float) -> void:
 		_canvas.draw_circle(p, r * 1.3 + 3.0 * z * breathe, Color(col, 0.05 + 0.07 * breathe))
 	# the body
 	var fill := Color(0.03, 0.05, 0.10, 0.96)
-	if st == "done":
-		fill = Color(col.darkened(0.72), 0.97)
+	if st == "done":   # a green body on every branch (review: on Support an open node's pale green rim read as done)
+		fill = Color(DONE_FILL.darkened(0.62), 0.97)
 	elif st == "dark":
 		fill = Color(0.02, 0.03, 0.06, 0.95)
 	var rim := Color(0.45, 0.5, 0.6, 0.4)
@@ -981,10 +987,12 @@ func _draw_node(id: String, p: Vector2, z: float, breathe: float) -> void:
 		else:
 			_canvas.draw_polyline(hx, rim, rw, true)
 		if st == "done" or st == "ready":   # a crown of light
-			_canvas.draw_polyline(_hex(p, r + 5.0 * z), Color(rim, 0.35), 1.5 * z, true)
+			_canvas.draw_polyline(_hex(p, r + 5.0 * z), Color(rim, 0.6 if st == "done" else 0.35), (1.8 if st == "done" else 1.5) * z, true)
 	else:
 		_canvas.draw_circle(p, r, fill)
 		_canvas.draw_arc(p, r, 0.0, TAU, 48, rim, rw, true)
+		if st == "done":   # a second ring outside: done is a double ring on a green body, open a single ring on a dark one
+			_canvas.draw_arc(p, r + 5.0 * z, 0.0, TAU, 48, Color(DONE_GREEN, 0.6 * fade), maxf(1.8 * z, 1.0), true)
 	if st == "running":
 		var s := Research.share(_r)
 		_canvas.draw_arc(p, r, -PI * 0.5, -PI * 0.5 + TAU * s, maxi(int(48.0 * s), 3), col, 4.0 * z, true)

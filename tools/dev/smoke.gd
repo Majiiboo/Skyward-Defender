@@ -5954,7 +5954,7 @@ func _check_night_round4() -> void:
 		var before := host.get_child_count()
 		match kind:
 			"whats_new": WhatsNew.show(host)
-			"welcome": Welcome.show(host, {"away_s": 90000, "gift": {"coins": 300}, "items": [["ic_lab", "Research is done"]]})
+			"welcome": Welcome.show(host, {"away_s": 90000, "gift": {"coins": 300}, "items": [["ic_lab", "Research is ready"]]})
 			"privacy": Legal.show_privacy(host)
 			"spin": SpinSheet.show(host)
 		var top: Node = host.get_child(host.get_child_count() - 1) if host.get_child_count() > before else null
@@ -6536,14 +6536,15 @@ func _check_beacons() -> void:
 		_expect(bc1cards.size() == Dictionary(o1r.dealt).size() and bs1sum == bd1sum, "beacons: open-1 %s: one card a hero, shown == dealt" % String(kd))
 	_expect(Beacons.open(o1, "beacon", 1, "have").get("why", "") == "Not enough beacons", "beacons: none left, none opened")
 	# rule 5: the luck counter
-	var lk := {"stage_unlocked": 30, "materials": {"beacon": 1}, "beacon": {"opens": 49}}
+	var lk := {"stage_unlocked": 30, "materials": {"beacon": 1}, "beacon": {"opens": Beacons.LUCK_EVERY - 1}}
 	_expect(Beacons.luck_left(lk) == 1, "beacons: 'Legendary in 1'")
 	var rl := Beacons.open(lk, "beacon", 1, "have", rng)
 	var luck_ok := false
 	for it in rl.items:
 		if bool(it.get("bonus", false)) and String(it.hero) == "ember" and int(it.n) >= Beacons.LUCK_SHARDS and int(it.n) == int(Dictionary(rl.dealt).get("ember", 0)):   # (one card a hero: the single may be Ember too)
 			luck_ok = true
-	_expect(luck_ok and Beacons.luck_left(lk) == Beacons.LUCK_EVERY and Heroes.shards(Heroes.read(lk), "ember") >= Beacons.LUCK_SHARDS, "beacons: the 50th open pays 25 Legendary shards on top; the counter goes on")
+	_expect(luck_ok and Beacons.luck_left(lk) == Beacons.LUCK_EVERY and Heroes.shards(Heroes.read(lk), "ember") >= Beacons.LUCK_SHARDS, "beacons: the 100th open pays 25 Legendary shards on top; the counter goes on")
+	_expect(Beacons.LUCK_EVERY == 100, "beacons: the luck counter pays every 100 opens (Rudy 2026-12-04: Legendary rarer; was 50)")
 	# crystals and the daily limits
 	var c := {"stage_unlocked": 30, "crystals": 10000}
 	_expect(Beacons.open(c, "beacon", 10, "crystals", rng).has("items") and int(c.crystals) == 10000 - Beacons.PRICE_TEN, "beacons: an open-10 for 450 crystals")
@@ -6875,4 +6876,15 @@ func _check_pn_research_done() -> void:
 	var sup: Color = ResearchTree.BRANCHES["C"].col
 	_expect(float(RP.DONE_BADGE) >= 12.0 and float(RP.DONE_BADGE_MIN) >= 6.0 and float(RP.DONE_BADGE) * 0.35 < float(RP.DONE_BADGE_MIN), "research: the done badge is 12 units, at least 6 px on the overview")
 	_expect(dg.s > sup.s + 0.2, "research: the done green is more saturated than the Support branch's (%.2f vs %.2f)" % [dg.s, sup.s])
+	# review: a finished, NOT yet collected node is READY everywhere (Home badge, Home goal, Welcome back); "Done" = collected
+	var rdy := {"stage_unlocked": 20, "research_tree": {"done": ["R", "D1"], "active": "X1", "done_at": Research.now() - 5}}
+	var wrows: Array = Welcome.items(rdy)
+	var wsays := ""
+	for w in wrows:
+		if String(w[0]) == "ic_lab":
+			wsays = String(w[1])
+	_expect(Research.ready(rdy) and wsays == "Research is ready", "research: Welcome back says 'Research is ready' for a node to collect (%s)" % wsays)
+	for src in ["res://research_badge.gd", "res://goals.gd", "res://welcome.gd"]:
+		var code := FileAccess.get_file_as_string(src)
+		_expect(code.find("is done: collect") < 0 and code.find("\"Research is done\"") < 0 and code.find("(\"DONE\" if left == 0") < 0, "research: %s words a node to collect as ready, not done" % src)
 

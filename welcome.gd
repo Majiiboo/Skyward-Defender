@@ -26,7 +26,7 @@ static func items(save: Dictionary) -> Array:
 	if bool(at.patrol):
 		out.append(["tab_drone", "Patrol has loot to collect"])
 	if Research.ready(save):
-		out.append(["ic_lab", "Research is done"])
+		out.append(["ic_lab", "Research is ready"])
 	elif Research.idle(save):
 		out.append(["ic_lab", "The research lab is free"])
 	if load("res://store.gd").free_waiting(save):
