@@ -154,5 +154,7 @@ static func free_store_go(save: Dictionary) -> Dictionary:
 	for i in packs.size():
 		var p: Dictionary = packs[i]
 		if int(st.free_left_s(save, "pack_" + String(p.id), int(p.every))) == 0:
+			if String(p.id) == "daily":   # the Daily Pack sits at the top of Supplies since LONGEVITY-MAP.md item 7 (it opens there)
+				return {"text": "A free pack is waiting", "go": ["NavStore", "store_tab", 2]}
 			return {"text": "A free pack is waiting", "go": ["NavStore", "store_tab", 1], "offers": i}
 	return {}

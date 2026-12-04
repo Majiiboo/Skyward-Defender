@@ -124,7 +124,8 @@ const KEY_DEALS: Array = []
 const SPECIALTY := [{"kind": "ess", "n": 1, "color": "legendary"}, {"kind": "barrel", "n": 3, "color": "rare"}, {"kind": "rotor", "n": 3, "color": "rare"}, {"kind": "lens", "n": 1, "color": "epic"}]
 
 # THE TOP TABS (Rudy 2026-12-04: "Parts, Special and Looks sit at the bottom of the Store tab and nobody finds them").
-# Store = the daily gift and the pods; Offers = daily / weekly / monthly packs and stage offers; Supplies = coins,
+# Store = the daily gift and the pods; Offers = weekly / monthly packs and stage offers (the daily pack and the spin
+# are under Supplies > Today since LONGEVITY-MAP.md item 7); Supplies = coins,
 # parts and the specialty items for crystals; Looks = hero skins and colourways; Crystals = real-money packs (only
 # while BuildInfo.REAL_PURCHASES); Event = the event store (only while the weekly event is open). A tab with nothing
 # in it is hidden, not greyed. Room for more later (Exchange): add a name, an icon and a T_ index.
@@ -437,6 +438,8 @@ func _build() -> void:
 		hide_tabs.append(T_CRYSTALS)
 	if not Events.open(d):   # the Event tab only once the weekly event is open
 		hide_tabs.append(T_EVENT)
+	if offers_shown(d).is_empty():   # Offers holds weekly / monthly / stage only since the daily pack and spin moved to Supplies (item 7)
+		hide_tabs.append(T_OFFERS)
 	if hide_tabs.has(tab):
 		tab = T_STORE
 	_tabs_row = UIKit.tabs(TAB_NAMES, func(i): var td := signi(i - tab); tab = i; _fill("tab" if td != 0 else "tap", td), tab, [], hide_tabs, [])
@@ -564,11 +567,22 @@ func _fill_frame() -> void:
 			_wallet.add_child(UIKit.wallet(coins, crys))
 		else:
 			UIKit.wallet_roll(_wallet.get_child(0), coins, crys)
-	var chest_free := free_left_s(d, "chest_u", DAY_S) == 0
-	var pack_free := false
+	UIKit.tab_dots(_tabs_row, tab_dot_list(d))
+
+# the Store's tab dots [Store, Offers, Supplies, Looks, Crystals, Event]. ONE PACKS DOT, AS BEFORE (review of item 7,
+# 2026-12-04): the free packs used to light one dot (Offers). Now the day's pack and spin light Supplies, so the
+# Offers dot (the weekly / monthly free pack, a stage offer) waits until nothing daily is left on Supplies: never
+# two "free pack" dots at once. The Store tab's own dot (gift, free pod) is unchanged.
+static func tab_dot_list(save: Dictionary) -> Array:
+	var chest_free := free_left_s(save, "chest_u", DAY_S) == 0
+	var pack_free := false   # the weekly / monthly packs (Offers); the daily pack and the spin light Supplies (today_free, item 7)
 	for p in PACKS_FREE:
-		pack_free = pack_free or free_left_s(d, "pack_" + String(p.id), int(p.every)) == 0
-	UIKit.tab_dots(_tabs_row, [chest_free or bool(Progress.attend(d).claimable), pack_free or Spin.free_ready(d) or (bool(d.get("stage_offer_dot", false)) and StageOffers.on()), false, false, false, false])
+		if String(p.id) != "daily":
+			pack_free = pack_free or free_left_s(save, "pack_" + String(p.id), int(p.every)) == 0
+	pack_free = pack_free and not offers_shown(save).is_empty()
+	var day_free := today_free(save)
+	var offers_dot := (pack_free or (bool(save.get("stage_offer_dot", false)) and StageOffers.on())) and not day_free
+	return [chest_free or bool(Progress.attend(save).claimable), offers_dot, day_free, false, false, false]
 
 # the tab just opened: a NEW chip on it (the Event or Looks tab that has just appeared) goes
 func _tab_seen() -> void:
@@ -2184,9 +2198,10 @@ func _dbg_chest(t) -> void:
 # The top tabs (2026-12-04, TAB_NAMES; until then three: Store with everything below the pods, Offers, Event):
 #   STORE     the daily gift, the three pods as WIDE cards (picture left, what it is and how far to the
 #             pity item right, its button under), "Have a code?" last.
-#   OFFERS    Daily (the daily pack, the Daily Spin) | Weekly | Monthly |
-#             Stage (StageOffers, real money only: one bundle per fifth stage cleared, a missed one waits here).
-#   SUPPLIES  ONE scrolling page (2026-12-04): Daily sale | Coin packs | Parts | Special parts (_fill_supplies).
+#   OFFERS    Weekly | Monthly | Stage (StageOffers, real money only: one bundle per fifth stage cleared, a missed one
+#             waits here). Hidden while none of them is open. (Its Daily section moved to Supplies' Today, item 7.)
+#   SUPPLIES  ONE scrolling page (2026-12-04): Today (the Daily Pack, the Daily Spin, the daily sale) | Coin packs |
+#             Parts | Special parts (_fill_supplies).
 #   LOOKS     hero skins and colourways, for crystals (a tile opens the hero's Looks drawer).
 #   CRYSTALS  everything bought with real money: the Starter Pack, six crystal packs, the Speed Pack (only while
 #             BuildInfo.REAL_PURCHASES; stage offers stay under Offers > Stage).
@@ -2219,17 +2234,32 @@ func _fill_main() -> void:
 # A link asks for a section by name ("supply_kind" root meta: SUPPLY_KINDS; sources.gd's Go button) or by its place
 # among the sections shown ("supply_tab", captures): the page then opens scrolled to that section's header.
 const SUPPLY_KINDS := ["Sale", "Coins", "Parts", "Special"]
+const TODAY_SQ_H := 176.0    # the Daily Pack and Daily Spin squares at the top of Supplies (a little shorter than Offers' were: 206)
+const TODAY_PIC_H := 66.0
 var _supply_heads := {}   # section name -> its header on the page (where a link scrolls to)
 var _sale_day := -1       # the sale day the page shows (a new day refills it)
 
 func _fill_supplies() -> void:
 	_supply_heads = {}
 	var crystals := int(d.get("crystals", 0))
+	# TODAY (LONGEVITY-MAP.md item 7, 2026-12-04: fewer daily chores): the free Daily Pack and the Daily Spin sit right
+	# above today's three deals, so the day's Store things are one visit with one red dot (this tab's, today_free).
+	# They came from Offers > Daily. The section keeps its key "Sale" (links and "where do I get this" use it).
+	var clock: Label = null
 	if Deals.open(d):
-		var clock := UIKit.label("", 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_RIGHT)
+		clock = UIKit.label("", 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_RIGHT)
 		clock.name = "SaleClock"
 		clock.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		var sh := _supply_head("Sale", "Daily sale", clock)
+	var sh := _supply_head("Sale", "Today", clock)
+	var tg := _grid()
+	tg.name = "TodayFree"
+	tg.add_child(_pack_square(PACKS_FREE[0], 0, TODAY_SQ_H, TODAY_PIC_H))
+	if Spin.open(d):   # (hidden until it opens: 2026-12-02)
+		var sq := _spin_square(TODAY_SQ_H, TODAY_PIC_H)
+		tg.add_child(sq)
+		_new_here("spin", sq)
+		sq.pressed.connect(func(): _seen_here("spin"))
+	if clock != null:
 		_new_here("deals", sh, true)
 		_sale_tick(clock)
 		_fill_sale()
@@ -2574,19 +2604,32 @@ func _chest_card(tier: String, mats: Dictionary) -> Button:
 	return b
 
 # ---- OFFERS
+# ONLY WHAT IS THERE (2026-12-02): Weekly and Monthly once their free pack is (stage 10), Stage once a stage offer
+# exists. NO DAILY SECTION ANY MORE (LONGEVITY-MAP.md item 7, 2026-12-04: fewer daily chores): the Daily Pack and the
+# Daily Spin moved to the top of Supplies, beside the daily sale, so every daily thing to buy or spin is ONE visit with
+# ONE red dot (the Supplies tab's). The section numbers stay (1 Weekly, 2 Monthly, 3 Stage: links use them); 0 is
+# never shown. An Offers tab with no section at all is hidden (_build).
+static func offers_shown(save: Dictionary) -> Array:
+	var shown: Array = []
+	if REAL_MONEY or not free_locked(save, "pack_weekly"):
+		shown.append_array([1, 2])
+	if StageOffers.on() and not StageOffers.stages(save).is_empty():   # real money only: not shown while it cannot be paid
+		shown.append(3)
+	return shown
+
+# a red dot on Supplies: the day's free pack or free spin waits there (the daily sale itself never lights one)
+static func today_free(save: Dictionary) -> bool:
+	return free_left_s(save, "pack_daily", DAY_S) == 0 or Spin.free_ready(save)
+
 func _fill_offers2() -> void:
 	var pack_ready := func(id: String, every: int) -> bool:
 		return free_left_s(d, "pack_" + id, every) == 0
-	var dots: Array = [pack_ready.call("daily", DAY_S) or Spin.free_ready(d), pack_ready.call("weekly", 7 * DAY_S), pack_ready.call("monthly", 30 * DAY_S), bool(d.get("stage_offer_dot", false)) and _offers_tab != 3]
-	_offers_tab = clampi(_offers_tab, 0, 3)
-	# ONLY WHAT IS THERE (2026-12-02): Weekly and Monthly once their free pack is (stage 10), Stage once a stage offer exists
-	var shown: Array = [0]
-	if REAL_MONEY or not free_locked(d, "pack_weekly"):
-		shown.append_array([1, 2])
-	if StageOffers.on() and not StageOffers.stages(d).is_empty():   # real money only: not shown while it cannot be paid
-		shown.append(3)
+	var dots: Array = [false, pack_ready.call("weekly", 7 * DAY_S), pack_ready.call("monthly", 30 * DAY_S), bool(d.get("stage_offer_dot", false)) and _offers_tab != 3]
+	var shown := offers_shown(d)
+	if shown.is_empty():   # (the tab is hidden then; nothing to fill)
+		return
 	if not shown.has(_offers_tab):
-		_offers_tab = 0
+		_offers_tab = int(shown[0])
 	var all_names := ["Daily", "Weekly", "Monthly", "Stage"]
 	var names: Array = shown.map(func(k): return all_names[k])
 	var sdots: Array = shown.map(func(k): return dots[k])
@@ -2597,15 +2640,6 @@ func _fill_offers2() -> void:
 			_new_here(String(pair[1]), UIKit.tab_button(orow, shown.find(pair[0])))
 	_seen_here(String({1: "packs", 2: "packs", 3: "stage"}.get(_offers_tab, "")))
 	match _offers_tab:
-		0:
-			var g := _wide_grid()
-			g.add_child(_pack_square(PACKS_FREE[0], 0))
-			if Spin.open(d):   # (hidden until it opens: 2026-12-02)
-				var sq := _spin_square()
-				g.add_child(sq)
-				_new_here("spin", sq)
-				sq.pressed.connect(func(): _seen_here("spin"))
-			# (Today's deals moved to Supplies > Daily sale, 2026-12-04: one place for every sale)
 		1:
 			var g := _wide_grid()
 			g.add_child(_pack_square(PACKS_FREE[1], 0))
@@ -2637,10 +2671,10 @@ func _fill_offers2() -> void:
 				_page.add_child(_stage_offer_card(int(s)))
 
 # the free part of a daily / weekly / monthly pack
-func _pack_square(p: Dictionary, i: int) -> Button:
+func _pack_square(p: Dictionary, i: int, h: float = 206.0, pic_h: float = 84.0) -> Button:
 	var left_s := free_left_s(d, "pack_" + String(p.id), int(p.every))
 	var state := _state_pill("FREE", "free") if left_s == 0 else _state_pill(left_text(left_s), "plain", null, UIKit.SOFT)
-	var b := _item_square(UIKit.ic(Rewards.pack_pic(String(p.id)), "ic_pack"), String(p.name), "", state, _reward_row(resolve(d, p.free)), 206.0, 84.0, i * 0.5)
+	var b := _item_square(UIKit.ic(Rewards.pack_pic(String(p.id)), "ic_pack"), String(p.name), "", state, _reward_row(resolve(d, p.free)), h, pic_h, i * 0.5)
 	var pk: Dictionary = p
 	b.pressed.connect(func():
 		d = Progress.read()
@@ -2657,9 +2691,9 @@ func _pack_square(p: Dictionary, i: int) -> Button:
 		_fill())
 	return b
 
-func _spin_square() -> Button:
+func _spin_square(h: float = 206.0, pic_h: float = 84.0) -> Button:
 	var sp_state := _state_pill("FREE", "free") if Spin.free_ready(d) else _state_pill("Back tomorrow" if Spin.left(d) <= 0 else ("%d left" % Spin.left(d) if Spin.open(d) else "Stage %d" % Spin.SPIN_FROM), "plain", null, UIKit.SOFT)
-	var sq := _item_square(UIKit.ic("ic_gift"), "Daily Spin", "", sp_state, _small("Eight prizes on a wheel"), 206.0, 84.0, 0.5)
+	var sq := _item_square(UIKit.ic("ic_gift"), "Daily Spin", "", sp_state, _small("Eight prizes on a wheel"), h, pic_h, 0.5)
 	sq.pressed.connect(func():
 		if not Spin.open(d):
 			_toast("Opens after stage %d" % Spin.SPIN_FROM)

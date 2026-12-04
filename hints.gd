@@ -22,7 +22,7 @@ const HINTS := {
 	"research":  {"title": "Research Lab", "text": "One level at a time. Drag and pinch the tree; it keeps running while the game is closed."},
 	"support":   {"title": "Support drone", "text": "With a Hangar on the base, a second drone guards, heals or collects for you."},
 	# Store
-	"spin":      {"title": "Daily Spin", "text": "One free spin a day."},
+	"spin":      {"title": "Daily Spin", "text": "One free spin a day, in Supplies."},   # (it moved beside the daily sale, LONGEVITY-MAP.md item 7)
 	"deals":     {"title": "Daily sale", "text": "Three deals a day, in Supplies."},
 	# Modes
 	"daily":     {"title": "Today's Mission", "text": "A new twist every day. Keep the streak."},
@@ -32,6 +32,7 @@ const HINTS := {
 	# Quests
 	"contracts": {"title": "Hero contracts", "text": "Fight with a hero to collect his shards."},
 	"codex":     {"title": "Collection", "text": "Everything you have met. Fill it up for crystals."},
+	"weekly":    {"title": "This week", "text": "Goals for the whole week. Any day counts."},
 	# pages of their own
 	"season":    {"title": "Season Pass", "text": "Every fight moves you up the track. Each step pays a reward."},
 	"campaign":  {"title": "Stars and chests", "text": "Earn stars on each planet to open its chests."},

@@ -337,7 +337,7 @@ Each question says what happens if you say no.
 | Season Pass XP | feeds the monthly track | Stage 8 | Built |
 | Fight speed x1.5; Speed Pack x2 (300 crystals, once) | convenience | Stage 10; Store | Built |
 
-### Daily (crowded: about ten chores)
+### Daily (was about ten chores; eight stops since the freeze item 7, REVIEW-fz-chores.md)
 
 | Track | What you get | Opens at | State |
 |---|---|---|---|
@@ -345,10 +345,10 @@ Each question says what happens if you say no.
 | Today's Mission and its 7-day streak | coins, crystals, the weekday's part line | Stage 7 | Built |
 | Daily twists on stages (one boost, one catch, x1.2 coins) | variety | Stage 10 | Built |
 | Daily gift (7-day loop) | numbers | Stage 1 | Built |
-| Daily Spin | numbers | Stage 4 | Built |
+| Daily Spin | numbers | Stage 4 | Built; under Supplies > Today with the pack and the deals (item 7) |
 | Today's Deals | numbers, shards for the hero on duty | Stage 6 | Built |
 | Free Daily Pack, free Uncommon pod | parts | Stage 1 | Built |
-| Patrol (up to 3 collects a day) | parts, coins | Stage 4 | Built |
+| Patrol (2 collects a day since item 7; same best day) | parts, coins | Stage 4 | Built |
 | Forge daily crafts | parts | Stage 11 | Built |
 | Research Lab timers | numbers; keystones PLAY-CHANGING | Stage 12 | Built (levels inside nodes since dev470) |
 | Expedition (a new one 24 h after a win, 8 h lock after a loss) | PLAY-CHANGING run deck; prizes | Stage 15 | Built |
@@ -366,7 +366,7 @@ Each question says what happens if you say no.
 | Featured hero (double share in beacons) | Rotates each week through the Rare-or-better heroes; on the two set-hero weeks it is that hero (Ember one week in six) | Stage 10 | Built |
 | Legendary-tagged beacon at the top of the event, every 4th week | collection | Stage 18 | Built |
 | Sunday beacon from Today's Mission step 3 | collection; never earned by the test pilot, not tried by hand | Stage 7 | Built, check |
-| A weekly quest track or catch-up for missed days | none | none | **Missing** |
+| Weekly quest track (Quests > Daily > Week): 6 goals from any day, a 3-step prize ladder, Monday reset | coins, XP, 20 crystals, 2 Keycards, 2 Suit Patches | Stage 6 | Built (item 7, REVIEW-fz-chores.md) |
 
 ### Monthly
 
