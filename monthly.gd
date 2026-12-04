@@ -117,3 +117,45 @@ static func claim(d: Dictionary, mark: int, pick: String = "") -> Dictionary:
 	st.owed.erase(mark)
 	d["month"] = {"n": st.n, "owed": st.owed}
 	return out
+
+# ------------------------------------------------------------------ what the Store shows (2026-12-03)
+# Rudy: "every 7-day is just like a pod ... you'll find out what you get", the hero on day 30 a surprise. The Store
+# shows today's gift and the next few days; a tap opens all 30. A MYSTERY POD shows instead of what a day pays on the
+# 30-day prize days (7, 14, 21, 30) and on every day whose daily gift is the week's big one (Progress.ATTEND day 7);
+# claiming one opens a pod (store.gd _claim_today). What each day pays is NOT changed: the daily gift (its own 7-day
+# week, which does not restart with a 30-day round; 30 is not a multiple of 7, so from round 2 on the big gift lands
+# on other days and the pods follow it: giftsfix 2026-12-03, a day-28 pod used to open a lone 150 coins) plus, on
+# days 7 / 14 / 21 / 30, this track's prize. `view` = round_view(d); without it only the prize days count.
+static func mystery(day: int, view: Dictionary = {}) -> bool:
+	var rd: int = ((day - 1) % DAYS) + 1   # (a day past 30 is the next round's)
+	if MARKS.has(rd):
+		return true
+	return not view.is_empty() and gift_idx(view, day) == Progress.ATTEND.size() - 1
+
+# the pod a mystery day opens as (Legendary for the Legendary pod of day 21 and the big day 30; Epic else)
+static func pod_tier(day: int) -> String:
+	var rd: int = ((day - 1) % DAYS) + 1
+	return "l" if rd == 21 or rd == DAYS else "e"
+
+# where this round stands: "base" days of it claimed, "today" the day today's gift is (or was) for (0 = none yet),
+# "claimable", "next" the daily gift week's next day (Progress.attend)
+static func round_view(d: Dictionary) -> Dictionary:
+	var at := Progress.attend(d)
+	var n := int(state(d).n)
+	var claimable := bool(at.claimable)
+	var base := 0 if claimable and n >= DAYS else n   # (the round after day 30 starts with the next claim)
+	return {"base": base, "today": base + 1 if claimable else base, "claimable": claimable, "next": int(at.next)}
+
+# which daily gift (0..6 in Progress.ATTEND) day `day` of the round pays (a day after "base" only; -1 before)
+static func gift_idx(view: Dictionary, day: int) -> int:
+	var off := day - int(view.base) - 1
+	if off < 0:
+		return -1
+	return (int(view.next) - 1 + off) % Progress.ATTEND.size()
+
+# the daily gift day `day` of the round pays (a day after "base" only; past 30 = the next round): {} before
+static func gift_on(view: Dictionary, day: int) -> Dictionary:
+	var i := gift_idx(view, day)
+	if i < 0:
+		return {}
+	return Progress.ATTEND[i]

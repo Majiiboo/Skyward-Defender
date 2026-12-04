@@ -216,6 +216,30 @@ const POD_PIC := {"u": 1.22, "e": 1.12, "l": 1.06}   # the keycard pods are cut 
 static func pic_scale(k: String) -> float:
 	return float(POD_PIC.get(k, 1.0))
 
+# THE VISIBLE POD IN ITS PICTURE (Rudy 2026-12-03: "the Uncommon Pod floats too high and touches its box"). The three
+# chest2_<tier>_closed pictures share one 256 box with the pod small in it (Uncommon) or filling it (Legendary), so a
+# picture centred by its texture was not centred by what you see. POD_USED is the painted part (alpha > 0.15,
+# measured on the 256 pictures); pic_crop cuts the picture to it, and a tile then centres THAT with even padding.
+# POD_SHOW: the share of the tile's room each pod takes, so the Uncommon still reads smallest and the Legendary biggest.
+const POD_USED := {"u": Rect2(64, 31, 129, 195), "e": Rect2(51, 14, 154, 229), "l": Rect2(44, 2, 169, 252)}
+const POD_SHOW := {"u": 0.88, "e": 0.94, "l": 1.0}
+static var _crops := {}
+static func pic_crop(k: String, tex: Texture2D) -> Texture2D:
+	if tex == null or not POD_USED.has(k) or not tex.resource_path.contains("chest2_"):   # (a stand-in icon is left whole)
+		return tex
+	var key := "%s:%d" % [k, tex.get_instance_id()]
+	if _crops.has(key):
+		return _crops[key]
+	var at := AtlasTexture.new()
+	at.atlas = tex
+	var r: Rect2 = POD_USED[k]
+	var s: float = float(tex.get_width()) / 256.0   # (the table is in the 256 picture's pixels)
+	at.region = Rect2(r.position * s, r.size * s)
+	_crops[key] = at
+	return at
+static func show_scale(k: String) -> float:
+	return float(POD_SHOW.get(k, 1.0))
+
 # where things sit in the pod's frame (shares of it, by eye on Luna's pictures): the glowing core the
 # light and the items come out of, and the round lock on the seam between the two halves
 const CORE := {"u": Vector2(0.5, 0.55), "e": Vector2(0.5, 0.55), "l": Vector2(0.498, 0.636)}

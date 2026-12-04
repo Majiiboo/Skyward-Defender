@@ -133,7 +133,8 @@ func _check_store_page() -> void:
 	var page: VBoxContainer = st.get("_page")
 	var gift := page.get_node_or_null("GiftCard")
 	var month := page.get_node_or_null("MonthCard")
-	_expect(gift != null and month != null and gift.get_index() < month.get_index(), "Store: the daily gift and the 30-day track are two cards, the gift first")
+	# (2026-12-03, REVIEW-gifts.md: ONE card, today's gift and the next days; the 30 days live in a drawer)
+	_expect(gift != null and month == null, "Store: one Daily gifts card, no 30-day track card on the page")
 	var golds := _gold_buttons(page)
 	_expect(golds.size() == 1 and gift != null and gift.is_ancestor_of(golds[0]), "Store: today's gift is the one gold thing (%d gold)" % golds.size())
 	s["attend"] = {"day": 5, "last": Progress.today()}   # today's gift taken: the gold moves to the waiting prize
@@ -150,6 +151,86 @@ func _check_store_page() -> void:
 	await process_frame
 	golds = _gold_buttons(page)
 	_expect(golds.size() == 1 and String(golds[0].text) == "OPEN", "Store: then the first pod's OPEN, and only it (%d gold)" % golds.size())
+	# ROUND 2 OF THE 30 DAYS (giftsfix): the 7-day week runs on across rounds (30 is not a multiple of 7), so the big
+	# daily gift lands on other days; the mystery pods follow it. Round 2 with the week at its day 3: days 5, 12, 19,
+	# 26 (big gift) and 7, 14, 21, 30 (prizes) are pods, day 28 (the day-2 gift) is named
+	s["attend"] = {"day": 3, "last": Progress.today() - 1}
+	s["month"] = {"n": 30, "owed": []}
+	Progress.write(s)
+	st.set("d", Progress.read())
+	st.call("_fill")
+	st.call("_gifts_drawer")
+	await process_frame
+	var dr2: Node = st.get_node_or_null("GiftsDrawer")
+	var r2_ok := dr2 != null
+	var r2_pods: Array = []
+	if dr2 != null:
+		for k in range(2, 31):
+			var c: Node = dr2.find_child("GiftDay%d" % k, true, false)
+			if c == null:
+				r2_ok = false
+				continue
+			if String((c as Control).tooltip_text) == "":
+				r2_pods.append(k)
+		dr2.name = "GiftsDrawerOld"
+		dr2.queue_free()
+	_expect(r2_ok and r2_pods == [5, 7, 12, 14, 19, 21, 26, 30], "Store: round 2, the mystery pods follow the big daily gift (pods on %s)" % str(r2_pods))
+	await process_frame
+	# a mystery pod never opens a lone small gift: round 2 day 28 (the day-2 gift) is a plain claim, day 1 with the
+	# week's day 7 opens a pod
+	s["attend"] = {"day": 2, "last": Progress.today() - 1}
+	s["month"] = {"n": 27, "owed": []}
+	Progress.write(s)
+	st.set("d", Progress.read())
+	st.call("_claim_today")
+	var pod28 := false
+	for c in st.get_children():
+		if c is ChestReveal.Opening:
+			pod28 = true
+			c.name = "OldOpening"
+			c.queue_free()
+	s["attend"] = {"day": 7, "last": Progress.today() - 1}
+	s["month"] = {"n": 30, "owed": []}
+	Progress.write(s)
+	st.set("d", Progress.read())
+	st.call("_claim_today")
+	var pod1 := false
+	for c in st.get_children():
+		if c is ChestReveal.Opening and not c.is_queued_for_deletion():
+			pod1 = true
+			c.queue_free()
+	_expect(not pod28 and pod1, "Store: round 2, day 28's small gift is not a pod, the big gift on day 1 is (28: %s, 1: %s)" % [pod28, pod1])
+	await process_frame
+	# THE 30-DAY DRAWER (REVIEW-gifts.md): days 7, 14, 21, 28 and 30 are mystery pods (nothing named), the rest say
+	# what they pay; claiming day 7 opens a pod and pays exactly what it always did
+	s["attend"] = {"day": 7, "last": Progress.today() - 1}
+	s["month"] = {"n": 6, "owed": []}
+	Progress.write(s)
+	st.set("d", Progress.read())
+	st.call("_fill")
+	st.call("_gifts_drawer")
+	await process_frame
+	var dr: Node = st.get_node_or_null("GiftsDrawer")
+	var hidden := true
+	var named := true
+	if dr != null:
+		for k in range(8, 31):
+			var c: Node = dr.find_child("GiftDay%d" % k, true, false)
+			if c == null:
+				named = false
+				continue
+			var myst: bool = k % 7 == 0 or k == 30
+			if myst and String((c as Control).tooltip_text) != "":
+				hidden = false
+			if not myst and String((c as Control).tooltip_text) == "":
+				named = false
+	_expect(dr != null and hidden and named, "Store: the 30-day drawer hides days 7/14/21/28/30 behind a pod and names the rest")
+	var c0 := int(Progress.read().get("coins", 0))
+	st.call("_claim_today")
+	var s2 := Progress.read()
+	var want := int(Progress.ATTEND[6].coins) + int(Monthly.KEYS_REWARD.coins)
+	_expect(int(s2.get("coins", 0)) - c0 == want and Monthly.state(s2).owed.is_empty() and int(Monthly.state(s2).n) == 7,
+		"Store: day 7 opens as a pod and pays as before (+%d coins, got +%d, the prize taken)" % [want, int(s2.get("coins", 0)) - c0])
 	st.queue_free()
 	Progress.write(keep)
 	await create_timer(0.5).timeout

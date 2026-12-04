@@ -13,7 +13,7 @@ const NOTES := [
 	["Laser and Essences", "Energy is now Laser. Every essence is named for its element."],
 	["Fairer fights", "Twenty fight bugs fixed. Guns fire at their true speed on every phone."],
 	["Easier to tap", "Bigger text and buttons. One gold button for free claims in the Store."],
-	["Blaze", "Blaze now fights with two blasters."],
+	["Daily gifts", "Tap the gift card to see all 30 days. Every 7th day is a mystery pod."],
 ]
 
 # a NEW player has never seen any build: he is not shown a list of changes (the first-hour review found
