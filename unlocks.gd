@@ -358,7 +358,7 @@ static func avail(save: Dictionary, cat: String) -> Array:
 			var packs_locked: bool = store_s.call("free_locked", save, "pack_weekly")
 			var real: bool = bool(store_s.get_script_constant_map().get("REAL_MONEY", false))
 			var have := {"spin": Spin.open(save), "deals": Deals.open(save), "packs": real or not packs_locked,
-				"stage": not StageOffers.stages(save).is_empty(), "season": Season.open(save), "event": Events.open(save),
+				"stage": StageOffers.on() and not StageOffers.stages(save).is_empty(), "season": Season.open(save), "event": Events.open(save),
 				"parts": open(save, "workshop"), "looks": not Skins.store_items(save).is_empty()}
 			for k in have:
 				if bool(have[k]):

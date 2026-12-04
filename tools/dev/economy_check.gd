@@ -616,10 +616,7 @@ func _section_crystals() -> void:
 	for id in DroneData.BODIES:
 		if DroneData.is_bought(id):
 			prices["drone body %s" % String(DroneData.BODIES[id].name)] = DroneData.crystal_price(id)
-	c = 0
-	for k in range(1, StageData.MAX_STAGE / StageOffers.EVERY + 1):
-		c += int(StageOffers.offer(k * StageOffers.EVERY).cost)
-	prices["all 12 stage offers (stage 5: %d ... stage 60: %d)" % [int(StageOffers.offer(5).cost), int(StageOffers.offer(60).cost)]] = c
+	# (stage offers are real money only since 2026-12-04: not a crystal sink any more)
 	for p in Deals.POOL:
 		if String(p.cur) == "crystals":
 			prices["daily deal: %s" % String(p.name)] = int(p.cost)
@@ -647,7 +644,7 @@ func _section_price_table() -> void:
 		print("   deal  %-22s worth %6.0f, price %5d %-8s (%d%% off)" % [String(p.name), w * (float(Deals.COIN_CR) if String(p.cur) == "coins" else 1.0), int(p.cost), String(p.cur), Deals.off_percent(p)])
 	for k in range(1, StageData.MAX_STAGE / StageOffers.EVERY + 1):
 		var so := StageOffers.offer(k * StageOffers.EVERY)
-		print("   stage offer %2d: worth %4d, price %4d (%d%% off)  %s" % [k * StageOffers.EVERY, int(so.was), int(so.cost), roundi(100.0 * (1.0 - float(so.cost) / float(so.was))), Progress.reward_text(Dictionary(so.reward))])
+		print("   stage offer %2d: worth %4d crystals, price %s (real money)  %s" % [k * StageOffers.EVERY, int(so.was), String(so.price), Progress.reward_text(Dictionary(so.reward))])
 	var epic_buy: Array = []
 	for p in Deals.POOL:
 		if Dictionary(p.give).has("key_e"):

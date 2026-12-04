@@ -31,7 +31,8 @@ const GO_ELITE := {"scene": "res://stage_map.tscn", "meta": {"campaign_elite": t
 const GO_MODES := {"tab": "NavModes"}
 const GO_PODS := {"tab": "NavStore", "meta": {"store_tab": 0}}
 const GO_OFFERS := {"tab": "NavStore", "meta": {"store_tab": 1}}
-const GO_EVENT := {"tab": "NavStore", "meta": {"store_tab": 2}}
+const GO_SUPPLIES := {"tab": "NavStore", "meta": {"store_tab": 2}}   # Store > Supplies (store.gd TAB_NAMES, 2026-12-04)
+const GO_EVENT := {"tab": "NavStore", "meta": {"store_tab": 5}}
 const GO_QUESTS := {"tab": "NavQuests"}
 const GO_HERO := {"tab": "NavGear", "meta": {"gear_page": 0}}
 const GO_MERGE := {"scene": "res://forge.tscn", "meta": {"forge_tab": 0}}
@@ -361,21 +362,28 @@ static func _build(id: String) -> Array:
 	var offers: Array = []
 	for k in range(1, StageData.MAX_STAGE / StageOffers.EVERY + 1):
 		offers.append(StageOffers.offer(k * StageOffers.EVERY).reward)
-	if _any(offers, id) > 0:
-		add.call("Stage offers", GO_OFFERS)
+	if StageOffers.on() and _any(offers, id) > 0:   # (real money only: not a source while it is not on sale)
+		add.call("Stage offers (real money)", GO_OFFERS)
 	var sold := false
 	for o in store.OFFERS:
 		if o.has("reward") and _in(o.reward, id) > 0 and id == "coins":
 			sold = true
 	if sold:
-		add.call("Store: coin packs for crystals", GO_PODS)
+		add.call("Store, Supplies: coin packs for crystals", GO_SUPPLIES)
 		sold = false
-	for group in [store.PART_DEALS, store.KEY_DEALS, store.SPECIALTY]:
+	var sub := ""   # the Supplies sub-tab that sells it, by name (store.gd _fill_supplies: Coins / Parts / Special)
+	for gi in 3:
+		var group: Array = [store.PART_DEALS, store.KEY_DEALS, store.SPECIALTY][gi]
 		for it in group:
 			if String(it.kind) == id or (String(it.kind) == "ess" and is_ess and not _planets_weak(el).is_empty()):
 				sold = true
+				if sub == "":
+					sub = ["Parts", "", "Special"][gi]
 	if sold:
-		add.call("Store: %d crystals each%s" % [int(Parts.kind(id).crystals), " (with the %s picked on Home)" % String(_planets_weak(el)[0]) if is_ess else ""], GO_PODS)
+		var go_sub: Dictionary = GO_SUPPLIES.duplicate(true)
+		if sub != "":
+			go_sub.meta["supply_kind"] = sub
+		add.call("Store, Supplies: %d crystals each%s" % [int(Parts.kind(id).crystals), " (with the %s picked on Home)" % String(_planets_weak(el)[0]) if is_ess else ""], go_sub)
 	# ---- quests, the season, the rest
 	var season_free: Array = []
 	var season_prem: Array = []

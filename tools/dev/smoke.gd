@@ -1647,10 +1647,14 @@ func _check_store() -> void:
 		var w: float = Deals.worth(Dictionary(p.give))
 		var was_ok: bool = int(p.was) == roundi(w * (float(Deals.COIN_CR) if String(p.cur) == "coins" else 1.0))
 		_expect(was_ok and int(p.cost) == Deals.price_for(w, String(p.cur)), "deal %s: worth %d, price %d by the rule (was %d, cost %d)" % [String(p.id), roundi(w), Deals.price_for(w, String(p.cur)), int(p.was), int(p.cost)])
+	var prev_cents := 0
 	for k in range(1, StageData.MAX_STAGE / StageOffers.EVERY + 1):
 		var so := StageOffers.offer(k * StageOffers.EVERY)
-		var off_so: float = 1.0 - float(so.cost) / float(so.was)
-		_expect(off_so >= 0.45 and off_so <= 0.6 and absf(Deals.worth(Dictionary(so.reward)) - float(so.was)) < 1.0, "stage offer %d: worth %d, price %d" % [k * StageOffers.EVERY, int(so.was), int(so.cost)])
+		# REAL MONEY ONLY (2026-12-04): a price tier, never crystals; the ladder never goes down; every offer pays at
+		# least 1.5 times the best crystal pack's rate (90 a dollar) in worth
+		var per_dollar: float = float(so.was) / (float(so.cents) / 100.0)
+		_expect(not so.has("cost") and String(so.price).begins_with("$") and int(so.cents) >= prev_cents and per_dollar >= 135.0 and absf(Deals.worth(Dictionary(so.reward)) - float(so.was)) < 1.0, "stage offer %d: worth %d, price %s (%d crystals' worth a dollar)" % [k * StageOffers.EVERY, int(so.was), String(so.price), roundi(per_dollar)])
+		prev_cents = int(so.cents)
 	for o in STORE.OFFERS:
 		if Dictionary(o.get("reward", {})).has("coins"):
 			var rate: float = float(o.reward.coins) / float(o.price)
@@ -3279,8 +3283,9 @@ func _check_store2() -> void:
 	_expect(StageOffers.stages(t) == [10, 5] and StageOffers.due(t) == 10, "stage 11 cleared: the offers of 10 and 5, the newest announced (%s)" % str(StageOffers.stages(t)))
 	StageOffers.mark_seen(t, 10)
 	_expect(StageOffers.due(t) == 0 and StageOffers.waiting(t) == 2, "announced once; both still wait in the Store")
-	_expect(StageOffers.buy(t, 5) == "" and StageOffers.bought(t, 5) and StageOffers.buy(t, 5) == "Bought" and int(t.crystals) == 500 - int(StageOffers.offer(5).cost) and int(t.coins) == int(StageOffers.offer(5).reward.coins), "an offer is bought once, for crystals")
-	_expect(StageOffers.buy(t, 15) != "" and int(StageOffers.offer(30).cost) > int(StageOffers.offer(5).cost), "a later stage's offer is closed, and bigger")
+	_expect(StageOffers.buy(t, 5) == "" and StageOffers.bought(t, 5) and StageOffers.buy(t, 5) == "Bought" and int(t.crystals) == 500 and int(t.coins) == int(StageOffers.offer(5).reward.coins), "an offer is delivered once, and never takes crystals (real money only)")
+	_expect(StageOffers.buy(t, 15) != "" and int(StageOffers.offer(30).cents) > int(StageOffers.offer(5).cents), "a later stage's offer is closed, and dearer")
+	_expect(StageOffers.on() == BuildInfo.REAL_PURCHASES and (StageOffers.on() or StageOffers.news({"stage_unlocked": 12}) == 0), "stage offers follow the crystal packs' switch: not announced while real purchases are off")
 	# the event store
 	var e := {"stage_unlocked": 20, "coins": 0}
 	Events.add_points(e, 60)
@@ -4862,7 +4867,8 @@ func _check_home_sweep() -> void:
 	_expect(hub_s.rail_claim("GiftsButton", fresh) and not hub_s.rail_claim("DailyButton", fresh), "Home rail: a new day shows Gifts (the daily gift waits), not Daily (no mission done)")
 	_expect(hub_s.gifts_go(fresh) == ["NavStore", "store_tab", 0], "Gifts opens the Store tab that holds the daily gift")
 	var offer := {"stage_unlocked": 2, "attend": {"day": 2, "last": today}, "stage_offer_dot": true}
-	_expect(hub_s.rail_claim("GiftsButton", offer) and hub_s.gifts_go(offer) == ["NavStore", "store_tab", 1, "offers_tab", 3], "Gifts opens Offers > Stage for a new stage offer")
+	var offer_go: Array = ["NavStore", "store_tab", 1, "offers_tab", 3] if StageOffers.on() else ["NavStore", "store_tab", 1]
+	_expect(hub_s.rail_claim("GiftsButton", offer) == StageOffers.on() and hub_s.gifts_go(offer) == offer_go, "Gifts opens Offers > Stage for a new stage offer (only while stage offers are on sale)")
 	var none := {"stage_unlocked": 2, "attend": {"day": 2, "last": today}}
 	_expect(not hub_s.rail_claim("GiftsButton", none), "Gifts hides when the Store holds nothing to claim")
 	var dd := {"stage_unlocked": 2}
