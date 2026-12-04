@@ -1724,6 +1724,81 @@ func _dbg_ways(which: String) -> void:
 			_spawn_formation()
 	_intro = {}   # no new-enemy card over the picture
 
+# ENEMY STYLES captures (step 5 of ENEMY-VARIETY-PLAN.md; tools/dev/styles_capture.gd SC_WHICH=<which>): each new move
+# staged in the sky so a run of pictures shows it. The bugs are made tough (they are not shot down mid-move).
+# stinger, lob, clutch, mite, rebuild, burst, dart, queen, lancet; "sky" stages nothing (a real fight's sky).
+func _dbg_styles(which: String) -> void:
+	wave_spawn_t = 99.0
+	enemies.clear()
+	enemy_bullets.clear()
+	var tough := func(id: String, at: Vector2) -> Dictionary:
+		var e := _make_enemy(id, at)
+		e.erase("variant")
+		e.hp_max = 9999.0
+		e.hp = 9999.0
+		enemies.append(e)
+		return e
+	match which:
+		"stinger":   # just above the lock height: they reach it and start their stops and darts
+			for i in 3:
+				var d: Dictionary = tough.call("diver", Vector2(110.0 + 130.0 * i, FIELD_H * 0.24 - 6.0 - 26.0 * i))
+				d["lock_y"] = 0.24
+		"lob":   # Spitters at their height, about to spit
+			for i in 3:
+				var s: Dictionary = tough.call("spitter", Vector2(100.0 + 140.0 * i, FIELD_H * 0.3))
+				s.t = 10.0
+				s.fire_t = 0.3 + 0.35 * i
+		"clutch":   # the Hive Mother's clutches, dropped from where she would hang
+			var her := {"type": "hive_mother", "pos": Vector2(170.0, 230.0)}
+			_clutch_drop(her, 3, enemies)
+			her.pos = Vector2(320.0, 200.0)
+			_clutch_drop(her, 4, enemies)
+			enemies[1].t = 1.2   # (the second one nearer its hatch)
+		"mite":   # Mites on their legs, two of them leaving a held line (sideways first)
+			for i in 5:
+				var m: Dictionary = tough.call("mite", Vector2(80.0 + 80.0 * i, 260.0 + 40.0 * (i % 2)))
+				if i < 2:
+					m["form_t"] = 0.0
+		"rebuild":   # a Hulk already rebuilding, another one pulling a bolt in
+			var h1: Dictionary = tough.call("hulk", Vector2(150.0, 380.0))
+			h1.t = 10.0
+			_rebuild_start(h1)
+			var h2: Dictionary = tough.call("hulk", Vector2(340.0, 330.0))
+			h2.t = 10.0
+			var jb := _make_enemy("bolt", Vector2(400.0, 470.0))
+			jb.t = 0.4
+			enemies.append(jb)
+		"burst":   # Rivet Guns at their height, about to fire
+			for i in 3:
+				var r: Dictionary = tough.call("rivet", Vector2(100.0 + 140.0 * i, FIELD_H * 0.3))
+				r.t = 10.0
+				r.fire_t = 0.25 + 0.4 * i
+		"dart":   # two Darts from their corners
+			for i in 2:
+				_spawn("dart")
+			for e in enemies:
+				e.hp_max = 9999.0
+				e.hp = 9999.0
+		"queen":   # the Salvage Queen on her rail, at a stop, two bolts in her reach
+			_spawn("queen")
+			var q: Dictionary = enemies[-1]
+			q.erase("enter")
+			q.arrived = true
+			q.pos = Vector2(FIELD_W * float(CRANE_X[0]) + 1.0, 190.0)
+			q.hp = q.hp_max
+			q["cr_to"] = FIELD_W * float(CRANE_X[1])   # (at the left end of her rail, at a stop)
+			q["cr_stop"] = CRANE_STOP
+			q["cr_n"] = 0
+			for i in 2:
+				var jq := _make_enemy("bolt", Vector2(q.pos) + Vector2(90.0 + 50.0 * i, 140.0 + 30.0 * i))
+				jq.t = 0.4
+				enemies.append(jq)
+		"lancet":   # Sentinel Lancets just above the lock height: today's red line and dive (the Sentinel's alone)
+			for i in 3:
+				var l: Dictionary = tough.call("lancet", Vector2(130.0 + 110.0 * i, FIELD_H * 0.24 - 8.0))
+				l["lock_y"] = 0.24
+	_intro = {}
+
 func _draw_ways() -> void:   # on the light layer
 	for l in _way_lines:
 		var a: Vector2 = l[0]
@@ -2249,13 +2324,21 @@ func _lob_step(b: Dictionary, delta: float) -> bool:
 		_hurt_base(8.0)   # (as much as the old glob did on the dome)
 	return false
 
-# a lob drawn: its shadow ring on the spot from the spit on, the glob growing as it rises and shrinking as it falls
+# the lobs' shadow rings, on the ground: drawn on the field before the hero, so a shadow under him lies UNDER him
+# (on the shot layer it lay over him as a dark disc: seen in the step-5 captures)
+func _lob_shadows() -> void:
+	for eb in enemy_bullets:
+		if eb.get("kind", "") != "lob":
+			continue
+		var u: float = clampf(float(eb.lt) / maxf(float(eb.lT), 0.01), 0.0, 1.0)
+		var at: Vector2 = eb.to
+		var sr: float = LOB_R * (0.55 + 0.45 * u)
+		Backdrop.dot(self, at, sr, Color(0.0, 0.0, 0.0, 0.16 + 0.2 * u))
+		draw_arc(at, sr, 0.0, TAU, 24, Color(0.78, 0.45, 1.0, 0.25 + 0.45 * u), 1.5, true)
+
+# a lob drawn (its shadow ring is _lob_shadows): the glob growing as it rises and shrinking as it falls
 func _lob_draw(c: CanvasItem, eb: Dictionary) -> void:
 	var u: float = clampf(float(eb.lt) / maxf(float(eb.lT), 0.01), 0.0, 1.0)
-	var at: Vector2 = eb.to
-	var sr: float = LOB_R * (0.55 + 0.45 * u)
-	Backdrop.dot(c, at, sr, Color(0.0, 0.0, 0.0, 0.16 + 0.2 * u))
-	c.draw_arc(at, sr, 0.0, TAU, 24, Color(0.78, 0.45, 1.0, 0.25 + 0.45 * u), 1.5, true)
 	var grow: float = 1.0 + LOB_GROW * sin(PI * u)
 	var gt: Texture2D = _tex["goo"]
 	var gh: float = 22.0 * grow
@@ -2388,7 +2471,7 @@ func _way_of(def: Dictionary) -> String:
 # --- the Mite: one frame of its legs (the "flit" arm)
 func _drone_step(e: Dictionary, delta: float) -> void:
 	if not e.has("dr_t"):   # its first leg: down, or sideways when it leaves a held line (one by one at right angles)
-		var first_side: bool = e.has("form_t")
+		var first_side: bool = e.has("form_t") or e.has("rebuilt")   # (a rebuilt Mite leaves its Hulk sideways: going down it hid under the Hulk, seen in the captures)
 		e["dr_leg"] = 1 if first_side else 0
 		e["dr_t"] = DRONE_SIDE if first_side else DRONE_DOWN * rng.randf_range(0.3, 1.0)
 		e["dr_stop"] = 0.0
@@ -7381,6 +7464,8 @@ func _draw() -> void:
 	_draw_fire_patches()   # burning patches under the bugs (dev209)
 	_draw_lanes()   # a runner is coming down this lane
 	_draw_strikes()   # the planet's hazard about to land
+	if STYLES:
+		_lob_shadows()   # ENEMY STYLES: where the Spitters' lobs will land (under the hero)
 	# gems
 	for g in gems:
 		var c: Color = StageData.GEM_COLORS[g.tier] if not g.get("coin", false) else Color(1.0, 0.82, 0.3)
