@@ -68,3 +68,12 @@ tap outside all work as before).
 - The guide's pointer motion was seen only in still pictures, not watched moving.
 - Luna's new pointer pictures do not exist yet; only the fallback (her old hand) was seen.
 - The leak warnings at the end of smoke (2 to 6 objects) were there before this change too.
+
+## Fixed after review (drawerfixfix)
+- The guide's button is no longer gold: it is the house second button (dark, cyan rim), so a page keeps ONE gold
+  button. The Forge lines say "The bottom button makes..." instead of "The gold button".
+- The elements guide's first step points at the "+20% / -10%" line, not the whole list, so its box no longer
+  covers the sheet's tabs. Any very tall target is pointed at by its top band.
+- The pointer no longer jumps to the right end of wide rows; a step names its tap point. The Forge "What you
+  need" step taps the row's left end, so the have / need numbers stay readable.
+- Details and pictures: REVIEW-drawerfixfix.md, captures_review/drawerfixfix/.

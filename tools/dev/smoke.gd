@@ -5546,6 +5546,14 @@ func _check_sheet_opening_touch_live() -> void:
 # THE FIRST-TIME GUIDE'S BOX (drawerfix 2026-12-03, Rudy: "the box sits far away", "OK hard to find", "it stayed over
 # the elements panel until I tapped outside"): beside the control, on screen, its gold button, and a tap on the
 # ringed control itself moves it on (the control still gets the tap); a sheet opened over the page hides it at once
+func _tour_card(host: Control) -> Control:
+	var lay := Hints.tour_on(host)
+	if lay != null:
+		for c in lay.get_children():
+			if String(c.name).begins_with("TourCard"):
+				return c
+	return null
+
 func _check_tour_box() -> void:
 	var keep := Progress.read()
 	var host := Control.new()
@@ -5557,6 +5565,10 @@ func _check_tour_box() -> void:
 	host.add_child(tgt)
 	var taps := [0]
 	tgt.pressed.connect(func(): taps[0] = int(taps[0]) + 1)
+	var main_btn := UIKit.gold_button("MAIN")   # the page's own main button: with the guide on, still the ONE gold one
+	main_btn.position = Vector2(20, 880)
+	main_btn.size = Vector2(440, 46)
+	host.add_child(main_btn)
 	_expect(Hints.tour(host, "hero_element", {"element": tgt}, true), "guide: it starts")
 	await process_frame
 	await process_frame
@@ -5576,6 +5588,8 @@ func _check_tour_box() -> void:
 		_expect(Vector2(box.get_meta("tail", Vector2.ZERO)).y != 0.0, "guide: its tail points at the control")
 		var nr := (box.get_meta("next_btn") as Button).get_global_rect()
 		_expect((box.get_meta("next_btn") as Button).size.y >= 44.0 and nr.get_center().distance_to(tr.get_center()) < 220.0, "guide: its button is a finger's size and near the pointer (%s vs %s)" % [str(nr), str(tr)])
+		var golds := _gold_buttons(host).size()
+		_expect(golds == 1, "guide: the page's main button plus the guide's box give ONE gold button, not %d" % golds)
 	# a sheet opened over the page: the guide hides in that same frame
 	var sh := Control.new()
 	sh.name = "KitSheet"
@@ -5590,6 +5604,36 @@ func _check_tour_box() -> void:
 	await process_frame
 	await process_frame
 	_expect(int(taps[0]) == 1 and Hints.tour_on(host) == null, "guide: a tap on the ringed control closes it, and the control still answers (%d)" % int(taps[0]))
+	# a very tall target (a whole list on a sheet, under the sheet's tabs): pointed at by its top band, the box
+	# stays inside the target's area and never climbs over the header above it
+	var tall := Control.new()
+	tall.position = Vector2(16, 300)
+	tall.size = Vector2(448, 600)
+	host.add_child(tall)
+	_expect(Hints.tour(host, "hero_element", {"element": tall}, true), "guide: it starts on a tall target")
+	await process_frame
+	await process_frame
+	var tbox := _tour_card(host)
+	if tbox != null:
+		_expect(tbox.get_global_rect().position.y >= tall.get_global_rect().position.y, "guide: on a tall target the box stays below its top (%s)" % str(tbox.get_global_rect()))
+	if Hints.tour_on(host) != null:
+		Hints.tour_on(host).free()
+		host.remove_meta("tour")
+	# a step's "tip": the forge's "What you need" row is tapped at its LEFT end (its have / need numbers sit at the right)
+	var row := Control.new()
+	row.position = Vector2(16, 400)
+	row.size = Vector2(448, 50)
+	host.add_child(row)
+	_expect(Hints.tour(host, "forge_merge", {"need": row}, true), "guide: the Forge guide starts")
+	await process_frame
+	await Hints.dbg_advance(host, 1)
+	var lay2 := Hints.tour_on(host)
+	var ptr2: Hints.TourPointer = null
+	if lay2 != null:
+		for c in lay2.get_children():
+			if c is Hints.TourPointer:
+				ptr2 = c
+	_expect(ptr2 != null and ptr2.tap_point(ptr2.aim_rect()).x < row.get_global_rect().position.x + 120.0, "guide: 'What you need' is tapped at the row's left end, the numbers stay readable")
 	host.queue_free()
 	Progress.write(keep)
 	await process_frame

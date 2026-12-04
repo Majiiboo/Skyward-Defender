@@ -105,23 +105,27 @@ static func show(host: Control, ids: Array) -> String:
 #     control the step is about, ringed in gold: a gentle press, a ripple where it lands, a rest;
 #   - the step's box sits RIGHT BESIDE that control, on the side with more room, its small tail pointing at it; on
 #     screen on any phone (480 x 960 and up), out of the status bar and the gesture strip;
-#   - the box has ONE obvious gold button (NEXT, GOT IT on the last); a tap on the box, or on the ringed control
+#   - the box has ONE obvious button (the house second style: the page keeps its one gold button) (NEXT, GOT IT on the last); a tap on the box, or on the ringed control
 #     itself, also moves on (and the control does what it does: the guide never eats that tap);
 #   - nothing dims and nothing is blocked; a sheet opened over the page hides the guide in that same frame and
 #     brings it back when it closes; leaving the page ends it.
 # A page calls Hints.tour(host, id, {target name: Control}) when it opens; a step's "at" names its target
-# ("" = no pointer, the box sits low in the middle). Shown once (the same save list as the hints, "hints", and the
+# ("" = no pointer, the box sits low in the middle), its "tip" where on it the pointer taps ("center", the default,
+# "left" or "right": a row whose numbers sit at one end is tapped at its other end, so they stay readable).
+# FIXED AFTER REVIEW (drawerfixfix): the box's button is the house SECOND style (dark, cyan rim), so the page's own
+# main button stays the one gold button; a very tall target (a whole list) is pointed at by its top band, so the
+# box never climbs over the sheet's header and tabs. Shown once (the same save list as the hints, "hints", and the
 # same Settings switch and Reset), unless `again` (the page's "?" button plays it any time).
 const TOURS := {
 	"forge_merge": [
 		{"title": "The Forge", "at": "box", "pic": "ic_core",
 			"text": "Three of the same part make one better part: Alloy Scrap to Plasma Cell, Cell to Void Core."},
-		{"title": "What you need", "at": "need", "pic": "ic_alloy",
+		{"title": "What you need", "at": "need", "tip": "left", "pic": "ic_alloy",
 			"text": "What your hero's next weapon level asks for: have / need, red when short. Tap one to see where it drops."},
 		{"title": "Your parts", "at": "shelf", "pic": "ic_cell",
 			"text": "Enemies drop Alloy, tough enemies Cells, bosses Cores."},
 		{"title": "Merge", "at": "go", "pic": "ic_core",
-			"text": "The gold button makes what your next level is short of, or merges spare parts. It keeps what levels need."},
+			"text": "The bottom button makes what your next level is short of, or merges spare parts. It keeps what levels need."},
 	],
 	"forge_craft": [
 		{"title": "Craft", "at": "shelf", "pic": "ic_cell",
@@ -129,7 +133,7 @@ const TOURS := {
 		{"title": "What it takes", "at": "box", "pic": "ic_alloy",
 			"text": "The forge shows have / need for the recipe you picked. Red is short. + and - pick how many."},
 		{"title": "Make it", "at": "go", "pic": "@el",
-			"text": "The gold button makes it. Essence: pick an element first. Ranking up your hero (his stars) takes HIS element."},
+			"text": "The bottom button makes it. Essence: pick an element first. Ranking up your hero (his stars) takes HIS element."},
 	],
 	"elements": [
 		{"title": "Six elements", "at": "list", "pic": "el_fire",
@@ -201,6 +205,7 @@ static func _tour_step(layer: Control, ptr: TourPointer, id: String, targets: Di
 	var st: Dictionary = steps[i]
 	var tgt = targets.get(String(st.get("at", "")), null)
 	ptr.target = tgt if (tgt is Control and is_instance_valid(tgt)) else null
+	ptr.tip = String(st.get("tip", "center"))
 	var last := i == steps.size() - 1
 	if last:   # seen once its last step shows (not at the start: see tour)
 		var d := Progress.read()
@@ -229,7 +234,7 @@ static func _tour_step(layer: Control, ptr: TourPointer, id: String, targets: Di
 	UIKit.pop_in(box, 0.94, ptr.tail_pivot())   # (grows from its tail: it comes out of the control it is about)
 
 # THE STEP'S BOX: the commander's small face, the title (gold) and its count, one short line, a small picture of
-# what the step is about, and ONE gold button. Its tail (drawn by itself) points at the control.
+# what the step is about, and ONE button (dark, cyan rim). Its tail (drawn by itself) points at the control.
 const BOX_W := 340.0
 const TAIL := 11.0
 
@@ -292,7 +297,13 @@ static func _tour_box(title: String, count: String, text: String, pic: Texture2D
 	foot.alignment = BoxContainer.ALIGNMENT_END
 	foot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	v.add_child(foot)
-	var b := UIKit.gold_button(ok, 15)
+	# the house SECOND button (dark, a cyan rim): the page's own main button stays the one gold button on screen
+	var b := UIKit.teal_button(ok, 15)
+	b.add_theme_font_override("font", UIKit.title_font())
+	var nsb := b.get_theme_stylebox("normal") as StyleBoxFlat
+	if nsb != null:
+		nsb.border_color = Color(UIKit.CYAN, 0.75)
+		nsb.set_border_width_all(1)
 	b.name = "Next"
 	b.custom_minimum_size = Vector2(128, 44)   # (a 44 px finger area: the floor for a tap)
 	b.focus_mode = Control.FOCUS_NONE
@@ -365,6 +376,7 @@ class TourPointer extends Control:
 	var target: Control = null
 	var box: Control = null
 	var on_next: Callable = Callable()
+	var tip := "center"      # where on the control the pointer taps: "center", "left" or "right" (a step's "tip")
 	var _hand: Texture2D = null
 	var _hand_tap: Texture2D = null
 	var _tip := Vector2(0.27, 1.0)       # where the fingertip is in the picture (0..1 of its size)
@@ -410,6 +422,21 @@ class TourPointer extends Control:
 		var g := target.get_global_rect()
 		return Rect2(inv * g.position, g.size)
 
+	# the part of the control the guide rings and points at: the whole control, or only its top band when it is
+	# very tall (a whole list: the box would find no room beside it and climb over the header above it)
+	const TALL := 0.4
+	const BAND := 90.0
+	func aim_rect() -> Rect2:
+		var r := target_rect()
+		if r.size == Vector2.ZERO:
+			return r
+		var vp := get_viewport()
+		var top := 8.0 + (SafeAreaMargin.top_inset(vp) if vp != null else 0.0)
+		var bottom := size.y - 8.0 - (NavDock.gesture_inset(vp) if vp != null else 0.0)
+		if r.size.y > TALL * (bottom - top) and r.size.y > BAND:
+			r.size.y = BAND
+		return r
+
 	# the box's width on this screen
 	func box_w() -> float:
 		var w := size.x if size.x > 0.0 else 480.0
@@ -429,12 +456,14 @@ class TourPointer extends Control:
 			return Vector2.ZERO
 		return Vector2(HAND_H * float(_hand.get_width()) / float(_hand.get_height()), HAND_H)
 
-	# the point the pointer taps: the control's middle (a wide row on a sheet: toward its right end, where rows
-	# carry no words)
+	# the point the pointer taps: the control's middle, or its left / right end when the step says so ("tip")
 	func tap_point(r: Rect2) -> Vector2:
 		var p := r.get_center()
-		if r.size.x > 300.0 and r.size.y < 80.0:
-			p.x = r.end.x - minf(60.0, r.size.x * 0.15)
+		var edge := minf(56.0, r.size.x * 0.2)
+		if tip == "left":
+			p.x = r.position.x + edge
+		elif tip == "right":
+			p.x = r.end.x - edge
 		if r.size.y <= 80.0:   # a small control: the tip near its edge on the pointer's side, so its words stay readable
 			p.y = r.position.y + _inset(r) if _down else r.end.y - _inset(r)
 		return p
@@ -453,7 +482,7 @@ class TourPointer extends Control:
 		var top := 8.0 + (SafeAreaMargin.top_inset(vp) if vp != null else 0.0)
 		var bottom := size.y - 8.0 - (NavDock.gesture_inset(vp) if vp != null else 0.0)
 		var bs := Vector2(w, box.get_combined_minimum_size().y)
-		var r := target_rect()
+		var r := aim_rect()
 		var pos := Vector2((size.x - w) * 0.5, bottom - bs.y - 24.0)
 		var tail := Vector2.ZERO
 		if r.size != Vector2.ZERO:
@@ -531,7 +560,7 @@ class TourPointer extends Control:
 				on_next.call()
 
 	func _draw() -> void:
-		var r := target_rect()
+		var r := aim_rect()
 		if r.size == Vector2.ZERO:
 			return
 		var u := fposmod(_t, P) / P
