@@ -84,6 +84,15 @@ var _el_btn: Button         # Craft: the Elements explainer
 var _need_box: PanelContainer   # WHAT YOU NEED: have / need for the hero on duty
 var _need_ids: Array = []   # what the strip is short of (Craft opens on the recipe that makes one)
 
+# THE FORGE AS A TAB OF THE HEROES PAGE (Rudy's phone, 2026-12-04; gear.gd _refresh_forge). Set before it enters the
+# tree: no Back, title, coins or wallpaper of its own (the Heroes page has them), no entrance (the page slides in),
+# its guide, its pop-ups and its notes go on the Heroes page (`host`: this page sits in the sliding pager, which
+# clips), its guide starts when the tab is shown (shown()), and `saved` tells the page the save changed.
+# forge.tscn still opens it alone (embedded false): the tests and the old way in.
+signal saved
+var embedded := false
+var host: Control = null
+
 # hold a tile, a slot or plus / minus: it repeats, faster and faster, while the finger stays down
 var _hold_btn: BaseButton = null
 var _hold_step := Callable()
@@ -93,7 +102,8 @@ var _held := false          # the hold repeated: the release that follows adds n
 
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
-	MenuBackdrop.add_to(self)
+	if not embedded:
+		MenuBackdrop.add_to(self)
 	var tr := get_tree().root
 	if tr.has_meta("forge_tab"):
 		_tab = clampi(int(tr.get_meta("forge_tab")), 0, 1)
@@ -103,10 +113,11 @@ func _ready() -> void:
 		tr.remove_meta("forge_back")
 	var root := MarginContainer.new()
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
-	for m in ["margin_left", "margin_right"]:
-		root.add_theme_constant_override(m, UIKit.SIDE)   # the house margins (size check 2026-12-03: was 12)
-	root.add_theme_constant_override("margin_top", 10 + int(SafeAreaMargin.top_inset(get_viewport())))
-	root.add_theme_constant_override("margin_bottom", 16)
+	if not embedded:   # (embedded: the Heroes page's own margins hold it)
+		for m in ["margin_left", "margin_right"]:
+			root.add_theme_constant_override(m, UIKit.SIDE)   # the house margins (size check 2026-12-03: was 12)
+		root.add_theme_constant_override("margin_top", 10 + int(SafeAreaMargin.top_inset(get_viewport())))
+		root.add_theme_constant_override("margin_bottom", 16)
 	add_child(root)
 	var outer := VBoxContainer.new()
 	outer.add_theme_constant_override("separation", 10)
@@ -126,6 +137,7 @@ func _ready() -> void:
 	_coin_lbl = coin_row.get_child(coin_row.get_child_count() - 1)
 	top.add_child(coin_row)
 	outer.add_child(top)
+	top.visible = not embedded   # (embedded: Back and the wallet are the Heroes page's; the coin label is kept, unseen)
 	# 2. the forge: everything happens in this box
 	_box = ForgeBox.new()
 	_box.slot_down.connect(_on_slot_down)
@@ -166,7 +178,7 @@ func _ready() -> void:
 	grow.add_child(_goal)
 	_el_btn = UIKit.ghost_button("Elements", 12)
 	_el_btn.custom_minimum_size = Vector2(0, 36)
-	_el_btn.pressed.connect(func(): ElementsChart.show(self, int(d.get("selected_stage", d.get("stage_unlocked", 1))), 1))
+	_el_btn.pressed.connect(func(): ElementsChart.show(_ui(), int(d.get("selected_stage", d.get("stage_unlocked", 1))), 1))
 	grow.add_child(_el_btn)
 	_help = UIKit.ghost_button("?", 15)
 	_help.name = "ForgeHelp"
@@ -247,8 +259,36 @@ func _ready() -> void:
 	_paint_tabs()
 	_build_shelf()
 	_paint()
+	if embedded:
+		return   # (no entrance: the page slides in; the guide waits for tab_shown())
 	UIKit.enter(self)
 	get_tree().create_timer(0.6).timeout.connect(_guide.bind(false))   # the first time: the guide of this tab
+
+# where the guide, the pop-ups and the notes go: the Heroes page when the Forge is its tab, else this page
+func _ui() -> Control:
+	return host if embedded and host != null and is_instance_valid(host) else self
+
+# (embedded) the tab is now the page on show: its first-time guide, as the page of its own played it on opening
+func tab_shown() -> void:
+	if is_inside_tree():
+		get_tree().create_timer(0.6).timeout.connect(_guide.bind(false))
+
+# (embedded) the page went to another tab: a guide of the Forge goes with it (it points at the Forge)
+func tab_hidden() -> void:
+	var t := Hints.tour_on(_ui())
+	if t != null and String(t.name).begins_with("Tour_forge"):
+		t.queue_free()
+		_ui().remove_meta("tour")
+
+# (embedded) the save changed while the tab was away: the shelf, the strip and the button from the save again
+func refresh() -> void:
+	if _busy:
+		return
+	_read()
+	if _tab == 1 and _recipe == "":
+		_pick_needed()
+	_build_shelf()
+	_paint()
 
 func _process(delta: float) -> void:
 	if _hold_btn == null:
@@ -269,6 +309,13 @@ func _process(delta: float) -> void:
 # phone, short or tall). Without her pictures: 300 tall, and some of the spare height of a tall screen.
 func _fit_box() -> void:
 	var vp := get_viewport_rect().size
+	if embedded:   # (a tab: as wide as the Heroes page's column, out of the height its page is given)
+		var w: float = size.x if size.x > 1.0 else vp.x - 2.0 * UIKit.SIDE
+		var hh: float = size.y if size.y > 1.0 else vp.y
+		var bh: float = _box.height_for(w, hh)
+		if absf(_box.custom_minimum_size.y - bh) > 0.5:
+			_box.custom_minimum_size = Vector2(0, bh)
+		return
 	_box.custom_minimum_size = Vector2(0, _box.height_for(maxf(size.x, vp.x) - 24.0, maxf(size.y, vp.y)))
 
 # "Clear" sits in the plain corner Luna left at the machine's top right
@@ -478,10 +525,10 @@ func _paint_need() -> void:
 
 # the first-time guide of this tab (Hints.tour); `again` = the "?" button
 func _guide(again: bool) -> void:
-	if not is_inside_tree() or _busy:
+	if not is_inside_tree() or _busy or (embedded and not is_visible_in_tree()):   # (embedded: only while its tab is on show)
 		return
 	var tgt := {"box": _box, "need": _need_box, "shelf": _grid, "go": _go_btn}
-	Hints.tour(self, "forge_merge" if _tab == 0 else "forge_craft", tgt, again)
+	Hints.tour(_ui(), "forge_merge" if _tab == 0 else "forge_craft", tgt, again)
 
 func _tex(k: String) -> Texture2D:
 	if k == COIN:
@@ -518,7 +565,8 @@ func _step_btn(plus: bool) -> Button:
 	return b
 
 func _toast(text: String) -> void:
-	var old := get_node_or_null("Toast")
+	var at := _ui()   # (embedded: over the Heroes page, above its gold button; the sliding pager clips)
+	var old := at.get_node_or_null("Toast")
 	if old:
 		old.name = "ToastOld"
 		old.queue_free()
@@ -534,7 +582,7 @@ func _toast(text: String) -> void:
 	p.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	p.offset_bottom = -86.0   # clear of the gold button
 	p.custom_minimum_size = Vector2(300, 0)
-	add_child(p)
+	at.add_child(p)
 	var tw := p.create_tween()
 	tw.tween_interval(2.2)
 	tw.tween_property(p, "modulate:a", 0.0, 0.4)
@@ -598,9 +646,9 @@ func _set_tab(i: int) -> void:
 	_scroll.remember("forge/%d" % _tab)
 	_box.pulse()
 	_paint()
-	if Hints.tour_on(self) != null:   # a guide of the other tab gives way to this one's
-		Hints.tour_on(self).queue_free()
-		remove_meta("tour")
+	if Hints.tour_on(_ui()) != null:   # a guide of the other tab gives way to this one's
+		Hints.tour_on(_ui()).queue_free()
+		_ui().remove_meta("tour")
 	get_tree().create_timer(0.4).timeout.connect(_guide.bind(false))
 
 func _build_shelf() -> void:
@@ -719,7 +767,7 @@ func _where(key: String) -> void:
 			return
 		id = String(Materials.makes(r, _el).keys()[0])
 	Sfx.play("tap", 0.9)
-	Sources.show(self, id)
+	Sources.show(_ui(), id)
 
 # a tap (or one beat of a hold) on a shelf tile; false = it can do no more
 func _tile_step(key: String, tap: bool = false) -> bool:
@@ -1343,6 +1391,7 @@ func _go_merge() -> void:
 		return
 	Progress.write(d)                  # the save is done before anything moves on screen
 	Progress.bump("merges", total)     # one per merge, as the Workshop counted them
+	saved.emit()                       # (embedded: the Heroes page reads its wallet and his shards again)
 	d = Progress.read()
 	_have = _holds()
 	# the shelf runs behind the save: a tile's number moves when its picture lands on it
@@ -1367,6 +1416,7 @@ func _go_craft() -> void:
 		return
 	Progress.write(d)                  # the save is done before anything moves on screen
 	Progress.bump("merges", _qty)      # one per craft, as the Workshop counted them
+	saved.emit()
 	d = Progress.read()
 	_have = _holds()
 	var coins1 := int(d.get("coins", 0))
@@ -1463,11 +1513,11 @@ func _dbg_tab(i = 0) -> void:
 func _dbg_guide(tab = 0, step = 0) -> void:
 	if int(tab) != _tab:
 		_set_tab(int(tab))
-	if Hints.tour_on(self) != null:
-		Hints.tour_on(self).free()
-		remove_meta("tour")
+	if Hints.tour_on(_ui()) != null:
+		Hints.tour_on(_ui()).free()
+		_ui().remove_meta("tour")
 	_guide(true)
-	await Hints.dbg_advance(self, int(step))
+	await Hints.dbg_advance(_ui(), int(step))
 
 # Merge: 10 Alloy and 6 Cells (or what he has); Craft: the Prime Coil recipe
 func _dbg_fill() -> void:
@@ -1848,7 +1898,16 @@ class ForgeBox extends Control:
 		foot.visible = true
 		_stage.position = Vector2.ZERO
 
+	# (the Forge as a Heroes tab, 2026-12-04) while its tab is not on show the machine stops breathing: no redraw
+	# a frame for a hidden page (a moment already playing still runs to its end); shown again, it goes on
+	func _notification(what: int) -> void:
+		if what == NOTIFICATION_VISIBILITY_CHANGED and is_visible_in_tree():
+			set_process(true)
+
 	func _process(delta: float) -> void:
+		if not playing and not is_visible_in_tree():
+			set_process(false)
+			return
 		t += delta
 		for i in SLOTS:
 			_punch[i] = maxf(0.0, float(_punch[i]) - delta * 5.0)

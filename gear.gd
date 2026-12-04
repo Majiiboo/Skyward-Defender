@@ -76,6 +76,8 @@ func _ready() -> void:
 	for el in UIKit.ELEMENT_ICON:   # the Ability square draws these: loaded before the first draw (a locked hero showed a white square)
 		UIKit.element_icon(el)
 	_start_page = UIKit.tab_shown([0, 1, 2, 3], _start_page, _hidden_pages())   # a page not reached yet falls back to Pilot
+	if _start_page != 3 and get_tree().root.has_meta("forge_tab"):   # (a link to a Forge tab not open yet: not kept for later)
+		get_tree().root.remove_meta("forge_tab")
 	_build()
 	_select(selected_slot)
 	_pager.prepare = _prep_page   # (set once the whole page is built: a page's first fill may read any of it)
@@ -84,6 +86,21 @@ func _ready() -> void:
 		_show_page(_start_page)
 	call_deferred("_page_tips", _start_page)
 	_fade_in_overlay()
+	_no_focus(self)
+	get_tree().node_added.connect(_no_focus_one)
+
+# NO FOCUS BOX ON THIS PAGE (Rudy's phone, 2026-12-04: white squares on what he tapped). A Button takes focus on a
+# touch, and a button without its own "focus" look draws the engine's default one (a pale outline) until something
+# else takes the focus. Nothing on this page is reached by keys, so no button here takes focus at all: what a tap
+# selected is shown by the page's own look (the roster's white / cyan edge, a tile's lit ring), never the engine's.
+func _no_focus(n: Node) -> void:
+	_no_focus_one(n)
+	for c in n.get_children():
+		_no_focus(c)
+
+func _no_focus_one(n: Node) -> void:
+	if n is BaseButton and (n as BaseButton).focus_mode != Control.FOCUS_NONE and (n == self or is_ancestor_of(n)):
+		(n as BaseButton).focus_mode = Control.FOCUS_NONE
 
 func _read() -> Dictionary:
 	if SaveIO.exists():   # (no second open of the file here: SaveIO reads it; night round 6)
@@ -282,16 +299,24 @@ func _build() -> void:
 	_workshop_box.visible = false
 	col.add_child(_workshop_box)
 	# THE PAGES (MOTION-STANDARD.md phase 2): Hero, Base and Drone sit side by side in one TabPager; a tab tap
-	# slides to its page, a sideways swipe moves them, each page is built when first seen and then kept (the
-	# Forge tab opens its own page). The pager is as tall as the page on show (the whole page scrolls).
+	# slides to its page, a sideways swipe moves them, each page is built when first seen and then kept. The
+	# Forge is the fourth page (Rudy's phone, 2026-12-04: it opened a page of its own): forge.gd built `embedded`.
+	# The pager is as tall as the page on show (the whole page scrolls; the Forge page is as tall as the view below
+	# the tabs, so its machine and its gold button stay put and only its shelf scrolls).
 	_drone_box = VBoxContainer.new()
 	_drone_box.add_theme_constant_override("separation", 10)
 	_turret_box = VBoxContainer.new()
 	_turret_box.add_theme_constant_override("separation", 10)
 	_pilot_box = VBoxContainer.new()
 	_pilot_box.add_theme_constant_override("separation", 10)
-	_pager = UIKit.tab_pager(_tabs_row, {0: _pilot_box, 1: _turret_box, 2: _drone_box}, Callable())
+	_forge_page = Control.new()
+	_forge_page.name = "ForgePage"
+	_forge_page.mouse_filter = Control.MOUSE_FILTER_PASS
+	_pager = UIKit.tab_pager(_tabs_row, {0: _pilot_box, 1: _turret_box, 2: _drone_box, 3: _forge_page}, Callable())
 	col.add_child(_pager)
+	if not _pager.has_tab(3):   # (the Forge not open yet: its page was never placed)
+		_forge_page.free()
+		_forge_page = null
 	col = _pilot_box
 	# loadouts (Rudy): three saved kits, one tap to switch; tap the one in use to rename / overwrite
 	_loadout_row = HBoxContainer.new()
@@ -781,12 +806,12 @@ func _show_page(i: int) -> void:
 		if Unlocks.is_new(_read(), "tab", tid):
 			Unlocks.opened({}, "tab", tid)
 			UIKit.unpin_new(UIKit.tab_button(_tabs_row, i))
-	if i == 3 and is_inside_tree() and DisplayServer.get_name() != "headless" and not Flow.busy:
-		# the Workshop is the Forge page now (forge.gd, 2026-11-25); the old one below stays for tests
-		get_tree().root.set_meta("forge_back", "res://hub.tscn")
-		get_tree().root.set_meta("hub_tab", "NavGear")   # Back returns to Home on the Heroes tab (with its bar)
-		UIKit.go(self, "res://forge.tscn")
-		return
+	if _forge != null and is_instance_valid(_forge):
+		if i == 3:
+			_fit_forge()
+			_forge.call("tab_shown")   # its first-time guide, once it is the page on show
+		else:
+			_forge.call("tab_hidden")   # a guide of the Forge goes with it
 	if _page_scroll != null:   # (the pager has placed the page: from here the rests are this page's; no jump)
 		_page_scroll.rekey("heroes/%d" % i)
 	if i != 0 and Hints.tour_on(self) != null:   # the element guide is about the Hero tab: it ends when he leaves it
@@ -795,9 +820,6 @@ func _show_page(i: int) -> void:
 	# (phase 2) the pager has slid to the page and filled it if it was new or out of date (_prep_page); this is
 	# what opening a tab MEANS: its word in the title row, its tips
 	_power_label.text = ("POWER %d" % Heroes.power(_read())) if i == 0 else ""
-	if i == 3:
-		_workshop_box.visible = true   # (the old Workshop: only tests open it; the Forge tab opens forge.tscn)
-		_refresh_workshop()
 	call_deferred("_page_tips", i)
 
 # the TabPager's prepare: fill page i the first time it is seen (with its entrance), refresh it in place when the
@@ -807,12 +829,18 @@ func _prep_page(i: int, first: bool) -> void:
 		0:
 			if not first:
 				_select(selected_slot)
+				if _hero_stale:   # the Forge made shards or spent coins: his panel and the roster's shard bars
+					_hero_stale = false
+					_paint_roster()
+					_paint_hero()
 		1:
 			_refresh_base(first)   # the base you build took the turrets place (Base, 2026-11-10)
 		2:
 			_drone_arrive = first
 			_refresh_drone()
 			_drone_arrive = false
+		3:
+			_refresh_forge(first)
 	# (a neighbour filled for a swipe must not take the title row's word from the page on show)
 	_power_label.text = ("POWER %d" % Heroes.power(_read())) if (_tabs_row as TabStrip).current == 0 else ""
 
@@ -1392,6 +1420,91 @@ var _drone_place := ""       # where the tapped tile sat (UIKit.tapped_place)
 # DroneTab in the Drone box and passes _refresh_drone on to it.
 var _drone_tab: DroneTab = null
 
+# ------------------------------------------------------------------ the Forge tab
+# THE FORGE INSIDE THE HEROES PAGE (Rudy's phone, 2026-12-04: "Forge opens a separate page"). forge.gd is built
+# once, `embedded` (no Back, title, coins or wallpaper of its own: the Heroes page has them), in the fourth page of
+# the pager, the first time that page is seen; then kept like Base and Drone. Its page is as tall as the view under
+# the tabs, so the forge machine and its gold button stay on screen and only its shelf scrolls. What it writes
+# (coins, parts, a hero's shards) reaches the wallet at once and the Hero page when it is next shown.
+const FORGE := preload("res://forge.gd")
+var _forge_page: Control = null
+var _forge: Control = null      # forge.gd
+var _hero_stale := false        # the Forge wrote the save: the Hero page repaints its panel when it is next shown
+
+func _refresh_forge(first: bool) -> void:
+	if _forge_page == null or not is_instance_valid(_forge_page):
+		return
+	if _forge == null or not is_instance_valid(_forge):
+		_forge = FORGE.new()
+		_forge.set("embedded", true)
+		_forge.set("host", self)
+		_forge.set_anchors_preset(Control.PRESET_FULL_RECT)
+		_forge.connect("saved", _on_forge_saved)
+		_fit_forge()
+		_forge_page.add_child(_forge)
+		call_deferred("_fit_forge")   # (the pager's place on the page is known after the first layout)
+		if not _page_scroll.resized.is_connected(_fit_forge):
+			_page_scroll.resized.connect(_fit_forge)
+	elif not first:
+		_forge.call("refresh")   # the save changed while it was away (a level bought on Base, a fight)
+
+# capture hook (CAP_CALL="_dbg_roster_taps|3"): n locked heroes tapped one after the other, as a finger would (the
+# pressed face redraws itself), so a picture shows how many white edges are left
+func _dbg_roster_taps(n: String = "3") -> void:
+	var k := 0
+	for hid in Heroes.ORDER:
+		var id := String(hid)
+		if k >= int(n) or Heroes.owned(hero, id):
+			continue
+		for fb in _roster_faces:
+			if is_instance_valid(fb) and String(fb.tooltip_text) == String(Heroes.ROSTER[id].name):
+				(fb as Button).queue_redraw()
+		_tap_hero(id)
+		k += 1
+		await get_tree().process_frame
+		await get_tree().process_frame
+
+# capture hook (CAP_CALL="_dbg_forge_locked|1"; "|0" stays on the Forge): a locked hero tapped, a real merge on the Forge tab, back to the Hero
+# tab: the big picture must still be HIM, dark, and the Forge tab's red dot as the save now says
+func _dbg_forge_locked(back: String = "1") -> void:
+	await _dbg_roster_taps("1")
+	(_tabs_row as TabStrip).tap(3)
+	for i in 40:
+		await get_tree().process_frame
+	if _forge != null and is_instance_valid(_forge):
+		_forge.call("_dbg_go")
+	for i in 20:
+		await get_tree().process_frame
+	var d := _read()
+	print("forge dot check: gear=", Progress.attention(d).gear, " parts=", d.get("parts", {}), " talents=", Talents.affordable(d), " research=", Research.ready(d), " arsenal=", Arsenal.ready(d, Arsenal.raw_selected(d)))
+	if back == "1":
+		(_tabs_row as TabStrip).tap(0)
+
+# the page's height: the view under the tabs (the whole Heroes page then has nothing more to scroll)
+func _fit_forge() -> void:
+	if _forge_page == null or not is_instance_valid(_forge_page) or _page_scroll == null:
+		return
+	var top := 120.0
+	if _pager != null and _pager.is_inside_tree() and _page_scroll.is_inside_tree():
+		top = _pager.global_position.y - _page_scroll.global_position.y + _page_scroll.scroll_y
+	var h := maxf(_page_scroll.size.y - top - 16.0, 600.0)
+	if absf(_forge_page.custom_minimum_size.y - h) > 0.5:
+		_forge_page.custom_minimum_size = Vector2(0.0, h)
+		if _pager != null:
+			_pager.update_minimum_size()
+
+func _on_forge_saved() -> void:
+	_load()   # coins, parts and his shards as the Forge left them
+	# (_load hands PilotRig the real save, the hero on duty: a locked hero tapped on the Hero page keeps his dark
+	# picture, or the panel would say Hollow over Rook's shadow when he swipes back)
+	if _view_id != "" and Heroes.ROSTER.has(_view_id) and not Heroes.owned(hero, _view_id):
+		_show_locked(_view_id)
+	else:
+		_shade_showcase(false)
+	_paint_wallet()
+	_paint_dots()   # the Forge tab's red dot goes out once nothing is left to merge
+	_hero_stale = true
+
 func _refresh_drone() -> void:
 	if not is_instance_valid(_drone_tab):
 		UIKit.clear(_drone_box)
@@ -1915,11 +2028,7 @@ func _page_tips(i: int) -> void:
 			if DroneData.unlocked(pilot_level):
 				list = [["drone", null]]
 		3:
-			list = [["workshop", _ws_merge_btn]]
-			if _ws_tabs_row and is_instance_valid(_ws_tabs_row) and _ws_tabs_row.get_child_count() > 1:
-				list.append(["workshop_gear", _ws_tabs_row.get_child(1)])
-			if _ws_tab == 1 and _quick_btn and is_instance_valid(_quick_btn):
-				list.append(["quick_merge", _quick_btn])
+			return   # the Forge has its own first-time guide (forge.gd _guide, started by _show_page: tab_shown)
 	Tips.first(get_tree(), list)
 	# the small one-line hints (Hints, 2026-11-10): one a visit, only for what is open
 	var sv := Progress.read()
@@ -2282,6 +2391,9 @@ func _tap_hero(id: String) -> void:
 	else:
 		_view_id = id
 		_show_locked(id)
+		# every face draws again (Rudy's phone, 2026-12-04: the white "looking at" edge stayed on each locked hero he
+		# tapped, because only the tapped face redrew; only putting a hero on duty redrew the row). One redraw a face.
+		_paint_roster()
 		_paint_hero()
 
 # A hero you do not own yet, tapped in the roster: the big picture shows HIM (Rudy 2026-11-26: Hollow, Nyx
@@ -2306,6 +2418,8 @@ func _shade_showcase(on: bool) -> void:
 	_showcase.queue_redraw()
 
 func _exit_tree() -> void:
+	if get_tree().node_added.is_connected(_no_focus_one):
+		get_tree().node_added.disconnect(_no_focus_one)
 	PilotRig.set_gear(_read())   # the hero on duty again, wherever the showcase was left
 	if _bag_grid != null and is_instance_valid(_bag_grid) and not _bag_grid.is_inside_tree():
 		_bag_grid.free()   # never in the page's tree, so the page's end did not take it (a grid lost on every visit)

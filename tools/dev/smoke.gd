@@ -127,6 +127,7 @@ func _initialize() -> void:
 	await _check_card_jump()   # (the card book jump: waits for the ring and the sheet, about 2 s)
 	await _check_core_tab_and_subswipe()   # (phone notes 3 and 6, 2026-12-04)
 	await _check_home_afk()      # (the far fight behind Home: never frozen, never shooting at nothing; one frame)
+	await _check_heroes_roster_and_forge_tab()   # (phone notes 4 Dec, items 5 and 7: waits for the Heroes page to build)
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
 
@@ -7331,3 +7332,78 @@ func _check_home_afk() -> void:
 		mo.set("ambient_off", off)
 		w2.queue_free()
 		await process_frame
+# PHONE NOTES 4 DEC, ITEMS 5 AND 7 (the Heroes page): tapping locked heroes leaves ONE white "looking at" edge (every
+# face redraws on a tap, not only the tapped one), no button on the page takes focus (the engine's pale focus box),
+# and the Forge is the page's fourth tab (built inside it, no scene of its own, its notes on the page)
+func _check_heroes_roster_and_forge_tab() -> void:
+	var keep := Progress.read()
+	var s := {"hints_on": false, "stage_unlocked": 30, "selected_stage": 25, "coins": 50000, "crystals": 0, "pilot_xp": 0,
+		"parts": {"alloy": 60, "cell": 12}, "hero": {"selected": "rook", "owned": ["rook"], "levels": {"rook": 20}, "tiers": {"rook": 2}}}
+	Progress.write(s)
+	var gp: Control = load("res://gear.tscn").instantiate()
+	root.add_child(gp)
+	await process_frame
+	await process_frame
+	var faces: Array = gp.get("_roster_faces")
+	var drawn: Array = []
+	for i in faces.size():
+		drawn.append(0)
+		var at := i
+		(faces[i] as Button).draw.connect(func() -> void: drawn[at] = int(drawn[at]) + 1)
+	var locked: Array = []
+	for hid in Heroes.ORDER:
+		if not Heroes.owned(Heroes.read(s), String(hid)):
+			locked.append(String(hid))
+	var a_i := Heroes.ORDER.find(locked[0])
+	gp._tap_hero(String(locked[0]))
+	await process_frame
+	for i in drawn.size():
+		drawn[i] = 0
+	gp._tap_hero(String(locked[1]))
+	await process_frame
+	gp._tap_hero(String(locked[2]))
+	await process_frame
+	_expect(faces.size() == Heroes.ORDER.size() and int(drawn[a_i]) >= 1 and String(gp.get("_view_id")) == String(locked[2]), "Heroes: a tap on a locked hero redraws the face looked at before (its white edge goes; %d)" % int(drawn[a_i]))
+	var focusable: Array = []
+	for b in gp.find_children("*", "BaseButton", true, false):
+		if (b as BaseButton).focus_mode != Control.FOCUS_NONE:
+			focusable.append(String(b.name))
+	_expect(focusable.is_empty(), "Heroes: no button on the page takes focus (no engine focus box): %s" % str(focusable.slice(0, 5)))
+	var ts := gp.get("_tabs_row") as TabStrip
+	var pg := gp.get("_pager") as TabPager
+	_expect(ts != null and ts.cell_of(3) >= 0 and pg != null and pg.has_tab(3), "Heroes: the Forge is a page of the Heroes pager")
+	if ts != null and pg != null and pg.has_tab(3):
+		ts.tap(3)
+		await process_frame
+		await process_frame
+		var fg: Control = gp.get("_forge")
+		_expect(fg != null and is_instance_valid(fg) and bool(fg.get("embedded")) and pg.page_of(3).is_ancestor_of(fg) and gp.is_inside_tree(), "Heroes: the Forge tab builds the Forge inside the page (no scene change)")
+		if fg != null and is_instance_valid(fg):
+			_expect(_gold_buttons(fg).size() == 1, "Heroes > Forge: one gold button (%d)" % _gold_buttons(fg).size())
+			var nb := 0
+			for b in fg.find_children("*", "BaseButton", true, false):
+				if (b as BaseButton).focus_mode != Control.FOCUS_NONE:
+					nb += 1
+			_expect(nb == 0, "Heroes > Forge: no button takes focus (%d)" % nb)
+			fg.call("_toast", "test")
+			_expect(gp.get_node_or_null("Toast") != null, "Heroes > Forge: its note shows on the Heroes page (the sliding pager clips)")
+			var sv := Progress.read()
+			sv["coins"] = 41000
+			Progress.write(sv)
+			fg.emit_signal("saved")
+			_expect(int(gp.get("coins")) == 41000 and bool(gp.get("_hero_stale")), "Heroes > Forge: what the Forge writes reaches the page's wallet at once, and the Hero page when next shown")
+			pg.show_now(0)   # (the slide's end, at once: the pager hides every page but the one on show)
+			gp._show_page(0)
+			await process_frame
+			await process_frame
+			var box: Control = fg.get("_box")
+			_expect(not fg.is_visible_in_tree() and box != null and not box.is_processing(), "Heroes > Forge: off screen, the forge machine stops redrawing every frame (shown %s, processing %s)" % [str(fg.is_visible_in_tree()), str(box != null and box.is_processing())])
+			pg.show_now(3)
+			await process_frame
+			_expect(box != null and box.is_processing(), "Heroes > Forge: back on show, the machine runs again")
+	gp.queue_free()
+	await process_frame
+	var src := FileAccess.get_file_as_string("res://gear.gd")
+	_expect(not src.contains("\"res://forge.tscn\""), "Heroes: the Forge tab no longer jumps to forge.tscn")
+	_expect(String(Sources.GO_MERGE.get("tab", "")) == "NavGear" and int(Sources.GO_CRAFT.meta.gear_page) == 3, "Sources: 'Forge' lines open the Heroes page on its Forge tab")
+	Progress.write(keep)
