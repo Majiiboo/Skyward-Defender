@@ -347,7 +347,10 @@ func group_fade(ctl: CanvasItem, alpha: float, preset: Vector2 = FADE) -> void:
 # It runs while the screen is in use, for at most max_secs after the last touch, then parks (the node keeps its
 # last pose, or eases to a rest pose with FADE_SLOW from park()). Never in battery saver or reduced motion,
 # never while its node is hidden. A touch wakes it again.
-func ambient(node: Node, run: Callable, park: Callable, max_secs: float = 8.0) -> void:
+# calm = true (Home's far-off battle only, Rudy's phone notes 2026-12-04: "the hero sometimes freezes"): past
+# max_secs it does not park but keeps running CALM, the screen held to Perf.REST_FPS (30) instead of the panel's
+# full rate. It still parks when hidden, in battery saver and in reduced motion.
+func ambient(node: Node, run: Callable, park: Callable, max_secs: float = 8.0, calm: bool = false) -> void:
 	if node == null or not is_instance_valid(node):
 		return
 	var id := node.get_instance_id()
@@ -355,8 +358,14 @@ func ambient(node: Node, run: Callable, park: Callable, max_secs: float = 8.0) -
 		if int(a["id"]) == id and (a["run"] as Callable) == run:
 			a["park"] = park
 			a["max"] = max_secs
+			a["calm"] = calm
 			return
-	_ambient.append({"id": id, "run": run, "park": park, "max": max_secs, "on": false, "born": _now})
+	_ambient.append({"id": id, "run": run, "park": park, "max": max_secs, "on": false, "born": _now, "calm": calm, "calm_on": false})
+
+var _calm_n := 0   # calm loops running this frame (they hold the screen to REST_FPS, see apply_policy)
+
+func calm_running() -> int:
+	return _calm_n
 
 func ambient_running() -> int:
 	var n := 0
@@ -370,10 +379,15 @@ var ambient_off := false   # measuring tools only (motion_probe.gd): every ambie
 func _ambient_may_run() -> bool:
 	return not reduced and not Perf.lite() and not ambient_off
 
+# false in battery saver / reduced motion: an ambient loop gets no steps (a still picture must be complete on its own)
+func ambient_allowed() -> bool:
+	return _ambient_may_run()
+
 func _step_ambient(dt: float) -> bool:
 	var any := false
 	var i := 0
 	var allow := _ambient_may_run()
+	_calm_n = 0
 	while i < _ambient.size():
 		var a: Dictionary = _ambient[i]
 		var id := int(a["id"])
@@ -385,10 +399,17 @@ func _step_ambient(dt: float) -> bool:
 		var live := allow and shown and _now - maxf(_touch_t, float(a["born"])) < float(a["max"])
 		if live:
 			a["on"] = true
+			a["calm_on"] = false
 			any = true
 			(a["run"] as Callable).call(dt)
-		elif bool(a["on"]):
+		elif allow and shown and bool(a.get("calm", false)):   # past its time: it goes on, calm (no park)
 			a["on"] = false
+			a["calm_on"] = true
+			_calm_n += 1
+			(a["run"] as Callable).call(dt)
+		elif bool(a["on"]) or bool(a.get("calm_on", false)):
+			a["on"] = false
+			a["calm_on"] = false
 			var pk: Callable = a["park"]
 			if pk.is_valid():
 				pk.call()
@@ -511,7 +532,7 @@ func _process(delta: float) -> void:
 	if not moving_now and not fight and (_legacy_t <= 0.0 or _still <= delta):
 		_legacy_t = 1.0 if parked else LEGACY_LOOK
 		_legacy_busy = _legacy_moving()
-	family = _tag if _now < _tag_until else ("fight" if fight else ("touch" if fingers else ("moving" if not _springs.is_empty() or held else ("ambient" if amb else ("parked" if parked else "still")))))
+	family = _tag if _now < _tag_until else ("fight" if fight else ("touch" if fingers else ("moving" if not _springs.is_empty() or held else ("ambient" if amb else ("calm" if _calm_n > 0 else ("parked" if parked else "still"))))))
 	apply_policy()
 
 func _step_springs(dt: float, frame: int) -> void:
@@ -630,7 +651,13 @@ func apply_policy() -> void:
 	# that loop stutter (its sleep is added to every frame), so it stays off there; the safety net below caps it.
 	# Low-processor mode waits until the screen has been measured once (_leak_known), and the answer is kept
 	# across touches on the same scene, so a leaky screen never stutters for the first half second of each pause.
-	if parked and _now - _leak_t >= LEAK_LOOK:
+	# a calm loop (Home's far fight) draws on purpose: it is held to REST_FPS, and it is not counted as a leak (that
+	# answer is kept for the scene, and would keep low-processor mode off on every page of the hub afterwards)
+	var calm := _calm_n > 0
+	if calm:   # (the count starts afresh when it stops)
+		_leak_n = _drawn_n
+		_leak_t = _now
+	elif parked and _now - _leak_t >= LEAK_LOOK:
 		_leaky = float(_drawn_n - _leak_n) / (_now - _leak_t) >= LEAK_FPS
 		_leak_known = true
 		_leak_n = _drawn_n
@@ -639,9 +666,9 @@ func apply_policy() -> void:
 	# phase 1. A truly still screen gets no cap: it draws nothing anyway, and without a cap its loop keeps
 	# looking for a touch every few milliseconds (the first touch wakes it at once, section 3.8). Never while
 	# an old finite tween or a fight preview runs (_legacy_busy: the old PerfIdle did not rest those either).
-	resting = since_touch >= REST_AFTER and (_leaky or not parked) and not _legacy_busy and _springs.is_empty() and not _held() and ambient_running() == 0 and _fingers.is_empty()
+	resting = (calm and parked) or (since_touch >= REST_AFTER and (_leaky or not parked) and not _legacy_busy and _springs.is_empty() and not _held() and ambient_running() == 0 and _fingers.is_empty())
 	Perf.resting = resting
-	_apply(Perf.REST_FPS if resting else 0, parked and _leak_known and not _leaky)
+	_apply(Perf.REST_FPS if resting else 0, parked and not calm and _leak_known and not _leaky)
 	# (phase 7, section 3.8) the panel: its highest rate while anything moves or a finger was just there, no
 	# preference once parked or held to the rest cap (the panel then drops by itself). Only changes reach the phone.
 	if Native.can_set_rate():
