@@ -117,7 +117,7 @@ naming it as a style reference; ask for a part by "erase everything else from th
 say exactly where a cut ends (my "body ends under the thrusters" got only a backpack).
 
 ### Rudy's open decisions
-App icon A (penguin, wired) or C (dragon). Element / essence renames (my picks: Energy -> Laser;
+Element / essence renames (my picks: Energy -> Laser;
 "<Element> Essence") and which element ideas to build (REVIEW-elements.md). Blaze: one blaster +
 gauntlet (as built) or two blasters. A prize pod's keycard: plain (as now) or with a FREE tag.
 Whether enraged bugs should also look red inside the fight. The small taste questions at the end
