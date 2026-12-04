@@ -438,3 +438,39 @@ Taken:
 Not taken:
 - "heroes.gd's shown ability power does not apply the floor": it does (heroes.gd line 130). The other half of that
   point was right and is now in section 4 (the Chart's Watcher sits outside the half floor).
+
+## 13. Levels inside nodes (Rudy, 4 Dec 2026) — supersedes the per-tier waits
+
+Rudy, after playing: jumping from a 1-minute node to a 30-minute one is a shock. Each node gets a few **levels**,
+and the waits climb smoothly inside it and up the tree. Strong nodes stay a single unlock.
+
+**How many levels**
+- Tier 1, 2 and 3 step nodes: **3 levels**.
+- Tier 4 and 5 step nodes: **2 levels**.
+- The root (Lab Bench), every keystone: **1 level** (one-time unlock: "the really good ones").
+
+**Waits per level** (starting values, tuned in the big balance pass)
+
+| Where | Level 1 | Level 2 | Level 3 |
+|---|---|---|---|
+| Root | 1 min | | |
+| Tier 1 | 1 min | 3 min | 5 min |
+| Tier 2 | 10 min | 15 min | 30 min |
+| Tier 3 | 45 min | 1 h 30 | 3 h |
+| Tier 4 steps | 6 h | 10 h | |
+| Branch keystones (A, B, C pairs) | 16 h | | |
+| Tier 5 steps (the tops of the branches) | 24 h | 36 h | |
+| Cross keystones K1-K3 (the strongest) | 48 h | | |
+
+**Gains:** a node's whole gain stays what it is today, split over its levels and growing: 3 levels = 20% / 30% / 50%
+of it, 2 levels = 40% / 60%. (A +6% node: +1.2%, then +1.8%, then +3%.) Prices split the same way, so the total
+cost of the tree does not change. Each level shows its own small number; the node's tick turns green when ALL its
+levels are done, and a node shows its level as pips (e.g. 2 of 3 filled).
+
+**Opening:** the next node opens when the node below it is fully done (all levels), as today.
+
+**Old saves:** a finished node counts as all levels done; a node in progress finishes as level 1 when its timer ends.
+
+**Totals (one bench, everything done):** roughly 5-6 weeks of lab time (only one of each keystone pair can be held),
+against about 3 weeks today. The early game is far gentler (tier 1 in about an hour, tier 2 in about 12 hours of
+lab time), the end far longer. To be measured in the balance pass; a second bench is a possible later reward.
