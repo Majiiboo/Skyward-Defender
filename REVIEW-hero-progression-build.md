@@ -428,3 +428,78 @@ keep the game working. No balance runs, no retuning.
   (step 7). The weekly event's featured hero is only named in the odds drawer, not on the event page.
 - Balance: nothing measured or tuned. The beacon supply and the week targets of section 8 are for step 8.
 - Not played by hand, not seen on a phone.
+
+---
+
+## Step 6: Hero chips (4 Dec)
+
+**What changed for the player**
+- **Hero chips**, built like weapon chips (plan section 6): 13 perks, each with one fixed rarity, bought once with
+  coins behind a stage, and each fits any hero. A hero can hold one of each. Taking a chip out is free.
+  The rarities, prices and stages are the weapon chips' own: Common 800 (from the start), Uncommon 2,500 (stage 8),
+  Epic 7,000 (stage 20), Legendary 18,000 (stage 35), Mythic 45,000 (stage 50). All 13 cost 96,400 coins.
+- **Keen Eye is free.** Every player owns it, and any hero whose slots were never touched wears it in slot 1.
+- **Slots open with stars:** 1 at star 1, 2 at star 3, 3 at star 5, 4 at red 1, 5 at red 3. Epic and Legendary
+  heroes (Hollow, Nyx, Ember) get their second slot when they join.
+- **The perks:** Keen Eye +4% crit chance; Gem Magnet +30% gem pickup range; Thick Plating +8% max health; Steady Aim
+  +8% damage while he holds still; Heavy Hitter +25% crit damage; Fast Learner +12% gem XP; Head Start (first card
+  pick 20% sooner); Evasive (4% of enemy hits miss); Long Burst (ability lasts 20% longer); Planet Hunter (+10% damage
+  on planets weak to his element); Last Line (+12% damage to bugs in the lower third of the sky); Boss Breaker (+12%
+  damage to bosses and mini-bosses); Double Tap (an extra shot every 7th volley). No cooldown cuts, no coins, no healing.
+- **On the hero page:** a small pill of five shields sits beside ATK and HP. A filled slot is drawn in its chip's
+  colour, an open slot is outlined, and a closed one is faint. A red dot shows when an open slot could take a chip
+  you already own. Tapping the pill opens the **chip drawer**: his five sockets (a closed one shows the star it opens at
+  and says so when tapped), the 13 chips (EQUIPPED / IN USE, a price, or "St.35" behind a padlock), one panel that
+  says what the tapped chip does, and one gold button: FIT, TAKE OUT, MOVE HERE, BUY, or the reason it can't be pressed
+  ("Clear stage 35"). The drawer stays open after a change so you can fill several slots in a row. A chip that goes
+  in sends a ring out from its socket.
+- **In the fight:** the perks work, but nothing new is shown on the fight screen.
+
+**In code**
+- New hero_chips.gd (`HeroChips`): `PERKS` / `ORDER`, `slots_for` / `slots` / `slot_star`, `read`, `owned`,
+  `fitted` (defaults to Keen Eye), `why_not_buy` / `buy`, `why_not_fit` / `fit`, `can_fill`, `live` (the numbers the
+  fight reads), `icon` (loads `icons/hchip_<id>.png` first), `shield` (the outline). Save block
+  `hero_chips` {owned, fit: {"<hero>": [5]}}. Old saves need no change: with no block they own Keen Eye and every hero
+  wears it, so nobody loses power. They gain +4% crit.
+- battle.gd: `_hero_chips_setup` (called after the weapon chips): crit, crit damage, health, magnet, gem XP, and
+  Planet Hunter only when `_elem_mult > 1`. `_hc_hit` (Steady Aim, Last Line, Boss Breaker) applies to the hero's own
+  shots, not to drone shots. `_hc_motion` is Steady Aim's 0.25 s stillness clock. `_hc_double_tap` adds a copy of the
+  volley's main shot without counting it and without its weapon-chip trick. Evasive is checked in `_hurt_pilot`. Long
+  Burst slows the ability's countdown. Head Start lowers the first level's gem XP need.
+- gear.gd: `_hero_chip_pill`, `_hero_chip_sheet`, `_hero_chip_go`, the capture hook `_dbg_hero_chips|slot|chip`,
+  and a "shield" shape on ChipTile. No new tweens, so the motion lint ratchet did not go up.
+- smoke.gd: `_check_hero_chips` covers the table, rarities and prices, the 96,400 total, slots by star and the early
+  slot, an old save, buying behind stages, fitting, one per hero, taking out, `live`, and each perk in a battle
+  instance (Steady Aim on and off, Last Line, Boss Breaker, Planet Hunter on and off the strong planet, Head Start,
+  Long Burst, Double Tap 2 in 14 volleys with no chip trick). It also checks that the hero-chip code adds no fight text.
+  `_check_hero_chip_drawer` covers the pill's 44 px height and its dot, five sockets, one gold button, opening on the
+  first empty slot, BUY then FIT.
+
+**Checked**
+- Smoke: SMOKE OK (0 failures). tools/dev/modes_check.gd: MODES OK, 78 of 78.
+- economy_check was not run: no existing price moved. The only new prices are the chips', which are the weapon chips'.
+- Captures at 480x1040 in captures_review/hp6/ (made from captures_review/hp6/save2.json: Rook star 5, Keen Eye and
+  Heavy Hitter fitted, Gem Magnet and Steady Aim owned, stage 27), each looked at:
+  - hero_page.png: the five-shield pill beside ATK +225% and HP 323. The first two shields are filled (grey, green),
+    one is open, two are faint, and the red dot is there (owned chips could go in). LEVEL UP is still the one gold
+    button. The panel did not grow.
+  - chip_drawer.png: it opens on the open slot 3. Sockets 4 and 5 show a padlock with "★" in red (red 1) and "★★★"
+    (red 3). The grid shows Keen Eye and Heavy Hitter as IN USE, the owned chips lit, prices in gold, Boss Breaker and
+    Double Tap at "St.35" / "St.50". "Tap a chip" appears with FIT dark.
+  - chip_drawer_buy.png: Boss Breaker tapped. The panel shows "Boss Breaker" with "Legendary" and its line, and the
+    button reads "Clear stage 35", dark.
+
+**Not checked / left for later**
+- **Luna's art is not painted.** The stand-ins are existing icons (st_crit, st_magnet, st_hp, st_aim, ic_weak, st_xp,
+  gem_xp, st_def, ic_energy, modes_planet, ic_base, ic_elite, st_rate). Her `icons/hchip_<id>.png` replace them
+  with no code change, tinted in the rarity colour like her weapon chip symbols. The shield outline is drawn in code
+  as a frame only; her hero chip frame (brief 5) is not wired yet.
+- The Stats sheet does not show the hero chips' numbers (crit, health and the rest). The LEVEL UP sheet's ATK and HP
+  do not include Thick Plating either.
+- The Try window and the anomaly-week kit fly with whatever the save holds (Keen Eye by default). That is fine but was
+  not looked at.
+- Balance: nothing measured. Everyone now flies with +4% crit from Keen Eye. Whether hero and weapon chip crit need a
+  shared cap is for step 8.
+- The drawer's look with all five slots open (red 3), on an Epic hero, and after a fit (the ring) was not captured.
+  Smoke covers it.
+- Not played by hand, not seen on a phone.

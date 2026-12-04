@@ -2446,6 +2446,7 @@ func _paint_hero_clean(id: String, own: bool) -> void:
 		p.add_theme_stylebox_override("panel", UIKit.pill(UIKit.CARD_HI, 17, Vector2(12, 4)))
 		p.add_child(UIKit.iconed(chip[0], chip[1], 16, UIKit.TEXT, 22.0))
 		_hero_chips.add_child(p)
+	_hero_chips.add_child(_hero_chip_pill(id))   # HERO CHIPS: his slots, beside the numbers they change
 	var cap := Heroes.level_cap(hero, id)
 	_hero_bar.add_child(UIKit.title("Lv.%d" % lv, 14, UIKit.TEXT))
 	var bar := ProgressBar.new()
@@ -4848,6 +4849,8 @@ class ChipTile extends Button:
 		var out := PackedVector2Array()
 		var n := 6
 		var a0 := PI / 6.0
+		if shape == "shield":   # a hero chip (HeroChips)
+			return HeroChips.shield(c, r * 0.95)
 		match shape:
 			"tri":
 				n = 3
@@ -5131,6 +5134,230 @@ func _chip_sheet(wlayer: Control, hid: String, item: String, slot: int, pick: St
 			UIKit.close_sheet(sh)   # (phase 4: the house close, a SETTLE spring down from where it is)
 		_weapons_screen(wlayer))
 	v.add_child(go)
+
+# ---- HERO CHIPS (hero_chips.gd, HERO-PROGRESSION-PLAN.md section 6, build step 6)
+var _hc_layer: Control = null
+var _hc_slot := 0        # the slot the drawer works on
+var _hc_snap := -1       # the slot a chip just went into: its ring flies out once
+
+# his five slots as small shields beside ATK and HP: lit in the chip's colour, an open one outlined, a closed one
+# faint. A tap opens the drawer. 44 px tall to the finger, drawn 30 like the chips beside it
+func _hero_chip_pill(id: String) -> Button:
+	var d := _read()
+	var row: Array = HeroChips.fitted(d, id)
+	var n := HeroChips.slots(d, id)
+	var b := Button.new()
+	b.name = "HeroChipsBtn"
+	b.focus_mode = Control.FOCUS_NONE
+	b.custom_minimum_size = Vector2(118, 44)
+	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	for st in ["normal", "hover", "pressed", "focus", "disabled"]:
+		b.add_theme_stylebox_override(st, StyleBoxEmpty.new())
+	b.draw.connect(func():
+		b.draw_style_box(UIKit.pill(UIKit.CARD_HI, 15, Vector2.ZERO), Rect2(0, 7, b.size.x, 30))
+		for i in HeroChips.MAX_SLOTS:
+			var c := Vector2(17.0 + i * 21.0, 22.0)
+			var pts := HeroChips.shield(c, 9.0)
+			var ring := PackedVector2Array(pts)
+			ring.append(pts[0])
+			var cid := String(row[i])
+			if cid != "":
+				var cc := HeroChips.color(cid)
+				b.draw_colored_polygon(pts, Color(cc, 0.55))
+				b.draw_polyline(ring, cc.lerp(Color.WHITE, 0.3), 1.5, true)
+			elif i < n:
+				b.draw_polyline(ring, Color(UIKit.SOFT, 0.75), 1.2, true)
+			else:
+				b.draw_polyline(ring, Color(1, 1, 1, 0.14), 1.0, true))
+	b.pressed.connect(func(): _hero_chip_sheet())
+	UIKit.press_fx(b)
+	UIKit.dot(b, HeroChips.can_fill(d, id))   # an open slot and a chip that could go in it
+	return b
+
+# THE DRAWER: his five sockets (tap one to work on it), the thirteen chips, ONE panel of words for the tapped
+# chip, and ONE gold button (fit, take out, move here, buy). It stays open after a change, refilled in place.
+func _hero_chip_sheet(slot: int = -1, pick: String = "-", slide: bool = true) -> void:
+	var id := _view_id
+	if not Heroes.owned(hero, id):
+		return
+	var d := _read()
+	var row: Array = HeroChips.fitted(d, id)
+	var n := HeroChips.slots(d, id)
+	if slot < 0:   # opened fresh: the first empty open slot, else the first
+		slot = 0
+		for i in n:
+			if String(row[i]) == "":
+				slot = i
+				break
+	_hc_slot = clampi(slot, 0, maxi(n - 1, 0))
+	if pick == "-":
+		pick = String(row[_hc_slot])
+	var v: VBoxContainer = null
+	var sfoot: VBoxContainer = null
+	var close_cb := Callable()
+	if not slide and is_instance_valid(_hc_layer) and not _hc_layer.has_meta("closing") and _hc_layer.has_meta("hc_body"):
+		v = _hc_layer.get_meta("hc_body") as VBoxContainer
+		sfoot = _hc_layer.get_meta("hc_foot") as VBoxContainer
+		close_cb = _hc_layer.get_meta("hc_close")
+		for c in v.get_children() + sfoot.get_children():
+			c.get_parent().remove_child(c)
+			c.queue_free()
+	else:
+		if is_instance_valid(_hc_layer):
+			_hc_layer.queue_free()
+		var fr := UIKit.sheet_frame(self, Callable(), Color(Heroes.element_color(Heroes.element_of(id)), 0.8), {"name": "HeroChipSheet"})
+		_hc_layer = fr.layer
+		v = fr.body
+		sfoot = fr.foot
+		close_cb = fr.close
+		_hc_layer.set_meta("hc_body", v)
+		_hc_layer.set_meta("hc_foot", sfoot)
+		_hc_layer.set_meta("hc_close", close_cb)
+	v.add_theme_constant_override("separation", 10)
+	v.add_child(UIKit.popup_title("Hero chips"))
+	# his five sockets
+	var srow := HBoxContainer.new()
+	srow.alignment = BoxContainer.ALIGNMENT_CENTER
+	srow.add_theme_constant_override("separation", 8)
+	for i in HeroChips.MAX_SLOTS:
+		var open: bool = i < n
+		var cid := String(row[i])
+		var s := ChipTile.new()
+		s.name = "HeroSocket%d" % i
+		s.custom_minimum_size = Vector2(68, 80)
+		s.shape = "shield"
+		s.lit = cid != ""
+		s.col = HeroChips.color(cid) if cid != "" else UIKit.SOFT
+		s.plus = open and cid == ""
+		s.lock = not open
+		s.picked = open and i == _hc_slot
+		if cid != "":
+			s.tex = HeroChips.icon(cid)
+			s.tint = HeroChips.has_art(cid)
+		elif not open:
+			s.tex = load("res://icons/ui_padlock.png")
+			s.note = Gates.text(HeroChips.slot_star(id, i))
+			s.note_col = Gates.step_color(HeroChips.slot_star(id, i))
+		if i == _hc_snap:
+			s.burst = 0.0   # it snaps in: a ring flies out (ChipTile draws it)
+		var si := i
+		s.pressed.connect(func():
+			if si < HeroChips.slots(_read(), id):
+				_hero_chip_sheet(si, "-", false)
+			else:
+				_milestone_toast("This slot opens at %s" % Gates.step_name(HeroChips.slot_star(id, si))))
+		srow.add_child(s)
+	_hc_snap = -1
+	v.add_child(srow)
+	# the thirteen chips
+	var grid := GridContainer.new()
+	grid.columns = 5
+	grid.add_theme_constant_override("h_separation", 4)
+	grid.add_theme_constant_override("v_separation", 4)
+	for pid in HeroChips.ORDER:
+		var cid := String(pid)
+		var have := HeroChips.owned(d, cid)
+		var c := ChipTile.new()
+		c.custom_minimum_size = Vector2(0, 76)
+		c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		c.shape = "shield"
+		c.col = HeroChips.color(cid)
+		c.tex = HeroChips.icon(cid)
+		c.tint = HeroChips.has_art(cid)
+		c.lit = have
+		c.picked = cid == pick
+		if row.has(cid):
+			c.note = "EQUIPPED" if String(row[_hc_slot]) == cid else "IN USE"
+			c.note_col = HeroChips.color(cid).lerp(Color.WHITE, 0.35)
+		elif not have:
+			var bw := HeroChips.why_not_buy(d, cid)
+			c.note = ("St.%d" % HeroChips.stage_needed(cid)) if bw.begins_with("Clear") else UIKit.num(HeroChips.cost(cid))
+			c.note_col = UIKit.GOLD if bw == "" else (SHORT if bw.ends_with("coins") else UIKit.MUTED)
+			c.note_tex = load("res://icons/ui_padlock.png") if bw.begins_with("Clear") else UIKit.ic("ic_coin")
+		c.pressed.connect(func(): _hero_chip_sheet(_hc_slot, cid, false))
+		grid.add_child(c)
+	v.add_child(grid)
+	# the one panel of words
+	var info := PanelContainer.new()
+	info.add_theme_stylebox_override("panel", UIKit.pill(Color(UIKit.CARD_HI, 0.6), 16, Vector2(14, 10)))
+	info.custom_minimum_size = Vector2(0, 76)
+	var iv := VBoxContainer.new()
+	iv.add_theme_constant_override("separation", 6)
+	info.add_child(iv)
+	v.add_child(info)
+	var go := UIKit.gold_button("", 15)
+	go.name = "HeroChipGo"
+	go.custom_minimum_size = Vector2(0, 50)
+	if pick == "":
+		var hl := UIKit.label("Tap a chip", 12, UIKit.MUTED, HORIZONTAL_ALIGNMENT_CENTER)
+		hl.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		hl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		iv.add_child(hl)
+		go.text = "FIT"
+		go.disabled = true
+	else:
+		var pcol := HeroChips.color(pick)
+		var top := HBoxContainer.new()
+		top.add_theme_constant_override("separation", 8)
+		var pn := UIKit.title(HeroChips.chip_name(pick), 16, pcol.lerp(Color.WHITE, 0.4))
+		pn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		top.add_child(pn)
+		top.add_child(UIKit.chip(HeroChips.rarity_name(pick), pcol))
+		iv.add_child(top)
+		var pt := UIKit.label(HeroChips.text(pick) + ".", 13, UIKit.TEXT)
+		pt.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		iv.add_child(pt)
+		var here: bool = String(row[_hc_slot]) == pick
+		var other: int = row.find(pick) if not here else -1
+		var buy_why := HeroChips.why_not_buy(d, pick)
+		var have_p := HeroChips.owned(d, pick)
+		if here:
+			go.text = "TAKE OUT"
+		elif not have_p:
+			go.text = ("BUY  ·  %s coins" % UIKit.num(HeroChips.cost(pick))) if buy_why == "" else (buy_why if buy_why.begins_with("Clear") else "NEEDS %s coins" % UIKit.num(HeroChips.cost(pick)))
+			go.disabled = buy_why != ""
+		elif other >= 0:
+			go.text = "MOVE HERE"
+		else:
+			go.text = "FIT"
+		var p_slot := _hc_slot
+		go.pressed.connect(func(): _hero_chip_go(id, p_slot, pick))
+	sfoot.add_child(go)
+	var x := UIKit.ghost_button("Close", 13)
+	x.custom_minimum_size = Vector2(0, 40)
+	x.pressed.connect(close_cb)
+	sfoot.add_child(x)
+
+# the drawer's gold button: buy (the drawer stays on that chip), take out, move here or fit
+func _hero_chip_go(id: String, slot: int, pick: String) -> void:
+	var d := _read()
+	var row: Array = HeroChips.fitted(d, id)
+	if not HeroChips.owned(d, pick):
+		if not HeroChips.buy(d, pick):
+			return
+		_write_data(d)
+		coins = int(d.get("coins", 0))
+		_paint_wallet()
+		Sfx.play("claim")
+		_hero_chip_sheet(slot, pick, false)
+		return
+	if String(row[slot]) == pick:
+		HeroChips.fit(d, id, slot, "")
+	else:
+		var other := row.find(pick)
+		if other >= 0:
+			HeroChips.fit(d, id, other, "")
+		if not HeroChips.fit(d, id, slot, pick):
+			return
+		_hc_snap = slot
+	_write_data(d)
+	Sfx.play("upgrade")
+	_paint_hero()   # the pill on the hero panel
+	_hero_chip_sheet(slot, pick, false)
+
+# capture hook: CAP_CALL="_dbg_hero_chips|1|heavy" opens the drawer on slot 2 with Heavy Hitter tapped
+func _dbg_hero_chips(slot: String = "-1", pick: String = "-") -> void:
+	_hero_chip_sheet(int(slot), pick)
 
 # capture hook: the chip list for slot 3 on top of the Weapons screen
 func _dbg_chips() -> void:

@@ -66,6 +66,7 @@ func _initialize() -> void:
 	_check_sources()
 	_check_boss_trophy()
 	_check_beacons()
+	_check_hero_chips()
 	_check_works()
 	_check_route()
 	_check_board()
@@ -112,6 +113,7 @@ func _initialize() -> void:
 	await _check_heroes_page()   # (the Heroes page itself: it waits for the page to build too)
 	await _check_store_page()    # (it too waits for the Store page to build itself)
 	await _check_beacon_bay()     # (the Beacon bay on the Store tab: waits for the page too)
+	await _check_hero_chip_drawer()   # (the hero chip drawer on the Heroes page: waits for the page too)
 	await _check_fx5_prep()      # (draws the four heroes' shots for real: waits two frames)
 	_check_fx6_prep()
 	await _check_ad_stand_in()   # (the tree runs by then; waits one stand-in ad, about 1.7 s)
@@ -6113,6 +6115,160 @@ func _check_beacons() -> void:
 	_expect(Beacons.have(m) == 10, "beacons: given once")
 	var fresh: Dictionary = SaveIO._migrate({"version": 5, "stage_unlocked": 33})
 	_expect(Beacons.have(fresh) == 0 and not fresh.has("beacon"), "beacons: a save without the old-save mark gets none")
+
+# HERO CHIPS (hero_chips.gd, HERO-PROGRESSION-PLAN.md section 6, build step 6): the 13 perks with weapon-chip
+# rarities and prices, Keen Eye free and worn by default, slots by star (an Epic or Legendary hero's second slot
+# early), bought behind stages, one of each per hero, and the perks as the fight reads them
+func _check_hero_chips() -> void:
+	_expect(HeroChips.ORDER.size() == 13 and HeroChips.PERKS.size() == 13, "hero chips: thirteen perks")
+	var rar := {}
+	for id in HeroChips.ORDER:
+		var p: Dictionary = HeroChips.def(String(id))
+		_expect(Chips.RARITY.has(String(p.get("rarity", ""))) and String(p.get("name", "")) != "" and String(p.get("text", "")) != "", "hero chip %s: a name, a text and a weapon-chip rarity" % id)
+		var low_t := String(p.get("text", "")).to_lower()
+		_expect(not low_t.contains("cooldown") and not low_t.contains("coin") and not low_t.contains("heals") and not low_t.contains("back") and not low_t.contains("mend"),"hero chip %s: no cooldown cut, coins or healing" % id)
+		_expect(not Chips.CHIPS.has(String(id)), "hero chip %s: not also a weapon chip" % id)
+		rar[String(p.rarity)] = int(rar.get(String(p.rarity), 0)) + 1
+		if String(id) != HeroChips.STARTER:
+			_expect(HeroChips.cost(String(id)) == int(Chips.RARITY[String(p.rarity)].cost) and HeroChips.stage_needed(String(id)) == int(Chips.RARITY[String(p.rarity)].stage), "hero chip %s: the price and stage of a weapon chip of its rarity" % id)
+	_expect(int(rar.get("common", 0)) == 4 and int(rar.get("uncommon", 0)) == 4 and int(rar.get("epic", 0)) == 3 and int(rar.get("legendary", 0)) == 1 and int(rar.get("mythic", 0)) == 1, "hero chips: 4 Common, 4 Uncommon, 3 Epic, 1 Legendary, 1 Mythic")
+	_expect(HeroChips.cost("keen") == 0, "hero chips: Keen Eye is free")
+	var tot := 0
+	for id in HeroChips.ORDER:
+		tot += HeroChips.cost(String(id))
+	_expect(tot == 96400, "hero chips: all thirteen cost about 96,000 coins (%d)" % tot)
+	# slots by star
+	_expect(HeroChips.slots_for("rook", 1) == 1 and HeroChips.slots_for("rook", 2) == 1 and HeroChips.slots_for("rook", 3) == 2 and HeroChips.slots_for("rook", 5) == 3 and HeroChips.slots_for("rook", 6) == 4 and HeroChips.slots_for("rook", 8) == 5 and HeroChips.slots_for("rook", 10) == 5, "hero chips: slots open at star 1, 3, 5, red 1 and red 3")
+	_expect(HeroChips.slots_for("frost", 2) == 1 and HeroChips.slots_for("nyx", 2) == 2 and HeroChips.slots_for("ember", 3) == 2 and HeroChips.slots_for("ember", 5) == 3, "hero chips: an Epic or Legendary hero arrives with his second slot")
+	_expect(HeroChips.slot_star("nyx", 1) == 2 and HeroChips.slot_star("rook", 1) == 3, "hero chips: the star a slot opens at, his own")
+	# an old save with no hero chips: Keen Eye owned and worn, nothing else
+	var old := {"stage_unlocked": 5, "coins": 100, "hero": {"selected": "rook", "owned": ["rook"], "levels": {"rook": 8}, "tiers": {"rook": 1}}}
+	_expect(HeroChips.owned(old, "keen") and not HeroChips.owned(old, "heavy") and Array(HeroChips.fitted(old, "rook")) == ["keen", "", "", "", ""], "hero chips: an old save owns Keen Eye and every hero wears it")
+	_expect(is_equal_approx(float(HeroChips.live(old, "rook").crit), 0.04), "hero chips: Keen Eye reaches the fight (+4% crit)")
+	# buying, behind stages
+	_expect(HeroChips.why_not_buy(old, "heavy") == "Clear stage 8" and HeroChips.why_not_buy(old, "keen") == "Owned", "hero chips: an Uncommon chip waits for stage 8")
+	old.stage_unlocked = 9
+	_expect(HeroChips.why_not_buy(old, "heavy").ends_with("coins") and not HeroChips.buy(old, "heavy"), "hero chips: short of coins")
+	old.coins = 3000
+	_expect(HeroChips.buy(old, "heavy") and int(old.coins) == 500 and HeroChips.owned(old, "heavy") and HeroChips.why_not_buy(old, "heavy") == "Owned", "hero chips: bought once with coins")
+	_expect(HeroChips.why_not_fit(old, "rook", 1, "heavy") != "" and not HeroChips.fit(old, "rook", 1, "heavy"), "hero chips: a slot his star has not opened takes nothing")
+	_expect(HeroChips.why_not_fit(old, "rook", 0, "heavy") == "" and HeroChips.fit(old, "rook", 0, "heavy") and String(Array(HeroChips.fitted(old, "rook"))[0]) == "heavy", "hero chips: fitted into slot 1")
+	_expect(String(Array(HeroChips.fitted(old, "frost"))[0]) == "keen", "hero chips: another hero still wears his own Keen Eye")
+	# a red-3 hero with five
+	old.hero.tiers["rook"] = 8
+	old.stage_unlocked = 60
+	old.coins = 999999
+	for id in ["learner", "boss", "tap", "steady"]:
+		HeroChips.buy(old, String(id))
+	_expect(HeroChips.slots(old, "rook") == 5, "hero chips: five slots at red 3")
+	_expect(HeroChips.fit(old, "rook", 1, "learner") and HeroChips.fit(old, "rook", 2, "boss") and HeroChips.fit(old, "rook", 3, "tap") and HeroChips.fit(old, "rook", 4, "steady"), "hero chips: five fitted")
+	_expect(HeroChips.why_not_fit(old, "rook", 0, "boss") == "In another slot", "hero chips: one of each per hero")
+	_expect(not HeroChips.can_fill(old, "rook"), "hero chips: no dot with every slot full")
+	var lv: Dictionary = HeroChips.live(old, "rook")
+	_expect(is_equal_approx(float(lv.crit_dmg), 0.25) and is_equal_approx(float(lv.xp), 0.12) and is_equal_approx(float(lv.boss), 0.12) and int(lv.tap) == 7 and is_equal_approx(float(lv.still), 0.08) and is_zero_approx(float(lv.crit)), "hero chips: the fight reads the five fitted perks")
+	HeroChips.fit(old, "rook", 4, "")
+	_expect(HeroChips.can_fill(old, "rook") and is_zero_approx(float(HeroChips.live(old, "rook").still)), "hero chips: taken out for free, and the slot can be filled again")
+	# the fight
+	var B = load("res://battle.gd")
+	var bn = B.new()
+	bn._hero_id = "rook"
+	bn._crit_rate = 0.05
+	bn._crit_dmg = 1.5
+	bn.pilot_hp_max = 100.0
+	bn._magnet_base = 80.0
+	bn._gem_xp_mult = 1.0
+	bn.damage_mult = 1.0
+	bn._elem_mult = 1.2
+	var full := {"stage_unlocked": 60, "coins": 0, "hero": {"selected": "rook", "owned": ["rook"], "levels": {"rook": 80}, "tiers": {"rook": 8}},
+		"hero_chips": {"owned": ["keen", "magnet", "plating", "planet", "evasive"], "fit": {"rook": ["keen", "magnet", "plating", "planet", "evasive"]}}}
+	bn._hero_chips_setup(full)
+	_expect(is_equal_approx(bn._crit_rate, 0.09) and is_equal_approx(bn.pilot_hp_max, 108.0) and is_equal_approx(bn.pilot_hp, 108.0) and is_equal_approx(bn._magnet_base, 104.0) and is_equal_approx(bn.damage_mult, 1.1) and is_equal_approx(bn._hc_evade, 0.04), "hero chips in the fight: crit, health, magnet, Planet Hunter where his element is strong, Evasive")
+	bn._elem_mult = 0.9
+	bn.damage_mult = 1.0
+	bn._hero_chips_setup(full)
+	_expect(is_equal_approx(bn.damage_mult, 1.0), "hero chips in the fight: Planet Hunter does nothing where his element is not strong")
+	var hits := {"stage_unlocked": 60, "coins": 0, "hero": {"selected": "rook", "owned": ["rook"], "levels": {"rook": 80}, "tiers": {"rook": 8}},
+		"hero_chips": {"owned": ["steady", "lastline", "boss", "headstart", "longburst"], "fit": {"rook": ["steady", "lastline", "boss", "headstart", "longburst"]}}}
+	bn._hero_chips_setup(hits)
+	var high := {"type": "grunt", "pos": Vector2(240, 100)}
+	var low := {"type": "grunt", "pos": Vector2(240, float(bn.BASE_Y) - 60.0)}
+	var boss := {"type": "hive_mother", "pos": Vector2(240, 100)}
+	_expect(is_equal_approx(bn._hc_hit(high), 1.0) and is_equal_approx(bn._hc_hit(low), 1.12) and is_equal_approx(bn._hc_hit(boss), 1.12), "hero chips in the fight: Last Line low in the sky, Boss Breaker on a boss")
+	bn.soldier_pos = Vector2(200, 600)
+	bn._hc_motion(0.2)   # (he just arrived here: the clock starts)
+	_expect(is_equal_approx(bn._hc_hit(high), 1.0), "hero chips in the fight: no Steady Aim the moment he stops")
+	bn._hc_motion(0.2)
+	bn._hc_motion(0.2)
+	_expect(is_equal_approx(bn._hc_hit(high), 1.08), "hero chips in the fight: Steady Aim once he has held still")
+	bn.soldier_pos = Vector2(260, 600)
+	bn._hc_motion(0.02)
+	_expect(is_equal_approx(bn._hc_hit(high), 1.0), "hero chips in the fight: Steady Aim off as soon as he moves")
+	bn.run_level = 1
+	bn.stage = 1
+	var need1: float = bn._xp_need()
+	_expect(is_equal_approx(bn._hc_long, 1.2) and is_equal_approx(bn._hc_first, 0.8) and need1 < 8.0 * float(bn._xp_cut) * 0.81, "hero chips in the fight: Long Burst and Head Start (first pick at %.1f gem XP)" % need1)
+	var tap := {"stage_unlocked": 60, "coins": 0, "hero": {"selected": "rook", "owned": ["rook"], "levels": {"rook": 80}, "tiers": {"rook": 8}},
+		"hero_chips": {"owned": ["tap"], "fit": {"rook": ["tap", "", "", "", ""]}}}
+	bn._hero_chips_setup(tap)
+	var main_nb := {"pos": Vector2(200, 600), "vel": Vector2(0, -900), "chip": ["frag"], "dmg": 10.0}
+	var shots := 0
+	for i in 14:
+		bn._volley_n = i + 1
+		var before: int = bn.bullets.size()
+		bn._hc_double_tap(main_nb)
+		shots += bn.bullets.size() - before
+	_expect(shots == 2 and bn.bullets.size() == 2 and not (bn.bullets[0] as Dictionary).has("chip"), "hero chips in the fight: Double Tap, one extra shot every 7th volley, with no weapon chip trick on it")
+	var src := FileAccess.get_file_as_string("res://battle.gd")
+	var hc_src := src.substr(src.find("# ------------------------------------------------------------------ HERO CHIPS"))
+	_expect(hc_src.length() > 100 and not hc_src.contains("_float_text") and not hc_src.contains("_shout"), "hero chips in the fight: no new text on the fight screen")
+	bn.free()
+
+# THE HERO CHIP DRAWER on the hero page: the five shields beside ATK and HP, the drawer with five sockets and thirteen
+# chips, one gold button, a buy then a fit
+func _check_hero_chip_drawer() -> void:
+	var keep := Progress.read()
+	var s := {"hints_on": false, "stage_unlocked": 30, "selected_stage": 25, "coins": 9000, "crystals": 0, "pilot_xp": 0,
+		"hero": {"selected": "rook", "owned": ["rook"], "levels": {"rook": 25}, "tiers": {"rook": 3}}}
+	Progress.write(s)
+	var gp: Control = load("res://gear.tscn").instantiate()
+	root.add_child(gp)
+	await process_frame
+	await process_frame
+	var pill := gp.find_child("HeroChipsBtn", true, false) as Button
+	_expect(pill != null and pill.custom_minimum_size.y >= 44.0, "Heroes: his chip slots beside ATK and HP, 44 px to the finger")
+	_expect(pill != null and pill.get_node_or_null("Dot") == null, "Heroes: no dot on his chip slots while he owns no chip to put in the open one")
+	gp._hero_chip_sheet()
+	await process_frame
+	var sh := gp.find_child("HeroChipSheet", true, false)
+	var socks := 0
+	for i in HeroChips.MAX_SLOTS:
+		if sh != null and sh.find_child("HeroSocket%d" % i, true, false) != null:
+			socks += 1
+	_expect(sh != null and socks == 5, "hero chip drawer: five sockets")
+	_expect(sh != null and _gold_buttons(sh).size() == 1, "hero chip drawer: one gold button")
+	_expect(int(gp.get("_hc_slot")) == 1, "hero chip drawer: it opens on his first empty slot (%d)" % int(gp.get("_hc_slot")))
+	gp._hero_chip_sheet(1, "heavy", false)
+	await process_frame
+	var go: Button = null
+	if sh != null:
+		go = sh.find_child("HeroChipGo", true, false) as Button
+	_expect(go != null and String(go.text).begins_with("BUY") and not go.disabled, "hero chip drawer: BUY for a chip not owned (%s)" % (go.text if go != null else "none"))
+	if go != null:
+		go.pressed.emit()
+	await process_frame
+	var d := Progress.read()
+	_expect(HeroChips.owned(d, "heavy") and int(d.get("coins", 0)) == 6500, "hero chip drawer: bought for 2,500 coins")
+	go = null
+	if is_instance_valid(sh):
+		go = sh.find_child("HeroChipGo", true, false) as Button
+	_expect(go != null and String(go.text) == "FIT", "hero chip drawer: then FIT")
+	if go != null:
+		go.pressed.emit()
+	await process_frame
+	_expect(Array(HeroChips.fitted(Progress.read(), "rook")) == ["keen", "heavy", "", "", ""], "hero chip drawer: fitted into slot 2")
+	gp.queue_free()
+	await process_frame
+	Progress.write(keep)
 
 # THE BEACON BAY on the Store tab: the card, OPEN in gold when beacons are held and nothing else waits, the odds drawer
 func _check_beacon_bay() -> void:
