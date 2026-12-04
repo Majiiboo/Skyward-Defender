@@ -129,7 +129,7 @@ const TOURS := {
 	],
 	"elements": [
 		{"title": "Six elements", "at": "list", "pic": "el_fire",
-			"text": "Each planet's enemies take 20% more from one element, 10% less from another."},
+			"text": "Each enemy kind takes more from one element, less from another."},
 		{"title": "Essence", "at": "essence", "pic": "el_ice",
 			"text": "Each element has its essence. Ranking up a hero (his stars) takes his own. Bosses, Trials and the Forge give it."},
 		{"title": "Any hero wins", "at": "duty", "pic": "@el",
@@ -137,7 +137,7 @@ const TOURS := {
 	],
 	"hero_element": [
 		{"title": "His element", "at": "element", "pic": "@el",
-			"text": "Tap his element to see where he hits harder."},
+			"text": "Tap his element to see what it beats."},
 	],
 }
 

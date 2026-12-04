@@ -2380,9 +2380,9 @@ func _paint_hero_clean(id: String, own: bool) -> void:
 	ei.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	for cn in ["font_color", "font_hover_color", "font_pressed_color"]:
 		ei.add_theme_color_override(cn, UIKit.TEXT)
-	ei.pressed.connect(func():
+	ei.pressed.connect(func():   # his element, simply: what it beats, what beats it (Rudy 2026-12-03: the full list was too much)
 		var sv := _read()
-		ElementsChart.show(self, int(sv.get("selected_stage", sv.get("stage_unlocked", 1))), 1))
+		ElementsChart.show_one(self, el, int(sv.get("selected_stage", sv.get("stage_unlocked", 1)))))
 	UIKit.tap_tall(ei, 44.0, 30.0)   # his element chip: a 44 px finger area, drawn 30 as before (size check 2026-12-03)
 	UIKit.press_fx(ei)
 	_hero_tags.add_child(ei)
@@ -3464,12 +3464,16 @@ func _weapons_screen(old: Control = null) -> void:
 		var atw := atk.create_tween().set_parallel(true)
 		atw.tween_property(atk, "scale", Vector2.ONE, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		atw.tween_property(atk, "modulate", Color.WHITE, 0.3)
-	# does his element help on the stage picked on Home (Heroes.element_mult)
-	var st_mult := Heroes.element_mult(eq_el, int(sdata.get("selected_stage", sdata.get("stage_unlocked", 1))))
-	if st_mult > 1.0:
-		bar.add_child(UIKit.chip("STRONG HERE", Color(0.45, 0.95, 0.55)))
-	elif st_mult < 1.0:
-		bar.add_child(UIKit.chip("WEAK HERE", Color(1.0, 0.45, 0.45)))
+	# does his element help on the stage picked on Home (Heroes.element_mult): his element's icon and Strong here /
+	# Weak here, a tap explains it in two lines (Rudy 2026-12-03: a plain "STRONG HERE" chip beside ATK read as part
+	# of the attack number and could not be tapped)
+	var st_stage := int(sdata.get("selected_stage", sdata.get("stage_unlocked", 1)))
+	var st_mult := Heroes.element_mult(eq_el, st_stage)
+	if st_mult != 1.0:
+		var sp := ElementsChart.pill_button(eq_el, "Strong here" if st_mult > 1.0 else "Weak here", ElementsChart.GREEN if st_mult > 1.0 else ElementsChart.RED)
+		sp.name = "ElementHere"
+		sp.pressed.connect(func(): ElementsChart.show_one(self, eq_el, st_stage))
+		bar.add_child(sp)
 	if _chip_note != "":   # a chip just went in or came out: say so once, beside the numbers
 		var cn := UIKit.label(_chip_note, 13, Color(0.5, 1.0, 0.6) if _chip_note.begins_with("+") else UIKit.MUTED)
 		bar.add_child(cn)
@@ -5741,6 +5745,18 @@ func _looks_new_chip() -> void:
 func _dbg_elements(tab: String = "0") -> void:
 	var sv := _read()
 	ElementsChart.show(self, int(sv.get("selected_stage", sv.get("stage_unlocked", 1))), int(tab))
+
+# "_dbg_element_one": the hero page's element chip tapped; "_dbg_weapon_el": the Weapon page with its Strong here pill tapped
+func _dbg_element_one() -> void:
+	var b := find_child("HeroElement", true, false) as Button
+	if b != null:
+		b.pressed.emit()
+
+func _dbg_weapon_el() -> void:
+	_weapons_screen()
+	var b := find_child("ElementHere", true, false) as Button
+	if b != null:
+		b.pressed.emit()
 
 func _dbg_loadout(i: String = "0") -> void:
 	_loadout_box(int(i))
