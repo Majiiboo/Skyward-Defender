@@ -2324,7 +2324,7 @@ func _chest_popup() -> void:
 		if c.free:
 			var left_s: int = STORE.free_left_s(sv, "chest_" + t2, STORE.DAY_S)
 			when = "FREE" if left_s == 0 else "free in " + STORE.left_text(left_s)
-		rows.append([UIKit.ic("chest2_%s_closed" % t2, String(c.icon)), String(c.name), when])
+		rows.append([HomeProp.pic_crop(t2, UIKit.ic("chest2_%s_closed" % t2, String(c.icon))), String(c.name), when])   # (cut to the painted pod, so it sits centred: 2026-12-03)
 	var to_store := func():
 		get_tree().root.set_meta("store_tab", 0)
 		UIKit.to_tab(self, "NavStore")

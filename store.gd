@@ -569,7 +569,7 @@ func _fill_chests() -> void:
 		var h := HBoxContainer.new()
 		h.add_theme_constant_override("separation", 10)
 		var tr := TextureRect.new()
-		tr.texture = UIKit.ic("chest2_%s_closed" % String(tier), String(c.icon))   # Luna's tier chest (store2) when cut, else her icon
+		tr.texture = HomeProp.pic_crop(String(tier), UIKit.ic("chest2_%s_closed" % String(tier), String(c.icon)))   # Luna's tier chest (store2) when cut, else her icon
 		tr.custom_minimum_size = Vector2(72, 72)
 		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -638,12 +638,270 @@ func _fill_chests_clean() -> void:
 		g.add_child(_chest_square(String(tier), mats))
 	g.add_child(_key_square())
 
-# THE DAILY GIFT AND THE 30-DAY TRACK, TWO CARDS (sweep 2026-12-02: they were one card with two calendars, which
-# read as one muddled calendar). The daily gift: seven day cells, today's one gold and pulsing. The 30-day track:
-# a bar in four steps and its four prizes as pictures. Every daily gift claimed is one day on the track.
+# THE DAILY GIFTS (Rudy 2026-12-03: "maybe we don't have to show even the 30-day track, but just daily gifts showing,
+# and if you click it, it goes into a full screen drawer ... the every 7-day is just like a pod, and then you'll find
+# out what you get"). ONE card: today's gift and the next three days. Today's cell claims it; a tap anywhere else on
+# the card opens the 30-day drawer (_gifts_drawer). Days 7, 14, 21, 28 and 30 show a MYSTERY POD (Monthly.mystery),
+# never what they pay, so the hero of day 30 is a surprise; claiming one opens a pod (_claim_today). A 30-day prize
+# left waiting (a choice put off with "Later") heads the row as its own pod with CLAIM. What each day pays, and when,
+# is unchanged (Progress.ATTEND + Monthly). (Until 2026-12-03 these were two cards: a 7-day gift row and a 30-day
+# track that named every prize, the hero included.)
 func _gift_strip() -> void:
-	_gift_card()
-	_month_card()
+	_gift_btn = null   # (only today's cell, when there is one: never a cell freed by an earlier fill)
+	var view := Monthly.round_view(d)
+	var card := Button.new()
+	card.name = "GiftCard"
+	card.custom_minimum_size = Vector2(0, 142)
+	card.focus_mode = Control.FOCUS_NONE
+	var gs := UIKit.glass(22.0)
+	for st in ["normal", "hover", "pressed", "disabled"]:
+		card.add_theme_stylebox_override(st, gs)
+	card.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	card.pressed.connect(_gifts_drawer)
+	UIKit.press_fx(card)
+	var v := VBoxContainer.new()
+	v.set_anchors_preset(Control.PRESET_FULL_RECT)
+	v.offset_left = 16.0
+	v.offset_right = -16.0
+	v.offset_top = 12.0
+	v.offset_bottom = -14.0
+	v.add_theme_constant_override("separation", 10)
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var head := HBoxContainer.new()
+	head.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var t := UIKit.title("Daily gifts", 18, UIKit.TEXT)
+	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(t)
+	head.add_child(UIKit.label("Day %d of %d  ›" % [clampi(maxi(int(view.today), 1), 1, Monthly.DAYS), Monthly.DAYS], 12, UIKit.CYAN))
+	v.add_child(head)
+	var cells := HBoxContainer.new()
+	cells.add_theme_constant_override("separation", 6)
+	cells.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var shown := 0
+	var ready: bool = bool(view.claimable)
+	# today first (it takes the page's gold when no pod FREE is ready), then a waiting prize, then the days ahead
+	var first: int = int(view.today) if int(view.today) >= 1 else 1
+	var today_cell := _gift_day(view, first, 78.0, ready and _gold_left and not _gold_pod)
+	if ready and _gold_left and not _gold_pod:
+		_gold_left = false
+	var owed: Array = Monthly.state(d).owed
+	for mark in Monthly.MARKS:
+		if owed.has(mark) and shown < 2:
+			var pc := _gift_prize(int(mark), owed.count(mark), 78.0)
+			cells.add_child(pc)
+			shown += 1
+	cells.add_child(today_cell)
+	cells.move_child(today_cell, 0)
+	shown += 1
+	var k := first + 1
+	while shown < 4:
+		cells.add_child(_gift_day(view, k, 78.0))
+		k += 1
+		shown += 1
+	v.add_child(cells)
+	card.add_child(v)
+	_page.add_child(card)
+
+# one day of the daily gifts: "Today" / "Day n" over what it pays (icon and amount), a MYSTERY POD on days 7, 14, 21,
+# 28 and 30, a tick once taken. `k` counts from the round's day 1 (past 30 = the next round's days). Today's cell, when
+# its gift is ready, claims it (gold = the page's gold thing, else a gold edge, and it breathes); other cells pass the
+# tap through to what holds them (the card opens the drawer; in the drawer nothing happens).
+func _gift_day(view: Dictionary, k: int, h: float, gold: bool = false, on_tap: Callable = Callable()) -> Button:
+	var rd: int = ((k - 1) % Monthly.DAYS) + 1
+	var is_today: bool = k == int(view.today)
+	var ready: bool = is_today and bool(view.claimable)
+	var done: bool = k <= int(view.base)
+	var myst: bool = Monthly.mystery(k)
+	var b := Button.new()
+	b.name = "GiftToday" if is_today else "GiftDay%d" % k
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.custom_minimum_size = Vector2(0, h)
+	b.focus_mode = Control.FOCUS_NONE
+	b.tooltip_text = "" if myst else Progress.reward_text(Monthly.gift_on(view, k))
+	var fill: Color = UIKit.GOLD if gold else (Color(0.11, 0.086, 0.25) if myst else Color(0.075, 0.122, 0.208))
+	var edge := Color(0, 0, 0, 0)
+	var ew := 0
+	if ready and not gold:
+		edge = UIKit.GOLD
+		ew = 2
+	elif myst and not done:
+		edge = Color(1.0, 0.78, 0.32, 0.85) if rd == Monthly.DAYS else Color(0.63, 0.48, 1.0, 0.85)   # (the big day in gold)
+		ew = 1
+	var bs := UIKit.box(fill, edge, 12, ew)
+	bs.set_content_margin_all(2)
+	for st in ["normal", "hover", "pressed", "disabled"]:
+		b.add_theme_stylebox_override(st, bs)
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	var v := VBoxContainer.new()
+	v.set_anchors_preset(Control.PRESET_FULL_RECT)
+	v.offset_top = 5.0
+	v.offset_bottom = -5.0
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.add_theme_constant_override("separation", 1)
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var tag := UIKit.label("Today" if is_today else "Day %d" % rd, 10, UIKit.GOLD_INK if gold else (UIKit.GOLD if is_today else UIKit.SOFT), HORIZONTAL_ALIGNMENT_CENTER)
+	UIKit.fit(tag)
+	v.add_child(tag)
+	if done:
+		v.add_child(UIKit.title("✓", 18, Color(0.44, 0.94, 0.72), HORIZONTAL_ALIGNMENT_CENTER))
+		b.modulate.a = 0.55
+	elif myst:
+		v.add_child(_mystery_pic(k, h * 0.62))
+	else:
+		var r: Dictionary = Monthly.gift_on(view, k)
+		var ci := TextureRect.new()
+		ci.texture = UIKit.ic("ic_crystal", "ui_crystal") if r.has("crystals") else UIKit.ic("ic_coin", "ui_coin")
+		ci.custom_minimum_size = Vector2(0, h * 0.32)
+		ci.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		ci.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		ci.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		v.add_child(ci)
+		var amount: int = int(r.get("crystals", r.get("coins", 0)))
+		v.add_child(UIKit.title(UIKit.num(amount), 12, UIKit.GOLD_INK if gold else (UIKit.GOLD if ready else UIKit.TEXT), HORIZONTAL_ALIGNMENT_CENTER))
+	b.add_child(v)
+	if ready:
+		_gift_btn = b
+		b.pressed.connect(on_tap if on_tap.is_valid() else _claim_today)
+		UIKit.press_fx(b)
+		UIKit.breathe(b, 1.05)   # (Rudy: highlight what is not collected)
+	else:
+		b.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return b
+
+# a 30-day prize still waiting (its choice was put off): the mystery pod of its day with CLAIM
+func _gift_prize(mark: int, owed: int, h: float, in_drawer: Control = null) -> Button:
+	var gold: bool = _gold_left and not _gold_pod and in_drawer == null   # (in the drawer the gold is its own button)
+	if gold:
+		_gold_left = false
+	var b := Button.new()
+	b.name = "MonthPrize%d" % mark
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.custom_minimum_size = Vector2(0, h)
+	b.focus_mode = Control.FOCUS_NONE
+	var bs := UIKit.box(UIKit.GOLD if gold else Color(0.11, 0.086, 0.25), Color(0, 0, 0, 0) if gold else UIKit.GOLD, 12, 0 if gold else 2)
+	bs.set_content_margin_all(2)
+	for st in ["normal", "hover", "pressed", "disabled"]:
+		b.add_theme_stylebox_override(st, bs)
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	var v := VBoxContainer.new()
+	v.set_anchors_preset(Control.PRESET_FULL_RECT)
+	v.offset_top = 5.0
+	v.offset_bottom = -5.0
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.add_theme_constant_override("separation", 1)
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(_mystery_pic(mark, h * 0.5))
+	v.add_child(UIKit.title("CLAIM" if owed == 1 else "CLAIM x%d" % owed, 12, UIKit.GOLD_INK if gold else UIKit.GOLD, HORIZONTAL_ALIGNMENT_CENTER))
+	b.add_child(v)
+	var mk := mark
+	b.pressed.connect(func():
+		if in_drawer != null:
+			UIKit.close_sheet(in_drawer)
+		_month_claim(mk))
+	UIKit.press_fx(b)
+	return b
+
+# the mystery pod of a day: the pod it opens as (Luna's closed Epic pod; the Legendary one for day 30), a little
+# dimmed like a pod still locked, with a "?" on it. (Day 21 shows the Epic pod and opens Legendary: a surprise too.)
+func _mystery_pic(k: int, h: float) -> Control:
+	var rd: int = ((k - 1) % Monthly.DAYS) + 1
+	var t := "l" if rd == Monthly.DAYS else "e"
+	var holder := Control.new()
+	holder.custom_minimum_size = Vector2(0, h)
+	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var tr := TextureRect.new()
+	tr.texture = HomeProp.pic_crop(t, UIKit.ic("chest2_%s_closed" % t, "ic_chest_%s" % t))
+	tr.set_anchors_preset(Control.PRESET_FULL_RECT)
+	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	tr.modulate = Color(0.8, 0.78, 0.9)
+	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	holder.add_child(tr)
+	var q := UIKit.title("?", int(clampf(h * 0.42, 16.0, 34.0)), Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
+	q.set_anchors_preset(Control.PRESET_FULL_RECT)
+	q.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	q.add_theme_constant_override("outline_size", 6)
+	q.add_theme_color_override("font_outline_color", Color(0.1, 0.05, 0.22))
+	holder.add_child(q)
+	return holder
+
+# THE 30-DAY DRAWER: the whole month in weeks of seven, each week ending on its mystery pod, then day 29 and the
+# big day 30. Today's cell (and the one gold button, when today's gift is ready) claims it; a waiting prize's day
+# says CLAIM. It fills the phone: the house drawer (UIKit.sheet), dragged down or Close to leave.
+func _gifts_drawer() -> void:
+	d = Progress.read()
+	var view := Monthly.round_view(d)
+	var o := {"title": "Daily gifts", "sub": "Every 7th day is a mystery pod", "accent": UIKit.GOLD, "close": "Close"}
+	if bool(view.claimable):
+		o["main"] = ["CLAIM TODAY", _claim_today]
+	var sh := UIKit.sheet(self, o)
+	var layer: Control = sh.layer
+	layer.name = "GiftsDrawer"
+	var body: VBoxContainer = sh.body
+	var bar := UIKit.sheet_bar(float(view.base), float(Monthly.DAYS), "%d of %d days" % [int(view.base), Monthly.DAYS], UIKit.GOLD)
+	body.add_child(bar)
+	# the drawer fills the phone (Rudy: "a full screen drawer"): five rows share the room the title, the bar and the
+	# buttons leave (about 410 px), as tall as 124 each and never under 66
+	var cell_h: float = clampf((size.y - 410.0 - 24.0) / 5.0, 66.0, 124.0)
+	var weeks := VBoxContainer.new()
+	weeks.name = "Month"
+	weeks.add_theme_constant_override("separation", 6)
+	var owed: Array = Monthly.state(d).owed
+	var k := 1
+	while k <= Monthly.DAYS:
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 5)
+		var last := mini(k + 6, Monthly.DAYS)
+		for day in range(k, last + 1):
+			var cell: Button
+			if day <= int(view.base) and owed.has(day):   # a past prize still waiting
+				cell = _gift_prize(day, owed.count(day), cell_h, layer)
+			else:
+				cell = _gift_day(view, day, cell_h, false, func():
+					UIKit.close_sheet(layer)
+					_claim_today())
+			if day == Monthly.DAYS:
+				cell.size_flags_stretch_ratio = 6.0   # the big day: the rest of its row
+			row.add_child(cell)
+		weeks.add_child(row)
+		k = last + 1
+	body.add_child(weeks)
+	UIKit.fade_rows(weeks)
+	# (the cells are sized above so the month fills the phone)
+
+# today's daily gift: a plain day shows what it gave (the Rewards card); a mystery day opens a pod with everything
+# the day pays: its daily gift plus, on 7 / 21, the 30-day prize (keycards and coins; the Legendary pod's items), and
+# on 14 / 30, after the pod, the choice of an Epic chip / a hero (the surprise). Day 28 is its daily gift in a pod.
+func _claim_today() -> void:
+	d = Progress.read()
+	var view := Monthly.round_view(d)
+	if not bool(view.claimable):
+		return
+	var k: int = int(view.today)
+	var got := Progress.claim_attend(d)   # (also the day on the 30-day track: Monthly.note_claim)
+	if got.is_empty():
+		return
+	if not Monthly.mystery(k):
+		Progress.write(d)
+		Rewards.card(self, "Daily gift", got, {"save": d})   # MEDIUM (rewards.gd; it plays the claim sound)
+		_fill()
+		return
+	var reward: Dictionary = got.duplicate(true)
+	var after := Callable()
+	if Monthly.MARKS.has(k) and Monthly.owed_n(d, k) > 0:
+		var opts := Monthly.options(d, k)
+		if not opts.is_empty():   # 14 / 30: choose, once the pod has shown the day's gift
+			after = func(): _month_pick(k, opts)
+		else:
+			var prize := Monthly.claim(d, k)
+			if prize.has("chest"):   # 21: the Legendary pod's items and the day's gift, in one opening
+				reward = Dictionary(prize.chest).duplicate(true)
+				reward["items"] = Array(reward.get("items", [])) + Rewards.items(got)
+			elif prize.has("reward"):
+				reward = Rewards.sum([got, Dictionary(prize.reward)])
+	Progress.write(d)
+	ChestReveal.show(self, Monthly.pod_tier(k), reward, after, {"save": d, "title": "DAY %d GIFT" % k, "paid": "free"})
+	_fill()
 
 # is day `day` (1..7) of the daily gift week taken? `at` = Progress.attend(). Once today's gift is claimed, every
 # day up to it is (the day 7 is claimed `next` has wrapped to 1: that is the whole week done, not none of it; until
@@ -652,229 +910,6 @@ static func gift_taken(at: Dictionary, day: int) -> bool:
 	if bool(at.get("claimed_today", false)):
 		return day <= int(at.get("day", 0))
 	return day < int(at.get("next", 1))
-
-func _gift_card() -> void:
-	var at := Progress.attend(d)
-	_gift_btn = null   # (only today's cell, when there is one: never a cell freed by an earlier fill)
-	var p := UIKit.panel(22)
-	p.name = "GiftCard"
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 10)
-	var head := HBoxContainer.new()
-	var t := UIKit.title("Daily gift", 18, UIKit.TEXT)
-	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	head.add_child(t)
-	head.add_child(UIKit.label("Day %d of %d" % [int(at.day), Progress.ATTEND.size()], 12, UIKit.SOFT))
-	v.add_child(head)
-	var cells := HBoxContainer.new()
-	cells.add_theme_constant_override("separation", 6)
-	for i in Progress.ATTEND.size():
-		var day := i + 1
-		var r: Dictionary = Progress.ATTEND[i]
-		var is_today: bool = day == int(at.day) and not at.claimed_today
-		var done: bool = gift_taken(at, day)
-		var last: bool = day == Progress.ATTEND.size()
-		var icon: Texture2D = null
-		var amount := 0
-		if r.has("crystals"):
-			icon = UIKit.ic("ic_crystal", "ui_crystal")
-			amount = int(r.crystals)
-		elif r.has("coins"):
-			icon = UIKit.ic("ic_coin", "ui_coin")
-			amount = int(r.coins)
-		var cell := Button.new()
-		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		cell.custom_minimum_size = Vector2(0, 64)
-		cell.tooltip_text = Progress.reward_text(r)
-		var gold: bool = is_today and _gold_left and not _gold_pod   # (the gold goes to a ready pod FREE first)
-		var fill: Color = UIKit.GOLD if gold else (Color(0.11, 0.086, 0.25) if last else Color(0.075, 0.122, 0.208))
-		var cs := UIKit.box(fill, Color(0.63, 0.48, 1.0) if last and not is_today else Color(0, 0, 0, 0), 12, 1 if last and not is_today else 0)
-		if is_today and not gold:   # ready but not the page's gold: the dark button with a gold edge
-			cs = UIKit.box(UIKit.CARD_HI, UIKit.GOLD, 12, 2)
-		cs.set_content_margin_all(2)
-		for st in ["normal", "hover", "pressed", "disabled"]:
-			cell.add_theme_stylebox_override(st, cs)
-		cell.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
-		var cv := VBoxContainer.new()
-		cv.set_anchors_preset(Control.PRESET_FULL_RECT)
-		cv.alignment = BoxContainer.ALIGNMENT_CENTER
-		cv.add_theme_constant_override("separation", 2)
-		cv.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		if done:
-			cv.add_child(UIKit.title("✓", 18, Color(0.44, 0.94, 0.72), HORIZONTAL_ALIGNMENT_CENTER))
-			cell.modulate.a = 0.55
-		else:
-			# (the day 7 cell drew an Epic Supply Pod, but day 7 pays coins and crystals, no pod: night round 2. It shows
-			# its crystals like the other days, a little bigger, in its own purple frame)
-			var ci := TextureRect.new()
-			ci.texture = icon
-			ci.custom_minimum_size = Vector2(0, 30 if last else 24)
-			ci.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-			ci.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-			ci.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			cv.add_child(ci)
-			cv.add_child(UIKit.title(str(amount), 12, (UIKit.GOLD_INK if gold else UIKit.GOLD) if is_today else UIKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER))
-		cell.add_child(cv)
-		if is_today:
-			if gold:
-				_gold_left = false   # today's gift is the page's one gold thing (no pod FREE is ready)
-			_gift_btn = cell
-			cell.pressed.connect(func():
-				d = Progress.read()
-				var got := Progress.claim_attend(d)
-				Progress.write(d)
-				if not got.is_empty():
-					Rewards.card(self, "Daily gift", got, {"save": d})   # MEDIUM (rewards.gd; it plays the claim sound)
-				_fill())
-			UIKit.press_fx(cell)
-			# a slow pulse so today's gift is the thing you notice (Rudy: highlight what is not collected)
-			cell.pivot_offset = Vector2(24, 32)
-			var tw := cell.create_tween().set_loops()
-			tw.tween_property(cell, "scale", Vector2(1.06, 1.06), 0.8).set_trans(Tween.TRANS_SINE)
-			tw.tween_property(cell, "scale", Vector2.ONE, 0.8).set_trans(Tween.TRANS_SINE)
-		else:
-			cell.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		cells.add_child(cell)
-	v.add_child(cells)
-	p.add_child(v)
-	_page.add_child(p)
-
-# THE 30-DAY TRACK (Monthly), its own card: the bar in four steps (one over each prize, filling toward its day) and
-# the four prizes as pictures. A waiting prize says CLAIM (gold when it is the page's gold thing, else a gold edge);
-# a taken one is ticked; one still ahead shows its day, and a tap says what it is.
-func _month_card() -> void:
-	var ms := Monthly.state(d)
-	var n: int = int(ms.n)
-	var owed: Array = ms.owed
-	var p := UIKit.panel(22)
-	p.name = "MonthCard"
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 10)
-	var head := HBoxContainer.new()
-	var t := UIKit.title("30-day track", 18, UIKit.TEXT)
-	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	head.add_child(t)
-	head.add_child(UIKit.label("%d of %d days" % [n, Monthly.DAYS], 12, UIKit.SOFT))   # ("Day 0 of 30" before the first day read as a fault)
-	v.add_child(head)
-	var bar := Control.new()
-	bar.custom_minimum_size = Vector2(0, 6)
-	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	bar.draw.connect(func():
-		var marks: Array = Monthly.MARKS
-		var gap := 6.0   # (the prize row's own separation: each step sits over its prize)
-		var seg: float = (bar.size.x - gap * float(marks.size() - 1)) / float(marks.size())
-		var from := 0
-		for i in marks.size():
-			var mk: int = int(marks[i])
-			var k: float = clampf(float(n - from) / float(mk - from), 0.0, 1.0)
-			var rr := Rect2(float(i) * (seg + gap), 0.0, seg, bar.size.y)
-			bar.draw_style_box(UIKit.pill(Color(1, 1, 1, 0.08), 3, Vector2.ZERO), rr)
-			if k > 0.0:
-				bar.draw_style_box(UIKit.pill(UIKit.GOLD, 3, Vector2.ZERO), Rect2(rr.position, Vector2(maxf(seg * k, 6.0), rr.size.y)))
-			from = mk)
-	v.add_child(bar)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 6)
-	for mark in Monthly.MARKS:
-		row.add_child(_month_prize(int(mark), n, owed.count(mark)))
-	v.add_child(row)
-	p.add_child(v)
-	_page.add_child(p)
-
-# one prize of the 30-day track: its picture, its name, and its day / CLAIM / a tick
-func _month_prize(mark: int, n: int, owed: int) -> Button:
-	var done: bool = n >= mark and owed == 0
-	var gold: bool = owed > 0 and _gold_left and not _gold_pod
-	if gold:
-		_gold_left = false
-	var hero_day: bool = mark == Monthly.DAYS
-	var b := Button.new()
-	b.name = "MonthPrize%d" % mark
-	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	b.custom_minimum_size = Vector2(0, 86)
-	var fill: Color = UIKit.GOLD if gold else (Color(0.11, 0.086, 0.25) if hero_day else Color(0.075, 0.122, 0.208))
-	var edge := Color(0, 0, 0, 0)
-	if owed > 0 and not gold:
-		edge = UIKit.GOLD
-	elif hero_day and owed == 0:
-		edge = Color(0.63, 0.48, 1.0)
-	var bs := UIKit.box(fill, edge, 12, 1 if edge.a > 0.0 else 0)
-	for st in ["normal", "hover", "pressed", "disabled"]:
-		b.add_theme_stylebox_override(st, bs)
-	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
-	var bv := VBoxContainer.new()
-	bv.set_anchors_preset(Control.PRESET_FULL_RECT)
-	bv.offset_top = 6.0
-	bv.offset_bottom = -6.0
-	bv.alignment = BoxContainer.ALIGNMENT_CENTER
-	bv.add_theme_constant_override("separation", 1)
-	bv.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	bv.add_child(_month_pic(mark))
-	var nm := UIKit.label(String(Monthly.NAMES[mark]), 10, UIKit.GOLD_INK if gold else UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
-	UIKit.fit(nm)
-	bv.add_child(nm)
-	var state := "Day %d" % mark
-	var ink: Color = UIKit.TEXT
-	if done:
-		state = "✓"
-		ink = Color(0.44, 0.94, 0.72)
-	elif owed > 0:
-		state = "CLAIM" if owed == 1 else "CLAIM x%d" % owed   # (a round can come round before its prize is taken: both wait)
-		ink = UIKit.GOLD_INK if gold else UIKit.GOLD
-	bv.add_child(UIKit.title(state, 13, ink, HORIZONTAL_ALIGNMENT_CENTER))
-	b.add_child(bv)
-	if done:
-		b.modulate.a = 0.55
-	var mk: int = mark
-	if owed > 0:
-		b.pressed.connect(func(): _month_claim(mk))
-		UIKit.press_fx(b)
-		b.resized.connect(func(): b.pivot_offset = b.size * 0.5)
-		var tw := b.create_tween().set_loops()
-		tw.tween_property(b, "scale", Vector2(1.05, 1.05), 0.8).set_trans(Tween.TRANS_SINE)
-		tw.tween_property(b, "scale", Vector2.ONE, 0.8).set_trans(Tween.TRANS_SINE)
-	elif done:
-		b.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	else:   # still ahead: a tap says what it is
-		b.pressed.connect(func(): _toast("Day %d: %s" % [mk, String(Monthly.TEXT.get(mk, Monthly.NAMES[mk]))]))
-	return b
-
-# the picture of a 30-day prize: the Epic Keycard, the first Epic chip you can still choose (in its colour), the
-# Legendary pod, a hero you can still choose as a dark shape with a "?" (a hero's shards once you have them all)
-func _month_pic(mark: int) -> Control:
-	var holder := Control.new()
-	holder.custom_minimum_size = Vector2(0, 36)
-	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var tr := TextureRect.new()
-	tr.set_anchors_preset(Control.PRESET_FULL_RECT)
-	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	holder.add_child(tr)
-	if mark == 14:
-		var opts: Array = Monthly.options(d, 14)
-		if opts.is_empty():   # every Epic chip owned: crystals
-			tr.texture = UIKit.ic("ic_crystal", "ui_crystal")
-		else:
-			var cid := String(opts[0].id)
-			tr.texture = UIKit.ic(String(Chips.def(cid).get("icon", "st_atk")), "st_atk")
-			tr.modulate = Chips.color(cid)   # (the chip pictures are white shapes, worn in their rarity colour)
-	elif mark == 21:
-		tr.texture = UIKit.ic("chest2_l_closed", "ic_chest_l")
-	elif mark == Monthly.DAYS:
-		var miss: Array = Monthly.missing_heroes(d)
-		if not miss.is_empty():
-			tr.texture = Rewards.hero_face(String(miss[0]))
-			tr.modulate = Color(0.34, 0.31, 0.55)   # a hero still to choose: a shape with a "?", not a face
-			var q := UIKit.title("?", 22, UIKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
-			q.set_anchors_preset(Control.PRESET_FULL_RECT)
-			q.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-			holder.add_child(q)
-		else:
-			tr.texture = UIKit.ic("mat_shard", "ic_shard")
-	else:
-		tr.texture = Materials.icon("key_e")
-	return holder
 
 func _month_claim(mark: int, pick: String = "") -> void:
 	d = Progress.read()
@@ -906,7 +941,7 @@ func _month_pick(mark: int, opts: Array) -> void:
 	var sub := "Fits any weapon"
 	if heroes:
 		sub = "Joins your roster" if joins else "%d shards for the one you choose" % Monthly.HERO_SHARDS
-	var sh := UIKit.sheet(self, {"title": "Choose a hero" if heroes else "Choose an Epic chip", "sub": sub, "close": "Later"})
+	var sh := UIKit.sheet(self, {"kicker": "Day %d surprise" % mark, "title": "Choose a hero" if heroes else "Choose an Epic chip", "sub": sub, "close": "Later"})
 	var layer: Control = sh.layer
 	var body: VBoxContainer = sh.body
 	var take := func(oid: String):
@@ -1015,27 +1050,33 @@ func _square() -> Button:
 	UIKit.press_fx(b)
 	return b
 
-func _floating(tex: Texture2D, h: float, delay: float, grow: float = 1.0, col: Color = Color(0, 0, 0, 0)) -> Control:   # col: a pod's tier colour (it then stands on a platform); none = the picture alone   # grow: a pod picture is sized by its body (HomeProp.pic_scale)
-	# THE POD ON ITS PLATFORM (Rudy 2026-12-02: the pods "expand and go smaller... it doesn't look good"): the pod
-	# stands still on a small lit platform, and a soft glow of its tier colour behind it slowly brightens and dims.
+# A POD PICTURE IN ITS TILE, CENTRED BY WHAT YOU SEE (Rudy 2026-12-03: the Uncommon Pod floated high and touched its
+# box). The picture is cut to the painted pod (HomeProp.pic_crop), then it and its platform are centred in the tile
+# with the same room on every side; the Uncommon / Epic / Legendary take 88 / 94 / 100 % of that room
+# (HomeProp.POD_SHOW), so they still read small to big. `tier` "" = a plain pod picture with no tier (no platform).
+static func pod_pic(tier: String, h: float, delay: float = 0.0, col: Color = Color(0, 0, 0, 0), tex: Texture2D = null) -> Control:
 	var holder := Control.new()
 	holder.custom_minimum_size = Vector2(0, h)
 	holder.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var pic: Texture2D = tex if tex != null else UIKit.ic("chest2_%s_closed" % tier, "ic_chest_%s" % tier)
+	var tr := TextureRect.new()
+	tr.texture = HomeProp.pic_crop(tier, pic)
+	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tr.stretch_mode = TextureRect.STRETCH_SCALE
+	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var lit: bool = col.a > 0.0
 	var glow := Control.new()
 	glow.set_anchors_preset(Control.PRESET_FULL_RECT)
 	glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	glow.draw.connect(func():
-		var c := glow.size * Vector2(0.5, 0.48)
-		Backdrop.soft_glow(glow, c, minf(glow.size.x, glow.size.y) * 0.52, Color(col, 0.30)))
-	if col.a > 0.0:
-		holder.add_child(glow)
+		Backdrop.soft_glow(glow, tr.position + tr.size * 0.5, minf(glow.size.x, glow.size.y) * 0.52, Color(col, 0.30)))
 	var plat := Control.new()
 	plat.set_anchors_preset(Control.PRESET_FULL_RECT)
 	plat.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	plat.draw.connect(func():
-		var w := minf(plat.size.x * 0.8, plat.size.y * 0.8)
-		var c := Vector2(plat.size.x * 0.5, plat.size.y - w * 0.10 - 2.0)
+	plat.draw.connect(func():   # the lit platform the pod stands on: under its foot, a little wider than it
+		var w := tr.size.x * 1.15
+		var c := Vector2(tr.position.x + tr.size.x * 0.5, tr.position.y + tr.size.y - w * 0.05)
 		var top := PackedVector2Array()
 		var rim := PackedVector2Array()
 		for k in 33:
@@ -1046,21 +1087,27 @@ func _floating(tex: Texture2D, h: float, delay: float, grow: float = 1.0, col: C
 		plat.draw_colored_polygon(top, Color(0.08, 0.12, 0.19))
 		plat.draw_polyline(top, Color(col, 0.75), 1.6, true)
 		Backdrop.soft_glow(plat, c, w * 0.34, Color(col, 0.22)))
-	if col.a > 0.0:
+	if lit:
+		holder.add_child(glow)
 		holder.add_child(plat)
-	var tr := TextureRect.new()
-	tr.texture = tex
-	tr.set_anchors_preset(Control.PRESET_FULL_RECT)
-	if col.a > 0.0:
-		tr.offset_bottom = -h * 0.07   # it stands on the platform
-	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	holder.add_child(tr)
-	if grow != 1.0:
-		tr.scale = Vector2.ONE * grow
-		tr.resized.connect(func(): tr.pivot_offset = tr.size * Vector2(0.5, 1.0))
-	if col.a <= 0.0:   # no platform: the two unused pieces are freed, not left orphaned (review 2026-12-02)
+	var k_show: float = HomeProp.show_scale(tier)
+	var place := func():
+		var ts: Vector2 = tr.texture.get_size() if tr.texture != null else Vector2.ONE
+		var pad: float = maxf(7.0, minf(holder.size.x, holder.size.y) * 0.065)
+		var room := holder.size - Vector2(pad, pad) * 2.0
+		var s: float = minf(room.x / ts.x, room.y / ts.y)
+		if lit:   # the platform's front rim hangs under the foot: the pod and its platform are centred as one
+			var under: float = ts.x * s * 1.15 * 0.085
+			s = minf(room.x / ts.x, (room.y - under) / ts.y)
+		var sz := ts * s * k_show
+		var under2: float = sz.x * 1.15 * 0.085 if lit else 0.0
+		tr.size = sz
+		tr.position = ((holder.size - Vector2(sz.x, sz.y + under2)) * 0.5).round()
+		glow.queue_redraw()
+		plat.queue_redraw()
+	holder.resized.connect(place)
+	if not lit:
 		glow.free()
 		plat.free()
 		return holder
@@ -1070,6 +1117,22 @@ func _floating(tex: Texture2D, h: float, delay: float, grow: float = 1.0, col: C
 		tw.tween_interval(delay)
 		tw.tween_property(glow, "modulate:a", 1.0, 2.2).set_trans(Tween.TRANS_SINE)
 		tw.tween_property(glow, "modulate:a", 0.55, 2.2).set_trans(Tween.TRANS_SINE)
+	return holder
+
+# a picture standing in its tile (an item, a pack): its whole picture, centred (`delay` is kept for the callers; the
+# pods on their lit platforms are pod_pic above)
+func _floating(tex: Texture2D, h: float, _delay: float = 0.0) -> Control:
+	var holder := Control.new()
+	holder.custom_minimum_size = Vector2(0, h)
+	holder.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var tr := TextureRect.new()
+	tr.texture = tex
+	tr.set_anchors_preset(Control.PRESET_FULL_RECT)
+	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	holder.add_child(tr)
 	return holder
 
 func _chest_square(tier: String, mats: Dictionary) -> Button:
@@ -1099,7 +1162,7 @@ func _chest_square(tier: String, mats: Dictionary) -> Button:
 	if String(c.key) != "":
 		top.add_child(UIKit.iconed(Materials.icon(String(c.key)), str(int(mats.get(c.key, 0))), 13, UIKit.TEXT, 20.0))
 	v.add_child(top)
-	v.add_child(_floating(UIKit.ic("chest2_%s_closed" % tier, String(c.icon)), 100.0, ["u", "e", "l"].find(tier) * 0.5, HomeProp.pic_scale(tier), _pod_col(tier)))
+	v.add_child(pod_pic(tier, 100.0, ["u", "e", "l"].find(tier) * 0.5, _pod_col(tier)))
 	if int(c.pity) > 0:
 		var into: int = opens_of(d, tier) % int(c.pity)
 		var pr := HBoxContainer.new()
@@ -1199,7 +1262,7 @@ func _chest_sheet(tier: String) -> void:
 	var x := UIKit.ghost_button("Close", 13)
 	x.custom_minimum_size = Vector2(0, 40)
 	x.pressed.connect(fr.close)
-	v.add_child(_floating(UIKit.ic("chest2_%s_closed" % tier, String(c.icon)), 150.0, 0.0, HomeProp.pic_scale(tier), _pod_col(tier)))
+	v.add_child(pod_pic(tier, 150.0, 0.0, _pod_col(tier)))
 	v.add_child(UIKit.title(String(c.name), 26, col.lerp(Color.WHITE, 0.4), HORIZONTAL_ALIGNMENT_CENTER))
 	if int(c.pity) > 0:
 		var left: int = int(c.pity) - opens_of(d, tier) % int(c.pity)
@@ -2180,7 +2243,7 @@ func _chest_card(tier: String, mats: Dictionary) -> Button:
 	fglow.k = 2.2
 	fglow.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	frame.add_child(fglow)
-	frame.add_child(_floating(UIKit.ic("chest2_%s_closed" % tier, String(c.icon)), 100.0, CHEST_ORDER.find(tier) * 0.5, HomeProp.pic_scale(tier), _pod_col(tier)))
+	frame.add_child(pod_pic(tier, 100.0, CHEST_ORDER.find(tier) * 0.5, _pod_col(tier)))
 	frame.clip_contents = true   # the Legendary rings may run past the tile: clipped
 	h.add_child(frame)
 	var v := VBoxContainer.new()
@@ -2519,6 +2582,12 @@ func _fill_event() -> void:
 			_fill())
 		g.add_child(sq)
 		i += 1
+
+func _dbg_gifts() -> void:   # capture hook: the 30-day drawer (CAP_CALL="_dbg_gifts")
+	_gifts_drawer()
+
+func _dbg_claim() -> void:   # capture hook: tap today's gift (a mystery day opens its pod)
+	_claim_today()
 
 func _dbg_month_pick(mark: String = "14") -> void:   # capture hook: the 30-day pick (CAP_CALL="_dbg_month_pick|30" for the heroes)
 	_month_claim(int(mark))

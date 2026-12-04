@@ -23,8 +23,8 @@ run_map.gd 9 0 6 10 0 0
 spin_sheet.gd 1 0 1 1 0 0
 stage_map.gd 1 0 0 1 0 0
 star_chart.gd 4 1 1 3 0 0
-store.gd 3 0 6 6 0 0
+store.gd 1 0 2 2 0 0
 tips.gd 1 0 0 1 0 0
 title.gd 11 1 22 13 0 0
 ui_kit.gd 15 2 17 24 0 0
-# total 112 25 116 163 0 0
+# total 110 25 112 159 0 0
