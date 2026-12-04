@@ -485,11 +485,14 @@ static func draw_machine(c: CanvasItem, kind: String, pos: Vector2, size: float,
 					var ang: float = t * (28.0 if kind == "mite" else 9.0) + phase + float(i) * 0.5
 					_draw_tex(c, rt, _mat(pos, r, wsz, tilt), s, tilt + ang, Vector2(0.5, 0.5), false, alpha * (0.55 if i == 0 else 0.3), pre, bright)
 		"hulk":
-			# the two thruster panels, swaying a touch, slung at the sides
+			# the two thruster panels, swaying a touch, slung at the sides; they swing OUT (ext 0..1) while the Hulk
+			# rebuilds a Mite from a Junk Bolt (battle.gd ENEMY STYLES, REBUILD)
 			var i := 0
 			for p in spec.panels:
 				var tx: Texture2D = _m(kind + ("_panel_l" if i == 0 else "_panel_r"))
-				_draw_tex(c, tx, _mat(pos, p, wsz, tilt), s, tilt + sin(t * 2.0 + phase + float(i) * PI) * 0.05, Vector2(0.5, 0.42), false, alpha, pre, bright)
+				var outw: float = -1.0 if i == 0 else 1.0
+				var p_at: Vector2 = _mat(pos, p, wsz, tilt) + Vector2(outw * ext * 0.1 * wsz.x, 0.0).rotated(tilt)
+				_draw_tex(c, tx, p_at, s, tilt + sin(t * 2.0 + phase + float(i) * PI) * 0.05 * (1.0 - ext) - outw * ext * 0.55, Vector2(0.5, 0.42), false, alpha, pre, bright)
 				i += 1
 		"dart", "comet":
 			# the tail flame: flickers and stretches with the engine
@@ -597,7 +600,7 @@ static func draw_machine(c: CanvasItem, kind: String, pos: Vector2, size: float,
 			var i := 0
 			for a in spec.arms:
 				var tx: Texture2D = _m("queen_arm_l" if i == 0 else "queen_arm_r")
-				var swing: float = sin(t * 1.3 + phase + float(i) * 1.7) * 0.18 + (0.35 if lay > 1.8 else 0.0) * (1.0 if i == 0 else -1.0)
+				var swing: float = sin(t * 1.3 + phase + float(i) * 1.7) * 0.18 * (1.0 - ext) + ((0.35 if lay > 1.8 else 0.0) - 0.3 * ext) * (1.0 if i == 0 else -1.0)   # (ext: they swing in while she pulls a Junk Bolt into her hold, battle.gd ENEMY STYLES)
 				_draw_tex(c, tx, _mat(pos, a, wsz, tilt), s, tilt + (-0.35 if i == 0 else 0.35) + swing, Vector2(0.5, 0.06), false, alpha, pre, bright)
 				i += 1
 		"prime":

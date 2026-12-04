@@ -90,6 +90,7 @@ func _initialize() -> void:
 	_check_plasma()
 	_check_sentinel()
 	_check_brains()
+	_check_styles()
 	_check_etrials()
 	_check_mods()
 	_check_menu_pass()
@@ -701,6 +702,239 @@ func _check_fire_rule() -> void:
 	_expect(absf(six - 1.2) < 0.06 and absf(five - 1.05) < 0.11 and is_zero_approx(float(g.burn_dps)) and not g.has("burn2_end"), "Ember's stream and Afterburn: the hotter burns first, the cooler carries on after, then the fire is out (%.2f s / %.2f s)" % [six, five])
 	var src := FileAccess.get_file_as_string("res://battle.gd")
 	_expect(src.contains("if float(e.burn_t) <= 0.0:\n\t\t\t\t_fire_out(e)") and not src.contains("burn_dps = maxf(") and not src.contains("[\"burn_dps\"] = maxf("), "every fire in the fight is lit through _ignite and put out when its time is out")
+	bn.free()
+
+# ENEMY STYLES (battle.gd, ENEMY-VARIETY-PLAN.md): every diver keeps its role ("move"), the red line is the "lock"
+# rush's alone; the Hive Stinger darts three times and reaches the dome; the Spitter's lob hurts only where it lands;
+# the Hive Mother's clutch hatches her brood or dies to bolts; a Stinger escort is harmless until its third dart
+func _check_styles() -> void:
+	var B = load("res://battle.gd")
+	_expect(B.STYLES, "enemy styles are on in the game (SIM_STYLES=0 only for the simulator)")
+	for id in ["diver", "dart", "comet", "spike", "flash", "lancet"]:
+		_expect(String(StageData.ENEMIES[id].move) == "dive" and StageData.ENEMIES[id].has("rush"), "styles: %s keeps its role and has a rush" % id)
+	_expect(String(StageData.ENEMIES.lancet.rush) == "lock" and String(StageData.ENEMIES.diver.rush) == "darts", "styles: the Sentinel keeps the lock-on, the Hive darts")
+	_expect(StageData.family_of("scout") == 0 and StageData.family_of("mite") == 1 and StageData.family_of("lancet") == 5, "styles: a bug's family by its own key")
+	var bn = B.new()
+	bn.stage = 8
+	bn.soldier_pos = Vector2(240.0, 620.0)
+	# the Stinger: three stops, three darts, on to the dome
+	var d: Dictionary = bn._make_enemy("diver", Vector2(200.0, 230.0))
+	_expect(bn._rush_of(d) == "darts", "styles: the Hive diver is a Stinger")
+	d.target = Vector2(260.0, bn.BASE_Y - bn.DOME_RY * 0.85)
+	bn._sting_start(d)
+	var stops := 1
+	var steps := 0
+	var dt := 1.0 / 30.0
+	while steps < 900 and float(d.pos.y) < bn.BASE_Y - bn.DOME_RY - 10.0:
+		if String(d.state) == "stop":
+			if bn._sting_twitch(d, dt):
+				bn._sting_go(d, float(d.speed) * 2.0, false)
+		elif not bn._sting_leg_done(d):
+			d.pos += Vector2(d.dive_v) * dt
+		else:
+			stops += 1
+		d.t = float(d.t) + dt
+		steps += 1
+	_expect(stops == 3 and int(d.sting) == 0 and float(d.pos.y) >= bn.BASE_Y - bn.DOME_RY - 10.0, "styles: a Stinger stops three times and reaches the dome (stops %d, y %.0f)" % [stops, float(d.pos.y)])
+	_expect(bn._lunging(d), "styles: a Stinger in its darts counts as diving (fold, tilt)")
+	# the lob: lands on its shadow, hurts him only there
+	bn.pilot_hp = 100.0
+	bn.pilot_hp_max = 100.0
+	bn.inv_t = 0.0
+	bn.shield = 0.0
+	bn.enemy_bullets = []
+	bn._lob(Vector2(240.0, 250.0), Vector2(240.0, 620.0), false)
+	var lob: Dictionary = bn.enemy_bullets[0]
+	var flying := 0
+	while bn._lob_step(lob, dt) and flying < 400:
+		lob.pos += Vector2(lob.vel) * dt
+		flying += 1
+	_expect(flying > 20 and bn.pilot_hp < 100.0, "styles: a lob flies a while, then splashes where he stands (hp %.0f)" % bn.pilot_hp)
+	bn.pilot_hp = 100.0
+	bn.inv_t = 0.0
+	bn._lob(Vector2(240.0, 250.0), Vector2(100.0, 620.0), false)
+	var lob2: Dictionary = bn.enemy_bullets[1]
+	while bn._lob_step(lob2, dt):
+		lob2.pos += Vector2(lob2.vel) * dt
+	_expect(is_equal_approx(bn.pilot_hp, 100.0), "styles: a lob that lands away from him does nothing to him")
+	# the clutch: hatches the brood after CLUTCH_T, at most CLUTCH_MAX alive
+	var boss: Dictionary = bn._make_enemy("hive_mother", Vector2(240.0, 180.0))
+	var live: Array = []
+	_expect(bn._clutch_drop(boss, 3, live) and live.size() == 1 and String(live[0].type) == "clutch", "styles: the Hive Mother drops a clutch")
+	var c: Dictionary = live[0]
+	bn.enemies = [c, c.duplicate()]
+	_expect(not bn._clutch_drop(boss, 3, live), "styles: at most %d clutches alive" % B.CLUTCH_MAX)
+	bn.spawned = []
+	var ct := 0
+	while not c.has("hatched_out") and ct < 300:
+		c.t = float(c.t) + dt
+		bn._clutch_step(c, dt)
+		ct += 1
+	_expect(c.has("hatched_out") and bn.spawned.size() == 3 and bool(bn.spawned[0].get("hatchling", false)), "styles: an unshot clutch hatches three Scouts (%d)" % bn.spawned.size())
+	bn.enemies = []
+	bn.spawned = []
+	# the Stinger escort: two harmless darts to a spot above him, a third at where he was at the wing-snap
+	var h: Dictionary = bn._make_enemy("scout", Vector2(240.0, 450.0), true)
+	h["esc"] = true
+	h["escort"] = true
+	h["esc_t"] = 0.0
+	h["esc_dx"] = 0.0
+	_expect(bn._rush_of(h) == "darts", "styles: a Hive escort hunts as a Stinger")
+	bn._escort_step(h, dt)
+	_expect(String(h.state) == "stop", "styles: the escort Stinger stops above him (no lock-on line)")
+	var et := 0
+	var seen_third := false
+	while et < 600 and not h.has("esc_hit") and String(h.state) != "fly":
+		bn._escort_step(h, dt)
+		h.t = float(h.t) + dt
+		if String(h.state) == "dive" and int(h.get("sting", 0)) == 0:
+			seen_third = true
+		if String(h.state) == "dive" and int(h.get("sting", 0)) > 0:
+			_expect(Vector2(h.pos).distance_to(bn.soldier_pos) > 30.0, "styles: an escort's first darts stay above him")
+		et += 1
+	_expect(seen_third and (h.has("esc_hit") or String(h.state) == "fly"), "styles: the escort's third dart goes for him and hits or misses (state %s)" % String(h.state))
+	bn.free()
+	_check_styles_scrap()
+
+# ENEMY STYLES, THE SCRAP (step 3): the Mite moves only straight down or sideways at its own pace down the screen; a
+# Rivet Gun burst is three rivets on one line that lands at most once; the Dart flies its curve from a corner onto
+# the dome no quicker than the old lock and dive; a Junk Bolt becomes a Mite in a Hulk (caps, no bolt from a rebuilt
+# Mite); the Queen rides her rail and stops at its ends, her Darts in pairs; a Scrap escort hunts as a Dart
+func _check_styles_scrap() -> void:
+	var B = load("res://battle.gd")
+	_expect(String(StageData.ENEMIES.dart.rush) == "missile" and String(StageData.ENEMIES.rivet.fire) == "burst" and String(StageData.ENEMIES.mite.way) == "drone" and String(StageData.ENEMIES.hulk.way) == "conveyor", "styles: the Scrap styles are set (missile, burst, drone, conveyor)")
+	_expect(String(StageData.ENEMIES.dart.move) == "dive" and String(StageData.ENEMIES.rivet.move) == "hover" and String(StageData.ENEMIES.mite.move) == "flit" and String(StageData.ENEMIES.hulk.move) == "scurve", "styles: the Scrap keep their roles")
+	var bn = B.new()
+	bn.stage = 14
+	bn.soldier_pos = Vector2(240.0, 620.0)
+	var dt := 1.0 / 30.0
+	# the Mite: straight legs only, its pace down the screen its own speed
+	var m: Dictionary = bn._make_enemy("mite", Vector2(240.0, 100.0), true)
+	var y0: float = float(m.pos.y)
+	var diag := 0
+	var stops := 0
+	for k in 600:
+		var p: Vector2 = m.pos
+		bn._drone_step(m, dt)
+		m.pos.x = clampf(float(m.pos.x), 16.0, bn.FIELD_W - 16.0)
+		var mv: Vector2 = Vector2(m.pos) - p
+		if absf(mv.x) > 0.01 and absf(mv.y) > 0.01:
+			diag += 1
+		if mv.length() < 0.001:
+			stops += 1
+	var pace: float = (float(m.pos.y) - y0) / (600.0 * dt)
+	_expect(diag == 0 and stops > 30 and absf(pace / float(m.speed) - 1.0) < 0.15, "styles: a Mite moves only down or sideways, stops hard, and comes down at its speed (diagonal %d, pace %.0f of %.0f)" % [diag, pace, float(m.speed)])
+	# the Rivet Gun: three rivets on one line, and a burst lands at most once
+	var g: Dictionary = bn._make_enemy("rivet", Vector2(240.0, 260.0), true)
+	bn.enemy_bullets = []
+	bn._burst_start(g, Vector2(240.0, 290.0), Vector2.DOWN, 200.0, false)
+	var bt := 0
+	while g.has("bu_left") and bt < 60:
+		bn._burst_step(g, dt)
+		bt += 1
+	var same := true
+	for r in bn.enemy_bullets:
+		same = same and int(r.bid) == int(bn.enemy_bullets[0].bid) and is_equal_approx(Vector2(r.vel).normalized().x, 0.0)
+	_expect(bn.enemy_bullets.size() == 3 and same and g.has("rail_to"), "styles: a Rivet Gun burst is three rivets on one line, then it slides on (%d)" % bn.enemy_bullets.size())
+	bn.pilot_hp = 100.0
+	bn.pilot_hp_max = 100.0
+	bn.inv_t = 0.0
+	bn.bullets = []
+	var one: Dictionary = bn.enemy_bullets[0]
+	bn.enemy_bullets = [{"pos": bn.soldier_pos, "vel": Vector2.ZERO, "kind": "rivet", "ph": 0.0, "bid": int(one.bid), "bdmg": 8.0 / 3.0}]
+	bn._update_bullets(0.0)
+	var hp1: float = bn.pilot_hp
+	bn.inv_t = 0.0
+	bn.enemy_bullets = [{"pos": bn.soldier_pos, "vel": Vector2.ZERO, "kind": "rivet", "ph": 0.0, "bid": int(one.bid), "bdmg": 8.0 / 3.0}]
+	bn._update_bullets(0.0)
+	_expect(hp1 < 100.0 and is_equal_approx(bn.pilot_hp, hp1), "styles: a burst's second rivet does nothing once the first has landed (%.1f, %.1f)" % [hp1, bn.pilot_hp])
+	# the Dart: from a corner onto the dome over a pod, no quicker than the old way, never stopping once off
+	bn._pods = [{"mount": 0, "pos": Vector2(65.0, bn.BASE_Y - 30.0), "drop": 1.0, "held_by": -1}]
+	var d: Dictionary = bn._make_enemy("dart", Vector2(28.0, 92.0), true)
+	_expect(bn._rush_of(d) == "missile", "styles: the Scrap diver is a missile")
+	bn._mis_wave(d, StageData.ENEMIES.dart)
+	var t_old: float = bn._mis_time(d, StageData.ENEMIES.dart, 60.0, bn.BASE_Y - bn.DOME_RY * 0.85)
+	var centre := Vector2(bn.FIELD_W * 0.5, bn.BASE_Y)
+	var ft := 0.0
+	var still := 0
+	while ft < 20.0 and not Backdrop.inside_field(centre, bn.DOME_RX, bn.DOME_RY, d.pos):
+		var dp: Vector2 = d.pos
+		var flaring: bool = float(d.mhold) > 0.0
+		bn._mis_step(d, dt)
+		if not flaring and Vector2(d.pos).distance_to(dp) < 0.01:
+			still += 1
+		ft += dt
+	_expect(d.has("mpp") and String(d.state) == "dive" and bn._lunging(d) and still == 0, "styles: a Dart dives at a pod on a curve and never stops on the way")
+	_expect(ft < 20.0 and ft >= t_old * 0.9, "styles: a Dart reaches the dome no quicker than the old fly, lock and dive (%.2f s, old %.2f s)" % [ft, t_old])
+	# Rebuild: a Junk Bolt near a Hulk becomes a Mite; a rebuilt Mite never leaves a bolt; the caps
+	bn.stage = 14
+	bn._preview = false
+	var hk: Dictionary = bn._make_enemy("hulk", Vector2(240.0, 400.0), true)
+	var jb: Dictionary = bn._make_enemy("bolt", Vector2(240.0, 300.0), true)
+	jb.t = 0.5
+	bn.enemies = [hk, jb]
+	bn.spawned = []
+	bn._rb_wave = 0
+	var rt := 0
+	var opened := false
+	while bn.spawned.is_empty() and rt < 300:
+		bn._ways_tick(dt)
+		for o in bn.enemies:
+			var pv: Vector2 = o.pos
+			bn._ways_move(o, pv, dt)
+		opened = opened or float(hk.get("ext", 0.0)) > 0.5
+		rt += 1
+	_expect(bn.spawned.size() == 1 and String(bn.spawned[0].type) == "mite" and bn.spawned[0].has("rebuilt") and opened and absf(float(rt) * dt - B.REB_T) < 1.2, "styles: a Hulk pulls in a Junk Bolt, opens its panels and builds a Mite (%.1f s)" % (float(rt) * dt))
+	var rm: Dictionary = bn.spawned[0]
+	bn.spawned = []
+	for k in 60:
+		bn._ways_kill(rm)
+	_expect(bn.spawned.is_empty(), "styles: a rebuilt Mite never leaves a Junk Bolt")
+	var jb2: Dictionary = bn._make_enemy("bolt", Vector2(240.0, 300.0), true)
+	jb2.t = 0.5
+	hk.erase("rb_t")
+	bn.enemies = [hk, jb2]
+	bn._rb_wave = B.REB_WAVE
+	bn._ways_tick(dt)
+	bn._ways_move(jb2, Vector2(jb2.pos), dt)
+	_expect(Vector2(jb2.pos).is_equal_approx(Vector2(240.0, 300.0)), "styles: past %d Mites a wave a bolt is not pulled" % B.REB_WAVE)
+	# the Queen: a crane on her rail, stops at its ends, her Darts in pairs at every other stop, her own round
+	var q: Dictionary = bn._make_enemy("queen", Vector2(240.0, 290.0), true)
+	q["arrived"] = true
+	_expect(bn._boss_round(q) == B.QUEEN_ROUND and B.QUEEN_ROUND.has("burst") and B.QUEEN_ROUND.has("special"), "styles: the Salvage Queen fires bursts and keeps her special")
+	var live: Array = []
+	var x_lo := 9999.0
+	var x_hi := -9999.0
+	var stopped := 0
+	var qy: float = float(q.pos.y)
+	for k in 900:
+		bn._crane_step(q, StageData.ENEMIES.queen, true, dt, live)
+		x_lo = minf(x_lo, float(q.pos.x))
+		x_hi = maxf(x_hi, float(q.pos.x))
+		if bn._crane_stopped(q):
+			stopped += 1
+	var pairs_ok: bool = live.size() >= 2 and live.size() % 2 == 0
+	for o in live:
+		pairs_ok = pairs_ok and o.has("mis")
+	_expect(x_lo >= bn.FIELD_W * 0.22 - 1.0 and x_hi <= bn.FIELD_W * 0.78 + 1.0 and x_hi - x_lo > 200.0 and stopped > 100 and is_equal_approx(float(q.pos.y), qy), "styles: the Queen rides her rail end to end and stops at each end (%.0f-%.0f, %d stopped)" % [x_lo, x_hi, stopped])
+	_expect(pairs_ok, "styles: angry, her Darts come in pairs, on their curves (%d)" % live.size())
+	# a Scrap escort hunts as a Dart: a curve fixed at launch from the side, at where he was
+	var h: Dictionary = bn._make_enemy("mite", Vector2(240.0, 440.0), true)
+	h["esc"] = true
+	h["escort"] = true
+	h["esc_t"] = 0.0
+	h["esc_dx"] = 0.0
+	bn.inv_t = 0.0
+	bn.pilot_hp = 100.0
+	_expect(bn._rush_of(h) == "missile", "styles: a Scrap escort hunts as a missile")
+	bn._escort_step(h, dt)
+	_expect(String(h.state) == "dive" and h.has("mis"), "styles: the escort Dart sets off on its curve (no lock-on line)")
+	var t_esc: float = B.ESCORT_LOCK + (Vector2(240.0, 440.0).distance_to(bn.soldier_pos) - float(h.r) - 14.0) / (float(h.speed) * B.ESCORT_DIVE)   # (the old dive, to the moment it touched him)
+	var et := 0.0
+	while et < 10.0 and not h.has("esc_hit") and String(h.state) != "fly":
+		bn._escort_step(h, dt)
+		et += dt
+	_expect(h.has("esc_hit") and et >= t_esc * 0.9, "styles: the escort Dart reaches where he stood no quicker than the old lock and dive (%.2f s, old %.2f s)" % [et, t_esc])
 	bn.free()
 
 # ENEMY BRAINS (battle.gd, REVIEW-enemy-brains.md): none before stage 11, each from its own stage; a sidestep
@@ -1949,7 +2183,8 @@ func _check_scrap() -> void:
 	_expect(not k5.has("mite") and k5.has("thornwing") and not k5.has("hive_mother"), "stage 5: bugs only, the Thornwing as the mini-boss (got %s)" % str(k5))
 	_check_thornwing()
 	_expect(k11.has("mite") and k11.has("scout") and k11.has("hulk") and not k11.has("rivet") and not k11.has("dart"), "stage 11: Mites and Hulks beside the bugs, no Rivet Gun or Dart yet (got %s)" % str(k11))
-	_expect(k15.has("rivet") and k15.has("wrecker") and not k15.has("hive_mother") and k15.has("dart") and not kinds.call(14).has("dart"), "stage 15: Rivet Guns, the first Darts, the Wrecker as the mini-boss (got %s)" % str(k15))
+	_expect(k15.has("rivet") and k15.has("wrecker") and not k15.has("hive_mother") and k15.has("dart"), "stage 15: Rivet Guns, Darts, the Wrecker as the mini-boss (got %s)" % str(k15))
+	_expect(kinds.call(12).has("rivet") and not kinds.call(12).has("dart") and kinds.call(14).has("dart") and not kinds.call(13).has("dart"), "ENEMY STYLES: the Rivet Gun from stage 12, the Dart from 14 (Rudy 2026-12-04)")
 	_expect(k20.has("dart") and k20.has("queen") and not k20.has("scout"), "stage 20: Darts, the Queen, the bugs gone (one family a planet; got %s)" % str(k20))
 	_expect(ResourceLoader.exists("res://ui/commander_urgent.png") and ResourceLoader.exists("res://ui/commander_calm.png"), "the commander portraits")
 
@@ -2271,8 +2506,11 @@ func _check_daily() -> void:
 	_expect(rw.size() == (plain.size() + 1) / 2 and n_r == n_p, "Rush Hour: the same bugs in half as many waves (%d waves of %d, %d bugs of %d)" % [rw.size(), plain.size(), n_r, n_p])
 	Promotion.daily_force = "heavy_hitters"
 	n_r = 0
-	for w in Promotion.daily_waves(12):
+	n_p = 0   # (stage 15, where one family has every role: on stage 12 the Rivet Gun now shares the shooter's place with the Spitter (ENEMY STYLES), and each share rounds up)
+	for w in Promotion.daily_waves(15):
 		for sp in w: n_r += int(sp[1])
+	for w in StageData.waves(15):
+		for sp in w: n_p += int(sp[1])
 	_expect(n_r < n_p * 0.75, "Heavy Hitters: fewer bugs (%d of %d)" % [n_r, n_p])
 	Promotion.daily_force = ""
 	_expect(Promotion.daily_steps(false, 1.0, 0.0) == 0 and Promotion.daily_steps(true, 0.3, 0.0) == 1 and Promotion.daily_steps(true, 0.6, 5.0) == 2 and Promotion.daily_steps(true, 1.0, 0.0) == 3, "the three steps: win, half the hull, untouched")
