@@ -113,6 +113,8 @@ const MERGE := {"alloy": "cell", "cell": "core"}
 const MERGE_COST := 3
 
 static func icon(kind: String) -> Texture2D:
+	if Materials.is_material(kind):   # (a material's picture: weapon prices list only their own line from Lv.5 since 2026-12-04)
+		return Materials.icon(kind)
 	var lp := "res://icons/ic_%s.png" % kind   # Luna'"'"'s icon sheet (dev182) first
 	if ResourceLoader.exists(lp):
 		return load(lp)

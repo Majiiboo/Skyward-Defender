@@ -232,8 +232,7 @@ func _drone_view(fresh: bool) -> void:
 			UIKit.breathe(asc, 1.02)
 	else:
 		var cost := DroneData.upgrade_cost(lvl)
-		var needs: Dictionary = Parts.need(lvl)
-		needs.merge(Materials.drone_need(lvl))
+		var needs: Dictionary = Materials.drone_need(lvl)   # (its line only since 2026-12-04)
 		var up: Button = host._cost_btn("LEVEL UP", cost, needs, "", true, 18)
 		up.disabled = _coins() < cost and not DevTools.on
 		up.pressed.connect(_level_up)
@@ -253,7 +252,7 @@ func _level_up() -> void:
 	var cost := DroneData.upgrade_cost(lvl)
 	if not (_coins() >= cost or DevTools.on) or lvl >= DroneData.level_cap(dr):
 		return
-	var paid: bool = await host._pay_upgrade(cost, lvl, Materials.drone_need(lvl))
+	var paid: bool = await host._pay_upgrade(cost, Materials.drone_need(lvl))
 	if not paid:
 		return
 	dr.level = lvl + 1

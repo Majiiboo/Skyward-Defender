@@ -95,7 +95,7 @@ static func best(save: Dictionary) -> Dictionary:
 
 # what the milestone at `m` rounds pays the first time: more the further up, an Epic key at each whole lap
 static func mile_reward(m: int) -> Dictionary:
-	var r := {"crystals": 10 + 5 * (m / MILE)}
+	var r := {"crystals": 10 + 5 * (m / MILE), "herocore": 1, "beacon": 1}   # (a Hero Core at every milestone: Boss Rush is the hero line's top-part home, HERO-PROGRESSION-PLAN.md section 9) (a Recruit Beacon too: beacons.gd, plan section 8)
 	if m % line().size() == 0:
 		r["key_e"] = 1
 	else:
