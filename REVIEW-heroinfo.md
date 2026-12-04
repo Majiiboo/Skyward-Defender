@@ -44,3 +44,15 @@ Smoke: SMOKE OK (0 failures). Modes check: MODES OK, 78 of 78.
   opens the Weapon page and taps the pill in the same frame; in play the Weapon page is behind it.
 - The tour hint "His element" over the Weapon page in the captures was there before too (the
   test save has the lesson due); not changed.
+
+## Fixed after review (heroinfofix)
+- Weapon page, the ATK row: right after a chip went in, the row was ATK + "Strong here" pill + the chip's
+  name + Mastery, about 495 px on a 452 px card. With a long name (e.g. "+ Orbital Strike") the whole page
+  went wider than the screen and Mastery was cut off at the right edge (before_chip_note.png).
+- Now, while the chip's name shows, the pill is just the element icon (still tappable), and a name that
+  still does not fit ends in "..." instead of pushing the row out. When the name fades (about 2 s) it is
+  removed, its room comes back and the pill fades back to "Strong here".
+- Pictures (captures_review/heroinfofix/, 480x1040, stage 55, Rook): before_chip_note, after_chip_note
+  ("+ Orbital Strike"), after_chip_note_xlong (a made-up very long name, ends in "..."), after_note_gone.
+- Checks: SMOKE OK; MODES OK 78 of 78.
+- Not checked: on the phone; the moment the pill fades back in was only seen as before and after pictures.

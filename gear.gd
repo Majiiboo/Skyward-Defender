@@ -3469,17 +3469,40 @@ func _weapons_screen(old: Control = null) -> void:
 	# of the attack number and could not be tapped)
 	var st_stage := int(sdata.get("selected_stage", sdata.get("stage_unlocked", 1)))
 	var st_mult := Heroes.element_mult(eq_el, st_stage)
+	var sp: Button = null
+	var sp_small: Button = null
 	if st_mult != 1.0:
-		var sp := ElementsChart.pill_button(eq_el, "Strong here" if st_mult > 1.0 else "Weak here", ElementsChart.GREEN if st_mult > 1.0 else ElementsChart.RED)
+		var sp_col: Color = ElementsChart.GREEN if st_mult > 1.0 else ElementsChart.RED
+		sp = ElementsChart.pill_button(eq_el, "Strong here" if st_mult > 1.0 else "Weak here", sp_col)
 		sp.name = "ElementHere"
 		sp.pressed.connect(func(): ElementsChart.show_one(self, eq_el, st_stage))
 		bar.add_child(sp)
+		if _chip_note != "":   # while the chip note shows, the pill is just its icon, so the row stays inside the card
+			sp_small = ElementsChart.pill_button(eq_el, "", sp_col)
+			sp_small.name = "ElementHereSmall"
+			_hide_empty_labels(sp_small)   # the icon alone, centred
+			sp_small.pressed.connect(func(): ElementsChart.show_one(self, eq_el, st_stage))
+			bar.add_child(sp_small)
+			sp.visible = false
 	if _chip_note != "":   # a chip just went in or came out: say so once, beside the numbers
 		var cn := UIKit.label(_chip_note, 13, Color(0.5, 1.0, 0.6) if _chip_note.begins_with("+") else UIKit.MUTED)
+		cn.name = "ChipNote"
+		# never wider than the room left: a long chip name ends in "..." instead of pushing Mastery off the screen
+		cn.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		cn.custom_minimum_size.x = 0.0
+		cn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		cn.size_flags_stretch_ratio = 100.0
 		bar.add_child(cn)
 		var ct := cn.create_tween()
 		ct.tween_interval(1.4)
 		ct.tween_property(cn, "modulate:a", 0.0, 0.6)
+		ct.tween_callback(func():   # its room comes back, and the pill its words
+			cn.queue_free()
+			if sp_small != null and is_instance_valid(sp_small):
+				sp_small.queue_free()
+			if sp != null and is_instance_valid(sp):
+				sp.visible = true
+				UIKit.swap_in(sp))
 		_chip_note = ""
 	var bar_sp := Control.new()
 	bar_sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -5300,8 +5323,14 @@ func _step_row(badge: String, name_t: String, text_t: String, state: String, c: 
 		row.modulate = Color(1, 1, 1, 0.72)
 	return row
 
-func _dbg_chipfit() -> void:
-	_chip_note = "+  Frag"
+static func _hide_empty_labels(n: Node) -> void:
+	for c in n.get_children():
+		if c is Label and (c as Label).text == "":
+			(c as Label).visible = false
+		_hide_empty_labels(c)
+
+func _dbg_chipfit(chip: String = "Frag") -> void:   # CAP_CALL="_dbg_chipfit|Orbital Strike": a long name
+	_chip_note = "+  " + chip
 	_chip_pop = 2
 	_weapons_screen()
 
