@@ -252,6 +252,7 @@ static func kit_save(real: Dictionary, stage_n: int) -> Dictionary:
 	d["talents"] = 0
 	d.erase("talent_tracks")   # the star chart's four tracks (Talents reads them before the total)
 	d.erase("research")
+	d.erase("research_tree")   # (the Research Tree, 2026-12-04: a fair event kit has no lab either)
 	d["promotion"] = 0
 	d.erase("drone")
 	d.erase("special_test")

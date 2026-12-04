@@ -89,8 +89,9 @@ static func tick(save: Dictionary) -> Dictionary:
 	var add := clampf(now - float(p.since), 0.0, minf(CAP_S - float(p.stored_s), DAY_CAP_S - float(p.day_s)))
 	var waves := _full_speed_s(float(p.stored_s), float(p.stored_s) + add) / WAVE_S
 	var pw := per_wave(int(p.stage))
+	var more := 1.0 + float(Research.bonus(save).patrol)   # the Research Tree's Patrol Maps / Deep Patrols (RESEARCH-TREE-PLAN.md)
 	for k in pw:
-		p.store[k] = float(p.store.get(k, 0.0)) + float(pw[k]) * waves
+		p.store[k] = float(p.store.get(k, 0.0)) + float(pw[k]) * waves * more
 	p.stored_s = float(p.stored_s) + add
 	p.day_s = float(p.day_s) + add
 	p.since = now
