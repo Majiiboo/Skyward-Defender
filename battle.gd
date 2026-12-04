@@ -828,6 +828,7 @@ func _start_stage() -> void:
 	# the pilot's gear: every slot boosts a battle stat, sets add bonuses (gear_data.gd)
 	var gs := Heroes.stats(sv)   # the hero and his weapon (heroes, dev172)
 	PilotRig.set_gear(sv)   # he holds the equipped weapon; visor and orb in the gear colours
+	_win_pose_warm()   # the showcase pose the win card shows (loaded here, never on the win frame)
 	HeroFight.apply_from(sv)   # Settings: the new hero motion (on unless switched off)
 	HeroFight.warm(PilotRig.fight_hero)
 	_elem_mult = Heroes.element_mult(String(gs.element), _cstage())   # his element against this planet's family
@@ -6396,7 +6397,7 @@ func _show_end(won: bool) -> void:
 		cont.custom_minimum_size = Vector2(0, 50)
 		cont.pressed.connect(func(): UIKit.go(self, "res://run_map.tscn"))
 		v.add_child(cont)
-		_end_place(p, v, dim, obj_rows, dmg_block)
+		_end_place(p, v, dim, obj_rows, dmg_block, won)
 		return
 	var brow := HBoxContainer.new()
 	brow.add_theme_constant_override("separation", 8)
@@ -6414,12 +6415,12 @@ func _show_end(won: bool) -> void:
 	home.pressed.connect(func(): UIKit.go(self, "res://hub.tscn"))
 	brow.add_child(home)
 	v.add_child(brow)
-	_end_place(p, v, dim, obj_rows, dmg_block)
+	_end_place(p, v, dim, obj_rows, dmg_block, won)
 
 # The end card goes on the screen: long lines wrap inside it, and on a short phone it gives up what it
 # can spare (the star reasons, then the damage list) so the buttons are always on the screen without
 # scrolling; a card that is still too tall scrolls above its buttons. Centred, it slides up into place.
-func _end_place(p: PanelContainer, v: VBoxContainer, dim: ColorRect, obj_rows: Array, dmg_block: Control) -> void:
+func _end_place(p: PanelContainer, v: VBoxContainer, dim: ColorRect, obj_rows: Array, dmg_block: Control, won: bool = false) -> void:
 	var w := 350.0
 	p.add_child(_padded(v, 8, 4, 4))
 	_end_panel.add_child(p)
@@ -6467,7 +6468,20 @@ func _end_place(p: PanelContainer, v: VBoxContainer, dim: ColorRect, obj_rows: A
 		v.move_child(sc, 0)
 		h = room
 	p.size = Vector2(w, h)
-	p.position = Vector2(FIELD_W * 0.5 - p.size.x * 0.5, maxf(12.0, (FIELD_H - _safe_bot - h) * 0.46))   # (centred on its real width)
+	var top: float = maxf(12.0, (FIELD_H - _safe_bot - h) * 0.46)
+	# A WIN: the hero's showcase pose stands behind the card, head and shoulders over its top edge. The card
+	# moves down (nearer the thumb) to give him up to WIN_POSE_ROOM over it, never lower than 12 px off the
+	# bottom; with less than WIN_POSE_MIN of room (a tall card on a short phone) there is no pose
+	var pose_room := 0.0
+	if won and _win_pose != null and v.get_child_count() > 0 and not (v.get_child(0) is KineticScroll):
+		var lim: float = HUD_H + WIN_POSE_TOP
+		var low: float = maxf(top, FIELD_H - _safe_bot - 12.0 - h)
+		top = clampf(lim + WIN_POSE_ROOM, top, low)
+		if top - lim >= WIN_POSE_MIN:
+			pose_room = minf(top - lim, WIN_POSE_ROOM)
+	p.position = Vector2(FIELD_W * 0.5 - p.size.x * 0.5, top)   # (centred on its real width)
+	if pose_room > 0.0:
+		_win_pose_show(p, top, pose_room)
 	# the fight dims and the card slides up into place
 	dim.modulate.a = 0.0
 	dim.create_tween().tween_property(dim, "modulate:a", 1.0, 0.2)
@@ -6482,6 +6496,64 @@ func _end_place(p: PanelContainer, v: VBoxContainer, dim: ColorRect, obj_rows: A
 	if v.get_child_count() > 0 and v.get_child(0) is KineticScroll and (v.get_child(0) as KineticScroll).content != null:
 		UIKit.fade_rows((v.get_child(0) as KineticScroll).content, 0.05)
 	UIKit.fade_rows(rows_box, 0.05)
+
+# ------------------------------------------------------------------ THE WIN POSE (2026-12-04)
+# On a win his showcase pose (Luna's, PilotRig.pose_path: the look he wears, his t3 pose once evolved, a
+# skin's own pose) rises from behind the result card and stands over it, cut off by the card's top edge so
+# he reads as standing behind it. No text, nothing over the card. One spring each for the rise and the fade
+# (MOTION-STANDARD.md: POP for a short proud settle, FADE). The texture is loaded at the stage start.
+const WIN_POSE_TOP := 30.0     # his head stays this far under the HUD's bar (its LV line sits just below HUD_H)
+const WIN_POSE_ROOM := 200.0   # the most room he is given over the card
+const WIN_POSE_MIN := 96.0     # less than this over the card: no pose (a head alone, squeezed, looks wrong)
+const WIN_POSE_SHOW := 0.72    # the share of his figure (head to soles) seen over the card: head, chest and weapon
+const WIN_POSE_HEAD := 0.12    # the share of the room left over his head (the POP spring's soft overshoot uses it)
+const WIN_POSE_WAIT := 0.18    # he rises once the card has nearly arrived (seconds)
+var _win_pose: Texture2D = null
+var _win_pose_path := "~"
+
+func _win_pose_warm() -> void:
+	var pp := "" if _preview else PilotRig.pose_path()
+	if pp == _win_pose_path:
+		return
+	_win_pose_path = pp
+	_win_pose = load(pp) as Texture2D if pp != "" else null
+
+func _win_pose_show(card: Control, card_top: float, room: float) -> void:
+	var tex := _win_pose
+	var span := HeroFeet.span(_win_pose_path)
+	var vis: float = room * (1.0 - WIN_POSE_HEAD)   # what shows of him over the card's edge
+	var canvas_h: float = (vis / WIN_POSE_SHOW) / maxf(span.y - span.x, 0.05)
+	var cw: float = canvas_h * tex.get_width() / float(tex.get_height())
+	if cw > FIELD_W - 16.0:   # a wide pose (a long weapon held out) never runs off the screen's sides
+		canvas_h *= (FIELD_W - 16.0) / cw
+		cw = FIELD_W - 16.0
+	var clip := Control.new()   # the card's top edge cuts him off: nothing of him is ever drawn over the card
+	clip.clip_contents = true
+	clip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	clip.position = Vector2(0.0, card_top - room)
+	clip.size = Vector2(FIELD_W, room)
+	var tr := TextureRect.new()
+	tr.texture = tex
+	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tr.stretch_mode = TextureRect.STRETCH_SCALE
+	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tr.size = Vector2(cw, canvas_h)
+	var rest_y: float = room * WIN_POSE_HEAD - span.x * canvas_h   # the top of his head WIN_POSE_HEAD under the room's top
+	tr.position = Vector2(FIELD_W * 0.5 - cw * 0.5, room + 6.0)   # waiting out of sight, under the card's edge
+	tr.modulate = Color(PilotRig.LIFT, 0.0)   # lit as on the Heroes page
+	clip.add_child(tr)
+	_end_panel.add_child(clip)
+	_end_panel.move_child(clip, card.get_index())   # over the dim, behind the card (the old card, freed at the frame end, may still be a child)
+	get_tree().create_timer(WIN_POSE_WAIT).timeout.connect(func() -> void:
+		if not is_instance_valid(tr) or not _end_panel.visible:
+			return
+		var mo := UIKit.mo()   # (the Motion autoload, through UIKit: battle.gd also compiles in --script test runs)
+		if mo == null:
+			tr.position.y = rest_y
+			tr.modulate.a = 1.0
+			return
+		mo.to(tr, "position:y", rest_y, UIKit.MotionT.POP)
+		mo.to(tr, "modulate:a", 1.0, UIKit.MotionT.FADE))
 
 # the loot tiles in centred rows: five big ones a row, or seven small ones when a lucky stage drops a lot
 func _loot_rows(src: Control) -> Control:
