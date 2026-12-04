@@ -127,6 +127,93 @@ static func bring_row(stage: int, save: Dictionary) -> Control:
 	r.add_child(UIKit.chip(String(dv[0]), dv[1]))
 	return r
 
+# ONE ELEMENT, SIMPLE (2026-12-03, Rudy on the hero page: the full list "strong on planet 6, strong on Scrap Belt,
+# weak on planet 4" was too much). The element, what it is strong and weak against (the enemy kind, no planet
+# numbers, no percentages) and, with a stage, how it does there. Opens from the hero page's element chip and the
+# Weapon page's Strong here / Weak here pill; "All elements" opens the full guide below.
+static func show_one(host: Control, el: String, stage: int = 0) -> void:
+	var ecol := Heroes.element_color(el)
+	var fr := UIKit.sheet_frame(host, Callable(), ecol, {"name": "ElementSheet"})
+	var layer: Control = fr.layer
+	var v: VBoxContainer = fr.body
+	v.add_theme_constant_override("separation", 10)
+	var top := HBoxContainer.new()
+	top.alignment = BoxContainer.ALIGNMENT_CENTER
+	top.add_theme_constant_override("separation", 10)
+	top.add_child(_icon(el, 44.0))
+	top.add_child(UIKit.title(Heroes.element_name(el), 26, UIKit.TEXT))
+	v.add_child(top)
+	var ws := planet_weak_to(el)
+	var rs := planet_resisting(el)
+	if ws >= 0:
+		v.add_child(_one_line("Strong vs", String(Heroes.FAMILIES[ws].name), GREEN))
+	if rs >= 0:
+		v.add_child(_one_line("Weak vs", String(Heroes.FAMILIES[rs].name), RED))
+	if stage > 0:   # how it does on the stage picked on Home
+		var dv: Array = verdict(Heroes.element_mult(el, stage))
+		var hr := HBoxContainer.new()
+		hr.alignment = BoxContainer.ALIGNMENT_CENTER
+		hr.add_theme_constant_override("separation", 7)
+		hr.add_child(UIKit.label(String(StageData.AREAS[StageData.area_index(stage)].name) + ":", 12, UIKit.SOFT))
+		hr.add_child(UIKit.chip(String(dv[0]), dv[1]))
+		v.add_child(hr)
+	var all := UIKit.ghost_button("All elements  ›", 13)
+	all.custom_minimum_size = Vector2(0, 40)
+	all.pressed.connect(func():
+		UIKit.close_sheet(layer)
+		show(host, stage if stage > 0 else 1, 1))
+	var close := UIKit.ghost_button("Close", 13)
+	close.custom_minimum_size = Vector2(0, 40)
+	close.pressed.connect(func(): UIKit.close_sheet(layer))
+	var foot := HBoxContainer.new()
+	foot.add_theme_constant_override("separation", 8)
+	for b in [all, close]:
+		(b as Control).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		foot.add_child(b)
+	(fr.foot as VBoxContainer).add_child(foot)
+
+# "Strong vs  Scrap machines" on a soft green (red) band
+static func _one_line(head: String, what: String, col: Color) -> PanelContainer:
+	var p := PanelContainer.new()
+	var sb := UIKit.box(Color(col, 0.1), Color(col, 0.5), 14, 1)
+	sb.content_margin_left = 14
+	sb.content_margin_right = 14
+	sb.content_margin_top = 8
+	sb.content_margin_bottom = 8
+	p.add_theme_stylebox_override("panel", sb)
+	var h := HBoxContainer.new()
+	h.alignment = BoxContainer.ALIGNMENT_CENTER
+	h.add_theme_constant_override("separation", 8)
+	h.add_child(UIKit.label(head, 14, col))
+	h.add_child(UIKit.title(what, 16, UIKit.TEXT))
+	p.add_child(h)
+	return p
+
+# a small tappable pill: the element's icon and a word ("Strong here"), edged in `col`; a 44 px finger area
+static func pill_button(el: String, text: String, col: Color) -> Button:
+	var b := Button.new()
+	b.focus_mode = Control.FOCUS_NONE
+	var eh := UIKit.iconed(UIKit.element_icon(el), text, 12, UIKit.TEXT, 18.0)
+	eh.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for c in eh.get_children():
+		(c as Control).mouse_filter = Control.MOUSE_FILTER_IGNORE
+	eh.set_anchors_preset(Control.PRESET_FULL_RECT)
+	eh.alignment = BoxContainer.ALIGNMENT_CENTER
+	eh.offset_top = 7.0
+	eh.offset_bottom = -7.0
+	b.add_child(eh)
+	b.custom_minimum_size = Vector2(eh.get_combined_minimum_size().x + 20.0, 30)
+	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var sb := UIKit.pill(Color(col, 0.16), 15, Vector2(8, 2))
+	sb.border_color = Color(col, 0.7)
+	sb.set_border_width_all(1)
+	for st in ["normal", "hover", "pressed"]:
+		b.add_theme_stylebox_override(st, sb)
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	UIKit.tap_tall(b, 44.0, 30.0)
+	UIKit.press_fx(b)
+	return b
+
 # THE EXPLAINER (2026-12-02, Rudy: "I don't really understand what elements we need. There was no introduction
 # to elements"; REVIEW-crafting-elements.md). The sheet has two tabs now:
 #   This planet   the answer for the stage in view (below, as before)
@@ -218,16 +305,10 @@ static func _planet_name(p: int, save: Dictionary) -> String:
 static func _fill_all(v: VBoxContainer, _stage: int, save: Dictionary) -> void:
 	var hs := Heroes.read(save)
 	var duty_el := Heroes.element_of(Heroes.selected(hs))
-	var head := UIKit.label("Elements make a hero stronger on some planets", 13, UIKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
+	# (2026-12-03, Rudy: too detailed: no percentages, no planet numbers; each row says the enemy kind instead)
+	var head := UIKit.label("Each element is strong vs one enemy kind", 13, UIKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
 	head.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(head)
-	var key := HBoxContainer.new()
-	key.alignment = BoxContainer.ALIGNMENT_CENTER
-	key.add_theme_constant_override("separation", 6)
-	key.add_child(UIKit.label("Strong on: +%d%% damage" % roundi((Heroes.WEAK_MULT - 1.0) * 100.0), 12, GREEN))
-	key.add_child(UIKit.label("·", 12, UIKit.SOFT))
-	key.add_child(UIKit.label("Weak on: -%d%% damage" % roundi((1.0 - Heroes.RESIST_MULT) * 100.0), 12, RED))
-	v.add_child(key)
 	var list := VBoxContainer.new()
 	list.name = "ElementList"
 	list.add_theme_constant_override("separation", 6)
@@ -258,14 +339,12 @@ static func _fill_all(v: VBoxContainer, _stage: int, save: Dictionary) -> void:
 		if mine:
 			top.add_child(UIKit.chip("YOUR HERO", UIKit.CYAN))
 		lv.add_child(top)
-		# strong on / resisted on
-		var pl := HBoxContainer.new()
-		pl.add_theme_constant_override("separation", 10)
-		var sw := UIKit.label("Strong on " + _planet_name(planet_weak_to(e), save), 11, GREEN)
-		pl.add_child(sw)
-		var rs := UIKit.label("Weak on " + _planet_name(planet_resisting(e), save), 11, RED)
-		pl.add_child(rs)
-		lv.add_child(pl)
+		# strong vs / weak vs: the enemy kind (one a line: the names are longer than the old planet numbers)
+		for pair in [["Strong vs ", planet_weak_to(e), GREEN], ["Weak vs ", planet_resisting(e), RED]]:
+			if int(pair[1]) >= 0:
+				var ml := UIKit.label(String(pair[0]) + String(Heroes.FAMILIES[int(pair[1])].name), 11, pair[2])
+				ml.clip_text = true
+				lv.add_child(ml)
 		# its essence and where it comes from
 		var ess := Materials.essence_of(e)
 		var er := HBoxContainer.new()
@@ -285,9 +364,6 @@ static func _fill_all(v: VBoxContainer, _stage: int, save: Dictionary) -> void:
 		er.mouse_filter = Control.MOUSE_FILTER_PASS
 		Sources.tap(er, ess)   # a tap: every place it drops (sources.gd)
 		lv.add_child(er)
-		var where := UIKit.label("Bosses on %s · %s Trial · Forge" % [_planet_name(planet_weak_to(e), save), Heroes.element_name(e)], 11, Color(UIKit.SOFT, 0.85))
-		where.clip_text = true
-		lv.add_child(where)
 		# his heroes, small
 		for id in heroes_of(e):
 			h.add_child(_hero_cell(id, 40.0, Heroes.element_color(e), Heroes.owned(hs, id)))
@@ -303,8 +379,8 @@ static func _fill_planet(v: VBoxContainer, stage: int, save: Dictionary) -> void
 	# 1. this planet: what to bring, what to leave at home
 	v.add_child(UIKit.popup_title(String(StageData.AREAS[here].name)))
 	v.add_child(UIKit.label(String(fam.name), 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
-	v.add_child(_side("STRONG HERE", String(fam.weak), GREEN, "+%d%% damage" % roundi((Heroes.WEAK_MULT - 1.0) * 100.0), hs))
-	v.add_child(_side("WEAK HERE", String(fam.resist), RED, "-%d%% damage" % roundi((1.0 - Heroes.RESIST_MULT) * 100.0), hs))
+	v.add_child(_side("STRONG HERE", String(fam.weak), GREEN, "More damage", hs))
+	v.add_child(_side("WEAK HERE", String(fam.resist), RED, "Less damage", hs))
 	# 2. the hero on duty
 	var duty := Heroes.selected(hs)
 	var dv: Array = verdict(Heroes.element_mult(Heroes.element_of(duty), stage))
