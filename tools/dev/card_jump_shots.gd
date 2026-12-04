@@ -6,12 +6,14 @@ extends SceneTree
 #   CJ_OUT=<folder> CJ_HERO=rook CJ_EVO=storm_volley CJ_PIECE=rapid_pulse CAP_SAVE=tools/dev/save_rich.json \
 #     godot --path . --script res://tools/dev/card_jump_shots.gd
 #   rm override.cfg
-# Writes <folder>/cj_1_evo.png (the evolution's sheet), cj_2_ring.png (the card ringed), cj_3_card.png (its sheet).
+# Writes <folder>/cj_1_evo.png (the evolution's sheet), cj_1b_press.png (the piece held down: squeezed, lit edge), cj_2_ring.png (the card ringed), cj_3_card.png (its sheet).
 
 var _f := 0
 var _t0 := 0
 var _out := ""
 var _gear: Node = null
+var _hit: Button = null
+var _down := 0
 
 func _initialize() -> void:
 	var sv := OS.get_environment("CAP_SAVE")
@@ -57,7 +59,13 @@ func _process(_dt: float) -> bool:
 			print("card_jump_shots: no Go_ button found")
 			quit(1)
 			return true
-		hit.pressed.emit()
+		_hit = hit
+		hit.button_down.emit()   # (a finger held on the piece: the house squeeze and the lit edge, then the tap)
+		_down = Time.get_ticks_msec()
+	elif _down > 0 and _t0 == 0 and Time.get_ticks_msec() - _down >= 300:
+		_shot("cj_1b_press.png")
+		_hit.button_up.emit()
+		_hit.pressed.emit()
 		_t0 = Time.get_ticks_msec()
 	elif _t0 > 0 and _f > 70:
 		var ms := Time.get_ticks_msec() - _t0

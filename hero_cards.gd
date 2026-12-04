@@ -366,28 +366,66 @@ static func _recipe(f: String, px: float, dim: bool, ring: String = "", tap: Cal
 		if not go:
 			row.add_child(col)
 			continue
-		# the button lies under the picture and its name and covers both (a MarginContainer fits every child to it)
-		var cell := MarginContainer.new()
-		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		cell.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		# the button holds the picture and its name (they squeeze with it): the house press (UIKit.press_fx: the tap
+		# sound, the haptic tick, the squeeze held back inside a scroller so a scroll does not flash it), and a lit
+		# edge that comes with the squeeze, never before it (review 2026-12-04: a bare button lit on finger-down)
 		var hit := TapButton.new()
 		hit.name = "Go_" + sp
 		hit.focus_mode = Control.FOCUS_NONE
+		hit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var none := StyleBoxEmpty.new()
-		for st in ["normal", "hover", "focus", "disabled"]:
+		for st in ["normal", "hover", "pressed", "hover_pressed", "focus", "disabled"]:
 			hit.add_theme_stylebox_override(st, none)
-		var lit := UIKit.box(Color(1, 1, 1, 0.07), Color(color_of(sp).lerp(Color.WHITE, 0.35), 0.85), 12.0, 1)
-		lit.expand_margin_left = 2
-		lit.expand_margin_right = 2
-		lit.expand_margin_top = 3
-		lit.expand_margin_bottom = 2
-		hit.add_theme_stylebox_override("pressed", lit)
-		hit.add_theme_stylebox_override("hover_pressed", lit)
+		var lit := Panel.new()
+		lit.name = "Lit"
+		lit.set_anchors_preset(Control.PRESET_FULL_RECT)
+		lit.offset_left = -2
+		lit.offset_right = 2
+		lit.offset_top = -3
+		lit.offset_bottom = 2
+		lit.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		lit.add_theme_stylebox_override("panel", UIKit.box(Color(1, 1, 1, 0.07), Color(color_of(sp).lerp(Color.WHITE, 0.35), 0.85), 12.0, 1))
+		lit.modulate.a = 0.0
+		hit.add_child(lit)
+		col.set_anchors_preset(Control.PRESET_FULL_RECT)
+		hit.add_child(col)
+		hit.custom_minimum_size = col.get_combined_minimum_size()
+		col.minimum_size_changed.connect(func() -> void: hit.custom_minimum_size = col.get_combined_minimum_size())
+		UIKit.press_fx(hit)
+		hit.button_down.connect(func() -> void: _lit_soon(weakref(hit)))
+		hit.button_up.connect(func() -> void: _lit_to(hit, 0.0))
 		hit.pressed.connect(func() -> void: tap.call(sp))
-		cell.add_child(hit)
-		cell.add_child(col)
-		row.add_child(cell)
+		row.add_child(hit)
 	return row
+
+# a recipe piece's lit edge follows the house squeeze: it shows once the press look is on (UIKit sets "press_in"
+# when it squeezes, PRESS_DELAY_MS after the touch inside a scroller), so a finger that starts a scroll never lights it
+static func _lit_soon(w: WeakRef) -> void:
+	var b := w.get_ref() as Button
+	if b == null or not b.is_inside_tree():
+		return
+	var wait := float(UIKit.PRESS_DELAY_MS + 15) / 1000.0 if UIKit._in_scroller(b) else 0.0
+	if wait <= 0.0:
+		_lit_check(w)
+		return
+	b.get_tree().create_timer(wait).timeout.connect(func() -> void: _lit_check(w))
+
+static func _lit_check(w: WeakRef) -> void:
+	var b := w.get_ref() as Button
+	if b != null and bool(b.get_meta("press_held", false)) and int(b.get_meta("press_in", -1)) >= 0:
+		_lit_to(b, 1.0)
+
+static func _lit_to(b: Button, a: float) -> void:
+	if not is_instance_valid(b):
+		return
+	var lit := b.get_node_or_null("Lit") as Control
+	if lit == null:
+		return
+	var mo := UIKit.mo()
+	if mo == null:
+		lit.modulate.a = a
+	else:
+		mo.to(lit, "modulate:a", a, UIKit.MotionT.FADE)
 
 # the Evolutions tab s row: the recipe on a lit card, a padlock chip at the right when it is not open yet
 static func _recipe_row(f: String, note: String) -> Button:
@@ -456,6 +494,7 @@ static func _caption(text: String) -> Label:
 
 # a card s own sheet: its levels 1 to 5 in order, and the evolutions it is a part of as recipes
 static func detail(host: Control, id: String, ctx: Dictionary) -> Dictionary:
+	_cancel_jump(ctx)   # (a card he opened himself wins over a jump still waiting to land: one sheet, never two)
 	var hero_id := String(ctx.get("hero", ""))
 	var d: Dictionary = Cards.def(id)
 	var fusion := Cards.FUSIONS.has(id)
@@ -827,11 +866,37 @@ static func jump_to(book: Control, id: String, on_land: Callable = Callable()) -
 		(book.get_meta("pick_tab") as Callable).call(k)
 	var n := int(book.get_meta("jump_n", 0)) + 1   # (a second jump before this one lands takes over)
 	book.set_meta("jump_n", n)
-	_land(book, id, n, on_land)
+	_land(weakref(book), id, n, on_land)
 	return true
 
 static func _jump_live(book: Control, n: int) -> bool:
 	return _book_live(book) and int(book.get_meta("jump_n", 0)) == n
+
+# any card sheet opened in the book (a tile, a row, the landing itself) ends a jump still waiting to land
+# (review 2026-12-04: a tap on the ringed tile in the ring's wait opened its sheet, then the landing opened a second)
+static func _cancel_jump(ctx: Dictionary) -> void:
+	var lay = ctx.get("layer", null)
+	if lay is Node and is_instance_valid(lay) and (lay as Node).has_meta("jump_n"):
+		(lay as Node).set_meta("jump_n", int((lay as Node).get_meta("jump_n", 0)) + 1)
+
+# the book a landing waits on, held weakly across its awaits (a book closed meanwhile is freed: null then, never a
+# freed object handed to the typed helpers); null too when a newer jump took over or the book is closing
+static func _book_at(w: WeakRef, n: int) -> Control:
+	var b := w.get_ref() as Control
+	if b == null or not _jump_live(b, n):
+		return null
+	return b
+
+# a card sheet he opened himself sits over the book (not one that is closing)
+static func _sheet_over(book: Control) -> bool:
+	var host := book.get_parent()
+	if host == null:
+		return false
+	for i in range(book.get_index() + 1, host.get_child_count()):
+		var c := host.get_child(i)
+		if String(c.name).begins_with("CardDetail") and not c.is_queued_for_deletion() and not c.has_meta("closing"):
+			return true
+	return false
 
 # the card s tile (or its evolution row) in the open sub-tab
 static func _spot(book: Control, id: String) -> Control:
@@ -840,14 +905,18 @@ static func _spot(book: Control, id: String) -> Control:
 		return null
 	return body.find_child(("Recipe_" if Cards.FUSIONS.has(id) else "Tile_") + id, true, false) as Control
 
-static func _land(book: Control, id: String, n: int, on_land: Callable) -> void:
+static func _land(w: WeakRef, id: String, n: int, on_land: Callable) -> void:
+	var book := _book_at(w, n)
+	if book == null:
+		return
 	var tree := book.get_tree()
 	if tree == null:
 		return
 	# two frames: the sub-tab is filled and its scroll memory has put the list back; the glide starts from there
 	await tree.process_frame
 	await tree.process_frame
-	if not _jump_live(book, n):
+	book = _book_at(w, n)
+	if book == null:
 		return
 	var spot := _spot(book, id)
 	if spot == null:
@@ -857,7 +926,8 @@ static func _land(book: Control, id: String, n: int, on_land: Callable) -> void:
 		(sc as KineticScroll).ensure_visible(spot, 28.0, true)
 	ring(spot)
 	await tree.create_timer(JUMP_OPEN_S).timeout
-	if not _jump_live(book, n) or not is_instance_valid(spot):
+	book = _book_at(w, n)
+	if book == null or not is_instance_valid(spot) or _sheet_over(book):
 		return
 	var ctx: Dictionary = book.get_meta("ctx")
 	_seen(ctx, id, spot)

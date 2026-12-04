@@ -6934,6 +6934,49 @@ func _check_card_jump() -> void:
 	await process_frame
 	var bodyc := book.get_meta("body") as Control
 	_expect(bodyc.find_child("Recipe_storm_volley", true, false) != null and bodyc.find_child("Go_*", true, false) == null, "card jump: the Evolutions tab's rows stay whole (no piece buttons)")
+	# the recipe pieces press like every other button of the book (UIKit.press_fx: sound, haptic, held-back squeeze)
+	for c in host.get_children():   # (the base card's landed sheet is still open)
+		if String(c.name).begins_with("CardDetail"):
+			UIKit.close_sheet(c)
+	await create_timer(0.5).timeout
+	var r2 :=HeroCards.detail(host, "storm_volley", ctx)
+	await process_frame
+	var go2 := (r2.layer as Control).find_child("Go_rapid_pulse", true, false) as Button
+	_expect(go2 != null and go2.has_meta("press_fx") and go2.find_child("Lit", false, false) != null, "card jump: a recipe piece has the house press (press_fx) and its lit edge")
+	# a tap on the ringed tile while the ring waits: his sheet opens, the landing does not open a second one on top
+	if go2 != null:
+		go2.pressed.emit()
+		await process_frame
+		await process_frame
+		await process_frame
+		var rt := book.find_child("Tile_rapid_pulse", true, false) as Button
+		_expect(rt != null and rt.get_node_or_null("JumpRing") != null, "card jump: (second jump) the tile wears the ring")
+		if rt != null:
+			rt.pressed.emit()
+		await create_timer(HeroCards.JUMP_OPEN_S + 0.25).timeout
+		var open_n := 0
+		for c in host.get_children():
+			if String(c.name).begins_with("CardDetail") and not c.has_meta("closing") and not c.is_queued_for_deletion():
+				open_n += 1
+		_expect(open_n == 1, "card jump: a tap on the ringed tile in the wait opens one sheet, not two (%d open)" % open_n)
+		for c in host.get_children():
+			if String(c.name).begins_with("CardDetail"):
+				UIKit.close_sheet(c)
+	# the book closed while the ring waits: the landing simply ends (the book is held weakly: no freed object in typed calls)
+	await create_timer(0.5).timeout
+	var r3 := HeroCards.detail(host, "storm_volley", ctx)
+	await process_frame
+	var go3 := (r3.layer as Control).find_child("Go_rapid_pulse", true, false) as Button
+	if go3 != null:
+		go3.pressed.emit()
+		await process_frame
+		book.queue_free()
+		await create_timer(HeroCards.JUMP_OPEN_S + 0.35).timeout
+		var late := 0
+		for c in host.get_children():
+			if String(c.name).begins_with("CardDetail") and not c.has_meta("closing") and not c.is_queued_for_deletion():
+				late += 1
+		_expect(late == 0, "card jump: a book closed in the wait opens no sheet (%d open)" % late)
 	host.queue_free()
 	await process_frame
 	Progress.write(keep)
