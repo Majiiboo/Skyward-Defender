@@ -129,6 +129,7 @@ func _initialize() -> void:
 	await _check_home_afk()      # (the far fight behind Home: never frozen, never shooting at nothing; one frame)
 	await _check_heroes_roster_and_forge_tab()   # (phone notes 4 Dec, items 5 and 7: waits for the Heroes page to build)
 	_check_research_levels()   # (levels inside nodes, RESEARCH-TREE-PLAN.md section 13, Rudy 2026-12-04)
+	_check_research_levels_review()   # (review of the levels: whole gain under every node, pips at every zoom)
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
 
@@ -6969,8 +6970,6 @@ func _check_store_numbers() -> void:
 	st.queue_free()
 	await process_frame
 	Progress.write(keep)
-# PHONE NOTES 2026-12-04 item 1: a finished research node is unmistakable (research_page.gd DONE_*): a green badge
-# bigger than the old 7-unit tick, still readable on the 0.35x overview, its green apart from the Support branch's
 # LEVELS INSIDE NODES (Rudy 2026-12-04, RESEARCH-TREE-PLAN.md section 13): how many levels, the wait of each, gains
 # that add up to the node and never read under +0.5%, prices that add up to the node's, one level a start (paid then,
 # nothing continues by itself), the next node opens only when ALL levels are done, old saves, rush per level, the page
@@ -7066,6 +7065,8 @@ func _check_research_levels() -> void:
 	var pg := FileAccess.get_file_as_string("res://research_page.gd")
 	_expect(pg.find("func _pips(") >= 0 and pg.find("\"Level %d of %d") >= 0 and pg.find("if st == \"done\":\n\t\t_done_badge(") >= 0, "levels: the page draws pips, says Level k of n, the done badge only when all levels are done")
 
+# PHONE NOTES 2026-12-04 item 1: a finished research node is unmistakable (research_page.gd DONE_*): a green badge
+# bigger than the old 7-unit tick, still readable on the 0.35x overview, its green apart from the Support branch's
 func _check_pn_research_done() -> void:
 	var RP = load("res://research_page.gd")
 	var dg: Color = RP.DONE_GREEN
@@ -7506,3 +7507,23 @@ func _check_heroes_roster_and_forge_tab() -> void:
 	_expect(not src.contains("\"res://forge.tscn\""), "Heroes: the Forge tab no longer jumps to forge.tscn")
 	_expect(String(Sources.GO_MERGE.get("tab", "")) == "NavGear" and int(Sources.GO_CRAFT.meta.gear_page) == 3, "Sources: 'Forge' lines open the Heroes page on its Forge tab")
 	Progress.write(keep)
+
+# LEVELS INSIDE NODES, review fixes (2026-12-04): the number under a node is its WHOLE gain whether it is open,
+# part-way or done (a next-level number in the same spot read as the node's total; each level's gain is on the
+# bench), and the level pips show at every zoom, never under PIP_R_MIN on screen, so a part-way node is seen on the
+# 0.35x overview too
+func _check_research_levels_review() -> void:
+	var RP = load("res://research_page.gd")
+	var pg: Control = RP.new()
+	var now := Research.now()
+	pg.set("_r", Research.read({"stage_unlocked": 30, "research_tree": {"done": ["R", "D1", "X1"], "lv": {"W1": 2}, "active": "", "done_at": now}}))
+	for id in ["W1", "D1", "D2"]:
+		var want := Research.gain_pct(float(Research.node_gain(String(id)).amt))
+		var got := String(pg.call("_gain_short", id))
+		_expect(got == want, "levels review: under %s the whole gain %s (%s)" % [id, want, got])
+	var rr: Dictionary = pg.get("_r")
+	_expect(Research.levels_done(rr, "W1") == 2 and String(pg.call("_gain_short", "W1")) != Research.gain_pct(Research.level_gain("W1", 3)), "levels review: a part-way node does not show its next level's gain")
+	pg.free()
+	_expect(float(RP.PIP_R_MIN) >= 3.0 and float(RP.PIP_R) * 0.75 >= 3.5 and float(RP.PIP_R) * 0.35 < float(RP.PIP_R_MIN), "levels review: a pip at least 6 px across on the overview, 7 px at 0.75x")
+	var code := FileAccess.get_file_as_string("res://research_page.gd")
+	_expect(code.find("st != \"dark\" and r >= ") < 0, "levels review: the pips are not hidden when zoomed out")

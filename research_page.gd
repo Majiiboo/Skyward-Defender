@@ -45,6 +45,8 @@ const DONE_GREEN := Color(0.13, 0.86, 0.33)       # the rim, the words
 const DONE_FILL := Color(0.07, 0.66, 0.25)        # the badge (a white check reads on it)
 const DONE_BADGE := 12.0                          # the badge's radius in world units ...
 const DONE_BADGE_MIN := 6.5                       # ... never under this on screen (the zoomed-out overview)
+const PIP_R := 4.8                                # a level pip's radius in world units (7 px across at 0.75x) ...
+const PIP_R_MIN := 3.0                            # ... never under this on screen: the 0.35x overview still shows part-way nodes
 const BENCH_STRIP := 88.0         # the collapsed bench's height (above the safe area)
 
 var d := {}
@@ -1049,7 +1051,7 @@ func _draw_node(id: String, p: Vector2, z: float, breathe: float) -> void:
 		_lock(p + Vector2(r * 0.62, r * 0.62), z)
 	if st == "done":
 		_done_badge(p + Vector2(r * 0.7, -r * 0.7), z, fade)
-	var pips := Research.node_levels(id) > 1 and st != "locked" and st != "dark" and r >= 14.0
+	var pips := Research.node_levels(id) > 1 and st != "locked" and st != "dark"   # at every zoom (review: hidden on the overview, a part-way node looked untouched)
 	if pips:
 		_pips(id, st, p + Vector2(0.0, r), z, col, fade)
 	# selected: a white ring
@@ -1089,21 +1091,21 @@ func _draw_node(id: String, p: Vector2, z: float, breathe: float) -> void:
 		if sub != "" and fs >= 9:
 			_canvas.draw_string(_tfont, Vector2(p.x - 90.0 * z, ty + fs + 2.0 * z), sub, HORIZONTAL_ALIGNMENT_CENTER, 180.0 * z, maxi(fs - 1, 8), sub_ink)
 
-# under a step node (only once it is open): done, its whole gain ("+2%"); open, its NEXT level's ("+0.5%")
+# under a step node (only once it is open): its WHOLE gain ("+5%"), the same number open, part-way and done (review:
+# a next-level number in the same spot read as the node's total); how far along it is shows in the pips, and each
+# level's own gain on the bench
 func _gain_short(id: String) -> String:
 	var g := Research.node_gain(id)
 	if not g.has("amt"):
 		return ""
-	if Research.is_done(_r, id):
-		return Research.gain_pct(float(g.amt))
-	return Research.gain_pct(Research.level_gain(id, Research.next_level(_r, id)))
+	return Research.gain_pct(float(g.amt))
 
 # A NODE'S LEVELS as pips on the foot of its rim (plan section 13): done ones filled (the branch colour; all green
 # once the node is done), the running one fills round with its timer (gold when ready), the rest dark with a rim
 func _pips(id: String, st: String, c: Vector2, z: float, col: Color, fade: float) -> void:
 	var n := Research.node_levels(id)
 	var dn := Research.levels_done(_r, id)
-	var pr := maxf(4.2 * z, 2.4)
+	var pr := maxf(PIP_R * z, PIP_R_MIN)
 	var gap := pr * 2.0 + maxf(3.5 * z, 2.0)
 	var x0 := c.x - gap * float(n - 1) * 0.5
 	for i in n:
