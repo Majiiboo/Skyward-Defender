@@ -3856,6 +3856,8 @@ func _update_bullets(delta: float) -> void:
 								if hq_blast:
 									_hq_n += 1
 								_hevo_count(b, sdmg * float(b.get("splash_share", 0.6)), o)   # the blast counts too (the damage list)
+								if b.has("sigx"):   # SIGNATURE POWERS: Orbit's harder round, its blast too (under the signature's row)
+									_lift(_sig_id, minf(sdmg * float(b.get("splash_share", 0.6)), maxf(float(o.hp), 0.0)) * (1.0 - 1.0 / float(b.sigx)))
 							o.hp -= (sdmg * float(b.get("splash_share", 0.6))) if _can_hurt(o) else 0.0
 							if _can_hurt(o):
 								o.hit_t = HIT_FLINCH_T   # the bugs caught in the blast flinch too
@@ -10245,7 +10247,7 @@ const SIGP_ROOK_T := 2.0          # ... running this long, at Volley's own 2.5x 
 const SIGP_ROOK_SHARE := 0.6      # ... = this share of his shots in it are the extra ones (1 - Volley's 0.4 interval)
 const SIGP_SPARKS_EVERY := 2.0    # SPARKS, Storm Coil: a small Overload this often ...
 const SIGP_SPARKS_N := 6          # ... leaping through this many of the nearest enemies ...
-const SIGP_SPARKS_DMG := 7.0      # ... each hit for this many hero shots (HERO_UNIT)
+const SIGP_SPARKS_DMG := 12.0     # ... each hit for this many hero shots (HERO_UNIT)
 const SIGP_FROST_BRITTLE := 0.35  # FROST, Absolute Zero: slowed or frozen enemies take this much more from his hits
 const SIGP_HOLLOW_ECHO := 0.35    # HOLLOW, Event Horizon: every shell that bursts bursts again a moment later, as wide,
                                   # hitting everything in it for this share of the shell's own hit (his Rift Specialty already drags enemies in)
@@ -10266,11 +10268,12 @@ const SIGP_TUNDRA_UP := 0.3        # ... and while the shell holds, his hits do 
 const SIGP_INK_R := 90.0          # INKWELL, Deep Ink: a coated enemy bursts when it dies: enemies within this far ...
 const SIGP_INK_DMG := 4.0         # ... take this many hero shots and are coated in turn (a chain)
 const SIGP_MIRAGE_DMG := 0.6      # MIRAGE, Fox Lights: a fox-fire copy flies beside him all fight, firing his shots at this share
-const SIGP_BLAZE_KILLS := 12      # BLAZE, Corona: every this many kills he roars by himself ...
-const SIGP_BLAZE_R := 230.0       # ... shoving, stunning and burning everything within this far ...
-const SIGP_BLAZE_STUN := 0.6      # ... stunned this long (not a boss) ...
-const SIGP_BLAZE_DMG := 15.0      # ... and hit for this many hero shots
-const SIGP_BLAZE_SHOVE := 40.0     # ... and shoved this far back up the sky (not a boss; his own Roar shoves 90)
+const SIGP_BLAZE_KILLS := 15      # BLAZE, Corona: every this many kills he roars by himself ...
+const SIGP_BLAZE_R := 900.0       # ... shoving, stunning and burning every enemy in the sky, like his Roar ...
+const SIGP_BLAZE_STUN := 0.4      # ... stunned this long (not a boss) ...
+const SIGP_BLAZE_DMG := 3.0       # ... and hit for this many hero shots
+const SIGP_BLAZE_BURN_T := 1.5    # ... and set burning this long (a light fire: 3% of its health a second, a boss 0.4%)
+const SIGP_BLAZE_SHOVE := 30.0     # ... and shoved this far back up the sky (not a boss; his own Roar shoves 90)
 var _sigp := ""                   # the hero whose signature power is live this fight ("" = none)
 var _sigp_t := 0.0                # its timer (Rook, Sparks, Ember, Tundra's regrowth)
 var _sigp_vol_t := 0.0            # Rook: what is left of the free Volley
@@ -10421,7 +10424,7 @@ func _sigp_hit(b: Dictionary, e: Dictionary, dmg: float) -> float:
 		"nyx":
 			if b.get("lucky", false):
 				add = dmg * SIGP_NYX_CRIT
-			if not _is_boss(e) and String(e.type) != "crate" and float(e.hp) - dmg - add > 0.0 and float(e.hp) - dmg - add < SIGP_NYX_LINE * float(e.hp_max):
+			if not _is_boss(e) and String(e.type) != "crate" and float(b.get("splash", 0.0)) <= 0.0 and float(e.hp) - dmg - add > 0.0 and float(e.hp) - dmg - add < SIGP_NYX_LINE * float(e.hp_max):
 				add = float(e.hp) - dmg + 1.0
 				if not _replaying:
 					_fx_add("impact", Vector2(e.pos), 34.0, 0.3, rng.randf() * TAU, 1.8, Heroes.element_color("nightmare"))
@@ -10501,10 +10504,10 @@ func _sigp_kill(e: Dictionary) -> void:
 				if o.type != "spore":
 					o["burn_by"] = _sig_id
 					o["burn_by_t"] = time_alive + 3.0
-					_ignite(o, 3.0, (0.004 if _is_boss(o) else 0.05) * float(o.hp_max))
+					_ignite(o, SIGP_BLAZE_BURN_T, (0.004 if _is_boss(o) else 0.03) * float(o.hp_max))
 			if not _replaying:
 				_hk_ab.append({"kind": "roar", "t": 0.6, "dur": 0.6})   # the Roar's own look
-				_fx_add("nova", soldier_pos, SIGP_BLAZE_R * 0.6, 0.5, 0.0, 2.4, Heroes.element_color("solar"))
+				_fx_add("nova", soldier_pos, 140.0, 0.5, 0.0, 2.4, Heroes.element_color("solar"))
 
 # on the fight layer (from _hevo_draw4): Tundra's ice shell
 func _sigp_draw() -> void:

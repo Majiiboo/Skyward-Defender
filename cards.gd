@@ -324,7 +324,7 @@ const FUSIONS := {
 	"sig_tundra": {"name": "Permafrost",    "parts": ["tundra_paw", "heavy_caliber"], "rarity": "fusion", "max": 1, "desc": "A ring of freezing cold", "stats": ["Ice shell blocks a hit; +30% while up", "The ring freezes enemies now and then", "Heavy shots freeze what they hit"]},
 	"sig_inkwell": {"name": "Deep Ink",     "parts": ["inkwell_stain", "aegis"], "rarity": "fusion", "max": 1, "desc": "A ring of ink around you", "stats": ["Coated enemies burst when they die", "Coated enemies cannot shoot (not bosses)"]},
 	"sig_mirage": {"name": "Fox Lights",    "parts": ["mirage_wisp", "seeker"], "rarity": "fusion", "max": 1, "desc": "A ring of fox fire around you", "stats": ["A fox-fire twin fires at 60%", "The ring sends wisps at enemies", "Each wisp jumps to a second enemy"]},
-	"sig_blaze":  {"name": "Corona",        "parts": ["blaze_fury", "point_blank"], "rarity": "fusion", "max": 1, "desc": "A blazing ring of pride", "stats": ["Every 12 kills: a free Roar", "+5% damage per enemy in the ring (up to +25%)", "Close hits set enemies alight"]},
+	"sig_blaze":  {"name": "Corona",        "parts": ["blaze_fury", "point_blank"], "rarity": "fusion", "max": 1, "desc": "A blazing ring of pride", "stats": ["Every 15 kills: a free Roar", "+5% damage per enemy in the ring (up to +25%)", "Close hits set enemies alight"]},
 }
 
 # AN OFFENSIVE CARD READS DIFFERENTLY PER WEAPON (agreed with Rudy 2026-11-13). Keyed by the shot
