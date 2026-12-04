@@ -13,7 +13,7 @@ const NOTES := [
 	["Recruit Beacons", "Open beacons for hero shards. One or ten at a time. Odds always shown."],
 	["Hero chips", "Fit chips on your hero for extra perks. More slots as he climbs stars."],
 	["Expedition 1", "Land on Quiet Threshold and travel its painted world."],
-	["Research tree", "The Lab is now one big tree. Pick your path, unlock keystones."],
+	["Research levels", "Lab nodes now have levels: short waits first, longer as you climb."],
 ]
 
 # a NEW player has never seen any build: he is not shown a list of changes (the first-hour review found
