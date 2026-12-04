@@ -1144,7 +1144,11 @@ func _buy(o: Dictionary) -> bool:
 	var dr := DroneData.read(sv)
 	match String(o.k):
 		"hero":
-			if Heroes.level_up(sv, h, hid):
+			# (2026-12-04 FIX, MEASURE-2026-12-04.md: since the hero part line, a hero level asks for Suit Patches / Servo
+			# Joints / Hero Cores. The test player only spent what drops had given him, never crafted the Hero Core that
+			# Lv.45+ asks for, and stood at Lv.45 from about day 80 to day 180. He now crafts what a level needs, as the
+			# weapon and the drone already did.)
+			if _obtain_all(Heroes.level_parts(Heroes.level(h, hid))) and Heroes.level_up(sv, h, hid):
 				sv["hero"] = Heroes.write(h)
 				_bump("upgrades")
 				return true
