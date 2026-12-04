@@ -1,0 +1,103 @@
+JOB 9: THE POWER CARDS IN "ACTION" STYLE
+
+Hi Luna! Rudy loves your Point Blank card picture ("STYLE - point blank"): it is not a still object, it is the object
+IN ACTION: the gun firing at a dramatic angle, a burst of fire, a spent shell flying out, sparks. Please repaint the
+other power card pictures in that same style: each card's object DOING its thing, with motion, light, sparks or energy,
+a bold angle, the same rich 3D painted look. The current picture of each card is in "references/current emblems" so you
+can see its idea; you can change the object or the angle if it makes a better action picture.
+
+Same rules: each picture on its own 1024 x 1024 canvas, plain black background, nothing touching an edge, nothing as
+dark as the background, the object filling about 80% of the canvas, readable when small (the card shows it about 90
+pixels wide). Painted colours. Exact file names below.
+
+Please do them in batches, 4 pictures per message, in this order.
+
+BATCH A: attack cards
+  - pic_rapid_pulse.png  "Rapid Pulse": Your gun fires faster
+  - pic_heavy_bolts.png  "Heavy Bolts": Bigger, hotter shots
+  - pic_burst_fire.png  "Burst Fire": Shots come out in bursts
+  - pic_piercing_rounds.png  "Piercing Rounds": Shots punch through enemies
+  - pic_chain_spark.png  "Chain Spark": Sparks leap from enemy to enemy
+  - pic_frost_rounds.png  "Frost Rounds": Icy shots slow what they hit
+  - pic_split_shot.png  "Split Shot": Extra shots fly out to the sides
+  - pic_seeker.png  "Seeker": Shots curve toward enemies
+  - pic_drone_barrage.png  "Drone Barrage": Your drone hits harder
+  - pic_overdrive.png  "Overdrive": Kills charge a burst of power shots
+  - pic_ricochet.png  "Ricochet": Shots bounce on to the next enemy
+  - pic_shrapnel.png  "Shrapnel": Enemies burst into shards when they die
+  - pic_hair_trigger.png  "Hair Trigger": Much faster fire, lighter shots
+  - pic_heavy_caliber.png  "Heavy Caliber": Much bigger hits, slower fire
+  - pic_killer_instinct.png  "Killer Instinct": Critical hits strike harder
+  - pic_far_reach.png  "Far Reach": Hit harder from far away
+  - pic_focus_fire.png  "Focus Fire": Steadier, harder shots
+
+BATCH B: defence, healing and utility cards
+  - pic_aegis.png  "Aegis": More health, wrapped in light
+  - pic_reinforced_hull.png  "Reinforced Hull": A tougher base, repaired now
+  - pic_shield_recharge.png  "Shield Recharge": The base shield mends itself
+  - pic_mirror_shell.png  "Mirror Shell": Your shots knock enemy fire back
+  - pic_core_overload.png  "Core Overload": The Core Pulse charges faster
+  - pic_field_medic.png  "Field Medic": The hero slowly heals
+  - pic_second_wind.png  "Second Wind": Cheat death once a run
+  - pic_magnet.png  "Magnet": Pickups fly to you from further
+  - pic_salvage.png  "Salvage": Enemies drop more coins
+  - pic_reflective_barrier.png  "Reflective Barrier": The shield strikes back
+  - pic_field_repairs.png  "Field Repairs": Kills patch up the shield
+  - pic_full_magazine.png  "Full Magazine": Hit harder while the shield holds
+  - pic_low_orbit_care.png  "Low Orbit Care": Heal close to the base
+  - pic_spiked_hull.png  "Spiked Hull": Enemies that ram the base get blasted
+  - pic_guard_wing.png  "Guard Wing": The Hangar guards the base
+  - pic_arc_tether.png  "Arc Tether": Fire faster close to the base
+  - pic_target_lock.png  "Target Lock": The first enemies of a wave are marked
+  - pic_coolant_vent.png  "Coolant Vent": Cold air around the base
+
+BATCH C: hero cards (each belongs to one hero; keep his colours)
+  - pic_frost_rounds.png  "Frost Rounds": Icy shots slow what they hit
+  - pic_rook_twin.png  "Twin Trigger": Every few shots fires a twin
+  - pic_sparks_weld.png  "Arc Weld": Shots arc to nearby enemies
+  - pic_frost_freeze.png  "Deep Freeze": Icy shots slow enemies down
+  - pic_hollow_phase.png  "Phase Bolts": Shots phase through enemies
+  - pic_nyx_mark.png  "Marked Prey": Sharper crits, more often
+  - pic_ember_burn.png  "Afterburn": Shots set enemies burning
+  - pic_orbit_sight.png  "Long Shot": Far-off enemies take more damage
+  - pic_gizmo_scrap.png  "Loose Screws": Stray bolts fly off to the side
+  - pic_tundra_paw.png  "Heavy Paw": Heavy shots shove enemies back
+  - pic_inkwell_stain.png  "Ink Stain": Ink makes enemies take more damage
+  - pic_mirage_wisp.png  "Fox Wisps": Wisps fly off to hunt enemies
+  - pic_blaze_fury.png  "Fury": Close-up enemies take more damage
+
+BATCH D: evolutions (two cards fused: the biggest, most spectacular pictures)
+  - pic_mirror_dome.png  "Mirror Dome": The shield's bolts bounce around
+  - pic_overhaul.png  "Overhaul": Overdrive repairs the base
+  - pic_arsenal_volley.png  "Arsenal Volley": The Armory doubles up your fire
+  - pic_mending_volley.png  "Mending Volley": Side shots heal you
+  - pic_bastion_rounds.png  "Bastion Rounds": Piercing shots push enemies away
+  - pic_carrier_strike.png  "Carrier Strike": The Hangar launches missiles
+  - pic_lightning_rod.png  "Lightning Rod": Lightning links you to the base
+  - pic_hunter_net.png  "Hunter Net": Marks pass from prey to prey
+  - pic_fallout.png  "Fallout": Shards carry fire and frost
+  - pic_storm_volley.png  "Storm Volley": A storm of bursts and sweeping bolts
+  - pic_railstorm.png  "Railshot": A burning beam straight up the sky
+  - pic_thunder_lance.png  "Thunder Lance": Lightning rods that zap everything near
+  - pic_flak_wall.png  "Flak Wall": A wall of flak hangs above you
+  - pic_gem_barrage.png  "Hunter Swarm": Hunters that latch on and drill
+  - pic_guardian_wing.png  "Guardian Wing": Two wingmen fly at your side
+  - pic_afterburner.png  "Afterburner": A trail of fire behind you
+  - pic_prism_shot.png  "Prism Shot": Bounces split like light
+  - pic_cluster_storm.png  "Cluster Storm": Shards that hunt and burst
+
+BATCH E: each hero's signature card
+  - pic_sig_rook.png  "Crossfire": A ring of energy around you
+  - pic_sig_sparks.png  "Storm Coil": A crackling coil around you
+  - pic_sig_frost.png  "Absolute Zero": A ring of deep cold
+  - pic_sig_hollow.png  "Event Horizon": A ring that drains enemies to feed you
+  - pic_sig_nyx.png  "Blood Moon": A ring that marks your prey
+  - pic_sig_ember.png  "Inferno": A ring of fire around you
+  - pic_sig_orbit.png  "Eclipse": A ring that pushes enemies away
+  - pic_sig_gizmo.png  "Scrap Halo": A whirl of scrap around you
+  - pic_sig_tundra.png  "Permafrost": A ring of freezing cold
+  - pic_sig_inkwell.png  "Deep Ink": A ring of ink around you
+  - pic_sig_mirage.png  "Fox Lights": A ring of fox fire around you
+  - pic_sig_blaze.png  "Corona": A blazing ring of pride
+
+Start with batch A. Thank you!
