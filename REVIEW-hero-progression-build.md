@@ -1,0 +1,327 @@
+# Hero progression: the build (HERO-PROGRESSION-PLAN.md, section 13)
+
+Balance is on hold (Rudy, 4 Dec): each step is built with the plan's first numbers, then checked to
+keep the game working. No balance runs, no retuning.
+
+---
+
+## Step 1: Rarity and stars are separate (4 Dec)
+
+**What changed for the player**
+- Each hero has a **rarity**: how rare he is to find. It never changes. The 12 heroes follow the plan's map:
+  Rook and Sparks Common; Patch, Tundra and Inkwell Uncommon; Orbit, Frost, Mirage and Blaze Rare;
+  Hollow and Nyx Epic; Ember Legendary.
+- **The star ladder shows only stars now:** gold ★ to ★★★★★, then "Red ★" to "Red ★★★★★". Common, Rare,
+  Mythic and the other rarity words no longer name a star. This applies to every place that showed a
+  star name: the hero page chip, the Level Up sheet, the Ascend moment, the drone's star chip, the
+  Specialty rule ("Unlocks at ★★★★★") and the "Raise any hero to 5 stars" achievement.
+- **The rarity frame:** each roster portrait has a ring in its rarity colour. It is a little bolder than
+  before (2.2 px, 90% opacity). The ring of the hero on duty stays cyan, and the hero you are looking
+  at stays white. The hero page shows two chips: his stars (gold or red), then "Rare hero" in the
+  rarity colour.
+- **Arrive-with stars:** Common and Uncommon heroes start at 1 star, Rare and Epic at 2, and Legendary at 3.
+  Every hero still starts at Lv.1.
+- **The rarity edge:** a rarer hero gets a small bonus to attack and health. It is largest when he arrives
+  and shrinks in a straight line to red 5: Uncommon 4 to 1%, Rare 7 to 2%, Epic 11 to 4%, Legendary 13 to 5%.
+  Common heroes get no edge. The edge is always smaller than the +20% element bonus. The power number
+  on the Heroes page and the ATK line include the edge.
+- **Nothing new on the fight screen.**
+
+**Old saves (plan section 12)**
+- The save version goes from 1 to 2. When a version-1 save loads (SaveIO._migrate -> Heroes.convert_stars), each hero's
+  saved star count is rewritten so that **his star stays the same**. This applies to every owned hero and to
+  every hero with a saved count. Orbit may gain a star: he now arrives at 2, where he used to start at 1.
+  Levels, shards, coins and the rest are left as they were. Saves without a hero block and new players
+  are not touched.
+- The converted save gets the marker `hp_convert: 1`. Step 2 gives the welcome part stock and step 5 gives
+  the one free open-10 to saves that carry it.
+- The old start steps are kept in `Heroes.OLD_GRADE` and are used only for this conversion.
+
+**In code**
+- heroes.gd: `RARITIES` replaces `GRADES` (name, colour, arrive star, edge, chip slots). ROSTER uses the key
+  `"rarity"` instead of `"grade"`. New functions: `rarity`, `rarity_key`, `rarity_name`, `rarity_color`, `arrive_star`,
+  `arrive_slots` (for step 6), `edge` and `convert_stars`. `tier()` = saved count + arrive star - 1. The edge is
+  applied in `stats()` (damage, hp) and in `power()`.
+- gates.gd: `step_name` returns the star text ("Red " in front of a red star). `step_color` is gold or red.
+  The old `STEP_NAMES` and `STEP_KEYS` are removed.
+- arsenal.gd `raw_star`, events.gd (weekly loadout kit), rewards.gd (the colour of a shard card now follows
+  rarity) and the tools (balance_sim, economy_check, modes_check, hero_check, range_dps) use the new calls.
+- save_io.gd: VERSION 2 and the conversion step.
+- smoke.gd: `_check_ascend` was rewritten to cover stars only, the rarity map, the arrive stars, the edge
+  numbers, that the edge stays under the element bonus, and that the edge reaches the fight. A new
+  `_check_star_convert` checks that every owned hero keeps his star across the load (Orbit the same or
+  higher), that the step runs only once, and that saves without heroes and new saves are left alone.
+
+**Checked**
+- Smoke: SMOKE OK. The motion lint ratchet is part of smoke and did not go up (no new tweens).
+- tools/dev/modes_check.gd: MODES OK, all 78 cases passed.
+- Captures at 480x1040 are in captures_review/hp1/. I made them from a version-1 test save that the game
+  converted when it loaded, and looked at each one:
+  - hero_page_frost.png: Frost keeps 3 stars (cap Lv.30). The chips read "★★★" and "Rare hero", and the
+    roster rings show the rarity colours.
+  - level_sheet_frost.png: the star chip "★★★" and the star track.
+  - level_sheet_nyx.png: Nyx keeps red 1 ("Red ★", cap Lv.60).
+  - ascend_moment_frost.png: three gold stars where the rarity name used to be.
+- What I noticed in the captures: the colour of the two chips is only a faint tint (that is how
+  UIKit.chip draws). The Rare blue ring is close to the cyan "on duty" ring. For the hero on duty, his rarity
+  shows only on the chip. Luna's rarity frames will fix this.
+- Not related to this step: capture.gd CAP_META="gear_hero=nyx" fails (script error "Nonexistent 'String'
+  constructor"). I captured Nyx with a save in which she is selected instead.
+
+**Not checked / left for later steps**
+- The rarity frame is a coloured ring drawn by the game. Luna's five rarity frames (brief 4) are not
+  painted yet. When they arrive they should replace the ring.
+- Hero chip slots by rarity are only stored (`arrive_slots`); they come with hero chips in step 6.
+- Shard unlocks, beacons, hero parts: steps 2 to 5. Heroes are still bought as before.
+- Balance: no runs. Arrive-at stars move some heroes down: Nyx, Mirage and Blaze start at 2 stars
+  instead of 4, Inkwell at 1 instead of 3, Ember at 3 instead of 4. These heroes are therefore weaker
+  on the day they are bought than they were. This follows the plan and is to be measured in step 8.
+- The drone page also shows its star chip as stars now. Drones keep their own "grade" (drone_data.gd);
+  the plan does not cover them.
+
+---
+
+## Step 2: The hero part line (4 Dec)
+
+**What changed for the player**
+- **Three new parts for heroes:** Suit Patch, Servo Joint and Hero Core (plan section 5).
+- **Hero levels ask for parts from Lv.5.** Levels 1 to 4 cost coins only. After that: Suit Patches, then Servo Joints
+  from Lv.25, then Hero Cores from Lv.45, in the plan's bands. To Lv.40 that is 45 Patches and 25 Servos. To Lv.100 it is
+  45 Patches, 95 Servos and 125 Cores. The coin prices did not change.
+- **The Level Up sheet** shows the parts of the next level as have / need chips under the perk, the same chips the
+  Ascend step uses. A chip is red when you are short, and a tap shows where to find the part. When parts are short the
+  gold button turns pale and the hint says "Collect what is in red". The LEVEL UP button on the hero page dims a
+  little when you are short of coins or parts, as it already did for coins.
+- **Hero stars ask for Hero Cores where they asked for Prime Coils** (1 at star 5 up to 6 at red 5). Prime Coils are
+  for weapons only now.
+- **Where the parts come from** (plan section 9, first numbers only):
+  - Campaign: about every other win pays a Suit Patch from stage 3. A boss stage always pays a Suit Patch and a Servo Joint.
+  - Elite: twice the Campaign drop.
+  - Expedition (the line's home): every prize pays Suit Patches, Servo Joints from expedition 3 and Hero Cores from 6.
+    The prize row on the expedition card now wraps onto a second line when it is long.
+  - Boss Rush: a Hero Core at every first-time milestone, shown on the prize track.
+  - Patrol: a slow trickle of Suit Patches from stage 3.
+  - Today's Mission: on Thursdays the middle step pays Suit Patches (and a Servo Joint from stage 25) in place of
+    Alloy. The other weekdays and lines come with step 3.
+  - Pods: a Suit Patch extra in the Uncommon Pod, 2 in the Epic Pod, a Servo Joint in the Legendary Pod.
+  - Forge: Servo Joint = 3 Suit Patches + 400 coins, Hero Core = 3 Servo Joints + 1 Void Core + 800 coins. No daily
+    limit, as the plan says. The Suit Patch from Alloy, which has a daily limit, comes with the other tier-1 recipes in step 3.
+  - "Where to find it" lists all of these, read from the same tables as the game.
+- **Nothing new on the fight screen.**
+
+**Old saves (plan section 12)**
+- The save version goes from 2 to 3. A save that step 1 brought over (it carries `hp_convert`) gets, once (`hp_stock`):
+  as many Hero Cores as the Prime Coils it holds (the Coils stay for weapons), plus the hero parts of the next 10 levels
+  of the highest-level hero it owns. A version 2 save without the mark, and a new player, get nothing.
+- Test (capture): a version 1 save with Rook at Lv.23 and 2 Prime Coils loaded with 14 Suit Patches, 11 Servo Joints,
+  2 Hero Cores and its 2 Coils. Version 3, marked once.
+- The welcome stock for the weapon, drone and building lines (also in section 12) comes with step 3. Step 3 is
+  where those lines change.
+
+**In code**
+- materials.gd: `suitpatch`, `servojoint`, `herocore` in KINDS / ORDER / LINES ("hero"); `hero_need(level)`;
+  the drops in `stage_drop` are rolled last, so the old draws keep their order (`HERO_PARTS_FROM`, `PATCH_CHANCE`);
+  two recipes.
+- heroes.gd: `level_parts`, `why_not_level`, `can_level`; `level_up` pays coins and parts through `Parts.pay`;
+  `welcome_parts` (the old-save stock).
+- gates.gd: the hero NEED row `coil` is now `herocore` (turrets keep coil).
+- goals.gd, battle.gd (`_loss_fix`), gear.gd (the hero page and the Level Up sheet) ask `can_level`, so nothing points
+  at a level that is short of parts.
+- patrol.gd, runs.gd (prize), bossrush.gd (mile_reward), modes.gd (the prize track shows the Core), store.gd (pod extras),
+  promotion.gd (`hero_day`, the `d` parameter of `daily_step_reward` / `daily_reward`), rewards.gd (KIND_RARITY),
+  sources.gd (Thursday line), run_map.gd (the prize row wraps), save_io.gd (VERSION 3).
+- smoke.gd: a new `_check_hero_line` covers names, icons, the bands and totals, a refused and a paid level, the star
+  price, the drops (stage 3 on, boss stages, Elite x2), Expedition, Boss Rush, Patrol, the Thursday mission, the
+  recipes and the old-save stock (given once, not to unmarked saves). The old Prime Coil star checks now read Hero Cores.
+  I also fixed a "+7%" in a step 1 smoke message, which printed a formatting error.
+
+**Checked**
+- Smoke: SMOKE OK (0 failures). The motion lint ratchet is part of smoke and did not go up (no new tweens).
+- tools/dev/modes_check.gd: MODES OK, all 78 cases passed.
+- economy_check, light player only (a quick check that nothing absurd happened, no tuning): stage 60 on day 42
+  (it was day 43 before), with the hero at Lv.37. There is no wall. At the end he holds 153 Suit Patches and 22 Servo
+  Joints. Suit Patches are plentiful with these first numbers, and Servo Joints are the part that runs short. This goes to step 8.
+  (The tool prints a compile error for store.gd: the `Motion` autoload is missing in a --script run. It happened before this step too, and the tool
+  ran on.)
+- Captures at 480x1040 in captures_review/hp2/, each looked at:
+  - level_short.png: Rook Lv.12 with 1 Suit Patch. The chip reads "1/2" in red, the button is pale, and the hint says
+    "Collect what is in red".
+  - level_oldsave.png: the converted version 1 save, Rook Lv.23. The chip reads "14/2" in green and LEVEL UP is live.
+  - hero_page_short.png: the hero page. LEVEL UP 770 is slightly paler because a part is short.
+  - forge_craft.png: the Craft grid now has 11 tiles in 4 columns, with Servo Joint and Hero Core added. It still fits.
+  - expedition_start.png: the prize row of expedition 1 with 5 Suit Patches. It fits on one line.
+  - bossrush_sheet.png: the prize track shows a Hero Core under each milestone.
+
+**Not checked / left for later**
+- **Luna's icons are not painted.** The stand-ins are icons/ic_pack (the metal block) for the Suit Patch, gear_on (the
+  helmet) for the Servo Joint and ui_heart for the Hero Core. The shield and the crystal heart were not used because
+  the Defence and Health rows on the same sheet already use them. The red heart reads a little like a life on the Boss
+  Rush track. When icons/mat_suitpatch.png, mat_servojoint.png and mat_herocore.png arrive, they replace the stand-ins
+  with no code change (Materials.icon).
+- The LEVEL UP button on the hero page still opens the sheet when parts are short (it already did when coins were
+  short). The red chip is on the sheet.
+- Store Supplies (parts for crystals), the weekly event shop and the real-money packs come in step 7. The Forge Suit
+  Patch recipe and the other lines' Today's Mission weekdays come in step 3.
+- The amounts are first numbers. Balance is on hold until step 8.
+- Not played by hand, not seen on a phone.
+
+---
+
+## Step 3: Parts start early, the Forge's tier-1 recipes (4 Dec)
+
+**What changed for the player**
+- **Weapon levels use only the weapon line now.** Alloy, Cells and Cores have left weapon prices. Scrap Barrels are
+  needed from Lv.5. A Focus Lens joins at Lv.15, and from Lv.20 a level takes Lenses only. A Prime Coil and an essence
+  are needed from Lv.25. A weapon to Lv.18 needs 23 Barrels and 3 Lenses. To Lv.30 it needs 27 Barrels, 25 Lenses and
+  5 Coils (plan section 5).
+- **Drone levels use only the drone line:** Rotors from Lv.5, a Gyro from Lv.10, Gyros and a Flight Core from Lv.15.
+  All levels together: 17 Rotors, 15 Gyros and 5 Flight Cores. Drone stars are unchanged.
+- **Buildings:** coins only up to Lv.4, then 10 / 20 / 40 / 70 / 110 / 160 Alloy, Cells from Lv.6 and Cores from Lv.8.
+  One building to Lv.10 costs 410 Alloy, 26 Cells and 3 Cores (it used to cost 63 Alloy, 10 Cells and 3 Cores). The
+  Research Lab is unchanged.
+- **Forge, Craft tab:** Scrap Barrel, Rotor and the new Suit Patch recipe are each made from 10 Alloy and 200 coins.
+  You can make 10 Barrels a day, 10 Rotors a day and 5 Suit Patches a day. The machine's screen shows "3 of 10 left
+  today", or "Back tomorrow" in red. When nothing is left, the gold button reads BACK TOMORROW. The tier-2 and tier-3
+  recipes have no limit.
+- **The Hero Shards recipe is gone.** Shards you already made stay. Shards will come from Recruit Beacons (step 5).
+- **The Forge's Merge tab now works for the base.** Before, it followed the next weapon level. Now its strip, its
+  reserve ("Keeps all your Alloy and Cells for the Shield Generator's next levels") and its gold button follow the
+  building to level next. That is the lowest building on the base. The Craft strip also shows the hero's next level
+  when he is short of parts for it, so the Suit Patch recipe gets its NEED tag.
+- **Today's Mission, middle step:** each part line now has a weekday. Monday pays Barrels (and a Lens from stage 25),
+  Tuesday Rotors (and a Gyro), Wednesday a large amount of Alloy and some Cells, and Thursday the hero line. The other
+  days pay Alloy as before. The "where to find it" lists name the day.
+- **A price pill now shows a material's picture.** Before, the Weapons page showed a bare red "2" for a Scrap Barrel.
+  This bug was older than this step, but until now it only showed from Lv.15.
+- Nothing new on the fight screen.
+
+**Old saves (plan section 12)**
+- The save version goes from 3 to 4. A save that step 1 converted (`hp_convert`) gets one welcome stock, given once
+  (`hp_stock2`). It holds the Scrap Barrels for the next 5 levels of its highest weapon, the Rotors for the next 5
+  drone levels, and the Alloy for the next 5 levels of its highest building. Levels are never touched, so power stays
+  the same.
+- A weapon reset now pays back at today's prices, in line parts. A weapon that was levelled with Alloy pays back Barrels.
+
+**In code**
+- materials.gd: `weapon_need` and `drone_need` are the whole parts price (no `Parts.need` on top). New: `welcome_lines`,
+  `daily_left` and `_count_daily`. Save: `forge_daily` {day, id: made}. `craft` refuses with "Back tomorrow".
+  `can_craft`, `craft_max` and `craft_many` respect the limit. The `suitpatch` recipe and the `"daily"` key were added,
+  and the `shards` recipe was removed.
+- base.gd: `LEVEL_PARTS` table, and `level_parts` returns a copy.
+- gear.gd: `_upgrade_text` and `_pay_upgrade` now take the parts dictionary itself, not a level. The weapon cost row and
+  drone_tab.gd were changed to match. arsenal.gd `refund` changed too. The old-weapon fold (`settle`) keeps the old
+  prices on purpose.
+- forge.gd: `_base_target_read`, `_base_need`, `_base_label` and `_bname`. Merge's `_reserve`, `_plan`, `_short_text`
+  and `_keep_text` read the base. The daily line is shown under the machine. hints.gd: the two guide lines were reworded.
+- promotion.gd: `line_day`, `LINE_DAYS` and `LINE_DAY_NAMES`. sources.gd: the recipe line gives "10 a day", and the
+  mission line gives the weekday.
+- parts.gd `icon`: materials use `Materials.icon`.
+- save_io.gd: VERSION 4.
+- Tools: economy_check (prices, the "needed by" table, and `forge_daily` in its day roll), balance_sim (weapon price),
+  and modes_check. modes_check's test saves now carry the current save version. Without it, every case ran the
+  old-save conversion and got a welcome stock, and the bounty reward check counted those extra Barrels.
+- smoke.gd: the new `_check_parts_early` covers:
+  - the bands and totals of all three lines;
+  - that no weapon or drone price holds Alloy, Cells or Cores, and that the page code holds no `Parts.need`;
+  - the recipes and their limits (6 at once refused, 5 made, the 6th refused, a new day resets the limit);
+  - that the shard recipe is gone;
+  - the weekday lines;
+  - the welcome stock (given once, and not to saves without the step-1 mark).
+
+  The Forge guide test now uses a base. The weapon reset test now expects Barrels.
+
+**Checked**
+- Smoke: SMOKE OK (0 failures). The motion lint ratchet did not go up (no new tweens).
+- tools/dev/modes_check.gd: MODES OK, 78 of 78. The first run failed 5 bounty cases. That was the save-version problem
+  in the tool described above, not a game bug.
+- economy_check, light player only (no tuning): stage 60 on day 43 (it was day 42 after step 2), hero Lv.37. No wall.
+  At the end he holds 81 Scrap Barrels, 1 Focus Lens, 92 Rotors, 4,942 Alloy and 1,203 Cells.
+- Captures at 480x1040 in captures_review/hp3/, each looked at:
+  - forge_merge.png: the strip reads "Shield Generator Lv.7 200/40, 10/2". The line under the machine says it keeps the
+    Alloy and Cells for the Shield Generator's next levels.
+  - forge_craft_barrel.png: "x2 Scrap Barrel / 3 of 10 left today". The weapon Lv.13 row reads Barrel 1/2 in red, and
+    the tile has a NEED tag.
+  - forge_craft_patch.png: "5 of 5 left today". There are 11 tiles. The third row sits just above the bottom button and
+    is not covered by it.
+  - weapon_page.png: the price row reads 4,900 coins and a red Scrap Barrel pill "2", now with its picture.
+  - base_pod.png: Armory Lv.8, LEVEL UP 15.7k coins, 110 Alloy, 8 Cells, 1 Core.
+  - drone_page.png: LEVEL UP 1,120 coins and 2 Rotors.
+
+**Not checked / left for later**
+- Balance: nothing was tuned. With these first numbers the light player ends with many spare Rotors and Barrels and
+  very few Lenses. Buildings now take about 5 times the Alloy, but Alloy still piles up. This goes to step 8.
+- The coin prices were not trimmed where parts were added (plan: step 8).
+- The daily limit counts by UTC day (`Progress.today()`), the same clock as the other daily counters.
+- Not played by hand, not seen on a phone. Luna's part icons are still stand-ins.
+
+---
+
+## Step 4: Heroes unlock with shards (4 Dec)
+
+**What changed for the player**
+- **Heroes are no longer bought.** Coins, parts and crystals no longer unlock a hero (Ember's "crystals only" is gone
+  too). A hero joins with **his own shards**: Common 40, Uncommon 50, Rare 75, Epic 100, Legendary 160 (plan section 7).
+  Shards of a hero you do not own wait for him. When he joins, any spare shards stay his and go toward his stars.
+- **The shard bar.** On the Heroes page, a locked hero shows a gold bar in place of the level bar: the shard picture,
+  the bar and "64 / 100". The gold UNLOCK button wakes up when the bar is full. A tap unlocks him without a confirm,
+  because his shards have no other use while he is locked. He goes on duty and the "A new hero joins you" moment shows
+  (the same moment the Store uses). In the roster, each locked face carries his shards as a gold arc on its ring. The ring
+  fills clockwise from the top, and the rarity ring under it is dimmed. A face whose shards are complete gets the red dot.
+- **Sparks stays the gift of the first boss** (stage 10), as before. He cannot be unlocked by shards before that.
+- **Day 30 of the 30-day track** now gives **50 shards of a hero you choose**, never a Legendary (decision 6). The sheet
+  lists the heroes you lack first, then your own. Each tile says what the pick does: "Joins your roster" (in gold) when
+  50 completes him, "59 / 75 shards" otherwise, or "50 of his shards" for a hero you own. When the 50 complete a hero, he
+  joins at once and the new-hero moment shows. He is not put on duty.
+- Home's goal line now reads "A new hero can join: Tundra" when a hero's shards are complete.
+- Shards of a hero you do not own come only from day 30 in this step. Recruit Beacons (step 5) are the main source.
+- Nothing new on the fight screen.
+
+**Old saves (plan section 12)**
+- The save version goes from 4 to 5. Heroes you own stay owned. Shards saved for a hero you do not own are set to 0.
+  Before this step only owned heroes could get shards, so this only clears strays.
+- **A 30-day track already started keeps "a hero you choose"** (Monthly.convert_keep). The save remembers how many
+  day-30 prizes it still owes as a whole hero (`month.keep`): any day-30 prizes already waiting, plus this round's
+  if day 30 is still ahead. Those prizes give a whole hero, any hero you lack (Ember too, as before). After that, day
+  30 gives 50 shards. A save with no track, or a track that has not started, is left alone.
+
+**In code**
+- heroes.gd: `UNLOCK_SHARDS`, `unlock_shards`, `unlock_fill`, `can_afford` / `can_afford_h` (shards, and not the gift
+  hero before stage 10). `unlock(save, h, id, duty = true)` pays shards. `gain_shards(save, h, id, n)` adds shards and
+  lets the hero join when they complete him (for day 30 now, and the beacons of step 5). `convert_unlocks` handles the
+  old-save step. `premium`, `crystal_price` and `parts_needed` are removed. The ROSTER `cost` / `crystals` keys stay,
+  unused.
+- monthly.gd: `HERO_SHARDS` 50 (was 40), `HERO_TOP_RARITY`, `keeps_hero`, `convert_keep`, and `month.keep` in the
+  state. The `options` / `claim` of day 30 changed, and the NAMES / TEXT of day 30 now say "Hero shards".
+- gear.gd: the roster arcs and dot, `_shard_bar`, and the locked hero's line and button. `_on_unlock` now unlocks with
+  shards and shows the moment. The crystal button is always hidden.
+- store.gd `_month_pick`: the line under each hero tile, and "joins" now follows `Monthly.keeps_hero`.
+- goals.gd (wording), save_io.gd (VERSION 5), economy_check (prints the shard prices; the hero crystal prices are gone).
+- smoke.gd: the hero buy checks and Ember's crystal check now test shard unlocks. `_check_monthly` covers day 30 shards
+  (no Legendary, no Sparks before the boss, heroes you lack first; an Uncommon joins, a Rare waits and then joins with 25
+  spare) and the old-track keep (once, then shards). The new `_check_shard_unlocks` covers the prices, `gain_shards`
+  (wait, join, spare shards, Rook stays on duty), Sparks never joining early, and the version 5 step (owned heroes and
+  their star and shards kept, stray shards cleared, track keep, runs once, a bare save untouched).
+
+**Checked**
+- Smoke: SMOKE OK (0 failures). The motion lint ratchet did not go up (no new tweens).
+- tools/dev/modes_check.gd: MODES OK, 78 of 78.
+- economy_check was not run: no coin, part or crystal price moved. The hero prices left coins and crystals, and the
+  tool's hero lines were updated to print shards.
+- Captures at 480x1040 in captures_review/hp4/ (made from captures_review/hp4/save.json), each looked at:
+  - hero_locked_nyx.png: Nyx (Epic) locked. The chips read "★★" and "Epic hero". The bar reads 64 / 100, and the
+    Unlock button is dark. The roster arcs: Tundra full (gold, with the dot), Nyx at two thirds, Orbit and Hollow partly
+    full, Mirage a sliver, and heroes without shards with only the dim rarity ring.
+  - hero_ready_tundra.png: Tundra 50 / 50, the number in gold, and the gold Unlock button live.
+  - day30_pick.png: the day-30 sheet. "50 shards for the one you choose". Eleven tiles, no Ember. Hollow 70 / 100 and
+    Mirage 59 / 75; Nyx, Orbit, Patch, Tundra and Inkwell "Joins your roster" in gold; Rook, Sparks and Cpt. Frost
+    "50 of his shards".
+- Seen in the captures: the "His element" guide covers the lower roster area. That is the first-visit guide from before
+  this step.
+
+**Not checked / left for later**
+- The unlock moment itself was not captured. It is the existing Moment ("A NEW HERO JOINS YOU"), the same as the Store's.
+- Between this step and step 5, the only way to new heroes is day 30, plus Sparks at stage 10. That follows the build
+  order. The beacons come next.
+- Luna's rarity frames are still not painted. The shard arc sits on the code-drawn ring. Her frames should leave
+  room for it, or carry their own shard bar.
+- Not played by hand, not seen on a phone.

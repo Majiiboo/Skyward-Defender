@@ -40,16 +40,16 @@ const KEY_CHESTS := {
 	"u": {"name": "Uncommon Pod", "color": "rare", "key": "key_u", "crystals": 40, "free": true, "icon": "ic_chest_u", "pity": POD_COUNTER["u"],
 		"pity_text": "an Epic find", "pity_reward": {"key_e": 1, "core": 1, "ess": 1, "gear": "epic"},
 		"rolls": [[45, {"coins": 600}], [22, {"alloy": 6}], [15, {"cell": 2}], [12, {"barrel": 1, "rotor": 1}], [6, {"cell": 3}]],   # (no crystals in the Uncommon Pod: day one is a sure 60, REVIEW-pods.md)
-		"extra_n": 2, "extras": [{"coins": 150}, {"coins": 250}, {"alloy": 2}, {"barrel": 1}, {"rotor": 1}]},
+		"extra_n": 2, "extras": [{"coins": 150}, {"coins": 250}, {"alloy": 2}, {"barrel": 1}, {"rotor": 1}, {"suitpatch": 1}]},
 	# EPIC PODS ARE EARNED ONLY (2026-12-02, REVIEW-economy-2.md): "crystals" 0 = no crystal open; only an Epic
 	# Keycard opens it (boss first clears, Elite, the event track, the free season track, star chests, the counter)
 	"e": {"name": "Epic Pod", "color": "epic", "key": "key_e", "crystals": 0, "free": false, "icon": "ic_chest_e", "pity": POD_COUNTER["e"],
 		"pity_text": "a Legendary find", "pity_reward": {"core": 3, "ess": 3, "gear": "legendary", "crystals": 150},
 		"rolls": [[32, {"coins": 2500}], [24, {"cell": 5}], [16, {"core": 1}], [16, {"ess": 1}], [12, {"crystals": 80}]],
-		"extra_n": 3, "extras": [{"coins": 600}, {"coins": 900}, {"alloy": 5}, {"cell": 1}, {"rotor": 2}, {"barrel": 2}]},
+		"extra_n": 3, "extras": [{"coins": 600}, {"coins": 900}, {"alloy": 5}, {"cell": 1}, {"rotor": 2}, {"barrel": 2}, {"suitpatch": 2}]},
 	"l": {"name": "Legendary Pod", "color": "legendary", "key": "", "crystals": 300, "free": false, "icon": "ic_chest_l", "pity": 0,
 		"rolls": [[38, {"coins": 6000, "core": 2}], [30, {"ess": 3}], [22, {"gear": "legendary"}], [10, {"crystals": 400}]],
-		"extra_n": 4, "extras": [{"coins": 1500}, {"coins": 2200}, {"cell": 3}, {"core": 1}, {"lens": 1}, {"alloy": 10}]},
+		"extra_n": 4, "extras": [{"coins": 1500}, {"coins": 2200}, {"cell": 3}, {"core": 1}, {"lens": 1}, {"alloy": 10}, {"servojoint": 1}]},
 }
 const CHEST_ORDER := ["u", "e", "l"]
 # the packs: the free part is claimable every `every` seconds; the paid part waits for billing
@@ -970,7 +970,7 @@ func _month_claim(mark: int, pick: String = "") -> void:
 # day 30 (their faces in a grid). "Later" keeps the prize waiting.
 func _month_pick(mark: int, opts: Array) -> void:
 	var heroes: bool = mark == Monthly.DAYS
-	var joins: bool = heroes and not Monthly.missing_heroes(d).is_empty()
+	var joins: bool = heroes and Monthly.keeps_hero(d)   # (a track started before shard unlocks: a whole hero)
 	var sub := "Fits any weapon"
 	if heroes:
 		sub = "Joins your roster" if joins else "%d shards for the one you choose" % Monthly.HERO_SHARDS
@@ -1010,7 +1010,7 @@ func _month_pick(mark: int, opts: Array) -> void:
 		UIKit.fit(nm)
 		if heroes:   # a face and the name under it
 			pic.texture = Rewards.hero_face(oid)
-			pic.custom_minimum_size = Vector2(0, 76)
+			pic.custom_minimum_size = Vector2(0, 76 if joins else 62)
 			var v := VBoxContainer.new()
 			v.set_anchors_preset(Control.PRESET_FULL_RECT)
 			v.offset_left = 6.0
@@ -1021,6 +1021,10 @@ func _month_pick(mark: int, opts: Array) -> void:
 			v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			v.add_child(pic)
 			v.add_child(nm)
+			if not joins:   # where his shards would stand: "55 / 75 shards", "Joins your roster", or his stars' shards
+				var sl := UIKit.label(String(o.text), 11, UIKit.GOLD if String(o.text) == "Joins your roster" else UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
+				UIKit.fit(sl)
+				v.add_child(sl)
 			b.add_child(v)
 		else:   # the chip in its colour, its name, what it does
 			pic.texture = UIKit.ic(String(Chips.def(oid).get("icon", "st_atk")), "st_atk")

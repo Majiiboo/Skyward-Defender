@@ -188,7 +188,7 @@ static func loadout(stage_n: int, th: Dictionary = {}) -> Dictionary:
 	var lo: Dictionary = th.loadout
 	var hid := String(lo.hero)
 	var lv := clampi(stage_n + KIT_LEVEL_PLUS, 8, 60)
-	var star := clampi(int(ceil(lv / 10.0)), Heroes.grade(hid), Gates.MAX_STAR)   # the step that allows that level
+	var star := clampi(int(ceil(lv / 10.0)), Heroes.arrive_star(hid), Gates.MAX_STAR)   # the step that allows that level
 	var wcap := int(Arsenal.CAPS[clampi(star, 1, Arsenal.CAPS.size()) - 1])
 	return {"hero": hid, "hero_level": lv, "star": star, "weapon_class": String(lo.weapon_class),
 		"weapon_level": clampi(stage_n / 3 + 2, 3, mini(wcap, GearData.MAX_LEVEL)), "base": Array(lo.base).duplicate(),
@@ -212,7 +212,7 @@ static func kit_save(real: Dictionary, stage_n: int) -> Dictionary:
 		h.owned.append(hid)
 	h.selected = hid
 	h.levels[hid] = int(k.hero_level)
-	h.tiers[hid] = maxi(int(k.star) - Heroes.grade(hid) + 1, 1)
+	h.tiers[hid] = maxi(int(k.star) - Heroes.arrive_star(hid) + 1, 1)
 	h.def[hid] = 1
 	h.ability[hid] = 0
 	h["wing"] = ""

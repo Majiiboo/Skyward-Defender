@@ -33,10 +33,10 @@ func _initialize() -> void:
 	_next()
 
 func _kit(hero: String, cls: String) -> Dictionary:
-	var star := maxi(3, Heroes.grade(hero))
+	var star := maxi(3, Heroes.arrive_star(hero))
 	return {"selected_stage": 20, "selected_elite": false, "stage_unlocked": 21, "coins": 1000, "crystals": 100, "auto_play": true, "pilot_xp": 0,
 		"energy": 30, "areas_briefed": [0, 1, 2, 3, 4, 5],
-		"hero": {"selected": hero, "owned": ["rook", hero], "levels": {hero: 20}, "def": {hero: 1}, "tiers": {hero: maxi(star - Heroes.grade(hero) + 1, 1)}, "shards": {}, "wing": "", "ability": {}},
+		"hero": {"selected": hero, "owned": ["rook", hero], "levels": {hero: 20}, "def": {hero: 1}, "tiers": {hero: maxi(star - Heroes.arrive_star(hero) + 1, 1)}, "shards": {}, "wing": "", "ability": {}},
 		"arsenal": {hero: {"equipped": cls, "owned": ["sidearm", "twin", "main", "heavy"], "levels": {cls: wl}}}}
 
 func _next() -> void:
