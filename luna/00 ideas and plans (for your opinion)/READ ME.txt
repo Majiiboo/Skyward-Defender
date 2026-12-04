@@ -1,0 +1,6 @@
+Luna, these are the current idea lists and plans for the game, copied here so you can read them.
+Rudy wants your honest opinion as a third voice: what you like, what you would change or drop, what is missing.
+BRAINSTORM-2026-12-04.md: a list of ideas across modes, customisation, store, quests, gameplay, long-term.
+CAMPAIGN-100-PLAN.md: taking the campaign from 60 to 100 stages with four new planets and enemy families (9 decisions open).
+HERO-PROGRESSION-PLAN.md and RESEARCH-TREE-PLAN.md: approved and already built.
+REVIEW-customisation.md and REVIEW-player-types.md: studies behind the ideas.
