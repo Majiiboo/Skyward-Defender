@@ -78,3 +78,89 @@ keep the game working. No balance runs, no retuning.
   on the day they are bought than they were. This follows the plan and is to be measured in step 8.
 - The drone page also shows its star chip as stars now. Drones keep their own "grade" (drone_data.gd);
   the plan does not cover them.
+
+---
+
+## Step 2: The hero part line (4 Dec)
+
+**What changed for the player**
+- **Three new parts for heroes:** Suit Patch, Servo Joint and Hero Core (plan section 5).
+- **Hero levels ask for parts from Lv.5.** Levels 1 to 4 cost coins only. After that: Suit Patches, then Servo Joints
+  from Lv.25, then Hero Cores from Lv.45, in the plan's bands. To Lv.40 that is 45 Patches and 25 Servos. To Lv.100 it is
+  45 Patches, 95 Servos and 125 Cores. The coin prices did not change.
+- **The Level Up sheet** shows the parts of the next level as have / need chips under the perk, the same chips the
+  Ascend step uses. A chip is red when you are short, and a tap shows where to find the part. When parts are short the
+  gold button turns pale and the hint says "Collect what is in red". The LEVEL UP button on the hero page dims a
+  little when you are short of coins or parts, as it already did for coins.
+- **Hero stars ask for Hero Cores where they asked for Prime Coils** (1 at star 5 up to 6 at red 5). Prime Coils are
+  for weapons only now.
+- **Where the parts come from** (plan section 9, first numbers only):
+  - Campaign: about every other win pays a Suit Patch from stage 3. A boss stage always pays a Suit Patch and a Servo Joint.
+  - Elite: twice the Campaign drop.
+  - Expedition (the line's home): every prize pays Suit Patches, Servo Joints from expedition 3 and Hero Cores from 6.
+    The prize row on the expedition card now wraps onto a second line when it is long.
+  - Boss Rush: a Hero Core at every first-time milestone, shown on the prize track.
+  - Patrol: a slow trickle of Suit Patches from stage 3.
+  - Today's Mission: on Thursdays the middle step pays Suit Patches (and a Servo Joint from stage 25) in place of
+    Alloy. The other weekdays and lines come with step 3.
+  - Pods: a Suit Patch extra in the Uncommon Pod, 2 in the Epic Pod, a Servo Joint in the Legendary Pod.
+  - Forge: Servo Joint = 3 Suit Patches + 400 coins, Hero Core = 3 Servo Joints + 1 Void Core + 800 coins. No daily
+    limit, as the plan says. The Suit Patch from Alloy, which has a daily limit, comes with the other tier-1 recipes in step 3.
+  - "Where to find it" lists all of these, read from the same tables as the game.
+- **Nothing new on the fight screen.**
+
+**Old saves (plan section 12)**
+- The save version goes from 2 to 3. A save that step 1 brought over (it carries `hp_convert`) gets, once (`hp_stock`):
+  as many Hero Cores as the Prime Coils it holds (the Coils stay for weapons), plus the hero parts of the next 10 levels
+  of the highest-level hero it owns. A version 2 save without the mark, and a new player, get nothing.
+- Test (capture): a version 1 save with Rook at Lv.23 and 2 Prime Coils loaded with 14 Suit Patches, 11 Servo Joints,
+  2 Hero Cores and its 2 Coils. Version 3, marked once.
+- The welcome stock for the weapon, drone and building lines (also in section 12) comes with step 3. Step 3 is
+  where those lines change.
+
+**In code**
+- materials.gd: `suitpatch`, `servojoint`, `herocore` in KINDS / ORDER / LINES ("hero"); `hero_need(level)`;
+  the drops in `stage_drop` are rolled last, so the old draws keep their order (`HERO_PARTS_FROM`, `PATCH_CHANCE`);
+  two recipes.
+- heroes.gd: `level_parts`, `why_not_level`, `can_level`; `level_up` pays coins and parts through `Parts.pay`;
+  `welcome_parts` (the old-save stock).
+- gates.gd: the hero NEED row `coil` is now `herocore` (turrets keep coil).
+- goals.gd, battle.gd (`_loss_fix`), gear.gd (the hero page and the Level Up sheet) ask `can_level`, so nothing points
+  at a level that is short of parts.
+- patrol.gd, runs.gd (prize), bossrush.gd (mile_reward), modes.gd (the prize track shows the Core), store.gd (pod extras),
+  promotion.gd (`hero_day`, the `d` parameter of `daily_step_reward` / `daily_reward`), rewards.gd (KIND_RARITY),
+  sources.gd (Thursday line), run_map.gd (the prize row wraps), save_io.gd (VERSION 3).
+- smoke.gd: a new `_check_hero_line` covers names, icons, the bands and totals, a refused and a paid level, the star
+  price, the drops (stage 3 on, boss stages, Elite x2), Expedition, Boss Rush, Patrol, the Thursday mission, the
+  recipes and the old-save stock (given once, not to unmarked saves). The old Prime Coil star checks now read Hero Cores.
+  I also fixed a "+7%" in a step 1 smoke message, which printed a formatting error.
+
+**Checked**
+- Smoke: SMOKE OK (0 failures). The motion lint ratchet is part of smoke and did not go up (no new tweens).
+- tools/dev/modes_check.gd: MODES OK, all 78 cases passed.
+- economy_check, light player only (a quick check that nothing absurd happened, no tuning): stage 60 on day 42
+  (it was day 43 before), with the hero at Lv.37. There is no wall. At the end he holds 153 Suit Patches and 22 Servo
+  Joints. Suit Patches are plentiful with these first numbers, and Servo Joints are the part that runs short. This goes to step 8.
+  (The tool prints a compile error for store.gd: the `Motion` autoload is missing in a --script run. It happened before this step too, and the tool
+  ran on.)
+- Captures at 480x1040 in captures_review/hp2/, each looked at:
+  - level_short.png: Rook Lv.12 with 1 Suit Patch. The chip reads "1/2" in red, the button is pale, and the hint says
+    "Collect what is in red".
+  - level_oldsave.png: the converted version 1 save, Rook Lv.23. The chip reads "14/2" in green and LEVEL UP is live.
+  - hero_page_short.png: the hero page. LEVEL UP 770 is slightly paler because a part is short.
+  - forge_craft.png: the Craft grid now has 11 tiles in 4 columns, with Servo Joint and Hero Core added. It still fits.
+  - expedition_start.png: the prize row of expedition 1 with 5 Suit Patches. It fits on one line.
+  - bossrush_sheet.png: the prize track shows a Hero Core under each milestone.
+
+**Not checked / left for later**
+- **Luna's icons are not painted.** The stand-ins are icons/ic_pack (the metal block) for the Suit Patch, gear_on (the
+  helmet) for the Servo Joint and ui_heart for the Hero Core. The shield and the crystal heart were not used because
+  the Defence and Health rows on the same sheet already use them. The red heart reads a little like a life on the Boss
+  Rush track. When icons/mat_suitpatch.png, mat_servojoint.png and mat_herocore.png arrive, they replace the stand-ins
+  with no code change (Materials.icon).
+- The LEVEL UP button on the hero page still opens the sheet when parts are short (it already did when coins were
+  short). The red chip is on the sheet.
+- Store Supplies (parts for crystals), the weekly event shop and the real-money packs come in step 7. The Forge Suit
+  Patch recipe and the other lines' Today's Mission weekdays come in step 3.
+- The amounts are first numbers. Balance is on hold until step 8.
+- Not played by hand, not seen on a phone.

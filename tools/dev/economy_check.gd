@@ -410,16 +410,16 @@ func _section_costs() -> void:
 		acc += Heroes.level_cost(lv)
 		if (lv + 1) % 10 == 0:
 			print("   to Lv.%3d: %9s coins in all (the last level %d)" % [lv + 1, _n(acc), Heroes.level_cost(lv)])
-	print("-- ASCEND, the rarity steps (Gates.need 'hero'): coins + his shards + essences of his element + Prime Coils; the door is a PILOT level")
+	print("-- ASCEND, the rarity steps (Gates.need 'hero'): coins + his shards + essences of his element + Hero Cores (were Prime Coils); the door is a PILOT level")
 	var tot := {"coins": 0, "shards": 0, "ess": 0, "coil": 0}
 	for star in range(2, Gates.MAX_STAR + 1):
 		var nd := Gates.need("hero", star, "ion")
 		tot.coins += int(nd.coins)
 		tot.shards += int(nd.shards)
 		tot.ess += int(nd.mats.get("ess_ion", 0))
-		tot.coil += int(nd.mats.get("coil", 0))
-		print("   %-10s (step %2d): %7s coins, %3d shards, %2d essences, %d coils; pilot Lv.%2d (%s pilot XP); cap Lv.%d, weapon cap Lv.%d  | so far: %s coins, %d shards, %d essences, %d coils" % [
-			Gates.step_name(star), star, _n(nd.coins), int(nd.shards), int(nd.mats.get("ess_ion", 0)), int(nd.mats.get("coil", 0)), Gates.door(star), _n(Turrets.xp_for_level(Gates.door(star))),
+		tot.coil += int(nd.mats.get("herocore", 0))
+		print("   %-10s (step %2d): %7s coins, %3d shards, %2d essences, %d Hero Cores; pilot Lv.%2d (%s pilot XP); cap Lv.%d, weapon cap Lv.%d  | so far: %s coins, %d shards, %d essences, %d Hero Cores" % [
+			Gates.step_name(star), star, _n(nd.coins), int(nd.shards), int(nd.mats.get("ess_ion", 0)), int(nd.mats.get("herocore", 0)), Gates.door(star), _n(Turrets.xp_for_level(Gates.door(star))),
 			Gates.level_cap("hero", star), int(Arsenal.CAPS[clampi(star, 1, Arsenal.CAPS.size()) - 1]), _n(tot.coins), tot.shards, tot.ess, tot.coil])
 	print("   ability upgrades: %s shards of his own (three, bought in order)" % str(Heroes.ABILITY_UP_COST))
 	print("-- HEROES TO UNLOCK (Heroes.ROSTER): the coin price, or the crystal price")

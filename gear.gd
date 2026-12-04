@@ -2298,7 +2298,7 @@ func _paint_hero() -> void:
 		_hero_line.text = "Lv.%d  ·  ATK +%d%%  ·  %s\n%s" % [lv, atk, hp_txt, next_ms]
 		var cost := Heroes.level_cost(lv)
 		var hcap := Heroes.level_cap(hero, id)   # capped by his star (Gates)
-		_level_btn.disabled = lv >= hcap or coins < cost
+		_level_btn.disabled = not Heroes.can_level(data, hero, id)
 		_level_btn.text = "MAX" if lv >= Heroes.MAX_LEVEL else (("Lv.%d cap\nnext star" % hcap) if lv >= hcap else "Level up\n%d coins" % cost)
 		var dcost := Heroes.def_cost(dl)
 		_def_btn.disabled = dl >= Heroes.MAX_DEF_LEVEL or coins < dcost
@@ -2474,7 +2474,7 @@ func _paint_hero_clean(id: String, own: bool) -> void:
 	if _level_box != null:   # below his cap: LEVEL UP with its price, the same price the sheet asks
 		_level_box.visible = not maxed and lv < cap
 		_level_cost.text = UIKit.num(0 if DevTools.on else Heroes.level_cost(lv))
-		_level_box.modulate.a = 0.85 if coins < Heroes.level_cost(lv) and not DevTools.on else 1.0   # short of it: a touch paler, as on the sheet
+		_level_box.modulate.a = 0.85 if not Heroes.can_level(data, hero, id) else 1.0   # short of coins or hero parts: a touch paler, as on the sheet
 	if _level_btn.text == "" and (_level_box == null or not _level_box.visible):
 		_level_btn.text = "LEVEL UP"
 	UIKit.dot(_level_btn, can_ascend)
@@ -4043,12 +4043,22 @@ func _lvl_refresh(pop: bool) -> void:
 		perk_t.add_theme_color_override("font_color", UIKit.GOLD)
 		perk_s.text = String(ms.get("text", ""))
 		var cost := 0 if DevTools.on else Heroes.level_cost(lv)
+		# THE HERO PARTS this level asks for (HERO-PROGRESSION-PLAN.md section 5): from Lv.5, as have / need chips
+		# under the perk (a tap: where to find it); the coins stay inside the gold button
+		var pn := Heroes.level_parts(lv)
+		var have := Parts.read(data)
+		_lv_ui.needs.visible = not pn.is_empty()
+		for k in pn:
+			var kk := String(k)
+			_lv_ui.needs.add_child(_need_chip(Materials.icon(kk), "%d/%d" % [int(have.get(kk, 0)), int(pn[k])], int(have.get(kk, 0)) >= int(pn[k]) or DevTools.on))
+			Sources.tap(_lv_ui.needs.get_child(_lv_ui.needs.get_child_count() - 1), kk)
+		var why := Heroes.why_not_level(data, hero, id)
 		go.text = ""
 		_lv_ui.go_cost.text = UIKit.num(cost)
 		_lv_ui.go_box.visible = true
-		_lv_ui.go_box.modulate.a = 0.85 if coins < cost else 1.0   # the kit turns the ink pale when disabled; 0.45 on top of dark ink was unreadable
-		go.disabled = coins < cost
-		hint.text = "Hold to keep levelling" if coins >= cost else "Not enough coins"
+		_lv_ui.go_box.modulate.a = 0.85 if why != "" else 1.0   # the kit turns the ink pale when disabled; 0.45 on top of dark ink was unreadable
+		go.disabled = why != ""
+		hint.text = "Hold to keep levelling" if why == "" else ("Not enough coins" if why == "Not enough coins" else "Collect what is in red")
 
 func _lvl_step() -> bool:
 	if not _on_level_up():

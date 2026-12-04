@@ -1700,14 +1700,14 @@ func _check_gates() -> void:
 	var n2 := Gates.need("hero", 2, "solar")
 	_expect(int(n2.coins) == 2000 and int(n2.shards) == 5 and int(n2.mats.get("ess_solar", 0)) == 0 and not n2.mats.has("coil"), "2 stars: 5 shards + 2,000 coins, no essence")
 	var n5 := Gates.need("hero", 5, "ion")
-	_expect(int(n5.shards) == 100 and int(n5.mats.get("coil", 0)) == 1 and int(n5.coins) == 80000, "5 stars: 100 shards + 20 essences + a Prime Coil + 80,000")
+	_expect(int(n5.shards) == 100 and int(n5.mats.get("herocore", 0)) == 1 and not n5.mats.has("coil") and int(n5.coins) == 80000, "5 stars: 100 shards + 20 essences + a Hero Core + 80,000")
 	var n10 := Gates.need("hero", 10, "ion")
-	_expect(int(n10.shards) == 350 and int(n10.mats.get("ess_ion", 0)) == 80 and int(n10.mats.get("coil", 0)) == 6, "red 5: 350 shards + 80 essences + 6 coils")
+	_expect(int(n10.shards) == 350 and int(n10.mats.get("ess_ion", 0)) == 80 and int(n10.mats.get("herocore", 0)) == 6, "red 5: 350 shards + 80 essences + 6 Hero Cores")
 	_expect(Gates.need_text(n2) == "5 shards + 2000 coins", "need text: " + Gates.need_text(n2))
 	_expect(Gates.need("drone", 2, "ion").mats.has("rotor") and Gates.need("drone", 3, "ion").mats.has("gyro") and Gates.need("drone", 4, "ion").mats.has("flightcore") and not Gates.need("turret", 2, "ion").mats.has("rotor"), "the drone line for drone stars, nothing of it for turrets")
 	_expect(Heroes.gate("nyx") == 0 and Heroes.gate_open({"stage_unlocked": 1}, "ember") and Turrets.gate("prism") == 0 and DroneData.gate("bat") == 0, "no stage gates anywhere")
 	# a hero: the level cap holds at Lv.10 until 2 stars
-	var s := {"stage_unlocked": 1, "pilot_xp": 0, "coins": 100000}
+	var s := {"stage_unlocked": 1, "pilot_xp": 0, "coins": 100000, "materials": {"suitpatch": 20}}   # (the hero line from Lv.5)
 	var h := Heroes.read(s)
 	for i in 25:
 		Heroes.level_up(s, h, "rook")
@@ -1959,7 +1959,7 @@ func _check_ascend() -> void:
 	var fs := s.duplicate(true)
 	fs.hero.selected = "frost"
 	var ratio := float(Heroes.stats(fs).damage) / float(Heroes.stats(s).damage)
-	_expect(absf(ratio - Gates.power_mult(2) * 1.07) < 0.002, "Frost hits +7% harder than his stars alone (x%.3f)" % ratio)
+	_expect(absf(ratio - Gates.power_mult(2) * 1.07) < 0.002, "Frost hits +7%% harder than his stars alone (x%.3f)" % ratio)
 	var st := Heroes.stats(s)
 	_expect(is_equal_approx(float(st.gem_xp), 1.15) and int(st.refreshes) == 0 and not bool(st.start_card), "Rook at 1 star: Gem XP +15%, no star power-ups yet")
 	h.tiers["rook"] = 2
@@ -2013,6 +2013,63 @@ func _check_star_convert() -> void:
 	_expect(not fresh.has("hero") and not fresh.has("hp_convert"), "an old save with no hero block is left alone")
 	var empty: Dictionary = SaveIO._migrate({})
 	_expect(empty.is_empty(), "a new player is left alone")
+	_check_hero_line()
+
+# THE HERO PART LINE (HERO-PROGRESSION-PLAN.md section 5, build step 2): Suit Patch, Servo Joint, Hero Core
+func _check_hero_line() -> void:
+	_expect(Array(Materials.LINES.hero) == ["suitpatch", "servojoint", "herocore"] and Materials.name_of("suitpatch") == "Suit Patch" and Materials.name_of("servojoint") == "Servo Joint" and Materials.name_of("herocore") == "Hero Core", "hero line: three named parts")
+	for k in Materials.LINES.hero:
+		_expect(Materials.ORDER.has(k) and Materials.icon(String(k)) != null and Rewards.KIND_RARITY.has(k), "hero line: %s is a material with a picture and a reward rarity" % String(k))
+	# the level prices: coins only to Lv.5, then the plan's bands and totals
+	var tot := {}
+	for l in range(1, 100):
+		var pn := Heroes.level_parts(l)
+		_expect(l >= 5 or pn.is_empty(), "hero Lv.%d: coins only" % l)
+		for k in pn:
+			tot[k] = int(tot.get(k, 0)) + int(pn[k])
+		if l == 39:
+			_expect(int(tot.get("suitpatch", 0)) == 45 and int(tot.get("servojoint", 0)) == 25 and not tot.has("herocore"), "to Lv.40: 45 Patches, 25 Servos (%s)" % str(tot))
+	_expect(int(tot.suitpatch) == 45 and int(tot.servojoint) == 95 and int(tot.herocore) == 125, "to Lv.100: 45 Patches, 95 Servos, 125 Cores (%s)" % str(tot))
+	_expect(Heroes.level_parts(5) == {"suitpatch": 1} and Heroes.level_parts(25) == {"suitpatch": 2, "servojoint": 1} and Heroes.level_parts(45) == {"servojoint": 3, "herocore": 1}, "hero level bands")
+	# a level from Lv.5 takes a Suit Patch; short of it, it is refused and says so
+	var s := {"coins": 100000, "pilot_xp": 0, "hero": {"selected": "rook", "owned": ["rook"], "levels": {"rook": 5}, "tiers": {}}}
+	var h := Heroes.read(s)
+	_expect(not Heroes.level_up(s, h, "rook") and Heroes.level(h, "rook") == 5 and int(s.coins) == 100000 and Heroes.why_not_level(s, h, "rook").begins_with("Short of"), "Lv.5 without a Suit Patch: refused, nothing paid (%s)" % Heroes.why_not_level(s, h, "rook"))
+	Materials.add(s, "suitpatch", 3)
+	_expect(Heroes.level_up(s, h, "rook") and Heroes.level(h, "rook") == 6 and int(Materials.read(s).suitpatch) == 2 and int(s.coins) == 100000 - Heroes.level_cost(5), "Lv.5 -> 6: one Suit Patch + its coins")
+	_expect(Heroes.why_not_level({"coins": 0}, h, "rook") == "Not enough coins", "short of coins: says coins first")
+	# the star prices: Hero Cores where Prime Coils were (heroes only)
+	_expect(Gates.need("hero", 6, "ion").mats.get("herocore", 0) == 2 and not Gates.need("hero", 6, "ion").mats.has("coil") and Gates.need("turret", 6, "ion").mats.has("coil"), "hero stars ask Hero Cores, not Prime Coils")
+	# where they drop: from stage 3, a sure Patch and a Servo on a boss stage, Elite twice
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	var early := 0
+	var mid := 0
+	for i in 200:
+		early += int(Materials.stage_drop(2, false, rng).get("suitpatch", 0))
+		mid += int(Materials.stage_drop(7, false, rng).get("suitpatch", 0))
+	_expect(early == 0 and mid > 40 and mid < 140, "Suit Patches from stage 3, about every other win (%d / %d in 200)" % [early, mid])
+	var bs := Materials.stage_drop(15, false, rng, false)
+	var be := Materials.stage_drop(15, true, rng, false)
+	_expect(int(bs.get("suitpatch", 0)) == 1 and int(bs.get("servojoint", 0)) == 1 and int(be.get("suitpatch", 0)) == 2 and int(be.get("servojoint", 0)) == 2, "boss stage: a Patch and a Servo, Elite twice")
+	_expect(int(Runs.prize(1).get("suitpatch", 0)) > 0 and int(Runs.prize(6).get("herocore", 0)) > 0 and int(Runs.PRIZE_LATE.get("herocore", 0)) > 0, "Expedition prizes pay the hero line")
+	_expect(int(BossRush.mile_reward(BossRush.MILE).get("herocore", 0)) == 1, "Boss Rush milestones pay a Hero Core")
+	_expect(float(Patrol.per_wave(2).get("suitpatch", 0.0)) == 0.0 and float(Patrol.per_wave(3).get("suitpatch", 0.0)) > 0.0, "Patrol trickles Suit Patches from stage 3")
+	var dsv := {"stage_unlocked": 30}
+	_expect(Promotion.hero_day(Promotion.HERO_WEEKDAY) and int(Promotion.daily_reward(dsv, Promotion.HERO_WEEKDAY).get("suitpatch", 0)) > 0 and not Promotion.daily_reward(dsv, Promotion.HERO_WEEKDAY + 1).has("suitpatch") and Promotion.daily_reward(dsv, Promotion.HERO_WEEKDAY + 1).has("alloy"), "Today's Mission: the hero line on Thursdays, Alloy the other days")
+	var sv := Materials.recipe("servojoint")
+	var hc := Materials.recipe("herocore")
+	_expect(Dictionary(sv.needs) == {"suitpatch": 3} and Dictionary(hc.needs) == {"servojoint": 3, "core": 1} and Materials.recipe("suitpatch").is_empty(), "Forge: Servo from 3 Patches, Core from 3 Servos + a Void Core (the Patch recipe waits for step 3)")
+	# OLD SAVES (plan section 12): Prime Coils -> as many Hero Cores (the Coils stay), the highest hero's next 10 levels in parts
+	var old := {"version": 1, "coins": 5, "materials": {"coil": 3}, "hero": {"selected": "rook", "owned": ["rook", "frost"], "levels": {"rook": 33, "frost": 12}, "tiers": {"rook": 4}}}
+	var d: Dictionary = SaveIO._migrate(old.duplicate(true))
+	var m := Materials.read(d)
+	_expect(int(d.get("hp_stock", 0)) == 1 and int(m.coil) == 3 and int(m.herocore) == 3 and int(m.servojoint) == 23 and int(m.suitpatch) == 0, "old save: 3 Coils kept + 3 Hero Cores, Rook's Lv.33-42 in parts: 23 Servos (%s)" % str(m))
+	var d2: Dictionary = SaveIO._migrate(d.duplicate(true))
+	var d3 := d.duplicate(true)
+	_expect(JSON.stringify(Materials.read(d2)) == JSON.stringify(m) and Heroes.welcome_parts(d3).is_empty(), "the welcome stock is given once")
+	var v2 := {"version": 2, "materials": {"coil": 2}, "hero": {"selected": "rook", "owned": ["rook"], "levels": {"rook": 8}}}
+	_expect(int(Materials.read(SaveIO._migrate(v2.duplicate(true))).herocore) == 0, "a version 2 save without the step-1 mark gets no stock")
 
 
 # the next goal on Home, the daily stage twists, hero abilities (2026-11-10)

@@ -28,6 +28,7 @@ const RANK := ["common", "uncommon", "rare", "epic", "legendary", "mythic"]
 const KIND_RARITY := {"coins": "common", "pilot_xp": "common", "crystals": "rare",
 	"alloy": "common", "cell": "uncommon", "core": "rare",
 	"barrel": "uncommon", "rotor": "uncommon", "lens": "rare", "gyro": "rare", "coil": "epic", "flightcore": "epic",
+	"suitpatch": "uncommon", "servojoint": "rare", "herocore": "epic",
 	"key_u": "uncommon", "key_e": "epic", "key_l": "legendary"}
 const SKIP := ["items", "pity", "lucky", "why", "text", "name", "materials", "shards", "gear", "id", "title"]
 

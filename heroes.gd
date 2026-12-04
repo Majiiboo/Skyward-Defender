@@ -645,14 +645,62 @@ static func can_evolve(h: Dictionary, id: String, save: Dictionary = {}) -> bool
 
 # ------------------------------------------------------------------ actions
 
+# THE HERO PART LINE (HERO-PROGRESSION-PLAN.md section 5, 2026-12-04): from Lv.5 a level also asks for hero
+# parts (Materials.hero_need: Suit Patch, Servo Joint, Hero Core) on top of its coins.
+static func level_parts(level: int) -> Dictionary:
+	return Materials.hero_need(level)
+
+# why the next level cannot be bought now ("" = it can): his star's cap, the coins, then the parts
+static func why_not_level(save: Dictionary, h: Dictionary, id: String) -> String:
+	var lv := level(h, id)
+	if lv >= level_cap(h, id):
+		return "Lv.%d cap" % level_cap(h, id)
+	if DevTools.on:
+		return ""
+	if int(save.get("coins", 0)) < level_cost(lv):
+		return "Not enough coins"
+	var pn := level_parts(lv)
+	if not Parts.has_all(Parts.read(save), pn):
+		return "Short of %s" % Parts.text(pn)
+	return ""
+
+# THE OLD-SAVE STEP OF THE HERO LINE (HERO-PROGRESSION-PLAN.md section 12, 2026-12-04; SaveIO._migrate v3, only for
+# a save brought over by step 1, "hp_convert"): the Prime Coils he holds become as many Hero Cores (the Coils stay,
+# weapons use them), and his highest hero gets the hero parts of his next 10 levels, so the line never stops him
+# the day it arrives. Once ("hp_stock"). Returns what was given.
+const WELCOME_LEVELS := 10
+static func welcome_parts(save: Dictionary) -> Dictionary:
+	if int(save.get("hp_stock", 0)) > 0:
+		return {}
+	var h := read(save)
+	var best := ""
+	for oid in h.owned:
+		if best == "" or level(h, String(oid)) > level(h, best):
+			best = String(oid)
+	var give := {}
+	if best != "":
+		var lv := level(h, best)
+		for l in range(lv, mini(lv + WELCOME_LEVELS, MAX_LEVEL)):
+			var pn := level_parts(l)
+			for k in pn:
+				give[k] = int(give.get(k, 0)) + int(pn[k])
+	var coils := int(Materials.read(save).get("coil", 0))
+	if coils > 0:
+		give["herocore"] = int(give.get("herocore", 0)) + coils
+	for k in give:
+		Materials.add(save, String(k), int(give[k]))
+	save["hp_stock"] = 1
+	return give
+
+static func can_level(save: Dictionary, h: Dictionary, id: String) -> bool:
+	return why_not_level(save, h, id) == ""
+
 static func level_up(save: Dictionary, h: Dictionary, id: String) -> bool:
 	var lv := level(h, id)
-	var cost := level_cost(lv)
-	if DevTools.on:
-		cost = 0   # dev mode: free
-	if lv >= level_cap(h, id) or int(save.get("coins", 0)) < cost:   # capped by his star (Gates)
+	if not can_level(save, h, id):   # capped by his star (Gates), short of coins or parts
 		return false
-	save["coins"] = int(save.get("coins", 0)) - cost
+	if not DevTools.on and Parts.pay(save, level_cost(lv), level_parts(lv), false) != "":   # (dev mode: free)
+		return false
 	h.levels[id] = lv + 1
 	return true
 

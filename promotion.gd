@@ -589,18 +589,28 @@ static func daily_steps(won: bool, hull_share: float, hp_lost: float) -> int:
 
 # what step i (0-2) pays; `streak` = the streak the win stands at (1-7), a crystal a day on the first step
 const DAILY_CRYSTALS := [3, 2]   # the Daily Challenge's crystals: its first step (plus the streak) and its third (were 6 and 4, REVIEW-pods.md)
-static func daily_step_reward(save: Dictionary, i: int, streak: int = 0) -> Dictionary:
+# `d` = the day (-1 = today): on a Thursday the middle step pays the HERO LINE in place of Alloy (HERO-PROGRESSION-PLAN.md
+# section 9, 2026-12-04: one line a day by weekday; the other lines follow with build step 3)
+static func daily_step_reward(save: Dictionary, i: int, streak: int = 0, d: int = -1) -> Dictionary:
 	var st := daily_stage(save)
 	match i:
 		0: return {"coins": 200 + 30 * st, "crystals": int(DAILY_CRYSTALS[0]) + clampi(streak, 0, STREAK_MAX)}
-		1: return {"alloy": 4 + st / 5}   # (was an Uncommon Keycard: Uncommon pods ran at 3 to 4 a day, REVIEW-pods.md)
+		1:
+			if hero_day(d):
+				return {"suitpatch": 3 + st / 10, "servojoint": 1} if st >= 25 else {"suitpatch": 3 + st / 10}
+			return {"alloy": 4 + st / 5}   # (was an Uncommon Keycard: Uncommon pods ran at 3 to 4 a day, REVIEW-pods.md)
 		_: return {"coins": 100 + 15 * st, "crystals": int(DAILY_CRYSTALS[1])}
 
+# Thursday (unix day 0 was a Thursday)
+const HERO_WEEKDAY := 0
+static func hero_day(d: int = -1) -> bool:
+	return posmod(day() if d < 0 else d, 7) == HERO_WEEKDAY
+
 # all three steps together, without the streak (what a clean first win pays; the economy check reads it)
-static func daily_reward(save: Dictionary) -> Dictionary:
+static func daily_reward(save: Dictionary, d: int = -1) -> Dictionary:
 	var out := {}
 	for i in 3:
-		var r := daily_step_reward(save, i)
+		var r := daily_step_reward(save, i, 0, d)
 		for k in r:
 			out[k] = int(out.get(k, 0)) + int(r[k])
 	return out
