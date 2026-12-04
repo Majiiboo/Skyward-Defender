@@ -11,9 +11,18 @@ class_name Chips
 # and behind a later stage. One of each per weapon; the two shapes never together.
 # A weapon nobody has touched wears its own chips by default (fitted), so nothing is lost.
 # Chips are chosen BEFORE a fight; power cards are picked DURING one.
-# Save: "chips" {owned: [ids], fit: {"<hero>:<class>": [id x3]}}.
+# Save: "chips" {owned: [ids], fit: {"<hero>:<class>": [id x4]}} (an old row of three reads with the fourth empty).
+#
+# THE CHIP SLOT (LONGEVITY-MAP.md item 3a, 2026-12-04): the three slots above fill with the weapon's own shape, its
+# capstone and the Specialty, so a general chip you bought almost never had a place. A FOURTH slot, CHIP_SLOT, opens at
+# weapon Lv.CHIP_SLOT_LEVEL and takes the general chips only (CHIPS), so a chip you earn always has a place. It is drawn
+# apart from the three (a round socket, gear.gd _chip_sockets). `slots(level)` still counts the three own-chip slots
+# (the ladder, the "chip slot opened" moment); `slot_open` / `open_slots` know the fourth.
 
 const SLOT_LEVELS := [10, 20, 30]
+const CHIP_SLOT := 3            # the fourth slot: general chips only
+const CHIP_SLOT_LEVEL := 10     # it opens with the first own slot (a named number for the balance pass)
+const SLOT_COUNT := 4
 const RATE := {"sidearm": 1.0, "twin": 1.0, "main": 3.0, "heavy": 0.4}
 const SPECIAL := "special"
 const OWN := ["shape2", "shape3", "cap"]          # the weapon's own chips
@@ -64,11 +73,26 @@ static func color(id: String) -> Color:
 static func cost(id: String) -> int:
 	return int(RARITY[rarity_of(id)].cost)
 
-# how many slots a weapon of this level has open
+# how many of the three own-chip slots a weapon of this level has open (the chip slot: slot_open / open_slots)
 static func slots(level: int) -> int:
 	var n := 0
 	for l in SLOT_LEVELS:
 		if level >= int(l):
+			n += 1
+	return n
+
+# the level a slot opens at (0-2 the own slots, CHIP_SLOT the chip slot)
+static func slot_level(slot: int) -> int:
+	return CHIP_SLOT_LEVEL if slot == CHIP_SLOT else int(SLOT_LEVELS[clampi(slot, 0, SLOT_LEVELS.size() - 1)])
+
+static func slot_open(level: int, slot: int) -> bool:
+	return slot >= 0 and slot < SLOT_COUNT and level >= slot_level(slot)
+
+# every open slot, the chip slot included
+static func open_slots(level: int) -> int:
+	var n := 0
+	for i in SLOT_COUNT:
+		if slot_open(level, i):
 			n += 1
 	return n
 
@@ -87,10 +111,12 @@ static func read(save: Dictionary) -> Dictionary:
 		var ft = raw.get("fit", {})
 		if ft is Dictionary:
 			for k in ft:
-				var row: Array = ["", "", ""]
+				var row: Array = ["", "", "", ""]
 				if ft[k] is Array:
-					for i in mini(ft[k].size(), 3):
+					for i in mini(ft[k].size(), SLOT_COUNT):
 						var id := String(ft[k][i])
+						if i == CHIP_SLOT and not CHIPS.has(id):
+							continue   # the chip slot takes general chips only
 						if id == SPECIAL or OWN.has(id) or out.owned.has(id):
 							row[i] = id
 				out.fit[String(k)] = row
@@ -101,7 +127,7 @@ static func owned(save: Dictionary, id: String) -> bool:
 
 # what a weapon wears before anyone has touched its slots: its own chips, newest shape first
 static func defaults(level: int) -> Array:
-	var out: Array = ["", "", ""]
+	var out: Array = ["", "", "", ""]
 	if level >= 20:
 		out[0] = "shape3"
 	elif level >= 10:
@@ -110,13 +136,15 @@ static func defaults(level: int) -> Array:
 		out[1] = "cap"
 	return out
 
-# the three slots of one weapon ("" = empty); a slot the level has not opened reads empty
+# the four slots of one weapon ("" = empty); a slot the level has not opened reads empty
 static func fitted(save: Dictionary, hid: String, cls: String, level: int) -> Array:
 	var c := read(save)
 	var k := Arsenal.key(hid, cls)
 	var row: Array = c.fit[k] if c.fit.has(k) else defaults(level)
-	var out: Array = ["", "", ""]
-	for i in mini(slots(level), 3):
+	var out: Array = ["", "", "", ""]
+	for i in SLOT_COUNT:
+		if not slot_open(level, i) or i >= row.size():
+			continue
 		var id := String(row[i])
 		if id == SPECIAL and not _special_ok(save, hid):
 			id = ""
@@ -211,12 +239,14 @@ static func why_not_have(save: Dictionary, hid: String, level: int, id: String) 
 
 # "" when this chip may go into that slot of that weapon
 static func why_not_fit(save: Dictionary, hid: String, cls: String, level: int, slot: int, id: String) -> String:
-	if slot < 0 or slot >= SLOT_LEVELS.size():
+	if slot < 0 or slot >= SLOT_COUNT:
 		return "No such slot"
-	if slot >= slots(level):
-		return "Weapon Lv.%d" % int(SLOT_LEVELS[slot])
+	if not slot_open(level, slot):
+		return "Weapon Lv.%d" % slot_level(slot)
 	if id == "":
 		return ""
+	if slot == CHIP_SLOT and not CHIPS.has(id):
+		return "Chips only"   # (the weapon's own chips and the Specialty go in the three slots)
 	var have := why_not_have(save, hid, level, id)
 	if have != "":
 		return have
@@ -273,8 +303,8 @@ static func shape(id: String) -> String:
 static func can_fill(save: Dictionary, hid: String, item: String, level: int) -> bool:
 	var cls := GearData.weapon_class(item)
 	var row: Array = fitted(save, hid, cls, level)
-	for i in slots(level):
-		if String(row[i]) != "":
+	for i in SLOT_COUNT:
+		if not slot_open(level, i) or String(row[i]) != "":
 			continue
 		for id in offered(save, hid, item):
 			if why_not_fit(save, hid, cls, level, i, String(id)) == "":

@@ -1381,6 +1381,7 @@ func _hq_ladder(hid: String) -> Control:
 		v.add_child(_hq_live(p, hid, lad[at] as Dictionary, own))
 		for i in range(at + 1, mini(at + 3, lad.size())):
 			v.add_child(_hq_next(lad[i] as Dictionary))
+	v.add_child(_hq_veteran(hid, at >= lad.size(), own))   # the ladder's top reward, honestly (LONGEVITY-MAP.md item 3e)
 	if not own:   # the way to him
 		var b := UIKit.teal_button("Unlock %s" % String(Heroes.ROSTER[hid].name), 14)
 		b.name = "UnlockHero"
@@ -1486,6 +1487,44 @@ func _hq_next(e: Dictionary) -> Control:
 	h.add_child(_reward_chips(e.reward, 13.0))
 	h.add_child(_pic(UIKit.ic("ui_padlock"), 14.0))
 	return h
+
+# THE VETERAN LOOK (LONGEVITY-MAP.md item 3e): the ladder's top reward, one quiet row under the steps. With Luna's
+# picture in (HeroQuests.veteran_tex): his veteran portrait, and once the ladder is done "Yours" with a dark Looks
+# button that opens his Looks drawer. Without it: his face as a dark shape and "Coming soon", never a stand-in.
+func _hq_veteran(hid: String, done: bool, own: bool) -> Control:
+	var art := HeroQuests.veteran_tex(hid)
+	var p := PanelContainer.new()
+	p.name = "VeteranLook"
+	var sb := UIKit.box(Color(0.06, 0.09, 0.15, 0.6), Color(UIKit.GOLD, 0.35 if art != null else 0.12), 14, 1)
+	sb.set_content_margin_all(8)
+	p.add_theme_stylebox_override("panel", sb)
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 10)
+	h.add_child(_pic_frame(art if art != null else Codex.hero_tex(hid), 40.0, Color(UIKit.GOLD, 0.5) if art != null else Color(0, 0, 0, 0)))
+	if art == null:
+		(h.get_child(0).get_child(0) as CanvasItem).modulate = Color(0.0, 0.0, 0.0, 0.55)   # his shape only: the look is not painted yet
+	var tv := VBoxContainer.new()
+	tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tv.alignment = BoxContainer.ALIGNMENT_CENTER
+	tv.add_theme_constant_override("separation", 2)
+	tv.add_child(UIKit.title("Veteran look", 13, UIKit.GOLD if art != null else UIKit.TEXT))
+	var sub := "Yours" if done and art != null else "Top quest reward"
+	tv.add_child(UIKit.label(sub, 11, UIKit.SOFT))
+	h.add_child(tv)
+	if done and art != null and own:
+		var b := UIKit.ghost_button("Looks", 12)
+		b.name = "VeteranLooks"
+		b.custom_minimum_size = Vector2(72, 40)
+		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		b.pressed.connect(func():
+			get_tree().root.set_meta("gear_page", 0)
+			get_tree().root.set_meta("gear_hero", hid)   # (gear.gd _ready opens on him; the Looks square is beside him)
+			UIKit.to_tab(self, "NavGear"))
+		h.add_child(b)
+	elif art == null:
+		h.add_child(UIKit.chip("Coming soon", UIKit.SOFT))
+	p.add_child(h)
+	return p
 
 # take his live step: pay, fly, the ladder card is built again in its place (the next step now live)
 func _claim_hq(card: Control, hid: String) -> void:

@@ -335,7 +335,7 @@ var _city: Array = []
 var _tex := {}
 var _gem_tex: Array[Texture2D] = []   # the four gem pictures by tier (_load)
 var _safe_top := 0.0              # notch / camera cutout height (SafeAreaMargin.top_inset)
-var _hp_lost := 0.0               # this stage (star objective 3: take no damage)
+var _hp_lost := 0.0               # this stage (star objective 3: lose under Promotion.UNTOUCHED_SHARE of his health; _hp_share)
 var _vacuum_t := 0.0              # > 0: every pickup flies to the pilot (wave end)
 var _wave_t := -1.0                # the wave timer: seconds left before the next wave comes anyway (-1 = not running)
 var _wave_t_max := 0.0             # its length on this stage (0 = no timer)
@@ -946,6 +946,7 @@ func _start_stage() -> void:
 	_ice_patches.clear()
 	_shard_q.clear()
 	_chips = chip_live.chips
+	_veteran_edge(gs)   # the Lv.95 milestone: his own chip, built in (LONGEVITY-MAP.md item 3c)
 	_chip_special = bool(chip_live.special)
 	_special_setup(sv, String(gs.get("hero", "rook")))   # his Specialty weapon, when earned
 	_wpn_dirty = true
@@ -5226,7 +5227,7 @@ func _end_run(won: bool) -> void:
 	# a weekly event fight: event points, win or lose (Events.points_for)
 	_event_points = 0
 	if event_run:
-		_event_points = Events.points_for(won, hull / maxf(hull_max, 1.0), _hp_lost)
+		_event_points = Events.points_for(won, hull / maxf(hull_max, 1.0), _hp_share())
 		Events.add_points(d, _event_points)
 		_write_save({"event": d.event, "event_tokens": int(d.get("event_tokens", 0))})   # the tokens too (they were never saved)
 	# a Boss Rush: coins for every boss down, the first full line of each length pays more (BossRush.finish)
@@ -5238,7 +5239,7 @@ func _end_run(won: bool) -> void:
 	_daily_reward = {}
 	_daily_res = {}
 	if daily:   # Today s Mission: three steps, each paid once a day, and the streak (Promotion.daily_finish)
-		_daily_res = Promotion.daily_finish(d, won, hull / maxf(hull_max * clampf(Promotion.fx(_mods, "hull_start"), 0.05, 1.0), 1.0), _hp_lost)
+		_daily_res = Promotion.daily_finish(d, won, hull / maxf(hull_max * clampf(Promotion.fx(_mods, "hull_start"), 0.05, 1.0), 1.0), _hp_share())
 		_daily_reward = _daily_res.reward
 		if int(_daily_res.steps) > 0:
 			_write_save({"mission": d.get("mission", {}), "daily_day": int(d.get("daily_day", -1)), "crystals": int(d.get("crystals", 0)), "materials": d.get("materials", {})})
@@ -5297,7 +5298,7 @@ func _end_run(won: bool) -> void:
 	# stars for the stage map = the 3 stage objectives (_objectives): cleared, base hull
 	# above half, the pilot untouched (dev172: HP instead of hearts; a hit is a hit)
 	if won and not elite and not _is_trial():
-		var got := 1 + (1 if hull >= hull_max * 0.5 else 0) + (1 if _hp_lost <= 0.0 else 0)
+		var got := 1 + (1 if hull >= hull_max * 0.5 else 0) + (1 if Promotion.untouched(_hp_share()) else 0)
 		var st = d.get("stars", {})
 		if typeof(st) != TYPE_DICTIONARY:
 			st = {}
@@ -5448,11 +5449,11 @@ func _build_ui() -> void:
 func _objectives(won: bool = false) -> Array:
 	var hull_ok := hull >= hull_max * 0.5 * (clampf(Promotion.fx(_mods, "hull_start"), 0.05, 1.0) if daily else 1.0)   # (Today s Mission: half of the hull he STARTED with)
 	if daily:   # the mission s three steps stand in for the stars
-		return [{"text": String(Promotion.DAILY_STEPS[0]), "state": "done" if won else "todo"}, {"text": String(Promotion.DAILY_STEPS[1]), "state": ("done" if won else "ok") if hull_ok else "fail"}, {"text": String(Promotion.DAILY_STEPS[2]), "state": ("done" if won else "ok") if hull_ok and _hp_lost <= 0.0 else "fail"}]
+		return [{"text": String(Promotion.DAILY_STEPS[0]), "state": "done" if won else "todo"}, {"text": String(Promotion.DAILY_STEPS[1]), "state": ("done" if won else "ok") if hull_ok else "fail"}, {"text": String(Promotion.DAILY_STEPS[2]), "state": ("done" if won else "ok") if hull_ok and Promotion.untouched(_hp_share()) else "fail"}]
 	return [
 		{"text": "Clear the stage", "state": "done" if won else "todo"},
 		{"text": "Keep the base hull above half", "state": ("done" if won else "ok") if hull_ok else "fail"},
-		{"text": "Take no damage", "state": ("done" if won else "ok") if _hp_lost <= 0.0 else "fail"},
+		{"text": "Lose under %d%% health" % roundi(Promotion.UNTOUCHED_SHARE * 100.0), "state": ("done" if won else "ok") if Promotion.untouched(_hp_share()) else "fail"},   # (was "Take no damage": LONGEVITY-MAP.md item 3b)
 	]
 
 # damage by source (dev199, from Rudy's Rogue Defense note): "hero", "drone" or a turret type;
@@ -15784,3 +15785,20 @@ func _hc_double_tap(main_nb: Dictionary) -> void:
 	tb.pos = Vector2(tb.pos) + Vector2(-10.0, 0.0)
 	tb["lane"] = 40
 	bullets.append(tb)
+
+# ==== KEEP THE PROMISES (LONGEVITY-MAP.md item 3, 2026-12-04) ====
+# The third star / Today's Mission step 3 / the event's +5 read the SHARE of his health lost in this fight (all he
+# lost, healed or not, over his full health), checked against Promotion.UNTOUCHED_SHARE (Promotion.untouched).
+func _hp_share() -> float:
+	return _hp_lost / maxf(pilot_hp_max, 1.0)
+
+# THE LV.95 VETERAN EDGE (Heroes.MILESTONE_TOP, VETERAN_CHIP): one more chip in his own style rides with the chips in
+# his weapon, half again as seldom as that chip fitted. The chip code above does the rest (its effect, its flash).
+func _veteran_edge(gs: Dictionary) -> void:
+	if float(gs.get("veteran", 0.0)) <= 0.0:
+		return
+	var id := Heroes.veteran_chip(_hero_id)
+	if not Chips.CHIPS.has(id):
+		return
+	var every := Chips.every(id, String(GearData.WEAPON_CLASS.get(weapon_id, "main")), _hero_id)
+	_chips.append({"id": id, "every": maxi(2, roundi(float(every) * Heroes.VETERAN_EVERY_K)), "veteran": true})

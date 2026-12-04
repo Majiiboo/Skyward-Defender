@@ -178,14 +178,14 @@ static func to_one(save: Dictionary) -> Dictionary:
 			if fit is Dictionary and fit.has(lk):
 				if fit[lk] is Array:
 					var row: Array = (fit[kk] as Array).duplicate() if fit.get(kk) is Array else Chips.defaults(best)
-					while row.size() < 3:
+					while row.size() < Chips.SLOT_COUNT:
 						row.append("")
 					for id in fit[lk]:
 						var sid := String(id)
 						if not Chips.CHIPS.has(sid) or row.has(sid):
 							continue
-						for i in mini(Chips.slots(best), 3):
-							if String(row[i]) == "":
+						for i in [0, 1, 2, Chips.CHIP_SLOT]:   # (the chip slot last: a chip that found no room before goes there now)
+							if Chips.slot_open(best, int(i)) and String(row[i]) == "":
 								row[i] = sid
 								break
 					fit[kk] = row

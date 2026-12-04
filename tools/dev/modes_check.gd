@@ -901,7 +901,7 @@ func _fight_over() -> void:
 		"event":
 			_special(after, su0, su1, kind)
 			var ev: Dictionary = after.get("event", {}) if after.get("event") is Dictionary else {}
-			var want: int = Events.points_for(won, b.hull / maxf(b.hull_max, 1.0), b._hp_lost)
+			var want: int = Events.points_for(won, b.hull / maxf(b.hull_max, 1.0), b._hp_share())
 			_expect(int(ev.get("points", 0)) == want and want > 0, "event points saved %d, the fight earned %d" % [int(ev.get("points", 0)), want])
 			_expect(int(ev.get("week", -1)) == Events.week(), "the event points are filed under week %d, this is week %d" % [int(ev.get("week", -1)), Events.week()])
 			_expect(int(after.get("event_tokens", 0)) == int(before.get("event_tokens", 0)) + want, "event tokens %d -> %d for %d points" % [int(before.get("event_tokens", 0)), int(after.get("event_tokens", 0)), want])
