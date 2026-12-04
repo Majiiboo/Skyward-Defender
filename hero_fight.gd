@@ -298,7 +298,7 @@ const LOOK_SETS := {
 		"body":    {"at": Vector2(520, 375), "pv": Vector2(0.475, 0.225)},
 		"helmet":  {"at": Vector2(515, 260), "pv": Vector2(0.505, 0.565)},
 		"flipper": {"at": Vector2(380, 455), "pv": Vector2(0.922, 0.479)},
-		"arm":     {"at": Vector2(690, 390), "pv": Vector2(0.193, 0.857), "rot": 0.65, "top_rot": 0.65, "skew": -0.65, "hand": 0.88},
+		"arm":     {"at": Vector2(690, 390), "pv": Vector2(0.193, 0.857), "rot": 0.65, "top_rot": 0.2, "skew": -0.65, "hand": 0.88},   # top_rot: the arm turned up behind the cannon (as painted the claw stuck out beside it)
 		"leg_l":   {"at": Vector2(440, 620), "pv": Vector2(0.695, 0.077)},
 		"leg_r":   {"at": Vector2(620, 620), "pv": Vector2(0.393, 0.1)},
 		"jets":    [Vector2(475, 545), Vector2(600, 545)],   # the two jetpack nozzles
@@ -373,15 +373,15 @@ const LOOK_SETS := {
 		"body":    {"at": Vector2(560, 560), "pv": Vector2(0.454, 0.129)},
 		"helmet":  {"at": Vector2(520, 450), "pv": Vector2(0.519, 0.555)},
 		"flipper": {"at": Vector2(490, 580), "pv": Vector2(0.768, 0.5)},
-		"arm":     {"at": Vector2(625, 565), "pv": Vector2(0.5, 0.5), "rot": 0.3, "top_rot": 0.3, "skew": -0.3, "hand": 1.071},   # his normal rifle angle; the patch hides under the wing
+		"arm":     {"at": Vector2(655, 550), "pv": Vector2(0.5, 0.5), "rot": 0.3, "top_rot": 0.3, "skew": -0.3, "hand": 1.071},   # his normal rifle angle; the patch hides under the wing; the rifle just outside the hood, as on his normal look
 		"leg_l":   {"at": Vector2(510, 700), "pv": Vector2(0.658, 0.063)},
 		"leg_r":   {"at": Vector2(630, 700), "pv": Vector2(0.391, 0.065)},
 		"jets":    [],
 		"splay": 0.0,                      # his legs are painted apart already
 		"top_scale": 1.01,                 # his normal picture is len 597
 		"extras": [
-			{"p": "wing_l", "at": Vector2(490, 590), "pv": Vector2(0.968, 0.296), "layer": "top", "kind": "wing", "side": -1.0, "amt": 0.8, "rot": 0.1},
-			{"p": "wing_r", "at": Vector2(615, 560), "pv": Vector2(0.056, 0.902), "layer": "top", "kind": "wing", "side": 1.0, "amt": 0.8, "rot": -0.1},
+			{"p": "wing_l", "at": Vector2(490, 590), "pv": Vector2(0.968, 0.296), "layer": "top", "kind": "wing", "side": -1.0, "amt": 0.8, "rot": 0.3},    # lifted a little, and the right one turned down to it: both spread up like his normal look
+			{"p": "wing_r", "at": Vector2(615, 560), "pv": Vector2(0.056, 0.902), "layer": "top", "kind": "wing", "side": 1.0, "amt": 0.8, "rot": 0.75},   # painted raised high (the left out flat): turned down to mirror the left
 		],
 	},
 	# Ember's Neon Runner (cut_skin_fight.gd ember_neon): green-violet head flame, leather jacket, wings and tail

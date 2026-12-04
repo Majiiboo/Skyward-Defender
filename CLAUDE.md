@@ -36,8 +36,9 @@ reviews are in the REVIEW-*.md files.
   The built-in browser cannot attach files: references reach her through luna/ on GitHub.
 - Skins: Skins.LINES (theme lines by folder name: any hero's skins/neon/ = Neon Runner); tools/cut_pose.gd cuts
   <id>_<look>[_<cw>]_pose/_portrait into the look's folder (tight key for black-on-black looks); tools/cut_skin_fight.gd
-  cuts a skin's fight pieces from Luna's one fight picture along polygons (Rook Neon measured; NOT wired: hero_fight.gd
-  needs per-look joint points, and the result must look right flying before it ships).
+  cuts a skin's fight pieces from Luna's one fight picture along polygons; hero_fight.gd LOOK_SETS holds each look's
+  joint points: all 12 Neon looks fly and fire in it (checked 2026-12-04, REVIEW-neonfight.md; tools/dev/look_sheet.gd
+  = a look next to the basic one in every move, tools/dev/look_fight.gd = a real AUTO fight in a look).
 - Bar icons: Luna's whole nav4 pictures in (whole-picture pop); her moving pieces go back to her (luna/3).
 
 ## Earlier (2026-12-02, late): pushed as dev449 (nav_crystal shader fixed: no return in fragment; all 12 poses + rook t3 pose; skins.gd Looks; nav4-ready nav_icon.gd + tools/cut_nav4.gd; then dev445: balance round 2: REVIEW-difficulty-2.md, BALANCE.md log; 4 hero poses; then dev442: name Starhold: Chibi Heroes via BuildInfo.GAME_*, Luna title/logo/icon, wording style + UIKit.stat_list, motion_fx.gd effects, hero grounding + pose slot (heroes/<id>/pose.png, tools/cut_pose.gd, hero_feet.gd), audits; earlier dev436: dev428 + bottom bar B, title.tscn first scene, SheetDrag drawers, motion pass, forge/elements guide, Luna art, economy-2, buildings-2, 10 bug fixes; BALANCE.md change log)
