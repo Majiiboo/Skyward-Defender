@@ -11,7 +11,7 @@ const NOTES := [
 	["Fuel", "Fights cost Fuel, the lightning bolt. Power is your hero's strength."],
 	["Next up", "One card shows what opens next. NEW marks what just did."],
 	["Every hero counts", "All twelve heroes hold their own, even at stage 60."],
-	["Clearer Store", "The daily gift and the 30-day track have their own cards."],
+	["Daily gifts", "Tap the gift card to see all 30 days. Every 7th day is a mystery pod."],
 	["After a loss", "The loss card shows what to level up, one tap away."],
 	["Many fixes", "Dozens of small bugs fixed all over the game."],
 ]

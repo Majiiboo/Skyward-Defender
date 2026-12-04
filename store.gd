@@ -641,7 +641,8 @@ func _fill_chests_clean() -> void:
 # THE DAILY GIFTS (Rudy 2026-12-03: "maybe we don't have to show even the 30-day track, but just daily gifts showing,
 # and if you click it, it goes into a full screen drawer ... the every 7-day is just like a pod, and then you'll find
 # out what you get"). ONE card: today's gift and the next three days. Today's cell claims it; a tap anywhere else on
-# the card opens the 30-day drawer (_gifts_drawer). Days 7, 14, 21, 28 and 30 show a MYSTERY POD (Monthly.mystery),
+# the card opens the 30-day drawer (_gifts_drawer). Days 7, 14, 21, 30 and every day of the week's big daily gift
+# show a MYSTERY POD (Monthly.mystery),
 # never what they pay, so the hero of day 30 is a surprise; claiming one opens a pod (_claim_today). A 30-day prize
 # left waiting (a choice put off with "Later") heads the row as its own pod with CLAIM. What each day pays, and when,
 # is unchanged (Progress.ATTEND + Monthly). (Until 2026-12-03 these were two cards: a 7-day gift row and a 30-day
@@ -711,7 +712,7 @@ func _gift_day(view: Dictionary, k: int, h: float, gold: bool = false, on_tap: C
 	var is_today: bool = k == int(view.today)
 	var ready: bool = is_today and bool(view.claimable)
 	var done: bool = k <= int(view.base)
-	var myst: bool = Monthly.mystery(k)
+	var myst: bool = Monthly.mystery(k, view)
 	var b := Button.new()
 	b.name = "GiftToday" if is_today else "GiftDay%d" % k
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -871,7 +872,8 @@ func _gifts_drawer() -> void:
 
 # today's daily gift: a plain day shows what it gave (the Rewards card); a mystery day opens a pod with everything
 # the day pays: its daily gift plus, on 7 / 21, the 30-day prize (keycards and coins; the Legendary pod's items), and
-# on 14 / 30, after the pod, the choice of an Epic chip / a hero (the surprise). Day 28 is its daily gift in a pod.
+# on 14 / 30, after the pod, the choice of an Epic chip / a hero (the surprise). A day of the week's big daily gift
+# (Monthly.mystery) is that gift in a pod.
 func _claim_today() -> void:
 	d = Progress.read()
 	var view := Monthly.round_view(d)
@@ -881,7 +883,7 @@ func _claim_today() -> void:
 	var got := Progress.claim_attend(d)   # (also the day on the 30-day track: Monthly.note_claim)
 	if got.is_empty():
 		return
-	if not Monthly.mystery(k):
+	if not Monthly.mystery(k, view):
 		Progress.write(d)
 		Rewards.card(self, "Daily gift", got, {"save": d})   # MEDIUM (rewards.gd; it plays the claim sound)
 		_fill()

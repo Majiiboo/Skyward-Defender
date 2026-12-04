@@ -335,17 +335,15 @@ static func _build(id: String) -> Array:
 			pool.append(rr[1])
 		if _any(pool, id) > 0:
 			# how THIS pod opens (2026-12-02: the Epic Pod opens by Epic Keycard only, never crystals)
-			var p_how: String = "one free a day, a Keycard or crystals" if bool(c.free) else ("an Epic Keycard" if int(c.crystals) <= 0 else "crystals, or day 21 of the 30-day gifts")
+			var p_how: String = "one free a day, a Keycard or crystals" if bool(c.free) else ("an Epic Keycard" if int(c.crystals) <= 0 else "crystals, or a mystery gift pod")
 			pods.append("%s: %s" % [String(c.name), p_how])
 	var pod_where := (" (with the %s picked on Home)" % String(_planets_weak(el)[0])) if is_ess and not pods.is_empty() else ""
 	for pl in pods:   # one line a pod, so each says how IT opens
 		add.call(String(pl) + pod_where, GO_PODS)
 	if _any(Progress.ATTEND, id) > 0:
 		add.call("The daily gift: a seven-day round in the Store", GO_PODS)
-	if _in(Monthly.KEYS_REWARD, id) > 0:
-		add.call("Day 7 of the 30-day gifts", GO_PODS)
-	if shards:
-		add.call("Day 30 of the 30-day gifts", GO_PODS)
+	if _in(Monthly.KEYS_REWARD, id) > 0 or shards:   # (never which day pays what: the pods are a surprise, giftsfix)
+		add.call("Mystery pods of the daily gifts (Store)", GO_PODS)
 	for p in store.PACKS_FREE:
 		if _in(p.free, id) > 0:
 			add.call("%s: free in Store, Offers" % String(p.name), GO_OFFERS)

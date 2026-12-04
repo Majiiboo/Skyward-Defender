@@ -38,8 +38,29 @@ From Rudy's notes on dev464 (S25 Ultra). Pictures: captures_review/gifts/ (480x1
   screen (cells grow to fill, up to 124 px).
 - The day 14 / 30 flow past the pod's COLLECT button was checked in parts (pod, then the pick sheet on its own),
   not as one tap-through.
-- An old save whose 7-day week is out of step with the 30-day count: its week's big gift (day 7 of the week)
-  can land on a plain-looking day; mystery days follow the 30-day count.
+- (Fixed after review, below: the week's big gift landing on a plain-looking day.)
 
 ## For Rudy
 - Should day 21 also show the Legendary pod (it opens Legendary)? Now it looks like the others on purpose.
+- Should the 7-day gift week restart at day 1 when a new 30 days starts? Then the pods would sit on days 7, 14,
+  21, 28 and 30 every round. It changes what days 29-30 pay, so it waits for your OK. (Now the pods follow the
+  big gift instead; see below.)
+
+## Fixed after review (giftsfix, 2026-12-03)
+Pictures: captures_review/giftsfix/ (480x1040).
+1. Pods drifted from the big gift after the first 30 days. The 7-day gift week runs on across rounds and 30 is
+   not a multiple of 7, so from round 2 on days 7, 14, 21 and 28 held the small day-2 gift (day 28's pod opened
+   a whole Epic pod show for 150 coins), while the big gift (500 coins + 15 crystals) showed openly on days 5,
+   12, 19 and 26. Now a day is a mystery pod when it holds a 30-day prize (7, 14, 21, 30) or the week's big
+   gift, whichever round it is (Monthly.mystery). The drawer and the claim use the same test. What each day
+   pays is unchanged. Round 2 example: pods on 5, 7, 12, 14, 19, 21, 26, 30; day 28 shows its 150 coins
+   (before_r2_drawer.png / after_r2_drawer.png, after_r2_day28.png). Smoke checks round 2: the pod days, and
+   that day 28 claims as a plain gift while a big-gift day opens a pod.
+2. "Where do I get this" gave the surprise away ("Day 30 of the 30-day gifts" for hero shards, "Day 7" for
+   Keycards, "day 21" for the Legendary pod). Now: "Mystery pods of the daily gifts (Store)" and "crystals, or
+   a mystery gift pod". No other player-facing text names a gift day's prize (searched for 30-day / Day 30 /
+   Day 7 of / day 21).
+3. What's New said "the 30-day track has its own card" (gone). Now: "Daily gifts: Tap the gift card to see all
+   30 days. Every 7th day is a mystery pod."
+
+Not checked: on the phone; the "where do I get this" sheet was checked by smoke text only, not by picture.

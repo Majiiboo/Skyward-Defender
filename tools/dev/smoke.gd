@@ -151,6 +151,56 @@ func _check_store_page() -> void:
 	await process_frame
 	golds = _gold_buttons(page)
 	_expect(golds.size() == 1 and String(golds[0].text) == "OPEN", "Store: then the first pod's OPEN, and only it (%d gold)" % golds.size())
+	# ROUND 2 OF THE 30 DAYS (giftsfix): the 7-day week runs on across rounds (30 is not a multiple of 7), so the big
+	# daily gift lands on other days; the mystery pods follow it. Round 2 with the week at its day 3: days 5, 12, 19,
+	# 26 (big gift) and 7, 14, 21, 30 (prizes) are pods, day 28 (the day-2 gift) is named
+	s["attend"] = {"day": 3, "last": Progress.today() - 1}
+	s["month"] = {"n": 30, "owed": []}
+	Progress.write(s)
+	st.set("d", Progress.read())
+	st.call("_fill")
+	st.call("_gifts_drawer")
+	await process_frame
+	var dr2: Node = st.get_node_or_null("GiftsDrawer")
+	var r2_ok := dr2 != null
+	var r2_pods: Array = []
+	if dr2 != null:
+		for k in range(2, 31):
+			var c: Node = dr2.find_child("GiftDay%d" % k, true, false)
+			if c == null:
+				r2_ok = false
+				continue
+			if String((c as Control).tooltip_text) == "":
+				r2_pods.append(k)
+		dr2.name = "GiftsDrawerOld"
+		dr2.queue_free()
+	_expect(r2_ok and r2_pods == [5, 7, 12, 14, 19, 21, 26, 30], "Store: round 2, the mystery pods follow the big daily gift (pods on %s)" % str(r2_pods))
+	await process_frame
+	# a mystery pod never opens a lone small gift: round 2 day 28 (the day-2 gift) is a plain claim, day 1 with the
+	# week's day 7 opens a pod
+	s["attend"] = {"day": 2, "last": Progress.today() - 1}
+	s["month"] = {"n": 27, "owed": []}
+	Progress.write(s)
+	st.set("d", Progress.read())
+	st.call("_claim_today")
+	var pod28 := false
+	for c in st.get_children():
+		if c is ChestReveal.Opening:
+			pod28 = true
+			c.name = "OldOpening"
+			c.queue_free()
+	s["attend"] = {"day": 7, "last": Progress.today() - 1}
+	s["month"] = {"n": 30, "owed": []}
+	Progress.write(s)
+	st.set("d", Progress.read())
+	st.call("_claim_today")
+	var pod1 := false
+	for c in st.get_children():
+		if c is ChestReveal.Opening and not c.is_queued_for_deletion():
+			pod1 = true
+			c.queue_free()
+	_expect(not pod28 and pod1, "Store: round 2, day 28's small gift is not a pod, the big gift on day 1 is (28: %s, 1: %s)" % [pod28, pod1])
+	await process_frame
 	# THE 30-DAY DRAWER (REVIEW-gifts.md): days 7, 14, 21, 28 and 30 are mystery pods (nothing named), the rest say
 	# what they pay; claiming day 7 opens a pod and pays exactly what it always did
 	s["attend"] = {"day": 7, "last": Progress.today() - 1}
