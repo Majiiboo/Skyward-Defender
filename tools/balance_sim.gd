@@ -495,7 +495,7 @@ func _build(bname: String, stage: int, hid: String, el: String, hl0: int, star0:
 	var budget := 0.0
 	for l in range(1, hl0):
 		budget += float(Heroes.level_cost(l))
-	for s in range(Heroes.grade(hid) + 1, star0 + 1):
+	for s in range(Heroes.arrive_star(hid) + 1, star0 + 1):
 		budget += float(Gates.need("hero", s, el).coins)
 	for l in range(1, wl0):
 		budget += float(GearData.upgrade_cost(l))
@@ -507,7 +507,7 @@ func _build(bname: String, stage: int, hid: String, el: String, hl0: int, star0:
 	var left: float = budget * (1.0 - float(wts.get("keep", 0.0)))
 	var spent := {"hero": 0.0, "weapon": 0.0, "base": 0.0, "drone": 0.0, "research": 0.0, "talents": 0.0}
 	var hl := 1
-	var star := Heroes.grade(hid)
+	var star := Heroes.arrive_star(hid)
 	var wl := 1
 	var base := _base_start(stage)
 	var drone := 1
@@ -599,7 +599,7 @@ func _auto_kit(d: Dictionary, stage: int) -> void:
 	var el := Heroes.element_of(hid)
 	# his step: he starts on his grade s step and ascends when he is at the cap, the stage has given
 	# him the shards (STAR_FROM), his pilot level opens the door (Gates.door) and his savings cover it
-	var star := Heroes.grade(hid)
+	var star := Heroes.arrive_star(hid)
 	var star_top := maxi(star, STAR_FROM.size() + 1)   # the last step this kit climbs
 	if OS.get_environment("SIM_STAR") != "":   # a forced step costs nothing
 		star = int(OS.get_environment("SIM_STAR"))
@@ -739,7 +739,7 @@ func _auto_kit(d: Dictionary, stage: int) -> void:
 	# costs at today's prices, spent another way. Needs SIM_KIT=expect. "balanced" (or unset) = the kit above.
 	var bname := OS.get_environment("SIM_BUILD")
 	if BUILDS.has(bname):
-		var sm := Heroes.grade(hid)   # the step the stage's shards and his pilot level allow
+		var sm := Heroes.arrive_star(hid)   # the step the stage's shards and his pilot level allow
 		for i in STAR_FROM.size():
 			if stage >= int(STAR_FROM[i]) and plevel >= Gates.door(i + 2):
 				sm = maxi(sm, i + 2)
@@ -758,7 +758,7 @@ func _auto_kit(d: Dictionary, stage: int) -> void:
 		_bkit += " | drone forced Lv.%s, %s stars" % [OS.get_environment("SIM_DRONE_LV"), OS.get_environment("SIM_DRONE_STARS")]
 	# the save: "tiers" holds the steps climbed (1 = none), Heroes.tier adds his grade
 	d["hero"] = {"selected": hid, "owned": ["rook", hid] if hid != "rook" else ["rook"], "levels": {hid: hl}, "def": {hid: 1},
-		"tiers": {hid: maxi(star - Heroes.grade(hid) + 1, 1)}, "shards": {}}
+		"tiers": {hid: maxi(star - Heroes.arrive_star(hid) + 1, 1)}, "shards": {}}
 	d["arsenal"] = {hid: {"equipped": cls, "owned": [cls], "levels": {cls: wl}}}
 	d["turrets"] = {"loadout": ["", "", "", ""]}
 	_wkit = _bkit

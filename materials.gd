@@ -27,13 +27,18 @@ const KINDS := {
 	"rotor":      {"name": "Rotor",        "color": Color(0.7, 0.8, 0.9),   "crystals": 6,  "fb": "ic_alloy"},
 	"gyro":       {"name": "Gyro",         "color": Color(0.5, 0.95, 0.8),  "crystals": 20, "fb": "ic_cell"},
 	"flightcore": {"name": "Flight Core",  "color": Color(0.95, 0.8, 0.5),  "crystals": 60, "fb": "ic_core"},
+	# THE HERO LINE (HERO-PROGRESSION-PLAN.md section 5, 2026-12-04): hero levels from Lv.5 and hero stars.
+	# Luna's icons (icons/mat_suitpatch / mat_servojoint / mat_herocore) are not painted yet: "fb" is a stand-in.
+	"suitpatch":  {"name": "Suit Patch",   "color": Color(0.75, 0.82, 0.92), "crystals": 6,  "fb": "ic_pack"},
+	"servojoint": {"name": "Servo Joint",  "color": Color(0.55, 0.8, 1.0),   "crystals": 20, "fb": "gear_on"},
+	"herocore":   {"name": "Hero Core",    "color": Color(1.0, 0.8, 0.35),   "crystals": 60, "fb": "ui_heart"},
 	# keys for the Store's chests (Store 2.0, dev189): drop on boss stages, in Elite and in Horde
 	"key_u":      {"name": "Uncommon Keycard", "color": Color(0.35, 0.95, 0.85), "crystals": 40, "fb": "ic_key"},
 	"key_e":      {"name": "Epic Keycard",     "color": Color(0.75, 0.55, 1.0),  "crystals": 120, "fb": "ic_key"},
 }
 const ORDER := ["ess_ion", "ess_scavenger", "ess_frost", "ess_void", "ess_nightmare", "ess_solar",
-	"barrel", "lens", "coil", "rotor", "gyro", "flightcore", "key_u", "key_e"]
-const LINES := {"weapon": ["barrel", "lens", "coil"], "drone": ["rotor", "gyro", "flightcore"]}
+	"barrel", "lens", "coil", "rotor", "gyro", "flightcore", "suitpatch", "servojoint", "herocore", "key_u", "key_e"]
+const LINES := {"weapon": ["barrel", "lens", "coil"], "drone": ["rotor", "gyro", "flightcore"], "hero": ["suitpatch", "servojoint", "herocore"]}
 
 static func is_material(k: String) -> bool:
 	return KINDS.has(k)
@@ -118,6 +123,30 @@ static func drone_need(level: int) -> Dictionary:
 		n["flightcore"] = 1
 	return n
 
+# a HERO level from `level` to level + 1 (HERO-PROGRESSION-PLAN.md section 5, 2026-12-04), on top of the
+# coins (Heroes.level_cost): coins only to Lv.5, then Suit Patches, Servo Joints from Lv.25, Hero Cores from
+# Lv.45. To Lv.40: 45 Patches and 25 Servos; to Lv.100: 45 Patches, 95 Servos, 125 Cores.
+static func hero_need(level: int) -> Dictionary:
+	if level < 5:
+		return {}
+	if level < 10:
+		return {"suitpatch": 1}
+	if level < 25:
+		return {"suitpatch": 2}
+	if level < 30:
+		return {"suitpatch": 2, "servojoint": 1}
+	if level < 40:
+		return {"servojoint": 2}
+	if level < 45:
+		return {"servojoint": 3}
+	if level < 50:
+		return {"servojoint": 3, "herocore": 1}
+	if level < 60:
+		return {"herocore": 2}
+	if level < 80:
+		return {"servojoint": 2, "herocore": 2}
+	return {"herocore": 3}
+
 # a hero's next tier (2 or 3): essences of his element on top of the shards
 static func tier_need(element: String, next_tier: int) -> Dictionary:
 	return {essence_of(element): 2 if next_tier <= 2 else 5}
@@ -130,13 +159,19 @@ const RECIPES := [
 	{"id": "lens", "name": "Focus Lens", "makes": {"lens": 1}, "needs": {"barrel": 3}, "coins": 400,
 		"desc": "For weapon levels from Lv.20. Three Scrap Barrels make one."},
 	{"id": "coil", "name": "Prime Coil", "makes": {"coil": 1}, "needs": {"lens": 3, "core": 1}, "coins": 800,
-		"desc": "For weapon levels from Lv.25 and high hero stars."},
+		"desc": "For weapon levels from Lv.25."},
 	{"id": "rotor", "name": "Rotor", "makes": {"rotor": 1}, "needs": {"alloy": 10}, "coins": 200,
 		"desc": "For drone levels from Lv.5. Made from spare Alloy."},
 	{"id": "gyro", "name": "Gyro", "makes": {"gyro": 1}, "needs": {"rotor": 3}, "coins": 400,
 		"desc": "For drone levels from Lv.10. Three Rotors make one."},
 	{"id": "flightcore", "name": "Flight Core", "makes": {"flightcore": 1}, "needs": {"gyro": 3, "core": 1}, "coins": 800,
 		"desc": "For drone levels from Lv.15 and drone stars."},
+	# the hero line's upper tiers (plan section 5: no daily limit, they use parts you earned; the Suit Patch
+	# from Alloy, with its daily limit, comes with the other tier-1 recipes in build step 3)
+	{"id": "servojoint", "name": "Servo Joint", "makes": {"servojoint": 1}, "needs": {"suitpatch": 3}, "coins": 400,
+		"desc": "For hero levels from Lv.25. Three Suit Patches make one."},
+	{"id": "herocore", "name": "Hero Core", "makes": {"herocore": 1}, "needs": {"servojoint": 3, "core": 1}, "coins": 800,
+		"desc": "For hero levels from Lv.45 and hero stars."},
 	{"id": "key_e", "name": "Epic Keycard", "makes": {"key_e": 1}, "needs": {"key_u": 5}, "coins": 1500,   # (was 3 and 500: Epic Pods are worked for, REVIEW-pods.md)
 		"desc": "Five Uncommon Keycards become an Epic Keycard for the Epic Pod."},
 	{"id": "essence", "name": "Essence", "makes": {"ess_ion": 1}, "needs": {"cell": 10, "core": 2}, "coins": 1000, "pick": true,
@@ -235,7 +270,20 @@ static func stage_drop(stage: int, elite: bool, rng: RandomNumberGenerator, firs
 		out["barrel"] = 1
 	if stage >= 16 and rng.randf() < (0.25 if elite else 0.12):
 		out["rotor"] = 1
+	# THE HERO LINE (HERO-PROGRESSION-PLAN.md section 9, 2026-12-04; first numbers, balance later): a Suit Patch
+	# for about every other win from stage 3, a sure one and a Servo Joint on a boss stage; Elite pays twice that.
+	# (Rolled last, so the draws above keep their old sequence.)
+	if stage >= HERO_PARTS_FROM:
+		var mult := 2 if elite else 1
+		if stage % 5 == 0:
+			out["suitpatch"] = mult
+			out["servojoint"] = mult
+		elif rng.randf() < PATCH_CHANCE:
+			out["suitpatch"] = mult
 	return out
+
+const HERO_PARTS_FROM := 3      # the stage from which wins pay Suit Patches
+const PATCH_CHANCE := 0.45      # a win off a boss stage: a Suit Patch this often
 
 # Horde: a barrel and a rotor for every 10 waves survived
 static func horde_drop(waves: int) -> Dictionary:

@@ -26,7 +26,7 @@ static var BAK := "user://skybound_save.bak"
 static var TMP := "user://skybound_save.tmp"
 static var BAK_TMP := "user://skybound_save.bak.tmp"   # backup()'s own temp file (a finished one is a good spare too)
 static var BROKEN := "user://skybound_save.broken-"
-const VERSION := 1          # raise it when the save's SHAPE changes, and add the step to _migrate
+const VERSION := 3          # (2 = rarity and stars apart, 3 = the hero part line, 2026-12-04) raise it when the save's SHAPE changes, and add the step to _migrate
 const ROTATE_S := 60.0      # the .bak is at least this much older than the newest write of a session
 const KEEP_BROKEN := 3
 
@@ -209,7 +209,12 @@ static func _migrate(d: Dictionary) -> Dictionary:
 	var v := int(_num(d.get("version", 0)))
 	if v >= VERSION or d.is_empty():
 		return d
-	# if v < 2: _to_v2(d)
+	if v < 2:   # RARITY AND STARS APART (HERO-PROGRESSION-PLAN.md section 12): every hero keeps his star
+		if Heroes.convert_stars(d):
+			d["hp_convert"] = 1   # an old save brought over (later steps: welcome part stock, one free open-10)
+	if v < 3 and int(_num(d.get("hp_convert", 0))) > 0:   # THE HERO PART LINE (plan section 12): Prime Coils -> Hero Cores, a welcome stock
+		Heroes.welcome_parts(d)
+	# if v < 4: _to_v4(d)
 	d["version"] = VERSION
 	return d
 

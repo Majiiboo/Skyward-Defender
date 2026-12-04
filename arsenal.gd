@@ -46,7 +46,7 @@ static func _raw_int(save: Dictionary, block: String, hid: String, fallback: int
 
 # the hero's step, 1..10 (the same sum as Heroes.tier)
 static func raw_star(save: Dictionary, hid: String) -> int:
-	var grade := int(Heroes.ROSTER[hid].get("grade", 1)) if Heroes.ROSTER.has(hid) else 1
+	var grade := Heroes.arrive_star(hid)   # (the star he arrived at)
 	return clampi(maxi(_raw_int(save, "tiers", hid, 1), 1) + grade - 1, 1, 10)
 
 static func raw_level(save: Dictionary, hid: String) -> int:

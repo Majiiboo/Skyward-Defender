@@ -28,6 +28,7 @@ const RANK := ["common", "uncommon", "rare", "epic", "legendary", "mythic"]
 const KIND_RARITY := {"coins": "common", "pilot_xp": "common", "crystals": "rare",
 	"alloy": "common", "cell": "uncommon", "core": "rare",
 	"barrel": "uncommon", "rotor": "uncommon", "lens": "rare", "gyro": "rare", "coil": "epic", "flightcore": "epic",
+	"suitpatch": "uncommon", "servojoint": "rare", "herocore": "epic",
 	"key_u": "uncommon", "key_e": "epic", "key_l": "legendary"}
 const SKIP := ["items", "pity", "lucky", "why", "text", "name", "materials", "shards", "gear", "id", "title"]
 
@@ -77,7 +78,7 @@ static func items(reward: Dictionary) -> Array:
 			var tv := typeof(reward[k])
 			if key == "shards_duty" and int(reward[k]) > 0:   # shards for the hero on duty (deals, stage offers, the event store)
 				var duty := String(Heroes.read(Progress.read()).selected)
-				out.append({"k": "shards", "n": int(reward[k]), "hero": duty, "rarity": String(RANK[clampi(Heroes.grade(duty), 1, 5) - 1])})
+				out.append({"k": "shards", "n": int(reward[k]), "hero": duty, "rarity": String(RANK[Heroes.rarity(duty) - 1])})
 			elif (tv == TYPE_INT or tv == TYPE_FLOAT) and int(reward[k]) > 0:
 				out.append({"k": key, "n": int(reward[k]), "rarity": _kind_rarity(key)})
 		var mb = reward.get("materials", {})
@@ -94,7 +95,7 @@ static func items(reward: Dictionary) -> Array:
 	if typeof(sh) == TYPE_DICTIONARY:
 		for hid in sh:
 			if int(sh[hid]) > 0 and Heroes.ROSTER.has(String(hid)):
-				out.append({"k": "shards", "n": int(sh[hid]), "hero": String(hid), "rarity": String(RANK[clampi(Heroes.grade(String(hid)), 1, 5) - 1])})
+				out.append({"k": "shards", "n": int(sh[hid]), "hero": String(hid), "rarity": String(RANK[Heroes.rarity(String(hid)) - 1])})
 	return merged(out)
 
 # several rewards claimed at once (a row of season tiers) as one reward

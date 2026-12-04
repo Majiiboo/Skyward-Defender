@@ -26,7 +26,7 @@ static func next(save: Dictionary) -> Dictionary:
 		# the second and third stage teach the loop fight -> reward -> upgrade -> fight (first-30-minutes
 		# review, 2026-11-30: the line said only "Clear stage n" here, with the coins for a level in hand
 		# and two daily quests done; the first level-up then came with the Store's free haul, nine at once)
-		if lv < cap and int(save.get("coins", 0)) >= Heroes.level_cost(lv):
+		if lv < cap and Heroes.can_level(save, h, id):
 			return {"text": "Level up %s" % hname, "go": ["NavGear", "gear_page", 0]}
 		for m in Progress.daily(save.duplicate(true)):
 			if bool(m.done) and not bool(m.claimed):
@@ -61,9 +61,9 @@ static func next(save: Dictionary) -> Dictionary:
 				continue
 			return {"text": "%s is weak to %s: fly him" % [pname, oname], "go": ["NavGear", "gear_page", 0], "hero": oid}   # "hero": the Heroes page opens on him (hub _on_goal)
 		var olv := Heroes.level(h, oid)
-		if olv < Heroes.level_cap(h, oid) and int(save.get("coins", 0)) >= Heroes.level_cost(olv):
+		if olv < Heroes.level_cap(h, oid) and Heroes.can_level(save, h, oid):
 			return {"text": "%s is weak to %s: level him up" % [pname, oname], "go": ["NavGear", "gear_page", 0]}   # no "hero" here: gear.gd opens an owned hero by putting him ON DUTY, which would swap out the stronger hero unasked; he taps the face himself if he wants him
-	if lv < cap and int(save.get("coins", 0)) >= Heroes.level_cost(lv):
+	if lv < cap and Heroes.can_level(save, h, id):
 		return {"text": "Level up %s" % hname, "go": ["NavGear", "gear_page", 0]}
 	# THE HERO IS AT HIS CAP AND SHORT OF SHARDS (2026-11-30): a new player has Rook at Lv.10 after stage 3
 	# and the Ascend button then stays grey ("0 / 5 shards") until hero contracts pay out after stage 9,

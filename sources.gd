@@ -289,8 +289,10 @@ static func _build(id: String) -> Array:
 	if _any(chests, id) > 0:
 		add.call("Campaign star chests: %s stars on a planet" % " / ".join(Campaign.STAR_MARKS.map(func(m): return str(m))), GO_CAMPAIGN)
 	# ---- the modes
-	if _in(Promotion.daily_reward({"stage_unlocked": 20}), id) > 0:
+	if _in(Promotion.daily_reward({"stage_unlocked": 20}, Promotion.HERO_WEEKDAY + 1), id) > 0:   # (a day that is not the hero line's)
 		add.call("Daily Challenge: once a day (after stage %d)" % Promotion.DAILY_FROM, GO_MODES)
+	elif _in(Promotion.daily_reward({"stage_unlocked": 30}, Promotion.HERO_WEEKDAY), id) > 0:
+		add.call("Daily Challenge: Thursdays (after stage %d)" % Promotion.DAILY_FROM, GO_MODES)
 	var ev: Array = []
 	for t in Events.TRACK:
 		ev.append(t.reward)

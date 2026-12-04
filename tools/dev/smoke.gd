@@ -1371,7 +1371,7 @@ func _check_heroes() -> void:
 	var h := Heroes.read(s)
 	_expect(Heroes.selected(h) == "rook" and Heroes.level(h, "rook") == 1 and Heroes.tier(h, "rook") == 1, "fresh save: Rook, Lv.1, tier 1")
 	_expect(Heroes.owned(h, "rook") and not Heroes.owned(h, "sparks"), "fresh save: only Rook")
-	_expect(Heroes.grade("rook") == 1 and Heroes.grade("nyx") == 4 and Heroes.stars_text("frost") == "★★", "grades: Rook 1 star, Frost 2, Nyx 4")
+	_expect(Heroes.rarity("rook") == 1 and Heroes.rarity("nyx") == 4 and Heroes.arrive_star("frost") == 2, "rarity: Rook Common, Nyx Epic; Frost arrives at 2 stars")
 	# the second hero is the reward for the first boss (Heroes.boss_gift): not for sale before it, given once at Lv.10 after it
 	_expect(Heroes.gift_locked(s, "sparks") and not Heroes.gift_locked(s, "frost") and Heroes.unlock(s.duplicate(true), Heroes.read(s), "sparks", true) == "Beat the first boss", "Sparks cannot be bought before the first boss")
 	var gs := {"stage_unlocked": 10}
@@ -1700,14 +1700,14 @@ func _check_gates() -> void:
 	var n2 := Gates.need("hero", 2, "solar")
 	_expect(int(n2.coins) == 2000 and int(n2.shards) == 5 and int(n2.mats.get("ess_solar", 0)) == 0 and not n2.mats.has("coil"), "2 stars: 5 shards + 2,000 coins, no essence")
 	var n5 := Gates.need("hero", 5, "ion")
-	_expect(int(n5.shards) == 100 and int(n5.mats.get("coil", 0)) == 1 and int(n5.coins) == 80000, "5 stars: 100 shards + 20 essences + a Prime Coil + 80,000")
+	_expect(int(n5.shards) == 100 and int(n5.mats.get("herocore", 0)) == 1 and not n5.mats.has("coil") and int(n5.coins) == 80000, "5 stars: 100 shards + 20 essences + a Hero Core + 80,000")
 	var n10 := Gates.need("hero", 10, "ion")
-	_expect(int(n10.shards) == 350 and int(n10.mats.get("ess_ion", 0)) == 80 and int(n10.mats.get("coil", 0)) == 6, "red 5: 350 shards + 80 essences + 6 coils")
+	_expect(int(n10.shards) == 350 and int(n10.mats.get("ess_ion", 0)) == 80 and int(n10.mats.get("herocore", 0)) == 6, "red 5: 350 shards + 80 essences + 6 Hero Cores")
 	_expect(Gates.need_text(n2) == "5 shards + 2000 coins", "need text: " + Gates.need_text(n2))
 	_expect(Gates.need("drone", 2, "ion").mats.has("rotor") and Gates.need("drone", 3, "ion").mats.has("gyro") and Gates.need("drone", 4, "ion").mats.has("flightcore") and not Gates.need("turret", 2, "ion").mats.has("rotor"), "the drone line for drone stars, nothing of it for turrets")
 	_expect(Heroes.gate("nyx") == 0 and Heroes.gate_open({"stage_unlocked": 1}, "ember") and Turrets.gate("prism") == 0 and DroneData.gate("bat") == 0, "no stage gates anywhere")
 	# a hero: the level cap holds at Lv.10 until 2 stars
-	var s := {"stage_unlocked": 1, "pilot_xp": 0, "coins": 100000}
+	var s := {"stage_unlocked": 1, "pilot_xp": 0, "coins": 100000, "materials": {"suitpatch": 20}}   # (the hero line from Lv.5)
 	var h := Heroes.read(s)
 	for i in 25:
 		Heroes.level_up(s, h, "rook")
@@ -1724,7 +1724,7 @@ func _check_gates() -> void:
 	_expect(Heroes.premium("ember") and not Heroes.premium("nyx") and Heroes.cost_text("ember") == "Crystals only" and not Heroes.can_afford({"coins": 999999, "parts": {"alloy": 99, "cell": 99, "core": 99}, "materials": {"ess_solar": 9}}, "ember"), "Ember is premium: crystals only")
 	var ps := {"stage_unlocked": 1, "coins": 999999, "crystals": 700, "parts": {"alloy": 99, "cell": 99, "core": 99}, "materials": {"ess_solar": 9}}
 	var ph := Heroes.read(ps)
-	_expect(Heroes.unlock(ps, ph, "ember", false) == "Crystals only" and Heroes.unlock(ps, ph, "ember", true) == "" and Heroes.owned(ph, "ember") and int(ps.crystals) == 50 and Heroes.tier(ph, "ember") == 4, "Ember: coins refused, 650 crystals accepted, arrives Epic (her start step)")
+	_expect(Heroes.unlock(ps, ph, "ember", false) == "Crystals only" and Heroes.unlock(ps, ph, "ember", true) == "" and Heroes.owned(ph, "ember") and int(ps.crystals) == 50 and Heroes.tier(ph, "ember") == 3, "Ember: coins refused, 650 crystals accepted, arrives at 3 stars (Legendary)")
 
 # the star chart (Talents: the talent map of dev197, rebuilt 2026-11-25 as four constellations of
 # ten stars; the price, the door and the power cards follow the TOTAL)
@@ -1927,40 +1927,150 @@ func _check_scrap() -> void:
 	_expect(k20.has("dart") and k20.has("queen") and not k20.has("scout"), "stage 20: Darts, the Queen, the bugs gone (one family a planet; got %s)" % str(k20))
 	_expect(ResourceLoader.exists("res://ui/commander_urgent.png") and ResourceLoader.exists("res://ui/commander_calm.png"), "the commander portraits")
 
-# ASCEND (2026-11-10): the star ladder read as rarities; a rarer hero starts higher; the named
-# steps unlock power-ups (passive x1.5 / x2 / x3, a free refresh, the hero card in hand)
+# RARITY AND STARS APART (HERO-PROGRESSION-PLAN.md sections 3, 4, 12; 2026-12-04): the ladder is shown as
+# stars only; rarity is how rare a hero is to find; a rarer hero arrives a little higher with a small edge
+# that shrinks to red 5; the stars unlock power-ups (passive x1.5 / x2 / x3, a free refresh, the hero card)
 func _check_ascend() -> void:
-	_expect(Gates.step_name(1) == "Common" and Gates.step_name(5) == "Legendary" and Gates.step_name(6) == "Mythic I" and Gates.step_name(10) == "Mythic V", "step names: Common .. Legendary, Mythic I-V")
-	var s := {"coins": 0, "crystals": 0, "pilot_xp": 0, "hero": {"selected": "rook", "owned": ["rook", "frost", "hollow", "nyx"], "levels": {}, "def": {}, "tiers": {}, "shards": {}}}
+	_expect(Gates.step_name(1) == "★" and Gates.step_name(5) == "★★★★★" and Gates.step_name(6) == "Red ★" and Gates.step_name(10) == "Red ★★★★★", "the ladder reads as stars only (gold, then red)")
+	_expect(Gates.step_color(3) == Gates.GOLD_COL and Gates.step_color(7) == Gates.RED_COL, "star colours: gold, then red")
+	for n in range(1, 11):
+		for w in ["Common", "Uncommon", "Rare", "Epic", "Legendary", "Mythic"]:
+			_expect(not Gates.step_name(n).contains(w), "star %d is not named %s" % [n, w])
+	# the rarity map (section 7, decision 1)
+	var want := {"rook": 1, "sparks": 1, "gizmo": 2, "tundra": 2, "inkwell": 2, "orbit": 3, "frost": 3, "mirage": 3, "blaze": 3, "hollow": 4, "nyx": 4, "ember": 5}
+	for id in Heroes.ORDER:
+		_expect(Heroes.rarity(String(id)) == int(want.get(id, 0)), "%s is %s" % [id, Heroes.rarity_name(String(id))])
+	_expect(Heroes.rarity_name("ember") == "Legendary" and Heroes.rarity_name("gizmo") == "Uncommon" and Heroes.rarity_key("nyx") == "epic", "rarity names")
+	_expect(Heroes.arrive_star("rook") == 1 and Heroes.arrive_star("tundra") == 1 and Heroes.arrive_star("orbit") == 2 and Heroes.arrive_star("hollow") == 2 and Heroes.arrive_star("ember") == 3, "arrive stars: Common/Uncommon 1, Rare/Epic 2, Legendary 3")
+	_expect(Heroes.arrive_slots("frost") == 1 and Heroes.arrive_slots("nyx") == 2 and Heroes.arrive_slots("ember") == 2, "Epic and Legendary arrive with an extra chip slot")
+	# the edge: biggest on arrival, a straight line down to red 5, always under the element bonus
+	_expect(is_zero_approx(Heroes.edge("rook", 1)) and is_zero_approx(Heroes.edge("rook", 10)), "Common: no edge")
+	_expect(is_equal_approx(Heroes.edge("ember", 3), 0.13) and is_equal_approx(Heroes.edge("ember", 10), 0.05) and absf(Heroes.edge("ember", 5) - 0.11) < 0.006, "Legendary edge: +13% on arrival, about +11% at 5 stars, +5% at red 5")
+	_expect(is_equal_approx(Heroes.edge("nyx", 2), 0.11) and roundi(Heroes.edge("nyx", 5) * 100.0) == 8 and is_equal_approx(Heroes.edge("nyx", 10), 0.04), "Epic edge: 11 / 8 / 4%")
+	_expect(is_equal_approx(Heroes.edge("frost", 2), 0.07) and roundi(Heroes.edge("frost", 5) * 100.0) == 5 and roundi(Heroes.edge("tundra", 5) * 100.0) == 3, "Rare 7 -> 5%, Uncommon 3% at 5 stars")
+	for id in Heroes.ORDER:
+		for n in range(1, 11):
+			_expect(Heroes.edge(String(id), n) < Heroes.WEAK_MULT - 1.0, "%s: the edge stays under the element bonus" % id)
+	var s := {"coins": 0, "crystals": 0, "pilot_xp": 0, "hero": {"selected": "rook", "owned": ["rook", "frost", "hollow", "nyx", "tundra", "ember"], "levels": {}, "def": {}, "tiers": {}, "shards": {}}}
 	var h := Heroes.read(s)
-	_expect(Heroes.tier(h, "rook") == 1 and Heroes.tier(h, "frost") == 2 and Heroes.tier(h, "hollow") == 3 and Heroes.tier(h, "nyx") == 4, "start steps: Rook Common, Frost Uncommon, Hollow Rare, Nyx Epic")
-	_expect(Heroes.level_cap(h, "frost") == 20 and Heroes.level_cap(h, "rook") == 10, "a rarer hero starts with a higher level cap")
+	_expect(Heroes.tier(h, "rook") == 1 and Heroes.tier(h, "tundra") == 1 and Heroes.tier(h, "frost") == 2 and Heroes.tier(h, "hollow") == 2 and Heroes.tier(h, "nyx") == 2 and Heroes.tier(h, "ember") == 3, "arrive: Rook and Tundra 1 star, Frost, Hollow, Nyx 2, Ember 3")
+	_expect(Heroes.level_cap(h, "frost") == 20 and Heroes.level_cap(h, "rook") == 10 and Heroes.level_cap(h, "ember") == 30, "a rarer hero arrives with a higher level cap (still Lv.1)")
+	# the edge reaches the fight: Frost and Rook at Lv.1 differ by his stars and his +7% edge only
+	var fs := s.duplicate(true)
+	fs.hero.selected = "frost"
+	var ratio := float(Heroes.stats(fs).damage) / float(Heroes.stats(s).damage)
+	_expect(absf(ratio - Gates.power_mult(2) * 1.07) < 0.002, "Frost hits +7%% harder than his stars alone (x%.3f)" % ratio)
 	var st := Heroes.stats(s)
-	_expect(is_equal_approx(float(st.gem_xp), 1.15) and int(st.refreshes) == 0 and not bool(st.start_card), "Common Rook: Gem XP +15%, no step power-ups yet")
+	_expect(is_equal_approx(float(st.gem_xp), 1.15) and int(st.refreshes) == 0 and not bool(st.start_card), "Rook at 1 star: Gem XP +15%, no star power-ups yet")
 	h.tiers["rook"] = 2
 	s["hero"] = Heroes.write(h)
-	_expect(is_equal_approx(float(Heroes.stats(s).gem_xp), 1.225), "Uncommon: passive x1.5 (Gem XP +22%)")
+	_expect(is_equal_approx(float(Heroes.stats(s).gem_xp), 1.225), "2 stars: passive x1.5 (Gem XP +22%)")
 	h.tiers["rook"] = 3
 	s["hero"] = Heroes.write(h)
-	_expect(int(Heroes.stats(s).refreshes) == 1 and not bool(Heroes.stats(s).start_card), "Rare: +1 free refresh")
+	_expect(int(Heroes.stats(s).refreshes) == 1 and not bool(Heroes.stats(s).start_card), "3 stars: +1 free refresh")
 	h.tiers["rook"] = 5
 	s["hero"] = Heroes.write(h)
 	st = Heroes.stats(s)
-	_expect(bool(st.start_card) and is_equal_approx(float(st.gem_xp), 1.3), "Legendary: hero card in hand, passive x2")
+	_expect(bool(st.start_card) and is_equal_approx(float(st.gem_xp), 1.3), "5 stars: hero card in hand, passive x2")
 	h.tiers["rook"] = 10
 	s["hero"] = Heroes.write(h)
-	_expect(is_equal_approx(float(Heroes.stats(s).gem_xp), 1.45), "Mythic V: passive x3")
+	_expect(is_equal_approx(float(Heroes.stats(s).gem_xp), 1.45), "red 5: passive x3")
 	h.selected = "hollow"
+	h.tiers["hollow"] = 2
 	s["hero"] = Heroes.write(h)
 	st = Heroes.stats(s)
-	_expect(int(st.pierce_every) == 4 and int(st.refreshes) == 1, "Hollow starts Rare: every 4th bolt pierces, a free refresh")
-	_expect(Heroes.passive_text("hollow", 3) == "Every 4th bolt pierces" and Heroes.passive_text("frost", 2) == "Shots chill 20%" and Heroes.passive_text("nyx", 10) == "Crit rate +15%", "passive texts by step")
+	_expect(int(st.pierce_every) == 4 and int(st.refreshes) == 1, "Hollow at 3 stars: every 4th bolt pierces, a free refresh")
+	_expect(Heroes.passive_text("hollow", 3) == "Every 4th bolt pierces" and Heroes.passive_text("frost", 2) == "Shots chill 20%" and Heroes.passive_text("nyx", 10) == "Crit rate +15%", "passive texts by star")
 	_expect(Cards.hero_card("nyx") == "nyx_mark" and Cards.hero_card("nobody") == "", "every hero has his card")
-	# ascending Frost once takes him from Uncommon to Rare, and the save keeps the count of steps
 	h.shards["frost"] = 100
-	_expect(Heroes.evolve(h, "frost") and Heroes.tier(h, "frost") == 3 and Heroes.ascends(h, "frost") == 2, "Frost ascends Uncommon -> Rare")
+	_expect(Heroes.evolve(h, "frost") and Heroes.tier(h, "frost") == 3 and Heroes.ascends(h, "frost") == 2, "Frost: 2 stars -> 3")
 	h.tiers["nyx"] = 9
-	_expect(Heroes.tier(h, "nyx") == 10 and not Heroes.can_evolve(h, "nyx"), "the ladder ends at Mythic V for everyone")
+	_expect(Heroes.tier(h, "nyx") == 10 and not Heroes.can_evolve(h, "nyx"), "the ladder ends at red 5 for everyone")
+	_check_star_convert()
+
+# OLD SAVES (plan section 12): the save version 2 step keeps every hero's star (Orbit may gain one)
+func _check_star_convert() -> void:
+	var tiers := {"rook": 3, "frost": 2, "hollow": 1, "nyx": 3, "ember": 2, "orbit": 1, "inkwell": 1, "mirage": 2, "blaze": 1, "tundra": 1}
+	var owned := ["rook", "sparks", "frost", "hollow", "nyx", "ember", "orbit", "gizmo", "tundra", "inkwell", "mirage", "blaze"]
+	var old := {"version": 1, "coins": 7, "hero": {"selected": "nyx", "owned": owned, "levels": {"nyx": 33}, "def": {}, "tiers": tiers.duplicate(), "shards": {"nyx": 9}}}
+	var before := {}
+	for id in owned:   # the star each had, by the old sum (saved count + old start step - 1)
+		before[id] = clampi(int(tiers.get(id, 1)) + int(Heroes.OLD_GRADE[id]) - 1, 1, 10)
+	var d: Dictionary = SaveIO._migrate(old.duplicate(true))
+	var h := Heroes.read(d)
+	for id in owned:
+		var now := Heroes.tier(h, String(id))
+		if id == "orbit":
+			_expect(now >= int(before[id]), "old save: Orbit keeps his star or gains one (%d -> %d)" % [int(before[id]), now])
+		else:
+			_expect(now == int(before[id]), "old save: %s keeps star %d (now %d)" % [id, int(before[id]), now])
+	_expect(int(d.version) == SaveIO.VERSION and int(d.get("hp_convert", 0)) == 1 and int(d.coins) == 7 and Heroes.level(h, "nyx") == 33 and Heroes.shards(h, "nyx") == 9 and Heroes.selected(h) == "nyx", "old save: stamped, marked, the rest untouched")
+	# Nyx had 3 saved on old start 4 (star 6); she arrives at 2 now, so her saved count is 5 (no star lost)
+	_expect(Heroes.ascends(h, "nyx") == 5 and Heroes.ascends(h, "tundra") == 2 and Heroes.ascends(h, "frost") == 2, "old save: the saved counts move by the arrive star")
+	var again: Dictionary = SaveIO._migrate(d.duplicate(true))
+	_expect(JSON.stringify(again.hero) == JSON.stringify(d.hero), "the step runs once (a version 2 save is left alone)")
+	var fresh: Dictionary = SaveIO._migrate({"version": 1, "coins": 1})
+	_expect(not fresh.has("hero") and not fresh.has("hp_convert"), "an old save with no hero block is left alone")
+	var empty: Dictionary = SaveIO._migrate({})
+	_expect(empty.is_empty(), "a new player is left alone")
+	_check_hero_line()
+
+# THE HERO PART LINE (HERO-PROGRESSION-PLAN.md section 5, build step 2): Suit Patch, Servo Joint, Hero Core
+func _check_hero_line() -> void:
+	_expect(Array(Materials.LINES.hero) == ["suitpatch", "servojoint", "herocore"] and Materials.name_of("suitpatch") == "Suit Patch" and Materials.name_of("servojoint") == "Servo Joint" and Materials.name_of("herocore") == "Hero Core", "hero line: three named parts")
+	for k in Materials.LINES.hero:
+		_expect(Materials.ORDER.has(k) and Materials.icon(String(k)) != null and Rewards.KIND_RARITY.has(k), "hero line: %s is a material with a picture and a reward rarity" % String(k))
+	# the level prices: coins only to Lv.5, then the plan's bands and totals
+	var tot := {}
+	for l in range(1, 100):
+		var pn := Heroes.level_parts(l)
+		_expect(l >= 5 or pn.is_empty(), "hero Lv.%d: coins only" % l)
+		for k in pn:
+			tot[k] = int(tot.get(k, 0)) + int(pn[k])
+		if l == 39:
+			_expect(int(tot.get("suitpatch", 0)) == 45 and int(tot.get("servojoint", 0)) == 25 and not tot.has("herocore"), "to Lv.40: 45 Patches, 25 Servos (%s)" % str(tot))
+	_expect(int(tot.suitpatch) == 45 and int(tot.servojoint) == 95 and int(tot.herocore) == 125, "to Lv.100: 45 Patches, 95 Servos, 125 Cores (%s)" % str(tot))
+	_expect(Heroes.level_parts(5) == {"suitpatch": 1} and Heroes.level_parts(25) == {"suitpatch": 2, "servojoint": 1} and Heroes.level_parts(45) == {"servojoint": 3, "herocore": 1}, "hero level bands")
+	# a level from Lv.5 takes a Suit Patch; short of it, it is refused and says so
+	var s := {"coins": 100000, "pilot_xp": 0, "hero": {"selected": "rook", "owned": ["rook"], "levels": {"rook": 5}, "tiers": {}}}
+	var h := Heroes.read(s)
+	_expect(not Heroes.level_up(s, h, "rook") and Heroes.level(h, "rook") == 5 and int(s.coins) == 100000 and Heroes.why_not_level(s, h, "rook").begins_with("Short of"), "Lv.5 without a Suit Patch: refused, nothing paid (%s)" % Heroes.why_not_level(s, h, "rook"))
+	Materials.add(s, "suitpatch", 3)
+	_expect(Heroes.level_up(s, h, "rook") and Heroes.level(h, "rook") == 6 and int(Materials.read(s).suitpatch) == 2 and int(s.coins) == 100000 - Heroes.level_cost(5), "Lv.5 -> 6: one Suit Patch + its coins")
+	_expect(Heroes.why_not_level({"coins": 0}, h, "rook") == "Not enough coins", "short of coins: says coins first")
+	# the star prices: Hero Cores where Prime Coils were (heroes only)
+	_expect(Gates.need("hero", 6, "ion").mats.get("herocore", 0) == 2 and not Gates.need("hero", 6, "ion").mats.has("coil") and Gates.need("turret", 6, "ion").mats.has("coil"), "hero stars ask Hero Cores, not Prime Coils")
+	# where they drop: from stage 3, a sure Patch and a Servo on a boss stage, Elite twice
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	var early := 0
+	var mid := 0
+	for i in 200:
+		early += int(Materials.stage_drop(2, false, rng).get("suitpatch", 0))
+		mid += int(Materials.stage_drop(7, false, rng).get("suitpatch", 0))
+	_expect(early == 0 and mid > 40 and mid < 140, "Suit Patches from stage 3, about every other win (%d / %d in 200)" % [early, mid])
+	var bs := Materials.stage_drop(15, false, rng, false)
+	var be := Materials.stage_drop(15, true, rng, false)
+	_expect(int(bs.get("suitpatch", 0)) == 1 and int(bs.get("servojoint", 0)) == 1 and int(be.get("suitpatch", 0)) == 2 and int(be.get("servojoint", 0)) == 2, "boss stage: a Patch and a Servo, Elite twice")
+	_expect(int(Runs.prize(1).get("suitpatch", 0)) > 0 and int(Runs.prize(6).get("herocore", 0)) > 0 and int(Runs.PRIZE_LATE.get("herocore", 0)) > 0, "Expedition prizes pay the hero line")
+	_expect(int(BossRush.mile_reward(BossRush.MILE).get("herocore", 0)) == 1, "Boss Rush milestones pay a Hero Core")
+	_expect(float(Patrol.per_wave(2).get("suitpatch", 0.0)) == 0.0 and float(Patrol.per_wave(3).get("suitpatch", 0.0)) > 0.0, "Patrol trickles Suit Patches from stage 3")
+	var dsv := {"stage_unlocked": 30}
+	_expect(Promotion.hero_day(Promotion.HERO_WEEKDAY) and int(Promotion.daily_reward(dsv, Promotion.HERO_WEEKDAY).get("suitpatch", 0)) > 0 and not Promotion.daily_reward(dsv, Promotion.HERO_WEEKDAY + 1).has("suitpatch") and Promotion.daily_reward(dsv, Promotion.HERO_WEEKDAY + 1).has("alloy"), "Today's Mission: the hero line on Thursdays, Alloy the other days")
+	var sv := Materials.recipe("servojoint")
+	var hc := Materials.recipe("herocore")
+	_expect(Dictionary(sv.needs) == {"suitpatch": 3} and Dictionary(hc.needs) == {"servojoint": 3, "core": 1} and Materials.recipe("suitpatch").is_empty(), "Forge: Servo from 3 Patches, Core from 3 Servos + a Void Core (the Patch recipe waits for step 3)")
+	# OLD SAVES (plan section 12): Prime Coils -> as many Hero Cores (the Coils stay), the highest hero's next 10 levels in parts
+	var old := {"version": 1, "coins": 5, "materials": {"coil": 3}, "hero": {"selected": "rook", "owned": ["rook", "frost"], "levels": {"rook": 33, "frost": 12}, "tiers": {"rook": 4}}}
+	var d: Dictionary = SaveIO._migrate(old.duplicate(true))
+	var m := Materials.read(d)
+	_expect(int(d.get("hp_stock", 0)) == 1 and int(m.coil) == 3 and int(m.herocore) == 3 and int(m.servojoint) == 23 and int(m.suitpatch) == 0, "old save: 3 Coils kept + 3 Hero Cores, Rook's Lv.33-42 in parts: 23 Servos (%s)" % str(m))
+	var d2: Dictionary = SaveIO._migrate(d.duplicate(true))
+	var d3 := d.duplicate(true)
+	_expect(JSON.stringify(Materials.read(d2)) == JSON.stringify(m) and Heroes.welcome_parts(d3).is_empty(), "the welcome stock is given once")
+	var v2 := {"version": 2, "materials": {"coil": 2}, "hero": {"selected": "rook", "owned": ["rook"], "levels": {"rook": 8}}}
+	_expect(int(Materials.read(SaveIO._migrate(v2.duplicate(true))).herocore) == 0, "a version 2 save without the step-1 mark gets no stock")
+
 
 # the next goal on Home, the daily stage twists, hero abilities (2026-11-10)
 func _check_goals() -> void:
@@ -3392,12 +3502,12 @@ func _check_four_weapons() -> void:
 	# an equipped class he no longer has falls back to his one weapon
 	var gone := {"hero": {"selected": "ember", "owned": ["rook", "ember"], "levels": {}, "tiers": {}}, "arsenal": {"ember": {"equipped": "heavy", "owned": ["sidearm", "heavy"], "levels": {"heavy": 9}}}}
 	_expect(Arsenal.equipped(Arsenal.read(gone), "ember") == "main" and String(GearData.read(gone).equipped.Weapon) == "frost_weapon", "a class that is gone falls back to his weapon")
-	# the Specialty: at the Legendary step
-	var sp := {"hero": {"selected": "rook", "owned": ["rook", "nyx"], "levels": {}, "tiers": {"rook": 4, "nyx": 2}}}
-	_expect(not Arsenal.special_earned(sp, "rook") and Arsenal.special_earned(sp, "nyx") and Arsenal.SPECIAL_STAR == 5, "the Specialty opens at step 5 (Rook after four ascends is Epic; Nyx, who starts Epic, after one)")
+	# the Specialty: at 5 stars
+	var sp := {"hero": {"selected": "rook", "owned": ["rook", "nyx"], "levels": {}, "tiers": {"rook": 4, "nyx": 4}}}
+	_expect(not Arsenal.special_earned(sp, "rook") and Arsenal.special_earned(sp, "nyx") and Arsenal.SPECIAL_STAR == 5, "the Specialty opens at 5 stars (Rook at 4 not yet; Nyx, who arrives at 2, after three)")
 	sp.hero.tiers["rook"] = 5
-	_expect(Arsenal.special_earned(sp, "rook") and Arsenal.special_rule() == "Unlocks at Legendary", "Legendary earns it (%s)" % Arsenal.special_rule())
-	_expect(Chips.why_not_have({"hero": {"tiers": {}}}, "rook", 30, Chips.SPECIAL) == "Unlocks at Legendary", "the chip sheet says the same")
+	_expect(Arsenal.special_earned(sp, "rook") and Arsenal.special_rule() == "Unlocks at ★★★★★", "5 stars earn it (%s)" % Arsenal.special_rule())
+	_expect(Chips.why_not_have({"hero": {"tiers": {}}}, "rook", 30, Chips.SPECIAL) == "Unlocks at ★★★★★", "the chip sheet says the same")
 	# FOUR BECOME ONE: a save with all four levelled
 	var m := {"coins": 1000, "parts": {}, "hero": {"selected": "frost", "owned": ["rook", "frost"], "levels": {"frost": 30, "rook": 20}, "tiers": {"frost": 3, "rook": 2}},
 		"arsenal": {"frost": {"equipped": "heavy", "owned": ["sidearm", "twin", "main", "heavy"], "levels": {"sidearm": 6, "twin": 4, "main": 9, "heavy": 14}},
@@ -4526,7 +4636,7 @@ func _check_second_six() -> void:
 		var hid := String(id)
 		var h: Dictionary = Heroes.ROSTER[hid]
 		per_el[String(h.element)] = int(per_el.get(String(h.element), 0)) + 1
-		for k in ["name", "title", "element", "grade", "weapon", "passive", "cost", "crystals", "build", "blurb"]:
+		for k in ["name", "title", "element", "rarity", "weapon", "passive", "cost", "crystals", "build", "blurb"]:
 			_expect(h.has(k), "hero %s has %s" % [hid, k])
 		_expect(Heroes.PASSIVES.has(hid) and Heroes.passive_text(hid, 1) != "" and not Heroes.passive_text(hid, 5).contains("%d") and not Heroes.passive_text(hid, 10).contains("%s"), "hero %s: his passive reads at every step" % hid)
 		_expect(Heroes.ABILITIES.has(hid) and Heroes.ABILITY_UPS.has(hid) and Array(Heroes.ABILITY_UPS[hid]).size() == 3, "hero %s: an ability and three upgrades" % hid)

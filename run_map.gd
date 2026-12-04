@@ -359,9 +359,10 @@ func _ladder_open(n: int) -> PanelContainer:
 	UIKit.fit(nm, 18)
 	v.add_child(UIKit.label("%d stages  ·  %d lives  ·  %d hours" % [Runs.stages_of(n), Runs.LIVES, Runs.ATTEMPT_HOURS], 13, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
 	var prize := Runs.prize(n)
-	var row := HBoxContainer.new()
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override("separation", 6)
+	var row := HFlowContainer.new()   # (two lines when it is long: the hero parts made it eight chips, 2026-12-04)
+	row.alignment = FlowContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("h_separation", 6)
+	row.add_theme_constant_override("v_separation", 6)
 	for k in prize:
 		row.add_child(_chip(_reward_icon(String(k)), UIKit.num(int(prize[k])), UIKit.GOLD))
 	v.add_child(row)
