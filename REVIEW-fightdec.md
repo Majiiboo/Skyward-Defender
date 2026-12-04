@@ -28,3 +28,16 @@ Your decision: tougher bugs should glow red so you can tell them apart.
 - An Expedition Enraged pack or Champion fight was **not captured**. Those fights use the same small check (`_run_kind()` and `Runs.raged`), but nobody has seen them.
 - Not seen on a phone. On a phone, check that the pulse reads but does not distract, and check the frame rate with 40+ glowing bugs.
 - No balance sim was run. Two small effects: the Thornwing sits 28 px lower, so it is a touch closer to the hero, and with a slightly bigger body its spines start from a tip a little lower down.
+
+## Fixed after review
+- **The red glow cost one extra draw call a bug, and tinted neighbours.** It was drawn inside each bug's own drawing,
+  so every glow sat between two bugs' pictures. That split the batch, and in a tight pack one bug's red haze lay over
+  the bug drawn before it. Now all the red lights are drawn in one pass before any bug (`_draw_tough_glows`, just
+  before the enemy loop). They are all the same picture, so they go out together, and every light sits under every body.
+  Same size and fade as before. Two small differences: the light no longer shrinks with the hit flinch (it stays still
+  when a bug is hit), and a planet boss making her entrance gets no light until she has landed (the dimmed sky would
+  have covered it anyway).
+- Pictures: `captures_review/fightdec/fix_elite26_prepass.png` (the Crust Back pack: red rims behind each body, no red
+  over the next one), `fix_elite26_prepass_b.png`, `fix_elite5_thornwing_prepass.png` (the Thornwing's light, Elite stage 5).
+- Checks: SMOKE OK. MODES OK, 78 of 78.
+- Still not measured on a phone (frame rate with 40+ glowing bugs).

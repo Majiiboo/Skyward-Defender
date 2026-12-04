@@ -343,7 +343,7 @@ var _wave_armed := false           # the timer has started for this wave
 const SMALL_GLOW_AT := 34.0          # enemies drawn smaller than this get a soft light behind them
 # TOUGHER BUGS GLOW RED (Rudy 2026-12-03): in an Elite stage, an Expedition elite fight, a Champion stop and an
 # Enraged pack every bug is tougher than usual, and each gets a soft red light behind its own picture, pulsing
-# gently (_draw_tough_glow), so the player sees it at a glance. No text; one batched picture a bug; ordinary
+# gently (_draw_tough_glows, all in one batch under the bodies), so the player sees it at a glance. No text; ordinary
 # fights look as before. Worked out once a fight (_tough_fight), read every frame.
 var _tough_glow := false
 const TOUGH_GLOW_COL := Color(1.0, 0.16, 0.1)
@@ -6566,6 +6566,8 @@ func _draw() -> void:
 	_draw_poison()
 	_draw_special_solid()
 	# enemies
+	if _tough_glow:   # TOUGHER BUGS GLOW RED: every red light first, in one batch, under every body (_draw_tough_glows)
+		_draw_tough_glows()
 	for e in enemies:
 		_draw_enemy(e)
 	for o in _sp_objs:   # the ink tentacle wraps ROUND its bug (its middle is empty) and the magnet mine is thrown onto the bugs: both over them
@@ -6767,6 +6769,30 @@ func _draw_tough_glow(e: Dictionary, drawn: float, a: float) -> void:
 	draw_texture_rect(Backdrop._glow(TOUGH_GLOW_KEY), Rect2(e.pos.x - half, e.pos.y - half, half * 2.0, half * 2.0), false,
 		Color(TOUGH_GLOW_COL.r, TOUGH_GLOW_COL.g, TOUGH_GLOW_COL.b, (TOUGH_GLOW_A + TOUGH_GLOW_PULSE * pulse) * a))
 
+# all the red lights in one pass before any bug is drawn (fight review 2026-12-03): drawn inside _draw_enemy, each
+# light sat between two bugs' pictures and broke the batch (one more draw call a bug), and it tinted the bug drawn
+# before it. Here every light is the same picture, so they go out as one batch and each sits under every body.
+# The drawn size is worked out as _draw_enemy does it, without the hit flinch (the light stays still on a hit).
+# Skipped as there: supply drops, spore pods, and a boss making her entrance (the sky dims over the light) or burst.
+func _draw_tough_glows() -> void:
+	for e in enemies:
+		var et: String = String(e.type)
+		if et == "crate" or et == "spore":
+			continue
+		var a: float = clampf((e.pos.y - 60.0) / 50.0, 0.15, 1.0) if not e.has("enter") else 1.0
+		if a <= 0.05:
+			continue
+		var size: float = float(StageData.ENEMIES[et].size) * 1.35
+		if _is_boss(e):
+			if e.has("boom") or e.has("enter"):
+				continue
+			size *= _boss_grow(e)
+			if et != "thornwing":
+				size *= 0.68 if e.get("mini", false) else 0.9
+		if e.get("hatchling", false):
+			size *= lerpf(0.6, 1.0, smoothstep(0.2, 1.2, float(e.t)))
+		_draw_tough_glow(e, size, a)
+
 func _draw_enemy(e: Dictionary) -> void:
 	if e.type == "crate":   # a supply drop
 		_draw_crate(e)
@@ -6841,8 +6867,6 @@ func _draw_enemy(e: Dictionary) -> void:
 	# small enemy, one batched dot (Backdrop.dot), so the silhouette stands out without a new picture
 	if size < SMALL_GLOW_AT and not is_bs and a > 0.05:
 		Backdrop.dot(self, e.pos, size * 0.95, Color(0.55, 0.8, 1.0, 0.11 * a))
-	if _tough_glow and a > 0.05:   # TOUGHER BUGS GLOW RED: behind the picture, so it shows as a rim round the body
-		_draw_tough_glow(e, size * ((0.68 if e.get("mini", false) else 0.9) if is_bs and e.type != "thornwing" else 1.0), a)
 	if e.type == "thornwing":   # the Hive's mini-boss (THORNWING block)
 		_thorn_draw(e, size, a, bright)
 	elif e.type == "hive_mother":
