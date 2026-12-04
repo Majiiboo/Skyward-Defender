@@ -167,7 +167,7 @@ const SPAN := {
 	"res://heroes/rook/t3/turn_8.png": [0.0234, 0.9891],
 	"res://heroes/sparks/pose.png": [0.0099, 1.0000],
 	"res://heroes/sparks/skins/neon/pose.png": [0.0000, 1.0000],
-	"res://heroes/sparks/t3/pose.png": [0.0000, 1.0000],
+	"res://heroes/sparks/t3/pose.png": [0.0016, 1.0000],
 	"res://heroes/sparks/t3/turn_1.png": [0.0078, 0.9891],
 	"res://heroes/sparks/t3/turn_2.png": [0.0078, 0.9891],
 	"res://heroes/sparks/t3/turn_3.png": [0.0078, 0.9891],
