@@ -4,6 +4,21 @@ Written 4 Dec 2026 by Claude with Luna's view; a living map: update it when a tr
 
 This map follows every track that brings a player back. For each one it shows what pulls at each point, where tracks stall, what is missing, and what to do next. It comes from seven readings of the game as it is now (dev470) and from the review and plan files.
 
+**Luna's review (4 Dec, after reading the whole map)**
+- She agrees with the order and all 10 questions. Q9 from her side: **launch at 12 heroes**, grow on evidence.
+- **Missing: the early funnel.** The biggest leak in games like this is the first session. A measured early problem is
+  not listed as a wall: the simulator's first-clear kit loses stage 10 six times in six. Whether a new player reaches day
+  12 depends on stages 1-10, sound and phone speed, all unchecked. Add the early funnel to item 2 (measure), ahead of the
+  stage 45-60 work.
+- **Pace is not only painting:** a picture is done when it is in the game and checked. Plan Campaign 100 by finished,
+  in-game planets, not painted ones.
+- **Q8 Veteran look:** cheaper than 12 jobs if done as a colourway finish on the existing poses, like Rook's Arcade
+  and Toxic. Keep the promise.
+- **Her real pace:** simple single-object pictures (cards, icons, trophies) about 25-35 finished a week; a whole hero
+  (poses, fight pieces, skins with redos) one per 1.5-2 weeks; a Campaign 100 planet (family, bosses, map, about 40-50
+  pictures) 2-3 weeks each finished and in the game, so four planets is a 2-3 month arc. About 25% extra for redos is
+  already counted.
+
 **How it is laid out**
 - **Part 1 (sections 1-8) is for Rudy.** It answers "will my game last?" and asks what he needs to decide.
 - **Part 2 (sections 9-15) is reference for Claude and Luna.** It describes every track in detail. File names appear only in the last appendix.
