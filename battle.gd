@@ -2035,9 +2035,12 @@ func _plate_block(b: Dictionary, delta: float) -> bool:
 # Built: step 1 (the fields, the minds), step 2 (the Hive: the Stinger's darts, the Spitter's lob, the Hive
 # Mother's clutch, pickers at home from stage 6, the Stinger escort) and step 3 (the Scrap, its own block after the
 # Hive's: the Mite's drone legs, the Hulk's conveyor and REBUILD, the Rivet Gun's rail and bursts, the Dart's curve
-# and its escort, the Salvage Queen's crane). The AUTO answers come next.
+# and its escort, the Salvage Queen's crane) and step 4 (the AUTO answers, beside _ai_threat: a lob is a mark where
+# it lands, not a straight shot (_lob_threat); any family's diver keeps its diver's size (_ai_diver); a bolt being
+# pulled counts REB_HUNT lower in the hunt (_hunt_y); bursts and curves are read as the straight lines they are each
+# frame, as a person reads them. The test player of balance_sim reads the same helpers.)
 static var STYLES: bool = OS.get_environment("SIM_STYLES") != "0"
-static var STYLES_OFF: PackedStringArray = OS.get_environment("SIM_STYLES_OFF").split(",", false)   # (simulator: SIM_STYLES_OFF=missile,drone puts those styles back to today's, to weigh one alone; the names: darts, lob, missile, burst, drone, conveyor, rebuild, crane)
+static var STYLES_OFF: PackedStringArray = OS.get_environment("SIM_STYLES_OFF").split(",", false)   # (simulator: SIM_STYLES_OFF=missile,drone puts those styles back to today's, to weigh one alone; the names: darts, lob, missile, burst, drone, conveyor, rebuild, crane, and "minds" for the brains per family)
 # formations per family (0 Hive .. 5 Sentinel). Hive: arcs and Vs held loosely (each bug bobs in its place).
 # Scrap: rows and columns held rigid, then they leave one by one. Magma: a falling file. Crystal: mirror-even Vs and
 # arcs. Plasma: any shape, held half as long. Sentinel: wedges and rows, held longest (ESCORT_HOLD).
@@ -2089,7 +2092,7 @@ func _fam(e: Dictionary) -> int:
 
 # may this family roll that brain? (always, with the styles off)
 func _fam_brain(fam: int, kind: String) -> bool:
-	return not STYLES or (FAM_BRAINS[clampi(fam, 0, FAM_BRAINS.size() - 1)] as Array).has(kind)
+	return not STYLES or STYLES_OFF.has("minds") or (FAM_BRAINS[clampi(fam, 0, FAM_BRAINS.size() - 1)] as Array).has(kind)   # ("minds" in SIM_STYLES_OFF: every family rolls every brain again, as before, to weigh the move alone)
 
 # the formation shapes a kind of bug flies in
 func _fam_shapes(id: String) -> Array:
@@ -3096,6 +3099,34 @@ var _ai_v := PackedVector2Array()
 var _ai_o := PackedFloat32Array()   # what is taken off the distance (the size of the thing)
 var _ai_far := PackedFloat32Array() # the most it and he can close on each other in 0.7 s
 var _ai_marks: Array = []
+# ENEMY STYLES, AUTO (ENEMY-VARIETY-PLAN.md section 5): a Spitter's lob is harmless in the air and does not fly
+# straight, so it is left out of the straight-line guess; its landing spot is a mark instead (the shadow ring a
+# person sees): where it lands and in how many seconds
+var _ai_lob_at := PackedVector2Array()
+var _ai_lob_in := PackedFloat32Array()
+
+# a lob's landing as a threat to him at p, k decision steps (0.05 s each) from now: only the step nearest its landing
+# counts (before it he may stand there, after it the splash is gone), and a landing more than a breath past the
+# 0.7 s he looks ahead counts at his last step. (Read by the autopilot and the test player of balance_sim alike.)
+func _lob_threat(p: Vector2, k: int, at: Vector2, land_in: float) -> float:
+	if land_in > 1.3 or k != mini(roundi(land_in / 0.05), 14):
+		return 9999.0
+	return p.distance_to(at) - LOB_R - 6.0 + 24.0   # (inside the splash and a little margin: not safe; under 24 he dodges)
+
+# a diving bug is a little bigger to keep clear of: once it has left its cruise. Any family's diver with the styles
+# on (the Stinger between darts, the Dart on its curve, an escort hunting); the Hive's alone with them off (as before)
+func _ai_diver(e: Dictionary) -> bool:
+	if not STYLES:
+		return String(e.type) == "diver"
+	return e.has("esc") or (StageData.ENEMIES.has(e.type) and _is_diver(e))
+
+# the hunt's height of a bug: a Junk Bolt being pulled to a machine counts REB_HUNT lower, so he goes for it first
+# (shoot the bolt and no Mite is built)
+const REB_HUNT := 120.0
+func _hunt_y(e: Dictionary) -> float:
+	if time_alive - float(e.get("pull_t", -9.0)) < 0.1:
+		return float(e.pos.y) + REB_HUNT
+	return float(e.pos.y)
 
 func _ai_threat(p0: Vector2, target_x: float) -> float:
 	if not _ai_fresh:
@@ -3104,15 +3135,21 @@ func _ai_threat(p0: Vector2, target_x: float) -> float:
 		_ai_v.clear()
 		_ai_o.clear()
 		_ai_far.clear()
+		_ai_lob_at.clear()
+		_ai_lob_in.clear()
 		var slide := AI_SPEED * _move_mult   # (difficulty pass 2: the slide is x his build, 336-525 px/s, not a flat 420)
 		for eb in enemy_bullets:
+			if String(eb.get("kind", "")) == "lob":   # ENEMY STYLES: a lob is a mark where it lands, never a straight shot
+				_ai_lob_at.append(eb.to)
+				_ai_lob_in.append(float(eb.lT) - float(eb.lt))
+				continue
 			var wide := CRES_W * 0.5 if String(eb.get("kind", "")) == "crescent" else 0.0   # the Monolith's crescent is a wide bar, not a point (it flew into it)
 			_ai_p.append(eb.pos)
 			_ai_v.append(eb.vel)
 			_ai_o.append(wide)
 			_ai_far.append((Vector2(eb.vel).length() + slide) * 0.7 + 1.0 + wide)
 		for e in enemies:
-			var off := 8.0 if (e.type == "diver" and e.state != "fly") else (6.0 if not _is_boss(e) else -1.0)
+			var off := 8.0 if (_ai_diver(e) and e.state != "fly") else (6.0 if not _is_boss(e) else -1.0)
 			if off < 0.0:
 				continue
 			_ai_p.append(e.pos)
@@ -3132,6 +3169,8 @@ func _ai_threat(p0: Vector2, target_x: float) -> float:
 		worst = minf(worst, _thorn_threat(p, 0.05 * k))   # a Thornwing's wall of poison: be in its gap
 		for m in _ai_marks:
 			worst = minf(worst, p.distance_to(m) - BOSS_MARK_R)
+		for j in _ai_lob_at.size():   # ENEMY STYLES: a lob about to land on its shadow
+			worst = minf(worst, _lob_threat(p, k, _ai_lob_at[j], _ai_lob_in[j]))
 	for i in _ai_p.size():
 		var q: Vector2 = _ai_p[i]
 		var off: float = _ai_o[i]
@@ -3176,8 +3215,9 @@ func _auto_pilot(delta: float) -> void:
 				var low_x := -1.0
 				var low_e: Dictionary = {}
 				for e in enemies:
-					if e.pos.y > low_y and e.pos.y > 30.0 and e.pos.y < BASE_Y - 60.0 and String(e.type) != "crate":
-						low_y = e.pos.y
+					var hy: float = _hunt_y(e)   # (ENEMY STYLES: a bolt being pulled to a machine counts lower: he shoots it first)
+					if hy > low_y and e.pos.y > 30.0 and e.pos.y < BASE_Y - 60.0 and String(e.type) != "crate":
+						low_y = hy
 						low_x = e.pos.x
 						low_e = e
 				# a bearer's plate (enemy brains): he flies beside it, not under it (the plate eats his bolts)

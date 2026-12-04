@@ -33,6 +33,10 @@ extends SceneTree
 #   SIM_BRAINS=0: the ENEMY BRAINS off (battle.gd: sidestep, flank, leader, aim, bearer; REVIEW-enemy-brains.md);
 #               SIM_BRAINS_OFF=flank,leader leaves only those out; SIM_BRAIN_SHARE=0.5 halves every share.
 #               The "ways:" line counts them under "b_..." keys (read by battle.gd itself, nothing to set here)
+#   SIM_STYLES=0: the ENEMY STYLES off (ENEMY-VARIETY-PLAN.md: every family plays its role its own way); the fight as
+#               it was before them. SIM_STYLES_OFF=darts,lob,missile,burst,drone,conveyor,rebuild,crane puts only
+#               those back. The "ways:" line counts stinger_stops, lobs, clutches, rebuilds, bursts, darts, and each
+#               stage's summary prints their average a run ("styles avg:").
 #
 # Prints one line per run and a summary per stage.
 
@@ -1092,6 +1096,9 @@ func _threat_dist(p0: Vector2, target_x: float) -> float:
 			if float(s.t) < 1.3:
 				worst = minf(worst, p.distance_to(s.pos) - b.STRIKE_R + 24.0)
 		for eb in b.enemy_bullets:
+			if String(eb.get("kind", "")) == "lob":   # ENEMY STYLES: a lob hurts only where it lands (its shadow ring): a mark, not a straight shot
+				worst = minf(worst, b._lob_threat(p, k, eb.to, float(eb.lT) - float(eb.lt)))
+				continue
 			var ebp: Vector2 = eb.pos + eb.vel * t
 			if String(eb.get("kind", "")) == "crescent":   # the Monolith's crescent is CRES_W wide, not a point: he flew straight into it at stage 40
 				worst = minf(worst, Vector2(maxf(absf(ebp.x - p.x) - b.CRES_W * 0.5, 0.0), ebp.y - p.y).length())
@@ -1102,7 +1109,7 @@ func _threat_dist(p0: Vector2, target_x: float) -> float:
 		for m in b._boss_marks():   # a boss's target mark that has stopped following him: the shot is coming there
 			worst = minf(worst, p.distance_to(m) - b.BOSS_MARK_R)
 		for e in b.enemies:
-			if e.type == "diver" and e.state != "fly":
+			if b._ai_diver(e) and e.state != "fly":   # (any family's diver with the ENEMY STYLES on, as the autopilot)
 				worst = minf(worst, (e.pos + e.vel * t).distance_to(p) - 8.0)
 			elif e.type != "hive_mother":
 				worst = minf(worst, (e.pos + e.vel * t).distance_to(p) - 6.0)
@@ -1163,7 +1170,7 @@ func _manual_decide() -> void:
 	for e in b.enemies:
 		if e.pos.y < 100.0 or e.pos.y > p.y - 20.0:
 			continue
-		var s: float = e.pos.y - absf(e.pos.x - p.x) * 0.6
+		var s: float = b._hunt_y(e) - absf(e.pos.x - p.x) * 0.6   # (ENEMY STYLES: a bolt being pulled to a machine first, as the autopilot)
 		if s > best_s:
 			var tx: float = clampf(e.pos.x + e.vel.x * ((p.y - e.pos.y) / speed), 30.0, b.FIELD_W - 30.0)
 			if _threat_dist(p, tx) >= 24.0:
@@ -1203,6 +1210,7 @@ func _finish() -> void:
 		100.0 * r.pilot_dmg / maxf(r.pilot_dmg + r.turret_dmg, 0.001), ",".join(r.cards.slice(0, 6))])
 	print("    shield min %3.0f%%  hero health min %3.0f%%  runners caught %d, hits on the base %d, most on screen %d" % [float(r.get("min_shield", 100.0)), float(r.get("min_hp", 100.0)), b._runners_caught, r.base_hits, b.stat_peak])
 	print("    ways: %s" % str(b._ways_n))   # FAMILY WAYS: how often each family habit happened
+	r["ways"] = Dictionary(b._ways_n).duplicate()   # (ENEMY STYLES: their counters averaged in the summary)
 	if int(b.stat_thorn.get("fans", 0)) + int(b.stat_thorn.get("walls", 0)) > 0:
 		print("    thornwing: %s" % str(b.stat_thorn))   # the Hive mini-boss: fans thrown, walls breathed, walls that caught him
 	if b.esc_sent > 0:
@@ -1262,6 +1270,8 @@ func _finish() -> void:
 		results[r.stage] = []
 	results[r.stage].append(r)
 
+const STYLE_KEYS := ["stinger_stops", "lobs", "clutches", "pickers", "pecks", "rebuilds", "bursts", "darts"]
+
 func _summary() -> void:
 	print("\nSUMMARY pilot=%s" % pilot)
 	print("stage  win  avg time  avg wave  hp lost  hull min  pilot dmg share  pilot XP  (sum of wins, level)")
@@ -1292,6 +1302,15 @@ func _summary() -> void:
 			bc += float(x.get("bcards", 0)); be += float(x.get("bevos", 0)); bs += float(x.get("built", 0))
 			lh += 1 if String(x.get("why", "")) == "hp" else 0
 			lb += 1 if String(x.get("why", "")) == "hull" else 0
+		var sty: Array = []   # ENEMY STYLES (ENEMY-VARIETY-PLAN.md): how often each new move happened, a run on average
+		for sk in STYLE_KEYS:
+			var sn := 0.0
+			for x in rs:
+				sn += float(Dictionary(x.get("ways", {})).get(sk, 0))
+			if sn > 0.0:
+				sty.append("%s %.1f" % [sk, sn / n])
+		if not sty.is_empty():
+			print("       styles avg: " + ", ".join(sty))
 		print("       shield min avg %3.0f%% (worst %3.0f%%)  hull worst %3.0f  hero health min avg %3.0f%% (worst %3.0f%%)  evolutions avg %.1f  buildings built avg %.1f, building cards %.1f, building evolutions %.1f  lost: hero %d, base %d  kit: %s" % [sm / n, sw, hw, hm2 / n, hw2, ev / n, bs / n, bc / n, be / n, lh, lb, String(rs[0].get("kit", ""))])
 		var bn := 0; var bsec := 0.0; var bdead := 0; var bhero := 0.0; var bbase := 0.0; var bmh := 0.0; var bms := 0.0   # the boss fight itself (REVIEW-bosses.md)
 		for x in rs:
