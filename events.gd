@@ -126,11 +126,11 @@ static func state(save: Dictionary) -> Dictionary:
 		return {"week": week(), "points": 0, "claimed": 0}
 	return {"week": maxi(int(e.get("week", -1)), week()), "points": maxi(int(e.get("points", 0)), 0), "claimed": clampi(int(e.get("claimed", 0)), 0, TRACK.size())}
 
-# the points a fight pays: a win, +5 with the hull above half, +5 with the hero untouched; 5 for a loss
-static func points_for(won: bool, hull_share: float, hp_lost: float) -> int:
+# the points a fight pays: a win, +5 with the hull above half, +5 with the hero (nearly) untouched (Promotion.untouched: under a tenth of his health lost; `hp_share` = lost / full); 5 for a loss
+static func points_for(won: bool, hull_share: float, hp_share: float) -> int:
 	if not won:
 		return 5
-	return EVENT_WIN + (5 if hull_share >= 0.5 else 0) + (5 if hp_lost <= 0.0 else 0)
+	return EVENT_WIN + (5 if hull_share >= 0.5 else 0) + (5 if Promotion.untouched(hp_share) else 0)
 
 static func add_points(save: Dictionary, n: int) -> void:
 	var st := state(save)

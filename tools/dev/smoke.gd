@@ -132,6 +132,8 @@ func _initialize() -> void:
 	_check_research_levels_review()   # (review of the levels: whole gain under every node, pips at every zoom)
 	await _check_fz_chores()   # FEWER DAILY CHORES + WEEKLY TRACK (LONGEVITY-MAP.md item 7; waits for the Store and Quests pages)
 	await _check_fz_chores_fixes()   # REVIEW OF ITEM 7 (REVIEW-fz-choresfx.md): weekend-sized goal, one packs dot, weekly in "where to find it"
+	_check_fz_promises()   # FREEZE: keep the promises (LONGEVITY-MAP.md item 3, REVIEW-fz-promises.md)
+	_check_fz_promisesfx()   # FREEZE: keep the promises, fixed after review (REVIEW-fz-promisesfx.md)
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
 
@@ -4081,7 +4083,7 @@ func _check_four_weapons() -> void:
 	_expect(paid == want and int(m.coins) == 1000 + want and int(Parts.read(m).get("alloy", 0)) == want_alloy, "the lost weapons pay back every coin and part (%d of %d, alloy %d of %d)" % [paid, want, int(Parts.read(m).get("alloy", 0)), want_alloy])
 	_expect(Arsenal.level(fa, "frost", "main") == 14 and Arsenal.equipped(fa, "frost") == "main" and Array(fa["frost"].owned) == ["main"] and Arsenal.level(fa, "rook", "sidearm") == 5, "the kept weapon takes the highest level he had")
 	var fit: Dictionary = Chips.read(m).fit
-	_expect(not fit.has("frost:heavy") and not fit.has("rook:twin") and Array(fit["frost:main"]) == ["frag", "cryo", ""] and Array(fit["rook:sidearm"]) == ["", "", ""] and Chips.read(m).owned.has("drill"), "chips move into free slots of the kept weapon, the rest stay owned (%s)" % str(fit))
+	_expect(not fit.has("frost:heavy") and not fit.has("rook:twin") and Array(fit["frost:main"]) == ["frag", "cryo", "", "drill"] and Array(fit["rook:sidearm"]) == ["", "", "", ""] and Chips.read(m).owned.has("drill"), "chips move into free slots of the kept weapon (the chip slot too, LONGEVITY-MAP.md 3a), the rest stay owned (%s)" % str(fit))
 	_expect(Mastery.kills(m, "frost:main") == 420 and Mastery.level(m, "frost:main") == 1 and not Dictionary(m.mastery).has("frost:heavy"), "the lost weapons kills count for the kept one")
 	_expect(bool(m.get(Arsenal.FLAG, false)) and not m.has("arsenal_old") and Arsenal.settle(m) == -1 and int(m.coins) == 1000 + want and Dictionary(m.get("weapon_refund", {})).has("coins"), "folded once only")
 	# an arsenal that came from the FIRST migration: the shared weapons levels were copied to every hero for
@@ -7705,3 +7707,81 @@ func _check_fz_chores_fixes() -> void:
 			root.remove_meta(mk)
 	DevTools.on = dev0
 	Progress.write(keep)
+# ==== FREEZE: KEEP THE PROMISES (LONGEVITY-MAP.md item 3, REVIEW-fz-promises.md) ====
+# (a) the round chip slot from weapon Lv.10, (b) the third star at under a tenth of health lost, (c) the Lv.95 veteran
+# edge, (d) spare shards at red 5 into beacons, (e) the Veteran look honest until its art lands
+func _check_fz_promises() -> void:
+	# (a) THE CHIP SLOT
+	_expect(not Chips.slot_open(9, Chips.CHIP_SLOT) and Chips.slot_open(Chips.CHIP_SLOT_LEVEL, Chips.CHIP_SLOT) and Chips.open_slots(10) == 2 and Chips.open_slots(30) == 4 and Chips.slots(30) == 3, "fz promises: the chip slot opens at weapon Lv.10, the three own slots as before")
+	var cs := {"stage_unlocked": 30, "coins": 0, "chips": {"owned": ["frag", "cryo"], "fit": {"rook:sidearm": ["shape2", "", ""]}}}
+	_expect(Array(Chips.fitted(cs, "rook", "sidearm", 12)) == ["shape2", "", "", ""], "fz promises: an old row of three reads with the chip slot empty")
+	_expect(Chips.can_fill(cs, "rook", "laser_pistol", 12), "fz promises: a bought chip has a place even with the shape in the first slot")
+	_expect(Chips.why_not_fit(cs, "rook", "sidearm", 12, Chips.CHIP_SLOT, "shape3") != "" and Chips.why_not_fit(cs, "rook", "sidearm", 12, Chips.CHIP_SLOT, "shape2") == "Chips only", "fz promises: the chip slot takes general chips only")
+	_expect(Chips.fit(cs, "rook", "sidearm", 12, Chips.CHIP_SLOT, "frag"), "fz promises: a chip goes into the chip slot")
+	var lv: Dictionary = Chips.live(cs, "rook", "sidearm", 12)
+	_expect(int(lv.form) == 2 and (lv.chips as Array).size() == 1 and String(lv.chips[0].id) == "frag", "fz promises: the fight reads the shape AND the chip (%s)" % str(lv))
+	_expect(Chips.why_not_fit(cs, "rook", "sidearm", 9, Chips.CHIP_SLOT, "cryo") == "Weapon Lv.10" and Array(Chips.fitted(cs, "rook", "sidearm", 9))[Chips.CHIP_SLOT] == "", "fz promises: below Lv.10 the chip slot is shut")
+	var gsrc := FileAccess.get_file_as_string("res://gear.gd")
+	_expect(gsrc.contains("for i in Chips.SLOT_COUNT:") and gsrc.contains("s.shape = \"circ\" if chip_slot else \"hex\""), "fz promises: the weapon page draws four sockets, the chip slot round")
+	# (b) THE THIRD STAR / MISSION STEP 3 / EVENT +5
+	_expect(Promotion.untouched(0.0) and Promotion.untouched(0.099) and not Promotion.untouched(Promotion.UNTOUCHED_SHARE), "fz promises: under a tenth of health lost counts as untouched")
+	_expect(Promotion.daily_steps(true, 1.0, 0.05) == 3 and Promotion.daily_steps(true, 1.0, 0.2) == 2 and Events.points_for(true, 1.0, 0.05) == 30 and Events.points_for(true, 1.0, 0.2) == 25, "fz promises: mission step 3 and the event's +5 take the share")
+	var bsrc := FileAccess.get_file_as_string("res://battle.gd")
+	_expect(bsrc.contains("(1 if Promotion.untouched(_hp_share()) else 0)") and bsrc.contains("return _hp_lost / maxf(pilot_hp_max, 1.0)") and not bsrc.contains("{\"text\": \"Take no damage\""), "fz promises: the campaign's third star reads the share")
+	# (c) THE LV.95 VETERAN EDGE
+	_expect(String(Heroes.milestone_at(95).stat) == "veteran" and String(Heroes.milestone_at(35).stat) == "twin_shot" and String(Heroes.milestone_at(100).stat) == "crit_rate", "fz promises: Lv.95 is the veteran edge, the others unchanged")
+	var vok := true
+	for hid in Heroes.ROSTER:
+		vok = vok and Chips.CHIPS.has(Heroes.veteran_chip(String(hid)))
+	_expect(vok and Heroes.milestone_at(95, "rook").text.contains("Sure Shot"), "fz promises: every hero's veteran chip is a real chip, named on his page")
+	var h95 := {"hero": {"selected": "rook", "owned": ["rook"], "levels": {"rook": 95}, "tiers": {"rook": Gates.MAX_STAR}}}
+	var h94 := {"hero": {"selected": "rook", "owned": ["rook"], "levels": {"rook": 94}, "tiers": {"rook": Gates.MAX_STAR}}}
+	_expect(float(Heroes.stats(h95).get("veteran", 0.0)) > 0.0 and float(Heroes.stats(h94).get("veteran", 0.0)) == 0.0 and float(Heroes.stats(h95).twin_shot) == 1.0, "fz promises: the fight's stats carry the veteran flag from Lv.95 (and no second twin)")
+	_expect(bsrc.contains("\t_veteran_edge(gs)") and bsrc.contains("func _veteran_edge(gs: Dictionary) -> void:"), "fz promises: the fight adds the veteran chip")
+	# (d) SPARE SHARDS
+	var top := Gates.MAX_STAR - Heroes.arrive_star("rook") + 1   # the saved ascends that put Rook at red 5
+	var sp := {"hero": {"selected": "rook", "owned": ["rook"], "levels": {"rook": 100}, "tiers": {"rook": top}, "shards": {"rook": 105}, "ability": {"rook": 1}}}
+	_expect(Beacons.spare_shards(sp, "rook") == 105 - 70 and Beacons.spare_beacons(sp, "rook") == 3, "fz promises: spare shards are his shards past red 5 less the ability upgrades still to buy (%d)" % Beacons.spare_shards(sp, "rook"))
+	var made := Beacons.turn_in(sp, "rook")
+	_expect(made == 3 and Heroes.shards(Heroes.read(sp), "rook") == 75 and Beacons.have(sp) == 3 and Beacons.turn_in(sp, "rook") == 0, "fz promises: ten spare shards make a Recruit Beacon")
+	var low := {"hero": {"selected": "rook", "owned": ["rook"], "levels": {"rook": 90}, "tiers": {"rook": top - 1}, "shards": {"rook": 500}}}
+	_expect(Beacons.spare_shards(low, "rook") == 0 and Beacons.turn_in(low, "rook") == 0, "fz promises: below red 5 no shard is spare")
+	# (e) THE VETERAN LOOK
+	var vet_art := HeroQuests.veteran_tex("rook") != null
+	_expect(vet_art == HeroQuests.veteran_ready("rook") and vet_art == Skins.available("rook", HeroQuests.VETERAN), "fz promises: the Veteran look shows only with its art")
+	var qsrc := FileAccess.get_file_as_string("res://quests.gd")
+	_expect(qsrc.contains("v.add_child(_hq_veteran(hid, at >= lad.size(), own))") and qsrc.contains("UIKit.chip(\"Coming soon\", UIKit.SOFT)"), "fz promises: the ladder card names its top reward, and says when it is not painted yet")
+
+# FREEZE item 3, FIXED AFTER REVIEW (REVIEW-fz-promisesfx.md): the five confirmed findings held in place
+func _check_fz_promisesfx() -> void:
+	# the Veteran row's art/"Yours"/Looks state needs the look in his Looks drawer (a portrait alone is not enough)
+	var vok := true
+	for hid in Heroes.ROSTER:
+		vok = vok and (HeroQuests.veteran_tex(String(hid)) == null or HeroQuests.veteran_ready(String(hid)))
+	var qsrc := FileAccess.get_file_as_string("res://quests.gd")
+	_expect(vok and qsrc.contains("HeroQuests.veteran_tex(hid) if HeroQuests.veteran_ready(hid) else null"), "fz promises fix: the Veteran row shows the look only when the Looks drawer has it")
+	# each chip once a shot: the Lv.95 Veteran edge never stacks on the same chip fitted in a slot
+	var B = load("res://battle.gd")
+	var bn = B.new()
+	bn._chips = [{"id": "over", "every": 10}, {"id": "over", "every": 15, "veteran": true}, {"id": "frag", "every": 10}, {"id": "frag", "every": 15, "veteran": true}]
+	var nb := {"sn": 30, "dmg": 10.0, "big": false, "lucky": false, "splash": 40.0, "vel": Vector2(0, -1), "hits": []}
+	bn._chip_shot(nb)
+	_expect(is_equal_approx(float(nb.dmg), 25.0) and is_equal_approx(float(nb.splash), 50.0) and (nb.chip as Array).size() == 2, "fz promises fix: Overload and Frag twice in the list apply once a shot (dmg %s, splash %s)" % [str(nb.dmg), str(nb.splash)])
+	var nb2 := {"sn": 15, "dmg": 10.0, "big": false, "lucky": false, "splash": 40.0, "vel": Vector2(0, -1), "hits": []}
+	bn._chip_shot(nb2)
+	_expect(is_equal_approx(float(nb2.dmg), 25.0), "fz promises fix: the veteran copy still fires on its own shots")
+	bn.free()
+	# the 'Untouchable' achievement says what its rule counts (3 stars), not "without taking damage"
+	var ach := ""
+	for a in Achievements.TABLE:
+		if String(a.id) == "perfect_10":
+			ach = String(a.text)
+	_expect(ach.contains("3 stars") and not ach.contains("damage"), "fz promises fix: the Untouchable achievement reads 3 stars (%s)" % ach)
+	# step 3's words come from UNTOUCHED_SHARE on every page (Mission page, its objectives, "Still open today", the stage map)
+	var pct := "%d%%" % roundi(Promotion.UNTOUCHED_SHARE * 100.0)
+	_expect(Promotion.daily_step(2) == Promotion.untouched_text() and Promotion.untouched_text().contains(pct) and Promotion.daily_step(0) == "Win", "fz promises fix: step 3 is worded from the share (%s)" % Promotion.daily_step(2))
+	var stale := false
+	for f in ["res://battle.gd", "res://modes.gd", "res://stage_map.gd"]:
+		var s := FileAccess.get_file_as_string(f)
+		stale = stale or s.contains("DAILY_STEPS[") or s.contains("\"Take no damage\"]")
+	_expect(not stale, "fz promises fix: no page reads the step words straight from DAILY_STEPS or says 'Take no damage'")

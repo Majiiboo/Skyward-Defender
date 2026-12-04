@@ -690,7 +690,7 @@ func _daily_sheet() -> void:
 				pip.draw_arc(c, 9.5, 0.0, TAU, 28, Color(1, 1, 1, 0.4), 1.6, true)
 				pip.draw_string(UIKit.title_font(), Vector2(c.x - 10.0, c.y + 4.5), str(num), HORIZONTAL_ALIGNMENT_CENTER, 20.0, 12, Color(1, 1, 1, 0.9)))
 		row.add_child(pip)
-		var nl := UIKit.label(String(Promotion.DAILY_STEPS[i]), 14, UIKit.SOFT if done else UIKit.TEXT)
+		var nl := UIKit.label(Promotion.daily_step(i), 14, UIKit.SOFT if done else UIKit.TEXT)
 		nl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(nl)
 		row.add_child(UIKit.label("taken" if done else Progress.reward_text(Promotion.daily_step_reward(_save, i, pay_streak)), 12, UIKit.SOFT if done else UIKit.GOLD))

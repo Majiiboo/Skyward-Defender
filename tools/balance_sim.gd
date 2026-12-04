@@ -1209,6 +1209,7 @@ func _finish() -> void:
 		str(r.first_heart_wave), str(r.first_base_wave), r.kills, r.lvl,
 		100.0 * r.pilot_dmg / maxf(r.pilot_dmg + r.turret_dmg, 0.001), ",".join(r.cards.slice(0, 6))])
 	print("    shield min %3.0f%%  hero health min %3.0f%%  runners caught %d, hits on the base %d, most on screen %d" % [float(r.get("min_shield", 100.0)), float(r.get("min_hp", 100.0)), b._runners_caught, r.base_hits, b.stat_peak])
+	print("    untouched: the hero lost %.1f%% of his health in all (battle _hp_lost / pilot_hp_max)" % (100.0 * float(b._hp_lost) / maxf(b.pilot_hp_max, 1.0)))   # (the third star / mission step: LONGEVITY-MAP.md item 3)
 	print("    ways: %s" % str(b._ways_n))   # FAMILY WAYS: how often each family habit happened
 	r["ways"] = Dictionary(b._ways_n).duplicate()   # (ENEMY STYLES: their counters averaged in the summary)
 	if int(b.stat_thorn.get("fans", 0)) + int(b.stat_thorn.get("walls", 0)) > 0:

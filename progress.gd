@@ -20,7 +20,7 @@ const DAILY_POOL := [
 	{"id": "d_cards8", "text": "Pick 8 power cards", "stat": "cards", "goal": 8, "reward": {"coins": 40, "pilot_xp": 40}},
 	{"id": "d_divers10", "text": "Shoot down 10 Divers", "stat": "kills_diver", "goal": 10, "reward": {"coins": 50, "pilot_xp": 45}},
 	{"id": "d_spitters15", "text": "Destroy 15 Spitters", "stat": "kills_spitter", "goal": 15, "reward": {"coins": 50, "pilot_xp": 45}},
-	{"id": "d_perfect1", "text": "Win a stage with no damage", "stat": "perfect", "goal": 1, "reward": {"coins": 65, "crystals": 3}},
+	{"id": "d_perfect1", "text": "Win a stage with 3 stars", "stat": "perfect", "goal": 1, "reward": {"coins": 65, "crystals": 3}},
 	{"id": "d_time10", "text": "Fight for 10 minutes", "stat": "seconds", "goal": 600, "reward": {"coins": 65, "pilot_xp": 65}},
 	{"id": "d_boss1", "text": "Defeat a boss or mini-boss", "stat": "bosses_any", "goal": 1, "reward": {"coins": 100, "crystals": 3}},
 	# Gear page tasks (dev140; their Go buttons open the right Gear tab): gear.gd calls bump()

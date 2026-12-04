@@ -329,6 +329,37 @@ const MILESTONES := [
 	{"stat": "burst2",    "per": 1.0,  "text": "Fires in bursts of 2"},
 ]
 const MILESTONE_EVERY := 5
+# THE LV.95 MILESTONE (LONGEVITY-MAP.md item 3c, 2026-12-04): the rotation above gave Lv.95 index 6 again (the twin shot
+# he has had since Lv.35, a flag: nothing new). Lv.95 is now his VETERAN EDGE: one weapon chip in his own style, built
+# into him (not into a slot), firing half again as seldom as that chip fitted (VETERAN_EVERY_K). The fight reads the
+# "veteran" stat (battle.gd _veteran_edge) and adds the chip to the ones in his weapon: the chip's own effect and
+# flash, nothing new drawn. Small on purpose (one more every-Nth trigger at the top of a 100-level climb).
+const MILESTONE_TOP := {95: {"stat": "veteran", "per": 1.0, "text": "Veteran edge: his own chip, built in"}}
+const VETERAN_EVERY_K := 1.5
+const VETERAN_CHIP := {
+	"rook": "sure",      # cadet of the Guard: the sure shot
+	"sparks": "arc",     # junkyard sparks jump on
+	"frost": "cryo",     # the captain's cold
+	"hollow": "stun",    # the void grips
+	"nyx": "mark",       # the huntress marks her prey
+	"ember": "fire",     # dragon fire
+	"orbit": "drill",    # the long round flies through
+	"gizmo": "bounty",   # the collector knocks coins loose
+	"tundra": "frag",    # heavy plate, heavy shells
+	"inkwell": "cryo",   # ink slows
+	"mirage": "split",   # the trickster's extra shots
+	"blaze": "over",     # the brawler hits hard
+}
+
+static func veteran_chip(id: String) -> String:
+	return String(VETERAN_CHIP.get(id, "sure"))
+
+# the milestone of number m (0 = Lv.5); MILESTONE_TOP stands in for the rotation where it says
+static func milestone_n(m: int) -> Dictionary:
+	var lv := (m + 1) * MILESTONE_EVERY
+	if MILESTONE_TOP.has(lv):
+		return MILESTONE_TOP[lv]
+	return MILESTONES[m % MILESTONES.size()]
 # pilot HP (instead of three hearts, dev172). DEF (Rudy, dev186): ONE level track: every level
 # adds ATK, HP and DEF together (DEF_PER a level, capped); no separate DEF button
 const BASE_HP := 100.0
@@ -628,11 +659,15 @@ static func convert_unlocks(save: Dictionary) -> void:
 static func milestones(lv: int) -> int:
 	return lv / MILESTONE_EVERY
 
-# the milestone a hero gets at `lv` (an empty dict when none)
-static func milestone_at(lv: int) -> Dictionary:
-	if lv % MILESTONE_EVERY != 0 or lv == 0:
+# the milestone a hero gets at `lv` (an empty dict when none); with `hid`, the Lv.95 veteran edge names his chip
+static func milestone_at(lv: int, hid: String = "") -> Dictionary:
+	if lv % MILESTONE_EVERY != 0 or lv <= 0:
 		return {}
-	return MILESTONES[(lv / MILESTONE_EVERY - 1) % MILESTONES.size()]
+	var ms: Dictionary = milestone_n(lv / MILESTONE_EVERY - 1)
+	if String(ms.stat) == "veteran" and ROSTER.has(hid):
+		ms = ms.duplicate()
+		ms["text"] = "Veteran edge: a %s chip, built in" % String(Chips.def(veteran_chip(hid)).get("name", "Sure Shot"))
+	return ms
 
 # what the next star asks for (Gates.need): {"coins", "shards", "mats"}
 static func star_need(h: Dictionary, id: String) -> Dictionary:
@@ -814,7 +849,7 @@ static func stats(save: Dictionary) -> Dictionary:
 		"turret_dmg": 1.0, "turret_rate": 1.0, "pilot_xp": 1.0, "shield": 1.0, "chill": false,
 		"crit_rate": GearData.BASE_CRIT_RATE, "crit_dmg": GearData.BASE_CRIT_DMG, "dmg_boost": 0.0, "base_dr": 0.0, "fortress": 1.0,
 		"weapon": "laser_pistol", "thruster": String(GearData.SETS[hero.element].thruster),
-		"hero": id, "element": String(hero.element), "hp": BASE_HP, "hp_mult": 1.0, "def": 0.0, "twin_shot": 0.0, "pierce1": 0.0, "burst2": 0.0,
+		"hero": id, "element": String(hero.element), "hp": BASE_HP, "hp_mult": 1.0, "def": 0.0, "twin_shot": 0.0, "pierce1": 0.0, "burst2": 0.0, "veteran": 0.0,
 		"scale": float(hero.build.scale), "speed": float(hero.build.speed), "tough": float(hero.build.tough)}
 	# (no grade multiplier since ASCEND: a rarer hero starts on a higher step instead)
 	# the hero's level
@@ -827,7 +862,7 @@ static func stats(save: Dictionary) -> Dictionary:
 	st.magnet = float(PER_LEVEL.magnet) * steps
 	st.auto_fire = 1.0 + float(PER_LEVEL.auto_fire) * steps
 	for m in milestones(lv):
-		var ms: Dictionary = MILESTONES[m % MILESTONES.size()]
+		var ms: Dictionary = milestone_n(m)   # (Lv.95 = MILESTONE_TOP: the veteran edge)
 		st[ms.stat] = float(st[ms.stat]) + float(ms.per)
 	# HP and DEF (Rudy: HP instead of three hearts, so defence can be a stat): HP grows with the
 	# level and the tier, DEF with its own upgrade track; bulky builds start with more HP

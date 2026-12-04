@@ -53,7 +53,7 @@ const BOSS_COL := Color(1.0, 0.42, 0.34)
 const MINI_COL := Color(1.0, 0.64, 0.34)
 const NIGHT := Color(0.025, 0.04, 0.09)
 const POD_KEYS := ["u", "e", "l"]   # the three star chests of a planet: Luna's supply pods, small to grand
-const GOALS := ["Clear the stage", "Base hull above half", "Take no damage"]   # the three stars (battle _objectives)
+const GOALS := ["Clear the stage", "Base hull above half", ""]   # the three stars (battle _objectives); the third is Promotion.untouched_text() (was "Take no damage")
 
 var unlocked := 1
 var _cleared := 0   # stages really cleared on this ladder: past the last one `unlocked` stays at 60 (night round 4)
@@ -1244,7 +1244,7 @@ func _open_card(s: int) -> void:
 			var row := HBoxContainer.new()
 			row.add_theme_constant_override("separation", 9)
 			row.add_child(UIKit.label("★", 17, GOLD if got else Color(1, 1, 1, 0.22)))
-			var gl := UIKit.label(String(GOALS[k]), 13, UIKit.TEXT if got else UIKit.SOFT)
+			var gl := UIKit.label(Promotion.untouched_text() if k == 2 else String(GOALS[k]), 13, UIKit.TEXT if got else UIKit.SOFT)
 			gl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			row.add_child(gl)
 			if got:

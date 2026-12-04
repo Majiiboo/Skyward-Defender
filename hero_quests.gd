@@ -303,3 +303,26 @@ static func _load(path: String, fallback: String) -> Texture2D:
 	if ResourceLoader.exists(path):
 		return load(path)
 	return UIKit.ic(fallback, "ic_rank")
+
+# ------------------------------------------------------------------ THE VETERAN LOOK (LONGEVITY-MAP.md item 3e, 2026-12-04)
+# The top of the ladder promises his VETERAN colourway (skins.gd "basic/veteran", CW_SOURCE "quest": his the day the
+# ladder is done). Luna paints it as a colourway of his pose: art_src/poses/<id>_basic_veteran_pose.png (and
+# _portrait.png), cut by tools/cut_pose.gd into heroes/<id>/skins/basic/veteran/. Until a hero's picture is in, the
+# ladder card says "coming soon" and nothing pretends to be it (no stand-in art); the day it lands, a hero whose
+# ladder is done owns it at once (Skins.owned), and the card shows his picture.
+const VETERAN := "basic/veteran"
+
+static func veteran_ready(hero: String) -> bool:
+	return Skins.available(hero, VETERAN)
+
+# his veteran picture (the roster portrait first, else the pose, else his first turn frame); null while the LOOK is not
+# in (veteran_ready: what the Looks drawer lists). Fixed after review: a portrait cut on its own (cut_pose.gd cuts
+# _portrait and _pose from separate files) once showed "Yours" and a Looks button while the drawer had no Veteran look.
+static func veteran_tex(hero: String) -> Texture2D:
+	if not veteran_ready(hero):
+		return null
+	var dir := Skins.dir_of(hero, VETERAN)
+	for f in ["portrait.png", "pose.png", "turn_1.png"]:
+		if ResourceLoader.exists(dir + String(f)):
+			return load(dir + String(f))
+	return null
