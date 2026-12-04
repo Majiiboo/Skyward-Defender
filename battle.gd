@@ -2438,8 +2438,9 @@ const DRONE_TILT := 0.3      # how far it leans into a sideways leg
 # THE RIVET GUN (fire "burst"): it slides along a straight rail sideways, stops, its pod fills, then fires BURST_N
 # rivets on one line BURST_GAP apart. Each rivet does today's rivet damage, but a burst lands AT MOST ONCE: its
 # rivets share a number, and once one has reached him the others do nothing (_burst_spend), whether that one hurt
-# him or was evaded, swallowed by his moment of safety or taken by the Guard drone, and once the Warden drone has
-# swatted one, the rest are spent too: a burst is never more likely to land than one rivet was. Every third burst goes for
+# him or was evaded, swallowed by his moment of safety or taken by the Guard drone, and once he has shot one down,
+# the Warden drone has swatted one, the Core Pulse has swept one away or a wall has stopped one, the rest are spent
+# too (_burst_gone): a burst is never more likely to land than one rivet was. Every third burst goes for
 # the dome, the three together doing what one rivet did there. A machine: it never dodges (FAM_DODGE).
 const BURST_N := 3
 const BURST_GAP := 0.12
@@ -2458,6 +2459,12 @@ func _burst_spend(bid: int) -> void:
 
 func _burst_spent(bid: int) -> bool:
 	return _burst_done.has(bid)
+
+# a shot the player's side took out of the air (shot down, swatted, swept by the Core Pulse, stopped by a wall): if it
+# was a rivet of a burst, the whole burst is spent, as that one rivet would have been the end of it before
+func _burst_gone(b: Dictionary) -> void:
+	if b.has("bid"):
+		_burst_spend(int(b.bid))
 # THE DART (rush "missile"): it comes in alone at a top corner (the sides take turns, never in a formation), its
 # flame flares (MIS_FLARE), then it flies a curve worked out ONCE at launch (MIS_N points) onto the dome over one
 # pod, whose rim glows amber until it lands or dies. It never steers, never stops, never orbits; its speed is set so
@@ -3962,6 +3969,7 @@ func _update_bullets(delta: float) -> void:
 					pb.pos = Vector2(-999, -999)
 				break
 		if shot_down:
+			_burst_gone(b)   # ENEMY STYLES: one rivet of a burst shot down = the whole burst, as one rivet was before
 			_burst(b.pos, 5.0, Color(1.0, 0.6, 0.9), 4)
 			score += 10
 			continue
@@ -6769,8 +6777,7 @@ func _update_drone(delta: float) -> void:
 				if b.pos.distance_to(soldier_pos) < 70.0:
 					_drone_beam = {"a": p, "b": b.pos, "life": 0.15, "col": Color(0.71, 0.55, 1.0)}
 					_burst(b.pos, 8.0, Color(0.71, 0.55, 1.0), 6)
-					if b.has("bid"):   # ENEMY STYLES: one rivet of a burst swatted = the whole burst, as one rivet was before
-						_burst_spend(int(b.bid))
+					_burst_gone(b)   # ENEMY STYLES: one rivet of a burst swatted = the whole burst, as one rivet was before
 					b.pos = Vector2(-999, -999)
 					_drone_guard = float(body.guard)
 					break
@@ -11674,6 +11681,9 @@ func _use_pulse() -> void:
 			e.hit_t = HIT_FLINCH_T
 			_count_dmg("base", dmg, e)
 			caught.append(e)
+	for b in enemy_bullets:   # ENEMY STYLES: a rivet of a burst swept away spends its burst (_burst_gone)
+		if b.pos.y >= BASE_Y - PULSE_REACH:
+			_burst_gone(b)
 	enemy_bullets = enemy_bullets.filter(func(b): return b.pos.y < BASE_Y - PULSE_REACH)
 	if shield < shield_max:
 		shield = minf(shield + shield_max * 0.05, shield_max)
@@ -15326,6 +15336,7 @@ func _hk_sp_update(o: Dictionary, delta: float, _born: Array) -> void:
 			var kept: Array = []
 			for eb in enemy_bullets:
 				if absf(float(eb.pos.y) - wy) < 12.0 and float(eb.vel.y) > 0.0 and (not eb.get("boss", false) or eb.get("base", false)):
+					_burst_gone(eb)   # ENEMY STYLES: a rivet of a burst stopped = the whole burst
 					sparks.append({"pos": Vector2(eb.pos), "vel": Vector2(rng.randf_range(-60, 60), rng.randf_range(-80, -20)), "life": 0.3, "col": Color(0.8, 0.93, 1.0)})
 					continue
 				kept.append(eb)

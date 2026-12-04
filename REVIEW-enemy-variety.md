@@ -131,8 +131,7 @@ A second read against the code found five faults. All five are fixed in battle.g
    or is swatted, whether it hurt him or not.
    - A burst is now never more likely to land than one rivet was.
    - The Queen's bursts follow the same rule.
-   - Shooting a rivet down with your own bolts still stops only that rivet. You can shoot the other two
-     as well.
+   - (Shooting one down now spends it too: see the second round below.)
 3. **The Scrap planet kept the Hive's pickers, at more than twice the share they have at home.** Now
    Scouts peck only on the Hive's own planet (from stage 6, small share). On a later planet's stages,
    where Hive Scouts are only easing out, there are none.
@@ -147,6 +146,20 @@ A second read against the code found five faults. All five are fixed in battle.g
 
 Nothing changed how a move looks, so no new pictures were taken. Smoke and the long modes check passed
 after the fixes.
+
+### Second round (2026-12-04)
+
+A third read found that fix 2 had one gap left. **Shooting a rivet down did not spend its burst.** The
+hero fires straight up at a Rivet Gun above him, so his bolts often meet rivet 1. Rivets 2 and 3 were
+still live, and the first of them to reach him hit at full damage. One rivet shot down used to be the
+end of it. So while he was shooting, a burst landed more often than one rivet used to.
+- Now any rivet the player's side takes out of the air spends the whole burst: shot down by his bolts
+  (Mirror Shell included), swatted by the Warden, swept by the Core Pulse, or stopped by a wall. One
+  helper does it for all four (`_burst_gone` in battle.gd).
+- The other rivets still fly and can still be shot for points, but they no longer hurt him.
+- With SIM_STYLES=0 there are no bursts, so nothing changes there.
+
+Nothing changed how a move looks, so no new pictures were taken. Smoke and the long modes check passed.
 
 ## Open questions for Rudy
 
