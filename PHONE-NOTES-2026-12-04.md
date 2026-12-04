@@ -22,3 +22,4 @@ Status: noted, being mapped / built. Tick each one when it is in a build.
    sale days that cost coins or crystals.
 9. **Recruit Beacon odds:** Legendary and the rarer heroes should be rarer (lower their chance).
 10. **Rook's basic outfit:** his cape is see-through in some areas (transparent patches).
+11. **Weapons page:** the "Try" button should say "Preview" (you watch it, you do not play it).
