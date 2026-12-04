@@ -63,6 +63,10 @@ static func next(save: Dictionary) -> Dictionary:
 		var olv := Heroes.level(h, oid)
 		if olv < Heroes.level_cap(h, oid) and Heroes.can_level(save, h, oid):
 			return {"text": "%s is weak to %s: level him up" % [pname, oname], "go": ["NavGear", "gear_page", 0]}   # no "hero" here: gear.gd opens an owned hero by putting him ON DUTY, which would swap out the stronger hero unasked; he taps the face himself if he wants him
+	# THE WEEKLY SPOTLIGHT (Spotlight, LONGEVITY-MAP.md 4c): the week's hero, owned but not on duty: one short line
+	var spot := Spotlight.hero(save)
+	if spot != "" and spot != id and Heroes.owned(h, spot) and not Heroes.ROSTER.get(spot, {}).is_empty():
+		return {"text": "Spotlight: fly %s for %dx quests" % [String(Heroes.ROSTER[spot].name), Spotlight.QUEST_K], "go": ["NavGear", "gear_page", 0], "hero": spot}
 	if lv < cap and Heroes.can_level(save, h, id):
 		return {"text": "Level up %s" % hname, "go": ["NavGear", "gear_page", 0]}
 	# THE HERO IS AT HIS CAP AND SHORT OF SHARDS (2026-11-30): a new player has Rook at Lv.10 after stage 3

@@ -220,19 +220,20 @@ static func add(save: Dictionary, hero: String, run: Dictionary) -> void:
 	var all := _all(save).duplicate()
 	var h := _of(save, hero).duplicate()
 	var won := bool(run.get("won", false))
-	h["kills"] = int(h.get("kills", 0)) + maxi(int(run.get("kills", 0)), 0)
-	h["ability"] = int(h.get("ability", 0)) + maxi(int(run.get("ability", 0)), 0)
-	h["maxed"] = int(h.get("maxed", 0)) + maxi(int(run.get("maxed", 0)), 0)
-	h["evolve"] = int(h.get("evolve", 0)) + maxi(int(run.get("evolve", 0)), 0)
+	var k: int = Spotlight.QUEST_K if Spotlight.on(save, hero) else 1   # THE WEEKLY SPOTLIGHT (LONGEVITY-MAP.md 4c): his progress counts double
+	h["kills"] = int(h.get("kills", 0)) + maxi(int(run.get("kills", 0)), 0) * k
+	h["ability"] = int(h.get("ability", 0)) + maxi(int(run.get("ability", 0)), 0) * k
+	h["maxed"] = int(h.get("maxed", 0)) + maxi(int(run.get("maxed", 0)), 0) * k
+	h["evolve"] = int(h.get("evolve", 0)) + maxi(int(run.get("evolve", 0)), 0) * k
 	var mk := mine_kind(hero)   # his own kind (battle.gd counts it for him only)
 	if mk != "" and int(run.get("mine", 0)) > 0:
-		h[mk] = int(h.get(mk, 0)) + int(run.mine)
+		h[mk] = int(h.get(mk, 0)) + int(run.mine) * k
 	if won:
-		h["wins"] = int(h.get("wins", 0)) + 1
+		h["wins"] = int(h.get("wins", 0)) + k
 		if bool(run.get("boss", false)):
-			h["bosses"] = int(h.get("bosses", 0)) + 1
+			h["bosses"] = int(h.get("bosses", 0)) + k
 		if bool(run.get("held", false)):
-			h["held"] = int(h.get("held", 0)) + 1
+			h["held"] = int(h.get("held", 0)) + k
 	all[hero] = h
 	save["hero_q"] = all
 

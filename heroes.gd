@@ -414,6 +414,32 @@ static func migrate(save: Dictionary) -> Dictionary:
 static func level(h: Dictionary, id: String) -> int:
 	return clampi(int(h.levels.get(id, 1)), 1, MAX_LEVEL)
 
+# CATCH-UP FOR SECOND HEROES (LONGEVITY-MAP.md item 4b, 2026-12-04): a hero more than CATCHUP_GAP levels below your
+# best hero pays CATCHUP_K of the COINS for his own levels and for his weapon's levels. His hero parts, the weapon's
+# materials, stars and mastery are not part of it. It ends by itself once he is within CATCHUP_GAP levels of the best.
+const CATCHUP_GAP := 10
+const CATCHUP_K := 0.5
+
+# the highest level among the heroes he owns
+static func best_level(h: Dictionary) -> int:
+	var best := level(h, DEFAULT)
+	for id in Array(h.get("owned", [])):
+		best = maxi(best, level(h, String(id)))
+	return best
+
+static func catch_up(h: Dictionary, id: String) -> bool:
+	return ROSTER.has(id) and best_level(h) - level(h, id) > CATCHUP_GAP
+
+# the coins his next level costs (the catch-up price while he is far behind)
+static func level_price(h: Dictionary, id: String) -> int:
+	var c := level_cost(level(h, id))
+	return roundi(c * CATCHUP_K) if catch_up(h, id) else c
+
+# the coins his weapon's next level (from wlv) costs
+static func weapon_price(h: Dictionary, id: String, wlv: int) -> int:
+	var c := GearData.upgrade_cost(wlv)
+	return roundi(c * CATCHUP_K) if catch_up(h, id) else c
+
 static func def_level(h: Dictionary, id: String) -> int:
 	return clampi(int(h.def.get(id, 1)), 1, MAX_DEF_LEVEL)
 
@@ -674,7 +700,7 @@ static func why_not_level(save: Dictionary, h: Dictionary, id: String) -> String
 		return "Lv.%d cap" % level_cap(h, id)
 	if DevTools.on:
 		return ""
-	if int(save.get("coins", 0)) < level_cost(lv):
+	if int(save.get("coins", 0)) < level_price(h, id):   # (the catch-up price while he is far behind)
 		return "Not enough coins"
 	var pn := level_parts(lv)
 	if not Parts.has_all(Parts.read(save), pn):
@@ -716,7 +742,7 @@ static func level_up(save: Dictionary, h: Dictionary, id: String) -> bool:
 	var lv := level(h, id)
 	if not can_level(save, h, id):   # capped by his star (Gates), short of coins or parts
 		return false
-	if not DevTools.on and Parts.pay(save, level_cost(lv), level_parts(lv), false) != "":   # (dev mode: free)
+	if not DevTools.on and Parts.pay(save, level_price(h, id), level_parts(lv), false) != "":   # (dev mode: free; the catch-up price while he is far behind)
 		return false
 	h.levels[id] = lv + 1
 	return true

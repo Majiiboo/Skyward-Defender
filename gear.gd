@@ -684,7 +684,7 @@ func _select(slot: String) -> void:
 	var next_txt := ("  ->  " + _stat_text(slot, lv + 1)) if lv < cap else "  (cap)"
 	_detail.text = "%s  Lv.%d / %d  ·  %s\n%s %s%s" % [GearData.weapon_name(id, _hero_id()), lv, cap, GearData.rarity_name(rar), st.text, _stat_text(slot, lv), next_txt]
 	_detail.text += "  ·  Chip slots %d / %d" % [Chips.slots(lv), Chips.SLOT_LEVELS.size()]
-	var cost := GearData.upgrade_cost(lv)
+	var cost := _wpn_price(lv)
 	_upgrade_btn.disabled = lv >= cap or coins < cost
 	if lv >= GearData.MAX_LEVEL:
 		_upgrade_btn.text = "MAX"
@@ -730,12 +730,16 @@ func _equip(id: String) -> void:
 	_save()
 	_select(selected_slot)
 
+# the coins the hero's weapon's next level costs: the catch-up price while he is far behind his best hero (Heroes.weapon_price)
+func _wpn_price(wlv: int) -> int:
+	return Heroes.weapon_price(hero, _hero_id(), wlv)
+
 # the weapon's UPGRADE cannot be bought now: at its cap, or short of coins (parts can be made up with
 # crystals, _pay_upgrade asks). The one rule for the Heroes page's button and the Weapons page's.
 func _upgrade_off() -> bool:
 	var id: String = gear.equipped["Weapon"]
 	var lv := _lvl(id)
-	return lv >= GearData.cap_of(gear, id) or coins < GearData.upgrade_cost(lv)
+	return lv >= GearData.cap_of(gear, id) or coins < _wpn_price(lv)
 
 # coins spent on the Weapons page without rebuilding it (a chip bought in the drawer): its UPGRADE and the
 # coin price under it follow the wallet (they were set when the page was built: a lit UPGRADE did nothing)
@@ -750,13 +754,13 @@ func _repaint_upgrade(wlayer: Control) -> void:
 	if cp is Control and is_instance_valid(cp):
 		var labels: Array = (cp as Control).find_children("*", "Label", true, false)
 		if not labels.is_empty():
-			var short := coins < GearData.upgrade_cost(_lvl(gear.equipped["Weapon"])) and not DevTools.on
+			var short := coins < _wpn_price(_lvl(gear.equipped["Weapon"])) and not DevTools.on
 			(labels[0] as Label).add_theme_color_override("font_color", Color(1.0, 0.42, 0.42) if short else UIKit.TEXT)
 
 func _on_upgrade_pressed() -> void:
 	var id: String = gear.equipped[selected_slot]
 	var lv := _lvl(id)
-	var cost := GearData.upgrade_cost(lv)
+	var cost := _wpn_price(lv)
 	if lv >= GearData.cap_of(gear, id) or coins < cost:
 		return
 	Sfx.play("upgrade")
@@ -764,6 +768,11 @@ func _on_upgrade_pressed() -> void:
 		return
 	gear.levels[id] = lv + 1
 	_save()
+	if cost < GearData.upgrade_cost(lv) and not DevTools.on:   # CATCH-UP: a reset of this weapon pays back only what was paid
+		var cd := _read()
+		var ca := Arsenal.read(cd)
+		Arsenal.note_discount(cd, _hero_id(), Arsenal.equipped(ca, _hero_id()), GearData.upgrade_cost(lv) - cost)
+		SaveIO.write(cd)
 	Progress.bump("upgrades")
 	_select(selected_slot)
 	if _plat:
@@ -2064,6 +2073,39 @@ func _pin_new(host: Control, inset: Vector2) -> void:
 	if chip != null:
 		chip.z_index = 0
 
+# A SMALL TAG on a button or a face (LONGEVITY-MAP.md item 4, 2026-12-04): "Catch-up" on the level buttons while the
+# hero is far behind your best (Heroes.catch_up), "Spotlight" on this week's spotlight hero (Spotlight). Pinned
+# inside the left end of a button (`bottom` = bottom centre of a face, inside its frame), so it never sits on the NEW chip
+# or the red dot (top right). One per name a host; `on` false takes it off.
+const TAG_CATCHUP := Color(0.45, 0.95, 0.72)   # mint: a price that is lower for now
+func _tag(host: Control, nm: String, text: String, col: Color, on: bool, bottom: bool = false) -> void:
+	if host == null or not is_instance_valid(host):
+		return
+	var old := host.get_node_or_null(nm)
+	if not on:
+		if old != null:
+			host.remove_child(old)
+			old.queue_free()
+		return
+	if old != null:
+		return
+	var p := PanelContainer.new()
+	p.name = nm
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p.add_theme_stylebox_override("panel", UIKit.pill(col, 9, Vector2(6, 0)))
+	p.add_child(UIKit.title(text, 11, UIKit.INK))
+	if bottom:
+		p.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+		p.grow_horizontal = Control.GROW_DIRECTION_BOTH
+		p.grow_vertical = Control.GROW_DIRECTION_BEGIN
+		p.offset_top = -2.0
+		p.offset_bottom = -2.0   # (inside the face's frame: the row under it would draw over it)
+	else:   # inside the button, at its left end, clear of its centred label and price
+		p.set_anchors_preset(Control.PRESET_CENTER_LEFT)
+		p.grow_vertical = Control.GROW_DIRECTION_BOTH
+		p.offset_left = 10.0
+	host.add_child(p)
+
 # his card book (HeroCards); the Cards square's NEW chip is looked at again when the book closes
 func _cards_book() -> void:
 	var layer := HeroCards.show(self, _view_id, _read())
@@ -2257,6 +2299,7 @@ func _paint_roster_clean() -> void:
 		UIKit.dot(b, not Heroes.owned(hero, id) and Heroes.can_afford(nd, id))   # enough shards: he can join
 		if _new_heroes.has(id):   # a hero who has just joined: NEW until he is tapped (Unlocks.news, "hero")
 			_pin_new(b, Vector2(-14, -2))
+		_tag(b, "Spotlight", "Spotlight", Spotlight.COL, Spotlight.on(nd, id), true)   # THE WEEKLY SPOTLIGHT (LONGEVITY-MAP.md 4c)
 	var mid := CenterContainer.new()
 	mid.add_child(row)
 	_roster_row.add_child(mid)
@@ -2473,7 +2516,7 @@ func _paint_hero() -> void:
 		var hp_txt := ("HP %d  ·  DEF %d%%" % [roundi(float(st.get("hp", 0.0))), roundi(float(st.get("def", 0.0)) * 100.0)]) if not st.is_empty() else ""
 		# short (Rudy, dev186): one line of numbers, one line for the next perk
 		_hero_line.text = "Lv.%d  ·  ATK +%d%%  ·  %s\n%s" % [lv, atk, hp_txt, next_ms]
-		var cost := Heroes.level_cost(lv)
+		var cost := Heroes.level_price(hero, id)
 		var hcap := Heroes.level_cap(hero, id)   # capped by his star (Gates)
 		_level_btn.disabled = not Heroes.can_level(data, hero, id)
 		_level_btn.text = "MAX" if lv >= Heroes.MAX_LEVEL else (("Lv.%d cap\nnext star" % hcap) if lv >= hcap else "Level up\n%d coins" % cost)
@@ -2650,8 +2693,9 @@ func _paint_hero_clean(id: String, own: bool) -> void:
 	_level_btn.text = "MAX" if maxed else ("ASCEND" if lv >= cap else "")
 	if _level_box != null:   # below his cap: LEVEL UP with its price, the same price the sheet asks
 		_level_box.visible = not maxed and lv < cap
-		_level_cost.text = UIKit.num(0 if DevTools.on else Heroes.level_cost(lv))
+		_level_cost.text = UIKit.num(0 if DevTools.on else Heroes.level_price(hero, id))
 		_level_box.modulate.a = 0.85 if not Heroes.can_level(data, hero, id) else 1.0   # short of coins or hero parts: a touch paler, as on the sheet
+	_tag(_level_btn, "CatchUp", "Catch-up", TAG_CATCHUP, _level_box != null and _level_box.visible and Heroes.owned(hero, id) and Heroes.catch_up(hero, id))   # his levels at the catch-up price (LONGEVITY-MAP.md 4b)
 	if _level_btn.text == "" and (_level_box == null or not _level_box.visible):
 		_level_btn.text = "LEVEL UP"
 	UIKit.dot(_level_btn, can_ascend)
@@ -3736,7 +3780,7 @@ func _weapons_screen(old: Control = null) -> void:
 		var crow := HBoxContainer.new()
 		crow.alignment = BoxContainer.ALIGNMENT_CENTER
 		crow.add_theme_constant_override("separation", 6)
-		var coin_pill := _cost_pill(UIKit.ic("ic_coin"), GearData.upgrade_cost(up_lv), coins)
+		var coin_pill := _cost_pill(UIKit.ic("ic_coin"), _wpn_price(up_lv), coins)
 		layer.set_meta("coin_pill", coin_pill)   # (a chip bought on the page re-colours it: _repaint_upgrade)
 		crow.add_child(coin_pill)
 		var needs: Dictionary = Materials.weapon_need(up_lv, eq_el)   # (its line only since 2026-12-04)
@@ -3748,6 +3792,7 @@ func _weapons_screen(old: Control = null) -> void:
 	ub.name = "UpgradeGo"
 	ub.custom_minimum_size = Vector2(0, 56)
 	ub.disabled = _upgrade_off()   # from the wallet now (it copied the Heroes page's button, stale after a mastery step or a chip was bought)
+	_tag(ub, "CatchUp", "Catch-up", TAG_CATCHUP, up_lv < up_cap and Heroes.catch_up(hero, hid))   # its levels at the catch-up price (LONGEVITY-MAP.md 4b)
 	layer.set_meta("up_btn", ub)
 	ub.pressed.connect(func():
 		var item_was: String = gear.equipped["Weapon"]
@@ -4160,6 +4205,7 @@ func _lvl_refresh(pop: bool) -> void:
 	var cap := Heroes.level_cap(hero, id)
 	var maxed := lv >= Heroes.MAX_LEVEL and star >= Gates.MAX_STAR
 	var at_cap := lv >= cap and not maxed
+	_tag(_lv_ui.go, "CatchUp", "", TAG_CATCHUP, false)   # (pinned again below while he can level at the catch-up price)
 	for box in [_lv_ui.rar, _lv_ui.rows, _lv_ui.needs]:
 		for c in box.get_children():
 			box.remove_child(c)
@@ -4243,7 +4289,7 @@ func _lvl_refresh(pop: bool) -> void:
 		perk_t.text = "Lv.%d perk" % next_lv
 		perk_t.add_theme_color_override("font_color", UIKit.GOLD)
 		perk_s.text = String(ms.get("text", ""))
-		var cost := 0 if DevTools.on else Heroes.level_cost(lv)
+		var cost := 0 if DevTools.on else Heroes.level_price(hero, id)
 		# THE HERO PARTS this level asks for (HERO-PROGRESSION-PLAN.md section 5): from Lv.5, as have / need chips
 		# under the perk (a tap: where to find it); the coins stay inside the gold button
 		var pn := Heroes.level_parts(lv)
@@ -4259,6 +4305,7 @@ func _lvl_refresh(pop: bool) -> void:
 		_lv_ui.go_box.visible = true
 		_lv_ui.go_box.modulate.a = 0.85 if why != "" else 1.0   # the kit turns the ink pale when disabled; 0.45 on top of dark ink was unreadable
 		go.disabled = why != ""
+		_tag(go, "CatchUp", "Catch-up", TAG_CATCHUP, Heroes.catch_up(hero, id))   # his levels at the catch-up price (LONGEVITY-MAP.md 4b)
 		hint.text = "Hold to keep levelling" if why == "" else ("Not enough coins" if why == "Not enough coins" else "Collect what is in red")
 
 func _lvl_step() -> bool:

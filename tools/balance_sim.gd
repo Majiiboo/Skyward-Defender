@@ -92,6 +92,7 @@ func _initialize() -> void:
 	if OS.get_environment("SIM_EVO_MAIN_W") != "": Cards.EVO_MAIN_W = float(OS.get_environment("SIM_EVO_MAIN_W"))
 	if OS.get_environment("SIM_EVO_SOLO") == "1": Cards.EVO_NEED_PARTNER = false
 	if OS.get_environment("SIM_SIG_SOLO") == "1": Cards.SIG_SOLO = true
+	if OS.get_environment("SIM_SIG_OLD") == "1": bs.SIGP_OLD = true   # the old flat signature (+25% damage, -15% taken) instead of each hero's own power (2026-12-04)
 	if OS.get_environment("SIM_MAIN_TOP") != "": Cards.MAIN_TOP = int(OS.get_environment("SIM_MAIN_TOP"))
 	if OS.get_environment("SIM_EVO_PARTNER_W") != "": Cards.EVO_PARTNER_W = float(OS.get_environment("SIM_EVO_PARTNER_W"))
 	if OS.get_environment("SIM_WAVE_T_EARLY") != "": bs.WAVE_T_EARLY = float(OS.get_environment("SIM_WAVE_T_EARLY"))
@@ -1249,7 +1250,8 @@ func _finish() -> void:
 		r.evo_share[c] = [100.0 * d_own / d_all, 100.0 * d_lift / d_all, 100.0 * (d_own + d_lift) / d_since]
 	print("    damage: %s  | all %d in %ds: hero %.1f%%, drone %.1f%%, base %.1f%%%s" % [", ".join(d_bits) if not d_bits.is_empty() else "no evolution", int(d_all), int(b.time_alive),
 		100.0 * float(b._dmg_by.get("hero", 0.0)) / d_all, 100.0 * float(b._dmg_by.get("drone", 0.0)) / d_all, 100.0 * float(b._dmg_by.get("base", 0.0)) / d_all,
-		("  | the void ring gave back %d health (%.0f%% of his full health)" % [int(b._sig_fed), 100.0 * b._sig_fed / maxf(b.pilot_hp_max, 1.0)]) if b._sig_fed > 0.0 else ""])
+		(("  | the void ring gave back %d health (%.0f%% of his full health)" % [int(b._sig_fed), 100.0 * b._sig_fed / maxf(b.pilot_hp_max, 1.0)]) if b._sig_fed > 0.0 else "")
+		+ (("  | the ice shell stopped %d hits" % int(b._sigp_blocked)) if int(b._sigp_blocked) > 0 else "")])   # (Tundra's signature power, 2026-12-04)
 	r["kit"] = r_kit
 	r["built"] = b._base_slots.filter(func(sid): return String(sid) != "").size()   # buildings standing at the end
 	r["evos"] = 0

@@ -3519,6 +3519,7 @@ func _fire(origin: Vector2, dir: Vector2, target_id: int = -2, pierce: bool = fa
 		if _burst_pierce and ((_shot_shape == "ball" and i >= count - burst_extra) or (_shot_shape == "stream" and burst_count > 1 and _shot_n % 4 == 0)):
 			nb.pierce = true   # Burst Fire at its top level: the extra balls pierce / every 4th stream shot pierces
 		_hk_shot(nb, w, i, count, dir, w_charged)   # the second six: what HIS weapon puts on the shot; their passives, cards and abilities
+		_sigp_shot(nb)   # SIGNATURE POWERS: Orbit's moon round, Mirage's fox-fire copy
 		_chip_shot(nb)   # WEAPON CHIPS: every Nth shot carries its chip s trick
 		if int(nb.spark) > 0 and int(w.get("spark_every", 0)) > 0:
 			nb.spark = int(nb.spark) + int(_steps.get("spark_add", 0))
@@ -3789,6 +3790,7 @@ func _update_bullets(delta: float) -> void:
 				# a shielded variant's bubble (and a Geode's ward) first: what is counted and shown is what gets through,
 				# as everywhere else (_sp_hit, _hk_hurt). The blast and the arcs below use what got through, as before
 				# (whether a bubble should shield its neighbours is a balance question; sweep 2026-12-02: a "10" floated over an unhurt bubble)
+				dmg = _sigp_hit(b, e, dmg)   # SIGNATURE POWERS: Frost's brittle cold, Nyx's finishing blow, Orbit's moon round
 				dmg = _through_shield(e, dmg)
 				stat_pilot_dmg += minf(dmg, maxf(e.hp, 0.0))
 				_hevo_count(b, dmg, e)   # the hero s row, the drone s, or the evolution that fired it
@@ -4499,6 +4501,7 @@ func _kill(e: Dictionary) -> void:
 	score += worth
 	_spawn_shards(e, def)
 	_flush_dmg(int(e.id))   # the last number before it goes
+	_sigp_kill(e)   # SIGNATURE POWERS: Inkwell's ink burst, Blaze's roar count
 	# Shatter (Deep Freeze overcharged): a slowed bug blasts its neighbours
 	if _shatter and float(e.get("slow_t", 0.0)) > 0.0 and not _is_boss(e):
 		for o in enemies:
@@ -4669,6 +4672,7 @@ func _update_gems(delta: float) -> void:
 			_gems_got += 1
 			if _sticky > 0.0:   # Sticky Fingers (Patch): every gem he grabs charges his ability a little
 				_ult_t = maxf(_ult_t - _sticky, 0.0)
+			_sigp_gem()   # SIGNATURE POWERS: Patch's scrap bolt
 			Sfx.play_rising("gem")
 			if _gem_shield:
 				shield = minf(shield + 1.0, shield_max)   # Magnet overcharged
@@ -4790,6 +4794,8 @@ func _hurt_pilot(amount: float = GOO_DMG) -> bool:
 	if _hc_evade > 0.0 and rng.randf() < _hc_evade:   # Evasive (a hero chip): this one misses him
 		return false
 	if _support_blocks():   # the Guard drone takes this one
+		return false
+	if _sigp_block():   # SIGNATURE POWERS: Tundra's ice shell takes this one
 		return false
 	inv_t = 1.0 * _recovery
 	_hurt_edge_t = HURT_EDGE_T   # the red edge, from this moment (it read inv_t, which no longer reached its start)
@@ -5348,6 +5354,15 @@ func _end_run(won: bool) -> void:
 		Heroes.add_shards(hh, hid, sn)
 		patch["hero"] = Heroes.write(hh)
 		_shards_got = {"id": hid, "n": sn}
+	# THE WEEKLY SPOTLIGHT (Spotlight, LONGEVITY-MAP.md 4c): the week's hero, flown and winning, earns shards of his own
+	if won and not _is_trial() and Spotlight.on(d, _hero_id):
+		var sp_h := Heroes.read({"hero": patch["hero"]} if patch.has("hero") else d)
+		var sp_boss: int = int(_shards_got.get("n", 0)) if String(_shards_got.get("id", "")) == _hero_id else 0
+		var sp_n := Spotlight.extra_shards(sp_boss)
+		Heroes.add_shards(sp_h, _hero_id, sp_n)
+		patch["hero"] = Heroes.write(sp_h)
+		if _shards_got.is_empty() or String(_shards_got.get("id", "")) == _hero_id:
+			_shards_got = {"id": _hero_id, "n": sp_boss + sp_n}   # (the end screen shows them with the loot)
 	if won and not _is_trial() and elite:   # Elite is its own ladder (dev167): a win opens the next Elite stage
 		patch["elite_unlocked"] = maxi(stage + 1, int(d.get("elite_unlocked", 1)))
 	if won and not _is_trial() and not elite:   # a trial never unlocks stages; Elite has its own ladder
@@ -6574,9 +6589,12 @@ func _fuse(id: String) -> void:
 			_shield_rate += WM_MEND
 			_wingmen = true
 		_:
-			if id.begins_with("sig_"):   # a hero s signature: he hits harder and is harder to hurt
-				damage_mult *= SIG_DMG
-				_def = minf(_def + 0.15, 0.75)
+			if id.begins_with("sig_"):   # a hero s signature: a power of his own (SIGNATURE POWERS; was a flat +25% damage, -15% taken)
+				if SIGP_OLD:   # (the sim's SIM_SIG_OLD=1: the old flat signature, to compare)
+					damage_mult *= 1.25
+					_def = minf(_def + 0.15, 0.75)
+				else:
+					_sigp_start(id)
 				_sig_aura = _hk if _hk != "" else Heroes.element_of(_hero_id)   # the second six: the ring does what HE does
 				_sig_id = id
 				match id:   # his own card's old top trick
@@ -9092,6 +9110,9 @@ func _update_fire_patches(delta: float) -> void:
 			continue
 		for o in enemies:
 			if o.type != "spore" and o.pos.distance_to(fp.pos) < float(fp.r):
+				if fp.has("by") and (float(o.get("burn_t", 0.0)) <= 0.0 or float(o.get("burn_dps", 0.0)) <= (0.004 if _is_boss(o) else 0.05) * float(o.hp_max)):
+					o["burn_by"] = String(fp.by)   # SIGNATURE POWERS: Ember's burning ground goes under her signature's row
+					o["burn_by_t"] = time_alive + 1.3
 				_ignite(o, 1.2, (0.004 if _is_boss(o) else 0.05) * float(o.hp_max))   # (2026-12-03: it no longer cools a hotter fire every frame, Firestorm's 17% to 5%; a boss 0.4% like Afterburn, was 1%)
 		live.append(fp)
 	_fire_patches = live
@@ -9702,7 +9723,6 @@ const BOSS_PRISM := 0.5           # Prism Shot: with nothing to bounce to, the s
 const BOSS_HUNTER := 1.0          # Hunter Swarm already drills a boss well (REVIEW-evolutions.md): left as it is
 var _boss_hits := 0
 const CLUSTER_DMG := 0.85         # Cluster Storm: a homing shard s hit, as a share of a plain shard s (they nearly always land; was 1.0; 0.7 broke the chain of bursts at stage 30)
-const SIG_DMG := 1.25             # a signature: the hero s damage
 const WAKE_OD := 1.5              # Afterburner: the seconds it adds to an Overdrive (the number itself is in _kill)
 const SPLIT_CARD_N := [0, 1, 1, 2, 2, 2]   # the side shots the Split Shot card gives by its level (as in _pick_card)
 # BY WEAPON (2026-11-25, REVIEW-evolutions-weapons.md). The numbers above were set with the pistol in hand.
@@ -9758,9 +9778,12 @@ func _hevo_count(b: Dictionary, dmg: float, e: Dictionary) -> void:
 func _hevo_own(dmg: float, e: Dictionary, shots: bool = true) -> float:
 	var got: float = minf(dmg, maxf(float(e.hp), 0.0))
 	_count_dmg("hero", dmg, e)
-	if _sig_aura != "":
-		_lift(_sig_id, got * (1.0 - 1.0 / SIG_DMG))
-		got /= SIG_DMG
+	if SIGP_OLD and _sig_id != "":   # (the sim's SIM_SIG_OLD=1: the old flat +25% damage, under the signature's row)
+		_lift(_sig_id, got * (1.0 - 1.0 / 1.25))
+		got /= 1.25
+	if _sigp_vol_t > 0.0 and shots:   # SIGNATURE POWERS: the free Volley of Rook's Crossfire fired this share of his shots
+		_lift(_sig_id, got * SIGP_ROOK_SHARE)
+		got *= 1.0 - SIGP_ROOK_SHARE
 	if _storm and shots:
 		var f: float = _storm_share()
 		_lift("storm_volley", got * f)
@@ -9807,6 +9830,7 @@ func _hero_evo_reset() -> void:
 	_dmg_lift = {}
 	_sig_id = ""
 	_sig_fed = 0.0
+	_sigp_reset()   # SIGNATURE POWERS
 
 func _hevo_hurt(e: Dictionary, d: float, src: String = "hero") -> void:
 	_count_dmg(src, d, e)
@@ -10141,6 +10165,7 @@ var _sig_aura := ""
 var _sig_k := 0.0
 
 func _hevo_tick4(delta: float) -> void:
+	_sigp_tick(delta)   # SIGNATURE POWERS
 	if _sig_aura == "" or pilot_hp <= 0.0:
 		return
 	_sig_k += delta
@@ -10190,6 +10215,7 @@ func _hevo_tick4(delta: float) -> void:
 		zaps.append({"a": soldier_pos, "b": Vector2(near.pos), "life": 0.16, "seed": rng.randf() * 100.0})
 
 func _hevo_draw4() -> void:
+	_sigp_draw()   # SIGNATURE POWERS
 	if _sig_aura == "" or pilot_hp <= 0.0:
 		return
 	var col: Color = Shots.colours(_shot_key)[1] if _hk != "" else Heroes.element_color(_sig_aura)
@@ -10205,6 +10231,310 @@ func _hevo_draw4() -> void:
 	for i in 6:   # six short arcs turning on the ring
 		var a0: float = time_alive * 0.7 + TAU * i / 6.0
 		draw_arc(soldier_pos, SIG_R - 5.0, a0, a0 + 0.32, 8, Color(col, 0.75), 2.5, true)
+
+# ==== SIGNATURE POWERS (LONGEVITY-MAP.md item 4a, 2026-12-04) ====
+# Every signature evolution used to add the same flat +25% damage and -15% damage taken. Now each brings a power of
+# HIS OWN instead, built from his ability, passive and weapon (REVIEW-fz-rotation.md: the table and the measured
+# shares). His ring and his card's old top trick stay as they were. Every bit of damage a power adds goes under the
+# signature's own row (_lift / _hevo_hurt / a bullet's "evo" with _sig_id), so tools/balance_sim.gd can weigh one
+# against another ("damage share ... since taken"). No new text on the fight screen; only effects the game already
+# draws (zaps, sparks, rings, nova, impact, the roar, the phantom). Numbers: first tune 2026-12-04 (the big pass later).
+static var SIGP_OLD := false     # tools/balance_sim.gd SIM_SIG_OLD=1: the old flat signature (+25% damage, -15% taken, lifted under its row), to compare
+const SIGP_ROOK_EVERY := 5.0      # ROOK, Crossfire: a free Volley this often (seconds) ...
+const SIGP_ROOK_T := 2.0          # ... running this long, at Volley's own 2.5x fire rate
+const SIGP_ROOK_SHARE := 0.6      # ... = this share of his shots in it are the extra ones (1 - Volley's 0.4 interval)
+const SIGP_SPARKS_EVERY := 2.0    # SPARKS, Storm Coil: a small Overload this often ...
+const SIGP_SPARKS_N := 6          # ... leaping through this many of the nearest enemies ...
+const SIGP_SPARKS_DMG := 7.0      # ... each hit for this many hero shots (HERO_UNIT)
+const SIGP_FROST_BRITTLE := 0.35  # FROST, Absolute Zero: slowed or frozen enemies take this much more from his hits
+const SIGP_HOLLOW_ECHO := 0.35    # HOLLOW, Event Horizon: every shell that bursts bursts again a moment later, as wide,
+                                  # hitting everything in it for this share of the shell's own hit (his Rift Specialty already drags enemies in)
+const SIGP_HOLLOW_ECHO_T := 0.35  # ... this long after the first burst
+const SIGP_NYX_LINE := 0.3        # NYX, Blood Moon: her hits finish any enemy (not a boss) left under this share of its health ...
+const SIGP_NYX_CRIT := 0.25       # ... and her crits hit this much harder
+const SIGP_EMBER_EVERY := 5.0     # EMBER, Inferno: burning ground (Firestorm's) lands under the thickest crowd this often ...
+const SIGP_EMBER_R := 60.0        # ... this wide ...
+const SIGP_EMBER_LIFE := 4.0      # ... burning this long (her Dragon Breath Specialty already breathes a cone)
+const SIGP_ORBIT_EVERY := 4       # ORBIT, Eclipse: every Nth shot is a moon round ...
+const SIGP_ORBIT_MULT := 2.3      # ... that hits this much harder and pierces every enemy in its line
+const SIGP_GIZMO_DMG := 3.0       # PATCH, Scrap Halo: every gem he grabs flings a scrap bolt at an enemy (hero shots)
+const SIGP_TUNDRA_EVERY := 6.0    # TUNDRA, Permafrost: an ice shell grows back this long after it broke; it stops one hit ...
+const SIGP_TUNDRA_R := 220.0      # ... and when it breaks, enemies within this far freeze ...
+const SIGP_TUNDRA_FREEZE := 1.5   # ... this long (a boss is slowed) ...
+const SIGP_TUNDRA_DMG := 3.0      # ... and take this many hero shots
+const SIGP_TUNDRA_UP := 0.3        # ... and while the shell holds, his hits do this much more
+const SIGP_INK_R := 90.0          # INKWELL, Deep Ink: a coated enemy bursts when it dies: enemies within this far ...
+const SIGP_INK_DMG := 4.0         # ... take this many hero shots and are coated in turn (a chain)
+const SIGP_MIRAGE_DMG := 0.6      # MIRAGE, Fox Lights: a fox-fire copy flies beside him all fight, firing his shots at this share
+const SIGP_BLAZE_KILLS := 12      # BLAZE, Corona: every this many kills he roars by himself ...
+const SIGP_BLAZE_R := 230.0       # ... shoving, stunning and burning everything within this far ...
+const SIGP_BLAZE_STUN := 0.6      # ... stunned this long (not a boss) ...
+const SIGP_BLAZE_DMG := 15.0      # ... and hit for this many hero shots
+const SIGP_BLAZE_SHOVE := 40.0     # ... and shoved this far back up the sky (not a boss; his own Roar shoves 90)
+var _sigp := ""                   # the hero whose signature power is live this fight ("" = none)
+var _sigp_t := 0.0                # its timer (Rook, Sparks, Ember, Tundra's regrowth)
+var _sigp_vol_t := 0.0            # Rook: what is left of the free Volley
+var _sigp_n := 0                  # Orbit: shots counted; Blaze: kills counted
+var _sigp_shell := false          # Tundra: the ice shell is up
+var _sigp_blocked := 0            # Tundra: hits it stopped this fight (for the checks)
+var _sigp_echoes: Array = []      # Hollow: {pos, t, dmg, r} bursts still to come
+
+func _sigp_reset() -> void:
+	_sigp = ""
+	_sigp_t = 0.0
+	_sigp_vol_t = 0.0
+	_sigp_n = 0
+	_sigp_shell = false
+	_sigp_blocked = 0
+	_sigp_echoes = []
+
+# Hollow's echoes burst
+func _sigp_echo_tick(delta: float) -> void:
+	if _sigp_echoes.is_empty():
+		return
+	var keep: Array = []
+	for ec in _sigp_echoes:
+		ec.t = float(ec.t) - delta
+		if float(ec.t) > 0.0:
+			keep.append(ec)
+			continue
+		for e in enemies:
+			if _can_hurt(e) and float(e.hp) > 0.0 and String(e.type) != "crate" and Vector2(e.pos).distance_to(ec.pos) < float(ec.r) + float(e.r) * 0.5:
+				_hevo_hurt(e, float(ec.dmg), _sig_id)
+		if not _replaying:
+			_fx_add("nova", ec.pos, float(ec.r) * 0.8, 0.32, 0.0, 1.9, Heroes.element_color("void"))
+	_sigp_echoes = keep
+
+# the signature is taken (from _fuse)
+func _sigp_start(id: String) -> void:
+	_sigp = id.trim_prefix("sig_")
+	_sigp_t = 1.0   # the first one comes at once
+	_sigp_n = 0
+	_sigp_shell = _sigp == "tundra"
+
+func _sigp_unit() -> float:
+	return _hero_unit() * _elem_mult
+
+func _sigp_tick(delta: float) -> void:
+	if _sigp == "" or pilot_hp <= 0.0:
+		return
+	_sigp_vol_t = maxf(_sigp_vol_t - delta, 0.0)
+	if _sigp_vol_t > 0.0 and (_ult_kind != "volley" or _ult_live > _sigp_vol_t + 0.1):
+		_sigp_vol_t = 0.0   # his own Volley took over: the rest is his
+	_sigp_echo_tick(delta)
+	_sigp_t -= delta
+	if _sigp_t > 0.0:
+		return
+	match _sigp:
+		"rook":   # a free Volley (not while one is running)
+			_sigp_t = SIGP_ROOK_EVERY
+			if _ult_live <= 0.0 and _sigp_any(9999.0):
+				_ult_live = SIGP_ROOK_T
+				_ult_kind = "volley"
+				_live_ups = _ult_ups
+				_sigp_vol_t = SIGP_ROOK_T
+				if not _replaying:
+					_fx_add("nova", soldier_pos, 60.0, 0.4, 0.0, 2.0, Heroes.element_color("ion"))
+		"sparks":   # a small Overload
+			_sigp_t = SIGP_SPARKS_EVERY
+			var pool: Array = enemies.filter(func(e): return _can_hurt(e) and float(e.hp) > 0.0 and String(e.type) != "crate")
+			pool.sort_custom(func(a, b): return Vector2(a.pos).distance_squared_to(soldier_pos) < Vector2(b.pos).distance_squared_to(soldier_pos))
+			var from: Vector2 = _muzzle_world()
+			for i in mini(pool.size(), SIGP_SPARKS_N):
+				zaps.append({"a": from, "b": Vector2(pool[i].pos), "life": 0.25, "seed": rng.randf() * 100.0})
+				_hevo_hurt(pool[i], _sigp_unit() * SIGP_SPARKS_DMG, _sig_id)
+				from = Vector2(pool[i].pos)
+		"ember":   # burning ground under the thickest crowd (Firestorm's own patches)
+			_sigp_t = SIGP_EMBER_EVERY
+			var best = null
+			var best_n := 0
+			for e in enemies:
+				if not _can_hurt(e) or float(e.hp) <= 0.0 or String(e.type) == "crate" or float(e.pos.y) < 40.0:
+					continue
+				var n := 0
+				for o in enemies:
+					if float(o.hp) > 0.0 and Vector2(o.pos).distance_squared_to(e.pos) < 4.0 * SIGP_EMBER_R * SIGP_EMBER_R:
+						n += 1
+				if n > best_n:
+					best_n = n
+					best = e
+			if best == null:
+				_sigp_t = 0.5
+			elif _fire_patches.size() < 10:
+				_fire_patches.append({"pos": Vector2(best.pos), "life": SIGP_EMBER_LIFE, "max": SIGP_EMBER_LIFE, "r": SIGP_EMBER_R, "ph": rng.randf() * TAU, "by": _sig_id})
+		"tundra":   # the ice shell grows back
+			if not _sigp_shell:
+				_sigp_shell = true
+				if not _replaying:
+					_fx_add("nova", soldier_pos, 46.0, 0.35, 0.0, 1.6, Color(0.75, 0.92, 1.0))
+			_sigp_t = 9999.0
+		_:
+			_sigp_t = 9999.0   # the others work on a shot, a hit, a gem or a kill
+
+# anything worth firing at within this far of him
+func _sigp_any(r: float) -> bool:
+	for e in enemies:
+		if _can_hurt(e) and float(e.hp) > 0.0 and String(e.type) != "crate" and Vector2(e.pos).distance_to(soldier_pos) < r:
+			return true
+	return false
+
+# a shot leaves (from _fire, after his weapon has made it): Orbit's moon round, Mirage's fox-fire copy
+func _sigp_shot(nb: Dictionary) -> void:
+	match _sigp:
+		"orbit":
+			_sigp_n += 1
+			if _sigp_n % SIGP_ORBIT_EVERY == 0:
+				nb.dmg = float(nb.dmg) * SIGP_ORBIT_MULT
+				nb.pierce = true
+				nb.big = true
+				nb["sigx"] = SIGP_ORBIT_MULT
+		"mirage":
+			if _phantoms > 0 and _ult_live > 0.0 and _ult_kind == "mirror":
+				return   # Mirror Image's copies are firing: his fox-fire copy is one of them
+			var pb: Dictionary = nb.duplicate(true)
+			pb.pos = soldier_pos + _phantom_off(0) + (Vector2(nb.pos) - soldier_pos) * 0.3
+			pb.dmg = float(nb.dmg) * SIGP_MIRAGE_DMG
+			pb.hits = []
+			pb.big = false
+			pb["lane"] = 53
+			pb["evo"] = _sig_id
+			if String(pb.get("shape", "")) == "stream":
+				pb.shape = "pellet"
+			bullets.append(pb)
+
+# one of his shots lands (from the bullet loop, just before the enemy's bubble takes its share): Frost's brittle
+# cold, Nyx's finishing blow, Orbit's moon round. Returns the damage.
+func _sigp_hit(b: Dictionary, e: Dictionary, dmg: float) -> float:
+	if _sigp == "" or b.get("drone", false) or b.has("src"):
+		return dmg
+	var add := 0.0
+	match _sigp:
+		"hollow":   # a shell that bursts: its echo bursts again a moment later
+			if float(b.get("splash", 0.0)) > 0.0 and not b.has("evo") and _sigp_echoes.size() < 12:
+				_sigp_echoes.append({"pos": Vector2(b.pos), "t": SIGP_HOLLOW_ECHO_T, "dmg": dmg * SIGP_HOLLOW_ECHO, "r": float(b.splash)})
+		"frost":
+			if float(e.get("slow_t", 0.0)) > 0.0 or float(e.get("freeze_t", 0.0)) > 0.0:
+				add = dmg * SIGP_FROST_BRITTLE
+		"tundra":   # while his ice shell holds he hits harder
+			if _sigp_shell:
+				add = dmg * SIGP_TUNDRA_UP
+		"nyx":
+			if b.get("lucky", false):
+				add = dmg * SIGP_NYX_CRIT
+			if not _is_boss(e) and String(e.type) != "crate" and float(e.hp) - dmg - add > 0.0 and float(e.hp) - dmg - add < SIGP_NYX_LINE * float(e.hp_max):
+				add = float(e.hp) - dmg + 1.0
+				if not _replaying:
+					_fx_add("impact", Vector2(e.pos), 34.0, 0.3, rng.randf() * TAU, 1.8, Heroes.element_color("nightmare"))
+	if b.has("sigx"):
+		_lift(_sig_id, minf(dmg, maxf(float(e.hp), 0.0)) * (1.0 - 1.0 / float(b.sigx)))
+	if add > 0.0:
+		_lift(_sig_id, minf(add, maxf(float(e.hp) - dmg, 0.0) + 1.0))
+	return dmg + add
+
+# a hit is about to land on him (from _hurt_pilot): Tundra's ice shell stops it and bursts. true = stopped
+func _sigp_block() -> bool:
+	if _sigp != "tundra" or not _sigp_shell:
+		return false
+	_sigp_shell = false
+	_sigp_blocked += 1
+	_sigp_t = SIGP_TUNDRA_EVERY
+	inv_t = maxf(inv_t, 0.4)
+	for e in enemies:
+		if not _can_hurt(e) or float(e.hp) <= 0.0 or String(e.type) == "crate" or Vector2(e.pos).distance_to(soldier_pos) > SIGP_TUNDRA_R + float(e.r) * 0.5:
+			continue
+		_hevo_hurt(e, _sigp_unit() * SIGP_TUNDRA_DMG, _sig_id)
+		if _is_boss(e):
+			e.slow_t = maxf(float(e.get("slow_t", 0.0)), SIGP_TUNDRA_FREEZE + 1.0)
+			e.slow = maxf(float(e.get("slow", 0.0)), 0.4)
+		else:
+			e.freeze_t = maxf(float(e.get("freeze_t", 0.0)), SIGP_TUNDRA_FREEZE)
+	if not _replaying:
+		_fx_add("nova", soldier_pos, SIGP_TUNDRA_R, 0.45, 0.0, 1.6, Color(0.75, 0.92, 1.0))
+		_burst(soldier_pos, 34.0, Color(0.8, 0.95, 1.0), 14)
+		Sfx.play("shield")
+	return true
+
+# he grabs a gem (Patch): a scrap bolt flies at the nearest enemy
+func _sigp_gem() -> void:
+	if _sigp != "gizmo":
+		return
+	var near = null
+	var nd := 99999.0
+	for e in enemies:
+		if not _can_hurt(e) or float(e.hp) <= 0.0 or String(e.type) == "crate":
+			continue
+		var d: float = Vector2(e.pos).distance_to(soldier_pos)
+		if d < nd:
+			nd = d
+			near = e
+	if near == null:
+		return
+	bullets.append({"pos": Vector2(soldier_pos), "vel": (Vector2(near.pos) - soldier_pos).normalized().rotated(rng.randf_range(-0.4, 0.4)) * 460.0, "dmg": _hero_unit() * SIGP_GIZMO_DMG, "r": 16.0, "tid": int(near.id), "col": "gold",
+		"big": false, "pierce": false, "hits": [], "spark": 0, "pierce_left": 0, "frost": false, "rail": false, "lucky": false, "shape": "pellet", "sn": _shot_n, "born": time_alive, "lane": 48,
+		"seek": 6.0, "ttl": 1.4, "evo": _sig_id})
+
+# an enemy dies (from _kill): Inkwell's ink burst, Blaze's roar count
+func _sigp_kill(e: Dictionary) -> void:
+	match _sigp:
+		"inkwell":
+			if float(e.get("coat_until", 0.0)) <= time_alive:
+				return
+			for o in enemies:
+				if o == e or float(o.hp) <= 0.0 or not _can_hurt(o) or String(o.type) == "crate" or Vector2(o.pos).distance_to(e.pos) > SIGP_INK_R + float(o.r) * 0.5:
+					continue
+				_hevo_hurt(o, _sigp_unit() * SIGP_INK_DMG, _sig_id)
+				_hk_coat(o, maxf(_stain, 0.16), 0.25, false)
+			if not _replaying:
+				_fx_add("nova", Vector2(e.pos), SIGP_INK_R, 0.35, 0.0, 1.7, Shots.colours(_shot_key)[1])
+		"blaze":
+			_sigp_n += 1
+			if _sigp_n < SIGP_BLAZE_KILLS or pilot_hp <= 0.0:
+				return
+			_sigp_n = 0
+			for o in enemies:
+				if not _can_hurt(o) or float(o.hp) <= 0.0 or String(o.type) == "crate" or Vector2(o.pos).distance_to(soldier_pos) > SIGP_BLAZE_R:
+					continue
+				_hevo_hurt(o, _sigp_unit() * SIGP_BLAZE_DMG, _sig_id)
+				if not _is_boss(o):
+					o.pos = Vector2(o.pos) + Vector2(0.0, -minf(SIGP_BLAZE_SHOVE, maxf(float(o.pos.y) - 30.0, 0.0)))
+					o.freeze_t = maxf(float(o.get("freeze_t", 0.0)), SIGP_BLAZE_STUN)
+				if o.type != "spore":
+					o["burn_by"] = _sig_id
+					o["burn_by_t"] = time_alive + 3.0
+					_ignite(o, 3.0, (0.004 if _is_boss(o) else 0.05) * float(o.hp_max))
+			if not _replaying:
+				_hk_ab.append({"kind": "roar", "t": 0.6, "dur": 0.6})   # the Roar's own look
+				_fx_add("nova", soldier_pos, SIGP_BLAZE_R * 0.6, 0.5, 0.0, 2.4, Heroes.element_color("solar"))
+
+# on the fight layer (from _hevo_draw4): Tundra's ice shell
+func _sigp_draw() -> void:
+	if _sigp == "":
+		return
+	if _sigp == "tundra" and _sigp_shell and pilot_hp > 0.0:
+		var ic := Color(0.75, 0.92, 1.0)
+		var br: float = 0.5 + 0.5 * sin(time_alive * 3.0)
+		Backdrop.dot(self, soldier_pos, 40.0, Color(ic, 0.08 + 0.04 * br))
+		draw_arc(soldier_pos, 38.0, 0.0, TAU, 40, Color(ic, 0.55 + 0.2 * br), 2.0, true)
+
+# on the light layer (from _hk_draw): Mirage's fox-fire copy beside him
+func _sigp_draw_fx() -> void:
+	if _sigp != "mirage" or pilot_hp <= 0.0 or (_phantoms > 0 and _ult_live > 0.0 and _ult_kind == "mirror"):
+		return
+	var pp: Vector2 = soldier_pos + _phantom_off(0)
+	var pa: float = 0.35 + 0.12 * sin(time_alive * 7.0)
+	if not _hk_phantom_pic(pp, pa, 0):
+		_fx.draw_circle(pp, 18.0, Color(Shots.colours(_shot_key)[1], 0.16 * pa))
+
+# capture hook: CAP_CALL="_dbg_sigp" = the hero on duty takes his signature at once, with a crowd of tough bugs above him
+func _dbg_sigp() -> void:
+	_fuse("sig_" + _hero_id)
+	var kinds := ["drifter", "scout", "spitter", "drifter", "scout", "spitter", "drifter", "scout"]
+	for i in kinds.size():
+		_spawn(kinds[i], Vector2(80.0 + 46.0 * i, 300.0 + 50.0 * (i % 3)))
+		var e: Dictionary = enemies[enemies.size() - 1]
+		e.hp = 5000.0
+		e.hp_max = 5000.0
+# ==== END SIGNATURE POWERS ====
 
 func _hevo_draw() -> void:
 	var gold := Color(1.0, 0.85, 0.4)
@@ -15133,6 +15463,7 @@ func _hk_draw() -> void:
 	if _hk == "" and _hk_ab.is_empty() and _phantoms == 0 and not (_ult_live > 0.0 and _ult_kind == "watch"):   # (a Night Watch from Orbit as the wingmate is live while one of the first six is on duty: its ring is drawn)
 		return
 	_fx.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	_sigp_draw_fx()   # SIGNATURE POWERS: Mirage's fox-fire copy
 	var cols: Array = Shots.colours(_shot_key)
 	var core: Color = cols[0]
 	var glow: Color = cols[1]
