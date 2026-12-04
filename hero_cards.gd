@@ -274,8 +274,9 @@ static func _tile(id: String, note: String) -> Button:
 	UIKit.press_fx(b)
 	return b
 
-# a small card picture on its gradient (the pieces of a recipe); `ring` = the card being looked at
-static func _mini(id: String, px: float, dim: bool, ring: bool) -> Control:
+# a small card picture on its gradient (the pieces of a recipe); `ring` = the card being looked at; `go` = a tap
+# takes you to it: a small chevron in a dark disc at its lower right corner says so
+static func _mini(id: String, px: float, dim: bool, ring: bool, go: bool = false) -> Control:
 	var box := Control.new()
 	box.custom_minimum_size = Vector2(px, px)
 	box.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -303,6 +304,28 @@ static func _mini(id: String, px: float, dim: bool, ring: bool) -> Control:
 	if dim:
 		tr.modulate = Color(0.55, 0.6, 0.7, 0.3)
 	box.add_child(tr)
+	if go:
+		var disc := Panel.new()
+		disc.name = "GoMark"
+		disc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		disc.add_theme_stylebox_override("panel", UIKit.box(Color(0.03, 0.05, 0.1, 0.92), Color(UIKit.CYAN, 0.55), 9.0, 1))
+		disc.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+		disc.offset_left = -15
+		disc.offset_top = -15
+		disc.offset_right = 3
+		disc.offset_bottom = 3
+		var ch := TextureRect.new()
+		ch.texture = Icons.get_icon("chev_r")
+		ch.set_anchors_preset(Control.PRESET_FULL_RECT)
+		ch.offset_left = 3
+		ch.offset_top = 3
+		ch.offset_right = -3
+		ch.offset_bottom = -3
+		ch.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		ch.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		ch.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		disc.add_child(ch)
+		box.add_child(disc)
 	return box
 
 static func _sign(text: String, px: float) -> Label:
@@ -313,8 +336,11 @@ static func _sign(text: String, px: float) -> Label:
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return l
 
-# one evolution as a recipe: [main card] + [partner] = [evolution], names under the pictures
-static func _recipe(f: String, px: float, dim: bool, ring: String = "") -> HBoxContainer:
+# one evolution as a recipe: [main card] + [partner] = [evolution], names under the pictures. With `tap` (a card s
+# own sheet, Rudy's phone notes 2026-12-04 item 2) every piece but the card being looked at (`here`, `ring`) is a
+# button "Go_<id>" that calls tap(id): picture and name together, lit while pressed. Only cards of this hero s book
+# (`hero_id`) answer: another hero s card never shows, so it is never a way out of his book.
+static func _recipe(f: String, px: float, dim: bool, ring: String = "", tap: Callable = Callable(), here: String = "", hero_id: String = "") -> HBoxContainer:
 	var parts: Array = Cards.FUSIONS[f].parts
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 2)
@@ -325,18 +351,42 @@ static func _recipe(f: String, px: float, dim: bool, ring: String = "") -> HBoxC
 		if sp == "+" or sp == "=":
 			row.add_child(_sign(sp, px))
 			continue
+		var go := tap.is_valid() and sp != here and sp != ring and in_book(sp, hero_id)
 		var col := VBoxContainer.new()
 		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		col.add_theme_constant_override("separation", 3)
 		col.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		col.add_child(_mini(sp, px * (1.12 if sp == f else 1.0), dim, sp == ring))
+		col.add_child(_mini(sp, px * (1.12 if sp == f else 1.0), dim, sp == ring, go))
 		var nm := UIKit.label(String(Cards.def(sp).name), 11, Color(1, 1, 1, 0.45) if dim else (GOLD if sp == f else UIKit.TEXT), HORIZONTAL_ALIGNMENT_CENTER)
 		nm.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		nm.max_lines_visible = 2
 		nm.add_theme_constant_override("line_spacing", -3)
 		nm.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		col.add_child(nm)
-		row.add_child(col)
+		if not go:
+			row.add_child(col)
+			continue
+		# the button lies under the picture and its name and covers both (a MarginContainer fits every child to it)
+		var cell := MarginContainer.new()
+		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		cell.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var hit := TapButton.new()
+		hit.name = "Go_" + sp
+		hit.focus_mode = Control.FOCUS_NONE
+		var none := StyleBoxEmpty.new()
+		for st in ["normal", "hover", "focus", "disabled"]:
+			hit.add_theme_stylebox_override(st, none)
+		var lit := UIKit.box(Color(1, 1, 1, 0.07), Color(color_of(sp).lerp(Color.WHITE, 0.35), 0.85), 12.0, 1)
+		lit.expand_margin_left = 2
+		lit.expand_margin_right = 2
+		lit.expand_margin_top = 3
+		lit.expand_margin_bottom = 2
+		hit.add_theme_stylebox_override("pressed", lit)
+		hit.add_theme_stylebox_override("hover_pressed", lit)
+		hit.pressed.connect(func() -> void: tap.call(sp))
+		cell.add_child(hit)
+		cell.add_child(col)
+		row.add_child(cell)
 	return row
 
 # the Evolutions tab s row: the recipe on a lit card, a padlock chip at the right when it is not open yet
@@ -428,10 +478,12 @@ static func detail(host: Control, id: String, ctx: Dictionary) -> Dictionary:
 	var dl := UIKit.label(Cards.flavour(id), 14, Color(0.82, 0.87, 0.95), HORIZONTAL_ALIGNMENT_CENTER)
 	dl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.add_child(dl)
+	# a piece of a recipe takes you to that card in the book (phone notes 2026-12-04 item 2: _go, jump_to)
+	var go := func(pid: String) -> void: _go(host, ctx, layer, pid)
 	if fusion:
 		body.add_child(UIKit.stat_list(Cards.stats(id)))
 		body.add_child(_caption("Recipe"))
-		body.add_child(_recipe(id, 52.0, false))
+		body.add_child(_recipe(id, 52.0, false, "", go, id, hero_id))
 		body.add_child(UIKit.label(EVO_RULE, 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
 		return r
 	if top > 1:
@@ -449,7 +501,7 @@ static func detail(host: Control, id: String, ctx: Dictionary) -> Dictionary:
 	if not evs.is_empty():
 		body.add_child(_caption("Evolves"))
 		for f in evs:
-			body.add_child(_recipe(String(f), 46.0, _note(String(f), ctx) != "", id))
+			body.add_child(_recipe(String(f), 46.0, _note(String(f), ctx) != "", id, go, id, hero_id))
 	return r
 
 static func _find_label(n: Node, text: String) -> Label:
@@ -522,6 +574,7 @@ static func _fill(body: VBoxContainer, kind: String, ctx: Dictionary, host: Cont
 		if Cards.FUSIONS.has(sig):
 			body.add_child(_caption("Signature"))
 			var row := _recipe_row(sig, _note(sig, ctx))
+			row.name = "Recipe_" + sig
 			_pin(ctx, sig, row)
 			row.pressed.connect(func():
 				_seen(ctx, sig, row)
@@ -714,4 +767,141 @@ static func show(host: Control, hero_id: String, save: Dictionary) -> Control:
 			bt.pressed.emit())
 	_fill(body, String(Cards.KIND_ORDER[0]), ctx, host)
 	sc.remember("cards/%s/0" % hero_id)   # the kind it opens on comes back where it was left
+	# what jump_to needs to find a card in the book (phone notes 2026-12-04 item 2)
+	layer.set_meta("ctx", ctx)
+	layer.set_meta("host", host)
+	layer.set_meta("body", body)
+	layer.set_meta("scroll", sc)
 	return layer
+
+# ------------------------------------------------------------------ JUMP TO A CARD (Rudy's phone notes 2026-12-04, item 2)
+# "In an evolution (A + B = C), tapping A or B should take you to that card's page." A piece of a recipe in a card s
+# own sheet is a button (_recipe "Go_<id>"): the sheet closes, the book turns to that card s sub-tab, the list glides
+# the card into view, a gold ring blinks on it (a plain tween: it shows with lighter visuals too), then the card s
+# own sheet opens (a locked card says why, as always). The Evolutions tab s rows still open the evolution itself.
+# HOOK for the card deck to come: jump_to(book, id, on_land) calls on_land(the sheet's dictionary: layer, body, foot)
+# once the card s sheet is open, the place for a "Swap in" button.
+const JUMP_OPEN_S := 0.75   # how long the ring shows on its own before the card s sheet rises over it
+const JUMP_RING_S := 1.9    # the whole ring, from first blink to gone
+
+# the card is in this hero s book (his own sub-tabs show it): another hero s card is not
+static func in_book(id: String, hero_id: String) -> bool:
+	if not Cards.FUSIONS.has(id) and not Cards.CARDS.has(id):
+		return false
+	return of_kind(Cards.kind_of(id), hero_id).has(id)
+
+# the open book this sheet was opened from: the one its ctx names, else the newest one on `host` for the same hero
+static func book_of(host: Node, ctx: Dictionary) -> Control:
+	var lay = ctx.get("layer", null)
+	if lay is Control and is_instance_valid(lay) and _book_live(lay as Control):
+		return lay as Control
+	if host == null or not is_instance_valid(host):
+		return null
+	for i in range(host.get_child_count() - 1, -1, -1):
+		var c := host.get_child(i) as Control
+		if c != null and String(c.name).begins_with("HeroCards") and _book_live(c) \
+				and String((c.get_meta("ctx") as Dictionary).get("hero", "")) == String(ctx.get("hero", "")):
+			return c
+	return null
+
+static func _book_live(book: Control) -> bool:
+	return is_instance_valid(book) and not book.is_queued_for_deletion() and not book.has_meta("closing") and book.has_meta("ctx")
+
+# a piece of a recipe was tapped in the sheet `sheet`: close it and go to that card (no book behind it: the card s
+# own sheet opens in its place)
+static func _go(host: Control, ctx: Dictionary, sheet: Control, id: String) -> void:
+	UIKit.close_sheet(sheet)
+	var book := book_of(host, ctx)
+	if book == null or not jump_to(book, id):
+		detail(host, id, ctx)
+
+# turn the book `book` (HeroCards.show) to card `id`, ring it and open its sheet; false when it is not in his book
+static func jump_to(book: Control, id: String, on_land: Callable = Callable()) -> bool:
+	if book == null or not _book_live(book):
+		return false
+	var ctx: Dictionary = book.get_meta("ctx")
+	if not in_book(id, String(ctx.get("hero", ""))):
+		return false
+	var k := Cards.KIND_ORDER.find(Cards.kind_of(id))
+	if int(book.get_meta("tab", 0)) != k:
+		(book.get_meta("pick_tab") as Callable).call(k)
+	var n := int(book.get_meta("jump_n", 0)) + 1   # (a second jump before this one lands takes over)
+	book.set_meta("jump_n", n)
+	_land(book, id, n, on_land)
+	return true
+
+static func _jump_live(book: Control, n: int) -> bool:
+	return _book_live(book) and int(book.get_meta("jump_n", 0)) == n
+
+# the card s tile (or its evolution row) in the open sub-tab
+static func _spot(book: Control, id: String) -> Control:
+	var body := book.get_meta("body") as Control
+	if body == null or not is_instance_valid(body):
+		return null
+	return body.find_child(("Recipe_" if Cards.FUSIONS.has(id) else "Tile_") + id, true, false) as Control
+
+static func _land(book: Control, id: String, n: int, on_land: Callable) -> void:
+	var tree := book.get_tree()
+	if tree == null:
+		return
+	# two frames: the sub-tab is filled and its scroll memory has put the list back; the glide starts from there
+	await tree.process_frame
+	await tree.process_frame
+	if not _jump_live(book, n):
+		return
+	var spot := _spot(book, id)
+	if spot == null:
+		return
+	var sc = book.get_meta("scroll", null)
+	if sc is KineticScroll and is_instance_valid(sc):
+		(sc as KineticScroll).ensure_visible(spot, 28.0, true)
+	ring(spot)
+	await tree.create_timer(JUMP_OPEN_S).timeout
+	if not _jump_live(book, n) or not is_instance_valid(spot):
+		return
+	var ctx: Dictionary = book.get_meta("ctx")
+	_seen(ctx, id, spot)
+	var r := detail(book.get_meta("host") as Control, id, ctx)
+	if on_land.is_valid():
+		on_land.call(r)
+
+# a gold ring that blinks twice on a tile or row and fades ("JumpRing"), and the tile swells once (the swell is
+# skipped with lighter visuals, the ring is not)
+static func ring(spot: Control) -> void:
+	var old := spot.get_node_or_null("JumpRing")
+	if old != null:
+		old.name = "JumpRingOld"
+		old.queue_free()
+	var rad := 16.0 if String(spot.name).begins_with("Recipe_") else 12.0
+	var p := Panel.new()
+	p.name = "JumpRing"
+	p.set_anchors_preset(Control.PRESET_FULL_RECT)
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p.add_theme_stylebox_override("panel", UIKit.box(Color(GOLD, 0.24), GOLD.lerp(Color.WHITE, 0.25), rad, 4))
+	p.modulate.a = 0.0
+	spot.add_child(p)
+	_ring_step(weakref(p), 0)
+	UIKit.pulse(spot, 1.08)
+
+# the ring's blinks one after the other through Motion (fades: they run with lighter visuals and with reduced
+# motion too): in, down, in, held a moment, out, gone
+const RING_STEPS := [1.0, 0.35, 1.0, -1.0, 0.0]   # (-1 = hold)
+# (the ring is held by a weak reference: a book closed mid-blink frees it, and the next step then simply ends)
+static func _ring_step(w: WeakRef, k: int) -> void:
+	var p := w.get_ref() as Panel
+	if p == null or p.is_queued_for_deletion() or not p.is_inside_tree():
+		return
+	var mo := UIKit.mo()
+	if k >= RING_STEPS.size():
+		p.queue_free()
+		return
+	if mo == null:   # (no Motion: it simply shows, then goes)
+		p.modulate.a = 1.0
+		p.get_tree().create_timer(JUMP_RING_S).timeout.connect(func() -> void: _ring_step(w, RING_STEPS.size()))
+		return
+	var a := float(RING_STEPS[k])
+	if a < 0.0:
+		p.get_tree().create_timer(maxf(JUMP_RING_S - 0.75, 0.2)).timeout.connect(func() -> void: _ring_step(w, k + 1))
+		return
+	mo.to(p, "modulate:a", a, UIKit.MotionT.FADE_SLOW if k == RING_STEPS.size() - 1 else UIKit.MotionT.FADE)
+	mo.then(p, "modulate:a", func() -> void: _ring_step(w, k + 1))
