@@ -1,0 +1,16 @@
+JOB 11: THE RESEARCH TREE (ONE TEST PICTURE FIRST)
+
+Hi Luna! The Research Lab is becoming one big tree you travel through, from a root at the bottom up into three
+branches (Weapons & Hero, Base & Defence, Support & Economy). Before the whole set, ONE test picture to agree the look.
+
+research_tree_test.png (1024 wide x 1536 tall, portrait, plain black background):
+A mock-up of a small part of the tree as the player would see it on a phone: a glowing tech ROOT at the bottom (a
+reactor core on a platform), three energy links rising from it, and about eight round NODE sockets along them, each
+socket a small metal ring with an icon inside (use your lab icons in "references" for the icons), linked by thin glowing
+circuit lines. Show the node states: two nodes DONE (lit gold), one RUNNING (cyan, pulsing ring), two OPEN (bright rim,
+ready), the rest LOCKED (dark, dim). Include ONE big KEYSTONE node higher up, larger, in an ornate frame. A faint deep-space
+tech background behind (dark blue-violet, subtle grid and stars), never as dark as pure black. Painted, rich, like your
+other work.
+
+If Rudy likes the look, the next brief asks for the separate pieces (node frames per state, keystone frames, root,
+link glow, background). Thank you!
