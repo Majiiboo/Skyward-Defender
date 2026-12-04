@@ -6,13 +6,13 @@ extends RefCounted
 # README-RUDY.md keeps the full story). Also opened from Settings > About.
 
 const NOTES := [
-	["Smoother menus", "Drawers follow your finger and pages glide, made for 120 Hz screens."],
-	["New effects", "Painted bursts for base powers, hero abilities and boss explosions."],
-	["Tough bugs glow red", "Elite, Champion and enraged bugs carry a red glow."],
-	["Your hero on Home", "The Home fight shows the hero you picked, firing his own shots."],
-	["Laser and Essences", "Energy is now Laser. Every essence is named for its element."],
-	["Fairer fights", "Twenty fight bugs fixed. Guns fire at their true speed on every phone."],
-	["Easier to tap", "Bigger text and buttons. One gold button for free claims in the Store."],
+	["Collect heroes", "Heroes now have rarities. Collect their shards to unlock them."],
+	["Recruit Beacons", "Open beacons for hero shards. One or ten at a time. Odds always shown."],
+	["Hero parts", "Levels now also take parts. Each upgrade has its own line."],
+	["Hero chips", "Fit chips on your hero for extra perks. More slots as he climbs stars."],
+	["Boss escorts", "Bosses bring small bugs. Their gems can earn a card mid-fight."],
+	["Expedition 1", "Land on Quiet Threshold and travel its painted world."],
+	["New Store tabs", "Store, Offers, Supplies, Looks and Crystals. Nothing buried."],
 	["Daily gifts", "Tap the gift card to see all 30 days. Every 7th day is a mystery pod."],
 ]
 
