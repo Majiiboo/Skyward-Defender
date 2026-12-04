@@ -606,6 +606,11 @@ func _prize_track(paid: int, mile: int, reward_of: Callable, tint: Color, head: 
 			hc.alignment = BoxContainer.ALIGNMENT_CENTER
 			hc.modulate.a = col.a
 			pv.add_child(hc)
+		if int(rw.get("beacon", 0)) > 0:   # and a Recruit Beacon (beacons.gd, 2026-12-04)
+			var bc := UIKit.iconed(Materials.icon("beacon"), str(int(rw.beacon)), 12, col, 14.0)
+			bc.alignment = BoxContainer.ALIGNMENT_CENTER
+			bc.modulate.a = col.a
+			pv.add_child(bc)
 		top.add_child(pv)
 		var wl := UIKit.label("%d" % m, 12, UIKit.GOLD if m == paid + mile else (UIKit.SOFT if done else UIKit.TEXT), HORIZONTAL_ALIGNMENT_CENTER)
 		wl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1314,7 +1319,7 @@ func _event_sheet() -> void:
 	grid.add_theme_constant_override("h_separation", 6)
 	grid.add_theme_constant_override("v_separation", 6)
 	for i in Events.TRACK.size():
-		var t: Dictionary = Events.TRACK[i]
+		var t: Dictionary = {"points": int(Events.TRACK[i].points), "reward": Events.track_reward(i)}
 		var taken: bool = i < int(st.claimed)
 		var ready: bool = not taken and int(st.points) >= int(t.points)
 		var cell := PanelContainer.new()

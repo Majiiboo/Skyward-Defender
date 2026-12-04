@@ -325,3 +325,106 @@ keep the game working. No balance runs, no retuning.
 - Luna's rarity frames are still not painted. The shard arc sits on the code-drawn ring. Her frames should leave
   room for it, or carry their own shard bar.
 - Not played by hand, not seen on a phone.
+
+---
+
+## Step 5: Recruit Beacons (4 Dec)
+
+**What changed for the player**
+- **Recruit Beacons**, a new item that only ever gives hero shards (plan section 8). There are three kinds: the
+  plain beacon (one random result), and beacons with an "Epic" or "Legendary" tag (15 shards of a hero of that
+  rarity). They are the way to new heroes.
+- **One open:** Common 40% (8 shards), Uncommon 30% (6), Rare 20% (6), Epic 8% (5), Legendary 2% (5).
+  **Open 10** gives ten results plus a **bonus result that is always Rare or better** (Rare 60% / 12, Epic 34% / 10,
+  Legendary 6% / 8). Ten held beacons opened at once also get the bonus.
+- **The rules:** Common and Uncommon results go to the heroes of that rarity you do not own (shared evenly; when you
+  own them all, they go to their stars). Rare and up: half goes to your **wanted hero**, the other half is shared by
+  every hero of that rarity. You pick the wanted hero (Rare or above) in the odds drawer and can change him any time.
+  While the weekly event runs, its **featured hero** (the loadout hero, else a Rare+ hero by the week) has his even
+  share doubled. Sparks gets no shards while the first boss still holds him.
+- **The luck counter:** every 50 opens pays 25 shards of a Legendary hero on top. It never resets. The card shows
+  "Legendary in 23".
+- **The Beacon bay** is on the Store tab, above the Supply pods: the beacon on a glow, how many you hold, the luck
+  bar, the wanted hero's face, then OPEN and OPEN 10. With no beacons the buttons show the crystal price
+  (50 for one, 450 for ten; at most 10 singles and 2 open-10s a day, then "Tomorrow"). A tagged beacon you hold gets
+  its own small OPEN in its tag colour. OPEN is the page's gold button only when nothing else waits (today's gift
+  and a free pod come first).
+- **Odds are shown** in a drawer (tap the card): each rarity's chance and shards, then every hero's own chance with
+  all the rules applied (they add up to 100), the open-10 bonus, the featured hero line and the luck counter.
+- **The stage-20 guarantee:** the first clear of stage 20 marks the next open-10. It completes the Uncommon hero you
+  lack with the most shards. The card says "Open 10: an Uncommon hero, guaranteed", and the drawer shows
+  "Guaranteed: an Uncommon hero (Tundra)" in place of the bonus odds.
+- **The opening:** the pod opening (ChestReveal), titled RECRUIT BEACON, with the beacon's picture over the lock in
+  place of the keycard. Every result is a hero card in its rarity colour; Epic and up and bonus results are shown off.
+  A hero card shows his bar to unlock ("6 / 50"), or "Joined" when these shards completed him. After COLLECT the
+  "A new hero joins you" moment plays. While a hero waits for that moment the summary offers no "Open another".
+- **Where beacons come from** (plan section 8, first numbers):
+  - Campaign first clears: 10 for a planet (stages 10 ... 60), 2 for a mini-boss (5, 15 ...), and a Legendary-tagged
+    beacon for stage 60. They are paid with the boss trophy, so mini-boss stages now show a trophy line with their
+    beacons on the end screen.
+  - Elite first clears: 1 for a mini-boss stage, an Epic-tagged beacon for a planet.
+  - Expeditions: 3 a clear, plus an Epic-tagged beacon at expeditions 4, 8 and 12.
+  - Boss Rush: 1 at every first-time milestone (shown on its prize track).
+  - Pods: a roll of their own on top of the main roll. Uncommon Pod 3% for 1, Epic Pod 25% for 2. The pods' odds
+    line shows it.
+  - Day 7 of the 30-day track: 3. Today's Mission: 1 on Sundays.
+  - Weekly event track: 1 at three tiers (70, 140, 230 points). The top tier adds an Epic-tagged beacon, every 4th
+    week a Legendary-tagged one instead.
+  - "Where to find it" lists all of these. Every hero's shard list starts with "Recruit Beacons (Store)".
+- Nothing new on the fight screen. (The end screen's existing BOSS TROPHY line carries the beacons.)
+
+**Old saves (plan section 12)**
+- The save version goes from 5 to 6. A save brought over by step 1 (`hp_convert`) gets one free open-10: 10 beacons,
+  once (`hp_beacons`). If it is already past stage 20 it also gets the stage-20 guarantee, which it could no longer earn.
+  Planets and mini-bosses cleared before this build do not pay beacons afterwards (a mini-boss pays only on its true
+  first clear, so replaying one in an old save pays nothing).
+
+**In code**
+- New beacons.gd (`Beacons`): the tables, `pool` (rules 1 to 4), `odds` / `chance` (rule 6), `open` (pays, rolls,
+  luck counter, bonus, guarantee, then `Heroes.gain_shards`), `why_not`, `price`, the daily limits, the wanted and
+  featured hero, `campaign_first`, `elite_first`, `convert_save`. Save block `beacon` {opens, wanted, guar, day, b1, b10}.
+- materials.gd: `beacon`, `beacon_e`, `beacon_l` as materials (so grants, reward tiles and sources know them);
+  `Materials.icon` reads `icons/beacon_recruit.png` first.
+- battle.gd: `boss_trophy_reward` adds the beacons (mini-boss stages now pay a trophy too); stage 20 marks the
+  guarantee; Elite first clears pay `Beacons.elite_first`.
+- store.gd: the bay (`_beacon_card`, `_beacon_price_button`, `_open_beacons`, `_beacon_sheet`, `_beacon_odds`), the
+  pods' `beacon_roll` and its odds line. chest_reveal.gd: paid "beacon" and badge "beacon". rewards.gd: beacon
+  rarities, the shard tile's unlock bar and "Joined".
+- events.gd: `track_reward` (the Legendary tag every 4th week) and `featured`; modes.gd reads `track_reward` and shows
+  the beacon on the Boss Rush prize track. runs.gd, bossrush.gd, monthly.gd, promotion.gd (`beacon_day`), sources.gd,
+  save_io.gd (VERSION 6).
+- smoke.gd: the boss trophy check now expects mini-boss trophies. New `_check_beacons` (tables, odds add to 100, rules
+  1 to 4, the gift hero, open 1 / open 10 and the bonus, every shard dealt once and shown once, the luck counter,
+  crystals and daily limits, tags, the stage-20 guarantee making Tundra join, every source, the pods' roll, the old
+  save) and `_check_beacon_bay` (the bay on the Store page, the one gold button, the odds drawer).
+
+**Checked**
+- Smoke: SMOKE OK (0 failures). The motion lint ratchet did not go up (no new tweens).
+- tools/dev/modes_check.gd: MODES OK, 78 of 78.
+- economy_check was not run. No existing price moved; the only new prices are the beacon prices themselves.
+- Captures at 480x1040 in captures_review/hp5/ (made from captures_review/hp5/save.json), each looked at:
+  - store_bay.png: the bay above the pods. 12 beacons, "Legendary in 23", Frost's face with "Wanted", the gold guarantee
+    line, gold OPEN, OPEN 10 and "OPEN Epic x1". The pods are unchanged under it.
+  - beacon_sheet.png: the wanted picker (Frost ringed in gold), the odds per hero (Frost 12%, Mirage 4% as this week's
+    featured hero, the others 2%), "Guaranteed: an Uncommon hero (Tundra)", the featured line and the luck line. It fits
+    without scrolling.
+  - open10_summary.png: RECRUIT BEACON x10. Eleven results folded into nine hero cards; Tundra "Joined" (the guarantee),
+    the others with their unlock bars. A first capture showed every shard twice (the reward carried a "shards" block
+    as well as the items). That is fixed, and smoke now checks it.
+  - open1_beat.png: the unlock beat held at 40%. The beacon picture stands over the pod's orb, and no keycard flies in.
+  - event_track.png: the 70, 140 and 230 tiles show a beacon; the 400 tile shows crystals, Keycard and the Epic-tagged
+    beacon. It fits.
+  - bossrush.png: a beacon under every milestone.
+
+**Not checked / left for later**
+- **Luna's art is not painted.** The beacon stand-in is icons/ic_token (an orange star in a dark ring). The opening is
+  the pod opening with that picture over the lock (brief 3 asks for her own beacon opening). icons/beacon_recruit.png
+  replaces the picture everywhere with no code change. Tagged beacons share the picture: the bay draws the tag as
+  coloured words, but generic reward chips (an expedition's prize row) show a tagged beacon only by its name.
+- The "A new hero joins you" moment after a beacon opening, and the mini-boss trophy line on the end screen, were not
+  captured.
+- Not built in this step: the Heroes roster's "Recruit" button (section 10), 10 spare red-5 shards = 1 beacon at the
+  Forge (decision 7), one extra beacon a day for an ad (section 8), and the Epic-tagged beacon and beacons in Supplies
+  (step 7). The weekly event's featured hero is only named in the odds drawer, not on the event page.
+- Balance: nothing measured or tuned. The beacon supply and the week targets of section 8 are for step 8.
+- Not played by hand, not seen on a phone.

@@ -29,7 +29,8 @@ const KIND_RARITY := {"coins": "common", "pilot_xp": "common", "crystals": "rare
 	"alloy": "common", "cell": "uncommon", "core": "rare",
 	"barrel": "uncommon", "rotor": "uncommon", "lens": "rare", "gyro": "rare", "coil": "epic", "flightcore": "epic",
 	"suitpatch": "uncommon", "servojoint": "rare", "herocore": "epic",
-	"key_u": "uncommon", "key_e": "epic", "key_l": "legendary"}
+	"key_u": "uncommon", "key_e": "epic", "key_l": "legendary",
+	"beacon": "rare", "beacon_e": "epic", "beacon_l": "legendary"}
 const SKIP := ["items", "pity", "lucky", "why", "text", "name", "materials", "shards", "gear", "id", "title"]
 
 # The free and paid PACKS wear the pod of their worth (2026-11-30: the painted crates read as boxes
@@ -218,10 +219,14 @@ static func detail(item: Dictionary, save: Dictionary) -> Dictionary:
 			if Heroes.ROSTER.has(hid) and not save.is_empty():
 				var hh := Heroes.read(save)
 				var have := Heroes.shards(hh, hid)
-				var need := Heroes.next_tier_cost(hh, hid)
+				var need := Heroes.next_tier_cost(hh, hid) if Heroes.owned(hh, hid) else Heroes.unlock_shards(hid)   # (a hero you lack: the bar to his unlock)
 				out.have = have
 				out.new = have - kn <= 0 and not Heroes.owned(hh, hid)
-				if need > 0 and have < need:   # enough for the next star: a "31 / 5" bar read as a fault, "Now 31" says it plainly
+				if bool(item.get("joined", false)):   # these shards completed him (a Recruit Beacon): he joined
+					out.new = true
+					out.bar = 1.0
+					out.bar_text = "Joined"
+				elif need > 0 and have < need:   # enough for the next star: a "31 / 5" bar read as a fault, "Now 31" says it plainly
 					out.bar = clampf(float(have) / float(need), 0.0, 1.0)
 					out.bar_text = "%d / %d" % [have, need]
 		_:

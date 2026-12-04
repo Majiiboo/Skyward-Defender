@@ -604,7 +604,15 @@ static func daily_step_reward(save: Dictionary, i: int, streak: int = 0, d: int 
 				"drone": return {"rotor": t1, "gyro": 1} if st >= 25 else {"rotor": t1}
 				"base": return {"alloy": 20 + 2 * st, "cell": 2 + st / 10}
 			return {"alloy": 4 + st / 5}   # (was an Uncommon Keycard: Uncommon pods ran at 3 to 4 a day, REVIEW-pods.md)
-		_: return {"coins": 100 + 15 * st, "crystals": int(DAILY_CRYSTALS[1])}
+		_:
+			if beacon_day(d):   # Sundays: a Recruit Beacon too (HERO-PROGRESSION-PLAN.md section 9)
+				return {"coins": 100 + 15 * st, "crystals": int(DAILY_CRYSTALS[1]), "beacon": 1}
+			return {"coins": 100 + 15 * st, "crystals": int(DAILY_CRYSTALS[1])}
+
+# Sunday (posmod(day, 7) == 3): the last step pays a Recruit Beacon too
+const BEACON_WEEKDAY := 3
+static func beacon_day(d: int = -1) -> bool:
+	return posmod(day() if d < 0 else d, 7) == BEACON_WEEKDAY
 
 # Thursday (unix day 0 was a Thursday)
 const HERO_WEEKDAY := 0

@@ -65,6 +65,7 @@ func _initialize() -> void:
 	_check_bounties()
 	_check_sources()
 	_check_boss_trophy()
+	_check_beacons()
 	_check_works()
 	_check_route()
 	_check_board()
@@ -110,6 +111,7 @@ func _initialize() -> void:
 	await _check_home_sweep()    # (after it: Home is built on a test save and needs a few frames)
 	await _check_heroes_page()   # (the Heroes page itself: it waits for the page to build too)
 	await _check_store_page()    # (it too waits for the Store page to build itself)
+	await _check_beacon_bay()     # (the Beacon bay on the Store tab: waits for the page too)
 	await _check_fx5_prep()      # (draws the four heroes' shots for real: waits two frames)
 	_check_fx6_prep()
 	await _check_ad_stand_in()   # (the tree runs by then; waits one stand-in ad, about 1.7 s)
@@ -3846,10 +3848,10 @@ func _check_boss_trophy() -> void:
 	var paid := 0
 	for st in range(1, StageData.MAX_STAGE + 1):
 		var r: Dictionary = B.boss_trophy_reward(st)
-		_expect(r.is_empty() == (st % 10 != 0), "stage %d: a trophy on planet boss stages only" % st)
+		_expect(r.is_empty() == (st % 5 != 0), "stage %d: a trophy on boss stages only (a mini-boss: its Recruit Beacons)" % st)
 		for k in r:
 			_expect(["crystals", "coins"].has(String(k)) or Parts.all_order().has(String(k)), "stage %d trophy '%s' is something Progress.grant pays" % [st, k])
-		if not r.is_empty():
+		if st % 10 == 0:
 			paid += 1
 			_expect(int(r.crystals) >= 40 and Progress.reward_text(r) != "", "stage %d trophy pays crystals and reads as a reward" % st)
 	_expect(paid == 6, "six planet bosses, six trophies")
@@ -5970,3 +5972,168 @@ func _check_tour_box() -> void:
 	host.queue_free()
 	Progress.write(keep)
 	await process_frame
+
+# RECRUIT BEACONS (HERO-PROGRESSION-PLAN.md section 8, build step 5; beacons.gd): the tables, the six rules as the odds
+# show them, open 1 / open 10 and its bonus, the luck counter, crystals and their daily limits, the stage-20
+# guarantee, the tags, where beacons come from, the pods' beacon roll and the old-save open-10
+func _check_beacons() -> void:
+	var sum1 := 0
+	for row in Beacons.SINGLE:
+		sum1 += int(row[1])
+	var sumb := 0
+	var bonus_rare := true
+	for row in Beacons.BONUS:
+		sumb += int(row[1])
+		bonus_rare = bonus_rare and int(row[0]) >= 3
+	_expect(sum1 == 100 and sumb == 100 and bonus_rare, "beacons: one open 40/30/20/8/2, the open-10 bonus Rare or better, each adds up to 100")
+	for k in Beacons.KINDS:
+		_expect(Materials.ORDER.has(k) and Materials.icon(String(k)) != null and Rewards.KIND_RARITY.has(k) and not Sources.list(String(k)).is_empty(), "beacons: %s is a material with a picture, a reward rarity and a source" % String(k))
+	# the odds as shown (rule 6), per hero, add up to 100
+	var s := {"stage_unlocked": 15, "hero": {"selected": "rook", "owned": ["rook", "sparks"]}}   # (before the weekly event opens: no featured hero)
+	for tb in [Beacons.SINGLE, Beacons.BONUS]:
+		var tot := 0.0
+		for o in Beacons.odds(s, tb):
+			for e in o.heroes:
+				tot += float(e[1])
+		_expect(absf(tot - 100.0) < 0.01, "beacons: the odds per hero add up to 100 (%.2f)" % tot)
+	_expect(is_equal_approx(Beacons.chance(s, "rook"), 20.0) and is_equal_approx(Beacons.chance(s, "tundra"), 10.0) and is_equal_approx(Beacons.chance(s, "frost"), 5.0), "beacons: Commons all owned go to their stars (Rook 20%), Uncommons to the three you lack (10%), Rares shared (5%)")
+	# rule 1: the ones you lack first
+	var s1 := {"stage_unlocked": 15, "hero": {"selected": "rook", "owned": ["rook", "sparks", "gizmo"]}}
+	_expect(is_equal_approx(Beacons.chance(s1, "gizmo"), 0.0) and is_equal_approx(Beacons.chance(s1, "tundra"), 15.0), "beacons: an Uncommon you own gets no Uncommon result while others are missing")
+	# rules 2-3: the wanted hero
+	_expect(not Beacons.set_wanted(s, "rook") and Beacons.wanted(s) == "", "beacons: a Common hero cannot be wanted")
+	_expect(Beacons.set_wanted(s, "frost") and Beacons.wanted(s) == "frost", "beacons: Frost (Rare) is the wanted hero")
+	_expect(is_equal_approx(Beacons.chance(s, "frost"), 12.5) and is_equal_approx(Beacons.chance(s, "orbit"), 2.5), "beacons: the wanted Rare gets 62.5% of Rare results (12.5% an open), the other Rares 2.5%")
+	var bon := 0.0
+	for o in Beacons.odds(s, Beacons.BONUS):
+		for e in o.heroes:
+			if String(e[0]) == "frost":
+				bon += float(e[1])
+	_expect(is_equal_approx(bon, 37.5), "beacons: the wanted hero counts for the bonus result too (37.5%)")
+	# the gift hero is never dealt shards before the first boss
+	var g := {"stage_unlocked": 5}
+	_expect(Beacons.pool(g, 1).size() == 1 and String(Beacons.pool(g, 1)[0][0]) == Heroes.DEFAULT, "beacons: before the first boss a Common result goes to Rook, never Sparks")
+	# rule 4: the featured hero is a real hero; the event track's top tier every 4th week
+	_expect(Heroes.ROSTER.has(Events.featured()), "beacons: the event has a featured hero")
+	var fs := {"stage_unlocked": 30, "hero": {"selected": "rook", "owned": ["rook", "sparks"]}}
+	var fe := Beacons.featured(fs)
+	var fr := Heroes.rarity(fe)
+	var fcount := Beacons.of_rarity(fr).size()
+	_expect(fe != "" and is_equal_approx(Beacons.chance(fs, fe), float(Beacons.SINGLE[fr - 1][1]) * 2.0 / float(fcount + 1)), "beacons: while the event runs, the featured hero's share is doubled (%s)" % fe)
+	_expect(Events.track_reward(Events.TRACK.size() - 1, 8).has("beacon_l") and Events.track_reward(Events.TRACK.size() - 1, 9).has("beacon_e") and not Events.track_reward(Events.TRACK.size() - 1, 9).has("beacon_l"), "beacons: the event's top tier is Epic-tagged, Legendary-tagged every 4th week")
+	# open 1 and open 10 from beacons held
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 4242
+	var o1 := {"stage_unlocked": 30, "hero": {"selected": "rook", "owned": ["rook", "sparks"]}, "materials": {"beacon": 11}}
+	var r1 := Beacons.open(o1, "beacon", 1, "have", rng)
+	_expect(not r1.has("why") and Beacons.have(o1) == 10 and Array(r1.items).size() == 1 and int(Beacons.state(o1).opens) == 1, "beacons: open one: one beacon used, one result")
+	var before := 0
+	for id in Heroes.ORDER:
+		before += Heroes.shards(Heroes.read(o1), String(id))
+	var r10 := Beacons.open(o1, "beacon", 10, "have", rng)
+	var after := 0
+	for id in Heroes.ORDER:
+		after += Heroes.shards(Heroes.read(o1), String(id))
+	var dealt := 0
+	var bonus_n := 0
+	for it in r10.items:
+		dealt += int(it.n)
+		if bool(it.get("bonus", false)):
+			bonus_n += 1
+			_expect(Rewards.rank(String(it.rarity)) >= 2, "beacons: the open-10 bonus is Rare or better (%s)" % String(it.rarity))
+	var joined_cost := 0
+	for jid in r10.joined:
+		joined_cost += Heroes.unlock_shards(String(jid))
+	_expect(Array(r10.items).size() == 11 and bonus_n == 1 and Beacons.have(o1) == 0 and int(Beacons.state(o1).opens) == 11 and after + joined_cost - before == dealt, "beacons: open 10: ten results and one bonus, every shard dealt (%d items, %d bonus)" % [Array(r10.items).size(), bonus_n])
+	var shown := 0
+	for it in Rewards.items(r10):
+		shown += int(it.n)
+	_expect(shown == dealt, "beacons: the opening shows each shard once (%d shown, %d dealt)" % [shown, dealt])
+	_expect(Beacons.open(o1, "beacon", 1, "have").get("why", "") == "Not enough beacons", "beacons: none left, none opened")
+	# rule 5: the luck counter
+	var lk := {"stage_unlocked": 30, "materials": {"beacon": 1}, "beacon": {"opens": 49}}
+	_expect(Beacons.luck_left(lk) == 1, "beacons: 'Legendary in 1'")
+	var rl := Beacons.open(lk, "beacon", 1, "have", rng)
+	var luck_ok := false
+	for it in rl.items:
+		if bool(it.get("bonus", false)) and String(it.hero) == "ember" and int(it.n) == Beacons.LUCK_SHARDS:
+			luck_ok = true
+	_expect(luck_ok and Beacons.luck_left(lk) == Beacons.LUCK_EVERY and Heroes.shards(Heroes.read(lk), "ember") >= Beacons.LUCK_SHARDS, "beacons: the 50th open pays 25 Legendary shards on top; the counter goes on")
+	# crystals and the daily limits
+	var c := {"stage_unlocked": 30, "crystals": 10000}
+	_expect(Beacons.open(c, "beacon", 10, "crystals", rng).has("items") and int(c.crystals) == 10000 - Beacons.PRICE_TEN, "beacons: an open-10 for 450 crystals")
+	_expect(Beacons.open(c, "beacon", 10, "crystals", rng).has("items") and Beacons.why_not(c, "beacon", 10, "crystals") == "Back tomorrow", "beacons: two open-10s a day")
+	for i in Beacons.DAY_ONE:
+		Beacons.open(c, "beacon", 1, "crystals", rng)
+	_expect(Beacons.why_not(c, "beacon", 1, "crystals") == "Back tomorrow" and int(c.crystals) == 10000 - 2 * Beacons.PRICE_TEN - Beacons.DAY_ONE * Beacons.PRICE_ONE, "beacons: ten singles a day for 50 each")
+	var cs: Dictionary = c.beacon.duplicate()
+	cs["day"] = Progress.today() - 1
+	c["beacon"] = cs
+	_expect(Beacons.why_not(c, "beacon", 1, "crystals") == "" and Beacons.why_not(c, "beacon_e", 1, "crystals") != "", "beacons: a new day, new limits; a tagged beacon is not sold here")
+	_expect(Beacons.why_not({"crystals": 49}, "beacon", 1, "crystals") == "Not enough crystals", "beacons: not enough crystals")
+	# the tags
+	var t := {"stage_unlocked": 30, "materials": {"beacon_e": 1, "beacon_l": 1}}
+	var te := Beacons.open(t, "beacon_e", 1, "have", rng)
+	var tl := Beacons.open(t, "beacon_l", 1, "have", rng)
+	_expect(Heroes.rarity(String(te.items[0].hero)) == 4 and int(te.items[0].n) == Beacons.TAG_SHARDS and String(tl.items[0].hero) == "ember" and int(tl.items[0].n) == Beacons.TAG_SHARDS, "beacons: an Epic tag gives 15 Epic shards, a Legendary tag 15 Legendary shards")
+	# the stage-20 guarantee: the planet's open-10 completes an Uncommon hero you lack
+	var gs := {"stage_unlocked": 20, "crystals": 0, "coins": 0, "hero": {"selected": "rook", "owned": ["rook", "sparks"], "shards": {"tundra": 12}}}
+	var B = load("res://battle.gd")
+	B.boss_trophy_take(gs, 20)
+	_expect(Beacons.have(gs) == 10 and Beacons.guarantee_due(gs) and Beacons.guarantee_target(gs) == "tundra", "beacons: clearing stage 20 pays 10 beacons and the guarantee (Tundra, the Uncommon with most shards)")
+	var rg := Beacons.open(gs, "beacon", 10, "have", rng)
+	_expect(Heroes.read(gs).owned.has("tundra") and Array(rg.joined).has("tundra") and String(rg.guaranteed) == "tundra" and not Beacons.guarantee_due(gs), "beacons: the guaranteed open-10 makes Tundra join, once")
+	_expect(Beacons.campaign_first(10) == {"beacon": 10} and Beacons.campaign_first(5) == {"beacon": 2} and int(Beacons.campaign_first(60).get("beacon_l", 0)) == 1 and Beacons.campaign_first(7).is_empty(), "beacons: a planet 10, a mini-boss 2, stage 60 a Legendary tag too")
+	_expect(Beacons.elite_first(10) == {"beacon_e": 1} and Beacons.elite_first(15) == {"beacon": 1} and Beacons.elite_first(12).is_empty(), "beacons: Elite first clears: a mini-boss 1, a planet an Epic tag")
+	# the other sources
+	_expect(int(Runs.prize(1).beacon) == 3 and int(Runs.prize(4).get("beacon_e", 0)) == 1 and not Runs.prize(5).has("beacon_e") and int(Runs.prize(12).get("beacon_e", 0)) == 1, "beacons: an expedition 3, Expeditions 4, 8, 12 an Epic tag")
+	_expect(int(BossRush.mile_reward(BossRush.MILE).get("beacon", 0)) == 1 and int(Monthly.KEYS_REWARD.get("beacon", 0)) == 3, "beacons: Boss Rush milestones 1, day 7 of the track 3")
+	var sun := -1
+	for dd in range(7):
+		if Promotion.beacon_day(dd):
+			sun = dd
+	_expect(sun >= 0 and int(Promotion.daily_reward({"stage_unlocked": 30}, sun).get("beacon", 0)) == 1 and not Promotion.daily_reward({"stage_unlocked": 30}, sun + 1).has("beacon"), "beacons: Today's Mission pays one on Sundays")
+	var sl := Sources.list("shards:frost")
+	_expect(not sl.is_empty() and String(sl[0].text).begins_with("Recruit Beacons"), "beacons: a hero's shards list the beacons first")
+	# the pods' own beacon roll, and its odds shown
+	var STORE = load("res://store.gd")
+	_expect(String(STORE.odds_text(STORE.KEY_CHESTS["e"])).contains("25% 2 Recruit Beacon") and String(STORE.odds_text(STORE.KEY_CHESTS["u"])).contains("3% 1 Recruit Beacon"), "beacons: the pods' odds show the beacon roll")
+	var pr := RandomNumberGenerator.new()
+	pr.seed = 77
+	var pods := {"materials": {"key_e": 40}}
+	for i in 40:
+		STORE.chest_open_in(pods, "e", "key", pr)
+	var got_b := Beacons.have(pods)
+	_expect(got_b > 0 and got_b % 2 == 0 and got_b <= 40, "beacons: about a quarter of Epic pods hold 2 beacons (%d from 40)" % got_b)
+	# the old save: one free open-10, once; past stage 20 the guarantee with it
+	var old := {"version": 5, "hp_convert": 1, "stage_unlocked": 33, "coins": 1}
+	var m: Dictionary = SaveIO._migrate(old.duplicate(true))
+	_expect(int(m.version) == SaveIO.VERSION and Beacons.have(m) == 10 and Beacons.guarantee_due(m) and int(m.get("hp_beacons", 0)) == 1, "beacons: an old save gets one free open-10 (and the stage-20 guarantee)")
+	Beacons.convert_save(m)
+	_expect(Beacons.have(m) == 10, "beacons: given once")
+	var fresh: Dictionary = SaveIO._migrate({"version": 5, "stage_unlocked": 33})
+	_expect(Beacons.have(fresh) == 0 and not fresh.has("beacon"), "beacons: a save without the old-save mark gets none")
+
+# THE BEACON BAY on the Store tab: the card, OPEN in gold when beacons are held and nothing else waits, the odds drawer
+func _check_beacon_bay() -> void:
+	var keep := Progress.read()
+	var s := {"stage_unlocked": 27, "selected_stage": 26, "coins": 5000, "crystals": 500, "hints_on": false, "tips": ["calendar"],
+		"attend": {"day": 4, "last": Progress.today()}, "month": {"n": 13, "owed": []}, "materials": {"beacon": 12, "beacon_e": 1},
+		"store_free": {"chest_u": int(load("res://store.gd").now_s())}, "beacon": {"opens": 27, "wanted": "frost", "guar": 1}}
+	Progress.write(s)
+	var st: Control = (load("res://store.tscn") as PackedScene).instantiate()
+	root.add_child(st)
+	await process_frame
+	await process_frame
+	var page: VBoxContainer = st.get("_page")
+	var bay := page.find_child("BeaconBay", true, false)
+	_expect(bay != null and bay.find_child("BeaconOpen1", true, false) != null and bay.find_child("BeaconOpen10", true, false) != null and bay.find_child("Open_beacon_e", true, false) != null, "Store: the Beacon bay with OPEN, OPEN 10 and the Epic-tagged beacon")
+	var golds := _gold_buttons(page)
+	_expect(golds.size() == 1 and bay != null and bay.is_ancestor_of(golds[0]), "Store: with beacons held and nothing else waiting, the bay's OPEN is the one gold thing (%d gold)" % golds.size())
+	st.call("_beacon_sheet")
+	await process_frame
+	var sh := st.find_child("BeaconSheet", true, false)
+	_expect(sh != null and sh.find_child("Want_frost", true, false) != null and sh.find_child("Want_ember", true, false) != null and sh.find_child("Want_rook", true, false) == null, "Store: the odds drawer, with the wanted hero picked from Rare and above")
+	st.queue_free()
+	await process_frame
+	Progress.write(keep)

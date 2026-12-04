@@ -40,13 +40,13 @@ const KEY_CHESTS := {
 	"u": {"name": "Uncommon Pod", "color": "rare", "key": "key_u", "crystals": 40, "free": true, "icon": "ic_chest_u", "pity": POD_COUNTER["u"],
 		"pity_text": "an Epic find", "pity_reward": {"key_e": 1, "core": 1, "ess": 1, "gear": "epic"},
 		"rolls": [[45, {"coins": 600}], [22, {"alloy": 6}], [15, {"cell": 2}], [12, {"barrel": 1, "rotor": 1}], [6, {"cell": 3}]],   # (no crystals in the Uncommon Pod: day one is a sure 60, REVIEW-pods.md)
-		"extra_n": 2, "extras": [{"coins": 150}, {"coins": 250}, {"alloy": 2}, {"barrel": 1}, {"rotor": 1}, {"suitpatch": 1}]},
+		"extra_n": 2, "extras": [{"coins": 150}, {"coins": 250}, {"alloy": 2}, {"barrel": 1}, {"rotor": 1}, {"suitpatch": 1}], "beacon_roll": [3, {"beacon": 1}]},
 	# EPIC PODS ARE EARNED ONLY (2026-12-02, REVIEW-economy-2.md): "crystals" 0 = no crystal open; only an Epic
 	# Keycard opens it (boss first clears, Elite, the event track, the free season track, star chests, the counter)
 	"e": {"name": "Epic Pod", "color": "epic", "key": "key_e", "crystals": 0, "free": false, "icon": "ic_chest_e", "pity": POD_COUNTER["e"],
 		"pity_text": "a Legendary find", "pity_reward": {"core": 3, "ess": 3, "gear": "legendary", "crystals": 150},
 		"rolls": [[32, {"coins": 2500}], [24, {"cell": 5}], [16, {"core": 1}], [16, {"ess": 1}], [12, {"crystals": 80}]],
-		"extra_n": 3, "extras": [{"coins": 600}, {"coins": 900}, {"alloy": 5}, {"cell": 1}, {"rotor": 2}, {"barrel": 2}, {"suitpatch": 2}]},
+		"extra_n": 3, "extras": [{"coins": 600}, {"coins": 900}, {"alloy": 5}, {"cell": 1}, {"rotor": 2}, {"barrel": 2}, {"suitpatch": 2}], "beacon_roll": [25, {"beacon": 2}]},
 	"l": {"name": "Legendary Pod", "color": "legendary", "key": "", "crystals": 300, "free": false, "icon": "ic_chest_l", "pity": 0,
 		"rolls": [[38, {"coins": 6000, "core": 2}], [30, {"ess": 3}], [22, {"gear": "legendary"}], [10, {"crystals": 400}]],
 		"extra_n": 4, "extras": [{"coins": 1500}, {"coins": 2200}, {"cell": 3}, {"core": 1}, {"lens": 1}, {"alloy": 10}, {"servojoint": 1}]},
@@ -206,6 +206,8 @@ static func odds_text(c: Dictionary) -> String:
 	var bits: Array = []
 	for r in c.rolls:
 		bits.append(("%d%% %s" % [int(r[0]), roll_text(r[1])]))
+	if c.has("beacon_roll"):   # the beacon roll comes on top of the main roll
+		bits.append("+ %d%% %s" % [int(c.beacon_roll[0]), roll_text(c.beacon_roll[1])])
 	return "  ·  ".join(bits)
 
 # the same line for a wrapping label: no line break inside one item, and never a line that starts with the dot
@@ -300,6 +302,12 @@ static func chest_open_in(save: Dictionary, tier: String, how: String, rng: Rand
 			items.append({"k": k, "n": int(reward[k]), "rarity": main_r})
 			if pity or lucky:
 				items[-1]["bonus"] = true   # the opening shows it off as a BONUS FIND
+	# RECRUIT BEACONS (HERO-PROGRESSION-PLAN.md section 8): a roll of its own on top, rolled last so the draws above stay as
+	# they were (Uncommon 3% for 1, Epic 25% for 2; the odds line shows it)
+	if c.has("beacon_roll") and r.randf() * 100.0 < float(c.beacon_roll[0]):
+		for bk in Dictionary(c.beacon_roll[1]):
+			items.append({"k": String(bk), "n": int(c.beacon_roll[1][bk]), "rarity": "rare"})
+			reward[bk] = int(reward.get(bk, 0)) + int(c.beacon_roll[1][bk])
 	for it in items:
 		if String(it.k) != "gear" and String(it.rarity) == "common":
 			reward[it.k] = int(reward.get(it.k, 0)) + int(it.n)
@@ -2183,6 +2191,8 @@ func _fill_main() -> void:
 		if bool(kc.get("free", false)) and free_left_s(d, "chest_" + String(tier), DAY_S) == 0:
 			_gold_pod = true
 	_gift_strip()
+	_page.add_child(UIKit.header("Recruit"))   # THE BEACON BAY (beacons.gd, HERO-PROGRESSION-PLAN.md sections 8 and 10)
+	_page.add_child(_beacon_card())
 	_page.add_child(UIKit.header("Supply pods"))
 	var mats := Materials.read(d)
 	for tier in CHEST_ORDER:
@@ -2703,3 +2713,291 @@ func _new_here(key: String, ctl: Control, seen_now: bool = false) -> void:
 func _seen_here(key: String) -> void:
 	if key != "" and Unlocks.is_new(d, "store", key):
 		Unlocks.opened(d, "store", key)
+
+# ------------------------------------------------------------------ THE BEACON BAY (beacons.gd; plan sections 8 and 10)
+# One wide card like a pod's: the beacon on a glow at the left; at the right its name and how many you hold, the
+# luck counter ("Legendary in 23"), the wanted hero, then OPEN and OPEN 10 (beacons held, else the crystal price).
+# A tagged beacon you hold gets its own small OPEN under them. A tap on the card: the odds, per hero, and the
+# wanted hero's pick. While the stage-20 guarantee waits, the card says so in gold.
+func _beacon_card() -> Button:
+	var rc := Color(0.4, 0.82, 1.0)
+	var b := _square()
+	b.name = "BeaconBay"
+	b.custom_minimum_size = Vector2(0, 150)
+	var sheen := Rewards.Sheen.new()
+	sheen.top = Color(rc.lightened(0.2), 0.16)
+	sheen.radius = 24.0
+	sheen.inset = 1.0
+	sheen.set_anchors_preset(Control.PRESET_FULL_RECT)
+	sheen.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(sheen)
+	var h := HBoxContainer.new()
+	h.set_anchors_preset(Control.PRESET_FULL_RECT)
+	h.offset_left = 12.0
+	h.offset_right = -14.0
+	h.offset_top = 12.0
+	h.offset_bottom = -12.0
+	h.add_theme_constant_override("separation", 14)
+	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(h)
+	var frame := PanelContainer.new()
+	frame.custom_minimum_size = Vector2(104, 0)
+	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var fbox := UIKit.box(Color(rc.r * 0.1 + 0.04, rc.g * 0.1 + 0.06, rc.b * 0.1 + 0.1), Color(rc, 0.45), 18, 1)
+	Rewards.lift(fbox, rc, 6)
+	frame.add_theme_stylebox_override("panel", fbox)
+	var fglow := Rewards.Glow.new()
+	fglow.col = rc
+	fglow.k = 2.2
+	fglow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	frame.add_child(fglow)
+	frame.add_child(_floating(Beacons.icon(), 84.0))
+	h.add_child(frame)
+	var v := VBoxContainer.new()
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.add_theme_constant_override("separation", 6)
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	h.add_child(v)
+	var head := HBoxContainer.new()
+	head.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var nm := UIKit.title("Recruit Beacon", 18, rc.lightened(0.25))
+	nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(nm)
+	var held := Beacons.have(d)
+	head.add_child(UIKit.iconed(Beacons.icon(), str(held), 14, UIKit.TEXT, 20.0))
+	v.add_child(head)
+	# the luck counter as a goal (like a pod's counter)
+	var left := Beacons.luck_left(d)
+	var bar := ProgressBar.new()
+	bar.max_value = Beacons.LUCK_EVERY
+	bar.value = Beacons.LUCK_EVERY - left
+	bar.show_percentage = false
+	bar.custom_minimum_size = Vector2(0, 6)
+	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bar.add_theme_stylebox_override("background", UIKit.pill(Color(0.1, 0.153, 0.25), 3, Vector2.ZERO))
+	bar.add_theme_stylebox_override("fill", UIKit.pill(UIKit.GOLD, 3, Vector2.ZERO))
+	v.add_child(bar)
+	var info := HBoxContainer.new()
+	info.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var ll := UIKit.label("Legendary in %d" % left, 12, UIKit.SOFT)
+	ll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	info.add_child(ll)
+	var w := Beacons.wanted(d)
+	if w != "":
+		var wl := UIKit.iconed(Rewards.hero_face(w), "Wanted", 12, Heroes.rarity_color(w), 18.0)
+		wl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		info.add_child(wl)
+	v.add_child(info)
+	if Beacons.guarantee_due(d):   # the stage-20 open-10 (plan section 7)
+		v.add_child(UIKit.label("Open 10: an Uncommon hero, guaranteed", 12, UIKit.GOLD))
+		b.custom_minimum_size.y += 20.0
+	# the buttons: OPEN and OPEN 10
+	var gold := _gold_left and not _gold_pod and held > 0
+	var one: Button
+	if held > 0:
+		one = UIKit.gold_button("OPEN", 16) if gold else UIKit.teal_button("OPEN", 16)
+		if gold:
+			_gold_left = false
+		one.pressed.connect(func(): _open_beacons("beacon", 1, "have"))
+	else:
+		one = _beacon_price_button(1)
+	one.name = "BeaconOpen1"
+	one.add_theme_font_override("font", UIKit.title_font())
+	one.custom_minimum_size = Vector2(0, 42)
+	one.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var ten: Button
+	if held >= 10:
+		ten = UIKit.teal_button("OPEN 10", 15)
+		ten.pressed.connect(func(): _open_beacons("beacon", 10, "have"))
+	else:
+		ten = _beacon_price_button(10)
+	ten.name = "BeaconOpen10"
+	ten.add_theme_font_override("font", UIKit.title_font())
+	ten.custom_minimum_size = Vector2(0, 42)
+	ten.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	row.add_child(one)
+	row.add_child(ten)
+	v.add_child(row)
+	# a tagged beacon you hold: its own small OPEN, in its tag's colour
+	for kind in ["beacon_e", "beacon_l"]:
+		var k := String(kind)
+		var n := Beacons.have(d, k)
+		if n <= 0:
+			continue
+		var tb := UIKit.ghost_button("OPEN  %s  x%d" % [Beacons.tag_text(k), n], 13)
+		tb.name = "Open_" + k
+		tb.icon = Beacons.icon()
+		tb.add_theme_constant_override("icon_max_width", 18)
+		for cn in ["font_color", "font_hover_color", "font_pressed_color"]:
+			tb.add_theme_color_override(cn, Beacons.tag_color(k))
+		tb.custom_minimum_size = Vector2(0, 38)
+		tb.pressed.connect(func(): _open_beacons(k, 1, "have"))
+		v.add_child(tb)
+		b.custom_minimum_size.y += 44.0
+	b.pressed.connect(_beacon_sheet)
+	return b
+
+# OPEN 1 / OPEN 10 for crystals: "50" / "10 · 450"; the number in red when it cannot be paid, "Tomorrow" when
+# today's limit is used
+func _beacon_price_button(n: int) -> Button:
+	var price := Beacons.price(n)
+	var why := Beacons.why_not(d, "beacon", n, "crystals")
+	var tomorrow := why == "Back tomorrow"
+	var text := "Tomorrow" if tomorrow else (str(price) if n == 1 else "10  ·  %d" % price)
+	var act := UIKit.teal_button(text, 15)
+	if not tomorrow:
+		act.icon = UIKit.ic("ic_crystal", "ui_crystal")
+		act.add_theme_constant_override("icon_max_width", 18)
+	if why != "":
+		for cn in ["font_color", "font_hover_color", "font_pressed_color"]:
+			act.add_theme_color_override(cn, UIKit.SOFT if tomorrow else Color(1.0, 0.55, 0.55))
+	act.pressed.connect(func():
+		var now_why := Beacons.why_not(Progress.read(), "beacon", n, "crystals")
+		if now_why != "":
+			Sfx.play("locked")
+			_toast(now_why)
+			return
+		if not await _spend_ok(price, "Open %s?" % ("10 Recruit Beacons" if n == 10 else "a Recruit Beacon"), "Open"):
+			return
+		_open_beacons("beacon", n, "crystals"))
+	return act
+
+# open, then the opening (the pod opening with the beacon over its lock, until Luna's beacon opening is painted);
+# a hero whose shards are now complete gets his moment when the opening closes
+func _open_beacons(kind: String, n: int, how: String) -> void:
+	d = Progress.read()
+	var r := Beacons.open(d, kind, n, how)
+	if r.has("why"):
+		Sfx.play("locked")
+		_toast(String(r.why))
+		return
+	Sfx.play("buy")
+	Progress.write(d)
+	var tier := "l" if kind == "beacon_l" else ("e" if kind == "beacon_e" else "u")
+	var joined: Array = r.get("joined", [])
+	var o := {"save": d, "count": n, "paid": "beacon", "badge": "beacon", "title": "RECRUIT BEACON"}
+	if _beacon_dbg != "":   # (a capture: where the opening holds still)
+		o["dbg_stop"] = _beacon_dbg
+	if joined.is_empty():   # (the next one only while no hero waits for his moment: "again" skips on_close)
+		var again_how := ""
+		if Beacons.why_not(d, kind, n, "have") == "":
+			again_how = "have"
+		elif how == "crystals" and Beacons.why_not(d, kind, n, "crystals") == "":
+			again_how = "crystals"
+		if again_how != "":
+			var lbl := ("OPEN 10 MORE" if n == 10 else "OPEN ANOTHER") + (("  ·  %d" % Beacons.price(n)) if again_how == "crystals" else "")
+			o["again"] = {"label": lbl, "icon": UIKit.ic("ic_crystal", "ui_crystal") if again_how == "crystals" else Beacons.icon(),
+				"call": func(): _open_beacons(kind, n, again_how)}
+	var after := func():
+		if not joined.is_empty() and is_inside_tree():
+			_hero_joins(String(joined[0]))
+	ChestReveal.show(self, tier, r, after, o)
+	_fill()
+
+# THE ODDS (rule 6) and the wanted hero, in a drawer: each rarity's chance and shards, then each hero's own chance in
+# one open with every rule applied; the open-10's bonus (or the guarantee in its place); the luck counter.
+func _beacon_sheet() -> void:
+	d = Progress.read()
+	var sh := UIKit.sheet(self, {"kicker": "Recruit", "title": "Recruit Beacon", "sub": "Only hero shards", "close": "Close", "accent": Color(0.4, 0.82, 1.0)})
+	var layer: Control = sh.layer
+	layer.name = "BeaconSheet"
+	var body: VBoxContainer = sh.body
+	body.add_child(UIKit.header("Wanted hero"))
+	var wg := GridContainer.new()
+	wg.name = "WantedGrid"
+	wg.columns = 4
+	wg.add_theme_constant_override("h_separation", 6)
+	wg.add_theme_constant_override("v_separation", 6)
+	var w := Beacons.wanted(d)
+	for id in Beacons.wantable():
+		var hid := String(id)
+		var col := Heroes.rarity_color(hid)
+		var on := hid == w
+		var t := Button.new()
+		t.name = "Want_" + hid
+		t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		t.custom_minimum_size = Vector2(0, 78)
+		var bs := UIKit.box(Color(col.r * 0.12 + 0.04, col.g * 0.12 + 0.06, col.b * 0.12 + 0.1), Color(UIKit.GOLD if on else col, 0.95 if on else 0.4), 14, 2 if on else 1)
+		for st in ["normal", "hover", "pressed", "disabled"]:
+			t.add_theme_stylebox_override(st, bs)
+		t.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+		var tv := VBoxContainer.new()
+		tv.set_anchors_preset(Control.PRESET_FULL_RECT)
+		tv.offset_top = 4.0
+		tv.offset_bottom = -4.0
+		tv.add_theme_constant_override("separation", 2)
+		tv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var pic := TextureRect.new()
+		pic.texture = Rewards.hero_face(hid)
+		pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		pic.custom_minimum_size = Vector2(0, 46)
+		pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		tv.add_child(pic)
+		var tn := UIKit.label(String(Heroes.ROSTER[hid].name), 11, UIKit.GOLD if on else col.lightened(0.3), HORIZONTAL_ALIGNMENT_CENTER)
+		UIKit.fit(tn)
+		tv.add_child(tn)
+		t.add_child(tv)
+		UIKit.press_fx(t)
+		t.pressed.connect(func():
+			var sv := Progress.read()
+			Beacons.set_wanted(sv, "" if hid == Beacons.wanted(sv) else hid)
+			Progress.write(sv)
+			UIKit.close_sheet(layer)
+			_fill()
+			_beacon_sheet())
+		wg.add_child(t)
+	body.add_child(wg)
+	var wl := UIKit.label("Half of his rarity's results go to him" if w != "" else "Pick one: half of his rarity's results go to him", 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
+	wl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	body.add_child(wl)
+	body.add_child(UIKit.header("Odds of one open"))
+	body.add_child(_beacon_odds(Beacons.odds(d, Beacons.SINGLE)))
+	body.add_child(UIKit.header("Open 10: ten opens and a bonus"))
+	var tgt := Beacons.guarantee_target(d) if Beacons.guarantee_due(d) else ""
+	if tgt != "":
+		body.add_child(UIKit.label("Guaranteed: an Uncommon hero (%s)" % String(Heroes.ROSTER[tgt].name), 13, UIKit.GOLD, HORIZONTAL_ALIGNMENT_CENTER))
+	else:
+		body.add_child(_beacon_odds(Beacons.odds(d, Beacons.BONUS)))
+	var fe := Beacons.featured(d)
+	if fe != "":
+		body.add_child(UIKit.label("This week: %s's chance is doubled" % String(Heroes.ROSTER[fe].name), 12, UIKit.GOLD, HORIZONTAL_ALIGNMENT_CENTER))
+	var luck := UIKit.label("Every %d opens: %d shards of a Legendary hero. Next in %d." % [Beacons.LUCK_EVERY, Beacons.LUCK_SHARDS, Beacons.luck_left(d)], 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
+	luck.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	body.add_child(luck)
+
+# one odds table: a line per rarity ("Rare   20%  ·  6 shards"), then its heroes as small chips with their own chance
+func _beacon_odds(table: Array) -> VBoxContainer:
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 4)
+	for o in table:
+		var r := int(o.r)
+		var col: Color = Heroes.RARITIES[r - 1].color
+		var line := HBoxContainer.new()
+		var rn := UIKit.title(String(Heroes.RARITIES[r - 1].name), 14, col)
+		rn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		line.add_child(rn)
+		line.add_child(UIKit.label("%s%%  ·  %d shards" % [_pct(float(o.p)), int(o.n)], 12, UIKit.SOFT))
+		box.add_child(line)
+		var flow := HFlowContainer.new()
+		flow.add_theme_constant_override("h_separation", 8)
+		flow.add_theme_constant_override("v_separation", 4)
+		for e in o.heroes:
+			flow.add_child(UIKit.iconed(Rewards.hero_face(String(e[0])), "%s %s%%" % [String(Heroes.ROSTER[String(e[0])].name), _pct(float(e[1]))], 11, UIKit.TEXT, 18.0))
+		box.add_child(flow)
+	return box
+
+static func _pct(p: float) -> String:
+	return str(int(round(p))) if absf(p - round(p)) < 0.05 else ("%.1f" % p)
+
+func _dbg_beacon_sheet() -> void:   # capture hook: the Beacon bay's odds drawer (CAP_CALL="_dbg_beacon_sheet")
+	_beacon_sheet()
+
+var _beacon_dbg := ""
+func _dbg_beacon_open(spec: String = "10", stop: String = "sum") -> void:   # capture hook: an opening (CAP_CALL="_dbg_beacon_open|10|sum", or "key@0.5", "show")
+	_beacon_dbg = stop
+	_open_beacons("beacon", int(spec), "have")
+	_beacon_dbg = ""

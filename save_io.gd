@@ -26,7 +26,7 @@ static var BAK := "user://skybound_save.bak"
 static var TMP := "user://skybound_save.tmp"
 static var BAK_TMP := "user://skybound_save.bak.tmp"   # backup()'s own temp file (a finished one is a good spare too)
 static var BROKEN := "user://skybound_save.broken-"
-const VERSION := 5          # (2 = rarity and stars apart, 3 = the hero part line, 4 = parts start early, 5 = shard unlocks, 2026-12-04) raise it when the save's SHAPE changes, and add the step to _migrate
+const VERSION := 6          # (2 = rarity and stars apart, 3 = the hero part line, 4 = parts start early, 5 = shard unlocks, 6 = Recruit Beacons, 2026-12-04) raise it when the save's SHAPE changes, and add the step to _migrate
 const ROTATE_S := 60.0      # the .bak is at least this much older than the newest write of a session
 const KEEP_BROKEN := 3
 
@@ -219,7 +219,9 @@ static func _migrate(d: Dictionary) -> Dictionary:
 	if v < 5:   # SHARD UNLOCKS (plan section 12): shards of heroes you do not own start at 0; a 30-day track under way keeps its whole hero
 		Heroes.convert_unlocks(d)
 		Monthly.convert_keep(d)
-	# if v < 6: _to_v6(d)
+	if v < 6:   # RECRUIT BEACONS (plan section 12): a save brought over gets one free open-10 (ten beacons), once
+		Beacons.convert_save(d)
+	# if v < 7: _to_v7(d)
 	d["version"] = VERSION
 	return d
 

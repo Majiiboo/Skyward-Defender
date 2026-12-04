@@ -35,9 +35,14 @@ const KINDS := {
 	# keys for the Store's chests (Store 2.0, dev189): drop on boss stages, in Elite and in Horde
 	"key_u":      {"name": "Uncommon Keycard", "color": Color(0.35, 0.95, 0.85), "crystals": 40, "fb": "ic_key"},
 	"key_e":      {"name": "Epic Keycard",     "color": Color(0.75, 0.55, 1.0),  "crystals": 120, "fb": "ic_key"},
+	# RECRUIT BEACONS (HERO-PROGRESSION-PLAN.md section 8, build step 5; beacons.gd): only ever hero shards. Luna's icon
+	# (icons/beacon_recruit.png, brief 2) is not painted yet: Materials.icon reads it first, "fb" is a stand-in.
+	"beacon":     {"name": "Recruit Beacon", "color": Color(0.55, 0.85, 1.0), "crystals": 50, "fb": "ic_token", "pic": "beacon_recruit"},
+	"beacon_e":   {"name": "Recruit Beacon (Epic)", "color": Color(0.71, 0.55, 1.0), "crystals": 250, "fb": "ic_token", "pic": "beacon_recruit"},
+	"beacon_l":   {"name": "Recruit Beacon (Legendary)", "color": Color(1.0, 0.8, 0.3), "crystals": 500, "fb": "ic_token", "pic": "beacon_recruit"},
 }
 const ORDER := ["ess_ion", "ess_scavenger", "ess_frost", "ess_void", "ess_nightmare", "ess_solar",
-	"barrel", "lens", "coil", "rotor", "gyro", "flightcore", "suitpatch", "servojoint", "herocore", "key_u", "key_e"]
+	"barrel", "lens", "coil", "rotor", "gyro", "flightcore", "suitpatch", "servojoint", "herocore", "key_u", "key_e", "beacon", "beacon_e", "beacon_l"]
 const LINES := {"weapon": ["barrel", "lens", "coil"], "drone": ["rotor", "gyro", "flightcore"], "hero": ["suitpatch", "servojoint", "herocore"]}
 
 static func is_material(k: String) -> bool:
@@ -70,6 +75,8 @@ static func icon(k: String) -> Texture2D:
 	var p := "res://icons/mat_%s.png" % k
 	if ResourceLoader.exists(p):
 		return load(p)
+	if KINDS[k].has("pic") and ResourceLoader.exists("res://icons/%s.png" % String(KINDS[k].pic)):   # (a beacon: Luna's one picture for all three)
+		return load("res://icons/%s.png" % String(KINDS[k].pic))
 	return UIKit.ic(String(KINDS[k].fb))
 
 static func read(save: Dictionary) -> Dictionary:

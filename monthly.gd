@@ -15,8 +15,8 @@ extends RefCounted
 const DAYS := 30
 const MARKS := [7, 14, 21, 30]
 const NAMES := {7: "Keycards", 14: "Epic chip", 21: "Legendary pod", 30: "Hero shards"}
-const TEXT := {7: "Keycards and coins", 14: "An Epic chip you choose", 21: "A Legendary pod", 30: "Hero shards you choose"}   # (a tap on a prize still ahead, in the Store)
-const KEYS_REWARD := {"key_e": 1, "key_u": 3, "coins": 1000}   # (was 3 Epic and 5 Uncommon, REVIEW-pods.md)
+const TEXT := {7: "Keycards, beacons and coins", 14: "An Epic chip you choose", 21: "A Legendary pod", 30: "Hero shards you choose"}   # (a tap on a prize still ahead, in the Store)
+const KEYS_REWARD := {"key_e": 1, "key_u": 3, "coins": 1000, "beacon": 3}   # (+ 3 Recruit Beacons: plan section 8)   # (was 3 Epic and 5 Uncommon, REVIEW-pods.md)
 const CHIP_FALLBACK := {"crystals": 60}
 const HERO_SHARDS := 50
 

@@ -227,6 +227,19 @@ static func _build(id: String) -> Array:
 			add.call("Daily quests", GO_QUESTS)
 		"event_tokens":
 			add.call("Weekly Event fights", GO_MODES)
+	match id:   # RECRUIT BEACONS (beacons.gd; first clears, written here from Beacons.campaign_first / elite_first)
+		"beacon":
+			add.call("Campaign first clears: %d a planet, %d a mini-boss" % [int(Beacons.campaign_first(10).beacon), int(Beacons.campaign_first(5).beacon)], GO_CAMPAIGN)
+			add.call("Elite first clears: mini-boss stages", GO_ELITE)
+			add.call("Store: %d crystals, %d a day" % [Beacons.PRICE_ONE, Beacons.DAY_ONE], GO_PODS)
+			add.call("Daily Challenge: Sundays (after stage %d)" % Promotion.DAILY_FROM, GO_MODES)
+		"beacon_e":
+			add.call("Elite first clears: each planet", GO_ELITE)
+		"beacon_l":
+			add.call("Campaign: the first clear of stage %d" % StageData.MAX_STAGE, GO_CAMPAIGN)
+			add.call("Weekly Event: the top of the track, every %dth week" % Events.TRACK_LEGEND_EVERY, GO_MODES)
+	if shards:
+		add.call("Recruit Beacons (Store)", GO_PODS)
 	if shards:
 		var hid := _hero_of(id)
 		var named := id != "shards" and Heroes.ROSTER.has(hid)
@@ -337,6 +350,8 @@ static func _build(id: String) -> Array:
 	for t in store.CHEST_ORDER:
 		var c: Dictionary = store.KEY_CHESTS[t]
 		var pool: Array = [c.get("pity_reward", {})] + Array(c.get("extras", []))
+		if c.has("beacon_roll"):
+			pool.append(c.beacon_roll[1])
 		for rr in c.rolls:
 			pool.append(rr[1])
 		if _any(pool, id) > 0:
@@ -410,7 +425,7 @@ static func _build(id: String) -> Array:
 		add.call("Trophies and the Collection book (Quests)", GO_QUESTS)
 	if _in(Welcome.GIFT_DAY, id) > 0:
 		add.call("The welcome-back gift after a day away")
-	if Parts.KINDS.has(id) or (Materials.is_material(id) and not id.begins_with("key_")):
+	if Parts.KINDS.has(id) or (Materials.is_material(id) and not id.begins_with("key_") and not Beacons.KINDS.has(id)):
 		add.call("Short in a weapon or drone level? Crystals can stand in: %d each" % int(Parts.kind(id).crystals))
 	return out
 

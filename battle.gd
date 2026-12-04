@@ -4346,11 +4346,18 @@ func _end_run(won: bool) -> void:
 		if true:
 			_write_save({"horde": d.horde, "crystals": int(d.get("crystals", 0)), "materials": d.get("materials", {})})
 	# THE BOSS TROPHY: the first Standard clear of a planet boss stage pays once, on top of everything (boss_trophy_take)
-	_boss_trophy = boss_trophy_take(d, stage) if won and not elite and not horde and not _is_trial() else {}
+	_boss_trophy = boss_trophy_take(d, stage) if won and not elite and not horde and not _is_trial() and (StageData.boss_kind(stage) == "boss" or stage >= was) else {}   # (a mini-boss pays its beacons on its true first clear only: an old save replaying one gets none)
+	if won and elite and not horde and not _is_trial() and stage >= int(d.get("elite_unlocked", 1)):   # an Elite boss stage's first clear: its Recruit Beacon (Beacons.elite_first)
+		_boss_trophy = Beacons.elite_first(stage)
+		if not _boss_trophy.is_empty():
+			Progress.grant(d, _boss_trophy)
 	var patch := {"coins": int(d.get("coins", 0)) + coins_earned, "best_score": maxi(score, int(d.get("best_score", 0))),
 		"best_kills": maxi(kills, int(d.get("best_kills", 0))), "pilot_xp": old_xp + _xp_gain}
 	if not _boss_trophy.is_empty():   # (its coins and parts are already in d: the lines above and below carry them)
-		patch["boss_trophies"] = d.boss_trophies
+		if d.has("boss_trophies"):
+			patch["boss_trophies"] = d.boss_trophies
+		if d.has("beacon"):   # (the stage-20 guarantee)
+			patch["beacon"] = d.beacon
 		patch["crystals"] = int(d.get("crystals", 0))
 		patch["materials"] = Materials.read(d)
 	# stars for the stage map = the 3 stage objectives (_objectives): cleared, base hull
@@ -12184,13 +12191,18 @@ func _boss_pieces(e: Dictionary, def: Dictionary) -> void:
 var _boss_trophy := {}          # what this win paid (the end screen's gold line)
 
 static func boss_trophy_reward(stage_n: int) -> Dictionary:
+	# + RECRUIT BEACONS (HERO-PROGRESSION-PLAN.md section 8, Beacons.campaign_first): a planet an open-10's worth, a mini-boss 2,
+	# stage 60 a Legendary-tagged beacon too. A mini-boss stage pays only its beacons.
+	var out := Beacons.campaign_first(stage_n)
 	if StageData.boss_kind(stage_n) != "boss":
-		return {}
+		return out
 	if stage_n >= 60:
-		return {"crystals": 100, "coins": 6000, "core": 2, "lens": 1}   # a Legendary chest's worth (Store.KEY_CHESTS "l": its best roll and a lens)
-	if stage_n >= 40:
-		return {"crystals": 60, "key_e": 1}
-	return {"crystals": 40, "key_e": 1}
+		out.merge({"crystals": 100, "coins": 6000, "core": 2, "lens": 1})   # a Legendary chest's worth (Store.KEY_CHESTS "l": its best roll and a lens)
+	elif stage_n >= 40:
+		out.merge({"crystals": 60, "key_e": 1})
+	else:
+		out.merge({"crystals": 40, "key_e": 1})
+	return out
 
 # pays it into `d` (Progress.grant) and notes the stage; {} when it is not a boss stage or was paid before
 static func boss_trophy_take(d: Dictionary, stage_n: int) -> Dictionary:
@@ -12206,6 +12218,8 @@ static func boss_trophy_take(d: Dictionary, stage_n: int) -> Dictionary:
 	got.append(stage_n)
 	d["boss_trophies"] = got
 	Progress.grant(d, rw)
+	if stage_n == Beacons.GUARANTEE_STAGE:   # the planet's open-10 completes an Uncommon hero you lack (Beacons, plan section 7)
+		Beacons.mark_guarantee(d)
 	return rw
 
 # the end screen's line: the words in gold, then what it paid as icons
