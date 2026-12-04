@@ -139,6 +139,8 @@ func _initialize() -> void:
 	# ---- HEAT (freeze item, heat.gd, REVIEW-fz-heat.md) ----
 	await _check_heat()
 	# ---- end HEAT ----
+	_check_fz_rotation()   # FREEZE item 4: a signature of his own, catch-up, the weekly spotlight (REVIEW-fz-rotation.md)
+	_check_fz_rotationfx()   # FREEZE item 4, fixes after review (REVIEW-fz-rotationfx.md)
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
 
@@ -1107,7 +1109,7 @@ func _check_cooldowns() -> void:
 	# WORDING (2026-12-02): the numbers the menus show must match the fight's
 	var bw: Dictionary = (preload("res://battle.gd") as Script).get_script_constant_map()
 	_expect(is_equal_approx(Base.PULSE_WAIT, float(bw.PULSE_CD)) and is_equal_approx(Base.NOVA_WAIT, float(bw.NOVA_WAIT_K)), "words: the Core Pulse cooldown shown = battle.gd PULSE_CD / NOVA_WAIT_K")
-	_expect(String(Cards.FUSIONS.sig_rook.stats[0]).begins_with("+%d%% damage" % roundi((float(bw.SIG_DMG) - 1.0) * 100.0)), "words: a signature's damage shown = battle.gd SIG_DMG")
+	_expect(String(Cards.FUSIONS.sig_rook.stats[0]) == "A free %d s Volley every %d s" % [roundi(float(bw.SIGP_ROOK_T)), roundi(float(bw.SIGP_ROOK_EVERY))] and String(Cards.FUSIONS.sig_frost.stats[0]) == "Slowed enemies take +%d%% damage" % roundi(float(bw.SIGP_FROST_BRITTLE) * 100.0) and String(Cards.FUSIONS.sig_orbit.stats[0]) == "Every %dth shot: %sx, pierces all" % [int(bw.SIGP_ORBIT_EVERY), str(float(bw.SIGP_ORBIT_MULT))] and String(Cards.FUSIONS.sig_blaze.stats[0]) == "Every %d kills: a free Roar" % int(bw.SIGP_BLAZE_KILLS), "words: a signature's own power shown = battle.gd SIGP_* (the flat +25%% damage is gone, LONGEVITY-MAP.md 4a)")
 	_expect(String(Cards.FUSIONS.railstorm.stats[0]) == "A beam every %d s, held %.1f s" % [roundi(float(bw.BEAM_CD)), float(bw.BEAM_T)] and String(Cards.FUSIONS.storm_volley.stats[1]) == "A fan of %d bolts every %d s" % [int(bw.FAN_N), roundi(float(bw.FAN_CD))], "words: Railshot and Storm Volley numbers = battle.gd")
 	_expect(String(Cards.FUSIONS.flak_wall.stats[1]) == "A wall every %d s for %.1f s" % [roundi(float(bw.WALL_CD)), float(bw.WALL_T)] and String(Cards.FUSIONS.guardian_wing.stats[1]) == "Drone damage x%.1f" % float(bw.WM_DRONE), "words: Flak Wall and Guardian Wing numbers = battle.gd")
 	for wid in Cards.FUSIONS:
@@ -7984,3 +7986,155 @@ func _check_heat() -> void:
 	var hsrc2 := FileAccess.get_file_as_string("res://hub.gd")
 	_expect(hsrc2.contains("\"STAGE %d  ·  HEAT %d\" % [stage, hh]") and hsrc2.contains("_paint_twist(0 if is_elite else Heat.for_fight(psv, stage))"), "heat: Home's stage line and twist row show the Heat its PLAY fights at")
 	Heat.SIM = was_sim
+# ==== FREEZE: EACH HERO WORTH PLAYING (LONGEVITY-MAP.md item 4 a/b/c, 2026-12-04; REVIEW-fz-rotation.md) ====
+# a) every signature brings a power of his own (battle.gd SIGNATURE POWERS) instead of the flat +25% / -15%
+# b) a hero far behind your best pays the catch-up price for his levels and his weapon's
+# c) the week's spotlight hero earns double hero-quest progress and extra shards
+func _check_fz_rotation() -> void:
+	var B = load("res://battle.gd")
+	var src := FileAccess.get_file_as_string("res://battle.gd")
+	var bw: Dictionary = (B as Script).get_script_constant_map()
+	_expect(not bw.has("SIG_DMG") and src.contains("\t\t\t\t\t_sigp_start(id)") and not bool(B.SIGP_OLD), "signatures: the flat +25% damage is gone, each takes his own power (SIGP_OLD only for the sim)")
+	for hid in Heroes.ORDER:
+		var st: Array = Cards.stats("sig_" + String(hid))
+		_expect(not st.is_empty() and not String(st[0]).contains("damage taken") and String(st[0]).length() <= 46, "signatures: %s's card names his own power, short (%s)" % [hid, st[0] if not st.is_empty() else ""])
+	var bn = B.new()
+	bn._mx.setup()
+	bn.soldier_pos = Vector2(240.0, 600.0)
+	bn.pilot_hp_max = 100.0
+	bn.pilot_hp = 100.0
+	bn._sig_id = "sig_frost"
+	bn._sigp_start("sig_frost")
+	var fe: Dictionary = {"hp": 1000.0, "hp_max": 1000.0, "type": "scout", "slow_t": 1.0, "pos": Vector2(240, 200), "r": 16.0}
+	_expect(is_equal_approx(float(bn._sigp_hit({}, fe, 100.0, true)), 100.0 * (1.0 + float(bw.SIGP_FROST_BRITTLE))), "signatures: Frost's cold makes a slowed enemy take more")
+	_expect(is_equal_approx(float(bn._sigp_hit({}, fe, 100.0, false)), 100.0), "signatures: ... and only one slowed BEFORE this hit (his own shot's chill does not count: review fix)")
+	bn._sigp_reset()
+	bn._sig_id = "sig_nyx"
+	bn._sigp_start("sig_nyx")
+	var ne: Dictionary = {"hp": 100.0, "hp_max": 100.0, "type": "scout", "pos": Vector2(240, 200), "r": 16.0}
+	_expect(is_equal_approx(float(bn._sigp_hit({}, ne, 75.0, false)), 75.0), "signatures: Nyx's finishing blow no longer swells the hit's own damage (review fix)")
+	ne.hp = 25.0
+	bn._sigp_finish({}, ne)
+	var ne2: Dictionary = {"hp": 50.0, "hp_max": 100.0, "type": "scout", "pos": Vector2(240, 200), "r": 16.0}
+	bn._sigp_finish({}, ne2)
+	_expect(float(ne.hp) <= 0.0 and is_equal_approx(float(ne2.hp), 50.0), "signatures: Nyx finishes an enemy left under %d%%, not one left above" % roundi(float(bw.SIGP_NYX_LINE) * 100.0))
+	ne.hp = 100.0
+	bn._sigp_reset()
+	bn._sig_id = "sig_orbit"
+	bn._sigp_start("sig_orbit")
+	var big := 0
+	for i in int(bw.SIGP_ORBIT_EVERY):
+		var nb: Dictionary = {"dmg": 10.0, "pierce": false, "big": false, "pos": Vector2(240, 590)}
+		bn._sigp_shot(nb)
+		if nb.pierce and is_equal_approx(float(nb.dmg), 10.0 * float(bw.SIGP_ORBIT_MULT)):
+			big += 1
+	_expect(big == 1, "signatures: one of Orbit's every %d shots hits %dx and pierces" % [int(bw.SIGP_ORBIT_EVERY), roundi(float(bw.SIGP_ORBIT_MULT))])
+	bn._sigp_reset()
+	bn._sig_id = "sig_mirage"
+	bn._sigp_start("sig_mirage")
+	bn.bullets = []
+	bn._sigp_shot({"dmg": 10.0, "pierce": false, "big": false, "pos": Vector2(240, 590), "hits": [], "shape": "pellet"})
+	_expect(bn.bullets.size() == 1 and String(bn.bullets[0].get("evo", "")) == "sig_mirage" and is_equal_approx(float(bn.bullets[0].dmg), 10.0 * float(bw.SIGP_MIRAGE_DMG)), "signatures: Mirage's fox-fire copy fires his shot again, under the signature's row")
+	bn._sigp_reset()
+	bn._sig_id = "sig_hollow"
+	bn._sigp_start("sig_hollow")
+	bn._sigp_hit({"splash": 60.0, "pos": Vector2(240, 200)}, ne, 40.0, false)
+	_expect(bn._sigp_echoes.size() == 1 and is_equal_approx(float(bn._sigp_echoes[0].dmg), 40.0 * float(bw.SIGP_HOLLOW_ECHO)), "signatures: Hollow's shell leaves an echo that bursts again")
+	bn._sigp_reset()
+	bn._sig_id = "sig_tundra"
+	bn._sigp_start("sig_tundra")
+	bn.inv_t = 0.0
+	var landed: bool = bn._hurt_pilot(30.0)
+	_expect(not landed and is_equal_approx(bn.pilot_hp, 100.0) and int(bn._sigp_blocked) == 1 and not bn._sigp_shell, "signatures: Tundra's ice shell stops a hit and breaks")
+	bn.inv_t = 0.0
+	_expect(bn._hurt_pilot(30.0) and bn.pilot_hp < 100.0, "signatures: ... the next hit lands while it grows back")
+	bn._sigp_tick(float(bw.SIGP_TUNDRA_EVERY) + 0.1)
+	_expect(bn._sigp_shell, "signatures: ... and it is back %d s later" % roundi(float(bw.SIGP_TUNDRA_EVERY)))
+	bn._sigp_reset()
+	bn._sig_id = "sig_blaze"
+	bn._sigp_start("sig_blaze")
+	for i in int(bw.SIGP_BLAZE_KILLS) - 1:
+		bn._sigp_kill({"pos": Vector2(240, 200), "type": "scout"})
+	_expect(int(bn._sigp_n) == int(bw.SIGP_BLAZE_KILLS) - 1, "signatures: Blaze counts his kills toward a free Roar")
+	bn._sigp_kill({"pos": Vector2(240, 200), "type": "scout"})
+	_expect(int(bn._sigp_n) == 0, "signatures: ... and roars on the %dth" % int(bw.SIGP_BLAZE_KILLS))
+	bn.free()
+	# b) catch-up
+	var h := {"selected": "rook", "owned": ["rook", "sparks"], "levels": {"rook": 30, "sparks": 5}, "def": {}, "tiers": {}, "shards": {}, "ability": {}}
+	_expect(Heroes.best_level(h) == 30 and Heroes.catch_up(h, "sparks") and not Heroes.catch_up(h, "rook"), "catch-up: a hero more than %d levels below the best catches up, the best does not" % Heroes.CATCHUP_GAP)
+	_expect(Heroes.level_price(h, "sparks") == roundi(Heroes.level_cost(5) * Heroes.CATCHUP_K) and Heroes.level_price(h, "rook") == Heroes.level_cost(30), "catch-up: his level costs %d%% of the coins" % roundi(Heroes.CATCHUP_K * 100.0))
+	_expect(Heroes.weapon_price(h, "sparks", 4) == roundi(GearData.upgrade_cost(4) * Heroes.CATCHUP_K) and Heroes.weapon_price(h, "rook", 4) == GearData.upgrade_cost(4), "catch-up: and so does his weapon's level")
+	h.levels.sparks = 20
+	_expect(not Heroes.catch_up(h, "sparks") and Heroes.level_price(h, "sparks") == Heroes.level_cost(20), "catch-up: it ends within %d levels of the best" % Heroes.CATCHUP_GAP)
+	var cs := {}
+	Arsenal.note_discount(cs, "sparks", "twin", 400)
+	Arsenal.note_discount(cs, "sparks", "twin", 100)
+	_expect(Arsenal.discount(cs, "sparks", "twin") == 500 and Arsenal.discount(cs, "rook", "sidearm") == 0, "catch-up: a weapon remembers what its cheap levels saved, so a reset pays back only what was paid")
+	var asrc := FileAccess.get_file_as_string("res://arsenal.gd")
+	_expect(asrc.contains("out.coins = maxi(int(out.coins) - discount(save, hid, cls), 0)"), "catch-up: Arsenal.refund takes the saving off")
+	var gsrc := FileAccess.get_file_as_string("res://gear.gd")
+	_expect(gsrc.contains("_tag(_level_btn, \"CatchUp\"") and gsrc.contains("_tag(go, \"CatchUp\"") and gsrc.contains("_tag(ub, \"CatchUp\""), "catch-up: the chip on the level buttons and the weapon's UPGRADE")
+	# c) the weekly spotlight
+	var sv := {"stage_unlocked": 99}
+	var sh := Spotlight.hero(sv)
+	_expect(sh != "" and Spotlight.on(sv, sh) and sh == Beacons.featured(sv), "spotlight: the week's hero is the beacons' featured one (%s)" % sh)
+	var other := "rook" if sh != "rook" else "sparks"
+	HeroQuests.add(sv, sh, {"kills": 10, "won": true})
+	HeroQuests.add(sv, other, {"kills": 10, "won": true})
+	_expect(HeroQuests.count(sv, sh, "kills") == 10 * Spotlight.QUEST_K and HeroQuests.count(sv, sh, "wins") == Spotlight.QUEST_K and HeroQuests.count(sv, other, "kills") == 10, "spotlight: his hero-quest progress counts x%d, another hero's does not" % Spotlight.QUEST_K)
+	_expect(Spotlight.extra_shards(0) == Spotlight.SHARDS_WIN and Spotlight.extra_shards(3) == Spotlight.SHARDS_WIN + 3 * (Spotlight.SHARDS_BOSS_K - 1), "spotlight: shards on a win, his boss shards doubled")
+	_expect(src.contains("Spotlight.extra_shards(") and gsrc.contains("\"Spotlight\"") and FileAccess.get_file_as_string("res://goals.gd").contains("Spotlight.hero(save)"), "spotlight: the fight pays it, the Heroes page and Home's goal line show it")
+
+# ==== FREEZE item 4, fixes after review (REVIEW-fz-rotationfx.md) ====
+# Frost's cold reads the enemy BEFORE his hit chills it; Nyx's finish is a kill of its own; Rook's free Volley is the
+# plain one and, with Blaze's free Roar, stays off where abilities are off; Home's Spotlight line sits after the
+# progress lines and shows on one visit a day; the Spotlight shards get their own tile when the boss shards went elsewhere
+func _check_fz_rotationfx() -> void:
+	var B = load("res://battle.gd")
+	var src := FileAccess.get_file_as_string("res://battle.gd")
+	var bw: Dictionary = (B as Script).get_script_constant_map()
+	var cold_at: int = src.find("var sigp_cold: bool = ")
+	var chill_at: int = src.find("shot_chill = minf(maxf(float(FROST_SLOW")
+	_expect(cold_at > 0 and cold_at < chill_at and src.contains("dmg = _sigp_hit(b, e, dmg, sigp_cold)"), "signatures fix: Frost's cold is read before his own shot chills the enemy")
+	var fin_at: int = src.find("_sigp_finish(b, e)   # SIGNATURE POWERS")
+	var arc_at: int = src.find("_ks_after_hit(b, e, dmg)   # the Research Tree")
+	_expect(fin_at > 0 and fin_at < arc_at and src.find("add = float(e.hp) - dmg + 1.0") < 0, "signatures fix: Nyx's finish is its own kill, the hit's dmg (Crit Arc, arcs) stays the hit's")
+	var bn = B.new()
+	bn._mx.setup()
+	bn.soldier_pos = Vector2(240.0, 600.0)
+	bn.pilot_hp_max = 100.0
+	bn.pilot_hp = 100.0
+	bn.enemies = [{"hp": 500.0, "hp_max": 500.0, "type": "scout", "pos": Vector2(240, 200), "r": 16.0, "id": 1}]
+	bn._sig_id = "sig_rook"
+	bn._sigp_start("sig_rook")
+	bn._ult_ups = 3
+	bn._sigp_tick(1.1)
+	_expect(String(bn._ult_kind) == "volley" and float(bn._ult_live) > 0.0 and int(bn._live_ups) == 0, "signatures fix: Rook's free Volley is the plain one (his upgrades are for his own)")
+	bn._ult_live = 0.0
+	bn._sigp_reset()
+	bn._sigp_start("sig_rook")
+	bn.bounty = "no_ability"
+	bn._sigp_tick(1.1)
+	_expect(float(bn._ult_live) <= 0.0, "signatures fix: no free Volley in a no-ability bounty")
+	bn._sigp_reset()
+	bn._sig_id = "sig_blaze"
+	bn._sigp_start("sig_blaze")
+	for i in int(bw.SIGP_BLAZE_KILLS) + 1:
+		bn._sigp_kill({"pos": Vector2(240, 200), "type": "scout"})
+	_expect(int(bn._sigp_n) == 0, "signatures fix: no free Roar (nor its count) in a no-ability bounty")
+	bn.free()
+	_expect(src.contains("_shards_spot = {\"id\": _hero_id, \"n\": sp_n}") and src.contains("for sg in [_shards_got, _shards_spot]:"), "spotlight fix: his shards get their own tile when the boss shards went to another hero")
+	var gsrc := FileAccess.get_file_as_string("res://goals.gd")
+	var spot_at: int = gsrc.find("var spot := Spotlight.hero(save)")
+	_expect(spot_at > gsrc.rfind("\"Level up %s\"") and spot_at > gsrc.find("The lab is free") and spot_at < gsrc.find("var st := stage_goal(int(save.get(\"stage_unlocked\", 1)))"), "spotlight fix: Home's line comes after the level, shard, base, hero, mission and lab lines, before the stage goal")
+	var sv := {"stage_unlocked": 99}
+	_expect(Spotlight.goal_due(sv), "spotlight fix: the line is due on a day it was not shown")
+	Spotlight.goal_shown(sv)
+	_expect(not Spotlight.goal_due(sv), "spotlight fix: ... and not again that day")
+	var sh := Spotlight.hero(sv)
+	var duty := "rook" if sh != "rook" else "sparks"
+	var gs := {"coins": 0, "stage_unlocked": 99, "pilot_xp": 0, "boss_gift": 2, "hero": {"selected": duty, "owned": [duty, sh], "levels": {duty: 20, sh: 20}, "tiers": {duty: 1, sh: 1}}}
+	Spotlight.goal_shown(gs)
+	_expect(not String(Goals.next(gs).text).begins_with("Spotlight"), "spotlight fix: once shown today, Home's goal line moves on (%s)" % Goals.next(gs).text)
+	gs["coins"] = 999999
+	_expect(not String(Goals.next(gs, true).text).begins_with("Spotlight"), "spotlight fix: a level he can buy comes first (%s)" % Goals.next(gs, true).text)

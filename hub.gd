@@ -1551,10 +1551,16 @@ func _top_stage() -> int:
 	return elite_stage_unlocked if mode == "Elite" else stage_unlocked
 
 # the next goal chip under the stage (Goals.next): what to do now, or the next stage that opens something
+var _spot_goal_kept := false   # this visit shows the Spotlight line (once a day, Spotlight.goal_due): it stays until Home is left
 func _paint_goal(s: Dictionary) -> void:
 	if _goal_btn == null:
 		return
-	_goal = Goals.next(s)
+	_goal = Goals.next(s, _spot_goal_kept)
+	if bool(_goal.get("spot", false)) and not _spot_goal_kept:   # THE WEEKLY SPOTLIGHT: its line is shown on this visit, today's one
+		_spot_goal_kept = true
+		var sd := Progress.read()
+		Spotlight.goal_shown(sd)
+		Progress.write(sd)
 	_goal_btn.text = String(_goal.get("text", "")) + "   ›"
 	_goal_btn.visible = not _goal.is_empty()
 	# NEXT UP (2026-12-02): the very next unlock, unless the goal line already names that stage
