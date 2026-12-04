@@ -2,8 +2,8 @@ class_name Materials
 extends RefCounted
 # Materials per domain (Rudy, DESIGN-materials.md, dev189). On top of the base PARTS (Alloy ->
 # Cells -> Cores, parts.gd) each domain has its own line:
-#   heroes   ESSENCE per element (Energy Spark, Arc Charge, Frost Core, Void Fragment, Dark
-#            Ember, Solar Flare): hero tiers (evolutions) and the 3-star+ hero unlocks
+#   heroes   ESSENCE per element ("<Element> Essence": Laser, Electric, Ice, Void, Dark,
+#            Fire; renamed 2026-12-03, ids unchanged): hero tiers (evolutions) and the 3-star+ hero unlocks
 #   weapons  Scrap Barrel -> Focus Lens -> Prime Coil: weapon levels from Lv.15 (+ an essence
 #            of the weapon's element from Lv.25)
 #   turrets  the turret's essence for track levels past 10
@@ -15,12 +15,12 @@ extends RefCounted
 # lists parts can list materials too.
 
 const KINDS := {
-	"ess_ion":       {"name": "Energy Spark",  "element": "ion",       "crystals": 20, "fb": "el_energy"},
-	"ess_scavenger": {"name": "Arc Charge",    "element": "scavenger", "crystals": 20, "fb": "el_electric"},
-	"ess_frost":     {"name": "Frost Core",    "element": "frost",     "crystals": 20, "fb": "el_ice"},
-	"ess_void":      {"name": "Void Fragment", "element": "void",      "crystals": 20, "fb": "el_void"},
-	"ess_nightmare": {"name": "Dark Ember",    "element": "nightmare", "crystals": 20, "fb": "el_dark"},
-	"ess_solar":     {"name": "Solar Flare",   "element": "solar",     "crystals": 20, "fb": "el_fire"},
+	"ess_ion":       {"name": "Laser Essence", "element": "ion",       "crystals": 20, "fb": "el_energy"},
+	"ess_scavenger": {"name": "Electric Essence", "element": "scavenger", "crystals": 20, "fb": "el_electric"},
+	"ess_frost":     {"name": "Ice Essence",   "element": "frost",     "crystals": 20, "fb": "el_ice"},
+	"ess_void":      {"name": "Void Essence",  "element": "void",      "crystals": 20, "fb": "el_void"},
+	"ess_nightmare": {"name": "Dark Essence",  "element": "nightmare", "crystals": 20, "fb": "el_dark"},
+	"ess_solar":     {"name": "Fire Essence",  "element": "solar",     "crystals": 20, "fb": "el_fire"},
 	"barrel":     {"name": "Scrap Barrel", "color": Color(0.8, 0.72, 0.55), "crystals": 6,  "fb": "ic_alloy"},
 	"lens":       {"name": "Focus Lens",   "color": Color(0.6, 0.9, 1.0),   "crystals": 20, "fb": "ic_cell"},
 	"coil":       {"name": "Prime Coil",   "color": Color(1.0, 0.75, 0.4),  "crystals": 60, "fb": "ic_core"},

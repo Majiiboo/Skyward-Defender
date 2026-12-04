@@ -14,7 +14,7 @@ extends RefCounted
 # The old gear block stays untouched, so the change can be undone.
 
 const ELEMENTS := {
-	"ion":       {"name": "Energy",   "short": "NRG"},
+	"ion":       {"name": "Laser",    "short": "LSR"},   # shown as Laser since 2026-12-03 (Rudy; was "Energy"); the id stays "ion" so saves keep working
 	"scavenger": {"name": "Electric", "short": "ELC"},
 	"frost":     {"name": "Ice",      "short": "ICE"},
 	"void":      {"name": "Void",     "short": "VOID"},
@@ -628,7 +628,7 @@ static func element_of(id: String) -> String:
 	return String(ROSTER[id].element) if ROSTER.has(id) else "ion"
 
 static func element_name(el: String) -> String:
-	return String(ELEMENTS.get(el, {}).get("name", "Energy"))
+	return String(ELEMENTS.get(el, {}).get("name", "Laser"))
 
 static func element_color(el: String) -> Color:
 	return GearData.SETS[el].color if GearData.SETS.has(el) else GearData.SETS["ion"].color

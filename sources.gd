@@ -179,7 +179,7 @@ static func _drop_lines(id: String, elite: bool) -> Array:
 		out.append({"text": "%s: sometimes for a win%s%s" % [who, from, only], "go": go})
 	return out
 
-static func _a(word: String) -> String:   # "an Energy", "a Fire"
+static func _a(word: String) -> String:   # "a Laser", "a Fire"
 	return ("an " if "AEIOU".contains(word.substr(0, 1).to_upper()) else "a ") + word
 
 static func _needs_text(needs: Dictionary) -> String:

@@ -1428,7 +1428,7 @@ func _check_materials() -> void:
 	_expect(Materials.craft(s, Materials.recipe("lens")) == "" and int(Materials.read(s).lens) == 1 and int(Materials.read(s).barrel) == 0, "3 barrels -> 1 lens")
 	_expect(Materials.craft(s, Materials.recipe("essence"), "solar") == "" and int(Materials.read(s).ess_solar) == 1, "an essence of the picked element")
 	_expect(Materials.craft(s, Materials.recipe("essence"), "solar") != "" and int(Materials.read(s).ess_solar) == 1, "a second essence: cores short")
-	_expect(Parts.text({"alloy": 3, "barrel": 2, "ess_void": 1}) == "3 Alloy, 1 Void Fragment, 2 Scrap Barrel", "a price text lists materials: " + Parts.text({"alloy": 3, "barrel": 2, "ess_void": 1}))
+	_expect(Parts.text({"alloy": 3, "barrel": 2, "ess_void": 1}) == "3 Alloy, 1 Void Essence, 2 Scrap Barrel", "a price text lists materials: " + Parts.text({"alloy": 3, "barrel": 2, "ess_void": 1}))
 	Progress.grant(s, {"materials": {"rotor": 2}, "gyro": 1})
 	_expect(int(Materials.read(s).rotor) == 2 and int(Materials.read(s).gyro) == 1, "rewards grant materials, as a block or at the top level")
 	_expect(int(s.parts.get("alloy", 0)) == 0 and not s.parts.has("rotor") and not s.parts.has("gyro"), "materials never land in the parts block")
@@ -1445,7 +1445,7 @@ func _check_materials() -> void:
 	_expect(Heroes.evolve(h, "rook", s) and Heroes.tier(h, "rook") == 2 and int(s.coins) == 0 and Heroes.shards(h, "rook") == 25 and Heroes.level_cap(h, "rook") == 20, "the first step asks for no essence (no stage drops one that early): 5 shards and the coins; the cap is Lv.20 now")
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 3
-	_expect(int(Materials.stage_drop(30, false, rng).get("ess_frost", 0)) == 1 and int(Materials.stage_drop(30, true, rng).get("ess_frost", 0)) == 2, "stage 30 (Magma, weak to Ice) drops a Frost Core, two in Elite")
+	_expect(int(Materials.stage_drop(30, false, rng).get("ess_frost", 0)) == 1 and int(Materials.stage_drop(30, true, rng).get("ess_frost", 0)) == 2, "stage 30 (Magma, weak to Ice) drops an Ice Essence, two in Elite")
 	_expect(Materials.horde_drop(23) == {"barrel": 2, "rotor": 2, "key_u": 2} and Materials.horde_drop(7).is_empty(), "Horde: a barrel, a rotor and a key per 10 waves")
 
 # Store 2.0 (store.gd, dev189): key chests, free opens, pity, packs
