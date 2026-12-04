@@ -79,6 +79,8 @@ func _initialize() -> void:
 	var src := "res://art_src/heroes/%s/fight/%sfight_whole.webp" % [id, id]
 	if look != "":
 		src = "res://art_src/skins_in/%s_%s_fight_whole.png" % [id, look]
+	if OS.get_environment("FIT_SRC") != "":   # a whole picture kept elsewhere (Rook's Neon: art_src/skins_try/rook_neon_try3/)
+		src = OS.get_environment("FIT_SRC")
 	var img := Image.load_from_file(ProjectSettings.globalize_path(src))
 	board.whole = ImageTexture.create_from_image(img)
 	var kit: Dictionary = HeroFight.kit_for(id)
