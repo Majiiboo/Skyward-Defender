@@ -13698,10 +13698,12 @@ func _hk_draw() -> void:
 		Shots.draw_cone(_fx, _muzzle_at(-2), _hk_dir, float(w.get("spread", 0.5)) * 0.5 + 0.12, float(w.get("range", 230.0)) * 1.05, _shot_key, time_alive)
 	if _shot_shape == "stream" and Shots.stream_look(_shot_key) == "ray" and time_alive - _hk_fire_t < 0.4 and not picking:   # it lingers a moment after the last shot (AUTO fires in short bursts: a ray that blinked off between them read as nothing)
 		Shots.draw_ray(_fx, _muzzle_at(-2), _hk_dir, float(_weapon().get("range", 600.0)), _shot_key, time_alive, clampf(1.0 - (time_alive - _hk_fire_t - 0.12) / 0.28, 0.0, 1.0))
-	if _hk == "blaze" and time_alive - _hk_fire_t < 0.13 and not picking and float(_weapon().get("fan", 0.0)) > 0.0:   # Flame Fans: a short cone of fire from each forearm as he fires
+	if _hk == "blaze" and time_alive - _hk_fire_t < 0.13 and not picking and float(_weapon().get("fan", 0.0)) > 0.0:   # Flame Fans: a short cone of fire from each blaster as he fires (two guns: one cone per barrel; one gun: both cones from it, a hair apart)
 		var fw: Dictionary = _weapon()
+		var two_guns: bool = HeroFight.wclass() == "twin"
 		for fs in [-1.0, 1.0]:
-			Shots.draw_cone(_fx, _muzzle_at(-2) - _hk_dir.orthogonal() * fs * 11.0, _hk_dir.rotated(fs * 0.06), float(fw.fan) * 0.5 + 0.14, float(fw.get("range", 300.0)) * 0.9, _shot_key, time_alive + fs)
+			var fan_from: Vector2 = _muzzle_at(0 if fs > 0.0 else 1) if two_guns else _muzzle_at(-2) - _hk_dir.orthogonal() * fs * 11.0
+			Shots.draw_cone(_fx, fan_from, _hk_dir.rotated(fs * 0.06), float(fw.fan) * 0.5 + 0.14, float(fw.get("range", 300.0)) * 0.9, _shot_key, time_alive + fs)
 	if time_alive - _echo_t < 0.3 and not picking:   # Echo Shot: the decoy that fired, a shape of light fading out (the look of the Mirror Image phantoms)
 		var ea: float = 1.0 - (time_alive - _echo_t) / 0.3
 		if not _hk_phantom_pic(_echo_at, ea, 0):

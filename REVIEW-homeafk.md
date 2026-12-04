@@ -60,3 +60,16 @@ Pictures (captures_review/homeafk/): `sheet_s5_1040`, `sheet_s5_960`, `sheet_s25
 - Blaze's mirrored left arm in his Neon look is partly behind his mane; it reads fine small, not judged big.
   Luna's top-view blaster for him is still the long thin tube (REVIEW-new-heroes-fight.md "What Luna could
   redo" 1): two of them now show, so that redo matters a little more.
+
+## Fixed after review
+- Blaze's Flame Fans came from one gun: both cones started at the blaster that had just fired, nudged 11 px
+  each way (a leftover from the old gauntlet, where his forearms sat close). With two blasters now about
+  60-80 px apart, that put both cones on the left blaster and none on the right. Now (battle.gd, Flame Fans):
+  when he holds two guns (HeroFight.wclass() == "twin") one cone leaves each barrel (`_muzzle_at(0)` right,
+  `_muzzle_at(1)` left); with one gun the old two-cones-a-hair-apart stays. Same half-angle, same reach.
+  The smoke check for "flame cones on the gun that fired" now looks for the per-barrel line.
+- Seen in a real fight on AUTO (stage 26, Blaze, normal and Neon Runner looks): one cone on each blaster tip.
+  Pictures in captures_review/homeafkfix/: `blaze_fans_zoom.png`, `blaze_fans_zoom_neon.png` (four frames,
+  2.5-2.8x), `blaze_fight_f300.png`, `blaze_neon_fight_f300.png` (whole screen).
+- Checks: SMOKE OK (0 failures); MODES OK, 78 of 78.
+- Not checked: a phone; the cones while he leans hard left or right (only straight and gently aimed seen).

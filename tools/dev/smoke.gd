@@ -5440,7 +5440,7 @@ func _check_gameplay_polish() -> void:
 	_expect(bsrc.contains("_crate_due = -1.0   # (a supply crate still due"), "polish: no supply crate drops over the winning flight")
 	# 13. two guns: what shows on a gun after a shot sits on the gun that fired; the Railshot beam keeps to one gun
 	var pv := FileAccess.get_file_as_string("res://pilot_rig_view.gd")
-	_expect(hsrc.contains("shot = hand if cls == \"twin\" else 0\n\t\thand = (1 - hand)") and pv.contains("HeroFight.muzzle(fstate, pos, fh, fstate.shot)") and bsrc.contains("Shots.draw_cone(_fx, _muzzle_at(-2) - _hk_dir.orthogonal()") and bsrc.contains("var bx: float = _muzzle_at(0).x") and bsrc.contains("Backdrop.dot(self, _muzzle_at(-2), 3.0 + 4.0 * heat"), "polish: flash, flame cones and heat dot on the gun that fired; the beam on the right gun")
+	_expect(hsrc.contains("shot = hand if cls == \"twin\" else 0\n\t\thand = (1 - hand)") and pv.contains("HeroFight.muzzle(fstate, pos, fh, fstate.shot)") and bsrc.contains("_muzzle_at(0 if fs > 0.0 else 1) if two_guns else _muzzle_at(-2) - _hk_dir.orthogonal()") and bsrc.contains("var bx: float = _muzzle_at(0).x") and bsrc.contains("Backdrop.dot(self, _muzzle_at(-2), 3.0 + 4.0 * heat"), "polish: flash, flame cones on each gun (one cone per blaster), heat dot on the gun that fired; the beam on the right gun")
 	# 14. Twin Trigger and the Lv.35 twin copy the volley's own main shot
 	_expect(bsrc.contains("var tw: Dictionary = nb.duplicate(true)") and not bsrc.contains("var tw: Dictionary = bullets[-1]"), "polish: the twin copies the main shot, not a stray bolt appended after it")
 	# 15-16. a boss shot aimed at him never costs the base (even once she is dead); it is gone on the dome only once past him
