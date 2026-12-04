@@ -388,7 +388,7 @@ Each step is committed on its own and passes smoke.
 
 ---
 
-## 11. Decisions for Rudy
+## 11. Decisions for Rudy (he approved all eight picks on 4 Dec)
 
 1. **Star Chart: keep it as "the pilot"?** *My pick: keep it.*
    1b. The six stats both give today (damage, crit, hero health, base health, ability, coins): **leave them shared**
