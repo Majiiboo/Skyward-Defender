@@ -13,7 +13,7 @@ const NOTES := [
 	["Boss escorts", "Bosses bring small bugs. Their gems can earn a card mid-fight."],
 	["Expedition 1", "Land on Quiet Threshold and travel its painted world."],
 	["New Store tabs", "Store, Offers, Supplies, Looks and Crystals. Nothing buried."],
-	["Daily gifts", "Tap the gift card to see all 30 days. Every 7th day is a mystery pod."],
+	["Research tree", "The Lab is now one big tree. Pick your path, unlock keystones."],
 ]
 
 # a NEW player has never seen any build: he is not shown a list of changes (the first-hour review found
