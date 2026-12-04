@@ -6877,7 +6877,8 @@ func _check_home_afk() -> void:
 	w.fly_top = 999.0   # hub writes its screen numbers every frame, after the fight has stepped
 	w.fly_bottom = 5.0
 	_expect(is_equal_approx(w.fly_top, own_top) and w.fly_bottom > w.fly_top, "home afk: the far fight keeps its own band (hub's screen numbers do not move where bugs fade in)")
-	_expect(is_equal_approx(w.shot_alpha(Vector2(240, w.fly_top - 64.0)), 1.0) and w.shot_alpha(Vector2(240, w.fly_top - 300.0)) == 0.0 and w.shot_alpha(Vector2(240, w.fly_top - 150.0)) > 0.0, "home afk: a missed shot shrinks away into the haze (no line where it stops)")
+	var stop: float = w.call("_screen_top")   # (the screen's top edge in the far fight's space)
+	_expect(is_equal_approx(w.shot_alpha(Vector2(240, w.fly_top - 64.0)), 1.0) and w.shot_alpha(Vector2(240, w.fly_top - 300.0)) > 0.8 and w.shot_alpha(Vector2(240, stop + 4.0)) >= 0.55 and w.shot_alpha(Vector2(240, stop - 60.0)) == 0.0, "home afk: a missed shot flies on off the top of the screen (no line in the sky where it stops)")
 	# 60 s of the fight: he fires only at a bug on screen, keeps moving, and the sky is rarely empty
 	var blind := 0
 	var still := 0
@@ -6927,3 +6928,36 @@ func _check_home_afk() -> void:
 		mo.call("apply_policy")
 	w.queue_free()
 	await process_frame
+	# a 16:9 phone and a 16:10 tablet: the bugs fade in under the stage block, not over its NEXT / ASCEND rows
+	for h: float in [854.0, 768.0, 1040.0]:
+		var ws = load("res://afk_wallpaper.gd").new()
+		ws.size = Vector2(480, h)
+		root.add_child(ws)
+		ws.menu_floor = 395.0
+		ws.call("_layout")
+		var far: Node2D = ws.get("_far")
+		var fade_screen: float = far.position.y + (float(ws.fly_top) - float(load("res://afk_wallpaper.gd").get("FADE_FROM"))) * far.scale.y
+		_expect(fade_screen >= 395.0 + 5.0 and float(ws.fly_bottom) - float(ws.fly_top) >= 150.0, "home afk: at 480x%d bugs start to fade in under the stage block (screen y %d, block ends at 395)" % [int(h), int(fade_screen)])
+		ws.queue_free()
+	# battery saver / Remove animations: no ambient steps, only the still placement; no shot, flash or cone hangs
+	if mo != null:
+		var off: bool = mo.get("ambient_off")
+		mo.set("ambient_off", true)
+		var w2 = load("res://afk_wallpaper.gd").new()
+		w2.size = Vector2(480, 1040)
+		root.add_child(w2)
+		for k in 4:
+			await process_frame
+		w2.menu_floor = 395.0
+		for k in 3:
+			await process_frame
+		var far2: Node2D = w2.get("_far")
+		var high := 9999.0
+		for e: Dictionary in w2.get("_enemies"):
+			high = minf(high, far2.position.y + float((e.pos as Vector2).y) * far2.scale.y)
+		_expect(int(w2.get("_shot_n")) == 0 and (w2.get("_bullets") as Array).is_empty() and float(w2.get("_flash")) == 0.0 and float(w2.get("_fire_t")) >= 0.16,
+			"home afk: in battery saver the still Home has no shot, flash or cone frozen at the barrel (shots %d, flash %.2f)" % [int(w2.get("_shot_n")), float(w2.get("_flash"))])
+		_expect((w2.get("_enemies") as Array).size() >= 3 and high > 395.0, "home afk: in battery saver the still Home shows its bugs under the stage block (highest at screen y %d)" % int(high))
+		mo.set("ambient_off", off)
+		w2.queue_free()
+		await process_frame

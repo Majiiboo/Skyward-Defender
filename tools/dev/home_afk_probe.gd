@@ -13,7 +13,9 @@ extends SceneTree
 #   godot --headless --fixed-fps 60 --path . --script res://tools/dev/home_afk_probe.gd
 #   rm override.cfg
 # Env: HP_SECS (length), HP_SAVE (a save copied in first, default tools/dev/save_rich.json).
-# Prints HOME AFK OK when frozen == 0, blind == 0 and cut == 0.
+# HP_LITE=1: battery saver / Remove animations: the still Home must hold no shot, muzzle flash or cone.
+# over: frames with a bug drawn over the stage block (16:9 phones and tablets: set the window height in override.cfg).
+# Prints HOME AFK OK when frozen == 0, blind == 0, cut == 0 and over == 0 (HP_LITE: still, no shot, no flash).
 
 var _hub: Node = null
 var _afk: Node = null
@@ -28,6 +30,11 @@ var _frozen := 0
 var _blind := 0
 var _cut := 0
 var _empty := 0
+var _over := 0      # frames with a bug (or the boss) drawn over the stage block (its bottom: hub menu_floor)
+var _misses := 0    # shots that flew on above the haze line (missed)
+var _missed_sn := {}
+var _shots_total := 0
+var _lite := false  # HP_LITE=1: battery saver / Remove animations (no ambient steps): nothing may hang in the air
 var _shots_sec := 0
 var _blind_sec := 0
 var _prev_bullets := {}   # sn -> [pos, alpha]
@@ -63,6 +70,11 @@ func _initialize() -> void:
 		DirAccess.make_dir_recursive_absolute(_shot_dir)
 	if OS.get_environment("HP_SECS") != "":
 		_secs = float(OS.get_environment("HP_SECS"))
+	_lite = OS.get_environment("HP_LITE") == "1"
+	if _lite and _motion() != null:
+		_motion().set("ambient_off", true)
+		_events.clear()   # (no page trips: the still picture itself is checked)
+		print("HOME AFK PROBE: battery saver / Remove animations (no ambient steps)")
 	change_scene_to_file("res://hub.tscn")
 
 func _motion() -> Node:
@@ -129,7 +141,7 @@ func _process(delta: float) -> bool:
 	if _frame == 90 and _afk.has_method("shot_alpha"):   # where the haze is: bugs come out of it, missed shots go into it
 		var far: Node2D = _afk.get("_far")
 		var gone := float(_afk.get("fly_top"))
-		while gone > -400.0 and float(_afk.call("shot_alpha", Vector2(240, gone))) > 0.0:
+		while gone > -3000.0 and float(_afk.call("shot_alpha", Vector2(240, gone))) > 0.0:
 			gone -= 2.0
 		print("  layout: size=%s fly_top=%d menu_floor(screen)=%d far layer at screen y %d; shots gone at far y %d = screen y %d" % [
 			str((_afk as Control).size), int(float(_afk.get("fly_top"))), int(float(_afk.get("menu_floor"))),
@@ -146,6 +158,7 @@ func _process(delta: float) -> bool:
 	var vis := _visible_bugs()
 	if sn != _shots_at:
 		_shots_sec += sn - _shots_at
+		_shots_total += sn - _shots_at
 		if vis == 0 and _prev_vis == 0:   # (nothing on screen this frame nor the last: the probe may run before or after the wallpaper)
 			_blind_sec += sn - _shots_at
 		_shots_at = sn
@@ -167,12 +180,35 @@ func _process(delta: float) -> bool:
 					if lp.distance_to(r.pos) < float(r.r) + 30.0:
 						near = true
 						break
-				if not near and float(last[1]) > 0.15 and lp.y > -40.0:
+				var far_l: Node2D = _afk.get("_far")
+				var sy: float = far_l.position.y + lp.y * far_l.scale.y   # (on screen: a shot that leaves past the top edge is not cut)
+				if not near and float(last[1]) > 0.15 and sy > 0.0:
 					_cut += 1
 					if _cut <= 10:
 						print("    cut shot at t=%.2f far %s, still %.2f drawn" % [_t, str(lp), float(last[1])])
 	_prev_bullets = now
 	_prev_vis = vis
+	# a bug or the boss drawn over the stage block (its bottom is hub's menu_floor, in screen px); misses counted
+	var mf: float = float(_afk.get("menu_floor"))
+	var farn: Node2D = _afk.get("_far")
+	if home_on and mf > 0.0 and farn != null:
+		var ft: float = float(_afk.get("fly_top"))
+		var over := false
+		for e: Dictionary in _afk.get("_enemies"):
+			var ey: float = float((e.pos as Vector2).y)
+			var a := clampf((ey - (ft - 100.0)) / 60.0, 0.0, 1.0)
+			if a > 0.25 and farn.position.y + (ey - float(e.size) * 0.35) * farn.scale.y < mf:
+				over = true
+		if String(_afk.get("_boss")) != "" and farn.position.y + (ft + 40.0 - 70.0) * farn.scale.y < mf:
+			over = true
+		if over:
+			_over += 1
+			if _over <= 5:
+				print("    over the stage block at t=%.2f" % _t)
+		for b: Dictionary in _afk.get("_bullets"):
+			if float((b.pos as Vector2).y) < ft - 64.0 and not _missed_sn.has(int(b.sn)):
+				_missed_sn[int(b.sn)] = true
+				_misses += 1
 	if _t >= _next_log:
 		_next_log += 1.0
 		var mo := _motion()
@@ -197,7 +233,15 @@ func _process(delta: float) -> bool:
 			img.save_png(p)
 			print("    picture %s" % p)
 	if _t >= _secs:
-		print("HOME AFK PROBE: frozen=%d s, blind shots=%d, cut shots=%d, seconds with no bug on screen=%d" % [_frozen, _blind, _cut, _empty])
-		print("HOME AFK OK" if _frozen == 0 and _blind == 0 and _cut == 0 else "HOME AFK FAIL")
+		print("HOME AFK PROBE: frozen=%d s, blind shots=%d, cut shots=%d, seconds with no bug on screen=%d, frames over the stage block=%d, shots fired=%d, missed (flew on off the top)=%d" % [
+			_frozen, _blind, _cut, _empty, _over, _shots_total, _misses])
+		if _lite:   # (the hero stands still on purpose here: only the still picture is checked)
+			var still_ok: bool = int(_afk.get("_shot_n")) == 0 and (_afk.get("_bullets") as Array).is_empty() and float(_afk.get("_flash")) == 0.0 and float(_afk.get("_fire_t")) >= 0.16
+			print("  battery saver: shots %d, bullets %d, flash %.2f, since last shot %.1f s, bugs %d -> %s" % [int(_afk.get("_shot_n")),
+				(_afk.get("_bullets") as Array).size(), float(_afk.get("_flash")), float(_afk.get("_fire_t")), (_afk.get("_enemies") as Array).size(),
+				"still OK" if still_ok else "SHOT HANGING"])
+			print("HOME AFK OK" if still_ok and _over == 0 else "HOME AFK FAIL")
+			return true
+		print("HOME AFK OK" if _frozen == 0 and _blind == 0 and _cut == 0 and _over == 0 else "HOME AFK FAIL")
 		return true
 	return false

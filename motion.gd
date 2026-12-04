@@ -379,6 +379,10 @@ var ambient_off := false   # measuring tools only (motion_probe.gd): every ambie
 func _ambient_may_run() -> bool:
 	return not reduced and not Perf.lite() and not ambient_off
 
+# false in battery saver / reduced motion: an ambient loop gets no steps (a still picture must be complete on its own)
+func ambient_allowed() -> bool:
+	return _ambient_may_run()
+
 func _step_ambient(dt: float) -> bool:
 	var any := false
 	var i := 0
