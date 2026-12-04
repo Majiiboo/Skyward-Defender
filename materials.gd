@@ -28,7 +28,7 @@ const KINDS := {
 	"gyro":       {"name": "Gyro",         "color": Color(0.5, 0.95, 0.8),  "crystals": 20, "fb": "ic_cell"},
 	"flightcore": {"name": "Flight Core",  "color": Color(0.95, 0.8, 0.5),  "crystals": 60, "fb": "ic_core"},
 	# THE HERO LINE (HERO-PROGRESSION-PLAN.md section 5, 2026-12-04): hero levels from Lv.5 and hero stars.
-	# Luna's icons (icons/mat_suitpatch / mat_servojoint / mat_herocore) are not painted yet: "fb" is a stand-in.
+	# Luna's icons: icons/mat_suitpatch / mat_servojoint / mat_herocore (tools/cut_icons_hero.gd, 2026-12-04); "fb" only if one is missing.
 	"suitpatch":  {"name": "Suit Patch",   "color": Color(0.75, 0.82, 0.92), "crystals": 6,  "fb": "ic_pack"},
 	"servojoint": {"name": "Servo Joint",  "color": Color(0.55, 0.8, 1.0),   "crystals": 20, "fb": "gear_on"},
 	"herocore":   {"name": "Hero Core",    "color": Color(1.0, 0.8, 0.35),   "crystals": 60, "fb": "ui_heart"},
