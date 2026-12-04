@@ -124,6 +124,7 @@ func _initialize() -> void:
 	await _check_supplies_page()   # (the one Supplies page: waits for the Store page to build)
 	await _check_store_numbers()   # (pack amounts in full with a comma: waits for the Store page too)
 	_check_pn_research_done()
+	await _check_card_jump()   # (the card book jump: waits for the ring and the sheet, about 2 s)
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
 
@@ -6981,3 +6982,118 @@ func _check_pn_research_done() -> void:
 		var code := FileAccess.get_file_as_string(src)
 		_expect(code.find("is done: collect") < 0 and code.find("\"Research is done\"") < 0 and code.find("(\"DONE\" if left == 0") < 0, "research: %s words a node to collect as ready, not done" % src)
 
+# CARD BOOK: A RECIPE'S PIECE TAKES YOU TO THAT CARD (Rudy's phone notes 2026-12-04, item 2): in a card's own sheet the
+# pieces of a recipe are buttons (Go_<id>); a tap closes the sheet, turns the book to the card's sub-tab, rings its
+# tile (JumpRing) and then opens its own sheet. The evolution itself, the card being looked at and another hero's card
+# never answer; the Evolutions tab's rows still open the evolution; jump_to is the hook the card deck will use.
+func _check_card_jump() -> void:
+	var keep := Progress.read()
+	var host := Control.new()
+	host.size = Vector2(480, 960)
+	root.add_child(host)
+	await process_frame
+	var book := HeroCards.show(host, "rook", Progress.read())
+	await process_frame
+	var ctx: Dictionary = book.get_meta("ctx")
+	var r := HeroCards.detail(host, "storm_volley", ctx)
+	var sheet: Control = r.layer
+	_expect(sheet.find_child("Go_burst_fire", true, false) != null and sheet.find_child("Go_rapid_pulse", true, false) != null, "card jump: both pieces of Storm Volley's recipe are buttons")
+	_expect(sheet.find_child("Go_storm_volley", true, false) == null, "card jump: the evolution in its own sheet is not a button")
+	var other := Cards.hero_card("frost")
+	_expect(other != "" and not HeroCards.in_book(other, "rook") and not HeroCards.jump_to(book, other), "card jump: another hero's card is not in his book and is no jump")
+	for f in HeroCards.evolutions("rook"):
+		for p in Cards.FUSIONS[f].parts:
+			_expect(HeroCards.in_book(String(p), "rook"), "card jump: every piece of his evolutions is in his book (%s in %s)" % [String(p), String(f)])
+	# a tap on B: the sheet goes, the book is on Offence with the ring on the tile, then the card's sheet opens
+	await process_frame
+	(sheet.find_child("Go_rapid_pulse", true, false) as Button).pressed.emit()
+	await process_frame
+	await process_frame
+	await process_frame
+	var k_off := Cards.KIND_ORDER.find(Cards.kind_of("rapid_pulse"))
+	_expect(int(book.get_meta("tab", -1)) == k_off, "card jump: the book turned to the card's sub-tab (%d, wanted %d)" % [int(book.get_meta("tab", -1)), k_off])
+	var tile := book.find_child("Tile_rapid_pulse", true, false) as Control
+	_expect(tile != null and tile.get_node_or_null("JumpRing") != null, "card jump: the card's tile wears the ring")
+	_expect(not is_instance_valid(sheet) or sheet.has_meta("closing"), "card jump: the evolution's sheet closed")
+	await create_timer(HeroCards.JUMP_OPEN_S + 0.25).timeout
+	var top := host.get_child(host.get_child_count() - 1) as Control
+	_expect(top != book and HeroCards._find_label(top, String(Cards.def("rapid_pulse").name)) != null, "card jump: the card's own sheet opened after the ring")
+	# from that card's EVOLVES row: its partner and the evolution answer, the card itself does not
+	_expect(top.find_child("Go_burst_fire", true, false) != null and top.find_child("Go_storm_volley", true, false) != null and top.find_child("Go_rapid_pulse", true, false) == null, "card jump: a plain card's Evolves row: partner and evolution are buttons, the card itself not")
+	UIKit.close_sheet(top)
+	# his signature: its hero card lands on the Hero tab
+	var sig := HeroCards.detail(host, "sig_rook", ctx)
+	await process_frame   # (a finger comes a frame later at the soonest: a sheet freed in the frame it was made trips its own deferred fit)
+	var hc := Cards.hero_card("rook")
+	var go_h := (sig.layer as Control).find_child("Go_" + hc, true, false) as Button
+	_expect(go_h != null, "card jump: the signature's hero card is a button")
+	if go_h != null:
+		go_h.pressed.emit()
+		await process_frame
+		await process_frame
+		await process_frame
+		_expect(int(book.get_meta("tab", -1)) == Cards.KIND_ORDER.find("hero"), "card jump: the hero card lands on the Hero tab")
+	# a base card (the hook as the deck will call it): the Base tab, the ring, then on_land gets the sheet
+	var bids := HeroCards.of_kind("base", "rook")
+	if not bids.is_empty():
+		var landed := [null]
+		_expect(HeroCards.jump_to(book, String(bids[0]), func(d: Dictionary) -> void: landed[0] = d.layer), "card jump: jump_to a base card")
+		await process_frame
+		await process_frame
+		await process_frame
+		_expect(int(book.get_meta("tab", -1)) == Cards.KIND_ORDER.find("base"), "card jump: a base card lands on the Base tab")
+		var bt := book.find_child("Tile_" + String(bids[0]), true, false) as Control
+		_expect(bt != null and bt.get_node_or_null("JumpRing") != null, "card jump: the base card's tile wears the ring")
+		await create_timer(HeroCards.JUMP_OPEN_S + 0.25).timeout
+		_expect(landed[0] is Control and is_instance_valid(landed[0]), "card jump: on_land gets the card's sheet")
+	# the Evolutions tab's rows open the evolution itself: no piece buttons there
+	(book.get_meta("pick_tab") as Callable).call(Cards.KIND_ORDER.find("evo"))
+	await process_frame
+	var bodyc := book.get_meta("body") as Control
+	_expect(bodyc.find_child("Recipe_storm_volley", true, false) != null and bodyc.find_child("Go_*", true, false) == null, "card jump: the Evolutions tab's rows stay whole (no piece buttons)")
+	# the recipe pieces press like every other button of the book (UIKit.press_fx: sound, haptic, held-back squeeze)
+	for c in host.get_children():   # (the base card's landed sheet is still open)
+		if String(c.name).begins_with("CardDetail"):
+			UIKit.close_sheet(c)
+	await create_timer(0.5).timeout
+	var r2 :=HeroCards.detail(host, "storm_volley", ctx)
+	await process_frame
+	var go2 := (r2.layer as Control).find_child("Go_rapid_pulse", true, false) as Button
+	_expect(go2 != null and go2.has_meta("press_fx") and go2.find_child("Lit", false, false) != null, "card jump: a recipe piece has the house press (press_fx) and its lit edge")
+	# a tap on the ringed tile while the ring waits: his sheet opens, the landing does not open a second one on top
+	if go2 != null:
+		go2.pressed.emit()
+		await process_frame
+		await process_frame
+		await process_frame
+		var rt := book.find_child("Tile_rapid_pulse", true, false) as Button
+		_expect(rt != null and rt.get_node_or_null("JumpRing") != null, "card jump: (second jump) the tile wears the ring")
+		if rt != null:
+			rt.pressed.emit()
+		await create_timer(HeroCards.JUMP_OPEN_S + 0.25).timeout
+		var open_n := 0
+		for c in host.get_children():
+			if String(c.name).begins_with("CardDetail") and not c.has_meta("closing") and not c.is_queued_for_deletion():
+				open_n += 1
+		_expect(open_n == 1, "card jump: a tap on the ringed tile in the wait opens one sheet, not two (%d open)" % open_n)
+		for c in host.get_children():
+			if String(c.name).begins_with("CardDetail"):
+				UIKit.close_sheet(c)
+	# the book closed while the ring waits: the landing simply ends (the book is held weakly: no freed object in typed calls)
+	await create_timer(0.5).timeout
+	var r3 := HeroCards.detail(host, "storm_volley", ctx)
+	await process_frame
+	var go3 := (r3.layer as Control).find_child("Go_rapid_pulse", true, false) as Button
+	if go3 != null:
+		go3.pressed.emit()
+		await process_frame
+		book.queue_free()
+		await create_timer(HeroCards.JUMP_OPEN_S + 0.35).timeout
+		var late := 0
+		for c in host.get_children():
+			if String(c.name).begins_with("CardDetail") and not c.has_meta("closing") and not c.is_queued_for_deletion():
+				late += 1
+		_expect(late == 0, "card jump: a book closed in the wait opens no sheet (%d open)" % late)
+	host.queue_free()
+	await process_frame
+	Progress.write(keep)
