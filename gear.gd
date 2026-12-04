@@ -1464,6 +1464,22 @@ func _dbg_roster_taps(n: String = "3") -> void:
 		await get_tree().process_frame
 		await get_tree().process_frame
 
+# capture hook (CAP_CALL="_dbg_forge_locked|1"; "|0" stays on the Forge): a locked hero tapped, a real merge on the Forge tab, back to the Hero
+# tab: the big picture must still be HIM, dark, and the Forge tab's red dot as the save now says
+func _dbg_forge_locked(back: String = "1") -> void:
+	await _dbg_roster_taps("1")
+	(_tabs_row as TabStrip).tap(3)
+	for i in 40:
+		await get_tree().process_frame
+	if _forge != null and is_instance_valid(_forge):
+		_forge.call("_dbg_go")
+	for i in 20:
+		await get_tree().process_frame
+	var d := _read()
+	print("forge dot check: gear=", Progress.attention(d).gear, " parts=", d.get("parts", {}), " talents=", Talents.affordable(d), " research=", Research.ready(d), " arsenal=", Arsenal.ready(d, Arsenal.raw_selected(d)))
+	if back == "1":
+		(_tabs_row as TabStrip).tap(0)
+
 # the page's height: the view under the tabs (the whole Heroes page then has nothing more to scroll)
 func _fit_forge() -> void:
 	if _forge_page == null or not is_instance_valid(_forge_page) or _page_scroll == null:
@@ -1479,7 +1495,14 @@ func _fit_forge() -> void:
 
 func _on_forge_saved() -> void:
 	_load()   # coins, parts and his shards as the Forge left them
+	# (_load hands PilotRig the real save, the hero on duty: a locked hero tapped on the Hero page keeps his dark
+	# picture, or the panel would say Hollow over Rook's shadow when he swipes back)
+	if _view_id != "" and Heroes.ROSTER.has(_view_id) and not Heroes.owned(hero, _view_id):
+		_show_locked(_view_id)
+	else:
+		_shade_showcase(false)
 	_paint_wallet()
+	_paint_dots()   # the Forge tab's red dot goes out once nothing is left to merge
 	_hero_stale = true
 
 func _refresh_drone() -> void:
