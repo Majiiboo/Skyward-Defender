@@ -1769,7 +1769,7 @@ static func over(run: Dictionary) -> bool:
 # expedition 3, two from 9; a weapon material: Scrap Barrels, then Focus Lenses from 5, Prime Coils
 # from 9; crystals 10 .. 40, 275 over the twelve). Past 12 the prize is the same every time (PRIZE_LATE).
 const PRIZE_CRYSTALS := [10, 10, 15, 15, 20, 20, 25, 25, 30, 30, 35, 40]
-const PRIZE_LATE := {"coins": 8000, "key_u": 2, "key_e": 1, "crystals": 15}
+const PRIZE_LATE := {"coins": 8000, "key_u": 2, "key_e": 1, "crystals": 15, "suitpatch": 8, "servojoint": 4, "herocore": 2}
 const CONSOLE_COINS := 250   # a failed attempt: this x the expedition's number (12 at most) for every stage cleared
 static func prize(n: int) -> Dictionary:
 	if n > PRIZE_CRYSTALS.size():
@@ -1779,6 +1779,13 @@ static func prize(n: int) -> Dictionary:
 	if n >= 3:
 		out["key_e"] = 2 if n >= 9 else 1
 	out["coil" if n >= 9 else ("lens" if n >= 5 else "barrel")] = 2
+	# THE HERO LINE'S HOME (HERO-PROGRESSION-PLAN.md section 9, 2026-12-04; first numbers): Suit Patches, Servo Joints
+	# from expedition 3, Hero Cores from 6
+	out["suitpatch"] = 4 + n
+	if n >= 3:
+		out["servojoint"] = 1 + n / 3
+	if n >= 6:
+		out["herocore"] = 1 + (n - 6) / 3
 	return out
 
 # what an attempt pays when it ends: beaten = the expedition's prize; failed = coins only, by the

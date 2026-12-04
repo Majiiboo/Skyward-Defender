@@ -9967,7 +9967,7 @@ func _loss_fix() -> Dictionary:
 	var nm := String(Heroes.ROSTER[hid].name)
 	var lv := Heroes.level(h, hid)
 	var cap := Heroes.level_cap(h, hid)
-	if lv < cap and int(d.get("coins", 0)) >= Heroes.level_cost(lv):
+	if lv < cap and Heroes.can_level(d, h, hid):
 		return {"hero": hid, "tip": "Level up %s, then try again." % nm, "button": "Level up %s" % nm}
 	if lv >= cap and Heroes.tier(h, hid) < Gates.MAX_STAR and Heroes.why_not_evolve(h, hid, d) == "":
 		return {"hero": hid, "tip": "Ascend %s, then try again." % nm, "button": "Ascend %s" % nm}

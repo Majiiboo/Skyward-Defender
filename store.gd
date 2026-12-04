@@ -40,16 +40,16 @@ const KEY_CHESTS := {
 	"u": {"name": "Uncommon Pod", "color": "rare", "key": "key_u", "crystals": 40, "free": true, "icon": "ic_chest_u", "pity": POD_COUNTER["u"],
 		"pity_text": "an Epic find", "pity_reward": {"key_e": 1, "core": 1, "ess": 1, "gear": "epic"},
 		"rolls": [[45, {"coins": 600}], [22, {"alloy": 6}], [15, {"cell": 2}], [12, {"barrel": 1, "rotor": 1}], [6, {"cell": 3}]],   # (no crystals in the Uncommon Pod: day one is a sure 60, REVIEW-pods.md)
-		"extra_n": 2, "extras": [{"coins": 150}, {"coins": 250}, {"alloy": 2}, {"barrel": 1}, {"rotor": 1}]},
+		"extra_n": 2, "extras": [{"coins": 150}, {"coins": 250}, {"alloy": 2}, {"barrel": 1}, {"rotor": 1}, {"suitpatch": 1}]},
 	# EPIC PODS ARE EARNED ONLY (2026-12-02, REVIEW-economy-2.md): "crystals" 0 = no crystal open; only an Epic
 	# Keycard opens it (boss first clears, Elite, the event track, the free season track, star chests, the counter)
 	"e": {"name": "Epic Pod", "color": "epic", "key": "key_e", "crystals": 0, "free": false, "icon": "ic_chest_e", "pity": POD_COUNTER["e"],
 		"pity_text": "a Legendary find", "pity_reward": {"core": 3, "ess": 3, "gear": "legendary", "crystals": 150},
 		"rolls": [[32, {"coins": 2500}], [24, {"cell": 5}], [16, {"core": 1}], [16, {"ess": 1}], [12, {"crystals": 80}]],
-		"extra_n": 3, "extras": [{"coins": 600}, {"coins": 900}, {"alloy": 5}, {"cell": 1}, {"rotor": 2}, {"barrel": 2}]},
+		"extra_n": 3, "extras": [{"coins": 600}, {"coins": 900}, {"alloy": 5}, {"cell": 1}, {"rotor": 2}, {"barrel": 2}, {"suitpatch": 2}]},
 	"l": {"name": "Legendary Pod", "color": "legendary", "key": "", "crystals": 300, "free": false, "icon": "ic_chest_l", "pity": 0,
 		"rolls": [[38, {"coins": 6000, "core": 2}], [30, {"ess": 3}], [22, {"gear": "legendary"}], [10, {"crystals": 400}]],
-		"extra_n": 4, "extras": [{"coins": 1500}, {"coins": 2200}, {"cell": 3}, {"core": 1}, {"lens": 1}, {"alloy": 10}]},
+		"extra_n": 4, "extras": [{"coins": 1500}, {"coins": 2200}, {"cell": 3}, {"core": 1}, {"lens": 1}, {"alloy": 10}, {"servojoint": 1}]},
 }
 const CHEST_ORDER := ["u", "e", "l"]
 # the packs: the free part is claimable every `every` seconds; the paid part waits for billing

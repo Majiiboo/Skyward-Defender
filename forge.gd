@@ -30,10 +30,11 @@ extends Control
 #   - ONE GOAL LINE under the tabs ("3 of the same part make 1 better part" / "Turn spare parts into what your
 #     upgrades need"), with a "?" that plays the first-time guide again (Hints.tour "forge_merge" / "forge_craft",
 #     played by itself the first time each tab opens), and on Craft an "Elements" button (ElementsChart).
-#   - WHAT YOU NEED: a strip of have / need for the hero on duty (his next weapon level; on Craft also his next
-#     star), red when short; a tap on any of them says where it drops (Sources).
+#   - WHAT YOU NEED: a strip of have / need (Merge: the next building level, since build step 3 of 2026-12-04,
+#     when Alloy, Cells and Cores left weapon prices; Craft: his next weapon level, his next hero level and his
+#     next star), red when short; a tap on any of them says where it drops (Sources).
 #   - MERGE KEEPS A RESERVE: "All in" (now "All spare") and the gold button merge only what is beyond what the
-#     next RESERVE_LEVELS weapon levels of the hero on duty ask for (it used to merge every Alloy and Cell, the
+#     next RESERVE_LEVELS levels of the building to level next ask for (it used to merge every Alloy and Cell, the
 #     Alloy the next levels needed too). The gold button says what it will do: "MERGE 12 INTO 4"; with the
 #     forge empty it merges every spare set in one tap.
 #   - CRAFT PICKS WHAT YOU NEED: the Craft tab opens on the recipe that makes what the strip is short of (an
@@ -44,7 +45,7 @@ const COIN := "coins"                        # a recipe's price sits in a forge 
 const ALL := "*all"                          # the shelf's last Merge tile: every SPARE set
 const WHERE := "Alloy: every fight. Cells: tough enemies, boss stages. Cores: bosses."
 const TILE_H := 112.0
-const RESERVE_LEVELS := 5                    # merging keeps the parts of this many next weapon levels
+const RESERVE_LEVELS := 5                    # merging keeps the parts of this many next building levels
 const GOALS := ["3 of the same part make 1 better part", "Turn spare parts into what upgrades need"]
 
 var d := {}                 # the save as last read
@@ -322,21 +323,62 @@ func _weapon_lv_read() -> int:
 		return 1
 	return Arsenal.level(a, hid, Arsenal.equipped(a, hid))
 
-# what his next `n` weapon levels ask for, parts and materials (Parts.need + Materials.weapon_need)
+# what his next `n` weapon levels ask for (Materials.weapon_need: its own line only since 2026-12-04)
 func _weapon_need(n: int) -> Dictionary:
 	var out := {}
 	var lv := _weapon_lv()
 	var el := Heroes.element_of(_duty())
 	for l in range(lv, mini(lv + n, GearData.MAX_LEVEL)):
-		var nd := Parts.need(l)
-		nd.merge(Materials.weapon_need(l, el))
+		var nd := Materials.weapon_need(l, el)
 		for k in nd:
 			out[k] = int(out.get(k, 0)) + int(nd[k])
 	return out
 
-# what merging keeps back: the Alloy and Cells of his next RESERVE_LEVELS weapon levels
+# MERGE WORKS FOR THE BASE (build step 3, 2026-12-04): Alloy, Cells and Cores left weapon prices, so Merge's
+# strip, reserve and plan follow the building to level next: the lowest one on the base (not at max), else
+# the lowest one built. {} when nothing is built. Read once per save read (_read).
+var _bt := {}
+func _base_target_read() -> Dictionary:
+	var b := Base.read(d)
+	var best := ""
+	var pool: Array = []
+	for id in b.slots:
+		if String(id) != "":
+			pool.append(String(id))
+	if pool.is_empty():
+		pool = Array(b.levels.keys())
+	for id in pool:
+		var lv := Base.level(b, String(id))
+		if lv <= 0 or lv >= Base.MAX_LEVEL:
+			continue
+		if best == "" or lv < Base.level(b, best):
+			best = String(id)
+	if best == "":
+		return {}
+	return {"id": best, "lv": Base.level(b, best), "name": String(Base.BUILDINGS[best].name)}
+
+# "Shield Lv.5" (the building's next level)
+func _base_label() -> String:
+	return "%s Lv.%d" % [String(_bt.name), int(_bt.lv) + 1] if not _bt.is_empty() else "Your base"
+
+# "the Shield Generator's" (for "Keeps 40 Alloy for the Shield Generator's next levels")
+func _bname() -> String:
+	return ("the %s's" % String(_bt.name)) if not _bt.is_empty() else "your base's"
+
+# what its next `n` levels ask for (Base.level_parts)
+func _base_need(n: int) -> Dictionary:
+	var out := {}
+	if _bt.is_empty():
+		return out
+	for l in range(int(_bt.lv), mini(int(_bt.lv) + n, Base.MAX_LEVEL)):
+		var nd := Base.level_parts(l)
+		for k in nd:
+			out[k] = int(out.get(k, 0)) + int(nd[k])
+	return out
+
+# what merging keeps back: the Alloy and Cells of that building's next RESERVE_LEVELS levels
 func _reserve() -> Dictionary:
-	var w := _weapon_need(RESERVE_LEVELS)
+	var w := _base_need(RESERVE_LEVELS)
 	return {"alloy": int(w.get("alloy", 0)), "cell": int(w.get("cell", 0))}
 
 # full sets of `k` beyond the reserve (what "All spare" and the gold button may merge)
@@ -352,22 +394,20 @@ func _need_rows() -> Array:
 	var hid := _duty()
 	var who := _whose(hid)
 	var lv := _weapon_lv()
-	var w := _weapon_need(1)
-	var parts := {}
-	var mats := {}
-	for k in w:
-		if Parts.KINDS.has(k):
-			parts[k] = w[k]
-		else:
-			mats[k] = w[k]
-	if lv >= GearData.MAX_LEVEL:
+	var mats := _weapon_need(1)   # (its own line only: no Alloy, Cells or Cores since 2026-12-04)
+	if _tab == 0:
+		if not _bt.is_empty():
+			rows.append([_base_label(), _base_need(1)])
+	elif lv >= GearData.MAX_LEVEL:
 		pass
-	elif _tab == 0:
-		rows.append(["%s weapon Lv.%d" % [who, lv + 1], parts])
 	elif not mats.is_empty():
 		rows.append(["%s weapon Lv.%d" % [who, lv + 1], mats])
 	if _tab == 1:
 		var hh := Heroes.read(d)
+		var hl := Heroes.level(hh, hid)
+		var hp := Heroes.level_parts(hl) if hl < Heroes.MAX_LEVEL else {}
+		if not hp.is_empty() and not Parts.has_all(_holds(), hp):   # his next hero level when it is short (the hero line, step 2): the Suit Patch recipe opens on it
+			rows.append(["%s Lv.%d" % [String(Heroes.ROSTER[hid].name) if Heroes.ROSTER.has(hid) else "Hero", hl + 1], hp])
 		if Heroes.tier(hh, hid) < Heroes.MAX_TIER:
 			var sn: Dictionary = Heroes.star_need(hh, hid).get("mats", {})
 			if not sn.is_empty():
@@ -414,7 +454,7 @@ func _paint_need() -> void:
 	_need_box.add_child(v)
 	var rows := _need_rows()
 	if rows.is_empty() or (rows.size() == 1 and Dictionary(rows[0][1]).is_empty()):
-		var l := UIKit.label("Your next weapon level needs no parts. Merge or craft for later." if _tab == 0 else "Nothing short right now. Recipes are for later levels.", 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
+		var l := UIKit.label(("Merge spare parts for your base." if _bt.is_empty() else "Your next building level needs no parts. Merge for later.") if _tab == 0 else "Nothing short right now. Recipes are for later levels.", 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		v.add_child(l)
 		return
@@ -506,6 +546,7 @@ func _read() -> void:
 	d = Progress.read()
 	_duty_id = ""
 	_wlv = _weapon_lv_read()
+	_bt = _base_target_read()
 	_have = _holds()
 	_disp = _have.duplicate()
 	_coins_shown = int(d.get("coins", 0))
@@ -741,11 +782,11 @@ func _spare_left() -> int:
 		n += maxi(0, _spare_sets(String(k)) - int(_in.get(k, 0)) / Parts.MERGE_COST)
 	return n
 
-# WHAT THE EMPTY FORGE'S GOLD BUTTON MERGES: {part: sets}. First what his NEXT weapon level is short of: Cores
+# WHAT THE EMPTY FORGE'S GOLD BUTTON MERGES: {part: sets}. First what the NEXT building level is short of: Cores
 # from the Cells that level does not need, then Cells from the Alloy it does not need ("MAKE 2 CORES"); else
 # every spare set beyond the reserve; else nothing. `why` gets the words for the line under the machine.
 func _plan(why: Array = []) -> Dictionary:
-	var nd := _weapon_need(1)
+	var nd := _base_need(1)   # (the base: build step 3)
 	var h_alloy := int(_disp.get("alloy", 0))
 	var h_cell := int(_disp.get("cell", 0))
 	var h_core := int(_disp.get("core", 0))
@@ -765,9 +806,9 @@ func _plan(why: Array = []) -> Dictionary:
 		if out.has("alloy"):
 			bits.append(_n_name("cell", int(out.alloy)))
 		if core_short > int(out.get("cell", 0)):   # the Cores themselves come on the next tap, from these Cells
-			why.append("Cells first: %s weapon Lv.%d is short of %s." % [_whose(_duty()), _weapon_lv() + 1, _n_name("core", core_short)])
+			why.append("Cells first: %s is short of %s." % [_base_label(), _n_name("core", core_short)])
 		else:
-			why.append("Makes the %s %s weapon Lv.%d is short of." % [" and ".join(bits), _whose(_duty()), _weapon_lv() + 1])
+			why.append("Makes the %s %s is short of." % [" and ".join(bits), _base_label()])
 		return out
 	for k in Parts.MERGE:
 		if _spare_sets(String(k)) > 0:
@@ -1016,6 +1057,11 @@ func _foot_craft() -> Control:
 	h.add_child(UIKit.title("x%d" % (int(mk[pk]) * _qty), 17, UIKit.TEXT))
 	h.add_child(UIKit.title(Materials.name_of(pk), 17, _col(pk)))
 	v.add_child(h)
+	var left := Materials.daily_left(d, r)
+	if left >= 0:   # a tier-1 recipe from Alloy (build step 3): how many more today
+		var dl := UIKit.label("%d of %d left today" % [left, int(r.daily)] if left > 0 else "Back tomorrow", 11, UIKit.SOFT if left > 0 else Color(1.0, 0.45, 0.5), HORIZONTAL_ALIGNMENT_CENTER)
+		dl.name = "DailyLeft"
+		v.add_child(dl)
 	if bool(r.get("pick", false)):
 		var erow := HBoxContainer.new()
 		erow.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -1111,30 +1157,29 @@ func _keep_text() -> String:
 			all_kept = false
 	if bits.is_empty():
 		return ""
-	var hid := _duty()
 	if all_kept:
-		return "Keeps all your %s for %s next weapon levels." % [" and ".join(kinds), _whose(hid)]
-	return "Keeps %s for %s next weapon levels." % [" and ".join(bits), _whose(hid)]
+		return "Keeps all your %s for %s next levels." % [" and ".join(kinds), _bname()]
+	return "Keeps %s for %s next levels." % [" and ".join(bits), _bname()]
 
-# what his NEXT weapon level still lacks that merging cannot make yet, and where to get it ("" = nothing):
+# what the NEXT building level still lacks that merging cannot make yet, and where to get it ("" = nothing):
 # "Lv.11 is short of 2 Cores: 4 more Cells make them. Cells: tough bugs and boss stages."
 func _short_text() -> String:
-	var nd := _weapon_need(1)
+	var nd := _base_need(1)
 	var h_alloy := int(_disp.get("alloy", 0))
 	var h_cell := int(_disp.get("cell", 0))
 	var h_core := int(_disp.get("core", 0))
-	var lv := _weapon_lv() + 1
+	var lv := _base_label()
 	var core_short := maxi(0, int(nd.get("core", 0)) - h_core)
 	var cell_short := maxi(0, int(nd.get("cell", 0)) + core_short * Parts.MERGE_COST - h_cell)
 	var alloy_short := maxi(0, int(nd.get("alloy", 0)) + cell_short * Parts.MERGE_COST - h_alloy)
 	if core_short > 0:
 		if cell_short > 0:
-			return "Lv.%d is short of %s: %d more Cells make them (tough enemies, boss stages)." % [lv, _n_name("core", core_short), cell_short]
-		return "Lv.%d is short of %s. Cores: bosses." % [lv, _n_name("core", core_short)]
+			return "%s is short of %s: %d more Cells make them (tough enemies, boss stages)." % [lv, _n_name("core", core_short), cell_short]
+		return "%s is short of %s. Cores: bosses." % [lv, _n_name("core", core_short)]
 	if cell_short > 0:
-		return "Lv.%d is short of %d Cells. Cells: tough enemies and boss stages, or 3 Alloy each." % [lv, cell_short]
+		return "%s is short of %d Cells. Cells: tough enemies and boss stages, or 3 Alloy each." % [lv, cell_short]
 	if alloy_short > 0:
-		return "Lv.%d is short of %d Alloy. Alloy: every fight." % [lv, alloy_short]
+		return "%s is short of %d Alloy. Alloy: every fight." % [lv, alloy_short]
 	return ""
 
 # MERGE: one `k` back to the shelf
