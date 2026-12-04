@@ -20,35 +20,33 @@ const PURPLE := Color(0.71, 0.55, 1.0)
 # pilot) is drawn by a child layer, scaled down and darkened. DISTANT false = the old full-size scene
 # (it has no base: the turret strip went with the turrets, 2026-11-18).
 const DISTANT := true
-const FAR_SCALE := 0.34              # the fight's size on screen
+# Rudy 2026-12-03 (REVIEW-homeafk.md): bigger and clearer, so the hero on duty and this planet's bugs read
+# at a glance (0.34 -> 0.5: 1.47x; the shade lifted from 0.6-0.76 to 0.86-0.98). Still under every button.
+const FAR_SCALE := 0.5               # the fight's size on screen
 const FAR_FLOOR := 0.93              # the world's bottom edge (hidden behind the nav), share of the screen height
 const FAR_RIDGE := 0.40              # the horizon sits this many screen widths above that edge
-const FAR_SHADE := Color(0.6, 0.64, 0.76)   # dimmed and a little cool: far away, still readable
+const FAR_SHADE := Color(0.86, 0.89, 0.98)   # a touch dimmed and cool: far away, clearly readable
+const PELLET_SCALE := 1.3            # a pellet a little fuller than in the fight, so it reads at this size (the rest as in the fight)
 var _far: FarFight = null
+var _far_fx: FarFight = null         # his shots, as light (added over the fight, like the fight's own light layer)
 
 class FarFight extends Node2D:
 	var wall
+	var fx := false
 	func _draw() -> void:
-		wall.draw_fight(self)
+		if fx:
+			wall.draw_shots(self)
+		else:
+			wall.draw_fight(self)
 
 var fly_top := 220.0      # soldier stays between these two heights
 var fly_bottom := 600.0   # the base / horizon sits just under this
 var elite := false
-# the hero's showcase pose stands on Home (home_pose.gd): the tiny flying soldier and his bolts are not drawn
-# then (the bugs still drift in far away); hub.gd sets it every frame from HomePose.place
-var hide_soldier := false:
-	set(v):
-		if v == hide_soldier:
-			return
-		hide_soldier = v
-		if _rig_view:
-			_rig_view.visible = not v
-		if v:
-			_bullets.clear()
 
 var _t := 0.0
-var _spawn := 1.0
-var _wave := 4.0
+var play_top := -1.0      # hub: the top of the PLAY ring on screen (-1 = not known)
+var _spawn := 0.3         # (the first bugs come in at once: Home shows a fight, not an empty sky)
+var _wave := 1.5
 var _fire := 0.0
 var _flash := 0.0
 var _enemies: Array[Dictionary] = []
@@ -72,8 +70,16 @@ var _facing := 1.0
 var _facing_s := 1.0   # eases toward _facing so turning round squeezes, not snaps
 var _anim := PilotSprite.Anim.new()
 var _rig_view: PilotRigView   # the new cut-out pilot (PilotRig.ENABLED); null = painted PilotSprite
-var _etex := {}
 var _hit_t := 9.0
+# what his weapon fires, as the fight draws it (Shots): the key (his id for the second six, else his element),
+# the shape (pellet / ball / stream / boulder / lance) and its glow colour; set by _load_pilot
+var _shot_key := "ion"
+var _shot_shape := "pellet"
+var _shot_glow := CYAN
+var _shot_n := 0
+var _fire_t := 9.0                 # seconds since his last shot (the cone / ray looks)
+var _fire_dir := Vector2.UP
+var _run_pts := PackedVector2Array()   # the stream's ribbon, reused every frame
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -81,8 +87,6 @@ func _ready() -> void:
 	_load_pilot()
 	# Gear opens over Home: re-read the hero when Home shows again
 	visibility_changed.connect(func(): if is_visible_in_tree(): _load_pilot())
-	for k in ["scout_up", "scout_down", "drifter_up", "drifter_down"]:
-		_etex[k] = load("res://enemies/%s.png" % k)
 	_stars = Backdrop.make_stars(80, 3)
 	_city = Backdrop.make_city(46, 7)
 	if DISTANT:
@@ -95,6 +99,29 @@ func _ready() -> void:
 		_rig_view.fight = true
 		_rig_view.height = PILOT_H
 		(_far if DISTANT else self).add_child(_rig_view)
+	if DISTANT:
+		_far_fx = FarFight.new()
+		_far_fx.wall = self
+		_far_fx.fx = true
+		var add := CanvasItemMaterial.new()
+		add.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD   # light only, as in the fight (no dark edges)
+		_far_fx.material = add
+		_far.add_child(_far_fx)
+	# AN AMBIENT LOOP (MOTION-STANDARD.md 3.8): the far fight runs at the panel rate while Home is in use and
+	# parks 20 s after the last touch (it holds a calm last pose: no shots left hanging in the air)
+	Motion.ambient(self, _run, _park, 20.0)
+	_run.call_deferred(0.016)   # one step at once: placed and drawn even where ambient loops never run (battery saver)
+
+# parked: the shots and sparks in the air go, one last redraw; the hero and the bugs hold where they are
+func _park() -> void:
+	_bullets.clear()
+	_sparks.clear()
+	_rings.clear()
+	_fire_t = 9.0
+	queue_redraw()
+	if _far != null:
+		_far.queue_redraw()
+		_far_fx.queue_redraw()
 
 func set_elite(value: bool) -> void:
 	elite = value
@@ -104,6 +131,8 @@ func set_elite(value: bool) -> void:
 # stages cross-fades from the old world to the new one.
 var stage := 1
 var _roster: Array = ["scout"]
+var _heavy := "drifter"            # the planet's heavy bug (the rare slow one)
+var _light: Array = ["scout"]      # the rest
 var _boss := ""   # "mini" / "boss" on stages that end with a Hive Mother
 var _world := ""
 var _world_prev := ""
@@ -117,8 +146,29 @@ func set_stage(value: int) -> void:
 			var kind: String = entry[0]
 			if not StageData.is_boss(kind) and not _roster.has(kind) and (EnemyRig.PARTS.has(kind) or EnemyRig.is_machine(kind)):
 				_roster.append(kind)
+	# only this planet's own family (Rudy 2026-12-03): its first stages also send the family before, the
+	# fight eases them out; Home shows whose planet it is. Past MIX_ALL_FROM every family mixes, as in the fight.
+	var fam: int = int(StageData.family_mix(stage)[0])
+	var own_fam := String(StageData.ENEMIES[StageData.family_unit(fam, "scout")].get("family", ""))
+	if stage < StageData.MIX_ALL_FROM:
+		var own: Array = _roster.filter(func(k): return String(StageData.ENEMIES[k].get("family", "")) == own_fam)
+		if not own.is_empty():
+			_roster = own
 	if _roster.is_empty():
-		_roster = ["scout"]
+		_roster = [StageData.family_unit(fam, "scout")]
+	# the heavy one that comes in now and then: the family's drifter role, else its biggest bug
+	_heavy = StageData.family_unit(fam, "drifter")
+	if not _roster.has(_heavy):
+		_heavy = String(_roster[0])
+		for k in _roster:
+			if float(StageData.ENEMIES[k].size) > float(StageData.ENEMIES[_heavy].size):
+				_heavy = String(k)
+	_light.clear()
+	for k in _roster:
+		if k != _heavy:
+			_light.append(k)
+	if _light.is_empty():
+		_light.append(_heavy)
 	_boss = StageData.boss_kind(stage)
 	var key := String(StageData.sector(stage).get("bg", ""))
 	if key != _world:
@@ -137,8 +187,7 @@ func _shield_y(x: float) -> float:
 
 # ------------------------------------------------------------------ update
 
-func _process(delta: float) -> void:
-	var dt := minf(delta, 0.05)
+func _layout() -> void:
 	if DISTANT and _far != null:
 		# the fight runs in a full-size space of its own; the layer shrinks it onto the horizon
 		fly_top = size.y * 0.30
@@ -146,8 +195,20 @@ func _process(delta: float) -> void:
 		_far.scale = Vector2(FAR_SCALE, FAR_SCALE)
 		var ridge := size.y * FAR_FLOOR - size.x * FAR_RIDGE   # the pilot hovers just in front of the horizon glow
 		_far.position = Vector2(size.x * 0.5 * (1.0 - FAR_SCALE), ridge - (fly_bottom - 20.0) * FAR_SCALE)
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_RESIZED:
+		_layout()
+		queue_redraw()
+
+func _run(delta: float) -> void:
+	var dt := minf(delta, 0.05)
+	_layout()
+	if _far != null:
 		_far.queue_redraw()
+		_far_fx.queue_redraw()
 	_t += dt
+	_fire_t += dt
 	_hit_t += dt
 	_world_fade = minf(_world_fade + dt / 0.6, 1.0)
 	var want_dir := (_aim - _soldier).normalized() if _has_aim else Vector2.UP
@@ -166,7 +227,9 @@ func _process(delta: float) -> void:
 func _move_soldier(dt: float) -> void:
 	# Slow, calm sway above the base, with only a small hover bob.
 	var prev_x := _soldier.x
-	var low := clampf(fly_bottom - 110.0, fly_top + 40.0, fly_bottom)
+	var low := clampf(fly_bottom - 125.0, fly_top + 40.0, fly_bottom)   # (a little higher now he is bigger)
+	if DISTANT and _far != null and play_top > 0.0:   # his feet stay clear of the PLAY ring on a short screen
+		low = maxf(minf(low, (play_top - _far.position.y) / FAR_SCALE - PILOT_H * 0.9 - 12.0), fly_top + 40.0)
 	_soldier = Vector2(
 		size.x * 0.5 + sin(_t * 0.30) * size.x * 0.24 + sin(_t * 0.73) * size.x * 0.04,
 		low + sin(_t * 0.6) * 9.0)
@@ -193,16 +256,10 @@ func _spawn_enemies(dt: float) -> void:
 			_enemies.append(_make_enemy(Vector2(randf_range(70.0, size.x - 70.0), fly_top - 110.0), 24.0, true))
 
 func _make_enemy(pos: Vector2, speed: float, heavy: bool) -> Dictionary:
-	var kind := "scout"
-	if heavy:
-		kind = "drifter" if _roster.has("drifter") else "scout"
-	else:
-		var light := _roster.filter(func(k): return k != "drifter")
-		if not light.is_empty():
-			kind = light[randi() % light.size()]
+	var kind: String = _heavy if heavy else String(_light[randi() % _light.size()])
 	var sz: float = float(StageData.ENEMIES[kind].size) * 1.07
-	return {"pos": pos, "speed": speed, "hp": 7 if heavy else 2, "heavy": heavy, "kind": kind,
-		"r": sz * 0.19, "size": sz, "ph": randf() * TAU}
+	return {"pos": pos, "speed": speed, "hp": 7.0 if heavy else 2.0, "heavy": heavy, "kind": kind,
+		"r": sz * 0.28, "size": sz, "ph": randf() * TAU}
 
 func _nearest_enemy(from: Vector2, max_dist: float) -> int:
 	var best := -1
@@ -217,6 +274,10 @@ func _nearest_enemy(from: Vector2, max_dist: float) -> int:
 			best = i
 	return best
 
+# how each shape fires on Home: [seconds between shots, speed, damage, kick] (calm, close to the fight's feel)
+const FIRE := {"pellet": [0.32, 420.0, 1.0, 1.0], "ball": [0.24, 340.0, 1.0, 1.0], "stream": [0.07, 460.0, 0.34, 0.5],
+	"boulder": [0.85, 250.0, 4.0, 1.6], "lance": [0.75, 620.0, 2.0, 1.4]}
+
 func _shoot(dt: float) -> void:
 	_flash = maxf(_flash - dt, 0.0)
 	_facing_s = move_toward(_facing_s, _facing, dt * 8.0)
@@ -227,60 +288,69 @@ func _shoot(dt: float) -> void:
 		var ax: float = _aim.x - _soldier.x
 		if absf(ax) > 12.0:
 			_facing = -1.0 if ax > 0.0 else 1.0
-	var pose := _pose()
-	var muzzle := _muzzle(pose)
 	_fire -= dt
-	if _fire <= 0.0 and _has_aim and not hide_soldier:
-		_fire = 0.32
+	if _fire <= 0.0 and _has_aim:
+		var f: Array = FIRE.get(_shot_shape, FIRE["pellet"])
+		_fire = float(f[0])
+		var muzzle := _muzzle(_pose())   # (two blasters: the one whose turn it is)
+		var spd := float(f[1])
 		var dist := muzzle.distance_to(_aim)
-		var lead: Vector2 = _aim + Vector2(0, float(_enemies[idx].speed) * dist / 380.0)
-		_bullets.append({"pos": muzzle, "vel": (lead - muzzle).normalized() * 380.0, "col": CYAN})
+		var lead: Vector2 = _aim + Vector2(0, float(_enemies[idx].speed) * dist / spd)
+		_fire_dir = (lead - muzzle).normalized()
+		_shot_n += 1
+		_bullets.append({"pos": muzzle, "vel": _fire_dir * spd, "col": _shot_glow, "dmg": float(f[2]), "sn": _shot_n, "born": _t})
 		_flash = 0.07
+		_fire_t = 0.0
 		if _rig_view:
-			_rig_view.fire()
+			_rig_view.fire(float(f[3]))
 
 func _step_world(dt: float) -> void:
 	for e in _enemies:
 		e.pos.y += e.speed * dt
 		e.pos.x += sin(_t * 1.6 + e.ph) * 9.0 * dt
-	for b in _bullets:
+	# (lists thinned in place, back to front: no new lists every frame)
+	var i := _bullets.size() - 1
+	while i >= 0:
+		var b: Dictionary = _bullets[i]
 		b.pos += b.vel * dt
-	var live_bullets: Array[Dictionary] = []
-	for b in _bullets:
 		var hit := false
 		for e in _enemies:
 			if b.pos.distance_to(e.pos) < e.r + 3.0:
-				e.hp -= 1
+				e.hp -= float(b.dmg)
 				hit = true
-				for k in 3:
-					_sparks.append({"pos": b.pos, "vel": Vector2(randf_range(-90, 90), randf_range(-90, 90)), "life": 0.28, "col": b.col})
+				if _shot_shape != "stream" or int(b.sn) % 3 == 0:   # a stream splashes on every third bolt, as in the fight
+					for k in 3:
+						_sparks.append({"pos": b.pos, "vel": Vector2(randf_range(-90, 90), randf_range(-90, 90)), "life": 0.28, "col": b.col})
 				break
-		if not hit and b.pos.y > -20.0 and b.pos.y < size.y + 20.0 and b.pos.x > -20.0 and b.pos.x < size.x + 20.0:
-			live_bullets.append(b)
-	_bullets = live_bullets
-	var live_enemies: Array[Dictionary] = []
-	for e in _enemies:
-		if e.hp <= 0:
+		if hit or b.pos.y < fly_top - 110.0 or b.pos.y > size.y + 20.0 or b.pos.x < -20.0 or b.pos.x > size.x + 20.0:   # (gone before the stage block: nothing of the fight over the menu)
+			_bullets.remove_at(i)
+		i -= 1
+	i = _enemies.size() - 1
+	while i >= 0:
+		var e: Dictionary = _enemies[i]
+		if float(e.hp) <= 0.0:
 			_burst(e.pos, e.r, Color(1.0, 0.8, 0.4))
+			_enemies.remove_at(i)
 		elif e.pos.y >= Backdrop.limb_y(size, _horizon_y(), e.pos.x) - 6.0:
 			_burst(e.pos, e.r * 1.6, CYAN)
 			_hit_t = 0.0
-		else:
-			live_enemies.append(e)
-	_enemies = live_enemies
-	var live_sparks: Array[Dictionary] = []
-	for s in _sparks:
+			_enemies.remove_at(i)
+		i -= 1
+	i = _sparks.size() - 1
+	while i >= 0:
+		var s: Dictionary = _sparks[i]
 		s.pos += s.vel * dt
 		s.life -= dt
-		if s.life > 0.0:
-			live_sparks.append(s)
-	_sparks = live_sparks
-	var live_rings: Array[Dictionary] = []
-	for r in _rings:
+		if s.life <= 0.0:
+			_sparks.remove_at(i)
+		i -= 1
+	i = _rings.size() - 1
+	while i >= 0:
+		var r: Dictionary = _rings[i]
 		r.life -= dt
-		if r.life > 0.0:
-			live_rings.append(r)
-	_rings = live_rings
+		if r.life <= 0.0:
+			_rings.remove_at(i)
+		i -= 1
 
 func _burst(p: Vector2, radius: float, col: Color) -> void:
 	_rings.append({"pos": p, "life": 0.4, "max": 0.4, "r": radius * 2.6, "col": col})
@@ -297,13 +367,14 @@ func _ambient(dt: float) -> void:
 			shape.append(randf_range(0.65, 1.0))
 		_rocks.append({"pos": Vector2(randf_range(20.0, size.x - 20.0), -30.0), "vel": Vector2(randf_range(-6.0, 6.0), randf_range(9.0, 17.0)),
 			"r": randf_range(9.0, 20.0), "rot": randf() * TAU, "spin": randf_range(-0.4, 0.4), "shape": shape})
-	var live_rocks: Array[Dictionary] = []
-	for r in _rocks:
+	var i := _rocks.size() - 1
+	while i >= 0:
+		var r: Dictionary = _rocks[i]
 		r.pos += r.vel * dt
 		r.rot += r.spin * dt
-		if r.pos.y < _horizon_y() - 30.0:
-			live_rocks.append(r)
-	_rocks = live_rocks
+		if r.pos.y >= _horizon_y() - 30.0:
+			_rocks.remove_at(i)
+		i -= 1
 	# a distant ship now and then
 	_ship_timer -= dt
 	if _ship.is_empty() and _ship_timer <= 0.0:
@@ -319,13 +390,14 @@ func _ambient(dt: float) -> void:
 	if _streak_timer <= 0.0:
 		_streak_timer = randf_range(6.0, 12.0)
 		_streaks.append({"pos": Vector2(randf_range(0.0, size.x), randf_range(20.0, size.y * 0.3)), "vel": Vector2(randf_range(-160, -90), randf_range(120, 190)), "life": 0.7})
-	var live_streaks: Array[Dictionary] = []
-	for s in _streaks:
+	i = _streaks.size() - 1
+	while i >= 0:
+		var s: Dictionary = _streaks[i]
 		s.pos += s.vel * dt
 		s.life -= dt
-		if s.life > 0.0:
-			live_streaks.append(s)
-	_streaks = live_streaks
+		if s.life <= 0.0:
+			_streaks.remove_at(i)
+		i -= 1
 
 # ------------------------------------------------------------------- drawing
 
@@ -370,14 +442,44 @@ func draw_fight(c: CanvasItem, boss: bool = true) -> void:
 	if boss:
 		_draw_boss(c)
 	_draw_enemies(c)
-	for b in _bullets:
-		c.draw_line(b.pos, b.pos - b.vel.normalized() * 11.0, b.col, 2.0, true)
+	if not DISTANT:
+		draw_shots(c)
 	for r in _rings:
 		var k: float = 1.0 - r.life / r.max
 		c.draw_arc(r.pos, r.r * k, 0.0, TAU, 20, Color(r.col, (1.0 - k) * 0.7), 2.0, true)
 	for s in _sparks:
 		Backdrop.dot(c, s.pos, 1.6, Color(s.col, clampf(s.life * 3.0, 0.0, 1.0)))
 	_draw_soldier(c)
+
+# His shots as the fight draws them (Shots: the shape by his weapon class, the look by his element or his own
+# style), on the light layer over the far fight. A stream is one ribbon from the barrel through its bolts.
+func draw_shots(c: CanvasItem) -> void:
+	if _shot_shape == "stream" and not _bullets.is_empty():
+		c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		var n := 0
+		_run_pts.resize(_bullets.size() + 1)
+		if _t - float(_bullets[_bullets.size() - 1].born) < 0.3 and _rig_view:
+			_run_pts[0] = _rig_view.muzzle()
+			n = 1
+		for j in range(_bullets.size() - 1, -1, -1):   # newest first
+			var p: Vector2 = _bullets[j].pos
+			if n > 0 and _run_pts[n - 1].distance_to(p) > Shots.STREAM_GAP:
+				break
+			_run_pts[n] = p
+			n += 1
+		_run_pts.resize(n)
+		Shots.draw_stream(c, _run_pts, _shot_key, _t, 340.0)
+	if _fire_t < 0.16 and _rig_view:
+		var look := Shots.stream_look(_shot_key) if _shot_shape == "stream" else ""
+		if look == "cone":
+			Shots.draw_cone(c, _rig_view.muzzle_of(-2), _fire_dir, 0.37, 240.0, _shot_key, _t)
+		elif look == "ray":
+			Shots.draw_ray(c, _rig_view.muzzle_of(-2), _fire_dir, 600.0, _shot_key, _t, clampf(1.0 - _fire_t / 0.16, 0.0, 1.0))
+	for b in _bullets:
+		c.draw_set_transform(b.pos, (b.vel as Vector2).angle(), Vector2.ONE * (PELLET_SCALE if _shot_shape == "pellet" else 1.0))
+		if not Shots.draw(c, _shot_shape, _shot_key, 1.0, int(b.sn), _t, _t - float(b.born)):
+			c.draw_line(Vector2(-11, 0), Vector2.ZERO, b.col, 2.0, true)
+	c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 func _draw_ship() -> void:
 	if _ship.is_empty():
@@ -416,8 +518,15 @@ func _load_pilot() -> void:
 	PilotRig.set_gear(d)   # his weapon, visor and orb follow the gear (re-read when Home shows)
 	HeroFight.apply_from(d)
 	HeroFight.warm(PilotRig.fight_hero)
+	var duty := Heroes.selected(Heroes.read(d))
 	if _rig_view:
-		_rig_view.height = PILOT_H * float(Heroes.ROSTER[Heroes.selected(Heroes.read(d))].build.scale)   # his build (heroes)
+		_rig_view.height = PILOT_H * float(Heroes.ROSTER[duty].build.scale)   # his build (heroes)
+	# what he fires: as battle.gd asks it (Shots.shape_of under Heroes.style_of, by his weapon's class)
+	_shot_key = Heroes.style_of(duty)
+	var cls := GearData.weapon_class(String(GearData.read(d).equipped["Weapon"]))
+	_shot_shape = Shots.shape_of(_shot_key, cls)
+	_shot_glow = Shots.colours(_shot_key)[1]
+	_bullets.clear()
 
 # On a boss stage the Hive Mother hangs high in the sky, out of reach, drifting slowly.
 func _draw_boss(c: CanvasItem) -> void:
@@ -453,11 +562,9 @@ func _flip(_pose: String) -> bool:
 	return _anim.mirrored()
 
 func _draw_soldier(c: CanvasItem) -> void:
-	if hide_soldier:
-		return
 	var pose := _pose()
 	if _has_aim:
-		c.draw_line(_muzzle(pose), _aim, Color(CYAN, 0.08), 1.0, true)
+		c.draw_line(_muzzle(pose), _aim, Color(_shot_glow, 0.08), 1.0, true)
 	var turn: float = clampf(absf(_facing_s), 0.15, 1.0) if pose.begins_with("aim") else 1.0
 	if not _rig_view:
 		PilotSprite.draw(c, _soldier, PILOT_H, pose, _flip(pose), _bank, _t, 1.0, clampf(_soldier_vx * 0.02, -1.0, 1.0),

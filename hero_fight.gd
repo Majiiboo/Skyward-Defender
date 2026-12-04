@@ -180,7 +180,7 @@ const SETS := {
 		],
 	},
 	# Blaze: the lion; his head IS the flame mane (it only breathes), two thrusters on his back, the thin tail swings.
-	# He keeps his own left arm, the clawed gauntlet of the whole picture: his second shot leaves from its claws.
+	# Two blasters, like Sparks (Rudy 2026-12-03): his right arm mirrored to the left, each with its blaster; they fire in turn.
 	"blaze": {
 		"origin": Vector2(545, 490), "len": 735.0,
 		"body":    {"at": Vector2(560, 470), "pv": Vector2(0.5, 0.0)},
@@ -192,7 +192,7 @@ const SETS := {
 		"jets":    [Vector2(446, 710), Vector2(673, 710)],
 		"rifle_len": 250.0, "flap": 0.15, "tuck": 0.0, "splay": 0.05,
 		"top_grip": {"twin": 0.9, "sidearm": 0.9},
-		"left_own": true, "breath": 0.012,
+		"breath": 0.012,
 		"extras": [
 			{"p": "tail", "at": Vector2(590, 650), "pv": Vector2(0.2, 0.04), "layer": "back", "kind": "trail", "amt": 0.6},
 		],

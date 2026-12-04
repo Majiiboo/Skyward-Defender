@@ -30,7 +30,7 @@ unless the name says otherwise; that folder is not in git).
   `after_store_weekly.png`.
 
 ## 4. Home: the hero stands in the sky over PLAY
-- New `home_pose.gd` (HomePose): the hero on duty's showcase pose (his tier's, or his worn look's, exactly
+- (REMOVED 2026-12-03, Rudy did not like it: REVIEW-homeafk.md) New `home_pose.gd` (HomePose): the hero on duty's showcase pose (his tier's, or his worn look's, exactly
   as the Heroes page picks it: PilotRig.pose_path) stands between the stage block and PLAY, his soles just
   above the PLAY ring, on a soft pool of his element colour with a shadow and a thin lit rim. It sits behind
   every button.
