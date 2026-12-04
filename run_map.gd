@@ -799,7 +799,7 @@ func _ppos(r: int, i: int) -> Vector2:
 # stepping stone k of the gap after row r: half a row up, in slot k across the map (Runs.SLOT_X)
 func _spos(r: int, k: int) -> Vector2:
 	if _ld != null:   # (not drawn on the landed map: where the path crosses that gap)
-		return _ld_px(ExpLand.gap_spots(r)[0]) + Vector2((k - 2) * 16.0, 0.0)
+		return _ld_px(ExpLand.row_spot(r)).lerp(_ld_px(ExpLand.row_spot(r + 1)), 0.5) + Vector2((k - 2) * 16.0, 0.0)
 	var w := maxf(_map.size.x if _map != null else size.x, 320.0)
 	var hsh: int = absi(hash(int(run.get("seed", 1)) * 57 + r * 211 + k * 29))
 	return Vector2(w * float(Runs.SLOT_X[clampi(k, 0, Runs.SLOTS - 1)]) + float(hsh % 5) - 2.0, _map_h() - MAP_BOT - (r + 0.5) * ROW_H + float((hsh / 7) % 9) - 4.0)
@@ -2431,27 +2431,30 @@ func _ld_px(c: Vector3) -> Vector2:
 	var sc := _ld_sc()
 	return Vector2(c.x * sc - (ExpLand.PIC.x * sc - _ld_w0()) * 0.5, LAND_TOP + c.y * sc)
 
-func _ld_lw(r: int) -> float:
-	return LAND_LM_W * (0.62 + 0.38 * clampf(ExpLand.row_spot(r).z / 300.0, 0.4, 1.0))
+func _ld_n(r: int) -> int:
+	var m := Runs.rows(run)
+	return maxi(m[clampi(r, 0, m.size() - 1)].size(), 1) if not m.is_empty() else 1
 
-# stop i of n in row r: on the row's clearing; several side by side round it, kept on the page
-func _ld_row_pos(r: int, i: int, n: int) -> Vector2:
-	var c := _ld_px(ExpLand.row_spot(r))
-	if n <= 1:
-		return c
-	var lw := _ld_lw(r)
-	var stp := lw * 0.94
-	var half := stp * (n - 1) * 0.5
-	var lo := LAND_EDGE + half + lw * 0.44
-	var hi := _ld_w0() - LAND_EDGE - half - lw * 0.44
-	var cx := clampf(c.x, lo, hi) if lo <= hi else _ld_w0() * 0.5
-	var off := absf(float(i) - (n - 1) * 0.5)
-	return Vector2(cx - half + i * stp, c.y + (off * lw * 0.1 if n >= 3 else 0.0))
+# her spot for stop i of row r (ExpLand.spot): [x, y, width in her picture; clearings passed in, out]
+func _ld_spot(r: int, i: int) -> Array:
+	return ExpLand.spot(r, i, _ld_n(r))
 
-# where he stands at a stop: in front of its landmark, a little to the right
+# a landmark's width at stop i of row r: smaller up the path (her perspective), a little smaller in a full row
+func _ld_lw(r: int, i: int = 0) -> float:
+	var n := _ld_n(r) if r < Runs.STEPS else 1
+	var z: float = Vector3(_ld_spot(r, i)[0]).z
+	return LAND_LM_W * (0.62 + 0.38 * clampf(z / 300.0, 0.4, 1.0)) * (0.86 if n >= 4 else (0.92 if n == 3 else 1.0))
+
+# stop i of n in row r: on its own spot of her picture (a clearing, or the grass beside the path), kept on the page
+func _ld_row_pos(r: int, i: int, _n: int) -> Vector2:
+	var c := _ld_px(Vector3(_ld_spot(r, i)[0]))
+	var half := _ld_lw(r, i) * 0.46
+	return Vector2(clampf(c.x, LAND_EDGE + half, maxf(_ld_w0() - LAND_EDGE - half, LAND_EDGE + half)), c.y)
+
+# where he stands at a stop: in front of its landmark (below it), so he never covers the stop beside it
 func _ld_stand_at(r: int, i: int) -> Vector2:
-	var lw := _ld_lw(r) * (1.5 if r >= Runs.STEPS else 1.0)
-	return _ppos(r, i) + Vector2(lw * 0.36, lw * 0.16)
+	var lw := _ld_lw(r, i) * (1.5 if r >= Runs.STEPS else 1.0)
+	return _ppos(r, i) + Vector2(lw * 0.06, lw * 0.3)
 
 # the bottom of the top strip, on the page
 func _ld_head() -> float:
@@ -2467,8 +2470,9 @@ func _ld_choices() -> Array:
 	var step := int(run.get("step", 0))
 	if step >= Runs.STEPS:
 		return out
+	var stone := Runs.on_stone(run) >= 0   # (left on a stone, by a crash or an old save: its stops are beside him, no hops needed)
 	for j in Runs.links(run):
-		if not Runs.route_to(run, int(j)).is_empty():
+		if stone or not Runs.route_to(run, int(j)).is_empty():
 			out.append([step + 1, int(j), false])
 	var s := Runs.slip_of(run, step)
 	if not s.is_empty() and Runs.on_stone(run) < 0:
@@ -2482,11 +2486,8 @@ func _ld_choices() -> Array:
 func _ld_route(r0: int, i0: int, r1: int, i1: int, a: Vector2 = Vector2.INF, b: Vector2 = Vector2.INF) -> PackedVector2Array:
 	var pts := PackedVector2Array()
 	pts.append(_ppos(r0, i0) if a == Vector2.INF else a)
-	for g in range(r0, r1):
-		if g > r0:
-			pts.append(_ld_px(ExpLand.row_spot(g)))
-		for c in ExpLand.gap_spots(g):
-			pts.append(_ld_px(c))
+	for c in ExpLand.between(_ld_spot(r0, i0), _ld_spot(r1, i1)):
+		pts.append(_ld_px(c))
 	pts.append(_ppos(r1, i1) if b == Vector2.INF else b)
 	return ExpLand.spline(pts)
 
@@ -2569,7 +2570,7 @@ func _ld_draw() -> void:
 				state = "open"
 			elif r == step + 1:
 				state = "shut"   # not on his way from where he stands
-			_ld_draw_stop(_ppos(r, i), r, String(m[r][i].get("k", "fight")), state, Runs.rage_at(run, r, i), open.has(key) and bool(open[key][2]))
+			_ld_draw_stop(_ppos(r, i), r, i, String(m[r][i].get("k", "fight")), state, Runs.rage_at(run, r, i), open.has(key) and bool(open[key][2]))
 	# her mist drifts over the land (when painted)
 	if _ld.mist != null:
 		var mw := pw
@@ -2599,11 +2600,11 @@ func _ld_draw() -> void:
 	_map.draw_texture_rect(_ld.rover, Rect2(-rw * 0.5, -rh * 0.9, rw, rh), false)
 	_map.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
-func _ld_draw_stop(p: Vector2, r: int, kind: String, state: String, rage: bool, slip: bool) -> void:
+func _ld_draw_stop(p: Vector2, r: int, i: int, kind: String, state: String, rage: bool, slip: bool) -> void:
 	var lk := "rage" if kind == "fight" and rage else kind
 	var col: Color = RED_GLOW if lk == "rage" else Runs.KINDS.get(kind, Runs.KINDS["fight"]).col
 	var boss := kind == "boss"
-	var lw := _ld_lw(r) * (1.5 if boss else (1.12 if kind == "champ" else 1.0))
+	var lw := _ld_lw(r, i) * (1.5 if boss else (1.12 if kind == "champ" else 1.0))
 	var tx := _ld.landmark(lk)
 	var breathe := 0.5 + 0.5 * sin(_t * 2.8 + p.x * 0.02)
 	var mod := Color.WHITE
@@ -2667,8 +2668,8 @@ func _ld_input(at: Vector2) -> void:
 	var best := Vector2i(-1, -1)
 	var bd := 1e9
 	for r in m.size():
-		var lw := _ld_lw(r) * (1.5 if r >= Runs.STEPS else 1.0)
 		for i in m[r].size():
+			var lw := _ld_lw(r, i) * (1.5 if r >= Runs.STEPS else 1.0)
 			var dd := at.distance_to(_ppos(r, i) + Vector2(0, -lw * 0.14))
 			if dd < lw * 0.5 and dd < bd:
 				bd = dd

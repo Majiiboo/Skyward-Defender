@@ -1137,6 +1137,12 @@ func _run_page(page: Node) -> void:
 		if not fails.is_empty():
 			_end_case()
 		return
+	if page.get("_ld") != null and not _run_seen.has("stone"):   # THE LANDED MAP left on a stone (a crash mid-hop, an old save): he must still have somewhere to go
+		_run_seen.append("stone")
+		_ld_stone_check(page, run)
+		if not fails.is_empty():
+			_end_case()
+			return
 	var kinds: Array = Runs.nodes(run, int(run.get("step", 0)))
 	# straight up his own lane (the standard lane from the pad) unless a kind not yet seen is on offer
 	var own := 1 if int(run.get("step", 0)) == 0 else int(run.get("at", 0))
@@ -1179,6 +1185,31 @@ func _run_page(page: Node) -> void:
 	_expect(int(r2.get("step", -1)) == step0 + 1, "the %s stop did not move the run on (step %d -> %d)" % [kind, step0, int(r2.get("step", -1))])
 	if not fails.is_empty():
 		_end_case()
+
+# every stepping stone of the next gap he could stand on (run.on set, run.to not): the landed map offers a stop
+func _ld_stone_check(page: Node, run: Dictionary) -> void:
+	var real: Dictionary = page.run
+	var busy: bool = page._busy
+	var landing: bool = page._landing
+	page._busy = false
+	page._landing = false
+	var tried := 0
+	for k in Runs.SLOTS:
+		var r := run.duplicate(true)
+		r.erase("to")
+		r["on"] = k
+		if Runs.links(r).is_empty():
+			continue   # (no stone in that slot)
+		tried += 1
+		page.run = r
+		var cs: Array = page._ld_choices()
+		_expect(not cs.is_empty(), "the landed map left on stone %d offers no stop (crash mid-hop: the run would be stuck)" % k)
+		for ch in cs:
+			_expect(Runs.links(r).has(int(ch[1])), "the landed map on stone %d offers a stop it does not reach (%d)" % [k, int(ch[1])])
+	page.run = real
+	page._busy = busy
+	page._landing = landing
+	notes.append("landed map on a stone: %d stone(s) checked, each offers a stop" % tried)
 
 func _run_done(d: Dictionary) -> void:
 	var run: Dictionary = c.get("run_final", {})

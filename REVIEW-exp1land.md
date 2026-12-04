@@ -88,3 +88,25 @@ stations are meant differently, e.g. "trader" for the supply cache, it is one li
 - Sound: the landing and the travel use the existing tap / upgrade sounds; nobody has listened.
 - The 3-4 wide rows near the top crowd the boss a little; the hero standing beside a stop can cover the stop
   next to it.
+
+## Fixed after review (2026-12-04)
+
+1. **A run could get stuck on the landed map.** If the game died during an Expedition 1 fight (or an old board
+   save stopped mid-hop), he came back standing on a stepping stone right beside the stop he had left. The map
+   then offered nothing, tapping that stop said "Not on your way", and there was no retreat or slipstream:
+   the run could not move. Now, on a stone, every stop that stone reaches is offered (run_map.gd
+   `_ld_choices`); travelling there writes no hops and the stop opens as usual. modes_check checks it on the
+   real page: every stone of the next gap, each must offer at least one stop it really reaches.
+2. **Rows of 3 or 4 overlapped and stood in the water.** Each row now owns two clearings of her path and two
+   grass spots beside them (exp_land.gd ROW_SPOTS, measured on her picture with a 50 px grid laid over it,
+   all clear of the streams); a row of n takes n of them (PICKS; one stop still stands on the middle clearing).
+   Landmarks in a row of 3 are 8% smaller, of 4 14% smaller. Her empty left-hand clearings are used now.
+   The rover still drives her painted path: from clearing to clearing in order, stepping off it where nearest
+   for a grass spot (no turning back). The top row stays clear of the boss and the header.
+3. **He covered the stop beside him.** He now stands in front of (below) his own landmark.
+
+Pictures (captures_review/exp1land/, git-excluded): s8_bot_960 and s8_top_960 (rows 3/4/3/3), s6_step1_960
+(a row of four, standing on it), s8_step2_1040 (standing on the left grass spot of a row of four).
+Not checked: a phone; a crash by hand (the stuck case is checked by modes_check, not by killing the game).
+An old board save left on a DEAD-END stone (only possible by hopping by hand on the board before this build)
+still has no way on: the landed map has no retreat button.
