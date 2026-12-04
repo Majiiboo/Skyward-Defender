@@ -2104,38 +2104,42 @@ func _paint_roster_clean() -> void:
 	# first six, each under the other hero of his element, so a column is an element. A little smaller
 	# than the single row was (52 px), so both rows take about the height one row and its gap took.
 	var rk := 0.9   # the faces, against the old 58 px row
+	var framed := Heroes.frame_tex("common") != null   # Luna's rarity frames (2026-12-04): square tiles, a little bigger
 	var row := GridContainer.new()
 	row.columns = 6
-	row.add_theme_constant_override("h_separation", 14)
+	row.add_theme_constant_override("h_separation", 8 if framed else 14)
 	row.add_theme_constant_override("v_separation", 4)
 	row.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	for hid in Heroes.ORDER:
 		var id := String(hid)
 		var b := Button.new()
-		b.custom_minimum_size = Vector2(58, 58) * rk
+		b.custom_minimum_size = Vector2(FRAME_PX, FRAME_PX) if framed else Vector2(58, 58) * rk
 		b.tooltip_text = String(Heroes.ROSTER[id].name)
 		for st in ["normal", "hover", "pressed", "focus"]:
 			b.add_theme_stylebox_override(st, StyleBoxEmpty.new())
-		b.draw.connect(func():
-			# read at draw time, so the same button shows a change (on duty, looked at, unlocked, ascended)
-			var own: bool = Heroes.owned(hero, id)
-			var duty: bool = id == _hero_id()
-			var looking: bool = id == _view_id and not duty
-			var gc: Color = Heroes.rarity_color(id)   # his RARITY frame (how rare he is to find; not his stars)
-			var face: Texture2D = _hero_portrait(id)
-			b.set_meta("face", face)   # held by the button: a picture nobody holds is freed before it is drawn
-			var c := b.size * 0.5
-			b.draw_circle(c, 28.0 * rk, Color(0.086, 0.141, 0.239))
-			if face != null:
-				var g_locked: bool = (not own) and Heroes.gift_locked(_read(), id)   # (the save read once a face, not twice: night round 6)
-				_round_face(b, face, c, 25.5 * rk, 1.0 if own else (0.9 if g_locked else 0.35), Color(0.03, 0.05, 0.1) if g_locked else Heroes.tint(id))   # the hero the first boss gives stands as a dark shape until then
-			b.draw_arc(c, 27.0 * rk, 0.0, TAU, 48, UIKit.CYAN if duty else (Color.WHITE if looking else Color(gc, 0.9 if own else 0.4)), 3.0 if duty or looking else 2.2, true)
-			var fill: float = 0.0 if own else Heroes.unlock_fill(hero, id)
-			if fill > 0.0:   # THE SHARD BAR on his ring (plan section 7): gold, filling clockwise from the top
-				b.draw_arc(c, 27.0 * rk, -PI * 0.5, -PI * 0.5 + TAU * fill, maxi(int(48.0 * fill), 4), UIKit.GOLD, 3.0, true)
-			if not own:   # a padlock
-				b.draw_arc(c + Vector2(0, -4), 6.0, PI, TAU, 12, Color.WHITE, 2.4, true)
-				b.draw_rect(Rect2(c + Vector2(-8, -3), Vector2(16, 12)), Color.WHITE))
+		if framed:
+			b.draw.connect(func(): _draw_framed_face(b, id))
+		else:
+			b.draw.connect(func():
+				# read at draw time, so the same button shows a change (on duty, looked at, unlocked, ascended)
+				var own: bool = Heroes.owned(hero, id)
+				var duty: bool = id == _hero_id()
+				var looking: bool = id == _view_id and not duty
+				var gc: Color = Heroes.rarity_color(id)   # his RARITY frame (how rare he is to find; not his stars)
+				var face: Texture2D = _hero_portrait(id)
+				b.set_meta("face", face)   # held by the button: a picture nobody holds is freed before it is drawn
+				var c := b.size * 0.5
+				b.draw_circle(c, 28.0 * rk, Color(0.086, 0.141, 0.239))
+				if face != null:
+					var g_locked: bool = (not own) and Heroes.gift_locked(_read(), id)   # (the save read once a face, not twice: night round 6)
+					_round_face(b, face, c, 25.5 * rk, 1.0 if own else (0.9 if g_locked else 0.35), Color(0.03, 0.05, 0.1) if g_locked else Heroes.tint(id))   # the hero the first boss gives stands as a dark shape until then
+				b.draw_arc(c, 27.0 * rk, 0.0, TAU, 48, UIKit.CYAN if duty else (Color.WHITE if looking else Color(gc, 0.9 if own else 0.4)), 3.0 if duty or looking else 2.2, true)
+				var fill: float = 0.0 if own else Heroes.unlock_fill(hero, id)
+				if fill > 0.0:   # THE SHARD BAR on his ring (plan section 7): gold, filling clockwise from the top
+					b.draw_arc(c, 27.0 * rk, -PI * 0.5, -PI * 0.5 + TAU * fill, maxi(int(48.0 * fill), 4), UIKit.GOLD, 3.0, true)
+				if not own:   # a padlock
+					b.draw_arc(c + Vector2(0, -4), 6.0, PI, TAU, 12, Color.WHITE, 2.4, true)
+					b.draw_rect(Rect2(c + Vector2(-8, -3), Vector2(16, 12)), Color.WHITE))
 		var tap := id
 		b.pressed.connect(func(): _tap_hero(tap))
 		UIKit.press_fx(b)
@@ -2172,6 +2176,64 @@ func _round_face(ci: CanvasItem, tex: Texture2D, c: Vector2, r: float, alpha: fl
 		pts.append(c + d * r)
 		uvs.append((sq.position + (d * 0.5 + Vector2(0.5, 0.5)) * sq.size) / bs)
 	ci.draw_colored_polygon(pts, Color(tint.r, tint.g, tint.b, alpha), uvs, base)   # tint: a borrowed face in the new hero s colour (Heroes.tint)
+
+# THE ROSTER WITH LUNA'S RARITY FRAMES (2026-12-04; icons/hero_frame_<rarity>.png, tools/cut_beacons.gd): a square
+# portrait in the frame's clear centre (FRAME_HOLE of its side, the face a little bigger so it runs under the metal),
+# then her frame over it. The hero on duty: a cyan edge round the tile, the one you look at: white. The shard bar sits
+# along the bottom of the window. A rarity Luna has not painted (Legendary) gets a plain stand-in border of its colour.
+const FRAME_PX := 60.0
+const FRAME_HOLE := Vector2(0.162, 0.838)
+func _draw_framed_face(b: Button, id: String) -> void:
+	var own: bool = Heroes.owned(hero, id)
+	var duty: bool = id == _hero_id()
+	var looking: bool = id == _view_id and not duty
+	var face: Texture2D = _hero_portrait(id)
+	b.set_meta("face", face)   # held by the button: a picture nobody holds is freed before it is drawn
+	var s: float = minf(b.size.x, b.size.y)
+	var o := (b.size - Vector2(s, s)) * 0.5
+	var h0: float = s * FRAME_HOLE.x
+	var h1: float = s * FRAME_HOLE.y
+	var win := Rect2(o + Vector2(h0, h0) - Vector2(2, 2), Vector2(h1 - h0, h1 - h0) + Vector2(4, 4))
+	b.draw_rect(win, Color(0.086, 0.141, 0.239))
+	if face != null:
+		var g_locked: bool = (not own) and Heroes.gift_locked(_read(), id)
+		_square_face(b, face, win, 1.0 if own else (0.9 if g_locked else 0.35), Color(0.03, 0.05, 0.1) if g_locked else Heroes.tint(id))
+	var ft: Texture2D = Heroes.frame_tex(Heroes.rarity_key(id))
+	var dim := Color.WHITE if own else Color(0.62, 0.64, 0.7)
+	if ft != null:
+		b.draw_texture_rect(ft, Rect2(o, Vector2(s, s)), false, dim)
+	else:   # (not painted yet: a band of dark metal with her colour on its two edges)
+		var gc: Color = Heroes.rarity_color(id) * dim
+		var band := Color(0.11, 0.12, 0.15) * dim
+		b.draw_rect(Rect2(o, Vector2(s, h0)), band)
+		b.draw_rect(Rect2(o + Vector2(0, h1), Vector2(s, s - h1)), band)
+		b.draw_rect(Rect2(o + Vector2(0, h0), Vector2(h0, h1 - h0)), band)
+		b.draw_rect(Rect2(o + Vector2(h1, h0), Vector2(s - h1, h1 - h0)), band)
+		b.draw_rect(Rect2(o + Vector2(1.5, 1.5), Vector2(s - 3, s - 3)), Color(gc, 0.9), false, 2.0)
+		b.draw_rect(Rect2(o + Vector2(h0, h0), Vector2(h1 - h0, h1 - h0)), Color(gc, 0.9), false, 1.5)
+	if duty or looking:
+		b.draw_rect(Rect2(o - Vector2(1, 1), Vector2(s + 2, s + 2)), UIKit.CYAN if duty else Color.WHITE, false, 2.5)
+	var fill: float = 0.0 if own else Heroes.unlock_fill(hero, id)
+	if fill > 0.0:   # THE SHARD BAR (plan section 7): gold, along the bottom of the window
+		var bar := Rect2(o + Vector2(h0 + 2, h1 - 6), Vector2(h1 - h0 - 4, 4))
+		b.draw_rect(bar, Color(0, 0, 0, 0.7))
+		b.draw_rect(Rect2(bar.position, Vector2(bar.size.x * fill, bar.size.y)), UIKit.GOLD)
+	if not own:   # a padlock
+		var c := o + Vector2(s, s) * 0.5 + Vector2(0, -2)
+		b.draw_arc(c + Vector2(0, -4), 6.0, PI, TAU, 12, Color.WHITE, 2.4, true)
+		b.draw_rect(Rect2(c + Vector2(-8, -3), Vector2(16, 12)), Color.WHITE)
+
+# the same head-and-shoulders square as _round_face, laid in a square
+func _square_face(ci: CanvasItem, tex: Texture2D, r: Rect2, alpha: float, tint: Color = Color.WHITE) -> void:
+	var base: Texture2D = tex
+	var reg := Rect2(Vector2.ZERO, tex.get_size())
+	if tex is AtlasTexture:
+		base = (tex as AtlasTexture).atlas
+		reg = (tex as AtlasTexture).region
+	var side: float = minf(reg.size.x, reg.size.y)
+	var s2: float = side * FACE_ZOOM
+	var sq := Rect2(reg.position.x + reg.size.x * 0.5 - s2 * 0.5, reg.position.y + side - s2, s2, s2)
+	ci.draw_texture_rect_region(base, r, sq, Color(tint.r, tint.g, tint.b, alpha))
 
 # Luna's portrait when it exists, else his weapon picture as a stand-in
 # the portraits kept for the run by what picks them (night round 6): the 12 roster faces loaded their

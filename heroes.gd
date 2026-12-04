@@ -458,6 +458,10 @@ static func rarity_name(id: String) -> String:
 static func rarity_color(id: String) -> Color:
 	return RARITIES[rarity(id) - 1].color
 
+# Luna's rarity frame for the roster (icons/hero_frame_<rarity key>.png, tools/cut_beacons.gd); null = not painted yet
+static func frame_tex(key: String) -> Texture2D:
+	return UIKit.ic("hero_frame_" + key)
+
 # the star he arrives at when he joins (Rare and Epic 2, Legendary 3)
 static func arrive_star(id: String) -> int:
 	return int(RARITIES[rarity(id) - 1].arrive)

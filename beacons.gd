@@ -64,7 +64,7 @@ static func have(save: Dictionary, kind: String = "beacon") -> int:
 static func name_of(kind: String) -> String:
 	return Materials.name_of(kind)
 
-# the beacon's picture: Luna's icons/beacon_recruit.png once painted (brief 2), else a stand-in
+# the beacon's picture: Luna's icons/beacon_recruit.png (brief 2, cut by tools/cut_beacons.gd), else a stand-in
 static func icon() -> Texture2D:
 	return UIKit.ic("beacon_recruit", "ic_token")
 

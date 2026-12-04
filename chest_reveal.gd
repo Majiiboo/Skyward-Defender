@@ -16,7 +16,8 @@ extends RefCounted
 #           "free" (the free open: the card wears a small FREE tag), "crystals" (a crystal flies in and
 #           becomes the card). It only changes what the unlock beat shows.
 #           "beacon" (a Recruit Beacon, beacons.gd: no card goes in; with "badge": "beacon" the beacon's picture
-#           stands over the lock until Luna's own beacon opening is painted).
+#           stands over the lock until Luna's own beacon opening is painted; with icons/beacon_closed + beacon_open
+#           her beacon stands in place of the pod and opens with its beam, the cards wear icons/beacon_card_back).
 #
 # WHAT PLAYS (REVIEW-pods.md, 2026-12-01; Rudy: "not just a list... cards that come up in a stacked
 # order, one after the other, and when something rare comes an animation showing off what you unlocked"):
@@ -90,6 +91,21 @@ static func unlock_len(tier: String, again: bool = false, lite: bool = false) ->
 # the Keycard that opens a pod of that tier (the large cut if it is there, else the small icon)
 static func key_tex(tier: String) -> Texture2D:
 	return UIKit.ic("keycard_" + tier, "key_l" if tier == "l" else ("mat_key_" + tier))
+
+# LUNA'S BEACON OPENING (2026-12-04, tools/cut_beacons.gd): her closed beacon and the same beacon open with its beam,
+# both on one 512 canvas, NOT cropped. Her two pictures are not the same size: BCN_* line their bodies up (measured
+# on the cut pictures: the body's middle and the top of its bottom band; the open one's body is BCN_OPEN_K smaller).
+const BCN_CLOSED_AT := Vector2(0.499, 0.665)
+const BCN_OPEN_AT := Vector2(0.511, 0.655)
+const BCN_OPEN_K := 1.342
+const BCN_SIZE := 1.2      # the closed picture against the pod's size
+const BCN_BACK_EDGE := Color(0.45, 0.85, 1.0)   # the edge of a beacon's card back (her star's light)
+static func beacon_tex(open: bool) -> Texture2D:
+	return UIKit.ic("beacon_open" if open else "beacon_closed")
+
+# the card back of a beacon opening (null: not painted, the pod's back is used)
+static func beacon_back() -> Texture2D:
+	return UIKit.ic("beacon_card_back")
 
 # kept for older callers and the smoke check: these live in Rewards now
 static func icon_of(item: Dictionary) -> Texture2D:
@@ -249,6 +265,7 @@ class Opening extends Control:
 	var dust_t := -1.0
 	var is_again := false     # opened by "Open another"
 	var paid := "key"         # "key" / "free" / "crystals" (opts "paid")
+	var bart: Control         # Luna's beacon itself in place of the pod (a beacon opening, once she painted it; _draw_bart)
 	var key_n := 1            # how many cards go in (Open 10: a fan of three stands for the ten)
 	var key_pic: Texture2D
 	var gem_pic: Texture2D
@@ -349,6 +366,13 @@ class Opening extends Control:
 			paid = "key"
 		key_n = 3 if count > 1 else 1
 		key_pic = null if paid == "beacon" else ChestReveal.key_tex(tier)   # (a Recruit Beacon: no card goes in, the beacon badge stands over the lock)
+		if paid == "beacon" and ChestReveal.beacon_tex(false) != null and ChestReveal.beacon_tex(true) != null:
+			pod.visible = false   # (it still keeps the places: the beacon stands where it would)
+			bart = Control.new()
+			bart.name = "BeaconArt"
+			bart.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			bart.draw.connect(_draw_bart)
+			add_child(bart)
 		gem_pic = UIKit.ic("ic_crystal", "crystal")
 		keyfx = Control.new()
 		keyfx.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -376,7 +400,7 @@ class Opening extends Control:
 			star.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			star.draw.connect(func(): _draw_star(star))
 			add_child(star)
-		elif String(opts.get("badge", "")) == "beacon":
+		elif String(opts.get("badge", "")) == "beacon" and bart == null:   # (Luna's beacon stands there itself)
 			var bcn := Control.new()
 			bcn.name = "Beacon"
 			bcn.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -550,21 +574,25 @@ class Opening extends Control:
 		back.name = "Back"
 		back.set_anchors_preset(Control.PRESET_FULL_RECT)
 		back.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var bs := UIKit.box(Color(col.r * 0.14 + 0.03, col.g * 0.14 + 0.05, col.b * 0.14 + 0.09, 1.0), Color(col, 0.85), 22, 3)
+		var bcol: Color = ChestReveal.BCN_BACK_EDGE if paid == "beacon" and ChestReveal.beacon_back() != null else col   # (a beacon's card: her dark metal back, a cyan edge like its light)
+		var bs := UIKit.box(Color(0.04, 0.05, 0.07, 1.0) if bcol != col else Color(col.r * 0.14 + 0.03, col.g * 0.14 + 0.05, col.b * 0.14 + 0.09, 1.0), Color(bcol, 0.85), 22, 3)
 		bs.set_content_margin_all(3)
-		Rewards.lift(bs, col, 10)
+		Rewards.lift(bs, bcol, 10)
 		back.add_theme_stylebox_override("panel", bs)
 		var bsheen := Rewards.Sheen.new()
-		bsheen.top = Color(col.lightened(0.2), 0.26)
+		bsheen.top = Color(bcol.lightened(0.2), 0.26 if bcol == col else 0.1)
 		bsheen.bot = Color(0, 0, 0, 0.25)
 		bsheen.radius = 19.0
 		bsheen.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		back.add_child(bsheen)
 		var mark := TextureRect.new()   # the pod's own picture, dimmed, as the card back
 		var own_back: Texture2D = UIKit.ic("card_back_%s" % tier)   # Luna's card back for this pod (2026-12-01): the whole card
+		var sq_back: Texture2D = ChestReveal.beacon_back() if paid == "beacon" else null   # a beacon's hero card back: square, kept square
+		if sq_back != null:
+			own_back = sq_back
 		mark.texture = own_back if own_back != null else UIKit.ic("chest2_%s_closed" % tier, "ic_chest_%s" % tier)
 		mark.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		mark.stretch_mode = TextureRect.STRETCH_SCALE if own_back != null else TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		mark.stretch_mode = TextureRect.STRETCH_SCALE if own_back != null and sq_back == null else TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		mark.modulate = Color(1, 1, 1, 1.0 if own_back != null else 0.34)
 		mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var mm := MarginContainer.new()
@@ -815,6 +843,8 @@ class Opening extends Control:
 		fx.queue_redraw()
 		keyfx.queue_redraw()
 		over.queue_redraw()
+		if bart != null:
+			bart.queue_redraw()
 		_apply_tag()
 		var star := get_node_or_null("Star") as Control
 		if star != null:
@@ -1024,7 +1054,30 @@ class Opening extends Control:
 		rays.modulate.a = (_ka() * 0.45 + ko * 0.55) * lerpf(1.0, 0.6, km)
 
 	func _core() -> Vector2:
+		if bart != null:   # Luna's beacon: the cards come out of the crystal under her beam
+			return _bcn_at() + Vector2(0, -0.342 * _bcn_s())
 		return pod.position + pod.core_at() * pod.scale
+
+	# Luna's beacon (bart): where its body's middle stands (the pod's middle), and the closed picture's size
+	func _bcn_at() -> Vector2:
+		return pod.position + pod.size * pod.scale * 0.5 + Vector2(0, 0.05 * _bcn_s())
+
+	func _bcn_s() -> float:
+		return ps0 * ChestReveal.BCN_SIZE * pod.scale.x
+
+	# the closed beacon until the opening, then (in a flash) the open one with its beam; both lined up on the body
+	func _draw_bart() -> void:
+		var b := _bcn_at()
+		var s := _bcn_s()
+		var a_in: float = clampf(t / T_DROP * 3.0, 0.0, 1.0)
+		var ko: float = clampf((t - T_DROP - t_lock) / 0.12, 0.0, 1.0)
+		if ko < 1.0:
+			var tc := ChestReveal.beacon_tex(false)
+			bart.draw_texture_rect(tc, Rect2(b - ChestReveal.BCN_CLOSED_AT * s, Vector2(s, s)), false, Color(1, 1, 1, a_in * (1.0 - ko)))
+		if ko > 0.0:
+			var so: float = s * ChestReveal.BCN_OPEN_K
+			var to := ChestReveal.beacon_tex(true)
+			bart.draw_texture_rect(to, Rect2(b - ChestReveal.BCN_OPEN_AT * so, Vector2(so, so)), false, Color(1, 1, 1, ko))
 
 	# ------------------------------------------------------------------ the unlock beat (the keycard)
 	# 0..1 through the beat (0 until the pod has landed, 1 from the moment the halves part)
@@ -1173,6 +1226,8 @@ class Opening extends Control:
 
 	# over the card: the lock light itself, where HomeProp's row says: a ring (today's lock ring) or a small bar
 	func _draw_over() -> void:
+		if bart != null:   # (Luna's beacon has its own light: no lock light)
+			return
 		var la := _light_a()
 		if la <= 0.0:
 			return
@@ -1217,6 +1272,18 @@ class Opening extends Control:
 	# mouth as the card goes in, the flash of a crystal becoming a card, and on "accepted" a ring running
 	# out from the lock with light along the seam (Legendary: a second, wider ring)
 	func _draw_unlock_light(open_at: float) -> void:
+		if bart != null:   # Luna's beacon: its dome wakes (a glow that grows as the beat runs), then a ring as it opens
+			var dome: Vector2 = _bcn_at() + Vector2(0, -0.415 * _bcn_s())
+			var fade_b: float = 1.0 - clampf((t - open_at) / 0.25, 0.0, 1.0)
+			var kb: float = _ka() if not lite else _uk()
+			if fade_b > 0.0 and t > T_DROP:
+				var r0: float = _bcn_s() * 0.09 * (1.0 + 0.06 * sin(real_t * 7.0))
+				for g in 5:
+					fx.draw_circle(dome, r0 * (0.8 + 0.6 * g) * (1.0 + kb), Color(0.45, 0.95, 1.0, (0.05 + 0.08 * kb) * fade_b))
+			var kr: float = clampf((t - open_at) / 0.45, 0.0, 1.0)
+			if kr > 0.0 and kr < 1.0 and not lite:
+				fx.draw_arc(dome, _bcn_s() * (0.1 + 0.6 * (1.0 - pow(1.0 - kr, 2.0))), 0.0, TAU, 48, Color(0.6, 1.0, 1.0, 0.8 * (1.0 - kr)), 3.0 - 1.5 * kr, true)
+			return
 		var la := _light_a()
 		if la <= 0.0:
 			return
@@ -1299,7 +1366,9 @@ class Opening extends Control:
 		if dust_t >= 0.0 and real_t - dust_t < 0.45:
 			var dk: float = (real_t - dust_t) / 0.45
 			var foot: Vector2 = pod.position + Vector2(pod.size.x * 0.5, pod.size.y * 0.86) * pod.scale
-			if pod.is_pod2():
+			if bart != null:
+				foot = _bcn_at() + Vector2(0, 0.26 * _bcn_s())
+			elif pod.is_pod2():
 				foot = pod.position + Vector2(pod.slot().at) * pod.scale
 			fx.draw_set_transform(foot, 0.0, Vector2(1.0, 0.22))
 			fx.draw_arc(Vector2.ZERO, ps0 * (0.3 + 0.5 * dk), 0.0, TAU, 40, Color(col.lightened(0.5), 0.5 * (1.0 - dk)), 3.0, true)
