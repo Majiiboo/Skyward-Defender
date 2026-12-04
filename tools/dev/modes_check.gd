@@ -176,7 +176,7 @@ func _build() -> void:
 func _kit(su: int, hero: String = "rook", cls: String = "", plus: int = 0) -> Dictionary:
 	var n := clampi(su + plus, 1, 60)
 	var hl := clampi(n, 1, 60)
-	var star := clampi(int(ceil(hl / 10.0)), Heroes.grade(hero), Gates.MAX_STAR)
+	var star := clampi(int(ceil(hl / 10.0)), Heroes.arrive_star(hero), Gates.MAX_STAR)
 	var wcap := int(Arsenal.CAPS[clampi(star, 1, Arsenal.CAPS.size()) - 1])
 	var wl := clampi(n / 2 + 1, 1, mini(wcap, GearData.MAX_LEVEL))
 	if cls == "" or not Arsenal.classes(hero).has(cls):
@@ -191,7 +191,7 @@ func _kit(su: int, hero: String = "rook", cls: String = "", plus: int = 0) -> Di
 	var d := {"selected_stage": clampi(su, 1, StageData.MAX_STAGE), "selected_elite": false, "stage_unlocked": su, "coins": 1000, "crystals": 100,
 		"energy": 30, "energy_t": Time.get_unix_time_from_system(), "auto_play": true, "areas_briefed": briefed,
 		"pilot_xp": Turrets.xp_for_level(clampi(roundi(n * 0.55) + 1, 1, 60)) if n > 1 else 0,
-		"hero": {"selected": hero, "owned": owned, "levels": {hero: hl}, "def": {hero: 1}, "tiers": {hero: maxi(star - Heroes.grade(hero) + 1, 1)}, "shards": {}, "wing": "", "ability": {}},
+		"hero": {"selected": hero, "owned": owned, "levels": {hero: hl}, "def": {hero: 1}, "tiers": {hero: maxi(star - Heroes.arrive_star(hero) + 1, 1)}, "shards": {}, "wing": "", "ability": {}},
 		"arsenal": {hero: {"equipped": cls, "owned": [cls], "levels": {cls: wl}}}, "one_weapon": true}
 	var slots: Array = ["", "", "", ""]
 	var levels := {}

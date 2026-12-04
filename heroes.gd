@@ -1,7 +1,7 @@
 class_name Heroes
 extends RefCounted
 # HEROES (Rudy, 2026-11-05; DESIGN-heroes.md): the player collects complete characters
-# instead of armour pieces. A hero is RATED by a star GRADE (1 Common ... 5 Mythic), has an
+# instead of armour pieces. A hero has a RARITY (how rare he is to find: Common .. Legendary), an
 # ELEMENT (what he shoots: strong or weak against enemy families), a signature weapon (the
 # one gear slot that stays), a passive, a LEVEL (coins) and a TIER (shards: his evolved
 # looks). Heroes are BOUGHT, not handed out by stage: coins + parts ("elements": Alloy,
@@ -33,26 +33,32 @@ const FAMILIES := [
 const WEAK_MULT := 1.20     # (was 1.35 until 2026-12-01. Rudy: the right element is "a little bit of a boost"; a favourite hero who is levelled enough must still win everywhere)
 const RESIST_MULT := 0.90   # (was 0.75: best against worst element was 1.8x, now a third)
 
-# the star grades (Rudy): a rating, shown as stars; a higher grade is a stronger hero
-const GRADES := [
-	{"name": "Common",    "color": Color(0.72, 0.78, 0.88), "mult": 1.0},
-	{"name": "Uncommon",  "color": Color(0.45, 0.95, 0.5),  "mult": 1.0},
-	{"name": "Rare",      "color": Color(0.25, 0.75, 1.0),  "mult": 1.0},
-	{"name": "Epic",      "color": Color(0.71, 0.55, 1.0),  "mult": 1.0},
-	{"name": "Legendary", "color": Color(1.0, 0.8, 0.3),    "mult": 1.0},
+# RARITY AND STARS APART (HERO-PROGRESSION-PLAN.md sections 3, 4, 12; Rudy approved 2026-12-03).
+# RARITY = how rare a hero is to FIND. Fixed per hero (ROSTER "rarity" 1..5), never changes. Shown as
+# the colour of his roster ring and a chip on his page ("Rare hero"); never on the star ladder.
+# A rarer hero ARRIVES a little further up the star ladder ("arrive": Rare and Epic at 2 stars,
+# Legendary at 3; he still starts at Lv.1) and has a small EDGE to attack and health that is biggest
+# when he arrives and falls in a straight line to red 5 ("edge" = [at his arrive star, at red 5]).
+# "slots" = the hero chip slots he arrives with (hero chips are build step 6; kept here for it).
+const RARITIES := [
+	{"key": "common",    "name": "Common",    "color": Color(0.72, 0.78, 0.88), "arrive": 1, "edge": [0.0, 0.0],   "slots": 1},
+	{"key": "uncommon",  "name": "Uncommon",  "color": Color(0.45, 0.95, 0.5),  "arrive": 1, "edge": [0.04, 0.01], "slots": 1},
+	{"key": "rare",      "name": "Rare",      "color": Color(0.25, 0.75, 1.0),  "arrive": 2, "edge": [0.07, 0.02], "slots": 1},
+	{"key": "epic",      "name": "Epic",      "color": Color(0.71, 0.55, 1.0),  "arrive": 2, "edge": [0.11, 0.04], "slots": 2},
+	{"key": "legendary", "name": "Legendary", "color": Color(1.0, 0.8, 0.3),    "arrive": 3, "edge": [0.13, 0.05], "slots": 2},
 ]
-# ASCEND (Rudy's go-ahead, 2026-11-10; mock-up claude.ai/artifact/S9RA3rB68rTmrkZ6GHKyrK): the grade
-# is no longer a fixed rating with its own multiplier. It is the RARITY STEP a hero STARTS on, on
-# the one ladder every hero climbs (Gates: Common, Uncommon, Rare, Epic, Legendary, Mythic I-V), so
-# a Common can reach the top and a rarer hero simply starts ahead. tier() = the steps he has
-# ascended + his start. Each step still raises the level cap by 10 and the power (Gates), and the
-# named steps unlock a hero power-up:
-#   Uncommon   his passive x1.5          Rare       +1 free card refresh every run
-#   Epic       starts every run with his hero card (level 1)
-#   Legendary  the evolved look, passive x2          Mythic I-IV  the red aura, +12% power a step
-#   Mythic V   passive x3
+# the start step each hero had BEFORE rarity and stars were split (the old ROSTER "grade"): only the
+# old-save star step reads it (convert_stars, SaveIO save version 2)
+const OLD_GRADE := {"rook": 1, "sparks": 1, "frost": 2, "hollow": 3, "nyx": 4, "ember": 4,
+	"orbit": 1, "gizmo": 1, "tundra": 2, "inkwell": 3, "mirage": 4, "blaze": 4}
+# THE STAR LADDER (section 4): shown as stars only, gold 1-5 then red 1-5 (Gates.step_name). Each star
+# raises the level cap by 10 and the power (Gates), and some stars unlock a hero power-up:
+#   2 stars    his passive x1.5          3 stars    +1 free card refresh every run
+#   4 stars    starts every run with his hero card (level 1)
+#   5 stars    the evolved look, passive x2          red 1-4  the red aura, +12% power a star
+#   red 5      passive x3
 const STEP_PERKS := {2: "Passive x1.5", 3: "+1 free card refresh every run", 4: "Starts each run with his hero card",
-	5: "Evolved look  ·  passive x2", 6: "Mythic aura", 10: "Passive x3"}
+	5: "Evolved look  ·  passive x2", 6: "Red aura", 10: "Passive x3"}
 const PASSIVES := {
 	"rook":   {"stat": "gem_xp",      "base": 0.15, "text": "Gem XP +%d%%"},
 	"sparks": {"stat": "coins",       "base": 0.20, "text": "Coins +%d%%"},
@@ -169,54 +175,54 @@ static func step_perk(star: int) -> String:
 # "build" (Rudy): small heroes are drawn smaller and move faster, bulky ones slower but
 # tougher ("tough" = hit recovery now; a DEF stat once the pilot is on HP, DESIGN-heroes.md)
 const ROSTER := {
-	"rook":   {"name": "Rook", "title": "Cadet of the Starhold Guard", "element": "ion", "grade": 1,
+	"rook":   {"name": "Rook", "title": "Cadet of the Starhold Guard", "element": "ion", "rarity": 1,
 		"weapon": "ion_weapon", "passive": "Gem XP +15%", "look": "pilot",
 		"cost": {}, "crystals": 0, "build": {"scale": 1.0, "speed": 1.0, "tough": 1.0},
 		"blurb": "The pilot who held the first dome. Learns fast."},
-	"sparks": {"name": "Sparks", "title": "Junkyard maintenance unit", "element": "scavenger", "grade": 1,
+	"sparks": {"name": "Sparks", "title": "Junkyard maintenance unit", "element": "scavenger", "rarity": 1,
 		"weapon": "scavenger_weapon", "passive": "Coins +20%", "look": "sparks",
 		"cost": {"coins": 2500, "alloy": 12}, "crystals": 60, "build": {"scale": 0.9, "speed": 1.15, "tough": 0.9},
 		"blurb": "A scrap-belt robot that fixes things by welding them to other things."},
-	"frost":  {"name": "Cpt. Frost", "title": "Captain Frost, penguin, decorated", "element": "frost", "grade": 2,
+	"frost":  {"name": "Cpt. Frost", "title": "Captain Frost, penguin, decorated", "element": "frost", "rarity": 3,
 		"weapon": "frost_weapon", "passive": "Shots chill", "look": "frost",
 		"cost": {"coins": 8000, "alloy": 20, "cell": 6}, "crystals": 160, "build": {"scale": 1.12, "speed": 0.88, "tough": 1.25},
 		"blurb": "Took the suit from a bigger pilot. Keeps the medals."},
-	"hollow": {"name": "Hollow", "title": "What is left of a pilot", "element": "void", "grade": 3,
+	"hollow": {"name": "Hollow", "title": "What is left of a pilot", "element": "void", "rarity": 4,
 		"weapon": "void_weapon", "passive": "Every 5th bolt pierces", "look": "hollow",
 		"cost": {"coins": 18000, "cell": 12, "core": 2, "ess_void": 3}, "crystals": 320, "build": {"scale": 0.95, "speed": 1.1, "tough": 0.85},
 		"blurb": "Nobody remembers his ship. He does not either."},
-	"nyx":    {"name": "Nyx", "title": "Night huntress", "element": "nightmare", "grade": 4,
+	"nyx":    {"name": "Nyx", "title": "Night huntress", "element": "nightmare", "rarity": 4,
 		"weapon": "nightmare_weapon", "passive": "Crit rate +5%", "look": "nyx",
 		"cost": {"coins": 40000, "cell": 20, "core": 6, "ess_nightmare": 6}, "crystals": 650, "stage": 20, "build": {"scale": 0.9, "speed": 1.2, "tough": 0.9},
 		"blurb": "Sees the weak spot before the enemy knows it has one."},
-	"ember":  {"name": "Ember", "title": "Dragon-kin, flight harness", "element": "solar", "grade": 4,
+	"ember":  {"name": "Ember", "title": "Dragon-kin, flight harness", "element": "solar", "rarity": 5,
 		"weapon": "solar_weapon", "passive": "Max HP +20%", "look": "ember",
 		"cost": {"coins": 40000, "alloy": 40, "cell": 20, "core": 6, "ess_solar": 6}, "crystals": 650, "stage": 30, "premium": true, "build": {"scale": 1.15, "speed": 0.85, "tough": 1.3},   # premium (Gates): crystals only
 		"blurb": "Breathes fire instead of carrying a jetpack. Cheaper."},
 	# THE SECOND SIX (2026-11-27): one more per element, so every element has two heroes who fight
 	# differently. "color" = his OWN colour (shots, the tint on his stand-in figure); "role" = one word.
 	# No art yet: each borrows the figure of the first hero of his element (ART_OF) until Luna paints him. (PATCH: the raccoon, id "gizmo" in code and file names; renamed 2026-11-28 so he shares no name with a film creature.)
-	"orbit":  {"name": "Orbit", "title": "Owl, long-range scout", "element": "ion", "grade": 1, "role": "Sniper",
+	"orbit":  {"name": "Orbit", "title": "Owl, long-range scout", "element": "ion", "rarity": 3, "role": "Sniper",
 		"weapon": "ion_weapon", "passive": "Far enemies take +20% damage", "look": "orbit", "color": Color(1.0, 0.9, 0.5),
 		"cost": {"coins": 3000, "alloy": 14}, "crystals": 70, "build": {"scale": 0.95, "speed": 1.0, "tough": 0.85},
 		"blurb": "Sees the whole sky at once and picks the one enemy that matters."},
-	"gizmo":  {"name": "Patch", "title": "Raccoon tinkerer", "element": "scavenger", "grade": 1, "role": "Collector",
+	"gizmo":  {"name": "Patch", "title": "Raccoon tinkerer", "element": "scavenger", "rarity": 2, "role": "Collector",
 		"weapon": "scavenger_weapon", "passive": "Gems charge his ability", "look": "gizmo", "color": Color(1.0, 0.62, 0.28),
 		"cost": {"coins": 4500, "alloy": 18}, "crystals": 90, "build": {"scale": 0.9, "speed": 1.15, "tough": 0.9},
 		"blurb": "Throws whatever is in the pack. Picks it all up again afterwards."},
-	"tundra": {"name": "Tundra", "title": "Polar bear in heavy plate", "element": "frost", "grade": 2, "role": "Tank",
+	"tundra": {"name": "Tundra", "title": "Polar bear in heavy plate", "element": "frost", "rarity": 2, "role": "Tank",
 		"weapon": "frost_weapon", "passive": "Damage taken -15%", "look": "tundra", "color": Color(0.6, 0.76, 1.0),
 		"cost": {"coins": 10000, "alloy": 24, "cell": 8}, "crystals": 190, "build": {"scale": 1.25, "speed": 0.8, "tough": 1.45},
 		"blurb": "Slow to get anywhere. Slower to move once he is there."},
-	"inkwell": {"name": "Inkwell", "title": "Octopus in a glass-domed walker", "element": "void", "grade": 3, "role": "Controller",
+	"inkwell": {"name": "Inkwell", "title": "Octopus in a glass-domed walker", "element": "void", "rarity": 2, "role": "Controller",
 		"weapon": "void_weapon", "passive": "Side shots every 4th volley", "look": "inkwell", "color": Color(0.25, 0.88, 0.8),
 		"cost": {"coins": 20000, "cell": 14, "core": 2, "ess_void": 3}, "crystals": 340, "build": {"scale": 0.95, "speed": 1.0, "tough": 0.95},
 		"blurb": "Eight arms, one suit, and ink on everything."},
-	"mirage": {"name": "Mirage", "title": "Fox in a cloak-suit", "element": "nightmare", "grade": 4, "role": "Trickster",
+	"mirage": {"name": "Mirage", "title": "Fox in a cloak-suit", "element": "nightmare", "rarity": 3, "role": "Trickster",
 		"weapon": "nightmare_weapon", "passive": "12% of hits miss him", "look": "mirage", "color": Color(0.5, 0.8, 1.0),
 		"cost": {"coins": 42000, "cell": 20, "core": 6, "ess_nightmare": 6}, "crystals": 680, "stage": 25, "build": {"scale": 0.9, "speed": 1.25, "tough": 0.8},
 		"blurb": "The one you are aiming at is never the real one."},
-	"blaze":  {"name": "Blaze", "title": "Lion in gold-and-red armour", "element": "solar", "grade": 4, "role": "Brawler",
+	"blaze":  {"name": "Blaze", "title": "Lion in gold-and-red armour", "element": "solar", "rarity": 3, "role": "Brawler",
 		"weapon": "solar_weapon", "passive": "Kill streaks add damage", "look": "blaze", "color": Color(1.0, 0.78, 0.25), "tint": Color(1.4, 1.2, 0.62),   # (his stand-in is an orange dragon: gold alone left it looking the same)
 		"cost": {"coins": 42000, "alloy": 40, "cell": 20, "core": 6, "ess_solar": 6}, "crystals": 680, "stage": 35, "build": {"scale": 1.15, "speed": 0.95, "tough": 1.2},
 		"blurb": "Fights from close up, and louder with every enemy that falls."},
@@ -404,7 +410,7 @@ static func def_level(h: Dictionary, id: String) -> int:
 
 # the hero's STAR (the save key is still "tiers"; 1-5 gold, 6-10 red)
 static func tier(h: Dictionary, id: String) -> int:
-	return clampi(ascends(h, id) + grade(id) - 1, 1, MAX_TIER)   # his start rarity + the steps he climbed (ASCEND)
+	return clampi(ascends(h, id) + arrive_star(id) - 1, 1, MAX_TIER)   # the star he arrived at + the stars he earned
 
 # the saved count: 1 = not ascended yet
 static func ascends(h: Dictionary, id: String) -> int:
@@ -430,17 +436,69 @@ static func owned(h: Dictionary, id: String) -> bool:
 static func unlocked(save: Dictionary, id: String) -> bool:
 	return ROSTER.has(id) and owned(read(save), id)
 
-static func grade(id: String) -> int:
-	return clampi(int(ROSTER[id].get("grade", 1)), 1, GRADES.size()) if ROSTER.has(id) else 1
+# his rarity, 1 Common .. 5 Legendary (how rare he is to find; never changes)
+static func rarity(id: String) -> int:
+	return clampi(int(ROSTER[id].get("rarity", 1)), 1, RARITIES.size()) if ROSTER.has(id) else 1
 
-static func grade_name(id: String) -> String:
-	return String(GRADES[grade(id) - 1].name)
+static func rarity_key(id: String) -> String:
+	return String(RARITIES[rarity(id) - 1].key)
 
-static func grade_color(id: String) -> Color:
-	return GRADES[grade(id) - 1].color
+static func rarity_name(id: String) -> String:
+	return String(RARITIES[rarity(id) - 1].name)
 
-static func stars_text(id: String) -> String:
-	return "★".repeat(grade(id))
+static func rarity_color(id: String) -> Color:
+	return RARITIES[rarity(id) - 1].color
+
+# the star he arrives at when he joins (Rare and Epic 2, Legendary 3)
+static func arrive_star(id: String) -> int:
+	return int(RARITIES[rarity(id) - 1].arrive)
+
+# the hero chip slots he arrives with (build step 6 reads it)
+static func arrive_slots(id: String) -> int:
+	return int(RARITIES[rarity(id) - 1].slots)
+
+# his rarity's small edge to attack and health at `star`: the most at his arrive star, falling in a
+# straight line to red 5 (0.13 = +13%)
+static func edge(id: String, star: int) -> float:
+	var e: Array = RARITIES[rarity(id) - 1].edge
+	var a := arrive_star(id)
+	var t := clampf(float(star - a) / float(maxi(MAX_TIER - a, 1)), 0.0, 1.0)
+	return lerpf(float(e[0]), float(e[1]), t)
+
+# OLD SAVES (plan section 12; SaveIO save version 2): a hero's saved count used to sit on top of his old
+# start step (OLD_GRADE); now it sits on his arrive star. Rewrites the count so his STAR stays the same
+# (never lower: a hero whose arrive star is above his old star, Orbit, gains it). Every owned hero and
+# every hero with a saved count. A save with no hero block is left alone. True = something was changed.
+static func convert_stars(save: Dictionary) -> bool:
+	var h = save.get("hero", null)
+	if typeof(h) != TYPE_DICTIONARY:
+		return false
+	var tiers = h.get("tiers", {})
+	if typeof(tiers) != TYPE_DICTIONARY:
+		tiers = {}
+	var ids: Array = [DEFAULT]
+	var ow = h.get("owned", [])
+	if typeof(ow) == TYPE_ARRAY:
+		for x in ow:
+			if not ids.has(String(x)):
+				ids.append(String(x))
+	for x in tiers:
+		if not ids.has(String(x)):
+			ids.append(String(x))
+	var out := {}
+	for x in tiers:   # anything not a hero of today is kept as it was
+		out[String(x)] = tiers[x]
+	for id in ids:
+		if not ROSTER.has(id):
+			continue
+		var steps := clampi(int(tiers.get(id, 1)), 1, MAX_TIER)
+		var old_star := clampi(steps + int(OLD_GRADE.get(id, 1)) - 1, 1, MAX_TIER)
+		var new_steps := maxi(old_star - arrive_star(id) + 1, 1)
+		if new_steps != 1 or tiers.has(id):
+			out[id] = new_steps
+	h["tiers"] = out
+	save["hero"] = h
+	return true
 
 # no stage gates (Rudy, 2026-11-06: stars are earned by building the hero, never by reaching a
 # stage); the ROSTER "stage" keys are kept but unused
@@ -716,6 +774,10 @@ static func stats(save: Dictionary) -> Dictionary:
 	st.damage *= sm
 	st.fortress *= sm
 	st.hp *= sm
+	# his rarity's small edge (attack and health), the most when he arrives, shrinking to red 5
+	var eg := 1.0 + edge(id, star)
+	st.damage *= eg
+	st.hp *= eg
 	# the passive, stronger on the named steps (ASCEND: x1.5 Uncommon, x2 Legendary, x3 Mythic V)
 	st["pierce_every"] = 0
 	st["chill_bonus"] = 0.0
@@ -832,12 +894,12 @@ static func wing_next(h: Dictionary) -> String:
 	var i := ch.find(wing(h))
 	return String(ch[i + 1]) if i + 1 < ch.size() else ""
 
-# a single number for the Heroes page: grade, level, tier and the weapon, weighted
+# a single number for the Heroes page: level, star and the weapon, weighted
 static func power(save: Dictionary) -> int:
 	var h := read(save)
 	var id := selected(h)
 	var gear := GearData.read(save)
-	return 40 + 18 * (level(h, id) - 1) + 80 * (tier(h, id) - 1) + 18 * (GearData.level(gear, gear.equipped["Weapon"]) - 1)
+	return roundi((40 + 18 * (level(h, id) - 1) + 80 * (tier(h, id) - 1) + 18 * (GearData.level(gear, gear.equipped["Weapon"]) - 1)) * (1.0 + edge(id, tier(h, id))))   # (with his rarity edge)
 
 # ABILITY UPGRADES (2026-11-10): three per hero, bought IN ORDER with his own shards. The first
 # two make the move bigger, the third changes what it does. Shards also pay for Ascend, so this is

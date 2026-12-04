@@ -115,7 +115,7 @@ func _save_for(c: Dictionary) -> Dictionary:
 	for id in [duty, hid]:
 		hero.levels[id] = _lv
 		hero.def[id] = 1
-		hero.tiers[id] = maxi(4 - Heroes.grade(id) + 1, 1)   # Epic for everyone
+		hero.tiers[id] = maxi(4 - Heroes.arrive_star(id) + 1, 1)   # Epic for everyone
 	if String(c.test) == "ab3":
 		hero.ability[hid] = 3
 	d["hero"] = hero

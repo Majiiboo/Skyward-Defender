@@ -2053,12 +2053,12 @@ func _paint_roster() -> void:
 	if UIKit.CLEAN:
 		_paint_roster_clean()
 		return
-	for g in Heroes.GRADES.size():
+	for g in Heroes.RARITIES.size():
 		var ids: Array = []
 		for id in Heroes.ORDER:
-			if Heroes.grade(String(id)) == g + 1:
+			if Heroes.rarity(String(id)) == g + 1:
 				ids.append(String(id))
-		var gi: Dictionary = Heroes.GRADES[g]
+		var gi: Dictionary = Heroes.RARITIES[g]
 		var head := HBoxContainer.new()
 		head.add_theme_constant_override("separation", 8)
 		head.add_child(UIKit.label(String(gi.name).to_upper(), 11, gi.color))   # the grade is a word now; stars are earned (Gates)
@@ -2124,7 +2124,7 @@ func _paint_roster_clean() -> void:
 			var own: bool = Heroes.owned(hero, id)
 			var duty: bool = id == _hero_id()
 			var looking: bool = id == _view_id and not duty
-			var gc: Color = Gates.step_color(Heroes.tier(hero, id))   # his rarity step (ASCEND)
+			var gc: Color = Heroes.rarity_color(id)   # his RARITY frame (how rare he is to find; not his stars)
 			var face: Texture2D = _hero_portrait(id)
 			b.set_meta("face", face)   # held by the button: a picture nobody holds is freed before it is drawn
 			var c := b.size * 0.5
@@ -2132,7 +2132,7 @@ func _paint_roster_clean() -> void:
 			if face != null:
 				var g_locked: bool = (not own) and Heroes.gift_locked(_read(), id)   # (the save read once a face, not twice: night round 6)
 				_round_face(b, face, c, 25.5 * rk, 1.0 if own else (0.9 if g_locked else 0.35), Color(0.03, 0.05, 0.1) if g_locked else Heroes.tint(id))   # the hero the first boss gives stands as a dark shape until then
-			b.draw_arc(c, 27.0 * rk, 0.0, TAU, 48, UIKit.CYAN if duty else (Color.WHITE if looking else Color(gc, 0.55)), 3.0 if duty or looking else 1.5, true)
+			b.draw_arc(c, 27.0 * rk, 0.0, TAU, 48, UIKit.CYAN if duty else (Color.WHITE if looking else Color(gc, 0.9)), 3.0 if duty or looking else 2.2, true)
 			if not own:   # a padlock
 				b.draw_arc(c + Vector2(0, -4), 6.0, PI, TAU, 12, Color.WHITE, 2.4, true)
 				b.draw_rect(Rect2(c + Vector2(-8, -3), Vector2(16, 12)), Color.WHITE))
@@ -2275,7 +2275,7 @@ func _paint_hero() -> void:
 	var own := Heroes.owned(hero, id)
 	var hstar := Heroes.tier(hero, id)   # the stars he earned (Gates); the grade stays a word
 	var p_txt: String = Heroes.passive_text(id, hstar) if Heroes.passive_text(id, hstar) != "" else String(h.passive)   # the passive at HIS step (a grade 2-4 hero arrives on his grade's step: the ROSTER line is step 1; night round 5)
-	_hero_name.text = "%s  %s  ·  %s %s" % [h.name, (Gates.text(hstar) + (" red" if Gates.is_red(hstar) else "")) if own else "", Heroes.grade_name(id), Heroes.element_name(el)]
+	_hero_name.text = "%s  %s  ·  %s %s" % [h.name, (Gates.text(hstar) + (" red" if Gates.is_red(hstar) else "")) if own else "", Heroes.rarity_name(id), Heroes.element_name(el)]
 	_hero_name.add_theme_color_override("font_color", col)
 	_level_btn.visible = own
 	_def_btn.visible = false
@@ -2290,7 +2290,7 @@ func _paint_hero() -> void:
 		var next_lv := ((lv / Heroes.MILESTONE_EVERY) + 1) * Heroes.MILESTONE_EVERY
 		var ms := Heroes.milestone_at(next_lv)
 		var next_ms := ("next Lv.%d: %s" % [next_lv, ms.text]) if not ms.is_empty() else ""
-		var gm: float = float(Heroes.GRADES[Heroes.grade(id) - 1].mult)
+		var gm: float = 1.0 + Heroes.edge(id, Heroes.tier(hero, id))   # his rarity edge
 		var atk := roundi(((gm * (1.0 + float(Heroes.PER_LEVEL.atk) * (lv - 1)) * Gates.power_mult(t)) - 1.0) * 100.0)
 		var st := Heroes.stats(data) if id == _hero_id() else {}
 		var hp_txt := ("HP %d  ·  DEF %d%%" % [roundi(float(st.get("hp", 0.0))), roundi(float(st.get("def", 0.0)) * 100.0)]) if not st.is_empty() else ""
@@ -2386,9 +2386,11 @@ func _paint_hero_clean(id: String, own: bool) -> void:
 	UIKit.tap_tall(ei, 44.0, 30.0)   # his element chip: a 44 px finger area, drawn 30 as before (size check 2026-12-03)
 	UIKit.press_fx(ei)
 	_hero_tags.add_child(ei)
-	# his rarity step (ASCEND): one chip in the step's colour; a locked hero shows where he starts
+	# his stars (gold, then red; a locked hero shows the star he arrives at) and his rarity, apart
+	# (HERO-PROGRESSION-PLAN.md section 3): "Rare hero" in the rarity colour
 	var hs := Heroes.tier(hero, id)
 	_hero_tags.add_child(UIKit.chip(Gates.step_name(hs), Gates.step_color(hs)))
+	_hero_tags.add_child(UIKit.chip("%s hero" % Heroes.rarity_name(id), Heroes.rarity_color(id)))
 	if h.has("role"):   # the second six: what he is for, in one word
 		_hero_tags.add_child(UIKit.chip(String(h.role), Heroes.hero_color(id)))
 	if Heroes.art_pending(id):   # a picture of his is borrowed until Luna paints him: say so
@@ -2434,7 +2436,7 @@ func _paint_hero_clean(id: String, own: bool) -> void:
 	var data := _read()
 	var lv := Heroes.level(hero, id)
 	var t := Heroes.tier(hero, id)
-	var gm: float = float(Heroes.GRADES[Heroes.grade(id) - 1].mult)
+	var gm: float = 1.0 + Heroes.edge(id, Heroes.tier(hero, id))   # his rarity edge
 	var atk := roundi(((gm * (1.0 + float(Heroes.PER_LEVEL.atk) * (lv - 1)) * Gates.power_mult(t)) - 1.0) * 100.0)
 	var ss := _stat_strs(_hero_preview(id, 0, 0))   # the same numbers the LEVEL UP sheet shows
 	for chip in [[UIKit.ic("st_atk"), "ATK " + String(ss[0])], [UIKit.ic("st_hp"), "HP " + String(ss[1])]]:

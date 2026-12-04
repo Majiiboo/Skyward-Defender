@@ -241,7 +241,7 @@ func _kit_of(row: Array) -> float:
 	for i in BASE_WANT.size():
 		levels[BASE_WANT[i]] = int(lv[i])
 	sv = {"stage_unlocked": int(row[0]), "coins": 0, "crystals": 0, "pilot_xp": 0,
-		"hero": {"selected": hid, "owned": [hid], "levels": {hid: int(row[1])}, "def": {hid: 1}, "tiers": {hid: maxi(int(row[2]) - Heroes.grade(hid) + 1, 1)}, "shards": {}},
+		"hero": {"selected": hid, "owned": [hid], "levels": {hid: int(row[1])}, "def": {hid: 1}, "tiers": {hid: maxi(int(row[2]) - Heroes.arrive_star(hid) + 1, 1)}, "shards": {}},
 		"arsenal": {hid: {"equipped": cls, "owned": [cls], "levels": {cls: int(row[3])}}},
 		"base": {"slots": BASE_WANT.duplicate(), "levels": levels}}
 	var k := _kit_full()
@@ -426,7 +426,7 @@ func _section_costs() -> void:
 	for id in Heroes.ORDER:
 		var hero: Dictionary = Heroes.ROSTER[id]
 		var aa := _as_alloy(Heroes.parts_needed(id))
-		print("   %-10s starts %-9s element %-9s: %s | or %d crystals%s   [parts counted back: %.0f alloy + %s craft coins]" % [String(hero.name), Heroes.grade_name(id), String(hero.element),
+		print("   %-10s starts %-9s element %-9s: %s | or %d crystals%s   [parts counted back: %.0f alloy + %s craft coins]" % [String(hero.name), Heroes.rarity_name(id), String(hero.element),
 			"CRYSTALS ONLY" if Heroes.premium(id) else Heroes.cost_text(id), Heroes.crystal_price(id), "  (premium flag)" if Heroes.premium(id) else "", aa.alloy, _n(aa.coins)])
 	print("-- WEAPONS: the 2nd / 3rd / 4th of a hero open at hero Lv.%s for %s coins. Levels (GearData.upgrade_cost + Parts.need + Materials.weapon_need):" % [str(Arsenal.OPEN_LEVEL.slice(1)), str(Arsenal.OPEN_COST.slice(1))])
 	acc = 0
@@ -770,7 +770,7 @@ func _section_materials() -> void:
 
 static func _shards_to_top(id: String) -> int:
 	var n := 0
-	for star in range(Heroes.grade(id) + 1, Gates.MAX_STAR + 1):
+	for star in range(Heroes.arrive_star(id) + 1, Gates.MAX_STAR + 1):
 		n += int(Gates.need("hero", star, "ion").shards)
 	return n
 
