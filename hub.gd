@@ -935,7 +935,7 @@ func _hero_face() -> Texture2D:
 
 # the menu in the top-right corner: Settings, the stage map, and what comes with the online update
 # THE MENU (Rudy 2026-12-02): a small drop-down that hangs from the button, not a sheet from the bottom; a
-# tap anywhere else closes it (no Close button). Settings is the one entry; the build number sits under it.
+# tap anywhere else closes it (no Close button). What's New and Settings (2026-12-03); the build number sits under them.
 func _menu_popup() -> void:
 	# (phase 2) the drop-down is a UIKit.dialog without a dim, unfolding from the button's corner: the same open and
 	# close springs as every pop-up; a second tap on the button closes it from where it is
@@ -958,21 +958,28 @@ func _menu_popup() -> void:
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 2)
 	panel.add_child(col)
-	var row := Button.new()
-	row.text = "Settings"
-	row.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	row.custom_minimum_size = Vector2(168, 44)
-	row.add_theme_font_override("font", UIKit.title_font())
-	row.add_theme_font_size_override("font_size", 15)
-	var rn := StyleBoxEmpty.new()
-	rn.content_margin_left = 12
-	for st in ["normal", "focus", "hover", "pressed"]:   # (the press look comes from the springs: no stylebox swap)
-		row.add_theme_stylebox_override(st, rn)
-	UIKit.press_fx(row)
-	row.pressed.connect(func():
-		shut.call()
-		_smooth_change_scene("res://settings.tscn"))
-	col.add_child(row)
+	# the entries (Rudy 2026-12-03: What's New in the menu too, not only once after an update)
+	var entries: Array = [
+		["What's New", func(): WhatsNew.show(self)],
+		["Settings", func(): _smooth_change_scene("res://settings.tscn")],
+	]
+	for en in entries:
+		var row := Button.new()
+		row.text = String(en[0])
+		row.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		row.custom_minimum_size = Vector2(168, 44)
+		row.add_theme_font_override("font", UIKit.title_font())
+		row.add_theme_font_size_override("font_size", 15)
+		var rn := StyleBoxEmpty.new()
+		rn.content_margin_left = 12
+		for st in ["normal", "focus", "hover", "pressed"]:   # (the press look comes from the springs: no stylebox swap)
+			row.add_theme_stylebox_override(st, rn)
+		UIKit.press_fx(row)
+		var act: Callable = en[1]
+		row.pressed.connect(func():
+			shut.call()
+			act.call())
+		col.add_child(row)
 	var ver := UIKit.label("Build %s" % BuildInfo.BUILD, 10, UIKit.SOFT, HORIZONTAL_ALIGNMENT_RIGHT)
 	var vm := MarginContainer.new()
 	vm.add_theme_constant_override("margin_right", 8)

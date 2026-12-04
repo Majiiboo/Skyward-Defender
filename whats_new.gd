@@ -6,14 +6,14 @@ extends RefCounted
 # README-RUDY.md keeps the full story). Also opened from Settings > About.
 
 const NOTES := [
-	["Neon Runner", "Rook's first street skin, in three colours. It flies in fights too."],
-	["New tab icons", "A fresh painted icon for every tab."],
-	["Fuel", "Fights cost Fuel, the lightning bolt. Power is your hero's strength."],
-	["Next up", "One card shows what opens next. NEW marks what just did."],
-	["Every hero counts", "All twelve heroes hold their own, even at stage 60."],
-	["Clearer Store", "The daily gift and the 30-day track have their own cards."],
-	["After a loss", "The loss card shows what to level up, one tap away."],
-	["Many fixes", "Dozens of small bugs fixed all over the game."],
+	["Smoother menus", "Drawers follow your finger and pages glide, made for 120 Hz screens."],
+	["New effects", "Painted bursts for base powers, hero abilities and boss explosions."],
+	["Tough bugs glow red", "Elite, Champion and enraged bugs carry a red glow."],
+	["Your hero on Home", "The Home fight shows the hero you picked, firing his own shots."],
+	["Laser and Essences", "Energy is now Laser. Every essence is named for its element."],
+	["Fairer fights", "Twenty fight bugs fixed. Guns fire at their true speed on every phone."],
+	["Easier to tap", "Bigger text and buttons. One gold button for free claims in the Store."],
+	["Blaze", "Blaze now fights with two blasters."],
 ]
 
 # a NEW player has never seen any build: he is not shown a list of changes (the first-hour review found
