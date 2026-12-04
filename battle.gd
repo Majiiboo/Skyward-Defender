@@ -2379,7 +2379,7 @@ func _clutch_drop(boss: Dictionary, brood: int, live: Array) -> bool:
 	c.vel = Vector2(rng.randf_range(-45.0, 45.0), -40.0)
 	c["brood"] = brood
 	var her: float = float(StageData.ENEMIES[boss.type].size) * 1.35 * (0.68 if boss.get("mini", false) else 0.9)
-	c["csz"] = her / 300.0 * 0.66 / 3.0   # her sacs' own scale (EnemyRig.draw_hive_mother), a third of it
+	c["csz"] = her / 300.0 * 0.66 / 2.0   # her sacs' own scale (EnemyRig.draw_hive_mother), half of it (a third read as a pale bubble)
 	live.append(c)
 	_ways_count("clutches")
 	return true
@@ -2413,7 +2413,7 @@ func _clutch_draw(e: Dictionary) -> void:
 	var u: float = clampf(float(e.t) / CLUTCH_T, 0.0, 1.0)
 	var flinch: float = float(e.get("hit_t", 0.0))
 	var bright: float = 1.0 + 1.8 * sin(clampf(flinch / HIT_FLINCH_T, 0.0, 1.0) * PI) if flinch > 0.0 else 1.0
-	var sc: float = float(e.get("csz", 0.107)) * (1.0 + 0.05 * sin(float(e.t) * 5.0 + float(e.ph)) + 0.14 * smoothstep(0.6, 1.0, u))   # it breathes, and swells before it hatches
+	var sc: float = float(e.get("csz", 0.16)) * (1.0 + 0.05 * sin(float(e.t) * 5.0 + float(e.ph)) + 0.14 * smoothstep(0.6, 1.0, u))   # it breathes, and swells before it hatches
 	var rot: float = sin(float(e.t) * 1.8 + float(e.ph)) * 0.15
 	var empty_a: float = smoothstep(CLUTCH_T - 0.3, CLUTCH_T, float(e.t))
 	Backdrop.dot(self, e.pos, 22.0, Color(0.7, 0.45, 1.0, 0.12 + 0.1 * u))

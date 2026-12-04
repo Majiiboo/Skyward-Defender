@@ -165,7 +165,7 @@ const ENEMIES := {
 		"xp_tier": -1, "coins": 0, "traits": ["swarm"], "base_dmg": 4.0, "intro": ""},
 	# a Hive Mother's clutch (ENEMY STYLES): one of her own egg sacs (hive_sacs_full, a third of its size), dropped
 	# from her back; it drifts down and hatches into her brood after battle.gd CLUTCH_T seconds unless it is shot
-	"clutch":  {"tex": "", "size": 30.0, "hp": 2.0, "speed": 30.0, "move": "clutch",
+	"clutch":  {"tex": "", "size": 40.0, "hp": 2.0, "speed": 30.0, "move": "clutch",
 		"xp_tier": -1, "coins": 0, "traits": [], "base_dmg": 0.0, "intro": ""},
 	# THE SCRAP BELT FAMILY (Luna, dev198; queue 17 b): junk machines the bugs built, planet 2 on.
 	# Each takes a Hive role so the moves carry over; "family" = drawn by EnemyRig.draw_machine
