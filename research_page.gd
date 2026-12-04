@@ -115,7 +115,6 @@ func _ready() -> void:
 	_pz.moved.connect(_canvas.queue_redraw)
 	_pz.tapped.connect(_on_tap)
 	# the top and the bench over it
-	add_child(_shade(true))
 	add_child(_top())
 	add_child(_make_bench())
 	_fx = Control.new()
@@ -152,26 +151,18 @@ func _open_on(id: String) -> void:
 func _focus_of(id: String) -> Vector2:
 	return wpos(id) + Vector2(0.0, 60.0)
 
-# a soft dark fade behind the top bar (the map passes under it)
-func _shade(top: bool) -> TextureRect:
-	var g := Gradient.new()
-	g.set_color(0, Color(0.012, 0.024, 0.055, 0.94))
-	g.set_color(1, Color(0.012, 0.024, 0.055, 0.0))
-	var gt := GradientTexture2D.new()
-	gt.gradient = g
-	gt.fill_from = Vector2(0, 0)
-	gt.fill_to = Vector2(0, 1)
-	gt.width = 4
-	gt.height = 64
-	var t := TextureRect.new()
-	t.texture = gt
-	t.stretch_mode = TextureRect.STRETCH_SCALE
-	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	t.set_anchors_preset(Control.PRESET_TOP_WIDE if top else Control.PRESET_BOTTOM_WIDE)
-	t.custom_minimum_size = Vector2(0, 150)
-	t.size = Vector2(480, 150)
-	return t
+# a soft dark fade behind the top bar and the chips (the map passes under it): drawn last on the tree's canvas
+func _draw_shade() -> void:
+	var w := _canvas.size.x
+	var top := SafeAreaMargin.top_inset(get_viewport())
+	var y1 := top + 104.0
+	var y2 := top + 150.0
+	var ink := Color(0.012, 0.024, 0.055)
+	_canvas.draw_rect(Rect2(0.0, 0.0, w, y1), Color(ink, 0.86))
+	var steps := 12   # the fade under it, in thin bands
+	for i in steps:
+		var a := 0.86 * (1.0 - float(i + 1) / float(steps + 1))
+		_canvas.draw_rect(Rect2(0.0, y1 + (y2 - y1) * float(i) / float(steps), w, (y2 - y1) / float(steps) + 0.5), Color(ink, a))
 
 func _top() -> Control:
 	var m := MarginContainer.new()
@@ -439,6 +430,9 @@ func _paint_bench() -> void:
 	elif st == "dark":
 		b = UIKit.teal_button("Swap", 13)
 		b.pressed.connect(_bench_to.bind(true))
+	elif st == "done" and Research.next_target(d, _r) != "":   # yours already: the way on to the next one
+		b = UIKit.teal_button("Next", 14)
+		b.pressed.connect(_on_next)
 	else:
 		var why := Research.why_not_start(d, _r, id)
 		b = UIKit.teal_button(why if why != "" else "—", 12)
@@ -834,6 +828,7 @@ func _draw_tree() -> void:
 		if not view.has_point(p):
 			continue
 		_draw_node(String(id), p, z, breathe)
+	_draw_shade()
 
 func _link_pts(a: Vector2, b: Vector2, from_id: String, to_id: String) -> PackedVector2Array:
 	var pts := PackedVector2Array()
