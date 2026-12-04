@@ -1205,6 +1205,8 @@ func _finish() -> void:
 	print("    ways: %s" % str(b._ways_n))   # FAMILY WAYS: how often each family habit happened
 	if int(b.stat_thorn.get("fans", 0)) + int(b.stat_thorn.get("walls", 0)) > 0:
 		print("    thornwing: %s" % str(b.stat_thorn))   # the Hive mini-boss: fans thrown, walls breathed, walls that caught him
+	if b.esc_sent > 0:
+		print("    escorts: %d sent, %d shot down, %d dived into him, card picks during the boss %d" % [b.esc_sent, b.esc_killed, b.esc_hits, b.esc_picks])   # BOSS ESCORTS (REVIEW-escorts.md)
 	var sb: Dictionary = b.stat_boss   # the boss fight itself (battle.gd _boss_stat, REVIEW-bosses.md)
 	if not sb.is_empty():
 		print("    boss %s%s: %s after %.0fs in the fight (weak point open %.0fs); meanwhile the hero lost %.0f%% of his health and the base %.0f%% of shield + hull; lowest then: hero %.0f%%, shield %.0f%%" % [
