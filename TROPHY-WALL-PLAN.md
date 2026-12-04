@@ -391,3 +391,15 @@ Not in this plan: the fight pop (after a phone test), the show-off profile, a pl
 - Tests: tools/dev/smoke.gd (trophy stats and pictures), tools/dev/economy_check.gd (crystals now from Career), tools/balance_sim.gd and tools/dev/expedition_sim.gd (thresholds).
 - Art: art_src/trophies/ (Luna's renders), a new tools/cut_trophies.gd, game pictures in icons/trophies/.
 - Background: LONGEVITY-MAP.md (decisions 6, 7, 10), REVIEW-customisation.md (ideas 1, 4, 5, 14), REVIEW-modes-2.md, REVIEW-pods.md, ROADMAP-SOCIAL.md.
+
+---
+
+## Decisions (Rudy, 4 Dec 2026)
+
+Yes to all five picks:
+1. Top tier name: **Starmetal**.
+2. The 600 old trophy crystals move to **Career quests** (same amounts, same moments); the wall is purely for show from day one.
+3. Version 1: the earned moment on the **end screen**; Luna's tiny in-fight pop tried on the phone later.
+4. Trophies give **titles and frames only** (no colourways).
+5. **No typed player name yet**; it comes with the online show-off profile.
+Built after the freeze cycle (LONGEVITY-MAP.md).
