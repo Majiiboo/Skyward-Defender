@@ -10,7 +10,8 @@ extends SceneTree
 # Env: SW_SAVE (default tools/dev/save_rich.json), SW_MOUSE=1 (mouse events, not touches), SW_DIAG=1 (each line also
 # prints the hover, the touch's owner, an open sheet and the body's offset), SW_ONLY=freeze (the freeze hunt: every
 # way into Buildings, each followed by a swipe), SW_ONLY=one (one slow swipe; with --write-movie its frames),
-# SW_ONLY=store (the Store's Supplies sub-tabs, and the hand-over to the top tabs at the last one).
+# SW_ONLY=store (the Store's Supplies sub-tabs, and the hand-over to the top tabs at the last one), SW_ONLY=settle (a
+# swipe on Base while the top tabs still settle from Drone: Base's sub-tabs move, never the Drone page's).
 
 var _gear: Node = null
 var _mouse := false
@@ -175,6 +176,32 @@ func _run() -> void:
 		_expect(BaseTab.sub == 1, "one swipe left on Loadout -> Buildings")
 		quit(0 if _fails.is_empty() else 1)
 		return
+	if OS.get_environment("SW_ONLY") == "back":   # one slow swipe right on Buildings (a taller page comes in), then a
+		BaseTab.sub = 1                         # drag that turns back short and springs back (with --write-movie: frames)
+		_base().refresh(true)
+		await _frames(30)
+		await _swipe(_body_pt(), Vector2(260, 4), 24)
+		_expect(BaseTab.sub == 0, "one swipe right on Buildings -> Loadout")
+		_down(_body_pt())
+		await _frames(1)
+		var p := _body_pt()
+		for i in 30:
+			var dx := -170.0 * sin(PI * float(i + 1) / 30.0) - 10.0 * float(i + 1) / 30.0
+			var np := _body_pt() + Vector2(dx, 2)
+			_move(np, np - p)
+			p = np
+			await _frames(1)
+		await _frames(6)
+		_up(p)
+		await _settle()
+		_expect(BaseTab.sub == 0 and _body_home() and Gesture.owner() == null, "a drag that turns back springs back to Loadout, the body at its place")
+		quit(0 if _fails.is_empty() else 1)
+		return
+	if OS.get_environment("SW_ONLY") == "settle":
+		await _settle_case()
+		print("SWIPE OK" if _fails.is_empty() else "SWIPE FAIL (%d)" % _fails.size())
+		quit(0 if _fails.is_empty() else 1)
+		return
 	if OS.get_environment("SW_ONLY") == "freeze":
 		await _freeze_hunt()
 		print("SWIPE OK" if _fails.is_empty() else "SWIPE FAIL (%d)" % _fails.size())
@@ -310,6 +337,31 @@ func _freeze_hunt() -> void:
 			_expect(absf(pg.pos - roundf(pg.pos)) < 0.01, "freeze hunt '%s': the pages rest on a page (not stuck between)" % c)
 			_expect(_body_home() and Gesture.owner() == null, "freeze hunt '%s': the body rests at its place, nobody holds the touch" % c)
 
+# SW_ONLY=settle (review 2026-12-04, finding 1): on Drone's first sub-tab a swipe right goes to Base; a swipe left on
+# Base BEFORE the top tabs have settled must move Base's sub-tabs, not the Drone page's (still drawn off to the side)
+func _settle_case() -> void:
+	for round_i in 2:
+		DroneTab.sub = 0
+		BaseTab.sub = 0
+		_base().refresh(true)
+		_pager().show_now(2)
+		await _frames(40)
+		var at := Vector2(240, 560)
+		_down(at)
+		await _frames(1)
+		var p := at
+		for i in 6:
+			var np := at + Vector2(220.0 * float(i + 1) / 6.0, 1)
+			_move(np, np - p)
+			p = np
+			await _frames(1)
+		_up(p)
+		await _frames(3 + round_i * 4)   # (the top tabs still settling)
+		var moving := absf(_pager().pos - roundf(_pager().pos)) > 0.01
+		await _swipe(at, Vector2(-200, 2), 6)
+		_expect(_pager().current_tab() == 1 and BaseTab.sub == 1 and DroneTab.sub == 0, "settle round %d (pager still moving: %s): a swipe left on Base while the top tabs settle opens Buildings; Drone's sub-tab stays (drone sub %d)" % [round_i + 1, str(moving), DroneTab.sub])
+		_expect(_body_home() and Gesture.owner() == null, "settle round %d: the body rests at its place, nobody holds the touch" % (round_i + 1))
+
 func _body_home() -> bool:
 	var body := _base().get("_body") as Control
 	return body != null and absf(body.position.x) < 0.5 and not body.has_meta("sub_slide")
@@ -320,7 +372,7 @@ func _store() -> void:
 	var st := current_scene
 	var pg: TabPager = st.find_children("*", "TabPager", true, false)[0] as TabPager
 	print("store probe: top %d, supplies sub %d" % [pg.current_tab(), int(st.get("_supply_tab"))])
-	var at := Vector2(240, 560)
+	var at := Vector2(240, float(OS.get_environment("SW_Y")) if OS.get_environment("SW_Y") != "" else 560.0)   # (SW_Y: swipe lower, under the sideways lists)
 	var subs := 0
 	for c in st.find_children("*", "TabStrip", true, false):
 		var ts := c as TabStrip

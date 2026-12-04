@@ -357,6 +357,13 @@ func _input(ev: InputEvent) -> void:
 		var mm := ev as InputEventMouseMotion
 		if Gesture.sending():
 			return
+		if (mm.button_mask & MOUSE_BUTTON_MASK_LEFT) == 0:
+			# (review 2026-12-04: with a mouse, a lift handled on the way left the pages "down", and plain hover
+			# then started a drag. A finger's moves always carry the left button.)
+			_down = false
+			if _dragging:
+				_let_go()
+			return
 		_vt.add(Time.get_ticks_usec(), mm.position)
 		var travel := mm.position - _start
 		if not _dragging:

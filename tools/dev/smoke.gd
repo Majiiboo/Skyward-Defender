@@ -6924,8 +6924,10 @@ func _check_core_tab_and_subswipe() -> void:
 	for k in 8:
 		_sw_ev_move(at + Vector2(-30.0 * float(k + 1), 2.0))
 	var mid := body.position.x
+	var mid_pick := picked.duplicate()
 	_sw_ev_up(at + Vector2(-240.0, 2.0))
-	_expect(mid < -150.0 and Gesture.owner() == null, "sub-tab swipe: the body follows the finger (%.0f) and the row lets the touch go on the lift" % mid)
+	var vw := root.get_visible_rect().size.x   # (the incoming body waits one screen width to the side)
+	_expect(mid_pick == [1] and absf(mid - (vw - 240.0)) < 40.0 and Gesture.owner() == null, "sub-tab swipe: the next sub-tab opens as the swipe starts and its body comes in beside the old page, with the finger (x %.0f at -240, width %.0f; picks %s); the row lets the touch go on the lift" % [mid, vw, str(mid_pick)])
 	await create_timer(1.2).timeout
 	_expect(picked == [1] and strip.current == 1 and absf(body.position.x) < 0.5 and not body.has_meta("sub_slide"), "sub-tab swipe: a swipe left opens the next sub-tab (the page's own pick) and its body rests at its place (%s, x %.1f)" % [str(picked), body.position.x])
 	# a vertical drag is not the row's
@@ -6935,6 +6937,16 @@ func _check_core_tab_and_subswipe() -> void:
 	_sw_ev_up(at + Vector2(3.0, -240.0))
 	await create_timer(0.5).timeout
 	_expect(picked == [1] and absf(body.position.x) < 0.5, "sub-tab swipe: a vertical drag changes no sub-tab")
+	# (review 2026-12-04) with a mouse, moves with no button held never start a swipe (a lift a sideways list took)
+	_sw_ev_down(at)
+	for k in 6:
+		var hm := InputEventMouseMotion.new()
+		hm.position = at + Vector2(-20.0 * float(k + 1), 0.0)
+		hm.global_position = hm.position
+		hm.button_mask = 0
+		root.push_input(hm, true)
+	_expect(picked == [1] and not Gesture.owned_by(strip) and absf(body.position.x) < 0.5 and not strip._sw_down, "sub-tab swipe: a mouse moving with no button held starts nothing")
+	_sw_ev_up(at)
 	# a short slow drag springs back (the finger rested before the lift: no speed; the events here all come in one frame)
 	_sw_ev_down(at)
 	for k in 4:
@@ -6942,15 +6954,15 @@ func _check_core_tab_and_subswipe() -> void:
 	strip._sw_vt.reset()
 	_sw_ev_up(at + Vector2(-60.0, 0.0))
 	await create_timer(0.8).timeout
-	_expect(picked == [1] and absf(body.position.x) < 0.5, "sub-tab swipe: a short slow drag springs back")
+	_expect(picked == [1, 2, 1] and strip.current == 1 and absf(body.position.x) < 0.5, "sub-tab swipe: a short slow drag springs back (the first sub-tab opens again under its picture: %s)" % str(picked))
 	# the lift is lost (an event handled on the way): when the last finger is up the row lets go anyway
 	_sw_ev_down(at)
-	for k in 8:
+	for k in 9:
 		_sw_ev_move(at + Vector2(30.0 * float(k + 1), 0.0))
 	_expect(Gesture.owned_by(strip) and absf(body.position.x) > 50.0, "(the row holds the touch mid-swipe)")
 	Gesture.touch_ended()
 	await create_timer(1.2).timeout
-	_expect(not Gesture.owned_by(strip) and picked == [1, 0] and absf(body.position.x) < 0.5, "sub-tab swipe: a lost lift does not freeze it: the row lets go and the swipe finishes (%s)" % str(picked))
+	_expect(not Gesture.owned_by(strip) and picked == [1, 2, 1, 0] and strip.current == 0 and absf(body.position.x) < 0.5, "sub-tab swipe: a lost lift does not freeze it: the row lets go and the swipe finishes (%s)" % str(picked))
 	_sw_ev_up(at)   # (the stray lift that comes after does nothing)
 	host.queue_free()
 	# the top tabs: a pager whose lift was lost settles on a page
@@ -6967,6 +6979,13 @@ func _check_core_tab_and_subswipe() -> void:
 	var pb := Control.new()
 	pg.add_page(0, pa)
 	pg.add_page(1, pb)
+	# (review 2026-12-04) a row on a page of the top tabs hit-tests against ITS page, never the whole pager: a
+	# neighbouring page's row, off screen while the pager settles, must not take a swipe meant for the page on show
+	var pbox := VBoxContainer.new()
+	pb.add_child(pbox)
+	var prow := UIKit.sub_tabs(["A", "B"], 0, func(_i: int): pass) as TabStrip
+	pbox.add_child(prow)
+	_expect(prow._sw_page_of() == pb, "sub-tab swipe: a row's page is its own page of the top tabs, not the pager")
 	pg.show_now(0)
 	await process_frame
 	await process_frame

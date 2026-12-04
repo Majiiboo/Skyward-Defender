@@ -630,7 +630,7 @@ func _picker(at: int) -> void:
 	var body: VBoxContainer = r.body
 	var foot: VBoxContainer = r.foot
 	var head := {"kicker": "Pod %d" % (at + 1), "title": "Choose a building"}
-	if at == 0 and Base.pulse_open(data):
+	if at == 0 and Base.pulse_open(data) and Base.full_theme(data) == "":   # (a full theme replaces pod 1's extra: review 2026-12-04)
 		head["sub"] = "It also adds the Core Pulse extra."
 	UIKit.sheet_head(body, head)
 	var cmp := VBoxContainer.new()
@@ -827,7 +827,7 @@ func _fill_building(r: Dictionary, id: String, from_lv: int) -> void:
 		var cnt := UIKit.chip("%d/4" % Base.theme_count(th, on_now), Base.theme_col(th) if on else UIKit.SOFT)
 		rows.add_child(TabKit.mile_row(Base.theme_icon(th), "%s theme" % Base.theme_name(th), "With " + ", ".join(others), on, "", cnt))
 	var p_open: bool = Base.pulse_open(data)
-	rows.add_child(TabKit.mile_row(UIKit.ic("ic_energy"), "%s pulse" % Base.pulse_name(id), String(Base.PULSE_SHORT[id]), own and p_open and Base.pulse_power(data) == id, "Pod 1" if p_open else "Stage %d" % Base.PULSE_FROM))
+	rows.add_child(TabKit.mile_row(UIKit.ic("ic_energy"), "+ %s" % Base.pulse_name(id), String(Base.PULSE_SHORT[id]), own and p_open and Base.pulse_power(data) == id, "Pod 1" if p_open else "Stage %d" % Base.PULSE_FROM))
 	if from_lv < 0:
 		UIKit.fade_rows(rows)
 	# the one thing to do
