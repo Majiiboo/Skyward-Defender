@@ -1103,7 +1103,7 @@ func _spawn(id: String, at: Vector2 = Vector2.INF) -> void:
 	var e := _make_enemy(id, at if at != Vector2.INF else Vector2(rng.randf_range(40.0, FIELD_W - 40.0), 60.0))
 	if at != Vector2.INF:   # part of a formation: it holds its place in the shape for a moment, then flies its own way
 		e["form_t"] = _form_hold(id)   # (ENEMY STYLES: each family holds its shapes its own time; FORM_HOLD with them off)
-	elif STYLES and String(StageData.ENEMIES[id].get("rush", "")) == "missile":   # ENEMY STYLES: a Dart comes in at a top corner, the sides taking turns
+	elif _rush_style(id) == "missile":   # ENEMY STYLES: a Dart comes in at a top corner, the sides taking turns
 		_mis_side = -_mis_side
 		e.pos = Vector2(MIS_CORNER.x if _mis_side < 0.0 else FIELD_W - MIS_CORNER.x, MIS_CORNER.y)
 	# (ENEMY STYLES: the Hive pecks at home, from PICK_FROM_HOME at a small share on its own planet; today's share after)
@@ -1611,7 +1611,7 @@ func _ways_move(e: Dictionary, prev: Vector2, delta: float) -> void:
 		_rebuild_step(e, prev, delta)
 	if String(e.type) != "bolt" or e.state == "hatch" or e.t < 0.35 or float(e.hp) <= 0.0 or WAYS_OFF.has("scrap"):
 		return
-	if STYLES:   # ENEMY STYLES: REBUILD in place of "mend and plate up": a bolt goes only to a Hulk or the Queen, and becomes a Mite
+	if _style_on("rebuild"):   # ENEMY STYLES: REBUILD in place of "mend and plate up": a bolt goes only to a Hulk or the Queen, and becomes a Mite
 		_bolt_rebuild(e, delta)
 		return
 	var best = null
@@ -2037,6 +2037,7 @@ func _plate_block(b: Dictionary, delta: float) -> bool:
 # Hive's: the Mite's drone legs, the Hulk's conveyor and REBUILD, the Rivet Gun's rail and bursts, the Dart's curve
 # and its escort, the Salvage Queen's crane). The AUTO answers come next.
 static var STYLES: bool = OS.get_environment("SIM_STYLES") != "0"
+static var STYLES_OFF: PackedStringArray = OS.get_environment("SIM_STYLES_OFF").split(",", false)   # (simulator: SIM_STYLES_OFF=missile,drone puts those styles back to today's, to weigh one alone; the names: darts, lob, missile, burst, drone, conveyor, rebuild, crane)
 # formations per family (0 Hive .. 5 Sentinel). Hive: arcs and Vs held loosely (each bug bobs in its place).
 # Scrap: rows and columns held rigid, then they leave one by one. Magma: a falling file. Crystal: mirror-even Vs and
 # arcs. Plasma: any shape, held half as long. Sentinel: wedges and rows, held longest (ESCORT_HOLD).
@@ -2110,13 +2111,27 @@ func _rush_of(e: Dictionary) -> String:
 	if e.has("rs"):
 		return String(e.rs)
 	var id: String = StageData.family_unit(_fam(e), "diver") if e.has("esc") else String(e.type)
-	var r := String(StageData.ENEMIES[id].get("rush", "lock")) if StageData.ENEMIES.has(id) else "lock"
+	var r := _rush_style(id)
 	e["rs"] = r   # (asked every frame: kept on the bug)
 	return r
 
+# the rush of a kind of bug (STYLES_OFF puts one style back to today's "lock")
+func _rush_style(id: String) -> String:
+	if not STYLES or not StageData.ENEMIES.has(id):
+		return "lock"
+	var r := String(StageData.ENEMIES[id].get("rush", "lock"))
+	return "lock" if STYLES_OFF.has(r) else r
+
 # a shooter's way of firing ("aimed" = today's straight shot)
 func _fire_style(def: Dictionary) -> String:
-	return String(def.get("fire", "aimed")) if STYLES else "aimed"
+	if not STYLES:
+		return "aimed"
+	var f := String(def.get("fire", "aimed"))
+	return "aimed" if STYLES_OFF.has(f) else f
+
+# is this one style on? ("rebuild", "crane": the Scrap's habit and its Queen; off with SIM_STYLES=0 or SIM_STYLES_OFF)
+func _style_on(s: String) -> bool:
+	return STYLES and not STYLES_OFF.has(s)
 
 # one more rush warning drawn this frame? (RUSH_WARN_MAX; no cap with the styles off)
 func _rush_warn_ok() -> bool:
@@ -2364,7 +2379,8 @@ const QUEEN_ROUND := ["burst", "aim", "burst", "special", "base", "burst"]
 
 # a fodder's or a tank's way of moving ("" = today's)
 func _way_of(def: Dictionary) -> String:
-	return String(def.get("way", "")) if STYLES else ""
+	var w := String(def.get("way", "")) if STYLES else ""
+	return "" if STYLES_OFF.has(w) else w
 
 # --- the Mite: one frame of its legs (the "flit" arm)
 func _drone_step(e: Dictionary, delta: float) -> void:
@@ -2640,13 +2656,13 @@ func _crane_step(e: Dictionary, def: Dictionary, enraged: bool, delta: float, li
 
 # is she at a stop? (her hold opens only there)
 func _crane_stopped(e: Dictionary) -> bool:
-	return not (STYLES and String(e.type) == "queen") or float(e.get("cr_stop", 0.0)) > 0.0
+	return not (String(e.type) == "queen" and _style_on("crane")) or float(e.get("cr_stop", 0.0)) > 0.0
 
 # a boss's round of attacks
 func _boss_round(e: Dictionary) -> Array:
 	if e.get("mini", false):
 		return BOSS_ROUND_MINI
-	if STYLES and String(e.type) == "queen":
+	if String(e.type) == "queen" and _style_on("crane"):
 		return QUEEN_ROUND
 	return BOSS_ROUND
 
@@ -2753,7 +2769,7 @@ func _dbg_brains(which: String) -> void:
 
 func _spawn_formation(half: float = 0.0) -> void:   # half: -1 = the left half of the sky, 1 = the right, 0 = anywhere
 	var id: String = wave_queue[0]
-	if STYLES and String(StageData.ENEMIES[id].get("rush", "")) == "missile":   # ENEMY STYLES: a Dart never flies in a formation: alone, from its corner
+	if _rush_style(id) == "missile":   # ENEMY STYLES: a Dart never flies in a formation: alone, from its corner
 		wave_queue.pop_front()
 		_spawn(id)
 		return
@@ -12834,7 +12850,7 @@ func _boss_move(e: Dictionary, def: Dictionary, delta: float, live: Array) -> vo
 		if not e.get("arrived", false):
 			e.arrived = true   # settled on screen: only now can she be hurt (Rudy, dev163)
 			Sfx.play("boss")   # (it used to play again on every frame she hovered)
-		if STYLES and e.type == "queen":   # ENEMY STYLES: the Salvage Queen is a crane on a rail (the Scrap block), no sway
+		if e.type == "queen" and _style_on("crane"):   # ENEMY STYLES: the Salvage Queen is a crane on a rail (the Scrap block), no sway
 			_crane_step(e, def, enraged, delta, live)
 		else:
 			_boss_sway(e, enraged, delta)
@@ -12843,7 +12859,7 @@ func _boss_move(e: Dictionary, def: Dictionary, delta: float, live: Array) -> vo
 			_boss_attack(e, delta)
 		return
 	# angry: now and then she launches a Diver from her back (the crane Queen: a pair at every other stop instead)
-	if enraged and e.pos.y >= 160.0 and not (STYLES and e.type == "queen"):
+	if enraged and e.pos.y >= 160.0 and not (e.type == "queen" and _style_on("crane")):
 		e.launch_t = float(e.get("launch_t", 2.0)) - delta
 		if e.launch_t <= 0.0:
 			e.launch_t = float(def.launch_every)
