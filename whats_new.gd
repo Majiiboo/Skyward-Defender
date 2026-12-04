@@ -6,13 +6,13 @@ extends RefCounted
 # README-RUDY.md keeps the full story). Also opened from Settings > About.
 
 const NOTES := [
+	["Bugs vs robots", "Hive bugs dart and swarm. Scrap robots move in lines and rebuild each other."],
 	["Collect heroes", "Heroes now have rarities. Collect their shards to unlock them."],
 	["Recruit Beacons", "Open beacons for hero shards. One or ten at a time. Odds always shown."],
 	["Hero parts", "Levels now also take parts. Each upgrade has its own line."],
 	["Hero chips", "Fit chips on your hero for extra perks. More slots as he climbs stars."],
 	["Boss escorts", "Bosses bring small bugs. Their gems can earn a card mid-fight."],
 	["Expedition 1", "Land on Quiet Threshold and travel its painted world."],
-	["New Store tabs", "Store, Offers, Supplies, Looks and Crystals. Nothing buried."],
 	["Research tree", "The Lab is now one big tree. Pick your path, unlock keystones."],
 ]
 
