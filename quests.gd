@@ -1492,7 +1492,7 @@ func _hq_next(e: Dictionary) -> Control:
 # picture in (HeroQuests.veteran_tex): his veteran portrait, and once the ladder is done "Yours" with a dark Looks
 # button that opens his Looks drawer. Without it: his face as a dark shape and "Coming soon", never a stand-in.
 func _hq_veteran(hid: String, done: bool, own: bool) -> Control:
-	var art := HeroQuests.veteran_tex(hid)
+	var art: Texture2D = HeroQuests.veteran_tex(hid) if HeroQuests.veteran_ready(hid) else null   # (the art/"Yours"/Looks state needs the look IN his Looks drawer; veteran_tex only gives the picture)
 	var p := PanelContainer.new()
 	p.name = "VeteranLook"
 	var sb := UIKit.box(Color(0.06, 0.09, 0.15, 0.6), Color(UIKit.GOLD, 0.35 if art != null else 0.12), 14, 1)

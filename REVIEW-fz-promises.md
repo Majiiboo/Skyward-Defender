@@ -97,3 +97,11 @@ What was missing: nothing in the game said the quests lead to a look. Now each h
 - quests_rook_done.png / quests_sparks_open.png: the "Veteran look · Top quest reward · Coming soon" row, on a finished ladder and an open one.
 
 Checks: SMOKE OK; long check MODES OK, 78 of 78. A headless fight check: Rook Lv.95 fights with a Sure Shot every 15th shot added to his chips; at Lv.94, nothing added.
+
+## Fixed after review (4 Dec 2026)
+
+Five small findings, all fixed (details in REVIEW-fz-promisesfx.md):
+- **Veteran row:** "Yours" and the Looks button now need the look to be in his Looks drawer (HeroQuests.veteran_ready). A portrait cut on its own no longer counts; veteran_tex returns null until the look is in.
+- **Veteran edge:** each chip works once a shot (battle.gd _chip_shot). With Overload both fitted and built in (Blaze), a shot where both lined up hit x6.25; now x2.5. The built-in copy still fires on its own shots.
+- **"Untouchable" achievement:** now reads "Win 10 stages with 3 stars." (was "without taking damage").
+- **Step 3 words:** built from UNTOUCHED_SHARE everywhere (Promotion.untouched_text / daily_step): the Mission page, its fight objectives, "Still open today", and the campaign stage sheet, which still said "Take no damage" (found while fixing).

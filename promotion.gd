@@ -451,7 +451,7 @@ static func stage_twist(stage: int, d: int = -1) -> Array:
 const DAILY_FROM := 7   # (was 5; modes spaced out, Rudy 2026-12-02: "five modes unlocked right after each other")
 const DAILY_HP := 1.15
 const STREAK_MAX := 7
-const DAILY_STEPS := ["Win", "Keep half the hull", "Lose under 10% health"]   # (step 3 was "Pilot untouched": UNTOUCHED_SHARE)
+const DAILY_STEPS := ["Win", "Keep half the hull", "Lose under 10% health"]   # (step 3 was "Pilot untouched"; its words come from UNTOUCHED_SHARE: read daily_step(i), never [2] directly)
 const SCENARIOS := [
 	{"id": "glass_morning", "name": "Glass Morning", "text": "Everything breaks fast today. You too.",
 		"mods": ["thin_shells", "frail", "weak_shield"], "col": Color(0.62, 0.9, 1.0), "icon": "el_ice"},
@@ -588,6 +588,15 @@ const UNTOUCHED_SHARE := 0.10
 
 static func untouched(hp_share: float) -> bool:
 	return hp_share < UNTOUCHED_SHARE
+
+# the words of that step, built from UNTOUCHED_SHARE so every page says the same number (fixed after review: the
+# Mission page, its fight objectives and "Still open today" read a hard-coded "10%"; the stage map said "Take no damage")
+static func untouched_text() -> String:
+	return "Lose under %d%% health" % roundi(UNTOUCHED_SHARE * 100.0)
+
+# Today's Mission step i (0..2) in words: read this, not DAILY_STEPS[i] (step 3 follows UNTOUCHED_SHARE)
+static func daily_step(i: int) -> String:
+	return untouched_text() if i == 2 else String(DAILY_STEPS[clampi(i, 0, DAILY_STEPS.size() - 1)])
 
 # how many steps a fight reached: 0 lost, 1 won, 2 with half the starting hull left, 3 also under UNTOUCHED_SHARE of his health lost
 # (the third needs the second: the steps are a ladder)

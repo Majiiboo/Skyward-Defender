@@ -5449,11 +5449,11 @@ func _build_ui() -> void:
 func _objectives(won: bool = false) -> Array:
 	var hull_ok := hull >= hull_max * 0.5 * (clampf(Promotion.fx(_mods, "hull_start"), 0.05, 1.0) if daily else 1.0)   # (Today s Mission: half of the hull he STARTED with)
 	if daily:   # the mission s three steps stand in for the stars
-		return [{"text": String(Promotion.DAILY_STEPS[0]), "state": "done" if won else "todo"}, {"text": String(Promotion.DAILY_STEPS[1]), "state": ("done" if won else "ok") if hull_ok else "fail"}, {"text": String(Promotion.DAILY_STEPS[2]), "state": ("done" if won else "ok") if hull_ok and Promotion.untouched(_hp_share()) else "fail"}]
+		return [{"text": Promotion.daily_step(0), "state": "done" if won else "todo"}, {"text": Promotion.daily_step(1), "state": ("done" if won else "ok") if hull_ok else "fail"}, {"text": Promotion.daily_step(2), "state": ("done" if won else "ok") if hull_ok and Promotion.untouched(_hp_share()) else "fail"}]
 	return [
 		{"text": "Clear the stage", "state": "done" if won else "todo"},
 		{"text": "Keep the base hull above half", "state": ("done" if won else "ok") if hull_ok else "fail"},
-		{"text": "Lose under %d%% health" % roundi(Promotion.UNTOUCHED_SHARE * 100.0), "state": ("done" if won else "ok") if Promotion.untouched(_hp_share()) else "fail"},   # (was "Take no damage": LONGEVITY-MAP.md item 3b)
+		{"text": Promotion.untouched_text(), "state": ("done" if won else "ok") if Promotion.untouched(_hp_share()) else "fail"},   # (was "Take no damage": LONGEVITY-MAP.md item 3b)
 	]
 
 # damage by source (dev199, from Rudy's Rogue Defense note): "hero", "drone" or a turret type;
@@ -7038,7 +7038,7 @@ func _show_end(won: bool) -> void:
 		elif won:
 			v.add_child(UIKit.label("Already claimed today", 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
 		if won and dgot < 3:
-			v.add_child(UIKit.label("Still open today:  " + String(Promotion.DAILY_STEPS[dgot]), 11, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
+			v.add_child(UIKit.label("Still open today:  " + Promotion.daily_step(dgot), 11, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
 		if bool(_daily_res.get("streak_up", false)):
 			v.add_child(UIKit.label("STREAK  ·  day %d" % int(_daily_res.streak), 12, UIKit.CYAN, HORIZONTAL_ALIGNMENT_CENTER))
 	if bounty != "":
@@ -14034,6 +14034,8 @@ func _chip_shot(nb: Dictionary) -> void:
 		if n % int(c.every) != 0:
 			continue
 		var id := String(c.id)
+		if ids.has(id):
+			continue   # each chip once a shot: his Lv.95 Veteran edge may be the same chip as one fitted (they never stack)
 		ids.append(id)
 		match id:
 			"frag":

@@ -131,6 +131,7 @@ func _initialize() -> void:
 	_check_research_levels()   # (levels inside nodes, RESEARCH-TREE-PLAN.md section 13, Rudy 2026-12-04)
 	_check_research_levels_review()   # (review of the levels: whole gain under every node, pips at every zoom)
 	_check_fz_promises()   # FREEZE: keep the promises (LONGEVITY-MAP.md item 3, REVIEW-fz-promises.md)
+	_check_fz_promisesfx()   # FREEZE: keep the promises, fixed after review (REVIEW-fz-promisesfx.md)
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
 
@@ -7573,3 +7574,37 @@ func _check_fz_promises() -> void:
 	_expect(vet_art == HeroQuests.veteran_ready("rook") and vet_art == Skins.available("rook", HeroQuests.VETERAN), "fz promises: the Veteran look shows only with its art")
 	var qsrc := FileAccess.get_file_as_string("res://quests.gd")
 	_expect(qsrc.contains("v.add_child(_hq_veteran(hid, at >= lad.size(), own))") and qsrc.contains("UIKit.chip(\"Coming soon\", UIKit.SOFT)"), "fz promises: the ladder card names its top reward, and says when it is not painted yet")
+
+# FREEZE item 3, FIXED AFTER REVIEW (REVIEW-fz-promisesfx.md): the five confirmed findings held in place
+func _check_fz_promisesfx() -> void:
+	# the Veteran row's art/"Yours"/Looks state needs the look in his Looks drawer (a portrait alone is not enough)
+	var vok := true
+	for hid in Heroes.ROSTER:
+		vok = vok and (HeroQuests.veteran_tex(String(hid)) == null or HeroQuests.veteran_ready(String(hid)))
+	var qsrc := FileAccess.get_file_as_string("res://quests.gd")
+	_expect(vok and qsrc.contains("HeroQuests.veteran_tex(hid) if HeroQuests.veteran_ready(hid) else null"), "fz promises fix: the Veteran row shows the look only when the Looks drawer has it")
+	# each chip once a shot: the Lv.95 Veteran edge never stacks on the same chip fitted in a slot
+	var B = load("res://battle.gd")
+	var bn = B.new()
+	bn._chips = [{"id": "over", "every": 10}, {"id": "over", "every": 15, "veteran": true}, {"id": "frag", "every": 10}, {"id": "frag", "every": 15, "veteran": true}]
+	var nb := {"sn": 30, "dmg": 10.0, "big": false, "lucky": false, "splash": 40.0, "vel": Vector2(0, -1), "hits": []}
+	bn._chip_shot(nb)
+	_expect(is_equal_approx(float(nb.dmg), 25.0) and is_equal_approx(float(nb.splash), 50.0) and (nb.chip as Array).size() == 2, "fz promises fix: Overload and Frag twice in the list apply once a shot (dmg %s, splash %s)" % [str(nb.dmg), str(nb.splash)])
+	var nb2 := {"sn": 15, "dmg": 10.0, "big": false, "lucky": false, "splash": 40.0, "vel": Vector2(0, -1), "hits": []}
+	bn._chip_shot(nb2)
+	_expect(is_equal_approx(float(nb2.dmg), 25.0), "fz promises fix: the veteran copy still fires on its own shots")
+	bn.free()
+	# the 'Untouchable' achievement says what its rule counts (3 stars), not "without taking damage"
+	var ach := ""
+	for a in Achievements.TABLE:
+		if String(a.id) == "perfect_10":
+			ach = String(a.text)
+	_expect(ach.contains("3 stars") and not ach.contains("damage"), "fz promises fix: the Untouchable achievement reads 3 stars (%s)" % ach)
+	# step 3's words come from UNTOUCHED_SHARE on every page (Mission page, its objectives, "Still open today", the stage map)
+	var pct := "%d%%" % roundi(Promotion.UNTOUCHED_SHARE * 100.0)
+	_expect(Promotion.daily_step(2) == Promotion.untouched_text() and Promotion.untouched_text().contains(pct) and Promotion.daily_step(0) == "Win", "fz promises fix: step 3 is worded from the share (%s)" % Promotion.daily_step(2))
+	var stale := false
+	for f in ["res://battle.gd", "res://modes.gd", "res://stage_map.gd"]:
+		var s := FileAccess.get_file_as_string(f)
+		stale = stale or s.contains("DAILY_STEPS[") or s.contains("\"Take no damage\"]")
+	_expect(not stale, "fz promises fix: no page reads the step words straight from DAILY_STEPS or says 'Take no damage'")

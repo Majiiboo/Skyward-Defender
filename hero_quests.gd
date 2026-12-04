@@ -315,10 +315,14 @@ const VETERAN := "basic/veteran"
 static func veteran_ready(hero: String) -> bool:
 	return Skins.available(hero, VETERAN)
 
-# his veteran picture (the roster portrait first, else the pose); null while it is not painted
+# his veteran picture (the roster portrait first, else the pose, else his first turn frame); null while the LOOK is not
+# in (veteran_ready: what the Looks drawer lists). Fixed after review: a portrait cut on its own (cut_pose.gd cuts
+# _portrait and _pose from separate files) once showed "Yours" and a Looks button while the drawer had no Veteran look.
 static func veteran_tex(hero: String) -> Texture2D:
+	if not veteran_ready(hero):
+		return null
 	var dir := Skins.dir_of(hero, VETERAN)
-	for f in ["portrait.png", "pose.png"]:
+	for f in ["portrait.png", "pose.png", "turn_1.png"]:
 		if ResourceLoader.exists(dir + String(f)):
 			return load(dir + String(f))
 	return null
