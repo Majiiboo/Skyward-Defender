@@ -796,6 +796,7 @@ func _start_stage() -> void:
 	bullets.clear(); enemy_bullets.clear(); enemies.clear(); gems.clear()
 	spawned.clear()
 	var sv0 := _read_save()
+	_heat_load(sv0)   # HEAT: read again for THIS stage (Next stage / Play again stay in the scene: a stale Heat rode along)
 	_seen = Array(sv0.get("seen_enemies", []))
 	_cards_seen_k = {}   # the cards this player has picked before (save "cards_seen"): a pick only reads the save for a new one
 	for cid in Array(sv0.get("cards_seen", [])):

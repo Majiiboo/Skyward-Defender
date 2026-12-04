@@ -1444,16 +1444,21 @@ func _update_stage_label() -> void:
 	var sec := StageData.sector(stage)
 	_mode_tag.text = "%s %d  ·  %s  ·  WEAK TO %s" % ["ELITE" if is_elite else "STANDARD", stage, String(StageData.area(stage).name).to_upper(), Heroes.element_name(Heroes.family(stage).weak).to_upper()]   # the element to bring (heroes)
 	_weak_icon.texture = UIKit.element_icon(String(Heroes.family(stage).weak))
-	_paint_weak(Progress.read())
+	var psv := Progress.read()
+	_paint_weak(psv)
 	_mode_tag.add_theme_color_override("font_color", PURPLE if is_elite else CYAN)
 	_stage_btn.text = StageData.stage_name(stage)
 	_stage_btn.modulate.a = 1.0 if stage <= _top_stage() else 0.5
-	_paint_twist()
+	_paint_twist(0 if is_elite else Heat.for_fight(psv, stage))
 	_paint_intel()
 	if UIKit.CLEAN:
 		# no "WEAK TO" words: the element icon after the line says it (Rudy, dev209)
 		_mode_tag.text = "%s %d  ·  %s" % ["ELITE" if is_elite else "STAGE", stage, String(StageData.area(stage).name).to_upper()]
 		_mode_tag.add_theme_color_override("font_color", Color(0.79, 0.7, 1.0) if is_elite else MUTED)
+		var hh := 0 if is_elite else Heat.for_fight(psv, stage)   # HEAT: PLAY fights at the planet's pick: say so here
+		if hh > 0:
+			_mode_tag.text = "STAGE %d  ·  HEAT %d" % [stage, hh]
+			_mode_tag.add_theme_color_override("font_color", Heat.COL)
 		_stage_btn.add_theme_color_override("font_color", Color(0.9, 0.85, 1.0) if is_elite else Color.WHITE)
 	# Elite look (Rudy, dev167): a purple hue over the world, and the stage name in a frame
 	# coloured by the mode
@@ -1588,17 +1593,20 @@ func _on_goal() -> void:
 		get_tree().root.set_meta("offers_tab", int(_goal.offers))
 	_on_nav_tap(String(go[0]), NAV_PATHS[String(go[0])])
 
-func _paint_twist() -> void:
+func _paint_twist(hh: int = 0) -> void:
 	if _twist_box == null:
 		return
 	for c in _twist_box.get_children():
 		c.queue_free()
-	var tw: Array = Promotion.stage_twist(stage) if mode == "Normal" else []
-	_twist_box.visible = not tw.is_empty()
-	if tw.is_empty():
+	# HEAT (hh > 0): the fight has the step's own twists and pay, never today's pair (battle.gd _start_stage)
+	var tw: Array = (Heat.mods(hh) if hh > 0 else Promotion.stage_twist(stage)) if mode == "Normal" else []
+	var pay_k: float = Heat.pay(hh) if hh > 0 else Promotion.TWIST_COINS
+	_twist_box.visible = not tw.is_empty() or hh > 0
+	if not _twist_box.visible:
 		return
-	_twist_box.add_child(Promotion.mods_row(tw, 11, 18.0))
-	_twist_box.add_child(UIKit.iconed(UIKit.ic("ic_coin", "ui_coin"), "+%d%%" % roundi((Promotion.TWIST_COINS - 1.0) * 100.0), 11, UIKit.GOLD, 16.0))
+	if not tw.is_empty():
+		_twist_box.add_child(Promotion.mods_row(tw, 11, 18.0))
+	_twist_box.add_child(UIKit.iconed(UIKit.ic("ic_coin", "ui_coin"), "+%d%%" % roundi((pay_k - 1.0) * 100.0), 11, UIKit.GOLD, 16.0))
 
 func _change_stage(d: int) -> void:
 	stage = clampi(stage + d, 1, _top_stage())

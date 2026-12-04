@@ -4,14 +4,14 @@ LONGEVITY-MAP.md item 6, the first item of the freeze. Built, measured, not yet 
 
 ## What it is, in plain words
 
-- When **all ten stages of a planet are cleared**, its banner on the Campaign map shows a small orange **HEAT** chip.
+- Once you have **beaten stage 60** (the whole Campaign), every planet shows a small orange **HEAT** chip on its banner on the Campaign map (changed after review: it used to open as soon as one planet was cleared).
 - Tap the chip: the **Heat sheet**. Pick a step with **- 6 +** (OFF, then 1 to 10). It shows:
   - what the step does: "More enemies", "Like stage 46" (how tough the bugs are), "Pay x1.6", and its twists;
   - what the **first clear** of that step pays;
   - the planet's two **badges** (Heat 5 and Heat 10);
   - one gold button: **PLAY STAGE 10** (the planet's boss stage).
 - The stage sheet of every stage on that planet has the same **HEAT - 6 +** row above PLAY. The whole planet plays at the step you picked.
-- **Clearing a step = beating the planet's boss stage at it.** That opens the next step and pays the reward once. After a clear, the next step is picked for you (you can turn it down).
+- **Clearing a step = beating the planet's boss stage at it.** That opens the next step and pays the reward once. Your pick stays where you put it: the next step opens, and you move to it with + (changed after review).
 - Nothing new on the fight screen. The end card says "STAGE 10 · HEAT 6" and shows a "HEAT 6 CLEARED" line with what it paid.
 
 ## What a step does
@@ -76,7 +76,7 @@ Wins out of 8 (human player / AUTO):
 ## Not checked
 
 - Not played by hand or on a phone.
-- Home does not show the Heat. Only the Campaign map and the end card do.
+- Home shows the Heat now (after review): "STAGE 10 · HEAT 6" in orange, and the step's twists and pay under it.
 - The planet 6 numbers rest on one kit model. Nobody knows yet what kit a real player has at day 60-180.
 - Heat and the endless Expedition both pay beacons and Hero Cores after stage 60. They have not been weighed against each other (LONGEVITY-MAP.md section 12 asks for this).
 
@@ -94,3 +94,18 @@ The game picks up both badge files by name as soon as they exist. If you want a 
 1. Should a step clear by beating **the boss stage** (as built), or by beating **any stage** of the planet at that Heat?
 2. On planet 6, today's late-game kit wins Heat 1 half the time and Heat 3 never (Swift enemies arrive at 3). Should we make the late planets gentler now (for example, move Swift enemies to Heat 4), or leave it for the big balance pass?
 3. Should the first-clear rewards be bigger on later planets? Today every planet pays the same.
+
+## Fixed after review (4 Dec 2026; details in REVIEW-fz-heatfx.md)
+
+1. **Next stage and Play again read the Heat again.** Before, the Heat of the stage just won rode along: Next stage
+   from planet 1's boss at Heat 5 played stage 11 (planet 2) at Heat 5, with stage-41 bug health, x1.5 pay, and it
+   could clear a step on another planet the player never picked. Now every stage start reads the Heat for that stage
+   (battle.gd `_start_stage`: `_heat_load(sv0)`).
+2. **Play again plays the step you see on the map** (same fix, plus 4 below).
+3. Same as 1 (the reviewer's second report of it).
+4. **Heat opens after stage 60** (heat.gd `OPEN_TOP := 60`). Before, planet 1's Heat opened at stage 10, and since the
+   bugs' toughness follows your best stage, a day-1 player could take planet 1's whole ladder (23 beacons, 10 Hero
+   Cores, 7 Keycards: about 2,500 crystals of value) at "like stage" 11-20. Waiting made it harder. Now nobody sees
+   Heat before the Campaign is done, and at that point the like stage is at least 60-based.
+5. **No silent Heat.** Home's stage line says "STAGE 10 · HEAT 6" in orange with the step's twists and pay under it,
+   and a step clear no longer moves the pick up by itself (the player moves it with +).

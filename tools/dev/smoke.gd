@@ -7536,8 +7536,10 @@ func _check_research_levels_review() -> void:
 func _check_heat() -> void:
 	var was_sim: int = Heat.SIM
 	Heat.SIM = -1
-	var s20 := {"stage_unlocked": 15}
-	_expect(Heat.cleared(s20, 0) and not Heat.cleared(s20, 1) and Heat.top_pick(s20, 1) == 0 and Heat.for_fight(s20, 12) == 0, "heat: only a planet with all ten stages cleared has Heat")
+	var s20 := {"stage_unlocked": 15, "heat": {"0": {"best": 0, "pick": 1}}}
+	_expect(not Heat.cleared(s20, 0) and not Heat.cleared(s20, 1) and Heat.top_pick(s20, 0) == 0 and Heat.for_fight(s20, 5) == 0, "heat: opens after the Campaign (stage %d), not as soon as planet 1 is cleared (review fix)" % Heat.OPEN_TOP)
+	var s55 := {"stage_unlocked": 56}
+	_expect(not Heat.open(s55) and Heat.open({"stage_unlocked": Heat.OPEN_TOP + 1}) and Heat.OPEN_TOP == 60, "heat: the door is your best stage reaching %d" % Heat.OPEN_TOP)
 	var s := {"stage_unlocked": 61}
 	_expect(Heat.top_pick(s, 0) == 1 and Heat.set_pick(s, 0, 7) == 1 and Heat.pick(s, 0) == 1, "heat: the first step opens first, a pick never runs past best + 1")
 	_expect(Heat.for_fight(s, 3) == 1 and Heat.for_fight(s, 13) == 0, "heat: every stage of the planet plays at its pick, other planets not")
@@ -7559,7 +7561,7 @@ func _check_heat() -> void:
 	Heat.set_pick(d, 0, 1)
 	_expect(Heat.won(d, 7, 1).is_empty() and Heat.best(d, 0) == 0, "heat: a plain stage at Heat clears no step")
 	var w1 := Heat.won(d, 10, 1)
-	_expect(int(w1.get("step", 0)) == 1 and Heat.best(d, 0) == 1 and Heat.pick(d, 0) == 2 and int(Materials.read(d).get("beacon", 0)) == 1, "heat: the boss at Heat 1 clears it, pays its reward, picks the next step (%s)" % str(w1))
+	_expect(int(w1.get("step", 0)) == 1 and Heat.best(d, 0) == 1 and Heat.pick(d, 0) == 1 and Heat.top_pick(d, 0) == 2 and int(Materials.read(d).get("beacon", 0)) == 1, "heat: the boss at Heat 1 clears it, pays its reward, opens the next step but keeps the pick (review fix) (%s)" % str(w1))
 	_expect(Heat.won(d, 10, 1).is_empty() and int(Materials.read(d).get("beacon", 0)) == 1, "heat: a cleared step pays once")
 	for hh in range(2, 6):
 		Heat.won(d, 10, hh)
@@ -7626,4 +7628,20 @@ func _check_heat() -> void:
 	sm.queue_free()
 	await process_frame
 	Progress.write(keep)
+	# REVIEW FIXES (REVIEW-fz-heat.md "Fixed after review"): every stage start reads Heat again (Next stage / Play again
+	# stay in the scene), and Home says HEAT n when its PLAY would fight at it
+	var ss := bsrc.substr(bsrc.find("func _start_stage() -> void:"))
+	ss = ss.substr(0, ss.find("\nfunc "))
+	_expect(ss.contains("_heat_load(sv0)") and ss.find("_heat_load(sv0)") < ss.find("Heat.mods(heat)"), "heat: each stage start reads its own Heat before the twists (Next stage carried the old one)")
+	var bt2 = B.new()
+	var hs := {"stage_unlocked": 61, "heat": {"0": {"best": 4, "pick": 5}}}
+	bt2.stage = 10
+	bt2._heat_load(hs)
+	var h10: int = int(bt2.heat)
+	bt2.stage = 11
+	bt2._heat_load(hs)
+	_expect(h10 == 5 and int(bt2.heat) == 0 and is_equal_approx(float(bt2._heat_hp_k), 1.0), "heat: the next planet's stage plays at its own pick, not the last stage's (%d -> %d)" % [h10, int(bt2.heat)])
+	bt2.free()
+	var hsrc2 := FileAccess.get_file_as_string("res://hub.gd")
+	_expect(hsrc2.contains("\"STAGE %d  ·  HEAT %d\" % [stage, hh]") and hsrc2.contains("_paint_twist(0 if is_elite else Heat.for_fight(psv, stage))"), "heat: Home's stage line and twist row show the Heat its PLAY fights at")
 	Heat.SIM = was_sim

@@ -1,7 +1,7 @@
 class_name Heat
 extends RefCounted
 # HEAT ON CLEARED PLANETS (LONGEVITY-MAP.md item 6, Rudy 2026-12-04: "yes to all", first in the freeze).
-# A dial 1..MAX on every planet whose ten stages are all cleared. Any stage of that planet can be played at the
+# A dial 1..MAX on every planet whose ten stages are all cleared, once the Campaign is done (OPEN_TOP). Any stage of that planet can be played at the
 # planet's chosen Heat (Campaign > the planet's banner, or the stage sheet); a Heat fight is the same stage with:
 #   MORE BUGS: COUNT_STEP more a step on top of the crowd, and the crowd itself read at the Heat's "like stage"
 #     (battle _crowd), so a planet-1 stage at Heat brings a late-game crowd.
@@ -42,6 +42,11 @@ const FIRST := [
 	{"beacon": 4, "beacon_e": 1, "herocore": 3, "key_e": 1},
 ]
 const COL := Color(1.0, 0.52, 0.22)   # the Heat colour on the menus (ember orange)
+# HEAT OPENS AFTER THE CAMPAIGN (review fix, 2026-12-04): its first-clear rewards are meant for after stage 60
+# (LONGEVITY-MAP.md section 3: weeks 11-21), and the like stage follows your best stage, so an early opening paid
+# the whole ladder in the first days and made waiting harder. A cleared planet shows Heat once your best cleared
+# stage reaches OPEN_TOP. A literal 60 (not StageData.MAX_STAGE): Campaign 100 must not push the door back.
+const OPEN_TOP := 60
 
 # the balance simulator's dial (SIM_HEAT): -1 = off (the save decides)
 static var SIM: int = int(OS.get_environment("SIM_HEAT")) if OS.get_environment("SIM_HEAT") != "" else -1
@@ -59,11 +64,15 @@ static func boss_stage(a: int) -> int:
 static func top(save: Dictionary) -> int:
 	return maxi(int(save.get("stage_unlocked", 1)) - 1, 0)
 
-# every stage of planet a cleared (dev mode: every planet)
+# Heat is open after the Campaign (OPEN_TOP), the same for every planet
+static func open(save: Dictionary) -> bool:
+	return DevTools.on or top(save) >= OPEN_TOP
+
+# every stage of planet a cleared and Heat open (dev mode: every planet)
 static func cleared(save: Dictionary, a: int) -> bool:
 	if a < 0 or a >= planets():
 		return false
-	return DevTools.on or top(save) >= boss_stage(a)
+	return DevTools.on or (open(save) and top(save) >= boss_stage(a))
 
 static func _state(save: Dictionary, a: int) -> Dictionary:
 	var h = save.get("heat", {})
@@ -170,8 +179,9 @@ static func won(save: Dictionary, stage: int, h: int) -> Dictionary:
 	if not cleared(save, a) or h != best(save, a) + 1:
 		return {}
 	_put(save, a, "best", h)
-	if h < MAX:   # the next step is chosen for the next fight (a player who cleared one wants the next)
-		_put(save, a, "pick", h + 1)
+	# the pick STAYS (review fix): a step clear used to move it to h + 1, so the next replay of any stage of the planet
+	# (a quest, stars, Home PLAY) was one step harder without the player choosing it. The next step is now open on
+	# the Heat sheet's +, and only the player moves it.
 	var rw := first_reward(h)
 	Progress.grant(save, rw)
 	return {"step": h, "reward": rw, "badge": BADGES.has(h)}
