@@ -83,8 +83,19 @@ static var LEVEL_CUBE := 20   # (SIM_BLD_CUBE in tools/balance_sim.gd)
 static func level_cost(lv: int) -> int:
 	return 150 * lv * (lv + 1) / 2 + 100 + LEVEL_CUBE * lv * lv * lv
 
+# the parts of a building level from `lv` to lv + 1 (HERO-PROGRESSION-PLAN.md section 5, build step 3, 2026-12-04;
+# first numbers): coins only to Lv.4, then Alloy by the ten, Plasma Cells from Lv.6, Void Cores from Lv.8.
+# One building to Lv.10: 410 Alloy, 26 Cells, 3 Cores (was Parts.need: 63 Alloy, 10 Cells, 3 Cores).
+const LEVEL_PARTS := {
+	4: {"alloy": 10},
+	5: {"alloy": 20},
+	6: {"alloy": 40, "cell": 2},
+	7: {"alloy": 70, "cell": 4},
+	8: {"alloy": 110, "cell": 8, "core": 1},
+	9: {"alloy": 160, "cell": 12, "core": 2},
+}
 static func level_parts(lv: int) -> Dictionary:
-	return Parts.need(lv)
+	return Dictionary(LEVEL_PARTS.get(lv, {})).duplicate()
 
 # what `lv` levels of a building give, as the number its text shows
 # LATE LEVELS COUNT MORE (2026-12-02, REVIEW-buildings-2.md): the level price is cubic, so a straight line of

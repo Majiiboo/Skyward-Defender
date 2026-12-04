@@ -949,6 +949,7 @@ func _start_stage() -> void:
 	_special_setup(sv, String(gs.get("hero", "rook")))   # his Specialty weapon, when earned
 	_wpn_dirty = true
 	weapon_form = int(chip_live.form)   # the shape chip in its slots (Chips)
+	_hero_chips_setup(sv)   # HERO CHIPS (hero_chips.gd): the perks in his slots
 	PilotSprite.style = gs.thruster
 	game_speed = float(sv.get("game_speed", 1.0))
 	auto_on = (bool(sv.get("auto_play", false)) and _auto_open()) or _preview   # the Try window flies itself
@@ -1178,7 +1179,7 @@ func _meet_variant(v: String, bug: String) -> void:
 		return
 	_intro = {"id": bug, "t": 0.0, "variant": v}
 
-func _make_enemy(id: String, pos: Vector2) -> Dictionary:
+func _make_enemy(id: String, pos: Vector2, plain: bool = false) -> Dictionary:
 	var def: Dictionary = StageData.ENEMIES[id]
 	var e := {"id": next_enemy_id, "type": id, "pos": pos,
 		"hp": float(def.hp) * _hp_mult() * (1.0 if StageData.is_boss(id) else _wave_hp * _crowd(CROWD_HP)), "hp_max": float(def.hp) * _hp_mult() * (1.0 if StageData.is_boss(id) else _wave_hp * _crowd(CROWD_HP)),
@@ -1186,7 +1187,8 @@ func _make_enemy(id: String, pos: Vector2) -> Dictionary:
 		"state": "fly", "t": 0.0, "vel": Vector2.ZERO, "fire_t": rng.randf_range(1.0, 2.5), "lay_t": 3.0, "laying": 0.0,
 		"dart_t": rng.randf_range(0.3, 1.0), "dart_vx": 0.0, "dodge_v": 0.0, "dodge_cd": 0.0, "feinted": false}
 	next_enemy_id += 1
-	_roll_variant(e)   # armoured / shielded / booster / healer, by stage (VARIANTS)
+	if not plain:   # (a boss escort is a plain bug: no variant, no "new variant" card in a boss fight)
+		_roll_variant(e)   # armoured / shielded / booster / healer, by stage (VARIANTS)
 	return e
 
 # ------------------------------------------------------------------ input
@@ -2161,6 +2163,7 @@ func _spawn_step(delta: float) -> void:
 				break
 
 func _pilot_motion(delta: float) -> void:
+	_hc_motion(delta)   # HERO CHIPS: Steady Aim's clock
 	if dragging or idle_aiming or _firing_up:
 		gun_raise = minf(1.0, gun_raise + delta * 6.0)
 	else:
@@ -2713,6 +2716,7 @@ func _fire(origin: Vector2, dir: Vector2, target_id: int = -2, pierce: bool = fa
 				side_b["mend"] = true
 				_bond_flavour(side_b)
 			bullets.append(side_b)
+	_hc_double_tap(main_nb)   # HERO CHIPS: Double Tap
 	_hk_volley(origin, dir, main_nb)   # the second six: Eight Arms, the phantoms of Mirror Image, the second moon
 	# BONDS that ride on a volley
 	if _bonds.has("lightning_rod") and not _echo:
@@ -2828,6 +2832,8 @@ func _update_bullets(delta: float) -> void:
 				var emult: float = _drone_mult if b.get("drone", false) else _elem_mult   # the drone has its own element
 				dmg *= emult
 				dmg = _hk_pre(b, e, dmg)   # the second six: Far Sight, ink, haze, focus, their cards
+				if not b.get("drone", false) and not b.has("src"):
+					dmg *= _hc_hit(e)   # HERO CHIPS: Steady Aim, Last Line, Boss Breaker
 				if float(_steps.get("chill_dmg", 0.0)) > 0.0 and (float(e.get("slow_t", 0.0)) > 0.0 or float(e.get("freeze_t", 0.0)) > 0.0):
 					dmg *= 1.0 + float(_steps.chill_dmg)   # Frostbite (the rifle's Lv.30): chilled bugs take more
 				if float(_steps.get("burn_dmg", 0.0)) > 0.0 and float(e.get("burn_t", 0.0)) > 0.0:
@@ -3140,6 +3146,7 @@ func _update_bullets(delta: float) -> void:
 
 func _update_enemies(delta: float) -> void:
 	_update_poison(delta)
+	_escort_tick(delta)   # BOSS ESCORTS: a group due?
 	var live: Array = []
 	var centre := Vector2(FIELD_W / 2, BASE_Y)
 	_update_auras(delta)   # support variants (boosters, healers)
@@ -3154,7 +3161,9 @@ func _update_enemies(delta: float) -> void:
 			e.vel.y += 90.0 * delta
 			if e.t > 0.7:
 				e.state = "fly"
-		match ("dummy" if e.has("dummy") else ("runner" if e.has("runner") else ("flank" if e.has("flank") else ("form" if float(e.get("form_t", 0.0)) > 0.0 else String(def.move))))):
+		match ("dummy" if e.has("dummy") else ("runner" if e.has("runner") else ("flank" if e.has("flank") else ("escort" if e.has("esc") else ("form" if float(e.get("form_t", 0.0)) > 0.0 else String(def.move)))))):
+			"escort":   # BOSS ESCORTS: a hunter after its flank curve (the block after _boss_move)
+				_escort_step(e, delta)
 			"flank":   # ENEMY BRAINS: in from an upper side on a curve
 				_flank_step(e, delta)
 			"form":   # in formation: straight down at the formation's pace, so the shape holds
@@ -3451,10 +3460,12 @@ func _update_enemies(delta: float) -> void:
 				continue
 			if e.get("gone", false):
 				continue
+		if e.has("esc_hit"):
+			continue   # a boss escort that dived into him: gone, nothing to collect
 		if e.hp <= 0.0:
 			_kill(e)
 			continue
-		if not e_boss and Backdrop.inside_field(centre, DOME_RX, DOME_RY, e.pos):
+		if not e_boss and not e.has("esc") and Backdrop.inside_field(centre, DOME_RX, DOME_RY, e.pos):
 			if shield > 0.0 and _pulse_live <= 0.0:
 				_mx.ripple(Vector2(e.pos), MotionFx.shield_col(elite, _theme_col))
 			_hurt_base((RUNNER_DMG * (0.5 if _base_perks.has("plating") else 1.0)) if e.has("runner") else float(def.get("base_dmg", 10.0)))
@@ -3554,7 +3565,7 @@ func _is_diver(e: Dictionary) -> bool:
 	return String(StageData.ENEMIES[e.type].move) == "dive"
 
 func _lunging(e: Dictionary) -> bool:
-	return _is_diver(e) and (e.state == "dive" or e.state == "aim")
+	return (_is_diver(e) or e.has("esc")) and (e.state == "dive" or e.state == "aim")
 
 # The tilt an enemy wants this frame; drawing uses e.tilt_s, which eases toward it.
 func _enemy_tilt(e: Dictionary) -> float:
@@ -3568,6 +3579,8 @@ func _enemy_tilt(e: Dictionary) -> float:
 
 func _kill(e: Dictionary) -> void:
 	var def: Dictionary = StageData.ENEMIES[e.type]
+	if e.has("escort"):
+		esc_killed += 1
 	var worth: int = 1500 if _is_boss(e) else (25 if e.type == "spore" else (150 if e.has("variant") else 100))
 	score += worth
 	_spawn_shards(e, def)
@@ -3780,6 +3793,8 @@ func _xp_need() -> float:
 	var base := 8.0 + 7.0 * (run_level - 1)
 	if run_level > XP_STEEP:
 		base *= pow(1.5, run_level - XP_STEEP)
+	if run_level == 1:
+		base *= _hc_first   # Head Start (a hero chip): the first pick comes sooner
 	if stage >= GENTLE_FROM and run_level <= EARLY_PICKS:   # the first picks of a later stage come sooner (2026-12-02)
 		base *= EARLY_XP
 	return base * _xp_cut
@@ -3854,6 +3869,8 @@ func _hurt_pilot(amount: float = GOO_DMG) -> bool:
 	if _dodge > 0.0 and rng.randf() < _dodge:   # Decoy (Mirage): this one hit the wrong fox
 		inv_t = 0.35
 		_fx_add("impact", soldier_pos + Vector2(rng.randf_range(-26.0, 26.0), rng.randf_range(-10.0, 10.0)), 30.0, 0.3, rng.randf() * TAU, 1.6, Shots.colours(_shot_key)[1])
+		return false
+	if _hc_evade > 0.0 and rng.randf() < _hc_evade:   # Evasive (a hero chip): this one misses him
 		return false
 	if _support_blocks():   # the Guard drone takes this one
 		return false
@@ -4346,11 +4363,18 @@ func _end_run(won: bool) -> void:
 		if true:
 			_write_save({"horde": d.horde, "crystals": int(d.get("crystals", 0)), "materials": d.get("materials", {})})
 	# THE BOSS TROPHY: the first Standard clear of a planet boss stage pays once, on top of everything (boss_trophy_take)
-	_boss_trophy = boss_trophy_take(d, stage) if won and not elite and not horde and not _is_trial() else {}
+	_boss_trophy = boss_trophy_take(d, stage) if won and not elite and not horde and not _is_trial() and (StageData.boss_kind(stage) == "boss" or stage >= was) else {}   # (a mini-boss pays its beacons on its true first clear only: an old save replaying one gets none)
+	if won and elite and not horde and not _is_trial() and stage >= int(d.get("elite_unlocked", 1)):   # an Elite boss stage's first clear: its Recruit Beacon (Beacons.elite_first)
+		_boss_trophy = Beacons.elite_first(stage)
+		if not _boss_trophy.is_empty():
+			Progress.grant(d, _boss_trophy)
 	var patch := {"coins": int(d.get("coins", 0)) + coins_earned, "best_score": maxi(score, int(d.get("best_score", 0))),
 		"best_kills": maxi(kills, int(d.get("best_kills", 0))), "pilot_xp": old_xp + _xp_gain}
 	if not _boss_trophy.is_empty():   # (its coins and parts are already in d: the lines above and below carry them)
-		patch["boss_trophies"] = d.boss_trophies
+		if d.has("boss_trophies"):
+			patch["boss_trophies"] = d.boss_trophies
+		if d.has("beacon"):   # (the stage-20 guarantee)
+			patch["beacon"] = d.beacon
 		patch["crystals"] = int(d.get("crystals", 0))
 		patch["materials"] = Materials.read(d)
 	# stars for the stage map = the 3 stage objectives (_objectives): cleared, base hull
@@ -4845,6 +4869,8 @@ func _open_cards() -> void:
 	if _preview:
 		return
 	picking = true
+	if _esc_boss >= 0 and not stat_boss.is_empty() and not bool(stat_boss.get("dead", false)):
+		esc_picks += 1   # (the test player: a card pick in the middle of a boss fight)
 	Sfx.play("card_open")
 	dragging = false
 	var frosted := false   # (a refresh: the pick's dim had the frozen blur; the new one keeps that same picture, frost.gd)
@@ -6813,7 +6839,7 @@ func _draw_enemy(e: Dictionary) -> void:
 		Backdrop.dot(self, e.pos, pr, Color(0.42, 0.16, 0.62))
 		Backdrop.dot(self, e.pos + Vector2(-pr * 0.3, -pr * 0.3), pr * 0.45, Color(0.85, 0.6, 1.0, 0.8))
 		return
-	if _is_diver(e) and (e.state == "aim" or e.state == "dive") and e.has("target"):
+	if (_is_diver(e) or e.has("esc")) and (e.state == "aim" or e.state == "dive") and e.has("target"):
 		# the lock-on: a red dashed line to where it will hit, brightening until it dives
 		var la: float = clampf(float(e.get("t_state", 0.0)) / 0.6, 0.0, 1.0) if e.state == "aim" else 0.35
 		var tgt: Vector2 = e.target
@@ -8323,7 +8349,7 @@ func _ult_kill(e: Dictionary) -> void:
 
 func _update_ability(delta: float) -> void:
 	_ult_t = maxf(_ult_t - delta, 0.0)
-	_ult_live = maxf(_ult_live - delta, 0.0)
+	_ult_live = maxf(_ult_live - delta / _hc_long, 0.0)   # (Long Burst, a hero chip: it runs longer)
 	_ult_flash = maxf(_ult_flash - delta * 2.0, 0.0)
 	# AUTO: it waits for a crowd or a boss, and is a second late
 	if auto_on and not dragging and _ult_t <= 0.0 and _ability_open():
@@ -9967,7 +9993,7 @@ func _loss_fix() -> Dictionary:
 	var nm := String(Heroes.ROSTER[hid].name)
 	var lv := Heroes.level(h, hid)
 	var cap := Heroes.level_cap(h, hid)
-	if lv < cap and int(d.get("coins", 0)) >= Heroes.level_cost(lv):
+	if lv < cap and Heroes.can_level(d, h, hid):
 		return {"hero": hid, "tip": "Level up %s, then try again." % nm, "button": "Level up %s" % nm}
 	if lv >= cap and Heroes.tier(h, hid) < Gates.MAX_STAR and Heroes.why_not_evolve(h, hid, d) == "":
 		return {"hero": hid, "tip": "Ascend %s, then try again." % nm, "button": "Ascend %s" % nm}
@@ -11827,6 +11853,131 @@ func _boss_move(e: Dictionary, def: Dictionary, delta: float, live: Array) -> vo
 		_float_text(e.pos + Vector2(0, -110), ("POURING!" if (brood == "coal" or brood == "shardling" or brood == "static") else ("ERUPTING!" if brood == "cinder" else "RELEASING!")) if brood != "scout" else "HATCHING!", bcol.lightened(0.3), true)
 		shake = maxf(shake, 0.35)
 
+# BOSS ESCORTS (Rudy approved 2026-12-03; REVIEW-escorts.md). While the boss of a campaign boss stage (a
+# planet boss or a mini-boss) or an Expedition boss is up, small groups of HER planet's own regular bugs fly
+# in from the sides as flankers and hunt the HERO: they hang above him, lock on (the Diver's red line) and
+# dive at him; a dive that lands hurts him and the bug bursts on him (no drop). Shot down they drop XP and
+# coins like any bug, so a level-up and a card pick can come in the middle of a boss fight (the pick flow is
+# the usual one; none while a planet boss is going down). Not in Boss Rush, Horde or the Try window, and
+# no new text on the fight screen. The numbers are a first guess, NOT tuned (balance comes later):
+static var ESCORTS: bool = OS.get_environment("SIM_ESCORTS") != "0"   # (SIM_ESCORTS=0: off, for a before/after)
+const ESCORT_FIRST := 6.0          # s after she has arrived before the first group
+const ESCORT_EVERY := [10.0, 15.0] # s between groups (random in this span)
+const ESCORT_HALF := 0.7           # the wait x this below half her health
+const ESCORT_QUARTER := 0.5        # and x this below a quarter
+const ESCORT_N := [2, 4]           # bugs a group
+const ESCORT_CAP := 8              # never more escorts alive at once
+const ESCORT_HIVE_N := 0.5         # the Hive Mother already hatches Scouts: her groups x this (at least 1)
+const ESCORT_HIVE_EVERY := 1.5     # and her wait x this
+const ESCORT_DIVER := 0.35         # chance a group is the family's divers rather than its small flyers
+const ESCORT_SHOOTER := 0.3        # chance the last bug of a group of 3-4 is the family's shooter (it spits as usual)
+const ESCORT_WAIT := [1.0, 2.2]    # s a hunter hangs above him before it locks on
+const ESCORT_LOCK := 0.55          # s of the lock-on line before the dive
+const ESCORT_ABOVE := 170.0        # px above him where a hunter hangs
+const ESCORT_DIVE := 3.2           # dive speed, in its cruising speeds
+const ESCORT_HIT := 0.8            # a dive that lands, in Spitter globs (GOO_DMG)
+var _esc_t := -1.0                 # time to the next group
+var _esc_boss := -1                # the boss that clock belongs to
+var esc_sent := 0                  # (the test player counts them)
+var esc_hits := 0
+var esc_killed := 0
+var esc_picks := 0
+
+# once a frame, before the bugs move (_update_enemies): a group due? (no allocation unless one is sent)
+func _escort_tick(delta: float) -> void:
+	if not ESCORTS or _boss_falling or _preview or horde or boss_rush or not ((run_mode and _run_kind() == "boss") or _boss_stage_fight()):   # (an Expedition: its boss stop only, not a Champion)
+		return
+	var bi := -1   # (the boss by index: no new Dictionary every frame)
+	var n_esc := 0
+	for i in enemies.size():
+		var e: Dictionary = enemies[i]
+		if e.has("escort"):
+			n_esc += 1
+		elif bi < 0 and _is_boss(e) and e.get("arrived", false) and not e.has("dying") and not e.has("enter") and float(e.hp) > 0.0:
+			bi = i
+	if bi < 0:
+		return
+	var boss: Dictionary = enemies[bi]
+	if int(boss.id) != _esc_boss:
+		_esc_boss = int(boss.id)
+		_esc_t = ESCORT_FIRST
+	var hive: bool = String(boss.type) == "hive_mother"
+	var frac: float = float(boss.hp) / maxf(float(boss.hp_max), 1.0)
+	var pace: float = ESCORT_QUARTER if frac < 0.25 else (ESCORT_HALF if frac < 0.5 else 1.0)
+	_esc_t -= delta / pace   # (the clock runs faster as she weakens: a wait already under way speeds up too)
+	if _esc_t > 0.0:
+		return
+	_esc_t = rng.randf_range(float(ESCORT_EVERY[0]), float(ESCORT_EVERY[1])) * (ESCORT_HIVE_EVERY if hive else 1.0)
+	var n: int = rng.randi_range(int(ESCORT_N[0]), int(ESCORT_N[1]))
+	if hive:
+		n = maxi(1, roundi(n * ESCORT_HIVE_N))
+	n = mini(n, ESCORT_CAP - n_esc)
+	if n > 0:
+		_escort_group(_escort_family(String(boss.type)), n)
+
+# the family a boss belongs to (StageData.FAMILY_BOSS); else the planet's
+func _escort_family(boss_id: String) -> int:
+	for f in StageData.FAMILY_BOSS.size():
+		if (StageData.FAMILY_BOSS[f] as Array).has(boss_id):
+			return f
+	return int(StageData.family_mix(_cstage())[0])
+
+func _escort_group(fam: int, n: int) -> void:
+	var hunter: String = StageData.family_unit(fam, "diver" if rng.randf() < ESCORT_DIVER else "scout")
+	var shooter: String = StageData.family_unit(fam, "spitter")
+	var side: float = -1.0 if rng.randf() < 0.5 else 1.0
+	for k in n:
+		var id: String = shooter if (k == n - 1 and n >= 3 and rng.randf() < ESCORT_SHOOTER) else hunter
+		if not StageData.ENEMIES.has(id):
+			continue
+		var e := _make_enemy(id, Vector2(-40.0, 120.0), true)
+		e["escort"] = true
+		var sd: float = side * (1.0 if k % 2 == 0 else -1.0)   # a pincer: in from both sides
+		var hx: float = clampf(soldier_pos.x + rng.randf_range(-90.0, 90.0), 50.0, FIELD_W - 50.0)
+		_flank_start(e, sd, rng.randf_range(110.0, 200.0), hx, 0.3 * floorf(k * 0.5))
+		if id == hunter:
+			e["esc"] = true
+			e["esc_t"] = rng.randf_range(float(ESCORT_WAIT[0]), float(ESCORT_WAIT[1])) + 0.35 * float(k)
+			e["esc_dx"] = (float(k) - float(n - 1) * 0.5) * 46.0
+			var f: Dictionary = e.flank   # the curve ends above HIM, not at the usual line
+			f.p2 = Vector2(hx, clampf(soldier_pos.y - ESCORT_ABOVE, 110.0, FIELD_H * 0.6))
+			f.len = (Vector2(f.p0).distance_to(Vector2(f.p1)) + Vector2(f.p1).distance_to(Vector2(f.p2)) + Vector2(f.p0).distance_to(Vector2(f.p2))) * 0.5
+		spawned.append(e)
+		esc_sent += 1
+
+# a hunting escort's move (the "escort" arm of _update_enemies), after its flank curve
+func _escort_step(e: Dictionary, delta: float) -> void:
+	match String(e.state):
+		"aim":
+			e.t_state = float(e.get("t_state", 0.0)) + delta
+			e.pos.y += 6.0 * delta   # hangs in the air while it locks on
+			if float(e.t_state) > ESCORT_LOCK:
+				e.state = "dive"
+				e.dive_v = (Vector2(e.target) - Vector2(e.pos)).normalized() * float(e.speed) * ESCORT_DIVE
+		"dive":
+			e.pos += Vector2(e.dive_v) * delta
+			if Vector2(e.pos).distance_to(soldier_pos) < float(e.r) + 14.0 and _hurt_pilot(GOO_DMG * ESCORT_HIT):
+				e["esc_hit"] = true   # it bursts on him (_update_enemies drops it, nothing to collect)
+				esc_hits += 1
+				_burst(e.pos, 22.0, Color(1.0, 0.55, 0.3), 12)
+				shake = maxf(shake, 0.35)
+				return
+			var tgt: Vector2 = e.target
+			var past: bool = (Vector2(e.pos) - tgt).dot(Vector2(e.dive_v)) > 0.0 and Vector2(e.pos).distance_to(tgt) > 40.0
+			if past or e.pos.y > BASE_Y - 30.0 or e.pos.x < 16.0 or e.pos.x > FIELD_W - 16.0:
+				e.state = "fly"   # missed: it climbs back above him and tries again
+				e.esc_t = rng.randf_range(float(ESCORT_WAIT[0]), float(ESCORT_WAIT[1]))
+				e.erase("target")
+		_:
+			var want := Vector2(clampf(soldier_pos.x + float(e.esc_dx) + sin(e.t * 1.3 + float(e.ph)) * 40.0, 30.0, FIELD_W - 30.0),
+				clampf(soldier_pos.y - ESCORT_ABOVE + sin(e.t * 2.1 + float(e.ph)) * 14.0, 100.0, FIELD_H * 0.62))
+			e.pos = Vector2(e.pos).move_toward(want, float(e.speed) * 1.6 * delta)
+			e.esc_t = float(e.esc_t) - delta
+			if float(e.esc_t) <= 0.0 and e.pos.y < soldier_pos.y - 60.0:
+				e.state = "aim"
+				e.t_state = 0.0
+				e.target = Vector2(clampf(soldier_pos.x + _hero_v.x * 0.25, 20.0, FIELD_W - 20.0), soldier_pos.y)
+
 # THE ENTRANCE of a planet boss (every 10th stage). For BOSS_ENTER_T seconds the fight stops being
 # ordinary: the bugs on the field scatter out of her way (they come back with the rest of the wave),
 # every shot in the air is gone, the sky dims, she comes down slowly and larger than life while the
@@ -12184,13 +12335,18 @@ func _boss_pieces(e: Dictionary, def: Dictionary) -> void:
 var _boss_trophy := {}          # what this win paid (the end screen's gold line)
 
 static func boss_trophy_reward(stage_n: int) -> Dictionary:
+	# + RECRUIT BEACONS (HERO-PROGRESSION-PLAN.md section 8, Beacons.campaign_first): a planet an open-10's worth, a mini-boss 2,
+	# stage 60 a Legendary-tagged beacon too. A mini-boss stage pays only its beacons.
+	var out := Beacons.campaign_first(stage_n)
 	if StageData.boss_kind(stage_n) != "boss":
-		return {}
+		return out
 	if stage_n >= 60:
-		return {"crystals": 100, "coins": 6000, "core": 2, "lens": 1}   # a Legendary chest's worth (Store.KEY_CHESTS "l": its best roll and a lens)
-	if stage_n >= 40:
-		return {"crystals": 60, "key_e": 1}
-	return {"crystals": 40, "key_e": 1}
+		out.merge({"crystals": 100, "coins": 6000, "core": 2, "lens": 1})   # a Legendary chest's worth (Store.KEY_CHESTS "l": its best roll and a lens)
+	elif stage_n >= 40:
+		out.merge({"crystals": 60, "key_e": 1})
+	else:
+		out.merge({"crystals": 40, "key_e": 1})
+	return out
 
 # pays it into `d` (Progress.grant) and notes the stage; {} when it is not a boss stage or was paid before
 static func boss_trophy_take(d: Dictionary, stage_n: int) -> Dictionary:
@@ -12206,6 +12362,8 @@ static func boss_trophy_take(d: Dictionary, stage_n: int) -> Dictionary:
 	got.append(stage_n)
 	d["boss_trophies"] = got
 	Progress.grant(d, rw)
+	if stage_n == Beacons.GUARANTEE_STAGE:   # the planet's open-10 completes an Uncommon hero you lack (Beacons, plan section 7)
+		Beacons.mark_guarantee(d)
 	return rw
 
 # the end screen's line: the words in gold, then what it paid as icons
@@ -14270,3 +14428,73 @@ func _dbg_shot_order() -> void:
 		enemy_bullets.append({"pos": Vector2(90.0 + 60.0 * i, 562.0), "vel": Vector2(0.0, 1.0), "kind": kinds[i], "ph": float(i) + 1.0, "boss": false})
 	enemy_bullets.append({"pos": soldier_pos + Vector2(24.0, -6.0), "vel": Vector2(0.0, 1.0), "kind": "goo", "ph": 0.0, "boss": false})
 	get_tree().create_timer(0.3).timeout.connect(_dbg_shot_order)
+
+# ------------------------------------------------------------------ HERO CHIPS (hero_chips.gd, plan section 6)
+# The perks in his slots, read once as the fight starts. Nothing is shown for them on the fight screen.
+var _hc_still := 0.0        # Steady Aim: the damage share while he holds still
+var _hc_still_t := 0.0       # how long he has held still
+var _hc_last := Vector2.ZERO
+var _hc_low := 0.0           # Last Line: bugs in the lower third of the sky
+var _hc_boss := 0.0          # Boss Breaker
+var _hc_evade := 0.0         # Evasive: this share of enemy hits miss
+var _hc_long := 1.0          # Long Burst: his ability runs this much longer
+var _hc_first := 1.0         # Head Start: the first card pick's gem XP
+var _hc_tap := 0             # Double Tap: an extra shot every Nth volley (0 = none)
+const HC_STILL_T := 0.25     # held still this long counts as "still"
+const HC_LOW_Y := 2.0 / 3.0  # the lower third of the sky (from the top to the base line)
+
+func _hero_chips_setup(sv: Dictionary) -> void:
+	var hl: Dictionary = HeroChips.live(sv, _hero_id)
+	_crit_rate += float(hl.crit)
+	_crit_dmg += float(hl.crit_dmg)
+	if float(hl.hp) > 0.0:
+		pilot_hp_max = roundf(pilot_hp_max * (1.0 + float(hl.hp)))
+		pilot_hp = pilot_hp_max
+	if float(hl.magnet) > 0.0:
+		_magnet_base *= 1.0 + float(hl.magnet)
+		magnet_radius = _magnet_base
+	_gem_xp_mult *= 1.0 + float(hl.xp)
+	if float(hl.planet) > 0.0 and _elem_mult > 1.0:   # Planet Hunter: only where his element is strong
+		damage_mult *= 1.0 + float(hl.planet)
+	_hc_still = float(hl.still)
+	_hc_still_t = 0.0
+	_hc_last = soldier_pos
+	_hc_low = float(hl.low)
+	_hc_boss = float(hl.boss)
+	_hc_evade = float(hl.evade)
+	_hc_long = 1.0 + float(hl.ability)
+	_hc_first = 1.0 - float(hl.first_pick)
+	_hc_tap = int(hl.tap)
+
+# the hero chips' share on one of his shots hitting `e`
+func _hc_hit(e: Dictionary) -> float:
+	var m := 1.0
+	if _hc_still > 0.0 and _hc_still_t >= HC_STILL_T:
+		m += _hc_still
+	if _hc_low > 0.0 and float(Vector2(e.pos).y) >= BASE_Y * HC_LOW_Y:
+		m += _hc_low
+	if _hc_boss > 0.0 and _is_boss(e):
+		m += _hc_boss
+	return m
+
+# Steady Aim's clock: still while he has not moved more than a hair since the last frame
+func _hc_motion(delta: float) -> void:
+	if _hc_still <= 0.0:
+		return
+	if soldier_pos.distance_squared_to(_hc_last) < 0.25:
+		_hc_still_t += delta
+	else:
+		_hc_still_t = 0.0
+	_hc_last = soldier_pos
+
+# Double Tap: on every Nth volley one more copy of the main shot leaves beside it. It counts for nothing
+# else (no weapon chip trick on it, no shot counted)
+func _hc_double_tap(main_nb: Dictionary) -> void:
+	if _hc_tap <= 0 or _echo or main_nb.is_empty() or _volley_n % _hc_tap != 0:
+		return
+	var tb: Dictionary = main_nb.duplicate(true)
+	tb.erase("chip")
+	tb.vel = Vector2(tb.vel).rotated(-0.07)
+	tb.pos = Vector2(tb.pos) + Vector2(-10.0, 0.0)
+	tb["lane"] = 40
+	bullets.append(tb)

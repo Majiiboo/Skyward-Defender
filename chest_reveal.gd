@@ -15,6 +15,8 @@ extends RefCounted
 #           "paid": how the pod was paid for: "key" (a Keycard: the default, also for a pod that was a prize),
 #           "free" (the free open: the card wears a small FREE tag), "crystals" (a crystal flies in and
 #           becomes the card). It only changes what the unlock beat shows.
+#           "beacon" (a Recruit Beacon, beacons.gd: no card goes in; with "badge": "beacon" the beacon's picture
+#           stands over the lock until Luna's own beacon opening is painted).
 #
 # WHAT PLAYS (REVIEW-pods.md, 2026-12-01; Rudy: "not just a list... cards that come up in a stacked
 # order, one after the other, and when something rare comes an animation showing off what you unlocked"):
@@ -343,10 +345,10 @@ class Opening extends Control:
 			pod_s1 /= HomeProp.POD2_H
 		# ---- the unlock beat: the keycard over the pod, then the lock light over the card
 		paid = String(opts.get("paid", "key"))
-		if not (paid in ["key", "free", "crystals"]):
+		if not (paid in ["key", "free", "crystals", "beacon"]):
 			paid = "key"
 		key_n = 3 if count > 1 else 1
-		key_pic = ChestReveal.key_tex(tier)
+		key_pic = null if paid == "beacon" else ChestReveal.key_tex(tier)   # (a Recruit Beacon: no card goes in, the beacon badge stands over the lock)
 		gem_pic = UIKit.ic("ic_crystal", "crystal")
 		keyfx = Control.new()
 		keyfx.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -374,6 +376,12 @@ class Opening extends Control:
 			star.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			star.draw.connect(func(): _draw_star(star))
 			add_child(star)
+		elif String(opts.get("badge", "")) == "beacon":
+			var bcn := Control.new()
+			bcn.name = "Beacon"
+			bcn.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			bcn.draw.connect(func(): _draw_beacon(bcn))
+			add_child(bcn)
 		# ---- the top line
 		var title := String(opts.get("title", String(Rewards.TIER_NAME.get(tier, "SUPPLY POD"))))
 		if count > 1:
@@ -811,6 +819,9 @@ class Opening extends Control:
 		var star := get_node_or_null("Star") as Control
 		if star != null:
 			star.queue_redraw()
+		var bcn := get_node_or_null("Beacon") as Control
+		if bcn != null:
+			bcn.queue_redraw()
 
 	static func _put(ctl: Control, centre: Vector2, sc: Vector2, rot: float) -> void:
 		ctl.scale = sc
@@ -1182,6 +1193,9 @@ class Opening extends Control:
 	func _apply_tag() -> void:
 		if tag == null:
 			return
+		if key_pic == null:   # (a beacon opening: no card to ride beside)
+			tag.modulate.a = 0.0
+			return
 		if key_skipped or t < T_DROP or t >= T_DROP + t_lock:
 			tag.modulate.a = 0.0
 			return
@@ -1323,3 +1337,19 @@ class Opening extends Control:
 		star.draw_circle(c, r * 1.08, Color(0.05, 0.04, 0.02, 0.85 * a))
 		star.draw_arc(c, r * 1.08, 0.0, TAU, 32, Color(UIKit.GOLD, a), 2.0, true)
 		star.draw_colored_polygon(pts, Color(UIKit.GOLD, a))
+
+	# A RECRUIT BEACON'S OPENING (beacons.gd; badge "beacon", paid "beacon"): until Luna's beacon opening is painted
+	# (HERO-PROGRESSION-PLAN.md brief 3) the pod stands in, and the beacon's own picture stands over its lock on a
+	# dark disc; it goes as the lock light turns to the pod's colour.
+	func _draw_beacon(bcn: Control) -> void:
+		var tex := Beacons.icon()
+		if tex == null:
+			return
+		var a: float = clampf(1.0 - ((t - T_DROP) / maxf(t_lock, 0.01) - K_IN) / 0.2, 0.0, 1.0) * clampf(t / T_DROP * 2.0 - 1.0, 0.0, 1.0)
+		if a <= 0.0:
+			return
+		var c: Vector2 = pod.position + (pod.lock_at() * pod.scale).rotated(pod.rotation)
+		var r: float = pod.lock_r() * 2.6 * (1.0 + 0.04 * sin(real_t * 4.0))
+		bcn.draw_circle(c, r * 1.08, Color(0.03, 0.05, 0.09, 0.85 * a))
+		bcn.draw_arc(c, r * 1.08, 0.0, TAU, 32, Color(col.lightened(0.3), a), 2.0, true)
+		bcn.draw_texture_rect(tex, Rect2(c - Vector2(r, r), Vector2(r, r) * 2.0), false, Color(1, 1, 1, a))

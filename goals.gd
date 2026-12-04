@@ -26,7 +26,7 @@ static func next(save: Dictionary) -> Dictionary:
 		# the second and third stage teach the loop fight -> reward -> upgrade -> fight (first-30-minutes
 		# review, 2026-11-30: the line said only "Clear stage n" here, with the coins for a level in hand
 		# and two daily quests done; the first level-up then came with the Store's free haul, nine at once)
-		if lv < cap and int(save.get("coins", 0)) >= Heroes.level_cost(lv):
+		if lv < cap and Heroes.can_level(save, h, id):
 			return {"text": "Level up %s" % hname, "go": ["NavGear", "gear_page", 0]}
 		for m in Progress.daily(save.duplicate(true)):
 			if bool(m.done) and not bool(m.claimed):
@@ -61,9 +61,9 @@ static func next(save: Dictionary) -> Dictionary:
 				continue
 			return {"text": "%s is weak to %s: fly him" % [pname, oname], "go": ["NavGear", "gear_page", 0], "hero": oid}   # "hero": the Heroes page opens on him (hub _on_goal)
 		var olv := Heroes.level(h, oid)
-		if olv < Heroes.level_cap(h, oid) and int(save.get("coins", 0)) >= Heroes.level_cost(olv):
+		if olv < Heroes.level_cap(h, oid) and Heroes.can_level(save, h, oid):
 			return {"text": "%s is weak to %s: level him up" % [pname, oname], "go": ["NavGear", "gear_page", 0]}   # no "hero" here: gear.gd opens an owned hero by putting him ON DUTY, which would swap out the stronger hero unasked; he taps the face himself if he wants him
-	if lv < cap and int(save.get("coins", 0)) >= Heroes.level_cost(lv):
+	if lv < cap and Heroes.can_level(save, h, id):
 		return {"text": "Level up %s" % hname, "go": ["NavGear", "gear_page", 0]}
 	# THE HERO IS AT HIS CAP AND SHORT OF SHARDS (2026-11-30): a new player has Rook at Lv.10 after stage 3
 	# and the Ascend button then stays grey ("0 / 5 shards") until hero contracts pay out after stage 9,
@@ -91,12 +91,12 @@ static func next(save: Dictionary) -> Dictionary:
 	# THE FIRST BOSS GIVES THE SECOND HERO (Heroes.boss_gift): the three stages before it say so
 	if su >= Heroes.GIFT_STAGE - 2 and su <= Heroes.GIFT_STAGE and Heroes.gift_locked(save, Heroes.GIFT_HERO):
 		return {"text": "Beat the %s: a new hero joins you" % String(StageData.AREAS[0].boss), "go": [], "stage": Heroes.GIFT_STAGE}
-	# MORE HEROES are bought (coins and parts, or crystals) on the Heroes page: named when the coins and
-	# parts for one are in hand, once the first boss has given the second
+	# MORE HEROES unlock with their shards (Heroes.UNLOCK_SHARDS) on the Heroes page: named when a hero's
+	# shards are all in, once the first boss has given the second
 	if su > Heroes.GIFT_STAGE:
 		for hid in Heroes.ORDER:
 			if not Heroes.owned(h, hid) and Heroes.can_afford(save, hid):
-				return {"text": "You can afford a new hero: %s" % String(Heroes.ROSTER[hid].name), "go": ["NavGear", "gear_page", 0]}
+				return {"text": "A new hero can join: %s" % String(Heroes.ROSTER[hid].name), "go": ["NavGear", "gear_page", 0]}
 	if Promotion.daily_open(save) and not Promotion.daily_done(save):
 		return {"text": "Today's Mission is waiting", "go": ["NavModes", "", 0]}
 	if Research.can_start_any(save):   # (not when the coins are short or everything is finished)

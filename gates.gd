@@ -25,7 +25,7 @@ const NEED := {
 		"coins":    [2000, 10000, 30000, 80000, 120000, 170000, 230000, 300000, 400000],   # (until 2026-12-01: 2000, 6000, 15000, 40000, 60000, 90000, 130000, 170000, 220000)
 		"shards":   [5, 15, 40, 100, 150, 200, 250, 300, 350],   # (until 2026-12-02: ... 300, 400, 500 = 1,710 to the top; now 1,410. REVIEW-economy-2.md: the hero you play is not held back by shards, boss and Elite wins on his planets refill them; the last three red stars were a wall for any second hero)
 		"essence":  [0, 5, 10, 20, 30, 40, 50, 60, 80],
-		"coil":     [0, 0, 0, 1, 2, 3, 4, 5, 6]},
+		"herocore": [0, 0, 0, 1, 2, 3, 4, 5, 6]},   # (Prime Coils until 2026-12-04: the hero line's top part now, HERO-PROGRESSION-PLAN.md section 4)
 	"turret": {
 		"coins":    [1500, 4000, 10000, 25000, 40000, 65000, 90000, 120000, 150000],
 		"essence":  [0, 5, 10, 20, 30, 40, 50, 60, 80],
@@ -93,7 +93,7 @@ static func need(kind: String, star: int, element: String) -> Dictionary:
 	var mats := {}
 	if int(n.essence[i]) > 0:
 		mats[Materials.essence_of(element)] = int(n.essence[i])
-	for k in ["coil", "rotor", "gyro", "flightcore"]:
+	for k in ["coil", "herocore", "rotor", "gyro", "flightcore"]:
 		if n.has(k) and int(n[k][i]) > 0:
 			mats[k] = int(n[k][i])
 	return {"coins": int(n.coins[i]), "shards": int(n.get("shards", [0, 0, 0, 0, 0, 0, 0, 0, 0])[i]), "mats": mats}
@@ -143,15 +143,13 @@ static func pay(save: Dictionary, kind: String, star: int, element: String) -> S
 static func premium(def: Dictionary) -> bool:
 	return bool(def.get("premium", false))
 
-# ---- ASCEND (Rudy's go-ahead, 2026-11-10): the ten steps READ as rarities. Nothing else moves:
-# the costs, caps, doors and power steps above are the same; a step is a star with a name.
-# Heroes use the names today (a rarer hero STARTS higher, Heroes.tier); turrets and drones follow
-# with their page pass.
-const STEP_NAMES := ["Common", "Uncommon", "Rare", "Epic", "Legendary", "Mythic I", "Mythic II", "Mythic III", "Mythic IV", "Mythic V"]
-const STEP_KEYS := ["common", "uncommon", "rare", "epic", "legendary"]
-
+# ---- THE LADDER IS SHOWN AS STARS ONLY (HERO-PROGRESSION-PLAN.md section 4, 2026-12-04): gold ★ to ★★★★★,
+# then red ★ to ★★★★★. The words Common .. Mythic are a hero's RARITY now (Heroes.rarity_name), never a star.
+# (Until 2026-12-03 the ten steps read as Common, Uncommon, Rare, Epic, Legendary, Mythic I-V: ASCEND.)
+# step_name: "★★★" for gold, "Red ★★" for red (the word says it where no colour is drawn); step_color:
+# gold or red.
 static func step_name(star: int) -> String:
-	return String(STEP_NAMES[clamp_star(star) - 1])
+	return ("Red " + text(star)) if is_red(star) else text(star)
 
 static func step_color(star: int) -> Color:
-	return RED_COL if is_red(star) else UIKit.RARITY[STEP_KEYS[clamp_star(star) - 1]]
+	return color(star)
