@@ -278,7 +278,7 @@ static func _fill_all(v: VBoxContainer, _stage: int, save: Dictionary) -> void:
 		ei.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		ei.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		er.add_child(ei)
-		var el_l := UIKit.label("%s (essence)  ·  you have %d" % [Materials.name_of(ess), int(Materials.read(save).get(ess, 0))], 11, UIKit.SOFT)
+		var el_l := UIKit.label("%s  ·  you have %d" % [Materials.name_of(ess), int(Materials.read(save).get(ess, 0))], 11, UIKit.SOFT)
 		el_l.clip_text = true
 		el_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		er.add_child(el_l)

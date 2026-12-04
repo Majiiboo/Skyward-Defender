@@ -34,6 +34,17 @@ class FarFight extends Node2D:
 var fly_top := 220.0      # soldier stays between these two heights
 var fly_bottom := 600.0   # the base / horizon sits just under this
 var elite := false
+# the hero's showcase pose stands on Home (home_pose.gd): the tiny flying soldier and his bolts are not drawn
+# then (the bugs still drift in far away); hub.gd sets it every frame from HomePose.place
+var hide_soldier := false:
+	set(v):
+		if v == hide_soldier:
+			return
+		hide_soldier = v
+		if _rig_view:
+			_rig_view.visible = not v
+		if v:
+			_bullets.clear()
 
 var _t := 0.0
 var _spawn := 1.0
@@ -219,7 +230,7 @@ func _shoot(dt: float) -> void:
 	var pose := _pose()
 	var muzzle := _muzzle(pose)
 	_fire -= dt
-	if _fire <= 0.0 and _has_aim:
+	if _fire <= 0.0 and _has_aim and not hide_soldier:
 		_fire = 0.32
 		var dist := muzzle.distance_to(_aim)
 		var lead: Vector2 = _aim + Vector2(0, float(_enemies[idx].speed) * dist / 380.0)
@@ -442,6 +453,8 @@ func _flip(_pose: String) -> bool:
 	return _anim.mirrored()
 
 func _draw_soldier(c: CanvasItem) -> void:
+	if hide_soldier:
+		return
 	var pose := _pose()
 	if _has_aim:
 		c.draw_line(_muzzle(pose), _aim, Color(CYAN, 0.08), 1.0, true)

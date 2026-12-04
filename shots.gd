@@ -241,7 +241,7 @@ static func text(element: String, cls: String) -> String:
 	var words := {
 		"crystal": {"pellet": "Ice pellets", "ball": "Snowballs", "stream": "Freeze stream", "boulder": "Ice boulder"},
 		"flame": {"pellet": "Embers", "ball": "Fireballs", "stream": "Fire stream", "boulder": "Great fireball"},
-		"energy": {"pellet": "Energy bolts", "ball": "Paired bolts", "stream": "Energy beam", "boulder": "Plasma orb"},
+		"energy": {"pellet": "Laser bolts", "ball": "Paired bolts", "stream": "Laser beam", "boulder": "Plasma orb"},
 		"volt": {"pellet": "Sparks", "ball": "Ball lightning", "stream": "Crackling arc", "boulder": "Thunder ball"},
 		"dark": {"pellet": "Dark needles", "ball": "Twin shades", "stream": "Drain beam", "boulder": "Black orb"},
 		"shade": {"pellet": "Throwing blades", "ball": "Twin crescents", "stream": "Shadow ribbon", "boulder": "Dread orb"},

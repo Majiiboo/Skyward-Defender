@@ -109,6 +109,11 @@ var _shop_tab := 0      # the Shop's section (clean look): Coins / Keys / Parts 
 # at once). Each fill hands out the gold top-down: the first thing to do now takes it, the next ones wear the dark
 # button (a waiting prize keeps a gold edge and gold words). Claim one and the gold moves on to the next.
 var _gold_left := true
+# FREE IS THE GOLD BUTTON (Rudy 2026-12-03, mock-up B): a ready FREE claim takes the page's gold (the pod's FREE, a
+# pack's or the spin's FREE pill); any other ready thing on that page is the dark button with gold words / a gold
+# edge, never mint. On the Store tab a ready pod FREE outranks today's gift square and a waiting 30-day prize (they
+# sit above it, so the fill reserves the gold for it first); with no pod FREE ready the gift takes it as before.
+var _gold_pod := false
 
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -681,8 +686,11 @@ func _gift_card() -> void:
 		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		cell.custom_minimum_size = Vector2(0, 64)
 		cell.tooltip_text = Progress.reward_text(r)
-		var fill: Color = UIKit.GOLD if is_today else (Color(0.11, 0.086, 0.25) if last else Color(0.075, 0.122, 0.208))
+		var gold: bool = is_today and _gold_left and not _gold_pod   # (the gold goes to a ready pod FREE first)
+		var fill: Color = UIKit.GOLD if gold else (Color(0.11, 0.086, 0.25) if last else Color(0.075, 0.122, 0.208))
 		var cs := UIKit.box(fill, Color(0.63, 0.48, 1.0) if last and not is_today else Color(0, 0, 0, 0), 12, 1 if last and not is_today else 0)
+		if is_today and not gold:   # ready but not the page's gold: the dark button with a gold edge
+			cs = UIKit.box(UIKit.CARD_HI, UIKit.GOLD, 12, 2)
 		cs.set_content_margin_all(2)
 		for st in ["normal", "hover", "pressed", "disabled"]:
 			cell.add_theme_stylebox_override(st, cs)
@@ -705,10 +713,11 @@ func _gift_card() -> void:
 			ci.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 			ci.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			cv.add_child(ci)
-			cv.add_child(UIKit.title(str(amount), 12, UIKit.GOLD_INK if is_today else UIKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER))
+			cv.add_child(UIKit.title(str(amount), 12, (UIKit.GOLD_INK if gold else UIKit.GOLD) if is_today else UIKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER))
 		cell.add_child(cv)
 		if is_today:
-			_gold_left = false   # today's gift is the page's one gold thing
+			if gold:
+				_gold_left = false   # today's gift is the page's one gold thing (no pod FREE is ready)
 			_gift_btn = cell
 			cell.pressed.connect(func():
 				d = Progress.read()
@@ -775,7 +784,7 @@ func _month_card() -> void:
 # one prize of the 30-day track: its picture, its name, and its day / CLAIM / a tick
 func _month_prize(mark: int, n: int, owed: int) -> Button:
 	var done: bool = n >= mark and owed == 0
-	var gold: bool = owed > 0 and _gold_left
+	var gold: bool = owed > 0 and _gold_left and not _gold_pod
 	if gold:
 		_gold_left = false
 	var hero_day: bool = mark == Monthly.DAYS
@@ -1603,9 +1612,10 @@ func _state_pill(text: String, kind: String = "plain", icon: Texture2D = null, c
 	state.custom_minimum_size = Vector2(0, 40)
 	state.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var sl: Control
-	if kind == "free":
-		state.add_theme_stylebox_override("panel", UIKit.pill(Color(0.44, 0.94, 0.72), 14, Vector2(6, 0)))
-		sl = UIKit.title(text, 17, Color(0.024, 0.19, 0.12), HORIZONTAL_ALIGNMENT_CENTER)
+	if kind == "free":   # the first ready FREE on the page is the gold one, any other a dark pill with gold words
+		state.add_theme_stylebox_override("panel", UIKit.pill(UIKit.GOLD if _gold_left else UIKit.CARD_HI, 14, Vector2(6, 0)))
+		sl = UIKit.title(text, 17, UIKit.GOLD_INK if _gold_left else UIKit.GOLD, HORIZONTAL_ALIGNMENT_CENTER)
+		_gold_left = false
 	else:
 		state.add_theme_stylebox_override("panel", UIKit.pill(UIKit.CARD_HI, 14, Vector2(6, 0)))
 		if icon != null:
@@ -2064,6 +2074,11 @@ var _offers_tab := 0
 var _supply_tab := 0
 
 func _fill_main() -> void:
+	_gold_pod = false   # a pod whose FREE is ready takes the gold ahead of the gift and the 30-day prize above it
+	for tier in CHEST_ORDER:
+		var kc: Dictionary = KEY_CHESTS[String(tier)]
+		if bool(kc.get("free", false)) and free_left_s(d, "chest_" + String(tier), DAY_S) == 0:
+			_gold_pod = true
 	_gift_strip()
 	_page.add_child(UIKit.header("Supply pods"))
 	var mats := Materials.read(d)
@@ -2207,12 +2222,15 @@ func _chest_card(tier: String, mats: Dictionary) -> Button:
 		act.text = "FREE"
 		act.add_theme_font_override("font", UIKit.title_font())
 		act.add_theme_font_size_override("font_size", 17)
-		var gs := UIKit.pill(Color(0.44, 0.94, 0.72), 14, Vector2(10, 4))
+		# the ready FREE is the page's one gold button (a second one, if ever, the dark button with gold words)
+		var gs := UIKit.pill(UIKit.GOLD if _gold_left else UIKit.CARD_HI, 14, Vector2(10, 4))
+		var ink: Color = UIKit.GOLD_INK if _gold_left else UIKit.GOLD
+		_gold_left = false
 		for stn in ["normal", "hover", "pressed"]:
 			act.add_theme_stylebox_override(stn, gs)
 		act.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 		for cn in ["font_color", "font_hover_color", "font_pressed_color"]:
-			act.add_theme_color_override(cn, Color(0.024, 0.19, 0.12))
+			act.add_theme_color_override(cn, ink)
 		UIKit.press_fx(act)
 	elif keys > 0:
 		how = "key"

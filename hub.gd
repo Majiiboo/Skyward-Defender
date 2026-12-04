@@ -89,6 +89,7 @@ var _current_view_name := "NavBattle"
 # Home widgets (built in _build_home)
 var _stage_block: Control
 var _action_row: Control
+var _pose_node: HomePose = null   # the hero's showcase pose in the sky over PLAY (home_pose.gd; clean Home only)
 var _mode_tag: Label
 var _twist_box: HBoxContainer   # today's twist on the selected stage (Promotion.stage_twist)
 var _goal_btn: Button           # the next goal, one line, one tap (Goals.next)
@@ -145,6 +146,12 @@ func _ready() -> void:
 	_frame.name = "HomeFrame"
 	add_child(_frame)
 	move_child(_frame, $Safe.get_index())
+	if UIKit.CLEAN:   # the hero stands in the sky over PLAY, behind every button (Rudy 2026-12-03)
+		_pose_node = HomePose.new()
+		_pose_node.name = "HomePose"
+		add_child(_pose_node)
+		move_child(_pose_node, _frame.get_index())
+		_pose_node.refresh()
 	if UIKit.CLEAN:
 		_build_home_clean()
 	else:
@@ -1420,6 +1427,18 @@ func _process(_delta: float) -> void:
 	if $Safe.visible:
 		$AFK.fly_top = _stage_block.get_global_rect().end.y + 30.0
 		$AFK.fly_bottom = _action_row.get_global_rect().position.y - 24.0
+	# the hero's pose: from under the stage block (and clear of the side column) down to the PLAY ring; while he
+	# stands there the tiny flying soldier is not drawn
+	if _pose_node != null:
+		_pose_node.visible = $Safe.visible
+		var shown := false
+		if $Safe.visible and _action_row.get_child_count() > 0:
+			var side := $Safe/Home.get_node_or_null("SideColumn") as Control
+			var avoid: Array = []
+			if side != null:
+				avoid.append(side.get_global_rect())
+			shown = _pose_node.place(_stage_block.get_global_rect().end.y, (_action_row.get_child(0) as Control).get_global_rect().position.y, avoid)
+		$AFK.hide_soldier = shown
 	# Keep each nav button centred in its slot (x only; tweens own y and scale).
 	for tab in NAV_TABS:
 		var btn := _nav_btn(tab)
