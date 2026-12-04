@@ -1,0 +1,30 @@
+JOB 12: EXPEDITION 1 "QUIET THRESHOLD" - THE LANDING MAP (A TEST FOR ALL TWELVE)
+
+Hi Luna! Expeditions are being remade: you LAND on the planet and travel across its surface. The map is the planet's
+landscape itself, painted like a storybook or board-game map, seen from above at a gentle tilt, scrolling upward from the
+landing zone at the bottom to the boss lair at the top. This first one is a test; if Rudy loves it, the other eleven follow.
+NOT dark and gloomy: bright, colourful, inviting, full of detail.
+
+Quiet Threshold's look: soft teal and mint meadows in light mist, smooth pale stone, little streams and pools, glowing
+flowers, a few ancient pale ruins, and at the top a huge glowing GATE (an ancient ring of light) where the boss waits.
+Morning light, pastel sky glow at the edges.
+
+PICTURES (plain black background unless said; painted colours):
+1. exp1_map.png - the whole landscape, PORTRAIT, 1024 wide x 1536 tall (if you can only do square, three 1024 x 1024
+   sections exp1_map_a (bottom), _b (middle), _c (top) that join seamlessly). Fill the whole canvas with landscape (no black).
+   Leave room for a winding route of about 10 stops: open clearings along a path from bottom middle to the gate at the top,
+   with a fork or two. Do NOT paint the stops themselves (they come as separate pictures below) - just leave flat clearings.
+2. exp1_clouds.png - the same size, ONLY soft mist and cloud wisps on black, to drift slowly over the map.
+3. Landmarks, each on its own 1024 x 1024 canvas, seen at the same angle, sitting on a small patch of ground that fits the
+   map, about 60% of the canvas:
+   - lm_drop.png      the landing pad where the hero arrives (a small lander craft on a glowing pad)
+   - lm_nest.png      a bug nest / swarm site (a normal fight)
+   - lm_elite.png     a red-lit bug fortress (a hard fight)
+   - lm_salvage.png   a crash site: a wrecked ship with scrap and parts PILED on the ground (you land and dig)
+   - lm_trader.png    a small trader outpost with lights, crates and an awning
+   - lm_camp.png      a repair camp (tents, a repair arm, warm light)
+   - lm_mystery.png   a strange glowing monolith in a little mist
+   - lm_boss.png      the boss lair: the base of the great glowing gate
+   - lm_rover.png     the hero's small rover/lander that travels along the path (top-down at the same angle)
+
+Please send exp1_map first so Rudy can see the look, then the rest. Thank you!
