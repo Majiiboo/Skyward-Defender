@@ -474,3 +474,11 @@ levels are done, and a node shows its level as pips (e.g. 2 of 3 filled).
 **Totals (one bench, everything done):** roughly 5-6 weeks of lab time (only one of each keystone pair can be held),
 against about 3 weeks today. The early game is far gentler (tier 1 in about an hour, tier 2 in about 12 hours of
 lab time), the end far longer. To be measured in the balance pass; a second bench is a possible later reward.
+
+**Luna's review of section 13 (4 Dec), taken:**
+- **Small numbers:** no level step may read as nothing (a +2% node split 20/30/50 gives +0.4%). Round each level's gain to
+  at least a half percent (0.5 steps), and give small nodes a flatter split (25/35/40) so level 1 reads as a real number.
+- **Auto-continue:** a node's levels run back to back while the player can pay (each level is paid as it starts);
+  if he cannot pay, the bench stops and says so. This keeps the long top from becoming 2-3 times longer in real days.
+- **If players stall** at level 3s in the balance pass: open the next node at level 2 (the release valve).
+- **Question for Rudy:** a second bench, EARNED (never sold), e.g. unlocked by the first cross keystone.
