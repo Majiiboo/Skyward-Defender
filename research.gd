@@ -1,24 +1,54 @@
 class_name Research
 extends RefCounted
 # THE RESEARCH LAB (2026-11-10), ONE TREE since 2026-12-04 (RESEARCH-TREE-PLAN.md; the nodes are in
-# research_tree.gd). Slow, permanent upgrades that run on REAL time: start a node, come back when it is done,
-# collect it, start the next. One runs at a time. A node's tier sets its time and price (10 min .. 24 h; coins,
-# and from tier 2 Alloy and Cells; a keystone also takes one Void Core). Crystals finish a node at once (1 crystal
-# for every RUSH_MIN minutes left). A node opens once every node it needs is done.
+# research_tree.gd). Slow, permanent upgrades that run on REAL time: start a level, come back when it is done,
+# collect it, start the next. One runs at a time (one bench). Crystals finish a level at once (1 crystal for every
+# RUSH_MIN minutes left). A node opens once every node it needs is FULLY done (all its levels).
+# LEVELS INSIDE NODES (Rudy 2026-12-04, the plan's section 13): tier 1-3 step nodes have 3 levels, tier 4-5 step
+# nodes 2, the root and every keystone 1 (node_levels). Each level is STARTED BY HAND and paid when started (no
+# auto-continue, no second bench). Its wait is in WAIT_S (one table: 1 min at the root .. 48 h for a cross
+# keystone). A node's whole gain and whole price stay what they were (node_gain; tier COST / PARTS), split over its
+# levels and growing (SPLIT_3 20/30/50, SPLIT_2 40/60). Each level's gain is rounded to GAIN_STEP (+0.5%) and never
+# under it; a small node (its level 1 would read under +0.5%) takes the flatter SPLIT_3_SMALL 25/35/40; the last
+# level takes the rest, so the levels add up to the node exactly. A node too small for three such steps (X1, X2:
+# +1 crit) has as many levels as it can fill (2). Prices split the same way (rounded so they add up exactly);
+# keystones keep their Void Core.
 # Opens once stage RESEARCH_FROM is cleared.
-# Save "research_tree": {"done": [node ids], "active": node id, "done_at": unix seconds, "hw": the lab's high-water
-# clock, "last": the node started last}. An old save's "research": {"levels": {project: 0..5}, "active", ...} is read
-# as that stat's nodes 1..k (and a running project as finished, free: it was paid for). The old entry is left in the
-# save one version (and in the .bak), then goes (section 7 of the plan).
+# Save "research_tree": {"done": [FULLY done node ids], "lv": {node id: levels done, only nodes part-way},
+# "active": node id (its next level runs), "done_at": unix seconds, "run_s": the running level's whole wait, "hw": the
+# lab's high-water clock, "last": the node started last}. A save from before the levels (no "lv" / "run_s"): a done
+# node is all its levels; a node running then keeps its end time (its old tier wait, OLD_TIME_S, bounds it) and
+# finishes as its level 1. An older build reads "done" / "active" and ignores the rest.
+# An old Lab save's "research": {"levels": {project: 0..5}, "active", ...} is read as that stat's nodes 1..k (and a
+# running project as finished, free: it was paid for). The old entry is left in the save one version (and in the
+# .bak), then goes (section 7 of the plan).
 
 const RESEARCH_FROM := 12
 const MAX_LEVEL := 5
-const TIME_S := [600, 7200, 28800, 57600, 86400]          # seconds for tier 1..5: 10 min, 2 h, 8 h, 16 h, 24 h (Rudy 2026-12-04: slower; tiers 1-2 of every branch were done by stage 15. Was 1 min, 30 min, 4 h, 12 h, 24 h)
-const COST := [500, 1500, 4000, 9000, 20000]             # coins for tier 1..5
+# THE WAITS, per level, in seconds (Rudy 2026-12-04; starting values, tuned in the big balance pass). They replace
+# the per-tier waits (OLD_TIME_S) for the tree. A node with fewer levels than its row (X1, X2) takes the row's first.
+const WAIT_S := {
+	"root":  [60],                        # the Lab Bench: 1 min
+	"t1":    [60, 180, 300],              # tier 1: 1, 3, 5 min
+	"t2":    [600, 900, 1800],            # tier 2: 10, 15, 30 min
+	"t3":    [2700, 5400, 10800],         # tier 3: 45 min, 1 h 30, 3 h
+	"t4":    [21600, 36000],              # tier 4 steps: 6 h, 10 h
+	"key":   [57600],                     # branch keystones (the A, B, C pairs): 16 h
+	"t5":    [86400, 129600],             # tier 5 steps (the tops of the branches): 24 h, 36 h
+	"cross": [172800],                    # cross keystones K1-K3 (the strongest): 48 h
+}
+# the whole-node waits by tier before the levels (10 min, 2 h, 8 h, 16 h, 24 h): only a node that was running when
+# the levels landed reads them (its time left is never more than this)
+const OLD_TIME_S := [600, 7200, 28800, 57600, 86400]
+const SPLIT_3 := [0.2, 0.3, 0.5]          # a 3-level node's gain and price, level by level
+const SPLIT_3_SMALL := [0.25, 0.35, 0.4]  # ... a small node's (Luna: level 1 must read as a real number)
+const SPLIT_2 := [0.4, 0.6]
+const GAIN_STEP := 0.005                  # a level gives a multiple of +0.5%, never less
+const COST := [500, 1500, 4000, 9000, 20000]             # a whole node's coins for tier 1..5 (split over its levels)
 # THE LAB IS BUILT FROM ALLOY AND CELLS (2026-12-02, REVIEW-materials.md): tiers 2..5 also take Alloy Scrap and
 # Plasma Cells, on top of the coins. The 40 old nodes take 38,800 Alloy and 5,200 Cells, exactly the old Lab.
 const PARTS := [{}, {"alloy": 150, "cell": 15}, {"alloy": 500, "cell": 60}, {"alloy": 1400, "cell": 175}, {"alloy": 2800, "cell": 400}]
-const RUSH_MIN := 1.5                                    # minutes one crystal buys (24 h = 960 crystals, 10 min = 7)
+const RUSH_MIN := 1.5                                    # minutes one crystal buys (24 h = 960 crystals, 10 min = 7), per level
 const RUSH_FLOOR := 2
 # today's eight Lab projects: the "old" nodes are their levels. "per" = what one level weighs; "stat" = the fight's key
 const PROJECTS := {
@@ -42,7 +72,7 @@ static func open(save: Dictionary) -> bool:
 
 # ------------------------------------------------------------------------------------------------ the save
 static func read(save: Dictionary) -> Dictionary:
-	var out := {"done": [], "active": "", "done_at": 0, "last": "", "hw": 0, "levels": {}}
+	var out := {"done": [], "lv": {}, "active": "", "done_at": 0, "run_s": 0, "last": "", "hw": 0, "levels": {}}
 	var t = save.get("research_tree", null)
 	if typeof(t) == TYPE_DICTIONARY:
 		var dn = t.get("done", [])
@@ -50,6 +80,17 @@ static func read(save: Dictionary) -> Dictionary:
 			for id in dn:
 				if ResearchTree.NODES.has(String(id)) and not (out.done as Array).has(String(id)):
 					out.done.append(String(id))
+		var lvs = t.get("lv", {})   # the nodes part-way (levels done); a save from before the levels has none
+		if typeof(lvs) == TYPE_DICTIONARY:
+			for id in lvs:
+				var sid := String(id)
+				if not ResearchTree.NODES.has(sid) or (out.done as Array).has(sid):
+					continue
+				var k := int(lvs[id])
+				if k >= node_levels(sid):   # (all its levels: it is done)
+					out.done.append(sid)
+				elif k > 0:
+					out.lv[sid] = k
 		out.hw = maxi(int(t.get("hw", 0)), 0)   # the lab's high-water clock (night round 4, _now_for)
 		if ResearchTree.NODES.has(String(t.get("last", ""))):
 			out.last = String(t.last)
@@ -57,6 +98,9 @@ static func read(save: Dictionary) -> Dictionary:
 		if ResearchTree.NODES.has(act) and not (out.done as Array).has(act):
 			out.active = act
 			out.done_at = int(t.get("done_at", 0))
+			out.run_s = int(t.get("run_s", 0))
+			if out.run_s <= 0:   # started before the levels: it keeps its end time (its old tier wait bounds it)
+				out.run_s = int(OLD_TIME_S[clampi(tier(act) - 1, 0, OLD_TIME_S.size() - 1)])
 	else:
 		var conv := from_old(save.get("research", {}))
 		out.done = conv.done
@@ -100,7 +144,8 @@ static func _levels(done: Array) -> Dictionary:
 	return out
 
 static func _write(save: Dictionary, r: Dictionary) -> void:
-	save["research_tree"] = {"done": (r.done as Array).duplicate(), "active": String(r.active), "done_at": int(r.done_at), "hw": int(r.get("hw", 0)), "last": String(r.get("last", ""))}
+	save["research_tree"] = {"done": (r.done as Array).duplicate(), "lv": (r.get("lv", {}) as Dictionary).duplicate(), "active": String(r.active),
+		"done_at": int(r.done_at), "run_s": int(r.get("run_s", 0)) if String(r.active) != "" else 0, "hw": int(r.get("hw", 0)), "last": String(r.get("last", ""))}
 
 # ------------------------------------------------------------------------------------------------ nodes
 static func node(id: String) -> Dictionary:
@@ -112,8 +157,118 @@ static func tier(id: String) -> int:
 static func node_name(id: String) -> String:
 	return String(node(id).get("name", id))
 
+# FULLY done (all its levels)
 static func is_done(r: Dictionary, id: String) -> bool:
 	return (r.done as Array).has(id)
+
+# ------------------------------------------------------------------------------------------------ levels
+# the node's row in WAIT_S
+static func wait_row(id: String) -> String:
+	if id == "R":
+		return "root"
+	if ResearchTree.NODES.has(id) and ResearchTree.is_key(id):
+		return "key" if String(node(id).get("pick", "")) != "" else "cross"
+	return "t%d" % clampi(tier(id), 1, 5)
+
+# how many levels the node has: its row's (3 for tier 1-3 steps, 2 for tier 4-5, 1 for the root and keystones),
+# fewer only when the node's whole gain cannot give each level at least GAIN_STEP (X1, X2: +1 crit = 2 levels)
+static func node_levels(id: String) -> int:
+	var n := (WAIT_S.get(wait_row(id), [0]) as Array).size()
+	var g := node_gain(id)
+	if g.has("amt"):
+		n = clampi(int(floor(float(g.amt) / GAIN_STEP + 0.001)), 1, n)
+	return n
+
+# the levels of a node done: all of them when it is done, else the ones done part-way
+static func levels_done(r: Dictionary, id: String) -> int:
+	if is_done(r, id):
+		return node_levels(id)
+	return int((r.get("lv", {}) as Dictionary).get(id, 0))
+
+# the level a start (or the running one) is on, 1..node_levels
+static func next_level(r: Dictionary, id: String) -> int:
+	return mini(levels_done(r, id) + 1, node_levels(id))
+
+# some levels done, not all (the map's "in progress")
+static func part_way(r: Dictionary, id: String) -> bool:
+	return not is_done(r, id) and levels_done(r, id) > 0
+
+# how the node's gain and price are shared over its levels
+static func split(id: String) -> Array:
+	var n := node_levels(id)
+	if n == 3:
+		var g := node_gain(id)
+		return SPLIT_3_SMALL if float(g.get("amt", 1.0)) * float(SPLIT_3[0]) < GAIN_STEP - 0.000001 else SPLIT_3
+	if n == 2:
+		return SPLIT_2
+	return [1.0]
+
+# each level's own gain (shares, as the fight reads them): rounded to GAIN_STEP and never under it, the last takes
+# the rest, so they add up to the node's whole gain. [] for a keystone.
+static func level_gains(id: String) -> Array:
+	var g := node_gain(id)
+	if not g.has("amt"):
+		return []
+	var tot := float(g.amt)
+	var sp := split(id)
+	var out: Array = []
+	var sum := 0.0
+	for i in sp.size() - 1:
+		var x := maxf(GAIN_STEP, roundf(tot * float(sp[i]) / GAIN_STEP) * GAIN_STEP)
+		out.append(x)
+		sum += x
+	out.append(tot - sum)
+	return out
+
+static func level_gain(id: String, k: int) -> float:
+	var gs := level_gains(id)
+	return float(gs[k - 1]) if k >= 1 and k <= gs.size() else 0.0
+
+# a whole amount shared by the split, rounded so the levels add up to it exactly
+static func _share(total: int, sp: Array, k: int) -> int:
+	var c0 := 0.0
+	for i in k - 1:
+		c0 += float(sp[i])
+	if k >= sp.size():
+		return total - roundi(float(total) * c0)
+	return roundi(float(total) * (c0 + float(sp[k - 1]))) - roundi(float(total) * c0)
+
+# level k's coins, parts (Alloy, Cells; a keystone's Void Core) and wait
+static func level_cost(id: String, k: int) -> int:
+	return _share(node_cost(id), split(id), clampi(k, 1, node_levels(id)))
+
+static func level_parts(id: String, k: int) -> Dictionary:
+	var whole := node_parts(id)
+	var sp := split(id)
+	var kk := clampi(k, 1, node_levels(id))
+	var out := {}
+	for p in whole:
+		var v := _share(int(whole[p]), sp, kk)
+		if v > 0:
+			out[p] = v
+	return out
+
+static func level_time(id: String, k: int) -> int:
+	var row: Array = WAIT_S.get(wait_row(id), [60])
+	return int(row[clampi(k, 1, node_levels(id)) - 1])
+
+# "+0.5%" / "+4%"
+static func gain_pct(x: float) -> String:
+	return "+" + _num_pct(x)
+
+static func _num_pct(x: float) -> String:
+	var p := x * 100.0
+	return ("%d%%" % roundi(p)) if absf(p - roundf(p)) < 0.05 else ("%.1f%%" % p)
+
+# what level k gives, in words ("Hero damage +0.5%", "Pierce chance +1%"); a keystone: its text
+static func level_text(id: String, k: int) -> String:
+	var n := node(id)
+	match String(n.get("kind", "")):
+		"old":
+			return "%s %s" % [String(LABEL[String(n.proj)]), gain_pct(level_gain(id, k))]
+		"new":
+			return String(ResearchTree.NEW_TEXT[String(n.stat)]) % _num_pct(level_gain(id, k))
+	return String(n.get("text", ""))
 
 # every node it needs is done
 static func is_open(r: Dictionary, id: String) -> bool:
@@ -143,16 +298,16 @@ static func node_gain(id: String) -> Dictionary:
 			return {"stat": String(n.stat), "amt": float(n.amt)}
 	return {"key": id}
 
-# what a node gives, in words ("Hero damage +4%", "Pierce chance +5%" ...)
+# what a whole node gives, in words ("Hero damage +4%", "5% of shots pass through one bug" ...)
 static func node_text(id: String) -> String:
 	var n := node(id)
 	match String(n.get("kind", "")):
 		"old":
 			var pid := String(n.proj)
 			var g := node_gain(id)
-			return "%s +%d%%" % [String(LABEL[pid]), roundi(float(g.amt) * 100.0)]
+			return "%s %s" % [String(LABEL[pid]), gain_pct(float(g.amt))]
 		"new":
-			return String(ResearchTree.NEW_TEXT[String(n.stat)]) % roundi(float(n.amt) * 100.0)
+			return String(ResearchTree.NEW_TEXT[String(n.stat)]) % _num_pct(float(n.amt))
 	return String(n.get("text", ""))
 
 # the stat in two words (the totals sheet): an old project's label, a new kind's, a keystone's name
@@ -196,23 +351,32 @@ static func node_pic(id: String) -> Texture2D:
 	_pics[id] = tex
 	return tex
 
+# the WHOLE node's coins (all its levels; level_cost is one level's share)
 static func node_cost(id: String) -> int:
 	return cost(tier(id) - 1)
 
-# the Alloy, Cells (and a keystone's Void Core) this node takes
+# the Alloy, Cells (and a keystone's Void Core) the WHOLE node takes (level_parts: one level's share)
 static func node_parts(id: String) -> Dictionary:
 	var p := parts(tier(id) - 1)
 	if ResearchTree.is_key(id):
 		p["core"] = ResearchTree.KEY_CORES
 	return p
 
+# the WHOLE node's wait (all its levels one after another)
 static func node_time(id: String) -> int:
-	return time_s(tier(id) - 1)
+	var s := 0
+	for k in range(1, node_levels(id) + 1):
+		s += level_time(id, k)
+	return s
 
-# what of a node's parts this save lacks, {} when it has all of it
-static func node_short(save: Dictionary, id: String) -> Dictionary:
+# the coins of the node's next level (what START takes now)
+static func next_cost(r: Dictionary, id: String) -> int:
+	return level_cost(id, next_level(r, id))
+
+# what of the next level's parts this save lacks, {} when it has all of it
+static func node_short(save: Dictionary, r: Dictionary, id: String) -> Dictionary:
 	var have := Parts.read(save)
-	var need := node_parts(id)
+	var need := level_parts(id, next_level(r, id))
 	var out := {}
 	for k in need:
 		if int(have.get(k, 0)) < int(need[k]):
@@ -240,9 +404,10 @@ static func _resolve(r: Dictionary, id: String) -> String:
 	return id
 
 # ------------------------------------------------------------------------------------------------ the gold button
-# THE ONE GOLD BUTTON: of the nodes that can start now, the next on the path you were on (a node that needs the one
-# you ran last; the cheapest of those, then the map's order), else the cheapest one. "" = none startable, or a tie
-# on price off the path. A fresh tree has only the root open, so it suggests the root.
+# THE ONE GOLD BUTTON: of the nodes that can start now, the next level of the node you ran last (levels inside
+# nodes, 2026-12-04), else the next on the path you were on (a node that needs the one you ran last; the cheapest
+# next level of those, then the map's order), else the cheapest one. "" = none startable, or a tie on price off the
+# path. A fresh tree has only the root open, so it suggests the root. Prices are the next level's.
 static func suggested(save: Dictionary, r: Dictionary) -> String:
 	var can: Array = []
 	for id in ResearchTree.ORDER:
@@ -252,20 +417,22 @@ static func suggested(save: Dictionary, r: Dictionary) -> String:
 		return ""
 	var last := String(r.get("last", ""))
 	if last != "":
+		if can.has(last):   # part-way: carry on with it
+			return last
 		var best := ""
 		for id in can:
-			if (node(String(id)).needs as Array).has(last) and (best == "" or node_cost(String(id)) < node_cost(best)):
+			if (node(String(id)).needs as Array).has(last) and (best == "" or next_cost(r, String(id)) < next_cost(r, best)):
 				best = String(id)
 		if best != "":
 			return best
-	return _cheapest(can)
+	return _cheapest(r, can)
 
-static func _cheapest(ids: Array) -> String:
+static func _cheapest(r: Dictionary, ids: Array) -> String:
 	var best := ""
 	var low := -1
 	var tie := false
 	for id in ids:
-		var c := node_cost(String(id))
+		var c := next_cost(r, String(id))
 		if low < 0 or c < low:
 			low = c
 			best = String(id)
@@ -286,7 +453,7 @@ static func next_target(save: Dictionary, r: Dictionary) -> String:
 			open_ids.append(String(id))
 	if open_ids.is_empty():
 		return ""
-	var c := _cheapest(open_ids)
+	var c := _cheapest(r, open_ids)
 	return c if c != "" else String(open_ids[0])
 
 static func level(r: Dictionary, id: String) -> int:
@@ -324,15 +491,19 @@ static func parts_short(save: Dictionary, lv: int) -> Dictionary:
 			out[k] = int(need[k]) - int(have.get(k, 0))
 	return out
 
-static func time_s(lv: int) -> int:
-	return int(TIME_S[clampi(lv, 0, MAX_LEVEL - 1)])
+# the running level's whole wait (what it was started with; a node started before the levels: its old tier wait)
+static func run_s(r: Dictionary) -> int:
+	var s := int(r.get("run_s", 0))
+	if s <= 0 and String(r.active) != "":
+		s = level_time(String(r.active), next_level(r, String(r.active)))
+	return s
 
-# seconds left on the running node (0 = ready to collect, -1 = nothing running)
+# seconds left on the running level (0 = ready to collect, -1 = nothing running)
 static func left_s(r: Dictionary) -> int:
 	if String(r.active) == "":
 		return -1
-	# never more than one whole node (night round 4: a phone clock set back after the start)
-	return clampi(int(r.done_at) - now(), 0, node_time(String(r.active)))
+	# never more than one whole level (night round 4: a phone clock set back after the start)
+	return clampi(int(r.done_at) - now(), 0, run_s(r))
 
 # THE LAB'S CLOCK ONLY MOVES FORWARD (night round 4): a start counts from the latest time the lab has seen.
 static func _now_for(r: Dictionary) -> int:
@@ -356,10 +527,11 @@ static func why_not_start(save: Dictionary, r: Dictionary, id: String) -> String
 		return "Locked"
 	if pick_taken(r, id) != "":
 		return "You picked %s" % node_name(pick_taken(r, id))
-	if not DevTools.on and int(save.get("coins", 0)) < node_cost(id):
-		return "%s coins needed" % UIKit.num(node_cost(id))
+	var c := next_cost(r, id)   # (its next level's price)
+	if not DevTools.on and int(save.get("coins", 0)) < c:
+		return "%s coins needed" % UIKit.num(c)
 	if not DevTools.on:
-		var short := node_short(save, id)
+		var short := node_short(save, r, id)
 		if short.has("alloy"):
 			return "%s Alloy needed" % UIKit.num(int(short.alloy))
 		if short.has("cell"):
@@ -374,26 +546,36 @@ static func start(save: Dictionary, id: String) -> String:
 	var why := why_not_start(save, r, id)
 	if why != "":
 		return why
-	why = Parts.pay(save, node_cost(id), node_parts(id), false)   # coins + Alloy + Cells (+ a Core) (dev mode: free)
+	# ONE LEVEL, started by hand and paid now (its share of the node's coins + Alloy + Cells (+ a Core); dev mode: free)
+	var k := next_level(r, id)
+	why = Parts.pay(save, level_cost(id, k), level_parts(id, k), false)
 	if why != "":
 		return why
 	r.active = id
 	r.last = id
 	r.hw = _now_for(r)
-	r.done_at = int(r.hw) + node_time(id)
+	r.run_s = level_time(id, k)
+	r.done_at = int(r.hw) + int(r.run_s)
 	_write(save, r)
 	return ""
 
-# take a finished node: it is done, the lab is free again. Returns the node id ("" = not ready)
+# take a finished level: the node's next level is done (its last: the node is done), the lab is free again.
+# Returns the node id ("" = not ready)
 static func collect(save: Dictionary) -> String:
 	var r := read(save)
 	if left_s(r) != 0:
 		return ""
 	var id := String(r.active)
-	if not (r.done as Array).has(id):
-		r.done.append(id)
+	var k := next_level(r, id)
+	if k >= node_levels(id):
+		if not (r.done as Array).has(id):
+			r.done.append(id)
+		(r.lv as Dictionary).erase(id)
+	else:
+		r.lv[id] = k
 	r.active = ""
 	r.done_at = 0
+	r.run_s = 0
 	r.hw = _now_for(r)
 	_write(save, r)
 	return id
@@ -455,6 +637,12 @@ static func bonus(save: Dictionary) -> Dictionary:
 		var g := node_gain(String(id))
 		if g.has("stat"):
 			out[String(g.stat)] = float(out[String(g.stat)]) + float(g.amt)
+	var lv: Dictionary = r.lv   # nodes part-way: the levels done so far
+	for id in lv:
+		var g := node_gain(String(id))
+		if g.has("stat"):
+			for k in range(1, int(lv[id]) + 1):
+				out[String(g.stat)] = float(out[String(g.stat)]) + level_gain(String(id), k)
 	return out
 
 # the keystones in force (researched ones; a swapped-out one is not in "done")
@@ -487,7 +675,34 @@ static func share(r: Dictionary) -> float:
 	var left := left_s(r)
 	if left < 0:
 		return 0.0
-	return clampf(1.0 - float(left) / maxf(float(node_time(String(r.active))), 1.0), 0.0, 1.0)
+	return clampf(1.0 - float(left) / maxf(float(run_s(r)), 1.0), 0.0, 1.0)
+
+# the running node's name with its level when it has more than one ("Hot Rounds Lv.2"; the Home / Base tile)
+static func run_name(r: Dictionary) -> String:
+	var id := String(r.active)
+	if id == "":
+		return ""
+	return node_name(id) + (" Lv.%d" % next_level(r, id) if node_levels(id) > 1 else "")
+
+# COUNTS (levels inside nodes): the levels done across the whole tree and how many there are (a keystone pair counts
+# once: one of each pick can be held). "N of M levels"; done_nodes counts FULLY done nodes of the 59.
+static func levels_all() -> int:
+	var t := 0
+	var picks := {}
+	for id in ResearchTree.ORDER:
+		var p := String(node(String(id)).get("pick", ""))
+		if p != "":
+			if picks.has(p):
+				continue
+			picks[p] = true
+		t += node_levels(String(id))
+	return t
+
+static func levels_done_all(r: Dictionary) -> int:
+	var t := 0
+	for id in ResearchTree.ORDER:
+		t += levels_done(r, String(id))
+	return t
 
 # the lab is free AND a node can be started now
 static func can_start_any(save: Dictionary) -> bool:

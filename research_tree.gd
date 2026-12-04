@@ -1,7 +1,8 @@
 class_name ResearchTree
 extends RefCounted
 # THE RESEARCH TREE (RESEARCH-TREE-PLAN.md section 3; Rudy approved all eight picks on 4 Dec 2026). The data only:
-# every node, what it needs, its tier (time and price, Research.TIME_S / COST / PARTS), what it gives, and where it
+# every node, what it needs, its tier (its price, Research.COST / PARTS, and its row of waits, Research.WAIT_S; its
+# levels: Research.node_levels, plan section 13), what it gives, and where it
 # sits on the map. The rules (start, collect, rush, the pick, the swap, old saves) are in research.gd.
 #
 # Kinds of node:
@@ -25,13 +26,13 @@ const BRANCHES := {
 }
 const BRANCH_ORDER := ["A", "B", "C"]
 
-# new kinds: the words on the node ("%d" = the percent)
+# new kinds: the words on the node ("%s" = the percent, "5%" or "0.5%": a level shows its own)
 const NEW_TEXT := {
-	"pierce": "%d%% of shots pass through one bug",
-	"bld": "Every building's effect +%d%%",
-	"pulse": "The Core Pulse charges %d%% faster",
-	"drone_rate": "The drone fires %d%% faster",
-	"patrol": "Patrol loot +%d%%",
+	"pierce": "%s of shots pass through one bug",
+	"bld": "Every building's effect +%s",
+	"pulse": "The Core Pulse charges %s faster",
+	"drone_rate": "The drone fires %s faster",
+	"patrol": "Patrol loot +%s",
 }
 const NEW_LABEL := {"pierce": "Pierce chance", "bld": "Building effect", "pulse": "Core Pulse charge", "drone_rate": "Drone fire rate", "patrol": "Patrol loot"}
 # pictures until Luna paints tree/step_<kind>.png (only pictures the game already has)

@@ -116,10 +116,10 @@ func refresh() -> void:
 			_line.text = "The bench is free" if Research.can_start_any(s) else "Slow, lasting upgrades"
 			_line.add_theme_color_override("font_color", UIKit.SOFT)
 		elif left == 0:
-			_line.text = "%s is ready: collect it" % Research.node_name(String(r.active))
+			_line.text = "%s is ready: collect it" % Research.run_name(r)
 			_line.add_theme_color_override("font_color", UIKit.GOLD)
 		else:
-			_line.text = "%s  ·  %s left" % [Research.node_name(String(r.active)), Research.time_text(left)]
+			_line.text = "%s  ·  %s left" % [Research.run_name(r), Research.time_text(left)]
 			_line.add_theme_color_override("font_color", UIKit.CYAN)
 		UIKit.dot(get_parent(), Research.wants(s))
 	if changed:

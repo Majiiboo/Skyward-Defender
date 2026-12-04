@@ -13,6 +13,11 @@ const MotionT := preload("res://motion.gd")   # the Motion autoload's script: it
 # ring fills, time under it), ready (gold, breathes), done (green rim and a green check badge top-right, its links
 # glow; Rudy 2026-12-04), and the keystone not picked
 # (dark, "swap"). The page has no bottom bar (its own scene): the map gets the screen.
+# LEVELS INSIDE NODES (Rudy 2026-12-04, plan section 13): a node of 2 or 3 levels shows them as small PIPS on the
+# foot of its rim (filled = done; the running one fills with the timer; none on a locked or dark node). A node with
+# some levels done stays "open" (a lit rim, a dark body): the green body, double ring and check badge come only
+# when ALL its levels are done. The bench says "Level 2 of 3", that level's own gain, wait and price, and lists each
+# level's gain when pulled up. START starts ONE level (paid then); nothing continues by itself.
 # Pictures: Luna's tree art is not painted yet; the nodes use the lab's own pictures (Research.node_pic loads
 # tree/*.png once they exist) in frames and links drawn here (rings and lines only, no painted art).
 # Motion: springs only (Motion); the breathing and the running light are an ambient loop (they park when the screen
@@ -426,13 +431,19 @@ func _paint_bench() -> void:
 	_b_pic.texture = Research.node_pic(id)
 	_b_pic.modulate = Color(1, 1, 1, 0.45) if (st == "locked" or st == "dark") else Color.WHITE
 	_b_name.text = Research.node_name(id)
+	var n := Research.node_levels(id)
+	var k := Research.next_level(_r, id)   # the level a START begins (or the one running)
 	var line := Research.node_text(id)
 	if st == "running":
 		line = "%s left" % Research.time_text(Research.left_s(_r))
+		if n > 1:
+			line = "Level %d of %d  ·  %s" % [k, n, line]
 	elif st == "ready":
 		line = "Ready: collect it"
 	elif st == "done":
 		line = "Done  ·  " + Research.node_text(id)
+	elif st == "open" and n > 1:   # the next level: its own gain
+		line = "Level %d of %d  ·  %s" % [k, n, Research.gain_pct(Research.level_gain(id, k))]
 	_b_line.text = line
 	_b_line.add_theme_color_override("font_color", UIKit.GOLD if st == "ready" else (UIKit.CYAN if st == "running" else (DONE_GREEN if st == "done" else UIKit.SOFT)))
 	# the button
@@ -470,21 +481,24 @@ func _paint_bench() -> void:
 	_b_slot.add_child(b)
 	# pulled up: what it gives, its price, what it needs, the swap
 	UIKit.clear(_bench_more)
-	var desc := UIKit.label(Research.node_text(id), 14, UIKit.TEXT)
+	var desc := UIKit.label(Research.node_text(id) + ("  ·  %d levels" % n if n > 1 else ""), 14, UIKit.TEXT)
 	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_bench_more.add_child(desc)
+	if n > 1:   # each level's own gain: done green, the next (or running) bright, the rest soft
+		_bench_more.add_child(_level_row(id, n, Research.levels_done(_r, id)))
 	if st != "done" and st != "dark":
-		var pr := HBoxContainer.new()
+		var pr := HBoxContainer.new()   # THE NEXT LEVEL's price and wait (what START takes)
 		pr.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		pr.add_theme_constant_override("separation", 12)
-		var poor: bool = not DevTools.on and int(d.get("coins", 0)) < Research.node_cost(id)
-		pr.add_child(UIKit.iconed(UIKit.ic("ic_coin"), UIKit.num(Research.node_cost(id)), 13, RED if poor else UIKit.TEXT, 17.0))
-		var need := Research.node_parts(id)
-		var short := Research.node_short(d, id) if not DevTools.on else {}
-		for k in ["alloy", "cell", "core"]:   # only the parts this node takes, red when short
-			if need.has(k):
-				pr.add_child(UIKit.iconed(Parts.icon(k), UIKit.num(int(need[k])), 13, RED if short.has(k) else UIKit.TEXT, 17.0))
-		var tl := UIKit.label(Research.time_text(Research.node_time(id)), 13, UIKit.SOFT)
+		var lc := Research.level_cost(id, k)
+		var poor: bool = not DevTools.on and int(d.get("coins", 0)) < lc
+		pr.add_child(UIKit.iconed(UIKit.ic("ic_coin"), UIKit.num(lc), 13, RED if poor else UIKit.TEXT, 17.0))
+		var need := Research.level_parts(id, k)
+		var short := Research.node_short(d, _r, id) if not DevTools.on else {}
+		for pk in ["alloy", "cell", "core"]:   # only the parts this level takes, red when short
+			if need.has(pk):
+				pr.add_child(UIKit.iconed(Parts.icon(pk), UIKit.num(int(need[pk])), 13, RED if short.has(pk) else UIKit.TEXT, 17.0))
+		var tl := UIKit.label(Research.time_text(Research.level_time(id, k)), 13, UIKit.SOFT)
 		pr.add_child(tl)
 		for c in pr.get_children():
 			(c as Control).mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -522,6 +536,24 @@ func _paint_bench() -> void:
 	if not _bench_open and not (mo() != null and mo().moving(self, "@bench")):
 		_bench_off = _more_h()
 	_place_bench()
+
+# "Lv.1 +0.5%   Lv.2 +0.5%   Lv.3 +1%": each level's own gain (done green, the next or running one bright)
+func _level_row(id: String, n: int, done_n: int) -> Control:
+	var h := HBoxContainer.new()
+	h.name = "Levels"
+	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	h.add_theme_constant_override("separation", 14)
+	var running := String(_r.active) == id
+	for i in n:
+		var ink := Color(UIKit.SOFT, 0.7)
+		if i < done_n:
+			ink = DONE_GREEN
+		elif i == done_n:
+			ink = UIKit.CYAN if running else UIKit.TEXT
+		var l := UIKit.label("Lv.%d %s" % [i + 1, Research.gain_pct(Research.level_gain(id, i + 1))], 12, ink)
+		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		h.add_child(l)
+	return h
 
 func is_done_pick(had: String) -> bool:
 	return Research.is_done(_r, had)
@@ -578,7 +610,8 @@ func _on_tick() -> void:
 		return
 	_chip.text = Research.time_text(left)
 	if _sel == String(_r.active):
-		_b_line.text = "%s left" % Research.time_text(left)
+		var n := Research.node_levels(_sel)
+		_b_line.text = ("Level %d of %d  ·  " % [Research.next_level(_r, _sel), n] if n > 1 else "") + "%s left" % Research.time_text(left)
 		if not _rush_armed:
 			_paint_rush()
 	_canvas.queue_redraw()
@@ -676,8 +709,10 @@ func _on_collect() -> void:
 	Haptic.confirm()
 	_paint_all()
 	_select(id, false)
-	# the node pops, its links light one after another, the nodes it opened fade in
+	# the node pops; once ALL its levels are done its links light one after another, the nodes it opened fade in
 	_pop(id)
+	if not Research.is_done(_r, id):   # a level of it: the pop and the next pip are the news
+		return
 	var after := _open_now()
 	_fresh = after.filter(func(x): return not before.has(x))
 	_lit_id = id
@@ -1014,6 +1049,9 @@ func _draw_node(id: String, p: Vector2, z: float, breathe: float) -> void:
 		_lock(p + Vector2(r * 0.62, r * 0.62), z)
 	if st == "done":
 		_done_badge(p + Vector2(r * 0.7, -r * 0.7), z, fade)
+	var pips := Research.node_levels(id) > 1 and st != "locked" and st != "dark" and r >= 14.0
+	if pips:
+		_pips(id, st, p + Vector2(0.0, r), z, col, fade)
 	# selected: a white ring
 	if id == _sel:
 		if key:
@@ -1026,7 +1064,7 @@ func _draw_node(id: String, p: Vector2, z: float, breathe: float) -> void:
 		var name_ink := Color(UIKit.TEXT, 0.9 if st != "locked" else 0.55)
 		if st == "dark":
 			name_ink = Color(UIKit.SOFT, 0.5)
-		var ty := p.y + r + (8.0 if key else 6.0) * z + fs
+		var ty := p.y + r + (8.0 if key else (9.0 if pips else 6.0)) * z + fs   # (under the pips)
 		var nw := (120.0 if key else 84.0) * z   # (a long name takes two lines, never runs into the next node's)
 		var nm := Research.node_name(id)
 		var two := _font.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > nw
@@ -1051,12 +1089,43 @@ func _draw_node(id: String, p: Vector2, z: float, breathe: float) -> void:
 		if sub != "" and fs >= 9:
 			_canvas.draw_string(_tfont, Vector2(p.x - 90.0 * z, ty + fs + 2.0 * z), sub, HORIZONTAL_ALIGNMENT_CENTER, 180.0 * z, maxi(fs - 1, 8), sub_ink)
 
-# "+4%" for a step node (only shown once it is open)
+# under a step node (only once it is open): done, its whole gain ("+2%"); open, its NEXT level's ("+0.5%")
 func _gain_short(id: String) -> String:
 	var g := Research.node_gain(id)
 	if not g.has("amt"):
 		return ""
-	return "+%d%%" % roundi(float(g.amt) * 100.0)
+	if Research.is_done(_r, id):
+		return Research.gain_pct(float(g.amt))
+	return Research.gain_pct(Research.level_gain(id, Research.next_level(_r, id)))
+
+# A NODE'S LEVELS as pips on the foot of its rim (plan section 13): done ones filled (the branch colour; all green
+# once the node is done), the running one fills with its timer (gold when ready), the rest dark with a faint rim
+func _pips(id: String, st: String, c: Vector2, z: float, col: Color, fade: float) -> void:
+	var n := Research.node_levels(id)
+	var dn := Research.levels_done(_r, id)
+	var pr := maxf(3.4 * z, 2.2)
+	var gap := pr * 2.0 + maxf(3.0 * z, 2.0)
+	var x0 := c.x - gap * float(n - 1) * 0.5
+	for i in n:
+		var pc := Vector2(x0 + gap * float(i), c.y)
+		_canvas.draw_circle(pc, pr + maxf(1.6 * z, 1.0), Color(0.01, 0.02, 0.05, 0.95 * fade))   # a dark collar: it reads on the rim
+		var ink := Color(0.55, 0.6, 0.7, 0.35)
+		if st == "done":
+			ink = DONE_GREEN
+		elif i < dn:
+			ink = col.lerp(Color.WHITE, 0.15)
+		elif i == dn and st == "ready":
+			ink = UIKit.GOLD
+		if i == dn and st == "running":   # the running level fills from the bottom with its timer
+			_canvas.draw_circle(pc, pr, Color(0.06, 0.09, 0.15, fade))
+			var s := Research.share(_r)
+			_canvas.draw_arc(pc, pr * 0.5, -PI * 0.5, -PI * 0.5 + TAU * maxf(s, 0.05), 16, Color(UIKit.CYAN, fade), pr, true)
+			continue
+		if ink.a < 0.5:   # still to do: a dark pip with a faint rim
+			_canvas.draw_circle(pc, pr, Color(0.06, 0.09, 0.15, fade))
+			_canvas.draw_arc(pc, pr, 0.0, TAU, 16, Color(ink, ink.a * fade), maxf(1.0 * z, 1.0), true)
+		else:
+			_canvas.draw_circle(pc, pr, Color(ink, fade))
 
 # a done node's badge: a solid green disc with a dark edge (it stands off the node) and a thick white check
 func _done_badge(c: Vector2, z: float, fade: float) -> void:

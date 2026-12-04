@@ -545,7 +545,7 @@ func _build(bname: String, stage: int, hid: String, el: String, hl0: int, star0:
 				opts["drone"] = [float(Gates.need("drone", dstar + 1, "ion").coins), "star"]
 		if stage > Research.RESEARCH_FROM:
 			var rid := ""
-			for id in Research.ORDER:   # the lowest project first
+			for id in Research.ORDER:   # the lowest project first (a whole node at a time: levels inside nodes, 2026-12-04, split a node's price without changing it; the sim has no lab clock)
 				if int(research.get(id, 0)) < Research.MAX_LEVEL and (rid == "" or int(research.get(id, 0)) < int(research.get(rid, 0))):
 					rid = String(id)
 			if rid != "":

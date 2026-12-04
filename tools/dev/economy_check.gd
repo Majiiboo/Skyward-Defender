@@ -452,9 +452,20 @@ func _section_costs() -> void:
 		_sum_needs(needs, Base.level_parts(lv))
 		if [3, 5, 7, 10].has(lv + 1):
 			print("   one building to Lv.%2d: %6s coins + %s   [= %.0f alloy]" % [lv + 1, _n(acc), _short(needs), _as_alloy(needs).alloy])
-	print("-- RESEARCH (after stage %d): 8 projects x 5 levels; a level costs %s coins and takes %s hours; all of it %s coins and %.0f days of lab time; a rush is 1 crystal per %d minutes" % [
-		Research.RESEARCH_FROM, str(Research.COST), str(Research.TIME_S.map(func(t): return snappedf(t / 3600.0, 0.1))), _n(8 * Research.COST.reduce(func(a, b): return a + b, 0)),
-		8.0 * Research.TIME_S.reduce(func(a, b): return a + b, 0) / 86400.0, Research.RUSH_MIN])
+	# THE RESEARCH TREE with levels inside nodes (Rudy 2026-12-04): whole-node prices unchanged, waits per level
+	var lab_coins := 0
+	var lab_secs := 0
+	var lab_picks := {}
+	for lab_id in ResearchTree.ORDER:
+		var lab_pk := String(ResearchTree.NODES[lab_id].get("pick", ""))
+		if lab_pk != "":
+			if lab_picks.has(lab_pk):
+				continue
+			lab_picks[lab_pk] = true
+		lab_coins += Research.node_cost(String(lab_id))
+		lab_secs += Research.node_time(String(lab_id))
+	print("-- RESEARCH TREE (after stage %d): %d nodes, %d levels (one keystone of each pick), one bench; whole-node coins by tier %s; all of it %s coins and %.1f days of lab time; a rush is 1 crystal per %.1f minutes" % [
+		Research.RESEARCH_FROM, ResearchTree.ORDER.size(), Research.levels_all(), str(Research.COST), _n(lab_coins), lab_secs / 86400.0, Research.RUSH_MIN])
 	print("-- TALENT MAP: node N needs pilot Lv.N")
 	acc = 0
 	needs = {}
@@ -606,7 +617,7 @@ func _section_crystals() -> void:
 		prices["Store: %s (%s)" % [String(o.name), String(o.text)]] = int(o.price)
 	prices["an extra spin (%d a day)" % Spin.EXTRA_MAX] = Spin.EXTRA_COST
 	prices["%d power" % Energy.REFILL] = Energy.REFILL_PRICE
-	prices["rushing a 12-hour research level"] = int(ceil(float(Research.TIME_S[-1]) / 60.0 / Research.RUSH_MIN))
+	prices["rushing a 24-hour research level"] = int(ceil(float(Research.WAIT_S["t5"][0]) / 60.0 / Research.RUSH_MIN))
 	for id in DroneData.BODIES:
 		if DroneData.is_bought(id):
 			prices["drone body %s" % String(DroneData.BODIES[id].name)] = DroneData.crystal_price(id)
@@ -1050,9 +1061,9 @@ func _spend() -> void:
 			opts.append({"c": int(Talents.cost(Talents.next(sv)).coins), "k": "talent"})
 		if Research.idle(sv):
 			var rr := Research.read(sv)
-			for id in ResearchTree.ORDER:   # (the Research Tree: every open node is an option, at its own price)
+			for id in ResearchTree.ORDER:   # (the Research Tree: every open node is an option, at its NEXT LEVEL's price)
 				if Research.state(rr, String(id)) == "open":
-					opts.append({"c": Research.node_cost(String(id)), "k": "research", "id": String(id)})
+					opts.append({"c": Research.next_cost(rr, String(id)), "k": "research", "id": String(id)})
 		var ms := Mastery.next_step(sv, _wkey())
 		if not ms.is_empty() and Mastery.kills(sv, _wkey()) >= int(ms.kills):
 			opts.append({"c": int(ms.cost), "k": "mastery"})
@@ -1479,9 +1490,9 @@ func _simulate(pf: Dictionary) -> void:
 		if stage60 > 0 and day_n >= days:
 			break
 	var h2 := Heroes.read(sv)
-	print("-- AFTER %d DAYS (%d fights): stage %d cleared, Rook Lv.%d %s, pilot Lv.%d, %s coins, %d crystals, talents %d, research levels %d" % [day_n, fights_total, int(sv.get("stage_unlocked", 1)) - 1,
+	print("-- AFTER %d DAYS (%d fights): stage %d cleared, Rook Lv.%d %s, pilot Lv.%d, %s coins, %d crystals, talents %d, research %d of %d levels (%d nodes done)" % [day_n, fights_total, int(sv.get("stage_unlocked", 1)) - 1,
 		Heroes.level(h2, "rook"), Gates.step_name(Heroes.tier(h2, "rook")), Turrets.pilot_level(int(sv.get("pilot_xp", 0))), _n(sv.get("coins", 0)), int(sv.get("crystals", 0)), Talents.count(sv),
-		(Research.read(sv).done as Array).size()])
+		Research.levels_done_all(Research.read(sv)), Research.levels_all(), (Research.read(sv).done as Array).size()])
 	print("   stage 30 cleared on day %s; stage 60 on day %s; power first ran out on day %s%s" % [str(stage30) if stage30 > 0 else "- (not in %d days)" % max_days, str(stage60) if stage60 > 0 else "- (not in %d days)" % max_days,
 		str(dry_first) if dry_first > 0 else "-", " (in the very first sitting)" if first_session_dry else ""])
 	var rl: Array = []

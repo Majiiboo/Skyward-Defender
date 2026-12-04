@@ -128,6 +128,7 @@ func _initialize() -> void:
 	await _check_core_tab_and_subswipe()   # (phone notes 3 and 6, 2026-12-04)
 	await _check_home_afk()      # (the far fight behind Home: never frozen, never shooting at nothing; one frame)
 	await _check_heroes_roster_and_forge_tab()   # (phone notes 4 Dec, items 5 and 7: waits for the Heroes page to build)
+	_check_research_levels()   # (levels inside nodes, RESEARCH-TREE-PLAN.md section 13, Rudy 2026-12-04)
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
 
@@ -3231,16 +3232,18 @@ func _check_research() -> void:
 	_expect(Research.suggested(s, Research.read(s)) == "R" and Research.start(s, "ammunition") == "Locked", "a fresh tree suggests the root; the rest waits for it")
 	_expect(Research.start(s, "R") == "" and int(s.coins) == 100000 - Research.cost(0), "started: the coins are spent")
 	var r := Research.read(s)
-	_expect(Research.left_s(r) > 590 and Research.left_s(r) <= 600, "tier 1 takes ten minutes (Rudy 2026-12-04: slower; %d s left)" % Research.left_s(r))
-	_expect(Research.TIME_S == [600, 7200, 28800, 57600, 86400], "research tiers take 10 min, 2 h, 8 h, 16 h, 24 h")
+	_expect(Research.left_s(r) > 50 and Research.left_s(r) <= 60, "the root takes one minute (levels inside nodes, Rudy 2026-12-04; %d s left)" % Research.left_s(r))
+	_expect(Research.WAIT_S["t1"] == [60, 180, 300] and Research.WAIT_S["t2"] == [600, 900, 1800] and Research.WAIT_S["t3"] == [2700, 5400, 10800]
+		and Research.WAIT_S["t4"] == [21600, 36000] and Research.WAIT_S["key"] == [57600] and Research.WAIT_S["t5"] == [86400, 129600] and Research.WAIT_S["cross"] == [172800],
+		"research waits per level: 1/3/5 min, 10/15/30 min, 45 min/1 h 30/3 h, 6/10 h, keystones 16 h, 24/36 h, cross keystones 48 h")
 	_expect(Research.start(s, "D1") == "The lab is busy", "one node at a time")
 	_expect(Research.collect(s) == "", "nothing to collect while it runs")
-	_expect(Research.rush_cost(r) == 7, "ten minutes left = 7 crystals (%d)" % Research.rush_cost(r))
-	_expect(Research.rush(s) == "" and int(s.crystals) == 993 and Research.ready(s), "hurried: ready now")
+	_expect(Research.rush_cost(r) == Research.RUSH_FLOOR, "one minute left = the floor of %d crystals (%d)" % [Research.RUSH_FLOOR, Research.rush_cost(r)])
+	_expect(Research.rush(s) == "" and int(s.crystals) == 1000 - Research.RUSH_FLOOR and Research.ready(s), "hurried: ready now")
 	_expect(Research.collect(s) == "R" and Research.level(Research.read(s), "salvage") == 1 and Research.idle(s), "collected: the root is Salvage Lv.1, the lab is free")
 	_expect(is_equal_approx(float(Research.bonus(s).coins), 0.03), "the fight gets +3% coins")
 	_expect(Research.start(s, "ammunition") == "" and String(Research.read(s).active) == "D1" and Research.rush(s) == "" and Research.collect(s) == "D1", "an old project's name starts its next node (Ammunition -> D1)")
-	_expect(is_equal_approx(float(Research.bonus(s).damage), 0.02), "the fight gets +2% damage")
+	_expect(is_equal_approx(float(Research.bonus(s).damage), 0.005) and Research.levels_done(Research.read(s), "D1") == 1 and not Research.is_done(Research.read(s), "D1"), "level 1 of Hot Rounds: the fight gets +0.5% damage, the node is part-way")
 	s["research_tree"]["done"] = ["R"] + ResearchTree.nodes_of("ammunition")
 	_expect(Research.start(s, "ammunition") == "Finished", "a finished stat cannot start again")
 	s["research_tree"] = {"done": ["R"], "active": "X1", "done_at": Research.now() - 5}
@@ -3250,9 +3253,10 @@ func _check_research() -> void:
 	var p := {"stage_unlocked": 20, "coins": 100000, "crystals": 1000, "parts": {"alloy": 50, "cell": 50},
 		"research": {"levels": {"optics": 1}, "active": "", "done_at": 0}}
 	_expect(Research.parts(0).is_empty() and int(Research.parts(1).alloy) > 0 and int(Research.parts(4).cell) > int(Research.parts(1).cell), "level 1 takes coins only; levels 2-5 also take Alloy and Cells, more each level")
-	_expect(Research.start(p, "optics").begins_with("%d Alloy" % (int(Research.parts(1).alloy) - 50)) and int(p.coins) == 100000 and int(p.crystals) == 1000, "short of Alloy: it says how much, takes nothing, and crystals do not stand in (%s)" % Research.why_not_start(p, Research.read(p), "optics"))
-	p["parts"] = {"alloy": 150, "cell": 15}   # exactly level 2 of the lab
-	_expect(Research.start(p, "optics") == "" and int(p.coins) == 100000 - Research.cost(1) and int(Parts.read(p).alloy) == 150 - int(Research.parts(1).alloy) and int(Parts.read(p).cell) == 15 - int(Research.parts(1).cell), "started level 2: coins, Alloy and Cells are paid")
+	var x2a := int(Research.level_parts("X2", 1).alloy)   # (Laser Sights, level 1 of 2: its share of the tier-2 price)
+	_expect(Research.start(p, "optics").begins_with("%d Alloy" % (x2a - 50)) and int(p.coins) == 100000 and int(p.crystals) == 1000, "short of Alloy: it says how much, takes nothing, and crystals do not stand in (%s)" % Research.why_not_start(p, Research.read(p), "optics"))
+	p["parts"] = {"alloy": 150, "cell": 15}   # the whole of a tier-2 node
+	_expect(Research.start(p, "optics") == "" and int(p.coins) == 100000 - Research.level_cost("X2", 1) and int(Parts.read(p).alloy) == 150 - x2a and int(Parts.read(p).cell) == 15 - int(Research.level_parts("X2", 1).cell), "started level 1 of a tier-2 node: its share of coins, Alloy and Cells is paid")
 	var tot_a := 0
 	var tot_c := 0
 	for lv in Research.MAX_LEVEL:
@@ -5921,9 +5925,9 @@ func _check_night_round4() -> void:
 	_expect(Deals.bought(ds).size() >= 3, "round4: a clock set back must not open a second set of deals")
 	# 7. the lab: a start counts from its high-water clock; time left is never more than one level
 	var rs := {"stage_unlocked": 30, "coins": 100000, "research": {"levels": {}, "active": "", "done_at": 0, "hw": now + 7200}}
-	_expect(Research.start(rs, "R") == "" and int(rs.research_tree.done_at) >= now + 7200 + Research.time_s(0), "round4: a lab start must not count from a clock set back")
+	_expect(Research.start(rs, "R") == "" and int(rs.research_tree.done_at) >= now + 7200 + Research.level_time("R", 1), "round4: a lab start must not count from a clock set back")
 	var rl := Research.read(rs)
-	_expect(Research.left_s(rl) <= Research.time_s(0), "round4: time left is never more than the whole level")
+	_expect(Research.left_s(rl) <= Research.level_time("R", 1), "round4: time left is never more than the whole level")
 	# 8. a number just under a million
 	_expect(UIKit.num(999970) == "1.0M" and UIKit.num(999949) == "999.9k", "round4: 999,970 must read 1.0M (%s)" % UIKit.num(999970))
 	# 9-12. source checks: Horde / Boss Rush leave ends the run, Elite peek keeps the Standard stage, the profile and
@@ -6967,6 +6971,101 @@ func _check_store_numbers() -> void:
 	Progress.write(keep)
 # PHONE NOTES 2026-12-04 item 1: a finished research node is unmistakable (research_page.gd DONE_*): a green badge
 # bigger than the old 7-unit tick, still readable on the 0.35x overview, its green apart from the Support branch's
+# LEVELS INSIDE NODES (Rudy 2026-12-04, RESEARCH-TREE-PLAN.md section 13): how many levels, the wait of each, gains
+# that add up to the node and never read under +0.5%, prices that add up to the node's, one level a start (paid then,
+# nothing continues by itself), the next node opens only when ALL levels are done, old saves, rush per level, the page
+func _check_research_levels() -> void:
+	var lv_want := {"R": 1, "D1": 3, "X1": 2, "X2": 2, "W1": 3, "D3": 3, "D4": 2, "W2": 2, "D5": 2, "A-a": 1, "B-b": 1, "K1": 1, "K3": 1}
+	for id in lv_want:
+		_expect(Research.node_levels(String(id)) == int(lv_want[id]), "levels: %s has %d (%d)" % [id, int(lv_want[id]), Research.node_levels(String(id))])
+	var waits := {"R": [60], "D1": [60, 180, 300], "X1": [60, 180], "D2": [600, 900, 1800], "D3": [2700, 5400, 10800], "D4": [21600, 36000],
+		"A-a": [57600], "D5": [86400, 129600], "K1": [172800], "K3": [172800]}
+	for id in waits:
+		var got: Array = []
+		for k in range(1, Research.node_levels(String(id)) + 1):
+			got.append(Research.level_time(String(id), k))
+		_expect(got == waits[id], "levels: %s waits %s (%s)" % [id, str(waits[id]), str(got)])
+	var bad_gain := 0
+	var bad_cost := 0
+	var lv_sum := 0
+	for id in ResearchTree.ORDER:
+		var sid := String(id)
+		var n := Research.node_levels(sid)
+		var c := 0
+		var parts_sum := {}
+		for k in range(1, n + 1):
+			c += Research.level_cost(sid, k)
+			var lp := Research.level_parts(sid, k)
+			for pk in lp:
+				parts_sum[pk] = int(parts_sum.get(pk, 0)) + int(lp[pk])
+		var whole := Research.node_parts(sid)
+		var same := c == Research.node_cost(sid)
+		for pk in whole:
+			same = same and int(parts_sum.get(pk, 0)) == int(whole[pk])
+		if not same:
+			bad_cost += 1
+			print("   price split off: %s %d vs %d, %s vs %s" % [sid, c, Research.node_cost(sid), str(parts_sum), str(whole)])
+		var gs := Research.level_gains(sid)
+		if ResearchTree.is_key(sid):
+			continue
+		var tot := 0.0
+		var ok := gs.size() == n
+		for i in gs.size():
+			var x := float(gs[i])
+			tot += x
+			ok = ok and x >= Research.GAIN_STEP - 0.000001 and absf(x / Research.GAIN_STEP - roundf(x / Research.GAIN_STEP)) < 0.0001
+			if i > 0:
+				ok = ok and x >= float(gs[i - 1]) - 0.000001   # growing (or flat), never shrinking
+		ok = ok and absf(tot - float(Research.node_gain(sid).amt)) < 0.000001
+		if not ok:
+			bad_gain += 1
+			print("   gain split off: %s %s (node %.4f)" % [sid, str(gs), float(Research.node_gain(sid).amt)])
+		lv_sum += n
+	_expect(bad_cost == 0, "levels: every node's level prices add up to its whole price, parts too (%d off)" % bad_cost)
+	_expect(bad_gain == 0, "levels: every level gives at least +0.5%% in 0.5%% steps, growing, adding up to the node (%d off)" % bad_gain)
+	_expect(Research.level_gains("D1").size() == 3 and is_equal_approx(float(Research.level_gains("D1")[0]), 0.005) and is_equal_approx(float(Research.level_gains("D1")[2]), 0.01), "levels: a +2% node is +0.5%, +0.5%, +1% (the flatter split)")
+	_expect(is_equal_approx(float(Research.level_gains("N1")[0]), 0.01) and is_equal_approx(float(Research.level_gains("N1")[2]), 0.025) and is_equal_approx(float(Research.level_gains("D4")[0]), 0.025), "levels: +5% is +1%, +1.5%, +2.5%; +6% in two is +2.5%, +3.5%")
+	_expect(Research.level_cost("D1", 1) == 125 and Research.level_cost("N1", 1) == 100 and Research.level_cost("N1", 3) == 250 and Research.level_cost("D4", 2) == 5400, "levels: prices split as the gains (125 / 100, 250 / 5,400)")
+	_expect(Research.levels_all() == 131, "levels: 131 levels in the tree, one keystone of each pick (%d)" % Research.levels_all())
+	# the flow: one level a start, paid then; the lab stops after it; the node above waits for ALL levels
+	var s := {"stage_unlocked": 30, "coins": 100000, "crystals": 1000, "parts": {"alloy": 9999, "cell": 9999}, "research_tree": {"done": ["R"]}}
+	var c0 := int(s.coins)
+	_expect(Research.start(s, "D1") == "" and int(s.coins) == c0 - Research.level_cost("D1", 1) and Research.left_s(Research.read(s)) <= 60, "levels: START runs level 1 only and pays only its share")
+	_expect(Research.rush(s) == "" and Research.collect(s) == "D1" and Research.idle(s) and Research.levels_done(Research.read(s), "D1") == 1, "levels: collected level 1, the lab stops (nothing continues by itself)")
+	var rr := Research.read(s)
+	_expect(Research.state(rr, "D1") == "open" and Research.part_way(rr, "D1") and Research.state(rr, "D2") == "locked", "levels: part-way is open, not done; the node above stays locked")
+	_expect(Research.suggested(s, rr) == "D1" and Research.why_not_start(s, rr, "D1") == "", "levels: the gold START carries on with the node part-way")
+	_expect(Research.start(s, "D1") == "" and Research.left_s(Research.read(s)) > 170 and Research.left_s(Research.read(s)) <= 180 and Research.rush_cost(Research.read(s)) == 2, "levels: level 2 waits 3 min, the rush is per level")
+	Research.rush(s)
+	Research.collect(s)
+	_expect(is_equal_approx(float(Research.bonus(s).damage), 0.01), "levels: two levels of Hot Rounds give +1%% damage (%.4f)" % float(Research.bonus(s).damage))
+	var saved: Dictionary = (s.research_tree as Dictionary).duplicate(true)
+	_expect(not (saved.done as Array).has("D1") and int((saved.lv as Dictionary).get("D1", 0)) == 2, "levels: the save keeps D1 at level 2 in \"lv\", not in \"done\" (an older build sees it unfinished)")
+	Research.start(s, "D1")
+	_expect(Research.left_s(Research.read(s)) > 290 and Research.left_s(Research.read(s)) <= 300, "levels: level 3 waits 5 min")
+	Research.rush(s)
+	Research.collect(s)
+	rr = Research.read(s)
+	_expect(Research.is_done(rr, "D1") and not (rr.lv as Dictionary).has("D1") and Research.state(rr, "D2") == "open" and is_equal_approx(float(Research.bonus(s).damage), 0.02), "levels: all three done = the node done (+2%), D2 opens")
+	_expect(Research.start(s, "D3") == "Locked", "levels: a deeper node still needs its own needs")
+	# a deep level: rush on its own time left
+	var dp := {"stage_unlocked": 30, "coins": 999999, "crystals": 9999, "parts": {"alloy": 99999, "cell": 99999}, "research_tree": {"done": ["R", "D1", "D2", "X1", "W1"]}}
+	_expect(Research.start(dp, "D3") == "" and Research.rush_cost(Research.read(dp)) == 30, "levels: a 45-minute level rushes for 30 crystals (%d)" % Research.rush_cost(Research.read(dp)))
+	# OLD SAVES: a done node is all its levels; a node running when the levels landed keeps its end time, finishes as level 1
+	var now := Research.now()
+	var old := {"stage_unlocked": 30, "research_tree": {"done": ["R", "X1"], "active": "X2", "done_at": now + 5000, "hw": now, "last": "X2"}}
+	var ro := Research.read(old)
+	_expect(Research.levels_done(ro, "X1") == Research.node_levels("X1") and Research.left_s(ro) > 4990 and Research.left_s(ro) <= 5000, "old save: a done node is all its levels; the running one keeps its end time (%d s left)" % Research.left_s(ro))
+	_expect(Research.share(ro) > 0.25 and Research.share(ro) < 0.35, "old save: its ring fills against its old 2 h (%.2f)" % Research.share(ro))
+	old["research_tree"]["done_at"] = now - 5
+	_expect(Research.collect(old) == "X2" and Research.levels_done(Research.read(old), "X2") == 1 and not Research.is_done(Research.read(old), "X2"), "old save: it finishes as level 1")
+	# the Home / Base tile names the running level
+	var tl := {"stage_unlocked": 30, "research_tree": {"done": ["R"], "lv": {"D1": 1}, "active": "D1", "done_at": now + 100, "run_s": 180}}
+	_expect(Research.run_name(Research.read(tl)) == "Hot Rounds Lv.2" and Research.run_name(Research.read({"research_tree": {"done": ["R", "D1", "X1"], "active": "W1", "done_at": now + 9}})) == "Rifled Barrel Lv.1", "levels: the tile says Hot Rounds Lv.2")
+	# the page: pips, "Level k of n", the done badge only for a whole node
+	var pg := FileAccess.get_file_as_string("res://research_page.gd")
+	_expect(pg.find("func _pips(") >= 0 and pg.find("\"Level %d of %d") >= 0 and pg.find("if st == \"done\":\n\t\t_done_badge(") >= 0, "levels: the page draws pips, says Level k of n, the done badge only when all levels are done")
+
 func _check_pn_research_done() -> void:
 	var RP = load("res://research_page.gd")
 	var dg: Color = RP.DONE_GREEN
