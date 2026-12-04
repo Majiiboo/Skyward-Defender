@@ -179,8 +179,8 @@ func _ready() -> void:
 	# moment takes this visit (after What is new / Welcome back, before an offer or a new system)
 	Heroes.boss_gift(ws)
 	var hero_gift: bool = Heroes.boss_gift_moment(ws)
-	if (news or not back.is_empty() or new_waits or hero_gift) and StageOffers.due(ws) > 0:
-		StageOffers.mark_seen(ws, StageOffers.due(ws))
+	if (news or not back.is_empty() or new_waits or hero_gift) and StageOffers.news(ws) > 0:
+		StageOffers.mark_seen(ws, StageOffers.news(ws))
 		ws["stage_offer_dot"] = true
 	var rz = ws.get("resume", {})   # RESUME AFTER A CRASH: a fight that never ended (battle.gd _checkpoint)
 	# HOME OPENED STRAIGHT ONTO A TAB (UIKit.to_tab: a loss card's "Level up", the Forge, the Lab): the tab covers Home
@@ -208,15 +208,15 @@ func _ready() -> void:
 		get_tree().create_timer(0.6).timeout.connect(func():
 			if is_inside_tree() and _current_view == null and not _popup_open():
 				_hero_gift_moment())
-	elif StageOffers.due(ws) > 0:
+	elif StageOffers.news(ws) > 0:   # (real money only: nothing while it is not on sale, StageOffers.on)
 		# a STAGE OFFER opened by the stage just cleared (StageOffers): shown once; it then waits in
 		# Store > Offers > Stage
-		var so := StageOffers.due(ws)
+		var so := StageOffers.news(ws)
 		StageOffers.mark_seen(ws, so)
 		get_tree().create_timer(0.6).timeout.connect(func():
 			if is_inside_tree() and _current_view == null and not _popup_open():
 				var off := StageOffers.offer(so)
-				var lay := Moment.show(self, {"title": String(off.name), "text": "Worth %d crystals, yours for %d. It stays in the Store if you pass." % [int(off.was), int(off.cost)],
+				var lay := Moment.show(self, {"title": String(off.name), "text": "Worth %s crystals, yours for %s. It stays in the Store if you pass." % [UIKit.num(int(off.was)), String(off.price)],
 					"tex": UIKit.ic("chest2_e_closed", "ic_pack"), "col": UIKit.GOLD, "chip": "STAGE %d CLEARED" % so, "go_text": "SHOW ME",
 					"go": func():
 						get_tree().root.set_meta("store_tab", 1)
@@ -466,7 +466,7 @@ static func rail_claim(id: String, s: Dictionary, at: Dictionary = {}) -> bool:
 static func gifts_go(s: Dictionary) -> Array:
 	if bool(Progress.attend(s).claimable) or Monthly.waiting(s):
 		return ["NavStore", "store_tab", 0]
-	if bool(s.get("stage_offer_dot", false)) and not Spin.free_ready(s):
+	if bool(s.get("stage_offer_dot", false)) and StageOffers.on() and not Spin.free_ready(s):
 		return ["NavStore", "store_tab", 1, "offers_tab", 3]
 	return ["NavStore", "store_tab", 1]
 
@@ -528,7 +528,7 @@ func _build_home() -> void:
 	dockL.add_child(_coin_btn)
 	_crystal_btn = _pill_button("CrystalButton", "ui_crystal", _fmt(crystals))
 	_crystal_btn.pressed.connect(func(): _side_popup("CRYSTALS", "Premium currency. Earned from quests, trophies, the daily gift, bounties and supply pods.", [["Open the Store", func():
-		get_tree().root.set_meta("store_tab", 0)
+		get_tree().root.set_meta("store_tab", 4)   # Store > Crystals (store.gd T_CRYSTALS)
 		_on_nav_tap("NavStore", NAV_PATHS["NavStore"])]]))
 	dockL.add_child(_crystal_btn)
 	# power tokens: playing a stage and collecting Patrol cost them (Energy)
@@ -713,7 +713,7 @@ func _build_home_clean() -> void:
 	top.add_child(_coin_btn)
 	_crystal_btn = _chip_button("CrystalButton", UIKit.ic("ic_crystal", "ui_crystal"), _fmt(crystals))
 	_crystal_btn.pressed.connect(func():
-		get_tree().root.set_meta("store_tab", 0)
+		get_tree().root.set_meta("store_tab", 4)   # Store > Crystals (store.gd T_CRYSTALS; hidden without real purchases: the Store tab)
 		_on_nav_tap("NavStore", NAV_PATHS["NavStore"]))
 	top.add_child(_crystal_btn)
 	# the menu (Rudy, 2026-11-09: back in the corner): Settings and everything that is not the profile

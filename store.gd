@@ -1,4 +1,5 @@
 extends Control
+# (THE TABS TODAY: see "THE TOP TABS" at TAB_NAMES. The list below is the Store 2.0 history.)
 # Store 2.0 (queue item 18, Rudy; dev189). Tabs:
 #   Pods     - three Supply Pods opened with KEYCARDS (earned by play, or bought). REVIEW-pods.md, 2026-12-01:
 #              the Uncommon Pod has one FREE open a day; the Epic Pod has none (it is worked for); the
@@ -94,7 +95,20 @@ const PART_COLOR := {"alloy": "rare", "cell": "epic", "core": "legendary"}
 const KEY_DEALS: Array = []
 const SPECIALTY := [{"kind": "ess", "n": 1, "color": "legendary"}, {"kind": "barrel", "n": 3, "color": "rare"}, {"kind": "rotor", "n": 3, "color": "rare"}, {"kind": "lens", "n": 1, "color": "epic"}]
 
-const TAB_NAMES := ["Store", "Offers", "Event"]   # rebuilt after the dev265 playtest (was Chests / Offers / Shop / Crystals / Exchange)
+# THE TOP TABS (Rudy 2026-12-04: "Parts, Special and Looks sit at the bottom of the Store tab and nobody finds them").
+# Store = the daily gift and the pods; Offers = daily / weekly / monthly packs and stage offers; Supplies = coins,
+# parts and the specialty items for crystals; Looks = hero skins and colourways; Crystals = real-money packs (only
+# while BuildInfo.REAL_PURCHASES); Event = the event store (only while the weekly event is open). A tab with nothing
+# in it is hidden, not greyed. Room for more later (Exchange): add a name, an icon and a T_ index.
+const TAB_NAMES := ["Store", "Offers", "Supplies", "Looks", "Crystals", "Event"]
+# (NAMES ONLY, no tab icons: with five or six tabs the strip has no room for icon + name, and TabStrip then shows
+# the closed tabs as icons alone; the whole point of these tabs is that each one can be read and found)
+const T_STORE := 0
+const T_OFFERS := 1
+const T_SUPPLIES := 2
+const T_LOOKS := 3
+const T_CRYSTALS := 4
+const T_EVENT := 5
 
 var tab := 0
 var d := {}
@@ -377,14 +391,20 @@ func _build() -> void:
 		_supply_tab = int(get_tree().root.get_meta("supply_tab"))
 		get_tree().root.remove_meta("supply_tab")
 	tab = clampi(tab, 0, TAB_NAMES.size() - 1)
-	var hide_tabs: Array = [] if Events.open(d) else [2]   # the Event tab only once the weekly event is open (hidden, not greyed: 2026-12-02)
+	var hide_tabs: Array = []   # a tab with nothing in it yet is hidden, not greyed (2026-12-02)
+	if Skins.store_items(d).is_empty():
+		hide_tabs.append(T_LOOKS)
+	if not REAL_MONEY:   # no prices nobody can pay (BuildInfo.REAL_PURCHASES)
+		hide_tabs.append(T_CRYSTALS)
+	if not Events.open(d):   # the Event tab only once the weekly event is open
+		hide_tabs.append(T_EVENT)
 	if hide_tabs.has(tab):
-		tab = 0
-	_tabs_row = UIKit.tabs(TAB_NAMES, func(i): var td := signi(i - tab); tab = i; _fill("tab" if td != 0 else "tap", td), tab, [], hide_tabs,
-		[UIKit.ic("ic_chest_e"), UIKit.ic("ic_gift"), UIKit.ic("ic_token", "ic_exchange")])
+		tab = T_STORE
+	_tabs_row = UIKit.tabs(TAB_NAMES, func(i): var td := signi(i - tab); tab = i; _fill("tab" if td != 0 else "tap", td), tab, [], hide_tabs, [])
 	col.add_child(_tabs_row)
-	if not hide_tabs.has(2):
-		_new_here("event", UIKit.tab_button(_tabs_row, 2))   # the Event tab that has just appeared: NEW until opened
+	for pk in [[T_EVENT, "event"], [T_LOOKS, "looks"]]:   # a tab that has just appeared: NEW until opened
+		if not hide_tabs.has(int(pk[0])):
+			_new_here(String(pk[1]), UIKit.tab_button(_tabs_row, int(pk[0])))
 	# THE TAB PAGES (MOTION-STANDARD.md phase 2): one list per tab, side by side in a TabPager. A tab tap slides to
 	# its page, a sideways swipe moves them; a page is built when first seen and then KEPT (its scroll too), and
 	# refreshed in place when the save changed while it was away (_prep_tab).
@@ -422,10 +442,10 @@ func _code_line() -> Control:
 # the key of tab i's scroll place (ScrollMemory): the tab and the section open in it
 func _place_key(i: int) -> String:
 	match i:
-		0:
-			return "store/0/%d" % _supply_tab
-		1:
-			return "store/1/%d" % _offers_tab
+		T_SUPPLIES:
+			return "store/%d/%d" % [i, _supply_tab]
+		T_OFFERS:
+			return "store/%d/%d" % [i, _offers_tab]
 	return "store/%d" % i
 
 # the TabPager's prepare: fill tab page i (first time: as it is; later: in place, the list where it was)
@@ -452,9 +472,7 @@ func _fill(how: String = "tap", dir: int = 0) -> void:
 	_page = _tab_pages[tab]
 	if how == "tab":
 		_fill_frame()
-		if tab == 2:
-			_seen_here("event")
-			UIKit.unpin_new(UIKit.tab_button(_tabs_row, 2))
+		_tab_seen()
 		if tab == (0 if UIKit.CLEAN else 1):
 			call_deferred("_tips")
 		return
@@ -466,16 +484,19 @@ func _fill(how: String = "tap", dir: int = 0) -> void:
 	UIKit.clear(_page)
 	_gold_left = true
 	_fill_frame()
+	if how != "prep" and how != "refresh":
+		_tab_seen()
 	match tab:
-		0:
+		T_STORE:
 			_fill_main()
 			_page.add_child(_code_line())
-		1: _fill_offers2()
-		_:
-			if how != "prep" and how != "refresh":
-				_seen_here("event")
-				UIKit.unpin_new(UIKit.tab_button(_tabs_row, 2))
-			_fill_event()
+		T_OFFERS: _fill_offers2()
+		T_SUPPLIES: _fill_supplies()
+		T_LOOKS:
+			var lg := _wide_grid()
+			_fill_looks(lg, Skins.store_items(d))
+		T_CRYSTALS: _fill_crystals_clean()
+		_: _fill_event()
 	var pks := KineticScroll.of(_page)
 	if pks != null:   # (another section in place: its rests are its own; the list does not jump)
 		pks.rekey(_place_key(tab))
@@ -510,7 +531,14 @@ func _fill_frame() -> void:
 	var pack_free := false
 	for p in PACKS_FREE:
 		pack_free = pack_free or free_left_s(d, "pack_" + String(p.id), int(p.every)) == 0
-	UIKit.tab_dots(_tabs_row, [chest_free or bool(Progress.attend(d).claimable), pack_free or Spin.free_ready(d) or bool(d.get("stage_offer_dot", false)), false])
+	UIKit.tab_dots(_tabs_row, [chest_free or bool(Progress.attend(d).claimable), pack_free or Spin.free_ready(d) or (bool(d.get("stage_offer_dot", false)) and StageOffers.on()), false, false, false, false])
+
+# the tab just opened: a NEW chip on it (the Event or Looks tab that has just appeared) goes
+func _tab_seen() -> void:
+	var key := String({T_EVENT: "event", T_LOOKS: "looks"}.get(tab, ""))
+	if key != "":
+		_seen_here(key)
+		UIKit.unpin_new(UIKit.tab_button(_tabs_row, tab))
 
 # A shop tile: a big picture, a big number, one short line, the button.
 func _tile(icon: Texture2D, big: String, small: String, color: String, button: Button) -> PanelContainer:
@@ -2128,13 +2156,15 @@ func _dbg_chest(t) -> void:
 		ChestReveal.show(self, String(t), r, Callable(), {"save": d})
 
 # ================================================================== THE STORE, REBUILT (Rudy, dev265 playtest)
-# Three tabs instead of five:
-#   STORE   one scrolling page: the daily gift, the three chests as WIDE cards (picture left,
-#           what it is and how far to the pity item right, its button under), coins, crystals,
-#           supplies (keys, parts, materials).
-#   OFFERS  Daily (today's three deals, the daily pack, the Daily Spin) | Weekly | Monthly |
-#           Stage (StageOffers: one bundle per fifth stage cleared, a missed one waits here).
-#   EVENT   the event store: tokens from the weekly event traded for items (Events.SHOP).
+# The top tabs (2026-12-04, TAB_NAMES; until then three: Store with everything below the pods, Offers, Event):
+#   STORE     the daily gift, the three pods as WIDE cards (picture left, what it is and how far to the
+#             pity item right, its button under), "Have a code?" last.
+#   OFFERS    Daily (today's deals, the daily pack, the Daily Spin) | Weekly | Monthly |
+#             Stage (StageOffers, real money only: one bundle per fifth stage cleared, a missed one waits here).
+#   SUPPLIES  Coins | Parts | Special, for crystals.
+#   LOOKS     hero skins and colourways, for crystals (a tile opens the hero's Looks drawer).
+#   CRYSTALS  real-money crystal packs (only while BuildInfo.REAL_PURCHASES).
+#   EVENT     the event store: tokens from the weekly event traded for items (Events.SHOP).
 var _offers_tab := 0
 var _supply_tab := 0
 
@@ -2149,9 +2179,44 @@ func _fill_main() -> void:
 	var mats := Materials.read(d)
 	for tier in CHEST_ORDER:
 		_page.add_child(_chest_card(String(tier), mats))
-	_page.add_child(UIKit.header("Coins"))
-	var cg := _wide_grid()
+
+# ---- SUPPLIES (its own top tab since 2026-12-04; it was the bottom of the Store tab): sub-tabs Coins / Parts / Special
+func _fill_supplies() -> void:
+	var names: Array = ["Coins", "Special"]   # (no Keycards tab: no keycard is sold, KEY_DEALS)
+	var lists: Array = [[], SPECIALTY]
+	if Unlocks.open(d, "workshop"):   # parts once the Workshop is open
+		names.insert(1, "Parts")
+		lists.insert(1, PART_DEALS)
+	_supply_tab = clampi(_supply_tab, 0, names.size() - 1)
+	var srow := UIKit.sub_tabs(names, _supply_tab, func(i): var sd := signi(i - _supply_tab); _supply_tab = i; _fill("sub", sd))
+	_page.add_child(srow)
+	if names.has("Parts"):   # a section that has just appeared: NEW until it is opened
+		_new_here("parts", UIKit.tab_button(srow, names.find("Parts")))
+	if String(names[_supply_tab]) == "Parts":
+		_seen_here("parts")
 	var crystals := int(d.get("crystals", 0))
+	if _supply_tab == 0:
+		_fill_coins(crystals)
+		return
+	var sg := _wide_grid()
+	sg.columns = 3
+	var have := Parts.read(d)
+	var m := 0
+	for item in lists[_supply_tab]:
+		var deal: Dictionary = item
+		var resolved := resolve(d, {String(deal.kind): int(deal.n)})
+		var real: String = resolved.keys()[0]
+		var price: int = int(deal.n) * int(Parts.kind(real).crystals)
+		# a small picture: these icons are 96 px, blown up they went soft (the "blurry key")
+		var sb := _item_square(_reward_icon(real), String(Parts.kind(real).name).trim_suffix(" Keycard"), "x%d" % int(deal.n),
+			_price_pill(price, crystals >= price or DevTools.on), _small("Have %d" % int(have.get(real, 0))), 176.0, 60.0, m * 0.3)
+		sb.pressed.connect(func(): _buy_kind(deal))
+		sg.add_child(sb)
+		m += 1
+
+# Supplies > Coins: the coin packs and the Speed Pack, for crystals
+func _fill_coins(crystals: int) -> void:
+	var cg := _wide_grid()
 	var n := 0
 	for o in OFFERS:
 		var oo: Dictionary = o
@@ -2168,46 +2233,6 @@ func _fill_main() -> void:
 			b.pressed.connect(func(): _buy(oo))
 		cg.add_child(b)
 		n += 1
-	if REAL_MONEY:
-		_page.add_child(UIKit.header("Crystals"))
-		_fill_crystals_clean()
-	_page.add_child(UIKit.header("Supplies"))
-	var names: Array = ["Special"]   # (no Keycards tab: no keycard is sold, KEY_DEALS)
-	var lists: Array = [SPECIALTY]
-	if Unlocks.open(d, "workshop"):   # parts once the Workshop is open
-		names.insert(0, "Parts")
-		lists.insert(0, PART_DEALS)
-	var look_items: Array = Skins.store_items(d)   # LOOKS (skins.gd): every painted skin and colourway, for crystals
-	if not look_items.is_empty():
-		names.append("Looks")
-		lists.append([])
-	_supply_tab = clampi(_supply_tab, 0, names.size() - 1)
-	var srow := UIKit.sub_tabs(names, _supply_tab, func(i): var sd := signi(i - _supply_tab); _supply_tab = i; _fill("sub", sd))
-	_page.add_child(srow)
-	for pk in [["Parts", "parts"], ["Looks", "looks"]]:   # a section that has just appeared: NEW until it is opened
-		if names.has(pk[0]):
-			_new_here(String(pk[1]), UIKit.tab_button(srow, names.find(pk[0])))
-	_seen_here(String({"Parts": "parts", "Looks": "looks"}.get(String(names[_supply_tab]), "")))
-	var sg := _wide_grid()
-	sg.columns = 3
-	if String(names[_supply_tab]) == "Looks":
-		sg.columns = 2
-		_fill_looks(sg, look_items)
-		return
-	var have := Parts.read(d)
-	var m := 0
-	for item in lists[_supply_tab]:
-		var deal: Dictionary = item
-		var resolved := resolve(d, {String(deal.kind): int(deal.n)})
-		var real: String = resolved.keys()[0]
-		var price: int = int(deal.n) * int(Parts.kind(real).crystals)
-		# a small picture: these icons are 96 px, blown up they went soft (the "blurry key")
-		# (under the Keycards sub-tab the tile says "Uncommon" / "Epic": the long name shrank to a different size on each tile)
-		var sb := _item_square(_reward_icon(real), String(Parts.kind(real).name).trim_suffix(" Keycard"), "x%d" % int(deal.n),
-			_price_pill(price, crystals >= price or DevTools.on), _small("Have %d" % int(have.get(real, 0))), 176.0, 60.0, m * 0.3)
-		sb.pressed.connect(func(): _buy_kind(deal))
-		sg.add_child(sb)
-		m += 1
 
 # a chest as one wide card: the picture left; right its name, your keys, the bar to the pity
 # item and ONE button (FREE, a key, or the crystal price). Tap the card for x10 and the odds.
@@ -2365,7 +2390,7 @@ func _fill_offers2() -> void:
 	var shown: Array = [0]
 	if REAL_MONEY or not free_locked(d, "pack_weekly"):
 		shown.append_array([1, 2])
-	if not StageOffers.stages(d).is_empty():
+	if StageOffers.on() and not StageOffers.stages(d).is_empty():   # real money only: not shown while it cannot be paid
 		shown.append(3)
 	if not shown.has(_offers_tab):
 		_offers_tab = 0
@@ -2520,25 +2545,16 @@ func _stage_offer_card(stage: int) -> Button:
 	v.add_child(rr)
 	v.add_child(UIKit.label("Worth %s crystals" % UIKit.num(int(o.was)), 11, UIKit.SOFT))
 	h.add_child(v)
-	var price := _state_pill("Bought", "plain", null, UIKit.SOFT) if gone else _price_pill(int(o.cost), int(d.get("crystals", 0)) >= int(o.cost) or DevTools.on)
+	# REAL MONEY ONLY (2026-12-04): the price is a store price, as on the crystal packs; until Google Play billing is
+	# wired in a tap says so, as theirs does (the billing path will call StageOffers.buy to deliver it)
+	var price := _state_pill("Bought", "plain", null, UIKit.SOFT) if gone else _state_pill(String(o.price), "plain", null, UIKit.TEXT)
 	price.custom_minimum_size = Vector2(82, 42)
 	price.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	h.add_child(price)
 	if gone:
 		b.disabled = true
 	else:
-		b.pressed.connect(func():
-			if not await _spend_ok(int(o.cost), "Buy %s?" % String(o.name), "Buy"):
-				return
-			d = Progress.read()
-			var why := StageOffers.buy(d, stage)
-			if why != "":
-				_toast(why)
-				return
-			Progress.write(d)
-			Sfx.play("buy")
-			Rewards.card(self, String(o.name), o.reward, {"save": d})   # MEDIUM: a bundle
-			_fill())
+		b.pressed.connect(func(): _toast("Opens with the Google Play release"))
 	return b
 
 # ---- EVENT: tokens from the weekly event, traded here

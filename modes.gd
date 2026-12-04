@@ -1364,7 +1364,7 @@ func _event_sheet() -> void:
 	shop.name = "EventShop"
 	shop.custom_minimum_size = Vector2(0, 40)
 	shop.pressed.connect(func():
-		get_tree().root.set_meta("store_tab", 2)   # Store > Event (store.gd TAB_NAMES)
+		get_tree().root.set_meta("store_tab", 5)   # Store > Event (store.gd TAB_NAMES, T_EVENT)
 		UIKit.to_tab(self, "NavStore"))
 	v.add_child(shop)
 

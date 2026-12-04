@@ -11,7 +11,7 @@ extends RefCounted
 # Parts / Materials "crystals" price, a hero shard SHARD_CR, a point of Season XP XP_CR. worth() adds a
 # bundle up. A deal's "was" is that worth, its "cost" OFF below it (price_for: rounded down to 5
 # crystals, or to 50 coins for a coin deal); smoke checks every row against the rule. Stage offers use
-# the same worth (StageOffers.OFF). Epic Keycards are never sold: Epic pods are earned only.
+# the same worth, priced in real money (StageOffers.PRICE_BANDS). Epic Keycards are never sold: Epic pods are earned only.
 
 const DEALS_FROM := 6
 const COIN_CR := 20       # coins a crystal is worth everywhere (the Store's Coin Pouch: 600 coins for 30)
