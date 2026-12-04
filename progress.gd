@@ -270,7 +270,7 @@ static func claim_daily(id: String) -> Dictionary:
 	var d := read()
 	for m in daily(d):
 		if m.def.id == id and m.done and not m.claimed:
-			_roll_weekly(d)   # (the weekly goal "Finish 20 daily quests" counts this claim: stats.daily_claimed)
+			_roll_weekly(d)   # (the weekly goal "Finish 14 daily quests" counts this claim: stats.daily_claimed)
 			var dst: Dictionary = d.get("stats", {})
 			dst["daily_claimed"] = float(dst.get("daily_claimed", 0.0)) + 1.0
 			d["stats"] = dst
@@ -492,10 +492,10 @@ static func claim_repeat(id: String) -> Dictionary:
 # Save: "weekly": {"week": n, "base": {stat: value at the week's start}, "claimed": [ids], "paid": ladder steps paid}.
 const WEEKLY_FROM := 6   # stage_unlocked: stage 5 (the first boss) cleared
 const WEEKLY := [
-	{"id": "w_daily20", "text": "Finish 20 daily quests", "stat": "daily_claimed", "goal": 20, "reward": {"coins": 250, "pilot_xp": 150}},
+	{"id": "w_daily14", "text": "Finish 14 daily quests", "stat": "daily_claimed", "goal": 14, "reward": {"coins": 250, "pilot_xp": 150}},
 	{"id": "w_win12", "text": "Win 12 fights", "stat": "stages", "goal": 12, "reward": {"coins": 250, "pilot_xp": 150}},
 	{"id": "w_kill1000", "text": "Destroy 1,000 enemies", "stat": "kills", "goal": 1000, "reward": {"coins": 250, "pilot_xp": 150}},
-	{"id": "w_boss4", "text": "Beat 4 bosses", "stat": "bosses_any", "goal": 4, "reward": {"coins": 250, "pilot_xp": 150}},
+	{"id": "w_boss4", "text": "Defeat 4 bosses or mini-bosses", "stat": "bosses_any", "goal": 4, "reward": {"coins": 250, "pilot_xp": 150}},
 	{"id": "w_time60", "text": "Fight 60 minutes", "stat": "seconds", "goal": 3600, "reward": {"coins": 250, "pilot_xp": 150}},
 	{"id": "w_up10", "text": "Buy 10 upgrades", "stat": "upgrades", "goal": 10, "reward": {"coins": 250, "pilot_xp": 150}},
 ]

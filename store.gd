@@ -567,13 +567,22 @@ func _fill_frame() -> void:
 			_wallet.add_child(UIKit.wallet(coins, crys))
 		else:
 			UIKit.wallet_roll(_wallet.get_child(0), coins, crys)
-	var chest_free := free_left_s(d, "chest_u", DAY_S) == 0
+	UIKit.tab_dots(_tabs_row, tab_dot_list(d))
+
+# the Store's tab dots [Store, Offers, Supplies, Looks, Crystals, Event]. ONE PACKS DOT, AS BEFORE (review of item 7,
+# 2026-12-04): the free packs used to light one dot (Offers). Now the day's pack and spin light Supplies, so the
+# Offers dot (the weekly / monthly free pack, a stage offer) waits until nothing daily is left on Supplies: never
+# two "free pack" dots at once. The Store tab's own dot (gift, free pod) is unchanged.
+static func tab_dot_list(save: Dictionary) -> Array:
+	var chest_free := free_left_s(save, "chest_u", DAY_S) == 0
 	var pack_free := false   # the weekly / monthly packs (Offers); the daily pack and the spin light Supplies (today_free, item 7)
 	for p in PACKS_FREE:
 		if String(p.id) != "daily":
-			pack_free = pack_free or free_left_s(d, "pack_" + String(p.id), int(p.every)) == 0
-	pack_free = pack_free and not offers_shown(d).is_empty()
-	UIKit.tab_dots(_tabs_row, [chest_free or bool(Progress.attend(d).claimable), pack_free or (bool(d.get("stage_offer_dot", false)) and StageOffers.on()), today_free(d), false, false, false])
+			pack_free = pack_free or free_left_s(save, "pack_" + String(p.id), int(p.every)) == 0
+	pack_free = pack_free and not offers_shown(save).is_empty()
+	var day_free := today_free(save)
+	var offers_dot := (pack_free or (bool(save.get("stage_offer_dot", false)) and StageOffers.on())) and not day_free
+	return [chest_free or bool(Progress.attend(save).claimable), offers_dot, day_free, false, false, false]
 
 # the tab just opened: a NEW chip on it (the Event or Looks tab that has just appeared) goes
 func _tab_seen() -> void:

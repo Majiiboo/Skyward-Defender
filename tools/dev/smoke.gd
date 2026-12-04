@@ -131,6 +131,7 @@ func _initialize() -> void:
 	_check_research_levels()   # (levels inside nodes, RESEARCH-TREE-PLAN.md section 13, Rudy 2026-12-04)
 	_check_research_levels_review()   # (review of the levels: whole gain under every node, pips at every zoom)
 	await _check_fz_chores()   # FEWER DAILY CHORES + WEEKLY TRACK (LONGEVITY-MAP.md item 7; waits for the Store and Quests pages)
+	await _check_fz_chores_fixes()   # REVIEW OF ITEM 7 (REVIEW-fz-choresfx.md): weekend-sized goal, one packs dot, weekly in "where to find it"
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
 
@@ -7576,7 +7577,7 @@ func _check_fz_chores() -> void:
 	for lstep in Progress.WEEKLY_LADDER:
 		lsum += int(Dictionary(lstep.reward).get("crystals", 0))
 	_expect(int(Progress.WEEKLY_LADDER[-1].at) == Progress.WEEKLY.size() and lsum > 0 and lsum <= 30, "chores: the ladder's last step is every goal; %d crystals a week at most" % lsum)
-	# --- a daily claim counts toward "Finish 20 daily quests"
+	# --- a daily claim counts toward "Finish 14 daily quests"
 	var dq := {"stage_unlocked": 12}
 	var dms := Progress.daily(dq)
 	Progress.weekly(dq)
@@ -7586,7 +7587,7 @@ func _check_fz_chores() -> void:
 	var dq2 := Progress.claim_daily(first_id)
 	var wq: Dictionary = {}
 	for m in Progress.weekly(dq2):
-		if String(m.def.id) == "w_daily20":
+		if String(m.def.id) == "w_daily14":
 			wq = m
 	_expect(not wq.is_empty() and float(wq.progress) == 1.0, "chores: a daily quest claimed moves the weekly goal (%s)" % str(wq.get("progress", -1)))
 	# --- the Store: the Daily Pack and the spin under Supplies > Today, one dot there, no Daily under Offers
@@ -7650,5 +7651,57 @@ func _check_fz_chores() -> void:
 	await process_frame
 	if root.has_meta("store_tab"):
 		root.remove_meta("store_tab")
+	DevTools.on = dev0
+	Progress.write(keep)
+
+# ==== FZ CHORES FIXES (review of LONGEVITY-MAP.md item 7, REVIEW-fz-choresfx.md) ====
+# 1. "Finish 14 daily quests": two days of play can finish it (a weekend player reaches the top of the ladder).
+# 2. The Store never shows two "free pack" dots: Offers waits while the day's pack or spin is on Supplies.
+# 3. "Where do I get this" points to Quests > Daily > Week for what the weekly track pays.
+# 4. The boss goal says "or mini-bosses", as it counts them.
+func _check_fz_chores_fixes() -> void:
+	var keep := Progress.read()
+	var dev0 := DevTools.on
+	DevTools.on = false
+	var dgoal := -1
+	var btext := ""
+	for m in Progress.WEEKLY:
+		if String(m.stat) == "daily_claimed":
+			dgoal = int(m.goal)
+		if String(m.stat) == "bosses_any":
+			btext = String(m.text)
+	_expect(dgoal > 0 and dgoal <= 2 * Progress.DAILY_COUNT, "chores fix: two days of daily quests can finish the weekly daily goal (%d of %d)" % [dgoal, 2 * Progress.DAILY_COUNT])
+	_expect(btext.contains("mini-boss"), "chores fix: the boss goal says it counts mini-bosses (%s)" % btext)
+	# --- dots: the weekly pack free + the day's pack free -> one dot, on Supplies; the day taken -> Offers
+	var STORE = load("res://store.gd")
+	var now := int(STORE.now_s())
+	var sv := {"stage_unlocked": 27, "store_free": {"chest_u": now, "pack_weekly": 0, "pack_monthly": now}}
+	var dots: Array = STORE.tab_dot_list(sv)
+	_expect(bool(dots[2]) and not bool(dots[1]), "chores fix: day's pack + weekly pack free: one dot, on Supplies (%s)" % str(dots))
+	sv["store_free"]["pack_daily"] = now
+	sv["spin"] = {"day": Spin.day(), "used": 1}
+	dots = STORE.tab_dot_list(sv)
+	_expect(not bool(dots[2]) and bool(dots[1]) == not Array(STORE.offers_shown(sv)).is_empty(), "chores fix: the day taken, the weekly pack's dot shows on Offers (%s)" % str(dots))
+	# --- the sources sheet: Suit Patches, Uncommon Keycards and crystals point to the week
+	for id in ["suitpatch", "key_u", "crystals"]:
+		var found := false
+		for ln in Sources.list(id):
+			var go: Dictionary = Dictionary(ln).get("go", {})
+			found = found or String(Dictionary(go.get("meta", {})).get("quests_daily", "")) == "week"
+		_expect(found, "chores fix: 'where do I get this' for %s names Quests > Daily > Week" % id)
+	# --- the link opens Daily > Week
+	Progress.write({"stage_unlocked": 12, "hints_on": false})
+	root.set_meta("quests_tab", 0)
+	root.set_meta("quests_daily", "week")
+	var qp: Control = (load("res://quests.tscn") as PackedScene).instantiate()
+	root.add_child(qp)
+	for i in 3:
+		await process_frame
+	_expect((qp.get("_list") as VBoxContainer).find_child("WeekLadder", true, false) != null, "chores fix: the Week link opens Daily > Week")
+	qp.queue_free()
+	await process_frame
+	for mk in ["quests_tab", "quests_daily"]:
+		if root.has_meta(mk):
+			root.remove_meta(mk)
 	DevTools.on = dev0
 	Progress.write(keep)

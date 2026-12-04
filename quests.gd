@@ -85,7 +85,10 @@ func _build() -> void:
 	# "quests_tab" 0 Daily, 1 Career (3, the old Repeat tab, opens Career > Repeat), 2 Trophies, 4 Collection;
 	# "quests_sub" 0 Heroes, 1 Milestones, 2 Repeat; "book_cat" = the Collection category
 	var rt := get_tree().root
-	var deep := rt.has_meta("book_cat") or rt.has_meta("quests_tab") or rt.has_meta("quests_sub") or rt.has_meta("quests_hero")
+	var deep := rt.has_meta("book_cat") or rt.has_meta("quests_tab") or rt.has_meta("quests_sub") or rt.has_meta("quests_hero") or rt.has_meta("quests_daily")
+	if rt.has_meta("quests_daily"):   # "today" | "week": Daily > Week (the "where do I get this" sheet, review of item 7)
+		_daily_sub = String(rt.get_meta("quests_daily"))
+		rt.remove_meta("quests_daily")
 	if rt.has_meta("book_cat"):
 		_book_cat = String(Codex.CATS[clampi(int(rt.get_meta("book_cat")), 0, Codex.CATS.size() - 1)])
 		rt.remove_meta("book_cat")
@@ -2185,7 +2188,7 @@ func _go_hero(hid: String, stat: String) -> void:
 	_go(stat)
 
 func _go(stat: String) -> void:
-	if stat == "daily_claimed":   # the week goal "Finish 20 daily quests": its Go is the Today list next door
+	if stat == "daily_claimed":   # the week goal "Finish 14 daily quests": its Go is the Today list next door
 		_daily_sub = "today"
 		_fill("sub", -1)
 		return

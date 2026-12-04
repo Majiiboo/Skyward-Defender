@@ -71,7 +71,7 @@ reads "/ 12h".
 - From stage 6 (the first boss beaten), the Daily tab has two sub-tabs: **Today | Week**.
 - Six goals for the whole week. They count from any day of it, so missing days costs nothing; four good days
   finish them all:
-  Finish 20 daily quests, Win 12 fights, Destroy 1,000 enemies, Beat 4 bosses, Fight 60 minutes, Buy 10 upgrades.
+  Finish 14 daily quests, Win 12 fights, Destroy 1,000 enemies, Defeat 4 bosses or mini-bosses, Fight 60 minutes, Buy 10 upgrades.
 - Each goal pays 250 coins and 150 pilot XP, plus Season XP like a daily quest.
 - A **prize ladder** pays by itself, with a reward card, at 2, 4 and all 6 goals. It uses the daily bonus's pod
   pictures; nothing new was drawn.
@@ -98,7 +98,7 @@ The weekly track is **new value** on top: about 3 crystals a day more (crystal i
   - The week starts on Monday.
   - Goals count from the week's start, a goal claims once, and the ladder pays at 2.
   - A clock set back does not reset the week, and a new week starts fresh.
-  - A daily claim moves "Finish 20 daily quests".
+  - A daily claim moves "Finish 14 daily quests".
   - No new red-dot key.
   - The Store: Supplies opens on Today with pack + spin + sale, one dot on Supplies, no Daily under Offers.
   - Quests: the sub-tabs, the ladder, one gold button, and the old layout before stage 6.
@@ -121,3 +121,13 @@ The weekly track is **new value** on top: about 3 crystals a day more (crystal i
    on the Store tab, where the pods are.
 2. Is +8% crystals from the weekly track all right, or should part of it come out of the daily all-done bonus
    (fewer crystals a day, more a week)? That is the "forgiving" version, but it would lower the daily total.
+
+## Fixed after review (2026-12-04, REVIEW-fz-choresfx.md)
+
+1. "Finish 20 daily quests" is now **"Finish 14 daily quests"**: 8 a day, so two days (7 of 8 each) finish it. A
+   weekend player can now reach the top of the prize ladder.
+2. The Store shows **one** free-pack dot again: Offers (weekly / monthly free pack, stage offer) lights only once
+   nothing daily waits on Supplies (store.gd tab_dot_list).
+3. "Where to find it" has a line **Quests > Daily > Week** for what the week pays (crystals, Suit Patches, Uncommon
+   Keycards, coins, pilot XP); its Go opens the Week sub-tab.
+4. The boss goal reads **"Defeat 4 bosses or mini-bosses"**, as it counts both (same words as the daily quest).
