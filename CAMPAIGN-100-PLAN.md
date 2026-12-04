@@ -326,7 +326,7 @@ everything else" for pieces, pushed to luna/ on GitHub (references reach her onl
 
 ---
 
-## 10. Decisions for Rudy
+## 10. Decisions for Rudy (all nine approved as recommended, 4 Dec)
 
 | # | Question | My recommendation |
 |---|---|---|
