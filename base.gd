@@ -375,6 +375,30 @@ static func themes_of(id: String) -> Array:
 			out.append(String(th))
 	return out
 
+# ==== CORE TAP (LONGEVITY-MAP.md, 2026-12-04): THE THEME BONUS GROWS ON THE CORE ====
+# 2 of a theme fielded = a small taste of its power on the core's base layer, 3 = a stronger taste, 4 = the power itself
+# (full_theme_for). One theme gives the taste: the most fielded, then THEME_ORDER. battle.gd CORE_THEME_K holds the
+# strength of each step; the Core tab shows the line.
+const TASTE_WORD := {2: "small", 3: "strong"}
+static func core_taste_for(on: Array) -> Dictionary:   # {"th": theme, "step": 2 or 3}, {} = none
+	if full_theme_for(on) != "":
+		return {}
+	var live := themes_for(on)
+	var best := ""
+	var best_n := 0
+	for th in THEME_ORDER:
+		var n: int = int(live.get(String(th), 0))
+		if n >= 2 and n <= 3 and n > best_n:
+			best = String(th)
+			best_n = n
+	return {} if best == "" else {"th": best, "step": best_n}
+
+static func taste_text(t: Dictionary) -> String:   # "+ Bastion Burst, small"
+	if t.is_empty():
+		return ""
+	return "+ %s, %s" % [String(THEMES[String(t.th)].pulse), String(TASTE_WORD.get(int(t.step), ""))]
+# ==== END CORE TAP ====
+
 # what the live themes give together, every effect key (0.0 = nothing)
 static func theme_bonus(save: Dictionary) -> Dictionary:
 	return theme_bonus_for(stats(save).on)
@@ -461,7 +485,7 @@ static func power_name(p: String) -> String:
 # (an empty pod 1), everywhere; the line under the title; what EVERY pulse does as icon + words; the extra a building
 # on pod 1 adds, as "+ Name: what it does".
 const PLAIN := "Plain pulse"
-const CORE_LINE := "Tap the core in a fight"
+const CORE_LINE := "Tap the core: your hero's move fires, the base adds on top"   # (CORE TAP merge 2026-12-04; was "Tap the core in a fight")
 const PULSE_SAFE_S := 4       # = battle.gd PULSE_T: the base takes no hits this long
 const PULSE_STUN_S := 2       # battle.gd _use_pulse: enemies near the base frozen this long (a boss slowed instead)
 const PULSE_HIT_PCT := 15     # battle.gd _use_pulse: and they lose this share of their health

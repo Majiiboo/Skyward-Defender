@@ -492,7 +492,9 @@ func _core(data: Dictionary, fresh: bool) -> void:
 	# names it, one line says how to use it, then two rows: what EVERY pulse does, and the extra pod 1's building
 	# (or a whole theme) adds, with the building's own picture and name. "Change Pod 1" opens the pod picker.
 	v.add_child(UIKit.title("Core Pulse", 24, UIKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER))
-	v.add_child(UIKit.label(Base.CORE_LINE, 13, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
+	var cl := UIKit.label(Base.CORE_LINE, 13, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)   # (CORE TAP: one tap, the hero's move + the pulse)
+	cl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	v.add_child(cl)
 	if not open:
 		v.add_child(UIKit.locked_chip_row("Stage %d" % Base.PULSE_FROM))
 	_body.add_child(p)
@@ -542,6 +544,11 @@ func _core(data: Dictionary, fresh: bool) -> void:
 		words.add_child(UIKit.title("Pod 1 is empty", 15, UIKit.TEXT))
 		words.add_child(UIKit.label("%s: no extra" % Base.PLAIN, 13, UIKit.SOFT))
 		line.add_child(words)
+	var taste := Base.core_taste_for(_on_for(b.slots))   # CORE TAP: 2 or 3 of a theme add a taste of its power
+	if not taste.is_empty():
+		var tt := UIKit.label(Base.taste_text(taste), 13, Base.theme_col(String(taste.th)))
+		tt.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		words.add_child(tt)
 	if open:
 		var chg := UIKit.teal_button("Change Pod 1", 14)   # the Loadout's pod picker: names, trades, themes, the pulse
 		chg.custom_minimum_size = Vector2(0, 46)

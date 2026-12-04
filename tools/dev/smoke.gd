@@ -130,6 +130,7 @@ func _initialize() -> void:
 	await _check_heroes_roster_and_forge_tab()   # (phone notes 4 Dec, items 5 and 7: waits for the Heroes page to build)
 	_check_research_levels()   # (levels inside nodes, RESEARCH-TREE-PLAN.md section 13, Rudy 2026-12-04)
 	_check_research_levels_review()   # (review of the levels: whole gain under every node, pips at every zoom)
+	_check_core_tap()   # CORE TAP (LONGEVITY-MAP.md, REVIEW-fz-core.md): one tap, two timers, no drag, the twin, the theme taste
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
 
@@ -7527,3 +7528,118 @@ func _check_research_levels_review() -> void:
 	_expect(float(RP.PIP_R_MIN) >= 3.0 and float(RP.PIP_R) * 0.75 >= 3.5 and float(RP.PIP_R) * 0.35 < float(RP.PIP_R_MIN), "levels review: a pip at least 6 px across on the overview, 7 px at 0.75x")
 	var code := FileAccess.get_file_as_string("res://research_page.gd")
 	_expect(code.find("st != \"dark\" and r >= ") < 0, "levels review: the pips are not hidden when zoomed out")
+
+# ==== CORE TAP (LONGEVITY-MAP.md, REVIEW-fz-core.md, 2026-12-04) ====
+# One tap on the core fires the hero's move and the base layer, each on its own timer; a drag never fires it; the
+# phone's mouse copy of a touch is one tap; the bounty and twist switches still hold; 2 / 3 of a theme add a taste.
+func _ct_ev(kind: String, p: Vector2, down: bool = true, idx: int = 0) -> InputEvent:
+	if kind == "touch":
+		var t := InputEventScreenTouch.new()
+		t.position = p
+		t.pressed = down
+		t.index = idx
+		return t
+	if kind == "drag":
+		var d := InputEventScreenDrag.new()
+		d.position = p
+		d.index = idx
+		return d
+	if kind == "motion":
+		var m := InputEventMouseMotion.new()
+		m.position = p
+		return m
+	var mb := InputEventMouseButton.new()
+	mb.button_index = MOUSE_BUTTON_LEFT
+	mb.position = p
+	mb.pressed = down
+	return mb
+
+func _check_core_tap() -> void:
+	var src := FileAccess.get_file_as_string("res://battle.gd")
+	_expect(not src.contains("_ult_btn") and not src.contains("_pulse_btn") and not src.contains("_ult_rect"), "core tap: the ability button bottom left and the core's own button are gone")
+	_expect(src.contains("\t_core_input(event)") and src.substr(src.find("func _draw_lesson("), 200).contains("_core_eye()"), "core tap: the fight reads the tap in _input, and the stage-1 lesson points at the core")
+	var B = load("res://battle.gd")
+	var bn = B.new()
+	bn.stage_unlocked = 20
+	bn._hero_id = "rook"
+	bn.shield_max = 100.0
+	bn.shield = 50.0
+	bn.hull_max = 100.0
+	bn.hull = 100.0
+	# both ready: one tap fires both, each starts its own wait
+	bn._ult_t = 0.0
+	bn._pulse_t = 0.0
+	var ab0: int = bn._abilities_used
+	_expect(bn._core_tap() and bn._abilities_used == ab0 + 1 and is_equal_approx(bn._ult_t, bn._ult_cd) and is_equal_approx(bn._pulse_t, bn._pulse_wait()) and bn._pulse_live > 0.0, "core tap: both ready, one tap fires the hero's move and the pulse")
+	# only the hero's move ready: the base layer keeps its wait
+	bn._ult_t = 0.0
+	bn._pulse_t = 33.0
+	bn._pulse_live = 0.0
+	_expect(bn._core_tap() and bn._abilities_used == ab0 + 2 and is_equal_approx(bn._pulse_t, 33.0) and is_zero_approx(bn._pulse_live), "core tap: two timers, the hero's move fires alone while the base layer charges")
+	# only the base ready
+	bn._ult_t = 9.0
+	bn._pulse_t = 0.0
+	_expect(bn._core_tap() and bn._abilities_used == ab0 + 2 and is_equal_approx(bn._ult_t, 9.0) and bn._pulse_live > 0.0, "core tap: the base layer fires alone while the hero's move charges")
+	_expect(not bn._core_tap(), "core tap: nothing ready, nothing fires")
+	# the switches: a bounty with no pulse still fires the hero's move; one with no ability still fires the pulse
+	bn._pulse_live = 0.0
+	bn.bounty = "no_pulse"
+	bn._ult_t = 0.0
+	bn._pulse_t = 0.0
+	_expect(bn._core_tap() and bn._abilities_used == ab0 + 3 and is_zero_approx(bn._pulse_t), "core tap: bounty 'no_pulse', the tap fires the hero's move only")
+	bn.bounty = "no_ability"
+	bn._ult_t = 0.0
+	_expect(bn._core_tap() and bn._abilities_used == ab0 + 3 and is_zero_approx(bn._ult_t) and bn._pulse_t > 0.0, "core tap: bounty 'no_ability', the tap fires the pulse only")
+	bn.bounty = ""
+	bn._mods = ["no_turrets"]
+	bn._ult_t = 0.0
+	bn._pulse_t = 0.0
+	_expect(bn._core_tap() and bn._abilities_used == ab0 + 4 and is_zero_approx(bn._pulse_t), "core tap: the 'Base offline' twist, the tap still fires the hero's move")
+	bn._mods = []
+	bn.stage_unlocked = 3
+	bn._ult_t = 0.0
+	bn._pulse_t = 0.0
+	_expect(bn._core_tap() and bn._abilities_used == ab0 + 5 and is_zero_approx(bn._pulse_t), "core tap: before stage %d the tap is the hero's move alone" % int(B.PULSE_FROM))
+	bn.stage_unlocked = 20
+	# THE FINGER: a tap on the core fires; a drag that starts on it, or a touch that starts elsewhere, never does
+	var eye: Vector2 = bn._core_eye()
+	var taps := func(evs: Array) -> int:
+		bn._ult_t = 0.0
+		bn._pulse_t = 0.0
+		bn._ct = {}
+		bn._ct_last_ms = -100000
+		var n0: int = bn._core_taps
+		for ev in evs:
+			bn._core_input(ev)
+		return bn._core_taps - n0
+	_expect(taps.call([_ct_ev("mouse", eye + Vector2(5, 3)), _ct_ev("mouse", eye + Vector2(6, 4), false)]) == 1, "core tap: a click on the core fires")
+	_expect(taps.call([_ct_ev("touch", eye), _ct_ev("mouse", eye), _ct_ev("touch", eye, false), _ct_ev("mouse", eye, false)]) == 1, "core tap: a phone's touch and its mouse copy are ONE tap")
+	_expect(taps.call([_ct_ev("mouse", eye), _ct_ev("touch", eye), _ct_ev("mouse", eye, false), _ct_ev("touch", eye, false)]) == 1, "core tap: ... in either order")
+	_expect(taps.call([_ct_ev("touch", eye), _ct_ev("drag", eye + Vector2(40, -20)), _ct_ev("drag", eye + Vector2(2, 1)), _ct_ev("touch", eye + Vector2(2, 1), false)]) == 0, "core tap: a touch that began on the core and became a drag (steering) never fires")
+	_expect(taps.call([_ct_ev("mouse", eye + Vector2(0, -150)), _ct_ev("motion", eye), _ct_ev("mouse", eye, false)]) == 0, "core tap: a drag that ends on the core never fires")
+	_expect(taps.call([_ct_ev("mouse", eye + Vector2(float(B.CORE_TAP_R) + 6.0, 0)), _ct_ev("mouse", eye + Vector2(float(B.CORE_TAP_R) + 6.0, 0), false)]) == 0, "core tap: a tap beside the core (past CORE_TAP_R) does nothing")
+	_expect(taps.call([_ct_ev("touch", eye + Vector2(0, -300), true, 0), _ct_ev("touch", eye, true, 1), _ct_ev("drag", eye + Vector2(60, -300), 0), _ct_ev("touch", eye + Vector2(60, -300), false, 0), _ct_ev("touch", eye, false, 1)]) == 1, "core tap: a second finger taps the core while the first steers: one tap, the steering finger's lift is not it")
+	# THE THEME BONUS GROWS: 2 = a small taste, 3 = a stronger one, 4 = the power itself (no taste then)
+	_expect(Base.core_taste_for(["shield_gen", "plating"]) == {"th": "fortress", "step": 2} and Base.core_taste_for(["shield_gen", "plating", "repair_bay"]) == {"th": "fortress", "step": 3}, "core tap: 2 / 3 of Fortress give its taste at step 2 / 3")
+	_expect(Base.core_taste_for(Array(Base.THEMES["war_machine"].bld)).is_empty() and Base.core_taste_for(["medbay"]).is_empty(), "core tap: a whole theme (its own power) or one building alone: no taste")
+	_expect(Base.taste_text({"th": "fortress", "step": 2}) == "+ Bastion Burst, small", "core tap: the Core tab's taste line (%s)" % Base.taste_text({"th": "fortress", "step": 2}))
+	bn.enemies = []
+	var bug: Dictionary = bn._make_enemy("scout", Vector2(240.0, bn.BASE_Y - 200.0), true)
+	bn.enemies.append(bug)
+	for step in [2, 3]:
+		bn._base_slots = ["shield_gen", "plating", "repair_bay" if step == 3 else "", ""]
+		bn._theme_full = ""
+		bn._pulse_theme = ""
+		bn._pulse_kind = "shield_gen"
+		bug.freeze_t = 0.0
+		bug.pos = Vector2(240.0, bn.BASE_Y - 200.0)
+		bn._pulse_live = 0.0
+		bn._pulse_shape([])
+		var k: float = float(B.CORE_THEME_K[step])
+		_expect(bn._core_part_did >= 1.0 and is_equal_approx(float(bug.freeze_t), float(B.TP_BASTION_STUN) * k) and is_equal_approx(bn._pulse_live, float(B.PULSE_WALL_ADD) + float(B.TP_BASTION_WALL) * k), "core tap: Fortress at %d, a %d%% Bastion Burst on top of Pod 1's extra" % [step, roundi(k * 100.0)])
+	bn._base_slots = ["", "", "", ""]
+	# the words
+	_expect(Base.CORE_LINE.contains("hero") and Base.CORE_LINE.contains("core") and String(Unlocks.UNLOCKS.ability.text).contains("core"), "core tap: the Core tab and the unlock card say the core fires the hero's move")
+	bn.free()
+	print("core tap: checked (%d failures in all so far)" % fails)
+# ==== END CORE TAP ====

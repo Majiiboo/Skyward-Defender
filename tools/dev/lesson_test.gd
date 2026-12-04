@@ -38,7 +38,7 @@ func _process(_d: float) -> bool:
 		slow_ok = true
 		print("LESSON: world time passed while waiting: %.3f s (should be tiny)" % dt)
 		b.set("auto_on", false)
-		b.call("_use_ability")   # the tap
+		b.call("_core_tap")   # the tap on the core (CORE TAP merge)
 	if L == 4:
 		var sv = JSON.parse_string(FileAccess.open("user://skybound_save.json", FileAccess.READ).get_as_text())
 		print("LESSON: done at frame %d; saved ability_taught = %s" % [f, str(sv.get("ability_taught", false))])
