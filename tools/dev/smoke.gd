@@ -90,6 +90,7 @@ func _initialize() -> void:
 	_check_plasma()
 	_check_sentinel()
 	_check_brains()
+	_check_styles()
 	_check_etrials()
 	_check_mods()
 	_check_menu_pass()
@@ -701,6 +702,97 @@ func _check_fire_rule() -> void:
 	_expect(absf(six - 1.2) < 0.06 and absf(five - 1.05) < 0.11 and is_zero_approx(float(g.burn_dps)) and not g.has("burn2_end"), "Ember's stream and Afterburn: the hotter burns first, the cooler carries on after, then the fire is out (%.2f s / %.2f s)" % [six, five])
 	var src := FileAccess.get_file_as_string("res://battle.gd")
 	_expect(src.contains("if float(e.burn_t) <= 0.0:\n\t\t\t\t_fire_out(e)") and not src.contains("burn_dps = maxf(") and not src.contains("[\"burn_dps\"] = maxf("), "every fire in the fight is lit through _ignite and put out when its time is out")
+	bn.free()
+
+# ENEMY STYLES (battle.gd, ENEMY-VARIETY-PLAN.md): every diver keeps its role ("move"), the red line is the "lock"
+# rush's alone; the Hive Stinger darts three times and reaches the dome; the Spitter's lob hurts only where it lands;
+# the Hive Mother's clutch hatches her brood or dies to bolts; a Stinger escort is harmless until its third dart
+func _check_styles() -> void:
+	var B = load("res://battle.gd")
+	_expect(B.STYLES, "enemy styles are on in the game (SIM_STYLES=0 only for the simulator)")
+	for id in ["diver", "dart", "comet", "spike", "flash", "lancet"]:
+		_expect(String(StageData.ENEMIES[id].move) == "dive" and StageData.ENEMIES[id].has("rush"), "styles: %s keeps its role and has a rush" % id)
+	_expect(String(StageData.ENEMIES.lancet.rush) == "lock" and String(StageData.ENEMIES.diver.rush) == "darts", "styles: the Sentinel keeps the lock-on, the Hive darts")
+	_expect(StageData.family_of("scout") == 0 and StageData.family_of("mite") == 1 and StageData.family_of("lancet") == 5, "styles: a bug's family by its own key")
+	var bn = B.new()
+	bn.stage = 8
+	bn.soldier_pos = Vector2(240.0, 620.0)
+	# the Stinger: three stops, three darts, on to the dome
+	var d: Dictionary = bn._make_enemy("diver", Vector2(200.0, 230.0))
+	_expect(bn._rush_of(d) == "darts", "styles: the Hive diver is a Stinger")
+	d.target = Vector2(260.0, bn.BASE_Y - bn.DOME_RY * 0.85)
+	bn._sting_start(d)
+	var stops := 1
+	var steps := 0
+	var dt := 1.0 / 30.0
+	while steps < 900 and float(d.pos.y) < bn.BASE_Y - bn.DOME_RY - 10.0:
+		if String(d.state) == "stop":
+			if bn._sting_twitch(d, dt):
+				bn._sting_go(d, float(d.speed) * 2.0, false)
+		elif not bn._sting_leg_done(d):
+			d.pos += Vector2(d.dive_v) * dt
+		else:
+			stops += 1
+		d.t = float(d.t) + dt
+		steps += 1
+	_expect(stops == 3 and int(d.sting) == 0 and float(d.pos.y) >= bn.BASE_Y - bn.DOME_RY - 10.0, "styles: a Stinger stops three times and reaches the dome (stops %d, y %.0f)" % [stops, float(d.pos.y)])
+	_expect(bn._lunging(d), "styles: a Stinger in its darts counts as diving (fold, tilt)")
+	# the lob: lands on its shadow, hurts him only there
+	bn.pilot_hp = 100.0
+	bn.pilot_hp_max = 100.0
+	bn.inv_t = 0.0
+	bn.shield = 0.0
+	bn.enemy_bullets = []
+	bn._lob(Vector2(240.0, 250.0), Vector2(240.0, 620.0), false)
+	var lob: Dictionary = bn.enemy_bullets[0]
+	var flying := 0
+	while bn._lob_step(lob, dt) and flying < 400:
+		lob.pos += Vector2(lob.vel) * dt
+		flying += 1
+	_expect(flying > 20 and bn.pilot_hp < 100.0, "styles: a lob flies a while, then splashes where he stands (hp %.0f)" % bn.pilot_hp)
+	bn.pilot_hp = 100.0
+	bn.inv_t = 0.0
+	bn._lob(Vector2(240.0, 250.0), Vector2(100.0, 620.0), false)
+	var lob2: Dictionary = bn.enemy_bullets[1]
+	while bn._lob_step(lob2, dt):
+		lob2.pos += Vector2(lob2.vel) * dt
+	_expect(is_equal_approx(bn.pilot_hp, 100.0), "styles: a lob that lands away from him does nothing to him")
+	# the clutch: hatches the brood after CLUTCH_T, at most CLUTCH_MAX alive
+	var boss: Dictionary = bn._make_enemy("hive_mother", Vector2(240.0, 180.0))
+	var live: Array = []
+	_expect(bn._clutch_drop(boss, 3, live) and live.size() == 1 and String(live[0].type) == "clutch", "styles: the Hive Mother drops a clutch")
+	var c: Dictionary = live[0]
+	bn.enemies = [c, c.duplicate()]
+	_expect(not bn._clutch_drop(boss, 3, live), "styles: at most %d clutches alive" % B.CLUTCH_MAX)
+	bn.spawned = []
+	var ct := 0
+	while not c.has("hatched_out") and ct < 300:
+		c.t = float(c.t) + dt
+		bn._clutch_step(c, dt)
+		ct += 1
+	_expect(c.has("hatched_out") and bn.spawned.size() == 3 and bool(bn.spawned[0].get("hatchling", false)), "styles: an unshot clutch hatches three Scouts (%d)" % bn.spawned.size())
+	bn.enemies = []
+	bn.spawned = []
+	# the Stinger escort: two harmless darts to a spot above him, a third at where he was at the wing-snap
+	var h: Dictionary = bn._make_enemy("scout", Vector2(240.0, 450.0), true)
+	h["esc"] = true
+	h["escort"] = true
+	h["esc_t"] = 0.0
+	h["esc_dx"] = 0.0
+	_expect(bn._rush_of(h) == "darts", "styles: a Hive escort hunts as a Stinger")
+	bn._escort_step(h, dt)
+	_expect(String(h.state) == "stop", "styles: the escort Stinger stops above him (no lock-on line)")
+	var et := 0
+	var seen_third := false
+	while et < 600 and not h.has("esc_hit") and String(h.state) != "fly":
+		bn._escort_step(h, dt)
+		h.t = float(h.t) + dt
+		if String(h.state) == "dive" and int(h.get("sting", 0)) == 0:
+			seen_third = true
+		if String(h.state) == "dive" and int(h.get("sting", 0)) > 0:
+			_expect(Vector2(h.pos).distance_to(bn.soldier_pos) > 30.0, "styles: an escort's first darts stay above him")
+		et += 1
+	_expect(seen_third and (h.has("esc_hit") or String(h.state) == "fly"), "styles: the escort's third dart goes for him and hits or misses (state %s)" % String(h.state))
 	bn.free()
 
 # ENEMY BRAINS (battle.gd, REVIEW-enemy-brains.md): none before stage 11, each from its own stage; a sidestep

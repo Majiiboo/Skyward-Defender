@@ -122,6 +122,15 @@ static func stage_name(stage: int) -> String:
 # the "new enemy" card the first time a player meets it (empty = no card).
 # Roles (Rudy, 2026-11-03): Scout = the swarm, Drifter = the tank that bursts into spores,
 # Spitter = the shooter (the one bug that attacks the pilot), Diver = kamikaze on the base.
+# ENEMY STYLES (ENEMY-VARIETY-PLAN.md, 2026-12-04): "move" is the ROLE and never changes (the fight, the
+# autopilot, stage_intel.gd and the simulators read it: "dive" = a kamikaze, "hover" = a shooter). HOW a
+# role is played is the family's own style, read inside that role's code in battle.gd (off with SIM_STYLES=0):
+#   "rush" (a diver): "lock" = stop, red line, dive straight (today's; kept for the Sentinel Lancet), "darts" =
+#     the Hive Stinger's three short darts. Still "lock" until their family is built: the Dart ("missile"),
+#     the Comet ("meteor"), the Dagger ("split"), the Flash ("zigzag").
+#   "fire" (a shooter): "aimed" = a straight shot (today's), "lob" = the Hive Spitter's goo in an arc that hurts
+#     only where it lands. To come: "burst" (the Rivet Gun), "mortar", "fan3", "mine", "laser".
+#   "way" (fodder and tanks; none yet): "drone" (the Mite), "conveyor" (the Hulk), "ember", "mirror", "march".
 const ENEMIES := {
 	"scout":   {"tex": "res://enemies/scout.png",   "size": 34.0, "hp": 1.6, "speed": 62.0, "move": "flit",
 		"xp_tier": 0, "coins": 1, "traits": ["swarm"], "base_dmg": 10.0,
@@ -130,14 +139,14 @@ const ENEMIES := {
 		"xp_tier": 0, "coins": 1, "traits": ["swarm", "fast"], "base_dmg": 13.0, "spores": 1,
 		"intro": "Tough. Bursts into a spore when it dies: shoot that too!", "line": "Tough; bursts into a spore"},
 	"spitter": {"tex": "res://enemies/spitter.png", "size": 38.0, "hp": 4.0, "speed": 40.0, "move": "hover",
-		"xp_tier": 0, "coins": 2, "traits": ["shooter"], "fire_every": 3.4, "base_dmg": 14.0,
-		"intro": "Spits goo at you. Slide out of the way!"},
+		"xp_tier": 0, "coins": 2, "traits": ["shooter"], "fire_every": 3.4, "base_dmg": 14.0, "fire": "lob",
+		"intro": "Lobs goo where you stand. Step out of its shadow!", "line": "Spits goo at you"},
 	"diver":   {"tex": "res://enemies/diver.png",   "size": 36.0, "hp": 3.0, "speed": 55.0, "move": "dive",
-		"xp_tier": 1, "coins": 2, "traits": ["fast"], "base_dmg": 13.0, "dive_mult": 2.0,
-		"intro": "Locks on, then dives at your base. Shoot it before it lands!"},
+		"xp_tier": 1, "coins": 2, "traits": ["fast"], "base_dmg": 13.0, "dive_mult": 2.0, "rush": "darts",
+		"intro": "Darts at your base in three hops. Shoot it while it stops!"},
 	"hive_mother": {"tex": "res://enemies/hive_mother.png", "name": "Hive Mother", "size": 120.0, "hp": 60.0, "speed": 22.0, "move": "boss",
 		"xp_tier": 3, "coins": 40, "traits": ["boss"], "lay_every": 6.0, "base_dmg": 0.0, "launch_every": 7.0,
-		"intro": "Lays eggs that hatch Scouts. Hit her while she lays!"},
+		"intro": "Drops egg clutches that hatch Scouts. Shoot the eggs!"},
 	# the Hive's own mini-boss (Rudy 2026-12-02: the Hive Mother was both its mini-boss and its boss): a hive
 	# warrior with no sacs and no brood. It throws FANS of slow venom spines and breathes a WALL of poison mist
 	# that drifts down the sky with one gap to fly through (battle.gd THORNWING block). Until Luna's own pieces
@@ -152,6 +161,10 @@ const ENEMIES := {
 		"xp_tier": -1, "coins": 0, "traits": [], "base_dmg": 0.0, "intro": ""},
 	"spore":   {"tex": "", "size": 16.0, "hp": 1.0, "speed": 34.0, "move": "spore",
 		"xp_tier": -1, "coins": 0, "traits": ["swarm"], "base_dmg": 4.0, "intro": ""},
+	# a Hive Mother's clutch (ENEMY STYLES): one of her own egg sacs (hive_sacs_full, a third of its size), dropped
+	# from her back; it drifts down and hatches into her brood after battle.gd CLUTCH_T seconds unless it is shot
+	"clutch":  {"tex": "", "size": 30.0, "hp": 2.0, "speed": 30.0, "move": "clutch",
+		"xp_tier": -1, "coins": 0, "traits": [], "base_dmg": 0.0, "intro": ""},
 	# THE SCRAP BELT FAMILY (Luna, dev198; queue 17 b): junk machines the bugs built, planet 2 on.
 	# Each takes a Hive role so the moves carry over; "family" = drawn by EnemyRig.draw_machine
 	# (no tex: whole pictures live in enemies/scrap/). Families stack: the bugs never leave.
@@ -162,10 +175,10 @@ const ENEMIES := {
 		"xp_tier": 0, "coins": 2, "traits": ["armoured"], "base_dmg": 14.0, "spores": 2, "spawns_on_death": "bolt",
 		"intro": "Hull plates round a reactor. Bursts into Junk Bolts when it dies: shoot those too!", "line": "Tough; bursts into small ones"},
 	"rivet":   {"tex": "", "family": "scrap", "size": 38.0, "hp": 4.2, "speed": 40.0, "move": "hover",
-		"xp_tier": 0, "coins": 2, "traits": ["shooter"], "fire_every": 3.6, "base_dmg": 14.0, "shot": "rivet",
+		"xp_tier": 0, "coins": 2, "traits": ["shooter"], "fire_every": 3.6, "base_dmg": 14.0, "shot": "rivet", "fire": "aimed",
 		"intro": "Fires rivets at you from its nose gun. Its back pod glows before it shoots: move!"},
 	"dart":    {"tex": "", "family": "scrap", "size": 40.0, "hp": 3.2, "speed": 58.0, "move": "dive",
-		"xp_tier": 1, "coins": 2, "traits": ["fast"], "base_dmg": 14.0, "dive_mult": 2.3,
+		"xp_tier": 1, "coins": 2, "traits": ["fast"], "base_dmg": 14.0, "dive_mult": 2.3, "rush": "lock",
 		"intro": "A missile-drone. Locks on, then dives at your base. Shoot it before it lands!", "line": "Dives at your base"},
 	"bolt":    {"tex": "", "family": "scrap", "size": 16.0, "hp": 1.2, "speed": 36.0, "move": "spore",
 		"xp_tier": -1, "coins": 0, "traits": ["swarm"], "base_dmg": 5.0, "intro": ""},
@@ -187,10 +200,10 @@ const ENEMIES := {
 		"xp_tier": 0, "coins": 2, "traits": ["armoured"], "base_dmg": 15.0, "spores": 3, "spawns_on_death": "coal",
 		"intro": "Slow and thick-shelled. Bursts into three Hot Coals when it dies: shoot those too!", "line": "Tough; bursts into small ones"},
 	"spitfire": {"tex": "", "family": "magma", "name": "Spitfire", "size": 40.0, "hp": 4.4, "speed": 40.0, "move": "hover",
-		"xp_tier": 0, "coins": 2, "traits": ["shooter"], "fire_every": 3.8, "base_dmg": 14.0, "shot": "lava",
+		"xp_tier": 0, "coins": 2, "traits": ["shooter"], "fire_every": 3.8, "base_dmg": 14.0, "shot": "lava", "fire": "aimed",
 		"intro": "Spits lava; its back sac swells first: move! Drops lava where it dies."},
 	"comet":   {"tex": "", "family": "magma", "name": "Comet", "size": 42.0, "hp": 3.4, "speed": 60.0, "move": "dive",
-		"xp_tier": 1, "coins": 2, "traits": ["fast"], "base_dmg": 15.0, "dive_mult": 2.5,
+		"xp_tier": 1, "coins": 2, "traits": ["fast"], "base_dmg": 15.0, "dive_mult": 2.5, "rush": "lock",
 		"intro": "A shard of white-hot rock. Locks on, then falls on your base. Shoot it first!", "line": "Falls on your base"},
 	"coal":    {"tex": "", "family": "magma", "name": "Hot Coal", "size": 16.0, "hp": 1.3, "speed": 38.0, "move": "spore",
 		"xp_tier": -1, "coins": 0, "traits": ["swarm"], "base_dmg": 5.0, "intro": ""},
@@ -213,10 +226,10 @@ const ENEMIES := {
 		"xp_tier": 0, "coins": 2, "traits": ["armoured"], "base_dmg": 15.0, "spores": 3, "spawns_on_death": "shardling",
 		"intro": "A stone ball that shields crystals near it. Bursts into Shardlings: break it first!"},
 	"lancer":  {"tex": "", "family": "crystal", "name": "Lancer", "size": 42.0, "hp": 4.6, "speed": 40.0, "move": "hover",
-		"xp_tier": 0, "coins": 2, "traits": ["shooter"], "fire_every": 3.8, "base_dmg": 14.0, "shot": "shard",
+		"xp_tier": 0, "coins": 2, "traits": ["shooter"], "fire_every": 3.8, "base_dmg": 14.0, "shot": "shard", "fire": "aimed",
 		"intro": "Fires fast shards from its spike. The bud on its back opens before it shoots: move!"},
 	"spike":   {"tex": "", "family": "crystal", "name": "Dagger", "size": 44.0, "hp": 3.6, "speed": 60.0, "move": "dive",
-		"xp_tier": 1, "coins": 2, "traits": ["fast"], "base_dmg": 16.0, "dive_mult": 2.6,
+		"xp_tier": 1, "coins": 2, "traits": ["fast"], "base_dmg": 16.0, "dive_mult": 2.6, "rush": "lock",
 		"intro": "A blade of crystal. Locks on, then falls on your base point first. Shoot it first!", "line": "Falls on your base"},
 	"shardling": {"tex": "", "family": "crystal", "name": "Shardling", "size": 18.0, "hp": 1.4, "speed": 40.0, "move": "spore",
 		"xp_tier": -1, "coins": 0, "traits": ["swarm"], "base_dmg": 5.0, "intro": ""},
@@ -239,10 +252,10 @@ const ENEMIES := {
 		"xp_tier": 0, "coins": 2, "traits": ["armoured"], "base_dmg": 15.0, "spores": 3, "spawns_on_death": "static",
 		"intro": "A slow thundercloud. Stops to throw lightning straight down: step aside!", "line": "Throws lightning down at you"},
 	"arcer":   {"tex": "", "family": "plasma", "name": "Arc Caster", "size": 46.0, "hp": 4.8, "speed": 40.0, "move": "hover",
-		"xp_tier": 0, "coins": 2, "traits": ["shooter"], "fire_every": 3.6, "base_dmg": 14.0, "shot": "arc",
+		"xp_tier": 0, "coins": 2, "traits": ["shooter"], "fire_every": 3.6, "base_dmg": 14.0, "shot": "arc", "fire": "aimed",
 		"intro": "Throws lightning from its prong. The bulb on its back swells before it throws: move!"},
 	"flash":   {"tex": "", "family": "plasma", "name": "Flash", "size": 50.0, "hp": 3.6, "speed": 62.0, "move": "dive",
-		"xp_tier": 1, "coins": 2, "traits": ["fast"], "base_dmg": 16.0, "dive_mult": 2.7,
+		"xp_tier": 1, "coins": 2, "traits": ["fast"], "base_dmg": 16.0, "dive_mult": 2.7, "rush": "lock",
 		"intro": "A living lightning bolt. Locks on, then strikes your base. Shoot it first!", "line": "Strikes your base"},
 	"static":  {"tex": "", "family": "plasma", "name": "Static Bead", "size": 24.0, "hp": 1.4, "speed": 40.0, "move": "spore",
 		"xp_tier": -1, "coins": 0, "traits": ["swarm"], "base_dmg": 5.0, "intro": ""},
@@ -265,10 +278,10 @@ const ENEMIES := {
 		"xp_tier": 0, "coins": 2, "traits": ["armoured"], "base_dmg": 15.0, "spores": 3, "spawns_on_death": "nanite",
 		"intro": "A slow slab of white armour. Bursts into three Nanites: shoot those too!", "line": "Tough; bursts into small ones"},
 	"gunner":  {"tex": "", "family": "sentinel", "name": "Gunner", "size": 48.0, "hp": 4.8, "speed": 40.0, "move": "hover",
-		"xp_tier": 0, "coins": 2, "traits": ["shooter"], "fire_every": 3.5, "base_dmg": 14.0, "shot": "laser",
+		"xp_tier": 0, "coins": 2, "traits": ["shooter"], "fire_every": 3.5, "base_dmg": 14.0, "shot": "laser", "fire": "aimed",
 		"intro": "A floating gun. The cell on its back lights up red before it fires: move!", "line": "Fires at your hero"},
 	"lancet":  {"tex": "", "family": "sentinel", "name": "Lancet", "size": 52.0, "hp": 3.6, "speed": 62.0, "move": "dive",
-		"xp_tier": 1, "coins": 2, "traits": ["fast"], "base_dmg": 16.0, "dive_mult": 2.8,
+		"xp_tier": 1, "coins": 2, "traits": ["fast"], "base_dmg": 16.0, "dive_mult": 2.8, "rush": "lock",
 		"intro": "A white needle with a red tip. Locks on, then dives at your base. Shoot it first!", "line": "Dives at your base"},
 	"nanite":  {"tex": "", "family": "sentinel", "name": "Nanite", "size": 24.0, "hp": 1.4, "speed": 40.0, "move": "spore",
 		"xp_tier": -1, "coins": 0, "traits": ["swarm"], "base_dmg": 5.0, "intro": ""},
@@ -500,6 +513,14 @@ static func family_unit_at(fam: int, hive_id: String, stage: int) -> String:
 	if stage < int(UNIT_FROM.get(u, 0)):
 		return ""
 	return u
+
+# the family a bug belongs to (0 Hive .. 5 Sentinel), by its own "family" key (the Hive's bugs have none). ENEMY
+# STYLES read this per bug, never the planet: an Expedition, a Horde or a sky past MIX_ALL_FROM mixes families.
+const FAMILY_INDEX := {"scrap": 1, "magma": 2, "crystal": 3, "plasma": 4, "sentinel": 5}
+static func family_of(id: String) -> int:
+	if not ENEMIES.has(id):
+		return 0
+	return int(FAMILY_INDEX.get(String(ENEMIES[id].get("family", "")), 0))
 
 static func family_unit(fam: int, role: String) -> String:
 	return String(FAMILY_ROLES[clampi(fam, 0, FAMILY_ROLES.size() - 1)].get(role, role))

@@ -1101,8 +1101,11 @@ func _start_wave(forced: bool = false) -> void:
 func _spawn(id: String, at: Vector2 = Vector2.INF) -> void:
 	var e := _make_enemy(id, at if at != Vector2.INF else Vector2(rng.randf_range(40.0, FIELD_W - 40.0), 60.0))
 	if at != Vector2.INF:   # part of a formation: it holds its place in the shape for a moment, then flies its own way
-		e["form_t"] = FORM_HOLD
-	if FAMILY_WAYS and not WAYS_OFF.has("hive") and id == "scout" and stage >= PICK_FROM and not _preview and rng.randf() < PICK_SHARE:
+		e["form_t"] = _form_hold(id)   # (ENEMY STYLES: each family holds its shapes its own time; FORM_HOLD with them off)
+	# (ENEMY STYLES: the Hive pecks at home, from PICK_FROM_HOME at a small share on its own planet; today's share after)
+	var pick_from: int = PICK_FROM_HOME if STYLES else PICK_FROM
+	var pick_share: float = PICK_SHARE_HOME if STYLES and stage < PICK_FROM else PICK_SHARE
+	if FAMILY_WAYS and not WAYS_OFF.has("hive") and id == "scout" and stage >= pick_from and not _preview and rng.randf() < pick_share:
 		e["picker"] = true   # a Hive scout that will settle on the shield and pick at it (FAMILY WAYS)
 	_brains_spawn(e, at == Vector2.INF)   # ENEMY BRAINS: a sidestepper, a shooter that leads its aim, a lone flanker
 	if _bc_lock > 0 and not _is_boss_id(id) and id != "crate":   # base card (Radar): the first three of a wave are marked
@@ -1186,7 +1189,8 @@ func _make_enemy(id: String, pos: Vector2, plain: bool = false) -> Dictionary:
 		"hp": float(def.hp) * _hp_mult() * (1.0 if StageData.is_boss(id) else _wave_hp * _crowd(CROWD_HP)), "hp_max": float(def.hp) * _hp_mult() * (1.0 if StageData.is_boss(id) else _wave_hp * _crowd(CROWD_HP)),
 		"speed": float(def.speed) * StageData.speed_mult(stage) * _bug_speed * _wave_speed, "r": float(def.get("hit_size", def.size)) * 0.4, "ph": rng.randf() * TAU,   # (hit_size: a picture made bigger keeps its old hit circle)
 		"state": "fly", "t": 0.0, "vel": Vector2.ZERO, "fire_t": rng.randf_range(1.0, 2.5), "lay_t": 3.0, "laying": 0.0,
-		"dart_t": rng.randf_range(0.3, 1.0), "dart_vx": 0.0, "dodge_v": 0.0, "dodge_cd": 0.0, "feinted": false}
+		"dart_t": rng.randf_range(0.3, 1.0), "dart_vx": 0.0, "dodge_v": 0.0, "dodge_cd": 0.0, "feinted": false,
+		"fam": StageData.family_of(id)}   # (ENEMY STYLES: its family, read per bug)
 	next_enemy_id += 1
 	if not plain:   # (a boss escort is a plain bug: no variant, no "new variant" card in a boss fight)
 		_roll_variant(e)   # armoured / shielded / booster / healer, by stage (VARIANTS)
@@ -1800,11 +1804,12 @@ func _brains_spawn(e: Dictionary, alone: bool) -> void:
 	if StageData.is_boss(id) or id == "crate" or e.has("picker"):
 		return
 	var mv := String(StageData.ENEMIES[id].move)
-	if SS_KINDS.has(id) and _brain_roll("sidestep", SS_FROM, SS_SHARE):
+	var fam: int = _fam(e)   # (ENEMY STYLES: each family rolls only its own brains, FAM_BRAINS)
+	if SS_KINDS.has(id) and _fam_brain(fam, "sidestep") and _brain_roll("sidestep", SS_FROM, SS_SHARE):
 		e["sidestep"] = true
-	if mv == "hover" and _brain_roll("aim", AIM_FROM, AIM_SHARE):
+	if mv == "hover" and _fam_brain(fam, "aim") and _brain_roll("aim", AIM_FROM, AIM_SHARE):
 		e["aim_lead"] = true
-	if alone and (mv == "flit" or mv == "scurve" or mv == "blink") and _brain_roll("flank", FLANK_FROM, FLANK_SHARE):
+	if alone and (mv == "flit" or mv == "scurve" or mv == "blink") and _fam_brain(fam, "flank") and _brain_roll("flank", FLANK_FROM, FLANK_SHARE):
 		var side: float = -1.0 if rng.randf() < 0.5 else 1.0
 		_ways_count("b_flank")
 		_flank_start(e, side, rng.randf_range(80.0, 98.0), FIELD_W * (0.5 - 0.12 * side) + rng.randf_range(-30.0, 30.0), 0.0)
@@ -1815,11 +1820,12 @@ func _brains_formation(members: Array, half: float) -> void:
 		return
 	var id := String(members[0].type)
 	var mv := String(StageData.ENEMIES[id].move)
+	var fam: int = _fam(members[0])
 	var mid := 0.0
 	for m in members:
 		mid += float(m.pos.x)
 	mid /= float(members.size())
-	if (mv == "flit" or mv == "scurve" or mv == "blink") and _brain_roll("flank", FLANK_FROM, FLANK_SHARE):
+	if (mv == "flit" or mv == "scurve" or mv == "blink") and _fam_brain(fam, "flank") and _brain_roll("flank", FLANK_FROM, FLANK_SHARE):
 		_ways_count("b_flank")
 		var side: float = half if half != 0.0 else (-1.0 if rng.randf() < 0.5 else 1.0)
 		var y0: float = rng.randf_range(80.0, 98.0)
@@ -1827,13 +1833,22 @@ func _brains_formation(members: Array, half: float) -> void:
 		var order: Array = members.duplicate()
 		order.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float(a.pos.y) > float(b.pos.y))
 		var k := 0
+		if STYLES and fam == 3:   # ENEMY STYLES: Crystal flanks from BOTH sides at once, each half the mirror of the other
+			var per: int = (order.size() + 1) / 2
+			for m in order:
+				var sd: float = side if k % 2 == 0 else -side
+				var j: int = k / 2
+				var mx: float = tx if sd == side else FIELD_W - tx
+				_flank_start(m, sd, y0, mx + (float(j) - float(per - 1) * 0.5) * FORM_GAP * -sd, maxf(FLANK_GAP, float(m.r) * 4.5) * j / maxf(float(m.speed) * FLANK_PACE, 1.0))
+				k += 1
+			return
 		for m in order:
 			_flank_start(m, side, y0, tx + (float(k) - float(order.size() - 1) * 0.5) * FORM_GAP * -side, maxf(FLANK_GAP, float(m.r) * 4.5) * k / maxf(float(m.speed) * FLANK_PACE, 1.0))
 			k += 1
 		return
 	if members.size() < 3:
 		return
-	if mv != "hover" and _brain_roll("leader", LEADER_FROM, LEADER_SHARE):   # (not shooters: held in shape they would not fire)
+	if mv != "hover" and _fam_brain(fam, "leader") and _brain_roll("leader", LEADER_FROM, LEADER_SHARE):   # (not shooters: held in shape they would not fire)
 		var lead: Dictionary = members[0]
 		for m in members:   # the back of the shape, the middle first
 			if float(m.pos.y) < float(lead.pos.y) - 1.0 or (absf(float(m.pos.y) - float(lead.pos.y)) <= 1.0 and absf(float(m.pos.x) - mid) < absf(float(lead.pos.x) - mid)):
@@ -1844,7 +1859,7 @@ func _brains_formation(members: Array, half: float) -> void:
 			m["pack_left"] = LEADER_HOLD
 		_ways_count("b_leader")
 		return
-	if _brain_roll("bearer", BEARER_FROM, BEARER_SHARE):
+	if _fam_brain(fam, "bearer") and _brain_roll("bearer", BEARER_FROM, BEARER_SHARE):
 		var front: Dictionary = members[0]
 		for m in members:   # the front of the shape, the middle first
 			if float(m.pos.y) > float(front.pos.y) + 1.0 or (absf(float(m.pos.y) - float(front.pos.y)) <= 1.0 and absf(float(m.pos.x) - mid) < absf(float(front.pos.x) - mid)):
@@ -1940,11 +1955,14 @@ func _brains_hit(e: Dictionary, dmg: float) -> void:
 	var side: float = 1.0 if e.pos.x >= soldier_pos.x else -1.0
 	if e.pos.x < 80.0: side = 1.0
 	elif e.pos.x > FIELD_W - 80.0: side = -1.0
-	e["ss_side"] = side
-	e["ss_lean"] = SS_LEAN
 	e["ss_n"] = int(e.get("ss_n", 0)) + 1
 	e["ss_cd"] = time_alive + SS_CD
 	_ways_count("b_sidestep")
+	if STYLES and _fam(e) == 4:   # ENEMY STYLES: a Plasma bug does not lean and dash, it blinks out of his column
+		_blink_hop(e, side)
+		return
+	e["ss_side"] = side
+	e["ss_lean"] = SS_LEAN
 
 # where a shooter aims at him: where he is, or (a smart one) where he is going
 func _brain_aim(e: Dictionary, from: Vector2, shot_v: float) -> Vector2:
@@ -1987,6 +2005,294 @@ func _plate_block(b: Dictionary, delta: float) -> bool:
 				sparks.append({"pos": Vector2(e.pos) + Vector2(rng.randf_range(-_plate_half(e), _plate_half(e)), float(e.r) + 8.0), "vel": Vector2(rng.randf_range(-60.0, 60.0), rng.randf_range(20.0, 110.0)), "life": 0.45, "col": Color(0.7, 0.85, 1.0)})
 		return true
 	return false
+
+# ------------------------------------------------------------------ ENEMY STYLES (ENEMY-VARIETY-PLAN.md)
+# Rudy 2026-12-04: "the bugs and salvage enemies have similar minds and are just copies of each other with different
+# skins ... the enemy that rushes down has the same style and does the same thing." Every family now plays each role
+# its own way. The ROLE stays where it was (StageData.ENEMIES "move": a diver is still "dive", a shooter "hover"; the
+# autopilot, the tilt, the brains, stage_intel.gd and the simulators read it); HOW a bug plays its role is a style read
+# inside that role's code: "rush" for a diver, "fire" for a shooter, "way" for the rest (StageData header).
+# Their MINDS are per family too (plan section 3b): which formation shapes a family flies and how it holds them,
+# which ENEMY BRAINS it may roll (today's shares and start stages kept), and whether its shooter dodges bolts.
+# A style is read per BUG (its "fam", StageData.family_of), never per planet: an Expedition, a Horde, Boss Rush and
+# every sky past stage 60 mix the families. No new text on the fight screen; warnings are motion, lines and glows.
+# ONE dial: SIM_STYLES=0 gives the fight exactly as it was before (for the before/after of the simulator).
+# Built: step 1 (the fields, the minds) and step 2 (the Hive: the Stinger's darts, the Spitter's lob, the Hive
+# Mother's clutch, pickers at home from stage 6, the Stinger escort). Scrap and the AUTO answers come next.
+static var STYLES: bool = OS.get_environment("SIM_STYLES") != "0"
+# formations per family (0 Hive .. 5 Sentinel). Hive: arcs and Vs held loosely (each bug bobs in its place).
+# Scrap: rows and columns held rigid, then they leave one by one. Magma: a falling file. Crystal: mirror-even Vs and
+# arcs. Plasma: any shape, held half as long. Sentinel: wedges and rows, held longest (ESCORT_HOLD).
+const FAM_SHAPES := [["arc", "vee"], ["row", "column"], ["column"], ["vee", "arc"], ["row", "vee", "column", "stairs", "arc"], ["vee", "row"]]
+const FAM_HOLD := [1.0, 1.0, 1.0, 1.0, 0.5, 1.0]   # x FORM_HOLD (the Sentinel's is ESCORT_HOLD itself: _form_hold)
+const FORM_STAGGER := 0.3    # Scrap: s between two machines leaving a held line, one by one
+const HIVE_BOB := 16.0       # Hive: px a second of the bob each bug makes in its place while the shape holds
+# the brains each family may roll (the rest never: a Mite no longer flinches like a Scout)
+const FAM_BRAINS := [["sidestep", "leader"], ["bearer", "aim"], ["flank"], ["flank"], ["sidestep"], ["leader", "aim", "bearer"]]
+const FAM_DODGE := [true, false, false, false, true, false]   # its shooter dodges bolts (the Hive alive; Plasma blinks)
+const BLINK_HOP := 46.0      # Plasma: px of the blink that is its sidestep and its shooter's dodge
+# THE HIVE STINGER (rush "darts"): from today's lock height it splits the way to its dome spot into three equal darts
+# at today's dive speed, with a hover-twitch stop before each (three stops, STING_STOP each: 1.2 s to shoot it where
+# the old lock gave 0.6). Each dart re-aims at its spot (it wobbles off its line in a stop). Tells: the wings spread in
+# a stop and snap shut (STING_SNAP) as the body stretches just before the dart; a faint green flick a third of the
+# next dart's length points the way. No red line: the red line and ring are the Sentinel's alone.
+const STING_DARTS := 3
+const STING_STOP := 0.4
+const STING_SNAP := 0.15
+const STING_TWITCH := 60.0   # px a second of its twitch from side to side in a stop
+const STING_DRIFT := 14.0    # px a second it wobbles off its line in a stop
+const STING_FLICK := 0.34    # the green flick, as a share of the next dart's length
+const STING_ESC_SPOT := 0.5  # an escort Stinger's two darts close in to a spot this share of ESCORT_ABOVE above him
+const RUSH_WARN_MAX := 6     # at most this many drawn rush warnings at once (red lines, green flicks); past it a bug keeps its own tell
+var _rush_warns := 0
+# THE HIVE SPITTER (fire "lob"): its goo flies in a slow arc (it grows as it rises, shrinks as it falls) to where
+# he was at the spit, with a plain ring, its shadow, on that spot from the spit on. It hurts only where it lands (a
+# splash about his size), never in flight, and can still be shot down in the air. Every third spit still lobs onto
+# the dome, as before. Same damage as the old glob.
+const LOB_SPEED := 135.0     # px a second along the ground (the old glob's speed): the arc lands when that glob would have
+const LOB_T := [0.9, 2.6]    # but never quicker or slower than this
+const LOB_R := 24.0          # the splash, about his size
+const LOB_GROW := 0.9        # how much bigger the glob is drawn at the top of its arc
+# THE HIVE MOTHER'S CLUTCH: in place of Scouts popping straight out of her back she drops a clutch, one of her own egg
+# sacs (hive_sacs_full) a third of its size, that drifts down and hatches after CLUTCH_T into the same brood as before
+# (3, or 4 below half her health). Shoot it (about two bolts) and none of them come. At most CLUTCH_MAX alive; past
+# that she hatches them straight out, as before.
+const CLUTCH_T := 2.5
+const CLUTCH_MAX := 2
+const CLUTCH_HP := 2.0       # x _hp_mult(), like a hatchling
+const CLUTCH_SINK := 42.0    # px a second it sinks at
+# pickers at home: the Hive's habit starts on its own planet (PICK_FROM_HOME), at a small share there
+const PICK_FROM_HOME := 6
+const PICK_SHARE_HOME := 0.15
+
+# a bug's family (0 Hive .. 5 Sentinel), kept on it when it is made (a hatchling has none: the Hive)
+func _fam(e: Dictionary) -> int:
+	return int(e.get("fam", 0))
+
+# may this family roll that brain? (always, with the styles off)
+func _fam_brain(fam: int, kind: String) -> bool:
+	return not STYLES or (FAM_BRAINS[clampi(fam, 0, FAM_BRAINS.size() - 1)] as Array).has(kind)
+
+# the formation shapes a kind of bug flies in
+func _fam_shapes(id: String) -> Array:
+	if not STYLES:
+		return FORM_SHAPES
+	return FAM_SHAPES[StageData.family_of(id)]
+
+# how long a formation of this kind holds its shape
+func _form_hold(id: String) -> float:
+	if not STYLES:
+		return FORM_HOLD
+	var fam := StageData.family_of(id)
+	return ESCORT_HOLD if fam == 5 else FORM_HOLD * float(FAM_HOLD[fam])
+
+# a diver's way of rushing ("lock" = today's stop, red line, dive). A hunting boss escort flies its family's diver style.
+func _rush_of(e: Dictionary) -> String:
+	if not STYLES:
+		return "lock"
+	if e.has("rs"):
+		return String(e.rs)
+	var id: String = StageData.family_unit(_fam(e), "diver") if e.has("esc") else String(e.type)
+	var r := String(StageData.ENEMIES[id].get("rush", "lock")) if StageData.ENEMIES.has(id) else "lock"
+	e["rs"] = r   # (asked every frame: kept on the bug)
+	return r
+
+# a shooter's way of firing ("aimed" = today's straight shot)
+func _fire_style(def: Dictionary) -> String:
+	return String(def.get("fire", "aimed")) if STYLES else "aimed"
+
+# one more rush warning drawn this frame? (RUSH_WARN_MAX; no cap with the styles off)
+func _rush_warn_ok() -> bool:
+	if not STYLES:
+		return true
+	_rush_warns += 1
+	return _rush_warns <= RUSH_WARN_MAX
+
+# a Plasma bug's blink: a short hop sideways with a streak of lightning (its sidestep, its shooter's dodge)
+func _blink_hop(e: Dictionary, side: float) -> void:
+	var from: Vector2 = e.pos
+	e.pos.x = clampf(float(e.pos.x) + side * BLINK_HOP, 20.0, FIELD_W - 20.0)
+	if from.y > 0.0 and _blinks.size() < 40:
+		_blinks.append({"a": from, "b": Vector2(e.pos), "life": BLINK_T, "seed": rng.randf() * 100.0})
+
+# --- the Stinger: a diver (or a hunting escort) that has reached its lock height starts its stops
+func _sting_start(e: Dictionary) -> void:
+	e.state = "stop"
+	e.t_state = 0.0
+	e["sting"] = STING_DARTS   # darts still to start
+	e["stop_len"] = STING_STOP
+	e["snap"] = STING_SNAP
+	e["tw"] = -1.0 if rng.randf() < 0.5 else 1.0
+	_ways_count("stinger_stops")
+
+# one frame of a stop: it twitches side to side and wobbles off its line; true when the stop is over
+func _sting_twitch(e: Dictionary, delta: float) -> bool:
+	e.t_state = float(e.t_state) + delta
+	var tw: float = float(e.tw)
+	e.pos.x += (tw * STING_DRIFT + (STING_TWITCH if sin(float(e.t) * 23.0 + float(e.ph)) > 0.0 else -STING_TWITCH)) * delta
+	e.pos.y += 4.0 * delta
+	return float(e.t_state) >= float(e.stop_len)
+
+# the stop is over: the next dart starts toward e.target, re-aimed from where it is now. esc: an escort's first two
+# darts close in on a spot above him (two equal darts), its third goes on until it hits or misses
+func _sting_go(e: Dictionary, speed: float, esc: bool) -> void:
+	e.sting = int(e.sting) - 1
+	var to: Vector2 = Vector2(e.target) - Vector2(e.pos)
+	var dir: Vector2 = to.normalized() if to.length() > 0.5 else Vector2.DOWN
+	e.dive_v = dir * speed
+	if int(e.sting) > 0:
+		e["leg_to"] = Vector2(e.pos) + dir * (to.length() / float(int(e.sting) + (0 if esc else 1)))
+	else:
+		e.erase("leg_to")   # the last dart: on to the end
+	e.state = "dive"
+
+# a dart under way: has it reached the end of its leg? (then the next stop; measured to a point, so a slowed or
+# frozen Stinger still stops in the right place)
+func _sting_leg_done(e: Dictionary) -> bool:
+	if not e.has("leg_to"):
+		return false
+	if (Vector2(e.leg_to) - Vector2(e.pos)).dot(Vector2(e.dive_v)) > 0.0:
+		return false
+	e.erase("leg_to")
+	e.state = "stop"
+	e.t_state = 0.0
+	e.tw = -float(e.tw) if rng.randf() < 0.6 else float(e.tw)
+	return true
+
+# the length of the dart that follows this stop (for the green flick)
+func _sting_next_len(e: Dictionary) -> float:
+	var d: float = (Vector2(e.target) - Vector2(e.pos)).length()
+	var left: int = int(e.get("sting", 1))
+	if e.has("esc"):
+		return d / float(maxi(left - 1, 1))
+	return d / float(maxi(left, 1))
+
+# its tells, drawn under the body: the faint green flick that points the way in a stop
+func _sting_draw(e: Dictionary, size: float) -> void:
+	if not e.has("target") or not _rush_warn_ok():
+		return
+	var sl: float = float(e.get("stop_len", STING_STOP))
+	var ts: float = float(e.get("t_state", 0.0))
+	var fk: float = smoothstep(0.0, minf(0.16, sl * 0.4), ts) * (1.0 - smoothstep(sl - 0.06, sl, ts))
+	if fk <= 0.01:
+		return
+	var to: Vector2 = Vector2(e.target) - Vector2(e.pos)
+	if to.length() < 1.0:
+		return
+	var dir: Vector2 = to.normalized()
+	var a: Vector2 = Vector2(e.pos) + dir * size * 0.3
+	draw_line(a, a + dir * _sting_next_len(e) * STING_FLICK, Color(0.55, 1.0, 0.45, 0.3 * fk), 2.0, true)
+
+# --- the Spitter's lob: a goo glob in an arc from `from` to `to` (onto the dome when `base`)
+func _lob(from: Vector2, to: Vector2, base: bool) -> void:
+	var t: float = clampf(from.distance_to(to) / LOB_SPEED, float(LOB_T[0]), float(LOB_T[1]))
+	enemy_bullets.append({"pos": from, "vel": (to - from) / t, "kind": "lob", "ph": rng.randf() * TAU, "to": to, "lt": 0.0, "lT": t, "base": base})
+	_ways_count("lobs")
+
+# where a lob aimed at the base lands: just inside the dome under that x
+func _lob_dome_spot(x: float) -> Vector2:
+	var cx: float = clampf(x, 40.0, FIELD_W - 40.0)
+	var dx: float = (cx - FIELD_W * 0.5) / DOME_RX
+	return Vector2(cx, BASE_Y - DOME_RY * sqrt(maxf(1.0 - dx * dx, 0.0)) * 0.9)
+
+# one frame of a lob in the air (after it moved and was not shot down): false once it has landed (or is gone)
+func _lob_step(b: Dictionary, delta: float) -> bool:
+	if float(b.pos.x) < -400.0:
+		return false   # taken by the Guard drone
+	b.lt = float(b.lt) + delta
+	if float(b.lt) < float(b.lT):
+		return true
+	var at: Vector2 = b.to
+	_burst(at, LOB_R * 0.7, Color(0.75, 0.4, 1.0), 8)
+	if at.distance_to(soldier_pos) < LOB_R:   # the splash: it hurts only here
+		if inv_t <= 0.0:
+			stat_hit_bullet += 1
+		_hurt_pilot(float(b.get("dmg", GOO_DMG)))
+	elif bool(b.get("base", false)) and Backdrop.inside_field(Vector2(FIELD_W / 2, BASE_Y), DOME_RX, DOME_RY, at):
+		if shield > 0.0 and _pulse_live <= 0.0:
+			_mx.ripple(at, MotionFx.shield_col(elite, _theme_col))
+		_hurt_base(8.0)   # (as much as the old glob did on the dome)
+	return false
+
+# a lob drawn: its shadow ring on the spot from the spit on, the glob growing as it rises and shrinking as it falls
+func _lob_draw(c: CanvasItem, eb: Dictionary) -> void:
+	var u: float = clampf(float(eb.lt) / maxf(float(eb.lT), 0.01), 0.0, 1.0)
+	var at: Vector2 = eb.to
+	var sr: float = LOB_R * (0.55 + 0.45 * u)
+	Backdrop.dot(c, at, sr, Color(0.0, 0.0, 0.0, 0.16 + 0.2 * u))
+	c.draw_arc(at, sr, 0.0, TAU, 24, Color(0.78, 0.45, 1.0, 0.25 + 0.45 * u), 1.5, true)
+	var grow: float = 1.0 + LOB_GROW * sin(PI * u)
+	var gt: Texture2D = _tex["goo"]
+	var gh: float = 22.0 * grow
+	var gw: float = gh * gt.get_width() / gt.get_height()
+	var wob: float = sin(time_alive * 14.0 + float(eb.ph))
+	c.draw_set_transform(eb.pos, Vector2(eb.vel).angle() + PI / 2.0, Vector2(1.0 - 0.08 * wob, 1.0 + 0.08 * wob))
+	c.draw_texture_rect(gt, Rect2(-gw * 0.5, -gh * 0.5, gw, gh), false)
+	c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+# --- the Hive Mother's clutch
+func _clutches_alive() -> int:
+	var n := 0
+	for o in enemies:
+		if String(o.type) == "clutch" and float(o.hp) > 0.0:
+			n += 1
+	return n
+
+# she drops one clutch from her back holding `brood` hatchlings; false = too many alive, hatch them straight out
+func _clutch_drop(boss: Dictionary, brood: int, live: Array) -> bool:
+	if not STYLES or _clutches_alive() >= CLUTCH_MAX:
+		return false
+	var c := _make_enemy("clutch", Vector2(boss.pos) + Vector2(rng.randf_range(-14.0, 14.0), -40.0), true)
+	c.hp = CLUTCH_HP * _hp_mult()
+	c.hp_max = c.hp
+	c.vel = Vector2(rng.randf_range(-45.0, 45.0), -40.0)
+	c["brood"] = brood
+	var her: float = float(StageData.ENEMIES[boss.type].size) * 1.35 * (0.68 if boss.get("mini", false) else 0.9)
+	c["csz"] = her / 300.0 * 0.66 / 3.0   # her sacs' own scale (EnemyRig.draw_hive_mother), a third of it
+	live.append(c)
+	_ways_count("clutches")
+	return true
+
+# a Scout hatchling, crumpled, thrown out of a sac (k: its place in the brood)
+func _hatchling(at: Vector2, k: int) -> Dictionary:
+	var s := {"id": next_enemy_id, "type": "scout", "pos": at + Vector2(float(k - 1) * 36.0, -54.0),
+		"hp": 2.0 * _hp_mult(), "hp_max": 2.0 * _hp_mult(),
+		"speed": 62.0 * StageData.speed_mult(stage), "r": 13.6, "ph": rng.randf() * TAU,
+		"state": "hatch", "t": 0.0, "vel": Vector2(float(k - 1) * 45.0, -70.0), "fire_t": 9.0, "lay_t": 0.0, "laying": 0.0,
+		"hatchling": true, "fold": 1.0}
+	next_enemy_id += 1
+	return s
+
+# a clutch's move (the "clutch" arm of _update_enemies): it sinks, sways, and hatches
+func _clutch_step(e: Dictionary, delta: float) -> void:
+	e.vel.y = move_toward(float(e.vel.y), CLUTCH_SINK, 90.0 * delta)
+	e.vel.x = float(e.vel.x) * exp(-2.0 * delta)
+	e.pos += e.vel * delta + Vector2(sin(float(e.t) * 1.8 + float(e.ph)) * 10.0 * delta, 0.0)
+	if float(e.hp) <= 0.0 or e.has("hatched_out"):
+		return
+	if float(e.t) >= CLUTCH_T or float(e.pos.y) > BASE_Y - DOME_RY - 70.0:
+		e["hatched_out"] = true   # (_update_enemies drops it quietly: nothing to collect)
+		for k in int(e.get("brood", 3)):
+			var s := _hatchling(Vector2(e.pos) + Vector2(0.0, 44.0), k)
+			s.pos = Vector2(e.pos) + Vector2(float(k - 1) * 18.0, 0.0)
+			spawned.append(s)
+		_burst(e.pos, 22.0, Color(0.71, 0.55, 1.0), 12)
+
+func _clutch_draw(e: Dictionary) -> void:
+	var u: float = clampf(float(e.t) / CLUTCH_T, 0.0, 1.0)
+	var flinch: float = float(e.get("hit_t", 0.0))
+	var bright: float = 1.0 + 1.8 * sin(clampf(flinch / HIT_FLINCH_T, 0.0, 1.0) * PI) if flinch > 0.0 else 1.0
+	var sc: float = float(e.get("csz", 0.107)) * (1.0 + 0.05 * sin(float(e.t) * 5.0 + float(e.ph)) + 0.14 * smoothstep(0.6, 1.0, u))   # it breathes, and swells before it hatches
+	var rot: float = sin(float(e.t) * 1.8 + float(e.ph)) * 0.15
+	var empty_a: float = smoothstep(CLUTCH_T - 0.3, CLUTCH_T, float(e.t))
+	Backdrop.dot(self, e.pos, 22.0, Color(0.7, 0.45, 1.0, 0.12 + 0.1 * u))
+	EnemyRig.tint = _status_tint(e)
+	if empty_a < 1.0:
+		EnemyRig._draw_tex(self, EnemyRig._t("hive_sacs_full"), e.pos, sc, rot, Vector2(0.5, 0.5), false, 1.0 - empty_a, Transform2D.IDENTITY, bright)
+	if empty_a > 0.0:
+		EnemyRig._draw_tex(self, EnemyRig._t("hive_sacs_empty"), e.pos, sc, rot, Vector2(0.5, 0.5), false, empty_a, Transform2D.IDENTITY, bright)
+	EnemyRig.tint = Color.WHITE
+	_draw_status(e, float(StageData.ENEMIES.clutch.size) * 1.35)
 
 # the tells, drawn over the bug: the leader's halo and crest, the daze, the plate, a smart shooter's reticle
 func _draw_brains(e: Dictionary, size: float) -> void:
@@ -2101,7 +2407,8 @@ func _spawn_formation(half: float = 0.0) -> void:   # half: -1 = the left half o
 			n += 1
 		else:
 			i += 1
-	var shape: String = FORM_SHAPES[rng.randi() % FORM_SHAPES.size()]
+	var shapes: Array = _fam_shapes(id)   # (ENEMY STYLES: each family its own shapes; every shape with them off)
+	var shape: String = shapes[rng.randi() % shapes.size()]
 	var ward := ""   # SENTINELS (FAMILY WAYS): Probes fly as a wedge with a Gunner tucked behind its point
 	if FAMILY_WAYS and not WAYS_OFF.has("sentinel") and id == "probe" and n >= 3 and wave_queue.has("gunner"):
 		ward = "gunner"
@@ -2109,7 +2416,7 @@ func _spawn_formation(half: float = 0.0) -> void:   # half: -1 = the left half o
 		wave_queue.remove_at(wave_queue.find("gunner"))
 		shape = "vee"
 	elif shape == _form_last:   # never the same shape twice running
-		shape = FORM_SHAPES[(FORM_SHAPES.find(shape) + 1) % FORM_SHAPES.size()]
+		shape = shapes[(shapes.find(shape) + 1) % shapes.size()]
 	if run_mode and Runs.eff_step(_run) <= 0 and ward == "":   # an Expedition board's FIRST row: plain lines of them (Rudy 2026-11-27), the other shapes come further up
 		shape = "row"
 	_form_last = shape
@@ -2135,6 +2442,9 @@ func _spawn_formation(half: float = 0.0) -> void:   # half: -1 = the left half o
 			enemies[-1]["form_t"] = ESCORT_HOLD
 	if ward == "" and not (run_mode and Runs.eff_step(_run) <= 0):
 		_brains_formation(members, half)   # ENEMY BRAINS: a flanking line, a pack with a leader, a bearer in front
+	if STYLES and ward == "" and StageData.family_of(id) == 1:   # ENEMY STYLES: a Scrap line holds rigid, then its machines leave one by one
+		for k in members.size():
+			members[k]["form_t"] = float(members[k].get("form_t", 0.0)) + FORM_STAGGER * k
 	if ward != "":   # the escorted one: behind the point, inside the wedge; the wedge holds much longer than a plain formation
 		_spawn(ward, Vector2(clampf(cx, 24.0, FIELD_W - 24.0), 60.0 - FORM_GAP * 0.95))
 		enemies[-1]["form_t"] = ESCORT_HOLD
@@ -3127,6 +3437,10 @@ func _update_bullets(delta: float) -> void:
 			_burst(b.pos, 5.0, Color(1.0, 0.6, 0.9), 4)
 			score += 10
 			continue
+		if String(b.get("kind", "")) == "lob":   # ENEMY STYLES: a Spitter's lob is harmless in the air and lands on its shadow
+			if _lob_step(b, delta):
+				live_eb.append(b)
+			continue
 		var at_him: bool = b.get("boss", false) and not b.get("base", false)   # a boss shot aimed at the HERO (only a volley she aimed at the base hurts it)
 		if Backdrop.inside_field(Vector2(FIELD_W / 2, BASE_Y), DOME_RX, DOME_RY, b.pos) and (not at_him or b.pos.y > soldier_pos.y + 16.0):   # (a hero sitting low on the dome is still in its way)
 			if not b.get("nobase", false) and not at_him:   # a shot aimed at the hero (the Wrecker's rivets, a boss's fan, even once she is dead) dies on the field harmlessly
@@ -3178,6 +3492,10 @@ func _update_enemies(delta: float) -> void:
 			"form":   # in formation: straight down at the formation's pace, so the shape holds
 				e.pos.y += maxf(float(e.get("form_speed", e.speed)), FORM_SPEED * _bug_speed) * delta   # its own pace (one kind = one pace), never a crawl
 				e.form_t = float(e.form_t) - delta
+				if STYLES and _fam(e) == 0:   # ENEMY STYLES: a Hive shape is held loosely, each bug bobbing in its place
+					e.pos.x += cos(float(e.t) * 3.4 + float(e.ph)) * HIVE_BOB * delta
+			"clutch":   # ENEMY STYLES: a Hive Mother's clutch sinks and hatches
+				_clutch_step(e, delta)
 			"dummy":   # a target on the Try window s range: it drops into its place and sways there
 				e.pos = Vector2(e.pos).lerp(Vector2(e.home) + Vector2(sin(e.t * 1.3 + float(e.ph)) * 7.0, cos(e.t * 0.9 + float(e.ph)) * 4.0), minf(delta * 7.0, 1.0))
 			"crate":
@@ -3267,11 +3585,17 @@ func _update_enemies(delta: float) -> void:
 					if e.has("aim_lead") and e.shots % 3 != 0:
 						_ways_count("b_aimed")
 					var dir: Vector2 = (aim_at - mouth).normalized()
-					enemy_bullets.append({"pos": mouth + dir * 4.0, "vel": dir * shot_v, "kind": shot, "ph": rng.randf() * TAU})
-					# from stage 25 a Spitter sometimes spits two globs in a small V
-					if stage >= 25 and rng.randf() < 0.3:
-						var d2 := dir.rotated(0.22 if rng.randf() < 0.5 else -0.22)
-						enemy_bullets.append({"pos": mouth + d2 * 4.0, "vel": d2 * shot_v, "kind": shot, "ph": rng.randf() * TAU})
+					if shot == "goo" and _fire_style(def) == "lob":   # ENEMY STYLES: the Hive Spitter lobs its goo onto where he was (or onto the dome)
+						var land: Vector2 = aim_at if e.shots % 3 != 0 else _lob_dome_spot(aim_at.x)
+						_lob(mouth, land, e.shots % 3 == 0)
+						if stage >= 25 and rng.randf() < 0.3:   # two globs, side by side
+							_lob(mouth, Vector2(clampf(land.x + (44.0 if rng.randf() < 0.5 else -44.0), 20.0, FIELD_W - 20.0), land.y), e.shots % 3 == 0)
+					else:
+						enemy_bullets.append({"pos": mouth + dir * 4.0, "vel": dir * shot_v, "kind": shot, "ph": rng.randf() * TAU})
+						# from stage 25 a Spitter sometimes spits two globs in a small V
+						if stage >= 25 and rng.randf() < 0.3:
+							var d2 := dir.rotated(0.22 if rng.randf() < 0.5 else -0.22)
+							enemy_bullets.append({"pos": mouth + d2 * 4.0, "vel": d2 * shot_v, "kind": shot, "ph": rng.randf() * TAU})
 					for k in 4:
 						sparks.append({"pos": mouth, "vel": dir.rotated(rng.randf_range(-0.8, 0.8)) * rng.randf_range(30, 80), "life": 0.3, "col": Color(0.75, 0.4, 1.0)})
 			"dive":
@@ -3285,6 +3609,8 @@ func _update_enemies(delta: float) -> void:
 						e.state = "aim"
 						e.t_state = 0.0
 						e.target = Vector2(clampf(e.pos.x + rng.randf_range(-110.0, 110.0), FIELD_W * 0.18, FIELD_W * 0.82), BASE_Y - DOME_RY * 0.85)
+						if _rush_of(e) == "darts":   # ENEMY STYLES: the Hive Stinger stops and darts three times instead (no lock, no red line)
+							_sting_start(e)
 				elif e.state == "aim":
 					e.t_state += delta
 					e.pos.y += 6.0 * delta   # hangs in the air while it locks on
@@ -3292,8 +3618,12 @@ func _update_enemies(delta: float) -> void:
 						e.state = "dive"
 						# own field: e.vel is re-measured from movement every frame below
 						e.dive_v = (Vector2(e.target) - e.pos).normalized() * e.speed * float(def.dive_mult)
+				elif e.state == "stop":   # ENEMY STYLES: a Stinger's hover-twitch stop, then its next dart at today's dive speed
+					if _sting_twitch(e, delta):
+						_sting_go(e, float(e.speed) * float(def.dive_mult), false)
 				else:
-					e.pos += Vector2(e.dive_v) * delta
+					if not _sting_leg_done(e):   # (a Stinger at the end of a dart stops again)
+						e.pos += Vector2(e.dive_v) * delta
 			"wrecker":
 				# the Wrecker (Scrap Belt mini-boss): drops to hover height, slides over a turret
 				# and lowers its claw arm onto it: the turret is HELD (it cannot fire) until the
@@ -3403,7 +3733,7 @@ func _update_enemies(delta: float) -> void:
 		if float(e.get("mark_t", 0.0)) > 0.0:   # a Dread Beacon's mark wears off
 			e.mark_t = float(e.mark_t) - delta
 		# a booster's aura: the bug covers 30% more ground this frame
-		if float(e.get("boost_t", 0.0)) > 0.0 and e.state != "aim" and e.state != "hatch" and e.type != "spore":   # a spore keeps its motion in e.vel: stretching it would compound
+		if float(e.get("boost_t", 0.0)) > 0.0 and e.state != "aim" and e.state != "stop" and e.state != "hatch" and e.type != "spore" and e.type != "clutch":   # a spore keeps its motion in e.vel: stretching it would compound
 			e.boost_t = float(e.boost_t) - delta
 			e.pos = prev.lerp(e.pos, 1.3)
 			if def.has("fire_every") and float(e.get("freeze_t", 0.0)) <= 0.0 and not _hk_blind(e):
@@ -3438,11 +3768,16 @@ func _update_enemies(delta: float) -> void:
 				e.vel = Vector2.ZERO
 		e.vel = (e.pos - prev) / maxf(delta, 0.001)
 		# faster than its cruising speed (a dart, a dive): it stretches into the motion (dev153)
-		e.stretch_s = lerpf(float(e.get("stretch_s", 0.0)), clampf(e.vel.length() / maxf(float(e.speed), 1.0) - 1.0, 0.0, 1.2) * 0.16, minf(1.0, delta * 12.0))
+		var st_want: float = clampf(e.vel.length() / maxf(float(e.speed), 1.0) - 1.0, 0.0, 1.2) * 0.16
+		if e.state == "stop":   # ENEMY STYLES: a Stinger's body stretches as its wings snap shut, just before the dart
+			st_want = maxf(st_want, 0.15 * smoothstep(float(e.stop_len) - float(e.snap), float(e.stop_len), float(e.t_state)))
+		e.stretch_s = lerpf(float(e.get("stretch_s", 0.0)), st_want, minf(1.0, delta * 12.0))
 		# tilt and wing fold ease toward their targets so dives and hatches never snap
 		var want_tilt: float = _enemy_tilt(e)   # (worked out once: it was asked twice a bug a frame)
 		e.tilt_s = lerp_angle(float(e.get("tilt_s", want_tilt)), want_tilt, minf(1.0, delta * 10.0))
 		var want_fold: float = 1.0 if _lunging(e) or (e.state == "hatch" and e.t < 0.45) else 0.0
+		if e.state == "stop":   # ENEMY STYLES: a Stinger spreads its wings in each stop and snaps them shut (e.snap) just before the dart
+			want_fold = 1.0 if float(e.t_state) > float(e.stop_len) - float(e.snap) else 0.0
 		e.fold = move_toward(float(e.get("fold", want_fold)), want_fold, delta * 5.0)
 		if e_boss:
 			_boss_stat(e, delta)   # what the test player measures about a boss fight
@@ -3469,8 +3804,8 @@ func _update_enemies(delta: float) -> void:
 				continue
 			if e.get("gone", false):
 				continue
-		if e.has("esc_hit"):
-			continue   # a boss escort that dived into him: gone, nothing to collect
+		if e.has("esc_hit") or e.has("hatched_out"):
+			continue   # a boss escort that dived into him, a clutch that hatched: gone, nothing to collect
 		if e.hp <= 0.0:
 			_kill(e)
 			continue
@@ -3538,6 +3873,8 @@ func _spitter_dodge(e: Dictionary, delta: float) -> void:
 	e.pos.x = clampf(e.pos.x + e.dodge_v * delta, 24.0, FIELD_W - 24.0)
 	if e.dodge_cd > 0.0 or e.pos.y < 100.0 or not hive_brains:
 		return
+	if STYLES and not bool(FAM_DODGE[clampi(_fam(e), 0, FAM_DODGE.size() - 1)]):   # ENEMY STYLES: only the Hive (alive) and Plasma (a blink) dodge
+		return
 	for b in bullets:
 		if b.vel.y >= 0.0 or b.pos.y < e.pos.y:
 			continue
@@ -3552,7 +3889,10 @@ func _spitter_dodge(e: Dictionary, delta: float) -> void:
 			var side: float = 1.0 if e.pos.x >= cross else -1.0
 			if e.pos.x < 70.0: side = 1.0
 			elif e.pos.x > FIELD_W - 70.0: side = -1.0
-			e.dodge_v = side * 190.0
+			if STYLES and _fam(e) == 4:   # ENEMY STYLES: an Arc Caster blinks aside
+				_blink_hop(e, side)
+			else:
+				e.dodge_v = side * 190.0
 			stat_dodges += 1
 		return
 
@@ -3575,7 +3915,7 @@ func _is_diver(e: Dictionary) -> bool:
 	return String(StageData.ENEMIES[e.type].move) == "dive"
 
 func _lunging(e: Dictionary) -> bool:
-	return (_is_diver(e) or e.has("esc")) and (e.state == "dive" or e.state == "aim")
+	return (_is_diver(e) or e.has("esc")) and (e.state == "dive" or e.state == "aim" or e.state == "stop")   # ("stop": ENEMY STYLES, a Stinger between darts)
 
 # The tilt an enemy wants this frame; drawing uses e.tilt_s, which eases toward it.
 func _enemy_tilt(e: Dictionary) -> float:
@@ -6686,6 +7026,7 @@ func _draw() -> void:
 	# enemies
 	if _tough_glow:   # TOUGHER BUGS GLOW RED: every red light first, in one batch, under every body (_draw_tough_glows)
 		_draw_tough_glows()
+	_rush_warns = 0   # ENEMY STYLES: the drawn rush warnings of this frame (RUSH_WARN_MAX)
 	for e in enemies:
 		_draw_enemy(e)
 	for o in _sp_objs:   # the ink tentacle wraps ROUND its bug (its middle is empty) and the magnet mine is thrown onto the bugs: both over them
@@ -6743,6 +7084,9 @@ func _draw_eb_layer() -> void:
 
 func _draw_enemy_shots(c: CanvasItem) -> void:
 	for eb in enemy_bullets:
+		if eb.get("kind", "") == "lob":   # ENEMY STYLES: a Spitter's goo in an arc, over its shadow
+			_lob_draw(c, eb)
+			continue
 		if eb.get("kind", "") == "spine":   # the Thornwing's venom spine (THORNWING block)
 			_thorn_draw_spine(c, eb)
 			continue
@@ -6931,7 +7275,12 @@ func _draw_enemy(e: Dictionary) -> void:
 		Backdrop.dot(self, e.pos, pr, Color(0.42, 0.16, 0.62))
 		Backdrop.dot(self, e.pos + Vector2(-pr * 0.3, -pr * 0.3), pr * 0.45, Color(0.85, 0.6, 1.0, 0.8))
 		return
-	if (_is_diver(e) or e.has("esc")) and (e.state == "aim" or e.state == "dive") and e.has("target"):
+	if e.type == "clutch":   # ENEMY STYLES: a Hive Mother's clutch (her own egg sac, small)
+		_clutch_draw(e)
+		return
+	if e.state == "stop" and (_is_diver(e) or e.has("esc")):   # ENEMY STYLES: a Stinger's faint green flick in its stop (never a red line)
+		_sting_draw(e, float(def.size) * 1.35)
+	elif (_is_diver(e) or e.has("esc")) and (e.state == "aim" or e.state == "dive") and e.has("target") and _rush_of(e) == "lock" and _rush_warn_ok():   # (the red line is the "lock" rush's alone: ENEMY STYLES)
 		# the lock-on: a red dashed line to where it will hit, brightening until it dives
 		var la: float = clampf(float(e.get("t_state", 0.0)) / 0.6, 0.0, 1.0) if e.state == "aim" else 0.35
 		var tgt: Vector2 = e.target
@@ -6951,6 +7300,7 @@ func _draw_enemy(e: Dictionary) -> void:
 		size *= _boss_grow(e)   # larger than life while she comes in
 	var ang: float = float(e.tilt_s) if e.has("tilt_s") else _enemy_tilt(e)   # (get()'s default was worked out every time)
 	var fold: float = float(e.get("fold", 0.0))
+	var st_ang: float = (Vector2(e.target) - Vector2(e.pos)).angle() if e.state == "stop" and e.has("target") else e.vel.angle()   # (ENEMY STYLES: a Stinger in a stop stretches toward its next dart, not its twitch)
 	# the flinch (dev147): a hit bug shrinks for a tenth of a second and springs back
 	var flinch: float = float(e.get("hit_t", 0.0))
 	var bright := 1.0
@@ -7004,9 +7354,9 @@ func _draw_enemy(e: Dictionary) -> void:
 		draw_set_transform(e.pos, ang, Vector2.ONE)
 		draw_texture_rect(ht, Rect2(-hs * 0.5, hs), false, Color(1, 1, 1, a * fold))
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-		EnemyRig.draw_bug(self, e.type, e.pos, size, time_alive, float(e.ph), ang, fold, 1.0 + float(e.speed) / 150.0, a * (1.0 - fold), float(e.get("stretch_s", 0.0)), e.vel.angle(), bright, sac_k)
+		EnemyRig.draw_bug(self, e.type, e.pos, size, time_alive, float(e.ph), ang, fold, 1.0 + float(e.speed) / 150.0, a * (1.0 - fold), float(e.get("stretch_s", 0.0)), st_ang, bright, sac_k)
 	else:
-		EnemyRig.draw_bug(self, e.type, e.pos, size, time_alive, float(e.ph), ang, fold, 1.0 + float(e.speed) / 150.0, a, float(e.get("stretch_s", 0.0)), e.vel.angle(), bright, sac_k)
+		EnemyRig.draw_bug(self, e.type, e.pos, size, time_alive, float(e.ph), ang, fold, 1.0 + float(e.speed) / 150.0, a, float(e.get("stretch_s", 0.0)), st_ang, bright, sac_k)
 	EnemyRig.tint = Color.WHITE
 	if warn_k >= 0.0:   # the spit telegraph's ring, over the body, closing on the very point the shot leaves from (_muzzle_of at def.size * 1.35, as the shot)
 		var mouth := _muzzle_of(e, float(def.size) * 1.35, ang)
@@ -7837,7 +8187,7 @@ func _part_drops(e: Dictionary, def: Dictionary) -> Array:
 			out = ["alloy", "alloy", "alloy", "alloy", "cell", "cell"]
 			if stage >= 20 and rng.randf() < 0.35 + 0.25 * later:   # rare parts only on later planets
 				out.append("core")
-	elif e.type != "spore":
+	elif e.type != "spore" and e.type != "clutch":   # (a Hive Mother's clutch is part of her: no parts)
 		var tough: bool = int(def.xp_tier) >= 1 or def.has("fire_every")
 		if rng.randf() < (0.05 if tough else 0.025) * (1.0 + 1.5 * later):
 			out.append("alloy")
@@ -12107,15 +12457,12 @@ func _boss_move(e: Dictionary, def: Dictionary, delta: float, live: Array) -> vo
 		# hold opens and Mites fly out of it instead
 		e.hatched = true
 		var brood: String = String(def.get("spawns", "scout"))
-		for k in (4 if e.hp < e.hp_max * 0.5 else 3):
+		var n_brood: int = 4 if e.hp < e.hp_max * 0.5 else 3
+		if brood == "scout" and _clutch_drop(e, n_brood, live):   # ENEMY STYLES: the Hive Mother's brood comes down in a clutch to shoot
+			n_brood = 0
+		for k in n_brood:
 			if brood == "scout":
-				var s := {"id": next_enemy_id, "type": "scout", "pos": e.pos + Vector2(float(k - 1) * 36.0, -54.0),
-					"hp": 2.0 * _hp_mult(), "hp_max": 2.0 * _hp_mult(),
-					"speed": 62.0 * StageData.speed_mult(stage), "r": 13.6, "ph": rng.randf() * TAU,
-					"state": "hatch", "t": 0.0, "vel": Vector2(float(k - 1) * 45.0, -70.0), "fire_t": 9.0, "lay_t": 0.0, "laying": 0.0,
-					"hatchling": true, "fold": 1.0}
-				next_enemy_id += 1
-				live.append(s)
+				live.append(_hatchling(Vector2(e.pos), k))
 			else:
 				var pours: bool = String(StageData.ENEMIES[brood].move) == "spore"   # the Smelter pours Hot Coals from its mouth, downward
 				var m := _make_enemy(brood, e.pos + (Vector2(float(k - 1) * 26.0, 46.0) if pours else Vector2(float(k - 1) * 30.0, -54.0)))
@@ -12236,6 +12583,24 @@ func _escorts_go_with(boss: Dictionary) -> void:
 # a hunting escort's move (the "escort" arm of _update_enemies), after its flank curve
 func _escort_step(e: Dictionary, delta: float) -> void:
 	match String(e.state):
+		"stop":   # ENEMY STYLES: a Stinger escort (the escort table of ENEMY-VARIETY-PLAN.md): two darts close in on a spot
+			# ABOVE him (re-aimed in each stop, never mid-dart); only the third, after a wing-snap as long as the old
+			# lock-on, goes for where he is at the snap, and it is no quicker to reach him than the old dive
+			var third: bool = int(e.sting) <= 1
+			if third:
+				if float(e.stop_len) < STING_STOP + ESCORT_LOCK:
+					e.stop_len = STING_STOP + ESCORT_LOCK
+					e.snap = ESCORT_LOCK
+				if not e.has("aimed") and float(e.t_state) + delta >= float(e.stop_len) - float(e.snap):
+					e.target = Vector2(clampf(soldier_pos.x, 20.0, FIELD_W - 20.0), soldier_pos.y)
+					e["aimed"] = true
+			else:
+				e.target = _sting_esc_spot()
+			if _sting_twitch(e, delta):
+				var spd: float = float(e.speed) * ESCORT_DIVE
+				if third:
+					spd = clampf(Vector2(e.target).distance_to(Vector2(e.pos)) * spd / ESCORT_ABOVE, 40.0, spd)
+				_sting_go(e, spd, true)
 		"aim":
 			e.t_state = float(e.get("t_state", 0.0)) + delta
 			e.pos.y += 6.0 * delta   # hangs in the air while it locks on
@@ -12243,6 +12608,10 @@ func _escort_step(e: Dictionary, delta: float) -> void:
 				e.state = "dive"
 				e.dive_v = (Vector2(e.target) - Vector2(e.pos)).normalized() * float(e.speed) * ESCORT_DIVE
 		"dive":
+			if int(e.get("sting", 0)) > 0:   # ENEMY STYLES: a Stinger closing in on the spot above him is harmless; it stops at the end of its dart
+				if not _sting_leg_done(e):
+					e.pos += Vector2(e.dive_v) * delta
+				return
 			e.pos += Vector2(e.dive_v) * delta
 			if Vector2(e.pos).distance_to(soldier_pos) < float(e.r) + 14.0 and _hurt_pilot(GOO_DMG * ESCORT_HIT):
 				e["esc_hit"] = true   # it bursts on him (_update_enemies drops it, nothing to collect)
@@ -12256,15 +12625,25 @@ func _escort_step(e: Dictionary, delta: float) -> void:
 				e.state = "fly"   # missed: it climbs back above him and tries again
 				e.esc_t = rng.randf_range(float(ESCORT_WAIT[0]), float(ESCORT_WAIT[1]))
 				e.erase("target")
+				e.erase("sting")
+				e.erase("aimed")
 		_:
 			var want := Vector2(clampf(soldier_pos.x + float(e.esc_dx) + sin(e.t * 1.3 + float(e.ph)) * 40.0, 30.0, FIELD_W - 30.0),
 				clampf(soldier_pos.y - ESCORT_ABOVE + sin(e.t * 2.1 + float(e.ph)) * 14.0, 100.0, FIELD_H * 0.62))
 			e.pos = Vector2(e.pos).move_toward(want, float(e.speed) * 1.6 * delta)
 			e.esc_t = float(e.esc_t) - delta
 			if float(e.esc_t) <= 0.0 and e.pos.y < soldier_pos.y - 60.0:
-				e.state = "aim"
-				e.t_state = 0.0
-				e.target = Vector2(clampf(soldier_pos.x + _hero_v.x * 0.25, 20.0, FIELD_W - 20.0), soldier_pos.y)
+				if _rush_of(e) == "darts":   # ENEMY STYLES: a Hive hunter comes as a Stinger (no red line)
+					_sting_start(e)
+					e.target = _sting_esc_spot()
+				else:
+					e.state = "aim"
+					e.t_state = 0.0
+					e.target = Vector2(clampf(soldier_pos.x + _hero_v.x * 0.25, 20.0, FIELD_W - 20.0), soldier_pos.y)
+
+# where an escort Stinger's first two darts close in: a spot above him (STING_ESC_SPOT of ESCORT_ABOVE)
+func _sting_esc_spot() -> Vector2:
+	return Vector2(clampf(soldier_pos.x, 20.0, FIELD_W - 20.0), clampf(soldier_pos.y - ESCORT_ABOVE * STING_ESC_SPOT, 100.0, FIELD_H * 0.7))
 
 # THE ENTRANCE of a planet boss (every 10th stage). For BOSS_ENTER_T seconds the fight stops being
 # ordinary: the bugs on the field scatter out of her way (they come back with the rest of the wave),
@@ -12297,7 +12676,7 @@ func _boss_arrives(e: Dictionary) -> void:
 			keep.append(o)
 			continue
 		var odef: Dictionary = StageData.ENEMIES[o.type]
-		if String(odef.move) != "spore":
+		if String(odef.move) != "spore" and String(odef.move) != "clutch":   # (a Hive Mother's clutch just pops, like a spore pod: it is part of a boss, not of the wave)
 			var away: Vector2 = Vector2(-1.0 if o.pos.x < FIELD_W * 0.5 else 1.0, -0.45).normalized()
 			_boss_ghosts.append({"type": String(o.type), "pos": Vector2(o.pos), "vel": away * rng.randf_range(520.0, 700.0), "t0": time_alive, "ph": float(o.ph)})
 			if not o.has("runner") and not o.get("hatchling", false):
