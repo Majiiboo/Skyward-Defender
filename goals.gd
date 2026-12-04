@@ -106,7 +106,24 @@ static func next(save: Dictionary) -> Dictionary:
 		return st
 	if lv >= cap and Heroes.tier(h, id) < Gates.MAX_STAR:
 		return {"text": "%s: %s" % [hname, Heroes.why_not_evolve(h, id, save)], "go": ["NavGear", "gear_page", 0]}
-	return {"text": "Beat your best in Horde", "go": ["NavModes", "", 0]}
+	return endless_goal(save)
+
+# THE LINE NEVER ENDS ON A MODE THAT CANNOT GROW (LONGEVITY-MAP.md item 5, target 3; REVIEW-fz-modes.md). It used to
+# end on beating your best in Horde, a mode built from his own stage that stopped growing. Now, once the stages and
+# the hero's steps are done, it names what keeps growing: an Expedition under way or ready (the endless engine after
+# stage 60), then the next first-time prize of Boss Rush or Horde (both built at one strength for everyone now, so
+# every kit gain brings the next prize nearer; their ladders have no end), the two taking turns by day.
+# (Heat, LONGEVITY-MAP.md item 6, slots in first here once it lands.)
+static func endless_goal(save: Dictionary) -> Dictionary:
+	if not Runs.active(save).is_empty():
+		return {"text": "Your Expedition is waiting", "go": ["NavModes", "", 0]}
+	if Runs.can_start(save):
+		return {"text": "%s is open" % Runs.exp_title(Runs.open_n(save)).get_slice("  ·  ", 0), "go": ["NavModes", "", 0]}
+	var rush := BossRush.open(save)
+	var horde := Unlocks.open(save, "horde")
+	if rush and (not horde or Promotion.day() % 2 == 0):
+		return {"text": "Boss Rush: a prize at round %d" % BossRush.next_mile(save), "go": ["NavModes", "", 0]}
+	return {"text": "Horde: a prize at wave %d" % Horde.next_mile(save), "go": ["NavModes", "", 0]}
 
 # roughly how hard a hero hits on `stage`: his level, his rarity step, and the planet's weakness
 static func _punch(h: Dictionary, id: String, stage: int) -> float:
