@@ -55,14 +55,33 @@ func _pod(i: int) -> Vector2:
 func pod_screen(i: int) -> Vector2:
 	return get_global_rect().position + _pod(i)
 
+# a pod is TAPPED: picked on the lift, where it was pressed (2026-12-04: on the press, a swipe that started on the
+# base picked a pod, and a second one opened the picker over the page, so the swipe went nowhere). A drag the
+# pager or a list takes sends this control a lift far away (Gesture.cancel_press): no tap.
+var _press_pod := -1
+var _press_at := Vector2.ZERO
+
+func _pod_at(p: Vector2) -> int:
+	var k := size.x / 480.0
+	for i in pods.size():
+		if p.distance_to(_pod(i)) < maxf(40.0 * k, 30.0):
+			return i
+	return -1
+
 func _gui_input(ev: InputEvent) -> void:
-	if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
-		var k := size.x / 480.0
-		for i in pods.size():
-			if ev.position.distance_to(_pod(i)) < maxf(40.0 * k, 30.0):
-				pod_tapped.emit(i)
+	if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT:
+		var mb := ev as InputEventMouseButton
+		if mb.pressed:
+			_press_pod = _pod_at(mb.position)
+			_press_at = mb.position
+			if _press_pod >= 0:
 				accept_event()
-				return
+			return
+		var i := _press_pod
+		_press_pod = -1
+		if i >= 0 and mb.position.distance_to(_press_at) < Gesture.SLOP * 2.0 and _pod_at(mb.position) == i:
+			pod_tapped.emit(i)
+			accept_event()
 
 func _draw() -> void:
 	var k := size.x / 480.0

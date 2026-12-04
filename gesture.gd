@@ -52,8 +52,13 @@ static func owned_by(who: Object) -> bool:
 
 # the end of a touch (Motion calls it when the last finger lifts)
 static func touch_ended() -> void:
+	var o := owner()
 	_owner_id = 0
 	catching = false
+	# (phone note 2026-12-04, "the swipe sometimes freezes"): an owner still holding the touch when the last finger
+	# is up never got its lift (an event handled on the way): it lets go now, so it is never left mid-drag
+	if o != null and o.has_method("gesture_lost"):
+		o.call_deferred("gesture_lost")
 
 # the control under the finger is told the finger moved far away and lifted: a pressed button lets go without
 # firing (a KineticScroll ignores these events: Gesture.sending)
