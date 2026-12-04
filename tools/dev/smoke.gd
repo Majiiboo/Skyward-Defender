@@ -2799,24 +2799,197 @@ func _check_season() -> void:
 	s["season"]["n"] = Season.number() - 1
 	_expect(Season.tier(s) == 0 and not bool(Season.state(s).premium), "a new season starts fresh")
 
+# THE RESEARCH TREE (RESEARCH-TREE-PLAN.md sections 3, 7 and 8): node totals against Research.amount, needs that
+# exist, no loops, every node reachable, the old part's price exactly today's Lab, and old saves converted EXACTLY
+func _check_research_tree() -> void:
+	var nodes: Dictionary = ResearchTree.NODES
+	_expect(ResearchTree.ORDER.size() == nodes.size(), "tree: ORDER lists every node once (%d of %d)" % [ResearchTree.ORDER.size(), nodes.size()])
+	var steps := 0
+	var keys := 0
+	var old_n := 0
+	for id in nodes:
+		if ResearchTree.is_key(String(id)):
+			keys += 1
+		else:
+			steps += 1
+		if String(nodes[id].kind) == "old":
+			old_n += 1
+		for n in nodes[id].needs:
+			_expect(nodes.has(String(n)), "tree: %s needs %s, which does not exist" % [id, n])
+	_expect(steps == 50 and keys == 9 and old_n == 40, "tree: 50 step nodes (40 old) and 9 keystones drawn (got %d, %d, %d)" % [steps, old_n, keys])
+	# no loops, every node reachable: done in rounds from nothing, each round takes every node whose needs are done
+	var done: Array = []
+	var grew := true
+	while grew:
+		grew = false
+		for id in ResearchTree.ORDER:
+			if done.has(id):
+				continue
+			var ok := true
+			for n in nodes[id].needs:
+				ok = ok and done.has(String(n))
+			if ok:
+				done.append(id)
+				grew = true
+	_expect(done.size() == nodes.size(), "tree: every node can be reached, no loops (%d of %d)" % [done.size(), nodes.size()])
+	# each old stat: node k = amount(k) - amount(k - 1), the five add up to Lv.5
+	for pid in Research.ORDER:
+		var ids := ResearchTree.nodes_of(String(pid))
+		_expect(ids.size() == Research.MAX_LEVEL, "tree: %s has five nodes (%d)" % [pid, ids.size()])
+		var sum := 0.0
+		for k in ids.size():
+			var g := Research.node_gain(String(ids[k]))
+			_expect(is_equal_approx(float(g.amt), Research.amount(String(pid), k + 1) - Research.amount(String(pid), k)) and Research.tier(String(ids[k])) == k + 1, "tree: %s node %d gives Lv.%d of today's Lab at today's tier" % [pid, k + 1, k + 1])
+			sum += float(g.amt)
+		_expect(is_equal_approx(sum, Research.amount(String(pid), Research.MAX_LEVEL)), "tree: %s nodes add up to Lv.5 (%.3f)" % [pid, sum])
+	# the old part costs exactly today's Lab
+	var coins := 0
+	var alloy := 0
+	var cells := 0
+	var secs := 0
+	for id in nodes:
+		if String(nodes[id].kind) == "old":
+			coins += Research.node_cost(String(id))
+			alloy += int(Research.node_parts(String(id)).get("alloy", 0))
+			cells += int(Research.node_parts(String(id)).get("cell", 0))
+			secs += Research.node_time(String(id))
+	_expect(coins == 280000 and alloy == 38800 and cells == 5200, "tree: the old 40 nodes cost today's Lab: %d coins, %d Alloy, %d Cells" % [coins, alloy, cells])
+	_expect(int(Research.node_parts("A-a").get("core", 0)) == 1 and Research.tier("K3") == 4, "tree: a keystone is tier 4 and takes one Void Core")
+	# everything done (one keystone of each pick): the old stats at Lv.5, the new kinds as planned
+	var all := {"stage_unlocked": 99, "research_tree": {"done": done.filter(func(x): return not ["A-b", "B-b", "C-b"].has(x))}}
+	var rb := Research.bonus(all)
+	for pid in Research.ORDER:
+		_expect(is_equal_approx(float(rb[String(Research.PROJECTS[pid].stat)]), Research.amount(String(pid), 5)), "tree: all done = %s at Lv.5" % pid)
+	_expect(is_equal_approx(float(rb.pierce), 0.15) and is_equal_approx(float(rb.bld), 0.10) and is_equal_approx(float(rb.pulse), 0.2) and is_equal_approx(float(rb.drone_rate), 0.2) and is_equal_approx(float(rb.patrol), 0.2), "tree: the new kinds add up as planned")
+	_expect(Research.keys(all).size() == 6 and Research.all_done(Research.read(all)), "tree: six keystones in force, the tree counts as finished")
+	# OLD SAVES CONVERT EXACTLY: every level of every project, and random mixes, give the very same eight stats
+	for pid in Research.ORDER:
+		for k in range(0, Research.MAX_LEVEL + 1):
+			var sv := {"research": {"levels": {pid: k}}}
+			var b := Research.bonus(sv)
+			var ok := is_equal_approx(float(b[String(Research.PROJECTS[pid].stat)]), Research.amount(String(pid), k)) and (Research.read(sv).done as Array).size() == k
+			_expect(ok, "convert: %s Lv.%d is exactly the same" % [pid, k])
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 4122026
+	var bad := 0
+	for t in 3000:
+		var lv := {}
+		for pid in Research.ORDER:
+			lv[pid] = rng.randi_range(0, Research.MAX_LEVEL)
+		var act := ""
+		if rng.randf() < 0.3:
+			act = String(Research.ORDER[rng.randi_range(0, Research.ORDER.size() - 1)])
+		var sv := {"research": {"levels": lv, "active": act, "done_at": Research.now() + 999}}
+		var want := {}
+		var cnt := 0
+		for pid in Research.ORDER:
+			var l: int = int(lv[pid]) + (1 if pid == act else 0)   # a running project finishes, free
+			l = mini(l, Research.MAX_LEVEL)
+			cnt += l
+			var st := String(Research.PROJECTS[pid].stat)
+			want[st] = float(want.get(st, 0.0)) + Research.amount(String(pid), l)
+		var got := Research.bonus(sv)
+		var rr := Research.read(sv)
+		var same := (rr.done as Array).size() == cnt and String(rr.active) == ""
+		for st in want:
+			same = same and absf(float(got[st]) - float(want[st])) < 0.000001
+		for k in Research.NEW_STATS:
+			same = same and float(got[k]) == 0.0
+		if not same:
+			bad += 1
+	_expect(bad == 0, "convert: 3,000 random old labs give exactly the same stats (%d differ)" % bad)
+	# the keystone pick and its swap
+	var top: Array = done.filter(func(x): return not ResearchTree.is_key(String(x)))
+	var ks := {"stage_unlocked": 99, "coins": 100000, "crystals": 99999, "parts": {"alloy": 9999, "cell": 9999, "core": 0}, "research_tree": {"done": top}}
+	_expect(Research.start(ks, "A-a") == "1 Void Core needed", "keystone: without a Void Core it waits (%s)" % Research.start(ks, "A-a"))
+	ks["parts"]["core"] = 2
+	_expect(Research.start(ks, "A-a") == "" and Research.state(Research.read(ks), "A-b") == "dark", "keystone: picking Crit Arc darkens Hot Barrel")
+	_expect(Research.rush(ks) == "" and Research.collect(ks) == "A-a" and Research.start(ks, "A-b").begins_with("You picked"), "keystone: the other one of the pair cannot be researched")
+	var c0 := int(ks.coins)
+	_expect(Research.swap(ks, "A-b") == "" and int(ks.coins) == c0 - ResearchTree.SWAP_COINS and Research.keys(ks).has("A-b") and not Research.keys(ks).has("A-a"), "keystone: a swap costs %d coins and changes the pick" % ResearchTree.SWAP_COINS)
+	# the gold button follows the path
+	var pth := {"stage_unlocked": 99, "coins": 100000, "parts": {"alloy": 9999, "cell": 9999}, "research_tree": {"done": ["R", "D1"], "last": "D1"}}
+	var sug := Research.suggested(pth, Research.read(pth))
+	_expect(sug == "D2", "the gold START carries on down the path (D1 -> %s)" % sug)
+	_check_pan_zoom()
+
+# THE MAP CONTROL (pan_zoom.gd): a drag moves 1:1 after SLOP, a tap is a tap, a pinch zooms and springs back inside
+# its limits, an edge only stretches a little; touches fed straight in (the same events a phone sends)
+func _check_pan_zoom() -> void:
+	var pz := PanZoom.new()
+	root.add_child(pz)
+	pz.size = Vector2(480, 960)
+	pz.world_size = load("res://research_page.gd").world_size()   # (the Research Lab's own tree)
+	pz.show_at(Vector2(600, 900), 1.0)
+	var taps: Array = []
+	pz.tapped.connect(func(w: Vector2) -> void: taps.append(w))
+	var o0 := pz.off
+	var t := func(i: int, p: Vector2, down: bool) -> void:
+		var e := InputEventScreenTouch.new()
+		e.index = i
+		e.position = p
+		e.pressed = down
+		pz._gui_input(e)
+	var m := func(i: int, p: Vector2) -> void:
+		var e := InputEventScreenDrag.new()
+		e.index = i
+		e.position = p
+		pz._gui_input(e)
+	t.call(0, Vector2(240, 500), true)
+	for y in [520, 540, 560]:
+		m.call(0, Vector2(240, y))
+	t.call(0, Vector2(240, 560), false)
+	_expect(absf(pz.off.y - (o0.y - 50.0)) < 0.5 and taps.is_empty(), "map: a drag moves the world 1:1 after the first 10 units (%.1f -> %.1f), and is no tap" % [o0.y, pz.off.y])
+	pz.show_at(Vector2(600, 900), 1.0)
+	t.call(0, Vector2(240, 500), true)
+	m.call(0, Vector2(243, 504))
+	t.call(0, Vector2(243, 504), false)
+	_expect(taps.size() == 1 and absf(Vector2(taps[0]).distance_to(pz.to_world(Vector2(243, 504)))) < 1.0, "map: a touch that moves under 10 units is a tap, at the world point under it")
+	t.call(0, Vector2(200, 500), true)
+	t.call(1, Vector2(280, 500), true)
+	m.call(1, Vector2(360, 500))
+	_expect(pz.zoom > 1.6 and pz.zoom < 1.6 * 1.16 and taps.size() == 1, "map: a pinch past 1.6x meets resistance (%.2f), never a tap" % pz.zoom)
+	t.call(1, Vector2(360, 500), false)
+	t.call(0, Vector2(200, 500), false)
+	for i in 120:
+		UIKit.mo().step_for_test(1.0 / 60.0, 1000000 + i)
+	_expect(is_equal_approx(pz.zoom, 1.6) and taps.size() == 1, "map: let go, the zoom springs back to 1.6x (%.3f)" % pz.zoom)
+	pz.show_at(Vector2(0, 0), 1.0)
+	t.call(0, Vector2(240, 300), true)
+	for y in range(310, 700, 20):
+		m.call(0, Vector2(240, y))
+	_expect(pz.off.y < -1.0 and pz.off.y > -KineticScroll.STRETCH_MAX * 960.0, "map: past the top edge it only stretches (%.1f)" % pz.off.y)
+	t.call(0, Vector2(240, 690), false)
+	for i in 120:
+		UIKit.mo().step_for_test(1.0 / 60.0, 2000000 + i)
+	_expect(absf(pz.off.y) < 0.2, "map: let go past the edge, it springs back (%.2f)" % pz.off.y)
+	pz.show_at(Vector2(600, 900), 0.1)
+	_expect(is_equal_approx(pz.zoom, pz.min_zoom) and pz.world_size.x * pz.zoom <= 480.0 and pz.world_size.y * pz.zoom <= 960.0, "map: the overview (0.35x) shows the whole tree on a 480 x 960 screen")
+	pz.queue_free()
+
 func _check_research() -> void:
 	var s := {"stage_unlocked": 5, "coins": 100000, "crystals": 1000}
 	_expect(not Research.open(s) and not Research.idle(s), "closed before stage %d" % Research.RESEARCH_FROM)
 	s["stage_unlocked"] = 20
 	_expect(Research.idle(s) and not Research.ready(s), "open and free")
-	_expect(Research.start(s, "ammunition") == "" and int(s.coins) == 100000 - Research.cost(0), "started: the coins are spent")
+	# THE RESEARCH TREE (2026-12-04): a fresh tree has only the root open, and suggests it
+	_expect(Research.suggested(s, Research.read(s)) == "R" and Research.start(s, "ammunition") == "Locked", "a fresh tree suggests the root; the rest waits for it")
+	_expect(Research.start(s, "R") == "" and int(s.coins) == 100000 - Research.cost(0), "started: the coins are spent")
 	var r := Research.read(s)
-	_expect(Research.left_s(r) > 50 and Research.left_s(r) <= 60, "level 1 takes one minute (%d s left)" % Research.left_s(r))
-	_expect(Research.start(s, "optics") == "The lab is busy", "one project at a time")
+	_expect(Research.left_s(r) > 50 and Research.left_s(r) <= 60, "tier 1 takes one minute (%d s left)" % Research.left_s(r))
+	_expect(Research.start(s, "D1") == "The lab is busy", "one node at a time")
 	_expect(Research.collect(s) == "", "nothing to collect while it runs")
 	_expect(Research.rush_cost(r) == 2, "one minute left = 2 crystals (%d)" % Research.rush_cost(r))
 	_expect(Research.rush(s) == "" and int(s.crystals) == 998 and Research.ready(s), "hurried: ready now")
-	_expect(Research.collect(s) == "ammunition" and Research.level(Research.read(s), "ammunition") == 1 and Research.idle(s), "collected: level 1, the lab is free")
+	_expect(Research.collect(s) == "R" and Research.level(Research.read(s), "salvage") == 1 and Research.idle(s), "collected: the root is Salvage Lv.1, the lab is free")
+	_expect(is_equal_approx(float(Research.bonus(s).coins), 0.03), "the fight gets +3% coins")
+	_expect(Research.start(s, "ammunition") == "" and String(Research.read(s).active) == "D1" and Research.rush(s) == "" and Research.collect(s) == "D1", "an old project's name starts its next node (Ammunition -> D1)")
 	_expect(is_equal_approx(float(Research.bonus(s).damage), 0.02), "the fight gets +2% damage")
-	s["research"]["levels"]["ammunition"] = Research.MAX_LEVEL
-	_expect(Research.start(s, "ammunition") == "Finished", "a finished project cannot start again")
-	s["research"] = {"levels": {}, "active": "optics", "done_at": Research.now() - 5}
-	_expect(Research.ready(s), "a project whose time has passed while away is ready")
+	s["research_tree"]["done"] = ["R"] + ResearchTree.nodes_of("ammunition")
+	_expect(Research.start(s, "ammunition") == "Finished", "a finished stat cannot start again")
+	s["research_tree"] = {"done": ["R"], "active": "X1", "done_at": Research.now() - 5}
+	_expect(Research.ready(s), "a node whose time has passed while away is ready")
+	_check_research_tree()
 	# THE LAB TAKES ALLOY AND CELLS from level 2 (2026-12-02, REVIEW-materials.md)
 	var p := {"stage_unlocked": 20, "coins": 100000, "crystals": 1000, "parts": {"alloy": 50, "cell": 50},
 		"research": {"levels": {"optics": 1}, "active": "", "done_at": 0}}
@@ -5492,7 +5665,7 @@ func _check_night_round4() -> void:
 	_expect(Deals.bought(ds).size() >= 3, "round4: a clock set back must not open a second set of deals")
 	# 7. the lab: a start counts from its high-water clock; time left is never more than one level
 	var rs := {"stage_unlocked": 30, "coins": 100000, "research": {"levels": {}, "active": "", "done_at": 0, "hw": now + 7200}}
-	_expect(Research.start(rs, "optics") == "" and int(rs.research.done_at) >= now + 7200 + Research.time_s(0), "round4: a lab start must not count from a clock set back")
+	_expect(Research.start(rs, "R") == "" and int(rs.research_tree.done_at) >= now + 7200 + Research.time_s(0), "round4: a lab start must not count from a clock set back")
 	var rl := Research.read(rs)
 	_expect(Research.left_s(rl) <= Research.time_s(0), "round4: time left is never more than the whole level")
 	# 8. a number just under a million

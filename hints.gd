@@ -19,7 +19,7 @@ const HINTS := {
 	"wingmate":  {"title": "Wingmate", "text": "A second hero flies beside you and uses his move on his own."},
 	"weapon":    {"title": "Chip slots", "text": "Chips power up the weapon. More slots open as it levels."},
 	"base":      {"title": "Your base", "text": "Build up to four buildings to guard your base. More slots open as you go."},
-	"research":  {"title": "Research Lab", "text": "One project at a time. It keeps running while the game is closed."},
+	"research":  {"title": "Research Lab", "text": "One node at a time. Drag and pinch the tree; it keeps running while the game is closed."},
 	"support":   {"title": "Support drone", "text": "With a Hangar on the base, a second drone guards, heals or collects for you."},
 	# Store
 	"spin":      {"title": "Daily Spin", "text": "One free spin a day."},

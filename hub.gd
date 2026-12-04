@@ -2259,7 +2259,7 @@ func _patrol_fill() -> void:
 		var rate: Array = []
 		for k in ["coins", "alloy", "cell", "core"]:
 			if pw.has(k):
-				var per_h: float = float(pw[k]) * Patrol.WAVES_PER_HOUR
+				var per_h: float = float(pw[k]) * Patrol.WAVES_PER_HOUR * (1.0 + float(Research.bonus(save).patrol))   # (the Research Tree's Patrol nodes)
 				if per_h < 0.05:
 					continue
 				rate.append([UIKit.ic("ic_coin", "ui_coin") if k == "coins" else Parts.icon(k), (UIKit.num(roundi(per_h)) if k == "coins" else "%.1f" % per_h), UIKit.SOFT])

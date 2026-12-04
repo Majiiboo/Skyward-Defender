@@ -781,6 +781,9 @@ func _shift(seconds: float) -> void:   # time passes: every time stamp in the sa
 			sv.store_free[k] = int(sv.store_free[k]) - int(seconds)
 	if sv.get("research") is Dictionary and sv.research.has("done_at"):
 		sv.research["done_at"] = int(sv.research.done_at) - int(seconds)
+	if sv.get("research_tree") is Dictionary and sv.research_tree.has("done_at"):
+		sv.research_tree["done_at"] = int(sv.research_tree.done_at) - int(seconds)
+		sv.research_tree["hw"] = int(sv.research_tree.get("hw", 0)) - int(seconds)
 
 func _new_day() -> void:   # midnight: every day-numbered counter in the save moves back one day
 	for key in ["spin", "deals", "patrol", "forge_daily"]:
@@ -1047,9 +1050,9 @@ func _spend() -> void:
 			opts.append({"c": int(Talents.cost(Talents.next(sv)).coins), "k": "talent"})
 		if Research.idle(sv):
 			var rr := Research.read(sv)
-			for id in Research.ORDER:
-				if Research.level(rr, String(id)) < Research.MAX_LEVEL:
-					opts.append({"c": Research.cost(Research.level(rr, String(id))), "k": "research", "id": String(id)})
+			for id in ResearchTree.ORDER:   # (the Research Tree: every open node is an option, at its own price)
+				if Research.state(rr, String(id)) == "open":
+					opts.append({"c": Research.node_cost(String(id)), "k": "research", "id": String(id)})
 		var ms := Mastery.next_step(sv, _wkey())
 		if not ms.is_empty() and Mastery.kills(sv, _wkey()) >= int(ms.kills):
 			opts.append({"c": int(ms.cost), "k": "mastery"})
@@ -1478,7 +1481,7 @@ func _simulate(pf: Dictionary) -> void:
 	var h2 := Heroes.read(sv)
 	print("-- AFTER %d DAYS (%d fights): stage %d cleared, Rook Lv.%d %s, pilot Lv.%d, %s coins, %d crystals, talents %d, research levels %d" % [day_n, fights_total, int(sv.get("stage_unlocked", 1)) - 1,
 		Heroes.level(h2, "rook"), Gates.step_name(Heroes.tier(h2, "rook")), Turrets.pilot_level(int(sv.get("pilot_xp", 0))), _n(sv.get("coins", 0)), int(sv.get("crystals", 0)), Talents.count(sv),
-		Research.read(sv).levels.values().reduce(func(x, y): return x + y, 0)])
+		(Research.read(sv).done as Array).size()])
 	print("   stage 30 cleared on day %s; stage 60 on day %s; power first ran out on day %s%s" % [str(stage30) if stage30 > 0 else "- (not in %d days)" % max_days, str(stage60) if stage60 > 0 else "- (not in %d days)" % max_days,
 		str(dry_first) if dry_first > 0 else "-", " (in the very first sitting)" if first_session_dry else ""])
 	var rl: Array = []
