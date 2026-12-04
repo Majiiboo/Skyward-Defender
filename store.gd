@@ -2368,8 +2368,9 @@ func _fill_coins(crystals: int) -> void:
 		_page.add_child(wide)
 
 # Luna's coin piles (store2): three coins, a stack, a pile, a sack, by the size of the pack
+# six coin piles, one per coin pack size (Luna painted coins_5 and coins_6 on 4 Dec, so no two packs share a pile)
 static func coin_pile(coins: int) -> int:
-	return 1 + (1 if coins >= 1000 else 0) + (1 if coins >= 4000 else 0) + (1 if coins >= 15000 else 0)
+	return 1 + (1 if coins >= 1000 else 0) + (1 if coins >= 2000 else 0) + (1 if coins >= 4000 else 0) + (1 if coins >= 8000 else 0) + (1 if coins >= 15000 else 0)
 
 # Supplies > Parts / Special parts: a part (or material) a tile, `cols` across
 func _fill_part_grid(list: Array, crystals: int, cols: int) -> void:

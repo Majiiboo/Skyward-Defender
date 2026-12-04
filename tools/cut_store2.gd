@@ -8,6 +8,8 @@ extends "res://tools/cut_ui_art.gd"
 #   chest_<t>_body / _lid / _burst.webp, when they come -> icons/chest3d_<t>_body / _lid / _burst.png
 #   pack_*.webp, crystals_N.webp, coins_N.webp, ic_*.webp, when they come -> icons/<name>.png
 # Run: godot --headless --path . --script res://tools/cut_store2.gd   (then --import)
+# CAREFUL: a full run re-cuts the chests and keys too and changes them (their PNGs were tuned after); keep only the
+# pictures you meant to cut (git checkout the rest), as on 4 Dec for coins_5 / coins_6.
 
 const SRC2 := "res://art_src/store2/"
 
@@ -31,8 +33,10 @@ func _initialize() -> void:
 					piece = _lid_from_closed(piece, LID_FROM_CLOSED[k])
 				_save(_fit(piece, 256), "res://icons/chest3d_%s_%s.png" % [k, p])
 	for n in ["pack_daily", "pack_weekly", "pack_monthly", "pack_stage", "pack_starter", "crystals_1", "crystals_2", "crystals_3", "crystals_4", "crystals_5",
-		"coins_1", "coins_2", "coins_3", "coins_4", "ic_exchange", "ic_token", "ic_pity", "ic_free"]:
+		"coins_1", "coins_2", "coins_3", "coins_4", "coins_5", "coins_6", "ic_exchange", "ic_token", "ic_pity", "ic_free"]:
 		var p: String = SRC2 + n + ".webp"
+		if not FileAccess.file_exists(p):   # coins_5 / coins_6 came as PNG (4 Dec)
+			p = SRC2 + n + ".png"
 		if FileAccess.file_exists(p):
 			_save(_square(_trim(_solid(_img(p), 10.0, 26.0, 2), 2), 96 if n.begins_with("ic_") else 192), "res://icons/%s.png" % n)
 	quit()
