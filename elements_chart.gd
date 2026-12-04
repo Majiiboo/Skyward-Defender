@@ -273,7 +273,10 @@ static func show(host: Control, stage: int, tab: int = 0) -> void:
 static func _tour_targets(content: Control) -> Dictionary:
 	var out := {}
 	var list := content.find_child("ElementList", true, false)
-	if list != null:
+	var key := content.find_child("ElementKey", true, false)
+	if key != null:   # (step 1 explains the +20% / -10% line: the guide points at it, not the whole six-row list)
+		out["list"] = key
+	elif list != null:
 		out["list"] = list
 	var duty := content.find_child("DutyRow", true, false)
 	if duty != null:

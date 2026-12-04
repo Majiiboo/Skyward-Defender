@@ -5786,6 +5786,11 @@ func _dbg_weapon_el() -> void:
 	var b := find_child("ElementHere", true, false) as Button
 	if b != null:
 		b.pressed.emit()
+# capture hook: the first-time guide on his element badge (Hints.tour "hero_element"), played again
+func _dbg_hero_guide() -> void:
+	var eb := _hero_tags.get_node_or_null("HeroElement") if _hero_tags != null else null
+	if eb != null:
+		Hints.tour(self, "hero_element", {"element": eb, "pic": UIKit.element_icon(String(eb.get_meta("el", "ion")))}, true)
 
 func _dbg_loadout(i: String = "0") -> void:
 	_loadout_box(int(i))

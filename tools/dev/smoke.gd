@@ -114,6 +114,7 @@ func _initialize() -> void:
 	_check_fx6_prep()
 	await _check_ad_stand_in()   # (the tree runs by then; waits one stand-in ad, about 1.7 s)
 	await _check_motion_preview_rest()
+	await _check_sheet_opening_touch_live()
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
 
@@ -5550,3 +5551,170 @@ func _check_gameplay_polish() -> void:
 	_expect(bsrc.contains("Vector2(sin(_shake_clock * 93.0), cos(_shake_clock * 71.0)) * sk") and bsrc.find("_shake_clock += delta") < bsrc.find("\t\tdelta *= 0.2\n\tshake = maxf("), "polish: the shake is a shudder in a hitstop, not a slow sway")
 	bb.free()
 	_expect(bsrc.contains("s.vel *= pow(0.92, delta * 60.0)") and bsrc.contains("g.vel.x *= pow(0.98, delta * 60.0)") and bsrc.contains("sh.vel.x *= pow(0.985, delta * 60.0)") and not bsrc.contains("s.vel *= 0.92\n"), "polish: the fades are per second")
+
+# A DRAWER OPENED BY A PRESS SURVIVES THAT PRESS'S LIFT (drawerfix 2026-12-03, Rudy on his S25: a Base pod's
+# "choose a building" drawer went at once on a tap, and on the lift after a hold). On a phone one touch comes as the
+# mouse press Godot makes from it, THEN the screen touch itself; a drawer built by the first must not let the second
+# (or its lift) reach its dim. Real routing: the events go through the window, in the phone's order.
+func _touch_ev(p: Vector2, down: bool, mouse: bool) -> InputEvent:
+	if mouse:
+		var m := InputEventMouseButton.new()
+		m.device = InputEvent.DEVICE_ID_EMULATION
+		m.button_index = MOUSE_BUTTON_LEFT
+		m.pressed = down
+		m.button_mask = MOUSE_BUTTON_MASK_LEFT if down else 0
+		m.position = p
+		m.global_position = p
+		return m
+	var t := InputEventScreenTouch.new()
+	t.index = 0
+	t.pressed = down
+	t.position = p
+	return t
+
+func _phone_tap(vp: Viewport, p: Vector2, lift: bool = true) -> void:
+	vp.push_input(_touch_ev(p, true, true), true)
+	vp.push_input(_touch_ev(p, true, false), true)
+	if lift:
+		vp.push_input(_touch_ev(p, false, true), true)
+		vp.push_input(_touch_ev(p, false, false), true)
+
+func _check_sheet_opening_touch(host: Control) -> void:
+	var vp := host.get_viewport()
+	var opened: Array = [null]
+	var opener := Button.new()
+	opener.position = Vector2(200, 100)
+	opener.size = Vector2(80, 80)
+	host.add_child(opener)
+	opener.button_down.connect(func():   # opened ON PRESS, as a Base pod and the Loadout long-press do
+		SheetDrag.test_finger = 1        # (the finger is down: what Input says on the phone at this moment)
+		opened[0] = UIKit.sheet_frame(host)
+		SheetDrag.test_finger = -1)
+	var at := Vector2(240, 140)
+	_phone_tap(vp, at)
+	var r: Variant = opened[0]
+	_expect(r is Dictionary and not ((r as Dictionary).layer as Control).has_meta("closing"), "a drawer opened by a tap survives that tap's lift (phone order: mouse, then touch)")
+	if r is Dictionary:
+		var lay: Control = (r as Dictionary).layer
+		_expect(not ((r as Dictionary).drag as SheetDrag).born_down, "... and the touch that opened it is over once it lifted")
+		_phone_tap(vp, at)   # a NEW tap on the dim (outside the sheet): that one closes it
+		_expect(lay.has_meta("closing"), "... while a new tap outside still closes it")
+	await process_frame   # (the closed one is gone: the next tap must not land on it)
+	# a hold: the drawer shows while the finger is down and stays when it lifts
+	opened[0] = null
+	Gesture.touch_ended()
+	_phone_tap(vp, at, false)
+	r = opened[0]
+	_expect(r is Dictionary and ((r as Dictionary).drag as SheetDrag).born_down, "a drawer opened under a held finger knows that touch")
+	vp.push_input(_touch_ev(at, false, true), true)
+	vp.push_input(_touch_ev(at, false, false), true)
+	_expect(r is Dictionary and not ((r as Dictionary).layer as Control).has_meta("closing"), "... and stays when the finger lifts")
+	if r is Dictionary:
+		UIKit.close_sheet((r as Dictionary).layer)
+	Gesture.touch_ended()
+	opener.queue_free()
+
+func _check_sheet_opening_touch_live() -> void:
+	var host := Control.new()
+	host.size = Vector2(480, 960)
+	root.add_child(host)
+	await process_frame
+	await _check_sheet_opening_touch(host)
+	await process_frame
+	host.queue_free()
+	await _check_tour_box()
+
+# THE FIRST-TIME GUIDE'S BOX (drawerfix 2026-12-03, Rudy: "the box sits far away", "OK hard to find", "it stayed over
+# the elements panel until I tapped outside"): beside the control, on screen, its gold button, and a tap on the
+# ringed control itself moves it on (the control still gets the tap); a sheet opened over the page hides it at once
+func _tour_card(host: Control) -> Control:
+	var lay := Hints.tour_on(host)
+	if lay != null:
+		for c in lay.get_children():
+			if String(c.name).begins_with("TourCard"):
+				return c
+	return null
+
+func _check_tour_box() -> void:
+	var keep := Progress.read()
+	var host := Control.new()
+	host.size = Vector2(480, 960)
+	root.add_child(host)
+	var tgt := Button.new()
+	tgt.position = Vector2(180, 520)
+	tgt.size = Vector2(120, 44)
+	host.add_child(tgt)
+	var taps := [0]
+	tgt.pressed.connect(func(): taps[0] = int(taps[0]) + 1)
+	var main_btn := UIKit.gold_button("MAIN")   # the page's own main button: with the guide on, still the ONE gold one
+	main_btn.position = Vector2(20, 880)
+	main_btn.size = Vector2(440, 46)
+	host.add_child(main_btn)
+	_expect(Hints.tour(host, "hero_element", {"element": tgt}, true), "guide: it starts")
+	await process_frame
+	await process_frame
+	var lay := Hints.tour_on(host)
+	var box: Control = null
+	if lay != null:
+		for c in lay.get_children():
+			if String(c.name).begins_with("TourCard"):
+				box = c
+	_expect(box != null and box.get_meta("next_btn") is Button, "guide: the step's box has its gold button")
+	if box != null:
+		var br := box.get_global_rect()
+		var tr := tgt.get_global_rect()
+		var dist := minf(absf(br.position.y - tr.end.y), absf(tr.position.y - br.end.y))
+		_expect(not br.intersects(tr) and dist < 40.0, "guide: the box sits right beside the control (%.0f px), never on it" % dist)
+		_expect(br.position.y >= 0.0 and br.end.y <= 960.0 and br.position.x >= 0.0 and br.end.x <= 480.0, "guide: the box is on screen (%s)" % str(br))
+		_expect(Vector2(box.get_meta("tail", Vector2.ZERO)).y != 0.0, "guide: its tail points at the control")
+		var nr := (box.get_meta("next_btn") as Button).get_global_rect()
+		_expect((box.get_meta("next_btn") as Button).size.y >= 44.0 and nr.get_center().distance_to(tr.get_center()) < 220.0, "guide: its button is a finger's size and near the pointer (%s vs %s)" % [str(nr), str(tr)])
+		var golds := _gold_buttons(host).size()
+		_expect(golds == 1, "guide: the page's main button plus the guide's box give ONE gold button, not %d" % golds)
+	# a sheet opened over the page: the guide hides in that same frame
+	var sh := Control.new()
+	sh.name = "KitSheet"
+	host.add_child(sh)
+	_expect(lay != null and not lay.visible, "guide: a sheet opened over the page hides it at once")
+	sh.free()
+	await process_frame
+	_expect(lay != null and lay.visible, "guide: ... and it comes back when the sheet goes")
+	# a tap on the ringed control: the guide moves on (here: its last step, so it ends) and the control gets the tap
+	Gesture.touch_ended()
+	_phone_tap(host.get_viewport(), tgt.get_global_rect().get_center())
+	await process_frame
+	await process_frame
+	_expect(int(taps[0]) == 1 and Hints.tour_on(host) == null, "guide: a tap on the ringed control closes it, and the control still answers (%d)" % int(taps[0]))
+	# a very tall target (a whole list on a sheet, under the sheet's tabs): pointed at by its top band, the box
+	# stays inside the target's area and never climbs over the header above it
+	var tall := Control.new()
+	tall.position = Vector2(16, 300)
+	tall.size = Vector2(448, 600)
+	host.add_child(tall)
+	_expect(Hints.tour(host, "hero_element", {"element": tall}, true), "guide: it starts on a tall target")
+	await process_frame
+	await process_frame
+	var tbox := _tour_card(host)
+	if tbox != null:
+		_expect(tbox.get_global_rect().position.y >= tall.get_global_rect().position.y, "guide: on a tall target the box stays below its top (%s)" % str(tbox.get_global_rect()))
+	if Hints.tour_on(host) != null:
+		Hints.tour_on(host).free()
+		host.remove_meta("tour")
+	# a step's "tip": the forge's "What you need" row is tapped at its LEFT end (its have / need numbers sit at the right)
+	var row := Control.new()
+	row.position = Vector2(16, 400)
+	row.size = Vector2(448, 50)
+	host.add_child(row)
+	_expect(Hints.tour(host, "forge_merge", {"need": row}, true), "guide: the Forge guide starts")
+	await process_frame
+	await Hints.dbg_advance(host, 1)
+	var lay2 := Hints.tour_on(host)
+	var ptr2: Hints.TourPointer = null
+	if lay2 != null:
+		for c in lay2.get_children():
+			if c is Hints.TourPointer:
+				ptr2 = c
+	_expect(ptr2 != null and ptr2.tap_point(ptr2.aim_rect()).x < row.get_global_rect().position.x + 120.0, "guide: 'What you need' is tapped at the row's left end, the numbers stay readable")
+	host.queue_free()
+	Progress.write(keep)
+	await process_frame
