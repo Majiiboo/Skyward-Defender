@@ -75,6 +75,14 @@ static func has_art(id: String) -> bool:
 static func icon(id: String) -> Texture2D:
 	return UIKit.ic("hchip_" + id, String(def(id).get("pic", "st_atk")))
 
+# Luna's empty shield (icons/hchip_frame.png, tools/cut_hchips.gd); null = the drawn outline (gear.gd ChipTile).
+# The game tints it by rarity; the emblem sits ON its inner slot, centred at FRAME_EMBLEM_Y of its height and
+# FRAME_EMBLEM_W of its width across (the slot measured x 0.22..0.78, y 0.17..0.81; the shield narrows below)
+const FRAME_EMBLEM_Y := 0.465
+const FRAME_EMBLEM_W := 0.64
+static func frame() -> Texture2D:
+	return UIKit.ic("hchip_frame")
+
 # the hero chip's outline: a small shield (weapon chips are hexes, triangles, diamonds and circles)
 const SHIELD := [Vector2(-0.82, -0.88), Vector2(0.82, -0.88), Vector2(0.84, 0.08), Vector2(0.52, 0.62),
 	Vector2(0.0, 0.98), Vector2(-0.52, 0.62), Vector2(-0.84, 0.08)]

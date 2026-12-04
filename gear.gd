@@ -4935,6 +4935,10 @@ class ChipTile extends Button:
 		var note_h := 15.0 if note != "" else 0.0
 		var c := Vector2(size.x * 0.5, (size.y - note_h) * 0.5)
 		var r := minf(size.x, size.y - note_h) * 0.43
+		if shape == "shield" and HeroChips.frame() != null:   # every shield the same size, a note or not
+			_draw_framed(Vector2(size.x * 0.5, (size.y - 15.0) * 0.5), minf(size.x * 0.95, size.y - 15.0) * 0.43)
+			_draw_note()
+			return
 		if wire:
 			draw_line(Vector2(c.x, 0.0), Vector2(c.x, c.y - r), Color(col, 0.4 if lit else 0.18), 1.0, true)
 			c.y += 4.0
@@ -4969,6 +4973,57 @@ class ChipTile extends Button:
 			var pc := Color(col, 0.55 + 0.25 * sin(t * 3.0))
 			draw_line(c - Vector2(8, 0), c + Vector2(8, 0), pc, 2.0, true)
 			draw_line(c - Vector2(0, 8), c + Vector2(0, 8), pc, 2.0, true)
+		_draw_note()
+
+	# A HERO CHIP in Luna's shield (HeroChips.frame, tools/cut_hchips.gd): her dark metal tinted by the rarity
+	# (the tint shows on the bright rims and rivets), her emblem in full colour on the inner slot. Not owned: the
+	# shield and emblem dimmed. An open socket: the shield faint with a pulsing plus; a closed one: a padlock.
+	func _draw_framed(c: Vector2, r: float) -> void:
+		var fr: Texture2D = HeroChips.frame()
+		var fh := r * 2.25
+		var fw := fh * float(fr.get_width()) / float(fr.get_height())
+		var rect := Rect2(c - Vector2(fw, fh) * 0.5, Vector2(fw, fh))
+		var outline := PackedVector2Array()   # the shield's outline, fitted to her picture (the picked ring, the burst)
+		for p in HeroChips.SHIELD:
+			var v: Vector2 = p
+			outline.append(c + Vector2(v.x / 0.84 * fw * 0.5, (v.y - 0.05) / 0.93 * fh * 0.5))
+		if burst >= 0.0:
+			burst += get_process_delta_time() / 0.4
+			if burst < 1.0:
+				var ring := PackedVector2Array()
+				for p in outline:
+					ring.append(c + (p - c) * (1.0 + 0.5 * burst))
+				ring.append(ring[0])
+				draw_polyline(ring, Color(col.lerp(Color.WHITE, 0.4), 1.0 - burst), 2.0, true)
+			else:
+				burst = -1.0
+		var tint: Color = col.lerp(Color.WHITE, 0.2) * 1.35
+		if lit:
+			tint.a = 1.0
+		elif plus:
+			tint = Color(col.lerp(Color.WHITE, 0.3), 0.55 + 0.2 * sin(t * 3.0))
+		elif lock:
+			tint = Color(0.55, 0.6, 0.7, 0.45)
+		else:   # not owned yet: her metal darker, still in its rarity
+			tint = Color(col.lerp(Color(0.5, 0.55, 0.65), 0.35) * 0.8, 1.0)
+		draw_texture_rect(fr, rect, false, tint)
+		if picked:
+			var out := PackedVector2Array()
+			for p in outline:
+				out.append(c + (p - c) * 1.1)
+			out.append(out[0])
+			draw_polyline(out, Color(1, 1, 1, 0.9), 1.5, true)
+		var ec := c + Vector2(0.0, (HeroChips.FRAME_EMBLEM_Y - 0.5) * fh)
+		if tex != null:
+			var s := fw * HeroChips.FRAME_EMBLEM_W * (0.7 if lock else 1.0)
+			var a := 1.0 if lit else (0.8 if lock else 0.55)
+			draw_texture_rect(tex, Rect2(ec - Vector2(s, s) * 0.5, Vector2(s, s)), false, Color(1, 1, 1, a))
+		elif plus:
+			var pc := Color(col, 0.6 + 0.25 * sin(t * 3.0))
+			draw_line(ec - Vector2(8, 0), ec + Vector2(8, 0), pc, 2.0, true)
+			draw_line(ec - Vector2(0, 8), ec + Vector2(0, 8), pc, 2.0, true)
+
+	func _draw_note() -> void:
 		if note != "":
 			var f := get_theme_default_font()
 			if note_tex != null:
@@ -5236,6 +5291,25 @@ func _hero_chip_pill(id: String) -> Button:
 	UIKit.dot(b, HeroChips.can_fill(d, id))   # an open slot and a chip that could go in it
 	return b
 
+# capture hook (CAP_CALL="_dbg_hchips|<pick>|<owned,ids>"): own those chips (a test save only), fit them into his
+# open slots and open the drawer on <pick> ("-" = his slot's chip)
+func _dbg_hchips(pick: String = "-", own: String = "") -> void:
+	var d := _read()
+	if own != "":
+		var c := HeroChips.read(d)
+		for oid in own.split(",", false):
+			if not c.owned.has(oid):
+				c.owned.append(oid)
+		d["hero_chips"] = c
+		var n := HeroChips.slots(d, _view_id)
+		var i := 0
+		for oid in own.split(",", false):
+			if i < n:
+				HeroChips.fit(d, _view_id, i, oid)
+				i += 1
+		_write_data(d)
+	_hero_chip_sheet(-1, pick)
+
 # THE DRAWER: his five sockets (tap one to work on it), the thirteen chips, ONE panel of words for the tapped
 # chip, and ONE gold button (fit, take out, move here, buy). It stays open after a change, refilled in place.
 func _hero_chip_sheet(slot: int = -1, pick: String = "-", slide: bool = true) -> void:
@@ -5343,9 +5417,13 @@ func _hero_chip_sheet(slot: int = -1, pick: String = "-", slide: bool = true) ->
 	var info := PanelContainer.new()
 	info.add_theme_stylebox_override("panel", UIKit.pill(Color(UIKit.CARD_HI, 0.6), 16, Vector2(14, 10)))
 	info.custom_minimum_size = Vector2(0, 76)
+	var ih := HBoxContainer.new()   # the picked chip, large, beside its words
+	ih.add_theme_constant_override("separation", 12)
+	info.add_child(ih)
 	var iv := VBoxContainer.new()
 	iv.add_theme_constant_override("separation", 6)
-	info.add_child(iv)
+	iv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ih.add_child(iv)
 	v.add_child(info)
 	var go := UIKit.gold_button("", 15)
 	go.name = "HeroChipGo"
@@ -5359,6 +5437,17 @@ func _hero_chip_sheet(slot: int = -1, pick: String = "-", slide: bool = true) ->
 		go.disabled = true
 	else:
 		var pcol := HeroChips.color(pick)
+		if HeroChips.frame() != null:
+			var big := ChipTile.new()
+			big.name = "HeroChipBig"
+			big.custom_minimum_size = Vector2(66, 86)   # (ChipTile keeps 15 px below for a note: none here)
+			big.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			big.shape = "shield"
+			big.col = pcol
+			big.tex = HeroChips.icon(pick)
+			big.lit = HeroChips.owned(d, pick)
+			ih.add_child(big)
+			ih.move_child(big, 0)
 		var top := HBoxContainer.new()
 		top.add_theme_constant_override("separation", 8)
 		var pn := UIKit.title(HeroChips.chip_name(pick), 16, pcol.lerp(Color.WHITE, 0.4))
