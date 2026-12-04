@@ -441,6 +441,15 @@ Not taken:
 
 ## 13. Levels inside nodes (Rudy, 4 Dec 2026) — supersedes the per-tier waits
 
+**Status: BUILT (4 Dec 2026).** research.gd (WAIT_S table, node_levels, level_gains / level_cost / level_parts /
+level_time, save "lv" + "run_s"), research_page.gd (pips, "Level 2 of 3", each level's gain), research_badge.gd
+("Hot Rounds Lv.2"), smoke `_check_research_levels`. What differs from the text below:
+- **X1 and X2 (+1 crit each) have 2 levels, not 3:** three steps of at least +0.5% cannot add up to +1%. Every other
+  tier 1-3 step node has 3. A shortened node takes its row's first waits (X1: 1, 3 min; X2: 10, 15 min).
+- "Small node" = a node whose 20% level 1 would read under +0.5% (the +2% nodes: D1, D2, X3); they take 25/35/40.
+- Counts: 131 levels in the tree (one keystone of each pick); lab time 38.9 days on one bench (was 24.5).
+- A level already paid shows no price on the bench while it runs.
+
 Rudy, after playing: jumping from a 1-minute node to a 30-minute one is a shock. Each node gets a few **levels**,
 and the waits climb smoothly inside it and up the tree. Strong nodes stay a single unlock.
 

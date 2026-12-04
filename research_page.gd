@@ -486,7 +486,7 @@ func _paint_bench() -> void:
 	_bench_more.add_child(desc)
 	if n > 1:   # each level's own gain: done green, the next (or running) bright, the rest soft
 		_bench_more.add_child(_level_row(id, n, Research.levels_done(_r, id)))
-	if st != "done" and st != "dark":
+	if st != "done" and st != "dark" and st != "running" and st != "ready":   # (a running level is paid for: no price)
 		var pr := HBoxContainer.new()   # THE NEXT LEVEL's price and wait (what START takes)
 		pr.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		pr.add_theme_constant_override("separation", 12)
@@ -1099,24 +1099,24 @@ func _gain_short(id: String) -> String:
 	return Research.gain_pct(Research.level_gain(id, Research.next_level(_r, id)))
 
 # A NODE'S LEVELS as pips on the foot of its rim (plan section 13): done ones filled (the branch colour; all green
-# once the node is done), the running one fills with its timer (gold when ready), the rest dark with a faint rim
+# once the node is done), the running one fills round with its timer (gold when ready), the rest dark with a rim
 func _pips(id: String, st: String, c: Vector2, z: float, col: Color, fade: float) -> void:
 	var n := Research.node_levels(id)
 	var dn := Research.levels_done(_r, id)
-	var pr := maxf(3.4 * z, 2.2)
-	var gap := pr * 2.0 + maxf(3.0 * z, 2.0)
+	var pr := maxf(4.2 * z, 2.4)
+	var gap := pr * 2.0 + maxf(3.5 * z, 2.0)
 	var x0 := c.x - gap * float(n - 1) * 0.5
 	for i in n:
 		var pc := Vector2(x0 + gap * float(i), c.y)
 		_canvas.draw_circle(pc, pr + maxf(1.6 * z, 1.0), Color(0.01, 0.02, 0.05, 0.95 * fade))   # a dark collar: it reads on the rim
-		var ink := Color(0.55, 0.6, 0.7, 0.35)
+		var ink := Color(0.62, 0.68, 0.78, 0.45)
 		if st == "done":
 			ink = DONE_GREEN
 		elif i < dn:
 			ink = col.lerp(Color.WHITE, 0.15)
 		elif i == dn and st == "ready":
 			ink = UIKit.GOLD
-		if i == dn and st == "running":   # the running level fills from the bottom with its timer
+		if i == dn and st == "running":   # the running level fills round, clockwise, with its timer
 			_canvas.draw_circle(pc, pr, Color(0.06, 0.09, 0.15, fade))
 			var s := Research.share(_r)
 			_canvas.draw_arc(pc, pr * 0.5, -PI * 0.5, -PI * 0.5 + TAU * maxf(s, 0.05), 16, Color(UIKit.CYAN, fade), pr, true)
