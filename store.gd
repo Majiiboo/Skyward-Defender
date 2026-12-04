@@ -13,9 +13,16 @@ extends Control
 #   "Have a code?" (pop-up) - redeem codes (CODES; one use per player).
 # Every reward goes through Progress.grant. Keys are materials (materials.gd key_u / key_e).
 
+# THE COIN PACKS (Supplies > Coin packs; six sizes since 2026-12-04, were two). The rate grows a little with the size,
+# 20 coins a crystal (Deals.COIN_CR, the Pouch) up to about 24.7 (smoke: never below the table, at most a quarter
+# above it, and never lower than the smaller pack). Balance is deferred: the two old packs keep their numbers.
 const OFFERS := [
 	{"id": "coins_s", "name": "Coin Pouch", "text": "+600 coins", "price": 30, "reward": {"coins": 600}, "color": "rare"},
+	{"id": "coins_m", "name": "Coin Bag", "text": "+1,250 coins", "price": 60, "reward": {"coins": 1250}, "color": "rare"},
 	{"id": "coins_l", "name": "Coin Crate", "text": "+2,000 coins", "price": 90, "reward": {"coins": 2000}, "color": "epic"},
+	{"id": "coins_xl", "name": "Coin Chest", "text": "+4,500 coins", "price": 200, "reward": {"coins": 4500}, "color": "epic"},
+	{"id": "coins_xxl", "name": "Coin Sack", "text": "+9,600 coins", "price": 400, "reward": {"coins": 9600}, "color": "legendary"},
+	{"id": "coins_max", "name": "Coin Hoard", "text": "+18,500 coins", "price": 750, "reward": {"coins": 18500}, "color": "legendary"},
 	{"id": "speed", "name": "Speed Pack", "text": "Unlocks x2 game speed", "price": 300, "once": true, "flag": "speed_pack", "color": "legendary"},
 ]
 # the old crystal crates, kept so an old Home chest overlay and saves keep working
@@ -68,12 +75,22 @@ const REAL_MONEY := BuildInfo.REAL_PURCHASES
 # THE RATE GROWS WITH THE SIZE (2026-12-02, REVIEW-economy-2.md; smoke checks it): 61, 66, 72, 80, 90 crystals
 # a dollar, so "best value" is the best value (it was 64 a dollar, and the $0.99 pack the best at 81). The
 # one-time Starter Pack (1,500 coins = 75 crystals at Deals.COIN_CR, + 100) is about 88 a dollar.
+# SIX CRYSTAL PACKS (2026-12-04, Rudy: everything that is real money in its own tab): the standard price points
+# $0.99 .. $99.99; the $99.99 pack (10,000, 100 a dollar) is the new "best value". Each tile shows its BONUS against
+# 60 crystals a dollar (pack_bonus): none, +10%, +20%, +33%, +50%, +67%.
 const PACKS := [
 	["Starter Pack", "1,500 coins + 100 crystals", "$1.99"], ["Crystals x60", "premium currency", "$0.99"],
 	["Crystals x330", "premium currency", "$4.99"], ["Crystals x720", "premium currency", "$9.99"],
-	["Crystals x1600", "premium currency", "$19.99"], ["Crystals x4500", "best value", "$49.99"],
+	["Crystals x1600", "premium currency", "$19.99"], ["Crystals x4500", "premium currency", "$49.99"],
+	["Crystals x10000", "best value", "$99.99"],
 	["Speed Pack", "x2 game speed forever", "$2.99"],
 ]
+const PACK_BASE := 60   # crystals a (rounded-up) dollar with no bonus: the $0.99 pack
+
+# a crystal pack's bonus in percent against PACK_BASE a dollar ("$4.99" and 330 -> 10)
+static func pack_bonus(amount: int, price: String) -> int:
+	var base := ceili(float(price.trim_prefix("$"))) * PACK_BASE
+	return maxi(roundi(100.0 * (float(amount) / float(maxi(base, 1)) - 1.0)), 0)
 
 # Luna's crystal piles (store2 crystals_1..5): one crystal, a handful, a small pile, a big pile, a heap
 static func crystal_pile(n: int) -> Texture2D:
@@ -452,9 +469,7 @@ func _code_line() -> Control:
 
 # the key of tab i's scroll place (ScrollMemory): the tab and the section open in it
 func _place_key(i: int) -> String:
-	match i:
-		T_SUPPLIES:
-			return "store/%d/%d" % [i, _supply_tab]
+	match i:   # (Supplies is one page since 2026-12-04: one place, "store/2")
 		T_OFFERS:
 			return "store/%d/%d" % [i, _offers_tab]
 	return "store/%d" % i
@@ -1927,58 +1942,42 @@ func _fill_shop_clean() -> void:
 		g.add_child(b)
 		n += 1
 
-# Crystals: the Starter Pack as one wide card, then the packs three across (real money: later)
+# Crystals (real money; only while BuildInfo.REAL_PURCHASES): the Starter Pack as one wide card, the six crystal packs
+# three across (each with its bonus), the Speed Pack as one wide card. A tap is the stand-in until billing.
 func _fill_crystals_clean() -> void:
 	if not REAL_MONEY:
 		return   # no tiles with prices nobody can pay (BuildInfo.REAL_PURCHASES)
 	var soon := func(): _toast("Opens with the Google Play release")
 	var g: GridContainer = null
 	var n := 0
+	var speed_row: Array = []
 	for p in PACKS:
 		var name: String = p[0]
 		if name.begins_with("Starter"):
-			var wide := _square()
-			wide.custom_minimum_size = Vector2(0, 124)
-			var h := HBoxContainer.new()
-			h.set_anchors_preset(Control.PRESET_FULL_RECT)
-			h.offset_left = 14.0
-			h.offset_right = -14.0
-			h.offset_top = 10.0
-			h.offset_bottom = -10.0
-			h.add_theme_constant_override("separation", 12)
-			h.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			var pic := _floating(UIKit.ic(Rewards.pack_pic("starter"), "starter"), 96.0, 0.0)
-			pic.custom_minimum_size = Vector2(104, 96)
-			h.add_child(pic)
-			var tv := VBoxContainer.new()
-			tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			tv.alignment = BoxContainer.ALIGNMENT_CENTER
-			tv.add_theme_constant_override("separation", 6)
-			tv.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			tv.add_child(UIKit.title(name, 20, UIKit.TEXT))
-			var rr := _reward_row({"coins": 1500, "crystals": 100})
-			rr.alignment = BoxContainer.ALIGNMENT_BEGIN
-			tv.add_child(rr)
-			h.add_child(tv)
-			var price := _state_pill(String(p[2]), "plain", null, UIKit.TEXT)
-			price.custom_minimum_size = Vector2(84, 40)
-			price.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-			h.add_child(price)
-			wide.add_child(h)
+			var wide := _wide_card(UIKit.ic(Rewards.pack_pic("starter"), "starter"), name, _reward_row({"coins": 1500, "crystals": 100}), _state_pill(String(p[2]), "plain", null, UIKit.TEXT))
 			wide.pressed.connect(soon)
 			_page.add_child(wide)
+			continue
+		if name.begins_with("Speed"):   # (after the crystal packs)
+			speed_row = p
 			continue
 		if g == null:
 			g = _wide_grid()
 			g.columns = 3
 			g.add_theme_constant_override("h_separation", 10)
-		var speed := name.begins_with("Speed")
-		var amount := int(name.get_slice("x", 1)) if name.contains("x") else 0
-		var b := _item_square(UIKit.ic("ic_energy", "ui_energy") if speed else crystal_pile(amount), "Speed" if speed else ("Best" if String(p[1]).begins_with("best") else ""),
-			"x2" if speed else "x" + str(amount), _state_pill(String(p[2]), "plain", null, UIKit.TEXT), null, 168.0, 72.0, n * 0.3)
+		var amount := int(name.get_slice("x", 1))
+		var bonus := pack_bonus(amount, String(p[2]))
+		var extra: Control = null
+		if bonus > 0:
+			extra = UIKit.label("+%d%% bonus" % bonus, 12, UIKit.GOLD, HORIZONTAL_ALIGNMENT_CENTER)
+		var b := _item_square(crystal_pile(amount), "Best" if String(p[1]).begins_with("best") else "", UIKit.num(amount), _state_pill(String(p[2]), "plain", null, UIKit.TEXT), extra, 176.0, 66.0, n * 0.25)
 		b.pressed.connect(soon)
 		g.add_child(b)
 		n += 1
+	if not speed_row.is_empty():
+		var sw := _wide_card(UIKit.ic("ic_energy", "ui_energy"), String(speed_row[0]), _small("x2 game speed, forever"), _state_pill(String(speed_row[2]), "plain", null, UIKit.TEXT))
+		sw.pressed.connect(soon)
+		_page.add_child(sw)
 	_page.add_child(_small("Opens with the Google Play release"))
 
 func _fill_exchange_clean() -> void:
@@ -2174,15 +2173,16 @@ func _dbg_chest(t) -> void:
 # The top tabs (2026-12-04, TAB_NAMES; until then three: Store with everything below the pods, Offers, Event):
 #   STORE     the daily gift, the three pods as WIDE cards (picture left, what it is and how far to the
 #             pity item right, its button under), "Have a code?" last.
-#   OFFERS    Daily (today's deals, the daily pack, the Daily Spin) | Weekly | Monthly |
+#   OFFERS    Daily (the daily pack, the Daily Spin) | Weekly | Monthly |
 #             Stage (StageOffers, real money only: one bundle per fifth stage cleared, a missed one waits here).
-#   SUPPLIES  Coins | Parts | Special, for crystals.
+#   SUPPLIES  ONE scrolling page (2026-12-04): Daily sale | Coin packs | Parts | Special parts (_fill_supplies).
 #   LOOKS     hero skins and colourways, for crystals (a tile opens the hero's Looks drawer).
-#   CRYSTALS  real-money crystal packs (only while BuildInfo.REAL_PURCHASES).
+#   CRYSTALS  everything bought with real money: the Starter Pack, six crystal packs, the Speed Pack (only while
+#             BuildInfo.REAL_PURCHASES; stage offers stay under Offers > Stage).
 #   EVENT     the event store: tokens from the weekly event traded for items (Events.SHOP).
 var _offers_tab := 0
 var _supply_tab := 0
-var _supply_kind := ""   # a Supplies sub-tab asked for by name ("supply_kind" root meta), applied once
+var _supply_kind := ""   # a Supplies section asked for by name ("supply_kind" root meta: SUPPLY_KINDS), scrolled to once
 
 func _fill_main() -> void:
 	_gold_pod = false   # a pod whose FREE is ready takes the gold ahead of the gift and the 30-day prize above it
@@ -2198,62 +2198,222 @@ func _fill_main() -> void:
 	for tier in CHEST_ORDER:
 		_page.add_child(_chest_card(String(tier), mats))
 
-# ---- SUPPLIES (its own top tab since 2026-12-04; it was the bottom of the Store tab): sub-tabs Coins / Parts / Special
+# ---- SUPPLIES: ONE SCROLLING PAGE (Rudy 2026-12-04: no sub-menus). In this order, each under a small header:
+#   Daily sale     today's deals (Deals: three a day by the date, the same on every phone, each once a day, a third
+#                  to a half off, in coins or crystals; they were under Offers > Daily until 2026-12-04), with the
+#                  time to the next sale day
+#   Coin packs     six coin packs and the Speed Pack, for crystals (OFFERS)
+#   Parts          the part list (PART_DEALS), once the Workshop is open
+#   Special parts  the essence and the material lines (SPECIALTY)
+# A link asks for a section by name ("supply_kind" root meta: SUPPLY_KINDS; sources.gd's Go button) or by its place
+# among the sections shown ("supply_tab", captures): the page then opens scrolled to that section's header.
+const SUPPLY_KINDS := ["Sale", "Coins", "Parts", "Special"]
+var _supply_heads := {}   # section name -> its header on the page (where a link scrolls to)
+var _sale_day := -1       # the sale day the page shows (a new day refills it)
+
 func _fill_supplies() -> void:
-	var names: Array = ["Coins", "Special"]   # (no Keycards tab: no keycard is sold, KEY_DEALS)
-	var lists: Array = [[], SPECIALTY]
-	if Unlocks.open(d, "workshop"):   # parts once the Workshop is open
-		names.insert(1, "Parts")
-		lists.insert(1, PART_DEALS)
-	if _supply_kind != "":   # a link asked for a section by name (the index moves when Parts is hidden)
-		_supply_tab = maxi(names.find(_supply_kind), 0)
-		_supply_kind = ""
-	_supply_tab = clampi(_supply_tab, 0, names.size() - 1)
-	var srow := UIKit.sub_tabs(names, _supply_tab, func(i): var sd := signi(i - _supply_tab); _supply_tab = i; _fill("sub", sd))
-	_page.add_child(srow)
-	if names.has("Parts"):   # a section that has just appeared: NEW until it is opened
-		_new_here("parts", UIKit.tab_button(srow, names.find("Parts")))
-	if String(names[_supply_tab]) == "Parts":
-		_seen_here("parts")
+	_supply_heads = {}
 	var crystals := int(d.get("crystals", 0))
-	if _supply_tab == 0:
-		_fill_coins(crystals)
+	if Deals.open(d):
+		var clock := UIKit.label("", 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_RIGHT)
+		clock.name = "SaleClock"
+		clock.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		var sh := _supply_head("Sale", "Daily sale", clock)
+		_new_here("deals", sh, true)
+		_sale_tick(clock)
+		_fill_sale()
+	_supply_head("Coins", "Coin packs")
+	_fill_coins(crystals)
+	if Unlocks.open(d, "workshop"):   # parts once the Workshop is open
+		var ph := _supply_head("Parts", "Parts")
+		_new_here("parts", ph, true)
+		_fill_part_grid(PART_DEALS, crystals, 3)
+	_supply_head("Special", "Special parts")
+	_fill_part_grid(SPECIALTY, crystals, 2)   # (four: two by two, no lone tile)
+	# a link asked for a section: open there (by name, or by its place among the sections shown)
+	var want := ""
+	if _supply_kind != "":
+		want = _supply_kind
+	elif _supply_tab > 0:
+		var shown: Array = SUPPLY_KINDS.filter(func(k): return _supply_heads.has(k))
+		want = String(shown[clampi(_supply_tab, 0, shown.size() - 1)])
+	_supply_kind = ""
+	_supply_tab = 0
+	if want != "" and _supply_heads.has(want):
+		_scroll_to_section(want)
+
+# a section's header (UIKit.header), remembered by name; `right` sits at its right end (the sale clock)
+func _supply_head(key: String, text: String, right: Control = null) -> Control:
+	var h := UIKit.header(text)
+	h.name = "Head" + key
+	if right != null:
+		h.add_child(right)
+	_page.add_child(h)
+	_supply_heads[key] = h
+	return h
+
+# open the Supplies list at a section's header (once it is laid out)
+func _scroll_to_section(key: String) -> void:
+	var h: Control = _supply_heads.get(key, null)
+	var ks := KineticScroll.of(_tab_pages[T_SUPPLIES])
+	if h == null or ks == null:
 		return
+	for i in 3:   # (the page sorts its rows first)
+		await get_tree().process_frame
+	if is_instance_valid(h) and is_instance_valid(ks):
+		ks.scroll_to(maxf(h.position.y - 4.0, 0.0), false)
+
+# seconds to the next sale day (Deals.day: a UTC day)
+static func sale_left_s() -> int:
+	return DAY_S - int(Time.get_unix_time_from_system()) % DAY_S
+
+# the sale clock ("New in 5h 12m"), ticking while the page is open; a new sale day refills the page
+func _sale_tick(clock: Label) -> void:
+	_sale_day = Deals.day()
+	clock.text = "New in " + left_text(sale_left_s())
+	var t := Timer.new()
+	t.wait_time = 20.0
+	t.autostart = true
+	clock.add_child(t)
+	t.timeout.connect(func():
+		if Deals.day() != _sale_day:
+			d = Progress.read()
+			_prep_tab(T_SUPPLIES, false)   # today's three are new: the page refills in place
+			return
+		clock.text = "New in " + left_text(sale_left_s()))
+
+# Supplies > Daily sale: today's three deals (Deals), three across
+func _fill_sale() -> void:
+	var dg := _wide_grid()
+	dg.columns = 3
+	dg.add_theme_constant_override("h_separation", 10)
+	var di := 0
+	for deal in Deals.today():
+		var dl: Dictionary = deal
+		var gone: bool = Deals.bought(d).has(String(dl.id))
+		var can: bool = Deals.why_not(d, dl) == ""
+		var shut: bool = not gone and Deals.locked(d, dl) != ""   # Season XP while the season track is shut or full (Deals.locked)
+		var cur_icon: Texture2D = UIKit.ic("ic_crystal", "ui_crystal") if String(dl.cur) == "crystals" else UIKit.ic("ic_coin", "ui_coin")
+		var dstate: PanelContainer
+		if gone:
+			dstate = _state_pill("Bought", "plain", null, UIKit.SOFT)
+		elif shut:   # the locked state (a padlock and the stage), not a red price money cannot fix
+			var season_on := Season.open(d)
+			dstate = _state_pill("Track full" if season_on else "Stage %d" % Season.SEASON_FROM, "plain", null if season_on else UIKit.ic("ui_padlock"), UIKit.SOFT)
+		else:
+			dstate = _state_pill(UIKit.num(int(dl.cost)), "plain", cur_icon, UIKit.TEXT if can else Color(1.0, 0.55, 0.55))
+		var dsq := _item_square(UIKit.ic(String(dl.icon), "ic_gift"), String(dl.name), "", dstate, _sale_tag(dl), 196.0, 62.0, di * 0.3, gone or shut)
+		dsq.pressed.connect(func():
+			d = Progress.read()
+			var why := Deals.buy(d, String(dl.id))
+			if why != "":
+				_toast(why)
+				return
+			Progress.write(d)
+			Sfx.play("buy")
+			Rewards.small(self, get_local_mouse_position(), dl.give)   # SMALL: flies to the counters
+			_fill())
+		dg.add_child(dsq)
+		di += 1
+
+# a sale tile's middle line: the discount as a small gold chip and the old price struck through in words ("was 54")
+func _sale_tag(dl: Dictionary) -> HBoxContainer:
+	var h := HBoxContainer.new()
+	h.alignment = BoxContainer.ALIGNMENT_CENTER
+	h.add_theme_constant_override("separation", 6)
+	var off := UIKit.chip("-%d%%" % Deals.off_percent(dl), UIKit.GOLD)
+	off.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	h.add_child(off)
+	h.add_child(UIKit.label("was %s" % UIKit.num(int(dl.was)), 11, UIKit.MUTED))
+	return h
+
+# Supplies > Coin packs: six coin packs three across (crystals), then the Speed Pack as one wide card
+func _fill_coins(crystals: int) -> void:
+	var cg := _wide_grid()
+	cg.columns = 3
+	cg.add_theme_constant_override("h_separation", 10)
+	var n := 0
+	for o in OFFERS:
+		var oo: Dictionary = o
+		if String(oo.id) == "speed":
+			continue
+		var oc: int = int(Dictionary(oo.get("reward", {})).get("coins", 0))
+		var b := _item_square(UIKit.ic("coins_%d" % coin_pile(oc), "ic_coin"), "", "+" + UIKit.num(oc), _price_pill(int(oo.price), crystals >= int(oo.price)),
+			_small(String(oo.name)), 176.0, 62.0, n * 0.25)
+		b.pressed.connect(func(): _buy(oo))
+		cg.add_child(b)
+		n += 1
+	for o in OFFERS:
+		var sp: Dictionary = o
+		if String(sp.id) != "speed":
+			continue
+		var owned: bool = bool(d.get(String(sp.get("flag", "")), false))
+		var state := _state_pill("Owned", "plain", null, UIKit.SOFT) if owned else _price_pill(int(sp.price), crystals >= int(sp.price))
+		var wide := _wide_card(UIKit.ic("ic_energy", "ui_energy"), String(sp.name), _small("x2 game speed, forever"), state)
+		if owned:
+			wide.disabled = true
+		else:
+			wide.pressed.connect(func(): _buy(sp))
+		_page.add_child(wide)
+
+# Luna's coin piles (store2): three coins, a stack, a pile, a sack, by the size of the pack
+static func coin_pile(coins: int) -> int:
+	return 1 + (1 if coins >= 1000 else 0) + (1 if coins >= 4000 else 0) + (1 if coins >= 15000 else 0)
+
+# Supplies > Parts / Special parts: a part (or material) a tile, `cols` across
+func _fill_part_grid(list: Array, crystals: int, cols: int) -> void:
 	var sg := _wide_grid()
-	sg.columns = 3
+	sg.columns = cols
+	sg.add_theme_constant_override("h_separation", 10)
 	var have := Parts.read(d)
 	var m := 0
-	for item in lists[_supply_tab]:
+	for item in list:
 		var deal: Dictionary = item
 		var resolved := resolve(d, {String(deal.kind): int(deal.n)})
 		var real: String = resolved.keys()[0]
 		var price: int = int(deal.n) * int(Parts.kind(real).crystals)
 		# a small picture: these icons are 96 px, blown up they went soft (the "blurry key")
 		var sb := _item_square(_reward_icon(real), String(Parts.kind(real).name).trim_suffix(" Keycard"), "x%d" % int(deal.n),
-			_price_pill(price, crystals >= price or DevTools.on), _small("Have %d" % int(have.get(real, 0))), 176.0, 60.0, m * 0.3)
+			_price_pill(price, crystals >= price or DevTools.on), _small("Have %d" % int(have.get(real, 0))), 176.0, 60.0, m * 0.25)
 		sb.pressed.connect(func(): _buy_kind(deal))
 		sg.add_child(sb)
 		m += 1
 
-# Supplies > Coins: the coin packs and the Speed Pack, for crystals
-func _fill_coins(crystals: int) -> void:
-	var cg := _wide_grid()
-	var n := 0
-	for o in OFFERS:
-		var oo: Dictionary = o
-		var owned: bool = oo.get("once", false) and bool(d.get(oo.get("flag", ""), false))
-		var speed: bool = String(oo.id) == "speed"
-		var oc: int = int(Dictionary(oo.get("reward", {})).get("coins", 0))
-		var pile: int = 1 + (1 if oc >= 1000 else 0) + (1 if oc >= 3000 else 0) + (1 if oc >= 10000 else 0)
-		var state := _state_pill("Owned", "plain", null, UIKit.SOFT) if owned else _price_pill(int(oo.price), crystals >= int(oo.price))
-		var b := _item_square(UIKit.ic("ic_energy", "ui_energy") if speed else UIKit.ic("coins_%d" % pile, "ic_coin"), String(oo.name),
-			"x2" if speed else "+" + UIKit.num(oc), state, _small("Game speed, forever") if speed else null, 196.0, 88.0, n * 0.4)
-		if owned:
-			b.disabled = true
-		else:
-			b.pressed.connect(func(): _buy(oo))
-		cg.add_child(b)
-		n += 1
+# one wide card: the picture left, the name and a line under it, the state pill (price) right. The whole card is the
+# button (the Starter and Speed Packs: the Speed Pack in Supplies, both in Crystals).
+func _wide_card(tex: Texture2D, title_text: String, line: Control, state: Control) -> Button:
+	var wide := _square()
+	wide.custom_minimum_size = Vector2(0, 112)
+	var h := HBoxContainer.new()
+	h.set_anchors_preset(Control.PRESET_FULL_RECT)
+	h.offset_left = 14.0
+	h.offset_right = -14.0
+	h.offset_top = 10.0
+	h.offset_bottom = -10.0
+	h.add_theme_constant_override("separation", 12)
+	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var pic := _floating(tex, 88.0, 0.0)
+	pic.custom_minimum_size = Vector2(96, 88)
+	h.add_child(pic)
+	var tv := VBoxContainer.new()
+	tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tv.alignment = BoxContainer.ALIGNMENT_CENTER
+	tv.add_theme_constant_override("separation", 6)
+	tv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tv.add_child(UIKit.title(title_text, 20, UIKit.TEXT))
+	if line != null:
+		line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		if line is Label:
+			(line as Label).horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		elif line is BoxContainer:
+			(line as BoxContainer).alignment = BoxContainer.ALIGNMENT_BEGIN
+		tv.add_child(line)
+	h.add_child(tv)
+	state.custom_minimum_size = Vector2(92, 40)
+	state.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	h.add_child(state)
+	wide.add_child(h)
+	return wide
 
 # a chest as one wide card: the picture left; right its name, your keys, the bar to the pity
 # item and ONE button (FREE, a key, or the crystal price). Tap the card for x10 and the odds.
@@ -2433,39 +2593,7 @@ func _fill_offers2() -> void:
 				g.add_child(sq)
 				_new_here("spin", sq)
 				sq.pressed.connect(func(): _seen_here("spin"))
-			if Deals.open(d):
-				var dh := UIKit.header("Today's deals")
-				_page.add_child(dh)
-				_new_here("deals", dh, true)
-				var dg := _wide_grid()
-				var di := 0
-				for deal in Deals.today():
-					var dl: Dictionary = deal
-					var gone: bool = Deals.bought(d).has(String(dl.id))
-					var can: bool = Deals.why_not(d, dl) == ""
-					var shut: bool = not gone and Deals.locked(d, dl) != ""   # Season XP while the season track is shut or full (Deals.locked)
-					var cur_icon: Texture2D = UIKit.ic("ic_crystal", "ui_crystal") if String(dl.cur) == "crystals" else UIKit.ic("ic_coin", "ui_coin")
-					var dstate: PanelContainer
-					if gone:
-						dstate = _state_pill("Bought", "plain", null, UIKit.SOFT)
-					elif shut:   # the locked state (a padlock and the stage), not a red price money cannot fix
-						var season_on := Season.open(d)
-						dstate = _state_pill("Track full" if season_on else "Stage %d" % Season.SEASON_FROM, "plain", null if season_on else UIKit.ic("ui_padlock"), UIKit.SOFT)
-					else:
-						dstate = _state_pill(UIKit.num(int(dl.cost)), "plain", cur_icon, UIKit.TEXT if can else Color(1.0, 0.55, 0.55))
-					var dsq := _item_square(UIKit.ic(String(dl.icon), "ic_gift"), String(dl.name), "-%d%%" % Deals.off_percent(dl), dstate, _small("Was %s" % UIKit.num(int(dl.was))), 196.0, 80.0, di * 0.4, gone or shut)
-					dsq.pressed.connect(func():
-						d = Progress.read()
-						var why := Deals.buy(d, String(dl.id))
-						if why != "":
-							_toast(why)
-							return
-						Progress.write(d)
-						Sfx.play("buy")
-						Rewards.small(self, get_local_mouse_position(), dl.give)   # SMALL: flies to the counters
-						_fill())
-					dg.add_child(dsq)
-					di += 1
+			# (Today's deals moved to Supplies > Daily sale, 2026-12-04: one place for every sale)
 		1:
 			var g := _wide_grid()
 			g.add_child(_pack_square(PACKS_FREE[1], 0))

@@ -32,6 +32,9 @@ const GO_MODES := {"tab": "NavModes"}
 const GO_PODS := {"tab": "NavStore", "meta": {"store_tab": 0}}
 const GO_OFFERS := {"tab": "NavStore", "meta": {"store_tab": 1}}
 const GO_SUPPLIES := {"tab": "NavStore", "meta": {"store_tab": 2}}   # Store > Supplies (store.gd TAB_NAMES, 2026-12-04)
+# a Supplies section: the one Supplies page opens scrolled to it (store.gd SUPPLY_KINDS, 2026-12-04)
+const GO_SALE := {"tab": "NavStore", "meta": {"store_tab": 2, "supply_kind": "Sale"}}
+const GO_COINS := {"tab": "NavStore", "meta": {"store_tab": 2, "supply_kind": "Coins"}}
 const GO_EVENT := {"tab": "NavStore", "meta": {"store_tab": 5}}
 const GO_QUESTS := {"tab": "NavQuests"}
 const GO_HERO := {"tab": "NavGear", "meta": {"gear_page": 0}}
@@ -378,7 +381,7 @@ static func _build(id: String) -> Array:
 		if _in(dl.give, id) > 0 and not deal_cur.has(String(dl.cur)):
 			deal_cur.append(String(dl.cur))
 	if not deal_cur.is_empty():
-		add.call("Today's deals, some days", GO_OFFERS)
+		add.call("Store, Supplies: the daily sale, some days", GO_SALE)
 	var offers: Array = []
 	for k in range(1, StageData.MAX_STAGE / StageOffers.EVERY + 1):
 		offers.append(StageOffers.offer(k * StageOffers.EVERY).reward)
@@ -389,9 +392,9 @@ static func _build(id: String) -> Array:
 		if o.has("reward") and _in(o.reward, id) > 0 and id == "coins":
 			sold = true
 	if sold:
-		add.call("Store, Supplies: coin packs for crystals", GO_SUPPLIES)
+		add.call("Store, Supplies: coin packs for crystals", GO_COINS)
 		sold = false
-	var sub := ""   # the Supplies sub-tab that sells it, by name (store.gd _fill_supplies: Coins / Parts / Special)
+	var sub := ""   # the Supplies section that sells it, by name (store.gd SUPPLY_KINDS: the page scrolls to it)
 	for gi in 3:
 		var group: Array = [store.PART_DEALS, store.KEY_DEALS, store.SPECIALTY][gi]
 		for it in group:

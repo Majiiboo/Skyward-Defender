@@ -23,7 +23,7 @@ const HINTS := {
 	"support":   {"title": "Support drone", "text": "With a Hangar on the base, a second drone guards, heals or collects for you."},
 	# Store
 	"spin":      {"title": "Daily Spin", "text": "One free spin a day."},
-	"deals":     {"title": "Today's deals", "text": "Three fresh deals every day."},
+	"deals":     {"title": "Daily sale", "text": "Three deals a day, in Supplies."},
 	# Modes
 	"daily":     {"title": "Today's Mission", "text": "A new twist every day. Keep the streak."},
 	"event":     {"title": "Weekly event", "text": "A themed week. Every fight earns rewards."},

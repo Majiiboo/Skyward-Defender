@@ -121,6 +121,7 @@ func _initialize() -> void:
 	await _check_ad_stand_in()   # (the tree runs by then; waits one stand-in ad, about 1.7 s)
 	await _check_motion_preview_rest()
 	await _check_sheet_opening_touch_live()
+	await _check_supplies_page()   # (the one Supplies page: waits for the Store page to build)
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
 
@@ -6746,6 +6747,67 @@ func _check_hero_chip_drawer() -> void:
 	await process_frame
 	_expect(Array(HeroChips.fitted(Progress.read(), "rook")) == ["keen", "heavy", "", "", ""], "hero chip drawer: fitted into slot 2")
 	gp.queue_free()
+	await process_frame
+	Progress.write(keep)
+
+# SUPPLIES, ONE PAGE (Rudy 2026-12-04): no sub-menus; Daily sale, Coin packs, Parts, Special parts in that order; six
+# coin packs whose rate never drops with the size; six real-money crystal packs at the standard prices with a growing
+# bonus; today's deals live in Supplies only (not twice); a link by section name opens the page at that section
+func _check_supplies_page() -> void:
+	var keep := Progress.read()
+	var STORE = load("res://store.gd")
+	var coin_rates: Array = []
+	for o in STORE.OFFERS:
+		if Dictionary(o.get("reward", {})).has("coins"):
+			coin_rates.append(float(o.reward.coins) / float(o.price))
+	var rising := true
+	for i in range(1, coin_rates.size()):
+		rising = rising and float(coin_rates[i]) >= float(coin_rates[i - 1])
+	_expect(coin_rates.size() == 6 and rising, "Supplies: six coin packs, the rate never lower than the smaller pack's (%s)" % str(coin_rates.map(func(r): return snappedf(float(r), 0.1))))
+	var prices: Array = []
+	var bonuses: Array = []
+	for pk in STORE.PACKS:
+		if String(pk[0]).begins_with("Crystals x"):
+			prices.append(String(pk[2]))
+			bonuses.append(int(STORE.pack_bonus(int(String(pk[0]).get_slice("x", 1)), String(pk[2]))))
+	var b_up := true
+	for i in range(1, bonuses.size()):
+		b_up = b_up and int(bonuses[i]) > int(bonuses[i - 1])
+	_expect(prices == ["$0.99", "$4.99", "$9.99", "$19.99", "$49.99", "$99.99"] and b_up and int(bonuses[0]) == 0, "Crystals: six packs at the standard prices, the bonus growing with the size (%s)" % str(bonuses))
+	var s := {"stage_unlocked": 27, "selected_stage": 26, "coins": 5000, "crystals": 500, "hints_on": false, "tips": ["calendar"],
+		"attend": {"day": 4, "last": Progress.today()}, "month": {"n": 13, "owed": []}, "store_free": {"chest_u": int(STORE.now_s())}}
+	Progress.write(s)
+	root.set_meta("store_tab", 2)
+	root.set_meta("supply_kind", "Special")
+	var st: Control = (load("res://store.tscn") as PackedScene).instantiate()
+	root.add_child(st)
+	for i in 6:
+		await process_frame
+	var page: VBoxContainer = st.get("_page")
+	var heads: Array = []
+	for c in page.get_children():
+		if String(c.name).begins_with("Head"):
+			heads.append(String(c.name))
+	_expect(heads == ["HeadSale", "HeadCoins", "HeadParts", "HeadSpecial"], "Supplies: one page, Daily sale, Coin packs, Parts, Special parts in order (%s)" % str(heads))
+	var clock := page.find_child("SaleClock", true, false) as Label
+	_expect(clock != null and clock.text.begins_with("New in "), "Supplies: the daily sale says when the next one comes")
+	var ks := KineticScroll.of(page)
+	var sp := page.get_node_or_null("HeadSpecial") as Control
+	var at_special: bool = ks != null and sp != null and (absf(ks.scroll_y - (sp.position.y - 4.0)) < 2.0 or ks.scroll_y >= ks.max_scroll() - 1.0) and ks.scroll_y > 0.0
+	_expect(at_special, "Supplies: a link to Special parts opens the page there (at %.0f, header at %.0f)" % [ks.scroll_y if ks != null else -1.0, sp.position.y if sp != null else -1.0])
+	_expect(_gold_buttons(page).size() <= 1, "Supplies: at most one gold thing")
+	var coins0 := int(Progress.read().get("coins", 0))
+	await st.call("_buy", STORE.OFFERS[1])
+	_expect(int(Progress.read().get("coins", 0)) == coins0 + int(STORE.OFFERS[1].reward.coins) and int(Progress.read().get("crystals", 0)) == 500 - int(STORE.OFFERS[1].price), "Supplies: a coin pack buys for its crystals")
+	# the Offers page no longer shows today's deals (one place for every sale)
+	var offers: VBoxContainer = st.get("_tab_pages")[1]
+	st.call("_prep_tab", 1, true)
+	await process_frame
+	var dupe := false
+	for l in offers.find_children("*", "Label", true, false):
+		dupe = dupe or String((l as Label).text).contains("Today's deals")
+	_expect(not dupe, "Offers: today's deals are not shown twice")
+	st.queue_free()
 	await process_frame
 	Progress.write(keep)
 
