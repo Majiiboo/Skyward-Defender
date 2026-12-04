@@ -2,6 +2,18 @@
 
 Date: 3 December 2026. This is a plan only. Nothing in the game has changed yet.
 
+> **Note (3 Dec, later): partly superseded by HERO-PROGRESSION-PLAN.md.** Where the two differ, that plan wins:
+>
+> | This plan | Now (HERO-PROGRESSION-PLAN.md) |
+> |---|---|
+> | Fold each three-step line into one scrap | **Dropped.** The part lines are kept, three tiers each. |
+> | Coins first, scrap from the later levels | **Changed:** parts start from about level 5 on every line. |
+> | Hero Scrap | **Replaced** by a new hero line: Suit Patch, Servo Joint, Hero Core. |
+> | Scrap exchange in the Forge | Kept in a new shape: Alloy makes tier-1 parts, with daily limits. |
+>
+> Rudy approved this plan's other picks (every mode a "home" part, more variety in how things are earned;
+> building levels 11-15, drone parts and guild donations stay ideas for later).
+
 ## The short version
 
 - The game already has half of what you asked for. It just has the wrong names and too many small items.
