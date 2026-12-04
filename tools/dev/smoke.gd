@@ -1514,7 +1514,7 @@ func _check_materials() -> void:
 	Progress.grant(s, {"materials": {"rotor": 2}, "gyro": 1})
 	_expect(int(Materials.read(s).rotor) == 2 and int(Materials.read(s).gyro) == 1, "rewards grant materials, as a block or at the top level")
 	_expect(int(s.parts.get("alloy", 0)) == 0 and not s.parts.has("rotor") and not s.parts.has("gyro"), "materials never land in the parts block")
-	_expect(Materials.weapon_need(14, "solar").is_empty() and Materials.weapon_need(25, "solar").has("ess_solar"), "weapon levels ask for the line from Lv.15 and an essence from 25")
+	_expect(Materials.weapon_need(4, "solar").is_empty() and Materials.weapon_need(5, "solar") == {"barrel": 1} and Materials.weapon_need(25, "solar").has("ess_solar"), "weapon levels ask for the line from Lv.5 and an essence from 25")
 	var h := Heroes.read(s)
 	h.shards["rook"] = 30
 	_expect(Heroes.why_not_evolve(h, "rook", s) == "Pilot Lv.5 first", "2 stars: the pilot-level door first (got %s)" % Heroes.why_not_evolve(h, "rook", s))
@@ -2014,6 +2014,78 @@ func _check_star_convert() -> void:
 	var empty: Dictionary = SaveIO._migrate({})
 	_expect(empty.is_empty(), "a new player is left alone")
 	_check_hero_line()
+	_check_parts_early()
+
+# PARTS START EARLY (HERO-PROGRESSION-PLAN.md section 5, build step 3): weapon, drone and building levels ask for
+# their own line from Lv.5 (buildings: Alloy from Lv.4); no Alloy, Cells or Cores in weapon or drone prices; the
+# Forge's tier-1 recipes have daily limits; the Hero Shards recipe is gone; old saves get the welcome stock
+func _check_parts_early() -> void:
+	var wt := {}
+	for l in range(1, GearData.MAX_LEVEL):
+		var wn := Materials.weapon_need(l, "ion")
+		_expect(l >= 5 or wn.is_empty(), "weapon Lv.%d: coins only" % l)
+		_expect(not wn.has("alloy") and not wn.has("cell") and not wn.has("core"), "weapon Lv.%d: no Alloy, Cells or Cores (%s)" % [l, str(wn)])
+		for k in wn:
+			wt[k] = int(wt.get(k, 0)) + int(wn[k])
+		if l == 17:
+			_expect(int(wt.get("barrel", 0)) == 23 and int(wt.get("lens", 0)) == 3, "weapon to Lv.18: 23 Barrels, 3 Lenses (%s)" % str(wt))
+	_expect(int(wt.barrel) == 27 and int(wt.lens) == 25 and int(wt.coil) == 5 and int(wt.ess_ion) == 5, "weapon to Lv.30: 27 Barrels, 25 Lenses, 5 Coils (%s)" % str(wt))
+	var dt := {}
+	for l in range(1, DroneData.MAX_LEVEL):
+		var dn := Materials.drone_need(l)
+		_expect((l >= 5 or dn.is_empty()) and not dn.has("alloy") and not dn.has("cell") and not dn.has("core"), "drone Lv.%d: its own line only, from Lv.5 (%s)" % [l, str(dn)])
+		for k in dn:
+			dt[k] = int(dt.get(k, 0)) + int(dn[k])
+	_expect(dt == {"rotor": 17, "gyro": 15, "flightcore": 5}, "drone, all levels: 17 Rotors, 15 Gyros, 5 Flight Cores (%s)" % str(dt))
+	var bt := {}
+	for l in range(1, Base.MAX_LEVEL):
+		var bn := Base.level_parts(l)
+		_expect(l >= 4 or bn.is_empty(), "building Lv.%d: coins only" % l)
+		for k in bn:
+			bt[k] = int(bt.get(k, 0)) + int(bn[k])
+	_expect(bt == {"alloy": 410, "cell": 26, "core": 3}, "a building to Lv.10: 410 Alloy, 26 Cells, 3 Cores (%s)" % str(bt))
+	var b4 := Base.level_parts(4)
+	b4["alloy"] = 999
+	_expect(int(Base.level_parts(4).alloy) == 10, "the building price table cannot be changed by a caller")
+	# the page code asks for the line alone (no Parts.need on top of a weapon or drone price)
+	for f in ["res://gear.gd", "res://drone_tab.gd", "res://forge.gd"]:
+		_expect(not FileAccess.get_file_as_string(f).contains("Parts.need("), "%s: no Parts.need in a weapon or drone price" % f)
+	# the Forge: tier-1 recipes from 10 Alloy + 200 coins, 10 a day (5 for the Suit Patch); upper tiers unlimited
+	for pair in [["barrel", 10], ["rotor", 10], ["suitpatch", 5]]:
+		var r := Materials.recipe(String(pair[0]))
+		_expect(Dictionary(r.needs) == {"alloy": 10} and int(r.coins) == 200 and int(r.get("daily", 0)) == int(pair[1]), "Forge: %s from 10 Alloy + 200 coins, %d a day" % [String(pair[0]), int(pair[1])])
+	for id in ["lens", "coil", "gyro", "flightcore", "servojoint", "herocore", "key_e", "essence"]:
+		_expect(not Materials.recipe(id).has("daily"), "Forge: %s has no daily limit" % id)
+	_expect(Materials.recipe(Materials.SHARDS).is_empty(), "Forge: the Hero Shards recipe is gone")
+	# Today's Mission: one part line a weekday (Mon weapon, Tue drone, Wed base, Thu hero), Alloy the other days
+	var ms := {"stage_unlocked": 30}
+	_expect(Promotion.daily_reward(ms, 4).has("barrel") and Promotion.daily_reward(ms, 5).has("rotor") and int(Promotion.daily_reward(ms, 6).get("alloy", 0)) > int(Promotion.daily_reward(ms, 1).get("alloy", 0)) and Promotion.daily_reward(ms, 0).has("suitpatch") and Promotion.daily_reward(ms, 3).has("alloy") and not Promotion.daily_reward(ms, 3).has("barrel"), "Today's Mission: a part line a weekday")
+	_expect(Sources.list("barrel").any(func(l) -> bool: return String(l.text).contains("Mondays")), "where to find a Scrap Barrel names Mondays")
+	var s := {"coins": 100000, "parts": {"alloy": 1000}}
+	var rp := Materials.recipe("suitpatch")
+	_expect(Materials.craft_max(s, rp) == 5 and Materials.craft_many(s, rp, "ion", 6) != "" and int(Materials.read(s).suitpatch) == 0, "Forge: 6 Suit Patches at once is refused (5 a day), nothing paid")
+	_expect(Materials.craft_many(s, rp, "ion", 5) == "" and int(Materials.read(s).suitpatch) == 5 and int(Parts.read(s).alloy) == 950, "Forge: 5 Suit Patches made")
+	_expect(Materials.daily_left(s, rp) == 0 and not Materials.can_craft(s, rp) and Materials.craft(s, rp) == "Back tomorrow" and Materials.craft_max(s, rp) == 0, "Forge: the sixth waits for tomorrow")
+	_expect(Materials.daily_left(s, Materials.recipe("barrel")) == 10 and Materials.craft(s, Materials.recipe("barrel")) == "", "Forge: each line has its own limit")
+	s.forge_daily["day"] = Progress.today() - 1
+	_expect(Materials.daily_left(s, rp) == 5, "Forge: a new day, a new limit")
+	# OLD SAVES (plan section 12): the tier-1 parts of the next 5 levels of the highest weapon, the drone and the highest building
+	var old := {"version": 3, "hp_convert": 1, "hp_stock": 1, "drone": {"level": 6}, "base": {"slots": ["shield_gen", "", "", ""], "levels": {"shield_gen": 5, "armory": 3}},
+		"arsenal": {"rook": {"levels": {Arsenal.first("rook"): 7}}}}
+	var d: Dictionary = SaveIO._migrate(old.duplicate(true))
+	var want_b := 0
+	for l in range(7, 12):
+		want_b += int(Materials.weapon_need(l, "ion").get("barrel", 0))
+	var want_r := 0
+	for l in range(6, 11):
+		want_r += int(Materials.drone_need(l).get("rotor", 0))
+	var want_a := 0
+	for l in range(5, 10):
+		want_a += int(Base.level_parts(l).get("alloy", 0))
+	var dp := Parts.read(d)
+	_expect(int(d.get("hp_stock2", 0)) == 1 and int(dp.barrel) == want_b and int(dp.rotor) == want_r and int(dp.alloy) == want_a, "old save: welcome stock %d Barrels, %d Rotors, %d Alloy (%s)" % [want_b, want_r, want_a, str(dp)])
+	_expect(Materials.welcome_lines(d.duplicate(true)).is_empty() and int(SaveIO._migrate(d.duplicate(true)).get("version", 0)) == SaveIO.VERSION, "old save: the stock is given once")
+	_expect(not SaveIO._migrate({"version": 3, "drone": {"level": 6}}).has("hp_stock2"), "a save without the step-1 mark gets no stock")
 
 # THE HERO PART LINE (HERO-PROGRESSION-PLAN.md section 5, build step 2): Suit Patch, Servo Joint, Hero Core
 func _check_hero_line() -> void:
@@ -2059,7 +2131,7 @@ func _check_hero_line() -> void:
 	_expect(Promotion.hero_day(Promotion.HERO_WEEKDAY) and int(Promotion.daily_reward(dsv, Promotion.HERO_WEEKDAY).get("suitpatch", 0)) > 0 and not Promotion.daily_reward(dsv, Promotion.HERO_WEEKDAY + 1).has("suitpatch") and Promotion.daily_reward(dsv, Promotion.HERO_WEEKDAY + 1).has("alloy"), "Today's Mission: the hero line on Thursdays, Alloy the other days")
 	var sv := Materials.recipe("servojoint")
 	var hc := Materials.recipe("herocore")
-	_expect(Dictionary(sv.needs) == {"suitpatch": 3} and Dictionary(hc.needs) == {"servojoint": 3, "core": 1} and Materials.recipe("suitpatch").is_empty(), "Forge: Servo from 3 Patches, Core from 3 Servos + a Void Core (the Patch recipe waits for step 3)")
+	_expect(Dictionary(sv.needs) == {"suitpatch": 3} and Dictionary(hc.needs) == {"servojoint": 3, "core": 1} and not sv.has("daily") and not hc.has("daily"), "Forge: Servo from 3 Patches, Core from 3 Servos + a Void Core, no daily limit")
 	# OLD SAVES (plan section 12): Prime Coils -> as many Hero Cores (the Coils stay), the highest hero's next 10 levels in parts
 	var old := {"version": 1, "coins": 5, "materials": {"coil": 3}, "hero": {"selected": "rook", "owned": ["rook", "frost"], "levels": {"rook": 33, "frost": 12}, "tiers": {"rook": 4}}}
 	var d: Dictionary = SaveIO._migrate(old.duplicate(true))
@@ -3230,24 +3302,27 @@ func _check_forge_guide() -> void:
 	_expect(not Hints.tour_due({"hints": ["elements"]}, "elements") and Hints.tour_due({}, "elements") and not Hints.tour_due({"hints_on": false}, "elements"), "a guide shows once, and not with hints off")
 	var keep := Progress.read()
 	var cls := Arsenal.first("rook")
-	var s := {"hints": ["forge_merge", "forge_craft", "elements", "hero_element"], "stage_unlocked": 30, "selected_stage": 25, "coins": 50000, "parts": {"alloy": 600, "cell": 80, "core": 0}, "materials": {},
+	var s := {"hints": ["forge_merge", "forge_craft", "elements", "hero_element"], "stage_unlocked": 30, "selected_stage": 25, "coins": 50000, "parts": {"alloy": 600, "cell": 80, "core": 0}, "materials": {"barrel": 10, "suitpatch": 10},
 		"hero": {"selected": "rook", "owned": ["rook"], "levels": {"rook": 20}, "tiers": {"rook": 2}},
-		"arsenal": {"rook": {"owned": [cls], "equipped": cls, "levels": {cls: 12}}}}
+		"arsenal": {"rook": {"owned": [cls], "equipped": cls, "levels": {cls: 12}}},
+		"base": {"slots": ["shield_gen", "armory", "", ""], "levels": {"shield_gen": 9, "armory": 8}}}   # (build step 3: Merge follows the building to level next, the Armory at Lv.8)
 	Progress.write(s)
 	var fg: Control = load("res://forge.tscn").instantiate()
 	root.add_child(fg)
 	await process_frame
 	await process_frame
+	_expect(String(fg._bt.get("id", "")) == "armory" and int(fg._bt.get("lv", 0)) == 8, "Forge: Merge follows the lowest building on the base (%s)" % str(fg._bt))
 	var res: Dictionary = fg._reserve()
 	var want := {"alloy": 0, "cell": 0}
-	for l in range(12, 12 + int(fg.RESERVE_LEVELS)):
-		var nd := Parts.need(l)
+	for l in range(8, mini(8 + int(fg.RESERVE_LEVELS), Base.MAX_LEVEL)):
+		var nd := Base.level_parts(l)
 		want.alloy += int(nd.get("alloy", 0))
 		want.cell += int(nd.get("cell", 0))
-	_expect(int(res.alloy) == int(want.alloy) and int(res.cell) == int(want.cell), "Forge: merging keeps what the next weapon levels ask for (%s, want %s)" % [str(res), str(want)])
+	_expect(int(res.alloy) == int(want.alloy) and int(res.cell) == int(want.cell), "Forge: merging keeps what the next building levels ask for (%s, want %s)" % [str(res), str(want)])
 	var spare: int = maxi(0, 600 - int(want.alloy)) / 3 + maxi(0, 80 - int(want.cell)) / 3
-	var lv12 := Parts.need(12)   # no Cores held: the gold button first makes the Cores Lv.12 asks for, from Cells it does not need
+	var lv12 := Base.level_parts(8)   # no Cores held: the gold button first makes the Core Lv.8 -> 9 asks for, from Cells it does not need
 	var cores := mini(int(lv12.get("core", 0)), (80 - int(lv12.get("cell", 0))) / 3)
+	_expect(cores >= 1, "Forge test: the building level asks for a Core")
 	_expect(fg._plan() == {"cell": cores} and String(fg._go_title.text) == fg._go_words({"cell": cores}) and String(fg._go_title.text).begins_with("MAKE ") and String(fg._go_title.text).contains("CORE") and not fg._go_btn.disabled, "Forge: the empty forge's gold button makes the Cores the next level is short of, and says so (%s, %s)" % [str(fg._plan()), fg._go_title.text])
 	fg._disp["core"] = 9
 	fg._paint()
@@ -3624,7 +3699,7 @@ func _check_weapon_reset() -> void:
 	var want := 0
 	for l in range(1, 12):
 		want += GearData.upgrade_cost(l)
-	_expect(int(back.coins) == want and int(back.parts.get("alloy", 0)) > 0, "a Lv.12 weapon refunds the coins and parts of 11 upgrades (%d)" % int(back.coins))
+	_expect(int(back.coins) == want and int(back.parts.get("barrel", 0)) == 3 + 2 * 4 and not back.parts.has("alloy"), "a Lv.12 weapon refunds the coins and the Scrap Barrels of 11 upgrades (%d)" % int(back.coins))
 	_expect(Arsenal.reset(s, "frost", "main") and int(s.coins) == 100 + want and Arsenal.level(Arsenal.read(s), "frost", "main") == 1, "reset: Lv.1 again and the coins are back")
 	_expect(not Arsenal.reset(s, "frost", "main"), "a Lv.1 weapon has nothing to reset")
 

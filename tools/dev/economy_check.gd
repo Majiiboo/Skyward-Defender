@@ -428,13 +428,12 @@ func _section_costs() -> void:
 		var aa := _as_alloy(Heroes.parts_needed(id))
 		print("   %-10s starts %-9s element %-9s: %s | or %d crystals%s   [parts counted back: %.0f alloy + %s craft coins]" % [String(hero.name), Heroes.rarity_name(id), String(hero.element),
 			"CRYSTALS ONLY" if Heroes.premium(id) else Heroes.cost_text(id), Heroes.crystal_price(id), "  (premium flag)" if Heroes.premium(id) else "", aa.alloy, _n(aa.coins)])
-	print("-- WEAPONS: the 2nd / 3rd / 4th of a hero open at hero Lv.%s for %s coins. Levels (GearData.upgrade_cost + Parts.need + Materials.weapon_need):" % [str(Arsenal.OPEN_LEVEL.slice(1)), str(Arsenal.OPEN_COST.slice(1))])
+	print("-- WEAPONS: the 2nd / 3rd / 4th of a hero open at hero Lv.%s for %s coins. Levels (GearData.upgrade_cost + Materials.weapon_need):" % [str(Arsenal.OPEN_LEVEL.slice(1)), str(Arsenal.OPEN_COST.slice(1))])
 	acc = 0
 	var needs := {}
 	for wl in range(1, GearData.MAX_LEVEL):
 		acc += GearData.upgrade_cost(wl)
-		var nd2 := Parts.need(wl)
-		nd2.merge(Materials.weapon_need(wl, "ion"))
+		var nd2 := Materials.weapon_need(wl, "ion")   # (its line only since 2026-12-04)
 		_sum_needs(needs, nd2)
 		if Arsenal.CAPS.has(wl + 1):
 			var aa2 := _as_alloy(needs)
@@ -741,12 +740,14 @@ func _section_materials() -> void:
 			tn += int(Talents.cost(n).mats.get(k, 0))
 		if tn > 0:
 			who.append("talent map (%d in all)" % tn)
-		if Materials.weapon_need(29, "ion").has(k) or Parts.need(29).has(k):
+		if Materials.weapon_need(29, "ion").has(k) or Materials.weapon_need(10, "ion").has(k):
 			who.append("weapon levels")
-		if Materials.drone_need(19).has(k):
+		if Materials.drone_need(19).has(k) or Materials.drone_need(5).has(k):
 			who.append("drone levels")
-		if Parts.need(9).has(k):
+		if Base.level_parts(9).has(k):
 			who.append("base levels")
+		if Heroes.level_parts(20).has(k) or Heroes.level_parts(70).has(k):
+			who.append("hero levels")
 		print("   %-14s needed by: %s\n                  sources: %s" % [Parts.kind(k).name, ", ".join(who) if not who.is_empty() else "(chest keys)" if String(k).begins_with("key") else "NOTHING", "; ".join(src) if not src.is_empty() else "NONE"])
 	print("   hero shards: boss stages (2 on a 5th, 3 on a 10th) and every Elite win (+1) pay shards of the hero that PLANET is weak to:")
 	var per := {}
@@ -792,7 +793,7 @@ func _shift(seconds: float) -> void:   # time passes: every time stamp in the sa
 		sv.research["done_at"] = int(sv.research.done_at) - int(seconds)
 
 func _new_day() -> void:   # midnight: every day-numbered counter in the save moves back one day
-	for key in ["spin", "deals", "patrol"]:
+	for key in ["spin", "deals", "patrol", "forge_daily"]:
 		if sv.get(key) is Dictionary and sv[key].has("day"):
 			sv[key]["day"] = int(sv[key].day) - 1
 	if sv.get("attend") is Dictionary:
@@ -1147,8 +1148,7 @@ func _buy(o: Dictionary) -> bool:
 			var a := Arsenal.read(sv)
 			var cls := Arsenal.equipped(a, hid)
 			var wl := Arsenal.level(a, hid, cls)
-			var need := Parts.need(wl)
-			need.merge(Materials.weapon_need(wl, el))
+			var need := Materials.weapon_need(wl, el)
 			if _obtain_all(need) and Parts.pay(sv, int(o.c), need, false) == "":
 				a = Arsenal.read(sv)
 				a[hid].levels[cls] = wl + 1
@@ -1171,8 +1171,7 @@ func _buy(o: Dictionary) -> bool:
 		"shards":
 			return Materials.craft(sv, Materials.recipe(Materials.SHARDS)) == ""
 		"drone":
-			var dneed := Parts.need(int(dr.level))
-			dneed.merge(Materials.drone_need(int(dr.level)))
+			var dneed := Materials.drone_need(int(dr.level))
 			if _obtain_all(dneed) and Parts.pay(sv, int(o.c), dneed, false) == "":
 				dr.level = int(dr.level) + 1
 				sv["drone"] = dr

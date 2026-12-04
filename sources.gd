@@ -263,7 +263,7 @@ static func _build(id: String) -> Array:
 	for rc in Materials.RECIPES:
 		var mk := Materials.makes(rc, el if is_ess else "ion")
 		if mk.has(id):
-			add.call("Forge: craft from %s + %s coins" % [_needs_text(rc.needs), UIKit.num(int(rc.coins))], GO_CRAFT)
+			add.call("Forge: craft from %s + %s coins%s" % [_needs_text(rc.needs), UIKit.num(int(rc.coins)), (", %d a day" % int(rc.daily)) if rc.has("daily") else ""], GO_CRAFT)
 	for src in Parts.MERGE:
 		if String(Parts.MERGE[src]) == id:
 			add.call("Forge: merge %d %s" % [Parts.MERGE_COST, String(Parts.kind(String(src)).name)], GO_MERGE)
@@ -291,8 +291,11 @@ static func _build(id: String) -> Array:
 	# ---- the modes
 	if _in(Promotion.daily_reward({"stage_unlocked": 20}, Promotion.HERO_WEEKDAY + 1), id) > 0:   # (a day that is not the hero line's)
 		add.call("Daily Challenge: once a day (after stage %d)" % Promotion.DAILY_FROM, GO_MODES)
-	elif _in(Promotion.daily_reward({"stage_unlocked": 30}, Promotion.HERO_WEEKDAY), id) > 0:
-		add.call("Daily Challenge: Thursdays (after stage %d)" % Promotion.DAILY_FROM, GO_MODES)
+	else:
+		for wd in Promotion.LINE_DAYS:   # a part line's weekday (Mon weapon, Tue drone, Wed base, Thu hero)
+			if _in(Promotion.daily_reward({"stage_unlocked": 30}, int(wd)), id) > 0:
+				add.call("Daily Challenge: %s (after stage %d)" % [String(Promotion.LINE_DAY_NAMES[Promotion.LINE_DAYS[wd]]), Promotion.DAILY_FROM], GO_MODES)
+				break
 	var ev: Array = []
 	for t in Events.TRACK:
 		ev.append(t.reward)

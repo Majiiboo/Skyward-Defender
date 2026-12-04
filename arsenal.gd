@@ -362,8 +362,7 @@ static func refund(save: Dictionary, hid: String, cls: String) -> Dictionary:
 	var el := String(Heroes.ROSTER[hid].element) if Heroes.ROSTER.has(hid) else "ion"
 	for l in range(1, lv):
 		out.coins += GearData.upgrade_cost(l)
-		var need := Parts.need(l)
-		need.merge(Materials.weapon_need(l, el))
+		var need := Materials.weapon_need(l, el)   # (today's price: its line only since 2026-12-04)
 		for k in need:
 			out.parts[k] = int(out.parts.get(k, 0)) + int(need[k])
 	return out

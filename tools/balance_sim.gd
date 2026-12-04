@@ -240,7 +240,7 @@ func _read_sim_save() -> Dictionary:
 #
 # REWRITTEN 2026-11-18 (REVIEW-base-collapse.md, option A). What changed against the old kit:
 # - NO TURRETS. The old kit put 40% of its coins into turrets, which left the game on 2026-11-10.
-# - THE REAL PRICES, read from the game: Heroes.level_cost, GearData.upgrade_cost (+ Parts.need and
+# - THE REAL PRICES, read from the game: Heroes.level_cost, GearData.upgrade_cost (+
 #   Materials.weapon_need), Base.build_cost / level_cost / level_parts, Gates.need for an ascend.
 #   The old kit counted a weapon level at twice its price and ignored parts.
 # - THE REAL INCOME. The old coin table (ECONOMY.md, dev109) was from before the wave bounty, the
@@ -676,8 +676,7 @@ func _auto_kit(d: Dictionary, stage: int) -> void:
 			# the other part: the weapon and the base take turns
 			var wopt: Variant = null
 			if wl < mini(int(Arsenal.CAPS[clampi(star, 1, Arsenal.CAPS.size()) - 1]), GearData.MAX_LEVEL):
-				var need := Parts.need(wl)
-				need.merge(Materials.weapon_need(wl, el))
+				var need := Materials.weapon_need(wl, el)
 				wopt = {"coins": _p_weapon(wl), "parts": need, "kind": "weapon"}
 			if wopt == null and blevel == null:   # neither can grow: these coins are the hero s too
 				if hero_pot < minf(float(w.coins), room):

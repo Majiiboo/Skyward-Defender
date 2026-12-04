@@ -668,7 +668,7 @@ func _select(slot: String) -> void:
 Ascend the hero
 to raise it" % cap   # the cap follows the hero s step (Arsenal)
 	else:
-		_upgrade_btn.text = _upgrade_text(cost, lv, Materials.weapon_need(lv, _hero_el()))
+		_upgrade_btn.text = _upgrade_text(cost, Materials.weapon_need(lv, _hero_el()))
 	if _wing_btn:
 		_wing_btn.visible = not Heroes.wing_choices(hero).is_empty()
 		_wing_btn.queue_redraw()
@@ -735,7 +735,7 @@ func _on_upgrade_pressed() -> void:
 	if lv >= GearData.cap_of(gear, id) or coins < cost:
 		return
 	Sfx.play("upgrade")
-	if not await _pay_upgrade(cost, lv, Materials.weapon_need(lv, _hero_el())):
+	if not await _pay_upgrade(cost, Materials.weapon_need(lv, _hero_el())):
 		return
 	gear.levels[id] = lv + 1
 	_save()
@@ -1702,11 +1702,11 @@ func _toast(text: String) -> void:
 	UIKit.toast(self, text, null, UIKit.GOLD)   # the one toast (2026-11-30)
 
 # ------------------------------------------------------------------ upgrade costs
-# Every upgrade: coins, and from Lv.5 also parts (Parts.need). The button shows both,
+# Every upgrade: coins, and from Lv.5 also its line's parts (`parts`: Materials.weapon_need / drone_need, the
+# whole parts price since 2026-12-04: Alloy, Cells and Cores left weapon and drone prices). The button shows both,
 # with what you have; short of parts, it offers crystals for the rest.
-func _upgrade_text(coin_cost: int, level: int, extra: Dictionary = {}) -> String:
-	var needs := Parts.need(level)
-	needs.merge(extra)   # the domain's materials (materials.gd, dev189)
+func _upgrade_text(coin_cost: int, parts: Dictionary = {}) -> String:
+	var needs := parts.duplicate()
 	if needs.is_empty():
 		return "Upgrade
 %d coins" % coin_cost
@@ -1716,12 +1716,11 @@ func _upgrade_text(coin_cost: int, level: int, extra: Dictionary = {}) -> String
 
 # Pays for an upgrade (coins + parts, or crystals for missing parts after asking).
 # Returns true when paid; the save already has the new coins, crystals and parts.
-func _pay_upgrade(coin_cost: int, level: int, extra: Dictionary = {}) -> bool:
+func _pay_upgrade(coin_cost: int, parts: Dictionary = {}) -> bool:
 	if DevTools.on:
 		return true   # dev mode: free
 	var data := _read()
-	var needs := Parts.need(level)
-	needs.merge(extra)
+	var needs := parts.duplicate()
 	var have := Parts.read(data)
 	var use_crystals := false
 	if not Parts.has_all(have, needs):
@@ -3537,8 +3536,7 @@ func _weapons_screen(old: Control = null) -> void:
 		var coin_pill := _cost_pill(UIKit.ic("ic_coin"), GearData.upgrade_cost(up_lv), coins)
 		layer.set_meta("coin_pill", coin_pill)   # (a chip bought on the page re-colours it: _repaint_upgrade)
 		crow.add_child(coin_pill)
-		var needs: Dictionary = Parts.need(up_lv)
-		needs.merge(Materials.weapon_need(up_lv, eq_el))
+		var needs: Dictionary = Materials.weapon_need(up_lv, eq_el)   # (its line only since 2026-12-04)
 		var have_p: Dictionary = Parts.read(sdata)
 		for k in needs:
 			crow.add_child(_cost_pill(Parts.icon(String(k)), int(needs[k]), int(have_p.get(k, 0))))

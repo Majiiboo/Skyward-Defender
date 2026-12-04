@@ -164,3 +164,92 @@ keep the game working. No balance runs, no retuning.
   Patch recipe and the other lines' Today's Mission weekdays come in step 3.
 - The amounts are first numbers. Balance is on hold until step 8.
 - Not played by hand, not seen on a phone.
+
+---
+
+## Step 3: Parts start early, the Forge's tier-1 recipes (4 Dec)
+
+**What changed for the player**
+- **Weapon levels use only the weapon line now.** Alloy, Cells and Cores have left weapon prices. Scrap Barrels are
+  needed from Lv.5. A Focus Lens joins at Lv.15, and from Lv.20 a level takes Lenses only. A Prime Coil and an essence
+  are needed from Lv.25. A weapon to Lv.18 needs 23 Barrels and 3 Lenses. To Lv.30 it needs 27 Barrels, 25 Lenses and
+  5 Coils (plan section 5).
+- **Drone levels use only the drone line:** Rotors from Lv.5, a Gyro from Lv.10, Gyros and a Flight Core from Lv.15.
+  All levels together: 17 Rotors, 15 Gyros and 5 Flight Cores. Drone stars are unchanged.
+- **Buildings:** coins only up to Lv.4, then 10 / 20 / 40 / 70 / 110 / 160 Alloy, Cells from Lv.6 and Cores from Lv.8.
+  One building to Lv.10 costs 410 Alloy, 26 Cells and 3 Cores (it used to cost 63 Alloy, 10 Cells and 3 Cores). The
+  Research Lab is unchanged.
+- **Forge, Craft tab:** Scrap Barrel, Rotor and the new Suit Patch recipe are each made from 10 Alloy and 200 coins.
+  You can make 10 Barrels a day, 10 Rotors a day and 5 Suit Patches a day. The machine's screen shows "3 of 10 left
+  today", or "Back tomorrow" in red. When nothing is left, the gold button reads BACK TOMORROW. The tier-2 and tier-3
+  recipes have no limit.
+- **The Hero Shards recipe is gone.** Shards you already made stay. Shards will come from Recruit Beacons (step 5).
+- **The Forge's Merge tab now works for the base.** Before, it followed the next weapon level. Now its strip, its
+  reserve ("Keeps all your Alloy and Cells for the Shield Generator's next levels") and its gold button follow the
+  building to level next. That is the lowest building on the base. The Craft strip also shows the hero's next level
+  when he is short of parts for it, so the Suit Patch recipe gets its NEED tag.
+- **Today's Mission, middle step:** each part line now has a weekday. Monday pays Barrels (and a Lens from stage 25),
+  Tuesday Rotors (and a Gyro), Wednesday a large amount of Alloy and some Cells, and Thursday the hero line. The other
+  days pay Alloy as before. The "where to find it" lists name the day.
+- **A price pill now shows a material's picture.** Before, the Weapons page showed a bare red "2" for a Scrap Barrel.
+  This bug was older than this step, but until now it only showed from Lv.15.
+- Nothing new on the fight screen.
+
+**Old saves (plan section 12)**
+- The save version goes from 3 to 4. A save that step 1 converted (`hp_convert`) gets one welcome stock, given once
+  (`hp_stock2`). It holds the Scrap Barrels for the next 5 levels of its highest weapon, the Rotors for the next 5
+  drone levels, and the Alloy for the next 5 levels of its highest building. Levels are never touched, so power stays
+  the same.
+- A weapon reset now pays back at today's prices, in line parts. A weapon that was levelled with Alloy pays back Barrels.
+
+**In code**
+- materials.gd: `weapon_need` and `drone_need` are the whole parts price (no `Parts.need` on top). New: `welcome_lines`,
+  `daily_left` and `_count_daily`. Save: `forge_daily` {day, id: made}. `craft` refuses with "Back tomorrow".
+  `can_craft`, `craft_max` and `craft_many` respect the limit. The `suitpatch` recipe and the `"daily"` key were added,
+  and the `shards` recipe was removed.
+- base.gd: `LEVEL_PARTS` table, and `level_parts` returns a copy.
+- gear.gd: `_upgrade_text` and `_pay_upgrade` now take the parts dictionary itself, not a level. The weapon cost row and
+  drone_tab.gd were changed to match. arsenal.gd `refund` changed too. The old-weapon fold (`settle`) keeps the old
+  prices on purpose.
+- forge.gd: `_base_target_read`, `_base_need`, `_base_label` and `_bname`. Merge's `_reserve`, `_plan`, `_short_text`
+  and `_keep_text` read the base. The daily line is shown under the machine. hints.gd: the two guide lines were reworded.
+- promotion.gd: `line_day`, `LINE_DAYS` and `LINE_DAY_NAMES`. sources.gd: the recipe line gives "10 a day", and the
+  mission line gives the weekday.
+- parts.gd `icon`: materials use `Materials.icon`.
+- save_io.gd: VERSION 4.
+- Tools: economy_check (prices, the "needed by" table, and `forge_daily` in its day roll), balance_sim (weapon price),
+  and modes_check. modes_check's test saves now carry the current save version. Without it, every case ran the
+  old-save conversion and got a welcome stock, and the bounty reward check counted those extra Barrels.
+- smoke.gd: the new `_check_parts_early` covers:
+  - the bands and totals of all three lines;
+  - that no weapon or drone price holds Alloy, Cells or Cores, and that the page code holds no `Parts.need`;
+  - the recipes and their limits (6 at once refused, 5 made, the 6th refused, a new day resets the limit);
+  - that the shard recipe is gone;
+  - the weekday lines;
+  - the welcome stock (given once, and not to saves without the step-1 mark).
+
+  The Forge guide test now uses a base. The weapon reset test now expects Barrels.
+
+**Checked**
+- Smoke: SMOKE OK (0 failures). The motion lint ratchet did not go up (no new tweens).
+- tools/dev/modes_check.gd: MODES OK, 78 of 78. The first run failed 5 bounty cases. That was the save-version problem
+  in the tool described above, not a game bug.
+- economy_check, light player only (no tuning): stage 60 on day 43 (it was day 42 after step 2), hero Lv.37. No wall.
+  At the end he holds 81 Scrap Barrels, 1 Focus Lens, 92 Rotors, 4,942 Alloy and 1,203 Cells.
+- Captures at 480x1040 in captures_review/hp3/, each looked at:
+  - forge_merge.png: the strip reads "Shield Generator Lv.7 200/40, 10/2". The line under the machine says it keeps the
+    Alloy and Cells for the Shield Generator's next levels.
+  - forge_craft_barrel.png: "x2 Scrap Barrel / 3 of 10 left today". The weapon Lv.13 row reads Barrel 1/2 in red, and
+    the tile has a NEED tag.
+  - forge_craft_patch.png: "5 of 5 left today". There are 11 tiles. The third row sits just above the bottom button and
+    is not covered by it.
+  - weapon_page.png: the price row reads 4,900 coins and a red Scrap Barrel pill "2", now with its picture.
+  - base_pod.png: Armory Lv.8, LEVEL UP 15.7k coins, 110 Alloy, 8 Cells, 1 Core.
+  - drone_page.png: LEVEL UP 1,120 coins and 2 Rotors.
+
+**Not checked / left for later**
+- Balance: nothing was tuned. With these first numbers the light player ends with many spare Rotors and Barrels and
+  very few Lenses. Buildings now take about 5 times the Alloy, but Alloy still piles up. This goes to step 8.
+- The coin prices were not trimmed where parts were added (plan: step 8).
+- The daily limit counts by UTC day (`Progress.today()`), the same clock as the other daily counters.
+- Not played by hand, not seen on a phone. Luna's part icons are still stand-ins.
