@@ -488,11 +488,12 @@ static func draw_machine(c: CanvasItem, kind: String, pos: Vector2, size: float,
 			# the two thruster panels, swaying a touch, slung at the sides; they swing OUT (ext 0..1) while the Hulk
 			# rebuilds a Mite from a Junk Bolt (battle.gd ENEMY STYLES, REBUILD)
 			var i := 0
+			var sw: float = 0.0 if _mhas("hulk_hatch_open") else ext   # with Luna's open-bay picture the panels stay put
 			for p in spec.panels:
 				var tx: Texture2D = _m(kind + ("_panel_l" if i == 0 else "_panel_r"))
 				var outw: float = -1.0 if i == 0 else 1.0
-				var p_at: Vector2 = _mat(pos, p, wsz, tilt) + Vector2(outw * ext * 0.1 * wsz.x, 0.0).rotated(tilt)
-				_draw_tex(c, tx, p_at, s, tilt + sin(t * 2.0 + phase + float(i) * PI) * 0.05 * (1.0 - ext) - outw * ext * 0.55, Vector2(0.5, 0.42), false, alpha, pre, bright)
+				var p_at: Vector2 = _mat(pos, p, wsz, tilt) + Vector2(outw * sw * 0.1 * wsz.x, 0.0).rotated(tilt)
+				_draw_tex(c, tx, p_at, s, tilt + sin(t * 2.0 + phase + float(i) * PI) * 0.05 * (1.0 - sw) - outw * sw * 0.55, Vector2(0.5, 0.42), false, alpha, pre, bright)
 				i += 1
 		"dart", "comet":
 			# the tail flame: flickers and stretches with the engine
@@ -616,6 +617,11 @@ static func draw_machine(c: CanvasItem, kind: String, pos: Vector2, size: float,
 				pi2 += 1
 	# the body
 	_draw_tex(c, _m(kind + "_body"), pos, s, tilt, Vector2(0.5, 0.5), false, alpha, pre, bright)
+	# the Hulk rebuilding a Mite (ext 0..1): Luna's whole Hulk with its front bay open and welding inside
+	# (hulk_hatch_open, cut to the whole's size) fades in over the closed one (Rudy 2026-12-04: the swung
+	# panels read as wings)
+	if kind == "hulk" and ext > 0.01 and _mhas("hulk_hatch_open"):
+		_draw_tex(c, _m("hulk_hatch_open"), pos, s, tilt, Vector2(0.5, 0.5), false, alpha * smoothstep(0.0, 0.6, ext), pre, bright)
 	# pieces IN FRONT of the body
 	match kind:
 		"overseer", "prime":

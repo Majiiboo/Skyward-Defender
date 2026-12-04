@@ -23,6 +23,10 @@ const CHUNKS := ["mite", "hulk", "rivet", "dart", "queen"]
 func _initialize() -> void:
 	for d in ["enemies/scrap", "enemies/parts", "ui"]:
 		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://" + d))
+	if OS.get_environment("CUT_ONLY") == "hatch":
+		_hatch()
+		quit()
+		return
 	for id in MACHINES:
 		var spec: Dictionary = MACHINES[id]
 		var whole := _trim(_solid(_img(SRC2 + "%s_whole.webp" % id)), 2)
@@ -37,11 +41,25 @@ func _initialize() -> void:
 			# the rivet pods were rendered as whole discs: they are the dome on the back, a third of the body
 			var ps := s * (0.34 if id == "rivet" and p.begins_with("pod") else 1.0)
 			_save(_scaled(img, ps), "res://enemies/scrap/%s_%s.png" % [id, p])
+	_hatch()
 	for id in CHUNKS:
 		_chunks(id)
 	for n in []:   # the old commander: replaced by tools/cut_commander.gd (2026-11-26)
 		_save(_fit(_trim(_solid(_img(SRC2 + n + ".webp")), 2), 256), "res://ui/%s.png" % n)
 	quit()
+
+# Luna's job 14 (2026-12-04): the whole Hulk with its front bay open, laid over the closed Hulk while it rebuilds
+# a Mite (EnemyRig.draw_machine). She fitted it to the whole's outline, so it is cut to EXACTLY the size of
+# enemies/scrap/hulk_whole.png. Alone: CUT_ONLY=hatch godot --headless --path . --script res://tools/cut_scrap.gd
+func _hatch() -> void:
+	var src := SRC2 + "hulk_hatch_open.png"
+	var whole := Image.load_from_file(ProjectSettings.globalize_path("res://enemies/scrap/hulk_whole.png"))
+	if not FileAccess.file_exists(src) or whole == null:
+		print("hulk_hatch_open: missing")
+		return
+	var img := _trim(_solid(_img(src)), 2)
+	img.resize(whole.get_width(), whole.get_height(), Image.INTERPOLATE_LANCZOS)
+	_save(img, "res://enemies/scrap/hulk_hatch_open.png")
 
 func _img(path: String) -> Image:
 	var img := Image.load_from_file(ProjectSettings.globalize_path(path))
