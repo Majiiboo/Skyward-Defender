@@ -167,3 +167,5 @@ is now treated as a balance change and measured.
   low now for fast guns; re-run it with the next balance pass. Logged in BALANCE.md (change log, 2026-12-03).
 - Not measured: the other stream heroes (Nyx, Ember, Inkwell, Orbit's sniper is slow and unaffected), Blaze's
   twins, Horde and Boss Rush, Expeditions; any sample here is a hint (3-12 fights), not a measurement.
+
+**Decided (Rudy, 2026-12-03):** keep the true fire pace as it is. Frost is tuned again only if his test run shows it is needed.
