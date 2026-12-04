@@ -6476,9 +6476,10 @@ func _end_place(p: PanelContainer, v: VBoxContainer, dim: ColorRect, obj_rows: A
 	if won and _win_pose != null and v.get_child_count() > 0 and not (v.get_child(0) is KineticScroll):
 		var lim: float = HUD_H + WIN_POSE_TOP
 		var low: float = maxf(top, FIELD_H - _safe_bot - 12.0 - h)
-		top = clampf(lim + WIN_POSE_ROOM, top, low)
-		if top - lim >= WIN_POSE_MIN:
-			pose_room = minf(top - lim, WIN_POSE_ROOM)
+		var t2: float = clampf(lim + WIN_POSE_ROOM, top, low)
+		if t2 - lim >= WIN_POSE_MIN:   # the card moves only when he will show; else it keeps its centred place
+			top = t2
+			pose_room = minf(t2 - lim, WIN_POSE_ROOM)
 	p.position = Vector2(FIELD_W * 0.5 - p.size.x * 0.5, top)   # (centred on its real width)
 	if pose_room > 0.0:
 		_win_pose_show(p, top, pose_room)

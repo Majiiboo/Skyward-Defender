@@ -52,3 +52,14 @@ behind the card's top edge, gives one small proud bounce, and stays there, head 
 - Bigger or smaller? (WIN_POSE_ROOM 200 / WIN_POSE_SHOW 0.72.) A whole-body pose would need the card much lower.
 - A soft glow behind him (his element colour, as the Heroes page halo for evolved heroes)? Left out to keep it
   quiet.
+
+## Fixed after review
+- A win card too tall for the pose was still pushed down. `_end_place` moved the card to its low place
+  BEFORE checking the WIN_POSE_MIN room, so a tall card on a short phone (for example AREA COMPLETE with
+  trophy, loot and damage list on a 480x853 phone) dropped about 100 px to the bottom edge with an empty
+  band above it and no hero. Now the lower place is worked out first and used only when the pose really
+  shows; a win card with no pose keeps the old centred place (0.46), exactly as before the win pose.
+- Re-captured (captures_review/winposefix/, git-excluded; Rook, `_dbg_win`, card about 568 tall):
+  480x960 unchanged (pose, card top 300); 480x790 small pose (about 110 of room); 480x740 no pose and the
+  card centred (top about 79; before the fix it sat at about 160 with an empty band over it).
+- smoke.gd: SMOKE OK. modes_check.gd: MODES OK, 78 of 78 (own save folder skybound_sim_winposefix).
