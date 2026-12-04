@@ -146,6 +146,14 @@ func _initialize() -> void:
 		Horde.HP_LATE = float(hd[1])
 		Horde.COUNT_STEP = float(hd[2])
 		Horde.LATE_FROM = int(hd[3])
+	# HORDE AND BOSS RUSH GROW WITH YOU (LONGEVITY-MAP.md item 5): the one scale and the start (horde.gd, bossrush.gd).
+	# SIM_HORDE_BEST / SIM_RUSH_BEST = a best already on the scale (a second run: it starts START_GAP under it)
+	if OS.get_environment("SIM_HORDE_SCALE") != "": Horde.SCALE_STAGE = int(OS.get_environment("SIM_HORDE_SCALE"))
+	if OS.get_environment("SIM_HORDE_START_K") != "": Horde.START_K = float(OS.get_environment("SIM_HORDE_START_K"))
+	if OS.get_environment("SIM_HORDE_GAP") != "": Horde.START_GAP = int(OS.get_environment("SIM_HORDE_GAP"))
+	if OS.get_environment("SIM_HORDE_LIFT") != "": Horde.BEST_LIFT = int(OS.get_environment("SIM_HORDE_LIFT"))
+	if OS.get_environment("SIM_RUSH_SCALE") != "": BossRush.SCALE_STAGE = int(OS.get_environment("SIM_RUSH_SCALE"))
+	if OS.get_environment("SIM_RUSH_GAP") != "": BossRush.START_GAP = int(OS.get_environment("SIM_RUSH_GAP"))
 	if OS.get_environment("SIM_STEEP") != "":
 		load("res://battle.gd").XP_STEEP = int(OS.get_environment("SIM_STEEP"))
 	var _ud := OS.get_user_data_dir().to_lower()
@@ -219,6 +227,10 @@ func _write_save(stage: int) -> void:
 		d["selected_mode"] = OS.get_environment("SIM_MODE")
 		d["stage_unlocked"] = stage + 1
 		MAX_T = float(OS.get_environment("SIM_MAXT")) if OS.get_environment("SIM_MAXT") != "" else 3600.0
+		if OS.get_environment("SIM_HORDE_BEST") != "":   # (a second Horde run: a best already on the one scale)
+			d["horde"] = {"v": Horde.V, "best": int(OS.get_environment("SIM_HORDE_BEST"))}
+		if OS.get_environment("SIM_RUSH_BEST") != "":
+			d["bossrush"] = {"v": BossRush.V, "n": int(OS.get_environment("SIM_RUSH_BEST")), "t": 600.0}
 	for kv in OS.get_environment("SIM_SAVE").split(",", false):   # SIM_SAVE="event_theme_test=glass_arsenal,daily_test=open_sky": extra save keys (text values)
 		d[kv.get_slice("=", 0)] = kv.get_slice("=", 1)
 	if promo >= 0:

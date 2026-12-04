@@ -130,6 +130,7 @@ func _initialize() -> void:
 	await _check_heroes_roster_and_forge_tab()   # (phone notes 4 Dec, items 5 and 7: waits for the Heroes page to build)
 	_check_research_levels()   # (levels inside nodes, RESEARCH-TREE-PLAN.md section 13, Rudy 2026-12-04)
 	_check_research_levels_review()   # (review of the levels: whole gain under every node, pips at every zoom)
+	_check_fz_modes()   # (HORDE AND BOSS RUSH GROW WITH YOU, LONGEVITY-MAP.md item 5)
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
 
@@ -3279,9 +3280,9 @@ func _check_research() -> void:
 func _check_horde_climb() -> void:
 	var last := 0.0
 	for k in 40:
-		_expect(Horde.hp(k) > last and Horde.count(k) >= Horde.count(maxi(k - 1, 0)), "Horde wave %d is tougher than the one before" % (k + 1))
-		last = Horde.hp(k)
-	_expect(Horde.hp(39) > 40.0 and Horde.hp(9) < 4.0, "the climb is gentle for ten waves and a wall by the 40th (x%.1f at 10, x%.0f at 40)" % [Horde.hp(9), Horde.hp(39)])   # (was "by the 25th" until the 2026-12-02 modes re-check, REVIEW-modes-2.md: runs now end at waves 26-36)
+		_expect(Horde.climb(k) > last and Horde.count(k) >= Horde.count(maxi(k - 1, 0)), "Horde wave %d is tougher than the one before" % (k + 1))
+		last = Horde.climb(k)
+	_expect(Horde.climb(39) > 40.0 and Horde.climb(9) < 4.0, "the climb is gentle for ten waves and a wall by the 40th (x%.1f at 10, x%.0f at 40)" % [Horde.climb(9), Horde.climb(39)])   # (was "by the 25th" until the 2026-12-02 modes re-check, REVIEW-modes-2.md: runs now end at waves 26-36)
 	_expect(Horde.boss_at(20, 9).size() == 2 and Horde.boss_at(20, 8).is_empty(), "a boss closes every tenth wave")
 	var s := {"crystals": 0}
 	var r := Horde.finish(s, 12, 50)
@@ -3302,7 +3303,7 @@ func _check_bossrush() -> void:
 		var wv := BossRush.wave(k)
 		for spec in wv:
 			_expect(StageData.ENEMIES.has(String(spec[0])), "round %d: %s is not an enemy" % [k, String(spec[0])])
-		_expect(k == 0 or BossRush.hp(k) > BossRush.hp(k - 1), "round %d is tougher than the one before" % k)
+		_expect(k == 0 or BossRush.climb(k) > BossRush.climb(k - 1), "round %d is tougher than the one before" % k)
 	var none := BossRush.finish(s, 0, 20.0)
 	_expect(int(none.reward.coins) == 0 and not bool(none.new_best) and int(BossRush.best(s).n) == 0, "no round cleared: nothing, no record")
 	var two := BossRush.finish(s, 2, 80.0)
@@ -7527,3 +7528,49 @@ func _check_research_levels_review() -> void:
 	_expect(float(RP.PIP_R_MIN) >= 3.0 and float(RP.PIP_R) * 0.75 >= 3.5 and float(RP.PIP_R) * 0.35 < float(RP.PIP_R_MIN), "levels review: a pip at least 6 px across on the overview, 7 px at 0.75x")
 	var code := FileAccess.get_file_as_string("res://research_page.gd")
 	_expect(code.find("st != \"dark\" and r >= ") < 0, "levels review: the pips are not hidden when zoomed out")
+
+# ==== FZ MODES: HORDE AND BOSS RUSH GROW WITH YOU (LONGEVITY-MAP.md item 5; REVIEW-fz-modes.md) ====
+func _check_fz_modes() -> void:
+	# one scale: the same wave for a stage-15 and a stage-60 player while the Hive holds the sky (waves 1-20)
+	_expect(Horde.wave(15, 3) == Horde.wave(60, 3), "fz modes: Horde wave 4 is the same for a stage-15 and a stage-60 player (%s / %s)" % [str(Horde.wave(15, 3)), str(Horde.wave(60, 3))])
+	_expect(Horde.family_at(15, 25) == 1 and Horde.family_at(15, 45) == 0 and Horde.family_at(60, 105) == 5, "fz modes: the families he has met take turns, twenty waves each")
+	var fam_ok := true
+	for spec in Horde.wave(60, 105):
+		fam_ok = fam_ok and (StageData.family_of(String(spec[0])) == 5 or StageData.is_boss(String(spec[0])))
+	_expect(fam_ok, "fz modes: Horde wave 106 of a stage-60 player is all Sentinel bugs (%s)" % str(Horde.wave(60, 105)))
+	# a start that fits the kit, a true wave number
+	_expect(Horde.start_wave({}, 15) == 0 and Horde.start_wave({}, 20) == 0, "fz modes: a stage-15 or stage-20 player starts Horde at wave 1")
+	var s60 := Horde.start_wave({}, 60)
+	_expect(s60 > 0 and s60 % Horde.MILE == 0 and Horde.climb(s60) <= Horde.START_K * StageData.hp_mult(60, false) / StageData.hp_mult(Horde.SCALE_STAGE, false), "fz modes: a stage-60 player starts further up, at a milestone (wave %d)" % (s60 + 1))
+	var hb := {"horde": {"v": Horde.V, "best": 52}}
+	_expect(Horde.start_wave(hb, 60) == 20 and Horde.start_wave({"horde": {"v": Horde.V, "best": 120}}, 60) == s60 + Horde.BEST_LIFT, "fz modes: a best of 52 starts a stage-60 run at wave 21, and no best lifts it more than %d waves (got %d)" % [Horde.BEST_LIFT, Horde.start_wave(hb, 60) + 1])
+	_expect(Horde.start_wave({"horde": {"v": Horde.V, "best": 44}}, 40) == 10, "fz modes: a stage-40 best of 44 starts at wave 11")
+	# records: an old best is not on the scale; the all-time number is never lowered
+	var ho := {"best_horde": 33, "best_horde_score": 9000, "horde": {"paid": 30, "runs": 7, "kills": 900}}
+	_expect(Horde.best(ho) == 0 and Horde.best_score(ho) == 0 and Horde.start_wave(ho, 15) == 0, "fz modes: a best from before the one scale is not shown and does not move the start")
+	_expect(Horde.record(ho, 12, 400) and Horde.best(ho) == 12 and int(ho.best_horde) == 33 and int(ho.best_horde_score) == 9000 and int(ho.horde.paid) == 30, "fz modes: the first run on the scale is its best; the old all-time number and the paid prizes stay (%s)" % str(ho))
+	_expect(not Horde.record(ho, 9, 100) and Horde.best(ho) == 12, "fz modes: a shorter run keeps the best")
+	Horde.finish(ho, 11, 50)
+	_expect(Horde.best(ho) == 12 and int(Horde.stats(ho).runs) == 8, "fz modes: settling a run keeps the best on the scale (%s)" % str(ho.horde))
+	# prizes that keep coming
+	var m35 := Horde.mile_reward(35)
+	var m40 := Horde.mile_reward(40)
+	var m50 := Horde.mile_reward(50)
+	_expect(not m35.has("beacon") and int(m40.get("beacon", 0)) == 1 and int(m40.get("herocore", 0)) == 1 and int(m50.get("beacon", 0)) == 1 and not m50.has("herocore"), "fz modes: from wave 40 a Recruit Beacon every tenth wave, a Hero Core every twentieth")
+	_expect(int(Horde.mile_reward(205).crystals) > int(Horde.mile_reward(200).crystals) and Horde.mile_reward(400).has("herocore"), "fz modes: the Horde ladder has no end")
+	# Boss Rush: one scale, an old best kept as n_old, coins for the rounds fought
+	var bo := {"stage_unlocked": 41, "bossrush": {"n": 20, "t": 400.0, "paid": 8}}
+	var bb := BossRush.best(bo)
+	_expect(int(bb.n) == 0 and int(bb.n_old) == 20 and int(bb.paid) == 8 and BossRush.played(bo), "fz modes: an old Boss Rush best is kept aside, still counts as played (%s)" % str(bb))
+	var fin := BossRush.finish(bo, 10, 200.0, 4)
+	_expect(int(fin.reward.coins) == 6 * BossRush.round_coins(BossRush.stage(bo)) and bool(fin.new_best) and int(BossRush.best(bo).n) == 10 and int(BossRush.best(bo).n_old) == 20, "fz modes: a rush from round 5 to 10 pays six rounds of coins and is the new best (%s)" % str(bo.bossrush))
+	_expect(BossRush.start_round({}, 22) == 0 and BossRush.start_round({}, 60) <= BossRush.KIT_START_MAX and BossRush.start_round(bo, 22) == 0, "fz modes: Boss Rush starts at round 1 early, at most round %d from the stage alone" % (BossRush.KIT_START_MAX + 1))
+	_expect(BossRush.start_round({"bossrush": {"v": BossRush.V, "n": 33}}, 60) == 20, "fz modes: a Boss Rush best of 33 starts at round 21")
+	# the Home goal line never ends on a mode that cannot grow
+	var late := {"stage_unlocked": 61}
+	var g1 := Goals.endless_goal(late)
+	_expect(String(g1.text).begins_with("Expedition"), "fz modes: late on, the goal line points at the Expedition first ('%s')" % String(g1.text))
+	late["exped"] = {"done": 30, "next_at": Runs.now() + 9000}
+	var g2 := String(Goals.endless_goal(late).text)
+	_expect((g2.begins_with("Boss Rush: a prize at") or g2.begins_with("Horde: a prize at")) and g2.find("Beat your best") < 0, "fz modes: with the Expedition waiting, it names the next Boss Rush or Horde prize ('%s')" % g2)
+	_expect(FileAccess.get_file_as_string("res://goals.gd").find("\"Beat your best in Horde\"") < 0, "fz modes: the goal line no longer ends on 'Beat your best in Horde'")

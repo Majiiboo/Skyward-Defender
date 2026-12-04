@@ -688,6 +688,7 @@ func _start_stage() -> void:
 	if horde:
 		waves = [Horde.wave(stage, 0)]
 	wave_index = 0
+	_fz_modes_start()   # HORDE AND BOSS RUSH GROW WITH YOU: one scale for everyone, a start that fits the kit (LONGEVITY-MAP.md item 5)
 	_wave_kind = ""
 	stage_cleared = false
 	_vacuum_t = 0.0
@@ -1091,9 +1092,9 @@ func _start_wave(forced: bool = false) -> void:
 			wave_queue.insert(wave_queue.size() / 2, bid)
 		else:
 			wave_queue.append(bid)
-	wave_spawn_t = 0.6 if wave_index == 0 else 0.12   # the next wave comes straight in (Rudy 2026-12-02: no pause between waves)
+	wave_spawn_t = 0.6 if wave_index == _fz_from else 0.12   # the next wave comes straight in (Rudy 2026-12-02: no pause between waves)
 	_vanguard = roundi(wave_queue.size() * VANGUARD * clampf((stage - 30) / 20.0, 0.0, 1.0)) if not (horde or (_is_trial() and bounty == "") or _preview) else 0
-	if not _preview and wave_index == 0:   # only the first: later waves flow on with no banner (Rudy 2026-12-02)
+	if not _preview and wave_index == _fz_from:   # only the first: later waves flow on with no banner (Rudy 2026-12-02)
 		_float_text(Vector2(FIELD_W * 0.5, 160), "WAVE %d" % (wave_index + 1), Color(0.75, 0.97, 1.0), true)
 	if not wk.is_empty():
 		_float_text(Vector2(FIELD_W * 0.5, 190), "%s  ·  %s" % [String(wk.name), String(wk.text)], wk.col, true)
@@ -1396,7 +1397,7 @@ func _process(delta: float) -> void:
 			_start_wave()
 		elif horde:
 			waves.append(Horde.wave(stage, wave_index))   # endless: the next wave is built as it comes
-			_coins_f += 20.0 + 4.0 * wave_index   # a bounty per wave cleared
+			_coins_f += 20.0 + 4.0 * (wave_index - _fz_from)   # a bounty per wave cleared (counted from the wave the run started at)
 			coins_earned = int(_coins_f)
 			_start_wave()
 		elif wave_index >= waves.size():
@@ -5232,7 +5233,7 @@ func _end_run(won: bool) -> void:
 	# a Boss Rush: coins for every boss down, the first full line of each length pays more (BossRush.finish)
 	_rush = {}
 	if boss_rush:
-		_rush = BossRush.finish(d, wave_index, time_alive)   # (it only ever ends by falling: the rounds cleared are the score)
+		_rush = BossRush.finish(d, wave_index, time_alive, _fz_from)   # (it only ever ends by falling: the rounds cleared are the score)
 		_write_save({"bossrush": d.bossrush, "coins": int(d.coins), "crystals": int(d.get("crystals", 0)), "materials": d.get("materials", {})})
 	# the daily challenge: the first win of the day pays its reward
 	_daily_reward = {}
@@ -5267,18 +5268,11 @@ func _end_run(won: bool) -> void:
 	_xp_gain = int(score / 50 * _pilot_xp_mult) + _xp_bonus
 	_level_before = Turrets.pilot_level(old_xp)
 	_level_after = Turrets.pilot_level(old_xp + _xp_gain)
-	if horde:   # the wave count is the score; a new best is saved
-		_horde_best = maxi(_horde_best, int(d.get("best_horde", 0)))   # the best in the save counts: after Retry a shorter run used to overwrite it (and said NEW BEST)
-		_horde_new_best = wave_index + 1 > _horde_best
-		if _horde_new_best:
-			_write_save({"best_horde": wave_index + 1})
-			d["best_horde"] = wave_index + 1
-		if score > int(d.get("best_horde_score", 0)):   # the Modes card shows it (style pass, 2026-11-09)
-			_write_save({"best_horde_score": score})
-			d["best_horde_score"] = score
+	if horde:   # the wave count is the score; a new best is saved (on the one Horde scale: Horde.record, LONGEVITY-MAP.md item 5)
+		_horde_best = maxi(_horde_best, Horde.best(d))   # the best in the save counts: after Retry a shorter run used to overwrite it (and said NEW BEST)
+		_horde_new_best = Horde.record(d, wave_index + 1, score)
 		_horde_pay = Horde.finish(d, wave_index, kills)   # the milestones reached for the first time (waves CLEARED)
-		if true:
-			_write_save({"horde": d.horde, "crystals": int(d.get("crystals", 0)), "materials": d.get("materials", {})})
+		_write_save({"horde": d.horde, "best_horde": int(d.best_horde), "best_horde_score": int(d.best_horde_score), "crystals": int(d.get("crystals", 0)), "materials": d.get("materials", {})})   # (a late milestone's Hero Core and Recruit Beacon are materials)
 	# THE BOSS TROPHY: the first Standard clear of a planet boss stage pays once, on top of everything (boss_trophy_take)
 	_boss_trophy = boss_trophy_take(d, stage) if won and not elite and not horde and not _is_trial() and (StageData.boss_kind(stage) == "boss" or stage >= was) else {}   # (a mini-boss pays its beacons on its true first clear only: an old save replaying one gets none)
 	if won and elite and not horde and not _is_trial() and stage >= int(d.get("elite_unlocked", 1)):   # an Elite boss stage's first clear: its Recruit Beacon (Beacons.elite_first)
@@ -5323,7 +5317,7 @@ func _end_run(won: bool) -> void:
 	if won and not _is_trial():
 		_mats_got = Materials.horde_drop(wave_index + 1) if horde else Materials.stage_drop(stage, elite, rng, (stage >= was) if not elite else stage >= int(d.get("elite_unlocked", 1)), Heroes.element_of(_hero_id))   # (an Elite boss stage: the Epic Keycard on its first clear only; one essence of the hero on duty)
 	elif horde and not won:
-		_mats_got = Materials.horde_drop(wave_index)
+		_mats_got = Materials.horde_drop(wave_index - _fz_from)   # (the waves this run fought: it may start further up, Horde.start_wave)
 	if horde:   # Horde Keycards come from its milestones, the first time (Horde.mile_reward), like Boss Rush; a key every run was a farm (REVIEW-economy-2.md)
 		_mats_got.erase("key_u")
 	if not _mats_got.is_empty():
@@ -14311,6 +14305,43 @@ func _dbg_fx7(which: String = "plain") -> void:
 		_pulse_theme = "" if which == "plain" else which
 		_dbg_pulse()
 	get_tree().create_timer(1.5).timeout.connect(_dbg_fx7.bind(which))
+
+# ==== HORDE AND BOSS RUSH GROW WITH YOU (LONGEVITY-MAP.md item 5; REVIEW-fz-modes.md) ====
+# Both modes used to be built at the player's own best stage, so a better kit met tougher bugs and the climb stayed
+# flat with the kit. Now each is built at ONE strength for everyone (Horde.SCALE_STAGE, BossRush.SCALE_STAGE).
+# `stage` stays his (the planet, the pay, how hard a bug hits); only bug health is brought to the scale, here and
+# exactly: the scale stage's health over his own, through every stage dial of _hp_mult (StageData.hp_mult, _tough,
+# _no_turret_hp). A strong kit starts further up (Horde.start_wave, BossRush.start_round): the waves before it are
+# put in the list unplayed, the true wave number is the score, the coins and drops count the waves fought (_fz_from).
+var _fz_from := 0   # the wave / round this run started at (0 = the first; only Horde and Boss Rush move it)
+
+func _fz_modes_start() -> void:   # (from _start_stage, every fight: the scales go back to 1 outside these modes)
+	_fz_from = 0
+	Horde.scale = 1.0
+	BossRush.scale = 1.0
+	if not (horde or boss_rush) or _preview:
+		return
+	var d := _read_save()
+	if horde:
+		Horde.scale = _fz_stage_hp(Horde.SCALE_STAGE) / maxf(_fz_stage_hp(stage), 0.001)
+		_fz_from = Horde.start_wave(d, stage)
+		_horde_best = Horde.best(d)   # (the best on this scale: the end screen's NEW BEST)
+		while waves.size() <= _fz_from:
+			waves.append(Horde.wave(stage, waves.size()))
+	else:
+		BossRush.scale = _fz_stage_hp(BossRush.SCALE_STAGE) / maxf(_fz_stage_hp(stage), 0.001)
+		_fz_from = BossRush.start_round(d, stage)
+		while waves.size() <= _fz_from:
+			waves.append(BossRush.wave(waves.size()))
+	wave_index = _fz_from
+
+# a bug's health on stage `s` from every stage dial _hp_mult reads (the stage is put back at once)
+func _fz_stage_hp(s: int) -> float:
+	var keep := stage
+	stage = s
+	var v := StageData.hp_mult(s, false) * _tough() * _no_turret_hp()
+	stage = keep
+	return v
 
 # captures: jump a Boss Rush to round k (12+ = a pair)
 func _dbg_rush(k) -> void:

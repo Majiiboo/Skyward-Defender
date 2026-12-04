@@ -141,7 +141,7 @@ static func _used(save: Dictionary, id: String) -> bool:
 	match id:
 		"elite":    return int(save.get("elite_unlocked", 1)) > 1
 		"horde":    return int(save.get("best_horde", 0)) > 0
-		"bossrush": return int(BossRush.best(save).get("n", 0)) > 0
+		"bossrush": return BossRush.played(save)
 		"run":      return Runs.done(save) > 0 or not Runs.active(save).is_empty()   # (an Expedition already under way stays reachable)
 	return false
 
