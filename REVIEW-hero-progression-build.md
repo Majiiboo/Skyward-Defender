@@ -503,3 +503,8 @@ keep the game working. No balance runs, no retuning.
 - The drawer's look with all five slots open (red 3), on an Epic hero, and after a fit (the ring) was not captured.
   Smoke covers it.
 - Not played by hand, not seen on a phone.
+
+## Fixed after review (herofix merge)
+- Merged main, the hero-chips branch (c03-7) and the boss-escorts branch (c03-1); battle.gd merged with no conflicts.
+- One finding, fixed: the escort clock allocated a fresh Dictionary each frame on boss stages; it now tracks the
+  boss by index (see REVIEW-escorts.md). No balance numbers touched (balance is deferred).

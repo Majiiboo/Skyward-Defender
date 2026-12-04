@@ -11887,15 +11887,17 @@ var esc_picks := 0
 func _escort_tick(delta: float) -> void:
 	if not ESCORTS or _boss_falling or _preview or horde or boss_rush or not ((run_mode and _run_kind() == "boss") or _boss_stage_fight()):   # (an Expedition: its boss stop only, not a Champion)
 		return
-	var boss: Dictionary = {}
+	var bi := -1   # (the boss by index: no new Dictionary every frame)
 	var n_esc := 0
-	for e in enemies:
+	for i in enemies.size():
+		var e: Dictionary = enemies[i]
 		if e.has("escort"):
 			n_esc += 1
-		elif boss.is_empty() and _is_boss(e) and e.get("arrived", false) and not e.has("dying") and not e.has("enter") and float(e.hp) > 0.0:
-			boss = e
-	if boss.is_empty():
+		elif bi < 0 and _is_boss(e) and e.get("arrived", false) and not e.has("dying") and not e.has("enter") and float(e.hp) > 0.0:
+			bi = i
+	if bi < 0:
 		return
+	var boss: Dictionary = enemies[bi]
 	if int(boss.id) != _esc_boss:
 		_esc_boss = int(boss.id)
 		_esc_t = ESCORT_FIRST

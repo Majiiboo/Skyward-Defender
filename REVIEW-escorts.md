@@ -65,3 +65,9 @@ floats and Vector2 values.
   errors, but nobody looked at one.
 - Whether the shooter in a group should spit at the base too (it does, one shot in three, like every
   shooter) is a taste question.
+
+## Fixed after review
+- `_escort_tick` built a new empty Dictionary every frame (`var boss: Dictionary = {}`) on every boss stage,
+  even before the boss arrived. It now finds the boss by index (`bi`) and takes a reference to it, so there is
+  no allocation per frame. Same behaviour: escort capture at stage 30 still sent 9 escorts (all shot down by
+  AUTO); smoke OK; modes check 78 of 78 (a first run failed one case only because the escort capture shared its save folder at the same time; rerun alone: all pass).
