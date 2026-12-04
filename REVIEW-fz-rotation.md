@@ -60,7 +60,7 @@ The spotlight hero is the week's featured hero, the one the Recruit Beacons alre
 - Hero-quest progress counts double.
 - Every fight he wins gives +1 of his shards, and his boss or Elite shards are doubled. They show with the loot on the end screen.
 - He wears a pink "Spotlight" chip on his face in the Heroes roster.
-- If you own him but fly someone else, Home's goal line says "Spotlight: fly <name> for 2x quests". This line comes after the urgent goals (ready rewards, free pods) and before "Level up".
+- If you own him but fly someone else, Home's goal line says "Spotlight: fly <name> for 2x quests". (Changed after review: it now comes after every progress line and before the stage goal, on one Home visit a day. See below.)
 
 ## Checked
 - SMOKE OK, with a new block of checks at the end (the 12 powers, catch-up prices, the refund guard, spotlight quests and shards).
@@ -82,7 +82,15 @@ The spotlight hero is the week's featured hero, the one the Recruit Beacons alre
 ## Questions for Rudy
 1. Do you like the 12 powers? Each one can be swapped for another if it does not feel like that hero.
 2. Is half price the right size for catch-up, and is the gap of 10 levels right?
-3. Should the spotlight line on Home show all week, or only once a day?
+3. The spotlight line on Home now shows once a day, after the progress lines (set after review). Is that right?
 
 ## Art for Luna
 No new art is needed. Everything uses pictures and effects the game already has.
+
+## Fixed after review (2026-12-04, REVIEW-fz-rotationfx.md)
+- Frost: "slowed enemies take +35%" now checks whether the enemy was slowed BEFORE his shot. His own shot's chill used to count, so every shot got the bonus.
+- Nyx: her finishing blow is now a kill of its own. It no longer swells the hit's number, which fed Crit Arc and the arcs.
+- Rook: the free Volley is the plain one. His ability upgrades now only boost the Volley he fires himself.
+- Rook and Blaze: their free Volley or Roar is off in a bounty that turns abilities off.
+- Home: the Spotlight line comes after "Level up", the shards, the base, a new hero, Today's Mission and the lab. It sits before the stage goal, and only on one Home visit a day. Before, from stage 19 on, it held the goal line all week.
+- End screen: if the boss shards go to another hero, the Spotlight hero's own shards now get their own tile.

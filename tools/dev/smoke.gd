@@ -131,6 +131,7 @@ func _initialize() -> void:
 	_check_research_levels()   # (levels inside nodes, RESEARCH-TREE-PLAN.md section 13, Rudy 2026-12-04)
 	_check_research_levels_review()   # (review of the levels: whole gain under every node, pips at every zoom)
 	_check_fz_rotation()   # FREEZE item 4: a signature of his own, catch-up, the weekly spotlight (REVIEW-fz-rotation.md)
+	_check_fz_rotationfx()   # FREEZE item 4, fixes after review (REVIEW-fz-rotationfx.md)
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
 
@@ -7549,14 +7550,19 @@ func _check_fz_rotation() -> void:
 	bn._sig_id = "sig_frost"
 	bn._sigp_start("sig_frost")
 	var fe: Dictionary = {"hp": 1000.0, "hp_max": 1000.0, "type": "scout", "slow_t": 1.0, "pos": Vector2(240, 200), "r": 16.0}
-	_expect(is_equal_approx(float(bn._sigp_hit({}, fe, 100.0)), 100.0 * (1.0 + float(bw.SIGP_FROST_BRITTLE))), "signatures: Frost's cold makes a slowed enemy take more")
-	fe.slow_t = 0.0
-	_expect(is_equal_approx(float(bn._sigp_hit({}, fe, 100.0)), 100.0), "signatures: ... and only a slowed one")
+	_expect(is_equal_approx(float(bn._sigp_hit({}, fe, 100.0, true)), 100.0 * (1.0 + float(bw.SIGP_FROST_BRITTLE))), "signatures: Frost's cold makes a slowed enemy take more")
+	_expect(is_equal_approx(float(bn._sigp_hit({}, fe, 100.0, false)), 100.0), "signatures: ... and only one slowed BEFORE this hit (his own shot's chill does not count: review fix)")
 	bn._sigp_reset()
 	bn._sig_id = "sig_nyx"
 	bn._sigp_start("sig_nyx")
 	var ne: Dictionary = {"hp": 100.0, "hp_max": 100.0, "type": "scout", "pos": Vector2(240, 200), "r": 16.0}
-	_expect(float(bn._sigp_hit({}, ne, 75.0)) > 100.0 and is_equal_approx(float(bn._sigp_hit({}, ne, 50.0)), 50.0), "signatures: Nyx finishes an enemy left under %d%%, not one left above" % roundi(float(bw.SIGP_NYX_LINE) * 100.0))
+	_expect(is_equal_approx(float(bn._sigp_hit({}, ne, 75.0, false)), 75.0), "signatures: Nyx's finishing blow no longer swells the hit's own damage (review fix)")
+	ne.hp = 25.0
+	bn._sigp_finish({}, ne)
+	var ne2: Dictionary = {"hp": 50.0, "hp_max": 100.0, "type": "scout", "pos": Vector2(240, 200), "r": 16.0}
+	bn._sigp_finish({}, ne2)
+	_expect(float(ne.hp) <= 0.0 and is_equal_approx(float(ne2.hp), 50.0), "signatures: Nyx finishes an enemy left under %d%%, not one left above" % roundi(float(bw.SIGP_NYX_LINE) * 100.0))
+	ne.hp = 100.0
 	bn._sigp_reset()
 	bn._sig_id = "sig_orbit"
 	bn._sigp_start("sig_orbit")
@@ -7576,7 +7582,7 @@ func _check_fz_rotation() -> void:
 	bn._sigp_reset()
 	bn._sig_id = "sig_hollow"
 	bn._sigp_start("sig_hollow")
-	bn._sigp_hit({"splash": 60.0, "pos": Vector2(240, 200)}, ne, 40.0)
+	bn._sigp_hit({"splash": 60.0, "pos": Vector2(240, 200)}, ne, 40.0, false)
 	_expect(bn._sigp_echoes.size() == 1 and is_equal_approx(float(bn._sigp_echoes[0].dmg), 40.0 * float(bw.SIGP_HOLLOW_ECHO)), "signatures: Hollow's shell leaves an echo that bursts again")
 	bn._sigp_reset()
 	bn._sig_id = "sig_tundra"
@@ -7622,3 +7628,57 @@ func _check_fz_rotation() -> void:
 	_expect(HeroQuests.count(sv, sh, "kills") == 10 * Spotlight.QUEST_K and HeroQuests.count(sv, sh, "wins") == Spotlight.QUEST_K and HeroQuests.count(sv, other, "kills") == 10, "spotlight: his hero-quest progress counts x%d, another hero's does not" % Spotlight.QUEST_K)
 	_expect(Spotlight.extra_shards(0) == Spotlight.SHARDS_WIN and Spotlight.extra_shards(3) == Spotlight.SHARDS_WIN + 3 * (Spotlight.SHARDS_BOSS_K - 1), "spotlight: shards on a win, his boss shards doubled")
 	_expect(src.contains("Spotlight.extra_shards(") and gsrc.contains("\"Spotlight\"") and FileAccess.get_file_as_string("res://goals.gd").contains("Spotlight.hero(save)"), "spotlight: the fight pays it, the Heroes page and Home's goal line show it")
+
+# ==== FREEZE item 4, fixes after review (REVIEW-fz-rotationfx.md) ====
+# Frost's cold reads the enemy BEFORE his hit chills it; Nyx's finish is a kill of its own; Rook's free Volley is the
+# plain one and, with Blaze's free Roar, stays off where abilities are off; Home's Spotlight line sits after the
+# progress lines and shows on one visit a day; the Spotlight shards get their own tile when the boss shards went elsewhere
+func _check_fz_rotationfx() -> void:
+	var B = load("res://battle.gd")
+	var src := FileAccess.get_file_as_string("res://battle.gd")
+	var bw: Dictionary = (B as Script).get_script_constant_map()
+	var cold_at: int = src.find("var sigp_cold: bool = ")
+	var chill_at: int = src.find("shot_chill = minf(maxf(float(FROST_SLOW")
+	_expect(cold_at > 0 and cold_at < chill_at and src.contains("dmg = _sigp_hit(b, e, dmg, sigp_cold)"), "signatures fix: Frost's cold is read before his own shot chills the enemy")
+	var fin_at: int = src.find("_sigp_finish(b, e)   # SIGNATURE POWERS")
+	var arc_at: int = src.find("_ks_after_hit(b, e, dmg)   # the Research Tree")
+	_expect(fin_at > 0 and fin_at < arc_at and src.find("add = float(e.hp) - dmg + 1.0") < 0, "signatures fix: Nyx's finish is its own kill, the hit's dmg (Crit Arc, arcs) stays the hit's")
+	var bn = B.new()
+	bn._mx.setup()
+	bn.soldier_pos = Vector2(240.0, 600.0)
+	bn.pilot_hp_max = 100.0
+	bn.pilot_hp = 100.0
+	bn.enemies = [{"hp": 500.0, "hp_max": 500.0, "type": "scout", "pos": Vector2(240, 200), "r": 16.0, "id": 1}]
+	bn._sig_id = "sig_rook"
+	bn._sigp_start("sig_rook")
+	bn._ult_ups = 3
+	bn._sigp_tick(1.1)
+	_expect(String(bn._ult_kind) == "volley" and float(bn._ult_live) > 0.0 and int(bn._live_ups) == 0, "signatures fix: Rook's free Volley is the plain one (his upgrades are for his own)")
+	bn._ult_live = 0.0
+	bn._sigp_reset()
+	bn._sigp_start("sig_rook")
+	bn.bounty = "no_ability"
+	bn._sigp_tick(1.1)
+	_expect(float(bn._ult_live) <= 0.0, "signatures fix: no free Volley in a no-ability bounty")
+	bn._sigp_reset()
+	bn._sig_id = "sig_blaze"
+	bn._sigp_start("sig_blaze")
+	for i in int(bw.SIGP_BLAZE_KILLS) + 1:
+		bn._sigp_kill({"pos": Vector2(240, 200), "type": "scout"})
+	_expect(int(bn._sigp_n) == 0, "signatures fix: no free Roar (nor its count) in a no-ability bounty")
+	bn.free()
+	_expect(src.contains("_shards_spot = {\"id\": _hero_id, \"n\": sp_n}") and src.contains("for sg in [_shards_got, _shards_spot]:"), "spotlight fix: his shards get their own tile when the boss shards went to another hero")
+	var gsrc := FileAccess.get_file_as_string("res://goals.gd")
+	var spot_at: int = gsrc.find("var spot := Spotlight.hero(save)")
+	_expect(spot_at > gsrc.rfind("\"Level up %s\"") and spot_at > gsrc.find("The lab is free") and spot_at < gsrc.find("var st := stage_goal(int(save.get(\"stage_unlocked\", 1)))"), "spotlight fix: Home's line comes after the level, shard, base, hero, mission and lab lines, before the stage goal")
+	var sv := {"stage_unlocked": 99}
+	_expect(Spotlight.goal_due(sv), "spotlight fix: the line is due on a day it was not shown")
+	Spotlight.goal_shown(sv)
+	_expect(not Spotlight.goal_due(sv), "spotlight fix: ... and not again that day")
+	var sh := Spotlight.hero(sv)
+	var duty := "rook" if sh != "rook" else "sparks"
+	var gs := {"coins": 0, "stage_unlocked": 99, "pilot_xp": 0, "boss_gift": 2, "hero": {"selected": duty, "owned": [duty, sh], "levels": {duty: 20, sh: 20}, "tiers": {duty: 1, sh: 1}}}
+	Spotlight.goal_shown(gs)
+	_expect(not String(Goals.next(gs).text).begins_with("Spotlight"), "spotlight fix: once shown today, Home's goal line moves on (%s)" % Goals.next(gs).text)
+	gs["coins"] = 999999
+	_expect(not String(Goals.next(gs, true).text).begins_with("Spotlight"), "spotlight fix: a level he can buy comes first (%s)" % Goals.next(gs, true).text)

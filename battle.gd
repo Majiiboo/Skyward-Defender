@@ -254,6 +254,7 @@ const DMG_BATCH := 0.25
 const DMG_SHOW := 10.0             # damage is tiny inside (a bolt ~1.0): shown x10 so a hit reads "10", a crit "CRIT 15"
 var _move_mult := 1.0              # the hero's build (Heroes): small heroes slide faster under the finger, bulky ones slower
 var _shards_got := {}              # hero shards won on this stage (the end screen)
+var _shards_spot := {}             # the Spotlight hero's own shards when the boss shards went to another hero (the end screen, a tile of its own)
 var _gift_got := ""                # the hero the first boss gave on this win (Heroes.boss_gift), "" = none
 var _mats_got := {}                # materials won on this stage (materials.gd; the end screen)
 var _coins_f := 0.0
@@ -3678,6 +3679,7 @@ func _update_bullets(delta: float) -> void:
 			if b.pos.distance_to(e.pos) < float(b.r) + float(e.r) * 0.5:
 				var dmg: float = float(b.dmg)
 				var ramp_x: float = 1.0   # the build-up on this hit (Sparks and Nyx keep it off the blast: WeaponSteps.BUILD_UP)
+				var sigp_cold: bool = float(e.get("slow_t", 0.0)) > 0.0 or float(e.get("freeze_t", 0.0)) > 0.0   # SIGNATURE POWERS: cold BEFORE this hit chills it (Frost)
 				if _boss_weak(e):
 					dmg *= WEAK_MULT   # her weak point is open (_boss_weak): a reticle shows it
 					Sfx.play("weak")
@@ -3790,7 +3792,7 @@ func _update_bullets(delta: float) -> void:
 				# a shielded variant's bubble (and a Geode's ward) first: what is counted and shown is what gets through,
 				# as everywhere else (_sp_hit, _hk_hurt). The blast and the arcs below use what got through, as before
 				# (whether a bubble should shield its neighbours is a balance question; sweep 2026-12-02: a "10" floated over an unhurt bubble)
-				dmg = _sigp_hit(b, e, dmg)   # SIGNATURE POWERS: Frost's brittle cold, Nyx's finishing blow, Orbit's moon round
+				dmg = _sigp_hit(b, e, dmg, sigp_cold)   # SIGNATURE POWERS: Frost's brittle cold, Nyx's crits, Orbit's moon round
 				dmg = _through_shield(e, dmg)
 				stat_pilot_dmg += minf(dmg, maxf(e.hp, 0.0))
 				_hevo_count(b, dmg, e)   # the hero s row, the drone s, or the evolution that fired it
@@ -3813,6 +3815,7 @@ func _update_bullets(delta: float) -> void:
 						_fx_add("impact", b.pos, 22.0, 0.34, rng.randf() * TAU, 2.3, Color(hcol, 0.55))
 				_brains_hit(e, dmg)   # ENEMY BRAINS: a sidestepper leans and dashes out of his column
 				e.hp -= dmg
+				_sigp_finish(b, e)   # SIGNATURE POWERS: Nyx's finishing blow (its own kill: the hit's dmg below stays the hit's)
 				if not b.get("drone", false) and not b.has("src"):
 					_ks_after_hit(b, e, dmg)   # the Research Tree: Crit Arc, Wingman Link
 				e.hit_t = HIT_FLINCH_T
@@ -5349,6 +5352,7 @@ func _end_run(won: bool) -> void:
 	# hero shards (heroes, dev172): a boss stage or an Elite win drops shards of the hero this
 	# planet is weak to (Heroes.hero_for_planet), so stars come from playing where he shines
 	_shards_got = {}
+	_shards_spot = {}
 	if won and not _is_trial() and (StageData.boss_kind(stage) != "" or elite):
 		var hh := Heroes.read(d)
 		var hid := Heroes.hero_for_planet_owned(hh, stage, _hero_id)   # the hero on duty when the planet is weak to HIS element, else one of it the player OWNS, else the hero on duty (never a hero he does not have)
@@ -5365,6 +5369,8 @@ func _end_run(won: bool) -> void:
 		patch["hero"] = Heroes.write(sp_h)
 		if _shards_got.is_empty() or String(_shards_got.get("id", "")) == _hero_id:
 			_shards_got = {"id": _hero_id, "n": sp_boss + sp_n}   # (the end screen shows them with the loot)
+		else:
+			_shards_spot = {"id": _hero_id, "n": sp_n}   # the boss shards went to another hero: his own tile beside them (review fix 2026-12-04)
 	if won and not _is_trial() and elite:   # Elite is its own ladder (dev167): a win opens the next Elite stage
 		patch["elite_unlocked"] = maxi(stage + 1, int(d.get("elite_unlocked", 1)))
 	if won and not _is_trial() and not elite:   # a trial never unlocks stages; Elite has its own ladder
@@ -7191,10 +7197,12 @@ func _show_end(won: bool) -> void:
 	for k in Parts.ORDER:
 		if int(_parts_got.get(k, 0)) > 0:
 			loot.add_child(_loot_tile(Parts.icon(k), "+%d" % int(_parts_got[k]), Color(0.75, 0.9, 1.0), String(Parts.KINDS[k].name)))
-	if not _shards_got.is_empty():
-		var sid: String = _shards_got.id
+	for sg in [_shards_got, _shards_spot]:   # (the second: the Spotlight hero's own, when the boss shards went to another)
+		if Dictionary(sg).is_empty():
+			continue
+		var sid: String = sg.id
 		var pp := "res://heroes/%s/portrait.png" % Heroes.art_id(sid)
-		loot.add_child(_loot_tile(load(pp) if ResourceLoader.exists(pp) else UIKit.ic("mat_shard", "ic_shard"), "+%d" % int(_shards_got.n), Heroes.element_color(Heroes.element_of(sid)), "%s Shards" % String(Heroes.ROSTER[sid].name)))
+		loot.add_child(_loot_tile(load(pp) if ResourceLoader.exists(pp) else UIKit.ic("mat_shard", "ic_shard"), "+%d" % int(sg.n), Heroes.element_color(Heroes.element_of(sid)), "%s Shards" % String(Heroes.ROSTER[sid].name)))
 	for mk in _mats_got:
 		if int(_mats_got[mk]) > 0:
 			loot.add_child(_loot_tile(Materials.icon(String(mk)), "+%d" % int(_mats_got[mk]), Materials.color_of(String(mk)), Materials.name_of(String(mk))))
@@ -10329,12 +10337,12 @@ func _sigp_tick(delta: float) -> void:
 	if _sigp_t > 0.0:
 		return
 	match _sigp:
-		"rook":   # a free Volley (not while one is running)
+		"rook":   # a free Volley (not while one is running; not where abilities are off: a no-ability bounty)
 			_sigp_t = SIGP_ROOK_EVERY
-			if _ult_live <= 0.0 and _sigp_any(9999.0):
+			if _ult_live <= 0.0 and _ability_open() and _sigp_any(9999.0):
 				_ult_live = SIGP_ROOK_T
 				_ult_kind = "volley"
-				_live_ups = _ult_ups
+				_live_ups = 0   # the plain Volley: his ability upgrades (1.3x at 2, pierce at 3) are for his own (review fix 2026-12-04)
 				_sigp_vol_t = SIGP_ROOK_T
 				if not _replaying:
 					_fx_add("nova", soldier_pos, 60.0, 0.4, 0.0, 2.0, Heroes.element_color("ion"))
@@ -10406,8 +10414,10 @@ func _sigp_shot(nb: Dictionary) -> void:
 			bullets.append(pb)
 
 # one of his shots lands (from the bullet loop, just before the enemy's bubble takes its share): Frost's brittle
-# cold, Nyx's finishing blow, Orbit's moon round. Returns the damage.
-func _sigp_hit(b: Dictionary, e: Dictionary, dmg: float) -> float:
+# cold, Nyx's harder crits, Orbit's moon round. Returns the damage. `cold_before` = the enemy was slowed or frozen
+# BEFORE this hit (review fix 2026-12-04: Frost's own shots chill on every hit, so reading it after made his
+# "slowed enemies take more" a flat bonus on every shot, the first one and bosses included)
+func _sigp_hit(b: Dictionary, e: Dictionary, dmg: float, cold_before: bool) -> float:
 	if _sigp == "" or b.get("drone", false) or b.has("src"):
 		return dmg
 	var add := 0.0
@@ -10416,23 +10426,36 @@ func _sigp_hit(b: Dictionary, e: Dictionary, dmg: float) -> float:
 			if float(b.get("splash", 0.0)) > 0.0 and not b.has("evo") and _sigp_echoes.size() < 12:
 				_sigp_echoes.append({"pos": Vector2(b.pos), "t": SIGP_HOLLOW_ECHO_T, "dmg": dmg * SIGP_HOLLOW_ECHO, "r": float(b.splash)})
 		"frost":
-			if float(e.get("slow_t", 0.0)) > 0.0 or float(e.get("freeze_t", 0.0)) > 0.0:
+			if cold_before:
 				add = dmg * SIGP_FROST_BRITTLE
 		"tundra":   # while his ice shell holds he hits harder
 			if _sigp_shell:
 				add = dmg * SIGP_TUNDRA_UP
 		"nyx":
 			if b.get("lucky", false):
-				add = dmg * SIGP_NYX_CRIT
-			if not _is_boss(e) and String(e.type) != "crate" and float(b.get("splash", 0.0)) <= 0.0 and float(e.hp) - dmg - add > 0.0 and float(e.hp) - dmg - add < SIGP_NYX_LINE * float(e.hp_max):
-				add = float(e.hp) - dmg + 1.0
-				if not _replaying:
-					_fx_add("impact", Vector2(e.pos), 34.0, 0.3, rng.randf() * TAU, 1.8, Heroes.element_color("nightmare"))
+				add = dmg * SIGP_NYX_CRIT   # (her finishing blow is _sigp_finish, after the hit)
 	if b.has("sigx"):
 		_lift(_sig_id, minf(dmg, maxf(float(e.hp), 0.0)) * (1.0 - 1.0 / float(b.sigx)))
 	if add > 0.0:
 		_lift(_sig_id, minf(add, maxf(float(e.hp) - dmg, 0.0) + 1.0))
 	return dmg + add
+
+# one of her shots has landed (from the bullet loop, after e.hp took the hit): Nyx's finishing blow. An enemy (not a
+# boss, not a crate) her single shot left alive under SIGP_NYX_LINE of its health dies, as a kill of its own under the
+# signature's row. Review fix 2026-12-04: it used to raise the hit's own dmg to the enemy's whole remaining health,
+# and that bigger number then fed Crit Arc, chain arcs and the other per-hit effects (290 arced instead of 25).
+# A bubble still up holds it off, as it holds off her shot.
+func _sigp_finish(b: Dictionary, e: Dictionary) -> void:
+	if _sigp != "nyx" or b.get("drone", false) or b.has("src") or float(b.get("splash", 0.0)) > 0.0:
+		return
+	if _is_boss(e) or String(e.type) == "crate" or float(e.get("shield_hp", 0.0)) > 0.0:
+		return
+	var left: float = float(e.hp)
+	if left <= 0.0 or left >= SIGP_NYX_LINE * float(e.hp_max):
+		return
+	_hevo_hurt(e, left + 1.0, _sig_id)
+	if not _replaying:
+		_fx_add("impact", Vector2(e.pos), 34.0, 0.3, rng.randf() * TAU, 1.8, Heroes.element_color("nightmare"))
 
 # a hit is about to land on him (from _hurt_pilot): Tundra's ice shell stops it and bursts. true = stopped
 func _sigp_block() -> bool:
@@ -10490,6 +10513,8 @@ func _sigp_kill(e: Dictionary) -> void:
 			if not _replaying:
 				_fx_add("nova", Vector2(e.pos), SIGP_INK_R, 0.35, 0.0, 1.7, Shots.colours(_shot_key)[1])
 		"blaze":
+			if not _ability_open():
+				return   # a no-ability bounty: his free Roar is his ability too (review fix 2026-12-04)
 			_sigp_n += 1
 			if _sigp_n < SIGP_BLAZE_KILLS or pilot_hp <= 0.0:
 				return

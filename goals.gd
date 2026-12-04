@@ -10,7 +10,8 @@ extends RefCounted
 # ABILITY_FROM / AUTO_FROM / RUNNER_FROM), the daily twists (Promotion.TWIST_FROM), speed x1.5
 const STAGE_OPENS := {3: "the AUTO pilot", 7: "the Core Pulse", 10: "game speed x1.5"}
 
-static func next(save: Dictionary) -> Dictionary:
+# keep_spot: this Home visit already shows the Spotlight line (hub.gd _paint_goal), so it stays for the visit
+static func next(save: Dictionary, keep_spot: bool = false) -> Dictionary:
 	var h := Heroes.read(save)
 	var id := Heroes.selected(h)
 	var hname := String(Heroes.ROSTER[id].name)
@@ -63,10 +64,6 @@ static func next(save: Dictionary) -> Dictionary:
 		var olv := Heroes.level(h, oid)
 		if olv < Heroes.level_cap(h, oid) and Heroes.can_level(save, h, oid):
 			return {"text": "%s is weak to %s: level him up" % [pname, oname], "go": ["NavGear", "gear_page", 0]}   # no "hero" here: gear.gd opens an owned hero by putting him ON DUTY, which would swap out the stronger hero unasked; he taps the face himself if he wants him
-	# THE WEEKLY SPOTLIGHT (Spotlight, LONGEVITY-MAP.md 4c): the week's hero, owned but not on duty: one short line
-	var spot := Spotlight.hero(save)
-	if spot != "" and spot != id and Heroes.owned(h, spot) and not Heroes.ROSTER.get(spot, {}).is_empty():
-		return {"text": "Spotlight: fly %s for %dx quests" % [String(Heroes.ROSTER[spot].name), Spotlight.QUEST_K], "go": ["NavGear", "gear_page", 0], "hero": spot}
 	if lv < cap and Heroes.can_level(save, h, id):
 		return {"text": "Level up %s" % hname, "go": ["NavGear", "gear_page", 0]}
 	# THE HERO IS AT HIS CAP AND SHORT OF SHARDS (2026-11-30): a new player has Rook at Lv.10 after stage 3
@@ -105,6 +102,13 @@ static func next(save: Dictionary) -> Dictionary:
 		return {"text": "Today's Mission is waiting", "go": ["NavModes", "", 0]}
 	if Research.can_start_any(save):   # (not when the coins are short or everything is finished)
 		return {"text": "The lab is free: start research", "go": [], "scene": "res://research_page.tscn"}
+	# THE WEEKLY SPOTLIGHT (Spotlight, LONGEVITY-MAP.md 4c): the week's hero, owned but not on duty: one short line,
+	# after every progress line above (levels, shards, base, a new hero, Today's Mission, the lab), before the stage
+	# goal, and on one Home visit a day (review fix 2026-12-04: placed above "Level up" it held Home's goal line all
+	# week, every week from stage 19)
+	var spot := Spotlight.hero(save)
+	if spot != "" and spot != id and Heroes.owned(h, spot) and not Heroes.ROSTER.get(spot, {}).is_empty() and (keep_spot or Spotlight.goal_due(save)):
+		return {"text": "Spotlight: fly %s for %dx quests" % [String(Heroes.ROSTER[spot].name), Spotlight.QUEST_K], "go": ["NavGear", "gear_page", 0], "hero": spot, "spot": true}
 	var st := stage_goal(int(save.get("stage_unlocked", 1)))
 	if not st.is_empty():
 		return st
