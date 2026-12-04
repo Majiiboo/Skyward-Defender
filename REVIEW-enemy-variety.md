@@ -119,9 +119,36 @@ They are in the scratchpad folder ev_caps. tools/dev/styles_capture.gd stages ea
 - No "before step 4" AUTO run was made, so how much the new AUTO rules help on their own is not
   measured.
 
+## Fixed after review (2026-12-04)
+
+A second read against the code found five faults. All five are fixed in battle.gd.
+
+1. **A dying Salvage Queen could still build a Mite.** It could come out after her final burst and then
+   hold the stage open, or even hit the base after she was dead. Now a machine that is shot down, or a
+   Queen going down, drops its rebuild at once.
+2. **A rivet burst got past defences that stopped one rivet.** The Evasive chip and the Warden drone's
+   swat stopped rivet 1, and rivets 2 and 3 got through. Now a burst is spent once any rivet reaches him,
+   or is swatted, whether it hurt him or not.
+   - A burst is now never more likely to land than one rivet was.
+   - The Queen's bursts follow the same rule.
+   - Shooting a rivet down with your own bolts still stops only that rivet. You can shoot the other two
+     as well.
+3. **The Scrap planet kept the Hive's pickers, at more than twice the share they have at home.** Now
+   Scouts peck only on the Hive's own planet (from stage 6, small share). On a later planet's stages,
+   where Hive Scouts are only easing out, there are none.
+   - Skies that mix families keep today's share: an Expedition, the rank and element trials, Boss Rush,
+     and past stage 60.
+   - Measured: stage 8 had 3 to 5 pickers a run, stages 12 and 13 had none.
+4. **AUTO went for the Salvage Queen instead of the bolt she was pulling.** Her arm swing used the
+   bolt's marker. She now has her own, so AUTO and the test player shoot the bolt first, as planned.
+5. **A Stinger's green flick used up a warning slot even when it was not drawn.** This happened at the
+   start and end of each stop. In a mixed sky, a Lancet's red line could be skipped because of it.
+   Now a slot is taken only when the flick is really drawn.
+
+Nothing changed how a move looks, so no new pictures were taken. Smoke and the long modes check passed
+after the fixes.
+
 ## Open questions for Rudy
 
 1. Should Luna paint the Hulk with its hatch open?
 2. Should the egg clutch be bigger?
-3. Pickers still appear at today's share wherever Hive Scouts fly past stage 11 (the plan said the Scrap
-   planet loses them). Turn them off there?

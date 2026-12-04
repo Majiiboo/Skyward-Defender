@@ -1106,9 +1106,13 @@ func _spawn(id: String, at: Vector2 = Vector2.INF) -> void:
 	elif _rush_style(id) == "missile":   # ENEMY STYLES: a Dart comes in at a top corner, the sides taking turns
 		_mis_side = -_mis_side
 		e.pos = Vector2(MIS_CORNER.x if _mis_side < 0.0 else FIELD_W - MIS_CORNER.x, MIS_CORNER.y)
-	# (ENEMY STYLES: the Hive pecks at home, from PICK_FROM_HOME at a small share on its own planet; today's share after)
+	# (ENEMY STYLES: the Hive pecks at home, from PICK_FROM_HOME at a small share on its own planet. On a later planet's
+	# sky its Scouts are only leftovers easing out, and the habit stays home: none there. A sky that mixes families,
+	# an Expedition, a rank or element trial, past MIX_ALL_FROM, keeps today's share.)
 	var pick_from: int = PICK_FROM_HOME if STYLES else PICK_FROM
 	var pick_share: float = PICK_SHARE_HOME if STYLES and stage < PICK_FROM else PICK_SHARE
+	if STYLES and _sky_family() > 0:
+		pick_share = 0.0
 	if FAMILY_WAYS and not WAYS_OFF.has("hive") and id == "scout" and stage >= pick_from and not _preview and rng.randf() < pick_share:
 		e["picker"] = true   # a Hive scout that will settle on the shield and pick at it (FAMILY WAYS)
 	_brains_spawn(e, at == Vector2.INF)   # ENEMY BRAINS: a sidestepper, a shooter that leads its aim, a lone flanker
@@ -2157,9 +2161,18 @@ const CLUTCH_T := 2.5
 const CLUTCH_MAX := 2
 const CLUTCH_HP := 2.0       # x _hp_mult(), like a hatchling
 const CLUTCH_SINK := 42.0    # px a second it sinks at
-# pickers at home: the Hive's habit starts on its own planet (PICK_FROM_HOME), at a small share there
+# pickers at home: the Hive's habit starts on its own planet (PICK_FROM_HOME), at a small share there; on a later
+# planet's sky (the Scrap's first stages, where Hive Scouts still ease out) it is gone (_sky_family, in _spawn)
 const PICK_FROM_HOME := 6
 const PICK_SHARE_HOME := 0.15
+
+# the family whose planet this sky is (0 Hive .. 5 Sentinel), or -1 for a sky that mixes families: an Expedition (its
+# own roll), a rank or element trial, Boss Rush, or past MIX_ALL_FROM. Campaign, Horde and Today's Mission are built
+# on StageData.waves(stage), a planet's own sky (its family eased in, the one before easing out).
+func _sky_family() -> int:
+	if run_mode or boss_rush or promo >= 0 or not etrial.is_empty() or stage > StageData.MIX_ALL_FROM:
+		return -1
+	return int(StageData.family_mix(stage)[0])
 
 # a bug's family (0 Hive .. 5 Sentinel), kept on it when it is made (a hatchling has none: the Hive)
 func _fam(e: Dictionary) -> int:
@@ -2279,7 +2292,7 @@ func _sting_next_len(e: Dictionary) -> float:
 
 # its tells, drawn under the body: the faint green flick that points the way in a stop
 func _sting_draw(e: Dictionary, size: float) -> void:
-	if not e.has("target") or not _rush_warn_ok():
+	if not e.has("target"):
 		return
 	var sl: float = float(e.get("stop_len", STING_STOP))
 	var ts: float = float(e.get("t_state", 0.0))
@@ -2287,7 +2300,7 @@ func _sting_draw(e: Dictionary, size: float) -> void:
 	if fk <= 0.01:
 		return
 	var to: Vector2 = Vector2(e.target) - Vector2(e.pos)
-	if to.length() < 1.0:
+	if to.length() < 1.0 or not _rush_warn_ok():   # (a warning slot is taken only by a flick that is drawn)
 		return
 	var dir: Vector2 = to.normalized()
 	var a: Vector2 = Vector2(e.pos) + dir * size * 0.3
@@ -2424,14 +2437,27 @@ const DRONE_STOP := 0.3      # s of each hard stop
 const DRONE_TILT := 0.3      # how far it leans into a sideways leg
 # THE RIVET GUN (fire "burst"): it slides along a straight rail sideways, stops, its pod fills, then fires BURST_N
 # rivets on one line BURST_GAP apart. Each rivet does today's rivet damage, but a burst lands AT MOST ONCE: its
-# rivets share a number, and once one has hurt him the others do nothing (_burst_hit). Every third burst goes for
+# rivets share a number, and once one has reached him the others do nothing (_burst_spend), whether that one hurt
+# him or was evaded, swallowed by his moment of safety or taken by the Guard drone, and once the Warden drone has
+# swatted one, the rest are spent too: a burst is never more likely to land than one rivet was. Every third burst goes for
 # the dome, the three together doing what one rivet did there. A machine: it never dodges (FAM_DODGE).
 const BURST_N := 3
 const BURST_GAP := 0.12
 const RAIL_V := 70.0               # px a second along its rail
 const RAIL_STEP := [70.0, 150.0]   # how far one slide goes
 var _burst_id := 0           # the number of the last burst
-var _burst_hit := -1         # the burst that has landed on him: its other rivets do nothing
+var _burst_done := PackedInt32Array([-1, -1, -1, -1, -1, -1, -1, -1])   # the last bursts that are spent (a ring: two Rivet Guns may fire at once)
+var _burst_at := 0           # the next slot of that ring
+
+# a burst is spent: its other rivets do nothing to him
+func _burst_spend(bid: int) -> void:
+	if _burst_done.has(bid):
+		return
+	_burst_done[_burst_at] = bid
+	_burst_at = (_burst_at + 1) % _burst_done.size()
+
+func _burst_spent(bid: int) -> bool:
+	return _burst_done.has(bid)
 # THE DART (rush "missile"): it comes in alone at a top corner (the sides take turns, never in a formation), its
 # flame flares (MIS_FLARE), then it flies a curve worked out ONCE at launch (MIS_N points) onto the dome over one
 # pod, whose rim glows amber until it lands or dies. It never steers, never stops, never orbits; its speed is set so
@@ -2651,6 +2677,9 @@ func _rebuild_start(m: Dictionary) -> void:
 # a machine rebuilding (from _ways_move, after its own move): the Hulk stands still with its panels out while the
 # sparks fly, then the Mite comes out of its front; the Queen goes on along her rail and the Mite leaves her hold
 func _rebuild_step(e: Dictionary, prev: Vector2, delta: float) -> void:
+	if float(e.hp) <= 0.0 or e.has("dying"):   # shot down mid-build (or the Queen in her death throes): no Mite comes out
+		e.erase("rb_t")   # (a dying Queen stays in the sky for BOSS_DIE_T and her loot; her Mite would outlive her burst)
+		return
 	var t: float = float(e.rb_t)
 	var hulk: bool = String(e.type) != "queen"
 	if t > 0.0:
@@ -2707,7 +2736,7 @@ func _bolt_rebuild(e: Dictionary, delta: float) -> void:
 	e.pos = Vector2(e.pos) + to.normalized() * SALV_PULL * delta
 	e["pull_t"] = time_alive   # (a bolt being pulled: for the autopilot's hunt, ENEMY-VARIETY-PLAN.md section 5)
 	if queen:
-		best["pull_t"] = time_alive   # her arms swing in
+		best["arm_t"] = time_alive   # her arms swing in (her own key: pull_t is the bolt's, which the hunt reads)
 	_way_lines.append([Vector2(e.pos), dest, "weld", 0.0])
 
 # --- the Salvage Queen's crane (the boss move, once she has arrived)
@@ -2717,7 +2746,7 @@ func _crane_step(e: Dictionary, def: Dictionary, enraged: bool, delta: float, li
 	if e.has("side"):   # one of a Boss Rush pair: her rail is her own half of the sky
 		lo = FIELD_W * (0.5 + 0.24 * float(e.side) - 0.13)
 		hi = FIELD_W * (0.5 + 0.24 * float(e.side) + 0.13)
-	e["ext"] = move_toward(float(e.get("ext", 0.0)), 1.0 if time_alive - float(e.get("pull_t", -9.0)) < 0.2 else 0.0, delta * 3.0)   # her arms swing in while she pulls a bolt
+	e["ext"] = move_toward(float(e.get("ext", 0.0)), 1.0 if time_alive - float(e.get("arm_t", -9.0)) < 0.2 else 0.0, delta * 3.0)   # her arms swing in while she pulls a bolt
 	if not e.has("cr_to"):
 		e["cr_to"] = hi if float(e.pos.x) < (lo + hi) * 0.5 else lo
 		e["cr_stop"] = 0.0
@@ -3958,12 +3987,13 @@ func _update_bullets(delta: float) -> void:
 			_burst(b.pos, 14.0, Color(0.5, 1.0, 0.35), 10)
 			continue
 		if _eb_hit(b):
-			if b.has("bid") and int(b.bid) == _burst_hit:
-				continue   # ENEMY STYLES: a rivet of a burst that has already landed does nothing (a burst lands at most once)
+			if b.has("bid"):   # ENEMY STYLES: a burst lands at most once, and no more often than one rivet did
+				if _burst_spent(int(b.bid)):
+					continue   # a rivet of a burst that has already reached him does nothing
+				_burst_spend(int(b.bid))   # (spent now, whether this rivet hurts him or is evaded or blocked)
 			if inv_t <= 0.0:
 				stat_hit_bullet += 1
-			if _hurt_pilot(float(b.get("dmg", GOO_DMG))) and b.has("bid"):
-				_burst_hit = int(b.bid)
+			_hurt_pilot(float(b.get("dmg", GOO_DMG)))
 			continue
 		if b.pos.y < FIELD_H + 20.0 and b.pos.y > -80.0 and b.pos.x > -80.0 and b.pos.x < FIELD_W + 80.0:   # (off the top or a side it is gone too: a boss spiral threw half its shots up and they flew on for the whole run)
 			live_eb.append(b)
@@ -6739,6 +6769,8 @@ func _update_drone(delta: float) -> void:
 				if b.pos.distance_to(soldier_pos) < 70.0:
 					_drone_beam = {"a": p, "b": b.pos, "life": 0.15, "col": Color(0.71, 0.55, 1.0)}
 					_burst(b.pos, 8.0, Color(0.71, 0.55, 1.0), 6)
+					if b.has("bid"):   # ENEMY STYLES: one rivet of a burst swatted = the whole burst, as one rivet was before
+						_burst_spend(int(b.bid))
 					b.pos = Vector2(-999, -999)
 					_drone_guard = float(body.guard)
 					break
