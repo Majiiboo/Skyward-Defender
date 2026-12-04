@@ -578,7 +578,7 @@ A pack should be worth about two to three times its price in crystals, so it fee
 
 ---
 
-## 11. Pacing against 7-9 weeks
+## 11. Pacing (a rough guide only: Rudy dropped the fixed 7-9 week target on 3 Dec)
 
 The player is the **light player (20 minutes a day)** in tools/dev/economy_check.gd, the one the 7-week pace is about.
 Stages are today's measurements (REVIEW-economy-3.md): stage 20 on day 4, 30 on day 11, 40 on day 23,
@@ -662,7 +662,7 @@ All on plain black backgrounds, exact file names, into art_src and then a cutter
 
 ---
 
-## 14. Decisions (Rudy approved the plan on 3 Dec; my picks stand unless he says otherwise)
+## 14. Decisions (Rudy approved all eight picks on 3 Dec)
 
 1. **The rarity map of the 12 heroes** (section 7: Rook and Sparks Common; Patch, Tundra, Inkwell Uncommon; Orbit, Frost, Mirage, Blaze Rare; Hollow and Nyx Epic; Ember Legendary)?
    *My pick: yes.* Ember becomes the first Legendary. Electric and Fire get their missing hero from the eight new ones.
