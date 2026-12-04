@@ -58,3 +58,20 @@ If a picture is missing, that moment falls back to exactly what was drawn before
   `+ 16.0` in `_draw_fx7`.
 - The colours of the white pictures for every hero's element were not each looked at. Only Rook (energy blue) was captured.
 - The sounds are unchanged.
+
+## Fixed after review
+- **War Machine missiles landed on empty sky or behind their bugs.** The damage is still done at the press, as
+  before (no number of the power changed). Now:
+  - each missile **follows its bug** while the bug lives, and keeps the last spot if the bug is finished first
+    (`_fx7_step`, the missile keeps its bug in `"e"`);
+  - the salvo is **quicker**: 0.015 s apart and 0.18 s of flight (was 0.04 and 0.25), so the twelfth missile lands
+    about 0.35 s after the press (was about 0.69 s); a bug the barrage finishes pops at most that long before its
+    missile arrives;
+  - only the **first two missiles on the same bug burst** (`"blast"`): a lone boss no longer stacks twelve additive
+    bursts into a white spot.
+- New capture hooks: `CAP_CALL="_dbg_fx7|war_one"` (all twelve missiles on one still bug, as on a boss) and
+  `"_dbg_fx7|war_moving"` (six bugs that keep flying). Looked at: `captures_review/fx7fix/war_machine*.png`,
+  `sheet_war_one.png` + `one_zoom.png` (one soft burst on the bug, not white), `sheet_war_moving.png` (bursts sit on
+  the moving bugs).
+- SMOKE OK; MODES OK 78 of 78.
+- Not checked: a real boss fight (the capture uses one plain bug with a lot of health), a phone.

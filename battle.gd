@@ -316,8 +316,8 @@ const FX7_PICS := {"base/pulse_wave": 1, "base/bastion_wave": 1, "base/missile":
 	"base/lifeline_wave": 1, "base/nova_star": 1, "base/gold_burst": 1, "cast/flare": 3, "cast/aura": 4}
 const FX7_WAVE_RING := 0.76    # where the ring sits on pulse_wave.png / lifeline_wave.png (share of the half width)
 const FX7_AURA_MID := 0.65     # where the hollow of the aura ring sits on aura_*.png (share of its height from the top)
-const MISSILE_FLY := 0.25      # War Machine: a missile's flight from the core to its bug (the damage is already done)
-const MISSILE_GAP := 0.04      # ...one after another, a salvo
+const MISSILE_FLY := 0.18      # War Machine: a missile's flight from the core to its bug (the damage is already done)
+const MISSILE_GAP := 0.015     # ...one after another, a salvo (12 missiles: the last lands about 0.35 s after the press)
 const MISSILE_LEN := 40.0      # a missile on screen, long side
 var _fx7_live: Array = []      # moments drawn with her pictures: {kind, born, ...}
 var _aura7_end := -1.0         # the hero's aura shows until this time_alive (his cast; the whole of a timed move)
@@ -3983,11 +3983,14 @@ func _fx7_add(n: String, pos: Vector2, size: float, life: float, grow: float, co
 
 # War Machine's missiles with her pictures: each flies from the core to its bug (a salvo, MISSILE_GAP apart) and
 # bursts there. The damage is done at the press as before; only the look is spread over the flight.
-func _fx7_missile(k: int, to: Vector2) -> void:
+# The missile follows its bug while the bug lives (_fx7_step), so it lands on it, not where it stood at the press;
+# a bug already finished keeps the last spot. blast = false: a later missile on the same bug lands without its
+# own burst (a lone boss would otherwise stack twelve additive bursts on one spot).
+func _fx7_missile(k: int, e: Dictionary, blast: bool) -> void:
 	var eye := Backdrop.core_eye(FIELD_W, BASE_Y)
 	var side: float = (float(k % 4) - 1.5) / 1.5   # fanned out left and right (no random number drawn)
 	_fx7_live.append({"kind": "missile", "born": time_alive + k * MISSILE_GAP, "from": eye + Vector2(side * 14.0, -18.0),
-		"via": eye + Vector2(side * 70.0, -150.0), "to": to, "k": k})
+		"via": eye + Vector2(side * 70.0, -150.0), "to": Vector2(e.pos), "e": e, "k": k, "blast": blast})
 
 func _fx7_bez(m: Dictionary, t: float) -> Vector2:
 	var a: Vector2 = m.from
@@ -3999,6 +4002,11 @@ func _fx7_bez(m: Dictionary, t: float) -> Vector2:
 func _fx7_step() -> void:
 	if _fx7_live.is_empty():
 		return
+	for m in _fx7_live:   # a missile still in the air follows its bug while the bug lives; on landing its spot stays
+		if String(m.kind) == "missile" and m.has("e") and time_alive - float(m.born) < MISSILE_FLY:
+			var me: Dictionary = m.e
+			if float(me.get("hp", 0.0)) > 0.0:
+				m.to = Vector2(me.pos)
 	_fx7_live = _fx7_live.filter(func(m): return time_alive - float(m.born) < float({"missile": MISSILE_FLY + 0.35, "bastion": 0.8, "flare": 0.45}.get(String(m.kind), 1.0)))
 
 # the solid missiles (normal layer, over the bugs): nose along the flight
@@ -4052,7 +4060,7 @@ func _draw_fx7() -> void:
 						var fw: float = fl * ft.get_width() / ft.get_height()
 						_fx.draw_set_transform(p, dir.angle() + PI * 0.5, Vector2.ONE)
 						_fx.draw_texture_rect(ft, Rect2(-fw * 0.5, MISSILE_LEN * 0.36, fw, fl), false)   # her flame's base at its top, on the tail
-				else:   # the burst where it lands (the old blast's size and life: 46 px growing x1.8 over 0.35 s)
+				elif bool(m.get("blast", true)):   # the burst where it lands (the old blast's size and life: 46 px growing x1.8 over 0.35 s)
 					var bk: float = clampf((t - 1.0) * MISSILE_FLY / 0.35, 0.0, 1.0)
 					var bl := _fx7_pic("missile_blast")
 					var bw: float = 46.0 * 1.3 * lerpf(1.0, 1.8, 1.0 - (1.0 - bk) * (1.0 - bk))
@@ -10426,12 +10434,16 @@ func _pulse_theme_fire() -> void:
 			if tg.is_empty():
 				return
 			var idx := 0
+			var landed: Array[int] = []   # missiles sent to each bug of tg (only its first two burst)
+			landed.resize(tg.size())
+			landed.fill(0)
 			for k in TP_MISSILES:   # round the list; a bug already finished is skipped (no overkill)
 				var e: Dictionary = {}
 				for s in tg.size():
 					var cand: Dictionary = tg[(idx + s) % tg.size()]
 					if float(cand.hp) > 0.0:
 						e = cand
+						landed[(idx + s) % tg.size()] += 1
 						idx = (idx + s + 1) % tg.size()
 						break
 				if e.is_empty():
@@ -10442,7 +10454,7 @@ func _pulse_theme_fire() -> void:
 				_count_dmg("base", dmg, e)
 				_pulse_shaped += dmg
 				if _fx7_pic("missile") != null:   # Luna s missiles fly from the core and burst on their bugs (job 7)
-					_fx7_missile(k, Vector2(e.pos))
+					_fx7_missile(k, e, landed[(idx - 1 + tg.size()) % tg.size()] <= 2)
 				elif k < 8:   # a blast on each of the first few (the rest land on the same bugs)
 					_fx_add("nova", Vector2(e.pos), 46.0, 0.35, 0.0, 1.8, col)
 			_burst(eye + Vector2(0, -30), 40.0, col, 12)
@@ -12770,15 +12782,24 @@ func _dbg_fx6(which: String = "abil") -> void:
 # capture hook (CAP_CALL="_dbg_fx7|<what>"): Luna's job 7 moments, again every 1.5 s. <what> = a theme (fortress,
 # war_machine, lifeline, starfall, prospector: its Core Pulse power), "plain" (the plain Core Pulse) or "cast" (the
 # hero's ability, flare and aura). Waves stop; six still bugs stand in the sky for the pulse and the missiles.
+# "war_one": War Machine on ONE still bug (as on a lone boss: all twelve missiles on one spot); "war_moving": War
+# Machine on six bugs that keep flying (the missiles follow them).
 func _dbg_fx7(which: String = "plain") -> void:
 	wave_spawn_t = 999.0
-	if enemies.size() < 6:
-		for i in 6:
-			var e := _make_enemy("scout", Vector2(70.0 + 68.0 * i, 260.0 + 70.0 * (i % 3)))
-			e["freeze_t"] = 999.0
+	var want: int = 1 if which == "war_one" else 6
+	if enemies.size() < want:
+		for i in want:
+			var e := _make_enemy("scout", Vector2(70.0 + 68.0 * i, 260.0 + 70.0 * (i % 3)) if want > 1 else Vector2(240.0, 300.0))
+			if which != "war_moving":
+				e["freeze_t"] = 999.0
 			e.hp_max = 1.0e9
 			e.hp = 1.0e9
 			enemies.append(e)
+	if which.begins_with("war_"):   # war_one / war_moving: the War Machine pulse
+		_pulse_theme = "war_machine"
+		_dbg_pulse()
+		get_tree().create_timer(1.5).timeout.connect(_dbg_fx7.bind(which))
+		return
 	if which == "cast":
 		_ult_t = 0.0
 		_ult_flash = 1.0
