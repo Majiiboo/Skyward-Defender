@@ -307,6 +307,21 @@ const BOSS_BLAST_T := 0.9          # her blast plays over the old burst's longes
 const BOSS_BLAST_PX := 640.0       # how wide the blast grows (the old novas and rings spread from ~300 to ~840 px)
 const DEBRIS_PX := 22.0            # a debris piece (its spark was a 4 px dot)
 var _boss_fx: Array = []           # the boss burst's blast and shock rings with her pictures (light layer)
+# LUNA'S JOB 7 (tools/cut_fx7.gd -> fx/base/*.png, fx/cast/*.png): the base's Core Pulse and theme powers, the
+# hero's cast. Loaded once a run of the game; a name stays out while she has not painted it, and that moment keeps
+# today's look. Pictures only: no number of any power changed.
+static var _fx7: Dictionary = {}              # picture name -> Array[Texture2D] (frames)
+static var _fx7_loaded := false
+const FX7_PICS := {"base/pulse_wave": 1, "base/bastion_wave": 1, "base/missile": 1, "base/missile_flame": 3, "base/missile_blast": 1,
+	"base/lifeline_wave": 1, "base/nova_star": 1, "base/gold_burst": 1, "cast/flare": 3, "cast/aura": 4}
+const FX7_WAVE_RING := 0.76    # where the ring sits on pulse_wave.png / lifeline_wave.png (share of the half width)
+const FX7_AURA_MID := 0.65     # where the hollow of the aura ring sits on aura_*.png (share of its height from the top)
+const MISSILE_FLY := 0.25      # War Machine: a missile's flight from the core to its bug (the damage is already done)
+const MISSILE_GAP := 0.04      # ...one after another, a salvo
+const MISSILE_LEN := 40.0      # a missile on screen, long side
+var _fx7_live: Array = []      # moments drawn with her pictures: {kind, born, ...}
+var _aura7_end := -1.0         # the hero's aura shows until this time_alive (his cast; the whole of a timed move)
+var _aura7_start := -1.0
 var next_enemy_id := 0
 var stat_shots := 0
 var stat_hits := 0
@@ -504,6 +519,7 @@ func _ready() -> void:
 		_fx_tex[n] = load("res://fx/%s.png" % n)
 	_death_load()   # Luna s death pop (fx/death/), when it is there
 	_fx6_load()   # Luna s job 6 (fx/ability/, the boss blast in fx/boss/), when it is there
+	_fx7_load()   # Luna s job 7 (fx/base/, fx/cast/), when it is there
 	_bfx_load()   # Luna s boss shots (fx/boss/)
 	_mx.setup()   # Luna s motion extras (motion_fx.gd, fx/motion/)
 	# Luna s effects pack 1 (tools/cut_fx1.gd -> fx/pack1/): each picture replaces a code-drawn shape
@@ -743,6 +759,8 @@ func _start_stage() -> void:
 	_barrage = false
 	_barrage_n = 0
 	_bastion = false
+	_fx7_live.clear()
+	_aura7_end = -1.0
 	pierce_level = 0
 	_pierce_bonus = false
 	frost_level = 0
@@ -3934,6 +3952,139 @@ static func _fx6_load() -> void:
 		if ResourceLoader.exists(dp):
 			_debris_tex.append(load(dp) as Texture2D)
 
+static func _fx7_load() -> void:
+	if _fx7_loaded:
+		return
+	_fx7_loaded = true
+	for n in FX7_PICS:
+		var fr: Array[Texture2D] = []
+		for i in int(FX7_PICS[n]):
+			var p := "res://fx/%s.png" % (String(n) if int(FX7_PICS[n]) == 1 else "%s_%d" % [n, i])
+			if ResourceLoader.exists(p):
+				fr.append(load(p) as Texture2D)
+		if fr.size() == int(FX7_PICS[n]):   # a set with a frame missing is not used (it would jump)
+			_fx7[String(n).get_file()] = fr
+
+# one job-7 picture (frame i, looping); null = not painted: keep today's look
+static func _fx7_pic(n: String, i: int = 0) -> Texture2D:
+	var fr: Array = _fx7.get(n, [])
+	return null if fr.is_empty() else fr[posmod(i, fr.size())]
+
+# a job-7 picture as a plain light effect (_fx_add: grows, fades), else the old nova ring as it was
+func _fx7_add(n: String, pos: Vector2, size: float, life: float, grow: float, col: Color, pic_k: float, pic_grow: float = -1.0) -> void:
+	var t := _fx7_pic(n)
+	if t == null:
+		_fx_add("nova", pos, size, life, 0.0, grow, col)
+		return
+	var key := "fx7_" + n
+	if not _fx_tex.has(key):
+		_fx_tex[key] = t
+	_fx_add(key, pos, size * pic_k, life, 0.0, grow if pic_grow < 0.0 else pic_grow, Color.WHITE)   # her own colours
+
+# War Machine's missiles with her pictures: each flies from the core to its bug (a salvo, MISSILE_GAP apart) and
+# bursts there. The damage is done at the press as before; only the look is spread over the flight.
+func _fx7_missile(k: int, to: Vector2) -> void:
+	var eye := Backdrop.core_eye(FIELD_W, BASE_Y)
+	var side: float = (float(k % 4) - 1.5) / 1.5   # fanned out left and right (no random number drawn)
+	_fx7_live.append({"kind": "missile", "born": time_alive + k * MISSILE_GAP, "from": eye + Vector2(side * 14.0, -18.0),
+		"via": eye + Vector2(side * 70.0, -150.0), "to": to, "k": k})
+
+func _fx7_bez(m: Dictionary, t: float) -> Vector2:
+	var a: Vector2 = m.from
+	var b: Vector2 = m.via
+	var c: Vector2 = m.to
+	return a.lerp(b, t).lerp(b.lerp(c, t), t)
+
+# the moments done: dropped (called each frame from _update_pulse)
+func _fx7_step() -> void:
+	if _fx7_live.is_empty():
+		return
+	_fx7_live = _fx7_live.filter(func(m): return time_alive - float(m.born) < float({"missile": MISSILE_FLY + 0.35, "bastion": 0.8, "flare": 0.45}.get(String(m.kind), 1.0)))
+
+# the solid missiles (normal layer, over the bugs): nose along the flight
+func _draw_fx7_solid() -> void:
+	var mt := _fx7_pic("missile")
+	if mt == null:
+		return
+	var w: float = MISSILE_LEN * mt.get_width() / mt.get_height()
+	for m in _fx7_live:
+		if String(m.kind) != "missile":
+			continue
+		var t: float = (time_alive - float(m.born)) / MISSILE_FLY
+		if t < 0.0 or t >= 1.0:
+			continue
+		var p := _fx7_bez(m, t)
+		var dir := (_fx7_bez(m, minf(t + 0.05, 1.0)) - _fx7_bez(m, maxf(t - 0.05, 0.0))).normalized()
+		draw_set_transform(p, dir.angle() + PI * 0.5, Vector2.ONE)   # her missile flies nose UP
+		draw_texture_rect(mt, Rect2(-w * 0.5, -MISSILE_LEN * 0.5, w, MISSILE_LEN), false)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+# the light of job 7 (additive layer): the pulse wave, the bastion arc, the missiles' flames and bursts, the cast
+func _draw_fx7() -> void:
+	var eye := Backdrop.core_eye(FIELD_W, BASE_Y)
+	var pw := _fx7_pic("pulse_wave")
+	if _pulse_flash > 0.0 and pw != null:   # the Core Pulse's shock ring (it was a drawn circle), as wide as that circle
+		var cyan := _pulse_col().lerp(Color(0.31, 0.88, 1.0), 0.25)
+		var r: float = 21.0 + 150.0 * (1.0 - pow(_pulse_flash, 3.0))
+		var d: float = r * 2.0 / FX7_WAVE_RING
+		_fx.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		_fx.draw_texture_rect(pw, Rect2(eye - Vector2(d, d) * 0.5, Vector2(d, d)), false, Color(cyan.lerp(Color.WHITE, 0.15), minf(_pulse_flash * 1.3, 1.0)))
+	for m in _fx7_live:
+		var age: float = time_alive - float(m.born)
+		match String(m.kind):
+			"bastion":   # Fortress: her arc rises off the core and spreads, fading
+				var bt := _fx7_pic("bastion_wave")
+				var k: float = clampf(age / 0.8, 0.0, 1.0)
+				var w: float = lerpf(260.0, 760.0, 1.0 - (1.0 - k) * (1.0 - k))
+				var h: float = w * bt.get_height() / bt.get_width()
+				_fx.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+				_fx.draw_texture_rect(bt, Rect2(eye.x - w * 0.5, eye.y + 30.0 - h, w, h), false, Color(1, 1, 1, pow(1.0 - k, 1.2)))
+			"missile":
+				var t: float = age / MISSILE_FLY
+				if t < 0.0:
+					continue
+				if t < 1.0:   # the flame under the missile, flickering through her three frames
+					var ft := _fx7_pic("missile_flame", int(time_alive * 24.0) + int(m.k))
+					if ft != null:
+						var p := _fx7_bez(m, t)
+						var dir := (_fx7_bez(m, minf(t + 0.05, 1.0)) - _fx7_bez(m, maxf(t - 0.05, 0.0))).normalized()
+						var fl: float = MISSILE_LEN * 0.75
+						var fw: float = fl * ft.get_width() / ft.get_height()
+						_fx.draw_set_transform(p, dir.angle() + PI * 0.5, Vector2.ONE)
+						_fx.draw_texture_rect(ft, Rect2(-fw * 0.5, MISSILE_LEN * 0.36, fw, fl), false)   # her flame's base at its top, on the tail
+				else:   # the burst where it lands (the old blast's size and life: 46 px growing x1.8 over 0.35 s)
+					var bk: float = clampf((t - 1.0) * MISSILE_FLY / 0.35, 0.0, 1.0)
+					var bl := _fx7_pic("missile_blast")
+					var bw: float = 46.0 * 1.3 * lerpf(1.0, 1.8, 1.0 - (1.0 - bk) * (1.0 - bk))
+					_fx.draw_set_transform(Vector2(m.to), float(m.k) * 1.3, Vector2.ONE)
+					if bl != null:
+						_fx.draw_texture_rect(bl, Rect2(-bw * 0.5, -bw * 0.5, bw, bw), false, Color(1, 1, 1, pow(1.0 - bk, 1.2)))
+					else:
+						var nv: Texture2D = _fx_tex["nova"]
+						var nw: float = bw / 1.3 * _nova_k
+						_fx.draw_texture_rect(nv, Rect2(-nw * 0.5, -nw * 0.5, nw, nw), false, Color(_pulse_col(), pow(1.0 - bk, 1.2)))
+			"flare":   # the hero's cast: her flare bursts up from him, three frames
+				var k: float = clampf(age / 0.45, 0.0, 1.0)
+				var ft := _fx7_pic("flare", mini(int(k * 3.0), 2))
+				var fh: float = float(m.h)
+				var fw: float = fh * ft.get_width() / ft.get_height()
+				var c: Color = m.col
+				var a: float = 1.0 if k < 0.6 else (1.0 - k) / 0.4
+				_fx.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+				_fx.draw_texture_rect(ft, Rect2(soldier_pos.x - fw * 0.5, soldier_pos.y + 22.0 - fh, fw, fh), false, Color(c.lerp(Color.WHITE, 0.2), a))
+	# the hero's aura: her four frames looping round him while his cast (or his timed move) lasts
+	if time_alive < _aura7_end and pilot_hp > 0.0:
+		var at := _fx7_pic("aura", int(time_alive * 12.0))
+		if at != null:
+			var left: float = _aura7_end - time_alive
+			var a: float = minf(left / 0.3, 1.0) * clampf((time_alive - _aura7_start) / 0.15, 0.0, 1.0)
+			var aw := 104.0
+			var ah: float = aw * at.get_height() / at.get_width()
+			var col: Color = Heroes.element_color(Heroes.element_of(_hero_id))
+			_fx.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+			_fx.draw_texture_rect(at, Rect2(soldier_pos.x - aw * 0.5, soldier_pos.y + 16.0 - ah * FX7_AURA_MID, aw, ah), false, Color(col.lerp(Color.WHITE, 0.2), 0.85 * a))
+	_fx.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
 # one ability picture's frame list (empty = not painted yet: draw the stand-in)
 func _ab_pic(n: String) -> Array:
 	return _ab_tex.get(n, [])
@@ -6401,6 +6552,7 @@ func _draw() -> void:
 	for o in _sp_objs:   # the ink tentacle wraps ROUND its bug (its middle is empty) and the magnet mine is thrown onto the bugs: both over them
 		if String(o.kind) == "hk_tent" or String(o.kind) == "hk_mine":
 			_hk_sp_solid(o, true)
+	_draw_fx7_solid()   # Luna s War Machine missiles (job 7), over the bugs
 	_draw_shards()
 	_hevo_draw()    # rods, hunters, the beam, the flak wall, the wake (they were called from the HUD layer and never drew)
 	_hevo_draw2()
@@ -6876,6 +7028,7 @@ func _draw_fx() -> void:
 	_mx.draw_light(_fx, soldier_pos, Backdrop.core_eye(FIELD_W, BASE_Y))   # Luna s motion extras (motion_fx.gd)
 	_draw_death_pops()   # Luna s death pop and its sparks (light, like fx/impact.png), when painted
 	_draw_boss_fx()   # Luna s boss blast, shock and debris (job 6), when painted
+	_draw_fx7()   # Luna s job 7: the Core Pulse wave, theme powers, the hero s cast (when painted)
 	for f in _fxs_by_picture():
 		var k: float = 1.0 - f.life / f.max
 		var tex: Texture2D = _fx_tex[f.tex]
@@ -8134,6 +8287,8 @@ func _use_ability() -> void:
 	_abilities_used += 1
 	_buzz(30)
 	_ability_effect(_hero_id, false)
+	_aura7_start = time_alive   # Luna s aura round him (job 7): his cast, or the whole of a timed move
+	_aura7_end = time_alive + maxf(1.0, _ult_live if _timed_move(_hero_id) else 0.0)
 	if _rig_view:
 		_rig_view.cast()   # his ability pose
 
@@ -8178,6 +8333,8 @@ func _ability_effect(hid: String, assist: bool) -> void:
 	pass   # (a shout text stood here: trimmed, Rudy 2026-11-18: less clutter)
 	_fx_add("nova", soldier_pos, 140.0 if not assist else 100.0, 0.6, 0.0, 3.2, col)
 	_burst(soldier_pos, 46.0, col, 20)
+	if _fx7_pic("flare") != null:   # Luna s cast flare bursts up from him (job 7), in his element
+		_fx7_live.append({"kind": "flare", "born": time_alive, "col": col, "h": 150.0 if not assist else 110.0})
 	if not assist:
 		hitstop = maxf(hitstop, 0.1)
 		shake = maxf(shake, 0.4)
@@ -10256,7 +10413,10 @@ func _pulse_theme_fire() -> void:
 				e.pos = Vector2(e.pos) + Vector2(0.0, -TP_BASTION_SHOVE)
 				e.freeze_t = maxf(float(e.get("freeze_t", 0.0)), TP_BASTION_STUN)
 				_pulse_shaped += 1.0
-			_fx_add("nova", eye, 520.0, 0.8, 0.0, 3.0, col)
+			if _fx7_pic("bastion_wave") != null:   # Luna s steel arc rises off the core (job 7)
+				_fx7_live.append({"kind": "bastion", "born": time_alive})
+			else:
+				_fx_add("nova", eye, 520.0, 0.8, 0.0, 3.0, col)
 		"war_machine":   # Missile Barrage: missiles spread over the toughest bugs on screen
 			var tg: Array = []
 			for e in enemies:
@@ -10281,7 +10441,9 @@ func _pulse_theme_fire() -> void:
 				e.hit_t = HIT_FLINCH_T
 				_count_dmg("base", dmg, e)
 				_pulse_shaped += dmg
-				if k < 8:   # a blast on each of the first few (the rest land on the same bugs)
+				if _fx7_pic("missile") != null:   # Luna s missiles fly from the core and burst on their bugs (job 7)
+					_fx7_missile(k, Vector2(e.pos))
+				elif k < 8:   # a blast on each of the first few (the rest land on the same bugs)
 					_fx_add("nova", Vector2(e.pos), 46.0, 0.35, 0.0, 1.8, col)
 			_burst(eye + Vector2(0, -30), 40.0, col, 12)
 		"lifeline":   # Lifeline Surge: the hero, the shield and the hull mend at once
@@ -10292,8 +10454,8 @@ func _pulse_theme_fire() -> void:
 			var hu_back: float = minf(hull_max * TP_HULL, hull_max - hull)
 			hull += hu_back
 			_pulse_shaped = hp_back + sh_back + hu_back
-			_fx_add("nova", soldier_pos, 90.0, 0.5, 0.0, 2.2, col)
-			_fx_add("nova", eye, 300.0, 0.6, 0.0, 2.4, col)
+			_fx7_add("lifeline_wave", soldier_pos, 90.0, 0.5, 2.2, col, 1.0 / FX7_WAVE_RING)   # Luna s green ring (job 7), else the old ring
+			_fx7_add("lifeline_wave", eye, 300.0, 0.6, 2.4, col, 1.0 / FX7_WAVE_RING)
 		"starfall":   # Nova Burst: every bug on screen is gone, a boss takes a big hit
 			_nova_clear()
 			_pulse_shaped = _nova_did
@@ -10311,7 +10473,7 @@ func _pulse_theme_fire() -> void:
 					gems.append({"pos": Vector2(e.pos), "tier": 0, "coin": true, "life": 16.0, "value": c * _streak_mult(),
 						"vel": Vector2(rng.randf_range(-45, 45), rng.randf_range(-75, -30))})
 					_pulse_shaped += c
-			_fx_add("nova", eye, 520.0, 0.8, 0.0, 3.0, col)
+			_fx7_add("gold_burst", eye, 520.0, 0.8, 3.0, col, 0.55, 2.0)   # Luna s ring of gold glints (job 7; about 290 px growing to 570, not the old ring s 520 to 1560: her glints blurred into blobs that big), else the old ring
 	for id in Array(Dictionary(Base.THEMES.get(_pulse_theme, {})).get("bld", [])):
 		_pod_ping(String(id))
 
@@ -10336,6 +10498,11 @@ func _nova_clear() -> void:
 	enemies = enemies.filter(func(e): return float(e.hp) > 0.0 or e.type == "crate" or _is_boss(e))
 	_burst(soldier_pos, 60.0, NOVA_COL, 24)
 	_fx_add("nova", soldier_pos, 150.0, 0.7, 0.0, 4.5)   # Luna's white-gold ring sweeps the screen
+	var star := _fx7_pic("nova_star")
+	if star != null:   # ...and her four-point star flares over him as it goes (job 7)
+		if not _fx_tex.has("fx7_nova_star"):
+			_fx_tex["fx7_nova_star"] = star
+		_fx_add("fx7_nova_star", soldier_pos, 300.0, 0.7, 0.0, 1.5)
 	shake = maxf(shake, 0.6)
 
 func _pulse_open() -> bool:
@@ -10412,6 +10579,7 @@ func _update_pulse(delta: float) -> void:
 		_pulse_pop = 0.3
 		_mx.flare()   # Luna s twinkle on the core
 	_pulse_pop = maxf(_pulse_pop - delta, 0.0)
+	_fx7_step()   # Luna s job-7 moments that are done
 	_pulse_live = maxf(_pulse_live - delta, 0.0)
 	_pulse_flash = maxf(_pulse_flash - delta * 1.6, 0.0)
 	_pulse_drone_t = maxf(_pulse_drone_t - delta, 0.0)
@@ -10476,7 +10644,7 @@ func _draw_pulse() -> void:
 			draw_texture_rect(_p2["dome_shell"], Rect2(c.x - DOME_RX - 4.0, c.y - DOME_RY - 4.0, DOME_RX * 2.0 + 8.0, DOME_RY + 4.0), false, Color(cyan.lerp(Color.WHITE, 0.5), (0.55 + 0.25 * sin(time_alive * 12.0)) * fade))
 		else:
 			draw_colored_polygon(Backdrop._ell_pts(c, DOME_RX, DOME_RY, PI, TAU), Color(cyan, (0.06 + 0.06 * sin(time_alive * 12.0)) * fade))
-	if _pulse_flash > 0.0:
+	if _pulse_flash > 0.0 and _fx7_pic("pulse_wave") == null:   # (with Luna s wave picture it is drawn as light: _draw_fx7)
 		draw_arc(eye, 21.0 + 150.0 * (1.0 - pow(_pulse_flash, 3.0)), 0.0, TAU, 64, Color(cyan, _pulse_flash), 3.0, true)   # eased out: fast off the core, slowing as it spreads
 
 # capture hook (tools/dev/capture.gd CAP_CALL="_dbg_pulse"): the Core Pulse fires now
@@ -12598,6 +12766,31 @@ func _dbg_fx6(which: String = "abil") -> void:
 		{"kind": "roar", "t": 0.35, "dur": 0.6},
 		{"kind": "junk", "t": 2.0, "dur": 4.0, "k": 0.0, "dmg": 0.0, "coins": false, "drops": []}]
 	get_tree().create_timer(0.5).timeout.connect(_dbg_fx6.bind(which))
+
+# capture hook (CAP_CALL="_dbg_fx7|<what>"): Luna's job 7 moments, again every 1.5 s. <what> = a theme (fortress,
+# war_machine, lifeline, starfall, prospector: its Core Pulse power), "plain" (the plain Core Pulse) or "cast" (the
+# hero's ability, flare and aura). Waves stop; six still bugs stand in the sky for the pulse and the missiles.
+func _dbg_fx7(which: String = "plain") -> void:
+	wave_spawn_t = 999.0
+	if enemies.size() < 6:
+		for i in 6:
+			var e := _make_enemy("scout", Vector2(70.0 + 68.0 * i, 260.0 + 70.0 * (i % 3)))
+			e["freeze_t"] = 999.0
+			e.hp_max = 1.0e9
+			e.hp = 1.0e9
+			enemies.append(e)
+	if which == "cast":
+		_ult_t = 0.0
+		_ult_flash = 1.0
+		_ability_effect(_hero_id, false)
+		_aura7_start = time_alive
+		_aura7_end = time_alive + maxf(1.0, _ult_live if _timed_move(_hero_id) else 0.0)
+		if _rig_view:
+			_rig_view.cast()
+	else:
+		_pulse_theme = "" if which == "plain" else which
+		_dbg_pulse()
+	get_tree().create_timer(1.5).timeout.connect(_dbg_fx7.bind(which))
 
 # captures: jump a Boss Rush to round k (12+ = a pair)
 func _dbg_rush(k) -> void:
