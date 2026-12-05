@@ -29,10 +29,22 @@ extends RefCounted
 #   THE SHOP   Marks or Star Dust buy shards of ANY hero (not the gift hero before the first boss), MARK_LOT at a time,
 #              priced by his rarity (MARK_PRICE). Shards only: a hero joins when his shards are complete.
 #
+# THE STELLAR BEACON (SETTLED-2026-12-05.md "After the research", item 3; REVIEW-stellar-beacon.md): a second, better
+#   beacon, "stellar". Its own odds (STELLAR: no Common, more Epic, a real Legendary chance), its own open-10 bonus
+#   (STELLAR_BONUS: always Epic or better), its OWN luck counter (LUCK_EVERY_S, save "sopens"; its Legendary goes whole
+#   to a wanted Legendary like the Recruit one), its own crystal price and daily limits. The same pool rules 1-4, the
+#   same Marks (1 an open). THE HARD RULE: no hero is ever Stellar-only. Stellar only shifts the odds between heroes the
+#   Recruit Beacon already deals (Recruit's SINGLE has every rarity) and the Marks shop sells every hero; stellar_only()
+#   lists any hero that breaks it (smoke wants none). Earned rarely: the Week track's last chest (progress.gd), the
+#   first clears of Expeditions 2, 6 and 10 (STELLAR_EXP, runs.gd prize).
+#   The Platform shows TWO DOORS (door_of): "recruit" (beacon and its Epic / Legendary tags) and "stellar".
+#
 # Save "beacon": {"opens": n (the luck counter), "wanted": hero id, "guar": 0/1, "day": n, "b1": singles bought
-# today, "b10": open-10s bought today, "marks": n, "dust": n}. The pull history: save "beacon_log" (fair.gd).
+# today, "b10": open-10s bought today, "marks": n, "dust": n, "sopens": n (the Stellar luck counter), "s1" / "s10":
+# Stellar singles / open-10s bought today}. The pull history: save "beacon_log" (fair.gd).
 
-const KINDS := ["beacon", "beacon_e", "beacon_l"]
+const KINDS := ["beacon", "beacon_e", "beacon_l", "stellar"]
+const DOORS := ["recruit", "stellar"]
 # one open: [rarity 1..5, chance %, shards]. Rudy 2026-12-04: Legendary and Epic rarer (was 40/30/20/8/2: Legendary
 # halved, Epic a third less, the rest to Common and Rare); the luck counter below now comes every 100 opens (was 50)
 const SINGLE := [[1, 42, 8], [2, 30, 6], [3, 22, 6], [4, 5, 5], [5, 1, 5]]
@@ -52,6 +64,17 @@ const DAY_TEN := 2
 const GUARANTEE_STAGE := 20
 const GUARANTEE_RARITY := 2   # an Uncommon hero
 
+# THE STELLAR BEACON's dials (first numbers, BALANCE-PASS DIALS; REVIEW-stellar-beacon.md has the sums). One open:
+# [rarity, chance %, shards]. Epic or better 20% (Recruit 6%), Legendary 4% (Recruit 1%), and more shards a result.
+const STELLAR := [[2, 40, 8], [3, 40, 8], [4, 16, 8], [5, 4, 10]]
+const STELLAR_BONUS := [[4, 85, 12], [5, 15, 12]]   # its open-10's bonus result: always Epic or better
+const LUCK_EVERY_S := 40   # its OWN luck counter: a Legendary result (LUCK_SHARDS) every 40 Stellar opens
+const PRICE_S_ONE := 120   # crystals (Recruit 50): about 2.4x the price for about 1.7x the shard value, tilted to the rare
+const PRICE_S_TEN := 1080
+const DAY_S_ONE := 3
+const DAY_S_TEN := 1
+const STELLAR_EXP := [2, 6, 10]   # the Expedition first clears that pay one (runs.gd prize)
+
 # ------------------------------------------------------------------ the save block
 static func state(save: Dictionary) -> Dictionary:
 	var b = save.get("beacon", {})
@@ -64,7 +87,8 @@ static func state(save: Dictionary) -> Dictionary:
 	var same_day := day0 >= today
 	return {"opens": maxi(int(b.get("opens", 0)), 0), "wanted": String(b.get("wanted", "")), "guar": clampi(int(b.get("guar", 0)), 0, 1),
 		"day": maxi(day0, today), "b1": maxi(int(b.get("b1", 0)), 0) if same_day else 0, "b10": maxi(int(b.get("b10", 0)), 0) if same_day else 0,
-		"marks": maxi(int(b.get("marks", 0)), 0), "dust": maxi(int(b.get("dust", 0)), 0)}
+		"marks": maxi(int(b.get("marks", 0)), 0), "dust": maxi(int(b.get("dust", 0)), 0),
+		"sopens": maxi(int(b.get("sopens", 0)), 0), "s1": maxi(int(b.get("s1", 0)), 0) if same_day else 0, "s10": maxi(int(b.get("s10", 0)), 0) if same_day else 0}
 
 static func _write(save: Dictionary, st: Dictionary) -> void:
 	save["beacon"] = st
@@ -79,6 +103,60 @@ static func name_of(kind: String) -> String:
 static func icon() -> Texture2D:
 	return UIKit.ic("beacon_recruit", "ic_token")
 
+# THE TWO DOORS: which door a beacon kind opens from ("recruit": the Recruit Beacon and its Epic / Legendary tags)
+static func door_of(kind: String) -> String:
+	return "stellar" if kind == "stellar" else "recruit"
+
+# the plain beacon a door opens (OPEN, OPEN 10, crystals)
+static func kind_of(door: String) -> String:
+	return "stellar" if door == "stellar" else "beacon"
+
+# the kinds a door holds (the tagged beacons live inside the Recruit door)
+static func door_kinds(door: String) -> Array:
+	return ["stellar"] if door == "stellar" else ["beacon", "beacon_e", "beacon_l"]
+
+static func door_name(door: String) -> String:
+	return "Stellar" if door == "stellar" else "Recruit"
+
+# a door's picture: Luna's Stellar Beacon (icons/stellar_beacon.png, tools/cut_beacons.gd) or the Recruit Beacon
+static func door_icon(door: String) -> Texture2D:
+	if door == "stellar":
+		return UIKit.ic("stellar_beacon", "beacon_recruit")
+	return icon()
+
+# the beacons held in a door (the Recruit door counts its tagged ones too)
+static func held_in(save: Dictionary, door: String) -> int:
+	var n := 0
+	for k in door_kinds(door):
+		n += have(save, String(k))
+	return n
+
+# a door's odds tables: one open, and the open-10's bonus result
+static func table_of(door: String) -> Array:
+	return STELLAR if door == "stellar" else SINGLE
+
+static func bonus_of(door: String) -> Array:
+	return STELLAR_BONUS if door == "stellar" else BONUS
+
+# THE HARD RULE: heroes a Stellar Beacon can deal that the Recruit Beacon cannot (smoke wants none). A hero the
+# Recruit tables never name would be Stellar-only; so would one missing from the Marks shop.
+static func stellar_only(save: Dictionary) -> Array:
+	var out: Array = []
+	var shop := shop_heroes(save)
+	for id in Heroes.ORDER:
+		var hid := String(id)
+		var in_stellar := false
+		for row in STELLAR + STELLAR_BONUS:
+			in_stellar = in_stellar or int(row[0]) == Heroes.rarity(hid)
+		if not in_stellar:
+			continue
+		var in_recruit := false
+		for row in SINGLE:
+			in_recruit = in_recruit or (int(row[0]) == Heroes.rarity(hid) and float(row[1]) > 0.0)
+		if not in_recruit or (not shop.has(hid) and not Heroes.gift_locked(save, hid)):
+			out.append(hid)
+	return out
+
 # the small coloured tag a tagged beacon carries ("" = none)
 static func tag_text(kind: String) -> String:
 	return String(Heroes.RARITIES[int(TAG[kind]) - 1].name) if TAG.has(kind) else ""
@@ -86,9 +164,15 @@ static func tag_text(kind: String) -> String:
 static func tag_color(kind: String) -> Color:
 	return Heroes.RARITIES[int(TAG.get(kind, 1)) - 1].color
 
-# opens to the next luck result (1..LUCK_EVERY): "Legendary in 23"
-static func luck_left(save: Dictionary) -> int:
-	return LUCK_EVERY - int(state(save).opens) % LUCK_EVERY
+# opens to the next luck result (1..LUCK_EVERY): "Legendary in 23". Each door keeps its OWN counter (Stellar: LUCK_EVERY_S)
+static func luck_every(door: String = "recruit") -> int:
+	return LUCK_EVERY_S if door == "stellar" else LUCK_EVERY
+
+static func luck_opens(save: Dictionary, door: String = "recruit") -> int:
+	return int(state(save).sopens) if door == "stellar" else int(state(save).opens)
+
+static func luck_left(save: Dictionary, door: String = "recruit") -> int:
+	return luck_every(door) - luck_opens(save, door) % luck_every(door)
 
 # who the luck counter's Legendary result goes to: the wanted hero when he is Legendary (and not held by the first
 # boss), else "" (it is picked as any Legendary result)
@@ -99,9 +183,9 @@ static func luck_hero(save: Dictionary) -> String:
 	return ""
 
 # the short luck line: "Legendary in 7", with the wanted Legendary's name when he gets it ("Legendary in 7: Ember")
-static func luck_line(save: Dictionary) -> String:
+static func luck_line(save: Dictionary, door: String = "recruit") -> String:
 	var lh := luck_hero(save)
-	return ("Legendary in %d: %s" % [luck_left(save), String(Heroes.ROSTER[lh].name)]) if lh != "" else ("Legendary in %d" % luck_left(save))
+	return ("Legendary in %d: %s" % [luck_left(save, door), String(Heroes.ROSTER[lh].name)]) if lh != "" else ("Legendary in %d" % luck_left(save, door))
 
 # ------------------------------------------------------------------ the wanted and featured hero
 static func wanted(save: Dictionary) -> String:
@@ -254,26 +338,28 @@ static func why_not(save: Dictionary, kind: String, n: int, how: String) -> Stri
 	if how == "crystals":
 		if Fair.paid_random_blocked(save):   # the Belgium rule (fair.gd): bought crystals never buy a random result there
 			return Fair.BLOCK_TEXT
-		if kind != "beacon":
+		if kind != "beacon" and kind != "stellar":
 			return "Not for crystals here"
-		var st := state(save)
-		if n == 10 and int(st.b10) >= DAY_TEN:
+		if buys_left(save, n, kind) <= 0:
 			return "Back tomorrow"
-		if n == 1 and int(st.b1) >= DAY_ONE:
-			return "Back tomorrow"
-		if not DevTools.on and int(save.get("crystals", 0)) < price(n):
+		if not DevTools.on and int(save.get("crystals", 0)) < price(n, kind):
 			return "Not enough crystals"
 		return ""
 	if have(save, kind) < n:
 		return "Not enough beacons"
 	return ""
 
-static func price(n: int) -> int:
+# the crystal price of `n` (1 or 10) beacons of `kind` ("beacon" or "stellar")
+static func price(n: int, kind: String = "beacon") -> int:
+	if kind == "stellar":
+		return PRICE_S_TEN if n == 10 else PRICE_S_ONE * n
 	return PRICE_TEN if n == 10 else PRICE_ONE * n
 
-# how many more can be bought with crystals today (n = 1 or 10)
-static func buys_left(save: Dictionary, n: int) -> int:
+# how many more can be bought with crystals today (n = 1 or 10), each door its own limits
+static func buys_left(save: Dictionary, n: int, kind: String = "beacon") -> int:
 	var st := state(save)
+	if kind == "stellar":
+		return maxi((DAY_S_TEN - int(st.s10)) if n == 10 else (DAY_S_ONE - int(st.s1)), 0)
 	return maxi((DAY_TEN - int(st.b10)) if n == 10 else (DAY_ONE - int(st.b1)), 0)
 
 # OPEN `n` (1 or 10) beacons of `kind`, paying `how`. Changes `save` in place: pays, rolls, deals the shards
@@ -293,31 +379,33 @@ static func open(save: Dictionary, kind: String, n: int, how: String = "have", r
 		r = RandomNumberGenerator.new()
 		r.randomize()
 	var st := state(save)
+	var door := door_of(kind)
+	var stellar := door == "stellar"
 	if how == "crystals":
 		if not DevTools.on:
-			save["crystals"] = int(save.get("crystals", 0)) - price(n)
-		if n == 10:
-			st.b10 = int(st.b10) + 1
-		else:
-			st.b1 = int(st.b1) + 1
+			save["crystals"] = int(save.get("crystals", 0)) - price(n, kind)
+		var day_key := ("s" if stellar else "b") + ("10" if n == 10 else "1")
+		st[day_key] = int(st[day_key]) + 1
 	else:
 		Materials.add(save, kind, -n)
 	var results: Array = []   # [hero id, shards, bonus, tag ("" | "bonus" | "luck" | "guar": the pull history)]
 	# the guarantee is read before anything is dealt (the target is the Uncommon you lack with the most shards)
 	var target := guarantee_target(save) if n == 10 and kind == "beacon" and int(st.guar) == 1 else ""
+	var luck_key := "sopens" if stellar else "opens"   # each door its OWN luck counter
+	var every := luck_every(door)
 	for i in n:
-		st.opens = int(st.opens) + 1
+		st[luck_key] = int(st[luck_key]) + 1
 		if TAG.has(kind):
 			results.append([_pick(save, r, int(TAG[kind])), TAG_SHARDS, false, ""])
 		else:
-			var row := _roll(r, SINGLE)
+			var row := _roll(r, table_of(door))
 			results.append([_pick(save, r, int(row[0])), int(row[2]), false, ""])
-		if int(st.opens) % LUCK_EVERY == 0:   # rule 5: the luck counter, on top
+		if int(st[luck_key]) % every == 0:   # rule 5: the luck counter, on top
 			var lh := luck_hero(save)   # (the beacon bundle: the whole result to the wanted hero when he is Legendary)
 			results.append([lh if lh != "" else _pick(save, r, 5), LUCK_SHARDS, true, "luck"])
 	var bonus_hero := ""   # (who the open-10's bonus result went to: the Beacon Platform shows his card last)
 	if n == 10:
-		var b := _roll(r, BONUS)
+		var b := _roll(r, bonus_of(door))
 		bonus_hero = _pick(save, r, int(b[0]))
 		results.append([bonus_hero, int(b[2]), true, "bonus"])
 	var guaranteed := ""

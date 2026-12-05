@@ -31,6 +31,7 @@ const GO_ELITE := {"scene": "res://stage_map.tscn", "meta": {"campaign_elite": t
 const GO_MODES := {"tab": "NavModes"}
 const GO_PODS := {"tab": "NavStore", "meta": {"store_tab": 0}}
 const GO_BEACONS := {"scene": "res://beacon_page.tscn"}   # the Beacon Platform (beacon_page.gd, 2026-12-05: beacons are not a Store item)
+const GO_STELLAR := {"scene": "res://beacon_page.tscn", "meta": {"beacon_door": "stellar"}}   # the Platform, at its Stellar door
 const GO_OFFERS := {"tab": "NavStore", "meta": {"store_tab": 1}}
 const GO_SUPPLIES := {"tab": "NavStore", "meta": {"store_tab": 2}}   # Store > Supplies (store.gd TAB_NAMES, 2026-12-04)
 # a Supplies section: the one Supplies page opens scrolled to it (store.gd SUPPLY_KINDS, 2026-12-04)
@@ -241,6 +242,11 @@ static func _build(id: String) -> Array:
 			add.call("Daily Challenge: Sundays (after stage %d)" % Promotion.DAILY_FROM, GO_MODES)
 		"beacon_e":
 			add.call("Elite first clears: each planet", GO_ELITE)
+		"stellar":   # THE STELLAR BEACON (beacons.gd): rare in play, also sold (not in Belgium)
+			add.call("Quests: the Week track's last chest", GO_WEEK)
+			add.call("Expeditions %s: first clear" % ", ".join(Beacons.STELLAR_EXP.map(func(x): return str(x))), GO_MODES)
+			if not Fair.paid_random_blocked():
+				add.call("Stellar: %d crystals, %d a day" % [Beacons.PRICE_S_ONE, Beacons.DAY_S_ONE], GO_STELLAR)
 		"beacon_l":
 			add.call("Campaign: the first clear of stage %d" % StageData.MAX_STAGE, GO_CAMPAIGN)
 			add.call("Weekly Event: the top of the track, every %dth week" % Events.TRACK_LEGEND_EVERY, GO_MODES)

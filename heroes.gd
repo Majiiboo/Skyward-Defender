@@ -801,6 +801,23 @@ static func can_evolve(h: Dictionary, id: String, save: Dictionary = {}) -> bool
 		return DevTools.on or shards(h, id) >= next_tier_cost(h, id)
 	return why_not_evolve(h, id, save) == ""
 
+# READY TO ASCEND (Home tidy, 2026-12-05): an owned hero at his level cap with everything for the next star in hand.
+# The Home goal line no longer says it: the Heroes button of the bar and his face in the roster wear the gold
+# up-arrow badge (UIKit.ascend_badge) instead.
+static func ascend_ready(save: Dictionary, h: Dictionary, id: String) -> bool:
+	return ROSTER.has(id) and owned(h, id) and level(h, id) >= level_cap(h, id) and tier(h, id) < MAX_TIER and why_not_evolve(h, id, save) == ""
+
+# the hero the badge is for: the one on duty first, then the roster's order ("" = nobody can ascend)
+static func ascend_hero(save: Dictionary) -> String:
+	var h := read(save)
+	var on := selected(h)
+	if ascend_ready(save, h, on):
+		return on
+	for id in ORDER:
+		if String(id) != on and h.owned.has(String(id)) and ascend_ready(save, h, String(id)):   # (owned for real: dev mode "owns" everyone)
+			return String(id)
+	return ""
+
 # ------------------------------------------------------------------ actions
 
 # THE HERO PART LINE (HERO-PROGRESSION-PLAN.md section 5, 2026-12-04): from Lv.5 a level also asks for hero

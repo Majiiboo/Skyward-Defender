@@ -18,7 +18,7 @@ static func next(save: Dictionary, keep_spot: bool = false) -> Dictionary:
 	var lv := Heroes.level(h, id)
 	var cap := Heroes.level_cap(h, id)
 	if lv >= cap and Heroes.tier(h, id) < Gates.MAX_STAR and Heroes.why_not_evolve(h, id, save) == "":
-		return {"text": "%s is ready to ASCEND" % hname, "go": ["NavGear", "gear_page", 0]}
+		return {"text": "%s is ready to ASCEND" % hname, "go": ["NavGear", "gear_page", 0], "ascend": true}   # "ascend": Home shows no goal line for it (the Heroes button's badge says it, Home tidy 2026-12-05)
 	# a brand-new player is pointed at the fight first, not at the Store (first-stages check, 2026-11-10)
 	var su := int(save.get("stage_unlocked", 1))
 	if su <= 1:

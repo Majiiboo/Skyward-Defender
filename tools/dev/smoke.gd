@@ -70,6 +70,7 @@ func _initialize() -> void:
 	_check_boss_trophy()
 	_check_beacons()
 	_check_fairplay()   # (the beacon bundle and the fair-play pack: Marks, Star Dust, the luck payout, history, money, Belgium)
+	_check_stellar()   # (the Stellar Beacon: odds, its own luck counter, no Stellar-only hero, Marks, Belgium, history, sources)
 	_check_hero_chips()
 	_check_works()
 	_check_route()
@@ -118,10 +119,12 @@ func _initialize() -> void:
 	_check_motion_core()
 	await _check_forge_guide()   # (it waits two frames for the Forge page to build itself)
 	await _check_home_sweep()    # (after it: Home is built on a test save and needs a few frames)
+	await _check_home_tidy()     # (Home and the Heroes page on an ascend-ready save: waits for both to build)
 	await _check_heroes_page()   # (the Heroes page itself: it waits for the page to build too)
 	await _check_store_page()    # (it too waits for the Store page to build itself)
 	await _check_beacon_platform()   # (the Beacon Platform, Home's beacon, the Store link, Recruit: waits for the pages too)
 	await _check_fairplay_page()   # (the Marks shop, the odds sheet rules, History, the money line, the Belgium foot)
+	await _check_stellar_page()   # (the Platform's two doors, the Stellar odds tab, a Stellar open)
 	await _check_hero_chip_drawer()   # (the hero chip drawer on the Heroes page: waits for the page too)
 	await _check_fx5_prep()      # (draws the four heroes' shots for real: waits two frames)
 	_check_fx6_prep()
@@ -6252,6 +6255,107 @@ func _check_sweep_heroes() -> void:
 	Unlocks._add_seen(ws, WeaponSteps.NEW_CAT, "rook:10")
 	_expect(WeaponSteps.news(ws) == ["rook:15"], "weapon ladder: a row seen is NEW no more")
 
+# HOME TIDY (2026-12-05, Luna's dev478 review, Rudy "Yes, tidy it"; REVIEW-home-tidy.md): Home's top from six rows to
+# four. NEXT is a quiet sub-line under the big stage name (one block); "Rook is ready to ASCEND" left Home: the Heroes
+# button of the bar wears the gold up-arrow badge (not the red dot) and so does the ready hero's face in the roster.
+func _check_home_tidy() -> void:
+	var dev0: bool = DevTools.on
+	DevTools.on = false
+	var hub_s: GDScript = load("res://hub.gd")
+	var nofree := {"chest_u": 9999999999, "chest_e": 9999999999, "pack_daily": 9999999999, "pack_weekly": 9999999999, "pack_monthly": 9999999999}
+	var ess := {}
+	for k in ["ess_ion", "ess_frost", "ess_nightmare", "ess_scavenger", "ess_solar", "ess_void"]:
+		ess[k] = 99
+	var rs := {"hints_on": false, "stage_unlocked": 27, "selected_stage": 26, "coins": 50000, "crystals": 0, "pilot_xp": 999999, "store_free": nofree,
+		"energy": Energy.MAX, "energy_t": Time.get_unix_time_from_system(), "materials": ess,
+		"hero": {"selected": "rook", "owned": ["rook", "sparks"], "levels": {"rook": 20, "sparks": 5}, "tiers": {"rook": 2}, "shards": {"rook": 40}}}
+	# 1. the rules: who is ready, the goal carries "ascend", the bar mark follows it
+	_expect(Heroes.ascend_hero(rs) == "rook" and bool(hub_s.ascend_mark(rs)), "home tidy: Rook at his cap with all in hand is ready to ascend")
+	_expect(bool(Goals.next(rs).get("ascend", false)), "home tidy: the ascend goal is marked so Home leaves it off (%s)" % Goals.next(rs).get("text", ""))
+	var short: Dictionary = rs.duplicate(true)
+	short.hero.shards["rook"] = 0
+	_expect(Heroes.ascend_hero(short) == "" and not bool(hub_s.ascend_mark(short)), "home tidy: short of shards, no badge")
+	var other: Dictionary = short.duplicate(true)
+	other.hero.levels["sparks"] = Heroes.level_cap(Heroes.read(other), "sparks")
+	other.hero.shards["sparks"] = 999
+	_expect(Heroes.ascend_hero(other) == "sparks", "home tidy: a hero off duty who is ready lights the badge too (%s)" % Heroes.ascend_hero(other))
+	var unowned: Dictionary = short.duplicate(true)
+	unowned.hero.levels["frost"] = 99
+	unowned.hero.shards["frost"] = 999
+	_expect(Heroes.ascend_hero(unowned) == "", "home tidy: a hero you do not own never lights it")
+	# 2. the badge itself: replaces the red dot while it shows, gives it back when it goes
+	var bt := Button.new()
+	root.add_child(bt)
+	UIKit.dot(bt, true)
+	UIKit.ascend_badge(bt, true)
+	_expect(bt.get_node_or_null("AscendBadge") != null and not (bt.get_node("Dot") as CanvasItem).visible, "home tidy: the ascend badge hides the red dot under it")
+	UIKit.ascend_badge(bt, true)
+	_expect(bt.find_children("AscendBadge", "", false, false).size() == 1, "home tidy: one badge, however often it is asked")
+	UIKit.ascend_badge(bt, false)
+	_expect(bt.get_node_or_null("AscendBadge") == null and (bt.get_node("Dot") as CanvasItem).visible, "home tidy: the badge goes and the red dot is back")
+	bt.queue_free()
+	_expect(UIKit.next_line({}) == null and UIKit.next_line({"name": "Crystal World", "when": "after stage 30"}) is HBoxContainer, "home tidy: the quiet Next line")
+	# 3. Home itself
+	var keep := Progress.read()
+	Progress.write(rs)
+	var hub: Control = (load("res://hub.tscn") as PackedScene).instantiate()
+	root.add_child(hub)
+	for i in 4:
+		await process_frame
+	hub._on_energy_changed()
+	var goal: Button = hub._goal_btn
+	_expect(goal != null and not goal.visible, "home tidy: no 'ready to ASCEND' line on Home (%s)" % (goal.text if goal != null else "none"))
+	var nb := hub.find_child("NameBlock", true, false)
+	var ns := hub.find_child("NextSlot", true, false) as Control
+	_expect(nb != null and ns != null and ns.get_parent() == nb and (nb.get_child(0) as Control) == hub._stage_btn, "home tidy: NEXT sits in the stage name's block, under the name")
+	var nu := Unlocks.next_up(Progress.read())
+	_expect(nu.is_empty() or (ns.visible and ns.get_child_count() == 1 and not (ns.get_child(0) is PanelContainer)), "home tidy: the next unlock shows as a quiet line, no pill")
+	var rows := 0
+	for c in (hub.find_child("StageBlock", true, false) as Control).get_children():
+		if c is Control and (c as Control).visible:
+			rows += 1
+	_expect(rows <= 5, "home tidy: the stage line + four rows at most (%d)" % rows)
+	var gb: Button = hub._nav_btn("NavGear")
+	var gdot := gb.get_node_or_null("Dot") as CanvasItem
+	_expect(gb.get_node_or_null("AscendBadge") != null and (gdot == null or not gdot.visible), "home tidy: the Heroes button wears the ascend badge, not the red dot")
+	Progress.write(short)
+	hub._on_energy_changed()
+	_expect(gb.get_node_or_null("AscendBadge") == null, "home tidy: the badge goes once nobody can ascend")
+	hub.queue_free()
+	await process_frame
+	# 4. the Heroes page: the ready hero's face wears the badge, the others do not
+	Progress.write(other)
+	var gp: Control = load("res://gear.tscn").instantiate()
+	root.add_child(gp)
+	await process_frame
+	await process_frame
+	var faces: Dictionary = {}
+	for fb in gp._roster_faces:
+		if is_instance_valid(fb):
+			faces[String((fb as Control).tooltip_text)] = fb
+	var fs: Control = faces.get(String(Heroes.ROSTER["sparks"].name), null)
+	var fr: Control = faces.get(String(Heroes.ROSTER["rook"].name), null)
+	_expect(fs != null and fs.get_node_or_null("AscendBadge") != null and fr != null and fr.get_node_or_null("AscendBadge") == null, "home tidy: the roster face of the hero who can ascend wears the badge (and only his)")
+	# (review 2026-12-05) he ASCENDS on this very page: the row is not rebuilt (_paint_roster's quick path), yet his
+	# badge must go; and a hero brought to his cap on the page lights it without a rebuild
+	gp._tap_hero("sparks")
+	await process_frame
+	gp._on_evolve()
+	await process_frame
+	_expect(Heroes.tier(Heroes.read(Progress.read()), "sparks") > Heroes.tier(Heroes.read(other), "sparks") and is_instance_valid(fs) and fs.get_node_or_null("AscendBadge") == null, "home tidy: after the ASCEND on the Heroes page his face loses the badge")
+	var lit: Dictionary = Progress.read()
+	lit.hero.levels["rook"] = Heroes.level_cap(Heroes.read(lit), "rook")
+	lit.hero.shards["rook"] = 999
+	lit["coins"] = 50000
+	Progress.write(lit)
+	gp.hero = Heroes.read(lit)
+	gp._paint_roster()
+	_expect(is_instance_valid(fr) and fr.get_node_or_null("AscendBadge") != null, "home tidy: a hero who becomes ready while the page is open lights the badge on the quick repaint")
+	gp.queue_free()
+	await process_frame
+	Progress.write(keep)
+	DevTools.on = dev0
+
 # HEROES SWEEP, on the real page: the ability hint waits for shards he can spend, LEVEL UP carries its price,
 # holding the Loadout square with no kit in use opens the first kit, the Weapons page's UPGRADE follows the
 # wallet, and the NEW chips come and go on the Weapon tile, the ladder, the Cards square and the card book
@@ -6989,6 +7093,208 @@ func _check_tour_box() -> void:
 # RECRUIT BEACONS (HERO-PROGRESSION-PLAN.md section 8, build step 5; beacons.gd): the tables, the six rules as the odds
 # show them, open 1 / open 10 and its bonus, the luck counter, crystals and their daily limits, the stage-20
 # guarantee, the tags, where beacons come from, the pods' beacon roll and the old-save open-10
+# THE STELLAR BEACON (beacons.gd, 2026-12-05; REVIEW-stellar-beacon.md): its odds, its own luck counter, the hard rule
+# (no hero Stellar-only), Marks, crystals and limits, Belgium, the pull history's door, where it comes from
+func _check_stellar() -> void:
+	var dev0: bool = DevTools.on
+	DevTools.on = false
+	Fair.locale_override = "en_US"
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 4040
+	# 1. the odds: every table sums to 100; Stellar has no Common, more Epic+ and a real Legendary chance
+	for tb in [["Recruit", Beacons.SINGLE], ["Recruit bonus", Beacons.BONUS], ["Stellar", Beacons.STELLAR], ["Stellar bonus", Beacons.STELLAR_BONUS]]:
+		var sum := 0.0
+		for row in tb[1]:
+			sum += float(row[1])
+		_expect(absf(sum - 100.0) < 0.001, "stellar: the %s odds sum to 100 (%.1f)" % [String(tb[0]), sum])
+	var ep := func(t: Array, from_r: int) -> float:
+		var p := 0.0
+		for row in t:
+			if int(row[0]) >= from_r:
+				p += float(row[1])
+		return p
+	var no_common := true
+	for row in Beacons.STELLAR:
+		no_common = no_common and int(row[0]) >= 2
+	_expect(no_common and float(ep.call(Beacons.STELLAR, 4)) > float(ep.call(Beacons.SINGLE, 4)) * 2.0 and float(ep.call(Beacons.STELLAR, 5)) >= 3.0 * float(ep.call(Beacons.SINGLE, 5)), "stellar: no Common, Epic+ %d%% (Recruit %d%%), Legendary %d%% (Recruit %d%%)" % [int(ep.call(Beacons.STELLAR, 4)), int(ep.call(Beacons.SINGLE, 4)), int(ep.call(Beacons.STELLAR, 5)), int(ep.call(Beacons.SINGLE, 5))])
+	_expect(float(ep.call(Beacons.STELLAR_BONUS, 4)) == 100.0, "stellar: its open-10's bonus is always Epic or better")
+	var sv := {"stage_unlocked": 30, "hero": {"selected": "rook", "owned": ["rook", "sparks"]}}
+	var hsum := 0.0
+	for o in Beacons.odds(sv, Beacons.STELLAR):
+		for e in o.heroes:
+			hsum += float(e[1])
+	_expect(absf(hsum - 100.0) < 0.01, "stellar: the per-hero odds shown sum to 100 (%.2f)" % hsum)
+	# 2. THE HARD RULE: no hero is ever Stellar-only (three saves: new, mid, everyone owned)
+	var all_owned: Array = []
+	for id in Heroes.ORDER:
+		all_owned.append(String(id))
+	var only_ok := true
+	var only_txt := ""
+	for s in [{"stage_unlocked": 3, "hero": {"selected": "rook", "owned": ["rook"]}}, sv, {"stage_unlocked": 60, "hero": {"selected": "rook", "owned": all_owned}}]:
+		var bad: Array = Beacons.stellar_only(s)
+		for id in Heroes.ORDER:   # and by the shown odds: a hero Stellar can deal, Recruit deals too
+			if Beacons.chance(s, String(id), Beacons.STELLAR) > 0.0 and Beacons.chance(s, String(id), Beacons.SINGLE) <= 0.0:
+				bad.append(String(id))
+		if not bad.is_empty():
+			only_ok = false
+			only_txt = str(bad)
+	for id in Heroes.ORDER:
+		if not Beacons.shop_heroes(sv).has(String(id)):
+			only_ok = false
+			only_txt += " not in the Marks shop: " + String(id)
+	_expect(only_ok, "stellar: no hero is Stellar-only; every hero comes from Recruit Beacons and the Marks shop %s" % only_txt)
+	# 3. its OWN luck counter: every LUCK_EVERY_S Stellar opens, the whole result to a wanted Legendary; Recruit's untouched
+	var lk := {"stage_unlocked": 30, "materials": {"stellar": 1, "beacon": 1}, "beacon": {"sopens": Beacons.LUCK_EVERY_S - 1, "opens": 7, "wanted": "ember"}, "hero": {"selected": "rook", "owned": ["rook", "sparks"]}}
+	_expect(Beacons.luck_line(lk, "stellar") == "Legendary in 1: Ember" and Beacons.luck_left(lk) == Beacons.LUCK_EVERY - 7, "stellar: its own luck line (%s), the Recruit one apart (%d)" % [Beacons.luck_line(lk, "stellar"), Beacons.luck_left(lk)])
+	var rl := Beacons.open(lk, "stellar", 1, "have", rng)
+	_expect(not rl.has("why") and int(Dictionary(rl.dealt).get("ember", 0)) >= Beacons.LUCK_SHARDS and Beacons.luck_left(lk, "stellar") == Beacons.LUCK_EVERY_S and int(Beacons.state(lk).opens) == 7, "stellar: the %dth Stellar open pays %d Legendary shards to the wanted Ember; the Recruit counter does not move" % [Beacons.LUCK_EVERY_S, Beacons.LUCK_SHARDS])
+	Beacons.open(lk, "beacon", 1, "have", rng)
+	_expect(int(Beacons.state(lk).sopens) == Beacons.LUCK_EVERY_S and int(Beacons.state(lk).opens) == 8, "stellar: a Recruit open does not move the Stellar counter")
+	# 4. Marks: one an open, as any beacon; the open-10's bonus is Epic or better
+	var mk := {"stage_unlocked": 30, "materials": {"stellar": 11}, "hero": {"selected": "rook", "owned": ["rook", "sparks"]}}
+	Beacons.open(mk, "stellar", 1, "have", rng)
+	var r10 := Beacons.open(mk, "stellar", 10, "have", rng)
+	_expect(Beacons.marks(mk) == 11 and Beacons.have(mk, "stellar") == 0, "stellar: Marks per open (1 + 10 = %d)" % Beacons.marks(mk))
+	_expect(Heroes.rarity(String(r10.get("bonus_hero", "rook"))) >= 4, "stellar: the open-10's bonus result went to an Epic or Legendary hero (%s)" % String(r10.get("bonus_hero", "")))
+	# 5. crystals: its own price and daily limits, apart from Recruit's
+	var cr := {"stage_unlocked": 30, "crystals": 5000, "beacon": {"day": Progress.today(), "b1": Beacons.DAY_ONE, "s1": Beacons.DAY_S_ONE - 1}, "hero": {"selected": "rook", "owned": ["rook", "sparks"]}}
+	_expect(Beacons.why_not(cr, "beacon", 1, "crystals") == "Back tomorrow" and Beacons.why_not(cr, "stellar", 1, "crystals") == "", "stellar: the Recruit day limit does not block a Stellar buy")
+	var rc := Beacons.open(cr, "stellar", 1, "crystals", rng)
+	_expect(not rc.has("why") and int(cr.crystals) == 5000 - Beacons.PRICE_S_ONE and Beacons.why_not(cr, "stellar", 1, "crystals") == "Back tomorrow" and Beacons.buys_left(cr, 10, "stellar") == Beacons.DAY_S_TEN, "stellar: %d crystals, %d a day" % [Beacons.PRICE_S_ONE, Beacons.DAY_S_ONE])
+	_expect(Beacons.price(10, "stellar") == Beacons.PRICE_S_TEN and Beacons.price(10, "stellar") < 10 * Beacons.PRICE_S_ONE and Beacons.price(1) == Beacons.PRICE_ONE, "stellar: an open-10 costs less than ten singles; Recruit's price unchanged")
+	_expect(Beacons.why_not({"crystals": 100}, "stellar", 1, "crystals") == "Not enough crystals", "stellar: not enough crystals")
+	# 6. Belgium: crystals cannot open a Stellar either; an earned one still opens
+	Fair.locale_override = "nl_BE"
+	var be := {"stage_unlocked": 30, "crystals": 5000, "materials": {"stellar": 1}, "hero": {"selected": "rook", "owned": ["rook", "sparks"]}}
+	_expect(Beacons.why_not(be, "stellar", 1, "crystals") == Fair.BLOCK_TEXT and Beacons.open(be, "stellar", 10, "crystals", rng).has("why") and int(be.crystals) == 5000, "stellar (Belgium): crystals cannot open one")
+	_expect(not Beacons.open(be, "stellar", 1, "have", rng).has("why"), "stellar (Belgium): an earned one still opens")
+	var bsrc := false
+	for e in Sources._build("stellar"):
+		bsrc = bsrc or String(Dictionary(e).get("text", "")).contains("crystals")
+	_expect(not bsrc, "stellar (Belgium): 'where to find it' offers no crystal buy")
+	Fair.locale_override = "en_US"
+	# 7. the pull history records the door
+	var hs := {"stage_unlocked": 30, "materials": {"stellar": 1, "beacon": 1, "beacon_e": 1}, "hero": {"selected": "rook", "owned": ["rook", "sparks"]}}
+	Beacons.open(hs, "beacon", 1, "have", rng)
+	Beacons.open(hs, "beacon_e", 1, "have", rng)
+	Beacons.open(hs, "stellar", 1, "have", rng)
+	var hl := Fair.history(hs)
+	var e0 := Dictionary(hl[0]) if not hl.is_empty() else {}
+	var doors_ok := hl.size() >= 3 and String(e0.get("d", "")) == "stellar" and Fair.source_text(e0).begins_with("Stellar")
+	for e in hl.slice(1):
+		doors_ok = doors_ok and String(Dictionary(e).get("d", "")) == "recruit" and Fair.source_text(Dictionary(e)).begins_with("Recruit")
+	_expect(doors_ok, "stellar: the pull history records which door (%s)" % (Fair.source_text(e0) if not e0.is_empty() else "none"))
+	_expect(Fair.source_text({"k": "beacon_e", "how": "have"}).begins_with("Recruit") and Fair.source_text({"k": "beacon_e"}).contains("Epic"), "stellar: an old history entry (no door) reads its door from the beacon (%s)" % Fair.source_text({"k": "beacon_e"}))
+	# 8. where it comes from: the Week track's last chest, Expeditions 2, 6 and 10, the Platform for crystals
+	var week_n := 0
+	for st in Progress.WEEKLY_LADDER:
+		week_n += int(Dictionary(st.reward).get("stellar", 0))
+	_expect(week_n == 1 and int(Dictionary(Progress.WEEKLY_LADDER[-1].reward).get("stellar", 0)) == 1, "stellar: the Week track's last chest pays one (a few a month)")
+	_expect(int(Runs.prize(2).get("stellar", 0)) == 1 and int(Runs.prize(6).get("stellar", 0)) == 1 and int(Runs.prize(10).get("stellar", 0)) == 1 and not Runs.prize(3).has("stellar") and not Runs.PRIZE_LATE.has("stellar"), "stellar: Expedition first clears 2, 6 and 10 pay one")
+	var to_st := false
+	for ln in Sources.list("stellar"):
+		var go: Dictionary = Dictionary(ln).get("go", {})
+		to_st = to_st or String(Dictionary(go.get("meta", {})).get("beacon_door", "")) == "stellar"
+	_expect(Materials.is_material("stellar") and Materials.name_of("stellar") == "Stellar Beacon" and Materials.icon("stellar") != null and Sources.list("stellar").size() >= 3 and to_st, "stellar: a material with its name, its picture and its sources (the crystal line opens the Stellar door)")
+	_expect(ResourceLoader.exists("res://icons/stellar_beacon.png") and Beacons.door_icon("stellar") != Beacons.door_icon("recruit"), "stellar: Luna's Stellar Beacon picture, not the Recruit one")
+	# 9. (review 2026-12-05) an old save (no Stellar keys) reads clean: counter 0, no buys today, Recruit's untouched
+	var old := {"beacon": {"opens": 30, "marks": 4, "day": Progress.today(), "b1": 2}}
+	var ost := Beacons.state(old)
+	_expect(int(ost.sopens) == 0 and int(ost.s1) == 0 and int(ost.s10) == 0 and Beacons.luck_left(old, "stellar") == Beacons.LUCK_EVERY_S and Beacons.luck_left(old) == Beacons.LUCK_EVERY - 30 and Beacons.buys_left(old, 1, "stellar") == Beacons.DAY_S_ONE and Beacons.buys_left(old, 1) == Beacons.DAY_ONE - 2, "stellar: an old save reads clean (no Stellar opens, no Stellar buys; Recruit's kept)")
+	# 10. (review 2026-12-05) Home's beacon hums for the fuller counter (a Stellar one near its Legendary too); the Store
+	# link names both doors' beacons it counts
+	var bp := BeaconProp.new()
+	bp.set_state({"beacon": {"opens": 0, "sopens": Beacons.LUCK_EVERY_S - 2}})
+	var hum_s := bp.hum()
+	bp.set_state({"beacon": {"opens": 0, "sopens": 0}})
+	_expect(hum_s > 0.9 and bp.hum() < 0.1, "stellar: Home's beacon hums when the Stellar luck counter is nearly full (%.2f)" % hum_s)
+	bp.free()
+	var stsrc := FileAccess.get_file_as_string("res://store.gd")
+	_expect(stsrc.contains("\"Beacons  ·  %d  →\" % held") and not stsrc.contains("\"Recruit Beacons  ·  %d"), "stellar: the Store link says Beacons (its count holds Stellar ones too)")
+	DevTools.on = dev0
+
+# THE PLATFORM'S TWO DOORS (beacon_page.gd, the Stellar Beacon): the switch, the foot of each door, the tags inside the
+# Recruit door, the odds sheet's Stellar tab, a Stellar open, Belgium, and Sources' door
+func _check_stellar_page() -> void:
+	var dev0: bool = DevTools.on
+	DevTools.on = false
+	var keep := Progress.read()
+	var hs := {"stage_unlocked": 27, "selected_stage": 26, "coins": 5000, "crystals": 2000, "hints_on": false, "tips": ["calendar"],
+		"energy": Energy.MAX, "energy_t": Time.get_unix_time_from_system(), "materials": {"beacon": 3, "beacon_e": 1, "stellar": 2},
+		"beacon": {"opens": 12, "sopens": 5, "marks": 9}, "hero": {"selected": "rook", "owned": ["rook", "sparks"]}}
+	Progress.write(hs)
+	var pg: Control = (load("res://beacon_page.tscn") as PackedScene).instantiate()
+	pg.size = Vector2(480, 960)
+	root.add_child(pg)
+	await process_frame
+	await process_frame
+	var dr := pg.find_child("Door_recruit", true, false) as Button
+	var ds := pg.find_child("Door_stellar", true, false) as Button
+	_expect(dr != null and ds != null and String(pg.get("_door")) == "recruit" and ds.text == "Stellar  2" and dr.text.begins_with("Recruit") and ds.icon != null, "Platform: two doors, Recruit open first (%s | %s)" % [dr.text if dr != null else "-", ds.text if ds != null else "-"])
+	_expect(pg.find_child("Open_beacon_e", true, false) != null and (pg.find_child("LuckLine", true, false) as Label).text == "Legendary in %d" % (Beacons.LUCK_EVERY - 12), "Platform: the Recruit door holds its tagged beacon and its own luck line")
+	var dtop := dr.get_global_rect().end.y if dr != null else 9999.0
+	_expect(dtop < 140.0 and dr.size.y >= 44.0, "Platform: the doors sit under the title, finger-sized (bottom %d)" % int(dtop))
+	if ds != null:
+		ds.pressed.emit()
+		await process_frame
+	var ll := pg.find_child("LuckLine", true, false) as Label
+	var o1 := pg.find_child("BeaconOpen1", true, false) as Button
+	var o10 := pg.find_child("BeaconOpen10", true, false) as Button
+	_expect(String(pg.get("_door")) == "stellar" and ll != null and ll.text == "Legendary in %d" % (Beacons.LUCK_EVERY_S - 5), "Platform (Stellar): its own luck counter (%s)" % (ll.text if ll != null else "none"))
+	_expect(pg.find_child("Open_beacon_e", true, false) == null and pg.find_child("GuaranteeLine", true, false) == null, "Platform (Stellar): the Recruit tags and the stage-20 guarantee stay in the Recruit door")
+	_expect(o1 != null and o1.text == "OPEN" and o10 != null and o10.text.contains(str(Beacons.PRICE_S_TEN)) and _gold_buttons(pg).size() == 1, "Platform (Stellar): OPEN (2 held), OPEN 10 for %d crystals, one gold button" % Beacons.PRICE_S_TEN)
+	_expect((pg.call("idle_col") as Color).is_equal_approx(BeaconPage.STELLAR_RING), "Platform (Stellar): the platform's light turns violet")
+	# the odds sheet opens on the Stellar tab; the Recruit tab still has the tag's pick
+	pg.call("_odds_sheet")
+	await process_frame
+	var sh := pg.find_child("BeaconSheet", true, false)
+	var tab_s := sh.find_child("OddsTab_stellar", true, false) if sh != null else null
+	var rules := ""
+	if sh != null:
+		for c in sh.find_children("RuleLine*", "Label", true, false):
+			rules += (c as Label).text + " | "
+	_expect(tab_s != null and sh.find_child("OddsTab_recruit", true, false) != null and sh.find_child("TagOdds_beacon_e", true, false) == null and rules.contains("Every hero also comes from Recruit Beacons") and rules.contains("every %d Stellar opens" % Beacons.LUCK_EVERY_S), "Odds sheet: a Stellar tab with its own rules (%s)" % rules)
+	var tr := sh.find_child("OddsTab_recruit", true, false) as Button if sh != null else null
+	if tr != null:
+		tr.pressed.emit()
+		await process_frame
+		await process_frame
+	_expect(sh != null and sh.find_child("TagOdds_beacon_e", true, false) != null and pg.find_child("BeaconSheet", true, false) == sh, "Odds sheet: the Recruit tab refills in place, with the Epic tag's pick")
+	if sh != null:
+		sh.queue_free()
+	await process_frame
+	# a Stellar open: dealt, the Stellar counter, a Mark, the door in the history; the doors wait while the row shows
+	pg.call("_open", "stellar", 1, "have")
+	for i in 4:
+		await process_frame
+	var sv := Progress.read()
+	var hl := Fair.history(sv)
+	_expect(Beacons.have(sv, "stellar") == 1 and int(Beacons.state(sv).sopens) == 6 and int(Beacons.state(sv).opens) == 12 and Beacons.marks(sv) == 10 and not hl.is_empty() and String(Dictionary(hl[0]).get("d", "")) == "stellar", "Platform: a Stellar open counts on its own counter, gives a Mark, and its history says Stellar")
+	var doors := pg.find_child("DoorTabs", true, false) as Control
+	_expect(doors != null and not doors.visible and (pg.get("_after") as Control).visible, "Platform: the doors wait while the finished row shows")
+	pg.call("_done")
+	await process_frame
+	_expect(doors != null and doors.visible and String(pg.get("_door")) == "stellar", "Platform: Done brings the doors back, the Stellar door still open")
+	pg.queue_free()
+	await process_frame
+	# Belgium: the Stellar door with none held offers no crystal open
+	var hb := hs.duplicate(true)
+	hb["materials"] = {}
+	hb.erase("rev")   # (a fresh test save, not an old copy written over a newer one)
+	Progress.write(hb)
+	Fair.locale_override = "nl_BE"
+	root.set_meta("beacon_door", "stellar")   # (Sources' "Stellar: 120 crystals" line opens this door)
+	var p2: Control = (load("res://beacon_page.tscn") as PackedScene).instantiate()
+	p2.size = Vector2(480, 960)
+	root.add_child(p2)
+	await process_frame
+	_expect(String(p2.get("_door")) == "stellar" and p2.find_child("BeaconOpen1", true, false) == null and p2.find_child("BeaconOpen10", true, false) == null and p2.find_child("RegionLine", true, false) != null, "Platform (Belgium, Stellar door): no crystal open, one short line says why")
+	p2.queue_free()
+	Fair.locale_override = "en_US"
+	await process_frame
+	DevTools.on = dev0
+	Progress.write(keep)
+
 # THE BEACON BUNDLE AND THE FAIR-PLAY PACK (2026-12-05; REVIEW-fairplay-beacons.md)
 func _check_fairplay() -> void:
 	var dev0: bool = DevTools.on
@@ -7383,7 +7689,7 @@ func _check_beacons() -> void:
 	_expect(once_ok and seen.size() == Dictionary(bopen.dealt).size(), "beacons: open-10 summary: each hero ONCE (%d cards, %d heroes, seed %d)" % [cards.size(), Dictionary(bopen.dealt).size(), both_seed])
 	_expect(grant_ok, "beacons: open-10 summary: each hero's amount is his whole total and equals the shards granted")
 	_expect(now_ok, "beacons: open-10 summary: every hero card says 'Now' with his real count")
-	var b1s := {"stage_unlocked": 30, "materials": {"beacon": 1, "beacon_e": 1, "beacon_l": 1}, "beacon": {"opens": 49}}
+	var b1s := {"stage_unlocked": 30, "materials": {"beacon": 1, "beacon_e": 1, "beacon_l": 1, "stellar": 1}, "beacon": {"opens": 49}}
 	for kd in Beacons.KINDS:
 		var o1r := Beacons.open(b1s, String(kd), 1, "have", brng)
 		var bc1cards := ChestReveal.fold(Rewards.items(o1r))
@@ -9862,7 +10168,7 @@ func _check_overnight_economy() -> void:
 	var bsrc := FileAccess.get_file_as_string("res://beacon_page.gd")   # (beacons open on their own platform since 2026-12-05)
 	var ba := bsrc.substr(bsrc.find("func _buy_open("), 700)
 	var pa := ssrc.substr(ssrc.find("func _pod_again_crystals("), 400)
-	_expect(bsrc.contains("_buy_open(n))") and ba.contains("UIKit.confirm(") and ssrc.contains("_pod_again_crystals.bind(tier, n, price)") and pa.contains("_spend_ok("), "economy fix: a crystal opening's 'again' asks once from 100 crystals (a beacon's always asks)")
+	_expect(bsrc.contains("_buy_open(n, kind))") and ba.contains("UIKit.confirm(") and ssrc.contains("_pod_again_crystals.bind(tier, n, price)") and pa.contains("_spend_ok("), "economy fix: a crystal opening's 'again' asks once from 100 crystals (a beacon's always asks)")
 	# 5. the Store tab's dot for a 30-day prize put off with Later
 	var STORE = load("res://store.gd")
 	var msv := {"stage_unlocked": 27, "attend": {"day": 3, "last": today}, "month": {"n": 2, "owed": [30]}, "store_free": {"chest_u": int(STORE.now_s())}}
@@ -10123,6 +10429,65 @@ func _check_exp1_trails() -> void:
 	rm.queue_free()
 	await process_frame
 	Progress.write(keep)
+	_check_exp1_stops()
+
+# EXPEDITION 1 STOP SET (2026-12-05, REVIEW-exp1-trails.md "Her stop set"): Luna's sheet of eight stop pieces is cut
+# (tools/cut_exp1_kit.gd) into route/exp1/stop_<name>.png and every kind of stop draws its own piece: a different
+# picture for each kind, an enraged pack on the fight's mound, the boss gate drawn the largest, a thin pylon not
+# drawn taller than the boss gate, every piece about an old landmark's area
+func _check_exp1_stops() -> void:
+	if not FileAccess.file_exists("res://art_src/exp1_kit/exp1_stops.png"):
+		return
+	var l := ExpLand.for_run(Runs.new_run(1, 6))
+	var why := ""
+	if l == null:
+		why = "no landed map"
+	else:
+		var want := {"fight": "fight", "rage": "fight", "elite": "elite", "champ": "champ", "boss": "gate", "supply": "cache", "rest": "heal", "works": "works", "card": "signal"}
+		var seen := {}
+		var areas := {}
+		for k in want:
+			var t := l.landmark(k)
+			if t == null or not t.resource_path.ends_with("stop_%s.png" % want[k]):
+				why += " %s: %s" % [k, "none" if t == null else t.resource_path.get_file()]
+				continue
+			if k != "rage":
+				if seen.has(t.resource_path):
+					why += " %s shares a piece" % k
+				seen[t.resource_path] = true
+			# drawn as run_map _ld_draw_stop does: the stop's width x (1.5 boss, 1.12 champion) x landmark_k
+			var w := (1.5 if k == "boss" else (1.12 if k == "champ" else 1.0)) * l.landmark_k(k)
+			var h := w * float(t.get_height()) / float(t.get_width())
+			areas[k] = [w * h, h]
+			if t.get_width() < 100 or t.get_height() < 100 or t.get_width() > 440 or t.get_height() > 440:
+				why += " %s cut %dx%d" % [k, t.get_width(), t.get_height()]
+		if areas.size() == want.size():
+			for k in areas:
+				var a: float = areas[k][0]
+				if k != "boss" and (a >= float(areas["boss"][0]) or float(areas[k][1]) > float(areas["boss"][1])):
+					why += " %s drawn as big as the boss gate" % k
+				if k != "boss" and k != "champ" and (a < ExpLand.LM_ASPECT * 0.6 or a > ExpLand.LM_ASPECT * 1.5):
+					why += " %s area %.2f" % [k, a]
+		if l.boss_stand_in():
+			why += " the boss still stands in with the nest"
+		# her glows are cut as light, not as solid dark smudges (review 2026-12-05, tools/cut_exp1_kit.gd _halo): the
+		# pool's mist and the pylon's lamp fill the tops of their pieces, so there next to nothing is dark and solid
+		for nm in ["heal", "signal"]:
+			var im := Image.load_from_file(ProjectSettings.globalize_path("res://route/exp1/stop_%s.png" % nm))
+			im.convert(Image.FORMAT_RGBA8)
+			var shown := 0
+			var dark := 0
+			for y in im.get_height() / 3:
+				for x in im.get_width():
+					var c := im.get_pixel(x, y)
+					if c.a < 0.05:
+						continue
+					shown += 1
+					if c.a > 0.9 and maxf(maxf(c.r, c.g), c.b) < 0.3:
+						dark += 1
+			if float(dark) > 0.04 * float(maxi(shown, 1)):
+				why += " stop_%s: its glow cut as a dark smudge (%d of %d solid dark)" % [nm, dark, shown]
+	_expect(why == "", "exp1 stops: every kind of stop draws its own piece of Luna's stop set, the boss gate the largest, her glows cut as light (%s)" % why)
 
 func _check_overnight_modes() -> void:
 	var dev0: bool = DevTools.on

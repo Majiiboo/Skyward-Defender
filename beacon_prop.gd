@@ -37,7 +37,10 @@ func _ready() -> void:
 
 func set_state(save: Dictionary) -> void:
 	held = BeaconPage.held_all(save)
-	luck = 1.0 - float(Beacons.luck_left(save)) / float(Beacons.LUCK_EVERY)
+	# the fuller of the two luck counters (review 2026-12-05: a Stellar counter near its Legendary never showed here)
+	luck = 0.0
+	for dr in Beacons.DOORS:
+		luck = maxf(luck, 1.0 - float(Beacons.luck_left(save, String(dr))) / float(Beacons.luck_every(String(dr))))
 	queue_redraw()
 
 # how hard it hums: 0 most of the way, rising over the last stretch, full from 90 of 100

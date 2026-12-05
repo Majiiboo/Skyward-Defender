@@ -526,8 +526,11 @@ const WEEKLY_LADDER := [
 	{"at": 4, "reward": {"key_u": 1, "suitpatch": 2}},
 	{"at": 6, "reward": {"coins": 1500, "crystals": 5}},
 	{"at": 8, "reward": {"key_u": 1, "servojoint": 1}},
-	{"at": 10, "reward": {"key_e": 1, "crystals": 10}},
+	{"at": 10, "reward": {"stellar": 1, "crystals": 10}},
 ]
+# THE STELLAR BEACON (beacons.gd, 2026-12-05; REVIEW-stellar-beacon.md): the last chest pays one, about 4 a month for a
+# player who finishes the whole week. It takes the Epic Keycard's place (both 120 crystals in Materials): the week's
+# value is unchanged. (A dial: keep the key too and the week grows by 120.)
 
 # the week number: weeks start on Monday 00:00 UTC (day 0, 1 Jan 1970, was a Thursday: +3 puts each Monday on a multiple of 7)
 static func week() -> int:

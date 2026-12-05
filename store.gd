@@ -2977,14 +2977,14 @@ func _seen_here(key: String) -> void:
 # the odds, the wanted hero, crystal opens at today's prices and limits); the Store keeps one small link to it.
 func _beacon_link() -> Button:
 	var held := BeaconPage.held_all(d)
-	var b := UIKit.ghost_button("Recruit Beacons  →", 14)
+	var b := UIKit.ghost_button("Beacons  →", 14)   # (review 2026-12-05: Recruit AND Stellar behind it, both counted)
 	b.name = "BeaconLink"
 	b.icon = Beacons.icon()
 	b.expand_icon = true
 	b.add_theme_constant_override("icon_max_width", 26)
 	b.custom_minimum_size = Vector2(0, 48)
 	if held > 0:
-		b.text = "Recruit Beacons  ·  %d  →" % held
+		b.text = "Beacons  ·  %d  →" % held
 	b.pressed.connect(func(): BeaconPage.go(self, "NavStore"))
 	return b
 
