@@ -23,7 +23,7 @@ const PORTRAIT := 256  # a roster picture's side (cut_heroes.gd PORTRAIT)
 # 31 of 255 counts as background) eats the clothes, so these key only the true black of Luna's background (0)
 const TIGHT_KEY_LOOKS := ["neon"]
 # single pictures painted black on black (Rook's and Nyx's basic poses: their dark capes fell to the usual key; Rudy 2026-12-04)
-const TIGHT_KEY_STEMS := ["rook", "nyx"]   # checked by eye: Orbit and Hollow keep the usual key (the tight one leaves a dark floor smudge)
+const TIGHT_KEY_STEMS := ["rook", "nyx", "rook_basic_veteran", "nyx_basic_veteran"]   # checked by eye: Orbit and Hollow keep the usual key (the tight one leaves a dark floor smudge)
 # pictures checked BY EYE whose closed-in black pockets are background (not on Orbit: his black shadows are pure black too)
 const HOLE_STEMS := ["frost_t3", "ember_t3"]
 const HOLE_PX := 1500   # a closed-in black pocket at least this big (Luna's 1024 x 1536 picture) is background
@@ -101,7 +101,10 @@ func _initialize() -> void:
 			_save(sq, out_dir + "portrait.png")
 			n += 1
 			continue
-		var cut := _trim(_key(img, tier, false, stem), 0)
+		var keyed := _key(img, tier, false, stem)
+		if MASK_FROM_BASIC.has(stem):
+			keyed = _basic_mask(img, id, keyed)
+		var cut := _trim(keyed, 0)
 		var want := roundi(FRAME_H * _figure_share(out_dir))
 		var s := float(want) / cut.get_height()
 		cut.resize(maxi(1, roundi(cut.get_width() * s)), want, Image.INTERPOLATE_LANCZOS)
@@ -109,6 +112,31 @@ func _initialize() -> void:
 		n += 1
 	print("poses cut: %d (now run tools/dev/measure_feet.gd and --import)" % n)
 	quit()
+
+# colourways Luna painted as an EDIT of the basic pose (same canvas, same outline) whose darkest parts went pure
+# black and fell to the key (Rook's Veteran cape, 4 Dec): their outline is taken from the basic pose's own cut
+const MASK_FROM_BASIC := ["rook_basic_veteran"]
+
+func _basic_mask(img: Image, id: String, fallback: Image) -> Image:
+	var src := POSE_SRC + id + "_pose.png"
+	if not FileAccess.file_exists(src):
+		src = POSE_SRC + id + "_pose.webp"
+	if not FileAccess.file_exists(src):
+		return fallback
+	var base := Image.load_from_file(ProjectSettings.globalize_path(src))
+	base.convert(Image.FORMAT_RGBA8)
+	if base.get_size() != img.get_size():
+		print("%s: the basic pose is another size, its outline not used" % id)
+		return fallback
+	var mask := _key(base, "", false, id)
+	var out := img.duplicate()
+	out.convert(Image.FORMAT_RGBA8)
+	for y in out.get_height():
+		for x in out.get_width():
+			var c: Color = out.get_pixel(x, y)
+			c.a = mask.get_pixel(x, y).a
+			out.set_pixel(x, y, c)
+	return out
 
 # how much of his turn frame's height the figure fills (head to soles), from the frame facing you
 func _figure_share(dir: String) -> float:
