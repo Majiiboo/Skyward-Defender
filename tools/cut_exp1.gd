@@ -1,6 +1,6 @@
 extends "res://tools/cut_ui_art.gd"
 # EXPEDITION 1, "you LAND on the planet" (Rudy 2026-12-04): Luna's painted surface and her landmarks.
-#   art_src/exp1/exp1_map.png      -> route/exp1/map.png        her 1024 x 1536 landscape, as painted (no key)
+#   (her first map with the path painted in, art_src/exp1/exp1_map.png, is retired: the ground comes from tools/cut_exp1_kit.gd)
 #   art_src/exp1/lm_<name>.png     -> route/exp1/lm_<name>.png  black keyed away (_key_lm: clean rim), cropped, at most LM_PX wide
 #   art_src/exp1/exp1_mist.png     -> route/exp1/mist.png       white mist on black: its light becomes its alpha
 # Names that are not painted yet are skipped (the page falls back: run_map.gd LAND_*). Run it again when they
@@ -14,11 +14,6 @@ const LM_PX := 360
 
 func _initialize() -> void:
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(OUT_X))
-	var mp := ProjectSettings.globalize_path(SRC_X + "exp1_map.png")
-	if FileAccess.file_exists(mp):
-		var im := Image.load_from_file(mp)
-		im.convert(Image.FORMAT_RGB8)
-		_save(im, OUT_X + "map.png")
 	for n in LM:
 		var p := ProjectSettings.globalize_path(SRC_X + "lm_%s.png" % n)
 		if not FileAccess.file_exists(p):

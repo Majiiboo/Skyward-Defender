@@ -1,55 +1,56 @@
 class_name ExpLand
 extends RefCounted
 # "YOU LAND ON THE PLANET" (Rudy 2026-12-04): an Expedition whose board is Luna's painted SURFACE of the
-# planet (a storybook landscape, bright) with LANDMARKS on its clearings in place of the floating platforms.
-# The rules of the run do not change (runs.gd): this is where its stops are drawn and what they look like.
-# A PROTOTYPE FOR EXPEDITION 1 (Quiet Threshold) ONLY; the others keep the floating board until their art
-# exists. run_map.gd draws it (the _ld_* functions); tools/cut_exp1.gd cuts her pictures into route/exp1/.
+# planet (a storybook landscape, bright) with LANDMARKS in place of the floating platforms. The rules of the run
+# do not change (runs.gd): this is where its stops stand and what they look like. EXPEDITION 1 ONLY for now; the
+# others keep the floating board until their art exists. run_map.gd draws it (the _ld_* functions).
 #
-# Her map: 1024 x 1536, one winding path from the bottom to a glowing gate at the top, eleven round
-# CLEARINGS along it. The board's rows stand on the pad, on two clearings each and the grass beside them
-# (ROW_SPOTS), the boss at the gate; the rover travels the path through the clearings between (the board's
-# stepping stones are not drawn).
+# TRAILS THAT FOLLOW THE REAL WAYS (2026-12-05, IDEAS-EXPEDITION-BEACON.md 1, SETTLED-2026-12-05.md 5). Rudy: the
+# first landed map "plays like a straight line": every run was squeezed onto ONE path painted into the picture.
+# Now her ground has no path in it (route/exp1/ground.png, tools/cut_exp1_kit.gd). Each run:
+#   - the stops stand in rows across the meadow (row 0 the landing at the bottom, the boss at the gate at the top),
+#     a little out of line by the run's seed, kept off her streams, ponds and ruins (KEEP_OUT);
+#   - every LINK of the run's map gets its own gently curved trail from stop to stop (way(); run_map lays her
+#     trail strip along it and tints it by the stop it leads INTO: gold = a calm fight, green = a station,
+#     dark = elite / champion / enraged / the boss);
+#   - her filler pieces (trees, bushes, rocks, ruins, pillars, flowers) are scattered after the trails are known:
+#     some line each trail like a hedge, the rest stand in the open, never on a trail or a stop (filler).
+# Everything comes from the run's seed: the same run looks the same every time it opens.
 
-# the clearings, MEASURED BY EYE on her picture (a 50 px grid laid over it, 2026-12-04): x, y of the middle, width
-const CLEARINGS := [
-	Vector3(505, 1422, 300),   # 0  the bottom one: the landing pad
-	Vector3(765, 1185, 250),
-	Vector3(288, 1097, 255),   # 2
-	Vector3(627, 940, 225),
-	Vector3(372, 850, 205),    # 4
-	Vector3(555, 738, 200),
-	Vector3(410, 628, 180),    # 6
-	Vector3(640, 552, 172),
-	Vector3(410, 472, 158),    # 8
-	Vector3(578, 410, 138),
-	Vector3(515, 350, 150),    # 10 the last before the gate
-]
-const GATE := Vector3(510, 268, 170)   # the boss waits on the stone floor in front of the gate
-# WHERE A ROW'S STOPS STAND (review fix, 2026-12-04: a row of 3 or 4 round one clearing overlapped and sat in
-# the stream). Each board row owns two clearings of the path and two grass spots beside them, measured on her
-# picture with a 50 px grid laid over it (clear of the water), left to right. Each spot: [x, y, width;
-# the last path clearing he passes ARRIVING; the first he passes LEAVING], so the rover always drives her
-# painted path, which zigzags through the clearings in order (a clearing c itself: c - 1, c + 1).
-const PATH_SPOT := Vector3(470, 975, 225)   # the one grass spot right on the path (between clearings 2 and 3)
-const ROW_SPOTS := [
-	[[Vector3(505, 1422, 300), -1, 1]],   # 0: the landing pad
-	[[Vector3(288, 1097, 255), 1, 3], [PATH_SPOT, 2, 3], [Vector3(627, 940, 225), 2, 4], [Vector3(768, 1065, 225), 1, 3]],
-	[[Vector3(268, 735, 205), 4, 6], [Vector3(372, 850, 205), 3, 5], [Vector3(555, 738, 200), 4, 6], [Vector3(740, 770, 200), 3, 7]],
-	[[Vector3(270, 555, 180), 6, 8], [Vector3(410, 628, 180), 5, 7], [Vector3(640, 552, 172), 6, 8], [Vector3(742, 642, 172), 5, 7]],
-	[[Vector3(265, 420, 158), 8, 10], [Vector3(410, 472, 158), 7, 9], [Vector3(578, 410, 138), 8, 10], [Vector3(700, 365, 138), 9, 10]],
-]
-const GATE_SPOT := [GATE, 10, 99]
-# which of a row's four spots its n stops take (n = 1: the clearing nearest the middle)
-const PICKS := [
-	{1: [0], 2: [0], 3: [0], 4: [0]},
-	{1: [2], 2: [0, 2], 3: [0, 2, 3], 4: [0, 1, 2, 3]},
-	{1: [2], 2: [1, 2], 3: [1, 2, 3], 4: [0, 1, 2, 3]},
-	{1: [2], 2: [1, 2], 3: [0, 1, 2], 4: [0, 1, 2, 3]},
-	{1: [2], 2: [1, 2], 3: [0, 1, 2], 4: [0, 1, 2, 3]},
-]
-const PIC := Vector2(1024, 1536)
+const PIC := Vector2(1024, 1536)   # her ground painting, in pixels: everything here is in these
 const DIR := "res://route/exp1/"
+const BAND := Vector2(192.0, 832.0)   # the part of her picture the page shows across (LAND_ZOOM 1.6: 640 of 1024)
+const STOP_BAND := Vector2(268.0, 756.0)   # where a stop's middle may stand across
+const ROW_Y0 := 1392.0             # row 0: the landing, at the bottom
+const GATE := Vector2(512, 318)    # the boss: on the stone floor in front of her gate
+const ROW_JIT := Vector2(22.0, 24.0)   # how far out of line a stop may stand (x, y)
+const STOP_GAP := 150.0            # stops of one row at least this far apart
+const STOP_CLEAR := 96.0           # filler keeps this far from a stop's middle
+const HEDGE_CLEAR := 74.0          # ... a hedge piece beside a trail this far
+const TRAIL_HALF := 26.0           # half a trail's width (with its grass fringe)
+# where nothing stands: her streams, ponds, waterfalls, ruins and big rocks (x, y, half width, half height),
+# measured on her picture with a 50 px grid laid over it (2026-12-05)
+const KEEP_OUT := [
+	Vector4(215, 922, 110, 46), Vector4(70, 940, 80, 50), Vector4(165, 780, 42, 62),
+	Vector4(680, 832, 92, 46), Vector4(885, 880, 135, 78),
+	Vector4(232, 1440, 145, 62), Vector4(795, 1440, 125, 42), Vector4(945, 1352, 92, 70),
+	Vector4(150, 592, 140, 110), Vector4(300, 522, 112, 46), Vector4(852, 684, 150, 84),
+	Vector4(212, 370, 72, 26), Vector4(812, 430, 82, 26), Vector4(885, 512, 62, 26),
+	Vector4(512, 150, 330, 150), Vector4(330, 300, 70, 40), Vector4(694, 300, 70, 40),
+]
+# her filler pieces: name -> [width on the picture, where it goes: "h" lines a trail, "o" stands in the open]
+const FILL := {
+	"tree_big": [138.0, "oo"], "tree_small": [100.0, "oo"],
+	"bush_big": [84.0, "ho"], "bush_small": [60.0, "hho"],
+	"rock_big": [88.0, "o"], "rock_small": [50.0, "ho"],
+	"ruin_arch": [124.0, "o"], "ruin_a": [84.0, "o"], "ruin_b": [84.0, "o"],
+	"flowers_a": [54.0, "hh"], "flowers_b": [56.0, "h"],
+	"pillar_a": [52.0, "h"], "pillar_b": [58.0, "o"],
+}   # (a letter twice: chosen twice as often)
+const FILL_MAX := 44          # pieces a map at most (phone: plain sprites)
+const HEDGE_MAX := 26         # ... of them lining the trails
+const HEDGE_STEP := 50.0      # a hedge piece may stand every this far along a trail
+const HEDGE_P := 0.9          # ... with this chance
 
 # a stop's kind -> her landmark, in order of choice (the first painted one is drawn; none = a stand-in)
 const LM_OF := {
@@ -64,28 +65,50 @@ const LM_OF := {
 	"works": ["trader"],
 	"card": ["mystery"],
 }
+# the kind of way a trail is, by the stop it leads into: the same language on every planet
+static func way_kind(kind: String, rage: bool) -> String:
+	if kind == "elite" or kind == "champ" or kind == "boss" or (kind == "fight" and rage):
+		return "dark"
+	if kind == "fight" or kind == "start":
+		return "gold"
+	return "green"
 
 var tex := {}            # landmark name -> Texture2D (only the painted ones)
-var map: Texture2D
+var ground: Texture2D
+var trail: Texture2D     # her trail strip (neutral and light: the page tints it)
+var fills := {}          # filler name -> Texture2D
 var mist: Texture2D      # a drifting mist layer, when she has painted it
-var rover: Texture2D     # the hero's rover, when she has painted it
+var rover: Texture2D     # what he travels in: her landing pod when painted, else her rover
+var key := ""            # the layout below is of this map and seed
+var sd := -1             # ... of this seed
+var pos: Array = []      # pos[r][i]: where stop i of row r stands (picture pixels)
+var ways := {}           # "r:i:j" -> the trail from stop i of row r to stop j of row r + 1 (picture pixels)
+var filler: Array = []   # [name, foot (picture pixels), width, flipped], the far ones first
 
 # the landed map of this run, or null (another expedition, a run from before the board, or no picture)
 static func for_run(run: Dictionary) -> ExpLand:
 	if run.is_empty() or int(run.get("exp", 0)) != 1 or not Runs.has_board(run):
 		return null
-	if not ResourceLoader.exists(DIR + "map.png"):
+	if not ResourceLoader.exists(DIR + "ground.png") or not ResourceLoader.exists(DIR + "trail.png"):
 		return null
 	var l := ExpLand.new()
-	l.map = load(DIR + "map.png")
+	l.ground = load(DIR + "ground.png")
+	l.trail = load(DIR + "trail.png")
 	for n in ["drop", "nest", "elite", "salvage", "trader", "camp", "mystery", "boss"]:
 		var p := DIR + "lm_%s.png" % n
 		if ResourceLoader.exists(p):
 			l.tex[n] = load(p)
-	if ResourceLoader.exists(DIR + "lm_rover.png"):
-		l.rover = load(DIR + "lm_rover.png")
+	for n in FILL:
+		var p := DIR + "fill_%s.png" % n
+		if ResourceLoader.exists(p):
+			l.fills[n] = load(p)
+	for n in ["lm_pod", "lm_rover"]:   # her landing pod replaces the rover once painted
+		if ResourceLoader.exists(DIR + n + ".png"):
+			l.rover = load(DIR + n + ".png")
+			break
 	if ResourceLoader.exists(DIR + "mist.png"):
 		l.mist = load(DIR + "mist.png")
+	l.lay_out(Runs.rows(run), int(run.get("seed", 1)))
 	return l
 
 # her landmark for a stop (null = not painted yet: the page draws a stand-in)
@@ -99,41 +122,211 @@ func landmark(kind: String) -> Texture2D:
 func boss_stand_in() -> bool:
 	return not tex.has("boss")
 
-# the middle of a row's clearing and how near it is (1 = the bottom, smaller further up), in picture pixels
-static func row_spot(r: int) -> Vector3:
-	return spot(r, 0, 1)[0]
+func stop(r: int, i: int) -> Vector2:
+	if pos.is_empty():
+		return GATE
+	var row: Array = pos[clampi(r, 0, pos.size() - 1)]
+	return row[clampi(i, 0, row.size() - 1)] if not row.is_empty() else GATE
 
-# stop i of a row of n: [x, y, width (picture pixels), clearing passed arriving, clearing passed leaving]
-static func spot(r: int, i: int, n: int) -> Array:
-	if r >= Runs.STEPS:
-		return GATE_SPOT
-	var rr := clampi(r, 0, ROW_SPOTS.size() - 1)
-	var pick: Array = PICKS[rr].get(clampi(n, 1, 4), [0])
-	return ROW_SPOTS[rr][int(pick[clampi(i, 0, pick.size() - 1)])]
+func way(r: int, i: int, j: int) -> PackedVector2Array:
+	return ways.get("%d:%d:%d" % [r, i, j], PackedVector2Array())
 
-# the path clearings the rover passes between two spots (in order, up the path). To or from a grass spot off the
-# path, a clearing he would turn back from is left out: he steps off the path where it is nearest.
-static func between(a: Array, b: Array) -> Array:
-	var out: Array = []
-	for k in range(maxi(int(a[2]), 0), mini(int(b[1]), CLEARINGS.size() - 1) + 1):
-		out.append(CLEARINGS[k])
-	var pa: Vector3 = a[0]
-	var pb: Vector3 = b[0]
-	if _off(pb):
-		while not out.is_empty() and _back(pa if out.size() == 1 else Vector3(out[-2]), Vector3(out[-1]), pb):
-			out.pop_back()
-	if _off(pa):
-		while not out.is_empty() and _back(pa, Vector3(out[0]), pb if out.size() == 1 else Vector3(out[1])):
-			out.pop_front()
+# ------------------------------------------------------------------ THE LAYOUT OF ONE RUN
+static func layout_key(m: Array, sd: int) -> String:
+	var s := str(sd)
+	for row in m:
+		s += "|%d" % row.size()
+		for p in row:
+			s += "," + str(p.get("to", []))
+	return s
+
+func lay_out(m: Array, run_seed: int) -> void:
+	key = layout_key(m, run_seed)
+	sd = run_seed
+	var rng := RandomNumberGenerator.new()
+	rng.seed = run_seed * 9173 + 41
+	_place_stops(m, rng)
+	ways.clear()
+	for r in m.size() - 1:
+		for i in m[r].size():
+			for j in m[r][i].get("to", []):
+				var a: Vector2 = pos[r][i]
+				var b: Vector2 = pos[r + 1][int(j)]
+				ways["%d:%d:%d" % [r, i, int(j)]] = curve(a, b, rng.randf_range(-1.0, 1.0))
+	_scatter(rng)
+
+# THE STOPS: in rows across the meadow, from the landing at the bottom to the boss at the gate
+func _place_stops(m: Array, rng: RandomNumberGenerator) -> void:
+	pos.clear()
+	var last := maxi(m.size() - 1, 1)
+	for r in m.size():
+		var n: int = maxi(m[r].size(), 1)
+		var row: Array = []
+		var y0 := lerpf(ROW_Y0, GATE.y, float(r) / float(last))
+		for i in n:
+			if r == 0 or r == last:
+				row.append(Vector2(512, ROW_Y0) if r == 0 else GATE)
+				continue
+			var p := Vector2(lerpf(BAND.x, BAND.y, Runs.stop_x(n, i)), y0)
+			if n > 1:
+				p += Vector2(rng.randf_range(-ROW_JIT.x, ROW_JIT.x), rng.randf_range(-ROW_JIT.y, ROW_JIT.y))
+			else:
+				p += Vector2(rng.randf_range(-60.0, 60.0), rng.randf_range(-ROW_JIT.y, ROW_JIT.y))
+			p.x = clampf(p.x, STOP_BAND.x, STOP_BAND.y)
+			row.append(_off_water(p, 60.0, y0))
+		for k in range(1, row.size()):   # stops of a row stay apart (left to right)
+			if row[k].x - row[k - 1].x < STOP_GAP:
+				row[k] = Vector2(row[k - 1].x + STOP_GAP, row[k].y)
+		var over: float = row[-1].x - STOP_BAND.y
+		if over > 0.0 and row.size() > 1:   # (pushed off the right: the row slides back left)
+			for k in row.size():
+				row[k] = Vector2(maxf(row[k].x - over, STOP_BAND.x), row[k].y)
+		pos.append(row)
+
+# a stop is kept off her water and ruins: nudged out (mostly up or down, within its row)
+func _off_water(p: Vector2, rad: float, y0: float) -> Vector2:
+	var q := p
+	for _it in 40:
+		var moved := false
+		for ko in KEEP_OUT:
+			var k: Vector4 = ko
+			var e := Vector2((q.x - k.x) / (k.z + rad), (q.y - k.y) / (k.w + rad * 0.6))
+			if e.length() >= 1.0:
+				continue
+			var dir := Vector2(e.x * 0.5, e.y).normalized() if e.length() > 0.01 else Vector2(0, 1)
+			q += dir * 8.0
+			q.x = clampf(q.x, STOP_BAND.x, STOP_BAND.y)
+			q.y = clampf(q.y, y0 - 70.0, y0 + 70.0)
+			moved = true
+		if not moved:
+			break
+	if not _free(q, rad, 0.6):   # (still in the water: try straight to the middle of the meadow)
+		q.x = lerpf(q.x, 512.0, 0.5)
+	return q
+
+static func _in_keep(p: Vector2, rad: float, ky: float) -> bool:
+	for ko in KEEP_OUT:
+		var k: Vector4 = ko
+		if Vector2((p.x - k.x) / (k.z + rad), (p.y - k.y) / (k.w + rad * ky)).length() < 1.0:
+			return true
+	return false
+
+func _free(p: Vector2, rad: float, ky: float) -> bool:
+	return not _in_keep(p, rad, ky)
+
+# a gentle curve from a to b: it leaves a going up and arrives at b from below, bent a little to one side
+static func curve(a: Vector2, b: Vector2, bend: float, per: int = 26) -> PackedVector2Array:
+	var dy := absf(b.y - a.y)
+	var side := Vector2(bend * dy * 0.3, 0.0)
+	var c1 := a + Vector2(0, -dy * 0.5) + side
+	var c2 := b + Vector2(0, dy * 0.5) + side
+	var out := PackedVector2Array()
+	for q in per + 1:
+		var t := float(q) / float(per)
+		var u := 1.0 - t
+		out.append(u * u * u * a + 3.0 * u * u * t * c1 + 3.0 * u * t * t * c2 + t * t * t * b)
 	return out
 
-static func _off(p: Vector3) -> bool:
-	return not CLEARINGS.has(p) and p != GATE and p != PATH_SPOT
+# THE FILLER: hedges along the trails first, then the open ground; never on a trail, a stop, or her water
+func _scatter(rng: RandomNumberGenerator) -> void:
+	filler.clear()
+	var hedge: Array = []
+	var open: Array = []
+	for n in FILL:
+		for _c in String(FILL[n][1]).count("h"):
+			hedge.append(n)
+		for _c in String(FILL[n][1]).count("o"):
+			open.append(n)
+	var wkeys := ways.keys()
+	wkeys.sort()
+	for k in range(wkeys.size() - 1, 0, -1):   # (in the seed's order, so a full hedge count is not all at the bottom)
+		var o := rng.randi() % (k + 1)
+		var tmp: String = wkeys[k]
+		wkeys[k] = wkeys[o]
+		wkeys[o] = tmp
+	for wk in wkeys:   # hedges: a piece now and then beside each trail, either side
+		var line: PackedVector2Array = ways[wk]
+		var total := _len(line)
+		var s := 40.0
+		while s < total - 40.0 and filler.size() < HEDGE_MAX:
+			if rng.randf() < HEDGE_P:
+				var nm: String = hedge[rng.randi() % hedge.size()]
+				var w := _fw(nm, 0.0)
+				var at := along(line, s / total)
+				var ahead := along(line, minf((s + 6.0) / total, 1.0))
+				var nrm := (ahead - at).orthogonal().normalized()
+				if rng.randf() < 0.5:
+					nrm = -nrm
+				var put := false
+				for side in [1.0, -1.0]:   # (no room on one side: the other)
+					var foot: Vector2 = at + nrm * side * (TRAIL_HALF + 6.0 + w * 0.36) + Vector2(0, w * 0.16)
+					if not put:
+						put = _try_put(nm, foot, rng, 0.8, true)
+			s += HEDGE_STEP * rng.randf_range(0.8, 1.25)
+	var tries := 0
+	while filler.size() < FILL_MAX and tries < 500:   # the open ground: bigger pieces between the ways
+		tries += 1
+		var nm: String = open[rng.randi() % open.size()]
+		var foot := Vector2(rng.randf_range(BAND.x - 30.0, BAND.y + 30.0), rng.randf_range(GATE.y + 70.0, PIC.y - 20.0))
+		_try_put(nm, foot, rng, 1.0, false)
+	filler.sort_custom(func(a: Array, b: Array) -> bool: return Vector2(a[1]).y < Vector2(b[1]).y)
 
-static func _back(p: Vector3, c: Vector3, n: Vector3) -> bool:   # a turn back at c on the way p -> c -> n
-	return Vector2(c.x - p.x, c.y - p.y).dot(Vector2(n.x - c.x, n.y - c.y)) < 0.0
+# a piece's width where it stands: smaller further up (her perspective)
+static func depth(y: float) -> float:
+	return lerpf(0.74, 1.04, clampf((y - GATE.y) / (ROW_Y0 - GATE.y), 0.0, 1.0))
 
-# Catmull-Rom through the points (it passes through every one): the path the rover drives
+func _fw(nm: String, y: float) -> float:
+	return float(FILL[nm][0]) * (depth(y) if y > 0.0 else 1.0)
+
+func _try_put(nm: String, foot: Vector2, rng: RandomNumberGenerator, room: float, hedge: bool) -> bool:
+	if not fills.has(nm) and not fills.is_empty():
+		return false
+	var w := _fw(nm, foot.y)
+	var t: Texture2D = fills.get(nm)
+	var h := w * (float(t.get_height()) / float(t.get_width()) if t != null else 1.0)
+	var mid := foot + Vector2(0, -h * 0.5)   # (a tall piece's crown must stay off a trail as well as its foot)
+	var rad := w * 0.42
+	if foot.y > PIC.y + 10.0 or mid.y < GATE.y - 40.0:
+		return false
+	if _in_keep(foot, rad * 0.6, 0.5):
+		return false
+	var clear := HEDGE_CLEAR if hedge else STOP_CLEAR   # (a low hedge piece may stand nearer a stop than a tree)
+	for row in pos:
+		for p in row:
+			var sp: Vector2 = p
+			if foot.distance_to(sp) < clear + rad * (0.5 if hedge else 1.0) or mid.distance_to(sp + Vector2(0, -40)) < clear + rad * (0.4 if hedge else 0.8):
+				return false
+	for wk in ways:
+		var line: PackedVector2Array = ways[wk]
+		if _dist(line, foot) < TRAIL_HALF + rad * (0.4 if hedge else 0.55) or _dist(line, mid) < TRAIL_HALF + rad * (0.4 if hedge else 0.75):
+			return false
+	for f in filler:
+		var o: Vector2 = f[1]
+		if o.distance_to(foot) < (float(f[2]) * 0.42 + rad) * room:
+			return false
+	filler.append([nm, foot, w, rng.randf() < 0.5])
+	return true
+
+static func _len(line: PackedVector2Array) -> float:
+	var t := 0.0
+	for k in line.size() - 1:
+		t += line[k].distance_to(line[k + 1])
+	return t
+
+static func _dist(line: PackedVector2Array, p: Vector2) -> float:
+	var best := 1e9
+	for k in line.size() - 1:
+		best = minf(best, p.distance_to(Geometry2D.get_closest_point_to_segment(p, line[k], line[k + 1])))
+	return best
+
+# the shortest distance from p to any trail (for checks)
+func trail_dist(p: Vector2) -> float:
+	var best := 1e9
+	for wk in ways:
+		best = minf(best, _dist(ways[wk], p))
+	return best
+
+# Catmull-Rom through the points (it passes through every one)
 static func spline(pts: PackedVector2Array, per: int = 12) -> PackedVector2Array:
 	var out := PackedVector2Array()
 	var n := pts.size()

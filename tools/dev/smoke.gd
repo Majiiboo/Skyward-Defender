@@ -163,6 +163,7 @@ func _initialize() -> void:
 	# ---- PHONE NOTES 5 DEC, ITEMS 1-2 (HOME): no Welcome back sheet, no What's New pop-up; red dots instead ----
 	await _check_pn5_home()
 	# ---- end PHONE NOTES 5 DEC HOME ----
+	await _check_exp1_trails()   # EXPEDITION 1 TRAILS (REVIEW-exp1-trails.md): trails follow the real links, filler off them
 	# ---- PHONE NOTES 5 DEC HOME, FIXED AFTER REVIEW: the Modes dot rule, the counters never run backwards ----
 	await _check_pn5_home_fx()
 	# ---- end PHONE NOTES 5 DEC HOME FIXES ----
@@ -9606,6 +9607,91 @@ func _check_overnight_menus() -> void:
 # ==== END OVERNIGHT MENUS ====
 
 # ==== OVERNIGHT MODES (REVIEW-overnight-modes.md): six confirmed bugs in the modes, fixed 2026-12-05 ====
+# EXPEDITION 1 TRAILS (2026-12-05, REVIEW-exp1-trails.md): the landed map draws one trail per LINK of the run's map,
+# from stop to stop; stops in rows clear of her water; filler never on a trail or a stop; all from the seed
+func _check_exp1_trails() -> void:
+	_expect(ExpLand.way_kind("fight", false) == "gold" and ExpLand.way_kind("supply", false) == "green" and ExpLand.way_kind("rest", false) == "green" and ExpLand.way_kind("works", false) == "green" and ExpLand.way_kind("card", false) == "green", "exp1 trails: calm fight = gold, every station = green")
+	_expect(ExpLand.way_kind("elite", false) == "dark" and ExpLand.way_kind("champ", false) == "dark" and ExpLand.way_kind("fight", true) == "dark" and ExpLand.way_kind("boss", false) == "dark", "exp1 trails: elite, champion, enraged, boss = dark")
+	var bad := ""
+	var shapes := {}
+	for sd in range(1, 61):
+		var run := Runs.new_run(1, sd * 4271 + 9)
+		var l := ExpLand.for_run(run)
+		if l == null:
+			bad = "no landed map for exp 1"
+			break
+		var m := Runs.rows(run)
+		var links := 0
+		for r in m.size():
+			var row: Array = l.pos[r]
+			if row.size() != m[r].size():
+				bad = "seed %d row %d: %d spots for %d stops" % [sd, r, row.size(), m[r].size()]
+			for i in row.size():
+				var p: Vector2 = row[i]
+				if r > 0 and r < m.size() - 1 and (p.x < ExpLand.STOP_BAND.x - 0.5 or p.x > ExpLand.STOP_BAND.y + 0.5):
+					bad = "seed %d stop %d:%d off the band (%s)" % [sd, r, i, str(p)]
+				if i > 0 and p.x - Vector2(row[i - 1]).x < ExpLand.STOP_GAP - 40.0:
+					bad = "seed %d stops %d:%d and %d crowd" % [sd, r, i - 1, i]
+				if r < m.size() - 1:
+					for j in m[r][i].get("to", []):
+						links += 1
+						var w := l.way(r, i, int(j))
+						if w.size() < 2 or w[0].distance_to(p) > 0.5 or w[w.size() - 1].distance_to(l.stop(r + 1, int(j))) > 0.5:
+							bad = "seed %d link %d:%d -> %d: the trail does not run stop to stop" % [sd, r, i, int(j)]
+		if links != l.ways.size():
+			bad = "seed %d: %d links, %d trails" % [sd, links, l.ways.size()]
+		if l.filler.size() < 20 or l.filler.size() > ExpLand.FILL_MAX:
+			bad = "seed %d: %d filler pieces" % [sd, l.filler.size()]
+		for f in l.filler:
+			var foot: Vector2 = f[1]
+			if l.trail_dist(foot) < ExpLand.TRAIL_HALF:
+				bad = "seed %d: %s stands on a trail (%s)" % [sd, String(f[0]), str(foot)]
+			for row in l.pos:
+				for sp in row:
+					if foot.distance_to(sp) < ExpLand.HEDGE_CLEAR:
+						bad = "seed %d: %s on a stop" % [sd, String(f[0])]
+		var again := ExpLand.for_run(run)
+		if str(again.filler) != str(l.filler) or str(again.pos) != str(l.pos):
+			bad = "seed %d: the same run laid out twice differs" % sd
+		shapes[str(l.pos) + str(l.filler.size())] = true
+		if bad != "":
+			break
+	_expect(bad == "", "exp1 trails: 60 runs: stops in rows on the band, a trail for every link from stop to stop, 20+ filler off trails and stops, the same each time (%s)" % bad)
+	_expect(shapes.size() >= 55, "exp1 trails: different runs look different (%d layouts of 60)" % shapes.size())
+	# the page: a strip per trail, its picture never wrapped (UVs 0..1), each trail from stop middle to stop middle
+	var keep := Progress.read()
+	var run := Runs.new_run(1, 777)
+	run["lz"] = 1
+	Progress.write({"stage_unlocked": 61, "hints_on": false, "tips": ["works", "rest", "card", "supply"], "exped": {}, "run": run})
+	var rm: Control = (load("res://run_map.tscn") as PackedScene).instantiate()
+	root.add_child(rm)
+	for i in 3:
+		await process_frame
+	var ld: ExpLand = rm.get("_ld")
+	var why := ""
+	if ld == null:
+		why = "no landed map"
+	else:
+		var cache: Dictionary = rm.call("_ld_cached")
+		if (cache.ways as Array).size() != ld.ways.size() or (cache.fill as Array).size() != ld.filler.size():
+			why = "the page has %d trails / %d pieces for %d / %d" % [(cache.ways as Array).size(), (cache.fill as Array).size(), ld.ways.size(), ld.filler.size()]
+		for w in cache.ways:
+			var mesh: ArrayMesh = w[4]
+			var line: PackedVector2Array = w[3]
+			if mesh == null or w[5] == null:
+				why = "a trail without its strip"
+				continue
+			var uv: PackedVector2Array = mesh.surface_get_arrays(0)[Mesh.ARRAY_TEX_UV]
+			for u in uv:
+				if u.x < -0.001 or u.x > 1.001:
+					why = "a strip's picture wraps (u %.3f)" % u.x
+			if line[0].distance_to(rm.call("_ppos", int(w[0]), int(w[1]))) > 0.5 or line[line.size() - 1].distance_to(rm.call("_ppos", int(w[0]) + 1, int(w[2]))) > 0.5:
+				why = "a trail on the page misses its stop"
+	_expect(why == "", "exp1 trails: the page lays a strip on every trail, stop to stop, no wrap (%s)" % why)
+	rm.queue_free()
+	await process_frame
+	Progress.write(keep)
+
 func _check_overnight_modes() -> void:
 	var dev0: bool = DevTools.on
 	DevTools.on = false

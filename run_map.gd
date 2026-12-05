@@ -86,6 +86,8 @@ var _landing := false          # the landing dive is on
 var _land_u := 1.0             # 0 = high above the planet, 1 = landed (Motion.timed drives it)
 var _ld_veil: Control
 var _ld_tw: Tween
+var _ld_cache := {}            # the trails as strips (meshes) and the filler, on the page: made once a layout and width
+var _ld_cache_k := ""
 
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -833,7 +835,7 @@ func _ppos(r: int, i: int) -> Vector2:
 # stepping stone k of the gap after row r: half a row up, in slot k across the map (Runs.SLOT_X)
 func _spos(r: int, k: int) -> Vector2:
 	if _ld != null:   # (not drawn on the landed map: where the path crosses that gap)
-		return _ld_px(ExpLand.row_spot(r)).lerp(_ld_px(ExpLand.row_spot(r + 1)), 0.5) + Vector2((k - 2) * 16.0, 0.0)
+		return _ld_px(_ld.stop(r, 0)).lerp(_ld_px(_ld.stop(r + 1, 0)), 0.5) + Vector2((k - 2) * 16.0, 0.0)
 	var w := maxf(_map.size.x if _map != null else size.x, 320.0)
 	var hsh: int = absi(hash(int(run.get("seed", 1)) * 57 + r * 211 + k * 29))
 	return Vector2(w * float(Runs.SLOT_X[clampi(k, 0, Runs.SLOTS - 1)]) + float(hsh % 5) - 2.0, _map_h() - MAP_BOT - (r + 0.5) * ROW_H + float((hsh / 7) % 9) - 4.0)
@@ -2438,9 +2440,11 @@ func _dbg_station(kind) -> void:   # use a station a lane leads to, as a tap and
 # Rudy: "you LAND on the planet". Luna's painted surface of the planet (exp_land.gd) in place of the floating
 # board: the stops stand on its clearings as her LANDMARKS (a bug nest = a fight, the red fortress = an elite, a
 # champion or an enraged pack, the crash site = a supply cache, the drop pad where he lands, the boss at the
-# gate). The next stops breathe; a tap shows what one is and a gold GO; he travels the painted path to it
-# (through the clearing between: where the path forks to several stops, the dotted ways fork there too), then
-# it opens as on the board. The run's rules do not change: the hops over the board's stepping stones are written
+# gate). The next stops breathe; a tap shows what one is and a gold GO; he travels the trail to it, then it opens
+# as on the board. TRAILS (2026-12-05, REVIEW-exp1-trails.md): her ground has no path painted in any more; every
+# LINK of the run's map gets its own trail (her strip laid along a curve, tinted by the stop it leads into: gold
+# a calm fight, green a station, dark with red edges a danger), her trees, bushes, rocks and ruins are scattered
+# beside and between them, the ways he can no longer take fade, and the open ones carry travelling lights. The run's rules do not change: the hops over the board's stepping stones are written
 # as he arrives (Runs.route_to, the shortest way, never into a dead end), so the stones, their dead ends and the
 # retreats are not shown here. Drawn only when something moves: the pulse is an ambient loop that parks.
 const LAND_TOP := 96.0          # sky above her picture (its own top edge, stretched): the gate clears the top strip
@@ -2448,6 +2452,7 @@ const LAND_ZOOM := 1.6          # her picture is drawn this many page widths wid
 const LAND_SHADE_H := 150.0     # the soft shade behind the top strip
 const LAND_LM_W := 112.0        # a landmark's width on the nearest clearing (smaller up the path: her perspective)
 const LAND_EDGE := 8.0
+const LAND_TAP_R := 46.0        # a stop answers a tap at least this far from its middle (a finger)
 const LAND_TRAVEL_S := 0.85     # he travels to a stop in this
 const LAND_DIVE_S := 1.2        # the landing dive
 const LAND_DIVE_ZOOM := 2.6     # how close the map starts in the dive
@@ -2461,7 +2466,7 @@ func _ld_sc() -> float:
 	return maxf(_ld_w0(), 320.0) * LAND_ZOOM / ExpLand.PIC.x
 
 # a point of her picture (pixels) on the map
-func _ld_px(c: Vector3) -> Vector2:
+func _ld_px(c: Vector2) -> Vector2:
 	var sc := _ld_sc()
 	return Vector2(c.x * sc - (ExpLand.PIC.x * sc - _ld_w0()) * 0.5, LAND_TOP + c.y * sc)
 
@@ -2469,19 +2474,14 @@ func _ld_n(r: int) -> int:
 	var m := Runs.rows(run)
 	return maxi(m[clampi(r, 0, m.size() - 1)].size(), 1) if not m.is_empty() else 1
 
-# her spot for stop i of row r (ExpLand.spot): [x, y, width in her picture; clearings passed in, out]
-func _ld_spot(r: int, i: int) -> Array:
-	return ExpLand.spot(r, i, _ld_n(r))
-
-# a landmark's width at stop i of row r: smaller up the path (her perspective), a little smaller in a full row
+# a landmark's width at stop i of row r: smaller up the map (her perspective), a little smaller in a full row
 func _ld_lw(r: int, i: int = 0) -> float:
 	var n := _ld_n(r) if r < Runs.STEPS else 1
-	var z: float = Vector3(_ld_spot(r, i)[0]).z
-	return LAND_LM_W * (0.62 + 0.38 * clampf(z / 300.0, 0.4, 1.0)) * (0.86 if n >= 4 else (0.92 if n == 3 else 1.0))
+	return LAND_LM_W * minf(ExpLand.depth(_ld.stop(r, i).y), 1.0) * (0.86 if n >= 4 else (0.92 if n == 3 else 1.0))
 
-# stop i of n in row r: on its own spot of her picture (a clearing, or the grass beside the path), kept on the page
+# stop i of n in row r: where this run's layout stands it (ExpLand.lay_out), kept on the page
 func _ld_row_pos(r: int, i: int, _n: int) -> Vector2:
-	var c := _ld_px(Vector3(_ld_spot(r, i)[0]))
+	var c := _ld_px(_ld.stop(r, i))
 	var half := _ld_lw(r, i) * 0.46
 	return Vector2(clampf(c.x, LAND_EDGE + half, maxf(_ld_w0() - LAND_EDGE - half, LAND_EDGE + half)), c.y)
 
@@ -2516,14 +2516,28 @@ func _ld_choices() -> Array:
 			out.append([step + 2, int(s.to), true])   # the board's slipstream: a launcher two rows on
 	return out
 
-# the path from one stop to another along her painted path (through the clearings between), as a smooth line
+# the way from one stop to another: along the trail of that link (a stop two rows on, by slipstream, or from a
+# stone: a curve of the same kind), from a to b (default: the stops' middles)
 func _ld_route(r0: int, i0: int, r1: int, i1: int, a: Vector2 = Vector2.INF, b: Vector2 = Vector2.INF) -> PackedVector2Array:
-	var pts := PackedVector2Array()
-	pts.append(_ppos(r0, i0) if a == Vector2.INF else a)
-	for c in ExpLand.between(_ld_spot(r0, i0), _ld_spot(r1, i1)):
-		pts.append(_ld_px(c))
-	pts.append(_ppos(r1, i1) if b == Vector2.INF else b)
-	return ExpLand.spline(pts)
+	var pa := _ppos(r0, i0)
+	var pb := _ppos(r1, i1)
+	var line := PackedVector2Array()
+	var w := _ld.way(r0, i0, i1) if r1 == r0 + 1 else PackedVector2Array()
+	if w.size() > 1:
+		for p in w:
+			line.append(_ld_px(p))
+		line[0] = pa   # (a stop kept on the page by its edge: the trail still starts and ends at its middle)
+		line[line.size() - 1] = pb
+	else:
+		line = ExpLand.curve(pa, pb, 0.0)
+	var oa := (a - pa) if a != Vector2.INF else Vector2.ZERO
+	var ob := (b - pb) if b != Vector2.INF else Vector2.ZERO
+	if oa != Vector2.ZERO or ob != Vector2.ZERO:   # (from where he stands to where he will stand: the trail, eased over)
+		var n := line.size()
+		for k in n:
+			var t := float(k) / float(maxi(n - 1, 1))
+			line[k] += oa * (1.0 - t) + ob * t
+	return line
 
 func _ld_dots(line: PackedVector2Array, col: Color, rad: float, gap: float) -> void:
 	var next := gap * 0.5
@@ -2564,12 +2578,149 @@ func _ld_process(delta: float) -> void:
 	_map.queue_redraw()
 	_rig_step(delta)
 
+# THE TRAILS AND THE FILLER ON THE PAGE (2026-12-05): her trail strip laid along each link as a strip of quads
+# (its ends match, so it repeats along the way; the UVs restart at every repeat, no texture wrap needed), the
+# ends fading into the stops' clearings. Made once a layout and page width; drawn as meshes every frame.
+const LAND_TRAIL_HALF := 15.0   # half a trail's width on the page (with its grass fringe), at a 480 px page
+const LAND_TRAIL_STEP := 7.0    # a quad this long along the way
+const LAND_EDGE_K := 1.45       # the coloured edge under a trail: this much wider than it
+const WAY_TINT := {   # what kind of way it is, by the stop it leads INTO (ExpLand.way_kind): the same on every planet
+	"gold": Color(1.0, 0.9, 0.62),     # a calm fight: warm, sunlit
+	"green": Color(0.72, 1.0, 0.66),   # a station (supply, healing, field works, signal): mossy, with a glint
+	"dark": Color(0.5, 0.41, 0.4),     # elite, champion, enraged, the boss: dark, red at the edges
+}
+const WAY_EDGE := {   # ... and the light along its edges (her strip again, wider, under it)
+	"gold": Color(1.0, 0.78, 0.25, 0.55),
+	"green": Color(0.3, 0.95, 0.45, 0.55),
+	"dark": Color(0.86, 0.12, 0.06, 0.6),
+}
+
+func _ld_cached() -> Dictionary:
+	if _ld.sd != int(run.get("seed", 1)):   # (a new stage's board: a new layout)
+		_ld.lay_out(Runs.rows(run), int(run.get("seed", 1)))
+	var k := "%s@%.2f" % [_ld.key, _ld_sc() * 1000.0 + _ld_w0()]
+	if k == _ld_cache_k:
+		return _ld_cache
+	_ld_cache_k = k
+	_ld_cache = {"ways": [], "fill": []}
+	var m := Runs.rows(run)
+	var hw := LAND_TRAIL_HALF * _ld_sc() / 0.75
+	for r in m.size() - 1:
+		for i in m[r].size():
+			for j in m[r][i].get("to", []):
+				var line := _ld_route(r, i, r + 1, int(j))
+				var wk := ExpLand.way_kind(Runs.kind_at(run, r + 1, int(j)), Runs.rage_at(run, r + 1, int(j)))
+				var halo: ArrayMesh = _ld_strip(line, hw * LAND_EDGE_K)
+				_ld_cache.ways.append([r, i, int(j), line, _ld_strip(line, hw), halo, wk])
+	var sc := _ld_sc()
+	for f in _ld.filler:
+		var t: Texture2D = _ld.fills.get(String(f[0]))
+		if t == null:
+			continue
+		var foot := _ld_px(f[1])
+		var w := float(f[2]) * sc
+		var h := w * float(t.get_height()) / float(t.get_width())
+		_ld_cache.fill.append([foot.y, t, Rect2(foot.x - w * 0.5, foot.y - h * 0.94, w, h), bool(f[3])])
+	return _ld_cache
+
+# her trail strip along a line: quads LAND_TRAIL_STEP long, the strip's picture once every repeat length
+func _ld_strip(line: PackedVector2Array, hw: float) -> ArrayMesh:
+	var total := ExpLand._len(line)
+	if total < 2.0 or _ld.trail == null:
+		return null
+	var rep := hw * 2.0 * float(_ld.trail.get_width()) / float(_ld.trail.get_height())   # one picture's length along the way
+	var per := maxi(ceili(rep / LAND_TRAIL_STEP), 4)
+	var ds := rep / per
+	var vs := PackedVector2Array()
+	var uvs := PackedVector2Array()
+	var cols := PackedColorArray()
+	var idx := PackedInt32Array()
+	var fade := hw * 0.9
+	var k := 0
+	var seg := 0
+	var seg_s := 0.0   # the length walked before line[seg]
+	var prev_ok := false
+	while true:
+		var s := minf(k * ds, total)
+		while seg < line.size() - 2 and seg_s + line[seg].distance_to(line[seg + 1]) < s:
+			seg_s += line[seg].distance_to(line[seg + 1])
+			seg += 1
+		var sl := line[seg].distance_to(line[seg + 1])
+		var p := line[seg].lerp(line[seg + 1], clampf((s - seg_s) / maxf(sl, 0.001), 0.0, 1.0))
+		var tg := (line[seg + 1] - line[seg]).normalized()
+		var nrm := Vector2(-tg.y, tg.x)
+		var a := smoothstep(0.0, fade, s) * smoothstep(0.0, fade, total - s)
+		if k > 0 and k % per == 0 and s < total:   # the end of one picture: close it at u = 1, open the next at u = 0 on the same spot
+			_ld_pair(vs, uvs, cols, p, nrm, hw, 1.0, a)
+			if prev_ok:
+				_ld_quad(idx, vs.size() - 4)
+			prev_ok = false
+		var u := float(k % per) / per
+		if s >= total and k > 0:   # (the last pair, short of a whole step: where it really is along the picture)
+			u = fposmod(total, rep) / rep
+			if u < 0.0001:
+				u = 1.0
+		_ld_pair(vs, uvs, cols, p, nrm, hw, u, a)
+		if prev_ok:
+			_ld_quad(idx, vs.size() - 4)
+		prev_ok = true
+		if s >= total:
+			break
+		k += 1
+	if idx.is_empty():
+		return null
+	var arr: Array = []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = vs
+	arr[Mesh.ARRAY_TEX_UV] = uvs
+	arr[Mesh.ARRAY_COLOR] = cols
+	arr[Mesh.ARRAY_INDEX] = idx
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	return mesh
+
+static func _ld_pair(vs: PackedVector2Array, uvs: PackedVector2Array, cols: PackedColorArray, p: Vector2, nrm: Vector2, hw: float, u: float, a: float) -> void:
+	vs.append(p + nrm * hw)
+	vs.append(p - nrm * hw)
+	uvs.append(Vector2(u, 0.0))
+	uvs.append(Vector2(u, 1.0))
+	cols.append(Color(1, 1, 1, a))
+	cols.append(Color(1, 1, 1, a))
+
+static func _ld_quad(idx: PackedInt32Array, b: int) -> void:   # two triangles between the pairs at b and b + 2
+	idx.append_array(PackedInt32Array([b, b + 1, b + 2, b + 1, b + 3, b + 2]))
+
+# the stops he can still reach from where he stands ("r:i"), along the links (and a slipstream he may take)
+func _ld_reach(st: Array, choices: Array) -> Dictionary:
+	var m := Runs.rows(run)
+	var out := {}
+	var todo: Array = []
+	for c in choices:
+		todo.append(Vector2i(int(c[0]), int(c[1])))
+	var r0 := int(st[0])
+	if r0 < m.size() - 1 and Runs.on_stone(run) < 0:
+		for j in m[r0][clampi(int(st[1]), 0, m[r0].size() - 1)].get("to", []):
+			todo.append(Vector2i(r0 + 1, int(j)))
+	while not todo.is_empty():
+		var v: Vector2i = todo.pop_back()
+		var key := "%d:%d" % [v.x, v.y]
+		if out.has(key) or v.x >= m.size() or v.y >= m[v.x].size():
+			continue
+		out[key] = true
+		for j in m[v.x][v.y].get("to", []):
+			todo.append(Vector2i(v.x + 1, int(j)))
+	return out
+
+func _ld_on_path(r: int, i: int, st: Array, path: Array, step: int) -> bool:
+	return (r == int(st[0]) and i == int(st[1])) or (r <= step and r < path.size() and int(path[r]) == i)
+
 func _ld_draw() -> void:
 	var sc := _ld_sc()
 	var pw := ExpLand.PIC.x * sc
 	var x0 := -(pw - _ld_w0()) * 0.5
-	_map.draw_texture_rect_region(_ld.map, Rect2(x0, 0.0, pw, LAND_TOP + 2.0), Rect2(0, 0, ExpLand.PIC.x, 3))   # the sky above her picture
-	_map.draw_texture_rect(_ld.map, Rect2(x0, LAND_TOP, pw, ExpLand.PIC.y * sc), false)
+	_map.draw_texture_rect_region(_ld.ground, Rect2(x0, 0.0, pw, LAND_TOP + 2.0), Rect2(0, 0, ExpLand.PIC.x, 3))   # the sky above her picture
+	_map.draw_texture_rect(_ld.ground, Rect2(x0, LAND_TOP, pw, ExpLand.PIC.y * sc), false)
+	var cache := _ld_cached()
 	var m := Runs.rows(run)
 	var step := int(run.get("step", 0))
 	var st := _stand()
@@ -2578,8 +2729,37 @@ func _ld_draw() -> void:
 	var open := {}
 	for c in choices:
 		open["%d:%d" % [int(c[0]), int(c[1])]] = c
+	var reach := _ld_reach(st, choices)
 	var breathe := 0.5 + 0.5 * sin(_t * 2.6)
-	# the trail behind him: small light footsteps along the way he came
+	# THE TRAILS: the ways he can no longer take first (faded), then the ones ahead, the open ones on top
+	var order: Array = [[], [], []]
+	for w in cache.ways:
+		var r := int(w[0])
+		var i := int(w[1])
+		var j := int(w[2])
+		var here_i := r == int(st[0]) and i == int(st[1])
+		var taken := _ld_on_path(r, i, st, path, step) and _ld_on_path(r + 1, j, st, path, step) and r + 1 <= int(st[0])
+		var is_open := here_i and open.has("%d:%d" % [r + 1, j])
+		var live := (here_i or reach.has("%d:%d" % [r, i])) and reach.has("%d:%d" % [r + 1, j])
+		var state := "taken" if taken else ("open" if is_open else ("live" if live else "dead"))
+		order[2 if is_open else (1 if taken or live else 0)].append([w, state])
+	for layer in order:
+		for e in layer:
+			_ld_draw_way(e[0], String(e[1]))
+	# the slipstream (two stops on): a cyan dotted way, as on the board
+	for c in choices:
+		if bool(c[2]):
+			_ld_dots(_ld_route(int(st[0]), int(st[1]), int(c[0]), int(c[1])), Color(0.7, 0.95, 1.0, 0.6 + 0.35 * breathe), 3.0, 13.0)
+	# a small clearing under every stop: the trails arrive into it
+	for r in m.size():
+		for i in m[r].size():
+			var p := _ppos(r, i)
+			var lw := _ld_lw(r, i) * (1.5 if r >= Runs.STEPS else 1.0)
+			var gone := r <= step and not _ld_on_path(r, i, st, path, step)
+			_map.draw_set_transform(p + Vector2(0, lw * 0.12), 0.0, Vector2(1.0, 0.5))
+			Backdrop.soft_glow(_map, Vector2.ZERO, lw * 0.78, Color(0.99, 0.95, 0.8, 0.55 if gone else 0.92))
+	_map.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	# footsteps on the trails he has taken
 	var seen: Array = []
 	for r in range(mini(step + 1, path.size())):
 		if int(path[r]) >= 0:
@@ -2587,25 +2767,35 @@ func _ld_draw() -> void:
 	if int(st[0]) > step:
 		seen.append([int(st[0]), int(st[1])])
 	for k in seen.size() - 1:
-		_ld_dots(_ld_route(int(seen[k][0]), int(seen[k][1]), int(seen[k + 1][0]), int(seen[k + 1][1])), Color(1.0, 0.97, 0.86, 0.85), 2.6, 11.0)
-	# the ways open now: gold dots from his stop, forking past the clearing between
-	for c in choices:
-		var wc := Color(0.7, 0.95, 1.0) if bool(c[2]) else Color(1.0, 0.85, 0.4)
-		_ld_dots(_ld_route(int(st[0]), int(st[1]), int(c[0]), int(c[1])), Color(wc, 0.6 + 0.35 * breathe), 3.0, 13.0)
-	# the stops, the far ones first
+		_ld_dots(_ld_route(int(seen[k][0]), int(seen[k][1]), int(seen[k + 1][0]), int(seen[k + 1][1])), Color(1.0, 0.98, 0.9, 0.8), 2.2, 15.0)
+	# THE STOPS AND THE FILLER, the far ones first (a tree below a stop stands in front of it)
+	var stops: Array = []
 	for r in range(m.size() - 1, -1, -1):
 		for i in m[r].size():
-			var key := "%d:%d" % [r, i]
-			var state := "far"
-			if r == int(st[0]) and i == int(st[1]):
-				state = "here"
-			elif r <= step:
-				state = "done" if r < path.size() and int(path[r]) == i else "gone"
-			elif open.has(key):
-				state = "open"
-			elif r == step + 1:
-				state = "shut"   # not on his way from where he stands
-			_ld_draw_stop(_ppos(r, i), r, i, String(m[r][i].get("k", "fight")), state, Runs.rage_at(run, r, i), open.has(key) and bool(open[key][2]))
+			stops.append([_ppos(r, i).y, r, i])
+	stops.sort_custom(func(a: Array, b: Array) -> bool: return float(a[0]) < float(b[0]))
+	var fill: Array = cache.fill
+	var fk := 0
+	for s in stops:
+		while fk < fill.size() and float(fill[fk][0]) < float(s[0]) + 6.0:
+			_ld_draw_fill(fill[fk])
+			fk += 1
+		var r := int(s[1])
+		var i := int(s[2])
+		var key := "%d:%d" % [r, i]
+		var state := "far"
+		if r == int(st[0]) and i == int(st[1]):
+			state = "here"
+		elif r <= step:
+			state = "done" if r < path.size() and int(path[r]) == i else "gone"
+		elif open.has(key):
+			state = "open"
+		elif not reach.has(key):
+			state = "shut"   # he can no longer get there from where he stands
+		_ld_draw_stop(_ppos(r, i), r, i, String(m[r][i].get("k", "fight")), state, Runs.rage_at(run, r, i), open.has(key) and bool(open[key][2]))
+	while fk < fill.size():
+		_ld_draw_fill(fill[fk])
+		fk += 1
 	# her mist drifts over the land (when painted)
 	if _ld.mist != null:
 		var mw := pw
@@ -2614,7 +2804,7 @@ func _ld_draw() -> void:
 		var y := LAND_TOP
 		while y < _map_h():
 			for k in 2:
-				_map.draw_texture_rect(_ld.mist, Rect2(x0 + dx - mw * k, y, mw, mh), false, Color(1, 1, 1, 0.55))
+				_map.draw_texture_rect(_ld.mist, Rect2(x0 + dx - mw * k, y, mw, mh), false, Color(1, 1, 1, 0.3))
 			y += mh
 	# a ring of light where he arrived
 	var pa := _t - _ping_t
@@ -2623,17 +2813,65 @@ func _ld_draw() -> void:
 		_map.draw_arc(Vector2.ZERO, 26.0 + pa * 110.0, 0.0, TAU, 48, Color(1.0, 0.95, 0.75, 0.8 * (1.0 - pa / 0.6)), 3.0, true)
 		_map.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	if _ld.rover == null:
-		_draw_hero()   # the hero himself flies the path (her rover is not painted yet)
+		_draw_hero()   # the hero himself flies the way (her rover is not painted)
 		return
-	# HER ROVER drives the path
-	var rw := 60.0
+	# HE TRAVELS IN HER ROVER (or her landing pod): the brightest thing on the map, a shadow under it, a light rim
+	var rw := 62.0
 	var rh := rw * float(_ld.rover.get_height()) / float(_ld.rover.get_width())
 	var bob := 0.0 if _flying else sin(_t * 2.1) * 0.8
-	_map.draw_set_transform(_hero_pos + Vector2(0, 3.0), 0.0, Vector2(1.0, 0.38))
-	_map.draw_circle(Vector2.ZERO, rw * 0.42, Color(0.04, 0.08, 0.06, 0.28))
-	_map.draw_set_transform(_hero_pos + Vector2(0, bob), 0.0, Vector2(_rv_face, 1.0))
-	_map.draw_texture_rect(_ld.rover, Rect2(-rw * 0.5, -rh * 0.9, rw, rh), false)
+	var rp := _hero_pos + Vector2(0, bob)
+	_map.draw_set_transform(_hero_pos + Vector2(0, 4.0), 0.0, Vector2(1.0, 0.36))
+	_map.draw_circle(Vector2.ZERO, rw * 0.44, Color(0.02, 0.05, 0.04, 0.36))
 	_map.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	Backdrop.soft_glow(_map, rp + Vector2(0, -rh * 0.42), rw * 0.72, Color(1.0, 0.98, 0.88, 0.5))
+	_map.draw_set_transform(rp, 0.0, Vector2(_rv_face, 1.0))
+	var rr := Rect2(-rw * 0.5, -rh * 0.9, rw, rh)
+	for q in 8:   # the rim: her picture lit to white, a hair larger all round
+		var off := Vector2.from_angle(q * TAU / 8.0) * 2.2
+		_map.draw_texture_rect(_ld.rover, Rect2(rr.position + off, rr.size), false, Color(8, 8, 8, 0.9))
+	_map.draw_texture_rect(_ld.rover, rr, false, Color(1.08, 1.08, 1.08))
+	_map.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+# one trail: her strip tinted by the kind of stop it leads into; faded when he can no longer take it
+func _ld_draw_way(w: Array, state: String) -> void:
+	var wk := String(w[6])
+	var tint: Color = WAY_TINT.get(wk, WAY_TINT["gold"])
+	var a := 1.0
+	match state:
+		"live": a = 0.9
+		"dead":
+			a = 0.42
+			tint = tint.lerp(Color(0.86, 0.87, 0.88), 0.55)
+	var halo: ArrayMesh = w[5]
+	if halo != null:   # its kind as a light along its edges (red for a dark way)
+		var ec: Color = WAY_EDGE.get(wk, WAY_EDGE["gold"])
+		_map.draw_mesh(halo, _ld.trail, Transform2D.IDENTITY, Color(ec, ec.a * a * (0.3 if state == "dead" else 1.0)))
+	var mesh: ArrayMesh = w[4]
+	if mesh != null:
+		_map.draw_mesh(mesh, _ld.trail, Transform2D.IDENTITY, Color(tint, a))
+	var line: PackedVector2Array = w[3]
+	if wk == "green" and state != "dead":   # a supply way glints now and then
+		for q in 3:
+			var g := 0.5 + 0.5 * sin(_t * 2.2 + q * 2.1 + line[0].x * 0.03)
+			var gp := ExpLand.along(line, 0.25 + 0.25 * q)
+			Backdrop.soft_glow(_map, gp, 9.0, Color(0.85, 1.0, 0.8, 0.55 * g * a))
+			_map.draw_circle(gp, 1.6, Color(1, 1, 0.95, 0.85 * g * a))
+	if state == "open":   # the ways he may take now: soft lights travel along them towards the stop
+		for q in 3:
+			var u := fmod(_t * 0.42 + q / 3.0, 1.0)
+			var gp := ExpLand.along(line, u)
+			var f := sin(u * PI)
+			Backdrop.soft_glow(_map, gp, 12.0, Color(1.0, 0.96, 0.78, 0.8 * f))
+			_map.draw_circle(gp, 2.6, Color(1.0, 1.0, 0.94, 0.95 * f))
+
+func _ld_draw_fill(f: Array) -> void:
+	var rc: Rect2 = f[2]
+	if bool(f[3]):   # (flipped: her pieces face either way)
+		_map.draw_set_transform(Vector2(rc.position.x + rc.size.x, 0.0), 0.0, Vector2(-1.0, 1.0))
+		_map.draw_texture_rect(f[1], Rect2(Vector2(0.0, rc.position.y), rc.size), false, Color(0.97, 0.97, 0.97))
+		_map.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	else:
+		_map.draw_texture_rect(f[1], rc, false, Color(0.97, 0.97, 0.97))
 
 func _ld_draw_stop(p: Vector2, r: int, i: int, kind: String, state: String, rage: bool, slip: bool) -> void:
 	var lk := "rage" if kind == "fight" and rage else kind
@@ -2642,25 +2880,26 @@ func _ld_draw_stop(p: Vector2, r: int, i: int, kind: String, state: String, rage
 	var lw := _ld_lw(r, i) * (1.5 if boss else (1.12 if kind == "champ" else 1.0))
 	var tx := _ld.landmark(lk)
 	var breathe := 0.5 + 0.5 * sin(_t * 2.8 + p.x * 0.02)
-	var mod := Color.WHITE
+	var mod := Color(0.92, 0.92, 0.92)   # (a touch under full: the rover is the brightest thing on the map)
 	var s := 1.0
 	match state:
-		"open": s = 1.0 + 0.035 * breathe
-		"far": mod = Color(0.94, 0.96, 0.99, 0.95)
-		"shut": mod = Color(0.82, 0.85, 0.9, 0.8)
-		"gone": mod = Color(0.72, 0.75, 0.78, 0.42)
+		"open":
+			s = 1.0 + 0.05 * breathe
+			mod = Color(0.97, 0.97, 0.97)
+		"here", "done": mod = Color(0.95, 0.95, 0.95)
+		"far": mod = Color(0.88, 0.9, 0.93, 0.95)
+		"shut": mod = Color(0.62, 0.64, 0.68, 0.62)
+		"gone": mod = Color(0.6, 0.62, 0.66, 0.45)
 	# danger is lit red from below and reads from far: the boss, a champion, an enraged pack
-	if (boss or kind == "champ" or lk == "rage") and state != "gone" and state != "done":
+	if (boss or kind == "champ" or lk == "rage") and state != "gone" and state != "done" and state != "shut":
 		Backdrop.soft_glow(_map, p + Vector2(0, -lw * 0.12), lw * (1.0 if boss else 0.75), Color(1.0, 0.25, 0.2, (0.34 if boss else 0.2) * (0.75 + 0.25 * breathe) * mod.a))
 	if state == "open":
-		Backdrop.soft_glow(_map, p, lw * 0.85, Color(col.lerp(Color(1.0, 0.9, 0.55), 0.5), 0.24 + 0.16 * breathe))
-	elif state == "done" or state == "here":   # cleared: lit warm
-		Backdrop.soft_glow(_map, p, lw * 0.7, Color(1.0, 0.93, 0.7, 0.16))
+		Backdrop.soft_glow(_map, p, lw * 0.9, Color(col.lerp(Color(1.0, 0.9, 0.55), 0.5), 0.3 + 0.22 * breathe))
 	_map.draw_set_transform(p + Vector2(0, lw * 0.08), 0.0, Vector2(1.0, 0.42))   # a soft shadow seats it on the clearing
 	_map.draw_circle(Vector2.ZERO, lw * 0.46, Color(0.05, 0.1, 0.08, 0.22 * mod.a))
 	if state == "open":   # a ring of light on the ground, breathing
 		_map.draw_set_transform(p + Vector2(0, lw * 0.03), 0.0, Vector2(1.0, 0.45))
-		_map.draw_arc(Vector2.ZERO, lw * (0.55 + 0.04 * breathe), 0.0, TAU, 48, Color(1.0, 0.9, 0.5, 0.95 - 0.4 * breathe), 3.4, true)
+		_map.draw_arc(Vector2.ZERO, lw * (0.56 + 0.06 * breathe), 0.0, TAU, 48, Color(1.0, 0.88, 0.42, 1.0 - 0.45 * breathe), 4.0, true)
 	_map.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	if tx != null:
 		var w := lw * s
@@ -2702,11 +2941,16 @@ func _ld_input(at: Vector2) -> void:
 	var m := Runs.rows(run)
 	var best := Vector2i(-1, -1)
 	var bd := 1e9
+	var opens := {}
+	for c in _ld_choices():
+		opens["%d:%d" % [int(c[0]), int(c[1])]] = true
 	for r in m.size():
 		for i in m[r].size():
 			var lw := _ld_lw(r, i) * (1.5 if r >= Runs.STEPS else 1.0)
 			var dd := at.distance_to(_ppos(r, i) + Vector2(0, -lw * 0.14))
-			if dd < lw * 0.5 and dd < bd:
+			if opens.has("%d:%d" % [r, i]):
+				dd *= 0.8   # (a stop he may go to wins a tap between two)
+			if dd < maxf(lw * 0.55, LAND_TAP_R) and dd < bd:
 				bd = dd
 				best = Vector2i(r, i)
 	if best.x < 0:
