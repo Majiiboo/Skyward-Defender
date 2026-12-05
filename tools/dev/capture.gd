@@ -34,6 +34,12 @@ func _initialize() -> void:
 	for pair in OS.get_environment("CAP_META").split(",", false):
 		var mv := pair.get_slice("=", 1)   # a number, or a name ("supply_kind=Parts")
 		root.set_meta(pair.get_slice("=", 0), int(mv) if mv.is_valid_int() else mv)
+	# CAP_FAIR=1: show the "≈ $" real-money lines although nothing is sold yet (Fair.preview); CAP_LOCALE=nl_BE: test a
+	# phone locale (the Belgium rule, Fair.locale_override)
+	if OS.get_environment("CAP_FAIR") == "1":
+		Fair.preview = true
+	if OS.get_environment("CAP_LOCALE") != "":
+		Fair.locale_override = OS.get_environment("CAP_LOCALE")
 	var scene := OS.get_environment("CAP_SCENE")
 	change_scene_to_file(scene if scene != "" else "res://gear.tscn")
 	# CAP_CALL="method|arg|arg": call that on the scene once it has settled (opens a pop-up)

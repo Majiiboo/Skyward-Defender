@@ -126,3 +126,21 @@ hero YOU choose. So the sure route is slower than luck, never faster: it is the 
   go below 0; the gift hero is kept out of the shop; spare shards turn exactly 3 to 1 with the remainder kept, never
   the shards his ability upgrades want; the save-version-8 step cannot pay twice; the luck result goes whole to a
   wanted Legendary; odds, daily limits and the guarantee are unchanged.
+## Second look: screens and store rules (review, 5 Dec)
+Looked at every capture again, took nine more with the ≈ $ lines switched on and with a Belgian phone
+(captures_review/rv_screens/). Fixed:
+- The Legendary Pod card in the Store: "10 · 2700 ≈ $27.00" ran past the card's edge. The ≈ $ prices now sit in a small
+  line under the two buttons (pods_money_before.png / pods_money.png).
+- Crystal prices that had no ≈ $ line: "OPEN ANOTHER · 50" after a beacon opened with crystals (now a small line under
+  it), a pod's "OPEN ANOTHER · 300", the daily deals sold for crystals (both lists), the premium track's second button,
+  the drone and the missing-parts questions, and the Home pods sheet.
+- Belgium: the Home pods sheet and "where to find it" no longer point at crystal opens (pods read "Keycard only"; the
+  "Recruit: 50 crystals" line is hidden).
+- Found fine: the Marks shop, odds sheet and history list read well at 480x960; history keeps 100, newest first; one
+  function (Fair.money_text) makes every ≈ $ line; the Belgium block covers the Platform buttons, OPEN ANOTHER, the
+  pods (card, sheet, summary) and the paid spin; the odds are one tap away before every random buy; the store label
+  lines are in legal.gd and CONTENT-RATING.md. Store tiles fit "750 ≈ $7.50" at three a row.
+- Left as is: the fight's card Refresh costs crystals but gets no ≈ $ line (no new text on the fight screen); the drone
+  list tile shows its crystal price without one (its sheet has it).
+- For Rudy, the day real money is on: the Monthly Pack's paid part ("Crystals x300 + a Legendary pod") is a random item
+  bought with money. In Belgium it must lose the pod.

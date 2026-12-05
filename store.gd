@@ -1971,7 +1971,7 @@ func _fill_shop_clean() -> void:
 			var gone: bool = Deals.bought(d).has(String(dl.id))
 			var can: bool = Deals.why_not(d, dl) == ""
 			var cur_icon: Texture2D = UIKit.ic("ic_crystal", "ui_crystal") if String(dl.cur) == "crystals" else UIKit.ic("ic_coin", "ui_coin")
-			var dstate := _state_pill("Bought", "plain", null, UIKit.SOFT) if gone else _state_pill(full_num(int(dl.cost)), "plain", cur_icon, UIKit.TEXT if can else Color(1.0, 0.55, 0.55))
+			var dstate := _state_pill("Bought", "plain", null, UIKit.SOFT) if gone else (_price_pill(int(dl.cost), can) if String(dl.cur) == "crystals" else _state_pill(full_num(int(dl.cost)), "plain", cur_icon, UIKit.TEXT if can else Color(1.0, 0.55, 0.55)))   # (a crystal price with its real-money price: _price_pill)
 			var dsq := _item_square(UIKit.ic(String(dl.icon), "ic_gift"), String(dl.name), "-%d%%" % Deals.off_percent(dl), dstate, _small("Was %s" % full_num(int(dl.was))), 206.0, 88.0, di * 0.4, gone)
 			dsq.pressed.connect(func():
 				d = Progress.read()
@@ -2135,7 +2135,7 @@ func _again(tier: String, count: int, how: String) -> Dictionary:
 		var price: int = int(c.crystals) * (9 if n == 10 else 1)
 		if int(d.get("crystals", 0)) < price and not DevTools.on:
 			return {}
-		return {"label": ("OPEN 10 MORE  ·  %d" if n == 10 else "OPEN ANOTHER  ·  %d") % price, "icon": UIKit.ic("ic_crystal", "ui_crystal"), "call": _pod_again_crystals.bind(tier, n, price)}
+		return {"label": (("OPEN 10 MORE  ·  %d" if n == 10 else "OPEN ANOTHER  ·  %d") % price) + Fair.suffix(price), "icon": UIKit.ic("ic_crystal", "ui_crystal"), "call": _pod_again_crystals.bind(tier, n, price)}
 	if count >= 10 and keys >= 10:
 		return {"label": "OPEN 10 MORE", "icon": Materials.icon(String(c.key)), "call": func(): _open_many(tier, "key", 10)}
 	if keys >= 1:
@@ -2246,7 +2246,7 @@ func _dbg_pod(spec: String = "u:three:deal") -> void:
 	ChestReveal._again_next = flags.has("again")
 	if flags.has("lite"):
 		Perf.apply("saver")
-	var again := _again(tier, count, "key")
+	var again := _again(tier, count, "crystals" if flags.has("crystals") else "key")   # (paid with crystals: the summary offers the crystal "Open another")
 	if not again.is_empty():
 		o["again"] = again
 	ChestReveal.show(self, tier, r, Callable(), o)
@@ -2407,6 +2407,8 @@ func _fill_sale() -> void:
 		elif shut:   # the locked state (a padlock and the stage), not a red price money cannot fix
 			var season_on := Season.open(d)
 			dstate = _state_pill("Track full" if season_on else "Stage %d" % Season.SEASON_FROM, "plain", null if season_on else UIKit.ic("ui_padlock"), UIKit.SOFT)
+		elif String(dl.cur) == "crystals":   # (a crystal price with its real-money price: _price_pill, fair.gd)
+			dstate = _price_pill(int(dl.cost), can)
 		else:
 			dstate = _state_pill(full_num(int(dl.cost)), "plain", cur_icon, UIKit.TEXT if can else Color(1.0, 0.55, 0.55))
 		var dsq := _item_square(UIKit.ic(String(dl.icon), "ic_gift"), String(dl.name), "", dstate, _sale_tag(dl), 196.0, 62.0, di * 0.3, gone or shut)
@@ -2627,7 +2629,7 @@ func _chest_card(tier: String, mats: Dictionary) -> Button:
 		act.icon = Materials.icon(String(c.key))
 		act.add_theme_constant_override("icon_max_width", 18)
 	else:
-		act = UIKit.teal_button(str(int(c.crystals)) + Fair.suffix(int(c.crystals)), 16)
+		act = UIKit.teal_button(str(int(c.crystals)), 16)
 		act.icon = UIKit.ic("ic_crystal", "ui_crystal")
 		act.add_theme_constant_override("icon_max_width", 20)
 		act.add_theme_font_override("font", UIKit.title_font())
@@ -2657,7 +2659,7 @@ func _chest_card(tier: String, mats: Dictionary) -> Button:
 		row.add_theme_constant_override("separation", 8)
 		act.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(act)
-		var ten := UIKit.teal_button("OPEN 10" if ten_how == "key" else "10  ·  %d%s" % [int(c.crystals) * 9, Fair.suffix(int(c.crystals) * 9)], 15)
+		var ten := UIKit.teal_button("OPEN 10" if ten_how == "key" else "10  ·  %d" % (int(c.crystals) * 9), 15)
 		ten.add_theme_font_override("font", UIKit.title_font())
 		ten.custom_minimum_size = Vector2(0, 42)
 		ten.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -2667,6 +2669,19 @@ func _chest_card(tier: String, mats: Dictionary) -> Button:
 			_open_many(tier, ten_how, 10))
 		row.add_child(ten)
 		v.add_child(row)
+	# the real-money price of each crystal price, small, under its button (fair.gd; only while crystals are sold). Not
+	# inside the buttons: "10 · 2700 ≈ $27.00" ran past the card's edge at 480 wide (review 2026-12-05)
+	if how == "crystals" and Fair.show_money():
+		var money := HBoxContainer.new()
+		money.name = "PodMoney"
+		money.add_theme_constant_override("separation", 8)
+		money.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		for pr in ([int(c.crystals)] + ([int(c.crystals) * 9] if ten_how == "crystals" else [])):
+			var ml := UIKit.label(Fair.money_text(int(pr)), 11, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
+			ml.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			ml.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			money.add_child(ml)
+		v.add_child(money)
 	if left_s > 0:
 		v.add_child(UIKit.label("Free again in %s" % left_text(left_s), 11, UIKit.SOFT))
 	b.pressed.connect(func(): _chest_sheet(tier))

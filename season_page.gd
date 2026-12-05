@@ -128,7 +128,7 @@ func _fill(arrive: bool = false) -> void:
 		up.pressed.connect(_on_premium)
 		v.add_child(up)
 	if not prem and wait > 0:
-		var up2 := UIKit.ghost_button("Unlock the premium track  ·  %d crystals" % Season.PREMIUM_COST, 12)
+		var up2 := UIKit.ghost_button("Unlock the premium track  ·  %d crystals%s" % [Season.PREMIUM_COST, Fair.suffix(Season.PREMIUM_COST)], 12)
 		up2.pressed.connect(_on_premium)
 		v.add_child(up2)
 	_col.add_child(card)
