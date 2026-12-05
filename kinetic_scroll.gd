@@ -359,6 +359,15 @@ func _input(ev: InputEvent) -> void:
 			_wheel(mb)
 		return
 	if ev is InputEventMouseMotion and (_state == DOWN or _state == DRAG):
+		if ((ev as InputEventMouseMotion).button_mask & MOUSE_BUTTON_MASK_LEFT) == 0:
+			# (overnight review 2026-12-05, as TabPager and TabStrip): with a mouse, a lift handled on the way (a
+			# drawer took the drag) left the list "down", and plain hover then scrolled it. A finger's moves always
+			# carry the left button. The lost lift lets go where the finger last was.
+			if _state == DRAG:
+				_up(_last)
+			else:
+				_state = IDLE
+			return
 		_move((ev as InputEventMouseMotion).position)
 
 # is the point on this list, on screen, with nothing over it (a sheet, a Moment, a pod opening)?
@@ -405,11 +414,20 @@ static func _takes(c: Control, p: Vector2) -> bool:
 	return c.mouse_filter != Control.MOUSE_FILTER_IGNORE and c.is_visible_in_tree() and c.get_global_rect().has_point(p)
 
 # the control the touch went to is ours (read at SLOP: by then the GUI has seen the press)
+# (overnight review 2026-12-05, as TabPager._covered and TabStrip._sw_keeps): on a phone the hover moves only with
+# drag events that reach the GUI, so it can be left from an EARLIER touch (the bar button tapped a moment ago, a row
+# of a list scrolled before a pop-up opened). A hover that does not hold the point this touch landed on says
+# nothing about it; and even one that does may be stale, so what is drawn over the list there (a UIKit.dialog's
+# layer, a guide's card) is looked at too, the way the GUI itself picks (tree order).
 func _ours_now() -> bool:
 	if not is_inside_tree():
 		return true
 	var hov := get_viewport().gui_get_hovered_control()
-	return hov == null or hov == self or is_ancestor_of(hov)
+	if hov != null and not hov.get_global_rect().has_point(_start):
+		hov = null
+	if hov != null and not (hov == self or is_ancestor_of(hov)):
+		return false
+	return not _above_at(_start)
 
 func _now_us() -> int:
 	return Time.get_ticks_usec()
