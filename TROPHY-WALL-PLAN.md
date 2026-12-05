@@ -403,3 +403,9 @@ Yes to all five picks:
 4. Trophies give **titles and frames only** (no colourways).
 5. **No typed player name yet**; it comes with the online show-off profile.
 Built after the freeze cycle (LONGEVITY-MAP.md).
+
+**Art cutting notes (5 Dec, all 43 pictures delivered):** the frames are on plain black with the same outline as
+frame_bronze. Cut them with the careful key (only true black, `_solid(img, 1, 5, 2, true, 1500)`: it also clears the
+closed middle). frame_boss and frame_secret have pure-black deep shadows on their lower half: cut them with the keyed
+silver ring's alpha as their mask (same canvas, same outline), as cut_pose.gd does for the Veteran looks.
+frame_bronze, frame_gold and frame_star were delivered with Luna's own see-through middle (alpha already in the file).
