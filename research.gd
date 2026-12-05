@@ -17,8 +17,8 @@ extends RefCounted
 # Save "research_tree": {"done": [FULLY done node ids], "lv": {node id: levels done, only nodes part-way},
 # "active": node id (its next level runs), "done_at": unix seconds, "run_s": the running level's whole wait, "hw": the
 # lab's high-water clock, "last": the node started last}. A save from before the levels (no "lv" / "run_s"): a done
-# node is all its levels; a node running then keeps its end time (its old tier wait, OLD_TIME_S, bounds it) and
-# finishes as its level 1. An older build reads "done" / "active" and ignores the rest.
+# node is all its levels; a node running then keeps its end time (its old tier wait, OLD_TIME_S, bounds it) and,
+# as that start paid the whole node, finishes ALL its levels ("whole": true while it runs). An older build reads "done" / "active" and ignores the rest.
 # An old Lab save's "research": {"levels": {project: 0..5}, "active", ...} is read as that stat's nodes 1..k (and a
 # running project as finished, free: it was paid for). The old entry is left in the save one version (and in the
 # .bak), then goes (section 7 of the plan).
@@ -72,7 +72,8 @@ static func open(save: Dictionary) -> bool:
 
 # ------------------------------------------------------------------------------------------------ the save
 static func read(save: Dictionary) -> Dictionary:
-	var out := {"done": [], "lv": {}, "active": "", "done_at": 0, "run_s": 0, "last": "", "hw": 0, "levels": {}}
+	var out := {"done": [], "lv": {}, "active": "", "done_at": 0, "run_s": 0, "last": "", "hw": 0, "levels": {}, "whole": false,
+		"dev": {}, "dev_run": false, "dev_back": []}
 	var t = save.get("research_tree", null)
 	if typeof(t) == TYPE_DICTIONARY:
 		var dn = t.get("done", [])
@@ -99,8 +100,24 @@ static func read(save: Dictionary) -> Dictionary:
 			out.active = act
 			out.done_at = int(t.get("done_at", 0))
 			out.run_s = int(t.get("run_s", 0))
+			out.whole = bool(t.get("whole", false))
 			if out.run_s <= 0:   # started before the levels: it keeps its end time (its old tier wait bounds it)
 				out.run_s = int(OLD_TIME_S[clampi(tier(act) - 1, 0, OLD_TIME_S.size() - 1)])
+				out.whole = true   # ...and that start paid the WHOLE node: collect finishes all its levels
+				# (it was: level 1 only, so levels 2 and 3 were paid a second time)
+			out.dev_run = bool(t.get("dev_run", false))
+		var dv = t.get("dev", {})
+		if typeof(dv) == TYPE_DICTIONARY:
+			for id in dv:
+				if ResearchTree.NODES.has(String(id)) and int(dv[id]) > 0:
+					out.dev[String(id)] = int(dv[id])
+		var db = t.get("dev_back", [])
+		if typeof(db) == TYPE_ARRAY:
+			for id in db:
+				if ResearchTree.NODES.has(String(id)):
+					out.dev_back.append(String(id))
+		if not DevTools.on:
+			_drop_dev(out)
 	else:
 		var conv := from_old(save.get("research", {}))
 		out.done = conv.done
@@ -146,6 +163,40 @@ static func _levels(done: Array) -> Dictionary:
 static func _write(save: Dictionary, r: Dictionary) -> void:
 	save["research_tree"] = {"done": (r.done as Array).duplicate(), "lv": (r.get("lv", {}) as Dictionary).duplicate(), "active": String(r.active),
 		"done_at": int(r.done_at), "run_s": int(r.get("run_s", 0)) if String(r.active) != "" else 0, "hw": int(r.get("hw", 0)), "last": String(r.get("last", ""))}
+	if String(r.active) != "" and bool(r.get("whole", false)):
+		save.research_tree["whole"] = true   # (a node started before the levels, still running: see read)
+	if not (r.get("dev", {}) as Dictionary).is_empty():
+		save.research_tree["dev"] = (r.dev as Dictionary).duplicate()
+	if String(r.active) != "" and bool(r.get("dev_run", false)):
+		save.research_tree["dev_run"] = true
+	if not (r.get("dev_back", []) as Array).is_empty():
+		save.research_tree["dev_back"] = (r.dev_back as Array).duplicate()
+
+# DEV MODE KEEPS NOTHING (Settings: "Your real progress stays as it is"): a level started in dev mode is free, so it
+# is noted ("dev": {node: levels}, "dev_run": the running one) and read without dev mode those levels are not there
+# and a free run still going is called off. The next write without dev mode keeps only the real levels.
+static func _drop_dev(r: Dictionary) -> void:
+	var dv: Dictionary = r.dev
+	for id in dv:
+		var sid := String(id)
+		var k := levels_done(r, sid) - int(dv[id])
+		(r.done as Array).erase(sid)
+		(r.lv as Dictionary).erase(sid)
+		if k >= node_levels(sid):
+			r.done.append(sid)
+		elif k > 0:
+			r.lv[sid] = k
+	for id in r.dev_back:   # a real keystone swapped out for free
+		if not (r.done as Array).has(String(id)):
+			r.done.append(String(id))
+	r.dev = {}
+	r.dev_back = []
+	if bool(r.dev_run) and String(r.active) != "":
+		r.active = ""
+		r.done_at = 0
+		r.run_s = 0
+		r.whole = false
+	r.dev_run = false
 
 # ------------------------------------------------------------------------------------------------ nodes
 static func node(id: String) -> Dictionary:
@@ -556,6 +607,8 @@ static func start(save: Dictionary, id: String) -> String:
 	r.hw = _now_for(r)
 	r.run_s = level_time(id, k)
 	r.done_at = int(r.hw) + int(r.run_s)
+	r.whole = false
+	r.dev_run = DevTools.on   # (paid nothing: see _drop_dev)
 	_write(save, r)
 	return ""
 
@@ -567,15 +620,19 @@ static func collect(save: Dictionary) -> String:
 		return ""
 	var id := String(r.active)
 	var k := next_level(r, id)
-	if k >= node_levels(id):
+	if k >= node_levels(id) or bool(r.get("whole", false)):   # (whole: started before the levels, paid in full)
 		if not (r.done as Array).has(id):
 			r.done.append(id)
 		(r.lv as Dictionary).erase(id)
 	else:
 		r.lv[id] = k
+	if bool(r.dev_run):   # a level started free in dev mode: noted, so it is gone once dev mode is off (_drop_dev)
+		r.dev[id] = int((r.dev as Dictionary).get(id, 0)) + 1
 	r.active = ""
 	r.done_at = 0
 	r.run_s = 0
+	r.whole = false
+	r.dev_run = false
 	r.hw = _now_for(r)
 	_write(save, r)
 	return id
@@ -625,6 +682,12 @@ static func swap(save: Dictionary, id: String) -> String:
 	var had := pick_taken(r, id)
 	r.done.erase(had)
 	r.done.append(id)
+	if DevTools.on:   # a free swap: the new keystone is dev mode's, the real one comes back without it (_drop_dev)
+		if (r.dev as Dictionary).has(had):
+			(r.dev as Dictionary).erase(had)
+		elif not (r.dev_back as Array).has(had):
+			r.dev_back.append(had)
+		r.dev[id] = node_levels(id)
 	_write(save, r)
 	return ""
 

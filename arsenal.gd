@@ -156,8 +156,7 @@ static func to_one(save: Dictionary) -> Dictionary:
 					paid_once["%s:%d" % [String(c), n]] = true
 					for l in range(1, n):
 						out.coins += GearData.upgrade_cost_old(l)
-						var need := Parts.need(l)
-						need.merge(Materials.weapon_need(l, el))
+						var need := old_need(l, el)   # (a fold is always an old save: what it paid then)
 						for k in need:
 							out.parts[k] = int(out.parts.get(k, 0)) + int(need[k])
 			var ow = r.get("owned", [])
@@ -168,6 +167,7 @@ static func to_one(save: Dictionary) -> Dictionary:
 		best = mini(best, cap(save, hid))
 		if best > 1:
 			a[hid].levels[keep] = best
+			note_old_paid(save, hid, keep, best)   # (bought before 2026-12-04: a reset pays back that price)
 		a[hid].owned = [keep]
 		a[hid].equipped = keep
 		var kk := key(hid, keep)
@@ -360,9 +360,11 @@ static func refund(save: Dictionary, hid: String, cls: String) -> Dictionary:
 	var out := {"coins": 0, "parts": {}}
 	var lv := level(read(save), hid, cls)
 	var el := String(Heroes.ROSTER[hid].element) if Heroes.ROSTER.has(hid) else "ion"
+	var old_lv := paid_old(save, hid, cls)
 	for l in range(1, lv):
 		out.coins += GearData.upgrade_cost(l)
-		var need := Materials.weapon_need(l, el)   # (today's price: its line only since 2026-12-04)
+		# a level bought before 2026-12-04 paid that day's price (Alloy, Cells, Cores + late barrels); later ones today's
+		var need := old_need(l, el) if l < old_lv else Materials.weapon_need(l, el)
 		for k in need:
 			out.parts[k] = int(out.parts.get(k, 0)) + int(need[k])
 	out.coins = maxi(int(out.coins) - discount(save, hid, cls), 0)   # levels bought at the catch-up price pay back what was paid
@@ -373,6 +375,34 @@ static func refund(save: Dictionary, hid: String, cls: String) -> Dictionary:
 static func discount(save: Dictionary, hid: String, cls: String) -> int:
 	var m = save.get("wpn_cu", {})
 	return int(m.get(key(hid, cls), 0)) if typeof(m) == TYPE_DICTIONARY else 0
+
+# WHAT AN OLD SAVE PAID (save "wpn_paid" {key(): level}): this weapon's levels BELOW that level were bought before
+# 2026-12-04 at that day's price (old_need). Noted once by SaveIO._migrate (a save older than version 4) and by
+# to_one, so a reset pays back what was really paid, not today's price list. 0 = every level paid today's price.
+static func paid_old(save: Dictionary, hid: String, cls: String) -> int:
+	var m = save.get("wpn_paid", {})
+	return int(m.get(key(hid, cls), 0)) if typeof(m) == TYPE_DICTIONARY else 0
+
+static func old_need(l: int, el: String) -> Dictionary:
+	var need := Parts.need(l)
+	need.merge(Materials.weapon_need_old(l, el))
+	return need
+
+static func note_old_paid(save: Dictionary, hid: String, cls: String, lv: int) -> void:
+	if lv <= 1:
+		return
+	var m = save.get("wpn_paid", {})
+	if typeof(m) != TYPE_DICTIONARY:
+		m = {}
+	m[key(hid, cls)] = maxi(int(m.get(key(hid, cls), 0)), lv)
+	save["wpn_paid"] = m
+
+# SaveIO._migrate, a save older than version 4: every weapon level it holds was bought at the old price
+static func note_old_save(save: Dictionary) -> void:
+	var a := read(save)
+	for hid in a:
+		for c in a[hid].levels:
+			note_old_paid(save, String(hid), String(c), int(a[hid].levels[c]))
 
 static func note_discount(save: Dictionary, hid: String, cls: String, n: int) -> void:
 	var m = save.get("wpn_cu", {})
@@ -391,6 +421,8 @@ static func reset(save: Dictionary, hid: String, cls: String) -> bool:
 		Parts.add(save, String(k), int(back.parts[k]))
 	if typeof(save.get("wpn_cu", null)) == TYPE_DICTIONARY:
 		Dictionary(save.wpn_cu).erase(key(hid, cls))
+	if typeof(save.get("wpn_paid", null)) == TYPE_DICTIONARY:
+		Dictionary(save.wpn_paid).erase(key(hid, cls))   # (paid back: levels bought from now on pay today's price)
 	a[hid].levels[cls] = 1
 	_put(save, a)
 	return true

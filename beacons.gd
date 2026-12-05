@@ -259,6 +259,10 @@ static func open(save: Dictionary, kind: String, n: int, how: String = "have", r
 	var why := why_not(save, kind, n, how)
 	if why != "":
 		return {"why": why}
+	if how == "crystals" and DevTools.on:
+		# dev mode opens for crystals free: the roll is shown, but dealt into a COPY, so no hero joins and no counter
+		# moves for real (Settings: "Your real progress stays as it is")
+		save = save.duplicate(true)
 	var r := rng
 	if r == null:
 		r = RandomNumberGenerator.new()

@@ -214,6 +214,8 @@ static func _migrate(d: Dictionary) -> Dictionary:
 			d["hp_convert"] = 1   # an old save brought over (later steps: welcome part stock, one free open-10)
 	if v < 3 and int(_num(d.get("hp_convert", 0))) > 0:   # THE HERO PART LINE (plan section 12): Prime Coils -> Hero Cores, a welcome stock
 		Heroes.welcome_parts(d)
+	if v < 4:   # PARTS START EARLY changed the weapon price: note what each weapon's levels were bought at (a reset pays that back)
+		Arsenal.note_old_save(d)
 	if v < 4 and int(_num(d.get("hp_convert", 0))) > 0:   # PARTS START EARLY (plan section 12): the welcome stock of the weapon, drone and base lines
 		Materials.welcome_lines(d)
 	if v < 5:   # SHARD UNLOCKS (plan section 12): shards of heroes you do not own start at 0; a 30-day track under way keeps its whole hero

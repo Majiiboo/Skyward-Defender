@@ -16076,7 +16076,7 @@ func _checkpoint() -> void:
 		# (night round 2: these came back as zero, so a hurt hero still earned "Take no damage" and the parts picked
 		# up before the crash were lost)
 		"hp_lost": _hp_lost, "hurt": _took_damage, "parts": _parts_got.duplicate(), "gems": _gems_got,
-		"kills_by": _kills_by.duplicate(), "abilities": _abilities_used}})
+		"kills_by": _kills_by.duplicate(), "abilities": _abilities_used, "heat": heat}})   # (heat: a resume keeps the Heat it was fought at)
 
 func _resume_clear() -> void:
 	if _preview:
@@ -16400,6 +16400,10 @@ func _heat_load(d: Dictionary) -> void:
 	_heat_top = Heat.top(d)
 	if not (_preview or elite or horde or run_mode or event_run or boss_rush or daily or bounty != "" or promo >= 0 or not etrial.is_empty()):
 		heat = Heat.for_fight(d, stage)
+		# a fight resumed after a crash keeps the Heat it was fought at: a pick changed in between (Campaign's +/-)
+		# would make the rest easier, or clear a step whose earlier waves were never fought at it
+		if _resume.has("heat") and Heat.cleared(d, Heat.planet_of(stage)):
+			heat = clampi(int(_resume.get("heat", 0)), 0, Heat.MAX)
 	_heat_hp_k = Heat.hp(stage, heat, _heat_top)
 
 func _heat_n() -> float:
