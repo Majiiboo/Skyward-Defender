@@ -2189,6 +2189,29 @@ Other useful files:
 - export_presets.cfg — the Android export settings. Do not change the
   version code to a lower number; the next build must be 54 or higher.
 
+## dev472: three days of building - heroes to collect, a growing Lab, new enemies, the freeze round (10 test builds since dev462)
+
+Built 3-5 Dec with Luna; each part checked on the PC (quick check, long check 78 of 78) and the test builds put on
+your phone (dev465-dev472). Plans and reviews behind it: LONGEVITY-MAP.md, the REVIEW-fz-*.md notes, MEASURE-2026-12-04.md.
+
+- **Heroes to collect:** rarities, shards, Recruit Beacons (odds always shown; Legendary 1%, Epic 5%), hero parts,
+  hero chips, a hero's own quests with a Veteran look at the end (all 12 painted by Luna), spare shards into beacons.
+- **Research Lab as a tree with levels:** waits climb from 1 minute to 48 hours, each level started by hand, one bench;
+  big green ticks on finished nodes.
+- **Enemies that play their own way:** Hive bugs dart in three hops and lob goo, the Hive Mother lays egg clutches;
+  Scrap robots move in straight lines, fire rivet bursts, Darts swoop from the corners and Hulks open their hatch to
+  rebuild Mites.
+- **One core tap:** the bottom-left button is gone; tap the core for your hero's move, the base adds its own.
+- **For the long run:** Heat 1-10 on cleared planets (after stage 60, with badges), each hero's signature with a power
+  of his own, cheaper levels for heroes far behind (catch-up), a weekly Spotlight hero, Horde and Boss Rush that grow
+  with you and keep paying prizes, a Week tab in Quests.
+- **Menus:** one-page Supplies with a daily sale and six coin packs, real-money crystals in their own tab, a clearer
+  Core page, swipe between sub-tabs, Forge inside the Heroes page, card recipes that jump to the card, Expedition 1
+  landed on Luna's painted map, daily gifts drawer, What's New in the Home menu, "Preview" on weapons.
+- **Luna's art:** every power card, evolution and signature card in her new style, the Hulk hatch, coin piles, beacon
+  and hero chip art, Veteran looks, Heat badges, and the first trophy wall pictures (the wall itself comes after the freeze).
+- Not seen by anyone but you on the phone yet; the big balance pass is still to come.
+
 ## dev462: the night's sixth round - measured and made lighter (1 update since dev461)
 
 Played on the PC only (quick check, long check 78 of 78). Nothing looks or plays differently.

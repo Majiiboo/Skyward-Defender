@@ -5,7 +5,7 @@ detail, word for word) are in HISTORY.md: do not read it whole, Grep it for a na
 need how something was built. The long-term plan is in ROADMAP.md. Findings of measured
 reviews are in the REVIEW-*.md files.
 
-## NEWEST (2026-12-04, overnight): dev465 built and INSTALLED on Rudy's phone (not pushed; nothing pushed since dev462)
+## NEWEST (2026-12-05): dev472 PUSHED (everything since dev462). Desktop PC setup: SETUP-SECOND-PC.md. Freeze round 1 done (LONGEVITY-MAP.md decisions at its end); trophy wall art in art_src/trophies (wall built after the freeze)
 - Decisions of 3-4 Dec are in memory decisions-2026-12-03-night.md (READ IT). Highlights: BALANCE DEFERRED until the new
   content is in (one big pass later; REVIEW-realistic-kit.md / -modes.md hold the measured plan); no fixed pace target.
 - Built and merged (each reviewed + fixed; SMOKE OK, MODES OK 78/78): HERO-PROGRESSION-PLAN.md steps 1-6 (rarities,
