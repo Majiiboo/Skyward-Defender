@@ -11109,6 +11109,12 @@ func _dbg_crowd() -> void:
 		e.hp = 3000.0
 		e.hp_max = 3000.0
 
+# capture hook: CAP_CALL="_dbg_crowd_ab" (or look_fight.gd LF_CALL) = the same crowd, then his ability at once (wave 1, B)
+func _dbg_crowd_ab() -> void:
+	_dbg_crowd()
+	_ult_t = 0.0
+	_use_ability()
+
 # capture hook: CAP_CALL="_dbg_sigp" = the hero on duty takes his signature at once, with a crowd of tough bugs above him
 func _dbg_sigp() -> void:
 	_fuse("sig_" + _hero_id)

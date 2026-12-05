@@ -1,8 +1,8 @@
-# Wave 1 of the new heroes: the framework, Cinder, Tusk and Prism (2026-12-05)
+# Wave 1 of the new heroes: all six built (2026-12-05)
 
-Rudy said yes to six new heroes (SETTLED-2026-12-05.md). This build adds all six to the game's hero table and fully
-builds three of them: **Cinder, Tusk and Prism**. Arc, Solstice and Berg have their table entry and menu pictures;
-their fight kit is left for a second builder (TODO hooks below).
+Rudy said yes to six new heroes (SETTLED-2026-12-05.md). All six are in the game's hero table with their menu
+pictures and their whole kit: **Cinder, Tusk and Prism** (first builder, sections below) and **Arc, Solstice and
+Berg** (second builder, last section).
 
 Nobody can meet them yet, not even in Rudy's save, until Luna paints their fight pieces (the release switch).
 
@@ -100,14 +100,81 @@ How they fight:
 - The hero's card book page, quests page and Weapon page with a new hero were not captured.
 - Wingmate behaviour (switched off in the game) was not tried.
 
-## TODO for builder B (Arc, Solstice, Berg)
+## Arc, Solstice and Berg (builder B, the same evening)
 
-Look for "TODO wave 1, builder B" in heroes.gd (PASSIVES, ABILITIES, the ROSTER note), arsenal.gd (SETS) and
-battle.gd (HERO_WPN). For each hero:
-1. Add the same rows Cinder has. Grep `"cinder"` across heroes.gd, arsenal.gd, gear_data.gd, shots.gd,
-   weapon_steps.gd, cards.gd, hero_quests.gd, sfx.gd and battle.gd.
-2. Add him to `Heroes.KIT_DONE`. `_check_wave1` then checks his whole kit.
-3. Berg must stay sideways of Rook and Tundra (Legendary edge only, no tougher build: the smoke band check).
-4. Solstice's spark-orbs: at most 3-4 alive, cheap to draw (stand-ins on the light layer).
+Built the same way as the first three, into every system: passive, ability and its three upgrades, the weapon and its
+steps, two shapes and a Lv.30 capstone, the hero card and the signature, Specialty, own quest kind, veteran chip, sound
+(borrowed through Sfx.ALIAS) and a shot look (a code stand-in on the light layer). All six are now in
+`Heroes.KIT_DONE`, so dev mode shows all six. Players still meet none of them until Luna's fight bodies land.
 
-His menu pictures are already cut.
+| | Arc | Solstice | Berg |
+|---|---|---|---|
+| Rarity, element | Rare, Electric | Epic, Electric | Legendary, Ice |
+| Role | Controller | Summoner | Tank / controller |
+| Build (size / speed / tough) | 0.95 / 1.05 / 0.95 | 0.9 / 1.1 / 0.85 | 1.25 / 0.8 / 1.35 (was 1.4) |
+| Weapon (class underneath) | Coil Rifle (rifle class, fires bolts) | Star Wand (sidearm, no charged shot) | Glacier Cannon (heavy, no blast) |
+| Shot | 1.25 every 0.42 s; jumps on to 2 more at 45%, 150 px | 0.85 every 0.3 s; every 5th wakes a mote | 2.3 every 0.7 s; runs through 2 enemies, chills |
+| Passive | What his lightning jumps to is slowed 15% | Her motes hit +20% harder | Frost aura (130 px): enemies in it slowed 15% (a boss half) |
+| Ability | Storm Net: the 10 nearest held 2 s (a boss slowed), 5x a shot each | Constellation: 6 s, all her motes at once, firing twice as fast | Glacier: 5 s, the aura twice as wide, enemy shots in it shatter (a boss's slow down) |
+| Ability upgrades | 14 enemies / twice as hard / held 3.5 s | 8 s / motes twice as hard / Supernova: each mote bursts at the end | 7 s / Flash Freeze: what is in it freezes 2 s / Calving: it bursts at the end, 5x a shot |
+| Hero card | Forked Bolt: +1..+2 jumps, harder, further | Star Swarm: every 4th..3rd shot, faster, 4 motes at a time (Lv.3), harder | Glacial Aura: wider, enemies in it take +10..25%, enemy shots in it slow down (Lv.3) |
+| Signature (partner) | Thunderhead (Chain Spark): lightning on the toughest enemy every 7 s, then 4 jumps; +1 jump | Nebula (Burst Fire): a mote wakes by itself every 5 s; mote sparks jump on | Ice Age (Piercing Rounds): every 9 s the aura freezes what is in it 1 s; aura +20% |
+| Weapon shapes (Lv.10 / 20) | Long arc (jumps reach 195 px) / Fork (3 jumps) | Long-lived (motes 12 s) / Quick wake (every 4th) | Long spike (through 3) / Rime spike (freezes what it runs through 0.4 s) |
+| Lv.30 capstone | Static hold: every jump stops its enemy 0.3 s | Bright swarm: motes fire 25% faster | Deep winter: the aura a third wider |
+| Specialty | Tesla Coil: a coil beside him zaps the 2 nearest, each zap jumps once | Star Seed: a star in the thickest crowd pulses lightning 5 times | Frost Bloom: three bursts of ice spikes round him, freezing what they catch |
+| Own quest | Chain lightning to 2,000 / 8,000 enemies | Kill 600 / 2,500 with motes | Kill 80 / 700 in his frost aura |
+| Lv.95 veteran chip | Shock | Arc | Guard |
+
+Signature partners are all different from every other hero's (Chain Spark, Burst Fire, Piercing Rounds).
+
+How they fight:
+- **Arc's lightning jumps** (`battle.gd _hk_jumps`). Where his bolt strikes, the lightning jumps to the nearest enemy
+  in reach it has not touched yet, then on from there: a real chain, not a star. Each jump is drawn as a zap (the
+  lightning every electric hero uses). A copy of his bolt (a twin, a bounce) does not jump again. On a lone boss there
+  is nothing to jump to, so he builds up on one target like Prism (`WeaponSteps.BUILD_UP`).
+- **Solstice's motes** (`_mote_wake`, `_mote_tick`, `_mote_zap`). Every 5th shot wakes one. It circles her in one of
+  four fixed places and every 0.85 s fires a spark (0.55 of her shot, it never misses) at the nearest enemy within
+  380 px. It lives 8 s. THE SUMMONER RULE: never more than 3 alive (4 with Star Swarm Lv.3, the hard top); when one
+  more would wake, the oldest is renewed instead, so nothing piles up. A mote is two circles and a small cross, its
+  spark a short zap: four motes cost about 16 draw calls a frame.
+- **Berg's frost aura** (`_aura_tick`, `_aura_r`). A faint ring round him, 130 px, with six frost motes drifting on
+  its edge. Four times a second it slows what is inside. His spike has no blast: it runs through two enemies and
+  chills each one. Glacier doubles the ring for 5 s, and every enemy shot that enters it turns to ice and falls (a
+  boss's shot only slows down).
+
+Sideways, not stronger (each one checked in smoke):
+- Weapon damage a second inside the twelve's band: Arc 2.98, Solstice 2.83 (plus her motes, about +60% with three
+  up), Berg 3.29. The rest of each hero's damage needs something: a crowd (Arc's jumps), time to wake motes
+  (Solstice), enemies coming close (Berg's aura).
+- Berg against Tundra (the tank of his element): no more weapon damage a second (3.29 against 3.33), and less tough
+  (1.35 against 1.45; Tundra also takes 15% less). Berg's tanking is his aura and Glacier, not his health. His
+  Legendary edge is the rarity rule every hero has.
+
+Small changes to shared fight code:
+- A sidearm row may say `"charge": 0` (no charged shot). `_weapon()` and `menu_weapon()` drop the key, so the sidearm
+  mastery cannot bring a charged shot back for Solstice.
+- The +30% shot damage that every timed ability gives at upgrade 2 (Volley, Kaleidoscope...) is NOT given by
+  Constellation or Glacier: their upgrade 2 says something else.
+- New capture hook `battle.gd _dbg_crowd_ab`: the tough crowd, then the hero's ability at once.
+
+Builder B's captures (captures_review/, dev mode, stage 12, AUTO; the game fills the left part of each picture):
+- `w1b_arc_1.png`, `_2.png`: Storm Net just cast on the crowd (the net's lines between the held bugs, 89 a hit).
+  `w1b_arc_3.png`: a bolt's lightning jumping from bug to bug (on the left, 42 and 63).
+- `w1b_solstice_1.png`: a star spark and her first mote. `w1b_solstice_2.png`: Constellation, her motes round her.
+  `w1b_solstice_3.png`: three motes round her, one sparking a bug (the violet zap).
+- `w1b_berg_2.png`: Glacier: the doubled frost ring reaching up into the crowd, the bugs in it chilled.
+- The stage's own "earn 3 stars" and "new enemy" cards cover part of the sky in some of them (they come with the
+  stage, not with these heroes).
+
+Builder B's checks: SMOKE OK. New section `_check_wave1_b` (on the battle node `_check_wave1` builds): Arc's jumps
+(45%, never back, never out of reach, the slow), Forked Bolt 5, Storm Net holding the 10 nearest; Solstice's 5th shot
+waking a mote, the cap of 3, Star Swarm 3 and Constellation filling to 4 and never past it, each mote its own place,
+motes firing, Supernova spending them; Berg's aura slowing near and not far, Glacier doubling it and freezing with
+Flash Freeze, enemy shots shattering (a boss's only slowed), Glacial Aura's reach and harm; Berg sideways of Tundra.
+`_check_wave1` now walks all six for every table entry and the stat band; `_check_four_weapons` knows their classes.
+
+Builder B did not check: balance (no balance_sim runs, no win rates, boss times or AUTO reach), Arc's net and
+Solstice's motes against a real boss, Supernova, Calving, Thunderhead, Nebula, Ice Age and the three Specialties in a
+real fight capture (smoke only), the card book, quests and Weapon pages with these three, a phone (the motes are
+meant to be cheap; not measured), sound by ear. Arc and Solstice fly as the Sparks stand-in and Berg as Frost, so
+in the fight Arc and Solstice look alike until Luna's pieces land.
