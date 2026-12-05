@@ -32,7 +32,7 @@ const HINTS := {
 	# Quests
 	"contracts": {"title": "Hero contracts", "text": "Fight with a hero to collect his shards."},
 	"codex":     {"title": "Collection", "text": "Everything you have met. Fill it up for crystals."},
-	"weekly":    {"title": "This week", "text": "Goals for the whole week. Any day counts."},
+	"weekly":    {"title": "This week", "text": "Ten goals for the week. Any day counts. Fill the track for chests."},
 	# pages of their own
 	"season":    {"title": "Season Pass", "text": "Every fight moves you up the track. Each step pays a reward."},
 	"campaign":  {"title": "Stars and chests", "text": "Earn stars on each planet to open its chests."},

@@ -429,7 +429,7 @@ static func _build(id: String) -> Array:
 	if _any(quests, id) > 0:
 		add.call("Quests: daily and career", GO_QUESTS)
 	var week: Array = []   # the weekly track (Progress.WEEKLY, its ladder): its own line, to Daily > Week (review of item 7)
-	for m in Progress.WEEKLY:
+	for m in Progress.weekly_defs():
 		week.append(m.reward)
 	for st in Progress.WEEKLY_LADDER:
 		week.append(st.reward)

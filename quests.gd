@@ -4,7 +4,7 @@ extends Control
 # are) and never a long list:
 #   Daily       five tiles two across + the bonus pod as the sixth tile, a ring for the day, the reset clock;
 #               from stage 6 two sub-tabs, Today | Week (the weekly track, Progress.weekly: goals for the whole
-#               week, a three-step prize ladder, LONGEVITY-MAP.md item 7)
+#               week: ten goals and a straight track with five chests, LONGEVITY-MAP.md item 7)
 #   Career      sub-tabs: Heroes (a row of faces; the picked hero's quest ladder, hero_quests.gd, and under
 #               it his contracts card),
 #               Milestones (ready first, finished ones folded into one "Done · n" line), Repeat
@@ -569,6 +569,10 @@ static func stat_pic(stat: String, _goal: float = 0.0) -> Texture2D:
 			path = "res://cards/pic_burst_fire.png"
 		"stars":
 			path = "res://icons/q_star.png" if ResourceLoader.exists("res://icons/q_star.png") else "res://talents/node_lit.png"
+		"chests":
+			return UIKit.ic("ic_chest_u", "chest_closed")
+		"mode_fights":
+			return UIKit.ic("modes_planet", "ic_trial")
 		"turret_upgrades":
 			return Base.pic("shield_gen")
 	if path != "" and ResourceLoader.exists(path):
@@ -662,10 +666,6 @@ func _claim_task(card: Control, t: Dictionary, tile: bool) -> void:
 		var bt := _list.find_child("DailyBonus", true, false)
 		if bt != null:
 			_swap(bt, _bonus_tile())
-	elif String(t.key).begins_with("w:"):   # a week goal: the prize ladder moves (its step, if one paid, comes as a reward card)
-		var wl := _list.find_child("WeekLadder", true, false)
-		if wl != null:
-			_swap(wl, _week_ladder())
 	if paid:
 		_pay_fx(card, got)
 	var fresh: Callable = t.fresh
@@ -1009,14 +1009,14 @@ func _daily_sub_dots() -> void:
 	if row != null:
 		UIKit.tab_dots(row, [_today_ready() > 0, Progress.weekly_ready(d) > 0])
 
-# "New goals in 3 d 4 h" (the week turns on Monday 00:00 UTC, Progress.week)
+# "New week in 3 d 4 h" (the week turns on Monday 00:00 UTC, Progress.week)
 static func week_reset_text() -> String:
 	var left := maxi(Progress.week_left_s(), 60)
 	var dd := left / 86400
 	var h := (left % 86400) / 3600
 	if dd > 0:
-		return "New goals in %d d %d h" % [dd, h]
-	return "New goals in %d h %d min" % [h, maxi((left % 3600) / 60, 1)]
+		return "New week in %d d %d h" % [dd, h]
+	return "New week in %d h %d min" % [h, maxi((left % 3600) / 60, 1)]
 
 func _weekly_task(id: String) -> Dictionary:
 	for m in Progress.weekly(d):
@@ -1039,30 +1039,166 @@ func _claim_week_goal(id: String) -> bool:
 	var w = s.get("weekly", {})
 	return typeof(w) == TYPE_DICTIONARY and Array((w as Dictionary).get("claimed", [])).has(id)
 
-# the week's summary: a ring of the goals (as the day's), "This week", the reset clock, "Claim all" when 2+ are ready
-func _week_sum() -> Control:
+# THE WEEK TRACK (Rudy 2026-12-05: "10 weekly goals and 5 chests on a straight track"; REVIEW-week-track.md). One
+# card on top of the Week view (it is the view's summary card, built again after each claim): "Week prizes · n / 10"
+# and the time to the new week, then ONE straight bar with a notch per goal, filled up to the goals claimed, and the
+# five chests of Progress.WEEKLY_LADDER sitting ON it (a little bigger along the bar, all centred on the same line),
+# each with what it holds on one line under it. A chest the ready goals will open glows and shakes softly; a paid one
+# is open with a tick. A claim fills the bar to its notch with a short glow at the head (none in battery saver).
+# Pictures already in the game (chest_closed / chest_open, the page's own); nothing drawn but the bar and the tick.
+class WeekTrack extends Control:
+	const SIZES := [34.0, 38.0, 42.0, 46.0, 52.0]   # the chests along the bar, smallest first
+	const RAIL_H := 8.0
+	const TOP := 2.0
+	const ROW_H := 18.0
+	var total := 10
+	var done_n := 0
+	var ats: Array = []
+	var states: Array = []   # "paid" | "ready" | "shut", one a chest
+	var chests: Array = []   # TextureRect, one a chest
+	var rows: Array = []     # the reward line under each chest
+	var lit := UIKit.CYAN
+	var frac := 0.0: set = _set_frac
+	var glow := 0.0: set = _set_glow
+
+	func _set_frac(v: float) -> void:
+		frac = v
+		queue_redraw()
+
+	func _set_glow(v: float) -> void:
+		glow = v
+		queue_redraw()
+
+	func cy() -> float:
+		return TOP + float(SIZES[-1]) * 0.5
+
+	func x0() -> float:
+		return 8.0
+
+	func x1() -> float:   # room on the right for the last chest's reward line
+		return size.x - 40.0
+
+	func gx(i: float) -> float:
+		return lerpf(x0(), x1(), i / float(maxi(total, 1)))
+
+	func height() -> float:
+		return TOP + float(SIZES[-1]) + 6.0 + ROW_H
+
+	func _notification(what: int) -> void:
+		if what == NOTIFICATION_RESIZED:
+			_place()
+
+	func _place() -> void:
+		for k in chests.size():
+			var c: Control = chests[k]
+			var s: float = float(SIZES[mini(k, SIZES.size() - 1)])
+			c.size = Vector2(s, s)
+			c.position = Vector2(gx(float(ats[k])) - s * 0.5, cy() - s * 0.5)
+			c.pivot_offset = Vector2(s * 0.5, s * 0.75)
+			for t in c.get_children():
+				(t as Control).position = Vector2(s - 15.0, s - 15.0)
+			var r: Control = rows[k]
+			var rw: float = r.get_combined_minimum_size().x
+			r.size = Vector2(rw, ROW_H)
+			r.position = Vector2(clampf(gx(float(ats[k])) - rw * 0.5, 0.0, maxf(size.x - rw, 0.0)), TOP + float(SIZES[-1]) + 6.0)
+
+	func _draw() -> void:
+		var a := x0()
+		var b := x1()
+		var y := cy()
+		var hh := RAIL_H * 0.5
+		draw_style_box(UIKit.pill(Color(0.1, 0.153, 0.25), int(hh), Vector2.ZERO), Rect2(a, y - hh, b - a, RAIL_H))
+		var f := clampf(frac, 0.0, 1.0)
+		if f > 0.0:
+			var w := maxf((b - a) * f, RAIL_H)
+			draw_style_box(UIKit.pill(lit, int(hh), Vector2.ZERO), Rect2(a, y - hh, w, RAIL_H))
+			if w > 8.0:   # a lit edge along the top of the fill (no flat bar)
+				draw_style_box(UIKit.pill(Color(1, 1, 1, 0.28), 1, Vector2.ZERO), Rect2(a + 3.0, y - hh + 1.0, w - 6.0, 2.0))
+		for i in range(1, total + 1):   # a notch a goal (the even ones sit under the chests)
+			var p := Vector2(gx(float(i)), y)
+			draw_circle(p, 4.0, Color(0.03, 0.05, 0.1, 0.9))
+			draw_circle(p, 2.6, Color(1, 1, 1, 0.95) if i <= done_n else Color(1, 1, 1, 0.22))
+		for k in chests.size():   # a chest the ready goals will open: a soft gold pool behind it
+			if String(states[k]) == "ready":
+				var cp := Vector2(gx(float(ats[k])), y)
+				var s: float = float(SIZES[mini(k, SIZES.size() - 1)])
+				draw_circle(cp, s * 0.78, Color(UIKit.GOLD, 0.07))
+				draw_circle(cp, s * 0.58, Color(UIKit.GOLD, 0.13))
+		if glow > 0.0:   # the head of the fill flashes as it lands on its notch
+			var hp := Vector2(a + (b - a) * f, y)
+			draw_circle(hp, 14.0, Color(lit, 0.22 * glow))
+			draw_circle(hp, 7.0, Color(1, 1, 1, 0.55 * glow))
+
+# a small green tick on a paid chest
+class Tick extends Control:
+	func _draw() -> void:
+		var c := size * 0.5
+		var r := minf(size.x, size.y) * 0.5
+		draw_circle(c, r, Color(0.03, 0.05, 0.1, 0.9))
+		draw_circle(c, r - 1.5, Color(0.44, 0.94, 0.72))
+		var k := r / 7.0
+		draw_polyline(PackedVector2Array([c + Vector2(-3.4, 0.2) * k, c + Vector2(-0.9, 2.8) * k, c + Vector2(3.6, -2.6) * k]), Color(0.05, 0.09, 0.16), 2.2, true)
+
+# a number for a narrow place: 600, 1.5k, 12k
+static func tiny_num(v: int) -> String:
+	if v >= 10000:
+		return "%dk" % int(v / 1000.0)
+	if v >= 1000:
+		return ("%dk" % int(v / 1000.0)) if v % 1000 == 0 else "%.1fk" % (v / 1000.0)
+	return str(v)
+
+# what a chest holds, on one line: small pictures and numbers, no pills (a fifth of the card is narrow)
+func _tiny_reward(reward: Dictionary, dim: bool) -> HBoxContainer:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 5)
+	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for it in reward_items(reward):
+		var one := HBoxContainer.new()
+		one.add_theme_constant_override("separation", 2)
+		one.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var txt := tiny_num(int(it[1]))
+		if it[0] != null:
+			var pic := _pic(it[0], 15.0)
+			pic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			one.add_child(pic)
+		elif it.size() > 3:
+			txt += String(it[3])
+		var col: Color = it[2]
+		var l := UIKit.title(txt, 11, col)
+		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		one.add_child(l)
+		h.add_child(one)
+	if dim:
+		h.modulate.a = 0.5
+	return h
+
+# the inside of the Week view's top card (built again after each claim: _summary / _after_claim)
+func _week_track() -> Control:
 	var ms := Progress.weekly(d)
-	var claimed := 0
+	var total := ms.size()
+	var n := Progress.weekly_claimed_n(d)
 	var ready := 0
-	var ring := Ring.new()
-	ring.custom_minimum_size = Vector2(68, 68)
-	ring.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	for m in ms:
-		ring.states.append("done" if m.claimed else ("ready" if m.done else "go"))
-		if m.claimed:
-			claimed += 1
-		elif m.done:
+		if m.done and not m.claimed:
 			ready += 1
-	var num := UIKit.title("%d/%d" % [claimed, ms.size()], 17, UIKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
-	num.set_anchors_preset(Control.PRESET_FULL_RECT)
-	num.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	ring.add_child(num)
-	var all_done: bool = claimed >= ms.size() and not ms.is_empty()
-	var row := _sum_row(ring, "Week done!" if all_done else "This week", "Any day counts.", -1.0, ready)
-	var v: VBoxContainer = row.get_child(1)
+	var paid := Progress.weekly_paid(d)
+	var all_done: bool = total > 0 and n >= total
+	var v := VBoxContainer.new()
+	v.name = "WeekLadder"
+	v.add_theme_constant_override("separation", 10)
+	# the head: "Week prizes · n / 10" and the time to the new week
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 6)
+	head.add_child(UIKit.title("Week done" if all_done else "Week prizes", 15, GREEN if all_done else UIKit.TEXT))
+	head.add_child(UIKit.title("·  %d / %d" % [mini(n, total), total], 15, GREEN if all_done else UIKit.CYAN))
+	var sp := Control.new()
+	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sp.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	head.add_child(sp)
 	var clock := UIKit.iconed(UIKit.ic("q_clock", "tab_daily"), week_reset_text(), 12, UIKit.SOFT, 16.0)
+	clock.name = "WeekClock"
 	clock.modulate.a = 0.9
-	v.add_child(clock)
+	head.add_child(clock)
 	var tm := Timer.new()
 	tm.wait_time = 30.0
 	tm.autostart = true
@@ -1071,62 +1207,77 @@ func _week_sum() -> Control:
 			if ch is Label:
 				(ch as Label).text = week_reset_text())
 	clock.add_child(tm)
-	return row
-
-# the prize ladder: one bar for the goals claimed, and a pod for each step (open once paid) with what it holds.
-# Pictures already in the game (the daily bonus's pod, chest_closed / chest_open); nothing drawn.
-func _week_ladder() -> Control:
-	var n := Progress.weekly_claimed_n(d)
-	var total := Progress.WEEKLY.size()
-	var p := PanelContainer.new()
-	p.name = "WeekLadder"
-	var sb := _card_box("go")
-	sb.set_content_margin_all(12)
-	p.add_theme_stylebox_override("panel", sb)
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 10)
-	var head := HBoxContainer.new()
-	var hl := UIKit.title("WEEK PRIZES", 12, UIKit.SOFT)
-	hl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	head.add_child(hl)
-	head.add_child(UIKit.title("%d / %d" % [mini(n, total), total], 12, UIKit.TEXT))
 	v.add_child(head)
-	v.add_child(_bar("w:ladder", float(n) / float(maxi(total, 1)), UIKit.GOLD if n >= total else UIKit.CYAN, 10.0))
-	var steps := HBoxContainer.new()
-	steps.add_theme_constant_override("separation", 8)
-	for st in Progress.WEEKLY_LADDER:
+	# the track
+	var t := WeekTrack.new()
+	t.name = "WeekTrack"
+	t.total = maxi(total, 1)
+	t.done_n = mini(n, total)
+	t.lit = UIKit.GOLD if all_done else UIKit.CYAN
+	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	t.custom_minimum_size = Vector2(0, t.height())
+	for i in Progress.WEEKLY_LADDER.size():
+		var st: Dictionary = Progress.WEEKLY_LADDER[i]
 		var at := int(st.at)
-		var paid := n >= at
-		var c := VBoxContainer.new()
-		c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		c.alignment = BoxContainer.ALIGNMENT_CENTER
-		c.add_theme_constant_override("separation", 4)
-		var pic := _pic(UIKit.ic("chest_open" if paid else "chest_closed", "ic_gift"), 40.0, false)
-		pic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		c.add_child(pic)
-		var lab := UIKit.title("Paid" if paid else "%d done" % at, 12, GREEN if paid else UIKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
-		c.add_child(lab)
-		var chips := _reward_chips(st.reward, 14.0, paid)
-		var flow := HFlowContainer.new()   # (three chips do not fit a third of the card in one line: they wrap)
-		flow.alignment = FlowContainer.ALIGNMENT_CENTER
-		flow.add_theme_constant_override("h_separation", 4)
-		flow.add_theme_constant_override("v_separation", 4)
-		flow.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		flow.modulate = chips.modulate
-		for ch in chips.get_children():
-			chips.remove_child(ch)
-			flow.add_child(ch)
-		chips.free()
-		c.add_child(flow)
-		steps.add_child(c)
-	v.add_child(steps)
-	p.add_child(v)
-	return p
+		var state := "paid" if i < paid else ("ready" if n + ready >= at else "shut")
+		t.ats.append(at)
+		t.states.append(state)
+		var pic := _pic(UIKit.ic("chest_open" if state == "paid" else "chest_closed", "ic_gift"), 0.0)
+		pic.custom_minimum_size = Vector2.ZERO
+		pic.name = "Chest%d" % at
+		if state == "paid":
+			var tick := Tick.new()
+			tick.size = Vector2(16, 16)
+			tick.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			pic.add_child(tick)
+		elif state == "ready":   # it shakes softly now and then: claim the goals to open it (an ambient loop: never in battery saver or with "Remove animations")
+			var clock_s := [0.0]
+			var shake := func(dt: float) -> void:
+				if not is_instance_valid(pic):
+					return
+				clock_s[0] = fmod(float(clock_s[0]) + dt, 1.9)
+				var u: float = float(clock_s[0]) - 1.5   # 0.4 s of shake every 1.9 s
+				pic.rotation = 0.0 if u < 0.0 else 0.085 * sin(u * 34.0) * (1.0 - u / 0.4)
+			var rest := func() -> void:
+				if is_instance_valid(pic):
+					pic.rotation = 0.0
+			Motion.ambient(pic, shake, rest)
+		t.add_child(pic)
+		t.chests.append(pic)
+		var row := _tiny_reward(st.reward, state == "paid")
+		t.add_child(row)
+		t.rows.append(row)
+	# the fill: from where it stood the last time it was seen (this session) to now, then a short glow at its head
+	var to := float(mini(n, total)) / float(maxi(total, 1))
+	var from: float = minf(float(_seen.get("w:track", to)), to)
+	_seen["w:track"] = to
+	if Perf.lite() or Motion.reduced or is_equal_approx(from, to):
+		t.frac = to
+	else:   # the fill glides on Motion's VALUE spring; as it lands, its head flashes and fades (FADE_SLOW)
+		t.frac = from
+		var flashed := [false]
+		var paint := func(x: float) -> void:
+			if not is_instance_valid(t):
+				return
+			t.frac = x
+			if not bool(flashed[0]) and x >= to - 0.004:
+				flashed[0] = true
+				t.glow = 1.0
+				Motion.to(t, "glow", 0.0, Motion.FADE_SLOW)
+		t.ready.connect(func() -> void: Motion.drive(t, &"fill", from, to, Motion.VALUE, paint))
+	v.add_child(t)
+	if ready >= 2:   # two or more goals to claim: the view's one gold button
+		var b := UIKit.gold_button("Claim all  ·  %d" % ready, 15)
+		b.custom_minimum_size = Vector2(190, 46)
+		b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		b.pressed.connect(_claim_all)
+		v.add_child(b)
+	return v
 
 func _weekly() -> void:
 	_many_ready = Progress.weekly_ready(d) >= 2
-	_summary(_week_sum)
-	_list.add_child(_week_ladder())
+	_summary(_week_track)
 	var grid := GridContainer.new()
 	grid.columns = 2
 	grid.add_theme_constant_override("h_separation", 10)
@@ -2234,6 +2385,7 @@ func _tab_hint() -> void:
 const GO := {
 	"bosses_any": "map", "bosses": "map", "best_stage": "map", "stars": "map", "planets": "map",
 	"upgrades": "gear:0", "turret_upgrades": "gear:1", "merges": "gear:3",
+	"chests": "store", "mode_fights": "modes",   # (week goals: open pods in the Store, play a fight in Modes)
 }
 
 # a hero quest's Go: his ladder counts only with HIM on duty, so he is put on duty first (saved), then the
@@ -2257,6 +2409,11 @@ func _go(stat: String) -> void:
 	var where: String = GO.get(stat, "battle")
 	if where == "map":
 		UIKit.go(self, "res://stage_map.tscn")
+	elif where == "store":
+		get_tree().root.set_meta("store_tab", 0)
+		UIKit.to_tab(self, "NavStore")
+	elif where == "modes":
+		UIKit.to_tab(self, "NavModes")
 	elif where.begins_with("gear:"):
 		get_tree().root.set_meta("gear_page", int(where.get_slice(":", 1)))
 		UIKit.to_tab(self, "NavGear")

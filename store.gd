@@ -366,6 +366,7 @@ static func chest_open_in(save: Dictionary, tier: String, how: String, rng: Rand
 	for it in items:
 		if String(it.k) != "gear" and String(it.rarity) == "common":
 			reward[it.k] = int(reward.get(it.k, 0)) + int(it.n)
+	Progress.bump_in(save, "chests")   # every pod opened, wherever (Store, Home, a prize): the weekly goal "Open 5 supply pods"
 	Progress.grant(save, reward)
 	reward["items"] = items
 	if pity:
@@ -1474,7 +1475,7 @@ func _open_many(tier: String, how: String, n: int) -> void:
 				total[k] = int(total.get(k, 0)) + int(r[k])
 	Sfx.play("buy")
 	Progress.write(d)
-	Progress.bump("chests", opened)
+	# (each open counted itself: chest_open_in, Progress.bump_in "chests")
 	if pity:
 		total["pity"] = true
 	total["items"] = all_items
@@ -1489,7 +1490,7 @@ func _open_key_chest(tier: String, how: String) -> void:
 		return
 	Sfx.play("buy")
 	Progress.write(d)
-	Progress.bump("chests")
+	# (counted in chest_open_in)
 	_chest_fx(reward, tier, 1, how)
 	_fill()
 

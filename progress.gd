@@ -169,6 +169,8 @@ static func record_run_in(d: Dictionary, run: Dictionary) -> void:
 	add.call("cards", float(run.get("cards", 0)))
 	add.call("seconds", float(run.get("seconds", 0.0)))
 	add.call("coins_total", float(run.get("coins", 0)))
+	if run.get("mode", false):   # a fight in Modes (Horde, Boss Rush, Expedition, Trials, Today's Mission, the event...): the weekly goal "Play 3 fights in Modes"
+		add.call("mode_fights", 1)
 	if run.get("won", false):
 		add.call("stages", 1)
 		if run.get("perfect", false):
@@ -183,12 +185,16 @@ static func record_run_in(d: Dictionary, run: Dictionary) -> void:
 # the save, so call it after the screen has saved its own changes.
 static func bump(key: String, n: int = 1) -> void:
 	var d := read()
+	bump_in(d, key, n)
+	write(d)
+
+# the same count in a save already in hand (a pod opening counts itself: Store.chest_open_in)
+static func bump_in(d: Dictionary, key: String, n: int = 1) -> void:
 	_roll_daily(d)   # the day's quests take their starting values BEFORE this action, as record_run does (night round 2: the first upgrades after midnight never counted)
 	_roll_weekly(d)
 	var s: Dictionary = d.get("stats", {})
 	s[key] = float(s.get(key, 0.0)) + n
 	d["stats"] = s
-	write(d)
 
 # A ROLE IN EVERY FAMILY (sweep 2026-12-02): since each planet sends its own family (StageData.family_mix), the
 # Hive's own Divers and Spitters stop coming after stage 14, so "Shoot down 10 Divers" could not move on any later
@@ -482,28 +488,44 @@ static func claim_repeat(id: String) -> Dictionary:
 	return d
 
 # ------------------------------------------------------------------ WEEKLY TRACK (LONGEVITY-MAP.md item 7)
-# Rudy 2026-12-04: "cap the daily list at about 6-8 things, and a weekly track". A few goals for the week, counted
-# from ANY day of it, so a missed day costs nothing: four good days finish them all. Each goal pays on its own claim,
-# and the number of goals claimed climbs a small ladder (WEEKLY_LADDER) that pays by itself, like the daily bonus.
+# Rudy 2026-12-04: "cap the daily list at about 6-8 things, and a weekly track". Goals for the week, counted from ANY
+# day of it, so a missed day costs nothing. Each goal pays on its own claim, and the number of goals claimed fills a
+# straight track whose chests (WEEKLY_LADDER) pay by themselves, like the daily bonus.
 # The week turns on MONDAY 00:00 UTC (the event week turns on Thursdays: events.gd week()). The Quests page shows it
 # as Daily > Week. It opens once the first boss is beaten (WEEKLY_FROM), when the goals below mean something.
-# NEW VALUE, NOTHING CUT: no daily reward was lowered to pay for it (REVIEW-fz-chores.md has the totals); every
-# number below is a dial for the big balance pass.
-# Save: "weekly": {"week": n, "base": {stat: value at the week's start}, "claimed": [ids], "paid": ladder steps paid}.
+# REBUILT 2026-12-05 (Rudy: "10 weekly goals and 5 chests on a straight track", REVIEW-week-track.md): ten goals,
+# each paying less, so the week pays about what the six did; four new goals send players round the game (pods, the
+# base, Modes, the Forge). Every number below is a dial for the big balance pass.
+# A goal with "needs" (an Unlocks id) whose page is still shut for this player is swapped for its "alt" for the
+# whole week (chosen when the week starts, so a goal never changes under a player in mid-week).
+# Save: "weekly": {"week": n, "v": 2, "ids": [the week's goal ids], "base": {stat: value at the week's start},
+#                  "claimed": [ids], "paid": chests paid}.
 const WEEKLY_FROM := 6   # stage_unlocked: stage 5 (the first boss) cleared
+const WEEKLY_PAY := {"coins": 150, "pilot_xp": 90}   # each goal (was 250 + 150 for each of six: the week's total is the same)
 const WEEKLY := [
-	{"id": "w_daily14", "text": "Finish 14 daily quests", "stat": "daily_claimed", "goal": 14, "reward": {"coins": 250, "pilot_xp": 150}},
-	{"id": "w_win12", "text": "Win 12 fights", "stat": "stages", "goal": 12, "reward": {"coins": 250, "pilot_xp": 150}},
-	{"id": "w_kill1000", "text": "Destroy 1,000 enemies", "stat": "kills", "goal": 1000, "reward": {"coins": 250, "pilot_xp": 150}},
-	{"id": "w_boss4", "text": "Defeat 4 bosses or mini-bosses", "stat": "bosses_any", "goal": 4, "reward": {"coins": 250, "pilot_xp": 150}},
-	{"id": "w_time60", "text": "Fight 60 minutes", "stat": "seconds", "goal": 3600, "reward": {"coins": 250, "pilot_xp": 150}},
-	{"id": "w_up10", "text": "Buy 10 upgrades", "stat": "upgrades", "goal": 10, "reward": {"coins": 250, "pilot_xp": 150}},
+	{"id": "w_daily14", "text": "Finish 14 daily quests", "stat": "daily_claimed", "goal": 14, "reward": WEEKLY_PAY},
+	{"id": "w_win10", "text": "Win 10 fights", "stat": "stages", "goal": 10, "reward": WEEKLY_PAY},
+	{"id": "w_kill800", "text": "Destroy 800 enemies", "stat": "kills", "goal": 800, "reward": WEEKLY_PAY},
+	{"id": "w_boss3", "text": "Defeat 3 bosses or mini-bosses", "stat": "bosses_any", "goal": 3, "reward": WEEKLY_PAY},
+	{"id": "w_time45", "text": "Fight 45 minutes", "stat": "seconds", "goal": 2700, "reward": WEEKLY_PAY},
+	{"id": "w_up8", "text": "Buy 8 upgrades", "stat": "upgrades", "goal": 8, "reward": WEEKLY_PAY},
+	{"id": "w_pods5", "text": "Open 5 supply pods", "stat": "chests", "goal": 5, "reward": WEEKLY_PAY},
+	{"id": "w_base3", "text": "Upgrade the base 3 times", "stat": "turret_upgrades", "goal": 3, "reward": WEEKLY_PAY},
+	{"id": "w_modes3", "text": "Play 3 fights in Modes", "stat": "mode_fights", "goal": 3, "reward": WEEKLY_PAY, "needs": "daily",
+		"alt": {"id": "w_stars3", "text": "Win 3 fights with 3 stars", "stat": "perfect", "goal": 3, "reward": WEEKLY_PAY}},
+	{"id": "w_forge3", "text": "Merge or craft 3 times", "stat": "merges", "goal": 3, "reward": WEEKLY_PAY, "needs": "workshop",
+		"alt": {"id": "w_cards40", "text": "Pick 40 power cards", "stat": "cards", "goal": 40, "reward": WEEKLY_PAY}},
 ]
-# the ladder: goals claimed this week -> what that step pays (once a week each)
+# the six goals of the first track were softened and renamed: a claim in an old save's week carries over (no pay twice)
+const WEEKLY_RENAMED := {"w_win12": "w_win10", "w_kill1000": "w_kill800", "w_boss4": "w_boss3", "w_time60": "w_time45", "w_up10": "w_up8"}
+# the track's chests: goals claimed this week -> what that chest pays (once a week each). The old ladder's three steps
+# sat at 2 / 4 / 6 too, so an old save's "paid" count keeps its meaning.
 const WEEKLY_LADDER := [
 	{"at": 2, "reward": {"coins": 600, "crystals": 5}},
-	{"at": 4, "reward": {"key_u": 1, "suitpatch": 2, "crystals": 5}},
-	{"at": 6, "reward": {"coins": 1500, "crystals": 10, "key_u": 1}},
+	{"at": 4, "reward": {"key_u": 1, "suitpatch": 2}},
+	{"at": 6, "reward": {"coins": 1500, "crystals": 5}},
+	{"at": 8, "reward": {"key_u": 1, "servojoint": 1}},
+	{"at": 10, "reward": {"key_e": 1, "crystals": 10}},
 ]
 
 # the week number: weeks start on Monday 00:00 UTC (day 0, 1 Jan 1970, was a Thursday: +3 puts each Monday on a multiple of 7)
@@ -517,16 +539,62 @@ static func week_left_s() -> int:
 static func weekly_open(d: Dictionary) -> bool:
 	return DevTools.on or int(d.get("stage_unlocked", 1)) >= WEEKLY_FROM
 
-# a new week: remember each goal's starting value (a clock set back does not roll, ">=", as with the daily quests)
+# every goal the week can hold (the ten and their stand-ins)
+static func weekly_defs() -> Array:
+	var out: Array = []
+	for m in WEEKLY:
+		out.append(m)
+		if (m as Dictionary).has("alt"):
+			out.append(m.alt)
+	return out
+
+static func weekly_def(id: String) -> Dictionary:
+	for m in weekly_defs():
+		if String(m.id) == id:
+			return m
+	return {}
+
+# the ten goals for this player: a goal whose page is still shut gives way to its stand-in
+static func _weekly_pick(d: Dictionary) -> Array:
+	var ids: Array = []
+	for m in WEEKLY:
+		if (m as Dictionary).has("needs") and not Unlocks.open(d, String(m.needs)):
+			ids.append(String(m.alt.id))
+		else:
+			ids.append(String(m.id))
+	return ids
+
+# a new week: remember each goal's starting value (a clock set back does not roll, ">=", as with the daily quests).
+# An old save's week (the six-goal track, no "ids") is carried over in place: renamed claims kept, the new goals
+# counted from now, the chests already paid kept paid.
 static func _roll_weekly(d: Dictionary) -> void:
 	var wk := week()
 	var w = d.get("weekly", {})
 	if typeof(w) == TYPE_DICTIONARY and (w as Dictionary).has("base") and int((w as Dictionary).get("week", -1)) >= wk:
+		if not (w as Dictionary).has("ids"):
+			_migrate_weekly(d, w)
 		return
 	var base := {}
-	for m in WEEKLY:
+	for m in weekly_defs():
 		base[m.stat] = stat(d, m.stat)
-	d["weekly"] = {"week": wk, "base": base, "claimed": [], "paid": 0}
+	d["weekly"] = {"week": wk, "v": 2, "ids": _weekly_pick(d), "base": base, "claimed": [], "paid": 0}
+
+static func _migrate_weekly(d: Dictionary, w: Dictionary) -> void:
+	var claimed: Array = []
+	for id in Array(w.get("claimed", [])):
+		var nid := String(WEEKLY_RENAMED.get(String(id), String(id)))
+		if not claimed.has(nid):
+			claimed.append(nid)
+	var base: Dictionary = w.get("base", {}) if typeof(w.get("base", {})) == TYPE_DICTIONARY else {}
+	for m in weekly_defs():
+		if not base.has(m.stat):
+			base[m.stat] = stat(d, m.stat)
+	w["claimed"] = claimed
+	w["base"] = base
+	w["ids"] = _weekly_pick(d)
+	w["paid"] = clampi(int(w.get("paid", 0)), 0, WEEKLY_LADDER.size())
+	w["v"] = 2
+	d["weekly"] = w
 
 # this week's goals: [{def, progress, done, claimed}] (empty while the track is shut)
 static func weekly(d: Dictionary) -> Array:
@@ -535,7 +603,10 @@ static func weekly(d: Dictionary) -> Array:
 	_roll_weekly(d)
 	var w: Dictionary = d.weekly
 	var out: Array = []
-	for m in WEEKLY:
+	for id in Array(w.ids):
+		var m := weekly_def(String(id))
+		if m.is_empty():
+			continue
 		var p: float = stat(d, m.stat) - float(w.base.get(m.stat, stat(d, m.stat)))
 		out.append({"def": m, "progress": p, "done": p >= float(m.goal), "claimed": Array(w.claimed).has(m.id)})
 	return out
@@ -547,7 +618,14 @@ static func weekly_claimed_n(d: Dictionary) -> int:
 		return 0
 	return Array(w.get("claimed", [])).size()
 
-# the ladder step reached by `n` claims (0 = none yet)
+# chests paid this week (the save's count; 0 once the week has turned)
+static func weekly_paid(d: Dictionary) -> int:
+	var w = d.get("weekly", {})
+	if typeof(w) != TYPE_DICTIONARY or int(w.get("week", -1)) < week():
+		return 0
+	return int(w.get("paid", 0))
+
+# the chest reached by `n` claims (0 = none yet)
 static func weekly_step(n: int) -> int:
 	var k := 0
 	for i in WEEKLY_LADDER.size():
@@ -563,7 +641,7 @@ static func weekly_ready(d: Dictionary) -> int:
 			n += 1
 	return n
 
-# claim a goal in a save in hand: pays it, and any ladder step it reaches. Returns what the LADDER paid ({} = none).
+# claim a goal in a save in hand: pays it, and any chest it reaches. Returns what the CHESTS paid ({} = none).
 static func claim_weekly_in(d: Dictionary, id: String) -> Dictionary:
 	var paid_now := {}
 	for m in weekly(d):
