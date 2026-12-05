@@ -144,6 +144,7 @@ func _initialize() -> void:
 	_check_core_tap()   # CORE TAP (LONGEVITY-MAP.md, REVIEW-fz-core.md): one tap, two timers, no drag, the twin, the theme taste
 	_check_core_tap_review()   # CORE TAP review fixes (REVIEW-fz-core.md "Fixed after review")
 	_check_fz_integrated()   # FREEZE INTEGRATION (REVIEW-fz-integrated.md): the seven branches working together
+	await _check_overnight_economy()   # OVERNIGHT ECONOMY FIXES (REVIEW-overnight-economy.md)
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
 
@@ -8349,3 +8350,81 @@ func _check_fz_integrated() -> void:
 	DevTools.on = dev0
 	print("fz integration: checked (%d failures in all so far)" % fails)
 # ==== END FREEZE INTEGRATION ====
+# ==== OVERNIGHT ECONOMY FIXES (REVIEW-overnight-economy.md, 2026-12-05) ====
+func _check_overnight_economy() -> void:
+	var keep := Progress.read()
+	var dev0: bool = DevTools.on
+	DevTools.on = false
+	var today := Progress.today()
+	# 1. the 3-star daily quest's tile says what it counts
+	var QUESTS = load("res://quests.gd")
+	var pdef := {}
+	for m in Progress.DAILY_POOL:
+		if String(m.id) == "d_perfect1":
+			pdef = m
+	var ptitle: String = QUESTS.short_title(pdef)
+	_expect(ptitle.contains("3 stars"), "economy fix: the 3-star daily quest's tile says 3 stars (%s)" % ptitle)
+	# 2. a claim across the week / day turn pays nothing and says so (no coins fly)
+	Progress.write({"stage_unlocked": 12, "hints_on": false})
+	var qp: Control = (load("res://quests.tscn") as PackedScene).instantiate()
+	root.add_child(qp)
+	await process_frame
+	Progress.write({"stage_unlocked": 12, "hints_on": false, "coins": 0, "stats": {"kills": 5000.0},
+		"weekly": {"week": Progress.week() - 1, "base": {"kills": 0.0}, "claimed": [], "paid": 0}})
+	var wpaid: bool = qp.call("_claim_week_goal", "w_kill1000")
+	_expect(not wpaid and int(Progress.read().get("coins", 0)) == 0, "economy fix: a week goal claimed after Monday 00:00 UTC says it paid nothing")
+	Progress.write({"stage_unlocked": 12, "hints_on": false, "coins": 0, "stats": {"kills": 5000.0},
+		"weekly": {"week": Progress.week(), "base": {"kills": 0.0}, "claimed": [], "paid": 0}})
+	wpaid = qp.call("_claim_week_goal", "w_kill1000")
+	_expect(wpaid and int(Progress.read().get("coins", 0)) > 0, "economy fix: a week goal claimed in its week pays and says so")
+	Progress.write({"stage_unlocked": 12, "hints_on": false, "coins": 0, "stats": {"perfect": 1.0},
+		"daily": {"day": today - 1, "ids": ["d_perfect1"], "base": {"perfect": 0.0}, "claimed": []}})
+	var dpaid: bool = qp.call("_claim_daily_q", "d_perfect1")
+	_expect(not dpaid and int(Progress.read().get("coins", 0)) == 0, "economy fix: a daily quest claimed after midnight UTC says it paid nothing")
+	var qsrc := FileAccess.get_file_as_string("res://quests.gd")
+	_expect(qsrc.contains("\tif paid:\n\t\t_pay_fx(card, got)"), "economy fix: the claim flies coins only when it paid")
+	qp.queue_free()
+	await process_frame
+	# 3. the beacon and Forge daily limits hold when the phone clock is set back
+	var bst := Beacons.state({"beacon": {"day": today + 1, "b1": Beacons.DAY_ONE, "b10": Beacons.DAY_TEN}})
+	_expect(int(bst.b1) == Beacons.DAY_ONE and int(bst.b10) == Beacons.DAY_TEN and int(bst.day) == today + 1, "economy fix: a clock set back keeps the beacon day's counts (%s)" % str(bst))
+	_expect(int(Beacons.state({"beacon": {"day": today - 1, "b1": 4, "b10": 1}}).b1) == 0, "economy fix: a new day still resets the beacon counts")
+	var rcp := Materials.recipe("barrel")
+	_expect(not rcp.is_empty() and Materials.daily_left({"forge_daily": {"day": today + 1, "barrel": int(rcp.get("daily", 0))}}, rcp) == 0, "economy fix: a clock set back keeps the Forge's day count")
+	# 4. the summary's crystal OPEN ANOTHER / OPEN 10 MORE asks first, as the bay's buttons do
+	var ssrc := FileAccess.get_file_as_string("res://store.gd")
+	var ba := ssrc.substr(ssrc.find("func _beacon_again("), 300)
+	var pa := ssrc.substr(ssrc.find("func _pod_again_crystals("), 400)
+	_expect(ssrc.contains("\"call\": _beacon_again.bind(kind, n, again_how)") and ba.contains("_spend_ok(") and ssrc.contains("_pod_again_crystals.bind(tier, n, price)") and pa.contains("_spend_ok("), "economy fix: a crystal opening's 'again' asks once from 100 crystals")
+	# 5. the Store tab's dot for a 30-day prize put off with Later
+	var STORE = load("res://store.gd")
+	var msv := {"stage_unlocked": 27, "attend": {"day": 3, "last": today}, "month": {"n": 2, "owed": [30]}, "store_free": {"chest_u": int(STORE.now_s())}}
+	var mdots: Array = STORE.tab_dot_list(msv)
+	_expect(bool(mdots[0]), "economy fix: a waiting 30-day prize lights the Store tab (%s)" % str(mdots))
+	# 6 + 7. the Gifts drawer offers a prize owed from the last round; a new UTC day refills the open Store
+	Progress.write({"stage_unlocked": 27, "selected_stage": 26, "coins": 5000, "crystals": 500, "hints_on": false, "tips": ["calendar"],
+		"attend": {"day": 1, "last": today - 1}, "month": {"n": 30, "owed": [30]}, "store_free": {"chest_u": int(STORE.now_s())}})
+	var st: Control = (load("res://store.tscn") as PackedScene).instantiate()
+	root.add_child(st)
+	await process_frame
+	await process_frame
+	st.call("_gifts_drawer")
+	await process_frame
+	var gd := st.find_child("GiftsDrawer", true, false)
+	_expect(gd != null and gd.find_child("MonthPrize30", true, false) != null, "economy fix: the Gifts drawer can claim day 30's prize owed from the last round")
+	if gd != null:
+		UIKit.close_sheet(gd as Control)
+	_expect(st.find_child("DayWatch", true, false) is Timer, "economy fix: the Store watches for a new UTC day")
+	var pg: VBoxContainer = st.get("_page")   # (the tab open now: a link left by an earlier check may open another)
+	var first0: Node = pg.get_child(0) if pg != null and pg.get_child_count() > 0 else null
+	var had_first: bool = first0 != null
+	st.set("_day_seen", today - 1)
+	st.call("_day_check")
+	await process_frame
+	_expect(int(st.get("_day_seen")) == today and had_first and (not is_instance_valid(first0) or first0.is_queued_for_deletion() or first0.get_parent() != pg), "economy fix: a new UTC day refills the open Store page (tab %s, first %s)" % [str(st.get("tab")), str(had_first)])
+	st.queue_free()
+	await process_frame
+	DevTools.on = dev0
+	Progress.write(keep)
+	print("overnight economy: checked (%d failures in all so far)" % fails)
+# ==== END OVERNIGHT ECONOMY FIXES ====

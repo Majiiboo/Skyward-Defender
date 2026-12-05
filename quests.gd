@@ -580,7 +580,7 @@ static func stat_pic(stat: String, _goal: float = 0.0) -> Texture2D:
 
 # short names (four words at most) where the rule's own text is long
 const SHORT := {
-	"d_perfect1": "Win untouched", "d_time10": "Fight 10 minutes", "d_boss1": "Beat a boss", "d_turret1": "Upgrade the base",
+	"d_perfect1": "Win with 3 stars", "d_time10": "Fight 10 minutes", "d_boss1": "Beat a boss", "d_turret1": "Upgrade the base",
 	"d_merge1": "Merge parts", "d_divers10": "Down 10 Divers", "d_cards8": "Pick 8 cards", "d_spitters15": "Destroy 15 Spitters",
 	"c_planet1": "Finish Hive World", "c_planet2": "Finish Scrap Belt", "c_planet3": "Finish Magma World",
 	"c_level5": "Pilot level 5", "c_level10": "Pilot level 10",
@@ -596,13 +596,13 @@ static func count_text(stat: String, progress: float, goal: float) -> String:
 
 # The task dictionaries the cards are built from:
 #   {key, title, tex, progress, goal, reward, state "go" | "ready" | "done", stat, badge, claim, fresh}
-# claim = does the save work, returns nothing; fresh = the same task read again after the claim.
+# claim = does the save work and returns whether it paid (bool); fresh = the same task read again after the claim.
 func _daily_task(id: String) -> Dictionary:
 	for m in Progress.daily(d):
 		if String(m.def.id) == id:
 			return {"key": "d:" + id, "title": short_title(m.def), "tex": stat_pic(String(m.def.stat), float(m.def.goal)), "progress": float(m.progress), "goal": float(m.def.goal),
 				"reward": m.def.reward, "state": "done" if m.claimed else ("ready" if m.done else "go"), "stat": String(m.def.stat), "badge": "",
-				"claim": func(): d = Progress.claim_daily(id), "fresh": func() -> Dictionary: return _daily_task(id)}
+				"claim": _claim_daily_q.bind(id), "fresh": func() -> Dictionary: return _daily_task(id)}
 	return {}
 
 func _career_task(id: String) -> Dictionary:
@@ -610,7 +610,7 @@ func _career_task(id: String) -> Dictionary:
 		if String(m.def.id) == id:
 			return {"key": "c:" + id, "title": short_title(m.def), "tex": stat_pic(String(m.def.stat), float(m.def.goal)), "progress": float(m.progress), "goal": float(m.def.goal),
 				"reward": m.def.reward, "state": "done" if m.claimed else ("ready" if m.done else "go"), "stat": String(m.def.stat), "badge": "",
-				"claim": func(): d = Progress.claim_career(id), "fresh": func() -> Dictionary: return _career_task(id)}
+				"claim": _claim_career_q.bind(id), "fresh": func() -> Dictionary: return _career_task(id)}
 	return {}
 
 func _repeat_task(id: String) -> Dictionary:
@@ -618,8 +618,26 @@ func _repeat_task(id: String) -> Dictionary:
 		if String(m.def.id) == id:
 			return {"key": "r:%s:%d" % [id, int(m.lv)], "title": String(m.text), "tex": stat_pic(String(m.def.stat), float(m.goal)), "progress": float(m.progress), "goal": float(m.goal),
 				"reward": m.reward, "state": "ready" if m.done else "go", "stat": String(m.def.stat), "badge": "Lv.%d" % int(m.lv),
-				"claim": func(): d = Progress.claim_repeat(id), "fresh": func() -> Dictionary: return _repeat_task(id)}
+				"claim": _claim_repeat_q.bind(id, int(m.lv)), "fresh": func() -> Dictionary: return _repeat_task(id)}
 	return {}
+
+# the claims: each does the save work and says whether it PAID (false when the day or week rolled over between the
+# page being built and the tap: the task is then a fresh, un-done one, and nothing may fly to the wallet)
+func _claim_daily_q(id: String) -> bool:
+	d = Progress.claim_daily(id)
+	var dl = d.get("daily", {})
+	return typeof(dl) == TYPE_DICTIONARY and Array((dl as Dictionary).get("claimed", [])).has(id)
+
+func _claim_career_q(id: String) -> bool:
+	d = Progress.claim_career(id)
+	return Array(d.get("career_claimed", [])).has(id)
+
+func _claim_repeat_q(id: String, lv0: int) -> bool:
+	d = Progress.claim_repeat(id)
+	for m in Progress.repeat(d):
+		if String(m.def.id) == id:
+			return int(m.lv) > lv0
+	return false
 
 # press Claim on a task card: pay, fly, and the card settles where it is
 func _claim_task(card: Control, t: Dictionary, tile: bool) -> void:
@@ -628,7 +646,8 @@ func _claim_task(card: Control, t: Dictionary, tile: bool) -> void:
 	card.remove_meta("claim")
 	var dn0 := _daily_n(d, "claimed")
 	var claim: Callable = t.claim
-	claim.call()
+	var r: Variant = claim.call()
+	var paid: bool = typeof(r) == TYPE_BOOL and bool(r)   # false: the day / week turned since the page was built, nothing paid
 	var got: Dictionary = (t.reward as Dictionary).duplicate()
 	if String(t.key).begins_with("d:"):   # the third daily claim also pays the day's Keycard, the last one the all-done prize (Progress.claim_daily): a reward card says so, and the bonus tile wakes
 		var dn := _daily_n(d, "claimed")
@@ -647,7 +666,8 @@ func _claim_task(card: Control, t: Dictionary, tile: bool) -> void:
 		var wl := _list.find_child("WeekLadder", true, false)
 		if wl != null:
 			_swap(wl, _week_ladder())
-	_pay_fx(card, got)
+	if paid:
+		_pay_fx(card, got)
 	var fresh: Callable = t.fresh
 	var t2: Dictionary = fresh.call()
 	if not t2.is_empty():
@@ -1006,8 +1026,9 @@ func _weekly_task(id: String) -> Dictionary:
 				"claim": _claim_week_goal.bind(id), "fresh": func() -> Dictionary: return _weekly_task(id)}
 	return {}
 
-# a week goal's claim (the save work only; _claim_task does the rest)
-func _claim_week_goal(id: String) -> void:
+# a week goal's claim (the save work only; _claim_task does the rest). Returns whether the goal paid: a week that
+# turned (Monday 00:00 UTC) between the page being built and the tap pays nothing, and nothing may fly.
+func _claim_week_goal(id: String) -> bool:
 	var s := Progress.read()
 	var paid := Progress.claim_weekly_in(s, id)
 	Progress.write(s)
@@ -1015,6 +1036,8 @@ func _claim_week_goal(id: String) -> void:
 	if not paid.is_empty():   # a ladder step paid: its reward card comes once the claims have landed
 		_bonus_due = Rewards.sum([_bonus_due, paid])
 		_bonus_week = true
+	var w = s.get("weekly", {})
+	return typeof(w) == TYPE_DICTIONARY and Array((w as Dictionary).get("claimed", [])).has(id)
 
 # the week's summary: a ring of the goals (as the day's), "This week", the reset clock, "Claim all" when 2+ are ready
 func _week_sum() -> Control:
