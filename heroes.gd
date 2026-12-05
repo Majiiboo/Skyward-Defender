@@ -77,7 +77,9 @@ const PASSIVES := {
 	"cinder":  {"stat": "blast",     "base": 0.15, "text": "Blasts reach +%d%% further"},
 	"tusk":    {"stat": "brawl",     "base": 0.12, "text": "Close enemies take +%d%% damage"},
 	"prism":   {"stat": "facet",     "base": 0.12, "text": "Slowed, burning or dazzled enemies take +%d%%"},
-	# TODO wave 1, builder B: "arc", "solstice", "berg"
+	"arc":     {"stat": "shock",     "base": 0.15, "text": "His lightning slows what it jumps to %d%%"},
+	"solstice": {"stat": "motes",    "base": 0.20, "text": "Her motes hit +%d%% harder"},
+	"berg":    {"stat": "aura",      "base": 0.15, "text": "Enemies in his frost aura slowed %d%%"},
 }
 const ORDINAL := {2: "2nd", 3: "3rd", 4: "4th", 5: "5th"}
 # HERO ABILITIES (2026-11-10): one big move each on a cooldown (battle _use_ability, the button
@@ -100,13 +102,15 @@ const ABILITIES := {
 	"cinder":  {"name": "Carpet Bomb",  "text": "A string of firebombs across the sky", "stats": ["8 bombs, 3x a shot's damage each", "Sets them burning for 3 s"]},
 	"tusk":    {"name": "Tusk Charge",  "text": "An icy shoulder-barge up his lane", "stats": ["Knocks enemies back, stuns 1 s", "4x a shot's damage each"]},
 	"prism":   {"name": "Kaleidoscope", "text": "Every hit splits into a fan of light", "stats": ["5 s: every hit splits into 3", "Splits dazzle what they hit"]},
-	# TODO wave 1, builder B: "arc", "solstice", "berg"
+	"arc":     {"name": "Storm Net",    "text": "A net of lightning holds the nearest enemies", "stats": ["The 10 nearest held 2 s (a boss slowed)", "5x a shot's damage each"]},
+	"solstice": {"name": "Constellation", "text": "Every mote at once, firing twice as fast", "stats": ["6 s: all her motes, twice as fast"]},
+	"berg":    {"name": "Glacier",      "text": "His aura doubles and turns shots to ice", "stats": ["5 s: the aura twice as wide", "Enemy shots in it shatter"]},
 }
 const ABILITY_CD := 40.0
 const ABILITY_FLOOR := 0.5   # = battle.gd ABILITY_FLOOR (the base and the Lab at most halve the wait)
 # the abilities that strike at once (no Volley-like run on battle.gd _ult_live): Long Burst (hero_chips.gd) makes
 # theirs hit harder and their effects (freeze, burn, mark, stun, cloud, storm) last longer instead
-const INSTANT_ABILITY := ["sparks", "frost", "nyx", "ember", "gizmo", "tundra", "inkwell", "blaze", "cinder", "tusk"]
+const INSTANT_ABILITY := ["sparks", "frost", "nyx", "ember", "gizmo", "tundra", "inkwell", "blaze", "cinder", "tusk", "arc"]
 
 static func timed_ability(id: String) -> bool:
 	return not INSTANT_ABILITY.has(id)
@@ -259,19 +263,19 @@ const ROSTER := {
 		"weapon": "ion_weapon", "passive": "Hurt enemies take more", "look": "prism", "color": Color(0.78, 0.86, 1.0),
 		"cost": {}, "crystals": 0, "build": {"scale": 0.9, "speed": 1.1, "tough": 0.85},
 		"blurb": "Every beam that goes in comes out as three."},
-	# TODO wave 1, builder B: Arc, Solstice and Berg have their roster entry and menu pictures; their kit (passive,
-	# ability, weapon, cards, quests, signature, Specialty) is not built. Add each to KIT_DONE when it is.
+	# (builder B, 2026-12-05: Arc's chain lightning, Solstice's motes, Berg's frost aura; battle.gd "WAVE 1, B")
 	"arc":    {"name": "Arc", "title": "Eel knight", "element": "scavenger", "rarity": 3, "role": "Controller",
-		"weapon": "scavenger_weapon", "passive": "", "look": "arc", "color": Color(0.45, 0.85, 1.0),
+		"weapon": "scavenger_weapon", "passive": "Lightning slows", "look": "arc", "color": Color(0.45, 0.85, 1.0),
 		"cost": {}, "crystals": 0, "build": {"scale": 0.95, "speed": 1.05, "tough": 0.95},
 		"blurb": "Lightning never strikes just once."},
 	"solstice": {"name": "Solstice", "title": "Nebula star-moth spirit", "element": "scavenger", "rarity": 4, "role": "Summoner",
-		"weapon": "scavenger_weapon", "passive": "", "look": "solstice", "color": Color(0.72, 0.62, 1.0),
+		"weapon": "scavenger_weapon", "passive": "Motes hit harder", "look": "solstice", "color": Color(0.72, 0.62, 1.0),
 		"cost": {}, "crystals": 0, "build": {"scale": 0.9, "speed": 1.1, "tough": 0.85},
 		"blurb": "Where she flies, small stars follow."},
+	# (Berg is a tank by his AURA, not by more health: less tough than Tundra, who also takes 15% less)
 	"berg":   {"name": "Berg", "title": "The Walking Glacier", "element": "frost", "rarity": 5, "role": "Tank",
-		"weapon": "frost_weapon", "passive": "", "look": "berg", "color": Color(0.55, 0.8, 1.0),
-		"cost": {}, "crystals": 0, "build": {"scale": 1.25, "speed": 0.8, "tough": 1.4},
+		"weapon": "frost_weapon", "passive": "Frost aura slows", "look": "berg", "color": Color(0.55, 0.8, 1.0),
+		"cost": {}, "crystals": 0, "build": {"scale": 1.25, "speed": 0.8, "tough": 1.35},
 		"blurb": "Older than the ice on his back. Just as patient."},
 }
 const ORDER := ["rook", "sparks", "frost", "hollow", "nyx", "ember", "orbit", "gizmo", "tundra", "inkwell", "mirage", "blaze"]
@@ -284,7 +288,7 @@ const SECOND := ["orbit", "gizmo", "tundra", "inkwell", "mirage", "blaze"]
 # figure), so a player's save, and Rudy's, never meets him. KIT_DONE = the ones whose fight kit is built; a hero not
 # in it is never shown, even in dev mode (builder B adds Arc, Solstice and Berg as each is done).
 const WAVE1 := ["cinder", "tusk", "prism", "arc", "solstice", "berg"]
-const KIT_DONE := ["cinder", "tusk", "prism"]
+const KIT_DONE := ["cinder", "tusk", "prism", "arc", "solstice", "berg"]
 
 static func is_new(id: String) -> bool:
 	return WAVE1.has(id)
@@ -429,6 +433,9 @@ const VETERAN_CHIP := {
 	"cinder": "fire",    # the bomber's bombs burn
 	"tusk": "stun",      # a barge that stuns
 	"prism": "split",    # light that splits
+	"arc": "stun",       # the controller holds them
+	"solstice": "arc",   # her sparks jump on
+	"berg": "guard",     # the old tank minds the base
 }
 
 static func veteran_chip(id: String) -> String:
@@ -1088,6 +1095,9 @@ static func _apply_passive(st: Dictionary, id: String, star: int, share: float) 
 		"cinder": st["blast"] = float(st.get("blast", 0.0)) + 0.15 * pm
 		"tusk": st["brawl"] = float(st.get("brawl", 0.0)) + 0.12 * pm
 		"prism": st["facet"] = float(st.get("facet", 0.0)) + 0.12 * pm
+		"arc": st["shock"] = float(st.get("shock", 0.0)) + 0.15 * pm
+		"solstice": st["motes"] = float(st.get("motes", 0.0)) + 0.20 * pm
+		"berg": st["aura"] = float(st.get("aura", 0.0)) + 0.15 * pm
 
 # THE WINGMATE IS SWITCHED OFF (Rudy 2026-11-25: "I don't want to put that in now ... save it as a thing
 # that maybe later we can implement"). Everything about it is kept: the save key hero.wing, the half-strength
@@ -1179,6 +1189,15 @@ const ABILITY_UPS := {
 	"prism":  [{"name": "Long Glare",    "text": "Kaleidoscope lasts 7 seconds"},
 			   {"name": "Bright Light",  "text": "Shots hit 30% harder while it lasts"},
 			   {"name": "Full Spectrum", "text": "Every hit splits into 5"}],
+	"arc":    [{"name": "Wide Net",      "text": "Storm Net catches 14 enemies"},
+			   {"name": "Live Wire",     "text": "Storm Net hits twice as hard"},
+			   {"name": "Lockdown",      "text": "Enemies are held 3.5 seconds"}],
+	"solstice": [{"name": "Long Night",  "text": "Constellation lasts 8 seconds"},
+			   {"name": "Bright Stars",  "text": "Motes hit twice as hard while it lasts"},
+			   {"name": "Supernova",     "text": "At the end each mote bursts on an enemy"}],
+	"berg":   [{"name": "Long Winter",   "text": "Glacier lasts 7 seconds"},
+			   {"name": "Flash Freeze",  "text": "Enemies in the aura freeze 2 s as it starts"},
+			   {"name": "Calving",       "text": "At the end the ice bursts on all in it"}],
 }
 
 
@@ -1218,6 +1237,22 @@ static func ability_stats(id: String, ups: int) -> Array:
 			return ["Knocks enemies back, %s" % ("frozen 2 s" if ups >= 3 else "stuns 1 s"), "%dx a shot's damage each" % (8 if u2 else 4)]
 		"prism":
 			return ["%d s: every hit splits into %d" % [7 if u1 else 5, 5 if ups >= 3 else 3], "Splits dazzle what they hit"]
+		"arc":
+			return ["The %d nearest held %s s (a boss slowed)" % [14 if u1 else 10, "3.5" if ups >= 3 else "2"], "%dx a shot's damage each" % (10 if u2 else 5)]
+		"solstice":
+			var sl: Array = ["%d s: all her motes, twice as fast" % (8 if u1 else 6)]
+			if u2:
+				sl.append("Motes hit twice as hard")
+			if ups >= 3:
+				sl.append("At the end each mote bursts")
+			return sl
+		"berg":
+			var bl: Array = ["%d s: the aura twice as wide" % (7 if u1 else 5), "Enemy shots in it shatter"]
+			if u2:
+				bl.append("Enemies in it freeze 2 s as it starts")
+			if ups >= 3:
+				bl.append("At the end it bursts: 5x a shot")
+			return bl
 	return Array(ABILITIES.get(id, {}).get("stats", []))
 static func ability_ups(h: Dictionary, id: String) -> int:
 	var a = h.get("ability", {})

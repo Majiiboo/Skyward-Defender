@@ -147,6 +147,14 @@ const HERO := {
 		"words": {"pellet": "Ice slugs", "ball": "Snow slugs", "stream": "Cold spray", "boulder": "Ice block"}},
 	"prism": {"kind": "facet", "stream_fx": "ramp", "look": "", "shapes": {"main": "pellet"}, "trick": ["Split", "Twin beams; every 3rd splits"],
 		"words": {"pellet": "Splitting beams", "ball": "Twin beams", "stream": "Crystal beam", "boulder": "Crystal orb"}},
+	# (builder B) "coil" = Arc's lightning darts (they jump on: battle.gd _hk_chain); "star" = Solstice's star sparks
+	# (they wake her motes); "spike" = Berg's ice spikes (they run through the line and chill)
+	"arc": {"kind": "coil", "stream_fx": "arc", "look": "", "shapes": {"main": "pellet"}, "trick": ["Fork", "Twin darts; every 3rd jumps on"],
+		"words": {"pellet": "Chain lightning", "ball": "Twin darts", "stream": "Crackling coil", "boulder": "Storm ball"}},
+	"solstice": {"kind": "star", "stream_fx": "arc", "look": "", "trick": ["Wake", "Twin stars; every 3rd wakes a mote"],
+		"words": {"pellet": "Star sparks", "ball": "Twin stars", "stream": "Starlight", "boulder": "Falling star"}},
+	"berg": {"kind": "spike", "stream_fx": "slow", "look": "", "trick": ["Rime", "Twin shards; every 3rd chills"],
+		"words": {"pellet": "Ice shards", "ball": "Frost shards", "stream": "Cold breath", "boulder": "Ice spikes"}},
 }
 
 static func is_hero(key: String) -> bool:
@@ -194,6 +202,9 @@ const HERO_STYLE := {
 	"cinder": {"heavy": ["Firebomb", "Lobbed over the front line; it bursts where it lands", "Arcs over", "Blast"]},
 	"tusk": {"sidearm": ["Ice slug", "A blunt slug, short reach; up close it hits far harder. Every 5th shoves its enemy back", "Short range", "Close = strong"]},
 	"prism": {"main": ["Refraction", "A quick beam that splits into two where it strikes", "Fast", "Splits"]},
+	"arc": {"main": ["Chain bolt", "A bolt that jumps on to two more enemies; what it jumps to slows", "Jumps 2", "Slows"]},
+	"solstice": {"sidearm": ["Star spark", "A small spark; every 5th wakes a mote that fights beside her (3 at most)", "Motes", "Summons"]},
+	"berg": {"heavy": ["Ice spike", "A heavy spike that runs through two enemies and chills them", "Pierces 2", "Chills"]},
 }
 
 # {style, text} of a class for a hero key ({} for an element: the page uses the class's own line)
@@ -563,6 +574,34 @@ static func _draw_hero_kind(c: CanvasItem, sh: String, k: String, core: Color, g
 			c.draw_line(Vector2(-L * 1.0, 0), Vector2(L * 0.4, 0), Color(glow, 0.6), W * 1.4)
 			c.draw_line(Vector2(-L * 0.6, 0), Vector2(L * 0.4, 0), core, W * 0.5)
 			c.draw_colored_polygon(PackedVector2Array([Vector2(L * 0.75, 0), Vector2(L * 0.38, -W * 1.3), Vector2(L * 0.2, 0), Vector2(L * 0.38, W * 1.3)]), Color(core, 0.95))
+			return true
+		# BUILDER B STAND-INS (2026-12-05), until Luna paints them (fx/shots/<hero>_<piece>.png replaces each)
+		"coil":   # Arc: a short jagged dart of lightning, a white-hot head
+			var L := (20.0 if sh == "pellet" else 15.0) * big
+			var j := 3.2 * big
+			var ph := floorf(t * 24.0) + float(seed)   # it re-forks 24 times a second
+			var pts := PackedVector2Array([Vector2(-L * 1.5, 0), Vector2(-L * 0.9, sin(ph * 1.7) * j), Vector2(-L * 0.35, -sin(ph * 2.3) * j), Vector2(L * 0.2, sin(ph * 3.1) * j * 0.6), Vector2(L * 0.55, 0)])
+			c.draw_polyline(pts, Color(glow, 0.45), 4.2 * big)
+			c.draw_polyline(pts, Color(core, 0.95), 1.4 * big)
+			c.draw_circle(Vector2(L * 0.55, 0), 3.4 * big, Color(glow, 0.5))
+			c.draw_circle(Vector2(L * 0.55, 0), 1.8 * big, core)
+			return true
+		"star":   # Solstice: a small four-point star that turns, a soft trail of starlight
+			var R := (6.0 if sh == "pellet" else 7.5) * big
+			var rot := t * 7.0 + float(seed)
+			c.draw_line(Vector2(-R * 3.2, 0), Vector2(-R * 0.6, 0), Color(glow, 0.3), R * 0.7)
+			c.draw_circle(Vector2.ZERO, R * 1.5, Color(glow, 0.18))
+			c.draw_colored_polygon(_ngon(8, R, rot, R * 0.32), Color(glow.lerp(core, 0.5), 0.95))
+			c.draw_circle(Vector2.ZERO, R * 0.3, core)
+			return true
+		"spike":  # Berg: a long ice spike, a pale edge down one side, frost puffs behind it
+			var L := (22.0 if sh == "boulder" else 15.0) * big
+			var W := (7.5 if sh == "boulder" else 4.5) * big
+			for i in 3:
+				c.draw_circle(Vector2(-L * (0.9 + 0.4 * i), sin(t * 9.0 + seed + i) * W * 0.4), W * (0.5 - 0.12 * i), Color(core, 0.35 - 0.1 * i))
+			c.draw_circle(Vector2.ZERO, W * 1.6, Color(glow, 0.14))
+			c.draw_colored_polygon(PackedVector2Array([Vector2(L, 0), Vector2(L * 0.1, -W), Vector2(-L * 0.6, -W * 0.55), Vector2(-L * 0.6, W * 0.55), Vector2(L * 0.1, W)]), Color(glow.lerp(core, 0.3), 0.92))
+			c.draw_line(Vector2(-L * 0.5, -W * 0.35), Vector2(L * 0.85, -W * 0.05), Color(core, 0.95), 1.6 * big)
 			return true
 	return false
 

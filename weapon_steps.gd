@@ -73,6 +73,29 @@ const STEPS_BY_HERO := {
 		{"form": 3},
 		{"name": "Clear crystal", "text": "Crit chance +3%", "fx": {"crit": 0.03}},
 	]},
+	# builder B: Arc's "main" is a chain bolt (no stream); Solstice's sidearm has no charged shot (it wakes motes);
+	# Berg's launcher throws a spike with no blast (his aura is his area)
+	"arc": {"main": [
+		{"name": "Long coil", "text": "Reaches 10% further", "fx": {"range_x": 1.1}},
+		{"form": 2},
+		{"name": "Hot wire", "text": "Jumps hit 15% harder", "fx": {"chain_dmg": 0.15}},
+		{"form": 3},
+		{"name": "Live coil", "text": "Crit chance +3%", "fx": {"crit": 0.03}},
+	]},
+	"solstice": {"sidearm": [
+		{"name": "Bright wand", "text": "Crit chance +3%", "fx": {"crit": 0.03}},
+		{"form": 2},
+		{"name": "Kindled motes", "text": "Motes hit 15% harder", "fx": {"mote_dmg": 0.15}},
+		{"form": 3},
+		{"name": "Kill spark", "text": "Crits hit 20% harder", "fx": {"crit_dmg": 0.2}},
+	]},
+	"berg": {"heavy": [
+		{"name": "Cold core", "text": "The aura reaches 10% further", "fx": {"aura_add": 0.1}},
+		{"form": 2},
+		{"name": "Quick loader", "text": "Fire rate +10%", "fx": {"rate": 0.1}},
+		{"form": 3},
+		{"name": "Packed ice", "text": "Attack +10%", "fx": {"atk": 0.1}},
+	]},
 }
 
 # the five steps before the capstone, for this class and hero key
@@ -165,6 +188,9 @@ const CAPSTONE := {
 	"cinder": {"heavy": {"name": "Cluster", "text": "Each bomb throws three bomblets where it lands", "fx": {"bomblets": 3}}},
 	"tusk": {"sidearm": {"name": "Cold kick", "text": "A charged slug freezes its enemy for a moment", "fx": {"slug_freeze": 0.8}}},
 	"prism": {"main": {"name": "Prismatic", "text": "A split that strikes splits once more", "fx": {"refract_deep": 1}}},
+	"arc": {"main": {"name": "Static hold", "text": "Every jump stops its enemy for a moment", "fx": {"chain_stun": 0.3}}},
+	"solstice": {"sidearm": {"name": "Bright swarm", "text": "Motes fire 25% faster", "fx": {"mote_rate": 0.25}}},
+	"berg": {"heavy": {"name": "Deep winter", "text": "The frost aura reaches a third further", "fx": {"aura_add": 0.33}}},
 }
 const PEAK := {"name": "Peak", "text": "Attack +12%", "fx": {"atk": 0.12}}   # an element with no capstone yet
 
@@ -283,6 +309,21 @@ const FORMS_BY_ELEMENT := {
 			{"name": "Sharp facets", "text": "Splits hit harder", "mods": {"refract_dmg": 0.5}},
 			{"name": "Third ray", "text": "The beam splits into three", "mods": {"refract_dmg": 0.5, "refract": 3}}],
 	},
+	"arc": {
+		"main": [
+			{"name": "Long arc", "text": "Lightning jumps 30% further", "mods": {"chain_r": 195.0}},
+			{"name": "Fork", "text": "A bolt jumps on to three enemies", "mods": {"chain_r": 195.0, "chain": 3}}],
+	},
+	"solstice": {
+		"sidearm": [
+			{"name": "Long-lived", "text": "Motes last half again as long", "mods": {"mote_life": 12.0}},
+			{"name": "Quick wake", "text": "Every 4th shot wakes a mote", "mods": {"mote_life": 12.0, "mote_every": 4}}],
+	},
+	"berg": {
+		"heavy": [
+			{"name": "Long spike", "text": "A spike runs through one more enemy", "mods": {"pierce1": 3}},
+			{"name": "Rime spike", "text": "Spikes freeze what they run through for a moment", "mods": {"pierce1": 3, "spike_freeze": 0.4}}],
+	},
 }
 
 # {name, text, mods} of shape `f` (2 or 3) of a weapon item for a hero's element
@@ -319,6 +360,7 @@ static var BUILD_UP := {
 	# wave 1 (2026-12-05; not measured yet): the two whose trick does little on one big target, like the four above
 	"cinder": {"heavy": {"ramp_hit": 0.04, "ramp_max": 16, "ramp_hold": 1.6}},    # the bomb: as Hollow's shell (its blast is for crowds)
 	"prism": {"main": {"ramp_hit": 0.03, "ramp_max": 20, "ramp_hold": 1.0}},     # the beam: splits find nothing round a lone boss
+	"arc": {"main": {"ramp_hit": 0.03, "ramp_max": 20, "ramp_hold": 1.0}},       # the chain bolt: nothing to jump to round a lone boss (builder B)
 }
 
 # what battle lays over the weapon's row for its shape (weapon kind `wk`, e.g. "frost_rifle")
@@ -369,7 +411,8 @@ static func bonus(cls: String, element: String, lv: int, with_cap: bool = true) 
 		# the second six (keyed by the hero)
 		"trick_all": 0, "focus_add": 0, "charge_coin": 0, "rico_add": 0, "coin_x": 0.0, "shrap_add": 0, "pin_add": 0.0, "ring_add": 0, "puddle_add": 0.0,
 		"coat_add": 0.0, "pool_add": 0.0, "charged_wisps": 0, "ghost_add": 0.0, "wisp_add": 0, "claw_add": 0, "haze_add": 0.0, "sun_r_add": 0.0, "sure_every": 0,
-		"bomblets": 0, "slug_freeze": 0.0, "refract_deep": 0}   # (wave 1)
+		"bomblets": 0, "slug_freeze": 0.0, "refract_deep": 0,   # (wave 1)
+		"chain_dmg": 0.0, "chain_stun": 0.0, "mote_dmg": 0.0, "mote_rate": 0.0, "aura_add": 0.0}   # (wave 1, builder B)
 	if not STEPS.has(cls):
 		return out
 	for i in count(lv):

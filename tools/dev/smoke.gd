@@ -4462,7 +4462,7 @@ func _check_mastery() -> void:
 # an older save with up to four weapons a hero is folded into one, once, everything spent paid back
 func _check_four_weapons() -> void:
 	var one := {"rook": "sidearm", "sparks": "twin", "frost": "main", "hollow": "heavy", "nyx": "main", "ember": "main",
-		"orbit": "main", "gizmo": "heavy", "tundra": "heavy", "inkwell": "main", "mirage": "sidearm", "blaze": "twin", "cinder": "heavy", "tusk": "sidearm", "prism": "main"}
+		"orbit": "main", "gizmo": "heavy", "tundra": "heavy", "inkwell": "main", "mirage": "sidearm", "blaze": "twin", "cinder": "heavy", "tusk": "sidearm", "prism": "main", "arc": "main", "solstice": "sidearm", "berg": "heavy"}
 	var names := {}
 	for hid in Heroes.ORDER + Heroes.KIT_DONE:
 		_expect(Arsenal.classes(hid) == [String(one.get(hid, ""))], "%s has his one weapon (%s)" % [hid, str(Arsenal.classes(hid))])
@@ -5779,7 +5779,116 @@ func _check_wave1() -> void:
 	var kb: Dictionary = {"dmg": 10.0, "pos": Vector2(240, 590), "vel": Vector2(0, -820), "splash": 0.0, "lucky": false, "big": false, "pierce": false, "pierce_left": 0, "tid": -2}
 	bn._hk_shot(kb, bn._weapon(), 0, 1, Vector2.UP, false)
 	_expect(String(bn._ult_kind) == "kaleido" and int(kb.get("refract", 0)) >= 3, "Prism: Kaleidoscope makes every hit split into three")
+	bn._ult_live = 0.0
+	bn._ult_kind = ""
+	_check_wave1_b(bn)
 	bn.free()
+
+# WAVE 1, BUILDER B: Arc's chain lightning, Solstice's motes (the summoner cap), Berg's frost aura, on the bare battle
+# node _check_wave1 made; and Berg stays sideways of Tundra (the tank of his element)
+func _check_wave1_b(bn) -> void:
+	var t_m: Dictionary = load("res://battle.gd").menu_weapon("tundra", "pulse_cannon", 1, 1)
+	var b_m: Dictionary = load("res://battle.gd").menu_weapon("berg", "pulse_cannon", 1, 1)
+	_expect(float(b_m.damage) / float(b_m.interval) <= float(t_m.damage) / float(t_m.interval) and float(Heroes.ROSTER.berg.build.tough) < float(Heroes.ROSTER.tundra.build.tough), "Berg: sideways of Tundra (no more damage a second, less tough: his aura is his tanking)")
+	bn._elem_mult = 1.0
+	# ARC
+	bn._hero_id = "arc"
+	bn._hk_reset()
+	bn._hk_setup({"shock": 0.15})
+	bn.weapon_id = "frost_rifle"
+	bn._wpn_dirty = true
+	_expect(bn._hk == "arc" and int(bn._weapon().get("chain", 0)) == 2 and not bool(bn._weapon().get("frost", true)), "Arc: his bolt jumps on to two more, and does not chill")
+	var struck: Dictionary = {"id": 21, "pos": Vector2(240.0, 300.0), "hp": 100.0, "hp_max": 100.0, "r": 16.0, "type": "scout"}
+	var j1: Dictionary = {"id": 22, "pos": Vector2(320.0, 300.0), "hp": 100.0, "hp_max": 100.0, "r": 16.0, "type": "scout"}
+	var j2: Dictionary = {"id": 23, "pos": Vector2(420.0, 300.0), "hp": 100.0, "hp_max": 100.0, "r": 16.0, "type": "scout"}
+	var away: Dictionary = {"id": 24, "pos": Vector2(60.0, 700.0), "hp": 100.0, "hp_max": 100.0, "r": 16.0, "type": "scout"}
+	bn.enemies = [struck, j1, j2, away]
+	var bolt: Dictionary = {"pos": Vector2(240.0, 300.0), "vel": Vector2(0.0, -760.0), "dmg": 10.0, "hits": [], "tid": -2}
+	var kb2: Dictionary = {"dmg": 10.0, "pos": Vector2(240, 590), "vel": Vector2(0, -760), "splash": 0.0, "lucky": false, "big": false, "pierce": false, "pierce_left": 0, "tid": -2}
+	bn._hk_shot(kb2, bn._weapon(), 0, 1, Vector2.UP, false)
+	bolt["chain"] = int(kb2.get("chain", 0))
+	bolt["chain_k"] = float(kb2.get("chain_k", 0.0))
+	bolt["chain_r"] = float(kb2.get("chain_r", 0.0))
+	bn._hk_post(bolt, struck, 10.0)
+	_expect(is_equal_approx(float(j1.hp), 95.5) and is_equal_approx(float(j2.hp), 95.5) and is_equal_approx(float(away.hp), 100.0) and is_equal_approx(float(struck.hp), 100.0) and not bolt.has("chain"),
+		"Arc: the lightning jumps from enemy to enemy at 45%%, never back, never out of reach (%.1f, %.1f, %.1f)" % [float(j1.hp), float(j2.hp), float(away.hp)])
+	_expect(float(j1.get("slow", 0.0)) >= 0.15 and float(j2.get("slow_t", 0.0)) > 0.0, "Arc: what his lightning jumps to is slowed (his passive)")
+	bn._hk_card("arc_fork", 5)
+	var kb3: Dictionary = kb2.duplicate()
+	kb3.erase("chain")
+	bn._hk_shot(kb3, bn._weapon(), 0, 1, Vector2.UP, false)
+	_expect(int(kb3.get("chain", 0)) == 4 and float(kb3.chain_r) > 150.0 and float(kb3.chain_k) > 0.45 * 1.3, "Arc: Forked Bolt 5 = two more jumps, further, harder")
+	var netted: Array = []
+	for i in 12:
+		netted.append({"id": 40 + i, "pos": Vector2(40.0 + 34.0 * i, 200.0 + 20.0 * (i % 3)), "vel": Vector2.ZERO, "hp": 500.0, "hp_max": 500.0, "r": 14.0, "type": "scout"})
+	bn.enemies = netted
+	bn._hk_ability("arc", 0, 10.0, false)
+	var held := 0
+	for e in netted:
+		if float(e.hp) < 500.0 and float(e.get("freeze_t", 0.0)) >= 2.0:
+			held += 1
+	_expect(held == 10 and String(bn._hk_ab[bn._hk_ab.size() - 1].kind) == "net", "Storm Net: the 10 nearest are hit and held (%d)" % held)
+	bn._hk_ab.clear()
+	# SOLSTICE
+	bn._hero_id = "solstice"
+	bn._hk_reset()
+	bn._hk_setup({"motes": 0.2})
+	bn.weapon_id = "laser_pistol"
+	bn._wpn_dirty = true
+	_expect(bn._hk == "solstice" and int(bn._weapon().get("mote_every", 0)) == 5 and not bn._weapon().has("charge"), "Solstice: no charged shot; every 5th wakes a mote")
+	for i in 5:
+		var sb: Dictionary = kb2.duplicate()
+		sb.erase("chain")
+		bn._hk_shot(sb, bn._weapon(), 0, 1, Vector2.UP, false)
+	_expect(bn._motes.size() == 1, "Solstice: her 5th shot wakes a mote (%d)" % bn._motes.size())
+	for i in 12:
+		bn._mote_wake(8.0)
+	_expect(bn._motes.size() == bn.MOTE_CAP, "Solstice: never more than %d motes alive (%d)" % [bn.MOTE_CAP, bn._motes.size()])
+	bn._hk_card("solstice_swarm", 3)
+	for i in 12:
+		bn._mote_wake(8.0)
+	bn._mote_jump = true   # (Nebula, her signature)
+	bn._hk_ability("solstice", 3, 10.0, false)
+	_expect(bn._motes.size() == bn.MOTE_CAP_MAX and String(bn._ult_kind) == "constel", "Solstice: Star Swarm 3 and Constellation fill to %d, never past it (%d)" % [bn.MOTE_CAP_MAX, bn._motes.size()])
+	var slots := {}
+	for m in bn._motes:
+		slots[int(m.slot)] = true
+	_expect(slots.size() == bn._motes.size(), "Solstice: each mote has its own place round her")
+	var target: Dictionary = {"id": 60, "pos": bn.soldier_pos + Vector2(0.0, -160.0), "hp": 1000.0, "hp_max": 1000.0, "r": 16.0, "type": "scout"}
+	bn.enemies = [target]
+	for m in bn._motes:
+		m.cd = 0.0
+	bn._mote_tick(1.0 / 60.0)
+	_expect(float(target.hp) < 1000.0 and bn.MOTE_K < 1.0, "Solstice: her motes fire at the nearest enemy (%.1f left)" % float(target.hp))
+	bn._ult_live = 0.0
+	bn._hk_tick(1.0 / 60.0)   # Constellation ends: Supernova (upgrade 3) bursts the motes
+	_expect(bn._motes.is_empty() and String(bn._ult_kind) == "", "Solstice: Supernova spends the motes as Constellation ends")
+	# BERG
+	bn._hero_id = "berg"
+	bn._hk_reset()
+	bn._hk_setup({"aura": 0.15})
+	bn.weapon_id = "pulse_cannon"
+	bn._wpn_dirty = true
+	_expect(bn._hk == "berg" and int(bn._weapon().get("pierce1", 0)) == 2 and float(bn._weapon().get("splash", 1.0)) == 0.0, "Berg: his spike runs through two, no blast")
+	var near_e: Dictionary = {"id": 70, "pos": bn.soldier_pos + Vector2(0.0, -90.0), "hp": 100.0, "hp_max": 100.0, "r": 16.0, "type": "scout"}
+	var far_e: Dictionary = {"id": 71, "pos": bn.soldier_pos + Vector2(0.0, -400.0), "hp": 100.0, "hp_max": 100.0, "r": 16.0, "type": "scout"}
+	bn.enemies = [near_e, far_e]
+	bn._aura_tick(0.3)
+	_expect(float(near_e.get("slow", 0.0)) >= 0.15 and float(far_e.get("slow_t", 0.0)) <= 0.0, "Berg: his frost aura slows what is near him, not what is far")
+	bn._hk_ability("berg", 2, 10.0, false)
+	_expect(String(bn._ult_kind) == "glacier" and bn._aura_r() >= bn.BERG_AURA_R * 2.0 and float(near_e.get("freeze_t", 0.0)) >= 2.0, "Glacier: the aura doubles; with Flash Freeze what is in it freezes")
+	var shot_in: Dictionary = {"pos": bn.soldier_pos + Vector2(30.0, -60.0), "vel": Vector2(0.0, 120.0), "kind": "goo", "ph": 0.0}
+	var shot_out: Dictionary = {"pos": bn.soldier_pos + Vector2(0.0, -500.0), "vel": Vector2(0.0, 120.0), "kind": "goo", "ph": 0.0}
+	var boss_in: Dictionary = {"pos": bn.soldier_pos + Vector2(-30.0, -60.0), "vel": Vector2(0.0, 120.0), "kind": "orb", "ph": 0.0, "boss": true, "base": false}
+	bn.enemy_bullets = [shot_in, shot_out, boss_in]
+	bn._aura_tick(1.0 / 60.0)
+	_expect(not bn.enemy_bullets.has(shot_in) and bn.enemy_bullets.has(shot_out) and bn.enemy_bullets.has(boss_in) and float(Vector2(boss_in.vel).y) < 120.0, "Glacier: enemy shots in the aura shatter (a boss's only slow down)")
+	bn.enemy_bullets = []
+	bn._ult_live = 0.0
+	bn._ult_kind = ""
+	bn._hk_card("berg_cold", 5)
+	_expect(bn._aura_r() > bn.BERG_AURA_R * 1.25 and float(bn._hk_pre({"dmg": 10.0}, near_e, 10.0)) > float(bn._hk_pre({"dmg": 10.0}, far_e, 10.0)), "Berg: Glacial Aura widens the aura, and enemies in it take more")
+	bn._hk_reset()
 
 # THE SECOND SIX (2026-11-27): twelve heroes, two per element. Every hero has every table entry, every
 # picture lookup resolves (a hero without art borrows through Heroes.art_id), each has all four weapon

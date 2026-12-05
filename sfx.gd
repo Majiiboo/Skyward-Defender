@@ -331,7 +331,7 @@ const DEFS := {
 }
 
 # heroes without an ability sound of their own yet borrow the one closest in character
-const ALIAS := {"ab_orbit": "ab_rook", "ab_gizmo": "ab_sparks", "ab_tundra": "ab_frost", "ab_inkwell": "ab_hollow", "ab_mirage": "ab_nyx", "ab_blaze": "ab_ember", "ab_cinder": "ab_ember", "ab_tusk": "ab_frost", "ab_prism": "ab_rook"}
+const ALIAS := {"ab_orbit": "ab_rook", "ab_gizmo": "ab_sparks", "ab_tundra": "ab_frost", "ab_inkwell": "ab_hollow", "ab_mirage": "ab_nyx", "ab_blaze": "ab_ember", "ab_cinder": "ab_ember", "ab_tusk": "ab_frost", "ab_prism": "ab_rook", "ab_arc": "ab_sparks", "ab_solstice": "ab_sparks", "ab_berg": "ab_frost"}
 
 # the order the helper thread builds them in: what a fight needs in its first second comes first
 const WARM_FIRST := ["tap", "shot_pellet", "shot_ball", "stream", "shot_heavy", "shot_charge", "hit", "hit_puff", "hit_soft", "boom",

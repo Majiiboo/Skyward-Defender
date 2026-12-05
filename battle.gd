@@ -73,6 +73,8 @@ func _weapon() -> Dictionary:
 		_wpn.merge(WeaponSteps.form_mods(weapon_id, _shot_key, weapon_form), true)   # its shape (by element where the hero has his own)
 		if int(_wpn.get("spark_every", 1)) <= 0:
 			_wpn.erase("spark_every")   # a hero whose twins have no every-3rd trick (Gizmo: they ricochet instead)
+		if int(_wpn.get("charge", 1)) <= 0:
+			_wpn.erase("charge")   # a sidearm with no charged shot (Solstice: her 5th shot wakes a mote; mastery must not bring it back)
 		if _wpn.has("rate_per_level") and _shot_shape == "lance":   # the sniper rifle keeps its slow beat: what a level would add in pace it adds to the round
 			_wpn["damage"] = float(_wpn.damage) * (1.0 + float(_wpn.rate_per_level) * (_weapon_lv - 1))
 		elif _wpn.has("rate_per_level"):   # the cannon: slow because it hits hard, a little faster every level
@@ -111,6 +113,8 @@ static func menu_weapon(hid: String, wkey: String, wlv: int, form: int) -> Dicti
 	elif ELEM_WPN.has(style):
 		r.merge(Dictionary(ELEM_WPN[style].get(cls, {})), true)
 	r.merge(WeaponSteps.form_mods(wkey, style, form), true)
+	if int(r.get("charge", 1)) <= 0:
+		r.erase("charge")   # (Solstice: no charged shot)
 	if r.has("rate_per_level") and Shots.shape_of(style, cls) == "lance":
 		r["damage"] = float(r.damage) * (1.0 + float(r.rate_per_level) * (wlv - 1))
 	elif r.has("rate_per_level"):
@@ -3777,7 +3781,7 @@ func _fire(origin: Vector2, dir: Vector2, target_id: int = -2, pierce: bool = fa
 			Sfx.play("shot_charge", rng.randf_range(0.97, 1.03))
 			_fx_add("impact", origin + dir * 6.0, float(feel.flash) * 1.9, 0.16, rng.randf() * TAU, 1.7, Color.WHITE)
 		bullets.append({"pos": origin, "vel": dir.rotated(off) * float(w.speed) * (1.4 if rail else 1.0),
-			"dmg": float(w.damage) * damage_mult * (1.3 if _ult_live > 0.0 and _live_ups >= 2 else 1.0) * ((float(w.get("charge_mult", 3.0)) if w_charged else 3.0) if crit else 1.0) * (2.0 if rail else 1.0) * (_crit_dmg if lucky else 1.0) * hot,
+			"dmg": float(w.damage) * damage_mult * (1.3 if _ult_live > 0.0 and _live_ups >= 2 and _ult_kind != "constel" and _ult_kind != "glacier" else 1.0) * ((float(w.get("charge_mult", 3.0)) if w_charged else 3.0) if crit else 1.0) * (2.0 if rail else 1.0) * (_crit_dmg if lucky else 1.0) * hot,
 			"r": float(w.hit_radius), "tid": target_id, "col": "cyan", "big": w.get("big", false) or crit or rail or lucky,
 			"pierce": pierce or rail or rail_gun or (w_charged and bool(w.get("charge_pierce", false))) or (_ult_live > 0.0 and (_ult_kind == "phase" or _ult_kind == "watch" or (_live_ups >= 3 and _ult_kind == "volley"))) or (_pierce5 and _shot_n % maxi(_pierce_every, 2) == 0) or (_mastery_pierce > 0 and _shot_n % _mastery_pierce == 0), "hits": [],
 			"spark": chain_level if chain_level > 0 and _shot_n % _chain_every == 0 else (1 if int(w.get("spark_every", 0)) > 0 and _shot_n % int(w.spark_every) == 0 else 0), "pierce_left": (1 if _lab_pierce > 0.0 and rng.randf() < _lab_pierce else 0) + pierce_level + (int(w.get("pierce1", 0)) if _hk == "" else 0),
@@ -6915,7 +6919,7 @@ func _pick_card(id: String) -> void:
 			_crit_dmg += 0.40 if top else 0.15
 		"ember_burn": _burn_level += 1
 		"orbit_sight", "gizmo_scrap", "tundra_paw", "inkwell_stain", "mirage_wisp", "blaze_fury": _hk_card(id, lv)   # the second six
-		"cinder_salvo", "tusk_brr", "prism_split": _hk_card(id, lv)   # wave 1
+		"cinder_salvo", "tusk_brr", "prism_split", "arc_fork", "solstice_swarm", "berg_cold": _hk_card(id, lv)   # wave 1
 	if not _replaying:
 		pass   # (a shout text stood here: trimmed, Rudy 2026-11-18: less clutter)
 	_card_panel.visible = false
@@ -7088,6 +7092,9 @@ func _fuse(id: String) -> void:
 					"sig_cinder": _salvo_full = true
 					"sig_tusk": _brr_freeze = true
 					"sig_prism": _split_pierce = true
+					"sig_arc": _arc_sig = true
+					"sig_solstice": _mote_jump = true
+					"sig_berg": _aura_sig_x = 1.2
 	if _replaying:
 		return
 	var pink: Color = Cards.COLOR.fusion
@@ -10046,7 +10053,7 @@ func _ability_effect(hid: String, assist: bool) -> void:
 			for i in patches:
 				if _fire_patches.size() < 10:
 					_fire_patches.append({"pos": Vector2(FIELD_W * (0.5 + (float(i) - (patches - 1) * 0.5) * (0.25 if patches == 3 else 0.18)), FIELD_H * 0.42), "life": 4.0, "max": 4.0, "r": 60.0, "ph": rng.randf() * TAU})
-		"orbit", "gizmo", "tundra", "inkwell", "mirage", "blaze", "cinder", "tusk", "prism":
+		"orbit", "gizmo", "tundra", "inkwell", "mirage", "blaze", "cinder", "tusk", "prism", "arc", "solstice", "berg":
 			_hk_ability(hid, ups, base, assist)   # the second six and wave 1
 		"hollow":
 			# Phase Storm: bolts that pass through everything (5 s; 7 with 1; harder bolts with 2; nothing can hurt him with 3)
@@ -10765,6 +10772,12 @@ const SIGP_TUSK_EVERY := 8.0      # TUSK, Iceberg: every this long a free small 
 const SIGP_TUSK_DMG := 2.0        # ... at this many hero shots (his own: 4), stunning 0.6 s
 const SIGP_PRISM_EVERY := 5       # PRISM, Spectrum: every this many shots one splits into ...
 const SIGP_PRISM_RAYS := 5        # ... this many rays
+const SIGP_ARC_EVERY := 7.0       # ARC, Thunderhead: every this long lightning strikes the toughest enemy ...
+const SIGP_ARC_DMG := 4.0         # ... for this many hero shots, then jumps on ...
+const SIGP_ARC_JUMPS := 4         # ... this many times at 60%
+const SIGP_SOLSTICE_EVERY := 5.0  # SOLSTICE, Nebula: every this long a mote wakes by itself
+const SIGP_BERG_EVERY := 9.0      # BERG, Ice Age: every this long his aura freezes what is in it ...
+const SIGP_BERG_FREEZE := 1.0     # ... this long (a boss is slowed instead)
 var _sigp := ""                   # the hero whose signature power is live this fight ("" = none)
 var _sigp_t := 0.0                # its timer (Rook, Sparks, Ember, Tundra's regrowth)
 var _sigp_vol_t := 0.0            # Rook: what is left of the free Volley
@@ -10875,6 +10888,38 @@ func _sigp_tick(delta: float) -> void:
 			if _ability_open() and _sigp_any(9999.0):
 				_hk_ab.append({"kind": "barge", "t": 0.5, "dur": 0.5, "x": soldier_pos.x, "y0": soldier_pos.y, "half": 60.0,
 					"dmg": _hero_unit() * SIGP_TUSK_DMG, "stun": 0.6, "hits": {}, "by": _sig_id})
+		"arc":      # Thunderhead: lightning on the toughest enemy, then it jumps on
+			var big = null
+			for e in enemies:
+				if _can_hurt(e) and float(e.hp) > 0.0 and String(e.type) != "crate" and float(e.pos.y) > 40.0 and (big == null or float(e.hp) > float(big.hp)):
+					big = e
+			if big == null:
+				_sigp_t = 0.5
+			else:
+				_sigp_t = SIGP_ARC_EVERY
+				_hevo_hurt(big, _sigp_unit() * SIGP_ARC_DMG, _sig_id)
+				_hk_jumps(big, SIGP_ARC_JUMPS, _sigp_unit() * SIGP_ARC_DMG * 0.6, 170.0, _sig_id)
+				if not _replaying:
+					zaps.append({"a": Vector2(big.pos) + Vector2(rng.randf_range(-30.0, 30.0), -260.0), "b": Vector2(big.pos), "life": 0.3, "seed": rng.randf() * 100.0, "col": Shots.colours(_shot_key)[1]})
+					_fx_add("nova", Vector2(big.pos), 50.0, 0.3, 0.0, 1.8, Shots.colours(_shot_key)[1])
+		"solstice": # Nebula: a mote wakes by itself
+			_sigp_t = SIGP_SOLSTICE_EVERY
+			_mote_wake(float(_weapon().get("mote_life", 8.0)))
+		"berg":     # Ice Age: the aura freezes what is in it
+			var fr: float = _aura_r()
+			var n_in := 0
+			for e in enemies:
+				if not _can_hurt(e) or float(e.hp) <= 0.0 or String(e.type) == "crate" or Vector2(e.pos).distance_to(soldier_pos) > fr + float(e.r) * 0.5:
+					continue
+				n_in += 1
+				if _is_boss(e):
+					e.slow_t = maxf(float(e.get("slow_t", 0.0)), SIGP_BERG_FREEZE + 1.0)
+					e.slow = maxf(float(e.get("slow", 0.0)), 0.4)
+				else:
+					e.freeze_t = maxf(float(e.get("freeze_t", 0.0)), SIGP_BERG_FREEZE)
+			_sigp_t = SIGP_BERG_EVERY if n_in > 0 else 0.5
+			if n_in > 0 and not _replaying:
+				_fx_add("nova", soldier_pos, fr, 0.4, 0.0, 1.3, Shots.colours(_shot_key)[1])
 		_:
 			_sigp_t = 9999.0   # the others work on a shot, a hit, a gem or a kill
 
@@ -15555,7 +15600,17 @@ const HERO_WPN := {
 	"prism": {    # A SPLITTING BEAM: quick bolts; where one strikes it splits into two weaker rays (_hk_refract)
 		"main": {"interval": 0.24, "damage": 0.95, "speed": 820.0, "range": 640.0, "hit_radius": 18.0, "frost": false, "refract": 2, "refract_dmg": 0.4},
 	},
-	# TODO wave 1, builder B: "arc", "solstice", "berg"
+	# WAVE 1, B (builder B, 2026-12-05): not measured yet either. Arc by Prism's beam, Solstice by Rook's pistol (her
+	# motes are the rest of her damage), Berg by Hollow's shell (no blast: his spike runs through the line instead)
+	"arc": {      # CHAIN LIGHTNING: one bolt at a time; where it strikes it jumps on to two more enemies (_hk_jumps)
+		"main": {"interval": 0.42, "damage": 1.25, "speed": 760.0, "range": 600.0, "hit_radius": 18.0, "frost": false, "chain": 2, "chain_k": 0.45, "chain_r": 150.0},
+	},
+	"solstice": { # STAR SPARKS: no charged shot; every 5th wakes a MOTE that circles her and fires (_mote_*; 3 at most)
+		"sidearm": {"interval": 0.3, "damage": 0.85, "speed": 620.0, "hit_radius": 20.0, "charge": 0, "mote_every": 5, "mote_life": 8.0},
+	},
+	"berg": {     # ICE SPIKES: a heavy spike that runs through two enemies and chills them; his FROST AURA slows (_aura_*)
+		"heavy": {"interval": 0.7, "damage": 2.3, "speed": 460.0, "hit_radius": 24.0, "splash": 0.0, "pierce1": 2, "frost": true, "frost_slow": 0.25},
+	},
 }
 var _hk := ""                 # the hero on duty when he is one of the second six, else ""
 var _shot_key := "ion"        # what Shots / WeaponSteps are asked under: his id (second six) or his element
@@ -15609,6 +15664,33 @@ const BRR_SLOW := [0.0, 0.15, 0.25, 0.25, 0.35, 0.45]   # Snow Tusks: the slow o
 const CLOSE_R := 260.0        # "close" for Tusk s passive and card (Point Blank s full range is 170, its edge 280)
 const LOB_ARC := 0.75         # how much bigger a lobbed bomb is drawn at the top of its arc
 const DAZZLE_T := 0.8         # Prism: a split ray dazzles its enemy this long (it cannot shoot: _hk_blind)
+# WAVE 1, B (builder B, 2026-12-05): Arc's chain lightning, Solstice's motes, Berg's frost aura
+var _shock := 0.0             # Arc (passive): what his lightning jumps to is slowed this much
+var _fork_add := 0            # Forked Bolt (Arc s card): more jumps, harder, further
+var _fork_k := 1.0
+var _fork_reach := 1.0
+var _arc_sig := false         # Thunderhead (his signature): one jump more
+var _mote_pow := 0.0          # Solstice (passive): her motes hit this much harder
+var _motes: Array = []        # her motes: {slot, t, cd}; never more than _mote_cap (MOTE_CAP, 4 with Star Swarm 3)
+var _mote_n := 0              # her shots since the last mote woke
+var _mote_every_c := 0        # Star Swarm (her card): every Nth shot wakes one (0 = the weapon s own)
+var _mote_rate := 1.0
+var _mote_k := 1.0
+var _mote_cap := 3
+var _mote_jump := false       # Nebula (her signature): a mote s spark jumps to a second enemy
+var _aura := 0.0              # Berg (passive): enemies in his frost aura are slowed this much
+var _aura_x := 1.0            # Glacial Aura (his card): reach, harm, enemy shots slowed
+var _aura_vuln := 0.0
+var _aura_shots := false
+var _aura_sig_x := 1.0        # Ice Age (his signature): the aura reaches further
+var _aura_k := 0.0
+const MOTE_CAP := 3           # SUMMONER RULE (Rudy: at most 3-4 alive, cheap to draw on a phone)
+const MOTE_CAP_MAX := 4
+const MOTE_R := 46.0          # how far from her they circle
+const MOTE_EVERY := 0.85      # seconds between a mote s sparks
+const MOTE_K := 0.55          # a spark hits for this many of her shots
+const MOTE_REACH := 380.0     # how far a mote sees
+const BERG_AURA_R := 130.0         # Berg s frost aura
 # their signature rings and abilities
 var _sig_bonus := 0.0         # Blaze s Corona: his damage for every bug inside the ring
 var _sig_cnt := 0
@@ -15655,6 +15737,22 @@ func _hk_reset() -> void:
 	_split_add = 0
 	_split_k = 1.0
 	_split_pierce = false
+	_fork_add = 0
+	_fork_k = 1.0
+	_fork_reach = 1.0
+	_arc_sig = false
+	_motes.clear()
+	_mote_n = 0
+	_mote_every_c = 0
+	_mote_rate = 1.0
+	_mote_k = 1.0
+	_mote_cap = MOTE_CAP
+	_mote_jump = false
+	_aura_x = 1.0
+	_aura_vuln = 0.0
+	_aura_shots = false
+	_aura_sig_x = 1.0
+	_aura_k = 0.0
 	_sig_bonus = 0.0
 	_sig_cnt = 0
 	_sig_n = 0
@@ -15676,12 +15774,15 @@ func _hk_setup(gs: Dictionary) -> void:
 	_blast = float(gs.get("blast", 0.0))
 	_brawl = float(gs.get("brawl", 0.0))
 	_facet = float(gs.get("facet", 0.0))
+	_shock = clampf(float(gs.get("shock", 0.0)), 0.0, 0.5)
+	_mote_pow = float(gs.get("motes", 0.0))
+	_aura = clampf(float(gs.get("aura", 0.0)), 0.0, 0.5)
 
 # a plain copy of a shot: none of the special things the weapon put on it
 func _hk_plain(b: Dictionary) -> Dictionary:
 	var c: Dictionary = b.duplicate(true)
 	for k in ["hk", "moon", "ghost", "sun", "gear", "shrapn", "ring", "pool", "wisps", "puddle", "coin", "pin", "weave", "pass_splash", "hunter", "marks", "heal", "mend", "evo", "paw", "shove", "ghost_f", "seek", "rico", "sz",
-			"lob", "lob_t", "lob_from", "lob_to", "fire_bomb", "bomblets", "refract", "refract_dmg", "dazzle"]:   # (wave 1)
+			"lob", "lob_t", "lob_from", "lob_to", "fire_bomb", "bomblets", "refract", "refract_dmg", "dazzle", "chain", "chain_k", "chain_r"]:   # (wave 1)
 		c.erase(k)
 	c.chip = []
 	c.charged = false
@@ -15783,6 +15884,19 @@ func _hk_shot(nb: Dictionary, w: Dictionary, i: int, count: int, dir: Vector2, c
 		if int(w.get("refract", 0)) > 0:
 			nb["refract"] = maxi(int(nb.get("refract", 0)), int(w.refract) + _split_add)
 			nb["refract_dmg"] = maxf(float(nb.get("refract_dmg", 0.0)), float(w.get("refract_dmg", 0.4)))
+		# WAVE 1, B: Arc's bolt jumps on; Solstice's every Nth shot wakes a mote; Berg's rime spike freezes what it runs through
+		if int(w.get("chain", 0)) > 0:
+			nb["chain"] = int(w.chain) + _fork_add + (1 if _arc_sig else 0)
+			nb["chain_k"] = float(w.get("chain_k", 0.45)) * _fork_k * (1.0 + float(_steps.get("chain_dmg", 0.0)))
+			nb["chain_r"] = float(w.get("chain_r", 150.0)) * _fork_reach
+		if int(w.get("mote_every", 0)) > 0 and i == 0:
+			_mote_n += 1
+			var m_every: int = mini(int(w.mote_every), _mote_every_c) if _mote_every_c > 0 else int(w.mote_every)
+			if _mote_n >= m_every:
+				_mote_n = 0
+				_mote_wake(float(w.get("mote_life", 8.0)))
+		if float(w.get("spike_freeze", 0.0)) > 0.0:
+			nb["pin"] = float(w.spike_freeze)
 		if int(w.get("splinter", 0)) > 0:   # the sniper rifle s third shape: the first bug the round strikes bursts into feathers (_hk_post, as the gear s shrapnel)
 			nb["shrapn"] = int(w.splinter)
 		if int(w.get("pierce1", 0)) > 0:
@@ -16078,6 +16192,8 @@ func _hk_pre(b: Dictionary, e: Dictionary, dmg: float) -> float:
 	if _facet > 0.0 and (float(e.get("slow_t", 0.0)) > 0.0 or float(e.get("freeze_t", 0.0)) > 0.0 or float(e.get("burn_t", 0.0)) > 0.0
 			or float(e.get("mark_t", 0.0)) > 0.0 or float(e.get("blind_until", 0.0)) > time_alive or float(e.get("coat_until", 0.0)) > time_alive or float(e.get("ghost_t", 0.0)) > 0.0):
 		dmg *= 1.0 + _facet   # (checked before this hit's own chill or dazzle lands: it rewards what was already there)
+	if _aura_vuln > 0.0 and _hk == "berg" and soldier_pos.distance_to(e.pos) < _aura_r():   # Glacial Aura (Berg s card): enemies in it take more
+		dmg *= 1.0 + _aura_vuln
 	if _hk != "" and float(_weapon().get("close_k", 0.0)) > 0.0:   # Tusk's slugs: up to half again as hard within 140 px
 		dmg *= 1.0 + float(_weapon().close_k) * clampf((float(_weapon().get("range", 340.0)) - d) / 200.0, 0.0, 1.0)
 	if d < CLOSE_R:
@@ -16153,6 +16269,10 @@ func _hk_post(b: Dictionary, e: Dictionary, dmg: float) -> void:
 		e["blind_until"] = maxf(float(e.get("blind_until", 0.0)), time_alive + float(b.dazzle))
 	if int(b.get("refract", 0)) > 0:
 		_hk_refract(b, e)
+	if int(b.get("chain", 0)) > 0:   # Arc: the bolt jumps on (once: a copy of it, a twin or a bounce, does not jump again)
+		var cn: int = int(b.chain)
+		b.erase("chain")
+		_hk_jumps(e, cn, float(b.dmg) * float(b.get("chain_k", 0.45)) * _elem_mult, float(b.get("chain_r", 150.0)), "")
 	if b.get("fire_bomb", false):
 		if _fire_patches.size() < 10:
 			_fire_patches.append({"pos": Vector2(b.pos), "life": 2.0, "max": 2.0, "r": maxf(float(b.splash), 40.0) * 0.8, "ph": rng.randf() * TAU})
@@ -16210,6 +16330,9 @@ func _hq_hit(b: Dictionary, e: Dictionary, dmg: float) -> void:
 				_hq_n += 1
 		HeroQuests.CODE_WISP:
 			_hq_n += 1
+		HeroQuests.CODE_AURA:   # Berg: a kill inside his frost aura
+			if soldier_pos.distance_to(e.pos) <= _aura_r():
+				_hq_n += 1
 
 func _hk_burst_ring(b: Dictionary, e: Dictionary, n: int, share: float, ttl: float, shape: String, pierce: bool, frost: bool) -> void:
 	for si in n:
@@ -16257,6 +16380,206 @@ func _hk_refract(b: Dictionary, e: Dictionary) -> void:
 		if _split_pierce:
 			sb.pierce_left = 1
 		_shard_q.append(sb)
+
+# ARC'S CHAIN LIGHTNING (wave 1, B): from the enemy struck, the lightning jumps `n` times, each time to the nearest
+# enemy within `reach` it has not touched yet. A jump hits for `dmg`, slows (his passive) and, with his Lv.30 step,
+# stops its enemy for a moment. `by` = "" for his own shot, else the signature it is counted under.
+func _hk_jumps(from_e: Dictionary, n: int, dmg: float, reach: float, by: String) -> void:
+	var touched: Array = [int(from_e.id)]
+	var at: Vector2 = Vector2(from_e.pos)
+	var stun: float = float(_steps.get("chain_stun", 0.0))
+	var col: Color = Shots.colours(_shot_key)[1]
+	for j in n:
+		var best = null
+		var bd: float = reach * reach
+		for o in enemies:
+			if float(o.hp) <= 0.0 or not _can_hurt(o) or String(o.type) == "crate" or touched.has(int(o.id)):
+				continue
+			var d2: float = Vector2(o.pos).distance_squared_to(at)
+			if d2 < bd:
+				bd = d2
+				best = o
+		if best == null:
+			break
+		touched.append(int(best.id))
+		if by != "":
+			_hevo_hurt(best, dmg, by)
+		else:
+			_hk_hurt(best, dmg)
+		if _shock > 0.0:
+			best.slow_t = maxf(float(best.get("slow_t", 0.0)), 1.0)
+			best.slow = maxf(float(best.get("slow", 0.0)), _shock * (0.5 if _is_boss(best) else 1.0))
+		if stun > 0.0 and not _is_boss(best):
+			best.freeze_t = maxf(float(best.get("freeze_t", 0.0)), stun)
+		if _hq_k == HeroQuests.CODE_CHAIN:
+			_hq_n += 1   # HERO QUESTS: a jump of his lightning (Arc)
+		if not _replaying:
+			zaps.append({"a": at, "b": Vector2(best.pos), "life": 0.18, "seed": rng.randf() * 100.0, "col": col})
+		at = Vector2(best.pos)
+
+# SOLSTICE'S MOTES (wave 1, B): small spark-orbs that circle her and fire at the nearest enemy. SUMMONER RULE: never
+# more than _mote_cap alive (3; 4 with Star Swarm level 3); when one more would wake, the oldest is renewed instead.
+# Each is a few circles on the light layer and its spark a short zap, so four cost next to nothing on a phone.
+func _mote_wake(life: float) -> void:
+	if _motes.size() >= _mote_cap:
+		var old: Dictionary = _motes[0]
+		for m in _motes:
+			if float(m.t) < float(old.t):
+				old = m
+		old.t = maxf(float(old.t), life)
+		return
+	var used: Array = []
+	for m in _motes:
+		used.append(int(m.slot))
+	var slot := 0
+	while used.has(slot):
+		slot += 1
+	_motes.append({"slot": slot, "t": life, "cd": 0.35})
+	if not _replaying:
+		_fx_add("spark", _mote_pos(_motes[-1]), 22.0, 0.25, rng.randf() * TAU, 1.6, Shots.colours(_shot_key)[1])
+
+# where a mote is: four even places round her (its slot), turning slowly, a little above her
+func _mote_pos(m: Dictionary) -> Vector2:
+	var a: float = time_alive * 1.9 + TAU * float(m.slot) / float(MOTE_CAP_MAX)
+	return soldier_pos + Vector2(cos(a) * MOTE_R, sin(a) * MOTE_R * 0.6 - 14.0)
+
+func _mote_tick(delta: float) -> void:
+	if _motes.is_empty():
+		return
+	var fast: bool = _ult_live > 0.0 and _ult_kind == "constel"   # Constellation: twice as fast
+	var rate: float = _mote_rate * (1.0 + float(_steps.get("mote_rate", 0.0))) * (2.0 if fast else 1.0)
+	var keep: Array = []
+	for m in _motes:
+		m.t = float(m.t) - delta
+		if float(m.t) <= 0.0:
+			continue
+		m.cd = float(m.cd) - delta * rate
+		if float(m.cd) <= 0.0:
+			m.cd = MOTE_EVERY
+			_mote_zap(_mote_pos(m), fast and _live_ups >= 2)
+		keep.append(m)
+	_motes = keep
+
+# one mote's spark at the nearest enemy it can see (Nebula: it jumps on to a second at half)
+func _mote_zap(from: Vector2, bright: bool) -> void:
+	var best = null
+	var bd: float = MOTE_REACH * MOTE_REACH
+	for e in enemies:
+		if float(e.hp) <= 0.0 or not _can_hurt(e) or String(e.type) == "crate" or float(e.pos.y) < 20.0:
+			continue
+		var d2: float = Vector2(e.pos).distance_squared_to(from)
+		if d2 < bd:
+			bd = d2
+			best = e
+	if best == null:
+		return
+	var dmg: float = _mote_dmg() * (2.0 if bright else 1.0)
+	_mote_hit(best, dmg)
+	var col: Color = Shots.colours(_shot_key)[1]
+	if not _replaying:
+		zaps.append({"a": from, "b": Vector2(best.pos), "life": 0.12, "seed": rng.randf() * 100.0, "col": col})
+	if _mote_jump:
+		_hk_jumps_mote(best, dmg * 0.5)
+
+func _mote_dmg() -> float:
+	return _hevo_shot() * MOTE_K * _mote_k * (1.0 + _mote_pow + float(_steps.get("mote_dmg", 0.0))) * _elem_mult
+
+func _mote_hit(e: Dictionary, dmg: float) -> void:
+	var was: float = float(e.hp)
+	_hk_hurt(e, dmg)
+	if _hq_k == HeroQuests.CODE_MOTE and was > 0.0 and float(e.hp) <= 0.0:
+		_hq_n += 1   # HERO QUESTS: a kill by one of her motes (Solstice)
+
+func _hk_jumps_mote(from_e: Dictionary, dmg: float) -> void:
+	var best = null
+	var bd: float = 140.0 * 140.0
+	for o in enemies:
+		if o == from_e or float(o.hp) <= 0.0 or not _can_hurt(o) or String(o.type) == "crate":
+			continue
+		var d2: float = Vector2(o.pos).distance_squared_to(from_e.pos)
+		if d2 < bd:
+			bd = d2
+			best = o
+	if best == null:
+		return
+	_mote_hit(best, dmg)
+	if not _replaying:
+		zaps.append({"a": Vector2(from_e.pos), "b": Vector2(best.pos), "life": 0.12, "seed": rng.randf() * 100.0, "col": Shots.colours(_shot_key)[1]})
+
+# Supernova (Constellation's third upgrade): as it ends, every mote dives at the nearest enemy and bursts
+func _mote_supernova() -> void:
+	for m in _motes:
+		var p: Vector2 = _mote_pos(m)
+		var best = null
+		var bd: float = MOTE_REACH * MOTE_REACH
+		for e in enemies:
+			if float(e.hp) <= 0.0 or not _can_hurt(e) or String(e.type) == "crate":
+				continue
+			var d2: float = Vector2(e.pos).distance_squared_to(p)
+			if d2 < bd:
+				bd = d2
+				best = e
+		if best == null:
+			continue
+		for e in enemies:
+			if _can_hurt(e) and String(e.type) != "crate" and Vector2(e.pos).distance_to(best.pos) < 60.0 + float(e.r) * 0.5:
+				_ult_hit(e, _hero_unit() * 4.0)
+		if not _replaying:
+			zaps.append({"a": p, "b": Vector2(best.pos), "life": 0.2, "seed": rng.randf() * 100.0, "col": Shots.colours(_shot_key)[1]})
+			_fx_add("nova", Vector2(best.pos), 56.0, 0.3, 0.0, 1.8, Shots.colours(_shot_key)[1])
+	_motes.clear()
+
+# BERG'S FROST AURA (wave 1, B): enemies inside it are slowed (his passive; a boss half as much). Glacial Aura (his
+# card) widens it, makes it hurt more and, at level 3, slows enemy shots in it; Glacier (his ability) doubles it and
+# shatters the enemy shots that enter (a boss's only slow down).
+func _aura_r() -> float:
+	var r: float = BERG_AURA_R * (1.0 + float(_steps.get("aura_add", 0.0))) * _aura_x * _aura_sig_x
+	if _ult_live > 0.0 and _ult_kind == "glacier":
+		r *= 2.0
+	return r
+
+func _aura_tick(delta: float) -> void:
+	var r: float = _aura_r()
+	_aura_k -= delta
+	if _aura_k <= 0.0 and _aura > 0.0:
+		_aura_k = 0.25
+		for e in enemies:
+			if float(e.hp) <= 0.0 or not _can_hurt(e) or Vector2(e.pos).distance_to(soldier_pos) > r + float(e.r) * 0.5:
+				continue
+			e.slow_t = maxf(float(e.get("slow_t", 0.0)), 0.4)
+			e.slow = maxf(float(e.get("slow", 0.0)), _aura * (0.5 if _is_boss(e) else 1.0))
+	var glacier: bool = _ult_live > 0.0 and _ult_kind == "glacier"
+	if not glacier and not _aura_shots:
+		return
+	var keep: Array = []
+	var gone := false
+	for eb in enemy_bullets:
+		var kind := String(eb.get("kind", ""))
+		if kind == "lob" or kind == "msl" or Vector2(eb.pos).distance_to(soldier_pos) > r:
+			keep.append(eb)
+			continue
+		if glacier and not eb.get("boss", false):   # Glacier: it turns to ice and falls
+			_burst_gone(eb)   # ENEMY STYLES: a rivet of a burst stopped = the whole burst
+			gone = true
+			if not _replaying:
+				sparks.append({"pos": Vector2(eb.pos), "vel": Vector2(rng.randf_range(-40, 40), rng.randf_range(20, 70)), "life": 0.35, "col": Color(0.8, 0.93, 1.0)})
+			continue
+		if not eb.get("aslow", false):   # slowed once, as it enters
+			eb.vel = Vector2(eb.vel) * 0.55
+			eb["aslow"] = true
+		keep.append(eb)
+	if gone:
+		enemy_bullets = keep
+
+# Calving (Glacier's third upgrade): as it ends, the ice bursts on everything in the aura
+func _glacier_calve() -> void:
+	var r: float = _aura_r() * 2.0
+	for e in enemies:
+		if _can_hurt(e) and String(e.type) != "crate" and Vector2(e.pos).distance_to(soldier_pos) < r + float(e.r) * 0.5:
+			_ult_hit(e, _hero_unit() * 5.0)
+	if not _replaying:
+		_fx_add("nova", soldier_pos, r, 0.45, 0.0, 1.6, Shots.colours(_shot_key)[1])
+		shake = maxf(shake, 0.3)
 
 func _hk_coat(e: Dictionary, amt: float, slow: float, blind: bool) -> void:
 	if _hq_k == HeroQuests.CODE_COAT and float(e.get("coat_until", 0.0)) <= time_alive:
@@ -16328,6 +16651,19 @@ func _hk_card(id: String, lv: int) -> void:
 			_split_k = [1.2, 1.2, 1.2, 1.4, 1.4][i]
 			_split_add = [0, 1, 1, 1, 2][i]
 			_split_pierce = lv >= 3 or _sig_id == "sig_prism"
+		"arc_fork":
+			_fork_add = [1, 1, 1, 2, 2][i]
+			_fork_k = [1.0, 1.2, 1.2, 1.2, 1.4][i]
+			_fork_reach = 1.3 if lv >= 3 else 1.0
+		"solstice_swarm":
+			_mote_every_c = [4, 4, 4, 3, 3][i]
+			_mote_rate = 1.0 if lv < 2 else 1.2
+			_mote_cap = MOTE_CAP_MAX if lv >= 3 else MOTE_CAP
+			_mote_k = 1.4 if lv >= 5 else 1.0
+		"berg_cold":
+			_aura_x = 1.3 if lv >= 4 else 1.15
+			_aura_vuln = [0.0, 0.1, 0.1, 0.1, 0.25][i]
+			_aura_shots = lv >= 3
 # THE SIGNATURE RINGS (sig_<hero>): called for every bug inside the ring, twice a second
 func _hk_sig(e: Dictionary) -> void:
 	_sig_cnt += 1
@@ -16358,6 +16694,9 @@ func _hk_sig(e: Dictionary) -> void:
 		"prism":    # Spectrum: dazzled
 			if not _is_boss(e):
 				e["blind_until"] = maxf(float(e.get("blind_until", 0.0)), time_alive + 0.7)
+		"arc", "solstice", "berg":   # Thunderhead: shocked; Nebula: starlight; Ice Age: chilled (all three slow)
+			e.slow_t = maxf(float(e.get("slow_t", 0.0)), 0.7)
+			e.slow = maxf(float(e.get("slow", 0.0)), 0.3 if _hk == "berg" else 0.25)
 
 func _hk_sig_end(near) -> void:
 	_sig_n += 1
@@ -16426,6 +16765,47 @@ func _hk_ability(hid: String, ups: int, base: float, assist: bool) -> void:
 				_ult_live = 7.0 if ups >= 1 else 5.0
 				_ult_kind = "kaleido"
 				_live_ups = ups
+		# WAVE 1, B (builder B, 2026-12-05)
+		"arc":      # Storm Net: lightning nets the nearest enemies and holds them (10; 14 with 1; twice as hard with 2; held 3.5 s with 3)
+			var pool: Array = enemies.filter(func(x): return _can_hurt(x) and float(x.hp) > 0.0 and String(x.type) != "crate")
+			pool.sort_custom(func(a, b): return Vector2(a.pos).distance_squared_to(soldier_pos) < Vector2(b.pos).distance_squared_to(soldier_pos))
+			var hold: float = (3.5 if ups >= 3 else 2.0) * _ab_long(hid, assist)
+			var net: Array = []
+			for i in mini(pool.size(), 14 if ups >= 1 else 10):
+				var o: Dictionary = pool[i]
+				_ult_hit(o, base * (10.0 if ups >= 2 else 5.0))
+				if _is_boss(o):
+					o.slow_t = maxf(float(o.get("slow_t", 0.0)), hold)
+					o.slow = maxf(float(o.get("slow", 0.0)), 0.4)
+				else:
+					o.freeze_t = maxf(float(o.get("freeze_t", 0.0)), hold)
+				net.append(o)
+			if not net.is_empty():
+				_hk_ab.append({"kind": "net", "t": hold, "dur": hold, "net": net})
+		"solstice": # Constellation: every mote she can hold wakes at once and fires twice as fast (6 s; 8 with 1; twice as hard with 2; they burst at the end with 3)
+			if not assist or _ult_live <= 0.0:
+				_ult_live = 8.0 if ups >= 1 else 6.0
+				_ult_kind = "constel"
+				_live_ups = ups
+			for m in _motes:
+				m.t = maxf(float(m.t), _ult_live + 0.5)
+			while _motes.size() < _mote_cap:
+				_mote_wake(_ult_live + 0.5)
+		"berg":     # Glacier: his aura doubles and enemy shots in it shatter (5 s; 7 with 1; a freeze as it starts with 2; it bursts at the end with 3)
+			if not assist or _ult_live <= 0.0:
+				_ult_live = 7.0 if ups >= 1 else 5.0
+				_ult_kind = "glacier"
+				_live_ups = ups
+			if ups >= 2:
+				var fr: float = _aura_r()
+				for e in enemies:
+					if not _can_hurt(e) or String(e.type) == "crate" or Vector2(e.pos).distance_to(soldier_pos) > fr + float(e.r) * 0.5:
+						continue
+					if _is_boss(e):
+						e.slow_t = maxf(float(e.get("slow_t", 0.0)), 2.0)
+						e.slow = maxf(float(e.get("slow", 0.0)), 0.4)
+					else:
+						e.freeze_t = maxf(float(e.get("freeze_t", 0.0)), 2.0 * _ab_long(hid, assist))
 
 func _hk_tick(delta: float) -> void:
 	# ghost-flame (Mirage): a pale fire that keeps eating after the shot has gone
@@ -16467,9 +16847,17 @@ func _hk_tick(delta: float) -> void:
 			for e in enemies:
 				if Vector2(e.pos).distance_to(p.pos) < float(p.r) + float(e.r) * 0.5:
 					_hk_hurt(e, _hevo_shot() * 0.12 * _elem_mult)
-	if _ult_live <= 0.0 and (_ult_kind == "watch" or _ult_kind == "mirror" or _ult_kind == "kaleido"):
+	if _ult_live <= 0.0 and _ult_kind == "constel" and _live_ups >= 3:
+		_mote_supernova()   # Supernova (Solstice)
+	if _ult_live <= 0.0 and _ult_kind == "glacier" and _live_ups >= 3:
+		_glacier_calve()    # Calving (Berg)
+	if _ult_live <= 0.0 and (_ult_kind == "watch" or _ult_kind == "mirror" or _ult_kind == "kaleido" or _ult_kind == "constel" or _ult_kind == "glacier"):
 		_ult_kind = ""
 		_phantoms = 0
+	# WAVE 1, B: Solstice's motes fire; Berg's aura slows
+	_mote_tick(delta)
+	if _hk == "berg" and pilot_hp > 0.0:
+		_aura_tick(delta)
 	# Ink Cloud: everything in the sky is slowed (a boss less)
 	if _ink_t > 0.0:
 		_ink_t -= delta
@@ -16617,6 +17005,25 @@ func _hk_draw() -> void:
 			var fp: Vector2 = soldier_pos + Vector2(cos(fa), sin(fa) * 0.8) * 40.0
 			var fc := Color.from_hsv(fposmod(float(i) / 8.0 + time_alive * 0.2, 1.0), 0.5, 1.0)
 			_fx.draw_colored_polygon(PackedVector2Array([fp + Vector2(0, -7), fp + Vector2(4, 0), fp + Vector2(0, 7), fp + Vector2(-4, 0)]), Color(fc, 0.75))
+	# WAVE 1, B stand-ins (light only, until Luna paints them): Berg's frost aura, Solstice's motes
+	if _hk == "berg" and pilot_hp > 0.0 and not picking:
+		var ar: float = _aura_r()
+		var gl: bool = _ult_live > 0.0 and _ult_kind == "glacier"
+		_fx.draw_circle(soldier_pos, ar, Color(glow, 0.09 if gl else 0.05))
+		_fx.draw_arc(soldier_pos, ar, 0.0, TAU, 40, Color(core, 0.5 if gl else 0.22), 2.0 if gl else 1.2, true)
+		for i in 6:   # frost motes drifting round the edge
+			var fa: float = time_alive * 0.5 + TAU * float(i) / 6.0
+			_fx.draw_circle(soldier_pos + Vector2(cos(fa), sin(fa)) * ar * (0.88 + 0.06 * sin(time_alive * 2.0 + i)), 2.2, Color(core, 0.45))
+	if not _motes.is_empty() and not picking:
+		var bright: bool = _ult_live > 0.0 and _ult_kind == "constel"
+		for m in _motes:
+			var mp: Vector2 = _mote_pos(m)
+			var ma: float = clampf(float(m.t) * 2.0, 0.0, 1.0)   # it fades in its last half second
+			var pulse: float = 0.85 + 0.15 * sin(time_alive * 9.0 + float(m.slot) * 1.7)
+			_fx.draw_circle(mp, (12.0 if bright else 9.0) * pulse, Color(glow, 0.22 * ma))
+			_fx.draw_line(mp + Vector2(-7.0, 0.0), mp + Vector2(7.0, 0.0), Color(core, 0.55 * ma), 1.2)
+			_fx.draw_line(mp + Vector2(0.0, -7.0), mp + Vector2(0.0, 7.0), Color(core, 0.55 * ma), 1.2)
+			_fx.draw_circle(mp, 3.6, Color(core, 0.95 * ma))
 	if _ult_live > 0.0 and _ult_kind == "watch":   # Night Watch: a ring of moonlight round him
 		var wr: float = 34.0 + 2.0 * sin(time_alive * 8.0)
 		var wpic: Array = _ab_pic("night_watch_ring")
@@ -16687,6 +17094,18 @@ func _hk_draw() -> void:
 				for i in 3:
 					var rr: float = (60.0 + 420.0 * k) * (1.0 - 0.14 * i)
 					_fx.draw_arc(soldier_pos, rr, -PI * 0.92, -PI * 0.08, 28, Color(glow.lerp(core, 0.4), (1.0 - k) * (0.8 - 0.2 * i)), 5.0 - 1.2 * i, true)
+			"net":    # Storm Net: lightning strung between the enemies it holds, flickering, fading as the hold ends
+				var na: float = clampf(float(a.t) * 2.0, 0.0, 1.0)
+				var prev: Vector2 = soldier_pos
+				var ph: float = floorf(time_alive * 18.0)
+				for o in a.net:
+					if float(o.hp) <= 0.0:
+						continue
+					var op: Vector2 = Vector2(o.pos)
+					var mid: Vector2 = prev.lerp(op, 0.5) + (op - prev).orthogonal().normalized() * sin(ph + float(o.id)) * 9.0
+					_fx.draw_polyline(PackedVector2Array([prev, mid, op]), Color(glow, 0.45 * na), 3.0)
+					_fx.draw_polyline(PackedVector2Array([prev, mid, op]), Color(core, 0.8 * na), 1.2)
+					prev = op
 			"bombs":  # Carpet Bomb: each bomb arcs in from above him onto its spot, its spot marked by a ring
 				for dr in a.drops:
 					if dr.done:
@@ -16739,6 +17158,16 @@ func _hk_sp_fire(crowd: Dictionary, from0: Vector2) -> void:
 		"prism":    # Crystal Shard: a crystal beside him splits its light onto the three nearest enemies
 			_sp_objs.append({"kind": "hk_crystal", "pos": Vector2(soldier_pos), "t": 6.0, "dur": 6.0, "tick": 0.2, "flash": 0.0, "to": []})
 			Sfx.play("shot_charge", 1.4)
+		# WAVE 1, B
+		"arc":      # Tesla Coil: a coil beside him zaps the two nearest enemies, and each zap jumps on once
+			_sp_objs.append({"kind": "hk_coil", "pos": Vector2(soldier_pos), "t": 6.0, "dur": 6.0, "tick": 0.2})
+			Sfx.play("shot_charge", 1.2)
+		"solstice": # Star Seed: a small star planted in the thickest crowd pulses lightning five times
+			_sp_objs.append({"kind": "hk_seed", "pos": Vector2(crowd.pos), "t": 2.4, "dur": 2.4, "tick": 0.3, "n": 5, "flash": 0.0})
+			Sfx.play("shot_ball", 1.3)
+		"berg":     # Frost Bloom: ice spikes burst round him three times, freezing what they catch
+			_sp_objs.append({"kind": "hk_bloom", "pos": Vector2(soldier_pos), "t": 1.2, "dur": 1.2, "tick": 0.0, "n": 3, "flash": 0.0})
+			Sfx.play("shield", 1.1)
 		"orbit":    # Satellite: a small moon circles him and fires at the nearest bug
 			_sp_objs.append({"kind": "hk_sat", "pos": Vector2(soldier_pos), "t": 7.0, "dur": 7.0, "tick": 0.3, "flash": 0.0, "to": Vector2.ZERO})
 			Sfx.play("shot_charge", 1.3)
@@ -16779,6 +17208,59 @@ func _hk_sp_fire(crowd: Dictionary, from0: Vector2) -> void:
 
 func _hk_sp_update(o: Dictionary, delta: float, _born: Array) -> void:
 	match String(o.kind):
+		"hk_coil":     # Arc's Tesla Coil
+			o.pos = soldier_pos + Vector2(48.0, -26.0 + sin(time_alive * 3.0) * 4.0)
+			o.tick = float(o.tick) - delta
+			if float(o.tick) <= 0.0:
+				o.tick = 0.5
+				var pool: Array = enemies.filter(func(x): return _can_hurt(x) and float(x.hp) > 0.0 and String(x.type) != "crate" and float(x.pos.y) > 30.0 and Vector2(x.pos).distance_to(o.pos) < 340.0)
+				pool.sort_custom(func(a, b): return Vector2(a.pos).distance_squared_to(o.pos) < Vector2(b.pos).distance_squared_to(o.pos))
+				for i in mini(2, pool.size()):
+					var t1: Dictionary = pool[i]
+					_sp_hit(t1, 1.0)
+					zaps.append({"a": Vector2(o.pos), "b": Vector2(t1.pos), "life": 0.16, "seed": rng.randf() * 100.0, "col": Shots.colours(_shot_key)[1]})
+					var t2 = null
+					var bd: float = 150.0 * 150.0
+					for x in enemies:
+						if x != t1 and _can_hurt(x) and float(x.hp) > 0.0 and String(x.type) != "crate" and Vector2(x.pos).distance_squared_to(t1.pos) < bd:
+							bd = Vector2(x.pos).distance_squared_to(t1.pos)
+							t2 = x
+					if t2 != null:
+						_sp_hit(t2, 0.5)
+						zaps.append({"a": Vector2(t1.pos), "b": Vector2(t2.pos), "life": 0.16, "seed": rng.randf() * 100.0, "col": Shots.colours(_shot_key)[1]})
+				if not pool.is_empty():
+					Sfx.play("shot_pellet", 1.5)
+		"hk_seed":     # Solstice's Star Seed: five pulses of lightning round it
+			o.flash = maxf(float(o.flash) - delta, 0.0)
+			o.tick = float(o.tick) - delta
+			if float(o.tick) <= 0.0 and int(o.n) > 0:
+				o.tick = 0.4
+				o.n = int(o.n) - 1
+				o.flash = 0.2
+				for e in enemies:
+					if _can_hurt(e) and String(e.type) != "crate" and Vector2(e.pos).distance_to(o.pos) < 72.0 + float(e.r) * 0.5:
+						_sp_hit(e, 1.2)
+						e.slow_t = maxf(float(e.get("slow_t", 0.0)), 1.0)
+						e.slow = maxf(float(e.get("slow", 0.0)), 0.3)
+				Sfx.play("shot_pellet", 1.7)
+		"hk_bloom":    # Berg's Frost Bloom: three bursts of ice spikes round him
+			o.pos = Vector2(soldier_pos)
+			o.flash = maxf(float(o.flash) - delta, 0.0)
+			o.tick = float(o.tick) - delta
+			if float(o.tick) <= 0.0 and int(o.n) > 0:
+				o.tick = 0.35
+				o.n = int(o.n) - 1
+				o.flash = 0.3
+				for e in enemies:
+					if not _can_hurt(e) or String(e.type) == "crate" or Vector2(e.pos).distance_to(o.pos) > 140.0 + float(e.r) * 0.5:
+						continue
+					_sp_hit(e, 1.6)
+					if _is_boss(e):
+						e.slow_t = maxf(float(e.get("slow_t", 0.0)), 1.5)
+						e.slow = maxf(float(e.get("slow", 0.0)), 0.35)
+					else:
+						e.freeze_t = maxf(float(e.get("freeze_t", 0.0)), 0.8)
+				Sfx.play("hit", 0.7)
 		"hk_mortar":   # Cinder's Mortar Nest: each bomb lands and bursts
 			for dr in o.drops:
 				if dr.done:
@@ -16936,7 +17418,29 @@ func _hk_sp_solid(o: Dictionary, over: bool = false) -> void:
 func _hk_sp_draw(o: Dictionary, k: float, core: Color, glow: Color) -> void:
 	var p: Vector2 = o.pos
 	match String(o.kind):
-		# WAVE 1 stand-ins (light only), until Luna paints them
+		# WAVE 1, B stand-ins (light only), until Luna paints them
+		"hk_coil":     # a small coil: two bright rings on a post, a spark at the top
+			var ca: float = clampf(k * 8.0, 0.0, 1.0) * clampf(float(o.t) * 2.0, 0.0, 1.0)
+			_fx.draw_line(p + Vector2(0, 10), p + Vector2(0, -10), Color(glow, 0.6 * ca), 3.0)
+			for i in 3:
+				_fx.draw_arc(p + Vector2(0, 6.0 - 6.0 * i), 7.0 - float(i), 0.0, TAU, 12, Color(core, 0.75 * ca), 1.4, true)
+			_fx.draw_circle(p + Vector2(0, -13), 3.0 + sin(time_alive * 30.0), Color(core, ca))
+		"hk_seed":     # a turning four-point star, a ring at each pulse
+			var sa: float = clampf(k * 8.0, 0.0, 1.0) * clampf(float(o.t) * 3.0, 0.0, 1.0)
+			_fx.draw_circle(p, 14.0, Color(glow, 0.18 * sa))
+			_fx.draw_set_transform(p, time_alive * 2.5, Vector2.ONE)
+			_fx.draw_colored_polygon(PackedVector2Array([Vector2(0, -12), Vector2(3, -3), Vector2(12, 0), Vector2(3, 3), Vector2(0, 12), Vector2(-3, 3), Vector2(-12, 0), Vector2(-3, -3)]), Color(core, 0.9 * sa))
+			_fx.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+			if float(o.flash) > 0.0:
+				_fx.draw_arc(p, 72.0 * (1.2 - float(o.flash) * 2.0), 0.0, TAU, 28, Color(glow, float(o.flash) * 3.0), 2.0, true)
+		"hk_bloom":    # a ring of ice spikes thrust out round him at each burst
+			if float(o.flash) > 0.0:
+				var bk: float = 1.0 - float(o.flash) / 0.3
+				for i in 12:
+					var sd: Vector2 = Vector2.RIGHT.rotated(TAU * float(i) / 12.0 + float(o.n) * 0.26)
+					var base_p: Vector2 = p + sd * (40.0 + 60.0 * bk)
+					_fx.draw_colored_polygon(PackedVector2Array([base_p - sd.orthogonal() * 6.0, base_p + sd * (26.0 + 14.0 * bk), base_p + sd.orthogonal() * 6.0]), Color(core, 0.85 * (1.0 - bk * 0.6)))
+				_fx.draw_arc(p, 140.0 * (0.4 + 0.6 * bk), 0.0, TAU, 32, Color(glow, 0.5 * (1.0 - bk)), 2.0, true)
 		"hk_mortar":   # bombs arcing in from him onto the crowd, each spot ringed
 			for dr in o.drops:
 				if dr.done:

@@ -135,6 +135,12 @@ const CARDS := {
 		"desc": "Close hits chill and hurt more"},
 	"prism_split":  {"name": "Split Beam",   "family": "pilot", "rarity": "uncommon", "max": 5, "hero": "prism", "pic": "res://gear/ion_weapon_t1.png",
 		"desc": "More light from every split"},
+	"arc_fork":     {"name": "Forked Bolt",  "family": "pilot", "rarity": "uncommon", "max": 5, "hero": "arc", "pic": "res://gear/scavenger_weapon_t1.png",
+		"desc": "Lightning jumps further on"},
+	"solstice_swarm": {"name": "Star Swarm", "family": "pilot", "rarity": "uncommon", "max": 5, "hero": "solstice", "pic": "res://gear/scavenger_weapon_t1.png",
+		"desc": "More motes, quicker"},
+	"berg_cold":    {"name": "Glacial Aura", "family": "pilot", "rarity": "uncommon", "max": 5, "hero": "berg", "pic": "res://gear/frost_weapon_t1.png",
+		"desc": "A wider, colder aura"},
 	# (Nova Burst left the cards on 2026-12-02, Rudy: it is a Core Pulse power now, with a long recharge)
 }
 
@@ -170,7 +176,7 @@ const TYPE := {
 	"point_blank": "off", "far_reach": "off", "burst_fire": "off", "piercing_rounds": "off", "chain_spark": "off", "frost_rounds": "off", "split_shot": "off", "seeker": "off", "drone_barrage": "off", "overdrive": "off", "ricochet": "off", "shrapnel": "off",
 	"rook_twin": "off", "sparks_weld": "off", "frost_freeze": "off", "hollow_phase": "off", "nyx_mark": "off", "ember_burn": "off",
 	"orbit_sight": "off", "gizmo_scrap": "off", "tundra_paw": "off", "inkwell_stain": "off", "mirage_wisp": "off", "blaze_fury": "off",
-	"cinder_salvo": "off", "tusk_brr": "off", "prism_split": "off",
+	"cinder_salvo": "off", "tusk_brr": "off", "prism_split": "off", "arc_fork": "off", "solstice_swarm": "off", "berg_cold": "off",
 	"aegis": "def", "field_medic": "def", "reinforced_hull": "def", "shield_recharge": "def", "reflective_barrier": "def", "field_repairs": "def", "low_orbit_care": "def", "spiked_hull": "def", "coolant_vent": "def",
 	"core_overload": "def", "second_wind": "def", "mirror_shell": "def",
 }
@@ -292,6 +298,9 @@ const LEVELS := {
 	"cinder_salvo": ["Every 5th shot lobs a second bomb", "Every 4th shot", "Second bombs set enemies burning", "Every 3rd shot", "Second bombs hit as hard"],
 	"tusk_brr": ["Close hits slow enemies 15%", "Close hits slow 25%", "Slowed close enemies take +15%", "Close hits slow 35%", "Close hits slow 45%; +25% damage"],
 	"prism_split": ["Splits hit 20% harder", "Every hit splits into one more", "Splits fly on through an enemy", "Splits hit 40% harder", "Every hit splits into two more"],
+	"arc_fork": ["Lightning jumps to one more enemy", "Jumps hit 20% harder", "Jumps reach 30% further", "Jumps to two more", "Jumps hit 40% harder"],
+	"solstice_swarm": ["Every 4th shot wakes a mote", "Motes fire 20% faster", "One more mote at a time (4)", "Every 3rd shot", "Motes hit 40% harder"],
+	"berg_cold": ["The aura reaches 15% further", "Enemies in it take +10%", "Enemy shots in it slow down", "The aura reaches 30% further", "Enemies in it take +25%"],
 }
 
 # EVOLUTIONS (Rudy 2026-11-17; the table keeps its old name FUSIONS because the fight, the HUD row and the
@@ -340,6 +349,10 @@ const FUSIONS := {
 	"sig_cinder": {"name": "Bombardment",   "parts": ["cinder_salvo", "shrapnel"], "rarity": "fusion", "max": 1, "desc": "A ring of smouldering fire", "stats": ["A big firebomb on the thickest crowd every 6 s", "The ring sets enemies smouldering", "Second bombs hit full strength"]},
 	"sig_tusk":   {"name": "Iceberg",       "parts": ["tusk_brr", "reinforced_hull"], "rarity": "fusion", "max": 1, "desc": "A ring of hard cold", "stats": ["A free small barge every 8 s", "The ring shoves enemies back", "Close hits freeze now and then"]},
 	"sig_prism":  {"name": "Spectrum",      "parts": ["prism_split", "split_shot"], "rarity": "fusion", "max": 1, "desc": "A ring of broken light", "stats": ["Every 5th shot splits into five", "The ring dazzles enemies inside", "Splits fly on through an enemy"]},
+	# (builder B; battle.gd SIGP_ARC / SIGP_SOLSTICE / SIGP_BERG)
+	"sig_arc":    {"name": "Thunderhead",   "parts": ["arc_fork", "chain_spark"], "rarity": "fusion", "max": 1, "desc": "A crackling storm ring", "stats": ["Every 7 s lightning strikes the toughest enemy and jumps on", "The ring slows enemies inside", "His bolts jump to one more enemy"]},
+	"sig_solstice": {"name": "Nebula",      "parts": ["solstice_swarm", "burst_fire"], "rarity": "fusion", "max": 1, "desc": "A ring of drifting starlight", "stats": ["A mote wakes by itself every 5 s", "The ring slows enemies inside", "Mote sparks jump to a second enemy"]},
+	"sig_berg":   {"name": "Ice Age",       "parts": ["berg_cold", "piercing_rounds"], "rarity": "fusion", "max": 1, "desc": "A ring of ancient cold", "stats": ["Every 9 s the aura freezes what is in it", "The ring chills enemies inside", "The aura reaches 20% further"]},
 }
 
 # AN OFFENSIVE CARD READS DIFFERENTLY PER WEAPON (agreed with Rudy 2026-11-13). Keyed by the shot

@@ -27,6 +27,9 @@ const CODE_FAR := 9     # a kill by his shot, far from him
 const CODE_CLOSE := 10  # a kill by his shot, close to him
 const CODE_WISP := 11   # a kill by one of his wisps (his own bolts)
 const CODE_SPLIT := 12  # his beam splits where it strikes (Prism, wave 1: battle.gd _hk_refract)
+const CODE_CHAIN := 13  # his lightning jumps to an enemy (Arc: battle.gd _hk_chain)
+const CODE_MOTE := 14   # a kill by one of her motes (Solstice: battle.gd _mote_zap)
+const CODE_AURA := 15   # a kill by his shot inside his frost aura (Berg)
 const FAR_PX := 360.0     # (Long Shot's full-crit range)
 const CLOSE_PX := 280.0   # (Point Blank's outer edge; 210 px gave Blaze 1 in 100 kills on stage 5)
 
@@ -50,6 +53,9 @@ const MINE := {
 	"cinder":  ["blast",  CODE_BLAST, 2000, 8000],   # (like Hollow's shell)
 	"tusk":    ["close",  CODE_CLOSE, 150,  1200],   # (his reach is short: more of his kills are close than Blaze's)
 	"prism":   ["splits", CODE_SPLIT, 1500, 6000],   # (about one split a hit, like Sparks' arcs)
+	"arc":     ["chains", CODE_CHAIN, 2000, 8000],   # (about two jumps a bolt in a crowd)
+	"solstice": ["motes", CODE_MOTE,  600,  2500],   # (like Mirage's wisps)
+	"berg":    ["aura",   CODE_AURA,  80,   700],    # (his aura is small: like Blaze's close kills)
 }
 
 # a "mine" step takes the hero's own kind; "tier" picks its goal in MINE (2 = step 5, 3 = step 9)
@@ -129,6 +135,12 @@ static func text(kind: String, goal: int) -> String:
 			return "Kill %s up close" % n
 		"splits":
 			return "Split %s beams" % n
+		"chains":
+			return "Chain lightning to %s enemies" % n
+		"motes":
+			return "Kill %s with motes" % n
+		"aura":
+			return "Kill %s in his frost aura" % n
 	return kind
 
 # the picture of a kind (pictures already in the game)
@@ -174,6 +186,12 @@ static func pic(kind: String) -> Texture2D:
 			return UIKit.ic("role_striker", "ic_rank")
 		"splits":
 			return UIKit.ic("chip_split", "el_energy")
+		"chains":
+			return UIKit.ic("chip_arc", "el_electric")
+		"motes":
+			return UIKit.ic("role_swarm", "el_electric")
+		"aura":
+			return UIKit.ic("chip_cryo", "el_ice")
 	return UIKit.ic("ic_rank")
 
 static func _all(save: Dictionary) -> Dictionary:

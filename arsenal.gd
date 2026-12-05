@@ -19,7 +19,7 @@ extends RefCounted
 const ORDER := ["sidearm", "twin", "main", "heavy"]   # the four classes there are (not: what a hero has)
 const SETS := {"rook": ["sidearm"], "sparks": ["twin"], "frost": ["main"], "hollow": ["heavy"], "nyx": ["main"], "ember": ["main"],
 	"orbit": ["main"], "gizmo": ["heavy"], "tundra": ["heavy"], "inkwell": ["main"], "mirage": ["sidearm"], "blaze": ["twin"],
-	"cinder": ["heavy"], "tusk": ["sidearm"], "prism": ["main"]}   # wave 1 (TODO builder B: arc, solstice, berg)
+	"cinder": ["heavy"], "tusk": ["sidearm"], "prism": ["main"], "arc": ["main"], "solstice": ["sidearm"], "berg": ["heavy"]}   # wave 1
 const OPEN_LEVEL := [1]          # (his one weapon comes with him)
 const OPEN_COST := [0]
 const SPECIAL_STAR := 5                     # the hero's step that opens his Specialty weapon: Legendary (Gates)
@@ -451,6 +451,9 @@ const SPECIALS := {
 	"cinder": {"name": "Mortar Nest", "text": "Lobs five bombs onto the thickest crowd, one after another", "cd": 10.0},
 	"tusk": {"name": "Ice Floe", "text": "A slab of ice slides up his lane, shoving enemies back and chilling them", "cd": 9.0},
 	"prism": {"name": "Crystal Shard", "text": "A crystal hovers beside him and splits its light onto three enemies", "cd": 11.0},
+	"arc": {"name": "Tesla Coil", "text": "A coil beside him zaps the two nearest enemies, and the lightning jumps on", "cd": 10.0},
+	"solstice": {"name": "Star Seed", "text": "Plants a small star in the thickest crowd; it pulses lightning five times", "cd": 11.0},
+	"berg": {"name": "Frost Bloom", "text": "Ice spikes burst round him three times, freezing what they catch", "cd": 9.0},
 }
 
 static func special(hid: String) -> Dictionary:

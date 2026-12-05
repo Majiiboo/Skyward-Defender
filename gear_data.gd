@@ -527,6 +527,9 @@ const HERO_WEAPON := {
 	"cinder": {"name": "Ember Mortar", "text": "A stubby launcher. Bombs arc over the front line and burst where they land."},
 	"tusk":   {"name": "Tusk Blaster", "text": "A two-barrel ice blaster. Short reach, a heavy kick up close."},
 	"prism":  {"name": "Refractor", "text": "A crystal-barrel beam gun. Its bolt splits into three where it strikes."},
+	"arc":    {"name": "Coil Rifle", "text": "A copper coil gun. Its bolt jumps on from enemy to enemy."},
+	"solstice": {"name": "Star Wand", "text": "A slim wand of starlight. Its sparks wake small motes that fight beside her."},
+	"berg":   {"name": "Glacier Cannon", "text": "A heavy frost cannon. Its ice spike runs through the line."},
 }
 
 # what `hero_id` calls his weapon (an armour piece: its own name)
