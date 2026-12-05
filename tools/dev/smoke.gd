@@ -5454,7 +5454,8 @@ func _check_motion_fx(host: Control) -> void:
 func _check_skins() -> void:
 	_expect(Skins.available("rook", "ceremonial"), "skins: Rook's Ceremonial art is on disk but not available")
 	_expect(not Skins.available("rook", "nosuch"), "skins: a look with no art shows as available")
-	_expect(not Skins.available("rook", "basic/veteran"), "skins: a colourway with no art shows as available")
+	_expect(not Skins.available("rook", "basic/nosuch"), "skins: a colourway with no art shows as available")
+	_expect(Skins.available("rook", "basic/veteran"), "skins: Rook's Veteran colourway (Luna, 4 Dec) is on disk but not available")
 	var keys: Array = []
 	for e in Skins.looks("rook"):
 		keys.append(String(e.key))
