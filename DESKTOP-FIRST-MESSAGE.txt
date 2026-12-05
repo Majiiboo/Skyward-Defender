@@ -1,0 +1,16 @@
+Paste this as the first message to Claude on the DESKTOP PC (Claude app > Code tab, folder: your Desktop,
+C:\Users\The Daghers\Desktop):
+
+---
+Set up this PC so you can work on my game Starhold, exactly like on my laptop. Steps:
+1. Check what is installed and tell me what is missing: Git, Godot 4.7.2 (the console exe on my Desktop:
+   Godot_v4.7.2-stable_win64_console.exe), Android Studio's SDK (with platform-tools and build-tools) in
+   AppData\Local\Android\Sdk, Java 17, Chrome.
+2. Clone the game: git clone https://github.com/Majiiboo/Skyward-Defender.git into Desktop\skybound-source
+   (I sign in to GitHub myself if asked).
+3. Open Desktop\skybound-source\SETUP-SECOND-PC.md and do section 2. The folder "For the desktop PC" on my Desktop
+   holds the debug keystore, your memory folder, the Godot export templates and a spare Java.
+4. Section 4 of that file: link your memory folder to OneDrive\Claude memory\Starhold (do not copy it).
+5. Run the quick check (smoke) and one test build, and install it on my phone when I plug it in.
+When it is done, tell me to start a new session in the Desktop\skybound-source folder so you load the game's notes.
+---
