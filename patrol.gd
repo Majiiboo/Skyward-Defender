@@ -172,6 +172,10 @@ static func _pay(save: Dictionary, got: Dictionary, stage: int) -> void:
 		got.erase("gear")
 	Progress.grant(save, got)
 
+# the drone has farmed all today allows (DAY_WORTH_S at full speed, or DAY_CAP_S of time): nothing more until the day changes
+static func day_done(p: Dictionary) -> bool:
+	return float(p.get("day_w", 0.0)) >= DAY_WORTH_S - 1.0 or float(p.get("day_s", 0.0)) >= DAY_CAP_S - 1.0
+
 # ---- instant fills (Fuel)
 static func fills_left(p: Dictionary) -> int:
 	return maxi(0, Energy.PATROL_FILL.size() - int(p.get("day_fills", 0)))

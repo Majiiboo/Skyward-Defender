@@ -9531,7 +9531,8 @@ func _check_pn5b_patrol() -> void:
 			paid += 1
 		ps.patrol["since"] = float(ps.patrol.since) - 3.0 * h
 	var pr := Patrol.read(ps)
-	_expect(paid == 3 and absf(float(pr.day_w) - Patrol.DAY_WORTH_S) < 1.0, "pn5b patrol: collects are free and not counted; three 3 h collects reach the day's worth, a fourth finds nothing (%d, %.2f h)" % [paid, float(pr.day_w) / h])
+	_expect(Patrol.day_done(pr) and not Patrol.day_done({"day_w": 2.0 * h, "day_s": 3.0 * h}) and Patrol.day_done({"day_w": 6.0 * h, "day_s": Patrol.DAY_CAP_S}), "pn5b patrol: day_done when the day's worth or the day's time is used up")
+	_expect(paid == 3 and absf(float(pr.day_w) - Patrol.DAY_WORTH_S) < 1.0,"pn5b patrol: collects are free and not counted; three 3 h collects reach the day's worth, a fourth finds nothing (%d, %.2f h)" % [paid, float(pr.day_w) / h])
 	_expect(Patrol.claim({"stage_unlocked": 20, "patrol": {"stage": 19, "since": now, "stored_s": 0.0, "store": {"coins": 0.4}, "day": Patrol.today()}}).is_empty(),"pn5b patrol: nothing whole stored = nothing collected")
 	_expect(absf(Patrol._time_for_worth(0.0, Patrol._full_speed_s(0.0, 7.0 * h)) - 7.0 * h) < 1.0 and absf(Patrol._time_for_worth(4.0 * h, Patrol._full_speed_s(4.0 * h, 9.0 * h)) - 5.0 * h) < 1.0, "pn5b patrol: the worth-to-time helper inverts the speed curve")
 	# 2. fills: 5, then 10, then none; a full store at once; the store, its clock and the day's limits untouched
@@ -9591,6 +9592,8 @@ func _check_pn5b_patrol() -> void:
 			await process_frame
 		var f3b: Button = hub.find_child("PatrolFill", true, false) as Button
 		_expect(f3b != null and f3b.disabled and _texts_of(f3b).contains("Back tomorrow") and int(Progress.read().energy) == Energy.MAX - 15, "pn5b patrol: both fills used: Back tomorrow, greyed")
+		var body_t := _texts_of(hub.get("_patrol_body") as Node)
+		_expect(not body_t.contains("Fill now") and body_t.contains("Fills are back tomorrow"), "pn5b patrol: with both fills used the sheet's line no longer offers Fill now (%s)" % body_t)
 	hub.queue_free()
 	await process_frame
 	Progress.write(keep)

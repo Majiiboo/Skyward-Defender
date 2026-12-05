@@ -2329,6 +2329,7 @@ func _patrol_fill() -> void:
 		UIKit.sheet_head(v, {"title": "Patrol", "pic": drone_pic, "pic_px": 72, "pic_col": UIKit.CYAN, "sub": "Clear stage 1 and your drone gathers loot while you are away."})
 	else:
 		var st: int = int(p.stage)
+		var done_today := Patrol.day_done(p)   # the drone farmed all today allows: it rests until the day changes
 		UIKit.sheet_head(v, {"title": "Patrol", "pic": drone_pic, "pic_px": 72, "pic_col": UIKit.CYAN, "sub": "Stage %d  ·  %s" % [st, StageData.stage_name(st)]})
 		# what has built up
 		var got := Patrol.ready(p)
@@ -2351,7 +2352,7 @@ func _patrol_fill() -> void:
 				chip.add_child(_patrol_amount(String(k), amt))
 				have.add_child(chip)
 		if got.is_empty():
-			have.add_child(UIKit.label("Nothing yet. The drone has only just left.", 14, UIKit.SOFT))
+			have.add_child(UIKit.label("Nothing more today. Back tomorrow." if done_today else "Nothing yet. The drone has only just left.", 14, UIKit.SOFT))
 		v.add_child(have)
 		# stored time, as a bar to the cap
 		var hrs := float(p.stored_s) / 3600.0
@@ -2439,8 +2440,14 @@ func _patrol_fill() -> void:
 		v.add_child(UIKit.label("An hour here brings", 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
 		v.add_child(UIKit.chip_row(rate))
 		# one small line: what Fill now does, or that today's patrol is done (the day's limit: Patrol.DAY_WORTH_S)
-		var done_today: bool = float(p.day_w) >= Patrol.DAY_WORTH_S - 1.0
-		v.add_child(UIKit.label("Done for today. More tomorrow." if done_today else "Fill now: a full store at once.", 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
+		# (review 2026-12-05: with both fills used the line still advertised "Fill now" under a greyed Back tomorrow,
+		# and a drone stopped by DAY_CAP_S never said it was done)
+		var line := "Fill now: a full store at once."
+		if done_today:
+			line = "Done for today. More tomorrow." if cost <= 0 else "The drone rests till tomorrow. Fill now still works."
+		elif cost <= 0:
+			line = "Collect any time. Fills are back tomorrow."
+		v.add_child(UIKit.label(line, 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
 	var close := UIKit.ghost_button("Close", 13)
 	close.custom_minimum_size = Vector2(0, 40)
 	close.pressed.connect(func(): UIKit.close_sheet(_patrol_layer))
