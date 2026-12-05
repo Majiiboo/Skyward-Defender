@@ -536,6 +536,8 @@ func _ready() -> void:
 	_fx6_load()   # Luna s job 6 (fx/ability/, the boss blast in fx/boss/), when it is there
 	_fx7_load()   # Luna s job 7 (fx/base/, fx/cast/), when it is there
 	_bfx_load()   # Luna s boss shots (fx/boss/)
+	if ResourceLoader.exists("res://fx/meteor.png"):   # SET-PIECES: the meteor cut from her Ember Crossing painting (tools/cut_meteor.gd)
+		_met_tex = load("res://fx/meteor.png")
 	_mx.setup()   # Luna s motion extras (motion_fx.gd, fx/motion/)
 	# Luna s effects pack 1 (tools/cut_fx1.gd -> fx/pack1/): each picture replaces a code-drawn shape
 	# when it is there; the code shapes stay as the fallback
@@ -819,6 +821,7 @@ func _start_stage() -> void:
 	_runner_due.clear()
 	_strikes.clear()
 	_spots.clear()   # SPOTTERS: Next stage / Play again stay in the scene: a circle still closing rode into the new stage (review)
+	_sp_reset()   # SET-PIECES: once a fight, and none carried into the next stage
 	_spot_boss_due = -99.0
 	_crate_due = -1.0
 	_supply_pending = false
@@ -1123,6 +1126,7 @@ func _start_wave(forced: bool = false) -> void:
 		Sfx.play("boss", 1.3)
 	if not wlines.is_empty():
 		_announce("wave", wlines)
+	_sp_check()   # SET-PIECES: the hush, then the burst, in this one wave of this one stage
 
 func _spawn(id: String, at: Vector2 = Vector2.INF) -> void:
 	var e := _make_enemy(id, at if at != Vector2.INF else Vector2(rng.randf_range(40.0, FIELD_W - 40.0), 60.0))
@@ -1373,6 +1377,7 @@ func _process(delta: float) -> void:
 		for z in _blinks:
 			z.life -= delta
 		_blinks = _blinks.filter(func(z): return z.life > 0.0)
+	_sp_tick(delta)   # SET-PIECES (the block at the end of this file)
 	_spawn_step(delta)
 	_update_runners(delta)
 	_update_strikes(delta)
@@ -1403,7 +1408,7 @@ func _process(delta: float) -> void:
 	# long time to kill one wave, another wave starts"): once a wave has fully arrived a timer runs; when it runs
 	# out the next wave comes even though bugs are left (never a boss wave: a boss keeps his entrance). Off on
 	# stages 1-2 and in Horde, Boss Rush and Expeditions (_wave_timer_len). A thin bar under the wave counter.
-	if _wave_t_max > 0.0 and wave_queue.is_empty() and not stage_cleared and _outro_t < 0.0 and not picking:
+	if _wave_t_max > 0.0 and wave_queue.is_empty() and not stage_cleared and _outro_t < 0.0 and not picking and _sp.is_empty():   # (never over a set-piece)
 		if not _wave_armed:
 			_wave_armed = true
 			_wave_t = _wave_t_max
@@ -1416,7 +1421,7 @@ func _process(delta: float) -> void:
 					_start_wave(true)
 	if (pilot_hp <= 0.0 or hull <= 0.0) and _outro_t < 0.0 and not stage_cleared:   # (never once the stage is won: the closing flight is safe)
 		_end_run(false)
-	elif wave_queue.is_empty() and enemies.is_empty() and _lanes.is_empty() and not stage_cleared and _outro_t < 0.0 and not _preview:
+	elif wave_queue.is_empty() and enemies.is_empty() and _lanes.is_empty() and _sp.is_empty() and not stage_cleared and _outro_t < 0.0 and not _preview:   # (SET-PIECES: the wave waits for its set-piece to end)
 		wave_index += 1
 		# (no pull between waves any more, Rudy 2026-12-02: "you should just keep on moving... and collect them"; the gems
 		# fly in once, when the stage is won: _update_outro)
@@ -2217,6 +2222,8 @@ func _flight_area() -> float:
 
 # may a spotter put a circle down now?
 func _spot_ok() -> bool:
+	if not _sp.is_empty():
+		return false   # SET-PIECES: no circle of a spotter over a set-piece (a meteor lane brings its own)
 	if time_alive - _wave_born < SPOT_CALM:
 		return false
 	var pi := _spot_pi()
@@ -2293,35 +2300,39 @@ func _draw_spots() -> void:
 	var mo := UIKit.mo()
 	var still: bool = mo != null and mo.reduced
 	for s in _spots:
-		var u: float = clampf(float(s.t) / maxf(float(s.T), 0.01), 0.0, 1.0)
-		var at: Vector2 = s.pos
-		var fam: int = int(s.fam)
-		var col: Color = SPOT_COLS[fam]
-		var a: float = smoothstep(0.0, 0.1, float(s.t))
-		var hot: Color = col.lerp(Color.WHITE, smoothstep(0.75, 1.0, u) * 0.6)
-		if float(s.t) < 0.22:   # where it came from: a thin line from the spotter, for a blink
-			draw_line(Vector2(s.from), at, Color(col, 0.35 * (1.0 - float(s.t) / 0.22)), 1.0, true)
-		Backdrop.dot(self, at, SPOT_R, Color(col.darkened(0.55), (0.1 + 0.22 * u) * a))
-		var spin: float = 0.0 if still else float(s.t) * 0.8
-		match fam:
-			0:   # the Hive's mortar: a splat-ring, blobs of goo round the edge
-				draw_arc(at, SPOT_R, 0.0, TAU, 40, Color(hot, 0.75 * a), 2.0, true)
-				for i in 9:
-					var ang: float = float(s.ph) + TAU * i / 9.0
-					var wob: float = 0.0 if still else sin(float(s.t) * 9.0 + i) * 1.2
-					Backdrop.dot(self, at + Vector2(cos(ang), sin(ang)) * (SPOT_R + 1.5 * sin(i * 2.3)), 3.2 + (i % 3) * 0.9 + wob, Color(hot, 0.7 * a))
-			1:   # the Scrap's artillery: a crosshair
-				draw_arc(at, SPOT_R, 0.0, TAU, 40, Color(hot, 0.8 * a), 1.8, true)
-				for i in 4:
-					var d := Vector2.RIGHT.rotated(i * PI * 0.5)
-					draw_line(at + d * (SPOT_R - 9.0), at + d * (SPOT_R + 7.0), Color(hot, 0.9 * a), 2.0, true)
-					draw_line(at + d * 4.0, at + d * 10.0, Color(hot, 0.7 * a), 1.4, true)
-			_:   # the others: a ring with six notches, turning slowly
-				draw_arc(at, SPOT_R, 0.0, TAU, 40, Color(hot, 0.75 * a), 1.8, true)
-				for i in 6:
-					var d2 := Vector2.RIGHT.rotated(spin + i * TAU / 6.0)
-					draw_line(at + d2 * (SPOT_R - 6.0), at + d2 * (SPOT_R + 3.0), Color(hot, 0.85 * a), 2.0, true)
-		draw_arc(at, lerpf(SPOT_R * SPOT_OPEN, SPOT_R, u), 0.0, TAU, 48, Color(hot, (0.3 + 0.6 * u) * a), 1.6 + 1.4 * u, true)   # the closing ring
+		_draw_spot(s, still)
+
+# one target circle (a spotter's, or a meteor lane's: SET-PIECES): s = {pos, t, T, fam, from, ph}
+func _draw_spot(s: Dictionary, still: bool) -> void:
+	var u: float = clampf(float(s.t) / maxf(float(s.T), 0.01), 0.0, 1.0)
+	var at: Vector2 = s.pos
+	var fam: int = int(s.fam)
+	var col: Color = SPOT_COLS[fam]
+	var a: float = smoothstep(0.0, 0.1, float(s.t))
+	var hot: Color = col.lerp(Color.WHITE, smoothstep(0.75, 1.0, u) * 0.6)
+	if float(s.t) < 0.22:   # where it came from: a thin line from the spotter, for a blink
+		draw_line(Vector2(s.from), at, Color(col, 0.35 * (1.0 - float(s.t) / 0.22)), 1.0, true)
+	Backdrop.dot(self, at, SPOT_R, Color(col.darkened(0.55), (0.1 + 0.22 * u) * a))
+	var spin: float = 0.0 if still else float(s.t) * 0.8
+	match fam:
+		0:   # the Hive's mortar: a splat-ring, blobs of goo round the edge
+			draw_arc(at, SPOT_R, 0.0, TAU, 40, Color(hot, 0.75 * a), 2.0, true)
+			for i in 9:
+				var ang: float = float(s.ph) + TAU * i / 9.0
+				var wob: float = 0.0 if still else sin(float(s.t) * 9.0 + i) * 1.2
+				Backdrop.dot(self, at + Vector2(cos(ang), sin(ang)) * (SPOT_R + 1.5 * sin(i * 2.3)), 3.2 + (i % 3) * 0.9 + wob, Color(hot, 0.7 * a))
+		1:   # the Scrap's artillery: a crosshair
+			draw_arc(at, SPOT_R, 0.0, TAU, 40, Color(hot, 0.8 * a), 1.8, true)
+			for i in 4:
+				var d := Vector2.RIGHT.rotated(i * PI * 0.5)
+				draw_line(at + d * (SPOT_R - 9.0), at + d * (SPOT_R + 7.0), Color(hot, 0.9 * a), 2.0, true)
+				draw_line(at + d * 4.0, at + d * 10.0, Color(hot, 0.7 * a), 1.4, true)
+		_:   # the others: a ring with six notches, turning slowly
+			draw_arc(at, SPOT_R, 0.0, TAU, 40, Color(hot, 0.75 * a), 1.8, true)
+			for i in 6:
+				var d2 := Vector2.RIGHT.rotated(spin + i * TAU / 6.0)
+				draw_line(at + d2 * (SPOT_R - 6.0), at + d2 * (SPOT_R + 3.0), Color(hot, 0.85 * a), 2.0, true)
+	draw_arc(at, lerpf(SPOT_R * SPOT_OPEN, SPOT_R, u), 0.0, TAU, 48, Color(hot, (0.3 + 0.6 * u) * a), 1.6 + 1.4 * u, true)   # the closing ring
 
 # --- the homing missiles
 func _msl_live() -> int:
@@ -3275,12 +3286,17 @@ func _spawn_step(delta: float) -> void:
 		return
 	if wave_queue.is_empty():
 		return
+	if _sp_hold():   # SET-PIECES: no new bug in the hush, nor while the swarm ring closes
+		return
 	wave_spawn_t -= delta
 	if wave_spawn_t <= 0.0:
 		if heat > 0 and enemies.size() >= _field_top():   # HEAT: a full sky waits (the frame-rate ceiling, below)
 			wave_spawn_t = 0.5
 			return
 		wave_spawn_t = (StageData.spawn_gap(stage) / (_crowd(CROWD_PACE) * _heat_n())) if enemies.size() < _field_cap() else 2.4
+		wave_spawn_t *= _sp_thin()   # SET-PIECES: thinner while the meteors fall and the firing line fires
+		if not _sp.is_empty():
+			_ways_count("sp_spawns_" + String(_sp.ph))   # (the smoke and the simulator count them: never one in the hush)
 		if FORMATIONS and stage >= 2 and not _is_boss_id(String(wave_queue[0])) and String(wave_queue[0]) != "crate":
 			# from planet 2 two formations come at once, one on each side: you cannot cover both from one spot
 			var two: bool = stage >= 11 and wave_queue.size() > 6
@@ -3598,6 +3614,8 @@ func _ai_threat(p0: Vector2, target_x: float) -> float:
 			var off := 8.0 if (_ai_diver(e) and e.state != "fly") else (6.0 if not _is_boss(e) else -1.0)
 			if off < 0.0:
 				continue
+			if e.has("lane"):
+				off = MET_R   # SET-PIECES: a meteor is a big rock, not a bug
 			_ai_p.append(e.pos)
 			_ai_v.append(e.vel)
 			_ai_o.append(off)
@@ -3614,6 +3632,7 @@ func _ai_threat(p0: Vector2, target_x: float) -> float:
 		worst = minf(worst, _ways_threat(p, 0.05 * k))   # FAMILY WAYS: a Nimbus about to strike
 		worst = minf(worst, _thorn_threat(p, 0.05 * k))   # a Thornwing's wall of poison: be in its gap
 		worst = minf(worst, _spot_threat(p, k))   # SPOTTERS: a target circle about to land
+		worst = minf(worst, _sp_threat(p, k))   # SET-PIECES: the ring's Scouts, a meteor lane's circle, a beam
 		for m in _ai_marks:
 			worst = minf(worst, p.distance_to(m) - BOSS_MARK_R)
 		for j in _ai_lob_at.size():   # ENEMY STYLES: a lob about to land on its shadow
@@ -3647,6 +3666,8 @@ func _auto_pilot(delta: float) -> void:
 					if d > best_d:
 						best_d = d
 						_ai_x = tx
+			elif _sp_goal_x() >= 0.0:   # SET-PIECES: the swarm ring: out to the gap's side (he has read the drifting arc)
+				_ai_x = _sp_goal_x()
 			elif here > 90.0:
 				var bd := 170.0
 				for g in gems:
@@ -3688,6 +3709,10 @@ func _auto_pilot(delta: float) -> void:
 		_drag_by(Vector2(clampf(_ai_x - soldier_pos.x, -step, step) / maxf(_move_mult, 0.1), 0.0))   # (_drag_by multiplies by his build again: no overshoot)
 		if absf(_ai_x - soldier_pos.x) < 2.0:
 			_ai_x = -1.0
+	var gy := _sp_goal_y()   # SET-PIECES: the swarm ring's gap is at the ring's middle height
+	if gy >= 0.0:
+		var vs: float = AI_SPEED * delta * _move_mult
+		_drag_by(Vector2(0.0, clampf(gy - soldier_pos.y, -vs, vs) / maxf(_move_mult, 0.1)))
 
 func _toggle_auto() -> void:
 	if not _auto_open():
@@ -4365,7 +4390,9 @@ func _update_enemies(delta: float) -> void:
 			e.vel.y += 90.0 * delta
 			if e.t > 0.7:
 				e.state = "fly"
-		match ("dummy" if e.has("dummy") else ("runner" if e.has("runner") else ("flank" if e.has("flank") else ("escort" if e.has("esc") else ("form" if float(e.get("form_t", 0.0)) > 0.0 else String(def.move)))))):
+		match ("sp" if e.has("sp") else ("dummy" if e.has("dummy") else ("runner" if e.has("runner") else ("flank" if e.has("flank") else ("escort" if e.has("esc") else ("form" if float(e.get("form_t", 0.0)) > 0.0 else String(def.move))))))):
+			"sp":   # SET-PIECES: a Scout of the swarm ring, a meteor, a Gunner of the firing line
+				_sp_move(e, delta)
 			"escort":   # BOSS ESCORTS: a hunter after its flank curve (the block after _boss_move)
 				_escort_step(e, delta)
 			"flank":   # ENEMY BRAINS: in from an upper side on a curve
@@ -4666,7 +4693,7 @@ func _update_enemies(delta: float) -> void:
 			if float(e.burn_t) <= 0.0:
 				_fire_out(e)
 		var e_boss: bool = _is_boss(e)   # (asked once here; a type never changes)
-		if not e_boss and not e.has("flank"):   # (a flanker comes in from just outside the side)
+		if not e_boss and not e.has("flank") and not e.has("sp"):   # (a flanker comes in from just outside the side; a set-piece's bugs keep their own paths)
 			e.pos.x = clampf(e.pos.x, 16.0, FIELD_W - 16.0)   # never drifts off the sides (a wave must stay killable)
 			if e.pos.y < -120.0:
 				e.pos.y = -120.0
@@ -4711,10 +4738,13 @@ func _update_enemies(delta: float) -> void:
 				continue
 			if e.get("gone", false):
 				continue
-		if e.has("esc_hit") or e.has("hatched_out"):
-			continue   # a boss escort that dived into him, a clutch that hatched: gone, nothing to collect
+		if e.has("esc_hit") or e.has("hatched_out") or e.has("sp_gone"):
+			continue   # a boss escort that dived into him, a clutch that hatched, a ring Scout that burst on him, a meteor that broke on the shield: gone, nothing to collect
 		if e.hp <= 0.0:
 			_kill(e)
+			continue
+		if e.has("sp"):   # SET-PIECES: never a crash into the dome, never lost off the screen's edge (their paths start out there)
+			live.append(e)
 			continue
 		if not e_boss and not e.has("esc") and Backdrop.inside_field(centre, DOME_RX, DOME_RY, e.pos):
 			if shield > 0.0 and _pulse_live <= 0.0:
@@ -4842,6 +4872,8 @@ func _kill(e: Dictionary) -> void:
 	var def: Dictionary = StageData.ENEMIES[e.type]
 	if e.has("escort"):
 		esc_killed += 1
+	if e.has("riders"):   # SET-PIECES: a meteor shot down: its Cinder Flies tumble off as ordinary bugs
+		_met_drop(e, false)
 	var worth: int = 1500 if _is_boss(e) else (25 if e.type == "spore" else (150 if e.has("variant") else 100))
 	score += worth
 	_spawn_shards(e, def)
@@ -8026,6 +8058,7 @@ func _draw() -> void:
 		Backdrop.draw_sky_palette(self, fsize, _stars, time_alive, sec.sky_top, sec.sky_bot, sec.glow, soldier_pos.x / FIELD_W - 0.5)
 		Backdrop.draw_horizon(self, fsize, BASE_Y, elite, _city, time_alive, sec.rim)
 	Backdrop.draw_crown(self, _crown_tex(), FIELD_W, CROWN_RIM, String(sec.get("bg", "")))   # a Campaign fight: the enemies' planet at the top of the sky, behind everything (REVIEW-fight-top.md)
+	_sp_draw_dim()   # SET-PIECES: the hush dims the sky (the base, the bugs and the hero stay lit)
 	Backdrop.draw_base_shade(self, Vector2(FIELD_W * 0.5, BASE_Y), DOME_RX, DOME_RY)
 	Backdrop.draw_force_field(self, Vector2(FIELD_W * 0.5, BASE_Y), DOME_RX, DOME_RY, clampf(shield / shield_max, 0.0, 1.0), clampf(hull / hull_max, 0.0, 1.0), time_alive, elite, hit_t, _p2.get("dome_shell"), _theme_col)   # a whole theme fielded: the shield in its colour (Base.THEMES)
 	_mx.draw_crack(self, Vector2(FIELD_W * 0.5, BASE_Y), DOME_RX, DOME_RY, clampf(shield / shield_max, 0.0, 1.0), hit_t)   # the shell cracks as the shield goes
@@ -8038,6 +8071,7 @@ func _draw() -> void:
 	if STYLES:
 		_lob_shadows()   # ENEMY STYLES: where the Spitters' lobs will land (under the hero)
 	_draw_spots()   # SPOTTERS: the target circles on the ground (under the hero)
+	_sp_draw_ground()   # SET-PIECES: the ring's gap, the meteor lanes' circles
 	# gems
 	for g in gems:
 		var c: Color = StageData.GEM_COLORS[g.tier] if not g.get("coin", false) else Color(1.0, 0.82, 0.3)
@@ -8129,6 +8163,7 @@ func _draw() -> void:
 	_rush_warns = 0   # ENEMY STYLES: the drawn rush warnings of this frame (RUSH_WARN_MAX)
 	for e in enemies:
 		_draw_enemy(e)
+	_sp_draw_line()   # SET-PIECES: the firing line's lock-on lines and beams, over the bugs
 	for o in _sp_objs:   # the ink tentacle wraps ROUND its bug (its middle is empty) and the magnet mine is thrown onto the bugs: both over them
 		if String(o.kind) == "hk_tent" or String(o.kind) == "hk_mine":
 			_hk_sp_solid(o, true)
@@ -8362,6 +8397,9 @@ func _draw_enemy(e: Dictionary) -> void:
 	if e.type == "crate":   # a supply drop
 		_draw_crate(e)
 		return
+	if e.has("lane"):   # SET-PIECES: a meteor (Luna's, from her Ember Crossing painting) and the bugs riding it
+		_met_draw(e)
+		return
 	var def: Dictionary = StageData.ENEMIES[e.type]
 	if e.type == "spore":
 		if _p2.has("spore_pod"):   # Luna s pod, slowly turning and pulsing, a faint violet light under it
@@ -8397,7 +8435,7 @@ func _draw_enemy(e: Dictionary) -> void:
 		draw_set_transform(tgt, 0.0, Vector2(1.0, 0.4))
 		draw_arc(Vector2.ZERO, 10.0 + 4.0 * sin(time_alive * 10.0), 0.0, TAU, 20, Color(1.0, 0.3, 0.3, 0.7 * la), 1.2, true)
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-	var size: float = float(def.size) * 1.35
+	var size: float = float(def.size) * 1.35 * float(e.get("dscale", 1.0))   # (dscale: a bug riding a meteor, drawn small)
 	var is_bs: bool = _is_boss(e)   # asked once a bug a frame (night round 6): its type never changes inside a draw
 	if is_bs:
 		if _boss_scene_draw(e):   # BOSS ENTRANCE AND DEFEAT: the sky dims behind her entrance; she is gone once she has burst
@@ -9362,6 +9400,8 @@ func _draw_hurt_edge() -> void:
 # A boss cannot be hurt until she has fully arrived and can act (Rudy, dev163): the Hive
 # Mother (and the young one mid-stage) is untouchable while she descends to her hover height.
 func _can_hurt(e: Dictionary) -> bool:
+	if e.has("bm") and int(e.bm.n) < 1:
+		return false   # SET-PIECES: a Gunner of the firing line is shielded until it has fired its first beam (the line always happens)
 	return not _is_boss(e) or (bool(e.get("arrived", false)) and not e.has("dying"))   # nor while she is going down (_boss_defeat_step)
 
 # ---- ENEMY VARIANTS (queue item 17 a, dev172): the same bugs with a twist, mixed in by stage ----
@@ -11226,7 +11266,7 @@ func _update_strikes(delta: float) -> void:
 	if hz.is_empty():
 		return
 	var area := StageData.area_index(_cstage())
-	if not enemies.is_empty():
+	if not enemies.is_empty() and _sp.is_empty():   # (SET-PIECES: the planet's hazard waits for a set-piece to end)
 		_strike_cd -= delta
 	if _strike_cd <= 0.0:
 		_strike_cd = maxf(14.0 - area, 8.0) + rng.randf_range(-1.0, 2.0)   # first sweep at 11 - 1.2 x area and 12 + 2 x area damage: the autopilot died at stages 12 and 60
@@ -13950,20 +13990,22 @@ func _draw_bossfx() -> void:
 				_fx.draw_texture_rect(_bfx["charge_%d" % (fi + 1)], Rect2(-cs * 0.5, -cs * 0.5, cs, cs), false, Color(cc, f4 - float(fi)))
 			"beam":
 				var bt: Texture2D = _bfx["deathbeam"]
-				var bw: float = 40.0 * float(it.fl)
-				var seg: float = 40.0 * bt.get_height() / bt.get_width()
+				var bk: float = float(it.get("w", 1.0))   # (SET-PIECES: the firing line's beams are thinner and tinted)
+				var bc: Color = it.get("col", Color.WHITE)
+				var bw: float = 40.0 * float(it.fl) * bk
+				var seg: float = 40.0 * bk * bt.get_height() / bt.get_width()
 				var off: float = fmod(time_alive * 520.0, seg)   # the light runs outward from the eye
 				_fx.draw_set_transform(Vector2(it.pos), Vector2(it.dir).angle() - PI * 0.5, Vector2.ONE)
 				var th: float = bt.get_height()
-				_fx.draw_texture_rect_region(bt, Rect2(-bw * 0.5, 0.0, bw, off), Rect2(0.0, th * (1.0 - off / seg), bt.get_width(), th * off / seg))
+				_fx.draw_texture_rect_region(bt, Rect2(-bw * 0.5, 0.0, bw, off), Rect2(0.0, th * (1.0 - off / seg), bt.get_width(), th * off / seg), bc)
 				var by: float = off
 				while by < 1200.0:
-					_fx.draw_texture_rect(bt, Rect2(-bw * 0.5, by, bw, seg), false)
+					_fx.draw_texture_rect(bt, Rect2(-bw * 0.5, by, bw, seg), false, bc)
 					by += seg
 				if _bfx.has("deathbeam_eye"):
-					var es: float = 84.0 * float(it.fl)
+					var es: float = 84.0 * float(it.fl) * bk
 					_fx.draw_set_transform(Vector2(it.pos), time_alive * 0.6, Vector2.ONE)
-					_fx.draw_texture_rect(_bfx["deathbeam_eye"], Rect2(-es * 0.5, -es * 0.5, es, es), false)
+					_fx.draw_texture_rect(_bfx["deathbeam_eye"], Rect2(-es * 0.5, -es * 0.5, es, es), false, bc)
 	_fx.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 # a ball of plasma (the Stormheart's): a white-hot middle in a yellow shell, forks of lightning crawling
@@ -17979,3 +18021,656 @@ func _heat_row() -> Control:
 	for k in rw:
 		row.add_child(_loot_tile(Materials.icon(String(k)), "+%s" % UIKit.num(int(rw[k])), UIKit.GOLD, Materials.name_of(String(k))))
 	return row
+
+# ======================================================================== SET-PIECES
+# (SETTLED-2026-12-05.md "Set-pieces", RESEARCH-ROSTER-SKINS-ENEMIES.md idea 7, REVIEW-set-pieces.md.)
+# "A lull, then a burst" (Survivor.io, Vampire Survivors): once a planet, on CAMPAIGN planets 1, 3 and 6, in one late
+# wave of one stage (SP_STAGE: the stage before the planet's boss; the wave that leaves SP_WAVES_LEFT to play, counting
+# itself). Never in an Expedition, Horde, Boss Rush, a rank or element trial, the daily, an event, a bounty or the Try
+# window (_sp_kind). No text on the fight screen: light, motion and a hum. Every hit is a normal shot's size.
+#   THE HUSH, the same every time: the sky dims (SP_DIM), a low hum (Sfx "sp_hum"), SP_HUSH s with no new bug.
+#   HIVE, THE SWARM RING: in the hush a lighter arc drifts down the ring's path to where the gap will be (out to one
+#     side, at his height); then RING_N weak Scouts make a ring round him at the screen's edges and close in (RING_V
+#     px/s) straight toward its middle, so the gap HOLDS; each Scout shot down leaves its own hole. One that touches
+#     him bursts on him: a normal shot. At RING_END the ring breaks and its Scouts scatter as ordinary bugs.
+#     THE FLOOR (smoke): from the far side, SPOT_REACT s late, at the slowest hero's autopilot speed, he is out through
+#     the gap with RING_SPARE px of room.
+#   MAGMA, THE METEOR LANE: MET_WAVES waves of meteors cross the sky on the diagonal (the first lane aimed at him, a
+#     second crossing it from the other side). Each lane is a row of target circles (the spotters' grammar, at this
+#     planet's SPOT_T) that close as the meteor reaches them. A meteor has health: shot down, the Cinder Flies riding
+#     it drop off as ordinary bugs; if not, it breaks on the shield (a crash's damage) and they hop off there. On him:
+#     a normal shot, once. The picture is cut from Luna's Ember Crossing painting (tools/cut_meteor.gd, fx/meteor.png).
+#   SENTINEL, THE FIRING LINE: the lights cut (SP_DIM_LINE); LINE_N Gunners slide in at the top; each shows a thin
+#     lock-on line for LINE_LOCK s, then a solid beam sweeps slowly LINE_ARC either side of straight down; the two
+#     pairs take turns, so there is always room between. A pass hits once, a normal shot, and a beam NEVER turns solid
+#     without its thin line first. While the line is up the wave's bugs come LINE_THIN times further apart. The Gunners
+#     can be shot down; the rest leave after LINE_ROUNDS beams.
+# The autopilot and the test player read all of it (_sp_threat, _sp_goal_x) as they read the target circles.
+static var SET_PIECES: bool = OS.get_environment("SIM_SP") != "0"   # a dial for the simulator: SIM_SP=0 plays the stages without them
+const SP_STAGE := {9: "hive", 29: "magma", 59: "sentinel"}   # the stage before each planet's boss (odd: no young boss in it)
+const SP_WAVES_LEFT := 3      # stage 9: wave 9 of 11; stages 29 and 59: wave 14 of 16
+const SP_HUSH := 3.0
+const SP_DIM := 0.6
+const SP_DIM_LINE := 0.78     # the firing line: the lights cut harder
+const SP_DIM_COL := Color(0.0, 0.01, 0.035)
+const RING_N := 26
+const RING_GAP := 0.38        # half the gap (radians): about 110 px across where the ring passes the screen's edge
+const RING_FLAT := 0.4        # below this (sine of the angle under his height) the ring is pressed flat over the base
+const RING_R0 := 300.0        # it forms just past the screen's sides
+const RING_END := 12.0         # it closes right in: whoever is still inside is caught
+const RING_V := 40.0          # px a second it closes (7 s from forming to breaking)
+const RING_HP := 0.6          # of a Scout's health
+const RING_TOUCH := 12.0      # his half-size for a touch (plus the bug's)
+const RING_DRIFT := 1.2       # radians the gap's arc drifts down in the hush
+const RING_SHOW := 205.0      # the arc is drawn no further out than this (on the screen)
+const RING_SAFE := 130.0      # in the gap's sector this far from the middle the Scouts at its edges pass him by
+const RING_SPARE := 8.0       # THE FLOOR: the least room between him and the nearest Scout on the way out
+const RING_COL := Color(0.72, 1.0, 0.55)
+const MET_WAVES := 4
+const MET_EVERY := 3.4        # s between the waves of meteors
+const MET_V := 290.0
+const MET_R := 20.0
+const MET_HP := 1.0           # of a Crust Back's health
+const MET_RIDERS := 2
+const MET_STEP := 76.0        # px between the circles of a lane
+const MET_TOP := 150.0        # the first circle of a lane no higher than this
+const MET_THIN := 2.0
+const MET_HEAD := Vector2(0.249, 0.185)   # the rock's middle on fx/meteor.png (tools/cut_meteor.gd prints it)
+const MET_PIC_ANG := -2.264   # the way the meteor flies on her picture (up and left)
+const MET_ROCK := 46.0        # the rock's width on screen
+const MET_ROCK_PIC := 0.29    # ... and on the cut picture, as a share of its width
+const LINE_N := 4
+const LINE_IN := 0.9          # s the Gunners take to slide in
+const LINE_LOCK := 1.1        # s of thin lock-on line before a beam
+const LINE_SWEEP := 2.6       # s a beam sweeps
+const LINE_REST := 1.0
+const LINE_ARC := 0.2         # radians either side of straight down (about 110 px either side at his height)
+const LINE_ROUNDS := 3
+const LINE_HALF := 13.0       # a beam's touch, either side of its middle (as the Sentinel's)
+const LINE_THIN := 2.5
+const LINE_HP := 5.0          # of a Gunner's health. Shielded until its first beam (_can_hurt): at 2.5 and no shield a stage-59 kit shot
+# (the firing line, LINE_HP:) all four down before most had fired once (1 beam of 12); 8 alone still left 1 to 3
+const LINE_Y := 140.0         # under the top bar and the planet's crown, where they read
+const LINE_COL := Color(1.0, 0.22, 0.3)
+var _sp := {}                 # the set-piece under way: {k, ph "hush" | "go", t, side, c, r, w, lanes}
+var _sp_done := false         # this fight's has come (once)
+var _sp_fade := 0.0           # the dim easing out after the end
+var _met_tex: Texture2D = null
+
+# the set-piece this fight can have ("" = none)
+func _sp_kind() -> String:
+	if not SET_PIECES or _preview or horde or boss_rush or run_mode or _is_trial():
+		return ""
+	return String(SP_STAGE.get(stage, ""))
+
+func _sp_wave() -> int:
+	return maxi(waves.size() - SP_WAVES_LEFT, 0)
+
+func _sp_reset() -> void:
+	_sp = {}
+	_sp_done = false
+	_sp_fade = 0.0
+
+# a wave has begun (_start_wave): is it the one?
+func _sp_check() -> void:
+	if _sp_done or not _sp.is_empty() or wave_index != _sp_wave():
+		return
+	var k := _sp_kind()
+	if k != "":
+		_sp_start(k)
+
+func _sp_start(k: String) -> void:
+	_sp_done = true
+	_sp = {"k": k, "ph": "hush", "t": 0.0, "side": -1.0 if rng.randf() < 0.5 else 1.0, "c": Vector2(FIELD_W * 0.5, _ring_cy()), "r": RING_R0, "w": 0, "lanes": []}
+	_runner_due.clear()   # (no runner's lane through the quiet)
+	_ways_count("sp_" + k)
+	Sfx.play("sp_hum")
+
+func _sp_end() -> void:
+	_sp_fade = _sp_dim()
+	_sp = {}
+
+# no new bug from the wave: the hush, and the ring while it closes
+func _sp_hold() -> bool:
+	return not _sp.is_empty() and (String(_sp.ph) == "hush" or String(_sp.k) == "hive")
+
+# the wave's bugs come this many times further apart (the meteors, the firing line)
+func _sp_thin() -> float:
+	if _sp.is_empty() or String(_sp.ph) != "go":
+		return 1.0
+	return MET_THIN if String(_sp.k) == "magma" else (LINE_THIN if String(_sp.k) == "sentinel" else 1.0)
+
+func _sp_tick(delta: float) -> void:
+	_sp_fade = maxf(_sp_fade - delta * 0.8, 0.0)
+	if _sp.is_empty():
+		return
+	_sp.t = float(_sp.t) + delta
+	if String(_sp.ph) == "hush":
+		if String(_sp.k) == "hive":
+			_sp.c = Vector2(FIELD_W * 0.5, _ring_cy())   # the ring settles on his height until it forms
+		if float(_sp.t) >= SP_HUSH:
+			_sp.ph = "go"
+			_sp.t = 0.0
+			match String(_sp.k):
+				"hive":
+					_ring_form()
+				"sentinel":
+					_line_form()
+		return
+	match String(_sp.k):
+		"hive":
+			_ring_tick(delta)
+		"magma":
+			_met_tick(delta)
+		"sentinel":
+			_line_tick(delta)
+
+# one of its bugs, each frame (_update_enemies)
+func _sp_move(e: Dictionary, delta: float) -> void:
+	var kind := String(e.sp)
+	if kind == "flee":   # the broken ring's Scouts, leaving
+		_ring_flee(e, delta)
+		return
+	if _sp.is_empty():   # the set-piece was swept away (a new stage in the scene): its bugs go
+		if kind == "ring":
+			e["sp_gone"] = true
+		elif kind == "met":
+			_met_drop(e, false)
+			e["sp_gone"] = true
+		else:
+			e["sp_gone"] = true
+		return
+	match kind:
+		"ring":
+			e.pos = _ring_at(float(e.ra), float(_sp.r)) + Vector2(cos(float(e.t) * 3.4 + float(e.ph)), sin(float(e.t) * 2.9 + float(e.ph))) * 3.0
+			if float(e.hp) > 0.0 and not e.has("sp_miss") and Vector2(e.pos).distance_to(soldier_pos) < float(e.r) + RING_TOUCH:
+				var could: bool = inv_t <= 0.0
+				_hc_evaded = false
+				if _hurt_pilot(GOO_DMG):   # it bursts on him: a normal shot's hit
+					if could:
+						stat_hit_bullet += 1
+					e["sp_gone"] = true
+					_ways_count("sp_ring_hits")
+					_burst(Vector2(e.pos), 14.0, RING_COL, 8)
+				elif _hc_evaded:
+					e["sp_miss"] = true   # Evasive made this Scout miss: one roll a Scout, not one a frame (as an escort's dive)
+		"met":
+			_met_move(e, delta)
+		"tur":
+			_line_move(e, delta)
+
+# ---- the swarm ring
+func _ring_cy() -> float:
+	return clampf(soldier_pos.y, 200.0, BASE_Y - 160.0)
+
+# a point of the ring: a true circle above and round the sides (the gap's part); below RING_FLAT its lowest part is
+# pressed flat, so it never reaches into the base
+func _ring_at(a: float, r: float) -> Vector2:
+	return Vector2(_sp.c) + Vector2(cos(a), _ring_low(sin(a))) * r
+
+func _ring_low(s: float) -> float:
+	if s <= RING_FLAT:
+		return s
+	var smax: float = clampf((BASE_Y - 62.0 - Vector2(_sp.c).y) / RING_R0, RING_FLAT + 0.01, 1.0)   # (its lowest Scouts just reach his lowest line: no slipping under it)
+	return RING_FLAT + (s - RING_FLAT) * (smax - RING_FLAT) / (1.0 - RING_FLAT)
+
+# the gap's middle: straight out to one side at his height; in the hush it drifts down the ring's path to there
+func _ring_gap_a() -> float:
+	var a0: float = 0.0 if float(_sp.side) > 0.0 else PI
+	if String(_sp.ph) == "hush":
+		return a0 - RING_DRIFT * (1.0 - smoothstep(0.0, SP_HUSH * 0.85, float(_sp.t))) * float(_sp.side)
+	return a0
+
+func _ring_form() -> void:
+	var ga: float = _ring_gap_a()
+	var span: float = TAU - 2.0 * RING_GAP
+	var mine: Array = []   # (review: the autopilot reads the ring 15 times a spot it weighs: its Scouts are kept apart, not looked for among all the bugs)
+	for i in RING_N:
+		var a: float = ga + RING_GAP + span * (float(i) + 0.5) / float(RING_N)
+		var e := _make_enemy("scout", _ring_at(a, RING_R0), true)
+		e.hp = float(e.hp) * RING_HP
+		e.hp_max = float(e.hp_max) * RING_HP
+		e["sp"] = "ring"
+		e["ra"] = a
+		e["ru"] = Vector2(cos(a), _ring_low(sin(a)))   # its place on the ring at radius 1 (the middle and the pressing stay fixed once formed)
+		mine.append(e)
+		enemies.append(e)
+	_sp["ring"] = mine
+	Sfx.play("boss", 1.6)
+
+func _ring_tick(delta: float) -> void:
+	_sp.r = maxf(float(_sp.r) - RING_V * delta, RING_END)
+	var left := 0
+	for e in enemies:
+		if String(e.get("sp", "")) == "ring" and float(e.hp) > 0.0 and not e.has("sp_gone"):
+			left += 1
+	if left == 0 or float(_sp.r) <= RING_END:
+		for e in enemies:
+			if String(e.get("sp", "")) == "ring":
+				_ring_free(e)
+		_sp_end()
+
+# the ring breaks: the swarm scatters up and away off the top of the sky (it can still be shot on its way). It must not
+# fall on the base: let go just over the shield as ordinary Scouts, 20-odd of them crashed at once and the base fell
+# in the next wave (balance_sim, human player, stage 9: 3 losses in 6, all in wave 10)
+func _ring_free(e: Dictionary) -> void:
+	var c: Vector2 = _sp.get("c", Vector2(FIELD_W * 0.5, BASE_Y - 200.0))
+	var out: Vector2 = (Vector2(e.pos) - c).normalized()
+	e.erase("ra")
+	e["sp"] = "flee"
+	e["flee_v"] = Vector2(out.x * 70.0 + rng.randf_range(-40.0, 40.0), -rng.randf_range(300.0, 380.0))
+	_ways_count("sp_ring_fled")
+
+func _ring_flee(e: Dictionary, delta: float) -> void:
+	e.pos = Vector2(e.pos) + Vector2(e.flee_v) * delta
+	if float(e.pos.y) < -50.0:
+		e["sp_gone"] = true
+
+# is p outside the ring (with a margin)? Below, the pressed part found by halving (the ring's point that lies the same
+# way from its middle as p)
+func _ring_out(p: Vector2, r: float) -> bool:
+	var q: Vector2 = p - Vector2(_sp.c)
+	if q.y <= 0.0:
+		return q.length() > r + 24.0
+	var want: float = atan2(q.y, absf(q.x))
+	var lo := 0.0
+	var hi := PI * 0.5
+	for i in 14:
+		var mid: float = (lo + hi) * 0.5
+		if atan2(_ring_low(sin(mid)), cos(mid)) < want:
+			lo = mid
+		else:
+			hi = mid
+	var on: Vector2 = Vector2(cos(lo), _ring_low(sin(lo))) * r
+	return q.length() > on.length() + 24.0
+
+# in the gap's sector, far enough out that the Scouts at its edges pass him by
+func _ring_in_gap(p: Vector2) -> bool:
+	var q: Vector2 = p - Vector2(_sp.c)
+	return q.length() >= RING_SAFE and absf(angle_difference(q.angle(), _ring_gap_a())) < RING_GAP * 0.6
+
+# ---- the meteor lane
+func _met_tick(delta: float) -> void:
+	var w: int = int(_sp.w)
+	if w < MET_WAVES and float(_sp.t) >= MET_EVERY * float(w):
+		_sp.w = w + 1
+		var ln: Dictionary = _met_lane(true, -1.0, 0.0)
+		if w > 0:   # from the second wave a second lane crosses the first from the other side
+			_met_lane(false, float(ln.hx), float(ln.sx))
+		Sfx.play("warn")
+	var live: Array = []
+	for ln in _sp.lanes:
+		ln.lt = float(ln.lt) + delta
+		if not bool(ln.done):
+			live.append(ln)
+	_sp.lanes = live
+	if int(_sp.w) >= MET_WAVES and live.is_empty():
+		_sp_end()
+
+# a lane: through him (aim) or, from the other side, 170 px or more from the first lane at his height
+func _met_lane(aim: bool, other_x: float, other_side: float) -> Dictionary:
+	var ys := -50.0
+	var ye: float = BASE_Y - DOME_RY - 6.0
+	var hy: float = minf(soldier_pos.y, ye - 30.0)
+	var hx: float = clampf(soldier_pos.x, 40.0, FIELD_W - 40.0)
+	if not aim:
+		var opts: Array = []
+		for dx in [-170.0, -230.0, 170.0, 230.0]:
+			if other_x + dx >= 40.0 and other_x + dx <= FIELD_W - 40.0:
+				opts.append(other_x + dx)
+		hx = float(opts[rng.randi() % opts.size()]) if not opts.is_empty() else FIELD_W - other_x
+	var sx: float = 1.0 if hx > FIELD_W * 0.5 else -1.0   # comes from the far side: the lane is a real diagonal
+	if not aim and other_side != 0.0:
+		sx = -other_side   # the second lane crosses the first
+	var k: float = rng.randf_range(0.42, 0.6)   # px across a px down (23 to 31 degrees off straight)
+	# (review: it must end on the shield INSIDE the screen. Past a hero near a side and high up, the lane ran on off the
+	# screen's edge (to x 600 from a hero at 440, 400) and "broke on the shield" out there, unseen, and hurt the base: a
+	# lane that would leave the field is drawn steeper instead)
+	var room: float = (FIELD_W - 24.0 - hx) if sx > 0.0 else (hx - 24.0)
+	k = minf(k, maxf(room, 0.0) / maxf(ye - hy, 1.0))
+	var a := Vector2(hx - sx * k * (hy - ys), ys)
+	var b := Vector2(a.x + sx * k * (ye - ys), ye)
+	var dir: Vector2 = (b - a).normalized()
+	var length: float = a.distance_to(b)
+	var tm: float = float(SPOT_T[_spot_pi()])   # this planet's circle time
+	var s0: float = (MET_TOP - ys) / dir.y
+	var lead: float = maxf(tm - s0 / MET_V, 0.0)
+	var circ: Array = []
+	var s: float = s0
+	while s < length - 10.0:
+		circ.append({"pos": a + dir * s, "at": lead + s / MET_V})
+		s += MET_STEP
+	var ln := {"a": a, "b": b, "dir": dir, "len": length, "lt": 0.0, "lead": lead, "T": tm, "circ": circ, "done": false, "hx": hx, "sx": sx}
+	var e := _make_enemy("crust", a - dir * MET_V * lead, true)
+	e.hp = float(e.hp) * MET_HP
+	e.hp_max = float(e.hp_max) * MET_HP
+	e.r = MET_R
+	e["sp"] = "met"
+	e["lane"] = ln
+	var riders: Array = []
+	for i in MET_RIDERS:
+		var rd := _make_enemy("cinder", Vector2(e.pos), true)
+		rd["dscale"] = 0.62
+		riders.append(rd)
+	e["riders"] = riders
+	enemies.append(e)
+	_sp.lanes.append(ln)
+	_ways_count("sp_meteors")
+	return ln
+
+func _met_rider_at(e: Dictionary, i: int) -> Vector2:
+	var dir: Vector2 = Vector2(e.lane.dir)
+	var side := Vector2(-dir.y, dir.x)
+	return Vector2(e.pos) - dir * 6.0 + side * (13.0 if i == 0 else -13.0) + Vector2(0.0, -4.0) * sin(float(e.t) * 9.0 + float(i))
+
+func _met_move(e: Dictionary, _delta: float) -> void:
+	var ln: Dictionary = e.lane
+	var s: float = MET_V * (float(ln.lt) - float(ln.lead))
+	e.pos = Vector2(ln.a) + Vector2(ln.dir) * s
+	var riders: Array = e.riders
+	for i in riders.size():
+		riders[i].pos = _met_rider_at(e, i)
+		riders[i].t = float(e.t)
+	if not e.has("hit_him") and float(e.hp) > 0.0 and Vector2(e.pos).distance_to(soldier_pos) < MET_R + 14.0:
+		var could: bool = inv_t <= 0.0
+		_hc_evaded = false
+		if _hurt_pilot(GOO_DMG):   # a normal shot's hit, once
+			e["hit_him"] = true
+			if could:
+				stat_hit_bullet += 1
+			_ways_count("sp_meteor_hits")
+		elif _hc_evaded:
+			e["hit_him"] = true   # Evasive made it miss: one roll a meteor, not one a frame
+	if s >= float(ln.len) and float(e.hp) > 0.0:   # it reaches the shield: it breaks there, and its riders hop off
+		_burst(Vector2(e.pos), 26.0, Color(1.0, 0.55, 0.2), 14)
+		shake = maxf(shake, 0.4)
+		_hurt_base(float(StageData.ENEMIES["crust"].get("base_dmg", 10.0)))
+		_met_drop(e, true)
+		e["sp_gone"] = true
+		ln.done = true
+		_ways_count("sp_meteors_landed")
+
+# its riders become ordinary Cinder Flies where it is (shot down: they tumble off; landed: they hop up off the shield)
+func _met_drop(e: Dictionary, landed: bool) -> void:
+	var riders: Array = e.get("riders", [])
+	for i in riders.size():
+		var rd: Dictionary = riders[i]
+		rd.pos = _met_rider_at(e, i) if e.has("lane") else Vector2(e.pos)
+		rd.erase("dscale")
+		rd.state = "hatch"
+		rd.t = 0.0
+		rd.vel = Vector2(rng.randf_range(-110.0, 110.0), -rng.randf_range(200.0, 260.0) if landed else -rng.randf_range(40.0, 120.0))
+		spawned.append(rd)
+		_ways_count("sp_riders_landed" if landed else "sp_riders_dropped")
+	e["riders"] = []
+	if e.has("lane"):
+		e.lane.done = true
+
+func _met_draw(e: Dictionary) -> void:
+	var dir: Vector2 = Vector2(e.lane.dir)
+	if _met_tex != null:
+		var w: float = MET_ROCK / MET_ROCK_PIC
+		var sc: float = w / float(_met_tex.get_width())
+		var flick: float = 1.0 + 0.06 * sin(time_alive * 31.0 + float(e.ph))
+		var lit: float = clampf(1.0 + 1.6 * float(e.get("hit_t", 0.0)) / HIT_FLINCH_T, 1.0, 2.6)   # it flashes on a hit, as a bug does
+		draw_set_transform(Vector2(e.pos), dir.angle() - MET_PIC_ANG, Vector2(sc, sc) * flick)
+		draw_texture_rect(_met_tex, Rect2(-Vector2(_met_tex.get_size()) * MET_HEAD, _met_tex.get_size()), false, Color(lit, lit, lit))
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	else:   # (no picture: a dark rock with a hot rim)
+		Backdrop.dot(self, Vector2(e.pos), MET_R, Color(0.25, 0.14, 0.1))
+		draw_arc(Vector2(e.pos), MET_R, 0.0, TAU, 24, Color(1.0, 0.55, 0.2, 0.8), 2.0, true)
+	for rd in e.get("riders", []):
+		_draw_enemy(rd)
+	if float(e.hp) < float(e.hp_max):   # its health, as any bug's
+		var bw := 34.0
+		var bp: Vector2 = Vector2(e.pos) + Vector2(-bw * 0.5, -MET_R - 12.0)
+		draw_rect(Rect2(bp, Vector2(bw, 3.0)), Color(0, 0, 0, 0.55))
+		draw_rect(Rect2(bp, Vector2(bw * clampf(float(e.hp) / float(e.hp_max), 0.0, 1.0), 3.0)), Color(1.0, 0.6, 0.25))
+
+# ---- the firing line
+func _line_form() -> void:
+	var cyc: float = LINE_LOCK + LINE_SWEEP + LINE_REST
+	var mine: Array = []   # (kept apart for the autopilot, as the ring's Scouts)
+	for i in LINE_N:
+		var x: float = FIELD_W * (float(i) + 0.5) / float(LINE_N)
+		var e := _make_enemy("gunner", Vector2(x, -60.0), true)
+		e.hp = float(e.hp) * LINE_HP
+		e.hp_max = float(e.hp_max) * LINE_HP
+		e["sp"] = "tur"
+		e["home"] = Vector2(x, LINE_Y)
+		e.fire_t = 99.0   # (it never fires its ordinary shot: its pod stays still)
+		var pair: int = i % 2
+		e["bm"] = {"ph": "wait", "t": LINE_IN + 0.2 + float(pair) * cyc * 0.5, "n": 0, "dir": 1.0 if pair == 0 else -1.0, "hit": false, "locked": 0.0}
+		mine.append(e)
+		enemies.append(e)
+	_sp["tur"] = mine
+	Sfx.play("boss", 0.8)
+
+func _line_tick(_delta: float) -> void:
+	var left := 0
+	for e in enemies:
+		if String(e.get("sp", "")) == "tur" and float(e.hp) > 0.0 and not e.has("sp_gone"):
+			left += 1
+	if left == 0 and float(_sp.t) > 0.5:
+		_sp_end()
+
+func _line_eye(e: Dictionary) -> Vector2:
+	return Vector2(e.pos) + Vector2(0.0, 20.0)
+
+func _line_dir(a: float) -> Vector2:   # a beam's way at angle a (0 = straight down, + = to the right)
+	return Vector2(sin(a), cos(a))
+
+# the beam's angle tau s from now, or INF when it will not be firing then
+func _line_ang_at(e: Dictionary, tau: float) -> float:
+	var bm: Dictionary = e.bm
+	var u := -1.0
+	if String(bm.ph) == "lock":
+		u = (tau - float(bm.t)) / LINE_SWEEP
+	elif String(bm.ph) == "fire":
+		u = (LINE_SWEEP - float(bm.t) + tau) / LINE_SWEEP
+	if u < 0.0 or u > 1.0:
+		return INF
+	return lerpf(-LINE_ARC, LINE_ARC, u) * float(bm.dir)
+
+func _line_move(e: Dictionary, delta: float) -> void:
+	var bm: Dictionary = e.bm
+	bm.t = float(bm.t) - delta
+	match String(bm.ph):
+		"wait":   # it slides in, then waits its turn
+			e.pos = Vector2(e.pos).lerp(Vector2(e.home), minf(1.0, delta * 4.5))
+			if float(bm.t) <= 0.0:
+				bm.ph = "lock"
+				bm.t = LINE_LOCK
+				bm.locked = 0.0
+		"lock":   # the thin lock-on line (drawn in _sp_draw_line)
+			e.pos = Vector2(e.home)
+			bm.locked = float(bm.locked) + delta
+			if float(bm.t) <= 0.0:
+				_ways_count("sp_beams")
+				if float(bm.locked) >= LINE_LOCK - 0.001:
+					_ways_count("sp_beams_told")   # (the smoke check: every beam had its whole line first)
+				bm.ph = "fire"
+				bm.t = LINE_SWEEP + float(bm.t)
+				bm.hit = false
+				Sfx.play("spit", 0.45)
+		"fire":
+			var a: float = lerpf(-LINE_ARC, LINE_ARC, clampf(1.0 - float(bm.t) / LINE_SWEEP, 0.0, 1.0)) * float(bm.dir)
+			var d: Vector2 = _line_dir(a)
+			var rel: Vector2 = soldier_pos - _line_eye(e)
+			if not bool(bm.hit) and rel.dot(d) > 0.0 and absf(rel.x * d.y - rel.y * d.x) < LINE_HALF:
+				bm.hit = true   # a pass hits once
+				var could: bool = inv_t <= 0.0
+				if _hurt_pilot(GOO_DMG):
+					if could:
+						stat_hit_bullet += 1
+					_ways_count("sp_beam_hits")
+			if float(bm.t) <= 0.0:
+				bm.n = int(bm.n) + 1
+				bm.dir = -float(bm.dir)
+				bm.ph = "out" if int(bm.n) >= LINE_ROUNDS else "rest"
+				bm.t = LINE_REST
+		"rest":
+			if float(bm.t) <= 0.0:
+				bm.ph = "lock"
+				bm.t = LINE_LOCK
+				bm.locked = 0.0
+		"out":   # its beams spent: it lifts away
+			e.pos.y -= 170.0 * delta
+			if float(e.pos.y) < -70.0:
+				e["sp_gone"] = true
+
+func _sp_draw_line() -> void:
+	for e in enemies:
+		if String(e.get("sp", "")) != "tur" or float(e.hp) <= 0.0 or e.has("sp_gone"):
+			continue
+		var bm: Dictionary = e.bm
+		var o: Vector2 = _line_eye(e)
+		if int(bm.n) < 1:   # shielded until its first beam (_can_hurt): a thin ring of light round it, as the shielded variant's bubble
+			draw_arc(Vector2(e.pos), 34.0, 0.0, TAU, 36, Color(LINE_COL.lerp(Color.WHITE, 0.5), 0.35), 1.6, true)
+		if String(bm.ph) == "lock":   # the thin line where it will start, growing harder
+			var k: float = clampf(1.0 - float(bm.t) / LINE_LOCK, 0.0, 1.0)
+			var d0: Vector2 = _line_dir(-LINE_ARC * float(bm.dir))
+			var blink: float = 1.0 if k < 0.7 else (0.6 + 0.4 * absf(sin(time_alive * 26.0)))   # it flickers just before it turns solid
+			draw_line(o, o + d0 * 1200.0, Color(LINE_COL, (0.07 + 0.12 * k) * blink), 7.0, true)   # a soft glow round it, so the thin line reads on a dark sky
+			draw_line(o, o + d0 * 1200.0, Color(LINE_COL.lerp(Color.WHITE, 0.25), (0.4 + 0.5 * k) * blink), 1.4 + 1.4 * k, true)
+			if not _bfx_charge(o, k, LINE_COL, 54.0):
+				draw_circle(o, 5.0 + 6.0 * k, Color(LINE_COL, 0.3 + 0.3 * k))
+		elif String(bm.ph) == "fire":
+			var a: float = lerpf(-LINE_ARC, LINE_ARC, clampf(1.0 - float(bm.t) / LINE_SWEEP, 0.0, 1.0)) * float(bm.dir)
+			var d1: Vector2 = _line_dir(a)
+			var fl: float = 1.0 + 0.12 * sin(time_alive * 50.0 + float(e.ph))
+			if _bfx.has("deathbeam"):   # Luna s beam (the Sentinel's), tinted and thinner
+				_bfx_add({"k": "beam", "pos": o, "dir": d1, "fl": fl, "col": LINE_COL.lerp(Color.WHITE, 0.15), "w": 0.62})
+				continue
+			draw_line(o, o + d1 * 1200.0, Color(LINE_COL, 0.22), 16.0 * fl, true)
+			draw_line(o, o + d1 * 1200.0, Color(LINE_COL, 0.85), 6.5 * fl, true)
+			draw_line(o, o + d1 * 1200.0, Color(1.0, 0.92, 0.94), 2.2, true)
+			draw_circle(o, 11.0 * fl, Color(LINE_COL, 0.6))
+
+# ---- what the autopilot and the test player read
+# the set-piece as a threat to him at p, k decision steps (0.05 s each) from now: the ring's Scouts where they will be,
+# a lane's circle about to close (as a spotter's: only at the step nearest its close), a beam where it will be
+func _sp_threat(p: Vector2, k: int) -> float:
+	if _sp.is_empty() or String(_sp.ph) != "go":
+		return 9999.0
+	var tau: float = 0.05 * float(k)
+	var worst := 9999.0
+	match String(_sp.k):
+		"hive":
+			var r: float = maxf(float(_sp.r) - RING_V * tau, RING_END)
+			var rc: Vector2 = _sp.c
+			for e in _sp.get("ring", []):   # (review: was every bug on the field, each through _ring_at: 72% of a decision's time, 6.7 ms on the PC)
+				if float(e.hp) > 0.0 and not e.has("sp_gone"):
+					worst = minf(worst, p.distance_to(rc + Vector2(e.ru) * r) - float(e.r) - RING_TOUCH + 18.0)
+		"magma":
+			for ln in _sp.lanes:
+				if bool(ln.done):
+					continue
+				for c in ln.circ:
+					var land_in: float = float(c.at) - float(ln.lt)
+					if land_in < 0.0 or k != mini(roundi(land_in / 0.05), 14):
+						continue
+					worst = minf(worst, p.distance_to(Vector2(c.pos)) - SPOT_R - 6.0 + 24.0)
+		"sentinel":
+			for e in _sp.get("tur", []):
+				if float(e.hp) <= 0.0 or e.has("sp_gone"):
+					continue
+				var a: float = _line_ang_at(e, tau)
+				if is_inf(a):
+					continue
+				var o: Vector2 = _line_eye(e)
+				var bx: float = o.x + tan(a) * (p.y - o.y)
+				worst = minf(worst, absf(p.x - bx) * cos(a) - LINE_HALF - 10.0 + 24.0)
+	return worst
+
+# the swarm ring: where he should be heading (-1 = nowhere in particular). From late in the hush, as a player who has
+# read the drifting arc: out to the gap's side at his height; once there, he holds (his own x) until the ring is past
+func _sp_goal_x() -> float:
+	if _sp.is_empty() or String(_sp.k) != "hive":
+		return -1.0
+	if String(_sp.ph) == "hush" and float(_sp.t) < SP_HUSH - 1.5:
+		return -1.0
+	if String(_sp.ph) == "go" and _ring_out(soldier_pos, float(_sp.r)):
+		return -1.0
+	if String(_sp.ph) == "go" and _ring_in_gap(soldier_pos):
+		return soldier_pos.x
+	return clampf(Vector2(_sp.c).x + float(_sp.side) * (RING_SAFE + 80.0), 30.0, FIELD_W - 30.0)
+
+# ... and the height of the gap, when he is well above or below it (the ring forms round the height he flies at, kept
+# between 200 and BASE_Y - 160: a hero flying lower comes up to the gap); -1 = no need
+func _sp_goal_y() -> float:
+	if _sp_goal_x() < 0.0 or absf(soldier_pos.y - Vector2(_sp.c).y) < 6.0:
+		return -1.0
+	return Vector2(_sp.c).y
+
+# ---- the drawing
+func _sp_dim() -> float:
+	if _sp.is_empty():
+		return _sp_fade
+	var full: float = SP_DIM_LINE if String(_sp.k) == "sentinel" else SP_DIM
+	var t: float = float(_sp.t)
+	if String(_sp.ph) == "hush":
+		return full * smoothstep(0.0, 0.7, t)
+	if String(_sp.k) == "sentinel":
+		return lerpf(full, full * 0.75, smoothstep(0.0, 1.0, t))   # the lights stay low while the line fires
+	return full * (1.0 - smoothstep(0.0, 1.4, t))
+
+# over the sky, under the base and everything that moves
+func _sp_draw_dim() -> void:
+	var a := _sp_dim()
+	if a > 0.004:
+		draw_rect(Rect2(Vector2(0, -_safe_top - 20.0), get_viewport_rect().size + Vector2(0, 40.0)), Color(SP_DIM_COL, a))
+
+# on the ground, under the hero (as the target circles): the ring's gap, the lanes
+func _sp_draw_ground() -> void:
+	if _sp.is_empty():
+		return
+	var mo := UIKit.mo()
+	var still: bool = mo != null and mo.reduced
+	match String(_sp.k):
+		"hive":
+			var hush: bool = String(_sp.ph) == "hush"
+			var rr: float = minf(float(_sp.r), RING_SHOW)
+			var ga: float = _ring_gap_a()
+			var ka: float = smoothstep(0.0, 0.8, float(_sp.t)) if hush else 1.0
+			if hush:   # the ring's path, faint dots all round
+				for i in 36:
+					var aa: float = TAU * float(i) / 36.0
+					if absf(angle_difference(aa, ga)) > RING_GAP:
+						Backdrop.dot(self, _ring_at(aa, rr), 2.6, Color(RING_COL, 0.3 * ka))
+			var pts := PackedVector2Array()
+			for i in 17:
+				pts.append(_ring_at(ga - RING_GAP + 2.0 * RING_GAP * float(i) / 16.0, rr))
+			var br: float = 1.0 if still else (0.85 + 0.15 * sin(time_alive * 5.0))
+			draw_polyline(pts, Color(RING_COL, 0.22 * ka), 14.0, true)   # the soft lighter arc
+			draw_polyline(pts, Color(RING_COL.lerp(Color.WHITE, 0.4), 0.85 * ka * br), 3.0, true)
+		"magma":
+			var col: Color = SPOT_COLS[2]
+			for ln in _sp.lanes:
+				if bool(ln.done):
+					continue
+				var lt: float = float(ln.lt)
+				var fa: float = smoothstep(0.0, 0.25, lt)
+				var c0: Vector2 = Vector2(ln.circ[0].pos) if not ln.circ.is_empty() else Vector2(ln.a)
+				draw_line(c0, Vector2(ln.b), Color(col, 0.13 * fa), 2.0, true)   # the lane
+				for c in ln.circ:
+					var start: float = float(c.at) - float(ln.T)
+					if lt > float(c.at) + 0.05:
+						continue
+					if lt < start:   # waiting its turn: a faint still ring
+						draw_arc(Vector2(c.pos), SPOT_R, 0.0, TAU, 32, Color(col, 0.24 * fa), 1.4, true)
+					else:   # its turn: the target circle closing, as a spotter's
+						_draw_spot({"pos": c.pos, "t": lt - start, "T": float(ln.T), "fam": 2, "from": c.pos, "ph": 0.0}, still)
+
+# capture hook: CAP_CALL / styles_capture SC_WHICH=sp_hive (or sp_magma, sp_sentinel): the set-piece of that kind starts
+# now, the sky cleared (the hero in the middle, low)
+func _dbg_setpiece(kind: String) -> void:
+	wave_spawn_t = 99.0
+	enemies.clear()
+	enemy_bullets.clear()
+	_spots.clear()
+	_strikes.clear()
+	_sp_reset()
+	soldier_pos = Vector2(150.0, BASE_Y - 200.0)
+	_sp_start(kind)
+	_sp.side = 1.0

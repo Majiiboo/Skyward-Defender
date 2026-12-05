@@ -222,6 +222,10 @@ const DEFS := {
 		{"wave": "tri", "f": 330, "f2": 196, "t": 1.0, "a": 0.1, "dec": 1.2, "vib": 6.0, "vibd": 0.02, "vol": 0.5},
 		{"wave": "tri", "f": 311, "f2": 185, "t": 1.0, "a": 0.1, "dec": 1.2, "vol": 0.3},
 		{"wave": "noise", "lp": 0.08, "lp2": 0.3, "t": 0.9, "a": 0.5, "dec": 1.0, "vol": 0.25}]},
+	"sp_hum": {"role": "big", "trim": -7.0, "duck": 9.0, "gap": 2000, "layers": [   # SET-PIECES (battle.gd): the quiet before the burst, a low hum about three seconds long
+		{"wave": "sine", "f": 98, "f2": 92, "t": 3.0, "a": 0.7, "dec": 0.6, "trem": 3.0, "h2": 0.5, "h3": 0.3, "vol": 0.5},   # (its overtones carry it on a phone speaker)
+		{"wave": "tri", "f": 196, "f2": 185, "t": 2.8, "a": 0.9, "dec": 0.8, "vib": 2.0, "vibd": 0.01, "vol": 0.3},
+		{"wave": "noise", "lp": 0.06, "t": 2.8, "a": 1.0, "dec": 1.0, "vol": 0.2}]},
 	# ---------------------------------------------------------------- the base and the hero s moves
 	"pulse": {"role": "big", "trim": -1.0, "duck": 5.0, "layers": [   # Core Pulse: a quick charge, then the wall goes out
 		{"wave": "sine", "f": 200, "f2": 800, "bend": 0.5, "t": 0.18, "a": 0.02, "dec": 1.0, "vol": 0.4},

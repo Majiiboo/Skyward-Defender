@@ -97,6 +97,7 @@ func _initialize() -> void:
 	_check_brains()
 	_check_styles()
 	_check_spotters()
+	_check_set_pieces()
 	_check_etrials()
 	_check_mods()
 	_check_menu_pass()
@@ -911,6 +912,369 @@ func _check_fire_rule() -> void:
 # SPOTTERS AND HOMING MISSILES (battle.gd, SETTLED-2026-12-05.md section 3): the fairness floor with the real numbers,
 # the lesson on planet 1, the budget of 3 with a boss mark, the AUTO stepping out of circles and breaking a missile's
 # lock, missiles popping without hurting any bug, and a missile shot down paying like a small kill.
+
+# SET-PIECES (battle.gd, REVIEW-set-pieces.md): once each on its stage and never elsewhere, the hush holds the wave, the
+# ring's gap holds and can be reached from the far side, a meteor's riders drop, beams always telegraph, waves thin
+func _check_set_pieces() -> void:
+	var B = load("res://battle.gd")
+	var dt := 1.0 / 30.0
+	var vmin := 9.0
+	for id in Heroes.ROSTER:
+		vmin = minf(vmin, float(Heroes.ROSTER[id].build.speed))
+	var v: float = float(B.AI_SPEED) * vmin
+	# ONCE, ON ITS STAGE, IN ITS WAVE: every campaign stage, every wave, asked twice
+	var where: Array = []
+	for s in range(1, 61):
+		var bn = B.new()
+		bn.stage = s
+		bn.waves = StageData.waves(s)
+		for w in bn.waves.size():
+			bn.wave_index = w
+			bn._sp_check()
+			bn._sp_check()
+			if not bn._sp.is_empty():
+				where.append("%d:%d:%s" % [s, w + 1, String(bn._sp.k)])
+				bn._sp = {}   # (it ends; a later wave must not bring another)
+		var began := 0
+		for k in ["sp_hive", "sp_magma", "sp_sentinel"]:
+			began += int(bn._ways_n.get(k, 0))
+		_expect(began == (1 if B.SP_STAGE.has(s) else 0), "set-pieces: stage %d has %d (want %d)" % [s, began, 1 if B.SP_STAGE.has(s) else 0])
+		bn.free()
+	_expect(where == ["9:9:hive", "29:14:magma", "59:14:sentinel"], "set-pieces: once a planet on 1, 3 and 6, in a late wave: %s" % str(where))
+	# never in another mode on the same stage
+	for mode in ["run_mode", "horde", "boss_rush", "daily", "event_run", "_preview"]:
+		var bm = B.new()
+		bm.stage = 9
+		bm.waves = StageData.waves(9)
+		bm.wave_index = bm._sp_wave()
+		bm.set(mode, true)
+		bm._sp_check()
+		_expect(bm._sp.is_empty(), "set-pieces: none in %s" % mode)
+		bm.free()
+	for k2 in ["promo", "bounty"]:
+		var bq = B.new()
+		bq.stage = 29
+		bq.waves = StageData.waves(29)
+		bq.wave_index = bq._sp_wave()
+		if k2 == "promo":
+			bq.promo = 0
+		else:
+			bq.bounty = "nohit"
+		bq._sp_check()
+		_expect(bq._sp.is_empty(), "set-pieces: none in a %s fight" % k2)
+		bq.free()
+	var src: String = FileAccess.get_file_as_string("res://battle.gd")
+	var s0: int = src.find("func _spawn_step(")
+	var s1: int = src.find("\nfunc ", s0 + 5)
+	var body: String = src.substr(s0, s1 - s0)
+	_expect(body.contains("if _sp_hold():") and body.find("if _sp_hold():") < body.find("wave_spawn_t -= delta") and body.contains("wave_spawn_t *= _sp_thin()"), "set-pieces: the wave's spawns wait on _sp_hold and thin by _sp_thin")
+	var k0: int = src.find("func _kill(")
+	_expect(src.substr(k0, 400).contains("_met_drop(e, false)"), "set-pieces: a meteor shot down drops its riders (_kill)")
+	_expect(src.contains("and _sp.is_empty() and not stage_cleared") and src.contains("not picking and _sp.is_empty()"), "set-pieces: a wave never moves on (nor the wave timer) over a set-piece")
+	# THE HUSH: three seconds, no new bug, the sky dims to about 60%
+	var bh = B.new()
+	bh.stage = 29
+	bh.waves = StageData.waves(29)
+	bh.wave_index = bh._sp_wave()
+	for i in 12:
+		bh.wave_queue.append("cinder")
+	bh.wave_spawn_t = 0.0
+	bh._sp_check()
+	var t := 0.0
+	var dim_top := 0.0
+	while t < float(B.SP_HUSH) - dt * 0.5:
+		bh._spawn_step(dt)
+		bh._sp_tick(dt)
+		dim_top = maxf(dim_top, bh._sp_dim())
+		t += dt
+	_expect(bh.enemies.is_empty() and bh.wave_queue.size() == 12 and String(bh._sp.ph) == "hush", "set-pieces: no new bug in the hush (%d on the field, %d waiting)" % [bh.enemies.size(), bh.wave_queue.size()])
+	_expect(absf(dim_top - float(B.SP_DIM)) < 0.02, "set-pieces: the hush dims the sky to %.2f" % dim_top)
+	bh._sp_tick(dt * 2.0)
+	_expect(String(bh._sp.ph) == "go" and not bh._sp_hold() and is_equal_approx(bh._sp_thin(), float(B.MET_THIN)), "set-pieces: after the hush the meteors' wave comes on, thinner")
+	bh.free()
+	# THE SWARM RING: the gap holds; from the FAR SIDE, SPOT_REACT s late, at the slowest autopilot speed, he is out with room
+	for side in [1.0, -1.0]:
+		var br = B.new()
+		br.stage = 9
+		br.waves = StageData.waves(9)
+		br.wave_index = br._sp_wave()
+		br.pilot_hp = 100.0
+		br.inv_t = 0.0
+		br.soldier_pos = Vector2(24.0 if side > 0.0 else 456.0, 600.0)
+		br._sp_check()
+		br._sp.side = side
+		var th := 0.0
+		while String(br._sp.ph) == "hush":
+			br._sp_tick(dt)
+			th += dt
+		var ga: float = br._ring_gap_a()
+		_expect(br.enemies.size() == int(B.RING_N) and absf(th - float(B.SP_HUSH)) < 0.05, "set-pieces: the ring forms of %d Scouts after the hush" % br.enemies.size())
+		var tg := 0.0
+		var spare := 9999.0
+		var held := true
+		var out_at := -1.0
+		while not br._sp.is_empty() and tg < 20.0:
+			if tg >= float(B.SPOT_REACT):
+				br.soldier_pos.x = clampf(br.soldier_pos.x + side * v * dt, 24.0, 456.0)
+			br._sp_tick(dt)
+			if br._sp.is_empty():
+				break
+			for e in br.enemies:
+				if e.has("sp"):
+					br._sp_move(e, dt)
+					spare = minf(spare, Vector2(e.pos).distance_to(br.soldier_pos) - float(e.r) - float(B.RING_TOUCH))
+					var q: Vector2 = Vector2(e.pos) - Vector2(br._sp.c)
+					if float(br._sp.r) >= 80.0 and absf(angle_difference(q.angle(), ga)) < float(B.RING_GAP) * 0.6:
+						held = false
+			if out_at < 0.0 and br._ring_out(br.soldier_pos, float(br._sp.r)):
+				out_at = tg
+			tg += dt
+		_expect(held, "set-pieces: the ring's gap HOLDS while it closes (side %d)" % int(side))
+		_expect(spare >= float(B.RING_SPARE) and is_equal_approx(br.pilot_hp, 100.0) and out_at > 0.0, "set-pieces: THE FLOOR: from the far side (%d), %.1f s late at %.0f px/s, he is out of the ring at %.1f s with %.0f px to spare (need %.0f), unhurt (hp %.0f)" % [int(side), float(B.SPOT_REACT), v, out_at, spare, float(B.RING_SPARE), br.pilot_hp])
+		print("set-pieces: ring floor, side %d: out of the ring at %.1f s, %.0f px to spare, hp %.0f" % [int(side), out_at, spare, br.pilot_hp])
+		var fled := true
+		for e in br.enemies:
+			fled = fled and String(e.get("sp", "")) == "flee"
+			if String(e.get("sp", "")) == "flee":
+				var y0: float = float(e.pos.y)
+				br._sp_move(e, 0.1)
+				fled = fled and float(e.pos.y) < y0
+		_expect(not br.enemies.is_empty() and fled, "set-pieces: at its end the ring breaks and its Scouts fly up and away (never onto the base)")
+		br.free()
+	# one who stays in the middle is hit, a normal shot's size
+	var bs = B.new()
+	bs.stage = 9
+	bs.waves = StageData.waves(9)
+	bs.wave_index = bs._sp_wave()
+	bs.soldier_pos = Vector2(240.0, 600.0)
+	bs._sp_check()
+	for i in 400:
+		bs._sp_tick(dt)
+		if bs._sp.is_empty():
+			break
+		for e in bs.enemies:
+			if e.has("sp"):
+				bs._sp_move(e, dt)
+	_expect(bs.pilot_hp < 100.0 and bs.pilot_hp >= 100.0 - float(B.GOO_DMG) * bs._enemy_hit() - 0.01, "set-pieces: caught in the ring costs a normal shot (hp %.1f)" % bs.pilot_hp)
+	bs.free()
+	# EVASIVE (a hero chip) rolls ONCE a ring Scout or a meteor, not once a frame while it touches him (review): a miss stands
+	var bv = B.new()
+	bv.stage = 9
+	bv.waves = StageData.waves(9)
+	bv.wave_index = bv._sp_wave()
+	bv.soldier_pos = Vector2(240.0, 600.0)
+	bv.pilot_hp = 100.0
+	bv._sp_check()
+	while String(bv._sp.ph) == "hush":
+		bv._sp_tick(dt)
+	var sc1: Dictionary = bv.enemies[0]
+	var sc2: Dictionary = bv.enemies[1]
+	bv.soldier_pos = Vector2(sc1.pos)
+	bv._hc_evade = 1.0
+	bv._sp_move(sc1, dt)
+	bv._hc_evade = 0.0
+	for i in 10:
+		bv.soldier_pos = Vector2(sc1.pos)
+		bv._sp_move(sc1, dt)
+	var ev_ok: bool = is_equal_approx(bv.pilot_hp, 100.0) and sc1.has("sp_miss") and not sc1.has("sp_gone")
+	bv.soldier_pos = Vector2(sc2.pos)
+	bv._sp_move(sc2, dt)
+	ev_ok = ev_ok and bv.pilot_hp < 100.0 and sc2.has("sp_gone")
+	_expect(ev_ok, "set-pieces: Evasive's miss on a ring Scout stands (one roll a Scout), the next Scout still hits (hp %.0f)" % bv.pilot_hp)
+	bv.free()
+	var bw = B.new()
+	bw.stage = 29
+	bw.waves = StageData.waves(29)
+	bw.wave_index = bw._sp_wave()
+	bw.soldier_pos = Vector2(300.0, 600.0)
+	bw.pilot_hp = 100.0
+	bw._sp_check()
+	while String(bw._sp.ph) == "hush":
+		bw._sp_tick(dt)
+	bw._sp_tick(dt)
+	var mw: Dictionary = bw.enemies[0]
+	bw._hc_evade = 1.0
+	bw.soldier_pos = Vector2(mw.pos)
+	bw._met_move(mw, dt)
+	bw._hc_evade = 0.0
+	for i in 5:
+		bw.soldier_pos = Vector2(mw.pos)
+		bw._met_move(mw, 0.0)
+	_expect(is_equal_approx(bw.pilot_hp, 100.0) and mw.has("hit_him"), "set-pieces: Evasive's miss on a meteor stands (hp %.0f)" % bw.pilot_hp)
+	bw.free()
+	# the autopilot's ring reading (kept apart for speed, review) is the ring where it will be: each Scout's real place
+	var bk = B.new()
+	bk.stage = 9
+	bk.waves = StageData.waves(9)
+	bk.wave_index = bk._sp_wave()
+	bk.soldier_pos = Vector2(240.0, 600.0)
+	bk._sp_check()
+	while String(bk._sp.ph) == "hush":
+		bk._sp_tick(dt)
+	for i in 20:
+		bk._sp_tick(dt)
+	bk.enemies[3].hp = 0.0   # (a Scout shot down leaves its hole in the reading too)
+	var rd_ok: bool = bk._sp.get("ring", []).size() == int(B.RING_N)
+	for kk in [0, 7, 14]:
+		var rr: float = maxf(float(bk._sp.r) - float(B.RING_V) * 0.05 * float(kk), float(B.RING_END))
+		for px in [40.0, 240.0, 440.0]:
+			var pp := Vector2(px, 600.0)
+			var want := 9999.0
+			for e in bk.enemies:
+				if String(e.get("sp", "")) == "ring" and float(e.hp) > 0.0:
+					want = minf(want, pp.distance_to(bk._ring_at(float(e.ra), rr)) - float(e.r) - float(B.RING_TOUCH) + 18.0)
+			rd_ok = rd_ok and absf(bk._sp_threat(pp, kk) - want) < 0.01
+	_expect(rd_ok, "set-pieces: the autopilot's reading of the ring matches each Scout's real place")
+	bk.free()
+	# the autopilot's reading: late in the hush he heads for the gap's side
+	var ba = B.new()
+	ba.stage = 9
+	ba.waves = StageData.waves(9)
+	ba.wave_index = ba._sp_wave()
+	ba.soldier_pos = Vector2(240.0, 600.0)
+	ba._sp_check()
+	ba._sp.side = -1.0
+	_expect(ba._sp_goal_x() < 0.0, "set-pieces: early in the hush the autopilot does not know the gap yet")
+	ba._sp.t = float(B.SP_HUSH) - 1.0
+	_expect(ba._sp_goal_x() > 0.0 and ba._sp_goal_x() < 120.0, "set-pieces: late in the hush the autopilot heads for the gap's side (x %.0f)" % ba._sp_goal_x())
+	ba.free()
+	# THE METEOR LANE: circles at this planet's time, closing as the meteor reaches them; its riders drop when it is shot down
+	var bmt = B.new()
+	bmt.stage = 29
+	bmt.waves = StageData.waves(29)
+	bmt.wave_index = bmt._sp_wave()
+	bmt.soldier_pos = Vector2(300.0, 600.0)
+	bmt.pilot_hp = 100.0
+	bmt._sp_check()
+	while String(bmt._sp.ph) == "hush":
+		bmt._sp_tick(dt)
+	bmt._sp_tick(dt)
+	_expect(bmt._sp.lanes.size() == 1 and bmt.enemies.size() == 1, "set-pieces: the first wave of meteors is one lane")
+	var ln: Dictionary = bmt._sp.lanes[0]
+	var met: Dictionary = bmt.enemies[0]
+	_expect(is_equal_approx(float(ln.T), float(B.SPOT_T[2])) and ln.circ.size() >= 5, "set-pieces: a lane's %d circles close in planet 3's %.2f s" % [ln.circ.size(), float(B.SPOT_T[2])])
+	_expect(float(ln.circ[0].at) >= float(B.SPOT_T[2]) - 0.001, "set-pieces: the first circle shows its whole time before the meteor")
+	var worst_gap := 0.0
+	var thr_on := false
+	var hit_hp := 100.0
+	bmt.soldier_pos = Vector2(ln.circ[4].pos)   # he stands in a circle of the lane: the meteor comes through it
+	for i in 120:
+		for c in ln.circ:
+			if absf(float(c.at) - float(ln.lt)) < dt * 0.5:
+				worst_gap = maxf(worst_gap, Vector2(met.pos).distance_to(Vector2(c.pos)))
+		if absf(float(ln.circ[4].at) - float(ln.lt) - 0.3) < dt * 0.5:
+			thr_on = bmt._sp_threat(bmt.soldier_pos, 6) < 24.0
+		bmt._met_tick(dt)
+		if not met.has("sp_gone"):
+			bmt._met_move(met, dt)
+	hit_hp = bmt.pilot_hp
+	_expect(worst_gap < float(B.MET_V) * dt * 1.5 + 1.0, "set-pieces: each circle closes as the meteor reaches it (%.1f px off)" % worst_gap)
+	_expect(thr_on, "set-pieces: the autopilot reads a lane's circle about to close as a threat")
+	_expect(hit_hp < 100.0 and hit_hp >= 100.0 - float(B.GOO_DMG) * bmt._enemy_hit() - 0.01, "set-pieces: a meteor on him costs one normal shot (hp %.1f)" % hit_hp)
+	_expect(met.has("sp_gone") and bmt.spawned.size() == int(B.MET_RIDERS) and String(bmt.spawned[0].type) == "cinder", "set-pieces: a meteor that reaches the shield breaks, its riders hop off (%d)" % bmt.spawned.size())
+	bmt.spawned.clear()
+	bmt._sp_tick(float(B.MET_EVERY))
+	var m2: Dictionary = {}
+	for e in bmt.enemies:
+		if e.has("lane") and not e.has("sp_gone"):
+			m2 = e
+	_expect(not m2.is_empty() and m2.riders.size() == int(B.MET_RIDERS), "set-pieces: the next meteor carries %d riders" % int(B.MET_RIDERS))
+	if not m2.is_empty():
+		m2.pos = Vector2(200.0, 300.0)
+		bmt._met_drop(m2, false)
+		var ok_drop: bool = bmt.spawned.size() == int(B.MET_RIDERS)
+		for rd in bmt.spawned:
+			ok_drop = ok_drop and String(rd.state) == "hatch" and not rd.has("dscale") and not rd.has("sp") and Vector2(rd.pos).distance_to(Vector2(200.0, 300.0)) < 30.0
+		_expect(ok_drop and m2.riders.is_empty() and bool(m2.lane.done), "set-pieces: shot down, its riders drop off as ordinary bugs where it was")
+	bmt.free()
+	# every lane ends on the shield INSIDE the screen, wherever he flies (review: from a hero near a side and high up a lane
+	# ran off the screen's edge and broke "on the shield" out there, unseen, hurting the base); the aimed lane goes through him
+	var bme = B.new()
+	bme.stage = 29
+	bme.waves = StageData.waves(29)
+	bme.wave_index = bme._sp_wave()
+	bme._sp_check()
+	var lane_ok := true
+	var lane_bad := ""
+	for hxi in range(24, 457, 36):
+		for hyi in range(110, int(bme.BASE_Y) - 39, 60):
+			bme.soldier_pos = Vector2(float(hxi), float(hyi))
+			for rep in 3:
+				var l1: Dictionary = bme._met_lane(true, -1.0, 0.0)
+				var l2: Dictionary = bme._met_lane(false, float(l1.hx), float(l1.sx))
+				for lx in [l1, l2]:
+					var bx: float = float(Vector2(lx.b).x)
+					if bx < 23.5 or bx > float(B.FIELD_W) - 23.5:
+						lane_ok = false
+						lane_bad = "hero %d,%d: lane ends at x %.0f" % [hxi, hyi, bx]
+				var hy1: float = minf(float(hyi), float(Vector2(l1.b).y) - 30.0)
+				var at_h: Vector2 = Vector2(l1.a) + Vector2(l1.dir) * ((hy1 - float(Vector2(l1.a).y)) / float(Vector2(l1.dir).y))
+				if absf(at_h.x - clampf(float(hxi), 40.0, float(B.FIELD_W) - 40.0)) > 0.5:
+					lane_ok = false
+					lane_bad = "hero %d,%d: the aimed lane passes %.0f px from him" % [hxi, hyi, absf(at_h.x - float(hxi))]
+			bme.enemies.clear()
+			bme._sp.lanes = []
+	_expect(lane_ok, "set-pieces: every meteor lane ends on the shield inside the screen, the aimed one through him %s" % lane_bad)
+	bme.free()
+	# THE FIRING LINE: every beam shows its whole thin line first; a pass hits once; there is always room; waves thin
+	var bl = B.new()
+	bl.stage = 59
+	bl.waves = StageData.waves(59)
+	bl.wave_index = bl._sp_wave()
+	bl.soldier_pos = Vector2(150.0, 600.0)
+	bl.pilot_hp = 100.0
+	bl._sp_check()
+	var tl := 0.0
+	var dim_line := 0.0
+	var thin_ok := true
+	var room := true
+	var hits_ok := true
+	var last_hp := 100.0
+	var shield_ok := true
+	var saw_shield := false
+	while not bl._sp.is_empty() and tl < 60.0:
+		bl._sp_tick(dt)
+		if bl._sp.is_empty():
+			break
+		dim_line = maxf(dim_line, bl._sp_dim())
+		if String(bl._sp.ph) == "go":
+			thin_ok = thin_ok and is_equal_approx(bl._sp_thin(), float(B.LINE_THIN))
+		var beams: Array = []
+		for e in bl.enemies:
+			if e.has("sp") and not e.has("sp_gone"):
+				bl._sp_move(e, dt)
+				if String(e.bm.ph) == "fire":
+					var a: float = lerpf(-float(B.LINE_ARC), float(B.LINE_ARC), clampf(1.0 - float(e.bm.t) / float(B.LINE_SWEEP), 0.0, 1.0)) * float(e.bm.dir)
+					var o: Vector2 = bl._line_eye(e)
+					beams.append(o.x + tan(a) * (600.0 - o.y))
+		var free_x := false
+		for xi in range(24, 457, 4):
+			var clear := true
+			for bx in beams:
+				if absf(float(xi) - float(bx)) < float(B.LINE_HALF) + 30.0:
+					clear = false
+			free_x = free_x or clear
+		room = room and free_x
+		for e in bl.enemies:
+			if e.has("bm"):
+				shield_ok = shield_ok and (bl._can_hurt(e) == (int(e.bm.n) >= 1))
+				saw_shield = saw_shield or not bl._can_hurt(e)
+		if bl.pilot_hp < last_hp:
+			hits_ok = hits_ok and last_hp - bl.pilot_hp <= float(B.GOO_DMG) * bl._enemy_hit() + 0.01
+			last_hp = bl.pilot_hp
+			bl.inv_t = 0.0
+		tl += dt
+	var nb: int = int(bl._ways_n.get("sp_beams", 0))
+	_expect(nb == int(B.LINE_N) * int(B.LINE_ROUNDS) and int(bl._ways_n.get("sp_beams_told", 0)) == nb, "set-pieces: every beam (%d of %d) had its whole thin lock-on line first" % [int(bl._ways_n.get("sp_beams_told", 0)), nb])
+	_expect(hits_ok and bl.pilot_hp < 100.0, "set-pieces: a beam's pass costs a normal shot (hp %.0f)" % bl.pilot_hp)
+	_expect(room, "set-pieces: the firing line always leaves room at his height")
+	_expect(shield_ok and saw_shield, "set-pieces: a Gunner of the line cannot be shot down before its first beam, and can after it")
+	_expect(thin_ok and float(B.LINE_THIN) > 1.5, "set-pieces: the wave thins (x%.1f) while the line fires" % float(B.LINE_THIN))
+	_expect(absf(dim_line - float(B.SP_DIM_LINE)) < 0.02 and float(B.SP_DIM_LINE) > float(B.SP_DIM), "set-pieces: the lights cut harder for the firing line (%.2f)" % dim_line)
+	_expect(bl._sp.is_empty() and tl < 30.0, "set-pieces: the firing line ends (%.1f s)" % tl)
+	bl.free()
+	_expect(ResourceLoader.exists("res://fx/meteor.png"), "set-pieces: the meteor picture is cut (tools/cut_meteor.gd)")
+	_expect(Sfx.DEFS.has("sp_hum"), "set-pieces: the hush's hum is a sound")
 func _check_spotters() -> void:
 	var B = load("res://battle.gd")
 	var dt := 1.0 / 30.0
