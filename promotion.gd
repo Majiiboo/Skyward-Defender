@@ -439,7 +439,7 @@ static func stage_twist(stage: int, d: int = -1) -> Array:
 #   ONE NAMED SCENARIO A DAY, the same for every player: SCENARIOS below, hand-written, fourteen of them,
 #   so two weeks pass before one comes round again. A scenario is a handful of MODS (their "fx" numbers do
 #   the work in battle) and, for some, a different shape of waves (daily_waves).
-#   THREE STEPS: win / win with at least half the hull you started with / win losing under a tenth of his health (UNTOUCHED_SHARE).
+#   THREE STEPS: win / win with at least half the hull you started with / win losing under a quarter of his health (UNTOUCHED_SHARE, Rudy 4 Dec).
 #   Each step pays once a day (daily_step_reward); a replay on the same day pays only the steps not yet taken.
 #   A STREAK of days won in a row, up to STREAK_MAX: each day of it adds a crystal to the first step.
 #   A missed day takes ONE day off the streak, it never drops to nothing.
@@ -584,7 +584,7 @@ static func daily_steps_taken(save: Dictionary, d: int = -1) -> int:
 # than a tenth of his health" (all he lost in the fight, healed or not, over his full health). One rule for the
 # campaign's third star, Today's Mission step 3 (the Sunday beacon) and the weekly event's +5. A named number for the
 # balance pass. Callers pass the SHARE (battle.gd _hp_share()), not the raw health.
-const UNTOUCHED_SHARE := 0.10
+const UNTOUCHED_SHARE := 0.25   # Rudy 2026-12-04: a quarter (a tenth was still not reached in 27 test wins)
 
 static func untouched(hp_share: float) -> bool:
 	return hp_share < UNTOUCHED_SHARE

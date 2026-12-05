@@ -707,3 +707,9 @@ limits, as efficient as possible with no time wasted."
 9. Launch with 12 heroes, grow on evidence: YES.
 10. After launch: anonymous "where players stop" counts with a plugin Rudy approves by name: YES (not before launch).
 After the freeze: the trophy wall (Rudy's idea, plan written separately) and the other "after" items.
+
+**Freeze round 1 answers (Rudy, 4 Dec, "your picks"):** Heat opens after stage 60; the base ring stays gold (check on
+the phone); the third star / Mission step 3 / event +5 loosened to "lose under a quarter of his health"
+(Promotion.UNTOUCHED_SHARE 0.25); the 12 signature powers, half-price catch-up and the 10-level gap stay (swap any power
+that does not feel like its hero after he plays); Rook's and Blaze's signatures stay off in no-ability bounties; Home's
+Heat line one day in three; the daily gift and free pod stay on the Store tab; the weekly +8% crystals stay.

@@ -7735,8 +7735,8 @@ func _check_fz_promises() -> void:
 	var gsrc := FileAccess.get_file_as_string("res://gear.gd")
 	_expect(gsrc.contains("for i in Chips.SLOT_COUNT:") and gsrc.contains("s.shape = \"circ\" if chip_slot else \"hex\""), "fz promises: the weapon page draws four sockets, the chip slot round")
 	# (b) THE THIRD STAR / MISSION STEP 3 / EVENT +5
-	_expect(Promotion.untouched(0.0) and Promotion.untouched(0.099) and not Promotion.untouched(Promotion.UNTOUCHED_SHARE), "fz promises: under a tenth of health lost counts as untouched")
-	_expect(Promotion.daily_steps(true, 1.0, 0.05) == 3 and Promotion.daily_steps(true, 1.0, 0.2) == 2 and Events.points_for(true, 1.0, 0.05) == 30 and Events.points_for(true, 1.0, 0.2) == 25, "fz promises: mission step 3 and the event's +5 take the share")
+	_expect(Promotion.untouched(0.0) and Promotion.untouched(0.099) and not Promotion.untouched(Promotion.UNTOUCHED_SHARE), "fz promises: under the share of health lost (a quarter since 4 Dec) counts as untouched")
+	_expect(Promotion.daily_steps(true, 1.0, 0.05) == 3 and Promotion.daily_steps(true, 1.0, 0.3) == 2 and Events.points_for(true, 1.0, 0.05) == 30 and Events.points_for(true, 1.0, 0.3) == 25, "fz promises: mission step 3 and the event's +5 take the share")
 	var bsrc := FileAccess.get_file_as_string("res://battle.gd")
 	_expect(bsrc.contains("(1 if Promotion.untouched(_hp_share()) else 0)") and bsrc.contains("return _hp_lost / maxf(pilot_hp_max, 1.0)") and not bsrc.contains("{\"text\": \"Take no damage\""), "fz promises: the campaign's third star reads the share")
 	# (c) THE LV.95 VETERAN EDGE
