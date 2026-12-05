@@ -17235,14 +17235,17 @@ func _sp_move(e: Dictionary, delta: float) -> void:
 	match kind:
 		"ring":
 			e.pos = _ring_at(float(e.ra), float(_sp.r)) + Vector2(cos(float(e.t) * 3.4 + float(e.ph)), sin(float(e.t) * 2.9 + float(e.ph))) * 3.0
-			if float(e.hp) > 0.0 and Vector2(e.pos).distance_to(soldier_pos) < float(e.r) + RING_TOUCH:
+			if float(e.hp) > 0.0 and not e.has("sp_miss") and Vector2(e.pos).distance_to(soldier_pos) < float(e.r) + RING_TOUCH:
 				var could: bool = inv_t <= 0.0
+				_hc_evaded = false
 				if _hurt_pilot(GOO_DMG):   # it bursts on him: a normal shot's hit
 					if could:
 						stat_hit_bullet += 1
 					e["sp_gone"] = true
 					_ways_count("sp_ring_hits")
 					_burst(Vector2(e.pos), 14.0, RING_COL, 8)
+				elif _hc_evaded:
+					e["sp_miss"] = true   # Evasive made this Scout miss: one roll a Scout, not one a frame (as an escort's dive)
 		"met":
 			_met_move(e, delta)
 		"tur":
@@ -17273,6 +17276,7 @@ func _ring_gap_a() -> float:
 func _ring_form() -> void:
 	var ga: float = _ring_gap_a()
 	var span: float = TAU - 2.0 * RING_GAP
+	var mine: Array = []   # (review: the autopilot reads the ring 15 times a spot it weighs: its Scouts are kept apart, not looked for among all the bugs)
 	for i in RING_N:
 		var a: float = ga + RING_GAP + span * (float(i) + 0.5) / float(RING_N)
 		var e := _make_enemy("scout", _ring_at(a, RING_R0), true)
@@ -17280,7 +17284,10 @@ func _ring_form() -> void:
 		e.hp_max = float(e.hp_max) * RING_HP
 		e["sp"] = "ring"
 		e["ra"] = a
+		e["ru"] = Vector2(cos(a), _ring_low(sin(a)))   # its place on the ring at radius 1 (the middle and the pressing stay fixed once formed)
+		mine.append(e)
 		enemies.append(e)
+	_sp["ring"] = mine
 	Sfx.play("boss", 1.6)
 
 func _ring_tick(delta: float) -> void:
@@ -17368,6 +17375,11 @@ func _met_lane(aim: bool, other_x: float, other_side: float) -> Dictionary:
 	if not aim and other_side != 0.0:
 		sx = -other_side   # the second lane crosses the first
 	var k: float = rng.randf_range(0.42, 0.6)   # px across a px down (23 to 31 degrees off straight)
+	# (review: it must end on the shield INSIDE the screen. Past a hero near a side and high up, the lane ran on off the
+	# screen's edge (to x 600 from a hero at 440, 400) and "broke on the shield" out there, unseen, and hurt the base: a
+	# lane that would leave the field is drawn steeper instead)
+	var room: float = (FIELD_W - 24.0 - hx) if sx > 0.0 else (hx - 24.0)
+	k = minf(k, maxf(room, 0.0) / maxf(ye - hy, 1.0))
 	var a := Vector2(hx - sx * k * (hy - ys), ys)
 	var b := Vector2(a.x + sx * k * (ye - ys), ye)
 	var dir: Vector2 = (b - a).normalized()
@@ -17413,11 +17425,14 @@ func _met_move(e: Dictionary, _delta: float) -> void:
 		riders[i].t = float(e.t)
 	if not e.has("hit_him") and float(e.hp) > 0.0 and Vector2(e.pos).distance_to(soldier_pos) < MET_R + 14.0:
 		var could: bool = inv_t <= 0.0
+		_hc_evaded = false
 		if _hurt_pilot(GOO_DMG):   # a normal shot's hit, once
 			e["hit_him"] = true
 			if could:
 				stat_hit_bullet += 1
 			_ways_count("sp_meteor_hits")
+		elif _hc_evaded:
+			e["hit_him"] = true   # Evasive made it miss: one roll a meteor, not one a frame
 	if s >= float(ln.len) and float(e.hp) > 0.0:   # it reaches the shield: it breaks there, and its riders hop off
 		_burst(Vector2(e.pos), 26.0, Color(1.0, 0.55, 0.2), 14)
 		shake = maxf(shake, 0.4)
@@ -17467,6 +17482,7 @@ func _met_draw(e: Dictionary) -> void:
 # ---- the firing line
 func _line_form() -> void:
 	var cyc: float = LINE_LOCK + LINE_SWEEP + LINE_REST
+	var mine: Array = []   # (kept apart for the autopilot, as the ring's Scouts)
 	for i in LINE_N:
 		var x: float = FIELD_W * (float(i) + 0.5) / float(LINE_N)
 		var e := _make_enemy("gunner", Vector2(x, -60.0), true)
@@ -17477,7 +17493,9 @@ func _line_form() -> void:
 		e.fire_t = 99.0   # (it never fires its ordinary shot: its pod stays still)
 		var pair: int = i % 2
 		e["bm"] = {"ph": "wait", "t": LINE_IN + 0.2 + float(pair) * cyc * 0.5, "n": 0, "dir": 1.0 if pair == 0 else -1.0, "hit": false, "locked": 0.0}
+		mine.append(e)
 		enemies.append(e)
+	_sp["tur"] = mine
 	Sfx.play("boss", 0.8)
 
 func _line_tick(_delta: float) -> void:
@@ -17592,9 +17610,10 @@ func _sp_threat(p: Vector2, k: int) -> float:
 	match String(_sp.k):
 		"hive":
 			var r: float = maxf(float(_sp.r) - RING_V * tau, RING_END)
-			for e in enemies:
-				if String(e.get("sp", "")) == "ring" and float(e.hp) > 0.0:
-					worst = minf(worst, p.distance_to(_ring_at(float(e.ra), r)) - float(e.r) - RING_TOUCH + 18.0)
+			var rc: Vector2 = _sp.c
+			for e in _sp.get("ring", []):   # (review: was every bug on the field, each through _ring_at: 72% of a decision's time, 6.7 ms on the PC)
+				if float(e.hp) > 0.0 and not e.has("sp_gone"):
+					worst = minf(worst, p.distance_to(rc + Vector2(e.ru) * r) - float(e.r) - RING_TOUCH + 18.0)
 		"magma":
 			for ln in _sp.lanes:
 				if bool(ln.done):
@@ -17605,8 +17624,8 @@ func _sp_threat(p: Vector2, k: int) -> float:
 						continue
 					worst = minf(worst, p.distance_to(Vector2(c.pos)) - SPOT_R - 6.0 + 24.0)
 		"sentinel":
-			for e in enemies:
-				if String(e.get("sp", "")) != "tur" or float(e.hp) <= 0.0:
+			for e in _sp.get("tur", []):
+				if float(e.hp) <= 0.0 or e.has("sp_gone"):
 					continue
 				var a: float = _line_ang_at(e, tau)
 				if is_inf(a):

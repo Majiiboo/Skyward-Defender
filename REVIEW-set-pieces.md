@@ -123,3 +123,24 @@ too faint (brighter); the ring's lowest Scouts first sat over the base's pods (n
 - The long modes check (tools/dev/modes_check.gd) was not run.
 - Frozen or slowed bugs: a ring Scout, a meteor and a Gunner keep to their set path (they ignore freeze and slow).
 - Planets 2, 4 and 5 have no set-piece yet (the plan: they follow in the first seasons).
+
+## Review (2026-12-05, a second pass over the build)
+Checked and sound: each set-piece comes once, on its stage and wave only, never in an Expedition, Horde, Boss Rush,
+a trial, the daily, an event, a bounty or the Try window (the Home's background fight is a Try window too); the hush
+always ends after 3 s and holds the wave's spawns; every beam shows its whole lock-on line first; every hit is a
+normal shot's size; no new text on the fight screen; the smoke was only added to. Three things fixed:
+- **A meteor could break "on the shield" off the screen and still hurt the base.** The aimed lane carries on past
+  him to the shield, and from a hero near a side and high up it ran off the edge (to x 600 from a hero at 440, 400),
+  unseen, then hurt the base out there. A lane that would leave the field is now drawn steeper, so every lane ends on
+  the shield inside the screen and still goes through him. New smoke check over a grid of his positions.
+- **Evasive (a hero chip) did almost nothing against a ring Scout or a meteor.** They touch him for several frames
+  and each frame rolled the chip again, so a miss was soon a hit. Now one roll a Scout / a meteor, as an escort's
+  dive already did (a beam's pass was already one roll). New smoke check.
+- **Speed: the autopilot's reading of the ring.** It walked every bug on the field for every spot it weighs (22
+  spots x 15 steps x every bug): 6.7 ms of a 9.2 ms decision on the PC, every quarter second while he is in danger,
+  likely 25 ms or more on a phone. The ring's Scouts and the Gunners are now kept in their own short lists: 2.8 ms of
+  5.6 ms. New smoke check that the reading still matches each Scout's real place.
+
+Noted, not changed: a hero flying at the very bottom of his reach (40 px over the base) is below the ring's lowest
+line as it forms and is never caught (an easy way out, not an unfair one); a meteor carries no speed for the
+auto-aim's lead (98 of 105 were shot down in the sims anyway).
