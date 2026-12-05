@@ -29,3 +29,18 @@ Status per item: FIX = being fixed now; PICK = waits for Rudy's choice; IDEA = b
     variety. IDEA (overhaul with Luna)
 14. **Thornwing's wall:** the gaps look boxed/sharp, not defined: Luna renders it better. FIX via Luna brief
 15. **Supply pods drop too often** (makes it easier). PICK (balance)
+
+## Done in dev474 (5 Dec, late morning)
+- 1 Welcome back pop-up gone: the come-back gift flies to the counters; red dots on Patrol, Lab, Pods, Store, Modes,
+  Season, Quests instead. 2 What's New only from the Home menu (dot while unseen). 12 Campaign card: "Stage N · name"
+  then "Continue · ...". 7 Base LEVEL UP = the hero page's button (no breathing). REVIEW-pn5.md.
+
+## Luna's views (5 Dec)
+- Home background: yes, strongly. Keep background bugs small and dim (not tappable-looking); reuse the Job 10 planet
+  bodies as the crowns; 2-3 new paintings at most. Mock-up: art_src/home_bg/home_bg_hive_mock.png.
+- Beacon reveal in three beats: charge (~1 s, skippable), a beam coloured by rarity with the hero's silhouette rising,
+  then a burst and the hero's card. 4-5 new pictures. Pods stay plain, heroes get the ceremony.
+- Expedition 1: a landing pod instead of the car; one clear numbered route with the line through node centres, locked
+  nodes chained, the next fight pulsing; the rover the brightest thing (rim light, shadow), enemies darker outline.
+- Forge: materials-only crafting yes; spread materials by source (campaign, Expedition, Horde/Boss Rush, crates);
+  rename Merge to "Refine" and show its one ladder (Alloy -> Cells -> Void Core); new materials craft directly.
