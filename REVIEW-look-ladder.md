@@ -68,8 +68,9 @@ Nothing in the save changes shape: owned and worn looks stay as they are (smoke 
 material, 0 on an old save.
 
 ## The icon (for Luna)
-**`icons/look_shard.png` does not exist.** Until it does, the orange star token (`icons/mat_token.png`) stands in
-(Materials "look_shard" `"fb"`). It reads as a token, but it is NOT the look shard. Brief for Luna:
+**In since the review (2026-12-05):** Luna's `icons/look_shard.png` landed on main (cut by tools/cut_beacon_icons.gd)
+and is picked up by Materials "pic"; the star token is only the fallback now. Smoke checks the real icon is used.
+The brief as it was written:
 - One icon, `look_shard.png`, same size and style as `mat_suitpatch.png` / `mat_herocore.png` (a single object,
   centred, plain black background, nothing else in the picture).
 - What: a small faceted shard of prism glass with a soft rainbow sheen inside, pink-violet leaning (the colour
@@ -94,3 +95,23 @@ material, 0 on an old save.
 - On a phone. Patrol's sheet with a Look Shard chip after a collect (the chips row is generic). The drawer with a
   Galactic or Effects look (none exists). The pace by play. Rudy's open question 6 (Look Shards free, or crystals
   only) is answered here as "free, from play, beside crystals": easy to change (remove the shard buttons).
+
+## Review (2026-12-05, branch review-looks)
+Hunted: a look changing a number, shards paid twice or below zero, hidden or moving prices, a random skin path,
+crystals spent without asking, old saves losing looks, a cramped drawer, a weakened smoke.
+- **Fixed: a crystal buy in the Looks drawer was one tap** (120-400 crystals). The Store's rule (store.gd
+  CONFIRM_FROM) is that a big crystal spend asks once. The drawer now has two price buttons and the gold one pays
+  shards or crystals by the balance, so a tap meant for shards could spend crystals. Now a crystal buy of 100 or
+  more asks once ("Buy Neon Runner?", "300 crystals ≈ $3.00", Buy / Cancel). A shard buy does not ask (earned
+  currency, price on the button). gear.gd `_looks_buy`, `_looks_ask`, `LOOK_CONFIRM_FROM`.
+- **Fixed: stale icon note.** Luna's icon is in (main); materials.gd and this file no longer call it a stand-in.
+- Smoke added: a crystal buy takes no shards and a shard buy no crystals; a look bought with shards is not charged
+  crystals again; the drawer's crystal buy still asks, from at most the cheapest price; the real icon is used.
+- Checked, fine: no stat key in any look; a shard buy refuses when short and Materials.add clamps at 0; quest and
+  track steps pay once, Patrol keeps its fractions; prices are constants, shown on both buttons and the Store tiles;
+  no pod, spin, beacon, deal or monthly path gives a look; old saves keep owned and worn looks; the drawer capture
+  reads clearly (ladder row, rule line, wallet, two buttons pinned at the foot).
+- Notes, latent (no look has a shot tint yet): the tint is keyed by the shot key, which for a hero whose kit is not
+  built is his ELEMENT, so anything else drawn with that key would take it too; and the tint stays set after a fight
+  until the next one starts (Home's background fight keeps the last fight's tint). Patrol's Research bonus also
+  raises shard income a little.

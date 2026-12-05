@@ -6647,6 +6647,22 @@ func _check_look_ladder() -> void:
 	# 7. an old save: its looks stay owned, it holds no Look Shards, the worn look stays on
 	var old := {"looks": {"own": {"rook": ["ceremonial"]}, "on": {"rook": "ceremonial"}}}
 	_expect(Skins.owned(old, "rook", "ceremonial") and Skins.equipped(old, "rook") == "ceremonial" and Skins.shards(old) == 0, "look ladder: an old save lost a look")
+	# 8. (review 2026-12-05) each price pays ONE currency: a crystal buy takes no shards, a shard buy no crystals
+	var both := {"crystals": 1000, "materials": {Skins.SHARD: 500}}
+	_expect(Skins.buy(both, "rook", "neon") == "" and int(both.crystals) == 1000 - Skins.SKIN_PRICE and Skins.shards(both) == 500, "look ladder: a crystal buy took Look Shards too")
+	_expect(Skins.buy_shards(both, "rook", "neon/arcade") == "" and int(both.crystals) == 1000 - Skins.SKIN_PRICE and Skins.shards(both) == 500 - Skins.SHARD_CW, "look ladder: a shard buy took crystals too")
+	_expect(Skins.buy(both, "rook", "neon/arcade") != "" and int(both.crystals) == 1000 - Skins.SKIN_PRICE, "look ladder: a look bought with shards was charged crystals again")
+	# 9. (review) a crystal buy in the Looks drawer asks once first (store.gd CONFIRM_FROM's rule), cheapest look included
+	var gear_s: GDScript = load("res://gear.gd")
+	var ask_from := int(gear_s.get_script_constant_map().get("LOOK_CONFIRM_FROM", 999999))
+	_expect(ask_from <= Skins.CW_PRICE and ask_from <= Skins.SKIN_PRICE, "look ladder: a %d-crystal look is bought on one tap (asks from %d)" % [Skins.CW_PRICE, ask_from])
+	var gsrc := FileAccess.get_file_as_string("res://gear.gd")
+	var buy_at := gsrc.find("func _looks_buy(")
+	var buy_body := gsrc.substr(buy_at, gsrc.find("\nfunc ", buy_at + 10) - buy_at) if buy_at >= 0 else ""
+	_expect(buy_body.contains("_looks_ask(") and buy_body.contains("await _confirm("), "look ladder: the drawer's crystal buy no longer asks first")
+	# 10. (review) Luna's Look Shard icon is in and used (not the star token stand-in)
+	var lsi := Materials.icon(Skins.SHARD)
+	_expect(lsi != null and (not ResourceLoader.exists("res://icons/look_shard.png") or lsi.resource_path == "res://icons/look_shard.png"), "look ladder: Look Shards show the stand-in although icons/look_shard.png is in")
 
 # The bottom bar picks Luna's new nav4 icons for a tab as soon as its whole picture is imported (with every
 # piece: animated pieces; without: the whole-picture pop), and the nav3 set otherwise (nav_icon.gd source_of).

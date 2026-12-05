@@ -43,8 +43,8 @@ const KINDS := {
 	# THE STELLAR BEACON (beacons.gd STELLAR, 2026-12-05): better odds, its own luck counter. Luna's gold-violet tower
 	"stellar":    {"name": "Stellar Beacon", "color": Color(0.92, 0.72, 1.0), "crystals": 120, "fb": "ic_token", "pic": "stellar_beacon"},
 	# LOOK SHARDS (skins.gd, the look ladder, 2026-12-05): earned in play, they buy a chosen look at a fixed price. Not
-	# sold, no crystal worth (0: no price lists them). ICON STAND-IN: Luna paints icons/look_shard.png ("pic"); until
-	# then the orange star token (mat_token) stands in.
+	# sold, no crystal worth (0: no price lists them). Icon: Luna's icons/look_shard.png ("pic", in since 2026-12-05;
+	# the orange star token "fb" only if it goes missing).
 	"look_shard": {"name": "Look Shards", "color": Color(1.0, 0.55, 0.85), "crystals": 0, "fb": "mat_token", "pic": "look_shard"},
 }
 const ORDER := ["ess_ion", "ess_scavenger", "ess_frost", "ess_void", "ess_nightmare", "ess_solar",

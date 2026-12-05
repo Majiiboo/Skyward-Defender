@@ -6560,23 +6560,46 @@ func _looks_main() -> void:
 func _looks_alt() -> void:
 	_looks_buy("crystals" if _lk_pay == "shards" else "shards")
 
-# buy the picked look with "crystals" or "shards", at its fixed price
+# buy the picked look with "crystals" or "shards", at its fixed price. A crystal price of LOOK_CONFIRM_FROM or more
+# asks once first (the Store's rule, store.gd CONFIRM_FROM. Review 2026-12-05: the drawer has two price buttons now and
+# the gold one pays shards or crystals by the balance, so a crystal spend is never one blind tap). A price he cannot
+# pay goes straight through (the buy says why); the tests (headless) are never asked.
+const LOOK_CONFIRM_FROM := 100
 func _looks_buy(how: String) -> void:
 	var id := _view_id
+	var key := _lk_sel
 	var data := _read()
-	var why := Skins.buy_shards(data, id, _lk_sel) if how == "shards" else Skins.buy(data, id, _lk_sel)
+	if how == "crystals" and _looks_ask(data, id, key):
+		var inf := Skins.info(id, key)
+		var cp := int(inf.price)
+		if not await _confirm("Buy %s?" % String(inf.name), "%d crystals%s" % [cp, Fair.suffix(cp)], "Buy", true, UIKit.ic("ic_crystal", "ui_crystal")):
+			return
+		if not is_instance_valid(_lk_main) or _lk_sel != key or _view_id != id:
+			return   # (the drawer closed or another look was picked meanwhile)
+		data = _read()
+	var why := Skins.buy_shards(data, id, key) if how == "shards" else Skins.buy(data, id, key)
 	if why == "":
 		_write_data(data)
 		Sfx.play("buy")
-		UIKit.toast(self, "%s is yours" % String(Skins.info(id, _lk_sel).name))
+		UIKit.toast(self, "%s is yours" % String(Skins.info(id, key).name))
 		_paint_wallet()
 	else:
 		Sfx.play("locked")
 		UIKit.toast(self, why)
 	_looks_paint()
 
+# does a crystal buy of this look ask first? (a look for sale he can pay, at LOOK_CONFIRM_FROM crystals or more; never
+# in a headless test)
+func _looks_ask(data: Dictionary, id: String, key: String) -> bool:
+	if DisplayServer.get_name() == "headless":
+		return false
+	var inf := Skins.info(id, key)
+	var cp := int(inf.price)
+	return String(inf.source) == "store" and cp >= LOOK_CONFIRM_FROM and int(data.get("crystals", 0)) >= cp \
+		and not Skins.owned(data, id, key) and Skins.parent_missing(data, id, key) == ""
+
 # capture hook (tools/dev/capture.gd CAP_CALL="_dbg_looks|rook|ceremonial|1"): own and wear a look (a test save only), open the drawer
-func _dbg_looks(id: String = "rook", key: String = "", open: String = "1", pick: String = "", shards: String = "") -> void:
+func _dbg_looks(id: String = "rook", key: String = "", open: String = "1", pick: String = "", shards: String = "", buy: String = "") -> void:
 	var data := _read()
 	if shards != "":   # (a test save: this many Look Shards held)
 		Materials.add(data, Skins.SHARD, int(shards) - Skins.shards(data))
@@ -6593,6 +6616,8 @@ func _dbg_looks(id: String = "rook", key: String = "", open: String = "1", pick:
 		_looks_sheet()
 		if pick != "":
 			_looks_pick(pick)
+		if buy != "":   # (review capture: press a price button; "crystals" shows the ask-first sheet)
+			_looks_buy(buy)
 
 # the Looks square sits under the lowest square of the left column that shows (no hole where the
 # Wingmate or the Loadout is not open yet). Worked out from the squares' fixed places (Loadout at
