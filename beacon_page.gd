@@ -489,7 +489,7 @@ func _fill_foot() -> void:
 	sp.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	edge.add_child(sp)
 	var left := Beacons.luck_left(d)
-	var luck := UIKit.label("Legendary in %d" % left, 12, UIKit.GOLD if left <= 10 else UIKit.SOFT, HORIZONTAL_ALIGNMENT_RIGHT)
+	var luck := UIKit.label(Beacons.luck_line(d), 12, UIKit.GOLD if left <= 10 else UIKit.SOFT, HORIZONTAL_ALIGNMENT_RIGHT)   # ("Legendary in 7: Ember" when the wanted hero is Legendary: the whole result is his)
 	luck.name = "LuckLine"
 	luck.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	edge.add_child(luck)
@@ -522,21 +522,61 @@ func _fill_foot() -> void:
 		var n := Beacons.have(d, k)
 		if n > 0:
 			line.add_child(_tag_chip(k, n))
+	line.add_child(_marks_chip())   # THE MARKS SHOP (the beacon bundle): the Marks held, a tap opens the shop
 	_foot.add_child(line)
-	# OPEN and OPEN 10: the gold one is the best open you can do now
+	# OPEN and OPEN 10: the gold one is the best open you can do now. THE BELGIUM RULE (fair.gd): where crystals may not
+	# buy a random result, an open you cannot pay with beacons held is not offered at all, and one short line says why
+	var blocked := Fair.paid_random_blocked(d)
 	var gold_ten := held >= 10 or (held == 0 and Beacons.why_not(d, "beacon", 10, "crystals") == "")
 	var gold_one := not gold_ten and (held >= 1 or Beacons.why_not(d, "beacon", 1, "crystals") == "")
 	var row := HBoxContainer.new()
 	row.name = "OpenRow"
 	row.add_theme_constant_override("separation", 8)
-	var one := _open_button(1, held, gold_one)
-	one.name = "BeaconOpen1"
-	row.add_child(one)
-	var ten := _open_button(10, held, gold_ten)
-	ten.name = "BeaconOpen10"
-	row.add_child(ten)
-	_foot.add_child(row)
+	var money := HBoxContainer.new()   # the real-money price under a crystal price (fair.gd; only while crystals are sold)
+	money.name = "MoneyRow"
+	money.add_theme_constant_override("separation", 8)
+	for n in [1, 10]:
+		if blocked and held < n:
+			continue
+		var b := _open_button(n, held, gold_ten if n == 10 else gold_one)
+		b.name = "BeaconOpen%d" % n
+		row.add_child(b)
+		var mt := Fair.money_text(Beacons.price(n)) if held < n and b.text != "Tomorrow" else ""
+		var ml := UIKit.label(mt, 11, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
+		ml.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		money.add_child(ml)
+	if row.get_child_count() > 0:
+		_foot.add_child(row)
+	var any_money := false
+	for ml in money.get_children():
+		any_money = any_money or (ml as Label).text != ""
+	if any_money:
+		_foot.add_child(money)
+	else:
+		money.free()
+	if blocked and held < 10:
+		var bl := UIKit.label(Fair.BLOCK_TEXT, 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
+		bl.name = "RegionLine"
+		_foot.add_child(bl)
 	_paint_crystals()
+
+# the Marks held, as a small chip beside the beacons held: a tap opens the Marks shop
+func _marks_chip() -> Button:
+	var b := UIKit.ghost_button("%d %s" % [Beacons.marks(d), Beacons.MARKS_NAME], 12)
+	b.name = "MarksButton"
+	b.icon = marks_icon()
+	b.add_theme_constant_override("icon_max_width", 20)
+	b.custom_minimum_size = Vector2(0, 40)
+	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	b.pressed.connect(_marks_sheet)
+	return b
+
+# the pictures of the two shop currencies (stand-ins until Luna paints them: REVIEW-fairplay-beacons.md)
+static func marks_icon() -> Texture2D:
+	return UIKit.ic("beacon_mark", "mat_token")
+
+static func dust_icon() -> Texture2D:
+	return UIKit.ic("star_dust", "q_star")
 
 # a tagged beacon you hold: a small chip of its own in its tag's colour (the beacon with its tag, "Epic Beacon · Open"),
 # so it never reads as a third size of the OPEN buttons
@@ -648,7 +688,7 @@ func _buy_open(n: int) -> void:
 		UIKit.toast(self, why)
 		return
 	if DisplayServer.get_name() != "headless" and not DevTools.on:
-		var yes: bool = await UIKit.confirm(self, "Open %s?" % ("10 Recruit Beacons" if n == 10 else "a Recruit Beacon"), "%s crystals" % UIKit.num(Beacons.price(n)), "Open", "Cancel", UIKit.ic("ic_crystal", "ui_crystal"))
+		var yes: bool = await UIKit.confirm(self, "Open %s?" % ("10 Recruit Beacons" if n == 10 else "a Recruit Beacon"), "%s crystals%s" % [UIKit.num(Beacons.price(n)), Fair.suffix(Beacons.price(n))], "Open", "Cancel", UIKit.ic("ic_crystal", "ui_crystal"))
 		if not yes or not is_inside_tree():
 			return
 	_open("beacon", n, "crystals")
@@ -1209,9 +1249,28 @@ func _odds_fill(body: VBoxContainer) -> void:
 		var fl := UIKit.label("This week: %s's chance is doubled" % String(Heroes.ROSTER[Beacons.featured(d)].name), 12, UIKit.GOLD, HORIZONTAL_ALIGNMENT_CENTER)
 		fl.name = "FeaturedLine"
 		body.add_child(fl)
-	var luck := UIKit.label("Every %d opens: %d shards of a Legendary hero. Next in %d." % [Beacons.LUCK_EVERY, Beacons.LUCK_SHARDS, Beacons.luck_left(d)], 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
-	luck.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	body.add_child(luck)
+	# THE THREE RULES IN A LINE EACH (the fair-play pack): the luck counter, the wanted hero, Marks
+	body.add_child(UIKit.header("How it works"))
+	for ln in rule_lines(d):
+		var rl := UIKit.label(String(ln), 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_LEFT)
+		rl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		rl.name = "RuleLine%d" % body.get_child_count()
+		body.add_child(rl)
+	# THE PULL HISTORY: the last results, a tap away
+	var hb := UIKit.ghost_button("History  ·  last %d" % Fair.HISTORY_MAX, 13)
+	hb.name = "HistoryButton"
+	hb.custom_minimum_size = Vector2(0, 44)
+	hb.pressed.connect(_history_sheet)
+	body.add_child(hb)
+
+# the three short rule lines of the odds sheet (smoke reads them)
+static func rule_lines(sv: Dictionary) -> Array:
+	var lh := Beacons.luck_hero(sv)
+	return [
+		"Luck: every %d opens, %d Legendary shards%s. Next in %d." % [Beacons.LUCK_EVERY, Beacons.LUCK_SHARDS, (" for %s" % String(Heroes.ROSTER[lh].name)) if lh != "" else "", Beacons.luck_left(sv)],
+		"Wanted hero: half of his rarity's results. A Legendary one gets all the luck shards.",
+		"%s: 1 per beacon opened, kept forever. Buy any hero's shards with them." % Beacons.MARKS_NAME,
+	]
 
 # the wanted line, worded from the pool itself (a rarity of one hero: all of it is his)
 static func wanted_line(sv: Dictionary) -> String:
@@ -1524,3 +1583,200 @@ func _dbg_reveal(kind: String = "epic", stop: String = "", frac: String = "") ->
 
 func _dbg_odds() -> void:
 	_odds_sheet()
+
+# capture hooks: the Marks shop, the pull history, the real-money lines (Fair.preview: shown although nothing is sold)
+func _dbg_marks(cur: String = "marks") -> void:
+	_shop_cur = cur
+	_marks_sheet()
+
+func _dbg_history() -> void:
+	_history_sheet()
+
+func _dbg_money() -> void:
+	Fair.preview = true
+	_fill_foot()
+
+# ------------------------------------------------------------------ THE MARKS SHOP (the beacon bundle; rules in beacons.gd)
+# Any hero's shards for Marks or Star Dust, five at a time, priced by his rarity. Two tabs at the top pick the currency
+# (each shows what you hold); then a row a hero, Legendary first: his face, his shards, "+5" with its price, and for a
+# hero you do not own yet, "Unlock" with the price of the shards he still needs.
+var _shop_cur := "marks"
+var _shop_dirty := false
+
+func _marks_sheet() -> void:
+	d = Progress.read()
+	_shop_dirty = false
+	var sh := UIKit.sheet(self, {"kicker": "Recruit", "title": "Marks shop", "sub": "Pick a hero. Buy his shards.", "close": "Close", "accent": Color(1.0, 0.62, 0.3)})
+	var layer: Control = sh.layer
+	layer.name = "MarksSheet"
+	layer.tree_exited.connect(func():
+		if _shop_dirty and is_inside_tree() and not is_queued_for_deletion() and not _busy:
+			_shop_dirty = false
+			_fill_foot())
+	_shop_fill(sh.body)
+
+func _shop_fill(body: VBoxContainer) -> void:
+	if not is_instance_valid(body):
+		return
+	for c in body.get_children():
+		body.remove_child(c)
+		c.queue_free()
+	# the two currencies, as tabs: what you hold of each
+	var tabs := HBoxContainer.new()
+	tabs.name = "CurrencyTabs"
+	tabs.add_theme_constant_override("separation", 8)
+	for cur in Beacons.SHOP_CURS:
+		var k := String(cur)
+		var on := k == _shop_cur
+		var t := UIKit.teal_button("%s  %d" % [Beacons.DUST_NAME if k == "dust" else Beacons.MARKS_NAME, Beacons.wallet(d, k)], 14) if on else UIKit.ghost_button("%s  %d" % [Beacons.DUST_NAME if k == "dust" else Beacons.MARKS_NAME, Beacons.wallet(d, k)], 14)
+		t.name = "Cur_" + k
+		t.icon = dust_icon() if k == "dust" else marks_icon()
+		t.add_theme_constant_override("icon_max_width", 22)
+		t.custom_minimum_size = Vector2(0, 44)
+		t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		if on:
+			t.add_theme_stylebox_override("normal", UIKit.pill(Color(0.14, 0.2, 0.3), 14, Vector2(10, 4)))
+		t.pressed.connect(func():
+			_shop_cur = k
+			_shop_fill.call_deferred(body))
+		tabs.add_child(t)
+	body.add_child(tabs)
+	var how := UIKit.label(("1 %s for every beacon you open." % Beacons.MARKS_NAME.trim_suffix("s")) if _shop_cur == "marks" else ("Extra shards past the top star: 3 make 1 %s." % Beacons.DUST_NAME), 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
+	how.name = "CurrencyLine"
+	how.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	body.add_child(how)
+	var h := Heroes.read(d)
+	var last_r := -1
+	for id in Beacons.shop_heroes(d):
+		var hid := String(id)
+		var r := Heroes.rarity(hid)
+		if r != last_r:
+			last_r = r
+			var hl := UIKit.label("%s  ·  %d for %d shards" % [Heroes.rarity_name(hid), Beacons.lot_price(hid), Beacons.MARK_LOT], 12, Heroes.rarity_color(hid).lightened(0.2), HORIZONTAL_ALIGNMENT_LEFT)
+			hl.name = "RarityLine"
+			body.add_child(hl)
+		body.add_child(_shop_row(hid, h, body))
+
+func _shop_row(hid: String, h: Dictionary, body: VBoxContainer) -> Control:
+	var col := Heroes.rarity_color(hid)
+	var p := PanelContainer.new()
+	p.name = "Shop_" + hid
+	p.add_theme_stylebox_override("panel", UIKit.box(Color(col.r * 0.1 + 0.03, col.g * 0.1 + 0.05, col.b * 0.1 + 0.09, 0.92), Color(col, 0.35), 14, 1))
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	p.add_child(row)
+	var pic := TextureRect.new()
+	pic.texture = Rewards.hero_face(hid)
+	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	pic.custom_minimum_size = Vector2(44, 44)
+	pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(pic)
+	var tv := VBoxContainer.new()
+	tv.add_theme_constant_override("separation", 0)
+	tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tv.alignment = BoxContainer.ALIGNMENT_CENTER
+	var nm := UIKit.title(String(Heroes.ROSTER[hid].name), 15, col.lightened(0.3))
+	tv.add_child(nm)
+	var own: bool = h.owned.has(hid) or hid == Heroes.DEFAULT
+	var st := ""
+	if not own:
+		st = "%d / %d to unlock" % [Heroes.shards(h, hid), Heroes.unlock_shards(hid)]
+	elif Beacons.shop_room(d, hid) == 0:
+		st = "Max stars"
+	else:
+		st = "%s  ·  %d shards" % [Gates.step_name(Heroes.tier(h, hid)), Heroes.shards(h, hid)]
+	var sl := UIKit.label(st, 11, UIKit.SOFT)
+	sl.name = "ShardLine"
+	tv.add_child(sl)
+	row.add_child(tv)
+	var cur := _shop_cur
+	var icon := dust_icon() if cur == "dust" else marks_icon()
+	var lots := Beacons.lots_to_unlock(d, hid)
+	if lots > 1 and Beacons.why_not_buy(d, hid, lots, cur) == "":   # enough for the rest of him: one tap
+		var ub := UIKit.teal_button("Unlock  %d" % (lots * Beacons.lot_price(hid)), 13)
+		ub.name = "Unlock_" + hid
+		ub.icon = icon
+		ub.add_theme_constant_override("icon_max_width", 18)
+		ub.icon_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		ub.custom_minimum_size = Vector2(0, 42)
+		ub.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		ub.pressed.connect(func(): _shop_buy(hid, lots, body))
+		row.add_child(ub)
+	var why := Beacons.why_not_buy(d, hid, 1, cur)
+	var bb := UIKit.ghost_button("+%d  ·  %d" % [Beacons.MARK_LOT, Beacons.lot_price(hid)], 13)
+	bb.name = "Buy_" + hid
+	bb.icon = icon
+	bb.add_theme_constant_override("icon_max_width", 18)
+	bb.icon_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	bb.custom_minimum_size = Vector2(96, 42)
+	bb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	if why == "Max stars":
+		bb.text = "Max"
+		bb.icon = null
+		bb.disabled = true
+	elif why != "":
+		for cn in ["font_color", "font_hover_color", "font_pressed_color"]:
+			bb.add_theme_color_override(cn, UIKit.RED)
+	bb.pressed.connect(func(): _shop_buy(hid, 1, body))
+	row.add_child(bb)
+	return p
+
+func _shop_buy(hid: String, lots: int, body: VBoxContainer) -> void:
+	var sv := Progress.read()
+	var r := Beacons.buy_shards(sv, hid, lots, _shop_cur)
+	if r.has("why"):
+		Sfx.play("locked")
+		UIKit.toast(self, String(r.why))
+		return
+	Progress.write(sv)
+	d = sv
+	_shop_dirty = true
+	Sfx.play("buy")
+	UIKit.toast(self, "+%d %s shards" % [int(r.shards), String(Heroes.ROSTER[hid].name)], Rewards.hero_face(hid), UIKit.GOLD)
+	_shop_fill.call_deferred(body)
+	if bool(r.joined):
+		_hero_joins(hid)
+
+# ------------------------------------------------------------------ THE PULL HISTORY (fair.gd): the last results, newest first
+func _history_sheet() -> void:
+	d = Progress.read()
+	var hist := Fair.history(d)
+	var sh := UIKit.sheet(self, {"kicker": "Recruit", "title": "History", "sub": "Your last %d results" % Fair.HISTORY_MAX if hist.size() >= Fair.HISTORY_MAX else ("%d result%s" % [hist.size(), "" if hist.size() == 1 else "s"]), "close": "Close", "accent": Color(0.4, 0.82, 1.0)})
+	var layer: Control = sh.layer
+	layer.name = "HistorySheet"
+	var body: VBoxContainer = sh.body
+	if hist.is_empty():
+		body.add_child(UIKit.label("Nothing yet. Open a beacon.", 13, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
+		return
+	var list := VBoxContainer.new()
+	list.name = "HistoryList"
+	list.add_theme_constant_override("separation", 4)
+	for e in hist:
+		var en := e as Dictionary
+		var hid := String(en.get("h", ""))
+		if not Heroes.ROSTER.has(hid):
+			continue
+		var r := clampi(int(en.get("r", 1)), 1, Heroes.RARITIES.size())
+		var col: Color = Heroes.RARITIES[r - 1].color
+		var row := HBoxContainer.new()
+		row.name = "HistoryRow"
+		row.add_theme_constant_override("separation", 8)
+		var pic := TextureRect.new()
+		pic.texture = Rewards.hero_face(hid)
+		pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		pic.custom_minimum_size = Vector2(30, 30)
+		pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_child(pic)
+		var tv := VBoxContainer.new()
+		tv.add_theme_constant_override("separation", 0)
+		tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tv.add_child(UIKit.label("%s  ·  %s" % [String(Heroes.ROSTER[hid].name), String(Heroes.RARITIES[r - 1].name)], 13, col.lightened(0.25)))
+		tv.add_child(UIKit.label("%s  ·  %s" % [Fair.when_text(int(en.get("t", 0))), Fair.source_text(en)], 10, UIKit.SOFT))
+		row.add_child(tv)
+		var nl := UIKit.title("+%d" % int(en.get("n", 0)), 14, UIKit.TEXT)
+		nl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		row.add_child(nl)
+		list.add_child(row)
+	body.add_child(list)

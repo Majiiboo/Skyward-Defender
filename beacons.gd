@@ -16,15 +16,21 @@ extends RefCounted
 #   3  one wanted hero, Rare or above, changed any time; it applies to every beacon, the tags and the bonus
 #   4  the weekly event's FEATURED hero: his even share is doubled for the week
 #   5  the LUCK COUNTER: every 100 opens (an open-10 counts as 10; was 50 before 2026-12-04) pays a Legendary result of 25 shards, on top;
-#      it never resets
+#      it never resets. Its WHOLE result goes to the wanted hero when he is Legendary (2026-12-05, the beacon bundle)
 #   6  the odds shown are per hero with rules 1-4 applied (odds()), so the screen is always true
 # The gift hero (Sparks) is never dealt shards while the first boss still holds him.
 #
 # THE STAGE-20 GUARANTEE (section 7): clearing stage 20 the first time marks the next open-10 to complete one
 # Uncommon hero you do not own ("guar"); the bay shows "Guaranteed: an Uncommon hero" in place of the odds.
 #
+# THE BEACON BUNDLE (SETTLED-2026-12-05.md "After the research", item 2: the sure route to a chosen hero):
+#   MARKS      every beacon opened gives 1 Beacon Mark (an open-10: 10; tagged beacons too); never expire, never reset
+#   STAR DUST  shards a hero at his top star can never use turn into Star Dust, DUST_PER to 1, by themselves
+#   THE SHOP   Marks or Star Dust buy shards of ANY hero (not the gift hero before the first boss), MARK_LOT at a time,
+#              priced by his rarity (MARK_PRICE). Shards only: a hero joins when his shards are complete.
+#
 # Save "beacon": {"opens": n (the luck counter), "wanted": hero id, "guar": 0/1, "day": n, "b1": singles bought
-# today, "b10": open-10s bought today}.
+# today, "b10": open-10s bought today, "marks": n, "dust": n}. The pull history: save "beacon_log" (fair.gd).
 
 const KINDS := ["beacon", "beacon_e", "beacon_l"]
 # one open: [rarity 1..5, chance %, shards]. Rudy 2026-12-04: Legendary and Epic rarer (was 40/30/20/8/2: Legendary
@@ -57,7 +63,8 @@ static func state(save: Dictionary) -> Dictionary:
 	var day0 := int(b.get("day", -1))
 	var same_day := day0 >= today
 	return {"opens": maxi(int(b.get("opens", 0)), 0), "wanted": String(b.get("wanted", "")), "guar": clampi(int(b.get("guar", 0)), 0, 1),
-		"day": maxi(day0, today), "b1": maxi(int(b.get("b1", 0)), 0) if same_day else 0, "b10": maxi(int(b.get("b10", 0)), 0) if same_day else 0}
+		"day": maxi(day0, today), "b1": maxi(int(b.get("b1", 0)), 0) if same_day else 0, "b10": maxi(int(b.get("b10", 0)), 0) if same_day else 0,
+		"marks": maxi(int(b.get("marks", 0)), 0), "dust": maxi(int(b.get("dust", 0)), 0)}
 
 static func _write(save: Dictionary, st: Dictionary) -> void:
 	save["beacon"] = st
@@ -82,6 +89,19 @@ static func tag_color(kind: String) -> Color:
 # opens to the next luck result (1..LUCK_EVERY): "Legendary in 23"
 static func luck_left(save: Dictionary) -> int:
 	return LUCK_EVERY - int(state(save).opens) % LUCK_EVERY
+
+# who the luck counter's Legendary result goes to: the wanted hero when he is Legendary (and not held by the first
+# boss), else "" (it is picked as any Legendary result)
+static func luck_hero(save: Dictionary) -> String:
+	var w := wanted(save)
+	if w != "" and Heroes.rarity(w) == 5 and not Heroes.gift_locked(save, w):
+		return w
+	return ""
+
+# the short luck line: "Legendary in 7", with the wanted Legendary's name when he gets it ("Legendary in 7: Ember")
+static func luck_line(save: Dictionary) -> String:
+	var lh := luck_hero(save)
+	return ("Legendary in %d: %s" % [luck_left(save), String(Heroes.ROSTER[lh].name)]) if lh != "" else ("Legendary in %d" % luck_left(save))
 
 # ------------------------------------------------------------------ the wanted and featured hero
 static func wanted(save: Dictionary) -> String:
@@ -232,6 +252,8 @@ static func why_not(save: Dictionary, kind: String, n: int, how: String) -> Stri
 	if not KINDS.has(kind) or not (n == 1 or n == 10):
 		return "No such beacon"
 	if how == "crystals":
+		if Fair.paid_random_blocked(save):   # the Belgium rule (fair.gd): bought crystals never buy a random result there
+			return Fair.BLOCK_TEXT
 		if kind != "beacon":
 			return "Not for crystals here"
 		var st := state(save)
@@ -280,23 +302,24 @@ static func open(save: Dictionary, kind: String, n: int, how: String = "have", r
 			st.b1 = int(st.b1) + 1
 	else:
 		Materials.add(save, kind, -n)
-	var results: Array = []   # [hero id, shards, bonus]
+	var results: Array = []   # [hero id, shards, bonus, tag ("" | "bonus" | "luck" | "guar": the pull history)]
 	# the guarantee is read before anything is dealt (the target is the Uncommon you lack with the most shards)
 	var target := guarantee_target(save) if n == 10 and kind == "beacon" and int(st.guar) == 1 else ""
 	for i in n:
 		st.opens = int(st.opens) + 1
 		if TAG.has(kind):
-			results.append([_pick(save, r, int(TAG[kind])), TAG_SHARDS, false])
+			results.append([_pick(save, r, int(TAG[kind])), TAG_SHARDS, false, ""])
 		else:
 			var row := _roll(r, SINGLE)
-			results.append([_pick(save, r, int(row[0])), int(row[2]), false])
+			results.append([_pick(save, r, int(row[0])), int(row[2]), false, ""])
 		if int(st.opens) % LUCK_EVERY == 0:   # rule 5: the luck counter, on top
-			results.append([_pick(save, r, 5), LUCK_SHARDS, true])
+			var lh := luck_hero(save)   # (the beacon bundle: the whole result to the wanted hero when he is Legendary)
+			results.append([lh if lh != "" else _pick(save, r, 5), LUCK_SHARDS, true, "luck"])
 	var bonus_hero := ""   # (who the open-10's bonus result went to: the Beacon Platform shows his card last)
 	if n == 10:
 		var b := _roll(r, BONUS)
 		bonus_hero = _pick(save, r, int(b[0]))
-		results.append([bonus_hero, int(b[2]), true])
+		results.append([bonus_hero, int(b[2]), true, "bonus"])
 	var guaranteed := ""
 	if n == 10 and kind == "beacon" and int(st.guar) == 1:
 		st.guar = 0
@@ -307,9 +330,13 @@ static func open(save: Dictionary, kind: String, n: int, how: String = "have", r
 					got += int(res[1])
 			var short := Heroes.unlock_shards(target) - Heroes.shards(Heroes.read(save), target) - got
 			if short > 0:
-				results.append([target, short, false])
+				results.append([target, short, false, "guar"])
 			guaranteed = target
+	st.marks = int(st.marks) + n   # BEACON MARKS: one a beacon opened (the bonus, luck and guarantee results are not opens)
 	_write(save, st)
+	for res in results:   # THE PULL HISTORY (fair.gd): every result, as dealt
+		if String(res[0]) != "":
+			Fair.log_result(save, kind, how, String(res[0]), int(res[1]), String(res[3]))
 	# deal: the shards, then the joins
 	var shards := {}
 	for res in results:
@@ -370,36 +397,130 @@ static func convert_save(save: Dictionary) -> void:
 	if int(save.get("stage_unlocked", 1)) > GUARANTEE_STAGE:
 		mark_guarantee(save)
 
-# ------------------------------------------------------------------ SPARE SHARDS (HERO-PROGRESSION-PLAN.md decision 7; LONGEVITY-MAP.md item 3d)
+# ------------------------------------------------------------------ SPARE SHARDS -> STAR DUST (the beacon bundle, 2026-12-05)
 # A hero at the very top (red 5, Gates.MAX_STAR) has no star left to spend shards on. What he holds beyond his
-# unbought ability upgrades (Heroes.ABILITY_UP_COST) is SPARE: every SPARE_PER_BEACON of them turn into one Recruit
-# Beacon (a tap on the Heroes page, where his shards are shown). The plan said "at the Forge"; it sits beside his
-# shard line instead, where a player sees the pile (one place, no second page to learn). First number, balance later.
-const SPARE_PER_BEACON := 10
+# unbought ability upgrades (Heroes.ABILITY_UP_COST, which are what shards are for) is SPARE: every DUST_PER of them
+# turn into one Star Dust BY THEMSELVES (settle_spare: SaveIO.write runs it on every save, and the old-save step of
+# save version 8 once). Star Dust buys shards of any hero in the Marks shop. A remainder below DUST_PER stays his.
+# (Until 2026-12-05 the spare shards were turned in by hand, ten to a Recruit Beacon, from the Heroes page.)
+const DUST_PER := 3
+const DUST_NAME := "Star Dust"   # (one word for Rudy to rename)
+const MARKS_NAME := "Marks"      # (the short name on buttons; "Beacon Marks" in full)
 
-# shards he could turn in now (0 below red 5 or for a hero you do not own)
+# shards he holds that no star or ability upgrade can use (0 below red 5 or for a hero you do not own)
 static func spare_shards(save: Dictionary, hid: String) -> int:
 	var h := Heroes.read(save)
-	if not Heroes.ROSTER.has(hid) or not Heroes.owned(h, hid):
+	if not Heroes.ROSTER.has(hid) or not (h.owned.has(hid) or hid == Heroes.DEFAULT):
 		return 0
 	if Heroes.tier(h, hid) < Gates.MAX_STAR:
 		return 0
-	var keep := 0   # the ability upgrades still to buy come first (they are what shards are for)
+	return maxi(Heroes.shards(h, hid) - _keep(h, hid), 0)
+
+# the shards his unbought ability upgrades still want
+static func _keep(h: Dictionary, hid: String) -> int:
+	var keep := 0
 	for i in range(Heroes.ability_ups(h, hid), Heroes.ABILITY_UP_COST.size()):
 		keep += int(Heroes.ABILITY_UP_COST[i])
-	return maxi(Heroes.shards(h, hid) - keep, 0)
+	return keep
 
-# beacons his spare shards make right now
-static func spare_beacons(save: Dictionary, hid: String) -> int:
-	return spare_shards(save, hid) / SPARE_PER_BEACON
-
-# turn every full SPARE_PER_BEACON of his spare shards into beacons; returns how many were made (0 = none)
-static func turn_in(save: Dictionary, hid: String) -> int:
-	var n := spare_beacons(save, hid)
-	if n <= 0:
+# turn every hero's spare shards into Star Dust (DUST_PER to 1). Returns the Star Dust made (0 = none). Safe to run
+# any number of times: the shards it takes are gone, so nothing is paid twice.
+static func settle_spare(save: Dictionary) -> int:
+	var hb = save.get("hero", null)
+	if typeof(hb) != TYPE_DICTIONARY:
 		return 0
 	var h := Heroes.read(save)
-	h.shards[hid] = Heroes.shards(h, hid) - n * SPARE_PER_BEACON
+	var made := 0
+	for id in Heroes.ORDER:
+		var hid := String(id)
+		if not (h.owned.has(hid) or hid == Heroes.DEFAULT) or Heroes.tier(h, hid) < Gates.MAX_STAR:
+			continue
+		var n := maxi(Heroes.shards(h, hid) - _keep(h, hid), 0) / DUST_PER
+		if n <= 0:
+			continue
+		h.shards[hid] = Heroes.shards(h, hid) - n * DUST_PER
+		made += n
+	if made > 0:
+		save["hero"] = Heroes.write(h)
+		var st := state(save)
+		st.dust = int(st.dust) + made
+		_write(save, st)
+	return made
+
+static func marks(save: Dictionary) -> int:
+	return int(state(save).marks)
+
+static func dust(save: Dictionary) -> int:
+	return int(state(save).dust)
+
+# ------------------------------------------------------------------ THE MARKS SHOP (the beacon bundle, 2026-12-05)
+# Any hero's shards, MARK_LOT at a time, for Marks or Star Dust at the same price, by his RARITY. BALANCE-PASS DIALS.
+# First numbers: a Legendary from nothing (160 shards = 32 lots x 6) costs 192 Marks, about 200 opens; an Epic (100)
+# 100; a Rare (75) 60; an Uncommon (50) 30; a Common (40) 16 (SETTLED-2026-12-05.md: "about 200 opens earn a
+# Legendary from zero; a Common costs a small part of that"). A random open pays about 6.8 shards of SOME hero; a Mark
+# buys 0.8 (Legendary) to 2.5 (Common) of the hero you choose: the sure route is slower than luck, never faster.
+const MARK_LOT := 5
+const MARK_PRICE := [2, 3, 4, 5, 6]   # Marks (or Star Dust) for MARK_LOT shards, by rarity Common .. Legendary
+const SHOP_CURS := ["marks", "dust"]
+
+static func lot_price(hid: String) -> int:
+	return int(MARK_PRICE[Heroes.rarity(hid) - 1])
+
+# Marks to unlock a hero from no shards at all (the review's table; smoke checks the Legendary ~200)
+static func unlock_price(hid: String) -> int:
+	return ceili(float(Heroes.unlock_shards(hid)) / float(MARK_LOT)) * lot_price(hid)
+
+# the heroes in the shop, Legendary first (never the gift hero while the first boss still holds him)
+static func shop_heroes(save: Dictionary) -> Array:
+	var out: Array = []
+	for r in range(Heroes.RARITIES.size(), 0, -1):
+		for id in of_rarity(r):
+			if not Heroes.gift_locked(save, String(id)):
+				out.append(String(id))
+	return out
+
+# shards he can still use from the shop: -1 = no limit (below his top star, or not yours yet); at red 5 only what his
+# ability upgrades still want (the rest would only turn back into Star Dust at a loss)
+static func shop_room(save: Dictionary, hid: String) -> int:
+	var h := Heroes.read(save)
+	if not (h.owned.has(hid) or hid == Heroes.DEFAULT) or Heroes.tier(h, hid) < Gates.MAX_STAR:
+		return -1
+	return maxi(_keep(h, hid) - Heroes.shards(h, hid), 0)
+
+# lots that complete a hero you do not own (0 = he is yours, or his shards are already enough)
+static func lots_to_unlock(save: Dictionary, hid: String) -> int:
+	var h := Heroes.read(save)
+	if h.owned.has(hid) or hid == Heroes.DEFAULT:
+		return 0
+	return ceili(float(maxi(Heroes.unlock_shards(hid) - Heroes.shards(h, hid), 0)) / float(MARK_LOT))
+
+static func wallet(save: Dictionary, cur: String) -> int:
+	return dust(save) if cur == "dust" else marks(save)
+
+# why `lots` lots of his shards cannot be bought with `cur` now ("" = they can)
+static func why_not_buy(save: Dictionary, hid: String, lots: int, cur: String) -> String:
+	if not Heroes.ROSTER.has(hid) or lots <= 0 or not SHOP_CURS.has(cur):
+		return "No such hero"
+	if Heroes.gift_locked(save, hid):
+		return "Beat the first boss"
+	var room := shop_room(save, hid)
+	if room == 0 or (room > 0 and (lots - 1) * MARK_LOT >= room):   # (at red 5: no lot past what his upgrades want)
+		return "Max stars"
+	if wallet(save, cur) < lots * lot_price(hid):
+		return "Not enough %s" % (DUST_NAME if cur == "dust" else MARKS_NAME)
+	return ""
+
+# BUY `lots` x MARK_LOT of his shards with `cur` ("marks" or "dust"). Changes `save`. {"why"} or {"shards": n,
+# "paid": n, "joined": bool}
+static func buy_shards(save: Dictionary, hid: String, lots: int, cur: String) -> Dictionary:
+	var why := why_not_buy(save, hid, lots, cur)
+	if why != "":
+		return {"why": why}
+	var cost := lots * lot_price(hid)
+	var st := state(save)
+	st[cur] = int(st[cur]) - cost
+	_write(save, st)
+	var h := Heroes.read(save)
+	var joined := Heroes.gain_shards(save, h, hid, lots * MARK_LOT)
 	save["hero"] = Heroes.write(h)
-	Materials.add(save, "beacon", n)
-	return n
+	return {"shards": lots * MARK_LOT, "paid": cost, "joined": joined}

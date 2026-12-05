@@ -101,7 +101,7 @@ static func show_short(parent: Control, need: int) -> void:
 		"bar": [float(have), float(need), "%d / %d  ·  next in %s" % [have, need, clock(next_in(s))]],
 		"close": "OK"}
 	if can_pay:
-		o["main"] = ["+%d %s  ·  %d CRYSTALS" % [REFILL, WORD.to_upper(), REFILL_PRICE], func():
+		o["main"] = ["+%d %s  ·  %d CRYSTALS%s" % [REFILL, WORD.to_upper(), REFILL_PRICE, Fair.suffix(REFILL_PRICE)], func():
 			var s2 := Progress.read()
 			if refill(s2):
 				Progress.write(s2)

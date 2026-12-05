@@ -16,6 +16,19 @@ const FONTS := [
 	["Orbitron", "Copyright 2018 The Orbitron Project Authors (https://github.com/theleagueof/orbitron), with Reserved Font Name: \"Orbitron\"", "res://fonts/OFL-Orbitron.txt"],
 ]
 
+# THE STORE LABELS FOR RANDOM ITEMS (the fair-play pack, 2026-12-05; store_listing/CONTENT-RATING.md "Random items").
+# Needed the day crystals are sold for real money (BuildInfo.REAL_PURCHASES): Recruit Beacons, Supply Pods and extra
+# spins can then be paid with bought crystals, so they are random items bought (indirectly) with money.
+#   [0] Google Play: the in-app purchase line on the listing, from the IARC rating ("In-Game Purchases (Includes Random
+#       Items)"); our own listing text repeats it.
+#   [1] Apple App Store (Review Guideline 3.1.1): the odds of each random item must be shown before it is bought.
+# Where the odds are, in the game: beacons = the Odds button beside OPEN (beacon_page.gd, with the luck counter, the
+# wanted hero, Marks and the last 100 results); pods = the pod's sheet (store.gd odds_text); the spin = under the wheel.
+const STORE_LABELS := [
+	"Contains in-app purchases, including random items",
+	"The odds of every random item are shown in the game before it is opened or bought",
+]
+
 const PRIVACY := [
 	["No personal data", "Starhold: Chibi Heroes does not collect, store or share any personal information."],
 	["No account, no ads, no tracking", "There is no sign-in, no advertising and no analytics in the game."],

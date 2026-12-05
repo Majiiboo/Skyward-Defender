@@ -207,8 +207,11 @@ static func show(host: Control, on_done: Callable = Callable()) -> void:
 		elif cost == 0:
 			go.text = "FREE SPIN"
 			wheel.hub_text = "FREE"
+		elif why == Fair.BLOCK_TEXT:   # the Belgium rule: the paid spins are not offered
+			go.text = Fair.BLOCK_TEXT
+			wheel.hub_text = ""
 		else:
-			go.text = "SPIN  ·  %d crystals" % cost
+			go.text = "SPIN  ·  %d crystals%s" % [cost, Fair.suffix(cost)]
 			wheel.hub_text = "%d left" % Spin.left(s)
 		go.disabled = why != "" or busy[0]
 	paint.call()

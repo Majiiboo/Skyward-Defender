@@ -119,9 +119,9 @@ func _fill(arrive: bool = false) -> void:
 	elif not prem:
 		var up: Button
 		if DevTools.on or int(d.get("crystals", 0)) >= Season.PREMIUM_COST:
-			up = UIKit.gold_button("UNLOCK PREMIUM  ·  %d crystals" % Season.PREMIUM_COST, 15)
+			up = UIKit.gold_button("UNLOCK PREMIUM  ·  %d crystals%s" % [Season.PREMIUM_COST, Fair.suffix(Season.PREMIUM_COST)], 15)
 		else:   # a price you cannot pay: a dark button, the words in red (it still answers a tap)
-			up = UIKit.ghost_button("UNLOCK PREMIUM  ·  %d crystals" % Season.PREMIUM_COST, 15)
+			up = UIKit.ghost_button("UNLOCK PREMIUM  ·  %d crystals%s" % [Season.PREMIUM_COST, Fair.suffix(Season.PREMIUM_COST)], 15)
 			for cn in ["font_color", "font_hover_color", "font_pressed_color"]:
 				up.add_theme_color_override(cn, Color(1.0, 0.55, 0.55))
 		up.custom_minimum_size = Vector2(0, 52)

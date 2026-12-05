@@ -120,6 +120,18 @@ Sources: https://support.google.com/admob/answer/7562142 and https://support.goo
 
 Sources: https://www.esrb.org/ratings-guide/ , https://support.google.com/googleplay/android-developer/answer/9858738 , https://developer.apple.com/app-store/review/guidelines/
 
+**Random items, the day crystals are sold (added 5 Dec 2026, the fair-play pack; the lines also sit in legal.gd STORE_LABELS):**
+- Recruit Beacons (hero shards) are random too, and can be opened with crystals. With chests and extra spins, they make the
+  game one that "Contains in-app purchases, including random items" (Google Play; the IARC label "In-Game Purchases
+  (Includes Random Items)"). Put that line in the listing and answer the questionnaire that way.
+- Apple (guideline 3.1.1): the odds of each random item must be shown before it is bought. In the game: beacons = the
+  Odds button beside OPEN (odds per rarity and per hero, the luck counter, the wanted hero, Marks, the last 100 results);
+  chests = the chest's sheet; the spin = under the wheel.
+- Belgium treats paid loot boxes as gambling. Where the phone is set to Belgium (nl_BE, fr_BE, de_BE), crystals cannot
+  open a beacon or a chest or buy an extra spin; earned beacons, keys and the free spin still work (fair.gd).
+- The EU asks that an item priced in a bought currency also shows its real-money price. Every crystal price then shows
+  a small "≈ $X" worked out from the best-value crystal pack (fair.gd), as soon as crystals are sold.
+
 ### 2. The daily spin wheel
 
 **What the game does:**

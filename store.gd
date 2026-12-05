@@ -304,6 +304,8 @@ static func chest_open_in(save: Dictionary, tier: String, how: String, rng: Rand
 	else:
 		if int(c.crystals) <= 0:   # earned only (the Epic Pod): no crystal open, not even in dev mode
 			return {"why": "Opens with a %s" % Materials.name_of(String(c.key))}
+		if Fair.paid_random_blocked(save):   # the Belgium rule (fair.gd): a pod is a random result; Keycards and the free open still work
+			return {"why": Fair.BLOCK_TEXT}
 		if int(save.get("crystals", 0)) < int(c.crystals) and not DevTools.on:
 			return {"why": "Not enough crystals"}
 		if not DevTools.on:
@@ -657,7 +659,7 @@ func _grid(into: Control = null) -> GridContainer:
 
 # a crystal price: the crystal picture and the number
 func _price_button(price: int, ok: bool, gold: bool = false) -> Button:
-	var b := UIKit.gold_button(str(price), 14) if gold else UIKit.teal_button(str(price), 14)
+	var b := UIKit.gold_button(str(price) + Fair.suffix(price), 14) if gold else UIKit.teal_button(str(price) + Fair.suffix(price), 14)   # (with its real-money price while crystals are sold: fair.gd)
 	b.icon = load("res://icons/ui_crystal.png")
 	b.expand_icon = true
 	b.add_theme_constant_override("icon_max_width", 18)
@@ -1323,6 +1325,9 @@ func _chest_square(tier: String, mats: Dictionary) -> Button:
 		state.add_theme_stylebox_override("panel", UIKit.pill(UIKit.CARD_HI, 14, Vector2(6, 0)))
 		sl = UIKit.iconed(UIKit.ic("ic_crystal", "ui_crystal"), str(int(c.crystals)), 16, UIKit.TEXT, 20.0)
 		(sl as HBoxContainer).alignment = BoxContainer.ALIGNMENT_CENTER
+		var mh := Fair.hint(int(c.crystals), 11)
+		if mh != null:
+			sl.add_child(mh)
 	(sl as Control).size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	state.add_child(sl)
 	v.add_child(state)
@@ -1356,6 +1361,9 @@ func _key_square() -> Button:
 	state.add_theme_stylebox_override("panel", UIKit.pill(UIKit.CARD_HI, 14, Vector2(6, 0)))
 	var sl := UIKit.iconed(UIKit.ic("ic_crystal", "ui_crystal"), str(price), 16, UIKit.TEXT, 20.0)
 	sl.alignment = BoxContainer.ALIGNMENT_CENTER
+	var mh := Fair.hint(price, 11)
+	if mh != null:
+		sl.add_child(mh)
 	sl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	state.add_child(sl)
 	v.add_child(state)
@@ -1423,12 +1431,14 @@ func _chest_sheet(tier: String) -> void:
 				_open_many(tier, "key", nn))
 			kr.add_child(kb)
 		foot.add_child(kr)
-	if int(c.crystals) > 0:   # earned only (the Epic Pod): no Buy row
+	if int(c.crystals) > 0 and Fair.paid_random_blocked(d):   # the Belgium rule (fair.gd): no crystal open of a pod
+		v.add_child(UIKit.label(Fair.BLOCK_TEXT, 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
+	elif int(c.crystals) > 0:   # earned only (the Epic Pod): no Buy row
 		var br := HBoxContainer.new()
 		br.add_theme_constant_override("separation", 10)
 		for n in ([1, 10] if (crystals >= int(c.crystals) * 9 or DevTools.on) else [1]):   # Buy 10 only when it can be paid
 			var price: int = int(c.crystals) * (9 if n == 10 else 1)   # ten for the price of nine
-			var bb := UIKit.teal_button("Buy %d  ·  %d%s" % [n, price, "  (-10%)" if n == 10 else ""], 14)
+			var bb := UIKit.teal_button("Buy %d  ·  %d%s%s" % [n, price, "  (-10%)" if n == 10 else "", Fair.suffix(price)], 14)
 			bb.icon = UIKit.ic("ic_crystal", "ui_crystal")
 			bb.add_theme_constant_override("icon_max_width", 18)
 			bb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1660,7 +1670,7 @@ const CONFIRM_FROM := 100
 func _spend_ok(cost: int, title_text: String, yes_text: String) -> bool:
 	if cost < CONFIRM_FROM or DisplayServer.get_name() == "headless" or int(Progress.read().get("crystals", 0)) < cost:
 		return true
-	return await UIKit.confirm(self, title_text, "%s crystals" % full_num(cost), yes_text, "Cancel", UIKit.ic("ic_crystal", "ui_crystal"))
+	return await UIKit.confirm(self, title_text, "%s crystals%s" % [full_num(cost), Fair.suffix(cost)], yes_text, "Cancel", UIKit.ic("ic_crystal", "ui_crystal"))
 
 func _buy(o: Dictionary) -> void:
 	d = Progress.read()
@@ -1845,7 +1855,12 @@ func _item_square(tex: Texture2D, name: String, corner: String, state: Control, 
 	return b
 
 func _price_pill(price: int, ok: bool) -> PanelContainer:
-	return _state_pill(full_num(price), "plain", UIKit.ic("ic_crystal", "ui_crystal"), UIKit.TEXT if ok else Color(1.0, 0.55, 0.55))
+	var p := _state_pill(full_num(price), "plain", UIKit.ic("ic_crystal", "ui_crystal"), UIKit.TEXT if ok else Color(1.0, 0.55, 0.55))
+	var mh := Fair.hint(price, 11)   # the real-money price, small, after the number (while crystals are sold: fair.gd)
+	if mh != null and p.get_child_count() > 0 and p.get_child(0) is HBoxContainer:
+		mh.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		p.get_child(0).add_child(mh)
+	return p
 
 func _reward_icon(k: String) -> Texture2D:
 	if k == "coins":
@@ -2603,13 +2618,16 @@ func _chest_card(tier: String, mats: Dictionary) -> Button:
 		act.add_theme_font_override("font", UIKit.title_font())
 		act.icon = Materials.icon(String(c.key))
 		act.add_theme_constant_override("icon_max_width", 20)
+	elif int(c.crystals) > 0 and Fair.paid_random_blocked(d):   # the Belgium rule (fair.gd): no crystal open; the sheet says so
+		how = "sheet"
+		act = UIKit.ghost_button("Not in your region", 12)
 	elif int(c.crystals) <= 0:   # earned only (the Epic Pod, 2026-12-02): no crystal price; the card's sheet says where Keycards come from
 		how = "sheet"
 		act = UIKit.ghost_button("Keycard needed", 13)
 		act.icon = Materials.icon(String(c.key))
 		act.add_theme_constant_override("icon_max_width", 18)
 	else:
-		act = UIKit.teal_button(str(int(c.crystals)), 16)
+		act = UIKit.teal_button(str(int(c.crystals)) + Fair.suffix(int(c.crystals)), 16)
 		act.icon = UIKit.ic("ic_crystal", "ui_crystal")
 		act.add_theme_constant_override("icon_max_width", 20)
 		act.add_theme_font_override("font", UIKit.title_font())
@@ -2630,7 +2648,7 @@ func _chest_card(tier: String, mats: Dictionary) -> Button:
 	var ten_how := ""
 	if how == "key" and keys >= 10:
 		ten_how = "key"
-	elif how == "crystals" and not DevTools.on and int(d.get("crystals", 0)) >= int(c.crystals) * 9:
+	elif how == "crystals" and not DevTools.on and int(d.get("crystals", 0)) >= int(c.crystals) * 9 and not Fair.paid_random_blocked(d):
 		ten_how = "crystals"
 	if ten_how == "":
 		v.add_child(act)
@@ -2639,7 +2657,7 @@ func _chest_card(tier: String, mats: Dictionary) -> Button:
 		row.add_theme_constant_override("separation", 8)
 		act.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(act)
-		var ten := UIKit.teal_button("OPEN 10" if ten_how == "key" else "10  ·  %d" % (int(c.crystals) * 9), 15)
+		var ten := UIKit.teal_button("OPEN 10" if ten_how == "key" else "10  ·  %d%s" % [int(c.crystals) * 9, Fair.suffix(int(c.crystals) * 9)], 15)
 		ten.add_theme_font_override("font", UIKit.title_font())
 		ten.custom_minimum_size = Vector2(0, 42)
 		ten.size_flags_horizontal = Control.SIZE_EXPAND_FILL
