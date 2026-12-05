@@ -148,6 +148,7 @@ func _initialize() -> void:
 	await _check_overnight_heroes()   # OVERNIGHT HEROES (REVIEW-overnight-heroes.md): anomaly hero chips, roster dot, chip buy refresh
 	await _check_ov_research()   # OVERNIGHT RESEARCH fixes (REVIEW-overnight-research.md)
 	await _check_overnight_economy()   # OVERNIGHT ECONOMY FIXES (REVIEW-overnight-economy.md)
+	await _check_overnight_menus()   # OVERNIGHT MENUS (REVIEW-overnight-menus.md): fixes of the menus review
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
 
@@ -8686,3 +8687,136 @@ func _check_overnight_economy() -> void:
 	Progress.write(keep)
 	print("overnight economy: checked (%d failures in all so far)" % fails)
 # ==== END OVERNIGHT ECONOMY FIXES ====
+
+# ==== OVERNIGHT MENUS (REVIEW-overnight-menus.md): fixes of the menus review, 2026-12-05 ====
+func _om_list(host: Control) -> KineticScroll:
+	var ks := KineticScroll.new()
+	ks.position = Vector2(0, 100)
+	ks.size = Vector2(480, 600)
+	host.add_child(ks)
+	var col := VBoxContainer.new()
+	for i in 40:
+		var row := Button.new()
+		row.text = "Row %d" % i
+		row.custom_minimum_size = Vector2(440, 60)
+		col.add_child(row)
+	ks.set_content(col)
+	return ks
+
+func _om_motion(p: Vector2, mask: int) -> void:
+	var mm := InputEventMouseMotion.new()
+	mm.position = p
+	mm.global_position = p
+	mm.button_mask = mask
+	root.push_input(mm, true)
+
+func _check_overnight_menus() -> void:
+	var host := Control.new()
+	host.size = Vector2(480, 960)
+	root.add_child(host)
+	var nav := Button.new()   # a bar button outside the list (the hover a tap there leaves behind)
+	nav.position = Vector2(0, 20)
+	nav.size = Vector2(120, 60)
+	host.add_child(nav)
+	var ks := _om_list(host)
+	await process_frame
+	await process_frame
+	await process_frame
+	_expect(ks.max_scroll() > 100.0, "overnight menus: the test list can scroll (%.0f)" % ks.max_scroll())
+	# 1a. a hover left on a bar button from an earlier touch does not stop a quick flick on the list
+	# (the phone case: this touch's press and its first move reach the list only, so the GUI's hover is the earlier one)
+	_om_motion(Vector2(60, 50), 0)   # plain hover over the bar button (no button down)
+	await process_frame
+	var hov := root.gui_get_hovered_control()
+	_expect(hov == nav, "overnight menus: (setup) the hover sits on the bar button (%s)" % str(hov))
+	ks._down(Vector2(240, 500))
+	ks._move(Vector2(240, 440))   # one move, already well past SLOP (a phone batches moves)
+	_expect(ks._state == KineticScroll.DRAG, "overnight menus: a flick takes the list even with a hover left on the bar (state %d)" % ks._state)
+	ks._up(Vector2(240, 430))
+	ks.scroll_to(0.0, false)
+	await process_frame
+	# 1b. a pop-up layer drawn over the list (UIKit.dialog) keeps the drag, whatever hover a scroll before left behind
+	_om_motion(Vector2(240, 500), 0)   # the hover left on a row of the list
+	await process_frame
+	var row_hov := root.gui_get_hovered_control()
+	_expect(row_hov != null and ks.is_ancestor_of(row_hov), "overnight menus: (setup) the hover sits on a row of the list (%s)" % str(row_hov))
+	var layer := Control.new()
+	layer.position = Vector2.ZERO
+	layer.size = Vector2(480, 960)
+	layer.mouse_filter = Control.MOUSE_FILTER_STOP
+	host.add_child(layer)
+	for at: Vector2 in [Vector2(240, 500), Vector2(240, 300)]:   # on that row, and away from it
+		ks._down(at)
+		ks._move(at + Vector2(0, -60))
+		_expect(ks._state != KineticScroll.DRAG, "overnight menus: a drag on a pop-up over the list is not the list's (at %s, state %d)" % [str(at), ks._state])
+		ks._up(at + Vector2(0, -70))
+		ks._stop_motion()
+	layer.free()
+	ks._stop_motion()
+	ks.scroll_to(0.0, false)
+	await process_frame
+	# 4. a list left DOWN (its lift taken by something else) does not scroll with plain mouse hover
+	_sw_ev_down(Vector2(240, 500))
+	_expect(ks._state == KineticScroll.DOWN, "overnight menus: a press on the list leaves it DOWN (state %d)" % ks._state)
+	_om_motion(Vector2(240, 300), 0)
+	_expect(ks._state == KineticScroll.IDLE, "overnight menus: a move with no button down ends a list left DOWN (state %d)" % ks._state)
+	_om_motion(Vector2(240, 200), 0)
+	_expect(ks._state == KineticScroll.IDLE and not ks._dragged, "overnight menus: plain hover never scrolls the list")
+	host.queue_free()
+	await process_frame
+	# 3. reduced motion ("Remove animations"): a speed written into a driven spring after drive does not glide
+	var m: UIKit.MotionT = UIKit.mo()
+	var red0: bool = m.reduced
+	m.reduced = true
+	var holder := Node.new()
+	root.add_child(holder)
+	var got := [0.0]
+	var s := m.drive(holder, &"om_test", 0.0, 1.0, UIKit.MotionT.SETTLE, func(x: float) -> void: got[0] = x)
+	_expect(s != null, "overnight menus: drive returns its spring")
+	if s != null:
+		s.x = 0.4
+		s.v = 25.0   # (a flick's speed, as TabPager / SheetDrag / KineticScroll write it)
+		m.step_for_test(1.0 / 60.0, 3000000)
+		_expect(is_equal_approx(float(got[0]), 1.0) and is_equal_approx(s.v, 0.0), "overnight menus: with Remove animations a flicked spring lands at once (x %.3f)" % float(got[0]))
+	m.reduced = false
+	var s2 := m.drive(holder, &"om_test2", 0.0, 1.0, UIKit.MotionT.SETTLE, func(_x: float) -> void: pass)
+	_expect(s2 != null and not s2.snap, "overnight menus: with animations on a spring moves as before")
+	m.stop(holder, "@om_test2")
+	m.reduced = red0
+	holder.free()
+	# 5. a bar tap during a pod opening is kept and carried out when the opening has gone
+	var hsrc := FileAccess.get_file_as_string("res://hub.gd")
+	var nt := hsrc.substr(hsrc.find("func _on_nav_tap("), 1400)
+	_expect(nt.contains("_nav_queued = [tapped, path]\n\t\tif not pod.tree_exited.is_connected(_run_nav_queued)") and hsrc.contains("func _run_nav_queued() -> void:"), "overnight menus: a bar tap during a pod opening is queued, not dropped")
+	# 6. a hint's and a guide's page watcher goes with the card / layer
+	var page := Control.new()
+	page.size = Vector2(480, 960)
+	root.add_child(page)
+	var before := page.child_entered_tree.get_connections().size()
+	var card := Control.new()
+	page.add_child(card)
+	var f := func(_n: Node) -> void: pass
+	page.child_entered_tree.connect(f)
+	Hints._unhook_with(card, page, f)
+	_expect(page.child_entered_tree.get_connections().size() == before + 1, "overnight menus: the watcher is on while the card is up")
+	card.free()
+	_expect(page.child_entered_tree.get_connections().size() == before, "overnight menus: the watcher goes with the card")
+	var tkeep := Progress.read()
+	var tgt := Button.new()
+	tgt.position = Vector2(180, 520)
+	tgt.size = Vector2(120, 44)
+	page.add_child(tgt)
+	var n0 := page.child_entered_tree.get_connections().size()
+	if Hints.tour(page, "hero_element", {"element": tgt}, true):
+		_expect(page.child_entered_tree.get_connections().size() == n0 + 1, "overnight menus: a guide watches its page")
+		var lay := Hints.tour_on(page)
+		if lay != null:
+			lay.free()
+		_expect(page.child_entered_tree.get_connections().size() == n0, "overnight menus: the guide's watcher goes with its layer")
+	else:
+		_fail("overnight menus: the test guide did not start")
+	page.queue_free()
+	await process_frame
+	Progress.write(tkeep)
+	print("overnight menus: checked (%d failures in all so far)" % fails)
+# ==== END OVERNIGHT MENUS ====

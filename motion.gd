@@ -206,7 +206,11 @@ func drive(owner_obj: Object, key: StringName, from: float, target: float, prese
 		e["paint"] = paint
 	s.set_preset(preset)
 	s.target = target
-	if reduced and preset != FADE and preset != FADE_SLOW:
+	# reduced motion: snap. (overnight review 2026-12-05) Callers write the finger's speed (TabPager, SheetDrag,
+	# PanZoom, the research bench) or the stretch (KineticScroll) into the spring AFTER this; s.snap makes its step
+	# land on the target anyway, so nothing glides or overshoots with "Remove animations" on.
+	s.snap = reduced and preset != FADE and preset != FADE_SLOW
+	if s.snap:
 		s.x = target
 		s.v = 0.0
 	return s
