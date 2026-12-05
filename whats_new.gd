@@ -6,12 +6,12 @@ extends RefCounted
 # README-RUDY.md keeps the full story). Also opened from Settings > About.
 
 const NOTES := [
+	["Heat", "Beat stage 60, then turn up the Heat on any planet for new rewards."],
+	["One core tap", "Tap the core for your hero's move. The base adds its own."],
+	["This week", "A weekly quest track in Quests. Any day counts."],
 	["One-page Supplies", "Daily sale, coin packs and parts, all on one page."],
 	["Clearer Core", "The Core tab shows your pulse and what Pod 1 adds."],
 	["Bugs vs robots", "Hive bugs dart and swarm. Scrap robots move in lines and rebuild each other."],
-	["Collect heroes", "Heroes now have rarities. Collect their shards to unlock them."],
-	["Recruit Beacons", "Open beacons for hero shards. One or ten at a time. Odds always shown."],
-	["Hero chips", "Fit chips on your hero for extra perks. More slots as he climbs stars."],
 	["Expedition 1", "Land on Quiet Threshold and travel its painted world."],
 	["Research levels", "Lab nodes now have levels: short waits first, longer as you climb."],
 ]
