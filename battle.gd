@@ -10712,11 +10712,12 @@ func _dbg_strike() -> void:
 
 # ------------------------------------------------------------------ SUPPLY DROPS (2026-11-10)
 # A decision in the middle of a fight (IDEAS-2026-11-10.md 5). From stage SUPPLY_FROM, at the start
-# of every third wave a crate drifts down and hangs in the sky for a few seconds. Shoot it open and
+# of every SUPPLY_EVERY-th wave a crate drifts down and hangs in the sky for a few seconds. Shoot it open and
 # the fight stops for a choice of two: a mend, a refresh, a medkit, a charged ability, a bounty,
 # or a CURSED offer (a big bonus with a price). Leave it and it flies off.
 const SUPPLY_FROM := 6
 const SUPPLY_STAY := 11.0
+const SUPPLY_EVERY := 5   # a crate every fifth wave (waves 3, 8, 13: 3 a long stage); was every third (5 a long stage). Rudy 2026-12-05: "they come out very often"
 const SUPPLIES := {
 	"patch":   {"name": "Shield patch", "text": "Shield +30%", "icon": "st_def"},
 	"refresh": {"name": "Spare deck", "text": "+1 card refresh", "icon": "ic_pack"},
@@ -10736,7 +10737,7 @@ var _supplies_taken := 0
 func _plan_supply() -> void:
 	if _preview:
 		return
-	if stage >= SUPPLY_FROM and wave_index > 0 and wave_index % 3 == 2:
+	if stage >= SUPPLY_FROM and wave_index > 0 and wave_index % SUPPLY_EVERY == 3:
 		_crate_due = 4.0
 
 func _update_supply(delta: float) -> void:
@@ -12944,7 +12945,7 @@ static var THORN_SPINE_DMG := 0.6     # a spine's hit, against an ordinary boss 
 static var THORN_WALL_SPEED := 72.0   # px a second down the sky; angry x THORN_WALL_RAGE           (SIM_THORN_WALL_SPEED)
 const THORN_WALL_RAGE := 1.2
 const THORN_HOVER_DROP := 28.0    # it hovers this much lower than other bosses: drawn at size 120 (was 104) its tail reached the boss bar
-const THORN_GAP := 124.0          # the gap's width (the hero is about 28 wide)
+const THORN_GAP := 96.0           # the gap's width (the hero is about 28 wide; was 124: Rudy 2026-12-05, harder to slip through)
 const THORN_WALL_H := 28.0        # how thick the mist is
 const THORN_GAP_EDGE := 100.0     # the gap's middle stays this far from either side of the screen
 const THORN_GAP_NEAR := Vector2(70.0, 190.0)   # and this far (least, most) to one side of where the hero was
