@@ -468,6 +468,7 @@ func _pulse_row(data: Dictionary, b: Dictionary) -> PanelContainer:
 	var dim := false
 	var pname: String = Base.power_name(power)
 	var what := ""
+	var taste := Base.core_taste_for(_on_for(b.slots))   # CORE TAP: 2 or 3 of a set add a taste of its power
 	if Base.THEMES.has(power):
 		col = Base.theme_col(power)
 		tex = Base.theme_icon(power)
@@ -478,7 +479,9 @@ func _pulse_row(data: Dictionary, b: Dictionary) -> PanelContainer:
 		what = "Pod 1 · %s" % Base.power_short(power)
 	else:
 		dim = true
-		what = "Pod 1 is empty: no extra" if id == "" else "Pod 1 adds no extra"
+		what = "Pod 1 is empty" if id == "" else "Pod 1 adds no extra"
+		if taste.is_empty() and id == "":   # (only with no set taste: else the row said "no extra" and then listed
+			what += ": no extra"            #  one; the old Core tab had fixed that wording, 2026-12-04)
 	var p := UIKit.panel(18)
 	p.name = "PulseRow"
 	var h := HBoxContainer.new()
@@ -496,7 +499,6 @@ func _pulse_row(data: Dictionary, b: Dictionary) -> PanelContainer:
 	var wl := UIKit.label(what, 12, UIKit.SOFT)
 	wl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	words.add_child(wl)
-	var taste := Base.core_taste_for(_on_for(b.slots))   # CORE TAP: 2 or 3 of a set add a taste of its power
 	if not taste.is_empty():
 		words.add_child(UIKit.label(Base.taste_text(taste), 12, Base.theme_col(String(taste.th))))
 	h.add_child(words)

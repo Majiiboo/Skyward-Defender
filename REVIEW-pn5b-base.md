@@ -35,3 +35,11 @@
   (they come from the test save, not from this change).
 - Some Base words the old Core tab used (`Base.CORE_LINE`, `pulse_row()`, `power_stats()`, `extra_text()`)
   are no longer shown in menus; they stay in base.gd (smoke still checks them).
+
+## Second look (review)
+- Fixed: with Pod 1 empty and 2 or 3 of a set fielded, the Core Pulse row said "Pod 1 is empty: no extra" and then
+  listed the set's taste under it. The old Core tab had fixed that wording on 2026-12-04; the row now says
+  "Pod 1 is empty" when a taste follows, and "Pod 1 is empty: no extra" only when nothing is added. Smoke checks both.
+- Checked and fine: sub-tab indexes (only Loadout 0, Buildings 1, Sets 2 are used; an old 3 lands on Loadout; the
+  sub-tab is kept only while the game runs, never in the save), no hint, goal or unlock pointed at the Core tab,
+  no capture script used core_change, no other player-facing "theme" word about building sets.

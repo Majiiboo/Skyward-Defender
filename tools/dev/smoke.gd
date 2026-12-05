@@ -9565,7 +9565,12 @@ func _check_pn5b_base_sets() -> void:
 	await process_frame
 	row = bt.find_child("PulseRow", true, false)
 	rt = _pn5b_texts(row) if row != null else ""
-	_expect(row != null and rt.contains(Base.PLAIN) and rt.contains(Base.taste_text({"th": "fortress", "step": 2})), "pn5b: an empty Pod 1 with 2 of a set: a plain pulse plus the set's taste (%s)" % rt.replace("\n", " | "))
+	_expect(row != null and rt.contains(Base.PLAIN) and rt.contains(Base.taste_text({"th": "fortress", "step": 2})) and not rt.contains("no extra"), "pn5b: an empty Pod 1 with 2 of a set: a plain pulse plus the set's taste, no 'no extra' before it (%s)" % rt.replace("\n", " | "))
+	gp.call("_dbg_base", "core", "-,shield_gen,-,-")   # an empty Pod 1 and no taste: 'no extra'
+	await process_frame
+	row = bt.find_child("PulseRow", true, false)
+	rt = _pn5b_texts(row) if row != null else ""
+	_expect(row != null and rt.contains(Base.PLAIN) and rt.contains("Pod 1 is empty: no extra"), "pn5b: an empty Pod 1 and no set taste: 'Pod 1 is empty: no extra' (%s)" % rt.replace("\n", " | "))
 	# the Sets sub-tab: one card a set, and no 'theme' anywhere on the page
 	gp.call("_dbg_base", "sets", "shield_gen,plating,repair_bay,reactor")
 	await process_frame
