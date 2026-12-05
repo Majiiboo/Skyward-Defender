@@ -9,15 +9,20 @@ extends Control
 #     is changed), the luck counter as small numbers ("Legendary in 37"), Odds, the beacons held, OPEN and OPEN 10
 #     (the gold one = the best open you can do; crystals keep today's prices and daily limits and always ask first),
 #     a tagged beacon's own OPEN, the stage-20 guarantee line.
-#   - THE REVEAL (settled rules): ONE charge on the disc and ONE beam (fx/beacon_beam.png tinted cyan-white) for the
-#     whole open, then the results land as cards, flipping in left to right with a small stagger (open 10: rows of
-#     five, the bonus card last on its own). By rarity (ceremony()):
+#   - THE REVEAL (Rudy, 5 Dec evening, settled with Luna: CARDS ONLY, no hero figure on the platform): ONE charge on the
+#     disc and ONE beam (fx/beacon_beam.png tinted cyan-white) for the whole open, then the results land as cards,
+#     flipping in left to right with a small stagger (open 10: rows of five, the bonus card last on its own). By rarity
+#     (ceremony()):
 #        none   Common and Uncommon: they just flip in
-#        flash  Rare: a brighter flip
-#        pop    Epic, and ALWAYS the open-10's bonus card: the line pauses, the card comes forward and grows over a
-#               violet beam, about 1 s or a tap, then the line goes on
-#        full   Legendary: the row dims; on the disc a charge, a GOLD beam, the hero's own pose rising in it as a white
-#               silhouette that fills with his colours, a burst ring, then his card; then the row finishes
+#        flash  Rare: the flip plus a shine sweeping across the card
+#        pop    Epic, and ALWAYS the open-10's bonus card: the line pauses; the card rises face down from the disc to
+#               the middle over a VIOLET beam, turns over with a shine sweep, holds about 1 s (or a tap), then takes
+#               its place in the row
+#        full   Legendary: the row dims, the disc charges (the ring brightens), a GOLD beam; the card comes down INSIDE
+#               the beam face down, turns over with a burst ring (fx/pack1/burst_ring.png) and gold sparks, holds LARGE
+#               for a beat, then joins the row
+#     A tagged beacon (Epic / Legendary tag) you hold opens from its own small chip ("Epic Beacon · Open"), not from a
+#     third size of the OPEN buttons.
 #     A hero who joined with this open wears a quiet NEW tag and lands first; shards show the hero's face and his shard
 #     bar filling. A tap skips the animation that runs; "Skip all" (open 10) jumps to the finished row, a skipped
 #     Legendary still shows his card for a beat. Android "Remove animations" (Motion.reduced): the finished row at once.
@@ -47,8 +52,8 @@ var _glow: Texture2D
 var _bg: Control
 var _light: Control
 var _scrim: Control
-var _pose: TextureRect
-var _pose_mat: ShaderMaterial
+var _fx: Control          # above the dark tray, under the cards: the beams
+var _fx_top: Control      # over the cards: a Legendary's burst ring and gold sparks
 var _cards_box: Control
 var _ui: Control
 var _foot: VBoxContainer
@@ -63,6 +68,8 @@ var _beam_a := 0.0
 var _beam_col := CYAN_BEAM
 var _beam_x := -1.0       # the beam's middle (screen x; -1 = over the disc)
 var _burst_k := -1.0      # 0..1 while a burst ring runs
+var _burst_c := Vector2.ZERO   # its middle (the Legendary card's middle)
+var _sparks: Array = []   # gold sparks off a Legendary's turn: [pos, vel, age, life]
 var _scrim_a := 0.0
 # the reveal
 var _busy := false
@@ -70,7 +77,9 @@ var _skip_one := false
 var _skip_all := false
 var _tws: Array = []
 var _dbg_stop := ""
-var _last := {}           # the last open: kind, n, how, joined (the after bar's OPEN AGAIN and Done)
+var _dbg_frac := 0.55     # (a capture holds still this far into its step)
+var dbg_animate := false  # (smoke: play the show even headless, to check its steps)
+var _last := {}          # the last open: kind, n, how, joined (the after bar's OPEN AGAIN and Done)
 
 # ------------------------------------------------------------------ the rules of the reveal (smoke-checked)
 # which ceremony a result gets: "none" (Common, Uncommon), "flash" (Rare), "pop" (Epic; and the open-10's bonus card
@@ -195,24 +204,29 @@ func _ready() -> void:
 	_scrim.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_scrim.draw.connect(_draw_scrim)
 	add_child(_scrim)
-	_pose = TextureRect.new()
-	_pose.name = "Pose"
-	_pose.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_pose.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	_pose.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_pose.visible = false
-	var sh := Shader.new()
-	# (COLOR is already the picture times its modulate: white first, then his own colours fade in)
-	sh.code = "shader_type canvas_item;\nuniform float white = 1.0;\nvoid fragment() {\n\tvec4 c = COLOR;\n\tCOLOR = vec4(mix(c.rgb, vec3(1.0), white), c.a);\n}\n"
-	_pose_mat = ShaderMaterial.new()
-	_pose_mat.shader = sh
-	_pose.material = _pose_mat
-	add_child(_pose)
+	_fx = Control.new()   # (above the tray: a beam behind a card is not dimmed by the tray that helps the row read)
+	_fx.name = "Fx"
+	_fx.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_fx.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var add2 := CanvasItemMaterial.new()
+	add2.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+	_fx.material = add2
+	_fx.draw.connect(_draw_fx)
+	add_child(_fx)
 	_cards_box = Control.new()
 	_cards_box.name = "Cards"
 	_cards_box.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_cards_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_cards_box)
+	_fx_top = Control.new()   # (over the cards: the burst ring and the sparks fly off a Legendary card, not behind it)
+	_fx_top.name = "FxTop"
+	_fx_top.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_fx_top.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var add3 := CanvasItemMaterial.new()
+	add3.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+	_fx_top.material = add3
+	_fx_top.draw.connect(_draw_fx_top)
+	add_child(_fx_top)
 	_ui = Control.new()
 	_ui.name = "UI"
 	_ui.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -252,8 +266,23 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	if _busy:   # (the reveal draws every frame; the idle glow runs as an ambient loop and parks)
 		_t += delta
+		var i := _sparks.size() - 1
+		while i >= 0:
+			var s: Array = _sparks[i]
+			s[2] = float(s[2]) + delta
+			if float(s[2]) >= float(s[3]):
+				_sparks.remove_at(i)
+			else:
+				var v: Vector2 = s[1]
+				v = v * (1.0 - 1.6 * delta) + Vector2(0, 220.0 * delta)   # (they slow and fall a little)
+				s[1] = v
+				var p: Vector2 = s[0]
+				s[0] = p + v * delta
+			i -= 1
 		_light.queue_redraw()
 		_scrim.queue_redraw()
+		_fx.queue_redraw()
+		_fx_top.queue_redraw()
 
 # ------------------------------------------------------------------ where things are on screen
 # Luna's picture covers the screen, lifted a little so the disc sits above the bottom quiet zone
@@ -326,22 +355,48 @@ func _draw_light() -> void:
 			var ph := fposmod(_t * 1.4 + float(i) * 0.37, 1.0)
 			var p := disc + Vector2(cos(a) * rr.x, sin(a) * rr.y) * (1.0 - ph)
 			_light.draw_circle(p, 2.2, Color(rc, _charge * (1.0 - ph) * 0.9))
-	# the beam: Luna's white column, tinted, its bright foot on the disc
+
+# the beam (Luna's white column, tinted, its bright foot on the disc), the burst ring and the gold sparks: drawn above the
+# dark tray behind the row, so a beam behind a popped card keeps its light
+func _draw_fx() -> void:
+	var ar := art_rect()
 	if _beam_a > 0.01 and _beam != null:
 		var foot := ar.position + FOOT * ar.size
 		var bx := foot.x if _beam_x < 0.0 else _beam_x
 		var bw := ar.size.x * 0.34
 		var bh := foot.y + 40.0
 		var br := Rect2(bx - bw * 0.5, foot.y + bh * 0.06 - bh, bw, bh)
-		_light.draw_texture_rect(_beam, br, false, Color(_beam_col, _beam_a))
-		_light.draw_texture_rect(_beam, br.grow_individual(-bw * 0.22, 0, -bw * 0.22, 0), false, Color(1, 1, 1, _beam_a * 0.35))
+		_fx.draw_texture_rect(_beam, br, false, Color(_beam_col, _beam_a))
+		_fx.draw_texture_rect(_beam, br.grow_individual(-bw * 0.22, 0, -bw * 0.22, 0), false, Color(1, 1, 1, _beam_a * 0.35))
 		var fs := Vector2(bw * 0.9, bw * 0.32)
-		_light.draw_texture_rect(_glow, Rect2(Vector2(bx, foot.y) - fs, fs * 2.0), false, Color(_beam_col, _beam_a * 0.8))
-	# a burst ring
+		_fx.draw_texture_rect(_glow, Rect2(Vector2(bx, foot.y) - fs, fs * 2.0), false, Color(_beam_col, _beam_a * 0.8))
+
+# a Legendary's burst ring and gold sparks, over the cards (they fly off his card)
+func _draw_fx_top() -> void:
 	if _burst_k >= 0.0 and _burst != null:
-		var c := foot_pos() + Vector2(0, -ar.size.y * 0.14)
-		var bs := ar.size.x * (0.25 + 0.75 * _burst_k)
-		_light.draw_texture_rect(_burst, Rect2(c - Vector2(bs, bs) * 0.5, Vector2(bs, bs)), false, Color(GOLD_BEAM, 1.0 - _burst_k))
+		var bs := CARD.y * LEG_SCALE * (0.75 + 1.4 * _burst_k)
+		var a := 1.0 - _burst_k * _burst_k
+		_fx_top.draw_texture_rect(_burst, Rect2(_burst_c - Vector2(bs, bs) * 0.5, Vector2(bs, bs)), false, Color(GOLD_BEAM, a))
+		_fx_top.draw_texture_rect(_burst, Rect2(_burst_c - Vector2(bs, bs) * 0.4, Vector2(bs, bs) * 0.8), false, Color(1, 1, 1, a * 0.4))
+	for s in _sparks:
+		var sp: Array = s
+		var k := 1.0 - float(sp[2]) / float(sp[3])
+		var p: Vector2 = sp[0]
+		var v: Vector2 = sp[1]
+		var gs := 8.0 * (0.5 + 0.5 * k)
+		_fx_top.draw_texture_rect(_glow, Rect2(p - Vector2(gs, gs), Vector2(gs, gs) * 2.0), false, Color(GOLD_BEAM, 0.8 * k))
+		_fx_top.draw_line(p - v * 0.03, p, Color(1.0, 0.9, 0.55, k), 2.0, true)   # (a short streak behind each)
+		_fx_top.draw_circle(p, 1.8 * (0.5 + 0.5 * k), Color(1.0, 0.97, 0.85, k))
+
+# gold sparks thrown off the edge of a turning Legendary card (centre `c`)
+func _spark_burst(c: Vector2) -> void:
+	_sparks.clear()
+	var half := CARD * LEG_SCALE * 0.5
+	for i in 40:
+		var a := TAU * float(i) / 40.0 + randf_range(-0.1, 0.1)
+		var dir := Vector2(cos(a), sin(a))
+		var sp := randf_range(240.0, 560.0)
+		_sparks.append([c + Vector2(dir.x * half.x, dir.y * half.y) * randf_range(0.85, 1.05), dir * sp, 0.0, randf_range(0.6, 1.2)])
 
 func _draw_scrim() -> void:
 	if _scrim_a <= 0.01:
@@ -362,6 +417,8 @@ func _relayout() -> void:
 	_bg.queue_redraw()
 	_light.queue_redraw()
 	_scrim.queue_redraw()
+	_fx.queue_redraw()
+	_fx_top.queue_redraw()
 	_place_slots()   # (first the new slots, then the cards onto them: the other way round left them on the old ones)
 	if not _busy:
 		for c in _cards:
@@ -446,12 +503,26 @@ func _fill_foot() -> void:
 		var gl := UIKit.label("Open 10: an Uncommon hero, guaranteed", 12, UIKit.GOLD, HORIZONTAL_ALIGNMENT_CENTER)
 		gl.name = "GuaranteeLine"
 		_foot.add_child(gl)
-	# the beacons held
+	# the beacons held; beside them, a tagged beacon you hold as its own small chip ("Epic Beacon · Open")
 	var held := Beacons.have(d)
+	# (a flow line: with an Epic AND a Legendary tag held the three no longer fit 480 wide side by side, so the last
+	# chip goes to a second line instead of pushing the foot off the screen)
+	var line := HFlowContainer.new()
+	line.name = "HeldLine"
+	line.alignment = FlowContainer.ALIGNMENT_CENTER
+	line.add_theme_constant_override("h_separation", 14)
+	line.add_theme_constant_override("v_separation", 6)
 	var hrow := UIKit.iconed(Beacons.icon(), "%d held" % held if held > 0 else "None held", 14, UIKit.TEXT if held > 0 else UIKit.SOFT, 24.0)
 	hrow.name = "Held"
 	hrow.alignment = BoxContainer.ALIGNMENT_CENTER
-	_foot.add_child(hrow)
+	hrow.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	line.add_child(hrow)
+	for kind in ["beacon_e", "beacon_l"]:
+		var k := String(kind)
+		var n := Beacons.have(d, k)
+		if n > 0:
+			line.add_child(_tag_chip(k, n))
+	_foot.add_child(line)
 	# OPEN and OPEN 10: the gold one is the best open you can do now
 	var gold_ten := held >= 10 or (held == 0 and Beacons.why_not(d, "beacon", 10, "crystals") == "")
 	var gold_one := not gold_ten and (held >= 1 or Beacons.why_not(d, "beacon", 1, "crystals") == "")
@@ -465,22 +536,75 @@ func _fill_foot() -> void:
 	ten.name = "BeaconOpen10"
 	row.add_child(ten)
 	_foot.add_child(row)
-	# a tagged beacon you hold: its own small OPEN, in its tag's colour
-	for kind in ["beacon_e", "beacon_l"]:
-		var k := String(kind)
-		var n := Beacons.have(d, k)
-		if n <= 0:
-			continue
-		var tb := UIKit.ghost_button("OPEN  %s  x%d" % [Beacons.tag_text(k), n], 13)
-		tb.name = "Open_" + k
-		tb.icon = Beacons.icon()
-		tb.add_theme_constant_override("icon_max_width", 18)
-		for cn in ["font_color", "font_hover_color", "font_pressed_color"]:
-			tb.add_theme_color_override(cn, Beacons.tag_color(k))
-		tb.custom_minimum_size = Vector2(0, 44)
-		tb.pressed.connect(func(): _open(k, 1, "have"))
-		_foot.add_child(tb)
 	_paint_crystals()
+
+# a tagged beacon you hold: a small chip of its own in its tag's colour (the beacon with its tag, "Epic Beacon · Open"),
+# so it never reads as a third size of the OPEN buttons
+func _tag_chip(k: String, n: int) -> Button:
+	var col := Beacons.tag_color(k)
+	var tx := "%s Beacon%s  ·  Open" % [Beacons.tag_text(k), (" x%d" % n) if n > 1 else ""]
+	var b := TapButton.new()
+	b.name = "Open_" + k
+	b.text = tx
+	b.add_theme_font_size_override("font_size", 12)
+	b.add_theme_font_override("font", UIKit.title_font())
+	var sn := UIKit.box(Color(col.r * 0.16 + 0.02, col.g * 0.16 + 0.03, col.b * 0.16 + 0.06, 0.92), Color(col, 0.75), 22, 1)
+	var sp := UIKit.box(Color(col.r * 0.3 + 0.03, col.g * 0.3 + 0.04, col.b * 0.3 + 0.08, 0.96), Color(col, 1.0), 22, 1)
+	for s in [sn, sp]:
+		var st := s as StyleBoxFlat
+		st.content_margin_left = 6
+		st.content_margin_right = 14
+		st.content_margin_top = 4
+		st.content_margin_bottom = 4
+	b.add_theme_stylebox_override("normal", sn)
+	b.add_theme_stylebox_override("hover", sn)
+	b.add_theme_stylebox_override("pressed", sp)
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	for cn in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+		b.add_theme_color_override(cn, col.lightened(0.3))
+	b.icon = _tag_icon(k)
+	b.add_theme_constant_override("icon_max_width", 26)
+	b.add_theme_constant_override("h_separation", 6)
+	b.custom_minimum_size = Vector2(0, 44)
+	b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	UIKit.press_fx(b)
+	b.pressed.connect(func(): _open(k, 1, "have"))
+	return b
+
+# the tag's icon: Luna's beacon with a small tag of its rarity's colour hung on its corner (code tints only; her picture
+# is not redrawn)
+var _tag_icons := {}
+func _tag_icon(k: String) -> Texture2D:
+	if _tag_icons.has(k):
+		return _tag_icons[k]
+	var base := Beacons.icon()
+	if base == null:
+		return null
+	var img := base.get_image()
+	if img == null:
+		return base
+	if img.is_compressed():
+		img.decompress()
+	img = img.duplicate() as Image
+	img.convert(Image.FORMAT_RGBA8)
+	var sz := 96
+	img.resize(int(float(sz) * float(img.get_width()) / maxf(float(img.get_height()), 1.0)), sz, Image.INTERPOLATE_BILINEAR)
+	var col := Beacons.tag_color(k)
+	var w := img.get_width()
+	var h := img.get_height()
+	# the tag: a small rounded diamond of its colour, a dark edge, low on the right
+	var c := Vector2(float(w) * 0.78, float(h) * 0.78)
+	var rad := float(h) * 0.17
+	for y in h:
+		for x in w:
+			var dd := absf(float(x) - c.x) + absf(float(y) - c.y)
+			if dd <= rad + 3.0:
+				var px: Color = Color(0.02, 0.03, 0.06, 1.0) if dd > rad else col.lerp(Color.WHITE, clampf(0.35 - (float(y) - c.y + rad) / (rad * 4.0), 0.0, 0.35))
+				img.set_pixel(x, y, px)
+	var t := ImageTexture.create_from_image(img)
+	_tag_icons[k] = t
+	return t
 
 func _paint_crystals() -> void:
 	var cl := _ui.find_child("Crystals", true, false) as HBoxContainer
@@ -550,7 +674,7 @@ func reveal(r: Dictionary, n: int, sv: Dictionary) -> void:
 	if UIKit.mo() != null:
 		UIKit.mo().hold(self)   # (the full frame rate while the show runs)
 	_skip_one = false
-	_skip_all = _reduced() or DisplayServer.get_name() == "headless"
+	_skip_all = _reduced() or (DisplayServer.get_name() == "headless" and not dbg_animate)
 	_clear_cards()
 	_foot.visible = false
 	_after.visible = false
@@ -595,18 +719,23 @@ func reveal(r: Dictionary, n: int, sv: Dictionary) -> void:
 		if c.cer == "full":
 			await _legend(c)
 			continue
-		_land(c)
 		if c.cer == "pop":
-			await _hold(0.3, "flip")
+			await _hold(0.12, "before_pop")   # (the line pauses)
 			await _pop(c)
-		else:
-			await _hold(0.075, "stagger")
+			continue
+		_land(c)
+		await _hold(0.075, "stagger")
 	await _hold(0.35, "settle")
 	_finish_tweens()
 	_charge = 0.0
 	_beam_a = 0.0
+	_burst_k = -1.0
+	_sparks.clear()
 	_scrim_a = 1.0
 	_scrim.queue_redraw()
+	_fx.queue_redraw()
+	_fx_top.queue_redraw()
+	_light.queue_redraw()
 	for c in _cards:
 		var bc := c as BCard
 		bc.modulate.a = 1.0
@@ -615,6 +744,9 @@ func reveal(r: Dictionary, n: int, sv: Dictionary) -> void:
 		bc.position = bc.slot
 		bc.z_index = 0
 		bc.bar_k = 1.0
+		bc.shine = -1.0
+		bc.flash = 0.0
+		bc.back_edge = BCard.EDGE
 		bc.queue_redraw()
 	_busy = false
 	if UIKit.mo() != null:
@@ -663,40 +795,78 @@ func _land(c: BCard) -> void:
 		return
 	c.land(_cards.find(c))
 
-# EPIC (and the open-10's bonus card): the line pauses, the card comes forward and grows over a violet beam
+# where a big card stands while it is shown: its top-left (CARD sized; it grows round its middle), over the disc's middle
+func _show_pos() -> Vector2:
+	return Vector2(foot_pos().x, _rows_mid()) - CARD * 0.5
+
+const POP_SCALE := 2.1     # an Epic shown in the middle
+const LEG_SCALE := 2.5     # a Legendary shown LARGE
+
+# EPIC (and the open-10's bonus card): the line pauses; the card rises face down from the disc to the middle over a
+# violet beam, turns over with a shine sweep, holds about 1 s (or a tap), then takes its place in the row
 func _pop(c: BCard) -> void:
 	if _skip_all:
+		c.finish_land()
 		return
-	c.settle_face()
+	var mid := _show_pos()
+	var disc := _at(DISC) - CARD * 0.5
+	_beam_col = VIOLET
+	_beam_x = -1.0
 	c.z_index = 10
-	var mid := Vector2(size.x * 0.5, _rows_mid()) - CARD * 0.5
-	_beam_col = VIOLET if _rarity_of(c.item) < 5 else GOLD_BEAM
-	_beam_x = size.x * 0.5
+	c.flip = 0.0
+	c.bar_k = 0.0
+	c.shine = -1.0
+	c.back_edge = VIOLET
+	c.position = disc
+	c.scale = Vector2.ONE * 0.55
+	c.modulate.a = 0.0
+	Sfx.play("card", 0.8)
+	_tl(self, "_beam_a", 0.95, 0.22, MotionT.EMPH_DECEL)
+	_tl(self, "_charge", 0.4, 0.22, MotionT.EMPH_DECEL)
+	_tl(c, "modulate:a", 1.0, 0.12, MotionT.STANDARD)
+	_tl(c, "position", mid, 0.38, MotionT.EMPH_DECEL)
+	_tl(c, "scale", Vector2.ONE * POP_SCALE, 0.38, MotionT.EMPH_DECEL)
+	await _hold(0.38, "pop_rise")
+	# it turns over, then the shine runs across it
 	Sfx.play("reveal_rare" if Sfx.DEFS.has("reveal_rare") else "reveal", 1.0)
 	Sfx.buzz(14)
-	_tl(c, "position", mid, 0.22, MotionT.EMPH_DECEL)
-	_tl(c, "scale", Vector2.ONE * 2.1, 0.26, MotionT.EMPH_DECEL)
-	c.flash = 1.0
-	_tl(c, "flash", 0.0, 0.45, MotionT.STANDARD)
-	_tl(self, "_beam_a", 0.95, 0.2, MotionT.EMPH_DECEL)
-	await _hold(1.0, "pop_hold")
-	_tl(c, "position", c.slot, 0.2, MotionT.STANDARD)
-	_tl(c, "scale", Vector2.ONE * c.rest_scale, 0.2, MotionT.STANDARD)
+	_tl(c, "flip", 1.0, 0.24, MotionT.STANDARD)
+	await _hold(0.24, "pop_flip")
+	c.flip = 1.0
+	c.flash = 0.7
+	_tl(c, "flash", 0.0, 0.4, MotionT.STANDARD)
+	c.shine = 0.0
+	_tl(c, "shine", 1.0, 0.55, MotionT.STANDARD)
+	_tl(c, "bar_k", 1.0, 0.5, MotionT.STANDARD)
+	await _hold(0.95, "pop_hold")
+	# to its place in the row
+	c.shine = -1.0
+	c.flash = 0.0
+	c.bar_k = 1.0
+	_tl(c, "position", c.slot, 0.22, MotionT.STANDARD)
+	_tl(c, "scale", Vector2.ONE * c.rest_scale, 0.22, MotionT.STANDARD)
 	_tl(self, "_beam_a", 0.0, 0.25, MotionT.STANDARD)
-	await _hold(0.2, "pop_back")
+	_tl(self, "_charge", 0.0, 0.25, MotionT.STANDARD)
+	await _hold(0.22, "pop_back")
 	c.z_index = 0
-	_beam_x = -1.0
+	c.back_edge = BCard.EDGE
 
-# LEGENDARY: the full ceremony on the disc
+# LEGENDARY: the bigger show, still only a card. The row dims, the disc charges (the ring brightens), a GOLD beam; the
+# card comes down INSIDE the beam face down, turns over with a burst ring and gold sparks, holds LARGE for a beat, then
+# joins the row
 func _legend(c: BCard) -> void:
-	var mid := Vector2(size.x * 0.5, _rows_mid()) - CARD * 0.5
-	if _skip_all:   # skipped: his card still shows for a beat before the row
+	var mid := _show_pos()
+	if _skip_all:   # skipped: his card still shows for a beat (in his gold light) before the row
 		_finish_tweens()
 		c.finish_land()
 		c.z_index = 10
 		c.position = mid
-		c.scale = Vector2.ONE * 2.1
+		c.scale = Vector2.ONE * LEG_SCALE
+		_beam_col = GOLD_BEAM
+		_beam_x = -1.0
+		_beam_a = 0.8
 		await _beat(0.7)
+		_beam_a = 0.0
 		c.position = c.slot
 		c.scale = Vector2.ONE * c.rest_scale
 		c.z_index = 0
@@ -707,80 +877,71 @@ func _legend(c: BCard) -> void:
 			others.append(o)
 	for o in others:
 		(o as BCard).settle_face()   # (a card still landing would keep setting its own alpha)
-		_tl(o, "modulate:a", 0.22, 0.25, MotionT.STANDARD)
-	_tl(self, "_scrim_a", 0.3, 0.3, MotionT.STANDARD)
+		_tl(o, "modulate:a", 0.2, 0.25, MotionT.STANDARD)
+	_tl(self, "_scrim_a", 0.55, 0.3, MotionT.STANDARD)
+	# the disc charges
 	_beam_col = GOLD_BEAM
 	_beam_x = -1.0
 	Sfx.play("upgrade", 0.8)
 	_tl(self, "_charge", 1.0, 0.7, MotionT.EMPH_ACCEL)
 	await _hold(0.7, "leg_charge")
-	# the gold beam, and the hero rising in it as a white silhouette
+	# the gold beam, and his card coming down inside it, face down
 	Sfx.play("merge", 0.9)
 	Sfx.buzz(20)
 	_tl(self, "_beam_a", 1.0, 0.18, MotionT.EMPH_DECEL)
-	var hid := String(c.item.get("hero", ""))
-	var pp := "res://heroes/%s/pose.png" % Heroes.art_id(hid)
-	var has_pose := ResourceLoader.exists(pp)
-	var ptex: Texture2D = load(pp) if has_pose else Rewards.hero_face(hid)
-	var foot := foot_pos()
-	var ph := clampf(size.y * 0.36, 220.0, 380.0)
-	var span := HeroFeet.span(pp) if has_pose else Vector2(0.0, 1.0)
-	var pw := ph
-	if ptex != null:
-		pw = ph * float(ptex.get_width()) / maxf(float(ptex.get_height()), 1.0)
-	_pose.texture = ptex
-	_pose.size = Vector2(pw, ph)
-	var stand := Vector2(foot.x - pw * 0.5, foot.y - ph * span.y + 6.0)
-	_pose.position = stand + Vector2(0, 70)
-	_pose.modulate = Color(1, 1, 1, 0)
-	_white = 1.0
-	_pose.visible = true
-	_tl(_pose, "position", stand, 0.6, MotionT.EMPH_DECEL)
-	_tl(_pose, "modulate:a", 1.0, 0.35, MotionT.STANDARD)
-	_tl(self, "_charge", 0.35, 0.5, MotionT.STANDARD)
-	await _hold(0.6, "leg_rise")
-	# the white fills with his real colours
-	_tl(self, "_white", 0.0, 0.75, MotionT.STANDARD)
-	await _hold(0.75, "leg_fill")
-	# a burst, then his card
+	_tl(self, "_charge", 0.55, 0.6, MotionT.STANDARD)
+	c.z_index = 10
+	c.flip = 0.0
+	c.bar_k = 0.0
+	c.shine = -1.0
+	c.back_edge = GOLD_BEAM
+	c.position = mid - Vector2(0, clampf(size.y * 0.26, 160.0, 280.0))
+	c.scale = Vector2.ONE * (LEG_SCALE * 0.7)
+	c.modulate.a = 0.0
+	_tl(c, "modulate:a", 1.0, 0.2, MotionT.STANDARD)
+	_tl(c, "position", mid, 0.8, MotionT.EMPH_DECEL)
+	_tl(c, "scale", Vector2.ONE * LEG_SCALE, 0.8, MotionT.EMPH_DECEL)
+	await _hold(0.8, "leg_descend")
+	# it turns over: a burst ring and gold sparks off its middle
+	c.position = mid
+	c.scale = Vector2.ONE * LEG_SCALE
 	Sfx.play("unlock")
 	Sfx.buzz(30)
+	_burst_c = mid + CARD * 0.5
 	_burst_k = 0.0
-	_tl(self, "_burst_k", 1.0, 0.55, MotionT.EMPH_DECEL)
-	_tl(self, "_beam_a", 0.0, 0.6, MotionT.STANDARD)
-	_tl(self, "_charge", 0.0, 0.4, MotionT.STANDARD)
-	_tl(_pose, "modulate:a", 0.0, 0.4, MotionT.EMPH_ACCEL)
-	c.z_index = 10
-	c.position = mid
-	c.scale = Vector2.ONE * 0.6
+	_tl(self, "_burst_k", 1.0, 0.7, MotionT.EMPH_DECEL)
+	_spark_burst(_burst_c)
+	_tl(c, "flip", 1.0, 0.26, MotionT.STANDARD)
+	await _hold(0.5, "leg_flip")
 	c.flip = 1.0
-	c.bar_k = 1.0
-	c.flash = 1.0
-	_tl(c, "modulate:a", 1.0, 0.15, MotionT.STANDARD)
-	_tl(c, "scale", Vector2.ONE * 2.1, 0.3, MotionT.EMPH_DECEL)
+	c.flash = 0.8
 	_tl(c, "flash", 0.0, 0.5, MotionT.STANDARD)
-	await _hold(1.1, "leg_card")
+	c.shine = 0.0
+	_tl(c, "shine", 1.0, 0.6, MotionT.STANDARD)
+	_tl(c, "bar_k", 1.0, 0.5, MotionT.STANDARD)
+	_tl(self, "_charge", 0.0, 0.6, MotionT.STANDARD)
+	await _hold(1.2, "leg_card")
 	if _skip_all:   # (Skip all during his ceremony: his card still shows for a beat before the row, as when skipped before it)
 		await _beat(0.7)
-	_pose.visible = false
+	# he joins the row
+	c.shine = -1.0
+	c.flash = 0.0
+	c.bar_k = 1.0
 	_burst_k = -1.0
-	_tl(c, "position", c.slot, 0.24, MotionT.STANDARD)
-	_tl(c, "scale", Vector2.ONE * c.rest_scale, 0.24, MotionT.STANDARD)
+	_tl(self, "_beam_a", 0.0, 0.3, MotionT.STANDARD)
+	_tl(c, "position", c.slot, 0.26, MotionT.STANDARD)
+	_tl(c, "scale", Vector2.ONE * c.rest_scale, 0.26, MotionT.STANDARD)
 	for o in others:
 		_tl(o, "modulate:a", 1.0, 0.25, MotionT.STANDARD)
 	_tl(self, "_scrim_a", 1.0, 0.25, MotionT.STANDARD)
-	await _hold(0.25, "leg_back")
+	await _hold(0.26, "leg_back")
 	c.z_index = 0
+	c.back_edge = BCard.EDGE
 
 # ------------------------------------------------------------------ the timing (a tap skips the step that runs)
 # Every move of the show is a timed curve (Motion.timed: scripted shows only, MOTION-STANDARD.md), kept so a tap can
 # finish it at once.
 const MotionT := preload("res://motion.gd")
-var _white := 1.0:   # the rising hero: 1 = a white silhouette, 0 = his real colours
-	set(v):
-		_white = v
-		if _pose_mat != null:
-			_pose_mat.set_shader_parameter("white", v)
 
 static func _reduced() -> bool:
 	var m := UIKit.mo()
@@ -821,7 +982,7 @@ func _hold(secs: float, step: String) -> void:
 			return
 		await get_tree().process_frame
 		t += get_process_delta_time()
-		if hold_dbg and t >= secs * 0.55:   # (a capture: everything stands still here)
+		if hold_dbg and t >= secs * _dbg_frac:   # (a capture: everything stands still here)
 			for tw in _tws:
 				if (tw as Tween).is_valid():
 					(tw as Tween).pause()
@@ -835,7 +996,7 @@ func _hold(secs: float, step: String) -> void:
 func _beat(secs: float) -> void:
 	var t := 0.0
 	_skip_one = false
-	while t < secs and is_inside_tree() and DisplayServer.get_name() != "headless":
+	while t < secs and is_inside_tree() and (DisplayServer.get_name() != "headless" or dbg_animate):
 		if _skip_one:
 			_skip_one = false
 			return
@@ -1113,12 +1274,18 @@ class BCard extends Control:
 		set(v):
 			bar_k = v
 			queue_redraw()
+	# a shine sweeping across the face (0 -> 1 left to right; below 0 = none): a Rare's turn, a pop, a Legendary
+	var shine := -1.0:
+		set(v):
+			shine = v
+			queue_redraw()
+	var back_edge := EDGE   # the back's edge (violet coming up for an Epic, gold inside a Legendary's beam)
 	var _face: Texture2D
 	var _frame: Texture2D
 	var _back: Texture2D
 
 	# THE LANDING, its own short timeline (seconds from the start): fades in 0-0.1, grows to size 0-0.18 (a little past
-	# and back), turns over 0.1-0.3, a Rare's flash 0.22-0.6, the shard bar fills 0.3-0.75
+	# and back), turns over 0.1-0.3, a Rare's shine sweeps across 0.3-0.7 (a soft light first), the shard bar fills 0.3-0.75
 	const LAND_S := 0.75
 	var _lt := -1.0
 
@@ -1139,9 +1306,11 @@ class BCard extends Control:
 		scale = Vector2.ONE * rest_scale
 		flip = 1.0
 		flash = 0.0
+		shine = -1.0
 		bar_k = 1.0
 
-	# the card is turned over and stands still now (a pop takes it from here); only its shard bar goes on filling
+	# the card is turned over and stands still now (a Legendary's dimming takes it from here); only its shard bar goes on
+	# filling
 	var _bar_only := false
 	func settle_face() -> void:
 		if _lt < 0.0:
@@ -1151,6 +1320,7 @@ class BCard extends Control:
 		scale = Vector2.ONE * rest_scale
 		flip = 1.0
 		flash = 0.0
+		shine = -1.0
 
 	func _process(delta: float) -> void:
 		if _lt < 0.0:
@@ -1172,10 +1342,11 @@ class BCard extends Control:
 		var back := 1.0 + 2.2 * pow(u - 1.0, 3.0) + 1.2 * pow(u - 1.0, 2.0)   # ease out, a little past and back
 		scale = Vector2.ONE * rest_scale * lerpf(0.7, 1.0, back)
 		flip = smoothstep(0.1, 0.3, t)
-		if cer == "flash":
+		if cer == "flash":   # a Rare: a soft light as it turns, then the shine runs across it
 			if was < 0.22 and t >= 0.22:
 				Sfx.play("reveal", 1.1)
-			flash = smoothstep(0.22, 0.27, t) * (1.0 - smoothstep(0.27, 0.6, t))
+			flash = 0.35 * smoothstep(0.22, 0.27, t) * (1.0 - smoothstep(0.27, 0.5, t))
+			shine = clampf((t - 0.3) / 0.4, 0.0, 1.0) if t >= 0.3 and t < 0.7 else -1.0
 		bar_k = smoothstep(0.3, 0.75, t)
 		if t >= LAND_S:
 			finish_land()
@@ -1205,7 +1376,12 @@ class BCard extends Control:
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 	func _draw_back(r: Rect2) -> void:
-		draw_style_box(UIKit.box(Color(0.03, 0.05, 0.09), Color(EDGE, 0.7), 10, 2), r)
+		var ec := back_edge
+		if ec != EDGE:   # (inside a beam: a soft glow of its light round the back)
+			for i in 3:
+				var g := float(3 - i) * 3.0
+				draw_style_box(UIKit.box(Color(0, 0, 0, 0), Color(ec, 0.12 + 0.06 * float(i)), 12.0 + g, int(g)), r.grow(g))
+		draw_style_box(UIKit.box(Color(0.03, 0.05, 0.09), Color(ec, 0.85 if ec != EDGE else 0.7), 10, 2), r)
 		if _back != null:
 			var ts := _back.get_size()
 			var k := minf((r.size.x - 6.0) / ts.x, (r.size.y - 6.0) / ts.y)
@@ -1259,12 +1435,47 @@ class BCard extends Control:
 			var tr := Rect2(r.position + Vector2(r.size.x - 34.0, -6.0), Vector2(36, 16))
 			draw_style_box(UIKit.pill(UIKit.GOLD, 8, Vector2.ZERO), tr)
 			draw_string(font, Vector2(tr.position.x, tr.position.y + 13.0), "NEW", HORIZONTAL_ALIGNMENT_CENTER, tr.size.x, 11, UIKit.GOLD_INK)
+		if shine >= 0.0 and shine <= 1.0:
+			_draw_shine(r, col)
 		if flash > 0.01:
 			draw_style_box(UIKit.box(Color(1, 1, 1, 0.55 * flash), Color(1, 1, 1, 0.9 * flash), 10, 2), r)
 
+	# the shine: a slanted band of light crossing the face, kept inside the card's rounded edge
+	const SLANT := 0.5
+	func _draw_shine(r: Rect2, col: Color) -> void:
+		var tint := Color(1, 1, 1).lerp(col.lightened(0.5), 0.25)
+		for band in [[22.0, 0.16], [9.0, 0.34], [3.0, 0.5]]:
+			var a: float = band[1]
+			for part in shine_band(r, shine, float(band[0])):
+				draw_colored_polygon(part, Color(tint, a))
+
+	# the pieces of a shine band of half-width `hw` at sweep `k` (0 = still left of the card, 1 = past its right) that
+	# lie on the card (smoke-checked: none at the two ends, inside the card between)
+	static func shine_band(r: Rect2, k: float, hw: float) -> Array:
+		var card := _round_rect(r.grow(-1.0), 9.0)
+		var dx := r.size.y * SLANT
+		var cx := r.position.x - hw - 2.0 + (r.size.x + dx + hw * 2.0 + 4.0) * k   # the band's middle along the top edge
+		var poly := PackedVector2Array([Vector2(cx - hw, r.position.y), Vector2(cx + hw, r.position.y), Vector2(cx + hw - dx, r.end.y), Vector2(cx - hw - dx, r.end.y)])
+		var out: Array = []
+		for part in Geometry2D.intersect_polygons(poly, card):
+			var pp: PackedVector2Array = part
+			if pp.size() >= 3:
+				out.append(pp)
+		return out
+
+	static func _round_rect(r: Rect2, rad: float) -> PackedVector2Array:
+		var pts := PackedVector2Array()
+		var cs := [Vector2(r.end.x - rad, r.position.y + rad), Vector2(r.end.x - rad, r.end.y - rad), Vector2(r.position.x + rad, r.end.y - rad), Vector2(r.position.x + rad, r.position.y + rad)]
+		for k in 4:
+			var c: Vector2 = cs[k]
+			for i in 5:
+				var a := -PI * 0.5 + PI * 0.5 * float(k) + PI * 0.5 * float(i) / 4.0
+				pts.append(c + Vector2(cos(a), sin(a)) * rad)
+		return pts
+
 # ------------------------------------------------------------------ capture hooks (tools/dev/capture.gd CAP_CALL)
 # a made-up open (nothing is dealt): an open-10 row with an Epic, or with a Legendary; `stop` = the step to hold
-# still at ("pop_hold", "leg_fill", "leg_card" ...; "" = run to the finished row)
+# still at ("pop_hold", "leg_descend", "leg_flip", "leg_card" ...; "" = run to the finished row)
 func dbg_result(legend: bool) -> Dictionary:
 	var by_r := {}
 	for id in Heroes.ORDER:
@@ -1303,8 +1514,10 @@ func dbg_result(legend: bool) -> Dictionary:
 		Dictionary(items[items.size() - 1])["bonus"] = true
 	return {"items": items, "joined": joined, "bonus_hero": bonus, "dealt": {}}
 
-func _dbg_reveal(kind: String = "epic", stop: String = "") -> void:
+func _dbg_reveal(kind: String = "epic", stop: String = "", frac: String = "") -> void:
 	_dbg_stop = stop
+	if frac.is_valid_float():
+		_dbg_frac = float(frac)
 	_last = {"kind": "beacon", "n": 10, "how": "have", "joined": []}
 	var legend := kind == "legend"
 	await reveal(dbg_result(legend), 10, d)
