@@ -7214,6 +7214,32 @@ func _check_beacon_cards_only(hs: Dictionary) -> void:
 	var open1 := pg.find_child("BeaconOpen1", true, false) as Button
 	_expect(chip != null and chip.text.begins_with("Epic Beacon") and chip.text.ends_with("Open") and chip.get_parent().name == "HeldLine" and chip.icon != null, "Platform: the tagged beacon is its own chip beside the beacons held (%s)" % (chip.text if chip != null else "none"))
 	_expect(chip != null and open1 != null and chip.size.x < pg.size.x * 0.6 and chip.size.y < open1.size.y and chip.size.y >= 44.0, "Platform: the chip is small (%s) next to OPEN (%s), still finger-sized" % [str(chip.size) if chip != null else "-", str(open1.size) if open1 != null else "-"])
+	# an Epic AND a Legendary tag held (review 5 Dec): the count and both chips stay on a 480-wide screen (they wrap)
+	var hs2 := hs.duplicate(true)
+	var m2: Dictionary = hs2.get("materials", {})
+	m2["beacon_e"] = 3
+	m2["beacon_l"] = 2
+	hs2["materials"] = m2
+	Progress.write(hs2)
+	var host := Control.new()
+	host.size = Vector2(480, 960)
+	root.add_child(host)
+	var pg2: Control = (load("res://beacon_page.tscn") as PackedScene).instantiate()
+	host.add_child(pg2)
+	await process_frame
+	await process_frame
+	await process_frame
+	var fits := pg2.find_child("Open_beacon_e", true, false) != null and pg2.find_child("Open_beacon_l", true, false) != null
+	var hl := pg2.find_child("HeldLine", true, false) as Control
+	if hl != null:
+		for ch in hl.get_children():
+			var cc := ch as Control
+			if cc.global_position.x < 0.0 or cc.global_position.x + cc.size.x > 480.0:
+				fits = false
+	_expect(fits and hl != null and hl.size.x <= 480.0, "Platform: with an Epic and a Legendary tag held, the count and both chips fit the screen (%s)" % (str(hl.size) if hl != null else "-"))
+	host.queue_free()
+	await process_frame
+	Progress.write(hs)
 	# the show, played (sped up x6): an open-10 with an Epic and a Legendary
 	var ts0 := Engine.time_scale
 	Engine.time_scale = 6.0

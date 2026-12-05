@@ -505,10 +505,13 @@ func _fill_foot() -> void:
 		_foot.add_child(gl)
 	# the beacons held; beside them, a tagged beacon you hold as its own small chip ("Epic Beacon · Open")
 	var held := Beacons.have(d)
-	var line := HBoxContainer.new()
+	# (a flow line: with an Epic AND a Legendary tag held the three no longer fit 480 wide side by side, so the last
+	# chip goes to a second line instead of pushing the foot off the screen)
+	var line := HFlowContainer.new()
 	line.name = "HeldLine"
-	line.alignment = BoxContainer.ALIGNMENT_CENTER
-	line.add_theme_constant_override("separation", 14)
+	line.alignment = FlowContainer.ALIGNMENT_CENTER
+	line.add_theme_constant_override("h_separation", 14)
+	line.add_theme_constant_override("v_separation", 6)
 	var hrow := UIKit.iconed(Beacons.icon(), "%d held" % held if held > 0 else "None held", 14, UIKit.TEXT if held > 0 else UIKit.SOFT, 24.0)
 	hrow.name = "Held"
 	hrow.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -1472,7 +1475,7 @@ class BCard extends Control:
 
 # ------------------------------------------------------------------ capture hooks (tools/dev/capture.gd CAP_CALL)
 # a made-up open (nothing is dealt): an open-10 row with an Epic, or with a Legendary; `stop` = the step to hold
-# still at ("pop_hold", "leg_fill", "leg_card" ...; "" = run to the finished row)
+# still at ("pop_hold", "leg_descend", "leg_flip", "leg_card" ...; "" = run to the finished row)
 func dbg_result(legend: bool) -> Dictionary:
 	var by_r := {}
 	for id in Heroes.ORDER:
