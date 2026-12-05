@@ -1584,6 +1584,14 @@ func _on_goal() -> void:
 		_smooth_change_scene(String(_goal.scene))
 		return
 	var go: Array = _goal.get("go", [])
+	if _goal.has("heat_planet"):   # HEAT: the boss stage selected, then the Campaign map on that planet's Heat sheet (its + opens the step the line names)
+		if mode != "Normal":
+			_set_mode("Normal")
+		stage = clampi(int(_goal.get("stage", stage)), 1, _top_stage())
+		_write_selection()
+		get_tree().root.set_meta("campaign_heat", int(_goal.heat_planet))
+		_smooth_change_scene("res://stage_map.tscn")
+		return
 	if go.is_empty():   # a stage to clear: select it (or the furthest one open)
 		if mode != "Normal":
 			_set_mode("Normal")

@@ -78,6 +78,7 @@ var _left_fight := false       # the page found a fight he had left unfinished (
 var _ld: ExpLand               # null = the floating board
 var _amb_on := false           # the gentle pulse of the next stops runs (Motion.ambient: it parks when the screen rests)
 var _ld_dirty := true          # something changed: draw the map once more
+var _mist_t := 0.0             # the landed map's mist clock: counts only the time the map is drawn (_ld_process)
 var _rv_u := 0.0               # how far along the path the rover is (0..1, Motion.timed drives it)
 var _rv_path := PackedVector2Array()
 var _rv_face := 1.0            # the rover faces right (1) or left (-1)
@@ -419,6 +420,9 @@ func _start(_a: int = 0, _b: int = -1) -> void:
 # ------------------------------------------------------------------ a run under way
 func _build_run() -> void:
 	_ld = ExpLand.for_run(run)   # Expedition 1: the planet's painted surface (the rest: the floating board)
+	if _ld != null and Runs.off_dead_end(run):   # an older save left on a dead-end stone: the landed map has no stones to step back over
+		d["run"] = run
+		Progress.write(d)
 	_backdrop.visible = _ld == null
 	_ld_dirty = true
 	var col := _frame()
@@ -2526,6 +2530,7 @@ func _ld_process(delta: float) -> void:
 	var live := _landing or _flying or _amb_on or _ld_dirty or _t - _ping_t < 0.6 or _t - _tick_t < 0.5 or not _trail.is_empty()
 	if not live:
 		return   # nothing moves: nothing is drawn (Motion parks the screen)
+	_mist_t += delta   # the mist drifts only while the map is drawn: after a rest it goes on from where it stopped (it jumped by 6 px a second rested)
 	_ld_dirty = false
 	_map.queue_redraw()
 	_rig_step(delta)
@@ -2576,7 +2581,7 @@ func _ld_draw() -> void:
 	if _ld.mist != null:
 		var mw := pw
 		var mh := mw * float(_ld.mist.get_height()) / float(_ld.mist.get_width())
-		var dx := fmod(_t * 6.0, mw)
+		var dx := fmod(_mist_t * 6.0, mw)   # (the time drawn, not the clock: it picks up where it rested)
 		var y := LAND_TOP
 		while y < _map_h():
 			for k in 2:

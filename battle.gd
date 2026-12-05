@@ -2970,7 +2970,7 @@ func _spawn_step(delta: float) -> void:
 		return
 	wave_spawn_t -= delta
 	if wave_spawn_t <= 0.0:
-		wave_spawn_t = (StageData.spawn_gap(stage) / (_crowd(CROWD_PACE) * _heat_n())) if enemies.size() < roundi(_crowd(float(CROWD_CAP)) * _heat_n()) else 2.4
+		wave_spawn_t = (StageData.spawn_gap(stage) / (_crowd(CROWD_PACE) * _heat_n())) if enemies.size() < _field_cap() else 2.4
 		if FORMATIONS and stage >= 2 and not _is_boss_id(String(wave_queue[0])) and String(wave_queue[0]) != "crate":
 			# from planet 2 two formations come at once, one on each side: you cannot cover both from one spot
 			var two: bool = stage >= 11 and wave_queue.size() > 6
@@ -5295,7 +5295,7 @@ func _end_run(won: bool) -> void:
 	if horde:   # the wave count is the score; a new best is saved (on the one Horde scale: Horde.record, LONGEVITY-MAP.md item 5)
 		_horde_best = maxi(_horde_best, Horde.best(d))   # the best in the save counts: after Retry a shorter run used to overwrite it (and said NEW BEST)
 		_horde_new_best = Horde.record(d, wave_index + 1, score, _fz_from)   # (the all-time best_horde counts the waves fought)
-		_horde_pay = Horde.finish(d, wave_index, kills)   # the milestones reached for the first time (waves CLEARED)
+		_horde_pay = Horde.finish(d, wave_index, kills, _fz_from)   # the milestones reached for the first time (waves CLEARED; none when it cleared no wave of its own)
 		_write_save({"horde": d.horde, "best_horde": int(d.best_horde), "best_horde_score": int(d.best_horde_score), "crystals": int(d.get("crystals", 0)), "materials": d.get("materials", {})})   # (a late milestone's Hero Core and Recruit Beacon are materials)
 	# THE BOSS TROPHY: the first Standard clear of a planet boss stage pays once, on top of everything (boss_trophy_take)
 	_boss_trophy = boss_trophy_take(d, stage) if won and not elite and not horde and not _is_trial() and (StageData.boss_kind(stage) == "boss" or stage >= was) else {}   # (a mini-boss pays its beacons on its true first clear only: an old save replaying one gets none)
@@ -7079,7 +7079,7 @@ func _show_end(won: bool) -> void:
 		v.add_child(UIKit.label("PROMOTION TRIAL  ·  %s" % String(Promotion.RANKS[promo].name).to_upper(), 13, UIKit.CYAN, HORIZONTAL_ALIGNMENT_CENTER))
 	else:
 		if horde:
-			v.add_child(UIKit.label("HORDE  ·  WAVE %d REACHED  ·  BEST %d" % [wave_index + 1, maxi(_horde_best, wave_index + 1)], 13, Color(1.0, 0.6, 0.3), HORIZONTAL_ALIGNMENT_CENTER))
+			v.add_child(UIKit.label("HORDE  ·  WAVE %d REACHED  ·  BEST %d" % [wave_index + 1, (wave_index + 1) if _horde_new_best else _horde_best], 13, Color(1.0, 0.6, 0.3), HORIZONTAL_ALIGNMENT_CENTER))   # (the best the save keeps: a run that fell in the wave it started at is no best)
 			if int(_horde_pay.get("miles", 0)) > 0:
 				v.add_child(UIKit.label("MILESTONE:  " + Progress.reward_text(_horde_pay.reward), 12, UIKit.GOLD, HORIZONTAL_ALIGNMENT_CENTER))
 			else:
@@ -16400,10 +16400,24 @@ func _heat_load(d: Dictionary) -> void:
 	_heat_top = Heat.top(d)
 	if not (_preview or elite or horde or run_mode or event_run or boss_rush or daily or bounty != "" or promo >= 0 or not etrial.is_empty()):
 		heat = Heat.for_fight(d, stage)
-	_heat_hp_k = Heat.hp(stage, heat, _heat_top)
+	# the like stage's health through EVERY stage dial _hp_mult reads (as Horde and Boss Rush do, _fz_stage_hp): the
+	# hp curve alone left _no_turret_hp and _tough at the planet's own low stage, so planet 1 at Heat was about 1.5x
+	# tougher than the "Like stage N" the sheet says (overnight modes review, finding 1)
+	_heat_hp_k = (_fz_stage_hp(roundi(Heat.like_stage(stage, heat, _heat_top))) / maxf(_fz_stage_hp(stage), 0.001)) if heat > 0 else 1.0
 
 func _heat_n() -> float:
 	return Heat.count(heat)
+
+# THE FIELD CAP (with this many bugs on the field the next group waits). Heat raised it three ways (the like stage's
+# crowd, x the count, x again here) to about 131 at Heat 10, twice anything ever played or measured; under Heat it
+# now stops at the cap of a plain stage HEAT_CAP_STAGE (about 69), a phone-safety limit. The waves keep every bug
+# (count, health and pay untouched); past the cap they only queue (overnight modes review, finding 3).
+const HEAT_CAP_STAGE := 60
+func _field_cap() -> int:
+	var cap := roundi(_crowd(float(CROWD_CAP)) * _heat_n())
+	if heat > 0:
+		cap = mini(cap, roundi(lerpf(1.0, float(CROWD_CAP), _crowd_k(float(HEAT_CAP_STAGE)))))
+	return cap
 
 func _heat_crowd_stage() -> float:
 	return Heat.like_stage(stage, heat, _heat_top)

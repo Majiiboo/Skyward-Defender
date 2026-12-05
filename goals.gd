@@ -139,14 +139,16 @@ static func endless_goal(save: Dictionary) -> Dictionary:
 		return {"text": "Boss Rush: a prize at round %d" % BossRush.next_mile(save), "go": ["NavModes", "", 0]}
 	return {"text": "Horde: a prize at wave %d" % Horde.next_mile(save), "go": ["NavModes", "", 0]}
 
-# the first cleared planet with a Heat step still to clear: its next step, and a tap selects its boss stage on Home
-# (PLAY then fights at the planet's chosen step; the Heat sheet on the Campaign map raises it). {} = none open.
+# the first cleared planet with a Heat step still to clear: its next step. A tap opens the Campaign map on that
+# planet's Heat sheet ("heat_planet", hub _on_goal -> stage_map), where + picks the open step and PLAY fights it:
+# selecting the boss stage on Home alone replayed the step already picked, so the line could never be cleared
+# (overnight modes review, finding 2). {} = none open.
 static func heat_goal(save: Dictionary) -> Dictionary:
 	if not Heat.open(save):
 		return {}
 	for a in mini(Heat.planets(), StageData.AREAS.size()):
 		if Heat.cleared(save, a) and Heat.best(save, a) < Heat.MAX:
-			return {"text": "Heat %d is open: %s" % [Heat.best(save, a) + 1, String(StageData.AREAS[a].name)], "go": [], "stage": Heat.boss_stage(a), "heat": true}
+			return {"text": "Heat %d is open: %s" % [Heat.best(save, a) + 1, String(StageData.AREAS[a].name)], "go": [], "stage": Heat.boss_stage(a), "heat": true, "heat_planet": a}
 	return {}
 
 # roughly how hard a hero hits on `stage`: his level, his rarity step, and the planet's weakness

@@ -173,14 +173,28 @@ func _ready() -> void:
 	for i in 10:
 		_specks.append([rng.randf(), rng.randf(), rng.randf(), rng.randf()])
 	# open already on the next stage (dev mode: on the stage picked), then a short glide up to it and a fade in
+	# Home's "Heat N is open" line: open on that planet with its Heat sheet up (overnight modes review, finding 2)
+	var heat_a := int(root.get_meta("campaign_heat", -1))
+	if root.has_meta("campaign_heat"):
+		root.remove_meta("campaign_heat")
+	if heat_a >= 0 and not _heat_on(heat_a):
+		heat_a = -1
 	await get_tree().process_frame
 	_refresh_marks()
 	var focus := selected if DevTools.on else unlocked
+	if heat_a >= 0:
+		focus = Heat.boss_stage(heat_a) - 9   # (the planet's banner, where its Heat chip sits)
 	var target := _scroll_for(focus)
 	_scroll.scroll_to(target + 150.0, false)
 	_scroll.scroll_to(target)   # a short glide up to it (EDGE; a touch stops it and takes its speed)
 	modulate.a = 0.0
 	create_tween().tween_property(self, "modulate:a", 1.0, 0.25)
+	if heat_a >= 0:
+		# after the fade-in: the sheet's dim blurs its own copy of the screen, and a copy taken at once was black
+		await get_tree().create_timer(0.3).timeout
+		if is_inside_tree() and not _card_open():
+			_open_heat(heat_a)
+		return   # (no hint or story note on top of the sheet: they wait for a later visit)
 	if not elite and Campaign.unread(Progress.read()).is_empty():   # not on top of a story message
 		Hints.show(self, ["campaign", "bounty"])
 	# the newest story note nobody has read opens by itself, once
