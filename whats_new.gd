@@ -5,6 +5,9 @@ extends RefCounted
 # every pushed build (newest things first, eight lines at most: it is a sheet, not a changelog;
 # README-RUDY.md keeps the full story). Also opened from Settings > About.
 
+# its one name, wherever it shows (the Home menu, Settings, the sheet): overnight UI review 2026-12-05 found three
+const TITLE := "What's New"
+
 const NOTES := [
 	["Heat", "Beat stage 60, then turn up the Heat on any planet for new rewards."],
 	["One core tap", "Tap the core for your hero's move. The base adds its own."],
@@ -36,7 +39,7 @@ static func show(host: Control) -> void:
 	var fr := UIKit.sheet_frame(host)
 	var v: VBoxContainer = fr.body
 	v.add_theme_constant_override("separation", 7)
-	v.add_child(Commander.header("What's new", "Build %s" % BuildInfo.BUILD))
+	v.add_child(Commander.header(WhatsNew.TITLE, "Build %s" % BuildInfo.BUILD))
 	# big, easy text; the list scrolls with the sheet's body (Rudy, dev265: small writing in a lot of boxes)
 	var list := VBoxContainer.new()
 	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL

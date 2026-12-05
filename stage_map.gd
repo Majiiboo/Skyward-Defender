@@ -415,9 +415,12 @@ func _refresh_marks() -> void:
 		_sticky.queue_redraw()
 
 # the star bar on a planet's banner and the place of chest k (0..2) on it
+const BAR_END_IN := 48.0
 func _bar(a: int) -> Rect2:
 	var r := _banner_rect(a)
-	return Rect2(r.position.x + 100.0, r.position.y + 102.0, r.size.x - 100.0 - 32.0, 6.0)
+	# (ends 48 px in from the card's right edge: the 30-star pod stands on its end, and its ready ring and glow spilled
+	# past the card at 32: overnight UI review 2026-12-05)
+	return Rect2(r.position.x + 100.0, r.position.y + 102.0, r.size.x - 100.0 - BAR_END_IN, 6.0)
 
 func _pod_pos(a: int, k: int) -> Vector2:
 	var b := _bar(a)
@@ -942,6 +945,9 @@ func _draw_banner(a: int) -> void:
 			_tick(c + Vector2(sz * 0.36, -sz * 0.3), 6.5)
 		elif k < earned:   # READY: bigger, in a gold light that breathes, rising and settling
 			var pulse := 0.5 + 0.5 * sin(t * 3.0 + k)
+			# (a dark socket inside its ring: the bar stops at the ring instead of running through it, overnight UI
+			# review 2026-12-05)
+			_cv.draw_circle(c, sz * 0.72 + 2.0 * pulse, Color(0.03, 0.05, 0.1))
 			Backdrop.soft_glow(_cv, c, sz * 1.0, Color(GOLD, 0.3 + 0.2 * pulse))
 			_cv.draw_arc(c, sz * 0.72 + 2.0 * pulse, 0.0, TAU, 32, Color(GOLD, 0.85 - 0.4 * pulse), 1.6, true)
 			var pt: Texture2D = _tex.get("pod_" + key)
@@ -1123,9 +1129,12 @@ func _build_top(elite_open: bool) -> void:
 	back.size = UIKit.BACK_SIZE
 	back.pressed.connect(_go_home)
 	add_child(back)
-	var title := UIKit.title("CAMPAIGN", 20, UIKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
-	title.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	title.offset_top = 19.0 + _safe_t
+	# the page title on the left after Back, as on every other page (overnight UI review 2026-12-05: it was centred)
+	var title := UIKit.screen_title("Campaign")
+	title.name = "PageTitle"
+	title.position = Vector2(back.position.x + UIKit.BACK_SIZE.x + 10.0, back.position.y)
+	title.size = Vector2(220.0, UIKit.BACK_SIZE.y)
+	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	title.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(title)
 	var st := UIKit.label("★ %d / %d" % [Campaign.total_stars(_d), StageData.MAX_STAGE * 3], 13, GOLD, HORIZONTAL_ALIGNMENT_RIGHT)

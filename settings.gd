@@ -227,7 +227,7 @@ func _fill_about() -> void:
 	head.add_child(hv)
 	_page.add_child(head)
 	_page.add_child(_card([
-		_link("What is new", func(): WhatsNew.show(self)),
+		_link(WhatsNew.TITLE, func(): WhatsNew.show(self)),
 		_link("Privacy", func(): Legal.show_privacy(self)),
 		_link("Licences", func(): Legal.show_licences(self)),
 	]))

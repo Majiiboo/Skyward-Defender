@@ -2687,7 +2687,7 @@ func _paint_hero_clean(id: String, own: bool) -> void:
 	_hero_bar.add_child(UIKit.title("Lv.%d" % lv, 14, UIKit.TEXT))
 	var bar := ProgressBar.new()
 	bar.max_value = maxi(cap, 1)
-	bar.value = lv
+	bar.value = mini(lv, maxi(cap, 1))
 	bar.show_percentage = false
 	bar.custom_minimum_size = Vector2(0, 6)
 	bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -2699,7 +2699,9 @@ func _paint_hero_clean(id: String, own: bool) -> void:
 	var was: float = float(_lv_was.get(id, 0.0))
 	_lv_was[id] = float(lv)
 	UIKit.glide_bar(bar, was)
-	_hero_bar.add_child(UIKit.title(str(cap), 14, UIKit.SOFT))
+	# (the right number is where the bar ends: never below his level. An old save brought over before stars can hold a
+	# level above his star's cap; "Lv.16 [full] 10" read as a bug: overnight UI review 2026-12-05)
+	_hero_bar.add_child(UIKit.title(str(maxi(cap, lv)), 14, UIKit.SOFT))
 	# LEVEL UP with the cost beside the coin, or what is in the way
 	# one gold button: it opens the LEVEL UP sheet (stats now -> next, the cost, hold to repeat); at
 	# his level cap it reads ASCEND, with a red dot when everything for the next rarity is in hand

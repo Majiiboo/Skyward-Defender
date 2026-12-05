@@ -107,7 +107,7 @@ func _ready() -> void:
 	# prize or a station sheet, which would send the hint away in under a second: it waits, unseen, for a later visit)
 	if not ar.is_empty() and not Runs.over(ar) and not run.is_empty():
 		var sheet_soon: bool = Runs.prize_due(run) or int(_stand()[0]) > int(run.get("step", 0))
-		if not sheet_soon:
+		if not sheet_soon and _works_ahead():
 			Hints.show(self, ["works"])
 
 func _process(delta: float) -> void:
@@ -681,6 +681,16 @@ func _fly_step(u: float, from: Vector2, to: Vector2) -> void:
 	_hero_pos = from.lerp(to, e) + Vector2(0, -lift * 16.0)
 	_hero_sq = Vector2(1.0 + 0.16 * lift, 1.0 + 0.16 * lift)
 	_trail.append([_hero_pos + Vector2(0, HERO_R * 0.6), _t])
+
+# a Field works stop still ahead on this board (the "works" hint names one: overnight UI review 2026-12-05, it showed
+# on a board with none)
+func _works_ahead() -> bool:
+	var m := Runs.rows(run)
+	for r in range(maxi(int(run.get("step", 0)), 0), m.size()):
+		for p in m[r]:
+			if String((p as Dictionary).get("k", "")) == "works":
+				return true
+	return false
 
 # the platform he stands on (a station he has landed on but not used yet counts: run.to)
 func _stand() -> Array:

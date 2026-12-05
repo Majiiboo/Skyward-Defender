@@ -144,6 +144,9 @@ func _initialize() -> void:
 	_check_core_tap()   # CORE TAP (LONGEVITY-MAP.md, REVIEW-fz-core.md): one tap, two timers, no drag, the twin, the theme taste
 	_check_core_tap_review()   # CORE TAP review fixes (REVIEW-fz-core.md "Fixed after review")
 	_check_fz_integrated()   # FREEZE INTEGRATION (REVIEW-fz-integrated.md): the seven branches working together
+	# ---- OVERNIGHT UI (REVIEW-overnight-ui.md) ----
+	await _check_overnight_ui()
+	# ---- end OVERNIGHT UI ----
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
 
@@ -8349,3 +8352,83 @@ func _check_fz_integrated() -> void:
 	DevTools.on = dev0
 	print("fz integration: checked (%d failures in all so far)" % fails)
 # ==== END FREEZE INTEGRATION ====
+
+# OVERNIGHT UI FIXES (2026-12-05, REVIEW-overnight-ui.md): ten things the overnight captures found
+func _check_overnight_ui() -> void:
+	var keep := Progress.read()
+	# 1. Research Lab: the bench is as tall as what it holds, collapsed it hides exactly its pulled-up part, and the
+	# strip's own line is not said twice in the drawer
+	Progress.write({"hints_on": false, "coins": 12500, "stage_unlocked": 30, "research": {}})
+	var rp: Control = load("res://research_page.tscn").instantiate()
+	root.add_child(rp)
+	for i in 4:
+		await process_frame
+	rp.call("_dbg_at", "R", "1.6", "0")
+	for i in 6:
+		await process_frame
+	var bench: PanelContainer = rp.get("_bench")
+	var more: VBoxContainer = rp.get("_bench_more")
+	var line: Label = rp.get("_b_line")
+	if bench != null and more != null:
+		var need_h := bench.get_combined_minimum_size().y
+		var mh: float = rp.call("_more_h")
+		_expect(absf(bench.size.y - need_h) < 1.0, "overnight ui: the Research bench is as tall as its content (%.0f vs %.0f)" % [bench.size.y, need_h])
+		_expect(absf(float(rp.get("_bench_off")) - mh) < 1.0 and absf(bench.position.y - (rp.size.y - need_h + mh)) < 1.0, "overnight ui: the collapsed bench hides exactly its pulled-up part (off %.0f, part %.0f)" % [float(rp.get("_bench_off")), mh])
+		var twice := false
+		for c in more.get_children():
+			if c is Label and (c as Label).text == line.text:
+				twice = true
+		_expect(not twice, "overnight ui: the bench drawer does not repeat the strip's line ('%s')" % line.text)
+	else:
+		_fail("overnight ui: the Research page built no bench")
+	_expect(float(rp.get("TOP_ROW_H")) >= 44.0 and float(rp.get("SHADE_A")) >= 0.95 and int(rp.get("SUB_MIN_FS")) >= 10, "overnight ui: Research chips a finger tall, the top bar backed, the line under a node readable")
+	rp.queue_free()
+	await process_frame
+	# 2. a MAIN tab strip with icons: Quests' four tabs show a word on every tab (never three bare icons)
+	var qs := UIKit.tabs(["Daily", "Career", "Trophies", "Endless", "Collection"], Callable(), 0, [], [3],
+		[UIKit.ic("tab_daily"), UIKit.ic("tab_career"), UIKit.ic("tab_trophies"), UIKit.ic("tab_repeat"), UIKit.ic("ic_pack")]) as TabStrip
+	root.add_child(qs)
+	qs.size = Vector2(448, 44)
+	qs.call("_fit")
+	_expect(qs != null and int(qs.fit_mode) != TabStrip.FIT_CROWDED and not qs.crowded, "overnight ui: Quests' tabs show their names (fit %d)" % int(qs.fit_mode))
+	var hs := UIKit.tabs(["Hero", "Base", "Drone", "Forge"], Callable(), 0, [], [], [UIKit.ic("tab_hero"), UIKit.ic("ic_base"), UIKit.ic("tab_drone"), UIKit.ic("tab_workshop")]) as TabStrip
+	root.add_child(hs)
+	hs.size = Vector2(448, 44)
+	hs.call("_fit")
+	_expect(int(hs.fit_mode) == TabStrip.FIT_FULL, "overnight ui: Heroes' tabs keep icon + name (fit %d)" % int(hs.fit_mode))
+	qs.queue_free()
+	hs.queue_free()
+	# 3. the Expedition map's Field works hint only when a works stop is still ahead
+	var rm: Control = load("res://run_map.gd").new()
+	var rows: Array = []
+	for r in Runs.STEPS + 1:
+		rows.append([{"k": "start" if r == 0 else "fight"}])
+	rm.set("run", {"step": 0, "map": rows, "at": 0, "path": [], "no_board": true})
+	_expect(not bool(rm.call("_works_ahead")), "overnight ui: no works stop on the board, no Field works hint")
+	rows[3] = [{"k": "works"}]
+	_expect(bool(rm.call("_works_ahead")), "overnight ui: a works stop ahead, the hint may show")
+	rm.set("run", {"step": 4, "map": rows, "at": 0, "path": [], "no_board": true})
+	_expect(not bool(rm.call("_works_ahead")), "overnight ui: a works stop already passed does not count")
+	rm.free()
+	# 4. a level bar's right number is never below the level shown on its left
+	var lb := TabKit.level_bar(6, 2)
+	_expect((lb.get_child(lb.get_child_count() - 1) as Label).text == "6", "overnight ui: a drone above its body's cap reads Lv.6 .. 6, not .. 2")
+	lb.free()
+	lb = TabKit.level_bar(3, 10)
+	_expect((lb.get_child(lb.get_child_count() - 1) as Label).text == "10", "overnight ui: under the cap the bar still ends at the cap")
+	lb.free()
+	_expect(FileAccess.get_file_as_string("res://gear.gd").contains("UIKit.title(str(maxi(cap, lv))"), "overnight ui: the hero's level bar ends at his level when it is above the cap")
+	# 5. the Forge: no "needs no parts" line beside "Keeps n Alloy for the next levels"
+	var fsrc := FileAccess.get_file_as_string("res://forge.gd")
+	_expect(not fsrc.contains("Your next building level needs no parts") and fsrc.contains("\" Later levels do.\" if _keep_text() != \"\""), "overnight ui: the Forge's need line agrees with what the machine keeps")
+	# 6. Campaign: the star bar ends far enough in for the 30-star pod's ring and glow (36 px pod at most)
+	_expect(float(load("res://stage_map.gd").BAR_END_IN) >= 36.0, "overnight ui: the planet plate's last pod stays on the card")
+	# 7. Campaign title on the left after Back, as every page
+	var ssrc := FileAccess.get_file_as_string("res://stage_map.gd")
+	_expect(ssrc.contains("UIKit.screen_title(\"Campaign\")") and not ssrc.contains("UIKit.title(\"CAMPAIGN\", 20, UIKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER)"), "overnight ui: the Campaign title sits left like the other pages")
+	# 8. the end card: no frozen fight text behind it, a finger-sized Auto next tick
+	var bsrc := FileAccess.get_file_as_string("res://battle.gd")
+	_expect(bsrc.contains("func _show_end(won: bool) -> void:\n\tfloaters.clear()") and bsrc.contains("tick.custom_minimum_size = Vector2(0, 44)"), "overnight ui: the end card clears the fight's floating text and its tick is 44 tall")
+	# 10. one spelling of What's New
+	_expect(WhatsNew.TITLE == "What's New" and FileAccess.get_file_as_string("res://settings.gd").contains("_link(WhatsNew.TITLE") and FileAccess.get_file_as_string("res://hub.gd").contains("[WhatsNew.TITLE,") and not FileAccess.get_file_as_string("res://settings.gd").contains("\"What is new\""), "overnight ui: What's New is spelt one way")
+	Progress.write(keep)

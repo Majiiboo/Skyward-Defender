@@ -33,7 +33,9 @@ var pos := 0.0               # the pill's place, in cells
 var tap_from := 0.0          # where the pill was when the last tap came (a row rebuilt on that tap starts there)
 var on_pick: Callable = Callable()
 var pager: TabPager = null
-var crowded := false         # icon on the closed tabs, name on the open one
+var crowded := false         # icon on the closed tabs, name on the open one (fit_mode FIT_CROWDED)
+enum { FIT_FULL, FIT_TIGHT, FIT_NAMES, FIT_CROWDED }
+var fit_mode := FIT_FULL     # how the cells show, chosen by _fit per width
 var _icons: Array = []       # per cell: TextureRect or null
 var _names: Array = []       # per cell: Label
 var _bg: StyleBox = null
@@ -182,27 +184,50 @@ func _paint(at: float) -> void:
 			tr.modulate.a = lerpf(0.45, 0.0, on)
 	queue_redraw()
 
-# decide once per width whether icon + name fit every cell; when not, the crowded look (see _paint)
+# decide once per width how the cells show: icon + name on every tab when they fit; else a smaller icon and name
+# (tight); else the name alone on every tab (names); only when even the names do not fit, the crowded look (see
+# _paint). (Overnight UI review 2026-12-05: Quests' four tabs went crowded, three dim icons with no word, while
+# Heroes' four tabs showed icon + word.)
 func _fit() -> void:
 	if size.x <= 0.0 or is_equal_approx(size.x, _fit_w) or cells.is_empty():
 		return
 	_fit_w = size.x
 	var cell_w := (size.x - float(get_theme_constant("separation")) * float(cells.size() - 1)) / float(cells.size())
-	var need := 0.0
+	var fs := 14 if style == MAIN else 13
+	var need := 0.0        # icon + name at the full size
+	var need_tight := 0.0  # a smaller icon and name
+	var need_name := 0.0   # the name alone
 	var any_icon := false
 	for j in cells.size():
 		var l: Label = _names[j]
 		var f := l.get_theme_font("font")
-		var w := f.get_string_size(l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, l.get_theme_font_size("font_size")).x + 16.0
+		var w := f.get_string_size(l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + 16.0
+		var wt := f.get_string_size(l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs - 1).x + 10.0
+		need_name = maxf(need_name, w)
 		if _icons[j] != null:
 			w += 28.0
+			wt += 22.0
 			any_icon = true
 		need = maxf(need, w)
-	crowded = any_icon and need > cell_w
+		need_tight = maxf(need_tight, wt)
+	fit_mode = FIT_FULL
+	if any_icon and need > cell_w:
+		if need_tight <= cell_w:
+			fit_mode = FIT_TIGHT
+		elif need_name <= cell_w:
+			fit_mode = FIT_NAMES
+		else:
+			fit_mode = FIT_CROWDED
+	crowded = fit_mode == FIT_CROWDED
 	for j in cells.size():
 		var ink := cells[j].get_node("Ink") as HBoxContainer
 		var tr: TextureRect = _icons[j]
 		var l: Label = _names[j]
+		l.add_theme_font_size_override("font_size", fs - 1 if fit_mode == FIT_TIGHT else fs)
+		ink.add_theme_constant_override("separation", 4 if fit_mode == FIT_TIGHT else 6)
+		if tr != null:
+			tr.visible = fit_mode != FIT_NAMES
+			tr.custom_minimum_size = Vector2(18, 18) if fit_mode == FIT_TIGHT else Vector2(22, 22)
 		if crowded and tr != null:
 			# the icon and the name overlap at the centre: the name leaves the row and sits over the cell
 			if l.get_parent() == ink:
