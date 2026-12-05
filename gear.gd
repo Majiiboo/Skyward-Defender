@@ -499,6 +499,16 @@ func _build() -> void:
 	hrow.add_child(_def_btn)
 	hrow.add_child(_level_btn)
 	hrow.add_child(_crystal_btn)
+	# RECRUIT (Rudy's note, 5 Dec 2026): a hero you have not unlocked: straight to the Beacon Platform (beacon_page.gd)
+	_recruit_btn = UIKit.teal_button("Recruit", 13)
+	_recruit_btn.name = "RecruitButton"
+	_recruit_btn.icon = Beacons.icon()
+	_recruit_btn.expand_icon = true
+	_recruit_btn.add_theme_constant_override("icon_max_width", 22)
+	_recruit_btn.custom_minimum_size = Vector2(112, 42)
+	_recruit_btn.visible = false
+	_recruit_btn.pressed.connect(func(): BeaconPage.go(self, "NavGear", String(_recruit_btn.get_meta("hero", ""))))
+	hrow.add_child(_recruit_btn)
 	hrow.add_child(_unlock_btn)
 	hv.add_child(hrow)
 	if UIKit.CLEAN:
@@ -2174,6 +2184,7 @@ var _stars_l: Label
 var _spare_btn: Button         # SPARE SHARDS at red 5 -> Recruit Beacons (Beacons.turn_in; LONGEVITY-MAP.md item 3d)
 var _evolve_btn: Button
 var _unlock_btn: Button
+var _recruit_btn: Button      # a locked hero: to the Beacon Platform (beacon_page.gd)
 var _crystal_btn: Button
 var _def_btn: Button           # the DEF track (HP instead of hearts, dev172)
 
@@ -2508,6 +2519,8 @@ func _paint_hero() -> void:
 	_stars_l.visible = own
 	_spare_btn.visible = false   # (shown by the clean page at red 5 with ten spare shards)
 	_unlock_btn.visible = not own
+	_recruit_btn.set_meta("hero", id)
+	_recruit_btn.visible = not own and not Heroes.gift_locked(data, id) and not Heroes.can_afford(data, id)   # (beacons are where his shards come from; the gift hero comes free with the first boss)
 	_crystal_btn.visible = false   # (heroes unlock by shards only since build step 4: no crystal price)
 	if own:
 		var lv := Heroes.level(hero, id)
