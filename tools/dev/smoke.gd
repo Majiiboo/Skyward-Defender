@@ -91,6 +91,7 @@ func _initialize() -> void:
 	_check_sentinel()
 	_check_brains()
 	_check_styles()
+	_check_spotters()
 	_check_etrials()
 	_check_mods()
 	_check_menu_pass()
@@ -896,6 +897,243 @@ func _check_fire_rule() -> void:
 	var src := FileAccess.get_file_as_string("res://battle.gd")
 	_expect(src.contains("if float(e.burn_t) <= 0.0:\n\t\t\t\t_fire_out(e)") and not src.contains("burn_dps = maxf(") and not src.contains("[\"burn_dps\"] = maxf("), "every fire in the fight is lit through _ignite and put out when its time is out")
 	bn.free()
+
+# SPOTTERS AND HOMING MISSILES (battle.gd, SETTLED-2026-12-05.md section 3): the fairness floor with the real numbers,
+# the lesson on planet 1, the budget of 3 with a boss mark, the AUTO stepping out of circles and breaking a missile's
+# lock, missiles popping without hurting any bug, and a missile shot down paying like a small kill.
+func _check_spotters() -> void:
+	var B = load("res://battle.gd")
+	var dt := 1.0 / 30.0
+	var vmin := 9.0
+	for id in Heroes.ROSTER:
+		vmin = minf(vmin, float(Heroes.ROSTER[id].build.speed))
+	var v: float = float(B.AI_SPEED) * vmin
+	_expect(B.SPOT_T.size() == 6 and B.SPOT_MAX.size() == 6 and B.SPOT_SHARE.size() == 6, "spotters: a shrink time, a count and a share for each of the six planets")
+	_expect(float(B.SPOT_T[0]) >= float(B.SPOT_T[5]) and int(B.SPOT_MAX[0]) == 1 and int(B.SPOT_MAX[5]) <= int(B.SPOT_BUDGET), "spotters: slowest and alone on planet 1, never past the budget")
+	# THE FLOOR: from the middle, SPOT_REACT s late, straight out at the slowest hero's autopilot speed, on every planet
+	for pi in 6:
+		var bn = B.new()
+		bn.stage = 1 + 10 * pi
+		bn.pilot_hp = 100.0
+		bn.pilot_hp_max = 100.0
+		bn.inv_t = 0.0
+		bn.soldier_pos = Vector2(240.0, 600.0)
+		bn._spot_place(0, Vector2(240.0, 240.0))
+		var tt: float = float(bn._spots[0].T)
+		_expect(is_equal_approx(tt, float(B.SPOT_T[pi])), "spotters: planet %d shrinks in %.2f s" % [pi + 1, float(B.SPOT_T[pi])])
+		var t := 0.0
+		var past := 0.0
+		while not bn._spots.is_empty():
+			if t >= float(B.SPOT_REACT):
+				bn.soldier_pos.x += v * dt
+			if t + dt >= tt:
+				past = bn.soldier_pos.distance_to(Vector2(240.0, 600.0)) - float(B.SPOT_R)
+			bn._spots_step(dt)
+			t += dt
+		_expect(past >= float(B.SPOT_SPARE) and is_equal_approx(bn.pilot_hp, 100.0), "spotters: THE FLOOR on planet %d: %.0f px past the edge when it lands (need %.0f), unhurt (hp %.0f)" % [pi + 1, past, float(B.SPOT_SPARE), bn.pilot_hp])
+		# and one who stays put is hit, by a normal shot's size
+		bn._spot_place(0, Vector2(240.0, 240.0))
+		bn.soldier_pos = Vector2(bn._spots[0].pos)
+		for i in 60:
+			bn._spots_step(dt)
+		_expect(bn.pilot_hp < 100.0 and bn.pilot_hp >= 100.0 - float(B.GOO_DMG) * bn._enemy_hit() - 0.01, "spotters: standing in it costs one normal shot (hp %.1f)" % bn.pilot_hp)
+		bn.free()
+	# the cover rule leaves room for the most circles on a standard screen
+	var bc = B.new()
+	_expect(3.0 * PI * float(B.SPOT_R) * float(B.SPOT_R) <= float(B.SPOT_COVER) * bc._flight_area(), "spotters: three circles fit under SPOT_COVER of the flight area")
+	# who spots: none before SPOT_FROM, some of the shooters from it; launchers only on Rivet Guns from MSL_FROM
+	bc.stage = int(B.SPOT_FROM) - 1
+	var n7 := 0
+	for i in 200:
+		var e7: Dictionary = bc._make_enemy("spitter", Vector2(200.0, 100.0))
+		bc._spot_spawn(e7)
+		n7 += 1 if e7.has("spotter") else 0
+	bc.stage = int(B.SPOT_FROM)
+	var n8 := 0
+	for i in 200:
+		var e8: Dictionary = bc._make_enemy("spitter", Vector2(200.0, 100.0))
+		bc._spot_spawn(e8)
+		n8 += 1 if e8.has("spotter") else 0
+	var sc: Dictionary = bc._make_enemy("scout", Vector2(200.0, 100.0))
+	bc._spot_spawn(sc)
+	_expect(n7 == 0 and n8 > 20 and n8 < 110 and not sc.has("spotter"), "spotters: none before stage %d, a share of the shooters from it (%d of 200), never a scout" % [int(B.SPOT_FROM), n8])
+	bc.stage = int(B.MSL_FROM) - 1
+	var m13 := 0
+	for i in 100:
+		var r13: Dictionary = bc._make_enemy("rivet", Vector2(200.0, 100.0))
+		bc._spot_spawn(r13)
+		m13 += 1 if r13.has("msl") else 0
+	bc.stage = int(B.MSL_FROM)
+	var m14 := 0
+	for i in 100:
+		var r14: Dictionary = bc._make_enemy("rivet", Vector2(200.0, 100.0))
+		bc._spot_spawn(r14)
+		m14 += 1 if r14.has("msl") else 0
+	_expect(m13 == 0 and m14 > 10, "missiles: launchers on Rivet Guns from stage %d (%d of 100)" % [int(B.MSL_FROM), m14])
+	# THE LESSON: planet 1, only its late waves, one at a time, never in a wave's first moments
+	bc.stage = 8
+	bc.waves = []
+	for w in 11:
+		bc.waves.append([["spitter", 1]])
+	bc.time_alive = 100.0
+	bc._wave_born = 90.0
+	bc.wave_index = 2
+	_expect(not bc._spot_ok(), "spotters: planet 1 keeps its early waves free of circles")
+	bc.wave_index = 9
+	_expect(bc._spot_ok(), "spotters: the lesson circle in a late wave of planet 1")
+	bc._wave_born = 99.0
+	_expect(not bc._spot_ok(), "spotters: none in a wave's first %.0f s" % float(B.SPOT_CALM))
+	var sl: Dictionary = bc._make_enemy("spitter", Vector2(200.0, 250.0))
+	sl["spotter"] = true
+	_expect(bc._spot_try(sl, Vector2(200.0, 270.0)) == 2 and bc._spots.is_empty(), "spotters: a spotter holds its aim through a wave's first moments")
+	bc.wave_index = 2
+	_expect(bc._spot_try(sl, Vector2(200.0, 270.0)) == 0, "spotters: on planet 1's early waves it simply fires its ordinary shot")
+	bc.wave_index = 9
+	bc._wave_born = 90.0
+	bc._spot_place(0, Vector2(200.0, 240.0))
+	_expect(not bc._spot_ok(), "spotters: the lesson circle comes alone")
+	bc._spots.clear()
+	# THE BUDGET: 3 at once COUNTING a boss mark; a spotter holds fire while a mark is up; the boss waits when it is full
+	bc.stage = 45
+	bc.wave_index = 0
+	bc._spot_place(1, Vector2(100.0, 240.0))
+	bc._spot_place(1, Vector2(300.0, 240.0))
+	var boss: Dictionary = bc._make_enemy("hive_mother", Vector2(240.0, 150.0))
+	boss["lock"] = {"t": 0.5, "max": 1.0, "hold": 0.3, "base": false, "last": Vector2.ZERO, "vel": Vector2.ZERO, "at": Vector2(240.0, 600.0)}
+	bc.enemies.append(boss)
+	_expect(not bc._spot_ok(), "spotters: two circles and a boss mark make three: no fourth")
+	var sp: Dictionary = bc._make_enemy("lancer", Vector2(200.0, 250.0))
+	sp["spotter"] = true
+	_expect(bc._spot_try(sp, Vector2(200.0, 270.0)) == 2 and bc._spots.size() == 2, "spotters: a spotter holds fire while a boss mark is up")
+	boss.erase("lock")
+	_expect(bc._spot_try(sp, Vector2(200.0, 270.0)) == 1 and bc._spots.size() == 3, "spotters: with the mark gone, the third circle goes down")
+	_expect(bc._spot_try(sp, Vector2(200.0, 270.0)) == 0 and bc._spots.size() == 3, "spotters: three is the most; past it, the ordinary shot")
+	boss.atk_t = 0.0001
+	boss.atk_n = 0   # (her round starts with "aim")
+	bc._boss_attack(boss, dt)
+	_expect(not boss.has("lock") and int(boss.atk_n) == 0, "spotters: with three circles down a boss waits a breath before her mark")
+	bc._spots.clear()
+	_expect(bc._spot_try(sp, Vector2(200.0, 270.0)) == 2 and bc._spots.is_empty(), "spotters: while a boss waits for room for her mark, spotters hold (she is next)")
+	# circles go wherever the shots are swept away: a new stage in the same scene, the win, a boss's entrance and fall
+	var ssrc: String = FileAccess.get_file_as_string("res://battle.gd")
+	for fn in ["func _start_stage(", "func _boss_arrives(", "func _boss_enter_step(", "func _boss_defeat_step("]:
+		var a0: int = ssrc.find(fn)
+		var a1: int = ssrc.find("\nfunc ", a0 + 5)
+		_expect(a0 >= 0 and ssrc.substr(a0, a1 - a0).contains("_spots.clear()"), "spotters: %s clears the circles with the shots" % fn)
+	var won0: int = ssrc.find("# STAGE WON: what the last enemies left in the air pops")
+	_expect(won0 >= 0 and ssrc.substr(won0, 600).contains("_spots.clear()"), "spotters: the circles go when the stage is won")
+	bc._boss_attack(boss, 0.3)
+	_expect(boss.has("lock"), "spotters: and puts it down once there is room")
+	bc.enemies.clear()
+	bc.free()
+	# THE AUTOPILOT steps out of circles (sharp: no missed decisions; and as it plays, a rate)
+	var ai_miss: float = B.AI_MISS
+	var hits := [0, 0]
+	for sharp in 2:
+		B.AI_MISS = 0.0 if sharp == 0 else ai_miss
+		for trial in 30:
+			var ba = B.new()
+			ba.stage = 55
+			ba.auto_on = true
+			ba.pilot_hp = 100.0
+			ba.pilot_hp_max = 100.0
+			ba.inv_t = 0.0
+			ba.soldier_pos = Vector2(120.0 + 8.0 * trial, 600.0)
+			ba._ai_t = float(trial % 5) * 0.05
+			ba._spot_place(1, Vector2(240.0, 240.0))
+			for i in 60:
+				ba._auto_pilot(dt)
+				ba._spots_step(dt)
+				ba.time_alive += dt
+			if ba.pilot_hp < 100.0:
+				hits[sharp] += 1
+			ba.free()
+	B.AI_MISS = ai_miss
+	_expect(hits[0] == 0, "AUTO: steps out of a quickest-shrink circle every time when it misses no decision (%d of 30 hit)" % hits[0])
+	_expect(hits[1] <= 8, "AUTO: as it plays (misses %.0f%% of its decisions), hit by at most 8 circles of 30 (%d)" % [ai_miss * 100.0, hits[1]])
+	print("spotters: AUTO as it plays was hit by %d of 30 quickest-shrink circles" % hits[1])
+	# THE AUTOPILOT breaks a missile's lock (sharp; and as it plays, a rate)
+	var mh := [0, 0]
+	for sharp in 2:
+		B.AI_MISS = 0.0 if sharp == 0 else ai_miss
+		for trial in 20:
+			var bm = B.new()
+			bm.stage = 15
+			bm.auto_on = true
+			bm.pilot_hp = 100.0
+			bm.pilot_hp_max = 100.0
+			bm.inv_t = 0.0
+			bm.soldier_pos = Vector2(140.0 + 10.0 * trial, 620.0)
+			bm._ai_t = float(trial % 5) * 0.05
+			bm._msl_launch(Vector2(100.0 + 14.0 * trial, 250.0))
+			var steps := 0
+			while not bm.enemy_bullets.is_empty() and steps < 200:
+				bm._auto_pilot(dt)
+				bm._update_bullets(dt)
+				bm.time_alive += dt
+				steps += 1
+			if bm.pilot_hp < 100.0:
+				mh[sharp] += 1
+			bm.free()
+	B.AI_MISS = ai_miss
+	_expect(mh[0] <= 2, "AUTO: breaks a missile's lock by sliding hard (%d of 20 hit with no missed decision)" % mh[0])
+	print("missiles: AUTO as it plays was hit by %d of 20 missiles launched at it (no other threat)" % mh[1])
+	# MISSILES pop harmlessly when the fuel ends: no bug hurt, the hero out of reach unhurt
+	var bp = B.new()
+	bp.stage = 15
+	bp.pilot_hp = 100.0
+	bp.pilot_hp_max = 100.0
+	bp.inv_t = 0.0
+	bp.soldier_pos = Vector2(240.0, 1000.0)   # (out of its reach: it runs dry on the way)
+	var bugs: Array = []
+	for i in 4:
+		var bg: Dictionary = bp._make_enemy("mite", Vector2(220.0 + 15.0 * i, 200.0 + 90.0 * i))
+		bg.hp = 50.0
+		bg.hp_max = 50.0
+		bp.enemies.append(bg)
+		bugs.append(bg)
+	bp._msl_launch(Vector2(240.0, 120.0))
+	var fr := 0
+	var tumbled := false
+	while not bp.enemy_bullets.is_empty() and fr < 400:
+		bp._update_bullets(dt)
+		if not bp.enemy_bullets.is_empty() and float(bp.enemy_bullets[0].fuel) <= 0.0:
+			tumbled = true
+		fr += 1
+	var all_whole := true
+	for bg in bugs:
+		all_whole = all_whole and is_equal_approx(float(bg.hp), 50.0)
+	_expect(tumbled and bp.enemy_bullets.is_empty() and int(bp._ways_n.get("msl_popped", 0)) == 1, "missiles: out of fuel it tumbles and pops (%d frames)" % fr)
+	_expect(all_whole and is_equal_approx(bp.pilot_hp, 100.0), "missiles: its pop hurts no bug and not him")
+	# a tumbling one cannot hurt him
+	bp._msl_launch(Vector2(240.0, 300.0))
+	bp.enemy_bullets[0].fuel = -0.1
+	bp.soldier_pos = Vector2(bp.enemy_bullets[0].pos)
+	_expect(not bp._eb_hit(bp.enemy_bullets[0]), "missiles: a tumbling missile is harmless")
+	bp.enemy_bullets.clear()
+	# a live one on him: one normal shot
+	bp.soldier_pos = Vector2(240.0, 600.0)
+	bp._msl_launch(Vector2(240.0, 560.0))
+	for i in 10:
+		bp._update_bullets(dt)
+	_expect(bp.pilot_hp < 100.0 and bp.pilot_hp >= 100.0 - float(B.GOO_DMG) * bp._enemy_hit() - 0.01, "missiles: a hit is one normal shot (hp %.1f)" % bp.pilot_hp)
+	# SHOT DOWN: it pays like a small kill (a coin and points)
+	bp.enemy_bullets.clear()
+	bp.gems.clear()
+	bp.soldier_pos = Vector2(240.0, 700.0)
+	bp._msl_launch(Vector2(240.0, 300.0))
+	var mp: Vector2 = bp.enemy_bullets[0].pos
+	var s0: int = bp.score
+	bp.bullets = [{"pos": mp + Vector2(0.0, 6.0), "vel": Vector2(0.0, -1.0), "dmg": 1.0, "r": 6.0, "tid": -2, "col": "cyan", "big": false, "pierce": false, "hits": []}]
+	bp._update_bullets(dt)
+	var coins := 0
+	for g in bp.gems:
+		coins += 1 if g.get("coin", false) else 0
+	_expect(bp.enemy_bullets.is_empty() and bp.score - s0 == 25 and coins == 1 and int(bp._ways_n.get("msl_down", 0)) == 1, "missiles: shot down it pays a coin and 25 points (score +%d, coins %d)" % [bp.score - s0, coins])
+	for bg in bugs:
+		bg.clear()
+	bp.enemies.clear()
+	bp.free()
 
 # ENEMY STYLES (battle.gd, ENEMY-VARIETY-PLAN.md): every diver keeps its role ("move"), the red line is the "lock"
 # rush's alone; the Hive Stinger darts three times and reaches the dome; the Spitter's lob hurts only where it lands;

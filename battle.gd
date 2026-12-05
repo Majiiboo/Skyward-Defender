@@ -814,6 +814,8 @@ func _start_stage() -> void:
 	_ad_refreshes = 0
 	_runner_due.clear()
 	_strikes.clear()
+	_spots.clear()   # SPOTTERS: Next stage / Play again stay in the scene: a circle still closing rode into the new stage (review)
+	_spot_boss_due = -99.0
 	_crate_due = -1.0
 	_supply_pending = false
 	_supplies_taken = 0
@@ -1065,6 +1067,7 @@ func _start_wave(forced: bool = false) -> void:
 	_wave_t_max = _wave_timer_len()
 	_bc_lock = 3 if _bcards.has("target_lock") else 0
 	_rb_wave = 0   # ENEMY STYLES: REBUILD's count of Mites a wave (REB_WAVE)
+	_wave_born = time_alive   # SPOTTERS: no circle in a wave's first SPOT_CALM s
 	wave_queue.clear()
 	if wave_index > 0 and wave_index < waves.size():
 		Sfx.play("wave")
@@ -1134,6 +1137,7 @@ func _spawn(id: String, at: Vector2 = Vector2.INF) -> void:
 	if FAMILY_WAYS and not WAYS_OFF.has("hive") and id == "scout" and stage >= pick_from and not _preview and rng.randf() < pick_share:
 		e["picker"] = true   # a Hive scout that will settle on the shield and pick at it (FAMILY WAYS)
 	_brains_spawn(e, at == Vector2.INF)   # ENEMY BRAINS: a sidestepper, a shooter that leads its aim, a lone flanker
+	_spot_spawn(e)   # SPOTTERS AND HOMING MISSILES: a shooter that puts down target circles, a Rivet Gun with a launcher
 	if _bc_lock > 0 and not _is_boss_id(id) and id != "crate":   # base card (Radar): the first three of a wave are marked
 		_bc_lock -= 1
 		e["mark_t"] = 45.0
@@ -1429,6 +1433,7 @@ func _process(delta: float) -> void:
 			enemy_bullets.clear()
 			_thorn_walls.clear()
 			_strikes.clear()
+			_spots.clear()   # SPOTTERS: the circles go with the shots (review)
 			_crate_due = -1.0   # (a supply crate still due does not drop over the winning flight)
 		else:
 			_start_wave()
@@ -2120,6 +2125,295 @@ func _plate_block(b: Dictionary, delta: float) -> bool:
 				sparks.append({"pos": Vector2(e.pos) + Vector2(rng.randf_range(-_plate_half(e), _plate_half(e)), float(e.r) + 8.0), "vel": Vector2(rng.randf_range(-60.0, 60.0), rng.randf_range(20.0, 110.0)), "life": 0.45, "col": Color(0.7, 0.85, 1.0)})
 		return true
 	return false
+
+# ------------------------------------------------------------------ SPOTTERS AND HOMING MISSILES (SETTLED-2026-12-05.md section 3)
+# Settled by Luna and Claude, approved by Rudy 5 Dec with two changes: missiles do NOT blow up other bugs, and circle
+# edges MAY overlap ("they come at random; the skill is dodging in time"). Read REVIEW-spotters-missiles.md.
+# SPOTTERS: some of each family's shooters ("hover"), in place of an aimed shot at him, put a TARGET CIRCLE on the
+#   ground where he IS at that moment (it never follows him). One grammar for every family: the target ring appears,
+#   a closing ring shrinks onto it, and when the two meet the hit lands inside: a normal shot's size (GOO_DMG), never a
+#   harder hit. Only the skin differs (SPOT_COLS): the Hive a green splat-ring (its mortar), the Scrap a red crosshair
+#   (its artillery), the others a notched ring in their colour.
+#   Ramp: the first comes alone, at the slowest shrink, in the last SPOT_LESSON_WAVES waves of a planet-1 stage from
+#   SPOT_FROM (a lesson with no words); then up to SPOT_MAX at once by planet, shrinking in SPOT_T by planet. A spotter
+#   is a share of a family's shooters (SPOT_SHARE by planet, rolled when it is made, like the brains' AIM_SHARE): each
+#   family has ONE shooter (Spitter, Rivet Gun, Spitfire, Lancer, Arc Caster, Gunner), so every family gets it at once.
+#   Fairness: edges may overlap, but the circles never cover more than SPOT_COVER of his flight area; none in the first
+#   SPOT_CALM s of a wave (a spotter holds its aim through them); at most SPOT_BUDGET at once COUNTING a boss's marks (a boss waits a breath when it is full),
+#   and a spotter holds fire while a boss mark is up. A spotter that may not place its circle fires its ordinary shot.
+#   THE FLOOR (smoke-checked with these numbers): from the middle of a circle, SPOT_REACT s late, flying straight out
+#   at the slowest hero's autopilot speed, he is SPOT_SPARE px or more past the edge when it lands, on every planet.
+# HOMING MISSILES (the Scrap first, from MSL_FROM): a share of Rivet Guns carry a launcher (MSL_SHARE). Their shot at
+#   him (not the dome's) is then one missile: a flash at the launcher, it turns slowly toward him (MSL_TURN), short fuel
+#   (MSL_FUEL); with the fuel gone it tumbles (MSL_TUMBLE) and pops harmlessly. It never hurts a bug. It can be shot
+#   down and pays like a small kill (one coin and 25 points with the 10 a shot-down shot gives). Its hit is a normal
+#   shot's (GOO_DMG). At most MSL_MAX in the air; past that the gun fires its burst. Drawn with Luna's own Dart pieces,
+#   small (enemies/scrap/dart_body + dart_flame): a little Dart.
+# AUTO: the circles are marks to step out of (_spot_threat, read by the autopilot and the test player of balance_sim);
+#   a missile is in the list of shots a little bigger (MSL_AI_OFF), so he slides hard out of its way, and it cannot
+#   turn as fast as he slides (that breaks the lock); a tumbling one is left out.
+# No text anywhere: the rings, the flash and the motion are the whole warning. Simulator: SIM_SPOTS=0 / SIM_MISSILES=0.
+static var SPOTS: bool = OS.get_environment("SIM_SPOTS") != "0"
+static var MISSILES: bool = OS.get_environment("SIM_MISSILES") != "0"
+const SPOT_FROM := 8                 # the first stage with circles (planet 1, its late waves only)
+const SPOT_LESSON_WAVES := 3         # planet 1: only in the last this many waves of a stage
+const SPOT_SHARE := [0.45, 0.3, 0.3, 0.35, 0.35, 0.4]   # of a family's shooters, by planet (0 = planet 1: a little more, so the late-wave lesson comes)
+const SPOT_MAX := [1, 1, 2, 2, 3, 3]                    # circles at once, by planet
+const SPOT_T := [1.2, 1.1, 1.0, 0.95, 0.9, 0.9]         # s from the circle's start to the hit, by planet
+const SPOT_R := 36.0                 # the target ring (the hit lands inside it)
+const SPOT_OPEN := 2.3               # the closing ring starts this many times wider
+const SPOT_BUDGET := 3               # circles and boss marks at once, at most
+const SPOT_CALM := 2.0               # s at a wave's start with no circle (a spotter holds its aim through them)
+const SPOT_COVER := 0.05             # the most of his flight area the circles may cover at once
+const SPOT_REACT := 0.4              # the floor: s before he starts to move
+const SPOT_SPARE := 40.0             # the floor: px past the edge he must be when it lands
+const SPOT_HOLD := 0.3               # s a spotter waits before trying again while a boss mark is up (under SPIT_WARN: it stays drawn as about to fire, no new telegraph sound)
+const SPOT_COLS := [Color(0.55, 1.0, 0.4), Color(1.0, 0.3, 0.24), Color(1.0, 0.6, 0.2), Color(0.8, 0.52, 1.0), Color(1.0, 0.9, 0.35), Color(1.0, 0.32, 0.62)]
+const MSL_FROM := 14                 # the Scrap planet's 4th stage (the Rivet Gun comes at 12, the Dart at 14)
+const MSL_SHARE := 0.35              # of Rivet Guns
+const MSL_MAX := 2
+const MSL_V := 185.0                 # px a second (he slides at 336-525)
+const MSL_TURN := 1.5                # radians a second it can turn
+const MSL_FUEL := 2.4
+const MSL_TUMBLE := 0.45
+const MSL_LEN := 32.0                # on screen, long side (24 read too small in the captures)
+const MSL_AI_OFF := 6.0
+var _spots: Array = []               # {pos, t, T, fam, from, ph}
+var _wave_born := -99.0              # time_alive when this wave started (SPOT_CALM)
+var _msl_tex: Array = []             # [body, flame] of Luna's Dart, or empty
+var _spot_boss_due := -99.0          # time_alive until which a boss waits for room for her mark: spotters hold meanwhile (review: a steady stream of circles could keep her aimed attack waiting)
+
+func _spot_pi() -> int:
+	return clampi(StageData.area_index(_cstage()), 0, SPOT_T.size() - 1)
+
+# a bug has just been made (_spawn): a spotter, or a Rivet Gun with a launcher?
+func _spot_spawn(e: Dictionary) -> void:
+	var id := String(e.type)
+	if _preview or not StageData.ENEMIES.has(id) or StageData.is_boss(id) or String(StageData.ENEMIES[id].move) != "hover":
+		return
+	var cs: int = _cstage()
+	if MISSILES and id == "rivet" and cs >= MSL_FROM and rng.randf() < MSL_SHARE:
+		e["msl"] = true
+		_ways_count("launchers")
+		return
+	if SPOTS and cs >= SPOT_FROM and rng.randf() < float(SPOT_SHARE[_spot_pi()]):
+		e["spotter"] = true
+		_ways_count("spotters")
+
+# boss marks up right now (aimed at him or at the dome)
+func _boss_marks_live() -> int:
+	var n := 0
+	for e in enemies:
+		if e.has("lock"):
+			n += 1
+	return n
+
+func _flight_area() -> float:
+	return (FIELD_W - 48.0) * maxf(BASE_Y - 40.0 - 110.0, 1.0)
+
+# may a spotter put a circle down now?
+func _spot_ok() -> bool:
+	if time_alive - _wave_born < SPOT_CALM:
+		return false
+	var pi := _spot_pi()
+	if pi == 0 and wave_index < waves.size() - SPOT_LESSON_WAVES:
+		return false   # planet 1: only its late waves (the lesson)
+	if _spots.size() >= int(SPOT_MAX[pi]) or _spots.size() + _boss_marks_live() >= SPOT_BUDGET:
+		return false
+	return float(_spots.size() + 1) * PI * SPOT_R * SPOT_R <= SPOT_COVER * _flight_area()
+
+# a wave's first moments: a spotter waits them out (it holds its aim) where circles may come at all
+func _spot_calm() -> bool:
+	if time_alive - _wave_born >= SPOT_CALM:
+		return false
+	return _spot_pi() > 0 or wave_index >= waves.size() - SPOT_LESSON_WAVES
+
+# a shooter's shot at him: 1 = a circle or a missile went out in its place, 2 = it holds fire (a boss mark is up, or
+# a wave's first moments), 0 = it fires its ordinary shot
+func _spot_try(e: Dictionary, mouth: Vector2) -> int:
+	if e.has("msl"):
+		if _msl_live() < MSL_MAX:
+			_msl_launch(mouth)
+			return 1
+		return 0
+	if not e.has("spotter"):
+		return 0
+	if _boss_marks_live() > 0 or time_alive < _spot_boss_due or _spot_calm():
+		return 2
+	if not _spot_ok():
+		return 0
+	_spot_place(_fam(e), mouth)
+	return 1
+
+func _spot_place(fam: int, from: Vector2) -> void:
+	var at := Vector2(clampf(soldier_pos.x, 24.0, FIELD_W - 24.0), soldier_pos.y)
+	_spots.append({"pos": at, "t": 0.0, "T": float(SPOT_T[_spot_pi()]), "fam": clampi(fam, 0, SPOT_COLS.size() - 1), "from": from, "ph": rng.randf() * TAU})
+	_ways_count("spots")
+	Sfx.play("spit", 1.5)
+
+# once a frame: the circles close; when one has closed its hit lands inside it
+func _spots_step(delta: float) -> void:
+	if _spots.is_empty():
+		return
+	var live: Array = []
+	for s in _spots:
+		s.t = float(s.t) + delta
+		if float(s.t) < float(s.T):
+			live.append(s)
+			continue
+		var at: Vector2 = s.pos
+		_burst(at, SPOT_R * 0.6, SPOT_COLS[int(s.fam)], 8)
+		if at.distance_to(soldier_pos) < SPOT_R:
+			if inv_t <= 0.0:
+				stat_hit_bullet += 1
+			if _hurt_pilot(GOO_DMG):
+				_ways_count("spot_hits")
+	_spots = live
+
+# a circle as a threat to him at p, k decision steps (0.05 s each) from now (as a lob's landing: only the step nearest
+# its hit counts, and one past the 0.7 s he looks ahead counts at his last step). Inside it and a little margin: not
+# safe. (Read by the autopilot and the test player of balance_sim alike.)
+func _spot_threat(p: Vector2, k: int) -> float:
+	var worst := 9999.0
+	for s in _spots:
+		var land_in: float = float(s.T) - float(s.t)
+		if k != mini(roundi(land_in / 0.05), 14):
+			continue
+		worst = minf(worst, p.distance_to(s.pos) - SPOT_R - 6.0 + 24.0)
+	return worst
+
+# the circles, on the ground (drawn before the hero, as the lobs' shadows): the target ring in its family's skin,
+# the closing ring, a thin line back to the spotter for a blink. "Remove animations": no turning ticks, no wobble
+# (the closing ring is the warning itself, so it stays)
+func _draw_spots() -> void:
+	var mo := UIKit.mo()
+	var still: bool = mo != null and mo.reduced
+	for s in _spots:
+		var u: float = clampf(float(s.t) / maxf(float(s.T), 0.01), 0.0, 1.0)
+		var at: Vector2 = s.pos
+		var fam: int = int(s.fam)
+		var col: Color = SPOT_COLS[fam]
+		var a: float = smoothstep(0.0, 0.1, float(s.t))
+		var hot: Color = col.lerp(Color.WHITE, smoothstep(0.75, 1.0, u) * 0.6)
+		if float(s.t) < 0.22:   # where it came from: a thin line from the spotter, for a blink
+			draw_line(Vector2(s.from), at, Color(col, 0.35 * (1.0 - float(s.t) / 0.22)), 1.0, true)
+		Backdrop.dot(self, at, SPOT_R, Color(col.darkened(0.55), (0.1 + 0.22 * u) * a))
+		var spin: float = 0.0 if still else float(s.t) * 0.8
+		match fam:
+			0:   # the Hive's mortar: a splat-ring, blobs of goo round the edge
+				draw_arc(at, SPOT_R, 0.0, TAU, 40, Color(hot, 0.75 * a), 2.0, true)
+				for i in 9:
+					var ang: float = float(s.ph) + TAU * i / 9.0
+					var wob: float = 0.0 if still else sin(float(s.t) * 9.0 + i) * 1.2
+					Backdrop.dot(self, at + Vector2(cos(ang), sin(ang)) * (SPOT_R + 1.5 * sin(i * 2.3)), 3.2 + (i % 3) * 0.9 + wob, Color(hot, 0.7 * a))
+			1:   # the Scrap's artillery: a crosshair
+				draw_arc(at, SPOT_R, 0.0, TAU, 40, Color(hot, 0.8 * a), 1.8, true)
+				for i in 4:
+					var d := Vector2.RIGHT.rotated(i * PI * 0.5)
+					draw_line(at + d * (SPOT_R - 9.0), at + d * (SPOT_R + 7.0), Color(hot, 0.9 * a), 2.0, true)
+					draw_line(at + d * 4.0, at + d * 10.0, Color(hot, 0.7 * a), 1.4, true)
+			_:   # the others: a ring with six notches, turning slowly
+				draw_arc(at, SPOT_R, 0.0, TAU, 40, Color(hot, 0.75 * a), 1.8, true)
+				for i in 6:
+					var d2 := Vector2.RIGHT.rotated(spin + i * TAU / 6.0)
+					draw_line(at + d2 * (SPOT_R - 6.0), at + d2 * (SPOT_R + 3.0), Color(hot, 0.85 * a), 2.0, true)
+		draw_arc(at, lerpf(SPOT_R * SPOT_OPEN, SPOT_R, u), 0.0, TAU, 48, Color(hot, (0.3 + 0.6 * u) * a), 1.6 + 1.4 * u, true)   # the closing ring
+
+# --- the homing missiles
+func _msl_live() -> int:
+	var n := 0
+	for b in enemy_bullets:
+		if String(b.get("kind", "")) == "msl":
+			n += 1
+	return n
+
+func _msl_launch(mouth: Vector2) -> void:
+	var dir: Vector2 = (soldier_pos - mouth).normalized()
+	enemy_bullets.append({"pos": mouth + dir * 6.0, "vel": dir * MSL_V, "kind": "msl", "fuel": MSL_FUEL, "ph": rng.randf() * TAU, "nobase": true})
+	_fx_add("impact", mouth, 30.0, 0.28, rng.randf() * TAU, 1.7, Color(1.0, 0.72, 0.35))   # the launch flash
+	for k in 6:
+		sparks.append({"pos": mouth, "vel": dir.rotated(rng.randf_range(-1.2, 1.2)) * rng.randf_range(40.0, 110.0), "life": 0.3, "col": Color(1.0, 0.7, 0.3)})
+	Sfx.play("spit", 0.65)
+	_ways_count("missiles")
+
+# one frame of a missile, before it moves: it turns toward him while it has fuel, then tumbles and pops. false = gone
+func _msl_step(b: Dictionary, delta: float) -> bool:
+	if float(b.pos.x) < -400.0:
+		return false   # taken by the Guard drone
+	var fuel: float = float(b.fuel) - delta
+	b.fuel = fuel
+	if fuel > 0.0:
+		var cur: float = Vector2(b.vel).angle()
+		var turn: float = clampf(angle_difference(cur, (soldier_pos - Vector2(b.pos)).angle()), -MSL_TURN * delta, MSL_TURN * delta)
+		b.vel = Vector2.RIGHT.rotated(cur + turn) * MSL_V
+		return true
+	b.vel = Vector2(b.vel) * exp(-3.5 * delta) + Vector2(0.0, 40.0 * delta)   # out of fuel: it tumbles, slowing
+	if fuel <= -MSL_TUMBLE:
+		_burst(b.pos, 9.0, Color(1.0, 0.62, 0.3), 6)   # and pops: harmless, to him and to every bug
+		_ways_count("msl_popped")
+		return false
+	return true
+
+# shot down: it pays like a small kill (the 10 points every shot-down shot gives, 15 more, and one coin)
+func _msl_down(b: Dictionary) -> void:
+	score += 15
+	gems.append({"pos": Vector2(b.pos), "tier": 0, "coin": true, "life": 16.0, "value": _streak_mult() / (_crowd(CROWD) * _heat_n()),
+		"vel": Vector2(rng.randf_range(-40.0, 40.0), rng.randf_range(-70.0, -30.0))})
+	_burst(b.pos, 10.0, Color(1.0, 0.7, 0.3), 6)
+	_ways_count("msl_down")
+
+func _msl_draw(c: CanvasItem, b: Dictionary) -> void:
+	if _msl_tex.is_empty() and ResourceLoader.exists("res://enemies/scrap/dart_body.png"):
+		_msl_tex = [load("res://enemies/scrap/dart_body.png"), load("res://enemies/scrap/dart_flame.png") if ResourceLoader.exists("res://enemies/scrap/dart_flame.png") else null]
+	var fueled: bool = float(b.fuel) > 0.0
+	var ang: float = Vector2(b.vel).angle() + PI * 0.5   # (her Dart points UP, nose first)
+	var mo := UIKit.mo()
+	if not fueled and not (mo != null and mo.reduced):
+		ang += -float(b.fuel) * 14.0   # tumbling
+	Backdrop.dot(c, b.pos, 9.0, Color(1.0, 0.55, 0.25, 0.22 if fueled else 0.08))   # a warm glow so it reads against the dark sky
+	c.draw_set_transform(b.pos, ang, Vector2.ONE)
+	if _msl_tex.is_empty():
+		c.draw_rect(Rect2(-3.0, -MSL_LEN * 0.5, 6.0, MSL_LEN), Color(0.85, 0.45, 0.25))
+		Backdrop.dot(c, Vector2(0.0, -MSL_LEN * 0.5), 3.0, Color(1.0, 0.3, 0.25))
+	else:
+		var bt: Texture2D = _msl_tex[0]
+		var bw: float = MSL_LEN * bt.get_width() / bt.get_height()
+		if fueled and _msl_tex[1] != null:   # the flame under it, flickering
+			var ft: Texture2D = _msl_tex[1]
+			var fl: float = MSL_LEN * (0.7 + 0.12 * sin(time_alive * 30.0 + float(b.ph)))
+			var fw: float = fl * ft.get_width() / ft.get_height()
+			c.draw_texture_rect(ft, Rect2(-fw * 0.5, MSL_LEN * 0.32, fw, fl), false)
+		c.draw_texture_rect(bt, Rect2(-bw * 0.5, -MSL_LEN * 0.5, bw, MSL_LEN), false, Color(1.0, 0.92, 0.88) if fueled else Color(0.75, 0.7, 0.68))
+	c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+# captures: CAP_CALL="_dbg_spots|two" (two circles mid-shrink), "|lesson" (the planet-1 lesson circle), "|missile"
+func _dbg_spots(which: String) -> void:
+	wave_spawn_t = 99.0
+	enemies.clear()
+	enemy_bullets.clear()
+	_spots.clear()
+	soldier_pos = Vector2(240.0, BASE_Y - 220.0)
+	match which:
+		"lesson":
+			_spot_place(0, Vector2(150.0, FIELD_H * 0.3))
+			_spots[0].t = 0.45
+		"two":
+			_spot_place(1, Vector2(120.0, FIELD_H * 0.3))
+			_spots[0].pos = Vector2(170.0, BASE_Y - 230.0)
+			_spots[0].t = 0.55
+			_spot_place(3, Vector2(360.0, FIELD_H * 0.3))
+			_spots[1].pos = Vector2(300.0, BASE_Y - 200.0)
+			_spots[1].t = 0.2
+		"missile":
+			for i in 2:
+				var r := _make_enemy("rivet", Vector2(130.0 + 220.0 * i, FIELD_H * 0.3))
+				r.erase("variant")
+				r.hp_max = 9999.0
+				r.hp = 9999.0
+				r.t = 10.0
+				r.fire_t = 0.5 + 0.5 * i   # (they fire for real: the launch flash, then the missile)
+				r["msl"] = true
+				enemies.append(r)
 
 # ------------------------------------------------------------------ ENEMY STYLES (ENEMY-VARIETY-PLAN.md)
 # Rudy 2026-12-04: "the bugs and salvage enemies have similar minds and are just copies of each other with different
@@ -3289,7 +3583,9 @@ func _ai_threat(p0: Vector2, target_x: float) -> float:
 				_ai_lob_at.append(eb.to)
 				_ai_lob_in.append(float(eb.lT) - float(eb.lt))
 				continue
-			var wide := CRES_W * 0.5 if String(eb.get("kind", "")) == "crescent" else 0.0   # the Monolith's crescent is a wide bar, not a point (it flew into it)
+			if String(eb.get("kind", "")) == "msl" and float(eb.get("fuel", 0.0)) <= 0.0:
+				continue   # HOMING MISSILES: a tumbling one is harmless
+			var wide := CRES_W * 0.5 if String(eb.get("kind", "")) == "crescent" else (MSL_AI_OFF if String(eb.get("kind", "")) == "msl" else 0.0)   # the Monolith's crescent is a wide bar, not a point (it flew into it); a missile turns after him: give it room
 			_ai_p.append(eb.pos)
 			_ai_v.append(eb.vel)
 			_ai_o.append(wide)
@@ -3313,6 +3609,7 @@ func _ai_threat(p0: Vector2, target_x: float) -> float:
 				worst = minf(worst, p.distance_to(s.pos) - STRIKE_R + 24.0)
 		worst = minf(worst, _ways_threat(p, 0.05 * k))   # FAMILY WAYS: a Nimbus about to strike
 		worst = minf(worst, _thorn_threat(p, 0.05 * k))   # a Thornwing's wall of poison: be in its gap
+		worst = minf(worst, _spot_threat(p, k))   # SPOTTERS: a target circle about to land
 		for m in _ai_marks:
 			worst = minf(worst, p.distance_to(m) - BOSS_MARK_R)
 		for j in _ai_lob_at.size():   # ENEMY STYLES: a lob about to land on its shadow
@@ -3986,10 +4283,14 @@ func _update_bullets(delta: float) -> void:
 	bullets = live
 	var live_eb: Array = []
 	for b in enemy_bullets:
+		var msl: bool = String(b.get("kind", "")) == "msl"
+		if msl and not _msl_step(b, delta):
+			continue   # HOMING MISSILES: out of fuel, it has tumbled and popped (harmless)
 		b.pos += b.vel * delta
 		var shot_down := false
+		var hittable: bool = not b.get("boss", false) and not (msl and float(b.fuel) <= 0.0)   # (a tumbling missile is spent: nothing to shoot)
 		for pb in bullets:
-			if not b.get("boss", false) and pb.pos.distance_to(b.pos) < 14.0:   # a boss's shots cannot be shot down: move
+			if hittable and pb.pos.distance_to(b.pos) < 14.0:   # a boss's shots cannot be shot down: move
 				shot_down = true
 				# Mirror Shell (talent card): the shot is thrown back up the way it came, as a bolt of
 				# ours; overcharged, our bolt flies on instead of being spent
@@ -4005,12 +4306,14 @@ func _update_bullets(delta: float) -> void:
 			_burst_gone(b)   # ENEMY STYLES: one rivet of a burst shot down = the whole burst, as one rivet was before
 			_burst(b.pos, 5.0, Color(1.0, 0.6, 0.9), 4)
 			score += 10
+			if msl:
+				_msl_down(b)   # HOMING MISSILES: it pays like a small kill
 			continue
 		if String(b.get("kind", "")) == "lob":   # ENEMY STYLES: a Spitter's lob is harmless in the air and lands on its shadow
 			if _lob_step(b, delta):
 				live_eb.append(b)
 			continue
-		var at_him: bool = b.get("boss", false) and not b.get("base", false)   # a boss shot aimed at the HERO (only a volley she aimed at the base hurts it)
+		var at_him: bool = (b.get("boss", false) and not b.get("base", false)) or msl   # a boss shot aimed at the HERO (only a volley she aimed at the base hurts it); a missile chases him to the dome
 		if Backdrop.inside_field(Vector2(FIELD_W / 2, BASE_Y), DOME_RX, DOME_RY, b.pos) and (not at_him or b.pos.y > soldier_pos.y + 16.0):   # (a hero sitting low on the dome is still in its way)
 			if not b.get("nobase", false) and not at_him:   # a shot aimed at the hero (the Wrecker's rivets, a boss's fan, even once she is dead) dies on the field harmlessly
 				if shield > 0.0 and _pulse_live <= 0.0:
@@ -4042,6 +4345,7 @@ func _update_bullets(delta: float) -> void:
 
 func _update_enemies(delta: float) -> void:
 	_update_poison(delta)
+	_spots_step(delta)   # SPOTTERS: the circles close and land
 	_escort_tick(delta)   # BOSS ESCORTS: a group due?
 	var live: Array = []
 	var centre := Vector2(FIELD_W / 2, BASE_Y)
@@ -4170,7 +4474,13 @@ func _update_enemies(delta: float) -> void:
 					if e.has("aim_lead") and e.shots % 3 != 0:
 						_ways_count("b_aimed")
 					var dir: Vector2 = (aim_at - mouth).normalized()
-					if shot == "goo" and _fire_style(def) == "lob":   # ENEMY STYLES: the Hive Spitter lobs its goo onto where he was (or onto the dome)
+					var sp: int = _spot_try(e, mouth) if e.shots % 3 != 0 else 0   # SPOTTERS / MISSILES: 1 = a circle or a missile in place of its shot at him, 2 = it holds fire (a boss mark is up)
+					if sp == 2:
+						e.fire_t = SPOT_HOLD
+						e.shots = int(e.shots) - 1
+					elif sp == 1:
+						pass
+					elif shot == "goo" and _fire_style(def) == "lob":   # ENEMY STYLES: the Hive Spitter lobs its goo onto where he was (or onto the dome)
 						var land: Vector2 = aim_at if e.shots % 3 != 0 else _lob_dome_spot(aim_at.x)
 						_lob(mouth, land, e.shots % 3 == 0)
 						if stage >= 25 and rng.randf() < 0.3:   # two globs, side by side
@@ -4183,7 +4493,7 @@ func _update_enemies(delta: float) -> void:
 						if stage >= 25 and rng.randf() < 0.3:
 							var d2 := dir.rotated(0.22 if rng.randf() < 0.5 else -0.22)
 							enemy_bullets.append({"pos": mouth + d2 * 4.0, "vel": d2 * shot_v, "kind": shot, "ph": rng.randf() * TAU})
-					for k in 4:
+					for k in (4 if sp != 2 else 0):
 						sparks.append({"pos": mouth, "vel": dir.rotated(rng.randf_range(-0.8, 0.8)) * rng.randf_range(30, 80), "life": 0.3, "col": Color(0.75, 0.4, 1.0)})
 			"dive":
 				# Kamikaze on the base (Rudy): flies in, stops to lock on (wings fold, a red line
@@ -7716,6 +8026,7 @@ func _draw() -> void:
 	_draw_strikes()   # the planet's hazard about to land
 	if STYLES:
 		_lob_shadows()   # ENEMY STYLES: where the Spitters' lobs will land (under the hero)
+	_draw_spots()   # SPOTTERS: the target circles on the ground (under the hero)
 	# gems
 	for g in gems:
 		var c: Color = StageData.GEM_COLORS[g.tier] if not g.get("coin", false) else Color(1.0, 0.82, 0.3)
@@ -7864,6 +8175,9 @@ func _draw_enemy_shots(c: CanvasItem) -> void:
 	for eb in enemy_bullets:
 		if eb.get("kind", "") == "lob":   # ENEMY STYLES: a Spitter's goo in an arc, over its shadow
 			_lob_draw(c, eb)
+			continue
+		if eb.get("kind", "") == "msl":   # HOMING MISSILES: a little Dart
+			_msl_draw(c, eb)
 			continue
 		if eb.get("kind", "") == "spine":   # the Thornwing's venom spine (THORNWING block)
 			_thorn_draw_spine(c, eb)
@@ -12900,6 +13214,11 @@ func _boss_attack(e: Dictionary, delta: float) -> void:
 	e.atk_n = int(e.get("atk_n", 0)) + 1
 	match kind:
 		"aim", "base":
+			if _spots.size() + _boss_marks_live() >= SPOT_BUDGET:   # SPOTTERS: at most SPOT_BUDGET circles and marks at once: she waits a breath
+				e.atk_t = 0.25
+				e.atk_n = int(e.atk_n) - 1
+				_spot_boss_due = time_alive + 0.6   # (no new circle meanwhile: she is next)
+				return
 			var at_base: bool = kind == "base"
 			var lt: float = float(BOSS_LOCK[clampi(StageData.area_index(_cstage()), 0, BOSS_LOCK.size() - 1)]) * (1.15 if mini else 1.0)
 			e.lock = {"t": lt, "max": lt, "hold": BOSS_LOCK_HOLD, "base": at_base, "last": soldier_pos, "vel": Vector2.ZERO,
@@ -13383,6 +13702,8 @@ func _eb_hit(b: Dictionary) -> bool:
 		return absf(rel.dot(d)) < 13.0 and absf(rel.dot(Vector2(-d.y, d.x))) < CRES_W * 0.5
 	if kind == "orb":
 		return b.pos.distance_to(soldier_pos) < (ORB_BIG_R if b.get("big", false) else ORB_R) + 7.0
+	if kind == "msl" and float(b.get("fuel", 0.0)) <= 0.0:
+		return false   # HOMING MISSILES: a tumbling missile is harmless
 	return b.pos.distance_to(soldier_pos) < 14.0
 
 # the Monolith's crescent: a wide thin bow of violet light, bulging the way it flies
@@ -14059,6 +14380,7 @@ func _boss_arrives(e: Dictionary) -> void:
 	enemy_bullets.clear()
 	_thorn_walls.clear()   # the Thornwing's walls go with the other shots (review fix)
 	_strikes.clear()
+	_spots.clear()   # SPOTTERS: a circle of a swept-away spotter landed during her entrance (review)
 	_strike_cd = maxf(_strike_cd, BOSS_ENTER_T + 3.0)
 	_lanes.clear()
 	for i in _runner_due.size():
@@ -14092,6 +14414,7 @@ func _boss_enter_step(e: Dictionary, delta: float) -> void:
 		_buzz(45)
 	enemy_bullets.clear()
 	_thorn_walls.clear()
+	_spots.clear()
 	wave_spawn_t = maxf(wave_spawn_t, 0.4)
 	_boss_bar_in = smoothstep(0.5, 0.7, k)
 	e.bar_fill = smoothstep(0.64, 0.96, k)
@@ -14240,6 +14563,7 @@ func _boss_defeat_step(e: Dictionary, delta: float, live: Array) -> bool:
 		e.laying = 0.0
 		enemy_bullets.clear()
 		_thorn_walls.clear()
+		_spots.clear()
 		hitstop = 0.4   # the beat
 		shake = maxf(shake, 0.7)
 		_buzz(160)
@@ -14276,6 +14600,7 @@ func _boss_defeat_step(e: Dictionary, delta: float, live: Array) -> bool:
 		_strikes.clear()
 		enemy_bullets.clear()
 		_thorn_walls.clear()
+		_spots.clear()
 		_kill(e)   # her worth, her shards, her gems and coins, her parts
 		_spawn_shards(e, def)   # twice the pieces of an ordinary kill
 		_boss_pieces(e, def)

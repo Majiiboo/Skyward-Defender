@@ -4,7 +4,8 @@ extends SceneTree
 #   cp tools/sim_override.cfg override.cfg; printf '[display]\nwindow/size/viewport_width=480\nwindow/size/viewport_height=1040\nwindow/size/mode=0\n' >> override.cfg
 #   SC_WHICH=stinger SC_STAGE=8 SC_OUT=C:/somewhere godot --path . --script res://tools/dev/styles_capture.gd --fixed-fps 30
 #   rm override.cfg
-# SC_WHICH: stinger, lob, clutch, mite, rebuild, burst, dart, queen, lancet (_dbg_styles), or sky = a real fight's sky
+# SC_WHICH: stinger, lob, clutch, mite, rebuild, burst, dart, queen, lancet (_dbg_styles), spots_two, spots_lesson,
+# spots_missile (_dbg_spots: target circles and homing missiles), or sky = a real fight's sky
 # with nothing staged (SC_STAGE=61 for the mixed sky). SC_STAGE the stage (10), SC_OUT the folder (captures_review/
 # styles), SC_FROM / SC_TO / SC_EVERY frames after the staging (0 / 90 / 6). SC_AUTO=1 keeps AUTO on (default off: the
 # hero stands still in the middle and fires straight up). The hero and the base are kept topped up; the first card
@@ -59,7 +60,9 @@ func _process(_d: float) -> bool:
 	b.pilot_hp = b.pilot_hp_max
 	if _which != "sky":
 		b.wave_spawn_t = 99.0
-		if _frames == _stage_at:
+		if _frames == _stage_at and _which.begins_with("spots_"):   # SPOTTERS AND HOMING MISSILES: spots_two, spots_lesson, spots_missile (battle.gd _dbg_spots)
+			b._dbg_spots(_which.substr(6))
+		elif _frames == _stage_at:
 			b._dbg_styles(_which)
 	var f: int = _frames - _stage_at
 	if f >= _from and f <= _to and (f - _from) % _every == 0:

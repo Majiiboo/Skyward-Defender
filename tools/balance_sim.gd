@@ -39,6 +39,8 @@ extends SceneTree
 #               it was before them. SIM_STYLES_OFF=darts,lob,missile,burst,drone,conveyor,rebuild,crane puts only
 #               those back. The "ways:" line counts stinger_stops, lobs, clutches, rebuilds, bursts, darts, and each
 #               stage's summary prints their average a run ("styles avg:").
+#   SIM_SPOTS=0 / SIM_MISSILES=0: no target circles / no homing missiles (battle.gd SPOTTERS AND HOMING MISSILES);
+#               the "ways:" line counts spotters, spots, spot_hits, launchers, missiles, msl_down, msl_popped
 #
 # Prints one line per run and a summary per stage.
 
@@ -1121,13 +1123,19 @@ func _threat_dist(p0: Vector2, target_x: float) -> float:
 			if String(eb.get("kind", "")) == "lob":   # ENEMY STYLES: a lob hurts only where it lands (its shadow ring): a mark, not a straight shot
 				worst = minf(worst, b._lob_threat(p, k, eb.to, float(eb.lT) - float(eb.lt)))
 				continue
+			if String(eb.get("kind", "")) == "msl" and float(eb.get("fuel", 0.0)) <= 0.0:
+				continue   # HOMING MISSILES: a tumbling one is harmless (a live one is a shot like any other, a little bigger)
 			var ebp: Vector2 = eb.pos + eb.vel * t
+			if String(eb.get("kind", "")) == "msl":
+				worst = minf(worst, ebp.distance_to(p) - b.MSL_AI_OFF)
+				continue
 			if String(eb.get("kind", "")) == "crescent":   # the Monolith's crescent is CRES_W wide, not a point: he flew straight into it at stage 40
 				worst = minf(worst, Vector2(maxf(absf(ebp.x - p.x) - b.CRES_W * 0.5, 0.0), ebp.y - p.y).length())
 				continue
 			worst = minf(worst, ebp.distance_to(p))
 		worst = minf(worst, b._ways_threat(p, t))   # FAMILY WAYS: a Nimbus about to strike
 		worst = minf(worst, b._thorn_threat(p, t))   # a Thornwing's wall of poison: be in its gap
+		worst = minf(worst, b._spot_threat(p, k))   # SPOTTERS: a target circle about to land
 		for m in b._boss_marks():   # a boss's target mark that has stopped following him: the shot is coming there
 			worst = minf(worst, p.distance_to(m) - b.BOSS_MARK_R)
 		for e in b.enemies:
