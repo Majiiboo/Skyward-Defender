@@ -28,6 +28,8 @@ extends SceneTree
 #               kit is the one for the trial's base stage, ranks below it already won
 #   SIM_KIT_PLUS n: the auto kit of a player n stages further on (a stronger player, dev144)
 #   SIM_ELITE_MODE=1: play the stages in Elite (dev166; no more editing this file for it)
+#   SIM_HEAT=n: play the stages at Heat n (heat.gd; the planet counted as cleared by a player whose best stage is
+#               SIM_HEAT_TOP, default 60). A stage-60 kit on planet 1: SIM_STAGES=10 SIM_KIT=auto SIM_KIT_PLUS=50
 #   SIM_WAYS=0: the enemy families lose their own habits (battle FAMILY_WAYS); each run prints a "ways:" line of how often each happened
 #   SIM_WAYS_OFF=hive,scrap,magma,crystal,plasma,sentinel: only those families lose their habit (to weigh one alone)
 #   SIM_BRAINS=0: the ENEMY BRAINS off (battle.gd: sidestep, flank, leader, aim, bearer; REVIEW-enemy-brains.md);
@@ -92,6 +94,7 @@ func _initialize() -> void:
 	if OS.get_environment("SIM_EVO_MAIN_W") != "": Cards.EVO_MAIN_W = float(OS.get_environment("SIM_EVO_MAIN_W"))
 	if OS.get_environment("SIM_EVO_SOLO") == "1": Cards.EVO_NEED_PARTNER = false
 	if OS.get_environment("SIM_SIG_SOLO") == "1": Cards.SIG_SOLO = true
+	if OS.get_environment("SIM_SIG_OLD") == "1": bs.SIGP_OLD = true   # the old flat signature (+25% damage, -15% taken) instead of each hero's own power (2026-12-04)
 	if OS.get_environment("SIM_MAIN_TOP") != "": Cards.MAIN_TOP = int(OS.get_environment("SIM_MAIN_TOP"))
 	if OS.get_environment("SIM_EVO_PARTNER_W") != "": Cards.EVO_PARTNER_W = float(OS.get_environment("SIM_EVO_PARTNER_W"))
 	if OS.get_environment("SIM_WAVE_T_EARLY") != "": bs.WAVE_T_EARLY = float(OS.get_environment("SIM_WAVE_T_EARLY"))
@@ -146,6 +149,14 @@ func _initialize() -> void:
 		Horde.HP_LATE = float(hd[1])
 		Horde.COUNT_STEP = float(hd[2])
 		Horde.LATE_FROM = int(hd[3])
+	# HORDE AND BOSS RUSH GROW WITH YOU (LONGEVITY-MAP.md item 5): the one scale and the start (horde.gd, bossrush.gd).
+	# SIM_HORDE_BEST / SIM_RUSH_BEST = a best already on the scale (a second run: it starts START_GAP under it)
+	if OS.get_environment("SIM_HORDE_SCALE") != "": Horde.SCALE_STAGE = int(OS.get_environment("SIM_HORDE_SCALE"))
+	if OS.get_environment("SIM_HORDE_START_K") != "": Horde.START_K = float(OS.get_environment("SIM_HORDE_START_K"))
+	if OS.get_environment("SIM_HORDE_GAP") != "": Horde.START_GAP = int(OS.get_environment("SIM_HORDE_GAP"))
+	if OS.get_environment("SIM_HORDE_LIFT") != "": Horde.BEST_LIFT = int(OS.get_environment("SIM_HORDE_LIFT"))
+	if OS.get_environment("SIM_RUSH_SCALE") != "": BossRush.SCALE_STAGE = int(OS.get_environment("SIM_RUSH_SCALE"))
+	if OS.get_environment("SIM_RUSH_GAP") != "": BossRush.START_GAP = int(OS.get_environment("SIM_RUSH_GAP"))
 	if OS.get_environment("SIM_STEEP") != "":
 		load("res://battle.gd").XP_STEEP = int(OS.get_environment("SIM_STEEP"))
 	var _ud := OS.get_user_data_dir().to_lower()
@@ -219,6 +230,17 @@ func _write_save(stage: int) -> void:
 		d["selected_mode"] = OS.get_environment("SIM_MODE")
 		d["stage_unlocked"] = stage + 1
 		MAX_T = float(OS.get_environment("SIM_MAXT")) if OS.get_environment("SIM_MAXT") != "" else 3600.0
+		if OS.get_environment("SIM_HORDE_BEST") != "":   # (a second Horde run: a best already on the one scale)
+			d["horde"] = {"v": Horde.V, "best": int(OS.get_environment("SIM_HORDE_BEST"))}
+		if OS.get_environment("SIM_RUSH_BEST") != "":
+			d["bossrush"] = {"v": BossRush.V, "n": int(OS.get_environment("SIM_RUSH_BEST")), "t": 600.0}
+	# SIM_HEAT=n (heat.gd): the stage at Heat n, played by a player whose best cleared stage is SIM_HEAT_TOP (60): the
+	# planet counts as cleared, steps below n as cleared, n chosen. Pair it with SIM_KIT_PLUS for a stage-60 kit on an
+	# early planet (stage 10 + SIM_KIT_PLUS=50). Heat.SIM forces the step in the fight itself.
+	if Heat.SIM >= 0:
+		var htop := int(OS.get_environment("SIM_HEAT_TOP")) if OS.get_environment("SIM_HEAT_TOP") != "" else StageData.MAX_STAGE
+		d["stage_unlocked"] = maxi(int(d.get("stage_unlocked", 1)), htop + 1)
+		d["heat"] = {str(Heat.planet_of(stage)): {"best": maxi(Heat.SIM - 1, 0), "pick": Heat.SIM}}
 	for kv in OS.get_environment("SIM_SAVE").split(",", false):   # SIM_SAVE="event_theme_test=glass_arsenal,daily_test=open_sky": extra save keys (text values)
 		d[kv.get_slice("=", 0)] = kv.get_slice("=", 1)
 	if promo >= 0:
@@ -871,9 +893,9 @@ func _step() -> bool:
 			_manual_decide()
 		# his ability: on a crowd or a boss, as soon as it is ready
 		if b._ult_t <= 0.0 and b._ability_open() and b.enemies.size() >= 5:
-			b._use_ability()
+			b._core_tap()   # (CORE TAP merge: one tap on the core fires whatever is ready)
 		if b._pulse_t <= 0.0 and b._pulse_open() and b.shield < b.shield_max * 0.6 and b.enemies.size() >= 5:
-			b._use_pulse()
+			b._core_tap()
 		b.dragging = true
 		if human_x >= 0.0:
 			b._drag_by(Vector2(clampf(human_x - b.soldier_pos.x, -SPEED * DT, SPEED * DT), 0))
@@ -1209,6 +1231,7 @@ func _finish() -> void:
 		str(r.first_heart_wave), str(r.first_base_wave), r.kills, r.lvl,
 		100.0 * r.pilot_dmg / maxf(r.pilot_dmg + r.turret_dmg, 0.001), ",".join(r.cards.slice(0, 6))])
 	print("    shield min %3.0f%%  hero health min %3.0f%%  runners caught %d, hits on the base %d, most on screen %d" % [float(r.get("min_shield", 100.0)), float(r.get("min_hp", 100.0)), b._runners_caught, r.base_hits, b.stat_peak])
+	print("    untouched: the hero lost %.1f%% of his health in all (battle _hp_lost / pilot_hp_max)" % (100.0 * float(b._hp_lost) / maxf(b.pilot_hp_max, 1.0)))   # (the third star / mission step: LONGEVITY-MAP.md item 3)
 	print("    ways: %s" % str(b._ways_n))   # FAMILY WAYS: how often each family habit happened
 	r["ways"] = Dictionary(b._ways_n).duplicate()   # (ENEMY STYLES: their counters averaged in the summary)
 	if int(b.stat_thorn.get("fans", 0)) + int(b.stat_thorn.get("walls", 0)) > 0:
@@ -1249,7 +1272,8 @@ func _finish() -> void:
 		r.evo_share[c] = [100.0 * d_own / d_all, 100.0 * d_lift / d_all, 100.0 * (d_own + d_lift) / d_since]
 	print("    damage: %s  | all %d in %ds: hero %.1f%%, drone %.1f%%, base %.1f%%%s" % [", ".join(d_bits) if not d_bits.is_empty() else "no evolution", int(d_all), int(b.time_alive),
 		100.0 * float(b._dmg_by.get("hero", 0.0)) / d_all, 100.0 * float(b._dmg_by.get("drone", 0.0)) / d_all, 100.0 * float(b._dmg_by.get("base", 0.0)) / d_all,
-		("  | the void ring gave back %d health (%.0f%% of his full health)" % [int(b._sig_fed), 100.0 * b._sig_fed / maxf(b.pilot_hp_max, 1.0)]) if b._sig_fed > 0.0 else ""])
+		(("  | the void ring gave back %d health (%.0f%% of his full health)" % [int(b._sig_fed), 100.0 * b._sig_fed / maxf(b.pilot_hp_max, 1.0)]) if b._sig_fed > 0.0 else "")
+		+ (("  | the ice shell stopped %d hits" % int(b._sigp_blocked)) if int(b._sigp_blocked) > 0 else "")])   # (Tundra's signature power, 2026-12-04)
 	r["kit"] = r_kit
 	r["built"] = b._base_slots.filter(func(sid): return String(sid) != "").size()   # buildings standing at the end
 	r["evos"] = 0

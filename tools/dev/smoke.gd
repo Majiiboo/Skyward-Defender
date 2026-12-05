@@ -130,6 +130,20 @@ func _initialize() -> void:
 	await _check_heroes_roster_and_forge_tab()   # (phone notes 4 Dec, items 5 and 7: waits for the Heroes page to build)
 	_check_research_levels()   # (levels inside nodes, RESEARCH-TREE-PLAN.md section 13, Rudy 2026-12-04)
 	_check_research_levels_review()   # (review of the levels: whole gain under every node, pips at every zoom)
+	await _check_fz_chores()   # FEWER DAILY CHORES + WEEKLY TRACK (LONGEVITY-MAP.md item 7; waits for the Store and Quests pages)
+	await _check_fz_chores_fixes()   # REVIEW OF ITEM 7 (REVIEW-fz-choresfx.md): weekend-sized goal, one packs dot, weekly in "where to find it"
+	_check_fz_promises()   # FREEZE: keep the promises (LONGEVITY-MAP.md item 3, REVIEW-fz-promises.md)
+	_check_fz_promisesfx()   # FREEZE: keep the promises, fixed after review (REVIEW-fz-promisesfx.md)
+	_check_fz_modes()   # (HORDE AND BOSS RUSH GROW WITH YOU, LONGEVITY-MAP.md item 5)
+	_check_fz_modes_fixes()   # (fixed after review: same-start time tie-break, waves fought, stage 12-19 scale, veteran cards)
+	# ---- HEAT (freeze item, heat.gd, REVIEW-fz-heat.md) ----
+	await _check_heat()
+	# ---- end HEAT ----
+	_check_fz_rotation()   # FREEZE item 4: a signature of his own, catch-up, the weekly spotlight (REVIEW-fz-rotation.md)
+	_check_fz_rotationfx()   # FREEZE item 4, fixes after review (REVIEW-fz-rotationfx.md)
+	_check_core_tap()   # CORE TAP (LONGEVITY-MAP.md, REVIEW-fz-core.md): one tap, two timers, no drag, the twin, the theme taste
+	_check_core_tap_review()   # CORE TAP review fixes (REVIEW-fz-core.md "Fixed after review")
+	_check_fz_integrated()   # FREEZE INTEGRATION (REVIEW-fz-integrated.md): the seven branches working together
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
 
@@ -388,7 +402,7 @@ func _check_sweep_modes() -> void:
 	_expect(mp._mode_pic("run") != null and mp._mode_pic("run") != mp._mode_pic("promotion"), "Modes: the Expedition and Promotion have pictures of their own")
 	mp.free()
 	var qs := FileAccess.get_file_as_string("res://quests.gd")
-	_expect(qs.contains("Rewards.small(self, at, reward") and qs.contains("Rewards.card(self, \"Daily bonus\"") and rm.contains("Rewards.card(self, \"Expedition prize\""), "quest, bonus and Expedition claims use the Rewards family")
+	_expect(qs.contains("Rewards.small(self, at, reward") and qs.contains("var head := \"Daily bonus\"") and qs.contains("Rewards.card(self, head, bonus") and rm.contains("Rewards.card(self, \"Expedition prize\""), "quest, bonus and Expedition claims use the Rewards family")
 	var qi := qs.find("func _fade_in_overlay()")
 	var qe := qs.find("\n\n", qi)   # (its body: up to the blank line after it)
 	var ti := qs.find("func _tab_hint()")
@@ -1098,7 +1112,7 @@ func _check_cooldowns() -> void:
 	# WORDING (2026-12-02): the numbers the menus show must match the fight's
 	var bw: Dictionary = (preload("res://battle.gd") as Script).get_script_constant_map()
 	_expect(is_equal_approx(Base.PULSE_WAIT, float(bw.PULSE_CD)) and is_equal_approx(Base.NOVA_WAIT, float(bw.NOVA_WAIT_K)), "words: the Core Pulse cooldown shown = battle.gd PULSE_CD / NOVA_WAIT_K")
-	_expect(String(Cards.FUSIONS.sig_rook.stats[0]).begins_with("+%d%% damage" % roundi((float(bw.SIG_DMG) - 1.0) * 100.0)), "words: a signature's damage shown = battle.gd SIG_DMG")
+	_expect(String(Cards.FUSIONS.sig_rook.stats[0]) == "A free %d s Volley every %d s" % [roundi(float(bw.SIGP_ROOK_T)), roundi(float(bw.SIGP_ROOK_EVERY))] and String(Cards.FUSIONS.sig_frost.stats[0]) == "Slowed enemies take +%d%% damage" % roundi(float(bw.SIGP_FROST_BRITTLE) * 100.0) and String(Cards.FUSIONS.sig_orbit.stats[0]) == "Every %dth shot: %sx, pierces all" % [int(bw.SIGP_ORBIT_EVERY), str(float(bw.SIGP_ORBIT_MULT))] and String(Cards.FUSIONS.sig_blaze.stats[0]) == "Every %d kills: a free Roar" % int(bw.SIGP_BLAZE_KILLS), "words: a signature's own power shown = battle.gd SIGP_* (the flat +25%% damage is gone, LONGEVITY-MAP.md 4a)")
 	_expect(String(Cards.FUSIONS.railstorm.stats[0]) == "A beam every %d s, held %.1f s" % [roundi(float(bw.BEAM_CD)), float(bw.BEAM_T)] and String(Cards.FUSIONS.storm_volley.stats[1]) == "A fan of %d bolts every %d s" % [int(bw.FAN_N), roundi(float(bw.FAN_CD))], "words: Railshot and Storm Volley numbers = battle.gd")
 	_expect(String(Cards.FUSIONS.flak_wall.stats[1]) == "A wall every %d s for %.1f s" % [roundi(float(bw.WALL_CD)), float(bw.WALL_T)] and String(Cards.FUSIONS.guardian_wing.stats[1]) == "Drone damage x%.1f" % float(bw.WM_DRONE), "words: Flak Wall and Guardian Wing numbers = battle.gd")
 	for wid in Cards.FUSIONS:
@@ -3279,9 +3293,9 @@ func _check_research() -> void:
 func _check_horde_climb() -> void:
 	var last := 0.0
 	for k in 40:
-		_expect(Horde.hp(k) > last and Horde.count(k) >= Horde.count(maxi(k - 1, 0)), "Horde wave %d is tougher than the one before" % (k + 1))
-		last = Horde.hp(k)
-	_expect(Horde.hp(39) > 40.0 and Horde.hp(9) < 4.0, "the climb is gentle for ten waves and a wall by the 40th (x%.1f at 10, x%.0f at 40)" % [Horde.hp(9), Horde.hp(39)])   # (was "by the 25th" until the 2026-12-02 modes re-check, REVIEW-modes-2.md: runs now end at waves 26-36)
+		_expect(Horde.climb(k) > last and Horde.count(k) >= Horde.count(maxi(k - 1, 0)), "Horde wave %d is tougher than the one before" % (k + 1))
+		last = Horde.climb(k)
+	_expect(Horde.climb(39) > 40.0 and Horde.climb(9) < 4.0, "the climb is gentle for ten waves and a wall by the 40th (x%.1f at 10, x%.0f at 40)" % [Horde.climb(9), Horde.climb(39)])   # (was "by the 25th" until the 2026-12-02 modes re-check, REVIEW-modes-2.md: runs now end at waves 26-36)
 	_expect(Horde.boss_at(20, 9).size() == 2 and Horde.boss_at(20, 8).is_empty(), "a boss closes every tenth wave")
 	var s := {"crystals": 0}
 	var r := Horde.finish(s, 12, 50)
@@ -3302,7 +3316,7 @@ func _check_bossrush() -> void:
 		var wv := BossRush.wave(k)
 		for spec in wv:
 			_expect(StageData.ENEMIES.has(String(spec[0])), "round %d: %s is not an enemy" % [k, String(spec[0])])
-		_expect(k == 0 or BossRush.hp(k) > BossRush.hp(k - 1), "round %d is tougher than the one before" % k)
+		_expect(k == 0 or BossRush.climb(k) > BossRush.climb(k - 1), "round %d is tougher than the one before" % k)
 	var none := BossRush.finish(s, 0, 20.0)
 	_expect(int(none.reward.coins) == 0 and not bool(none.new_best) and int(BossRush.best(s).n) == 0, "no round cleared: nothing, no record")
 	var two := BossRush.finish(s, 2, 80.0)
@@ -4079,7 +4093,7 @@ func _check_four_weapons() -> void:
 	_expect(paid == want and int(m.coins) == 1000 + want and int(Parts.read(m).get("alloy", 0)) == want_alloy, "the lost weapons pay back every coin and part (%d of %d, alloy %d of %d)" % [paid, want, int(Parts.read(m).get("alloy", 0)), want_alloy])
 	_expect(Arsenal.level(fa, "frost", "main") == 14 and Arsenal.equipped(fa, "frost") == "main" and Array(fa["frost"].owned) == ["main"] and Arsenal.level(fa, "rook", "sidearm") == 5, "the kept weapon takes the highest level he had")
 	var fit: Dictionary = Chips.read(m).fit
-	_expect(not fit.has("frost:heavy") and not fit.has("rook:twin") and Array(fit["frost:main"]) == ["frag", "cryo", ""] and Array(fit["rook:sidearm"]) == ["", "", ""] and Chips.read(m).owned.has("drill"), "chips move into free slots of the kept weapon, the rest stay owned (%s)" % str(fit))
+	_expect(not fit.has("frost:heavy") and not fit.has("rook:twin") and Array(fit["frost:main"]) == ["frag", "cryo", "", "drill"] and Array(fit["rook:sidearm"]) == ["", "", "", ""] and Chips.read(m).owned.has("drill"), "chips move into free slots of the kept weapon (the chip slot too, LONGEVITY-MAP.md 3a), the rest stay owned (%s)" % str(fit))
 	_expect(Mastery.kills(m, "frost:main") == 420 and Mastery.level(m, "frost:main") == 1 and not Dictionary(m.mastery).has("frost:heavy"), "the lost weapons kills count for the kept one")
 	_expect(bool(m.get(Arsenal.FLAG, false)) and not m.has("arsenal_old") and Arsenal.settle(m) == -1 and int(m.coins) == 1000 + want and Dictionary(m.get("weapon_refund", {})).has("coins"), "folded once only")
 	# an arsenal that came from the FIRST migration: the shared weapons levels were copied to every hero for
@@ -5553,7 +5567,7 @@ func _check_home_sweep() -> void:
 	_expect(hub_s.rail_claim("GiftsButton", fresh) and not hub_s.rail_claim("DailyButton", fresh), "Home rail: a new day shows Gifts (the daily gift waits), not Daily (no mission done)")
 	_expect(hub_s.gifts_go(fresh) == ["NavStore", "store_tab", 0], "Gifts opens the Store tab that holds the daily gift")
 	var offer := {"stage_unlocked": 2, "attend": {"day": 2, "last": today}, "stage_offer_dot": true}
-	var offer_go: Array = ["NavStore", "store_tab", 1, "offers_tab", 3] if StageOffers.on() else ["NavStore", "store_tab", 1]
+	var offer_go: Array = ["NavStore", "store_tab", 1, "offers_tab", 3] if StageOffers.on() else ["NavStore", "store_tab", 2]   # (otherwise Supplies, where the free spin is since LONGEVITY-MAP.md item 7)
 	_expect(hub_s.rail_claim("GiftsButton", offer) == StageOffers.on() and hub_s.gifts_go(offer) == offer_go, "Gifts opens Offers > Stage for a new stage offer (only while stage offers are on sale)")
 	var none := {"stage_unlocked": 2, "attend": {"day": 2, "last": today}}
 	_expect(not hub_s.rail_claim("GiftsButton", none), "Gifts hides when the Store holds nothing to claim")
@@ -5992,7 +6006,7 @@ func _check_night_round2() -> void:
 	var STORE = load("res://store.gd")
 	var gs := {"stage_unlocked": 40, "store_free": {"chest_u": int(STORE.now_s())}}
 	var gg := Goals.free_store_go(gs)
-	_expect(String(gg.get("text", "")) == "A free pack is waiting" and int((gg.go as Array)[2]) == 1 and int(gg.get("offers", -1)) == 0, "round2: a ready Daily Pack must point to Store > Offers > Daily (%s)" % str(gg))
+	_expect(String(gg.get("text", "")) == "A free pack is waiting" and int((gg.go as Array)[2]) == 2 and not gg.has("offers"), "round2: a ready Daily Pack must point to Store > Supplies (its Today section since LONGEVITY-MAP.md item 7) (%s)" % str(gg))
 	var gp := Goals.free_store_go({"stage_unlocked": 40})
 	_expect(String(gp.get("text", "")) == "A free supply pod is waiting" and int((gp.go as Array)[2]) == 0, "round2: a free pod points to the Pods tab (%s)" % str(gp))
 	# 5. a goal naming another hero opens the Heroes page on him
@@ -7528,3 +7542,810 @@ func _check_research_levels_review() -> void:
 	_expect(float(RP.PIP_R_MIN) >= 3.0 and float(RP.PIP_R) * 0.75 >= 3.5 and float(RP.PIP_R) * 0.35 < float(RP.PIP_R_MIN), "levels review: a pip at least 6 px across on the overview, 7 px at 0.75x")
 	var code := FileAccess.get_file_as_string("res://research_page.gd")
 	_expect(code.find("st != \"dark\" and r >= ") < 0, "levels review: the pips are not hidden when zoomed out")
+
+# ==== FEWER DAILY CHORES + WEEKLY TRACK (LONGEVITY-MAP.md item 7, REVIEW-fz-chores.md) ====
+# Patrol fills with two collects a day and pays the old three-collect day; the Daily Pack and the spin sit with the
+# daily sale (Supplies > Today, one red dot); the weekly track counts from any day, pays a ladder, rides the Daily dot.
+func _check_fz_chores() -> void:
+	var keep := Progress.read()
+	var dev0: bool = DevTools.on
+	DevTools.on = false
+	# --- Patrol: two collects, the same best day
+	var h := 3600.0
+	var old_best := 3.0 * (2.0 * h + 2.0 * h * 0.5)   # the old rule: three collects 4 h apart (full 2 h, half to 6 h)
+	var new_best := 2.0 * Patrol._full_speed_s(0.0, 6.0 * h)
+	_expect(Patrol.MAX_COLLECTS == 2 and absf(new_best - old_best) < 1.0, "chores: Patrol pays the old best day (%.1f h) with two collects (%.1f h)" % [old_best / h, new_best / h])
+	_expect(Patrol._full_speed_s(0.0, Patrol.CAP_S) >= 4.5 * h and Patrol.CAP_S >= 0.5 * Patrol.DAY_CAP_S, "chores: Patrol's store holds half a day; one collect pays at least the old full store")
+	var now := Time.get_unix_time_from_system()
+	var ps := {"stage_unlocked": 20, "patrol": {"stage": 19, "since": now - 6.0 * h, "stored_s": 0.0, "store": {}, "day": Patrol.today(), "day_s": 0.0, "day_claims": 0}}
+	var c1 := Patrol.claim(ps)
+	ps.patrol["since"] = float(ps.patrol.since) - 6.0 * h
+	var c2 := Patrol.claim(ps)
+	ps.patrol["since"] = float(ps.patrol.since) - 6.0 * h
+	var c3 := Patrol.claim(ps)
+	_expect(not c1.is_empty() and not c2.is_empty() and c3.is_empty() and Patrol.collects_left(Patrol.read(ps)) == 0, "chores: two Patrol collects a day, the third waits for tomorrow")
+	# --- the week turns on Monday (posmod(day, 7) == 4 is a Monday: promotion.gd)
+	var wk := Progress.week()
+	_expect(posmod(wk * 7 - 3, 7) == 4 and Progress.week_left_s() > 0 and Progress.week_left_s() <= 7 * 86400, "chores: the week starts on Monday 00:00 UTC and ends within seven days")
+	# --- the weekly track
+	_expect(Progress.weekly({"stage_unlocked": Progress.WEEKLY_FROM - 1}).is_empty(), "chores: no weekly goals before the first boss is beaten")
+	var ws := {"stage_unlocked": 12, "coins": 0, "crystals": 0, "stats": {"kills": 5000.0, "stages": 40.0}}
+	var goals := Progress.weekly(ws)
+	_expect(goals.size() == Progress.WEEKLY.size() and goals.size() >= 4 and goals.size() <= 8 and Progress.weekly_ready(ws) == 0, "chores: %d weekly goals, counted from the week's start (old kills do not count)" % goals.size())
+	ws.stats["kills"] = 5000.0 + 1000.0
+	ws.stats["stages"] = 40.0 + 12.0
+	_expect(Progress.weekly_ready(ws) == 2 and bool(Progress.attention(ws).quests_tabs[0]) and Progress.has_claimable(ws), "chores: done weekly goals light the Daily tab's dot (the same one, no new dot)")
+	_expect(Progress.attention(ws).keys().size() == Progress.attention({"stage_unlocked": 3}).keys().size() and Array(Progress.attention(ws).quests_tabs).size() == 5, "chores: no new red-dot key")
+	var paid1 := Progress.claim_weekly_in(ws, "w_kill1000")
+	var c_after1 := int(ws.coins)
+	var paid2 := Progress.claim_weekly_in(ws, "w_win12")
+	var step1: Dictionary = Progress.WEEKLY_LADDER[0].reward
+	_expect(paid1.is_empty() and paid2 == step1 and int(ws.coins) == c_after1 + int(Progress.WEEKLY[1].reward.coins) + int(step1.get("coins", 0)) and int(ws.crystals) == int(step1.get("crystals", 0)), "chores: a goal pays its reward, the second claim also pays the ladder's first step (%s)" % str(paid2))
+	_expect(Progress.claim_weekly_in(ws, "w_win12").is_empty() and Progress.weekly_claimed_n(ws) == 2 and Progress.weekly_step(2) == 1, "chores: a goal claims once")
+	ws.weekly["week"] = Progress.week() + 1   # a phone clock set back a week: nothing rolls (and pays) again
+	_expect(Progress.weekly_claimed_n(ws) == 2 and Progress.weekly(ws).size() == Progress.WEEKLY.size() and Array(ws.weekly.claimed).size() == 2, "chores: a clock set back does not reset the week")
+	ws.weekly["week"] = Progress.week() - 1   # last week's record: a new week starts from today's numbers
+	_expect(Progress.weekly_ready(ws) == 0 and Progress.weekly_claimed_n(ws) == 0, "chores: a new week starts fresh")
+	var lsum := 0
+	for lstep in Progress.WEEKLY_LADDER:
+		lsum += int(Dictionary(lstep.reward).get("crystals", 0))
+	_expect(int(Progress.WEEKLY_LADDER[-1].at) == Progress.WEEKLY.size() and lsum > 0 and lsum <= 30, "chores: the ladder's last step is every goal; %d crystals a week at most" % lsum)
+	# --- a daily claim counts toward "Finish 14 daily quests"
+	var dq := {"stage_unlocked": 12}
+	var dms := Progress.daily(dq)
+	Progress.weekly(dq)
+	var first_id := String(dms[0].def.id)
+	dq.daily.base[String(dms[0].def.stat)] = Progress.stat(dq, String(dms[0].def.stat)) - float(dms[0].def.goal)
+	Progress.write(dq)
+	var dq2 := Progress.claim_daily(first_id)
+	var wq: Dictionary = {}
+	for m in Progress.weekly(dq2):
+		if String(m.def.id) == "w_daily14":
+			wq = m
+	_expect(not wq.is_empty() and float(wq.progress) == 1.0, "chores: a daily quest claimed moves the weekly goal (%s)" % str(wq.get("progress", -1)))
+	# --- the Store: the Daily Pack and the spin under Supplies > Today, one dot there, no Daily under Offers
+	var STORE = load("res://store.gd")
+	_expect(Array(STORE.offers_shown({"stage_unlocked": 5})).is_empty() != bool(STORE.REAL_MONEY) and not Array(STORE.offers_shown({"stage_unlocked": 27})).has(0), "chores: Offers has no Daily section (and nothing at all before stage 10)")
+	var s := {"stage_unlocked": 27, "selected_stage": 26, "coins": 5000, "crystals": 500, "hints_on": false, "tips": ["calendar"],
+		"attend": {"day": 4, "last": Progress.today()}, "month": {"n": 13, "owed": []}, "store_free": {"chest_u": int(STORE.now_s()), "pack_weekly": int(STORE.now_s()), "pack_monthly": int(STORE.now_s())}}
+	_expect(bool(STORE.today_free(s)), "chores: a fresh day's free pack and spin light Supplies")
+	Progress.write(s)
+	root.set_meta("store_tab", 2)
+	var st: Control = (load("res://store.tscn") as PackedScene).instantiate()
+	root.add_child(st)
+	for i in 6:
+		await process_frame
+	var page: VBoxContainer = st.get("_page")
+	var heads: Array = []
+	for c in page.get_children():
+		if String(c.name).begins_with("Head"):
+			heads.append(String(c.name))
+	var tf := page.get_node_or_null("TodayFree")
+	_expect(not heads.is_empty() and String(heads[0]) == "HeadSale" and tf != null and tf.get_child_count() == 2 and tf.get_index() > page.get_node("HeadSale").get_index(), "chores: Supplies opens on Today: the Daily Pack and the Daily Spin (%s)" % str(heads))
+	_expect(page.find_child("SaleClock", true, false) != null and _gold_buttons(page).size() <= 1, "chores: the daily sale is in the same section; one gold thing")
+	var tabs_row: HBoxContainer = st.get("_tabs_row")
+	var sup_b := UIKit.tab_button(tabs_row, 2)
+	var off_b := UIKit.tab_button(tabs_row, 1)
+	var store_b := UIKit.tab_button(tabs_row, 0)
+	_expect(sup_b != null and sup_b.get_node_or_null("Dot") != null and (off_b == null or off_b.get_node_or_null("Dot") == null) and store_b.get_node_or_null("Dot") == null, "chores: one red dot for the day's pack and spin, on Supplies")
+	if off_b != null:
+		st.call("_prep_tab", 1, true)
+		await process_frame
+		var offers: VBoxContainer = st.get("_tab_pages")[1]
+		var daily_sub := false
+		for b in offers.find_children("*", "Button", true, false):
+			daily_sub = daily_sub or String((b as Button).text) == "Daily"
+		_expect(not daily_sub, "chores: no Daily sub-tab under Offers")
+	st.queue_free()
+	await process_frame
+	# --- Quests: Daily > Today | Week from stage 6, the ladder on Week
+	var qsv := {"stage_unlocked": 12, "hints_on": false, "stats": {"kills": 0.0}}
+	Progress.write(qsv)
+	var qp: Control = (load("res://quests.tscn") as PackedScene).instantiate()
+	root.add_child(qp)
+	for i in 3:
+		await process_frame
+	var lst: VBoxContainer = qp.get("_list")
+	_expect(lst.get_node_or_null("DailySubs") != null, "chores: the Daily tab has Today | Week sub-tabs once the week is open")
+	qp.call("_dbg_sub", "week")
+	for i in 2:
+		await process_frame
+	lst = qp.get("_list")
+	_expect(lst.find_child("WeekLadder", true, false) != null and _gold_buttons(lst).size() <= 1, "chores: Week shows the prize ladder; one gold thing at most")
+	qp.queue_free()
+	await process_frame
+	Progress.write({"stage_unlocked": 3, "hints_on": false})
+	var qp2: Control = (load("res://quests.tscn") as PackedScene).instantiate()
+	root.add_child(qp2)
+	for i in 3:
+		await process_frame
+	_expect((qp2.get("_list") as VBoxContainer).get_node_or_null("DailySubs") == null, "chores: before the week opens the Daily tab is as it was")
+	qp2.queue_free()
+	await process_frame
+	if root.has_meta("store_tab"):
+		root.remove_meta("store_tab")
+	DevTools.on = dev0
+	Progress.write(keep)
+
+# ==== FZ CHORES FIXES (review of LONGEVITY-MAP.md item 7, REVIEW-fz-choresfx.md) ====
+# 1. "Finish 14 daily quests": two days of play can finish it (a weekend player reaches the top of the ladder).
+# 2. The Store never shows two "free pack" dots: Offers waits while the day's pack or spin is on Supplies.
+# 3. "Where do I get this" points to Quests > Daily > Week for what the weekly track pays.
+# 4. The boss goal says "or mini-bosses", as it counts them.
+func _check_fz_chores_fixes() -> void:
+	var keep := Progress.read()
+	var dev0 := DevTools.on
+	DevTools.on = false
+	var dgoal := -1
+	var btext := ""
+	for m in Progress.WEEKLY:
+		if String(m.stat) == "daily_claimed":
+			dgoal = int(m.goal)
+		if String(m.stat) == "bosses_any":
+			btext = String(m.text)
+	_expect(dgoal > 0 and dgoal <= 2 * Progress.DAILY_COUNT, "chores fix: two days of daily quests can finish the weekly daily goal (%d of %d)" % [dgoal, 2 * Progress.DAILY_COUNT])
+	_expect(btext.contains("mini-boss"), "chores fix: the boss goal says it counts mini-bosses (%s)" % btext)
+	# --- dots: the weekly pack free + the day's pack free -> one dot, on Supplies; the day taken -> Offers
+	var STORE = load("res://store.gd")
+	var now := int(STORE.now_s())
+	var sv := {"stage_unlocked": 27, "store_free": {"chest_u": now, "pack_weekly": 0, "pack_monthly": now}}
+	var dots: Array = STORE.tab_dot_list(sv)
+	_expect(bool(dots[2]) and not bool(dots[1]), "chores fix: day's pack + weekly pack free: one dot, on Supplies (%s)" % str(dots))
+	sv["store_free"]["pack_daily"] = now
+	sv["spin"] = {"day": Spin.day(), "used": 1}
+	dots = STORE.tab_dot_list(sv)
+	_expect(not bool(dots[2]) and bool(dots[1]) == not Array(STORE.offers_shown(sv)).is_empty(), "chores fix: the day taken, the weekly pack's dot shows on Offers (%s)" % str(dots))
+	# --- the sources sheet: Suit Patches, Uncommon Keycards and crystals point to the week
+	for id in ["suitpatch", "key_u", "crystals"]:
+		var found := false
+		for ln in Sources.list(id):
+			var go: Dictionary = Dictionary(ln).get("go", {})
+			found = found or String(Dictionary(go.get("meta", {})).get("quests_daily", "")) == "week"
+		_expect(found, "chores fix: 'where do I get this' for %s names Quests > Daily > Week" % id)
+	# --- the link opens Daily > Week
+	Progress.write({"stage_unlocked": 12, "hints_on": false})
+	root.set_meta("quests_tab", 0)
+	root.set_meta("quests_daily", "week")
+	var qp: Control = (load("res://quests.tscn") as PackedScene).instantiate()
+	root.add_child(qp)
+	for i in 3:
+		await process_frame
+	_expect((qp.get("_list") as VBoxContainer).find_child("WeekLadder", true, false) != null, "chores fix: the Week link opens Daily > Week")
+	qp.queue_free()
+	await process_frame
+	for mk in ["quests_tab", "quests_daily"]:
+		if root.has_meta(mk):
+			root.remove_meta(mk)
+	DevTools.on = dev0
+	Progress.write(keep)
+# ==== FREEZE: KEEP THE PROMISES (LONGEVITY-MAP.md item 3, REVIEW-fz-promises.md) ====
+# (a) the round chip slot from weapon Lv.10, (b) the third star at under a tenth of health lost, (c) the Lv.95 veteran
+# edge, (d) spare shards at red 5 into beacons, (e) the Veteran look honest until its art lands
+func _check_fz_promises() -> void:
+	# (a) THE CHIP SLOT
+	_expect(not Chips.slot_open(9, Chips.CHIP_SLOT) and Chips.slot_open(Chips.CHIP_SLOT_LEVEL, Chips.CHIP_SLOT) and Chips.open_slots(10) == 2 and Chips.open_slots(30) == 4 and Chips.slots(30) == 3, "fz promises: the chip slot opens at weapon Lv.10, the three own slots as before")
+	var cs := {"stage_unlocked": 30, "coins": 0, "chips": {"owned": ["frag", "cryo"], "fit": {"rook:sidearm": ["shape2", "", ""]}}}
+	_expect(Array(Chips.fitted(cs, "rook", "sidearm", 12)) == ["shape2", "", "", ""], "fz promises: an old row of three reads with the chip slot empty")
+	_expect(Chips.can_fill(cs, "rook", "laser_pistol", 12), "fz promises: a bought chip has a place even with the shape in the first slot")
+	_expect(Chips.why_not_fit(cs, "rook", "sidearm", 12, Chips.CHIP_SLOT, "shape3") != "" and Chips.why_not_fit(cs, "rook", "sidearm", 12, Chips.CHIP_SLOT, "shape2") == "Chips only", "fz promises: the chip slot takes general chips only")
+	_expect(Chips.fit(cs, "rook", "sidearm", 12, Chips.CHIP_SLOT, "frag"), "fz promises: a chip goes into the chip slot")
+	var lv: Dictionary = Chips.live(cs, "rook", "sidearm", 12)
+	_expect(int(lv.form) == 2 and (lv.chips as Array).size() == 1 and String(lv.chips[0].id) == "frag", "fz promises: the fight reads the shape AND the chip (%s)" % str(lv))
+	_expect(Chips.why_not_fit(cs, "rook", "sidearm", 9, Chips.CHIP_SLOT, "cryo") == "Weapon Lv.10" and Array(Chips.fitted(cs, "rook", "sidearm", 9))[Chips.CHIP_SLOT] == "", "fz promises: below Lv.10 the chip slot is shut")
+	var gsrc := FileAccess.get_file_as_string("res://gear.gd")
+	_expect(gsrc.contains("for i in Chips.SLOT_COUNT:") and gsrc.contains("s.shape = \"circ\" if chip_slot else \"hex\""), "fz promises: the weapon page draws four sockets, the chip slot round")
+	# (b) THE THIRD STAR / MISSION STEP 3 / EVENT +5
+	_expect(Promotion.untouched(0.0) and Promotion.untouched(0.099) and not Promotion.untouched(Promotion.UNTOUCHED_SHARE), "fz promises: under a tenth of health lost counts as untouched")
+	_expect(Promotion.daily_steps(true, 1.0, 0.05) == 3 and Promotion.daily_steps(true, 1.0, 0.2) == 2 and Events.points_for(true, 1.0, 0.05) == 30 and Events.points_for(true, 1.0, 0.2) == 25, "fz promises: mission step 3 and the event's +5 take the share")
+	var bsrc := FileAccess.get_file_as_string("res://battle.gd")
+	_expect(bsrc.contains("(1 if Promotion.untouched(_hp_share()) else 0)") and bsrc.contains("return _hp_lost / maxf(pilot_hp_max, 1.0)") and not bsrc.contains("{\"text\": \"Take no damage\""), "fz promises: the campaign's third star reads the share")
+	# (c) THE LV.95 VETERAN EDGE
+	_expect(String(Heroes.milestone_at(95).stat) == "veteran" and String(Heroes.milestone_at(35).stat) == "twin_shot" and String(Heroes.milestone_at(100).stat) == "crit_rate", "fz promises: Lv.95 is the veteran edge, the others unchanged")
+	var vok := true
+	for hid in Heroes.ROSTER:
+		vok = vok and Chips.CHIPS.has(Heroes.veteran_chip(String(hid)))
+	_expect(vok and Heroes.milestone_at(95, "rook").text.contains("Sure Shot"), "fz promises: every hero's veteran chip is a real chip, named on his page")
+	var h95 := {"hero": {"selected": "rook", "owned": ["rook"], "levels": {"rook": 95}, "tiers": {"rook": Gates.MAX_STAR}}}
+	var h94 := {"hero": {"selected": "rook", "owned": ["rook"], "levels": {"rook": 94}, "tiers": {"rook": Gates.MAX_STAR}}}
+	_expect(float(Heroes.stats(h95).get("veteran", 0.0)) > 0.0 and float(Heroes.stats(h94).get("veteran", 0.0)) == 0.0 and float(Heroes.stats(h95).twin_shot) == 1.0, "fz promises: the fight's stats carry the veteran flag from Lv.95 (and no second twin)")
+	_expect(bsrc.contains("\t_veteran_edge(gs)") and bsrc.contains("func _veteran_edge(gs: Dictionary) -> void:"), "fz promises: the fight adds the veteran chip")
+	# (d) SPARE SHARDS
+	var top := Gates.MAX_STAR - Heroes.arrive_star("rook") + 1   # the saved ascends that put Rook at red 5
+	var sp := {"hero": {"selected": "rook", "owned": ["rook"], "levels": {"rook": 100}, "tiers": {"rook": top}, "shards": {"rook": 105}, "ability": {"rook": 1}}}
+	_expect(Beacons.spare_shards(sp, "rook") == 105 - 70 and Beacons.spare_beacons(sp, "rook") == 3, "fz promises: spare shards are his shards past red 5 less the ability upgrades still to buy (%d)" % Beacons.spare_shards(sp, "rook"))
+	var made := Beacons.turn_in(sp, "rook")
+	_expect(made == 3 and Heroes.shards(Heroes.read(sp), "rook") == 75 and Beacons.have(sp) == 3 and Beacons.turn_in(sp, "rook") == 0, "fz promises: ten spare shards make a Recruit Beacon")
+	var low := {"hero": {"selected": "rook", "owned": ["rook"], "levels": {"rook": 90}, "tiers": {"rook": top - 1}, "shards": {"rook": 500}}}
+	_expect(Beacons.spare_shards(low, "rook") == 0 and Beacons.turn_in(low, "rook") == 0, "fz promises: below red 5 no shard is spare")
+	# (e) THE VETERAN LOOK
+	var vet_art := HeroQuests.veteran_tex("rook") != null
+	_expect(vet_art == HeroQuests.veteran_ready("rook") and vet_art == Skins.available("rook", HeroQuests.VETERAN), "fz promises: the Veteran look shows only with its art")
+	var qsrc := FileAccess.get_file_as_string("res://quests.gd")
+	_expect(qsrc.contains("v.add_child(_hq_veteran(hid, at >= lad.size(), own))") and qsrc.contains("UIKit.chip(\"Coming soon\", UIKit.SOFT)"), "fz promises: the ladder card names its top reward, and says when it is not painted yet")
+
+# FREEZE item 3, FIXED AFTER REVIEW (REVIEW-fz-promisesfx.md): the five confirmed findings held in place
+func _check_fz_promisesfx() -> void:
+	# the Veteran row's art/"Yours"/Looks state needs the look in his Looks drawer (a portrait alone is not enough)
+	var vok := true
+	for hid in Heroes.ROSTER:
+		vok = vok and (HeroQuests.veteran_tex(String(hid)) == null or HeroQuests.veteran_ready(String(hid)))
+	var qsrc := FileAccess.get_file_as_string("res://quests.gd")
+	_expect(vok and qsrc.contains("HeroQuests.veteran_tex(hid) if HeroQuests.veteran_ready(hid) else null"), "fz promises fix: the Veteran row shows the look only when the Looks drawer has it")
+	# each chip once a shot: the Lv.95 Veteran edge never stacks on the same chip fitted in a slot
+	var B = load("res://battle.gd")
+	var bn = B.new()
+	bn._chips = [{"id": "over", "every": 10}, {"id": "over", "every": 15, "veteran": true}, {"id": "frag", "every": 10}, {"id": "frag", "every": 15, "veteran": true}]
+	var nb := {"sn": 30, "dmg": 10.0, "big": false, "lucky": false, "splash": 40.0, "vel": Vector2(0, -1), "hits": []}
+	bn._chip_shot(nb)
+	_expect(is_equal_approx(float(nb.dmg), 25.0) and is_equal_approx(float(nb.splash), 50.0) and (nb.chip as Array).size() == 2, "fz promises fix: Overload and Frag twice in the list apply once a shot (dmg %s, splash %s)" % [str(nb.dmg), str(nb.splash)])
+	var nb2 := {"sn": 15, "dmg": 10.0, "big": false, "lucky": false, "splash": 40.0, "vel": Vector2(0, -1), "hits": []}
+	bn._chip_shot(nb2)
+	_expect(is_equal_approx(float(nb2.dmg), 25.0), "fz promises fix: the veteran copy still fires on its own shots")
+	bn.free()
+	# the 'Untouchable' achievement says what its rule counts (3 stars), not "without taking damage"
+	var ach := ""
+	for a in Achievements.TABLE:
+		if String(a.id) == "perfect_10":
+			ach = String(a.text)
+	_expect(ach.contains("3 stars") and not ach.contains("damage"), "fz promises fix: the Untouchable achievement reads 3 stars (%s)" % ach)
+	# step 3's words come from UNTOUCHED_SHARE on every page (Mission page, its objectives, "Still open today", the stage map)
+	var pct := "%d%%" % roundi(Promotion.UNTOUCHED_SHARE * 100.0)
+	_expect(Promotion.daily_step(2) == Promotion.untouched_text() and Promotion.untouched_text().contains(pct) and Promotion.daily_step(0) == "Win", "fz promises fix: step 3 is worded from the share (%s)" % Promotion.daily_step(2))
+	var stale := false
+	for f in ["res://battle.gd", "res://modes.gd", "res://stage_map.gd"]:
+		var s := FileAccess.get_file_as_string(f)
+		stale = stale or s.contains("DAILY_STEPS[") or s.contains("\"Take no damage\"]")
+	_expect(not stale, "fz promises fix: no page reads the step words straight from DAILY_STEPS or says 'Take no damage'")
+# ==== FZ MODES: HORDE AND BOSS RUSH GROW WITH YOU (LONGEVITY-MAP.md item 5; REVIEW-fz-modes.md) ====
+func _check_fz_modes() -> void:
+	# one scale: the same wave for a stage-20 and a stage-60 player while the Hive holds the sky (waves 1-20; below stage 20 his own stage: _check_fz_modes_fixes)
+	_expect(Horde.wave(20, 3) == Horde.wave(60, 3), "fz modes: Horde wave 4 is the same for a stage-20 and a stage-60 player (%s / %s)" % [str(Horde.wave(20, 3)), str(Horde.wave(60, 3))])
+	_expect(Horde.family_at(15, 25) == 1 and Horde.family_at(15, 45) == 0 and Horde.family_at(60, 105) == 5, "fz modes: the families he has met take turns, twenty waves each")
+	var fam_ok := true
+	for spec in Horde.wave(60, 105):
+		fam_ok = fam_ok and (StageData.family_of(String(spec[0])) == 5 or StageData.is_boss(String(spec[0])))
+	_expect(fam_ok, "fz modes: Horde wave 106 of a stage-60 player is all Sentinel bugs (%s)" % str(Horde.wave(60, 105)))
+	# a start that fits the kit, a true wave number
+	_expect(Horde.start_wave({}, 15) == 0 and Horde.start_wave({}, 20) == 0, "fz modes: a stage-15 or stage-20 player starts Horde at wave 1")
+	var s60 := Horde.start_wave({}, 60)
+	_expect(s60 > 0 and s60 % Horde.MILE == 0 and Horde.climb(s60) <= Horde.START_K * StageData.hp_mult(60, false) / StageData.hp_mult(Horde.SCALE_STAGE, false), "fz modes: a stage-60 player starts further up, at a milestone (wave %d)" % (s60 + 1))
+	var hb := {"horde": {"v": Horde.V, "best": 52}}
+	_expect(Horde.start_wave(hb, 60) == 20 and Horde.start_wave({"horde": {"v": Horde.V, "best": 120}}, 60) == s60 + Horde.BEST_LIFT, "fz modes: a best of 52 starts a stage-60 run at wave 21, and no best lifts it more than %d waves (got %d)" % [Horde.BEST_LIFT, Horde.start_wave(hb, 60) + 1])
+	_expect(Horde.start_wave({"horde": {"v": Horde.V, "best": 44}}, 40) == 10, "fz modes: a stage-40 best of 44 starts at wave 11")
+	# records: an old best is not on the scale; the all-time number is never lowered
+	var ho := {"best_horde": 33, "best_horde_score": 9000, "horde": {"paid": 30, "runs": 7, "kills": 900}}
+	_expect(Horde.best(ho) == 0 and Horde.best_score(ho) == 0 and Horde.start_wave(ho, 15) == 0, "fz modes: a best from before the one scale is not shown and does not move the start")
+	_expect(Horde.record(ho, 12, 400) and Horde.best(ho) == 12 and int(ho.best_horde) == 33 and int(ho.best_horde_score) == 9000 and int(ho.horde.paid) == 30, "fz modes: the first run on the scale is its best; the old all-time number and the paid prizes stay (%s)" % str(ho))
+	_expect(not Horde.record(ho, 9, 100) and Horde.best(ho) == 12, "fz modes: a shorter run keeps the best")
+	Horde.finish(ho, 11, 50)
+	_expect(Horde.best(ho) == 12 and int(Horde.stats(ho).runs) == 8, "fz modes: settling a run keeps the best on the scale (%s)" % str(ho.horde))
+	# prizes that keep coming
+	var m35 := Horde.mile_reward(35)
+	var m40 := Horde.mile_reward(40)
+	var m50 := Horde.mile_reward(50)
+	_expect(not m35.has("beacon") and int(m40.get("beacon", 0)) == 1 and int(m40.get("herocore", 0)) == 1 and int(m50.get("beacon", 0)) == 1 and not m50.has("herocore"), "fz modes: from wave 40 a Recruit Beacon every tenth wave, a Hero Core every twentieth")
+	_expect(int(Horde.mile_reward(205).crystals) > int(Horde.mile_reward(200).crystals) and Horde.mile_reward(400).has("herocore"), "fz modes: the Horde ladder has no end")
+	# Boss Rush: one scale, an old best kept as n_old, coins for the rounds fought
+	var bo := {"stage_unlocked": 41, "bossrush": {"n": 20, "t": 400.0, "paid": 8}}
+	var bb := BossRush.best(bo)
+	_expect(int(bb.n) == 0 and int(bb.n_old) == 20 and int(bb.paid) == 8 and BossRush.played(bo), "fz modes: an old Boss Rush best is kept aside, still counts as played (%s)" % str(bb))
+	var fin := BossRush.finish(bo, 10, 200.0, 4)
+	_expect(int(fin.reward.coins) == 6 * BossRush.round_coins(BossRush.stage(bo)) and bool(fin.new_best) and int(BossRush.best(bo).n) == 10 and int(BossRush.best(bo).n_old) == 20, "fz modes: a rush from round 5 to 10 pays six rounds of coins and is the new best (%s)" % str(bo.bossrush))
+	_expect(BossRush.start_round({}, 22) == 0 and BossRush.start_round({}, 60) <= BossRush.KIT_START_MAX and BossRush.start_round(bo, 22) == 0, "fz modes: Boss Rush starts at round 1 early, at most round %d from the stage alone" % (BossRush.KIT_START_MAX + 1))
+	_expect(BossRush.start_round({"bossrush": {"v": BossRush.V, "n": 33}}, 60) == 20, "fz modes: a Boss Rush best of 33 starts at round 21")
+	# the Home goal line never ends on a mode that cannot grow
+	var late := {"stage_unlocked": 61, "heat": {}}
+	for a in Heat.planets():   # (every Heat step cleared: the Heat line of the integration, Goals.heat_goal, takes one day in three; _check_fz_integrated)
+		late.heat[str(a)] = {"best": Heat.MAX, "pick": 0}
+	var g1 := Goals.endless_goal(late)
+	_expect(String(g1.text).begins_with("Expedition"), "fz modes: late on, the goal line points at the Expedition first ('%s')" % String(g1.text))
+	late["exped"] = {"done": 30, "next_at": Runs.now() + 9000}
+	var g2 := String(Goals.endless_goal(late).text)
+	_expect((g2.begins_with("Boss Rush: a prize at") or g2.begins_with("Horde: a prize at")) and g2.find("Beat your best") < 0, "fz modes: with the Expedition waiting, it names the next Boss Rush or Horde prize ('%s')" % g2)
+	_expect(FileAccess.get_file_as_string("res://goals.gd").find("\"Beat your best in Horde\"") < 0, "fz modes: the goal line no longer ends on 'Beat your best in Horde'")
+
+# ==== FZ MODES, FIXED AFTER REVIEW (REVIEW-fz-modes.md "Fixed after review"; REVIEW-fz-modesfx.md) ====
+func _check_fz_modes_fixes() -> void:
+	# 1 + 4: the Boss Rush time breaks a tie only between runs from the same start
+	var r := {"stage_unlocked": 61, "bossrush": {"v": BossRush.V, "n": 0, "paid": 0}}
+	var f1 := BossRush.finish(r, 33, 900.0, 0)
+	_expect(bool(f1.new_best) and int(BossRush.best(r).f) == 0, "fz fixes: a best of 33 from round 1 keeps its start (%s)" % str(r.bossrush))
+	var f2 := BossRush.finish(r, 33, 360.0, 20)
+	_expect(not bool(f2.new_best) and is_equal_approx(float(BossRush.best(r).t), 900.0) and int(BossRush.best(r).f) == 0, "fz fixes: tying 33 from round 21 in less time is NOT a new best, the best time stays (%s)" % str(r.bossrush))
+	var f3 := BossRush.finish(r, 33, 800.0, 0)
+	_expect(bool(f3.new_best) and is_equal_approx(float(BossRush.best(r).t), 800.0), "fz fixes: tying from the same start, faster, is a new best")
+	var f4 := BossRush.finish(r, 34, 500.0, 20)
+	_expect(bool(f4.new_best) and int(BossRush.best(r).f) == 20, "fz fixes: more rounds from any start is a new best and keeps its start")
+	var ro := {"bossrush": {"v": BossRush.V, "n": 9, "t": 300.0, "paid": 8}}   # a best saved without its start: no tie-break against it
+	_expect(not bool(BossRush.finish(ro, 9, 100.0, 0).new_best), "fz fixes: a tie against a best of unknown start is not a new best")
+	# 2: the all-time best_horde (achievement 'Survive 20 waves') counts the waves fought
+	var h := {"horde": {"v": Horde.V}}
+	Horde.record(h, 20, 500, 10)
+	_expect(int(h.best_horde) == 10 and Horde.best(h) == 20, "fz fixes: a run from wave 11 to 20 counts 10 waves fought, the best on the scale is wave 20 (%s)" % str(h))
+	Horde.record(h, 25, 500)
+	_expect(int(h.best_horde) == 25, "fz fixes: a run from wave 1 counts every wave, as before")
+	# 3: below Horde.SCALE_STAGE a player meets his own stage (Horde opens at stage 12)
+	_expect(Horde.scale_stage(12) == 12 and Horde.scale_stage(15) == 15 and Horde.scale_stage(20) == Horde.SCALE_STAGE and Horde.scale_stage(60) == Horde.SCALE_STAGE, "fz fixes: Horde's scale stage is never above his own")
+	var sum15 := 0
+	for spec in Horde.wave(15, 3):
+		sum15 += int(spec[1])
+	var sum20 := 0
+	for spec in Horde.wave(20, 3):
+		sum20 += int(spec[1])
+	_expect(sum15 > 0 and sum15 < sum20, "fz fixes: a stage-15 Horde wave 4 is built from stage 15's waves, smaller than stage 20's (%d / %d bugs)" % [sum15, sum20])
+	var btl: String = FileAccess.get_file_as_string("res://battle.gd")
+	_expect(btl.find("Horde.scale = _fz_stage_hp(Horde.scale_stage(stage))") > 0 and btl.find("BossRush.scale = _fz_stage_hp(mini(BossRush.SCALE_STAGE, stage))") > 0, "fz fixes: battle never scales Horde or Boss Rush bugs above his own stage")
+	# 5: a veteran on a fresh board still sees his next prize on the Modes cards
+	var mg: String = FileAccess.get_file_as_string("res://modes.gd")
+	_expect(mg.find("(\"Prize at wave %d\" % Horde.next_mile(_save)) if hpd > 0") > 0 and mg.find("(\"Prize at round %d\" % BossRush.next_mile(_save)) if rpd > 0") > 0, "fz fixes: the Horde and Boss Rush cards show the next prize when prizes were paid but the board is fresh")
+# ==== HEAT (LONGEVITY-MAP.md item 6; heat.gd): a dial 1-10 on a cleared planet. The rules, the fight's numbers
+# (more bugs, health from the "like stage", fixed twists, pay), the first-clear reward and badges, and the sheet ====
+func _check_heat() -> void:
+	var was_sim: int = Heat.SIM
+	Heat.SIM = -1
+	var s20 := {"stage_unlocked": 15, "heat": {"0": {"best": 0, "pick": 1}}}
+	_expect(not Heat.cleared(s20, 0) and not Heat.cleared(s20, 1) and Heat.top_pick(s20, 0) == 0 and Heat.for_fight(s20, 5) == 0, "heat: opens after the Campaign (stage %d), not as soon as planet 1 is cleared (review fix)" % Heat.OPEN_TOP)
+	var s55 := {"stage_unlocked": 56}
+	_expect(not Heat.open(s55) and Heat.open({"stage_unlocked": Heat.OPEN_TOP + 1}) and Heat.OPEN_TOP == 60, "heat: the door is your best stage reaching %d" % Heat.OPEN_TOP)
+	var s := {"stage_unlocked": 61}
+	_expect(Heat.top_pick(s, 0) == 1 and Heat.set_pick(s, 0, 7) == 1 and Heat.pick(s, 0) == 1, "heat: the first step opens first, a pick never runs past best + 1")
+	_expect(Heat.for_fight(s, 3) == 1 and Heat.for_fight(s, 13) == 0, "heat: every stage of the planet plays at its pick, other planets not")
+	_expect(is_equal_approx(Heat.hp(10, 0, 60), 1.0) and is_equal_approx(Heat.count(0), 1.0) and is_equal_approx(Heat.pay(0), 1.0) and Heat.mods(0).is_empty(), "heat: off = the stage as it was")
+	_expect(Heat.hp(10, 5, 60) > Heat.hp(10, 1, 60) and Heat.hp(10, 10, 60) > Heat.hp(10, 5, 60) and Heat.count(10) > Heat.count(5), "heat: each step brings more and tougher bugs")
+	_expect(Heat.like_stage(60, 10, 60) > 60.0 and Heat.hp(60, 1, 60) > 1.0 and Heat.like_stage(10, 10, 90) > Heat.like_stage(10, 10, 60), "heat: it grows with the player and past stage 60")
+	_expect(Heat.mods(2).is_empty() and Heat.mods(3) == ["swift_bugs"] and Heat.mods(10).size() == 3, "heat: twists from steps 3, 6 and 9")
+	var hurt := ["damage", "hero_hp", "fire_rate", "shield_start", "hull_start"]
+	var ok_tw := true
+	for m in Heat.mods(Heat.MAX):
+		ok_tw = ok_tw and Promotion.MODS.has(m) and not bool(Promotion.MODS[m].good)
+		for k in hurt:
+			ok_tw = ok_tw and not Dictionary(Promotion.MODS[m].get("fx", {})).has(k)
+	_expect(ok_tw, "heat: its twists are existing disadvantages that never weaken the hero's hits or health")
+	_expect(Heat.pay(10) > Heat.pay(5) and Heat.pay(5) > 1.0, "heat: each step pays more")
+	_expect(Heat.FIRST.size() == Heat.MAX and Heat.BADGES == [5, 10], "heat: a first-clear reward for each step, badges at 5 and 10")
+	# a win: only the planet's boss stage at best + 1 clears a step, once
+	var d := {"stage_unlocked": 61, "materials": {}}
+	Heat.set_pick(d, 0, 1)
+	_expect(Heat.won(d, 7, 1).is_empty() and Heat.best(d, 0) == 0, "heat: a plain stage at Heat clears no step")
+	var w1 := Heat.won(d, 10, 1)
+	_expect(int(w1.get("step", 0)) == 1 and Heat.best(d, 0) == 1 and Heat.pick(d, 0) == 1 and Heat.top_pick(d, 0) == 2 and int(Materials.read(d).get("beacon", 0)) == 1, "heat: the boss at Heat 1 clears it, pays its reward, opens the next step but keeps the pick (review fix) (%s)" % str(w1))
+	_expect(Heat.won(d, 10, 1).is_empty() and int(Materials.read(d).get("beacon", 0)) == 1, "heat: a cleared step pays once")
+	for hh in range(2, 6):
+		Heat.won(d, 10, hh)
+	_expect(Heat.best(d, 0) == 5 and Heat.badges(d, 0) == 1 and Heat.badges(d, 1) == 0, "heat: Heat 5 cleared = the planet's first badge")
+	# the fight: Heat is read for a plain Campaign stage only, and changes count, health, coins
+	var B = load("res://battle.gd")
+	var bt = B.new()
+	bt.stage = 10
+	bt._heat_load({"stage_unlocked": 61, "heat": {"0": {"best": 4, "pick": 5}}})
+	_expect(int(bt.heat) == 5 and float(bt._heat_hp_k) > 1.5 and float(bt._heat_n()) > 1.0, "heat: a plain stage of a cleared planet fights at its pick (heat %d, hp x%.2f)" % [int(bt.heat), float(bt._heat_hp_k)])
+	bt.wave_index = 12
+	var c5: float = bt._crowd(B.CROWD)
+	bt._heat_load({"stage_unlocked": 61, "heat": {"0": {"best": 9, "pick": 10}}})
+	var c10: float = bt._crowd(B.CROWD)
+	bt.elite = true
+	bt._heat_load({"stage_unlocked": 61, "heat": {"0": {"best": 4, "pick": 5}}})
+	_expect(int(bt.heat) == 0 and is_equal_approx(float(bt._heat_hp_k), 1.0), "heat: never in Elite")
+	bt.elite = false
+	bt.daily = true
+	bt._heat_load({"stage_unlocked": 61, "heat": {"0": {"best": 4, "pick": 5}}})
+	_expect(int(bt.heat) == 0, "heat: never in a mode (Today's Mission)")
+	bt.daily = false
+	bt._heat_load({"stage_unlocked": 61})
+	var c0: float = bt._crowd(B.CROWD)
+	_expect(int(bt.heat) == 0 and c5 >= c0 and c10 > c0, "heat: the crowd of the like stage, never less than the stage's own (%.2f / %.2f against %.2f)" % [c5, c10, c0])
+	bt.free()
+	var bsrc := FileAccess.get_file_as_string("res://battle.gd")
+	_expect(bsrc.contains("* _heat_hp_k\n") and bsrc.contains("_crowd(CROWD) * _heat_n()))") and bsrc.contains("_coin_mult *= Heat.pay(heat)") and bsrc.contains("_heat_parts()   # HEAT"), "heat: health, count, coins and parts go through the fight")
+	var hb := bsrc.substr(bsrc.find("# ==== HEAT (LONGEVITY-MAP.md"))
+	_expect(not hb.contains("_draw_hud") and not hb.contains("_float_text"), "heat: nothing new on the fight screen")
+	# the Campaign: the Heat sheet on a cleared planet, one gold button, the stepper saves the pick
+	var keep := Progress.read()
+	Progress.write({"stage_unlocked": 61, "selected_stage": 60, "hints_on": false, "tips": ["campaign", "bounty"], "campaign": {"read": ["0/0", "0/1", "0/2", "1/0", "1/1", "1/2", "2/0", "2/1", "2/2", "3/0", "3/1", "3/2", "4/0", "4/1", "4/2", "5/0", "5/1", "5/2"]},
+		"heat": {"0": {"best": 4, "pick": 3}}})
+	var sm: Control = (load("res://stage_map.tscn") as PackedScene).instantiate()
+	sm.set("_dbg_no_note", 1)
+	root.add_child(sm)
+	await process_frame
+	await process_frame
+	sm.call("_open_heat", 0)
+	await process_frame
+	await process_frame
+	var layer: Control = sm.get("_card_layer")
+	_expect(layer != null and _gold_buttons(layer).size() == 1, "heat: the Heat sheet has one gold button")
+	var plus: Button = null
+	if layer != null:
+		for b in layer.find_children("*", "Button", true, false):
+			if (b as Button).text == "+":
+				plus = b
+	if plus != null:
+		plus.emit_signal("pressed")
+		plus.emit_signal("pressed")
+		plus.emit_signal("pressed")
+	_expect(plus != null and Heat.pick(Progress.read(), 0) == 5 and plus.disabled, "heat: + saves the pick and stops at best + 1 (%d)" % Heat.pick(Progress.read(), 0))
+	sm.call("_open_card", 4)
+	await process_frame
+	await process_frame
+	layer = sm.get("_card_layer")
+	var found := false
+	if layer != null:
+		for l in layer.find_children("*", "Label", true, false):
+			found = found or (l as Label).text == "HEAT"
+	_expect(found and _gold_buttons(layer).size() == 1, "heat: a stage sheet of a cleared planet carries the Heat row and still one gold button")
+	sm.queue_free()
+	await process_frame
+	Progress.write(keep)
+	# REVIEW FIXES (REVIEW-fz-heat.md "Fixed after review"): every stage start reads Heat again (Next stage / Play again
+	# stay in the scene), and Home says HEAT n when its PLAY would fight at it
+	var ss := bsrc.substr(bsrc.find("func _start_stage() -> void:"))
+	ss = ss.substr(0, ss.find("\nfunc "))
+	_expect(ss.contains("_heat_load(sv0)") and ss.find("_heat_load(sv0)") < ss.find("Heat.mods(heat)"), "heat: each stage start reads its own Heat before the twists (Next stage carried the old one)")
+	var bt2 = B.new()
+	var hs := {"stage_unlocked": 61, "heat": {"0": {"best": 4, "pick": 5}}}
+	bt2.stage = 10
+	bt2._heat_load(hs)
+	var h10: int = int(bt2.heat)
+	bt2.stage = 11
+	bt2._heat_load(hs)
+	_expect(h10 == 5 and int(bt2.heat) == 0 and is_equal_approx(float(bt2._heat_hp_k), 1.0), "heat: the next planet's stage plays at its own pick, not the last stage's (%d -> %d)" % [h10, int(bt2.heat)])
+	bt2.free()
+	var hsrc2 := FileAccess.get_file_as_string("res://hub.gd")
+	_expect(hsrc2.contains("\"STAGE %d  ·  HEAT %d\" % [stage, hh]") and hsrc2.contains("_paint_twist(0 if is_elite else Heat.for_fight(psv, stage))"), "heat: Home's stage line and twist row show the Heat its PLAY fights at")
+	Heat.SIM = was_sim
+# ==== FREEZE: EACH HERO WORTH PLAYING (LONGEVITY-MAP.md item 4 a/b/c, 2026-12-04; REVIEW-fz-rotation.md) ====
+# a) every signature brings a power of his own (battle.gd SIGNATURE POWERS) instead of the flat +25% / -15%
+# b) a hero far behind your best pays the catch-up price for his levels and his weapon's
+# c) the week's spotlight hero earns double hero-quest progress and extra shards
+func _check_fz_rotation() -> void:
+	var B = load("res://battle.gd")
+	var src := FileAccess.get_file_as_string("res://battle.gd")
+	var bw: Dictionary = (B as Script).get_script_constant_map()
+	_expect(not bw.has("SIG_DMG") and src.contains("\t\t\t\t\t_sigp_start(id)") and not bool(B.SIGP_OLD), "signatures: the flat +25% damage is gone, each takes his own power (SIGP_OLD only for the sim)")
+	for hid in Heroes.ORDER:
+		var st: Array = Cards.stats("sig_" + String(hid))
+		_expect(not st.is_empty() and not String(st[0]).contains("damage taken") and String(st[0]).length() <= 46, "signatures: %s's card names his own power, short (%s)" % [hid, st[0] if not st.is_empty() else ""])
+	var bn = B.new()
+	bn._mx.setup()
+	bn.soldier_pos = Vector2(240.0, 600.0)
+	bn.pilot_hp_max = 100.0
+	bn.pilot_hp = 100.0
+	bn._sig_id = "sig_frost"
+	bn._sigp_start("sig_frost")
+	var fe: Dictionary = {"hp": 1000.0, "hp_max": 1000.0, "type": "scout", "slow_t": 1.0, "pos": Vector2(240, 200), "r": 16.0}
+	_expect(is_equal_approx(float(bn._sigp_hit({}, fe, 100.0, true)), 100.0 * (1.0 + float(bw.SIGP_FROST_BRITTLE))), "signatures: Frost's cold makes a slowed enemy take more")
+	_expect(is_equal_approx(float(bn._sigp_hit({}, fe, 100.0, false)), 100.0), "signatures: ... and only one slowed BEFORE this hit (his own shot's chill does not count: review fix)")
+	bn._sigp_reset()
+	bn._sig_id = "sig_nyx"
+	bn._sigp_start("sig_nyx")
+	var ne: Dictionary = {"hp": 100.0, "hp_max": 100.0, "type": "scout", "pos": Vector2(240, 200), "r": 16.0}
+	_expect(is_equal_approx(float(bn._sigp_hit({}, ne, 75.0, false)), 75.0), "signatures: Nyx's finishing blow no longer swells the hit's own damage (review fix)")
+	ne.hp = 25.0
+	bn._sigp_finish({}, ne)
+	var ne2: Dictionary = {"hp": 50.0, "hp_max": 100.0, "type": "scout", "pos": Vector2(240, 200), "r": 16.0}
+	bn._sigp_finish({}, ne2)
+	_expect(float(ne.hp) <= 0.0 and is_equal_approx(float(ne2.hp), 50.0), "signatures: Nyx finishes an enemy left under %d%%, not one left above" % roundi(float(bw.SIGP_NYX_LINE) * 100.0))
+	ne.hp = 100.0
+	bn._sigp_reset()
+	bn._sig_id = "sig_orbit"
+	bn._sigp_start("sig_orbit")
+	var big := 0
+	for i in int(bw.SIGP_ORBIT_EVERY):
+		var nb: Dictionary = {"dmg": 10.0, "pierce": false, "big": false, "pos": Vector2(240, 590)}
+		bn._sigp_shot(nb)
+		if nb.pierce and is_equal_approx(float(nb.dmg), 10.0 * float(bw.SIGP_ORBIT_MULT)):
+			big += 1
+	_expect(big == 1, "signatures: one of Orbit's every %d shots hits %dx and pierces" % [int(bw.SIGP_ORBIT_EVERY), roundi(float(bw.SIGP_ORBIT_MULT))])
+	bn._sigp_reset()
+	bn._sig_id = "sig_mirage"
+	bn._sigp_start("sig_mirage")
+	bn.bullets = []
+	bn._sigp_shot({"dmg": 10.0, "pierce": false, "big": false, "pos": Vector2(240, 590), "hits": [], "shape": "pellet"})
+	_expect(bn.bullets.size() == 1 and String(bn.bullets[0].get("evo", "")) == "sig_mirage" and is_equal_approx(float(bn.bullets[0].dmg), 10.0 * float(bw.SIGP_MIRAGE_DMG)), "signatures: Mirage's fox-fire copy fires his shot again, under the signature's row")
+	bn._sigp_reset()
+	bn._sig_id = "sig_hollow"
+	bn._sigp_start("sig_hollow")
+	bn._sigp_hit({"splash": 60.0, "pos": Vector2(240, 200)}, ne, 40.0, false)
+	_expect(bn._sigp_echoes.size() == 1 and is_equal_approx(float(bn._sigp_echoes[0].dmg), 40.0 * float(bw.SIGP_HOLLOW_ECHO)), "signatures: Hollow's shell leaves an echo that bursts again")
+	bn._sigp_reset()
+	bn._sig_id = "sig_tundra"
+	bn._sigp_start("sig_tundra")
+	bn.inv_t = 0.0
+	var landed: bool = bn._hurt_pilot(30.0)
+	_expect(not landed and is_equal_approx(bn.pilot_hp, 100.0) and int(bn._sigp_blocked) == 1 and not bn._sigp_shell, "signatures: Tundra's ice shell stops a hit and breaks")
+	bn.inv_t = 0.0
+	_expect(bn._hurt_pilot(30.0) and bn.pilot_hp < 100.0, "signatures: ... the next hit lands while it grows back")
+	bn._sigp_tick(float(bw.SIGP_TUNDRA_EVERY) + 0.1)
+	_expect(bn._sigp_shell, "signatures: ... and it is back %d s later" % roundi(float(bw.SIGP_TUNDRA_EVERY)))
+	bn._sigp_reset()
+	bn._sig_id = "sig_blaze"
+	bn._sigp_start("sig_blaze")
+	for i in int(bw.SIGP_BLAZE_KILLS) - 1:
+		bn._sigp_kill({"pos": Vector2(240, 200), "type": "scout"})
+	_expect(int(bn._sigp_n) == int(bw.SIGP_BLAZE_KILLS) - 1, "signatures: Blaze counts his kills toward a free Roar")
+	bn._sigp_kill({"pos": Vector2(240, 200), "type": "scout"})
+	_expect(int(bn._sigp_n) == 0, "signatures: ... and roars on the %dth" % int(bw.SIGP_BLAZE_KILLS))
+	bn.free()
+	# b) catch-up
+	var h := {"selected": "rook", "owned": ["rook", "sparks"], "levels": {"rook": 30, "sparks": 5}, "def": {}, "tiers": {}, "shards": {}, "ability": {}}
+	_expect(Heroes.best_level(h) == 30 and Heroes.catch_up(h, "sparks") and not Heroes.catch_up(h, "rook"), "catch-up: a hero more than %d levels below the best catches up, the best does not" % Heroes.CATCHUP_GAP)
+	_expect(Heroes.level_price(h, "sparks") == roundi(Heroes.level_cost(5) * Heroes.CATCHUP_K) and Heroes.level_price(h, "rook") == Heroes.level_cost(30), "catch-up: his level costs %d%% of the coins" % roundi(Heroes.CATCHUP_K * 100.0))
+	_expect(Heroes.weapon_price(h, "sparks", 4) == roundi(GearData.upgrade_cost(4) * Heroes.CATCHUP_K) and Heroes.weapon_price(h, "rook", 4) == GearData.upgrade_cost(4), "catch-up: and so does his weapon's level")
+	h.levels.sparks = 20
+	_expect(not Heroes.catch_up(h, "sparks") and Heroes.level_price(h, "sparks") == Heroes.level_cost(20), "catch-up: it ends within %d levels of the best" % Heroes.CATCHUP_GAP)
+	var cs := {}
+	Arsenal.note_discount(cs, "sparks", "twin", 400)
+	Arsenal.note_discount(cs, "sparks", "twin", 100)
+	_expect(Arsenal.discount(cs, "sparks", "twin") == 500 and Arsenal.discount(cs, "rook", "sidearm") == 0, "catch-up: a weapon remembers what its cheap levels saved, so a reset pays back only what was paid")
+	var asrc := FileAccess.get_file_as_string("res://arsenal.gd")
+	_expect(asrc.contains("out.coins = maxi(int(out.coins) - discount(save, hid, cls), 0)"), "catch-up: Arsenal.refund takes the saving off")
+	var gsrc := FileAccess.get_file_as_string("res://gear.gd")
+	_expect(gsrc.contains("_tag(_level_btn, \"CatchUp\"") and gsrc.contains("_tag(go, \"CatchUp\"") and gsrc.contains("_tag(ub, \"CatchUp\""), "catch-up: the chip on the level buttons and the weapon's UPGRADE")
+	# c) the weekly spotlight
+	var sv := {"stage_unlocked": 99}
+	var sh := Spotlight.hero(sv)
+	_expect(sh != "" and Spotlight.on(sv, sh) and sh == Beacons.featured(sv), "spotlight: the week's hero is the beacons' featured one (%s)" % sh)
+	var other := "rook" if sh != "rook" else "sparks"
+	HeroQuests.add(sv, sh, {"kills": 10, "won": true})
+	HeroQuests.add(sv, other, {"kills": 10, "won": true})
+	_expect(HeroQuests.count(sv, sh, "kills") == 10 * Spotlight.QUEST_K and HeroQuests.count(sv, sh, "wins") == Spotlight.QUEST_K and HeroQuests.count(sv, other, "kills") == 10, "spotlight: his hero-quest progress counts x%d, another hero's does not" % Spotlight.QUEST_K)
+	_expect(Spotlight.extra_shards(0) == Spotlight.SHARDS_WIN and Spotlight.extra_shards(3) == Spotlight.SHARDS_WIN + 3 * (Spotlight.SHARDS_BOSS_K - 1), "spotlight: shards on a win, his boss shards doubled")
+	_expect(src.contains("Spotlight.extra_shards(") and gsrc.contains("\"Spotlight\"") and FileAccess.get_file_as_string("res://goals.gd").contains("Spotlight.hero(save)"), "spotlight: the fight pays it, the Heroes page and Home's goal line show it")
+
+# ==== FREEZE item 4, fixes after review (REVIEW-fz-rotationfx.md) ====
+# Frost's cold reads the enemy BEFORE his hit chills it; Nyx's finish is a kill of its own; Rook's free Volley is the
+# plain one and, with Blaze's free Roar, stays off where abilities are off; Home's Spotlight line sits after the
+# progress lines and shows on one visit a day; the Spotlight shards get their own tile when the boss shards went elsewhere
+func _check_fz_rotationfx() -> void:
+	var B = load("res://battle.gd")
+	var src := FileAccess.get_file_as_string("res://battle.gd")
+	var bw: Dictionary = (B as Script).get_script_constant_map()
+	var cold_at: int = src.find("var sigp_cold: bool = ")
+	var chill_at: int = src.find("shot_chill = minf(maxf(float(FROST_SLOW")
+	_expect(cold_at > 0 and cold_at < chill_at and src.contains("dmg = _sigp_hit(b, e, dmg, sigp_cold)"), "signatures fix: Frost's cold is read before his own shot chills the enemy")
+	var fin_at: int = src.find("_sigp_finish(b, e)   # SIGNATURE POWERS")
+	var arc_at: int = src.find("_ks_after_hit(b, e, dmg)   # the Research Tree")
+	_expect(fin_at > 0 and fin_at < arc_at and src.find("add = float(e.hp) - dmg + 1.0") < 0, "signatures fix: Nyx's finish is its own kill, the hit's dmg (Crit Arc, arcs) stays the hit's")
+	var bn = B.new()
+	bn._mx.setup()
+	bn.soldier_pos = Vector2(240.0, 600.0)
+	bn.pilot_hp_max = 100.0
+	bn.pilot_hp = 100.0
+	bn.enemies = [{"hp": 500.0, "hp_max": 500.0, "type": "scout", "pos": Vector2(240, 200), "r": 16.0, "id": 1}]
+	bn._sig_id = "sig_rook"
+	bn._sigp_start("sig_rook")
+	bn._ult_ups = 3
+	bn._sigp_tick(1.1)
+	_expect(String(bn._ult_kind) == "volley" and float(bn._ult_live) > 0.0 and int(bn._live_ups) == 0, "signatures fix: Rook's free Volley is the plain one (his upgrades are for his own)")
+	bn._ult_live = 0.0
+	bn._sigp_reset()
+	bn._sigp_start("sig_rook")
+	bn.bounty = "no_ability"
+	bn._sigp_tick(1.1)
+	_expect(float(bn._ult_live) <= 0.0, "signatures fix: no free Volley in a no-ability bounty")
+	bn._sigp_reset()
+	bn._sig_id = "sig_blaze"
+	bn._sigp_start("sig_blaze")
+	for i in int(bw.SIGP_BLAZE_KILLS) + 1:
+		bn._sigp_kill({"pos": Vector2(240, 200), "type": "scout"})
+	_expect(int(bn._sigp_n) == 0, "signatures fix: no free Roar (nor its count) in a no-ability bounty")
+	bn.free()
+	_expect(src.contains("_shards_spot = {\"id\": _hero_id, \"n\": sp_n}") and src.contains("for sg in [_shards_got, _shards_spot]:"), "spotlight fix: his shards get their own tile when the boss shards went to another hero")
+	var gsrc := FileAccess.get_file_as_string("res://goals.gd")
+	var spot_at: int = gsrc.find("var spot := Spotlight.hero(save)")
+	_expect(spot_at > gsrc.rfind("\"Level up %s\"") and spot_at > gsrc.find("The lab is free") and spot_at < gsrc.find("var st := stage_goal(int(save.get(\"stage_unlocked\", 1)))"), "spotlight fix: Home's line comes after the level, shard, base, hero, mission and lab lines, before the stage goal")
+	var sv := {"stage_unlocked": 99}
+	_expect(Spotlight.goal_due(sv), "spotlight fix: the line is due on a day it was not shown")
+	Spotlight.goal_shown(sv)
+	_expect(not Spotlight.goal_due(sv), "spotlight fix: ... and not again that day")
+	var sh := Spotlight.hero(sv)
+	var duty := "rook" if sh != "rook" else "sparks"
+	var gs := {"coins": 0, "stage_unlocked": 99, "pilot_xp": 0, "boss_gift": 2, "hero": {"selected": duty, "owned": [duty, sh], "levels": {duty: 20, sh: 20}, "tiers": {duty: 1, sh: 1}}}
+	Spotlight.goal_shown(gs)
+	_expect(not String(Goals.next(gs).text).begins_with("Spotlight"), "spotlight fix: once shown today, Home's goal line moves on (%s)" % Goals.next(gs).text)
+	gs["coins"] = 999999
+	_expect(not String(Goals.next(gs, true).text).begins_with("Spotlight"), "spotlight fix: a level he can buy comes first (%s)" % Goals.next(gs, true).text)
+# ==== CORE TAP (LONGEVITY-MAP.md, REVIEW-fz-core.md, 2026-12-04) ====
+# One tap on the core fires the hero's move and the base layer, each on its own timer; a drag never fires it; the
+# phone's mouse copy of a touch is one tap; the bounty and twist switches still hold; 2 / 3 of a theme add a taste.
+func _ct_ev(kind: String, p: Vector2, down: bool = true, idx: int = 0) -> InputEvent:
+	if kind == "touch":
+		var t := InputEventScreenTouch.new()
+		t.position = p
+		t.pressed = down
+		t.index = idx
+		return t
+	if kind == "drag":
+		var d := InputEventScreenDrag.new()
+		d.position = p
+		d.index = idx
+		return d
+	if kind == "motion":
+		var m := InputEventMouseMotion.new()
+		m.position = p
+		return m
+	var mb := InputEventMouseButton.new()
+	mb.button_index = MOUSE_BUTTON_LEFT
+	mb.position = p
+	mb.pressed = down
+	return mb
+
+func _check_core_tap() -> void:
+	var src := FileAccess.get_file_as_string("res://battle.gd")
+	_expect(not src.contains("_ult_btn") and not src.contains("_pulse_btn") and not src.contains("_ult_rect"), "core tap: the ability button bottom left and the core's own button are gone")
+	_expect(src.contains("\t_core_input(event)") and src.substr(src.find("func _draw_lesson("), 200).contains("_core_eye()"), "core tap: the fight reads the tap in _input, and the stage-1 lesson points at the core")
+	var B = load("res://battle.gd")
+	var bn = B.new()
+	bn.stage_unlocked = 20
+	bn._hero_id = "rook"
+	bn.shield_max = 100.0
+	bn.shield = 50.0
+	bn.hull_max = 100.0
+	bn.hull = 100.0
+	# both ready: one tap fires both, each starts its own wait
+	bn._ult_t = 0.0
+	bn._pulse_t = 0.0
+	var ab0: int = bn._abilities_used
+	_expect(bn._core_tap() and bn._abilities_used == ab0 + 1 and is_equal_approx(bn._ult_t, bn._ult_cd) and is_equal_approx(bn._pulse_t, bn._pulse_wait()) and bn._pulse_live > 0.0, "core tap: both ready, one tap fires the hero's move and the pulse")
+	# only the hero's move ready: the base layer keeps its wait
+	bn._ult_t = 0.0
+	bn._pulse_t = 33.0
+	bn._pulse_live = 0.0
+	_expect(bn._core_tap() and bn._abilities_used == ab0 + 2 and is_equal_approx(bn._pulse_t, 33.0) and is_zero_approx(bn._pulse_live), "core tap: two timers, the hero's move fires alone while the base layer charges")
+	# only the base ready
+	bn._ult_t = 9.0
+	bn._pulse_t = 0.0
+	_expect(bn._core_tap() and bn._abilities_used == ab0 + 2 and is_equal_approx(bn._ult_t, 9.0) and bn._pulse_live > 0.0, "core tap: the base layer fires alone while the hero's move charges")
+	_expect(not bn._core_tap(), "core tap: nothing ready, nothing fires")
+	# the switches: a bounty with no pulse still fires the hero's move; one with no ability still fires the pulse
+	bn._pulse_live = 0.0
+	bn.bounty = "no_pulse"
+	bn._ult_t = 0.0
+	bn._pulse_t = 0.0
+	_expect(bn._core_tap() and bn._abilities_used == ab0 + 3 and is_zero_approx(bn._pulse_t), "core tap: bounty 'no_pulse', the tap fires the hero's move only")
+	bn.bounty = "no_ability"
+	bn._ult_t = 0.0
+	_expect(bn._core_tap() and bn._abilities_used == ab0 + 3 and is_zero_approx(bn._ult_t) and bn._pulse_t > 0.0, "core tap: bounty 'no_ability', the tap fires the pulse only")
+	bn.bounty = ""
+	bn._mods = ["no_turrets"]
+	bn._ult_t = 0.0
+	bn._pulse_t = 0.0
+	_expect(bn._core_tap() and bn._abilities_used == ab0 + 4 and is_zero_approx(bn._pulse_t), "core tap: the 'Base offline' twist, the tap still fires the hero's move")
+	bn._mods = []
+	bn.stage_unlocked = 3
+	bn._ult_t = 0.0
+	bn._pulse_t = 0.0
+	_expect(bn._core_tap() and bn._abilities_used == ab0 + 5 and is_zero_approx(bn._pulse_t), "core tap: before stage %d the tap is the hero's move alone" % int(B.PULSE_FROM))
+	bn.stage_unlocked = 20
+	# THE FINGER: a tap on the core fires; a drag that starts on it, or a touch that starts elsewhere, never does
+	var eye: Vector2 = bn._core_eye()
+	var taps := func(evs: Array) -> int:
+		bn._ult_t = 0.0
+		bn._pulse_t = 0.0
+		bn._ct = {}
+		bn._ct_last_ms = -100000
+		var n0: int = bn._core_taps
+		for ev in evs:
+			bn._core_input(ev)
+		return bn._core_taps - n0
+	_expect(taps.call([_ct_ev("mouse", eye + Vector2(5, 3)), _ct_ev("mouse", eye + Vector2(6, 4), false)]) == 1, "core tap: a click on the core fires")
+	_expect(taps.call([_ct_ev("touch", eye), _ct_ev("mouse", eye), _ct_ev("touch", eye, false), _ct_ev("mouse", eye, false)]) == 1, "core tap: a phone's touch and its mouse copy are ONE tap")
+	_expect(taps.call([_ct_ev("mouse", eye), _ct_ev("touch", eye), _ct_ev("mouse", eye, false), _ct_ev("touch", eye, false)]) == 1, "core tap: ... in either order")
+	_expect(taps.call([_ct_ev("touch", eye), _ct_ev("drag", eye + Vector2(40, -20)), _ct_ev("drag", eye + Vector2(2, 1)), _ct_ev("touch", eye + Vector2(2, 1), false)]) == 0, "core tap: a touch that began on the core and became a drag (steering) never fires")
+	_expect(taps.call([_ct_ev("mouse", eye + Vector2(0, -150)), _ct_ev("motion", eye), _ct_ev("mouse", eye, false)]) == 0, "core tap: a drag that ends on the core never fires")
+	_expect(taps.call([_ct_ev("mouse", eye + Vector2(float(B.CORE_TAP_R) + 6.0, 0)), _ct_ev("mouse", eye + Vector2(float(B.CORE_TAP_R) + 6.0, 0), false)]) == 0, "core tap: a tap beside the core (past CORE_TAP_R) does nothing")
+	_expect(taps.call([_ct_ev("touch", eye + Vector2(0, -300), true, 0), _ct_ev("touch", eye, true, 1), _ct_ev("drag", eye + Vector2(60, -300), 0), _ct_ev("touch", eye + Vector2(60, -300), false, 0), _ct_ev("touch", eye, false, 1)]) == 1, "core tap: a second finger taps the core while the first steers: one tap, the steering finger's lift is not it")
+	# THE THEME BONUS GROWS: 2 = a small taste, 3 = a stronger one, 4 = the power itself (no taste then)
+	_expect(Base.core_taste_for(["shield_gen", "plating"]) == {"th": "fortress", "step": 2} and Base.core_taste_for(["shield_gen", "plating", "repair_bay"]) == {"th": "fortress", "step": 3}, "core tap: 2 / 3 of Fortress give its taste at step 2 / 3")
+	_expect(Base.core_taste_for(Array(Base.THEMES["war_machine"].bld)).is_empty() and Base.core_taste_for(["medbay"]).is_empty(), "core tap: a whole theme (its own power) or one building alone: no taste")
+	_expect(Base.taste_text({"th": "fortress", "step": 2}) == "+ Bastion Burst, small", "core tap: the Core tab's taste line (%s)" % Base.taste_text({"th": "fortress", "step": 2}))
+	bn.enemies = []
+	var bug: Dictionary = bn._make_enemy("scout", Vector2(240.0, bn.BASE_Y - 200.0), true)
+	bn.enemies.append(bug)
+	for step in [2, 3]:
+		bn._base_slots = ["shield_gen", "plating", "repair_bay" if step == 3 else "", ""]
+		bn._theme_full = ""
+		bn._pulse_theme = ""
+		bn._pulse_kind = "shield_gen"
+		bug.freeze_t = 0.0
+		bug.pos = Vector2(240.0, bn.BASE_Y - 200.0)
+		bn._pulse_live = 0.0
+		bn._pulse_shape([])
+		var k: float = float(B.CORE_THEME_K[step])
+		_expect(bn._core_part_did >= 1.0 and is_equal_approx(float(bug.freeze_t), float(B.TP_BASTION_STUN) * k) and is_equal_approx(bn._pulse_live, float(B.PULSE_WALL_ADD) + float(B.TP_BASTION_WALL) * k), "core tap: Fortress at %d, a %d%% Bastion Burst on top of Pod 1's extra" % [step, roundi(k * 100.0)])
+	bn._base_slots = ["", "", "", ""]
+	# the words
+	_expect(Base.CORE_LINE.contains("hero") and Base.CORE_LINE.contains("core") and String(Unlocks.UNLOCKS.ability.text).contains("core"), "core tap: the Core tab and the unlock card say the core fires the hero's move")
+	bn.free()
+	print("core tap: checked (%d failures in all so far)" % fails)
+# ==== END CORE TAP ====
+
+# ==== CORE TAP REVIEW (REVIEW-fz-core.md "Fixed after review", 2026-12-04) ====
+# A touch the phone cancels is never a tap; Starfall at 3 hurts a boss less per minute than the whole theme; the base
+# ring has its own colour (never the hero's); one open layer never glows gold for the hero; the lesson's new save key.
+func _check_core_tap_review() -> void:
+	var B = load("res://battle.gd")
+	var bn = B.new()
+	bn.stage_unlocked = 20
+	bn._hero_id = "rook"
+	var eye: Vector2 = bn._core_eye()
+	var taps := func(evs: Array) -> int:
+		bn._ult_t = 0.0
+		bn._pulse_t = 0.0
+		bn._ct = {}
+		bn._ct_last_ms = -100000
+		var n0: int = bn._core_taps
+		for ev in evs:
+			bn._core_input(ev)
+		return bn._core_taps - n0
+	var cut := InputEventScreenTouch.new()
+	cut.position = eye
+	cut.pressed = false
+	cut.canceled = true
+	_expect(taps.call([_ct_ev("touch", eye), cut]) == 0, "core tap review: a touch the phone cancels (gesture bar, shade, palm) never fires")
+	_expect(taps.call([_ct_ev("touch", eye), _ct_ev("mouse", eye), cut, _ct_ev("mouse", eye, false)]) == 0, "core tap review: ... nor does its mouse copy lifting after it")
+	_expect(taps.call([_ct_ev("touch", eye), _ct_ev("touch", eye, false)]) == 1, "core tap review: a plain touch still fires after a cancel")
+	# Starfall: per minute, 2 < 3 < the whole theme, against a boss and against a bug
+	var boss_id := ""
+	for id in StageData.ENEMIES:
+		if StageData.is_boss(String(id)):
+			boss_id = String(id)
+			break
+	var per_min := func(id: String, k: float) -> float:
+		bn.enemies = []
+		var e: Dictionary = bn._make_enemy(id, Vector2(240.0, bn.BASE_Y - 220.0), true)
+		e["arrived"] = true   # (a boss is hurt only once she has arrived)
+		bn.enemies.append(e)
+		var hp0: float = float(e.hp)
+		bn._core_star_taste(k)
+		return (hp0 - float(e.hp)) / float(e.hp_max) * 60.0 / float(B.PULSE_CD)
+	var whole_boss: float = float(B.NOVA_BOSS) * 60.0 / (float(B.PULSE_CD) * float(B.NOVA_WAIT_K))
+	var b2: float = per_min.call(boss_id, float(B.CORE_THEME_K[2]))
+	var b3: float = per_min.call(boss_id, float(B.CORE_THEME_K[3]))
+	_expect(boss_id != "" and b2 > 0.0 and b2 < b3 and b3 < whole_boss, "core tap review: Starfall vs a boss per minute: 2 = %.1f%%, 3 = %.1f%%, whole theme = %.1f%%" % [b2 * 100.0, b3 * 100.0, whole_boss * 100.0])
+	var s3: float = per_min.call("scout", float(B.CORE_THEME_K[3])) * float(B.PULSE_CD) / 60.0
+	_expect(s3 > 0.0 and s3 < float(B.TP_GOLD_HP), "core tap review: Starfall at 3 takes %.0f%% of a bug, under Gold Rush's whole power (%.0f%%)" % [s3 * 100.0, float(B.TP_GOLD_HP) * 100.0])
+	bn.enemies = []
+	# the rings: the base ring's colour is its own; a Solar hero's ring turns flame so it never reads as the base's gold
+	var src := FileAccess.get_file_as_string("res://battle.gd")
+	var rings := src.substr(src.find("func _draw_core_rings("), 2600)
+	_expect(rings.contains("var bcol: Color = CORE_GOLD.darkened(CORE_GOLD_DIM)") and not rings.contains("_pulse_col()"), "core tap review: the base ring is dim gold filling, gold full, never the building's colour")
+	_expect(rings.contains("var all_full: bool = hero_on and base_on and h_full and b_full"), "core tap review: with one layer open a full ring glows in its own colour (gold only means the base)")
+	for hid in Heroes.ROSTER:
+		bn._hero_id = String(hid)
+		var hc: Color = bn._core_hero_col()
+		var d := Vector3(hc.r - B.CORE_GOLD.r, hc.g - B.CORE_GOLD.g, hc.b - B.CORE_GOLD.b).length()
+		_expect(d >= 0.25, "core tap review: %s's ring (%s) reads apart from the base's gold" % [String(hid), hc.to_html(false)])
+	bn._hero_id = "ember"
+	_expect(bn._core_hero_col() == B.CORE_HERO_GOLD_SWAP, "core tap review: a Solar hero's ring is flame orange")
+	# the lesson: a new save key, and an old save that learned the button is shown it again on the core
+	var due := src.substr(src.find("func _lesson_due("), 500)
+	_expect(due.contains("\"core_taught\"") and due.contains("stage == 1 or bool(sv.get(\"ability_taught\", false))") and src.contains("_write_save({\"core_taught\": true})"), "core tap review: the lesson is kept as core_taught; an old ability_taught save is taught the core once")
+	bn.free()
+	print("core tap review: checked (%d failures in all so far)" % fails)
+# ==== END CORE TAP REVIEW ====
+
+# ==== FREEZE INTEGRATION (REVIEW-fz-integrated.md): where two freeze items touch the same thing ====
+func _check_fz_integrated() -> void:
+	var dev0: bool = DevTools.on
+	DevTools.on = false
+	# Heat (item 6) joins Home's endless goal line (item 5): one day in Goals.HEAT_GOAL_EVERY, after an Expedition under way
+	_expect(Goals.heat_goal({"stage_unlocked": 41}).is_empty(), "fz integ: no Heat line before the Campaign is beaten")
+	var hs := {"stage_unlocked": 61}
+	var h1 := Goals.heat_goal(hs)
+	_expect(String(h1.get("text", "")) == "Heat 1 is open: %s" % String(StageData.AREAS[0].name) and int(h1.get("stage", 0)) == Heat.boss_stage(0) and (h1.get("go", [0]) as Array).is_empty(), "fz integ: the Heat line names planet 1's first step and selects its boss stage (%s)" % str(h1))
+	hs["heat"] = {"0": {"best": Heat.MAX, "pick": 3}}
+	_expect(int(Goals.heat_goal(hs).get("stage", 0)) == Heat.boss_stage(1), "fz integ: planet 1 at Heat 10, the line moves to planet 2")
+	var on_day: bool = Promotion.day() % Goals.HEAT_GOAL_EVERY == 0
+	_expect(bool(Goals.endless_goal(hs).get("heat", false)) == on_day, "fz integ: the Heat line takes its day in %d, no more (today %s)" % [Goals.HEAT_GOAL_EVERY, str(on_day)])
+	hs["run"] = {"exp": 1}
+	_expect(String(Goals.endless_goal(hs).text) == "Your Expedition is waiting", "fz integ: an Expedition under way comes before Heat")
+	# promises (the round chip slot) + rotation (the Catch-up price) on the weapon line of the Heroes page
+	var gsrc := FileAccess.get_file_as_string("res://gear.gd")
+	_expect(gsrc.contains("[Chips.open_slots(lv), Chips.SLOT_COUNT]") and gsrc.contains("var cost := _wpn_price(lv)\n\t_upgrade_btn.disabled"), "fz integ: the weapon line counts the round chip slot and the Catch-up price")
+	# Heat stays off in Horde, Boss Rush and Expeditions (the modes' one scale is their own)
+	var bsrc := FileAccess.get_file_as_string("res://battle.gd")
+	var hl := bsrc.substr(bsrc.find("func _heat_load("), 400)
+	_expect(hl.contains("horde") and hl.contains("boss_rush") and hl.contains("run_mode"), "fz integ: Heat is never read in Horde, Boss Rush or an Expedition")
+	DevTools.on = dev0
+	print("fz integration: checked (%d failures in all so far)" % fails)
+# ==== END FREEZE INTEGRATION ====

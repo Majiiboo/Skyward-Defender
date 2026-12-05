@@ -20,7 +20,7 @@ const DAILY_POOL := [
 	{"id": "d_cards8", "text": "Pick 8 power cards", "stat": "cards", "goal": 8, "reward": {"coins": 40, "pilot_xp": 40}},
 	{"id": "d_divers10", "text": "Shoot down 10 Divers", "stat": "kills_diver", "goal": 10, "reward": {"coins": 50, "pilot_xp": 45}},
 	{"id": "d_spitters15", "text": "Destroy 15 Spitters", "stat": "kills_spitter", "goal": 15, "reward": {"coins": 50, "pilot_xp": 45}},
-	{"id": "d_perfect1", "text": "Win a stage with no damage", "stat": "perfect", "goal": 1, "reward": {"coins": 65, "crystals": 3}},
+	{"id": "d_perfect1", "text": "Win a stage with 3 stars", "stat": "perfect", "goal": 1, "reward": {"coins": 65, "crystals": 3}},
 	{"id": "d_time10", "text": "Fight for 10 minutes", "stat": "seconds", "goal": 600, "reward": {"coins": 65, "pilot_xp": 65}},
 	{"id": "d_boss1", "text": "Defeat a boss or mini-boss", "stat": "bosses_any", "goal": 1, "reward": {"coins": 100, "crystals": 3}},
 	# Gear page tasks (dev140; their Go buttons open the right Gear tab): gear.gd calls bump()
@@ -157,6 +157,7 @@ static func record_run(run: Dictionary) -> void:
 # write: battle.gd _end_flush, night round 6)
 static func record_run_in(d: Dictionary, run: Dictionary) -> void:
 	_roll_daily(d)
+	_roll_weekly(d)   # (the week's goals take their starting values before this fight counts, as the day's do)
 	var s: Dictionary = d.get("stats", {})
 	var add := func(k: String, n: float): s[k] = float(s.get(k, 0.0)) + n
 	add.call("runs", 1)
@@ -183,6 +184,7 @@ static func record_run_in(d: Dictionary, run: Dictionary) -> void:
 static func bump(key: String, n: int = 1) -> void:
 	var d := read()
 	_roll_daily(d)   # the day's quests take their starting values BEFORE this action, as record_run does (night round 2: the first upgrades after midnight never counted)
+	_roll_weekly(d)
 	var s: Dictionary = d.get("stats", {})
 	s[key] = float(s.get(key, 0.0)) + n
 	d["stats"] = s
@@ -268,6 +270,10 @@ static func claim_daily(id: String) -> Dictionary:
 	var d := read()
 	for m in daily(d):
 		if m.def.id == id and m.done and not m.claimed:
+			_roll_weekly(d)   # (the weekly goal "Finish 14 daily quests" counts this claim: stats.daily_claimed)
+			var dst: Dictionary = d.get("stats", {})
+			dst["daily_claimed"] = float(dst.get("daily_claimed", 0.0)) + 1.0
+			d["stats"] = dst
 			d.daily.claimed.append(id)
 			grant(d, m.def.reward)
 			Season.add_xp(d, Season.XP_QUEST)   # a daily quest also moves the season pass
@@ -370,6 +376,8 @@ static func attention(d: Dictionary) -> Dictionary:
 	for m in daily(d):
 		if m.done and not m.claimed:
 			q[0] = true
+	if weekly_ready(d) > 0:   # the week's goals sit under the Daily tab (Daily > Week): the SAME dot, not a new one
+		q[0] = true
 	for m in career(d):
 		if m.done and not m.claimed:
 			q[1] = true
@@ -406,6 +414,8 @@ static func has_claimable(d: Dictionary) -> bool:
 	for m in daily(d):
 		if m.done and not m.claimed:
 			return true
+	if weekly_ready(d) > 0:
+		return true
 	for m in career(d):
 		if m.done and not m.claimed:
 			return true
@@ -468,5 +478,110 @@ static func claim_repeat(id: String) -> Dictionary:
 				rp = {}
 			rp[id] = {"lv": int(m.lv) + 1, "base": stat(d, m.def.stat)}
 			d["repeat"] = rp
+	write(d)
+	return d
+
+# ------------------------------------------------------------------ WEEKLY TRACK (LONGEVITY-MAP.md item 7)
+# Rudy 2026-12-04: "cap the daily list at about 6-8 things, and a weekly track". A few goals for the week, counted
+# from ANY day of it, so a missed day costs nothing: four good days finish them all. Each goal pays on its own claim,
+# and the number of goals claimed climbs a small ladder (WEEKLY_LADDER) that pays by itself, like the daily bonus.
+# The week turns on MONDAY 00:00 UTC (the event week turns on Thursdays: events.gd week()). The Quests page shows it
+# as Daily > Week. It opens once the first boss is beaten (WEEKLY_FROM), when the goals below mean something.
+# NEW VALUE, NOTHING CUT: no daily reward was lowered to pay for it (REVIEW-fz-chores.md has the totals); every
+# number below is a dial for the big balance pass.
+# Save: "weekly": {"week": n, "base": {stat: value at the week's start}, "claimed": [ids], "paid": ladder steps paid}.
+const WEEKLY_FROM := 6   # stage_unlocked: stage 5 (the first boss) cleared
+const WEEKLY := [
+	{"id": "w_daily14", "text": "Finish 14 daily quests", "stat": "daily_claimed", "goal": 14, "reward": {"coins": 250, "pilot_xp": 150}},
+	{"id": "w_win12", "text": "Win 12 fights", "stat": "stages", "goal": 12, "reward": {"coins": 250, "pilot_xp": 150}},
+	{"id": "w_kill1000", "text": "Destroy 1,000 enemies", "stat": "kills", "goal": 1000, "reward": {"coins": 250, "pilot_xp": 150}},
+	{"id": "w_boss4", "text": "Defeat 4 bosses or mini-bosses", "stat": "bosses_any", "goal": 4, "reward": {"coins": 250, "pilot_xp": 150}},
+	{"id": "w_time60", "text": "Fight 60 minutes", "stat": "seconds", "goal": 3600, "reward": {"coins": 250, "pilot_xp": 150}},
+	{"id": "w_up10", "text": "Buy 10 upgrades", "stat": "upgrades", "goal": 10, "reward": {"coins": 250, "pilot_xp": 150}},
+]
+# the ladder: goals claimed this week -> what that step pays (once a week each)
+const WEEKLY_LADDER := [
+	{"at": 2, "reward": {"coins": 600, "crystals": 5}},
+	{"at": 4, "reward": {"key_u": 1, "suitpatch": 2, "crystals": 5}},
+	{"at": 6, "reward": {"coins": 1500, "crystals": 10, "key_u": 1}},
+]
+
+# the week number: weeks start on Monday 00:00 UTC (day 0, 1 Jan 1970, was a Thursday: +3 puts each Monday on a multiple of 7)
+static func week() -> int:
+	return int(floor(float(today() + 3) / 7.0))
+
+# seconds until the next Monday 00:00 UTC
+static func week_left_s() -> int:
+	return (week() + 1) * 7 * 86400 - 3 * 86400 - int(Time.get_unix_time_from_system())
+
+static func weekly_open(d: Dictionary) -> bool:
+	return DevTools.on or int(d.get("stage_unlocked", 1)) >= WEEKLY_FROM
+
+# a new week: remember each goal's starting value (a clock set back does not roll, ">=", as with the daily quests)
+static func _roll_weekly(d: Dictionary) -> void:
+	var wk := week()
+	var w = d.get("weekly", {})
+	if typeof(w) == TYPE_DICTIONARY and (w as Dictionary).has("base") and int((w as Dictionary).get("week", -1)) >= wk:
+		return
+	var base := {}
+	for m in WEEKLY:
+		base[m.stat] = stat(d, m.stat)
+	d["weekly"] = {"week": wk, "base": base, "claimed": [], "paid": 0}
+
+# this week's goals: [{def, progress, done, claimed}] (empty while the track is shut)
+static func weekly(d: Dictionary) -> Array:
+	if not weekly_open(d):
+		return []
+	_roll_weekly(d)
+	var w: Dictionary = d.weekly
+	var out: Array = []
+	for m in WEEKLY:
+		var p: float = stat(d, m.stat) - float(w.base.get(m.stat, stat(d, m.stat)))
+		out.append({"def": m, "progress": p, "done": p >= float(m.goal), "claimed": Array(w.claimed).has(m.id)})
+	return out
+
+# goals claimed this week
+static func weekly_claimed_n(d: Dictionary) -> int:
+	var w = d.get("weekly", {})
+	if typeof(w) != TYPE_DICTIONARY or int(w.get("week", -1)) < week():
+		return 0
+	return Array(w.get("claimed", [])).size()
+
+# the ladder step reached by `n` claims (0 = none yet)
+static func weekly_step(n: int) -> int:
+	var k := 0
+	for i in WEEKLY_LADDER.size():
+		if n >= int(WEEKLY_LADDER[i].at):
+			k = i + 1
+	return k
+
+# goals done and not yet claimed
+static func weekly_ready(d: Dictionary) -> int:
+	var n := 0
+	for m in weekly(d):
+		if m.done and not m.claimed:
+			n += 1
+	return n
+
+# claim a goal in a save in hand: pays it, and any ladder step it reaches. Returns what the LADDER paid ({} = none).
+static func claim_weekly_in(d: Dictionary, id: String) -> Dictionary:
+	var paid_now := {}
+	for m in weekly(d):
+		if m.def.id == id and m.done and not m.claimed:
+			d.weekly.claimed.append(id)
+			grant(d, m.def.reward)
+			Season.add_xp(d, Season.XP_QUEST)   # a weekly goal moves the season pass as a daily quest does
+			var step := weekly_step(Array(d.weekly.claimed).size())
+			while int(d.weekly.get("paid", 0)) < step:
+				var rw: Dictionary = WEEKLY_LADDER[int(d.weekly.get("paid", 0))].reward
+				grant(d, rw)
+				for k in rw:
+					paid_now[k] = int(paid_now.get(k, 0)) + int(rw[k])
+				d.weekly["paid"] = int(d.weekly.get("paid", 0)) + 1
+	return paid_now
+
+static func claim_weekly(id: String) -> Dictionary:
+	var d := read()
+	claim_weekly_in(d, id)
 	write(d)
 	return d

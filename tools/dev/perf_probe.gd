@@ -35,7 +35,7 @@ const TICKS := ["_auto_pilot", "_aim_and_fire", "_update_drone", "_spawn_step", 
 const DRAWS := ["_draw", "_draw_fx", "_draw_hud", "_draw_core_base", "_draw_shards", "_hevo_draw", "_hevo_draw2", "_hevo_draw3", "_hevo_draw4",
 	"_draw_drone", "_draw_pulse", "_draw_lanes", "_draw_strikes", "_draw_special", "_draw_special_solid",
 	"_draw_auto_btn", "_draw_objectives_banner", "_draw_drone_light", "_draw_zaps", "_draw_lava_pools", "_draw_hurt_edge", "_draw_fire_patches", "_draw_wing_chip",
-	"_draw_ult_btn", "_draw_overdrive", "_draw_streak", "_draw_support", "_draw_move_tip", "_draw_guard", "_draw_guard_light", "_draw_bossfx", "_draw_poison", "_hk_draw"]
+	"_draw_core_rings", "_draw_overdrive", "_draw_streak", "_draw_support", "_draw_move_tip", "_draw_guard", "_draw_guard_light", "_draw_bossfx", "_draw_poison", "_hk_draw"]
 const DRAWS_E := ["_draw_enemy"]                      # (e: Dictionary)
 const DRAWS_ES := ["_draw_status", "_draw_variant", "_draw_mark", "_draw_runner", "_draw_weak"]   # (e: Dictionary, size: float)
 

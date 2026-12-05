@@ -37,6 +37,7 @@ const GO_SALE := {"tab": "NavStore", "meta": {"store_tab": 2, "supply_kind": "Sa
 const GO_COINS := {"tab": "NavStore", "meta": {"store_tab": 2, "supply_kind": "Coins"}}
 const GO_EVENT := {"tab": "NavStore", "meta": {"store_tab": 5}}
 const GO_QUESTS := {"tab": "NavQuests"}
+const GO_WEEK := {"tab": "NavQuests", "meta": {"quests_tab": 0, "quests_daily": "week"}}   # Quests > Daily > Week (the weekly track)
 const GO_HERO := {"tab": "NavGear", "meta": {"gear_page": 0}}
 const GO_MERGE := {"tab": "NavGear", "meta": {"gear_page": 3, "forge_tab": 0}}   # the Forge tab of the Heroes page (2026-12-04: no page of its own)
 const GO_CRAFT := {"tab": "NavGear", "meta": {"gear_page": 3, "forge_tab": 1}}
@@ -370,12 +371,15 @@ static func _build(id: String) -> Array:
 		add.call("Mystery pods of the daily gifts (Store)", GO_PODS)
 	for p in store.PACKS_FREE:
 		if _in(p.free, id) > 0:
-			add.call("%s: free in Store, Offers" % String(p.name), GO_OFFERS)
+			if String(p.id) == "daily":   # (the Daily Pack and the spin are under Supplies > Today: LONGEVITY-MAP.md item 7)
+				add.call("%s: free in Store, Supplies" % String(p.name), GO_SALE)
+			else:
+				add.call("%s: free in Store, Offers" % String(p.name), GO_OFFERS)
 	var spin: Array = []
 	for sg in Spin.SEGMENTS:
 		spin.append(sg.reward)
 	if _any(spin, id) > 0:
-		add.call("Daily Spin: one free spin a day (after stage %d)" % Spin.SPIN_FROM, GO_OFFERS)
+		add.call("Daily Spin: one free spin a day (after stage %d)" % Spin.SPIN_FROM, GO_SALE)
 	var deal_cur: Array = []
 	for dl in Deals.POOL:
 		if _in(dl.give, id) > 0 and not deal_cur.has(String(dl.cur)):
@@ -424,6 +428,13 @@ static func _build(id: String) -> Array:
 		quests.append(Progress.repeat_reward(m, 3))
 	if _any(quests, id) > 0:
 		add.call("Quests: daily and career", GO_QUESTS)
+	var week: Array = []   # the weekly track (Progress.WEEKLY, its ladder): its own line, to Daily > Week (review of item 7)
+	for m in Progress.WEEKLY:
+		week.append(m.reward)
+	for st in Progress.WEEKLY_LADDER:
+		week.append(st.reward)
+	if _any(week, id) > 0:
+		add.call("Quests > Daily > Week: the week's goals (after stage %d)" % (Progress.WEEKLY_FROM - 1), GO_WEEK)
 	if _any(Progress.TROPHY_REWARD, id) > 0:
 		add.call("Trophies and the Collection book (Quests)", GO_QUESTS)
 	if _in(Welcome.GIFT_DAY, id) > 0:

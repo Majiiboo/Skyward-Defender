@@ -760,7 +760,7 @@ once at 1024 x 1024. We shrink it to 512 for Google. That is a Luna brief of 30 
 | 8 | Crystal World Secured | Clear every stage of the Crystal World | | 30 |
 | 9 | Plasma Storm Secured | Clear every stage of the Plasma Storm | | 40 |
 | 10 | Sky Defender | Clear the Sentinel World: all 60 stages | | 60 |
-| 11 | Untouchable | Win 10 stages without taking damage | yes | 25 |
+| 11 | Untouchable | Win 10 stages with 3 stars | yes | 25 |
 | 12 | Rising Star | Earn 90 stars | yes | 25 |
 | 13 | Every Last Star | Earn all 180 stars | yes | 50 |
 | 14 | Elite Wings | Clear Elite stage 10 | | 30 |

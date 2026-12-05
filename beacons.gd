@@ -360,3 +360,37 @@ static func convert_save(save: Dictionary) -> void:
 	Materials.add(save, "beacon", 10)
 	if int(save.get("stage_unlocked", 1)) > GUARANTEE_STAGE:
 		mark_guarantee(save)
+
+# ------------------------------------------------------------------ SPARE SHARDS (HERO-PROGRESSION-PLAN.md decision 7; LONGEVITY-MAP.md item 3d)
+# A hero at the very top (red 5, Gates.MAX_STAR) has no star left to spend shards on. What he holds beyond his
+# unbought ability upgrades (Heroes.ABILITY_UP_COST) is SPARE: every SPARE_PER_BEACON of them turn into one Recruit
+# Beacon (a tap on the Heroes page, where his shards are shown). The plan said "at the Forge"; it sits beside his
+# shard line instead, where a player sees the pile (one place, no second page to learn). First number, balance later.
+const SPARE_PER_BEACON := 10
+
+# shards he could turn in now (0 below red 5 or for a hero you do not own)
+static func spare_shards(save: Dictionary, hid: String) -> int:
+	var h := Heroes.read(save)
+	if not Heroes.ROSTER.has(hid) or not Heroes.owned(h, hid):
+		return 0
+	if Heroes.tier(h, hid) < Gates.MAX_STAR:
+		return 0
+	var keep := 0   # the ability upgrades still to buy come first (they are what shards are for)
+	for i in range(Heroes.ability_ups(h, hid), Heroes.ABILITY_UP_COST.size()):
+		keep += int(Heroes.ABILITY_UP_COST[i])
+	return maxi(Heroes.shards(h, hid) - keep, 0)
+
+# beacons his spare shards make right now
+static func spare_beacons(save: Dictionary, hid: String) -> int:
+	return spare_shards(save, hid) / SPARE_PER_BEACON
+
+# turn every full SPARE_PER_BEACON of his spare shards into beacons; returns how many were made (0 = none)
+static func turn_in(save: Dictionary, hid: String) -> int:
+	var n := spare_beacons(save, hid)
+	if n <= 0:
+		return 0
+	var h := Heroes.read(save)
+	h.shards[hid] = Heroes.shards(h, hid) - n * SPARE_PER_BEACON
+	save["hero"] = Heroes.write(h)
+	Materials.add(save, "beacon", n)
+	return n

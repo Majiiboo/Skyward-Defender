@@ -207,7 +207,7 @@ func _card_state(id: String) -> Array:
 			if Promotion.unlocked(_save, player_level):
 				return ["TRIAL OPEN", new_col, 3]
 		"bossrush":
-			if int(BossRush.best(_save).n) == 0:
+			if not BossRush.played(_save):
 				return ["", new_col, 2]   # (never played: first in its group; the NEW chip itself is the seen flag, Unlocks.news)
 		"horde":
 			if int(_save.get("best_horde", 0)) == 0:
@@ -298,18 +298,20 @@ func _clean_card(id: String, locked: bool) -> Button:
 			# Boss Rush (BossRush): every boss you have beaten, in a row, against the clock
 			var rb := BossRush.best(_save)
 			title_txt = "Boss Rush"
+			var rgo := int(rb.n) > 0 or int(rb.paid) > 0   # (prizes already paid: the next one is his goal, also before his first run on the one scale)
 			line1 = ("Best: %d %s" % [int(rb.n), "round" if int(rb.n) == 1 else "rounds"]) if int(rb.n) > 0 else "Bosses only, no breaks"
-			line2 = ("Next prize: clear round %d" % BossRush.next_mile(_save)) if int(rb.n) > 0 else "A prize every %d rounds" % BossRush.MILE
-			line2_col = UIKit.GOLD if int(rb.n) > 0 else UIKit.SOFT
+			line2 = ("Next prize: clear round %d" % BossRush.next_mile(_save)) if rgo else "A prize every %d rounds" % BossRush.MILE
+			line2_col = UIKit.GOLD if rgo else UIKit.SOFT
 			pic = load("res://enemies/hive_mother.png") if ResourceLoader.exists("res://enemies/hive_mother.png") else UIKit.ic("ic_elite")
 			pic_bg = Color(0.18, 0.07, 0.1)
 			action = _rush_sheet
 		"horde":
-			var bw := int(_save.get("best_horde", 0))
+			var bw := Horde.best(_save)
 			title_txt = "Horde"
 			line1 = "Best wave %d" % bw if bw > 0 else "Endless waves"
-			line2 = ("Next prize: clear wave %d" % Horde.next_mile(_save)) if bw > 0 else "A prize every %d waves" % Horde.MILE
-			line2_col = UIKit.GOLD if bw > 0 else UIKit.SOFT
+			var hgo := bw > 0 or Horde.paid(_save) > 0   # (prizes already paid: the next one is his goal, also before his first run on the one scale)
+			line2 = ("Next prize: clear wave %d" % Horde.next_mile(_save)) if hgo else "A prize every %d waves" % Horde.MILE
+			line2_col = UIKit.GOLD if hgo else UIKit.SOFT
 			pic = load("res://enemies/spitter.png")
 			pic_bg = Color(0.16, 0.08, 0.08)
 			action = func(): _horde_sheet()
@@ -351,14 +353,16 @@ func _clean_card(id: String, locked: bool) -> Button:
 				line2 = ""
 		"bossrush":
 			var rn := int(BossRush.best(_save).n)
-			line1 = ("Best %d  ·  prize at %d" % [rn, BossRush.next_mile(_save)]) if rn > 0 else "Bosses only"
+			var rpd := int(BossRush.best(_save).paid)   # (a veteran on a fresh board: his paid prizes still set the next one)
+			line1 = ("Best %d  ·  prize at %d" % [rn, BossRush.next_mile(_save)]) if rn > 0 else (("Prize at round %d" % BossRush.next_mile(_save)) if rpd > 0 else "Bosses only")
 			line2 = ""
-			bar = float(rn) / float(BossRush.next_mile(_save)) if rn > 0 else -1.0
+			bar = float(rn if rn > 0 else rpd) / float(BossRush.next_mile(_save)) if rn > 0 or rpd > 0 else -1.0
 		"horde":
-			var hw := int(_save.get("best_horde", 0))
-			line1 = ("Best wave %d  ·  prize at %d" % [hw, Horde.next_mile(_save)]) if hw > 0 else "Endless waves"
+			var hw := Horde.best(_save)
+			var hpd := Horde.paid(_save)   # (a veteran on a fresh board: his paid prizes still set the next one)
+			line1 = ("Best wave %d  ·  prize at %d" % [hw, Horde.next_mile(_save)]) if hw > 0 else (("Prize at wave %d" % Horde.next_mile(_save)) if hpd > 0 else "Endless waves")
 			line2 = ""
-			bar = clampf(float(hw - 1) / float(Horde.next_mile(_save)), 0.0, 1.0) if hw > 0 else -1.0
+			bar = clampf(float(hw - 1 if hw > 0 else hpd) / float(Horde.next_mile(_save)), 0.0, 1.0) if hw > 0 or hpd > 0 else -1.0
 	if locked:   # a dark shape, a padlock, the one condition
 		line1 = {"elite": "Stage %d" % int(Unlocks.UNLOCKS.elite.stage), "horde": "Stage %d" % HORDE_FROM, "promotion": "Stage %d" % int(Unlocks.UNLOCKS.promotion.stage), "trials": "Stage %d" % int(Unlocks.UNLOCKS.promotion.stage), "bossrush": "Stage %d" % BossRush.RUSH_FROM, "daily": "Stage %d" % Promotion.DAILY_FROM, "event": "Stage %d" % Events.EVENT_FROM, "run": "Stage %d" % Runs.RUN_FROM}.get(id, "Keep playing")
 		line2 = ""
@@ -495,7 +499,7 @@ func _play_bossrush() -> void:
 		UIKit.go(self, "res://battle.tscn")
 
 # THE HORDE SHEET (Rudy 2026-11-27): your best wave, the prize track (a prize the first time you clear
-# every fifth wave: Horde.mile_reward), three numbers, START. A run always starts from nothing.
+# every fifth wave: Horde.mile_reward), three numbers (the start wave, which fits his kit), START.
 func _horde_sheet() -> void:
 	_save = Progress.read()
 	var orange := Color(1.0, 0.6, 0.3)
@@ -503,18 +507,20 @@ func _horde_sheet() -> void:
 	var layer: Control = sh[0]
 	layer.name = "HordeSheet"
 	var v: VBoxContainer = sh[1]
-	var best := int(_save.get("best_horde", 0))
-	var bl := UIKit.title(("WAVE %d" % best) if best > 0 else "NO RUN YET", 34, UIKit.GOLD if best > 0 else UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
+	var best := Horde.best(_save)   # (on the one Horde scale, LONGEVITY-MAP.md item 5: a best from before it shows as "old best")
+	var old := int(_save.get("best_horde", 0))
+	var bl := UIKit.title(("WAVE %d" % best) if best > 0 else ("FRESH START" if old > 0 else "NO RUN YET"), 34, UIKit.GOLD if best > 0 else UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
 	var bv := VBoxContainer.new()
 	bv.add_theme_constant_override("separation", -4)
 	bv.add_child(bl)
-	if best > 0:
-		bv.add_child(UIKit.label("your best", 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
+	if best > 0 or old > 0:
+		bv.add_child(UIKit.label("your best" if best > 0 else "old best: wave %d" % old, 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
 	v.add_child(bv)
 	v.add_child(_prize_track(Horde.paid(_save), Horde.MILE, Horde.mile_reward, orange, "FIRST-TIME PRIZES"))
-	# three numbers
+	# three numbers: where the run starts (it fits his kit: Horde.start_wave), the high score, the most kills
 	var st := Horde.stats(_save)
-	v.add_child(_number_row([["High score", _thousands(int(_save.get("best_horde_score", 0))) if int(_save.get("best_horde_score", 0)) > 0 else "-"], ["Most kills", _thousands(int(st.kills)) if int(st.kills) > 0 else "-"], ["Runs", str(int(st.runs))]]))
+	var hs := Horde.best_score(_save)
+	v.add_child(_number_row([["Start wave", str(Horde.start_wave(_save, Horde.stage_of(_save)) + 1)], ["High score", _thousands(hs) if hs > 0 else "-"], ["Most kills", _thousands(int(st.kills)) if int(st.kills) > 0 else "-"]]))
 	var go := UIKit.gold_button("START", 18)
 	go.custom_minimum_size = Vector2(0, 54)
 	go.pressed.connect(func(): _play_horde())
@@ -533,12 +539,13 @@ func _rush_sheet() -> void:
 	var best := int(rb.n)
 	var bv := VBoxContainer.new()
 	bv.add_theme_constant_override("separation", -4)
-	bv.add_child(UIKit.title(("%d %s" % [best, "ROUND" if best == 1 else "ROUNDS"]) if best > 0 else "NO RUN YET", 34, UIKit.GOLD if best > 0 else UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
-	if best > 0:
-		bv.add_child(UIKit.label("your best", 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
+	var old := int(rb.n_old)   # (a best from before the one scale, LONGEVITY-MAP.md item 5)
+	bv.add_child(UIKit.title(("%d %s" % [best, "ROUND" if best == 1 else "ROUNDS"]) if best > 0 else ("FRESH START" if old > 0 else "NO RUN YET"), 34, UIKit.GOLD if best > 0 else UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
+	if best > 0 or old > 0:
+		bv.add_child(UIKit.label("your best" if best > 0 else "old best: %d rounds" % old, 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
 	v.add_child(bv)
 	v.add_child(_prize_track(int(rb.paid), BossRush.MILE, BossRush.mile_reward, red, "FIRST-TIME PRIZES"))
-	v.add_child(_number_row([["Best time", BossRush.time_text(float(rb.t)) if best > 0 else "-"], ["Enemies of stage", str(BossRush.stage(_save))], ["Coins a round", str(BossRush.round_coins(BossRush.stage(_save)))]]))
+	v.add_child(_number_row([["Start round", str(BossRush.start_round(_save, BossRush.stage(_save)) + 1)], ["Best time", BossRush.time_text(float(rb.t)) if best > 0 else "-"], ["Coins a round", str(BossRush.round_coins(BossRush.stage(_save)))]]))
 	var go := UIKit.gold_button("START", 18)
 	go.custom_minimum_size = Vector2(0, 54)
 	go.pressed.connect(func(): _play_bossrush())
@@ -690,7 +697,7 @@ func _daily_sheet() -> void:
 				pip.draw_arc(c, 9.5, 0.0, TAU, 28, Color(1, 1, 1, 0.4), 1.6, true)
 				pip.draw_string(UIKit.title_font(), Vector2(c.x - 10.0, c.y + 4.5), str(num), HORIZONTAL_ALIGNMENT_CENTER, 20.0, 12, Color(1, 1, 1, 0.9)))
 		row.add_child(pip)
-		var nl := UIKit.label(String(Promotion.DAILY_STEPS[i]), 14, UIKit.SOFT if done else UIKit.TEXT)
+		var nl := UIKit.label(Promotion.daily_step(i), 14, UIKit.SOFT if done else UIKit.TEXT)
 		nl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(nl)
 		row.add_child(UIKit.label("taken" if done else Progress.reward_text(Promotion.daily_step_reward(_save, i, pay_streak)), 12, UIKit.SOFT if done else UIKit.GOLD))
@@ -786,7 +793,7 @@ func _card(m: Dictionary) -> Control:
 	banner.add_child(title)
 	var chip_text := "COMING SOON" if soon else ("UNLOCKS AT PILOT LV.%d" % int(m.unlock) if locked else ("STAGE %d" % selected_stage if m.id != "boss" else "READY"))
 	if m.id == "horde" and not locked:
-		chip_text = ("BEST: WAVE %d" % int(_save.get("best_horde", 0))) if int(_save.get("best_horde", 0)) > 0 else "READY"
+		chip_text = ("BEST: WAVE %d" % Horde.best(_save)) if Horde.best(_save) > 0 else "READY"
 	if m.id == "promotion":
 		chip_text = "RANK %d / %d" % [Promotion.rank(_save), Promotion.RANKS.size()]
 	var chip := UIKit.chip(chip_text, UIKit.GOLD if (locked or soon) else tint)

@@ -10,7 +10,8 @@ extends RefCounted
 # ABILITY_FROM / AUTO_FROM / RUNNER_FROM), the daily twists (Promotion.TWIST_FROM), speed x1.5
 const STAGE_OPENS := {3: "the AUTO pilot", 7: "the Core Pulse", 10: "game speed x1.5"}
 
-static func next(save: Dictionary) -> Dictionary:
+# keep_spot: this Home visit already shows the Spotlight line (hub.gd _paint_goal), so it stays for the visit
+static func next(save: Dictionary, keep_spot: bool = false) -> Dictionary:
 	var h := Heroes.read(save)
 	var id := Heroes.selected(h)
 	var hname := String(Heroes.ROSTER[id].name)
@@ -101,12 +102,52 @@ static func next(save: Dictionary) -> Dictionary:
 		return {"text": "Today's Mission is waiting", "go": ["NavModes", "", 0]}
 	if Research.can_start_any(save):   # (not when the coins are short or everything is finished)
 		return {"text": "The lab is free: start research", "go": [], "scene": "res://research_page.tscn"}
+	# THE WEEKLY SPOTLIGHT (Spotlight, LONGEVITY-MAP.md 4c): the week's hero, owned but not on duty: one short line,
+	# after every progress line above (levels, shards, base, a new hero, Today's Mission, the lab), before the stage
+	# goal, and on one Home visit a day (review fix 2026-12-04: placed above "Level up" it held Home's goal line all
+	# week, every week from stage 19)
+	var spot := Spotlight.hero(save)
+	if spot != "" and spot != id and Heroes.owned(h, spot) and not Heroes.ROSTER.get(spot, {}).is_empty() and (keep_spot or Spotlight.goal_due(save)):
+		return {"text": "Spotlight: fly %s for %dx quests" % [String(Heroes.ROSTER[spot].name), Spotlight.QUEST_K], "go": ["NavGear", "gear_page", 0], "hero": spot, "spot": true}
 	var st := stage_goal(int(save.get("stage_unlocked", 1)))
 	if not st.is_empty():
 		return st
 	if lv >= cap and Heroes.tier(h, id) < Gates.MAX_STAR:
 		return {"text": "%s: %s" % [hname, Heroes.why_not_evolve(h, id, save)], "go": ["NavGear", "gear_page", 0]}
-	return {"text": "Beat your best in Horde", "go": ["NavModes", "", 0]}
+	return endless_goal(save)
+
+# THE LINE NEVER ENDS ON A MODE THAT CANNOT GROW (LONGEVITY-MAP.md item 5, target 3; REVIEW-fz-modes.md). It used to
+# end on beating your best in Horde, a mode built from his own stage that stopped growing. Now, once the stages and
+# the hero's steps are done, it names what keeps growing: an Expedition under way or ready (the endless engine after
+# stage 60), then the next first-time prize of Boss Rush or Horde (both built at one strength for everyone now, so
+# every kit gain brings the next prize nearer; their ladders have no end), the two taking turns by day.
+# HEAT (LONGEVITY-MAP.md item 6) joined in the integration of the freeze branches (REVIEW-fz-integrated.md): after
+# an Expedition under way, one day in HEAT_GOAL_EVERY the line names the next Heat step still open (heat_goal), so
+# the Expedition, Boss Rush and Horde lines keep their days too.
+const HEAT_GOAL_EVERY := 3
+static func endless_goal(save: Dictionary) -> Dictionary:
+	if not Runs.active(save).is_empty():
+		return {"text": "Your Expedition is waiting", "go": ["NavModes", "", 0]}
+	var ht := heat_goal(save)
+	if not ht.is_empty() and Promotion.day() % HEAT_GOAL_EVERY == 0:
+		return ht
+	if Runs.can_start(save):
+		return {"text": "%s is open" % Runs.exp_title(Runs.open_n(save)).get_slice("  ·  ", 0), "go": ["NavModes", "", 0]}
+	var rush := BossRush.open(save)
+	var horde := Unlocks.open(save, "horde")
+	if rush and (not horde or Promotion.day() % 2 == 0):
+		return {"text": "Boss Rush: a prize at round %d" % BossRush.next_mile(save), "go": ["NavModes", "", 0]}
+	return {"text": "Horde: a prize at wave %d" % Horde.next_mile(save), "go": ["NavModes", "", 0]}
+
+# the first cleared planet with a Heat step still to clear: its next step, and a tap selects its boss stage on Home
+# (PLAY then fights at the planet's chosen step; the Heat sheet on the Campaign map raises it). {} = none open.
+static func heat_goal(save: Dictionary) -> Dictionary:
+	if not Heat.open(save):
+		return {}
+	for a in mini(Heat.planets(), StageData.AREAS.size()):
+		if Heat.cleared(save, a) and Heat.best(save, a) < Heat.MAX:
+			return {"text": "Heat %d is open: %s" % [Heat.best(save, a) + 1, String(StageData.AREAS[a].name)], "go": [], "stage": Heat.boss_stage(a), "heat": true}
+	return {}
 
 # roughly how hard a hero hits on `stage`: his level, his rarity step, and the planet's weakness
 static func _punch(h: Dictionary, id: String, stage: int) -> float:
@@ -154,5 +195,7 @@ static func free_store_go(save: Dictionary) -> Dictionary:
 	for i in packs.size():
 		var p: Dictionary = packs[i]
 		if int(st.free_left_s(save, "pack_" + String(p.id), int(p.every))) == 0:
+			if String(p.id) == "daily":   # the Daily Pack sits at the top of Supplies since LONGEVITY-MAP.md item 7 (it opens there)
+				return {"text": "A free pack is waiting", "go": ["NavStore", "store_tab", 2]}
 			return {"text": "A free pack is waiting", "go": ["NavStore", "store_tab", 1], "offers": i}
 	return {}

@@ -508,9 +508,9 @@ func _bot() -> void:
 	if _hx >= 0.0:
 		b._drag_by(Vector2(clampf(_hx - b.soldier_pos.x, -SPEED * DT, SPEED * DT), 0))
 	if b._ult_t <= 0.0 and b._ability_open() and b.enemies.size() >= 4:
-		b._use_ability()
+		b._core_tap()   # (CORE TAP merge: one tap on the core fires whatever is ready)
 	if b._pulse_t <= 0.0 and b._pulse_open() and b.shield < b.shield_max * 0.6 and b.enemies.size() >= 4:
-		b._use_pulse()
+		b._core_tap()
 
 func _threat(p0: Vector2, tx: float) -> float:
 	var worst := 9999.0
@@ -901,7 +901,7 @@ func _fight_over() -> void:
 		"event":
 			_special(after, su0, su1, kind)
 			var ev: Dictionary = after.get("event", {}) if after.get("event") is Dictionary else {}
-			var want: int = Events.points_for(won, b.hull / maxf(b.hull_max, 1.0), b._hp_lost)
+			var want: int = Events.points_for(won, b.hull / maxf(b.hull_max, 1.0), b._hp_share())
 			_expect(int(ev.get("points", 0)) == want and want > 0, "event points saved %d, the fight earned %d" % [int(ev.get("points", 0)), want])
 			_expect(int(ev.get("week", -1)) == Events.week(), "the event points are filed under week %d, this is week %d" % [int(ev.get("week", -1)), Events.week()])
 			_expect(int(after.get("event_tokens", 0)) == int(before.get("event_tokens", 0)) + want, "event tokens %d -> %d for %d points" % [int(before.get("event_tokens", 0)), int(after.get("event_tokens", 0)), want])

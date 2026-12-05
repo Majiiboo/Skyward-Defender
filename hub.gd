@@ -461,14 +461,14 @@ static func rail_claim(id: String, s: Dictionary, at: Dictionary = {}) -> bool:
 	return true
 
 # where Gifts leads: [nav tab, meta, value (, meta, value)]. The daily gift and the 30-day track head the Store
-# tab; the free spin is under Offers, a new stage offer under Offers > Stage. (It used to open Offers whatever
-# was waiting, and the daily gift is not there.)
+# tab; the free spin is under Supplies > Today (LONGEVITY-MAP.md item 7; it was under Offers), a new stage offer
+# under Offers > Stage. (It used to open Offers whatever was waiting, and the daily gift is not there.)
 static func gifts_go(s: Dictionary) -> Array:
 	if bool(Progress.attend(s).claimable) or Monthly.waiting(s):
 		return ["NavStore", "store_tab", 0]
 	if bool(s.get("stage_offer_dot", false)) and StageOffers.on() and not Spin.free_ready(s):
 		return ["NavStore", "store_tab", 1, "offers_tab", 3]
-	return ["NavStore", "store_tab", 1]
+	return ["NavStore", "store_tab", 2]
 
 # the small word at the foot of a side-column button: the same tag as the Lab's (research_badge.gd)
 func _foot_tag(b: Control, word: String) -> void:
@@ -1444,16 +1444,21 @@ func _update_stage_label() -> void:
 	var sec := StageData.sector(stage)
 	_mode_tag.text = "%s %d  ·  %s  ·  WEAK TO %s" % ["ELITE" if is_elite else "STANDARD", stage, String(StageData.area(stage).name).to_upper(), Heroes.element_name(Heroes.family(stage).weak).to_upper()]   # the element to bring (heroes)
 	_weak_icon.texture = UIKit.element_icon(String(Heroes.family(stage).weak))
-	_paint_weak(Progress.read())
+	var psv := Progress.read()
+	_paint_weak(psv)
 	_mode_tag.add_theme_color_override("font_color", PURPLE if is_elite else CYAN)
 	_stage_btn.text = StageData.stage_name(stage)
 	_stage_btn.modulate.a = 1.0 if stage <= _top_stage() else 0.5
-	_paint_twist()
+	_paint_twist(0 if is_elite else Heat.for_fight(psv, stage))
 	_paint_intel()
 	if UIKit.CLEAN:
 		# no "WEAK TO" words: the element icon after the line says it (Rudy, dev209)
 		_mode_tag.text = "%s %d  ·  %s" % ["ELITE" if is_elite else "STAGE", stage, String(StageData.area(stage).name).to_upper()]
 		_mode_tag.add_theme_color_override("font_color", Color(0.79, 0.7, 1.0) if is_elite else MUTED)
+		var hh := 0 if is_elite else Heat.for_fight(psv, stage)   # HEAT: PLAY fights at the planet's pick: say so here
+		if hh > 0:
+			_mode_tag.text = "STAGE %d  ·  HEAT %d" % [stage, hh]
+			_mode_tag.add_theme_color_override("font_color", Heat.COL)
 		_stage_btn.add_theme_color_override("font_color", Color(0.9, 0.85, 1.0) if is_elite else Color.WHITE)
 	# Elite look (Rudy, dev167): a purple hue over the world, and the stage name in a frame
 	# coloured by the mode
@@ -1546,10 +1551,16 @@ func _top_stage() -> int:
 	return elite_stage_unlocked if mode == "Elite" else stage_unlocked
 
 # the next goal chip under the stage (Goals.next): what to do now, or the next stage that opens something
+var _spot_goal_kept := false   # this visit shows the Spotlight line (once a day, Spotlight.goal_due): it stays until Home is left
 func _paint_goal(s: Dictionary) -> void:
 	if _goal_btn == null:
 		return
-	_goal = Goals.next(s)
+	_goal = Goals.next(s, _spot_goal_kept)
+	if bool(_goal.get("spot", false)) and not _spot_goal_kept:   # THE WEEKLY SPOTLIGHT: its line is shown on this visit, today's one
+		_spot_goal_kept = true
+		var sd := Progress.read()
+		Spotlight.goal_shown(sd)
+		Progress.write(sd)
 	_goal_btn.text = String(_goal.get("text", "")) + "   ›"
 	_goal_btn.visible = not _goal.is_empty()
 	# NEXT UP (2026-12-02): the very next unlock, unless the goal line already names that stage
@@ -1588,17 +1599,20 @@ func _on_goal() -> void:
 		get_tree().root.set_meta("offers_tab", int(_goal.offers))
 	_on_nav_tap(String(go[0]), NAV_PATHS[String(go[0])])
 
-func _paint_twist() -> void:
+func _paint_twist(hh: int = 0) -> void:
 	if _twist_box == null:
 		return
 	for c in _twist_box.get_children():
 		c.queue_free()
-	var tw: Array = Promotion.stage_twist(stage) if mode == "Normal" else []
-	_twist_box.visible = not tw.is_empty()
-	if tw.is_empty():
+	# HEAT (hh > 0): the fight has the step's own twists and pay, never today's pair (battle.gd _start_stage)
+	var tw: Array = (Heat.mods(hh) if hh > 0 else Promotion.stage_twist(stage)) if mode == "Normal" else []
+	var pay_k: float = Heat.pay(hh) if hh > 0 else Promotion.TWIST_COINS
+	_twist_box.visible = not tw.is_empty() or hh > 0
+	if not _twist_box.visible:
 		return
-	_twist_box.add_child(Promotion.mods_row(tw, 11, 18.0))
-	_twist_box.add_child(UIKit.iconed(UIKit.ic("ic_coin", "ui_coin"), "+%d%%" % roundi((Promotion.TWIST_COINS - 1.0) * 100.0), 11, UIKit.GOLD, 16.0))
+	if not tw.is_empty():
+		_twist_box.add_child(Promotion.mods_row(tw, 11, 18.0))
+	_twist_box.add_child(UIKit.iconed(UIKit.ic("ic_coin", "ui_coin"), "+%d%%" % roundi((pay_k - 1.0) * 100.0), 11, UIKit.GOLD, 16.0))
 
 func _change_stage(d: int) -> void:
 	stage = clampi(stage + d, 1, _top_stage())
@@ -2143,7 +2157,7 @@ func _refresh_dots(s: Dictionary) -> void:
 
 # ------------------------------------------------------------- Patrol (offline farming)
 # Patrol farms a cleared stage wave by wave while you're away (Patrol class). This window:
-# pick the stage, see what an hour brings, see what is stored (up to 8 h), collect it.
+# pick the stage, see what an hour brings, see what is stored (up to Patrol.CAP_S, 12 h), collect it.
 var _patrol_layer: Control
 
 func _patrol_open() -> void:
@@ -2222,7 +2236,7 @@ func _patrol_fill() -> void:
 		bar.add_theme_stylebox_override("fill", UIKit.pill(GOLD if float(p.stored_s) >= Patrol.CAP_S else CYAN, 3, Vector2.ZERO))
 		UIKit.glide_bar(bar)
 		brow.add_child(bar)
-		brow.add_child(UIKit.title("%dh %02dm / 8h" % [int(hrs), int(fmod(hrs, 1.0) * 60.0)], 12, UIKit.SOFT))
+		brow.add_child(UIKit.title("%dh %02dm / %dh" % [int(hrs), int(fmod(hrs, 1.0) * 60.0), roundi(Patrol.CAP_S / 3600.0)], 12, UIKit.SOFT))   # (the store's size, Patrol.CAP_S: 12 h since the two-collect day)
 		v.add_child(brow)
 		var left := Patrol.collects_left(p)
 		var claim := UIKit.gold_button("", 18)

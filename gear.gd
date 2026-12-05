@@ -467,6 +467,17 @@ func _build() -> void:
 	_stars_l = srow.get_child(srow.get_child_count() - 1)
 	_stars_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART   # never wider than the phone (the line grew with materials)
 	_stars_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	# SPARE SHARDS (Beacons.turn_in): at red 5, a dark button at the end of his shard line: the beacon and "+n"
+	_spare_btn = UIKit.ghost_button("", 12)
+	_spare_btn.name = "SpareShards"
+	_spare_btn.icon = Beacons.icon()
+	_spare_btn.expand_icon = true
+	_spare_btn.add_theme_constant_override("icon_max_width", 22)
+	_spare_btn.custom_minimum_size = Vector2(76, 40)
+	_spare_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_spare_btn.visible = false
+	_spare_btn.pressed.connect(_on_spare_turn_in)
+	srow.add_child(_spare_btn)
 	hv.add_child(srow)   # tier + shards on its own line; the buttons fit the phone width under it
 	_unlock_btn = UIKit.gold_button("Unlock", 13)
 	_unlock_btn.custom_minimum_size = Vector2(104, 42)
@@ -526,6 +537,10 @@ func _build() -> void:
 		_evolve_btn.custom_minimum_size = Vector2(96, 56)
 		_evolve_btn.visible = false   # ASCEND lives in the LEVEL UP sheet
 		srow.visible = false          # ... and so do the shards and the next perk
+		srow.remove_child(_spare_btn)   # SPARE SHARDS: beside the gold button, where the page still shows (the shard line is hidden here)
+		hrow.add_child(_spare_btn)
+		hrow.move_child(_spare_btn, 0)
+		_spare_btn.custom_minimum_size = Vector2(84, 56)
 		hrow.alignment = BoxContainer.ALIGNMENT_CENTER
 	_hero_panel.add_child(hv)
 	col.add_child(_hero_panel)
@@ -683,8 +698,8 @@ func _select(slot: String) -> void:
 	var cap := GearData.level_cap(rar)   # the rarity cap: copies merged in the Workshop are the weapon stars (DESIGN-stars.md)
 	var next_txt := ("  ->  " + _stat_text(slot, lv + 1)) if lv < cap else "  (cap)"
 	_detail.text = "%s  Lv.%d / %d  ·  %s\n%s %s%s" % [GearData.weapon_name(id, _hero_id()), lv, cap, GearData.rarity_name(rar), st.text, _stat_text(slot, lv), next_txt]
-	_detail.text += "  ·  Chip slots %d / %d" % [Chips.slots(lv), Chips.SLOT_LEVELS.size()]
-	var cost := GearData.upgrade_cost(lv)
+	_detail.text += "  ·  Chip slots %d / %d" % [Chips.open_slots(lv), Chips.SLOT_COUNT]
+	var cost := _wpn_price(lv)
 	_upgrade_btn.disabled = lv >= cap or coins < cost
 	if lv >= GearData.MAX_LEVEL:
 		_upgrade_btn.text = "MAX"
@@ -712,7 +727,7 @@ to raise it" % cap   # the cap follows the hero s step (Arsenal)
 	var hlv := Heroes.level(hero, hid)
 	var hgot: Array = []
 	for m in Heroes.milestones(hlv):
-		hgot.append(String(Heroes.MILESTONES[m % Heroes.MILESTONES.size()].text))
+		hgot.append(String(Heroes.milestone_at((m + 1) * Heroes.MILESTONE_EVERY, hid).text))
 	_bonus.text = "%s MILESTONES\n%s" % [String(Heroes.ROSTER[hid].name).to_upper(), ", ".join(hgot) if not hgot.is_empty() else "First at Lv.%d: %s" % [Heroes.MILESTONE_EVERY, Heroes.MILESTONES[0].text]]
 
 func _stat_text(slot: String, lv: int) -> String:
@@ -730,12 +745,16 @@ func _equip(id: String) -> void:
 	_save()
 	_select(selected_slot)
 
+# the coins the hero's weapon's next level costs: the catch-up price while he is far behind his best hero (Heroes.weapon_price)
+func _wpn_price(wlv: int) -> int:
+	return Heroes.weapon_price(hero, _hero_id(), wlv)
+
 # the weapon's UPGRADE cannot be bought now: at its cap, or short of coins (parts can be made up with
 # crystals, _pay_upgrade asks). The one rule for the Heroes page's button and the Weapons page's.
 func _upgrade_off() -> bool:
 	var id: String = gear.equipped["Weapon"]
 	var lv := _lvl(id)
-	return lv >= GearData.cap_of(gear, id) or coins < GearData.upgrade_cost(lv)
+	return lv >= GearData.cap_of(gear, id) or coins < _wpn_price(lv)
 
 # coins spent on the Weapons page without rebuilding it (a chip bought in the drawer): its UPGRADE and the
 # coin price under it follow the wallet (they were set when the page was built: a lit UPGRADE did nothing)
@@ -750,13 +769,13 @@ func _repaint_upgrade(wlayer: Control) -> void:
 	if cp is Control and is_instance_valid(cp):
 		var labels: Array = (cp as Control).find_children("*", "Label", true, false)
 		if not labels.is_empty():
-			var short := coins < GearData.upgrade_cost(_lvl(gear.equipped["Weapon"])) and not DevTools.on
+			var short := coins < _wpn_price(_lvl(gear.equipped["Weapon"])) and not DevTools.on
 			(labels[0] as Label).add_theme_color_override("font_color", Color(1.0, 0.42, 0.42) if short else UIKit.TEXT)
 
 func _on_upgrade_pressed() -> void:
 	var id: String = gear.equipped[selected_slot]
 	var lv := _lvl(id)
-	var cost := GearData.upgrade_cost(lv)
+	var cost := _wpn_price(lv)
 	if lv >= GearData.cap_of(gear, id) or coins < cost:
 		return
 	Sfx.play("upgrade")
@@ -764,6 +783,11 @@ func _on_upgrade_pressed() -> void:
 		return
 	gear.levels[id] = lv + 1
 	_save()
+	if cost < GearData.upgrade_cost(lv) and not DevTools.on:   # CATCH-UP: a reset of this weapon pays back only what was paid
+		var cd := _read()
+		var ca := Arsenal.read(cd)
+		Arsenal.note_discount(cd, _hero_id(), Arsenal.equipped(ca, _hero_id()), GearData.upgrade_cost(lv) - cost)
+		SaveIO.write(cd)
 	Progress.bump("upgrades")
 	_select(selected_slot)
 	if _plat:
@@ -2064,6 +2088,39 @@ func _pin_new(host: Control, inset: Vector2) -> void:
 	if chip != null:
 		chip.z_index = 0
 
+# A SMALL TAG on a button or a face (LONGEVITY-MAP.md item 4, 2026-12-04): "Catch-up" on the level buttons while the
+# hero is far behind your best (Heroes.catch_up), "Spotlight" on this week's spotlight hero (Spotlight). Pinned
+# inside the left end of a button (`bottom` = bottom centre of a face, inside its frame), so it never sits on the NEW chip
+# or the red dot (top right). One per name a host; `on` false takes it off.
+const TAG_CATCHUP := Color(0.45, 0.95, 0.72)   # mint: a price that is lower for now
+func _tag(host: Control, nm: String, text: String, col: Color, on: bool, bottom: bool = false) -> void:
+	if host == null or not is_instance_valid(host):
+		return
+	var old := host.get_node_or_null(nm)
+	if not on:
+		if old != null:
+			host.remove_child(old)
+			old.queue_free()
+		return
+	if old != null:
+		return
+	var p := PanelContainer.new()
+	p.name = nm
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p.add_theme_stylebox_override("panel", UIKit.pill(col, 9, Vector2(6, 0)))
+	p.add_child(UIKit.title(text, 11, UIKit.INK))
+	if bottom:
+		p.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+		p.grow_horizontal = Control.GROW_DIRECTION_BOTH
+		p.grow_vertical = Control.GROW_DIRECTION_BEGIN
+		p.offset_top = -2.0
+		p.offset_bottom = -2.0   # (inside the face's frame: the row under it would draw over it)
+	else:   # inside the button, at its left end, clear of its centred label and price
+		p.set_anchors_preset(Control.PRESET_CENTER_LEFT)
+		p.grow_vertical = Control.GROW_DIRECTION_BOTH
+		p.offset_left = 10.0
+	host.add_child(p)
+
 # his card book (HeroCards); the Cards square's NEW chip is looked at again when the book closes
 func _cards_book() -> void:
 	var layer := HeroCards.show(self, _view_id, _read())
@@ -2132,6 +2189,7 @@ var _level_btn: Button
 var _level_box: HBoxContainer    # (clean) LEVEL UP + coin + price inside the gold button
 var _level_cost: Label
 var _stars_l: Label
+var _spare_btn: Button         # SPARE SHARDS at red 5 -> Recruit Beacons (Beacons.turn_in; LONGEVITY-MAP.md item 3d)
 var _evolve_btn: Button
 var _unlock_btn: Button
 var _crystal_btn: Button
@@ -2257,6 +2315,7 @@ func _paint_roster_clean() -> void:
 		UIKit.dot(b, not Heroes.owned(hero, id) and Heroes.can_afford(nd, id))   # enough shards: he can join
 		if _new_heroes.has(id):   # a hero who has just joined: NEW until he is tapped (Unlocks.news, "hero")
 			_pin_new(b, Vector2(-14, -2))
+		_tag(b, "Spotlight", "Spotlight", Spotlight.COL, Spotlight.on(nd, id), true)   # THE WEEKLY SPOTLIGHT (LONGEVITY-MAP.md 4c)
 	var mid := CenterContainer.new()
 	mid.add_child(row)
 	_roster_row.add_child(mid)
@@ -2458,6 +2517,7 @@ func _paint_hero() -> void:
 	_def_btn.visible = false
 	_evolve_btn.visible = own
 	_stars_l.visible = own
+	_spare_btn.visible = false   # (shown by the clean page at red 5 with ten spare shards)
 	_unlock_btn.visible = not own
 	_crystal_btn.visible = false   # (heroes unlock by shards only since build step 4: no crystal price)
 	if own:
@@ -2465,7 +2525,7 @@ func _paint_hero() -> void:
 		var t := Heroes.tier(hero, id)
 		var dl := Heroes.def_level(hero, id)
 		var next_lv := ((lv / Heroes.MILESTONE_EVERY) + 1) * Heroes.MILESTONE_EVERY
-		var ms := Heroes.milestone_at(next_lv)
+		var ms := Heroes.milestone_at(next_lv, id)
 		var next_ms := ("next Lv.%d: %s" % [next_lv, ms.text]) if not ms.is_empty() else ""
 		var gm: float = 1.0 + Heroes.edge(id, Heroes.tier(hero, id))   # his rarity edge
 		var atk := roundi(((gm * (1.0 + float(Heroes.PER_LEVEL.atk) * (lv - 1)) * Gates.power_mult(t)) - 1.0) * 100.0)
@@ -2473,7 +2533,7 @@ func _paint_hero() -> void:
 		var hp_txt := ("HP %d  ·  DEF %d%%" % [roundi(float(st.get("hp", 0.0))), roundi(float(st.get("def", 0.0)) * 100.0)]) if not st.is_empty() else ""
 		# short (Rudy, dev186): one line of numbers, one line for the next perk
 		_hero_line.text = "Lv.%d  ·  ATK +%d%%  ·  %s\n%s" % [lv, atk, hp_txt, next_ms]
-		var cost := Heroes.level_cost(lv)
+		var cost := Heroes.level_price(hero, id)
 		var hcap := Heroes.level_cap(hero, id)   # capped by his star (Gates)
 		_level_btn.disabled = not Heroes.can_level(data, hero, id)
 		_level_btn.text = "MAX" if lv >= Heroes.MAX_LEVEL else (("Lv.%d cap\nnext star" % hcap) if lv >= hcap else "Level up\n%d coins" % cost)
@@ -2650,17 +2710,26 @@ func _paint_hero_clean(id: String, own: bool) -> void:
 	_level_btn.text = "MAX" if maxed else ("ASCEND" if lv >= cap else "")
 	if _level_box != null:   # below his cap: LEVEL UP with its price, the same price the sheet asks
 		_level_box.visible = not maxed and lv < cap
-		_level_cost.text = UIKit.num(0 if DevTools.on else Heroes.level_cost(lv))
+		_level_cost.text = UIKit.num(0 if DevTools.on else Heroes.level_price(hero, id))
 		_level_box.modulate.a = 0.85 if not Heroes.can_level(data, hero, id) else 1.0   # short of coins or hero parts: a touch paler, as on the sheet
+	_tag(_level_btn, "CatchUp", "Catch-up", TAG_CATCHUP, _level_box != null and _level_box.visible and Heroes.owned(hero, id) and Heroes.catch_up(hero, id))   # his levels at the catch-up price (LONGEVITY-MAP.md 4b)
 	if _level_btn.text == "" and (_level_box == null or not _level_box.visible):
 		_level_btn.text = "LEVEL UP"
 	UIKit.dot(_level_btn, can_ascend)
 	# the shard line: only the next star's shards (the rest is in Stats / the Evolve button)
 	var need := Heroes.next_tier_cost(hero, id)
 	_stars_l.text = ("%d / %d shards to the next star" % [Heroes.shards(hero, id), need]) if t < Gates.MAX_STAR else "Max stars"
+	# SPARE SHARDS at red 5 (Beacons.turn_in): how many he holds, and the button once they make a beacon
+	var spare := Beacons.spare_shards(data, id) if t >= Gates.MAX_STAR else 0
+	if spare > 0:
+		_stars_l.text += "  ·  %d spare" % spare
+	var sb_n := spare / Beacons.SPARE_PER_BEACON
+	_spare_btn.visible = sb_n > 0
+	_spare_btn.text = "+%d" % sb_n
+	UIKit.dot(_spare_btn, sb_n > 0)
 	# the next milestone, small, under the bar
 	var next_lv := ((lv / Heroes.MILESTONE_EVERY) + 1) * Heroes.MILESTONE_EVERY
-	var ms := Heroes.milestone_at(next_lv)
+	var ms := Heroes.milestone_at(next_lv, id)
 	if not ms.is_empty():
 		_stars_l.text += "   ·   Lv.%d: %s" % [next_lv, ms.text]
 
@@ -2775,7 +2844,7 @@ func _on_level_up() -> bool:
 	_write_data(data)
 	Sfx.play("upgrade")
 	Progress.bump("upgrades")
-	var ms := Heroes.milestone_at(before + 1)
+	var ms := Heroes.milestone_at(before + 1, id)
 	if not ms.is_empty():
 		_milestone_toast("%s reached Lv.%d: %s" % [Heroes.ROSTER[id].name, before + 1, ms.text])
 	if _plat:
@@ -2814,6 +2883,21 @@ func _on_evolve() -> void:
 		_toast("%s: %s" % [Heroes.ROSTER[id].name, Gates.step_name(Heroes.tier(hero, id))])
 	if _plat:
 		_plat.flash()
+	_paint_roster()
+	_paint_hero()
+
+# SPARE SHARDS (Beacons.turn_in, LONGEVITY-MAP.md item 3d): his shards past red 5, ten to a Recruit Beacon
+func _on_spare_turn_in() -> void:
+	var id := _view_id
+	var data := _read()
+	var used := Beacons.spare_beacons(data, id) * Beacons.SPARE_PER_BEACON
+	var n := Beacons.turn_in(data, id)
+	if n <= 0:
+		return
+	hero = Heroes.read(data)
+	_write_data(data)
+	Sfx.play("claim")
+	_milestone_toast("%d shards: +%d %s" % [used, n, Beacons.name_of("beacon")])
 	_paint_roster()
 	_paint_hero()
 
@@ -3736,7 +3820,7 @@ func _weapons_screen(old: Control = null) -> void:
 		var crow := HBoxContainer.new()
 		crow.alignment = BoxContainer.ALIGNMENT_CENTER
 		crow.add_theme_constant_override("separation", 6)
-		var coin_pill := _cost_pill(UIKit.ic("ic_coin"), GearData.upgrade_cost(up_lv), coins)
+		var coin_pill := _cost_pill(UIKit.ic("ic_coin"), _wpn_price(up_lv), coins)
 		layer.set_meta("coin_pill", coin_pill)   # (a chip bought on the page re-colours it: _repaint_upgrade)
 		crow.add_child(coin_pill)
 		var needs: Dictionary = Materials.weapon_need(up_lv, eq_el)   # (its line only since 2026-12-04)
@@ -3748,6 +3832,7 @@ func _weapons_screen(old: Control = null) -> void:
 	ub.name = "UpgradeGo"
 	ub.custom_minimum_size = Vector2(0, 56)
 	ub.disabled = _upgrade_off()   # from the wallet now (it copied the Heroes page's button, stale after a mastery step or a chip was bought)
+	_tag(ub, "CatchUp", "Catch-up", TAG_CATCHUP, up_lv < up_cap and Heroes.catch_up(hero, hid))   # its levels at the catch-up price (LONGEVITY-MAP.md 4b)
 	layer.set_meta("up_btn", ub)
 	ub.pressed.connect(func():
 		var item_was: String = gear.equipped["Weapon"]
@@ -3760,8 +3845,10 @@ func _weapons_screen(old: Control = null) -> void:
 		var ms_is := Chips.slots(_lvl(item_was))
 		if ms_is > ms_was:   # a chip slot opened, and the weapon s own chip for it
 			var own_new: String = Chips.OWN[ms_is - 1]
+			var also_chip := not Chips.slot_open(lv_was, Chips.CHIP_SLOT) and Chips.slot_open(_lvl(item_was), Chips.CHIP_SLOT)   # (Lv.10: the round chip slot opens too)
 			Moment.show(self, {"title": "CHIP SLOT %d" % ms_is,
-				"text": "%s Lv.%d. New chip: %s. %s" % [GearData.weapon_name(item_was, _hero_id()), int(Chips.SLOT_LEVELS[ms_is - 1]), Chips.chip_name(own_new, _hero_id(), item_was), Chips.text(own_new, _hero_id(), item_was)], "tex": _side_pic(_hero_id()),
+				"text": "%s Lv.%d. New chip: %s. %s%s" % [GearData.weapon_name(item_was, _hero_id()), int(Chips.SLOT_LEVELS[ms_is - 1]), Chips.chip_name(own_new, _hero_id(), item_was), Chips.text(own_new, _hero_id(), item_was),
+					"\nPlus a slot for any chip." if also_chip else ""], "tex": _side_pic(_hero_id()),
 				"col": Chips.color(own_new), "chip": "NEW SLOT", "go_text": "GOT IT"}))
 	v.add_child(ub)
 	_ws_fx = ""
@@ -4160,6 +4247,7 @@ func _lvl_refresh(pop: bool) -> void:
 	var cap := Heroes.level_cap(hero, id)
 	var maxed := lv >= Heroes.MAX_LEVEL and star >= Gates.MAX_STAR
 	var at_cap := lv >= cap and not maxed
+	_tag(_lv_ui.go, "CatchUp", "", TAG_CATCHUP, false)   # (pinned again below while he can level at the catch-up price)
 	for box in [_lv_ui.rar, _lv_ui.rows, _lv_ui.needs]:
 		for c in box.get_children():
 			box.remove_child(c)
@@ -4239,11 +4327,11 @@ func _lvl_refresh(pop: bool) -> void:
 	else:
 		_lv_ui.perk.add_theme_stylebox_override("panel", UIKit.pill(Color(UIKit.CARD_HI, 0.6), 16, Vector2(14, 10)))
 		var next_lv := ((lv / Heroes.MILESTONE_EVERY) + 1) * Heroes.MILESTONE_EVERY
-		var ms := Heroes.milestone_at(next_lv)
+		var ms := Heroes.milestone_at(next_lv, id)
 		perk_t.text = "Lv.%d perk" % next_lv
 		perk_t.add_theme_color_override("font_color", UIKit.GOLD)
 		perk_s.text = String(ms.get("text", ""))
-		var cost := 0 if DevTools.on else Heroes.level_cost(lv)
+		var cost := 0 if DevTools.on else Heroes.level_price(hero, id)
 		# THE HERO PARTS this level asks for (HERO-PROGRESSION-PLAN.md section 5): from Lv.5, as have / need chips
 		# under the perk (a tap: where to find it); the coins stay inside the gold button
 		var pn := Heroes.level_parts(lv)
@@ -4259,6 +4347,7 @@ func _lvl_refresh(pop: bool) -> void:
 		_lv_ui.go_box.visible = true
 		_lv_ui.go_box.modulate.a = 0.85 if why != "" else 1.0   # the kit turns the ink pale when disabled; 0.45 on top of dark ink was unreadable
 		go.disabled = why != ""
+		_tag(go, "CatchUp", "Catch-up", TAG_CATCHUP, Heroes.catch_up(hero, id))   # his levels at the catch-up price (LONGEVITY-MAP.md 4b)
 		hint.text = "Hold to keep levelling" if why == "" else ("Not enough coins" if why == "Not enough coins" else "Collect what is in red")
 
 func _lvl_step() -> bool:
@@ -5180,7 +5269,9 @@ func _mastery_track(key: String) -> Control:
 		box.add_child(row)
 	return box
 
-# the three sockets under the weapon; a tap opens the drawer for that one
+# the sockets under the weapon: his three (hexes: the weapon's own chips, the Specialty or a chip) and, set apart after
+# a thin line, the round CHIP SLOT (Chips.CHIP_SLOT, from weapon Lv.10: general chips only; LONGEVITY-MAP.md item 3a).
+# A tap opens the drawer for that one
 func _chip_sockets(wlayer: Control, hid: String, item: String) -> Control:
 	var cls := GearData.weapon_class(item)
 	var lv := _lvl(item)
@@ -5188,16 +5279,33 @@ func _chip_sockets(wlayer: Control, hid: String, item: String) -> Control:
 	var can_fill := Chips.can_fill(_read(), hid, item, lv)
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override("separation", 22)
-	for i in 3:
-		var open: bool = i < Chips.slots(lv)
+	row.add_theme_constant_override("separation", 10)
+	for i in Chips.SLOT_COUNT:
+		var chip_slot: bool = i == Chips.CHIP_SLOT
+		if chip_slot:   # a thin lit line apart from his three
+			var gap := Control.new()
+			gap.custom_minimum_size = Vector2(10, 0)
+			gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			row.add_child(gap)
+			var line := ColorRect.new()
+			line.color = Color(UIKit.CYAN, 0.25)
+			line.custom_minimum_size = Vector2(1, 56)
+			line.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			row.add_child(line)
+			var gap2 := Control.new()
+			gap2.custom_minimum_size = Vector2(10, 0)
+			gap2.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			row.add_child(gap2)
+		var open: bool = Chips.slot_open(lv, i)
 		var id := String(ids[i])
 		var s := ChipTile.new()
-		s.custom_minimum_size = Vector2(80, 88)
-		s.shape = "hex"
+		s.name = "ChipSlot" if chip_slot else "OwnSlot%d" % (i + 1)
+		s.custom_minimum_size = Vector2(74, 88)
+		s.shape = "circ" if chip_slot else "hex"
 		s.wire = false   # (no line up to the weapon: Rudy 2026-12-02, the "circles leading into the weapon")
 		s.lit = id != ""
-		s.col = Chips.color(id) if id != "" else UIKit.SOFT
+		s.col = Chips.color(id) if id != "" else (UIKit.CYAN if chip_slot else UIKit.SOFT)
 		s.plus = open and id == ""
 		s.lock = not open
 		if id != "":
@@ -5207,17 +5315,20 @@ func _chip_sockets(wlayer: Control, hid: String, item: String) -> Control:
 			s.note_col = Chips.color(id).lerp(Color.WHITE, 0.35)
 		elif not open:
 			s.tex = load("res://icons/ui_padlock.png")
-			s.note = "Lv.%d" % int(Chips.SLOT_LEVELS[i])
+			s.note = "Lv.%d" % Chips.slot_level(i)
+		elif chip_slot:
+			s.note = "Any chip"
+			s.note_col = Color(UIKit.CYAN, 0.8)
 		UIKit.dot(s, s.plus and can_fill)   # an empty socket you could fill right now
 		var slot := i
 		s.pressed.connect(func():
 			if open:
 				_chip_sheet(wlayer, hid, item, slot)
 			else:
-				_milestone_toast("This chip slot opens at weapon Lv.%d" % int(Chips.SLOT_LEVELS[slot])))
+				_milestone_toast("This chip slot opens at weapon Lv.%d" % Chips.slot_level(slot)))
 		if i == _chip_pop:   # it snaps in
 			s.burst = 0.0
-			s.pivot_offset = Vector2(42, 44)
+			s.pivot_offset = Vector2(37, 44)
 			s.scale = Vector2(1.5, 1.5)
 			s.modulate = Color(2.2, 2.2, 2.2)
 			var tw := s.create_tween().set_parallel(true)
@@ -5247,13 +5358,15 @@ func _chip_sheet(wlayer: Control, hid: String, item: String, slot: int, pick: St
 	if pick == "-":
 		pick = String(now[slot])
 	var v := _weapon_sheet(wlayer, old == null, old as Control)
-	v.add_child(UIKit.popup_title("Slot %d" % (slot + 1)))
+	v.add_child(UIKit.popup_title("Chip slot" if slot == Chips.CHIP_SLOT else "Slot %d" % (slot + 1)))
 	var grid := GridContainer.new()
 	grid.columns = 5
 	grid.add_theme_constant_override("h_separation", 4)
 	grid.add_theme_constant_override("v_separation", 4)
 	for cid in Chips.offered(data, hid, item):
 		var id := String(cid)
+		if slot == Chips.CHIP_SLOT and not Chips.CHIPS.has(id):
+			continue   # the chip slot: the general chips only (LONGEVITY-MAP.md item 3a)
 		var lack: String = Chips.why_not_have(data, hid, lv, id)
 		var general: bool = Chips.CHIPS.has(id)
 		var c := ChipTile.new()
@@ -5625,9 +5738,9 @@ func _dbg_hero_chips(slot: String = "-1", pick: String = "-") -> void:
 	_hero_chip_sheet(int(slot), pick)
 
 # capture hook: the chip list for slot 3 on top of the Weapons screen
-func _dbg_chips() -> void:
+func _dbg_chips(slot: String = "2") -> void:   # CAP_CALL="_dbg_chips|3": the round chip slot (Chips.CHIP_SLOT)
 	_weapons_screen()
-	_chip_sheet(get_child(get_child_count() - 1), _hero_id(), gear.equipped["Weapon"], 2)
+	_chip_sheet(get_child(get_child_count() - 1), _hero_id(), gear.equipped["Weapon"], int(slot))
 
 # one price as a small pill: a picture and a number, the number red when you have too few
 func _cost_pill(icon: Texture2D, need: int, have: int) -> Control:

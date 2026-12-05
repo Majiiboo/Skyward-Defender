@@ -28,7 +28,7 @@ const TABLE := [
 	{"id": "planet_5",        "name": "Plasma Storm Secured", "text": "Clear every stage of the Plasma Storm.",         "rule": "best_stage",    "goal": 50,    "inc": false, "points": 40},
 	{"id": "planet_6",        "name": "Sky Defender",       "text": "Clear the Sentinel World: all 60 stages.",         "rule": "best_stage",    "goal": 60,    "inc": false, "points": 60},
 	# --- skill
-	{"id": "perfect_10",      "name": "Untouchable",        "text": "Win 10 stages without taking damage.",             "rule": "perfect",       "goal": 10,    "inc": true,  "points": 25},
+	{"id": "perfect_10",      "name": "Untouchable",        "text": "Win 10 stages with 3 stars.",                      "rule": "perfect",       "goal": 10,    "inc": true,  "points": 25},
 	{"id": "stars_90",        "name": "Rising Star",        "text": "Earn 90 stars.",                                   "rule": "stars",         "goal": 90,    "inc": true,  "points": 25},
 	{"id": "stars_180",       "name": "Every Last Star",    "text": "Earn all 180 stars.",                              "rule": "stars",         "goal": 180,   "inc": true,  "points": 50},
 	{"id": "elite_10",        "name": "Elite Wings",        "text": "Clear Elite stage 10.",                            "rule": "elite_stage",   "goal": 10,    "inc": false, "points": 30},

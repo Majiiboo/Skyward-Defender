@@ -178,14 +178,14 @@ static func to_one(save: Dictionary) -> Dictionary:
 			if fit is Dictionary and fit.has(lk):
 				if fit[lk] is Array:
 					var row: Array = (fit[kk] as Array).duplicate() if fit.get(kk) is Array else Chips.defaults(best)
-					while row.size() < 3:
+					while row.size() < Chips.SLOT_COUNT:
 						row.append("")
 					for id in fit[lk]:
 						var sid := String(id)
 						if not Chips.CHIPS.has(sid) or row.has(sid):
 							continue
-						for i in mini(Chips.slots(best), 3):
-							if String(row[i]) == "":
+						for i in [0, 1, 2, Chips.CHIP_SLOT]:   # (the chip slot last: a chip that found no room before goes there now)
+							if Chips.slot_open(best, int(i)) and String(row[i]) == "":
 								row[i] = sid
 								break
 					fit[kk] = row
@@ -365,7 +365,21 @@ static func refund(save: Dictionary, hid: String, cls: String) -> Dictionary:
 		var need := Materials.weapon_need(l, el)   # (today's price: its line only since 2026-12-04)
 		for k in need:
 			out.parts[k] = int(out.parts.get(k, 0)) + int(need[k])
+	out.coins = maxi(int(out.coins) - discount(save, hid, cls), 0)   # levels bought at the catch-up price pay back what was paid
 	return out
+
+# CATCH-UP (Heroes.CATCHUP_*, LONGEVITY-MAP.md item 4b): the coins this weapon's levels were bought below their price
+# (save "wpn_cu", by key()), so a reset never pays back more than was paid
+static func discount(save: Dictionary, hid: String, cls: String) -> int:
+	var m = save.get("wpn_cu", {})
+	return int(m.get(key(hid, cls), 0)) if typeof(m) == TYPE_DICTIONARY else 0
+
+static func note_discount(save: Dictionary, hid: String, cls: String, n: int) -> void:
+	var m = save.get("wpn_cu", {})
+	if typeof(m) != TYPE_DICTIONARY:
+		m = {}
+	m[key(hid, cls)] = int(m.get(key(hid, cls), 0)) + maxi(n, 0)
+	save["wpn_cu"] = m
 
 static func reset(save: Dictionary, hid: String, cls: String) -> bool:
 	var a := read(save)
@@ -375,6 +389,8 @@ static func reset(save: Dictionary, hid: String, cls: String) -> bool:
 	save["coins"] = int(save.get("coins", 0)) + int(back.coins)
 	for k in back.parts:
 		Parts.add(save, String(k), int(back.parts[k]))
+	if typeof(save.get("wpn_cu", null)) == TYPE_DICTIONARY:
+		Dictionary(save.wpn_cu).erase(key(hid, cls))
 	a[hid].levels[cls] = 1
 	_put(save, a)
 	return true

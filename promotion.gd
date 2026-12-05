@@ -439,7 +439,7 @@ static func stage_twist(stage: int, d: int = -1) -> Array:
 #   ONE NAMED SCENARIO A DAY, the same for every player: SCENARIOS below, hand-written, fourteen of them,
 #   so two weeks pass before one comes round again. A scenario is a handful of MODS (their "fx" numbers do
 #   the work in battle) and, for some, a different shape of waves (daily_waves).
-#   THREE STEPS: win / win with at least half the hull you started with / win with the hero untouched.
+#   THREE STEPS: win / win with at least half the hull you started with / win losing under a tenth of his health (UNTOUCHED_SHARE).
 #   Each step pays once a day (daily_step_reward); a replay on the same day pays only the steps not yet taken.
 #   A STREAK of days won in a row, up to STREAK_MAX: each day of it adds a crystal to the first step.
 #   A missed day takes ONE day off the streak, it never drops to nothing.
@@ -451,7 +451,7 @@ static func stage_twist(stage: int, d: int = -1) -> Array:
 const DAILY_FROM := 7   # (was 5; modes spaced out, Rudy 2026-12-02: "five modes unlocked right after each other")
 const DAILY_HP := 1.15
 const STREAK_MAX := 7
-const DAILY_STEPS := ["Win", "Keep half the hull", "Pilot untouched"]
+const DAILY_STEPS := ["Win", "Keep half the hull", "Lose under 10% health"]   # (step 3 was "Pilot untouched"; its words come from UNTOUCHED_SHARE: read daily_step(i), never [2] directly)
 const SCENARIOS := [
 	{"id": "glass_morning", "name": "Glass Morning", "text": "Everything breaks fast today. You too.",
 		"mods": ["thin_shells", "frail", "weak_shield"], "col": Color(0.62, 0.9, 1.0), "icon": "el_ice"},
@@ -578,14 +578,34 @@ static func daily_steps_taken(save: Dictionary, d: int = -1) -> int:
 	var s := _daily(save)
 	return int(s.steps) if int(s.day) == d else 0
 
-# how many steps a fight reached: 0 lost, 1 won, 2 with half the starting hull left, 3 untouched as well
+# THE THIRD STEP, LOOSENED (LONGEVITY-MAP.md item 3b, 2026-12-04): "pilot untouched" (not one point of health lost) was
+# measured out of reach: the balance sim's human pilot (SIM_PILOT=human, SIM_KIT=auto) won 0 of 27 fights from stage 10
+# on without a hit, also with the kit of a player 10 stages further on (REVIEW-fz-promises.md). It is now "lost less
+# than a tenth of his health" (all he lost in the fight, healed or not, over his full health). One rule for the
+# campaign's third star, Today's Mission step 3 (the Sunday beacon) and the weekly event's +5. A named number for the
+# balance pass. Callers pass the SHARE (battle.gd _hp_share()), not the raw health.
+const UNTOUCHED_SHARE := 0.10
+
+static func untouched(hp_share: float) -> bool:
+	return hp_share < UNTOUCHED_SHARE
+
+# the words of that step, built from UNTOUCHED_SHARE so every page says the same number (fixed after review: the
+# Mission page, its fight objectives and "Still open today" read a hard-coded "10%"; the stage map said "Take no damage")
+static func untouched_text() -> String:
+	return "Lose under %d%% health" % roundi(UNTOUCHED_SHARE * 100.0)
+
+# Today's Mission step i (0..2) in words: read this, not DAILY_STEPS[i] (step 3 follows UNTOUCHED_SHARE)
+static func daily_step(i: int) -> String:
+	return untouched_text() if i == 2 else String(DAILY_STEPS[clampi(i, 0, DAILY_STEPS.size() - 1)])
+
+# how many steps a fight reached: 0 lost, 1 won, 2 with half the starting hull left, 3 also under UNTOUCHED_SHARE of his health lost
 # (the third needs the second: the steps are a ladder)
-static func daily_steps(won: bool, hull_share: float, hp_lost: float) -> int:
+static func daily_steps(won: bool, hull_share: float, hp_share: float) -> int:
 	if not won:
 		return 0
 	if hull_share < 0.5:
 		return 1
-	return 3 if hp_lost <= 0.0 else 2
+	return 3 if untouched(hp_share) else 2
 
 # what step i (0-2) pays; `streak` = the streak the win stands at (1-7), a crystal a day on the first step
 const DAILY_CRYSTALS := [3, 2]   # the Daily Challenge's crystals: its first step (plus the streak) and its third (were 6 and 4, REVIEW-pods.md)
@@ -653,10 +673,10 @@ static func daily_won(save: Dictionary, d: int = -1) -> bool:
 # settle a mission fight: pays every step reached that was not taken today, moves the streak on the
 # first win of the day. Returns {"steps": reached this fight, "new": steps newly paid, "reward",
 # "streak", "streak_up": the streak grew}
-static func daily_finish(save: Dictionary, won: bool, hull_share: float, hp_lost: float, d: int = -1) -> Dictionary:
+static func daily_finish(save: Dictionary, won: bool, hull_share: float, hp_share: float, d: int = -1) -> Dictionary:
 	if d < 0:
 		d = day()
-	var got := daily_steps(won, hull_share, hp_lost)
+	var got := daily_steps(won, hull_share, hp_share)
 	if got <= 0:
 		return {"steps": 0, "new": 0, "reward": {}, "streak": daily_streak(save, d), "streak_up": false}
 	if int(_daily(save).day) > d or int(save.get("daily_day", -1)) > d:

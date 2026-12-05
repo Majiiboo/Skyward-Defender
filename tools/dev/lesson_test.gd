@@ -13,7 +13,11 @@ func _initialize() -> void:
 		quit(1)
 		return
 	var out := FileAccess.open("user://skybound_save.json", FileAccess.WRITE)
-	out.store_string(JSON.stringify({"stage_unlocked": 1, "selected_stage": 1, "hints_on": false, "areas_briefed": [0, 1, 2, 3, 4, 5]}))
+	# LESSON_RETEACH=1: an old save that learned the button bottom left ("ability_taught") on stage 4: shown on the core once
+	if OS.get_environment("LESSON_RETEACH") == "1":
+		out.store_string(JSON.stringify({"stage_unlocked": 4, "selected_stage": 4, "ability_taught": true, "hints_on": false, "areas_briefed": [0, 1, 2, 3, 4, 5]}))
+	else:
+		out.store_string(JSON.stringify({"stage_unlocked": 1, "selected_stage": 1, "hints_on": false, "areas_briefed": [0, 1, 2, 3, 4, 5]}))
 	out.close()
 	change_scene_to_file("res://battle.tscn")
 func _process(_d: float) -> bool:
@@ -38,11 +42,11 @@ func _process(_d: float) -> bool:
 		slow_ok = true
 		print("LESSON: world time passed while waiting: %.3f s (should be tiny)" % dt)
 		b.set("auto_on", false)
-		b.call("_use_ability")   # the tap
+		b.call("_core_tap")   # the tap on the core (CORE TAP merge)
 	if L == 4:
 		var sv = JSON.parse_string(FileAccess.open("user://skybound_save.json", FileAccess.READ).get_as_text())
-		print("LESSON: done at frame %d; saved ability_taught = %s" % [f, str(sv.get("ability_taught", false))])
-		print("LESSON TEST OK" if seen3 and bool(sv.get("ability_taught", false)) else "LESSON TEST FAILED")
+		print("LESSON: done at frame %d; saved core_taught = %s" % [f, str(sv.get("core_taught", false))])
+		print("LESSON TEST OK" if seen3 and bool(sv.get("core_taught", false)) else "LESSON TEST FAILED")
 		quit(0)
 		return true
 	if f > 60 * 400 or b.get("game_over") or b.get("stage_cleared"):
