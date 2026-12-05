@@ -63,3 +63,15 @@ Nothing you must act on is hidden: the ascend is on the button you go to for her
   so on) as before: in that case the top is five rows under the stage line. Say if that line should move too.
 - The gold arrow is drawn in code as a UI mark, like the red dot. If Luna would rather paint it, it is one place
   to swap (UIKit.ascend_badge).
+
+## Second look (review, 2026-12-05)
+- Fixed: after you ASCEND on the Heroes page, the gold badge stayed on that hero's face until you left the page
+  (the roster row is not rebuilt on a tap, only repainted, and the repaint did not know the badge). The same
+  quick repaint now also lights the badge when a hero becomes ready while the page is open. Two smoke checks
+  added; they fail without the fix.
+- Checked and fine: the bar badge shows exactly while some owned hero can ascend and goes on the next 2-second
+  tick after he does; the red dot comes back underneath; no lesson or hint ever pointed at the old Ascend line;
+  the goal line, Recruit beacon, pods, Patrol, Season, Lab and Gifts are all still on Home.
+- Layout looked at 480x960 and on a shorter 480x854 screen, with and without a hero ready: nothing overlaps the
+  side column or the PLAY button. With nobody ready the goal line ("A free supply pod is waiting") makes it five
+  rows, as noted above.
