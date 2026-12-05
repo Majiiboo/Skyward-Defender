@@ -163,6 +163,9 @@ func _initialize() -> void:
 	# ---- PHONE NOTES 5 DEC HOME, FIXED AFTER REVIEW: the Modes dot rule, the counters never run backwards ----
 	await _check_pn5_home_fx()
 	# ---- end PHONE NOTES 5 DEC HOME FIXES ----
+	# ---- PHONE NOTES 5 DEC #12 (Modes > Campaign card) ----
+	await _check_pn5_campaign_card()
+	# ---- end PHONE NOTES 5 DEC #12 ----
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
 
@@ -9360,3 +9363,47 @@ func _check_second_look() -> void:
 	DevTools.on = was_dev
 	print("second look: checked (%d failures in all so far)" % fails)
 # ==== END SECOND LOOK ====
+
+# PHONE NOTES 2026-12-05 #12 (Modes > Campaign card): no "WAITING FOR YOU" tag in the card's top corner; what waits
+# on the trail is a gold "Continue" line UNDER the stage name, so the stage name leads; the play disc stays the one gold button
+func _check_pn5_campaign_card() -> void:
+	var was_dev := DevTools.on
+	DevTools.on = false
+	var keep := Progress.read()
+	var all_read := []
+	for a in Campaign.STORY.size():
+		for i in Campaign.STORY[a].size():
+			all_read.append("%d/%d" % [a, i])
+	var stars := {}
+	for s in range(1, 11):
+		stars[str(s)] = 3
+	var cases := [
+		[{"stage_unlocked": 26, "selected_stage": 26, "hints_on": false, "campaign": {"read": [], "chests": {}}}, "Continue  ·  a new message"],
+		[{"stage_unlocked": 26, "selected_stage": 26, "hints_on": false, "stars": stars, "campaign": {"read": all_read, "chests": {}}}, "Continue  ·  a chest waits"],
+		[{"stage_unlocked": 26, "selected_stage": 26, "hints_on": false, "stars": stars, "campaign": {"read": all_read, "chests": {"0": 3}}}, ""]]
+	for c in cases:
+		Progress.write(c[0])
+		var pg: Control = (load("res://modes.tscn") as PackedScene).instantiate()
+		root.add_child(pg)
+		for k in 3:
+			await process_frame
+		var card: Button = pg.find_child("Mode_standard", true, false) as Button
+		var texts: Array[String] = []
+		var gold_line: Label = null
+		if card:
+			for l in card.find_children("*", "Label", true, false):
+				texts.append((l as Label).text)
+				if (l as Label).text.begins_with("Continue"):
+					gold_line = l as Label
+		var want: String = c[1]
+		_expect(card != null and card.find_child("State", true, false) == null, "pn5 campaign card: no state tag in the corner (%s)" % str(texts))
+		var at_stage := texts.find("Stage 26  ·  %s" % StageData.stage_name(26))
+		if want == "":
+			_expect(at_stage > 0 and gold_line == null, "pn5 campaign card: nothing waiting = no Continue line (%s)" % str(texts))
+		else:
+			_expect(at_stage > 0 and texts.find(want) == at_stage + 1 and gold_line != null and gold_line.get_theme_color("font_color").is_equal_approx(UIKit.GOLD),
+				"pn5 campaign card: '%s' sits in gold right under the stage name (%s)" % [want, str(texts)])
+		pg.queue_free()
+		await process_frame
+	Progress.write(keep)
+	DevTools.on = was_dev
