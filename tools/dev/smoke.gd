@@ -146,6 +146,7 @@ func _initialize() -> void:
 	_check_fz_integrated()   # FREEZE INTEGRATION (REVIEW-fz-integrated.md): the seven branches working together
 	_check_overnight_fight()   # OVERNIGHT FIGHT FIXES (REVIEW-overnight-fight.md): Evasive vs escort dives, the Heat sky ceiling, the re-teach under AUTO
 	await _check_overnight_heroes()   # OVERNIGHT HEROES (REVIEW-overnight-heroes.md): anomaly hero chips, roster dot, chip buy refresh
+	await _check_ov_research()   # OVERNIGHT RESEARCH fixes (REVIEW-overnight-research.md)
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
 
@@ -7074,10 +7075,11 @@ func _check_research_levels() -> void:
 	_expect(Research.levels_done(ro, "X1") == Research.node_levels("X1") and Research.left_s(ro) > 4990 and Research.left_s(ro) <= 5000, "old save: a done node is all its levels; the running one keeps its end time (%d s left)" % Research.left_s(ro))
 	_expect(Research.share(ro) > 0.25 and Research.share(ro) < 0.35, "old save: its ring fills against its old 2 h (%.2f)" % Research.share(ro))
 	old["research_tree"]["done_at"] = now - 5
-	_expect(Research.collect(old) == "X2" and Research.levels_done(Research.read(old), "X2") == 1 and not Research.is_done(Research.read(old), "X2"), "old save: it finishes as level 1")
+	# (overnight review 2026-12-05: it was paid WHOLE when it started, so it finishes as the whole node, not level 1)
+	_expect(Research.collect(old) == "X2" and Research.is_done(Research.read(old), "X2"), "old save: it finishes as the whole node (it was paid whole)")
 	# the Home / Base tile names the running level
 	var tl := {"stage_unlocked": 30, "research_tree": {"done": ["R"], "lv": {"D1": 1}, "active": "D1", "done_at": now + 100, "run_s": 180}}
-	_expect(Research.run_name(Research.read(tl)) == "Hot Rounds Lv.2" and Research.run_name(Research.read({"research_tree": {"done": ["R", "D1", "X1"], "active": "W1", "done_at": now + 9}})) == "Rifled Barrel Lv.1", "levels: the tile says Hot Rounds Lv.2")
+	_expect(Research.run_name(Research.read(tl)) == "Hot Rounds Lv.2" and Research.run_name(Research.read({"research_tree": {"done": ["R", "D1", "X1"], "active": "W1", "done_at": now + 9, "run_s": 60}})) == "Rifled Barrel Lv.1", "levels: the tile says Hot Rounds Lv.2")
 	# the page: pips, "Level k of n", the done badge only for a whole node
 	var pg := FileAccess.get_file_as_string("res://research_page.gd")
 	_expect(pg.find("func _pips(") >= 0 and pg.find("\"Level %d of %d") >= 0 and pg.find("if st == \"done\":\n\t\t_done_badge(") >= 0, "levels: the page draws pips, says Level k of n, the done badge only when all levels are done")
@@ -8501,3 +8503,106 @@ func _check_overnight_heroes() -> void:
 	DevTools.on = dev1
 	print("overnight heroes: checked (%d failures in all so far)" % fails)
 # ==== END OVERNIGHT HEROES ====
+
+# ==== OVERNIGHT RESEARCH (2026-12-05, REVIEW-overnight-research.md): the confirmed research bugs, one check each ====
+func _check_ov_research() -> void:
+	var dev0: bool = DevTools.on
+	DevTools.on = false
+	var now := Research.now()
+	# 1. a node running in a save from before the levels was paid WHOLE: it finishes whole, also after a rush
+	var old := {"stage_unlocked": 30, "crystals": 999, "research_tree": {"done": ["R", "D1", "D2", "D3", "X1", "X2", "W1", "W2"], "active": "D4", "done_at": now + 3000, "hw": now, "last": "D4"}}
+	var ro := Research.read(old)
+	_expect(bool(ro.whole) and Research.run_name(ro) == Research.node_name("D4"), "ov research: an old running node is read as the whole node (%s)" % Research.run_name(ro))
+	_expect(Research.rush(old) == "" and bool(old.research_tree.get("whole", false)), "ov research: a rush keeps the whole mark in the save")
+	_expect(Research.collect(old) == "D4" and Research.is_done(Research.read(old), "D4") and not old.research_tree.has("whole") and Research.idle(old), "ov research: collected, the whole node is done and the mark is gone")
+	var nw := {"stage_unlocked": 30, "coins": 999999, "crystals": 999, "parts": {"alloy": 99999, "cell": 99999}, "research_tree": {"done": ["R"]}}
+	_expect(Research.start(nw, "D1") == "" and not bool(Research.read(nw).whole) and not nw.research_tree.has("whole"), "ov research: a level started now is never marked whole")
+	Research.rush(nw)
+	_expect(Research.collect(nw) == "D1" and Research.levels_done(Research.read(nw), "D1") == 1 and not Research.is_done(Research.read(nw), "D1"), "ov research: a new level 1 still finishes as level 1")
+	# 2. Welcome back says the lab is free only when something can be started
+	var broke := {"stage_unlocked": 30, "coins": 0, "research_tree": {"done": ["R"]}}
+	var rich := {"stage_unlocked": 30, "coins": 999999, "parts": {"alloy": 99999, "cell": 99999}, "research_tree": {"done": ["R"]}}
+	var says := func(sv: Dictionary) -> String:
+		for w in Welcome.items(sv):
+			if String(w[0]) == "ic_lab":
+				return String(w[1])
+		return ""
+	_expect(Research.idle(broke) and String(says.call(broke)) == "" and String(says.call(rich)) == "The research lab is free", "ov research: Welcome back names a free lab only when a level can start ('%s' / '%s')" % [says.call(broke), says.call(rich)])
+	# 6. the shade's top inset is cached (no JNI call a frame)
+	var pgs := FileAccess.get_file_as_string("res://research_page.gd")
+	var sh := pgs.substr(pgs.find("func _draw_shade("), 300)
+	_expect(sh.find("SafeAreaMargin") < 0 and sh.find("_top_inset()") >= 0 and pgs.find("\t_top_in = -1.0") >= 0, "ov research: the shade reads the cached top inset, cleared on a resize")
+	# 3 + 4. the page: a READY level elsewhere says Collect first; a tap under the top bar's shade selects nothing
+	var keep := Progress.read()
+	Progress.write({"stage_unlocked": 30, "coins": 50000, "hints_on": false, "tips": ["research"], "parts": {"alloy": 9999, "cell": 9999},
+		"research_tree": {"done": ["R", "D1", "X1"], "active": "D2", "done_at": now - 5, "run_s": 600, "hw": now}})
+	var pg: Control = (load("res://research_page.tscn") as PackedScene).instantiate()
+	root.add_child(pg)
+	await process_frame
+	await process_frame
+	pg.call("_select", "W1", false)
+	var slot: Control = pg.get("_b_slot")
+	var btxt := ""
+	for c in slot.get_children():
+		if c is Button:
+			btxt = (c as Button).text
+	_expect(btxt == "Collect first", "ov research: the bench says 'Collect first' while the lab waits to be collected (%s)" % btxt)
+	var pz: PanZoom = pg.get("_pz")
+	var nid := "D3"
+	var wn: Vector2 = load("res://research_page.gd").wpos(nid)
+	pz.zoom = 1.0
+	pz.off = wn - Vector2(240.0, 60.0)   # (the node 60 px from the top: under the chips, whatever the window's height)
+	var sy := pz.to_screen(wn).y
+	pg.call("_select", "R", false)
+	pg.call("_on_tap", wn)
+	var under := String(pg.get("_sel"))
+	pz.show_at(wn, 1.0)
+	pg.call("_on_tap", wn)
+	_expect(sy < 104.0 and under == "R" and String(pg.get("_sel")) == nid, "ov research: a tap on a node under the top shade (y %.0f) selects nothing; in the open it does (%s / %s)" % [sy, under, String(pg.get("_sel"))])
+	pg.queue_free()
+	await process_frame
+	Progress.write(keep)
+	# 5. a touch the system cancels is never a tap
+	var z := PanZoom.new()
+	root.add_child(z)
+	z.size = Vector2(480, 960)
+	z.world_size = load("res://research_page.gd").world_size()
+	z.show_at(Vector2(600, 900), 1.0)
+	var taps: Array = []
+	z.tapped.connect(func(w: Vector2) -> void: taps.append(w))
+	var dn := InputEventScreenTouch.new()
+	dn.index = 0
+	dn.position = Vector2(240, 500)
+	dn.pressed = true
+	z._gui_input(dn)
+	var up := InputEventScreenTouch.new()
+	up.index = 0
+	up.position = Vector2(242, 502)
+	up.pressed = false
+	up.canceled = true
+	z._gui_input(up)
+	_expect(taps.is_empty() and not z.moving(), "ov research: a touch cancelled by the system (back swipe) is no tap")
+	up.canceled = false
+	z._gui_input(dn)
+	z._gui_input(up)
+	_expect(taps.size() == 1, "ov research: a plain lift is still a tap")
+	z.queue_free()
+	# 7. the lab badge: no disk read while nobody wrote the save, never in the middle of a motion
+	var host := Control.new()
+	root.add_child(host)
+	var bd := ResearchBadge.attach(host)
+	var s0: Dictionary = bd.get("_save")
+	bd.call("_on_timer")
+	_expect(UIKit.mo().count() > 0 or is_same(s0, bd.get("_save")), "ov research: the badge's 10-second look reuses the save while nobody wrote it")
+	var ks := Progress.read()
+	ks["ov_probe"] = now   # (a real change: an unchanged write is skipped)
+	Progress.write(ks)
+	bd.call("_on_timer")
+	_expect(UIKit.mo().count() > 0 or not is_same(s0, bd.get("_save")), "ov research: a written save is read again")
+	var bsrc := FileAccess.get_file_as_string("res://research_badge.gd")
+	_expect(bsrc.substr(bsrc.find("func _on_timer("), 160).contains("UIKit.mo().count() > 0"), "ov research: the badge skips its look while a motion runs")
+	host.queue_free()
+	Progress.write(keep)
+	DevTools.on = dev0
+	print("ov research: checked (%d failures in all so far)" % fails)
+# ==== END OVERNIGHT RESEARCH ====

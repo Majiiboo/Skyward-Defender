@@ -18,7 +18,8 @@ extends RefCounted
 # "active": node id (its next level runs), "done_at": unix seconds, "run_s": the running level's whole wait, "hw": the
 # lab's high-water clock, "last": the node started last}. A save from before the levels (no "lv" / "run_s"): a done
 # node is all its levels; a node running then keeps its end time (its old tier wait, OLD_TIME_S, bounds it) and
-# finishes as its level 1. An older build reads "done" / "active" and ignores the rest.
+# finishes as the WHOLE node (it was paid whole; "whole": true marks it until collected). An older build reads "done" /
+# "active" and ignores the rest.
 # An old Lab save's "research": {"levels": {project: 0..5}, "active", ...} is read as that stat's nodes 1..k (and a
 # running project as finished, free: it was paid for). The old entry is left in the save one version (and in the
 # .bak), then goes (section 7 of the plan).
@@ -72,7 +73,7 @@ static func open(save: Dictionary) -> bool:
 
 # ------------------------------------------------------------------------------------------------ the save
 static func read(save: Dictionary) -> Dictionary:
-	var out := {"done": [], "lv": {}, "active": "", "done_at": 0, "run_s": 0, "last": "", "hw": 0, "levels": {}}
+	var out := {"done": [], "lv": {}, "active": "", "done_at": 0, "run_s": 0, "last": "", "hw": 0, "levels": {}, "whole": false}
 	var t = save.get("research_tree", null)
 	if typeof(t) == TYPE_DICTIONARY:
 		var dn = t.get("done", [])
@@ -99,7 +100,10 @@ static func read(save: Dictionary) -> Dictionary:
 			out.active = act
 			out.done_at = int(t.get("done_at", 0))
 			out.run_s = int(t.get("run_s", 0))
-			if out.run_s <= 0:   # started before the levels: it keeps its end time (its old tier wait bounds it)
+			# started before the levels: it keeps its end time (its old tier wait bounds it), and since the WHOLE node
+			# was paid when it started it finishes as the whole node ("whole", kept in the save until it is collected)
+			out.whole = bool(t.get("whole", false)) or out.run_s <= 0
+			if out.run_s <= 0:
 				out.run_s = int(OLD_TIME_S[clampi(tier(act) - 1, 0, OLD_TIME_S.size() - 1)])
 	else:
 		var conv := from_old(save.get("research", {}))
@@ -146,6 +150,8 @@ static func _levels(done: Array) -> Dictionary:
 static func _write(save: Dictionary, r: Dictionary) -> void:
 	save["research_tree"] = {"done": (r.done as Array).duplicate(), "lv": (r.get("lv", {}) as Dictionary).duplicate(), "active": String(r.active),
 		"done_at": int(r.done_at), "run_s": int(r.get("run_s", 0)) if String(r.active) != "" else 0, "hw": int(r.get("hw", 0)), "last": String(r.get("last", ""))}
+	if String(r.active) != "" and bool(r.get("whole", false)):   # (a node paid whole before the levels: see read)
+		save["research_tree"]["whole"] = true
 
 # ------------------------------------------------------------------------------------------------ nodes
 static func node(id: String) -> Dictionary:
@@ -567,7 +573,7 @@ static func collect(save: Dictionary) -> String:
 		return ""
 	var id := String(r.active)
 	var k := next_level(r, id)
-	if k >= node_levels(id):
+	if k >= node_levels(id) or bool(r.get("whole", false)):   # (a node paid whole before the levels finishes whole)
 		if not (r.done as Array).has(id):
 			r.done.append(id)
 		(r.lv as Dictionary).erase(id)
@@ -576,6 +582,7 @@ static func collect(save: Dictionary) -> String:
 	r.active = ""
 	r.done_at = 0
 	r.run_s = 0
+	r.whole = false
 	r.hw = _now_for(r)
 	_write(save, r)
 	return id
@@ -682,7 +689,7 @@ static func run_name(r: Dictionary) -> String:
 	var id := String(r.active)
 	if id == "":
 		return ""
-	return node_name(id) + (" Lv.%d" % next_level(r, id) if node_levels(id) > 1 else "")
+	return node_name(id) + (" Lv.%d" % next_level(r, id) if node_levels(id) > 1 and not bool(r.get("whole", false)) else "")
 
 # COUNTS (levels inside nodes): the levels done across the whole tree and how many there are (a keystone pair counts
 # once: one of each pick can be held). "N of M levels"; done_nodes counts FULLY done nodes of the 59.
