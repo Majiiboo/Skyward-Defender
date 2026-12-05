@@ -9640,6 +9640,13 @@ func _check_exp1_trails() -> void:
 							bad = "seed %d link %d:%d -> %d: the trail does not run stop to stop" % [sd, r, i, int(j)]
 		if links != l.ways.size():
 			bad = "seed %d: %d links, %d trails" % [sd, links, l.ways.size()]
+		for wk in l.ways:   # (review) no trail runs under a stop it does not join: it would read as leading there
+			var wl: PackedVector2Array = l.ways[wk]
+			for row in l.pos:
+				for sp in row:
+					var spv: Vector2 = sp
+					if spv.distance_to(wl[0]) > 1.0 and spv.distance_to(wl[wl.size() - 1]) > 1.0 and ExpLand._dist(wl, spv) < 45.0:
+						bad = "seed %d: trail %s runs under the stop at %s" % [sd, String(wk), str(spv)]
 		if l.filler.size() < 20 or l.filler.size() > ExpLand.FILL_MAX:
 			bad = "seed %d: %d filler pieces" % [sd, l.filler.size()]
 		for f in l.filler:
@@ -9658,6 +9665,8 @@ func _check_exp1_trails() -> void:
 			break
 	_expect(bad == "", "exp1 trails: 60 runs: stops in rows on the band, a trail for every link from stop to stop, 20+ filler off trails and stops, the same each time (%s)" % bad)
 	_expect(shapes.size() >= 55, "exp1 trails: different runs look different (%d layouts of 60)" % shapes.size())
+	var lp := ExpLand.for_run(Runs.new_run(1, 5))   # (review) her landing pod, cut from art_src/exp1_kit, is what he travels in
+	_expect(not FileAccess.file_exists("res://art_src/exp1_kit/exp1_pod.png") or (lp != null and lp.rover != null and lp.rover.resource_path.ends_with("lm_pod.png")), "exp1 trails: Luna's landing pod is cut and replaces the rover")
 	# the page: a strip per trail, its picture never wrapped (UVs 0..1), each trail from stop middle to stop middle
 	var keep := Progress.read()
 	var run := Runs.new_run(1, 777)

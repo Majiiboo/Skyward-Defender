@@ -67,3 +67,31 @@ keep the floating board.
 - Trails can cross where the map's links cross (rare); they read as a crossroads.
 - The landing dive and the GO sheet were not changed and were only seen in passing.
 - modes_check was run after the change: MODES OK, 78 of 78 (the landed map on a stone still offers a stop).
+
+## Review (2026-12-05, branch review-exp1)
+
+Checked: the diff; the builder's seven captures; 400 real runs and 30 odd maps (rows of 1 stop only, rows of 4
+with every stop linked to every stop, 1-4-1-4 and 2-3-4-3 shapes) laid out headless: every link gets its trail
+from stop middle to stop middle, no filler piece on a trail, a layout takes about 2-6 ms on this PC (20 ms for
+the most linked map possible); taps (the nearest stop wins, an open one wins a tap between two); old saves (no
+layout is stored, a run from before simply lays out anew); run rules (runs.gd untouched).
+
+Fixed:
+- A trail could run under ANOTHER stop's landmark (5 of 400 runs within 50 px; seed 75: the way from the left
+  stop of row 3 to the middle of row 4 brushed the left stop of row 4), so it read as leading there. Each trail
+  now tries the seed's bend, then the other side and straighter ones, and takes the first that keeps 70 px
+  from every stop it does not join (`ExpLand._clear_way`). After: none under 50 px in 400 runs. New smoke check.
+- Luna's landing pod (art_src/exp1_kit/exp1_pod.png, added on main after the build) is now cut
+  (route/exp1/lm_pod.png) and is what he travels in. New smoke check.
+
+Captures (captures_review/rev1/, git-excluded): `s75_before*` / `s75_after*` (the trail under a stop, fixed),
+`s3_before*` (a 4-stop row: its right stop stands in front of the ruin pillar, see below), `s7_pod*` and
+`pod_zoom.png` (the pod at the landing).
+
+Seen, not fixed (for Rudy / the next pass):
+- In about 1 run in 17 (24 of 400; always a row 3 of four stops) the right stop stands in front of the ruin pillar on the
+  right: the row is pushed apart after being nudged off the ruins. It does not hide anything.
+- At 62 px the pod, with its white rim and the light behind it, reads as a bright white badge; its inside
+  detail is lost. If Rudy wants it bigger or without the light behind, that is a dial (run_map.gd, `rw`).
+- The slipstream's cyan dotted way (two rows on) is a plain curve: it can cross a stop of the row between, and
+  filler can stand on it (it is not a trail). Rare.

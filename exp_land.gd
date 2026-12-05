@@ -28,6 +28,7 @@ const STOP_GAP := 150.0            # stops of one row at least this far apart
 const STOP_CLEAR := 96.0           # filler keeps this far from a stop's middle
 const HEDGE_CLEAR := 74.0          # ... a hedge piece beside a trail this far
 const TRAIL_HALF := 26.0           # half a trail's width (with its grass fringe)
+const WAY_CLEAR := 70.0            # a trail keeps this far from the middle of every stop it does not join
 # where nothing stands: her streams, ponds, waterfalls, ruins and big rocks (x, y, half width, half height),
 # measured on her picture with a 50 px grid laid over it (2026-12-05)
 const KEEP_OUT := [
@@ -152,8 +153,30 @@ func lay_out(m: Array, run_seed: int) -> void:
 			for j in m[r][i].get("to", []):
 				var a: Vector2 = pos[r][i]
 				var b: Vector2 = pos[r + 1][int(j)]
-				ways["%d:%d:%d" % [r, i, int(j)]] = curve(a, b, rng.randf_range(-1.0, 1.0))
+				ways["%d:%d:%d" % [r, i, int(j)]] = _clear_way(a, b, rng.randf_range(-1.0, 1.0))
 	_scatter(rng)
+
+# (review 2026-12-05) a trail must not run under ANOTHER stop's landmark: it would read as leading there (seed 75:
+# the way from the left stop of row 3 to the middle of row 4 brushed the left stop of row 4). The seed's bend is
+# tried first, then the other side and straighter ones; the first that clears every other stop is taken, else the
+# one that clears them most.
+func _clear_way(a: Vector2, b: Vector2, bend: float) -> PackedVector2Array:
+	var best := PackedVector2Array()
+	var best_d := -1.0
+	for c in [bend, -bend, 0.0, bend * 0.4, -bend * 0.4, signf(bend + 0.001), -signf(bend + 0.001)]:
+		var line := curve(a, b, float(c))
+		var d := 1e9
+		for row in pos:
+			for p in row:
+				var sp: Vector2 = p
+				if sp.distance_to(a) > 1.0 and sp.distance_to(b) > 1.0:
+					d = minf(d, _dist(line, sp))
+		if d >= WAY_CLEAR:
+			return line
+		if d > best_d:
+			best_d = d
+			best = line
+	return best
 
 # THE STOPS: in rows across the meadow, from the landing at the bottom to the boss at the gate
 func _place_stops(m: Array, rng: RandomNumberGenerator) -> void:
