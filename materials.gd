@@ -241,7 +241,7 @@ static func daily_left(save: Dictionary, r: Dictionary) -> int:
 		return int(r.daily)   # (dev mode: no limit; craft does not count)
 	var fd = save.get("forge_daily", {})
 	var made := 0
-	if typeof(fd) == TYPE_DICTIONARY and int(fd.get("day", -1)) == Progress.today():
+	if typeof(fd) == TYPE_DICTIONARY and int(fd.get("day", -1)) >= Progress.today():   # (">=": a clock set back is not a new day)
 		made = int(fd.get(String(r.id), 0))
 	return maxi(0, int(r.daily) - made)
 
@@ -249,7 +249,7 @@ static func _count_daily(save: Dictionary, r: Dictionary, n: int) -> void:
 	if not r.has("daily") or DevTools.on:
 		return
 	var fd = save.get("forge_daily", {})
-	if typeof(fd) != TYPE_DICTIONARY or int(fd.get("day", -1)) != Progress.today():
+	if typeof(fd) != TYPE_DICTIONARY or int(fd.get("day", -1)) < Progress.today():
 		fd = {"day": Progress.today()}
 	fd[String(r.id)] = int(fd.get(String(r.id), 0)) + n
 	save["forge_daily"] = fd
