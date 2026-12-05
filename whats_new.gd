@@ -16,8 +16,8 @@ const NOTES := [
 	["This week", "Ten goals a week in Quests. Fill the track for five chests."],
 	["Recruit", "Tap the beacon on Home: open Recruit Beacons on their own platform."],
 	["Building Sets", "Base > Sets shows each set's bonus. Your Core Pulse is on Loadout."],
-	["Recommended level", "Each Expedition from 2 on shows the level it was made for."],
-	["Expedition 1", "Land on Quiet Threshold and travel its painted world."],
+	["Marks", "Every beacon gives a Mark. Spend Marks on the hero you want."],
+	["Expedition 1", "Real paths to choose: gold to fight, green to supplies, red for elites."],
 	["Patrol", "Collect any time. Fill it at once with Fuel, twice a day."],
 ]
 
