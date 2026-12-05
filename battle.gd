@@ -7018,6 +7018,8 @@ func _draw_zaps() -> void:
 # stars that pop in one by one, the objectives that earned them (or didn't), the
 # rewards on glass tiles, what unlocked, then Next stage / Play again / Hub.
 func _show_end(won: bool) -> void:
+	floaters.clear()   # (a "WAVE 1" or a last hit number stayed frozen behind the end card: overnight UI review 2026-12-05)
+	queue_redraw()
 	for c in _end_panel.get_children():
 		c.queue_free()
 	var dim := ColorRect.new()
@@ -7285,17 +7287,18 @@ func _show_end(won: bool) -> void:
 		var tick := Button.new()   # a box drawn by hand: the theme's check box was nearly invisible on the dark card
 		tick.toggle_mode = true
 		var tb := StyleBoxEmpty.new()
-		tb.content_margin_left = 26
+		tb.content_margin_left = 32
 		tb.content_margin_right = 6
 		for st in ["normal", "hover", "pressed", "focus", "hover_pressed"]:
 			tick.add_theme_stylebox_override(st, tb)
-		tick.custom_minimum_size = Vector2(0, 34)
+		tick.custom_minimum_size = Vector2(0, 44)   # (a finger's height: it was 34, overnight UI review 2026-12-05)
+		tick.name = "AutoNextTick"
 		tick.draw.connect(func():
-			var r := Rect2(2.0, tick.size.y * 0.5 - 9.0, 18.0, 18.0)
+			var r := Rect2(2.0, tick.size.y * 0.5 - 11.0, 22.0, 22.0)
 			if tick.button_pressed:
 				tick.draw_style_box(UIKit.box(UIKit.CYAN, Color(0, 0, 0, 0), 5, 0), r)
 				var ink := Color(0.03, 0.07, 0.13)
-				tick.draw_polyline(PackedVector2Array([r.position + Vector2(4.5, 9.5), r.position + Vector2(7.8, 12.8), r.position + Vector2(13.8, 5.6)]), ink, 2.4, true)
+				tick.draw_polyline(PackedVector2Array([r.position + Vector2(5.5, 11.6), r.position + Vector2(9.5, 15.6), r.position + Vector2(16.8, 6.8)]), ink, 2.4, true)
 			else:
 				tick.draw_style_box(UIKit.box(Color(0, 0, 0, 0), Color(UIKit.CYAN, 0.7), 5, 2), r))
 		tick.text = "Auto next stage"

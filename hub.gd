@@ -960,7 +960,7 @@ func _menu_popup() -> void:
 	panel.add_child(col)
 	# the entries (Rudy 2026-12-03: What's New in the menu too, not only once after an update)
 	var entries: Array = [
-		["What's New", func(): WhatsNew.show(self)],
+		[WhatsNew.TITLE, func(): WhatsNew.show(self)],
 		["Settings", func(): _smooth_change_scene("res://settings.tscn")],
 	]
 	for en in entries:
