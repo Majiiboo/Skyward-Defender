@@ -121,10 +121,16 @@ static func next(save: Dictionary, keep_spot: bool = false) -> Dictionary:
 # the hero's steps are done, it names what keeps growing: an Expedition under way or ready (the endless engine after
 # stage 60), then the next first-time prize of Boss Rush or Horde (both built at one strength for everyone now, so
 # every kit gain brings the next prize nearer; their ladders have no end), the two taking turns by day.
-# (Heat, LONGEVITY-MAP.md item 6, slots in first here once it lands.)
+# HEAT (LONGEVITY-MAP.md item 6) joined in the integration of the freeze branches (REVIEW-fz-integrated.md): after
+# an Expedition under way, one day in HEAT_GOAL_EVERY the line names the next Heat step still open (heat_goal), so
+# the Expedition, Boss Rush and Horde lines keep their days too.
+const HEAT_GOAL_EVERY := 3
 static func endless_goal(save: Dictionary) -> Dictionary:
 	if not Runs.active(save).is_empty():
 		return {"text": "Your Expedition is waiting", "go": ["NavModes", "", 0]}
+	var ht := heat_goal(save)
+	if not ht.is_empty() and Promotion.day() % HEAT_GOAL_EVERY == 0:
+		return ht
 	if Runs.can_start(save):
 		return {"text": "%s is open" % Runs.exp_title(Runs.open_n(save)).get_slice("  ·  ", 0), "go": ["NavModes", "", 0]}
 	var rush := BossRush.open(save)
@@ -132,6 +138,16 @@ static func endless_goal(save: Dictionary) -> Dictionary:
 	if rush and (not horde or Promotion.day() % 2 == 0):
 		return {"text": "Boss Rush: a prize at round %d" % BossRush.next_mile(save), "go": ["NavModes", "", 0]}
 	return {"text": "Horde: a prize at wave %d" % Horde.next_mile(save), "go": ["NavModes", "", 0]}
+
+# the first cleared planet with a Heat step still to clear: its next step, and a tap selects its boss stage on Home
+# (PLAY then fights at the planet's chosen step; the Heat sheet on the Campaign map raises it). {} = none open.
+static func heat_goal(save: Dictionary) -> Dictionary:
+	if not Heat.open(save):
+		return {}
+	for a in mini(Heat.planets(), StageData.AREAS.size()):
+		if Heat.cleared(save, a) and Heat.best(save, a) < Heat.MAX:
+			return {"text": "Heat %d is open: %s" % [Heat.best(save, a) + 1, String(StageData.AREAS[a].name)], "go": [], "stage": Heat.boss_stage(a), "heat": true}
+	return {}
 
 # roughly how hard a hero hits on `stage`: his level, his rarity step, and the planet's weakness
 static func _punch(h: Dictionary, id: String, stage: int) -> float:

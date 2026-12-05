@@ -143,6 +143,7 @@ func _initialize() -> void:
 	_check_fz_rotationfx()   # FREEZE item 4, fixes after review (REVIEW-fz-rotationfx.md)
 	_check_core_tap()   # CORE TAP (LONGEVITY-MAP.md, REVIEW-fz-core.md): one tap, two timers, no drag, the twin, the theme taste
 	_check_core_tap_review()   # CORE TAP review fixes (REVIEW-fz-core.md "Fixed after review")
+	_check_fz_integrated()   # FREEZE INTEGRATION (REVIEW-fz-integrated.md): the seven branches working together
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
 
@@ -7832,7 +7833,9 @@ func _check_fz_modes() -> void:
 	_expect(BossRush.start_round({}, 22) == 0 and BossRush.start_round({}, 60) <= BossRush.KIT_START_MAX and BossRush.start_round(bo, 22) == 0, "fz modes: Boss Rush starts at round 1 early, at most round %d from the stage alone" % (BossRush.KIT_START_MAX + 1))
 	_expect(BossRush.start_round({"bossrush": {"v": BossRush.V, "n": 33}}, 60) == 20, "fz modes: a Boss Rush best of 33 starts at round 21")
 	# the Home goal line never ends on a mode that cannot grow
-	var late := {"stage_unlocked": 61}
+	var late := {"stage_unlocked": 61, "heat": {}}
+	for a in Heat.planets():   # (every Heat step cleared: the Heat line of the integration, Goals.heat_goal, takes one day in three; _check_fz_integrated)
+		late.heat[str(a)] = {"best": Heat.MAX, "pick": 0}
 	var g1 := Goals.endless_goal(late)
 	_expect(String(g1.text).begins_with("Expedition"), "fz modes: late on, the goal line points at the Expedition first ('%s')" % String(g1.text))
 	late["exped"] = {"done": 30, "next_at": Runs.now() + 9000}
@@ -8319,3 +8322,29 @@ func _check_core_tap_review() -> void:
 	bn.free()
 	print("core tap review: checked (%d failures in all so far)" % fails)
 # ==== END CORE TAP REVIEW ====
+
+# ==== FREEZE INTEGRATION (REVIEW-fz-integrated.md): where two freeze items touch the same thing ====
+func _check_fz_integrated() -> void:
+	var dev0: bool = DevTools.on
+	DevTools.on = false
+	# Heat (item 6) joins Home's endless goal line (item 5): one day in Goals.HEAT_GOAL_EVERY, after an Expedition under way
+	_expect(Goals.heat_goal({"stage_unlocked": 41}).is_empty(), "fz integ: no Heat line before the Campaign is beaten")
+	var hs := {"stage_unlocked": 61}
+	var h1 := Goals.heat_goal(hs)
+	_expect(String(h1.get("text", "")) == "Heat 1 is open: %s" % String(StageData.AREAS[0].name) and int(h1.get("stage", 0)) == Heat.boss_stage(0) and (h1.get("go", [0]) as Array).is_empty(), "fz integ: the Heat line names planet 1's first step and selects its boss stage (%s)" % str(h1))
+	hs["heat"] = {"0": {"best": Heat.MAX, "pick": 3}}
+	_expect(int(Goals.heat_goal(hs).get("stage", 0)) == Heat.boss_stage(1), "fz integ: planet 1 at Heat 10, the line moves to planet 2")
+	var on_day: bool = Promotion.day() % Goals.HEAT_GOAL_EVERY == 0
+	_expect(bool(Goals.endless_goal(hs).get("heat", false)) == on_day, "fz integ: the Heat line takes its day in %d, no more (today %s)" % [Goals.HEAT_GOAL_EVERY, str(on_day)])
+	hs["run"] = {"exp": 1}
+	_expect(String(Goals.endless_goal(hs).text) == "Your Expedition is waiting", "fz integ: an Expedition under way comes before Heat")
+	# promises (the round chip slot) + rotation (the Catch-up price) on the weapon line of the Heroes page
+	var gsrc := FileAccess.get_file_as_string("res://gear.gd")
+	_expect(gsrc.contains("[Chips.open_slots(lv), Chips.SLOT_COUNT]") and gsrc.contains("var cost := _wpn_price(lv)\n\t_upgrade_btn.disabled"), "fz integ: the weapon line counts the round chip slot and the Catch-up price")
+	# Heat stays off in Horde, Boss Rush and Expeditions (the modes' one scale is their own)
+	var bsrc := FileAccess.get_file_as_string("res://battle.gd")
+	var hl := bsrc.substr(bsrc.find("func _heat_load("), 400)
+	_expect(hl.contains("horde") and hl.contains("boss_rush") and hl.contains("run_mode"), "fz integ: Heat is never read in Horde, Boss Rush or an Expedition")
+	DevTools.on = dev0
+	print("fz integration: checked (%d failures in all so far)" % fails)
+# ==== END FREEZE INTEGRATION ====
