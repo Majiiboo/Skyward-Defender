@@ -462,6 +462,7 @@ static func dust(save: Dictionary) -> int:
 const MARK_LOT := 5
 const MARK_PRICE := [2, 3, 4, 5, 6]   # Marks (or Star Dust) for MARK_LOT shards, by rarity Common .. Legendary
 const SHOP_CURS := ["marks", "dust"]
+const FULL_TEXT := "Enough shards"   # (below red 5 but already holding every shard to the top)
 
 static func lot_price(hid: String) -> int:
 	return int(MARK_PRICE[Heroes.rarity(hid) - 1])
@@ -479,13 +480,24 @@ static func shop_heroes(save: Dictionary) -> Array:
 				out.append(String(id))
 	return out
 
-# shards he can still use from the shop: -1 = no limit (below his top star, or not yours yet); at red 5 only what his
-# ability upgrades still want (the rest would only turn back into Star Dust at a loss)
+# shards he can still use from the shop: what the rest of him wants (his unlock if he is not yours yet, every star
+# left to red 5, his unbought ability upgrades) less what he holds. 0 = none: one more would only turn into Star Dust
+# at a loss. (Review fix 2026-12-05: below red 5 there was no limit, so a red-4 hero already holding every shard to
+# the top could still be bought for, and the extra came back as Star Dust at 3 to 1.)
 static func shop_room(save: Dictionary, hid: String) -> int:
+	if not Heroes.ROSTER.has(hid):
+		return 0
 	var h := Heroes.read(save)
-	if not (h.owned.has(hid) or hid == Heroes.DEFAULT) or Heroes.tier(h, hid) < Gates.MAX_STAR:
-		return -1
-	return maxi(_keep(h, hid) - Heroes.shards(h, hid), 0)
+	return maxi(still_wants(h, hid) - Heroes.shards(h, hid), 0)
+
+# every shard he can still use from here: his unlock (not yours yet), the stars left to the top, the ability upgrades
+static func still_wants(h: Dictionary, hid: String) -> int:
+	var need := _keep(h, hid)
+	if not (h.owned.has(hid) or hid == Heroes.DEFAULT):
+		need += Heroes.unlock_shards(hid)
+	for s in range(Heroes.tier(h, hid) + 1, Gates.MAX_STAR + 1):
+		need += int(Gates.need("hero", s, Heroes.element_of(hid)).shards)
+	return need
 
 # lots that complete a hero you do not own (0 = he is yours, or his shards are already enough)
 static func lots_to_unlock(save: Dictionary, hid: String) -> int:
@@ -504,8 +516,8 @@ static func why_not_buy(save: Dictionary, hid: String, lots: int, cur: String) -
 	if Heroes.gift_locked(save, hid):
 		return "Beat the first boss"
 	var room := shop_room(save, hid)
-	if room == 0 or (room > 0 and (lots - 1) * MARK_LOT >= room):   # (at red 5: no lot past what his upgrades want)
-		return "Max stars"
+	if (lots - 1) * MARK_LOT >= room:   # (no lot past every shard he can still use; the last lot may round over)
+		return "Max stars" if Heroes.tier(Heroes.read(save), hid) >= Gates.MAX_STAR else FULL_TEXT
 	if wallet(save, cur) < lots * lot_price(hid):
 		return "Not enough %s" % (DUST_NAME if cur == "dust" else MARKS_NAME)
 	return ""

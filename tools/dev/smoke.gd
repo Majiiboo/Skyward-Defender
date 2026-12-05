@@ -7032,6 +7032,62 @@ func _check_fairplay_page() -> void:
 	Fair.locale_override = "en_US"
 	await process_frame
 	DevTools.on = dev0
+	await _check_fairplay_rules_review()
+
+# REVIEW (rules and economy, 2026-12-05): the shop's cap below red 5, Marks on the stage-20 guarantee and on a refused
+# open, and the Heroes page never paying the same spare shards twice
+func _check_fairplay_rules_review() -> void:
+	var dev0: bool = DevTools.on
+	DevTools.on = false
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 2012
+	var top := Gates.MAX_STAR - Heroes.arrive_star("rook") + 1
+	var red5_need := int(Gates.need("hero", Gates.MAX_STAR, "ion").shards)
+	var keep_all := 0
+	for c in Heroes.ABILITY_UP_COST:
+		keep_all += int(c)
+	# 1. THE SHOP'S CAP: a red-4 hero already holding every shard to the top and his upgrades has no room left
+	var r4 := {"stage_unlocked": 30, "hero": {"selected": "rook", "owned": ["rook"], "levels": {"rook": 90}, "tiers": {"rook": top - 1}, "shards": {"rook": red5_need + keep_all}}, "beacon": {"marks": 50}}
+	_expect(Beacons.shop_room(r4, "rook") == 0 and Beacons.why_not_buy(r4, "rook", 1, "marks") == Beacons.FULL_TEXT and Beacons.buy_shards(r4, "rook", 1, "marks").has("why") and Beacons.marks(r4) == 50, "marks review: a red-4 hero holding every shard to the top cannot be bought for (%d room)" % Beacons.shop_room(r4, "rook"))
+	r4.hero.shards.rook = red5_need + keep_all - 2
+	_expect(Beacons.shop_room(r4, "rook") == 2 and Beacons.why_not_buy(r4, "rook", 1, "marks") == "" and Beacons.why_not_buy(r4, "rook", 2, "marks") == Beacons.FULL_TEXT, "marks review: 2 shards short of the top: one lot, not two")
+	r4.hero.shards.rook = 0
+	_expect(Beacons.shop_room(r4, "rook") == red5_need + keep_all, "marks review: a red-4 hero with no shards has room for red 5 and his upgrades (%d)" % Beacons.shop_room(r4, "rook"))
+	var nf := {"stage_unlocked": 30, "hero": {"selected": "rook", "owned": ["rook", "sparks"]}, "beacon": {"marks": 500}}
+	_expect(Beacons.shop_room(nf, "ember") > Heroes.unlock_shards("ember") and Beacons.why_not_buy(nf, "ember", Beacons.lots_to_unlock(nf, "ember"), "marks") == "", "marks review: a hero you do not own can be bought for up to his unlock and beyond")
+	# 2. MARKS: the stage-20 guarantee open-10 gives ten, no more; a refused open gives none
+	var gu := {"stage_unlocked": 30, "materials": {"beacon": 10}, "beacon": {"guar": 1}, "hero": {"selected": "rook", "owned": ["rook", "sparks"]}}
+	var gr := Beacons.open(gu, "beacon", 10, "have", rng)
+	_expect(String(gr.get("guaranteed", "")) != "" and Beacons.marks(gu) == 10, "marks review: the guaranteed open-10 gives 10 Marks (%d)" % Beacons.marks(gu))
+	_expect(Beacons.open(gu, "beacon", 1, "have", rng).has("why") and Beacons.marks(gu) == 10, "marks review: an open refused (no beacon) gives no Mark")
+	# 3. THE HEROES PAGE: Evolve to red 5 turns his spare shards into Star Dust on the write; the page's next write of
+	# its hero block (here the Wingmate square) must not put them back to be paid again
+	DevTools.on = true   # (Evolve free of coins and parts: only the shards move; the save carries the switch, as the page reads it)
+	var cls := Arsenal.first("rook")
+	var s := {"dev_mode": true, "hints_on": false, "stage_unlocked": 30, "selected_stage": 25, "coins": 100, "crystals": 0, "pilot_xp": 0,
+		"hero": {"selected": "rook", "owned": ["rook"], "levels": {"rook": Gates.level_cap("hero", Gates.MAX_STAR - 1)}, "tiers": {"rook": top - 1}, "shards": {"rook": 500}, "ability": {"rook": 0}},
+		"arsenal": {"rook": {"owned": [cls], "equipped": cls, "levels": {cls: 9}}}}
+	Progress.write(s)
+	var gp: Control = load("res://gear.tscn").instantiate()
+	root.add_child(gp)
+	await process_frame
+	await process_frame
+	gp._view_id = "rook"
+	gp._on_evolve()
+	var after_evo := Progress.read()
+	var dust1 := Beacons.dust(after_evo)
+	var left := 500 - red5_need
+	var want_dust := (left - keep_all) / Beacons.DUST_PER
+	_expect(Heroes.tier(Heroes.read(after_evo), "rook") == Gates.MAX_STAR and dust1 == want_dust and Heroes.shards(Heroes.read(after_evo), "rook") == left - want_dust * Beacons.DUST_PER, "star dust review: Evolve to red 5 turns the spare shards into %d Star Dust (%d)" % [want_dust, dust1])
+	_expect(Heroes.shards(gp.hero, "rook") == Heroes.shards(Heroes.read(after_evo), "rook"), "star dust review: the Heroes page holds the shards as saved (%d)" % Heroes.shards(gp.hero, "rook"))
+	gp._on_wing()
+	_expect(Beacons.dust(Progress.read()) == dust1 and Heroes.shards(Heroes.read(Progress.read()), "rook") == left - want_dust * Beacons.DUST_PER, "star dust review: the page's next write pays nothing twice (%d dust)" % Beacons.dust(Progress.read()))
+	gp.queue_free()
+	await process_frame
+	var off := Progress.read()
+	off["dev_mode"] = false   # (the switch rides on the save: off again for the checks after this one)
+	Progress.write(off)
+	DevTools.on = dev0
 
 func _check_beacons() -> void:
 	var sum1 := 0

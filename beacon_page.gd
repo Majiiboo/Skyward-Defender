@@ -1683,7 +1683,7 @@ func _shop_row(hid: String, h: Dictionary, body: VBoxContainer) -> Control:
 	if not own:
 		st = "%d / %d to unlock" % [Heroes.shards(h, hid), Heroes.unlock_shards(hid)]
 	elif Beacons.shop_room(d, hid) == 0:
-		st = "Max stars"
+		st = "Max stars" if Heroes.tier(h, hid) >= Gates.MAX_STAR else Beacons.FULL_TEXT
 	else:
 		st = "%s  ·  %d shards" % [Gates.step_name(Heroes.tier(h, hid)), Heroes.shards(h, hid)]
 	var sl := UIKit.label(st, 11, UIKit.SOFT)
@@ -1711,7 +1711,7 @@ func _shop_row(hid: String, h: Dictionary, body: VBoxContainer) -> Control:
 	bb.icon_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	bb.custom_minimum_size = Vector2(96, 42)
 	bb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	if why == "Max stars":
+	if why == "Max stars" or why == Beacons.FULL_TEXT:
 		bb.text = "Max"
 		bb.icon = null
 		bb.disabled = true

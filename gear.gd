@@ -1423,6 +1423,11 @@ func _paint_wallet() -> void:
 
 func _write_data(data: Dictionary) -> void:
 	SaveIO.write(data)   # the safe write (save_io.gd)
+	# the write may have turned a red-5 hero's spare shards into Star Dust (Beacons.settle_spare): the page's own hero
+	# block takes the shards as saved, or the next write of `hero` would put them back and they would be paid twice
+	# (review fix 2026-12-05: Evolve to red 5, then a level up, paid the same spare shards again)
+	if not hero.is_empty() and typeof(data.get("hero", null)) == TYPE_DICTIONARY:
+		hero["shards"] = Heroes.read(data).shards
 
 # ------------------------------------------------------------------ drone page
 # The drone sidekick (DroneData): a big preview, its body and weapon pod to choose,

@@ -111,3 +111,18 @@ hero YOU choose. So the sure route is slower than luck, never faster: it is the 
 - Are the Marks prices right (a Legendary about 200 opens, a Common 16)? They are dials for the balance pass.
 - "Star Dust" as the name?
 - Belgium: also block pods and paid spins (built), or only beacons (what was written)?
+
+## Review: rules and economy (2026-12-05)
+- FIXED: Star Dust could be paid twice. The Heroes page keeps its own copy of the heroes. After Evolve to red 5 the
+  save turned his spare shards into Star Dust, but the page's copy kept them, so the next tap that saved the hero
+  (a level, the wingmate, an ability) put them back to be turned again. Measured: 500 shards at red 4, Evolve, one
+  more tap: 46 Star Dust instead of 23. The page now takes the shards as saved after every write.
+- FIXED: the Marks shop had no limit below red 5. A red-4 hero already holding every shard to the top could still be
+  bought for, and the extra came back as Star Dust at 3 to 1 (6 Marks for 5 shards, back as under 2 Star Dust). The
+  limit is now every shard he can still use (his unlock, the stars left, the ability upgrades); the button then reads
+  "Max" (the line says "Enough shards" while he is below red 5). The last lot may go over by up to 4 shards.
+- Checked and fine: one Mark per beacon opened (single, open-10, tagged, crystals, the stage-20 guaranteed open-10
+  gives 10, a refused open 0, dev mode's free crystal opens none, as they deal into a copy); Marks and Star Dust never
+  go below 0; the gift hero is kept out of the shop; spare shards turn exactly 3 to 1 with the remainder kept, never
+  the shards his ability upgrades want; the save-version-8 step cannot pay twice; the luck result goes whole to a
+  wanted Legendary; odds, daily limits and the guarantee are unchanged.
