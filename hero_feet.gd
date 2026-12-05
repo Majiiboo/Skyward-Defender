@@ -3,6 +3,7 @@ class_name HeroFeet
 # picture -> [top of the figure, his soles], as shares of the picture's height (0 top .. 1 bottom)
 const SPAN := {
 	"res://heroes/blaze/pose.png": [0.0000, 1.0000],
+	"res://heroes/blaze/skins/basic/veteran/pose.png": [0.0000, 1.0000],
 	"res://heroes/blaze/skins/neon/pose.png": [0.0000, 1.0000],
 	"res://heroes/blaze/t3/pose.png": [0.0016, 1.0000],
 	"res://heroes/blaze/t3/turn_1.png": [0.0078, 0.9922],
@@ -90,6 +91,7 @@ const SPAN := {
 	"res://heroes/hollow/turn_7.png": [0.0375, 0.9984],
 	"res://heroes/hollow/turn_8.png": [0.0359, 0.9984],
 	"res://heroes/inkwell/pose.png": [0.0000, 1.0000],
+	"res://heroes/inkwell/skins/basic/veteran/pose.png": [0.0000, 1.0000],
 	"res://heroes/inkwell/skins/neon/pose.png": [0.0000, 1.0000],
 	"res://heroes/inkwell/t3/pose.png": [0.0000, 1.0000],
 	"res://heroes/inkwell/t3/turn_1.png": [0.0063, 0.9922],
