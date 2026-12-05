@@ -413,3 +413,20 @@ save folder, nothing changed.
 
 Not run tonight: AUTO at the wall, other heroes, Expeditions, Heat, the modes. Raw outputs stayed in the session's
 scratch folder.
+
+## 10. Rudy's notes of 5 Dec (add to the pass)
+- **Supply crates came too often** (shoot one: heal or bounty). Done now as a first step: a crate every fifth wave
+  (waves 3, 8, 13; was every third: 5 on a long stage, now 3). Rudy: if they stay common, heal less (Medkit 40%,
+  Shield patch 30%). Measure the late stages with the new rate before touching the heal.
+- **Thornwing's wall gap narrower** (done: 124 -> 96 px, the hero is about 28 wide). Re-measure stage 5's boss fight
+  (REVIEW-hive-miniboss.md table) by hand and on AUTO.
+- **More target marks at once, later on** (Rudy's idea). Today a boss's AIM puts ONE mark on the hero (it follows him
+  for BOSS_LOCK, stops, then the shots come; battle.gd "WHAT A BOSS FIRES"). Idea: from a later planet, a boss (or two
+  shooters together) can put 2 marks down, rarely 3, so the safe space shrinks. None in the early stages. Claude's
+  view: good, and it fits "harder by more on screen, not harder hits". Each mark keeps its full warning time, the
+  marks never land on top of each other, and the autopilot already keeps out of every stopped mark (_boss_marks), so
+  AUTO stays fair. A lever: MARKS_BY_PLANET, e.g. 1 on planets 1-3, up to 2 on 4-5, up to 3 on 6 and in Heat.
+- **Expedition 1 felt easy** (Rudy beat it with Sparks fairly levelled and some research done; the final boss hit him
+  but he dodged enough). Matches the measured note that the Expedition is too easy (section 2). Expedition 2+
+  difficulty rises with the expedition, not with the player, so check that the ladder outgrows a player who levels
+  as he goes: measure expeditions 1-4 with the kit a player has when each one opens (OPEN_AT stages).
