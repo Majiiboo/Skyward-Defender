@@ -1268,6 +1268,17 @@ static func retreat(run: Dictionary) -> bool:
 	run["retreats"] = retreats_left(run) - 1
 	return true
 
+# OFF A DEAD END ON THE LANDED MAP (overnight modes review, finding 4): the landed map (exp_land.gd) has no stepping
+# stones and no retreat button, and its rover never drives into a dead end, but a run from the floating board (an
+# older save) can be left standing on one: no stop ahead, nothing to tap, only Abandon. He is put back on the stop he
+# hopped from, free (the landed map shows no retreats to spend). True = the run changed (write it).
+static func off_dead_end(run: Dictionary) -> bool:
+	if on_stone(run) < 0 or not bool(run.get("alive", true)) or run.has("to") or not links(run).is_empty():
+		return false
+	run.erase("on")
+	run["trail"] = []
+	return true
+
 # the stones to hop over, in order, to reach stop i of the next row from where he stands ([] and he
 # is beside it already, or there is no way): the shortest way, never through a dead end
 static func route_to(run: Dictionary, i: int) -> Array:

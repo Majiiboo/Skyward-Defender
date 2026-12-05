@@ -149,6 +149,9 @@ func _initialize() -> void:
 	await _check_ov_research()   # OVERNIGHT RESEARCH fixes (REVIEW-overnight-research.md)
 	await _check_overnight_economy()   # OVERNIGHT ECONOMY FIXES (REVIEW-overnight-economy.md)
 	await _check_overnight_menus()   # OVERNIGHT MENUS (REVIEW-overnight-menus.md): fixes of the menus review
+	# ---- OVERNIGHT MODES (REVIEW-overnight-modes.md) ----
+	await _check_overnight_modes()
+	# ---- end OVERNIGHT MODES ----
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
 
@@ -8820,3 +8823,132 @@ func _check_overnight_menus() -> void:
 	Progress.write(tkeep)
 	print("overnight menus: checked (%d failures in all so far)" % fails)
 # ==== END OVERNIGHT MENUS ====
+
+# ==== OVERNIGHT MODES (REVIEW-overnight-modes.md): six confirmed bugs in the modes, fixed 2026-12-05 ====
+func _check_overnight_modes() -> void:
+	var dev0: bool = DevTools.on
+	DevTools.on = false
+	var B = load("res://battle.gd")
+	# 1. Heat health = the like stage's health through every stage dial (no hidden extra on planets 1-3)
+	var bt = B.new()
+	bt.stage = 10
+	bt._heat_load({"stage_unlocked": 61, "heat": {"0": {"best": 9, "pick": 10}}})
+	var like10: int = roundi(Heat.like_stage(10, 10, 60))
+	var real: float = float(bt._fz_stage_hp(10)) * float(bt._heat_hp_k)
+	var want: float = float(bt._fz_stage_hp(like10))
+	_expect(int(bt.heat) == 10 and like10 == 70 and absf(real / want - 1.0) < 0.001, "overnight modes 1: planet 1 at Heat 10 has the health of stage %d, as its sheet says (x%.3f of it)" % [like10, real / maxf(want, 0.001)])
+	bt.stage = 15
+	bt._heat_load({"stage_unlocked": 61, "heat": {"1": {"best": 4, "pick": 5}}})
+	var like15: int = roundi(Heat.like_stage(15, 5, 60))
+	_expect(int(bt.heat) == 5 and absf(float(bt._fz_stage_hp(15)) * float(bt._heat_hp_k) / float(bt._fz_stage_hp(like15)) - 1.0) < 0.001, "overnight modes 1: a planet-2 stage at Heat 5 has the health of its like stage %d" % like15)
+	bt._heat_load({"stage_unlocked": 61})
+	_expect(int(bt.heat) == 0 and is_equal_approx(float(bt._heat_hp_k), 1.0), "overnight modes 1: no Heat = the stage as it was")
+	# 3. the field cap under Heat stops at the cap of a plain stage 60; without Heat it is the old cap
+	bt.stage = 60
+	bt.wave_index = 12
+	bt._heat_load({"stage_unlocked": 61})
+	var cap60: int = int(bt._field_cap())
+	_expect(cap60 == roundi(float(bt._crowd(float(B.CROWD_CAP)))) and cap60 >= 60, "overnight modes 3: without Heat the field cap is the stage's own (%d)" % cap60)
+	bt._heat_load({"stage_unlocked": 61, "heat": {"5": {"best": 9, "pick": 10}}})
+	var capd: int = roundi(float(bt._crowd(float(B.CROWD_CAP))) * float(bt._heat_n()))
+	_expect(int(bt.heat) == 10 and int(bt._field_cap()) <= cap60 and capd > cap60, "overnight modes 3: Heat 10 on stage 60 holds the field at %d bugs (it was %d)" % [int(bt._field_cap()), capd])
+	var bsrc := FileAccess.get_file_as_string("res://battle.gd")
+	_expect(bsrc.contains("if enemies.size() < _field_cap() else 2.4") and bsrc.contains("_crowd(CROWD) * _heat_n()))"), "overnight modes 3: the pace reads the field cap; the wave counts keep every Heat bug")
+	bt.free()
+	# 2. Home's Heat line opens the Campaign map on that planet's Heat sheet (its + raises the step)
+	var hg := Goals.heat_goal({"stage_unlocked": 61, "heat": {"0": {"best": 1, "pick": 1}}})
+	_expect(int(hg.get("heat_planet", -1)) == 0 and String(hg.get("text", "")).begins_with("Heat 2 is open"), "overnight modes 2: the Heat line names the planet it opens (%s)" % str(hg))
+	var hsrc := FileAccess.get_file_as_string("res://hub.gd")
+	var og := hsrc.substr(hsrc.find("func _on_goal() -> void:"))
+	og = og.substr(0, og.find("\nfunc "))
+	_expect(og.contains("set_meta(\"campaign_heat\"") and og.find("heat_planet") < og.find("if go.is_empty()"), "overnight modes 2: a tap on the Heat line goes to the Campaign map with the planet")
+	var keep := Progress.read()
+	Progress.write({"stage_unlocked": 61, "selected_stage": 10, "hints_on": false, "tips": ["campaign", "bounty"], "campaign": {"read": ["0/0", "0/1", "0/2", "1/0", "1/1", "1/2", "2/0", "2/1", "2/2", "3/0", "3/1", "3/2", "4/0", "4/1", "4/2", "5/0", "5/1", "5/2"]},
+		"heat": {"0": {"best": 1, "pick": 1}}})
+	root.set_meta("campaign_heat", 0)
+	var sm: Control = (load("res://stage_map.tscn") as PackedScene).instantiate()
+	sm.set("_dbg_no_note", 1)
+	root.add_child(sm)
+	await create_timer(0.5).timeout   # (the sheet opens after the map's fade-in)
+	await process_frame
+	var layer: Control = sm.get("_card_layer")
+	var plus: Button = null
+	if layer != null:
+		for b in layer.find_children("*", "Button", true, false):
+			if (b as Button).text == "+":
+				plus = b
+	_expect(layer != null and plus != null and not plus.disabled and not root.has_meta("campaign_heat"), "overnight modes 2: the Campaign map opens on the planet's Heat sheet, + ready for Heat 2")
+	if plus != null:
+		plus.emit_signal("pressed")
+	_expect(Heat.pick(Progress.read(), 0) == 2 and Heat.for_fight(Progress.read(), 10) == 2, "overnight modes 2: one + and stage 10 fights at the step the line named")
+	sm.queue_free()
+	await process_frame
+	# 4. a run left on a dead-end stone by the floating board is put back on its stop by the landed map
+	var run := {}
+	var dead := -1
+	var drow := -1
+	for sd in range(1, 80):
+		var rr := Runs.new_run(1, sd * 7919 + 13)
+		for r in Runs.STEPS:
+			for k in Runs.SLOTS:
+				if dead < 0 and Runs.is_dead_end(rr, r, k) and Array(rr.board[r].i[k]).size() > 0:
+					run = rr
+					dead = k
+					drow = r
+		if dead >= 0:
+			break
+	var stuck := false
+	if dead >= 0:
+		run = JSON.parse_string(JSON.stringify(run))   # (as the save hands it back)
+		while int(run.step) < drow:   # walk to that row as a player would (the first way on at every stop)
+			var to: int = int(Runs.links(run)[0])
+			for k in Runs.route_to(run, to):
+				Runs.hop(run, int(k))
+			Runs.go(run, to)
+			Runs._advance(run)
+		run.erase("prize")
+		run.erase("prize_k")
+		run.erase("prize_n")
+		var near := -1
+		for k in Runs.hops(run).stones:
+			if Runs.is_dead_end(run, drow, int(k)):
+				near = int(k)
+		if near >= 0:
+			dead = near
+		else:
+			run["at"] = int(run.board[drow].i[dead][0])
+		stuck = Runs.hop(run, dead) and Runs.links(run).is_empty()
+	_expect(stuck, "overnight modes 4: a dead-end stone found and stepped onto (the stuck state of an old save)")
+	var t: Dictionary = run.duplicate(true)
+	_expect(Runs.off_dead_end(t) and Runs.on_stone(t) == -1 and not Runs.links(t).is_empty() and Runs.retreats_left(t) == Runs.retreats_left(run) and not Runs.off_dead_end(t), "overnight modes 4: off the dead end, back on the stop, free, and only once")
+	Progress.write({"stage_unlocked": 61, "hints_on": false, "tips": ["works"], "exped": {}, "run": run})
+	var rm: Control = (load("res://run_map.tscn") as PackedScene).instantiate()
+	root.add_child(rm)
+	for i in 3:
+		await process_frame
+	var saved := Runs.active(Progress.read())
+	var landed: bool = rm.get("_ld") != null
+	_expect(landed and Runs.on_stone(saved) == -1 and not (rm.call("_ld_choices") as Array).is_empty(), "overnight modes 4: the landed map opens with a way on, not a dead end (landed %s)" % str(landed))
+	rm.queue_free()
+	await process_frame
+	Progress.write(keep)
+	# 5. a Boss Rush / Horde run that fell in the round it started at: no best, no NEW BEST, no milestone
+	var s := {}
+	var f0 := BossRush.finish(s, 8, 40.0, 8)
+	_expect(not bool(f0.new_best) and int(f0.miles) == 0 and int(BossRush.best(s).n) == 0 and int(BossRush.best(s).paid) == 0, "overnight modes 5: Boss Rush from round 8, no boss down: no best, no prize (%s)" % str(f0))
+	var f1 := BossRush.finish(s, 9, 80.0, 8)
+	_expect(bool(f1.new_best) and int(f1.miles) == 2 and int(BossRush.best(s).n) == 9, "overnight modes 5: one boss down from round 8 = the best, and the skipped prizes paid (%s)" % str(f1))
+	_expect(bool(BossRush.finish({}, 1, 20.0, 0).new_best), "overnight modes 5: from round 1 a boss down is a best, as before")
+	var h := {}
+	_expect(not Horde.record(h, 11, 100, 10) and Horde.best(h) == 0 and int(Horde.finish(h, 10, 3, 10).miles) == 0 and Horde.paid(h) == 0, "overnight modes 5: Horde from wave 11, fell in it: no best, no prize")
+	_expect(Horde.record(h, 12, 300, 10) and Horde.best(h) == 12 and int(Horde.finish(h, 11, 9, 10).miles) > 0, "overnight modes 5: one wave cleared from wave 11 = the best and the skipped prizes")
+	_expect(Horde.record({}, 1, 10, 0), "overnight modes 5: from wave 1 the old rule stands")
+	_expect(bsrc.contains("Horde.finish(d, wave_index, kills, _fz_from)") and bsrc.contains("(wave_index + 1) if _horde_new_best else _horde_best"), "overnight modes 5: the fight passes its start wave, and the end card's BEST is the saved one")
+	# 6. the landed map's mist drifts by the time drawn, not the clock (no jump after a rest)
+	var rsrc := FileAccess.get_file_as_string("res://run_map.gd")
+	var lp := rsrc.substr(rsrc.find("func _ld_process("))
+	lp = lp.substr(0, lp.find("\nfunc "))
+	_expect(rsrc.contains("fmod(_mist_t * 6.0, mw)") and not rsrc.contains("fmod(_t * 6.0, mw)") and lp.find("_mist_t += delta") > lp.find("if not live:"), "overnight modes 6: the mist counts only the time it is drawn")
+	DevTools.on = dev0
+	print("overnight modes: checked (%d failures in all so far)" % fails)
+# ==== END OVERNIGHT MODES ====
