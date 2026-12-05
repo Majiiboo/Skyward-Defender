@@ -148,4 +148,27 @@ Not checked / for Rudy:
 - The signal pylon is thin: at 0.78 it stands about as tall as a mound; its clearing looks wide around it.
 - Her glows are keyed from the painting; a few sparkles near the gate's arch keep a thin dark edge on white (not
   seen on the meadow).
+
+### Review of her stop set (2026-12-05)
+Checked: the diff (only `_ld_draw_stop`'s width and the red flush changed in `run_map.gd`; trails, clearings, taps,
+the rover, run rules untouched), every kind's piece (`LM_OF`: fight, enraged pack = the fight's mound, elite,
+champion, cache, healing, field works, signal, boss gate; the landing keeps its drop site), the sizes (`landmark_k`),
+each cut piece on meadow green and on white, and two seeds in the game.
+
+Fixed: the stop key still left three glows as solid smudges, because the 8 px rim kept round every bright patch
+held the glow's own dim halo solid: the gate had a dark ragged roof over its arch, the pool's teal mist was a hard
+teal "hill" behind the stones, and the mound's fireflies had dark rings. Now, inside that rim, the clear outside
+also goes on through pixels that are coloured light (`_halo`: lit above `STOP_HALO`, saturated at least
+`STOP_HALO_SAT`), so those halos fade out as light. Grey stone and her near-black ink fail that test, so every
+piece's shaded foot and its outline stay solid (a first try without the colour test let the clear outside eat into
+the works rock's and the pool ring's shaded undersides). The sizes of the cut pieces are unchanged. Also: `_walls`
+skips a wall when two pieces have no cell column between them (it would have written to cell -1).
+Measured (share of dark, solid pixels in a piece's top third): pool 0.095 -> 0.011, pylon 0.105 -> 0.009, gate
+0.137 -> 0.096 (its pillar tops are inked), fireflies' mound 0.105 -> 0.089. Smoke `_check_exp1_stops` now also
+holds the pool and the pylon under 0.04.
+
+Pictures (`captures_review/stops_rev/`, git-excluded): `cut_sheet_before.png` / `cut_sheet_after.png` (the eight
+pieces on green and white), `s6_top.png`, `s13_top.png` (480 x 960; seed 13 with `EXP_RAGE=4:1`).
+Still for Rudy: the elite's violet haze inside the nest's cup stays a dark violet (it is painted shadow, enclosed);
+the gate keeps a soft grey smoke over the arch (it is in her painting).
 - An enraged pack never appears on Expedition 1 today (`Runs.RAGE_FROM` is 5); it was only seen through `EXP_RAGE`.

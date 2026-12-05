@@ -176,11 +176,22 @@ func _cut_sheet(img: Image, at: Dictionary, prefix: String, speck: int, walls: b
 # a glow stays a glow: every pixel more than STOP_RIM px from her painted body (brighter than STOP_BODY) that the
 # clear outside reaches through such pixels is light on black, so its light becomes its alpha (as the trail strip).
 # Her ink outlines (next to the body) and dark pockets inside a piece (the mound's holes) keep the landmark key.
+# Review 2026-12-05: inside that rim the clear outside also goes on through her glow's own halo (_halo: lit above
+# STOP_HALO and coloured light, at least STOP_HALO_SAT saturated), else the rim round a bright patch of glow stayed
+# a solid smudge: the gate's dark roof over the arch, the pool's mist as a hard teal hill, dark rings round the
+# fireflies. Grey stone and her near-black ink fail that test, so a piece's shaded foot and its outline stay solid.
 const STOP_BODY := 90.0
 const STOP_RIM := 8
+const STOP_HALO := 30.0
+const STOP_HALO_SAT := 0.4
 const STOP_SPARK := 80
 const STOP_GLOW_LO := 22.0
 const STOP_GLOW_SPAN := 100.0
+func _halo(src: PackedByteArray, i: int) -> bool:
+	var r := float(src[i * 4]); var g := float(src[i * 4 + 1]); var b := float(src[i * 4 + 2])
+	var m := maxf(maxf(r, g), b)
+	return m >= STOP_HALO and (m - minf(minf(r, g), b)) / m >= STOP_HALO_SAT
+
 func _key_stop(img: Image) -> Image:
 	img.convert(Image.FORMAT_RGBA8)
 	var w := img.get_width(); var h := img.get_height(); var n := w * h
@@ -236,7 +247,7 @@ func _key_stop(img: Image) -> Image:
 		var px := p % w
 		for o in [p - 1 if px > 0 else -1, p + 1 if px < w - 1 else -1, p - w, p + w]:
 			var oo: int = o
-			if oo >= 0 and oo < n and near[oo] < 0 and glow[oo] == 0:
+			if oo >= 0 and oo < n and glow[oo] == 0 and (near[oo] < 0 or (near[oo] > 0 and _halo(src, oo))):
 				glow[oo] = 1; q[tail] = oo; tail += 1
 	for i in n:
 		if glow[i] == 0:
@@ -288,6 +299,8 @@ func _walls(d: PackedByteArray, w: int, h: int, gw: int, gh: int, at: Dictionary
 				if s < low:
 					low = s
 					best = gx
+			if best < 0:
+				continue   # (two pieces with no cell column between them: no wall)
 			for gy in range(y0 / CELL, mini(ceili(float(y1) / CELL), gh)):
 				lit[gy * gw + best] = 0
 				grown[gy * gw + best] = 0

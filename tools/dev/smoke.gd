@@ -10018,7 +10018,24 @@ func _check_exp1_stops() -> void:
 					why += " %s area %.2f" % [k, a]
 		if l.boss_stand_in():
 			why += " the boss still stands in with the nest"
-	_expect(why == "", "exp1 stops: every kind of stop draws its own piece of Luna's stop set, the boss gate the largest (%s)" % why)
+		# her glows are cut as light, not as solid dark smudges (review 2026-12-05, tools/cut_exp1_kit.gd _halo): the
+		# pool's mist and the pylon's lamp fill the tops of their pieces, so there next to nothing is dark and solid
+		for nm in ["heal", "signal"]:
+			var im := Image.load_from_file(ProjectSettings.globalize_path("res://route/exp1/stop_%s.png" % nm))
+			im.convert(Image.FORMAT_RGBA8)
+			var shown := 0
+			var dark := 0
+			for y in im.get_height() / 3:
+				for x in im.get_width():
+					var c := im.get_pixel(x, y)
+					if c.a < 0.05:
+						continue
+					shown += 1
+					if c.a > 0.9 and maxf(maxf(c.r, c.g), c.b) < 0.3:
+						dark += 1
+			if float(dark) > 0.04 * float(maxi(shown, 1)):
+				why += " stop_%s: its glow cut as a dark smudge (%d of %d solid dark)" % [nm, dark, shown]
+	_expect(why == "", "exp1 stops: every kind of stop draws its own piece of Luna's stop set, the boss gate the largest, her glows cut as light (%s)" % why)
 
 func _check_overnight_modes() -> void:
 	var dev0: bool = DevTools.on
