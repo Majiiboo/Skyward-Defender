@@ -814,6 +814,8 @@ func _start_stage() -> void:
 	_ad_refreshes = 0
 	_runner_due.clear()
 	_strikes.clear()
+	_spots.clear()   # SPOTTERS: Next stage / Play again stay in the scene: a circle still closing rode into the new stage (review)
+	_spot_boss_due = -99.0
 	_crate_due = -1.0
 	_supply_pending = false
 	_supplies_taken = 0
@@ -1425,6 +1427,7 @@ func _process(delta: float) -> void:
 			enemy_bullets.clear()
 			_thorn_walls.clear()
 			_strikes.clear()
+			_spots.clear()   # SPOTTERS: the circles go with the shots (review)
 			_crate_due = -1.0   # (a supply crate still due does not drop over the winning flight)
 		else:
 			_start_wave()
@@ -2172,6 +2175,7 @@ const MSL_AI_OFF := 6.0
 var _spots: Array = []               # {pos, t, T, fam, from, ph}
 var _wave_born := -99.0              # time_alive when this wave started (SPOT_CALM)
 var _msl_tex: Array = []             # [body, flame] of Luna's Dart, or empty
+var _spot_boss_due := -99.0          # time_alive until which a boss waits for room for her mark: spotters hold meanwhile (review: a steady stream of circles could keep her aimed attack waiting)
 
 func _spot_pi() -> int:
 	return clampi(StageData.area_index(_cstage()), 0, SPOT_T.size() - 1)
@@ -2228,7 +2232,7 @@ func _spot_try(e: Dictionary, mouth: Vector2) -> int:
 		return 0
 	if not e.has("spotter"):
 		return 0
-	if _boss_marks_live() > 0 or _spot_calm():
+	if _boss_marks_live() > 0 or time_alive < _spot_boss_due or _spot_calm():
 		return 2
 	if not _spot_ok():
 		return 0
@@ -13048,6 +13052,7 @@ func _boss_attack(e: Dictionary, delta: float) -> void:
 			if _spots.size() + _boss_marks_live() >= SPOT_BUDGET:   # SPOTTERS: at most SPOT_BUDGET circles and marks at once: she waits a breath
 				e.atk_t = 0.25
 				e.atk_n = int(e.atk_n) - 1
+				_spot_boss_due = time_alive + 0.6   # (no new circle meanwhile: she is next)
 				return
 			var at_base: bool = kind == "base"
 			var lt: float = float(BOSS_LOCK[clampi(StageData.area_index(_cstage()), 0, BOSS_LOCK.size() - 1)]) * (1.15 if mini else 1.0)
@@ -14210,6 +14215,7 @@ func _boss_arrives(e: Dictionary) -> void:
 	enemy_bullets.clear()
 	_thorn_walls.clear()   # the Thornwing's walls go with the other shots (review fix)
 	_strikes.clear()
+	_spots.clear()   # SPOTTERS: a circle of a swept-away spotter landed during her entrance (review)
 	_strike_cd = maxf(_strike_cd, BOSS_ENTER_T + 3.0)
 	_lanes.clear()
 	for i in _runner_due.size():
@@ -14243,6 +14249,7 @@ func _boss_enter_step(e: Dictionary, delta: float) -> void:
 		_buzz(45)
 	enemy_bullets.clear()
 	_thorn_walls.clear()
+	_spots.clear()
 	wave_spawn_t = maxf(wave_spawn_t, 0.4)
 	_boss_bar_in = smoothstep(0.5, 0.7, k)
 	e.bar_fill = smoothstep(0.64, 0.96, k)
@@ -14392,6 +14399,7 @@ func _boss_defeat_step(e: Dictionary, delta: float, live: Array) -> bool:
 		e.laying = 0.0
 		enemy_bullets.clear()
 		_thorn_walls.clear()
+		_spots.clear()
 		hitstop = 0.4   # the beat
 		shake = maxf(shake, 0.7)
 		_buzz(160)
@@ -14428,6 +14436,7 @@ func _boss_defeat_step(e: Dictionary, delta: float, live: Array) -> bool:
 		_strikes.clear()
 		enemy_bullets.clear()
 		_thorn_walls.clear()
+		_spots.clear()
 		_kill(e)   # her worth, her shards, her gems and coins, her parts
 		_spawn_shards(e, def)   # twice the pieces of an ordinary kill
 		_boss_pieces(e, def)

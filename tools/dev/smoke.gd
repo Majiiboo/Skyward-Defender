@@ -1010,6 +1010,15 @@ func _check_spotters() -> void:
 	bc._boss_attack(boss, dt)
 	_expect(not boss.has("lock") and int(boss.atk_n) == 0, "spotters: with three circles down a boss waits a breath before her mark")
 	bc._spots.clear()
+	_expect(bc._spot_try(sp, Vector2(200.0, 270.0)) == 2 and bc._spots.is_empty(), "spotters: while a boss waits for room for her mark, spotters hold (she is next)")
+	# circles go wherever the shots are swept away: a new stage in the same scene, the win, a boss's entrance and fall
+	var ssrc: String = FileAccess.get_file_as_string("res://battle.gd")
+	for fn in ["func _start_stage(", "func _boss_arrives(", "func _boss_enter_step(", "func _boss_defeat_step("]:
+		var a0: int = ssrc.find(fn)
+		var a1: int = ssrc.find("\nfunc ", a0 + 5)
+		_expect(a0 >= 0 and ssrc.substr(a0, a1 - a0).contains("_spots.clear()"), "spotters: %s clears the circles with the shots" % fn)
+	var won0: int = ssrc.find("# STAGE WON: what the last enemies left in the air pops")
+	_expect(won0 >= 0 and ssrc.substr(won0, 600).contains("_spots.clear()"), "spotters: the circles go when the stage is won")
 	bc._boss_attack(boss, 0.3)
 	_expect(boss.has("lock"), "spotters: and puts it down once there is room")
 	bc.enemies.clear()
