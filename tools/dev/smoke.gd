@@ -152,6 +152,7 @@ func _initialize() -> void:
 	# ---- OVERNIGHT MODES (REVIEW-overnight-modes.md) ----
 	await _check_overnight_modes()
 	# ---- end OVERNIGHT MODES ----
+	_check_overnight_save()   # OVERNIGHT: SAVE (REVIEW-overnight-save.md): weapon reset refunds, resumed Heat, old Lab runs, dev mode keeps nothing
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
 
@@ -7073,15 +7074,15 @@ func _check_research_levels() -> void:
 	# a deep level: rush on its own time left
 	var dp := {"stage_unlocked": 30, "coins": 999999, "crystals": 9999, "parts": {"alloy": 99999, "cell": 99999}, "research_tree": {"done": ["R", "D1", "D2", "X1", "W1"]}}
 	_expect(Research.start(dp, "D3") == "" and Research.rush_cost(Research.read(dp)) == 30, "levels: a 45-minute level rushes for 30 crystals (%d)" % Research.rush_cost(Research.read(dp)))
-	# OLD SAVES: a done node is all its levels; a node running when the levels landed keeps its end time, finishes as level 1
+	# OLD SAVES: a done node is all its levels; a node running when the levels landed keeps its end time, finishes whole (it was paid whole)
 	var now := Research.now()
 	var old := {"stage_unlocked": 30, "research_tree": {"done": ["R", "X1"], "active": "X2", "done_at": now + 5000, "hw": now, "last": "X2"}}
 	var ro := Research.read(old)
 	_expect(Research.levels_done(ro, "X1") == Research.node_levels("X1") and Research.left_s(ro) > 4990 and Research.left_s(ro) <= 5000, "old save: a done node is all its levels; the running one keeps its end time (%d s left)" % Research.left_s(ro))
 	_expect(Research.share(ro) > 0.25 and Research.share(ro) < 0.35, "old save: its ring fills against its old 2 h (%.2f)" % Research.share(ro))
 	old["research_tree"]["done_at"] = now - 5
-	# (overnight review 2026-12-05: it was paid WHOLE when it started, so it finishes as the whole node, not level 1)
-	_expect(Research.collect(old) == "X2" and Research.is_done(Research.read(old), "X2"), "old save: it finishes as the whole node (it was paid whole)")
+	# (overnight research + save reviews 2026-12-05: it was paid WHOLE when it started, so it finishes ALL its levels, not level 1)
+	_expect(Research.collect(old) == "X2" and Research.is_done(Research.read(old), "X2"), "old save: it finishes ALL its levels (that start paid the whole node; was: level 1)")
 	# the Home / Base tile names the running level
 	var tl := {"stage_unlocked": 30, "research_tree": {"done": ["R"], "lv": {"D1": 1}, "active": "D1", "done_at": now + 100, "run_s": 180}}
 	_expect(Research.run_name(Research.read(tl)) == "Hot Rounds Lv.2" and Research.run_name(Research.read({"research_tree": {"done": ["R", "D1", "X1"], "active": "W1", "done_at": now + 9, "run_s": 60}})) == "Rifled Barrel Lv.1", "levels: the tile says Hot Rounds Lv.2")
@@ -8952,3 +8953,92 @@ func _check_overnight_modes() -> void:
 	DevTools.on = dev0
 	print("overnight modes: checked (%d failures in all so far)" % fails)
 # ==== END OVERNIGHT MODES ====
+
+# ---- OVERNIGHT: SAVE (REVIEW-overnight-save.md) ----
+# 1 a weapon reset pays back what an old save PAID; 2 a resumed fight keeps its Heat; 3 a Lab node running when the
+# levels came finishes whole; 4 dev mode keeps nothing in beacons, Heat, the Lab and hero chips
+func _check_overnight_save() -> void:
+	var was_dev := DevTools.on
+	DevTools.on = false
+	# 1
+	var el := String(Heroes.ROSTER["rook"].element)
+	var old := {"version": 3, "one_weapon": true, "arsenal": {"rook": {"equipped": "sidearm", "owned": ["sidearm"], "levels": {"sidearm": 25}}}}
+	var d: Dictionary = SaveIO._migrate(old.duplicate(true))
+	var want := {}
+	var want_now := {}
+	for l in range(1, 25):
+		var n1 := Arsenal.old_need(l, el)
+		for k in n1:
+			want[k] = int(want.get(k, 0)) + int(n1[k])
+		var n2 := Materials.weapon_need(l, el)
+		for k in n2:
+			want_now[k] = int(want_now.get(k, 0)) + int(n2[k])
+	var back: Dictionary = Arsenal.refund(d, "rook", "sidearm").parts
+	_expect(Arsenal.paid_old(d, "rook", "sidearm") == 25 and JSON.stringify(back) == JSON.stringify(want) and int(back.get("alloy", 0)) > 1000 and int(back.get("core", 0)) > 50,
+		"overnight save: an old save's weapon reset pays back the Alloy, Cells and Cores it paid (%s)" % str(back))
+	var newer := old.duplicate(true)
+	newer["version"] = 6
+	var dn: Dictionary = SaveIO._migrate(newer)
+	_expect(Arsenal.paid_old(dn, "rook", "sidearm") == 0 and JSON.stringify(Arsenal.refund(dn, "rook", "sidearm").parts) == JSON.stringify(want_now),
+		"overnight save: levels bought at today's price pay back today's price")
+	var a0 := int(Parts.read(d).get("alloy", 0))
+	_expect(Arsenal.reset(d, "rook", "sidearm") and Arsenal.paid_old(d, "rook", "sidearm") == 0 and int(Parts.read(d).get("alloy", 0)) == a0 + int(want.alloy),
+		"overnight save: the reset pays it and forgets the old price")
+	# 2
+	var was_sim: int = Heat.SIM
+	Heat.SIM = -1
+	var B = load("res://battle.gd")
+	var bt = B.new()
+	bt.stage = 10
+	var hs := {"stage_unlocked": 61, "heat": {"0": {"best": 4, "pick": 5}}}
+	bt._resume = {"stage": 10, "heat": 0}
+	bt._heat_load(hs)
+	var h_low := int(bt.heat)
+	bt._resume = {"stage": 10, "heat": 3}
+	bt._heat_load(hs)
+	var h_mid := int(bt.heat)
+	bt._resume = {"stage": 10}
+	bt._heat_load(hs)
+	var h_old := int(bt.heat)
+	bt._resume = {}
+	bt.free()
+	Heat.SIM = was_sim
+	var bsrc := FileAccess.get_file_as_string("res://battle.gd")
+	_expect(h_low == 0 and h_mid == 3 and h_old == 5 and bsrc.contains("\"abilities\": _abilities_used, \"heat\": heat}})"),
+		"overnight save: a fight resumed after a crash keeps the Heat it was fought at (%d %d %d)" % [h_low, h_mid, h_old])
+	# 3
+	var past := Research.now() - 10
+	var rs := {"stage_unlocked": 99, "research_tree": {"done": ["R"], "active": "D3", "done_at": past, "hw": past}}
+	_expect(Research.node_levels("D3") == 3 and Research.collect(rs) == "D3" and Research.is_done(Research.read(rs), "D3"),
+		"overnight save: a node running from before the levels finishes all its levels (it was paid whole)")
+	var rs2 := {"stage_unlocked": 99, "crystals": 999, "research_tree": {"done": ["R"], "active": "D3", "done_at": past + 3000, "hw": past}}
+	var rush_why := Research.rush(rs2)
+	_expect(rush_why == "" and Research.collect(rs2) == "D3" and Research.is_done(Research.read(rs2), "D3"), "overnight save: and still whole after a rush wrote it back (%s)" % rush_why)
+	var rs3 := {"stage_unlocked": 99, "research_tree": {"done": ["R"], "active": "D3", "done_at": past, "run_s": 2700, "hw": past}}
+	_expect(Research.collect(rs3) == "D3" and Research.levels_done(Research.read(rs3), "D3") == 1, "overnight save: a level started today still gives one level")
+	# 4
+	DevTools.on = true
+	var lab := {"stage_unlocked": 99, "coins": 0}
+	var lab_ok := Research.start(lab, "R") == "" and Research.rush(lab) == "" and Research.collect(lab) == "R" and Research.is_done(Research.read(lab), "R")
+	var lab2 := {"stage_unlocked": 99, "research_tree": {"done": ["R", "S1"], "lv": {"D3": 2}, "dev": {"R": 1, "D3": 1}, "active": "S2", "done_at": past, "run_s": 60, "dev_run": true}}
+	DevTools.on = false
+	var r_off := Research.read(lab)
+	var r2 := Research.read(lab2)
+	_expect(lab_ok and not Research.is_done(r_off, "R") and not Research.is_done(r2, "R") and Research.is_done(r2, "S1") and Research.levels_done(r2, "D3") == 1 and String(r2.active) == "",
+		"overnight save: Lab levels started free in dev mode are gone once it is off; real ones stay")
+	DevTools.on = true
+	var bs := {"stage_unlocked": 30, "crystals": 7}
+	var bs0 := JSON.stringify(bs)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	var bo := Beacons.open(bs, "beacon", 10, "crystals", rng)
+	var hd := {"stage_unlocked": 5}
+	var hw := Heat.won(hd, 10, 1)
+	var cs := {"stage_unlocked": 99}
+	var cb := HeroChips.buy(cs, String(HeroChips.ORDER[HeroChips.ORDER.size() - 1]))
+	DevTools.on = false
+	_expect(not bo.has("why") and (bo.get("items", []) as Array).size() > 0 and JSON.stringify(bs) == bs0, "overnight save: a free open in dev mode shows its roll and deals nothing for real")
+	_expect(hw.is_empty() and not hd.has("heat"), "overnight save: Heat cleared only by dev mode writes no step and pays no FIRST reward")
+	_expect(cb and not cs.has("hero_chips"), "overnight save: a hero chip in dev mode is not kept")
+	DevTools.on = was_dev
+# ---- end OVERNIGHT: SAVE ----

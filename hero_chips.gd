@@ -177,9 +177,10 @@ static func why_not_buy(save: Dictionary, id: String) -> String:
 static func buy(save: Dictionary, id: String) -> bool:
 	if why_not_buy(save, id) != "":
 		return false
+	if DevTools.on:
+		return true   # dev mode: every chip is his already (owned) and nothing free is kept for when it is off
 	var c := read(save)
-	if not DevTools.on:
-		save["coins"] = int(save.get("coins", 0)) - cost(id)
+	save["coins"] = int(save.get("coins", 0)) - cost(id)
 	c.owned.append(id)
 	save["hero_chips"] = c
 	return true

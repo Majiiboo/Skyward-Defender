@@ -178,6 +178,8 @@ static func won(save: Dictionary, stage: int, h: int) -> Dictionary:
 	var a := planet_of(stage)
 	if not cleared(save, a) or h != best(save, a) + 1:
 		return {}
+	if top(save) < maxi(OPEN_TOP, boss_stage(a)):
+		return {}   # cleared only by dev mode's switch: no step and no FIRST reward kept (they would outlive dev mode)
 	_put(save, a, "best", h)
 	# the pick STAYS (review fix): a step clear used to move it to h + 1, so the next replay of any stage of the planet
 	# (a quest, stars, Home PLAY) was one step harder without the player choosing it. The next step is now open on
