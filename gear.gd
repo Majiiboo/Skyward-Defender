@@ -4549,6 +4549,9 @@ func _level_cost_box(title_text: String, coin_cost: int, needs: Dictionary) -> H
 		ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		if k == "coins":   # only the gold coin vanishes on the gold button: it alone is tinted (UIKit._ink gives it back its
+			ic.modulate = UIKit.COIN_ON_GOLD   # colours when the button is off); parts keep theirs (Alloy silver, Cell cyan)
+			ic.set_meta("on_gold", true)
 		box.add_child(ic)
 		var l := UIKit.title((UIKit.num(n) if n > 0 else "") if k == "coins" else str(n), px, UIKit.GOLD_INK)
 		var short: bool = (coins < n and not DevTools.on) if k == "coins" else int(have.get(k, 0)) < n
@@ -4557,7 +4560,6 @@ func _level_cost_box(title_text: String, coin_cost: int, needs: Dictionary) -> H
 		box.add_child(l)
 		if k == "coins":
 			box.set_meta("cost", l)
-	UIKit.on_gold(box)   # (the gold coin vanished on the gold button)
 	return box
 
 # the whole gold button (the Base's LEVEL UP and BUILD). Disabled, it turns dark like every kit button (UIKit._ink

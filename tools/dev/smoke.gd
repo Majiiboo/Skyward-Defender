@@ -160,6 +160,9 @@ func _initialize() -> void:
 	# ---- PHONE NOTE 7 (PHONE-NOTES-2026-12-05.md): the Base's LEVEL UP = the hero page's ----
 	await _check_pn7_base_level_btn()
 	# ---- end PHONE NOTE 7 ----
+	# ---- PHONE NOTE 7 FIX: only the coin is tinted on the gold LEVEL UP ----
+	_check_pn7_part_colours()
+	# ---- end PHONE NOTE 7 FIX ----
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
 
@@ -9301,3 +9304,29 @@ func _check_pn7_base_level_btn() -> void:
 	Progress.write(keep)
 	print("note 7: checked")
 # ==== END PHONE NOTE 7 ====
+
+# ==== PHONE NOTE 7 FIX: only the coin is tinted on the gold LEVEL UP ====
+# The shared LEVEL UP once tinted every picture in its price coin-amber, so Alloy read as a second coin and the Cell
+# as olive. Only the coin takes the dark amber (and gets its colours back when the button is off); parts keep theirs.
+func _check_pn7_part_colours() -> void:
+	var gp: Control = load("res://gear.gd").new()
+	var late: HBoxContainer = gp.call("_level_cost_box", "LEVEL UP", 24600, {"alloy": 110, "cell": 8})
+	var coin_tint := false
+	var parts_plain := true
+	var n_parts := 0
+	var i := 0
+	for c in late.get_children():
+		if c is TextureRect:
+			if i == 0:
+				coin_tint = (c as TextureRect).modulate == UIKit.COIN_ON_GOLD and c.has_meta("on_gold")
+			else:
+				n_parts += 1
+				if (c as TextureRect).modulate != Color.WHITE or c.has_meta("on_gold"):
+					parts_plain = false
+			i += 1
+	_expect(coin_tint, "note 7 fix: the coin on the gold LEVEL UP is tinted dark amber (it vanishes otherwise)")
+	_expect(n_parts == 2 and parts_plain, "note 7 fix: Alloy and Cell on the gold LEVEL UP keep their own colours (%d parts)" % n_parts)
+	late.free()
+	gp.free()
+	print("note 7 fix: checked")
+# ==== END PHONE NOTE 7 FIX ====
