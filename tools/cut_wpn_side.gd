@@ -11,11 +11,11 @@ extends "res://tools/cut_ui_art.gd"
 # A picture painted muzzle to the LEFT: add the hero to FLIP. A dark weapon whose edges the key eats
 # (Orbit's black rifle): add him to DARK (a lower key, only true black goes).
 
-const HEROES := ["rook", "sparks", "frost", "hollow", "nyx", "ember", "orbit", "gizmo", "tundra", "inkwell", "mirage", "blaze"]
+const HEROES := ["rook", "sparks", "frost", "hollow", "nyx", "ember", "orbit", "gizmo", "tundra", "inkwell", "mirage", "blaze", "cinder", "tusk", "prism", "arc", "solstice", "berg"]
 const SRC_DIR := "res://art_src/wpn_side/"
 const OUT := "res://gear/wpn_side_%s.png"
 const LONG_PX := 1024
-const FLIP := []
+const FLIP := ["cinder", "tusk", "prism", "arc", "solstice", "berg"]   # wave 1 (5 Dec): Luna painted these muzzle to the LEFT
 const DARK := ["orbit"]
 
 func _initialize() -> void:
