@@ -13095,12 +13095,59 @@ func _thorn_draw(e: Dictionary, size: float, a: float, bright: float) -> void:
 	for gx in [gl, gr]:
 		draw_line(Vector2(gx, y - 14.0 - 6.0 * k), Vector2(gx, y + 14.0 + 6.0 * k), Color(0.85, 1.0, 0.6, 0.35 + 0.6 * k), 2.5, true)
 
+# LUNA'S WALL (5 Dec 2026, art_src/thornwing_wall, tools/cut_thorn_wall.gd -> fx/boss/thorn_wall_seg / _end): her
+# band of mist and brambles laid along each side, overlapping and drifting slowly, and her curled tip closing each
+# side of the gap (mirrored on the right). The files are twice the drawn size (THORN_WALL_K). Without them, the
+# code-drawn puffs below.
+const THORN_WALL_K := 0.45
+
+func _thorn_draw_art_wall(y: float, gl: float, gr: float, a: float) -> void:
+	var seg: Texture2D = _bfx["thorn_wall_seg"]
+	var tip: Texture2D = _bfx["thorn_wall_end"]
+	var ws: float = seg.get_width() * THORN_WALL_K
+	var hs: float = seg.get_height() * THORN_WALL_K
+	var we: float = tip.get_width() * THORN_WALL_K
+	var he: float = tip.get_height() * THORN_WALL_K
+	var step: float = ws * 0.7
+	var drift: float = fmod(time_alive * 9.0, step)
+	var mod := Color(1, 1, 1, a)
+	# the left side: band pieces from off the left edge up to under its tip, the last one cut where the tip covers it
+	var stop_l: float = gl - we * 0.5
+	var x: float = -ws * 0.5 - step + drift
+	var i := 0
+	while x < stop_l:
+		var w_draw: float = minf(ws, stop_l - x)
+		var bob: float = sin(time_alive * 1.6 + float(i) * 1.3) * 2.0
+		draw_texture_rect_region(seg, Rect2(x, y - hs * 0.5 + bob, w_draw, hs), Rect2(0, 0, w_draw / THORN_WALL_K, seg.get_height()), mod)
+		x += step
+		i += 1
+	# the right side: from under its tip to off the right edge, the first piece cut where the tip covers it
+	var start_r: float = gr + we * 0.5
+	x = FIELD_W + ws * 0.5 + step - drift - ws
+	i = 0
+	while x + ws > start_r:
+		var x0: float = maxf(x, start_r)
+		var cut: float = x0 - x
+		var bob: float = sin(time_alive * 1.6 + float(i) * 1.3 + 2.0) * 2.0
+		draw_texture_rect_region(seg, Rect2(x0, y - hs * 0.5 + bob, ws - cut, hs), Rect2(cut / THORN_WALL_K, 0, (ws - cut) / THORN_WALL_K, seg.get_height()), mod)
+		x -= step
+		i += 1
+	# the two tips: hers faces right (the left side's); mirrored for the right side
+	draw_texture_rect(tip, Rect2(gl - we, y - he * 0.5, we, he), false, mod)
+	draw_set_transform(Vector2(gr, y), 0.0, Vector2(-1.0, 1.0))
+	draw_texture_rect(tip, Rect2(-we, -he * 0.5, we, he), false, mod)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
 func _thorn_draw_walls() -> void:
+	var art: bool = _bfx.has("thorn_wall_seg") and _bfx.has("thorn_wall_end")
 	for w in _thorn_walls:
 		var a: float = clampf(float(w.fade), 0.0, 1.0) * smoothstep(0.0, 0.3, float(w.born))
 		var y: float = float(w.y)
 		var gl: float = float(w.gap) - THORN_GAP * 0.5
 		var gr: float = float(w.gap) + THORN_GAP * 0.5
+		if art:
+			_thorn_draw_art_wall(y, gl, gr, a)
+			continue
 		for seg in [Vector2(-10.0, gl), Vector2(gr, FIELD_W + 10.0)]:
 			var x: float = seg.x + 8.0
 			while x < seg.y - 6.0:
@@ -13254,7 +13301,7 @@ func _draw_boss_sig(e: Dictionary, col: Color) -> void:
 # they go on the additive layer (_fx): the drawing code of the fight notes what to draw (_bfx_add)
 # and _draw_bossfx, called from _draw_fx, draws the notes. A picture that is missing leaves its code
 # shape in place (every _bfx_* helper answers false then). Loaded in _ready, never inside a draw.
-const BFX_NAMES := ["orb_0", "orb_1", "orb_2", "orb_3", "charge_0", "charge_1", "charge_2", "charge_3", "arc", "shard", "laser", "crescent", "deathbeam", "deathbeam_eye"]
+const BFX_NAMES := ["orb_0", "orb_1", "orb_2", "orb_3", "charge_0", "charge_1", "charge_2", "charge_3", "arc", "shard", "laser", "crescent", "deathbeam", "deathbeam_eye", "thorn_wall_seg", "thorn_wall_end"]
 const BFX_TIP := {"arc": 0.953, "shard": 0.943, "laser": 0.949}   # where the hot tip sits down the cut picture (the front is at the bottom)
 const BFX_LEN := {"arc": 40.0, "shard": 40.0, "laser": 38.0}       # an ordinary shot's length on screen; a boss's is half as long again
 var _bfx := {}
