@@ -144,6 +144,7 @@ func _initialize() -> void:
 	_check_core_tap()   # CORE TAP (LONGEVITY-MAP.md, REVIEW-fz-core.md): one tap, two timers, no drag, the twin, the theme taste
 	_check_core_tap_review()   # CORE TAP review fixes (REVIEW-fz-core.md "Fixed after review")
 	_check_fz_integrated()   # FREEZE INTEGRATION (REVIEW-fz-integrated.md): the seven branches working together
+	_check_overnight_fight()   # OVERNIGHT FIGHT FIXES (REVIEW-overnight-fight.md): Evasive vs escort dives, the Heat sky ceiling, the re-teach under AUTO
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
 
@@ -8349,3 +8350,67 @@ func _check_fz_integrated() -> void:
 	DevTools.on = dev0
 	print("fz integration: checked (%d failures in all so far)" % fails)
 # ==== END FREEZE INTEGRATION ====
+
+# ==== OVERNIGHT FIGHT FIXES (REVIEW-overnight-fight.md, 2026-12-05) ====
+func _check_overnight_fight() -> void:
+	var B = load("res://battle.gd")
+	var bn = B.new()
+	bn.stage_unlocked = 60
+	bn._hero_id = "rook"
+	# 1. Evasive gets ONE roll against an escort's dive, not one a frame
+	bn.soldier_pos = Vector2(240.0, 600.0)
+	bn.pilot_hp = 100.0
+	bn.pilot_hp_max = 100.0
+	var e: Dictionary = {"state": "dive", "pos": Vector2(240.0, 600.0), "dive_v": Vector2(0.0, 250.0), "target": Vector2(240.0, 800.0), "r": 12.0, "speed": 100.0}
+	bn._hc_evade = 1.0   # this roll misses for sure
+	bn._escort_step(e, 1.0 / 60.0)
+	_expect(e.has("esc_miss") and not e.has("esc_hit"), "overnight fight: an escort dive Evasive dodged is marked as missed")
+	bn._hc_evade = 0.0   # a re-roll would now land
+	bn.inv_t = 0.0
+	bn._escort_step(e, 1.0 / 60.0)
+	_expect(not e.has("esc_hit") and is_equal_approx(float(bn.pilot_hp), 100.0), "overnight fight: the dodged dive does not roll again on the next frame (hp %.1f)" % float(bn.pilot_hp))
+	var src := FileAccess.get_file_as_string("res://battle.gd")
+	_expect(src.contains("e.erase(\"aimed\")\n\t\t\t\te.erase(\"esc_miss\")"), "overnight fight: the escort's next dive rolls afresh")
+	# 2. Heat's field ceiling: never more bugs at once than the plain campaign's fullest sky
+	var top: int = bn._field_top()
+	_expect(top >= 60 and top <= 72, "overnight fight: the Heat ceiling is stage 60's field cap (%d)" % top)
+	bn.stage = 59
+	bn.heat = 10
+	bn._heat_top = 60
+	bn.wave_index = 12
+	var raw: int = roundi(bn._crowd(float(B.CROWD_CAP)) * bn._heat_n())
+	_expect(raw > top, "overnight fight: Heat 10 at stage 59 asked for %d on the field (ceiling %d)" % [raw, top])
+	bn.enemies = []
+	for i in top:
+		bn.enemies.append({"pos": Vector2(240.0, 200.0)})
+	bn.wave_queue = ["scout", "scout", "scout", "scout"]
+	bn.wave_spawn_t = 0.0
+	bn._spawn_step(1.0 / 60.0)
+	_expect(bn.enemies.size() == top and bn.wave_queue.size() == 4, "overnight fight: a full Heat sky spawns nothing more (%d live)" % bn.enemies.size())
+	bn.enemies.resize(top - 3)
+	_expect(bn._heat_room(10) == 3, "overnight fight: a group is cut to the room left (%d)" % bn._heat_room(10))
+	bn.heat = 0
+	_expect(bn._heat_room(10) == 10, "overnight fight: plain fights are not cut")
+	bn.enemies = []
+	bn.wave_queue = []
+	# 3. the core-tap re-teach never slows an AUTO fight
+	bn.stage = 5
+	bn.wave_index = 0
+	for i in 5:
+		var m: Dictionary = bn._make_enemy("scout", Vector2(80.0 + 70.0 * i, 300.0), true)
+		bn.enemies.append(m)
+	bn._ult_t = 0.0
+	bn._lesson = 1
+	bn.auto_on = true
+	bn._lesson_step(0.1)
+	_expect(bn._lesson == 1, "overnight fight: the re-teach waits while AUTO plays")
+	bn.auto_on = false
+	bn._lesson_step(0.1)
+	_expect(bn._lesson == 3, "overnight fight: ... and comes when he plays by hand")
+	_expect(is_equal_approx(float(bn._lesson_step(0.1)), 0.1 * float(B.LESSON_SLOW)), "overnight fight: by hand the world waits for his tap")
+	bn.auto_on = true
+	_expect(is_equal_approx(float(bn._lesson_step(0.1)), 0.1), "overnight fight: AUTO switched on mid-lesson runs the world at full speed")
+	bn.enemies = []
+	bn.free()
+	print("overnight fight: checked (%d failures in all so far)" % fails)
+# ==== END OVERNIGHT FIGHT FIXES ====
