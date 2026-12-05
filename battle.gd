@@ -1179,8 +1179,8 @@ func _spawn(id: String, at: Vector2 = Vector2.INF) -> void:
 		e.r = float(e.r) * (1.4 if e.get("mini", false) else 1.8)   # drawn much bigger now (dev108)
 		_boss_bar_max = e.hp_max
 		_boss_arrives(e)   # BOSS ENTRANCE AND DEFEAT: a planet boss makes an entrance, a mini-boss gets a short introduction
-	_meet(id)
 	enemies.append(e)
+	_meet(id)   # (after she is on the field: a boss's entrance or a mini-boss's name stripe then holds her NEW ENEMY card back, _ann_busy; review of the fight-top queue: met first, a mini-boss's card showed over her own stripe)
 	stat_peak = maxi(stat_peak, enemies.size())
 
 # The first time a player meets a bug type, a small card says what it does.

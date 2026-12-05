@@ -10022,6 +10022,16 @@ func _check_fight_top() -> void:
 	bn.enemies[0].erase("enter")
 	bn._ann_tick(0.1)
 	_expect(not bn._intro.is_empty(), "fight top: her card shows once she is in")
+	# a mini-boss's name stripe holds her card back too; she is on the field before she is met (review)
+	bn._ann_reset()
+	bn.enemies = [{"type": "mother", "intro": true, "t": 0.2, "pos": Vector2(240.0, 60.0)}]
+	bn._ann_intro({"id": "mother", "t": 0.0})
+	_expect(bn._intro.is_empty() and bn._ann_q.size() == 1, "fight top: a mini-boss's NEW ENEMY card waits for her name stripe")
+	bn.enemies[0].t = B.BOSS_INTRO_T + 0.1
+	bn._ann_tick(0.1)
+	_expect(not bn._intro.is_empty(), "fight top: the stripe gone, her card shows")
+	var sp := src.find("func _spawn(id: String")
+	_expect(sp > 0 and src.find("enemies.append(e)\n\t_meet(id)", sp) > sp and src.find("enemies.append(e)\n\t_meet(id)", sp) < src.find("\nfunc ", sp + 10), "fight top: a bug is on the field before it is met (its entrance or stripe can hold its card)")
 	# the twists' lines wait for the stage's star box, then hold the screen for TWIST_LIFE
 	bn._ann_reset()
 	bn.enemies = []
