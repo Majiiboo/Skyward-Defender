@@ -1423,6 +1423,11 @@ func _paint_wallet() -> void:
 
 func _write_data(data: Dictionary) -> void:
 	SaveIO.write(data)   # the safe write (save_io.gd)
+	# the write may have turned a red-5 hero's spare shards into Star Dust (Beacons.settle_spare): the page's own hero
+	# block takes the shards as saved, or the next write of `hero` would put them back and they would be paid twice
+	# (review fix 2026-12-05: Evolve to red 5, then a level up, paid the same spare shards again)
+	if not hero.is_empty() and typeof(data.get("hero", null)) == TYPE_DICTIONARY:
+		hero["shards"] = Heroes.read(data).shards
 
 # ------------------------------------------------------------------ drone page
 # The drone sidekick (DroneData): a big preview, its body and weapon pod to choose,
@@ -2723,14 +2728,10 @@ func _paint_hero_clean(id: String, own: bool) -> void:
 	# the shard line: only the next star's shards (the rest is in Stats / the Evolve button)
 	var need := Heroes.next_tier_cost(hero, id)
 	_stars_l.text = ("%d / %d shards to the next star" % [Heroes.shards(hero, id), need]) if t < Gates.MAX_STAR else "Max stars"
-	# SPARE SHARDS at red 5 (Beacons.turn_in): how many he holds, and the button once they make a beacon
-	var spare := Beacons.spare_shards(data, id) if t >= Gates.MAX_STAR else 0
-	if spare > 0:
-		_stars_l.text += "  ·  %d spare" % spare
-	var sb_n := spare / Beacons.SPARE_PER_BEACON
-	_spare_btn.visible = sb_n > 0
-	_spare_btn.text = "+%d" % sb_n
-	UIKit.dot(_spare_btn, sb_n > 0)
+	# SPARE SHARDS at red 5 turn into Star Dust by themselves (Beacons.settle_spare, 2026-12-05): the line says so once
+	if t >= Gates.MAX_STAR:
+		_stars_l.text += "  ·  extra shards become %s" % Beacons.DUST_NAME
+	_spare_btn.visible = false   # (the old turn-in button: spare shards are no longer turned in by hand)
 	# the next milestone, small, under the bar
 	var next_lv := ((lv / Heroes.MILESTONE_EVERY) + 1) * Heroes.MILESTONE_EVERY
 	var ms := Heroes.milestone_at(next_lv, id)
@@ -2890,20 +2891,9 @@ func _on_evolve() -> void:
 	_paint_roster()
 	_paint_hero()
 
-# SPARE SHARDS (Beacons.turn_in, LONGEVITY-MAP.md item 3d): his shards past red 5, ten to a Recruit Beacon
+# SPARE SHARDS: since 2026-12-05 they turn into Star Dust by themselves (Beacons.settle_spare); the button stays hidden
 func _on_spare_turn_in() -> void:
-	var id := _view_id
-	var data := _read()
-	var used := Beacons.spare_beacons(data, id) * Beacons.SPARE_PER_BEACON
-	var n := Beacons.turn_in(data, id)
-	if n <= 0:
-		return
-	hero = Heroes.read(data)
-	_write_data(data)
-	Sfx.play("claim")
-	_milestone_toast("%d shards: +%d %s" % [used, n, Beacons.name_of("beacon")])
-	_paint_roster()
-	_paint_hero()
+	pass
 
 # unlock the hero shown with his shards (Heroes.UNLOCK_SHARDS; nothing else buys a hero since build step 4).
 # No confirm: his shards have no other use while he is locked. Then the new-hero moment, as the Store's.
@@ -6280,7 +6270,7 @@ func _looks_paint() -> void:
 		_lk_main.text = "Get %s first" % Skins.parent_missing(data, id, _lk_sel)
 		_lk_main.disabled = true
 	elif String(inf.source) == "store":
-		_lk_main.text = "BUY  %d" % int(inf.price)
+		_lk_main.text = "BUY  %d%s" % [int(inf.price), Fair.suffix(int(inf.price))]
 		_lk_main.icon = UIKit.ic("ic_crystal", "ui_crystal")
 		_lk_main.add_theme_constant_override("icon_max_width", 22)
 	else:

@@ -508,6 +508,9 @@ func _part_sheet(kind: String, id: String) -> void:
 			row.add_theme_constant_override("separation", 6)
 			row.add_child(UIKit.label("or", 12, UIKit.SOFT))
 			row.add_child(UIKit.price(UIKit.ic("ic_crystal", "ui_crystal"), DroneData.crystal_price(id), int(data.get("crystals", 0)) >= DroneData.crystal_price(id), 13))
+			var mh := Fair.hint(DroneData.crystal_price(id), 11)   # its real-money price while crystals are sold (fair.gd)
+			if mh != null:
+				row.add_child(mh)
 			foot.add_child(row)
 	else:
 		foot.add_child(UIKit.locked_chip_row("Pilot Lv.%d" % int(def.unlock)))

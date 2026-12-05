@@ -616,7 +616,7 @@ func _paint_rush() -> void:
 		return
 	var c := Research.rush_cost(_r)
 	var short: bool = not DevTools.on and int(d.get("crystals", 0)) < c
-	_rush.text = ("Tap again: %d" % c) if _rush_armed else ("Rush  ·  %d" % c)
+	_rush.text = (("Tap again: %d" % c) if _rush_armed else ("Rush  ·  %d" % c)) + Fair.suffix(c)
 	_rush.icon = UIKit.ic("ic_crystal")
 	_rush.expand_icon = true
 	_rush.add_theme_constant_override("icon_max_width", 18)

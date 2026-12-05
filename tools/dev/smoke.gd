@@ -8,6 +8,8 @@ extends SceneTree
 var fails := 0
 
 func _initialize() -> void:
+	print("smoke: this PC's locale is %s" % OS.get_locale())
+	Fair.locale_override = "en_US"   # (the Belgium rule reads the phone's locale: the checks run as one place, whatever this PC says)
 	# every script in the root (the game) must parse and be instantiable
 	var dir := DirAccess.open("res://")
 	for f in dir.get_files():
@@ -66,6 +68,7 @@ func _initialize() -> void:
 	_check_sources()
 	_check_boss_trophy()
 	_check_beacons()
+	_check_fairplay()   # (the beacon bundle and the fair-play pack: Marks, Star Dust, the luck payout, history, money, Belgium)
 	_check_hero_chips()
 	_check_works()
 	_check_route()
@@ -117,6 +120,7 @@ func _initialize() -> void:
 	await _check_heroes_page()   # (the Heroes page itself: it waits for the page to build too)
 	await _check_store_page()    # (it too waits for the Store page to build itself)
 	await _check_beacon_platform()   # (the Beacon Platform, Home's beacon, the Store link, Recruit: waits for the pages too)
+	await _check_fairplay_page()   # (the Marks shop, the odds sheet rules, History, the money line, the Belgium foot)
 	await _check_hero_chip_drawer()   # (the hero chip drawer on the Heroes page: waits for the page too)
 	await _check_fx5_prep()      # (draws the four heroes' shots for real: waits two frames)
 	_check_fx6_prep()
@@ -6839,6 +6843,253 @@ func _check_tour_box() -> void:
 # RECRUIT BEACONS (HERO-PROGRESSION-PLAN.md section 8, build step 5; beacons.gd): the tables, the six rules as the odds
 # show them, open 1 / open 10 and its bonus, the luck counter, crystals and their daily limits, the stage-20
 # guarantee, the tags, where beacons come from, the pods' beacon roll and the old-save open-10
+# THE BEACON BUNDLE AND THE FAIR-PLAY PACK (2026-12-05; REVIEW-fairplay-beacons.md)
+func _check_fairplay() -> void:
+	var dev0: bool = DevTools.on
+	DevTools.on = false
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 505
+	# 1. MARKS: one a beacon opened (an open-10 ten, a tagged beacon one), never reset
+	var m := {"stage_unlocked": 30, "materials": {"beacon": 11, "beacon_e": 1}, "hero": {"selected": "rook", "owned": ["rook", "sparks"]}}
+	Beacons.open(m, "beacon", 1, "have", rng)
+	_expect(Beacons.marks(m) == 1, "marks: one open, one Mark")
+	Beacons.open(m, "beacon", 10, "have", rng)
+	_expect(Beacons.marks(m) == 11, "marks: an open-10 gives ten (the bonus result is not an open)")
+	Beacons.open(m, "beacon_e", 1, "have", rng)
+	_expect(Beacons.marks(m) == 12, "marks: a tagged beacon counts too")
+	var mday: Dictionary = Beacons.state(m)
+	mday["day"] = int(mday.day) - 3   # (a new day resets the buy limits, never the Marks)
+	m["beacon"] = mday
+	_expect(Beacons.marks(m) == 12 and int(Beacons.state(m).opens) == 12, "marks: a new day keeps every Mark")
+	var c := {"stage_unlocked": 30, "crystals": 1000, "hero": {"selected": "rook", "owned": ["rook", "sparks"]}}
+	Beacons.open(c, "beacon", 1, "crystals", rng)
+	_expect(Beacons.marks(c) == 1, "marks: a beacon bought with crystals gives its Mark too")
+	# 2. THE PRICES, by rarity: a Legendary from nothing about 200 Marks, a Common a small part of that
+	var ok_up := true
+	for i in range(1, Beacons.MARK_PRICE.size()):
+		ok_up = ok_up and int(Beacons.MARK_PRICE[i]) >= int(Beacons.MARK_PRICE[i - 1])
+	_expect(ok_up and Beacons.MARK_PRICE.size() == Heroes.RARITIES.size(), "marks: the price per %d shards rises with rarity (%s)" % [Beacons.MARK_LOT, str(Beacons.MARK_PRICE)])
+	_expect(Beacons.unlock_price("ember") >= 180 and Beacons.unlock_price("ember") <= 220, "marks: a Legendary from no shards costs about 200 Marks (%d)" % Beacons.unlock_price("ember"))
+	_expect(Beacons.unlock_price("rook") * 5 <= Beacons.unlock_price("ember"), "marks: a Common costs a small part of a Legendary (%d of %d)" % [Beacons.unlock_price("rook"), Beacons.unlock_price("ember")])
+	for id in Heroes.ORDER:
+		_expect(Beacons.lot_price(String(id)) == int(Beacons.MARK_PRICE[Heroes.rarity(String(id)) - 1]), "marks: %s is priced by his rarity" % String(id))
+	# 3. BUYING: shards of a hero you do not own; the rest of him in one go; short; the gift hero; Star Dust
+	var b := {"stage_unlocked": 30, "hero": {"selected": "rook", "owned": ["rook", "sparks"]}, "beacon": {"marks": 200, "dust": 9}}
+	var r1 := Beacons.buy_shards(b, "frost", 1, "marks")
+	_expect(not r1.has("why") and Heroes.shards(Heroes.read(b), "frost") == 5 and Beacons.marks(b) == 200 - Beacons.lot_price("frost"), "marks: 5 Frost shards for %d Marks" % Beacons.lot_price("frost"))
+	var lots := Beacons.lots_to_unlock(b, "frost")
+	var r2 := Beacons.buy_shards(b, "frost", lots, "marks")
+	_expect(lots == 14 and bool(r2.get("joined", false)) and Heroes.read(b).owned.has("frost") and Beacons.lots_to_unlock(b, "frost") == 0, "marks: buying the rest of Frost (14 lots) makes him join")
+	_expect(Beacons.why_not_buy(b, "ember", 40, "marks") == "Not enough Marks", "marks: not enough Marks, nothing bought")
+	var rd := Beacons.buy_shards(b, "tundra", 3, "dust")
+	_expect(not rd.has("why") and Beacons.dust(b) == 0 and Heroes.shards(Heroes.read(b), "tundra") == 15, "star dust: it buys any hero's shards at the same price (3 lots of Tundra for 9)")
+	var g := {"stage_unlocked": 3, "hero": {"selected": "rook", "owned": ["rook"]}, "beacon": {"marks": 50}}
+	_expect(Beacons.why_not_buy(g, "sparks", 1, "marks") == "Beat the first boss" and not Beacons.shop_heroes(g).has("sparks") and Beacons.shop_heroes(g).has("ember") and String(Beacons.shop_heroes(g)[0]) == "ember", "marks: the gift hero is not in the shop before the first boss; Legendary first")
+	# 4. THE TOP STAR: a hero at red 5 with every ability upgrade has no room; with upgrades to buy, only that many
+	var top := Gates.MAX_STAR - Heroes.arrive_star("rook") + 1
+	var full := {"stage_unlocked": 30, "hero": {"selected": "rook", "owned": ["rook"], "levels": {"rook": 100}, "tiers": {"rook": top}, "shards": {"rook": 0}, "ability": {"rook": 3}}, "beacon": {"marks": 50}}
+	_expect(Heroes.tier(Heroes.read(full), "rook") == Gates.MAX_STAR and Beacons.shop_room(full, "rook") == 0 and Beacons.why_not_buy(full, "rook", 1, "marks") == "Max stars", "marks: a hero at red 5 with every upgrade cannot be bought for")
+	var room := {"stage_unlocked": 30, "hero": {"selected": "rook", "owned": ["rook"], "levels": {"rook": 100}, "tiers": {"rook": top}, "shards": {"rook": 0}, "ability": {"rook": 2}}, "beacon": {"marks": 50}}
+	_expect(Beacons.shop_room(room, "rook") == 45 and Beacons.why_not_buy(room, "rook", 9, "marks") == "" and Beacons.why_not_buy(room, "rook", 10, "marks") == "Max stars", "marks: at red 5 only what his last upgrade wants (45 shards, 9 lots)")
+	# 5. SPARE SHARDS -> STAR DUST, 3 to 1, by themselves when the save is written
+	var sp := {"stage_unlocked": 30, "hero": {"selected": "rook", "owned": ["rook"], "levels": {"rook": 100}, "tiers": {"rook": top}, "shards": {"rook": 80}, "ability": {"rook": 3}}}
+	Progress.write(sp)
+	var sp2 := Progress.read()
+	_expect(Beacons.dust(sp) == 26 and Heroes.shards(Heroes.read(sp), "rook") == 2 and Beacons.dust(sp2) == 26 and Heroes.shards(Heroes.read(sp2), "rook") == 2, "star dust: 80 spare shards at red 5 become 26 Star Dust when saved, 2 stay (got %d)" % Beacons.dust(sp2))
+	Progress.write(sp2)
+	_expect(Beacons.dust(Progress.read()) == 26, "star dust: a second save pays nothing more")
+	var below := {"stage_unlocked": 30, "hero": {"selected": "rook", "owned": ["rook"], "levels": {"rook": 90}, "tiers": {"rook": top - 1}, "shards": {"rook": 500}}}
+	_expect(Beacons.settle_spare(below) == 0 and Heroes.shards(Heroes.read(below), "rook") == 500, "star dust: below the top star every shard stays his")
+	# the one-time step for old saves (save version 8)
+	var old := {"version": 7, "stage_unlocked": 30, "hero": {"selected": "rook", "owned": ["rook"], "levels": {"rook": 100}, "tiers": {"rook": top}, "shards": {"rook": 31}, "ability": {"rook": 3}}}
+	SaveIO._migrate(old)
+	_expect(int(old.version) == SaveIO.VERSION and Beacons.dust(old) == 10 and Heroes.shards(Heroes.read(old), "rook") == 1, "star dust: an old save past red 5 gets its spare shards turned once (31: 10 dust, 1 stays)")
+	SaveIO._migrate(old)
+	_expect(Beacons.dust(old) == 10 and Beacons.settle_spare(old) == 0, "star dust: no double pay")
+	# 6. THE LUCK COUNTER pays the wanted Legendary, whole
+	var lk := {"stage_unlocked": 30, "materials": {"beacon": 1}, "beacon": {"opens": Beacons.LUCK_EVERY - 1, "wanted": "ember"}, "hero": {"selected": "rook", "owned": ["rook", "sparks"]}}
+	_expect(Beacons.luck_hero(lk) == "ember" and Beacons.luck_line(lk) == "Legendary in 1: Ember", "luck: the wanted Legendary is named on the luck line (%s)" % Beacons.luck_line(lk))
+	var rl := Beacons.open(lk, "beacon", 1, "have", rng)
+	var lucky := false
+	for e in Fair.history(lk):
+		if String(Dictionary(e).x) == "luck":
+			lucky = String(Dictionary(e).h) == "ember" and int(Dictionary(e).n) == Beacons.LUCK_SHARDS
+	_expect(lucky and int(Dictionary(rl.dealt).get("ember", 0)) >= Beacons.LUCK_SHARDS, "luck: the 100th open's 25 Legendary shards all go to the wanted Ember")
+	var lr := {"stage_unlocked": 30, "beacon": {"opens": 3, "wanted": "frost"}}
+	_expect(Beacons.luck_hero(lr) == "" and Beacons.luck_line(lr) == "Legendary in 97", "luck: a wanted Rare leaves the luck line as it was")
+	var lsrc := FileAccess.get_file_as_string("res://beacons.gd")
+	_expect(lsrc.contains("results.append([lh if lh != \"\" else _pick(save, r, 5), LUCK_SHARDS, true, \"luck\"])"), "luck: the luck result goes to luck_hero first, else a Legendary pick")
+	# 7. THE PULL HISTORY: every result, newest first, kept to 100
+	var hs := {"stage_unlocked": 30, "materials": {"beacon": 120}, "hero": {"selected": "rook", "owned": ["rook", "sparks"]}}
+	Beacons.open(hs, "beacon", 10, "have", rng)
+	var h1 := Fair.history(hs)
+	_expect(h1.size() >= 11 and String(Dictionary(h1[h1.size() - 1]).x) == "" and Dictionary(h1[0]).has("t") and Dictionary(h1[0]).has("h") and Dictionary(h1[0]).has("r") and Dictionary(h1[0]).has("n") and Dictionary(h1[0]).has("k"), "history: an open-10 logs every result with when, beacon, rarity, hero and shards (%d)" % h1.size())
+	var bonus_first := String(Dictionary(h1[0]).x) in ["bonus", "guar", "luck"]
+	_expect(bonus_first, "history: newest first (the open-10's bonus is the last result dealt)")
+	for i in 11:
+		Beacons.open(hs, "beacon", 10, "have", rng)
+	_expect(Fair.history(hs).size() == Fair.HISTORY_MAX and Array(hs[Fair.LOG_KEY]).size() == Fair.HISTORY_MAX, "history: kept to the last %d results" % Fair.HISTORY_MAX)
+	# 8. THE REAL-MONEY PRICE: from the best-value pack; shown only while crystals are sold
+	Fair.preview = false
+	_expect(BuildInfo.REAL_PURCHASES or Fair.money_text(450) == "", "money: no real-money line while nothing is sold")
+	Fair.preview = true
+	_expect(absf(Fair.rate() - 10000.0 / 99.99) < 0.01, "money: the rate is the best-value pack's (%.2f crystals a dollar)" % Fair.rate())
+	_expect(Fair.money_text(450) == "≈ $4.50" and Fair.money_text(50) == "≈ $0.50" and Fair.suffix(300) == "  ≈ $3.00", "money: 450 crystals read ≈ $4.50 (%s)" % Fair.money_text(450))
+	Fair.preview = false
+	# 9. THE BELGIUM RULE: no crystals on a random result; earned beacons still open
+	_expect(not Fair.paid_random_blocked({}), "belgium: not blocked elsewhere")
+	_expect(Fair.paid_random_blocked({"region": "BE"}), "belgium: the save's region BE blocks")
+	Fair.locale_override = "nl_BE"
+	var be := {"stage_unlocked": 30, "crystals": 5000, "materials": {"beacon": 1}, "hero": {"selected": "rook", "owned": ["rook", "sparks"]}}
+	_expect(Fair.paid_random_blocked(be) and Beacons.why_not(be, "beacon", 1, "crystals") == Fair.BLOCK_TEXT and Beacons.open(be, "beacon", 10, "crystals", rng).has("why") and int(be.crystals) == 5000, "belgium: crystals cannot open a beacon")
+	_expect(not Beacons.open(be, "beacon", 1, "have", rng).has("why"), "belgium: an earned beacon still opens")
+	var STORE = load("res://store.gd")
+	var pod: Dictionary = STORE.chest_open_in(be, "l", "crystals", rng)
+	_expect(String(pod.get("why", "")) == Fair.BLOCK_TEXT and int(be.crystals) == 5000, "belgium: crystals cannot open a pod")
+	var spn := {"stage_unlocked": 30, "crystals": 5000, "spin": {"day": Spin.day(), "used": 1}}
+	_expect(Spin.cost(spn) > 0 and Spin.why_not(spn) == Fair.BLOCK_TEXT, "belgium: a bought spin is not offered (%s)" % Spin.why_not(spn))
+	Fair.locale_override = "fr_BE"
+	_expect(Fair.paid_random_blocked({}), "belgium: French-speaking Belgium too")
+	Fair.locale_override = "en_US"
+	# 10. LEGAL: the store label lines are written down
+	_expect(Legal.STORE_LABELS.size() >= 2 and String(Legal.STORE_LABELS[0]).contains("random items"), "legal: the store's in-app purchase label names random items")
+	DevTools.on = dev0
+
+func _check_fairplay_page() -> void:
+	var dev0: bool = DevTools.on
+	DevTools.on = false
+	var hs := {"stage_unlocked": 27, "selected_stage": 26, "coins": 5000, "crystals": 2000, "hints_on": false, "tips": ["calendar"],
+		"energy": Energy.MAX, "energy_t": Time.get_unix_time_from_system(), "materials": {"beacon": 3},
+		"beacon": {"opens": 95, "wanted": "ember", "marks": 60, "dust": 4}, "hero": {"selected": "rook", "owned": ["rook", "sparks"]}}
+	Progress.write(hs)
+	var pg: Control = (load("res://beacon_page.tscn") as PackedScene).instantiate()
+	pg.size = Vector2(480, 960)
+	root.add_child(pg)
+	await process_frame
+	await process_frame
+	var ll := pg.find_child("LuckLine", true, false) as Label
+	_expect(ll != null and ll.text == "Legendary in 5: Ember", "Platform: the luck line names the wanted Legendary (%s)" % (ll.text if ll != null else "none"))
+	var mb := pg.find_child("MarksButton", true, false) as Button
+	_expect(mb != null and mb.text.begins_with("60") and mb.is_visible_in_tree(), "Platform: the Marks button shows the Marks held")
+	# the shop: a row a hero, the gift hero there once the first boss fell, +5 for Marks
+	pg.call("_marks_sheet")
+	await process_frame
+	var ms := pg.find_child("MarksSheet", true, false)
+	_expect(ms != null and ms.find_child("Shop_ember", true, false) != null and ms.find_child("Shop_sparks", true, false) != null and ms.find_child("Cur_dust", true, false) != null, "Marks shop: every hero has a row; Marks and Star Dust as tabs")
+	var buy := ms.find_child("Buy_mirage", true, false) as Button if ms != null else null
+	var had_buy := buy != null
+	if buy != null:
+		buy.pressed.emit()
+		await process_frame
+		await process_frame
+	var sv := Progress.read()
+	_expect(had_buy and Beacons.marks(sv) == 60 - Beacons.lot_price("mirage") and Heroes.shards(Heroes.read(sv), "mirage") == Beacons.MARK_LOT, "Marks shop: +5 Mirage shards for %d Marks (btn %s, marks %d, shards %d)" % [Beacons.lot_price("mirage"), str(had_buy), Beacons.marks(sv), Heroes.shards(Heroes.read(sv), "mirage")])
+	if ms != null and is_instance_valid(ms):
+		ms.queue_free()
+	await process_frame
+	# the odds sheet: three short rule lines and History
+	pg.call("_open", "beacon", 1, "have")
+	for i in 4:
+		await process_frame
+	pg.call("_odds_sheet")
+	await process_frame
+	var os := pg.find_child("BeaconSheet", true, false)
+	var rules: Array = os.find_children("RuleLine*", "Label", true, false) if os != null else []
+	_expect(rules.size() == 3 and String((rules[2] as Label).text).contains("Marks") and String((rules[0] as Label).text).contains("for Ember"), "Odds sheet: three short lines (luck, wanted hero, Marks) (%d: %s)" % [rules.size(), (rules[0] as Label).text if rules.size() > 0 else ""])
+	var hb := os.find_child("HistoryButton", true, false) as Button if os != null else null
+	if hb != null:
+		hb.pressed.emit()
+		await process_frame
+	var hsh := pg.find_child("HistorySheet", true, false)
+	_expect(hsh != null and hsh.find_child("HistoryList", true, false) != null and hsh.find_child("HistoryList", true, false).get_child_count() >= 1, "Odds sheet: History lists the last results")
+	for nm in ["HistorySheet", "BeaconSheet"]:
+		var x := pg.find_child(nm, true, false)
+		if x != null:
+			x.queue_free()
+	await process_frame
+	pg.queue_free()
+	await process_frame
+	# the money line and the Belgium foot (no beacons held: the crystal prices show)
+	var hs0 := hs.duplicate(true)
+	hs0["materials"] = {}
+	hs0.erase("rev")   # (a fresh test save, not an old copy written over a newer one)
+	Progress.write(hs0)
+	Fair.preview = true
+	var p2: Control = (load("res://beacon_page.tscn") as PackedScene).instantiate()
+	p2.size = Vector2(480, 960)
+	root.add_child(p2)
+	await process_frame
+	var mr := p2.find_child("MoneyRow", true, false)
+	_expect(mr != null and (mr.get_child(0) as Label).text == "≈ $0.50" and (mr.get_child(1) as Label).text == "≈ $4.50", "Platform: the crystal prices carry their real-money price")
+	p2.queue_free()
+	Fair.preview = false
+	Fair.locale_override = "nl_BE"
+	var p3: Control = (load("res://beacon_page.tscn") as PackedScene).instantiate()
+	p3.size = Vector2(480, 960)
+	root.add_child(p3)
+	await process_frame
+	_expect(p3.find_child("BeaconOpen1", true, false) == null and p3.find_child("BeaconOpen10", true, false) == null and p3.find_child("RegionLine", true, false) != null, "Platform (Belgium): no crystal open, one short line says why")
+	p3.queue_free()
+	Fair.locale_override = "en_US"
+	await process_frame
+	DevTools.on = dev0
+	await _check_fairplay_rules_review()
+
+# REVIEW (rules and economy, 2026-12-05): the shop's cap below red 5, Marks on the stage-20 guarantee and on a refused
+# open, and the Heroes page never paying the same spare shards twice
+func _check_fairplay_rules_review() -> void:
+	var dev0: bool = DevTools.on
+	DevTools.on = false
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 2012
+	var top := Gates.MAX_STAR - Heroes.arrive_star("rook") + 1
+	var red5_need := int(Gates.need("hero", Gates.MAX_STAR, "ion").shards)
+	var keep_all := 0
+	for c in Heroes.ABILITY_UP_COST:
+		keep_all += int(c)
+	# 1. THE SHOP'S CAP: a red-4 hero already holding every shard to the top and his upgrades has no room left
+	var r4 := {"stage_unlocked": 30, "hero": {"selected": "rook", "owned": ["rook"], "levels": {"rook": 90}, "tiers": {"rook": top - 1}, "shards": {"rook": red5_need + keep_all}}, "beacon": {"marks": 50}}
+	_expect(Beacons.shop_room(r4, "rook") == 0 and Beacons.why_not_buy(r4, "rook", 1, "marks") == Beacons.FULL_TEXT and Beacons.buy_shards(r4, "rook", 1, "marks").has("why") and Beacons.marks(r4) == 50, "marks review: a red-4 hero holding every shard to the top cannot be bought for (%d room)" % Beacons.shop_room(r4, "rook"))
+	r4.hero.shards.rook = red5_need + keep_all - 2
+	_expect(Beacons.shop_room(r4, "rook") == 2 and Beacons.why_not_buy(r4, "rook", 1, "marks") == "" and Beacons.why_not_buy(r4, "rook", 2, "marks") == Beacons.FULL_TEXT, "marks review: 2 shards short of the top: one lot, not two")
+	r4.hero.shards.rook = 0
+	_expect(Beacons.shop_room(r4, "rook") == red5_need + keep_all, "marks review: a red-4 hero with no shards has room for red 5 and his upgrades (%d)" % Beacons.shop_room(r4, "rook"))
+	var nf := {"stage_unlocked": 30, "hero": {"selected": "rook", "owned": ["rook", "sparks"]}, "beacon": {"marks": 500}}
+	_expect(Beacons.shop_room(nf, "ember") > Heroes.unlock_shards("ember") and Beacons.why_not_buy(nf, "ember", Beacons.lots_to_unlock(nf, "ember"), "marks") == "", "marks review: a hero you do not own can be bought for up to his unlock and beyond")
+	# 2. MARKS: the stage-20 guarantee open-10 gives ten, no more; a refused open gives none
+	var gu := {"stage_unlocked": 30, "materials": {"beacon": 10}, "beacon": {"guar": 1}, "hero": {"selected": "rook", "owned": ["rook", "sparks"]}}
+	var gr := Beacons.open(gu, "beacon", 10, "have", rng)
+	_expect(String(gr.get("guaranteed", "")) != "" and Beacons.marks(gu) == 10, "marks review: the guaranteed open-10 gives 10 Marks (%d)" % Beacons.marks(gu))
+	_expect(Beacons.open(gu, "beacon", 1, "have", rng).has("why") and Beacons.marks(gu) == 10, "marks review: an open refused (no beacon) gives no Mark")
+	# 3. THE HEROES PAGE: Evolve to red 5 turns his spare shards into Star Dust on the write; the page's next write of
+	# its hero block (here the Wingmate square) must not put them back to be paid again
+	DevTools.on = true   # (Evolve free of coins and parts: only the shards move; the save carries the switch, as the page reads it)
+	var cls := Arsenal.first("rook")
+	var s := {"dev_mode": true, "hints_on": false, "stage_unlocked": 30, "selected_stage": 25, "coins": 100, "crystals": 0, "pilot_xp": 0,
+		"hero": {"selected": "rook", "owned": ["rook"], "levels": {"rook": Gates.level_cap("hero", Gates.MAX_STAR - 1)}, "tiers": {"rook": top - 1}, "shards": {"rook": 500}, "ability": {"rook": 0}},
+		"arsenal": {"rook": {"owned": [cls], "equipped": cls, "levels": {cls: 9}}}}
+	Progress.write(s)
+	var gp: Control = load("res://gear.tscn").instantiate()
+	root.add_child(gp)
+	await process_frame
+	await process_frame
+	gp._view_id = "rook"
+	gp._on_evolve()
+	var after_evo := Progress.read()
+	var dust1 := Beacons.dust(after_evo)
+	var left := 500 - red5_need
+	var want_dust := (left - keep_all) / Beacons.DUST_PER
+	_expect(Heroes.tier(Heroes.read(after_evo), "rook") == Gates.MAX_STAR and dust1 == want_dust and Heroes.shards(Heroes.read(after_evo), "rook") == left - want_dust * Beacons.DUST_PER, "star dust review: Evolve to red 5 turns the spare shards into %d Star Dust (%d)" % [want_dust, dust1])
+	_expect(Heroes.shards(gp.hero, "rook") == Heroes.shards(Heroes.read(after_evo), "rook"), "star dust review: the Heroes page holds the shards as saved (%d)" % Heroes.shards(gp.hero, "rook"))
+	gp._on_wing()
+	_expect(Beacons.dust(Progress.read()) == dust1 and Heroes.shards(Heroes.read(Progress.read()), "rook") == left - want_dust * Beacons.DUST_PER, "star dust review: the page's next write pays nothing twice (%d dust)" % Beacons.dust(Progress.read()))
+	gp.queue_free()
+	await process_frame
+	var off := Progress.read()
+	off["dev_mode"] = false   # (the switch rides on the save: off again for the checks after this one)
+	Progress.write(off)
+	DevTools.on = dev0
+
 func _check_beacons() -> void:
 	var sum1 := 0
 	for row in Beacons.SINGLE:
@@ -8545,11 +8796,11 @@ func _check_fz_promises() -> void:
 	# (d) SPARE SHARDS
 	var top := Gates.MAX_STAR - Heroes.arrive_star("rook") + 1   # the saved ascends that put Rook at red 5
 	var sp := {"hero": {"selected": "rook", "owned": ["rook"], "levels": {"rook": 100}, "tiers": {"rook": top}, "shards": {"rook": 105}, "ability": {"rook": 1}}}
-	_expect(Beacons.spare_shards(sp, "rook") == 105 - 70 and Beacons.spare_beacons(sp, "rook") == 3, "fz promises: spare shards are his shards past red 5 less the ability upgrades still to buy (%d)" % Beacons.spare_shards(sp, "rook"))
-	var made := Beacons.turn_in(sp, "rook")
-	_expect(made == 3 and Heroes.shards(Heroes.read(sp), "rook") == 75 and Beacons.have(sp) == 3 and Beacons.turn_in(sp, "rook") == 0, "fz promises: ten spare shards make a Recruit Beacon")
+	_expect(Beacons.spare_shards(sp, "rook") == 105 - 70, "fz promises: spare shards are his shards past red 5 less the ability upgrades still to buy (%d)" % Beacons.spare_shards(sp, "rook"))
+	var made := Beacons.settle_spare(sp)
+	_expect(made == 11 and Heroes.shards(Heroes.read(sp), "rook") == 72 and Beacons.dust(sp) == 11 and Beacons.settle_spare(sp) == 0, "fz promises: spare shards become Star Dust, three to one (35 spare: 11 dust, 2 stay)")
 	var low := {"hero": {"selected": "rook", "owned": ["rook"], "levels": {"rook": 90}, "tiers": {"rook": top - 1}, "shards": {"rook": 500}}}
-	_expect(Beacons.spare_shards(low, "rook") == 0 and Beacons.turn_in(low, "rook") == 0, "fz promises: below red 5 no shard is spare")
+	_expect(Beacons.spare_shards(low, "rook") == 0 and Beacons.settle_spare(low) == 0, "fz promises: below red 5 no shard is spare")
 	# (e) THE VETERAN LOOK
 	var vet_art := HeroQuests.veteran_tex("rook") != null
 	_expect(vet_art == HeroQuests.veteran_ready("rook") and vet_art == Skins.available("rook", HeroQuests.VETERAN), "fz promises: the Veteran look shows only with its art")
@@ -10012,7 +10263,7 @@ func _check_second_look() -> void:
 			want[k] = int(want.get(k, 0)) + int(n1[k])
 	var v6 := {"version": 6, "hp_convert": 1, "one_weapon": true, "arsenal": {"rook": {"equipped": "sidearm", "owned": ["sidearm"], "levels": {"sidearm": 25}}}}
 	var m6: Dictionary = SaveIO._migrate(v6.duplicate(true))
-	_expect(SaveIO.VERSION == 7 and int(m6.version) == 7 and Arsenal.paid_old(m6, "rook", "sidearm") == 25 and JSON.stringify(Arsenal.refund(m6, "rook", "sidearm").parts) == JSON.stringify(want),
+	_expect(SaveIO.VERSION >= 7 and int(m6.version) == SaveIO.VERSION and Arsenal.paid_old(m6, "rook", "sidearm") == 25 and JSON.stringify(Arsenal.refund(m6, "rook", "sidearm").parts) == JSON.stringify(want),
 		"second look: a version-6 save brought over from dev462 pays back the old price on a reset")
 	var fresh6 := v6.duplicate(true)
 	fresh6.erase("hp_convert")

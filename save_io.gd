@@ -26,7 +26,7 @@ static var BAK := "user://skybound_save.bak"
 static var TMP := "user://skybound_save.tmp"
 static var BAK_TMP := "user://skybound_save.bak.tmp"   # backup()'s own temp file (a finished one is a good spare too)
 static var BROKEN := "user://skybound_save.broken-"
-const VERSION := 7          # (2 = rarity and stars apart, 3 = the hero part line, 4 = parts start early, 5 = shard unlocks, 6 = Recruit Beacons, 2026-12-04; 7 = the old weapon price noted on a save dev465-dev470 already brought over, 2026-12-05) raise it when the save's SHAPE changes, and add the step to _migrate
+const VERSION := 8          # (2 = rarity and stars apart, 3 = the hero part line, 4 = parts start early, 5 = shard unlocks, 6 = Recruit Beacons, 2026-12-04; 7 = the old weapon price noted on a save dev465-dev470 already brought over, 2026-12-05; 8 = spare shards past red 5 into Star Dust, 2026-12-05) raise it when the save's SHAPE changes, and add the step to _migrate
 const ROTATE_S := 60.0      # the .bak is at least this much older than the newest write of a session
 const KEEP_BROKEN := 3
 
@@ -107,6 +107,10 @@ static func write(d: Dictionary) -> bool:
 		return false   # an empty save is never a real save: it is what a failed read looks like
 	var came := int(_num(d.get("rev", -1))) if d.has("rev") else -1
 	d["version"] = maxi(int(_num(d.get("version", 0))), VERSION)
+	# SPARE SHARDS BECOME STAR DUST WHEN THEY ARRIVE (the beacon bundle, 2026-12-05): shards reach a hero from many places
+	# (fights, beacons, the Forge, quests, the 30-day track); every one of them is saved through here, so a hero at red 5
+	# never keeps a pile he cannot use (Beacons.settle_spare; nothing happens below red 5)
+	Beacons.settle_spare(d)
 	if came == _rev and _disk != "" and _sig == _stat():
 		d["rev"] = _rev
 		d["saved_at"] = _saved_at
@@ -232,7 +236,9 @@ static func _migrate(d: Dictionary) -> Dictionary:
 	# "hp_convert": every level it holds paid today's price, nothing is noted.
 	if v >= 4 and v < 7 and int(_num(d.get("hp_convert", 0))) > 0:
 		Arsenal.note_old_save(d)
-	# if v < 8: _to_v8(d)
+	if v < 8:   # STAR DUST (the beacon bundle, 2026-12-05): a hero already past his top star has his spare shards turned
+		Beacons.settle_spare(d)   # into Star Dust once, 3 to 1 (the shards it takes are gone: nothing is paid twice)
+	# if v < 9: _to_v9(d)
 	d["version"] = VERSION
 	return d
 

@@ -67,6 +67,8 @@ static func why_not(save: Dictionary) -> String:
 		return "Opens after stage %d" % SPIN_FROM
 	if left(save) <= 0:
 		return "Back tomorrow"
+	if cost(save) > 0 and Fair.paid_random_blocked(save):   # the Belgium rule (fair.gd): a bought spin is a random result
+		return Fair.BLOCK_TEXT
 	if not DevTools.on and int(save.get("crystals", 0)) < cost(save):
 		return "%d crystals needed" % cost(save)
 	return ""
