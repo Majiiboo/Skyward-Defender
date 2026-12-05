@@ -524,9 +524,9 @@ func _build_home() -> void:
 		get_tree().root.set_meta("store_tab", 4)   # Store > Crystals (store.gd T_CRYSTALS)
 		_on_nav_tap("NavStore", NAV_PATHS["NavStore"])]]))
 	dockL.add_child(_crystal_btn)
-	# power tokens: playing a stage and collecting Patrol cost them (Energy)
+	# power tokens: playing a stage and a Patrol fill cost them (Energy)
 	_energy_btn = _pill_button("EnergyButton", "ui_energy", "")
-	_energy_btn.pressed.connect(func(): _side_popup(Energy.WORD.to_upper(), "A stage: %d  ·  stages 1-%d free  ·  Elite: %d\nCollect Patrol: %d\n+1 every 6 min, up to %d" % [Energy.STAGE_COST, Energy.FREE_STAGES, Energy.ELITE_COST, Energy.PATROL_COST, Energy.MAX]))
+	_energy_btn.pressed.connect(func(): _side_popup(Energy.WORD.to_upper(), "A stage: %d  ·  stages 1-%d free  ·  Elite: %d\nPatrol fill: %d / %d\n+1 every 6 min, up to %d" % [Energy.STAGE_COST, Energy.FREE_STAGES, Energy.ELITE_COST, int(Energy.PATROL_FILL[0]), int(Energy.PATROL_FILL[1]), Energy.MAX]))
 	dockL.add_child(_energy_btn)
 	_on_energy_changed()
 	var et := Timer.new()
@@ -699,7 +699,7 @@ func _build_home_clean() -> void:
 		var es := Progress.read()
 		_side_popup(Energy.WORD, "+1 every 6 minutes, up to %d." % Energy.MAX, [], {"pic": bolt, "pic_px": 56, "pic_col": Color(0.44, 0.94, 0.72),
 			"bar": [float(Energy.update(es)), float(Energy.MAX), "%d / %d" % [Energy.update(es), Energy.MAX]],
-			"rows": [[bolt, "A stage (stages 1-%d are free)" % Energy.FREE_STAGES, str(Energy.STAGE_COST)], [bolt, "An Elite stage", str(Energy.ELITE_COST)], [bolt, "Collecting a Patrol", str(Energy.PATROL_COST)]]}))
+			"rows": [[bolt, "A stage (stages 1-%d are free)" % Energy.FREE_STAGES, str(Energy.STAGE_COST)], [bolt, "An Elite stage", str(Energy.ELITE_COST)], [bolt, "A Patrol fill", "%d / %d" % [int(Energy.PATROL_FILL[0]), int(Energy.PATROL_FILL[1])]]]}))
 	top.add_child(_energy_btn)
 	_coin_btn = _chip_button("CoinButton", UIKit.ic("ic_coin", "ui_coin"), _fmt(coins))
 	_coin_btn.pressed.connect(func(): _side_popup("Coins", "Dropped by enemies.\nSpend them on upgrades.", [], {"pic": UIKit.ic("coins_3", "ic_coin"), "pic_px": 80, "pic_col": GOLD, "chips": [[UIKit.ic("ic_coin", "ui_coin"), UIKit.num(coins), GOLD]]}))
@@ -2322,13 +2322,14 @@ func _patrol_fill() -> void:
 	Progress.write(save)
 	var cleared := int(save.get("stage_unlocked", 1)) > 1
 	# the clean Patrol box (consistency pass, 2026-11-10): what is stored, big; a bar to the cap; one
-	# gold COLLECT with its power cost; the hourly rate small underneath
+	# gold COLLECT (free) and a dark Fill now (Fuel); the hourly rate small underneath
 	var v := _patrol_body
 	var drone_pic: Texture2D = load("res://icons/drone_body.png")
 	if not cleared:
 		UIKit.sheet_head(v, {"title": "Patrol", "pic": drone_pic, "pic_px": 72, "pic_col": UIKit.CYAN, "sub": "Clear stage 1 and your drone gathers loot while you are away."})
 	else:
 		var st: int = int(p.stage)
+		var done_today := Patrol.day_done(p)   # the drone farmed all today allows: it rests until the day changes
 		UIKit.sheet_head(v, {"title": "Patrol", "pic": drone_pic, "pic_px": 72, "pic_col": UIKit.CYAN, "sub": "Stage %d  ·  %s" % [st, StageData.stage_name(st)]})
 		# what has built up
 		var got := Patrol.ready(p)
@@ -2351,7 +2352,7 @@ func _patrol_fill() -> void:
 				chip.add_child(_patrol_amount(String(k), amt))
 				have.add_child(chip)
 		if got.is_empty():
-			have.add_child(UIKit.label("Nothing yet. The drone has only just left.", 14, UIKit.SOFT))
+			have.add_child(UIKit.label("Nothing more today. Back tomorrow." if done_today else "Nothing yet. The drone has only just left.", 14, UIKit.SOFT))
 		v.add_child(have)
 		# stored time, as a bar to the cap
 		var hrs := float(p.stored_s) / 3600.0
@@ -2370,38 +2371,64 @@ func _patrol_fill() -> void:
 		brow.add_child(bar)
 		brow.add_child(UIKit.title("%dh %02dm / %dh" % [int(hrs), int(fmod(hrs, 1.0) * 60.0), roundi(Patrol.CAP_S / 3600.0)], 12, UIKit.SOFT))   # (the store's size, Patrol.CAP_S: 12 h since the two-collect day)
 		v.add_child(brow)
-		var left := Patrol.collects_left(p)
+		# COLLECT ANY TIME, FILL WITH FUEL (Rudy 2026-12-05, REVIEW-pn5b-patrol.md): collecting is free and not counted
+		# (gold, the one main button, whenever something is stored); "Fill now" (dark, second) pays a full store at
+		# once for Fuel, twice a day (5, then 10), then "Back tomorrow"
 		var claim := UIKit.gold_button("", 18)
+		claim.name = "PatrolCollect"
 		claim.custom_minimum_size = Vector2(0, 54)
-		claim.disabled = got.is_empty() or left <= 0
+		claim.disabled = got.is_empty()
 		var cb := HBoxContainer.new()
 		cb.set_anchors_preset(Control.PRESET_FULL_RECT)
 		cb.alignment = BoxContainer.ALIGNMENT_CENTER
 		cb.add_theme_constant_override("separation", 8)
 		cb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		cb.add_child(UIKit.title("COLLECT" if left > 0 else "BACK TOMORROW", 18, UIKit.GOLD_INK))
-		if left > 0:
-			cb.add_child(UIKit.iconed(load("res://icons/ic_bolt.svg"), str(Energy.PATROL_COST), 15, UIKit.GOLD_INK, 18.0))
+		cb.add_child(UIKit.title("COLLECT", 18, UIKit.GOLD_INK))
 		if claim.disabled:
 			cb.modulate.a = 0.85   # the kit turns the dark ink pale on a disabled button; 0.45 left it unreadable
 		claim.add_child(cb)
 		claim.pressed.connect(func():
 			var s := Progress.read()
-			if not Energy.try_spend(s, Energy.PATROL_COST):   # collecting costs power tokens
-				Energy.show_short(self, Energy.PATROL_COST)
-				return
 			var g := Patrol.claim(s)
+			if g.is_empty():
+				_patrol_fill()
+				return
 			Progress.write(s)
-			_load_save()
-			_coin_btn.text = _fmt(coins)
-			_crystal_btn.text = _fmt(crystals)
-			_patrol_fill()
-			_on_energy_changed()
-			Rewards.card(self, "Patrol", g, {"save": s, "pic": load("res://icons/patrol.png")}))   # the Rewards family (sweep 2026-12-03)
+			_patrol_paid(s, g))
 		_patrol_foot.add_child(claim)
 		if not claim.disabled:
 			UIKit.sheen(claim)
-		# the hourly rate here as chips (pictures, not a sentence), and today's limit
+		var cost := Patrol.fill_cost(p)
+		var fill := UIKit.teal_button("", 15)
+		fill.name = "PatrolFill"
+		fill.custom_minimum_size = Vector2(0, 46)
+		fill.disabled = cost <= 0
+		var fb := HBoxContainer.new()
+		fb.set_anchors_preset(Control.PRESET_FULL_RECT)
+		fb.alignment = BoxContainer.ALIGNMENT_CENTER
+		fb.add_theme_constant_override("separation", 8)
+		fb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		fb.add_child(UIKit.title("Fill now" if cost > 0 else "Back tomorrow", 15, UIKit.TEXT if cost > 0 else UIKit.SOFT))
+		if cost > 0:
+			fb.add_child(UIKit.iconed(load("res://icons/ic_bolt.svg"), str(cost), 15, UIKit.TEXT, 18.0))
+		fill.add_child(fb)
+		fill.pressed.connect(func():
+			var s := Progress.read()
+			var c := Patrol.fill_cost(Patrol.read(s))
+			if c <= 0:
+				_patrol_fill()
+				return
+			if Energy.update(s) < c:
+				Energy.show_short(self, c)
+				return
+			var g := Patrol.fill(s)
+			if g.is_empty():
+				_patrol_fill()
+				return
+			Progress.write(s)
+			_patrol_paid(s, g))
+		_patrol_foot.add_child(fill)
+		# the hourly rate here as chips (pictures, not a sentence)
 		var pw := Patrol.per_wave(st)
 		var rate: Array = []
 		for k in ["coins", "alloy", "cell", "core"]:
@@ -2412,11 +2439,28 @@ func _patrol_fill() -> void:
 				rate.append([UIKit.ic("ic_coin", "ui_coin") if k == "coins" else Parts.icon(k), (UIKit.num(roundi(per_h)) if k == "coins" else "%.1f" % per_h), UIKit.SOFT])
 		v.add_child(UIKit.label("An hour here brings", 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
 		v.add_child(UIKit.chip_row(rate))
-		v.add_child(UIKit.label("%d collect%s left today" % [left, "" if left == 1 else "s"], 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
+		# one small line: what Fill now does, or that today's patrol is done (the day's limit: Patrol.DAY_WORTH_S)
+		# (review 2026-12-05: with both fills used the line still advertised "Fill now" under a greyed Back tomorrow,
+		# and a drone stopped by DAY_CAP_S never said it was done)
+		var line := "Fill now: a full store at once."
+		if done_today:
+			line = "Done for today. More tomorrow." if cost <= 0 else "The drone rests till tomorrow. Fill now still works."
+		elif cost <= 0:
+			line = "Collect any time. Fills are back tomorrow."
+		v.add_child(UIKit.label(line, 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
 	var close := UIKit.ghost_button("Close", 13)
 	close.custom_minimum_size = Vector2(0, 40)
 	close.pressed.connect(func(): UIKit.close_sheet(_patrol_layer))
 	_patrol_foot.add_child(close)
+
+# after a collect or a fill: the counters, the sheet and the dots move, then the Rewards card (the Rewards family)
+func _patrol_paid(s: Dictionary, g: Dictionary) -> void:
+	_load_save()
+	_coin_btn.text = _fmt(coins)
+	_crystal_btn.text = _fmt(crystals)
+	_patrol_fill()
+	_on_energy_changed()
+	Rewards.card(self, "Patrol", g, {"save": s, "pic": load("res://icons/patrol.png")})   # (sweep 2026-12-03)
 
 func _patrol_stage(stage: int) -> void:
 	var s := Progress.read()

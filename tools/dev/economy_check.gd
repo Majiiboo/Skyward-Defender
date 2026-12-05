@@ -487,8 +487,8 @@ func _section_costs() -> void:
 	for id in DroneData.BODIES:
 		if DroneData.is_bought(id):
 			print("   body %-10s %s | or %d crystals" % [String(DroneData.BODIES[id].name), DroneData.cost_text(id), DroneData.crystal_price(id)])
-	print("-- POWER: %d at most, +1 every %d minutes (empty to full in %.0f hours, %d a day); a stage %d, Elite %d, a Patrol collect %d; stages 1-%d free; %d power for %d crystals" % [
-		Energy.MAX, int(Energy.REGEN_S / 60.0), Energy.MAX * Energy.REGEN_S / 3600.0, int(86400.0 / Energy.REGEN_S), Energy.STAGE_COST, Energy.ELITE_COST, Energy.PATROL_COST, Energy.FREE_STAGES, Energy.REFILL, Energy.REFILL_PRICE])
+	print("-- POWER: %d at most, +1 every %d minutes (empty to full in %.0f hours, %d a day); a stage %d, Elite %d, Patrol fills %d + %d (collect free); stages 1-%d free; %d power for %d crystals" % [
+		Energy.MAX, int(Energy.REGEN_S / 60.0), Energy.MAX * Energy.REGEN_S / 3600.0, int(86400.0 / Energy.REGEN_S), Energy.STAGE_COST, Energy.ELITE_COST, int(Energy.PATROL_FILL[0]), int(Energy.PATROL_FILL[1]), Energy.FREE_STAGES, Energy.REFILL, Energy.REFILL_PRICE])
 
 # ------------------------------------------------------------------ C: crystals
 func _chest_ev(tier: String, n: int) -> Dictionary:
@@ -1216,7 +1216,7 @@ func _free_things(away_s: float) -> void:
 	_open_keys()
 	if Unlocks.open(sv, "patrol"):
 		var p := Patrol.tick(sv)
-		if float(p.stored_s) >= Patrol.DOT_S and Patrol.collects_left(p) > 0 and Energy.try_spend(sv, Energy.PATROL_COST):
+		if float(p.stored_s) >= Patrol.DOT_S:   # (collecting is free since 2026-12-05; the simulated player buys no fills)
 			Patrol.claim(sv)
 	if Research.ready(sv):
 		Research.collect(sv)
