@@ -5,7 +5,8 @@ extends SceneTree
 #   SC_WHICH=stinger SC_STAGE=8 SC_OUT=C:/somewhere godot --path . --script res://tools/dev/styles_capture.gd --fixed-fps 30
 #   rm override.cfg
 # SC_WHICH: stinger, lob, clutch, mite, rebuild, burst, dart, queen, lancet (_dbg_styles), spots_two, spots_lesson,
-# spots_missile (_dbg_spots: target circles and homing missiles), or sky = a real fight's sky
+# spots_missile (_dbg_spots: target circles and homing missiles), sp_hive / sp_magma / sp_sentinel (_dbg_setpiece: the set-pieces;
+# SC_STAGE 9 / 29 / 59), or sky = a real fight's sky
 # with nothing staged (SC_STAGE=61 for the mixed sky). SC_STAGE the stage (10), SC_OUT the folder (captures_review/
 # styles), SC_FROM / SC_TO / SC_EVERY frames after the staging (0 / 90 / 6). SC_AUTO=1 keeps AUTO on (default off: the
 # hero stands still in the middle and fires straight up). The hero and the base are kept topped up; the first card
@@ -62,6 +63,8 @@ func _process(_d: float) -> bool:
 		b.wave_spawn_t = 99.0
 		if _frames == _stage_at and _which.begins_with("spots_"):   # SPOTTERS AND HOMING MISSILES: spots_two, spots_lesson, spots_missile (battle.gd _dbg_spots)
 			b._dbg_spots(_which.substr(6))
+		elif _frames == _stage_at and _which.begins_with("sp_"):   # SET-PIECES: sp_hive (SC_STAGE=9), sp_magma (29), sp_sentinel (59) (battle.gd _dbg_setpiece)
+			b._dbg_setpiece(_which.substr(3))
 		elif _frames == _stage_at:
 			b._dbg_styles(_which)
 	var f: int = _frames - _stage_at

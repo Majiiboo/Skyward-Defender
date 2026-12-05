@@ -41,6 +41,9 @@ extends SceneTree
 #               stage's summary prints their average a run ("styles avg:").
 #   SIM_SPOTS=0 / SIM_MISSILES=0: no target circles / no homing missiles (battle.gd SPOTTERS AND HOMING MISSILES);
 #               the "ways:" line counts spotters, spots, spot_hits, launchers, missiles, msl_down, msl_popped
+#   SIM_SP=0: no SET-PIECES (battle.gd: the swarm ring on stage 9, the meteor lane on 29, the firing line on 59); the
+#               "ways:" line counts sp_hive / sp_magma / sp_sentinel (it came), sp_ring_hits, sp_meteors, sp_meteor_hits,
+#               sp_meteors_landed, sp_riders_dropped / _landed, sp_beams, sp_beams_told, sp_beam_hits, sp_spawns_go
 #
 # Prints one line per run and a summary per stage.
 
@@ -904,6 +907,8 @@ func _step() -> bool:
 		if _low > 0.0:
 			b._drag_by(Vector2(0, clampf(b.BASE_Y - _low - b.soldier_pos.y, -SPEED * DT, SPEED * DT)))
 		b._ways_dip(DT)   # FAMILY WAYS: he comes down to clear Hive pickers off the shield, as the autopilot does
+		if b._sp_goal_y() >= 0.0:   # SET-PIECES: the swarm ring's gap is at the ring's middle height
+			b._drag_by(Vector2(0, clampf(b._sp_goal_y() - b.soldier_pos.y, -SPEED * DT, SPEED * DT)))
 	b._process(DT)
 	if _wl:
 		_wave_log()
@@ -1136,6 +1141,7 @@ func _threat_dist(p0: Vector2, target_x: float) -> float:
 		worst = minf(worst, b._ways_threat(p, t))   # FAMILY WAYS: a Nimbus about to strike
 		worst = minf(worst, b._thorn_threat(p, t))   # a Thornwing's wall of poison: be in its gap
 		worst = minf(worst, b._spot_threat(p, k))   # SPOTTERS: a target circle about to land
+		worst = minf(worst, b._sp_threat(p, k))   # SET-PIECES: the ring's Scouts, a meteor lane's circle, a beam
 		for m in b._boss_marks():   # a boss's target mark that has stopped following him: the shot is coming there
 			worst = minf(worst, p.distance_to(m) - b.BOSS_MARK_R)
 		for e in b.enemies:
@@ -1193,6 +1199,10 @@ func _manual_decide() -> void:
 				best_d = d
 				human_x = tx
 				_mode = "hunt"
+		return
+	if b._sp_goal_x() >= 0.0:   # SET-PIECES: the swarm ring: out to the gap's side, as the autopilot
+		human_x = b._sp_goal_x()
+		_mode = "ring"
 		return
 	# the bug to line up on: the lowest one, the near ones first
 	var best_s := -1e9
