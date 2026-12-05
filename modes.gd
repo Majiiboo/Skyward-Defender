@@ -181,7 +181,9 @@ func _card_state(id: String) -> Array:
 	var new_col := UIKit.CYAN
 	match id:
 		"standard":
-			return ["WAITING FOR YOU", wait_col, 0] if Campaign.waiting(_save) else ["", UIKit.SOFT, 0]
+			# (phone notes 2026-12-05 #12: no corner tag here any more; what waits is a gold line UNDER the
+			# stage name, _campaign_wait_line, so the stage leads the card)
+			return ["", UIKit.SOFT, 0]
 		"run":
 			var rr := Runs.active(_save)
 			if not rr.is_empty() and Runs.over(rr) and Runs.reward(rr).size() > 0:
@@ -214,6 +216,15 @@ func _card_state(id: String) -> Array:
 				return ["", new_col, 2]   # (never played: first in its group; the NEW chip itself is the seen flag, Unlocks.news)
 	return ["", UIKit.SOFT, 3]
 
+# the Campaign card's second line, under the stage name: what waits on the trail ("" = nothing)
+func _campaign_wait_line() -> String:
+	if not Campaign.waiting(_save):
+		return ""
+	for a in StageData.AREAS.size():
+		if Campaign.chest_ready(_save, a):
+			return "Continue  ·  a chest waits"
+	return "Continue  ·  a new message"
+
 func _clean_card(id: String, locked: bool) -> Button:
 	var title_txt := ""
 	var line1 := ""
@@ -229,9 +240,6 @@ func _clean_card(id: String, locked: bool) -> Button:
 			line2 = StageData.stage_name(selected_stage)
 			var pk := Backdrop.planet_of(String(StageData.sector(selected_stage).get("bg", "hive_a")))
 			pic = load("res://skies/%s_planet.webp" % pk) if ResourceLoader.exists("res://skies/%s_planet.webp" % pk) else UIKit.ic("ic_base")
-			if Campaign.waiting(_save):   # a star chest or a story note is waiting on the trail
-				line2 = "A chest or a message is waiting"
-				line2_col = UIKit.GOLD
 			action = func(): _open_campaign(false)
 		"elite":
 			var es := StageData.elite_top(_save)
@@ -322,7 +330,8 @@ func _clean_card(id: String, locked: bool) -> Button:
 	match id:
 		"standard":
 			line1 = "Stage %d  ·  %s" % [selected_stage, StageData.stage_name(selected_stage)]
-			line2 = ""
+			line2 = _campaign_wait_line()
+			line2_col = UIKit.GOLD
 		"elite":
 			line2 = ""
 		"promotion":
@@ -391,7 +400,8 @@ func _clean_card(id: String, locked: bool) -> Button:
 	h.add_theme_constant_override("separation", 14)
 	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	b.add_child(h)
-	var tile := _badge(pic, tint, 48.0 if locked else 72.0, not locked and int(stt[2]) <= 2 and String(stt[0]) != "")   # it breathes only when something is waiting or new
+	var lively: bool = not locked and ((int(stt[2]) <= 2 and String(stt[0]) != "") or (id == "standard" and line2 != ""))
+	var tile := _badge(pic, tint, 48.0 if locked else 72.0, lively)   # it breathes only when something is waiting or new
 	if locked:
 		tile.get_child(0).modulate = Color(0.12, 0.15, 0.22)   # a dark shape
 	h.add_child(tile)
