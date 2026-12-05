@@ -1850,6 +1850,8 @@ static func prize(n: int) -> Dictionary:
 	out["beacon"] = 3
 	if n % 4 == 0:
 		out["beacon_e"] = 1
+	if Beacons.STELLAR_EXP.has(n):   # THE STELLAR BEACON (beacons.gd): one at the first clears of expeditions 2, 6 and 10
+		out["stellar"] = 1
 	return out
 
 # what an attempt pays when it ends: beaten = the expedition's prize; failed = coins only, by the

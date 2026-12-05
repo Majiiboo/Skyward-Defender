@@ -40,9 +40,11 @@ const KINDS := {
 	"beacon":     {"name": "Recruit Beacon", "color": Color(0.55, 0.85, 1.0), "crystals": 50, "fb": "ic_token", "pic": "beacon_recruit"},
 	"beacon_e":   {"name": "Recruit Beacon (Epic)", "color": Color(0.71, 0.55, 1.0), "crystals": 250, "fb": "ic_token", "pic": "beacon_recruit"},
 	"beacon_l":   {"name": "Recruit Beacon (Legendary)", "color": Color(1.0, 0.8, 0.3), "crystals": 500, "fb": "ic_token", "pic": "beacon_recruit"},
+	# THE STELLAR BEACON (beacons.gd STELLAR, 2026-12-05): better odds, its own luck counter. Luna's gold-violet tower
+	"stellar":    {"name": "Stellar Beacon", "color": Color(0.92, 0.72, 1.0), "crystals": 120, "fb": "ic_token", "pic": "stellar_beacon"},
 }
 const ORDER := ["ess_ion", "ess_scavenger", "ess_frost", "ess_void", "ess_nightmare", "ess_solar",
-	"barrel", "lens", "coil", "rotor", "gyro", "flightcore", "suitpatch", "servojoint", "herocore", "key_u", "key_e", "beacon", "beacon_e", "beacon_l"]
+	"barrel", "lens", "coil", "rotor", "gyro", "flightcore", "suitpatch", "servojoint", "herocore", "key_u", "key_e", "beacon", "beacon_e", "beacon_l", "stellar"]
 const LINES := {"weapon": ["barrel", "lens", "coil"], "drone": ["rotor", "gyro", "flightcore"], "hero": ["suitpatch", "servojoint", "herocore"]}
 
 static func is_material(k: String) -> bool:

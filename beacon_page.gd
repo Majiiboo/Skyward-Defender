@@ -26,6 +26,11 @@ extends Control
 #     A hero who joined with this open wears a quiet NEW tag and lands first; shards show the hero's face and his shard
 #     bar filling. A tap skips the animation that runs; "Skip all" (open 10) jumps to the finished row, a skipped
 #     Legendary still shows his card for a beat. Android "Remove animations" (Motion.reduced): the finished row at once.
+#   - TWO DOORS (the Stellar Beacon, 5 Dec 2026; REVIEW-stellar-beacon.md): a two-way switch under the title, Recruit and
+#     Stellar, each with its own picture and the beacons held. The foot acts on the open door: its own luck counter,
+#     its own OPEN buttons and crystal prices. The tagged beacons (Epic / Legendary tag) are Recruit beacons: their chips
+#     sit inside the Recruit door. The Stellar door lights the platform gold-violet; a Stellar open charges violet and
+#     beams gold, its card backs edged gold, then the same card ceremonies. The odds sheet has a tab a door.
 # Every rule stays in beacons.gd (odds, luck counter, wanted hero, guarantee, daily limits, the gift hero).
 
 const PLATFORM := "res://backdrops/beacon_platform.webp"
@@ -41,6 +46,9 @@ const DOME_R := 0.07
 const CYAN_BEAM := Color(0.6, 0.94, 1.0)
 const VIOLET := Color(0.72, 0.45, 1.0)
 const GOLD_BEAM := Color(1.0, 0.78, 0.32)
+const STELLAR_RING := Color(0.8, 0.55, 1.0)    # the Stellar door: the platform's idle light and an open's charge (violet)
+const STELLAR_BEAM := Color(1.0, 0.85, 0.5)    # ...and its beam (pale gold): gold-violet together
+const STELLAR_EDGE := Color(1.0, 0.8, 0.45)    # a Stellar card's back edge
 const CARD := Vector2(82, 112)
 const GAP := 9.0
 
@@ -80,6 +88,9 @@ var _dbg_stop := ""
 var _dbg_frac := 0.55     # (a capture holds still this far into its step)
 var dbg_animate := false  # (smoke: play the show even headless, to check its steps)
 var _last := {}          # the last open: kind, n, how, joined (the after bar's OPEN AGAIN and Done)
+var _door := "recruit"   # the open door: "recruit" or "stellar" (Beacons.DOORS)
+var _ring_col := Color(0, 0, 0, 0)   # the charge's colour when it is not the beam's (a Stellar open: violet under gold)
+var _doors: HBoxContainer          # the two-way switch under the title
 
 # ------------------------------------------------------------------ the rules of the reveal (smoke-checked)
 # which ceremony a result gets: "none" (Common, Uncommon), "flash" (Rare), "pop" (Epic; and the open-10's bonus card
@@ -147,9 +158,11 @@ static func held_all(save: Dictionary) -> int:
 	return n
 
 # open the platform from anywhere; `back` = where Back returns: "" Home, "NavStore", "NavGear" (with `hero`)
-static func go(from: Node, back: String = "", hero: String = "") -> void:
+static func go(from: Node, back: String = "", hero: String = "", door: String = "") -> void:
 	var root := from.get_tree().root
 	root.set_meta("beacon_back", back)
+	if door != "":
+		root.set_meta("beacon_door", door)
 	if hero != "":
 		root.set_meta("beacon_hero", hero)
 	elif root.has_meta("beacon_hero"):
@@ -170,6 +183,13 @@ func _ready() -> void:
 		_back_hero = String(root.get_meta("beacon_hero"))
 		root.remove_meta("beacon_hero")
 	d = Progress.read()
+	if root.has_meta("beacon_door"):   # (Sources' "Stellar: 120 crystals" line opens the Stellar door)
+		_door = String(root.get_meta("beacon_door"))
+		root.remove_meta("beacon_door")
+	elif Beacons.held_in(d, "recruit") == 0 and Beacons.held_in(d, "stellar") > 0:   # (only Stellar held: its door)
+		_door = "stellar"
+	if not Beacons.DOORS.has(_door):
+		_door = "recruit"
 	_art = load(PLATFORM) if ResourceLoader.exists(PLATFORM) else null
 	_beam = load(BEAM) if ResourceLoader.exists(BEAM) else null
 	_burst = load(BURST) if ResourceLoader.exists(BURST) else null
@@ -312,8 +332,19 @@ func _draw_bg() -> void:
 	_bg.draw_rect(Rect2(Vector2.ZERO, size), Color(0.02, 0.03, 0.06))
 	if _art != null:
 		_bg.draw_texture_rect(_art, art_rect(), false)
+	if _door == "stellar":   # the Stellar door: her cyan ring and dome lit violet (light over her picture, nothing redrawn)
+		var ar := art_rect()
+		var disc := ar.position + DISC * ar.size
+		var rr := DISC_R * ar.size
+		var pts := _ellipse(disc, rr)
+		_bg.draw_polyline(pts, Color(STELLAR_RING, 0.22), 18.0, true)
+		_bg.draw_polyline(pts, Color(STELLAR_RING.lerp(Color.WHITE, 0.1), 0.85), 7.0, true)
+		_bg.draw_polyline(pts, Color(1.0, 0.86, 0.55, 0.9), 2.0, true)   # (a thin gold line in its middle: gold-violet)
+		var dome := ar.position + DOME * ar.size
+		var dr := DOME_R * ar.size.x * 1.15
+		_bg.draw_texture_rect(_glow, Rect2(dome - Vector2(dr, dr), Vector2(dr, dr) * 2.0), false, Color(STELLAR_RING, 0.75))
 	# the quiet zones: the top and the bottom sink into the dark, so the words read (rule 7: depth, not a flat band)
-	var top_h := 120.0 + SafeAreaMargin.top_inset(get_viewport())
+	var top_h := 160.0 + SafeAreaMargin.top_inset(get_viewport())   # (the title and the two doors under it)
 	_bg.draw_polygon(PackedVector2Array([Vector2(0, 0), Vector2(w, 0), Vector2(w, top_h), Vector2(0, top_h)]),
 		PackedColorArray([Color(0.01, 0.02, 0.05, 0.85), Color(0.01, 0.02, 0.05, 0.85), Color(0.01, 0.02, 0.05, 0.0), Color(0.01, 0.02, 0.05, 0.0)]))
 	var b0 := h - 250.0
@@ -327,6 +358,10 @@ func _ellipse(c: Vector2, r: Vector2, n: int = 72) -> PackedVector2Array:
 		pts.append(c + Vector2(cos(a) * r.x, sin(a) * r.y))
 	return pts
 
+# the platform's idle light: cyan at the Recruit door, violet at the Stellar door
+func idle_col() -> Color:
+	return STELLAR_RING if _door == "stellar" else CYAN_BEAM
+
 func _draw_light() -> void:
 	var ar := art_rect()
 	var disc := ar.position + DISC * ar.size
@@ -335,7 +370,8 @@ func _draw_light() -> void:
 	var breathe := 0.0 if calm else sin(_t * 1.7) * 0.5 + 0.5
 	# the ring: alive while idle, brighter as the charge gathers
 	var ring_k := 0.22 + 0.14 * breathe + 1.1 * _charge
-	var rc := _beam_col if _charge > 0.01 else CYAN_BEAM
+	var idle := idle_col()
+	var rc := ((_ring_col if _ring_col.a > 0.0 else _beam_col) if _charge > 0.01 else idle)
 	var pts := _ellipse(disc, rr)
 	_light.draw_polyline(pts, Color(rc, 0.10 * ring_k), 14.0, true)
 	_light.draw_polyline(pts, Color(rc, 0.22 * ring_k), 6.0, true)
@@ -343,7 +379,7 @@ func _draw_light() -> void:
 	# the dome on the pylon
 	var dome := ar.position + DOME * ar.size
 	var dr := DOME_R * ar.size.x * (2.4 + 0.25 * breathe + 1.2 * _charge)
-	_light.draw_texture_rect(_glow, Rect2(dome - Vector2(dr, dr), Vector2(dr, dr) * 2.0), false, Color(CYAN_BEAM, 0.22 + 0.12 * breathe + 0.35 * _charge))
+	_light.draw_texture_rect(_glow, Rect2(dome - Vector2(dr, dr), Vector2(dr, dr) * 2.0), false, Color(idle, 0.22 + 0.12 * breathe + 0.35 * _charge))
 	# the charge: light gathers on the disc, specks run in from the ring
 	if _charge > 0.01:
 		var gs := Vector2(rr.x * (0.5 + 0.9 * _charge), rr.y * (0.7 + 1.6 * _charge))
@@ -441,7 +477,17 @@ func _build_ui() -> void:
 	_ui.add_child(top)
 	var cry := UIKit.amount(UIKit.ic("ic_crystal", "ui_crystal"), int(d.get("crystals", 0)), UIKit.CYAN)
 	cry.name = "Crystals"
-	top.add_child(UIKit.page_header("RECRUIT", _on_back, cry))
+	var tv := VBoxContainer.new()
+	tv.add_theme_constant_override("separation", 6)
+	tv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top.add_child(tv)
+	tv.add_child(UIKit.page_header("RECRUIT", _on_back, cry))
+	_doors = HBoxContainer.new()   # THE TWO DOORS: Recruit and Stellar
+	_doors.name = "DoorTabs"
+	_doors.alignment = BoxContainer.ALIGNMENT_CENTER
+	_doors.add_theme_constant_override("separation", 8)
+	tv.add_child(_doors)
+	_fill_doors()
 	var bot := MarginContainer.new()
 	bot.name = "Bottom"
 	bot.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
@@ -464,11 +510,66 @@ func _build_ui() -> void:
 	stack.add_child(_after)
 	_fill_foot()
 
+# the two doors: a tab each with its beacon's picture, its name and the beacons held in it; the open one lit in its
+# colour (Recruit cyan, Stellar gold), the other quiet. A tap opens that door (the foot, the light).
+func _fill_doors() -> void:
+	if _doors == null:
+		return
+	for c in _doors.get_children():
+		_doors.remove_child(c)
+		c.queue_free()
+	for dr in Beacons.DOORS:
+		var door := String(dr)
+		var on := door == _door
+		var col: Color = STELLAR_EDGE if door == "stellar" else CYAN_BEAM
+		var held := Beacons.held_in(d, door)
+		var b := TapButton.new()
+		b.name = "Door_" + door
+		b.text = Beacons.door_name(door) + (("  %d" % held) if held > 0 else "")
+		b.add_theme_font_override("font", UIKit.title_font())
+		b.add_theme_font_size_override("font_size", 15)
+		b.icon = Beacons.door_icon(door)
+		b.expand_icon = false
+		b.add_theme_constant_override("icon_max_width", 30)
+		b.add_theme_constant_override("h_separation", 8)
+		b.custom_minimum_size = Vector2(160, 48)
+		var fill := Color(col.r * 0.22 + 0.02, col.g * 0.22 + 0.03, col.b * 0.22 + 0.06, 0.94) if on else Color(0.03, 0.04, 0.08, 0.82)
+		var sb := UIKit.box(fill, Color(col, 0.95 if on else 0.28), 24, 2 if on else 1)
+		sb.content_margin_left = 10
+		sb.content_margin_right = 16
+		sb.content_margin_top = 4
+		sb.content_margin_bottom = 4
+		if on:
+			sb.shadow_color = Color(col, 0.35)
+			sb.shadow_size = 8
+		for st in ["normal", "hover", "pressed", "disabled"]:
+			b.add_theme_stylebox_override(st, sb)
+		b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+		for cn in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+			b.add_theme_color_override(cn, col.lightened(0.35) if on else UIKit.SOFT)
+		if not on:
+			b.modulate = Color(1, 1, 1, 0.85)
+		UIKit.press_fx(b)
+		b.pressed.connect(func(): _set_door(door))
+		_doors.add_child(b)
+
+func _set_door(door: String) -> void:
+	if _busy or door == _door or not Beacons.DOORS.has(door):
+		return
+	_door = door
+	Sfx.play("tap")
+	_fill_doors()
+	_fill_foot()
+	_bg.queue_redraw()
+	_light.queue_redraw()
+
 func _fill_foot() -> void:
 	for c in _foot.get_children():
 		_foot.remove_child(c)
 		c.queue_free()
 	d = Progress.read()
+	_fill_doors()
+	var kind := Beacons.kind_of(_door)
 	# the edge row: the wanted hero (left), the luck counter and Odds (right)
 	var edge := HBoxContainer.new()
 	edge.name = "EdgeRow"
@@ -488,8 +589,8 @@ func _fill_foot() -> void:
 	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sp.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	edge.add_child(sp)
-	var left := Beacons.luck_left(d)
-	var luck := UIKit.label(Beacons.luck_line(d), 12, UIKit.GOLD if left <= 10 else UIKit.SOFT, HORIZONTAL_ALIGNMENT_RIGHT)   # ("Legendary in 7: Ember" when the wanted hero is Legendary: the whole result is his)
+	var left := Beacons.luck_left(d, _door)   # (each door its OWN luck counter)
+	var luck := UIKit.label(Beacons.luck_line(d, _door), 12, UIKit.GOLD if left <= 10 else UIKit.SOFT, HORIZONTAL_ALIGNMENT_RIGHT)   # ("Legendary in 7: Ember" when the wanted hero is Legendary: the whole result is his)
 	luck.name = "LuckLine"
 	luck.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	edge.add_child(luck)
@@ -499,12 +600,12 @@ func _fill_foot() -> void:
 	ob.pressed.connect(_odds_sheet)
 	edge.add_child(ob)
 	_foot.add_child(edge)
-	if Beacons.guarantee_due(d):   # the stage-20 open-10 (plan section 7)
+	if _door == "recruit" and Beacons.guarantee_due(d):   # the stage-20 open-10 (plan section 7; Recruit Beacons only)
 		var gl := UIKit.label("Open 10: an Uncommon hero, guaranteed", 12, UIKit.GOLD, HORIZONTAL_ALIGNMENT_CENTER)
 		gl.name = "GuaranteeLine"
 		_foot.add_child(gl)
-	# the beacons held; beside them, a tagged beacon you hold as its own small chip ("Epic Beacon · Open")
-	var held := Beacons.have(d)
+	# the beacons held; beside them (Recruit door), a tagged beacon you hold as its own small chip ("Epic Beacon · Open")
+	var held := Beacons.have(d, kind)
 	# (a flow line: with an Epic AND a Legendary tag held the three no longer fit 480 wide side by side, so the last
 	# chip goes to a second line instead of pushing the foot off the screen)
 	var line := HFlowContainer.new()
@@ -512,23 +613,24 @@ func _fill_foot() -> void:
 	line.alignment = FlowContainer.ALIGNMENT_CENTER
 	line.add_theme_constant_override("h_separation", 14)
 	line.add_theme_constant_override("v_separation", 6)
-	var hrow := UIKit.iconed(Beacons.icon(), "%d held" % held if held > 0 else "None held", 14, UIKit.TEXT if held > 0 else UIKit.SOFT, 24.0)
+	var hrow := UIKit.iconed(Beacons.door_icon(_door), "%d held" % held if held > 0 else "None held", 14, UIKit.TEXT if held > 0 else UIKit.SOFT, 24.0)
 	hrow.name = "Held"
 	hrow.alignment = BoxContainer.ALIGNMENT_CENTER
 	hrow.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	line.add_child(hrow)
-	for kind in ["beacon_e", "beacon_l"]:
-		var k := String(kind)
-		var n := Beacons.have(d, k)
-		if n > 0:
-			line.add_child(_tag_chip(k, n))
+	if _door == "recruit":   # (the tags are Recruit Beacons: inside the Recruit door, never a third thing)
+		for tk in ["beacon_e", "beacon_l"]:
+			var k := String(tk)
+			var n := Beacons.have(d, k)
+			if n > 0:
+				line.add_child(_tag_chip(k, n))
 	line.add_child(_marks_chip())   # THE MARKS SHOP (the beacon bundle): the Marks held, a tap opens the shop
 	_foot.add_child(line)
 	# OPEN and OPEN 10: the gold one is the best open you can do now. THE BELGIUM RULE (fair.gd): where crystals may not
 	# buy a random result, an open you cannot pay with beacons held is not offered at all, and one short line says why
 	var blocked := Fair.paid_random_blocked(d)
-	var gold_ten := held >= 10 or (held == 0 and Beacons.why_not(d, "beacon", 10, "crystals") == "")
-	var gold_one := not gold_ten and (held >= 1 or Beacons.why_not(d, "beacon", 1, "crystals") == "")
+	var gold_ten := held >= 10 or (held == 0 and Beacons.why_not(d, kind, 10, "crystals") == "")
+	var gold_one := not gold_ten and (held >= 1 or Beacons.why_not(d, kind, 1, "crystals") == "")
 	var row := HBoxContainer.new()
 	row.name = "OpenRow"
 	row.add_theme_constant_override("separation", 8)
@@ -538,10 +640,10 @@ func _fill_foot() -> void:
 	for n in [1, 10]:
 		if blocked and held < n:
 			continue
-		var b := _open_button(n, held, gold_ten if n == 10 else gold_one)
+		var b := _open_button(n, held, gold_ten if n == 10 else gold_one, kind)
 		b.name = "BeaconOpen%d" % n
 		row.add_child(b)
-		var mt := Fair.money_text(Beacons.price(n)) if held < n and b.text != "Tomorrow" else ""
+		var mt := Fair.money_text(Beacons.price(n, kind)) if held < n and b.text != "Tomorrow" else ""
 		var ml := UIKit.label(mt, 11, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
 		ml.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		money.add_child(ml)
@@ -656,16 +758,16 @@ func _paint_crystals() -> void:
 
 # OPEN (held), or its crystal price ("50" / "10 · 450"); the number in red when it cannot be paid, "Tomorrow" when
 # today's limit is used
-func _open_button(n: int, held: int, gold: bool) -> Button:
+func _open_button(n: int, held: int, gold: bool, kind: String = "beacon") -> Button:
 	var b: Button
 	if held >= n:
 		var tx := "OPEN" if n == 1 else "OPEN 10"
 		b = UIKit.gold_button(tx, 17) if gold else UIKit.teal_button(tx, 16)
-		b.pressed.connect(func(): _open("beacon", n, "have"))
+		b.pressed.connect(func(): _open(kind, n, "have"))
 	else:
-		var why := Beacons.why_not(d, "beacon", n, "crystals")
+		var why := Beacons.why_not(d, kind, n, "crystals")
 		var tomorrow := why == "Back tomorrow"
-		var tx := "Tomorrow" if tomorrow else ("OPEN  ·  %d" % Beacons.price(n) if n == 1 else "OPEN 10  ·  %d" % Beacons.price(n))
+		var tx := "Tomorrow" if tomorrow else ("OPEN  ·  %d" % Beacons.price(n, kind) if n == 1 else "OPEN 10  ·  %d" % Beacons.price(n, kind))
 		b = UIKit.gold_button(tx, 16) if gold else UIKit.teal_button(tx, 15)
 		if not tomorrow:
 			b.icon = UIKit.ic("ic_crystal", "ui_crystal")
@@ -674,24 +776,26 @@ func _open_button(n: int, held: int, gold: bool) -> Button:
 		if why != "" and not gold:
 			for cn in ["font_color", "font_hover_color", "font_pressed_color"]:
 				b.add_theme_color_override(cn, UIKit.SOFT if tomorrow else UIKit.RED)
-		b.pressed.connect(func(): _buy_open(n))
+		b.pressed.connect(func(): _buy_open(n, kind))
 	b.add_theme_font_override("font", UIKit.title_font())
 	b.custom_minimum_size = Vector2(0, 54)
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	return b
 
 # crystals: today's price and limit (Beacons.why_not), and a question before anything is spent
-func _buy_open(n: int) -> void:
-	var why := Beacons.why_not(Progress.read(), "beacon", n, "crystals")
+func _buy_open(n: int, kind: String = "beacon") -> void:
+	var why := Beacons.why_not(Progress.read(), kind, n, "crystals")
 	if why != "":
 		Sfx.play("locked")
 		UIKit.toast(self, why)
 		return
 	if DisplayServer.get_name() != "headless" and not DevTools.on:
-		var yes: bool = await UIKit.confirm(self, "Open %s?" % ("10 Recruit Beacons" if n == 10 else "a Recruit Beacon"), "%s crystals%s" % [UIKit.num(Beacons.price(n)), Fair.suffix(Beacons.price(n))], "Open", "Cancel", UIKit.ic("ic_crystal", "ui_crystal"))
+		var nm := Beacons.door_name(Beacons.door_of(kind))
+		var pr := Beacons.price(n, kind)
+		var yes: bool = await UIKit.confirm(self, "Open %s?" % (("10 %s Beacons" % nm) if n == 10 else ("a %s Beacon" % nm)), "%s crystals%s" % [UIKit.num(pr), Fair.suffix(pr)], "Open", "Cancel", UIKit.ic("ic_crystal", "ui_crystal"))
 		if not yes or not is_inside_tree():
 			return
-	_open("beacon", n, "crystals")
+	_open(kind, n, "crystals")
 
 # ------------------------------------------------------------------ opening
 func _open(kind: String, n: int, how: String) -> void:
@@ -717,9 +821,12 @@ func reveal(r: Dictionary, n: int, sv: Dictionary) -> void:
 	_skip_all = _reduced() or (DisplayServer.get_name() == "headless" and not dbg_animate)
 	_clear_cards()
 	_foot.visible = false
+	if _doors != null:
+		_doors.visible = false   # (the doors wait with the foot: no switching mid-show)
 	_after.visible = false
 	_catcher.visible = true
 	_skip_btn.visible = n > 1
+	var stellar := String(_last.get("kind", "beacon")) == "stellar"
 	var list := order(r, n)
 	for e in list:
 		var c := BCard.new()
@@ -732,13 +839,16 @@ func reveal(r: Dictionary, n: int, sv: Dictionary) -> void:
 		c.size = CARD
 		c.pivot_offset = CARD * 0.5
 		c.modulate.a = 0.0
+		if stellar:
+			c.back_edge = STELLAR_EDGE   # (a Stellar card's back: a gold edge)
 		_cards_box.add_child(c)
 		_cards.append(c)
 	_place_slots(n)
 	for c in _cards:
 		(c as BCard).position = (c as BCard).slot
-	# 1. ONE charge and ONE beam for the whole open
-	_beam_col = CYAN_BEAM
+	# 1. ONE charge and ONE beam for the whole open (a Stellar open: a violet charge, a gold beam)
+	_beam_col = STELLAR_BEAM if stellar else CYAN_BEAM
+	_ring_col = STELLAR_RING if stellar else Color(0, 0, 0, 0)
 	_beam_x = -1.0
 	if not _skip_all:
 		Sfx.play("upgrade", 0.9)
@@ -748,6 +858,7 @@ func reveal(r: Dictionary, n: int, sv: Dictionary) -> void:
 		Sfx.play("gem", 1.1)
 		_tl(self, "_beam_a", 1.0, 0.16, MotionT.EMPH_DECEL)
 	await _hold(0.3, "beam")
+	_ring_col = Color(0, 0, 0, 0)   # (from here the pops and the Legendary light in their own colours)
 	_tl(self, "_charge", 0.0, 0.35, MotionT.STANDARD)
 	_tl(self, "_beam_a", 0.0, 0.4, MotionT.STANDARD)
 	_tl(self, "_scrim_a", 1.0, 0.3, MotionT.STANDARD)
@@ -1072,7 +1183,7 @@ func _show_after() -> void:
 	done.pressed.connect(_done)
 	_after.add_child(done)
 	if again_how != "":
-		var lbl := ("OPEN 10 MORE" if n == 10 else "OPEN ANOTHER") + (("  ·  %d" % Beacons.price(n)) if again_how == "crystals" else "")
+		var lbl := ("OPEN 10 MORE" if n == 10 else "OPEN ANOTHER") + (("  ·  %d" % Beacons.price(n, kind)) if again_how == "crystals" else "")
 		var ag := UIKit.gold_button(lbl, 16)
 		ag.name = "BeaconAgain"
 		ag.add_theme_font_override("font", UIKit.title_font())
@@ -1085,12 +1196,12 @@ func _show_after() -> void:
 			ag.icon_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 			ag.pressed.connect(func():
 				if not _joins_first():
-					_buy_open(n))
+					_buy_open(n, kind))
 		else:
 			ag.pressed.connect(func():
 				if not _joins_first():
 					_open(kind, n, "have"))
-		var mh := Fair.hint(Beacons.price(n), 11) if again_how == "crystals" else null   # its real-money price, under it (fair.gd)
+		var mh := Fair.hint(Beacons.price(n, kind), 11) if again_how == "crystals" else null   # its real-money price, under it (fair.gd)
 		if mh != null:
 			var agv := VBoxContainer.new()
 			agv.name = "AgainCol"
@@ -1120,6 +1231,8 @@ func _done() -> void:
 	_after.visible = false
 	_fill_foot()
 	_foot.visible = true
+	if _doors != null:
+		_doors.visible = true
 	_joins_first()
 
 func _hero_joins(id: String) -> void:
@@ -1163,11 +1276,13 @@ func app_back() -> void:
 # (always: it is always rolled; the guarantee is a line above it), a tagged beacon's own pick while one is held, and
 # the luck counter. Picking a wanted hero refills the drawer in place; the page behind it is rebuilt once it has gone.
 var _odds_dirty := false
+var _odds_door := "recruit"   # the odds sheet's tab: a door's odds (it opens on the door that is open)
 
 func _odds_sheet() -> void:
 	d = Progress.read()
 	_odds_dirty = false
-	var sh := UIKit.sheet(self, {"kicker": "Recruit", "title": "Recruit Beacon", "sub": "Only hero shards", "close": "Close", "accent": Color(0.4, 0.82, 1.0)})
+	_odds_door = _door
+	var sh := UIKit.sheet(self, {"kicker": "Recruit", "title": "Beacon odds", "sub": "Only hero shards", "close": "Close", "accent": STELLAR_RING if _door == "stellar" else Color(0.4, 0.82, 1.0)})
 	var layer: Control = sh.layer
 	layer.name = "BeaconSheet"
 	layer.tree_exited.connect(func():
@@ -1183,6 +1298,28 @@ func _odds_fill(body: VBoxContainer) -> void:
 	for c in body.get_children():
 		body.remove_child(c)
 		c.queue_free()
+	# THE ODDS ARE ALWAYS SHOWN: a tab a door (Recruit, Stellar)
+	var tabs := HBoxContainer.new()
+	tabs.name = "OddsTabs"
+	tabs.add_theme_constant_override("separation", 8)
+	for dr in Beacons.DOORS:
+		var door := String(dr)
+		var on := door == _odds_door
+		var tb := UIKit.teal_button(Beacons.door_name(door), 14) if on else UIKit.ghost_button(Beacons.door_name(door), 14)
+		tb.name = "OddsTab_" + door
+		tb.icon = Beacons.door_icon(door)
+		tb.add_theme_constant_override("icon_max_width", 22)
+		tb.custom_minimum_size = Vector2(0, 44)
+		tb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		if on:
+			var tc: Color = STELLAR_EDGE if door == "stellar" else CYAN_BEAM
+			tb.add_theme_stylebox_override("normal", UIKit.box(Color(tc.r * 0.2 + 0.03, tc.g * 0.2 + 0.04, tc.b * 0.2 + 0.07), Color(tc, 0.9), 14, 2))
+		tb.pressed.connect(func():
+			_odds_door = door
+			_odds_fill.call_deferred(body))   # (deferred: this button is one of the children it frees)
+		tabs.add_child(tb)
+	body.add_child(tabs)
+	var stellar := _odds_door == "stellar"
 	body.add_child(UIKit.header("Wanted hero"))
 	var wg := GridContainer.new()
 	wg.name = "WantedGrid"
@@ -1233,21 +1370,24 @@ func _odds_fill(body: VBoxContainer) -> void:
 	wl.name = "WantedLine"
 	wl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.add_child(wl)
-	body.add_child(UIKit.header("Odds of one open"))
-	body.add_child(_odds_table(Beacons.odds(d, Beacons.SINGLE)))
-	body.add_child(UIKit.header("Open 10: ten opens and a bonus"))
-	var tgt := Beacons.guarantee_target(d) if Beacons.guarantee_due(d) else ""
+	body.add_child(UIKit.header("Odds of one %s open" % Beacons.door_name(_odds_door)))
+	var so := _odds_table(Beacons.odds(d, Beacons.table_of(_odds_door)))
+	so.name = "SingleOdds"
+	body.add_child(so)
+	body.add_child(UIKit.header("Open 10: ten opens and a bonus" + (" (Epic or better)" if stellar else "")))
+	var tgt := Beacons.guarantee_target(d) if Beacons.guarantee_due(d) and not stellar else ""
 	if tgt != "":
 		var gl := UIKit.label("Also guaranteed: an Uncommon hero (%s)" % String(Heroes.ROSTER[tgt].name), 13, UIKit.GOLD, HORIZONTAL_ALIGNMENT_CENTER)
 		gl.name = "GuaranteeLine"
 		gl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		body.add_child(gl)
-	var bo := _odds_table(Beacons.odds(d, Beacons.BONUS))
+	var bo := _odds_table(Beacons.odds(d, Beacons.bonus_of(_odds_door)))
 	bo.name = "BonusOdds"
 	body.add_child(bo)
-	# a tagged beacon's pick (its rarity's heroes, wanted and featured rules applied): shown while one is held
+	# a tagged beacon's pick (its rarity's heroes, wanted and featured rules applied): shown while one is held (the
+	# tags are Recruit Beacons: their pick is on the Recruit tab)
 	for kind in Beacons.TAG:
-		if Beacons.have(d, String(kind)) <= 0:
+		if stellar or Beacons.have(d, String(kind)) <= 0:
 			continue
 		var tr := int(Beacons.TAG[kind])
 		var heroes: Array = []
@@ -1263,7 +1403,7 @@ func _odds_fill(body: VBoxContainer) -> void:
 		body.add_child(fl)
 	# THE THREE RULES IN A LINE EACH (the fair-play pack): the luck counter, the wanted hero, Marks
 	body.add_child(UIKit.header("How it works"))
-	for ln in rule_lines(d):
+	for ln in rule_lines(d, _odds_door):
 		var rl := UIKit.label(String(ln), 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_LEFT)
 		rl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		rl.name = "RuleLine%d" % body.get_child_count()
@@ -1276,13 +1416,16 @@ func _odds_fill(body: VBoxContainer) -> void:
 	body.add_child(hb)
 
 # the three short rule lines of the odds sheet (smoke reads them)
-static func rule_lines(sv: Dictionary) -> Array:
+static func rule_lines(sv: Dictionary, door: String = "recruit") -> Array:
 	var lh := Beacons.luck_hero(sv)
-	return [
-		"Luck: every %d opens, %d Legendary shards%s. Next in %d." % [Beacons.LUCK_EVERY, Beacons.LUCK_SHARDS, (" for %s" % String(Heroes.ROSTER[lh].name)) if lh != "" else "", Beacons.luck_left(sv)],
+	var out := [
+		"Luck: every %d %sopens, %d Legendary shards%s. Next in %d." % [Beacons.luck_every(door), "Stellar " if door == "stellar" else "", Beacons.LUCK_SHARDS, (" for %s" % String(Heroes.ROSTER[lh].name)) if lh != "" else "", Beacons.luck_left(sv, door)],
 		"Wanted hero: half of his rarity's results. A Legendary one gets all the luck shards.",
 		"%s: 1 per beacon opened, kept forever. Buy any hero's shards with them." % Beacons.MARKS_NAME,
 	]
+	if door == "stellar":   # THE HARD RULE, said to the player: no hero is Stellar-only
+		out.append("Every hero also comes from Recruit Beacons and %s." % Beacons.MARKS_NAME)
+	return out
 
 # the wanted line, worded from the pool itself (a rarity of one hero: all of it is his)
 static func wanted_line(sv: Dictionary) -> String:
@@ -1585,16 +1728,22 @@ func dbg_result(legend: bool) -> Dictionary:
 		Dictionary(items[items.size() - 1])["bonus"] = true
 	return {"items": items, "joined": joined, "bonus_hero": bonus, "dealt": {}}
 
-func _dbg_reveal(kind: String = "epic", stop: String = "", frac: String = "") -> void:
+func _dbg_reveal(kind: String = "epic", stop: String = "", frac: String = "", door: String = "recruit") -> void:
 	_dbg_stop = stop
 	if frac.is_valid_float():
 		_dbg_frac = float(frac)
-	_last = {"kind": "beacon", "n": 10, "how": "have", "joined": []}
+	_last = {"kind": Beacons.kind_of(door), "n": 10, "how": "have", "joined": []}
 	var legend := kind == "legend"
 	await reveal(dbg_result(legend), 10, d)
 
-func _dbg_odds() -> void:
+func _dbg_odds(door: String = "") -> void:
+	if door != "":
+		_door = door
 	_odds_sheet()
+
+# capture hook: open a door ("stellar")
+func _dbg_door(door: String = "stellar") -> void:
+	_set_door(door)
 
 # capture hooks: the Marks shop, the pull history, the real-money lines (Fair.preview: shown although nothing is sold)
 func _dbg_marks(cur: String = "marks") -> void:
