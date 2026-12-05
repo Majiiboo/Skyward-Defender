@@ -1,4 +1,4 @@
-[gd_scene load_steps=2 format=3 uid="uid://skyboundbeacon01"]
+[gd_scene format=3 uid="uid://ss2p4do6eeps"]
 
 [ext_resource type="Script" path="res://beacon_page.gd" id="1"]
 
