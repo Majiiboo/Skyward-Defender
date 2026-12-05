@@ -67,9 +67,9 @@ const STEPS := [
 	{"kind": "mine",    "goal": 0, "tier": 2, "reward": {"coins": 450,  "shards": 8}},
 	{"kind": "bosses",  "goal": 3,    "reward": {"coins": 600,  "shards": 10, "crystals": 5}},
 	{"kind": "evolve",  "goal": 1,    "reward": {"coins": 800,  "shards": 12}},
-	{"kind": "held",    "goal": 10,   "reward": {"coins": 1000, "shards": 15, "crystals": 5}},
+	{"kind": "held",    "goal": 10,   "reward": {"coins": 1000, "shards": 15, "crystals": 5, "look_shard": 10}},   # (Look Shards: skins.gd)
 	{"kind": "mine",    "goal": 0, "tier": 3, "reward": {"coins": 1300, "shards": 18}},
-	{"kind": "kills",   "goal": 8000, "reward": {"coins": 2000, "shards": 25, "crystals": 10}},
+	{"kind": "kills",   "goal": 8000, "reward": {"coins": 2000, "shards": 25, "crystals": 10, "look_shard": 20}},
 ]
 
 # the hero's own kind ("" for an unknown hero) and the spot in the fight that counts it (0 = none)

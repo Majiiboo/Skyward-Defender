@@ -62,6 +62,8 @@ static func per_wave(stage: int) -> Dictionary:
 	if stage >= Materials.HERO_PARTS_FROM:
 		out["suitpatch"] = 0.0012 + 0.00002 * stage
 	out[Materials.essence_of(String(Heroes.family(stage).weak))] = 0.0004
+	# LOOK SHARDS (skins.gd, the look ladder): about Skins.SHARD_PATROL_DAY a full day (DAY_WORTH_S at full speed), 2 a fill
+	out[Skins.SHARD] = Skins.SHARD_PATROL_DAY / (DAY_WORTH_S / WAVE_S)
 	return out
 
 # speed at this many seconds since the last collect: 1, then 0.5, then 0.25

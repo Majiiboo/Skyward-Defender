@@ -568,6 +568,7 @@ func _fill(how: String = "tap", dir: int = 0) -> void:
 		T_OFFERS: _fill_offers2()
 		T_SUPPLIES: _fill_supplies()
 		T_LOOKS:
+			_page.add_child(_looks_head())
 			var lg := _wide_grid()
 			_fill_looks(lg, Skins.store_items(d))
 		T_CRYSTALS: _fill_crystals_clean()
@@ -2924,7 +2925,18 @@ func _fill_looks(g: GridContainer, items: Array) -> void:
 		var tex: Texture2D = load(tp) if tp != "" else UIKit.ic("ic_gift")
 		var owned: bool = bool(x.owned)
 		var state := _state_pill("Owned", "plain", null, UIKit.SOFT) if owned else _price_pill(int(x.price), crystals >= int(x.price))
-		var b := _item_square(tex, String(Heroes.ROSTER[hid].name), "", state, _small(String(x.name)), 206.0, 96.0, n * 0.4)
+		# the look's name, and its fixed Look Shard price beside the crystal one (the look ladder: skins.gd)
+		var ex := VBoxContainer.new()
+		ex.add_theme_constant_override("separation", 2)
+		ex.add_child(_small(String(x.name)))
+		var sp := int(x.get("shards", 0))
+		if sp > 0 and not owned:
+			var sl := UIKit.iconed(Materials.icon(Skins.SHARD), "or %d" % sp, 12, UIKit.TEXT if Skins.shards(d) >= sp else UIKit.SOFT, 16.0)
+			sl.alignment = BoxContainer.ALIGNMENT_CENTER
+			sl.name = "ShardPrice"
+			sl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			ex.add_child(sl)
+		var b := _item_square(tex, String(Heroes.ROSTER[hid].name), "", state, ex, 226.0, 96.0, n * 0.4)
 		b.name = "LookItem_%s_%s" % [hid, key.replace("/", "_")]
 		if owned:
 			b.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -2932,6 +2944,32 @@ func _fill_looks(g: GridContainer, items: Array) -> void:
 			b.pressed.connect(func(): _open_look(hid, key))
 		g.add_child(b)
 		n += 1
+
+# the Looks tab's head: the rule in one line, and the Look Shards he holds (a tap: where they come from)
+func _looks_head() -> Control:
+	var row := HBoxContainer.new()
+	row.name = "LooksHead"
+	row.add_theme_constant_override("separation", 8)
+	var rl := UIKit.label(Skins.RULE_TEXT, 12, UIKit.SOFT)
+	rl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(rl)
+	var wb := Button.new()
+	wb.name = "LookShards"
+	wb.focus_mode = Control.FOCUS_NONE
+	wb.custom_minimum_size = Vector2(0, 44)
+	wb.add_theme_stylebox_override("normal", UIKit.pill(UIKit.CARD_HI, 14, Vector2(10, 2)))
+	for st in ["hover", "pressed", "focus"]:
+		wb.add_theme_stylebox_override(st, UIKit.pill(UIKit.CARD_HI, 14, Vector2(10, 2)))
+	var ic := UIKit.iconed(Materials.icon(Skins.SHARD), str(Skins.shards(d)), 14, UIKit.TEXT, 20.0)
+	ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ic.set_anchors_preset(Control.PRESET_FULL_RECT)
+	ic.alignment = BoxContainer.ALIGNMENT_CENTER
+	wb.add_child(ic)
+	wb.custom_minimum_size.x = 84
+	wb.pressed.connect(func(): Sources.show(self, Skins.SHARD))
+	row.add_child(wb)
+	return row
 
 # a Looks tile opens that hero's Looks drawer with the look picked (a big picture to judge it by; its gold
 # BUY is the one place that spends the crystals: no stray tap while scrolling costs 300)

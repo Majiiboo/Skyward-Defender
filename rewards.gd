@@ -30,7 +30,7 @@ const KIND_RARITY := {"coins": "common", "pilot_xp": "common", "crystals": "rare
 	"barrel": "uncommon", "rotor": "uncommon", "lens": "rare", "gyro": "rare", "coil": "epic", "flightcore": "epic",
 	"suitpatch": "uncommon", "servojoint": "rare", "herocore": "epic",
 	"key_u": "uncommon", "key_e": "epic", "key_l": "legendary",
-	"beacon": "rare", "beacon_e": "epic", "beacon_l": "legendary", "stellar": "epic"}
+	"beacon": "rare", "beacon_e": "epic", "beacon_l": "legendary", "stellar": "epic", "look_shard": "rare"}
 const SKIP := ["items", "pity", "lucky", "why", "text", "name", "materials", "shards", "gear", "id", "title"]
 
 # The free and paid PACKS wear the pod of their worth (2026-11-30: the painted crates read as boxes

@@ -449,7 +449,13 @@ static func _build(id: String) -> Array:
 		add.call("Trophies and the Collection book (Quests)", GO_QUESTS)
 	if _in(Welcome.GIFT_DAY, id) > 0:
 		add.call("The welcome-back gift after a day away")
-	if Parts.KINDS.has(id) or (Materials.is_material(id) and not id.begins_with("key_") and not Beacons.KINDS.has(id)):
+	if id == Skins.SHARD:   # LOOK SHARDS (skins.gd): hero quests' top steps (HeroQuests.STEPS, read here)
+		var hq := 0
+		for s in HeroQuests.STEPS:
+			hq += int((s.reward as Dictionary).get(id, 0))
+		if hq > 0:
+			add.call("Hero quests: the top steps (%d a hero)" % hq, {"tab": "NavQuests", "meta": {"quests_tab": 1}})
+	if Parts.KINDS.has(id) or (Materials.is_material(id) and not id.begins_with("key_") and not Beacons.KINDS.has(id) and id != Skins.SHARD):
 		add.call("Short in a weapon or drone level? Crystals can stand in: %d each" % int(Parts.kind(id).crystals))
 	return out
 

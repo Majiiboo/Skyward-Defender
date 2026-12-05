@@ -3938,7 +3938,7 @@ func _refresh_ws_craft() -> void:
 	flow.add_theme_constant_override("v_separation", 6)
 	var shown := 0
 	for k in Materials.ORDER:
-		if int(have.get(k, 0)) <= 0:
+		if int(have.get(k, 0)) <= 0 or k == Skins.SHARD:   # (Look Shards are not Forge stock: the Looks drawer shows them)
 			continue
 		flow.add_child(UIKit.iconed(Materials.icon(k), "%s  x%d" % [Materials.name_of(k), int(have[k])], 11, Materials.color_of(k), 20.0))
 		shown += 1
@@ -4744,7 +4744,7 @@ func _refresh_ws_craft_clean() -> void:
 	flow.add_theme_constant_override("h_separation", 6)
 	flow.add_theme_constant_override("v_separation", 6)
 	for k in Materials.ORDER:
-		if int(have.get(k, 0)) <= 0:
+		if int(have.get(k, 0)) <= 0 or k == Skins.SHARD:   # (Look Shards: the Looks drawer shows them)
 			continue
 		var cp := PanelContainer.new()
 		cp.add_theme_stylebox_override("panel", UIKit.pill(Color(UIKit.CARD, 0.9), 14, Vector2(10, 4)))
@@ -6160,9 +6160,13 @@ func _dbg_motion(what: String = "wswap") -> void:
 # shows it on the platform at once; EQUIP (the gold button) keeps it. Cosmetic only.
 var _looks_btn: Button = null
 var _lk_sel := ""          # the look tapped in the drawer (previewed on the platform)
-var _lk_grid: GridContainer = null
+var _lk_grid: VBoxContainer = null   # the looks, a section per rung of the ladder
 var _lk_note: Label = null
 var _lk_main: Button = null
+var _lk_alt: Button = null           # the second price, dark (skins.gd: Look Shards or crystals)
+var _lk_pay := ""                    # what the gold button pays with: "crystals" or "shards" ("" = it equips)
+var _lk_rungs: HBoxContainer = null
+var _lk_wallet: Button = null
 var _lk_layer: Control = null
 var _lk_big: TextureRect = null   # the picked look, large, at the top of the drawer (the platform sits behind the dim)
 
@@ -6211,18 +6215,44 @@ func _looks_sheet() -> void:
 			stand.draw_circle(c, 96.0 - i * 16.0, Color(hc, 0.035 + 0.02 * i)))
 	stand.add_child(_lk_big)
 	body.add_child(stand)
-	_lk_grid = GridContainer.new()
-	_lk_grid.columns = 3
-	_lk_grid.add_theme_constant_override("h_separation", 10)
-	_lk_grid.add_theme_constant_override("v_separation", 10)
-	body.add_child(_lk_grid)
-	_lk_note = UIKit.label("", 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
+	_lk_note = UIKit.label("", 13, UIKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER)   # the picked look's name, under its picture
+	_lk_note.name = "LooksNote"
 	_lk_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.add_child(_lk_note)
+	# THE LOOK LADDER (skins.gd RUNGS): four rungs in a row, then the rule and his Look Shards, then the looks by rung
+	_lk_rungs = HBoxContainer.new()
+	_lk_rungs.name = "LooksLadder"
+	_lk_rungs.add_theme_constant_override("separation", 6)
+	body.add_child(_lk_rungs)
+	var rule := HBoxContainer.new()
+	rule.add_theme_constant_override("separation", 8)
+	var rl := UIKit.label(Skins.RULE_TEXT, 12, UIKit.SOFT)
+	rl.name = "LooksRule"
+	rl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	rule.add_child(rl)
+	_lk_wallet = Button.new()   # his Look Shards: a tap says where they come from (sources.gd)
+	_lk_wallet.name = "LookShards"
+	_lk_wallet.focus_mode = Control.FOCUS_NONE
+	_lk_wallet.custom_minimum_size = Vector2(84, 44)
+	for st in ["normal", "hover", "pressed", "focus"]:
+		_lk_wallet.add_theme_stylebox_override(st, UIKit.pill(UIKit.CARD_HI, 14, Vector2(10, 2)))
+	_lk_wallet.pressed.connect(func(): Sources.show(self, Skins.SHARD))
+	rule.add_child(_lk_wallet)
+	body.add_child(rule)
+	_lk_grid = VBoxContainer.new()
+	_lk_grid.name = "LooksTiers"
+	_lk_grid.add_theme_constant_override("separation", 8)
+	body.add_child(_lk_grid)
 	_lk_main = UIKit.gold_button("EQUIP")
 	_lk_main.name = "LooksMain"
 	_lk_main.pressed.connect(_looks_main)
 	(r.foot as VBoxContainer).add_child(_lk_main)
+	_lk_alt = UIKit.teal_button("", 15)   # the other price (dark, second): Look Shards or crystals
+	_lk_alt.name = "LooksAlt"
+	_lk_alt.custom_minimum_size = Vector2(0, 46)
+	_lk_alt.pressed.connect(_looks_alt)
+	(r.foot as VBoxContainer).add_child(_lk_alt)
 	_looks_paint()
 
 func _looks_closed() -> void:
@@ -6252,19 +6282,44 @@ func _looks_paint() -> void:
 	for c in _lk_grid.get_children():
 		_lk_grid.remove_child(c)
 		c.queue_free()
+	_looks_ladder(id, data)
 	var worn := Skins.shown(data, id)
+	# the looks by rung: a small head ("1 · Colourway") and his looks of that rung, three to a row
+	var by_rung := {}
 	for e in Skins.looks(id):
-		var keys: Array = [String(e.key)]
-		for cw in e.cws:
-			keys.append(String(cw.key))
-		var sel_here: bool = keys.has(_lk_sel)
-		var show_key: String = _lk_sel if sel_here else String(e.key)
-		_lk_grid.add_child(_looks_tile(id, data, e, keys, show_key, sel_here, worn))
-	# the gold button: EQUIP, WORN, a price, or where it comes from
+		var t := int(e.tier)
+		if not by_rung.has(t):
+			by_rung[t] = []
+		(by_rung[t] as Array).append(e)
+	for r in Skins.RUNGS:
+		var n := int(r.n)
+		if not by_rung.has(n):
+			continue
+		var hd := UIKit.title("%d  ·  %s" % [n, String(r.name).to_upper()], 12, UIKit.SOFT)
+		hd.name = "Rung%d" % n
+		_lk_grid.add_child(hd)
+		var g := GridContainer.new()
+		g.columns = 3
+		g.add_theme_constant_override("h_separation", 10)
+		g.add_theme_constant_override("v_separation", 10)
+		_lk_grid.add_child(g)
+		for e in by_rung[n]:
+			var keys: Array = [String(e.key)]
+			for cw in e.cws:
+				keys.append(String(cw.key))
+			var sel_here: bool = keys.has(_lk_sel)
+			var show_key: String = _lk_sel if sel_here else String(e.key)
+			g.add_child(_looks_tile(id, data, e, keys, show_key, sel_here, worn))
+	# the gold button: EQUIP, WORN, a price, or where it comes from. A look for sale has TWO fixed prices: the gold
+	# button pays with Look Shards when he has enough, else with crystals (with the real-money price: fair.gd);
+	# the dark one below pays the other way. Never a random draw.
 	var own := Skins.owned(data, id, _lk_sel)
 	var inf := Skins.info(id, _lk_sel)
 	_lk_main.disabled = false
 	_lk_main.icon = null
+	_lk_alt.visible = false
+	_lk_alt.icon = null
+	_lk_pay = ""
 	if _lk_sel == worn:
 		_lk_main.text = "WORN"
 		_lk_main.disabled = true
@@ -6274,18 +6329,95 @@ func _looks_paint() -> void:
 		_lk_main.text = "Get %s first" % Skins.parent_missing(data, id, _lk_sel)
 		_lk_main.disabled = true
 	elif String(inf.source) == "store":
-		_lk_main.text = "BUY  %d%s" % [int(inf.price), Fair.suffix(int(inf.price))]
-		_lk_main.icon = UIKit.ic("ic_crystal", "ui_crystal")
+		var cp := int(inf.price)
+		var sp := int(inf.shards)
+		var have := Skins.shards(data)
+		var c_text := "%d%s" % [cp, Fair.suffix(cp)]
+		var s_text := ("%d" % sp) if have >= sp else ("%d / %d" % [have, sp])
+		_lk_pay = "shards" if sp > 0 and have >= sp else "crystals"
+		_lk_main.text = "BUY  " + (s_text if _lk_pay == "shards" else c_text)
+		_lk_main.icon = Materials.icon(Skins.SHARD) if _lk_pay == "shards" else UIKit.ic("ic_crystal", "ui_crystal")
 		_lk_main.add_theme_constant_override("icon_max_width", 22)
+		if sp > 0:
+			_lk_alt.visible = true
+			_lk_alt.text = c_text if _lk_pay == "shards" else s_text
+			_lk_alt.icon = UIKit.ic("ic_crystal", "ui_crystal") if _lk_pay == "shards" else Materials.icon(Skins.SHARD)
+			_lk_alt.add_theme_constant_override("icon_max_width", 20)
 	else:
 		_lk_main.text = Skins.source_text(id, _lk_sel)
 		_lk_main.disabled = true
 	var note := String(inf.name)
 	if String(inf.theme) != "" and String(inf.theme) != String(inf.name):
 		note = "%s  ·  %s" % [String(inf.theme), String(inf.name)]
+	if Skins.skin_of(_lk_sel) == Skins.GALACTIC and not own:
+		note = "Galactic  ·  earned on hero quests"
+	elif String(inf.source) == "event" and not own:
+		note += "  ·  " + Skins.EVENT_NOTE
 	if not Skins.has_fight(id, _lk_sel):
 		note += "  ·  Menus only for now"
 	_lk_note.text = note
+
+# the ladder row: four rungs (skins.gd RUNGS). Lit gold = he has a look of it, white = one is painted for him,
+# dim with "soon" = not painted yet (Galactic and Effects today). A tap says how the rung is had.
+func _looks_ladder(id: String, data: Dictionary) -> void:
+	if _lk_rungs == null or not is_instance_valid(_lk_rungs):
+		return
+	for c in _lk_rungs.get_children():
+		_lk_rungs.remove_child(c)
+		c.queue_free()
+	const HOW := {1: "Colourways: recolours of a look", 2: "Galactic: earned on hero quests", 3: "Effects: a look's own shot colour", 4: "Themed: whole new looks"}
+	for rg in Skins.rungs(data, id):
+		var n := int(rg.n)
+		var has: bool = bool(rg.has)
+		var own: bool = bool(rg.own)
+		var b := Button.new()
+		b.name = "LadderRung%d" % n
+		b.focus_mode = Control.FOCUS_NONE
+		b.custom_minimum_size = Vector2(0, 48)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		for st in ["normal", "hover", "pressed", "focus"]:
+			b.add_theme_stylebox_override(st, StyleBoxEmpty.new())
+		var col: Color = UIKit.GOLD if own else (UIKit.TEXT if has else UIKit.MUTED)
+		var last: bool = n == Skins.RUNGS.size()
+		b.draw.connect(func():
+			var r := Rect2(Vector2.ZERO, b.size)
+			b.draw_style_box(UIKit.box(Color(UIKit.CARD_HI, 0.85 if has else 0.45), Color(col, 0.6 if has else 0.2), 12, 1), r)
+			var c := Vector2(16.0, b.size.y * 0.5)   # the rung's number in a ring
+			b.draw_circle(c, 10.0, Color(col, 0.18))
+			b.draw_arc(c, 10.0, 0.0, TAU, 24, Color(col, 0.9), 1.5, true)
+			if not last:   # a short step to the next rung
+				b.draw_line(Vector2(b.size.x - 1.0, b.size.y * 0.5), Vector2(b.size.x + 5.0, b.size.y * 0.5), Color(col, 0.35), 2.0))
+		var num := UIKit.title(str(n), 12, col, HORIZONTAL_ALIGNMENT_CENTER)
+		num.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		num.position = Vector2(6.0, 15.0)
+		num.size = Vector2(20.0, 18.0)
+		b.add_child(num)
+		var v := VBoxContainer.new()
+		v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		v.set_anchors_preset(Control.PRESET_FULL_RECT)
+		v.offset_left = 30.0
+		v.offset_right = -2.0
+		v.alignment = BoxContainer.ALIGNMENT_CENTER
+		v.add_theme_constant_override("separation", -2)
+		var nm := UIKit.label(String(rg.name), 11, col)
+		nm.clip_text = true
+		nm.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		v.add_child(nm)
+		var st_l := UIKit.label("Yours" if own else ("Open" if has else "Soon"), 10, UIKit.GOLD if own else UIKit.SOFT)
+		st_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		v.add_child(st_l)
+		b.add_child(v)
+		b.pressed.connect(func(): UIKit.toast(self, String(HOW.get(n, ""))))
+		_lk_rungs.add_child(b)
+	if _lk_wallet != null and is_instance_valid(_lk_wallet):
+		for c in _lk_wallet.get_children():
+			_lk_wallet.remove_child(c)
+			c.queue_free()
+		var ic := UIKit.iconed(Materials.icon(Skins.SHARD), str(Skins.shards(data)), 14, UIKit.TEXT, 20.0)
+		ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		ic.set_anchors_preset(Control.PRESET_FULL_RECT)
+		ic.alignment = BoxContainer.ALIGNMENT_CENTER
+		_lk_wallet.add_child(ic)
 
 # a look's picture for the drawer: its pose, portrait or front frame (Rook's basic look has no portrait
 # of its own: his front turn frame)
@@ -6417,20 +6549,38 @@ func _looks_main() -> void:
 			Sfx.play("buy")
 			UIKit.toast(self, "%s on" % String(Skins.info(id, _lk_sel).name))
 	else:
-		why = Skins.buy(data, id, _lk_sel)
-		if why == "":
-			_write_data(data)
-			Sfx.play("buy")
-			UIKit.toast(self, "%s is yours" % String(Skins.info(id, _lk_sel).name))
-			_paint_wallet()
+		_looks_buy(_lk_pay if _lk_pay != "" else "crystals")
+		return
 	if why != "":
 		Sfx.play("locked")
 		UIKit.toast(self, why)
 	_looks_paint()
 
-# capture hook (tools/dev/capture.gd CAP_CALL="_dbg_looks|rook|ceremonial|1"): own and wear a look (a test save only), open the drawer
-func _dbg_looks(id: String = "rook", key: String = "", open: String = "1", pick: String = "") -> void:
+# the dark button: the other price (Look Shards when the gold one pays crystals, and the other way)
+func _looks_alt() -> void:
+	_looks_buy("crystals" if _lk_pay == "shards" else "shards")
+
+# buy the picked look with "crystals" or "shards", at its fixed price
+func _looks_buy(how: String) -> void:
+	var id := _view_id
 	var data := _read()
+	var why := Skins.buy_shards(data, id, _lk_sel) if how == "shards" else Skins.buy(data, id, _lk_sel)
+	if why == "":
+		_write_data(data)
+		Sfx.play("buy")
+		UIKit.toast(self, "%s is yours" % String(Skins.info(id, _lk_sel).name))
+		_paint_wallet()
+	else:
+		Sfx.play("locked")
+		UIKit.toast(self, why)
+	_looks_paint()
+
+# capture hook (tools/dev/capture.gd CAP_CALL="_dbg_looks|rook|ceremonial|1"): own and wear a look (a test save only), open the drawer
+func _dbg_looks(id: String = "rook", key: String = "", open: String = "1", pick: String = "", shards: String = "") -> void:
+	var data := _read()
+	if shards != "":   # (a test save: this many Look Shards held)
+		Materials.add(data, Skins.SHARD, int(shards) - Skins.shards(data))
+		_write_data(data)
 	if key != "":
 		Skins.grant(data, id, key)
 		Skins.equip(data, id, key)

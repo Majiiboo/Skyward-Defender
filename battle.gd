@@ -15814,6 +15814,7 @@ func _hk_reset() -> void:
 func _hk_setup(gs: Dictionary) -> void:
 	_hk = _hero_id if HERO_WPN.has(_hero_id) else ""
 	_shot_key = Heroes.style_of(_hero_id)
+	Shots.set_tint(_shot_key, Skins.shot_tint(_hero_id))   # a look's shot colour (look ladder rung 3): colour only, none yet
 	_far_sight = float(gs.get("far_sight", 0.0))
 	_arms = float(gs.get("arms", 0.0))
 	_dodge = clampf(float(gs.get("dodge", 0.0)), 0.0, 0.5)

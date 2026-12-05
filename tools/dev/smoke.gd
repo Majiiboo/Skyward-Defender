@@ -108,6 +108,7 @@ func _initialize() -> void:
 	_check_fire_rule()
 	_check_title()
 	_check_skins()
+	_check_look_ladder()
 	_check_nav4()
 	_check_fight_sweep()
 	_check_sweep_heroes()
@@ -6562,6 +6563,90 @@ func _check_skins() -> void:
 	_expect(Skins.store_items({"crystals": 0}).all(func(it): return Heroes.unlocked({}, String(it.hero))), "skins: the Store sells looks for a hero he does not have")
 	PilotRig._gear_sig = ""
 	PilotRig.set_gear({})
+
+# THE LOOK LADDER AND LOOK SHARDS (skins.gd, REVIEW-look-ladder.md): a look never changes a number, Look Shards are
+# earned in play and buy a CHOSEN look at a fixed price, no random draw ever gives a look, old saves keep their looks
+func _check_look_ladder() -> void:
+	# 1. looks never change numbers: the fight's stats and power are equal whatever he wears
+	var sv := {"crystals": 5000, "materials": {Skins.SHARD: 1000}}
+	var before := JSON.stringify(Heroes.stats(sv)) + "|" + str(Heroes.power(sv))
+	for k in ["ceremonial", "neon", "neon/arcade", "basic/veteran"]:
+		Skins.grant(sv, "rook", String(k))
+		if Skins.available("rook", String(k)):
+			_expect(Skins.equip(sv, "rook", String(k)) == "", "look ladder: %s would not equip" % String(k))
+		Skins.sync(sv)
+		_expect(JSON.stringify(Heroes.stats(sv)) + "|" + str(Heroes.power(sv)) == before, "look ladder: wearing %s changed a number (damage, health or speed)" % String(k))
+	Skins.sync({})
+	const LOOK_KEYS := ["id", "theme", "name", "source", "price", "dot", "shot", "shards"]   # (nothing a fight reads)
+	for hid in Skins.THEMED:
+		for s in Skins.THEMED[hid]:
+			for f in (s as Dictionary):
+				_expect(LOOK_KEYS.has(String(f)), "look ladder: %s's look %s carries '%s' (a look holds no stat)" % [String(hid), String(s.id), String(f)])
+	for ln in Skins.LINES:
+		for f in (Skins.LINES[ln] as Dictionary):
+			_expect(LOOK_KEYS.has(String(f)), "look ladder: the %s line carries '%s'" % [String(ln), String(f)])
+	# the shot tint (rung 3) is colour only, and no look carries one yet
+	_expect(Skins.shot_tint("rook").a == 0.0, "look ladder: a look tints his shots before any effects look exists")
+	var shape_before := Shots.shape_of("frost", "sidearm")
+	Shots.set_tint("frost", Color(1, 0, 0))
+	_expect(Color(Shots.colours("frost")[1]).is_equal_approx(Color(1, 0, 0)) and Shots.shape_of("frost", "sidearm") == shape_before, "look ladder: the shot tint changed more than the colour")
+	_expect(not Color(Shots.colours("solar")[1]).is_equal_approx(Color(1, 0, 0)), "look ladder: the shot tint reached another hero's shots")
+	Shots.set_tint("", Color(0, 0, 0, 0))
+	_expect(not Color(Shots.colours("frost")[1]).is_equal_approx(Color(1, 0, 0)), "look ladder: the shot tint stayed after it was cleared")
+	# 2. the ladder: four rungs, each look on its rung, Galactic shown only with its art
+	_expect(Skins.RUNGS.size() == 4 and Skins.rungs({}, "rook").size() == 4, "look ladder: not four rungs")
+	_expect(Skins.tier("rook", "basic/veteran") == 1 and Skins.tier("rook", "five") == 1 and Skins.tier("rook", Skins.GALACTIC) == 2 and Skins.tier("rook", "neon") == 4 and Skins.tier("rook", "neon/arcade") == 4 and Skins.tier("rook", "ceremonial") == 4, "look ladder: a look on the wrong rung")
+	var keys: Array = []
+	for e in Skins.looks("rook"):
+		keys.append(String(e.key))
+	_expect(keys.has(Skins.GALACTIC) == Skins.available("rook", Skins.GALACTIC), "look ladder: the Galactic tile shows without its art (or hides with it)")
+	_expect(not Skins.themed("rook").any(func(s): return String(s.id) == Skins.GALACTIC), "look ladder: Galactic is listed as a themed skin")
+	var gi := Skins.info("rook", Skins.GALACTIC)
+	_expect(String(gi.source) == "quest" and int(gi.price) == 0 and int(gi.shards) == 0, "look ladder: Galactic is sold (it is earned on hero quests)")
+	_expect(Skins.owned({"hero_q": {"rook": {"step": HeroQuests.STEPS.size()}}}, "rook", Skins.GALACTIC) and not Skins.owned({}, "rook", Skins.GALACTIC), "look ladder: Galactic is not tied to the hero quest ladder")
+	# 3. fixed, shown prices: a themed skin and a colourway, in crystals AND Look Shards, the same every time
+	for i in 3:
+		_expect(Skins.shard_price("rook", "neon") == Skins.SHARD_SKIN and Skins.shard_price("rook", "neon/arcade") == Skins.SHARD_CW and int(Skins.info("rook", "neon").price) == Skins.SKIN_PRICE and int(Skins.info("rook", "neon/arcade").price) == Skins.CW_PRICE, "look ladder: a price moved")
+	_expect(Skins.shard_price("rook", "basic") == 0 and Skins.shard_price("rook", "basic/veteran") == 0, "look ladder: a free or earned look has a shard price")
+	_expect(Skins.store_items({}).all(func(it): return int(it.shards) > 0 and int(it.price) > 0), "look ladder: a look in the Store without both prices")
+	# 4. spend: refused when short (nothing taken), paid once, a colourway needs its look first
+	var poor := {"materials": {Skins.SHARD: Skins.SHARD_SKIN - 1}}
+	_expect(Skins.buy_shards(poor, "rook", "neon") != "" and Skins.shards(poor) == Skins.SHARD_SKIN - 1 and not Skins.owned(poor, "rook", "neon"), "look ladder: bought with too few Look Shards")
+	var rich := {"materials": {Skins.SHARD: Skins.SHARD_SKIN + Skins.SHARD_CW}, "crystals": 0}
+	_expect(Skins.buy_shards(rich, "rook", "neon/arcade") != "" and Skins.shards(rich) == Skins.SHARD_SKIN + Skins.SHARD_CW, "look ladder: a colourway bought before its look")
+	_expect(Skins.buy_shards(rich, "rook", "neon") == "" and Skins.shards(rich) == Skins.SHARD_CW and Skins.owned(rich, "rook", "neon"), "look ladder: Neon Runner for %d Look Shards" % Skins.SHARD_SKIN)
+	_expect(Skins.buy_shards(rich, "rook", "neon") != "" and Skins.shards(rich) == Skins.SHARD_CW, "look ladder: a second shard buy took shards again")
+	_expect(Skins.buy_shards(rich, "rook", "neon/arcade") == "" and Skins.shards(rich) == 0 and int(rich.crystals) == 0, "look ladder: the colourway for %d Look Shards (and no crystals)" % Skins.SHARD_CW)
+	_expect(Skins.buy_shards({"materials": {Skins.SHARD: 999}}, "rook", "basic/veteran") != "", "look ladder: an earned look was bought with Look Shards")
+	# 5. earn: Patrol (about SHARD_PATROL_DAY a full day), the Weekly Event track, hero quests' top steps; a reward pays them
+	var day := float(Patrol.per_wave(12).get(Skins.SHARD, 0.0)) * Patrol.DAY_WORTH_S / Patrol.WAVE_S
+	_expect(absf(day - Skins.SHARD_PATROL_DAY) < 0.01, "look ladder: a full Patrol day pays %.2f Look Shards" % day)
+	var wk := 0
+	for i in Events.TRACK.size():
+		wk += int(Events.track_reward(i).get(Skins.SHARD, 0))
+	var hq := 0
+	for s in HeroQuests.STEPS:
+		hq += int((s.reward as Dictionary).get(Skins.SHARD, 0))
+	_expect(wk > 0 and hq > 0, "look ladder: the Weekly Event (%d) or hero quests (%d) pay no Look Shards" % [wk, hq])
+	_expect(Sources.list(Skins.SHARD).size() >= 3, "look ladder: Look Shards' sources are %s" % str(Sources.list(Skins.SHARD)))
+	var g := {}
+	Progress.grant(g, {Skins.SHARD: 7})
+	_expect(Skins.shards(g) == 7 and Progress.reward_text({Skins.SHARD: 7}).contains("Look Shards"), "look ladder: a reward does not pay Look Shards")
+	_expect(not Sources.list(Skins.SHARD).is_empty() and Materials.icon(Skins.SHARD) != null and Rewards.KIND_RARITY.has(Skins.SHARD), "look ladder: Look Shards have no source, icon or reward rarity")
+	# 6. NO RANDOM DRAW: no pod, spin, beacon or sale gives a look or Look Shards, and the look code rolls no dice
+	_expect(not Skins.SOURCE_TEXT.has("pod"), "look ladder: a look can still come from a pod")
+	var sk_src := FileAccess.get_file_as_string("res://skins.gd")
+	_expect(not sk_src.contains("randi") and not sk_src.contains("randf") and not sk_src.contains("RandomNumberGenerator") and not sk_src.contains(".pick_random"), "look ladder: skins.gd rolls dice")
+	for f in ["res://spin.gd", "res://beacons.gd", "res://chest_reveal.gd", "res://deals.gd", "res://monthly.gd"]:   # (rewards.gd only names its colour)
+		var tx := FileAccess.get_file_as_string(String(f))
+		_expect(not tx.contains("Skins.grant") and not tx.contains("look_shard") and not tx.contains("Skins.SHARD"), "look ladder: %s gives a look or Look Shards (a random draw path)" % String(f))
+	var store: GDScript = load("res://store.gd")
+	for t in store.CHEST_ORDER:
+		var c: Dictionary = store.KEY_CHESTS[t]
+		_expect(not JSON.stringify(c).contains(Skins.SHARD), "look ladder: the %s pod can drop Look Shards" % String(t))
+	# 7. an old save: its looks stay owned, it holds no Look Shards, the worn look stays on
+	var old := {"looks": {"own": {"rook": ["ceremonial"]}, "on": {"rook": "ceremonial"}}}
+	_expect(Skins.owned(old, "rook", "ceremonial") and Skins.equipped(old, "rook") == "ceremonial" and Skins.shards(old) == 0, "look ladder: an old save lost a look")
 
 # The bottom bar picks Luna's new nav4 icons for a tab as soon as its whole picture is imported (with every
 # piece: animated pieces; without: the whole-picture pop), and the nav3 set otherwise (nav_icon.gd source_of).

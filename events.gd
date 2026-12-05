@@ -35,11 +35,11 @@ const TRACK := [
 	{"points": 20,  "reward": {"coins": 500}},
 	{"points": 40,  "reward": {"key_u": 1}},
 	{"points": 70,  "reward": {"crystals": 10, "beacon": 1}},
-	{"points": 100, "reward": {"cell": 5}},
+	{"points": 100, "reward": {"cell": 5, "look_shard": 10}},   # (Look Shards: skins.gd, the look ladder)
 	{"points": 140, "reward": {"coins": 2000, "beacon": 1}},
 	{"points": 180, "reward": {"key_u": 2}},
 	{"points": 230, "reward": {"crystals": 20, "beacon": 1}},
-	{"points": 280, "reward": {"core": 2}},
+	{"points": 280, "reward": {"core": 2, "look_shard": 15}},
 	{"points": 340, "reward": {"key_u": 2}},
 	{"points": 400, "reward": {"crystals": 50, "key_e": 1, "beacon_e": 1}}   # (REVIEW-pods.md: the track paid 160 crystals and two Epic Keycards a week; now 80 and one),
 ]

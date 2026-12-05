@@ -238,7 +238,23 @@ static func stream_look(element: String) -> String:
 # [core, glow] colours (remembered per element, night round 6: asked for every shot and every bug each
 # frame; the answer only depends on the element. Read-only: callers only read it.)
 static var _cols_memo := {}
+# A LOOK'S SHOT COLOUR (skins.gd, rung 3 "Effects" of the look ladder): the worn look may tint his shots and their
+# trail. COLOUR ONLY: shape and size are never touched. Set at a fight's start (battle.gd _hk_setup) for his shot key;
+# alpha 0 = none. Luna's painted shot pictures keep their own colours (an effects look brings its own, if any).
+static var _tint_key := ""
+static var _tint := Color(0, 0, 0, 0)
+static func set_tint(key: String, c: Color) -> void:
+	_tint_key = key if c.a > 0.0 else ""
+	_tint = c
+	_tint_memo.clear()
+static var _tint_memo := {}
 static func colours(element: String) -> Array:
+	if _tint_key != "" and element == _tint_key:
+		if not _tint_memo.has(element):
+			var tc: Array = [_tint.lerp(Color.WHITE, 0.72), Color(_tint, 1.0)]
+			tc.make_read_only()
+			_tint_memo[element] = tc
+		return _tint_memo[element]
 	if not _cols_memo.has(element):
 		var c := _colours(element)
 		c.make_read_only()
