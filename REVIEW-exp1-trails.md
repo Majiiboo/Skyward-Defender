@@ -95,3 +95,57 @@ Seen, not fixed (for Rudy / the next pass):
   detail is lost. If Rudy wants it bigger or without the light behind, that is a dial (run_map.gd, `rw`).
 - The slipstream's cyan dotted way (two rows on) is a plain curve: it can cross a stop of the row between, and
   filler can stand on it (it is not a trail). Rare.
+
+## Her stop set (2026-12-05)
+
+Luna painted one piece for every kind of stop (`art_src/exp1_kit/exp1_stops.png`, 1600 x 1600 on black, two rows
+of four). Her rule: a stop reads by SHAPE first, glyph second, colour third. The landed map now draws them:
+
+| Kind of stop | Before | Now (`route/exp1/stop_<name>.png`) |
+|---|---|---|
+| Fight | her bug nest | `stop_fight`: a low round mossy mound with holes |
+| Enraged pack | the elite's nest + red glow | `stop_fight`, the same mound flushed red, with its red glow and dark trail (it IS a fight; the violet spire stays the elite's own shape) |
+| Elite | her elite nest | `stop_elite`: a nest split by a tall cracked spire, violet glow |
+| Champion | the elite's nest + red glow | `stop_champ`: a round spiked stone fort with a banner around a nest (+ red glow) |
+| Supply cache | salvage pile | `stop_cache`: a half-buried stone vault with crates and coins |
+| Healing station | camp | `stop_heal`: a flat stone circle round a teal pool |
+| Field works | trader | `stop_works`: a flat rock with a big gear and a hammer |
+| Signal beacon | mystery | `stop_signal`: a tall thin wooden pylon with a glowing lamp |
+| Boss | her boss lair | `stop_gate`: two pillars with a glowing arch, drawn the largest |
+| Landing | the drop site | unchanged (no piece for it) |
+
+Pictures (`captures_review/exp1stops/`, git-excluded, 480 x 960): `s6_top.png` and `s13_top.png` (two seeds, the
+upper half: every kind but the landing between them; seed 13 with an enraged pack marked by `EXP_RAGE=4:1`, since
+Expedition 1 rolls none), `s6_start.png` and `s13_start.png` (the landing end), `s6_before_after.png` (seed 6, old
+landmarks left, her set right), `s6_s13_tops.png` (both seeds side by side), `s13_zoom.png` (2x), `cut_sheet.png`
+(the eight cut pieces on a meadow green and on white, to see the rims).
+
+How it is built:
+- `tools/cut_exp1_kit.gd`: the filler cutter became `_cut_sheet` (her filler and her stops). Her stop pieces stand
+  almost touching (grass, sparks and glow bridge the gaps), so on that sheet the darkest column of cells between two
+  neighbours of a row is made a wall first (`_walls`); each piece is then found by itself and named by where it
+  sits (`STOP_AT`). The landmark key made her glows (the elite's violet haze, the pool's teal mist, the lamp, the
+  gate's light, the mound's fireflies) into solid dark smudges, so the stops have their own key (`_key_stop`):
+  what lies away from her painted body and is reached from the clear outside is light on black (its light becomes
+  its alpha); ink outlines and dark pockets inside a piece keep the landmark key. At most 360 px (the gate 440).
+  Re-running it leaves the ground, trail, filler and pod pictures byte for byte as they were.
+- `exp_land.gd`: `LM_OF` picks `stop_*` first, the old `lm_*` after (a kind without its piece keeps its old picture);
+  `landmark_k()` sizes each piece by its shape: drawn so its box holds about an old landmark's area
+  (`LM_ASPECT`), times a dial (`STOP_K`: the pylon smaller, the elite and the champion a little bigger, the gate
+  1.1 on top of the boss's 1.5). `boss_stand_in()` knows the gate.
+- `run_map.gd` `_ld_draw_stop`: the width times `landmark_k`; an enraged pack's mound is tinted red. Trails, clearings,
+  taps (still `lw * 0.55` or a finger), the GO sheet (it shows the new piece) and the rover are unchanged.
+- `tools/dev/_exp1_save.gd`: `EXP_RAGE=r:i` marks a fight enraged (for captures).
+- Smoke: `_check_exp1_stops` (every kind gets its own piece, an enraged pack the fight's, each about an old
+  landmark's area, the boss gate the largest and the tallest, no boss stand-in).
+
+Looked at: each kind tells apart at a glance by shape (mound, spire, fort, vault, pool, rock with gear, pylon,
+gate); nothing covers a trail more than the old landmarks did (the trails arrive into each piece's clearing).
+
+Not checked / for Rudy:
+- On a phone (the pieces were looked at only on 480 px captures).
+- The champion's banner is light beige on her light meadow: it reads faintly at 480 px.
+- The signal pylon is thin: at 0.78 it stands about as tall as a mound; its clearing looks wide around it.
+- Her glows are keyed from the painting; a few sparkles near the gate's arch keep a thin dark edge on white (not
+  seen on the meadow).
+- An enraged pack never appears on Expedition 1 today (`Runs.RAGE_FROM` is 5); it was only seen through `EXP_RAGE`.

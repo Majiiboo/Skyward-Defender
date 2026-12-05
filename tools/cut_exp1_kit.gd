@@ -8,6 +8,7 @@ extends "res://tools/cut_exp1.gd"
 #                                                                  cropped to the strip, full width (its ends match)
 #   art_src/exp1_kit/exp1_filler.png  -> route/exp1/fill_<name>.png each separate shape of the sheet, found by
 #                                                                  itself, named by where it sits (FILL_AT)
+#   art_src/exp1_kit/exp1_stops.png   -> route/exp1/stop_<name>.png her eight stop pieces (STOP_AT), glows kept as light
 #   art_src/exp1_kit/exp1_pod.png     -> route/exp1/lm_pod.png     (when painted) the landing pod he travels in
 # Run, then --import:
 #   godot --headless --path . --script res://tools/cut_exp1_kit.gd
@@ -28,6 +29,15 @@ const FILL_AT := {
 	"pillar_a": Vector2(985, 1425), "pillar_b": Vector2(1320, 1410),
 }
 const SOFT := ["flowers_a", "flowers_b"]
+# HER STOP SET (2026-12-05, art_src/exp1_kit/exp1_stops.png, 1600 x 1600, two rows of four): one piece a kind of
+# stop, cut the same way as the filler (separate shapes, each named by where it sits) -> route/exp1/stop_<name>.png.
+# Her rule: a stop reads by SHAPE first, glyph second, colour third. exp_land.gd LM_OF picks them before the old lm_*.
+const STOP_AT := {
+	"fight": Vector2(205, 470), "elite": Vector2(600, 420), "champ": Vector2(990, 420), "cache": Vector2(1395, 470),
+	"heal": Vector2(215, 1230), "works": Vector2(650, 1210), "signal": Vector2(975, 1130), "gate": Vector2(1370, 1180),
+}
+const STOP_PX := 360       # a stop piece at most this big (as the old landmarks, LM_PX) ...
+const GATE_PX := 440       # ... the boss gate a little more (it is drawn the largest)
 
 func _initialize() -> void:
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(OUT_X))
@@ -47,7 +57,10 @@ func _initialize() -> void:
 		_save(t, OUT_X + "trail.png")
 	var fp := ProjectSettings.globalize_path(SRC_K + "exp1_filler.png")
 	if FileAccess.file_exists(fp):
-		_cut_fill(Image.load_from_file(fp))
+		_cut_sheet(Image.load_from_file(fp), FILL_AT, "fill_", 30)
+	var sp := ProjectSettings.globalize_path(SRC_K + "exp1_stops.png")
+	if FileAccess.file_exists(sp):
+		_cut_sheet(Image.load_from_file(sp), STOP_AT, "stop_", 200, true)
 	var pp := ProjectSettings.globalize_path(SRC_K + "exp1_pod.png")
 	if FileAccess.file_exists(pp):
 		var im := Image.load_from_file(pp)
@@ -74,8 +87,13 @@ func _light_alpha(img: Image, lo: float, span: float) -> Image:
 		d[i * 4 + 3] = int(round(a * 255.0))
 	return Image.create_from_data(w, h, false, Image.FORMAT_RGBA8, d)
 
-# THE SHEET: lit cells on a coarse grid, grown a little, joined into shapes; each shape's box is cut and keyed
-func _cut_fill(img: Image) -> void:
+# A SHEET (her filler, her stops): lit cells on a coarse grid, grown a little, joined into shapes; each shape's box is cut and keyed
+#   walls: her stop pieces stand almost touching (grass, sparks and glow bridge the gaps), so between two pieces of a
+#   row the darkest column of cells (least light summed over the row) is made a wall first; each shape is still found
+#   by itself on its own side
+func _cut_sheet(img: Image, at: Dictionary, prefix: String, speck: int, walls: bool = false) -> void:
+	var lit_t := CELL_LIT
+	var grow_n := GROW
 	img.convert(Image.FORMAT_RGBA8)
 	var w := img.get_width(); var h := img.get_height()
 	var gw := ceili(float(w) / CELL); var gh := ceili(float(h) / CELL)
@@ -84,16 +102,18 @@ func _cut_fill(img: Image) -> void:
 	for y in range(0, h, 2):
 		for x in range(0, w, 2):
 			var i := (y * w + x) * 4
-			if maxf(maxf(d[i], d[i + 1]), d[i + 2]) > CELL_LIT:
+			if maxf(maxf(d[i], d[i + 1]), d[i + 2]) > lit_t:
 				lit[(y / CELL) * gw + x / CELL] = 1
 	var grown := PackedByteArray(); grown.resize(gw * gh)
 	for gy in gh:
 		for gx in gw:
 			if lit[gy * gw + gx] == 0:
 				continue
-			for yy in range(maxi(gy - GROW, 0), mini(gy + GROW + 1, gh)):
-				for xx in range(maxi(gx - GROW, 0), mini(gx + GROW + 1, gw)):
+			for yy in range(maxi(gy - grow_n, 0), mini(gy + grow_n + 1, gh)):
+				for xx in range(maxi(gx - grow_n, 0), mini(gx + grow_n + 1, gw)):
 					grown[yy * gw + xx] = 1
+	if walls:
+		_walls(d, w, h, gw, gh, at, lit, grown)
 	var lab := PackedInt32Array(); lab.resize(gw * gh); lab.fill(-1)
 	var boxes: Array = []   # [Rect2i in cells, cell count]
 	var q := PackedInt32Array(); q.resize(gw * gh)
@@ -116,21 +136,21 @@ func _cut_fill(img: Image) -> void:
 		boxes.append([Rect2i(x0, y0, x1 - x0 + 1, y1 - y0 + 1), cnt, id])
 	var best := {}   # name -> [box, count]
 	for b in boxes:
-		if int(b[1]) < 30:
+		if int(b[1]) < speck:
 			continue   # a stray speck
 		var r: Rect2i = b[0]
 		var mid := Vector2(r.get_center()) * CELL
 		var nm := ""
 		var nd := 1e9
-		for k in FILL_AT:
-			var dd := mid.distance_to(FILL_AT[k])
+		for k in at:
+			var dd := mid.distance_to(at[k])
 			if dd < nd:
 				nd = dd; nm = k
 		if not best.has(nm) or int(best[nm][1]) < int(b[1]):
 			best[nm] = b
-	for nm in FILL_AT:
+	for nm in at:
 		if not best.has(nm):
-			print("fill_%s: not found on the sheet" % nm)
+			print("%s%s: not found on the sheet" % [prefix, nm])
 			continue
 		var r: Rect2i = best[nm][0]
 		var px := Rect2i(r.position * CELL, r.size * CELL).grow(CELL * 2).intersection(Rect2i(0, 0, w, h))
@@ -142,5 +162,132 @@ func _cut_fill(img: Image) -> void:
 				var gy := (px.position.y + yy) / CELL
 				if lab[gy * gw + gx] != own:
 					part.set_pixel(xx, yy, Color.BLACK)
-		var cut := _trim(_light_alpha(part, 20.0, 80.0) if SOFT.has(nm) else _key_lm(part), 3)
-		_save(_fit(cut, FILL_PX) if cut.get_width() > FILL_PX or cut.get_height() > FILL_PX else cut, OUT_X + "fill_%s.png" % nm)
+		var cut: Image
+		if prefix != "fill_":
+			cut = _trim(_key_stop(part), 3)
+		else:
+			cut = _trim(_light_alpha(part, 20.0, 80.0) if SOFT.has(nm) else _key_lm(part), 3)
+		var mx := FILL_PX if prefix == "fill_" else (GATE_PX if nm == "gate" else STOP_PX)
+		_save(_fit(cut, mx) if cut.get_width() > mx or cut.get_height() > mx else cut, OUT_X + prefix + nm + ".png")
+		print("%s%s: %d x %d (from %s on her sheet)" % [prefix, nm, cut.get_width(), cut.get_height(), px])
+
+# A STOP's KEY: her landmark key (_key_lm, a clean rim), but her pieces GLOW (the elite's violet haze, the pool's
+# teal mist, the lamp, the gate's light, the mound's fireflies) and that key makes a glow a solid dark smudge. Here
+# a glow stays a glow: every pixel more than STOP_RIM px from her painted body (brighter than STOP_BODY) that the
+# clear outside reaches through such pixels is light on black, so its light becomes its alpha (as the trail strip).
+# Her ink outlines (next to the body) and dark pockets inside a piece (the mound's holes) keep the landmark key.
+const STOP_BODY := 90.0
+const STOP_RIM := 8
+const STOP_SPARK := 80
+const STOP_GLOW_LO := 22.0
+const STOP_GLOW_SPAN := 100.0
+func _key_stop(img: Image) -> Image:
+	img.convert(Image.FORMAT_RGBA8)
+	var w := img.get_width(); var h := img.get_height(); var n := w * h
+	var src := img.get_data()
+	var out := _key_lm(img).get_data()
+	var near := PackedInt32Array(); near.resize(n); near.fill(-1)   # steps from her painted body, up to STOP_RIM
+	var q := PackedInt32Array(); q.resize(n)
+	var head := 0; var tail := 0
+	# her body: bright shapes of STOP_SPARK px or more (a sparkle or a firefly alone is light, not body)
+	var bright := PackedByteArray(); bright.resize(n)
+	for i in n:
+		bright[i] = 1 if maxf(maxf(src[i * 4], src[i * 4 + 1]), src[i * 4 + 2]) > STOP_BODY else 0
+	var seen := PackedByteArray(); seen.resize(n)
+	var cq := PackedInt32Array(); cq.resize(n)
+	for s in n:
+		if bright[s] == 0 or seen[s] == 1:
+			continue
+		var ch := 0; var ct := 0
+		cq[ct] = s; ct += 1; seen[s] = 1
+		while ch < ct:
+			var p := cq[ch]; ch += 1
+			var px := p % w
+			for o in [p - 1 if px > 0 else -1, p + 1 if px < w - 1 else -1, p - w, p + w]:
+				var oo: int = o
+				if oo >= 0 and oo < n and bright[oo] == 1 and seen[oo] == 0:
+					seen[oo] = 1; cq[ct] = oo; ct += 1
+		if ct >= STOP_SPARK:
+			for j in ct:
+				near[cq[j]] = 0; q[tail] = cq[j]; tail += 1
+	while head < tail:
+		var p := q[head]; head += 1
+		if near[p] >= STOP_RIM:
+			continue
+		var px := p % w
+		for o in [p - 1 if px > 0 else -1, p + 1 if px < w - 1 else -1, p - w, p + w]:
+			var oo: int = o
+			if oo >= 0 and oo < n and near[oo] < 0:
+				near[oo] = near[p] + 1; q[tail] = oo; tail += 1
+	var glow := PackedByteArray(); glow.resize(n)   # reached from the clear outside, away from the body
+	head = 0; tail = 0
+	for x in w:
+		for y in [0, h - 1]:
+			var b: int = y * w + x
+			if near[b] < 0 and glow[b] == 0:
+				glow[b] = 1; q[tail] = b; tail += 1
+	for y in h:
+		for x in [0, w - 1]:
+			var b: int = y * w + x
+			if near[b] < 0 and glow[b] == 0:
+				glow[b] = 1; q[tail] = b; tail += 1
+	while head < tail:
+		var p := q[head]; head += 1
+		var px := p % w
+		for o in [p - 1 if px > 0 else -1, p + 1 if px < w - 1 else -1, p - w, p + w]:
+			var oo: int = o
+			if oo >= 0 and oo < n and near[oo] < 0 and glow[oo] == 0:
+				glow[oo] = 1; q[tail] = oo; tail += 1
+	for i in n:
+		if glow[i] == 0:
+			continue
+		var r := float(src[i * 4]); var g := float(src[i * 4 + 1]); var b := float(src[i * 4 + 2])
+		var m := maxf(maxf(r, g), b)
+		var a := clampf((m - STOP_GLOW_LO) / STOP_GLOW_SPAN, 0.0, 1.0)
+		if a <= 0.0:
+			out[i * 4 + 3] = 0
+			continue
+		var k := 1.0 / maxf(a, m / 255.0)
+		out[i * 4] = int(clampf(r * k, 0.0, 255.0)); out[i * 4 + 1] = int(clampf(g * k, 0.0, 255.0)); out[i * 4 + 2] = int(clampf(b * k, 0.0, 255.0))
+		out[i * 4 + 3] = int(round(a * 255.0))
+	return Image.create_from_data(w, h, false, Image.FORMAT_RGBA8, out)
+
+# the walls between the pieces of each row (see _cut_sheet): pieces whose middles lie within ROW_TOL of each other
+# share a row; the row's band runs half way to the rows above and below; between two neighbours, in the middle half
+# of the space between their middles, the column of cells with the least light becomes a wall (no lit, no grown cell)
+const ROW_TOL := 200.0
+func _walls(d: PackedByteArray, w: int, h: int, gw: int, gh: int, at: Dictionary, lit: PackedByteArray, grown: PackedByteArray) -> void:
+	var rows: Array = []   # [y, [x, ...]]
+	for k in at:
+		var p: Vector2 = at[k]
+		var put := false
+		for row in rows:
+			if absf(float(row[0]) - p.y) < ROW_TOL:
+				row[1].append(p.x)
+				put = true
+				break
+		if not put:
+			rows.append([p.y, [p.x]])
+	rows.sort_custom(func(a: Array, b: Array) -> bool: return float(a[0]) < float(b[0]))
+	for ri in rows.size():
+		var y0 := 0 if ri == 0 else int((float(rows[ri - 1][0]) + float(rows[ri][0])) * 0.5)
+		var y1 := h if ri == rows.size() - 1 else int((float(rows[ri][0]) + float(rows[ri + 1][0])) * 0.5)
+		var xs: Array = rows[ri][1]
+		xs.sort()
+		for k in xs.size() - 1:
+			var a := float(xs[k])
+			var b := float(xs[k + 1])
+			var best := -1
+			var low := INF
+			for gx in range(int((a + (b - a) * 0.25) / CELL), int((b - (b - a) * 0.25) / CELL) + 1):
+				var s := 0.0
+				for y in range(y0, y1, 2):
+					for x in range(gx * CELL, mini(gx * CELL + CELL, w), 2):
+						var i := (y * w + x) * 4
+						s += maxf(maxf(d[i], d[i + 1]), d[i + 2])
+				if s < low:
+					low = s
+					best = gx
+			for gy in range(y0 / CELL, mini(ceili(float(y1) / CELL), gh)):
+				lit[gy * gw + best] = 0
+				grown[gy * gw + best] = 0

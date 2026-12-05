@@ -53,19 +53,27 @@ const HEDGE_MAX := 26         # ... of them lining the trails
 const HEDGE_STEP := 50.0      # a hedge piece may stand every this far along a trail
 const HEDGE_P := 0.9          # ... with this chance
 
-# a stop's kind -> her landmark, in order of choice (the first painted one is drawn; none = a stand-in)
+# a stop's kind -> her landmark, in order of choice (the first painted one is drawn; none = a stand-in).
+# HER STOP SET first (2026-12-05, art_src/exp1_kit/exp1_stops.png -> route/exp1/stop_<name>.png, tools/cut_exp1_kit.gd):
+# one piece a kind, read by SHAPE first, glyph second, colour third. An ENRAGED PACK is a fight, so it keeps the
+# fight's mound (its shape says "bug nest") with its red glow and dark trail; the violet spire stays the elite's own.
 const LM_OF := {
 	"start": ["drop"],
-	"fight": ["nest"],
-	"rage": ["elite"],
-	"elite": ["elite"],
-	"champ": ["elite"],
-	"boss": ["boss", "nest"],
-	"supply": ["salvage"],
-	"rest": ["camp"],
-	"works": ["trader"],
-	"card": ["mystery"],
+	"fight": ["stop_fight", "nest"],
+	"rage": ["stop_fight", "elite"],
+	"elite": ["stop_elite", "elite"],
+	"champ": ["stop_champ", "elite"],
+	"boss": ["stop_gate", "boss", "nest"],
+	"supply": ["stop_cache", "salvage"],
+	"rest": ["stop_heal", "camp"],
+	"works": ["stop_works", "trader"],
+	"card": ["stop_signal", "mystery"],
 }
+const STOPS := ["fight", "elite", "champ", "cache", "heal", "works", "signal", "gate"]
+# her stop pieces are of every shape (a low mound, a tall spire, a thin pylon): each is drawn so its box holds about
+# the area of an old landmark (LM_ASPECT high for its width), times its own dial below
+const LM_ASPECT := 0.82
+const STOP_K := {"stop_signal": 0.78, "stop_elite": 1.06, "stop_champ": 1.12, "stop_gate": 1.1}
 # the kind of way a trail is, by the stop it leads into: the same language on every planet
 static func way_kind(kind: String, rage: bool) -> String:
 	if kind == "elite" or kind == "champ" or kind == "boss" or (kind == "fight" and rage):
@@ -99,6 +107,10 @@ static func for_run(run: Dictionary) -> ExpLand:
 		var p := DIR + "lm_%s.png" % n
 		if ResourceLoader.exists(p):
 			l.tex[n] = load(p)
+	for n in STOPS:
+		var p := DIR + "stop_%s.png" % n
+		if ResourceLoader.exists(p):
+			l.tex["stop_" + n] = load(p)
 	for n in FILL:
 		var p := DIR + "fill_%s.png" % n
 		if ResourceLoader.exists(p):
@@ -119,9 +131,20 @@ func landmark(kind: String) -> Texture2D:
 			return tex[n]
 	return null
 
+# how wide a stop's landmark is drawn, as a share of the stop's width (run_map _ld_lw): 1 for her old landmarks
+# (all about as high as LM_ASPECT); a piece of her stop set by its shape, so a tall one is narrower
+func landmark_k(kind: String) -> float:
+	for n in LM_OF.get(kind, []):
+		if tex.has(n):
+			var t: Texture2D = tex[n]
+			if not String(n).begins_with("stop_"):
+				return 1.0
+			return sqrt(LM_ASPECT * float(t.get_width()) / float(t.get_height())) * float(STOP_K.get(n, 1.0))
+	return 1.0
+
 # true when the boss stands in for a missing boss landmark (her bug nest, bigger and lit red)
 func boss_stand_in() -> bool:
-	return not tex.has("boss")
+	return not tex.has("boss") and not tex.has("stop_gate")
 
 func stop(r: int, i: int) -> Vector2:
 	if pos.is_empty():
