@@ -2912,6 +2912,7 @@ func _spawn_formation(half: float = 0.0) -> void:   # half: -1 = the left half o
 		return
 	var most: int = 3 if stage <= 5 else (4 if stage <= 10 else (5 if stage <= 20 else (6 if stage <= 40 else 7)))
 	most = maxi(most, roundi(StageData.group_size(stage) * _crowd(CROWD_PACE)))
+	most = _heat_room(most)
 	var n := 0
 	var i := 0
 	while i < wave_queue.size() and n < most:   # the same kind, pulled from wherever it waits in the wave
@@ -2970,7 +2971,13 @@ func _spawn_step(delta: float) -> void:
 		return
 	wave_spawn_t -= delta
 	if wave_spawn_t <= 0.0:
-		wave_spawn_t = (StageData.spawn_gap(stage) / (_crowd(CROWD_PACE) * _heat_n())) if enemies.size() < roundi(_crowd(float(CROWD_CAP)) * _heat_n()) else 2.4
+		if heat > 0 and enemies.size() >= _field_top():   # HEAT: a full sky waits (the frame-rate ceiling, below)
+			wave_spawn_t = 0.5
+			return
+		var cap: int = roundi(_crowd(float(CROWD_CAP)) * _heat_n())
+		if heat > 0:
+			cap = mini(cap, _field_top())
+		wave_spawn_t = (StageData.spawn_gap(stage) / (_crowd(CROWD_PACE) * _heat_n())) if enemies.size() < cap else 2.4
 		if FORMATIONS and stage >= 2 and not _is_boss_id(String(wave_queue[0])) and String(wave_queue[0]) != "crate":
 			# from planet 2 two formations come at once, one on each side: you cannot cover both from one spot
 			var two: bool = stage >= 11 and wave_queue.size() > 6
@@ -2981,7 +2988,7 @@ func _spawn_step(delta: float) -> void:
 				wave_spawn_t *= 1.4
 			return
 		# arrive in small groups so the sky fills (one at a time in stage 1)
-		var n: int = mini(roundi(StageData.group_size(stage) * _crowd(CROWD_PACE)), wave_queue.size())
+		var n: int = mini(_heat_room(roundi(StageData.group_size(stage) * _crowd(CROWD_PACE))), wave_queue.size())
 		for i in n:
 			var id: String = wave_queue.pop_front()
 			_spawn(id)
@@ -4811,6 +4818,7 @@ func _hurt_pilot(amount: float = GOO_DMG) -> bool:
 		_fx_add("impact", soldier_pos + Vector2(rng.randf_range(-26.0, 26.0), rng.randf_range(-10.0, 10.0)), 30.0, 0.3, rng.randf() * TAU, 1.6, Shots.colours(_shot_key)[1])
 		return false
 	if _hc_evade > 0.0 and rng.randf() < _hc_evade:   # Evasive (a hero chip): this one misses him
+		_hc_evaded = true   # (a caller that touches him every frame, an escort's dive, reads this so the miss stands: no re-roll next frame)
 		return false
 	if _support_blocks():   # the Guard drone takes this one
 		return false
@@ -13747,12 +13755,16 @@ func _escort_step(e: Dictionary, delta: float) -> void:
 				mis_on = _mis_step(e, delta)
 			else:
 				e.pos += Vector2(e.dive_v) * delta
-			if Vector2(e.pos).distance_to(soldier_pos) < float(e.r) + 14.0 and _hurt_pilot(GOO_DMG * ESCORT_HIT):
-				e["esc_hit"] = true   # it bursts on him (_update_enemies drops it, nothing to collect)
-				esc_hits += 1
-				_burst(e.pos, 22.0, Color(1.0, 0.55, 0.3), 12)
-				shake = maxf(shake, 0.35)
-				return
+			if not e.has("esc_miss") and Vector2(e.pos).distance_to(soldier_pos) < float(e.r) + 14.0:
+				_hc_evaded = false
+				if _hurt_pilot(GOO_DMG * ESCORT_HIT):
+					e["esc_hit"] = true   # it bursts on him (_update_enemies drops it, nothing to collect)
+					esc_hits += 1
+					_burst(e.pos, 22.0, Color(1.0, 0.55, 0.3), 12)
+					shake = maxf(shake, 0.35)
+					return
+				if _hc_evaded:
+					e["esc_miss"] = true   # Evasive made this dive miss: it flies through him (one roll a dive, not one a frame)
 			var tgt: Vector2 = e.target
 			var past: bool = (not mis_on) if e.has("mis") else ((Vector2(e.pos) - tgt).dot(Vector2(e.dive_v)) > 0.0 and Vector2(e.pos).distance_to(tgt) > 40.0)   # (a curve: past its end)
 			if past or e.pos.y > BASE_Y - 30.0 or e.pos.x < 16.0 or e.pos.x > FIELD_W - 16.0:
@@ -13761,6 +13773,7 @@ func _escort_step(e: Dictionary, delta: float) -> void:
 				e.erase("target")
 				e.erase("sting")
 				e.erase("aimed")
+				e.erase("esc_miss")
 				for k in ["mis", "mi", "mdir", "mhold", "mv"]:
 					e.erase(k)
 		_:
@@ -16189,7 +16202,7 @@ func _lesson_step(delta: float) -> float:
 				for e in enemies:
 					if float(e.pos.y) > 90.0 and not _is_boss(e) and e.type != "crate":
 						up += 1
-				if _ult_t <= 0.0 and up >= LESSON_RETEACH_BUGS:
+				if _ult_t <= 0.0 and up >= LESSON_RETEACH_BUGS and not auto_on:   # (not while AUTO plays: nobody is there to tap, overnight review 2026-12-05)
 					_lesson = 3
 					_lesson_t = 0.0
 					Sfx.play("unlock")
@@ -16214,6 +16227,8 @@ func _lesson_step(delta: float) -> float:
 			if _ult_t > 0.0:   # it was fired (by the tap, or by AUTO)
 				_lesson = 4
 				_write_save({"core_taught": true})
+				return delta
+			if auto_on:   # AUTO switched on while the world waited: the world runs on (AUTO counts its tap in real time; the hand still points)
 				return delta
 			return delta * LESSON_SLOW
 	return delta
@@ -16306,6 +16321,7 @@ var _hc_last := Vector2.ZERO
 var _hc_low := 0.0           # Last Line: bugs in the lower third of the sky
 var _hc_boss := 0.0          # Boss Breaker
 var _hc_evade := 0.0         # Evasive: this share of enemy hits miss
+var _hc_evaded := false      # set by _hurt_pilot when Evasive made the last hit miss (the escort dive reads it)
 var _hc_long := 1.0          # Long Burst: his ability runs this much longer
 var _hc_first := 1.0         # Head Start: the first card pick's gem XP
 var _hc_tap := 0             # Double Tap: an extra shot every Nth volley (0 = none)
@@ -16404,6 +16420,18 @@ func _heat_load(d: Dictionary) -> void:
 
 func _heat_n() -> float:
 	return Heat.count(heat)
+
+# HEAT's FRAME-RATE CEILING (overnight review 2026-12-05): Heat reads the crowd at its like stage (up to about 70) and
+# then multiplies the count, the pace AND the field cap by Heat.count again, so Heat 10 let about 130 bugs on at once
+# against about 68 on stage 60. The sky of a Heat fight now holds no more than the plain campaign's fullest sky (stage
+# 60's field cap): the extra bugs still come, they wait their turn. Plain fights are untouched (no balance change).
+func _field_top() -> int:
+	return roundi(lerpf(1.0, float(CROWD_CAP), _crowd_k(60.0)))
+
+func _heat_room(n: int) -> int:   # a group to spawn, cut to the room left under the ceiling (Heat fights only)
+	if heat <= 0:
+		return n
+	return clampi(_field_top() - enemies.size(), 1, maxi(n, 1))
 
 func _heat_crowd_stage() -> float:
 	return Heat.like_stage(stage, heat, _heat_top)
