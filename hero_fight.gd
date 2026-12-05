@@ -215,6 +215,41 @@ const SETS := {
 			{"p": "wing_r", "at": Vector2(580, 497), "pv": Vector2(0.08, 0.3), "layer": "top", "kind": "wing", "side": 1.0, "amt": 0.8, "rot": -0.1},
 		],
 	},
+	# WAVE 1 (2026-12-05, REVIEW-cinder-tusk-fight.md), each on his own whole picture, checked with tools/dev/fight_fit.gd.
+	# Cinder: the black salamander; two thrusters under his pack, the mortar held up in his raised right hand (in_hand:
+	# a heavy weapon NOT on the shoulder), the long tail sweeping out under his left boot and swinging behind a move.
+	"cinder": {
+		"origin": Vector2(505, 450), "len": 738.0,
+		"body":    {"at": Vector2(500, 508), "pv": Vector2(0.476, 0.403)},
+		"helmet":  {"at": Vector2(508, 305), "pv": Vector2(0.5, 0.5)},
+		"flipper": {"at": Vector2(411, 498), "pv": Vector2(0.935, 0.469), "rot": -0.16},
+		"arm":     {"at": Vector2(648, 474), "pv": Vector2(0.315, 0.793), "rot": 0.546, "hand": 0.599, "top_rot": 0.546, "skew": -0.546},
+		"leg_l":   {"at": Vector2(369, 599), "pv": Vector2(0.5, 0.1), "rot": 0.06},
+		"leg_r":   {"at": Vector2(628, 650), "pv": Vector2(0.5, 0.1), "rot": 0.1},
+		"jets":    [Vector2(446, 618), Vector2(558, 616)],
+		"rifle_len": 250.0, "flap": 0.2, "tuck": 0.0, "splay": 0.0, "in_hand": true,
+		"top_grip": {"heavy": 0.72},   # (review 2026-12-05: was 0.85, the mortar stood on his fingertips; now his claw closes over its lower part)
+		"extras": [
+			{"p": "tail", "at": Vector2(428, 587), "pv": Vector2(0.607, 0.031), "layer": "back", "kind": "trail", "amt": 0.6},
+		],
+	},
+	# Tusk: the walrus; two ice thrusters on his vest, the blaster up in his raised right hand, the small tail flipper
+	# between his boots (it sways). Pale blue armour: he takes less of the lift every hero gets, like Tundra.
+	"tusk": {
+		"origin": Vector2(520, 470), "len": 695.0,
+		"body":    {"at": Vector2(518, 525), "pv": Vector2(0.498, 0.483)},
+		"helmet":  {"at": Vector2(523, 348), "pv": Vector2(0.5, 0.5)},
+		"flipper": {"at": Vector2(347, 457), "pv": Vector2(0.789, 0.343), "rot": -0.65},
+		"arm":     {"at": Vector2(705, 555), "pv": Vector2(0.52, 0.922), "rot": 0.374, "hand": 0.8, "top_rot": 0.374, "skew": -0.03},
+		"leg_l":   {"at": Vector2(360, 629), "pv": Vector2(0.5, 0.1)},
+		"leg_r":   {"at": Vector2(619, 639), "pv": Vector2(0.5, 0.1)},
+		"jets":    [Vector2(435, 640), Vector2(600, 645)],
+		"rifle_len": 250.0, "flap": 0.2, "tuck": 0.0, "splay": 0.04, "lift": 0.85,
+		"top_grip": {"sidearm": 0.8},
+		"extras": [
+			{"p": "tail", "at": Vector2(497, 733), "pv": Vector2(0.507, 0.03), "layer": "back", "kind": "trail", "amt": 0.4},
+		],
+	},
 }
 
 # A LOOK'S OWN JOINTS (2026-12-03): a skin whose fight figure Luna painted at another size or pose than his normal
@@ -703,7 +738,7 @@ static func _rifle(s: State, kit: Dictionary, aim: float, kick: float) -> Array:
 	var arm: Dictionary = kit.arm
 	var arm_len := float(arm.hand) * tex(PilotRig.fight_hero, "arm").get_height() * 2.0
 	var hand: Vector2 = arm.at + Vector2(0, -arm_len).rotated(_arm_rot(s, kit, aim)) + Vector2(0, kick * 0.45)
-	if heavy:   # on the shoulder: it rides the pad, the mitten only steadies it
+	if heavy and not bool(kit.get("in_hand", false)):   # on the shoulder: it rides the pad, the mitten only steadies it (in_hand: held up in the raised hand, Cinder's mortar)
 		hand = arm.at + Vector2(26, -74) + Vector2(0, kick * 0.2)
 	var rot := aim * 0.7
 	var at := hand + Vector2(0, kick * (0.8 if heavy else 0.55)).rotated(rot)
@@ -718,7 +753,7 @@ static func _leg(s: State, kit: Dictionary, i: int) -> Transform2D:
 	var reach := maxf(s.trail, 0.0)
 	var casting := sin(clampf(s.cast, 0.0, 1.0) * PI)
 	var paddle := sin(s.t * 2.6 + i * PI) * 0.07 * (1.0 - s.speed)
-	var rot: float = s.leg[i] + paddle - side * float(kit.get("splay", 0.0)) * (1.0 - 0.6 * reach) - side * (0.34 * tuck + 0.3 * casting) + side * 0.05 * reach
+	var rot: float = s.leg[i] + paddle - side * float(kit.get("splay", 0.0)) * (1.0 - 0.6 * reach) - side * (0.34 * tuck + 0.3 * casting) + side * 0.05 * reach + float(p.get("rot", 0.0))   # (rot: a leg painted straight that hangs at a slant on the whole picture)
 	var ln := 1.0 + 0.16 * reach - 0.2 * tuck
 	return _local(p.at + Vector2(0, 14.0 * reach - 6.0 * tuck), rot, Vector2(1.0, ln))
 
@@ -757,18 +792,19 @@ static func draw(c: CanvasItem, s: State, pos: Vector2, height: float, alpha: fl
 		var fl: Dictionary = kit.flipper
 		var amt := float(kit.flap)
 		var stroke := sin(s.flap)
-		var f_rot := amt * (0.1 + 0.2 * s.speed) * stroke - 0.45 * reach - 0.4 * maxf(-s.lean, 0.0) + 0.2 * tuck + 0.85 * casting - (float(kit.get("tuck", 0.7)) if _top() != null else 0.0) * (1.0 - s.speed) * (1.0 - casting)   # tucked back along his side while he hangs still with a rifle under the other arm
+		var f_rot := float(fl.get("rot", 0.0)) + amt * (0.1 + 0.2 * s.speed) * stroke - 0.45 * reach - 0.4 * maxf(-s.lean, 0.0) + 0.2 * tuck + 0.85 * casting - (float(kit.get("tuck", 0.7)) if _top() != null else 0.0) * (1.0 - s.speed) * (1.0 - casting)   # tucked back along his side while he hangs still with a rifle under the other arm
 		var f_len := 1.0 - 0.14 * amt * (0.5 + 0.5 * cos(s.flap)) * (0.4 + 0.6 * s.speed)
 		_put(c, root * _local(fl.at + Vector2(0, s.kick2 * 0.45), f_rot, Vector2(f_len, 1.0)), tex(id, "flipper"), fl.pv, col)
 	# the weapon, then the arm over its grip (a heavy one rides the shoulder, over the body)
 	var rf := _rifle(s, kit, s.aim, s.kick)
-	if cls != "heavy":
+	var shoulder := cls == "heavy" and not bool(kit.get("in_hand", false))
+	if not shoulder:
 		_draw_rifle(c, root, rf, col)
 	_put(c, root * _local(arm.at + Vector2(0, s.kick * 0.45), _arm_rot(s, kit, s.aim) + float(arm.get("skew", 0.0))), tex(id, "arm"), arm.pv, col)   # skew: an arm PAINTED at an angle is turned back by it; his hand is still found with rot / top_rot
 	# the body with his pack, then the helmet: the head turns to the nearest bug, leads into a
 	# lean, and nods back a beat after each shot
 	_put(c, root * _local(kit.body.at, 0.0), tex(id, "body"), kit.body.pv, col)
-	if cls == "heavy":
+	if shoulder:
 		_draw_rifle(c, root, rf, col)
 	_draw_extras(c, s, kit, root, "top", col)
 	var hm: Dictionary = kit.helmet

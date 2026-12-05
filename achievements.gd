@@ -34,7 +34,7 @@ const TABLE := [
 	{"id": "elite_10",        "name": "Elite Wings",        "text": "Clear Elite stage 10.",                            "rule": "elite_stage",   "goal": 10,    "inc": false, "points": 30},
 	# --- heroes
 	{"id": "heroes_3",        "name": "Wingmates",          "text": "Own 3 heroes.",                                    "rule": "heroes_owned",  "goal": 3,     "inc": false, "points": 15},
-	{"id": "heroes_12",       "name": "Full Squadron",      "text": "Own all twelve heroes.",                           "rule": "heroes_owned",  "goal": 12,    "inc": true,  "points": 40},
+	{"id": "heroes_all",      "name": "Full Squadron",      "text": "Own every hero.",                                  "rule": "heroes_all",    "goal": 0,     "inc": false, "points": 40},   # goal 0 = goal(): every hero players can meet (Heroes.pool(), 14 since Cinder and Tusk flew, 2026-12-05)
 	{"id": "hero_legend",     "name": "Living Legend",      "text": "Raise any hero to 5 stars.",                     "rule": "hero_star_max", "goal": 5,     "inc": false, "points": 40},
 	# --- builds made in a fight
 	{"id": "evolutions_25",   "name": "Shape Shifter",      "text": "Take 25 evolutions.",                              "rule": "evolutions",    "goal": 25,    "inc": true,  "points": 20},
@@ -70,6 +70,34 @@ static func total_points() -> int:
 		n += int(a.points)
 	return n
 
+# THE NUMBER AN ACHIEVEMENT ASKS FOR. Its "goal", except "heroes_all" (Full Squadron): every hero a player can meet
+# today, Heroes.pool().size() (the twelve, plus each new hero from the day his fight art lands: 14 since Cinder and
+# Tusk, 2026-12-05). That number grows with every release, so Full Squadron is a plain UNLOCK, not counted in steps
+# (Google fixes the steps once an achievement is live), and once it is earned it stays earned: an id in `already`
+# (told to the store before) is never taken back, so a player who owned 12 of 12 keeps it when hero 13 arrives.
+static func goal(a: Dictionary) -> int:
+	if String(a.get("rule", "")) == "heroes_all":
+		return Heroes.pool().size()
+	return int(a.goal)
+
+# the number a rule compares with goal(), for the rules that read the hero block
+static func value(save: Dictionary, a: Dictionary) -> int:
+	var h := Heroes.read(save)
+	match String(a.get("rule", "")):
+		"heroes_owned":
+			return (h.owned as Array).size()
+		"heroes_all":   # only heroes of the pool count (a hero still behind the release switch is no part of "every hero")
+			var n := 0
+			for id in Heroes.pool():
+				if Heroes.owned(h, String(id)):
+					n += 1
+			return n
+	return 0
+
+# earned: reported before (kept for good), or reached now
+static func earned(save: Dictionary, a: Dictionary, already: Array) -> bool:
+	return already.has(String(a.id)) or value(save, a) >= goal(a)
+
 # ==========================================================================================================
 # STUB (lead): which achievements are earned by this save and not yet told to the store.
 # `already` = the ids told to the store before (keep that list in the save, for example "ach_sent": [...]).
@@ -82,6 +110,7 @@ static func total_points() -> int:
 #   bosses          stats.bosses           (planet bosses)       bosses_any  stats.bosses_any  (mini-bosses too)
 #   stars           the values of save.stars added up            (Progress.stat "stars")
 #   heroes_owned    the size of save.hero.owned
+#   heroes_all      how many heroes of Heroes.pool() are owned, against goal() = the size of the pool (value())
 #   hero_star_max   the highest Heroes.tier(h, id) of the owned heroes, h = Heroes.read(save)  (5 = Legendary;
 #                   it is the saved "tiers" count plus the hero's starting rarity, so do not read "tiers" raw)
 #   bounties        the size of save.bounties.done
@@ -97,7 +126,7 @@ static func total_points() -> int:
 #
 # Reporting (the plugin calls, for the lead):
 #   Android: PlayGamesAchievementsClient  unlock_achievement(PLAY_IDS[id])  /  set_achievement_steps(PLAY_IDS[id], value)
-#   iOS:     GKAchievement  percent_complete = minf(100.0, 100.0 * value / goal)  then  GKAchievement.report_achievement([a], callback)
+#   iOS:     GKAchievement  percent_complete = minf(100.0, 100.0 * value / goal(a))   (goal(a), never the raw "goal": Full Squadron stores 0)  then  GKAchievement.report_achievement([a], callback)
 #   Google keeps achievements earned offline and sends them later (Apple: not confirmed, so keep `already`
 #   honest and try again). Report after a fight ends, not every frame.
 # ==========================================================================================================
