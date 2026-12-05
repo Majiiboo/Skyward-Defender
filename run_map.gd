@@ -352,6 +352,10 @@ func _ladder_row(n: int, beaten: bool) -> PanelContainer:
 	h.add_child(nm)
 	if beaten:
 		h.add_child(UIKit.label("Beaten", 12, Color(0.45, 0.95, 0.68)))
+	else:   # one still ahead: the level it is meant for, so he sees what to aim for
+		var rec := Runs.rec_tag(d, n, 14, true)
+		if rec != null:
+			h.add_child(rec)
 	var ic := TextureRect.new()
 	var tick := "res://route/tick.png"
 	ic.texture = (load(tick) if ResourceLoader.exists(tick) else UIKit.ic("ic_free")) if beaten else UIKit.ic("ui_padlock")
@@ -386,6 +390,16 @@ func _ladder_open(n: int) -> PanelContainer:
 	v.add_child(nm)
 	UIKit.fit(nm, 18)
 	v.add_child(UIKit.label("%d stages  ·  %d lives  ·  %d hours" % [Runs.stages_of(n), Runs.LIVES, Runs.ATTEMPT_HOURS], 13, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
+	var rec := Runs.rec_tag(d, n, 16)   # (from expedition 2: the level it is meant for; gold when his meets it, never a block)
+	if rec != null:
+		var rp := PanelContainer.new()
+		rp.name = "RecPill"
+		var rc: Color = UIKit.GOLD if Runs.rec_met(d, n) else UIKit.RED
+		rp.add_theme_stylebox_override("panel", UIKit.pill(Color(rc.r * 0.18, rc.g * 0.16, rc.b * 0.16, 0.9), 15, Vector2(14, 4)))
+		rp.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		rp.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		rp.add_child(rec)
+		v.add_child(rp)
 	var prize := Runs.prize(n)
 	var row := HFlowContainer.new()   # (two lines when it is long: the hero parts made it eight chips, 2026-12-04)
 	row.alignment = FlowContainer.ALIGNMENT_CENTER

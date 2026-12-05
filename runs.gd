@@ -118,6 +118,55 @@ const OPEN_AT := [16, 20, 24, 27, 31, 35, 38, 42, 46, 50, 54, 58]
 static func open_stage(n: int) -> int:
 	return int(OPEN_AT[clampi(n - 1, 0, OPEN_AT.size() - 1)]) if n <= OPEN_AT.size() else int(OPEN_AT[OPEN_AT.size() - 1])
 
+# RECOMMENDED PLAYER LEVEL (Rudy 2026-12-05, SETTLED-2026-12-05.md "Rudy's answers"): NOTHING SCALES TO THE PLAYER.
+# Every expedition keeps its fixed difficulty (DIFF, diff_stage); from expedition 2 on it only SHOWS the player level
+# it is meant for, so he knows what to aim for. He may still try it, and win it, below that: no warning, no block.
+# "Player level" = the pilot level, the number Home's avatar shows as YOUR level (Turrets.pilot_level of pilot_xp).
+# HOW THE TABLE WAS MADE (REVIEW-expedition-reclevel.md): each expedition is tuned against the kit of campaign stage
+# OPEN_AT (REVIEW-expedition-retune.md). tools/dev/economy_check.gd's REGULAR test player (one sitting a day) has this
+# pilot level when he reaches that stage (between his days, read straight), rounded to 5. Three expeditions that
+# kit won only about half the time or less (9, 11, 12) read the level of a few stages later (49, 57, 60), and 10 is
+# put one step above 9. Expedition 1 is the intro: 0 = no recommendation. Past the table: REC_LV_STEP an expedition.
+# Re-derive after the balance pass (the pilot level a stage brings moves with the economy).
+const REC_LV := [0, 25, 30, 35, 50, 55, 60, 70, 85, 90, 105, 115]
+const REC_LV_STEP := 5
+
+static func rec_level(n: int) -> int:
+	if n < 1:
+		return 0
+	if n <= REC_LV.size():
+		return int(REC_LV[n - 1])
+	return int(REC_LV[-1]) + REC_LV_STEP * (n - REC_LV.size())
+
+static func player_level(save: Dictionary) -> int:
+	return Turrets.pilot_level(int(save.get("pilot_xp", 0)))
+
+static func rec_met(save: Dictionary, n: int) -> bool:
+	return player_level(save) >= rec_level(n)
+
+# "Recommended Lv 25": the word quiet, the level in the number font, gold when his level meets it and soft red below.
+# null for an expedition without one (the intro). `short` = the level alone ("Lv 25"), for a locked ladder row: there
+# the level below his reads soft, not red (three red numbers on a calm page read as warnings; capture check 2026-12-05).
+static func rec_tag(save: Dictionary, n: int, size_px: int = 15, short: bool = false) -> HBoxContainer:
+	var lv := rec_level(n)
+	if lv <= 0:
+		return null
+	var col: Color = UIKit.GOLD if rec_met(save, n) else (UIKit.SOFT if short else UIKit.RED)   # (a locked row ahead stays quiet below it)
+	var h := HBoxContainer.new()
+	h.name = "RecLv"
+	h.alignment = BoxContainer.ALIGNMENT_CENTER
+	h.add_theme_constant_override("separation", 5)
+	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if not short:
+		var w := UIKit.label("Recommended", maxi(size_px - 2, 11), UIKit.SOFT)
+		w.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		h.add_child(w)
+	var t := UIKit.title("Lv %d" % lv, size_px, col)
+	t.name = "Lv"
+	t.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	h.add_child(t)
+	return h
+
 static func stage_ok(save: Dictionary) -> bool:
 	return DevTools.on or int(save.get("stage_unlocked", 1)) >= open_stage(open_n(save))
 
