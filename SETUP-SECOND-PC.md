@@ -11,7 +11,7 @@ other computer Claude pulls first. Two computers changing the game at once would
 | 1 | Claude desktop app, signed in | already done | where Claude works |
 | 2 | **Git for Windows** | git-scm.com | gets the game from GitHub; includes Git Bash, which Claude uses |
 | 3 | **Godot 4.7.2** (the "console" Windows build) | godotengine.org, download archive, 4.7.2 stable | runs and builds the game. Unzip it to the Desktop so the file is `Desktop\Godot_v4.7.2-stable_win64_console.exe` (same place as on the laptop) |
-| 4 | **Godot export templates 4.7.2** | in Godot: Editor > Manage Export Templates > Download | needed to make the phone build (APK) |
+| 4 | **Godot export templates 4.7.2** | NOTHING to do: they are in the "For the desktop PC" folder and Claude puts them in place | needed to make the phone build (APK) |
 | 5 | **Java JDK 17** (Temurin 17) | adoptium.net | the Android build needs it |
 | 6 | **Android SDK** (easiest: Android Studio, then let it install the SDK and "platform-tools") | developer.android.com/studio | makes the APK and installs it on the phone (adb) |
 | 7 | **Samsung USB driver** (only if the phone is not seen) | Samsung's developer site | lets the PC talk to the phone |
