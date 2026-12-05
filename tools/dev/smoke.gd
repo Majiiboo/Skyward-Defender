@@ -6107,9 +6107,6 @@ func _check_sweep_heroes() -> void:
 	Unlocks._add_seen(ws, WeaponSteps.NEW_CAT, "rook:10")
 	_expect(WeaponSteps.news(ws) == ["rook:15"], "weapon ladder: a row seen is NEW no more")
 
-# HEROES SWEEP, on the real page: the ability hint waits for shards he can spend, LEVEL UP carries its price,
-# holding the Loadout square with no kit in use opens the first kit, the Weapons page's UPGRADE follows the
-# wallet, and the NEW chips come and go on the Weapon tile, the ladder, the Cards square and the card book
 # HOME TIDY (2026-12-05, Luna's dev478 review, Rudy "Yes, tidy it"; REVIEW-home-tidy.md): Home's top from six rows to
 # four. NEXT is a quiet sub-line under the big stage name (one block); "Rook is ready to ASCEND" left Home: the Heroes
 # button of the bar wears the gold up-arrow badge (not the red dot) and so does the ready hero's face in the roster.
@@ -6191,11 +6188,29 @@ func _check_home_tidy() -> void:
 	var fs: Control = faces.get(String(Heroes.ROSTER["sparks"].name), null)
 	var fr: Control = faces.get(String(Heroes.ROSTER["rook"].name), null)
 	_expect(fs != null and fs.get_node_or_null("AscendBadge") != null and fr != null and fr.get_node_or_null("AscendBadge") == null, "home tidy: the roster face of the hero who can ascend wears the badge (and only his)")
+	# (review 2026-12-05) he ASCENDS on this very page: the row is not rebuilt (_paint_roster's quick path), yet his
+	# badge must go; and a hero brought to his cap on the page lights it without a rebuild
+	gp._tap_hero("sparks")
+	await process_frame
+	gp._on_evolve()
+	await process_frame
+	_expect(Heroes.tier(Heroes.read(Progress.read()), "sparks") > Heroes.tier(Heroes.read(other), "sparks") and is_instance_valid(fs) and fs.get_node_or_null("AscendBadge") == null, "home tidy: after the ASCEND on the Heroes page his face loses the badge")
+	var lit: Dictionary = Progress.read()
+	lit.hero.levels["rook"] = Heroes.level_cap(Heroes.read(lit), "rook")
+	lit.hero.shards["rook"] = 999
+	lit["coins"] = 50000
+	Progress.write(lit)
+	gp.hero = Heroes.read(lit)
+	gp._paint_roster()
+	_expect(is_instance_valid(fr) and fr.get_node_or_null("AscendBadge") != null, "home tidy: a hero who becomes ready while the page is open lights the badge on the quick repaint")
 	gp.queue_free()
 	await process_frame
 	Progress.write(keep)
 	DevTools.on = dev0
 
+# HEROES SWEEP, on the real page: the ability hint waits for shards he can spend, LEVEL UP carries its price,
+# holding the Loadout square with no kit in use opens the first kit, the Weapons page's UPGRADE follows the
+# wallet, and the NEW chips come and go on the Weapon tile, the ladder, the Cards square and the card book
 func _check_heroes_page() -> void:
 	var keep := Progress.read()
 	var cls := Arsenal.first("rook")

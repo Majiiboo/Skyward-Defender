@@ -2214,6 +2214,9 @@ func _paint_roster() -> void:
 			# the red "he can join" dot and the Spotlight tag follow the save too (a hero unlocked on the page
 			# loses his dot; shards that complete one while the page is open light it)
 			UIKit.dot(b, not Heroes.owned(hero, fid) and Heroes.can_afford(rd, fid))
+			# (review 2026-12-05) the ascend badge follows the save too: it stayed on his face after the ASCEND on this
+			# page, and a level that brought a hero to his cap with all in hand never lit it until the page was rebuilt
+			UIKit.ascend_badge(b, (hero.owned as Array).has(fid) and Heroes.ascend_ready(rd, hero, fid), 16.0, Vector2(0, 0))
 			_tag(b, "Spotlight", "Spotlight", Spotlight.COL, Spotlight.on(rd, fid), true)
 		return
 	for c in _roster_row.get_children():
