@@ -44,3 +44,17 @@ Status per item: FIX = being fixed now; PICK = waits for Rudy's choice; IDEA = b
   nodes chained, the next fight pulsing; the rover the brightest thing (rim light, shadow), enemies darker outline.
 - Forge: materials-only crafting yes; spread materials by source (campaign, Expedition, Horde/Boss Rush, crates);
   rename Merge to "Refine" and show its one ladder (Alloy -> Cells -> Void Core); new materials craft directly.
+
+## Rudy's answers (5 Dec, afternoon) and what was done for dev475
+- 3 Patrol: yes. COLLECT is free any time (no count); "Fill now" pays a full store for 5 Fuel, then 10, twice a day.
+  The free day still pays at most the old best day (REVIEW-pn5b-patrol.md; fills are ~1.6x a stage's coins per Fuel:
+  balance pass).
+- 8 Themes -> "Sets" (one word in Base.SET_WORD, easy to change to "Building Sets" later).
+- 9 Core tab removed; its Core Pulse is one row on Loadout (REVIEW-pn5b-base.md).
+- 15 Supply crates every fifth wave (was third). Healing less only if they stay common: balance pass.
+- 4 Power cards: the loadout deck is still a brainstorm (Rudy's to continue).
+- 5 Home background: Rudy loves Luna's mock-up; plan in IDEAS-EXPEDITION-BEACON.md section 3, waits for his yes.
+- 2 What's New: red dot on the menu button and on the What's New row inside (checked: already so in dev474).
+- 14 Thornwing: gap narrower (124 -> 96) and the wall is Luna's art now (band + curled tips).
+- 13 Expedition and 6 Beacon: Rudy's clearer pictures talked over with Luna: IDEAS-EXPEDITION-BEACON.md.
+- New: more target marks at once on later planets; Expedition 1 felt easy (BALANCE-PASS-PLAN.md section 10).
