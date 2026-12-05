@@ -885,6 +885,52 @@ static func dot(b: Control, on: bool) -> void:
 	d.visible = b.get_node_or_null("NewChip") == null   # under a NEW chip until it goes (pin_new / unpin_new)
 	b.add_child(d)
 
+# READY TO ASCEND (Home tidy, 2026-12-05; Luna's dev478 review): a gold disc with a dark up-arrow and a soft gold
+# glow that breathes, in the corner of a button. Not the red dot (that says "something to claim"): this one says "a
+# hero can go up a star". It sits where the red dot would, a little bigger; a red dot on the same button is hidden
+# while it shows (the badge is the stronger call; dot() keeps working underneath). `px` = the disc's diameter.
+static func ascend_badge(b: Control, on: bool, px: float = 18.0, inset: Vector2 = Vector2(3, 1)) -> void:
+	if b == null or not is_instance_valid(b):
+		return
+	var old := b.get_node_or_null("AscendBadge")
+	var red := b.get_node_or_null("Dot") as CanvasItem
+	if not on:
+		if old:
+			b.remove_child(old)
+			old.queue_free()
+		if red != null:
+			red.visible = b.get_node_or_null("NewChip") == null
+		return
+	if red != null:
+		red.visible = false
+	if old:
+		return
+	var d := Control.new()
+	d.name = "AscendBadge"
+	d.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var full := px + 10.0   # room for the glow round the disc
+	d.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	d.offset_left = -full - inset.x + 5.0
+	d.offset_right = -inset.x + 5.0
+	d.offset_top = inset.y - 5.0
+	d.offset_bottom = inset.y - 5.0 + full
+	d.draw.connect(func():
+		var c := d.size * 0.5
+		var r := px * 0.5
+		var g := 0.6
+		d.draw_circle(c, r + 5.0, Color(GOLD, 0.10 + 0.16 * g))   # the glow: two soft rings
+		d.draw_circle(c, r + 2.5, Color(GOLD, 0.22 + 0.22 * g))
+		d.draw_circle(c, r, GOLD)
+		d.draw_arc(c, r - 0.5, 0.0, TAU, 32, Color(INK, 0.9), 1.2, true)   # a dark rim so it reads on gold art too
+		var w := r * 0.52
+		var arrow := PackedVector2Array([c + Vector2(-w, w * 0.25), c + Vector2(0, -w * 0.75), c + Vector2(w, w * 0.25)])
+		d.draw_polyline(arrow, INK, maxf(px * 0.13, 2.0), true)
+		d.draw_line(c + Vector2(0, -w * 0.55), c + Vector2(0, w * 0.95), INK, maxf(px * 0.13, 2.0), true))
+	b.add_child(d)
+	# it breathes: the house "this is ready, tap it" swell (breathe: one looping tween on the badge, so it dies with
+	# it; none in battery saver or headless). No new tween here: the motion lint holds UIKit to the Motion helpers.
+	breathe(d, 1.14)
+
 # dots on a tabs() row: flags[i] true = the i-th tab has something to claim
 static func tab_dots(row: HBoxContainer, flags: Array) -> void:
 	# flags are indexed like `names` in tabs(); hidden tabs (Unlocks) are skipped by the map
@@ -2234,6 +2280,34 @@ static func next_card(info: Dictionary) -> Control:
 	l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	h.add_child(l)
 	return p
+
+# the same "next unlock" as a QUIET sub-line, no pill (Home tidy, 2026-12-05: it sits under Home's big stage name, in
+# the same block, instead of a banner row of its own): a small picture, "Next" in cyan, the rest in soft grey
+static func next_line(info: Dictionary) -> Control:
+	if info.is_empty():
+		return null
+	var h := HBoxContainer.new()
+	h.name = "NextUp"
+	h.add_theme_constant_override("separation", 6)
+	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var tex: Texture2D = info.get("pic", null)
+	if tex != null:
+		var tr := TextureRect.new()
+		tr.texture = tex
+		tr.custom_minimum_size = Vector2(16, 16)
+		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		tr.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		tr.modulate = Color(0.75, 0.82, 0.95, 0.85)
+		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		h.add_child(tr)
+	var nx := title("Next", 12, Color(CYAN, 0.85))
+	nx.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	h.add_child(nx)
+	var l := label("%s  ·  %s" % [String(info.get("name", "")), String(info.get("when", ""))], 12, SOFT)
+	l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	h.add_child(l)
+	return h
 
 # the empty state: a picture (the commander when none is given) and ONE short line
 static func empty_state(text: String, pic: Texture2D = null) -> VBoxContainer:

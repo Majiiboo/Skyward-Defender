@@ -2318,6 +2318,7 @@ func _paint_roster_clean() -> void:
 		row.add_child(b)
 		_roster_faces.append(b)
 		UIKit.dot(b, not Heroes.owned(hero, id) and Heroes.can_afford(nd, id))   # enough shards: he can join
+		UIKit.ascend_badge(b, (hero.owned as Array).has(id) and Heroes.ascend_ready(nd, hero, id), 16.0, Vector2(0, 0))   # READY TO ASCEND: the gold up-arrow, as on the Heroes button (Home tidy 2026-12-05)
 		if _new_heroes.has(id):   # a hero who has just joined: NEW until he is tapped (Unlocks.news, "hero")
 			_pin_new(b, Vector2(-14, -2))
 		_tag(b, "Spotlight", "Spotlight", Spotlight.COL, Spotlight.on(nd, id), true)   # THE WEEKLY SPOTLIGHT (LONGEVITY-MAP.md 4c)

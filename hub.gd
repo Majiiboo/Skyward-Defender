@@ -776,7 +776,18 @@ func _build_home_clean() -> void:
 	for st in ["normal", "hover", "pressed", "focus"]:
 		_stage_btn.add_theme_stylebox_override(st, StyleBoxEmpty.new())
 	_stage_btn.pressed.connect(func(): _smooth_change_scene("res://stage_map.tscn"))   # the stage trail (the Campaign later)
-	sb.add_child(_stage_btn)
+	# THE NAME BLOCK (Home tidy, 2026-12-05): the big stage name with the NEXT unlock as a small quiet line under it,
+	# one block (it used to be a banner row of its own under the goal line: six rows over an empty middle)
+	var name_box := VBoxContainer.new()
+	name_box.name = "NameBlock"
+	name_box.add_theme_constant_override("separation", -4)
+	name_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	name_box.add_child(_stage_btn)
+	_next_slot = VBoxContainer.new()   # ONE quiet "Next" line: the very next unlock (Unlocks.next_up, UIKit.next_line), painted with the goal
+	_next_slot.name = "NextSlot"
+	_next_slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	name_box.add_child(_next_slot)
+	sb.add_child(name_box)
 	# what this stage throws at you: up to five small portraits, a tap opens "This stage"
 	_intel_btn = Button.new()
 	_intel_btn.name = "IntelButton"
@@ -827,13 +838,9 @@ func _build_home_clean() -> void:
 	for c in ["font_color", "font_hover_color", "font_pressed_color"]:
 		_goal_btn.add_theme_color_override(c, UIKit.TEXT)
 	_goal_btn.pressed.connect(_on_goal)
-	UIKit.tap_tall(_goal_btn, 44.0, 31.0)   # "Rook is ready to ASCEND": a 44 px finger area, the pill drawn as before (size check 2026-12-03)
+	UIKit.tap_tall(_goal_btn, 44.0, 31.0)   # "Level up Rook": a 44 px finger area, the pill drawn as before (size check 2026-12-03)
 	UIKit.press_fx(_goal_btn)
 	sb.add_child(_goal_btn)
-	_next_slot = VBoxContainer.new()   # ONE "Next" card: the very next unlock (Unlocks.next_up), painted with the goal
-	_next_slot.name = "NextSlot"
-	_next_slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	sb.add_child(_next_slot)
 
 	# the side column, top right: Chest, Patrol, then the rail buttons (Starter, Daily, Gifts)
 	var col := VBoxContainer.new()
@@ -1600,16 +1607,26 @@ func _paint_goal(s: Dictionary) -> void:
 		Spotlight.goal_shown(sd)
 		Progress.write(sd)
 	_goal_btn.text = String(_goal.get("text", "")) + "   ›"
-	_goal_btn.visible = not _goal.is_empty()
-	# NEXT UP (2026-12-02): the very next unlock, unless the goal line already names that stage
+	# ASCEND LEFT HOME (2026-12-05, Luna's dev478 review, Rudy "Yes, tidy it"): "Rook is ready to ASCEND" is no line
+	# here any more; the Heroes button of the bar and his face in the roster wear the gold up-arrow badge (_refresh_dots,
+	# UIKit.ascend_badge). No other goal takes the line meanwhile: the top stays four rows.
+	_goal_btn.visible = not _goal.is_empty() and not bool(_goal.get("ascend", false))
+	# NEXT UP (2026-12-02): the very next unlock, unless the goal line already names that stage; since 2026-12-05 a
+	# quiet sub-line under the stage name (UIKit.next_line), no banner. Painted again only when it changes (2-s tick).
 	if _next_slot != null and is_instance_valid(_next_slot):
-		for c in _next_slot.get_children():
-			c.queue_free()
 		var nu := Unlocks.next_up(s)
-		if not nu.is_empty() and int(_goal.get("stage", -1)) != int(nu.stage):
-			var card := UIKit.next_card(nu)
-			if card != null:
-				_next_slot.add_child(card)
+		if not nu.is_empty() and int(_goal.get("stage", -1)) == int(nu.stage) and _goal_btn.visible:
+			nu = {}
+		var key := "" if nu.is_empty() else "%s|%s" % [String(nu.get("name", "")), String(nu.get("when", ""))]
+		if key != String(_next_slot.get_meta("key", "-")):
+			_next_slot.set_meta("key", key)
+			for c in _next_slot.get_children():
+				_next_slot.remove_child(c)
+				c.queue_free()
+			var line := UIKit.next_line(nu)
+			if line != null:
+				_next_slot.add_child(line)
+		_next_slot.visible = _next_slot.get_child_count() > 0
 
 # Campaign PLAY: the fight is this stage, never a mode request left in the save (Promotion.clear_ask)
 func _clear_ask() -> void:
@@ -2307,13 +2324,21 @@ static func home_marks(s: Dictionary, at: Dictionary = {}) -> Dictionary:
 		"ResearchButton": Research.wants(s), "ChestButton": STORE.free_pod(s), "MenuButton": WhatsNew.due(s),
 		"BeaconButton": BeaconPage.can_open(s)}   # (a beacon held: the Recruit Beacon on Home)
 
+# READY TO ASCEND (Home tidy, 2026-12-05): an owned hero can go up a star now. The Heroes button of the bar wears the
+# gold up-arrow badge (UIKit.ascend_badge) in place of its red dot; the Heroes page opens on the hero on duty, and the
+# roster face of whoever is ready wears the same badge (gear.gd _paint_roster_clean).
+static func ascend_mark(s: Dictionary) -> bool:
+	return Heroes.ascend_hero(s) != ""
+
 func _refresh_dots(s: Dictionary) -> void:
 	_paint_weak(s)
 	_paint_goal(s)
 	var at := Progress.attention(s)
 	var want := home_marks(s, at)
+	var asc := ascend_mark(s)
 	for nav in ["NavQuests", "NavStore", "NavGear", "NavModes"]:
-		UIKit.dot(_nav_btn(nav), bool(want[nav]))
+		UIKit.dot(_nav_btn(nav), bool(want[nav]) and not (nav == "NavGear" and asc))
+	UIKit.ascend_badge(_nav_btn("NavGear"), asc, 18.0, Vector2(3, 3))   # a hero can ascend: the gold up-arrow on Heroes (Home tidy 2026-12-05)
 	for id in want:
 		if _dot_btns.has(id) and is_instance_valid(_dot_btns[id]):
 			UIKit.dot(_dot_btns[id], want[id])

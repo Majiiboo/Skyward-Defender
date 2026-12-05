@@ -117,6 +117,7 @@ func _initialize() -> void:
 	_check_motion_core()
 	await _check_forge_guide()   # (it waits two frames for the Forge page to build itself)
 	await _check_home_sweep()    # (after it: Home is built on a test save and needs a few frames)
+	await _check_home_tidy()     # (Home and the Heroes page on an ascend-ready save: waits for both to build)
 	await _check_heroes_page()   # (the Heroes page itself: it waits for the page to build too)
 	await _check_store_page()    # (it too waits for the Store page to build itself)
 	await _check_beacon_platform()   # (the Beacon Platform, Home's beacon, the Store link, Recruit: waits for the pages too)
@@ -6109,6 +6110,92 @@ func _check_sweep_heroes() -> void:
 # HEROES SWEEP, on the real page: the ability hint waits for shards he can spend, LEVEL UP carries its price,
 # holding the Loadout square with no kit in use opens the first kit, the Weapons page's UPGRADE follows the
 # wallet, and the NEW chips come and go on the Weapon tile, the ladder, the Cards square and the card book
+# HOME TIDY (2026-12-05, Luna's dev478 review, Rudy "Yes, tidy it"; REVIEW-home-tidy.md): Home's top from six rows to
+# four. NEXT is a quiet sub-line under the big stage name (one block); "Rook is ready to ASCEND" left Home: the Heroes
+# button of the bar wears the gold up-arrow badge (not the red dot) and so does the ready hero's face in the roster.
+func _check_home_tidy() -> void:
+	var dev0: bool = DevTools.on
+	DevTools.on = false
+	var hub_s: GDScript = load("res://hub.gd")
+	var nofree := {"chest_u": 9999999999, "chest_e": 9999999999, "pack_daily": 9999999999, "pack_weekly": 9999999999, "pack_monthly": 9999999999}
+	var ess := {}
+	for k in ["ess_ion", "ess_frost", "ess_nightmare", "ess_scavenger", "ess_solar", "ess_void"]:
+		ess[k] = 99
+	var rs := {"hints_on": false, "stage_unlocked": 27, "selected_stage": 26, "coins": 50000, "crystals": 0, "pilot_xp": 999999, "store_free": nofree,
+		"energy": Energy.MAX, "energy_t": Time.get_unix_time_from_system(), "materials": ess,
+		"hero": {"selected": "rook", "owned": ["rook", "sparks"], "levels": {"rook": 20, "sparks": 5}, "tiers": {"rook": 2}, "shards": {"rook": 40}}}
+	# 1. the rules: who is ready, the goal carries "ascend", the bar mark follows it
+	_expect(Heroes.ascend_hero(rs) == "rook" and bool(hub_s.ascend_mark(rs)), "home tidy: Rook at his cap with all in hand is ready to ascend")
+	_expect(bool(Goals.next(rs).get("ascend", false)), "home tidy: the ascend goal is marked so Home leaves it off (%s)" % Goals.next(rs).get("text", ""))
+	var short: Dictionary = rs.duplicate(true)
+	short.hero.shards["rook"] = 0
+	_expect(Heroes.ascend_hero(short) == "" and not bool(hub_s.ascend_mark(short)), "home tidy: short of shards, no badge")
+	var other: Dictionary = short.duplicate(true)
+	other.hero.levels["sparks"] = Heroes.level_cap(Heroes.read(other), "sparks")
+	other.hero.shards["sparks"] = 999
+	_expect(Heroes.ascend_hero(other) == "sparks", "home tidy: a hero off duty who is ready lights the badge too (%s)" % Heroes.ascend_hero(other))
+	var unowned: Dictionary = short.duplicate(true)
+	unowned.hero.levels["frost"] = 99
+	unowned.hero.shards["frost"] = 999
+	_expect(Heroes.ascend_hero(unowned) == "", "home tidy: a hero you do not own never lights it")
+	# 2. the badge itself: replaces the red dot while it shows, gives it back when it goes
+	var bt := Button.new()
+	root.add_child(bt)
+	UIKit.dot(bt, true)
+	UIKit.ascend_badge(bt, true)
+	_expect(bt.get_node_or_null("AscendBadge") != null and not (bt.get_node("Dot") as CanvasItem).visible, "home tidy: the ascend badge hides the red dot under it")
+	UIKit.ascend_badge(bt, true)
+	_expect(bt.find_children("AscendBadge", "", false, false).size() == 1, "home tidy: one badge, however often it is asked")
+	UIKit.ascend_badge(bt, false)
+	_expect(bt.get_node_or_null("AscendBadge") == null and (bt.get_node("Dot") as CanvasItem).visible, "home tidy: the badge goes and the red dot is back")
+	bt.queue_free()
+	_expect(UIKit.next_line({}) == null and UIKit.next_line({"name": "Crystal World", "when": "after stage 30"}) is HBoxContainer, "home tidy: the quiet Next line")
+	# 3. Home itself
+	var keep := Progress.read()
+	Progress.write(rs)
+	var hub: Control = (load("res://hub.tscn") as PackedScene).instantiate()
+	root.add_child(hub)
+	for i in 4:
+		await process_frame
+	hub._on_energy_changed()
+	var goal: Button = hub._goal_btn
+	_expect(goal != null and not goal.visible, "home tidy: no 'ready to ASCEND' line on Home (%s)" % (goal.text if goal != null else "none"))
+	var nb := hub.find_child("NameBlock", true, false)
+	var ns := hub.find_child("NextSlot", true, false) as Control
+	_expect(nb != null and ns != null and ns.get_parent() == nb and (nb.get_child(0) as Control) == hub._stage_btn, "home tidy: NEXT sits in the stage name's block, under the name")
+	var nu := Unlocks.next_up(Progress.read())
+	_expect(nu.is_empty() or (ns.visible and ns.get_child_count() == 1 and not (ns.get_child(0) is PanelContainer)), "home tidy: the next unlock shows as a quiet line, no pill")
+	var rows := 0
+	for c in (hub.find_child("StageBlock", true, false) as Control).get_children():
+		if c is Control and (c as Control).visible:
+			rows += 1
+	_expect(rows <= 5, "home tidy: the stage line + four rows at most (%d)" % rows)
+	var gb: Button = hub._nav_btn("NavGear")
+	var gdot := gb.get_node_or_null("Dot") as CanvasItem
+	_expect(gb.get_node_or_null("AscendBadge") != null and (gdot == null or not gdot.visible), "home tidy: the Heroes button wears the ascend badge, not the red dot")
+	Progress.write(short)
+	hub._on_energy_changed()
+	_expect(gb.get_node_or_null("AscendBadge") == null, "home tidy: the badge goes once nobody can ascend")
+	hub.queue_free()
+	await process_frame
+	# 4. the Heroes page: the ready hero's face wears the badge, the others do not
+	Progress.write(other)
+	var gp: Control = load("res://gear.tscn").instantiate()
+	root.add_child(gp)
+	await process_frame
+	await process_frame
+	var faces: Dictionary = {}
+	for fb in gp._roster_faces:
+		if is_instance_valid(fb):
+			faces[String((fb as Control).tooltip_text)] = fb
+	var fs: Control = faces.get(String(Heroes.ROSTER["sparks"].name), null)
+	var fr: Control = faces.get(String(Heroes.ROSTER["rook"].name), null)
+	_expect(fs != null and fs.get_node_or_null("AscendBadge") != null and fr != null and fr.get_node_or_null("AscendBadge") == null, "home tidy: the roster face of the hero who can ascend wears the badge (and only his)")
+	gp.queue_free()
+	await process_frame
+	Progress.write(keep)
+	DevTools.on = dev0
+
 func _check_heroes_page() -> void:
 	var keep := Progress.read()
 	var cls := Arsenal.first("rook")
