@@ -179,6 +179,9 @@ func _initialize() -> void:
 	# ---- PHONE NOTES 5 DEC, TASK B: Base "Themes" -> "Sets", the Core tab gone (its pulse a row on Loadout) ----
 	await _check_pn5b_base_sets()
 	# ---- end PHONE NOTES 5 DEC, TASK B ----
+	# ---- FIGHT TOP: announcements take turns, the planet at the top of the Campaign sky (REVIEW-fight-top.md) ----
+	_check_fight_top()
+	# ---- end FIGHT TOP ----
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
 
@@ -10084,3 +10087,120 @@ func _check_pn5b_base_sets() -> void:
 	Progress.write(keep)
 	print("pn5b base sets: checked")
 # ==== END PHONE NOTES 5 DEC, TASK B ====
+
+# FIGHT TOP (5 Dec, REVIEW-fight-top.md). A: the fight's announcements take turns (Luna's dev476 review: RUNNER! ran
+# over the NEW ENEMY card). B: the enemies' planet as a dark crescent at the top of a Campaign fight's sky.
+func _check_fight_top() -> void:
+	var B = load("res://battle.gd")
+	var bn = B.new()
+	var src := FileAccess.get_file_as_string("res://battle.gd")
+	bn._preview = false
+	bn.time_alive = 20.0   # past the stage's star box
+	bn._move_tip = 0.0
+	bn._lesson = 0
+	bn.enemies = []
+	bn._lanes = [{"x": 200.0, "t": 1.0}]
+	var ln := [[Vector2(240.0, 128.0), "RUNNER! Catch it in its lane", Color.WHITE]]
+	# a banner on a free screen shows at once
+	bn._announce("runner", ln, "")
+	_expect(bn._ann_hold > 0.0 and bn.floaters.size() == 1 and bn._ann_q.is_empty(), "fight top: a banner on a free screen shows at once")
+	# while it shows, a NEW ENEMY card and a SUPPLY DROP wait; the card goes first
+	bn.enemies = [{"type": "crate", "pos": Vector2(200.0, 60.0)}]
+	bn._announce("supply", [[Vector2(240.0, 200.0), "SUPPLY DROP!", Color.WHITE]])
+	bn._ann_intro({"id": "scout", "t": 0.0})
+	_expect(bn._intro.is_empty() and bn._ann_q.size() == 2 and String(bn._ann_q[0].kind) == "intro" and String(bn._ann_q[1].kind) == "supply", "fight top: while a banner shows, the NEW ENEMY card waits first in the queue, ahead of an earlier SUPPLY DROP")
+	bn._announce("supply", [[Vector2(240.0, 200.0), "SUPPLY DROP!", Color.WHITE]])
+	_expect(bn._ann_q.size() == 2, "fight top: one of a kind waits (a second SUPPLY DROP replaces the first)")
+	bn._ann_tick(0.6)
+	_expect(bn._intro.is_empty() and bn.floaters.size() == 1, "fight top: nothing new while the banner is still up")
+	bn._ann_tick(0.6)
+	_expect(not bn._intro.is_empty() and String(bn._intro.id) == "scout" and bn.floaters.size() == 1 and bn._ann_q.size() == 1, "fight top: the banner over, the NEW ENEMY card takes the screen alone")
+	bn._ann_tick(0.5)
+	_expect(bn.floaters.size() == 1 and bn._ann_q.size() == 1, "fight top: nothing shows over the NEW ENEMY card")
+	# the card goes (the fight clears it after 4 s); the supply drop then shows
+	bn._intro = {}
+	bn._ann_tick(0.1)
+	_expect(bn._ann_q.is_empty() and bn._ann_now == "supply", "fight top: the card gone, the waiting SUPPLY DROP shows")
+	# a waiting warning that no longer matters is dropped; a once-ever lesson dropped is not marked as taught
+	bn._ann_hold = 0.0
+	bn._ann_now = ""
+	bn._intro = {"id": "scout", "t": 0.0}
+	bn._lanes = [{"x": 200.0, "t": 1.0}]
+	bn.enemies = []
+	bn._seen = []
+	bn._announce("runner", ln, "smoke_runner_lesson")
+	_expect(bn._ann_q.size() == 1, "fight top: a RUNNER! warning waits behind the card")
+	bn._lanes = []   # its runner came and went
+	bn._ann_tick(0.1)
+	_expect(bn._ann_q.is_empty() and not bn._seen.has("smoke_runner_lesson"), "fight top: a RUNNER! whose runner is gone is dropped, and its lesson comes again next time")
+	bn.enemies = [{"type": "crate", "pos": Vector2(200.0, 60.0)}]
+	bn._announce("supply", [[Vector2(240.0, 200.0), "SUPPLY DROP!", Color.WHITE]])
+	_expect(bn._ann_q.size() == 1, "fight top: a SUPPLY DROP whose crate is still up waits behind the card")
+	bn.time_alive += B.ANN_WAIT + 0.5
+	bn._ann_tick(0.1)
+	_expect(bn._ann_q.is_empty(), "fight top: nothing waits longer than ANN_WAIT")
+	# STAGE CLEAR: at once, over everything, once
+	bn._intro = {"id": "scout", "t": 0.0}
+	bn._ann_intro({"id": "dart", "t": 0.0})
+	bn.floaters = []
+	bn._announce("clear", [[Vector2(240.0, 280.0), "STAGE CLEAR", Color.WHITE]])
+	bn._announce("clear", [[Vector2(240.0, 280.0), "STAGE CLEAR", Color.WHITE]])
+	_expect(bn._intro.is_empty() and bn._ann_q.is_empty() and bn.floaters.size() == 1, "fight top: STAGE CLEAR clears the queue and the card and shows once")
+	# a boss entrance holds the queue
+	bn._ann_reset()
+	bn.enemies = [{"type": "queen", "enter": true, "t": 0.5, "pos": Vector2(240.0, -100.0)}]
+	bn._ann_intro({"id": "queen", "t": 0.0})
+	_expect(bn._intro.is_empty() and bn._ann_q.size() == 1, "fight top: a boss's NEW ENEMY card waits for her entrance")
+	bn.enemies[0].erase("enter")
+	bn._ann_tick(0.1)
+	_expect(not bn._intro.is_empty(), "fight top: her card shows once she is in")
+	# a mini-boss's name stripe holds her card back too; she is on the field before she is met (review)
+	bn._ann_reset()
+	bn.enemies = [{"type": "mother", "intro": true, "t": 0.2, "pos": Vector2(240.0, 60.0)}]
+	bn._ann_intro({"id": "mother", "t": 0.0})
+	_expect(bn._intro.is_empty() and bn._ann_q.size() == 1, "fight top: a mini-boss's NEW ENEMY card waits for her name stripe")
+	bn.enemies[0].t = B.BOSS_INTRO_T + 0.1
+	bn._ann_tick(0.1)
+	_expect(not bn._intro.is_empty(), "fight top: the stripe gone, her card shows")
+	var sp := src.find("func _spawn(id: String")
+	_expect(sp > 0 and src.find("enemies.append(e)\n\t_meet(id)", sp) > sp and src.find("enemies.append(e)\n\t_meet(id)", sp) < src.find("\nfunc ", sp + 10), "fight top: a bug is on the field before it is met (its entrance or stripe can hold its card)")
+	# the twists' lines wait for the stage's star box, then hold the screen for TWIST_LIFE
+	bn._ann_reset()
+	bn.enemies = []
+	bn.time_alive = 1.0
+	bn._announce("twists", [])
+	_expect(bn._ann_q.size() == 1 and bn._ann_now == "", "fight top: the twists wait while the stage's star box is up")
+	bn.time_alive = 4.7
+	bn._ann_tick(0.1)
+	_expect(bn._ann_now == "twists" and is_equal_approx(bn._ann_hold, B.TWIST_LIFE), "fight top: the star box gone, the twists show")
+	bn._ann_intro({"id": "mite", "t": 0.0})
+	_expect(bn._intro.is_empty() and bn._ann_q.size() == 1, "fight top: a NEW ENEMY card does not show over the twists' lines")
+	_expect(src.contains("_ann_now == \"twists\" and _ann_hold > 0.0") and not src.contains("time_alive > 3.5 and time_alive < 11.0"), "fight top: the twists' lines are drawn only in their turn")
+	# every screen-wide banner goes through the queue (no direct big floater left for them)
+	for t in ["\"RUNNER! Catch it in its lane\", Color(1.0, 0.85, 0.4), true)", "\"SUPPLY DROP!\", Color(0.4, 0.95, 0.7), true)", "\"STAGE CLEAR\", Color(0.75, 0.97, 1.0), true)", "Leave the circle\" % String(hz.name), Color(hz.col).lerp(Color.WHITE, 0.3), true)", "\"WAVE %d\" % (wave_index + 1), Color(0.75, 0.97, 1.0), true)"]:
+		_expect(not src.contains(String(t)), "fight top: a banner still bypasses the queue: " + String(t))
+	_expect(not src.contains("\n\t_intro = {\"id\""), "fight top: every NEW ENEMY card goes through the queue")
+	bn.free()
+	# B: the crescent. One picture a planet, the size the cutter makes; only in a Campaign fight; drawn under everything
+	for p in ["hive", "scrap", "magma", "crystal", "plasma", "sentinel"]:
+		var tx: Texture2D = Backdrop.crown(String(p))
+		_expect(tx != null and tx.get_width() == 480 and tx.get_height() == int(Backdrop.CROWN_H), "fight top: the crescent picture for " + String(p))
+	var b2 = B.new()
+	b2._preview = false
+	b2.stage = 25
+	_expect(b2._crown_tex() == Backdrop.crown("magma"), "fight top: a Campaign fight on the third planet shows the Magma crescent")
+	b2.stage = 1
+	_expect(b2._crown_tex() == Backdrop.crown("hive_a"), "fight top: stage 1 shows the Hive crescent")
+	b2.horde = true
+	_expect(b2._crown_tex() == null, "fight top: no crescent in Horde")
+	b2.horde = false
+	b2.boss_rush = true
+	_expect(b2._crown_tex() == null, "fight top: no crescent in Boss Rush")
+	b2.free()
+	var dr := src.find("func _draw() -> void:")
+	var cr := src.find("Backdrop.draw_crown(self", dr)
+	_expect(dr > 0 and cr > src.find("Backdrop.draw_world(self", dr) and cr < src.find("Backdrop.draw_base_shade(self", dr) and cr < src.find("for e in enemies", dr), "fight top: the crescent is drawn right after the sky, under the base, bugs and shots")
+	_expect(B.CROWN_RIM <= B.HUD_H + 34.0 and B.CROWN_RIM < 110.0 and src.contains("soldier_pos.y = clampf(soldier_pos.y + d.y, 110.0,"), "fight top: the crescent stays in the top sliver, above the highest the hero can fly")
+	var cut := FileAccess.get_file_as_string("res://tools/cut_planet_crowns.gd")
+	_expect(cut.contains("const CROWN_R := %.1f" % Backdrop.CROWN_R) and cut.contains("const CROWN_H := %d" % int(Backdrop.CROWN_H)), "fight top: the cutter and Backdrop agree on the crescent's size")
+	print("fight top: checked (%d failures in all so far)" % fails)
