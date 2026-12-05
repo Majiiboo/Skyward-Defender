@@ -2902,12 +2902,14 @@ func _ld_draw_stop(p: Vector2, r: int, i: int, kind: String, state: String, rage
 		_map.draw_arc(Vector2.ZERO, lw * (0.56 + 0.06 * breathe), 0.0, TAU, 48, Color(1.0, 0.88, 0.42, 1.0 - 0.45 * breathe), 4.0, true)
 	_map.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	if tx != null:
-		var w := lw * s
+		var w := lw * s * _ld.landmark_k(lk)   # (her stop set: each piece by its shape, about an old landmark's area)
 		var h := w * float(tx.get_height()) / float(tx.get_width())
 		var gy := 1.0 - 0.29 * w / h   # the middle of her island, up from the picture's foot
 		var tint := mod
 		if boss and _ld.boss_stand_in():   # (her boss lair is not painted yet: her bug nest, big, lit red, stands in)
 			tint = Color(mod.r, mod.g * 0.74, mod.b * 0.72, mod.a)
+		elif lk == "rage" and state != "gone" and state != "done" and state != "shut":   # an enraged pack: the fight's own mound (its shape), flushed red
+			tint = Color(mod.r * 1.05, mod.g * 0.72, mod.b * 0.68, mod.a)
 		_map.draw_texture_rect(tx, Rect2(p.x - w * 0.5, p.y - h * gy, w, h), false, tint)
 	else:   # not painted yet: the stop's emblem over a disc of light on the clearing (a stand-in)
 		_map.draw_set_transform(p, 0.0, Vector2(1.0, 0.5))

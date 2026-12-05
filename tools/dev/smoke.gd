@@ -9977,6 +9977,65 @@ func _check_exp1_trails() -> void:
 	rm.queue_free()
 	await process_frame
 	Progress.write(keep)
+	_check_exp1_stops()
+
+# EXPEDITION 1 STOP SET (2026-12-05, REVIEW-exp1-trails.md "Her stop set"): Luna's sheet of eight stop pieces is cut
+# (tools/cut_exp1_kit.gd) into route/exp1/stop_<name>.png and every kind of stop draws its own piece: a different
+# picture for each kind, an enraged pack on the fight's mound, the boss gate drawn the largest, a thin pylon not
+# drawn taller than the boss gate, every piece about an old landmark's area
+func _check_exp1_stops() -> void:
+	if not FileAccess.file_exists("res://art_src/exp1_kit/exp1_stops.png"):
+		return
+	var l := ExpLand.for_run(Runs.new_run(1, 6))
+	var why := ""
+	if l == null:
+		why = "no landed map"
+	else:
+		var want := {"fight": "fight", "rage": "fight", "elite": "elite", "champ": "champ", "boss": "gate", "supply": "cache", "rest": "heal", "works": "works", "card": "signal"}
+		var seen := {}
+		var areas := {}
+		for k in want:
+			var t := l.landmark(k)
+			if t == null or not t.resource_path.ends_with("stop_%s.png" % want[k]):
+				why += " %s: %s" % [k, "none" if t == null else t.resource_path.get_file()]
+				continue
+			if k != "rage":
+				if seen.has(t.resource_path):
+					why += " %s shares a piece" % k
+				seen[t.resource_path] = true
+			# drawn as run_map _ld_draw_stop does: the stop's width x (1.5 boss, 1.12 champion) x landmark_k
+			var w := (1.5 if k == "boss" else (1.12 if k == "champ" else 1.0)) * l.landmark_k(k)
+			var h := w * float(t.get_height()) / float(t.get_width())
+			areas[k] = [w * h, h]
+			if t.get_width() < 100 or t.get_height() < 100 or t.get_width() > 440 or t.get_height() > 440:
+				why += " %s cut %dx%d" % [k, t.get_width(), t.get_height()]
+		if areas.size() == want.size():
+			for k in areas:
+				var a: float = areas[k][0]
+				if k != "boss" and (a >= float(areas["boss"][0]) or float(areas[k][1]) > float(areas["boss"][1])):
+					why += " %s drawn as big as the boss gate" % k
+				if k != "boss" and k != "champ" and (a < ExpLand.LM_ASPECT * 0.6 or a > ExpLand.LM_ASPECT * 1.5):
+					why += " %s area %.2f" % [k, a]
+		if l.boss_stand_in():
+			why += " the boss still stands in with the nest"
+		# her glows are cut as light, not as solid dark smudges (review 2026-12-05, tools/cut_exp1_kit.gd _halo): the
+		# pool's mist and the pylon's lamp fill the tops of their pieces, so there next to nothing is dark and solid
+		for nm in ["heal", "signal"]:
+			var im := Image.load_from_file(ProjectSettings.globalize_path("res://route/exp1/stop_%s.png" % nm))
+			im.convert(Image.FORMAT_RGBA8)
+			var shown := 0
+			var dark := 0
+			for y in im.get_height() / 3:
+				for x in im.get_width():
+					var c := im.get_pixel(x, y)
+					if c.a < 0.05:
+						continue
+					shown += 1
+					if c.a > 0.9 and maxf(maxf(c.r, c.g), c.b) < 0.3:
+						dark += 1
+			if float(dark) > 0.04 * float(maxi(shown, 1)):
+				why += " stop_%s: its glow cut as a dark smudge (%d of %d solid dark)" % [nm, dark, shown]
+	_expect(why == "", "exp1 stops: every kind of stop draws its own piece of Luna's stop set, the boss gate the largest, her glows cut as light (%s)" % why)
 
 func _check_overnight_modes() -> void:
 	var dev0: bool = DevTools.on
