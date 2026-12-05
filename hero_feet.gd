@@ -103,6 +103,7 @@ const SPAN := {
 	"res://heroes/inkwell/turn_4.png": [0.0078, 0.9922],
 	"res://heroes/inkwell/turn_5.png": [0.0078, 0.9922],
 	"res://heroes/mirage/pose.png": [0.0031, 1.0000],
+	"res://heroes/mirage/skins/basic/veteran/pose.png": [0.0016, 1.0000],
 	"res://heroes/mirage/skins/neon/pose.png": [0.0016, 1.0000],
 	"res://heroes/mirage/t3/pose.png": [0.0031, 1.0000],
 	"res://heroes/mirage/t3/turn_1.png": [0.0094, 0.9922],
