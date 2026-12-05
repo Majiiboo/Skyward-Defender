@@ -1,0 +1,31 @@
+# Rudy's phone notes, 5 Dec 2026 (morning, dev473)
+
+Status per item: FIX = being fixed now; PICK = waits for Rudy's choice; IDEA = brainstorm with Luna (mock-ups first).
+
+1. **Welcome back pop-up** lists too much on opening. Remove it (the "away for 12 h" line can live in Patrol or go).
+   Instead each place shows a small marker when something waits there (Patrol, Research, gifts...). FIX
+2. **What's New drawer still pops up on opening.** Do not pop it; keep it only in the Home menu. FIX
+3. **Patrol:** "1 collect left today" but you can wait and collect again: confusing. Rudy's idea: one free collect
+   when it is full, then 2 more full collects bought with Fuel (5, then 10). PICK (Claude's view in the reply)
+4. "I'm guessing the power card redo is not done" (unclear which redo: card art is all in; the deck/loadout idea is
+   still a brainstorm). ASK
+5. **Home background fight:** a planet behind, per planet/enemy family, the enemies coming from behind it. IDEA
+   (Luna mock-ups)
+6. **Recruit Beacon overhaul:** it opens like the pods, but recruiting heroes is special: an animation before it
+   opens, a beam, then what you got. And quick access: tap a hero you have not unlocked -> go to the beacons. IDEA
+7. **Base > building: the gold LEVEL UP bar grows and shrinks**; its font is smaller and not aligned. Match the hero
+   page. FIX
+8. **Base > "Themes"**: needs a different name. PICK
+9. **Base > Core**: what is it for? You cannot do anything there except "Change Pod 1": does not make sense. PICK
+10. **Forge > Craft:** craft without coins, only the right materials; more materials and things to craft, spread
+    into other parts of the game. IDEA
+11. **Forge > Merge:** only Alloy and Plasma Cells can be merged; Void Core says it is the top part and Craft uses it:
+    confusing. Needs more things to merge or an overhaul. IDEA (with 10)
+12. **Modes > Campaign:** "waiting for you" at the top: move it under the stage name (e.g. "Continue"). FIX
+13. **Expedition 1 (landed map):** likes the style and the idea; needs: a cooler entrance (a space pod or ship, not
+    a car); the enemy platforms need a better implementation; hard to navigate (where to tap; fights not in order;
+    the lines do not meet; you can tap through all platforms but had to go one side; "something behind / in front"
+    message was odd); hard to see the vehicle against enemies and buildings (contrast). Bright planet is good as
+    variety. IDEA (overhaul with Luna)
+14. **Thornwing's wall:** the gaps look boxed/sharp, not defined: Luna renders it better. FIX via Luna brief
+15. **Supply pods drop too often** (makes it easier). PICK (balance)
