@@ -2208,8 +2208,15 @@ func _paint_roster() -> void:
 		# SMOOTH (Rudy 2026-11-26): the row is built once. A tap only asks the portraits to draw themselves
 		# again (who is on duty, who you are looking at, who is yours): no button is made again, so the row
 		# keeps its place and the face you tapped springs back under your finger.
-		for b in _roster_faces:
+		var rd := _read()
+		for i in _roster_faces.size():
+			var b: Control = _roster_faces[i]
+			var fid := String(Heroes.ORDER[i])
 			b.queue_redraw()
+			# the red "he can join" dot and the Spotlight tag follow the save too (a hero unlocked on the page
+			# loses his dot; shards that complete one while the page is open light it)
+			UIKit.dot(b, not Heroes.owned(hero, fid) and Heroes.can_afford(rd, fid))
+			_tag(b, "Spotlight", "Spotlight", Spotlight.COL, Spotlight.on(rd, fid), true)
 		return
 	for c in _roster_row.get_children():
 		_roster_row.remove_child(c)
@@ -5717,6 +5724,7 @@ func _hero_chip_go(id: String, slot: int, pick: String) -> void:
 		coins = int(d.get("coins", 0))
 		_paint_wallet()
 		Sfx.play("claim")
+		_paint_hero()   # the pill's "can fill" dot and the LEVEL UP price colour follow the coins just spent
 		_hero_chip_sheet(slot, pick, false)
 		return
 	if String(row[slot]) == pick:
