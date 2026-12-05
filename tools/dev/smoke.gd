@@ -7879,6 +7879,10 @@ func _check_week_track() -> void:
 	var ows := Progress.weekly(old)
 	_expect(ows.size() == 10 and Progress.weekly_claimed_n(old) == 6 and Progress.weekly_paid(old) == 3 and Progress.weekly_ready(old) == 0, "week: an old week carries over: 10 goals, 6 claimed, 3 chests paid, nothing to claim again (%d ready)" % Progress.weekly_ready(old))
 	_expect(Progress.claim_weekly_in(old, "w_kill800").is_empty() and int(old.coins) == 0, "week: an old claim is not paid again under its new name")
+	var old20 := {"stage_unlocked": 12, "coins": 0, "stats": {"daily_claimed": 20.0},
+		"weekly": {"week": Progress.week(), "base": {"daily_claimed": 0.0}, "claimed": ["w_daily20"], "paid": 0}}
+	Progress.weekly(old20)
+	_expect(Progress.claim_weekly_in(old20, "w_daily14").is_empty() and int(old20.coins) == 0 and Progress.weekly_claimed_n(old20) == 1, "week: the first track's 'w_daily20' claim carries over as 'w_daily14' (no pay twice)")
 	old.stats["chests"] = 2.0 + 5.0   # the new goals count from the carry-over, not from the save's whole life
 	old.stats["turret_upgrades"] = 1.0 + 3.0
 	var p7 := Progress.claim_weekly_in(old, "w_pods5")
@@ -7898,6 +7902,9 @@ func _check_week_track() -> void:
 	Progress.write({"stage_unlocked": 30, "hints_on": false, "stats": {"kills": 900.0},
 		"weekly": {"week": Progress.week(), "v": 2, "ids": Progress.weekly(late).map(func(e: Dictionary) -> String: return String(e.def.id)), "base": {"kills": 0.0, "stages": 0.0},
 			"claimed": ["w_win10", "w_daily14", "w_up8"], "paid": 1}})
+	var mo: Node = root.get_node("Motion")
+	var reduced0: bool = mo.get("reduced")
+	mo.set("reduced", true)   # (review: "Remove animations" on, the bar stands at the goals claimed at once, so its fill can be checked exactly)
 	var qp: Control = (load("res://quests.tscn") as PackedScene).instantiate()
 	root.add_child(qp)
 	for i in 3:
@@ -7929,13 +7936,14 @@ func _check_week_track() -> void:
 		_expect(one_line and inside, "week: every chest's reward fits on one line, inside the card, nothing overlaps")
 		var sizes: Array = chests.map(func(c: Control) -> int: return roundi(c.size.x))
 		_expect(sizes[0] < sizes[4] and Array(tr.get("states")) == ["paid", "ready", "shut", "shut", "shut"], "week: chests grow along the bar; paid, ready (the goals done open it), shut (%s %s)" % [str(sizes), str(tr.get("states"))])
-		_expect(is_equal_approx(float(tr.get("frac")), 0.3) or float(tr.get("frac")) <= 0.3, "week: the bar fills to the goals claimed")
+		_expect(is_equal_approx(float(tr.get("frac")), 0.3), "week: the bar fills to the goals claimed (%.2f of 0.30)" % float(tr.get("frac")))
 	var ring_left := false
 	for c in lst.find_children("*", "Label", true, false):
 		ring_left = ring_left or (c as Label).text == "This week" or (c as Label).text == "Any day counts."
 	_expect(not ring_left and _gold_buttons(lst).size() <= 1, "week: no 'This week' box; one gold thing at most")
 	qp.queue_free()
 	await process_frame
+	mo.set("reduced", reduced0)
 	DevTools.on = dev0
 	Progress.write(keep)
 

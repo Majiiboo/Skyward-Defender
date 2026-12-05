@@ -517,7 +517,8 @@ const WEEKLY := [
 		"alt": {"id": "w_cards40", "text": "Pick 40 power cards", "stat": "cards", "goal": 40, "reward": WEEKLY_PAY}},
 ]
 # the six goals of the first track were softened and renamed: a claim in an old save's week carries over (no pay twice)
-const WEEKLY_RENAMED := {"w_win12": "w_win10", "w_kill1000": "w_kill800", "w_boss4": "w_boss3", "w_time60": "w_time45", "w_up10": "w_up8"}
+# ("w_daily20" is the very first daily goal, before REVIEW-fz-choresfx.md made it 14: the same goal)
+const WEEKLY_RENAMED := {"w_daily20": "w_daily14", "w_win12": "w_win10", "w_kill1000": "w_kill800", "w_boss4": "w_boss3", "w_time60": "w_time45", "w_up10": "w_up8"}
 # the track's chests: goals claimed this week -> what that chest pays (once a week each). The old ladder's three steps
 # sat at 2 / 4 / 6 too, so an old save's "paid" count keeps its meaning.
 const WEEKLY_LADDER := [
