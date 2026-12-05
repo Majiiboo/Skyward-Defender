@@ -97,6 +97,7 @@ func _initialize() -> void:
 	_check_bugfix_dec2()
 	_check_sweep_modes()
 	_check_sweep_data()
+	_check_rec_level()
 	_check_fire_rule()
 	_check_title()
 	_check_skins()
@@ -9952,3 +9953,55 @@ func _check_pn5b_base_sets() -> void:
 	Progress.write(keep)
 	print("pn5b base sets: checked")
 # ==== END PHONE NOTES 5 DEC, TASK B ====
+
+# EXPEDITION RECOMMENDED LEVEL (Rudy 2026-12-05): nothing scales to the player; from expedition 2 each shows the pilot
+# level it is meant for, gold when his level meets it, soft red below, never a block (REVIEW-expedition-reclevel.md)
+func _check_rec_level() -> void:
+	_expect(Runs.rec_level(1) == 0 and Runs.rec_tag({}, 1) == null, "Expedition 1 is the intro: no recommended level")
+	var prev := 0
+	for n in range(2, Runs.REC_LV.size() + 4):
+		var lv := Runs.rec_level(n)
+		_expect(lv > prev and lv % 5 == 0, "expedition %d recommends Lv %d: above the one before (%d), a round number" % [n, lv, prev])
+		prev = lv
+	_expect(Runs.rec_level(Runs.REC_LV.size() + 2) == int(Runs.REC_LV[-1]) + 2 * Runs.REC_LV_STEP, "past the table it climbs REC_LV_STEP an expedition")
+	_expect(Runs.REC_LV.size() == Runs.OPEN_AT.size(), "one recommended level for each expedition's campaign stage (OPEN_AT)")
+	var lv2 := Runs.rec_level(2)
+	var low := {"pilot_xp": Turrets.xp_for_level(lv2 - 1), "stage_unlocked": 40}
+	var at := {"pilot_xp": Turrets.xp_for_level(lv2), "stage_unlocked": 40}
+	_expect(Runs.player_level(at) == lv2 and not Runs.rec_met(low, 2) and Runs.rec_met(at, 2), "the player level is the pilot level Home shows; met at Lv %d, not at Lv %d" % [lv2, lv2 - 1])
+	var t_low := Runs.rec_tag(low, 2)
+	var t_at := Runs.rec_tag(at, 2)
+	var l_low := t_low.get_node("Lv") as Label
+	var l_at := t_at.get_node("Lv") as Label
+	_expect(l_low.text == "Lv %d" % lv2 and (t_low.get_child(0) as Label).text == "Recommended", "the tag reads 'Recommended Lv %d'" % lv2)
+	_expect(l_at.get_theme_color("font_color") == UIKit.GOLD and l_low.get_theme_color("font_color") == UIKit.RED, "gold when his level meets it, soft red below")
+	var short := Runs.rec_tag(at, 3, 14, true)
+	_expect(short.get_child_count() == 1 and (short.get_node("Lv") as Label).text == "Lv %d" % Runs.rec_level(3), "a ladder row shows the level alone")
+	var quiet := Runs.rec_tag(low, 3, 14, true)
+	_expect((quiet.get_node("Lv") as Label).get_theme_color("font_color") == UIKit.SOFT, "a locked row ahead stays quiet (soft, not red) below its level")
+	for t in [t_low, t_at, short, quiet]:
+		(t as Node).free()
+	# the ladder: the open card wears it from expedition 2 (START still there below his level), a locked row ahead shows it
+	var rm = load("res://run_map.gd").new()
+	var rd := low.duplicate()
+	rd["exped"] = {"done": 1}
+	rm.d = rd
+	var card: Control = rm._ladder_open(2)
+	_expect(card.find_child("RecPill", true, false) != null and card.find_child("RecLv", true, false) != null, "the open expedition's card shows its recommended level")
+	var has_start := false
+	for b in card.find_children("*", "Button", true, false):
+		has_start = has_start or (b as Button).text == "START"
+	_expect(has_start, "below the recommended level START is still there (no block)")
+	card.free()
+	var c1: Control = rm._ladder_open(1)
+	_expect(c1.find_child("RecPill", true, false) == null, "Expedition 1's card shows no recommendation")
+	c1.free()
+	var row: Control = rm._ladder_row(4, false)
+	_expect(row.find_child("RecLv", true, false) != null, "a locked expedition ahead shows the level to aim for")
+	row.free()
+	var brow: Control = rm._ladder_row(1, true)
+	_expect(brow.find_child("RecLv", true, false) == null, "a beaten one does not")
+	brow.free()
+	rm.free()
+	_expect(FileAccess.get_file_as_string("res://modes.gd").contains("line2_node = Runs.rec_tag(_save, Runs.open_n(_save), 15)"), "the Modes card shows it when the expedition can be started")
+	print("expedition recommended level: checked")

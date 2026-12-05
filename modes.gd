@@ -230,6 +230,7 @@ func _clean_card(id: String, locked: bool) -> Button:
 	var line1 := ""
 	var line2 := ""
 	var line2_col := UIKit.SOFT
+	var line2_node: HBoxContainer = null   # a built second line in place of the text one (the Expedition's recommended level)
 	var pic: Texture2D = null
 	var pic_bg := Color(0.09, 0.14, 0.24)
 	var action := Callable()
@@ -299,6 +300,10 @@ func _clean_card(id: String, locked: bool) -> Button:
 			line1 = ("Expedition %d  ·  in progress" % int(rr.exp)) if not rr.is_empty() and not Runs.over(rr) else ("Expedition %d  ·  %s" % [Runs.open_n(_save), Runs.exp_name(Runs.open_n(_save))])
 			line2 = ("Reward to collect" if Runs.reward(rr).size() > 0 else "Attempt over") if Runs.over(rr) else (("%d %s  ·  %s left" % [Runs.lives_left(rr), "life" if Runs.lives_left(rr) == 1 else "lives", Runs.span_text(Runs.time_left(rr))]) if not rr.is_empty() else ((("Clear stage %d first" % (Runs.open_stage(Runs.open_n(_save)) - 1)) if not Runs.stage_ok(_save) else ("Opens in %s" % Runs.span_text(maxi(Runs.wait_s(_save), Runs.locked_s(_save))))) if not Runs.can_start(_save) else "Reach the last platform. Cards and health carry"))
 			line2_col = UIKit.GOLD if not rr.is_empty() else UIKit.SOFT
+			if rr.is_empty() and Runs.can_start(_save) and Runs.rec_level(Runs.open_n(_save)) > 0:
+				# ready to start, from expedition 2: the level it is meant for in place of the rule line (Rudy 2026-12-05)
+				line2_node = Runs.rec_tag(_save, Runs.open_n(_save), 15)
+				line2 = "rec"
 			pic = _mode_pic("run")
 			pic_bg = Color(0.06, 0.16, 0.2)
 			action = func(): UIKit.go(self, "res://run_map.tscn")
@@ -414,7 +419,10 @@ func _clean_card(id: String, locked: bool) -> Button:
 	var l1 := UIKit.label(line1, 13, UIKit.SOFT)
 	UIKit.fit(l1)
 	tv.add_child(l1)
-	if line2 != "":
+	if line2_node != null:
+		line2_node.alignment = BoxContainer.ALIGNMENT_BEGIN
+		tv.add_child(line2_node)
+	elif line2 != "":
 		var l2 := UIKit.label(line2, 13, line2_col)
 		UIKit.fit(l2)   # a long line steps its font down before it is cut
 		tv.add_child(l2)
