@@ -1,9 +1,11 @@
 class_name WhatsNew
 extends RefCounted
-# WHAT'S NEW (2026-11-10): once per build, Home shows a short list of what changed, each line
-# with where to find it. Save "seen_build" = the build whose list was shown. Edit NOTES with
-# every pushed build (newest things first, eight lines at most: it is a sheet, not a changelog;
-# README-RUDY.md keeps the full story). Also opened from Settings > About.
+# WHAT'S NEW (2026-11-10): a short list of what changed in this build, each line with where to find it. It opens
+# ONLY when asked: the Home menu (hub.gd _menu_popup) and Settings > About. It used to pop up by itself on the first
+# Home of a new build; Rudy's phone notes 2026-12-05 (item 2): no more. While this build's notes are unseen, a red
+# dot sits on Home's menu button and on the menu's What's New row (WhatsNew.due); opening the sheet clears it.
+# Save "seen_build" = the build whose notes were opened. Edit NOTES with every pushed build (newest things first,
+# eight lines at most: it is a sheet, not a changelog; README-RUDY.md keeps the full story).
 
 # its one name, wherever it shows (the Home menu, Settings, the sheet): overnight UI review 2026-12-05 found three
 const TITLE := "What's New"
@@ -20,20 +22,26 @@ const NOTES := [
 ]
 
 # a NEW player has never seen any build: he is not shown a list of changes (the first-hour review found
-# "What is new" as the first thing Home ever showed). His build is noted quietly; true when it was.
+# "What is new" as the first thing Home ever showed). His build is noted quietly (no dot); true when it was.
 static func settle(save: Dictionary) -> bool:
 	if save.has("seen_build"):
 		return false
 	save["seen_build"] = BuildInfo.BUILD
 	return true
 
+# this build's notes are unseen: the red dot on Home's menu button and on the menu's What's New row (never a pop-up)
 static func due(save: Dictionary) -> bool:
 	return String(save.get("seen_build", "")) != BuildInfo.BUILD and int(save.get("stage_unlocked", 1)) > 1
 
 static func mark(save: Dictionary) -> void:
 	save["seen_build"] = BuildInfo.BUILD
 
+# opening the sheet is seeing the notes: the dot goes (one write, only while it was due)
 static func show(host: Control) -> void:
+	var sv := Progress.read()
+	if due(sv):
+		mark(sv)
+		Progress.write(sv)
 	# THE HOUSE SHEET (night round 4): a hand copy of the old drawer before (flat dim, no drag, GOT IT on the
 	# swipe-home strip, no z order, its own scroll box); now UIKit.sheet_frame: the body scrolls by itself
 	var fr := UIKit.sheet_frame(host)

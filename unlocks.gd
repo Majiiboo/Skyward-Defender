@@ -72,7 +72,7 @@ const UNLOCKS := {
 		"text": "Every boss you have beaten, one after the other."},
 	"drone":     {"level": 8,  "name": "Drone",     "go": ["NavGear", "gear_page", 2], "pic": "res://drone/body_scout.png", "where": "heroes",
 		"text": "A sidekick that flies and shoots with you."},
-	# Patrol only matters once you have been away, and the Welcome back sheet says so then ("Patrol has loot to collect")
+	# Patrol only matters once you have been away, and its Home button wears a red dot then (loot to collect)
 	# (unlock pacing 2026-12-02: 6 -> 4; stage 6 opened five things at once and stage 4 only the Daily Spin)
 	"patrol":    {"stage": 4,  "quiet": true, "name": "Patrol",    "go": [], "pic": "patrol", "where": "home",
 		"text": "Your drone gathers coins and parts while you are away."},

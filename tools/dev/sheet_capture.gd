@@ -194,7 +194,7 @@ func _run() -> void:
 	if _want("home"):
 		await _home()
 		await _sheet_case("fuel", func() -> Node: return _hub, func() -> void: _hub.call("_dbg_fuel"), "outside")
-		await _sheet_case("welcome", func() -> Node: return _hub, func() -> void: _hub.call("_dbg_welcome"), "flick")
+		await _sheet_case("whats_new", func() -> Node: return _hub, func() -> void: _hub.call("_dbg_whats_new"), "flick")
 		# Back mid-open: three frames into the rise, Back: it goes down from where it is
 		await _strip("fuel_back_mid_open", func() -> void:
 			_hub.call("_dbg_fuel")

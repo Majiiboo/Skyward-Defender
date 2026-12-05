@@ -399,10 +399,16 @@ static func claim_pack_in(save: Dictionary, p: Dictionary) -> String:
 	return ""
 
 # is any free thing waiting (the Store's red dot)
-static func free_waiting(save: Dictionary) -> bool:
+# a free pod waits (the Home pods button's red dot: its sheet opens it)
+static func free_pod(save: Dictionary) -> bool:
 	for t in CHEST_ORDER:
 		if bool(KEY_CHESTS[t].free) and free_left_s(save, "chest_" + String(t), DAY_S) == 0:
 			return true
+	return false
+
+static func free_waiting(save: Dictionary) -> bool:
+	if free_pod(save):
+		return true
 	for p in PACKS_FREE:
 		if free_left_s(save, "pack_" + String(p.id), int(p.every)) == 0:
 			return true

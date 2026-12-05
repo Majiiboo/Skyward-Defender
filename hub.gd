@@ -163,24 +163,23 @@ func _ready() -> void:
 		get_tree().create_timer(1.4).timeout.connect(func():
 			if is_inside_tree():
 				UIKit.toast(self, "Last week's event rewards collected", UIKit.ic("event"), UIKit.GOLD, 2.4))
-	# WELCOME BACK (Welcome): after four hours or more away, one sheet with what is waiting; the
-	# unlock moment waits for the next visit to Home so the two never stack
+	# NO SHEET ON OPENING (Rudy's phone notes 2026-12-05, items 1-2): the Welcome back sheet is gone (what it listed
+	# wears a red dot on Home, _refresh_dots) and What's New waits in the Home menu (a dot on the menu button while
+	# unseen). A day or more away still pays its small gift (Welcome.check): granted here, flown to the counters.
 	var ws := Progress.read()
 	var back := Welcome.check(ws)
-	# WHAT IS NEW (WhatsNew): once per build, a short list of what changed and where it is
-	WhatsNew.settle(ws)
-	var news: bool = back.is_empty() and WhatsNew.due(ws)
-	# NEVER TWO SHEETS IN A ROW (Rudy 2026-11-18): when What is new or Welcome back takes this visit,
+	WhatsNew.settle(ws)   # a new player's build is noted quietly: no dot for notes he never needed
+	# NEVER TWO SHEETS IN A ROW (Rudy 2026-11-18): when a moment takes this visit,
 	# a stage offer that was due is not saved up for the next one: it goes straight to
 	# Store > Offers > Stage, with a red dot on the Store tab (Progress.attention)
 	# (first-30-minutes review, 2026-11-30: the same when a NEW system is waiting to be announced. The
 	# stage 5 offer took the visit on which the Base opens, so the Base was announced a visit late.)
 	var new_waits: bool = ws.has("seen_new") and not Unlocks.fresh(ws).is_empty()
 	# THE HERO THE FIRST BOSS GIVES (Heroes.boss_gift): a save already past that boss gets him here; his
-	# moment takes this visit (after What is new / Welcome back, before an offer or a new system)
+	# moment takes this visit (before an offer or a new system)
 	Heroes.boss_gift(ws)
 	var hero_gift: bool = Heroes.boss_gift_moment(ws)
-	if (news or not back.is_empty() or new_waits or hero_gift) and StageOffers.news(ws) > 0:
+	if (new_waits or hero_gift) and StageOffers.news(ws) > 0:
 		StageOffers.mark_seen(ws, StageOffers.news(ws))
 		ws["stage_offer_dot"] = true
 	var rz = ws.get("resume", {})   # RESUME AFTER A CRASH: a fight that never ended (battle.gd _checkpoint)
@@ -194,16 +193,6 @@ func _ready() -> void:
 				_resume_ask(rz))
 	elif tab_wait:
 		pass
-	elif news:
-		WhatsNew.mark(ws)
-		get_tree().create_timer(0.6).timeout.connect(func():
-			if is_inside_tree() and _current_view == null and not _popup_open():
-				WhatsNew.show(self))
-	elif not back.is_empty():
-		get_tree().create_timer(0.6).timeout.connect(func():
-			if is_inside_tree() and _current_view == null and not _popup_open():
-				Welcome.show(self, back)
-				_refresh_dots(Progress.read()))
 	elif hero_gift:
 		Heroes.boss_gift_seen(ws)
 		get_tree().create_timer(0.6).timeout.connect(func():
@@ -229,9 +218,11 @@ func _ready() -> void:
 							get_tree().create_timer(0.35).timeout.connect(_announce_new)))
 	else:
 		get_tree().create_timer(0.7).timeout.connect(_announce_new)   # NEW: a system opened since the last visit (Unlocks)
-	# ONE WRITE for everything this visit changed above (Welcome back, What is new, the hero gift, the stage
+	# ONE WRITE for everything this visit changed above (the come-back gift, the hero gift, the stage
 	# offer): it wrote the save up to five times in this frame; nothing in between reads it (night round 6)
 	Progress.write(ws)
+	if not back.is_empty():
+		_back_gift(Dictionary(back.gift))
 	call_deferred("_home_tips")   # guided first-time tips (Tips)
 	# a page left for another scene asked to come back to one of Home's tabs (UIKit.to_tab: the Forge, the Lab)
 	var tr0 := get_tree().root
@@ -720,6 +711,7 @@ func _build_home_clean() -> void:
 	# the menu (Rudy, 2026-11-09: back in the corner): Settings and everything that is not the profile
 	var menu := _round_button("MenuButton", Icons.get_icon("menu"), 44.0, 18)   # 44 like the pills beside it (size check 2026-12-03; was 34)
 	menu.pressed.connect(_menu_popup)
+	_dot_btns["MenuButton"] = menu   # a red dot while this build's What's New is unseen (home_marks)
 	top.add_child(menu)
 	var et := Timer.new()
 	et.wait_time = 2.0
@@ -959,11 +951,15 @@ func _menu_popup() -> void:
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 2)
 	panel.add_child(col)
-	# the entries (Rudy 2026-12-03: What's New in the menu too, not only once after an update)
+	# the entries (Rudy 2026-12-03: What's New in the menu too; 2026-12-05: ONLY here and in Settings, never popped up
+	# by itself. Its row wears the red dot while this build's notes are unseen; opening them clears both dots)
 	var entries: Array = [
-		[WhatsNew.TITLE, func(): WhatsNew.show(self)],
+		[WhatsNew.TITLE, func():
+			WhatsNew.show(self)
+			_on_energy_changed()],
 		["Settings", func(): _smooth_change_scene("res://settings.tscn")],
 	]
+	var news_due := WhatsNew.due(Progress.read())
 	for en in entries:
 		var row := Button.new()
 		row.text = String(en[0])
@@ -980,6 +976,8 @@ func _menu_popup() -> void:
 		row.pressed.connect(func():
 			shut.call()
 			act.call())
+		if news_due and String(en[0]) == WhatsNew.TITLE:
+			UIKit.dot(row, true)
 		col.add_child(row)
 	var ver := UIKit.label("Build %s" % BuildInfo.BUILD, 10, UIKit.SOFT, HORIZONTAL_ALIGNMENT_RIGHT)
 	var vm := MarginContainer.new()
@@ -2142,6 +2140,30 @@ func _find_button(n: Node, nm: String) -> Button:
 		return m as Button
 	return null
 
+# THE COME-BACK GIFT, NO SHEET (Rudy's phone notes 2026-12-05, item 1): a day or more away pays a small gift
+# (Welcome.check grants it); Home flies it from the middle of the screen to the coin and crystal counters, which
+# count up from what they showed (Rewards.small: the house SMALL reward, never blocks). A moment taking this visit
+# (a new hero, an unlock, a stage offer: they open at 0.6-0.7 s) goes first: the gift flies once it has closed. Under
+# a tab or a sheet it is simply in the wallet.
+func _back_gift(gift: Dictionary, wait: float = 0.8) -> void:
+	get_tree().create_timer(wait).timeout.connect(func():
+		if not is_inside_tree() or _current_view != null or _popup_open():
+			return
+		var mom := get_node_or_null("Moment")
+		if mom != null:
+			mom.tree_exited.connect(func():
+				if is_inside_tree():
+					_back_gift(gift, 0.5))
+			return
+		# (the wallet now, less the gift: the counters count up to the real totals, also after a moment's wait)
+		var sv := Progress.read()
+		var before := {"coins": maxi(int(sv.get("coins", 0)) - int(gift.get("coins", 0)), 0), "crystals": maxi(int(sv.get("crystals", 0)) - int(gift.get("crystals", 0)), 0)}
+		Rewards.small(self, Vector2(size.x * 0.5, size.y * 0.42), gift, {"before": before, "paint": func(c: int, x: int) -> void:
+			if _coin_btn != null and is_instance_valid(_coin_btn):
+				_coin_btn.text = _fmt(c)
+			if _crystal_btn != null and is_instance_valid(_crystal_btn):
+				_crystal_btn.text = _fmt(x)}))
+
 # the fuel counter (Energy.WORD): tokens / max; and the top bar's coins and crystals with it
 func _on_energy_changed() -> void:
 	if _energy_btn == null:
@@ -2207,15 +2229,31 @@ func _paint_weak(s: Dictionary) -> void:
 		eb.add_theme_stylebox_override(st, sb)
 	UIKit.tap_tall(eb, 44.0, 30.0)   # the fresh boxes are drawn 30 tall again inside the 44 px tap area (size check review 2026-12-03)
 
+# EVERY RED DOT ON HOME, by button name (Rudy's phone notes 2026-12-05, item 1: the Welcome back sheet that listed
+# what was waiting is gone; each thing it listed lights its own Home entry instead, in the house dot):
+#   Patrol loot -> PatrolButton; Research ready / the lab free -> ResearchButton; a free pod -> ChestButton (the Home
+#   pods sheet opens it) and the Store tab; the free spin, the day's free pack, the gift -> GiftsButton / NavStore
+#   (NavStore follows the Store's own tab dots, Store.tab_dot_list); Today's Mission not started / an event week not
+#   tried -> NavModes (the Modes cards say NEW TODAY / NEW WEEK; a weekly event reward too, night round 4); season
+#   rewards -> SeasonButton; quests -> NavQuests / DailyButton. What's New unseen -> MenuButton (item 2: it never
+#   pops up by itself now).
+static func home_marks(s: Dictionary, at: Dictionary = {}) -> Dictionary:
+	if at.is_empty():
+		at = Progress.attention(s)
+	var store_tabs: Array = STORE.tab_dot_list(s)
+	var mode_new: bool = (Unlocks.open(s, "daily") and Promotion.daily_steps_taken(s) == 0) or (Unlocks.open(s, "event") and int(Events.state(s).points) == 0)
+	return {"NavQuests": bool(at.quests), "NavStore": bool(at.store) or store_tabs.has(true), "NavGear": bool(at.gear),
+		"NavModes": bool(at.get("modes", false)) or mode_new,
+		"DailyButton": bool(at.quests), "GiftsButton": bool(at.store), "PatrolButton": bool(at.patrol), "SeasonButton": Season.claimable(s),
+		"ResearchButton": Research.wants(s), "ChestButton": STORE.free_pod(s), "MenuButton": WhatsNew.due(s)}
+
 func _refresh_dots(s: Dictionary) -> void:
 	_paint_weak(s)
 	_paint_goal(s)
 	var at := Progress.attention(s)
-	UIKit.dot(_nav_btn("NavQuests"), at.quests)
-	UIKit.dot(_nav_btn("NavStore"), at.store)
-	UIKit.dot(_nav_btn("NavGear"), at.gear)
-	UIKit.dot(_nav_btn("NavModes"), bool(at.get("modes", false)))   # a weekly event reward waiting to be claimed (night round 4)
-	var want := {"DailyButton": at.quests, "GiftsButton": at.store, "PatrolButton": at.patrol, "SeasonButton": Season.claimable(s), "ResearchButton": Research.wants(s)}
+	var want := home_marks(s, at)
+	for nav in ["NavQuests", "NavStore", "NavGear", "NavModes"]:
+		UIKit.dot(_nav_btn(nav), bool(want[nav]))
 	for id in want:
 		if _dot_btns.has(id) and is_instance_valid(_dot_btns[id]):
 			UIKit.dot(_dot_btns[id], want[id])
@@ -2772,8 +2810,5 @@ func _dbg_fuel() -> void:   # capture hook: the fuel counter's own sheet (a tap 
 func _dbg_resume() -> void:
 	_resume_ask({"stage": 12, "elite": false, "wave": 4})
 
-func _dbg_welcome() -> void:   # capture hook: Welcome back with the gift and every row it can list (the longest sheet)
-	Welcome.show(self, {"away_s": 90000, "gift": {"coins": 300, "crystals": 2}, "items": [["tab_drone", "Patrol has loot to collect"],
-		["ic_lab", "Research is ready"], ["ic_chest_u", "A free supply pod is waiting"], ["ic_gift", "Your free spin is ready"],
-		["tab_daily", "A new Mission today"], ["tab_trophies", "Season rewards to claim"], ["tab_career", "Quests to claim"],
-		["event", "Scrap Rush: ends in 6d 17h"]]})
+func _dbg_back_gift() -> void:   # capture hook: the come-back gift of two days away flying to the counters (no sheet)
+	_back_gift({"coins": 600, "crystals": 4})

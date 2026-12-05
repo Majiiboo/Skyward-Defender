@@ -6,10 +6,10 @@ extends RefCounted
 # Everything that tells the player something new goes through here, so she looks the same everywhere:
 #   Commander.face(h, mood)            her bust standing in a small lit tile (the head rises out of it)
 #   Commander.line(text, mood, size)   her tile + what she says in a speech box (unlock moments)
-#   Commander.header(title, sub, mood) her tile beside a sheet's title (What's new, Welcome back)
+#   Commander.header(title, sub, mood) her tile beside a sheet's title (What's New)
 #   Commander.card(title, text, mood)  the comms card at the foot of a page (the hints)
 # moods: "calm", "urgent", "helmet_calm", "helmet_urgent".
-# Used by hints.gd, moment.gd, whats_new.gd, welcome.gd; the in-fight briefing (battle _maybe_brief)
+# Used by hints.gd, moment.gd, whats_new.gd; the in-fight briefing (battle _maybe_brief)
 # and the campaign story notes (stage_map) load the same pictures themselves.
 
 const ASPECT := 203.0 / 256.0   # her pictures: width over height

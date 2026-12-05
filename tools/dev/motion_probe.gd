@@ -436,7 +436,7 @@ func _tab_button(page: Node, nm: String) -> Button:
 # SHEETS (phase 4, MOTION-STANDARD.md 2.3 "Sheet / drawer"): every row is judged against the "sheet" budget (latency
 # 1 frame, main thread <= 1.5 ms a frame while it moves, the build <= 5 ms). "Moved" means what the eye sees: the
 # sheet's top edge on the screen (a drawer still below the screen edge has not moved, wherever its slider is).
-#   open cold / warm (fuel, the short sheet; welcome back, the longest), close (Back), a finger pulling it down (it
+#   open cold / warm (fuel, the short sheet; What's New, the longest since Welcome back went), close (Back), a finger pulling it down (it
 #   must follow on the frame the finger's move arrives), a flick that closes it (the sheet must leave at the finger's
 #   own speed: no jump at the release), and Back three frames into the rise (it must turn on the next frame, from
 #   where it is, with no jump). Also printed: the frozen blur's set-up time and the frame it was taken in.
@@ -533,7 +533,7 @@ func _sheets() -> void:
 	var open_ref: Array = []
 	for round_i in 2:
 		var tag := "cold" if round_i == 0 else "warm"
-		for pair in [["fuel", "_dbg_fuel"], ["welcome", "_dbg_welcome"]]:
+		for pair in [["fuel", "_dbg_fuel"], ["whats_new", "_dbg_whats_new"]]:
 			_sheet_watch = null
 			var caps := Frost.captures
 			# the GPU's own time: the frozen blur's passes (once, in the open frame) and the whole screen with Home

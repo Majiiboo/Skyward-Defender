@@ -157,8 +157,92 @@ func _initialize() -> void:
 	await _check_overnight_ui()
 	# ---- end OVERNIGHT UI ----
 	await _check_second_look()   # SECOND LOOK (REVIEW-overnight.md "Second look"): the overnight fixes' slips
+	# ---- PHONE NOTES 5 DEC, ITEMS 1-2 (HOME): no Welcome back sheet, no What's New pop-up; red dots instead ----
+	await _check_pn5_home()
+	# ---- end PHONE NOTES 5 DEC HOME ----
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
+
+# PHONE NOTES 5 DEC, ITEMS 1-2 (Rudy, PHONE-NOTES-2026-12-05.md): the WELCOME BACK sheet is gone (it listed too much):
+# everything it listed lights its own Home entry in the house red dot (hub.gd home_marks), and the come-back gift is
+# still paid, flown to the counters. WHAT'S NEW never pops up by itself: a dot on the menu button (and its row) while
+# unseen, cleared by opening it.
+func _check_pn5_home() -> void:
+	var hub_s: GDScript = load("res://hub.gd")
+	var dev0: bool = DevTools.on
+	DevTools.on = false
+	var now := int(Time.get_unix_time_from_system())
+	var STORE = load("res://store.gd")
+	# 1. every thing the sheet listed lights its Home entry, and clears once it is dealt with
+	var busy := {"stage_unlocked": 20, "coins": 0}   # nothing taken: free pod, free spin, mission, event week all new
+	var m: Dictionary = hub_s.home_marks(busy)
+	_expect(bool(m.ChestButton), "pn5 home: a free pod lights the Pods button")
+	_expect(bool(m.NavStore) and bool(m.GiftsButton) == bool(Progress.attention(busy).store), "pn5 home: the free spin / gift lights the Store (and Gifts follows the Store's gift rule)")
+	_expect(bool(m.NavModes), "pn5 home: a mission not started today / an event week not tried lights Modes")
+	_expect(bool(m.ResearchButton) == Research.wants(busy) and bool(m.SeasonButton) == Season.claimable(busy) and bool(m.NavQuests) == bool(Progress.attention(busy).quests), "pn5 home: the Lab, Season and Quests dots follow their own rules")
+	var at: Dictionary = Progress.attention(busy)
+	at["patrol"] = true
+	at["quests"] = true
+	var m2: Dictionary = hub_s.home_marks(busy, at)
+	_expect(bool(m2.PatrolButton) and bool(m2.NavQuests) and bool(m2.DailyButton), "pn5 home: Patrol loot lights Patrol, quests to claim light Quests")
+	var calm := {"stage_unlocked": 20, "coins": 0, "seen_build": BuildInfo.BUILD, "attend": {"day": 2, "last": Progress.today()},
+		"spin": {"day": Spin.day(), "used": 1}, "mission": {"day": Promotion.day(), "steps": 1, "last": -1, "streak": 0},
+		"event": {"week": Events.week(), "points": 1, "claimed": 0},
+		"store_free": {"chest_u": now, "pack_daily": now, "pack_weekly": now, "pack_monthly": now}}
+	var mc: Dictionary = hub_s.home_marks(calm)
+	_expect(not bool(mc.ChestButton) and not bool(mc.NavModes) and not bool(mc.GiftsButton) and not bool(mc.MenuButton), "pn5 home: taken pod, spin, gift, a started mission and event, seen notes: no dots (%s)" % str(mc))
+	_expect(not bool(mc.NavStore), "pn5 home: nothing free left in the Store: no Store dot (%s)" % str(STORE.tab_dot_list(calm)))
+	var news := calm.duplicate(true)
+	news["seen_build"] = "dev1"
+	_expect(bool(hub_s.home_marks(news).MenuButton) and not bool(hub_s.home_marks({"stage_unlocked": 1, "seen_build": "dev1"}).MenuButton), "pn5 home: unseen notes light the menu button (not before stage 2)")
+	# 2. the sources: no sheet left, no pop-up of What's New, no mark on opening Home
+	var hsrc := FileAccess.get_file_as_string("res://hub.gd")
+	var wsrc := FileAccess.get_file_as_string("res://welcome.gd")
+	_expect(not hsrc.contains("Welcome.show(") and not wsrc.contains("func show(") and not wsrc.contains("func items(") and not hsrc.contains("_dbg_welcome"), "pn5 home: the Welcome back sheet is gone")
+	var rdy := hsrc.substr(hsrc.find("func _ready("), hsrc.find("const FROST :=") - hsrc.find("func _ready("))
+	_expect(rdy.length() > 100 and not rdy.contains("WhatsNew.show(") and not rdy.contains("WhatsNew.mark("), "pn5 home: opening Home neither shows nor marks What's New")
+	# 3. Home itself: two days away on an old build: no sheet, the gift paid, the dots lit; What's New clears its dot
+	var keep := Progress.read()
+	Progress.write({"stage_unlocked": 20, "selected_stage": 19, "coins": 1000, "crystals": 50, "energy": Energy.MAX, "energy_t": now,
+		"hints_on": false, "last_seen": now - 2 * 86400, "seen_build": "dev1", "tips": ["calendar"]})
+	var hub: Control = (load("res://hub.tscn") as PackedScene).instantiate()
+	root.add_child(hub)
+	for i in 4:
+		await process_frame
+	await create_timer(1.2).timeout
+	var sheets := 0
+	for n in root.find_children("*", "", true, false):
+		if n.has_meta("slider") and n.has_meta("panel") and not n.has_meta("closing"):
+			sheets += 1
+	var sv := Progress.read()
+	_expect(sheets == 0, "pn5 home: no sheet pops up on opening Home (%d)" % sheets)
+	_expect(int(sv.coins) == 1600 and int(sv.crystals) == 54 and int(sv.last_seen) >= now, "pn5 home: two days away still pay the gift (coins %d, crystals %d)" % [int(sv.coins), int(sv.crystals)])
+	_expect(String(sv.get("seen_build", "")) == "dev1", "pn5 home: opening Home does not mark What's New seen")
+	var mb: Button = hub._find_button(hub, "MenuButton")
+	var pods: Button = hub._find_button(hub, "ChestButton")
+	_expect(mb != null and mb.get_node_or_null("Dot") != null, "pn5 home: the menu button wears a dot while What's New is unseen")
+	_expect(pods != null and pods.get_node_or_null("Dot") != null, "pn5 home: the Pods button wears a dot for the free pod")
+	_expect(hub._nav_btn("NavModes").get_node_or_null("Dot") != null, "pn5 home: the Modes tab wears a dot for today's mission")
+	hub._menu_popup()
+	await process_frame
+	var row_dot := false
+	var drop: Node = hub.get_node_or_null("MenuDrop")
+	if drop != null:
+		for b in drop.find_children("*", "Button", true, false):
+			if (b as Button).text == WhatsNew.TITLE:
+				row_dot = b.get_node_or_null("Dot") != null
+	_expect(row_dot, "pn5 home: the menu's What's New row wears the dot too")
+	if drop != null:
+		UIKit.dialog_close(drop as Control)
+	WhatsNew.show(hub)
+	hub._on_energy_changed()
+	await process_frame
+	var md: Node = mb.get_node_or_null("Dot") if mb != null else null
+	_expect(String(Progress.read().get("seen_build", "")) == BuildInfo.BUILD and (md == null or md.is_queued_for_deletion()), "pn5 home: opening What's New marks it seen and clears the menu dot")
+	hub.queue_free()
+	await process_frame
+	Progress.write(keep)
+	DevTools.on = dev0
 
 # THE STORE PAGE (sweep 2026-12-02, REVIEW-sweep-store.md): the daily gift and the 30-day track are two cards, and
 # the page has ONE gold thing at a time: today's gift first, then a waiting 30-day prize, then a pod's OPEN
@@ -3528,7 +3612,7 @@ func _check_welcome() -> void:
 	_expect(Welcome.check(s).is_empty(), "an hour away: nothing")
 	s["last_seen"] = now - 6 * 3600
 	var a := Welcome.check(s)
-	_expect(not a.is_empty() and Dictionary(a.gift).is_empty() and int(s.coins) == 0, "six hours away: the sheet, no gift yet")
+	_expect(a.is_empty() and int(s.coins) == 0, "six hours away: nothing (no sheet since 2026-12-05, no gift yet)")
 	s["last_seen"] = now - 2 * 86400
 	var b := Welcome.check(s)
 	_expect(int(Dictionary(b.gift).get("coins", 0)) == 600 and int(s.coins) == 600, "two days away: two days of gift, granted")
@@ -5968,7 +6052,9 @@ func _check_night_round4() -> void:
 	_expect(not hub_src.contains("maxi(stage_unlocked - 1, 0), StageData.MAX_STAGE"), "round4: the profile must read the real stage count")
 	_expect(FileAccess.get_file_as_string("res://stage_map.gd").contains("var current := s == unlocked and not cleared"), "round4: stage 60 won must not show as the next stage")
 	_expect(FileAccess.get_file_as_string("res://modes.gd").contains("\"Win today: day %d  ·  +%d crystals\" % [pay_streak, pay_streak]"), "round4: the streak line must name what today's win pays")
-	_expect(hub_src.contains("UIKit.dot(_nav_btn(\"NavModes\")") and Progress.attention({"stage_unlocked": 1}).has("modes"), "round4: the Modes tab must wear a dot for a waiting event reward")
+	var at4: Dictionary = Progress.attention({"stage_unlocked": 1})   # (the Home dots are one table since 2026-12-05: hub.gd home_marks)
+	at4["modes"] = true
+	_expect(hub_src.contains("UIKit.dot(_nav_btn(nav)") and Progress.attention({"stage_unlocked": 1}).has("modes") and bool((load("res://hub.gd") as GDScript).call("home_marks", {"stage_unlocked": 1}, at4).NavModes), "round4: the Modes tab must wear a dot for a waiting event reward")
 	_expect(not hub_src.contains("load(\"res://icons/gear_on.png\") if kind == \"gear\""), "round4: the Patrol sheet must not show a weapon it never pays")
 	# 13. the phone's Back on a layer that names its own Back, and a sheet inside it first
 	var host := Control.new()
@@ -5989,11 +6075,10 @@ func _check_night_round4() -> void:
 		var src_text := FileAccess.get_file_as_string(src)   # (UIKit.dialog names the Back of every dialog: Home's drop-down, phase 2)
 		_expect(src_text.contains("set_meta(\"back\"") or src_text.contains("UIKit.dialog("), "round4: %s must name its Back" % src)
 	# 14. the last hand-built drawers are house sheets: they slide, and Back closes them
-	for kind in ["whats_new", "welcome", "privacy", "spin"]:
+	for kind in ["whats_new", "privacy", "spin"]:   # (the Welcome back sheet went 2026-12-05: home_marks)
 		var before := host.get_child_count()
 		match kind:
 			"whats_new": WhatsNew.show(host)
-			"welcome": Welcome.show(host, {"away_s": 90000, "gift": {"coins": 300}, "items": [["ic_lab", "Research is ready"]]})
 			"privacy": Legal.show_privacy(host)
 			"spin": SpinSheet.show(host)
 		var top: Node = host.get_child(host.get_child_count() - 1) if host.get_child_count() > before else null
@@ -7102,15 +7187,11 @@ func _check_pn_research_done() -> void:
 	var sup: Color = ResearchTree.BRANCHES["C"].col
 	_expect(float(RP.DONE_BADGE) >= 12.0 and float(RP.DONE_BADGE_MIN) >= 6.0 and float(RP.DONE_BADGE) * 0.35 < float(RP.DONE_BADGE_MIN), "research: the done badge is 12 units, at least 6 px on the overview")
 	_expect(dg.s > sup.s + 0.2, "research: the done green is more saturated than the Support branch's (%.2f vs %.2f)" % [dg.s, sup.s])
-	# review: a finished, NOT yet collected node is READY everywhere (Home badge, Home goal, Welcome back); "Done" = collected
+	# review: a finished, NOT yet collected node is READY everywhere (Home badge, Home goal, the Lab's red dot on Home:
+	# the Welcome back sheet that also said so went 2026-12-05); "Done" = collected
 	var rdy := {"stage_unlocked": 20, "research_tree": {"done": ["R", "D1"], "active": "X1", "done_at": Research.now() - 5}}
-	var wrows: Array = Welcome.items(rdy)
-	var wsays := ""
-	for w in wrows:
-		if String(w[0]) == "ic_lab":
-			wsays = String(w[1])
-	_expect(Research.ready(rdy) and wsays == "Research is ready", "research: Welcome back says 'Research is ready' for a node to collect (%s)" % wsays)
-	for src in ["res://research_badge.gd", "res://goals.gd", "res://welcome.gd"]:
+	_expect(Research.ready(rdy) and bool((load("res://hub.gd") as GDScript).call("home_marks", rdy).ResearchButton), "research: a node to collect lights the Lab's red dot on Home")
+	for src in ["res://research_badge.gd", "res://goals.gd"]:
 		var code := FileAccess.get_file_as_string(src)
 		_expect(code.find("is done: collect") < 0 and code.find("\"Research is done\"") < 0 and code.find("(\"DONE\" if left == 0") < 0, "research: %s words a node to collect as ready, not done" % src)
 
@@ -8529,15 +8610,12 @@ func _check_ov_research() -> void:
 	_expect(Research.start(nw, "D1") == "" and not bool(Research.read(nw).whole) and not nw.research_tree.has("whole"), "ov research: a level started now is never marked whole")
 	Research.rush(nw)
 	_expect(Research.collect(nw) == "D1" and Research.levels_done(Research.read(nw), "D1") == 1 and not Research.is_done(Research.read(nw), "D1"), "ov research: a new level 1 still finishes as level 1")
-	# 2. Welcome back says the lab is free only when something can be started
+	# 2. the Lab's red dot on Home says the lab is free only when something can be started (the Welcome back sheet
+	# that said it too went 2026-12-05)
 	var broke := {"stage_unlocked": 30, "coins": 0, "research_tree": {"done": ["R"]}}
 	var rich := {"stage_unlocked": 30, "coins": 999999, "parts": {"alloy": 99999, "cell": 99999}, "research_tree": {"done": ["R"]}}
-	var says := func(sv: Dictionary) -> String:
-		for w in Welcome.items(sv):
-			if String(w[0]) == "ic_lab":
-				return String(w[1])
-		return ""
-	_expect(Research.idle(broke) and String(says.call(broke)) == "" and String(says.call(rich)) == "The research lab is free", "ov research: Welcome back names a free lab only when a level can start ('%s' / '%s')" % [says.call(broke), says.call(rich)])
+	var hub_rs: GDScript = load("res://hub.gd")
+	_expect(Research.idle(broke) and not bool(hub_rs.call("home_marks", broke).ResearchButton) and bool(hub_rs.call("home_marks", rich).ResearchButton), "ov research: the Lab's dot names a free lab only when a level can start")
 	# 6. the shade's top inset is cached (no JNI call a frame)
 	var pgs := FileAccess.get_file_as_string("res://research_page.gd")
 	var sh := pgs.substr(pgs.find("func _draw_shade("), 300)

@@ -61,8 +61,6 @@ func _show() -> void:
 	var tier := spec.get_slice(":", 1) if spec.contains(":") else "u"
 	var r := _sample(kind, tier)
 	match kind:
-		"welcome":
-			Welcome.show(host, {"away_s": 90000, "gift": {"coins": 300, "crystals": 5}, "items": Welcome.items(Progress.read())})
 		"small":
 			Rewards.small(host, host.size * Vector2(0.5, 0.6), r)
 		"card":
