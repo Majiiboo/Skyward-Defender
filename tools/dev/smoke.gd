@@ -172,6 +172,9 @@ func _initialize() -> void:
 	# ---- PHONE NOTE 7 FIX: only the coin is tinted on the gold LEVEL UP ----
 	_check_pn7_part_colours()
 	# ---- end PHONE NOTE 7 FIX ----
+	# ---- PHONE NOTES 5 DEC, TASK B: Base "Themes" -> "Sets", the Core tab gone (its pulse a row on Loadout) ----
+	await _check_pn5b_base_sets()
+	# ---- end PHONE NOTES 5 DEC, TASK B ----
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
 
@@ -7407,9 +7410,9 @@ func _check_core_tab_and_subswipe() -> void:
 	_expect(not String(Base.LINE.medbay).to_lower().contains("patch"), "core tab: 'Patch-Up' is only the Repair Bay's extra (Med Bay: %s)" % String(Base.LINE.medbay))
 	_expect(is_equal_approx(float(Base.PULSE_SAFE_S), float(bw.PULSE_T)), "core tab: 'Base safe %d s' = battle.gd PULSE_T" % Base.PULSE_SAFE_S)
 	var bt := FileAccess.get_file_as_string("res://base_tab.gd")
-	_expect(not bt.contains("func _shape_sheet") and not bt.contains("MOVE TO POD 1") and bt.contains("\"Change Pod 1\"") and bt.contains("_picker(0)"), "core tab: 'Change shape' and its MOVE TO POD 1 sheet are gone; 'Change Pod 1' opens the pod picker")
-	var core := bt.substr(bt.find("func _core("), bt.find("func _core_row(") - bt.find("func _core("))
-	_expect(not core.contains("ResearchBadge") and not core.contains("gold_button") and bt.substr(bt.find("func _loadout("), 4000).contains("_lab_tile(data)"), "core tab: no gold button and no lab tile on Core; the lab tile is at the foot of Loadout")
+	_expect(not bt.contains("func _shape_sheet") and not bt.contains("MOVE TO POD 1"), "core tab: 'Change shape' and its MOVE TO POD 1 sheet are gone")
+	# (2026-12-05, Rudy: the Core tab itself is gone; its pulse is one row on Loadout: _check_pn5b_base_sets)
+	_expect(not bt.contains("func _core(") and bt.substr(bt.find("func _loadout("), 4000).contains("_lab_tile(data)") and bt.substr(bt.find("func _loadout("), 4000).contains("_pulse_row(data, b)"), "core tab: gone; Loadout holds the Core Pulse row and, at its foot, the lab tile")
 	# 6. the sub-tab swipe, through the viewport's input (mouse events, as the PC and the phone's emulation send)
 	var host := Control.new()
 	host.position = Vector2.ZERO
@@ -9509,3 +9512,86 @@ func _check_pn7_part_colours() -> void:
 	gp.free()
 	print("note 7 fix: checked")
 # ==== END PHONE NOTE 7 FIX ====
+
+# ==== PHONE NOTES 5 DEC, TASK B (REVIEW-pn5b-base.md): Base tab "Themes" -> "Sets", the Core tab gone ====
+# Three sub-tabs: Loadout, Buildings, Sets (the word lives in Base.SET_WORD, one place). The Core tab's pulse is ONE
+# row on Loadout (a whole set's power, else Pod 1's extra, else a plain pulse), shown once the pulse is open.
+func _pn5b_texts(n: Node) -> String:
+	var out := ""
+	for l in n.find_children("*", "Label", true, false):
+		out += String((l as Label).text) + "\n"
+	return out
+
+func _pn5b_strip(bt: Node) -> TabStrip:
+	for st in bt.find_children("*", "TabStrip", true, false):
+		if (st as TabStrip).style == TabStrip.SUB:
+			return st as TabStrip
+	return null
+
+func _check_pn5b_base_sets() -> void:
+	_expect(BaseTab.NAMES == ["Loadout", "Buildings", Base.SETS_WORD] and Base.SETS_WORD == Base.SET_WORD + "s" and Base.SET_WORD == "Set", "pn5b: the Base sub-tabs are Loadout / Buildings / %s, the word from Base.SET_WORD" % Base.SETS_WORD)
+	_expect(Base.set_title("fortress") == "Fortress set" and Base.set_title("war_machine") == "War Machine set", "pn5b: a set reads 'Fortress set' (%s)" % Base.set_title("fortress"))
+	var src := FileAccess.get_file_as_string("res://base_tab.gd")
+	_expect(not src.contains("\"Themes\"") and not src.contains("%s theme") and not src.contains("func _core(") and not src.contains("sub == 3"), "pn5b: base_tab.gd has no 'Themes' word, no '<name> theme', no Core tab and no sub-tab 3")
+	var keep := Progress.read()
+	var s := {"hints_on": false, "stage_unlocked": 30, "selected_stage": 25, "coins": 50000, "crystals": 0, "pilot_xp": 0,
+		"hero": {"selected": "rook", "owned": ["rook"], "levels": {"rook": 3}, "tiers": {"rook": 1}},
+		"base": {"slots": ["shield_gen", "", "", ""], "levels": {"shield_gen": 1}}}
+	Progress.write(s)
+	BaseTab.sub = 3   # an old session's Core tab: it must land on Loadout
+	var gp: Control = load("res://gear.tscn").instantiate()
+	root.add_child(gp)
+	await process_frame
+	await process_frame
+	gp.call("_dbg_base", "core", "shield_gen,plating,repair_bay,reactor")   # the whole Fortress set
+	await process_frame
+	await process_frame
+	var bt: Node = gp.get("_base_tab")
+	var strip := _pn5b_strip(bt)
+	_expect(BaseTab.sub == 0 and strip != null and strip.cells.size() == 3, "pn5b: three sub-tabs on the Base tab, Loadout open (%d)" % (strip.cells.size() if strip != null else -1))
+	var row: Node = bt.find_child("PulseRow", true, false)
+	var rt := _pn5b_texts(row) if row != null else ""
+	_expect(row != null and rt.contains("CORE PULSE") and rt.contains("Bastion Burst") and rt.contains("Fortress set"), "pn5b: a whole Fortress set: the Loadout's Core Pulse row names its power and the set (%s)" % rt.replace("\n", " | "))
+	_expect(row != null and rt.contains("%d s" % roundi(float(Heroes.cd_total(Progress.read(), Base.PULSE_WAIT).pulse))), "pn5b: the row shows the pulse's wait")
+	var body: Node = bt.get("_body")
+	var lab: Node = body.get_node_or_null("LabTile")
+	_expect(lab == null or (row != null and lab.get_index() > (row as Control).get_parent().get_index()), "pn5b: the lab tile stays at the foot of Loadout, under the pulse row")
+	gp.call("_dbg_base", "core", "repair_bay,-,-,-")
+	await process_frame
+	row = bt.find_child("PulseRow", true, false)
+	rt = _pn5b_texts(row) if row != null else ""
+	_expect(row != null and rt.contains(Base.pulse_name("repair_bay")) and rt.contains("Pod 1"), "pn5b: a building on Pod 1: the row names its extra (%s)" % rt.replace("\n", " | "))
+	gp.call("_dbg_base", "core", "-,shield_gen,plating,-")
+	await process_frame
+	row = bt.find_child("PulseRow", true, false)
+	rt = _pn5b_texts(row) if row != null else ""
+	_expect(row != null and rt.contains(Base.PLAIN) and rt.contains(Base.taste_text({"th": "fortress", "step": 2})), "pn5b: an empty Pod 1 with 2 of a set: a plain pulse plus the set's taste (%s)" % rt.replace("\n", " | "))
+	# the Sets sub-tab: one card a set, and no 'theme' anywhere on the page
+	gp.call("_dbg_base", "sets", "shield_gen,plating,repair_bay,reactor")
+	await process_frame
+	await process_frame
+	var cards := 0
+	for c in (body as Control).get_children():
+		if c is VBoxContainer:
+			cards += (c as VBoxContainer).get_child_count()
+	var all := _pn5b_texts(gp)
+	_expect(BaseTab.sub == BaseTab.SUB_SETS and cards == Base.THEME_ORDER.size(), "pn5b: the Sets sub-tab holds one card a set (%d)" % cards)
+	_expect(not all.to_lower().contains("theme"), "pn5b: no 'theme' on the Sets sub-tab")
+	bt.call("building_sheet", "shield_gen")
+	await process_frame
+	var sh: Node = bt.get("_sheet")
+	var sheet_t := _pn5b_texts(sh) if is_instance_valid(sh) else ""
+	_expect(sheet_t.contains("Fortress set") and not sheet_t.to_lower().contains(" theme"), "pn5b: a building's sheet names its sets as 'Fortress set'")
+	# the pulse not open yet: no row on Loadout
+	var s2 := Progress.read()
+	s2["stage_unlocked"] = Base.PULSE_FROM
+	Progress.write(s2)
+	gp.call("_dbg_base", "pod", "0")
+	await process_frame
+	_expect(DevTools.on or bt.find_child("PulseRow", true, false) == null, "pn5b: before the pulse opens, Loadout shows no pulse row")
+	gp.queue_free()
+	await process_frame
+	BaseTab.sub = 0
+	Progress.write(keep)
+	print("pn5b base sets: checked")
+# ==== END PHONE NOTES 5 DEC, TASK B ====

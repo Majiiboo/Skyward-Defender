@@ -286,6 +286,13 @@ static func evos(save: Dictionary) -> Array:
 # _bld_themes applies them): dr = hits on the base weaker, shield / hull / hp / dmg / drone / coins = +share,
 # crit = crit rate, mend = mending after a wave stronger, ult = the hero's ability charges faster,
 # pulse = the Core Pulse recharges faster (its wait is cut by this share).
+# THE WORD ON SCREEN (Rudy 2026-12-05: "Themes" -> "Sets", not fully sure of the name): every player-facing word for
+# these named groups of four comes from SET_WORD (the Base tab's sub-tab, "Fortress set", "A full set ..."). Change
+# it here and only here. The code names (THEMES, theme ids, save keys) stay as they are so saves never break.
+const SET_WORD := "Set"
+const SETS_WORD := SET_WORD + "s"   # (the plural: the sub-tab's name)
+static func set_title(th: String) -> String:   # "Fortress set" (not set_name: a script resource has its own set_name)
+	return "%s %s" % [theme_name(th), SET_WORD.to_lower()]
 const THEMES := {
 	"fortress": {"name": "Fortress", "icon": "link_bulwark", "col": Color(0.42, 0.7, 1.0),
 		"bld": ["shield_gen", "plating", "repair_bay", "reactor"],
@@ -378,7 +385,7 @@ static func themes_of(id: String) -> Array:
 # ==== CORE TAP (LONGEVITY-MAP.md, 2026-12-04): THE THEME BONUS GROWS ON THE CORE ====
 # 2 of a theme fielded = a small taste of its power on the core's base layer, 3 = a stronger taste, 4 = the power itself
 # (full_theme_for). One theme gives the taste: the most fielded, then THEME_ORDER. battle.gd CORE_THEME_K holds the
-# strength of each step; the Core tab shows the line.
+# strength of each step; the Core Pulse row on the Base tab's Loadout shows the line.
 const TASTE_WORD := {2: "small", 3: "strong"}
 static func core_taste_for(on: Array) -> Dictionary:   # {"th": theme, "step": 2 or 3}, {} = none
 	if full_theme_for(on) != "":
@@ -481,7 +488,7 @@ static func power_name(p: String) -> String:
 		return String(THEMES[p].pulse)
 	return pulse_name(p) if p != "" else PLAIN
 
-# THE CORE TAB'S WORDS (phone note 3, 2026-12-04: "what is Core for?"). One name for the pulse with nothing added
+# THE CORE PULSE WORDS (phone note 3, 2026-12-04: "what is Core for?"; the Core tab itself went 2026-12-05). One name for the pulse with nothing added
 # (an empty pod 1), everywhere; the line under the title; what EVERY pulse does as icon + words; the extra a building
 # on pod 1 adds, as "+ Name: what it does".
 const PLAIN := "Plain pulse"
@@ -489,7 +496,6 @@ const CORE_LINE := "Tap the core: your hero's move fires, the base adds on top" 
 const PULSE_SAFE_S := 4       # = battle.gd PULSE_T: the base takes no hits this long
 const PULSE_STUN_S := 2       # battle.gd _use_pulse: enemies near the base frozen this long (a boss slowed instead)
 const PULSE_HIT_PCT := 15     # battle.gd _use_pulse: and they lose this share of their health
-const FULL_THEME_LINE := "A full theme replaces Pod 1's extra."
 static func pulse_row() -> Array:   # [[icon name, words]]
 	return [["st_def", "Base safe %d s" % PULSE_SAFE_S], ["chip_stun", "Stuns nearby %d s" % PULSE_STUN_S],
 		["st_atk", "-%d%% health" % PULSE_HIT_PCT]]

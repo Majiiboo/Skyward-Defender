@@ -265,7 +265,7 @@ func _draw() -> void:
 
 # ----------------------------------------------------------------------------------------- SUB-TAB SWIPE
 # (Rudy's phone note 6, 2026-12-04: "the top tabs swipe, the sub-tabs inside do not".) A row of SUB-tabs with no
-# pager of its own (the Base tab's Loadout / Buildings / Themes / Core, the Store's sections, the Forge ...) moves
+# pager of its own (the Base tab's Loadout / Buildings / Sets, the Store's sections, the Forge ...) moves
 # with a sideways swipe over the page under it, the way the top tabs do:
 #  - the direction is decided once at Gesture.SLOP (sideways within 30 degrees); a vertical drag stays the list's;
 #  - a sideways list inside the page (KineticScroll) is deeper, so it takes the swipe first while it can still move

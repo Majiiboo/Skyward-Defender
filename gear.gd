@@ -4865,7 +4865,7 @@ func _on_wing() -> void:
 # It takes the Turrets tab's place (Rudy: scrap the turrets; the base is defensive and gives
 # power-ups; pick four buildings; each has its own level).
 # REBUILT 2026-11-30 (Rudy: "just as clean as the hero menu"): the whole tab lives in base_tab.gd
-# (BaseTab: Loadout / Buildings / Themes / Core, its sheets, its motion). This page only keeps one
+# (BaseTab: Loadout / Buildings / Sets, its sheets, its motion). This page only keeps one
 # BaseTab in the Base box and passes _refresh_base on to it.
 var _base_tab: BaseTab = null
 
@@ -4881,7 +4881,7 @@ func _refresh_base(arrive: bool = false) -> void:
 	_base_tab.refresh(arrive)
 
 # capture hooks (CAP_CALL="_dbg_base|sub|1", "_dbg_base|picker|0,armory", "_dbg_base|sheet|armory",
-# "_dbg_base|podsheet|medbay", "_dbg_base|core|repair_bay,-,-,-", "_dbg_base|core_change", "_dbg_base|level|2", "_dbg_base|place|1,medbay")
+# "_dbg_base|podsheet|medbay", "_dbg_base|core|repair_bay,-,-,-" (Loadout + its Core Pulse row), "_dbg_base|sets|shield_gen,plating,repair_bay,-","_dbg_base|level|2", "_dbg_base|place|1,medbay")
 func _dbg_base(what: String = "sub", arg: String = "0") -> void:
 	_refresh_base()
 	_base_tab.dbg(what, arg)

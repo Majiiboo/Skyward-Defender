@@ -15,7 +15,7 @@ const NOTES := [
 	["One core tap", "Tap the core for your hero's move. The base adds its own."],
 	["This week", "A weekly quest track in Quests. Any day counts."],
 	["One-page Supplies", "Daily sale, coin packs and parts, all on one page."],
-	["Clearer Core", "The Core tab shows your pulse and what Pod 1 adds."],
+	["Building Sets", "Base > Sets shows each set's bonus. Your Core Pulse is on Loadout."],
 	["Bugs vs robots", "Hive bugs dart and swarm. Scrap robots move in lines and rebuild each other."],
 	["Expedition 1", "Land on Quiet Threshold and travel its painted world."],
 	["Research levels", "Lab nodes now have levels: short waits first, longer as you climb."],
