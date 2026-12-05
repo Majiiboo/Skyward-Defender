@@ -5411,7 +5411,7 @@ func _end_run(won: bool) -> void:
 		ncards += int(card_levels[k])
 	_end_flush({"kills": kills, "kills_by_type": _kills_by, "won": won, "stage": stage,
 		"boss": StageData.boss_kind(stage) if won else "", "perfect": won and _stars_got == 3, "gems": _gems_got,
-		"cards": ncards, "seconds": time_alive, "coins": coins_earned})
+		"cards": ncards, "seconds": time_alive, "coins": coins_earned, "mode": horde or elite or _is_trial()})
 	_show_end(won)
 
 # the end of the fight's one write: the save as on disk, every change _end_run made laid over it in order,

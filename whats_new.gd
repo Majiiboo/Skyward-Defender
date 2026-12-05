@@ -13,7 +13,7 @@ const TITLE := "What's New"
 const NOTES := [
 	["Heat", "Beat stage 60, then turn up the Heat on any planet for new rewards."],
 	["One core tap", "Tap the core for your hero's move. The base adds its own."],
-	["This week", "A weekly quest track in Quests. Any day counts."],
+	["This week", "Ten goals a week in Quests. Fill the track for five chests."],
 	["One-page Supplies", "Daily sale, coin packs and parts, all on one page."],
 	["Building Sets", "Base > Sets shows each set's bonus. Your Core Pulse is on Loadout."],
 	["Bugs vs robots", "Hive bugs dart and swarm. Scrap robots move in lines and rebuild each other."],

@@ -132,6 +132,7 @@ func _initialize() -> void:
 	_check_research_levels_review()   # (review of the levels: whole gain under every node, pips at every zoom)
 	await _check_fz_chores()   # FEWER DAILY CHORES + WEEKLY TRACK (LONGEVITY-MAP.md item 7; waits for the Store and Quests pages)
 	await _check_fz_chores_fixes()   # REVIEW OF ITEM 7 (REVIEW-fz-choresfx.md): weekend-sized goal, one packs dot, weekly in "where to find it"
+	await _check_week_track()   # THE WEEK TRACK (Rudy 2026-12-05: 10 goals, 5 chests on a straight bar; REVIEW-week-track.md)
 	_check_fz_promises()   # FREEZE: keep the promises (LONGEVITY-MAP.md item 3, REVIEW-fz-promises.md)
 	_check_fz_promisesfx()   # FREEZE: keep the promises, fixed after review (REVIEW-fz-promisesfx.md)
 	_check_fz_modes()   # (HORDE AND BOSS RUSH GROW WITH YOU, LONGEVITY-MAP.md item 5)
@@ -6192,7 +6193,7 @@ func _check_night_round2() -> void:
 		_expect(Deals.locked(ss, sx) == "", "round2: the Season XP deal is open on an empty track")
 	# 8. a menu action rolls the day's quests before it is counted
 	var prog := FileAccess.get_file_as_string("res://progress.gd")
-	_expect(prog.contains("var d := read()\n\t_roll_daily(d)   # the day's quests take their starting values BEFORE"), "round2: Progress.bump must roll the daily quests first")
+	_expect(prog.contains("var d := read()\n\tbump_in(d, key, n)") and prog.contains("-> void:\n\t_roll_daily(d)   # the day's quests take their starting values BEFORE"), "round2: Progress.bump must roll the daily quests first (bump_in, week track 2026-12-05)")
 	# 9. big crystal spends ask once
 	_expect(store_src.contains("const CONFIRM_FROM := 100") and store_src.count("await _spend_ok(") >= 4, "round2: the big crystal spends must ask once")
 	# 10. no pause during the winning flight
@@ -7735,17 +7736,17 @@ func _check_fz_chores() -> void:
 	_expect(Progress.weekly({"stage_unlocked": Progress.WEEKLY_FROM - 1}).is_empty(), "chores: no weekly goals before the first boss is beaten")
 	var ws := {"stage_unlocked": 12, "coins": 0, "crystals": 0, "stats": {"kills": 5000.0, "stages": 40.0}}
 	var goals := Progress.weekly(ws)
-	_expect(goals.size() == Progress.WEEKLY.size() and goals.size() >= 4 and goals.size() <= 8 and Progress.weekly_ready(ws) == 0, "chores: %d weekly goals, counted from the week's start (old kills do not count)" % goals.size())
+	_expect(goals.size() == Progress.WEEKLY.size() and goals.size() == 10 and Progress.weekly_ready(ws) == 0, "chores: %d weekly goals, counted from the week's start (old kills do not count)" % goals.size())
 	ws.stats["kills"] = 5000.0 + 1000.0
-	ws.stats["stages"] = 40.0 + 12.0
+	ws.stats["stages"] = 40.0 + 10.0
 	_expect(Progress.weekly_ready(ws) == 2 and bool(Progress.attention(ws).quests_tabs[0]) and Progress.has_claimable(ws), "chores: done weekly goals light the Daily tab's dot (the same one, no new dot)")
 	_expect(Progress.attention(ws).keys().size() == Progress.attention({"stage_unlocked": 3}).keys().size() and Array(Progress.attention(ws).quests_tabs).size() == 5, "chores: no new red-dot key")
-	var paid1 := Progress.claim_weekly_in(ws, "w_kill1000")
+	var paid1 := Progress.claim_weekly_in(ws, "w_kill800")
 	var c_after1 := int(ws.coins)
-	var paid2 := Progress.claim_weekly_in(ws, "w_win12")
+	var paid2 := Progress.claim_weekly_in(ws, "w_win10")
 	var step1: Dictionary = Progress.WEEKLY_LADDER[0].reward
 	_expect(paid1.is_empty() and paid2 == step1 and int(ws.coins) == c_after1 + int(Progress.WEEKLY[1].reward.coins) + int(step1.get("coins", 0)) and int(ws.crystals) == int(step1.get("crystals", 0)), "chores: a goal pays its reward, the second claim also pays the ladder's first step (%s)" % str(paid2))
-	_expect(Progress.claim_weekly_in(ws, "w_win12").is_empty() and Progress.weekly_claimed_n(ws) == 2 and Progress.weekly_step(2) == 1, "chores: a goal claims once")
+	_expect(Progress.claim_weekly_in(ws, "w_win10").is_empty() and Progress.weekly_claimed_n(ws) == 2 and Progress.weekly_step(2) == 1, "chores: a goal claims once")
 	ws.weekly["week"] = Progress.week() + 1   # a phone clock set back a week: nothing rolls (and pays) again
 	_expect(Progress.weekly_claimed_n(ws) == 2 and Progress.weekly(ws).size() == Progress.WEEKLY.size() and Array(ws.weekly.claimed).size() == 2, "chores: a clock set back does not reset the week")
 	ws.weekly["week"] = Progress.week() - 1   # last week's record: a new week starts from today's numbers
@@ -7828,6 +7829,121 @@ func _check_fz_chores() -> void:
 	await process_frame
 	if root.has_meta("store_tab"):
 		root.remove_meta("store_tab")
+	DevTools.on = dev0
+	Progress.write(keep)
+
+# ==== THE WEEK TRACK (Rudy 2026-12-05: 10 weekly goals, 5 chests on a straight track; REVIEW-week-track.md) ====
+# Ten goals (a goal whose page is shut swaps for its stand-in for the week), the week pays about what the six did,
+# five chests at 2/4/6/8/10, an old six-goal week carried over without paying twice, the new counters, the look.
+func _check_week_track() -> void:
+	var keep := Progress.read()
+	var dev0: bool = DevTools.on
+	DevTools.on = false
+	# --- ten goals; every one counts a stat the game keeps; the ones that need a page have a stand-in
+	_expect(Progress.WEEKLY.size() == 10, "week: ten goals (%d)" % Progress.WEEKLY.size())
+	var kept := ["kills", "cards", "seconds", "stages", "perfect", "bosses_any", "upgrades", "turret_upgrades", "merges", "chests", "daily_claimed", "mode_fights"]
+	for m in Progress.weekly_defs():
+		_expect(kept.has(String(m.stat)), "week: goal %s counts a stat the game keeps (%s)" % [String(m.id), String(m.stat)])
+		_expect(not (m as Dictionary).has("needs") or ((m as Dictionary).has("alt") and Unlocks.UNLOCKS.has(String(m.needs))), "week: goal %s that needs a page has a stand-in" % String(m.id))
+	var fresh := {"stage_unlocked": Progress.WEEKLY_FROM}
+	var fids: Array = Progress.weekly(fresh).map(func(e: Dictionary) -> String: return String(e.def.id))
+	var late := {"stage_unlocked": 30}
+	var lids: Array = Progress.weekly(late).map(func(e: Dictionary) -> String: return String(e.def.id))
+	_expect(fids.size() == 10 and fids.has("w_stars3") and fids.has("w_cards40") and not fids.has("w_modes3") and not fids.has("w_forge3"), "week: a player who just opened the week gets stand-ins for Modes and the Forge (%s)" % str(fids))
+	_expect(lids.size() == 10 and lids.has("w_modes3") and lids.has("w_forge3") and not lids.has("w_stars3"), "week: a later player gets the Modes and Forge goals (%s)" % str(lids))
+	for m in Progress.WEEKLY:
+		if (m as Dictionary).has("needs"):
+			var st := Unlocks.stage_of(String(m.needs))
+			var fdef: Dictionary = Progress.weekly_def(String(fids[Progress.WEEKLY.find(m)]))
+			_expect(st < Progress.WEEKLY_FROM or not fdef.has("needs"), "week: no goal at stage %d needs a shut page (%s)" % [Progress.WEEKLY_FROM, String(fdef.get("id", ""))])
+	# --- totals: the week pays about what the six goals and three steps did (6 x 250 coins + 6 x 150 XP + the ladder)
+	var coins := 0
+	var xp := 0
+	var cry := 0
+	var keys := 0
+	for m in Progress.WEEKLY:
+		coins += int(m.reward.get("coins", 0))
+		xp += int(m.reward.get("pilot_xp", 0))
+	var ats: Array = []
+	for stp in Progress.WEEKLY_LADDER:
+		ats.append(int(stp.at))
+		coins += int(stp.reward.get("coins", 0))
+		cry += int(stp.reward.get("crystals", 0))
+		keys += int(stp.reward.get("key_u", 0))
+	_expect(ats == [2, 4, 6, 8, 10], "week: five chests at 2, 4, 6, 8 and 10 (%s)" % str(ats))
+	_expect(absi(coins - 3600) <= 360 and absi(xp - 900) <= 90 and cry >= 20 and cry <= 30 and keys >= 2, "week: the total holds (coins %d of 3600, XP %d of 900, crystals %d of 20, Uncommon Keycards %d of 2)" % [coins, xp, cry, keys])
+	# --- an old six-goal week (no "ids") mid-week: claims carried over under the new names, chests paid stay paid
+	var old := {"stage_unlocked": 12, "coins": 0, "crystals": 0, "stats": {"kills": 3000.0, "stages": 30.0, "chests": 2.0, "turret_upgrades": 1.0},
+		"weekly": {"week": Progress.week(), "base": {"kills": 1000.0, "stages": 10.0, "daily_claimed": 0.0, "bosses_any": 0.0, "seconds": 0.0, "upgrades": 0.0},
+			"claimed": ["w_kill1000", "w_win12", "w_daily14", "w_boss4", "w_time60", "w_up10"], "paid": 3}}
+	var ows := Progress.weekly(old)
+	_expect(ows.size() == 10 and Progress.weekly_claimed_n(old) == 6 and Progress.weekly_paid(old) == 3 and Progress.weekly_ready(old) == 0, "week: an old week carries over: 10 goals, 6 claimed, 3 chests paid, nothing to claim again (%d ready)" % Progress.weekly_ready(old))
+	_expect(Progress.claim_weekly_in(old, "w_kill800").is_empty() and int(old.coins) == 0, "week: an old claim is not paid again under its new name")
+	var old20 := {"stage_unlocked": 12, "coins": 0, "stats": {"daily_claimed": 20.0},
+		"weekly": {"week": Progress.week(), "base": {"daily_claimed": 0.0}, "claimed": ["w_daily20"], "paid": 0}}
+	Progress.weekly(old20)
+	_expect(Progress.claim_weekly_in(old20, "w_daily14").is_empty() and int(old20.coins) == 0 and Progress.weekly_claimed_n(old20) == 1, "week: the first track's 'w_daily20' claim carries over as 'w_daily14' (no pay twice)")
+	old.stats["chests"] = 2.0 + 5.0   # the new goals count from the carry-over, not from the save's whole life
+	old.stats["turret_upgrades"] = 1.0 + 3.0
+	var p7 := Progress.claim_weekly_in(old, "w_pods5")
+	var p8 := Progress.claim_weekly_in(old, "w_base3")
+	_expect(p7.is_empty() and p8 == Dictionary(Progress.WEEKLY_LADDER[3].reward) and Progress.weekly_paid(old) == 4 and int(old.coins) == 2 * int(Progress.WEEKLY_PAY.coins), "week: the 8th claim pays the 4th chest once (%s)" % str(p8))
+	# --- the counters: a pod opened counts once wherever it opens; a fight in Modes counts
+	var STORE = load("res://store.gd")
+	var ps := {"stage_unlocked": 12, "materials": {"key_u": 2}}
+	STORE.chest_open_in(ps, "u", "key")
+	STORE.chest_open_in(ps, "u", "key")
+	_expect(is_equal_approx(Progress.stat(ps, "chests"), 2.0), "week: two pods opened count two (%.0f)" % Progress.stat(ps, "chests"))
+	var rs := {"stage_unlocked": 20}
+	Progress.record_run_in(rs, {"kills": 10, "won": true, "mode": true})
+	Progress.record_run_in(rs, {"kills": 10, "won": true})
+	_expect(is_equal_approx(Progress.stat(rs, "mode_fights"), 1.0) and is_equal_approx(Progress.stat(rs, "stages"), 2.0), "week: a fight in Modes counts for the Modes goal, a Campaign fight does not")
+	# --- the look: the track on top (no "This week" box), five chests on one line, each reward on one line
+	Progress.write({"stage_unlocked": 30, "hints_on": false, "stats": {"kills": 900.0},
+		"weekly": {"week": Progress.week(), "v": 2, "ids": Progress.weekly(late).map(func(e: Dictionary) -> String: return String(e.def.id)), "base": {"kills": 0.0, "stages": 0.0},
+			"claimed": ["w_win10", "w_daily14", "w_up8"], "paid": 1}})
+	var mo: Node = root.get_node("Motion")
+	var reduced0: bool = mo.get("reduced")
+	mo.set("reduced", true)   # (review: "Remove animations" on, the bar stands at the goals claimed at once, so its fill can be checked exactly)
+	var qp: Control = (load("res://quests.tscn") as PackedScene).instantiate()
+	root.add_child(qp)
+	for i in 3:
+		await process_frame
+	qp.call("_dbg_sub", "week")
+	for i in 4:
+		await process_frame
+	var lst: VBoxContainer = qp.get("_list")
+	var tr: Control = lst.find_child("WeekTrack", true, false)
+	_expect(tr != null and lst.find_child("WeekLadder", true, false) != null, "week: the Week view shows the track")
+	if tr != null:
+		var chests: Array = tr.get("chests")
+		var rows: Array = tr.get("rows")
+		var cys: Array = chests.map(func(c: Control) -> int: return roundi(c.position.y + c.size.y * 0.5))
+		var rys: Array = rows.map(func(r: Control) -> int: return roundi(r.position.y))
+		var one_line := true
+		var inside := true
+		for k in rows.size():
+			var r: Control = rows[k]
+			one_line = one_line and r.size.y <= 20.0
+			inside = inside and r.position.x >= -0.5 and r.position.x + r.size.x <= tr.size.x + 0.5
+			if k > 0:
+				var c0: Control = chests[k - 1]
+				var c1: Control = chests[k]
+				inside = inside and c1.position.x >= c0.position.x + c0.size.x - 2.0
+				var r0: Control = rows[k - 1]
+				inside = inside and r.position.x >= r0.position.x + r0.size.x
+		_expect(chests.size() == 5 and cys.count(cys[0]) == 5 and rys.count(rys[0]) == 5, "week: five chests on one line, their rewards on one line under them (%s / %s)" % [str(cys), str(rys)])
+		_expect(one_line and inside, "week: every chest's reward fits on one line, inside the card, nothing overlaps")
+		var sizes: Array = chests.map(func(c: Control) -> int: return roundi(c.size.x))
+		_expect(sizes[0] < sizes[4] and Array(tr.get("states")) == ["paid", "ready", "shut", "shut", "shut"], "week: chests grow along the bar; paid, ready (the goals done open it), shut (%s %s)" % [str(sizes), str(tr.get("states"))])
+		_expect(is_equal_approx(float(tr.get("frac")), 0.3), "week: the bar fills to the goals claimed (%.2f of 0.30)" % float(tr.get("frac")))
+	var ring_left := false
+	for c in lst.find_children("*", "Label", true, false):
+		ring_left = ring_left or (c as Label).text == "This week" or (c as Label).text == "Any day counts."
+	_expect(not ring_left and _gold_buttons(lst).size() <= 1, "week: no 'This week' box; one gold thing at most")
+	qp.queue_free()
+	await process_frame
+	mo.set("reduced", reduced0)
 	DevTools.on = dev0
 	Progress.write(keep)
 
@@ -8785,11 +8901,11 @@ func _check_overnight_economy() -> void:
 	await process_frame
 	Progress.write({"stage_unlocked": 12, "hints_on": false, "coins": 0, "stats": {"kills": 5000.0},
 		"weekly": {"week": Progress.week() - 1, "base": {"kills": 0.0}, "claimed": [], "paid": 0}})
-	var wpaid: bool = qp.call("_claim_week_goal", "w_kill1000")
+	var wpaid: bool = qp.call("_claim_week_goal", "w_kill800")
 	_expect(not wpaid and int(Progress.read().get("coins", 0)) == 0, "economy fix: a week goal claimed after Monday 00:00 UTC says it paid nothing")
 	Progress.write({"stage_unlocked": 12, "hints_on": false, "coins": 0, "stats": {"kills": 5000.0},
 		"weekly": {"week": Progress.week(), "base": {"kills": 0.0}, "claimed": [], "paid": 0}})
-	wpaid = qp.call("_claim_week_goal", "w_kill1000")
+	wpaid = qp.call("_claim_week_goal", "w_kill800")
 	_expect(wpaid and int(Progress.read().get("coins", 0)) > 0, "economy fix: a week goal claimed in its week pays and says so")
 	Progress.write({"stage_unlocked": 12, "hints_on": false, "coins": 0, "stats": {"perfect": 1.0},
 		"daily": {"day": today - 1, "ids": ["d_perfect1"], "base": {"perfect": 0.0}, "claimed": []}})
