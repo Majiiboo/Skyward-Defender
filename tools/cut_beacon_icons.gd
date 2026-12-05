@@ -7,7 +7,7 @@ extends "res://tools/cut_ui_art.gd"
 const ICON_SRC := "res://art_src/beacons/"
 
 func _initialize() -> void:
-	for n in ["beacon_mark", "star_dust"]:
+	for n in ["beacon_mark", "star_dust", "look_shard"]:
 		var p: String = ICON_SRC + n + ".png"
 		if not FileAccess.file_exists(p):
 			print("%s: not painted yet" % n)
