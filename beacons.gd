@@ -292,9 +292,11 @@ static func open(save: Dictionary, kind: String, n: int, how: String = "have", r
 			results.append([_pick(save, r, int(row[0])), int(row[2]), false])
 		if int(st.opens) % LUCK_EVERY == 0:   # rule 5: the luck counter, on top
 			results.append([_pick(save, r, 5), LUCK_SHARDS, true])
+	var bonus_hero := ""   # (who the open-10's bonus result went to: the Beacon Platform shows his card last)
 	if n == 10:
 		var b := _roll(r, BONUS)
-		results.append([_pick(save, r, int(b[0])), int(b[2]), true])
+		bonus_hero = _pick(save, r, int(b[0]))
+		results.append([bonus_hero, int(b[2]), true])
 	var guaranteed := ""
 	if n == 10 and kind == "beacon" and int(st.guar) == 1:
 		st.guar = 0
@@ -335,7 +337,7 @@ static func open(save: Dictionary, kind: String, n: int, how: String = "have", r
 				items[-1]["joined"] = true
 		if bool(res[2]):
 			items[int(at[hid])]["bonus"] = true
-	return {"items": items, "dealt": shards, "joined": joined, "guaranteed": guaranteed}   # ("dealt", not "shards": Rewards.items would count a "shards" block on top of the items)
+	return {"items": items, "dealt": shards, "joined": joined, "guaranteed": guaranteed, "bonus_hero": bonus_hero}   # ("dealt", not "shards": Rewards.items would count a "shards" block on top of the items)
 
 # ------------------------------------------------------------------ where they come from (first clears)
 # a Campaign stage cleared the first time (battle.gd boss_trophy_reward): a planet (10, 20 ... 60) = an

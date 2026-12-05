@@ -1,0 +1,1313 @@
+class_name BeaconPage
+extends Control
+# THE BEACON PLATFORM (decided by Rudy and Luna, 5 Dec 2026; IDEAS-EXPEDITION-BEACON.md section 2). Recruit Beacons
+# are not a Store item: they have a place of their own, reached from the beacon on Home (beacon_prop.gd), from the
+# Store's small link and from a locked hero's Recruit button on the Heroes page.
+#   - Luna's platform picture fills the screen (backdrops/beacon_platform.webp, tools/cut_beacon_stage.gd): a round
+#     landing disc with a cyan ring, the beacon pylon behind it, dark space round it.
+#   - Top quiet zone: Back, the title, crystals. Bottom quiet zone: the wanted hero (a tap: the odds drawer, where he
+#     is changed), the luck counter as small numbers ("Legendary in 37"), Odds, the beacons held, OPEN and OPEN 10
+#     (the gold one = the best open you can do; crystals keep today's prices and daily limits and always ask first),
+#     a tagged beacon's own OPEN, the stage-20 guarantee line.
+#   - THE REVEAL (settled rules): ONE charge on the disc and ONE beam (fx/beacon_beam.png tinted cyan-white) for the
+#     whole open, then the results land as cards, flipping in left to right with a small stagger (open 10: rows of
+#     five, the bonus card last on its own). By rarity (ceremony()):
+#        none   Common and Uncommon: they just flip in
+#        flash  Rare: a brighter flip
+#        pop    Epic, and ALWAYS the open-10's bonus card: the line pauses, the card comes forward and grows over a
+#               violet beam, about 1 s or a tap, then the line goes on
+#        full   Legendary: the row dims; on the disc a charge, a GOLD beam, the hero's own pose rising in it as a white
+#               silhouette that fills with his colours, a burst ring, then his card; then the row finishes
+#     A hero who joined with this open wears a quiet NEW tag and lands first; shards show the hero's face and his shard
+#     bar filling. A tap skips the animation that runs; "Skip all" (open 10) jumps to the finished row, a skipped
+#     Legendary still shows his card for a beat. Android "Remove animations" (Motion.reduced): the finished row at once.
+# Every rule stays in beacons.gd (odds, luck counter, wanted hero, guarantee, daily limits, the gift hero).
+
+const PLATFORM := "res://backdrops/beacon_platform.webp"
+const BEAM := "res://fx/beacon_beam.png"
+const BURST := "res://fx/pack1/burst_ring.png"
+const ART := Vector2(960, 1440)
+# where things stand on Luna's platform picture (shares of the picture's width and height)
+const DISC := Vector2(0.502, 0.747)      # the cyan ring's centre (measured on the cut picture)
+const DISC_R := Vector2(0.286, 0.100)    # the ring's half-width and half-height
+const FOOT := Vector2(0.497, 0.735)       # the middle of the disc's top: the beam's foot, where a hero stands
+const DOME := Vector2(0.5, 0.246)        # the pylon's cyan dome
+const DOME_R := 0.07
+const CYAN_BEAM := Color(0.6, 0.94, 1.0)
+const VIOLET := Color(0.72, 0.45, 1.0)
+const GOLD_BEAM := Color(1.0, 0.78, 0.32)
+const CARD := Vector2(82, 112)
+const GAP := 9.0
+
+var d := {}
+var _art: Texture2D
+var _beam: Texture2D
+var _burst: Texture2D
+var _glow: Texture2D
+var _bg: Control
+var _light: Control
+var _scrim: Control
+var _pose: TextureRect
+var _pose_mat: ShaderMaterial
+var _cards_box: Control
+var _ui: Control
+var _foot: VBoxContainer
+var _after: HBoxContainer
+var _catcher: Control
+var _skip_btn: Button
+var _cards: Array = []
+var _t := 0.0
+# what the light layer draws (_draw_light)
+var _charge := 0.0
+var _beam_a := 0.0
+var _beam_col := CYAN_BEAM
+var _beam_x := -1.0       # the beam's middle (screen x; -1 = over the disc)
+var _burst_k := -1.0      # 0..1 while a burst ring runs
+var _scrim_a := 0.0
+# the reveal
+var _busy := false
+var _skip_one := false
+var _skip_all := false
+var _tws: Array = []
+var _dbg_stop := ""
+var _last := {}           # the last open: kind, n, how, joined (the after bar's OPEN AGAIN and Done)
+
+# ------------------------------------------------------------------ the rules of the reveal (smoke-checked)
+# which ceremony a result gets: "none" (Common, Uncommon), "flash" (Rare), "pop" (Epic; and the open-10's bonus card
+# whatever its rarity), "full" (Legendary, even as the bonus)
+static func ceremony(item: Dictionary, bonus_last: bool = false) -> String:
+	var r := _rarity_of(item)
+	if r >= 5:
+		return "full"
+	if bonus_last or r == 4:
+		return "pop"
+	if r == 3:
+		return "flash"
+	return "none"
+
+static func _rarity_of(item: Dictionary) -> int:
+	var hid := String(item.get("hero", ""))
+	if Heroes.ROSTER.has(hid):
+		return Heroes.rarity(hid)
+	var key := String(item.get("rarity", "common"))
+	for i in Heroes.RARITIES.size():
+		if String(Heroes.RARITIES[i].key) == key:
+			return i + 1
+	return 1
+
+# the cards of an open in the order they land: heroes who joined first, the bonus card last; each
+# [item, ceremony, is the bonus card]
+static func order(r: Dictionary, n: int) -> Array:
+	var items: Array = r.get("items", [])
+	var joined: Array = r.get("joined", [])
+	var bh := String(r.get("bonus_hero", "")) if n == 10 else ""
+	var first: Array = []
+	var rest: Array = []
+	var last: Array = []
+	for it in items:
+		var item: Dictionary = it
+		var hid := String(item.get("hero", ""))
+		if hid == bh and bh != "":
+			last.append([item, ceremony(item, true), true])
+		elif joined.has(hid):
+			first.append([item, ceremony(item), false])
+		else:
+			rest.append([item, ceremony(item), false])
+	return first + rest + last
+
+# Home shows the beacon once beacons matter: after the first mini-boss, or as soon as one is held or was opened
+static func home_open(save: Dictionary) -> bool:
+	if int(save.get("stage_unlocked", 1)) > 5 or int(Beacons.state(save).opens) > 0:
+		return true
+	for k in Beacons.KINDS:
+		if Beacons.have(save, String(k)) > 0:
+			return true
+	return false
+
+# a beacon is held that can be opened now (the red dot on Home's beacon)
+static func can_open(save: Dictionary) -> bool:
+	for k in Beacons.KINDS:
+		if Beacons.have(save, String(k)) > 0:
+			return true
+	return false
+
+static func held_all(save: Dictionary) -> int:
+	var n := 0
+	for k in Beacons.KINDS:
+		n += Beacons.have(save, String(k))
+	return n
+
+# open the platform from anywhere; `back` = where Back returns: "" Home, "NavStore", "NavGear" (with `hero`)
+static func go(from: Node, back: String = "", hero: String = "") -> void:
+	var root := from.get_tree().root
+	root.set_meta("beacon_back", back)
+	if hero != "":
+		root.set_meta("beacon_hero", hero)
+	elif root.has_meta("beacon_hero"):
+		root.remove_meta("beacon_hero")
+	UIKit.go(from, "res://beacon_page.tscn")
+
+# ------------------------------------------------------------------ the page
+var _back_to := ""
+var _back_hero := ""
+
+func _ready() -> void:
+	set_anchors_preset(Control.PRESET_FULL_RECT)
+	var root := get_tree().root
+	if root.has_meta("beacon_back"):
+		_back_to = String(root.get_meta("beacon_back"))
+		root.remove_meta("beacon_back")
+	if root.has_meta("beacon_hero"):
+		_back_hero = String(root.get_meta("beacon_hero"))
+		root.remove_meta("beacon_hero")
+	d = Progress.read()
+	_art = load(PLATFORM) if ResourceLoader.exists(PLATFORM) else null
+	_beam = load(BEAM) if ResourceLoader.exists(BEAM) else null
+	_burst = load(BURST) if ResourceLoader.exists(BURST) else null
+	var g := Gradient.new()
+	g.colors = PackedColorArray([Color(1, 1, 1, 1), Color(1, 1, 1, 0)])
+	var gt := GradientTexture2D.new()
+	gt.gradient = g
+	gt.fill = GradientTexture2D.FILL_RADIAL
+	gt.fill_from = Vector2(0.5, 0.5)
+	gt.fill_to = Vector2(1.0, 0.5)
+	gt.width = 128
+	gt.height = 128
+	_glow = gt
+	_bg = Control.new()
+	_bg.name = "Platform"
+	_bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_bg.draw.connect(_draw_bg)
+	add_child(_bg)
+	_light = Control.new()
+	_light.name = "Light"
+	_light.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_light.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var add := CanvasItemMaterial.new()
+	add.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+	_light.material = add
+	_light.draw.connect(_draw_light)
+	add_child(_light)
+	_scrim = Control.new()
+	_scrim.name = "Scrim"
+	_scrim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_scrim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_scrim.draw.connect(_draw_scrim)
+	add_child(_scrim)
+	_pose = TextureRect.new()
+	_pose.name = "Pose"
+	_pose.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_pose.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_pose.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_pose.visible = false
+	var sh := Shader.new()
+	# (COLOR is already the picture times its modulate: white first, then his own colours fade in)
+	sh.code = "shader_type canvas_item;\nuniform float white = 1.0;\nvoid fragment() {\n\tvec4 c = COLOR;\n\tCOLOR = vec4(mix(c.rgb, vec3(1.0), white), c.a);\n}\n"
+	_pose_mat = ShaderMaterial.new()
+	_pose_mat.shader = sh
+	_pose.material = _pose_mat
+	add_child(_pose)
+	_cards_box = Control.new()
+	_cards_box.name = "Cards"
+	_cards_box.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_cards_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_cards_box)
+	_ui = Control.new()
+	_ui.name = "UI"
+	_ui.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_ui)
+	_catcher = Control.new()   # while the reveal runs: a tap anywhere skips the animation that runs
+	_catcher.name = "SkipCatcher"
+	_catcher.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_catcher.mouse_filter = Control.MOUSE_FILTER_STOP
+	_catcher.visible = false
+	_catcher.gui_input.connect(func(e: InputEvent):
+		if (e is InputEventMouseButton and (e as InputEventMouseButton).pressed) or (e is InputEventScreenTouch and (e as InputEventScreenTouch).pressed):
+			_skip_one = true)
+	add_child(_catcher)
+	_skip_btn = UIKit.ghost_button("Skip all", 13)
+	_skip_btn.name = "SkipAll"
+	_skip_btn.custom_minimum_size = Vector2(120, 44)
+	_skip_btn.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	_skip_btn.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_skip_btn.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_skip_btn.offset_left = -60.0
+	_skip_btn.offset_right = 60.0
+	_skip_btn.offset_bottom = -22.0
+	_skip_btn.offset_top = -66.0
+	_skip_btn.pressed.connect(func(): _skip_all = true)
+	_catcher.add_child(_skip_btn)
+	resized.connect(_relayout)
+	_build_ui()
+	var mo := UIKit.mo()
+	if mo != null:   # the idle glow on the disc and the dome: an ambient loop (parks with the screen)
+		mo.ambient(self, func(dt: float):
+			if not _busy:   # (while the reveal runs, _process keeps the time)
+				_t += dt
+				_light.queue_redraw(), func(): pass)
+	UIKit.enter(self)
+
+func _process(delta: float) -> void:
+	if _busy:   # (the reveal draws every frame; the idle glow runs as an ambient loop and parks)
+		_t += delta
+		_light.queue_redraw()
+		_scrim.queue_redraw()
+
+# ------------------------------------------------------------------ where things are on screen
+# Luna's picture covers the screen, lifted a little so the disc sits above the bottom quiet zone
+func art_rect() -> Rect2:
+	var w := maxf(size.x, 1.0)
+	var h := maxf(size.y, 1.0)
+	var s := maxf(w / ART.x, h / ART.y)
+	var aw := ART.x * s
+	var ah := ART.y * s
+	var y := clampf(h * 0.67 - DISC.y * ah, -h * 0.075, 0.0)
+	return Rect2((w - aw) * 0.5, y, aw, ah)
+
+func _at(share: Vector2) -> Vector2:
+	var r := art_rect()
+	return r.position + share * r.size
+
+func foot_pos() -> Vector2:
+	return _at(FOOT)
+
+# the middle of the card area (between the header and the bottom zone)
+func _rows_mid() -> float:
+	return clampf(size.y * 0.47, 250.0, size.y - 330.0)
+
+func _draw_bg() -> void:
+	var w := size.x
+	var h := size.y
+	_bg.draw_rect(Rect2(Vector2.ZERO, size), Color(0.02, 0.03, 0.06))
+	if _art != null:
+		_bg.draw_texture_rect(_art, art_rect(), false)
+	# the quiet zones: the top and the bottom sink into the dark, so the words read (rule 7: depth, not a flat band)
+	var top_h := 120.0 + SafeAreaMargin.top_inset(get_viewport())
+	_bg.draw_polygon(PackedVector2Array([Vector2(0, 0), Vector2(w, 0), Vector2(w, top_h), Vector2(0, top_h)]),
+		PackedColorArray([Color(0.01, 0.02, 0.05, 0.85), Color(0.01, 0.02, 0.05, 0.85), Color(0.01, 0.02, 0.05, 0.0), Color(0.01, 0.02, 0.05, 0.0)]))
+	var b0 := h - 250.0
+	_bg.draw_polygon(PackedVector2Array([Vector2(0, b0), Vector2(w, b0), Vector2(w, h), Vector2(0, h)]),
+		PackedColorArray([Color(0.01, 0.02, 0.05, 0.0), Color(0.01, 0.02, 0.05, 0.0), Color(0.01, 0.02, 0.05, 0.94), Color(0.01, 0.02, 0.05, 0.94)]))
+
+func _ellipse(c: Vector2, r: Vector2, n: int = 72) -> PackedVector2Array:
+	var pts := PackedVector2Array()
+	for i in n + 1:
+		var a := TAU * float(i) / float(n)
+		pts.append(c + Vector2(cos(a) * r.x, sin(a) * r.y))
+	return pts
+
+func _draw_light() -> void:
+	var ar := art_rect()
+	var disc := ar.position + DISC * ar.size
+	var rr := DISC_R * ar.size
+	var calm := _reduced()
+	var breathe := 0.0 if calm else sin(_t * 1.7) * 0.5 + 0.5
+	# the ring: alive while idle, brighter as the charge gathers
+	var ring_k := 0.22 + 0.14 * breathe + 1.1 * _charge
+	var rc := _beam_col if _charge > 0.01 else CYAN_BEAM
+	var pts := _ellipse(disc, rr)
+	_light.draw_polyline(pts, Color(rc, 0.10 * ring_k), 14.0, true)
+	_light.draw_polyline(pts, Color(rc, 0.22 * ring_k), 6.0, true)
+	_light.draw_polyline(pts, Color(rc, 0.55 * minf(ring_k, 1.4)), 2.0, true)
+	# the dome on the pylon
+	var dome := ar.position + DOME * ar.size
+	var dr := DOME_R * ar.size.x * (2.4 + 0.25 * breathe + 1.2 * _charge)
+	_light.draw_texture_rect(_glow, Rect2(dome - Vector2(dr, dr), Vector2(dr, dr) * 2.0), false, Color(CYAN_BEAM, 0.22 + 0.12 * breathe + 0.35 * _charge))
+	# the charge: light gathers on the disc, specks run in from the ring
+	if _charge > 0.01:
+		var gs := Vector2(rr.x * (0.5 + 0.9 * _charge), rr.y * (0.7 + 1.6 * _charge))
+		_light.draw_texture_rect(_glow, Rect2(disc - gs, gs * 2.0), false, Color(rc, 0.85 * _charge))
+		var core := Vector2(rr.x, rr.x) * 0.22 * _charge
+		_light.draw_texture_rect(_glow, Rect2(disc - core, core * 2.0), false, Color(1, 1, 1, 0.7 * _charge))
+		for i in 18:
+			var a := TAU * float(i) / 18.0 + _t * 0.6
+			var ph := fposmod(_t * 1.4 + float(i) * 0.37, 1.0)
+			var p := disc + Vector2(cos(a) * rr.x, sin(a) * rr.y) * (1.0 - ph)
+			_light.draw_circle(p, 2.2, Color(rc, _charge * (1.0 - ph) * 0.9))
+	# the beam: Luna's white column, tinted, its bright foot on the disc
+	if _beam_a > 0.01 and _beam != null:
+		var foot := ar.position + FOOT * ar.size
+		var bx := foot.x if _beam_x < 0.0 else _beam_x
+		var bw := ar.size.x * 0.34
+		var bh := foot.y + 40.0
+		var br := Rect2(bx - bw * 0.5, foot.y + bh * 0.06 - bh, bw, bh)
+		_light.draw_texture_rect(_beam, br, false, Color(_beam_col, _beam_a))
+		_light.draw_texture_rect(_beam, br.grow_individual(-bw * 0.22, 0, -bw * 0.22, 0), false, Color(1, 1, 1, _beam_a * 0.35))
+		var fs := Vector2(bw * 0.9, bw * 0.32)
+		_light.draw_texture_rect(_glow, Rect2(Vector2(bx, foot.y) - fs, fs * 2.0), false, Color(_beam_col, _beam_a * 0.8))
+	# a burst ring
+	if _burst_k >= 0.0 and _burst != null:
+		var c := foot_pos() + Vector2(0, -ar.size.y * 0.14)
+		var bs := ar.size.x * (0.25 + 0.75 * _burst_k)
+		_light.draw_texture_rect(_burst, Rect2(c - Vector2(bs, bs) * 0.5, Vector2(bs, bs)), false, Color(GOLD_BEAM, 1.0 - _burst_k))
+
+func _draw_scrim() -> void:
+	if _scrim_a <= 0.01:
+		return
+	# a soft dark tray behind the cards, so they read over the pylon (darker in the middle, fading out to the sides)
+	var mid := _rows_mid()
+	var h := 420.0
+	var top := mid - h * 0.5
+	var col := Color(0.01, 0.02, 0.05, 0.62 * _scrim_a)
+	var clear := Color(col, 0.0)
+	_scrim.draw_polygon(PackedVector2Array([Vector2(0, top - 40), Vector2(size.x, top - 40), Vector2(size.x, top + 30), Vector2(0, top + 30)]),
+		PackedColorArray([clear, clear, col, col]))
+	_scrim.draw_rect(Rect2(0, top + 30, size.x, h - 60), col)
+	_scrim.draw_polygon(PackedVector2Array([Vector2(0, top + h - 30), Vector2(size.x, top + h - 30), Vector2(size.x, top + h + 40), Vector2(0, top + h + 40)]),
+		PackedColorArray([col, col, clear, clear]))
+
+func _relayout() -> void:
+	_bg.queue_redraw()
+	_light.queue_redraw()
+	_scrim.queue_redraw()
+	_place_slots()   # (first the new slots, then the cards onto them: the other way round left them on the old ones)
+	if not _busy:
+		for c in _cards:
+			var bc := c as BCard
+			if is_instance_valid(bc):
+				bc.position = bc.slot
+
+# ------------------------------------------------------------------ the quiet zones
+func _build_ui() -> void:
+	for c in _ui.get_children():
+		_ui.remove_child(c)
+		c.queue_free()
+	d = Progress.read()
+	var top := MarginContainer.new()
+	top.name = "Top"
+	top.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	for m in ["margin_left", "margin_right"]:
+		top.add_theme_constant_override(m, UIKit.SIDE)
+	top.add_theme_constant_override("margin_top", 10 + int(SafeAreaMargin.top_inset(get_viewport())))
+	_ui.add_child(top)
+	var cry := UIKit.amount(UIKit.ic("ic_crystal", "ui_crystal"), int(d.get("crystals", 0)), UIKit.CYAN)
+	cry.name = "Crystals"
+	top.add_child(UIKit.page_header("RECRUIT", _on_back, cry))
+	var bot := MarginContainer.new()
+	bot.name = "Bottom"
+	bot.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	bot.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	for m in ["margin_left", "margin_right"]:
+		bot.add_theme_constant_override(m, UIKit.SIDE)
+	bot.add_theme_constant_override("margin_bottom", 18)
+	_ui.add_child(bot)
+	var stack := VBoxContainer.new()
+	stack.add_theme_constant_override("separation", 8)
+	bot.add_child(stack)
+	_foot = VBoxContainer.new()
+	_foot.name = "Foot"
+	_foot.add_theme_constant_override("separation", 8)
+	stack.add_child(_foot)
+	_after = HBoxContainer.new()
+	_after.name = "After"
+	_after.add_theme_constant_override("separation", 8)
+	_after.visible = false
+	stack.add_child(_after)
+	_fill_foot()
+
+func _fill_foot() -> void:
+	for c in _foot.get_children():
+		_foot.remove_child(c)
+		c.queue_free()
+	d = Progress.read()
+	# the edge row: the wanted hero (left), the luck counter and Odds (right)
+	var edge := HBoxContainer.new()
+	edge.name = "EdgeRow"
+	edge.add_theme_constant_override("separation", 6)
+	var w := Beacons.wanted(d)
+	var wb := UIKit.ghost_button(("Wanted: %s" % String(Heroes.ROSTER[w].name)) if w != "" else "Pick wanted", 12)
+	wb.name = "WantedButton"
+	wb.icon = Rewards.hero_face(w) if w != "" else UIKit.ic("mat_shard", "ic_shard")
+	wb.add_theme_constant_override("icon_max_width", 22)   # (not expand_icon: a button as wide as its words then has no room left for the face)
+	wb.custom_minimum_size = Vector2(0, 44)
+	if w != "":
+		for cn in ["font_color", "font_hover_color", "font_pressed_color"]:
+			wb.add_theme_color_override(cn, Heroes.rarity_color(w).lightened(0.25))
+	wb.pressed.connect(_odds_sheet)
+	edge.add_child(wb)
+	var sp := Control.new()
+	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sp.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	edge.add_child(sp)
+	var left := Beacons.luck_left(d)
+	var luck := UIKit.label("Legendary in %d" % left, 12, UIKit.GOLD if left <= 10 else UIKit.SOFT, HORIZONTAL_ALIGNMENT_RIGHT)
+	luck.name = "LuckLine"
+	luck.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	edge.add_child(luck)
+	var ob := UIKit.ghost_button("Odds", 12)
+	ob.name = "OddsButton"
+	ob.custom_minimum_size = Vector2(64, 44)
+	ob.pressed.connect(_odds_sheet)
+	edge.add_child(ob)
+	_foot.add_child(edge)
+	if Beacons.guarantee_due(d):   # the stage-20 open-10 (plan section 7)
+		var gl := UIKit.label("Open 10: an Uncommon hero, guaranteed", 12, UIKit.GOLD, HORIZONTAL_ALIGNMENT_CENTER)
+		gl.name = "GuaranteeLine"
+		_foot.add_child(gl)
+	# the beacons held
+	var held := Beacons.have(d)
+	var hrow := UIKit.iconed(Beacons.icon(), "%d held" % held if held > 0 else "None held", 14, UIKit.TEXT if held > 0 else UIKit.SOFT, 24.0)
+	hrow.name = "Held"
+	hrow.alignment = BoxContainer.ALIGNMENT_CENTER
+	_foot.add_child(hrow)
+	# OPEN and OPEN 10: the gold one is the best open you can do now
+	var gold_ten := held >= 10 or (held == 0 and Beacons.why_not(d, "beacon", 10, "crystals") == "")
+	var gold_one := not gold_ten and (held >= 1 or Beacons.why_not(d, "beacon", 1, "crystals") == "")
+	var row := HBoxContainer.new()
+	row.name = "OpenRow"
+	row.add_theme_constant_override("separation", 8)
+	var one := _open_button(1, held, gold_one)
+	one.name = "BeaconOpen1"
+	row.add_child(one)
+	var ten := _open_button(10, held, gold_ten)
+	ten.name = "BeaconOpen10"
+	row.add_child(ten)
+	_foot.add_child(row)
+	# a tagged beacon you hold: its own small OPEN, in its tag's colour
+	for kind in ["beacon_e", "beacon_l"]:
+		var k := String(kind)
+		var n := Beacons.have(d, k)
+		if n <= 0:
+			continue
+		var tb := UIKit.ghost_button("OPEN  %s  x%d" % [Beacons.tag_text(k), n], 13)
+		tb.name = "Open_" + k
+		tb.icon = Beacons.icon()
+		tb.add_theme_constant_override("icon_max_width", 18)
+		for cn in ["font_color", "font_hover_color", "font_pressed_color"]:
+			tb.add_theme_color_override(cn, Beacons.tag_color(k))
+		tb.custom_minimum_size = Vector2(0, 44)
+		tb.pressed.connect(func(): _open(k, 1, "have"))
+		_foot.add_child(tb)
+	_paint_crystals()
+
+func _paint_crystals() -> void:
+	var cl := _ui.find_child("Crystals", true, false) as HBoxContainer
+	if cl == null or cl.get_child_count() == 0:
+		return
+	var l := cl.get_child(cl.get_child_count() - 1) as Label
+	if l != null:
+		l.text = UIKit.num(int(Progress.read().get("crystals", 0)))
+
+# OPEN (held), or its crystal price ("50" / "10 · 450"); the number in red when it cannot be paid, "Tomorrow" when
+# today's limit is used
+func _open_button(n: int, held: int, gold: bool) -> Button:
+	var b: Button
+	if held >= n:
+		var tx := "OPEN" if n == 1 else "OPEN 10"
+		b = UIKit.gold_button(tx, 17) if gold else UIKit.teal_button(tx, 16)
+		b.pressed.connect(func(): _open("beacon", n, "have"))
+	else:
+		var why := Beacons.why_not(d, "beacon", n, "crystals")
+		var tomorrow := why == "Back tomorrow"
+		var tx := "Tomorrow" if tomorrow else ("OPEN  ·  %d" % Beacons.price(n) if n == 1 else "OPEN 10  ·  %d" % Beacons.price(n))
+		b = UIKit.gold_button(tx, 16) if gold else UIKit.teal_button(tx, 15)
+		if not tomorrow:
+			b.icon = UIKit.ic("ic_crystal", "ui_crystal")
+			b.add_theme_constant_override("icon_max_width", 18)
+			b.icon_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		if why != "" and not gold:
+			for cn in ["font_color", "font_hover_color", "font_pressed_color"]:
+				b.add_theme_color_override(cn, UIKit.SOFT if tomorrow else UIKit.RED)
+		b.pressed.connect(func(): _buy_open(n))
+	b.add_theme_font_override("font", UIKit.title_font())
+	b.custom_minimum_size = Vector2(0, 54)
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	return b
+
+# crystals: today's price and limit (Beacons.why_not), and a question before anything is spent
+func _buy_open(n: int) -> void:
+	var why := Beacons.why_not(Progress.read(), "beacon", n, "crystals")
+	if why != "":
+		Sfx.play("locked")
+		UIKit.toast(self, why)
+		return
+	if DisplayServer.get_name() != "headless" and not DevTools.on:
+		var yes: bool = await UIKit.confirm(self, "Open %s?" % ("10 Recruit Beacons" if n == 10 else "a Recruit Beacon"), "%s crystals" % UIKit.num(Beacons.price(n)), "Open", "Cancel", UIKit.ic("ic_crystal", "ui_crystal"))
+		if not yes or not is_inside_tree():
+			return
+	_open("beacon", n, "crystals")
+
+# ------------------------------------------------------------------ opening
+func _open(kind: String, n: int, how: String) -> void:
+	if _busy:
+		return
+	d = Progress.read()
+	var r := Beacons.open(d, kind, n, how)
+	if r.has("why"):
+		Sfx.play("locked")
+		UIKit.toast(self, String(r.why))
+		return
+	Sfx.play("buy")
+	Progress.write(d)
+	_last = {"kind": kind, "n": n, "how": how, "joined": Array(r.get("joined", []))}
+	await reveal(r, n, d)
+
+# THE REVEAL of an open's result `r` (Beacons.open) on save `sv` (the save after the open)
+func reveal(r: Dictionary, n: int, sv: Dictionary) -> void:
+	_busy = true
+	if UIKit.mo() != null:
+		UIKit.mo().hold(self)   # (the full frame rate while the show runs)
+	_skip_one = false
+	_skip_all = _reduced() or DisplayServer.get_name() == "headless"
+	_clear_cards()
+	_foot.visible = false
+	_after.visible = false
+	_catcher.visible = true
+	_skip_btn.visible = n > 1
+	var list := order(r, n)
+	for e in list:
+		var c := BCard.new()
+		c.page = self
+		c.item = e[0]
+		c.cer = String(e[1])
+		c.bonus = bool(e[2])
+		c.info = Rewards.detail(c.item, sv)
+		c.joined = Array(r.get("joined", [])).has(String(Dictionary(e[0]).get("hero", "")))
+		c.size = CARD
+		c.pivot_offset = CARD * 0.5
+		c.modulate.a = 0.0
+		_cards_box.add_child(c)
+		_cards.append(c)
+	_place_slots(n)
+	for c in _cards:
+		(c as BCard).position = (c as BCard).slot
+	# 1. ONE charge and ONE beam for the whole open
+	_beam_col = CYAN_BEAM
+	_beam_x = -1.0
+	if not _skip_all:
+		Sfx.play("upgrade", 0.9)
+		_tl(self, "_charge", 1.0, 0.9, MotionT.EMPH_ACCEL)
+	await _hold(0.9, "charge")
+	if not _skip_all:
+		Sfx.play("gem", 1.1)
+		_tl(self, "_beam_a", 1.0, 0.16, MotionT.EMPH_DECEL)
+	await _hold(0.3, "beam")
+	_tl(self, "_charge", 0.0, 0.35, MotionT.STANDARD)
+	_tl(self, "_beam_a", 0.0, 0.4, MotionT.STANDARD)
+	_tl(self, "_scrim_a", 1.0, 0.3, MotionT.STANDARD)
+	# 2. the cards, left to right
+	for i in _cards.size():
+		var c := _cards[i] as BCard
+		if not is_inside_tree():
+			return
+		if c.cer == "full":
+			await _legend(c)
+			continue
+		_land(c)
+		if c.cer == "pop":
+			await _hold(0.3, "flip")
+			await _pop(c)
+		else:
+			await _hold(0.075, "stagger")
+	await _hold(0.35, "settle")
+	_finish_tweens()
+	_charge = 0.0
+	_beam_a = 0.0
+	_scrim_a = 1.0
+	_scrim.queue_redraw()
+	for c in _cards:
+		var bc := c as BCard
+		bc.modulate.a = 1.0
+		bc.flip = 1.0
+		bc.scale = Vector2.ONE * bc.rest_scale
+		bc.position = bc.slot
+		bc.z_index = 0
+		bc.bar_k = 1.0
+		bc.queue_redraw()
+	_busy = false
+	if UIKit.mo() != null:
+		UIKit.mo().release(self)
+	_catcher.visible = false
+	_show_after()
+
+# the slots: rows of five, centred; an open-10's bonus card alone on the last row; one card (open 1) bigger
+func _place_slots(n: int = -1) -> void:
+	var cnt := _cards.size()
+	if cnt == 0:
+		return
+	if n < 0:
+		n = int(_last.get("n", 10))
+	var bonus := n == 10 and (_cards[cnt - 1] as BCard).bonus and cnt > 1
+	var rows: Array = []   # each an array of indices
+	var reg := cnt - 1 if bonus else cnt
+	var i := 0
+	while i < reg:
+		var rw: Array = []
+		for k in 5:
+			if i < reg:
+				rw.append(i)
+				i += 1
+		rows.append(rw)
+	if bonus:
+		rows.append([cnt - 1])
+	var big := cnt == 1
+	var cs := CARD * (1.5 if big else 1.0)
+	var total_h := float(rows.size()) * cs.y + float(rows.size() - 1) * 12.0
+	var y0 := _rows_mid() - total_h * 0.5
+	for ri in rows.size():
+		var rw: Array = rows[ri]
+		var row_w := float(rw.size()) * cs.x + float(rw.size() - 1) * GAP
+		var x0 := (size.x - row_w) * 0.5
+		for k in rw.size():
+			var c := _cards[int(rw[k])] as BCard
+			c.slot = Vector2(x0 + float(k) * (cs.x + GAP), y0 + float(ri) * (cs.y + 12.0)) + (cs - CARD) * 0.5
+			c.rest_scale = 1.5 if big else 1.0
+
+# a card lands as its back and turns over; a Rare turns over brighter; the shard bar fills after (the card runs its
+# own short timeline: BCard.land)
+func _land(c: BCard) -> void:
+	if _skip_all:
+		c.finish_land()
+		return
+	c.land(_cards.find(c))
+
+# EPIC (and the open-10's bonus card): the line pauses, the card comes forward and grows over a violet beam
+func _pop(c: BCard) -> void:
+	if _skip_all:
+		return
+	c.settle_face()
+	c.z_index = 10
+	var mid := Vector2(size.x * 0.5, _rows_mid()) - CARD * 0.5
+	_beam_col = VIOLET if _rarity_of(c.item) < 5 else GOLD_BEAM
+	_beam_x = size.x * 0.5
+	Sfx.play("reveal_rare" if Sfx.DEFS.has("reveal_rare") else "reveal", 1.0)
+	Sfx.buzz(14)
+	_tl(c, "position", mid, 0.22, MotionT.EMPH_DECEL)
+	_tl(c, "scale", Vector2.ONE * 2.1, 0.26, MotionT.EMPH_DECEL)
+	c.flash = 1.0
+	_tl(c, "flash", 0.0, 0.45, MotionT.STANDARD)
+	_tl(self, "_beam_a", 0.95, 0.2, MotionT.EMPH_DECEL)
+	await _hold(1.0, "pop_hold")
+	_tl(c, "position", c.slot, 0.2, MotionT.STANDARD)
+	_tl(c, "scale", Vector2.ONE * c.rest_scale, 0.2, MotionT.STANDARD)
+	_tl(self, "_beam_a", 0.0, 0.25, MotionT.STANDARD)
+	await _hold(0.2, "pop_back")
+	c.z_index = 0
+	_beam_x = -1.0
+
+# LEGENDARY: the full ceremony on the disc
+func _legend(c: BCard) -> void:
+	var mid := Vector2(size.x * 0.5, _rows_mid()) - CARD * 0.5
+	if _skip_all:   # skipped: his card still shows for a beat before the row
+		_finish_tweens()
+		c.finish_land()
+		c.z_index = 10
+		c.position = mid
+		c.scale = Vector2.ONE * 2.1
+		await _beat(0.7)
+		c.position = c.slot
+		c.scale = Vector2.ONE * c.rest_scale
+		c.z_index = 0
+		return
+	var others: Array = []
+	for o in _cards:
+		if o != c and (o as BCard).modulate.a > 0.0:
+			others.append(o)
+	for o in others:
+		(o as BCard).settle_face()   # (a card still landing would keep setting its own alpha)
+		_tl(o, "modulate:a", 0.22, 0.25, MotionT.STANDARD)
+	_tl(self, "_scrim_a", 0.3, 0.3, MotionT.STANDARD)
+	_beam_col = GOLD_BEAM
+	_beam_x = -1.0
+	Sfx.play("upgrade", 0.8)
+	_tl(self, "_charge", 1.0, 0.7, MotionT.EMPH_ACCEL)
+	await _hold(0.7, "leg_charge")
+	# the gold beam, and the hero rising in it as a white silhouette
+	Sfx.play("merge", 0.9)
+	Sfx.buzz(20)
+	_tl(self, "_beam_a", 1.0, 0.18, MotionT.EMPH_DECEL)
+	var hid := String(c.item.get("hero", ""))
+	var pp := "res://heroes/%s/pose.png" % Heroes.art_id(hid)
+	var has_pose := ResourceLoader.exists(pp)
+	var ptex: Texture2D = load(pp) if has_pose else Rewards.hero_face(hid)
+	var foot := foot_pos()
+	var ph := clampf(size.y * 0.36, 220.0, 380.0)
+	var span := HeroFeet.span(pp) if has_pose else Vector2(0.0, 1.0)
+	var pw := ph
+	if ptex != null:
+		pw = ph * float(ptex.get_width()) / maxf(float(ptex.get_height()), 1.0)
+	_pose.texture = ptex
+	_pose.size = Vector2(pw, ph)
+	var stand := Vector2(foot.x - pw * 0.5, foot.y - ph * span.y + 6.0)
+	_pose.position = stand + Vector2(0, 70)
+	_pose.modulate = Color(1, 1, 1, 0)
+	_white = 1.0
+	_pose.visible = true
+	_tl(_pose, "position", stand, 0.6, MotionT.EMPH_DECEL)
+	_tl(_pose, "modulate:a", 1.0, 0.35, MotionT.STANDARD)
+	_tl(self, "_charge", 0.35, 0.5, MotionT.STANDARD)
+	await _hold(0.6, "leg_rise")
+	# the white fills with his real colours
+	_tl(self, "_white", 0.0, 0.75, MotionT.STANDARD)
+	await _hold(0.75, "leg_fill")
+	# a burst, then his card
+	Sfx.play("unlock")
+	Sfx.buzz(30)
+	_burst_k = 0.0
+	_tl(self, "_burst_k", 1.0, 0.55, MotionT.EMPH_DECEL)
+	_tl(self, "_beam_a", 0.0, 0.6, MotionT.STANDARD)
+	_tl(self, "_charge", 0.0, 0.4, MotionT.STANDARD)
+	_tl(_pose, "modulate:a", 0.0, 0.4, MotionT.EMPH_ACCEL)
+	c.z_index = 10
+	c.position = mid
+	c.scale = Vector2.ONE * 0.6
+	c.flip = 1.0
+	c.bar_k = 1.0
+	c.flash = 1.0
+	_tl(c, "modulate:a", 1.0, 0.15, MotionT.STANDARD)
+	_tl(c, "scale", Vector2.ONE * 2.1, 0.3, MotionT.EMPH_DECEL)
+	_tl(c, "flash", 0.0, 0.5, MotionT.STANDARD)
+	await _hold(1.1, "leg_card")
+	if _skip_all:   # (Skip all during his ceremony: his card still shows for a beat before the row, as when skipped before it)
+		await _beat(0.7)
+	_pose.visible = false
+	_burst_k = -1.0
+	_tl(c, "position", c.slot, 0.24, MotionT.STANDARD)
+	_tl(c, "scale", Vector2.ONE * c.rest_scale, 0.24, MotionT.STANDARD)
+	for o in others:
+		_tl(o, "modulate:a", 1.0, 0.25, MotionT.STANDARD)
+	_tl(self, "_scrim_a", 1.0, 0.25, MotionT.STANDARD)
+	await _hold(0.25, "leg_back")
+	c.z_index = 0
+
+# ------------------------------------------------------------------ the timing (a tap skips the step that runs)
+# Every move of the show is a timed curve (Motion.timed: scripted shows only, MOTION-STANDARD.md), kept so a tap can
+# finish it at once.
+const MotionT := preload("res://motion.gd")
+var _white := 1.0:   # the rising hero: 1 = a white silhouette, 0 = his real colours
+	set(v):
+		_white = v
+		if _pose_mat != null:
+			_pose_mat.set_shader_parameter("white", v)
+
+static func _reduced() -> bool:
+	var m := UIKit.mo()
+	return m != null and m.reduced
+
+func _tl(obj: Object, prop: String, to: Variant, secs: float, curve: int) -> void:
+	var m := UIKit.mo()
+	if m == null or _skip_all:
+		obj.set_indexed(NodePath(prop), to)
+		return
+	var tw := m.timed(obj, prop, to, secs, curve)
+	if tw != null:
+		_tws.append(tw)
+
+func _finish_tweens() -> void:
+	for t in _tws:
+		var tw := t as Tween
+		if tw != null and tw.is_valid() and tw.is_running():
+			tw.custom_step(60.0)
+	_tws.clear()
+	for c in _cards:
+		if is_instance_valid(c) and (c as BCard).landing():
+			(c as BCard).finish_land()
+
+# wait `secs` (a tap or Skip all ends it at once and finishes what runs); a capture may hold still at `step`
+func _hold(secs: float, step: String) -> void:
+	if _skip_all:
+		_finish_tweens()
+		return
+	var t := 0.0
+	var hold_dbg := _dbg_stop != "" and step == _dbg_stop
+	while t < secs or hold_dbg:
+		if not is_inside_tree():
+			return
+		if _skip_one or _skip_all:
+			_skip_one = false
+			_finish_tweens()
+			return
+		await get_tree().process_frame
+		t += get_process_delta_time()
+		if hold_dbg and t >= secs * 0.55:   # (a capture: everything stands still here)
+			for tw in _tws:
+				if (tw as Tween).is_valid():
+					(tw as Tween).pause()
+			for c in _cards:
+				(c as BCard).set_process(false)
+			set_process(false)
+			while is_inside_tree():
+				await get_tree().process_frame
+
+# a beat that Skip all does not end (a skipped Legendary's card); a tap still does
+func _beat(secs: float) -> void:
+	var t := 0.0
+	_skip_one = false
+	while t < secs and is_inside_tree() and DisplayServer.get_name() != "headless":
+		if _skip_one:
+			_skip_one = false
+			return
+		await get_tree().process_frame
+		t += get_process_delta_time()
+
+func _clear_cards() -> void:
+	for c in _cards:
+		if is_instance_valid(c):
+			(c as Node).queue_free()
+	_cards.clear()
+	_scrim_a = 0.0
+	_scrim.queue_redraw()
+
+# ------------------------------------------------------------------ after the reveal
+func _show_after() -> void:
+	for c in _after.get_children():
+		_after.remove_child(c)
+		c.queue_free()
+	d = Progress.read()
+	var kind := String(_last.get("kind", "beacon"))
+	var n := int(_last.get("n", 1))
+	var how := String(_last.get("how", "have"))
+	var again_how := ""
+	if Beacons.why_not(d, kind, n, "have") == "":
+		again_how = "have"
+	elif how == "crystals" and Beacons.why_not(d, kind, n, "crystals") == "":
+		again_how = "crystals"
+	var done := UIKit.teal_button("Done", 16) if again_how != "" else UIKit.gold_button("DONE", 17)
+	done.name = "BeaconDone"
+	done.custom_minimum_size = Vector2(0, 54)
+	done.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	done.pressed.connect(_done)
+	_after.add_child(done)
+	if again_how != "":
+		var lbl := ("OPEN 10 MORE" if n == 10 else "OPEN ANOTHER") + (("  ·  %d" % Beacons.price(n)) if again_how == "crystals" else "")
+		var ag := UIKit.gold_button(lbl, 16)
+		ag.name = "BeaconAgain"
+		ag.add_theme_font_override("font", UIKit.title_font())
+		ag.custom_minimum_size = Vector2(0, 54)
+		ag.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		ag.size_flags_stretch_ratio = 1.6
+		if again_how == "crystals":
+			ag.icon = UIKit.ic("ic_crystal", "ui_crystal")
+			ag.add_theme_constant_override("icon_max_width", 18)
+			ag.icon_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+			ag.pressed.connect(func():
+				if not _joins_first():
+					_buy_open(n))
+		else:
+			ag.pressed.connect(func():
+				if not _joins_first():
+					_open(kind, n, "have"))
+		_after.add_child(ag)
+	_after.visible = true
+	_paint_crystals()
+
+# a hero who joined gets his moment before anything else happens (true = shown: the tap that led here is spent)
+func _joins_first() -> bool:
+	var joined: Array = _last.get("joined", [])
+	if joined.is_empty():
+		return false
+	_last["joined"] = []
+	_hero_joins(String(joined[0]))
+	return true
+
+func _done() -> void:
+	_clear_cards()
+	_after.visible = false
+	_fill_foot()
+	_foot.visible = true
+	_joins_first()
+
+func _hero_joins(id: String) -> void:
+	var hd: Dictionary = Heroes.ROSTER[id]
+	Moment.show(self, {"title": String(hd.name), "chip": "A NEW HERO JOINS YOU", "col": Heroes.element_color(String(hd.get("element", ""))), "big": true,
+		"tex": Rewards.hero_face(id), "text": String(hd.get("blurb", "")), "go_text": "SHOW ME", "go": func():
+			get_tree().root.set_meta("gear_page", 0)
+			get_tree().root.set_meta("gear_hero", id)
+			UIKit.to_tab(self, "NavGear")})
+
+func _on_back() -> void:
+	if _busy:
+		_skip_all = true
+		return
+	if _after.visible and not Array(_last.get("joined", [])).is_empty():   # a hero who joined gets his moment before we leave (the next Back leaves)
+		_done()
+		return
+	match _back_to:
+		"NavGear":
+			if _back_hero != "":
+				get_tree().root.set_meta("gear_page", 0)
+				get_tree().root.set_meta("gear_hero", _back_hero)
+			UIKit.to_tab(self, "NavGear")
+		"NavStore":
+			get_tree().root.set_meta("store_tab", 0)
+			UIKit.to_tab(self, "NavStore")
+		_:
+			UIKit.go(self, "res://hub.tscn")
+
+# the phone's Back (app_guard.gd): skip the reveal, else close the row, else leave
+func app_back() -> void:
+	if _busy:
+		_skip_all = true
+	elif _after.visible:
+		_done()
+	else:
+		_on_back()
+
+# ------------------------------------------------------------------ THE ODDS (rule 6) and the wanted hero, in a drawer
+# Each rarity's chance and shards, then each hero's own chance in one open with every rule applied; the open-10's bonus
+# (always: it is always rolled; the guarantee is a line above it), a tagged beacon's own pick while one is held, and
+# the luck counter. Picking a wanted hero refills the drawer in place; the page behind it is rebuilt once it has gone.
+var _odds_dirty := false
+
+func _odds_sheet() -> void:
+	d = Progress.read()
+	_odds_dirty = false
+	var sh := UIKit.sheet(self, {"kicker": "Recruit", "title": "Recruit Beacon", "sub": "Only hero shards", "close": "Close", "accent": Color(0.4, 0.82, 1.0)})
+	var layer: Control = sh.layer
+	layer.name = "BeaconSheet"
+	layer.tree_exited.connect(func():
+		if _odds_dirty and is_inside_tree() and not is_queued_for_deletion():
+			_odds_dirty = false
+			if not _busy:
+				_fill_foot())
+	_odds_fill(sh.body)
+
+func _odds_fill(body: VBoxContainer) -> void:
+	if not is_instance_valid(body):
+		return
+	for c in body.get_children():
+		body.remove_child(c)
+		c.queue_free()
+	body.add_child(UIKit.header("Wanted hero"))
+	var wg := GridContainer.new()
+	wg.name = "WantedGrid"
+	wg.columns = 4
+	wg.add_theme_constant_override("h_separation", 6)
+	wg.add_theme_constant_override("v_separation", 6)
+	var w := Beacons.wanted(d)
+	for id in Beacons.wantable():
+		var hid := String(id)
+		var col := Heroes.rarity_color(hid)
+		var on := hid == w
+		var t := Button.new()
+		t.name = "Want_" + hid
+		t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		t.custom_minimum_size = Vector2(0, 78)
+		var bs := UIKit.box(Color(col.r * 0.12 + 0.04, col.g * 0.12 + 0.06, col.b * 0.12 + 0.1), Color(UIKit.GOLD if on else col, 0.95 if on else 0.4), 14, 2 if on else 1)
+		for st in ["normal", "hover", "pressed", "disabled"]:
+			t.add_theme_stylebox_override(st, bs)
+		t.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+		var tv := VBoxContainer.new()
+		tv.set_anchors_preset(Control.PRESET_FULL_RECT)
+		tv.offset_top = 4.0
+		tv.offset_bottom = -4.0
+		tv.add_theme_constant_override("separation", 2)
+		tv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var pic := TextureRect.new()
+		pic.texture = Rewards.hero_face(hid)
+		pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		pic.custom_minimum_size = Vector2(0, 46)
+		pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		tv.add_child(pic)
+		var tn := UIKit.label(String(Heroes.ROSTER[hid].name), 11, UIKit.GOLD if on else col.lightened(0.3), HORIZONTAL_ALIGNMENT_CENTER)
+		UIKit.fit(tn)
+		tv.add_child(tn)
+		t.add_child(tv)
+		UIKit.press_fx(t)
+		t.pressed.connect(func():
+			var sv := Progress.read()
+			Beacons.set_wanted(sv, "" if hid == Beacons.wanted(sv) else hid)
+			Progress.write(sv)
+			d = sv
+			_odds_dirty = true
+			_odds_fill.call_deferred(body))   # (deferred: this button is one of the children it frees)
+		wg.add_child(t)
+	body.add_child(wg)
+	var wl := UIKit.label(wanted_line(d), 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
+	wl.name = "WantedLine"
+	wl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	body.add_child(wl)
+	body.add_child(UIKit.header("Odds of one open"))
+	body.add_child(_odds_table(Beacons.odds(d, Beacons.SINGLE)))
+	body.add_child(UIKit.header("Open 10: ten opens and a bonus"))
+	var tgt := Beacons.guarantee_target(d) if Beacons.guarantee_due(d) else ""
+	if tgt != "":
+		var gl := UIKit.label("Also guaranteed: an Uncommon hero (%s)" % String(Heroes.ROSTER[tgt].name), 13, UIKit.GOLD, HORIZONTAL_ALIGNMENT_CENTER)
+		gl.name = "GuaranteeLine"
+		gl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		body.add_child(gl)
+	var bo := _odds_table(Beacons.odds(d, Beacons.BONUS))
+	bo.name = "BonusOdds"
+	body.add_child(bo)
+	# a tagged beacon's pick (its rarity's heroes, wanted and featured rules applied): shown while one is held
+	for kind in Beacons.TAG:
+		if Beacons.have(d, String(kind)) <= 0:
+			continue
+		var tr := int(Beacons.TAG[kind])
+		var heroes: Array = []
+		for e in Beacons.pool(d, tr):
+			heroes.append([String(e[0]), float(e[1]) * 100.0])
+		body.add_child(UIKit.header("%s: %d shards" % [Beacons.name_of(String(kind)), Beacons.TAG_SHARDS]))
+		var tb := _odds_table([{"r": tr, "p": 100.0, "n": Beacons.TAG_SHARDS, "heroes": heroes}])
+		tb.name = "TagOdds_" + String(kind)
+		body.add_child(tb)
+	if Beacons.featured_doubles(d):
+		var fl := UIKit.label("This week: %s's chance is doubled" % String(Heroes.ROSTER[Beacons.featured(d)].name), 12, UIKit.GOLD, HORIZONTAL_ALIGNMENT_CENTER)
+		fl.name = "FeaturedLine"
+		body.add_child(fl)
+	var luck := UIKit.label("Every %d opens: %d shards of a Legendary hero. Next in %d." % [Beacons.LUCK_EVERY, Beacons.LUCK_SHARDS, Beacons.luck_left(d)], 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
+	luck.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	body.add_child(luck)
+
+# the wanted line, worded from the pool itself (a rarity of one hero: all of it is his)
+static func wanted_line(sv: Dictionary) -> String:
+	var w := Beacons.wanted(sv)
+	if w == "":
+		return "Pick one: he gets a bigger share of his rarity's results"
+	for e in Beacons.pool(sv, Heroes.rarity(w)):
+		if String(e[0]) == w:
+			var p := float(e[1]) * 100.0
+			return "All of his rarity's results go to him" if p > 99.5 else "%s%% of his rarity's results go to him" % pct(p)
+	return "Half of his rarity's results go to him"
+
+# one odds table: a line per rarity ("Rare   22%  ·  6 shards"), then its heroes as small chips with their own chance
+func _odds_table(table: Array) -> VBoxContainer:
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 4)
+	for o in table:
+		var r := int(o.r)
+		var col: Color = Heroes.RARITIES[r - 1].color
+		var line := HBoxContainer.new()
+		var rn := UIKit.title(String(Heroes.RARITIES[r - 1].name), 14, col)
+		rn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		line.add_child(rn)
+		line.add_child(UIKit.label("%s%%  ·  %d shards" % [pct(float(o.p)), int(o.n)], 12, UIKit.SOFT))
+		box.add_child(line)
+		var flow := HFlowContainer.new()
+		flow.add_theme_constant_override("h_separation", 8)
+		flow.add_theme_constant_override("v_separation", 4)
+		for e in o.heroes:
+			flow.add_child(UIKit.iconed(Rewards.hero_face(String(e[0])), "%s %s%%" % [String(Heroes.ROSTER[String(e[0])].name), pct(float(e[1]))], 11, UIKit.TEXT, 18.0))
+		box.add_child(flow)
+	return box
+
+static func pct(p: float) -> String:
+	return str(int(round(p))) if absf(p - round(p)) < 0.05 else ("%.1f" % p)
+
+# ------------------------------------------------------------------ ONE RESULT CARD
+# Its back (Luna's beacon card back, a cyan edge) until it turns over; its front: her rarity frame with the hero's
+# face, the shards it brought ("x8") and his shard bar filling (to his unlock, or his next star); a hero who joined:
+# the bar full and a quiet NEW tag. `flash` lights it up (a Rare's turn, a pop).
+class BCard extends Control:
+	var page: Control
+	var item := {}
+	var info := {}
+	const EDGE := Color(0.45, 0.85, 1.0)   # (the back's cyan edge, like the beacon's light)
+	var cer := "none"
+	var bonus := false
+	var joined := false
+	var slot := Vector2.ZERO
+	var rest_scale := 1.0
+	var flip := 0.0:
+		set(v):
+			flip = v
+			queue_redraw()
+	var flash := 0.0:
+		set(v):
+			flash = v
+			queue_redraw()
+	var bar_k := 0.0:
+		set(v):
+			bar_k = v
+			queue_redraw()
+	var _face: Texture2D
+	var _frame: Texture2D
+	var _back: Texture2D
+
+	# THE LANDING, its own short timeline (seconds from the start): fades in 0-0.1, grows to size 0-0.18 (a little past
+	# and back), turns over 0.1-0.3, a Rare's flash 0.22-0.6, the shard bar fills 0.3-0.75
+	const LAND_S := 0.75
+	var _lt := -1.0
+
+	func land(i: int) -> void:
+		_lt = 0.0
+		scale = Vector2.ONE * rest_scale * 0.7
+		set_process(true)
+		Sfx.play("card", 1.0 + 0.04 * float(i))
+
+	func landing() -> bool:
+		return _lt >= 0.0
+
+	func finish_land() -> void:
+		_lt = -1.0
+		_bar_only = false
+		set_process(false)
+		modulate.a = 1.0
+		scale = Vector2.ONE * rest_scale
+		flip = 1.0
+		flash = 0.0
+		bar_k = 1.0
+
+	# the card is turned over and stands still now (a pop takes it from here); only its shard bar goes on filling
+	var _bar_only := false
+	func settle_face() -> void:
+		if _lt < 0.0:
+			return
+		_bar_only = true
+		modulate.a = 1.0
+		scale = Vector2.ONE * rest_scale
+		flip = 1.0
+		flash = 0.0
+
+	func _process(delta: float) -> void:
+		if _lt < 0.0:
+			set_process(false)
+			return
+		var was := _lt
+		_lt += delta
+		var t := _lt
+		if _bar_only:
+			bar_k = smoothstep(0.3, 0.75, t)
+			if t >= LAND_S:
+				_lt = -1.0
+				_bar_only = false
+				bar_k = 1.0
+				set_process(false)
+			return
+		modulate.a = clampf(t / 0.1, 0.0, 1.0)
+		var u := clampf(t / 0.18, 0.0, 1.0)
+		var back := 1.0 + 2.2 * pow(u - 1.0, 3.0) + 1.2 * pow(u - 1.0, 2.0)   # ease out, a little past and back
+		scale = Vector2.ONE * rest_scale * lerpf(0.7, 1.0, back)
+		flip = smoothstep(0.1, 0.3, t)
+		if cer == "flash":
+			if was < 0.22 and t >= 0.22:
+				Sfx.play("reveal", 1.1)
+			flash = smoothstep(0.22, 0.27, t) * (1.0 - smoothstep(0.27, 0.6, t))
+		bar_k = smoothstep(0.3, 0.75, t)
+		if t >= LAND_S:
+			finish_land()
+
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		set_process(_lt >= 0.0)
+		var hid := String(item.get("hero", ""))
+		_face = Rewards.hero_face(hid)
+		_frame = Heroes.frame_tex(Heroes.rarity_key(hid)) if Heroes.ROSTER.has(hid) else null
+		_back = UIKit.ic("beacon_card_back")
+
+	func rarity_col() -> Color:
+		var hid := String(item.get("hero", ""))
+		return Heroes.rarity_color(hid) if Heroes.ROSTER.has(hid) else UIKit.CYAN
+
+	func _draw() -> void:
+		var w := size.x
+		var h := size.y
+		var sx := absf(cos(flip * PI))
+		draw_set_transform(Vector2(w * 0.5, 0), 0.0, Vector2(maxf(sx, 0.02), 1.0))
+		var r := Rect2(Vector2(-w * 0.5, 0), size)
+		if flip < 0.5:
+			_draw_back(r)
+		else:
+			_draw_front(r)
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+	func _draw_back(r: Rect2) -> void:
+		draw_style_box(UIKit.box(Color(0.03, 0.05, 0.09), Color(EDGE, 0.7), 10, 2), r)
+		if _back != null:
+			var ts := _back.get_size()
+			var k := minf((r.size.x - 6.0) / ts.x, (r.size.y - 6.0) / ts.y)
+			var ds := ts * k
+			draw_texture_rect(_back, Rect2(r.position + (r.size - ds) * 0.5, ds), false)
+
+	func _draw_front(r: Rect2) -> void:
+		var col := rarity_col()
+		if cer != "none":   # a glow round the better cards
+			for i in 3:
+				var g := float(3 - i) * 3.0
+				draw_style_box(UIKit.box(Color(0, 0, 0, 0), Color(col, 0.10 + 0.05 * float(i)), 12.0 + g, int(g)), r.grow(g))
+		draw_style_box(UIKit.box(Color(col.r * 0.10 + 0.03, col.g * 0.10 + 0.045, col.b * 0.10 + 0.08), Color(col, 0.85), 10, 2), r)
+		# the framed face
+		var s := r.size.x - 6.0
+		var fr := Rect2(r.position + Vector2(3, 3), Vector2(s, s))
+		var h0 := s * 0.162
+		var h1 := s * 0.838
+		var win := Rect2(fr.position + Vector2(h0, h0) - Vector2(2, 2), Vector2(h1 - h0, h1 - h0) + Vector2(4, 4))
+		draw_rect(win, Color(0.086, 0.141, 0.239))
+		if _face != null:
+			var ts := _face.get_size()
+			var side := minf(ts.x, ts.y)
+			draw_texture_rect_region(_face, win, Rect2((ts.x - side) * 0.5, 0.0, side, side))
+		if _frame != null:
+			draw_texture_rect(_frame, fr, false)
+		else:
+			draw_rect(fr.grow(-1.0), Color(col, 0.9), false, 2.0)
+		# the shards it brought
+		var font := UIKit.title_font()
+		var amt := "x%d" % int(item.get("n", 0))
+		draw_string(font, Vector2(r.position.x, r.position.y + s + 19.0), amt, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 15, UIKit.TEXT)
+		# his shard bar, filling (bar_k runs 0 -> 1 after the card turns over: from where he was to where he is)
+		var bar := float(info.get("bar", -1.0))
+		var have := int(info.get("have", -1))
+		var by := r.position.y + r.size.y - 11.0
+		var bw := r.size.x - 16.0
+		var bx := r.position.x + 8.0
+		if joined or bar >= 0.0:
+			var to := 1.0 if joined else bar
+			var from := to
+			if not joined and have > 0 and bar > 0.0:
+				var need := float(have) / bar
+				from = clampf(float(have - int(item.get("n", 0))) / maxf(need, 1.0), 0.0, 1.0)
+			elif joined:
+				from = 0.6
+			var f := lerpf(from, to, bar_k)
+			draw_rect(Rect2(bx, by, bw, 5), Color(0, 0, 0, 0.7))
+			draw_rect(Rect2(bx, by, bw * f, 5), UIKit.GOLD)
+		if joined:   # a quiet NEW tag over the top-right corner
+			var tr := Rect2(r.position + Vector2(r.size.x - 34.0, -6.0), Vector2(36, 16))
+			draw_style_box(UIKit.pill(UIKit.GOLD, 8, Vector2.ZERO), tr)
+			draw_string(font, Vector2(tr.position.x, tr.position.y + 13.0), "NEW", HORIZONTAL_ALIGNMENT_CENTER, tr.size.x, 11, UIKit.GOLD_INK)
+		if flash > 0.01:
+			draw_style_box(UIKit.box(Color(1, 1, 1, 0.55 * flash), Color(1, 1, 1, 0.9 * flash), 10, 2), r)
+
+# ------------------------------------------------------------------ capture hooks (tools/dev/capture.gd CAP_CALL)
+# a made-up open (nothing is dealt): an open-10 row with an Epic, or with a Legendary; `stop` = the step to hold
+# still at ("pop_hold", "leg_fill", "leg_card" ...; "" = run to the finished row)
+func dbg_result(legend: bool) -> Dictionary:
+	var by_r := {}
+	for id in Heroes.ORDER:
+		var r := Heroes.rarity(String(id))
+		if not by_r.has(r):
+			by_r[r] = []
+		(by_r[r] as Array).append(String(id))
+	var want := [1, 2, 1, 3, 2, 1, 4, 2, 1, 3] if not legend else [1, 2, 3, 1, 5, 2, 1, 3, 2, 4]
+	var used := {}
+	var items: Array = []
+	for r in want:
+		var pool: Array = by_r.get(int(r), [])
+		var hid := ""
+		for id in pool:
+			if not used.has(String(id)):
+				hid = String(id)
+				break
+		if hid == "":   # (that rarity used up: any hero left below Epic)
+			for id in Heroes.ORDER:
+				if not used.has(String(id)) and Heroes.rarity(String(id)) < 4:
+					hid = String(id)
+					break
+		if hid == "":
+			continue
+		used[hid] = true
+		items.append({"k": "shards", "hero": hid, "n": 6 if int(r) < 5 else 25, "rarity": Heroes.rarity_key(hid)})
+	var joined: Array = []
+	for it in items:
+		var hid := String(Dictionary(it).hero)
+		if Heroes.rarity(hid) == 2 and not Heroes.owned(Heroes.read(d), hid):
+			Dictionary(it)["joined"] = true
+			joined.append(hid)
+			break
+	var bonus := String(Dictionary(items[items.size() - 1]).hero) if not items.is_empty() else ""
+	if not items.is_empty():
+		Dictionary(items[items.size() - 1])["bonus"] = true
+	return {"items": items, "joined": joined, "bonus_hero": bonus, "dealt": {}}
+
+func _dbg_reveal(kind: String = "epic", stop: String = "") -> void:
+	_dbg_stop = stop
+	_last = {"kind": "beacon", "n": 10, "how": "have", "joined": []}
+	var legend := kind == "legend"
+	await reveal(dbg_result(legend), 10, d)
+
+func _dbg_odds() -> void:
+	_odds_sheet()

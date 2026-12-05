@@ -114,7 +114,7 @@ func _initialize() -> void:
 	await _check_home_sweep()    # (after it: Home is built on a test save and needs a few frames)
 	await _check_heroes_page()   # (the Heroes page itself: it waits for the page to build too)
 	await _check_store_page()    # (it too waits for the Store page to build itself)
-	await _check_beacon_bay()     # (the Beacon bay on the Store tab: waits for the page too)
+	await _check_beacon_platform()   # (the Beacon Platform, Home's beacon, the Store link, Recruit: waits for the pages too)
 	await _check_hero_chip_drawer()   # (the hero chip drawer on the Heroes page: waits for the page too)
 	await _check_fx5_prep()      # (draws the four heroes' shots for real: waits two frames)
 	_check_fx6_prep()
@@ -7009,41 +7009,180 @@ func _check_supplies_page() -> void:
 	await process_frame
 	Progress.write(keep)
 
-# THE BEACON BAY on the Store tab: the card, OPEN in gold when beacons are held and nothing else waits, the odds drawer
-func _check_beacon_bay() -> void:
+# THE BEACON PLATFORM (beacon_page.gd, 5 Dec 2026): the beacon on Home (a finger-sized target that covers nothing, its
+# dot and badge), the page itself (OPEN, OPEN 10, the gold one the best open, the wanted hero, the luck counter, Odds,
+# the guarantee line, a tagged beacon's OPEN; the odds drawer with the wanted pick refilled in place), the ceremony
+# each result gets (with the bonus rule), a real open-10 to its finished row, the Store's small link and the Heroes
+# page's Recruit button on a locked hero
+func _check_beacon_platform() -> void:
 	var keep := Progress.read()
-	var s := {"stage_unlocked": 27, "selected_stage": 26, "coins": 5000, "crystals": 500, "hints_on": false, "tips": ["calendar"],
-		"attend": {"day": 4, "last": Progress.today()}, "month": {"n": 13, "owed": []}, "materials": {"beacon": 12, "beacon_e": 1},
-		"store_free": {"chest_u": int(load("res://store.gd").now_s())}, "beacon": {"opens": 27, "wanted": "frost", "guar": 1}}
-	Progress.write(s)
-	var st: Control = (load("res://store.tscn") as PackedScene).instantiate()
-	root.add_child(st)
+	var dev0: bool = DevTools.on
+	DevTools.on = false
+	# 1. the ceremony by rarity, and the bonus card's rule
+	var by_r := {}
+	for id in Heroes.ORDER:
+		by_r[Heroes.rarity(String(id))] = String(id)
+	var it := func(r: int) -> Dictionary: return {"k": "shards", "hero": String(by_r.get(r, "rook")), "n": 6}
+	_expect(BeaconPage.ceremony(it.call(1)) == "none" and BeaconPage.ceremony(it.call(2)) == "none", "beacon reveal: Common and Uncommon just flip in")
+	_expect(BeaconPage.ceremony(it.call(3)) == "flash", "beacon reveal: a Rare gets a brighter flip")
+	_expect(BeaconPage.ceremony(it.call(4)) == "pop", "beacon reveal: an Epic pops forward")
+	_expect(BeaconPage.ceremony(it.call(5)) == "full", "beacon reveal: a Legendary gets the full ceremony")
+	_expect(BeaconPage.ceremony(it.call(3), true) == "pop" and BeaconPage.ceremony(it.call(1), true) == "pop", "beacon reveal: the open-10's bonus card always pops, whatever its rarity")
+	_expect(BeaconPage.ceremony(it.call(5), true) == "full", "beacon reveal: a Legendary bonus still gets the full ceremony")
+	_expect(BeaconPage.ceremony({"k": "shards", "rarity": "epic"}) == "pop", "beacon reveal: the rarity key is read when there is no hero")
+	# the order: who joined first, the bonus last
+	var fake := {"items": [it.call(1), it.call(2), it.call(3)], "joined": [String(by_r[2])], "bonus_hero": String(by_r[1])}
+	var ord := BeaconPage.order(fake, 10)
+	_expect(ord.size() == 3 and String(Dictionary(ord[0][0]).hero) == String(by_r[2]) and String(Dictionary(ord[2][0]).hero) == String(by_r[1]) and bool(ord[2][2]) and String(ord[2][1]) == "pop", "beacon reveal: a hero who joined lands first, the bonus card last, and it pops")
+	var b10 := {"stage_unlocked": 30, "hero": {"selected": "rook", "owned": ["rook", "sparks"]}, "materials": {"beacon": 10}}
+	var r10 := Beacons.open(b10, "beacon", 10, "have")
+	var bh := String(r10.get("bonus_hero", ""))
+	var in_items := false
+	for x in r10.items:
+		if String(Dictionary(x).hero) == bh:
+			in_items = true
+	_expect(bh != "" and in_items, "beacons: an open-10 names who got its bonus result (bonus_hero), and he has a card")
+	# 2. Home: the beacon prop
+	var hs := {"stage_unlocked": 27, "selected_stage": 26, "coins": 5000, "crystals": 500, "hints_on": false, "tips": ["calendar"],
+		"energy": Energy.MAX, "energy_t": Time.get_unix_time_from_system(), "materials": {"beacon": 12, "beacon_e": 1},
+		"beacon": {"opens": 95, "wanted": "frost", "guar": 1}}
+	_expect(not BeaconPage.home_open({"stage_unlocked": 3}) and BeaconPage.home_open({"stage_unlocked": 6}) and BeaconPage.home_open({"stage_unlocked": 2, "materials": {"beacon": 1}}), "Home: the beacon shows after the first mini-boss, or once a beacon is held")
+	Progress.write(hs)
+	var hub: Control = (load("res://hub.tscn") as PackedScene).instantiate()
+	root.add_child(hub)
+	for i in 4:
+		await process_frame
+	var bb := hub.find_child("BeaconButton", true, false) as Button
+	var prop := bb.get_node_or_null("Prop") as BeaconProp if bb != null else null
+	_expect(bb != null and bb.is_visible_in_tree() and bb.size.x >= 44.0 and bb.size.y >= 44.0 and bb.pressed.get_connections().size() > 0, "Home: the Recruit Beacon is a finger-sized button (%s)" % (str(bb.size) if bb != null else "none"))
+	_expect(prop != null and prop.held == 13 and prop.hum() > 0.9 and bb.get_node_or_null("Dot") != null, "Home: the beacon shows the beacons held, hums at 95 of 100 opens, and wears a red dot")
+	if bb != null:
+		var br := bb.get_global_rect()
+		var clash := ""
+		for nm in ["ChestButton", "PatrolButton", "StageBlock", "SideColumn"]:
+			var o := hub.find_child(nm, true, false) as Control
+			if o != null and o.is_visible_in_tree() and o.get_global_rect().intersects(br):
+				clash = nm
+		var play := hub.find_child("ActionRow", true, false) as Control
+		if play != null and play.get_child_count() > 0 and (play.get_child(0) as Control).get_global_rect().intersects(br):
+			clash = "PLAY"
+		_expect(clash == "", "Home: the beacon covers no other button (%s)" % clash)
+		_expect(br.position.x < hub.size.x * 0.5, "Home: the beacon stands on the left, opposite the pods")
+	_expect(FileAccess.get_file_as_string("res://hub.gd").contains("\"res://beacon_page.tscn\""), "Home: a tap on the beacon opens the Beacon Platform")
+	hub.queue_free()
+	await process_frame
+	# 3. the page
+	Progress.write(hs)
+	var pg: Control = (load("res://beacon_page.tscn") as PackedScene).instantiate()
+	pg.size = Vector2(480, 960)
+	root.add_child(pg)
 	await process_frame
 	await process_frame
-	var page: VBoxContainer = st.get("_page")
-	var bay := page.find_child("BeaconBay", true, false)
-	_expect(bay != null and bay.find_child("BeaconOpen1", true, false) != null and bay.find_child("BeaconOpen10", true, false) != null and bay.find_child("Open_beacon_e", true, false) != null, "Store: the Beacon bay with OPEN, OPEN 10 and the Epic-tagged beacon")
-	var golds := _gold_buttons(page)
-	_expect(golds.size() == 1 and bay != null and bay.is_ancestor_of(golds[0]), "Store: with beacons held and nothing else waiting, the bay's OPEN is the one gold thing (%d gold)" % golds.size())
-	st.call("_beacon_sheet")
+	_expect(pg.find_child("BeaconOpen1", true, false) != null and pg.find_child("BeaconOpen10", true, false) != null and pg.find_child("Open_beacon_e", true, false) != null, "Platform: OPEN, OPEN 10 and the Epic-tagged beacon's own OPEN")
+	_expect(pg.find_child("WantedButton", true, false) != null and pg.find_child("OddsButton", true, false) != null and pg.find_child("GuaranteeLine", true, false) != null, "Platform: the wanted hero, Odds and the stage-20 guarantee line")
+	var ll := pg.find_child("LuckLine", true, false) as Label
+	_expect(ll != null and ll.text == "Legendary in %d" % Beacons.luck_left(hs), "Platform: the luck counter as small numbers (%s)" % (ll.text if ll != null else "none"))
+	var golds := _gold_buttons(pg)
+	_expect(golds.size() == 1 and String((golds[0] as Button).name) == "BeaconOpen10", "Platform: with 12 beacons held, OPEN 10 is the one gold button (%d gold)" % golds.size())
+	var ar: Rect2 = pg.art_rect()
+	_expect(ar.size.x >= 480.0 - 0.5 and ar.position.y <= 0.0 and ar.end.y >= 960.0 * 0.9, "Platform: Luna's picture covers the screen (%s)" % str(ar))
+	var fp: Vector2 = pg.foot_pos()
+	var foot := pg.find_child("Foot", true, false) as Control
+	_expect(foot != null and fp.y < foot.get_global_rect().position.y + 30.0, "Platform: the disc stands above the bottom quiet zone (disc %d, zone %d)" % [int(fp.y), int(foot.get_global_rect().position.y) if foot != null else -1])
+	# the odds drawer, the wanted pick refilled in place
+	pg.call("_odds_sheet")
 	await process_frame
-	var sh := st.find_child("BeaconSheet", true, false)
-	_expect(sh != null and sh.find_child("Want_frost", true, false) != null and sh.find_child("Want_ember", true, false) != null and sh.find_child("Want_rook", true, false) == null, "Store: the odds drawer, with the wanted hero picked from Rare and above")
-	# (second review 2026-12-04) the open-10 bonus is always rolled, so its odds always show, the guarantee a line beside
-	# them; a tagged beacon held shows its own pick; a wanted pick refills the drawer in place
-	_expect(sh != null and sh.find_child("BonusOdds", true, false) != null and sh.find_child("GuaranteeLine", true, false) != null, "Store: the guarantee waits, and the bonus odds still show beside it")
-	var tag_box := sh.find_child("TagOdds_beacon_e", true, false) if sh != null else null
-	_expect(tag_box != null and sh.find_child("TagOdds_beacon_l", true, false) == null, "Store: the Epic-tagged beacon held shows which Epic hero it picks, at what chance")
+	var sh := pg.find_child("BeaconSheet", true, false)
+	_expect(sh != null and sh.find_child("Want_frost", true, false) != null and sh.find_child("Want_ember", true, false) != null and sh.find_child("Want_rook", true, false) == null, "Platform: the odds drawer, with the wanted hero picked from Rare and above")
+	_expect(sh != null and sh.find_child("BonusOdds", true, false) != null and sh.find_child("GuaranteeLine", true, false) != null and sh.find_child("TagOdds_beacon_e", true, false) != null and sh.find_child("TagOdds_beacon_l", true, false) == null, "Platform: the bonus odds, the guarantee and the held Epic tag's pick show")
 	var wb := sh.find_child("Want_orbit", true, false) as Button if sh != null else null
 	var had_wb := wb != null
 	if wb != null:
 		wb.pressed.emit()
 		await process_frame
 		await process_frame
-	var sh2 := st.find_child("BeaconSheet", true, false)
-	_expect(had_wb and not is_instance_valid(wb) and sh2 == sh and is_instance_valid(sh) and not sh.has_meta("closing") and Beacons.wanted(Progress.read()) == "orbit" and sh.find_child("Want_orbit", true, false) != null and String((sh.find_child("WantedLine", true, false) as Label).text).contains("%"), "Store: picking a wanted hero refills the open drawer in place (no slide out and in)")
+	var sh2 := pg.find_child("BeaconSheet", true, false)
+	_expect(had_wb and sh2 == sh and is_instance_valid(sh) and not sh.has_meta("closing") and Beacons.wanted(Progress.read()) == "orbit" and String((sh.find_child("WantedLine", true, false) as Label).text).contains("%"), "Platform: picking a wanted hero refills the open drawer in place")
+	if sh != null and is_instance_valid(sh):
+		sh.queue_free()
+	await process_frame
+	# a real open-10 (beacons held): dealt as beacons.gd says, then the finished row (headless: no animation)
+	var before := Beacons.have(Progress.read())
+	pg.call("_open", "beacon", 10, "have")
+	for i in 6:
+		await process_frame
+	var sv := Progress.read()
+	var cards: Array = pg.get("_cards")
+	var after := pg.find_child("After", true, false) as Control
+	_expect(Beacons.have(sv) == before - 10 and int(Beacons.state(sv).opens) == 105 and int(Beacons.state(sv).guar) == 0, "Platform: OPEN 10 opens ten held beacons (the luck counter and the guarantee as beacons.gd says)")
+	_expect(not cards.is_empty() and after != null and after.visible and not bool(pg.get("_busy")), "Platform: the open ends on its finished row with Done (%d cards)" % cards.size())
+	var last_c: Control = cards[cards.size() - 1] if not cards.is_empty() else null
+	_expect(last_c != null and bool(last_c.get("bonus")) and String(last_c.get("cer")) in ["pop", "full"], "Platform: the bonus card lands last and pops")
+	var all_up := true
+	for c in cards:
+		if float((c as Control).get("flip")) < 1.0 or (c as Control).modulate.a < 0.99:
+			all_up = false
+	_expect(all_up, "Platform: every card ends face up")
+	_expect(pg.find_child("BeaconDone", true, false) != null, "Platform: Done after the row")
+	# (review 2026-12-05) the finished row follows a new screen size onto its new slots
+	var c0 := cards[0] as Control if not cards.is_empty() else null
+	var slot0: Vector2 = c0.get("slot") if c0 != null else Vector2.ZERO
+	pg.size = Vector2(480, 854)
+	pg.call("_relayout")
+	var slot1: Vector2 = c0.get("slot") if c0 != null else Vector2.ZERO
+	_expect(c0 != null and not slot1.is_equal_approx(slot0) and c0.position.is_equal_approx(slot1), "Platform: a new screen size puts the finished row on its new slots")
+	pg.size = Vector2(480, 960)
+	# (review 2026-12-05) Back on the finished row while a new hero waits: his moment first, the page stays
+	var lj := Dictionary(pg.get("_last"))
+	lj["joined"] = ["sparks"]
+	pg.set("_last", lj)
+	pg.call("_on_back")
+	await process_frame
+	_expect(pg.is_inside_tree() and pg.find_child("Moment", true, false) != null and Array(Dictionary(pg.get("_last")).joined).is_empty() and not (pg.get("_after") as Control).visible, "Platform: Back on the row with a new hero shows his moment before leaving")
+	pg.queue_free()
+	await process_frame
+	# 4. the Store keeps a small link, no beacon bay
+	Progress.write(hs)
+	var st: Control = (load("res://store.tscn") as PackedScene).instantiate()
+	root.add_child(st)
+	await process_frame
+	await process_frame
+	var page: VBoxContainer = st.get("_page")
+	var link := page.find_child("BeaconLink", true, false) as Button
+	_expect(link != null and link.pressed.get_connections().size() > 0 and page.find_child("BeaconBay", true, false) == null and page.find_child("BeaconOpen1", true, false) == null, "Store: the beacon bay is gone, a small Recruit Beacons link stays")
+	# (review 2026-12-05) "where do I get this" sends beacon lines to the platform, not to the Store's pods
+	var to_store := ""
+	for sid in ["beacon", "shards:frost"]:
+		for ln in Sources.list(String(sid)):
+			var tx := String(Dictionary(ln).text)
+			if tx.contains("Recruit") and String(Dictionary(Dictionary(ln).go).get("scene", "")) != "res://beacon_page.tscn":
+				to_store = tx
+	_expect(to_store == "", "Sources: the Recruit Beacon lines open the Beacon Platform (%s)" % to_store)
 	st.queue_free()
 	await process_frame
+	# 5. the Heroes page: a locked hero's Recruit button
+	var gs := {"hints_on": false, "stage_unlocked": 30, "selected_stage": 25, "coins": 100, "crystals": 0,
+		"hero": {"selected": "rook", "owned": ["rook", "sparks"], "levels": {"rook": 5}, "tiers": {"rook": 1}}}
+	Progress.write(gs)
+	var gp: Control = load("res://gear.tscn").instantiate()
+	root.add_child(gp)
+	await process_frame
+	await process_frame
+	var locked := ""
+	for hid in Heroes.ORDER:
+		if not Heroes.owned(Heroes.read(gs), String(hid)) and not Heroes.gift_locked(gs, String(hid)):
+			locked = String(hid)
+			break
+	gp.call("_tap_hero", locked)
+	await process_frame
+	var rb := gp.find_child("RecruitButton", true, false) as Button
+	_expect(locked != "" and rb != null and rb.is_visible_in_tree() and rb.pressed.get_connections().size() > 0 and String(rb.get_meta("hero", "")) == locked, "Heroes: a locked hero (%s) gets a Recruit button to the Beacon Platform" % locked)
+	gp.call("_tap_hero", "rook")
+	await process_frame
+	_expect(rb != null and not rb.is_visible_in_tree(), "Heroes: a hero you own has no Recruit button")
+	gp.queue_free()
+	await process_frame
+	DevTools.on = dev0
 	Progress.write(keep)
 
 # HERO PROGRESSION, SECOND REVIEW (REVIEW-hero-progression-build.md "Second review", 2026-12-04): each line's first
@@ -7118,10 +7257,9 @@ func _check_hero2_review() -> void:
 		var many := Beacons.pool(fs, Heroes.rarity(fe)).size() >= 2
 		_expect(Beacons.featured_doubles(fs) == many, "beacons: 'chance is doubled' only when it changes a share (%s, %d in his rarity)" % [fe, Beacons.pool(fs, Heroes.rarity(fe)).size()])
 	var w1 := {"stage_unlocked": 30, "beacon": {"wanted": "ember"}}
-	var STORE = load("res://store.gd")
-	_expect(String(STORE._beacon_wanted_line(w1)) == "All of his rarity's results go to him", "beacons: the wanted line for Ember (the only Legendary) says all, not half")
+	_expect(String(BeaconPage.wanted_line(w1)) == "All of his rarity's results go to him", "beacons: the wanted line for Ember (the only Legendary) says all, not half")
 	var w2 := {"stage_unlocked": 30, "beacon": {"wanted": "frost"}}
-	_expect(String(STORE._beacon_wanted_line(w2)).ends_with("% of his rarity's results go to him"), "beacons: the wanted line for a Rare is worded from the pool (%s)" % String(STORE._beacon_wanted_line(w2)))
+	_expect(String(BeaconPage.wanted_line(w2)).ends_with("% of his rarity's results go to him"), "beacons: the wanted line for a Rare is worded from the pool (%s)" % String(BeaconPage.wanted_line(w2)))
 
 
 # STORE NUMBERS (review of the one Supplies page): every pack amount and price on a Store tile in full with a thousands
@@ -8923,9 +9061,10 @@ func _check_overnight_economy() -> void:
 	_expect(not rcp.is_empty() and Materials.daily_left({"forge_daily": {"day": today + 1, "barrel": int(rcp.get("daily", 0))}}, rcp) == 0, "economy fix: a clock set back keeps the Forge's day count")
 	# 4. the summary's crystal OPEN ANOTHER / OPEN 10 MORE asks first, as the bay's buttons do
 	var ssrc := FileAccess.get_file_as_string("res://store.gd")
-	var ba := ssrc.substr(ssrc.find("func _beacon_again("), 300)
+	var bsrc := FileAccess.get_file_as_string("res://beacon_page.gd")   # (beacons open on their own platform since 2026-12-05)
+	var ba := bsrc.substr(bsrc.find("func _buy_open("), 700)
 	var pa := ssrc.substr(ssrc.find("func _pod_again_crystals("), 400)
-	_expect(ssrc.contains("\"call\": _beacon_again.bind(kind, n, again_how)") and ba.contains("_spend_ok(") and ssrc.contains("_pod_again_crystals.bind(tier, n, price)") and pa.contains("_spend_ok("), "economy fix: a crystal opening's 'again' asks once from 100 crystals")
+	_expect(bsrc.contains("_buy_open(n))") and ba.contains("UIKit.confirm(") and ssrc.contains("_pod_again_crystals.bind(tier, n, price)") and pa.contains("_spend_ok("), "economy fix: a crystal opening's 'again' asks once from 100 crystals (a beacon's always asks)")
 	# 5. the Store tab's dot for a 30-day prize put off with Later
 	var STORE = load("res://store.gd")
 	var msv := {"stage_unlocked": 27, "attend": {"day": 3, "last": today}, "month": {"n": 2, "owed": [30]}, "store_free": {"chest_u": int(STORE.now_s())}}
@@ -9441,7 +9580,7 @@ func _check_second_look() -> void:
 	_expect(bool(seen[0]) and not bool(seen[1]), "second look: the opening after the question is an 'again' one, and the flag is cleared after")
 	st.free()
 	var ssrc := FileAccess.get_file_as_string("res://store.gd")
-	for f in ["func _beacon_again(", "func _pod_again_crystals("]:
+	for f in ["func _pod_again_crystals("]:   # (a beacon's again is the Beacon Platform's own button since 2026-12-05)
 		var body := ssrc.substr(ssrc.find(f), 700)
 		var at_read := body.find("var again := ChestReveal._again_next")
 		var at_wait := body.find("await _spend_ok(")

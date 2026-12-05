@@ -887,6 +887,11 @@ func _build_home_clean() -> void:
 		if not d.get("hidden", false):
 			col.add_child(_round_rail(d))
 
+	# THE RECRUIT BEACON (beacon_prop.gd, 5 Dec 2026): Luna's beacon stands on the left, opposite the pods, low beside
+	# PLAY; a tap opens the Beacon Platform (beacon_page.gd)
+	if BeaconPage.home_open(hs):
+		home.add_child(_beacon_button(hs))
+
 	# the round gold PLAY above the nav (on Home the Battle tab no longer starts a fight)
 	var row := VBoxContainer.new()
 	row.name = "ActionRow"
@@ -1082,6 +1087,39 @@ func _prop_button(node_name: String, kind: String, on_press: Callable) -> Button
 	b.add_child(prop)
 	_dot_btns[node_name] = b
 	b.pressed.connect(on_press)
+	return b
+
+# the beacon prop: a see-through button the size of Luna's beacon (no round frame: it stands on the ground), its count
+# badge and the house red dot while a beacon can be opened, the house foot tag
+const BEACON_BOX := Vector2(84, 108)
+func _beacon_button(s: Dictionary) -> Button:
+	var b := Button.new()
+	b.name = "BeaconButton"
+	b.custom_minimum_size = BEACON_BOX
+	for st in ["normal", "hover", "pressed", "focus", "disabled"]:
+		b.add_theme_stylebox_override(st, StyleBoxEmpty.new())
+	b.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	b.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	b.offset_left = 12.0
+	b.offset_right = 12.0 + BEACON_BOX.x
+	b.offset_bottom = -34.0
+	b.offset_top = -34.0 - BEACON_BOX.y
+	var prop := BeaconProp.new()
+	prop.name = "Prop"
+	prop.set_anchors_preset(Control.PRESET_FULL_RECT)
+	prop.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(prop)
+	prop.set_state(s)
+	_foot_tag(b, "Recruit")
+	(b.get_node("FootTag") as Control).offset_bottom = 12.0
+	_dot_btns["BeaconButton"] = b
+	UIKit.dot(b, BeaconPage.can_open(s))
+	UIKit.press_fx(b)
+	b.pressed.connect(func():
+		if _transitioning:
+			return
+		get_tree().root.set_meta("beacon_back", "")
+		_smooth_change_scene("res://beacon_page.tscn"))
 	return b
 
 # a rail button (Starter, Daily, Gifts) as a round icon button, same wiring as _rail_item
@@ -2266,7 +2304,8 @@ static func home_marks(s: Dictionary, at: Dictionary = {}) -> Dictionary:
 	return {"NavQuests": bool(at.quests), "NavStore": bool(at.store) or store_tabs.has(true), "NavGear": bool(at.gear),
 		"NavModes": bool(at.get("modes", false)) or mode_new,
 		"DailyButton": bool(at.quests), "GiftsButton": bool(at.store), "PatrolButton": bool(at.patrol), "SeasonButton": Season.claimable(s),
-		"ResearchButton": Research.wants(s), "ChestButton": STORE.free_pod(s), "MenuButton": WhatsNew.due(s)}
+		"ResearchButton": Research.wants(s), "ChestButton": STORE.free_pod(s), "MenuButton": WhatsNew.due(s),
+		"BeaconButton": BeaconPage.can_open(s)}   # (a beacon held: the Recruit Beacon on Home)
 
 func _refresh_dots(s: Dictionary) -> void:
 	_paint_weak(s)
@@ -2278,6 +2317,10 @@ func _refresh_dots(s: Dictionary) -> void:
 	for id in want:
 		if _dot_btns.has(id) and is_instance_valid(_dot_btns[id]):
 			UIKit.dot(_dot_btns[id], want[id])
+	if _dot_btns.has("BeaconButton") and is_instance_valid(_dot_btns["BeaconButton"]):   # its count badge and its hum
+		var bp := (_dot_btns["BeaconButton"] as Node).get_node_or_null("Prop") as BeaconProp
+		if bp != null:
+			bp.set_state(s)
 	# the calendar and the gift only while they hold something (rail_claim); the old look hides the button's box
 	for id in ["DailyButton", "GiftsButton"]:
 		if _dot_btns.has(id) and is_instance_valid(_dot_btns[id]):

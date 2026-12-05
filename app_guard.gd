@@ -69,6 +69,9 @@ func go_back() -> void:
 	# a page opened as its own scene (Settings, Campaign, Season, Research, Expedition ...)
 	if close_top_sheet(sc):
 		return
+	if sc.has_method("app_back"):   # a page with its own Back (the Beacon Platform: skip the reveal, close the row)
+		sc.call("app_back")
+		return
 	UIKit.go(self, "res://hub.tscn")
 
 # a fight: Back opens the pause menu, and closes it again; it never skips a card pick or an end screen
