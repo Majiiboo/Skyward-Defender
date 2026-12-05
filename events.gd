@@ -216,7 +216,7 @@ static func loadout(stage_n: int, th: Dictionary = {}) -> Dictionary:
 # THE SAVE THE FIGHT READS ITS KIT FROM: a deep COPY of the real save with the loadout written in.
 # It is only ever READ (battle._start_stage); it must never be written back. Everything of the
 # player's own that would make two players differ is set aside in the copy: his hero, weapon, base,
-# wingmate, ability upgrades, mastery and chips of that weapon, talents, research, rank bonus, drone.
+# wingmate, ability upgrades, mastery and chips of that weapon, hero chips, talents, research, rank bonus, drone.
 # A week without a loadout returns the save itself, untouched.
 static func kit_save(real: Dictionary, stage_n: int) -> Dictionary:
 	_sync(real)
@@ -249,6 +249,7 @@ static func kit_save(real: Dictionary, stage_n: int) -> Dictionary:
 		d.mastery.erase(key)
 	if d.get("chips") is Dictionary and d.chips.get("fit") is Dictionary:
 		d.chips.fit.erase(key)   # the weapon wears its own chips (Chips.defaults)
+	d.erase("hero_chips")   # the hero wears the default perks only (HeroChips.defaults: Keen Eye), none bought
 	d["talents"] = 0
 	d.erase("talent_tracks")   # the star chart's four tracks (Talents reads them before the total)
 	d.erase("research")

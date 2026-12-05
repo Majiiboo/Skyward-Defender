@@ -144,6 +144,7 @@ func _initialize() -> void:
 	_check_core_tap()   # CORE TAP (LONGEVITY-MAP.md, REVIEW-fz-core.md): one tap, two timers, no drag, the twin, the theme taste
 	_check_core_tap_review()   # CORE TAP review fixes (REVIEW-fz-core.md "Fixed after review")
 	_check_fz_integrated()   # FREEZE INTEGRATION (REVIEW-fz-integrated.md): the seven branches working together
+	await _check_overnight_heroes()   # OVERNIGHT HEROES (REVIEW-overnight-heroes.md): anomaly hero chips, roster dot, chip buy refresh
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
 
@@ -8349,3 +8350,89 @@ func _check_fz_integrated() -> void:
 	DevTools.on = dev0
 	print("fz integration: checked (%d failures in all so far)" % fails)
 # ==== END FREEZE INTEGRATION ====
+
+# ==== OVERNIGHT HEROES (REVIEW-overnight-heroes.md): three confirmed bugs of the heroes area, fixed ====
+func _check_overnight_heroes() -> void:
+	var dev0: bool = DevTools.on
+	DevTools.on = false
+	# 1. an Anomaly week (Events.kit_save) fights with the default hero chips, never the player's own
+	for th in Events.THEMES:
+		if not th.has("loadout"):
+			continue
+		var lh := String(th.loadout.hero)
+		var bought := ["keen", "boss", "heavy", "plating", "magnet"]
+		var real := {"stage_unlocked": 13, "event_theme_test": String(th.id),
+			"hero": {"selected": "rook", "owned": ["rook", lh], "levels": {"rook": 7, lh: 30}, "tiers": {"rook": 1, lh: 6}, "def": {}, "shards": {}},
+			"hero_chips": {"owned": bought, "fit": {lh: ["boss", "heavy", "plating", "magnet", "keen"]}}}
+		var was := JSON.stringify(real)
+		var kl := HeroChips.live(Events.kit_save(real, 12), lh)
+		var dl := HeroChips.live({}, lh)
+		_expect(is_zero_approx(float(kl.boss)) and is_zero_approx(float(kl.crit_dmg)) and is_zero_approx(float(kl.hp)) and is_equal_approx(float(kl.crit), float(dl.crit)) and float(kl.crit) > 0.0, "overnight heroes: anomaly %s fights with the default hero chips only (%s)" % [String(th.id), str(kl)])
+		_expect(JSON.stringify(real) == was, "overnight heroes: anomaly %s leaves the player's own hero chips untouched" % String(th.id))
+		real["hero_chips"] = {"owned": bought, "fit": {lh: ["", "", "", "", ""]}}
+		_expect(float(HeroChips.live(Events.kit_save(real, 12), lh).crit) > 0.0, "overnight heroes: anomaly %s gives Keen Eye back to a hero whose owner took it out" % String(th.id))
+	DevTools.on = dev0
+	# 2. the roster's red "he can join" dot follows the save on a page already built
+	var keep := Progress.read()
+	var dev1: bool = DevTools.on
+	DevTools.on = false
+	var s := {"hints_on": false, "stage_unlocked": 30, "selected_stage": 25, "coins": 9000, "crystals": 0, "pilot_xp": 0,
+		"hero": {"selected": "rook", "owned": ["rook"], "levels": {"rook": 25}, "tiers": {"rook": 3}, "shards": {"nyx": 500}}}
+	Progress.write(s)
+	var gp: Control = load("res://gear.tscn").instantiate()
+	root.add_child(gp)
+	await process_frame
+	await process_frame
+	var faces: Array = gp.get("_roster_faces")
+	var ni := Heroes.ORDER.find("nyx")
+	var oi := Heroes.ORDER.find("ember")
+	if UIKit.CLEAN and faces.size() == Heroes.ORDER.size():
+		var nf: Control = faces[ni]
+		var ef: Control = faces[oi]
+		_expect(nf.get_node_or_null("Dot") != null and ef.get_node_or_null("Dot") == null, "overnight heroes: the red dot on the hero who can join, none on the one who cannot")
+		gp.set("_view_id", "nyx")
+		gp._on_unlock()
+		await process_frame
+		await process_frame
+		_expect(Heroes.owned(Heroes.read(Progress.read()), "nyx"), "overnight heroes: Nyx joins")
+		_expect(is_instance_valid(nf) and nf.get_node_or_null("Dot") == null, "overnight heroes: his red dot goes once he is unlocked on the page")
+		var d := Progress.read()
+		var h := Heroes.read(d)
+		h.shards["ember"] = 500
+		d["hero"] = Heroes.write(h)
+		Progress.write(d)
+		gp._paint_roster()
+		await process_frame
+		_expect(is_instance_valid(ef) and ef.get_node_or_null("Dot") != null, "overnight heroes: shards that complete a hero while the page is open light his dot")
+	else:
+		_expect(false, "overnight heroes: the clean roster was built (%d faces)" % faces.size())
+	gp.queue_free()
+	await process_frame
+	# 3. buying a hero chip in the drawer refreshes the hero panel (the pill's "can fill" dot)
+	Progress.write({"hints_on": false, "stage_unlocked": 30, "selected_stage": 25, "coins": 9000, "crystals": 0, "pilot_xp": 0,
+		"hero": {"selected": "rook", "owned": ["rook"], "levels": {"rook": 25}, "tiers": {"rook": 3}}})
+	gp = load("res://gear.tscn").instantiate()
+	root.add_child(gp)
+	await process_frame
+	await process_frame
+	var pill := gp.find_child("HeroChipsBtn", true, false) as Button
+	_expect(pill != null and pill.get_node_or_null("Dot") == null, "overnight heroes: no dot on the chip pill before the buy")
+	gp._hero_chip_sheet(1, "magnet", false)
+	await process_frame
+	var go := gp.find_child("HeroChipGo", true, false) as Button
+	if go != null:
+		go.pressed.emit()
+	await process_frame
+	await process_frame
+	_expect(HeroChips.owned(Progress.read(), "magnet"), "overnight heroes: Gem Magnet bought in the drawer")
+	pill = null
+	for n in gp.find_children("HeroChipsBtn", "Button", true, false):
+		if not (n as Node).is_queued_for_deletion():
+			pill = n as Button
+	_expect(pill != null and pill.get_node_or_null("Dot") != null, "overnight heroes: the chip pill shows its 'can fill' dot right after the buy")
+	gp.queue_free()
+	await process_frame
+	Progress.write(keep)
+	DevTools.on = dev1
+	print("overnight heroes: checked (%d failures in all so far)" % fails)
+# ==== END OVERNIGHT HEROES ====
