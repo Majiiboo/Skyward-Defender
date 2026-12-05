@@ -76,6 +76,7 @@ var _mode_tw: Tween    # the stage block's words dipping out and back when Stand
 
 var _transitioning := false
 var _nav_queued: Array = []   # [tab, path]: a tap made while a page was changing (carried out after)
+var _nav_modals: Dictionary = {}   # instance ids of the pop-ups already up when a tap was kept through a pod opening
 var _nav_dock: NavDock = null
 var _nav_inset := -1.0   # the gesture-bar inset, read once and again only when the window changes size (a phone call through JNI otherwise)
 var _nav_empty: StyleBoxEmpty = null
@@ -1683,8 +1684,8 @@ func _on_nav_tap(tapped: String, path: String) -> void:
 		# (overnight review 2026-12-05: it used to be dropped here) kept, and carried out when the opening has gone
 		# (an "open again" puts up the next one first: the tap then waits for that one)
 		_nav_queued = [tapped, path]
-		if not pod.tree_exited.is_connected(_run_nav_queued):
-			pod.tree_exited.connect(_run_nav_queued, CONNECT_ONE_SHOT | CONNECT_DEFERRED)   # (deferred: a page torn down with the hub runs nothing)
+		_nav_modals = _modal_ids()   # (second look 2026-12-05) the pop-ups already up now: only one put up AFTER this counts
+		_nav_wait_pod(pod)
 		return
 	if _transitioning:
 		_nav_queued = [tapped, path]
@@ -1753,6 +1754,56 @@ func _on_nav_tap(tapped: String, path: String) -> void:
 	_transitioning = false
 	_start_nav_pulse(tapped)
 	_run_nav_queued()
+
+func _nav_wait_pod(pod: Node) -> void:
+	if not pod.tree_exited.is_connected(_nav_after_pod):
+		pod.tree_exited.connect(_nav_after_pod, CONNECT_ONE_SHOT | CONNECT_DEFERRED)   # (deferred: a page torn down with the hub runs nothing)
+
+# A BAR TAP KEPT THROUGH A POD OPENING, when the opening has gone (second look 2026-12-05). The opening's close puts up
+# its follow-up first, in the same frame: the next opening ("Open another": the tap waits for that one too), or a
+# moment / drawer / question (a hero joins, the reward cards, "Open 10 more · 900?"). Changing the page then would
+# tear that follow-up down a frame after it came up (and with a question, the purchase the player just asked for),
+# so the tap is dropped: the player sees what came up and taps again when it is done.
+func _nav_after_pod() -> void:
+	if _nav_queued.is_empty() or not is_inside_tree():
+		return
+	var next_pod: Node = null
+	for n in _modal_new():
+		if n is ChestReveal.Opening:
+			next_pod = n
+		else:
+			_nav_queued = []
+			return
+	if next_pod != null:
+		_nav_wait_pod(next_pod)
+		return
+	_run_nav_queued()
+
+# every pop-up on the screen: a pod opening or a Moment ("sheet_cover"), a drawer or a question ("kit_modal", UIKit)
+func _modal_ids() -> Dictionary:
+	var ids := {}
+	for n in _modals_up():
+		ids[n.get_instance_id()] = true
+	return ids
+
+func _modals_up() -> Array[Node]:
+	var out: Array[Node] = []
+	for g in ["sheet_cover", "kit_modal"]:
+		for n in get_tree().get_nodes_in_group(g):
+			if not n.is_queued_for_deletion() and n.is_inside_tree() and not out.has(n):
+				var o := n as ChestReveal.Opening
+				if o != null and o.closing:
+					continue
+				out.append(n)
+	return out
+
+# the pop-ups put up since the bar tap was kept
+func _modal_new() -> Array[Node]:
+	var out: Array[Node] = []
+	for n in _modals_up():
+		if not _nav_modals.has(n.get_instance_id()):
+			out.append(n)
+	return out
 
 # the tap made during a page change or a pod opening, carried out now
 func _run_nav_queued() -> void:

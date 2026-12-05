@@ -110,6 +110,7 @@ rises), and **stages 10-20 are harder than stage 30** for most heroes (the kit j
 | Pilot level | last door (Lv.55) on **day 17**: not a gate | [model] |
 | Hero Cores | not the wall: Servo Joints pile up (171 spare on day 180); coins slow the hero | [model] |
 | Heat (built, after stage 60) | planet 1: a good ladder. **Planet 6: a strong late kit wins Heat 2 a quarter of the time, Heat 3 never** (Swift enemies arrive at 3) | REVIEW-fz-heat [fight] |
+| Heat AFTER THE OVERNIGHT FIXES (5 Dec) | **Easier, and not measured since.** (1) Planets 1-3: bug health now follows the "Like stage N" exactly (planet-1 Heat 10 x8.7 -> x5.7, about 35% less; planets 2-3 less too). (2) The sky ceiling (stage 60's field cap, about 69 at once): on planets 5-6 the crowd is already at it before Heat multiplies, so the extra Heat bugs make the fight LONGER, not the sky fuller: Heat's "more enemies on screen" pressure is gone there. The Heat rows above are from before both. | REVIEW-overnight.md "Second look" |
 | Horde and Boss Rush (rebuilt in the freeze) | now climb with the kit: Horde wave 30 (stage-20 kit) to 60 (post-60 kit) | REVIEW-fz-modes [fight] |
 
 ### 2e. The modes' pay
@@ -232,6 +233,8 @@ the price of the big one-off steps to before or after the wall, where income is 
 | runs.gd `DIFF` (Expeditions 1-12: the stage the enemies come from) | 11 ... 34 | **12, 16, 19, 21, 25, 28, 31, 35, 38, 42, 46, 50** (REVIEW-realistic-kit "Try" row) | 144 of 144 cleared; the gap grows to 24 stages |
 | runs.gd `LATE_HP` (extra health an expedition past 12) | 0.04 | **0.08-0.12**, or make the base stage past 12 follow the player's best stage minus 10-15 (like Heat) | 80 of 80 endless runs won; expedition 50 is a stage-34 fight |
 | runs.gd `PRIZE_LATE` | 3 beacons, 2 Hero Cores, 8,000 coins ... | keep, re-check once it can be lost | A harder run earns its pay |
+| FIRST, before any Heat lever: re-measure Y10 on today's code | - | - | The overnight fixes made Heat easier (2d); the cliff below may be gone or moved |
+| battle.gd `HEAT_CAP_STAGE` / `_field_top` (the Heat sky ceiling) | stage 60's field cap (about 69) for every step | let the ceiling grow a little with the Heat step up to a number **timed on a phone** (a plain stage 60 reaches about 45 at once) | Heat should press with more bugs on screen (the difficulty rule), within what a phone can draw |
 | heat.gd `TWISTS` (Swift at 3) | 3 | **4** | Planet 6: Heat 3 is a cliff (0 of 8 for a strong kit) |
 | heat.gd `COUNT_STEP` | 0.06 | **0.04-0.05** on planets 5-6 only, if 4 alone is not enough | Same cliff |
 | heat.gd `FIRST` | same for every planet | **+1 beacon on planets 4-6 from step 5** (your Heat Q3) | Later planets are harder; same pay feels wrong |

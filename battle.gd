@@ -2905,6 +2905,8 @@ func _dbg_brains(which: String) -> void:
 	_intro = {}   # no new-enemy card over the picture
 
 func _spawn_formation(half: float = 0.0) -> void:   # half: -1 = the left half of the sky, 1 = the right, 0 = anywhere
+	if _heat_room(1) <= 0:   # HEAT: a full sky (a tick's second formation after the first filled it): this one waits
+		return
 	var id: String = wave_queue[0]
 	if _rush_style(id) == "missile":   # ENEMY STYLES: a Dart never flies in a formation: alone, from its corner
 		wave_queue.pop_front()
@@ -2924,7 +2926,7 @@ func _spawn_formation(half: float = 0.0) -> void:   # half: -1 = the left half o
 	var shapes: Array = _fam_shapes(id)   # (ENEMY STYLES: each family its own shapes; every shape with them off)
 	var shape: String = shapes[rng.randi() % shapes.size()]
 	var ward := ""   # SENTINELS (FAMILY WAYS): Probes fly as a wedge with a Gunner tucked behind its point
-	if FAMILY_WAYS and not WAYS_OFF.has("sentinel") and id == "probe" and n >= 3 and wave_queue.has("gunner"):
+	if FAMILY_WAYS and not WAYS_OFF.has("sentinel") and id == "probe" and n >= 3 and wave_queue.has("gunner") and _heat_room(n + 1) > n:   # (Heat: the escort counts against the ceiling; no room, it waits in the wave)
 		ward = "gunner"
 		_ways_count("escorts")
 		wave_queue.remove_at(wave_queue.find("gunner"))
@@ -16440,7 +16442,9 @@ func _field_top() -> int:
 func _heat_room(n: int) -> int:   # a group to spawn, cut to the room left under the ceiling (Heat fights only)
 	if heat <= 0:
 		return n
-	return clampi(_field_top() - enemies.size(), 1, maxi(n, 1))
+	# (second look 2026-12-05) 0 when the sky is full: it used to let 1 through every time, so a tick's second
+	# formation and a wedge's escort went 1-2 over the ceiling (75 seen against 69). Callers spawn nothing on 0.
+	return clampi(_field_top() - enemies.size(), 0, maxi(n, 0))
 
 func _field_cap() -> int:   # with this many bugs on the field the next group waits
 	var cap := roundi(_crowd(float(CROWD_CAP)) * _heat_n())

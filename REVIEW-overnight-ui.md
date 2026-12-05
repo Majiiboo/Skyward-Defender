@@ -15,7 +15,9 @@ session scratchpad, folder ov_caps/fixed/.
    Now there is a step in between: a slightly smaller icon and word. Quests now shows icon + word on all four
    tabs, like Heroes. The Store and the card book are unchanged. (tab_strip.gd)
 3. **Expedition 1: the "Field works" tip covered the hero and named a stop that was not there.** It now shows only
-   when a Field works stop is still ahead on that board. (run_map.gd)
+   when a Field works stop is still ahead on that board. (run_map.gd) The "covered the hero" half was only fixed in
+   the second look (REVIEW-overnight.md): the card now sits under the top bar, not over the hero's start
+   (Hints.show's `top`, run_map.gd `_hint_top`).
 4. **Hero and drone level bars read "Lv.16 [full bar] 10".** The number on the right is now never lower than the
    level: "Lv.16 [full bar] 16". This happens with a very old save, and with a drone moved into a body with fewer
    stars. The ASCEND button below already says what comes next. (gear.gd, tab_kit.gd)

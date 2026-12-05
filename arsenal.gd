@@ -377,7 +377,8 @@ static func discount(save: Dictionary, hid: String, cls: String) -> int:
 	return int(m.get(key(hid, cls), 0)) if typeof(m) == TYPE_DICTIONARY else 0
 
 # WHAT AN OLD SAVE PAID (save "wpn_paid" {key(): level}): this weapon's levels BELOW that level were bought before
-# 2026-12-04 at that day's price (old_need). Noted once by SaveIO._migrate (a save older than version 4) and by
+# 2026-12-04 at that day's price (old_need). Noted once by SaveIO._migrate (a save older than version 4, or one dev465-dev470
+# brought over to version 4-6 without it: the version-7 step) and by
 # to_one, so a reset pays back what was really paid, not today's price list. 0 = every level paid today's price.
 static func paid_old(save: Dictionary, hid: String, cls: String) -> int:
 	var m = save.get("wpn_paid", {})

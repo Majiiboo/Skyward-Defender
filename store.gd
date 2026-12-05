@@ -2123,9 +2123,18 @@ func _again(tier: String, count: int, how: String) -> Dictionary:
 # a pod's summary "OPEN ANOTHER · 300" for crystals asks first, as the pod's own buttons do (CONFIRM_FROM)
 func _pod_again_crystals(tier: String, n: int, price: int) -> void:
 	var c: Dictionary = KEY_CHESTS[tier]
+	var again := ChestReveal._again_next   # (second look 2026-12-05: read before the question; the closing opening clears it at our first await)
 	if not await _spend_ok(price, ("Open 10 %ss?" if n == 10 else "Open the %s?") % String(c.name), "Open 10" if n == 10 else "Open"):
 		return
-	_open_many(tier, "crystals", n)
+	_again_open(again, _open_many.bind(tier, "crystals", n))
+
+# runs an "Open another" opening with ChestReveal's again flag as it was when the summary's button was pressed (a
+# crystal one asks first, and the flag is cleared while the question is up): the next opening keeps its short beat.
+# The flag is put back to false after, so an opening that stops early (not enough crystals) leaves nothing behind.
+func _again_open(again: bool, open: Callable) -> void:
+	ChestReveal._again_next = again
+	open.call()
+	ChestReveal._again_next = false
 
 func _toast(text: String) -> void:
 	# the one toast (UIKit.toast, 2026-11-30): gold for something gained, plain for a "not yet"
@@ -3109,9 +3118,10 @@ func _open_beacons(kind: String, n: int, how: String) -> void:
 
 # the summary's "OPEN ANOTHER" / "OPEN 10 MORE": a crystal one asks first as the bay's own buttons do (CONFIRM_FROM)
 func _beacon_again(kind: String, n: int, how: String) -> void:
+	var again := ChestReveal._again_next   # (read before the question: see _again_open)
 	if how == "crystals" and not await _spend_ok(Beacons.price(n), "Open %s?" % ("10 Recruit Beacons" if n == 10 else "a Recruit Beacon"), "Open"):
 		return
-	_open_beacons(kind, n, how)
+	_again_open(again, _open_beacons.bind(kind, n, how))
 
 # THE ODDS (rule 6) and the wanted hero, in a drawer: each rarity's chance and shards, then each hero's own chance in
 # one open with every rule applied; the open-10's bonus (always: it is always rolled; the guarantee is a line above

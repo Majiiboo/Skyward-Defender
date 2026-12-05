@@ -41,6 +41,7 @@ const TOP_ROW_H := 44.0           # the jump chips, Next and Bonuses: a finger's
 const SUB_MIN_FS := 10            # the small line under a node (its gain, its time): never smaller
 const SHADE_A := 1.0              # the dark behind the top bar: solid (0.86, even 0.96, let node names show through behind Back
                                   # and the title: 2D blends in linear light, so 4% of a white word still reads as a grey one)
+const SHADE_TOP := Color(0.045, 0.08, 0.15)   # the top edge of that solid band: a lifted navy (it runs down into the ink)
 const RED := UIKit.RED
 # DONE (Rudy 2026-12-04: finished nodes must be unmistakable): a solid green badge with a white check at the top-right
 # of every done node (keystones too; the padlock keeps the bottom-right), a green body with a double green ring (an
@@ -183,7 +184,12 @@ func _draw_shade() -> void:
 	var y1 := top + SHADE_SOLID   # (the row of chips is TOP_ROW_H tall)
 	var y2 := top + 160.0
 	var ink := Color(0.012, 0.024, 0.055)
-	_canvas.draw_rect(Rect2(0.0, 0.0, w, y1), Color(ink, SHADE_A))
+	# the solid part is solid but not flat (DESIGN-BAR rule 7; second look 2026-12-05): a quiet top-down gradient, a
+	# little lifted navy at the top edge into the ink the fade starts from, so the bar has depth and nothing shows through
+	var lift := Color(SHADE_TOP, SHADE_A)
+	var deep := Color(ink, SHADE_A)
+	_canvas.draw_polygon(PackedVector2Array([Vector2(0.0, 0.0), Vector2(w, 0.0), Vector2(w, y1), Vector2(0.0, y1)]),
+		PackedColorArray([lift, lift, deep, deep]))
 	var steps := 12   # the fade under it, in thin bands
 	for i in steps:
 		var a := SHADE_A * (1.0 - float(i + 1) / float(steps + 1))

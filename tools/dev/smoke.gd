@@ -156,6 +156,7 @@ func _initialize() -> void:
 	# ---- OVERNIGHT UI (REVIEW-overnight-ui.md) ----
 	await _check_overnight_ui()
 	# ---- end OVERNIGHT UI ----
+	await _check_second_look()   # SECOND LOOK (REVIEW-overnight.md "Second look"): the overnight fixes' slips
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
 
@@ -8794,7 +8795,7 @@ func _check_overnight_menus() -> void:
 	# 5. a bar tap during a pod opening is kept and carried out when the opening has gone
 	var hsrc := FileAccess.get_file_as_string("res://hub.gd")
 	var nt := hsrc.substr(hsrc.find("func _on_nav_tap("), 1400)
-	_expect(nt.contains("_nav_queued = [tapped, path]\n\t\tif not pod.tree_exited.is_connected(_run_nav_queued)") and hsrc.contains("func _run_nav_queued() -> void:"), "overnight menus: a bar tap during a pod opening is queued, not dropped")
+	_expect(nt.contains("_nav_queued = [tapped, path]\n\t\t_nav_modals = _modal_ids()") and hsrc.contains("pod.tree_exited.connect(_nav_after_pod") and hsrc.contains("func _run_nav_queued() -> void:"), "overnight menus: a bar tap during a pod opening is queued, not dropped")
 	# 6. a hint's and a guide's page watcher goes with the card / layer
 	var page := Control.new()
 	page.size = Vector2(480, 960)
@@ -9125,3 +9126,105 @@ func _check_overnight_ui() -> void:
 	# 10. one spelling of What's New
 	_expect(WhatsNew.TITLE == "What's New" and FileAccess.get_file_as_string("res://settings.gd").contains("_link(WhatsNew.TITLE") and FileAccess.get_file_as_string("res://hub.gd").contains("[WhatsNew.TITLE,") and not FileAccess.get_file_as_string("res://settings.gd").contains("\"What is new\""), "overnight ui: What's New is spelt one way")
 	Progress.write(keep)
+
+# ==== SECOND LOOK (REVIEW-overnight.md "Second look"): the overnight fixes checked again, the slips fixed ====
+func _check_second_look() -> void:
+	var was_dev := DevTools.on
+	DevTools.on = false
+	var keep := Progress.read()
+	# 1. a save dev465-dev470 already brought to version 6 (Rudy's phone) gets its old weapon price noted (version 7)
+	var el := String(Heroes.ROSTER["rook"].element)
+	var want := {}
+	for l in range(1, 25):
+		var n1 := Arsenal.old_need(l, el)
+		for k in n1:
+			want[k] = int(want.get(k, 0)) + int(n1[k])
+	var v6 := {"version": 6, "hp_convert": 1, "one_weapon": true, "arsenal": {"rook": {"equipped": "sidearm", "owned": ["sidearm"], "levels": {"sidearm": 25}}}}
+	var m6: Dictionary = SaveIO._migrate(v6.duplicate(true))
+	_expect(SaveIO.VERSION == 7 and int(m6.version) == 7 and Arsenal.paid_old(m6, "rook", "sidearm") == 25 and JSON.stringify(Arsenal.refund(m6, "rook", "sidearm").parts) == JSON.stringify(want),
+		"second look: a version-6 save brought over from dev462 pays back the old price on a reset")
+	var fresh6 := v6.duplicate(true)
+	fresh6.erase("hp_convert")
+	_expect(Arsenal.paid_old(SaveIO._migrate(fresh6), "rook", "sidearm") == 0, "second look: a save started on dev465 or later keeps today's price")
+	var m7: Dictionary = SaveIO._migrate(m6.duplicate(true))
+	_expect(Arsenal.reset(m7, "rook", "sidearm") and Arsenal.paid_old(SaveIO._migrate(m7), "rook", "sidearm") == 0, "second look: a version-7 save is not noted again after a reset")
+	# 2 + 8. a bar tap kept through a pod opening is dropped when the opening's close put up a pop-up
+	Progress.write({"stage_unlocked": 3, "coins": 100, "crystals": 10, "energy": Energy.MAX, "energy_t": Time.get_unix_time_from_system(), "hints_on": false})
+	var hub: Control = (load("res://hub.tscn") as PackedScene).instantiate()
+	root.add_child(hub)
+	for i in 4:
+		await process_frame
+	var before: Dictionary = hub._modal_ids()
+	hub._nav_modals = before
+	hub._nav_queued = ["NavGear", "res://gear.tscn"]
+	var dlg: Dictionary = UIKit.dialog(hub, Control.new())
+	var dlayer: Control = dlg.layer
+	_expect(dlayer.is_in_group("kit_modal") and hub._modal_new().size() == 1, "second look: a pop-up put up after the tap is seen")
+	hub._nav_after_pod()
+	_expect(Array(hub._nav_queued).is_empty() and hub._current_view == null and not bool(hub._transitioning), "second look: the kept tap is dropped, the page under the pop-up stays")
+	hub._nav_modals = hub._modal_ids()
+	_expect(Array(hub._modal_new()).is_empty(), "second look: a pop-up already up when the tap was kept does not count")
+	var sh: Dictionary = UIKit.sheet_frame(hub)
+	var slayer: Control = sh.layer
+	_expect(slayer.is_in_group("kit_modal"), "second look: a drawer marks itself as a pop-up too")
+	# (the layers go with the hub: freed alone, their motion callbacks logged freed captures)
+	hub.queue_free()
+	await process_frame
+	# 3. "Open another" for crystals keeps the short unlock beat past its question
+	var st: Control = load("res://store.gd").new()
+	var seen := [false, true]
+	st._again_open(true, func() -> void: seen[0] = ChestReveal._again_next)
+	seen[1] = ChestReveal._again_next
+	_expect(bool(seen[0]) and not bool(seen[1]), "second look: the opening after the question is an 'again' one, and the flag is cleared after")
+	st.free()
+	var ssrc := FileAccess.get_file_as_string("res://store.gd")
+	for f in ["func _beacon_again(", "func _pod_again_crystals("]:
+		var body := ssrc.substr(ssrc.find(f), 700)
+		var at_read := body.find("var again := ChestReveal._again_next")
+		var at_wait := body.find("await _spend_ok(")
+		_expect(at_read > 0 and at_wait > at_read and body.contains("_again_open(again, "), "second look: %s reads the again flag before its question" % f)
+	# 4 + 6. Heat's sky ceiling is a hard one: nothing past it, the second formation and the escort included
+	var B = load("res://battle.gd")
+	var bn = B.new()
+	bn.stage_unlocked = 60
+	bn._hero_id = "rook"
+	bn.stage = 59
+	bn.heat = 10
+	bn._heat_top = 60
+	bn.wave_index = 12
+	var top: int = bn._field_top()
+	bn.enemies = []
+	for i in top:
+		bn.enemies.append({"pos": Vector2(240.0, 200.0)})
+	_expect(bn._heat_room(10) == 0, "second look: a full Heat sky has no room (%d)" % bn._heat_room(10))
+	bn.wave_queue = ["probe", "probe", "probe", "gunner", "scout", "scout", "scout", "scout"]
+	bn._spawn_formation(1.0)
+	_expect(bn.enemies.size() == top and bn.wave_queue.size() == 8, "second look: a second formation into a full Heat sky waits (%d live)" % bn.enemies.size())
+	bn.enemies.resize(top - 3)
+	bn._spawn_formation(0.0)
+	_expect(bn.enemies.size() <= top and bn.wave_queue.has("gunner"), "second look: a wedge's escort counts against the ceiling (%d live of %d)" % [bn.enemies.size(), top])
+	bn.heat = 0
+	_expect(bn._heat_room(10) == 10, "second look: plain fights are not cut")
+	bn.enemies = []
+	bn.wave_queue = []
+	bn.free()
+	# 7. the Field works hint sits under the top strip, clear of the hero at the foot of the board
+	var page := Control.new()
+	page.size = Vector2(480, 960)
+	root.add_child(page)
+	Progress.write({"hints_on": true, "hints": []})
+	_expect(Hints.show(page, ["works"], 140.0) == "works", "second look: the Field works hint shows")
+	var card := page.get_meta("hint_card") as Control
+	_expect(card != null and is_equal_approx(card.anchor_top, 0.0) and is_equal_approx(card.anchor_bottom, 0.0) and card.offset_top >= 140.0 and card.offset_top <= 171.0 and card.offset_bottom - card.offset_top > 40.0,
+		"second look: the hint card sits at the top of the board, not over the hero's start")
+	_expect(FileAccess.get_file_as_string("res://run_map.gd").contains("Hints.show(self, [\"works\"], _hint_top())"), "second look: the Expedition board asks for the top place")
+	page.queue_free()
+	# 10. Research's top bar: solid, with a gradient in it (no flat band)
+	var rp = load("res://research_page.gd")
+	var rsrc := FileAccess.get_file_as_string("res://research_page.gd")
+	_expect(float(rp.get("SHADE_A")) >= 0.95 and Color(rp.get("SHADE_TOP")) != Color(0.012, 0.024, 0.055) and rsrc.contains("PackedColorArray([lift, lift, deep, deep])"),
+		"second look: the Research top bar is solid and shaded, not one flat colour")
+	Progress.write(keep)
+	DevTools.on = was_dev
+	print("second look: checked (%d failures in all so far)" % fails)
+# ==== END SECOND LOOK ====

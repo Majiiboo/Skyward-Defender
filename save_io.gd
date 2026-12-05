@@ -26,7 +26,7 @@ static var BAK := "user://skybound_save.bak"
 static var TMP := "user://skybound_save.tmp"
 static var BAK_TMP := "user://skybound_save.bak.tmp"   # backup()'s own temp file (a finished one is a good spare too)
 static var BROKEN := "user://skybound_save.broken-"
-const VERSION := 6          # (2 = rarity and stars apart, 3 = the hero part line, 4 = parts start early, 5 = shard unlocks, 6 = Recruit Beacons, 2026-12-04) raise it when the save's SHAPE changes, and add the step to _migrate
+const VERSION := 7          # (2 = rarity and stars apart, 3 = the hero part line, 4 = parts start early, 5 = shard unlocks, 6 = Recruit Beacons, 2026-12-04; 7 = the old weapon price noted on a save dev465-dev470 already brought over, 2026-12-05) raise it when the save's SHAPE changes, and add the step to _migrate
 const ROTATE_S := 60.0      # the .bak is at least this much older than the newest write of a session
 const KEEP_BROKEN := 3
 
@@ -223,7 +223,16 @@ static func _migrate(d: Dictionary) -> Dictionary:
 		Monthly.convert_keep(d)
 	if v < 6:   # RECRUIT BEACONS (plan section 12): a save brought over gets one free open-10 (ten beacons), once
 		Beacons.convert_save(d)
-	# if v < 7: _to_v7(d)
+	# THE OLD WEAPON PRICE, LATE (second look 2026-12-05): the v < 4 step above came after dev465, which had already
+	# brought Rudy's save (and any dev462 save) over to version 6 without it, so their weapon levels were priced at
+	# today's list on a reset. A save brought over by the hero-progression steps ("hp_convert") that skipped that step
+	# has its weapon levels noted now as bought at the old price. (The levels bought in the day or so it ran dev465-
+	# dev470 are counted as old-priced too: there is no record of which those were. note_old_paid keeps the higher
+	# level, so a save that did run the v < 4 step is not changed.) A save started on dev465 or later has no
+	# "hp_convert": every level it holds paid today's price, nothing is noted.
+	if v >= 4 and v < 7 and int(_num(d.get("hp_convert", 0))) > 0:
+		Arsenal.note_old_save(d)
+	# if v < 8: _to_v8(d)
 	d["version"] = VERSION
 	return d
 

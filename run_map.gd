@@ -108,8 +108,13 @@ func _ready() -> void:
 	# prize or a station sheet, which would send the hint away in under a second: it waits, unseen, for a later visit)
 	if not ar.is_empty() and not Runs.over(ar) and not run.is_empty():
 		var sheet_soon: bool = Runs.prize_due(run) or int(_stand()[0]) > int(run.get("step", 0))
-		if not sheet_soon and _works_ahead():
-			Hints.show(self, ["works"])
+		if not sheet_soon and _works_ahead():   # under the top strip and the bars he carries: the foot of the board is where he stands
+			Hints.show(self, ["works"], _hint_top())
+
+# where a hint card sits on this page: under the top strip (Back, the names, the lives) and the bars and cards he
+# carries (_carry at its tallest), clear of the hero, who starts at the foot of the board (second look 2026-12-05)
+func _hint_top() -> float:
+	return 10.0 + SafeAreaMargin.top_inset(get_viewport()) + UIKit.BACK_SIZE.y + 8.0 + 62.0 + 8.0
 
 func _process(delta: float) -> void:
 	_t += delta

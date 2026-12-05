@@ -19,6 +19,9 @@ reset. The one-time fold from four weapons to one (very old saves) now uses the 
 builds, now save version 6) has no note. Those levels still refund at today's price, because the save does not
 show which levels were bought before 4 Dec and which after. The drone's price changed the same way, but the drone
 has no reset button, so nothing is lost there.
+**Second look (REVIEW-overnight.md):** now fixed with a version-7 save step: a save that came over from dev462 or
+older ("hp_convert") and skipped the version-4 note gets its weapon levels noted at the old price. Levels bought in
+the day or so on dev465-dev470 count as old-priced too (no record tells them apart).
 
 ## 2. A fight resumed after a crash ran at the Heat picked now (low)
 **What was wrong.** The crash note held the stage, cards, health and so on, but not the Heat. You could crash a
