@@ -7123,6 +7123,21 @@ func _check_beacon_platform() -> void:
 			all_up = false
 	_expect(all_up, "Platform: every card ends face up")
 	_expect(pg.find_child("BeaconDone", true, false) != null, "Platform: Done after the row")
+	# (review 2026-12-05) the finished row follows a new screen size onto its new slots
+	var c0 := cards[0] as Control if not cards.is_empty() else null
+	var slot0: Vector2 = c0.get("slot") if c0 != null else Vector2.ZERO
+	pg.size = Vector2(480, 854)
+	pg.call("_relayout")
+	var slot1: Vector2 = c0.get("slot") if c0 != null else Vector2.ZERO
+	_expect(c0 != null and not slot1.is_equal_approx(slot0) and c0.position.is_equal_approx(slot1), "Platform: a new screen size puts the finished row on its new slots")
+	pg.size = Vector2(480, 960)
+	# (review 2026-12-05) Back on the finished row while a new hero waits: his moment first, the page stays
+	var lj := Dictionary(pg.get("_last"))
+	lj["joined"] = ["sparks"]
+	pg.set("_last", lj)
+	pg.call("_on_back")
+	await process_frame
+	_expect(pg.is_inside_tree() and pg.find_child("Moment", true, false) != null and Array(Dictionary(pg.get("_last")).joined).is_empty() and not (pg.get("_after") as Control).visible, "Platform: Back on the row with a new hero shows his moment before leaving")
 	pg.queue_free()
 	await process_frame
 	# 4. the Store keeps a small link, no beacon bay
@@ -7134,6 +7149,14 @@ func _check_beacon_platform() -> void:
 	var page: VBoxContainer = st.get("_page")
 	var link := page.find_child("BeaconLink", true, false) as Button
 	_expect(link != null and link.pressed.get_connections().size() > 0 and page.find_child("BeaconBay", true, false) == null and page.find_child("BeaconOpen1", true, false) == null, "Store: the beacon bay is gone, a small Recruit Beacons link stays")
+	# (review 2026-12-05) "where do I get this" sends beacon lines to the platform, not to the Store's pods
+	var to_store := ""
+	for sid in ["beacon", "shards:frost"]:
+		for ln in Sources.list(String(sid)):
+			var tx := String(Dictionary(ln).text)
+			if tx.contains("Recruit") and String(Dictionary(Dictionary(ln).go).get("scene", "")) != "res://beacon_page.tscn":
+				to_store = tx
+	_expect(to_store == "", "Sources: the Recruit Beacon lines open the Beacon Platform (%s)" % to_store)
 	st.queue_free()
 	await process_frame
 	# 5. the Heroes page: a locked hero's Recruit button

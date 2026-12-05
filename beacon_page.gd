@@ -362,12 +362,12 @@ func _relayout() -> void:
 	_bg.queue_redraw()
 	_light.queue_redraw()
 	_scrim.queue_redraw()
+	_place_slots()   # (first the new slots, then the cards onto them: the other way round left them on the old ones)
 	if not _busy:
 		for c in _cards:
 			var bc := c as BCard
 			if is_instance_valid(bc):
 				bc.position = bc.slot
-	_place_slots()
 
 # ------------------------------------------------------------------ the quiet zones
 func _build_ui() -> void:
@@ -420,8 +420,7 @@ func _fill_foot() -> void:
 	var wb := UIKit.ghost_button(("Wanted: %s" % String(Heroes.ROSTER[w].name)) if w != "" else "Pick wanted", 12)
 	wb.name = "WantedButton"
 	wb.icon = Rewards.hero_face(w) if w != "" else UIKit.ic("mat_shard", "ic_shard")
-	wb.expand_icon = true
-	wb.add_theme_constant_override("icon_max_width", 22)
+	wb.add_theme_constant_override("icon_max_width", 22)   # (not expand_icon: a button as wide as its words then has no room left for the face)
 	wb.custom_minimum_size = Vector2(0, 44)
 	if w != "":
 		for cn in ["font_color", "font_hover_color", "font_pressed_color"]:
@@ -761,6 +760,8 @@ func _legend(c: BCard) -> void:
 	_tl(c, "scale", Vector2.ONE * 2.1, 0.3, MotionT.EMPH_DECEL)
 	_tl(c, "flash", 0.0, 0.5, MotionT.STANDARD)
 	await _hold(1.1, "leg_card")
+	if _skip_all:   # (Skip all during his ceremony: his card still shows for a beat before the row, as when skipped before it)
+		await _beat(0.7)
 	_pose.visible = false
 	_burst_k = -1.0
 	_tl(c, "position", c.slot, 0.24, MotionT.STANDARD)
@@ -919,6 +920,9 @@ func _hero_joins(id: String) -> void:
 func _on_back() -> void:
 	if _busy:
 		_skip_all = true
+		return
+	if _after.visible and not Array(_last.get("joined", [])).is_empty():   # a hero who joined gets his moment before we leave (the next Back leaves)
+		_done()
 		return
 	match _back_to:
 		"NavGear":

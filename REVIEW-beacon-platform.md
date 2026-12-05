@@ -78,3 +78,16 @@ not dim for a Legendary while a card was still landing (fixed); the white silhou
 - A Legendary pose for every hero was not looked at one by one (only Ember's); all twelve have heroes/<id>/pose.png.
 - Luna has not seen it. Her idea list also had a "new hero" ring and a rising silhouette glow as pictures: code draws
   the silhouette from the pose; no new picture was needed yet.
+
+## Second look (review, 5 Dec 2026)
+Checked and fine: crystal opens always ask first (dev mode opens are free, so no question there); prices, daily
+limits, odds, the luck counter, the guarantee and the gift hero rule are untouched (beacons.gd only names the bonus
+hero, same dice order); every reward is dealt once, in beacons.gd, before the show starts, so skipping can never
+lose or double one; the ceremony rule (none / flash / pop / full, the bonus card always pops, a Legendary bonus gets
+the full show); the Home beacon covers no button; the Store link and the Recruit button open the right place.
+Fixed:
+- "Where do I get this" still sent beacon lines to the Store's pods page; they now open the Beacon Platform.
+- The top Back on the finished row skipped the "A NEW HERO JOINS YOU" moment; it now shows first (Back again leaves).
+- Skip all pressed during a Legendary's ceremony gave his card no beat; it now gets the same short beat.
+- After a screen size change the finished row stayed on its old places (slots were worked out after moving).
+- The Wanted button's hero face did not show (a stretched icon in a button as wide as its words).
