@@ -14,11 +14,11 @@ const NOTES := [
 	["Heat", "Beat stage 60, then turn up the Heat on any planet for new rewards."],
 	["One core tap", "Tap the core for your hero's move. The base adds its own."],
 	["This week", "Ten goals a week in Quests. Fill the track for five chests."],
-	["One-page Supplies", "Daily sale, coin packs and parts, all on one page."],
+	["Recruit", "Tap the beacon on Home: open Recruit Beacons on their own platform."],
 	["Building Sets", "Base > Sets shows each set's bonus. Your Core Pulse is on Loadout."],
 	["Bugs vs robots", "Hive bugs dart and swarm. Scrap robots move in lines and rebuild each other."],
 	["Expedition 1", "Land on Quiet Threshold and travel its painted world."],
-	["Research levels", "Lab nodes now have levels: short waits first, longer as you climb."],
+	["Patrol", "Collect any time. Fill it at once with Fuel, twice a day."],
 ]
 
 # a NEW player has never seen any build: he is not shown a list of changes (the first-hour review found
