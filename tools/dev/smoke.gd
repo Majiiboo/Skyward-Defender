@@ -5658,6 +5658,14 @@ func _check_wave1() -> void:
 	for id in Beacons.shop_heroes({}):
 		_expect(not Heroes.WAVE1.has(String(id)), "release switch: %s is not in the Marks shop" % id)
 	_expect(int(Codex.count({}, "heroes")[1]) == 12, "release switch: the collection book counts twelve heroes")
+	var w1_cards := 0
+	for cid in Cards.CARDS:
+		if Heroes.WAVE1.has(String(Cards.CARDS[cid].get("hero", ""))):
+			w1_cards += 1
+	_expect(w1_cards == Heroes.KIT_DONE.size() and int(Codex.count({}, "cards")[1]) == Cards.CARDS.size() - w1_cards, "release switch: the book's cards leave out the new heroes' own cards (its total and rewards do not move)")
+	var shard_sv := {"hero": {"selected": "cinder", "owned": ["rook"], "levels": {}, "def": {}, "tiers": {}, "shards": {}}}
+	for stg in [5, 15, 25, 35, 45, 55]:
+		_expect(not Heroes.WAVE1.has(Heroes.hero_for_planet_owned(Heroes.read(shard_sv), stg, "cinder")), "release switch: boss shards never go to an unreleased hero (stage %d)" % stg)
 	var qs := {}
 	HeroQuests.add(qs, "cinder", {"kills": 50, "won": true})
 	_expect(not qs.has("hero_q") or not Dictionary(qs.hero_q).has("cinder"), "release switch: a fight with an unreleased hero leaves no quest tally in the save")

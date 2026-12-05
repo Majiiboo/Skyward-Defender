@@ -820,7 +820,7 @@ static func ascend_hero(save: Dictionary) -> String:
 	var on := selected(h)
 	if ascend_ready(save, h, on):
 		return on
-	for id in ORDER:
+	for id in pool():   # (the released heroes: a new one too once he is out)
 		if String(id) != on and h.owned.has(String(id)) and ascend_ready(save, h, String(id)):   # (owned for real: dev mode "owns" everyone)
 			return String(id)
 	return ""
@@ -960,12 +960,12 @@ static func hero_for_planet_of(stage: int, duty: String) -> String:
 # bought Tundra and not Cpt. Frost used to see every Magma boss pay shards to the penguin he does not have)
 static func hero_for_planet_owned(h: Dictionary, stage: int, duty: String) -> String:
 	var weak: String = family(stage).weak
-	if duty != "" and ROSTER.has(duty) and String(ROSTER[duty].element) == weak:
+	if duty != "" and released(duty) and String(ROSTER[duty].element) == weak:   # (released: a dev-mode fight with a new hero not out yet pays no shards of his into the save)
 		return duty
 	for id in ORDER:
 		if String(ROSTER[id].element) == weak and (String(id) == DEFAULT or h.owned.has(id)):
 			return id
-	return duty if ROSTER.has(duty) else DEFAULT   # he owns nobody of that element: the shards are for the hero he is flying (the stage 5 boss paid a new player "2 Ember shards", a hero he does not have and cannot buy for a long time)
+	return duty if released(duty) else DEFAULT   # he owns nobody of that element: the shards are for the hero he is flying (the stage 5 boss paid a new player "2 Ember shards", a hero he does not have and cannot buy for a long time)
 
 # ------------------------------------------------------------------ battle stats
 # The same keys GearData.stats gave battle, now from the hero + the one weapon slot.

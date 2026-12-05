@@ -143,7 +143,7 @@ static func bonus_of(door: String) -> Array:
 static func stellar_only(save: Dictionary) -> Array:
 	var out: Array = []
 	var shop := shop_heroes(save)
-	for id in Heroes.ORDER:
+	for id in Heroes.pool():   # (the released heroes: a new one is checked from his release day on)
 		var hid := String(id)
 		var in_stellar := false
 		for row in STELLAR + STELLAR_BONUS:

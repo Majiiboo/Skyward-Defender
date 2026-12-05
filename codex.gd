@@ -72,6 +72,8 @@ static func entries(save: Dictionary, cat: String, with_tex: bool = true) -> Arr
 		"cards":
 			var seen: Array = save.get("cards_seen", [])
 			for id in Cards.CARDS:
+				if Cards.CARDS[id].has("hero") and not Heroes.released(String(Cards.CARDS[id].hero)):
+					continue   # (a new hero's own card waits for him: the book's total and its rewards do not move before his release)
 				out.append({"id": id, "name": String(Cards.CARDS[id].name), "tex": card_tex(id) if with_tex else null, "have": seen.has(id)})
 	return out
 
