@@ -14,6 +14,14 @@ const SRC_B := "res://art_src/beacons/"
 const RARS := ["common", "uncommon", "rare", "epic", "legendary"]
 
 func _initialize() -> void:
+	# THE STELLAR BEACON (Luna, 5 Dec 2026: a gold-trimmed dark tower with a violet star orb): art_src/beacons/stellar_beacon.png
+	# -> icons/stellar_beacon.png, cropped, 256 px, exactly as the Recruit Beacon. CUT_ONLY=stellar cuts only this one.
+	var stl := _src("stellar_beacon")
+	if stl != null:
+		_save(_fit(_trim(_key_glow(stl), 4), 256), "res://icons/stellar_beacon.png")
+	if OS.get_environment("CUT_ONLY") == "stellar":
+		quit()
+		return
 	var closed := _src("beacon_recruit")
 	if closed != null:
 		var k := _key_glow(closed)

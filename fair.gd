@@ -89,13 +89,13 @@ const HISTORY_MAX := 100
 const LOG_KEY := "beacon_log"
 
 # one result into the log (newest last; the oldest fall off past HISTORY_MAX). `kind` = the beacon ("beacon",
-# "beacon_e", "beacon_l"), `how` = "have" or "crystals", `tag` = "" | "bonus" | "luck" | "guar"
+# "beacon_e", "beacon_l", "stellar"), `how` = "have" or "crystals", `tag` = "" | "bonus" | "luck" | "guar"
 static func log_result(save: Dictionary, kind: String, how: String, hero: String, shards: int, tag: String = "") -> void:
 	var lg = save.get(LOG_KEY, [])
 	if typeof(lg) != TYPE_ARRAY:
 		lg = []
-	(lg as Array).append({"t": int(Time.get_unix_time_from_system()), "k": kind, "how": how, "r": Heroes.rarity(hero),
-		"h": hero, "n": shards, "x": tag})
+	(lg as Array).append({"t": int(Time.get_unix_time_from_system()), "k": kind, "d": Beacons.door_of(kind), "how": how,
+		"r": Heroes.rarity(hero), "h": hero, "n": shards, "x": tag})   # ("d": which door, Recruit or Stellar)
 	while (lg as Array).size() > HISTORY_MAX:
 		(lg as Array).pop_front()
 	save[LOG_KEY] = lg
@@ -118,10 +118,14 @@ static func when_text(t: int) -> String:
 	const MON := ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 	return "%d %s %02d:%02d" % [int(dt.day), MON[clampi(int(dt.month) - 1, 0, 11)], int(dt.hour), int(dt.minute)]
 
-# the beacon an entry came from, short: "Beacon", "Beacon (crystals)", "Epic Beacon", plus "bonus" / "luck"
+# the door and beacon an entry came from, short: "Recruit", "Recruit (crystals)", "Recruit · Epic tag", "Stellar",
+# plus "bonus" / "luck" (an entry from before the doors has no "d": its kind says it)
+static func door_text(e: Dictionary) -> String:
+	return Beacons.door_name(String(e.get("d", Beacons.door_of(String(e.get("k", "beacon"))))))
+
 static func source_text(e: Dictionary) -> String:
 	var k := String(e.get("k", "beacon"))
-	var s := ("%s Beacon" % Beacons.tag_text(k)) if Beacons.TAG.has(k) else "Beacon"
+	var s := door_text(e) + (("  ·  %s tag" % Beacons.tag_text(k)) if Beacons.TAG.has(k) else "")
 	if String(e.get("how", "")) == "crystals":
 		s += " (crystals)"
 	match String(e.get("x", "")):
