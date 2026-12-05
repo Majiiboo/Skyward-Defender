@@ -230,7 +230,10 @@ of each REVIEW file. Decided 2026-12-01: healing from a building, drone or card 
   the whole picture at the same size and angle"; one hero or one picture first as a check.
 
 ## Testing
-- Godot: /c/Users/rudyd/Desktop/Godot_v4.7.2-stable_win64_console.exe
+- Godot: "$HOME/Desktop/Godot_v4.7.2-stable_win64_console.exe" (laptop: /c/Users/rudyd/...; Rudy's DESKTOP PC: the
+  Windows user is "The Daghers", so $HOME = /c/Users/The Daghers: it has a SPACE, always quote paths). Two computers:
+  work on ONE at a time; pull at the start of a session, push at the end (SETUP-SECOND-PC.md). adb lives in
+  "$HOME/AppData/Local/Android/Sdk/platform-tools/adb.exe" on both.
 - ALWAYS first: `cp tools/sim_override.cfg override.cfg` (its own save folder); delete it after.
 - Quick check before every commit: `--headless --path . --script res://tools/dev/smoke.gd`
   must print SMOKE OK. Long check (10+ min, run in the background): tools/dev/modes_check.gd

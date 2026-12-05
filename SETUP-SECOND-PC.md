@@ -30,14 +30,16 @@ Then, on the phone, allow USB debugging for the desktop too (the phone asks once
      a different key, the phone refuses to install them over the old game, and the only way round would be to
      uninstall the game, which deletes the save on the phone. Same key = builds from either computer install fine.
    - **Claude's memory folder** `C:\Users\rudyd\.claude\projects\C--Users-rudyd-Desktop-skybound-source\memory\`
-     (what Claude remembers about Rudy's decisions, Luna's methods and the team). Put it at the same path on the
-     desktop.
+     (what Claude remembers about Rudy's decisions, Luna's methods and the team). On the desktop it goes to
+     `C:\Users\The Daghers\.claude\projects\<the game folder's name>\memory\` (Claude checks the exact folder name
+     the app makes there once it has opened the game folder; probably `C--Users-The-Daghers-Desktop-skybound-source`).
 4. Runs the quick check (smoke) and one test build to prove everything works, then installs it on the phone.
 
 ## 3. Things to know
 
-- **Same Windows user name** ("rudyd") and the game in `Desktop\skybound-source` keep every path in CLAUDE.md
-  correct. If the desktop's user name is different, Claude updates the paths.
+- **The desktop's Windows user is "The Daghers"** (the laptop's is "rudyd"). The name has a space, so Claude quotes
+  every path. CLAUDE.md uses "$HOME/..." so the same steps work on both. Keep the game in `Desktop\skybound-source`
+  on both, and Godot unzipped on the Desktop on both.
 - **Luna** lives in Rudy's Muse account, so she is the same Luna on any computer; her briefs are on GitHub
   (the luna-refs branch).
 - **Nothing is lost if one computer is off**, as long as Claude pushed at the end of the last session there.
