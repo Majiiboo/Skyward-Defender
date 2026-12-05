@@ -30,6 +30,7 @@ const GY1 := 8.9
 const GY0 := -0.9
 const PAD_X := 50.0
 const PAD_TOP := 170.0            # room under the top bar and chips (world units: the overview fits whole)
+const SHADE_SOLID := 104.0       # the top bar's solid dark shade, below the camera-cutout inset (screen px): a tap there is the bar's, never a node's
 const PAD_BOT := 190.0            # room above the bench
 const R_STEP := 32.0              # a step node is 64 world units across (48 px on screen at 0.75x)
 const R_KEY := 42.0
@@ -54,6 +55,7 @@ var _r := {}                      # Research.read(d), refreshed after every chan
 var _sel := ""
 var _bench_sb: StyleBoxFlat = null
 var _inset := -1.0                # the gesture-bar inset (_gesture)
+var _top_in := -1.0               # the camera-cutout inset (_top_inset): read once, again on a resize (a JNI call on a phone)
 var _pz: PanZoom
 var _canvas: Control
 var _font: Font
@@ -172,8 +174,8 @@ func _focus_of(id: String) -> Vector2:
 # a soft dark fade behind the top bar and the chips (the map passes under it): drawn last on the tree's canvas
 func _draw_shade() -> void:
 	var w := _canvas.size.x
-	var top := SafeAreaMargin.top_inset(get_viewport())
-	var y1 := top + 104.0
+	var top := _top_inset()   # (cached: this runs every frame the map moves)
+	var y1 := top + SHADE_SOLID
 	var y2 := top + 150.0
 	var ink := Color(0.012, 0.024, 0.055)
 	_canvas.draw_rect(Rect2(0.0, 0.0, w, y1), Color(ink, 0.86))
@@ -188,7 +190,7 @@ func _top() -> Control:
 	m.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	for k in ["margin_left", "margin_right"]:
 		m.add_theme_constant_override(k, 16)
-	m.add_theme_constant_override("margin_top", 10 + int(SafeAreaMargin.top_inset(get_viewport())))
+	m.add_theme_constant_override("margin_top", 10 + int(_top_inset()))
 	var v := VBoxContainer.new()
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	v.add_theme_constant_override("separation", 8)
@@ -344,8 +346,14 @@ func _gesture() -> float:
 		_inset = NavDock.gesture_inset(get_viewport())
 	return _inset
 
+func _top_inset() -> float:
+	if _top_in < 0.0:
+		_top_in = SafeAreaMargin.top_inset(get_viewport())
+	return _top_in
+
 func _on_vp_size() -> void:
 	_inset = -1.0
+	_top_in = -1.0
 	if _bench_sb != null:
 		_bench_sb.content_margin_bottom = 14 + _gesture()
 		_bench.update_minimum_size()
@@ -438,7 +446,7 @@ func _paint_bench() -> void:
 	var line := Research.node_text(id)
 	if st == "running":
 		line = "%s left" % Research.time_text(Research.left_s(_r))
-		if n > 1:
+		if n > 1 and not bool(_r.get("whole", false)):   # (a node paid whole before the levels runs as one)
 			line = "Level %d of %d  ·  %s" % [k, n, line]
 	elif st == "ready":
 		line = "Ready: collect it"
@@ -462,7 +470,7 @@ func _paint_bench() -> void:
 		b = _rush
 		_paint_rush()
 	elif act != "" and id != act:   # busy elsewhere: a dark button that shows the running node
-		b = UIKit.teal_button("Lab busy", 13)
+		b = UIKit.teal_button("Collect first" if Research.left_s(_r) == 0 else "Lab busy", 13)   # (a READY level is not busy)
 		b.pressed.connect(func(): _select(act, true))
 	elif st == "open" and Research.why_not_start(d, _r, id) == "":
 		b = UIKit.gold_button("START", 17)
@@ -550,7 +558,7 @@ func _level_row(id: String, n: int, done_n: int) -> Control:
 		var ink := Color(UIKit.SOFT, 0.7)
 		if i < done_n:
 			ink = DONE_GREEN
-		elif i == done_n:
+		elif i == done_n or (running and bool(_r.get("whole", false))):   # (a node paid whole before the levels runs them all)
 			ink = UIKit.CYAN if running else UIKit.TEXT
 		var l := UIKit.label("Lv.%d %s" % [i + 1, Research.gain_pct(Research.level_gain(id, i + 1))], 12, ink)
 		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -613,7 +621,7 @@ func _on_tick() -> void:
 	_chip.text = Research.time_text(left)
 	if _sel == String(_r.active):
 		var n := Research.node_levels(_sel)
-		_b_line.text = ("Level %d of %d  ·  " % [Research.next_level(_r, _sel), n] if n > 1 else "") + "%s left" % Research.time_text(left)
+		_b_line.text = ("Level %d of %d  ·  " % [Research.next_level(_r, _sel), n] if n > 1 and not bool(_r.get("whole", false)) else "") + "%s left" % Research.time_text(left)
 		if not _rush_armed:
 			_paint_rush()
 	_canvas.queue_redraw()
@@ -626,6 +634,8 @@ func _select(id: String, glide: bool) -> void:
 		_pz.glide_to(_focus_of(id), maxf(_pz.zoom, OPEN_ZOOM) if _pz.zoom >= TAP_ZOOM else OPEN_ZOOM)
 
 func _on_tap(w: Vector2) -> void:
+	if _pz.to_screen(w).y < _top_inset() + SHADE_SOLID:   # under the top bar's dark shade (a missed chip, the gap): the bar's
+		return
 	if _pz.zoom < TAP_ZOOM:   # the overview: a tap zooms in on that spot
 		_pz.glide_to(w, OPEN_ZOOM)
 		return

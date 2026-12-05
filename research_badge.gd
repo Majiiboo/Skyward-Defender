@@ -94,26 +94,48 @@ func _watch() -> void:
 	var tm := Timer.new()
 	tm.wait_time = REFRESH_S
 	tm.autostart = true
-	tm.timeout.connect(refresh)
+	tm.timeout.connect(_on_timer)
 	add_child(tm)
 	refresh()
 
-# read the save and show what the lab is doing (also call it when the page knows the save changed)
-func refresh() -> void:
-	var s := Progress.read()
+# THE 10-SECOND LOOK (overnight review 2026-12-05): as hub.gd's power tick, never in the middle of a motion (a disk
+# read and parse there is a missed frame on the phone; the next tick catches up), and the save is read again only
+# when somebody wrote it (SaveIO's count of writes and the file's time and size); the clock still moves the ring.
+var _save := {}
+var _sig := ""
+var _free_line := ""
+var _wants := false
+
+func _on_timer() -> void:
+	if UIKit.mo() != null and UIKit.mo().count() > 0:
+		return
+	refresh(false)
+
+# read the save and show what the lab is doing (also call it when the page knows the save changed: force)
+func refresh(force: bool = true) -> void:
+	var sig := "%d %s" % [SaveIO.writes, SaveIO._stat()]
+	var fresh := force or _save.is_empty() or sig != _sig
+	if fresh:
+		_save = Progress.read()
+		_sig = sig
+	var s := _save
 	var r := Research.read(s)
 	var left := Research.left_s(r)
 	var mode := "free" if left < 0 else ("done" if left == 0 else "run")
 	var share := Research.share(r)
 	var changed: bool = mode != _mode or absf(share - _share) > 0.004
+	var again: bool = fresh or mode != _mode   # (the tree walk of can_start_any only when the save or the state moved)
 	_mode = mode
 	_share = share
 	if _tag != null:
 		_tag.text = "LAB" if left < 0 else ("READY" if left == 0 else Research.time_text(left))
 		_tag.add_theme_color_override("font_color", UIKit.GOLD if left == 0 else (UIKit.CYAN if left > 0 else UIKit.SOFT))
 	if _line != null:
+		if again:
+			_wants = Research.wants(s)
+			_free_line = "The bench is free" if _wants and left < 0 else "Slow, lasting upgrades"
 		if left < 0:
-			_line.text = "The bench is free" if Research.can_start_any(s) else "Slow, lasting upgrades"
+			_line.text = _free_line
 			_line.add_theme_color_override("font_color", UIKit.SOFT)
 		elif left == 0:
 			_line.text = "%s is ready: collect it" % Research.run_name(r)
@@ -121,7 +143,7 @@ func refresh() -> void:
 		else:
 			_line.text = "%s  ·  %s left" % [Research.run_name(r), Research.time_text(left)]
 			_line.add_theme_color_override("font_color", UIKit.CYAN)
-		UIKit.dot(get_parent(), Research.wants(s))
+		UIKit.dot(get_parent(), _wants)
 	if changed:
 		queue_redraw()
 
