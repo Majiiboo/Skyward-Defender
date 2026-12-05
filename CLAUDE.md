@@ -5,7 +5,7 @@ detail, word for word) are in HISTORY.md: do not read it whole, Grep it for a na
 need how something was built. The long-term plan is in ROADMAP.md. Findings of measured
 reviews are in the REVIEW-*.md files.
 
-## NEWEST (2026-12-05): dev472 PUSHED (everything since dev462). Desktop PC setup: SETUP-SECOND-PC.md. Freeze round 1 done (LONGEVITY-MAP.md decisions at its end); trophy wall art in art_src/trophies (wall built after the freeze)
+## NEWEST (2026-12-05, early morning): dev472 PUSHED (everything since dev462); dev473 built (overnight fixes), not pushed. Desktop PC setup: SETUP-SECOND-PC.md. Freeze round 1 done (LONGEVITY-MAP.md decisions at its end); trophy wall art in art_src/trophies (wall built after the freeze)
 - Decisions of 3-4 Dec are in memory decisions-2026-12-03-night.md (READ IT). Highlights: BALANCE DEFERRED until the new
   content is in (one big pass later; REVIEW-realistic-kit.md / -modes.md hold the measured plan); no fixed pace target.
 - Built and merged (each reviewed + fixed; SMOKE OK, MODES OK 78/78): HERO-PROGRESSION-PLAN.md steps 1-6 (rarities,
@@ -17,13 +17,18 @@ reviews are in the REVIEW-*.md files.
   two blasters, red glow on tough bugs, Thornwing 120, Laser + "<Element> Essence" names, Research TREE
   (research_tree.gd, pan_zoom.gd, research_page.gd rebuilt; RESEARCH-TREE-PLAN.md), Expedition 1 "landed" map
   (exp_land.gd, run_map.gd _ld_*, tools/cut_exp1.gd, route/exp1/; other expeditions keep the old board).
-- Plans written for Rudy: HERO-PROGRESSION-PLAN.md (approved), RESEARCH-TREE-PLAN.md (approved), SCRAP-ECONOMY-PLAN.md,
-  CAMPAIGN-100-PLAN.md (9 decisions open), REVIEW-player-types.md, REVIEW-customisation.md, ROADMAP-SOCIAL.md.
-- LUNA NOW RUNS IN RUDY'S CHROME (Claude in Chrome extension; silent saves; method in memory luna-direct-use). Jobs on
-  the luna-refs branch luna/8..13. Open with her: job 9 cards (batches; vary colours, bold, readable at 50 px), job 13
-  hero art (beacon_open redo, rarity frames, hero chips), job 7 Part E enemy marks redo, job 10 expedition planets,
-  job 11 research tree test picture. Saved art waiting to be cut: art_src/beacons/ (beacon_recruit, card back,
-  frame_common). Godot headless runs restart adb: install APKs with adb AFTER Godot runs finish.
+- Plans for Rudy: HERO-PROGRESSION-PLAN.md, RESEARCH-TREE-PLAN.md (section 13: levels inside nodes, BUILT: waits
+  1/3/5 min ... 48 h, one bench, no auto-continue), CAMPAIGN-100-PLAN.md (all 9 approved 4 Dec), ENEMY-VARIETY-PLAN.md
+  (Hive+Scrap built; the other four wait for Rudy's play notes), LONGEVITY-MAP.md (all 10 approved; FREEZE on),
+  TROPHY-WALL-PLAN.md (approved; built after the freeze; all 43 pictures in art_src/trophies with cutting notes),
+  BALANCE-PASS-PLAN.md (6 questions for Rudy), MEASURE-2026-12-04.md, REVIEW-overnight.md (5 Dec: 43 bugs fixed).
+- Built after dev472 and NOT pushed: the overnight fixes; dev473 exported (Desktop\skybound-test-dev473.apk), not
+  installed yet (phone unplugged).
+- LUNA RUNS IN RUDY'S CHROME (method in memory luna-direct-use; the `__save(name)` saver). Done: job 9 (all 78 cards),
+  13, 14, 15 (12 Veteran looks), 16 (trophy wall). In progress: job 7 Part E enemy marks (art_src/marks; ink_coat_1
+  left), then job 10 expedition planets, job 11 research tree test picture. Her Muse asks "Allow web access" to read
+  GitHub: that is Rudy's to approve. Godot headless runs restart adb: install APKs with adb AFTER Godot runs finish.
+- Our own Android plugin (addons/starhold_native, haptics + refresh rate, Motion phase 7) has never run on a phone.
 
 ## Earlier (2026-12-03, night): pushed as dev462 (round 6 measured speed and leaks: REVIEW-night-round6.md; dev461 = round 5 text-vs-effect: REVIEW-night-round5.md; dev460 = round 4: REVIEW-night-round4.md; dev459 = round 3 visual check: REVIEW-visual-*.md; dev458 = dev457 + Neon fight look, 12-hero balance, modes re-tune, round-2 fixes: REVIEW-night-round2.md, REVIEW-balance-night.md, REVIEW-heroes-balance.md, REVIEW-modes-2.md)
 - Code sweep in 7 areas (REVIEW-sweep-<area>.md: fight, home, heroes, store, modes, data, infra) + their hand-offs.
@@ -97,7 +102,7 @@ BEFORE WORKING IN IT. README-RUDY.md blocks "dev408" and "dev400" are the plain 
   Today's Mission replaces the daily (REVIEW-modes-jobs.md).
 - **Menus:** DESIGN-BAR.md is the standard (seven rules; rule 7 = no plain surfaces, done in the
   last section of ui_kit.gd: UIKit.surface / moment_bg / page_bg / dim_rect, switches
-  UIKit.SURFACES and UIKit.DIM_BLUR). Rebuilt: Quests, Research Lab (levels take 1 min, 30 min,
+  UIKit.SURFACES and UIKit.DIM_BLUR). Rebuilt: Quests, Research Lab (now a tree with levels inside nodes, RESEARCH-TREE-PLAN.md section 13; the old per-level waits were 1 min, 30 min,
   4 h, 12 h, 24 h; crystals rush), Campaign trail, Base and Drone tabs (base_tab.gd, drone_tab.gd,
   tab_kit.gd), reward moments in three sizes. Also the Forge, the Star Chart, a commander, a
   30-day gift track, Settings in four tabs.
