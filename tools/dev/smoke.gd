@@ -160,8 +160,62 @@ func _initialize() -> void:
 	# ---- PHONE NOTES 5 DEC, ITEMS 1-2 (HOME): no Welcome back sheet, no What's New pop-up; red dots instead ----
 	await _check_pn5_home()
 	# ---- end PHONE NOTES 5 DEC HOME ----
+	# ---- PHONE NOTES 5 DEC HOME, FIXED AFTER REVIEW: the Modes dot rule, the counters never run backwards ----
+	await _check_pn5_home_fx()
+	# ---- end PHONE NOTES 5 DEC HOME FIXES ----
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
+
+# PHONE NOTES 5 DEC HOME, FIXED AFTER REVIEW. (1) The Modes dot stays until a Mission step is WON (a lost fight records
+# no step), like the card's NEW TODAY; the event half clears on any fight. (2) A come-back gift held behind a moment:
+# the 2-second tick repainted the full totals behind it, then the fly started from the total less the gift, so the
+# counters fell by the gift and counted back up. Now the counters show the wallet without the gift until it lands.
+func _check_pn5_home_fx() -> void:
+	var hub_s: GDScript = load("res://hub.gd")
+	var dev0: bool = DevTools.on
+	DevTools.on = false
+	var now := int(Time.get_unix_time_from_system())
+	# 1. the Modes dot: a lost Mission fight leaves it; the first won step clears it
+	var lost := {"stage_unlocked": 20, "coins": 0, "event": {"week": Events.week(), "points": 5, "claimed": 0}}
+	var got: Dictionary = Promotion.daily_finish(lost, false, 0.0, 0.0)
+	_expect(int(got.steps) == 0 and Promotion.daily_steps_taken(lost) == 0 and bool(hub_s.home_marks(lost).NavModes), "pn5 home fx: a lost Mission fight records no step, the Modes dot stays")
+	var won := lost.duplicate(true)
+	won["mission"] = {"day": Promotion.day(), "steps": 1, "last": -1, "streak": 0}
+	_expect(not bool(hub_s.home_marks(won).NavModes), "pn5 home fx: the first won step (event points in) clears the Modes dot")
+	# 2. the come-back gift behind a moment: the counters never show more, then less
+	var keep := Progress.read()
+	Progress.write({"stage_unlocked": 20, "selected_stage": 19, "coins": 1000, "crystals": 50, "energy": Energy.MAX, "energy_t": now,
+		"hints_on": false, "last_seen": now - 2 * 86400, "seen_build": BuildInfo.BUILD, "tips": ["calendar"]})
+	var hub: Control = (load("res://hub.tscn") as PackedScene).instantiate()
+	root.add_child(hub)
+	for i in 3:
+		await process_frame
+	hub._dbg_moment(String(Unlocks.UNLOCKS.keys()[0]))   # a moment takes the visit before the gift flies (0.8 s)
+	await create_timer(1.0).timeout
+	hub._on_power_tick()   # (the 2-second tick, behind the moment: the save already holds the gift)
+	hub._on_energy_changed()
+	var cb: Button = hub._find_button(hub, "CoinButton")
+	var xb: Button = hub._find_button(hub, "CrystalButton")
+	var sv := Progress.read()
+	_expect(int(sv.coins) == 1600 and int(sv.crystals) == 54, "pn5 home fx: the gift is in the save (coins %d)" % int(sv.coins))
+	_expect(cb != null and xb != null and cb.text == hub._fmt(1000) and xb.text == hub._fmt(50), "pn5 home fx: behind the moment the counters show the wallet without the gift (%s / %s)" % [cb.text if cb else "?", xb.text if xb else "?"])
+	var mom: Node = hub.get_node_or_null("Moment")
+	_expect(mom != null, "pn5 home fx: the test moment is open")
+	if mom != null:
+		mom.queue_free()
+	var low := 1 << 30
+	for i in 60:   # 0.5 s wait, the fly and the count: about 2.5 s
+		await create_timer(0.05).timeout
+		if cb != null and is_instance_valid(cb):
+			low = mini(low, int(cb.text.replace(",", "").replace(".", "").replace(" ", "")))
+	_expect(low >= 1000, "pn5 home fx: the coin counter never fell below the wallet before the gift (lowest %d)" % low)
+	_expect(cb != null and cb.text == hub._fmt(1600) and xb.text == hub._fmt(54) and (hub.get("_gift_hold") as Dictionary).is_empty() and not bool(hub.get("_gift_flying")), "pn5 home fx: the gift landed, the counters follow the save again (%s)" % (cb.text if cb else "?"))
+	hub._on_energy_changed()
+	_expect(cb != null and cb.text == hub._fmt(1600), "pn5 home fx: a repaint after the landing shows the full wallet")
+	hub.queue_free()
+	await process_frame
+	Progress.write(keep)
+	DevTools.on = dev0
 
 # PHONE NOTES 5 DEC, ITEMS 1-2 (Rudy, PHONE-NOTES-2026-12-05.md): the WELCOME BACK sheet is gone (it listed too much):
 # everything it listed lights its own Home entry in the house red dot (hub.gd home_marks), and the come-back gift is
@@ -178,7 +232,7 @@ func _check_pn5_home() -> void:
 	var m: Dictionary = hub_s.home_marks(busy)
 	_expect(bool(m.ChestButton), "pn5 home: a free pod lights the Pods button")
 	_expect(bool(m.NavStore) and bool(m.GiftsButton) == bool(Progress.attention(busy).store), "pn5 home: the free spin / gift lights the Store (and Gifts follows the Store's gift rule)")
-	_expect(bool(m.NavModes), "pn5 home: a mission not started today / an event week not tried lights Modes")
+	_expect(bool(m.NavModes), "pn5 home: a mission with no step won today / an event week with no points lights Modes")
 	_expect(bool(m.ResearchButton) == Research.wants(busy) and bool(m.SeasonButton) == Season.claimable(busy) and bool(m.NavQuests) == bool(Progress.attention(busy).quests), "pn5 home: the Lab, Season and Quests dots follow their own rules")
 	var at: Dictionary = Progress.attention(busy)
 	at["patrol"] = true

@@ -222,7 +222,8 @@ func _ready() -> void:
 	# offer): it wrote the save up to five times in this frame; nothing in between reads it (night round 6)
 	Progress.write(ws)
 	if not back.is_empty():
-		_back_gift(Dictionary(back.gift))
+		_gift_hold = Dictionary(back.gift)   # (the counters keep showing the wallet without it until it flies in)
+		_back_gift(_gift_hold)
 	call_deferred("_home_tips")   # guided first-time tips (Tips)
 	# a page left for another scene asked to come back to one of Home's tabs (UIKit.to_tab: the Forge, the Lab)
 	var tr0 := get_tree().root
@@ -2145,9 +2146,20 @@ func _find_button(n: Node, nm: String) -> Button:
 # count up from what they showed (Rewards.small: the house SMALL reward, never blocks). A moment taking this visit
 # (a new hero, an unlock, a stage offer: they open at 0.6-0.7 s) goes first: the gift flies once it has closed. Under
 # a tab or a sheet it is simply in the wallet.
+# THE COUNTERS NEVER RUN BACKWARDS (review of items 1-2): the gift is in the save before it flies, and the 2-second
+# tick repainted the full totals behind a moment; the fly then started from the save less the gift, so the wallet fell
+# by the gift and counted back up. Now, while the gift waits (_gift_hold), every repaint shows the wallet WITHOUT it,
+# and while it counts in (_gift_flying) nothing else repaints the two counters.
+var _gift_hold := {}
+var _gift_flying := false
+
 func _back_gift(gift: Dictionary, wait: float = 0.8) -> void:
 	get_tree().create_timer(wait).timeout.connect(func():
-		if not is_inside_tree() or _current_view != null or _popup_open():
+		if not is_inside_tree():
+			return
+		if _current_view != null or _popup_open() or (int(gift.get("coins", 0)) <= 0 and int(gift.get("crystals", 0)) <= 0):
+			_gift_hold = {}   # (under a tab or a sheet: simply in the wallet, shown at once)
+			_on_energy_changed()
 			return
 		var mom := get_node_or_null("Moment")
 		if mom != null:
@@ -2155,14 +2167,20 @@ func _back_gift(gift: Dictionary, wait: float = 0.8) -> void:
 				if is_inside_tree():
 					_back_gift(gift, 0.5))
 			return
-		# (the wallet now, less the gift: the counters count up to the real totals, also after a moment's wait)
+		# (the wallet now, less the gift: what the counters show while it waits; they count up to the real totals)
 		var sv := Progress.read()
 		var before := {"coins": maxi(int(sv.get("coins", 0)) - int(gift.get("coins", 0)), 0), "crystals": maxi(int(sv.get("crystals", 0)) - int(gift.get("crystals", 0)), 0)}
+		var c_end: int = int(before.coins) + int(gift.get("coins", 0))
+		var x_end: int = int(before.crystals) + int(gift.get("crystals", 0))
+		_gift_flying = true
 		Rewards.small(self, Vector2(size.x * 0.5, size.y * 0.42), gift, {"before": before, "paint": func(c: int, x: int) -> void:
 			if _coin_btn != null and is_instance_valid(_coin_btn):
 				_coin_btn.text = _fmt(c)
 			if _crystal_btn != null and is_instance_valid(_crystal_btn):
-				_crystal_btn.text = _fmt(x)}))
+				_crystal_btn.text = _fmt(x)
+			if c == c_end and x == x_end:   # landed: the counters follow the save again
+				_gift_hold = {}
+				_gift_flying = false}))
 
 # the fuel counter (Energy.WORD): tokens / max; and the top bar's coins and crystals with it
 func _on_energy_changed() -> void:
@@ -2174,9 +2192,10 @@ func _on_energy_changed() -> void:
 	_load_save()
 	# (2026-12-02 sweep: the coin pill kept the number it was built with: coins spent on a tab, claimed on Quests or
 	# given by Welcome back never showed on Home until the next scene change, while the crystals did)
-	if _coin_btn != null:
-		_coin_btn.text = _fmt(coins)
-	_crystal_btn.text = _fmt(crystals)
+	if not _gift_flying:   # (a come-back gift counting in paints them itself; one still waiting is left out)
+		if _coin_btn != null:
+			_coin_btn.text = _fmt(maxi(coins - int(_gift_hold.get("coins", 0)), 0))
+		_crystal_btn.text = _fmt(maxi(crystals - int(_gift_hold.get("crystals", 0)), 0))
 	_energy_btn.visible = fuel_shown(s)
 	_refresh_dots(s)
 	_tick_save = s
@@ -2233,8 +2252,10 @@ func _paint_weak(s: Dictionary) -> void:
 # what was waiting is gone; each thing it listed lights its own Home entry instead, in the house dot):
 #   Patrol loot -> PatrolButton; Research ready / the lab free -> ResearchButton; a free pod -> ChestButton (the Home
 #   pods sheet opens it) and the Store tab; the free spin, the day's free pack, the gift -> GiftsButton / NavStore
-#   (NavStore follows the Store's own tab dots, Store.tab_dot_list); Today's Mission not started / an event week not
-#   tried -> NavModes (the Modes cards say NEW TODAY / NEW WEEK; a weekly event reward too, night round 4); season
+#   (NavStore follows the Store's own tab dots, Store.tab_dot_list); Today's Mission with no step WON yet today (a
+#   lost Mission fight records no step, Promotion.daily_finish, so the dot stays until a step is won, like the card's
+#   NEW TODAY) / an event week with no points yet (any event fight clears it: a loss pays points too) -> NavModes
+#   (the Modes cards say NEW TODAY / NEW WEEK; a weekly event reward too, night round 4); season
 #   rewards -> SeasonButton; quests -> NavQuests / DailyButton. What's New unseen -> MenuButton (item 2: it never
 #   pops up by itself now).
 static func home_marks(s: Dictionary, at: Dictionary = {}) -> Dictionary:
