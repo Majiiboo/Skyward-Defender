@@ -228,7 +228,7 @@ const SETS := {
 		"leg_r":   {"at": Vector2(628, 650), "pv": Vector2(0.5, 0.1), "rot": 0.1},
 		"jets":    [Vector2(446, 618), Vector2(558, 616)],
 		"rifle_len": 250.0, "flap": 0.2, "tuck": 0.0, "splay": 0.0, "in_hand": true,
-		"top_grip": {"heavy": 0.85},
+		"top_grip": {"heavy": 0.72},   # (review 2026-12-05: was 0.85, the mortar stood on his fingertips; now his claw closes over its lower part)
 		"extras": [
 			{"p": "tail", "at": Vector2(428, 587), "pv": Vector2(0.607, 0.031), "layer": "back", "kind": "trail", "amt": 0.6},
 		],

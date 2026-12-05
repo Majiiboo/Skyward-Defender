@@ -105,3 +105,22 @@ whole and moved until it sat right.
 - Balance with the two in the pools (beacon odds for other Commons are lower now) was not measured.
 - The Heroes page was seen for Cinder only (save_rich, dev mode off); the beacon, Marks shop, quests and collection
   pages with the two were checked in smoke, not looked at.
+
+## Review (2026-12-05, second look)
+
+- Cinder's mortar stood ON his fingertips (grip 0.85: the open claw ended where the mortar began, so it looked
+  balanced on the hand, not held). Now `top_grip` heavy 0.72: the claw closes over the mortar's lower part and the
+  mortar rises above the hand. Checked again with `fight_fit.gd` (rig over the whole picture).
+  Luna's hand piece is painted open and her mortar is a plain straight tube (the whole has a grip and side tanks):
+  if Rudy wants the exact look of the whole, that is a redo for Luna, not a code change.
+- Boss shards: `Heroes.hero_for_planet_owned` walked only the twelve, so a player who owned Cinder (fire) or Tusk
+  but no other hero of that element got that planet's boss shards for the hero he was flying instead. It now walks
+  `Heroes.pool()` (the twelve first, so nothing changes for them; unreleased heroes still never get shards). New
+  smoke check.
+- `achievements.gd`: the iOS reporting note now says goal(a), not the raw "goal" (Full Squadron stores 0).
+- Checked and fine: both line up with the whole (overlay), same size as Frost and Ember in the moves picture, flames
+  under the nozzles, Tusk's gun in his paw; Prism, Arc, Solstice and Berg stay out of every pool; Full Squadron and
+  the collection rewards are never taken back; the smoke checks were adapted, not loosened (the unreleased-hero
+  checks now run on Prism).
+- Open for Rudy: before the first boss a Common beacon result can now unlock Cinder or Tusk (never Sparks); the
+  week's featured hero rotates through a longer list, so the current pick may change once.

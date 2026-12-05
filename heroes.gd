@@ -962,7 +962,7 @@ static func hero_for_planet_owned(h: Dictionary, stage: int, duty: String) -> St
 	var weak: String = family(stage).weak
 	if duty != "" and released(duty) and String(ROSTER[duty].element) == weak:   # (released: a dev-mode fight with a new hero not out yet pays no shards of his into the save)
 		return duty
-	for id in ORDER:
+	for id in pool():   # (pool: the twelve first, then each released new hero, so an owned Cinder or Tusk takes his element's boss shards too)
 		if String(ROSTER[id].element) == weak and (String(id) == DEFAULT or h.owned.has(id)):
 			return id
 	return duty if released(duty) else DEFAULT   # he owns nobody of that element: the shards are for the hero he is flying (the stage 5 boss paid a new player "2 Ember shards", a hero he does not have and cannot buy for a long time)

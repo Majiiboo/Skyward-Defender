@@ -126,7 +126,7 @@ static func earned(save: Dictionary, a: Dictionary, already: Array) -> bool:
 #
 # Reporting (the plugin calls, for the lead):
 #   Android: PlayGamesAchievementsClient  unlock_achievement(PLAY_IDS[id])  /  set_achievement_steps(PLAY_IDS[id], value)
-#   iOS:     GKAchievement  percent_complete = minf(100.0, 100.0 * value / goal)  then  GKAchievement.report_achievement([a], callback)
+#   iOS:     GKAchievement  percent_complete = minf(100.0, 100.0 * value / goal(a))   (goal(a), never the raw "goal": Full Squadron stores 0)  then  GKAchievement.report_achievement([a], callback)
 #   Google keeps achievements earned offline and sends them later (Apple: not confirmed, so keep `already`
 #   honest and try again). Report after a fight ends, not every frame.
 # ==========================================================================================================

@@ -5700,6 +5700,11 @@ func _check_wave1() -> void:
 	for id in rel:
 		var own := {"hero": {"selected": id, "owned": ["rook", id], "levels": {}, "def": {}, "tiers": {}, "shards": {}}}
 		_expect(Heroes.selected(Heroes.read(own)) == id and Arsenal.raw_selected(own) == id and HeroQuests.owned(own, String(id)) and not HeroQuests.ladder(own, String(id)).is_empty(), "release: %s, owned, flies for a player and has his quest ladder" % id)
+		# a boss of his element's planet pays HIS shards when he is the only owned hero of that element (flying Rook)
+		var mine := {"hero": {"selected": "rook", "owned": ["rook", id], "levels": {}, "def": {}, "tiers": {}, "shards": {}}}
+		for stg in [5, 15, 25, 35, 45, 55]:
+			if String(Heroes.family(stg).weak) == Heroes.element_of(String(id)) and Heroes.element_of(Heroes.DEFAULT) != Heroes.element_of(String(id)):
+				_expect(Heroes.hero_for_planet_owned(Heroes.read(mine), stg, "rook") == id, "release: the stage %d boss pays shards to %s, the owned hero of its weakness" % [stg, id])
 	DevTools.on = true
 	for id in Heroes.WAVE1:
 		_expect(Heroes.shown(String(id)) == Heroes.KIT_DONE.has(id) and Heroes.released(String(id)) == rel.has(id), "release switch: dev mode shows %s only if his kit is built, and releases only the ones with a fight body" % id)
