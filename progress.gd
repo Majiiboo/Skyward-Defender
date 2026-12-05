@@ -370,7 +370,7 @@ static func claim_attend(d: Dictionary) -> Dictionary:
 #   quests / quests_tabs [daily, career, trophies]: a finished task to claim
 #   store: today's attendance gift
 #   gear / gear_ws [parts, gear]: a merge is possible in the Workshop
-#   patrol: something farmed and a collect left today
+#   patrol: a good haul stored (Patrol.DOT_S); collecting is free any time
 static func attention(d: Dictionary) -> Dictionary:
 	var q := [false, false, false, false]
 	for m in daily(d):
@@ -399,7 +399,7 @@ static func attention(d: Dictionary) -> Dictionary:
 	var g := GearData.read(d)
 	var gear_merge := false   # weapon copies are gone (Arsenal): nothing to merge; the dot now says a weapon can be unlocked
 	var p := Patrol.tick(d.duplicate(true))   # a copy: looking must not count time
-	var patrol: bool = float(p.stored_s) >= Patrol.DOT_S and not Patrol.ready(p).is_empty() and Patrol.collects_left(p) > 0 and Unlocks.open(d, "patrol")   # the dot waits for a real haul (Rudy, dev271)
+	var patrol: bool = float(p.stored_s) >= Patrol.DOT_S and not Patrol.ready(p).is_empty() and Unlocks.open(d, "patrol")   # the dot waits for a real haul (Rudy, dev271); collecting is free and not counted (2026-12-05)
 	if not Unlocks.open(d, "workshop"):   # no dot for a page the player cannot see yet (Unlocks)
 		parts_merge = false
 		gear_merge = false

@@ -172,6 +172,9 @@ func _initialize() -> void:
 	# ---- PHONE NOTE 7 FIX: only the coin is tinted on the gold LEVEL UP ----
 	_check_pn7_part_colours()
 	# ---- end PHONE NOTE 7 FIX ----
+	# ---- PN5B PATROL: collect any time (free, not counted), two Fuel fills a day (REVIEW-pn5b-patrol.md) ----
+	await _check_pn5b_patrol()
+	# ---- end PN5B PATROL ----
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
 
@@ -7712,7 +7715,7 @@ func _check_fz_chores() -> void:
 	var h := 3600.0
 	var old_best := 3.0 * (2.0 * h + 2.0 * h * 0.5)   # the old rule: three collects 4 h apart (full 2 h, half to 6 h)
 	var new_best := 2.0 * Patrol._full_speed_s(0.0, 6.0 * h)
-	_expect(Patrol.MAX_COLLECTS == 2 and absf(new_best - old_best) < 1.0, "chores: Patrol pays the old best day (%.1f h) with two collects (%.1f h)" % [old_best / h, new_best / h])
+	_expect(absf(new_best - old_best) < 1.0 and absf(Patrol.DAY_WORTH_S - old_best) < 1.0, "chores: Patrol's day holds the old best day (%.1f h; two collects 6 h apart %.1f h)" % [old_best / h, new_best / h])
 	_expect(Patrol._full_speed_s(0.0, Patrol.CAP_S) >= 4.5 * h and Patrol.CAP_S >= 0.5 * Patrol.DAY_CAP_S, "chores: Patrol's store holds half a day; one collect pays at least the old full store")
 	var now := Time.get_unix_time_from_system()
 	var ps := {"stage_unlocked": 20, "patrol": {"stage": 19, "since": now - 6.0 * h, "stored_s": 0.0, "store": {}, "day": Patrol.today(), "day_s": 0.0, "day_claims": 0}}
@@ -7721,7 +7724,7 @@ func _check_fz_chores() -> void:
 	var c2 := Patrol.claim(ps)
 	ps.patrol["since"] = float(ps.patrol.since) - 6.0 * h
 	var c3 := Patrol.claim(ps)
-	_expect(not c1.is_empty() and not c2.is_empty() and c3.is_empty() and Patrol.collects_left(Patrol.read(ps)) == 0, "chores: two Patrol collects a day, the third waits for tomorrow")
+	_expect(not c1.is_empty() and not c2.is_empty() and c3.is_empty(), "chores: two Patrol collects 6 h apart fill the day; a third finds nothing new (collects are not counted: pn5b)")
 	# --- the week turns on Monday (posmod(day, 7) == 4 is a Monday: promotion.gd)
 	var wk := Progress.week()
 	_expect(posmod(wk * 7 - 3, 7) == 4 and Progress.week_left_s() > 0 and Progress.week_left_s() <= 7 * 86400, "chores: the week starts on Monday 00:00 UTC and ends within seven days")
@@ -9509,3 +9512,95 @@ func _check_pn7_part_colours() -> void:
 	gp.free()
 	print("note 7 fix: checked")
 # ==== END PHONE NOTE 7 FIX ====
+
+# ==== PN5B PATROL (REVIEW-pn5b-patrol.md) ====
+# Collecting is free and not counted (no "collects left"); the day still farms at most the old best day
+# (Patrol.DAY_WORTH_S = 9 h at full speed); two instant fills a day for Fuel (5, then 10), each a full store at once,
+# outside the day's limits; the counters reset at the day change and a clock set back gives nothing new.
+func _check_pn5b_patrol() -> void:
+	var dev0: bool = DevTools.on
+	DevTools.on = false
+	var h := 3600.0
+	var now := Time.get_unix_time_from_system()
+	# 1. collects: four 3 h apart, each pays until the day's worth is reached; no counter anywhere
+	var ps := {"stage_unlocked": 20, "coins": 0, "energy": Energy.MAX, "energy_t": now,
+		"patrol": {"stage": 19, "since": now - 3.0 * h, "stored_s": 0.0, "store": {}, "day": Patrol.today(), "day_s": 0.0}}
+	var paid := 0
+	for i in 4:
+		if not Patrol.claim(ps).is_empty():
+			paid += 1
+		ps.patrol["since"] = float(ps.patrol.since) - 3.0 * h
+	var pr := Patrol.read(ps)
+	_expect(paid == 3 and absf(float(pr.day_w) - Patrol.DAY_WORTH_S) < 1.0, "pn5b patrol: collects are free and not counted; three 3 h collects reach the day's worth, a fourth finds nothing (%d, %.2f h)" % [paid, float(pr.day_w) / h])
+	_expect(Patrol.claim({"stage_unlocked": 20, "patrol": {"stage": 19, "since": now, "stored_s": 0.0, "store": {"coins": 0.4}, "day": Patrol.today()}}).is_empty(),"pn5b patrol: nothing whole stored = nothing collected")
+	_expect(absf(Patrol._time_for_worth(0.0, Patrol._full_speed_s(0.0, 7.0 * h)) - 7.0 * h) < 1.0 and absf(Patrol._time_for_worth(4.0 * h, Patrol._full_speed_s(4.0 * h, 9.0 * h)) - 5.0 * h) < 1.0, "pn5b patrol: the worth-to-time helper inverts the speed curve")
+	# 2. fills: 5, then 10, then none; a full store at once; the store, its clock and the day's limits untouched
+	var fs := {"stage_unlocked": 20, "coins": 0, "energy": 30, "energy_t": now,
+		"patrol": {"stage": 19, "since": now, "stored_s": 2.0 * h, "store": {"coins": 7.5}, "day": Patrol.today(), "day_s": 2.0 * h, "day_w": 2.0 * h}}
+	var full := Patrol.full_store(fs, 19)
+	_expect(Patrol.fill_cost(Patrol.read(fs)) == 5 and Patrol.fills_left(Patrol.read(fs)) == 2, "pn5b patrol: the first fill of the day costs 5 Fuel")
+	var f1 := Patrol.fill(fs)
+	var p1 := Patrol.read(fs)
+	_expect(not f1.is_empty() and int(fs.energy) == 25 and int(fs.coins) >= int(floor(float(full.coins))) and int(floor(float(full.coins))) > 0, "pn5b patrol: a fill pays a full store at once for 5 Fuel (coins %d, full %.0f)" % [int(fs.coins), float(full.coins)])
+	_expect(absf(float(p1.stored_s) - 2.0 * h) < 5.0 and absf(float(p1.day_w) - 2.0 * h) < 5.0 and float(p1.store.coins) >= 7.5, "pn5b patrol: a fill leaves what is stored, the store's clock and the day's limits alone")
+	_expect(Patrol.fill_cost(p1) == 10, "pn5b patrol: the second fill costs 10")
+	var f2 := Patrol.fill(fs)
+	var e2 := int(fs.energy)
+	var f3 := Patrol.fill(fs)
+	_expect(not f2.is_empty() and e2 == 15 and f3.is_empty() and int(fs.energy) == 15 and Patrol.fill_cost(Patrol.read(fs)) == 0, "pn5b patrol: two fills a day, the third is refused and costs nothing")
+	var poor := {"stage_unlocked": 20, "energy": 3, "energy_t": now, "patrol": {"stage": 19, "since": now, "day": Patrol.today()}}
+	_expect(Patrol.fill(poor).is_empty() and int(poor.energy) == 3 and int(Patrol.read(poor).day_fills) == 0, "pn5b patrol: not enough Fuel = no fill, nothing counted")
+	_expect(Patrol.fill({"stage_unlocked": 1, "energy": 60, "energy_t": now}).is_empty(), "pn5b patrol: no fill before stage 1 is cleared")
+	# 3. the day change resets the fills; a clock set back does not
+	_expect(Patrol.fill_cost(Patrol.read({"stage_unlocked": 20, "patrol": {"day": Patrol.today() - 1, "day_fills": 2, "day_w": Patrol.DAY_WORTH_S}})) == 5, "pn5b patrol: a new day brings the fills back")
+	var back := Patrol.read({"stage_unlocked": 20, "patrol": {"day": Patrol.today() + 1, "day_fills": 2, "day_w": Patrol.DAY_WORTH_S}})
+	_expect(Patrol.fill_cost(back) == 0 and float(back.day_w) >= Patrol.DAY_WORTH_S, "pn5b patrol: a clock set back gives no fresh fills or farming")
+	# 4. an old save (day_claims, no day_w) works: its day's seconds stand in for the worth
+	var old := {"stage_unlocked": 20, "patrol": {"stage": 19, "since": now - 2.0 * h, "stored_s": 0.0, "store": {}, "day": Patrol.today(), "day_s": 6.0 * h, "day_claims": 2}}
+	var og := Patrol.claim(old)
+	_expect(not og.is_empty() and not (old.patrol as Dictionary).has("day_claims") and absf(float(old.patrol.day_w) - 8.0 * h) < 5.0, "pn5b patrol: an old save with two collects used still collects; day_claims is dropped")
+	# 5. the red dot: a good haul stored, whatever was collected before
+	var dot := {"stage_unlocked": 20, "patrol": {"stage": 19, "since": now - 6.5 * h, "stored_s": 0.0, "store": {}, "day": Patrol.today(), "day_s": 0.0}}
+	_expect(bool(Progress.attention(dot).patrol), "pn5b patrol: six hours stored lights the Patrol dot")
+	Patrol.claim(dot)
+	_expect(not bool(Progress.attention(dot).patrol), "pn5b patrol: collecting clears the dot")
+	# 6. no "collects left" wording, no Fuel on COLLECT
+	var hsrc := FileAccess.get_file_as_string("res://hub.gd")
+	_expect(not hsrc.contains("collect%s left today") and not hsrc.contains("Collect Patrol") and not hsrc.contains("PATROL_COST"), "pn5b patrol: no collects-left line, collecting costs no Fuel")
+	# 7. the sheet: COLLECT gold, Fill now with its price, Back tomorrow after both
+	var keep := Progress.read()
+	var sv := {"stage_unlocked": 20, "selected_stage": 19, "coins": 0, "crystals": 0, "energy": Energy.MAX, "energy_t": now, "hints_on": false,
+		"last_seen": now, "seen_build": BuildInfo.BUILD, "patrol": {"stage": 19, "since": now - 4.0 * h, "stored_s": 0.0, "store": {}, "day": Patrol.today()}}
+	Progress.write(sv)
+	var hub: Control = (load("res://hub.tscn") as PackedScene).instantiate()
+	root.add_child(hub)
+	for i in 3:
+		await process_frame
+	hub.call("_patrol_open")
+	await process_frame
+	var col: Button = hub.find_child("PatrolCollect", true, false) as Button
+	var fil: Button = hub.find_child("PatrolFill", true, false) as Button
+	_expect(col != null and not col.disabled and fil != null and not fil.disabled and _texts_of(fil).contains("Fill now") and _texts_of(fil).contains("5"), "pn5b patrol: the sheet shows COLLECT and Fill now · 5 (%s)" % (_texts_of(fil) if fil != null else "none"))
+	if fil != null:
+		fil.pressed.emit()
+		await process_frame
+		var f2b: Button = hub.find_child("PatrolFill", true, false) as Button
+		_expect(f2b != null and _texts_of(f2b).contains("10") and int(Progress.read().energy) == Energy.MAX - 5, "pn5b patrol: after one fill the button asks 10 (%s)" % (_texts_of(f2b) if f2b != null else "none"))
+		if f2b != null:
+			f2b.pressed.emit()
+			await process_frame
+		var f3b: Button = hub.find_child("PatrolFill", true, false) as Button
+		_expect(f3b != null and f3b.disabled and _texts_of(f3b).contains("Back tomorrow") and int(Progress.read().energy) == Energy.MAX - 15, "pn5b patrol: both fills used: Back tomorrow, greyed")
+	hub.queue_free()
+	await process_frame
+	Progress.write(keep)
+	DevTools.on = dev0
+	print("pn5b patrol: checked")
+
+# every Label's text under a node, joined (for buttons drawn as a row of labels)
+func _texts_of(n: Node) -> String:
+	var out := ""
+	for l in n.find_children("*", "Label", true, false):
+		out += (l as Label).text + " "
+	return out
+# ==== END PN5B PATROL ====

@@ -1,9 +1,9 @@
 class_name Energy
 extends RefCounted
-# Power tokens (Rudy, dev137): playing a stage and collecting Patrol cost tokens. They refill
+# Power tokens (Rudy, dev137): playing a stage and a Patrol fill cost tokens. They refill
 # by themselves, one every REGEN_S up to MAX; rewards and refills can take you above MAX.
 # Every way into a battle (Home, Modes, Stage Map, Quests, the end screen's Next / Retry)
-# calls try_play() first; Patrol's Collect calls try_spend(PATROL_COST).
+# calls try_play() first; Patrol's Fill now calls try_spend(PATROL_FILL[n]) (collecting is free since 2026-12-05).
 # Save: "energy": tokens, "energy_t": unix time the next token started counting from.
 # THE PLAYER'S WORD IS "FUEL" (2026-12-02 sweep): "power" also meant the hero's POWER rating and the power
 # cards, so the currency got its own word (same lightning icon). Every screen takes it from WORD; the code
@@ -14,7 +14,7 @@ const MAX := 60
 const REGEN_S := 360.0          # one token every 6 minutes (empty to full in 6 hours)
 const STAGE_COST := 5
 const ELITE_COST := 8
-const PATROL_COST := 5
+const PATROL_FILL := [5, 10]   # Patrol's instant fills, the first and the second of the day (collecting is free: Patrol, 2026-12-05)
 # The tutorial stages cost nothing in Normal mode (Rudy, dev138: stages 1-5). 2026-11-30 (REVIEW-economy.md):
 # 1-4. Stage 5 is a BOSS stage: every win pays a Keycard, an essence, hero shards, a Cell and sure salvage,
 # so a free stage 5 was an endless farm that power never limited (about 27 wins an hour: 27 Keycards and
