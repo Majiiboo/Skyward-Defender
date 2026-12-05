@@ -2214,6 +2214,9 @@ func _paint_roster() -> void:
 			# the red "he can join" dot and the Spotlight tag follow the save too (a hero unlocked on the page
 			# loses his dot; shards that complete one while the page is open light it)
 			UIKit.dot(b, not Heroes.owned(hero, fid) and Heroes.can_afford(rd, fid))
+			# (review 2026-12-05) the ascend badge follows the save too: it stayed on his face after the ASCEND on this
+			# page, and a level that brought a hero to his cap with all in hand never lit it until the page was rebuilt
+			UIKit.ascend_badge(b, (hero.owned as Array).has(fid) and Heroes.ascend_ready(rd, hero, fid), 16.0, Vector2(0, 0))
 			_tag(b, "Spotlight", "Spotlight", Spotlight.COL, Spotlight.on(rd, fid), true)
 		return
 	for c in _roster_row.get_children():
@@ -2318,6 +2321,7 @@ func _paint_roster_clean() -> void:
 		row.add_child(b)
 		_roster_faces.append(b)
 		UIKit.dot(b, not Heroes.owned(hero, id) and Heroes.can_afford(nd, id))   # enough shards: he can join
+		UIKit.ascend_badge(b, (hero.owned as Array).has(id) and Heroes.ascend_ready(nd, hero, id), 16.0, Vector2(0, 0))   # READY TO ASCEND: the gold up-arrow, as on the Heroes button (Home tidy 2026-12-05)
 		if _new_heroes.has(id):   # a hero who has just joined: NEW until he is tapped (Unlocks.news, "hero")
 			_pin_new(b, Vector2(-14, -2))
 		_tag(b, "Spotlight", "Spotlight", Spotlight.COL, Spotlight.on(nd, id), true)   # THE WEEKLY SPOTLIGHT (LONGEVITY-MAP.md 4c)
