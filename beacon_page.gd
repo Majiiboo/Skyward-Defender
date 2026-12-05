@@ -1090,7 +1090,19 @@ func _show_after() -> void:
 			ag.pressed.connect(func():
 				if not _joins_first():
 					_open(kind, n, "have"))
-		_after.add_child(ag)
+		var mh := Fair.hint(Beacons.price(n), 11) if again_how == "crystals" else null   # its real-money price, under it (fair.gd)
+		if mh != null:
+			var agv := VBoxContainer.new()
+			agv.name = "AgainCol"
+			agv.add_theme_constant_override("separation", 2)
+			agv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			agv.size_flags_stretch_ratio = 1.6
+			agv.add_child(ag)
+			agv.add_child(mh)
+			done.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+			_after.add_child(agv)
+		else:
+			_after.add_child(ag)
 	_after.visible = true
 	_paint_crystals()
 
@@ -1595,6 +1607,12 @@ func _dbg_history() -> void:
 func _dbg_money() -> void:
 	Fair.preview = true
 	_fill_foot()
+
+# capture hook: the bar after an open ("OPEN ANOTHER · 50" for crystals, with its real-money price under it)
+func _dbg_after(how: String = "crystals", n: String = "1") -> void:
+	_last = {"kind": "beacon", "n": int(n), "how": how, "joined": []}
+	_foot.visible = false
+	_show_after()
 
 # ------------------------------------------------------------------ THE MARKS SHOP (the beacon bundle; rules in beacons.gd)
 # Any hero's shards for Marks or Star Dust, five at a time, priced by his rarity. Two tabs at the top pick the currency

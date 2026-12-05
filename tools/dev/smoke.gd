@@ -7020,7 +7020,23 @@ func _check_fairplay_page() -> void:
 	await process_frame
 	var mr := p2.find_child("MoneyRow", true, false)
 	_expect(mr != null and (mr.get_child(0) as Label).text == "≈ $0.50" and (mr.get_child(1) as Label).text == "≈ $4.50", "Platform: the crystal prices carry their real-money price")
+	# (review, screens: "OPEN ANOTHER · 50" after a crystal open is a crystal price too: its real-money price under it)
+	p2.set("_last", {"kind": "beacon", "n": 1, "how": "crystals"})
+	p2.call("_show_after")
+	var agc := p2.find_child("AgainCol", true, false)
+	var agh := agc.find_child("MoneyHint", true, false) as Label if agc != null else null
+	_expect(agh != null and agh.text == "≈ $0.50" and agc.find_child("BeaconAgain", true, false) != null, "Platform: OPEN ANOTHER for crystals carries its real-money price")
 	p2.queue_free()
+	# (review, screens: every other crystal price on sale carries it too: the daily deals, the pod's "open another",
+	# the premium track's second button, the drone and parts questions, the Home pods sheet)
+	var src_of := func(path: String) -> String:
+		var f := FileAccess.open(path, FileAccess.READ)
+		return f.get_as_text() if f != null else ""
+	var stx: String = src_of.call("res://store.gd")
+	_expect(stx.count("_price_pill(int(dl.cost), can)") == 2, "money: both daily-deal lists price crystals with _price_pill (the ≈ line)")
+	_expect(stx.contains("% price) + Fair.suffix(price), \"icon\""), "money: a pod's OPEN ANOTHER for crystals carries the ≈ line")
+	_expect(String(src_of.call("res://season_page.gd")).count("Fair.suffix(Season.PREMIUM_COST)") >= 3, "money: every premium-track button carries the ≈ line")
+	_expect(String(src_of.call("res://drone_tab.gd")).contains("Use %d crystals%s instead?") and String(src_of.call("res://gear.gd")).contains("Use %d crystals%s for the missing parts?") and String(src_of.call("res://hub.gd")).contains("Fair.suffix(int(c.crystals))"), "money: the drone and parts questions and the Home pods sheet carry the ≈ line")
 	Fair.preview = false
 	Fair.locale_override = "nl_BE"
 	var p3: Control = (load("res://beacon_page.tscn") as PackedScene).instantiate()
@@ -7028,6 +7044,16 @@ func _check_fairplay_page() -> void:
 	root.add_child(p3)
 	await process_frame
 	_expect(p3.find_child("BeaconOpen1", true, false) == null and p3.find_child("BeaconOpen10", true, false) == null and p3.find_child("RegionLine", true, false) != null, "Platform (Belgium): no crystal open, one short line says why")
+	# (review, screens: after an open, no "OPEN ANOTHER · 50" for crystals there either; "where to find it" sends nobody to buy one)
+	p3.set("_last", {"kind": "beacon", "n": 1, "how": "crystals"})
+	p3.call("_show_after")
+	_expect(p3.find_child("BeaconAgain", true, false) == null, "Platform (Belgium): no OPEN ANOTHER for crystals")
+	var be_src := false
+	for e in Sources._build("beacon"):
+		if String(Dictionary(e).get("text", "")).contains("crystals"):
+			be_src = true
+			print("  beacon source with crystals: ", Dictionary(e).text)
+	_expect(not be_src, "Sources (Belgium): no 'Recruit: 50 crystals' line for beacons")
 	p3.queue_free()
 	Fair.locale_override = "en_US"
 	await process_frame

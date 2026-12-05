@@ -1860,8 +1860,8 @@ func _pay_upgrade(coin_cost: int, parts: Dictionary = {}) -> bool:
 		use_crystals = await _confirm("NOT ENOUGH PARTS", "
 ".join(lines) + "
 
-Use %d crystals for the missing parts?
-(You have %d.)" % [c, int(data.get("crystals", 0))],
+Use %d crystals%s for the missing parts?
+(You have %d.)" % [c, Fair.suffix(c), int(data.get("crystals", 0))],
 			"Use %d crystals" % c, int(data.get("crystals", 0)) >= c)
 		if not use_crystals:
 			return false

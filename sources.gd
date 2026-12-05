@@ -236,7 +236,8 @@ static func _build(id: String) -> Array:
 		"beacon":
 			add.call("Campaign first clears: %d a planet, %d a mini-boss" % [int(Beacons.campaign_first(10).beacon), int(Beacons.campaign_first(5).beacon)], GO_CAMPAIGN)
 			add.call("Elite first clears: mini-boss stages", GO_ELITE)
-			add.call("Recruit: %d crystals, %d a day" % [Beacons.PRICE_ONE, Beacons.DAY_ONE], GO_BEACONS)
+			if not Fair.paid_random_blocked():   # (the Belgium rule, fair.gd: no crystal open there)
+				add.call("Recruit: %d crystals, %d a day" % [Beacons.PRICE_ONE, Beacons.DAY_ONE], GO_BEACONS)
 			add.call("Daily Challenge: Sundays (after stage %d)" % Promotion.DAILY_FROM, GO_MODES)
 		"beacon_e":
 			add.call("Elite first clears: each planet", GO_ELITE)
@@ -362,6 +363,8 @@ static func _build(id: String) -> Array:
 		if _any(pool, id) > 0:
 			# how THIS pod opens (2026-12-02: the Epic Pod opens by Epic Keycard only, never crystals)
 			var p_how: String = "one free a day, a Keycard or crystals" if bool(c.free) else ("an Epic Keycard" if int(c.crystals) <= 0 else "crystals, or a mystery gift pod")
+			if Fair.paid_random_blocked():   # (the Belgium rule, fair.gd: no crystal open of a pod there)
+				p_how = "one free a day or a Keycard" if bool(c.free) else ("an Epic Keycard" if int(c.crystals) <= 0 else "a mystery gift pod")
 			pods.append("%s: %s" % [String(c.name), p_how])
 	var pod_where := (" (with the %s picked on Home)" % String(_planets_weak(el)[0])) if is_ess and not pods.is_empty() else ""
 	for pl in pods:   # one line a pod, so each says how IT opens

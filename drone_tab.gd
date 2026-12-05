@@ -531,7 +531,7 @@ func _unlock(body: String) -> void:
 			host._toast(why)
 			return
 		var have := int(data.get("crystals", 0))
-		var ok: bool = await host._confirm("Unlock %s?" % String(def.name), "%s\nUse %d crystals instead?" % [why, price], "Use %d crystals" % price, have >= price, _body_tex(body))
+		var ok: bool = await host._confirm("Unlock %s?" % String(def.name), "%s\nUse %d crystals%s instead?" % [why, price, Fair.suffix(price)], "Use %d crystals" % price, have >= price, _body_tex(body))
 		if not ok:
 			return
 		data = _data()
