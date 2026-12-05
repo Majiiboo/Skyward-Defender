@@ -2984,12 +2984,17 @@ func _check_codex() -> void:
 		_expect(es.size() >= 5, "the %s page has entries (%d)" % [cat, es.size()])
 		for e in es:
 			_expect(e.tex != null and String(e.name) != "", "%s / %s has a picture and a name" % [cat, e.id])
-	_expect(Codex.count(s, "heroes")[0] == 1 and Codex.count(s, "heroes")[1] == Heroes.ORDER.size(), "a fresh save owns one hero of twelve")
+	var all_h := Heroes.pool().size()   # (twelve until 2026-12-05; every released hero counts: 14 with Cinder and Tusk)
+	_expect(Codex.count(s, "heroes")[0] == 1 and Codex.count(s, "heroes")[1] == all_h, "a fresh save owns one hero of all %d" % all_h)
 	_expect(not Codex.claimable(s), "a fresh save has no collection reward waiting")
-	s["hero"] = {"selected": "rook", "owned": ["rook", "sparks", "frost"], "levels": {}, "def": {}, "tiers": {}, "shards": {}}
-	_expect(Codex.reached(s, "heroes") == 1 and Codex.claimable(s, "heroes") and Codex.next_goal(s, "heroes").need == 3, "three heroes of twelve: the first quarter is reached")
+	var q1 := ceili(all_h * 0.25)
+	s["hero"] = {"selected": "rook", "owned": Heroes.pool().slice(0, q1), "levels": {}, "def": {}, "tiers": {}, "shards": {}}
+	_expect(Codex.reached(s, "heroes") == 1 and Codex.claimable(s, "heroes") and Codex.next_goal(s, "heroes").need == q1, "%d heroes of %d: the first quarter is reached" % [q1, all_h])
 	_expect(Codex.claim(s, "heroes") == 10 and int(s.crystals) == 10 and not Codex.claimable(s, "heroes") and Codex.claim(s, "heroes") == 0, "the reward pays 10 crystals, once")
-	_expect(Codex.next_goal(s, "heroes").need == 6 and Codex.next_goal(s, "heroes").crystals == 15, "next: six heroes for 15 crystals")
+	_expect(Codex.next_goal(s, "heroes").need == ceili(all_h * 0.5) and Codex.next_goal(s, "heroes").crystals == 15, "next: half the heroes for 15 crystals")
+	# a save that took all four hero rewards with 12 of 12 keeps them when new heroes arrive (nothing is taken back)
+	var old := {"crystals": 0, "codex_claimed": {"heroes": 4}, "hero": {"selected": "rook", "owned": Heroes.ORDER.duplicate(), "levels": {}, "def": {}, "tiers": {}, "shards": {}}}
+	_expect(Codex.claimed(old, "heroes") == 4 and not Codex.claimable(old, "heroes") and Codex.claim(old, "heroes") == 0 and int(old.crystals) == 0 and int(Codex.next_goal(old, "heroes").need) == 0, "collection book: rewards taken with 12 of 12 stay taken after a release")
 	_expect(Codex.note_card(s, "heavy_bolts") and not Codex.note_card(s, "heavy_bolts") and not Codex.note_card(s, "no_such_card") and Codex.count(s, "cards")[0] == 1, "a card goes into the book the first time it is picked")
 	s["seen_enemies"] = ["scout", "drifter", "spitter", "runner"]
 	_expect(Codex.count(s, "enemies")[0] == 3, "enemies met count; the runner tip is not an entry")
@@ -5645,37 +5650,63 @@ func _check_wave1() -> void:
 	for id in want:
 		_expect(Heroes.ROSTER.has(id) and Heroes.rarity(id) == int(want[id][0]) and Heroes.element_of(id) == String(want[id][1]) and not Heroes.ORDER.has(id), "wave 1: %s is %s %s (rarity by looks) and not in the twelve" % [id, Heroes.rarity_name(id), Heroes.element_name(String(want[id][1]))])
 		_expect(ResourceLoader.exists("res://heroes/%s/portrait.png" % id) and ResourceLoader.exists("res://heroes/%s/pose.png" % id) and ResourceLoader.exists("res://heroes/%s/turn_1.png" % id), "wave 1: %s has his menu pictures cut from his concept" % id)
-		_expect(Heroes.has_own_art(id) and Heroes.art_pending(id) and HeroFight.has(Heroes.fight_art_id(id)), "wave 1: %s shows his own face in menus and flies as the stand-in (ART COMING)" % id)
-	# THE RELEASE SWITCH: no fight body yet = in no pool, list or count; dev mode shows the built ones only
+		if Heroes.has_fight_art(id):   # released: Luna's fight pieces are in (Cinder and Tusk, 2026-12-05)
+			_expect(Heroes.has_own_art(id) and not Heroes.art_pending(id) and Heroes.fight_art_id(id) == id and Heroes.fight_tint(id) == Color.WHITE and HeroFight.has(id), "wave 1: %s flies in his own fight pieces, untinted, and the ART COMING chip is gone" % id)
+		else:
+			_expect(Heroes.has_own_art(id) and Heroes.art_pending(id) and HeroFight.has(Heroes.fight_art_id(id)), "wave 1: %s shows his own face in menus and flies as the stand-in (ART COMING)" % id)
+	# THE RELEASE SWITCH: a fight body = released (every pool, list and count); none yet = in no pool, list or count;
+	# dev mode shows the built ones only. Cinder and Tusk are released since 2026-12-05 (REVIEW-cinder-tusk-fight.md).
+	var rel: Array = []
+	var wait: Array = []
+	for id in Heroes.WAVE1:
+		(rel if Heroes.has_fight_art(String(id)) else wait).append(String(id))
+	_expect(rel.has("cinder") and rel.has("tusk") and wait.size() == Heroes.WAVE1.size() - rel.size(), "release switch: Cinder and Tusk have their fight bodies (%s released)" % ", ".join(rel))
 	var dev0: bool = DevTools.on
 	DevTools.on = false
-	for id in Heroes.WAVE1:
+	for id in wait:
 		_expect(not Heroes.released(String(id)) and not Heroes.shown(String(id)), "release switch: %s is not released before his fight body" % id)
-	_expect(Heroes.pool() == Heroes.ORDER and Heroes.list() == Heroes.ORDER, "release switch: the pools and the roster are the twelve")
+	for id in rel:
+		_expect(Heroes.released(String(id)) and Heroes.shown(String(id)), "release switch: %s is released once his fight body is in" % id)
+	_expect(Heroes.pool() == Heroes.ORDER + rel and Heroes.list() == Heroes.ORDER + rel, "release switch: the pools and the roster are the twelve and the released (%d)" % Heroes.pool().size())
 	for r in range(1, 6):
 		for id in Beacons.of_rarity(r):
-			_expect(not Heroes.WAVE1.has(String(id)), "release switch: %s is not in the beacon pool" % id)
+			_expect(not wait.has(String(id)), "release switch: %s is not in the beacon pool" % id)
+	for id in rel:
+		_expect(Beacons.of_rarity(Heroes.rarity(String(id))).has(id), "release switch: %s is in the beacon pool of his rarity" % id)
 	for id in Beacons.shop_heroes({}):
-		_expect(not Heroes.WAVE1.has(String(id)), "release switch: %s is not in the Marks shop" % id)
-	_expect(int(Codex.count({}, "heroes")[1]) == 12, "release switch: the collection book counts twelve heroes")
+		_expect(not wait.has(String(id)), "release switch: %s is not in the Marks shop" % id)
+	for id in rel:
+		_expect(Beacons.shop_heroes({}).has(id), "release switch: the Marks shop sells %s" % id)
+	_expect(int(Codex.count({}, "heroes")[1]) == Heroes.pool().size(), "release switch: the collection book counts every released hero (%d)" % Heroes.pool().size())
 	var w1_cards := 0
+	var wait_cards := 0
 	for cid in Cards.CARDS:
-		if Heroes.WAVE1.has(String(Cards.CARDS[cid].get("hero", ""))):
+		var ch := String(Cards.CARDS[cid].get("hero", ""))
+		if Heroes.WAVE1.has(ch):
 			w1_cards += 1
-	_expect(w1_cards == Heroes.KIT_DONE.size() and int(Codex.count({}, "cards")[1]) == Cards.CARDS.size() - w1_cards, "release switch: the book's cards leave out the new heroes' own cards (its total and rewards do not move)")
-	var shard_sv := {"hero": {"selected": "cinder", "owned": ["rook"], "levels": {}, "def": {}, "tiers": {}, "shards": {}}}
-	for stg in [5, 15, 25, 35, 45, 55]:
-		_expect(not Heroes.WAVE1.has(Heroes.hero_for_planet_owned(Heroes.read(shard_sv), stg, "cinder")), "release switch: boss shards never go to an unreleased hero (stage %d)" % stg)
-	var qs := {}
-	HeroQuests.add(qs, "cinder", {"kills": 50, "won": true})
-	_expect(not qs.has("hero_q") or not Dictionary(qs.hero_q).has("cinder"), "release switch: a fight with an unreleased hero leaves no quest tally in the save")
-	var sel := {"hero": {"selected": "cinder", "owned": ["rook", "cinder"], "levels": {}, "def": {}, "tiers": {}, "shards": {}}}
-	_expect(Heroes.selected(Heroes.read(sel)) == "rook" and Arsenal.raw_selected(sel) == "rook", "release switch: a new hero picked in dev mode falls back to Rook once dev mode is off")
+			if wait.has(ch):
+				wait_cards += 1
+	_expect(w1_cards == Heroes.KIT_DONE.size() and int(Codex.count({}, "cards")[1]) == Cards.CARDS.size() - wait_cards, "release switch: the book's cards leave out the unreleased heroes' own cards, and take in the released ones'")
+	var held: String = String(wait[0]) if not wait.is_empty() else ""
+	if held != "":
+		var shard_sv := {"hero": {"selected": held, "owned": ["rook"], "levels": {}, "def": {}, "tiers": {}, "shards": {}}}
+		for stg in [5, 15, 25, 35, 45, 55]:
+			_expect(not wait.has(Heroes.hero_for_planet_owned(Heroes.read(shard_sv), stg, held)), "release switch: boss shards never go to an unreleased hero (stage %d)" % stg)
+		var qs := {}
+		HeroQuests.add(qs, held, {"kills": 50, "won": true})
+		_expect(not qs.has("hero_q") or not Dictionary(qs.hero_q).has(held), "release switch: a fight with an unreleased hero leaves no quest tally in the save")
+		var sel := {"hero": {"selected": held, "owned": ["rook", held], "levels": {}, "def": {}, "tiers": {}, "shards": {}}}
+		_expect(Heroes.selected(Heroes.read(sel)) == "rook" and Arsenal.raw_selected(sel) == "rook", "release switch: a new hero picked in dev mode falls back to Rook once dev mode is off")
+	for id in rel:
+		var own := {"hero": {"selected": id, "owned": ["rook", id], "levels": {}, "def": {}, "tiers": {}, "shards": {}}}
+		_expect(Heroes.selected(Heroes.read(own)) == id and Arsenal.raw_selected(own) == id and HeroQuests.owned(own, String(id)) and not HeroQuests.ladder(own, String(id)).is_empty(), "release: %s, owned, flies for a player and has his quest ladder" % id)
 	DevTools.on = true
 	for id in Heroes.WAVE1:
-		_expect(Heroes.shown(String(id)) == Heroes.KIT_DONE.has(id) and not Heroes.released(String(id)), "release switch: dev mode shows %s only if his kit is built, and never releases him" % id)
-	_expect(Heroes.list().size() == 12 + Heroes.KIT_DONE.size() and Heroes.pool().size() == 12, "release switch: dev mode lists the built new heroes, the pools stay twelve")
-	_expect(Heroes.selected(Heroes.read(sel)) == "cinder" and Arsenal.raw_selected(sel) == "cinder", "release switch: dev mode flies the new hero")
+		_expect(Heroes.shown(String(id)) == Heroes.KIT_DONE.has(id) and Heroes.released(String(id)) == rel.has(id), "release switch: dev mode shows %s only if his kit is built, and releases only the ones with a fight body" % id)
+	_expect(Heroes.list().size() == 12 + Heroes.KIT_DONE.size() and Heroes.pool().size() == 12 + rel.size(), "release switch: dev mode lists the built new heroes, the pools hold the released ones")
+	if held != "":
+		var sel2 := {"hero": {"selected": held, "owned": ["rook", held], "levels": {}, "def": {}, "tiers": {}, "shards": {}}}
+		_expect(Heroes.selected(Heroes.read(sel2)) == held and Arsenal.raw_selected(sel2) == held, "release switch: dev mode flies the new hero")
 	DevTools.on = dev0
 	# every built one: every table entry, in his rarity's stat band (sideways, not power creep)
 	var B = load("res://battle.gd")
@@ -6654,8 +6685,15 @@ func _check_infra() -> void:
 			priv = String(row[1])
 	_expect(vib_at > src.find("func _fill_general") and vib_at < src.find("func _fill_fight") and priv.contains("under General"), "infra: the privacy sheet names the wrong Settings tab for vibration")
 	# 5. the store achievement for owning every hero counts every hero
-	var full := Achievements.by_id("heroes_12")
-	_expect(not full.is_empty() and int(full.goal) == Heroes.pool().size(), "infra: 'Full Squadron' does not ask for all %d heroes" % Heroes.pool().size())
+	var full := Achievements.by_id("heroes_all")
+	_expect(not full.is_empty() and Achievements.goal(full) == Heroes.pool().size() and not bool(full.inc), "infra: 'Full Squadron' does not ask for all %d heroes (an unlock, not steps: the number grows with each release)" % Heroes.pool().size())
+	# a player who owned 12 of 12 before a release keeps Full Squadron once it was earned; a new one needs every hero
+	var dev_a: bool = DevTools.on
+	DevTools.on = false
+	var twelve := {"hero": {"selected": "rook", "owned": Heroes.ORDER.duplicate(), "levels": {}, "def": {}, "tiers": {}, "shards": {}}}
+	var every := {"hero": {"selected": "rook", "owned": Heroes.pool().duplicate(), "levels": {}, "def": {}, "tiers": {}, "shards": {}}}
+	_expect(Achievements.value(twelve, full) == 12 and Achievements.earned(twelve, full, ["heroes_all"]) and Achievements.earned(every, full, []) and (Heroes.pool().size() == 12 or not Achievements.earned(twelve, full, [])), "infra: Full Squadron, once earned with 12 of 12, stays earned after a release; owning every hero earns it")
+	DevTools.on = dev_a
 	# 6. a motion moment before setup() is skipped (the pictures may already be loaded by another page)
 	MotionFx.tex("_")
 	var mx := MotionFx.new()
@@ -7707,7 +7745,13 @@ func _check_beacons() -> void:
 			for e in o.heroes:
 				tot += float(e[1])
 		_expect(absf(tot - 100.0) < 0.01, "beacons: the odds per hero add up to 100 (%.2f)" % tot)
-	_expect(is_equal_approx(Beacons.chance(s, "rook"), 21.0) and is_equal_approx(Beacons.chance(s, "tundra"), 10.0) and is_equal_approx(Beacons.chance(s, "frost"), 5.5), "beacons: Commons all owned go to their stars (Rook 21%), Uncommons to the three you lack (10%), Rares shared (5.5%)")
+	# (2026-12-05: Cinder and Tusk are Commons too: a save without them gets its Common results on them first, rule 1)
+	var commons := Beacons.of_rarity(1)
+	var sc := {"stage_unlocked": 15, "hero": {"selected": "rook", "owned": ["rook", "sparks"] + commons}}
+	_expect(is_equal_approx(Beacons.chance(sc, "rook"), float(Beacons.SINGLE[0][1]) / commons.size()) and is_equal_approx(Beacons.chance(sc, "tundra"), 10.0) and is_equal_approx(Beacons.chance(sc, "frost"), 5.5), "beacons: Commons all owned go to their stars (Rook %.1f%%), Uncommons to the three you lack (10%%), Rares shared (5.5%%)" % (float(Beacons.SINGLE[0][1]) / commons.size()))
+	for id in commons:
+		if id != "rook" and id != "sparks":
+			_expect(is_equal_approx(Beacons.chance(s, String(id)), float(Beacons.SINGLE[0][1]) / (commons.size() - 2)), "beacons: a Common you lack (%s) takes the Common results first" % id)
 	# rule 1: the ones you lack first
 	var s1 := {"stage_unlocked": 15, "hero": {"selected": "rook", "owned": ["rook", "sparks", "gizmo"]}}
 	_expect(is_equal_approx(Beacons.chance(s1, "gizmo"), 0.0) and is_equal_approx(Beacons.chance(s1, "tundra"), 15.0), "beacons: an Uncommon you own gets no Uncommon result while others are missing")
@@ -7723,7 +7767,8 @@ func _check_beacons() -> void:
 	_expect(is_equal_approx(bon, 46.25), "beacons: the wanted hero counts for the bonus result too (46.25%)")
 	# the gift hero is never dealt shards before the first boss
 	var g := {"stage_unlocked": 5}
-	_expect(Beacons.pool(g, 1).size() == 1 and String(Beacons.pool(g, 1)[0][0]) == Heroes.DEFAULT, "beacons: before the first boss a Common result goes to Rook, never Sparks")
+	var g_ids: Array = Beacons.pool(g, 1).map(func(e: Array) -> String: return String(e[0]))
+	_expect(not g_ids.is_empty() and not g_ids.has("sparks") and (Beacons.of_rarity(1).size() > 2 or g_ids == [Heroes.DEFAULT]), "beacons: before the first boss a Common result never goes to Sparks (%s)" % ", ".join(g_ids))
 	# rule 4: the featured hero is a real hero; the event track's top tier every 4th week
 	_expect(Heroes.ROSTER.has(Events.featured()), "beacons: the event has a featured hero")
 	var fs := {"stage_unlocked": 30, "hero": {"selected": "rook", "owned": ["rook", "sparks"]}}
@@ -7739,11 +7784,11 @@ func _check_beacons() -> void:
 	var r1 := Beacons.open(o1, "beacon", 1, "have", rng)
 	_expect(not r1.has("why") and Beacons.have(o1) == 10 and Array(r1.items).size() == 1 and int(Beacons.state(o1).opens) == 1, "beacons: open one: one beacon used, one result")
 	var before := 0
-	for id in Heroes.ORDER:
+	for id in Heroes.pool():
 		before += Heroes.shards(Heroes.read(o1), String(id))
 	var r10 := Beacons.open(o1, "beacon", 10, "have", rng)
 	var after := 0
-	for id in Heroes.ORDER:
+	for id in Heroes.pool():
 		after += Heroes.shards(Heroes.read(o1), String(id))
 	var dealt := 0
 	var bonus_n := 0
@@ -9002,7 +9047,7 @@ func _check_heroes_roster_and_forge_tab() -> void:
 	await process_frame
 	gp._tap_hero(String(locked[2]))
 	await process_frame
-	_expect(faces.size() == Heroes.ORDER.size() and int(drawn[a_i]) >= 1 and String(gp.get("_view_id")) == String(locked[2]), "Heroes: a tap on a locked hero redraws the face looked at before (its white edge goes; %d)" % int(drawn[a_i]))
+	_expect(faces.size() == Heroes.list().size() and int(drawn[a_i]) >= 1 and String(gp.get("_view_id")) == String(locked[2]), "Heroes: a tap on a locked hero redraws the face looked at before (its white edge goes; %d)" % int(drawn[a_i]))
 	var focusable: Array = []
 	for b in gp.find_children("*", "BaseButton", true, false):
 		if (b as BaseButton).focus_mode != Control.FOCUS_NONE:
@@ -10088,7 +10133,7 @@ func _check_overnight_heroes() -> void:
 	var faces: Array = gp.get("_roster_faces")
 	var ni := Heroes.ORDER.find("nyx")
 	var oi := Heroes.ORDER.find("ember")
-	if UIKit.CLEAN and faces.size() == Heroes.ORDER.size():
+	if UIKit.CLEAN and faces.size() == Heroes.list().size():
 		var nf: Control = faces[ni]
 		var ef: Control = faces[oi]
 		_expect(nf.get_node_or_null("Dot") != null and ef.get_node_or_null("Dot") == null, "overnight heroes: the red dot on the hero who can join, none on the one who cannot")

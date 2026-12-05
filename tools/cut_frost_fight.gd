@@ -203,6 +203,38 @@ const SETS := {
 			"top_sidearm": ["top_weapon", 0.36, false, [], Rect2i(0, 0, 1024, 1024), Vector2i(510, 725)],   # one on each forearm (two pistols = this one twice)
 		},
 	},
+	# WAVE 1 (2026-12-05): Luna painted these pieces BIGGER than on the whole picture (each fills its own picture), so
+	# every fit is below 1: that piece's size on the whole over its size as delivered (REVIEW-cinder-tusk-fight.md).
+	# Cinder: a black salamander on black, keyed tightly (only the true black of the background goes).
+	"cinder": {
+		"prefix": "cinderfight_", "key": [1.0, 6.0],
+		"pieces": {
+			"body": ["body", 0.47, false],
+			"helmet": ["head", 0.33, false],
+			"flipper": ["arm_l", 0.28, false],
+			"arm": ["arm_r", 0.33, false],
+			"leg_l": ["leg_l", 0.42, false],
+			"leg_r": ["leg_r", 0.42, false],
+			"tail": ["tail", 0.76, false, [], Rect2i(210, 430, 490, 385)],   # the lower hook of the S only: the upper curl would be under his body on the whole
+			"flame": ["flame", 0.38, false, [], Rect2i(400, 255, 225, 510)],
+			"top_heavy": ["top_weapon", 0.26, false],
+		},
+	},
+	# Tusk: the walrus; brown fur keyed harder (a dark line rings fur on the usual key)
+	"tusk": {
+		"prefix": "tuskfight_", "key": [20.0, 60.0], "flame_flip": true,   # his flame came point UP (a candle): turned over, the round end at the nozzle
+		"pieces": {
+			"body": ["body", 0.6, false],
+			"helmet": ["head", 0.45, false],
+			"flipper": ["arm_l", 0.36, false],
+			"arm": ["arm_r", 0.4, false],
+			"leg_l": ["leg_l", 0.37, false],
+			"leg_r": ["leg_r", 0.37, false],
+			"tail": ["flipper", 0.15, false],   # his small tail flipper (the rig's "flipper" is the left arm)
+			"flame": ["flame", 0.38, false, [], Rect2i(395, 265, 235, 495)],
+			"top_sidearm": ["top_weapon", 0.36, false],
+		},
+	},
 }
 
 func _initialize() -> void:
@@ -238,6 +270,8 @@ func _initialize() -> void:
 			var cut := _trim(keyed, 2)
 			if bool(row[2]):
 				cut.flip_x()
+			if p == "flame" and bool(spec.get("flame_flip", false)):
+				cut.flip_y()
 			var s := float(row[1]) * HALF
 			cut.resize(maxi(1, roundi(cut.get_width() * s)), maxi(1, roundi(cut.get_height() * s)), Image.INTERPOLATE_LANCZOS)
 			# a weapon also gets a FULL-SIZE cut for the Weapons screen showcase (gear.gd WeaponShow)
