@@ -107,8 +107,18 @@ Every Recruit rule is unchanged.
   ring is clearly violet-gold.
   - If Rudy wants the Stellar door to feel like a different place, Luna could paint a Stellar variant of the platform (or only its
     dome and ring as a light layer). This is a brief to write, not code.
-- **Home:** the Home beacon still glows by the Recruit counter only. Its red dot does count Stellar beacons held.
-- **The Store link:** it still reads "Recruit Beacons · N", and N counts Stellar beacons too.
+- **Home and the Store link:** fixed in the review below.
+
+## Review (5 Dec 2026, second look)
+Hunted: odds, a Stellar-only hero, crystals spent without asking, Belgium, the two luck counters, Marks, the Week's value,
+old saves, smoke, crowded screens. The rules hold: every table sums to 100, no hero is Stellar-only, the counters never
+touch each other, a Mark an open, every crystal open asks first, Belgium blocks crystal opens (the foot, the "again"
+button and Sources), the Week chest swaps two things both worth 120 crystals. Fixed:
+- **Home's beacon** now hums for the fuller of the two luck counters (beacon_prop.gd), so a Stellar Legendary near shows.
+- **The Store link** reads "Beacons · N" (store.gd): N counts Stellar beacons too.
+- **Smoke:** an old save with no Stellar keys reads clean; Home's hum for the Stellar counter; the Store link's words.
+Left as they are: the page title stays RECRUIT over both doors (it names what you do: recruit heroes). The Week track
+no longer pays an Epic Keycard (one fewer a week): a question for Rudy below.
 
 ## Questions for Rudy
 - **The odds:** 40 / 40 / 16 / 4 with no Common, and a Legendary every 40 Stellar opens. Is that right? (Dials.)

@@ -6949,6 +6949,20 @@ func _check_stellar() -> void:
 		to_st = to_st or String(Dictionary(go.get("meta", {})).get("beacon_door", "")) == "stellar"
 	_expect(Materials.is_material("stellar") and Materials.name_of("stellar") == "Stellar Beacon" and Materials.icon("stellar") != null and Sources.list("stellar").size() >= 3 and to_st, "stellar: a material with its name, its picture and its sources (the crystal line opens the Stellar door)")
 	_expect(ResourceLoader.exists("res://icons/stellar_beacon.png") and Beacons.door_icon("stellar") != Beacons.door_icon("recruit"), "stellar: Luna's Stellar Beacon picture, not the Recruit one")
+	# 9. (review 2026-12-05) an old save (no Stellar keys) reads clean: counter 0, no buys today, Recruit's untouched
+	var old := {"beacon": {"opens": 30, "marks": 4, "day": Progress.today(), "b1": 2}}
+	var ost := Beacons.state(old)
+	_expect(int(ost.sopens) == 0 and int(ost.s1) == 0 and int(ost.s10) == 0 and Beacons.luck_left(old, "stellar") == Beacons.LUCK_EVERY_S and Beacons.luck_left(old) == Beacons.LUCK_EVERY - 30 and Beacons.buys_left(old, 1, "stellar") == Beacons.DAY_S_ONE and Beacons.buys_left(old, 1) == Beacons.DAY_ONE - 2, "stellar: an old save reads clean (no Stellar opens, no Stellar buys; Recruit's kept)")
+	# 10. (review 2026-12-05) Home's beacon hums for the fuller counter (a Stellar one near its Legendary too); the Store
+	# link names both doors' beacons it counts
+	var bp := BeaconProp.new()
+	bp.set_state({"beacon": {"opens": 0, "sopens": Beacons.LUCK_EVERY_S - 2}})
+	var hum_s := bp.hum()
+	bp.set_state({"beacon": {"opens": 0, "sopens": 0}})
+	_expect(hum_s > 0.9 and bp.hum() < 0.1, "stellar: Home's beacon hums when the Stellar luck counter is nearly full (%.2f)" % hum_s)
+	bp.free()
+	var stsrc := FileAccess.get_file_as_string("res://store.gd")
+	_expect(stsrc.contains("\"Beacons  ·  %d  →\" % held") and not stsrc.contains("\"Recruit Beacons  ·  %d"), "stellar: the Store link says Beacons (its count holds Stellar ones too)")
 	DevTools.on = dev0
 
 # THE PLATFORM'S TWO DOORS (beacon_page.gd, the Stellar Beacon): the switch, the foot of each door, the tags inside the
