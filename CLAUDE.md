@@ -25,8 +25,8 @@ reviews are in the REVIEW-*.md files.
 - Built after dev472 and NOT pushed: the overnight fixes; dev473 exported (Desktop\skybound-test-dev473.apk), not
   installed yet (phone unplugged).
 - LUNA RUNS IN RUDY'S CHROME (method in memory luna-direct-use; the `__save(name)` saver). Done: job 9 (all 78 cards),
-  13, 14, 15 (12 Veteran looks), 16 (trophy wall). In progress: job 7 Part E enemy marks (art_src/marks; ink_coat_1
-  left), then job 10 expedition planets, job 11 research tree test picture. Her Muse asks "Allow web access" to read
+  13, 14, 15 (12 Veteran looks), 16 (trophy wall), 7 Part E (art_src/marks), 10 (12 Expedition planets, art_src/planets, 3 layers each,
+  NOT wired into the game yet), 11 (art_src/research, a style reference). Queue empty until Rudy's notes. Her Muse asks "Allow web access" to read
   GitHub: that is Rudy's to approve. Godot headless runs restart adb: install APKs with adb AFTER Godot runs finish.
 - Our own Android plugin (addons/starhold_native, haptics + refresh rate, Motion phase 7) has never run on a phone.
 
