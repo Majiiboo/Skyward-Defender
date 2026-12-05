@@ -207,7 +207,12 @@ func _run() -> void:
 		print("SWIPE OK" if _fails.is_empty() else "SWIPE FAIL (%d)" % _fails.size())
 		quit(0 if _fails.is_empty() else 1)
 		return
-	var subs: int = 4 if BaseTab.sub >= 0 and _sub_cell(3).x >= 0.0 else 3
+	var subs: int = BaseTab.NAMES.size()   # (three since 2026-12-05: Loadout, Buildings, Sets; the Core tab is gone)
+	var shown := 0
+	for st in _base().find_children("*", "TabStrip", true, false):
+		if (st as TabStrip).style == TabStrip.SUB:
+			shown = (st as TabStrip).cells.size()
+	_expect(subs == 3 and shown == subs, "the Base tab shows %d sub-tabs (Loadout, Buildings, %s)" % [shown, String(BaseTab.NAMES[subs - 1])])
 	# 1. a swipe left on Loadout moves to the next SUB-tab (Buildings), not to the Drone tab
 	await _swipe(_body_pt(), Vector2(-200, 4))
 	_expect(_pager().current_tab() == 1 and BaseTab.sub == 1, "swipe left on Loadout -> Buildings")
@@ -225,7 +230,7 @@ func _run() -> void:
 		await _tap(_sub_cell(1))
 		_expect(BaseTab.sub == 1, "tap Buildings (round %d)" % (k + 1))
 		await _swipe(_body_pt(), Vector2(-200, 3))
-		_expect(BaseTab.sub == 2 and _pager().current_tab() == 1, "after tapping Buildings, swipe left -> Themes (round %d)" % (k + 1))
+		_expect(BaseTab.sub == 2 and _pager().current_tab() == 1, "after tapping Buildings, swipe left -> Sets (round %d)" % (k + 1))
 		await _swipe(_body_pt(), Vector2(200, 3))
 		_expect(BaseTab.sub == 1, "swipe right -> Buildings (round %d)" % (k + 1))
 	# 5. tap a building card (its sheet opens), close it, swipe
@@ -239,7 +244,7 @@ func _run() -> void:
 		_up(Vector2(240, 60))
 		await _frames(60)
 		await _swipe(_body_pt(), Vector2(-200, 3))
-		_expect(BaseTab.sub == 2, "a building's sheet opened and closed, then swipe left -> Themes")
+		_expect(BaseTab.sub == 2, "a building's sheet opened and closed, then swipe left -> Sets")
 	# 6. the last sub-tab hands a swipe left on to the top tabs (Drone)
 	await _tap(_sub_cell(subs - 1))
 	await _swipe(_body_pt(), Vector2(-220, 0))
