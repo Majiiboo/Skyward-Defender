@@ -1760,7 +1760,7 @@ func _shop_buy(hid: String, lots: int, body: VBoxContainer) -> void:
 func _history_sheet() -> void:
 	d = Progress.read()
 	var hist := Fair.history(d)
-	var sh := UIKit.sheet(self, {"kicker": "Recruit", "title": "History", "sub": "Your last %d results" % Fair.HISTORY_MAX if hist.size() >= Fair.HISTORY_MAX else ("%d result%s" % [hist.size(), "" if hist.size() == 1 else "s"]), "close": "Close", "accent": Color(0.4, 0.82, 1.0)})
+	var sh := UIKit.sheet(self, {"kicker": "Recruit", "title": "History", "sub": "Your last %d pulls are kept · %d so far" % [Fair.HISTORY_MAX, hist.size()], "close": "Close", "accent": Color(0.4, 0.82, 1.0)})
 	var layer: Control = sh.layer
 	layer.name = "HistorySheet"
 	var body: VBoxContainer = sh.body
