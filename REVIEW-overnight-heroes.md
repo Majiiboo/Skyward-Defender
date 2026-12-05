@@ -29,6 +29,7 @@ Three bugs that reviewers found and checked against the code. All three are fixe
 - Pictures of the Heroes page after each fix (480 x 960): Nyx's face has no dot after he joins; the chip pill shows
   its dot after Gem Magnet is bought.
 
+- Long modes check: MODES OK, 78 of 78.
+
 ## Not checked
-- Not played on a phone. The long modes check was not run (the fight code was not changed; only the save copy the
-  Anomaly fight reads).
+- Not played on a phone, and no Anomaly week was played by hand.
