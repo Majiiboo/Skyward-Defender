@@ -12,11 +12,11 @@ const TITLE := "What's New"
 
 const NOTES := [
 	["Heat", "Beat stage 60, then turn up the Heat on any planet for new rewards."],
-	["One core tap", "Tap the core for your hero's move. The base adds its own."],
+	["Watch the sky", "Target circles drop where you fly, and Scrap fires homing missiles. Keep moving."],
 	["This week", "Ten goals a week in Quests. Fill the track for five chests."],
 	["Recruit", "Tap the beacon on Home: open Recruit Beacons on their own platform."],
 	["Building Sets", "Base > Sets shows each set's bonus. Your Core Pulse is on Loadout."],
-	["Bugs vs robots", "Hive bugs dart and swarm. Scrap robots move in lines and rebuild each other."],
+	["Recommended level", "Each Expedition from 2 on shows the level it was made for."],
 	["Expedition 1", "Land on Quiet Threshold and travel its painted world."],
 	["Patrol", "Collect any time. Fill it at once with Fuel, twice a day."],
 ]
