@@ -25,7 +25,8 @@ They now have a screen of their own, the **Beacon Platform**, reached from a liv
 - The odds drawer (with the wanted hero picker) moved here from the Store unchanged: odds are always one tap away.
 - Back returns where you came from (Home, the Store, or the hero you were looking at).
 
-**3. The reveal** (the settled rules)
+**3. The reveal** (the settled rules; REPLACED the same evening by a cards-only reveal with no hero figure, and the
+tagged OPEN became a small chip: see REVIEW-beacon-cards.md)
 - ONE charge on the disc (light gathers, the ring brightens, about 1 s) and ONE cyan beam for the whole open.
 - The results land as cards, flipping in fast left to right. Open 10: rows of five, the bonus card last on its own row.
 - Common and Uncommon just flip in. Rare: a short flash. Epic: the line pauses, the card comes forward and grows over a

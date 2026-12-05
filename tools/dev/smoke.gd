@@ -7141,6 +7141,7 @@ func _check_beacon_platform() -> void:
 	_expect(pg.is_inside_tree() and pg.find_child("Moment", true, false) != null and Array(Dictionary(pg.get("_last")).joined).is_empty() and not (pg.get("_after") as Control).visible, "Platform: Back on the row with a new hero shows his moment before leaving")
 	pg.queue_free()
 	await process_frame
+	await _check_beacon_cards_only(hs)
 	# 4. the Store keeps a small link, no beacon bay
 	Progress.write(hs)
 	var st: Control = (load("res://store.tscn") as PackedScene).instantiate()
@@ -7184,6 +7185,111 @@ func _check_beacon_platform() -> void:
 	await process_frame
 	DevTools.on = dev0
 	Progress.write(keep)
+
+# THE BEACON REVEAL, CARDS ONLY (Rudy, 5 Dec evening; REVIEW-beacon-cards.md): no hero figure on the platform any more;
+# a Rare's shine sweep stays on the card; the tagged beacon opens from a small chip of its own; and the show played for
+# real (sped up): the Epic rises face down from the disc over a violet beam, turns over in the middle and goes to its
+# place; the Legendary dims the row, comes down face down INSIDE a gold beam, turns over with a burst ring and gold
+# sparks, shows LARGE, then joins the row; everything ends face up on its slot
+func _check_beacon_cards_only(hs: Dictionary) -> void:
+	var src := FileAccess.get_file_as_string("res://beacon_page.gd")
+	_expect(not src.contains("pose.png") and not src.contains("ShaderMaterial") and not src.contains("HeroFeet"), "beacon reveal: no hero pose or silhouette on the platform any more (cards only)")
+	# the shine: on the card while it sweeps, nowhere at its two ends
+	var cr := Rect2(10, 20, 82, 112)
+	var mid_parts: Array = BeaconPage.BCard.shine_band(cr, 0.5, 9.0)
+	var inside := not mid_parts.is_empty()
+	for pp in mid_parts:
+		for p in PackedVector2Array(pp):
+			if not cr.grow(0.5).has_point(p):
+				inside = false
+	_expect(inside and BeaconPage.BCard.shine_band(cr, 0.0, 22.0).is_empty() and BeaconPage.BCard.shine_band(cr, 1.0, 22.0).is_empty(), "beacon reveal: the shine sweep stays on the card and starts and ends off it")
+	# the tagged beacon: a small chip of its own beside the beacons held, not a third OPEN button
+	Progress.write(hs)
+	var pg: Control = (load("res://beacon_page.tscn") as PackedScene).instantiate()
+	pg.size = Vector2(480, 960)
+	root.add_child(pg)
+	await process_frame
+	await process_frame
+	var chip := pg.find_child("Open_beacon_e", true, false) as Button
+	var open1 := pg.find_child("BeaconOpen1", true, false) as Button
+	_expect(chip != null and chip.text.begins_with("Epic Beacon") and chip.text.ends_with("Open") and chip.get_parent().name == "HeldLine" and chip.icon != null, "Platform: the tagged beacon is its own chip beside the beacons held (%s)" % (chip.text if chip != null else "none"))
+	_expect(chip != null and open1 != null and chip.size.x < pg.size.x * 0.6 and chip.size.y < open1.size.y and chip.size.y >= 44.0, "Platform: the chip is small (%s) next to OPEN (%s), still finger-sized" % [str(chip.size) if chip != null else "-", str(open1.size) if open1 != null else "-"])
+	# the show, played (sped up x6): an open-10 with an Epic and a Legendary
+	var ts0 := Engine.time_scale
+	Engine.time_scale = 6.0
+	pg.set("dbg_animate", true)
+	var mo := UIKit.mo()
+	var red0: bool = mo.reduced if mo != null else false
+	if mo != null:
+		mo.reduced = false
+	var res: Dictionary = pg.call("dbg_result", true)
+	pg.set("_last", {"kind": "beacon", "n": 10, "how": "have", "joined": []})
+	pg.call("reveal", res, 10, Progress.read())
+	var seen := {"epic_rise_down": false, "epic_mid_up": false, "violet": false, "leg_dim": false, "leg_down_in_beam": false, "leg_large": false, "burst": false, "sparks": false, "gold": false}
+	var leg: Control = null
+	var epic: Control = null
+	var frames := 0
+	var t_end := Time.get_ticks_msec() + 30000
+	while bool(pg.get("_busy")) and Time.get_ticks_msec() < t_end:
+		await process_frame
+		frames += 1
+		var cards: Array = pg.get("_cards")
+		var sp0: Vector2 = pg.call("_show_pos")
+		var show_y := sp0.y
+		var beam_a: float = pg.get("_beam_a")
+		var bcol: Color = pg.get("_beam_col")
+		for c in cards:
+			var bc := c as Control
+			var cer := String(bc.get("cer"))
+			if cer == "full":
+				leg = bc
+			elif cer == "pop" and epic == null and Heroes.rarity(String(Dictionary(bc.get("item")).get("hero", ""))) == 4:
+				epic = bc
+		if epic != null and int(epic.z_index) > 0:
+			if float(epic.get("flip")) < 0.5 and epic.modulate.a > 0.1 and epic.position.y > show_y + 20.0:
+				seen.epic_rise_down = true
+			if float(epic.get("flip")) >= 0.99 and absf(epic.position.y - show_y) < 2.0 and epic.scale.x > 1.8:
+				seen.epic_mid_up = true
+			if beam_a > 0.5 and bcol.is_equal_approx(BeaconPage.VIOLET):
+				seen.violet = true
+		if leg != null and int(leg.z_index) > 0:
+			var dimmed := true
+			var any := false
+			for c in cards:
+				var bc := c as Control
+				if bc != leg and float(bc.get("flip")) >= 0.99:
+					any = true
+					if bc.modulate.a > 0.5:
+						dimmed = false
+			if any and dimmed:
+				seen.leg_dim = true
+			if beam_a > 0.5 and bcol.is_equal_approx(BeaconPage.GOLD_BEAM):
+				seen.gold = true
+				if float(leg.get("flip")) < 0.5 and leg.modulate.a > 0.1 and leg.position.y < show_y - 10.0:
+					seen.leg_down_in_beam = true
+			if float(leg.get("flip")) >= 0.99 and leg.scale.x >= 2.4:
+				seen.leg_large = true
+			if float(pg.get("_burst_k")) >= 0.0:
+				seen.burst = true
+			if not (pg.get("_sparks") as Array).is_empty():
+				seen.sparks = true
+	Engine.time_scale = ts0
+	if mo != null:
+		mo.reduced = red0
+	var missed: Array = []
+	for k in seen:
+		if not bool(seen[k]):
+			missed.append(k)
+	_expect(not bool(pg.get("_busy")), "beacon show: the open plays to its end (%d frames)" % frames)
+	_expect(missed.is_empty(), "beacon show: Epic rises face down over a violet beam and turns in the middle; Legendary dims the row, comes down face down in a gold beam, turns with a burst and sparks, shows LARGE (missed %s)" % str(missed))
+	var ok_row := true
+	for c in (pg.get("_cards") as Array):
+		var bc := c as Control
+		if float(bc.get("flip")) < 1.0 or bc.modulate.a < 0.99 or not bc.position.is_equal_approx(bc.get("slot")) or int(bc.z_index) != 0 or float(bc.get("shine")) >= 0.0:
+			ok_row = false
+	_expect(ok_row and (pg.get("_after") as Control).visible and (pg.get("_sparks") as Array).is_empty(), "beacon show: every card ends face up on its slot, the sparks gone, Done shows")
+	pg.queue_free()
+	await process_frame
 
 # HERO PROGRESSION, SECOND REVIEW (REVIEW-hero-progression-build.md "Second review", 2026-12-04): each line's first
 # parts drop before they are needed, Long Burst works on an ability that strikes at once, the beacon odds drawer shows
