@@ -803,7 +803,7 @@ func _start_stage() -> void:
 	_cards_seen_k = {}   # the cards this player has picked before (save "cards_seen"): a pick only reads the save for a new one
 	for cid in Array(sv0.get("cards_seen", [])):
 		_cards_seen_k[String(cid)] = true
-	_intro = {}
+	_ann_reset()
 	sparks.clear(); rings.clear(); floaters.clear(); _pops.clear(); _boss_fx.clear()
 	fxs.clear()
 	stat_pilot_dmg = 0.0
@@ -856,6 +856,8 @@ func _start_stage() -> void:
 		_twist = not _mods.is_empty()
 	for m in _mods:
 		_tex["tw_" + String(m)] = Promotion.mod_icon(m)   # the twist icons for the HUD banner, loaded once
+	if not _mods.is_empty():
+		_announce("twists", [])   # the twists' lines under the bar take their turn with the other announcements (after the star box)
 	_bug_speed = Promotion.fx(_mods, "bug_speed")
 	_spit_mult = Promotion.fx(_mods, "spit")
 	shield_max *= Promotion.fx(_mods, "shield")   # (the twists numbers on the hero are applied in _mods_late, once his own are known)
@@ -1106,11 +1108,14 @@ func _start_wave(forced: bool = false) -> void:
 			wave_queue.append(bid)
 	wave_spawn_t = 0.6 if wave_index == _fz_from else 0.12   # the next wave comes straight in (Rudy 2026-12-02: no pause between waves)
 	_vanguard = roundi(wave_queue.size() * VANGUARD * clampf((stage - 30) / 20.0, 0.0, 1.0)) if not (horde or (_is_trial() and bounty == "") or _preview) else 0
+	var wlines: Array = []   # the WAVE banner and the wave's kind are one announcement, two lines (_announce)
 	if not _preview and wave_index == _fz_from:   # only the first: later waves flow on with no banner (Rudy 2026-12-02)
-		_float_text(Vector2(FIELD_W * 0.5, 160), "WAVE %d" % (wave_index + 1), Color(0.75, 0.97, 1.0), true)
+		wlines.append([Vector2(FIELD_W * 0.5, 160), "WAVE %d" % (wave_index + 1), Color(0.75, 0.97, 1.0)])
 	if not wk.is_empty():
-		_float_text(Vector2(FIELD_W * 0.5, 190), "%s  ·  %s" % [String(wk.name), String(wk.text)], wk.col, true)
+		wlines.append([Vector2(FIELD_W * 0.5, 190), "%s  ·  %s" % [String(wk.name), String(wk.text)], wk.col])
 		Sfx.play("boss", 1.3)
+	if not wlines.is_empty():
+		_announce("wave", wlines)
 
 func _spawn(id: String, at: Vector2 = Vector2.INF) -> void:
 	var e := _make_enemy(id, at if at != Vector2.INF else Vector2(rng.randf_range(40.0, FIELD_W - 40.0), 60.0))
@@ -1188,21 +1193,21 @@ func _meet(id: String) -> void:
 	_write_save({"seen_enemies": _seen})
 	if run_mode or boss_rush or horde:   # a mode that meets enemies out of campaign order: counted as seen (the Collection), no card over the fight
 		return
-	_intro = {"id": id, "t": 0.0}
+	_ann_intro({"id": id, "t": 0.0})   # (it waits its turn if a banner, another card or a boss entrance has the screen)
 
 # The first time ever a variant shows up: the same small info card as a new enemy (Rudy, dev209:
-# what it does, no "kill it first"; players work out the strategy). Waits if a card is up.
+# what it does, no "kill it first"; players work out the strategy). Waits its turn behind a card that is up (_announce).
 func _meet_variant(v: String, bug: String) -> void:
 	if _preview:
 		return
 	var key := "v_" + v
-	if _seen.has(key) or not _intro.is_empty():
+	if _seen.has(key):
 		return
 	_seen.append(key)
 	_write_save({"seen_enemies": _seen})
 	if run_mode or boss_rush or horde:
 		return
-	_intro = {"id": bug, "t": 0.0, "variant": v}
+	_ann_intro({"id": bug, "t": 0.0, "variant": v})
 
 func _make_enemy(id: String, pos: Vector2, plain: bool = false) -> Dictionary:
 	var def: Dictionary = StageData.ENEMIES[id]
@@ -1317,6 +1322,7 @@ func _process(delta: float) -> void:
 		_intro.t += delta
 		if _intro.t > 4.0:
 			_intro = {}
+	_ann_tick(delta)   # the fight's announcements take turns
 	inv_t = maxf(inv_t - delta, 0.0)
 	_od_t = maxf(_od_t - delta, 0.0)   # Overdrive (card) runs down
 	_boss_flash = maxf(_boss_flash - delta * 2.5, 0.0)
@@ -1741,7 +1747,7 @@ func _dbg_ways(which: String) -> void:
 				wave_queue.push_front("probe")
 			wave_queue.append("gunner")
 			_spawn_formation()
-	_intro = {}   # no new-enemy card over the picture
+	_ann_reset()   # no new-enemy card over the picture
 
 # ENEMY STYLES captures (step 5 of ENEMY-VARIETY-PLAN.md; tools/dev/styles_capture.gd SC_WHICH=<which>): each new move
 # staged in the sky so a run of pictures shows it. The bugs are made tough (they are not shot down mid-move).
@@ -1816,7 +1822,7 @@ func _dbg_styles(which: String) -> void:
 			for i in 3:
 				var l: Dictionary = tough.call("lancet", Vector2(130.0 + 110.0 * i, FIELD_H * 0.24 - 8.0))
 				l["lock_y"] = 0.24
-	_intro = {}
+	_ann_reset()
 
 func _draw_ways() -> void:   # on the light layer
 	for l in _way_lines:
@@ -2902,7 +2908,7 @@ func _dbg_brains(which: String) -> void:
 			b["plate"] = 100.0
 			b["plate_max"] = 100.0
 			soldier_pos.x = 240.0
-	_intro = {}   # no new-enemy card over the picture
+	_ann_reset()   # no new-enemy card over the picture
 
 func _spawn_formation(half: float = 0.0) -> void:   # half: -1 = the left half of the sky, 1 = the right, 0 = anywhere
 	if _heat_room(1) <= 0:   # HEAT: a full sky (a tick's second formation after the first filled it): this one waits
@@ -3100,7 +3106,7 @@ func _update_outro(delta: float) -> void:
 	soldier_pos.y -= (80.0 + 900.0 * k * k) * delta   # slow lift-off, then a rush upward
 	if k < 0.05:
 		_burst(soldier_pos + Vector2(0, 30), 24.0, Color(0.55, 0.85, 1.0), 14)
-		_float_text(Vector2(FIELD_W * 0.5, FIELD_H * 0.35), "STAGE CLEAR", Color(0.75, 0.97, 1.0), true)
+		_announce("clear", [[Vector2(FIELD_W * 0.5, FIELD_H * 0.35), "STAGE CLEAR", Color(0.75, 0.97, 1.0)]])   # (clears the queue, shows at once, once)
 	if soldier_pos.y < -90.0 or k > 2.2:
 		_outro_t = -1.0
 		_outro_lift = -1.0
@@ -5104,6 +5110,150 @@ func _draw_boss_fx() -> void:
 func _float_text(p: Vector2, text: String, col: Color, big: bool = false) -> void:
 	floaters.append({"pos": p + Vector2(rng.randf_range(-6, 6), 0), "text": text, "life": 1.1 if big else (2.2 if text.length() > 8 else 0.9), "col": col, "big": big})
 
+# ---- THE FIGHT'S ANNOUNCEMENTS TAKE TURNS (Luna's review of dev476, 2026-12-05; REVIEW-fight-top.md)
+# The "RUNNER!" banner ran over the NEW ENEMY card and neither could be read. Every screen-wide announcement now
+# goes through _announce: one at a time, the NEW ENEMY / NEW VARIANT card first when two want the screen, the rest
+# waiting in a short queue in order of urgency (ANN_ORDER). A waiting one that no longer matters is dropped (its
+# runner is gone, its circle has struck, its crate is broken, its wave is over, or it waited ANN_WAIT); a once-ever
+# lesson is only marked as taught when it is SHOWN, so a dropped one comes back with the next runner or circle.
+# The screen is busy while a banner shows, the card shows, a boss makes her entrance or a mini-boss her stripe, the
+# ability lesson runs, the first fight's DRAG TO FLY tip or the stage's star box is up (a WAVE banner sits with those
+# two: it was made to). The fight's twists (their lines under the bar) are one too: they ran under the NEW ENEMY card
+# in the capture of stage 12. STAGE CLEAR clears everything and shows at once. Little pops on a bug, the hero or the base
+# (a crit, POISONED, SHIELD +12, EMERGENCY SHIELD) stay where they happen: they are not announcements.
+const ANN_WAIT := 6.0       # seconds a banner may wait before it no longer matters
+const ANN_MAX := 4          # banners waiting at most (NEW ENEMY cards are never dropped for room)
+const ANN_LIFE := 1.1       # a banner's time on screen (a big floater's life)
+const ANN_ORDER := {"clear": 0, "intro": 1, "hazard": 2, "runner": 3, "supply": 4, "wave": 5, "twists": 6}
+const TWIST_LIFE := 5.0     # the fight's twists (a trial's or today's pair: their lines under the bar) on screen
+const TWIST_WAIT := 20.0    # ...and how long they may wait their turn (they matter the whole fight)
+var _ann_q: Array = []      # waiting: {kind, lines: [[pos, text, col], ...], at, seen, wave, data}
+var _ann_hold := 0.0        # seconds left on the banner showing now
+var _ann_now := ""          # the kind of the banner showing now
+
+func _announce(kind: String, lines: Array, seen: String = "", data: Dictionary = {}) -> void:
+	if _preview:
+		return
+	var item := {"kind": kind, "lines": lines, "at": time_alive, "seen": seen, "wave": wave_index, "data": data}
+	if kind == "clear":   # the fight is won: nothing else matters now
+		if _ann_now == "clear" and _ann_hold > 0.0:
+			return   # (it was asked for on each of the outro's first frames: three stacked)
+		_ann_q.clear()
+		_intro = {}
+		_ann_show(item)
+		return
+	if kind != "intro":
+		for q in _ann_q:
+			if String(q.kind) == kind:   # one of a kind waits: the newer replaces it
+				_ann_q.erase(q)
+				break
+	if _ann_q.is_empty() and not _ann_busy(kind):
+		_ann_show(item)
+		return
+	_ann_q.append(item)
+	_ann_q.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		var oa: int = int(ANN_ORDER.get(String(a.kind), 9))
+		var ob: int = int(ANN_ORDER.get(String(b.kind), 9))
+		return oa < ob if oa != ob else float(a.at) < float(b.at))
+	while _ann_q.size() > ANN_MAX and String(_ann_q.back().kind) != "intro":
+		_ann_q.pop_back()
+
+# a NEW ENEMY / NEW VARIANT card ({id, t[, variant]}) takes its turn
+func _ann_intro(card: Dictionary) -> void:
+	_announce("intro", [], "", card)
+
+func _ann_show(item: Dictionary) -> void:
+	var seen: String = String(item.seen)
+	if seen != "" and not _seen.has(seen):
+		_seen.append(seen)   # a once-ever lesson counts as taught once it is on screen
+		_write_save({"seen_enemies": _seen})
+	if String(item.kind) == "intro":
+		_intro = (item.data as Dictionary).duplicate()
+		_intro.t = 0.0
+		return
+	if String(item.kind) == "twists":   # drawn by _draw_hud while it holds the screen
+		_ann_hold = TWIST_LIFE
+		_ann_now = "twists"
+		return
+	for ln in item.lines:
+		_float_text(ln[0], String(ln[1]), ln[2], true)
+	_ann_hold = ANN_LIFE
+	_ann_now = String(item.kind)
+
+func _ann_waiting(kind: String) -> bool:
+	for q in _ann_q:
+		if String(q.kind) == kind:
+			return true
+	return false
+
+func _ann_busy(kind: String) -> bool:
+	if kind == "clear":
+		return false
+	if picking or paused or _ann_hold > 0.0 or not _intro.is_empty():
+		return true
+	if _lesson == 2 or _lesson == 3:
+		return true
+	for e in enemies:
+		if e.has("enter") or (e.has("intro") and float(e.get("t", 0.0)) < BOSS_INTRO_T):
+			return true   # a boss's entrance or a mini-boss's stripe has the screen
+	if kind != "wave" and (_move_tip > 1.0 or _objectives_up()):
+		return true
+	return false
+
+# the stage's star box (_draw_objectives_banner) is on screen
+func _objectives_up() -> bool:
+	return time_alive <= 4.6 and not (stage_cleared or game_over or horde or boss_rush) and _move_tip <= 0.0
+
+func _ann_stale(q: Dictionary) -> bool:
+	var kind: String = String(q.kind)
+	if kind == "intro":
+		return false
+	if kind == "twists":
+		return time_alive - float(q.at) > TWIST_WAIT
+	if time_alive - float(q.at) > ANN_WAIT:
+		return true
+	match kind:
+		"runner":
+			if not _lanes.is_empty():
+				return false
+			for e in enemies:
+				if e.has("runner"):
+					return false
+			return true
+		"hazard":
+			return _strikes.is_empty()
+		"supply":
+			for e in enemies:
+				if e.type == "crate":
+					return false
+			return true
+		"wave":
+			return int(q.wave) != wave_index
+	return false
+
+func _ann_tick(delta: float) -> void:
+	_ann_hold = maxf(_ann_hold - delta, 0.0)
+	if _ann_hold <= 0.0:
+		_ann_now = ""
+	if _ann_q.is_empty():
+		return
+	if _outro_t >= 0.0 or stage_cleared or game_over:
+		_ann_q.clear()
+		return
+	var keep: Array = []
+	for q in _ann_q:
+		if not _ann_stale(q):
+			keep.append(q)
+	_ann_q = keep
+	if not _ann_q.is_empty() and not _ann_busy(String(_ann_q[0].kind)):
+		_ann_show(_ann_q.pop_front())
+
+func _ann_reset() -> void:
+	_intro = {}
+	_ann_q.clear()
+	_ann_hold = 0.0
+	_ann_now = ""
+
 # Damage numbers (Rudy, dev172): a crit shows at once, big and gold; everything else on a bug
 # adds up for a quarter second and shows as one small number, coloured by the element: orange
 # when the hero is strong here, grey when the planet resists him.
@@ -7021,6 +7171,7 @@ func _draw_zaps() -> void:
 # rewards on glass tiles, what unlocked, then Next stage / Play again / Hub.
 func _show_end(won: bool) -> void:
 	floaters.clear()   # (a "WAVE 1" or a last hit number stayed frozen behind the end card: overnight UI review 2026-12-05)
+	_ann_q.clear()
 	queue_redraw()
 	for c in _end_panel.get_children():
 		c.queue_free()
@@ -7525,6 +7676,23 @@ func _loot_rows(src: Control) -> Control:
 		row.add_child(t)
 	return box
 
+# THE PLANET AT THE TOP OF THE CAMPAIGN SKY (Backdrop.draw_crown): only in a Campaign fight (an Expedition, a trial,
+# Horde, Boss Rush and the Try window keep their own sky). Its lowest point sits just under the top bar's shade (the
+# first capture with it AT the shade's end showed nothing: the shade hid it), still above the highest the hero can fly
+# (_drag_by: y 110) and above the card row where it reaches the sides. Its rim glows faintly in the planet's colour.
+const CROWN_RIM := HUD_H + 30.0
+var _crown: Texture2D = null
+var _crown_for := "-"
+
+func _crown_tex() -> Texture2D:
+	if _is_trial() or horde or _preview:
+		return null
+	var key: String = String(StageData.sector(_cstage()).get("bg", ""))
+	if key != _crown_for:   # looked up once a planet, not every frame
+		_crown_for = key
+		_crown = Backdrop.crown(key) if key != "" else null
+	return _crown
+
 # ------------------------------------------------------------------ drawing
 
 func _draw() -> void:
@@ -7536,6 +7704,7 @@ func _draw() -> void:
 	else:
 		Backdrop.draw_sky_palette(self, fsize, _stars, time_alive, sec.sky_top, sec.sky_bot, sec.glow, soldier_pos.x / FIELD_W - 0.5)
 		Backdrop.draw_horizon(self, fsize, BASE_Y, elite, _city, time_alive, sec.rim)
+	Backdrop.draw_crown(self, _crown_tex(), FIELD_W, CROWN_RIM, String(sec.get("bg", "")))   # a Campaign fight: the enemies' planet at the top of the sky, behind everything (REVIEW-fight-top.md)
 	Backdrop.draw_base_shade(self, Vector2(FIELD_W * 0.5, BASE_Y), DOME_RX, DOME_RY)
 	Backdrop.draw_force_field(self, Vector2(FIELD_W * 0.5, BASE_Y), DOME_RX, DOME_RY, clampf(shield / shield_max, 0.0, 1.0), clampf(hull / hull_max, 0.0, 1.0), time_alive, elite, hit_t, _p2.get("dome_shell"), _theme_col)   # a whole theme fielded: the shield in its colour (Base.THEMES)
 	_mx.draw_crack(self, Vector2(FIELD_W * 0.5, BASE_Y), DOME_RX, DOME_RY, clampf(shield / shield_max, 0.0, 1.0), hit_t)   # the shell cracks as the shield goes
@@ -8457,8 +8626,8 @@ func _draw_hud() -> void:
 		_hc.draw_style_box(UIKit.pill(hcol.lerp(Color.WHITE, 0.7 * _hp_flash), 6, Vector2.ZERO), Rect2(bar.position, Vector2(maxf(bar.size.x * hk, 12.0), bar.size.y)))
 	_hc.draw_string(title_font, Vector2(bar.position.x, y2 - 1.0), "%d / %d" % [ceili(pilot_hp), roundi(pilot_hp_max)], HORIZONTAL_ALIGNMENT_CENTER, int(bar.size.x), 10, Color.WHITE)
 	# a trial's advantages and disadvantages, announced under the bar for the first seconds
-	if not _mods.is_empty() and time_alive > 3.5 and time_alive < 11.0 and not picking:   # after the objectives box has gone
-		var ma: float = clampf(11.0 - time_alive, 0.0, 1.0) * clampf((time_alive - 3.5) * 2.0, 0.0, 1.0)
+	if not _mods.is_empty() and _ann_now == "twists" and _ann_hold > 0.0 and not picking:   # its turn among the announcements (_announce: after the star box, never under a NEW ENEMY card)
+		var ma: float = clampf(_ann_hold, 0.0, 1.0) * clampf((TWIST_LIFE - _ann_hold) * 2.0, 0.0, 1.0)
 		var my := HUD_H + 64.0
 		for e in enemies:   # a boss on the field at the start (Boss Rush): the lines go under her bar
 			if _is_boss(e):
@@ -9227,10 +9396,8 @@ func _update_runners(delta: float) -> void:
 			continue   # the wave is over: no straggler holds it open
 		_lanes.append({"x": rng.randf_range(50.0, FIELD_W - 50.0), "t": RUNNER_WARN * _warn_mult})
 		Sfx.play("lane")
-		if not _seen.has("runner"):   # the first one ever: say what the lane means
-			_seen.append("runner")
-			_write_save({"seen_enemies": _seen})
-			_float_text(Vector2(FIELD_W * 0.5, 128.0), "RUNNER! Catch it in its lane", Color(1.0, 0.85, 0.4), true)
+		if not _seen.has("runner"):   # the first one ever: say what the lane means (taught once SHOWN: _announce)
+			_announce("runner", [[Vector2(FIELD_W * 0.5, 128.0), "RUNNER! Catch it in its lane", Color(1.0, 0.85, 0.4)]], "runner")
 	var keep: Array = []
 	for l in _lanes:
 		l.t = float(l.t) - delta
@@ -10661,10 +10828,8 @@ func _update_strikes(delta: float) -> void:
 		var p := Vector2(clampf(soldier_pos.x + rng.randf_range(-70.0, 70.0), 50.0, FIELD_W - 50.0), clampf(soldier_pos.y + rng.randf_range(-40.0, 20.0), 140.0, BASE_Y - 60.0))
 		_strikes.append({"pos": p, "t": STRIKE_WARN * _warn_mult})
 		Sfx.play("warn")
-		if not _seen.has("hazard_%d" % area):   # the first one on this planet: say what the circle means
-			_seen.append("hazard_%d" % area)
-			_write_save({"seen_enemies": _seen})
-			_float_text(Vector2(FIELD_W * 0.5, FIELD_H * 0.3), "%s! Leave the circle" % String(hz.name), Color(hz.col).lerp(Color.WHITE, 0.3), true)
+		if not _seen.has("hazard_%d" % area):   # the first one on this planet: say what the circle means (taught once SHOWN: _announce)
+			_announce("hazard", [[Vector2(FIELD_W * 0.5, FIELD_H * 0.3), "%s! Leave the circle" % String(hz.name), Color(hz.col).lerp(Color.WHITE, 0.3)]], "hazard_%d" % area)
 	var keep: Array = []
 	for s in _strikes:
 		s.t = float(s.t) - delta
@@ -10748,7 +10913,7 @@ func _update_supply(delta: float) -> void:
 			e.erase("variant")
 			e.shield_hp = 0.0
 			enemies.append(e)
-			_float_text(Vector2(FIELD_W * 0.5, FIELD_H * 0.26), "SUPPLY DROP!", Color(0.4, 0.95, 0.7), true)
+			_announce("supply", [[Vector2(FIELD_W * 0.5, FIELD_H * 0.26), "SUPPLY DROP!", Color(0.4, 0.95, 0.7)]])
 			Sfx.play("card_open")
 	if _supply_pending and not picking:
 		_supply_pending = false
@@ -13184,7 +13349,7 @@ func _dbg_thorn(what: String = "spines") -> void:   # capture hook: CAP_CALL="_d
 	e.hp = e.hp_max * 1000.0
 	e.hp_max = e.hp
 	e.atk_t = 99.0
-	_intro = {}
+	_ann_reset()
 	soldier_pos = Vector2(FIELD_W * 0.5 - 40.0, BASE_Y - 200.0)
 	time_alive = maxf(time_alive, 6.0)   # (the stage-start star card is gone)
 	match what:
@@ -13938,8 +14103,7 @@ func _boss_enter_step(e: Dictionary, delta: float) -> void:
 		_boss_bar_hp = e.hp
 		e.erase("landed")   # (the landing played at the bottom of the settle, above)
 		if e.has("card"):
-			_intro = e.card
-			_intro.t = 0.0
+			_ann_intro(e.card)
 			e.erase("card")
 
 # how much bigger than usual she is drawn: larger than life coming in, a shudder going down

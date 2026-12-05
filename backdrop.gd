@@ -317,6 +317,34 @@ static func draw_sky_layers(c: CanvasItem, size: Vector2, bottom_y: float, key: 
 	c.draw_texture_rect(planet, prect, false, col)
 	if glow != null:
 		c.draw_texture_rect(glow, prect, false, Color(1, 1, 1, alpha * (0.55 + 0.35 * (0.5 + 0.5 * sin(t * 0.8)))))
+# THE PLANET AT THE TOP OF THE CAMPAIGN SKY (Rudy's idea, settled with Luna 5 Dec 2026; REVIEW-fight-top.md): the lower
+# edge of the enemies' home planet, a dark crescent at the very top the bugs come down from. One picture a planet
+# (skies/crown_<planet>.webp, cut from Luna's Expedition bodies by tools/cut_planet_crowns.gd, darkened and softened
+# there), drawn still: no work a frame beyond the one picture. Luna's guard: a backdrop only. The fight draws it right
+# after the sky, so every bug, shot and boss is drawn over it, and its lowest point (rim_y) stays inside the top bar's
+# shade, above the card row and the playfield; the top bar's shade then darkens it further.
+const CROWN_R := 440.0   # the planet's radius on the 480-wide screen (tools/cut_planet_crowns.gd: keep them equal)
+const CROWN_H := 160.0   # the picture's height: from its lowest point up past the top of the screen and the notch
+
+static func crown(key: String) -> Texture2D:
+	return _sky("crown_%s.webp" % planet_of(key))
+
+# the faint atmosphere along its rim, in the colour of Luna's planet (code glow only; her picture is not changed)
+const CROWN_GLOW := {"hive": Color(0.45, 1.0, 0.45), "scrap": Color(1.0, 0.62, 0.3), "magma": Color(1.0, 0.42, 0.18),
+	"crystal": Color(0.6, 0.9, 1.0), "plasma": Color(0.72, 0.5, 1.0), "sentinel": Color(1.0, 0.82, 0.4)}
+const CROWN_GLOW_A := 0.45
+
+static func draw_crown(c: CanvasItem, tex: Texture2D, width: float, rim_y: float, key: String = "") -> void:
+	if tex == null:
+		return
+	var x0: float = (width - 480.0) * 0.5
+	c.draw_texture_rect(tex, Rect2(x0, rim_y - CROWN_H, 480.0, CROWN_H), false)
+	var gc: Color = CROWN_GLOW.get(planet_of(key), Color(0.7, 0.85, 1.0))
+	var centre := Vector2(x0 + 240.0, rim_y - CROWN_R)
+	var a0: float = atan2(sqrt(CROWN_R * CROWN_R - 240.0 * 240.0), 240.0)   # where the rim leaves the screen's sides
+	c.draw_arc(centre, CROWN_R + 1.5, a0, PI - a0, 48, Color(gc, CROWN_GLOW_A * 0.35), 5.0)   # (no AA: it stays one batch)
+	c.draw_arc(centre, CROWN_R - 0.5, a0, PI - a0, 48, Color(gc, CROWN_GLOW_A), 1.5)
+
 static func draw_world(c: CanvasItem, size: Vector2, bottom_y: float, key: String, stars: Array, t: float, shift: float = 0.0, alpha: float = 1.0, calm: bool = false) -> void:
 	if has_sky_layers(key):   # Luna's layered sky when it exists (Home round 2)
 		draw_sky_layers(c, size, bottom_y, key, t, shift, alpha, calm)
