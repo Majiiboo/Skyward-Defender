@@ -166,6 +166,12 @@ func _initialize() -> void:
 	# ---- PHONE NOTES 5 DEC #12 (Modes > Campaign card) ----
 	await _check_pn5_campaign_card()
 	# ---- end PHONE NOTES 5 DEC #12 ----
+	# ---- PHONE NOTE 7 (PHONE-NOTES-2026-12-05.md): the Base's LEVEL UP = the hero page's ----
+	await _check_pn7_base_level_btn()
+	# ---- end PHONE NOTE 7 ----
+	# ---- PHONE NOTE 7 FIX: only the coin is tinted on the gold LEVEL UP ----
+	_check_pn7_part_colours()
+	# ---- end PHONE NOTE 7 FIX ----
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
 
@@ -9407,3 +9413,99 @@ func _check_pn5_campaign_card() -> void:
 		await process_frame
 	Progress.write(keep)
 	DevTools.on = was_dev
+
+# ==== PHONE NOTE 7, 2026-12-05 (PHONE-NOTES-2026-12-05.md): the Base's LEVEL UP = the hero page's ====
+# "Base > building: the gold LEVEL UP bar grows and shrinks; its font is smaller and not aligned. Match the hero page."
+# The pod card's and the building sheet's LEVEL UP come from the hero page's own builder (gear.gd _level_cost_box):
+# the same height, the word in the same title font and size, the price on the same one centred line; nothing breathes.
+func _pn7_shape(b: Button) -> Dictionary:
+	if b == null:
+		return {}
+	var box := b.get_node_or_null("LevelCost") as HBoxContainer
+	if box == null:
+		return {}
+	var labels: Array = []
+	for c in box.get_children():
+		if c is Label:
+			labels.append(c)
+	var t: Label = labels[0]
+	return {"h": b.custom_minimum_size.y, "fill": b.size_flags_horizontal == Control.SIZE_EXPAND_FILL, "align": int(box.alignment),
+		"word_px": t.get_theme_font_size("font_size"), "word_font": t.get_theme_font("font") == UIKit.title_font(),
+		"price_px": (labels[1] as Label).get_theme_font_size("font_size") if labels.size() > 1 else 0}
+
+func _check_pn7_base_level_btn() -> void:
+	var keep := Progress.read()
+	var s := {"hints_on": false, "stage_unlocked": 30, "selected_stage": 25, "coins": 50000, "crystals": 0, "pilot_xp": 0,
+		"parts": {"alloy": 60, "cell": 12}, "hero": {"selected": "rook", "owned": ["rook"], "levels": {"rook": 3}, "tiers": {"rook": 1}},
+		"base": {"slots": ["shield_gen", "", "", ""], "levels": {"shield_gen": 1}}}
+	Progress.write(s)
+	var gp: Control = load("res://gear.tscn").instantiate()
+	root.add_child(gp)
+	await process_frame
+	await process_frame
+	var hb: Button = gp.get("_level_btn")
+	var hbox: HBoxContainer = gp.get("_level_box")
+	_expect(hbox != null and hbox.visible, "note 7: the hero page shows LEVEL UP with its price inside the gold button")
+	var hero := _pn7_shape(hb)
+	gp.call("_dbg_base", "pod", "0")
+	await process_frame
+	await process_frame
+	var bt: Node = gp.get("_base_tab")
+	var pod_btn: Button = null
+	for n in bt.find_children("*", "Button", true, false):
+		if (n as Button).get_node_or_null("LevelCost") != null:
+			pod_btn = n
+	var pod := _pn7_shape(pod_btn)
+	_expect(not hero.is_empty() and not pod.is_empty() and hero.h == pod.h and hero.fill == pod.fill and hero.align == pod.align and hero.word_px == pod.word_px and bool(pod.word_font) and hero.price_px == pod.price_px,
+		"note 7: the pod card's LEVEL UP has the hero page's size, title font, price line and centring (hero %s, pod %s)" % [str(hero), str(pod)])
+	# the building sheet's LEVEL UP too
+	bt.call("building_sheet", "shield_gen")
+	await process_frame
+	var sheet_btn: Button = null
+	for n in gp.find_children("*", "Button", true, false):
+		if n != pod_btn and n != hb and (n as Button).get_node_or_null("LevelCost") != null:
+			sheet_btn = n
+	var sh := _pn7_shape(sheet_btn)
+	_expect(not sh.is_empty() and not hero.is_empty() and sh.h == hero.h and sh.word_px == hero.word_px and sh.price_px == hero.price_px and sh.align == hero.align,
+		"note 7: the building sheet's LEVEL UP matches the hero page's (%s)" % str(sh))
+	# nothing breathes (headless never starts the tween, so the source says it): the hero page's button stands still too
+	var src := FileAccess.get_file_as_string("res://base_tab.gd")
+	_expect(not src.contains("UIKit.breathe(up") and not src.contains("UIKit.breathe(pick") and not src.contains("_cost_btn(\"LEVEL UP\""),
+		"note 7: the Base's LEVEL UP and CHOOSE A BUILDING do not breathe, and no LEVEL UP uses the old two-line cost button")
+	# a late building's four costs fit on the one line: the price steps down, the word does not
+	var late: HBoxContainer = gp.call("_level_cost_box", "LEVEL UP", 24600, {"alloy": 110, "cell": 8, "core": 1})
+	var lw: Label = late.get_child(0)
+	_expect(lw.get_theme_font_size("font_size") == 20 and late.get_combined_minimum_size().x < 400.0,
+		"note 7: LEVEL UP with coins + three parts keeps the word at 20 and fits the card (%.0f px)" % late.get_combined_minimum_size().x)
+	late.free()
+	gp.queue_free()
+	await process_frame
+	Progress.write(keep)
+	print("note 7: checked")
+# ==== END PHONE NOTE 7 ====
+
+# ==== PHONE NOTE 7 FIX: only the coin is tinted on the gold LEVEL UP ====
+# The shared LEVEL UP once tinted every picture in its price coin-amber, so Alloy read as a second coin and the Cell
+# as olive. Only the coin takes the dark amber (and gets its colours back when the button is off); parts keep theirs.
+func _check_pn7_part_colours() -> void:
+	var gp: Control = load("res://gear.gd").new()
+	var late: HBoxContainer = gp.call("_level_cost_box", "LEVEL UP", 24600, {"alloy": 110, "cell": 8})
+	var coin_tint := false
+	var parts_plain := true
+	var n_parts := 0
+	var i := 0
+	for c in late.get_children():
+		if c is TextureRect:
+			if i == 0:
+				coin_tint = (c as TextureRect).modulate == UIKit.COIN_ON_GOLD and c.has_meta("on_gold")
+			else:
+				n_parts += 1
+				if (c as TextureRect).modulate != Color.WHITE or c.has_meta("on_gold"):
+					parts_plain = false
+			i += 1
+	_expect(coin_tint, "note 7 fix: the coin on the gold LEVEL UP is tinted dark amber (it vanishes otherwise)")
+	_expect(n_parts == 2 and parts_plain, "note 7 fix: Alloy and Cell on the gold LEVEL UP keep their own colours (%d parts)" % n_parts)
+	late.free()
+	gp.free()
+	print("note 7 fix: checked")
+# ==== END PHONE NOTE 7 FIX ====

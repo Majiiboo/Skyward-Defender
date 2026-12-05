@@ -224,11 +224,10 @@ func _pod_card(data: Dictionary, b: Dictionary, from_lv: int) -> PanelContainer:
 	var id := String(b.slots[slot])
 	if id == "":
 		v.add_child(UIKit.title("Pod %d is empty" % (slot + 1), 22, UIKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER))
-		var pick := UIKit.gold_button("CHOOSE A BUILDING", 17)
+		var pick := UIKit.gold_button("CHOOSE A BUILDING", 20)   # the same gold bar as LEVEL UP (gear.gd LEVEL_BTN_PX / _H), standing still
 		pick.custom_minimum_size = Vector2(0, 56)
 		pick.pressed.connect(func(): _picker(slot))
 		v.add_child(pick)
-		UIKit.breathe(pick, 1.02)
 		return p
 	var def: Dictionary = Base.BUILDINGS[id]
 	var lv := Base.level(b, id)
@@ -267,13 +266,11 @@ func _pod_card(data: Dictionary, b: Dictionary, from_lv: int) -> PanelContainer:
 		mx.add_child(TabKit.live_chip(Base.pic(id), "%s · MAX" % Base.evo_name(id)))
 		v.add_child(mx)
 	else:
-		var up: Button = host._cost_btn("LEVEL UP", Base.level_cost(lv), Base.level_parts(lv), "", true, 17)
+		var up: Button = host._level_up_btn("LEVEL UP", Base.level_cost(lv), Base.level_parts(lv))   # the hero page's LEVEL UP (phone note 7)
 		up.disabled = why != ""
 		up.pressed.connect(func(): _level_up(id))
 		Sources.tap_needs(up, Base.level_parts(lv), Base.level_cost(lv))   # short of a part: a tap on the dark button says where to find it
-		v.add_child(up)
-		if why == "":
-			UIKit.breathe(up, 1.02)
+		v.add_child(up)   # (no breathing: the hero page's LEVEL UP stands still; the bar growing and shrinking read as a glitch)
 	var act := HBoxContainer.new()
 	act.add_theme_constant_override("separation", 8)
 	var ch := UIKit.teal_button("Change", 14)
@@ -843,7 +840,7 @@ func _fill_building(r: Dictionary, id: String, from_lv: int) -> void:
 		if not can:
 			foot.add_child(UIKit.locked_chip_row("Stage %d" % int(def.from)))
 		else:
-			var bb: Button = host._cost_btn("BUILD", Base.build_cost(id), {}, "", true, 18)
+			var bb: Button = host._level_up_btn("BUILD", Base.build_cost(id), {})
 			bb.disabled = _coins() < Base.build_cost(id) and not DevTools.on
 			bb.pressed.connect(func():
 				if _build(id):
@@ -852,7 +849,7 @@ func _fill_building(r: Dictionary, id: String, from_lv: int) -> void:
 			foot.add_child(bb)
 	else:
 		if lv < Base.MAX_LEVEL:
-			var up: Button = host._cost_btn("LEVEL UP", Base.level_cost(lv), Base.level_parts(lv), "", true, 17)
+			var up: Button = host._level_up_btn("LEVEL UP", Base.level_cost(lv), Base.level_parts(lv))   # the hero page's LEVEL UP (phone note 7)
 			up.disabled = Base.why_not_level(data, b, id) != ""
 			up.pressed.connect(func():
 				var was := Base.level(Base.read(_data()), id)

@@ -507,33 +507,15 @@ func _build() -> void:
 		_stars_l.add_theme_font_size_override("font_size", 11)
 		_stars_l.add_theme_color_override("font_color", UIKit.SOFT)
 		_level_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		_level_btn.custom_minimum_size = Vector2(0, 56)
-		_level_btn.add_theme_font_size_override("font_size", 20)
+		_level_btn.custom_minimum_size = Vector2(0, LEVEL_BTN_H)
+		_level_btn.add_theme_font_size_override("font_size", LEVEL_BTN_PX)
 		# the price rides inside the button, as on the LEVEL UP sheet: LEVEL UP, the coin, the number, centred
-		# together (the page's button said only LEVEL UP: the price waited behind it)
-		_level_box = HBoxContainer.new()
-		_level_box.name = "LevelCost"
-		_level_box.set_anchors_preset(Control.PRESET_FULL_RECT)
-		_level_box.alignment = BoxContainer.ALIGNMENT_CENTER
-		_level_box.add_theme_constant_override("separation", 8)
-		_level_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_level_box.add_child(UIKit.title("LEVEL UP", 20, UIKit.GOLD_INK))
-		var lsp := Control.new()
-		lsp.custom_minimum_size = Vector2(6, 0)
-		lsp.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_level_box.add_child(lsp)
-		var lcoin := TextureRect.new()
-		lcoin.texture = UIKit.ic("ic_coin", "ui_coin")
-		lcoin.custom_minimum_size = Vector2(24, 24)
-		lcoin.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		lcoin.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		lcoin.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_level_box.add_child(lcoin)
-		_level_cost = UIKit.title("", 20, UIKit.GOLD_INK)
-		_level_box.add_child(_level_cost)
+		# together (the page's button said only LEVEL UP: the price waited behind it). The same builder makes the
+		# Base's LEVEL UP (_level_cost_box below).
+		_level_box = _level_cost_box("LEVEL UP", 0, {})
+		_level_cost = _level_box.get_meta("cost")
 		_level_box.visible = false
 		_level_btn.add_child(_level_box)
-		UIKit.on_gold(_level_box)   # (the gold coin vanished on the gold button)
 		_evolve_btn.custom_minimum_size = Vector2(96, 56)
 		_evolve_btn.visible = false   # ASCEND lives in the LEVEL UP sheet
 		srow.visible = false          # ... and so do the shards and the next perk
@@ -4529,6 +4511,73 @@ func _mat_icon(k: String) -> Texture2D:
 	if k == "coins":
 		return UIKit.ic("ic_coin", "ui_coin")
 	return Materials.icon(k) if Materials.is_material(k) else Parts.icon(k)
+
+# THE LEVEL UP BUTTON (phone note 7, 2026-12-05: "the gold LEVEL UP bar grows and shrinks; its font is smaller and
+# not aligned. Match the hero page."). The hero page's gold LEVEL UP is the one look for a level-up on a page:
+# full width, LEVEL_BTN_H tall, the word in Oxanium LEVEL_BTN_PX with the price beside it on ONE line (the coin and
+# the number, then any parts), all centred together; it does not breathe. The Base's pod card and building sheet
+# use it too (they had a 62 px two-line button with an 11 px price under the word, breathing).
+const LEVEL_BTN_H := 56
+const LEVEL_BTN_PX := 20
+
+# the inside of that button: title, then the coin and its number, then each part and its number. Meta "cost" =
+# the coin's number (the hero page sets it on refresh). With more than one part the price steps down a little so a
+# late building's four costs still fit the line; the word keeps its size.
+func _level_cost_box(title_text: String, coin_cost: int, needs: Dictionary) -> HBoxContainer:
+	var box := HBoxContainer.new()
+	box.name = "LevelCost"
+	box.set_anchors_preset(Control.PRESET_FULL_RECT)
+	box.alignment = BoxContainer.ALIGNMENT_CENTER
+	box.add_theme_constant_override("separation", 8)
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(UIKit.title(title_text, LEVEL_BTN_PX, UIKit.GOLD_INK))
+	var items: Array = [["coins", coin_cost]]
+	for k in needs:
+		items.append([String(k), int(needs[k])])
+	var px: int = LEVEL_BTN_PX if items.size() <= 2 else (17 if items.size() == 3 else 15)
+	var have := Parts.read(_read()) if not needs.is_empty() else {}
+	for it in items:
+		var k := String(it[0])
+		var n := int(it[1])
+		var sp := Control.new()   # a little air before each price, so "270" and the next picture do not run together
+		sp.custom_minimum_size = Vector2(6, 0)
+		sp.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		box.add_child(sp)
+		var ic := TextureRect.new()
+		ic.texture = _mat_icon(k)
+		ic.custom_minimum_size = Vector2(px + 4, px + 4)
+		ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		if k == "coins":   # only the gold coin vanishes on the gold button: it alone is tinted (UIKit._ink gives it back its
+			ic.modulate = UIKit.COIN_ON_GOLD   # colours when the button is off); parts keep theirs (Alloy silver, Cell cyan)
+			ic.set_meta("on_gold", true)
+		box.add_child(ic)
+		var l := UIKit.title((UIKit.num(n) if n > 0 else "") if k == "coins" else str(n), px, UIKit.GOLD_INK)
+		var short: bool = (coins < n and not DevTools.on) if k == "coins" else int(have.get(k, 0)) < n
+		if short and n > 0:
+			l.set_meta("short", true)
+		box.add_child(l)
+		if k == "coins":
+			box.set_meta("cost", l)
+	return box
+
+# the whole gold button (the Base's LEVEL UP and BUILD). Disabled, it turns dark like every kit button (UIKit._ink
+# turns the ink pale and gives the pictures their own colours back); what is short reads red on it.
+func _level_up_btn(title_text: String, coin_cost: int, needs: Dictionary) -> Button:
+	var b := UIKit.gold_button("", LEVEL_BTN_PX)
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.custom_minimum_size = Vector2(0, LEVEL_BTN_H)
+	var box := _level_cost_box(title_text, coin_cost, needs)
+	b.add_child(box)
+	b.draw.connect(func():
+		if bool(b.get_meta("short_red", false)) == b.disabled:
+			return
+		b.set_meta("short_red", b.disabled)
+		for c in box.get_children():
+			if c is Label and c.has_meta("short"):
+				(c as Label).add_theme_color_override("font_color", SHORT if b.disabled else UIKit.GOLD_INK))
+	return b
 
 # a button with a title and, under it, what it costs as small pictures with numbers
 func _cost_btn(title_text: String, coin_cost: int, needs: Dictionary, note: String, gold: bool, size_px: int = 15) -> Button:
