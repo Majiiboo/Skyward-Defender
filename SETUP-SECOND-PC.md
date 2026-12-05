@@ -44,3 +44,13 @@ Then, on the phone, allow USB debugging for the desktop too (the phone asks once
   (the luna-refs branch).
 - **Nothing is lost if one computer is off**, as long as Claude pushed at the end of the last session there.
 - The laptop keeps working exactly as now.
+
+## 4. Shared memory through OneDrive (set up 5 Dec 2026)
+
+Claude's memory now lives in OneDrive: `OneDrive\Claude memory\Starhold`. On the laptop, Claude's memory folder is a
+link (a Windows "junction") to it, so whatever Claude remembers on one computer is there on the other.
+On the desktop (signed in to the SAME OneDrive account), Claude makes the same link once:
+- wait until `C:\Users\The Daghers\OneDrive\Claude memory\Starhold` has synced (about 49 files),
+- then link the desktop's project memory folder (under `C:\Users\The Daghers\.claude\projects\...\memory`) to it,
+  instead of copying the memory folder from "For the desktop PC".
+After switching computers, give OneDrive a minute to sync before starting.
