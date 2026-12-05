@@ -54,7 +54,7 @@ static func note_claim(d: Dictionary) -> void:
 static func missing_heroes(d: Dictionary) -> Array:
 	var h := Heroes.read(d)
 	var missing: Array = []
-	for id in Heroes.ROSTER:
+	for id in Heroes.pool():   # (released heroes only: a new hero waits for his art, Heroes.released)
 		if not (id == Heroes.DEFAULT or h.owned.has(id)):
 			missing.append(id)
 	return missing
@@ -74,7 +74,7 @@ static func options(d: Dictionary, mark: int) -> Array:
 			return out
 		var h := Heroes.read(d)
 		var later: Array = []
-		for id in Heroes.ORDER:   # heroes you do not own first, then your own (their shards go to his stars)
+		for id in Heroes.pool():   # heroes you do not own first, then your own (their shards go to his stars)
 			var sid := String(id)
 			if Heroes.rarity(sid) >= HERO_TOP_RARITY or Heroes.gift_locked(d, sid):
 				continue

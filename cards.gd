@@ -128,6 +128,13 @@ const CARDS := {
 		"desc": "Wisps fly off to hunt enemies"},
 	"blaze_fury":   {"name": "Fury",          "family": "pilot", "rarity": "uncommon", "max": 5, "hero": "blaze", "pic": "res://gear/solar_weapon_t1.png",
 		"desc": "Close-up enemies take more damage"},
+	# wave 1 (2026-12-05): one each, built up the same way (battle.gd "WAVE 1")
+	"cinder_salvo": {"name": "Salvo",        "family": "pilot", "rarity": "uncommon", "max": 5, "hero": "cinder", "pic": "res://gear/solar_weapon_t1.png",
+		"desc": "Extra bombs for other enemies"},
+	"tusk_brr":     {"name": "Snow Tusks",   "family": "pilot", "rarity": "uncommon", "max": 5, "hero": "tusk", "pic": "res://gear/frost_weapon_t1.png",
+		"desc": "Close hits chill and hurt more"},
+	"prism_split":  {"name": "Split Beam",   "family": "pilot", "rarity": "uncommon", "max": 5, "hero": "prism", "pic": "res://gear/ion_weapon_t1.png",
+		"desc": "More light from every split"},
 	# (Nova Burst left the cards on 2026-12-02, Rudy: it is a Core Pulse power now, with a long recharge)
 }
 
@@ -163,6 +170,7 @@ const TYPE := {
 	"point_blank": "off", "far_reach": "off", "burst_fire": "off", "piercing_rounds": "off", "chain_spark": "off", "frost_rounds": "off", "split_shot": "off", "seeker": "off", "drone_barrage": "off", "overdrive": "off", "ricochet": "off", "shrapnel": "off",
 	"rook_twin": "off", "sparks_weld": "off", "frost_freeze": "off", "hollow_phase": "off", "nyx_mark": "off", "ember_burn": "off",
 	"orbit_sight": "off", "gizmo_scrap": "off", "tundra_paw": "off", "inkwell_stain": "off", "mirage_wisp": "off", "blaze_fury": "off",
+	"cinder_salvo": "off", "tusk_brr": "off", "prism_split": "off",
 	"aegis": "def", "field_medic": "def", "reinforced_hull": "def", "shield_recharge": "def", "reflective_barrier": "def", "field_repairs": "def", "low_orbit_care": "def", "spiked_hull": "def", "coolant_vent": "def",
 	"core_overload": "def", "second_wind": "def", "mirror_shell": "def",
 }
@@ -281,6 +289,9 @@ const LEVELS := {
 	"inkwell_stain": ["Hits coat enemies: +8% damage taken", "Coated enemies take +16%", "Coated enemies slowed at least 15%", "Coated enemies take +24%", "Coated enemies take +34%"],
 	"mirage_wisp": ["Every 5th shot looses a seeking wisp", "Every 4th shot", "Wisps hit 25% harder", "Every 3rd shot", "Wisps hit 50% harder"],
 	"blaze_fury": ["Close enemies take +10% damage", "Close enemies take +20%", "Close hits knock enemies back", "Close enemies take +30%", "Close enemies take +45%"],
+	"cinder_salvo": ["Every 5th shot lobs a second bomb", "Every 4th shot", "Second bombs set enemies burning", "Every 3rd shot", "Second bombs hit as hard"],
+	"tusk_brr": ["Close hits slow enemies 15%", "Close hits slow 25%", "Slowed close enemies take +15%", "Close hits slow 35%", "Close hits slow 45%; +25% damage"],
+	"prism_split": ["Splits hit 20% harder", "Every hit splits into one more", "Splits fly on through an enemy", "Splits hit 40% harder", "Every hit splits into two more"],
 }
 
 # EVOLUTIONS (Rudy 2026-11-17; the table keeps its old name FUSIONS because the fight, the HUD row and the
@@ -325,6 +336,10 @@ const FUSIONS := {
 	"sig_inkwell": {"name": "Deep Ink",     "parts": ["inkwell_stain", "aegis"], "rarity": "fusion", "max": 1, "desc": "A ring of ink around you", "stats": ["Coated enemies burst when they die", "Coated enemies cannot shoot (not bosses)"]},
 	"sig_mirage": {"name": "Fox Lights",    "parts": ["mirage_wisp", "seeker"], "rarity": "fusion", "max": 1, "desc": "A ring of fox fire around you", "stats": ["A fox-fire twin fires at 60%", "The ring sends wisps at enemies", "Each wisp jumps to a second enemy"]},
 	"sig_blaze":  {"name": "Corona",        "parts": ["blaze_fury", "point_blank"], "rarity": "fusion", "max": 1, "desc": "A blazing ring of pride", "stats": ["Every 15 kills: a free Roar", "+5% damage per enemy in the ring (up to +25%)", "Close hits set enemies alight"]},
+	# wave 1 (2026-12-05; battle.gd SIGP_CINDER / SIGP_TUSK / SIGP_PRISM)
+	"sig_cinder": {"name": "Bombardment",   "parts": ["cinder_salvo", "shrapnel"], "rarity": "fusion", "max": 1, "desc": "A ring of smouldering fire", "stats": ["A big firebomb on the thickest crowd every 6 s", "The ring sets enemies smouldering", "Second bombs hit full strength"]},
+	"sig_tusk":   {"name": "Iceberg",       "parts": ["tusk_brr", "reinforced_hull"], "rarity": "fusion", "max": 1, "desc": "A ring of hard cold", "stats": ["A free small barge every 8 s", "The ring shoves enemies back", "Close hits freeze now and then"]},
+	"sig_prism":  {"name": "Spectrum",      "parts": ["prism_split", "split_shot"], "rarity": "fusion", "max": 1, "desc": "A ring of broken light", "stats": ["Every 5th shot splits into five", "The ring dazzles enemies inside", "Splits fly on through an enemy"]},
 }
 
 # AN OFFENSIVE CARD READS DIFFERENTLY PER WEAPON (agreed with Rudy 2026-11-13). Keyed by the shot

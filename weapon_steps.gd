@@ -65,6 +65,14 @@ const STEPS_BY_HERO := {
 		{"form": 3},
 		{"name": "Broad blades", "text": "Wider blades that are harder to slip past", "fx": {"stream_wide": 1.3}},
 	]},
+	# Prism (wave 1): his "main" is a quick beam that splits, not a stream: no nozzle, no spray
+	"prism": {"main": [
+		{"name": "Long barrel", "text": "Reaches 10% further", "fx": {"range_x": 1.1}},
+		{"form": 2},
+		{"name": "Keen facets", "text": "Crits hit 20% harder", "fx": {"crit_dmg": 0.2}},
+		{"form": 3},
+		{"name": "Clear crystal", "text": "Crit chance +3%", "fx": {"crit": 0.03}},
+	]},
 }
 
 # the five steps before the capstone, for this class and hero key
@@ -153,6 +161,10 @@ const CAPSTONE := {
 		"main": {"name": "Furnace", "text": "The haze hits harder still up close", "fx": {"haze_add": 0.4}},
 		"heavy": {"name": "High noon", "text": "The sun scorches a path a third wider", "fx": {"sun_r_add": 0.33}},
 	},
+	# WAVE 1 (2026-12-05): one class each (Arsenal.SETS)
+	"cinder": {"heavy": {"name": "Cluster", "text": "Each bomb throws three bomblets where it lands", "fx": {"bomblets": 3}}},
+	"tusk": {"sidearm": {"name": "Cold kick", "text": "A charged slug freezes its enemy for a moment", "fx": {"slug_freeze": 0.8}}},
+	"prism": {"main": {"name": "Prismatic", "text": "A split that strikes splits once more", "fx": {"refract_deep": 1}}},
 }
 const PEAK := {"name": "Peak", "text": "Attack +12%", "fx": {"atk": 0.12}}   # an element with no capstone yet
 
@@ -255,6 +267,22 @@ const FORMS_BY_ELEMENT := {
 			{"name": "Bigger sun", "text": "Scorches a wider path", "mods": {"sun_r": 80.0}},
 			{"name": "Noon", "text": "The sun burns hotter the longer it flies", "mods": {"sun_r": 80.0, "sun_grow": true}}],
 	},
+	# WAVE 1 (2026-12-05)
+	"cinder": {
+		"heavy": [
+			{"name": "Wide blast", "text": "The blast reaches a fifth further", "mods": {"splash": 66.0}},
+			{"name": "Sticky fire", "text": "Every 3rd bomb leaves burning ground", "mods": {"splash": 66.0, "fire_every": 3}}],
+	},
+	"tusk": {
+		"sidearm": [
+			{"name": "Big kick", "text": "A charged slug shoves its enemy twice as far", "mods": {"charge_shove": 56.0}},
+			{"name": "Double tap", "text": "Every other volley fires a second slug", "mods": {"charge_shove": 56.0, "extra_every": 2}}],
+	},
+	"prism": {
+		"main": [
+			{"name": "Sharp facets", "text": "Splits hit harder", "mods": {"refract_dmg": 0.5}},
+			{"name": "Third ray", "text": "The beam splits into three", "mods": {"refract_dmg": 0.5, "refract": 3}}],
+	},
 }
 
 # {name, text, mods} of shape `f` (2 or 3) of a weapon item for a hero's element
@@ -288,6 +316,9 @@ static var BUILD_UP := {
 	"gizmo": {"heavy": {"ramp_hit": 0.06, "ramp_max": 16, "ramp_hold": 1.6}},     # the gear: +6% a hit, up to +96% (about 8 s; 6% x 24 was too much, 5% x 16 left him the slowest but Tundra)
 	"void": {"heavy": {"ramp_hit": 0.04, "ramp_max": 16, "ramp_hold": 1.6}},      # Hollow's shell: +4% a hit, up to +64% (about 8 s; he already won the most of the four)
 	"mirage": {"sidearm": {"ramp_hit": 0.03, "ramp_max": 20, "ramp_hold": 1.0}},  # Mirage's wisps: +3% a hit, up to +60% (about 4 s; stage 60 boss 237-266 s against about 140)
+	# wave 1 (2026-12-05; not measured yet): the two whose trick does little on one big target, like the four above
+	"cinder": {"heavy": {"ramp_hit": 0.04, "ramp_max": 16, "ramp_hold": 1.6}},    # the bomb: as Hollow's shell (its blast is for crowds)
+	"prism": {"main": {"ramp_hit": 0.03, "ramp_max": 20, "ramp_hold": 1.0}},     # the beam: splits find nothing round a lone boss
 }
 
 # what battle lays over the weapon's row for its shape (weapon kind `wk`, e.g. "frost_rifle")
@@ -337,7 +368,8 @@ static func bonus(cls: String, element: String, lv: int, with_cap: bool = true) 
 		"ramp_max_add": 0, "charged_spark": 0, "spark_add": 0, "arc_dmg": 0.0, "hit_heal": 0.0, "kill_heal": 0.0, "pull_x": 0.0, "exec": 0.0, "mark_slow": 0.0, "blast_mark": 0.0,
 		# the second six (keyed by the hero)
 		"trick_all": 0, "focus_add": 0, "charge_coin": 0, "rico_add": 0, "coin_x": 0.0, "shrap_add": 0, "pin_add": 0.0, "ring_add": 0, "puddle_add": 0.0,
-		"coat_add": 0.0, "pool_add": 0.0, "charged_wisps": 0, "ghost_add": 0.0, "wisp_add": 0, "claw_add": 0, "haze_add": 0.0, "sun_r_add": 0.0, "sure_every": 0}
+		"coat_add": 0.0, "pool_add": 0.0, "charged_wisps": 0, "ghost_add": 0.0, "wisp_add": 0, "claw_add": 0, "haze_add": 0.0, "sun_r_add": 0.0, "sure_every": 0,
+		"bomblets": 0, "slug_freeze": 0.0, "refract_deep": 0}   # (wave 1)
 	if not STEPS.has(cls):
 		return out
 	for i in count(lv):

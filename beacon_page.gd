@@ -1549,7 +1549,7 @@ class BCard extends Control:
 # still at ("pop_hold", "leg_descend", "leg_flip", "leg_card" ...; "" = run to the finished row)
 func dbg_result(legend: bool) -> Dictionary:
 	var by_r := {}
-	for id in Heroes.ORDER:
+	for id in Heroes.pool():
 		var r := Heroes.rarity(String(id))
 		if not by_r.has(r):
 			by_r[r] = []
@@ -1565,7 +1565,7 @@ func dbg_result(legend: bool) -> Dictionary:
 				hid = String(id)
 				break
 		if hid == "":   # (that rarity used up: any hero left below Epic)
-			for id in Heroes.ORDER:
+			for id in Heroes.pool():
 				if not used.has(String(id)) and Heroes.rarity(String(id)) < 4:
 					hid = String(id)
 					break

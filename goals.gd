@@ -53,7 +53,7 @@ static func next(save: Dictionary, keep_spot: bool = false) -> Dictionary:
 	var here := mini(su, StageData.MAX_STAGE)
 	var pname := String(StageData.AREAS[StageData.area_index(here)].name)
 	var duty_pw := _punch(h, id, here)
-	for oid in Heroes.ORDER:
+	for oid in Heroes.pool():
 		if oid == id or not Heroes.owned(h, oid) or Heroes.element_mult(Heroes.element_of(oid), here) <= 1.0:
 			continue
 		var oname := String(Heroes.ROSTER[oid].name)
@@ -95,7 +95,7 @@ static func next(save: Dictionary, keep_spot: bool = false) -> Dictionary:
 	# MORE HEROES unlock with their shards (Heroes.UNLOCK_SHARDS) on the Heroes page: named when a hero's
 	# shards are all in, once the first boss has given the second
 	if su > Heroes.GIFT_STAGE:
-		for hid in Heroes.ORDER:
+		for hid in Heroes.pool():
 			if not Heroes.owned(h, hid) and Heroes.can_afford(save, hid):
 				return {"text": "A new hero can join: %s" % String(Heroes.ROSTER[hid].name), "go": ["NavGear", "gear_page", 0]}
 	if Promotion.daily_open(save) and not Promotion.daily_done(save):

@@ -62,7 +62,7 @@ static func entries(save: Dictionary, cat: String, with_tex: bool = true) -> Arr
 				out.append({"id": id, "name": String(def.get("name", String(id).capitalize())), "tex": enemy_tex(id) if with_tex else null, "have": seen.has(id)})
 		"heroes":
 			var h := Heroes.read(save)
-			for id in Heroes.ORDER:
+			for id in Heroes.pool():
 				out.append({"id": id, "name": String(Heroes.ROSTER[id].name), "tex": hero_tex(String(id)) if with_tex else null, "have": Heroes.owned(h, String(id))})
 		"turrets":
 			# the buildings of the base since 2026-11-10 (the turrets are gone; the key keeps its old name for saves)

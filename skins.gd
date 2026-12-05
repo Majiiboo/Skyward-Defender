@@ -294,7 +294,7 @@ static func buy(save: Dictionary, id: String, key: String) -> String:
 # every look the Store sells right now: [{hero, key, name, price, dir}]
 static func store_items(save: Dictionary) -> Array:
 	var out: Array = []
-	for hid in Heroes.ORDER:
+	for hid in Heroes.pool():
 		var id := String(hid)
 		if not Heroes.unlocked(save, id):
 			continue   # (a look for a hero he does not have could not be worn)

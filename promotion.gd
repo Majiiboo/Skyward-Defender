@@ -156,7 +156,7 @@ static func etrial_steps(save: Dictionary, el: String) -> int:
 
 # the hero that carries this element (the first in the roster order)
 static func etrial_hero(el: String) -> String:
-	for id in Heroes.ORDER:
+	for id in Heroes.pool():
 		if Heroes.element_of(id) == el:
 			return id
 	return Heroes.DEFAULT
@@ -167,7 +167,7 @@ static func etrial_owned_hero(save: Dictionary, el: String) -> String:
 	var on := Heroes.selected(h)
 	if Heroes.element_of(on) == el:
 		return on
-	for id in Heroes.ORDER:
+	for id in Heroes.pool():
 		if Heroes.element_of(id) == el and Heroes.owned(h, id):
 			return id
 	return ""

@@ -26,6 +26,7 @@ const CODE_COAT := 8    # an enemy newly coated in ink
 const CODE_FAR := 9     # a kill by his shot, far from him
 const CODE_CLOSE := 10  # a kill by his shot, close to him
 const CODE_WISP := 11   # a kill by one of his wisps (his own bolts)
+const CODE_SPLIT := 12  # his beam splits where it strikes (Prism, wave 1: battle.gd _hk_refract)
 const FAR_PX := 360.0     # (Long Shot's full-crit range)
 const CLOSE_PX := 280.0   # (Point Blank's outer edge; 210 px gave Blaze 1 in 100 kills on stage 5)
 
@@ -45,6 +46,10 @@ const MINE := {
 	"inkwell": ["coated", CODE_COAT,  700,  3000],
 	"mirage":  ["wisps",  CODE_WISP,  600,  2500],
 	"blaze":   ["close",  CODE_CLOSE, 60,   800],
+	# wave 1 (2026-12-05): goals set by likeness, NOT measured yet (REVIEW-new-heroes-wave1.md)
+	"cinder":  ["blast",  CODE_BLAST, 2000, 8000],   # (like Hollow's shell)
+	"tusk":    ["close",  CODE_CLOSE, 150,  1200],   # (his reach is short: more of his kills are close than Blaze's)
+	"prism":   ["splits", CODE_SPLIT, 1500, 6000],   # (about one split a hit, like Sparks' arcs)
 }
 
 # a "mine" step takes the hero's own kind; "tier" picks its goal in MINE (2 = step 5, 3 = step 9)
@@ -122,6 +127,8 @@ static func text(kind: String, goal: int) -> String:
 			return "Kill %s with wisps" % n
 		"close":
 			return "Kill %s up close" % n
+		"splits":
+			return "Split %s beams" % n
 	return kind
 
 # the picture of a kind (pictures already in the game)
@@ -165,6 +172,8 @@ static func pic(kind: String) -> Texture2D:
 			return UIKit.ic("role_swarm", "ic_rank")
 		"close":
 			return UIKit.ic("role_striker", "ic_rank")
+		"splits":
+			return UIKit.ic("chip_split", "el_energy")
 	return UIKit.ic("ic_rank")
 
 static func _all(save: Dictionary) -> Dictionary:
@@ -210,12 +219,12 @@ static func step(save: Dictionary, hero: String) -> int:
 	return clampi(int(_of(save, hero).get("step", 0)), 0, STEPS.size())
 
 static func owned(save: Dictionary, hero: String) -> bool:
-	return Heroes.ROSTER.has(hero) and Heroes.owned(Heroes.read(save), hero)
+	return Heroes.released(hero) and Heroes.owned(Heroes.read(save), hero)   # (a new hero not released yet has no ladder: Heroes.released)
 
 # After a fight: what the hero on duty did. run = {kills, won, ability, boss (bool), maxed, evolve, held (bool), mine (his own kind)}
 static func add(save: Dictionary, hero: String, run: Dictionary) -> void:
-	if not Heroes.ROSTER.has(hero):
-		return
+	if not Heroes.released(hero):
+		return   # (a dev-mode fight with a new hero not released yet leaves no tally in the save)
 	_migrate(save)
 	var all := _all(save).duplicate()
 	var h := _of(save, hero).duplicate()
@@ -274,7 +283,7 @@ static func claimable(save: Dictionary, hero: String) -> bool:
 # heroes with a step ready to take
 static func ready_count(save: Dictionary) -> int:
 	var n := 0
-	for hid in Heroes.ORDER:
+	for hid in Heroes.pool():
 		if claimable(save, String(hid)):
 			n += 1
 	return n

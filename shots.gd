@@ -137,6 +137,16 @@ const HERO := {
 		"words": {"pellet": "Homing wisps", "ball": "Weaving wisps", "stream": "Curving flame", "boulder": "Splitting wisp"}},
 	"blaze": {"kind": "claw", "stream_fx": "haze", "look": "cone", "trick": ["Scorch", "A short, wide fan of flame-claws from each forearm; every 3rd claw sets its enemy alight and shoves it back"],
 		"words": {"pellet": "Wide claws", "ball": "Short flame cones", "stream": "Cone of heat", "boulder": "Slow sun"}},
+	# WAVE 1 (2026-12-05): one class each; the other shapes' words are there for the cards that change a shape
+	#   "bomb"  = Cinder's lobbed firebombs (battle.gd _hk_lob: they arc over the front line, touch nothing on the way)
+	#   "slug"  = Tusk's blunt ice slugs (short reach, a kick up close)
+	#   "facet" = Prism's crystal beam (it splits where it strikes: battle.gd "refract")
+	"cinder": {"kind": "bomb", "stream_fx": "burn", "look": "", "trick": ["Sparks", "Twin embers; every 3rd sets its enemy alight"],
+		"words": {"pellet": "Embers", "ball": "Little bombs", "stream": "Fire spray", "boulder": "Lobbed firebombs"}},
+	"tusk": {"kind": "slug", "stream_fx": "slow", "look": "", "trick": ["Cold slug", "Twin slugs; every 3rd chills"],
+		"words": {"pellet": "Ice slugs", "ball": "Snow slugs", "stream": "Cold spray", "boulder": "Ice block"}},
+	"prism": {"kind": "facet", "stream_fx": "ramp", "look": "", "shapes": {"main": "pellet"}, "trick": ["Split", "Twin beams; every 3rd splits"],
+		"words": {"pellet": "Splitting beams", "ball": "Twin beams", "stream": "Crystal beam", "boulder": "Crystal orb"}},
 }
 
 static func is_hero(key: String) -> bool:
@@ -181,6 +191,9 @@ const HERO_STYLE := {
 		"twin": ["", "", "Short, wide", "3rd: Scorch"],
 		"main": ["Heat haze", "A short cone of heat, far stronger up close", "Very short", "Close = strong"],
 		"heavy": ["Small sun", "Flies slowly and scorches everything it passes", "Slow", "Scorches a path"]},
+	"cinder": {"heavy": ["Firebomb", "Lobbed over the front line; it bursts where it lands", "Arcs over", "Blast"]},
+	"tusk": {"sidearm": ["Ice slug", "A blunt slug, short reach; up close it hits far harder. Every 5th shoves its enemy back", "Short range", "Close = strong"]},
+	"prism": {"main": ["Refraction", "A quick beam that splits into two where it strikes", "Fast", "Splits"]},
 }
 
 # {style, text} of a class for a hero key ({} for an element: the page uses the class's own line)
@@ -508,6 +521,48 @@ static func _draw_hero_kind(c: CanvasItem, sh: String, k: String, core: Color, g
 					var a2 := clampf(1.0 - age * 2.4, 0.0, 1.0)
 					c.draw_arc(Vector2(-9.0 * g, 0), 9.0 * g, -0.7, 0.7, 8, Color(glow, 0.55 * a2), 2.6, true)
 					c.draw_arc(Vector2(-9.0 * g + 3.0, sin(t * 30.0 + seed) * 1.5), 9.0 * g, -0.45, 0.45, 8, Color(core, 0.5 * a2), 1.2, true)
+			return true
+		# WAVE 1 STAND-INS (2026-12-05), until Luna paints their shots (fx/shots/<hero>_<piece>.png replaces each)
+		"bomb":   # Cinder: a round firebomb with a hot band and a spitting fuse; small embers for the other shapes
+			match sh:
+				"boulder":
+					var R := 10.5 * big
+					var sp := t * 5.0 + seed
+					c.draw_circle(Vector2.ZERO, R * 1.9, Color(glow, 0.14))
+					c.draw_circle(Vector2.ZERO, R, Color(glow.lerp(Color(0.35, 0.12, 0.05), 0.45), 0.95))
+					c.draw_arc(Vector2.ZERO, R * 0.72, sp, sp + PI * 1.3, 14, Color(glow, 0.9), 2.2 * big, true)
+					c.draw_circle(Vector2(R * 0.3, -R * 0.3), R * 0.28, Color(core, 0.8))
+					var fz := Vector2(-R * 0.9, -R * 0.6)
+					c.draw_line(Vector2(-R * 0.6, -R * 0.4), fz, Color(core, 0.8), 1.4)
+					c.draw_circle(fz, (2.4 + 1.2 * sin(t * 40.0 + seed)) * big, core)
+				_:
+					var r := (4.6 if sh == "pellet" else 5.4) * big
+					c.draw_circle(Vector2.ZERO, r * 1.8, Color(glow, 0.18))
+					c.draw_colored_polygon(PackedVector2Array([Vector2(r * 0.4, -r * 0.8), Vector2(-r * 2.4, sin(t * 20.0 + seed) * r * 0.4), Vector2(r * 0.4, r * 0.8)]), Color(glow, 0.6))
+					c.draw_circle(Vector2.ZERO, r, Color(glow.lerp(core, 0.4), 0.95))
+					c.draw_circle(Vector2.ZERO, r * 0.5, core)
+			return true
+		"slug":   # Tusk: a blunt, fat ice slug with a frosty wake
+			var L := (17.0 if sh == "pellet" else 13.0) * big
+			var W := (6.4 if sh == "pellet" else 7.0) * big
+			c.draw_line(Vector2(-L * 1.9, 0), Vector2(-L * 0.4, 0), Color(glow, 0.3), W * 0.9)
+			c.draw_circle(Vector2.ZERO, W * 1.6, Color(glow, 0.16))
+			c.draw_colored_polygon(PackedVector2Array([Vector2(L * 0.45, -W * 0.55), Vector2(L * 0.62, 0), Vector2(L * 0.45, W * 0.55), Vector2(-L * 0.5, W * 0.62), Vector2(-L * 0.5, -W * 0.62)]), Color(glow.lerp(core, 0.35), 0.92))
+			c.draw_line(Vector2(-L * 0.35, -W * 0.2), Vector2(L * 0.4, -W * 0.2), Color(core, 0.95), 1.6 * big)
+			for i in 3:
+				var fa := seed * 1.7 + i * 2.1 + t * 6.0
+				c.draw_circle(Vector2(-L * (0.9 + 0.45 * i), sin(fa) * W * 0.7), 1.3 * big, Color(core, 0.7 - 0.2 * i))
+			return true
+		"facet":  # Prism: a hard white beam with a cut-crystal head and a faint rainbow fringe
+			var L := (24.0 if sh == "pellet" else 18.0) * big
+			var W := 3.0 * big
+			var hue := fposmod(t * 0.6 + seed * 0.13, 1.0)
+			var fringe := Color.from_hsv(hue, 0.55, 1.0)
+			c.draw_line(Vector2(-L * 1.4, -W * 0.6), Vector2(L * 0.2, -W * 0.6), Color(fringe, 0.35), W * 0.8)
+			c.draw_line(Vector2(-L * 1.4, W * 0.6), Vector2(L * 0.2, W * 0.6), Color(Color.from_hsv(fposmod(hue + 0.33, 1.0), 0.55, 1.0), 0.35), W * 0.8)
+			c.draw_line(Vector2(-L * 1.0, 0), Vector2(L * 0.4, 0), Color(glow, 0.6), W * 1.4)
+			c.draw_line(Vector2(-L * 0.6, 0), Vector2(L * 0.4, 0), core, W * 0.5)
+			c.draw_colored_polygon(PackedVector2Array([Vector2(L * 0.75, 0), Vector2(L * 0.38, -W * 1.3), Vector2(L * 0.2, 0), Vector2(L * 0.38, W * 1.3)]), Color(core, 0.95))
 			return true
 	return false
 

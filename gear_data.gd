@@ -524,6 +524,9 @@ const HERO_WEAPON := {
 	"inkwell": {"name": "Ink Sprayer", "text": "A tank of ink and a nozzle. What it coats is slowed and hurt more."},
 	"mirage": {"name": "Foxfire Pistol", "text": "A slim, curved pistol. A decoy beside him fires it again."},
 	"blaze":  {"name": "Sunfire Gauntlets", "text": "A short, wide-mouthed blaster on each forearm."},
+	"cinder": {"name": "Ember Mortar", "text": "A stubby launcher. Bombs arc over the front line and burst where they land."},
+	"tusk":   {"name": "Tusk Blaster", "text": "A two-barrel ice blaster. Short reach, a heavy kick up close."},
+	"prism":  {"name": "Refractor", "text": "A crystal-barrel beam gun. Its bolt splits into three where it strikes."},
 }
 
 # what `hero_id` calls his weapon (an armour piece: its own name)

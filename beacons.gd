@@ -123,7 +123,7 @@ static func set_wanted(save: Dictionary, id: String) -> bool:
 static func wantable() -> Array:
 	var out: Array = []
 	for r in range(WANTED_FROM, Heroes.RARITIES.size() + 1):
-		for id in Heroes.ORDER:
+		for id in Heroes.pool():
 			if Heroes.rarity(String(id)) == r:
 				out.append(String(id))
 	return out
@@ -151,7 +151,7 @@ static func featured_doubles(save: Dictionary) -> bool:
 # ------------------------------------------------------------------ who gets a result (rules 1-4)
 static func of_rarity(r: int) -> Array:
 	var out: Array = []
-	for id in Heroes.ORDER:
+	for id in Heroes.pool():
 		if Heroes.rarity(String(id)) == r:
 			out.append(String(id))
 	return out
@@ -431,7 +431,7 @@ static func settle_spare(save: Dictionary) -> int:
 		return 0
 	var h := Heroes.read(save)
 	var made := 0
-	for id in Heroes.ORDER:
+	for id in Heroes.pool():
 		var hid := String(id)
 		if not (h.owned.has(hid) or hid == Heroes.DEFAULT) or Heroes.tier(h, hid) < Gates.MAX_STAR:
 			continue

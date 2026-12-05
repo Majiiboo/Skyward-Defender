@@ -64,7 +64,7 @@ static func _hero_cell(id: String, px: float, edge: Color, have: bool) -> Contro
 
 static func heroes_of(el: String) -> Array:
 	var out: Array = []
-	for id in Heroes.ORDER:
+	for id in Heroes.list():
 		if Heroes.element_of(String(id)) == el:
 			out.append(String(id))
 	return out

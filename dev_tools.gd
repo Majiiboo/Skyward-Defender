@@ -45,7 +45,7 @@ static func gear_copies() -> void:
 		GearData.add_copy(g, id, "epic", 3)
 	d["gear"] = GearData.write(g)
 	var hh := Heroes.read(d)   # and 50 shards of every hero (heroes, dev172)
-	for hid in Heroes.ORDER:
+	for hid in Heroes.pool():
 		Heroes.add_shards(hh, hid, 50)
 	d["hero"] = Heroes.write(hh)
 	for mk in Materials.ORDER:   # and 20 of every material (materials.gd, dev189)

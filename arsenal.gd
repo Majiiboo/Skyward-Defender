@@ -18,7 +18,8 @@ extends RefCounted
 
 const ORDER := ["sidearm", "twin", "main", "heavy"]   # the four classes there are (not: what a hero has)
 const SETS := {"rook": ["sidearm"], "sparks": ["twin"], "frost": ["main"], "hollow": ["heavy"], "nyx": ["main"], "ember": ["main"],
-	"orbit": ["main"], "gizmo": ["heavy"], "tundra": ["heavy"], "inkwell": ["main"], "mirage": ["sidearm"], "blaze": ["twin"]}
+	"orbit": ["main"], "gizmo": ["heavy"], "tundra": ["heavy"], "inkwell": ["main"], "mirage": ["sidearm"], "blaze": ["twin"],
+	"cinder": ["heavy"], "tusk": ["sidearm"], "prism": ["main"]}   # wave 1 (TODO builder B: arc, solstice, berg)
 const OPEN_LEVEL := [1]          # (his one weapon comes with him)
 const OPEN_COST := [0]
 const SPECIAL_STAR := 5                     # the hero's step that opens his Specialty weapon: Legendary (Gates)
@@ -35,7 +36,7 @@ static func first(hid: String) -> String:
 static func raw_selected(save: Dictionary) -> String:
 	var h = save.get("hero", {})
 	var id := String(h.get("selected", "rook")) if h is Dictionary else "rook"
-	return id if SETS.has(id) else "rook"
+	return id if SETS.has(id) and Heroes.shown(id) else "rook"   # (a new hero not released yet only flies in dev mode: Heroes.read does the same)
 
 static func _raw_int(save: Dictionary, block: String, hid: String, fallback: int) -> int:
 	var h = save.get("hero", {})
@@ -446,6 +447,10 @@ const SPECIALS := {
 	"inkwell": {"name": "Tentacle", "text": "Grabs the toughest enemy and holds it still", "cd": 9.0},
 	"mirage": {"name": "Fox Ring", "text": "A ring of foxfire circles him and burns what it touches", "cd": 10.0},
 	"blaze": {"name": "Solar Flare", "text": "A burst of light round him that scorches every enemy near", "cd": 7.0},
+	# wave 1 (2026-12-05)
+	"cinder": {"name": "Mortar Nest", "text": "Lobs five bombs onto the thickest crowd, one after another", "cd": 10.0},
+	"tusk": {"name": "Ice Floe", "text": "A slab of ice slides up his lane, shoving enemies back and chilling them", "cd": 9.0},
+	"prism": {"name": "Crystal Shard", "text": "A crystal hovers beside him and splits its light onto three enemies", "cd": 11.0},
 }
 
 static func special(hid: String) -> Dictionary:

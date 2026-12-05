@@ -30,6 +30,7 @@ func _initialize() -> void:
 	_check_heroes()
 	_check_cooldowns()
 	_check_second_six()
+	_check_wave1()
 	_check_hero_cards()
 	_check_materials()
 	_check_store()
@@ -2034,7 +2035,7 @@ func _check_unlocks() -> void:
 
 # the hero s card page (hero_cards.gd, 2026-11-18): his own card leads the basic tier, and a new hero has an evolution to earn
 func _check_hero_cards() -> void:
-	for id in Heroes.ROSTER:
+	for id in Heroes.ORDER + Heroes.KIT_DONE:   # (wave 1: the heroes whose kit is built)
 		var b: Array = HeroCards.basics(String(id))
 		var e: Array = HeroCards.evolutions(String(id))
 		_expect(not b.is_empty() and String(b[0]) == Cards.hero_card(String(id)) and Cards.hero_card(String(id)) != "", "%s: his own card comes first on his card page" % id)
@@ -3384,7 +3385,7 @@ func _check_base_evo() -> void:
 func _check_ability_ups() -> void:
 	var s := {"pilot_xp": 0, "hero": {"selected": "rook", "owned": ["rook", "frost"], "levels": {}, "def": {}, "tiers": {}, "shards": {"rook": 40, "frost": 3}, "wing": "frost", "ability": {"frost": 2}}}
 	var h := Heroes.read(s)
-	for id in Heroes.ROSTER:
+	for id in Heroes.ORDER + Heroes.KIT_DONE:
 		_expect(Heroes.ABILITY_UPS.has(id) and Array(Heroes.ABILITY_UPS[id]).size() == 3, "%s has three ability upgrades" % id)
 	_expect(Heroes.ability_ups(h, "rook") == 0 and Heroes.ability_up_cost(h, "rook") == 10, "none bought yet; the first costs 10 shards")
 	_expect(Heroes.ability_up(h, "rook") == "" and Heroes.shards(h, "rook") == 30 and Heroes.ability_ups(h, "rook") == 1, "bought: 10 shards gone, one upgrade")
@@ -4458,9 +4459,9 @@ func _check_mastery() -> void:
 # an older save with up to four weapons a hero is folded into one, once, everything spent paid back
 func _check_four_weapons() -> void:
 	var one := {"rook": "sidearm", "sparks": "twin", "frost": "main", "hollow": "heavy", "nyx": "main", "ember": "main",
-		"orbit": "main", "gizmo": "heavy", "tundra": "heavy", "inkwell": "main", "mirage": "sidearm", "blaze": "twin"}
+		"orbit": "main", "gizmo": "heavy", "tundra": "heavy", "inkwell": "main", "mirage": "sidearm", "blaze": "twin", "cinder": "heavy", "tusk": "sidearm", "prism": "main"}
 	var names := {}
-	for hid in Heroes.ROSTER:
+	for hid in Heroes.ORDER + Heroes.KIT_DONE:
 		_expect(Arsenal.classes(hid) == [String(one.get(hid, ""))], "%s has his one weapon (%s)" % [hid, str(Arsenal.classes(hid))])
 		var nm := GearData.weapon_name(String(GearData.CLASS_ITEM[Arsenal.first(hid)]), hid)
 		_expect(nm != "" and GearData.weapon_text(hid) != "" and not names.has(nm), "%s names his weapon (%s)" % [hid, nm])
@@ -4811,12 +4812,12 @@ func _check_monthly() -> void:
 	Monthly.convert_keep(dk4)
 	_expect(int(Monthly.state(dk2).keep) == 1 and int(Monthly.state(dk3).keep) == 0 and not dk4.has("month"), "keep: a waiting day 30 counts, an unstarted track and no track do not")
 	var h := Heroes.read(d)
-	for id in Heroes.ROSTER:
+	for id in Heroes.pool():
 		if not h.owned.has(id):
 			h.owned.append(id)
 	d["hero"] = Heroes.write(h)
 	d["month"] = {"n": 30, "owed": [30]}
-	_expect(Monthly.options(d, 30).size() == Heroes.ROSTER.size() - 1 and Monthly.claim(d, 30, "frost").has("text") and Heroes.shards(Heroes.read(d), "frost") >= Monthly.HERO_SHARDS, "all heroes owned: day 30 pays shards")
+	_expect(Monthly.options(d, 30).size() == Heroes.pool().size() - 1 and Monthly.claim(d, 30, "frost").has("text") and Heroes.shards(Heroes.read(d), "frost") >= Monthly.HERO_SHARDS, "all heroes owned: day 30 pays shards")
 	d["attend"] = {"day": 1, "last": Progress.today() - 1}
 	Progress.claim_attend(d)
 	_expect(int(Monthly.state(d).n) == 1, "after day 30 the track starts over")
@@ -5632,11 +5633,156 @@ func _check_route_cards() -> void:
 	_expect(is_equal_approx(float(Runs.active(gs).hp), 0.5) and float(Heroes.stats(gs).hp) * 0.5 > hp0 * 0.5 and RouteCards.count(Runs.active(gs)) == 1, "his health is carried as a SHARE (half of more is more), and his cards are still his")
 	Runs.RC_NEW = false
 
+# WAVE 1 OF THE NEW HEROES (2026-12-05, REVIEW-new-heroes-wave1.md): six more in ROSTER, none in the twelve every
+# player list walks until his fight body is painted (the release switch); dev mode shows the ones whose kit is built.
+# Every built one has every table entry, stays inside the stat band of the twelve, and his own tricks work.
+func _check_wave1() -> void:
+	var want := {"cinder": [1, "solar"], "tusk": [1, "frost"], "prism": [4, "ion"], "arc": [3, "scavenger"], "solstice": [4, "scavenger"], "berg": [5, "frost"]}
+	_expect(Heroes.WAVE1.size() == 6 and Heroes.ROSTER.size() == 18 and Heroes.ORDER.size() == 12, "wave 1: six new heroes in the roster, the twelve unchanged")
+	for id in want:
+		_expect(Heroes.ROSTER.has(id) and Heroes.rarity(id) == int(want[id][0]) and Heroes.element_of(id) == String(want[id][1]) and not Heroes.ORDER.has(id), "wave 1: %s is %s %s (rarity by looks) and not in the twelve" % [id, Heroes.rarity_name(id), Heroes.element_name(String(want[id][1]))])
+		_expect(ResourceLoader.exists("res://heroes/%s/portrait.png" % id) and ResourceLoader.exists("res://heroes/%s/pose.png" % id) and ResourceLoader.exists("res://heroes/%s/turn_1.png" % id), "wave 1: %s has his menu pictures cut from his concept" % id)
+		_expect(Heroes.has_own_art(id) and Heroes.art_pending(id) and HeroFight.has(Heroes.fight_art_id(id)), "wave 1: %s shows his own face in menus and flies as the stand-in (ART COMING)" % id)
+	# THE RELEASE SWITCH: no fight body yet = in no pool, list or count; dev mode shows the built ones only
+	var dev0: bool = DevTools.on
+	DevTools.on = false
+	for id in Heroes.WAVE1:
+		_expect(not Heroes.released(String(id)) and not Heroes.shown(String(id)), "release switch: %s is not released before his fight body" % id)
+	_expect(Heroes.pool() == Heroes.ORDER and Heroes.list() == Heroes.ORDER, "release switch: the pools and the roster are the twelve")
+	for r in range(1, 6):
+		for id in Beacons.of_rarity(r):
+			_expect(not Heroes.WAVE1.has(String(id)), "release switch: %s is not in the beacon pool" % id)
+	for id in Beacons.shop_heroes({}):
+		_expect(not Heroes.WAVE1.has(String(id)), "release switch: %s is not in the Marks shop" % id)
+	_expect(int(Codex.count({}, "heroes")[1]) == 12, "release switch: the collection book counts twelve heroes")
+	var qs := {}
+	HeroQuests.add(qs, "cinder", {"kills": 50, "won": true})
+	_expect(not qs.has("hero_q") or not Dictionary(qs.hero_q).has("cinder"), "release switch: a fight with an unreleased hero leaves no quest tally in the save")
+	var sel := {"hero": {"selected": "cinder", "owned": ["rook", "cinder"], "levels": {}, "def": {}, "tiers": {}, "shards": {}}}
+	_expect(Heroes.selected(Heroes.read(sel)) == "rook" and Arsenal.raw_selected(sel) == "rook", "release switch: a new hero picked in dev mode falls back to Rook once dev mode is off")
+	DevTools.on = true
+	for id in Heroes.WAVE1:
+		_expect(Heroes.shown(String(id)) == Heroes.KIT_DONE.has(id) and not Heroes.released(String(id)), "release switch: dev mode shows %s only if his kit is built, and never releases him" % id)
+	_expect(Heroes.list().size() == 12 + Heroes.KIT_DONE.size() and Heroes.pool().size() == 12, "release switch: dev mode lists the built new heroes, the pools stay twelve")
+	_expect(Heroes.selected(Heroes.read(sel)) == "cinder" and Arsenal.raw_selected(sel) == "cinder", "release switch: dev mode flies the new hero")
+	DevTools.on = dev0
+	# every built one: every table entry, in his rarity's stat band (sideways, not power creep)
+	var B = load("res://battle.gd")
+	var bw: Dictionary = (B as Script).get_script_constant_map()
+	var dps_lo := 1e9
+	var dps_hi := 0.0
+	var tough_hi := 0.0
+	for id in Heroes.ORDER:
+		var hid := String(id)
+		var cls := Arsenal.first(hid)
+		var item := String(GearData.CLASS_ITEM[cls])
+		var mw: Dictionary = B.menu_weapon(hid, String(GearData.SETS[GearData.ITEMS[item].set].weapon), 1, 1)
+		var dps := float(mw.damage) * float(mw.get("projectiles", 1)) * maxf(float(mw.get("burst", 1)), 1.0) / float(mw.interval)
+		dps_lo = minf(dps_lo, dps)
+		dps_hi = maxf(dps_hi, dps)
+		tough_hi = maxf(tough_hi, float(Heroes.ROSTER[hid].build.tough))
+	for id in Heroes.KIT_DONE:
+		var hid := String(id)
+		var cls := Arsenal.first(hid)
+		var item := String(GearData.CLASS_ITEM[cls])
+		var key := Heroes.style_of(hid)
+		_expect(key == hid and Shots.is_hero(hid) and Shots.text(key, cls) != "" and not Shots.hero_style(key, cls).is_empty(), "wave 1 %s: his own firing style" % hid)
+		_expect(Heroes.PASSIVES.has(hid) and Heroes.passive_text(hid, 1) != "" and not Heroes.passive_text(hid, 10).contains("%d"), "wave 1 %s: his passive reads at every step" % hid)
+		_expect(Heroes.ABILITIES.has(hid) and Heroes.ABILITY_UPS.has(hid) and Array(Heroes.ABILITY_UPS[hid]).size() == 3 and Heroes.ability_stats(hid, 3).size() >= 1, "wave 1 %s: an ability, three upgrades, its numbers" % hid)
+		_expect(Chips.CHIPS.has(Heroes.veteran_chip(hid)) and Heroes.VETERAN_CHIP.has(hid), "wave 1 %s: his Lv.95 veteran chip" % hid)
+		var card := Cards.hero_card(hid)
+		_expect(card != "" and Cards.type_of(card) == "off" and Array(Cards.LEVELS.get(card, [])).size() == 5, "wave 1 %s: his own five-level card" % hid)
+		_expect(Cards.FUSIONS.has("sig_" + hid) and String(Cards.FUSIONS["sig_" + hid].parts[0]) == card and Cards.CARDS.has(Cards.sig_partner(hid)), "wave 1 %s: his signature grows from his card with a real partner" % hid)
+		_expect(Cards.evos_open(hid, 1, {}).has("sig_" + hid) and Cards.draw({}, 60, null, 99, false, [], hid).has(card), "wave 1 %s: his card and signature are on offer for him" % hid)
+		_expect(Arsenal.classes(hid).size() == 1 and String(Arsenal.special(hid).get("name", "")) != "" and GearData.weapon_text(hid) != "", "wave 1 %s: one weapon, named, and a Specialty" % hid)
+		_expect(Dictionary(bw.HERO_WPN).has(hid) and Dictionary(bw.HERO_WPN[hid]).has(cls), "wave 1 %s: the fight knows his %s" % [hid, cls])
+		for i in WeaponSteps.LEVELS.size():
+			var st: Dictionary = WeaponSteps.step(item, key, i)
+			_expect(String(st.get("name", "")) != "" and String(st.get("text", "")) != "", "wave 1 %s: weapon milestone %d has a name and a line" % [hid, i])
+		_expect(WeaponSteps.step(item, key, 5) != WeaponSteps.PEAK and WeaponSteps.bonus(cls, key, 30).has("atk"), "wave 1 %s: his own Lv.30 capstone, and the bonus adds up" % hid)
+		for cid in ["shape2", "shape3", "cap"]:
+			_expect(Chips.chip_name(cid, hid, item) != "" and Chips.text(cid, hid, item) != "", "wave 1 %s: chip %s has a name and a line" % [hid, cid])
+		_expect(HeroQuests.mine_kind(hid) != "" and HeroQuests.code(hid) > 0 and HeroQuests.text(HeroQuests.mine_kind(hid), 100) != HeroQuests.mine_kind(hid), "wave 1 %s: his own quest kind, in words" % hid)
+		_expect(Sfx.ALIAS.has("ab_" + hid), "wave 1 %s: his ability has a sound" % hid)
+		var mw: Dictionary = B.menu_weapon(hid, String(GearData.SETS[GearData.ITEMS[item].set].weapon), 1, 1)
+		var dps := float(mw.damage) * float(mw.get("projectiles", 1)) / float(mw.interval)
+		_expect(dps >= dps_lo * 0.85 and dps <= dps_hi * 1.0, "wave 1 %s: his weapon (%.2f a second) inside the twelve's band (%.2f-%.2f)" % [hid, dps, dps_lo, dps_hi])
+		_expect(float(Heroes.ROSTER[hid].build.tough) <= tough_hi, "wave 1 %s: no tougher than the toughest of the twelve" % hid)
+	# their tricks, on a battle node with no scene (no numbers on screen, no effects)
+	var bn = B.new()
+	bn._mx.setup()
+	bn._dmg_numbers = false
+	bn._replaying = true
+	bn.soldier_pos = Vector2(240.0, 600.0)
+	bn._hero_id = "cinder"
+	bn._hk_setup({"blast": 0.15})
+	bn.weapon_id = "pulse_cannon"
+	bn._wpn_dirty = true
+	_expect(bn._hk == "cinder" and bool(bn._weapon().get("lob", false)), "Cinder: his launcher lobs")
+	var foe: Dictionary = {"id": 7, "pos": Vector2(300.0, 300.0), "vel": Vector2.ZERO, "hp": 100.0, "hp_max": 100.0, "r": 16.0, "type": "scout"}
+	bn.enemies = [foe]
+	var lb: Dictionary = {"pos": Vector2(240.0, 580.0), "vel": Vector2(0.0, -430.0), "tid": -2}
+	bn._hk_lob(lb, Vector2(240.0, 580.0), Vector2.UP, 640.0, 0.6, -1)
+	_expect(lb.get("ghost", false) and Vector2(lb.lob_to).distance_to(foe.pos) < 2.0 and int(lb.tid) == 7, "Cinder: a bomb is aimed at the enemy nearest his line of fire and touches nothing on the way")
+	lb["splash"] = 56.0
+	lb["r"] = 30.0
+	for i in 40:
+		if not lb.get("ghost", false):
+			break
+		bn._hk_move(lb, 1.0 / 60.0)
+		lb.pos = Vector2(lb.pos) + Vector2(lb.vel) / 60.0
+	_expect(not lb.get("ghost", false) and Vector2(lb.pos).distance_to(foe.pos) < 3.0 and float(lb.r) >= 30.0 and float(lb.ttl) <= 0.1, "Cinder: ... it comes down on that spot as a short-lived wide shot")
+	bn._hk_ability("cinder", 0, 10.0, false)
+	var bombs: Dictionary = bn._hk_ab[bn._hk_ab.size() - 1]
+	_expect(String(bombs.kind) == "bombs" and Array(bombs.drops).size() == 8, "Cinder: Carpet Bomb drops 8 bombs")
+	bn._elem_mult = 1.0
+	for i in 120:
+		bn._hk_tick(1.0 / 60.0)
+	_expect(float(foe.hp) < 100.0, "Cinder: ... and they hurt what they land on")
+	bn._hk_ab.clear()
+	# Tusk: his slugs hit harder up close
+	bn._hero_id = "tusk"
+	bn._hk_setup({"brawl": 0.12})
+	bn.weapon_id = "laser_pistol"
+	bn._wpn_dirty = true
+	var shot: Dictionary = {"dmg": 10.0}
+	var near_d: float = bn._hk_pre(shot, {"id": 1, "pos": Vector2(240.0, 500.0), "hp": 100.0, "hp_max": 100.0, "r": 16.0, "type": "scout"}, 10.0)
+	var far_d: float = bn._hk_pre(shot, {"id": 2, "pos": Vector2(240.0, 220.0), "hp": 100.0, "hp_max": 100.0, "r": 16.0, "type": "scout"}, 10.0)
+	_expect(near_d > far_d * 1.4 and is_equal_approx(far_d, 10.0), "Tusk: close enemies take far more (%.1f against %.1f)" % [near_d, far_d])
+	bn._hk_ability("tusk", 0, 10.0, false)
+	var lane: Dictionary = {"id": 3, "pos": Vector2(250.0, 420.0), "vel": Vector2.ZERO, "hp": 500.0, "hp_max": 500.0, "r": 16.0, "type": "scout"}
+	var aside: Dictionary = {"id": 4, "pos": Vector2(60.0, 420.0), "vel": Vector2.ZERO, "hp": 500.0, "hp_max": 500.0, "r": 16.0, "type": "scout"}
+	bn.enemies = [lane, aside]
+	for i in 40:
+		bn._hk_tick(1.0 / 60.0)
+	_expect(float(lane.hp) < 500.0 and float(lane.pos.y) < 420.0 and float(lane.get("freeze_t", 0.0)) > 0.0 and is_equal_approx(float(aside.hp), 500.0), "Tusk: Tusk Charge knocks back, stuns and hits what is in his lane, not beside it")
+	bn._hk_ab.clear()
+	# Prism: the beam splits where it strikes, and the rays dazzle
+	bn._hero_id = "prism"
+	bn._hk_setup({"facet": 0.12})
+	bn.weapon_id = "frost_rifle"
+	bn._wpn_dirty = true
+	_expect(int(bn._weapon().get("refract", 0)) == 2 and not bool(bn._weapon().get("frost", true)), "Prism: his beam splits in two, and does not chill")
+	var hit_foe: Dictionary = {"id": 9, "pos": Vector2(240.0, 300.0), "hp": 100.0, "hp_max": 100.0, "r": 16.0, "type": "scout"}
+	var beam: Dictionary = {"pos": Vector2(240.0, 300.0), "vel": Vector2(0.0, -820.0), "dmg": 10.0, "refract": 2, "refract_dmg": 0.4, "hits": [], "tid": -2, "col": "cyan", "big": false, "pierce": false, "pierce_left": 0, "splash": 0.0, "spark": 0, "weld": 0, "chip": [], "charged": false, "shape": "pellet"}
+	bn._shard_q = []
+	bn._hk_post(beam, hit_foe, 10.0)
+	_expect(bn._shard_q.size() == 2 and is_equal_approx(float(bn._shard_q[0].dmg), 4.0) and Array(bn._shard_q[0].hits).has(9) and float(bn._shard_q[0].get("dazzle", 0.0)) > 0.0 and not beam.has("refract"), "Prism: a beam that strikes splits into two rays at 40%%, which dazzle")
+	_expect(Vector2(bn._shard_q[0].vel).y < 0.0 and Vector2(bn._shard_q[1].vel).y < 0.0 and Vector2(bn._shard_q[0].vel).x * Vector2(bn._shard_q[1].vel).x < 0.0, "Prism: ... fanned out ahead of it, one each side")
+	var dull: Dictionary = {"id": 10, "pos": Vector2(240.0, 200.0), "hp": 100.0, "hp_max": 100.0, "r": 16.0, "type": "scout"}
+	var dazzled: Dictionary = {"id": 11, "pos": Vector2(240.0, 200.0), "hp": 100.0, "hp_max": 100.0, "r": 16.0, "type": "scout", "blind_until": 99.0}
+	_expect(float(bn._hk_pre({"dmg": 10.0}, dazzled, 10.0)) > float(bn._hk_pre({"dmg": 10.0}, dull, 10.0)), "Prism: a dazzled enemy takes more (his passive)")
+	bn._hk_ability("prism", 0, 10.0, false)
+	var kb: Dictionary = {"dmg": 10.0, "pos": Vector2(240, 590), "vel": Vector2(0, -820), "splash": 0.0, "lucky": false, "big": false, "pierce": false, "pierce_left": 0, "tid": -2}
+	bn._hk_shot(kb, bn._weapon(), 0, 1, Vector2.UP, false)
+	_expect(String(bn._ult_kind) == "kaleido" and int(kb.get("refract", 0)) >= 3, "Prism: Kaleidoscope makes every hit split into three")
+	bn.free()
+
 # THE SECOND SIX (2026-11-27): twelve heroes, two per element. Every hero has every table entry, every
 # picture lookup resolves (a hero without art borrows through Heroes.art_id), each has all four weapon
 # classes with his own steps, and each of the new six differs from the first hero of his element.
 func _check_second_six() -> void:
-	_expect(Heroes.ORDER.size() == 12 and Heroes.SECOND.size() == 6 and Heroes.ROSTER.size() == 12, "twelve heroes on the roster")
+	_expect(Heroes.ORDER.size() == 12 and Heroes.SECOND.size() == 6, "twelve heroes in the player lists")
 	var per_el := {}
 	var bt = load("res://battle.gd")
 	for id in Heroes.ORDER:
@@ -6288,7 +6434,7 @@ func _check_infra() -> void:
 	_expect(vib_at > src.find("func _fill_general") and vib_at < src.find("func _fill_fight") and priv.contains("under General"), "infra: the privacy sheet names the wrong Settings tab for vibration")
 	# 5. the store achievement for owning every hero counts every hero
 	var full := Achievements.by_id("heroes_12")
-	_expect(not full.is_empty() and int(full.goal) == Heroes.ROSTER.size(), "infra: 'Full Squadron' does not ask for all %d heroes" % Heroes.ROSTER.size())
+	_expect(not full.is_empty() and int(full.goal) == Heroes.pool().size(), "infra: 'Full Squadron' does not ask for all %d heroes" % Heroes.pool().size())
 	# 6. a motion moment before setup() is skipped (the pictures may already be loaded by another page)
 	MotionFx.tex("_")
 	var mx := MotionFx.new()

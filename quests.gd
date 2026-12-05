@@ -1299,7 +1299,7 @@ func _career_subs() -> Array:
 func _heroes_ready() -> int:
 	var n := 0
 	var hh := Heroes.read(d)
-	for hid in Heroes.ORDER:
+	for hid in Heroes.pool():
 		if _hero_has_ready(hh, String(hid)):
 			n += 1
 	return n
@@ -1598,7 +1598,7 @@ func _hq_pick_default() -> String:
 	var hh := Heroes.read(d)
 	if Heroes.ROSTER.has(_hq_hero):
 		return _hq_hero
-	for hid in Heroes.ORDER:   # one with something to take first
+	for hid in Heroes.pool():   # one with something to take first
 		if _hero_has_ready(hh, String(hid)):
 			return String(hid)
 	return Heroes.selected(hh)
@@ -1626,10 +1626,10 @@ func _hq_faces() -> Control:
 	g.add_theme_constant_override("h_separation", 8)
 	g.add_theme_constant_override("v_separation", 8)
 	var order: Array = []
-	for hid in Heroes.ORDER:
+	for hid in Heroes.pool():
 		if Heroes.owned(hh, String(hid)):
 			order.append(String(hid))
-	for hid in Heroes.ORDER:
+	for hid in Heroes.pool():
 		if not Heroes.owned(hh, String(hid)):
 			order.append(String(hid))
 	for hid in order:

@@ -1473,7 +1473,7 @@ func _refresh_forge(first: bool) -> void:
 # pressed face redraws itself), so a picture shows how many white edges are left
 func _dbg_roster_taps(n: String = "3") -> void:
 	var k := 0
-	for hid in Heroes.ORDER:
+	for hid in Heroes.list():
 		var id := String(hid)
 		if k >= int(n) or Heroes.owned(hero, id):
 			continue
@@ -2202,14 +2202,14 @@ var _roster_faces: Array = []   # the round portraits of the clean roster, kept 
 # Epic ...), scrolling sideways, every hero a tile: name, "Lv.N · T2" when yours, else what
 # he needs (price, or the stage first); locked ones dimmed; the hero on duty lit.
 func _paint_roster() -> void:
-	if UIKit.CLEAN and not _roster_faces.is_empty() and is_instance_valid(_roster_faces[0]) and _roster_faces.size() == Heroes.ORDER.size():
+	if UIKit.CLEAN and not _roster_faces.is_empty() and is_instance_valid(_roster_faces[0]) and _roster_faces.size() == Heroes.list().size():
 		# SMOOTH (Rudy 2026-11-26): the row is built once. A tap only asks the portraits to draw themselves
 		# again (who is on duty, who you are looking at, who is yours): no button is made again, so the row
 		# keeps its place and the face you tapped springs back under your finger.
 		var rd := _read()
 		for i in _roster_faces.size():
 			var b: Control = _roster_faces[i]
-			var fid := String(Heroes.ORDER[i])
+			var fid := String(Heroes.list()[i])
 			b.queue_redraw()
 			# the red "he can join" dot and the Spotlight tag follow the save too (a hero unlocked on the page
 			# loses his dot; shards that complete one while the page is open light it)
@@ -2226,7 +2226,7 @@ func _paint_roster() -> void:
 		return
 	for g in Heroes.RARITIES.size():
 		var ids: Array = []
-		for id in Heroes.ORDER:
+		for id in Heroes.list():
 			if Heroes.rarity(String(id)) == g + 1:
 				ids.append(String(id))
 		var gi: Dictionary = Heroes.RARITIES[g]
@@ -2282,7 +2282,7 @@ func _paint_roster_clean() -> void:
 	row.add_theme_constant_override("h_separation", 8 if framed else 14)
 	row.add_theme_constant_override("v_separation", 4)
 	row.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	for hid in Heroes.ORDER:
+	for hid in Heroes.list():
 		var id := String(hid)
 		var b := Button.new()
 		b.custom_minimum_size = Vector2(FRAME_PX, FRAME_PX) if framed else Vector2(58, 58) * rk

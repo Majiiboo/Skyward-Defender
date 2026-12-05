@@ -38,6 +38,9 @@ func _initialize() -> void:
 	sv["selected_elite"] = false
 	sv["auto_play"] = true
 	sv["auto_hinted"] = true
+	if OS.get_environment("LF_DEV") == "1":   # dev mode: a new hero not released yet flies too (Heroes.shown, wave 1)
+		sv["dev_mode"] = true
+		DevTools.on = true   # (already now: the save's first load brings the old test save up to date before it reads the switch)
 	var out := FileAccess.open("user://skybound_save.json", FileAccess.WRITE)
 	out.store_string(JSON.stringify(sv))
 	out.close()
@@ -45,8 +48,15 @@ func _initialize() -> void:
 		_shots.append(float(s))
 	change_scene_to_file("res://battle.tscn")
 
+var _called := false
+
 func _process(delta: float) -> bool:
 	_t += delta
+	# LF_CALL=_dbg_crowd LF_CALL_AT=2: call a capture hook on the fight at that second (once)
+	if not _called and OS.get_environment("LF_CALL") != "" and _t >= float(OS.get_environment("LF_CALL_AT") if OS.get_environment("LF_CALL_AT") != "" else "2"):
+		_called = true
+		if current_scene != null and current_scene.has_method(OS.get_environment("LF_CALL")):
+			current_scene.call(OS.get_environment("LF_CALL"))
 	if _n < _shots.size() and _t >= float(_shots[_n]):
 		_n += 1
 		var p := OS.get_environment("LF_OUT") + "_%d.png" % _n

@@ -73,6 +73,11 @@ const PASSIVES := {
 	"inkwell": {"stat": "arms",      "base": 0.40, "text": "Every 4th volley: two side shots at %d%%"},
 	"mirage":  {"stat": "dodge",     "base": 0.12, "text": "%d%% of enemy hits miss"},
 	"blaze":   {"stat": "pride",     "base": 0.05, "text": "+%d%% damage per 10 kills in a streak (5 steps)"},
+	# WAVE 1 OF THE NEW HEROES (SETTLED-2026-12-05.md; REVIEW-new-heroes-wave1.md)
+	"cinder":  {"stat": "blast",     "base": 0.15, "text": "Blasts reach +%d%% further"},
+	"tusk":    {"stat": "brawl",     "base": 0.12, "text": "Close enemies take +%d%% damage"},
+	"prism":   {"stat": "facet",     "base": 0.12, "text": "Slowed, burning or dazzled enemies take +%d%%"},
+	# TODO wave 1, builder B: "arc", "solstice", "berg"
 }
 const ORDINAL := {2: "2nd", 3: "3rd", 4: "4th", 5: "5th"}
 # HERO ABILITIES (2026-11-10): one big move each on a cooldown (battle _use_ability, the button
@@ -92,12 +97,16 @@ const ABILITIES := {
 	"inkwell": {"name": "Ink Cloud",    "text": "A cloud that blinds every enemy", "stats": ["4 s: enemies cannot shoot (not bosses)", "Enemies slowed 35%"]},
 	"mirage":  {"name": "Mirror Image", "text": "Two phantom copies fight beside him", "stats": ["6 s, 2 copies", "Each copy fires at half strength"]},
 	"blaze":   {"name": "Roar",         "text": "A shockwave of fire", "stats": ["Shoves enemies back, stuns 1.5 s", "Sets them burning for 4 s"]},
+	"cinder":  {"name": "Carpet Bomb",  "text": "A string of firebombs across the sky", "stats": ["8 bombs, 3x a shot's damage each", "Sets them burning for 3 s"]},
+	"tusk":    {"name": "Tusk Charge",  "text": "An icy shoulder-barge up his lane", "stats": ["Knocks enemies back, stuns 1 s", "4x a shot's damage each"]},
+	"prism":   {"name": "Kaleidoscope", "text": "Every hit splits into a fan of light", "stats": ["5 s: every hit splits into 3", "Splits dazzle what they hit"]},
+	# TODO wave 1, builder B: "arc", "solstice", "berg"
 }
 const ABILITY_CD := 40.0
 const ABILITY_FLOOR := 0.5   # = battle.gd ABILITY_FLOOR (the base and the Lab at most halve the wait)
 # the abilities that strike at once (no Volley-like run on battle.gd _ult_live): Long Burst (hero_chips.gd) makes
 # theirs hit harder and their effects (freeze, burn, mark, stun, cloud, storm) last longer instead
-const INSTANT_ABILITY := ["sparks", "frost", "nyx", "ember", "gizmo", "tundra", "inkwell", "blaze"]
+const INSTANT_ABILITY := ["sparks", "frost", "nyx", "ember", "gizmo", "tundra", "inkwell", "blaze", "cinder", "tusk"]
 
 static func timed_ability(id: String) -> bool:
 	return not INSTANT_ABILITY.has(id)
@@ -235,15 +244,83 @@ const ROSTER := {
 		"weapon": "solar_weapon", "passive": "Kill streaks add damage", "look": "blaze", "color": Color(1.0, 0.78, 0.25), "tint": Color(1.4, 1.2, 0.62),   # (his stand-in is an orange dragon: gold alone left it looking the same)
 		"cost": {"coins": 42000, "alloy": 40, "cell": 20, "core": 6, "ess_solar": 6}, "crystals": 680, "stage": 35, "build": {"scale": 1.15, "speed": 0.95, "tough": 1.2},
 		"blurb": "Fights from close up, and louder with every enemy that falls."},
+	# WAVE 1 OF THE NEW HEROES (Rudy's yes, SETTLED-2026-12-05.md; rarity by looks: Prism is Epic). Each is a sideways
+	# choice inside his rarity's band (REVIEW-new-heroes-wave1.md); the balance pass tunes them with the rest.
+	# They stay out of every list a player sees until Luna's fight pieces land (RELEASE SWITCH below).
+	"cinder": {"name": "Cinder", "title": "Salamander bomber", "element": "solar", "rarity": 1, "role": "Bomber",
+		"weapon": "solar_weapon", "passive": "Blasts reach further", "look": "cinder", "color": Color(1.0, 0.55, 0.2),
+		"cost": {}, "crystals": 0, "build": {"scale": 0.95, "speed": 1.0, "tough": 1.0},
+		"blurb": "Lobs it over the front line. Waits for the bang."},
+	"tusk":   {"name": "Tusk", "title": "Walrus pup in frosted plate", "element": "frost", "rarity": 1, "role": "Brawler",
+		"weapon": "frost_weapon", "passive": "Close enemies take more", "look": "tusk", "color": Color(0.62, 0.9, 1.0),
+		"cost": {}, "crystals": 0, "build": {"scale": 1.08, "speed": 0.95, "tough": 1.15},
+		"blurb": "Small, round and very hard to move."},
+	"prism":  {"name": "Prism", "title": "Living crystal from deep space", "element": "ion", "rarity": 4, "role": "Trickster",
+		"weapon": "ion_weapon", "passive": "Hurt enemies take more", "look": "prism", "color": Color(0.78, 0.86, 1.0),
+		"cost": {}, "crystals": 0, "build": {"scale": 0.9, "speed": 1.1, "tough": 0.85},
+		"blurb": "Every beam that goes in comes out as three."},
+	# TODO wave 1, builder B: Arc, Solstice and Berg have their roster entry and menu pictures; their kit (passive,
+	# ability, weapon, cards, quests, signature, Specialty) is not built. Add each to KIT_DONE when it is.
+	"arc":    {"name": "Arc", "title": "Eel knight", "element": "scavenger", "rarity": 3, "role": "Controller",
+		"weapon": "scavenger_weapon", "passive": "", "look": "arc", "color": Color(0.45, 0.85, 1.0),
+		"cost": {}, "crystals": 0, "build": {"scale": 0.95, "speed": 1.05, "tough": 0.95},
+		"blurb": "Lightning never strikes just once."},
+	"solstice": {"name": "Solstice", "title": "Nebula star-moth spirit", "element": "scavenger", "rarity": 4, "role": "Summoner",
+		"weapon": "scavenger_weapon", "passive": "", "look": "solstice", "color": Color(0.72, 0.62, 1.0),
+		"cost": {}, "crystals": 0, "build": {"scale": 0.9, "speed": 1.1, "tough": 0.85},
+		"blurb": "Where she flies, small stars follow."},
+	"berg":   {"name": "Berg", "title": "The Walking Glacier", "element": "frost", "rarity": 5, "role": "Tank",
+		"weapon": "frost_weapon", "passive": "", "look": "berg", "color": Color(0.55, 0.8, 1.0),
+		"cost": {}, "crystals": 0, "build": {"scale": 1.25, "speed": 0.8, "tough": 1.4},
+		"blurb": "Older than the ice on his back. Just as patient."},
 }
 const ORDER := ["rook", "sparks", "frost", "hollow", "nyx", "ember", "orbit", "gizmo", "tundra", "inkwell", "mirage", "blaze"]
 const SECOND := ["orbit", "gizmo", "tundra", "inkwell", "mirage", "blaze"]
+
+# THE RELEASE SWITCH (wave 1, 2026-12-05). The new heroes are in ROSTER (every lookup works) but NOT in ORDER, the
+# twelve every player list walks. A new hero is RELEASED the day Luna's fight body lands (heroes/<id>/fight/body.png,
+# has_fight_art): from then on he is in the beacon pools, the Marks shop, the roster, quests, the codex and the
+# hero counts, with no code change. Until then only DEV MODE shows him (roster, Try, a fight with the stand-in
+# figure), so a player's save, and Rudy's, never meets him. KIT_DONE = the ones whose fight kit is built; a hero not
+# in it is never shown, even in dev mode (builder B adds Arc, Solstice and Berg as each is done).
+const WAVE1 := ["cinder", "tusk", "prism", "arc", "solstice", "berg"]
+const KIT_DONE := ["cinder", "tusk", "prism"]
+
+static func is_new(id: String) -> bool:
+	return WAVE1.has(id)
+
+# in every player list and pool (the twelve always; a new hero once his fight art is in and his kit is built)
+static func released(id: String) -> bool:
+	if not WAVE1.has(id):
+		return ROSTER.has(id)
+	return KIT_DONE.has(id) and has_fight_art(id)
+
+# on the pages a player (or dev mode) sees: released, or built and dev mode is on
+static func shown(id: String) -> bool:
+	return released(id) or (DevTools.on and KIT_DONE.has(id))
+
+# the roster pages walk (dev mode: the built new heroes too, after the twelve)
+static func list() -> Array:
+	var out: Array = ORDER.duplicate()
+	for id in WAVE1:
+		if shown(String(id)):
+			out.append(String(id))
+	return out
+
+# the pools, quests, codex counts and shops walk (released only: never a hero still waiting for his art)
+static func pool() -> Array:
+	var out: Array = ORDER.duplicate()
+	for id in WAVE1:
+		if released(String(id)):
+			out.append(String(id))
+	return out
 
 # STAND-IN ART (2026-11-27): until Luna paints a new hero he borrows the pictures of the first hero of
 # his element, tinted in his own colour. art_id() is the one place every picture lookup goes through:
 # the day res://heroes/<id>/ holds his own frames (turn_1.png), portrait or fight pieces, they are used
 # by name and the tint and the ART COMING chip go away, with no code change.
-const ART_OF := {"orbit": "rook", "gizmo": "sparks", "tundra": "frost", "inkwell": "hollow", "mirage": "nyx", "blaze": "ember"}
+const ART_OF := {"orbit": "rook", "gizmo": "sparks", "tundra": "frost", "inkwell": "hollow", "mirage": "nyx", "blaze": "ember",
+	"cinder": "ember", "tusk": "frost", "prism": "rook", "arc": "sparks", "solstice": "sparks", "berg": "frost"}   # (wave 1: the fight stand-in until Luna's pieces)
 static var _own_art := {}
 
 static func has_own_art(id: String) -> bool:
@@ -306,7 +383,7 @@ static func art_path(id: String, rel: String) -> String:
 # the key his SHOTS, weapon steps and signature are looked up under: his own id when he has his own
 # firing style (the second six), else his element (the first six share theirs with nobody anyway)
 static func style_of(id: String) -> String:
-	return id if SECOND.has(id) else element_of(id)
+	return id if SECOND.has(id) or KIT_DONE.has(id) else element_of(id)   # (wave 1: once his kit is built)
 const DEFAULT := "rook"
 
 const MAX_LEVEL := 100   # 10 a star: 50 at five gold stars, 100 at red 5 (Gates, DESIGN-stars.md)
@@ -349,6 +426,9 @@ const VETERAN_CHIP := {
 	"inkwell": "cryo",   # ink slows
 	"mirage": "split",   # the trickster's extra shots
 	"blaze": "over",     # the brawler hits hard
+	"cinder": "fire",    # the bomber's bombs burn
+	"tusk": "stun",      # a barge that stuns
+	"prism": "split",    # light that splits
 }
 
 static func veteran_chip(id: String) -> String:
@@ -398,7 +478,7 @@ static func read(save: Dictionary) -> Dictionary:
 		for id in ow:
 			if ROSTER.has(String(id)) and not out.owned.has(String(id)):
 				out.owned.append(String(id))
-	if ROSTER.has(String(h.get("selected", ""))) and (out.owned.has(String(h.selected)) or DevTools.on):   # (dev mode owns everyone: the pick used to fall back to Rook)
+	if ROSTER.has(String(h.get("selected", ""))) and (out.owned.has(String(h.selected)) or DevTools.on) and shown(String(h.selected)):   # (a new hero picked in dev mode falls back once dev mode is off and he is not released)   # (dev mode owns everyone: the pick used to fall back to Rook)
 		out.selected = String(h.selected)
 	for key in ["levels", "def", "tiers", "shards", "ability"]:
 		var src = h.get(key, {})
@@ -987,6 +1067,10 @@ static func _apply_passive(st: Dictionary, id: String, star: int, share: float) 
 		"inkwell": st["arms"] = float(st.get("arms", 0.0)) + 0.4 * pm   # (was 0.25 until 2026-12-02: he lost the waves at stage 60, REVIEW-heroes-balance.md)
 		"mirage": st["dodge"] = float(st.get("dodge", 0.0)) + 0.12 * pm
 		"blaze": st["pride"] = float(st.get("pride", 0.0)) + 0.05 * pm   # (was 0.03 until 2026-12-02: he lost the waves at stages 45-60, REVIEW-heroes-balance.md)
+		# wave 1 (battle.gd "WAVE 1" reads blast, brawl, facet)
+		"cinder": st["blast"] = float(st.get("blast", 0.0)) + 0.15 * pm
+		"tusk": st["brawl"] = float(st.get("brawl", 0.0)) + 0.12 * pm
+		"prism": st["facet"] = float(st.get("facet", 0.0)) + 0.12 * pm
 
 # THE WINGMATE IS SWITCHED OFF (Rudy 2026-11-25: "I don't want to put that in now ... save it as a thing
 # that maybe later we can implement"). Everything about it is kept: the save key hero.wing, the half-strength
@@ -1069,6 +1153,15 @@ const ABILITY_UPS := {
 	"blaze":  [{"name": "Stagger",       "text": "Roar stuns for 2.5 seconds"},
 			   {"name": "Searing Roar",  "text": "The fire Roar sets burns twice as hard"},
 			   {"name": "Thunderclap",   "text": "Roar also hits every enemy hard"}],
+	"cinder": [{"name": "Big Payload",   "text": "Carpet Bomb drops 12 bombs"},
+			   {"name": "Heavy Bombs",   "text": "The bombs hit twice as hard"},
+			   {"name": "Napalm",        "text": "The bombs leave burning ground"}],
+	"tusk":   [{"name": "Wide Barge",    "text": "Tusk Charge clears a lane half again as wide"},
+			   {"name": "Heavy Barge",   "text": "Tusk Charge hits twice as hard"},
+			   {"name": "Cold Shoulder", "text": "Enemies it hits are frozen for 2 seconds"}],
+	"prism":  [{"name": "Long Glare",    "text": "Kaleidoscope lasts 7 seconds"},
+			   {"name": "Bright Light",  "text": "Shots hit 30% harder while it lasts"},
+			   {"name": "Full Spectrum", "text": "Every hit splits into 5"}],
 }
 
 
@@ -1102,6 +1195,12 @@ static func ability_stats(id: String, ups: int) -> Array:
 			return ["%d s, %d copies" % [8 if u1 else 6, 3 if ups >= 3 else 2], "Each copy fires at half strength"]
 		"blaze":
 			return ["Shoves enemies back, stuns %s s" % ("2.5" if u1 else "1.5"), "Sets them burning for 4 s"]
+		"cinder":
+			return ["%d bombs, %dx a shot's damage each" % [12 if u1 else 8, 6 if u2 else 3], "Sets them burning for 3 s"]
+		"tusk":
+			return ["Knocks enemies back, %s" % ("frozen 2 s" if ups >= 3 else "stuns 1 s"), "%dx a shot's damage each" % (8 if u2 else 4)]
+		"prism":
+			return ["%d s: every hit splits into %d" % [7 if u1 else 5, 5 if ups >= 3 else 3], "Splits dazzle what they hit"]
 	return Array(ABILITIES.get(id, {}).get("stats", []))
 static func ability_ups(h: Dictionary, id: String) -> int:
 	var a = h.get("ability", {})
