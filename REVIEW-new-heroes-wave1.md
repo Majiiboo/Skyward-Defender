@@ -84,7 +84,7 @@ How they fight:
 
 ## Checks
 
-- SMOKE OK. New section `_check_wave1`: the roster, the release switch with dev mode off and on (pools, Marks shop,
+- SMOKE OK; MODES OK (78 of 78). New smoke section `_check_wave1`: the roster, the release switch with dev mode off and on (pools, Marks shop,
   collection book, quests, fallback to Rook), every table entry of the three, the stat band, and their tricks on a
   battle node: a bomb aimed and landing, Carpet Bomb hurting, close hits harder, Tusk Charge hitting only his lane,
   the split, dazzle and the passive, and Kaleidoscope.
