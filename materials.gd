@@ -120,6 +120,19 @@ static func weapon_need(level: int, element: String) -> Dictionary:
 		return {"lens": 2}
 	return {"lens": 2, "coil": 1, essence_of(element): 1}
 
+# the weapon line's share of a level's price UNTIL 2026-12-04 (dev462 and before; Parts.need came on top): what an
+# old save PAID, so a weapon reset gives that back (Arsenal.old_need / "wpn_paid"). Never a price of today.
+static func weapon_need_old(level: int, element: String) -> Dictionary:
+	var n := {}
+	if level >= 15:
+		n["barrel"] = 1 + (level - 15) / 3
+	if level >= 20:
+		n["lens"] = 1 + (level - 20) / 4
+	if level >= 25:
+		n["coil"] = 1 + (level - 25) / 5
+		n[essence_of(element)] = 1
+	return n
+
 # a turret track level past 10: its element's essence, one more every three levels
 static func turret_need(track_level: int, element: String) -> Dictionary:
 	if track_level < 10:
@@ -241,7 +254,7 @@ static func daily_left(save: Dictionary, r: Dictionary) -> int:
 		return int(r.daily)   # (dev mode: no limit; craft does not count)
 	var fd = save.get("forge_daily", {})
 	var made := 0
-	if typeof(fd) == TYPE_DICTIONARY and int(fd.get("day", -1)) == Progress.today():
+	if typeof(fd) == TYPE_DICTIONARY and int(fd.get("day", -1)) >= Progress.today():   # (">=": a clock set back is not a new day)
 		made = int(fd.get(String(r.id), 0))
 	return maxi(0, int(r.daily) - made)
 
@@ -249,7 +262,7 @@ static func _count_daily(save: Dictionary, r: Dictionary, n: int) -> void:
 	if not r.has("daily") or DevTools.on:
 		return
 	var fd = save.get("forge_daily", {})
-	if typeof(fd) != TYPE_DICTIONARY or int(fd.get("day", -1)) != Progress.today():
+	if typeof(fd) != TYPE_DICTIONARY or int(fd.get("day", -1)) < Progress.today():
 		fd = {"day": Progress.today()}
 	fd[String(r.id)] = int(fd.get(String(r.id), 0)) + n
 	save["forge_daily"] = fd

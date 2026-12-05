@@ -13,12 +13,18 @@ var k := 700.0
 var z := 0.9
 var eps := 0.1
 var born := 0            # Engine.get_process_frames() when started; the first step happens the frame after
+var snap := false        # reduced motion (Motion.drive): every step lands on the target, whatever speed or place a
+                         # caller wrote into the spring after drive (a finger's release speed)
 
 func set_preset(p: Vector2) -> void:
 	k = p.x
 	z = clampf(p.y, 0.3, 1.0)
 
 func step(dt: float) -> bool:   # true = settled (x snapped to target, v = 0)
+	if snap:
+		x = target
+		v = 0.0
+		return true
 	var w := sqrt(k)
 	var c1 := x - target
 	if z >= 0.999:

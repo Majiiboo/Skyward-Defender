@@ -252,7 +252,7 @@ func _gui_input(ev: InputEvent) -> void:
 		if st.pressed:
 			_touch_down(st.index, st.position)
 		else:
-			_touch_up(st.index, st.position)
+			_touch_up(st.index, st.position, st.canceled)   # (cancelled by the system: back swipe, shade pull)
 		accept_event()
 	elif ev is InputEventScreenDrag:
 		var sd := ev as InputEventScreenDrag
@@ -389,7 +389,7 @@ func _soft_zoom(raw: float) -> float:
 func _settled_off() -> Vector2:
 	return _clamped(off, zoom)
 
-func _touch_up(i: int, p: Vector2) -> void:
+func _touch_up(i: int, p: Vector2, canceled: bool = false) -> void:
 	if not _fingers.has(i):
 		return
 	_fingers.erase(i)
@@ -408,6 +408,10 @@ func _touch_up(i: int, p: Vector2) -> void:
 		return
 	if Gesture.owned_by(self):
 		Gesture.release(self)
+	if canceled:   # the system took the finger: the gesture only ends (it settles where it is), never a tap or a fling
+		_dragging = false
+		_end_drag(Vector2.ZERO, p)
+		return
 	if _dragging:
 		_vt.add(Time.get_ticks_usec(), p)
 		_end_drag(-_vt.velocity(), p)

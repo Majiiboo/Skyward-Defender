@@ -70,7 +70,9 @@ static func next(save: Dictionary, ids: Array) -> String:
 	return ""
 
 # show the first unseen hint of `ids` on this page; returns the id shown ("" = none)
-static func show(host: Control, ids: Array) -> String:
+#   top >= 0: the card sits this far from the top of the page instead of at its foot (a page whose own action starts
+#   at the foot: the Expedition board, where the hero stands at the bottom; second look 2026-12-05)
+static func show(host: Control, ids: Array, top: float = -1.0) -> String:
 	if host == null or not is_instance_valid(host) or not host.is_inside_tree():
 		return ""
 	if host.has_meta("hint_card") and is_instance_valid(host.get_meta("hint_card")):
@@ -84,17 +86,34 @@ static func show(host: Control, ids: Array) -> String:
 	mark(d, id)
 	Progress.write(d)
 	var card := Commander.card(String(HINTS[id].title), String(HINTS[id].text), "calm", HOLD)   # the commander says it (commander.gd)
+	if top >= 0.0:   # (moved before it joins the page: its slide-in reads its place when it is added)
+		var ch: float = card.offset_bottom - card.offset_top
+		card.anchor_top = 0.0
+		card.anchor_bottom = 0.0
+		card.offset_top = top
+		card.offset_bottom = top + ch
 	host.add_child(card)
 	host.set_meta("hint_card", card)
 	# a sheet or pop-up opened over the page (a new child of the page) sends the hint away, so the
 	# two never sit on top of each other; the first half second is the page still building itself
 	var born := Time.get_ticks_msec()
 	var wr: WeakRef = weakref(card)   # (the card itself in the lambda: once it was gone, the next child logged "Lambda capture was freed")
-	host.child_entered_tree.connect(func(n: Node):
+	var away := func(n: Node):
 		var c = wr.get_ref()
 		if c != null and n != c and Time.get_ticks_msec() - born > 500:
-			c.queue_free())
+			c.queue_free()
+	host.child_entered_tree.connect(away)
+	_unhook_with(card, host, away)
 	return id
+
+# (overnight review 2026-12-05) the watcher a hint or a guide puts on its page goes when the card or the guide's
+# layer leaves: it used to stay for the page's whole life, one dead callback for every hint shown
+static func _unhook_with(holder: Node, host: Node, f: Callable) -> void:
+	var wh: WeakRef = weakref(host)
+	holder.tree_exiting.connect(func() -> void:
+		var h := wh.get_ref() as Node
+		if h != null and h.child_entered_tree.is_connected(f):
+			h.child_entered_tree.disconnect(f), CONNECT_ONE_SHOT)
 
 # ------------------------------------------------------------------ FIRST-TIME GUIDES (tours)
 # Rudy, 2026-12-02: "The merging and the elements ... all I click is 'all in' because I don't understand
@@ -179,10 +198,12 @@ static func tour(host: Control, id: String, targets: Dictionary, again: bool = f
 	layer.add_child(ptr)
 	# a sheet opened over the page hides the guide in the same frame (the pointer's scan keeps it so after)
 	var wl: WeakRef = weakref(layer)
-	host.child_entered_tree.connect(func(n: Node) -> void:
+	var hide := func(n: Node) -> void:
 		var l := wl.get_ref() as Control
 		if l != null and n != l and n is Control and String(n.name).contains("Sheet"):
-			l.visible = false)
+			l.visible = false
+	host.child_entered_tree.connect(hide)
+	_unhook_with(layer, host, hide)
 	_tour_step(layer, ptr, id, targets, 0)
 	return true
 

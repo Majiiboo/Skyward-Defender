@@ -170,7 +170,9 @@ static func next_mile(save: Dictionary) -> int:
 # on this scale.
 static func record(save: Dictionary, reached: int, score: int, from: int = 0) -> bool:
 	var h := _h(save).duplicate()
-	var nb := reached > best(save)
+	# (a run that started further up and fell in that very wave cleared nothing of its own: no best, no NEW BEST;
+	# overnight modes review, finding 5. A run from wave 1 counts as before)
+	var nb := reached > best(save) and (from <= 0 or reached > from + 1)
 	if int(h.get("v", 1)) < V:   # the first run on this scale: the old best stays only as the all-time number
 		h["best"] = 0
 		h["score"] = 0
@@ -184,14 +186,16 @@ static func record(save: Dictionary, reached: int, score: int, from: int = 0) ->
 	return nb
 
 # settle a run that CLEARED `cleared` waves (the true wave number, whatever wave it started at): pays every
-# milestone reached for the first time. Returns {"reward", "miles"} (reward {} when none was new)
-static func finish(save: Dictionary, cleared: int, kills: int = 0) -> Dictionary:
+# milestone reached for the first time. Returns {"reward", "miles"} (reward {} when none was new). `from` = the wave
+# index it started at (Horde.start_wave): a run that cleared no wave past it pays no milestone; the skipped ones wait
+# for a run that clears one (overnight modes review, finding 5)
+static func finish(save: Dictionary, cleared: int, kills: int = 0, from: int = 0) -> Dictionary:
 	var p := paid(save)
 	var st := stats(save)
 	var reward := {}
 	var miles := 0
 	var m := (p / MILE + 1) * MILE
-	while m <= cleared:
+	while m <= cleared and cleared > maxi(from, 0):
 		var mr := mile_reward(m)
 		for k in mr:
 			reward[k] = int(reward.get(k, 0)) + int(mr[k])

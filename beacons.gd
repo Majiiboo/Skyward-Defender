@@ -52,9 +52,12 @@ static func state(save: Dictionary) -> Dictionary:
 	if typeof(b) != TYPE_DICTIONARY:
 		b = {}
 	var today := Progress.today()
-	var same_day := int(b.get("day", -1)) == today
+	# ">=" as every other daily limit (Spin, Deals, the daily quests): a phone clock set back does not hand out a new
+	# day, and the later day is kept, so setting the clock forward again does not reset the counts either
+	var day0 := int(b.get("day", -1))
+	var same_day := day0 >= today
 	return {"opens": maxi(int(b.get("opens", 0)), 0), "wanted": String(b.get("wanted", "")), "guar": clampi(int(b.get("guar", 0)), 0, 1),
-		"day": today, "b1": maxi(int(b.get("b1", 0)), 0) if same_day else 0, "b10": maxi(int(b.get("b10", 0)), 0) if same_day else 0}
+		"day": maxi(day0, today), "b1": maxi(int(b.get("b1", 0)), 0) if same_day else 0, "b10": maxi(int(b.get("b10", 0)), 0) if same_day else 0}
 
 static func _write(save: Dictionary, st: Dictionary) -> void:
 	save["beacon"] = st
@@ -259,6 +262,10 @@ static func open(save: Dictionary, kind: String, n: int, how: String = "have", r
 	var why := why_not(save, kind, n, how)
 	if why != "":
 		return {"why": why}
+	if how == "crystals" and DevTools.on:
+		# dev mode opens for crystals free: the roll is shown, but dealt into a COPY, so no hero joins and no counter
+		# moves for real (Settings: "Your real progress stays as it is")
+		save = save.duplicate(true)
 	var r := rng
 	if r == null:
 		r = RandomNumberGenerator.new()

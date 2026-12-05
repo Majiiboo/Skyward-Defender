@@ -76,6 +76,7 @@ var _mode_tw: Tween    # the stage block's words dipping out and back when Stand
 
 var _transitioning := false
 var _nav_queued: Array = []   # [tab, path]: a tap made while a page was changing (carried out after)
+var _nav_modals: Dictionary = {}   # instance ids of the pop-ups already up when a tap was kept through a pod opening
 var _nav_dock: NavDock = null
 var _nav_inset := -1.0   # the gesture-bar inset, read once and again only when the window changes size (a phone call through JNI otherwise)
 var _nav_empty: StyleBoxEmpty = null
@@ -960,7 +961,7 @@ func _menu_popup() -> void:
 	panel.add_child(col)
 	# the entries (Rudy 2026-12-03: What's New in the menu too, not only once after an update)
 	var entries: Array = [
-		["What's New", func(): WhatsNew.show(self)],
+		[WhatsNew.TITLE, func(): WhatsNew.show(self)],
 		["Settings", func(): _smooth_change_scene("res://settings.tscn")],
 	]
 	for en in entries:
@@ -1584,6 +1585,14 @@ func _on_goal() -> void:
 		_smooth_change_scene(String(_goal.scene))
 		return
 	var go: Array = _goal.get("go", [])
+	if _goal.has("heat_planet"):   # HEAT: the boss stage selected, then the Campaign map on that planet's Heat sheet (its + opens the step the line names)
+		if mode != "Normal":
+			_set_mode("Normal")
+		stage = clampi(int(_goal.get("stage", stage)), 1, _top_stage())
+		_write_selection()
+		get_tree().root.set_meta("campaign_heat", int(_goal.heat_planet))
+		_smooth_change_scene("res://stage_map.tscn")
+		return
 	if go.is_empty():   # a stage to clear: select it (or the furthest one open)
 		if mode != "Normal":
 			_set_mode("Normal")
@@ -1657,17 +1666,26 @@ func _set_home_visible(visible: bool) -> void:
 
 # a pod opening (ChestReveal, it marks itself "sheet_cover") is on the screen and not already closing
 func _pod_show_up() -> bool:
+	return _pod_show() != null
+
+func _pod_show() -> Node:
 	for n in get_tree().get_nodes_in_group("sheet_cover"):
 		var o := n as ChestReveal.Opening
 		if o != null and not o.closing and not o.is_queued_for_deletion() and o.is_visible_in_tree():
-			return true
-	return false
+			return o
+	return null
 
 func _on_nav_tap(tapped: String, path: String) -> void:
 	# A TAP IS NEVER LOST (Rudy 2026-12-02: "sometimes I have to click 2 or 3 times"): a tap made while a page
 	# is still changing is kept and carried out when the change ends (it used to be dropped). (A bar button of
 	# the tab already open does nothing: _setup_nav.)
-	if _pod_show_up():   # (size check 2026-12-03) a pod opening is on: a bar tap would cut the show off, so it waits
+	var pod := _pod_show()
+	if pod != null:   # (size check 2026-12-03) a pod opening is on: a bar tap would cut the show off, so it waits
+		# (overnight review 2026-12-05: it used to be dropped here) kept, and carried out when the opening has gone
+		# (an "open again" puts up the next one first: the tap then waits for that one)
+		_nav_queued = [tapped, path]
+		_nav_modals = _modal_ids()   # (second look 2026-12-05) the pop-ups already up now: only one put up AFTER this counts
+		_nav_wait_pod(pod)
 		return
 	if _transitioning:
 		_nav_queued = [tapped, path]
@@ -1735,12 +1753,67 @@ func _on_nav_tap(tapped: String, path: String) -> void:
 	await tw.finished
 	_transitioning = false
 	_start_nav_pulse(tapped)
-	if not _nav_queued.is_empty():   # the tap made during the change
-		var q: Array = _nav_queued
-		_nav_queued = []
-		var same: bool = String(q[0]) == _current_view_name and (_current_view != null or String(q[0]) == "NavBattle")
-		if not same:   # (a second tap on the tab just opened would build it again and lose its sub-page)
-			_on_nav_tap(String(q[0]), String(q[1]))
+	_run_nav_queued()
+
+func _nav_wait_pod(pod: Node) -> void:
+	if not pod.tree_exited.is_connected(_nav_after_pod):
+		pod.tree_exited.connect(_nav_after_pod, CONNECT_ONE_SHOT | CONNECT_DEFERRED)   # (deferred: a page torn down with the hub runs nothing)
+
+# A BAR TAP KEPT THROUGH A POD OPENING, when the opening has gone (second look 2026-12-05). The opening's close puts up
+# its follow-up first, in the same frame: the next opening ("Open another": the tap waits for that one too), or a
+# moment / drawer / question (a hero joins, the reward cards, "Open 10 more · 900?"). Changing the page then would
+# tear that follow-up down a frame after it came up (and with a question, the purchase the player just asked for),
+# so the tap is dropped: the player sees what came up and taps again when it is done.
+func _nav_after_pod() -> void:
+	if _nav_queued.is_empty() or not is_inside_tree():
+		return
+	var next_pod: Node = null
+	for n in _modal_new():
+		if n is ChestReveal.Opening:
+			next_pod = n
+		else:
+			_nav_queued = []
+			return
+	if next_pod != null:
+		_nav_wait_pod(next_pod)
+		return
+	_run_nav_queued()
+
+# every pop-up on the screen: a pod opening or a Moment ("sheet_cover"), a drawer or a question ("kit_modal", UIKit)
+func _modal_ids() -> Dictionary:
+	var ids := {}
+	for n in _modals_up():
+		ids[n.get_instance_id()] = true
+	return ids
+
+func _modals_up() -> Array[Node]:
+	var out: Array[Node] = []
+	for g in ["sheet_cover", "kit_modal"]:
+		for n in get_tree().get_nodes_in_group(g):
+			if not n.is_queued_for_deletion() and n.is_inside_tree() and not out.has(n):
+				var o := n as ChestReveal.Opening
+				if o != null and o.closing:
+					continue
+				out.append(n)
+	return out
+
+# the pop-ups put up since the bar tap was kept
+func _modal_new() -> Array[Node]:
+	var out: Array[Node] = []
+	for n in _modals_up():
+		if not _nav_modals.has(n.get_instance_id()):
+			out.append(n)
+	return out
+
+# the tap made during a page change or a pod opening, carried out now
+func _run_nav_queued() -> void:
+	if _nav_queued.is_empty() or _transitioning or not is_inside_tree():
+		return   # (still changing: the change's own end runs it)
+	var q: Array = _nav_queued
+	_nav_queued = []
+	var same: bool = String(q[0]) == _current_view_name and (_current_view != null or String(q[0]) == "NavBattle")
+	if not same:   # (a second tap on the tab just opened would build it again and lose its sub-page)
+		_on_nav_tap(String(q[0]), String(q[1]))
 
 func _show_home() -> void:
 	if _current_view != null:

@@ -158,7 +158,11 @@ static func finish(save: Dictionary, down: int, t: float, from: int = 0) -> Dict
 	var reward := {"coins": round_coins(stage(save)) * maxi(down - maxi(from, 0), 0)}
 	var miles := 0
 	var m := (int(b.paid) / MILE + 1) * MILE
-	while m <= down:
+	# (a run that started further up, start_round, and fell before a boss of its own went down fought nothing: no
+	# milestone, no best, no NEW BEST; `down` is the true round number, so "down > 0" no longer meant that. Overnight
+	# modes review, finding 5)
+	var fought := down > maxi(from, 0)
+	while fought and m <= down:
 		var mr := mile_reward(m)
 		for k in mr:
 			reward[k] = int(reward.get(k, 0)) + int(mr[k])
@@ -171,7 +175,7 @@ static func finish(save: Dictionary, down: int, t: float, from: int = 0) -> Dict
 	# not known, a best from before: no tie-break against it), and "Best time" stays the time of that one run.
 	from = maxi(from, 0)
 	var same_start := int(b.get("f", -1)) == from
-	var new_best := down > 0 and (down > int(b.n) or (down == int(b.n) and same_start and (float(b.t) <= 0.0 or t < float(b.t))))
+	var new_best := fought and (down > int(b.n) or (down == int(b.n) and same_start and (float(b.t) <= 0.0 or t < float(b.t))))
 	if new_best:
 		b.n = down
 		b.t = t

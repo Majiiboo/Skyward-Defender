@@ -30,12 +30,18 @@ const GY1 := 8.9
 const GY0 := -0.9
 const PAD_X := 50.0
 const PAD_TOP := 170.0            # room under the top bar and chips (world units: the overview fits whole)
+const SHADE_SOLID := 114.0       # (104 before the chips grew to TOP_ROW_H 44) the top bar's solid dark shade, below the camera-cutout inset (screen px): a tap there is the bar's, never a node's
 const PAD_BOT := 190.0            # room above the bench
 const R_STEP := 32.0              # a step node is 64 world units across (48 px on screen at 0.75x)
 const R_KEY := 42.0
 const R_ROOT := 40.0
 const TAP_ZOOM := 0.75            # under this a tap zooms in on that spot; from it a tap selects a node
 const OPEN_ZOOM := 1.0
+const TOP_ROW_H := 44.0           # the jump chips, Next and Bonuses: a finger's height (overnight UI review 2026-12-05: 34)
+const SUB_MIN_FS := 10            # the small line under a node (its gain, its time): never smaller
+const SHADE_A := 1.0              # the dark behind the top bar: solid (0.86, even 0.96, let node names show through behind Back
+                                  # and the title: 2D blends in linear light, so 4% of a white word still reads as a grey one)
+const SHADE_TOP := Color(0.045, 0.08, 0.15)   # the top edge of that solid band: a lifted navy (it runs down into the ink)
 const RED := UIKit.RED
 # DONE (Rudy 2026-12-04: finished nodes must be unmistakable): a solid green badge with a white check at the top-right
 # of every done node (keystones too; the padlock keeps the bottom-right), a green body with a double green ring (an
@@ -54,6 +60,7 @@ var _r := {}                      # Research.read(d), refreshed after every chan
 var _sel := ""
 var _bench_sb: StyleBoxFlat = null
 var _inset := -1.0                # the gesture-bar inset (_gesture)
+var _top_in := -1.0               # the camera-cutout inset (_top_inset): read once, again on a resize (a JNI call on a phone)
 var _pz: PanZoom
 var _canvas: Control
 var _font: Font
@@ -75,6 +82,7 @@ var _bench: PanelContainer
 var _bench_more: VBoxContainer
 var _bench_off := 0.0             # 0 = pulled up; _more_h() = collapsed
 var _bench_open := false
+var _place_queued := false        # a _place_bench waits for the end of this frame (_queue_place)
 var _b_pic: TextureRect
 var _b_name: Label
 var _b_line: Label
@@ -172,14 +180,19 @@ func _focus_of(id: String) -> Vector2:
 # a soft dark fade behind the top bar and the chips (the map passes under it): drawn last on the tree's canvas
 func _draw_shade() -> void:
 	var w := _canvas.size.x
-	var top := SafeAreaMargin.top_inset(get_viewport())
-	var y1 := top + 104.0
-	var y2 := top + 150.0
+	var top := _top_inset()   # (cached: this runs every frame the map moves)
+	var y1 := top + SHADE_SOLID   # (the row of chips is TOP_ROW_H tall)
+	var y2 := top + 160.0
 	var ink := Color(0.012, 0.024, 0.055)
-	_canvas.draw_rect(Rect2(0.0, 0.0, w, y1), Color(ink, 0.86))
+	# the solid part is solid but not flat (DESIGN-BAR rule 7; second look 2026-12-05): a quiet top-down gradient, a
+	# little lifted navy at the top edge into the ink the fade starts from, so the bar has depth and nothing shows through
+	var lift := Color(SHADE_TOP, SHADE_A)
+	var deep := Color(ink, SHADE_A)
+	_canvas.draw_polygon(PackedVector2Array([Vector2(0.0, 0.0), Vector2(w, 0.0), Vector2(w, y1), Vector2(0.0, y1)]),
+		PackedColorArray([lift, lift, deep, deep]))
 	var steps := 12   # the fade under it, in thin bands
 	for i in steps:
-		var a := 0.86 * (1.0 - float(i + 1) / float(steps + 1))
+		var a := SHADE_A * (1.0 - float(i + 1) / float(steps + 1))
 		_canvas.draw_rect(Rect2(0.0, y1 + (y2 - y1) * float(i) / float(steps), w, (y2 - y1) / float(steps) + 0.5), Color(ink, a))
 
 func _top() -> Control:
@@ -188,7 +201,7 @@ func _top() -> Control:
 	m.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	for k in ["margin_left", "margin_right"]:
 		m.add_theme_constant_override(k, 16)
-	m.add_theme_constant_override("margin_top", 10 + int(SafeAreaMargin.top_inset(get_viewport())))
+	m.add_theme_constant_override("margin_top", 10 + int(_top_inset()))
 	var v := VBoxContainer.new()
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	v.add_theme_constant_override("separation", 8)
@@ -244,7 +257,7 @@ func _top() -> Control:
 		c.focus_mode = Control.FOCUS_NONE
 		c.text = String(def.name)
 		c.add_theme_font_size_override("font_size", 13)
-		c.custom_minimum_size = Vector2(0, 34)
+		c.custom_minimum_size = Vector2(0, TOP_ROW_H)
 		var col: Color = def.col
 		for st in ["normal", "hover", "pressed", "focus"]:
 			c.add_theme_stylebox_override(st, UIKit.pill(Color(col, 0.13), 14, Vector2(11, 3)))
@@ -258,11 +271,11 @@ func _top() -> Control:
 	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(gap)
 	var nx := UIKit.teal_button("Next", 13)
-	nx.custom_minimum_size = Vector2(62, 34)
+	nx.custom_minimum_size = Vector2(62, TOP_ROW_H)
 	nx.pressed.connect(_on_next)
 	row.add_child(nx)
 	var ab := UIKit.ghost_button("Bonuses", 13)
-	ab.custom_minimum_size = Vector2(0, 34)
+	ab.custom_minimum_size = Vector2(0, TOP_ROW_H)
 	ab.pressed.connect(_bonus_sheet)
 	row.add_child(ab)
 	return m
@@ -334,6 +347,7 @@ func _make_bench() -> Control:
 	_bench_more.add_theme_constant_override("separation", 8)
 	v.add_child(_bench_more)
 	_bench.resized.connect(_place_bench)
+	_bench.minimum_size_changed.connect(_queue_place)
 	resized.connect(_place_bench)
 	return _bench
 
@@ -344,15 +358,36 @@ func _gesture() -> float:
 		_inset = NavDock.gesture_inset(get_viewport())
 	return _inset
 
+func _top_inset() -> float:
+	if _top_in < 0.0:
+		_top_in = SafeAreaMargin.top_inset(get_viewport())
+	return _top_in
+
 func _on_vp_size() -> void:
 	_inset = -1.0
+	_top_in = -1.0
 	if _bench_sb != null:
 		_bench_sb.content_margin_bottom = 14 + _gesture()
 		_bench.update_minimum_size()
 	_place_bench.call_deferred()
 
+# the pulled-up part's height, from what its content asks for (overnight UI review 2026-12-05: read from its size,
+# which a Control never shrinks by itself, the drawer kept a wrapped line's first, too tall measure and stood as a
+# big empty panel; the collapsed place then hid the wrong amount)
 func _more_h() -> float:
-	return _bench_more.size.y + 8.0 if _bench_more.get_child_count() > 0 else 0.0
+	if _bench_more.get_child_count() == 0:
+		return 0.0
+	var mh := _bench_more.get_combined_minimum_size().y
+	return mh + 8.0 if mh > 0.0 else 0.0
+
+# its content asked for a new height (a wrapped line measured at its real width): placed again once this frame ends
+func _queue_place() -> void:
+	if _place_queued:
+		return
+	_place_queued = true
+	(func() -> void:
+		_place_queued = false
+		_place_bench()).call_deferred()
 
 func _place_bench() -> void:
 	if not is_instance_valid(_bench):
@@ -362,8 +397,10 @@ func _place_bench() -> void:
 	_bench.size = Vector2(size.x, 0.0)
 	var h := _bench.get_combined_minimum_size().y
 	_bench.size = Vector2(size.x, h)
-	_bench.position = Vector2(0.0, size.y - h + _bench_off)
 	var mh := _more_h()   # what only the pulled-up drawer shows fades in as it rises
+	if not _bench_open and not _b_down and not (mo() != null and mo().moving(self, "@bench")):
+		_bench_off = mh   # collapsed: it follows the part's height as that changes
+	_bench.position = Vector2(0.0, size.y - h + _bench_off)
 	_bench_more.modulate.a = clampf(1.0 - _bench_off / maxf(mh * 0.6, 1.0), 0.0, 1.0) if mh > 0.0 else 1.0
 
 func _bench_to(open_it: bool, v0: float = 0.0) -> void:
@@ -438,7 +475,7 @@ func _paint_bench() -> void:
 	var line := Research.node_text(id)
 	if st == "running":
 		line = "%s left" % Research.time_text(Research.left_s(_r))
-		if n > 1:
+		if n > 1 and not bool(_r.get("whole", false)):   # (a node paid whole before the levels runs as one)
 			line = "Level %d of %d  ·  %s" % [k, n, line]
 	elif st == "ready":
 		line = "Ready: collect it"
@@ -462,7 +499,7 @@ func _paint_bench() -> void:
 		b = _rush
 		_paint_rush()
 	elif act != "" and id != act:   # busy elsewhere: a dark button that shows the running node
-		b = UIKit.teal_button("Lab busy", 13)
+		b = UIKit.teal_button("Collect first" if Research.left_s(_r) == 0 else "Lab busy", 13)   # (a READY level is not busy)
 		b.pressed.connect(func(): _select(act, true))
 	elif st == "open" and Research.why_not_start(d, _r, id) == "":
 		b = UIKit.gold_button("START", 17)
@@ -484,8 +521,12 @@ func _paint_bench() -> void:
 	# pulled up: what it gives, its price, what it needs, the swap
 	UIKit.clear(_bench_more)
 	var desc := UIKit.label(Research.node_text(id) + ("  ·  %d levels" % n if n > 1 else ""), 14, UIKit.TEXT)
+	desc.name = "Desc"
 	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_bench_more.add_child(desc)
+	if desc.text == _b_line.text:   # (the strip's own line says it already: not twice, overnight UI review 2026-12-05)
+		desc.free()
+	else:
+		_bench_more.add_child(desc)
 	if n > 1:   # each level's own gain: done green, the next (or running) bright, the rest soft
 		_bench_more.add_child(_level_row(id, n, Research.levels_done(_r, id)))
 	if st != "done" and st != "dark" and st != "running" and st != "ready":   # (a running level is paid for: no price)
@@ -550,7 +591,7 @@ func _level_row(id: String, n: int, done_n: int) -> Control:
 		var ink := Color(UIKit.SOFT, 0.7)
 		if i < done_n:
 			ink = DONE_GREEN
-		elif i == done_n:
+		elif i == done_n or (running and bool(_r.get("whole", false))):   # (a node paid whole before the levels runs them all)
 			ink = UIKit.CYAN if running else UIKit.TEXT
 		var l := UIKit.label("Lv.%d %s" % [i + 1, Research.gain_pct(Research.level_gain(id, i + 1))], 12, ink)
 		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -613,7 +654,7 @@ func _on_tick() -> void:
 	_chip.text = Research.time_text(left)
 	if _sel == String(_r.active):
 		var n := Research.node_levels(_sel)
-		_b_line.text = ("Level %d of %d  ·  " % [Research.next_level(_r, _sel), n] if n > 1 else "") + "%s left" % Research.time_text(left)
+		_b_line.text = ("Level %d of %d  ·  " % [Research.next_level(_r, _sel), n] if n > 1 and not bool(_r.get("whole", false)) else "") + "%s left" % Research.time_text(left)
 		if not _rush_armed:
 			_paint_rush()
 	_canvas.queue_redraw()
@@ -626,6 +667,8 @@ func _select(id: String, glide: bool) -> void:
 		_pz.glide_to(_focus_of(id), maxf(_pz.zoom, OPEN_ZOOM) if _pz.zoom >= TAP_ZOOM else OPEN_ZOOM)
 
 func _on_tap(w: Vector2) -> void:
+	if _pz.to_screen(w).y < _top_inset() + SHADE_SOLID:   # under the top bar's dark shade (a missed chip, the gap): the bar's
+		return
 	if _pz.zoom < TAP_ZOOM:   # the overview: a tap zooms in on that spot
 		_pz.glide_to(w, OPEN_ZOOM)
 		return
@@ -1089,7 +1132,8 @@ func _draw_node(id: String, p: Vector2, z: float, breathe: float) -> void:
 					sub = _gain_short(id)
 					sub_ink = DONE_GREEN if st == "done" else UIKit.SOFT
 		if sub != "" and fs >= 9:
-			_canvas.draw_string(_tfont, Vector2(p.x - 90.0 * z, ty + fs + 2.0 * z), sub, HORIZONTAL_ALIGNMENT_CENTER, 180.0 * z, maxi(fs - 1, 8), sub_ink)
+			# (as big as the name, never under 10: "+3%" was 9 px, overnight UI review 2026-12-05)
+			_canvas.draw_string(_tfont, Vector2(p.x - 90.0 * z, ty + fs + 2.0 * z), sub, HORIZONTAL_ALIGNMENT_CENTER, 180.0 * z, maxi(fs, SUB_MIN_FS), sub_ink)
 
 # under a step node (only once it is open): its WHOLE gain ("+5%"), the same number open, part-way and done (review:
 # a next-level number in the same spot read as the node's total); how far along it is shows in the pips, and each

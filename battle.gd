@@ -2905,6 +2905,8 @@ func _dbg_brains(which: String) -> void:
 	_intro = {}   # no new-enemy card over the picture
 
 func _spawn_formation(half: float = 0.0) -> void:   # half: -1 = the left half of the sky, 1 = the right, 0 = anywhere
+	if _heat_room(1) <= 0:   # HEAT: a full sky (a tick's second formation after the first filled it): this one waits
+		return
 	var id: String = wave_queue[0]
 	if _rush_style(id) == "missile":   # ENEMY STYLES: a Dart never flies in a formation: alone, from its corner
 		wave_queue.pop_front()
@@ -2912,6 +2914,7 @@ func _spawn_formation(half: float = 0.0) -> void:   # half: -1 = the left half o
 		return
 	var most: int = 3 if stage <= 5 else (4 if stage <= 10 else (5 if stage <= 20 else (6 if stage <= 40 else 7)))
 	most = maxi(most, roundi(StageData.group_size(stage) * _crowd(CROWD_PACE)))
+	most = _heat_room(most)
 	var n := 0
 	var i := 0
 	while i < wave_queue.size() and n < most:   # the same kind, pulled from wherever it waits in the wave
@@ -2923,7 +2926,7 @@ func _spawn_formation(half: float = 0.0) -> void:   # half: -1 = the left half o
 	var shapes: Array = _fam_shapes(id)   # (ENEMY STYLES: each family its own shapes; every shape with them off)
 	var shape: String = shapes[rng.randi() % shapes.size()]
 	var ward := ""   # SENTINELS (FAMILY WAYS): Probes fly as a wedge with a Gunner tucked behind its point
-	if FAMILY_WAYS and not WAYS_OFF.has("sentinel") and id == "probe" and n >= 3 and wave_queue.has("gunner"):
+	if FAMILY_WAYS and not WAYS_OFF.has("sentinel") and id == "probe" and n >= 3 and wave_queue.has("gunner") and _heat_room(n + 1) > n:   # (Heat: the escort counts against the ceiling; no room, it waits in the wave)
 		ward = "gunner"
 		_ways_count("escorts")
 		wave_queue.remove_at(wave_queue.find("gunner"))
@@ -2970,7 +2973,10 @@ func _spawn_step(delta: float) -> void:
 		return
 	wave_spawn_t -= delta
 	if wave_spawn_t <= 0.0:
-		wave_spawn_t = (StageData.spawn_gap(stage) / (_crowd(CROWD_PACE) * _heat_n())) if enemies.size() < roundi(_crowd(float(CROWD_CAP)) * _heat_n()) else 2.4
+		if heat > 0 and enemies.size() >= _field_top():   # HEAT: a full sky waits (the frame-rate ceiling, below)
+			wave_spawn_t = 0.5
+			return
+		wave_spawn_t = (StageData.spawn_gap(stage) / (_crowd(CROWD_PACE) * _heat_n())) if enemies.size() < _field_cap() else 2.4
 		if FORMATIONS and stage >= 2 and not _is_boss_id(String(wave_queue[0])) and String(wave_queue[0]) != "crate":
 			# from planet 2 two formations come at once, one on each side: you cannot cover both from one spot
 			var two: bool = stage >= 11 and wave_queue.size() > 6
@@ -2981,7 +2987,7 @@ func _spawn_step(delta: float) -> void:
 				wave_spawn_t *= 1.4
 			return
 		# arrive in small groups so the sky fills (one at a time in stage 1)
-		var n: int = mini(roundi(StageData.group_size(stage) * _crowd(CROWD_PACE)), wave_queue.size())
+		var n: int = mini(_heat_room(roundi(StageData.group_size(stage) * _crowd(CROWD_PACE))), wave_queue.size())
 		for i in n:
 			var id: String = wave_queue.pop_front()
 			_spawn(id)
@@ -4811,6 +4817,7 @@ func _hurt_pilot(amount: float = GOO_DMG) -> bool:
 		_fx_add("impact", soldier_pos + Vector2(rng.randf_range(-26.0, 26.0), rng.randf_range(-10.0, 10.0)), 30.0, 0.3, rng.randf() * TAU, 1.6, Shots.colours(_shot_key)[1])
 		return false
 	if _hc_evade > 0.0 and rng.randf() < _hc_evade:   # Evasive (a hero chip): this one misses him
+		_hc_evaded = true   # (a caller that touches him every frame, an escort's dive, reads this so the miss stands: no re-roll next frame)
 		return false
 	if _support_blocks():   # the Guard drone takes this one
 		return false
@@ -5295,7 +5302,7 @@ func _end_run(won: bool) -> void:
 	if horde:   # the wave count is the score; a new best is saved (on the one Horde scale: Horde.record, LONGEVITY-MAP.md item 5)
 		_horde_best = maxi(_horde_best, Horde.best(d))   # the best in the save counts: after Retry a shorter run used to overwrite it (and said NEW BEST)
 		_horde_new_best = Horde.record(d, wave_index + 1, score, _fz_from)   # (the all-time best_horde counts the waves fought)
-		_horde_pay = Horde.finish(d, wave_index, kills)   # the milestones reached for the first time (waves CLEARED)
+		_horde_pay = Horde.finish(d, wave_index, kills, _fz_from)   # the milestones reached for the first time (waves CLEARED; none when it cleared no wave of its own)
 		_write_save({"horde": d.horde, "best_horde": int(d.best_horde), "best_horde_score": int(d.best_horde_score), "crystals": int(d.get("crystals", 0)), "materials": d.get("materials", {})})   # (a late milestone's Hero Core and Recruit Beacon are materials)
 	# THE BOSS TROPHY: the first Standard clear of a planet boss stage pays once, on top of everything (boss_trophy_take)
 	_boss_trophy = boss_trophy_take(d, stage) if won and not elite and not horde and not _is_trial() and (StageData.boss_kind(stage) == "boss" or stage >= was) else {}   # (a mini-boss pays its beacons on its true first clear only: an old save replaying one gets none)
@@ -7013,6 +7020,8 @@ func _draw_zaps() -> void:
 # stars that pop in one by one, the objectives that earned them (or didn't), the
 # rewards on glass tiles, what unlocked, then Next stage / Play again / Hub.
 func _show_end(won: bool) -> void:
+	floaters.clear()   # (a "WAVE 1" or a last hit number stayed frozen behind the end card: overnight UI review 2026-12-05)
+	queue_redraw()
 	for c in _end_panel.get_children():
 		c.queue_free()
 	var dim := ColorRect.new()
@@ -7079,7 +7088,7 @@ func _show_end(won: bool) -> void:
 		v.add_child(UIKit.label("PROMOTION TRIAL  ·  %s" % String(Promotion.RANKS[promo].name).to_upper(), 13, UIKit.CYAN, HORIZONTAL_ALIGNMENT_CENTER))
 	else:
 		if horde:
-			v.add_child(UIKit.label("HORDE  ·  WAVE %d REACHED  ·  BEST %d" % [wave_index + 1, maxi(_horde_best, wave_index + 1)], 13, Color(1.0, 0.6, 0.3), HORIZONTAL_ALIGNMENT_CENTER))
+			v.add_child(UIKit.label("HORDE  ·  WAVE %d REACHED  ·  BEST %d" % [wave_index + 1, (wave_index + 1) if _horde_new_best else _horde_best], 13, Color(1.0, 0.6, 0.3), HORIZONTAL_ALIGNMENT_CENTER))   # (the best the save keeps: a run that fell in the wave it started at is no best)
 			if int(_horde_pay.get("miles", 0)) > 0:
 				v.add_child(UIKit.label("MILESTONE:  " + Progress.reward_text(_horde_pay.reward), 12, UIKit.GOLD, HORIZONTAL_ALIGNMENT_CENTER))
 			else:
@@ -7280,17 +7289,18 @@ func _show_end(won: bool) -> void:
 		var tick := Button.new()   # a box drawn by hand: the theme's check box was nearly invisible on the dark card
 		tick.toggle_mode = true
 		var tb := StyleBoxEmpty.new()
-		tb.content_margin_left = 26
+		tb.content_margin_left = 32
 		tb.content_margin_right = 6
 		for st in ["normal", "hover", "pressed", "focus", "hover_pressed"]:
 			tick.add_theme_stylebox_override(st, tb)
-		tick.custom_minimum_size = Vector2(0, 34)
+		tick.custom_minimum_size = Vector2(0, 44)   # (a finger's height: it was 34, overnight UI review 2026-12-05)
+		tick.name = "AutoNextTick"
 		tick.draw.connect(func():
-			var r := Rect2(2.0, tick.size.y * 0.5 - 9.0, 18.0, 18.0)
+			var r := Rect2(2.0, tick.size.y * 0.5 - 11.0, 22.0, 22.0)
 			if tick.button_pressed:
 				tick.draw_style_box(UIKit.box(UIKit.CYAN, Color(0, 0, 0, 0), 5, 0), r)
 				var ink := Color(0.03, 0.07, 0.13)
-				tick.draw_polyline(PackedVector2Array([r.position + Vector2(4.5, 9.5), r.position + Vector2(7.8, 12.8), r.position + Vector2(13.8, 5.6)]), ink, 2.4, true)
+				tick.draw_polyline(PackedVector2Array([r.position + Vector2(5.5, 11.6), r.position + Vector2(9.5, 15.6), r.position + Vector2(16.8, 6.8)]), ink, 2.4, true)
 			else:
 				tick.draw_style_box(UIKit.box(Color(0, 0, 0, 0), Color(UIKit.CYAN, 0.7), 5, 2), r))
 		tick.text = "Auto next stage"
@@ -13747,12 +13757,16 @@ func _escort_step(e: Dictionary, delta: float) -> void:
 				mis_on = _mis_step(e, delta)
 			else:
 				e.pos += Vector2(e.dive_v) * delta
-			if Vector2(e.pos).distance_to(soldier_pos) < float(e.r) + 14.0 and _hurt_pilot(GOO_DMG * ESCORT_HIT):
-				e["esc_hit"] = true   # it bursts on him (_update_enemies drops it, nothing to collect)
-				esc_hits += 1
-				_burst(e.pos, 22.0, Color(1.0, 0.55, 0.3), 12)
-				shake = maxf(shake, 0.35)
-				return
+			if not e.has("esc_miss") and Vector2(e.pos).distance_to(soldier_pos) < float(e.r) + 14.0:
+				_hc_evaded = false
+				if _hurt_pilot(GOO_DMG * ESCORT_HIT):
+					e["esc_hit"] = true   # it bursts on him (_update_enemies drops it, nothing to collect)
+					esc_hits += 1
+					_burst(e.pos, 22.0, Color(1.0, 0.55, 0.3), 12)
+					shake = maxf(shake, 0.35)
+					return
+				if _hc_evaded:
+					e["esc_miss"] = true   # Evasive made this dive miss: it flies through him (one roll a dive, not one a frame)
 			var tgt: Vector2 = e.target
 			var past: bool = (not mis_on) if e.has("mis") else ((Vector2(e.pos) - tgt).dot(Vector2(e.dive_v)) > 0.0 and Vector2(e.pos).distance_to(tgt) > 40.0)   # (a curve: past its end)
 			if past or e.pos.y > BASE_Y - 30.0 or e.pos.x < 16.0 or e.pos.x > FIELD_W - 16.0:
@@ -13761,6 +13775,7 @@ func _escort_step(e: Dictionary, delta: float) -> void:
 				e.erase("target")
 				e.erase("sting")
 				e.erase("aimed")
+				e.erase("esc_miss")
 				for k in ["mis", "mi", "mdir", "mhold", "mv"]:
 					e.erase(k)
 		_:
@@ -16076,7 +16091,7 @@ func _checkpoint() -> void:
 		# (night round 2: these came back as zero, so a hurt hero still earned "Take no damage" and the parts picked
 		# up before the crash were lost)
 		"hp_lost": _hp_lost, "hurt": _took_damage, "parts": _parts_got.duplicate(), "gems": _gems_got,
-		"kills_by": _kills_by.duplicate(), "abilities": _abilities_used}})
+		"kills_by": _kills_by.duplicate(), "abilities": _abilities_used, "heat": heat}})   # (heat: a resume keeps the Heat it was fought at)
 
 func _resume_clear() -> void:
 	if _preview:
@@ -16189,7 +16204,7 @@ func _lesson_step(delta: float) -> float:
 				for e in enemies:
 					if float(e.pos.y) > 90.0 and not _is_boss(e) and e.type != "crate":
 						up += 1
-				if _ult_t <= 0.0 and up >= LESSON_RETEACH_BUGS:
+				if _ult_t <= 0.0 and up >= LESSON_RETEACH_BUGS and not auto_on:   # (not while AUTO plays: nobody is there to tap, overnight review 2026-12-05)
 					_lesson = 3
 					_lesson_t = 0.0
 					Sfx.play("unlock")
@@ -16214,6 +16229,8 @@ func _lesson_step(delta: float) -> float:
 			if _ult_t > 0.0:   # it was fired (by the tap, or by AUTO)
 				_lesson = 4
 				_write_save({"core_taught": true})
+				return delta
+			if auto_on:   # AUTO switched on while the world waited: the world runs on (AUTO counts its tap in real time; the hand still points)
 				return delta
 			return delta * LESSON_SLOW
 	return delta
@@ -16306,6 +16323,7 @@ var _hc_last := Vector2.ZERO
 var _hc_low := 0.0           # Last Line: bugs in the lower third of the sky
 var _hc_boss := 0.0          # Boss Breaker
 var _hc_evade := 0.0         # Evasive: this share of enemy hits miss
+var _hc_evaded := false      # set by _hurt_pilot when Evasive made the last hit miss (the escort dive reads it)
 var _hc_long := 1.0          # Long Burst: his ability runs this much longer
 var _hc_first := 1.0         # Head Start: the first card pick's gem XP
 var _hc_tap := 0             # Double Tap: an extra shot every Nth volley (0 = none)
@@ -16400,10 +16418,39 @@ func _heat_load(d: Dictionary) -> void:
 	_heat_top = Heat.top(d)
 	if not (_preview or elite or horde or run_mode or event_run or boss_rush or daily or bounty != "" or promo >= 0 or not etrial.is_empty()):
 		heat = Heat.for_fight(d, stage)
-	_heat_hp_k = Heat.hp(stage, heat, _heat_top)
+		# a fight resumed after a crash keeps the Heat it was fought at: a pick changed in between (Campaign's +/-)
+		# would make the rest easier, or clear a step whose earlier waves were never fought at it (overnight save review)
+		if _resume.has("heat") and Heat.cleared(d, Heat.planet_of(stage)):
+			heat = clampi(int(_resume.get("heat", 0)), 0, Heat.MAX)
+	# the like stage's health through EVERY stage dial _hp_mult reads (as Horde and Boss Rush do, _fz_stage_hp): the
+	# hp curve alone left _no_turret_hp and _tough at the planet's own low stage, so planet 1 at Heat was about 1.5x
+	# tougher than the "Like stage N" the sheet says (overnight modes review, finding 1)
+	_heat_hp_k = (_fz_stage_hp(roundi(Heat.like_stage(stage, heat, _heat_top))) / maxf(_fz_stage_hp(stage), 0.001)) if heat > 0 else 1.0
 
 func _heat_n() -> float:
 	return Heat.count(heat)
+
+# HEAT's FRAME-RATE CEILING (overnight fight + modes reviews, 2026-12-05; both found it): Heat read the crowd at its
+# like stage (up to about 70) and then multiplied the count, the pace AND the field cap by Heat.count again, so Heat 10
+# let about 130 bugs on at once against about 68 on stage 60. The sky of a Heat fight now holds no more than the plain
+# campaign's fullest sky (the field cap of stage HEAT_CAP_STAGE): the waves keep every bug (count, health and pay
+# untouched), past the ceiling they wait their turn, and a group is cut to the room left. Plain fights are untouched.
+const HEAT_CAP_STAGE := 60
+func _field_top() -> int:
+	return roundi(lerpf(1.0, float(CROWD_CAP), _crowd_k(float(HEAT_CAP_STAGE))))
+
+func _heat_room(n: int) -> int:   # a group to spawn, cut to the room left under the ceiling (Heat fights only)
+	if heat <= 0:
+		return n
+	# (second look 2026-12-05) 0 when the sky is full: it used to let 1 through every time, so a tick's second
+	# formation and a wedge's escort went 1-2 over the ceiling (75 seen against 69). Callers spawn nothing on 0.
+	return clampi(_field_top() - enemies.size(), 0, maxi(n, 0))
+
+func _field_cap() -> int:   # with this many bugs on the field the next group waits
+	var cap := roundi(_crowd(float(CROWD_CAP)) * _heat_n())
+	if heat > 0:
+		cap = mini(cap, _field_top())
+	return cap
 
 func _heat_crowd_stage() -> float:
 	return Heat.like_stage(stage, heat, _heat_top)

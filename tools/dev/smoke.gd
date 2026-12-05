@@ -144,6 +144,19 @@ func _initialize() -> void:
 	_check_core_tap()   # CORE TAP (LONGEVITY-MAP.md, REVIEW-fz-core.md): one tap, two timers, no drag, the twin, the theme taste
 	_check_core_tap_review()   # CORE TAP review fixes (REVIEW-fz-core.md "Fixed after review")
 	_check_fz_integrated()   # FREEZE INTEGRATION (REVIEW-fz-integrated.md): the seven branches working together
+	_check_overnight_fight()   # OVERNIGHT FIGHT FIXES (REVIEW-overnight-fight.md): Evasive vs escort dives, the Heat sky ceiling, the re-teach under AUTO
+	await _check_overnight_heroes()   # OVERNIGHT HEROES (REVIEW-overnight-heroes.md): anomaly hero chips, roster dot, chip buy refresh
+	await _check_ov_research()   # OVERNIGHT RESEARCH fixes (REVIEW-overnight-research.md)
+	await _check_overnight_economy()   # OVERNIGHT ECONOMY FIXES (REVIEW-overnight-economy.md)
+	await _check_overnight_menus()   # OVERNIGHT MENUS (REVIEW-overnight-menus.md): fixes of the menus review
+	# ---- OVERNIGHT MODES (REVIEW-overnight-modes.md) ----
+	await _check_overnight_modes()
+	# ---- end OVERNIGHT MODES ----
+	_check_overnight_save()   # OVERNIGHT: SAVE (REVIEW-overnight-save.md): weapon reset refunds, resumed Heat, old Lab runs, dev mode keeps nothing
+	# ---- OVERNIGHT UI (REVIEW-overnight-ui.md) ----
+	await _check_overnight_ui()
+	# ---- end OVERNIGHT UI ----
+	await _check_second_look()   # SECOND LOOK (REVIEW-overnight.md "Second look"): the overnight fixes' slips
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
 
@@ -7065,17 +7078,18 @@ func _check_research_levels() -> void:
 	# a deep level: rush on its own time left
 	var dp := {"stage_unlocked": 30, "coins": 999999, "crystals": 9999, "parts": {"alloy": 99999, "cell": 99999}, "research_tree": {"done": ["R", "D1", "D2", "X1", "W1"]}}
 	_expect(Research.start(dp, "D3") == "" and Research.rush_cost(Research.read(dp)) == 30, "levels: a 45-minute level rushes for 30 crystals (%d)" % Research.rush_cost(Research.read(dp)))
-	# OLD SAVES: a done node is all its levels; a node running when the levels landed keeps its end time, finishes as level 1
+	# OLD SAVES: a done node is all its levels; a node running when the levels landed keeps its end time, finishes whole (it was paid whole)
 	var now := Research.now()
 	var old := {"stage_unlocked": 30, "research_tree": {"done": ["R", "X1"], "active": "X2", "done_at": now + 5000, "hw": now, "last": "X2"}}
 	var ro := Research.read(old)
 	_expect(Research.levels_done(ro, "X1") == Research.node_levels("X1") and Research.left_s(ro) > 4990 and Research.left_s(ro) <= 5000, "old save: a done node is all its levels; the running one keeps its end time (%d s left)" % Research.left_s(ro))
 	_expect(Research.share(ro) > 0.25 and Research.share(ro) < 0.35, "old save: its ring fills against its old 2 h (%.2f)" % Research.share(ro))
 	old["research_tree"]["done_at"] = now - 5
-	_expect(Research.collect(old) == "X2" and Research.levels_done(Research.read(old), "X2") == 1 and not Research.is_done(Research.read(old), "X2"), "old save: it finishes as level 1")
+	# (overnight research + save reviews 2026-12-05: it was paid WHOLE when it started, so it finishes ALL its levels, not level 1)
+	_expect(Research.collect(old) == "X2" and Research.is_done(Research.read(old), "X2"), "old save: it finishes ALL its levels (that start paid the whole node; was: level 1)")
 	# the Home / Base tile names the running level
 	var tl := {"stage_unlocked": 30, "research_tree": {"done": ["R"], "lv": {"D1": 1}, "active": "D1", "done_at": now + 100, "run_s": 180}}
-	_expect(Research.run_name(Research.read(tl)) == "Hot Rounds Lv.2" and Research.run_name(Research.read({"research_tree": {"done": ["R", "D1", "X1"], "active": "W1", "done_at": now + 9}})) == "Rifled Barrel Lv.1", "levels: the tile says Hot Rounds Lv.2")
+	_expect(Research.run_name(Research.read(tl)) == "Hot Rounds Lv.2" and Research.run_name(Research.read({"research_tree": {"done": ["R", "D1", "X1"], "active": "W1", "done_at": now + 9, "run_s": 60}})) == "Rifled Barrel Lv.1", "levels: the tile says Hot Rounds Lv.2")
 	# the page: pips, "Level k of n", the done badge only for a whole node
 	var pg := FileAccess.get_file_as_string("res://research_page.gd")
 	_expect(pg.find("func _pips(") >= 0 and pg.find("\"Level %d of %d") >= 0 and pg.find("if st == \"done\":\n\t\t_done_badge(") >= 0, "levels: the page draws pips, says Level k of n, the done badge only when all levels are done")
@@ -8349,3 +8363,868 @@ func _check_fz_integrated() -> void:
 	DevTools.on = dev0
 	print("fz integration: checked (%d failures in all so far)" % fails)
 # ==== END FREEZE INTEGRATION ====
+
+# ==== OVERNIGHT FIGHT FIXES (REVIEW-overnight-fight.md, 2026-12-05) ====
+func _check_overnight_fight() -> void:
+	var B = load("res://battle.gd")
+	var bn = B.new()
+	bn.stage_unlocked = 60
+	bn._hero_id = "rook"
+	# 1. Evasive gets ONE roll against an escort's dive, not one a frame
+	bn.soldier_pos = Vector2(240.0, 600.0)
+	bn.pilot_hp = 100.0
+	bn.pilot_hp_max = 100.0
+	var e: Dictionary = {"state": "dive", "pos": Vector2(240.0, 600.0), "dive_v": Vector2(0.0, 250.0), "target": Vector2(240.0, 800.0), "r": 12.0, "speed": 100.0}
+	bn._hc_evade = 1.0   # this roll misses for sure
+	bn._escort_step(e, 1.0 / 60.0)
+	_expect(e.has("esc_miss") and not e.has("esc_hit"), "overnight fight: an escort dive Evasive dodged is marked as missed")
+	bn._hc_evade = 0.0   # a re-roll would now land
+	bn.inv_t = 0.0
+	bn._escort_step(e, 1.0 / 60.0)
+	_expect(not e.has("esc_hit") and is_equal_approx(float(bn.pilot_hp), 100.0), "overnight fight: the dodged dive does not roll again on the next frame (hp %.1f)" % float(bn.pilot_hp))
+	var src := FileAccess.get_file_as_string("res://battle.gd")
+	_expect(src.contains("e.erase(\"aimed\")\n\t\t\t\te.erase(\"esc_miss\")"), "overnight fight: the escort's next dive rolls afresh")
+	# 2. Heat's field ceiling: never more bugs at once than the plain campaign's fullest sky
+	var top: int = bn._field_top()
+	_expect(top >= 60 and top <= 72, "overnight fight: the Heat ceiling is stage 60's field cap (%d)" % top)
+	bn.stage = 59
+	bn.heat = 10
+	bn._heat_top = 60
+	bn.wave_index = 12
+	var raw: int = roundi(bn._crowd(float(B.CROWD_CAP)) * bn._heat_n())
+	_expect(raw > top, "overnight fight: Heat 10 at stage 59 asked for %d on the field (ceiling %d)" % [raw, top])
+	bn.enemies = []
+	for i in top:
+		bn.enemies.append({"pos": Vector2(240.0, 200.0)})
+	bn.wave_queue = ["scout", "scout", "scout", "scout"]
+	bn.wave_spawn_t = 0.0
+	bn._spawn_step(1.0 / 60.0)
+	_expect(bn.enemies.size() == top and bn.wave_queue.size() == 4, "overnight fight: a full Heat sky spawns nothing more (%d live)" % bn.enemies.size())
+	bn.enemies.resize(top - 3)
+	_expect(bn._heat_room(10) == 3, "overnight fight: a group is cut to the room left (%d)" % bn._heat_room(10))
+	bn.heat = 0
+	_expect(bn._heat_room(10) == 10, "overnight fight: plain fights are not cut")
+	bn.enemies = []
+	bn.wave_queue = []
+	# 3. the core-tap re-teach never slows an AUTO fight
+	bn.stage = 5
+	bn.wave_index = 0
+	for i in 5:
+		var m: Dictionary = bn._make_enemy("scout", Vector2(80.0 + 70.0 * i, 300.0), true)
+		bn.enemies.append(m)
+	bn._ult_t = 0.0
+	bn._lesson = 1
+	bn.auto_on = true
+	bn._lesson_step(0.1)
+	_expect(bn._lesson == 1, "overnight fight: the re-teach waits while AUTO plays")
+	bn.auto_on = false
+	bn._lesson_step(0.1)
+	_expect(bn._lesson == 3, "overnight fight: ... and comes when he plays by hand")
+	_expect(is_equal_approx(float(bn._lesson_step(0.1)), 0.1 * float(B.LESSON_SLOW)), "overnight fight: by hand the world waits for his tap")
+	bn.auto_on = true
+	_expect(is_equal_approx(float(bn._lesson_step(0.1)), 0.1), "overnight fight: AUTO switched on mid-lesson runs the world at full speed")
+	bn.enemies = []
+	bn.free()
+	print("overnight fight: checked (%d failures in all so far)" % fails)
+# ==== END OVERNIGHT FIGHT FIXES ====
+
+# ==== OVERNIGHT HEROES (REVIEW-overnight-heroes.md): three confirmed bugs of the heroes area, fixed ====
+func _check_overnight_heroes() -> void:
+	var dev0: bool = DevTools.on
+	DevTools.on = false
+	# 1. an Anomaly week (Events.kit_save) fights with the default hero chips, never the player's own
+	for th in Events.THEMES:
+		if not th.has("loadout"):
+			continue
+		var lh := String(th.loadout.hero)
+		var bought := ["keen", "boss", "heavy", "plating", "magnet"]
+		var real := {"stage_unlocked": 13, "event_theme_test": String(th.id),
+			"hero": {"selected": "rook", "owned": ["rook", lh], "levels": {"rook": 7, lh: 30}, "tiers": {"rook": 1, lh: 6}, "def": {}, "shards": {}},
+			"hero_chips": {"owned": bought, "fit": {lh: ["boss", "heavy", "plating", "magnet", "keen"]}}}
+		var was := JSON.stringify(real)
+		var kl := HeroChips.live(Events.kit_save(real, 12), lh)
+		var dl := HeroChips.live({}, lh)
+		_expect(is_zero_approx(float(kl.boss)) and is_zero_approx(float(kl.crit_dmg)) and is_zero_approx(float(kl.hp)) and is_equal_approx(float(kl.crit), float(dl.crit)) and float(kl.crit) > 0.0, "overnight heroes: anomaly %s fights with the default hero chips only (%s)" % [String(th.id), str(kl)])
+		_expect(JSON.stringify(real) == was, "overnight heroes: anomaly %s leaves the player's own hero chips untouched" % String(th.id))
+		real["hero_chips"] = {"owned": bought, "fit": {lh: ["", "", "", "", ""]}}
+		_expect(float(HeroChips.live(Events.kit_save(real, 12), lh).crit) > 0.0, "overnight heroes: anomaly %s gives Keen Eye back to a hero whose owner took it out" % String(th.id))
+	DevTools.on = dev0
+	# 2. the roster's red "he can join" dot follows the save on a page already built
+	var keep := Progress.read()
+	var dev1: bool = DevTools.on
+	DevTools.on = false
+	var s := {"hints_on": false, "stage_unlocked": 30, "selected_stage": 25, "coins": 9000, "crystals": 0, "pilot_xp": 0,
+		"hero": {"selected": "rook", "owned": ["rook"], "levels": {"rook": 25}, "tiers": {"rook": 3}, "shards": {"nyx": 500}}}
+	Progress.write(s)
+	var gp: Control = load("res://gear.tscn").instantiate()
+	root.add_child(gp)
+	await process_frame
+	await process_frame
+	var faces: Array = gp.get("_roster_faces")
+	var ni := Heroes.ORDER.find("nyx")
+	var oi := Heroes.ORDER.find("ember")
+	if UIKit.CLEAN and faces.size() == Heroes.ORDER.size():
+		var nf: Control = faces[ni]
+		var ef: Control = faces[oi]
+		_expect(nf.get_node_or_null("Dot") != null and ef.get_node_or_null("Dot") == null, "overnight heroes: the red dot on the hero who can join, none on the one who cannot")
+		gp.set("_view_id", "nyx")
+		gp._on_unlock()
+		await process_frame
+		await process_frame
+		_expect(Heroes.owned(Heroes.read(Progress.read()), "nyx"), "overnight heroes: Nyx joins")
+		_expect(is_instance_valid(nf) and nf.get_node_or_null("Dot") == null, "overnight heroes: his red dot goes once he is unlocked on the page")
+		var d := Progress.read()
+		var h := Heroes.read(d)
+		h.shards["ember"] = 500
+		d["hero"] = Heroes.write(h)
+		Progress.write(d)
+		gp._paint_roster()
+		await process_frame
+		_expect(is_instance_valid(ef) and ef.get_node_or_null("Dot") != null, "overnight heroes: shards that complete a hero while the page is open light his dot")
+	else:
+		_expect(false, "overnight heroes: the clean roster was built (%d faces)" % faces.size())
+	gp.queue_free()
+	await process_frame
+	# 3. buying a hero chip in the drawer refreshes the hero panel (the pill's "can fill" dot)
+	Progress.write({"hints_on": false, "stage_unlocked": 30, "selected_stage": 25, "coins": 9000, "crystals": 0, "pilot_xp": 0,
+		"hero": {"selected": "rook", "owned": ["rook"], "levels": {"rook": 25}, "tiers": {"rook": 3}}})
+	gp = load("res://gear.tscn").instantiate()
+	root.add_child(gp)
+	await process_frame
+	await process_frame
+	var pill := gp.find_child("HeroChipsBtn", true, false) as Button
+	_expect(pill != null and pill.get_node_or_null("Dot") == null, "overnight heroes: no dot on the chip pill before the buy")
+	gp._hero_chip_sheet(1, "magnet", false)
+	await process_frame
+	var go := gp.find_child("HeroChipGo", true, false) as Button
+	if go != null:
+		go.pressed.emit()
+	await process_frame
+	await process_frame
+	_expect(HeroChips.owned(Progress.read(), "magnet"), "overnight heroes: Gem Magnet bought in the drawer")
+	pill = null
+	for n in gp.find_children("HeroChipsBtn", "Button", true, false):
+		if not (n as Node).is_queued_for_deletion():
+			pill = n as Button
+	_expect(pill != null and pill.get_node_or_null("Dot") != null, "overnight heroes: the chip pill shows its 'can fill' dot right after the buy")
+	gp.queue_free()
+	await process_frame
+	Progress.write(keep)
+	DevTools.on = dev1
+	print("overnight heroes: checked (%d failures in all so far)" % fails)
+# ==== END OVERNIGHT HEROES ====
+
+# ==== OVERNIGHT RESEARCH (2026-12-05, REVIEW-overnight-research.md): the confirmed research bugs, one check each ====
+func _check_ov_research() -> void:
+	var dev0: bool = DevTools.on
+	DevTools.on = false
+	var now := Research.now()
+	# 1. a node running in a save from before the levels was paid WHOLE: it finishes whole, also after a rush
+	var old := {"stage_unlocked": 30, "crystals": 999, "research_tree": {"done": ["R", "D1", "D2", "D3", "X1", "X2", "W1", "W2"], "active": "D4", "done_at": now + 3000, "hw": now, "last": "D4"}}
+	var ro := Research.read(old)
+	_expect(bool(ro.whole) and Research.run_name(ro) == Research.node_name("D4"), "ov research: an old running node is read as the whole node (%s)" % Research.run_name(ro))
+	_expect(Research.rush(old) == "" and bool(old.research_tree.get("whole", false)), "ov research: a rush keeps the whole mark in the save")
+	_expect(Research.collect(old) == "D4" and Research.is_done(Research.read(old), "D4") and not old.research_tree.has("whole") and Research.idle(old), "ov research: collected, the whole node is done and the mark is gone")
+	var nw := {"stage_unlocked": 30, "coins": 999999, "crystals": 999, "parts": {"alloy": 99999, "cell": 99999}, "research_tree": {"done": ["R"]}}
+	_expect(Research.start(nw, "D1") == "" and not bool(Research.read(nw).whole) and not nw.research_tree.has("whole"), "ov research: a level started now is never marked whole")
+	Research.rush(nw)
+	_expect(Research.collect(nw) == "D1" and Research.levels_done(Research.read(nw), "D1") == 1 and not Research.is_done(Research.read(nw), "D1"), "ov research: a new level 1 still finishes as level 1")
+	# 2. Welcome back says the lab is free only when something can be started
+	var broke := {"stage_unlocked": 30, "coins": 0, "research_tree": {"done": ["R"]}}
+	var rich := {"stage_unlocked": 30, "coins": 999999, "parts": {"alloy": 99999, "cell": 99999}, "research_tree": {"done": ["R"]}}
+	var says := func(sv: Dictionary) -> String:
+		for w in Welcome.items(sv):
+			if String(w[0]) == "ic_lab":
+				return String(w[1])
+		return ""
+	_expect(Research.idle(broke) and String(says.call(broke)) == "" and String(says.call(rich)) == "The research lab is free", "ov research: Welcome back names a free lab only when a level can start ('%s' / '%s')" % [says.call(broke), says.call(rich)])
+	# 6. the shade's top inset is cached (no JNI call a frame)
+	var pgs := FileAccess.get_file_as_string("res://research_page.gd")
+	var sh := pgs.substr(pgs.find("func _draw_shade("), 300)
+	_expect(sh.find("SafeAreaMargin") < 0 and sh.find("_top_inset()") >= 0 and pgs.find("\t_top_in = -1.0") >= 0, "ov research: the shade reads the cached top inset, cleared on a resize")
+	# 3 + 4. the page: a READY level elsewhere says Collect first; a tap under the top bar's shade selects nothing
+	var keep := Progress.read()
+	Progress.write({"stage_unlocked": 30, "coins": 50000, "hints_on": false, "tips": ["research"], "parts": {"alloy": 9999, "cell": 9999},
+		"research_tree": {"done": ["R", "D1", "X1"], "active": "D2", "done_at": now - 5, "run_s": 600, "hw": now}})
+	var pg: Control = (load("res://research_page.tscn") as PackedScene).instantiate()
+	root.add_child(pg)
+	await process_frame
+	await process_frame
+	pg.call("_select", "W1", false)
+	var slot: Control = pg.get("_b_slot")
+	var btxt := ""
+	for c in slot.get_children():
+		if c is Button:
+			btxt = (c as Button).text
+	_expect(btxt == "Collect first", "ov research: the bench says 'Collect first' while the lab waits to be collected (%s)" % btxt)
+	var pz: PanZoom = pg.get("_pz")
+	var nid := "D3"
+	var wn: Vector2 = load("res://research_page.gd").wpos(nid)
+	pz.zoom = 1.0
+	pz.off = wn - Vector2(240.0, 60.0)   # (the node 60 px from the top: under the chips, whatever the window's height)
+	var sy := pz.to_screen(wn).y
+	pg.call("_select", "R", false)
+	pg.call("_on_tap", wn)
+	var under := String(pg.get("_sel"))
+	pz.show_at(wn, 1.0)
+	pg.call("_on_tap", wn)
+	_expect(sy < 104.0 and under == "R" and String(pg.get("_sel")) == nid, "ov research: a tap on a node under the top shade (y %.0f) selects nothing; in the open it does (%s / %s)" % [sy, under, String(pg.get("_sel"))])
+	pg.queue_free()
+	await process_frame
+	Progress.write(keep)
+	# 5. a touch the system cancels is never a tap
+	var z := PanZoom.new()
+	root.add_child(z)
+	z.size = Vector2(480, 960)
+	z.world_size = load("res://research_page.gd").world_size()
+	z.show_at(Vector2(600, 900), 1.0)
+	var taps: Array = []
+	z.tapped.connect(func(w: Vector2) -> void: taps.append(w))
+	var dn := InputEventScreenTouch.new()
+	dn.index = 0
+	dn.position = Vector2(240, 500)
+	dn.pressed = true
+	z._gui_input(dn)
+	var up := InputEventScreenTouch.new()
+	up.index = 0
+	up.position = Vector2(242, 502)
+	up.pressed = false
+	up.canceled = true
+	z._gui_input(up)
+	_expect(taps.is_empty() and not z.moving(), "ov research: a touch cancelled by the system (back swipe) is no tap")
+	up.canceled = false
+	z._gui_input(dn)
+	z._gui_input(up)
+	_expect(taps.size() == 1, "ov research: a plain lift is still a tap")
+	z.queue_free()
+	# 7. the lab badge: no disk read while nobody wrote the save, never in the middle of a motion
+	var host := Control.new()
+	root.add_child(host)
+	var bd := ResearchBadge.attach(host)
+	var s0: Dictionary = bd.get("_save")
+	bd.call("_on_timer")
+	_expect(UIKit.mo().count() > 0 or is_same(s0, bd.get("_save")), "ov research: the badge's 10-second look reuses the save while nobody wrote it")
+	var ks := Progress.read()
+	ks["ov_probe"] = now   # (a real change: an unchanged write is skipped)
+	Progress.write(ks)
+	bd.call("_on_timer")
+	_expect(UIKit.mo().count() > 0 or not is_same(s0, bd.get("_save")), "ov research: a written save is read again")
+	var bsrc := FileAccess.get_file_as_string("res://research_badge.gd")
+	_expect(bsrc.substr(bsrc.find("func _on_timer("), 160).contains("UIKit.mo().count() > 0"), "ov research: the badge skips its look while a motion runs")
+	host.queue_free()
+	Progress.write(keep)
+	DevTools.on = dev0
+	print("ov research: checked (%d failures in all so far)" % fails)
+# ==== END OVERNIGHT RESEARCH ====
+
+# ==== OVERNIGHT ECONOMY FIXES (REVIEW-overnight-economy.md, 2026-12-05) ====
+func _check_overnight_economy() -> void:
+	var keep := Progress.read()
+	var dev0: bool = DevTools.on
+	DevTools.on = false
+	var today := Progress.today()
+	# 1. the 3-star daily quest's tile says what it counts
+	var QUESTS = load("res://quests.gd")
+	var pdef := {}
+	for m in Progress.DAILY_POOL:
+		if String(m.id) == "d_perfect1":
+			pdef = m
+	var ptitle: String = QUESTS.short_title(pdef)
+	_expect(ptitle.contains("3 stars"), "economy fix: the 3-star daily quest's tile says 3 stars (%s)" % ptitle)
+	# 2. a claim across the week / day turn pays nothing and says so (no coins fly)
+	Progress.write({"stage_unlocked": 12, "hints_on": false})
+	var qp: Control = (load("res://quests.tscn") as PackedScene).instantiate()
+	root.add_child(qp)
+	await process_frame
+	Progress.write({"stage_unlocked": 12, "hints_on": false, "coins": 0, "stats": {"kills": 5000.0},
+		"weekly": {"week": Progress.week() - 1, "base": {"kills": 0.0}, "claimed": [], "paid": 0}})
+	var wpaid: bool = qp.call("_claim_week_goal", "w_kill1000")
+	_expect(not wpaid and int(Progress.read().get("coins", 0)) == 0, "economy fix: a week goal claimed after Monday 00:00 UTC says it paid nothing")
+	Progress.write({"stage_unlocked": 12, "hints_on": false, "coins": 0, "stats": {"kills": 5000.0},
+		"weekly": {"week": Progress.week(), "base": {"kills": 0.0}, "claimed": [], "paid": 0}})
+	wpaid = qp.call("_claim_week_goal", "w_kill1000")
+	_expect(wpaid and int(Progress.read().get("coins", 0)) > 0, "economy fix: a week goal claimed in its week pays and says so")
+	Progress.write({"stage_unlocked": 12, "hints_on": false, "coins": 0, "stats": {"perfect": 1.0},
+		"daily": {"day": today - 1, "ids": ["d_perfect1"], "base": {"perfect": 0.0}, "claimed": []}})
+	var dpaid: bool = qp.call("_claim_daily_q", "d_perfect1")
+	_expect(not dpaid and int(Progress.read().get("coins", 0)) == 0, "economy fix: a daily quest claimed after midnight UTC says it paid nothing")
+	var qsrc := FileAccess.get_file_as_string("res://quests.gd")
+	_expect(qsrc.contains("\tif paid:\n\t\t_pay_fx(card, got)"), "economy fix: the claim flies coins only when it paid")
+	qp.queue_free()
+	await process_frame
+	# 3. the beacon and Forge daily limits hold when the phone clock is set back
+	var bst := Beacons.state({"beacon": {"day": today + 1, "b1": Beacons.DAY_ONE, "b10": Beacons.DAY_TEN}})
+	_expect(int(bst.b1) == Beacons.DAY_ONE and int(bst.b10) == Beacons.DAY_TEN and int(bst.day) == today + 1, "economy fix: a clock set back keeps the beacon day's counts (%s)" % str(bst))
+	_expect(int(Beacons.state({"beacon": {"day": today - 1, "b1": 4, "b10": 1}}).b1) == 0, "economy fix: a new day still resets the beacon counts")
+	var rcp := Materials.recipe("barrel")
+	_expect(not rcp.is_empty() and Materials.daily_left({"forge_daily": {"day": today + 1, "barrel": int(rcp.get("daily", 0))}}, rcp) == 0, "economy fix: a clock set back keeps the Forge's day count")
+	# 4. the summary's crystal OPEN ANOTHER / OPEN 10 MORE asks first, as the bay's buttons do
+	var ssrc := FileAccess.get_file_as_string("res://store.gd")
+	var ba := ssrc.substr(ssrc.find("func _beacon_again("), 300)
+	var pa := ssrc.substr(ssrc.find("func _pod_again_crystals("), 400)
+	_expect(ssrc.contains("\"call\": _beacon_again.bind(kind, n, again_how)") and ba.contains("_spend_ok(") and ssrc.contains("_pod_again_crystals.bind(tier, n, price)") and pa.contains("_spend_ok("), "economy fix: a crystal opening's 'again' asks once from 100 crystals")
+	# 5. the Store tab's dot for a 30-day prize put off with Later
+	var STORE = load("res://store.gd")
+	var msv := {"stage_unlocked": 27, "attend": {"day": 3, "last": today}, "month": {"n": 2, "owed": [30]}, "store_free": {"chest_u": int(STORE.now_s())}}
+	var mdots: Array = STORE.tab_dot_list(msv)
+	_expect(bool(mdots[0]), "economy fix: a waiting 30-day prize lights the Store tab (%s)" % str(mdots))
+	# 6 + 7. the Gifts drawer offers a prize owed from the last round; a new UTC day refills the open Store
+	Progress.write({"stage_unlocked": 27, "selected_stage": 26, "coins": 5000, "crystals": 500, "hints_on": false, "tips": ["calendar"],
+		"attend": {"day": 1, "last": today - 1}, "month": {"n": 30, "owed": [30]}, "store_free": {"chest_u": int(STORE.now_s())}})
+	var st: Control = (load("res://store.tscn") as PackedScene).instantiate()
+	root.add_child(st)
+	await process_frame
+	await process_frame
+	st.call("_gifts_drawer")
+	await process_frame
+	var gd := st.find_child("GiftsDrawer", true, false)
+	_expect(gd != null and gd.find_child("MonthPrize30", true, false) != null, "economy fix: the Gifts drawer can claim day 30's prize owed from the last round")
+	if gd != null:
+		UIKit.close_sheet(gd as Control)
+	_expect(st.find_child("DayWatch", true, false) is Timer, "economy fix: the Store watches for a new UTC day")
+	var pg: VBoxContainer = st.get("_page")   # (the tab open now: a link left by an earlier check may open another)
+	var first0: Node = pg.get_child(0) if pg != null and pg.get_child_count() > 0 else null
+	var had_first: bool = first0 != null
+	st.set("_day_seen", today - 1)
+	st.call("_day_check")
+	await process_frame
+	_expect(int(st.get("_day_seen")) == today and had_first and (not is_instance_valid(first0) or first0.is_queued_for_deletion() or first0.get_parent() != pg), "economy fix: a new UTC day refills the open Store page (tab %s, first %s)" % [str(st.get("tab")), str(had_first)])
+	st.queue_free()
+	await process_frame
+	DevTools.on = dev0
+	Progress.write(keep)
+	print("overnight economy: checked (%d failures in all so far)" % fails)
+# ==== END OVERNIGHT ECONOMY FIXES ====
+
+# ==== OVERNIGHT MENUS (REVIEW-overnight-menus.md): fixes of the menus review, 2026-12-05 ====
+func _om_list(host: Control) -> KineticScroll:
+	var ks := KineticScroll.new()
+	ks.position = Vector2(0, 100)
+	ks.size = Vector2(480, 600)
+	host.add_child(ks)
+	var col := VBoxContainer.new()
+	for i in 40:
+		var row := Button.new()
+		row.text = "Row %d" % i
+		row.custom_minimum_size = Vector2(440, 60)
+		col.add_child(row)
+	ks.set_content(col)
+	return ks
+
+func _om_motion(p: Vector2, mask: int) -> void:
+	var mm := InputEventMouseMotion.new()
+	mm.position = p
+	mm.global_position = p
+	mm.button_mask = mask
+	root.push_input(mm, true)
+
+func _check_overnight_menus() -> void:
+	var host := Control.new()
+	host.size = Vector2(480, 960)
+	root.add_child(host)
+	var nav := Button.new()   # a bar button outside the list (the hover a tap there leaves behind)
+	nav.position = Vector2(0, 20)
+	nav.size = Vector2(120, 60)
+	host.add_child(nav)
+	var ks := _om_list(host)
+	await process_frame
+	await process_frame
+	await process_frame
+	_expect(ks.max_scroll() > 100.0, "overnight menus: the test list can scroll (%.0f)" % ks.max_scroll())
+	# 1a. a hover left on a bar button from an earlier touch does not stop a quick flick on the list
+	# (the phone case: this touch's press and its first move reach the list only, so the GUI's hover is the earlier one)
+	_om_motion(Vector2(60, 50), 0)   # plain hover over the bar button (no button down)
+	await process_frame
+	var hov := root.gui_get_hovered_control()
+	_expect(hov == nav, "overnight menus: (setup) the hover sits on the bar button (%s)" % str(hov))
+	ks._down(Vector2(240, 500))
+	ks._move(Vector2(240, 440))   # one move, already well past SLOP (a phone batches moves)
+	_expect(ks._state == KineticScroll.DRAG, "overnight menus: a flick takes the list even with a hover left on the bar (state %d)" % ks._state)
+	ks._up(Vector2(240, 430))
+	ks.scroll_to(0.0, false)
+	await process_frame
+	# 1b. a pop-up layer drawn over the list (UIKit.dialog) keeps the drag, whatever hover a scroll before left behind
+	_om_motion(Vector2(240, 500), 0)   # the hover left on a row of the list
+	await process_frame
+	var row_hov := root.gui_get_hovered_control()
+	_expect(row_hov != null and ks.is_ancestor_of(row_hov), "overnight menus: (setup) the hover sits on a row of the list (%s)" % str(row_hov))
+	var layer := Control.new()
+	layer.position = Vector2.ZERO
+	layer.size = Vector2(480, 960)
+	layer.mouse_filter = Control.MOUSE_FILTER_STOP
+	host.add_child(layer)
+	for at: Vector2 in [Vector2(240, 500), Vector2(240, 300)]:   # on that row, and away from it
+		ks._down(at)
+		ks._move(at + Vector2(0, -60))
+		_expect(ks._state != KineticScroll.DRAG, "overnight menus: a drag on a pop-up over the list is not the list's (at %s, state %d)" % [str(at), ks._state])
+		ks._up(at + Vector2(0, -70))
+		ks._stop_motion()
+	layer.free()
+	ks._stop_motion()
+	ks.scroll_to(0.0, false)
+	await process_frame
+	# 4. a list left DOWN (its lift taken by something else) does not scroll with plain mouse hover
+	_sw_ev_down(Vector2(240, 500))
+	_expect(ks._state == KineticScroll.DOWN, "overnight menus: a press on the list leaves it DOWN (state %d)" % ks._state)
+	_om_motion(Vector2(240, 300), 0)
+	_expect(ks._state == KineticScroll.IDLE, "overnight menus: a move with no button down ends a list left DOWN (state %d)" % ks._state)
+	_om_motion(Vector2(240, 200), 0)
+	_expect(ks._state == KineticScroll.IDLE and not ks._dragged, "overnight menus: plain hover never scrolls the list")
+	host.queue_free()
+	await process_frame
+	# 3. reduced motion ("Remove animations"): a speed written into a driven spring after drive does not glide
+	var m: UIKit.MotionT = UIKit.mo()
+	var red0: bool = m.reduced
+	m.reduced = true
+	var holder := Node.new()
+	root.add_child(holder)
+	var got := [0.0]
+	var s := m.drive(holder, &"om_test", 0.0, 1.0, UIKit.MotionT.SETTLE, func(x: float) -> void: got[0] = x)
+	_expect(s != null, "overnight menus: drive returns its spring")
+	if s != null:
+		s.x = 0.4
+		s.v = 25.0   # (a flick's speed, as TabPager / SheetDrag / KineticScroll write it)
+		m.step_for_test(1.0 / 60.0, 3000000)
+		_expect(is_equal_approx(float(got[0]), 1.0) and is_equal_approx(s.v, 0.0), "overnight menus: with Remove animations a flicked spring lands at once (x %.3f)" % float(got[0]))
+	m.reduced = false
+	var s2 := m.drive(holder, &"om_test2", 0.0, 1.0, UIKit.MotionT.SETTLE, func(_x: float) -> void: pass)
+	_expect(s2 != null and not s2.snap, "overnight menus: with animations on a spring moves as before")
+	m.stop(holder, "@om_test2")
+	m.reduced = red0
+	holder.free()
+	# 5. a bar tap during a pod opening is kept and carried out when the opening has gone
+	var hsrc := FileAccess.get_file_as_string("res://hub.gd")
+	var nt := hsrc.substr(hsrc.find("func _on_nav_tap("), 1400)
+	_expect(nt.contains("_nav_queued = [tapped, path]\n\t\t_nav_modals = _modal_ids()") and hsrc.contains("pod.tree_exited.connect(_nav_after_pod") and hsrc.contains("func _run_nav_queued() -> void:"), "overnight menus: a bar tap during a pod opening is queued, not dropped")
+	# 6. a hint's and a guide's page watcher goes with the card / layer
+	var page := Control.new()
+	page.size = Vector2(480, 960)
+	root.add_child(page)
+	var before := page.child_entered_tree.get_connections().size()
+	var card := Control.new()
+	page.add_child(card)
+	var f := func(_n: Node) -> void: pass
+	page.child_entered_tree.connect(f)
+	Hints._unhook_with(card, page, f)
+	_expect(page.child_entered_tree.get_connections().size() == before + 1, "overnight menus: the watcher is on while the card is up")
+	card.free()
+	_expect(page.child_entered_tree.get_connections().size() == before, "overnight menus: the watcher goes with the card")
+	var tkeep := Progress.read()
+	var tgt := Button.new()
+	tgt.position = Vector2(180, 520)
+	tgt.size = Vector2(120, 44)
+	page.add_child(tgt)
+	var n0 := page.child_entered_tree.get_connections().size()
+	if Hints.tour(page, "hero_element", {"element": tgt}, true):
+		_expect(page.child_entered_tree.get_connections().size() == n0 + 1, "overnight menus: a guide watches its page")
+		var lay := Hints.tour_on(page)
+		if lay != null:
+			lay.free()
+		_expect(page.child_entered_tree.get_connections().size() == n0, "overnight menus: the guide's watcher goes with its layer")
+	else:
+		_fail("overnight menus: the test guide did not start")
+	page.queue_free()
+	await process_frame
+	Progress.write(tkeep)
+	print("overnight menus: checked (%d failures in all so far)" % fails)
+# ==== END OVERNIGHT MENUS ====
+
+# ==== OVERNIGHT MODES (REVIEW-overnight-modes.md): six confirmed bugs in the modes, fixed 2026-12-05 ====
+func _check_overnight_modes() -> void:
+	var dev0: bool = DevTools.on
+	DevTools.on = false
+	var B = load("res://battle.gd")
+	# 1. Heat health = the like stage's health through every stage dial (no hidden extra on planets 1-3)
+	var bt = B.new()
+	bt.stage = 10
+	bt._heat_load({"stage_unlocked": 61, "heat": {"0": {"best": 9, "pick": 10}}})
+	var like10: int = roundi(Heat.like_stage(10, 10, 60))
+	var real: float = float(bt._fz_stage_hp(10)) * float(bt._heat_hp_k)
+	var want: float = float(bt._fz_stage_hp(like10))
+	_expect(int(bt.heat) == 10 and like10 == 70 and absf(real / want - 1.0) < 0.001, "overnight modes 1: planet 1 at Heat 10 has the health of stage %d, as its sheet says (x%.3f of it)" % [like10, real / maxf(want, 0.001)])
+	bt.stage = 15
+	bt._heat_load({"stage_unlocked": 61, "heat": {"1": {"best": 4, "pick": 5}}})
+	var like15: int = roundi(Heat.like_stage(15, 5, 60))
+	_expect(int(bt.heat) == 5 and absf(float(bt._fz_stage_hp(15)) * float(bt._heat_hp_k) / float(bt._fz_stage_hp(like15)) - 1.0) < 0.001, "overnight modes 1: a planet-2 stage at Heat 5 has the health of its like stage %d" % like15)
+	bt._heat_load({"stage_unlocked": 61})
+	_expect(int(bt.heat) == 0 and is_equal_approx(float(bt._heat_hp_k), 1.0), "overnight modes 1: no Heat = the stage as it was")
+	# 3. the field cap under Heat stops at the cap of a plain stage 60; without Heat it is the old cap
+	bt.stage = 60
+	bt.wave_index = 12
+	bt._heat_load({"stage_unlocked": 61})
+	var cap60: int = int(bt._field_cap())
+	_expect(cap60 == roundi(float(bt._crowd(float(B.CROWD_CAP)))) and cap60 >= 60, "overnight modes 3: without Heat the field cap is the stage's own (%d)" % cap60)
+	bt._heat_load({"stage_unlocked": 61, "heat": {"5": {"best": 9, "pick": 10}}})
+	var capd: int = roundi(float(bt._crowd(float(B.CROWD_CAP))) * float(bt._heat_n()))
+	_expect(int(bt.heat) == 10 and int(bt._field_cap()) <= cap60 and capd > cap60, "overnight modes 3: Heat 10 on stage 60 holds the field at %d bugs (it was %d)" % [int(bt._field_cap()), capd])
+	var bsrc := FileAccess.get_file_as_string("res://battle.gd")
+	_expect(bsrc.contains("if enemies.size() < _field_cap() else 2.4") and bsrc.contains("_crowd(CROWD) * _heat_n()))"), "overnight modes 3: the pace reads the field cap; the wave counts keep every Heat bug")
+	bt.free()
+	# 2. Home's Heat line opens the Campaign map on that planet's Heat sheet (its + raises the step)
+	var hg := Goals.heat_goal({"stage_unlocked": 61, "heat": {"0": {"best": 1, "pick": 1}}})
+	_expect(int(hg.get("heat_planet", -1)) == 0 and String(hg.get("text", "")).begins_with("Heat 2 is open"), "overnight modes 2: the Heat line names the planet it opens (%s)" % str(hg))
+	var hsrc := FileAccess.get_file_as_string("res://hub.gd")
+	var og := hsrc.substr(hsrc.find("func _on_goal() -> void:"))
+	og = og.substr(0, og.find("\nfunc "))
+	_expect(og.contains("set_meta(\"campaign_heat\"") and og.find("heat_planet") < og.find("if go.is_empty()"), "overnight modes 2: a tap on the Heat line goes to the Campaign map with the planet")
+	var keep := Progress.read()
+	Progress.write({"stage_unlocked": 61, "selected_stage": 10, "hints_on": false, "tips": ["campaign", "bounty"], "campaign": {"read": ["0/0", "0/1", "0/2", "1/0", "1/1", "1/2", "2/0", "2/1", "2/2", "3/0", "3/1", "3/2", "4/0", "4/1", "4/2", "5/0", "5/1", "5/2"]},
+		"heat": {"0": {"best": 1, "pick": 1}}})
+	root.set_meta("campaign_heat", 0)
+	var sm: Control = (load("res://stage_map.tscn") as PackedScene).instantiate()
+	sm.set("_dbg_no_note", 1)
+	root.add_child(sm)
+	await create_timer(0.5).timeout   # (the sheet opens after the map's fade-in)
+	await process_frame
+	var layer: Control = sm.get("_card_layer")
+	var plus: Button = null
+	if layer != null:
+		for b in layer.find_children("*", "Button", true, false):
+			if (b as Button).text == "+":
+				plus = b
+	_expect(layer != null and plus != null and not plus.disabled and not root.has_meta("campaign_heat"), "overnight modes 2: the Campaign map opens on the planet's Heat sheet, + ready for Heat 2")
+	if plus != null:
+		plus.emit_signal("pressed")
+	_expect(Heat.pick(Progress.read(), 0) == 2 and Heat.for_fight(Progress.read(), 10) == 2, "overnight modes 2: one + and stage 10 fights at the step the line named")
+	sm.queue_free()
+	await process_frame
+	# 4. a run left on a dead-end stone by the floating board is put back on its stop by the landed map
+	var run := {}
+	var dead := -1
+	var drow := -1
+	for sd in range(1, 80):
+		var rr := Runs.new_run(1, sd * 7919 + 13)
+		for r in Runs.STEPS:
+			for k in Runs.SLOTS:
+				if dead < 0 and Runs.is_dead_end(rr, r, k) and Array(rr.board[r].i[k]).size() > 0:
+					run = rr
+					dead = k
+					drow = r
+		if dead >= 0:
+			break
+	var stuck := false
+	if dead >= 0:
+		run = JSON.parse_string(JSON.stringify(run))   # (as the save hands it back)
+		while int(run.step) < drow:   # walk to that row as a player would (the first way on at every stop)
+			var to: int = int(Runs.links(run)[0])
+			for k in Runs.route_to(run, to):
+				Runs.hop(run, int(k))
+			Runs.go(run, to)
+			Runs._advance(run)
+		run.erase("prize")
+		run.erase("prize_k")
+		run.erase("prize_n")
+		var near := -1
+		for k in Runs.hops(run).stones:
+			if Runs.is_dead_end(run, drow, int(k)):
+				near = int(k)
+		if near >= 0:
+			dead = near
+		else:
+			run["at"] = int(run.board[drow].i[dead][0])
+		stuck = Runs.hop(run, dead) and Runs.links(run).is_empty()
+	_expect(stuck, "overnight modes 4: a dead-end stone found and stepped onto (the stuck state of an old save)")
+	var t: Dictionary = run.duplicate(true)
+	_expect(Runs.off_dead_end(t) and Runs.on_stone(t) == -1 and not Runs.links(t).is_empty() and Runs.retreats_left(t) == Runs.retreats_left(run) and not Runs.off_dead_end(t), "overnight modes 4: off the dead end, back on the stop, free, and only once")
+	Progress.write({"stage_unlocked": 61, "hints_on": false, "tips": ["works"], "exped": {}, "run": run})
+	var rm: Control = (load("res://run_map.tscn") as PackedScene).instantiate()
+	root.add_child(rm)
+	for i in 3:
+		await process_frame
+	var saved := Runs.active(Progress.read())
+	var landed: bool = rm.get("_ld") != null
+	_expect(landed and Runs.on_stone(saved) == -1 and not (rm.call("_ld_choices") as Array).is_empty(), "overnight modes 4: the landed map opens with a way on, not a dead end (landed %s)" % str(landed))
+	rm.queue_free()
+	await process_frame
+	Progress.write(keep)
+	# 5. a Boss Rush / Horde run that fell in the round it started at: no best, no NEW BEST, no milestone
+	var s := {}
+	var f0 := BossRush.finish(s, 8, 40.0, 8)
+	_expect(not bool(f0.new_best) and int(f0.miles) == 0 and int(BossRush.best(s).n) == 0 and int(BossRush.best(s).paid) == 0, "overnight modes 5: Boss Rush from round 8, no boss down: no best, no prize (%s)" % str(f0))
+	var f1 := BossRush.finish(s, 9, 80.0, 8)
+	_expect(bool(f1.new_best) and int(f1.miles) == 2 and int(BossRush.best(s).n) == 9, "overnight modes 5: one boss down from round 8 = the best, and the skipped prizes paid (%s)" % str(f1))
+	_expect(bool(BossRush.finish({}, 1, 20.0, 0).new_best), "overnight modes 5: from round 1 a boss down is a best, as before")
+	var h := {}
+	_expect(not Horde.record(h, 11, 100, 10) and Horde.best(h) == 0 and int(Horde.finish(h, 10, 3, 10).miles) == 0 and Horde.paid(h) == 0, "overnight modes 5: Horde from wave 11, fell in it: no best, no prize")
+	_expect(Horde.record(h, 12, 300, 10) and Horde.best(h) == 12 and int(Horde.finish(h, 11, 9, 10).miles) > 0, "overnight modes 5: one wave cleared from wave 11 = the best and the skipped prizes")
+	_expect(Horde.record({}, 1, 10, 0), "overnight modes 5: from wave 1 the old rule stands")
+	_expect(bsrc.contains("Horde.finish(d, wave_index, kills, _fz_from)") and bsrc.contains("(wave_index + 1) if _horde_new_best else _horde_best"), "overnight modes 5: the fight passes its start wave, and the end card's BEST is the saved one")
+	# 6. the landed map's mist drifts by the time drawn, not the clock (no jump after a rest)
+	var rsrc := FileAccess.get_file_as_string("res://run_map.gd")
+	var lp := rsrc.substr(rsrc.find("func _ld_process("))
+	lp = lp.substr(0, lp.find("\nfunc "))
+	_expect(rsrc.contains("fmod(_mist_t * 6.0, mw)") and not rsrc.contains("fmod(_t * 6.0, mw)") and lp.find("_mist_t += delta") > lp.find("if not live:"), "overnight modes 6: the mist counts only the time it is drawn")
+	DevTools.on = dev0
+	print("overnight modes: checked (%d failures in all so far)" % fails)
+# ==== END OVERNIGHT MODES ====
+
+# ---- OVERNIGHT: SAVE (REVIEW-overnight-save.md) ----
+# 1 a weapon reset pays back what an old save PAID; 2 a resumed fight keeps its Heat; 3 a Lab node running when the
+# levels came finishes whole; 4 dev mode keeps nothing in beacons, Heat, the Lab and hero chips
+func _check_overnight_save() -> void:
+	var was_dev := DevTools.on
+	DevTools.on = false
+	# 1
+	var el := String(Heroes.ROSTER["rook"].element)
+	var old := {"version": 3, "one_weapon": true, "arsenal": {"rook": {"equipped": "sidearm", "owned": ["sidearm"], "levels": {"sidearm": 25}}}}
+	var d: Dictionary = SaveIO._migrate(old.duplicate(true))
+	var want := {}
+	var want_now := {}
+	for l in range(1, 25):
+		var n1 := Arsenal.old_need(l, el)
+		for k in n1:
+			want[k] = int(want.get(k, 0)) + int(n1[k])
+		var n2 := Materials.weapon_need(l, el)
+		for k in n2:
+			want_now[k] = int(want_now.get(k, 0)) + int(n2[k])
+	var back: Dictionary = Arsenal.refund(d, "rook", "sidearm").parts
+	_expect(Arsenal.paid_old(d, "rook", "sidearm") == 25 and JSON.stringify(back) == JSON.stringify(want) and int(back.get("alloy", 0)) > 1000 and int(back.get("core", 0)) > 50,
+		"overnight save: an old save's weapon reset pays back the Alloy, Cells and Cores it paid (%s)" % str(back))
+	var newer := old.duplicate(true)
+	newer["version"] = 6
+	var dn: Dictionary = SaveIO._migrate(newer)
+	_expect(Arsenal.paid_old(dn, "rook", "sidearm") == 0 and JSON.stringify(Arsenal.refund(dn, "rook", "sidearm").parts) == JSON.stringify(want_now),
+		"overnight save: levels bought at today's price pay back today's price")
+	var a0 := int(Parts.read(d).get("alloy", 0))
+	_expect(Arsenal.reset(d, "rook", "sidearm") and Arsenal.paid_old(d, "rook", "sidearm") == 0 and int(Parts.read(d).get("alloy", 0)) == a0 + int(want.alloy),
+		"overnight save: the reset pays it and forgets the old price")
+	# 2
+	var was_sim: int = Heat.SIM
+	Heat.SIM = -1
+	var B = load("res://battle.gd")
+	var bt = B.new()
+	bt.stage = 10
+	var hs := {"stage_unlocked": 61, "heat": {"0": {"best": 4, "pick": 5}}}
+	bt._resume = {"stage": 10, "heat": 0}
+	bt._heat_load(hs)
+	var h_low := int(bt.heat)
+	bt._resume = {"stage": 10, "heat": 3}
+	bt._heat_load(hs)
+	var h_mid := int(bt.heat)
+	bt._resume = {"stage": 10}
+	bt._heat_load(hs)
+	var h_old := int(bt.heat)
+	bt._resume = {}
+	bt.free()
+	Heat.SIM = was_sim
+	var bsrc := FileAccess.get_file_as_string("res://battle.gd")
+	_expect(h_low == 0 and h_mid == 3 and h_old == 5 and bsrc.contains("\"abilities\": _abilities_used, \"heat\": heat}})"),
+		"overnight save: a fight resumed after a crash keeps the Heat it was fought at (%d %d %d)" % [h_low, h_mid, h_old])
+	# 3
+	var past := Research.now() - 10
+	var rs := {"stage_unlocked": 99, "research_tree": {"done": ["R"], "active": "D3", "done_at": past, "hw": past}}
+	_expect(Research.node_levels("D3") == 3 and Research.collect(rs) == "D3" and Research.is_done(Research.read(rs), "D3"),
+		"overnight save: a node running from before the levels finishes all its levels (it was paid whole)")
+	var rs2 := {"stage_unlocked": 99, "crystals": 999, "research_tree": {"done": ["R"], "active": "D3", "done_at": past + 3000, "hw": past}}
+	var rush_why := Research.rush(rs2)
+	_expect(rush_why == "" and Research.collect(rs2) == "D3" and Research.is_done(Research.read(rs2), "D3"), "overnight save: and still whole after a rush wrote it back (%s)" % rush_why)
+	var rs3 := {"stage_unlocked": 99, "research_tree": {"done": ["R"], "active": "D3", "done_at": past, "run_s": 2700, "hw": past}}
+	_expect(Research.collect(rs3) == "D3" and Research.levels_done(Research.read(rs3), "D3") == 1, "overnight save: a level started today still gives one level")
+	# 4
+	DevTools.on = true
+	var lab := {"stage_unlocked": 99, "coins": 0}
+	var lab_ok := Research.start(lab, "R") == "" and Research.rush(lab) == "" and Research.collect(lab) == "R" and Research.is_done(Research.read(lab), "R")
+	var lab2 := {"stage_unlocked": 99, "research_tree": {"done": ["R", "S1"], "lv": {"D3": 2}, "dev": {"R": 1, "D3": 1}, "active": "S2", "done_at": past, "run_s": 60, "dev_run": true}}
+	DevTools.on = false
+	var r_off := Research.read(lab)
+	var r2 := Research.read(lab2)
+	_expect(lab_ok and not Research.is_done(r_off, "R") and not Research.is_done(r2, "R") and Research.is_done(r2, "S1") and Research.levels_done(r2, "D3") == 1 and String(r2.active) == "",
+		"overnight save: Lab levels started free in dev mode are gone once it is off; real ones stay")
+	DevTools.on = true
+	var bs := {"stage_unlocked": 30, "crystals": 7}
+	var bs0 := JSON.stringify(bs)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	var bo := Beacons.open(bs, "beacon", 10, "crystals", rng)
+	var hd := {"stage_unlocked": 5}
+	var hw := Heat.won(hd, 10, 1)
+	var cs := {"stage_unlocked": 99}
+	var cb := HeroChips.buy(cs, String(HeroChips.ORDER[HeroChips.ORDER.size() - 1]))
+	DevTools.on = false
+	_expect(not bo.has("why") and (bo.get("items", []) as Array).size() > 0 and JSON.stringify(bs) == bs0, "overnight save: a free open in dev mode shows its roll and deals nothing for real")
+	_expect(hw.is_empty() and not hd.has("heat"), "overnight save: Heat cleared only by dev mode writes no step and pays no FIRST reward")
+	_expect(cb and not cs.has("hero_chips"), "overnight save: a hero chip in dev mode is not kept")
+	DevTools.on = was_dev
+# ---- end OVERNIGHT: SAVE ----
+
+# OVERNIGHT UI FIXES (2026-12-05, REVIEW-overnight-ui.md): ten things the overnight captures found
+func _check_overnight_ui() -> void:
+	var keep := Progress.read()
+	# 1. Research Lab: the bench is as tall as what it holds, collapsed it hides exactly its pulled-up part, and the
+	# strip's own line is not said twice in the drawer
+	Progress.write({"hints_on": false, "coins": 12500, "stage_unlocked": 30, "research": {}})
+	var rp: Control = load("res://research_page.tscn").instantiate()
+	root.add_child(rp)
+	for i in 4:
+		await process_frame
+	rp.call("_dbg_at", "R", "1.6", "0")
+	for i in 6:
+		await process_frame
+	var bench: PanelContainer = rp.get("_bench")
+	var more: VBoxContainer = rp.get("_bench_more")
+	var line: Label = rp.get("_b_line")
+	if bench != null and more != null:
+		var need_h := bench.get_combined_minimum_size().y
+		var mh: float = rp.call("_more_h")
+		_expect(absf(bench.size.y - need_h) < 1.0, "overnight ui: the Research bench is as tall as its content (%.0f vs %.0f)" % [bench.size.y, need_h])
+		_expect(absf(float(rp.get("_bench_off")) - mh) < 1.0 and absf(bench.position.y - (rp.size.y - need_h + mh)) < 1.0, "overnight ui: the collapsed bench hides exactly its pulled-up part (off %.0f, part %.0f)" % [float(rp.get("_bench_off")), mh])
+		var twice := false
+		for c in more.get_children():
+			if c is Label and (c as Label).text == line.text:
+				twice = true
+		_expect(not twice, "overnight ui: the bench drawer does not repeat the strip's line ('%s')" % line.text)
+	else:
+		_fail("overnight ui: the Research page built no bench")
+	_expect(float(rp.get("TOP_ROW_H")) >= 44.0 and float(rp.get("SHADE_A")) >= 0.95 and int(rp.get("SUB_MIN_FS")) >= 10, "overnight ui: Research chips a finger tall, the top bar backed, the line under a node readable")
+	rp.queue_free()
+	await process_frame
+	# 2. a MAIN tab strip with icons: Quests' four tabs show a word on every tab (never three bare icons)
+	var qs := UIKit.tabs(["Daily", "Career", "Trophies", "Endless", "Collection"], Callable(), 0, [], [3],
+		[UIKit.ic("tab_daily"), UIKit.ic("tab_career"), UIKit.ic("tab_trophies"), UIKit.ic("tab_repeat"), UIKit.ic("ic_pack")]) as TabStrip
+	root.add_child(qs)
+	qs.size = Vector2(448, 44)
+	qs.call("_fit")
+	_expect(qs != null and int(qs.fit_mode) != TabStrip.FIT_CROWDED and not qs.crowded, "overnight ui: Quests' tabs show their names (fit %d)" % int(qs.fit_mode))
+	var hs := UIKit.tabs(["Hero", "Base", "Drone", "Forge"], Callable(), 0, [], [], [UIKit.ic("tab_hero"), UIKit.ic("ic_base"), UIKit.ic("tab_drone"), UIKit.ic("tab_workshop")]) as TabStrip
+	root.add_child(hs)
+	hs.size = Vector2(448, 44)
+	hs.call("_fit")
+	_expect(int(hs.fit_mode) == TabStrip.FIT_FULL, "overnight ui: Heroes' tabs keep icon + name (fit %d)" % int(hs.fit_mode))
+	qs.queue_free()
+	hs.queue_free()
+	# 3. the Expedition map's Field works hint only when a works stop is still ahead
+	var rm: Control = load("res://run_map.gd").new()
+	var rows: Array = []
+	for r in Runs.STEPS + 1:
+		rows.append([{"k": "start" if r == 0 else "fight"}])
+	rm.set("run", {"step": 0, "map": rows, "at": 0, "path": [], "no_board": true})
+	_expect(not bool(rm.call("_works_ahead")), "overnight ui: no works stop on the board, no Field works hint")
+	rows[3] = [{"k": "works"}]
+	_expect(bool(rm.call("_works_ahead")), "overnight ui: a works stop ahead, the hint may show")
+	rm.set("run", {"step": 4, "map": rows, "at": 0, "path": [], "no_board": true})
+	_expect(not bool(rm.call("_works_ahead")), "overnight ui: a works stop already passed does not count")
+	rm.free()
+	# 4. a level bar's right number is never below the level shown on its left
+	var lb := TabKit.level_bar(6, 2)
+	_expect((lb.get_child(lb.get_child_count() - 1) as Label).text == "6", "overnight ui: a drone above its body's cap reads Lv.6 .. 6, not .. 2")
+	lb.free()
+	lb = TabKit.level_bar(3, 10)
+	_expect((lb.get_child(lb.get_child_count() - 1) as Label).text == "10", "overnight ui: under the cap the bar still ends at the cap")
+	lb.free()
+	_expect(FileAccess.get_file_as_string("res://gear.gd").contains("UIKit.title(str(maxi(cap, lv))"), "overnight ui: the hero's level bar ends at his level when it is above the cap")
+	# 5. the Forge: no "needs no parts" line beside "Keeps n Alloy for the next levels"
+	var fsrc := FileAccess.get_file_as_string("res://forge.gd")
+	_expect(not fsrc.contains("Your next building level needs no parts") and fsrc.contains("\" Later levels do.\" if _keep_text() != \"\""), "overnight ui: the Forge's need line agrees with what the machine keeps")
+	# 6. Campaign: the star bar ends far enough in for the 30-star pod's ring and glow (36 px pod at most)
+	_expect(float(load("res://stage_map.gd").BAR_END_IN) >= 36.0, "overnight ui: the planet plate's last pod stays on the card")
+	# 7. Campaign title on the left after Back, as every page
+	var ssrc := FileAccess.get_file_as_string("res://stage_map.gd")
+	_expect(ssrc.contains("UIKit.screen_title(\"Campaign\")") and not ssrc.contains("UIKit.title(\"CAMPAIGN\", 20, UIKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER)"), "overnight ui: the Campaign title sits left like the other pages")
+	# 8. the end card: no frozen fight text behind it, a finger-sized Auto next tick
+	var bsrc := FileAccess.get_file_as_string("res://battle.gd")
+	_expect(bsrc.contains("func _show_end(won: bool) -> void:\n\tfloaters.clear()") and bsrc.contains("tick.custom_minimum_size = Vector2(0, 44)"), "overnight ui: the end card clears the fight's floating text and its tick is 44 tall")
+	# 10. one spelling of What's New
+	_expect(WhatsNew.TITLE == "What's New" and FileAccess.get_file_as_string("res://settings.gd").contains("_link(WhatsNew.TITLE") and FileAccess.get_file_as_string("res://hub.gd").contains("[WhatsNew.TITLE,") and not FileAccess.get_file_as_string("res://settings.gd").contains("\"What is new\""), "overnight ui: What's New is spelt one way")
+	Progress.write(keep)
+
+# ==== SECOND LOOK (REVIEW-overnight.md "Second look"): the overnight fixes checked again, the slips fixed ====
+func _check_second_look() -> void:
+	var was_dev := DevTools.on
+	DevTools.on = false
+	var keep := Progress.read()
+	# 1. a save dev465-dev470 already brought to version 6 (Rudy's phone) gets its old weapon price noted (version 7)
+	var el := String(Heroes.ROSTER["rook"].element)
+	var want := {}
+	for l in range(1, 25):
+		var n1 := Arsenal.old_need(l, el)
+		for k in n1:
+			want[k] = int(want.get(k, 0)) + int(n1[k])
+	var v6 := {"version": 6, "hp_convert": 1, "one_weapon": true, "arsenal": {"rook": {"equipped": "sidearm", "owned": ["sidearm"], "levels": {"sidearm": 25}}}}
+	var m6: Dictionary = SaveIO._migrate(v6.duplicate(true))
+	_expect(SaveIO.VERSION == 7 and int(m6.version) == 7 and Arsenal.paid_old(m6, "rook", "sidearm") == 25 and JSON.stringify(Arsenal.refund(m6, "rook", "sidearm").parts) == JSON.stringify(want),
+		"second look: a version-6 save brought over from dev462 pays back the old price on a reset")
+	var fresh6 := v6.duplicate(true)
+	fresh6.erase("hp_convert")
+	_expect(Arsenal.paid_old(SaveIO._migrate(fresh6), "rook", "sidearm") == 0, "second look: a save started on dev465 or later keeps today's price")
+	var m7: Dictionary = SaveIO._migrate(m6.duplicate(true))
+	_expect(Arsenal.reset(m7, "rook", "sidearm") and Arsenal.paid_old(SaveIO._migrate(m7), "rook", "sidearm") == 0, "second look: a version-7 save is not noted again after a reset")
+	# 2 + 8. a bar tap kept through a pod opening is dropped when the opening's close put up a pop-up
+	Progress.write({"stage_unlocked": 3, "coins": 100, "crystals": 10, "energy": Energy.MAX, "energy_t": Time.get_unix_time_from_system(), "hints_on": false})
+	var hub: Control = (load("res://hub.tscn") as PackedScene).instantiate()
+	root.add_child(hub)
+	for i in 4:
+		await process_frame
+	var before: Dictionary = hub._modal_ids()
+	hub._nav_modals = before
+	hub._nav_queued = ["NavGear", "res://gear.tscn"]
+	var dlg: Dictionary = UIKit.dialog(hub, Control.new())
+	var dlayer: Control = dlg.layer
+	_expect(dlayer.is_in_group("kit_modal") and hub._modal_new().size() == 1, "second look: a pop-up put up after the tap is seen")
+	hub._nav_after_pod()
+	_expect(Array(hub._nav_queued).is_empty() and hub._current_view == null and not bool(hub._transitioning), "second look: the kept tap is dropped, the page under the pop-up stays")
+	hub._nav_modals = hub._modal_ids()
+	_expect(Array(hub._modal_new()).is_empty(), "second look: a pop-up already up when the tap was kept does not count")
+	var sh: Dictionary = UIKit.sheet_frame(hub)
+	var slayer: Control = sh.layer
+	_expect(slayer.is_in_group("kit_modal"), "second look: a drawer marks itself as a pop-up too")
+	# (the layers go with the hub: freed alone, their motion callbacks logged freed captures)
+	hub.queue_free()
+	await process_frame
+	# 3. "Open another" for crystals keeps the short unlock beat past its question
+	var st: Control = load("res://store.gd").new()
+	var seen := [false, true]
+	st._again_open(true, func() -> void: seen[0] = ChestReveal._again_next)
+	seen[1] = ChestReveal._again_next
+	_expect(bool(seen[0]) and not bool(seen[1]), "second look: the opening after the question is an 'again' one, and the flag is cleared after")
+	st.free()
+	var ssrc := FileAccess.get_file_as_string("res://store.gd")
+	for f in ["func _beacon_again(", "func _pod_again_crystals("]:
+		var body := ssrc.substr(ssrc.find(f), 700)
+		var at_read := body.find("var again := ChestReveal._again_next")
+		var at_wait := body.find("await _spend_ok(")
+		_expect(at_read > 0 and at_wait > at_read and body.contains("_again_open(again, "), "second look: %s reads the again flag before its question" % f)
+	# 4 + 6. Heat's sky ceiling is a hard one: nothing past it, the second formation and the escort included
+	var B = load("res://battle.gd")
+	var bn = B.new()
+	bn.stage_unlocked = 60
+	bn._hero_id = "rook"
+	bn.stage = 59
+	bn.heat = 10
+	bn._heat_top = 60
+	bn.wave_index = 12
+	var top: int = bn._field_top()
+	bn.enemies = []
+	for i in top:
+		bn.enemies.append({"pos": Vector2(240.0, 200.0)})
+	_expect(bn._heat_room(10) == 0, "second look: a full Heat sky has no room (%d)" % bn._heat_room(10))
+	bn.wave_queue = ["probe", "probe", "probe", "gunner", "scout", "scout", "scout", "scout"]
+	bn._spawn_formation(1.0)
+	_expect(bn.enemies.size() == top and bn.wave_queue.size() == 8, "second look: a second formation into a full Heat sky waits (%d live)" % bn.enemies.size())
+	bn.enemies.resize(top - 3)
+	bn._spawn_formation(0.0)
+	_expect(bn.enemies.size() <= top and bn.wave_queue.has("gunner"), "second look: a wedge's escort counts against the ceiling (%d live of %d)" % [bn.enemies.size(), top])
+	bn.heat = 0
+	_expect(bn._heat_room(10) == 10, "second look: plain fights are not cut")
+	bn.enemies = []
+	bn.wave_queue = []
+	bn.free()
+	# 7. the Field works hint sits under the top strip, clear of the hero at the foot of the board
+	var page := Control.new()
+	page.size = Vector2(480, 960)
+	root.add_child(page)
+	Progress.write({"hints_on": true, "hints": []})
+	_expect(Hints.show(page, ["works"], 140.0) == "works", "second look: the Field works hint shows")
+	var card := page.get_meta("hint_card") as Control
+	_expect(card != null and is_equal_approx(card.anchor_top, 0.0) and is_equal_approx(card.anchor_bottom, 0.0) and card.offset_top >= 140.0 and card.offset_top <= 171.0 and card.offset_bottom - card.offset_top > 40.0,
+		"second look: the hint card sits at the top of the board, not over the hero's start")
+	_expect(FileAccess.get_file_as_string("res://run_map.gd").contains("Hints.show(self, [\"works\"], _hint_top())"), "second look: the Expedition board asks for the top place")
+	page.queue_free()
+	# 10. Research's top bar: solid, with a gradient in it (no flat band)
+	var rp = load("res://research_page.gd")
+	var rsrc := FileAccess.get_file_as_string("res://research_page.gd")
+	_expect(float(rp.get("SHADE_A")) >= 0.95 and Color(rp.get("SHADE_TOP")) != Color(0.012, 0.024, 0.055) and rsrc.contains("PackedColorArray([lift, lift, deep, deep])"),
+		"second look: the Research top bar is solid and shaded, not one flat colour")
+	Progress.write(keep)
+	DevTools.on = was_dev
+	print("second look: checked (%d failures in all so far)" % fails)
+# ==== END SECOND LOOK ====

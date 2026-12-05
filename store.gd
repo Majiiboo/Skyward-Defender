@@ -164,6 +164,32 @@ func _ready() -> void:
 	d = Progress.read()
 	_build()
 	_fade_in_overlay()
+	_day_watch()
+
+# A NEW UTC DAY WHILE THE STORE IS OPEN: the daily gift, the Daily Pack, the Spin and today's deals turn at 00:00 UTC,
+# but a day turning does not write the save, so nothing marked the pages stale (the gift card kept "taken", the Spin
+# "Back tomorrow"; only the sale clock refilled Supplies, and only once the sale was open). One clock for the page:
+# every page already built is refilled in place (the list where it was) and the tab dots are repainted.
+var _day_seen := -1
+
+func _day_watch() -> void:
+	_day_seen = Progress.today()
+	var t := Timer.new()
+	t.name = "DayWatch"
+	t.wait_time = 20.0
+	t.autostart = true
+	add_child(t)
+	t.timeout.connect(_day_check)
+
+func _day_check() -> void:
+	if Progress.today() == _day_seen:
+		return
+	_day_seen = Progress.today()
+	d = Progress.read()
+	for i in _tab_pages.size():
+		if (_tab_pages[i] as Control).get_child_count() > 0:   # (a page not built yet is built fresh when first seen)
+			_prep_tab(i, false)
+	_fill_frame()
 
 # ------------------------------------------------------------------ the rules (static: Home uses them too)
 static func now_s() -> int:
@@ -582,7 +608,8 @@ static func tab_dot_list(save: Dictionary) -> Array:
 	pack_free = pack_free and not offers_shown(save).is_empty()
 	var day_free := today_free(save)
 	var offers_dot := (pack_free or (bool(save.get("stage_offer_dot", false)) and StageOffers.on())) and not day_free
-	return [chest_free or bool(Progress.attend(save).claimable), offers_dot, day_free, false, false, false]
+	# (the Store tab also lights for a 30-day prize put off with "Later": Home's Store dot and Gifts button point here for it)
+	return [chest_free or bool(Progress.attend(save).claimable) or Monthly.waiting(save), offers_dot, day_free, false, false, false]
 
 # the tab just opened: a NEW chip on it (the Event or Looks tab that has just appeared) goes
 func _tab_seen() -> void:
@@ -934,7 +961,10 @@ func _gifts_drawer() -> void:
 		var last := mini(k + 6, Monthly.DAYS)
 		for day in range(k, last + 1):
 			var cell: Button
-			if day <= int(view.base) and owed.has(day):   # a past prize still waiting
+			# a prize still waiting: a past day of this round, or one owed from the last round (Monthly.note_claim keeps
+			# it across rounds), which a day not yet reached this round shows too, so it can be claimed here. Today's
+			# own cell stays the day's gift while it can be claimed (its prize then joins the waiting ones).
+			if owed.has(day) and (day <= int(view.base) or not (bool(view.claimable) and day == int(view.today))):
 				cell = _gift_prize(day, owed.count(day), cell_h, layer)
 			else:
 				cell = _gift_day(view, day, cell_h, false, func():
@@ -2083,12 +2113,28 @@ func _again(tier: String, count: int, how: String) -> Dictionary:
 		var price: int = int(c.crystals) * (9 if n == 10 else 1)
 		if int(d.get("crystals", 0)) < price and not DevTools.on:
 			return {}
-		return {"label": ("OPEN 10 MORE  ·  %d" if n == 10 else "OPEN ANOTHER  ·  %d") % price, "icon": UIKit.ic("ic_crystal", "ui_crystal"), "call": func(): _open_many(tier, "crystals", n)}
+		return {"label": ("OPEN 10 MORE  ·  %d" if n == 10 else "OPEN ANOTHER  ·  %d") % price, "icon": UIKit.ic("ic_crystal", "ui_crystal"), "call": _pod_again_crystals.bind(tier, n, price)}
 	if count >= 10 and keys >= 10:
 		return {"label": "OPEN 10 MORE", "icon": Materials.icon(String(c.key)), "call": func(): _open_many(tier, "key", 10)}
 	if keys >= 1:
 		return {"label": "OPEN ANOTHER", "icon": Materials.icon(String(c.key)), "call": func(): _open_many(tier, "key", 1)}
 	return {}
+
+# a pod's summary "OPEN ANOTHER · 300" for crystals asks first, as the pod's own buttons do (CONFIRM_FROM)
+func _pod_again_crystals(tier: String, n: int, price: int) -> void:
+	var c: Dictionary = KEY_CHESTS[tier]
+	var again := ChestReveal._again_next   # (second look 2026-12-05: read before the question; the closing opening clears it at our first await)
+	if not await _spend_ok(price, ("Open 10 %ss?" if n == 10 else "Open the %s?") % String(c.name), "Open 10" if n == 10 else "Open"):
+		return
+	_again_open(again, _open_many.bind(tier, "crystals", n))
+
+# runs an "Open another" opening with ChestReveal's again flag as it was when the summary's button was pressed (a
+# crystal one asks first, and the flag is cleared while the question is up): the next opening keeps its short beat.
+# The flag is put back to false after, so an opening that stops early (not enough crystals) leaves nothing behind.
+func _again_open(again: bool, open: Callable) -> void:
+	ChestReveal._again_next = again
+	open.call()
+	ChestReveal._again_next = false
 
 func _toast(text: String) -> void:
 	# the one toast (UIKit.toast, 2026-11-30): gold for something gained, plain for a "not yet"
@@ -2318,8 +2364,7 @@ func _sale_tick(clock: Label) -> void:
 	clock.add_child(t)
 	t.timeout.connect(func():
 		if Deals.day() != _sale_day:
-			d = Progress.read()
-			_prep_tab(T_SUPPLIES, false)   # today's three are new: the page refills in place
+			_day_check()   # today's three are new: the store's day clock refills the pages in place (this clock goes with them)
 			return
 		clock.text = "New in " + left_text(sale_left_s()))
 
@@ -3064,12 +3109,19 @@ func _open_beacons(kind: String, n: int, how: String) -> void:
 		if again_how != "":
 			var lbl := ("OPEN 10 MORE" if n == 10 else "OPEN ANOTHER") + (("  ·  %d" % Beacons.price(n)) if again_how == "crystals" else "")
 			o["again"] = {"label": lbl, "icon": UIKit.ic("ic_crystal", "ui_crystal") if again_how == "crystals" else Beacons.icon(),
-				"call": func(): _open_beacons(kind, n, again_how)}
+				"call": _beacon_again.bind(kind, n, again_how)}
 	var after := func():
 		if not joined.is_empty() and is_inside_tree():
 			_hero_joins(String(joined[0]))
 	ChestReveal.show(self, tier, r, after, o)
 	_fill()
+
+# the summary's "OPEN ANOTHER" / "OPEN 10 MORE": a crystal one asks first as the bay's own buttons do (CONFIRM_FROM)
+func _beacon_again(kind: String, n: int, how: String) -> void:
+	var again := ChestReveal._again_next   # (read before the question: see _again_open)
+	if how == "crystals" and not await _spend_ok(Beacons.price(n), "Open %s?" % ("10 Recruit Beacons" if n == 10 else "a Recruit Beacon"), "Open"):
+		return
+	_again_open(again, _open_beacons.bind(kind, n, how))
 
 # THE ODDS (rule 6) and the wanted hero, in a drawer: each rarity's chance and shards, then each hero's own chance in
 # one open with every rule applied; the open-10's bonus (always: it is always rolled; the guarantee is a line above

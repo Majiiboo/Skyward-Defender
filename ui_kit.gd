@@ -1079,6 +1079,7 @@ static func dialog(host: Control, card: Control, o: Dictionary = {}) -> Dictiona
 	layer.z_index = int(o.get("z", 40))
 	layer.mouse_filter = Control.MOUSE_FILTER_STOP   # a tap outside the card closes it
 	host.add_child(layer)
+	layer.add_to_group("kit_modal")   # a pop-up is up (hub.gd: a bar tap kept through a pod opening is dropped, not run under it)
 	var bg: Variant = o.get("bg", null)
 	if bg is Control:
 		var b := bg as Control
@@ -1651,6 +1652,7 @@ static func sheet_frame(host: Control, on_close: Callable = Callable(), accent: 
 	layer.set_anchors_preset(Control.PRESET_FULL_RECT)
 	layer.z_index = int(o.get("z", 20))
 	host.add_child(layer)
+	layer.add_to_group("kit_modal")   # (as UIKit.dialog: hub.gd _modal_new)
 	# a dismissal (a tap outside, Back, a pull down): on_close runs once, when the drawer has gone (sheet_drag.gd: a
 	# drawer sent away can be caught again on its way out, and then on_close does not run)
 	var closer := func():

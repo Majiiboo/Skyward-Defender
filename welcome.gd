@@ -27,7 +27,7 @@ static func items(save: Dictionary) -> Array:
 		out.append(["tab_drone", "Patrol has loot to collect"])
 	if Research.ready(save):
 		out.append(["ic_lab", "Research is ready"])
-	elif Research.idle(save):
+	elif Research.can_start_any(save):   # (free AND something it can start: not after the whole tree, not when broke)
 		out.append(["ic_lab", "The research lab is free"])
 	if load("res://store.gd").free_waiting(save):
 		out.append(["ic_chest_u", "A free supply pod is waiting"])

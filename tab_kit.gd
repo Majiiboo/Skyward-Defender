@@ -234,7 +234,9 @@ static func level_bar(lv: int, cap: int, from: int = -1) -> HBoxContainer:
 		bar.value = mini(lv, cap)
 		UIKit.glide_bar(bar, float(mini(from, cap)))   # (phase 2: the house VALUE spring, from the old level)
 	row.add_child(bar)
-	row.add_child(UIKit.title(str(cap), 14, UIKit.SOFT))
+	# (never below the level: a drone keeps one level for every body, so a body with fewer stars can sit under it;
+	# "Lv.6 [full] 2" read as a bug: overnight UI review 2026-12-05)
+	row.add_child(UIKit.title(str(maxi(cap, lv)), 14, UIKit.SOFT))
 	return row
 
 # a row in a sheet for one thing a building or a drone can do: picture, a small heading, one short

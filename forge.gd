@@ -492,6 +492,21 @@ func _recipe_needed(r: Dictionary) -> bool:
 			return true
 	return false
 
+# the need strip when nothing is short. Merge names the building and, when the machine keeps parts back for its
+# later levels, says so (overnight UI review 2026-12-05: the old "next building level needs no parts" sat under "Keeps
+# 30 Alloy for the Shield Generator's next levels" and the two read as opposite)
+func _no_need_text() -> String:
+	if _tab != 0:
+		return "Nothing short right now. Recipes are for later levels."
+	if _bt.is_empty():
+		return "Merge spare parts for your base."
+	return "%s needs no parts.%s" % [_base_label(), " Later levels do." if _keep_text() != "" else " Merge for later."]
+
+# nothing short on Merge: the grey where-parts-drop line adds nothing (each part's "i" says where it drops)
+func _need_empty() -> bool:
+	var rows := _need_rows()
+	return rows.is_empty() or (rows.size() == 1 and Dictionary(rows[0][1]).is_empty())
+
 func _paint_need() -> void:
 	for c in _need_box.get_children():
 		_need_box.remove_child(c)
@@ -501,7 +516,8 @@ func _paint_need() -> void:
 	_need_box.add_child(v)
 	var rows := _need_rows()
 	if rows.is_empty() or (rows.size() == 1 and Dictionary(rows[0][1]).is_empty()):
-		var l := UIKit.label(("Merge spare parts for your base." if _bt.is_empty() else "Your next building level needs no parts. Merge for later.") if _tab == 0 else "Nothing short right now. Recipes are for later levels.", 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
+		var l := UIKit.label(_no_need_text(), 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
+		l.name = "NoNeed"
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		v.add_child(l)
 		return
@@ -908,7 +924,7 @@ func _paint() -> void:
 	if not _busy:
 		_paint_need()
 	if _tab == 0:
-		_note.text = WHERE
+		_note.text = " " if _need_empty() else WHERE   # (nothing short: no third grey line, the tiles' "i" say where)
 	elif _recipe != "":
 		_note.text = String(Materials.recipe(_recipe).get("desc", ""))
 	else:
