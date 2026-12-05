@@ -115,7 +115,7 @@ func _initialize() -> void:
 
 # colourways Luna painted as an EDIT of the basic pose (same canvas, same outline) whose darkest parts went pure
 # black and fell to the key (Rook's Veteran cape, 4 Dec): their outline is taken from the basic pose's own cut
-const MASK_FROM_BASIC := ["rook_basic_veteran"]
+const MASK_FROM_BASIC := ["rook_basic_veteran", "sparks_basic_veteran", "frost_basic_veteran", "hollow_basic_veteran", "nyx_basic_veteran", "ember_basic_veteran", "orbit_basic_veteran", "gizmo_basic_veteran", "tundra_basic_veteran", "inkwell_basic_veteran", "mirage_basic_veteran", "blaze_basic_veteran"]   # every Veteran look is an edit of the basic pose
 
 func _basic_mask(img: Image, id: String, fallback: Image) -> Image:
 	var src := POSE_SRC + id + "_pose.png"
