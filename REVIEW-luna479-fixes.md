@@ -54,3 +54,19 @@ In the real fight (stage 12) he is now found at a glance.
   it reads as a discharge at fight size. If Luna dislikes it, lower `edge_a` / `edge_d` in his kit.
 - The Home background fight and other places that draw the fight figure show his light too (not looked at).
 - `modes_check.gd` (the long check) was not run.
+
+## Review (branch review-l479)
+
+- Confirmed: Expeditions 1 and 2 keep the exact old red (smoke + fingerprints); Expedition 3's gate is cold. Arc's
+  aura, edge, outline and coil lift are his alone (no other kit has "aura", "rim" or "lift"; the outline shader keeps
+  `PilotRig.RIM` for everyone else). At fight size he reads as a figure with a thin electric outline, not a disc,
+  a shot or a pickup. Smoke only gained checks.
+- Fixed: the pale violet-white at the old red's strength washed the OPEN gate out in a milky white fog (a light
+  colour over dark ground reads about twice as bright as the red at the same alpha). The gate light's alpha is now
+  its strength (`gk` in run_map.gd `_ld_draw_stop`, on the halo and the open glow; 1 = the old red, so Expeditions
+  1 and 2 are unchanged). Expedition 3 uses 0.6. Smoke: Expedition 3's strength must be 0.4-0.8, and a missing
+  landed map now fails the check instead of passing it.
+- Left as is (for Luna): Expedition 3's champion fortress still glows the shared warm red (the danger language,
+  kept on purpose). If she wants it cold too, it is one more kit value.
+- Pictures (not in git): captures_review/rvl479/e3_gate_open_builder.png vs e3_gate_open_review.png (gate open),
+  e3_gate_far_builder.png vs e3_gate_far_review.png (gate further off).

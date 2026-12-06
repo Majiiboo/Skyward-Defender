@@ -11234,7 +11234,8 @@ func _check_landed_kits() -> void:
 		why += " Expedition 1's entry is not its old table"
 	_expect(why == "", "landed kits: the per-kit table (every key, keep-outs, a dark elite accent, every filler cut; Expedition 1 = its old values) (%s)" % why)
 	# THE GATE'S LIGHT (Luna's dev479 review): Expeditions 1 and 2 keep the shared warm red halo and colour exactly;
-	# Expedition 3's gate burns cold (violet-white: blue over red, no warm cast); the instance takes the kit's
+	# Expedition 3's gate burns cold (violet-white: blue over red, no warm cast) and softer (alpha 0.4-0.8: a pale light at
+	# full strength washes the gate out in milky fog); the instance takes the kit's
 	var gl := ""
 	for n in [1, 2]:
 		var kn := ExpLand.kit(n)
@@ -11242,10 +11243,10 @@ func _check_landed_kits() -> void:
 			gl += " Expedition %d's gate is not its old red (%s / %s)" % [n, str(kn.boss_glow), str(kn.boss_col)]
 	var k3 := ExpLand.kit(3)
 	var g3: Color = k3.boss_glow
-	if g3.b < g3.r or g3.b < 0.9 or g3.g < 0.7 or (k3.boss_col as Color).b < (k3.boss_col as Color).r:
+	if g3.b < g3.r or g3.a < 0.4 or g3.a > 0.8 or g3.b < 0.9 or g3.g < 0.7 or (k3.boss_col as Color).b < (k3.boss_col as Color).r:
 		gl += " Expedition 3's gate is not cold violet-white (%s)" % str(g3)
 	var l3 := ExpLand.for_run(Runs.new_run(3, 5))
-	if l3 != null and (l3.boss_glow != g3 or l3.boss_col != k3.boss_col):
+	if l3 == null or l3.boss_glow != g3 or l3.boss_col != k3.boss_col:
 		gl += " Expedition 3's map does not take its kit's gate light"
 	_expect(gl == "", "landed kits: the gate's light is the kit's own (1 and 2 the old red, 3 cold violet-white) (%s)" % gl)
 	# Expedition 1 unchanged: the same layout for the same seeds as before the change, and the same page

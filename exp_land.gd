@@ -102,7 +102,7 @@ const BOSS_COL := Color(1.0, 0.4, 0.45)           # (= Runs.KINDS["boss"].col)
 #   stop_k     {stop_<name>: size dial}
 #   dark / dark_edge       the elite accent (a dark trail's tint / its edge light)
 #   clearing   the soft light under every stop
-#   boss_glow / boss_col   the gate's light: its halo from below / its own colour (open glow, stand-in disc)
+#   boss_glow / boss_col   the gate's light: its halo from below (alpha = its strength, 1 = the old red's) / its own colour
 #   pic / band / stop_band / row_y0 / gate   the ground's geometry, when her painting differs from Expedition 1's
 #   dir        its folder (default route/exp<n>/)
 const KIT_BASE := {
@@ -178,7 +178,7 @@ const KITS := {
 		"clearing": Color(0.58, 0.56, 0.66),   # a soft pale-ash patch under each stop
 		# her gate burns COLD: violet-white, lit like her meridian seam (Luna's dev479 review: the warm red halo was the
 		# only warm thing on a cold world). Champions and enraged packs keep the shared red: that is the danger language
-		"boss_glow": Color(0.82, 0.78, 1.0), "boss_col": Color(0.82, 0.78, 1.0),
+		"boss_glow": Color(0.82, 0.78, 1.0, 0.6), "boss_col": Color(0.82, 0.78, 1.0),
 	},
 }
 static var test_kits := {}   # (checks only: extra kits by expedition number, as if they were in KITS)
