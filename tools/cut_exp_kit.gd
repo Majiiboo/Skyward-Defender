@@ -51,6 +51,7 @@ const STOP_AT := {
 	"fight": Vector2(205, 470), "elite": Vector2(600, 420), "champ": Vector2(990, 420), "cache": Vector2(1395, 470),
 	"heal": Vector2(215, 1230), "works": Vector2(650, 1210), "signal": Vector2(975, 1130), "gate": Vector2(1370, 1180),
 }
+const SHEET := Vector2(1600, 1600)   # the size FILL_AT and STOP_AT were measured on (another size: scaled to it)
 const STOP_PX := 360       # a stop piece at most this big (as the old landmarks, LM_PX) ...
 const GATE_PX := 440       # ... the boss gate a little more (it is drawn the largest)
 
@@ -148,6 +149,13 @@ func _cut_sheet(img: Image, at: Dictionary, prefix: String, speck: int, walls: b
 	var grow_n := GROW
 	img.convert(Image.FORMAT_RGBA8)
 	var w := img.get_width(); var h := img.get_height()
+	if not at.is_empty() and Vector2(w, h) != SHEET:   # (review: her sheet at another size, e.g. 1024 x 1024: the named
+		var sk := Vector2(w, h) / SHEET                  # middles follow it, or every piece takes a wrong name and the walls
+		var at2 := {}                                    # between pieces fall outside the sheet)
+		for k in at:
+			at2[k] = Vector2(at[k]) * sk
+		at = at2
+		print("%s sheet: %d x %d, its named middles scaled from %s" % [prefix, w, h, SHEET])
 	var gw := ceili(float(w) / CELL); var gh := ceili(float(h) / CELL)
 	var d := img.get_data()
 	var lit := PackedByteArray(); lit.resize(gw * gh)

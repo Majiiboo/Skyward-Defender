@@ -11172,7 +11172,9 @@ func _check_landed_kits() -> void:
 	var ld: ExpLand = rm.get("_ld")
 	if ld == null:
 		_fail("landed kits: Expedition 1's page has no landed map")
-	elif is_equal_approx(float(rm.call("_ld_w0")), 800.0):
+	elif not is_equal_approx(float(rm.call("_ld_w0")), 800.0):   # (review: never skip the page check in silence)
+		_fail("landed kits: Expedition 1's page is %.0f wide, not 800: its fingerprint cannot be compared" % float(rm.call("_ld_w0")))
+	else:
 		var cache: Dictionary = rm.call("_ld_cached")
 		var ps := ""
 		for w in cache.ways:

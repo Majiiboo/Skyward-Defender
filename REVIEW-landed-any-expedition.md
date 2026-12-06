@@ -132,3 +132,25 @@ ember-orange accent, 20+ filler pieces, the page is landed). A look:
   basalt, whether the clearing colour suits it.
 - On a phone (nothing new is drawn; the same meshes and sprites).
 - `modes_check` was not run (no rule or flow changed; the landed page for Expedition 1 lays out the same).
+
+## Review (2026-12-05, second pass)
+
+Checked again: Expedition 1's layout and page fingerprints were recomputed on the code BEFORE the change (0eaefaa)
+and after it, with a second seed family of 200 runs that also covers which pictures load (landmarks, filler, pod,
+mist): identical. Expeditions 2 and 3 keep the board, with the same layouts as before. A re-cut of Expedition 1 left
+`route/exp1/` unchanged, byte for byte. Smoke passed on the builder's commit.
+
+Fixed:
+- **The cutter mis-cut a stop sheet that was not 1600 x 1600.** `STOP_AT` (and `FILL_AT`) were measured on her
+  1600 px sheets. Her image tool also delivers 1024 x 1024 (her Expedition 1 pod came that size). Tried with
+  Expedition 1's stop sheet scaled to 1024: three pieces got wrong names, five were "not found", and `_walls` stopped
+  on an out-of-bounds error. The named middles now scale to the sheet's real size, so all eight pieces cut with the
+  right names. A 1600 sheet is unchanged.
+- **Smoke skipped Expedition 1's page fingerprint without saying so** when the page was not 800 px wide. It now fails.
+
+Seen, not changed:
+- **Expedition 2's start stop will be a stand-in.** The start uses `lm_drop`, which only Expedition 1 has (the stop
+  sheet has no drop pad). On her real kit it will be the code-drawn disc and emblem. The smoke stand-in kit used
+  `route/exp1/`, so it hid this. Luna needs a drop pad for each kit; there is no slot in the cutter for it yet.
+- A filler sheet without names, cut at 1024 px, joined neighbouring pieces into one (Expedition 1's filler scaled
+  down: one "piece" 916 x 489). On her 1600 sheet it cuts cleanly. Check the printed sizes after cutting her real sheet.
