@@ -11383,10 +11383,17 @@ func _check_land_exp3() -> void:
 				for dx in range(-6, 7, 3):
 					var px := clampi(int(fp.x) + dx, 0, gw - 1)
 					var py := clampi(int(fp.y) + dy, 0, gh - 1)
-					if _seam_px(gd, (py * gw + px) * 4):
+					if _seam_px(gd, (py * gw + px) * 4, 125.0):   # (her dimmer crystal chips too, about 125-140)
 						hot = true
 			if hot:
 				seam += 1
+	var loose := 0   # (review: whatever the seeds) her violet on the ground pieces can reach, outside every zone
+	for y in range(270, gh):
+		for x in range(130, 895):
+			if _seam_px(gd, (y * gw + x) * 4, 125.0) and not l3._in_keep(Vector2(x, y), 0.0, 0.5):
+				loose += 1
+	if loose > 0:
+		w3 += " %d of her violet pixels (seam or crystal, x 130-894 below y 270) outside every keep-out zone" % loose
 	if top < 150 or top > 230:
 		w3 += " her seam's top read at row %d (want about 180: her ground changed?)" % top
 	if wet > 0:
@@ -11407,10 +11414,10 @@ func _check_land_exp3() -> void:
 
 # her seam's glow (Expedition 3): bright, saturated violet (blue at least red, red over green); her floor is at most
 # about 0.47 bright, her rim stone grey
-func _seam_px(d: PackedByteArray, i: int) -> bool:
+func _seam_px(d: PackedByteArray, i: int, lo: float = 140.0) -> bool:
 	var r := float(d[i]); var g := float(d[i + 1]); var b := float(d[i + 2])
 	var mx := maxf(maxf(r, g), b)
-	return mx > 140.0 and (mx - minf(minf(r, g), b)) / mx > 0.3 and b >= r and r > g
+	return mx > lo and (mx - minf(minf(r, g), b)) / mx > 0.3 and b >= r and r > g
 
 func _check_overnight_modes() -> void:
 	var dev0: bool = DevTools.on

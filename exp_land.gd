@@ -160,6 +160,7 @@ const KITS := {
 			Vector4(170, 592, 22, 18), Vector4(890, 970, 22, 18), Vector4(150, 1150, 22, 18), Vector4(150, 1250, 22, 18),   # (chips of her crystal the zones missed, found by sampling her violet: x 130-894; a boulder stood on one in 1 of 60 runs)
 			Vector4(945, 760, 42, 26), Vector4(945, 855, 62, 32), Vector4(905, 1012, 78, 36), Vector4(893, 1135, 38, 28),
 			Vector4(876, 1244, 22, 16), Vector4(870, 1380, 22, 16),
+			Vector4(145, 995, 46, 24),   # (review: her pebble pile on the left with violet chips, x 100-185 y 975-1015; moonstones and a tree stood on it in 5 of 400 runs)
 		],
 		"fill": {   # her dusk pieces: name -> [width on the picture, "h" lines a trail / "o" stands in the open]
 			"tree_a": [104.0, "oo"], "tree_b": [92.0, "o"],   # (tall: open ground only, as Expedition 2's spires)

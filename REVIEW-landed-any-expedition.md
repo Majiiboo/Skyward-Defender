@@ -303,3 +303,18 @@ nothing stands on her rim or seam; the pod is the brightest thing at the landing
 - Her fight mound's grey reads well; her cache vault has a green-yellow crack (as painted), the only non-violet light.
 
 **Not checked**: a phone; `modes_check`; how an Expedition 3 run plays (the rules did not change).
+
+**Review of the switch (2026-12-05)**: re-cutting all three kits leaves route/exp1/, route/exp2/ and route/exp3/ byte
+for byte (git shows no change); every Expedition 3 piece looked at on grey and as its alpha: all solid (the hand, the
+pylon's tower, the nest, the arch; her trees keep clear gaps between the twigs; only the spire's and the pool's smoke
+is soft, as meant). Her violet sampled on route/exp3/ground.png outside every zone (x 130-894, below y 270): none
+above 140 bright, but one chip at 125-140 was open: her small pebble pile on the left (x 100-185, y 975-1015, two
+lilac pebbles). Moonstones and a tree stood on it in 5 of 400 runs. One small zone closes it
+(`Vector4(145, 995, 46, 24)`): 0 of 1000 runs after (no stop body near violet, no filler base over it). Smoke now
+reads her violet down to 125 under every foot, and checks her ground itself, whatever the seeds: no violet pixel above
+125 within reach (x 130-894, below y 270) outside a zone (with the new zone removed it reports 1; the 60-run foot test
+alone did not catch it). New captures `rv_s23_*`, `rv_s58_*`, `rv_s91_*` (start and top, 480 x 960) and
+`rv_s58_step2`: the moon-sand trails read clearly, the elite and boss trails are dark bands with pale lavender edges,
+unlike her magenta seam; nothing on her rim or seam; the broken arch under her gate is the clear destination. Seen,
+not changed: at map size her works rock (a grey stone platform with a violet hammer) sits close to her fight mounds
+(grey domes), as the spire and the pylon do; a note for Luna.
