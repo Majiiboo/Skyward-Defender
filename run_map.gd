@@ -440,7 +440,7 @@ func _start(_a: int = 0, _b: int = -1) -> void:
 
 # ------------------------------------------------------------------ a run under way
 func _build_run() -> void:
-	_ld = ExpLand.for_run(run)   # Expedition 1: the planet's painted surface (the rest: the floating board)
+	_ld = ExpLand.for_run(run)   # an expedition with its kit (ExpLand.KITS + route/exp<n>/): the planet's painted surface (the rest: the floating board)
 	if _ld != null and Runs.off_dead_end(run):   # an older save left on a dead-end stone: the landed map has no stones to step back over
 		d["run"] = run
 		Progress.write(d)
@@ -806,7 +806,7 @@ func _squash() -> void:
 # ---- layout of the map
 func _map_h() -> float:
 	if _ld != null:
-		return LAND_TOP + ExpLand.PIC.y * _ld_sc()
+		return LAND_TOP + _ld.pic.y * _ld_sc()
 	return MAP_TOP + Runs.STEPS * ROW_H + MAP_BOT
 
 func _ppos(r: int, i: int) -> Vector2:
@@ -2463,12 +2463,12 @@ func _ld_w0() -> float:
 	return size.x if size.x > 0.0 else get_viewport_rect().size.x
 
 func _ld_sc() -> float:
-	return maxf(_ld_w0(), 320.0) * LAND_ZOOM / ExpLand.PIC.x
+	return maxf(_ld_w0(), 320.0) * LAND_ZOOM / _ld.pic.x
 
 # a point of her picture (pixels) on the map
 func _ld_px(c: Vector2) -> Vector2:
 	var sc := _ld_sc()
-	return Vector2(c.x * sc - (ExpLand.PIC.x * sc - _ld_w0()) * 0.5, LAND_TOP + c.y * sc)
+	return Vector2(c.x * sc - (_ld.pic.x * sc - _ld_w0()) * 0.5, LAND_TOP + c.y * sc)
 
 func _ld_n(r: int) -> int:
 	var m := Runs.rows(run)
@@ -2477,7 +2477,7 @@ func _ld_n(r: int) -> int:
 # a landmark's width at stop i of row r: smaller up the map (her perspective), a little smaller in a full row
 func _ld_lw(r: int, i: int = 0) -> float:
 	var n := _ld_n(r) if r < Runs.STEPS else 1
-	return LAND_LM_W * minf(ExpLand.depth(_ld.stop(r, i).y), 1.0) * (0.86 if n >= 4 else (0.92 if n == 3 else 1.0))
+	return LAND_LM_W * minf(_ld.depth(_ld.stop(r, i).y), 1.0) * (0.86 if n >= 4 else (0.92 if n == 3 else 1.0))
 
 # stop i of n in row r: where this run's layout stands it (ExpLand.lay_out), kept on the page
 func _ld_row_pos(r: int, i: int, _n: int) -> Vector2:
@@ -2587,12 +2587,12 @@ const LAND_EDGE_K := 1.45       # the coloured edge under a trail: this much wid
 const WAY_TINT := {   # what kind of way it is, by the stop it leads INTO (ExpLand.way_kind): the same on every planet
 	"gold": Color(1.0, 0.9, 0.62),     # a calm fight: warm, sunlit
 	"green": Color(0.72, 1.0, 0.66),   # a station (supply, healing, field works, signal): mossy, with a glint
-	"dark": Color(0.5, 0.41, 0.4),     # elite, champion, enraged, the boss: dark, red at the edges
+	"dark": Color(0.5, 0.41, 0.4),     # elite, champion, enraged, the boss: dark (drawn with the KIT's accent, ExpLand.dark_tint / dark_edge)
 }
 const WAY_EDGE := {   # ... and the light along its edges (her strip again, wider, under it)
 	"gold": Color(1.0, 0.78, 0.25, 0.55),
 	"green": Color(0.3, 0.95, 0.45, 0.55),
-	"dark": Color(0.86, 0.12, 0.06, 0.6),
+	"dark": Color(0.86, 0.12, 0.06, 0.6),   # (Expedition 1's red edge; each kit its own)
 }
 
 func _ld_cached() -> Dictionary:
@@ -2716,10 +2716,10 @@ func _ld_on_path(r: int, i: int, st: Array, path: Array, step: int) -> bool:
 
 func _ld_draw() -> void:
 	var sc := _ld_sc()
-	var pw := ExpLand.PIC.x * sc
+	var pw := _ld.pic.x * sc
 	var x0 := -(pw - _ld_w0()) * 0.5
-	_map.draw_texture_rect_region(_ld.ground, Rect2(x0, 0.0, pw, LAND_TOP + 2.0), Rect2(0, 0, ExpLand.PIC.x, 3))   # the sky above her picture
-	_map.draw_texture_rect(_ld.ground, Rect2(x0, LAND_TOP, pw, ExpLand.PIC.y * sc), false)
+	_map.draw_texture_rect_region(_ld.ground, Rect2(x0, 0.0, pw, LAND_TOP + 2.0), Rect2(0, 0, _ld.pic.x, 3))   # the sky above her picture
+	_map.draw_texture_rect(_ld.ground, Rect2(x0, LAND_TOP, pw, _ld.pic.y * sc), false)
 	var cache := _ld_cached()
 	var m := Runs.rows(run)
 	var step := int(run.get("step", 0))
@@ -2757,7 +2757,7 @@ func _ld_draw() -> void:
 			var lw := _ld_lw(r, i) * (1.5 if r >= Runs.STEPS else 1.0)
 			var gone := r <= step and not _ld_on_path(r, i, st, path, step)
 			_map.draw_set_transform(p + Vector2(0, lw * 0.12), 0.0, Vector2(1.0, 0.5))
-			Backdrop.soft_glow(_map, Vector2.ZERO, lw * 0.78, Color(0.99, 0.95, 0.8, 0.55 if gone else 0.92))
+			Backdrop.soft_glow(_map, Vector2.ZERO, lw * 0.78, Color(_ld.clearing, 0.55 if gone else 0.92))
 	_map.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	# footsteps on the trails he has taken
 	var seen: Array = []
@@ -2835,7 +2835,7 @@ func _ld_draw() -> void:
 # one trail: her strip tinted by the kind of stop it leads into; faded when he can no longer take it
 func _ld_draw_way(w: Array, state: String) -> void:
 	var wk := String(w[6])
-	var tint: Color = WAY_TINT.get(wk, WAY_TINT["gold"])
+	var tint: Color = _ld.dark_tint if wk == "dark" else WAY_TINT.get(wk, WAY_TINT["gold"])   # (the dark way: the kit's elite accent)
 	var a := 1.0
 	match state:
 		"live": a = 0.9
@@ -2844,7 +2844,7 @@ func _ld_draw_way(w: Array, state: String) -> void:
 			tint = tint.lerp(Color(0.86, 0.87, 0.88), 0.55)
 	var halo: ArrayMesh = w[5]
 	if halo != null:   # its kind as a light along its edges (red for a dark way)
-		var ec: Color = WAY_EDGE.get(wk, WAY_EDGE["gold"])
+		var ec: Color = _ld.dark_edge if wk == "dark" else WAY_EDGE.get(wk, WAY_EDGE["gold"])
 		_map.draw_mesh(halo, _ld.trail, Transform2D.IDENTITY, Color(ec, ec.a * a * (0.3 if state == "dead" else 1.0)))
 	var mesh: ArrayMesh = w[4]
 	if mesh != null:

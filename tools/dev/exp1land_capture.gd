@@ -26,7 +26,16 @@ func _initialize() -> void:
 	save["stage_unlocked"] = 40
 	var rng := RandomNumberGenerator.new()
 	rng.seed = int(OS.get_environment("EL_SEED")) if OS.get_environment("EL_SEED") != "" else 7
-	var run := Runs.new_run(1, rng.randi() % 100000 + 1)
+	# EL_EXP=n: another expedition's landed map (its kit: exp_land.gd KITS + route/exp<n>/). EL_TESTKIT=n: try a kit cut
+	# into route/exp<n>/ before its KITS entry is written (Expedition 1's keep-out zones, the ember accent of SETTLED,
+	# no filler table: every piece found); nothing cut there yet: Expedition 1's pictures stand in
+	if OS.get_environment("EL_TESTKIT") != "":
+		var tn := int(OS.get_environment("EL_TESTKIT"))
+		var tk := {"keep_out": ExpLand.KEEP_OUT, "dark": Color(0.34, 0.29, 0.28), "dark_edge": Color(1.0, 0.45, 0.08, 0.72)}
+		if not ResourceLoader.exists("res://route/exp%d/ground.png" % tn):
+			tk["dir"] = ExpLand.DIR
+		ExpLand.test_kits[tn] = tk
+	var run := Runs.new_run(int(OS.get_environment("EL_EXP")) if OS.get_environment("EL_EXP") != "" else 1, rng.randi() % 100000 + 1)
 	save["run"] = run
 	Runs.ensure_map(run)
 	for _s in int(OS.get_environment("EL_STAGE")):
