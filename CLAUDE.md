@@ -5,6 +5,19 @@ detail, word for word) are in HISTORY.md: do not read it whole, Grep it for a na
 need how something was built. The long-term plan is in ROADMAP.md. Findings of measured
 reviews are in the REVIEW-*.md files.
 
+## NEWEST OF ALL (2026-12-05, evening): dev479 built (Desktop\skybound-test-dev479.apk), NOT pushed (last push dev472), not installed (phone unplugged)
+- READ SETTLED-2026-12-05.md: every decision of 5 Dec (Rudy + Luna + Claude) and "Done while Rudy was out". Working rule now:
+  Claude and Luna argue ideas out and bring Rudy ONE settled answer; Luna reviews every build (memory team-of-three).
+- Built 5 Dec (each reviewed, SMOKE OK, MODES 78/78): Patrol free collect + Fuel fills; Base "Sets", Core tab gone; Week
+  track 10 goals / 5 chests; Recruit Beacon platform (Home prop, card-only reveal by rarity), Marks shop + Star Dust,
+  fair-play pack (fair.gd: odds, history, money line, Belgium), Stellar Beacon; SIX NEW HEROES released (Cinder, Tusk,
+  Prism, Arc, Solstice, Berg; Heroes.pool() = 18; Luna's fight sets in art_src/heroes/<id>/fight); set-pieces (stages
+  9/29/59); look ladder + Look Shards; Home tidy (NEXT sub-line, Ascend badge); fight banners queued; planet crescent;
+  Spotter circles + homing missiles; Expedition recommended levels; landed maps for ANY expedition (exp_land.gd KITS,
+  tools/cut_exp_kit.gd EXP=n): Expeditions 1, 2, 3 painted (Luna's kits art_src/exp<n>_kit). Research:
+  RESEARCH-ROSTER-SKINS-ENEMIES.md. Open for Rudy: Stellar odds/price, Marks prices, "Star Dust" name, Belgium on pods,
+  Solstice violet vs Electric, the balance pass (all new numbers are first guesses), store listing still says twelve.
+
 ## NEWEST (2026-12-05, early morning): dev472 PUSHED (everything since dev462); dev473 built (overnight fixes), not pushed. Desktop PC setup: SETUP-SECOND-PC.md. Freeze round 1 done (LONGEVITY-MAP.md decisions at its end); trophy wall art in art_src/trophies (wall built after the freeze)
 - Decisions of 3-4 Dec are in memory decisions-2026-12-03-night.md (READ IT). Highlights: BALANCE DEFERRED until the new
   content is in (one big pass later; REVIEW-realistic-kit.md / -modes.md hold the measured plan); no fixed pace target.
