@@ -34,7 +34,7 @@ const TABLE := [
 	{"id": "elite_10",        "name": "Elite Wings",        "text": "Clear Elite stage 10.",                            "rule": "elite_stage",   "goal": 10,    "inc": false, "points": 30},
 	# --- heroes
 	{"id": "heroes_3",        "name": "Wingmates",          "text": "Own 3 heroes.",                                    "rule": "heroes_owned",  "goal": 3,     "inc": false, "points": 15},
-	{"id": "heroes_all",      "name": "Full Squadron",      "text": "Own every hero.",                                  "rule": "heroes_all",    "goal": 0,     "inc": false, "points": 40},   # goal 0 = goal(): every hero players can meet (Heroes.pool(), 14 since Cinder and Tusk flew, 2026-12-05)
+	{"id": "heroes_all",      "name": "Full Squadron",      "text": "Own every hero.",                                  "rule": "heroes_all",    "goal": 0,     "inc": false, "points": 40},   # goal 0 = goal(): every hero players can meet (Heroes.pool(), 18 since all six of wave 1 flew, 2026-12-05)
 	{"id": "hero_legend",     "name": "Living Legend",      "text": "Raise any hero to 5 stars.",                     "rule": "hero_star_max", "goal": 5,     "inc": false, "points": 40},
 	# --- builds made in a fight
 	{"id": "evolutions_25",   "name": "Shape Shifter",      "text": "Take 25 evolutions.",                              "rule": "evolutions",    "goal": 25,    "inc": true,  "points": 20},
@@ -71,8 +71,8 @@ static func total_points() -> int:
 	return n
 
 # THE NUMBER AN ACHIEVEMENT ASKS FOR. Its "goal", except "heroes_all" (Full Squadron): every hero a player can meet
-# today, Heroes.pool().size() (the twelve, plus each new hero from the day his fight art lands: 14 since Cinder and
-# Tusk, 2026-12-05). That number grows with every release, so Full Squadron is a plain UNLOCK, not counted in steps
+# today, Heroes.pool().size() (the twelve, plus each new hero from the day his fight art lands: 18 since wave 1,
+# 2026-12-05). That number grows with every release, so Full Squadron is a plain UNLOCK, not counted in steps
 # (Google fixes the steps once an achievement is live), and once it is earned it stays earned: an id in `already`
 # (told to the store before) is never taken back, so a player who owned 12 of 12 keeps it when hero 13 arrives.
 static func goal(a: Dictionary) -> int:

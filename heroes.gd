@@ -286,7 +286,7 @@ const SECOND := ["orbit", "gizmo", "tundra", "inkwell", "mirage", "blaze"]
 # has_fight_art): from then on he is in the beacon pools, the Marks shop, the roster, quests, the codex and the
 # hero counts, with no code change. Until then only DEV MODE shows him (roster, Try, a fight with the stand-in
 # figure), so a player's save, and Rudy's, never meets him. KIT_DONE = the ones whose fight kit is built; a hero not
-# in it is never shown, even in dev mode (builder B adds Arc, Solstice and Berg as each is done).
+# in it is never shown, even in dev mode (all six built and released since 2026-12-05).
 const WAVE1 := ["cinder", "tusk", "prism", "arc", "solstice", "berg"]
 const KIT_DONE := ["cinder", "tusk", "prism", "arc", "solstice", "berg"]
 
