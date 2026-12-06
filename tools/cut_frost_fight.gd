@@ -235,6 +235,67 @@ const SETS := {
 			"top_sidearm": ["top_weapon", 0.36, false],
 		},
 	},
+	# The last four of wave 1 (2026-12-05, REVIEW-wave1-fight-four.md), the same way: pieces bigger than on the whole.
+	# Prism: the crystal alien; his arms and legs are clear crystal, so the usual key (a glass edge is dark on black).
+	"prism": {
+		"prefix": "prismfight_", "key": [14.0, 34.0],
+		"pieces": {
+			"body": ["body", 0.57, false],
+			"helmet": ["head", 0.52, false],
+			"flipper": ["arm_l", 0.34, false],
+			"arm": ["arm_r", 0.35, false],
+			"leg_l": ["leg_l", 0.58, false],
+			"leg_r": ["leg_r", 0.58, false],
+			"flame": ["flame", 0.38, false, [], Rect2i(380, 230, 265, 560)],
+			"top_main": ["top_weapon", 0.48, false],
+		},
+	},
+	# Arc: the eel; no legs and no left arm. His torso is long on the whole (the coils wind round it), so the body
+	# picture is cut in two: the harness above, the two thrusters below (they stick out under the lowest coil).
+	"arc": {
+		"prefix": "arcfight_", "key": [14.0, 34.0],
+		"pieces": {
+			"body": ["body", 0.42, false, [], Rect2i(200, 80, 620, 630)],
+			"jetpack": ["body", 0.58, false, [], Rect2i(300, 680, 420, 260)],
+			"helmet": ["head", 0.28, false],
+			"arm": ["arm_r", 0.29, false],
+			"coil_upper": ["coil_upper", 0.4, false],
+			"coil_lower": ["coil_lower", 0.4, false],
+			"tail": ["tail", 0.17, false],
+			"flame": ["flame", 0.38, false, [], Rect2i(380, 230, 265, 560)],
+			"top_main": ["top_weapon", 0.3, false],
+		},
+	},
+	# Solstice: the star-moth; no left arm (under her wing), the wings are the big pieces
+	"solstice": {
+		"prefix": "solsticefight_", "key": [14.0, 34.0],
+		"pieces": {
+			"body": ["body", 0.42, false],
+			"helmet": ["head", 0.45, false],
+			"arm": ["arm_r", 0.25, false],
+			"leg_l": ["leg_l", 0.24, false],
+			"leg_r": ["leg_r", 0.24, false],
+			"wing_l": ["wing_l", 0.52, false],
+			"wing_r": ["wing_r", 0.52, false],
+			"flame": ["flame", 0.38, false, [], Rect2i(380, 230, 265, 560)],
+			"top_sidearm": ["top_weapon", 0.36, false],
+		},
+	},
+	# Berg: the frost tortoise; pale grey skin and ice keyed harder, like Tusk
+	"berg": {
+		"prefix": "bergfight_", "key": [20.0, 60.0],
+		"pieces": {
+			"body": ["body", 0.6, false],
+			"helmet": ["head", 0.33, false],
+			"flipper": ["arm_l", 0.25, false],
+			"arm": ["arm_r", 0.25, false],
+			"leg_l": ["leg_l", 0.34, false],
+			"leg_r": ["leg_r", 0.34, false],
+			"tail": ["tail", 0.18, false],
+			"flame": ["flame", 0.38, false, [], Rect2i(380, 230, 265, 560)],
+			"top_heavy": ["top_weapon", 0.4, false],
+		},
+	},
 }
 
 func _initialize() -> void:
