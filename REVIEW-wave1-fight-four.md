@@ -109,3 +109,28 @@ wand 0.36; Berg shell 0.6, head 0.33, arms 0.25, legs 0.34, tail 0.18, cannon 0.
   looked at with these four (Arc without legs included). No skins or looks for them yet.
 - The Weapons page showcase pictures (show_main / show_sidearm / show_heavy) are cut but were not looked at.
 - Balance with 18 heroes in the pools (beacon odds per hero are lower) was not measured.
+
+## Review (2026-12-05, branch review-rig4)
+
+Looked again at every proof and moves picture, and at each hero drawn three times bigger over Luna's whole picture
+(rest and climb, with and without the flames). The pieces line up with the whole for all four; the weapon is in the
+hand; Arc's coils sway and Solstice's wings beat sensibly; the four come out the same size as the others (Solstice
+wide with her wings). Released for players: in every pool, list and count (`Heroes.pool()`, 18); Full Squadron and
+the collection book follow the pool; nothing earned is taken away (claimed book rewards and reported achievements
+are kept); boss shards reach an owned new hero (`hero_for_planet_owned` walks the pool). Old saves need nothing.
+
+Fixed:
+- **Smoke skipped Berg's release checks.** The held-back block takes Berg out of the released list while it plays him
+  as unreleased, so the per-hero release checks (owned, he flies for a player, has his quest ladder, a boss of his
+  element pays his shards) ran for five of the six. They are now one helper (`_wave1_released_ok`), run for Berg
+  too once he is back.
+- Stale comments: "14 heroes" in achievements.gd and "builder B adds Arc, Solstice and Berg" in heroes.gd.
+- Merged main (Expedition 2 landed kit, weapon side views): no conflicts, SMOKE OK.
+
+Noted, not changed:
+- **Prism's flames hardly show.** His nozzles sit over his clear crystal belly, and the flames are drawn as light
+  (added on top): white-blue on white crystal comes out as a pale white streak, not the blue jets of the whole. They
+  are there and stretch in a climb, but read weakly in a fight. Options for Rudy: Luna paints a deeper blue flame for
+  him, or his flames are drawn as a picture over him instead of as light (a code dial). Left as is.
+- Berg's tail piece is Luna's banded stub (not the tapered scaled tail of the whole) and his legs show their boot
+  soles: that is how the pieces are painted.
