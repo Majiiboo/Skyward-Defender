@@ -56,6 +56,29 @@ const CUT := {
 		"rock_a": Vector2(630, 1135), "rock_b": Vector2(1050, 1395),
 	}, "alone": ["works"], "body_dark": STOP_BODY_DARK, "lit_t": STOP_LIT_DARK, "close_r": STOP_CLOSE_DARK,
 		"plain": ["fill_fern_a", "fill_fern_b"]},
+	# Expedition 3 "Hollow Meridian" (art_src/exp3_kit/exp3_filler.png, her v2 sheet, 1600 x 1600, looked at
+	# 2026-12-05): two dead crystal trees, an ash dune, three moonstone fragments, a moonstone slab pile, a crystal
+	# cluster, a buried machine hand, a pair of boulders, a scatter of crystal shards. Her stone is mid-grey ash and her
+	# crystals glow violet. Expedition 1's key left the machine hand, the pylon's wooden tower, the gate's broken arch and
+	# the elite's nest as see-through ghosts (dark metal, wood and stone under 90), so the kit keys with the dark-stone
+	# rules as Expedition 2; but her violet smoke (the elite spire's haze, the pool's mist) is only about 0.3 saturated
+	# and 15-70 bright, so with Expedition 2's grey test it counted as stone and stayed a solid black smudge round those
+	# two: for them "grey_sat" 0.22 (her nest twigs and pool stones are about 0.1) keeps it light. (Not for every piece:
+	# at 0.22 the gate's violet-cracked arch and the hand's blue-grey metal went see-through again.) Her dead trees keep
+	# Expedition 1's key ("plain": the black between the twigs stays clear). Two walls part the slab pile from the small
+	# tree ("fill_walls").
+	#   (other keys) grey_sat: {prefix + name: how saturated a dim pixel of that piece may be and still be grey stone}
+	#   (default STOP_HALO_SAT); fill_walls: Rect2i on her filler sheet (its pixels) where no shape may continue
+	3: {"fill_at": {
+		"tree_a": Vector2(300, 320), "tree_b": Vector2(210, 930),
+		"dune": Vector2(800, 445), "slabs": Vector2(540, 720),
+		"moon_a": Vector2(1200, 230), "moon_b": Vector2(1190, 620), "moon_c": Vector2(1410, 860),
+		"crystal": Vector2(980, 905), "hand": Vector2(570, 1160), "boulders": Vector2(1290, 1150),
+		"shards": Vector2(900, 1400),
+	}, "fill_walls": [Rect2i(160, 736, 200, 8), Rect2i(296, 816, 136, 8)],   # (the slab pile's dust comes within 40 px of the small tree's top and right twigs)
+		"body_dark": STOP_BODY_DARK, "lit_t": STOP_LIT_DARK, "close_r": STOP_CLOSE_DARK,
+		"grey_sat": {"stop_elite": 0.22, "stop_heal": 0.22},
+		"plain": ["fill_tree_a", "fill_tree_b"]},
 }
 const FILL_ROW := 150.0    # (a sheet without names) shapes whose middles lie within this of a row's first share it
 const FILL_SHEET_K := 0.24 # (a sheet without names) a piece's width on the ground for its width cut from her sheet (Expedition 1: 0.18-0.33)
@@ -79,6 +102,8 @@ var body_dark := 0.0       # (a kit of dark stone: CUT[n].body_dark, see _key_st
 var key_t := LK_T          # (a kit of dark stone: CUT[n].lit_t, its landmark key's "lit" threshold; LK_T = Expedition 1's)
 var close_r := 0           # (a kit of dark stone: CUT[n].close_r, see cut_exp1.gd _lm_outside_closed; 0 = Expedition 1's key)
 var plain: Array = []      # (a dark kit: CUT[n].plain, its bright pieces keyed as Expedition 1's, by file prefix + name)
+var grey_sat := STOP_HALO_SAT   # (a dark kit: how saturated a dim pixel of the piece being cut may be and still be grey stone)
+var grey_sat_of: Dictionary = {}   # (a dark kit: CUT[n].grey_sat, that for single pieces; Expedition 3: her violet smoke)
 
 # which expedition (tools/cut_exp1_kit.gd: always 1)
 func _exp() -> int:
@@ -95,6 +120,7 @@ func _initialize() -> void:
 	key_t = float(c.get("lit_t", LK_T))
 	close_r = int(c.get("close_r", 0))
 	plain = c.get("plain", [])
+	grey_sat_of = c.get("grey_sat", {})
 	var pre := "exp%d_" % exp_n
 	if not DirAccess.dir_exists_absolute(ProjectSettings.globalize_path(src)):
 		print("%s: not there (Luna has not delivered this kit yet)" % src)
@@ -127,7 +153,7 @@ func _initialize() -> void:
 		print("%strail.png: not painted yet (the expedition cannot land without it)" % pre)
 	var fp := ProjectSettings.globalize_path(src + pre + "filler.png")
 	if FileAccess.file_exists(fp):
-		_cut_sheet(Image.load_from_file(fp), c.get("fill_at", {}), "fill_", 30)
+		_cut_sheet(Image.load_from_file(fp), c.get("fill_at", {}), "fill_", 30, false, c.get("fill_walls", []))
 	var sp := ProjectSettings.globalize_path(src + pre + "stops.png")
 	if FileAccess.file_exists(sp):
 		_cut_sheet(Image.load_from_file(sp), STOP_AT, "stop_", 200, true)
@@ -140,6 +166,7 @@ func _initialize() -> void:
 			continue
 		var im := Image.load_from_file(ap)
 		im.convert(Image.FORMAT_RGBA8)
+		grey_sat = float(grey_sat_of.get("stop_" + nm, STOP_HALO_SAT))
 		var cut := _trim(_key_stop(im), 3)
 		var mx := GATE_PX if nm == "gate" else STOP_PX
 		_save(_fit(cut, mx) if cut.get_width() > mx or cut.get_height() > mx else cut, out + "stop_%s.png" % nm)
@@ -180,7 +207,7 @@ func _light_alpha(img: Image, lo: float, span: float) -> Image:
 #   walls: her stop pieces stand almost touching (grass, sparks and glow bridge the gaps), so between two pieces of a
 #   row the darkest column of cells (least light summed over the row) is made a wall first; each shape is still found
 #   by itself on its own side
-func _cut_sheet(img: Image, at: Dictionary, prefix: String, speck: int, walls: bool = false) -> void:
+func _cut_sheet(img: Image, at: Dictionary, prefix: String, speck: int, walls: bool = false, cuts: Array = []) -> void:
 	var lit_t := CELL_LIT
 	var grow_n := GROW
 	img.convert(Image.FORMAT_RGBA8)
@@ -210,6 +237,13 @@ func _cut_sheet(img: Image, at: Dictionary, prefix: String, speck: int, walls: b
 					grown[yy * gw + xx] = 1
 	if walls:
 		_walls(d, w, h, gw, gh, at, lit, grown)
+	for cv in cuts:   # (a kit's own walls on its filler sheet, CUT[n].fill_walls: two pieces whose dust and twigs bridge
+		var cr: Rect2i = cv   # the black between them; in her sheet's pixels, scaled with it)
+		var sk := Vector2(w, h) / SHEET
+		for gy in range(maxi(int(cr.position.y * sk.y) / CELL, 0), mini(ceili(cr.end.y * sk.y / CELL), gh)):
+			for gx in range(maxi(int(cr.position.x * sk.x) / CELL, 0), mini(ceili(cr.end.x * sk.x / CELL), gw)):
+				lit[gy * gw + gx] = 0
+				grown[gy * gw + gx] = 0
 	var lab := PackedInt32Array(); lab.resize(gw * gh); lab.fill(-1)
 	var boxes: Array = []   # [Rect2i in cells, cell count]
 	var q := PackedInt32Array(); q.resize(gw * gh)
@@ -261,6 +295,7 @@ func _cut_sheet(img: Image, at: Dictionary, prefix: String, speck: int, walls: b
 					part.set_pixel(xx, yy, Color.BLACK)
 		var cut: Image
 		var dark_k := [body_dark, key_t, close_r]
+		grey_sat = float(grey_sat_of.get(prefix + nm, STOP_HALO_SAT))
 		if plain.has(prefix + nm):   # (a bright piece of a dark kit, her ember ferns: the meadow's key, the gaps between leaves stay clear)
 			body_dark = 0.0; key_t = LK_T; close_r = 0
 		if prefix != "fill_" or (fill_key == "stop" and not soft.has(nm)):   # (a kit whose pieces glow: the stop key)
@@ -333,7 +368,7 @@ func _halo(src: PackedByteArray, i: int) -> bool:
 func _haze(src: PackedByteArray, i: int) -> bool:
 	var r := float(src[i * 4]); var g := float(src[i * 4 + 1]); var b := float(src[i * 4 + 2])
 	var m := maxf(maxf(r, g), b)
-	return m <= key_t or (m - minf(minf(r, g), b)) / m >= STOP_HALO_SAT
+	return m <= key_t or (m - minf(minf(r, g), b)) / m >= grey_sat
 
 func _key_stop(img: Image) -> Image:
 	img.convert(Image.FORMAT_RGBA8)
@@ -348,7 +383,7 @@ func _key_stop(img: Image) -> Image:
 	for i in n:
 		var bm := maxf(maxf(src[i * 4], src[i * 4 + 1]), src[i * 4 + 2])
 		bright[i] = 1 if bm > STOP_BODY else 0
-		if body_dark > 0.0 and bm > body_dark and (bm - minf(minf(src[i * 4], src[i * 4 + 1]), src[i * 4 + 2])) / bm < STOP_HALO_SAT:
+		if body_dark > 0.0 and bm > body_dark and (bm - minf(minf(src[i * 4], src[i * 4 + 1]), src[i * 4 + 2])) / bm < grey_sat:
 			bright[i] = 1   # (a dark kit: her grey stone is body too)
 	var seen := PackedByteArray(); seen.resize(n)
 	var cq := PackedInt32Array(); cq.resize(n)

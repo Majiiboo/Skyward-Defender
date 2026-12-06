@@ -11231,11 +11231,11 @@ func _check_landed_kits() -> void:
 			continue
 		if ExpLand.has_kit(n) or ExpLand.for_run(Runs.new_run(n, 5)) != null:
 			board += " %d" % n
-	rm = _land_page(Runs.new_run(3, 5))
+	rm = _land_page(Runs.new_run(4, 5))   # (Expedition 3 lands since 2026-12-05: the first without a kit is 4)
 	for i in 3:
 		await process_frame
 	if rm.get("_ld") != null or not (rm.get("_backdrop") as Control).visible:
-		board += " the page of Expedition 3 is not the board"
+		board += " the page of Expedition 4 is not the board"
 	rm.queue_free()
 	await process_frame
 	_expect(board == "", "landed kits: an expedition without a kit keeps the floating board (%s)" % board)
@@ -11303,7 +11303,114 @@ func _check_landed_kits() -> void:
 		await process_frame
 	ExpLand.test_kits.clear()
 	_expect(w2 == "", "landed kits: Expedition 2 lands when its kit exists (%s; a trail per link, ember seams, filler, the page) (%s)" % ["its own kit" if real else "a stand-in kit: its own is not cut yet", w2])
+	await _check_land_exp3()
 	Progress.write(keep)
+
+# EXPEDITION 3 "Hollow Meridian" lands on Luna's kit (2026-12-05, REVIEW-landed-any-expedition.md "Expedition 3 switched
+# on"): a trail per link, the cold violet-white elite accent, filler, all eight stops, the page landed; and over 60 runs
+# nothing stands on her rim or her glowing seam. Her seam is read off her ground itself (bright saturated violet): per
+# row, the innermost seam pixel on each side bounds the crater's floor (rows above the seam's top are all rim stone);
+# no stop and no filler foot may stand outside that floor, nor with violet under it (the seam, her floor crystals).
+func _check_land_exp3() -> void:
+	var w3 := ""
+	var l3 := ExpLand.for_run(Runs.new_run(3, 41))
+	if not ExpLand.has_kit(3) or l3 == null:
+		_fail("landed kits: Expedition 3 has no landed map (its kit: exp_land.gd KITS[3] + route/exp3/)")
+		return
+	var m := Runs.rows(Runs.new_run(3, 41))
+	var links := 0
+	for r in m.size() - 1:
+		for i in m[r].size():
+			links += (m[r][i].get("to", []) as Array).size()
+	if l3.exp_n != 3 or l3.ways.size() != links:
+		w3 += " exp %d, %d trails for %d links" % [l3.exp_n, l3.ways.size(), links]
+	var de := l3.dark_edge
+	if de.b < 0.95 or de.r < 0.7 or absf(de.r - de.g) > 0.08 or de.a < 0.8:   # (violet-white: brighter and colder than her violet seam, about (0.53, 0.41, 0.72))
+		w3 += " its elite accent is not a cold violet-white (%s)" % str(de)
+	if l3.dark_tint.get_luminance() > 0.3:
+		w3 += " its dark trail is not darker than her dusk floor"
+	if l3.filler.size() < 20 or l3.fills.size() < 11:
+		w3 += " %d filler pieces (%d pictures)" % [l3.filler.size(), l3.fills.size()]
+	for nm in ExpLand.STOPS:
+		if not l3.tex.has("stop_" + nm):
+			w3 += " stop_%s not cut" % nm
+	var gimg := (load("res://route/exp3/ground.png") as Texture2D).get_image()
+	gimg.decompress()
+	gimg.convert(Image.FORMAT_RGBA8)
+	var gw := gimg.get_width()
+	var gh := gimg.get_height()
+	var gd := gimg.get_data()
+	var lx := PackedInt32Array(); lx.resize(gh); lx.fill(-1)   # the innermost seam pixel left of the middle, per row
+	var rx := PackedInt32Array(); rx.resize(gh); rx.fill(-1)   # ... and right of it
+	for y in gh:
+		for x in range(0, gw, 2):
+			if _seam_px(gd, (y * gw + x) * 4):
+				if x < gw / 2:
+					lx[y] = x
+				elif rx[y] < 0:
+					rx[y] = x
+	var top := 0   # the seam's highest row (above it: all rim)
+	while top < gh and (lx[top] < 0 or rx[top] < 0):
+		top += 1
+	for y in range(top, gh):   # (a row where her thin seam fades: the row above's)
+		if lx[y] < 0:
+			lx[y] = lx[y - 1]
+		if rx[y] < 0:
+			rx[y] = rx[y - 1]
+	var wet := 0
+	var rim := 0
+	var seam := 0
+	for sd in range(1, 61):
+		var lr := ExpLand.for_run(Runs.new_run(3, sd * 4271 + 9))
+		for r in range(1, lr.pos.size() - 1):
+			for p in lr.pos[r]:
+				if lr._in_keep(p, 0.0, 0.6):
+					wet += 1
+		var feet: Array = []
+		for row in lr.pos:
+			for p in row:
+				feet.append(p)
+		for f in lr.filler:
+			feet.append(f[1])
+		for fv in feet:
+			var fp: Vector2 = fv
+			var fy := clampi(int(fp.y), 0, gh - 1)
+			if fy < top or fp.x <= lx[fy] or fp.x >= rx[fy]:
+				rim += 1
+				continue
+			var hot := false
+			for dy in range(-6, 7, 3):
+				for dx in range(-6, 7, 3):
+					var px := clampi(int(fp.x) + dx, 0, gw - 1)
+					var py := clampi(int(fp.y) + dy, 0, gh - 1)
+					if _seam_px(gd, (py * gw + px) * 4):
+						hot = true
+			if hot:
+				seam += 1
+	if top < 150 or top > 230:
+		w3 += " her seam's top read at row %d (want about 180: her ground changed?)" % top
+	if wet > 0:
+		w3 += " %d stops in her keep-out zones in 60 runs" % wet
+	if rim > 0:
+		w3 += " %d stops or filler pieces standing on her rim (outside the seam) in 60 runs" % rim
+	if seam > 0:
+		w3 += " %d stops or filler pieces with her violet seam or crystals under their foot in 60 runs" % seam
+	var rm := _land_page(Runs.new_run(3, 41))
+	for i in 3:
+		await process_frame
+	var pl: ExpLand = rm.get("_ld")
+	if pl == null or pl.exp_n != 3 or (rm.get("_backdrop") as Control).visible:
+		w3 += " its page is not landed"
+	rm.queue_free()
+	await process_frame
+	_expect(w3 == "", "landed kits: Expedition 3 lands on her kit (a trail per link, violet-white elite seams, filler, all stops, the page; nothing on her rim or her seam in 60 runs) (%s)" % w3)
+
+# her seam's glow (Expedition 3): bright, saturated violet (blue at least red, red over green); her floor is at most
+# about 0.47 bright, her rim stone grey
+func _seam_px(d: PackedByteArray, i: int) -> bool:
+	var r := float(d[i]); var g := float(d[i + 1]); var b := float(d[i + 2])
+	var mx := maxf(maxf(r, g), b)
+	return mx > 140.0 and (mx - minf(minf(r, g), b)) / mx > 0.3 and b >= r and r > g
 
 func _check_overnight_modes() -> void:
 	var dev0: bool = DevTools.on

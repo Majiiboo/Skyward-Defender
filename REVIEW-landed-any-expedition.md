@@ -24,7 +24,8 @@ a station. Only the **dark** trail (elite, champion, enraged, boss) takes the ki
 | Kit | Dark trail | Its edge |
 |---|---|---|
 | Expedition 1 (meadow) | `Color(0.5, 0.41, 0.4)` (as before) | red `Color(0.86, 0.12, 0.06, 0.6)` (as before) |
-| Expedition 2 (Ember Crossing, draft) | dark ash `Color(0.34, 0.29, 0.28)` | ember-orange seams `Color(1.0, 0.45, 0.08, 0.72)` |
+| Expedition 2 (Ember Crossing) | dark ash `Color(0.34, 0.29, 0.28)` | ember-orange seams `Color(1.0, 0.45, 0.08, 0.72)` |
+| Expedition 3 (Hollow Meridian) | dusk-dark `Color(0.26, 0.24, 0.34)` | violet-white seams `Color(0.8, 0.8, 1.0, 0.95)` |
 
 A kit without a filler table uses every `fill_*.png` it finds, each drawn about one area (`FILL_AUTO_AREA`, about an
 Expedition 1 bush), lining trails and standing in the open alike. So a freshly cut kit already looks complete; the
@@ -225,3 +226,80 @@ of 200 runs, and one stop came within 30 px. Five small zones close them (0 of 2
 checks her orange itself: no filler piece's foot on a lava pixel over 60 runs (with the gaps reopened it reports 5).
 New captures `w_s3_*`, `w_s42_*`, `w_s99_*`, `fx_s11_*`, `fx_s99_top` (480 x 960): elite trails show their ember
 seams, the fire gate is the clear destination, the pod is the brightest thing at the landing.
+
+## Expedition 3 switched on (2026-12-05, Luna's kit)
+
+Her kit (`art_src/exp3_kit/`): the DUSK ground (1024 x 1536: a violet crater floored with ash, its stone rim all round,
+the glowing violet meridian seam just inside the rim, her gate in the rim at the top, ash dunes and small crystals at
+the sides; `exp3_ground_v1_pale.png` is not used), the silver moon-sand trail band, the v2 filler sheet (2 dead crystal
+trees, an ash dune, 3 moonstone fragments, a moonstone slab pile, a crystal cluster, a buried machine hand, a pair of
+boulders, a scatter of crystal shards; `exp3_filler_v1.png` is not used) and the stop sheet (Expedition 1's order:
+fight mound, elite crystal spire in a nest, champion fortress, cache vault / black-water pool, works rock with a violet
+hammer, signal crystal pylon, broken gate). The pod is Expedition 1's (shared). Expedition 3 now lands; Expeditions
+4-12 keep the board (smoke now checks Expedition 4's page for the board).
+
+**What was done**
+- **Cut** with `tools/cut_exp_kit.gd EXP=3`. `CUT[3]` names her eleven filler pieces (`tree_a/b`, `dune`, `slabs`,
+  `moon_a/b/c`, `crystal`, `hand`, `boulders`, `shards`). Her stop sheet is 1600 x 1600 and fits `STOP_AT`: all eight
+  pieces cut with the right names.
+- **Two pieces of her filler sheet were one shape** (the small tree's twigs come within 40 px of the slab pile's dust,
+  so the cutter's grown cells joined them: `tree_b` "not found", `slabs` 734 x 482 with the tree in it). New per-kit
+  `fill_walls` (Rect2i on her sheet, scaled with it): two thin walls in the black between them. Now `tree_b` 299 x 354
+  and `slabs` 527 x 199, each alone.
+- **The key: Expedition 2's dark-stone rules, with one new dial for her violet smoke.** Expedition 1's key (body =
+  brighter than 90) left her machine hand, the signal pylon's wooden tower, the gate's broken arch and the elite's
+  nest as see-through ghosts (her metal, wood and shaded stone sit at 35-110). Expedition 2's dark rules (`body_dark`,
+  `lit_t`, `close_r`) keep them solid, but count every grey pixel above 30 as stone, and her violet smoke is only about
+  0.3 saturated (measured: the spire's haze and the pool's mist 0.26-0.37, 15-70 bright; her stone and nest twigs about
+  0.1): the elite spire and the pool came out with a solid black smudge round them. New per-piece dial `grey_sat`
+  (`{"stop_elite": 0.22, "stop_heal": 0.22}`): for those two, only a pixel under 0.22 saturated is grey stone, so the
+  smoke stays light. Tried for every piece first: the gate's violet-cracked arch and the hand's blue-grey metal went
+  see-through again, so it is per piece. Her dead trees keep Expedition 1's key (`plain`: the black between the twigs
+  stays clear). Every dial defaults to the old key: re-cutting Expeditions 1 and 2 leaves `route/exp1/` and
+  `route/exp2/` byte for byte (git shows no change). Every piece looked at on grey (`captures_review/exp3/`).
+- **Keep-out zones** measured on `route/exp3/ground.png` (`captures_review/keep_exp3.png`) and on her seam's violet
+  itself (its innermost pixel traced row by row): one zone over the rim and her gate across the top; ten small zones
+  down each side of the seam's arc from the gate to y 560 (each reaching about 40 px inside the seam); a tall zone
+  over the rim and seam down each edge and one in each bottom corner; her floor crystals and rocks at the sides (13).
+  Then her violet sampled outside every zone (x 130-894, below y 270): four chips of crystal were missed (one had a
+  boulder's foot on it in 1 of 60 runs); four tiny zones close them (0 violet pixels outside a zone; 0 of 400 runs).
+  The middle of the crater is open, as she painted it.
+- **The gate**: Expedition 1's `y 318` (not set in the entry). Her gate's mouth is at y 170 and the floor in front of it
+  is open ash; at 318 the broken arch piece stands on the floor just below her painted gate, the boss's red glow
+  between them, the seam's two arms meeting above it. The destination is unmistakable in every capture.
+- **Filler table**: trees 104 / 92 (tall, open ground only), dune 112, slabs 104, hand 118 (open), boulders 92 (lines
+  trails and open), moonstones 74 / 56 / 58 (open only), crystal cluster 62 and the shard scatter 92 (flat, lining the
+  trails like gravel). First try had two moonstones lining trails: her white moonstones are the brightest pieces on the
+  dusk floor and, beside a trail, read as little stops; now open ground only.
+- **Accent**: a dusk-dark band `Color(0.26, 0.24, 0.34)` (darker than her floor, about (0.28, 0.27, 0.39)) with
+  violet-white seams `Color(0.8, 0.8, 1.0, 0.95)`: brighter and colder (red = green, blue full) than her purple rim
+  seam (about (0.53, 0.41, 0.72), brightest (0.83, 0.68, 1.0)). A first try at alpha 0.8 and a warmer lavender read as
+  grey dust; this reads as cold silver edges (checked zoomed in).
+- **Clearing**: `Color(0.58, 0.56, 0.66)`, a soft pale-ash patch.
+- **Stop sizes**: as Expedition 1 (her pylon at 0.78 already stands tall).
+- **Smoke** (`_check_land_exp3`): it lands, a trail per link, the violet-white accent (cold: blue full, red = green), a
+  dark band darker than her floor, 20+ filler pieces of 11 pictures, all eight stops, the page landed; over 60 runs no
+  stop in a zone; and, read off her ground itself, **no stop or filler foot outside the crater's floor** (per row, the
+  innermost seam pixel on each side bounds the floor; rows above the seam's top are all rim) **and none with violet
+  under it** (bright saturated violet: her seam and her floor crystals; her floor is at most 0.47 bright). Checked to
+  fail: without the arc and crystal zones it reports 3 feet on violet; with the gate moved up to y 170 it reports 47
+  on the rim and 22 on violet. Expedition 1's and 2's layout and page fingerprints are unchanged (200 seeds each,
+  before / after: `2282441176` / page `1083695433`, `2342742585` / page `3601625473`).
+
+**Captures** (480 x 960, `captures_review/exp1land/`, git-excluded): `e3_s11_start`, `e3_s11_top`, `e3_s7_start`,
+`e3_s7_top` (seeds 11 and 7, at the landing and at the gate), `e3_s11_stage2` (stage 3 of 3: the pool, the works, the
+cache), `e3_s3_stage1_mid`. Looked at: the gold and green trails read clearly as pale moon-sand on the dusk floor; the
+dark trails are dark bands with cold silver-white edges, never like her purple seam; every stop reads by its shape
+(dome, spire in a nest, fortress, vault, stone ring of black water, works rock with the hammer, pylon, broken arch);
+nothing stands on her rim or seam; the pod is the brightest thing at the landing. Also: `captures_review/keep_exp3.png`
+(the zones), `captures_review/exp3/fill_sheet.png`, `stop_sheet2.png` (her pieces on grey), `z_dark.png`,
+`z_elite.png` (dark trails zoomed).
+
+**Seen, not changed**
+- **The elite spire and the signal pylon are both tall violet crystals.** They part by their base (a twig nest / a
+  wooden tower) and by trail colour (dark / green), but at a glance they are close. A note for Luna (a different
+  signal shape, or a non-crystal beacon), not a code fix.
+- **The start stop is still the code-drawn disc** under the pod (no drop pad in her kit, as for Expedition 2).
+- Her fight mound's grey reads well; her cache vault has a green-yellow crack (as painted), the only non-violet light.
+
+**Not checked**: a phone; `modes_check`; how an Expedition 3 run plays (the rules did not change).

@@ -140,6 +140,37 @@ const KITS := {
 		"dark": Color(0.34, 0.29, 0.28), "dark_edge": Color(1.0, 0.45, 0.08, 0.72),   # dark ash, ember-orange seams
 		"clearing": Color(0.56, 0.53, 0.5),   # a soft ashy patch under each stop (the meadow's cream, and a paler ash, read as fog on her basalt)
 	},
+	3: {   # "Hollow Meridian": a violet crater at dusk, its stone rim all round with the glowing meridian seam just inside
+		# it, her gate in the rim at the top, ash dunes and small crystals at the sides (art_src/exp3_kit, cut
+		# 2026-12-05; REVIEW-landed-any-expedition.md "Expedition 3 switched on")
+		"keep_out": [   # measured on route/exp3/ground.png (tools/dev/keep_out_sheet.gd) and on her seam's violet itself
+			Vector4(512, 70, 540, 120),    # the rim's stone across the top and her gate in it
+			# the seam's arc down the left, from the gate (each zone reaches about 40 px inside the seam)
+			Vector4(318, 190, 60, 36), Vector4(268, 226, 50, 36), Vector4(226, 260, 46, 36), Vector4(190, 296, 46, 36),
+			Vector4(160, 330, 42, 36), Vector4(134, 362, 42, 36), Vector4(114, 400, 42, 38), Vector4(92, 445, 42, 38),
+			Vector4(74, 495, 42, 42), Vector4(54, 545, 42, 42),
+			# ... and down the right
+			Vector4(700, 190, 60, 36), Vector4(756, 226, 50, 36), Vector4(800, 260, 46, 36), Vector4(838, 296, 46, 36),
+			Vector4(868, 330, 42, 36), Vector4(894, 362, 42, 36), Vector4(914, 400, 42, 38), Vector4(936, 445, 42, 38),
+			Vector4(956, 495, 42, 42), Vector4(974, 545, 42, 42),
+			# the rim and the seam straight down both edges, and the bottom corners
+			Vector4(20, 1000, 80, 480), Vector4(1004, 1000, 80, 480), Vector4(60, 1480, 64, 90), Vector4(966, 1480, 64, 90),
+			# her small crystals and rocks on the floor at the sides
+			Vector4(110, 622, 80, 40), Vector4(100, 845, 88, 48), Vector4(196, 682, 42, 26),
+			Vector4(170, 592, 22, 18), Vector4(890, 970, 22, 18), Vector4(150, 1150, 22, 18), Vector4(150, 1250, 22, 18),   # (chips of her crystal the zones missed, found by sampling her violet: x 130-894; a boulder stood on one in 1 of 60 runs)
+			Vector4(945, 760, 42, 26), Vector4(945, 855, 62, 32), Vector4(905, 1012, 78, 36), Vector4(893, 1135, 38, 28),
+			Vector4(876, 1244, 22, 16), Vector4(870, 1380, 22, 16),
+		],
+		"fill": {   # her dusk pieces: name -> [width on the picture, "h" lines a trail / "o" stands in the open]
+			"tree_a": [104.0, "oo"], "tree_b": [92.0, "o"],   # (tall: open ground only, as Expedition 2's spires)
+			"dune": [112.0, "o"], "slabs": [104.0, "o"], "hand": [118.0, "o"],
+			"boulders": [92.0, "ho"], "moon_a": [74.0, "o"], "moon_b": [56.0, "o"], "moon_c": [58.0, "o"],   # (her white moonstones are the brightest pieces: open ground only, lining a trail they read as little stops)
+			"crystal": [62.0, "h"], "shards": [92.0, "hh"],   # (her shard scatter is flat: it lines a trail like gravel)
+		},
+		"dark": Color(0.26, 0.24, 0.34),   # a dusk-dark band, darker than her floor ...
+		"dark_edge": Color(0.8, 0.8, 1.0, 0.95),   # ... with violet-white seams: brighter and colder than her violet rim seam
+		"clearing": Color(0.58, 0.56, 0.66),   # a soft pale-ash patch under each stop
+	},
 }
 static var test_kits := {}   # (checks only: extra kits by expedition number, as if they were in KITS)
 
