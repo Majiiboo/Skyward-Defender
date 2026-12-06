@@ -122,6 +122,11 @@ const KITS := {
 			Vector4(825, 410, 110, 50), Vector4(945, 540, 75, 100), Vector4(980, 630, 40, 40), Vector4(975, 720, 65, 100),
 			Vector4(955, 900, 70, 95), Vector4(975, 1080, 65, 100), Vector4(955, 1265, 75, 95), Vector4(915, 1440, 80, 110),
 			Vector4(870, 850, 45, 55),     # bright cracks on the right bank
+			# (review 2026-12-05: lava the zones above missed, found by sampling her orange on route/exp2/ground.png:
+			# the left river's bend under its top arm, where spires and vents stood on her lava in 13 of 200 runs; its
+			# right bank at y 790; the two arms' lower edges beside the gate)
+			Vector4(180, 466, 52, 30), Vector4(208, 792, 36, 30),
+			Vector4(312, 388, 66, 22), Vector4(690, 380, 56, 20), Vector4(800, 352, 24, 14),
 		],
 		"gate": Vector2(512, 400),   # the boss on the basalt just below the lava's junction (her gate's floor is the lava)
 		"stop_k": {"stop_signal": 0.95, "stop_elite": 1.06, "stop_champ": 1.12, "stop_gate": 1.1},   # her pylon is thin: drawn a little bigger than the meadow's

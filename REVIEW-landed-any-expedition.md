@@ -215,3 +215,13 @@ flame, fire gate); nothing stands on the lava; the pod is the brightest thing at
   `CUT[2]` and re-cut.
 
 **Not checked**: a phone; `modes_check`; how an Expedition 2 run plays (the rules did not change).
+
+**Review of the switch (2026-12-05)**: re-cutting both kits leaves route/exp1/ and route/exp2/ byte for byte; every cut
+piece looked at on grey (solid stone, no ghosts; her ferns keep a faint ash patch at their foot, as painted). One
+fault fixed: the keep-out zones left five gaps on her lava, found by sampling her orange on route/exp2/ground.png
+(lava outside every zone, x 150-880): the left river's bend under its top arm (y 450-490), its right bank at y 790,
+and the lower edges of the two arms beside the gate. Spires and vents stood with their feet on the lava there in 13
+of 200 runs, and one stop came within 30 px. Five small zones close them (0 of 200 runs after). Smoke now also
+checks her orange itself: no filler piece's foot on a lava pixel over 60 runs (with the gaps reopened it reports 5).
+New captures `w_s3_*`, `w_s42_*`, `w_s99_*`, `fx_s11_*`, `fx_s99_top` (480 x 960): elite trails show their ember
+seams, the fire gate is the clear destination, the pod is the brightest thing at the landing.

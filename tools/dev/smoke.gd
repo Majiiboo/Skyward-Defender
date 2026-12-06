@@ -11267,14 +11267,32 @@ func _check_landed_kits() -> void:
 				if not l2.tex.has("stop_" + nm):
 					w2 += " stop_%s not cut" % nm
 			var wet := 0
+			var lava_feet := 0   # (review 2026-12-05: her orange itself, not only the zones: a gap between two zones let spires and vents stand on the left river's bend)
+			var gimg := (load("res://route/exp2/ground.png") as Texture2D).get_image()
+			gimg.decompress()
 			for sd in range(1, 61):
 				var lr := ExpLand.for_run(Runs.new_run(2, sd * 4271 + 9))
 				for r in range(1, lr.pos.size() - 1):
 					for p in lr.pos[r]:
 						if lr._in_keep(p, 0.0, 0.6):
 							wet += 1
+				for f in lr.filler:
+					var fp: Vector2 = f[1]
+					for dy in range(-6, 7, 3):
+						var hot := false
+						for dx in range(-6, 7, 3):
+							var px := clampi(int(fp.x) + dx, 0, gimg.get_width() - 1)
+							var py := clampi(int(fp.y) + dy, 0, gimg.get_height() - 1)
+							var c := gimg.get_pixel(px, py)
+							if c.r > 0.85 and c.g > 0.45 and c.b < 0.5:
+								hot = true
+						if hot:
+							lava_feet += 1
+							break
 			if wet > 0:
 				w2 += " %d stops on her lava in 60 runs" % wet
+			if lava_feet > 0:
+				w2 += " %d filler pieces standing on her lava in 60 runs" % lava_feet
 		rm = _land_page(Runs.new_run(2, 41))
 		for i in 3:
 			await process_frame
