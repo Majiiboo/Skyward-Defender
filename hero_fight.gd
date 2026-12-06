@@ -250,6 +250,73 @@ const SETS := {
 			{"p": "tail", "at": Vector2(497, 733), "pv": Vector2(0.507, 0.03), "layer": "back", "kind": "trail", "amt": 0.4},
 		],
 	},
+	# THE LAST FOUR OF WAVE 1 (2026-12-05, REVIEW-wave1-fight-four.md), fitted the same way.
+	# Prism: the crystal alien; a big faceted head, clear crystal limbs, the rifle up in his raised right hand (painted
+	# at a slant: its own grip and muzzle points), two thrusters under the pack.
+	"prism": {
+		"origin": Vector2(455, 514), "len": 852.0,
+		"body":    {"at": Vector2(445, 545), "pv": Vector2(0.497, 0.358)},
+		"helmet":  {"at": Vector2(452, 432), "pv": Vector2(0.519, 0.892)},
+		"flipper": {"at": Vector2(335, 525), "pv": Vector2(0.836, 0.444), "rot": -0.59},
+		"arm":     {"at": Vector2(585, 490), "pv": Vector2(0.174, 0.898), "rot": 0.93, "hand": 0.704, "top_rot": 0.93, "skew": -0.18},
+		"leg_l":   {"at": Vector2(350, 506), "pv": Vector2(0.5, 0.1)},
+		"leg_r":   {"at": Vector2(542, 509), "pv": Vector2(0.5, 0.1)},
+		"jets":    [Vector2(388, 700), Vector2(528, 700)],
+		"rifle_len": 250.0, "flap": 0.2, "tuck": 0.0, "splay": 0.04,
+		"top_grip": {"main": Vector2(0.3, 0.97)}, "top_muzzle": Vector2(0.86, 0.036),
+	},
+	# Arc: the eel knight; NO legs and NO left arm. The harness, then the two thrusters cut from the same picture and
+	# set lower (his torso is long on the whole); two coils of his body sway on their own beats like Inkwell's
+	# tentacles, the tail fin swings between the jets, the coil cannon up in his one raised hand.
+	"arc": {
+		"origin": Vector2(497, 502), "len": 820.0,
+		"body":    {"at": Vector2(497, 276), "pv": Vector2(0.497, 0.098)},
+		"helmet":  {"at": Vector2(497, 282), "pv": Vector2(0.499, 0.876)},
+		"arm":     {"at": Vector2(620, 480), "pv": Vector2(0.33, 0.945), "rot": 0.26, "hand": 0.8, "top_rot": 0.26, "skew": -0.25},
+		"jets":    [Vector2(444, 783), Vector2(560, 783)],
+		"rifle_len": 250.0, "flap": 0.0, "tuck": 0.0, "splay": 0.0,
+		"top_grip": {"main": 0.85},
+		"extras": [
+			{"p": "tail", "at": Vector2(503, 770), "pv": Vector2(0.364, 0.973), "layer": "back", "kind": "trail", "amt": 0.5, "rot": PI},
+			{"p": "jetpack", "at": Vector2(502, 765), "pv": Vector2(0.487, 0.8), "layer": "back", "kind": "fixed"},
+			{"p": "coil_upper", "at": Vector2(501, 387), "pv": Vector2(0.742, 0.085), "layer": "back", "kind": "sway", "amt": 0.6},
+			{"p": "coil_lower", "at": Vector2(601, 439), "pv": Vector2(0.7, 0.091), "layer": "top", "kind": "sway", "amt": 0.6},
+		],
+	},
+	# Solstice: the star-moth spirit; big nebula wings beat slowly, no left arm (under her wing), the forked wand up in
+	# her raised right paw, two small thrusters under the harness.
+	"solstice": {
+		"origin": Vector2(512, 576), "len": 545.0,
+		"body":    {"at": Vector2(515, 600), "pv": Vector2(0.515, 0.473)},
+		"helmet":  {"at": Vector2(503, 490), "pv": Vector2(0.547, 0.812)},
+		"arm":     {"at": Vector2(626, 518), "pv": Vector2(0.308, 0.771), "rot": 0.3, "hand": 0.8, "top_rot": 0.3, "skew": -0.546},
+		"leg_l":   {"at": Vector2(472, 651), "pv": Vector2(0.5, 0.1)},
+		"leg_r":   {"at": Vector2(558, 650), "pv": Vector2(0.5, 0.1)},
+		"jets":    [Vector2(446, 700), Vector2(568, 700)],
+		"rifle_len": 250.0, "flap": 0.0, "tuck": 0.0, "splay": 0.04,
+		"top_grip": {"sidearm": 0.88},
+		"extras": [
+			{"p": "wing_l", "at": Vector2(455, 520), "pv": Vector2(0.983, 0.571), "layer": "top", "kind": "wing", "side": -1.0, "amt": 0.8},
+			{"p": "wing_r", "at": Vector2(588, 515), "pv": Vector2(0.0104, 0.583), "layer": "top", "kind": "wing", "side": 1.0, "amt": 0.8, "rot": 0.1},
+		],
+	},
+	# Berg: the frost tortoise; the glacier shell is his body and his head peeks out from under it (head_under), the
+	# frost cannon up in his raised right hand (in_hand, like Cinder), the short tail swings. Pale: less lift.
+	"berg": {
+		"origin": Vector2(510, 538), "len": 635.0,
+		"body":    {"at": Vector2(480, 640), "pv": Vector2(0.468, 0.74)},
+		"helmet":  {"at": Vector2(548, 309), "pv": Vector2(0.501, 0.34)},
+		"flipper": {"at": Vector2(320, 450), "pv": Vector2(0.874, 0.343), "rot": -1.0},
+		"arm":     {"at": Vector2(697, 495), "pv": Vector2(0.506, 0.121), "rot": 0.6, "hand": 0.707, "top_rot": 0.6, "skew": -3.094},
+		"leg_l":   {"at": Vector2(384, 544), "pv": Vector2(0.5, 0.1), "rot": 0.25},
+		"leg_r":   {"at": Vector2(650, 577), "pv": Vector2(0.5, 0.1), "rot": -0.25},
+		"jets":    [Vector2(374, 740), Vector2(606, 740)],
+		"rifle_len": 250.0, "flap": 0.15, "tuck": 0.0, "splay": 0.0, "in_hand": true, "head_under": true, "lift": 0.85,
+		"top_grip": {"heavy": 0.8},
+		"extras": [
+			{"p": "tail", "at": Vector2(492, 725), "pv": Vector2(0.501, 0.097), "layer": "back", "kind": "trail", "amt": 0.5},
+		],
+	},
 }
 
 # A LOOK'S OWN JOINTS (2026-12-03): a skin whose fight figure Luna painted at another size or pose than his normal
@@ -515,7 +582,8 @@ static func _flame_scale(id: String, kit: Dictionary) -> float:
 static func warm(id: String) -> void:
 	if has(id):
 		for p in ["body", "helmet", "flipper", "arm", "leg_l", "leg_r"]:
-			tex(id, p)
+			if p in ["body", "helmet", "arm"] or kit_for(id).has(p):   # (Arc has no legs and no left arm, Solstice no left arm)
+				tex(id, p)
 		if not (kit_for(id).get("jets", []) as Array).is_empty():
 			tex(id, "flame")
 		for ex in kit_for(id).get("extras", []):
@@ -723,8 +791,13 @@ static func _rifle(s: State, kit: Dictionary, aim: float, kick: float) -> Array:
 	var top := _top()
 	if top != null:
 		tx = top
-		grip = Vector2(0.5, float((kit.get("top_grip", {}) as Dictionary).get(wclass(), TOP_GRIP.get(wclass(), 0.45))))
-		muz = Vector2(0.5, 0.0)
+		var tg: Variant = (kit.get("top_grip", {}) as Dictionary).get(wclass(), TOP_GRIP.get(wclass(), 0.45))
+		if tg is Vector2:   # a weapon painted at a slant (Prism's crystal rifle): its own grip and muzzle points, not on the middle line
+			grip = tg as Vector2
+			muz = kit.get("top_muzzle", Vector2(0.5, 0.0)) as Vector2
+		else:
+			grip = Vector2(0.5, float(tg))
+			muz = Vector2(0.5, 0.0)
 	var turn_over := top == null and HELD_FIX.has(PilotRig.held)
 	if turn_over:
 		grip = HELD_FIX[PilotRig.held].grip
@@ -777,8 +850,9 @@ static func draw(c: CanvasItem, s: State, pos: Vector2, height: float, alpha: fl
 	_draw_extras(c, s, kit, root, "under", col)
 	# the legs, under everything: they swing behind a sideways move, stretch out behind a climb,
 	# tuck and splay when he backs up; a slow paddle when he hangs still
-	for i in 2:
-		_put(c, root * _leg(s, kit, i), tex(id, "leg_l" if i == 0 else "leg_r"), kit["leg_l" if i == 0 else "leg_r"].pv, col)
+	if kit.has("leg_l"):   # (a hero with no legs, Arc the eel: his tail and coils do their work)
+		for i in 2:
+			_put(c, root * _leg(s, kit, i), tex(id, "leg_l" if i == 0 else "leg_r"), kit["leg_l" if i == 0 else "leg_r"].pv, col)
 	_draw_extras(c, s, kit, root, "back", col)
 	var arm: Dictionary = kit.arm
 	if cls == "twin" and not bool(kit.get("left_own", false)):   # (left_own: he keeps his own left arm and fires from it)
@@ -786,7 +860,7 @@ static func draw(c: CanvasItem, s: State, pos: Vector2, height: float, alpha: fl
 		var lm := root * MIRROR
 		_draw_rifle(c, lm, _rifle(s, kit, -s.aim, s.kick2), col)
 		_put(c, lm * _local(arm.at + Vector2(0, s.kick2 * 0.45), _arm_rot(s, kit, -s.aim) + float(arm.get("skew", 0.0))), tex(id, "arm"), arm.pv, col)
-	else:
+	elif kit.has("flipper"):   # (no left arm shows on Arc's and Solstice's whole pictures: none is drawn)
 		# the flipper: it strokes as he flies (faster with speed), sweeps back in a climb or when he
 		# moves toward its own side, and flings forward on the ability
 		var fl: Dictionary = kit.flipper
@@ -803,16 +877,21 @@ static func draw(c: CanvasItem, s: State, pos: Vector2, height: float, alpha: fl
 	_put(c, root * _local(arm.at + Vector2(0, s.kick * 0.45), _arm_rot(s, kit, s.aim) + float(arm.get("skew", 0.0))), tex(id, "arm"), arm.pv, col)   # skew: an arm PAINTED at an angle is turned back by it; his hand is still found with rot / top_rot
 	# the body with his pack, then the helmet: the head turns to the nearest bug, leads into a
 	# lean, and nods back a beat after each shot
+	var hm: Dictionary = kit.helmet
+	var h_at: Vector2 = hm.at + Vector2(s.lean * 9.0 + s.head * 10.0, s.nod - 8.0 * casting - 10.0 * sin(s.flinch * PI))
+	var h_m := root * _local(h_at, s.head * 0.8 - s.lean * 0.1 + s.flinch * 0.2 * s.flinch_dir)
+	var breath := 1.0 + float(kit.get("breath", 0.0)) * sin(s.t * 1.7)   # (a mane of flame breathes a little; nothing is drawn over it)
+	var under := bool(kit.get("head_under", false))   # head_under: the head peeks out from UNDER the body (Berg's shell)
+	if under:
+		_draw_extras(c, s, kit, h_m, "head", col, hm.at)
+		_put(c, h_m * Transform2D(0.0, Vector2(breath, breath), 0.0, Vector2.ZERO), tex(id, "helmet"), hm.pv, col)
 	_put(c, root * _local(kit.body.at, 0.0), tex(id, "body"), kit.body.pv, col)
 	if shoulder:
 		_draw_rifle(c, root, rf, col)
 	_draw_extras(c, s, kit, root, "top", col)
-	var hm: Dictionary = kit.helmet
-	var h_at: Vector2 = hm.at + Vector2(s.lean * 9.0 + s.head * 10.0, s.nod - 8.0 * casting - 10.0 * sin(s.flinch * PI))
-	var h_m := root * _local(h_at, s.head * 0.8 - s.lean * 0.1 + s.flinch * 0.2 * s.flinch_dir)
-	_draw_extras(c, s, kit, h_m, "head", col, hm.at)
-	var breath := 1.0 + float(kit.get("breath", 0.0)) * sin(s.t * 1.7)   # (a mane of flame breathes a little; nothing is drawn over it)
-	_put(c, h_m * Transform2D(0.0, Vector2(breath, breath), 0.0, Vector2.ZERO), tex(id, "helmet"), hm.pv, col)
+	if not under:
+		_draw_extras(c, s, kit, h_m, "head", col, hm.at)
+		_put(c, h_m * Transform2D(0.0, Vector2(breath, breath), 0.0, Vector2.ZERO), tex(id, "helmet"), hm.pv, col)
 	c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 # the two jets, drawn as light over him: longer when he climbs, short when he backs up, flickering,

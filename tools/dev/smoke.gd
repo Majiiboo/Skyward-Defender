@@ -3349,7 +3349,7 @@ func _check_codex() -> void:
 		_expect(es.size() >= 5, "the %s page has entries (%d)" % [cat, es.size()])
 		for e in es:
 			_expect(e.tex != null and String(e.name) != "", "%s / %s has a picture and a name" % [cat, e.id])
-	var all_h := Heroes.pool().size()   # (twelve until 2026-12-05; every released hero counts: 14 with Cinder and Tusk)
+	var all_h := Heroes.pool().size()   # (twelve until 2026-12-05; every released hero counts: 18 with the six of wave 1)
 	_expect(Codex.count(s, "heroes")[0] == 1 and Codex.count(s, "heroes")[1] == all_h, "a fresh save owns one hero of all %d" % all_h)
 	_expect(not Codex.claimable(s), "a fresh save has no collection reward waiting")
 	var q1 := ceili(all_h * 0.25)
@@ -5190,7 +5190,8 @@ func _check_monthly() -> void:
 			h.owned.append(id)
 	d["hero"] = Heroes.write(h)
 	d["month"] = {"n": 30, "owed": [30]}
-	_expect(Monthly.options(d, 30).size() == Heroes.pool().size() - 1 and Monthly.claim(d, 30, "frost").has("text") and Heroes.shards(Heroes.read(d), "frost") >= Monthly.HERO_SHARDS, "all heroes owned: day 30 pays shards")
+	var below_top := Heroes.pool().filter(func(x: Variant) -> bool: return Heroes.rarity(String(x)) < Monthly.HERO_TOP_RARITY).size()   # (every Legendary is left out: Ember, and Berg since 2026-12-05)
+	_expect(Monthly.options(d, 30).size() == below_top and Monthly.claim(d, 30, "frost").has("text") and Heroes.shards(Heroes.read(d), "frost") >= Monthly.HERO_SHARDS, "all heroes owned: day 30 pays shards")
 	d["attend"] = {"day": 1, "last": Progress.today() - 1}
 	Progress.claim_attend(d)
 	_expect(int(Monthly.state(d).n) == 1, "after day 30 the track starts over")
@@ -6020,12 +6021,21 @@ func _check_wave1() -> void:
 		else:
 			_expect(Heroes.has_own_art(id) and Heroes.art_pending(id) and HeroFight.has(Heroes.fight_art_id(id)), "wave 1: %s shows his own face in menus and flies as the stand-in (ART COMING)" % id)
 	# THE RELEASE SWITCH: a fight body = released (every pool, list and count); none yet = in no pool, list or count;
-	# dev mode shows the built ones only. Cinder and Tusk are released since 2026-12-05 (REVIEW-cinder-tusk-fight.md).
+	# dev mode shows the built ones only. Cinder and Tusk are released since 2026-12-05 (REVIEW-cinder-tusk-fight.md),
+	# Prism, Arc, Solstice and Berg the same day (REVIEW-wave1-fight-four.md): all six.
 	var rel: Array = []
 	var wait: Array = []
 	for id in Heroes.WAVE1:
 		(rel if Heroes.has_fight_art(String(id)) else wait).append(String(id))
-	_expect(rel.has("cinder") and rel.has("tusk") and wait.size() == Heroes.WAVE1.size() - rel.size(), "release switch: Cinder and Tusk have their fight bodies (%s released)" % ", ".join(rel))
+	_expect(wait.is_empty() and rel.size() == Heroes.WAVE1.size(), "release switch: all six of wave 1 have their fight bodies (%s released)" % ", ".join(rel))
+	# the held-back path keeps its checks: Berg is played as a hero whose fight body is not in yet (the cached answer
+	# of has_fight_art is faked for this block only, and forgotten at its end)
+	var faked := ""
+	if wait.is_empty():
+		faked = "berg"
+		Heroes._own_fight[faked] = false
+		rel.erase(faked)
+		wait.append(faked)
 	var dev0: bool = DevTools.on
 	DevTools.on = false
 	for id in wait:
@@ -6078,6 +6088,21 @@ func _check_wave1() -> void:
 		var sel2 := {"hero": {"selected": held, "owned": ["rook", held], "levels": {}, "def": {}, "tiers": {}, "shards": {}}}
 		_expect(Heroes.selected(Heroes.read(sel2)) == held and Arsenal.raw_selected(sel2) == held, "release switch: dev mode flies the new hero")
 	DevTools.on = dev0
+	if faked != "":
+		Heroes._own_fight.erase(faked)
+		_expect(Heroes.released(faked) and Heroes.pool().size() == 12 + Heroes.WAVE1.size() and int(Codex.count({}, "heroes")[1]) == 18, "release switch: %s is back in every pool once his fight body is seen again (18 heroes)" % faked)
+	for id in ["prism", "arc", "solstice", "berg"]:
+		var parts: Array = ["body", "helmet", "arm", "flame"]
+		for k in ["flipper", "leg_l", "leg_r"]:
+			if HeroFight.SETS[id].has(k):
+				parts.append(k)
+		for ex in HeroFight.SETS[id].get("extras", []):
+			parts.append(String(ex.p))
+		var miss: Array = []
+		for p in parts:
+			if not ResourceLoader.exists("res://heroes/%s/fight/%s.png" % [id, p]):
+				miss.append(p)
+		_expect(miss.is_empty() and HeroFight.has(id) and ResourceLoader.exists("res://heroes/%s/fight/top_%s.png" % [id, Arsenal.first(id)]), "release: %s has every fight piece his kit names, and his weapon from above (missing %s)" % [id, str(miss)])
 	# every built one: every table entry, in his rarity's stat band (sideways, not power creep)
 	var B = load("res://battle.gd")
 	var bw: Dictionary = (B as Script).get_script_constant_map()
@@ -8217,8 +8242,9 @@ func _check_beacons() -> void:
 		_expect(absf(tot - 100.0) < 0.01, "beacons: the odds per hero add up to 100 (%.2f)" % tot)
 	# (2026-12-05: Cinder and Tusk are Commons too: a save without them gets its Common results on them first, rule 1)
 	var commons := Beacons.of_rarity(1)
+	var rares := Beacons.of_rarity(3)   # (2026-12-05: Arc joins the four Rares)
 	var sc := {"stage_unlocked": 15, "hero": {"selected": "rook", "owned": ["rook", "sparks"] + commons}}
-	_expect(is_equal_approx(Beacons.chance(sc, "rook"), float(Beacons.SINGLE[0][1]) / commons.size()) and is_equal_approx(Beacons.chance(sc, "tundra"), 10.0) and is_equal_approx(Beacons.chance(sc, "frost"), 5.5), "beacons: Commons all owned go to their stars (Rook %.1f%%), Uncommons to the three you lack (10%%), Rares shared (5.5%%)" % (float(Beacons.SINGLE[0][1]) / commons.size()))
+	_expect(is_equal_approx(Beacons.chance(sc, "rook"), float(Beacons.SINGLE[0][1]) / commons.size()) and is_equal_approx(Beacons.chance(sc, "tundra"), 10.0) and is_equal_approx(Beacons.chance(sc, "frost"), float(Beacons.SINGLE[2][1]) / rares.size()), "beacons: Commons all owned go to their stars (Rook %.1f%%), Uncommons to the three you lack (10%%), Rares shared (%.1f%% each of %d)" % [float(Beacons.SINGLE[0][1]) / commons.size(), float(Beacons.SINGLE[2][1]) / rares.size(), rares.size()])
 	for id in commons:
 		if id != "rook" and id != "sparks":
 			_expect(is_equal_approx(Beacons.chance(s, String(id)), float(Beacons.SINGLE[0][1]) / (commons.size() - 2)), "beacons: a Common you lack (%s) takes the Common results first" % id)
@@ -8228,13 +8254,15 @@ func _check_beacons() -> void:
 	# rules 2-3: the wanted hero
 	_expect(not Beacons.set_wanted(s, "rook") and Beacons.wanted(s) == "", "beacons: a Common hero cannot be wanted")
 	_expect(Beacons.set_wanted(s, "frost") and Beacons.wanted(s) == "frost", "beacons: Frost (Rare) is the wanted hero")
-	_expect(is_equal_approx(Beacons.chance(s, "frost"), 13.75) and is_equal_approx(Beacons.chance(s, "orbit"), 2.75), "beacons: the wanted Rare gets 62.5% of Rare results (13.75% an open), the other Rares 2.75%")
+	var r_n := float(rares.size())
+	var r_pct := float(Beacons.SINGLE[2][1])
+	_expect(is_equal_approx(Beacons.chance(s, "frost"), r_pct * (Beacons.WANTED_SHARE + (1.0 - Beacons.WANTED_SHARE) / r_n)) and is_equal_approx(Beacons.chance(s, "orbit"), r_pct * (1.0 - Beacons.WANTED_SHARE) / r_n), "beacons: the wanted Rare gets half of the Rare results plus his share of the rest (%.2f%% an open with %d Rares), the other Rares %.2f%%" % [Beacons.chance(s, "frost"), rares.size(), Beacons.chance(s, "orbit")])
 	var bon := 0.0
 	for o in Beacons.odds(s, Beacons.BONUS):
 		for e in o.heroes:
 			if String(e[0]) == "frost":
 				bon += float(e[1])
-	_expect(is_equal_approx(bon, 46.25), "beacons: the wanted hero counts for the bonus result too (46.25%)")
+	_expect(is_equal_approx(bon, float(Beacons.BONUS[0][1]) * (Beacons.WANTED_SHARE + (1.0 - Beacons.WANTED_SHARE) / r_n)), "beacons: the wanted hero counts for the bonus result too (%.2f%%)" % bon)
 	# the gift hero is never dealt shards before the first boss
 	var g := {"stage_unlocked": 5}
 	var g_ids: Array = Beacons.pool(g, 1).map(func(e: Array) -> String: return String(e[0]))
@@ -8359,7 +8387,7 @@ func _check_beacons() -> void:
 	var t := {"stage_unlocked": 30, "materials": {"beacon_e": 1, "beacon_l": 1}}
 	var te := Beacons.open(t, "beacon_e", 1, "have", rng)
 	var tl := Beacons.open(t, "beacon_l", 1, "have", rng)
-	_expect(Heroes.rarity(String(te.items[0].hero)) == 4 and int(te.items[0].n) == Beacons.TAG_SHARDS and String(tl.items[0].hero) == "ember" and int(tl.items[0].n) == Beacons.TAG_SHARDS, "beacons: an Epic tag gives 15 Epic shards, a Legendary tag 15 Legendary shards")
+	_expect(Heroes.rarity(String(te.items[0].hero)) == 4 and int(te.items[0].n) == Beacons.TAG_SHARDS and Heroes.rarity(String(tl.items[0].hero)) == 5 and int(tl.items[0].n) == Beacons.TAG_SHARDS, "beacons: an Epic tag gives 15 Epic shards, a Legendary tag 15 Legendary shards")
 	# the stage-20 guarantee: the planet's open-10 completes an Uncommon hero you lack
 	var gs := {"stage_unlocked": 20, "crystals": 0, "coins": 0, "hero": {"selected": "rook", "owned": ["rook", "sparks"], "shards": {"tundra": 12}}}
 	var B = load("res://battle.gd")
@@ -8993,7 +9021,10 @@ func _check_hero2_review() -> void:
 		var many := Beacons.pool(fs, Heroes.rarity(fe)).size() >= 2
 		_expect(Beacons.featured_doubles(fs) == many, "beacons: 'chance is doubled' only when it changes a share (%s, %d in his rarity)" % [fe, Beacons.pool(fs, Heroes.rarity(fe)).size()])
 	var w1 := {"stage_unlocked": 30, "beacon": {"wanted": "ember"}}
-	_expect(String(BeaconPage.wanted_line(w1)) == "All of his rarity's results go to him", "beacons: the wanted line for Ember (the only Legendary) says all, not half")
+	if Beacons.pool(w1, 5).size() == 1:
+		_expect(String(BeaconPage.wanted_line(w1)) == "All of his rarity's results go to him", "beacons: the wanted line for Ember (the only Legendary) says all, not half")
+	else:   # (Berg is a Legendary too since 2026-12-05: Ember gets half and his share of the rest)
+		_expect(String(BeaconPage.wanted_line(w1)) == "%s%% of his rarity's results go to him" % BeaconPage.pct(100.0 * (Beacons.WANTED_SHARE + (1.0 - Beacons.WANTED_SHARE) / Beacons.pool(w1, 5).size())), "beacons: the wanted line for Ember, one of %d Legendaries, is worded from the pool (%s)" % [Beacons.pool(w1, 5).size(), String(BeaconPage.wanted_line(w1))])
 	var w2 := {"stage_unlocked": 30, "beacon": {"wanted": "frost"}}
 	_expect(String(BeaconPage.wanted_line(w2)).ends_with("% of his rarity's results go to him"), "beacons: the wanted line for a Rare is worded from the pool (%s)" % String(BeaconPage.wanted_line(w2)))
 
