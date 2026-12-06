@@ -11,14 +11,14 @@ extends RefCounted
 const TITLE := "What's New"
 
 const NOTES := [
-	["Heat", "Beat stage 60, then turn up the Heat on any planet for new rewards."],
+	["Six new heroes", "Cinder, Tusk, Prism, Arc, Solstice and Berg join the roster."],
 	["Watch the sky", "Target circles drop where you fly, and Scrap fires homing missiles. Keep moving."],
 	["This week", "Ten goals a week in Quests. Fill the track for five chests."],
 	["Recruit", "Tap the beacon on Home: open Recruit Beacons on their own platform."],
-	["Building Sets", "Base > Sets shows each set's bonus. Your Core Pulse is on Loadout."],
+	["Stellar Beacon", "A second door on the Recruit platform, with better odds."],
 	["Marks", "Every beacon gives a Mark. Spend Marks on the hero you want."],
-	["Expedition 1", "Real paths to choose: gold to fight, green to supplies, red for elites."],
-	["Patrol", "Collect any time. Fill it at once with Fuel, twice a day."],
+	["Expeditions", "Expeditions 1-3 are painted worlds with real paths to choose."],
+	["Looks", "Earn Look Shards and pick the look you want. Looks never change numbers."],
 ]
 
 # a NEW player has never seen any build: he is not shown a list of changes (the first-hour review found
