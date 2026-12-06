@@ -11223,6 +11223,19 @@ func _check_landed_kits() -> void:
 			w2 += " %d filler pieces" % l2.filler.size()
 		if not real and l2.fill.size() != ExpLand.FILL.size():
 			w2 += " the stand-in found %d of 13 pieces by itself" % l2.fill.size()
+		if real:   # (her real kit, 2026-12-05: all eight stop pieces cut; over 60 runs no stop stands on her lava)
+			for nm in ExpLand.STOPS:
+				if not l2.tex.has("stop_" + nm):
+					w2 += " stop_%s not cut" % nm
+			var wet := 0
+			for sd in range(1, 61):
+				var lr := ExpLand.for_run(Runs.new_run(2, sd * 4271 + 9))
+				for r in range(1, lr.pos.size() - 1):
+					for p in lr.pos[r]:
+						if lr._in_keep(p, 0.0, 0.6):
+							wet += 1
+			if wet > 0:
+				w2 += " %d stops on her lava in 60 runs" % wet
 		rm = _land_page(Runs.new_run(2, 41))
 		for i in 3:
 			await process_frame

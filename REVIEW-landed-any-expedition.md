@@ -6,7 +6,8 @@ planet", "Expedition 2 Ember Crossing") asks for the same code with each planet'
 data-driven: a **kit** per expedition. An expedition with a kit lands; one without keeps the floating board, as today.
 
 Expedition 2's art (`art_src/exp2_kit/`) was not in main when this was finished, so **Expedition 2 still uses the
-board**. Switching it on is one command and one table entry (below).
+board**. Switching it on is one command and one table entry (below). **Update, same day: her kit arrived and
+Expedition 2 now lands** (last section, "Expedition 2 switched on").
 
 ## What a kit is
 
@@ -154,3 +155,63 @@ Seen, not changed:
   `route/exp1/`, so it hid this. Luna needs a drop pad for each kit; there is no slot in the cutter for it yet.
 - A filler sheet without names, cut at 1024 px, joined neighbouring pieces into one (Expedition 1's filler scaled
   down: one "piece" 916 x 489). On her 1600 sheet it cuts cleanly. Check the printed sizes after cutting her real sheet.
+
+## Expedition 2 switched on (2026-12-05, Luna's kit)
+
+Her kit (`art_src/exp2_kit/`): the ground (1024 x 1536: dark basalt, two lava rivers up the sides joining under an
+obsidian gate, a broken ember ring above), the trail band (`exp2_trail.png`; `exp2_trail_v1_flat.png` is not used),
+the filler sheet (2 basalt spires, 2 lit vents, 2 ember ferns, 2 obsidian shard clusters, 2 broken meteor rocks), the
+stop sheet (Expedition 1's order) and a separate repaint of the works stop. The pod is Expedition 1's (shared).
+Expedition 2 now lands; Expeditions 3-12 keep the board.
+
+**What was done**
+- **Cut** with `tools/cut_exp_kit.gd EXP=2`. Its `CUT[2]` entry names her ten filler pieces (`spire_a/b`, `vent_a/b`,
+  `fern_a/b`, `shard_a/b`, `rock_a/b`, by where they sit on her sheet) instead of `a1 ... e2`.
+- **The cutter's key failed on her dark pieces, and was fixed (no art touched).** Expedition 1's stop key counts as
+  "body" only what is brighter than 90; almost all of her basalt and obsidian is darker, so the spires, shards, vents,
+  the fortress, the gate's pillars and the pylon came out as pale see-through ghosts (the trail and clearing showed
+  through the fight mounds in the first captures, the signal pylon was invisible). Then her landmark key split her
+  stone into separate blocks along the black ink between them, each block keyed as a soft "small bit". Three dials,
+  used by Expedition 2 only (`CUT[2]`: `body_dark`, `lit_t`, `close_r`): grey stone above 30 is body too; lit = above 10
+  (her black is 0-5); and the clear outside cannot run down a line of ink thinner than 8 px, while what it cannot reach
+  is inside the piece (`cut_exp1.gd _lm_outside_closed`). Her coloured haze (vent smoke, the gate's fire, the lantern's
+  light) still becomes light on the ground. Her bright ferns keep Expedition 1's key (`plain`), so the gaps between
+  the leaves stay clear. Every dial defaults to the old key: re-cutting Expedition 1 leaves `route/exp1/` byte for byte
+  (git shows no change).
+- **Works stop: her separate repaint is used** (`exp2_stop_works.png`: a stone block with a lamp, hammer, gear and
+  anvil; cut by the new `"alone"` slot of `CUT[2]`). The sheet's works rock (a dark dome with a gear arch) is a dark
+  heap at map size, easily taken for a fight mound; the repaint reads at once by its lamp, hammer and gear.
+- **Keep-out zones** measured on `route/exp2/ground.png` (`captures_review/keep_exp2.png`): one zone over the wall,
+  the gate and the ember ring (everything above y about 310), three over the lava's junction under the gate and its
+  two arms, ten along the left river, eight along the right, one for the bright cracks on the right bank (x 870,
+  y 850). The middle field is open, as she painted it.
+- **The gate**: `Vector2(512, 400)`, not Expedition 1's `y 318`: on her picture y 318 is the lava pouring out of the
+  gate. At 400 the boss stands on the basalt just below the junction; her fire-arch piece rises in front of her
+  painted gate with the lava running out from behind it. The destination is unmistakable in every capture.
+- **Filler table**: spires 92 / 86 wide (tall, open ground only), vents 76 / 70 and rocks 80 / 76 (medium), ferns 50
+  / 46 and shards 52 / 48 (small, lining the trails). The vents stand in the open only: lining a trail, a lit vent read
+  as a little fight mound (fewer of them now, the map is less dotted with orange).
+- **Accent** as drafted: dark ash `Color(0.34, 0.29, 0.28)` with ember-orange seams `Color(1.0, 0.45, 0.08, 0.72)`. On
+  her basalt the seams read clearly along every elite and boss trail (checked zoomed in); no change.
+- **Clearing**: `Color(0.56, 0.53, 0.5)`, a soft ash patch. Expedition 1's cream, and a first paler ash
+  `(0.8, 0.76, 0.72)`, both read as fog banks on the dark ground.
+- **Stop sizes**: the signal pylon is thin, so it is drawn at 0.95 (the meadow's 0.78); the rest as Expedition 1.
+- **Smoke**: `_check_landed_kits` now checks Expedition 2's REAL kit (it lands, a trail per link, ember seams, 20+
+  filler pieces, the page is landed), plus: all eight stop pieces cut, and no stop on her lava over 60 runs.
+  Expedition 1's layout and page fingerprints unchanged.
+
+**Captures** (480 x 960, `captures_review/exp1land/`, git-excluded): `e2_s11_start`, `e2_s11_top`, `e2_s7_start`,
+`e2_s7_top` (seeds 11 and 7, at the landing and at the gate), `e2_s11_stage2` (stage 3 of 3: the works, the healing
+pool and the cache). Looked at: the gold and green trails read pale on the dark ground, the dark trails as ash bands
+with orange seams; every stop reads by its shape (mound, nest spire, fortress, vault, pool, works block, pylon with a
+flame, fire gate); nothing stands on the lava; the pod is the brightest thing at the landing.
+
+**Seen, not changed**
+- **The start stop is still the code-drawn disc** under the pod (no drop pad in her kit, as the review above said).
+  It reads as a landing disc; Luna could paint a basalt drop pad.
+- Her fight mound and her elite nest are both dark and lava-cracked; they part by shape (a dome / a spire in a nest)
+  and by trail colour, but at a glance they are close. A note for Luna, not a code fix.
+- Her stops sheet's own works rock is not used (her repaint is). If she prefers the sheet's, drop `"alone"` from
+  `CUT[2]` and re-cut.
+
+**Not checked**: a phone; `modes_check`; how an Expedition 2 run plays (the rules did not change).

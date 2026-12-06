@@ -55,14 +55,14 @@ const LK_BG := 4.0
 const LK_ERODE := 1.0
 const LK_FEATHER := 2.0
 
-func _key_lm(img: Image) -> Image:
+func _key_lm(img: Image, lit_t: float = LK_T, close_r: int = 0) -> Image:   # (lit_t, close_r: a kit of dark stone, tools/cut_exp_kit.gd CUT[n])
 	var w := img.get_width(); var h := img.get_height(); var n := w * h
 	var d := img.get_data()
 	var br := PackedFloat32Array(); br.resize(n)
 	var lit := PackedByteArray(); lit.resize(n)
 	for i in n:
 		br[i] = maxf(maxf(d[i * 4], d[i * 4 + 1]), d[i * 4 + 2])
-		lit[i] = 1 if br[i] > LK_T else 0
+		lit[i] = 1 if br[i] > lit_t else 0
 	# 1. lit components (8-connected): 0 = gone, 1 = small bit, 2 = big shape
 	var kind := PackedByteArray(); kind.resize(n)
 	var seen := PackedByteArray(); seen.resize(n)
@@ -106,7 +106,9 @@ func _key_lm(img: Image) -> Image:
 			var b: int = y * w + x
 			if solid[b] == 0 and outside[b] == 0:
 				outside[b] = 1; q[tail2] = b; tail2 += 1
-	while head2 < tail2:
+	if close_r > 0:
+		_lm_outside_closed(w, h, kind, outside, close_r)
+	while head2 < tail2 and close_r <= 0:
 		var p := q[head2]; head2 += 1
 		var px := p % w
 		for o in [p - 1 if px > 0 else -1, p + 1 if px < w - 1 else -1, p - w, p + w]:
@@ -128,7 +130,7 @@ func _key_lm(img: Image) -> Image:
 				var oo: int = o
 				if oo >= 0 and oo < n and seen[oo] == 0 and outside[oo] == 0 and solid[oo] == 0:
 					seen[oo] = 1; q[tail] = oo; tail += 1
-		var keep := total / tail > LK_BG
+		var keep := total / tail > LK_BG or close_r > 0   # (closed: what the outside cannot reach is inside the piece, however black)
 		for j in tail:
 			if keep:
 				solid[q[j]] = 1
@@ -179,3 +181,59 @@ func _key_lm(img: Image) -> Image:
 	for i in n:
 		d[i * 4 + 3] = int(round(al[i] * 255.0))
 	return Image.create_from_data(w, h, false, Image.FORMAT_RGBA8, d)
+
+# (Expedition 2, 2026-12-05) THE CLEAR OUTSIDE, CLOSED: for a piece of dark stone whose blocks are parted by thin
+# near-black ink and mortar, the plain flood above ran down those lines into the piece and took whole dark faces with
+# it. Here the outside spreads only through unlit pixels more than close_r px from any lit one (a line thinner than
+# 2 x close_r cannot carry it), then grows back close_r px over unlit pixels to meet her outline. What it does not
+# reach is a pocket (step 2's rule: kept, unless it is her plain black).
+func _lm_outside_closed(w: int, h: int, kind: PackedByteArray, outside: PackedByteArray, close_r: int) -> void:
+	var n := w * h
+	var near := PackedInt32Array(); near.resize(n); near.fill(-1)
+	var q := PackedInt32Array(); q.resize(n)
+	var head := 0; var tail := 0
+	for i in n:
+		outside[i] = 0
+		if kind[i] >= 1:
+			near[i] = 0; q[tail] = i; tail += 1
+	while head < tail:
+		var p := q[head]; head += 1
+		if near[p] >= close_r:
+			continue
+		var px := p % w
+		for o in [p - 1 if px > 0 else -1, p + 1 if px < w - 1 else -1, p - w, p + w]:
+			var oo: int = o
+			if oo >= 0 and oo < n and near[oo] < 0:
+				near[oo] = near[p] + 1; q[tail] = oo; tail += 1
+	head = 0; tail = 0
+	for x in w:
+		for y in [0, h - 1]:
+			var b: int = y * w + x
+			if near[b] < 0 and outside[b] == 0:
+				outside[b] = 1; q[tail] = b; tail += 1
+	for y in h:
+		for x in [0, w - 1]:
+			var b: int = y * w + x
+			if near[b] < 0 and outside[b] == 0:
+				outside[b] = 1; q[tail] = b; tail += 1
+	while head < tail:
+		var p := q[head]; head += 1
+		var px := p % w
+		for o in [p - 1 if px > 0 else -1, p + 1 if px < w - 1 else -1, p - w, p + w]:
+			var oo: int = o
+			if oo >= 0 and oo < n and outside[oo] == 0 and near[oo] < 0:
+				outside[oo] = 1; q[tail] = oo; tail += 1
+	var step := PackedInt32Array(); step.resize(n)   # grow back close_r px over unlit pixels
+	head = 0
+	var t2 := tail
+	for j in t2:
+		step[q[j]] = 0
+	while head < tail:
+		var p := q[head]; head += 1
+		if step[p] >= close_r:
+			continue
+		var px := p % w
+		for o in [p - 1 if px > 0 else -1, p + 1 if px < w - 1 else -1, p - w, p + w]:
+			var oo: int = o
+			if oo >= 0 and oo < n and outside[oo] == 0 and kind[oo] == 0:
+				outside[oo] = 1; step[oo] = step[p] + 1; q[tail] = oo; tail += 1

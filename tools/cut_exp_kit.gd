@@ -41,6 +41,21 @@ const SOFT := ["flowers_a", "flowers_b"]
 # pieces glow such as Expedition 2's ember vents). A kit not listed: {} / [] / "stop".
 const CUT := {
 	1: {"fill_at": FILL_AT, "soft": SOFT, "fill_key": "lm"},
+	# Expedition 2 "Ember Crossing" (art_src/exp2_kit/exp2_filler.png, 1600 x 1600, looked at 2026-12-05): two of each
+	# piece, scattered over the sheet. Her vents and cracked rocks glow: the stop key keeps their light as light. Her
+	# pieces are DARK stone parted by black ink, so the kit keys with the dark rules (body_dark, lit_t, close_r: see
+	# _key_stop and cut_exp1.gd _lm_outside_closed), except her bright ferns ("plain"). Her works rock is the one she
+	# repainted alone ("alone": art_src/exp2_kit/exp2_stop_works.png; it reads far better than the sheet's at map size).
+	#   (other keys) alone: stops she repainted on their own, cut in place of the sheet's; plain: pieces keyed as
+	#   Expedition 1's (prefix + name)
+	2: {"fill_at": {
+		"spire_a": Vector2(230, 680), "spire_b": Vector2(1335, 320),
+		"vent_a": Vector2(995, 525), "vent_b": Vector2(265, 1250),
+		"fern_a": Vector2(655, 765), "fern_b": Vector2(1350, 760),
+		"shard_a": Vector2(590, 440), "shard_b": Vector2(1065, 960),
+		"rock_a": Vector2(630, 1135), "rock_b": Vector2(1050, 1395),
+	}, "alone": ["works"], "body_dark": STOP_BODY_DARK, "lit_t": STOP_LIT_DARK, "close_r": STOP_CLOSE_DARK,
+		"plain": ["fill_fern_a", "fill_fern_b"]},
 }
 const FILL_ROW := 150.0    # (a sheet without names) shapes whose middles lie within this of a row's first share it
 const FILL_SHEET_K := 0.24 # (a sheet without names) a piece's width on the ground for its width cut from her sheet (Expedition 1: 0.18-0.33)
@@ -60,6 +75,10 @@ var src := ""              # art_src/exp<n>_kit/
 var out := ""              # route/exp<n>/
 var soft: Array = []
 var fill_key := "stop"
+var body_dark := 0.0       # (a kit of dark stone: CUT[n].body_dark, see _key_stop; 0 = Expedition 1's rule alone)
+var key_t := LK_T          # (a kit of dark stone: CUT[n].lit_t, its landmark key's "lit" threshold; LK_T = Expedition 1's)
+var close_r := 0           # (a kit of dark stone: CUT[n].close_r, see cut_exp1.gd _lm_outside_closed; 0 = Expedition 1's key)
+var plain: Array = []      # (a dark kit: CUT[n].plain, its bright pieces keyed as Expedition 1's, by file prefix + name)
 
 # which expedition (tools/cut_exp1_kit.gd: always 1)
 func _exp() -> int:
@@ -72,6 +91,10 @@ func _initialize() -> void:
 	var c: Dictionary = CUT.get(exp_n, {})
 	soft = c.get("soft", [])
 	fill_key = String(c.get("fill_key", "stop"))
+	body_dark = float(c.get("body_dark", 0.0))
+	key_t = float(c.get("lit_t", LK_T))
+	close_r = int(c.get("close_r", 0))
+	plain = c.get("plain", [])
 	var pre := "exp%d_" % exp_n
 	if not DirAccess.dir_exists_absolute(ProjectSettings.globalize_path(src)):
 		print("%s: not there (Luna has not delivered this kit yet)" % src)
@@ -108,6 +131,19 @@ func _initialize() -> void:
 	var sp := ProjectSettings.globalize_path(src + pre + "stops.png")
 	if FileAccess.file_exists(sp):
 		_cut_sheet(Image.load_from_file(sp), STOP_AT, "stop_", 200, true)
+	# a stop she repainted on its own (art_src/exp<n>_kit/exp<n>_stop_<name>.png, one piece on black): it replaces
+	# the sheet's piece when the kit's CUT entry lists it in "alone" (Expedition 2: her works rock, read better alone)
+	for nm in c.get("alone", []):
+		var ap := ProjectSettings.globalize_path(src + pre + "stop_%s.png" % nm)
+		if not FileAccess.file_exists(ap):
+			print("%sstop_%s.png: not there (the sheet's piece stays)" % [pre, nm])
+			continue
+		var im := Image.load_from_file(ap)
+		im.convert(Image.FORMAT_RGBA8)
+		var cut := _trim(_key_stop(im), 3)
+		var mx := GATE_PX if nm == "gate" else STOP_PX
+		_save(_fit(cut, mx) if cut.get_width() > mx or cut.get_height() > mx else cut, out + "stop_%s.png" % nm)
+		print("stop_%s: %d x %d (her piece painted alone, in place of the sheet's)" % [nm, cut.get_width(), cut.get_height()])
 	var pp := ProjectSettings.globalize_path(src + pre + "pod.png")
 	if FileAccess.file_exists(pp):
 		var im := Image.load_from_file(pp)
@@ -224,10 +260,14 @@ func _cut_sheet(img: Image, at: Dictionary, prefix: String, speck: int, walls: b
 				if lab[gy * gw + gx] != own:
 					part.set_pixel(xx, yy, Color.BLACK)
 		var cut: Image
+		var dark_k := [body_dark, key_t, close_r]
+		if plain.has(prefix + nm):   # (a bright piece of a dark kit, her ember ferns: the meadow's key, the gaps between leaves stay clear)
+			body_dark = 0.0; key_t = LK_T; close_r = 0
 		if prefix != "fill_" or (fill_key == "stop" and not soft.has(nm)):   # (a kit whose pieces glow: the stop key)
 			cut = _trim(_key_stop(part), 3)
 		else:
-			cut = _trim(_light_alpha(part, 20.0, 80.0) if soft.has(nm) else _key_lm(part), 3)
+			cut = _trim(_light_alpha(part, 20.0, 80.0) if soft.has(nm) else _key_lm(part, key_t, close_r), 3)
+		body_dark = float(dark_k[0]); key_t = float(dark_k[1]); close_r = int(dark_k[2])
 		var mx := FILL_PX if prefix == "fill_" else (GATE_PX if nm == "gate" else STOP_PX)
 		_save(_fit(cut, mx) if cut.get_width() > mx or cut.get_height() > mx else cut, out + prefix + nm + ".png")
 		print("%s%s: %d x %d (from %s on her sheet)" % [prefix, nm, cut.get_width(), cut.get_height(), px])
@@ -273,23 +313,43 @@ const STOP_HALO_SAT := 0.4
 const STOP_SPARK := 80
 const STOP_GLOW_LO := 22.0
 const STOP_GLOW_SPAN := 100.0
+# EXPEDITION 2 (2026-12-05): her ember pieces are DARK basalt and obsidian (most of a spire, a vent, the fortress, the
+# gate's pillars is darker than STOP_BODY), so by the rule above nearly all of a piece counted as glow and came out a
+# pale see-through ghost on the dark ground. A kit with "body_dark" also counts as body every pixel lit above it that
+# is grey (less saturated than STOP_HALO_SAT): her stone stays solid, her orange smoke and haze (coloured) stay light.
+const STOP_BODY_DARK := 30.0
+# ... and its landmark key counts as lit every pixel above STOP_LIT_DARK (LK_T 26 for the meadow): her stone blocks are
+# parted by near-black ink and mortar, so at 26 each block was a separate "small bit" with a soft brightness alpha (the
+# fortress, the gate's pillars and the pylon came out see-through); at this her plain black (0-5) stays clear.
+const STOP_LIT_DARK := 10.0
+const STOP_CLOSE_DARK := 4   # ... and its clear outside cannot run down a line of ink thinner than 8 px (cut_exp1.gd _lm_outside_closed)
 func _halo(src: PackedByteArray, i: int) -> bool:
 	var r := float(src[i * 4]); var g := float(src[i * 4 + 1]); var b := float(src[i * 4 + 2])
 	var m := maxf(maxf(r, g), b)
 	return m >= STOP_HALO and (m - minf(minf(r, g), b)) / m >= STOP_HALO_SAT
 
+# (a dark kit) the glow's flood goes on, away from her body, only through her plain black or coloured haze: a dim grey
+# pixel there is a stone face in shadow (the fortress' inner ring, a nest's bowl), not light on black
+func _haze(src: PackedByteArray, i: int) -> bool:
+	var r := float(src[i * 4]); var g := float(src[i * 4 + 1]); var b := float(src[i * 4 + 2])
+	var m := maxf(maxf(r, g), b)
+	return m <= key_t or (m - minf(minf(r, g), b)) / m >= STOP_HALO_SAT
+
 func _key_stop(img: Image) -> Image:
 	img.convert(Image.FORMAT_RGBA8)
 	var w := img.get_width(); var h := img.get_height(); var n := w * h
 	var src := img.get_data()
-	var out := _key_lm(img).get_data()
+	var out := _key_lm(img, key_t, close_r).get_data()
 	var near := PackedInt32Array(); near.resize(n); near.fill(-1)   # steps from her painted body, up to STOP_RIM
 	var q := PackedInt32Array(); q.resize(n)
 	var head := 0; var tail := 0
 	# her body: bright shapes of STOP_SPARK px or more (a sparkle or a firefly alone is light, not body)
 	var bright := PackedByteArray(); bright.resize(n)
 	for i in n:
-		bright[i] = 1 if maxf(maxf(src[i * 4], src[i * 4 + 1]), src[i * 4 + 2]) > STOP_BODY else 0
+		var bm := maxf(maxf(src[i * 4], src[i * 4 + 1]), src[i * 4 + 2])
+		bright[i] = 1 if bm > STOP_BODY else 0
+		if body_dark > 0.0 and bm > body_dark and (bm - minf(minf(src[i * 4], src[i * 4 + 1]), src[i * 4 + 2])) / bm < STOP_HALO_SAT:
+			bright[i] = 1   # (a dark kit: her grey stone is body too)
 	var seen := PackedByteArray(); seen.resize(n)
 	var cq := PackedInt32Array(); cq.resize(n)
 	for s in n:
@@ -333,7 +393,7 @@ func _key_stop(img: Image) -> Image:
 		var px := p % w
 		for o in [p - 1 if px > 0 else -1, p + 1 if px < w - 1 else -1, p - w, p + w]:
 			var oo: int = o
-			if oo >= 0 and oo < n and glow[oo] == 0 and (near[oo] < 0 or (near[oo] > 0 and _halo(src, oo))):
+			if oo >= 0 and oo < n and glow[oo] == 0 and ((near[oo] < 0 and (body_dark <= 0.0 or _haze(src, oo))) or (near[oo] > 0 and _halo(src, oo))):
 				glow[oo] = 1; q[tail] = oo; tail += 1
 	for i in n:
 		if glow[i] == 0:

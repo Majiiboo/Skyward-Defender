@@ -109,10 +109,32 @@ const KITS := {
 	1: {   # "Quiet Threshold": the meadow, streams and ruins, the stone gate (art_src/exp1_kit)
 		"keep_out": KEEP_OUT, "fill": FILL,
 	},
-	# 2: "Ember Crossing" (art_src/exp2_kit, being painted 2026-12-05): its entry goes here once her ground is cut and
-	# measured; the draft (accent decided in SETTLED-2026-12-05.md) is in REVIEW-landed-any-expedition.md:
-	#   2: {"keep_out": [ ...her lava rivers, the gate's rocks, measured on route/exp2/ground.png... ],
-	#       "dark": Color(0.34, 0.29, 0.28), "dark_edge": Color(1.0, 0.45, 0.08, 0.72), "clearing": Color(1.0, 0.86, 0.7)},
+	2: {   # "Ember Crossing": dark basalt, two lava rivers up the sides joining under the obsidian gate (art_src/exp2_kit,
+		# cut 2026-12-05; REVIEW-landed-any-expedition.md "Expedition 2 switched on")
+		"keep_out": [   # measured on route/exp2/ground.png with a 50 px grid (tools/dev/keep_out_sheet.gd)
+			Vector4(512, 165, 530, 150),   # the wall across the top, her obsidian gate and its broken ember ring
+			Vector4(512, 330, 80, 45), Vector4(385, 340, 120, 45), Vector4(640, 340, 120, 45),   # the lava's junction under the gate, its two arms
+			# the left river, top to bottom
+			Vector4(200, 410, 110, 50), Vector4(105, 530, 70, 95), Vector4(135, 625, 45, 40), Vector4(150, 715, 80, 95),
+			Vector4(180, 880, 75, 85), Vector4(140, 960, 50, 40), Vector4(100, 1060, 85, 110), Vector4(115, 1235, 90, 85),
+			Vector4(195, 1385, 95, 85), Vector4(245, 1505, 90, 60),
+			# the right river, top to bottom
+			Vector4(825, 410, 110, 50), Vector4(945, 540, 75, 100), Vector4(980, 630, 40, 40), Vector4(975, 720, 65, 100),
+			Vector4(955, 900, 70, 95), Vector4(975, 1080, 65, 100), Vector4(955, 1265, 75, 95), Vector4(915, 1440, 80, 110),
+			Vector4(870, 850, 45, 55),     # bright cracks on the right bank
+		],
+		"gate": Vector2(512, 400),   # the boss on the basalt just below the lava's junction (her gate's floor is the lava)
+		"stop_k": {"stop_signal": 0.95, "stop_elite": 1.06, "stop_champ": 1.12, "stop_gate": 1.1},   # her pylon is thin: drawn a little bigger than the meadow's
+		"fill": {   # her ember pieces: name -> [width on the picture, "h" lines a trail / "o" stands in the open]
+			"spire_a": [92.0, "oo"], "spire_b": [86.0, "o"],
+			"vent_a": [76.0, "o"], "vent_b": [70.0, "o"],   # (open ground only: beside a trail a lit vent read as a little fight mound)
+			"rock_a": [80.0, "ho"], "rock_b": [76.0, "o"],
+			"fern_a": [50.0, "hh"], "fern_b": [46.0, "h"],
+			"shard_a": [52.0, "h"], "shard_b": [48.0, "ho"],
+		},
+		"dark": Color(0.34, 0.29, 0.28), "dark_edge": Color(1.0, 0.45, 0.08, 0.72),   # dark ash, ember-orange seams
+		"clearing": Color(0.56, 0.53, 0.5),   # a soft ashy patch under each stop (the meadow's cream, and a paler ash, read as fog on her basalt)
+	},
 }
 static var test_kits := {}   # (checks only: extra kits by expedition number, as if they were in KITS)
 
