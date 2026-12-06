@@ -174,6 +174,7 @@ func _initialize() -> void:
 	await _check_pn5_home()
 	# ---- end PHONE NOTES 5 DEC HOME ----
 	await _check_exp1_trails()   # EXPEDITION 1 TRAILS (REVIEW-exp1-trails.md): trails follow the real links, filler off them
+	await _check_landed_kits()   # ANY EXPEDITION LANDS (REVIEW-landed-any-expedition.md): a kit per expedition, Expedition 1 unchanged
 	# ---- PHONE NOTES 5 DEC HOME, FIXED AFTER REVIEW: the Modes dot rule, the counters never run backwards ----
 	await _check_pn5_home_fx()
 	# ---- end PHONE NOTES 5 DEC HOME FIXES ----
@@ -11151,6 +11152,119 @@ func _check_exp1_stops() -> void:
 			if float(dark) > 0.04 * float(maxi(shown, 1)):
 				why += " stop_%s: its glow cut as a dark smudge (%d of %d solid dark)" % [nm, dark, shown]
 	_expect(why == "", "exp1 stops: every kind of stop draws its own piece of Luna's stop set, the boss gate the largest, her glows cut as light (%s)" % why)
+
+# ANY EXPEDITION LANDS (2026-12-05, REVIEW-landed-any-expedition.md): the landed map is data-driven, a KIT per
+# expedition (exp_land.gd KITS + route/exp<n>/). Expedition 1 lays out EXACTLY as before the change (the fingerprint
+# of 60 seeds and of the smoke's page run was taken on the code before it, tools/dev/land_print.gd); an expedition
+# without a kit keeps the floating board; Expedition 2 lands once its kit exists (until then: a stand-in kit proves it).
+const LAND_EXP1_PRINT := 2423898194   # 60 seeds (sd * 4271 + 9), ExpLand.print_of
+const LAND_EXP1_PAGE := 334185749     # the page of seed 777 at 800 px wide (run_map _ld_cached)
+const LAND_EMBER := Color(1.0, 0.45, 0.08, 0.72)
+
+func _land_page(run: Dictionary) -> Control:
+	run["lz"] = 1
+	Progress.write({"stage_unlocked": 61, "hints_on": false, "tips": ["works", "rest", "card", "supply"], "exped": {}, "run": run})
+	var rm: Control = (load("res://run_map.tscn") as PackedScene).instantiate()
+	root.add_child(rm)
+	return rm
+
+func _check_landed_kits() -> void:
+	# the table: every kit has every key, Expedition 1's entry is its old constants, every accent is dark
+	var why := ""
+	for n in ExpLand.KITS:
+		var k := ExpLand.kit(int(n))
+		for key in ExpLand.KIT_BASE:
+			if not k.has(key):
+				why += " kit %d lacks %s" % [int(n), String(key)]
+		for ko in k.keep_out:
+			if not (ko is Vector4):
+				why += " kit %d: a keep-out that is not x, y, half w, half h" % int(n)
+		var dk: Color = k.dark
+		if dk.get_luminance() >= 0.6:
+			why += " kit %d: its dark trail is not dark" % int(n)
+		if ExpLand.has_kit(int(n)):
+			for nm in k.fill:
+				if not ResourceLoader.exists(String(k.dir) + "fill_%s.png" % nm):
+					why += " kit %d: fill_%s not cut" % [int(n), String(nm)]
+	var k1 := ExpLand.kit(1)
+	if str(k1.keep_out) != str(ExpLand.KEEP_OUT) or str(k1.fill) != str(ExpLand.FILL) or k1.dark != Color(0.5, 0.41, 0.4) or k1.dark_edge != Color(0.86, 0.12, 0.06, 0.6) or String(k1.dir) != "res://route/exp1/":
+		why += " Expedition 1's entry is not its old table"
+	_expect(why == "", "landed kits: the per-kit table (every key, keep-outs, a dark elite accent, every filler cut; Expedition 1 = its old values) (%s)" % why)
+	# Expedition 1 unchanged: the same layout for the same seeds as before the change, and the same page
+	var all := ""
+	for sd in range(1, 61):
+		var l := ExpLand.for_run(Runs.new_run(1, sd * 4271 + 9))
+		all += ExpLand.print_of(l) if l != null else "none"
+	_expect(hash(all) == LAND_EXP1_PRINT, "landed kits: Expedition 1 lays out exactly as before (60 seeds: %d, want %d; a change to Runs' maps also moves this)" % [hash(all), LAND_EXP1_PRINT])
+	var keep := Progress.read()
+	var rm := _land_page(Runs.new_run(1, 777))
+	for i in 3:
+		await process_frame
+	var ld: ExpLand = rm.get("_ld")
+	if ld == null:
+		_fail("landed kits: Expedition 1's page has no landed map")
+	elif not is_equal_approx(float(rm.call("_ld_w0")), 800.0):   # (review: never skip the page check in silence)
+		_fail("landed kits: Expedition 1's page is %.0f wide, not 800: its fingerprint cannot be compared" % float(rm.call("_ld_w0")))
+	else:
+		var cache: Dictionary = rm.call("_ld_cached")
+		var ps := ""
+		for w in cache.ways:
+			ps += "%d:%d:%d %s %s|" % [int(w[0]), int(w[1]), int(w[2]), str(w[3]), String(w[6])]
+		for f in cache.fill:
+			ps += "%s %s %s|" % [str(f[0]), str(f[2]), str(f[3])]
+		_expect(hash(ps) == LAND_EXP1_PAGE, "landed kits: Expedition 1's page lays its trails and pieces exactly as before (%d)" % hash(ps))
+		_expect(ld.dark_edge == Color(0.86, 0.12, 0.06, 0.6) and ld.clearing == Color(0.99, 0.95, 0.8) and ld.pic == ExpLand.PIC, "landed kits: Expedition 1 keeps its red-edged dark trail, its clearings, its ground's size")
+	rm.queue_free()
+	await process_frame
+	# an expedition without a kit: the floating board
+	var board := ""
+	for n in range(2, 13):
+		if ExpLand.KITS.has(n):
+			continue
+		if ExpLand.has_kit(n) or ExpLand.for_run(Runs.new_run(n, 5)) != null:
+			board += " %d" % n
+	rm = _land_page(Runs.new_run(3, 5))
+	for i in 3:
+		await process_frame
+	if rm.get("_ld") != null or not (rm.get("_backdrop") as Control).visible:
+		board += " the page of Expedition 3 is not the board"
+	rm.queue_free()
+	await process_frame
+	_expect(board == "", "landed kits: an expedition without a kit keeps the floating board (%s)" % board)
+	# Expedition 2 lands when its kit exists: its own (once cut and entered) or, until then, a stand-in kit
+	# (Expedition 1's pictures, no filler table: every piece found, the ember accent of SETTLED-2026-12-05.md)
+	var real := ExpLand.has_kit(2)
+	if not real:
+		ExpLand.test_kits[2] = {"dir": "res://route/exp1/", "keep_out": ExpLand.KEEP_OUT, "dark": Color(0.34, 0.29, 0.28), "dark_edge": LAND_EMBER}
+	var l2 := ExpLand.for_run(Runs.new_run(2, 41))
+	var w2 := ""
+	if l2 == null:
+		w2 = "no landed map"
+	else:
+		var m := Runs.rows(Runs.new_run(2, 41))
+		var links := 0
+		for r in m.size() - 1:
+			for i in m[r].size():
+				links += (m[r][i].get("to", []) as Array).size()
+		if l2.exp_n != 2 or l2.ways.size() != links:
+			w2 += " exp %d, %d trails for %d links" % [l2.exp_n, l2.ways.size(), links]
+		if l2.dark_edge.r < 0.9 or l2.dark_edge.g < 0.3 or l2.dark_edge.b > 0.25:
+			w2 += " its elite accent is not ember-orange (%s)" % str(l2.dark_edge)
+		if l2.filler.size() < 20 or l2.fills.is_empty():
+			w2 += " %d filler pieces" % l2.filler.size()
+		if not real and l2.fill.size() != ExpLand.FILL.size():
+			w2 += " the stand-in found %d of 13 pieces by itself" % l2.fill.size()
+		rm = _land_page(Runs.new_run(2, 41))
+		for i in 3:
+			await process_frame
+		var pl: ExpLand = rm.get("_ld")
+		if pl == null or pl.exp_n != 2 or (rm.get("_backdrop") as Control).visible:
+			w2 += " its page is not landed"
+		rm.queue_free()
+		await process_frame
+	ExpLand.test_kits.clear()
+	_expect(w2 == "", "landed kits: Expedition 2 lands when its kit exists (%s; a trail per link, ember seams, filler, the page) (%s)" % ["its own kit" if real else "a stand-in kit: its own is not cut yet", w2])
+	Progress.write(keep)
 
 func _check_overnight_modes() -> void:
 	var dev0: bool = DevTools.on

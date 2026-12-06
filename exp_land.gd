@@ -2,23 +2,30 @@ class_name ExpLand
 extends RefCounted
 # "YOU LAND ON THE PLANET" (Rudy 2026-12-04): an Expedition whose board is Luna's painted SURFACE of the
 # planet (a storybook landscape, bright) with LANDMARKS in place of the floating platforms. The rules of the run
-# do not change (runs.gd): this is where its stops stand and what they look like. EXPEDITION 1 ONLY for now; the
-# others keep the floating board until their art exists. run_map.gd draws it (the _ld_* functions).
+# do not change (runs.gd): this is where its stops stand and what they look like. run_map.gd draws it (the _ld_*
+# functions). AN EXPEDITION LANDS WHEN ITS KIT EXISTS (KITS below + route/exp<n>/); the others keep the floating board.
 #
 # TRAILS THAT FOLLOW THE REAL WAYS (2026-12-05, IDEAS-EXPEDITION-BEACON.md 1, SETTLED-2026-12-05.md 5). Rudy: the
 # first landed map "plays like a straight line": every run was squeezed onto ONE path painted into the picture.
-# Now her ground has no path in it (route/exp1/ground.png, tools/cut_exp1_kit.gd). Each run:
-#   - the stops stand in rows across the meadow (row 0 the landing at the bottom, the boss at the gate at the top),
-#     a little out of line by the run's seed, kept off her streams, ponds and ruins (KEEP_OUT);
+# Now her ground has no path in it (route/exp<n>/ground.png, tools/cut_exp_kit.gd). Each run:
+#   - the stops stand in rows across the ground (row 0 the landing at the bottom, the boss at the gate at the top),
+#     a little out of line by the run's seed, kept off her water, lava and ruins (the kit's keep_out);
 #   - every LINK of the run's map gets its own gently curved trail from stop to stop (way(); run_map lays her
 #     trail strip along it and tints it by the stop it leads INTO: gold = a calm fight, green = a station,
-#     dark = elite / champion / enraged / the boss);
-#   - her filler pieces (trees, bushes, rocks, ruins, pillars, flowers) are scattered after the trails are known:
+#     dark = elite / champion / enraged / the boss, with the kit's own ELITE ACCENT at its edges);
+#   - her filler pieces (trees, bushes, rocks, ruins; spires, vents ...) are scattered after the trails are known:
 #     some line each trail like a hedge, the rest stand in the open, never on a trail or a stop (filler).
 # Everything comes from the run's seed: the same run looks the same every time it opens.
+#
+# ANY EXPEDITION (2026-12-05, REVIEW-landed-any-expedition.md; SETTLED-2026-12-05.md "Expedition looks per planet"):
+# the code is shared, the scenery never is. A KIT is one expedition's pictures in route/exp<n>/ (ground.png,
+# trail.png, fill_*.png, stop_*.png, optional mist.png and lm_pod.png; the pod falls back to Expedition 1's) plus
+# its entry in KITS: where nothing may stand on THAT ground painting, its elite accent, its filler table, dials.
+# Anything an entry leaves out takes KIT_BASE (Expedition 1's meadow values). To switch an expedition on: cut its
+# kit (tools/cut_exp_kit.gd EXP=<n>) and add its entry here (the steps: REVIEW-landed-any-expedition.md).
 
-const PIC := Vector2(1024, 1536)   # her ground painting, in pixels: everything here is in these
-const DIR := "res://route/exp1/"
+const PIC := Vector2(1024, 1536)   # her ground painting, in pixels: everything here is in these (a kit: "pic")
+const DIR := "res://route/exp1/"   # Expedition 1's kit (the others: route/exp<n>/)
 const BAND := Vector2(192.0, 832.0)   # the part of her picture the page shows across (LAND_ZOOM 1.6: 640 of 1024)
 const STOP_BAND := Vector2(268.0, 756.0)   # where a stop's middle may stand across
 const ROW_Y0 := 1392.0             # row 0: the landing, at the bottom
@@ -29,8 +36,8 @@ const STOP_CLEAR := 96.0           # filler keeps this far from a stop's middle
 const HEDGE_CLEAR := 74.0          # ... a hedge piece beside a trail this far
 const TRAIL_HALF := 26.0           # half a trail's width (with its grass fringe)
 const WAY_CLEAR := 70.0            # a trail keeps this far from the middle of every stop it does not join
-# where nothing stands: her streams, ponds, waterfalls, ruins and big rocks (x, y, half width, half height),
-# measured on her picture with a 50 px grid laid over it (2026-12-05)
+# Expedition 1: where nothing stands: her streams, ponds, waterfalls, ruins and big rocks (x, y, half width, half
+# height), measured on her picture with a 50 px grid laid over it (2026-12-05)
 const KEEP_OUT := [
 	Vector4(215, 922, 110, 46), Vector4(70, 940, 80, 50), Vector4(165, 780, 42, 62),
 	Vector4(680, 832, 92, 46), Vector4(885, 880, 135, 78),
@@ -39,7 +46,7 @@ const KEEP_OUT := [
 	Vector4(212, 370, 72, 26), Vector4(812, 430, 82, 26), Vector4(885, 512, 62, 26),
 	Vector4(512, 150, 330, 150), Vector4(330, 300, 70, 40), Vector4(694, 300, 70, 40),
 ]
-# her filler pieces: name -> [width on the picture, where it goes: "h" lines a trail, "o" stands in the open]
+# Expedition 1: her filler pieces: name -> [width on the picture, where it goes: "h" lines a trail, "o" stands in the open]
 const FILL := {
 	"tree_big": [138.0, "oo"], "tree_small": [100.0, "oo"],
 	"bush_big": [84.0, "ho"], "bush_small": [60.0, "hho"],
@@ -52,11 +59,15 @@ const FILL_MAX := 44          # pieces a map at most (phone: plain sprites)
 const HEDGE_MAX := 26         # ... of them lining the trails
 const HEDGE_STEP := 50.0      # a hedge piece may stand every this far along a trail
 const HEDGE_P := 0.9          # ... with this chance
+# a kit without its own filler table: every fill_*.png of its folder, each drawn about this area on the picture
+# (sqrt: about 84 x 84, an Expedition 1 bush), standing in the open and lining trails alike, until its entry lists them
+const FILL_AUTO_AREA := 7000.0
 
 # a stop's kind -> her landmark, in order of choice (the first painted one is drawn; none = a stand-in).
-# HER STOP SET first (2026-12-05, art_src/exp1_kit/exp1_stops.png -> route/exp1/stop_<name>.png, tools/cut_exp1_kit.gd):
+# HER STOP SET first (2026-12-05, art_src/exp<n>_kit/exp<n>_stops.png -> route/exp<n>/stop_<name>.png, tools/cut_exp_kit.gd):
 # one piece a kind, read by SHAPE first, glyph second, colour third. An ENRAGED PACK is a fight, so it keeps the
 # fight's mound (its shape says "bug nest") with its red glow and dark trail; the violet spire stays the elite's own.
+# (the old lm_* landmarks are Expedition 1's only: another kit without a stop piece draws the stand-in)
 const LM_OF := {
 	"start": ["drop"],
 	"fight": ["stop_fight", "nest"],
@@ -71,9 +82,40 @@ const LM_OF := {
 }
 const STOPS := ["fight", "elite", "champ", "cache", "heal", "works", "signal", "gate"]
 # her stop pieces are of every shape (a low mound, a tall spire, a thin pylon): each is drawn so its box holds about
-# the area of an old landmark (LM_ASPECT high for its width), times its own dial below
+# the area of an old landmark (LM_ASPECT high for its width), times its own dial below (a kit: "stop_k")
 const LM_ASPECT := 0.82
 const STOP_K := {"stop_signal": 0.78, "stop_elite": 1.06, "stop_champ": 1.12, "stop_gate": 1.1}
+# the ELITE ACCENT: a dark trail's tint and the light along its edges. The language is shared (gold calm, green
+# supply, dark elite: run_map.gd WAY_TINT / WAY_EDGE); only the dark trail's accent is the kit's own
+const DARK_TINT := Color(0.5, 0.41, 0.4)          # Expedition 1: dark ...
+const DARK_EDGE := Color(0.86, 0.12, 0.06, 0.6)   # ... with red edges
+const CLEARING := Color(0.99, 0.95, 0.8)          # the soft clearing under every stop (her sunlit meadow)
+
+# THE KITS: one entry an expedition that lands. Keys (each optional: KIT_BASE fills the rest):
+#   keep_out   Array of Vector4(x, y, half width, half height) on her ground: where no stop or piece stands
+#   fill       {name: [width on the picture, "h"/"o" letters]} for its fill_<name>.png ({} = every piece found, FILL_AUTO_AREA)
+#   fill_max / hedge_max   filler pieces a map / of them lining trails
+#   stop_k     {stop_<name>: size dial}
+#   dark / dark_edge       the elite accent (a dark trail's tint / its edge light)
+#   clearing   the soft light under every stop
+#   pic / band / stop_band / row_y0 / gate   the ground's geometry, when her painting differs from Expedition 1's
+#   dir        its folder (default route/exp<n>/)
+const KIT_BASE := {
+	"pic": PIC, "band": BAND, "stop_band": STOP_BAND, "row_y0": ROW_Y0, "gate": GATE,
+	"keep_out": [], "fill": {}, "fill_max": FILL_MAX, "hedge_max": HEDGE_MAX, "stop_k": STOP_K,
+	"dark": DARK_TINT, "dark_edge": DARK_EDGE, "clearing": CLEARING,
+}
+const KITS := {
+	1: {   # "Quiet Threshold": the meadow, streams and ruins, the stone gate (art_src/exp1_kit)
+		"keep_out": KEEP_OUT, "fill": FILL,
+	},
+	# 2: "Ember Crossing" (art_src/exp2_kit, being painted 2026-12-05): its entry goes here once her ground is cut and
+	# measured; the draft (accent decided in SETTLED-2026-12-05.md) is in REVIEW-landed-any-expedition.md:
+	#   2: {"keep_out": [ ...her lava rivers, the gate's rocks, measured on route/exp2/ground.png... ],
+	#       "dark": Color(0.34, 0.29, 0.28), "dark_edge": Color(1.0, 0.45, 0.08, 0.72), "clearing": Color(1.0, 0.86, 0.7)},
+}
+static var test_kits := {}   # (checks only: extra kits by expedition number, as if they were in KITS)
+
 # the kind of way a trail is, by the stop it leads into: the same language on every planet
 static func way_kind(kind: String, rage: bool) -> String:
 	if kind == "elite" or kind == "champ" or kind == "boss" or (kind == "fight" and rage):
@@ -82,6 +124,37 @@ static func way_kind(kind: String, rage: bool) -> String:
 		return "gold"
 	return "green"
 
+# an expedition's kit: its entry over KIT_BASE ({} = it has none)
+static func kit(n: int) -> Dictionary:
+	var e: Dictionary = test_kits.get(n, KITS.get(n, {}))
+	if e.is_empty():
+		return {}
+	var k := KIT_BASE.duplicate()
+	k.merge(e, true)
+	if not k.has("dir"):
+		k["dir"] = "res://route/exp%d/" % n
+	return k
+
+# true when expedition n lands: its entry is in KITS and its ground and trail are cut
+static func has_kit(n: int) -> bool:
+	var k := kit(n)
+	return not k.is_empty() and ResourceLoader.exists(String(k.dir) + "ground.png") and ResourceLoader.exists(String(k.dir) + "trail.png")
+
+var exp_n := 0           # which expedition's kit
+var dir := DIR           # ... its folder
+var pic := PIC           # her ground's size; the rest of its geometry and table below (kit())
+var band := BAND
+var stop_band := STOP_BAND
+var row_y0 := ROW_Y0
+var gate := GATE
+var keep_out: Array = KEEP_OUT
+var fill: Dictionary = FILL
+var fill_max := FILL_MAX
+var hedge_max := HEDGE_MAX
+var stop_k: Dictionary = STOP_K
+var dark_tint := DARK_TINT
+var dark_edge := DARK_EDGE
+var clearing := CLEARING
 var tex := {}            # landmark name -> Texture2D (only the painted ones)
 var ground: Texture2D
 var trail: Texture2D     # her trail strip (neutral and light: the page tints it)
@@ -94,35 +167,67 @@ var pos: Array = []      # pos[r][i]: where stop i of row r stands (picture pixe
 var ways := {}           # "r:i:j" -> the trail from stop i of row r to stop j of row r + 1 (picture pixels)
 var filler: Array = []   # [name, foot (picture pixels), width, flipped], the far ones first
 
-# the landed map of this run, or null (another expedition, a run from before the board, or no picture)
+# the landed map of this run, or null (an expedition without its kit, a run from before the board, or no picture)
 static func for_run(run: Dictionary) -> ExpLand:
-	if run.is_empty() or int(run.get("exp", 0)) != 1 or not Runs.has_board(run):
+	if run.is_empty() or not Runs.has_board(run):
 		return null
-	if not ResourceLoader.exists(DIR + "ground.png") or not ResourceLoader.exists(DIR + "trail.png"):
+	var n := int(run.get("exp", 0))
+	if not has_kit(n):
 		return null
 	var l := ExpLand.new()
-	l.ground = load(DIR + "ground.png")
-	l.trail = load(DIR + "trail.png")
-	for n in ["drop", "nest", "elite", "salvage", "trader", "camp", "mystery", "boss"]:
-		var p := DIR + "lm_%s.png" % n
-		if ResourceLoader.exists(p):
-			l.tex[n] = load(p)
-	for n in STOPS:
-		var p := DIR + "stop_%s.png" % n
-		if ResourceLoader.exists(p):
-			l.tex["stop_" + n] = load(p)
-	for n in FILL:
-		var p := DIR + "fill_%s.png" % n
-		if ResourceLoader.exists(p):
-			l.fills[n] = load(p)
-	for n in ["lm_pod", "lm_rover"]:   # her landing pod replaces the rover once painted
-		if ResourceLoader.exists(DIR + n + ".png"):
-			l.rover = load(DIR + n + ".png")
-			break
-	if ResourceLoader.exists(DIR + "mist.png"):
-		l.mist = load(DIR + "mist.png")
+	l.use_kit(n)
 	l.lay_out(Runs.rows(run), int(run.get("seed", 1)))
 	return l
+
+# her pictures and the kit's table
+func use_kit(n: int) -> void:
+	var k := kit(n)
+	exp_n = n
+	dir = String(k.dir)
+	pic = k.pic
+	band = k.band
+	stop_band = k.stop_band
+	row_y0 = float(k.row_y0)
+	gate = k.gate
+	keep_out = k.keep_out
+	fill_max = int(k.fill_max)
+	hedge_max = int(k.hedge_max)
+	stop_k = k.stop_k
+	dark_tint = k.dark
+	dark_edge = k.dark_edge
+	clearing = k.clearing
+	ground = load(dir + "ground.png")
+	trail = load(dir + "trail.png")
+	for nm in ["drop", "nest", "elite", "salvage", "trader", "camp", "mystery", "boss"]:
+		var p := dir + "lm_%s.png" % nm
+		if ResourceLoader.exists(p):
+			tex[nm] = load(p)
+	for nm in STOPS:
+		var p := dir + "stop_%s.png" % nm
+		if ResourceLoader.exists(p):
+			tex["stop_" + nm] = load(p)
+	fill = k.fill
+	if fill.is_empty():   # (no filler table yet: every piece cut into its folder, about one size, anywhere)
+		fill = {}
+		var names: Array = []
+		for f in ResourceLoader.list_directory(dir):
+			if String(f).begins_with("fill_") and String(f).ends_with(".png"):
+				names.append(String(f).trim_prefix("fill_").trim_suffix(".png"))
+		names.sort()
+		for nm in names:
+			var t: Texture2D = load(dir + "fill_%s.png" % nm)
+			fill[nm] = [sqrt(FILL_AUTO_AREA * float(t.get_width()) / float(t.get_height())), "ho"]
+	for nm in fill:
+		var p := dir + "fill_%s.png" % nm
+		if ResourceLoader.exists(p):
+			fills[nm] = load(p)
+	for p: String in [dir + "lm_pod.png", dir + "lm_rover.png", DIR + "lm_pod.png"]:   # her landing pod replaces the rover once painted (shared: Expedition 1's)
+		if ResourceLoader.exists(p):
+			rover = load(p)
+			break
+	if ResourceLoader.exists(dir + "mist.png"):
+		mist = load(dir + "mist.png")
+
 
 # her landmark for a stop (null = not painted yet: the page draws a stand-in)
 func landmark(kind: String) -> Texture2D:
@@ -139,7 +244,7 @@ func landmark_k(kind: String) -> float:
 			var t: Texture2D = tex[n]
 			if not String(n).begins_with("stop_"):
 				return 1.0
-			return sqrt(LM_ASPECT * float(t.get_width()) / float(t.get_height())) * float(STOP_K.get(n, 1.0))
+			return sqrt(LM_ASPECT * float(t.get_width()) / float(t.get_height())) * float(stop_k.get(n, 1.0))
 	return 1.0
 
 # true when the boss stands in for a missing boss landmark (her bug nest, bigger and lit red)
@@ -148,9 +253,9 @@ func boss_stand_in() -> bool:
 
 func stop(r: int, i: int) -> Vector2:
 	if pos.is_empty():
-		return GATE
+		return gate
 	var row: Array = pos[clampi(r, 0, pos.size() - 1)]
-	return row[clampi(i, 0, row.size() - 1)] if not row.is_empty() else GATE
+	return row[clampi(i, 0, row.size() - 1)] if not row.is_empty() else gate
 
 func way(r: int, i: int, j: int) -> PackedVector2Array:
 	return ways.get("%d:%d:%d" % [r, i, j], PackedVector2Array())
@@ -208,25 +313,25 @@ func _place_stops(m: Array, rng: RandomNumberGenerator) -> void:
 	for r in m.size():
 		var n: int = maxi(m[r].size(), 1)
 		var row: Array = []
-		var y0 := lerpf(ROW_Y0, GATE.y, float(r) / float(last))
+		var y0 := lerpf(row_y0, gate.y, float(r) / float(last))
 		for i in n:
 			if r == 0 or r == last:
-				row.append(Vector2(512, ROW_Y0) if r == 0 else GATE)
+				row.append(Vector2(pic.x * 0.5, row_y0) if r == 0 else gate)
 				continue
-			var p := Vector2(lerpf(BAND.x, BAND.y, Runs.stop_x(n, i)), y0)
+			var p := Vector2(lerpf(band.x, band.y, Runs.stop_x(n, i)), y0)
 			if n > 1:
 				p += Vector2(rng.randf_range(-ROW_JIT.x, ROW_JIT.x), rng.randf_range(-ROW_JIT.y, ROW_JIT.y))
 			else:
 				p += Vector2(rng.randf_range(-60.0, 60.0), rng.randf_range(-ROW_JIT.y, ROW_JIT.y))
-			p.x = clampf(p.x, STOP_BAND.x, STOP_BAND.y)
+			p.x = clampf(p.x, stop_band.x, stop_band.y)
 			row.append(_off_water(p, 60.0, y0))
 		for k in range(1, row.size()):   # stops of a row stay apart (left to right)
 			if row[k].x - row[k - 1].x < STOP_GAP:
 				row[k] = Vector2(row[k - 1].x + STOP_GAP, row[k].y)
-		var over: float = row[-1].x - STOP_BAND.y
+		var over: float = row[-1].x - stop_band.y
 		if over > 0.0 and row.size() > 1:   # (pushed off the right: the row slides back left)
 			for k in row.size():
-				row[k] = Vector2(maxf(row[k].x - over, STOP_BAND.x), row[k].y)
+				row[k] = Vector2(maxf(row[k].x - over, stop_band.x), row[k].y)
 		pos.append(row)
 
 # a stop is kept off her water and ruins: nudged out (mostly up or down, within its row)
@@ -234,24 +339,24 @@ func _off_water(p: Vector2, rad: float, y0: float) -> Vector2:
 	var q := p
 	for _it in 40:
 		var moved := false
-		for ko in KEEP_OUT:
+		for ko in keep_out:
 			var k: Vector4 = ko
 			var e := Vector2((q.x - k.x) / (k.z + rad), (q.y - k.y) / (k.w + rad * 0.6))
 			if e.length() >= 1.0:
 				continue
 			var dir := Vector2(e.x * 0.5, e.y).normalized() if e.length() > 0.01 else Vector2(0, 1)
 			q += dir * 8.0
-			q.x = clampf(q.x, STOP_BAND.x, STOP_BAND.y)
+			q.x = clampf(q.x, stop_band.x, stop_band.y)
 			q.y = clampf(q.y, y0 - 70.0, y0 + 70.0)
 			moved = true
 		if not moved:
 			break
 	if not _free(q, rad, 0.6):   # (still in the water: try straight to the middle of the meadow)
-		q.x = lerpf(q.x, 512.0, 0.5)
+		q.x = lerpf(q.x, pic.x * 0.5, 0.5)
 	return q
 
-static func _in_keep(p: Vector2, rad: float, ky: float) -> bool:
-	for ko in KEEP_OUT:
+func _in_keep(p: Vector2, rad: float, ky: float) -> bool:
+	for ko in keep_out:
 		var k: Vector4 = ko
 		if Vector2((p.x - k.x) / (k.z + rad), (p.y - k.y) / (k.w + rad * ky)).length() < 1.0:
 			return true
@@ -278,10 +383,10 @@ func _scatter(rng: RandomNumberGenerator) -> void:
 	filler.clear()
 	var hedge: Array = []
 	var open: Array = []
-	for n in FILL:
-		for _c in String(FILL[n][1]).count("h"):
+	for n in fill:
+		for _c in String(fill[n][1]).count("h"):
 			hedge.append(n)
-		for _c in String(FILL[n][1]).count("o"):
+		for _c in String(fill[n][1]).count("o"):
 			open.append(n)
 	var wkeys := ways.keys()
 	wkeys.sort()
@@ -294,7 +399,7 @@ func _scatter(rng: RandomNumberGenerator) -> void:
 		var line: PackedVector2Array = ways[wk]
 		var total := _len(line)
 		var s := 40.0
-		while s < total - 40.0 and filler.size() < HEDGE_MAX:
+		while s < total - 40.0 and filler.size() < hedge_max:
 			if rng.randf() < HEDGE_P:
 				var nm: String = hedge[rng.randi() % hedge.size()]
 				var w := _fw(nm, 0.0)
@@ -310,19 +415,19 @@ func _scatter(rng: RandomNumberGenerator) -> void:
 						put = _try_put(nm, foot, rng, 0.8, true)
 			s += HEDGE_STEP * rng.randf_range(0.8, 1.25)
 	var tries := 0
-	while filler.size() < FILL_MAX and tries < 500:   # the open ground: bigger pieces between the ways
+	while filler.size() < fill_max and tries < 500:   # the open ground: bigger pieces between the ways
 		tries += 1
 		var nm: String = open[rng.randi() % open.size()]
-		var foot := Vector2(rng.randf_range(BAND.x - 30.0, BAND.y + 30.0), rng.randf_range(GATE.y + 70.0, PIC.y - 20.0))
+		var foot := Vector2(rng.randf_range(band.x - 30.0, band.y + 30.0), rng.randf_range(gate.y + 70.0, pic.y - 20.0))
 		_try_put(nm, foot, rng, 1.0, false)
 	filler.sort_custom(func(a: Array, b: Array) -> bool: return Vector2(a[1]).y < Vector2(b[1]).y)
 
 # a piece's width where it stands: smaller further up (her perspective)
-static func depth(y: float) -> float:
-	return lerpf(0.74, 1.04, clampf((y - GATE.y) / (ROW_Y0 - GATE.y), 0.0, 1.0))
+func depth(y: float) -> float:
+	return lerpf(0.74, 1.04, clampf((y - gate.y) / (row_y0 - gate.y), 0.0, 1.0))
 
 func _fw(nm: String, y: float) -> float:
-	return float(FILL[nm][0]) * (depth(y) if y > 0.0 else 1.0)
+	return float(fill[nm][0]) * (depth(y) if y > 0.0 else 1.0)
 
 func _try_put(nm: String, foot: Vector2, rng: RandomNumberGenerator, room: float, hedge: bool) -> bool:
 	if not fills.has(nm) and not fills.is_empty():
@@ -332,7 +437,7 @@ func _try_put(nm: String, foot: Vector2, rng: RandomNumberGenerator, room: float
 	var h := w * (float(t.get_height()) / float(t.get_width()) if t != null else 1.0)
 	var mid := foot + Vector2(0, -h * 0.5)   # (a tall piece's crown must stay off a trail as well as its foot)
 	var rad := w * 0.42
-	if foot.y > PIC.y + 10.0 or mid.y < GATE.y - 40.0:
+	if foot.y > pic.y + 10.0 or mid.y < gate.y - 40.0:
 		return false
 	if _in_keep(foot, rad * 0.6, 0.5):
 		return false
@@ -364,6 +469,15 @@ static func _dist(line: PackedVector2Array, p: Vector2) -> float:
 	for k in line.size() - 1:
 		best = minf(best, p.distance_to(Geometry2D.get_closest_point_to_segment(p, line[k], line[k + 1])))
 	return best
+
+# the whole layout as text (stops, trails in key order, filler): a fingerprint for checks (smoke, tools/dev/land_print.gd)
+static func print_of(l: ExpLand) -> String:
+	var s := str(l.pos)
+	var wk := l.ways.keys()
+	wk.sort()
+	for k in wk:
+		s += "|%s=%s" % [String(k), str(l.ways[k])]
+	return s + "|" + str(l.filler)
 
 # the shortest distance from p to any trail (for checks)
 func trail_dist(p: Vector2) -> float:
