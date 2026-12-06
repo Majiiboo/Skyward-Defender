@@ -19,12 +19,18 @@ class Fig extends Node2D:
 	var at := Vector2.ZERO
 	var h := 230.0
 	var glow := false
+	var aura := false
+	var edge := false
 
 	func _draw() -> void:
 		PilotRig.fight_hero = hero
 		PilotRig.fight_look_dir = ""
 		PilotRig.held = String(GearData.CLASS_ITEM[String((Arsenal.SETS[hero] as Array)[0])])
-		if glow:
+		if aura:   # (behind him, as light: a hero's own aura and edge light, as PilotRigView draws them in the fight)
+			HeroFight.draw_aura(self, st, at, h, 1.0)
+		elif edge:
+			HeroFight.draw_edge(self, st, at, h, 1.0)
+		elif glow:
 			HeroFight.draw_flames(self, st, at, h, 1.0)
 		else:
 			HeroFight.draw(self, st, at, h, 1.0)
@@ -64,14 +70,18 @@ func _pose(hero: String, move: String) -> HeroFight.State:
 	return s
 
 func _fig(hero: String, st: HeroFight.State, at: Vector2, h: float) -> void:
-	for g in [false, true]:
+	for g in ["aura", "edge", "body", "glow"]:
 		var f := Fig.new()
 		f.hero = hero
 		f.st = st
 		f.at = at
 		f.h = h
-		f.glow = g
-		if g:
+		f.glow = g == "glow"
+		f.aura = g == "aura"
+		f.edge = g == "edge"
+		if g == "edge":
+			f.material = HeroFight.edge_material()
+		elif g != "body":
 			var mat := CanvasItemMaterial.new()
 			mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
 			f.material = mat

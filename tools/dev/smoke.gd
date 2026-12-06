@@ -6102,6 +6102,41 @@ func _check_wave1() -> void:
 			if not ResourceLoader.exists("res://heroes/%s/fight/%s.png" % [id, p]):
 				miss.append(p)
 		_expect(miss.is_empty() and HeroFight.has(id) and ResourceLoader.exists("res://heroes/%s/fight/top_%s.png" % [id, Arsenal.first(id)]), "release: %s has every fight piece his kit names, and his weapon from above (missing %s)" % [id, str(miss)])
+	# ARC READS AT FIGHT SIZE (Luna's dev479 review): his own light (aura + edge), an electric outline, brighter coils;
+	# NO other hero (or look) carries any of it, and every other outline is the shared one
+	var rd := ""
+	var au: Dictionary = HeroFight.SETS["arc"].get("aura", {})
+	for key in ["at", "r", "col", "a", "edge", "edge_a", "edge_d"]:
+		if not au.has(key):
+			rd += " Arc's aura lacks %s" % key
+	if not au.is_empty() and (float(au.a) > 0.3 or float(au.edge_a) > 0.35):   # (subtle: never a bright disc that reads as a power-up)
+		rd += " Arc's light is too strong (%.2f / %.2f)" % [float(au.a), float(au.edge_a)]
+	var lifted := 0
+	for ex in HeroFight.SETS["arc"].get("extras", []):
+		if (ex as Dictionary).has("lift"):
+			lifted += 1
+	if lifted != 2:
+		rd += " Arc's two coils are not lifted (%d)" % lifted
+	var others: Array = HeroFight.SETS.keys() + HeroFight.LOOK_SETS.keys()
+	for key in others:
+		if String(key) == "arc":
+			continue
+		var kt: Dictionary = HeroFight.SETS[key] if HeroFight.SETS.has(key) else HeroFight.LOOK_SETS[key]
+		if kt.has("aura") or kt.has("rim"):
+			rd += " %s has an aura or a rim of its own" % String(key)
+		for ex in kt.get("extras", []):
+			if (ex as Dictionary).has("lift"):
+				rd += " %s has a lifted piece" % String(key)
+	var fh0 := PilotRig.fight_hero
+	PilotRig.fight_hero = "rook"
+	var rook_rim := HeroFight.rim_of()
+	var rook_aura := HeroFight.aura_of()
+	PilotRig.fight_hero = "arc"
+	var arc_rim := HeroFight.rim_of()
+	PilotRig.fight_hero = fh0
+	if rook_rim != PilotRig.RIM or not rook_aura.is_empty() or arc_rim == PilotRig.RIM:
+		rd += " the outline / aura do not follow the hero (rook %s, arc %s)" % [str(rook_rim), str(arc_rim)]
+	_expect(rd == "", "Arc reads at fight size: his own aura, edge light, outline and brighter coils; nobody else's drawing changed (%s)" % rd)
 	# every built one: every table entry, in his rarity's stat band (sideways, not power creep)
 	var B = load("res://battle.gd")
 	var bw: Dictionary = (B as Script).get_script_constant_map()
@@ -11198,6 +11233,22 @@ func _check_landed_kits() -> void:
 	if str(k1.keep_out) != str(ExpLand.KEEP_OUT) or str(k1.fill) != str(ExpLand.FILL) or k1.dark != Color(0.5, 0.41, 0.4) or k1.dark_edge != Color(0.86, 0.12, 0.06, 0.6) or String(k1.dir) != "res://route/exp1/":
 		why += " Expedition 1's entry is not its old table"
 	_expect(why == "", "landed kits: the per-kit table (every key, keep-outs, a dark elite accent, every filler cut; Expedition 1 = its old values) (%s)" % why)
+	# THE GATE'S LIGHT (Luna's dev479 review): Expeditions 1 and 2 keep the shared warm red halo and colour exactly;
+	# Expedition 3's gate burns cold (violet-white: blue over red, no warm cast) and softer (alpha 0.4-0.8: a pale light at
+	# full strength washes the gate out in milky fog); the instance takes the kit's
+	var gl := ""
+	for n in [1, 2]:
+		var kn := ExpLand.kit(n)
+		if kn.boss_glow != Color(1.0, 0.25, 0.2) or kn.boss_col != Color(1.0, 0.4, 0.45) or kn.boss_col != Runs.KINDS["boss"].col:
+			gl += " Expedition %d's gate is not its old red (%s / %s)" % [n, str(kn.boss_glow), str(kn.boss_col)]
+	var k3 := ExpLand.kit(3)
+	var g3: Color = k3.boss_glow
+	if g3.b < g3.r or g3.a < 0.4 or g3.a > 0.8 or g3.b < 0.9 or g3.g < 0.7 or (k3.boss_col as Color).b < (k3.boss_col as Color).r:
+		gl += " Expedition 3's gate is not cold violet-white (%s)" % str(g3)
+	var l3 := ExpLand.for_run(Runs.new_run(3, 5))
+	if l3 == null or l3.boss_glow != g3 or l3.boss_col != k3.boss_col:
+		gl += " Expedition 3's map does not take its kit's gate light"
+	_expect(gl == "", "landed kits: the gate's light is the kit's own (1 and 2 the old red, 3 cold violet-white) (%s)" % gl)
 	# Expedition 1 unchanged: the same layout for the same seeds as before the change, and the same page
 	var all := ""
 	for sd in range(1, 61):

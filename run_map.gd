@@ -2875,8 +2875,8 @@ func _ld_draw_fill(f: Array) -> void:
 
 func _ld_draw_stop(p: Vector2, r: int, i: int, kind: String, state: String, rage: bool, slip: bool) -> void:
 	var lk := "rage" if kind == "fight" and rage else kind
-	var col: Color = RED_GLOW if lk == "rage" else Runs.KINDS.get(kind, Runs.KINDS["fight"]).col
 	var boss := kind == "boss"
+	var col: Color = RED_GLOW if lk == "rage" else (_ld.boss_col if boss else Runs.KINDS.get(kind, Runs.KINDS["fight"]).col)   # (the gate: the kit's own light)
 	var lw := _ld_lw(r, i) * (1.5 if boss else (1.12 if kind == "champ" else 1.0))
 	var tx := _ld.landmark(lk)
 	var breathe := 0.5 + 0.5 * sin(_t * 2.8 + p.x * 0.02)
@@ -2890,11 +2890,14 @@ func _ld_draw_stop(p: Vector2, r: int, i: int, kind: String, state: String, rage
 		"far": mod = Color(0.88, 0.9, 0.93, 0.95)
 		"shut": mod = Color(0.62, 0.64, 0.68, 0.62)
 		"gone": mod = Color(0.6, 0.62, 0.66, 0.45)
-	# danger is lit red from below and reads from far: the boss, a champion, an enraged pack
+	# danger is lit red from below and reads from far: the boss, a champion, an enraged pack (the boss's gate in the
+	# kit's own light: ExpLand.boss_glow, a cold violet-white on Expedition 3; its alpha is the gate light's strength,
+	# 1 = the old red's, less for a pale light that would otherwise wash the gate out in milky fog)
+	var gk: float = _ld.boss_glow.a if boss else 1.0
 	if (boss or kind == "champ" or lk == "rage") and state != "gone" and state != "done" and state != "shut":
-		Backdrop.soft_glow(_map, p + Vector2(0, -lw * 0.12), lw * (1.0 if boss else 0.75), Color(1.0, 0.25, 0.2, (0.34 if boss else 0.2) * (0.75 + 0.25 * breathe) * mod.a))
+		Backdrop.soft_glow(_map, p + Vector2(0, -lw * 0.12), lw * (1.0 if boss else 0.75), Color(_ld.boss_glow if boss else ExpLand.BOSS_GLOW, (0.34 if boss else 0.2) * (0.75 + 0.25 * breathe) * mod.a * gk))
 	if state == "open":
-		Backdrop.soft_glow(_map, p, lw * 0.9, Color(col.lerp(Color(1.0, 0.9, 0.55), 0.5), 0.3 + 0.22 * breathe))
+		Backdrop.soft_glow(_map, p, lw * 0.9, Color(col.lerp(Color(1.0, 0.9, 0.55), 0.5), (0.3 + 0.22 * breathe) * gk))
 	_map.draw_set_transform(p + Vector2(0, lw * 0.08), 0.0, Vector2(1.0, 0.42))   # a soft shadow seats it on the clearing
 	_map.draw_circle(Vector2.ZERO, lw * 0.46, Color(0.05, 0.1, 0.08, 0.22 * mod.a))
 	if state == "open":   # a ring of light on the ground, breathing
