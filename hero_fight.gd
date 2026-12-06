@@ -279,9 +279,15 @@ const SETS := {
 		"extras": [
 			{"p": "tail", "at": Vector2(503, 770), "pv": Vector2(0.364, 0.973), "layer": "back", "kind": "trail", "amt": 0.5, "rot": PI},
 			{"p": "jetpack", "at": Vector2(502, 765), "pv": Vector2(0.487, 0.8), "layer": "back", "kind": "fixed"},
-			{"p": "coil_upper", "at": Vector2(501, 387), "pv": Vector2(0.742, 0.085), "layer": "back", "kind": "sway", "amt": 0.6},
-			{"p": "coil_lower", "at": Vector2(601, 439), "pv": Vector2(0.7, 0.091), "layer": "top", "kind": "sway", "amt": 0.6},
+			{"p": "coil_upper", "at": Vector2(501, 387), "pv": Vector2(0.742, 0.085), "layer": "back", "kind": "sway", "amt": 0.6, "lift": 1.18},
+			{"p": "coil_lower", "at": Vector2(601, 439), "pv": Vector2(0.7, 0.091), "layer": "top", "kind": "sway", "amt": 0.6, "lift": 1.18},
 		],
+		# READ AT FIGHT SIZE (Luna's dev479 review: a dark teal smudge on the dark sky, his painted lines too fine to
+		# carry at 60 px): a faint electric glow round him and a thin band of electric light hugging his outline
+		# (draw_aura / draw_edge), a brighter outline (rim_of); his coils take a little more light ("lift" above)
+		"aura": {"at": Vector2(540, 470), "r": 0.5, "col": Color(0.3, 0.86, 1.0), "a": 0.15,
+			"edge": Color(0.32, 0.86, 1.0), "edge_a": 0.22, "edge_d": 1.6},
+		"rim": Color(0.55, 0.98, 1.0, 0.85),
 	},
 	# Solstice: the star-moth spirit; big nebula wings beat slowly, no left arm (under her wing), the forked wand up in
 	# her raised right paw, two small thrusters under the harness.
@@ -632,7 +638,11 @@ static func _draw_extras(c: CanvasItem, s: State, kit: Dictionary, base: Transfo
 			m = base * Transform2D(rot, scl, 0.0, (ex.at as Vector2) - head_at)
 		else:
 			m = base * _local(ex.at, rot, scl)
-		_put(c, m, tex(PilotRig.fight_hero, String(ex.p)), ex.pv, col)
+		var pc := col
+		if ex.has("lift"):   # (a piece that takes more light than the rest of him: Arc's coils)
+			var lp := float(ex.lift)
+			pc = Color(col.r * lp, col.g * lp, col.b * lp, col.a)
+		_put(c, m, tex(PilotRig.fight_hero, String(ex.p)), ex.pv, pc)
 
 class State:
 	var t := 0.0
@@ -893,6 +903,58 @@ static func draw(c: CanvasItem, s: State, pos: Vector2, height: float, alpha: fl
 		_draw_extras(c, s, kit, h_m, "head", col, hm.at)
 		_put(c, h_m * Transform2D(0.0, Vector2(breath, breath), 0.0, Vector2.ZERO), tex(id, "helmet"), hm.pv, col)
 	c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+# A HERO'S OWN LIGHT (kit "aura"; only Arc has one), so a dark hero is found at a glance on the dark sky. Two parts,
+# both drawn as light (added) BEHIND the figure:
+#   draw_aura: a faint wide glow of his colour round his body (it says "here he is" from across the screen);
+#   draw_edge: his own silhouette in a pale electric colour, spread a couple of pixels all round, so only a thin
+#              band of light shows past his edges: it hugs HIS shape (coils, helmet, cannon), never a disc or a
+#              bubble, so it cannot read as a power-up or a bolt.
+# Both share a gentle irregular flicker (a living current); with "Remove animations" a steady light.
+#   {"at": whole-picture point, "r": radius x his drawn height, "col", "a", "edge", "edge_a", "edge_d": px at 60 px tall}
+static func aura_of() -> Dictionary:
+	return kit_for(PilotRig.fight_hero).get("aura", {})
+
+static func _aura_flicker(s: State) -> float:
+	var mo := UIKit.mo()
+	if mo != null and mo.reduced:
+		return 0.9
+	var crack := pow(maxf(sin(s.t * 2.3) * sin(s.t * 3.7 + 1.1), 0.0), 4.0)   # now and then a brighter crackle
+	return 0.84 + 0.07 * sin(s.t * 1.6) + 0.05 * sin(s.t * 11.0) + 0.3 * crack
+
+static func draw_aura(c: CanvasItem, s: State, pos: Vector2, height: float, alpha: float = 1.0) -> void:
+	var au := aura_of()
+	if au.is_empty():
+		return
+	var kit: Dictionary = kit_for(PilotRig.fight_hero)
+	_use(kit)
+	var at: Vector2 = _root(s, pos, height) * ((au.at as Vector2) - _org)
+	Backdrop.soft_glow(c, at, height * float(au.r), Color(au.col as Color, float(au.a) * _aura_flicker(s) * alpha))
+
+# the silhouette shader for draw_edge: his outline in one colour, added as light
+const EDGE_SHADER := "shader_type canvas_item;
+render_mode blend_add;
+uniform vec4 col : source_color;
+void fragment() { COLOR = vec4(col.rgb, texture(TEXTURE, UV).a * col.a * COLOR.a); }"
+static func edge_material() -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = Shader.new()
+	m.shader.code = EDGE_SHADER
+	return m
+
+# c must carry edge_material(): his figure eight times, nudged a little each way, in the edge colour
+static func draw_edge(c: CanvasItem, s: State, pos: Vector2, height: float, alpha: float = 1.0) -> void:
+	var au := aura_of()
+	if au.is_empty() or not (c.material is ShaderMaterial):
+		return
+	(c.material as ShaderMaterial).set_shader_parameter("col", Color(au.edge as Color, float(au.edge_a) * _aura_flicker(s) * alpha))
+	var d := maxf(1.0, float(au.get("edge_d", 2.0)) * height / 60.0)
+	for k in 8:
+		draw(c, s, pos + Vector2.from_angle(TAU * k / 8.0) * d, height, 1.0, Color(1, 1, 1))
+
+# the outline colour of the hero being drawn (PilotRigView's rim): his kit's "rim" (Arc: electric), else the shared one
+static func rim_of() -> Color:
+	return kit_for(PilotRig.fight_hero).get("rim", PilotRig.RIM)
 
 # the two jets, drawn as light over him: longer when he climbs, short when he backs up, flickering,
 # and trailing a little behind a sideways move

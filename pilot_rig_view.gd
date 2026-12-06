@@ -11,6 +11,9 @@ var pos := Vector2.ZERO
 var height := 60.0
 var alpha := 1.0
 var _rim: Node2D
+var _rim_col := PilotRig.RIM   # the outline colour its shader holds now
+var _edge: Node2D
+var _edge_on := false
 var _behind: Node2D
 var _front: Node2D
 var _shield: Node2D
@@ -56,6 +59,13 @@ void fragment() { COLOR = vec4(col.rgb, texture(TEXTURE, UV).a * col.a * COLOR.a
 	add_child(_shield)
 	_behind = _light_layer(_draw_behind)
 	_behind.show_behind_parent = true
+	# a hero's own edge light (HeroFight kit "aura": Arc only): his silhouette in a pale electric colour, added as light
+	# behind him and spread a couple of pixels, so a thin band hugs his outline
+	_edge = Node2D.new()
+	_edge.material = HeroFight.edge_material()
+	_edge.show_behind_parent = true
+	_edge.draw.connect(_draw_edge)
+	add_child(_edge)
 	_front = _light_layer(_draw_front)
 
 func _light_layer(fn: Callable) -> Node2D:
@@ -93,6 +103,12 @@ func update(delta: float, at: Vector2, aim: float, lean: float, hover: float, vy
 	_shield.queue_redraw()
 	_behind.queue_redraw()
 	_front.queue_redraw()
+	if _fight() and not HeroFight.aura_of().is_empty():
+		_edge.queue_redraw()
+		_edge_on = true
+	elif _edge_on:   # (the hero changed: the old edge goes)
+		_edge.queue_redraw()
+		_edge_on = false
 
 func _fight() -> bool:
 	return fight and HeroFight.ready()
@@ -187,6 +203,10 @@ func _draw() -> void:
 func _draw_rim() -> void:
 	if X.is_empty():
 		return
+	var rc: Color = HeroFight.rim_of() if _fight() else PilotRig.RIM   # (a hero's own outline colour: Arc's is electric)
+	if rc != _rim_col:
+		_rim_col = rc
+		(_rim.material as ShaderMaterial).set_shader_parameter("rim", rc)
 	var d := maxf(1.0, height * PilotRig.SIZE / 60.0)
 	for o in [Vector2(0, -d), Vector2(-d, 0), Vector2(d, 0), Vector2(0, d * 0.6)]:
 		_draw_figure(_rim, pos + o, Color(1, 1, 1))
@@ -204,10 +224,16 @@ func _draw_shield() -> void:
 		var o := Vector2.from_angle(TAU * k / 8.0) * d
 		_draw_figure(_shield, pos + o, Color(1, 1, 1))
 
+func _draw_edge() -> void:
+	if not X.is_empty() and _fight():
+		HeroFight.draw_edge(_edge, fstate, pos, height * PilotRig.SIZE, alpha)
+
 func _draw_behind() -> void:
 	if not X.is_empty():
 		var h := height * PilotRig.SIZE
 		Backdrop.soft_glow(_behind, pos + Vector2(0, -h * 0.1), h * 0.5, Color(PilotRig.BACKLIGHT, PilotRig.BACKLIGHT.a * alpha))
+		if _fight():   # a hero's own light behind him (HeroFight kit "aura": Arc only)
+			HeroFight.draw_aura(_behind, fstate, pos, h, alpha)
 		if not _fight() and not PilotRig.hero_mode():   # heroes carry their own flames in the frames
 			PilotRig.draw_light(_behind, rig, X, pos, h, PilotSprite.style, 0.0, alpha)
 

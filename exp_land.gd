@@ -90,6 +90,10 @@ const STOP_K := {"stop_signal": 0.78, "stop_elite": 1.06, "stop_champ": 1.12, "s
 const DARK_TINT := Color(0.5, 0.41, 0.4)          # Expedition 1: dark ...
 const DARK_EDGE := Color(0.86, 0.12, 0.06, 0.6)   # ... with red edges
 const CLEARING := Color(0.99, 0.95, 0.8)          # the soft clearing under every stop (her sunlit meadow)
+# THE GATE'S LIGHT: the halo the boss stop burns with from below (danger, read from far) and its own colour (its open
+# glow, a stand-in's disc). Expedition 1: the shared warm red; a kit may light its gate its own way (Expedition 3)
+const BOSS_GLOW := Color(1.0, 0.25, 0.2)
+const BOSS_COL := Color(1.0, 0.4, 0.45)           # (= Runs.KINDS["boss"].col)
 
 # THE KITS: one entry an expedition that lands. Keys (each optional: KIT_BASE fills the rest):
 #   keep_out   Array of Vector4(x, y, half width, half height) on her ground: where no stop or piece stands
@@ -98,12 +102,13 @@ const CLEARING := Color(0.99, 0.95, 0.8)          # the soft clearing under ever
 #   stop_k     {stop_<name>: size dial}
 #   dark / dark_edge       the elite accent (a dark trail's tint / its edge light)
 #   clearing   the soft light under every stop
+#   boss_glow / boss_col   the gate's light: its halo from below / its own colour (open glow, stand-in disc)
 #   pic / band / stop_band / row_y0 / gate   the ground's geometry, when her painting differs from Expedition 1's
 #   dir        its folder (default route/exp<n>/)
 const KIT_BASE := {
 	"pic": PIC, "band": BAND, "stop_band": STOP_BAND, "row_y0": ROW_Y0, "gate": GATE,
 	"keep_out": [], "fill": {}, "fill_max": FILL_MAX, "hedge_max": HEDGE_MAX, "stop_k": STOP_K,
-	"dark": DARK_TINT, "dark_edge": DARK_EDGE, "clearing": CLEARING,
+	"dark": DARK_TINT, "dark_edge": DARK_EDGE, "clearing": CLEARING, "boss_glow": BOSS_GLOW, "boss_col": BOSS_COL,
 }
 const KITS := {
 	1: {   # "Quiet Threshold": the meadow, streams and ruins, the stone gate (art_src/exp1_kit)
@@ -171,6 +176,9 @@ const KITS := {
 		"dark": Color(0.26, 0.24, 0.34),   # a dusk-dark band, darker than her floor ...
 		"dark_edge": Color(0.8, 0.8, 1.0, 0.95),   # ... with violet-white seams: brighter and colder than her violet rim seam
 		"clearing": Color(0.58, 0.56, 0.66),   # a soft pale-ash patch under each stop
+		# her gate burns COLD: violet-white, lit like her meridian seam (Luna's dev479 review: the warm red halo was the
+		# only warm thing on a cold world). Champions and enraged packs keep the shared red: that is the danger language
+		"boss_glow": Color(0.82, 0.78, 1.0), "boss_col": Color(0.82, 0.78, 1.0),
 	},
 }
 static var test_kits := {}   # (checks only: extra kits by expedition number, as if they were in KITS)
@@ -214,6 +222,8 @@ var stop_k: Dictionary = STOP_K
 var dark_tint := DARK_TINT
 var dark_edge := DARK_EDGE
 var clearing := CLEARING
+var boss_glow := BOSS_GLOW
+var boss_col := BOSS_COL
 var tex := {}            # landmark name -> Texture2D (only the painted ones)
 var ground: Texture2D
 var trail: Texture2D     # her trail strip (neutral and light: the page tints it)
@@ -255,6 +265,8 @@ func use_kit(n: int) -> void:
 	dark_tint = k.dark
 	dark_edge = k.dark_edge
 	clearing = k.clearing
+	boss_glow = k.boss_glow
+	boss_col = k.boss_col
 	ground = load(dir + "ground.png")
 	trail = load(dir + "trail.png")
 	for nm in ["drop", "nest", "elite", "salvage", "trader", "camp", "mystery", "boss"]:
