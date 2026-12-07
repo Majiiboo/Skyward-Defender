@@ -1036,14 +1036,14 @@ func _profile_popup() -> void:
 	var bug: Texture2D = load("res://enemies/scout.png")
 	var rows: Array = []
 	if Promotion.rank(sv) > 0:   # THE RANK WON, as its badge (Ranks, SETTLED-2026-12-07.md Modes 4)
-		rows.append([Promotion.insignia(Promotion.rank(sv) - 1), "Rank", Promotion.rank_name(sv)])
+		rows.append([Promotion.insignia(Promotion.rank(sv) - 1), "Rank", "%d / %d" % [Promotion.rank(sv), Promotion.RANKS.size()]])   # (the name is the title: it was said three times, review)
 	_side_popup("%s  ·  Level %d" % [Promotion.rank_name(sv), level], "",
 		[["Change picture", _next_profile_pic],
 		["Trophies", func():
 			get_tree().root.set_meta("quests_tab", 2)
 			_on_nav_tap("NavQuests", NAV_PATHS["NavQuests"])]],
 		{"pic": _hero_face(), "pic_px": 84, "pic_col": UIKit.CYAN,
-		"sub": "Rank %d of %d  ·  %s" % [Promotion.rank(sv), Promotion.RANKS.size(), Promotion.bonus_text(Promotion.rank(sv))],
+		"sub": Promotion.bonus_text(Promotion.rank(sv)) if Promotion.rank(sv) > 0 else "Rank 0 of %d" % Promotion.RANKS.size(),
 		"bar": [float(xp_in), float(xp_top), "%s / %s XP to level %d" % [UIKit.num(xp_in), UIKit.num(xp_top), level + 1]],
 		"rows": rows + [
 			[UIKit.ic("ic_trial"), "Highest stage", "%d / %d" % [clampi(int(sv.get("stage_unlocked", 1)) - 1, 0, StageData.MAX_STAGE), StageData.MAX_STAGE]],

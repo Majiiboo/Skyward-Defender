@@ -5722,7 +5722,7 @@ func _fill_pause() -> void:
 	resume.custom_minimum_size = Vector2(0, 46)
 	resume.pressed.connect(_toggle_pause)
 	v.add_child(resume)
-	var quit_b := UIKit.ghost_button("Home", 14)
+	var quit_b := UIKit.ghost_button(_leave_word(), 14)
 	quit_b.custom_minimum_size = Vector2(0, 44)
 	quit_b.pressed.connect(_confirm_leave)   # asks first (Rudy, dev209)
 	v.add_child(quit_b)
@@ -7346,7 +7346,7 @@ func _show_end(won: bool) -> void:
 			_start_stage()
 			_undim(1.0, 0.3))
 	brow.add_child(again)
-	var home := UIKit.ghost_button("Home", 14) if has_next or not won else UIKit.gold_button("Home", 16)
+	var home := UIKit.ghost_button(_leave_word(), 14) if has_next or not won else UIKit.gold_button(_leave_word(), 16)
 	home.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	home.custom_minimum_size = Vector2(0, 44)
 	home.pressed.connect(_leave_fight)   # (a mode fight goes back to its own page: ModePage, 2026-12-07)
@@ -7358,10 +7358,21 @@ func _show_end(won: bool) -> void:
 # (mode_page.gd: Today's Mission, Horde, Boss Rush, the Weekly Event, Ranks, Element Trials; SETTLED-2026-12-07.md),
 # everything else to Home as before
 # (by its scene path and the root meta "mode_page", not the ModePage class: battle.gd must not pull the menu scripts in)
+func _leave_page() -> String:   # the mode page this fight goes back to ("" = Home)
+	if run_mode or _preview:
+		return ""
+	return "horde" if horde else ("bossrush" if boss_rush else ("mission" if daily else ("event" if event_run else ("ranks" if promo >= 0 else ("trials" if not etrial.is_empty() else "")))))
+
+# the button's word: "Back" when it goes to the mode's page (review 2026-12-07: "Home" took him to the mode page)
+func _leave_word() -> String:
+	return "Home" if _leave_page() == "" else "Back"
+
 func _leave_fight() -> void:
-	var back := "horde" if horde else ("bossrush" if boss_rush else ("mission" if daily else ("event" if event_run else ("ranks" if promo >= 0 else ("trials" if not etrial.is_empty() else "")))))
-	if back != "" and not run_mode and not _preview:
+	var back := _leave_page()
+	if back != "":
 		get_tree().root.set_meta("mode_page", back)
+		if back == "trials":   # (back on the element just fought, not the one of the hero on duty again)
+			get_tree().root.set_meta("mode_page_el", String(etrial.get("el", "")))
 		UIKit.go(self, "res://mode_page.tscn")
 	else:
 		UIKit.go(self, "res://hub.tscn")

@@ -12,7 +12,7 @@ extends RefCounted
 # RANKS (2026-12-07, SETTLED-2026-12-07.md Modes 4): "Promotion" is called Ranks everywhere, rank 2 is "Ensign" (it was
 # "Pilot", the word the old pilot-level gate used too). A rank opens when its "stage" is CLEARED (open_stage; the late
 # ones, all stage 60, also wait for the rank before them, as the ladder always did); no pilot level any more. Each rank
-# has an insignia slot icons/rank_<id>.png (Luna; insignia() falls back to ic_rank tinted by insignia_tint()).
+# has an insignia slot icons/rank_<id>.png (Luna; insignia() falls back to ic_rank, its own gold).
 const RANKS := [
 	{"id": "cadet",       "name": "Cadet",       "level": 10, "stage": 15, "hp": 1.3,  "count": 1.3},
 	{"id": "ensign",      "name": "Ensign",      "level": 20, "stage": 30, "hp": 1.45, "count": 1.3},
@@ -90,7 +90,7 @@ static func rank_open(save: Dictionary, i: int) -> bool:
 static func unlocked(save: Dictionary) -> bool:
 	return rank_open(save, next(save))
 
-# THE INSIGNIA of rank `i` (Luna's icons/rank_<id>.png; until she paints them, the rank chevron tinted by the rank)
+# THE INSIGNIA of rank `i` (Luna's icons/rank_<id>.png; until she paints them, the gold rank chevron)
 static func insignia(i: int) -> Texture2D:
 	var p := "res://icons/rank_%s.png" % String(RANKS[clampi(i, 0, RANKS.size() - 1)].id)
 	return load(p) if ResourceLoader.exists(p) else UIKit.ic("ic_rank")
@@ -98,13 +98,11 @@ static func insignia(i: int) -> Texture2D:
 static func insignia_painted(i: int) -> bool:
 	return ResourceLoader.exists("res://icons/rank_%s.png" % String(RANKS[clampi(i, 0, RANKS.size() - 1)].id))
 
-# the stand-in's tint: silver, then cyan, gold, and purple at the top (rising grandeur); white once Luna's are in
-static func insignia_tint(i: int) -> Color:
-	if insignia_painted(i):
-		return Color.WHITE
-	var cols: Array[Color] = [Color(0.8, 0.86, 0.95), Color(0.8, 0.86, 0.95), Color(0.45, 0.9, 1.0), Color(0.45, 0.9, 1.0), Color(1.0, 0.8, 0.3),
-		Color(1.0, 0.8, 0.3), Color(1.0, 0.62, 0.3), Color(1.0, 0.62, 0.3), Color(0.8, 0.55, 1.0), Color(1.0, 0.5, 0.85)]
-	return cols[clampi(i, 0, cols.size() - 1)]
+# the stand-in's tint (none: see below); Luna's insignia are shown as painted
+# (review 2026-12-07: the stand-in chevron is painted GOLD, so a tint over it turned muddy: a green Ace, brown
+# Meteor to Singularity. It stays its own gold until Luna's ten insignia bring the rising grandeur; `i` kept for them.)
+static func insignia_tint(_i: int) -> Color:
+	return Color.WHITE
 
 # damage and fortress multiplier for `ranks` ranks won
 static func bonus(ranks: int) -> float:

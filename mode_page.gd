@@ -74,6 +74,9 @@ func _ready() -> void:
 	if root.has_meta("mode_page"):
 		mode = String(root.get_meta("mode_page"))
 		root.remove_meta("mode_page")
+	if root.has_meta("mode_page_el"):   # back from an element trial: that element (battle.gd _leave_fight)
+		_el = String(root.get_meta("mode_page_el"))
+		root.remove_meta("mode_page_el")
 	if not IDS.has(mode):
 		mode = "mission"
 	var sv := Progress.read()
@@ -85,7 +88,11 @@ func _ready() -> void:
 		call_deferred("_hello")
 
 func _hello() -> void:
-	Hints.show(self, [String(HINT[mode])])
+	# (above the foot: the card used to sit right over the gold PLAY, review 2026-12-07)
+	var lift := 0.0
+	if _foot != null and is_instance_valid(_foot):
+		lift = _foot.get_combined_minimum_size().y + 12.0
+	Hints.show(self, [String(HINT[mode])], lift)
 
 func _back() -> void:
 	UIKit.to_tab(self, "NavModes")
@@ -553,8 +560,7 @@ func _trials() -> void:
 		_main("Ladder complete", Callable(), false)
 		return
 	v.add_child(_twists(Array(Promotion.ETRIAL_MODS[steps])))
-	if heroes.is_empty():
-		v.add_child(UIKit.label(Promotion.etrial_why_not(_save, _el), 14, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
+	if heroes.is_empty():   # (the foot button says why: "Needs an Electric hero"; it was said twice)
 		_main(Promotion.etrial_why_not(_save, _el), Callable(), false)
 		return
 	v.add_child(UIKit.label("Who flies", 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
@@ -668,7 +674,7 @@ func _hero_pick(hid: String, on: bool, col: Color) -> Button:
 
 # ------------------------------------------------------------------ RANKS
 # The ten ranks as a climb (the top rank at the top): each its insignia (Luna's icons/rank_<id>.png; the chevron
-# tinted until then), won ones lit, the next one big; "+6% attack · +6% base" under EVERY rank (no hidden stats);
+# the gold chevron until then), won ones lit, the next one big; "+6% attack · +6% base" under EVERY rank (no hidden stats);
 # the next one's twists as icons (tap for one line). One CHALLENGE at the foot. Ranks open by campaign stage.
 func _ranks() -> void:
 	var r := Promotion.rank(_save)

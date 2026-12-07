@@ -92,7 +92,7 @@ Expedition (notes 4 and 5) and the Campaign map (notes 6 to 10) were other build
 - **Gated by campaign stage:** a rank opens once its stage is cleared (Cadet 15, Ensign 30, Ace 40, Comet 55, the rest 60), and always after the rank before it. There is no pilot-level chip any more.
 - **Rank badge:**
   - On Home, a small badge sits on the bottom-left of the profile icon (the level number stays bottom-right).
-  - In the profile sheet, a new first row "Rank · Ensign" shows the badge.
+  - In the profile sheet, a new first row "Rank · 2 / 10" shows the badge (review: the name is already the title).
 - The bonus line now reads "+12% attack · +12% base" everywhere, so it matches what is printed under each rank.
 
 ### 6. Element Trials
@@ -120,7 +120,7 @@ Expedition (notes 4 and 5) and the Campaign map (notes 6 to 10) were other build
   | elite | ic_elite |
 
 - `icons/mode_<id>_scene.png` for mission, trials, horde, ranks, event and bossrush: the page headers. Stand-in: the tile picture large on a lit card.
-- `icons/rank_<id>.png` for cadet, ensign, ace, comet, meteor, nova, pulsar, quasar, supernova and singularity: the 10 insignia. Stand-in: the rank chevron (ic_rank), tinted silver, then cyan, gold, orange, purple and pink as the ranks rise.
+- `icons/rank_<id>.png` for cadet, ensign, ace, comet, meteor, nova, pulsar, quasar, supernova and singularity: the 10 insignia. Stand-in: the rank chevron (ic_rank), in its own gold for every rank (a tint over the gold picture turned muddy; review).
 
 ## Checked
 - `tools/dev/smoke.gd`: **SMOKE OK**. There is a new block "MODES OVERHAUL", and these existing checks were updated for the change:
@@ -157,3 +157,26 @@ Expedition (notes 4 and 5) and the Campaign map (notes 6 to 10) were other build
 ## Small taste questions for Rudy
 - A chest picture's gold number is how many things are inside. Is that clear, or should a chest show no number?
 - Today's Mission shows "Today's prize" (all three steps together) and a picture on each step. Keep both, or only the steps?
+
+## Review (7 Dec 2026, a second pair of eyes before the merge)
+
+### What I checked
+- Read the whole diff (modes.gd, mode_page.gd, rewards.gd token, unlocks.gd, promotion.gd, events.gd, bossrush.gd, battle.gd, hub.gd, app_guard.gd) against SETTLED-2026-12-07.md Modes 1-6 and Rudy's notes 1-3 and 11-16. Every point of this area is there.
+- Old saves, by hand: a save from before the "kept" list at stage 27 (it keeps Trials, Expedition, Horde, Ranks, Event, Boss Rush and Elite); a settled save at stage 13 (only Mission and Trials); a stage-46 save. Events.open and BossRush.open ask Unlocks.kept, and Home settles every save on opening, so no mode a player had goes away.
+- Back paths: the page's Back and the phone's Back (AppGuard closes a sheet first, then phone_back) go to the Modes tab; the end card and the pause menu go to the mode's page; an Expedition fight and the Try window still go Home.
+- Pictures (480x960, captures_review/rv_modes/): the Modes page (stage 46 top and scrolled, the old stage-27 save, stage 13), all six mode pages, Element Trials with no hero of the element, Home with the rank badge, the profile sheet.
+
+### What I fixed
+- **The one-line hello sat right over the gold button** on Today's Mission, the Weekly Event and Boss Rush (you had to tap OK before you could play). Hints.show takes a `lift` now and a mode's page raises the card above its foot.
+- **"Home" on the end card and in the pause menu took you to the mode's page**, not Home. The button now says "Back" when it goes to the mode's page, "Home" everywhere else (battle.gd _leave_page / _leave_word).
+- **After an Element Trial** the page came back on the on-duty hero's element, not the one just fought. It comes back on the element you fought now (root meta "mode_page_el").
+- **The rank stand-ins were muddy**: the gold chevron tinted cyan, orange and pink came out green and brown. It stays its own gold until Luna's ten insignia (won ones lit, the rest dark).
+- **Profile sheet said the rank three times** (title, line, row). The row now reads "Rank 2 / 10" with the badge, the line under the title is the bonus only.
+- **Element Trials with no hero of that element** said "Needs an Ice hero" twice (in the card and on the button); now once, on the button.
+
+### Still open
+- Nothing on a phone (touch, scrolling, the phone's Back on a mode page).
+- The end card's "Back" and the pause menu's "Back" were checked in code only.
+- The Ranks page opens scrolled to the next rank, so on an early rank the page's own header and name are scrolled away (as designed: "the next one big and scrolled into view"). Rudy may prefer it to open at the top.
+- Balance of the new schedule (Cadet first met at 25, Boss Rush at 35 with stage-21 bugs) and economy_check on the new schedule: not run.
+- Luna has not reviewed the build.

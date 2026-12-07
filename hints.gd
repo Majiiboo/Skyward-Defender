@@ -70,7 +70,8 @@ static func next(save: Dictionary, ids: Array) -> String:
 	return ""
 
 # show the first unseen hint of `ids` on this page; returns the id shown ("" = none)
-static func show(host: Control, ids: Array) -> String:
+# `lift`: px to raise the card by, so it sits above a page's own foot button (a mode's page: its gold PLAY)
+static func show(host: Control, ids: Array, lift: float = 0.0) -> String:
 	if host == null or not is_instance_valid(host) or not host.is_inside_tree():
 		return ""
 	if host.has_meta("hint_card") and is_instance_valid(host.get_meta("hint_card")):
@@ -84,6 +85,8 @@ static func show(host: Control, ids: Array) -> String:
 	mark(d, id)
 	Progress.write(d)
 	var card := Commander.card(String(HINTS[id].title), String(HINTS[id].text), "calm", HOLD)   # the commander says it (commander.gd)
+	card.offset_top -= lift   # (before it enters the tree: its slide-in reads where it stands then)
+	card.offset_bottom -= lift
 	host.add_child(card)
 	host.set_meta("hint_card", card)
 	# a sheet or pop-up opened over the page (a new child of the page) sends the hint away, so the
