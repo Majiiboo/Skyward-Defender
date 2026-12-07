@@ -318,6 +318,17 @@ const SUPPORT_LINE := {
 	"medic":     "Slowly heals your hero.",
 }
 
+# THE ROLE NAME (SETTLED-2026-12-07.md, DRONE TAB): body + weapon earn a short name on the Drone tab's stage
+# ("Artillery", "Guardian"). DISPLAY ONLY: no effect on play. A pair named here wins; else the weapon's word.
+const ROLE_POD := {"blaster": "Gunner", "beam": "Sniper", "missile": "Artillery", "repair": "Mender", "magnet": "Salvager"}
+const ROLE_PAIR := {
+	"scout+blaster": "Skirmisher", "striker+beam": "Marksman", "warden+blaster": "Sentinel", "warden+repair": "Guardian",
+	"spark+blaster": "Stormcaller", "spark+beam": "Arc Lancer", "wisp+blaster": "Ghost", "wisp+beam": "Phantom",
+	"bat+blaster": "Hunter", "bat+beam": "Assassin",
+}
+static func role(body: String, pod: String) -> String:
+	return String(ROLE_PAIR.get(body + "+" + pod, ROLE_POD.get(pod, "Drone")))
+
 # the drone's numbers with a given body, weapon and level, as the page shows them (the fight
 # multiplies the damage by its shot base, shot_base, on top). A support pod has no damage and no rate.
 # `lvl` is used as given: the fight, the page and the Stats sheet all read the saved level for now (eff_level, below the

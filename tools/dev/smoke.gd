@@ -176,6 +176,7 @@ func _initialize() -> void:
 	# ---- end PHONE NOTES 5 DEC HOME ----
 	await _check_exp1_trails()   # EXPEDITION 1 TRAILS (REVIEW-exp1-trails.md): trails follow the real links, filler off them
 	await _check_landed_kits()   # ANY EXPEDITION LANDS (REVIEW-landed-any-expedition.md): a kit per expedition, Expedition 1 unchanged
+	await _check_drone_tab()   # DRONE TAB (SETTLED-2026-12-07.md, REVIEW-drone.md): one screen, sockets + live drawer, the strip
 	# ---- PHONE NOTES 5 DEC HOME, FIXED AFTER REVIEW: the Modes dot rule, the counters never run backwards ----
 	await _check_pn5_home_fx()
 	# ---- end PHONE NOTES 5 DEC HOME FIXES ----
@@ -8017,6 +8018,116 @@ func _check_stellar() -> void:
 	var stsrc := FileAccess.get_file_as_string("res://store.gd")
 	_expect(stsrc.contains("\"Beacons  ·  %d  →\" % held") and not stsrc.contains("\"Recruit Beacons  ·  %d"), "stellar: the Store link says Beacons (its count holds Stellar ones too)")
 	DevTools.on = dev0
+
+# ---- DRONE TAB (SETTLED-2026-12-07.md "DRONE TAB", REVIEW-drone.md): one screen; CHASSIS / WEAPON / WINGMAN sockets
+# with a drawer that previews a pick live and keeps it on USE; the progression strip; the hero page's LEVEL UP; the
+# practice show off under battery saver; old saves still open ----
+func _drone_texts(dt: Node) -> Array:
+	var out: Array = []
+	for l in dt.find_children("*", "Label", true, false):
+		out.append((l as Label).text)
+	return out
+
+func _check_drone_tab() -> void:
+	var keep := Progress.read()
+	var s := {"hints_on": false, "stage_unlocked": 30, "selected_stage": 25, "coins": 50000, "crystals": 0, "pilot_xp": Turrets.xp_for_level(20),
+		"hero": {"selected": "rook", "owned": ["rook"], "levels": {"rook": 3}, "tiers": {"rook": 1}},
+		"base": {"slots": ["shield_gen", "", "", ""], "levels": {"shield_gen": 1}},
+		"drone": {"body": "striker", "pod": "missile", "level": 3, "stars": {"striker": 2}}}
+	Progress.write(s)
+	var gp: Control = load("res://gear.tscn").instantiate()
+	root.add_child(gp)
+	await process_frame
+	await process_frame
+	gp.call("_refresh_drone")
+	await process_frame
+	var dt = gp.get("_drone_tab")   # (untyped: smoke.gd is compiled before the autoloads the tab uses)
+	_expect(dt != null, "drone tab: built")
+	if dt == null:
+		gp.queue_free()
+		Progress.write(keep)
+		return
+	# 1. no sub-tabs; three sockets; no Hangar = the dim wingman card; the role over the stage
+	var tx := _drone_texts(dt)
+	_expect(not tx.has("Bodies") and not tx.has("Weapons") and not tx.has("Support"), "drone tab: the Bodies / Weapons / Support sub-tabs are gone")
+	_expect(tx.has("CHASSIS") and tx.has("WEAPON") and tx.has("WINGMAN"), "drone tab: three sockets, CHASSIS / WEAPON / WINGMAN")
+	_expect(tx.has("Hangar on your base") and not tx.has("Pick a wingman"), "drone tab: no Hangar, the wingman socket says where one comes from")
+	_expect(DroneData.role("striker", "missile") == "Artillery" and DroneData.role("warden", "repair") == "Guardian" and DroneData.role("scout", "magnet") == "Salvager", "drone tab: role names from body + weapon")
+	_expect(tx.has("ARTILLERY"), "drone tab: the stage names its role")
+	# 2. the strip's Next line and the hero page's LEVEL UP (price inside the gold button)
+	var nx := dt.find_child("Next", true, false) as Label
+	_expect(nx != null and nx.text.begins_with("Next: Lv.5"), "drone tab: Next names the Lv.5 milestone (%s)" % (nx.text if nx != null else "none"))
+	var up := dt.find_child("LevelUp", true, false) as Button
+	_expect(up != null and up.get_node_or_null("LevelCost") != null, "drone tab: LEVEL UP is the hero page's button, its price inside")
+	# 3. the drawer: a pick previews live, the save keeps its weapon; closing drops the preview
+	dt._open_drawer(1)
+	_expect(dt.find_child("Drawer", true, false) != null and dt._slot == 1, "drone tab: a socket raises its drawer")
+	dt._preview("pod", "beam")
+	_expect(dt._shown_pod() == "beam" and String(DroneData.read(Progress.read()).pod) == "missile", "drone tab: a pick previews live, the save keeps its weapon")
+	var cmp: Node = dt.find_child("Compare", true, false)
+	_expect(cmp != null and cmp.get_child_count() >= 2, "drone tab: the drawer compares the numbers")
+	dt._close_drawer(false)
+	_expect(dt._shown_pod() == "missile" and dt._slot == -1, "drone tab: closing the drawer drops the preview")
+	# 3b. (review) the phone's Back closes the drawer first, not the Heroes page
+	dt._open_drawer(1)
+	var guard: GDScript = load("res://app_guard.gd")
+	_expect(guard.close_top_sheet(gp) and dt._slot == -1 and not is_instance_valid(dt._drawer), "drone tab: the phone's Back closes the drawer first")
+	await process_frame
+	_expect(gp.find_child("DroneDrawerBack", false, false) == null, "drone tab: no Back marker left once the drawer is down")
+	# 4. USE keeps it
+	dt._open_drawer(1)
+	dt._preview("pod", "beam")
+	var use := dt.find_child("Use", true, false) as Button
+	_expect(use != null, "drone tab: USE on a pick")
+	if use != null:
+		use.pressed.emit()
+	_expect(String(DroneData.read(Progress.read()).pod) == "beam" and dt._slot == -1, "drone tab: USE keeps the pick in the save and closes the drawer")
+	# 5. the body drawer: owned first, the ones for sale after
+	dt._open_drawer(0)
+	var names: Array = []
+	for c in dt.find_children("Part_*", "", true, false):
+		names.append(String(c.name))
+	_expect(names.has("Part_spark") and names.find("Part_scout") < names.find("Part_spark") and names.find("Part_striker") < names.find("Part_spark"), "drone tab: owned bodies before the ones for sale (%s)" % str(names))
+	dt._close_drawer(false)
+	# 6. a Hangar and no wingman: "Pick a wingman"
+	var d := Progress.read()
+	d["base"] = {"slots": ["shield_gen", "hangar", "", ""], "levels": {"shield_gen": 1, "hangar": 1}}
+	gp._write_data(d)
+	dt.refresh()
+	_expect(_drone_texts(dt).has("Pick a wingman"), "drone tab: a Hangar and no wingman, the socket asks for one")
+	# 7. one screen: the page is as tall as the view (never shorter than what it holds)
+	var pg := dt.find_child("DronePage", true, false) as Control
+	_expect(pg != null and pg.custom_minimum_size.y >= 560.0 and pg.custom_minimum_size.y >= dt._col.get_combined_minimum_size().y, "drone tab: the page fills the view")
+	# 8. the show fires at the practice targets, and never under battery saver
+	dt._dims = dt._drone_dims("striker", dt._geo())
+	dt._clock = float(dt.DEMO_EVERY)
+	dt._step(0.01)
+	_expect(not dt._shots.is_empty() or not dt._fx.is_empty(), "drone tab: the show fires")
+	var pm := Perf.mode
+	Perf.mode = "saver"
+	_expect(not dt._demo_on(), "drone tab: no show under battery saver")
+	Perf.mode = pm
+	# (review) "Remove animations": no loop runs, so the level-up ring and the snap must not start (they stayed on screen)
+	var mo: Node = root.get_node_or_null("Motion")
+	if mo != null:
+		var red0: bool = bool(mo.get("reduced"))
+		mo.set("reduced", true)
+		dt._flourish = 0.0
+		dt._spark_t = 0.0
+		dt._flourish_up(4)
+		_expect(is_zero_approx(float(dt._flourish)) and is_zero_approx(float(dt._spark_t)), "drone tab: no level-up ring left standing under Remove animations")
+		mo.set("reduced", red0)
+	# 9. an old save (a Lv.6 drone with no stars saved): the page opens on ASCEND, the level is kept
+	d = Progress.read()
+	d["drone"] = {"body": "striker", "pod": "beam", "level": 6}
+	gp._write_data(d)
+	gp.set("drone", DroneData.read(d))
+	dt.refresh(true)
+	_expect(dt.find_child("Ascend", true, false) != null and int(DroneData.read(Progress.read()).level) == 6, "drone tab: an old Lv.6 drone opens on ASCEND, its level kept")
+	var nx2 := dt.find_child("Next", true, false) as Label
+	_expect(nx2 != null and not nx2.text.contains("cap Lv.4"), "drone tab: an old save over its cap is not told 'cap Lv.4' under Lv.6 (%s)" % (nx2.text if nx2 != null else "none"))
+	gp.queue_free()
+	Progress.write(keep)
 
 # THE PLATFORM'S TWO DOORS (beacon_page.gd, the Stellar Beacon): the switch, the foot of each door, the tags inside the
 # Recruit door, the odds sheet's Stellar tab, a Stellar open, Belgium, and Sources' door
