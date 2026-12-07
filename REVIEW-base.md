@@ -74,3 +74,39 @@ Built on branch worktree-wf_e2bae3de-e33-3. Not pushed. Numbers, prices and rule
 - res://base/bld_<id>_t1.png, _t2.png, _t3.png, 192x192 each, for the nine buildings (shield_gen, repair_bay,
   armory, medbay, plating, hangar, reactor, radar, refinery). They are cut from art_src/base2/b_<id>_t<n>.webp
   (a whole repaint) or b_<id>_t<n>_over.webp (pieces only, same canvas) by tools/cut_base2.gd CUT_ONLY=tiers.
+
+## Review (7 Dec, a second pair of eyes; branch review-base3)
+Checked against SETTLED-2026-12-07.md (the page grammar, its addendum and the base section), the code, and fresh
+pictures (captures_review/rv_base/ in the review worktree, 480x800 / 960 / 1100, a save with all four pods open at
+Lv.4 / 9 / 10 / 3, also an empty pod and Battery saver).
+
+What holds: every settled point of the base section is in (the bigger deck on a pool of light, the picked pod lifted
+with the others dimmed, three looks per building with the fall-back to today's picture, the four-row card with one big
+line, the Next strip naming the evolution, one gold LEVEL UP, sets and pulse in Details). The fight draws the base
+exactly as before (size 1; only the building's picture now follows its level). Old saves see no change until Luna's
+pictures arrive. Battery saver shows a still, complete deck with no sparks. Nothing of Luna's is redrawn: the new
+pieces are light only (pool, rings, sparks). The page scrolls on a short phone; the swap and i buttons are 44 px.
+
+Fixed in the review:
+1. **A Lv.5 reached from inside Details was a dead screen.** Its new full-screen moment opened UNDER the Details
+   sheet (the sheet stands at z 30), so it could not be seen, while its invisible layer took every tap. The moment
+   now stands over the sheet (base_tab.gd _over_sheet). Seen before and after; smoke checks it.
+2. **The old-to-new swap played the "upgrade" sound a second time.** It now plays "evolve" when the new look lands
+   (only heard once Luna's looks exist).
+3. **The picked pod's frame is now cool light** (the grammar addendum: SELECTED = a lit frame in cool light; warm
+   reads as "in use"). Its own colour stays in the pool under it, as the base section asked. Before, the Reactor's
+   picked frame was gold, like an equipped or final-form thing.
+4. tools/dev/capture.gd header: CAP_PAGE is 0 Hero, 1 Base, 2 Drone, 3 Forge. New capture hook
+   `_dbg_base|sheetlevel|<id>` (Details open, then its LEVEL UP).
+
+Left as they are (taste, for Rudy):
+- The Next strip's outline breathes. The state language says "next = pulsing outline"; the addendum says idle motion
+  lives on the star only. It is an ambient loop (it stops 8 s after the last touch and in Battery saver), so it is
+  quiet, but it is the one idle thing off the star.
+- The LEVEL UP button shows the price only; the have -> get sits on the big line right above it.
+- The Loadout still carries the Core Pulse row and the Research Lab row under the card (from the 5 Dec decisions).
+- Details still shows the level as dots; the card shows a bar.
+- Later looks are cut on one shared square and share the building's old BLD_FIT number. Once Luna's first set is
+  cut, look at that building at Lv.4 / 5 / 10 on the deck to see that it does not jump in size.
+
+Checks: SMOKE OK. Not run: the long modes check. Not seen on a phone, not heard.

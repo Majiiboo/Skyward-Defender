@@ -12379,6 +12379,22 @@ func _check_base_tab_7dec() -> void:
 	bt.call("_level_up", "shield_gen")
 	await process_frame
 	_expect(Base.level(Base.read(Progress.read()), "shield_gen") == 6 and gp.find_child("Moment", false, false) == null, "base 7 dec: an ordinary level has no moment (sparks on its pod only)")
+	# (review 7 Dec) a Lv.5 reached from inside Details: its moment stands OVER the sheet (it opened under it, unseen,
+	# while its full-screen layer took every tap)
+	gp.call("_dbg_base", "lv", "0,4")
+	await process_frame
+	bt.call("building_sheet", "shield_gen")
+	await process_frame
+	var sh2: Node = bt.get("_sheet")
+	bt.call("_level_up", "shield_gen", true)
+	await process_frame
+	var m2 := gp.find_child("Moment", false, false) as Control
+	_expect(m2 != null and is_instance_valid(sh2) and m2.z_index > (sh2 as CanvasItem).z_index, "base 7 dec: a tier-up from inside Details shows its moment above the sheet")
+	if m2 != null:
+		m2.free()
+	if is_instance_valid(sh2):
+		sh2.queue_free()
+	await process_frame
 	gp.queue_free()
 	await process_frame
 	BaseTab.sub = 0

@@ -1111,6 +1111,7 @@ func _burst_pod(at: int, big: bool) -> void:
 func evolved(id: String, old_tex: Texture2D = null) -> Control:
 	var new_tex := Base.pic(id, Base.EVO_LEVEL)
 	var layer := Moment.show(host, {"title": "EVOLVED", "text": "%s\n%s" % [Base.evo_name(id), String(Base.EVO_SHORT[id])], "tex": new_tex, "col": Base.BUILDINGS[id].col, "chip": String(Base.BUILDINGS[id].name)})
+	_over_sheet(layer)
 	_old_to_new(layer, old_tex, new_tex, Base.BUILDINGS[id].col)
 	return layer
 
@@ -1118,8 +1119,15 @@ func _tier_moment(id: String, lv: int, old_tex: Texture2D) -> Control:
 	var new_tex := Base.pic(id, lv)
 	var looks: bool = old_tex != null and old_tex != new_tex
 	var layer := Moment.show(host, {"title": "UPGRADED" if looks else "NEW PERK", "text": String(Base.PERK_SHORT[id]), "tex": new_tex, "col": Base.BUILDINGS[id].col, "chip": String(Base.BUILDINGS[id].name)})
+	_over_sheet(layer)
 	_old_to_new(layer, old_tex, new_tex, Base.BUILDINGS[id].col)
 	return layer
+
+# a tier-up moment stands over an open Details sheet (z 30, _open_sheet): a Lv.5 reached from inside Details opened
+# its moment UNDER the sheet, unseen, while its full-screen layer took every tap (review 7 Dec)
+func _over_sheet(layer: Control) -> void:
+	if layer != null:
+		layer.z_index = 40
 
 # OLD -> NEW inside a Moment: the old look sits over the new one, flashes white, swells and fades while the new one
 # comes in, and a ring of light runs out. Motion and light only: both pictures are Luna's. Nothing under battery
@@ -1161,7 +1169,7 @@ func _old_to_new(layer: Control, old_tex: Texture2D, new_tex: Texture2D, col: Co
 	layer.get_tree().create_timer(0.6 + UIKit.MotionT.SHORT).timeout.connect(func():
 		if not is_instance_valid(old) or not is_instance_valid(pic) or not is_instance_valid(ring):
 			return
-		Sfx.play("upgrade")
+		Sfx.play("evolve")   # the new look lands (not "upgrade" again: the level itself already played it)
 		UIKit.mo().timed(old, "modulate", Color(2.4, 2.4, 2.4, 0.0), UIKit.MotionT.LONG, UIKit.MotionT.STANDARD)
 		UIKit.mo().timed(old, "scale", Vector2(1.35, 1.35), UIKit.MotionT.LONG, UIKit.MotionT.EMPH_DECEL)
 		UIKit.mo().timed(pic, "self_modulate:a", 1.0, UIKit.MotionT.MEDIUM, UIKit.MotionT.EMPH_DECEL)
@@ -1235,6 +1243,13 @@ func dbg(what: String, arg: String = "") -> void:
 			sub = 0
 			slot = pi
 			refresh(true)
+		"sheetlevel":   # "id": Details open, then its LEVEL UP pressed (a tier-up from inside the sheet)
+			var sid := arg if Base.BUILDINGS.has(arg) else "shield_gen"
+			sub = 0
+			refresh(true)
+			building_sheet(sid)
+			await get_tree().create_timer(0.6).timeout
+			_dbg_press_card("LEVEL UP")
 		"place":   # "pod,id": place it and watch it fly
 			sub = 0
 			slot = int(arg.get_slice(",", 0))

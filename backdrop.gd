@@ -774,8 +774,8 @@ static func _draw_core_art(c: CanvasItem, width: float, base_y: float, t: float,
 			for gi in 3:
 				var ga: float = t * 1.4 + TAU * gi / 3.0
 				c.draw_arc(p, POD_D * pk * 0.54, ga, ga + 1.25, 14, Color(1.0, 0.85, 0.4, 0.85), 2.0, true)
-		if lift > 0.0:   # picked: a ring of its colour round the rim, breathing
-			c.draw_arc(p, POD_D * pk * 0.5 + 3.0 * pk, 0.0, TAU, 56, Color(col.lerp(Color.WHITE, 0.3), lift * (0.75 + 0.2 * sin(t * 3.0))), 2.5, true)
+		if lift > 0.0:   # picked = SELECTED (SETTLED 7 Dec, grammar addendum): a lit frame in COOL light round the rim, breathing (its own colour stays in the pool under it; warm reads as "in use")
+			c.draw_arc(p, POD_D * pk * 0.5 + 3.0 * pk, 0.0, TAU, 56, Color(0.82, 0.92, 1.0, lift * (0.75 + 0.2 * sin(t * 3.0))), 2.5, true)
 		c.draw_texture_rect(tx, Rect2(p - Vector2(half, half), Vector2(half, half) * 2.0), false, dm)
 		if fl > 0.0:
 			c.draw_arc(p, POD_D * pk * 0.5 + (4.0 + 14.0 * (1.0 - fl)) * pk, 0.0, TAU, 40, Color(col, 0.7 * fl), 1.5, true)
