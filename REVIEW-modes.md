@@ -137,7 +137,7 @@ Expedition (notes 4 and 5) and the Campaign map (notes 6 to 10) were other build
   - the token pictures
   - that the Modes page builds its tiles in unlock order with NEW after the name and no gold button
   - that every mode page builds with Back, its scene, at most one gold button, and its prize picture
-- `tools/dev/modes_check.gd`: see the result line at the end of this file.
+- `tools/dev/modes_check.gd` (every way into a fight, played to its end): **MODES OK: 78 of 78 cases passed**.
 - **Looked at in pictures** (480x960, captures_review/modes/):
   - the Modes page on a stage-46 save (top and scrolled), with a chest and an event reward waiting, and on a stage-13 save
   - every mode page
