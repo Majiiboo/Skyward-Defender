@@ -12,14 +12,14 @@ extends RefCounted
 const TITLE := "What's New"
 
 const NOTES := [
-	["Six new heroes", "Cinder, Tusk, Prism, Arc, Solstice and Berg join the roster."],
-	["Watch the sky", "Target circles drop where you fly, and Scrap fires homing missiles. Keep moving."],
-	["This week", "Ten goals a week in Quests. Fill the track for five chests."],
-	["Recruit", "Tap the beacon on Home: open Recruit Beacons on their own platform."],
-	["Stellar Beacon", "A second door on the Recruit platform, with better odds."],
-	["Marks", "Every beacon gives a Mark. Spend Marks on the hero you want."],
-	["Expeditions", "Expeditions 1-3 are painted worlds with real paths to choose."],
-	["Looks", "Earn Look Shards and pick the look you want. Looks never change numbers."],
+	["New Modes page", "Campaign on top, every mode a tile, each with its own page."],
+	["Expeditions", "Pick an expedition by its planet: swipe or tap the arrows."],
+	["Ranks", "Promotion is now Ranks: climb ten badges, each one for good."],
+	["Patrol", "Its own page: see your rate, the 12 hour store and every slot."],
+	["Store", "Five tabs, one tidy grid, and a free pick first in every section."],
+	["Elements", "Elements are a bonus only now. The Field Guide has them all."],
+	["Campaign map", "Tap Map next to the stage name for bounties, chests and story."],
+	["Home", "Your planet rises at the top. What's New keeps every build."],
 ]
 
 # a NEW player has never seen any build: he is not shown a list of changes (the first-hour review found
