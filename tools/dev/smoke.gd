@@ -7978,6 +7978,12 @@ func _check_drone_tab() -> void:
 	_expect(cmp != null and cmp.get_child_count() >= 2, "drone tab: the drawer compares the numbers")
 	dt._close_drawer(false)
 	_expect(dt._shown_pod() == "missile" and dt._slot == -1, "drone tab: closing the drawer drops the preview")
+	# 3b. (review) the phone's Back closes the drawer first, not the Heroes page
+	dt._open_drawer(1)
+	var guard: GDScript = load("res://app_guard.gd")
+	_expect(guard.close_top_sheet(gp) and dt._slot == -1 and not is_instance_valid(dt._drawer), "drone tab: the phone's Back closes the drawer first")
+	await process_frame
+	_expect(gp.find_child("DroneDrawerBack", false, false) == null, "drone tab: no Back marker left once the drawer is down")
 	# 4. USE keeps it
 	dt._open_drawer(1)
 	dt._preview("pod", "beam")
@@ -8011,6 +8017,16 @@ func _check_drone_tab() -> void:
 	Perf.mode = "saver"
 	_expect(not dt._demo_on(), "drone tab: no show under battery saver")
 	Perf.mode = pm
+	# (review) "Remove animations": no loop runs, so the level-up ring and the snap must not start (they stayed on screen)
+	var mo: Node = root.get_node_or_null("Motion")
+	if mo != null:
+		var red0: bool = bool(mo.get("reduced"))
+		mo.set("reduced", true)
+		dt._flourish = 0.0
+		dt._spark_t = 0.0
+		dt._flourish_up(4)
+		_expect(is_zero_approx(float(dt._flourish)) and is_zero_approx(float(dt._spark_t)), "drone tab: no level-up ring left standing under Remove animations")
+		mo.set("reduced", red0)
 	# 9. an old save (a Lv.6 drone with no stars saved): the page opens on ASCEND, the level is kept
 	d = Progress.read()
 	d["drone"] = {"body": "striker", "pod": "beam", "level": 6}
@@ -8018,6 +8034,8 @@ func _check_drone_tab() -> void:
 	gp.set("drone", DroneData.read(d))
 	dt.refresh(true)
 	_expect(dt.find_child("Ascend", true, false) != null and int(DroneData.read(Progress.read()).level) == 6, "drone tab: an old Lv.6 drone opens on ASCEND, its level kept")
+	var nx2 := dt.find_child("Next", true, false) as Label
+	_expect(nx2 != null and not nx2.text.contains("cap Lv.4"), "drone tab: an old save over its cap is not told 'cap Lv.4' under Lv.6 (%s)" % (nx2.text if nx2 != null else "none"))
 	gp.queue_free()
 	Progress.write(keep)
 

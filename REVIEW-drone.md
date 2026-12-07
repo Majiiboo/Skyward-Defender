@@ -121,3 +121,55 @@ pilot level opens is last, with a padlock.
 - `res://drone/scout_glow.png`, `striker_glow.png`, `warden_glow.png`: glow layers like the Spark
   Bot's, at the same pixel scale as each hull picture (about 256 x 256, centred on the hull). The
   fight picks these up too.
+
+## Review (7 Dec 2026, a second pair of eyes before the merge)
+Merged main + the builder's branch, read every line of drone_tab.gd against SETTLED-2026-12-07.md (DRONE TAB, the
+page grammar and its addendum), and looked at fresh pictures at 480 x 800, 960 and 1100 (captures_review/rv_drone/ of
+the review worktree, git-ignored, with the old screen captures_review/base_now/drone_tab.png beside them).
+
+**Settled points: all there.** One screen at every height (no gap, nothing scrolls), the drone about 230 px from the
+fight's own pieces on a tinted hover pad with a shadow, the practice show on rings (never bugs), CHASSIS / WEAPON /
+WINGMAN sockets, a drawer with live preview and green / red numbers, USE, the four sub-tabs gone, the strip with stars,
+the track, the Lv.5 / Lv.10 milestones and one "Next:" line, the role name, the hero page's own LEVEL UP. The fight is
+untouched (battle.gd not changed; drone_data.gd only gained the role words). No save change. Luna's pictures are only
+placed, tinted or moved, never redrawn.
+
+**Fixed in the review:**
+- **The phone's Back** left the whole Heroes page while a drawer was up (the old part sheets closed on Back; the new
+  drawer lives deep inside the pager, where app_guard.gd does not look). Now Back closes the drawer first: a tiny
+  marker on the page tells app_guard.gd what Back does while the drawer is up (a sheet opened over it still closes
+  first). Smoke checks it.
+- **Battery saver:** opening or closing a drawer did not move the drone (only the idle loop redrew it, and battery
+  saver runs none), so the drawer could cover the drone, or the drone stayed up after Close. It now redraws whenever
+  the drawer moves. Pictured in saver_drawer.png.
+- **"Remove animations"** (the phone setting): a level up left its ring and the track's spark standing on screen for
+  good, and a part swap could leave the drone drawn a size smaller, because nothing ever faded them. They now start
+  only where the idle loop runs. Smoke checks it.
+- **The drawer blinked**: every pick faded the whole drawer out and in again. It now fades in only as it rises.
+- **An old save over its cap** (Lv.6, one star) read "Next: 2 Stars · cap Lv.4" under Lv.6. It now says "Next: 2 Stars".
+  Smoke checks it.
+- **Touch sizes:** the drawer's Close was 34 high and the ladder's Close 40; both are 44 now (the device pass's minimum).
+
+**Checked and fine:** no double pay (LEVEL UP pays through the hero page's _pay_upgrade as before; UNLOCK and its
+crystal question unchanged); a preview never reaches the save (USE alone writes); old saves with no "support", no
+"stars" or a level over the cap open fine; the locked tab, the no-Hangar and the Hangar-but-no-pick sockets; the ladder
+sheet; the level-up moment; the show for Missiles, Beam, Repair Pod, Warden; heights 800 / 960 / 1100 all fit on one
+screen with the button above the bottom edge.
+
+**Left open (for Rudy or the next pass):**
+- The top bar still shows crystals next to coins. SETTLED says coins only on the Heroes pages; that is the wallet of
+  gear.gd, which the Heroes rebuild owns, so it is left to that merge.
+- The LEVEL UP spot: here it is at the bottom of the screen; the Hero page today has it in the middle. Check again
+  when the Heroes rebuild (left column) is merged; it should end at the bottom too.
+- The Pulse-wait chip on the strip is the pulse icon and "-1.5%" with no word. The icon is gold and round and can read
+  as a coin price at a glance. A word ("Pulse -1.5%") or Luna's pulse icon would settle it.
+- "Value before spending" (addendum): LEVEL UP shows its price, and the Next line says what comes, but the button does
+  not show have -> get. The hero page's button is the same; it should change for both at once.
+- A tap on another socket while a drawer is up closes the drawer (the catch above it takes the tap) instead of
+  switching straight to that socket. One more tap opens it. Small.
+- tools/dev/motion_lint.txt still lists drone_tab.gd at 1 (it is 0 now): lower it after all merges with
+  MOTION_LINT_WRITE=1.
+- Still not tried on a phone: frame rate while the show runs, the drawer under a finger, sound by ear.
+
+**Checks after the review fixes:** smoke SMOKE OK (the DRONE TAB block gained the Back, "Remove animations" and old-save
+Next checks); the long check tools/dev/modes_check.gd MODES OK, 78 of 78.

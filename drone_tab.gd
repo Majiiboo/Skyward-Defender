@@ -52,6 +52,7 @@ var _card: Control = null
 var _track: Control = null
 var _drawer: PanelContainer = null
 var _catch: Button = null     # a tap above the open drawer closes it
+var _back_node: Control = null   # while the drawer is up: the phone's Back closes it (_back_mark)
 var _slot := -1               # the socket whose drawer is open
 var _pv := {}                 # what the drawer previews: {"kind", "id"} (empty = the drone as saved)
 var _seen := {}               # what the card last showed (level, body, pod): what differs is what moves
@@ -78,6 +79,9 @@ var _dims := {}               # the drone as last drawn: {"xf", "hw", "hh", "muz
 func _init(h = null) -> void:
 	host = h
 	add_theme_constant_override("separation", 0)
+
+func _exit_tree() -> void:
+	_drop_back_mark()   # (the tab rebuilt or the page left: no Back marker may outlive its drawer)
 
 # ------------------------------------------------------------------ the save
 func _data() -> Dictionary:
@@ -252,7 +256,7 @@ func _drone_view(fresh: bool) -> void:
 	_stage_info()
 	_paint_sockets()
 	_paint_card(was, new_lvl)
-	if new_kit and not Perf.lite():
+	if new_kit and _demo_on():   # (only where the idle loop runs to ease it back: never stuck small under "Remove animations")
 		_snap = 1.0
 		_clock = DEMO_EVERY - 0.3
 	if fresh:
@@ -300,7 +304,7 @@ func _level_up() -> void:
 
 # LEVEL UP's moment: a quick burst at the targets, the drone swells a touch, a spark on the track's new dot
 func _flourish_up(lv: int) -> void:
-	if Perf.lite():
+	if not _demo_on():   # (battery saver or "Remove animations": no loop would fade it, so none starts)
 		return
 	_flourish = 1.0
 	_spark_lv = lv
@@ -1148,7 +1152,10 @@ func _next_line(dr: Dictionary) -> String:
 	if lvl >= DroneData.MAX_LEVEL and st >= Gates.MAX_STAR:
 		return "Fully grown"
 	if lvl >= cap:
-		return "Next: %s · cap Lv.%d" % [Gates.long_text(st + 1).capitalize(), Gates.level_cap("drone", st + 1)]
+		var ncap := Gates.level_cap("drone", st + 1)
+		if ncap <= lvl:   # (an old save over its cap: the next star does not open a level yet, so no "cap Lv.4" under Lv.6)
+			return "Next: %s" % Gates.long_text(st + 1).capitalize()
+		return "Next: %s · cap Lv.%d" % [Gates.long_text(st + 1).capitalize(), ncap]
 	for m in DroneData.MILESTONES:
 		if int(m[0]) > lvl:
 			var togo := int(m[0]) - lvl
@@ -1274,7 +1281,7 @@ func _ladder_sheet() -> void:
 		rows.add_child(TabKit.mile_row(UIKit.ic("q_star"), head, line, st >= s, "Next" if s == st + 1 else ""))
 	UIKit.fade_rows(rows)
 	var cb := UIKit.ghost_button("Close", 13)
-	cb.custom_minimum_size = Vector2(0, 40)
+	cb.custom_minimum_size = Vector2(0, 44)   # (44: the device pass's smallest touch target)
 	cb.pressed.connect(r.close)
 	r.foot.add_child(cb)
 
@@ -1315,12 +1322,42 @@ func _open_drawer(i: int) -> void:
 	_drawer.add_theme_stylebox_override("panel", sb)
 	UIKit.surface(_drawer, _slot_col(i), "sheet")
 	_page.add_child(_drawer)
-	_build_drawer()
+	_build_drawer(true)
 	_drawer.size = Vector2(_page.size.x, _drawer.get_combined_minimum_size().y)
 	_drawer.position = Vector2(0.0, _page.size.y if not was_open else _page.size.y - _drawer.size.y)
 	_drawer.minimum_size_changed.connect(_place_drawer)
+	_drawer.item_rect_changed.connect(_redraw_stage)   # the drone rises with the drawer (also when no idle loop runs: battery saver)
 	_place_drawer()
 	_paint_sockets()
+	_back_mark()
+
+# THE PHONE'S BACK closes the drawer first (app_guard.gd close_top_sheet looks at the page's own children only, and
+# the drawer lives deep inside the pager): a tiny marker on the page names what Back does while the drawer is up.
+# A sheet opened after it (the ladder, a confirm) sits above it and closes first.
+func _back_mark() -> void:
+	_drop_back_mark()
+	if host == null or not (host is Node) or not (host as Node).is_inside_tree():
+		return
+	var mk := Control.new()
+	mk.name = "DroneDrawerBack"
+	mk.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mk.size = Vector2.ZERO
+	var inner := Control.new()   # (close_top_sheet skips a layer with no children)
+	inner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mk.add_child(inner)
+	mk.set_meta("back", func(): _close_drawer(true))
+	(host as Node).add_child(mk)
+	_back_node = mk
+
+func _drop_back_mark() -> void:
+	if is_instance_valid(_back_node):
+		_back_node.queue_free()
+	_back_node = null
+
+func _redraw_stage() -> void:
+	if is_instance_valid(_cv):
+		_cv.queue_redraw()
+		_lt.queue_redraw()
 
 func _slot_col(i: int) -> Color:
 	match i:
@@ -1344,6 +1381,7 @@ func _close_drawer(animate: bool) -> void:
 	var had_pv := not _pv.is_empty()
 	_slot = -1
 	_pv = {}
+	_drop_back_mark()
 	if is_instance_valid(_catch):
 		_catch.queue_free()
 	_catch = null
@@ -1361,14 +1399,15 @@ func _close_drawer(animate: bool) -> void:
 			Sfx.play("tap")
 	if had_pv:
 		_stage_info()
-		if not Perf.lite():
+		if _demo_on():
 			_snap = 1.0
+	_redraw_stage()   # the drone back down on its pad (battery saver runs no idle loop to redraw it)
 	if is_instance_valid(_sockets) and not _locked:
 		_paint_sockets()
 
 # the parts of the open socket: owned first, then (bodies) the ones for sale under a thin line, then the next one a
 # pilot level opens; the comparison with the drone as it flies; one button
-func _build_drawer() -> void:
+func _build_drawer(fresh: bool = false) -> void:
 	if not is_instance_valid(_drawer):
 		return
 	TabKit.clear(_drawer)
@@ -1386,7 +1425,7 @@ func _build_drawer() -> void:
 	head.add_child(sp)
 	var x := UIKit.ghost_button("Close", 12)
 	x.name = "DrawerClose"
-	x.custom_minimum_size = Vector2(76, 34)
+	x.custom_minimum_size = Vector2(84, 44)
 	x.pressed.connect(func(): _close_drawer(true))
 	head.add_child(x)
 	v.add_child(head)
@@ -1431,7 +1470,8 @@ func _build_drawer() -> void:
 		v.add_child(_part_grid(kind, more, shown, data))
 	v.add_child(_compare_row(kind, shown, data))
 	v.add_child(_drawer_foot(kind, shown, data))
-	UIKit.fade_rows(v)
+	if fresh:   # (only as it rises: a pick rebuilds it in place, no blink of the whole drawer)
+		UIKit.fade_rows(v)
 
 func _shown_of(kind: String) -> String:
 	match kind:
@@ -1502,7 +1542,7 @@ func _preview(kind: String, id: String) -> void:
 	var saved := String(_dr().get(kind, ""))
 	_pv = {} if id == saved else {"kind": kind, "id": id}
 	Sfx.play("tap")
-	if not Perf.lite():
+	if _demo_on():
 		_snap = 1.0
 		_clock = maxf(_clock, DEMO_EVERY - 0.35)
 	_stage_info()
@@ -1702,6 +1742,8 @@ func dbg(what: String, arg: String = "") -> void:
 		"demo":   # "0.4": the show fires that many seconds from now (pictures of a shot on its way)
 			refresh(true)
 			_clock = DEMO_EVERY - float(arg)
-		"saver":   # the page as battery saver shows it (this run only: the save is not touched)
+		"saver":   # the page as battery saver shows it (this run only: the save is not touched); "2" = with that drawer up
 			Perf.apply("saver")
 			refresh(true)
+			if int(arg) >= 1:
+				_open_drawer(int(arg) - 1)
