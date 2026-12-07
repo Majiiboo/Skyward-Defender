@@ -222,6 +222,9 @@ func _initialize() -> void:
 	# ---- HEROES PAGE 7 DEC (SETTLED-2026-12-07.md HEROES PAGE, REVIEW-heroes.md) ----
 	await _check_heroes_page_7dec()
 	# ---- end HEROES PAGE 7 DEC ----
+	# ---- FORGE 7 DEC: one page, READY NOW / REFINE / CRAFT, the short wide stage (REVIEW-forge.md) ----
+	await _check_forge_7dec()
+	# ---- end FORGE 7 DEC ----
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
 
@@ -13719,3 +13722,152 @@ func _check_heroes_page_7dec() -> void:
 	Progress.write(keep)
 	print("heroes 7dec: checked (%d failures in all so far)" % fails)
 # ==== END HEROES PAGE 7 DEC ====
+
+# ==== FORGE 7 DEC (SETTLED-2026-12-07.md "FORGE", REVIEW-forge.md) ====
+# One page: the needs as the headline, the short wide stage that answers the pick (in left, coins bottom right, out
+# top right), READY NOW cards (refine steps included) with a count badge, the REFINE ladder (teal, the reserve kept),
+# CRAFT groups (amber, what is missing in red, "Back tomorrow"), recipe words in the "i" sheet, the "Ready: ... · Go"
+# chip when a craft completes a need, Materials.craft_max asked once per save read.
+func _check_forge_7dec() -> void:
+	var keep := Progress.read()
+	var dev0: bool = DevTools.on
+	DevTools.on = false
+	var src := FileAccess.get_file_as_string("res://forge.gd")
+	_expect(not src.contains("sub_tabs([\"Merge\", \"Craft\"]"), "forge 7dec: no Merge / Craft tabs (one page)")
+	var cls := Arsenal.first("rook")
+	var s := {"hints": ["forge_merge", "forge_craft", "elements", "hero_element"], "stage_unlocked": 30, "selected_stage": 25, "coins": 5000,
+		"parts": {"alloy": 40, "cell": 9, "core": 0}, "materials": {"barrel": 1},
+		"forge_daily": {"day": Progress.today(), "rotor": 10},
+		"hero": {"selected": "rook", "owned": ["rook"], "levels": {"rook": 16}, "tiers": {"rook": 1}},
+		"arsenal": {"rook": {"owned": [cls], "equipped": cls, "levels": {cls: 10}}},
+		"base": {"slots": ["shield_gen", "", "", ""], "levels": {"shield_gen": 1}}}
+	Progress.write(s)
+	var host := Control.new()
+	host.size = Vector2(480, 960)
+	root.add_child(host)
+	var fg: Control = load("res://forge.gd").new()
+	fg.set("embedded", true)
+	fg.set("host", host)
+	fg.size = Vector2(448, 780)
+	host.add_child(fg)
+	await process_frame
+	await process_frame
+	# the short wide stage
+	var box: Control = fg.get("_box")
+	_expect(box.custom_minimum_size.y <= float(box.STAGE_H_MAX) + 0.5 and box.custom_minimum_size.y >= 120.0, "forge 7dec: the machine is a short stage (%.0f px)" % box.custom_minimum_size.y)
+	# READY NOW: only what can be made this minute, a card each, the count on the header
+	var rl: Array = fg._ready_list()
+	var ok_rl := not rl.is_empty()
+	for e in rl:
+		if String(e.t) == "craft":
+			ok_rl = ok_rl and Materials.craft_max(Progress.read(), Materials.recipe(String(e.id))) > 0
+		elif String(e.t) == "refine":
+			ok_rl = ok_rl and int(fg._spare_sets(String(e.k))) > 0
+	_expect(ok_rl, "forge 7dec: READY NOW lists only what can be made now (%s)" % str(rl))
+	var ids: Array = []
+	for e in rl:
+		ids.append(String(e.get("id", e.get("k", e.t))))
+	_expect(ids.has("barrel") and ids.has("suitpatch") and not ids.has("rotor") and not ids.has("lens") and ids.has("alloy"), "forge 7dec: makeable recipes and the spare Alloy step are ready, a used daily limit and a short recipe are not (%s)" % str(ids))
+	_expect(fg._rcards.size() == rl.size(), "forge 7dec: one READY NOW card each (%d / %d)" % [fg._rcards.size(), rl.size()])
+	var badge: Node = (fg._ready_box as Node).find_child("ReadyCount", true, false)
+	_expect(badge != null and (badge.get_child(0) as Label).text == str(rl.size()), "forge 7dec: the READY NOW header counts them")
+	var load_n := 0
+	for c in fg._ready_box.find_children("Load", "Button", true, false):
+		load_n += 1
+	_expect(load_n == rl.size() and _gold_buttons(fg).size() == 1, "forge 7dec: each ready card has its own Load, and the page one gold button (%d loads, %d gold)" % [load_n, _gold_buttons(fg).size()])
+	# the needed recipe is ready, so the machine opens on it: what goes in on the left, the coins bottom right, what comes out top right
+	_expect(int(fg._tab) == 1 and String(fg._recipe) == "barrel", "forge 7dec: it opens on the first ready card, the needed Scrap Barrel (%s)" % fg._recipe)
+	var socks := {}
+	for sl in box.slots:
+		socks[String(sl.k)] = int(sl.sock)
+	_expect(int(socks.get("alloy", -1)) == 0 and int(socks.get(fg.COIN, -1)) == int(box.COIN_SOCK) and String(Dictionary(box.out).get("k", "")) == "barrel" and not Array(box.ghosts).is_empty(), "forge 7dec: Alloy in the left socket, coins bottom right, the barrel in the output tray and ghosted in the chamber (%s)" % str(socks))
+	# Load on a refine card: the machine answers with the Alloy step, spare sets only
+	for e in rl:
+		if String(e.t) == "refine" and String(e.k) == "alloy":
+			fg._apply_entry(e, true)
+	_expect(int(fg._tab) == 0 and fg._order == ["alloy"] and int(fg._in.alloy) == int(fg._spare_sets("alloy")) * 3 and String(fg._sel_key()) == "rf:alloy", "forge 7dec: Load on a refine step loads its spare sets (%s)" % str(fg._in))
+	_expect(String(fg._go_title.text) == fg._go_words({"alloy": int(fg._spare_sets("alloy"))}), "forge 7dec: the gold button says what refining makes (%s)" % fg._go_title.text)
+	# the REFINE ladder: three rungs, two steps, the reserve line
+	_expect(fg._tiles.has("alloy") and fg._tiles.has("cell") and fg._tiles.has("core") and fg._steps.has("alloy") and fg._steps.has("cell") and not fg._steps.has("core"), "forge 7dec: the ladder Alloy -> Cells -> Cores")
+	_expect(fg._keep_lbl.text == fg._keep_text(), "forge 7dec: the ladder says what refining keeps (%s)" % fg._keep_lbl.text)
+	# CRAFT: what is missing in red, "Back tomorrow"
+	var lens_st: Label = fg._tiles["lens"].status
+	var rotor_st: Label = fg._tiles["rotor"].status
+	_expect(lens_st.text.begins_with("Need 2 Scrap Barrel") and rotor_st.text == "Back tomorrow", "forge 7dec: a short recipe says what it lacks, a used one says Back tomorrow (%s / %s)" % [lens_st.text, rotor_st.text])
+	# the recipe's words live in its "i" sheet, not on the page
+	_expect(not src.contains("_note.text"), "forge 7dec: no recipe description line on the page")
+	fg._where("barrel")
+	await process_frame
+	var sheet: Node = host.get_node_or_null("RecipeSheet")
+	_expect(sheet != null, "forge 7dec: a recipe's i opens its sheet")
+	if sheet != null:
+		var found := false
+		for l in sheet.find_children("*", "Label", true, false):
+			if (l as Label).text == String(Materials.recipe("barrel").desc):
+				found = true
+		_expect(found, "forge 7dec: the sheet holds the recipe's description")
+		sheet.free()
+	# the goal line only until the guide has played (both seen here)
+	_expect(not fg._goal.visible, "forge 7dec: no goal line once the guide has played")
+	# craft_max is asked once per save read
+	fg._select_recipe("barrel", true)
+	fg._paint()
+	_expect(fg._cmax_c.has("barrel"), "forge 7dec: craft_max kept for the save read")
+	fg._read()
+	_expect(fg._cmax_c.is_empty(), "forge 7dec: a new save read asks again")
+	# a craft that completes a need: the "Ready: ... · Go" chip
+	fg._read()
+	fg._select_recipe("barrel", false)
+	fg._qty = 1
+	fg._paint()
+	fg._go()
+	_expect(bool(fg._busy) and not Array(fg._done_rows).is_empty() and String(fg._done_rows[0][1]) == "weapon", "forge 7dec: the second barrel completes his next weapon level (%s)" % str(fg._done_rows))
+	box.skip()
+	await process_frame
+	var chip := fg.get_node_or_null("ReadyChip") as Button
+	_expect(chip != null and chip.text.begins_with("Ready: ") and chip.text.ends_with("· Go") and int(Materials.read(Progress.read()).barrel) == 2, "forge 7dec: the chip links to what is ready (%s)" % (chip.text if chip != null else "none"))
+	_expect(not fg._busy and fg._rcards.size() == fg._ready_list().size(), "forge 7dec: after the moment the list is built from the save again")
+	fg.queue_free()
+	# an old save without parts, materials or a base still opens
+	Progress.write({"stage_unlocked": 12, "coins": 100})
+	var fg2: Control = load("res://forge.gd").new()
+	fg2.set("embedded", true)
+	fg2.set("host", host)
+	fg2.size = Vector2(448, 780)
+	host.add_child(fg2)
+	await process_frame
+	_expect(fg2._ready_list().is_empty() and fg2._go_btn.disabled, "forge 7dec: an empty save opens with nothing ready and the button off")
+	fg2.queue_free()
+	host.queue_free()
+	await process_frame
+	# (review 7 Dec) the chip's Go, on the real Heroes page: a building need opens the Base tab, a hero need the Hero tab
+	s["hints_on"] = false
+	Progress.write(s)
+	root.set_meta("gear_page", 3)
+	var gear: Control = (load("res://gear.tscn") as PackedScene).instantiate()
+	root.add_child(gear)
+	for i in 6:
+		await process_frame
+	var gfg: Control = gear.get("_forge")
+	var strip: Object = gear.get("_tabs_row")
+	_expect(gfg != null and strip != null and int(strip.get("current")) == 3, "forge 7dec: the Heroes page opens on its Forge tab")
+	if gfg != null and strip != null:
+		gfg._go_to("base")
+		await process_frame
+		_expect(int(strip.get("current")) == 1, "forge 7dec: the chip's Go for a building opens the Base tab (%d)" % int(strip.get("current")))
+		gfg._go_to("weapon")
+		await process_frame
+		_expect(int(strip.get("current")) == 0, "forge 7dec: the chip's Go for his weapon opens the Hero tab (%d)" % int(strip.get("current")))
+	# (review 7 Dec) the machine's idle breathing is an ambient loop: Battery saver parks it (no step, nothing drawn)
+	var amb := false
+	var mo: Node = root.get_node_or_null("Motion")
+	for a in (mo.get("_ambient") as Array if mo != null else []):
+		if gfg != null and int(a["id"]) == (gfg.get("_box") as Object).get_instance_id():
+			amb = true
+	_expect(amb, "forge 7dec: the machine's idle motion is registered with Motion (it parks under Battery saver)")
+	gear.queue_free()
+	await process_frame
+	DevTools.on = dev0
+	Progress.write(keep)
+	print("forge 7 dec: checked (%d failures in all so far)" % fails)
+# ==== END FORGE 7 DEC ====

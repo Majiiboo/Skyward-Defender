@@ -292,7 +292,7 @@ static func _build(id: String) -> Array:
 			add.call("Forge: craft from %s + %s coins%s" % [_needs_text(rc.needs), UIKit.num(int(rc.coins)), (", %d a day" % int(rc.daily)) if rc.has("daily") else ""], GO_CRAFT)
 	for src in Parts.MERGE:
 		if String(Parts.MERGE[src]) == id:
-			add.call("Forge: merge %d %s" % [Parts.MERGE_COST, String(Parts.kind(String(src)).name)], GO_MERGE)
+			add.call("Forge: refine %d %s" % [Parts.MERGE_COST, String(Parts.kind(String(src)).name)], GO_MERGE)
 	# ---- one-time prizes of the campaign
 	if is_ess or shards:
 		var first := 0
