@@ -53,6 +53,32 @@ The older review (30 Nov) follows below, unchanged.
 ## Art
 No new art needed. The Field Guide crops Luna's existing planet paintings (skies/<planet>_planet.webp).
 
+## Review (7 Dec, branch review-elements)
+- **Checked:** the diff against SETTLED-2026-12-07.md (Home notes 4-5): x0.9 is gone from every fight path (battle.gd
+  reads only Heroes.element_mult; the drone too), no red / weak / "More damage" left in the element sheets, the
+  Weapon page or Home's pill; no code still calls the removed ElementsChart.RED, planet_resisting or _fill_planet;
+  Back paths (simple sheet -> Field Guide -> Close, hero sheet -> All elements, Forge -> Elements) all land on a
+  sheet that closes back to the page. No save changes (the "elements" tour id is the same, so old players who saw it
+  do not see it again). One gold button rule: the new sheets have none. No fight-screen text added.
+- **Looked at** (480x960, captures_review/rv_elements/): the simple sheet on Magma World (no bonus) and Sentinel World
+  (Rook strong), Home with the green-edged pill, the Field Guide's Planets tab at stage 26 and 55, its Elements tab,
+  the first-time tour, the hero element sheet, the Weapon page, the Home menu. No overlaps, cut text or off-screen
+  parts.
+- **Fixed:**
+  - The Field Guide's foot line had an empty green square before "Strong here: ..." that read as a checkbox; the words
+    "Strong here:" are green instead.
+  - The first-time tour could start on the Planets tab if it was tapped within 0.45 s (it now waits for the Elements
+    list).
+  - Hero chip "Planet Hunter" said "planets weak to his element": now "+10% damage where his element is strong".
+  - The one smoke failure (Today's Mission "the same day, a clean win") was a real slip in promotion.gd: daily_finish
+    paid the middle step by the REAL weekday, not the day it was settling (`d`). It now passes `d` on. In the game
+    `d` is today, so players see no change; SMOKE OK again.
+- **Still open:** Campaign planet boxes in stage_map.gd still say "weak to" (Modes note 7, the Modes builder's);
+  Home's enemy list still has "Bring [element]" (Home note 7, the Home builder's); the dead non-CLEAN line in hub.gd
+  _update_stage_label still writes "WEAK TO" (overwritten at once, never seen). Element Trials crossed a "resisting"
+  planet on purpose (promotion.gd comment): that step is now plain, so the trials got a little easier; for the balance
+  pass. Not on a phone.
+
 ---
 
 # The elements: what they do today, what was measured, what was fixed, what could come next

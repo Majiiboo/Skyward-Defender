@@ -27,7 +27,7 @@ const PERKS := {
 	"headstart": {"name": "Head Start", "rarity": "uncommon", "pic": "gem_xp", "v": 0.20, "text": "His first card pick comes 20% sooner"},
 	"evasive": {"name": "Evasive", "rarity": "uncommon", "pic": "st_def", "v": 0.04, "text": "4% of enemy hits miss him"},
 	"longburst": {"name": "Long Burst", "rarity": "epic", "pic": "ic_energy", "v": 0.20, "text": "His ability lasts 20% longer"},
-	"planet": {"name": "Planet Hunter", "rarity": "epic", "pic": "modes_planet", "v": 0.10, "text": "+10% damage on planets weak to his element"},
+	"planet": {"name": "Planet Hunter", "rarity": "epic", "pic": "modes_planet", "v": 0.10, "text": "+10% damage where his element is strong"},
 	"lastline": {"name": "Last Line", "rarity": "epic", "pic": "ic_base", "v": 0.12, "text": "+12% damage to bugs in the lower third of the sky"},
 	"boss": {"name": "Boss Breaker", "rarity": "legendary", "pic": "ic_elite", "v": 0.12, "text": "+12% damage to bosses and mini-bosses"},
 	"tap": {"name": "Double Tap", "rarity": "mythic", "pic": "st_rate", "v": 7, "text": "An extra shot every 7th volley"},

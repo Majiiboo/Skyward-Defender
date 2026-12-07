@@ -59,7 +59,7 @@ static func show(host: Control, tab: int = TAB_PLANETS) -> void:
 		layer.get_tree().create_timer(0.45).timeout.connect(func():
 			var c := wc.get_ref() as Control
 			var l := wl.get_ref() as Control
-			if c != null and l != null and c.get_child_count() > 0:
+			if c != null and l != null and c.find_child("ElementList", true, false) != null:   # (not when Planets was tapped first: the guide points at the Elements list)
 				Hints.tour(l, "elements", ElementsChart._tour_targets(c)))
 
 # the planet key of area p ("hive", "scrap" ...: skies/<key>_planet.webp)
@@ -193,11 +193,8 @@ static func _fill_planets(v: VBoxContainer, save: Dictionary) -> void:
 		list.add_child(row)
 	var key := HBoxContainer.new()
 	key.alignment = BoxContainer.ALIGNMENT_CENTER
-	key.add_theme_constant_override("separation", 6)
-	var kc := PanelContainer.new()
-	kc.custom_minimum_size = Vector2(14, 14)
-	kc.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	kc.add_theme_stylebox_override("panel", UIKit.box(Color(ElementsChart.GREEN, 0.14), Color(ElementsChart.GREEN, 0.7), 4, 1))
-	key.add_child(kc)
-	key.add_child(UIKit.label("Strong here: a small bonus. Any levelled hero wins.", 11, UIKit.SOFT))
+	key.add_theme_constant_override("separation", 5)
+	# (review 2026-12-07: the empty green square before this line read as a checkbox; the words carry the green now)
+	key.add_child(UIKit.label("Strong here:", 11, ElementsChart.GREEN))
+	key.add_child(UIKit.label("a small bonus. Any levelled hero wins.", 11, UIKit.SOFT))
 	v.add_child(key)

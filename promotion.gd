@@ -688,7 +688,7 @@ static func daily_finish(save: Dictionary, won: bool, hull_share: float, hp_shar
 	var taken := int(s.steps) if int(s.day) == d else 0
 	var reward := {}
 	for i in range(taken, got):
-		var r := daily_step_reward(save, i, int(s.streak))
+		var r := daily_step_reward(save, i, int(s.streak), d)   # (the day being settled, like the rest of this function: smoke's test day was paid the real day's part line; review 2026-12-07)
 		for k in r:
 			reward[k] = int(reward.get(k, 0)) + int(r[k])
 	s.day = d
