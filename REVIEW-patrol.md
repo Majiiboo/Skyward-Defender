@@ -55,3 +55,36 @@ coins grow with the stage (for example never less than the stage before), or cha
   pictures had written saves into the same test folder, so it may depend on what the test save holds. Not looked into.
 - A few "Lambda capture ... was freed" errors print during the Homeinfo smoke block. The Patrol page alone, opened and
   freed the same way, prints none; they come from elsewhere in that block (most likely the Fuel sheet). Not looked into.
+
+## Review (7 Dec, second look before the merge)
+Merged main and the builder's branch on top of 5e70726; quick check SMOKE OK before and after the fixes. Pictures at
+480 x 960 in captures_review/rv_patrol/ (not in git): stage 20 part-filled, stage 45 full with nine kinds, stage 8
+with both claims used and the drone resting, stage 60, an empty store (COLLECT greyed), the Rewards card after
+COLLECT, and the "Not enough fuel" sheet from Claim again (3 Fuel, 40 crystals: the top-up price shows red, no button).
+Nothing overlaps, no text is cut, nothing runs off the screen.
+
+Checked and right: every point of the settled "Patrol page" list; one gold button (COLLECT), Claim again dark with its
+honest price "5 Fuel" / "10 Fuel" and the "2 left today" / "1 left today" badge; no flat surfaces; the header is Luna's
+own drone, sky and planet pictures (nothing redrawn); Back and the phone's Back go Home (a sheet closes first); the
+unlock moment's "Show me" and both Home entries call the page; no code anywhere still calls the old sheet; the day
+turns at midnight UTC (Patrol.today) and the page looks again every 30 s, so "Back tomorrow" lifts on its own; a
+second press of COLLECT or Claim again cannot pay twice (the store is emptied / the fill counted before the page is
+rebuilt, and the save is written once per press); the Rewards card only shows what was already paid.
+
+Fixed:
+- At stage 60 the line said "rises with every stage you clear" with no stage left to clear. It now says
+  "Stage 60 · the top stage" (smoke checks it).
+- The loot grid showed only the first ten kinds. An old save can hold more (a second planet's essence after the best
+  stage moved on), and the rest was paid by COLLECT but never shown. The grid now grows a row when needed (smoke checks
+  eleven kinds show in fifteen slots).
+
+Looked into, not this page's doing:
+- The "Lambda capture ... was freed" errors in the smoke run come from the blocks before Homeinfo: a run of those blocks
+  WITHOUT both Patrol blocks prints the same six errors.
+- The Homeinfo check "after a fill COLLECT stays grey" fails when that block runs alone: the store gains a second of
+  farming between the test's clock and the fill (a timing check, patrol.gd is fine). It passes in the full run.
+
+Still FOR RUDY (unchanged): the WHY line and the nudge are not true for coins (see above); the balance pass decides.
+Not checked: a phone, Luna's eye on the page.
+Note for whoever runs smoke after pictures: with the 480 x 960 window lines still in override.cfg, the "landed kits"
+check fails ("page is 960 wide, not 800"); take those lines out before the smoke run.

@@ -191,7 +191,8 @@ func _fill() -> void:
 		head.add_child(l0)
 		_dyn.add_child(head)
 		return
-	var why := UIKit.label("Stage %d  ·  rises with every stage you clear" % st, 14, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
+	# (review 2026-12-07: at the top stage there is no stage left to clear, so "rises with every stage" was untrue there)
+	var why := UIKit.label(("Stage %d  ·  rises with every stage you clear" if st < StageData.MAX_STAGE else "Stage %d  ·  the top stage") % st, 14, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
 	why.name = "WhyLine"
 	head.add_child(why)
 	if st < StageData.MAX_STAGE:
@@ -260,7 +261,10 @@ func _fill() -> void:
 	grid.columns = COLS
 	grid.add_theme_constant_override("h_separation", 8)
 	grid.add_theme_constant_override("v_separation", 8)
-	for i in SLOTS:
+	# (review 2026-12-07: an old save can hold more kinds than ten, e.g. a second planet's essence after the best stage
+	# moved on; the grid then grows by a row so nothing COLLECT pays is ever hidden)
+	var n_slots := maxi(SLOTS, ceili(float(items.size()) / float(COLS)) * COLS)
+	for i in n_slots:
 		var it: Dictionary = {}
 		if i < items.size():
 			it = items[i]

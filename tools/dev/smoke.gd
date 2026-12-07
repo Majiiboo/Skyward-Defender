@@ -12147,7 +12147,8 @@ func _check_patrol_page() -> void:
 		var col := pg.find_child("PatrolCollect", true, false) as Button
 		var loot := pg.find_child("Loot", true, false)
 		_expect(pg.find_child("BackButton", true, false) != null and pg.find_child("Scene", true, false) != null and pg.find_child("Rates", true, false) != null and _gold_buttons(pg).size() == 1, "patrol page (stage %d): Back, the drone header, the rates, one gold button" % (su - 1))
-		_expect(why != null and why.text == "Stage %d  ·  rises with every stage you clear" % (su - 1), "patrol page: the WHY line names the stage (%s)" % (why.text if why != null else "none"))
+		var why_want := ("Stage %d  ·  rises with every stage you clear" if su - 1 < StageData.MAX_STAGE else "Stage %d  ·  the top stage") % (su - 1)
+		_expect(why != null and why.text == why_want, "patrol page: the WHY line names the stage, and says the top stage at %d (%s)" % [StageData.MAX_STAGE, why.text if why != null else "none"])
 		if su - 1 < StageData.MAX_STAGE:
 			_expect(nudge != null and nudge.text == "Clear Stage %d to raise your rates" % su, "patrol page: the nudge names the next stage (%s)" % (nudge.text if nudge != null else "none"))
 			_expect(tl != null and tl.text == "7h 20m of 12h", "patrol page: the store says 7h 20m of 12h (%s)" % (tl.text if tl != null else "none"))
@@ -12171,6 +12172,21 @@ func _check_patrol_page() -> void:
 	_expect(absf(float(rates.coins) - float(Patrol.per_wave(30).coins) * Patrol.WAVES_PER_HOUR * (1.0 + float(Research.bonus(rs).patrol))) < 0.01 and String(pscript.call("headline", rates)) != "coins", "patrol page: coins an hour = a wave's coins x %d waves; one headline item beside them" % int(Patrol.WAVES_PER_HOUR))
 	var gs: Array = pscript.call("slot_items", {"gear": 2, "alloy": 3})
 	_expect(gs.size() == 2 and String(gs[0].k) == "coins" and bool(gs[0].more), "patrol page: salvage alone still shows the coin slot with a + (%s)" % str(gs))
+	# (review 2026-12-07) an old save with more than ten kinds stored: the grid grows a row, nothing hidden
+	var many := {"coins": 5.0, "alloy": 5.0, "cell": 5.0, "core": 5.0, "barrel": 5.0, "rotor": 5.0, "suitpatch": 5.0, "look_shard": 5.0, "ess_ion": 5.0, "ess_frost": 5.0, "ess_scavenger": 5.0}
+	Progress.write({"stage_unlocked": 40, "selected_stage": 39, "coins": 0, "crystals": 0, "energy": 30, "energy_t": now, "hints_on": false,
+		"last_seen": now, "seen_build": BuildInfo.BUILD, "patrol": {"stage": 39, "since": now, "stored_s": h, "store": many, "day": Patrol.today()}})
+	var pgm: Control = (load("res://patrol_page.tscn") as PackedScene).instantiate()
+	root.add_child(pgm)
+	await process_frame
+	var lm := pgm.find_child("Loot", true, false)
+	var lit := 0
+	for sl in (lm.get_children() if lm != null else []):
+		if sl.has_meta("item"):
+			lit += 1
+	_expect(lm != null and lit == many.size() and lm.get_child_count() == 15, "patrol page: eleven kinds stored show all eleven, the grid grows to 15 slots (%d shown of %d slots)" % [lit, lm.get_child_count() if lm != null else -1])
+	pgm.queue_free()
+	await process_frame
 	Progress.write(keep)
 	DevTools.on = dev0
 	print("patrol page: checked")
