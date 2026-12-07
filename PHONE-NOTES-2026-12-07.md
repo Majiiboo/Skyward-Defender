@@ -83,3 +83,23 @@ upgrades, hero cards, dots and navigation all compete at once. Nothing is bad al
    like. Legendary upgrades get a distinct look (a major achievement). Maybe a small preview of what the weapon
    becomes fully upgraded; maybe more distinct weapon styles, maybe as skins.
 Next from Rudy: Base and Drone notes, then his mock-up images.
+
+## 4. Base, Drone, Forge (rough ideas, to brainstorm)
+1. Base: buildings VISIBLY EVOLVE as they level up (e.g. the Repair Bay grows from a small repair station into an
+   advanced facility); not necessarily that advanced, but levelling should feel satisfying to look at.
+2. Base: the central base (core) and its connected buildings slightly more visibly prominent.
+3. Base: the selected building's information panel easier to scan.
+4. Base: each building a distinct visual identity.
+5. Drone page: more visual balance (a lot of unused space under the upgrade panel); the drone a little bigger; a
+   more detailed showcase of the drone's combat role; its current weapon and support equipment shown clearly; a
+   compact drone progression section; customisation that feels like building your own combat companion.
+6. Forge: the crafting machine takes a lot of space without saying enough. Make the process visual: the resource
+   transformation shown clearly with animated resources moving when crafting; Merge and Craft tabs more visually
+   distinct; clearly show what the player can craft NOW (no exploring each resource to find out).
+## 5. Rudy's principles for every page
+- Navigation: reduce competing visual elements.
+- Information: a clearer hierarchy.
+- Progression: unlocks and milestones more exciting.
+- Visual consistency: standard cards, button spacing and icons.
+- Satisfying animations on upgrades and unlocks.
+Next from Rudy: mock-up images.
