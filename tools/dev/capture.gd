@@ -5,7 +5,7 @@ extends SceneTree
 #   CAP_SCENE=res://gear.tscn CAP_PAGE=3 CAP_WS=1 CAP_SAVE=tools/dev/save_rich.json \
 #     godot --path . --script res://tools/dev/capture.gd --write-movie out/gear.png --quit-after 40
 #   rm override.cfg
-# Env: CAP_SCENE (scene to open), CAP_PAGE (Gear tab 0-3), CAP_WS (Workshop sub-tab),
+# Env: CAP_SCENE (scene to open), CAP_PAGE (Gear tab: 0 Hero, 1 Base, 2 Drone, 3 Forge), CAP_WS (Workshop sub-tab),
 # CAP_SAVE (json file copied over the sim save; none = keep what is there), CAP_AUTOPICK=1
 # (battle: take the first card at every pick so a --write-movie run plays on).
 

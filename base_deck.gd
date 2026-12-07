@@ -5,12 +5,18 @@ extends Control
 # padlock and the stage that opens it); a whole base theme (Base.THEMES) colours the core and the pod rims; pod 1 is joined to
 # the core by a row of gold beads, because the building there shapes the Core Pulse (Base.PULSE).
 # No words on it but the levels (2026-11-30: themes and the pulse are pictures, not sentences).
-# It moves only while it is on screen, and not at all under battery saver.
+# THE STAR OF THE PAGE (SETTLED 7 Dec, "BASE TAB"): drawn S = 1.3x here (the fight keeps 1.0) on a soft pool of
+# light; the pod picked lifts 12% and glows in its building's colour while the other three step back; each level
+# pill carries the building's stat icon; a level sends a spark burst off the pod (a new look: a bigger one).
+# Its idle motion is an ambient loop (Motion.ambient): it parks with the screen, off screen and in battery saver,
+# where the deck is drawn still and complete (the lift and the dim at their end, no flash left on).
 
 signal pod_tapped(i: int)
 
-const H := 196.0
-const BASE_Y := 138.0
+const H := 262.0
+const BASE_Y := 184.0
+const S := 1.3              # the base's size on this page (Backdrop.draw_core_base `s`)
+const LIFT_DIM := 0.6       # how far the pods not picked step back (Backdrop._dim_tint)
 
 var pods: Array = []        # as Backdrop.draw_core_base wants them
 var theme_tint := Color(0, 0, 0, 0)   # the colour of a theme fielded whole (alpha 0 = none)
@@ -19,6 +25,7 @@ var locked: Array = []      # per slot: "" or the words under a closed pod ("Sta
 var pulse := ""             # "" = no mark; "on" = slot 1 shapes the pulse; "off" = the pulse is not open yet
 var _t := 0.0
 var _lock_tex: Texture2D
+var _sparks: Array = []     # {"i": pod, "a": angle, "v": speed, "age": s, "life": s, "col": Color, "r": px}
 
 func _init() -> void:
 	custom_minimum_size = Vector2(0, H)
@@ -26,30 +33,86 @@ func _init() -> void:
 	_lock_tex = UIKit.ic("ui_padlock")   # loaded now: a picture first loaded inside a draw shows white
 
 func _ready() -> void:
-	set_process(not Perf.lite())
+	if UIKit.mo() != null:
+		UIKit.mo().ambient(self, _run, _park)
 
-func _notification(what: int) -> void:
-	if what == NOTIFICATION_VISIBILITY_CHANGED:
-		set_process(is_visible_in_tree() and not Perf.lite())
+# may anything move now? (the Motion autoload is there, and neither battery saver nor "Remove animations" is on)
+static func moving_ok() -> bool:
+	var m := UIKit.mo()
+	return m != null and m.ambient_allowed()
 
 # new pod data from the page (the deck itself is kept, so its motion never restarts)
 func show_pods(p: Array, theme_col: Color, lock_words: Array, picked: int, pulse_mark: String) -> void:
+	var was := pods
 	pods = p
 	theme_tint = theme_col
 	locked = lock_words
 	sel = picked
 	pulse = pulse_mark
+	var still := not BaseDeck.moving_ok()
+	for i in pods.size():
+		var pd: Dictionary = pods[i]
+		var id := String(pd.get("id", ""))
+		if id != "" and Base.BUILDINGS.has(id):
+			pd["icon"] = Base.stat_icon(id)   # loaded here, not in the draw
+		var old: Dictionary = was[i] if i < was.size() else {}
+		pd["lift"] = float(old.get("lift", 0.0))
+		pd["dim"] = float(old.get("dim", 0.0))
+		if still:   # nothing moves: the deck shows where it ends
+			pd["lift"] = _lift_to(i)
+			pd["dim"] = _dim_to(i)
+			pd["flash"] = 0.0
 	queue_redraw()
 
-func _process(delta: float) -> void:
-	_t += delta
-	for pd in pods:   # a pod that just got a building or a level flashes once and settles (the page sets "flash")
-		if float(pd.get("flash", 0.0)) > 0.0:
-			pd["flash"] = maxf(0.0, float(pd.flash) - delta * 2.4)
+func _lift_to(i: int) -> float:
+	return 1.0 if i == sel and i < pods.size() and bool(Dictionary(pods[i]).get("open", false)) else 0.0
+
+func _dim_to(i: int) -> float:
+	return 0.0 if i == sel else LIFT_DIM
+
+# a level went in on pod i: sparks fly off it in its colour (`big`: a new look, twice as many, further)
+func burst(i: int, big: bool = false) -> void:
+	if i < 0 or i >= pods.size() or not BaseDeck.moving_ok():
+		return
+	var col: Color = Color(Dictionary(pods[i]).get("col", UIKit.CYAN))
+	var n := 28 if big else 16
+	for j in n:
+		var a := TAU * (float(j) + randf() * 0.6) / float(n)
+		_sparks.append({"i": i, "a": a, "v": (230.0 if big else 160.0) * (0.6 + 0.6 * randf()), "age": 0.0,
+			"life": (0.85 if big else 0.6) * (0.7 + 0.5 * randf()), "col": col.lerp(Color.WHITE, 0.35 + randf() * 0.4), "r": 2.2 + 1.6 * randf()})
+	queue_redraw()
+
+func _run(dt: float) -> void:
+	_t += dt
+	var f := 1.0 - exp(-dt * 12.0)
+	for i in pods.size():
+		var pd: Dictionary = pods[i]
+		if float(pd.get("flash", 0.0)) > 0.0:   # a pod that just got a building or a level flashes once and settles (the page sets "flash")
+			pd["flash"] = maxf(0.0, float(pd.flash) - dt * 2.4)
+		pd["lift"] = lerpf(float(pd.get("lift", 0.0)), _lift_to(i), f)
+		pd["dim"] = lerpf(float(pd.get("dim", 0.0)), _dim_to(i), f)
+	var j := 0
+	while j < _sparks.size():
+		var sp: Dictionary = _sparks[j]
+		sp["age"] = float(sp.age) + dt
+		if float(sp.age) >= float(sp.life):
+			_sparks.remove_at(j)
+			continue
+		j += 1
+	queue_redraw()
+
+# the screen rests (or battery saver): the deck stops where it ends, complete
+func _park() -> void:
+	for i in pods.size():
+		var pd: Dictionary = pods[i]
+		pd["flash"] = 0.0
+		pd["lift"] = _lift_to(i)
+		pd["dim"] = _dim_to(i)
+	_sparks.clear()
 	queue_redraw()
 
 func _pod(i: int) -> Vector2:
-	return Backdrop.pod_pos(i, size.x, BASE_Y)
+	return Backdrop.pod_pos(i, size.x, BASE_Y, S)
 
 # where pod i is on the screen (a building flies there when it is placed)
 func pod_screen(i: int) -> Vector2:
@@ -64,7 +127,7 @@ var _press_at := Vector2.ZERO
 func _pod_at(p: Vector2) -> int:
 	var k := size.x / 480.0
 	for i in pods.size():
-		if p.distance_to(_pod(i)) < maxf(40.0 * k, 30.0):
+		if p.distance_to(_pod(i)) < maxf(40.0 * k * S, 30.0):
 			return i
 	return -1
 
@@ -85,33 +148,50 @@ func _gui_input(ev: InputEvent) -> void:
 
 func _draw() -> void:
 	var k := size.x / 480.0
+	var ks := k * S
 	var font := UIKit.title_font()
-	var eye := Backdrop.core_eye(size.x, BASE_Y)
+	var eye := Backdrop.core_eye(size.x, BASE_Y, S)
+	# the pool of light the base stands on: a wide soft ellipse under the core and the pods (a theme fielded whole
+	# tints it), and a faint rim where it meets the page
+	var pool_col := Color(theme_tint, 1.0) if theme_tint.a > 0.0 else Color(0.38, 0.62, 1.0)
+	var pc := Vector2(size.x * 0.5, BASE_Y - 8.0 * ks)
+	draw_set_transform(pc, 0.0, Vector2(1.0, 0.3))
+	for g in 10:
+		var u := float(g) / 10.0
+		draw_circle(Vector2.ZERO, lerpf(size.x * 0.5, size.x * 0.08, u), Color(pool_col, 0.03 + 0.016 * u))
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	var rim := PackedVector2Array()
+	for q in 73:
+		var qa := TAU * q / 72.0
+		rim.append(pc + Vector2(cos(qa) * size.x * 0.45, sin(qa) * size.x * 0.45 * 0.3))
+	draw_polyline(rim, Color(pool_col, 0.2), 1.5, true)
 	# slot 1's conduit to the core: a row of gold beads running pod -> core, behind everything
 	if pulse != "" and pods.size() > 0:
 		var a := _pod(0)
 		var col := UIKit.GOLD if pulse == "on" else UIKit.SOFT
-		var bow := (a + eye) * 0.5 + Vector2(0, 26.0 * k)
+		var bow := (a + eye) * 0.5 + Vector2(0, 26.0 * ks)
 		for j in 9:
 			var u := fposmod(j / 9.0 + (_t * 0.25 if pulse == "on" else 0.0), 1.0)
 			var p := a.lerp(bow, u).lerp(bow.lerp(eye, u), u)
-			draw_circle(p, 2.0 * k, Color(col, 0.25 + 0.55 * sin(u * PI)))
-	Backdrop.draw_core_base(self, size.x, BASE_Y, size.y, _t, pods, 1.0, theme_tint)
+			draw_circle(p, 2.0 * ks, Color(col, 0.25 + 0.55 * sin(u * PI)))
+	Backdrop.draw_core_base(self, size.x, BASE_Y, size.y, _t, pods, 1.0, theme_tint, S)
 	for i in pods.size():
 		var p := _pod(i)
 		var pd: Dictionary = pods[i]
 		var open: bool = bool(pd.get("open", false))
-		if i == sel:   # the slot picked: a thin white ring that breathes
-			draw_arc(p, (39.0 + 1.5 * sin(_t * 3.0)) * k, 0.0, TAU, 48, Color(1, 1, 1, 0.9), 1.5, true)
+		var pk := ks * (1.0 + 0.12 * float(pd.get("lift", 0.0)))
+		var r := Backdrop.POD_D * 0.5 * pk
+		if i == sel and not open:   # a closed pod picked: a thin white ring that breathes (an open one glows in its colour)
+			draw_arc(p, r + (4.0 + 1.5 * sin(_t * 3.0)) * k, 0.0, TAU, 48, Color(1, 1, 1, 0.7), 1.5, true)
 		# its number, on a small dark disc at the top left of the pod
-		var n := p + Vector2(-27.0, -27.0) * k
-		draw_circle(n, 9.0, Color(0.04, 0.07, 0.13, 0.95))
-		draw_arc(n, 9.0, 0.0, TAU, 20, Color(Color(pd.get("col", UIKit.CYAN)), 0.9) if open else UIKit.SOFT, 1.0, true)
-		draw_string(font, n + Vector2(-9.0, 4.0), str(i + 1), HORIZONTAL_ALIGNMENT_CENTER, 18.0, 11, UIKit.TEXT)
-		# under the pod: its level on a small dark pill, or a padlock and the stage that opens it
-		# (the two inner pods stand against the dome: theirs sits above them)
+		var n := p + Vector2(-0.8, -0.8) * r
+		draw_circle(n, 10.0, Color(0.04, 0.07, 0.13, 0.95))
+		draw_arc(n, 10.0, 0.0, TAU, 20, Color(Color(pd.get("col", UIKit.CYAN)), 0.9) if open else UIKit.SOFT, 1.2, true)
+		draw_string(font, n + Vector2(-10.0, 4.5), str(i + 1), HORIZONTAL_ALIGNMENT_CENTER, 20.0, 12, UIKit.TEXT)
+		# under the pod: its level on a small dark pill with the building's stat icon, or a padlock and the stage
+		# that opens it (the two inner pods stand against the dome: theirs sits above them)
 		var inner: bool = i == 1 or i == 2
-		var under := p + (Vector2(0.0, -40.0 * k - 20.0) if inner else Vector2(0.0, 40.0 * k + 3.0))
+		var under := p + (Vector2(0.0, -r - 23.0) if inner else Vector2(0.0, r + 5.0))
 		var words: String = String(locked[i]) if i < locked.size() else ""
 		if words != "":
 			var w := font.get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x + 16.0
@@ -122,5 +202,24 @@ func _draw() -> void:
 		elif open and int(pd.get("level", 0)) > 0:
 			var lv_txt := "Lv.%d" % int(pd.level)
 			var gold: bool = bool(pd.get("evo", false))
-			draw_style_box(UIKit.pill(Color(0.03, 0.05, 0.09, 0.85), 8, Vector2.ZERO), Rect2(under + Vector2(-21.0, 0.0), Vector2(42.0, 17.0)))
-			draw_string(font, under + Vector2(-21.0, 13.0), lv_txt, HORIZONTAL_ALIGNMENT_CENTER, 42.0, 11, UIKit.GOLD if gold else UIKit.TEXT)
+			var ic: Texture2D = pd.get("icon", null)
+			var tw := font.get_string_size(lv_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
+			var w := tw + (17.0 if ic != null else 0.0) + 14.0
+			var x0 := under.x - w * 0.5
+			var faded := 1.0 - 0.35 * float(pd.get("dim", 0.0))
+			draw_style_box(UIKit.pill(Color(0.03, 0.05, 0.09, 0.85), 8, Vector2.ZERO), Rect2(Vector2(x0, under.y), Vector2(w, 18.0)))
+			var tx := x0 + 7.0
+			if ic != null:
+				draw_texture_rect(ic, Rect2(Vector2(tx, under.y + 2.5), Vector2(13.0, 13.0)), false, Color(1, 1, 1, faded))
+				tx += 17.0
+			draw_string(font, Vector2(tx, under.y + 13.5), lv_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(UIKit.GOLD if gold else UIKit.TEXT, faded))
+	# the sparks of a level (over everything)
+	for sp in _sparks:
+		var u: float = float(sp.age) / float(sp.life)
+		var c: Vector2 = _pod(int(sp.i))
+		var dir := Vector2(cos(float(sp.a)), sin(float(sp.a)))
+		var d: float = float(sp.v) * float(sp.age) * (1.0 - 0.45 * u) * k
+		var from := c + dir * (Backdrop.POD_D * 0.5 * ks + d)
+		var a: float = 1.0 - u * u
+		draw_line(from, from + dir * (8.0 + 10.0 * (1.0 - u)) * k, Color(Color(sp.col), a), float(sp.r), true)
+		draw_circle(from + dir * (8.0 + 10.0 * (1.0 - u)) * k, float(sp.r) * 0.9, Color(1, 1, 1, a * 0.9))

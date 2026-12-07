@@ -172,7 +172,7 @@ func _loadout(data: Dictionary, fresh: bool) -> void:
 		var pd := {"open": open, "level": Base.level(b, id) if id != "" else 0, "flash": 0.0, "id": id}
 		if id != "" and open:
 			pd["col"] = Base.BUILDINGS[id].col
-			pd["tex"] = Base.pic(id)
+			pd["tex"] = Base.pic(id, int(pd.level))
 			pd["evo"] = Base.has_evo(b, id)
 		if not fresh and i < was.size() and id != "" and open:
 			var old: Dictionary = was[i]
@@ -211,11 +211,19 @@ func _on_pod(i: int) -> void:
 	if _open(i) and (again or String(b.slots[i]) == ""):
 		_picker(i)   # a second tap on a pod, or any tap on an empty one: choose what stands there
 
-# the card of the pod picked: what stands there, in one glance
+# THE CARD OF THE POD PICKED (SETTLED 7 Dec, "BASE TAB"; the page grammar: what is it, how strong, what next and
+# what it costs), four rows read top to bottom:
+#   1. the building's picture at its look (Base.pic(id, lv)), its name (+ at most one small live set chip), its
+#      level as a slim bar with the milestone ticks, and two small icon buttons: swap (Change) and i (Details);
+#   2. ONE big line: "Shield +24% -> +32%", the next value larger and green;
+#   3. the Next strip: the next milestone by name ("Next: Lv.5" + the perk, then "Next: Lv.10 <evolution>"),
+#      "N levels to go", and the next look's picture, small and dim, once Luna has painted it;
+#   4. one gold LEVEL UP.
+# The line of what it does, its sets and its pulse shape live in Details (building_sheet).
 func _pod_card(data: Dictionary, b: Dictionary, from_lv: int) -> PanelContainer:
 	var p := UIKit.panel(22)
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 10)
+	v.add_theme_constant_override("separation", 12)
 	p.add_child(v)
 	if not _open(slot):
 		var nc := UIKit.next_card({"name": "Pod %d" % (slot + 1), "when": "stage %d" % int(Base.SLOT_OPENS_AFTER[slot]), "pic": UIKit.ic("ic_base")})
@@ -231,61 +239,242 @@ func _pod_card(data: Dictionary, b: Dictionary, from_lv: int) -> PanelContainer:
 		v.add_child(pick)
 		return p
 	var def: Dictionary = Base.BUILDINGS[id]
+	var col: Color = def.col
 	var lv := Base.level(b, id)
-	v.add_child(UIKit.title(String(def.name), 24, UIKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER))
+	# 1. picture, name, level bar, swap and i
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 10)
+	head.add_child(_lit_pic(Base.pic(id, lv), col, 62.0))
+	var mid := VBoxContainer.new()
+	mid.add_theme_constant_override("separation", 6)
+	mid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	mid.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var nrow := HBoxContainer.new()
+	nrow.add_theme_constant_override("separation", 6)
+	var nm := UIKit.title(String(def.name), 20, UIKit.TEXT)
+	nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	UIKit.fit(nm, 15)
+	nrow.add_child(nm)
+	var set_chip := _live_set_chip(data, id)
+	if set_chip != null:
+		set_chip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		nrow.add_child(set_chip)
+	mid.add_child(nrow)
 	var lrow := HBoxContainer.new()
-	lrow.alignment = BoxContainer.ALIGNMENT_CENTER
 	lrow.add_theme_constant_override("separation", 8)
 	var lvl := UIKit.title("Lv.%d" % lv, 14, UIKit.TEXT)
+	lvl.name = "Lv"
+	lvl.custom_minimum_size = Vector2(40, 0)
 	lrow.add_child(lvl)
-	lrow.add_child(TabKit.pips(Base.MAX_LEVEL, lv, def.col, [Base.PERK_LEVEL, Base.EVO_LEVEL]))
-	v.add_child(lrow)
-	var line := UIKit.label(Base.line(id), 13, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
-	line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	v.add_child(line)
-	# what it gives: now -> next, then what is live on top (its themes, its pulse shape) as small gold chips
-	var chips := HFlowContainer.new()
-	chips.alignment = FlowContainer.ALIGNMENT_CENTER
-	chips.add_theme_constant_override("h_separation", 8)
-	chips.add_theme_constant_override("v_separation", 6)
-	var stat := TabKit.stat_chip(Base.stat_icon(id), "%s %s" % [Base.stat_name(id), Base.gain(id, lv)], Base.gain(id, lv + 1) if lv < Base.MAX_LEVEL else "", 16)
-	chips.add_child(stat)
-	var live: Dictionary = Base.themes_live(data)
-	for th in Base.themes_of(id):   # its themes that are live: the theme's symbol and how many of four stand
-		if live.has(th):
-			chips.add_child(TabKit.live_chip(Base.theme_icon(th), "%s %d/4" % [Base.theme_name(th), int(live[th])]))
-	if slot == 0 and Base.pulse_open(data) and Base.pulse_power(data) == id:
-		chips.add_child(TabKit.live_chip(UIKit.ic("ic_energy"), "Pulse + %s" % Base.pulse_name(id)))
-	v.add_child(chips)
+	var bar := _lv_bar(lv, col)
+	bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	lrow.add_child(bar)
+	lrow.add_child(UIKit.title(str(Base.MAX_LEVEL), 12, UIKit.SOFT))
+	mid.add_child(lrow)
+	head.add_child(mid)
+	var swap := _icon_btn(UIKit.ic("ic_exchange"), "", "Change")
+	swap.pressed.connect(func(): _picker(slot))
+	head.add_child(swap)
+	var info := _icon_btn(null, "i", "Details")
+	info.pressed.connect(func(): building_sheet(id))
+	head.add_child(info)
+	v.add_child(head)
+	# 2. the one big line: what it gives now -> next
+	var big := HBoxContainer.new()
+	big.name = "BigLine"
+	big.alignment = BoxContainer.ALIGNMENT_CENTER
+	big.add_theme_constant_override("separation", 8)
+	var bi := TabKit.pic(Base.stat_icon(id), 28.0)
+	bi.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	big.add_child(bi)
+	var now := UIKit.title("%s %s" % [Base.stat_name(id), Base.gain(id, lv)], 22, UIKit.TEXT)
+	now.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	big.add_child(now)
+	var nxt: Label = null
+	if lv < Base.MAX_LEVEL:
+		var ar := UIKit.label(TabKit.ARROW, 20, UIKit.SOFT)
+		ar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		big.add_child(ar)
+		nxt = UIKit.title(Base.gain(id, lv + 1), 28, TabKit.GOOD)
+		nxt.name = "Next"
+		nxt.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		big.add_child(nxt)
+	v.add_child(big)
+	# 3. the Next strip
+	v.add_child(_next_strip(id, lv))
 	if from_lv > 0 and from_lv != lv:   # it just went up: the level and the number answer
 		UIKit.pulse(lvl, 1.4)
-		UIKit.pulse(stat, 1.1)
-	var why := Base.why_not_level(data, b, id)
-	if lv >= Base.MAX_LEVEL:
-		var mx := HBoxContainer.new()   # nothing left to buy: its evolution, live, in place of the gold button
-		mx.alignment = BoxContainer.ALIGNMENT_CENTER
-		mx.add_child(TabKit.live_chip(Base.pic(id), "%s · MAX" % Base.evo_name(id)))
-		v.add_child(mx)
-	else:
+		UIKit.pulse(nxt if nxt != null else now, 1.15)
+	# 4. the one gold button
+	if lv < Base.MAX_LEVEL:
+		var why := Base.why_not_level(data, b, id)
 		var up: Button = host._level_up_btn("LEVEL UP", Base.level_cost(lv), Base.level_parts(lv))   # the hero page's LEVEL UP (phone note 7)
 		up.disabled = why != ""
 		up.pressed.connect(func(): _level_up(id))
 		Sources.tap_needs(up, Base.level_parts(lv), Base.level_cost(lv))   # short of a part: a tap on the dark button says where to find it
 		v.add_child(up)   # (no breathing: the hero page's LEVEL UP stands still; the bar growing and shrinking read as a glitch)
-	var act := HBoxContainer.new()
-	act.add_theme_constant_override("separation", 8)
-	var ch := UIKit.teal_button("Change", 14)
-	ch.custom_minimum_size = Vector2(0, 46)
-	ch.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	ch.pressed.connect(func(): _picker(slot))
-	act.add_child(ch)
-	var more := UIKit.ghost_button("Details", 13)
-	more.custom_minimum_size = Vector2(0, 46)
-	more.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	more.pressed.connect(func(): building_sheet(id))
-	act.add_child(more)
-	v.add_child(act)
 	return p
+
+# a building's picture on a faint light of its own colour (a dark building on a dark card still reads)
+func _lit_pic(tex: Texture2D, col: Color, px: float, dim: bool = false) -> Control:
+	var holder := Control.new()
+	holder.custom_minimum_size = Vector2(px, px)
+	holder.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	holder.draw.connect(func():
+		var c := holder.size * 0.5
+		var r: float = minf(holder.size.x, holder.size.y) * 0.5
+		for i in 6:
+			holder.draw_circle(c, r * (1.0 - i * 0.14), Color(col, (0.02 + 0.012 * i) * (0.5 if dim else 1.0)))
+		holder.draw_arc(c, r - 1.0, 0.0, TAU, 48, Color(col, 0.18 if dim else 0.35), 1.5, true))
+	var tr := TabKit.pic(tex, px * 0.86)
+	tr.set_anchors_preset(Control.PRESET_FULL_RECT)
+	tr.offset_left = px * 0.07
+	tr.offset_top = px * 0.07
+	tr.offset_right = -px * 0.07
+	tr.offset_bottom = -px * 0.07
+	if dim:
+		tr.modulate = Color(0.55, 0.6, 0.72, 0.75)
+	holder.add_child(tr)
+	return holder
+
+# the level as a slim bar in the building's colour, with the milestone ticks (Lv.5 perk, Lv.10 evolution) in gold
+func _lv_bar(lv: int, col: Color) -> Control:
+	var c := Control.new()
+	c.custom_minimum_size = Vector2(60, 14)
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	c.draw.connect(func():
+		var h := 6.0
+		var y := (c.size.y - h) * 0.5
+		var w := c.size.x - 6.0
+		c.draw_style_box(UIKit.pill(Color(0.1, 0.153, 0.25), 3, Vector2.ZERO), Rect2(0, y, w, h))
+		var f := w * clampf(float(lv) / float(Base.MAX_LEVEL), 0.0, 1.0)
+		if f > 0.0:
+			c.draw_style_box(UIKit.pill(col, 3, Vector2.ZERO), Rect2(0, y, maxf(f, h), h))
+		for m in [Base.PERK_LEVEL, Base.EVO_LEVEL]:
+			var x := w * float(m) / float(Base.MAX_LEVEL)
+			var on: bool = lv >= int(m)
+			var at := Vector2(clampf(x, 4.0, c.size.x - 4.0), c.size.y * 0.5)
+			c.draw_circle(at, 5.0, UIKit.GOLD if on else Color(0.06, 0.09, 0.16))
+			c.draw_arc(at, 5.0, 0.0, TAU, 20, Color(UIKit.GOLD, 0.95 if on else 0.6), 1.4, true))
+	return c
+
+# a small square icon button (the pod card's swap and i): a picture or one letter, 44 px for a finger
+func _icon_btn(tex: Texture2D, letter: String, nm: String) -> Button:
+	var bt := Button.new()
+	bt.name = nm
+	bt.tooltip_text = nm
+	bt.focus_mode = Control.FOCUS_NONE
+	bt.custom_minimum_size = Vector2(44, 44)
+	bt.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var sb := UIKit.box(UIKit.CARD_HI, Color(1, 1, 1, 0.1), 14, 1)
+	sb.set_content_margin_all(0)
+	for st in ["normal", "hover", "pressed", "disabled"]:
+		bt.add_theme_stylebox_override(st, sb)
+	bt.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	if tex != null:
+		var tr := TabKit.pic(tex, 22.0)
+		tr.set_anchors_preset(Control.PRESET_CENTER)
+		tr.offset_left = -11.0
+		tr.offset_right = 11.0
+		tr.offset_top = -11.0
+		tr.offset_bottom = 11.0
+		bt.add_child(tr)
+	else:
+		bt.text = letter
+		bt.add_theme_font_override("font", UIKit.title_font())
+		bt.add_theme_font_size_override("font_size", 18)
+		bt.add_theme_color_override("font_color", UIKit.TEXT)
+	UIKit.press_fx(bt)
+	return bt
+
+# the one live set chip a pod card may carry: the set this building helps most right now ("3/4" and its symbol)
+func _live_set_chip(data: Dictionary, id: String) -> Control:
+	var live: Dictionary = Base.themes_live(data)
+	var best := ""
+	for th in Base.themes_of(id):
+		if live.has(th) and (best == "" or int(live[th]) > int(live[best])):
+			best = String(th)
+	if best == "":
+		return null
+	return TabKit.live_chip(Base.theme_icon(best), "%d/4" % int(live[best]))
+
+# THE NEXT STRIP: what the next milestone is called, how many levels away, and the look it brings (Luna's next
+# picture, small and dim, once she has painted it). The state language: next = an outline that breathes and
+# "N levels to go"; the last one reached = a gold frame (the final form).
+func _next_strip(id: String, lv: int) -> PanelContainer:
+	var col: Color = Base.BUILDINGS[id].col
+	var p := PanelContainer.new()
+	p.name = "NextStrip"
+	var final: bool = lv >= Base.EVO_LEVEL
+	var sb := UIKit.box(Color(UIKit.GOLD, 0.1) if final else Color(0.06, 0.1, 0.17, 0.9), Color(UIKit.GOLD, 0.9) if final else Color(col, 0.55), 16, 2 if final else 1)
+	sb.content_margin_left = 10
+	sb.content_margin_right = 12
+	sb.content_margin_top = 8
+	sb.content_margin_bottom = 8
+	p.add_theme_stylebox_override("panel", sb)
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 10)
+	p.add_child(h)
+	var at: int = Base.EVO_LEVEL if final else (Base.PERK_LEVEL if lv < Base.PERK_LEVEL else Base.EVO_LEVEL)
+	var look_tex: Texture2D = Base.pic(id, at)
+	var new_look: bool = final or look_tex != Base.pic(id, lv)
+	if new_look:   # Luna's next look, dim until it is reached (the final form: lit)
+		h.add_child(_lit_pic(look_tex, col, 46.0, not final))
+	else:          # no new picture yet: the milestone's own sign
+		var ic := TabKit.pic(UIKit.ic("q_star") if at == Base.EVO_LEVEL else Base.stat_icon(id), 30.0)
+		ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		h.add_child(ic)
+	var words := VBoxContainer.new()
+	words.add_theme_constant_override("separation", 1)
+	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	words.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var top := HBoxContainer.new()
+	top.add_theme_constant_override("separation", 6)
+	var hd: String
+	var line: String
+	if final:
+		hd = Base.evo_name(id)
+		line = String(Base.EVO_SHORT[id])
+	elif at == Base.PERK_LEVEL:
+		hd = "Next: Lv.%d" % at
+		line = String(Base.PERK_SHORT[id])
+	else:
+		hd = "Next: Lv.%d %s" % [at, Base.evo_name(id)]
+		line = String(Base.EVO_SHORT[id])
+	var hl := UIKit.title(hd, 14, UIKit.GOLD if final else UIKit.TEXT)
+	hl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	UIKit.fit(hl, 12)
+	top.add_child(hl)
+	if final:
+		top.add_child(UIKit.chip("MAX", UIKit.GOLD))
+	else:
+		var n := at - lv
+		top.add_child(UIKit.title("%d level%s to go" % [n, "" if n == 1 else "s"], 12, col.lerp(Color.WHITE, 0.25)))
+	words.add_child(top)
+	var ll := UIKit.label(line, 12, UIKit.TEXT if final else UIKit.SOFT)
+	ll.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	words.add_child(ll)
+	h.add_child(words)
+	if not final and UIKit.mo() != null:   # next = an outline that breathes (an ambient loop: it parks with the screen and in battery saver)
+		var tt := [0.0]
+		UIKit.mo().ambient(p, func(dt: float) -> void:
+			tt[0] = float(tt[0]) + dt
+			sb.border_color = Color(col, 0.4 + 0.35 * (0.5 + 0.5 * sin(float(tt[0]) * 2.6))), func() -> void:
+			sb.border_color = Color(col, 0.55))
+	return p
+
+# a building's card wears its colour on the edge (the Sets cards' way), so the nine read apart before the
+# pictures do; a card picked in the picker takes TabKit.mark's full edge instead (`a` = how strong)
+func _edge(card: Button, col: Color, a: float) -> void:
+	var sb := TabKit.card_style(col, false)
+	sb.border_color = Color(col, a)
+	sb.set_border_width_all(1)
+	sb.border_width_top = 2
+	for st in ["normal", "hover", "pressed", "disabled"]:
+		card.add_theme_stylebox_override(st, sb)
+	card.set_meta("sel", false)
 
 # ------------------------------------------------------------------ BUILDINGS
 func _buildings(data: Dictionary, fresh: bool) -> void:
@@ -306,7 +495,7 @@ func _buildings(data: Dictionary, fresh: bool) -> void:
 		var def: Dictionary = Base.BUILDINGS[id]
 		var own: bool = Base.owned(b, id)
 		var lv := Base.level(b, id)
-		var o := {"tex": Base.pic(id), "name": String(def.name), "col": def.col, "h": 138.0}
+		var o := {"tex": Base.pic(id, lv), "name": String(def.name), "col": def.col, "h": 138.0}
 		if own:
 			o["lv"] = lv
 			o["job"] = [Base.stat_icon(id), Base.gain(id, lv)]
@@ -320,6 +509,7 @@ func _buildings(data: Dictionary, fresh: bool) -> void:
 			o["new"] = fresh_ids.has(id)
 			o["price"] = UIKit.price(UIKit.ic("ic_coin", "ui_coin"), Base.build_cost(id), _coins() >= Base.build_cost(id) or DevTools.on, 13) if Base.build_cost(id) > 0 else UIKit.label("Free", 13, UIKit.TEXT)
 		var card := TabKit.pick_card(o)
+		_edge(card, def.col, 0.55 if own else 0.25)
 		var sig := "%s|%d|%s|%s" % [own, lv, o.get("badge", ""), o.get("lock", "")]
 		card.set_meta("id", id)
 		card.set_meta("sig", sig)
@@ -406,7 +596,7 @@ func _theme_card(th: String, b: Dictionary, on: Array, step: int, p_open: bool) 
 			var c := cell.size * 0.5
 			cell.draw_circle(c, 26.0, Color(bc, 0.16) if lit else Color(1, 1, 1, 0.04))
 			cell.draw_arc(c, 26.0, 0.0, TAU, 40, Color(tcol, 0.95) if lit else Color(1, 1, 1, 0.12), 2.0 if lit else 1.0, true))
-		var pp := TabKit.pic(Base.pic(id), 40.0, not own)
+		var pp := TabKit.pic(Base.pic(id, Base.level(b, id)), 40.0, not own)
 		pp.set_anchors_preset(Control.PRESET_CENTER)
 		pp.offset_left = -20.0
 		pp.offset_right = 20.0
@@ -475,7 +665,7 @@ func _pulse_row(data: Dictionary, b: Dictionary) -> PanelContainer:
 		what = "%s · %s" % [Base.set_title(power), Base.power_short(power)]
 	elif power != "":
 		col = Color(Base.BUILDINGS[power].col)
-		tex = Base.pic(power)
+		tex = Base.pic(power, Base.level(b, power))
 		what = "Pod 1 · %s" % Base.power_short(power)
 	else:
 		dim = true
@@ -595,11 +785,11 @@ func _picker(at: int) -> void:
 			if cur != "":
 				var now := HBoxContainer.new()
 				now.alignment = BoxContainer.ALIGNMENT_CENTER
-				now.add_child(TabKit.stat_chip(Base.pic(cur), "%s  Lv.%d" % [String(Base.BUILDINGS[cur].name), Base.level(b, cur)]))
+				now.add_child(TabKit.stat_chip(Base.pic(cur, Base.level(b, cur)), "%s  Lv.%d" % [String(Base.BUILDINGS[cur].name), Base.level(b, cur)]))
 				cmp.add_child(now)
 			return
 		var from: int = b.slots.find(id)
-		cmp.add_child(_versus(Base.pic(cur) if cur != "" else UIKit.ic("ic_base"), String(Base.BUILDINGS[cur].name) if cur != "" else "Empty pod", Base.pic(id), String(Base.BUILDINGS[id].name)))
+		cmp.add_child(_versus(Base.pic(cur, Base.level(b, cur)) if cur != "" else UIKit.ic("ic_base"), String(Base.BUILDINGS[cur].name) if cur != "" else "Empty pod", Base.pic(id, Base.level(b, id)), String(Base.BUILDINGS[id].name)))
 		var after: Dictionary = {"slots": b.slots.duplicate(), "levels": b.levels}
 		_place(after, at, id)
 		var stays: bool = cur != "" and after.slots.has(cur)   # a trade of places: nothing leaves the base
@@ -631,16 +821,19 @@ func _picker(at: int) -> void:
 			continue
 		n += 1
 		var def: Dictionary = Base.BUILDINGS[id]
-		var o := {"tex": Base.pic(id), "name": String(def.name), "col": def.col, "h": 116.0, "lv": Base.level(b, id),
+		var o := {"tex": Base.pic(id, Base.level(b, id)), "name": String(def.name), "col": def.col, "h": 116.0, "lv": Base.level(b, id),
 			"job": [Base.stat_icon(id), Base.gain(id, Base.level(b, id))]}
 		if b.slots.has(id):
 			o["badge"] = str(b.slots.find(id) + 1)
 		var card := TabKit.pick_card(o)
+		_edge(card, def.col, 0.55)
 		cards[id] = card
 		card.pressed.connect(func():
 			pick[0] = id
 			for k in cards:
 				TabKit.mark(cards[k], Base.BUILDINGS[k].col, k == id)
+				if k != id:
+					_edge(cards[k], Base.BUILDINGS[k].col, 0.55)
 			go.disabled = false
 			Sfx.play("tap")
 			show_cmp.call())
@@ -693,7 +886,7 @@ func _fly_to_pod(id: String, at: int, from_pt: Vector2) -> void:
 	if not is_instance_valid(_deck):
 		refresh()
 		return
-	TabKit.fly(host, Base.pic(id), from_pt - host.get_global_rect().position, _deck.pod_screen(at) - host.get_global_rect().position, 72.0, 40.0, func(): refresh())
+	TabKit.fly(host, Base.pic(id, Base.level(Base.read(_data()), id)), from_pt - host.get_global_rect().position, _deck.pod_screen(at) - host.get_global_rect().position, 72.0, 40.0, func(): refresh())
 
 # ONE BUILDING: what it does, level by level, and the one thing to do with it
 func building_sheet(id: String) -> void:
@@ -717,10 +910,10 @@ func _fill_building(r: Dictionary, id: String, from_lv: int) -> void:
 	var can: bool = Base.can_build(data, id)
 	var o := {"title": String(def.name), "sub": Base.line(id), "pic_col": def.col}
 	if from_lv < 0:
-		o["pic"] = Base.pic(id)
+		o["pic"] = Base.pic(id, lv)
 		o["pic_px"] = 92
 	else:   # a level went in: the picture stays where it is (no second entrance)
-		var keep := TabKit.pic(Base.pic(id), 92.0)
+		var keep := TabKit.pic(Base.pic(id, lv), 92.0)
 		keep.custom_minimum_size = Vector2(0, 92)
 		body.add_child(keep)
 	UIKit.sheet_head(body, o)
@@ -748,12 +941,14 @@ func _fill_building(r: Dictionary, id: String, from_lv: int) -> void:
 	if from_lv > 0 and from_lv != lv:
 		UIKit.pulse(lvl, 1.4)
 		UIKit.pulse(stat, 1.12)
+	if Base.has_tier_pic(id, 2) or Base.has_tier_pic(id, 3):   # Luna has painted its later looks: the three side by side
+		body.add_child(_looks_row(id, lv if own else 0, def.col))
 	# what else it can do: two milestones, its themes, its pulse shape; gold = live now
 	var rows := VBoxContainer.new()
 	rows.add_theme_constant_override("separation", 6)
 	body.add_child(rows)
-	rows.add_child(TabKit.mile_row(Base.pic(id), "Lv.%d perk" % Base.PERK_LEVEL, String(Base.PERK_SHORT[id]), own and Base.has_perk(b, id), "Lv.%d" % Base.PERK_LEVEL))
-	rows.add_child(TabKit.mile_row(Base.pic(id), Base.evo_name(id), String(Base.EVO_SHORT[id]), own and Base.has_evo(b, id), "Lv.%d" % Base.EVO_LEVEL))
+	rows.add_child(TabKit.mile_row(Base.pic(id, Base.PERK_LEVEL), "Lv.%d perk" % Base.PERK_LEVEL, String(Base.PERK_SHORT[id]), own and Base.has_perk(b, id), "Lv.%d" % Base.PERK_LEVEL))
+	rows.add_child(TabKit.mile_row(Base.pic(id, Base.EVO_LEVEL), Base.evo_name(id), String(Base.EVO_SHORT[id]), own and Base.has_evo(b, id), "Lv.%d" % Base.EVO_LEVEL))
 	var live: Dictionary = Base.themes_live(data)
 	var on_now: Array = _on_for(b.slots)
 	for th in Base.themes_of(id):   # the themes it belongs to: the others in it, and how many of four stand now
@@ -805,11 +1000,35 @@ func _fill_building(r: Dictionary, id: String, from_lv: int) -> void:
 	cb.pressed.connect(r.close)
 	foot.add_child(cb)
 
+# THE THREE LOOKS of a building in Details (Base.tier): the ones reached lit, the one it wears in its colour's
+# ring, the ones to come dim with the level that brings them
+func _looks_row(id: String, lv: int, col: Color) -> HBoxContainer:
+	var h := HBoxContainer.new()
+	h.name = "Looks"
+	h.alignment = BoxContainer.ALIGNMENT_CENTER
+	h.add_theme_constant_override("separation", 6)
+	for n in [1, 2, 3]:
+		var at := int(Base.TIER_FROM[n - 1])
+		var reached: bool = lv >= at
+		var wears: bool = reached and Base.tier(lv) == n
+		var cell := VBoxContainer.new()
+		cell.add_theme_constant_override("separation", 2)
+		var pic := _lit_pic(Base.pic(id, at), col if wears else Color(col, 0.5), 58.0, not reached)
+		pic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		cell.add_child(pic)
+		cell.add_child(UIKit.title("Lv.%d" % at, 11, (col.lerp(Color.WHITE, 0.3) if wears else UIKit.TEXT) if reached else UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
+		h.add_child(cell)
+		if n < 3:
+			var ar := UIKit.label(TabKit.ARROW, 16, UIKit.SOFT)
+			ar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			h.add_child(ar)
+	return h
+
 # WHICH POD for a building picked on the Buildings tab: the four pods with what stands on each
 func _pod_sheet(id: String) -> void:
 	var b := Base.read(_data())
 	var r := _open_sheet()
-	UIKit.sheet_head(r.body, {"title": "Which pod?", "pic": Base.pic(id), "pic_px": 72, "pic_col": Base.BUILDINGS[id].col, "sub": String(Base.BUILDINGS[id].name)})
+	UIKit.sheet_head(r.body, {"title": "Which pod?", "pic": Base.pic(id, Base.level(b, id)), "pic_px": 72, "pic_col": Base.BUILDINGS[id].col, "sub": String(Base.BUILDINGS[id].name)})
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
 	r.body.add_child(row)
@@ -817,7 +1036,7 @@ func _pod_sheet(id: String) -> void:
 	for i in Base.SLOTS:
 		var cur := String(b.slots[i])
 		var o := {"h": 112.0, "badge": str(i + 1), "col": Base.BUILDINGS[cur].col if cur != "" else UIKit.CYAN,
-			"tex": Base.pic(cur) if cur != "" else pod_tex, "name": String(Base.BUILDINGS[cur].name) if cur != "" else "Empty"}
+			"tex": Base.pic(cur, Base.level(b, cur)) if cur != "" else pod_tex, "name": String(Base.BUILDINGS[cur].name) if cur != "" else "Empty"}
 		if not _open(i):
 			o["lock"] = "Stage %d" % int(Base.SLOT_OPENS_AFTER[i])
 			o["name"] = "Pod %d" % (i + 1)
@@ -866,16 +1085,98 @@ func _level_up(id: String, _in_sheet: bool = false) -> bool:
 	Sfx.play("upgrade")
 	Progress.bump("turret_upgrades")
 	var lv := Base.level(b, id)
+	var at: int = b.slots.find(id)
+	if at >= 0 and not _open(at):
+		at = -1
+	var layer: Control = null
 	if lv >= Base.EVO_LEVEL and Base.EVOS.has(id):   # level 10: the building evolves, with the full-screen moment
-		evolved(id)
-	elif lv == Base.PERK_LEVEL:
-		host._milestone_toast(String(Base.PERK_SHORT[id]))
-	# an ordinary level: the level and the number on the card answer, no toast
+		layer = evolved(id, Base.pic(id, lv - 1))
+	elif lv == Base.PERK_LEVEL:   # level 5: its second look and its perk, a moment too (SETTLED 7 Dec: a tier-up)
+		layer = _tier_moment(id, lv, Base.pic(id, lv - 1))
+	# an ordinary level: the level and the number on the card answer, sparks fly off its pod, no toast
 	refresh()
+	if at >= 0:
+		if layer != null:   # after a tier-up's moment: the pod's bigger burst as the page comes back
+			layer.tree_exiting.connect(_burst_pod.bind(at, true))
+		else:
+			_burst_pod(at, false)
 	return true
 
-func evolved(id: String) -> void:
-	Moment.show(host, {"title": "EVOLVED", "text": "%s\n%s" % [Base.evo_name(id), String(Base.EVO_SHORT[id])], "tex": Base.pic(id), "col": Base.BUILDINGS[id].col, "chip": String(Base.BUILDINGS[id].name)})
+func _burst_pod(at: int, big: bool) -> void:
+	if sub == 0 and is_instance_valid(_deck):
+		_deck.burst(at, big)
+
+# THE TIER-UP MOMENTS (SETTLED 7 Dec, "BASE TAB"): the full-screen moment (moment.gd) with the building's new look;
+# when Luna has painted it, the old picture shows first, flashes white and gives way to the new one (OLD -> NEW).
+func evolved(id: String, old_tex: Texture2D = null) -> Control:
+	var new_tex := Base.pic(id, Base.EVO_LEVEL)
+	var layer := Moment.show(host, {"title": "EVOLVED", "text": "%s\n%s" % [Base.evo_name(id), String(Base.EVO_SHORT[id])], "tex": new_tex, "col": Base.BUILDINGS[id].col, "chip": String(Base.BUILDINGS[id].name)})
+	_over_sheet(layer)
+	_old_to_new(layer, old_tex, new_tex, Base.BUILDINGS[id].col)
+	return layer
+
+func _tier_moment(id: String, lv: int, old_tex: Texture2D) -> Control:
+	var new_tex := Base.pic(id, lv)
+	var looks: bool = old_tex != null and old_tex != new_tex
+	var layer := Moment.show(host, {"title": "UPGRADED" if looks else "NEW PERK", "text": String(Base.PERK_SHORT[id]), "tex": new_tex, "col": Base.BUILDINGS[id].col, "chip": String(Base.BUILDINGS[id].name)})
+	_over_sheet(layer)
+	_old_to_new(layer, old_tex, new_tex, Base.BUILDINGS[id].col)
+	return layer
+
+# a tier-up moment stands over an open Details sheet (z 30, _open_sheet): a Lv.5 reached from inside Details opened
+# its moment UNDER the sheet, unseen, while its full-screen layer took every tap (review 7 Dec)
+func _over_sheet(layer: Control) -> void:
+	if layer != null:
+		layer.z_index = 40
+
+# OLD -> NEW inside a Moment: the old look sits over the new one, flashes white, swells and fades while the new one
+# comes in, and a ring of light runs out. Motion and light only: both pictures are Luna's. Nothing under battery
+# saver (the Moment then shows the new look at once).
+func _old_to_new(layer: Control, old_tex: Texture2D, new_tex: Texture2D, col: Color) -> void:
+	if layer == null or old_tex == null or old_tex == new_tex or not BaseDeck.moving_ok():
+		return
+	var pic: TextureRect = null
+	for c in layer.get_children():
+		if c is TextureRect and (c as TextureRect).texture == new_tex:
+			pic = c
+	if pic == null:
+		return
+	var old := TextureRect.new()
+	old.name = "OldLook"
+	old.texture = old_tex
+	old.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	old.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	old.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	old.set_anchors_preset(Control.PRESET_FULL_RECT)
+	old.pivot_offset = pic.size * 0.5
+	pic.add_child(old)
+	pic.self_modulate.a = 0.0   # the new look waits under the old one
+	var ring := Control.new()
+	ring.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ring.position = pic.position + pic.size * 0.5
+	ring.modulate.a = 0.0
+	ring.draw.connect(func():
+		ring.draw_arc(Vector2.ZERO, 70.0, 0.0, TAU, 64, Color(col.lerp(Color.WHITE, 0.4), 0.9), 4.0, true)
+		for j in 16:
+			var a := TAU * j / 16.0
+			var d := Vector2(cos(a), sin(a))
+			ring.draw_line(d * 80.0, d * (92.0 + 10.0 * float(j % 2)), Color(col.lerp(Color.WHITE, 0.5), 0.85), 2.0, true))
+	layer.add_child(ring)
+	layer.get_tree().create_timer(0.6).timeout.connect(func():
+		if not is_instance_valid(old) or not is_instance_valid(pic):
+			return
+		UIKit.mo().timed(old, "modulate", Color(2.4, 2.4, 2.4, 1.0), UIKit.MotionT.SHORT, UIKit.MotionT.EMPH_ACCEL))
+	layer.get_tree().create_timer(0.6 + UIKit.MotionT.SHORT).timeout.connect(func():
+		if not is_instance_valid(old) or not is_instance_valid(pic) or not is_instance_valid(ring):
+			return
+		Sfx.play("evolve")   # the new look lands (not "upgrade" again: the level itself already played it)
+		UIKit.mo().timed(old, "modulate", Color(2.4, 2.4, 2.4, 0.0), UIKit.MotionT.LONG, UIKit.MotionT.STANDARD)
+		UIKit.mo().timed(old, "scale", Vector2(1.35, 1.35), UIKit.MotionT.LONG, UIKit.MotionT.EMPH_DECEL)
+		UIKit.mo().timed(pic, "self_modulate:a", 1.0, UIKit.MotionT.MEDIUM, UIKit.MotionT.EMPH_DECEL)
+		ring.modulate.a = 1.0
+		ring.scale = Vector2(0.6, 0.6)
+		UIKit.mo().timed(ring, "scale", Vector2(1.9, 1.9), UIKit.MotionT.LONG, UIKit.MotionT.EMPH_DECEL)
+		UIKit.mo().timed(ring, "modulate:a", 0.0, UIKit.MotionT.LONG, UIKit.MotionT.STANDARD))
 
 # ------------------------------------------------------------------ capture hooks (gear.gd passes them on)
 func dbg(what: String, arg: String = "") -> void:
@@ -922,6 +1223,33 @@ func dbg(what: String, arg: String = "") -> void:
 			refresh(true)
 			await get_tree().create_timer(0.6).timeout
 			_level_up(String(Base.read(_data()).slots[slot]))
+		"tier":   # "id,lv": the tier-up moment of level 5 or 10, without paying (OLD -> NEW once Luna's looks exist)
+			var tid := arg.get_slice(",", 0)
+			var tlv := int(arg.get_slice(",", 1)) if arg.contains(",") else Base.PERK_LEVEL
+			if not Base.BUILDINGS.has(tid):
+				tid = "shield_gen"
+			if tlv >= Base.EVO_LEVEL:
+				evolved(tid, Base.pic(tid, tlv - 1))
+			else:
+				_tier_moment(tid, tlv, Base.pic(tid, tlv - 1))
+		"lv":   # "pod,level": set the building on that pod to a level (captures of the card at Lv.4 / 9 / 10)
+			var d3 := _data()
+			var b3 := Base.read(d3)
+			var pi := int(arg.get_slice(",", 0))
+			var pid := String(b3.slots[pi])
+			if pid != "":
+				b3.levels[pid] = clampi(int(arg.get_slice(",", 1)), 1, Base.MAX_LEVEL)
+				_write(d3, b3)
+			sub = 0
+			slot = pi
+			refresh(true)
+		"sheetlevel":   # "id": Details open, then its LEVEL UP pressed (a tier-up from inside the sheet)
+			var sid := arg if Base.BUILDINGS.has(arg) else "shield_gen"
+			sub = 0
+			refresh(true)
+			building_sheet(sid)
+			await get_tree().create_timer(0.6).timeout
+			_dbg_press_card("LEVEL UP")
 		"place":   # "pod,id": place it and watch it fly
 			sub = 0
 			slot = int(arg.get_slice(",", 0))

@@ -529,13 +529,48 @@ static func power_stats(p: String) -> Array:
 		out.append(String(PULSE_SHORT[p]))
 	return out
 
-# a building's picture: Luna's render (base/bld_<id>.png, tools/cut_base2.gd), else its icon
+# a building's picture: Luna's render (base/bld_<id>.png, tools/cut_base2.gd), else its icon.
+# THREE LOOKS (SETTLED 7 Dec, "BASE TAB"): a building grows on the milestones the game already has. Tier I at
+# Lv.1-4 (a station), Tier II at Lv.5-9 (a facility, with the perk), Tier III at Lv.10 (the named evolution).
+# With `lv` the picture of that level's look: base/bld_<id>_t<n>.png once Luna has painted it, else the look
+# below it, else today's one picture, so the buildings ship one at a time and an old save sees no change.
+# lv 0 (no level known: the Codex, the Next card, a quest) = the first look.
+const TIER_FROM := [1, PERK_LEVEL, EVO_LEVEL]   # the level each look starts at
 static var _pics := {}
-static func pic(id: String) -> Texture2D:
-	if not _pics.has(id):
-		var p := "res://base/bld_%s.png" % id
-		_pics[id] = load(p) if ResourceLoader.exists(p) else UIKit.ic(String(BUILDINGS[id].icon))
-	return _pics[id]
+
+static func tier(lv: int) -> int:
+	return 3 if lv >= EVO_LEVEL else (2 if lv >= PERK_LEVEL else 1)
+
+# the level the next look comes at (0 = the last look is reached)
+static func next_tier_level(lv: int) -> int:
+	var t := tier(maxi(lv, 1))
+	return int(TIER_FROM[t]) if t < TIER_FROM.size() else 0
+
+static func tier_path(id: String, n: int) -> String:
+	return "res://base/bld_%s_t%d.png" % [id, n]
+
+# Luna has painted look n of this building (her own picture, not a fallback)
+static func has_tier_pic(id: String, n: int) -> bool:
+	return ResourceLoader.exists(tier_path(id, n))
+
+static func pic(id: String, lv: int = 0) -> Texture2D:
+	var t := tier(maxi(lv, 1))
+	var key := "%s|%d" % [id, t]
+	if not _pics.has(key):
+		var tex: Texture2D = null
+		for n in range(t, 0, -1):   # this look, else the one below it
+			if has_tier_pic(id, n):
+				tex = load(tier_path(id, n))
+				break
+		if tex == null:
+			var p := "res://base/bld_%s.png" % id
+			tex = load(p) if ResourceLoader.exists(p) else UIKit.ic(String(BUILDINGS[id].icon))
+		_pics[key] = tex
+	return _pics[key]
+
+# level `lv` brings a different painting from the level before it (a new look to show off)
+static func new_look_at(id: String, lv: int) -> bool:
+	return lv > 1 and pic(id, lv) != pic(id, lv - 1)
 
 # ------------------------------------------------------------------ SHORT WORDS (base_tab.gd, 2026-11-30)
 # Rudy: "easily explained, so you don't have to read a paragraph". One line of about eight words a

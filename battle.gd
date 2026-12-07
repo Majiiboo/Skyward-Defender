@@ -11697,7 +11697,7 @@ func _apply_base(sv: Dictionary) -> void:
 		_bld_menu[id] = lv
 		_base_slots[i] = id
 		_base_levels[i] = lv
-		_tex["bld_" + id] = Base.pic(id)   # loaded now: a texture first loaded while drawing shows white
+		_tex["bld_" + id] = Base.pic(id, lv)   # loaded now: a texture first loaded while drawing shows white (the look of its level: Base.tier)
 		_pods.append({"mount": i, "pos": Backdrop.pod_pos(i, FIELD_W, BASE_Y), "drop": 1.0, "held_by": -1})
 		_bld_apply(id, 1.0 + float(Research.bonus(sv).bld))   # the Research Tree's Workshops: every building's effect a little more
 		if lv >= Base.PERK_LEVEL:
