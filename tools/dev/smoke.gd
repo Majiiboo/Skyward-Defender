@@ -190,6 +190,9 @@ func _initialize() -> void:
 	# ---- PN5B PATROL: collect any time (free, not counted), two Fuel fills a day (REVIEW-pn5b-patrol.md) ----
 	await _check_pn5b_patrol()
 	# ---- end PN5B PATROL ----
+	# ---- PATROL PAGE: Patrol is its own page (patrol_page.tscn; SETTLED-2026-12-07.md, REVIEW-patrol.md) ----
+	await _check_patrol_page()
+	# ---- end PATROL PAGE ----
 	# ---- PHONE NOTES 5 DEC, TASK B: Base "Themes" -> "Sets", the Core tab gone (its pulse a row on Loadout) ----
 	await _check_pn5b_base_sets()
 	# ---- end PHONE NOTES 5 DEC, TASK B ----
@@ -12081,32 +12084,30 @@ func _check_pn5b_patrol() -> void:
 	# 6. no "collects left" wording, no Fuel on COLLECT
 	var hsrc := FileAccess.get_file_as_string("res://hub.gd")
 	_expect(not hsrc.contains("collect%s left today") and not hsrc.contains("Collect Patrol") and not hsrc.contains("PATROL_COST"), "pn5b patrol: no collects-left line, collecting costs no Fuel")
-	# 7. the sheet: COLLECT gold, Fill now with its price, Back tomorrow after both
+	# 7. the Patrol page (patrol_page.tscn since 2026-12-07; it was a sheet on Home): COLLECT gold, Claim again with its
+	# price and a "2 left today" badge, Back tomorrow after both
 	var keep := Progress.read()
 	var sv := {"stage_unlocked": 20, "selected_stage": 19, "coins": 0, "crystals": 0, "energy": Energy.MAX, "energy_t": now, "hints_on": false,
 		"last_seen": now, "seen_build": BuildInfo.BUILD, "patrol": {"stage": 19, "since": now - 4.0 * h, "stored_s": 0.0, "store": {}, "day": Patrol.today()}}
 	Progress.write(sv)
-	var hub: Control = (load("res://hub.tscn") as PackedScene).instantiate()
+	var hub: Control = (load("res://patrol_page.tscn") as PackedScene).instantiate()
 	root.add_child(hub)
-	for i in 3:
+	for i in 2:
 		await process_frame
-	hub.call("_patrol_open")
-	await process_frame
 	var col: Button = hub.find_child("PatrolCollect", true, false) as Button
 	var fil: Button = hub.find_child("PatrolFill", true, false) as Button
-	_expect(col != null and not col.disabled and fil != null and not fil.disabled and _texts_of(fil).contains("Claim again") and _texts_of(fil).contains("5"), "pn5b patrol: the sheet shows COLLECT and Claim again · 5 (%s)" % (_texts_of(fil) if fil != null else "none"))
+	var badge := hub.find_child("FillsLeft", true, false)
+	_expect(col != null and not col.disabled and fil != null and not fil.disabled and _texts_of(fil).contains("Claim again") and _texts_of(fil).contains("5 Fuel") and badge != null and _texts_of(badge).contains("2 left today"), "pn5b patrol: the page shows COLLECT and Claim again · 5 Fuel, 2 left today (%s)" % (_texts_of(fil) if fil != null else "none"))
 	if fil != null:
 		fil.pressed.emit()
 		await process_frame
 		var f2b: Button = hub.find_child("PatrolFill", true, false) as Button
-		_expect(f2b != null and _texts_of(f2b).contains("10") and int(Progress.read().energy) == Energy.MAX - 5, "pn5b patrol: after one fill the button asks 10 (%s)" % (_texts_of(f2b) if f2b != null else "none"))
+		_expect(f2b != null and _texts_of(f2b).contains("10") and _texts_of(f2b).contains("1 left today") and int(Progress.read().energy) == Energy.MAX - 5, "pn5b patrol: after one fill the button asks 10, 1 left today (%s)" % (_texts_of(f2b) if f2b != null else "none"))
 		if f2b != null:
 			f2b.pressed.emit()
 			await process_frame
 		var f3b: Button = hub.find_child("PatrolFill", true, false) as Button
-		_expect(f3b != null and f3b.disabled and _texts_of(f3b).contains("Back tomorrow") and int(Progress.read().energy) == Energy.MAX - 15, "pn5b patrol: both fills used: Back tomorrow, greyed")
-		var body_t := _texts_of(hub.get("_patrol_body") as Node)
-		_expect(not body_t.contains("Claim again") and body_t.contains("More claims tomorrow"), "pn5b patrol: with both fills used the sheet's line no longer offers Claim again (%s)" % body_t)
+		_expect(f3b != null and f3b.disabled and _texts_of(f3b).contains("Back tomorrow") and not _texts_of(f3b).contains("Claim again") and f3b.find_child("FillsLeft", true, false) == null and int(Progress.read().energy) == Energy.MAX - 15, "pn5b patrol: both fills used: Back tomorrow, greyed, no badge")
 	hub.queue_free()
 	await process_frame
 	Progress.write(keep)
@@ -12120,6 +12121,60 @@ func _texts_of(n: Node) -> String:
 		out += (l as Label).text + " "
 	return out
 # ==== END PN5B PATROL ====
+# ==== PATROL PAGE (SETTLED-2026-12-07.md "Patrol page", REVIEW-patrol.md) ====
+# Patrol is its own page (patrol_page.tscn), not a sheet on Home: the header with the drone, the WHY line and the nudge
+# (none at the top stage), the rate strip, the store bar's words, ten loot slots plainest first, one gold button.
+func _check_patrol_page() -> void:
+	var dev0: bool = DevTools.on
+	DevTools.on = false
+	var now := Time.get_unix_time_from_system()
+	var h := 3600.0
+	var keep := Progress.read()
+	var hsrc := FileAccess.get_file_as_string("res://hub.gd")
+	_expect(hsrc.contains("_smooth_change_scene(\"res://patrol_page.tscn\")") and not hsrc.contains("func _patrol_fill") and not hsrc.contains("_patrol_body"), "patrol page: the Home drone opens the page; the old sheet code is gone")
+	# a stage-20 save, 7h 20m stored, a few kinds whole
+	var cases := [[20, 7.0 * h + 20.0 * 60.0, {"coins": 140.4, "alloy": 9.2, "cell": 1.5, "suitpatch": 2.1}], [StageData.MAX_STAGE + 1, Patrol.CAP_S, {}]]
+	for cs in cases:
+		var su := int(cs[0])
+		Progress.write({"stage_unlocked": su, "selected_stage": su - 1, "coins": 0, "crystals": 0, "energy": 30, "energy_t": now, "hints_on": false,
+			"last_seen": now, "seen_build": BuildInfo.BUILD, "patrol": {"stage": su - 1, "since": now, "stored_s": float(cs[1]), "store": cs[2], "day": Patrol.today()}})
+		var pg: Control = (load("res://patrol_page.tscn") as PackedScene).instantiate()
+		root.add_child(pg)
+		await process_frame
+		var why := pg.find_child("WhyLine", true, false) as Label
+		var nudge := pg.find_child("Nudge", true, false) as Label
+		var tl := pg.find_child("StoreTime", true, false) as Label
+		var col := pg.find_child("PatrolCollect", true, false) as Button
+		var loot := pg.find_child("Loot", true, false)
+		_expect(pg.find_child("BackButton", true, false) != null and pg.find_child("Scene", true, false) != null and pg.find_child("Rates", true, false) != null and _gold_buttons(pg).size() == 1, "patrol page (stage %d): Back, the drone header, the rates, one gold button" % (su - 1))
+		_expect(why != null and why.text == "Stage %d  ·  rises with every stage you clear" % (su - 1), "patrol page: the WHY line names the stage (%s)" % (why.text if why != null else "none"))
+		if su - 1 < StageData.MAX_STAGE:
+			_expect(nudge != null and nudge.text == "Clear Stage %d to raise your rates" % su, "patrol page: the nudge names the next stage (%s)" % (nudge.text if nudge != null else "none"))
+			_expect(tl != null and tl.text == "7h 20m of 12h", "patrol page: the store says 7h 20m of 12h (%s)" % (tl.text if tl != null else "none"))
+			var first: Node = loot.get_child(0) if loot != null else null
+			var kinds: Array = []
+			for sl in (loot.get_children() if loot != null else []):
+				if sl.has_meta("item"):
+					kinds.append(String(Dictionary(sl.get_meta("item")).k))
+			_expect(loot != null and loot.get_child_count() == 10 and kinds == ["coins", "alloy", "cell", "suitpatch"] and first != null and first.find_child("Count", true, false) != null, "patrol page: ten slots, the loot plainest first, a count in the corner (%s)" % str(kinds))
+			_expect(col != null and not col.disabled, "patrol page: COLLECT is lit while something whole is stored")
+		else:
+			_expect(nudge == null, "patrol page: at the top stage only the WHY line")
+			_expect(tl != null and tl.text == "Store full", "patrol page: a full store says Store full (%s)" % (tl.text if tl != null else "none"))
+			_expect(col != null and col.disabled, "patrol page: COLLECT greyed while nothing whole is stored")
+		pg.queue_free()
+		await process_frame
+	# the rate strip is Patrol.per_wave at full speed, an hour's waves
+	var rs := {"stage_unlocked": 31}
+	var pscript: GDScript = load("res://patrol_page.gd")
+	var rates: Dictionary = pscript.call("per_hour", rs, 30)
+	_expect(absf(float(rates.coins) - float(Patrol.per_wave(30).coins) * Patrol.WAVES_PER_HOUR * (1.0 + float(Research.bonus(rs).patrol))) < 0.01 and String(pscript.call("headline", rates)) != "coins", "patrol page: coins an hour = a wave's coins x %d waves; one headline item beside them" % int(Patrol.WAVES_PER_HOUR))
+	var gs: Array = pscript.call("slot_items", {"gear": 2, "alloy": 3})
+	_expect(gs.size() == 2 and String(gs[0].k) == "coins" and bool(gs[0].more), "patrol page: salvage alone still shows the coin slot with a + (%s)" % str(gs))
+	Progress.write(keep)
+	DevTools.on = dev0
+	print("patrol page: checked")
+# ==== END PATROL PAGE ====
 # ==== PHONE NOTES 5 DEC, TASK B (REVIEW-pn5b-base.md): Base tab "Themes" -> "Sets", the Core tab gone ====
 # Three sub-tabs: Loadout, Buildings, Sets (the word lives in Base.SET_WORD, one place). The Core tab's pulse is ONE
 # row on Loadout (a whole set's power, else Pod 1's extra, else a plain pulse), shown once the pulse is open.
@@ -12687,13 +12742,22 @@ func _check_homeinfo() -> void:
 		var after := Progress.read()
 		_expect(int(after.energy) == 37 + Energy.REFILL and int(after.crystals) == 100 - Energy.REFILL_PRICE, "homeinfo: the top-up pays +%d Fuel for %d crystals" % [Energy.REFILL, Energy.REFILL_PRICE])
 	await create_timer(0.5).timeout
-	hub.call("_patrol_open")
+	# (the Patrol sheet is a page since 2026-12-07: patrol_page.tscn, ten fixed loot slots instead of the wrapping chips)
+	var ppg: Control = (load("res://patrol_page.tscn") as PackedScene).instantiate()
+	root.add_child(ppg)
 	await process_frame
 	await process_frame
-	var pb: Control = hub.get("_patrol_body")
-	var have := hub.find_child("PatrolHave", true, false)
-	_expect(have is HFlowContainer and have.get_child_count() >= 9, "homeinfo: the Patrol chips sit in a wrapping row (%d chips)" % (have.get_child_count() if have != null else -1))
-	_expect(pb != null and pb.get_combined_minimum_size().x <= 440.0, "homeinfo: a full store of every kind keeps the Patrol sheet inside a 480 screen (needs %.0f)" % (pb.get_combined_minimum_size().x if pb != null else -1.0))
+	var pb: Control = ppg.find_child("Body", true, false) as Control
+	var have := ppg.find_child("Loot", true, false)
+	var filled := 0
+	if have != null:
+		for sl in have.get_children():
+			if not sl.has_meta("empty"):
+				filled += 1
+	_expect(have is GridContainer and have.get_child_count() == 10 and filled >= 9, "homeinfo: a full Patrol store of every kind fills the ten loot slots (%d filled)" % filled)
+	_expect(pb != null and pb.get_combined_minimum_size().x <= 448.0, "homeinfo: a full store of every kind keeps the Patrol page inside a 480 screen (needs %.0f)" % (pb.get_combined_minimum_size().x if pb != null else -1.0))
+	ppg.queue_free()
+	await process_frame
 	var hsrc := FileAccess.get_file_as_string("res://hub.gd")
 	_expect(not hsrc.contains("\"Fill now"), "homeinfo: no Fill now left on Home")
 	_expect(hsrc.contains("set_meta(\"supply_kind\", \"Coins\")"), "homeinfo: the coin counter opens Supplies at the coin packs")
