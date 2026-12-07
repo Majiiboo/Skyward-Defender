@@ -88,3 +88,62 @@ from now on a change there reaches every page.
 - No real phone touch test, and nothing was heard.
 - Taste question for Rudy: the mode tiles now all carry the thin cyan edge. If the grid looks busier, the tiles can go
   back to a faint edge.
+
+## Review (7 Dec 2026, a second pair of eyes before the merge)
+
+I checked this against SETTLED-2026-12-07.md (THE PAGE GRAMMAR, the GRAMMAR ADDENDUM, THE BIG OUTSIDE REVIEW and the
+page sections), on main plus this branch. The pictures are in captures_review/rv_kit/ (not in git). They use their own
+save folder and hints are off. I took Hero, Weapon, Base, Drone, Forge, Modes and Patrol at 480 x 800, 960 and 1100.
+I also took the Base picker, the Drone body drawer (800 and 1100), All heroes, a locked hero, the Horde page and Rook
+below his cap (to see LEVEL UP with have -> get).
+
+**Three things were wrong. All three are fixed.**
+1. **The Drone drawer ran off a short phone.** On a 480 x 800 screen, the Chassis drawer (owned bodies, the ones for
+   sale, Warden, the comparison, UNLOCK and "or 280 crystals") was taller than its 70% limit. The UNLOCK button was cut
+   off at the bottom edge (`dronepart_800.png` before the fix). This came from the Drone build, not the kit; the device
+   pass found it. Now the part cards sit in the house list and scroll only when they must. The comparison and the one
+   button always stay in view under them (`dronepart_800.png` / `_1100.png` after). The quick check has a new line: on
+   an 800-high page the body drawer fits its limit and its parts scroll.
+2. **The empty pod's CHOOSE A BUILDING had no gold corners.** It is that card's one main action, so it has them now.
+3. **The Drone's ASCEND (when ready) had no gold corners.** It takes LEVEL UP's place at the cap, so it has them now.
+
+**Checked and fine**
+- The state language is drawn one way (ui_states.gd) and never by colour alone. Done has a tick. In use has the gold
+  equipped mark (column faces, weapon track, drawer cards) or a gold pod-number pill. Next pulses, with its progress in
+  words (the Base Next strip's "4 levels to go", the weapon track's "Ascend first"). Locked is a silhouette or a padlock with one requirement line ("Hangar on your
+  base", "Pilot Lv.20", "Lv.20"). Final is a gold frame (the Specialty).
+- SELECTED is never like IN USE. Selected is cool: the weapon track's tapped node, the Forge's recipe card, the drawer's
+  picked body and the Base picker. In use is warm with a mark. Where one thing is both (Rook in the column), both signs
+  show.
+- Idle motion: the stars (hero aura, weapon, deck, drone, forge, Patrol header) run through `UIStates.idle`. That parks
+  when the screen is left alone and stops in Battery saver. The other loops are NEXT pulses only. Buttons, tiles,
+  rails and cards stay still.
+- One currency per page: Hero, Base, Drone and Forge show coins only, Patrol shows Fuel, and the Weapon screen and
+  mode pages show none. The drone body's crystal price stays in its drawer, red when you are short.
+- One gold action a page: LEVEL UP / ASCEND / UPGRADE / CRAFT / COLLECT / START. A dark (off) main action loses its
+  corners. Drawers and pickers are their own surface, with their own one gold button.
+- Have -> get: "ATK +94% -> +98%" sits under LEVEL UP's price without crowding at 800 (`herolv_800.png`).
+- Luna's art is used as it is. The kit draws only marks, rings and frames, and the padlock is her `ui_padlock`. The
+  medallion slot only loads her file once it exists.
+- Old saves: nothing new is saved. The review fixes save nothing either.
+- Back: no route changed. The drawer still closes on Back first (the quick check's existing line passes).
+- Touch: the kit's controls are at least 44 (squares 44, tiles 52/60, gold buttons 54-56, drawer Close 44).
+- Nothing sits under a bottom bar: the Heroes, Weapon, Modes, mode and Patrol pages have no bottom bar, and their
+  lowest control ends inside the screen at 800.
+
+**Open (for Rudy / Luna, not changed here)**
+- The rules disagree a little. The state language says "next = pulsing outline", and the addendum says "idle only on
+  the star". The kit keeps the NEXT pulse as that state's sign: slow, low contrast, parks. The Base card now has two
+  slow pulses, the Lv.5 tick on its bar and the Next strip's edge. If that reads as busy, the bar's tick can stand
+  still and leave the pulse to the strip.
+- A drone with no gun shows two tiles with no word under them (the job and the body's job). The gun drone's three
+  tiles have words.
+- Seen and left alone: the Modes Campaign banner has a small speck at its lower right corner (it was there before the
+  kit). The locked hero's card line is still his description, not a requirement (open since the column review).
+- The quick check prints six "Lambda capture ... was freed" messages in the Home block. The kit does not touch Home.
+  It still prints SMOKE OK, but I did not trace them.
+- The Home picture was covered by the "new hero joins you" moment from the test save, so the Home bottom bar was not
+  seen again. The kit does not touch Home.
+- No real phone touch test.
+
+**Checks:** SMOKE OK (0 failures) and MODES OK (78 of 78) after the fixes.
