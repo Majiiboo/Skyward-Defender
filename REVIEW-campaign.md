@@ -74,3 +74,35 @@ Plain English for Rudy. What changed, before and after, and what was NOT checked
 
 ## Art for Luna (after Rudy's OK)
 - `icons/map_chip.png`: a small trail / map icon for the Home chip (stand-in: `icons/q_stage.png`).
+
+## Review (7 Dec, second pair of eyes)
+What I checked: the whole diff against SETTLED-2026-12-07.md Modes point 7 and the phone notes Modes 6-10 (all there:
+Map chip with gold dot, fresh-only story with a replay button, hero gone, bosses centred and in colour on reached
+planets, planet boxes with picture / name / tag / bigger faces / a sheet, no "weak to", bounty row above "Set as my
+stage"); the save logic (old saves without "seen_upto", extra keys kept through claims, Elite never visits); the Back
+paths; one gold button a screen (the planet sheet has none, the stage sheet only PLAY); no fight-screen change.
+Pictures at 480x960 in captures_review/rv_campaign/: Home with the chip and its dot, Home with the guide, Home with a
+two-line name (stage 50), the trail, a boss stage as the next one (PLAY over the boss's head), planet boxes reached /
+locked / with the HEAT chip, the planet sheet reached and locked, the stage sheet with the bounty row, a fresh story
+note, the Elite map, the top of a finished campaign.
+
+Fixed:
+- The Map chip's guide opened in Home's first frame, and the new-hero moment (0.6 s) came up on top of it: two
+  pop-ups stacked. It now waits 1.3 s (hub.gd MAP_TOUR_WAIT) and gives way to any moment, pod opening or sheet.
+- A two-line stage name ("Crown of Storms") took the name's whole room, so the chip stood off by itself against the
+  side column. The name is now as wide as its longest line and the chip sits beside it.
+- The sheet of a planet not reached showed its picture in full colour (a dim on a picture inside the rounded clipping
+  frame is lost on this renderer). A dark veil is now laid over the framed picture.
+- Back from the map went to the Modes tab after Modes > map > PLAY > Home > Map chip (Modes' "come back here" stayed
+  behind when the map was left by PLAY). Leaving the map by any way now forgets it, so the chip comes back Home.
+- Smoke: three checks for the above in the CAMPAIGN 7 DEC block. SMOKE OK.
+
+Still open:
+- Not on a phone (touch size of the chip and the replay button, the small planet window).
+- A newest note that never got to open (the page left within 0.7 s) stays unread on the trail with its "!", and the
+  Modes card keeps saying "a new message" until it is tapped (Campaign.waiting counts any unread note). Small; left
+  because the Modes page is being rebuilt in its own area.
+- The planet box is roomy: a gap between the faces and the star bar (locked box: between the faces and "Beat the ...").
+- The stage sheet shows "?" faces for enemies a save never met, even on cleared stages (as before, from the Codex).
+- The replay mark is a small drawn arrow; the chip icon waits for Luna's icons/map_chip.png. Not reviewed by Luna.
+- "motion lint: 1 count went down" unchanged (not from this area); the long check modes_check.gd not run.

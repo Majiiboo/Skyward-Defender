@@ -12401,6 +12401,14 @@ func _check_campaign_7dec() -> void:
 	_expect(not ms.contains("PilotRigView") and not ms.contains("PilotRig.set_gear") and not ms.contains("_draw_jets"), "campaign 7dec: the hero is gone from the map")
 	_expect(not ms.contains("weak_%d") and not ms.contains("\"Weak to") and not ms.contains("\"weak to\""), "campaign 7dec: no 'weak to' on the box, the header or the stage sheet")
 	_expect(ms.contains("var bc := p + Vector2(0.0, -bh * 0.5 - 6.0 + bob)"), "campaign 7dec: the boss stands centred on its deck")
+	# review 7 Dec: leaving the map by any way forgets Modes' Back (Home's Map chip then comes back Home); the chip's guide
+	# waits for the visit's moments and gives way to them; a locked planet's picture is veiled on its sheet
+	var lv := ms.substr(ms.find("func _leave(path: String)"), 400)
+	_expect(lv.contains("remove_meta(\"campaign_back\")"), "campaign 7dec: leaving the map forgets the Modes Back")
+	var hs := FileAccess.get_file_as_string("res://hub.gd")
+	var mt := hs.substr(hs.find("func _map_tour()"), 700)
+	_expect(mt.contains("create_timer(MAP_TOUR_WAIT)") and mt.contains("_modals_up().is_empty()"), "campaign 7dec: the Map chip's guide waits for the visit's moments")
+	_expect(ms.contains("veil.name = \"LockedVeil\""), "campaign 7dec: a locked planet's picture is veiled on its sheet")
 	# 5. the page: a save at stage 21 with every note unread
 	Progress.write({"stage_unlocked": 21, "selected_stage": 20, "hints_on": false, "campaign": {"read": []}})
 	var sm: Control = (load("res://stage_map.tscn") as PackedScene).instantiate()

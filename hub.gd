@@ -1989,6 +1989,7 @@ func _spawn_spark_burst(btn: Button) -> void:
 # bounties wait there (Campaign.map_dot, painted with the red dots). Once the bounties open, a one-step guide points
 # at it (Hints "map_bounty").
 const MAP_CHIP_W := 74.0
+const MAP_TOUR_WAIT := 1.3   # (after the visit's moments, which start at 0.5-0.7 s)
 
 func _make_map_chip() -> Button:
 	var b := Button.new()
@@ -2034,15 +2035,24 @@ func _paint_map_chip(s: Dictionary) -> void:
 	# the name takes its own width (up to the row's room, then it wraps), so the chip sits right after it
 	var nw := UIKit.title_font().get_string_size(_stage_btn.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 44).x + 8.0
 	var room := 368.0 - MAP_CHIP_W - 8.0
+	if nw > room:   # a name on two lines ("Crown of Storms"): as wide as its longest line, so the chip stays beside it
+		# (review 7 Dec: the button took the whole room and the chip stood off by itself against the side column)
+		nw = UIKit.title_font().get_multiline_string_size(_stage_btn.text, HORIZONTAL_ALIGNMENT_LEFT, room - 8.0, 44).x + 8.0
 	if absf(_stage_btn.custom_minimum_size.x - minf(nw, room)) > 0.5:
 		_stage_btn.custom_minimum_size.x = minf(nw, room)
 	var dot := _map_chip.get_node_or_null("MapDot") as Control
 	if dot != null:
 		dot.visible = Campaign.map_dot(s)
 
-# the one-step guide to the chip, once the first bounty is open (stage 6 cleared); not over a page or a pop-up
+# the one-step guide to the chip, once the first bounty is open (stage 6 cleared); not over a page or a pop-up.
+# It waits until the visit's own moments have had their turn (the new hero at 0.6 s, a stage offer, NEW at 0.7 s:
+# review 7 Dec, it opened in the first frame and the hero's moment came up on top of it) and gives way to any of them.
 func _map_tour() -> void:
-	if _map_chip == null or not is_instance_valid(_map_chip) or _current_view != null or _popup_open() or not _map_chip.is_visible_in_tree():
+	if _map_chip == null or not is_instance_valid(_map_chip) or _current_view != null or _popup_open():
+		return
+	await get_tree().create_timer(MAP_TOUR_WAIT).timeout
+	if not is_inside_tree() or _map_chip == null or not is_instance_valid(_map_chip) or _current_view != null or _popup_open() \
+			or not _map_chip.is_visible_in_tree() or not _modals_up().is_empty() or _transitioning:
 		return
 	var s := Progress.read()
 	if Bounties.waiting(s) > 0 and Hints.tour_due(s, "map_bounty"):

@@ -1470,9 +1470,21 @@ func _open_planet(a: int) -> void:
 		pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 		pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		pic.modulate = Color.WHITE if reached else Color(0.3, 0.33, 0.42)
 		frame.add_child(pic)
-		v.add_child(frame)
+		if reached:
+			v.add_child(frame)
+		else:   # a planet not reached: a dark, cool veil laid over the framed picture (review 7 Dec: a modulate on the
+			# picture, or a veil inside the clipping frame, is lost on this renderer: the locked planet showed in full colour)
+			var stack := PanelContainer.new()
+			stack.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+			stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			stack.add_child(frame)
+			var veil := Panel.new()
+			veil.name = "LockedVeil"
+			veil.add_theme_stylebox_override("panel", UIKit.box(Color(0.02, 0.035, 0.08, 0.78), Color(col, 0.3), 16, 1))
+			veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			stack.add_child(veil)
+			v.add_child(stack)
 	var head := VBoxContainer.new()
 	head.add_theme_constant_override("separation", 1)
 	head.add_child(UIKit.label("PLANET %d" % (a + 1), 12, col, HORIZONTAL_ALIGNMENT_CENTER))
@@ -1665,6 +1677,8 @@ func _go_home() -> void:
 func _leave(path: String) -> void:
 	if get_tree().root.has_meta("campaign_elite"):   # the next visit starts on Standard unless Modes says Elite
 		get_tree().root.remove_meta("campaign_elite")
+	if get_tree().root.has_meta("campaign_back"):   # (review 7 Dec: Modes > map > PLAY left it behind, so Home's Map chip
+		get_tree().root.remove_meta("campaign_back")   # later sent Back to the Modes tab instead of Home)
 	UIKit.go(self, path)
 
 # capture hooks (tools/dev/capture.gd passes strings)
