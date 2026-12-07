@@ -421,7 +421,9 @@ func _build() -> void:
 	_talent_btn.custom_minimum_size = Vector2(76, 26)
 	_talent_btn.pressed.connect(_talents_screen)
 	stage.add_child(_talent_btn)
-	stage.resized.connect(func(): _talent_btn.position = Vector2(stage.size.x - SLOT_PX - 156.0, 4.0))
+	var old_tal := _talent_btn   # (this old ghost button only: _talent_btn becomes the rail's Talents on the clean page, and a
+	# resize after the rail was placed threw it to the top of the stage: column review 7 Dec)
+	stage.resized.connect(func(): old_tal.position = Vector2(stage.size.x - SLOT_PX - 156.0, 4.0))
 	if UIKit.CLEAN:
 		# THE SIDE RAIL, ONE STYLE (SETTLED-2026-12-07.md): every button the same size, a picture over a short name.
 		# Left COMBAT: Weapon, Loadout, Ability. Right PROGRESSION: Talents, Stats, Cards. Looks = the hanger in the
@@ -472,14 +474,47 @@ func _build() -> void:
 		crd.pressed.connect(_cards_book)
 		stage.add_child(crd)
 		_cards_btn = crd
-		# the two group words over the rails, small
-		for k in 2:
-			var cap := UIKit.label("COMBAT" if k == 0 else "PROGRESSION", 9, Color(UIKit.SOFT, 0.8), HORIZONTAL_ALIGNMENT_CENTER)
-			cap.name = "RailCaption%d" % k
-			cap.size = Vector2(RAIL_W + 12.0, 14.0)
-			cap.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			stage.add_child(cap)
-			_rail_caps.append(cap)
+		# (HEROES PAGE, CHANGE) both groups share ONE compact rail on the right: a visible gap between COMBAT and
+		# PROGRESSION, a short hairline in it (the group words no longer fit a 60 px rail; the gap says it)
+		_rail_div = Control.new()
+		_rail_div.name = "RailGap"
+		_rail_div.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_rail_div.size = Vector2(RAIL_W, RAIL_GAP)
+		_rail_div.draw.connect(func():
+			var y := _rail_div.size.y * 0.5
+			_rail_div.draw_line(Vector2(_rail_div.size.x * 0.5 - 14.0, y), Vector2(_rail_div.size.x * 0.5 + 14.0, y), Color(1, 1, 1, 0.16), 1.0, true))
+		stage.add_child(_rail_div)
+		# THE LEFT COLUMN (SETTLED-2026-12-07.md, HEROES PAGE, CHANGE): the heroes you own, one face under the other
+		# (it scrolls), Lv on each, the one you look at SELECTED (a lit cool frame, lifted), the one on duty IN USE
+		# (a warm fill and the equipped mark); at its foot "All heroes": the drawer with the whole collection
+		var colm := Control.new()
+		colm.name = "HeroColumn"
+		colm.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		stage.add_child(colm)
+		_col_scroll = KineticScroll.new()
+		_col_scroll.name = "HeroColumnList"
+		colm.add_child(_col_scroll)
+		_col_list = VBoxContainer.new()
+		_col_list.name = "HeroColumnFaces"
+		_col_list.add_theme_constant_override("separation", 0)
+		_col_scroll.set_content(_col_list)
+		_col_more = Control.new()
+		_col_more.name = "HeroColumnMore"
+		_col_more.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_col_more.draw.connect(func():   # a small chevron (still: it only shows or hides when the column stops)
+			var c := Vector2(_col_more.size.x * 0.5, _col_more.size.y * 0.5)
+			_col_more.draw_polyline(PackedVector2Array([c + Vector2(-6, -2.5), c + Vector2(0, 2.5), c + Vector2(6, -2.5)]), Color(UIKit.SOFT, 0.75), 1.6, true))
+		colm.add_child(_col_more)
+		_col_scroll.scroll_ended.connect(_paint_col_more)
+		_col_scroll.scroll_started.connect(_paint_col_more)
+		_all_btn = _all_heroes_btn()
+		colm.add_child(_all_btn)
+		# the hero, his platform and his element life stand in the middle, between the column and the rail (the
+		# platform a little wider than the gap: it sits under both edges)
+		for mid in [plat, hero, _aura]:
+			var pad: float = 24.0 if mid == plat else 0.0
+			(mid as Control).offset_left = COL_W - pad
+			(mid as Control).offset_right = -(RAIL_W - pad)
 		# his name, element and stars just above him (the page's first question: what am I looking at)
 		_name_box = VBoxContainer.new()
 		_name_box.name = "HeroNameBox"
@@ -487,6 +522,8 @@ func _build() -> void:
 		_name_box.add_theme_constant_override("separation", 2)
 		_name_box.set_anchors_preset(Control.PRESET_TOP_WIDE)
 		_name_box.offset_top = 2.0
+		_name_box.offset_left = COL_W
+		_name_box.offset_right = -RAIL_W
 		stage.add_child(_name_box)
 		# his LOOKS (skins.gd): the drawer of skins and colourways he can wear (cosmetic only): a hanger in the top corner
 		_looks_btn = _hanger_btn()
@@ -504,8 +541,9 @@ func _build() -> void:
 	if UIKit.CLEAN:
 		# THE INFO CARD (the page grammar, rule 2): "Lv.N" + the bar with its milestone ticks, three stat tiles, one
 		# "Next:" line, one gold LEVEL UP with its price. The name, element and stars sit on the stage above him.
-		hv.add_theme_constant_override("separation", 10)
-		_hero_name = UIKit.title("", 28, UIKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
+		var short := _short_screen()   # (HEROES PAGE, CHANGE: a 480 x 800 phone gets a tighter card and name, so the page fits)
+		hv.add_theme_constant_override("separation", 6 if short else 10)
+		_hero_name = UIKit.title("", 24 if short else 28, UIKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
 		_hero_name.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_hero_tags = HBoxContainer.new()
 		_hero_tags.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -638,9 +676,14 @@ func _build() -> void:
 		col.add_child(UIKit.header("HEROES"))
 	_roster_row = VBoxContainer.new()
 	_roster_row.add_theme_constant_override("separation", 4)
+	_roster_row.visible = not UIKit.CLEAN   # (the clean page: the left column and the All heroes drawer instead; the page fits one screen)
 	col.add_child(_roster_row)
 	_paint_roster()
 	_paint_hero()
+	if UIKit.CLEAN:   # (HEROES PAGE, CHANGE) the Hero tab fills its screen: the stage takes what is left under the card
+		scroll.resized.connect(_fit_stage)
+		_pilot_box.minimum_size_changed.connect(func(): _fit_stage.call_deferred())   # (the card grew or shrank: the stage answers)
+		_fit_stage.call_deferred()
 	# selected piece: stats + upgrade, right under the pilot (used most)
 	var up_row := HBoxContainer.new()
 	up_row.add_theme_constant_override("separation", 10)
@@ -919,6 +962,8 @@ func _show_page(i: int) -> void:
 	_power_label.text = ("POWER %d" % Heroes.power(_read())) if i == 0 else ""
 	_wallet_page = i   # (the title row shows the one currency this page spends)
 	_paint_wallet()
+	if i == 0:
+		_fit_stage.call_deferred()   # (back on the Hero tab: it fills its screen again)
 	call_deferred("_page_tips", i)
 
 # the TabPager's prepare: fill page i the first time it is seen (with its entrance), refresh it in place when the
@@ -2306,27 +2351,17 @@ var _roster_faces: Array = []   # the round portraits of the clean roster, kept 
 # Epic ...), scrolling sideways, every hero a tile: name, "Lv.N · T2" when yours, else what
 # he needs (price, or the stage first); locked ones dimmed; the hero on duty lit.
 func _paint_roster() -> void:
-	if UIKit.CLEAN and not _roster_faces.is_empty() and is_instance_valid(_roster_faces[0]) and _roster_faces.size() == _roster_ids.size() and _roster_ids == _roster_shown():
-		# SMOOTH (Rudy 2026-11-26): the row is built once. A tap only asks the portraits to draw themselves
-		# again (who is on duty, who you are looking at, who is yours): no button is made again, so the row
-		# keeps its place and the face you tapped springs back under your finger.
-		var rd := _read()
-		for i in _roster_faces.size():
-			var b: Control = _roster_faces[i]
-			var fid := String(_roster_ids[i])
-			b.queue_redraw()
-			# the red "he can join" dot, the ascend badge, the Spotlight tag and the quest mark follow the save too (a
-			# hero unlocked on the page loses his dot; the ascend badge went after an ASCEND on this page: review 2026-12-05)
-			_face_marks(b as Button, fid, rd)
+	if UIKit.CLEAN:
+		# (HEROES PAGE, CHANGE) the left column of the heroes you own, the All heroes button, and the drawer's grid
+		# when it is open
+		_paint_column()
+		_paint_grid()
 		return
 	for c in _roster_row.get_children():
 		_roster_row.remove_child(c)
 		c.queue_free()
 	_roster_faces = []
 	var data := _read()
-	if UIKit.CLEAN:
-		_paint_roster_clean()
-		return
 	for g in Heroes.RARITIES.size():
 		var ids: Array = []
 		for id in Heroes.list():
@@ -2370,49 +2405,232 @@ func _paint_roster() -> void:
 		scroll.set_content(row)
 		_roster_row.add_child(scroll)
 
-# (clean) the hero grid: the hero on duty edged in cyan, the one you are looking at in white, locked ones dark
-func _paint_roster_clean() -> void:
+# THE LEFT COLUMN (SETTLED-2026-12-07.md, HEROES PAGE, CHANGE): the heroes you own, in Heroes.list()'s order, one
+# face under the other; it scrolls when they are more than the stage holds. Built once; a tap only asks the faces to
+# draw again (who is SELECTED, who is IN USE), so the column keeps its place under the finger. It is built again only
+# when the heroes you own change (one joins on this page).
+func _col_ids() -> Array:
+	var out: Array = []
+	for hid in Heroes.list():
+		if Heroes.owned(hero, String(hid)):
+			out.append(String(hid))
+	return out
+
+func _paint_column() -> void:
+	if _col_list == null or not is_instance_valid(_col_list):
+		return
 	var nd := _read()
-	_new_heroes = Unlocks.news(nd, "hero", Array(Heroes.read(nd).owned))
-	# THE HERO GRID (SETTLED-2026-12-07.md, HEROES PAGE): four filter chips on top (element, rarity, owned, locked),
-	# bigger faces four a row in Luna's rarity frames, "Lv.N" on a hero you own, a soft pulse on the one on duty,
-	# locked faces dark with one line ("Stage 10", "Recruit", "Unlock"), a small gold quest mark on a hero whose
-	# quest ladder has a step ready (a tap on it opens his ladder). With no filter on, the faces keep Heroes.list()'s order.
-	_roster_row.add_child(_filter_row())
-	_roster_ids = _roster_shown()
-	var px := _grid_px()
-	var row := GridContainer.new()
-	row.name = "HeroGrid"
-	row.columns = GRID_COLS
-	row.add_theme_constant_override("h_separation", GRID_GAP)
-	row.add_theme_constant_override("v_separation", GRID_GAP)
-	row.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	for hid in _roster_ids:
-		var id := String(hid)
-		var b := Button.new()
-		b.custom_minimum_size = Vector2(px, px)
-		b.tooltip_text = String(Heroes.ROSTER[id].name)
-		for st in ["normal", "hover", "pressed", "focus"]:
-			b.add_theme_stylebox_override(st, StyleBoxEmpty.new())
-		b.draw.connect(func(): _draw_framed_face(b, id))
-		var tap := id
+	var ids := _col_ids()
+	var same: bool = ids == _roster_ids and _roster_faces.size() == ids.size()
+	for f in _roster_faces:
+		same = same and is_instance_valid(f)
+	if same:
+		for i in _roster_faces.size():
+			var b: Button = _roster_faces[i]
+			b.queue_redraw()
+			# the ascend badge, the Spotlight tag and the quest mark follow the save (the ascend badge went after an
+			# ASCEND on this page: review 2026-12-05)
+			_face_marks(b, String(_roster_ids[i]), nd)
+	else:
+		_new_heroes = Unlocks.news(nd, "hero", Array(Heroes.read(nd).owned))
+		for c in _col_list.get_children():
+			_col_list.remove_child(c)
+			c.queue_free()
+		_roster_faces = []
+		_roster_ids = ids
+		var pad := Control.new()   # (room over the first face for its lift and its quest mark)
+		pad.custom_minimum_size = Vector2(0, 4)
+		pad.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_col_list.add_child(pad)
+		for id in ids:
+			var b := _face_btn(String(id), Vector2(COL_W, COL_SLOT), COL_FACE, 6.0, false)
+			b.name = "ColFace_%s" % String(id)
+			_col_list.add_child(b)
+			_roster_faces.append(b)
+			if _new_heroes.has(String(id)):   # a hero who has just joined: NEW until he is tapped (Unlocks.news, "hero")
+				_pin_new(b, Vector2(-6, 0))
+			_face_marks(b, String(id), nd)
+		_col_show_selected.call_deferred()
+		_place_rail.call_deferred()   # (the rows take the column's height: whole faces in view)
+	_paint_all_btn(nd)
+
+func _paint_col_more() -> void:
+	if _col_more == null or not is_instance_valid(_col_more) or _col_scroll == null or not is_instance_valid(_col_scroll):
+		return
+	_col_more.visible = _col_scroll.scroll_y < _col_scroll.max_scroll() - 2.0
+	_col_more.queue_redraw()
+
+# the face you look at stays in view (a column longer than the stage opens where he is)
+func _col_show_selected() -> void:
+	if _col_scroll == null or not is_instance_valid(_col_scroll):
+		return
+	for i in _roster_faces.size():
+		if String(_roster_ids[i]) == _view_id and is_instance_valid(_roster_faces[i]):
+			_col_scroll.ensure_visible(_roster_faces[i], 4.0, false)
+
+# One face button (the column's and the drawer's): Luna's rarity frame round his portrait, the state drawn by
+# _draw_framed_face; `face` = the frame's side, `top` = where it starts (room above for the lift), `named` = his name
+# under it (the drawer)
+func _face_btn(id: String, sz: Vector2, face: float, top: float, named: bool) -> Button:
+	var b := Button.new()
+	b.custom_minimum_size = sz
+	b.tooltip_text = String(Heroes.ROSTER[id].name)
+	b.focus_mode = Control.FOCUS_NONE
+	b.set_meta("face_px", face)
+	b.set_meta("face_top", top)
+	b.set_meta("named", named)
+	for st in ["normal", "hover", "pressed", "focus", "disabled"]:
+		b.add_theme_stylebox_override(st, StyleBoxEmpty.new())
+	b.draw.connect(func(): _draw_framed_face(b, id))
+	var tap := id
+	if named:
+		b.pressed.connect(func(): _grid_tap(tap))
+	else:
 		b.pressed.connect(func(): _tap_hero(tap))
-		UIKit.press_fx(b)
-		row.add_child(b)
-		_roster_faces.append(b)
-		if _new_heroes.has(id):   # a hero who has just joined: NEW until he is tapped (Unlocks.news, "hero")
-			_pin_new(b, Vector2(-14, -2))
+	UIKit.press_fx(b)
+	return b
+
+# ALL HEROES: the column's foot, the way into the whole collection (a red dot when a hero you do not own can join)
+func _all_heroes_btn() -> Button:
+	var b := Button.new()
+	b.name = "AllHeroes"
+	b.focus_mode = Control.FOCUS_NONE
+	b.custom_minimum_size = Vector2(COL_W, ALL_H)
+	b.size = Vector2(COL_W, ALL_H)
+	for st in ["normal", "hover", "pressed", "focus", "disabled"]:
+		b.add_theme_stylebox_override(st, StyleBoxEmpty.new())
+	b.draw.connect(func():
+		var r := Rect2(4.0, 2.0, b.size.x - 8.0, 34.0)
+		var sb := UIKit.box(Color(0.045, 0.075, 0.14, 0.94), Color(1, 1, 1, 0.12), 12, 1)
+		UIKit.flat(sb)
+		b.draw_style_box(sb, r)
+		b.draw_line(Vector2(r.position.x + 10.0, r.position.y + 1.5), Vector2(r.end.x - 10.0, r.position.y + 1.5), Color(1, 1, 1, 0.16), 1.0, true)
+		var c := r.get_center()
+		var art := _rail_art("all_heroes")   # Luna's icon once painted (icons/rail_all_heroes.png), else four small frames
+		if art != null:
+			b.draw_texture_rect(art, Rect2(c - Vector2(14, 14), Vector2(28, 28)), false)
+		else:
+			for k in 4:
+				var p := c + Vector2(-10.0 + float(k % 2) * 11.0, -10.0 + floorf(k / 2.0) * 11.0)
+				var rc: Color = Heroes.RARITIES[mini(k + 1, Heroes.RARITIES.size() - 1)].color
+				b.draw_rect(Rect2(p, Vector2(9, 9)), Color(rc, 0.3))
+				b.draw_rect(Rect2(p, Vector2(9, 9)), Color(rc, 0.9), false, 1.2)
+		b.draw_string(get_theme_default_font(), Vector2(0, b.size.y - 4.0), "All heroes", HORIZONTAL_ALIGNMENT_CENTER, b.size.x, 10, UIKit.SOFT))
+	b.pressed.connect(_all_heroes)
+	UIKit.press_fx(b)
+	return b
+
+func _paint_all_btn(nd: Dictionary) -> void:
+	if _all_btn == null or not is_instance_valid(_all_btn):
+		return
+	var join := false
+	for hid in Heroes.list():
+		if not Heroes.owned(hero, String(hid)) and Heroes.can_afford(nd, String(hid)):
+			join = true
+	UIKit.dot(_all_btn, join)   # a hero can join: his face in the drawer carries the dot too
+	_all_btn.queue_redraw()
+
+# THE ALL HEROES DRAWER (a proper collection screen): the four filter chips, every hero four a row in Luna's rarity
+# frames with his name under him, Lv on the ones you own, the ones you do not as a dark shape with one requirement
+# line ("Stage 10", "Recruit", "Unlock"); a tap is a peek: the drawer goes and the stage shows him (a hero you own
+# goes on duty, as a tap in the column does)
+var _coll: Dictionary = {}
+var _grid_box: VBoxContainer = null
+var _grid_faces: Array = []
+var _grid_ids: Array = []
+var _coll_count: Label = null
+func _all_heroes() -> void:
+	if not _coll.is_empty() and is_instance_valid(_coll.get("layer", null)):
+		return
+	_coll = UIKit.sheet_frame(self, _coll_closed, Color(UIKit.CYAN, 0.6), {"name": "HeroCollection"})
+	var body: VBoxContainer = _coll.body
+	var head := VBoxContainer.new()
+	head.add_theme_constant_override("separation", 0)
+	head.add_child(UIKit.popup_title("All heroes"))
+	_coll_count = UIKit.label("", 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
+	_coll_count.name = "CollectionCount"
+	head.add_child(_coll_count)
+	body.add_child(head)
+	_grid_box = VBoxContainer.new()
+	_grid_box.name = "HeroCollectionGrid"
+	_grid_box.add_theme_constant_override("separation", 12)
+	body.add_child(_grid_box)
+	_grid_faces = []
+	_build_grid()
+	var x := UIKit.ghost_button("Close", 13)
+	x.name = "CollectionClose"
+	x.custom_minimum_size = Vector2(0, 44)
+	x.pressed.connect(_coll.close)
+	(_coll.foot as VBoxContainer).add_child(x)
+
+func _coll_closed() -> void:
+	_coll = {}
+	_grid_faces = []
+	_grid_ids = []
+	_grid_box = null
+	_coll_count = null
+
+func _coll_open() -> bool:
+	return not _coll.is_empty() and is_instance_valid(_coll.get("layer", null)) and _grid_box != null and is_instance_valid(_grid_box)
+
+func _build_grid() -> void:
+	if not _coll_open():
+		return
+	for c in _grid_box.get_children():
+		_grid_box.remove_child(c)
+		c.queue_free()
+	var nd := _read()
+	_grid_box.add_child(_filter_row())
+	_grid_ids = _roster_shown()
+	_grid_faces = []
+	var px := _grid_px()
+	var grid := GridContainer.new()
+	grid.name = "HeroGrid"
+	grid.columns = GRID_COLS
+	grid.add_theme_constant_override("h_separation", GRID_GAP)
+	grid.add_theme_constant_override("v_separation", 8)
+	grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	for hid in _grid_ids:
+		var id := String(hid)
+		var b := _face_btn(id, Vector2(px, px + 18.0), px - 8.0, 5.0, true)
+		b.name = "GridFace_%s" % id
+		grid.add_child(b)
+		_grid_faces.append(b)
+		if _new_heroes.has(id):
+			_pin_new(b, Vector2(-10, 2))
 		_face_marks(b, id, nd)   # the red "he can join" dot, the ascend badge, the Spotlight tag, the quest mark
-	if _roster_ids.is_empty():
+	if _grid_ids.is_empty():
 		var none := UIKit.label("No hero fits these filters", 13, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
 		none.custom_minimum_size = Vector2(0, 60)
 		none.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		_roster_row.add_child(none)
+		_grid_box.add_child(none)
 	var mid := CenterContainer.new()
-	mid.add_child(row)
-	_roster_row.add_child(mid)
-	# (the hero on duty glows, still: idle motion lives on the star only, GRAMMAR ADDENDUM of SETTLED-2026-12-07.md;
-	# review 7 Dec: the grid's breathing glow was taken out)
+	mid.add_child(grid)
+	_grid_box.add_child(mid)
+	_paint_coll_count()
+
+func _paint_coll_count() -> void:
+	if _coll_count == null or not is_instance_valid(_coll_count):
+		return
+	_coll_count.text = "%d of %d heroes" % [_col_ids().size(), Heroes.list().size()]
+
+# the drawer's faces follow the page (a hero levelled, unlocked or put on duty while it is open)
+func _paint_grid() -> void:
+	if not _coll_open():
+		return
+	var nd := _read()
+	for i in _grid_faces.size():
+		if is_instance_valid(_grid_faces[i]):
+			(_grid_faces[i] as Button).queue_redraw()
+			_face_marks(_grid_faces[i] as Button, String(_grid_ids[i]), nd)
+	_paint_coll_count()
+
+# a tap in the drawer: the drawer goes, the stage shows him (the peek)
+func _grid_tap(id: String) -> void:
+	if _coll_open():
+		(_coll.close as Callable).call()
+	_tap_hero(id)
+	_col_show_selected()
 
 # A portrait cut to a circle (Rudy 2026-11-26: the faces went outside their circles, and Rook was only
 # a close-up of his helmet). The picture is laid on a round polygon: the widest square that fits, taken
@@ -2441,61 +2659,96 @@ func _round_face(ci: CanvasItem, tex: Texture2D, c: Vector2, r: float, alpha: fl
 
 # THE ROSTER WITH LUNA'S RARITY FRAMES (2026-12-04; icons/hero_frame_<rarity>.png, tools/cut_beacons.gd): a square
 # portrait in the frame's clear centre (FRAME_HOLE of its side, the face a little bigger so it runs under the metal),
-# then her frame over it. The hero on duty: a cyan edge round the tile, the one you look at: white. The shard bar sits
-# along the bottom of the window. A rarity Luna has not painted (Legendary) gets a plain stand-in border of its colour.
+# then her frame over it. A rarity Luna has not painted (Legendary) gets a plain stand-in border of its colour.
+# THE STATE LANGUAGE (SETTLED-2026-12-07.md, GRAMMAR ADDENDUM; never by colour alone):
+#  - SELECTED, the hero you are looking at: a lit frame in cool light, lifted a little over a soft shadow;
+#  - IN USE, the hero on duty: filled warm round his frame and the equipped mark (a gold disc with a tick);
+#  - a hero you do not own: his face dark, his frame keeps its rarity colour, one requirement line and a small padlock.
+# The column's faces carry "Lv.N" on a tab across the frame's foot; the drawer's carry it in the window and the name
+# under the frame.
 const FRAME_PX := 60.0
 const FRAME_HOLE := Vector2(0.162, 0.838)
-func _draw_framed_face(b: Button, id: String) -> void:
+const FACE_LIFT := 3.0
+const SEL_COL := Color(0.72, 0.92, 1.0)
+func _face_rect(b: Control) -> Rect2:
+	var bs: Vector2 = b.size if b.size.x > 1.0 else b.custom_minimum_size
+	var s: float = float(b.get_meta("face_px", minf(bs.x, bs.y)))
+	return Rect2(Vector2(roundf((bs.x - s) * 0.5), float(b.get_meta("face_top", (bs.y - s) * 0.5))), Vector2(s, s))
+
+# a face's state: SELECTED (you look at him), IN USE (he is on duty), both, or neither (smoke reads it too)
+func _face_state(id: String) -> Dictionary:
 	var own: bool = Heroes.owned(hero, id)
-	var duty: bool = id == _hero_id()
-	var looking: bool = id == _view_id and not duty
+	return {"own": own, "in_use": own and id == _hero_id(), "selected": id == _view_id}
+
+func _draw_framed_face(b: Button, id: String) -> void:
+	var fs0 := _face_state(id)
+	var own: bool = fs0.own
+	var duty: bool = fs0.in_use
+	var sel: bool = fs0.selected
 	var face: Texture2D = _hero_portrait(id)
 	b.set_meta("face", face)   # held by the button: a picture nobody holds is freed before it is drawn
-	var s: float = minf(b.size.x, b.size.y)
-	var o := (b.size - Vector2(s, s)) * 0.5
+	var tile := _face_rect(b)
+	if sel:
+		tile.position.y -= FACE_LIFT
+	var s: float = tile.size.x
+	var o := tile.position
+	var small: bool = s < 80.0
 	var h0: float = s * FRAME_HOLE.x
 	var h1: float = s * FRAME_HOLE.y
 	var win := Rect2(o + Vector2(h0, h0) - Vector2(2, 2), Vector2(h1 - h0, h1 - h0) + Vector2(4, 4))
-	if duty:   # THE HERO ON DUTY: a soft, still glow of his element round his frame (no idle motion off the star)
-		var ec := Heroes.element_color(Heroes.element_of(id))
+	if sel:   # SELECTED: the soft shadow the lift leaves, then the cool light round the frame (still: no idle motion off the star)
+		b.draw_style_box(UIKit.pill(Color(0, 0, 0, 0.4), 8, Vector2.ZERO), Rect2(o + Vector2(3, FACE_LIFT + 3), Vector2(s - 6, s - 2)))
 		for i in 3:
-			var g := 3.0 + i * 2.5
-			b.draw_rect(Rect2(o - Vector2(g, g), Vector2(s, s) + Vector2(g, g) * 2.0), Color(ec, (0.2 - i * 0.055) * 0.78), false, 2.5)
+			b.draw_rect(tile.grow(2.0 + i * 2.2), Color(SEL_COL, 0.26 - i * 0.075), false, 2.2)
+	if duty:   # IN USE: filled warm round his frame
+		b.draw_style_box(UIKit.pill(Color(UIKit.GOLD, 0.34), 7, Vector2.ZERO), tile.grow(2.5))
 	b.draw_rect(win, Color(0.086, 0.141, 0.239))
 	if face != null:   # a hero you do not own: his face dark (SETTLED-2026-12-07.md), his frame keeps its rarity colour
 		_square_face(b, face, win, 1.0, Color.WHITE if own else Heroes.tint(id) * Color(0.26, 0.29, 0.36))
 	var ft: Texture2D = Heroes.frame_tex(Heroes.rarity_key(id))
 	var dim := Color.WHITE if own else Color(0.86, 0.87, 0.9)
 	if ft != null:
-		b.draw_texture_rect(ft, Rect2(o, Vector2(s, s)), false, dim)
+		b.draw_texture_rect(ft, tile, false, dim)
 	else:   # (not painted yet: a band of dark metal with her colour on its two edges)
 		var gc: Color = Heroes.rarity_color(id) * dim
-		var band := Color(0.11, 0.12, 0.15) * dim
-		b.draw_rect(Rect2(o, Vector2(s, h0)), band)
-		b.draw_rect(Rect2(o + Vector2(0, h1), Vector2(s, s - h1)), band)
-		b.draw_rect(Rect2(o + Vector2(0, h0), Vector2(h0, h1 - h0)), band)
-		b.draw_rect(Rect2(o + Vector2(h1, h0), Vector2(s - h1, h1 - h0)), band)
+		var mb := Color(0.11, 0.12, 0.15) * dim
+		b.draw_rect(Rect2(o, Vector2(s, h0)), mb)
+		b.draw_rect(Rect2(o + Vector2(0, h1), Vector2(s, s - h1)), mb)
+		b.draw_rect(Rect2(o + Vector2(0, h0), Vector2(h0, h1 - h0)), mb)
+		b.draw_rect(Rect2(o + Vector2(h1, h0), Vector2(s - h1, h1 - h0)), mb)
 		b.draw_rect(Rect2(o + Vector2(1.5, 1.5), Vector2(s - 3, s - 3)), Color(gc, 0.9), false, 2.0)
 		b.draw_rect(Rect2(o + Vector2(h0, h0), Vector2(h1 - h0, h1 - h0)), Color(gc, 0.9), false, 1.5)
-	if duty or looking:
-		b.draw_rect(Rect2(o - Vector2(1, 1), Vector2(s + 2, s + 2)), UIKit.CYAN if duty else Color.WHITE, false, 2.5)
-	var band := Rect2(win.position.x, win.end.y - 18.0, win.size.x, 18.0)   # the bottom of the window: his level, or his one line
-	if own:   # "Lv.20" on a hero you own
+	if sel:   # the lit frame itself
+		b.draw_rect(tile.grow(1.0), SEL_COL, false, 2.0)
+	elif duty:
+		b.draw_rect(tile.grow(1.0), Color(UIKit.GOLD, 0.85), false, 1.5)
+	var tf := UIKit.title_font()
+	if bool(b.get_meta("named", false)):   # the drawer: his name under the frame
+		b.draw_string(get_theme_default_font(), Vector2(0, tile.end.y + FACE_LIFT * (1.0 if sel else 0.0) + 14.0), String(Heroes.ROSTER[id].name),
+			HORIZONTAL_ALIGNMENT_CENTER, b.size.x, 11, UIKit.TEXT if own else UIKit.SOFT)
+	if own:   # "Lv.20" on a hero you own: a tab across the frame's foot (the column), in the window (the drawer)
 		var lt := "Lv.%d" % Heroes.level(hero, id)
-		var tf := UIKit.title_font()
-		var tw: float = tf.get_string_size(lt, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
-		var pr := Rect2(band.get_center().x - tw * 0.5 - 6.0, band.position.y + 1.0, tw + 12.0, 16.0)
-		b.draw_style_box(UIKit.pill(Color(0.02, 0.035, 0.07, 0.86), 8, Vector2.ZERO), pr)
-		b.draw_string(tf, Vector2(pr.position.x + 6.0, pr.position.y + 12.5), lt, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, UIKit.TEXT)
+		var fs := 11 if small else 12
+		var tw: float = tf.get_string_size(lt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		var cx: float = tile.get_center().x - (5.0 if duty and small else 0.0)
+		var py: float = (tile.end.y - 8.0) if small else (win.end.y - 17.0)
+		var pr := Rect2(cx - tw * 0.5 - 5.0, py, tw + 10.0, 15.0 if small else 16.0)
+		var ps := UIKit.pill(Color(0.02, 0.035, 0.07, 0.92), 8, Vector2.ZERO)
+		ps.border_color = Color(1, 1, 1, 0.14)
+		ps.set_border_width_all(1)
+		b.draw_style_box(ps, pr)
+		b.draw_string(tf, Vector2(pr.position.x + 5.0, pr.position.y + (11.5 if small else 12.5)), lt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UIKit.TEXT)
+		if duty:   # THE EQUIPPED MARK: a gold disc with a tick at the frame's foot corner
+			var mc := Vector2(tile.end.x - 3.0, tile.end.y - (1.0 if small else 4.0))
+			var mr: float = 8.0 if small else 9.0
+			b.draw_circle(mc + Vector2(0, 1), mr + 1.0, Color(0, 0, 0, 0.45))
+			b.draw_circle(mc, mr, UIKit.GOLD)
+			b.draw_arc(mc, mr, 0.0, TAU, 24, Color(1, 1, 1, 0.55), 1.0, true)
+			b.draw_polyline(PackedVector2Array([mc + Vector2(-4.0, 0.2), mc + Vector2(-1.2, 3.0), mc + Vector2(4.2, -3.2)]), UIKit.GOLD_INK, 2.0, true)
 		return
-	# A LOCKED FACE: a padlock in the middle, the shard bar, one line under it ("Stage 10", "Recruit", "Unlock")
-	var c := win.get_center() + Vector2(0, -7)
-	var pl: Texture2D = UIKit.ic("ui_padlock")
-	if pl != null:
-		b.draw_texture_rect(pl, Rect2(c - Vector2(11, 11), Vector2(22, 22)), false, Color(1, 1, 1, 0.9))
-	else:
-		b.draw_arc(c + Vector2(0, -4), 6.0, PI, TAU, 12, Color.WHITE, 2.4, true)
-		b.draw_rect(Rect2(c + Vector2(-8, -3), Vector2(16, 12)), Color.WHITE)
+	# A HERO YOU DO NOT OWN: the dark shape, the shard bar, one requirement line with a small padlock ("Stage 10",
+	# "Recruit", "Unlock")
+	var band := Rect2(win.position.x, win.end.y - 18.0, win.size.x, 18.0)
 	var fill: float = Heroes.unlock_fill(hero, id)
 	if fill > 0.0:   # THE SHARD BAR (plan section 7): gold, along the bottom of the window
 		var bar := Rect2(band.position + Vector2(3, -5), Vector2(band.size.x - 6.0, 3))
@@ -2503,7 +2756,21 @@ func _draw_framed_face(b: Button, id: String) -> void:
 		b.draw_rect(Rect2(bar.position, Vector2(bar.size.x * fill, bar.size.y)), UIKit.GOLD)
 	b.draw_rect(band, Color(0.01, 0.02, 0.05, 0.72))
 	var line := _locked_line(id)
-	b.draw_string(get_theme_default_font(), Vector2(band.position.x, band.position.y + 13.0), line, HORIZONTAL_ALIGNMENT_CENTER, band.size.x, 11, UIKit.GOLD if line == "Unlock" else UIKit.TEXT)
+	var lf := get_theme_default_font()
+	var lw: float = lf.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
+	var lx: float = band.get_center().x - (lw + 13.0) * 0.5
+	var pc := Vector2(lx + 5.0, band.position.y + 9.0)
+	var pl: Texture2D = UIKit.ic("ui_padlock")
+	if line == "Unlock":
+		lx = band.get_center().x - lw * 0.5   # (his shards are in: no padlock, the line in gold)
+	elif pl != null:
+		b.draw_texture_rect(pl, Rect2(pc - Vector2(5.5, 5.5), Vector2(11, 11)), false, Color(1, 1, 1, 0.85))
+		lx += 13.0
+	else:
+		b.draw_arc(pc + Vector2(0, -2), 2.8, PI, TAU, 8, Color.WHITE, 1.4, true)
+		b.draw_rect(Rect2(pc + Vector2(-4, -1), Vector2(8, 6)), Color.WHITE)
+		lx += 13.0
+	b.draw_string(lf, Vector2(lx, band.position.y + 13.0), line, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, UIKit.GOLD if line == "Unlock" else UIKit.TEXT)
 
 # the same head-and-shoulders square as _round_face, laid in a square
 func _square_face(ci: CanvasItem, tex: Texture2D, r: Rect2, alpha: float, tint: Color = Color.WHITE) -> void:
@@ -2556,7 +2823,7 @@ func _tap_hero(id: String) -> void:
 	if _new_heroes.has(id):   # seen: his NEW chip goes
 		_new_heroes.erase(id)
 		Unlocks.opened({}, "hero", id)
-		for fb in _roster_faces:
+		for fb in _roster_faces + _grid_faces:   # (his face in the column and in the open drawer)
 			if is_instance_valid(fb) and String(fb.tooltip_text) == String(Heroes.ROSTER[id].name):
 				UIKit.unpin_new(fb)
 	if Heroes.owned(hero, id):
@@ -2858,8 +3125,9 @@ func _hold_hero_panel() -> void:
 	if is_instance_valid(_hero_panel):
 		_hero_panel.custom_minimum_size.y = maxf(_hero_panel.custom_minimum_size.y, _hero_panel.size.y)
 
-# A RAIL BUTTON on the hero page (SETTLED-2026-12-07.md: one style for all six): a 56 px lit square with a picture,
-# its name under it, the same size on both rails
+# A RAIL BUTTON on the hero page (SETTLED-2026-12-07.md: one style for all six): a lit square with a picture, its
+# name under it, all the same size in the one compact rail on the right (HEROES PAGE, CHANGE: up to RAIL_SQ, smaller
+# when a short stage holds seven). The pictures are drawn for a 56 px square and scaled to the square on show.
 func _side_square(text: String, kind: String) -> Button:
 	var b := Button.new()
 	b.custom_minimum_size = Vector2(RAIL_W, RAIL_H)
@@ -2869,6 +3137,8 @@ func _side_square(text: String, kind: String) -> Button:
 	b.draw.connect(func():
 		var r := _rail_box(b, text)
 		var c := r.get_center()
+		var k: float = r.size.x / 56.0
+		b.draw_set_transform(c * (1.0 - k), 0.0, Vector2(k, k))   # (every shape below about the square's centre, at its size)
 		var art := _rail_art(kind)   # Luna's rail icon when she has painted it (icons/rail_<kind>.png), else the code shape
 		if art != null and kind != "ability" and kind != "wing":
 			b.draw_texture_rect(art, Rect2(c - Vector2(20, 20), Vector2(40, 40)), false)
@@ -2896,11 +3166,10 @@ func _side_square(text: String, kind: String) -> Button:
 				"ability":   # his element's picture (no count on the rail: the sheet says what an upgrade costs)
 					b.draw_texture_rect(UIKit.element_icon(Heroes.element_of(_view_id)), Rect2(c - Vector2(17, 17), Vector2(34, 34)), false)
 				"cards":   # two cards fanned: orange behind, gold-pink in front
-					for k in 2:
-						b.draw_set_transform(c + Vector2(-5.0 + k * 9.0, 1.0 - k * 1.0), -0.22 + k * 0.36, Vector2.ONE)
+					for j in 2:
+						b.draw_set_transform(c + Vector2(-5.0 + j * 9.0, 1.0 - j * 1.0) * k, -0.22 + j * 0.36, Vector2(k, k))
 						var cr := Rect2(-9, -13, 18, 26)
-						b.draw_style_box(UIKit.box((Cards.TYPE_COLOR.off if k == 0 else Cards.COLOR.fusion).darkened(0.25), Color(1, 1, 1, 0.85), 4.0, 1), cr)
-					b.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+						b.draw_style_box(UIKit.box((Cards.TYPE_COLOR.off if j == 0 else Cards.COLOR.fusion).darkened(0.25), Color(1, 1, 1, 0.85), 4.0, 1), cr)
 				"loadout":   # his Hero Chips: a shield in the colour of his first chip, the kit number in it once kits are open
 					var d := _read()
 					var row: Array = HeroChips.fitted(d, _view_id)
@@ -2917,7 +3186,8 @@ func _side_square(text: String, kind: String) -> Button:
 					b.draw_polyline(ring, sc.lerp(Color.WHITE, 0.3), 2.0, true)
 					if Unlocks.open(d, "loadouts"):
 						var act_kit := Loadouts.active(d)
-						b.draw_string(UIKit.title_font(), Vector2(r.position.x, c.y + 6.0), str(act_kit + 1) if act_kit >= 0 else "-", HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 16, UIKit.TEXT)
+						b.draw_string(UIKit.title_font(), Vector2(c.x - 28.0, c.y + 6.0), str(act_kit + 1) if act_kit >= 0 else "-", HORIZONTAL_ALIGNMENT_CENTER, 56.0, 16, UIKit.TEXT)
+		b.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 		if kind == "loadout":   # "2/5" while one of his open chip slots is empty
 			var d2 := _read()
 			var n := HeroChips.slots(d2, _view_id)
@@ -2940,18 +3210,27 @@ const STAGE_SHARE := 0.45     # the stage's share of the screen's height
 const STAND_W := 340.0        # Luna's platform, drawn wider for the bigger hero
 const HERO_VIEW_H := 252.0    # the showcase figure box: his pose stands about 290 px tall (POSE_SHARE etc.)
 const HERO_FIG_H := 290.0
-const RAIL_W := 64.0          # one rail button: a 56 px square and its name under it
-const RAIL_H := 76.0
-const RAIL_SQ := 56.0
-const RAIL_TOP := 84.0        # the first rail button, under his name
-const RAIL_STEP := 90.0
+# (HEROES PAGE, CHANGE: the left column of his heroes, the hero in the middle, ONE compact rail on the right)
+const COL_W := 76.0           # the left column of the heroes you own
+const COL_FACE := 58.0        # one face in it (Luna's rarity frame)
+const COL_SLOT := 80.0        # a face row at best (the column fits whole faces: _col_slot)
+const ALL_H := 54.0           # "All heroes" at the column's foot
+const COL_MORE_H := 12.0      # the strip between the list and All heroes: a small chevron while more faces wait below
+const RAIL_W := 60.0          # the right rail: one button = a lit square and its name under it
+const RAIL_H := 60.0          # one button's height at most (a 40 px square, its name, air)
+const RAIL_SQ := 40.0         # the square at most (smaller on a short stage that holds seven)
+const RAIL_GAP := 20.0        # the visible gap between COMBAT and PROGRESSION
 const HANGER_PX := 44.0
 const GRID_COLS := 4
-const GRID_GAP := 12
+const GRID_GAP := 10
 var _stage: Control = null
 var _aura = null                 # HeroAura: his element's idle effect and the level-up burst
 var _stats_sq: Button = null
-var _rail_caps: Array = []
+var _rail_div: Control = null    # the hairline in the gap between the two groups
+var _col_scroll: KineticScroll = null   # the left column (its list of faces)
+var _col_list: VBoxContainer = null
+var _all_btn: Button = null      # "All heroes" at the column's foot
+var _col_more: Control = null    # the chevron: more of his heroes below in the column
 var _name_box: VBoxContainer = null
 var _lv_row: HBoxContainer = null
 var _next_l: Label = null
@@ -2961,8 +3240,8 @@ var _plv_did := false
 var _count_next := false         # the next paint counts the stat tiles up (a level-up on the page)
 var _burst_ms := 0               # the last energy burst (a hold bursts every ~0.4 s, not every level)
 var _wallet_page := 0
-var _roster_ids: Array = []      # the heroes the grid shows, in order (the filters)
-var _flt := {"el": "", "rar": 0, "own": false, "lock": false}
+var _roster_ids: Array = []      # the heroes the left column shows, in order (the ones you own)
+var _flt := {"el": "", "rar": 0, "own": false, "lock": false}   # the All heroes drawer's filters (only while the page is open)
 static var _rail_tex := {}
 
 # the stage's height: about 45% of the screen (a tall phone gets a little more, never less than 380)
@@ -2977,6 +3256,43 @@ const STAGE_FULL := 432.0
 func _hero_k() -> float:
 	return minf(_stage_h() / STAGE_FULL, 1.0)
 
+# THE PAGE FITS ITS SCREEN (HEROES PAGE, CHANGE): with the grid gone the Hero tab ends with its card; what the view has
+# left under the card goes to the stage (more of the column in view, the hero and his name stand lower, no empty band
+# at the foot), never past STAGE_MAX; on a short phone the stage gives way (down to STAGE_FIT_MIN) so the gold LEVEL UP
+# is never under the bottom bar. The hero follows the stage up to his full size (as _hero_k). Only while the Hero tab
+# is on show (the pager is as tall as the page on show).
+const STAGE_MAX := 600.0
+const STAGE_FIT_MIN := 360.0   # a short phone (480 x 800 under the bottom bar): the stage gives way so LEVEL UP stays in view
+func _short_screen() -> bool:   # (a 480 x 800 phone: the card is drawn a little tighter too)
+	return (get_viewport_rect().size.y if is_inside_tree() else 960.0) < 880.0
+
+func _fit_stage() -> void:
+	if not UIKit.CLEAN or _stage == null or not is_instance_valid(_stage) or _page_scroll == null or not is_instance_valid(_page_scroll):
+		return
+	if _pager == null or not is_instance_valid(_pager) or _pager.current_tab() != 0 or _page_scroll.content == null:
+		return
+	if _page_scroll.size.y < 200.0:
+		return
+	# (measured from the Hero page itself: the pager takes its new height a beat later than the card changes)
+	var top: float = _pager.global_position.y - _page_scroll.global_position.y + _page_scroll.scroll_y
+	var spare: float = _page_scroll.size.y - (top + _pilot_box.get_combined_minimum_size().y + 16.0)
+	var want: float = clampf(floorf(_stage.custom_minimum_size.y + spare), STAGE_FIT_MIN, STAGE_MAX)
+	if absf(want - _stage.custom_minimum_size.y) > 1.0:
+		_stage.custom_minimum_size.y = want
+		# the hero takes the room he is given, up to his full size (a short phone's stage grew: he grows with it)
+		var k: float = minf(want / STAGE_FULL, 1.0)
+		if _showcase != null and is_instance_valid(_showcase):
+			_showcase.view_h = HERO_VIEW_H * k
+			if _showcase.view != null:
+				_showcase.view.height = HERO_VIEW_H * k
+		if _aura != null and is_instance_valid(_aura):
+			_aura.fig_h = HERO_FIG_H * k
+
+# the column's row height: whole faces in view when it rests at the top (no face cut through its Lv tab)
+func _col_slot(avail: float) -> float:
+	var n: float = maxf(roundf(avail / COL_SLOT), 1.0)
+	return clampf(floorf(avail / n), 72.0, 92.0)
+
 # Luna's rail icon (icons/rail_<kind>.png, 128 x 128 on black keyed away) once it exists; null = the code shape
 func _rail_art(kind: String) -> Texture2D:
 	if not _rail_tex.has(kind):
@@ -2984,17 +3300,19 @@ func _rail_art(kind: String) -> Texture2D:
 		_rail_tex[kind] = load(p) if ResourceLoader.exists(p) else null
 	return _rail_tex[kind]
 
-# the rail button's square (the same lit card for all six) and its name under it; returns the square
+# the rail button's square (the same lit card for all of them) and its name under it; returns the square (RAIL_SQ,
+# or smaller when a short stage gives the button less height)
 func _rail_box(b: Control, text: String) -> Rect2:
-	var r := Rect2((b.size.x - RAIL_SQ) * 0.5, 0.0, RAIL_SQ, RAIL_SQ)
-	var sb := UIKit.box(Color(0.045, 0.075, 0.14, 0.94), Color(1, 1, 1, 0.12), 16, 1)
+	var sq: float = clampf(b.size.y - 18.0, 30.0, RAIL_SQ)
+	var r := Rect2(roundf((b.size.x - sq) * 0.5), 0.0, sq, sq)
+	var sb := UIKit.box(Color(0.045, 0.075, 0.14, 0.94), Color(1, 1, 1, 0.12), 12, 1)
 	UIKit.flat(sb)
 	sb.shadow_color = Color(0, 0, 0, 0.3)
-	sb.shadow_size = 5
+	sb.shadow_size = 4
 	sb.shadow_offset = Vector2(0, 2)
 	b.draw_style_box(sb, r)
-	b.draw_line(Vector2(r.position.x + 12.0, 1.5), Vector2(r.end.x - 12.0, 1.5), Color(1, 1, 1, 0.16), 1.0, true)   # a lit top edge (no flat surfaces)
-	b.draw_string(get_theme_default_font(), Vector2(0, RAIL_H - 4.0), text, HORIZONTAL_ALIGNMENT_CENTER, b.size.x, 11, UIKit.SOFT)
+	b.draw_line(Vector2(r.position.x + 9.0, 1.5), Vector2(r.end.x - 9.0, 1.5), Color(1, 1, 1, 0.16), 1.0, true)   # a lit top edge (no flat surfaces)
+	b.draw_string(get_theme_default_font(), Vector2(0, sq + 13.0), text, HORIZONTAL_ALIGNMENT_CENTER, b.size.x, 10, UIKit.SOFT)
 	return r
 
 # LOOKS: a small hanger in the stage's top corner (cosmetic: it belongs to neither group)
@@ -3023,39 +3341,73 @@ func _hanger_btn() -> Button:
 	UIKit.press_fx(b)
 	return b
 
-# where the rail buttons stand: left COMBAT (Weapon, Loadout, Ability, then the Wingmate if he is on), right
-# PROGRESSION (Talents, Stats, Cards), the same step down each side; the Looks hanger in the top-right corner.
-# A hero you do not own shows none of them.
+# (HEROES PAGE, CHANGE) where everything on the stage stands: the LEFT COLUMN of his heroes down the left edge with
+# "All heroes" at its foot; ONE RAIL down the right edge: COMBAT (Weapon, Loadout, Ability, then the Wingmate if he is
+# on), a visible gap, PROGRESSION (Talents, Stats, Cards); the Looks hanger in the top-right corner of the middle,
+# beside the rail. A short stage that holds seven makes the buttons shorter (never the hero smaller). A hero you do
+# not own shows no rail and no hanger (they would talk about the hero on duty); the column stays (the way back).
 func _place_rail() -> void:
 	if _stage == null or not is_instance_valid(_stage):
 		return
 	var own := Heroes.ROSTER.has(_view_id) and Heroes.owned(hero, _view_id)
 	var w: float = _stage.size.x
+	var h: float = maxf(_stage.size.y, _stage.custom_minimum_size.y)
 	var sv := _read()
-	var left: Array = [[_slot_tiles.get("Weapon", null), true], [_kit_btn, true], [_abl_btn, Unlocks.open(sv, "ability")],
-		[_wing_btn, not Heroes.wing_choices(hero).is_empty()]]
-	var right: Array = [[_talent_btn, true], [_stats_sq, true], [_cards_btn, true]]
-	for side in 2:
-		var list: Array = left if side == 0 else right
-		var i := 0
-		for e in list:
+	var groups: Array = [[[_slot_tiles.get("Weapon", null), true], [_kit_btn, true], [_abl_btn, Unlocks.open(sv, "ability")],
+		[_wing_btn, not Heroes.wing_choices(hero).is_empty()]], [[_talent_btn, true], [_stats_sq, true], [_cards_btn, true]]]
+	var n := 0
+	for g in groups:
+		for e in g:
 			var b: Control = e[0]
-			if b == null or not is_instance_valid(b):
+			if b != null and is_instance_valid(b):
+				b.visible = own and bool(e[1])
+				if b.visible:
+					n += 1
+	var step: float = floorf(minf(RAIL_H, (h - RAIL_GAP) / float(maxi(n, 1))))
+	var y := 0.0
+	for gi in groups.size():
+		if gi == 1:
+			if _rail_div != null and is_instance_valid(_rail_div):
+				_rail_div.visible = own
+				_rail_div.position = Vector2(w - RAIL_W, y)
+			y += RAIL_GAP
+		for e in groups[gi]:
+			var b: Control = e[0]
+			if b == null or not is_instance_valid(b) or not b.visible:
 				continue
-			b.visible = own and bool(e[1])
-			if b.visible:
-				b.position = Vector2(0.0 if side == 0 else w - RAIL_W, RAIL_TOP + i * RAIL_STEP)
-				i += 1
-	for k in _rail_caps.size():
-		var cap: Control = _rail_caps[k]
-		if is_instance_valid(cap):
-			cap.visible = own
-			var cw: float = maxf((cap as Control).get_combined_minimum_size().x, RAIL_W)   # (the word may be wider than the rail: kept inside the stage, the pager clips at its edge)
-			cap.size.x = cw
-			cap.position = Vector2(maxf(RAIL_W * 0.5 - cw * 0.5, 0.0) if k == 0 else minf(w - RAIL_W * 0.5 - cw * 0.5, w - cw), RAIL_TOP - 18.0)
+			b.size = Vector2(RAIL_W, step)
+			b.custom_minimum_size = Vector2(RAIL_W, step)
+			b.position = Vector2(w - RAIL_W, y)
+			b.queue_redraw()
+			y += step
+	if _col_scroll != null and is_instance_valid(_col_scroll):
+		var colm := _col_scroll.get_parent() as Control
+		colm.position = Vector2.ZERO
+		colm.size = Vector2(COL_W, h)
+		var list_h: float = h - ALL_H - COL_MORE_H
+		var slot := _col_slot(list_h - 4.0)
+		# a few heroes (early on): All heroes comes right under the last face, not at the stage's foot
+		list_h = minf(list_h, 4.0 + slot * _roster_faces.size())
+		_col_scroll.position = Vector2.ZERO
+		_col_scroll.size = Vector2(COL_W, list_h)
+		for f in _roster_faces:
+			if is_instance_valid(f) and absf((f as Control).custom_minimum_size.y - slot) > 0.5:
+				(f as Control).custom_minimum_size.y = slot
+		if _col_more != null and is_instance_valid(_col_more):
+			_col_more.position = Vector2(0.0, list_h)
+			_col_more.size = Vector2(COL_W, COL_MORE_H)
+			_paint_col_more.call_deferred()
+		if _all_btn != null and is_instance_valid(_all_btn):
+			_all_btn.position = Vector2(0.0, list_h + COL_MORE_H)
+	# his name just above him: on a tall stage it comes down with him (the air goes over it); the Looks hanger keeps the top corner
+	var name_y := 2.0
+	if _name_box != null and is_instance_valid(_name_box):
+		var fig: float = HERO_FIG_H * minf(h / STAGE_FULL, 1.0)
+		name_y = clampf(floorf(h - HeroStand.FLOOR_UP - 4.0 - fig - 96.0), 2.0, 200.0)   # (his feet: HeroStand.feet_y)
+		_name_box.offset_top = name_y
 	if _looks_btn != null and is_instance_valid(_looks_btn):
 		_looks_btn.visible = own
-		_looks_btn.position = Vector2(w - HANGER_PX, 0.0)
+		_looks_btn.position = Vector2(w - RAIL_W - HANGER_PX - 2.0, 0.0)   # (the stage's top corner, beside the rail)
 
 # the info card's border is his RARITY's colour (no rarity chip), a faint glow of it on the card
 func _card_rarity(id: String) -> void:
@@ -3074,7 +3426,7 @@ func _stat_tile(i: int) -> Button:
 	b.name = "StatTile%d" % i
 	b.focus_mode = Control.FOCUS_NONE
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	b.custom_minimum_size = Vector2(0, 60)
+	b.custom_minimum_size = Vector2(0, 52 if _short_screen() else 60)   # (a 480 x 800 phone: a little shorter, the page fits)
 	for st in ["normal", "hover", "pressed", "focus", "disabled"]:
 		b.add_theme_stylebox_override(st, StyleBoxEmpty.new())
 	b.draw.connect(func():
@@ -3213,9 +3565,9 @@ func _level_burst(big: bool) -> void:
 		_showcase.pop(1.0 if big else 0.6)
 
 # ---- the grid
-func _grid_px() -> float:
-	var w: float = _roster_row.size.x if _roster_row != null and _roster_row.size.x > 100.0 else get_viewport_rect().size.x - UIKit.SIDE * 2.0
-	return clampf(floorf((w - GRID_GAP * (GRID_COLS - 1)) / GRID_COLS), 72.0, 96.0)
+func _grid_px() -> float:   # (the All heroes drawer: four a row across the sheet)
+	var w: float = _grid_box.size.x if _grid_box != null and is_instance_valid(_grid_box) and _grid_box.size.x > 100.0 else get_viewport_rect().size.x - UIKit.SHEET_PAD * 2.0
+	return clampf(floorf((w - GRID_GAP * (GRID_COLS - 1)) / GRID_COLS), 72.0, 100.0)
 
 # the heroes the grid shows: Heroes.list() in its order, less what the filters leave out
 func _roster_shown() -> Array:
@@ -3268,7 +3620,7 @@ func _quest_mark(b: Button, id: String, on: bool) -> void:
 	q.focus_mode = Control.FOCUS_NONE
 	for st in ["normal", "hover", "pressed", "focus", "disabled"]:
 		q.add_theme_stylebox_override(st, StyleBoxEmpty.new())
-	q.position = Vector2(-10, -10)
+	q.position = _face_rect(b).position + Vector2(-15, -15)   # (its disc over the frame's top-left corner, column and drawer alike)
 	q.size = Vector2(40, 40)
 	q.draw.connect(func():
 		var c := Vector2(17, 17)
@@ -3333,8 +3685,7 @@ func _set_filter(k: String, v: Variant) -> void:
 		_flt["lock"] = false
 	elif k == "lock" and bool(v):
 		_flt["own"] = false
-	_roster_faces = []   # (the grid is made again: other faces, the chips' own looks)
-	_paint_roster()
+	_build_grid()   # (the drawer's grid is made again: other faces, the chips' own looks; the column keeps his heroes)
 
 # the Element / Rarity choice: "All" and one button an element (its picture) or a rarity (its colour)
 func _filter_sheet(kind: String) -> void:
@@ -3391,6 +3742,13 @@ func _dbg_filter(k: String = "own", v: String = "1") -> void:
 		_set_filter("rar", int(v))
 	else:
 		_set_filter(k, v == "1")
+
+# capture hook: CAP_CALL="_dbg_collection|lock|1" (the All heroes drawer with a filter on; "|sheet|el" its choice sheet)
+func _dbg_collection(k: String = "", v: String = "") -> void:
+	_all_heroes()
+	if k != "":
+		await get_tree().process_frame
+		_dbg_filter(k, v)
 
 func _dbg_burst(big: String = "0") -> void:
 	_burst_ms = 0
