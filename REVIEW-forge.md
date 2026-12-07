@@ -64,7 +64,7 @@ opens the Hero tab, or the Base tab for a building.
   - `after_chip.png`: the "Ready: ... · Go" chip after two Barrels completed his weapon level.
 
 ## Checks
-- Smoke: SMOKE OK. It has a new block of 20 Forge checks: the stage size, what is ready, the sockets, the ladder,
+- Smoke: SMOKE OK. It has a new block of 24 Forge checks: the stage size, what is ready, the sockets, the ladder,
   red / Back tomorrow, the "i" sheet, the goal line, the craft_max cache, the chip, an empty old save.
 - The old Forge checks (the reserve, the plan, "All spare", the guide) still pass unchanged.
 
