@@ -196,6 +196,9 @@ func _initialize() -> void:
 	# ---- FIGHT TOP: announcements take turns, the planet at the top of the Campaign sky (REVIEW-fight-top.md) ----
 	_check_fight_top()
 	# ---- end FIGHT TOP ----
+	# ---- EXPED 7 DEC: Expedition Back -> Modes, Leave -> the board, the planet picker (REVIEW-exped.md) ----
+	await _check_exped_picker()
+	# ---- end EXPED 7 DEC ----
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
 
@@ -12334,27 +12337,130 @@ func _check_rec_level() -> void:
 	_expect((quiet.get_node("Lv") as Label).get_theme_color("font_color") == UIKit.SOFT, "a locked row ahead stays quiet (soft, not red) below its level")
 	for t in [t_low, t_at, short, quiet]:
 		(t as Node).free()
-	# the ladder: the open card wears it from expedition 2 (START still there below his level), a locked row ahead shows it
+	# the planet picker (was the ladder, 7 Dec): the open expedition wears it from expedition 2 (START still there below
+	# his level), a locked one ahead shows it, a beaten one does not
 	var rm = load("res://run_map.gd").new()
 	var rd := low.duplicate()
 	rd["exped"] = {"done": 1}
 	rm.d = rd
-	var card: Control = rm._ladder_open(2)
+	var card := VBoxContainer.new()
+	rm._pk_fill(card, 2)
 	_expect(card.find_child("RecPill", true, false) != null and card.find_child("RecLv", true, false) != null, "the open expedition's card shows its recommended level")
 	var has_start := false
 	for b in card.find_children("*", "Button", true, false):
 		has_start = has_start or (b as Button).text == "START"
 	_expect(has_start, "below the recommended level START is still there (no block)")
 	card.free()
-	var c1: Control = rm._ladder_open(1)
+	var rd0 := low.duplicate()
+	rd0["exped"] = {"done": 0}
+	rm.d = rd0
+	var c1 := VBoxContainer.new()
+	rm._pk_fill(c1, 1)
 	_expect(c1.find_child("RecPill", true, false) == null, "Expedition 1's card shows no recommendation")
 	c1.free()
-	var row: Control = rm._ladder_row(4, false)
+	rm.d = rd
+	var row := VBoxContainer.new()
+	rm._pk_fill(row, 4)
 	_expect(row.find_child("RecLv", true, false) != null, "a locked expedition ahead shows the level to aim for")
 	row.free()
-	var brow: Control = rm._ladder_row(1, true)
+	var brow := VBoxContainer.new()
+	rm._pk_fill(brow, 1)
 	_expect(brow.find_child("RecLv", true, false) == null, "a beaten one does not")
 	brow.free()
 	rm.free()
 	_expect(FileAccess.get_file_as_string("res://modes.gd").contains("line2_node = Runs.rec_tag(_save, Runs.open_n(_save), 15)"), "the Modes card shows it when the expedition can be started")
 	print("expedition recommended level: checked")
+# ==== EXPED 7 DEC (REVIEW-exped.md; SETTLED-2026-12-07.md Modes points 4, 5, 8) ====
+# Back from the Expedition page goes to the Modes tab, Leave from an Expedition fight goes back to its board, and with
+# no attempt running the page is a PLANET PICKER: one big planet from Luna's twelve paintings, swiped or arrowed.
+func _check_exped_picker() -> void:
+	var rsrc := FileAccess.get_file_as_string("res://run_map.gd")
+	_expect(not rsrc.contains("res://hub.tscn") and rsrc.count("UIKit.to_tab(self, \"NavModes\")") >= 3 and rsrc.contains("func app_back()"), "exped: both Back buttons and the phone's Back go to the Modes tab, never plain Home")
+	var bsrc := FileAccess.get_file_as_string("res://battle.gd")
+	_expect(bsrc.contains("UIKit.go(self, \"res://run_map.tscn\" if run_mode else \"res://hub.tscn\")"), "exped: Leave from an Expedition fight's pause menu goes back to the board")
+	_expect(not rsrc.contains("func _ladder_open(") and not rsrc.contains("LADDER_BEHIND"), "exped: the ladder list is gone")
+	# the pictures: Luna's twelve planets cut in three layers, the ring planets in two arcs, planet 10 without an extra
+	var RM = load("res://run_map.gd")
+	var look: Dictionary = RM.PLANET_LOOK
+	var cut := FileAccess.get_file_as_string("res://tools/cut_exp_planets.gd")
+	_expect(cut.contains("const BODY_PX := %d" % int(RM.PLANET_BODY_PX)), "exped: the cutter and the page agree on the globe's width")
+	var bad := ""
+	for n in range(1, 13):
+		var kind := String(Dictionary(look.get(n, {})).get("x", ""))
+		var p := "res://planets/exp_%d_" % n
+		if kind == "" or not ResourceLoader.exists(p + "body.png") or not ResourceLoader.exists(p + "clouds.png"):
+			bad += " %d(body/clouds/look)" % n
+			continue
+		if ResourceLoader.exists(p + "extra.png") != (kind != "none") or ResourceLoader.exists(p + "extra_back.png") != (kind == "ring"):
+			bad += " %d(extra %s)" % [n, kind]
+		var bt: Texture2D = load(p + "body.png")
+		var ct: Texture2D = load(p + "clouds.png")
+		if bt.get_width() < int(RM.PLANET_BODY_PX) or bt.get_size() != ct.get_size():
+			bad += " %d(size)" % n
+	_expect(bad == "" and look.size() == 12, "exped: twelve planets cut, layers the same size, the extras as the table says (%s)" % bad)
+	# the page itself, with no attempt running
+	var keep := Progress.read()
+	var dev0 := DevTools.on
+	DevTools.on = false
+	Progress.write({"stage_unlocked": 30, "hints_on": false, "tips": ["works", "rest", "card", "supply"], "exped": {"done": 2}})
+	var rm: Control = (load("res://run_map.tscn") as PackedScene).instantiate()
+	root.add_child(rm)
+	for i in 3:
+		await process_frame
+	var info: Control = rm.get("_pk_info")
+	var nm: Label = rm.find_child("PlanetName", true, false) as Label if info != null else null
+	_expect(rm.get("_pk_view") != null and int(rm.get("_pk_i")) == 3 and nm != null and nm.text == Runs.exp_name(3), "exped: the picker opens on the open expedition (3)")
+	_expect(info != null and info.find_child("StartButton", true, false) != null and info.find_child("PrizePic", true, false) != null, "exped: the open one has START and its prize as one picture")
+	var tex: Dictionary = rm.get("_pk_tex")
+	_expect(tex.size() <= 3 and tex.has(2) and tex.has(3) and tex.has(4), "exped: only the planet on show and its neighbours are loaded (%s)" % str(tex.keys()))
+	(rm.find_child("PrevPlanet", true, false) as Button).pressed.emit()
+	_expect(int(rm.get("_pk_i")) == 2 and info.find_child("BeatenTag", true, false) != null and info.find_child("StartButton", true, false) == null, "exped: the left arrow shows Expedition 2, beaten, no START")
+	rm.call("_pk_go", 1)
+	_expect(int(rm.get("_pk_i")) == 1 and (rm.find_child("PrevPlanet", true, false) as Button).disabled, "exped: the arrows go back to Expedition 1, and no further")
+	rm.call("_pk_go", 99)
+	_expect(int(rm.get("_pk_i")) == 12 and info.find_child("WaitBox", true, false) != null and info.find_child("StartButton", true, false) == null and (rm.find_child("NextPlanet", true, false) as Button).disabled, "exped: a locked one ahead: dimmed, a padlock box, no START; twelve to look at")
+	_expect((rm.get("_pk_tex") as Dictionary).size() <= 3, "exped: pictures dropped once out of reach")
+	# a sideways swipe to the left shows the next one
+	rm.call("_dbg_planet", 3)
+	var stage: Control = rm.get("_pk_view")
+	var c := stage.get_global_rect().get_center()
+	Gesture.touch_ended()
+	var ev := InputEventMouseButton.new()
+	ev.button_index = MOUSE_BUTTON_LEFT
+	ev.pressed = true
+	ev.position = c
+	rm.call("_input", ev)
+	for dx in [-30.0, -120.0, -200.0]:
+		var mm := InputEventMouseMotion.new()
+		mm.position = c + Vector2(dx, 0.0)
+		mm.button_mask = MOUSE_BUTTON_MASK_LEFT
+		rm.call("_input", mm)
+	var up := ev.duplicate() as InputEventMouseButton
+	up.pressed = false
+	up.position = c + Vector2(-200.0, 0.0)
+	rm.call("_input", up)
+	_expect(int(rm.get("_pk_i")) == 4, "exped: a swipe to the left shows the next expedition (%d)" % int(rm.get("_pk_i")))
+	Gesture.touch_ended()
+	rm.queue_free()
+	await process_frame
+	# past twelve the paintings repeat; a running attempt still opens on its board
+	Progress.write({"stage_unlocked": 61, "hints_on": false, "tips": ["works", "rest", "card", "supply"], "exped": {"done": 13}})
+	rm = (load("res://run_map.tscn") as PackedScene).instantiate()
+	root.add_child(rm)
+	for i in 2:
+		await process_frame
+	_expect(int(rm.get("_pk_i")) == 14 and int(rm.get("_pk_total")) == 16 and int(rm.call("_pk_pic", 14)) == 2 and int(rm.call("_pk_pic", 24)) == 12, "exped: past twelve the twelve paintings repeat")
+	rm.queue_free()
+	await process_frame
+	Progress.write({"stage_unlocked": 30, "hints_on": false, "tips": ["works", "rest", "card", "supply"], "exped": {"done": 0}, "run": Runs.new_run(1, 4242)})
+	rm = (load("res://run_map.tscn") as PackedScene).instantiate()
+	root.add_child(rm)
+	for i in 2:
+		await process_frame
+	_expect(rm.get("_pk_view") == null and rm.get("_map") != null, "exped: an attempt under way opens straight on its board")
+	rm.queue_free()
+	await process_frame
+	DevTools.on = dev0
+	Progress.write(keep)
+	print("exped picker: checked (%d failures in all so far)" % fails)
+# ==== END EXPED 7 DEC ====
