@@ -1381,8 +1381,24 @@ static func _ic_load(name: String, fallback: String = "") -> Texture2D:
 
 # the six element badges by element id (Heroes.ELEMENTS keys = GearData.SETS keys)
 const ELEMENT_ICON := {"ion": "el_energy", "scavenger": "el_electric", "frost": "el_ice", "void": "el_void", "nightmare": "el_dark", "solar": "el_fire"}
+# THE ELEMENT MEDALLION (the shared kit, part 6; SETTLED 7 Dec "THE BIG OUTSIDE REVIEW"): Luna is painting six round
+# medallions (dark sci-fi metal, the element as light inside, our six sigils). The first of these that exists is used,
+# else today's element icon: icons/el_medal_<word>.png (laser, electric, ice, void, dark, fire), then
+# icons/el_medal_<element id>.png (ion, scavenger, frost, void, nightmare, solar). Every element icon on the kit's pages
+# comes through here.
+const ELEMENT_MEDAL := {"ion": "laser", "scavenger": "electric", "frost": "ice", "void": "void", "nightmare": "dark", "solar": "fire"}
+static var _medal_keep := {}
 static func element_icon(el: String) -> Texture2D:
-	return ic(ELEMENT_ICON.get(el, "el_any"))
+	if not _medal_keep.has(el):
+		var got: Texture2D = null
+		for nm in ["el_medal_%s" % String(ELEMENT_MEDAL.get(el, el)), "el_medal_%s" % el]:
+			var p := "res://icons/%s.png" % nm
+			if ResourceLoader.exists(p):
+				got = load(p)
+				break
+		_medal_keep[el] = got
+	var m: Texture2D = _medal_keep[el]
+	return m if m != null else ic(ELEMENT_ICON.get(el, "el_any"))
 
 const ROLE_ICON := {"Striker": "role_striker", "Breaker": "role_breaker", "Chain": "role_chain", "Control": "role_control", "Swarm": "role_swarm", "Support": "role_support"}
 static func role_icon(role: String) -> Texture2D:

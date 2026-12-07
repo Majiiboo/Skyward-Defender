@@ -559,9 +559,7 @@ func _build() -> void:
 		_lv_row = HBoxContainer.new()
 		_lv_row.name = "LevelRow"
 		_lv_row.add_theme_constant_override("separation", 10)
-		_next_l = UIKit.label("", 14, GOOD, HORIZONTAL_ALIGNMENT_CENTER)
-		_next_l.name = "NextLine"
-		_next_l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		_next_l = UIStates.next_line("", GOOD)   # (the shared kit's one "Next:" line)
 		_needs_row = HBoxContainer.new()
 		_needs_row.name = "LevelNeeds"
 		_needs_row.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -661,6 +659,7 @@ func _build() -> void:
 		_level_cost = _level_box.get_meta("cost")
 		_level_box.visible = false
 		_level_btn.add_child(_level_box)
+		UIStates.gold_corners(_level_btn)   # the page's ONE main action: the shared kit's small gold corners (ui_states.gd part 4)
 		_evolve_btn.custom_minimum_size = Vector2(96, 56)
 		_evolve_btn.visible = false   # ASCEND lives in the LEVEL UP sheet
 		srow.visible = false          # ... and so do the shards and the next perk
@@ -1553,9 +1552,11 @@ func _paint_wallet() -> void:
 	else:
 		_wallet_box.add_child(UIKit.wallet(coins, cr))
 
-# ONE CURRENCY A PAGE (the page grammar, rule 4): what the title row shows on each tab. The Hero page spends coins only.
-func _wallet_kinds(page: int) -> Array:
-	return ["coins"] if page == 0 else ["coins", "crystals"]
+# ONE CURRENCY A PAGE (the page grammar, rule 4; the CURRENCY TEST of the shared kit, ui_states.gd part 7): what the
+# title row shows on each tab. Hero, Base, Drone and Forge all spend coins (their LEVEL UP, BUILD, CRAFT); crystals
+# show where they are the price (a drone body's "or 280 crystals" in its drawer), parts where they are consumed.
+func _wallet_kinds(_page: int) -> Array:
+	return ["coins"]
 
 func _write_data(data: Dictionary) -> void:
 	SaveIO.write(data)   # the safe write (save_io.gd)
@@ -2684,7 +2685,7 @@ func _round_face(ci: CanvasItem, tex: Texture2D, c: Vector2, r: float, alpha: fl
 const FRAME_PX := 60.0
 const FRAME_HOLE := Vector2(0.162, 0.838)
 const FACE_LIFT := 3.0
-const SEL_COL := Color(0.72, 0.92, 1.0)
+const SEL_COL := UIStates.SEL   # SELECTED: the shared kit's cool light
 func _face_rect(b: Control) -> Rect2:
 	var bs: Vector2 = b.size if b.size.x > 1.0 else b.custom_minimum_size
 	var s: float = float(b.get_meta("face_px", minf(bs.x, bs.y)))
@@ -2711,12 +2712,12 @@ func _draw_framed_face(b: Button, id: String) -> void:
 	var h0: float = s * FRAME_HOLE.x
 	var h1: float = s * FRAME_HOLE.y
 	var win := Rect2(o + Vector2(h0, h0) - Vector2(2, 2), Vector2(h1 - h0, h1 - h0) + Vector2(4, 4))
-	if sel:   # SELECTED: the soft shadow the lift leaves, then the cool light round the frame (still: no idle motion off the star)
-		b.draw_style_box(UIKit.pill(Color(0, 0, 0, 0.4), 8, Vector2.ZERO), Rect2(o + Vector2(3, FACE_LIFT + 3), Vector2(s - 6, s - 2)))
-		for i in 3:
-			b.draw_rect(tile.grow(2.0 + i * 2.2), Color(SEL_COL, 0.26 - i * 0.075), false, 2.2)
-	if duty:   # IN USE: filled warm round his frame
-		b.draw_style_box(UIKit.pill(Color(UIKit.GOLD, 0.34), 7, Vector2.ZERO), tile.grow(2.5))
+	# the shared kit's state language (ui_states.gd): SELECTED = the lift's shadow + the cool light round the frame (still:
+	# no idle motion off the star); IN USE = filled warm round his frame, then the equipped mark at its foot
+	if sel:
+		UIStates.draw_selected(b, tile, 8.0)
+	if duty:
+		UIStates.draw_in_use(b, tile, 7.0)
 	b.draw_rect(win, Color(0.086, 0.141, 0.239))
 	if face != null:   # a hero you do not own: his face dark (SETTLED-2026-12-07.md), his frame keeps its rarity colour
 		_square_face(b, face, win, 1.0, Color.WHITE if own else Heroes.tint(id) * Color(0.26, 0.29, 0.36))
@@ -2734,9 +2735,9 @@ func _draw_framed_face(b: Button, id: String) -> void:
 		b.draw_rect(Rect2(o + Vector2(1.5, 1.5), Vector2(s - 3, s - 3)), Color(gc, 0.9), false, 2.0)
 		b.draw_rect(Rect2(o + Vector2(h0, h0), Vector2(h1 - h0, h1 - h0)), Color(gc, 0.9), false, 1.5)
 	if sel:   # the lit frame itself
-		b.draw_rect(tile.grow(1.0), SEL_COL, false, 2.0)
+		UIStates.draw_selected_edge(b, tile)
 	elif duty:
-		b.draw_rect(tile.grow(1.0), Color(UIKit.GOLD, 0.85), false, 1.5)
+		UIStates.draw_in_use_edge(b, tile)
 	var tf := UIKit.title_font()
 	if bool(b.get_meta("named", false)):   # the drawer: his name under the frame
 		b.draw_string(get_theme_default_font(), Vector2(0, tile.end.y + FACE_LIFT * (1.0 if sel else 0.0) + 14.0), String(Heroes.ROSTER[id].name),
@@ -2756,10 +2757,7 @@ func _draw_framed_face(b: Button, id: String) -> void:
 		if duty:   # THE EQUIPPED MARK: a gold disc with a tick at the frame's foot corner
 			var mc := Vector2(tile.end.x - 3.0, tile.end.y - (1.0 if small else 4.0))
 			var mr: float = 8.0 if small else 9.0
-			b.draw_circle(mc + Vector2(0, 1), mr + 1.0, Color(0, 0, 0, 0.45))
-			b.draw_circle(mc, mr, UIKit.GOLD)
-			b.draw_arc(mc, mr, 0.0, TAU, 24, Color(1, 1, 1, 0.55), 1.0, true)
-			b.draw_polyline(PackedVector2Array([mc + Vector2(-4.0, 0.2), mc + Vector2(-1.2, 3.0), mc + Vector2(4.2, -3.2)]), UIKit.GOLD_INK, 2.0, true)
+			UIStates.equip_mark(b, mc, mr)
 		return
 	# A HERO YOU DO NOT OWN: the dark shape, the shard bar, one requirement line with a small padlock ("Stage 10",
 	# "Recruit", "Unlock")
@@ -3058,7 +3056,7 @@ func _paint_hero_clean(id: String, own: bool) -> void:
 	var cap := Heroes.level_cap(hero, id)
 	# "Lv.N", the bar with its milestone ticks, the cap
 	_lv_row.add_child(UIKit.title("Lv.%d" % lv, 20, UIKit.TEXT))
-	var bar := MilestoneBar.new()
+	var bar := UIStates.LevelBar.new()   # (the shared kit's level bar: the same ticks in the state language on every card)
 	bar.name = "LevelBar"
 	bar.custom_minimum_size = Vector2(0, 22)
 	bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -3102,6 +3100,16 @@ func _paint_hero_clean(id: String, own: bool) -> void:
 	_tag(_level_btn, "CatchUp", "Catch-up", TAG_CATCHUP, _level_box != null and _level_box.visible and Heroes.owned(hero, id) and Heroes.catch_up(hero, id))   # his levels at the catch-up price (LONGEVITY-MAP.md 4b)
 	if _level_btn.text == "" and (_level_box == null or not _level_box.visible):
 		_level_btn.text = "LEVEL UP"
+	# HAVE -> GET on the button (the grammar addendum, the shared kit's action): his Attack now and after this level
+	var ag_have := ""
+	var ag_gets := ""
+	if _level_box != null and _level_box.visible:
+		var a0 := roundi((float(_hero_preview(id, 0, 0).damage) - 1.0) * 100.0)
+		var a1 := roundi((float(_hero_preview(id, 1, 0).damage) - 1.0) * 100.0)
+		if a1 != a0:
+			ag_have = "ATK +%d%%" % a0
+			ag_gets = "+%d%%" % a1
+	UIStates.action_gets(_level_btn, ag_have, ag_gets)
 	UIKit.dot(_level_btn, can_ascend)
 	_spare_btn.visible = false   # (the old turn-in button: spare shards are no longer turned in by hand)
 
@@ -3321,14 +3329,8 @@ func _rail_art(kind: String) -> Texture2D:
 func _rail_box(b: Control, text: String) -> Rect2:
 	var sq: float = clampf(b.size.y - 18.0, 30.0, RAIL_SQ)
 	var r := Rect2(roundf((b.size.x - sq) * 0.5), 0.0, sq, sq)
-	var sb := UIKit.box(Color(0.045, 0.075, 0.14, 0.94), Color(1, 1, 1, 0.12), 12, 1)
-	UIKit.flat(sb)
-	sb.shadow_color = Color(0, 0, 0, 0.3)
-	sb.shadow_size = 4
-	sb.shadow_offset = Vector2(0, 2)
-	b.draw_style_box(sb, r)
-	b.draw_line(Vector2(r.position.x + 9.0, 1.5), Vector2(r.end.x - 9.0, 1.5), Color(1, 1, 1, 0.16), 1.0, true)   # a lit top edge (no flat surfaces)
-	b.draw_string(get_theme_default_font(), Vector2(0, sq + 13.0), text, HORIZONTAL_ALIGNMENT_CENTER, b.size.x, 10, UIKit.SOFT)
+	UIStates.draw_rail(b, r)   # the shared kit's rail square (ui_states.gd part 3): dark glass, a lit top edge, no glow
+	UIStates.draw_rail_label(b, get_theme_default_font(), sq + 13.0, b.size.x, text)
 	return r
 
 # LOOKS: a small hanger in the stage's top corner (cosmetic: it belongs to neither group)
@@ -3341,8 +3343,7 @@ func _hanger_btn() -> Button:
 		b.add_theme_stylebox_override(st, StyleBoxEmpty.new())
 	b.draw.connect(func():
 		var c := b.size * 0.5
-		b.draw_circle(c, 18.0, Color(0.045, 0.075, 0.14, 0.94))
-		b.draw_arc(c, 18.0, 0.0, TAU, 40, Color(1, 1, 1, 0.14), 1.0, true)
+		UIStates.draw_rail_round(b, c, 18.0)   # the rail look, round
 		var art := _rail_art("looks")
 		if art != null:
 			b.draw_texture_rect(art, Rect2(c - Vector2(13, 13), Vector2(26, 26)), false)
@@ -3428,8 +3429,7 @@ func _place_rail() -> void:
 # the info card's border is his RARITY's colour (no rarity chip), a faint glow of it on the card
 func _card_rarity(id: String) -> void:
 	var rc := Heroes.rarity_color(id)
-	var sb := UIKit.glass(20.0)
-	sb.border_color = Color(rc, 0.85)
+	var sb := UIStates.glass(UIStates.CARD_R, Color(rc, 0.85))   # the shared kit's info card: the glass, its one edge his rarity
 	sb.set_border_width_all(2)
 	_hero_panel.add_theme_stylebox_override("panel", sb)
 	UIKit.surface(_hero_panel, Color(rc, 0.55))
@@ -3438,37 +3438,12 @@ func _card_rarity(id: String) -> void:
 const TILE_NAMES := ["ATTACK", "HEALTH", "DEFENCE"]
 const TILE_ICONS := ["st_atk", "st_hp", "st_def"]
 func _stat_tile(i: int) -> Button:
-	var b := Button.new()
+	# the shared kit's stat tile (ui_states.gd part 2: the Drone card has the same); a 480 x 800 phone: a little shorter
+	var b := UIStates.stat_tile(UIKit.ic(TILE_ICONS[i], "st_atk"), "", TILE_NAMES[i], UIStates.TILE_H_SHORT if _short_screen() else UIStates.TILE_H)
 	b.name = "StatTile%d" % i
-	b.focus_mode = Control.FOCUS_NONE
-	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	b.custom_minimum_size = Vector2(0, 52 if _short_screen() else 60)   # (a 480 x 800 phone: a little shorter, the page fits)
-	for st in ["normal", "hover", "pressed", "focus", "disabled"]:
-		b.add_theme_stylebox_override(st, StyleBoxEmpty.new())
-	b.draw.connect(func():
-		var sb := UIKit.box(Color(UIKit.CARD_HI, 0.72), Color(1, 1, 1, 0.07), 14, 1)
-		UIKit.flat(sb)
-		b.draw_style_box(sb, Rect2(Vector2.ZERO, b.size))
-		b.draw_line(Vector2(12, 1.0), Vector2(b.size.x - 12, 1.0), Color(1, 1, 1, 0.1), 1.0, true))
-	var v := VBoxContainer.new()
-	v.set_anchors_preset(Control.PRESET_FULL_RECT)
-	v.alignment = BoxContainer.ALIGNMENT_CENTER
-	v.add_theme_constant_override("separation", 0)
-	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var top := UIKit.iconed(UIKit.ic(TILE_ICONS[i], "st_atk"), "", 20, UIKit.TEXT, 22.0)
-	top.alignment = BoxContainer.ALIGNMENT_CENTER
-	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var val: Label = top.get_child(top.get_child_count() - 1)
-	val.add_theme_font_override("font", UIKit.title_font())
+	var val: Label = b.get_meta("val")
 	val.add_theme_font_size_override("font_size", 20)
-	v.add_child(top)
-	v.add_child(UIKit.label(TILE_NAMES[i], 10, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
-	for c in v.get_children() + top.get_children():
-		(c as Control).mouse_filter = Control.MOUSE_FILTER_IGNORE
-	b.add_child(v)
-	b.set_meta("val", val)
 	b.pressed.connect(_show_stats)
-	UIKit.press_fx(b)
 	return b
 
 # the three tiles' numbers: Attack in whole %, Health, Defence in tenths of a % (as _stat_strs shows them); after a
