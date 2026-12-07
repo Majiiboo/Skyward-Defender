@@ -199,6 +199,7 @@ func _initialize() -> void:
 	# ---- HOMELOOK (7 Dec Home notes 1, 2, 9, 15, 16: Home planet, no code rocks, still pod, beacon glow, What's New timeline) ----
 	_check_homelook()
 	# ---- end HOMELOOK ----
+	_check_elements_7dec()   # ELEMENTS 7 DEC (REVIEW-elements.md "7 Dec"): no "weak here", the simple sheet, the Field Guide
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
 
@@ -2465,8 +2466,8 @@ func _check_heroes() -> void:
 	s["hero"] = Heroes.write(h)
 	var back := Heroes.read(s)
 	_expect(Heroes.level(back, "rook") == 2 and Heroes.tier(back, "rook") == 2 and Heroes.owned(back, "nyx") and Heroes.selected(back) == "nyx", "write / read round trip")
-	# elements: Fire is strong on Hive World (stages 1-10), Ice weak there; Energy neutral everywhere
-	_expect(is_equal_approx(Heroes.element_mult("solar", 3), Heroes.WEAK_MULT) and is_equal_approx(Heroes.element_mult("frost", 3), Heroes.RESIST_MULT) and is_equal_approx(Heroes.element_mult("ion", 3), 1.0), "Hive World: Fire strong, Ice weak, Energy neutral")
+	# elements: Fire is strong on Hive World (stages 1-10); every other element plain there (no "weak here" since 2026-12-07)
+	_expect(is_equal_approx(Heroes.element_mult("solar", 3), Heroes.WEAK_MULT) and is_equal_approx(Heroes.element_mult("frost", 3), 1.0) and is_equal_approx(Heroes.element_mult("ion", 3), 1.0), "Hive World: Fire strong, Ice and Energy plain")
 	_expect(Heroes.hero_for_planet(15) == "sparks" and Heroes.hero_for_planet(5) == "ember", "shards drop for the planet's strong hero")
 	for id in Heroes.ORDER:
 		_expect(GearData.ITEMS.has(String(Heroes.ROSTER[id].weapon)) and GearData.SETS.has(String(Heroes.ROSTER[id].element)), "hero %s: weapon and element exist" % id)
@@ -3256,10 +3257,10 @@ func _check_goals() -> void:
 	var pre_t := String(Goals.next(pre).text)
 	_expect(pre_t == "Beat the Hive Mother: a new hero joins you" or not pre_t.begins_with("Clear stage"), "before the first boss the stage goal names the hero it gives (%s)" % pre_t)
 	var post := {"coins": 0, "stage_unlocked": 11, "pilot_xp": 0, "store_free": nofree, "boss_gift": 2, "hero": {"selected": "rook", "owned": ["rook", "sparks"], "levels": {"rook": 20, "sparks": 10}, "tiers": {"rook": 1}}}
-	_expect(Goals.next(post).text == "Scrap Belt is weak to Sparks: fly him", "planet 2 with the gift hero at Lv.10: fly him (%s)" % Goals.next(post).text)
+	_expect(Goals.next(post).text == "Sparks is strong on Scrap Belt: fly him", "planet 2 with the gift hero at Lv.10: fly him (%s)" % Goals.next(post).text)
 	post.hero.levels["sparks"] = 1
 	post["coins"] = 200
-	_expect(Goals.next(post).text == "Scrap Belt is weak to Sparks: level him up", "the gift hero behind and coins in hand: level him up (%s)" % Goals.next(post).text)
+	_expect(Goals.next(post).text == "Sparks is strong on Scrap Belt: level him up", "the gift hero behind and coins in hand: level him up (%s)" % Goals.next(post).text)
 	_expect(not Goals.next(post).has("hero"), "round2 refix: 'level him up' must not open on (and so put on duty) the weaker hero")
 	post.hero.levels["sparks"] = 10
 	_expect(String(Goals.next(post).get("hero", "")) == "sparks", "round2: 'fly him' opens the Heroes page on the hero it names")
@@ -4644,12 +4645,12 @@ func _check_forge_guide() -> void:
 	var host := Control.new()
 	host.size = Vector2(480, 960)
 	root.add_child(host)
-	ElementsChart.show(host, 25, 1)
+	ElementsChart.show(host, 25, 1)   # (the old "All elements" tab: the Field Guide's Elements tab since 2026-12-07)
 	var list := host.find_child("ElementList", true, false)
 	var tg := ElementsChart._tour_targets(host)
 	_expect(list != null and list.get_child_count() == Heroes.ELEMENTS.size() and tg.has("duty") and tg.has("essence") and tg.has("list"), "Elements explainer: six rows, the hero on duty ringed, the guide's targets found")
 	for el in Heroes.ELEMENTS:
-		_expect(ElementsChart.planet_weak_to(String(el)) >= 0 and ElementsChart.planet_resisting(String(el)) >= 0, "Elements: %s is strong on one planet and resisted on one" % String(el))
+		_expect(ElementsChart.planet_weak_to(String(el)) >= 0, "Elements: %s is strong on one planet" % String(el))
 	host.queue_free()
 	# 2026-12-02 audit: a guide on a sheet_frame layer stays visible (the layer's SheetDrag node is named "SheetDrag"
 	# and used to hide every such guide), and hides when a real sheet opens over it
@@ -12488,3 +12489,86 @@ func _homelook_lines(n: Node) -> int:
 			k += 1
 	return k
 # ---- end HOMELOOK ----
+# ==== ELEMENTS 7 DEC (Rudy's phone notes 4-5, SETTLED-2026-12-07.md, REVIEW-elements.md "7 Dec"): an element is a bonus
+# or standard, never "weak here"; Home's pill opens one simple screen; the full table is the Field Guide in Home's menu ====
+func _el7_texts(n: Node, out: Array) -> void:
+	if n is Label:
+		out.append((n as Label).text)
+	elif n is Button:
+		out.append((n as Button).text)
+	for c in n.get_children():
+		_el7_texts(c, out)
+
+func _check_elements_7dec() -> void:
+	# the rule: nothing is resisted, anywhere
+	_expect(is_equal_approx(Heroes.RESIST_MULT, 1.0), "elements 7dec: RESIST_MULT is 1.0")
+	var low := 0
+	for p in Heroes.FAMILIES.size():
+		for el in Heroes.ELEMENTS:
+			if Heroes.element_mult(String(el), p * 10 + 3) < 1.0:
+				low += 1
+	_expect(low == 0, "elements 7dec: no element deals less than x1.0 on any planet (%d did)" % low)
+	_expect(String(ElementsChart.verdict(0.9)[0]) == "NO BONUS" and String(ElementsChart.verdict(1.2)[0]) == "STRONG HERE", "elements 7dec: the verdict is STRONG HERE or NO BONUS, never WEAK HERE")
+	# no red, no "weak" anywhere it used to show
+	var csrc := FileAccess.get_file_as_string("res://elements_chart.gd")
+	var gsrc := FileAccess.get_file_as_string("res://gear.gd")
+	var bsrc := FileAccess.get_file_as_string("res://battle.gd")
+	var hsrc := FileAccess.get_file_as_string("res://hub.gd")
+	_expect(not csrc.contains("\"WEAK HERE\"") and not csrc.contains("Weak vs") and not csrc.contains("Less damage") and not csrc.contains("More damage") and not csrc.contains("const RED"), "elements 7dec: the element sheets carry no WEAK HERE, Weak vs, More / Less damage or red")
+	_expect(not gsrc.contains("\"Weak here\"") and not gsrc.contains("ElementsChart.RED"), "elements 7dec: the Weapon page shows Strong here only")
+	_expect(not bsrc.substr(bsrc.find("func _dmg_col("), 200).contains("mult < 0.99"), "elements 7dec: no grey 'resisted' damage numbers")
+	_expect(not hsrc.contains("ElementsChart.RED"), "elements 7dec: Home's element pill has no red edge")
+	_expect(not String(Hints.TOURS["elements"][0].text).contains("less"), "elements 7dec: the elements guide no longer says 'less from another'")
+	_expect(not Heroes.family_text(15).contains("Resists"), "elements 7dec: Home's info line drops 'Resists' (%s)" % Heroes.family_text(15))
+	# Home's pill: ONE simple screen (no tabs, one green box, the hero on duty, a way into the Field Guide)
+	var host := Control.new()
+	host.size = Vector2(480, 960)
+	root.add_child(host)
+	ElementsChart.show(host, 15)
+	var sh := host.get_node_or_null("ElementsSheet")
+	var txt: Array = []
+	if sh != null:
+		_el7_texts(sh, txt)
+	var joined := " | ".join(txt)
+	_expect(sh != null and sh.find_child("StrongBox", true, false) != null and sh.find_child("OnDuty", true, false) != null and sh.find_child("FieldGuideButton", true, false) != null, "elements 7dec: the simple sheet has the Strong here box, the hero on duty and the Field Guide button")
+	_expect(sh != null and sh.find_children("*", "TabStrip", true, false).is_empty() and sh.find_child("ElementList", true, false) == null, "elements 7dec: the simple sheet has no tabs and no element list")
+	_expect(not joined.to_lower().contains("weak") and not joined.contains("damage") and not joined.contains("All planets"), "elements 7dec: the simple sheet says nothing of weak, damage or all planets (%s)" % joined)
+	_expect(joined.contains(String(StageData.AREAS[1].name)), "elements 7dec: the simple sheet names the planet")
+	if sh != null:
+		sh.free()
+	# the Field Guide: six planet rows (each with its green element), and the six elements on the second tab
+	FieldGuide.show(host)   # (on a save whose elements guide is still due it opens on the Elements tab: the planets are filled apart below)
+	var fg := host.get_node_or_null("FieldGuide")
+	_expect(fg != null and not fg.find_children("*", "TabStrip", true, false).is_empty(), "elements 7dec: the Field Guide opens with its two tabs")
+	var pv := VBoxContainer.new()
+	host.add_child(pv)
+	FieldGuide._fill_planets(pv, Progress.read())
+	var pl: Node = pv.find_child("PlanetList", true, false)
+	var rows_ok := pl != null and pl.get_child_count() == Heroes.FAMILIES.size()
+	if rows_ok:
+		for r in pl.get_children():
+			if r.find_child("Strong", true, false) == null or r.find_child("Faces", true, false) == null:
+				rows_ok = false
+	_expect(rows_ok, "elements 7dec: the Field Guide lists every planet with its strong element and its enemies")
+	var pics := 0
+	for p in Heroes.FAMILIES.size():
+		if FieldGuide.planet_tex(p, Rect2(250, 110, 300, 300)) != null and FieldGuide.enemy_ids(p).size() >= 2:
+			pics += 1
+	_expect(pics == Heroes.FAMILIES.size(), "elements 7dec: every planet has its painting and its enemies' faces (%d of %d)" % [pics, Heroes.FAMILIES.size()])
+	var ftxt: Array = []
+	_el7_texts(pv, ftxt)
+	if fg != null:
+		_el7_texts(fg, ftxt)
+	_expect(not " | ".join(ftxt).to_lower().contains("weak"), "elements 7dec: the Field Guide never says weak")
+	if fg != null:
+		fg.free()
+	FieldGuide.show(host, FieldGuide.TAB_ELEMENTS)
+	var fg2 := host.get_node_or_null("FieldGuide")
+	var el_list: Node = fg2.find_child("ElementList", true, false) if fg2 != null else null
+	_expect(el_list != null and el_list.get_child_count() == Heroes.ELEMENTS.size(), "elements 7dec: the Field Guide's Elements tab lists the six")
+	host.queue_free()
+	# it is in Home's menu, beside What's New and Settings; the hero page's All elements opens it
+	_expect(hsrc.contains("[\"Field Guide\", func(): FieldGuide.show(self)]"), "elements 7dec: Home's menu has the Field Guide")
+	_expect(csrc.contains("FieldGuide.show(host, FieldGuide.TAB_ELEMENTS))"), "elements 7dec: All elements opens the Field Guide")
+	print("elements 7dec: checked (%d failures in all so far)" % fails)
+# ==== END ELEMENTS 7 DEC ====

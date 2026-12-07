@@ -31,7 +31,9 @@ const FAMILIES := [
 	{"name": "Sentinel AI",     "weak": "ion", "resist": "nightmare"},
 ]
 const WEAK_MULT := 1.20     # (was 1.35 until 2026-12-01. Rudy: the right element is "a little bit of a boost"; a favourite hero who is levelled enough must still win everywhere)
-const RESIST_MULT := 0.90   # (was 0.75: best against worst element was 1.8x, now a third)
+const RESIST_MULT := 1.0    # NO "WEAK HERE" (Rudy + Luna 2026-12-07, SETTLED-2026-12-07.md): an element is a bonus or standard,
+                            # never a tax on a favourite hero. Was 0.90 (0.75 before that); element_mult no longer reads it
+                            # and FAMILIES' "resist" is unused data (tools/dev/elements_sim.gd still names it).
 
 # RARITY AND STARS APART (HERO-PROGRESSION-PLAN.md sections 3, 4, 12; Rudy approved 2026-12-03).
 # RARITY = how rare a hero is to FIND. Fixed per hero (ROSTER "rarity" 1..5), never changes. Shown as
@@ -928,19 +930,18 @@ static func family(stage: int) -> Dictionary:
 		return TEST_FAMILY
 	return FAMILIES[StageData.area_index(stage)]
 
-# damage multiplier of an element on this stage's family
+# damage multiplier of an element on this stage's family: WEAK_MULT for the planet's element, else 1.0 (no
+# element is resisted since 2026-12-07)
 static func element_mult(el: String, stage: int) -> float:
 	var f := family(stage)
 	if el == String(f.weak):
 		return WEAK_MULT
-	if el == String(f.resist):
-		return RESIST_MULT
 	return 1.0
 
-# "Weak to Fire · Resists Ice" for Home and the Stage Map
+# "Strong here: Fire" for Home's info text
 static func family_text(stage: int) -> String:
 	var f := family(stage)
-	return "Weak to %s  ·  Resists %s" % [element_name(f.weak), element_name(f.resist)]
+	return "Strong here: %s" % element_name(f.weak)
 
 # the hero whose element is this planet's weakness (shards drop for him there)
 static func hero_for_planet(stage: int) -> String:

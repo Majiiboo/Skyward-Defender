@@ -238,7 +238,7 @@ var _coin_mult := 1.0
 var _salvage_bonus := 0.0         # the Salvage card's share (+0.15 a level): it multiplies _coin_mult, so it is the same +% at every stage
 var _pilot_xp_mult := 1.0         # Solar gear: more pilot XP per run
 var _bolt_set := "ion"             # the weapon's set: its colour on the pilot's bolts (Luna's bolts recoloured)
-var _elem_mult := 1.0              # the hero's element vs this planet's family (Heroes.element_mult): x1.2 weak, x0.9 resists
+var _elem_mult := 1.0              # the hero's element vs this planet's family (Heroes.element_mult): x1.2 where the planet is weak to it, else 1.0
 var _drone_mult := 1.0             # the DRONE BODY element vs this planet (DroneData.body_element): its own, not the hero (Rudy)
 # hero cards (Cards "hero", dev172): each hero has one card of his own and its overcharge
 var _hero_id := "rook"
@@ -5602,7 +5602,7 @@ func _ann_reset() -> void:
 
 # Damage numbers (Rudy, dev172): a crit shows at once, big and gold; everything else on a bug
 # adds up for a quarter second and shows as one small number, coloured by the element: orange
-# when the hero is strong here, grey when the planet resists him.
+# when the hero is strong here (no element is resisted since 2026-12-07: no grey numbers).
 func _show_dmg(e: Dictionary, dmg: float, crit: bool, mult: float = 1.0) -> void:
 	if not _dmg_numbers:
 		return
@@ -5619,8 +5619,6 @@ func _show_dmg(e: Dictionary, dmg: float, crit: bool, mult: float = 1.0) -> void
 func _dmg_col(mult: float) -> Color:
 	if mult > 1.01:
 		return Color(1.0, 0.6, 0.25)
-	if mult < 0.99:
-		return Color(0.7, 0.72, 0.8)
 	return Color(0.95, 0.97, 1.0, 0.9)
 
 # show what a bug has taken so far (its id; -1 = every bug whose batch is due)

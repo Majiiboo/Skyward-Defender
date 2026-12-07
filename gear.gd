@@ -3750,16 +3750,16 @@ func _weapons_screen(old: Control = null) -> void:
 		var atw := atk.create_tween().set_parallel(true)
 		atw.tween_property(atk, "scale", Vector2.ONE, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		atw.tween_property(atk, "modulate", Color.WHITE, 0.3)
-	# does his element help on the stage picked on Home (Heroes.element_mult): his element's icon and Strong here /
-	# Weak here, a tap explains it in two lines (Rudy 2026-12-03: a plain "STRONG HERE" chip beside ATK read as part
+	# does his element help on the stage picked on Home (Heroes.element_mult): his element's icon and Strong here (no
+	# weak pill since 2026-12-07), a tap explains it in two lines (Rudy 2026-12-03: a plain "STRONG HERE" chip beside ATK read as part
 	# of the attack number and could not be tapped)
 	var st_stage := int(sdata.get("selected_stage", sdata.get("stage_unlocked", 1)))
 	var st_mult := Heroes.element_mult(eq_el, st_stage)
 	var sp: Button = null
 	var sp_small: Button = null
-	if st_mult != 1.0:
-		var sp_col: Color = ElementsChart.GREEN if st_mult > 1.0 else ElementsChart.RED
-		sp = ElementsChart.pill_button(eq_el, "Strong here" if st_mult > 1.0 else "Weak here", sp_col)
+	if st_mult > 1.0:   # (only the bonus shows: no weak pill since 2026-12-07, SETTLED-2026-12-07.md)
+		var sp_col: Color = ElementsChart.GREEN
+		sp = ElementsChart.pill_button(eq_el, "Strong here", sp_col)
 		sp.name = "ElementHere"
 		sp.pressed.connect(func(): ElementsChart.show_one(self, eq_el, st_stage))
 		bar.add_child(sp)

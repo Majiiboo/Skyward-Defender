@@ -1,16 +1,18 @@
 class_name ElementsChart
 extends RefCounted
-# THE ELEMENTS SHEET (2026-11-10; rebuilt 2026-11-30, REVIEW-elements.md). One pop-up that answers in two
+# THE ELEMENTS SHEET (2026-11-10; rebuilt 2026-11-30, REVIEW-elements.md; made SIMPLE 2026-12-07, Rudy's phone notes
+# 4 and 5, SETTLED-2026-12-07.md, REVIEW-elements.md "7 Dec"). One pop-up from Home's element pill that answers in two
 # seconds "which hero do I bring to this planet?":
-#   1. THIS PLANET, big: the element with a BONUS here (its bugs are weak to it: +20% damage) with the faces of
-#      the two heroes who carry it, and the element that is A LITTLE WEAKER here (they resist it: -10%) with its two. Small on purpose: any hero wins anywhere.
-#      A hero you do not own is dimmed; when you own neither, a line says so.
-#   2. the hero ON DUTY and the verdict in the same words the Weapon page uses (STRONG HERE / WEAK HERE / NO BONUS; one wording, from the HERO's side, 2026-12-02).
-#   3. every planet, small: its weakness (green) and what it resists (red), the one you are on ringed.
+#   1. the planet (its painted horizon and name),
+#   2. ONE green STRONG HERE box: the element with a bonus here (its bugs are weak to it, Heroes.WEAK_MULT) and the
+#      faces of the heroes who carry it (a hero you do not own is dimmed),
+#   3. the hero ON DUTY and the verdict in the Weapon page's words (STRONG HERE / NO BONUS).
+# No "weak here" any more: an element is a bonus or standard, never a tax (Heroes.RESIST_MULT 1.0). The full table
+# (every planet, every element, the essences, the first-time guide) lives in the FIELD GUIDE (field_guide.gd), in
+# Home's menu; the foot of this sheet and the hero page's element sheet open it.
 # ElementsChart.show(host, stage). No rule lives here: everything is read from Heroes (FAMILIES, element_mult).
 
 const GREEN := Color(0.44, 0.94, 0.72)
-const RED := Color(1.0, 0.45, 0.5)
 
 static func _icon(el: String, px: float) -> TextureRect:
 	var t := TextureRect.new()
@@ -69,9 +71,10 @@ static func heroes_of(el: String) -> Array:
 			out.append(String(id))
 	return out
 
-# one side of the answer: BRING (green) or LEAVE AT HOME (red): the element, what it does, its heroes
-static func _side(head: String, el: String, col: Color, what: String, hs: Dictionary) -> PanelContainer:
+# the green answer: STRONG HERE, the element, its heroes (no damage line under it: the head already says it, Rudy 2026-12-07)
+static func _side(head: String, el: String, col: Color, hs: Dictionary) -> PanelContainer:
 	var p := PanelContainer.new()
+	p.name = "StrongBox"
 	var sb := UIKit.box(Color(col, 0.1), Color(col, 0.55), 16, 1)
 	sb.content_margin_left = 12
 	sb.content_margin_right = 10
@@ -95,18 +98,17 @@ static func _side(head: String, el: String, col: Color, what: String, hs: Dictio
 	for id in heroes_of(el):
 		if Heroes.owned(hs, id):
 			any = true
-	lv.add_child(UIKit.label(what if any else "%s  ·  none owned yet" % what, 11, UIKit.SOFT))
+	if not any:
+		lv.add_child(UIKit.label("None owned yet", 11, UIKit.SOFT))
 	h.add_child(lv)
 	for id in heroes_of(el):
 		h.add_child(_hero_cell(id, 46.0, col, Heroes.owned(hs, id)))
 	return p
 
-# the verdict chip, in the Weapon page's words
+# the verdict chip, in the Weapon page's words (a bonus or nothing: no element is resisted since 2026-12-07)
 static func verdict(mult: float) -> Array:
 	if mult > 1.0:
 		return ["STRONG HERE", GREEN]
-	if mult < 1.0:
-		return ["WEAK HERE", RED]
 	return ["NO BONUS", UIKit.SOFT]
 
 # one small line for another sheet (Home's "This stage"): "Bring [icon] Fire  ·  Rook [NO BONUS]"
@@ -127,10 +129,9 @@ static func bring_row(stage: int, save: Dictionary) -> Control:
 	r.add_child(UIKit.chip(String(dv[0]), dv[1]))
 	return r
 
-# ONE ELEMENT, SIMPLE (2026-12-03, Rudy on the hero page: the full list "strong on planet 6, strong on Scrap Belt,
-# weak on planet 4" was too much). The element, what it is strong and weak against (the enemy kind, no planet
-# numbers, no percentages) and, with a stage, how it does there. Opens from the hero page's element chip and the
-# Weapon page's Strong here / Weak here pill; "All elements" opens the full guide below.
+# ONE ELEMENT, SIMPLE (2026-12-03, Rudy on the hero page: the full list was too much). The element, the enemy kind
+# it is strong against (no planet numbers, no percentages) and, with a stage, how it does there. Opens from the
+# hero page's element chip and the Weapon page's Strong here pill; "All elements" opens the Field Guide.
 static func show_one(host: Control, el: String, stage: int = 0) -> void:
 	var ecol := Heroes.element_color(el)
 	var fr := UIKit.sheet_frame(host, Callable(), ecol, {"name": "ElementSheet"})
@@ -144,11 +145,8 @@ static func show_one(host: Control, el: String, stage: int = 0) -> void:
 	top.add_child(UIKit.title(Heroes.element_name(el), 26, UIKit.TEXT))
 	v.add_child(top)
 	var ws := planet_weak_to(el)
-	var rs := planet_resisting(el)
 	if ws >= 0:
 		v.add_child(_one_line("Strong vs", String(Heroes.FAMILIES[ws].name), GREEN))
-	if rs >= 0:
-		v.add_child(_one_line("Weak vs", String(Heroes.FAMILIES[rs].name), RED))
 	if stage > 0:   # how it does on the stage picked on Home
 		var dv: Array = verdict(Heroes.element_mult(el, stage))
 		var hr := HBoxContainer.new()
@@ -158,10 +156,11 @@ static func show_one(host: Control, el: String, stage: int = 0) -> void:
 		hr.add_child(UIKit.chip(String(dv[0]), dv[1]))
 		v.add_child(hr)
 	var all := UIKit.ghost_button("All elements  ›", 13)
+	all.name = "AllElements"
 	all.custom_minimum_size = Vector2(0, 40)
 	all.pressed.connect(func():
 		UIKit.close_sheet(layer)
-		show(host, stage if stage > 0 else 1, 1))
+		FieldGuide.show(host, FieldGuide.TAB_ELEMENTS))
 	var close := UIKit.ghost_button("Close", 13)
 	close.custom_minimum_size = Vector2(0, 40)
 	close.pressed.connect(func(): UIKit.close_sheet(layer))
@@ -172,7 +171,7 @@ static func show_one(host: Control, el: String, stage: int = 0) -> void:
 		foot.add_child(b)
 	(fr.foot as VBoxContainer).add_child(foot)
 
-# "Strong vs  Scrap machines" on a soft green (red) band
+# "Strong vs  Scrap machines" on a soft green band
 static func _one_line(head: String, what: String, col: Color) -> PanelContainer:
 	var p := PanelContainer.new()
 	var sb := UIKit.box(Color(col, 0.1), Color(col, 0.5), 14, 1)
@@ -214,67 +213,59 @@ static func pill_button(el: String, text: String, col: Color) -> Button:
 	UIKit.press_fx(b)
 	return b
 
-# THE EXPLAINER (2026-12-02, Rudy: "I don't really understand what elements we need. There was no introduction
-# to elements"; REVIEW-crafting-elements.md). The sheet has two tabs now:
-#   This planet   the answer for the stage in view (below, as before)
-#   All elements  the six in one list: each element's heroes, the planet it hits harder (x1.2, Heroes.WEAK_MULT)
-#                 and the one that resists it (x0.9, RESIST_MULT), its essence (the name the item carries) and where
-#                 that essence comes from. The element of the hero on duty is ringed.
-# The first time the sheet opens it lands on All elements and the commander walks through it (Hints.tour
-# "elements"). It opens from Home's weakness icon, from the hero page (his element badge) and from the Forge.
+# THE SIMPLE PLANET SHEET (Home's element pill; 2026-12-07, Rudy: "All planets ... is too much information"). One
+# screen, no tabs: the planet's horizon (Luna's painting, cropped) with its name, the STRONG HERE box, the hero on
+# duty. Its foot opens the Field Guide (the full table) and closes. tab = 1 (the old "All elements" tab: the Forge's
+# Elements button, capture hooks) opens the Field Guide on its Elements tab instead.
 static func show(host: Control, stage: int, tab: int = 0) -> void:
-	# (menu pass 2026-12-02: the house sheet frame, UIKit.sheet_frame, as every pop-up: lit surface, handle,
-	# the dim with its own screen copy, a body that scrolls on a short phone; Back closes it through the dim)
-	var fr := UIKit.sheet_frame(host)
+	if tab == 1:
+		FieldGuide.show(host, FieldGuide.TAB_ELEMENTS)
+		return
+	var here := StageData.area_index(stage)
+	var fam: Dictionary = Heroes.family(stage)
+	var hs := Heroes.read(Progress.read())
+	var fr := UIKit.sheet_frame(host, Callable(), GREEN, {"name": "ElementsSheet"})
 	var layer: Control = fr.layer
-	layer.name = "ElementsSheet"
 	var v: VBoxContainer = fr.body
-	v.add_theme_constant_override("separation", 8)
-	var first := Hints.tour_due(Progress.read(), "elements")
-	if first:
-		tab = 1
-	var content := VBoxContainer.new()
-	content.add_theme_constant_override("separation", 8)
-	var tabs_slot := VBoxContainer.new()
-	var paint := func(i: int, self_ref: Callable) -> void:
-		for c in tabs_slot.get_children():
-			tabs_slot.remove_child(c)
-			c.queue_free()
-		tabs_slot.add_child(UIKit.sub_tabs(["This planet", "All elements"], i, func(k: int): self_ref.call(k, self_ref)))
-		for c in content.get_children():
-			content.remove_child(c)
-			c.queue_free()
-		if i == 0:
-			if Hints.tour_on(layer) != null:   # the guide is about the All elements list: it ends with it (and plays again next time)
-				Hints.tour_on(layer).queue_free()
-				layer.remove_meta("tour")
-			_fill_planet(content, stage, Progress.read())
-		else:
-			_fill_all(content, stage, Progress.read())
-	v.add_child(tabs_slot)
-	v.add_child(content)
-	paint.call(tab, paint)
+	v.add_theme_constant_override("separation", 10)
+	# the planet: its painted horizon under the name
+	v.add_child(FieldGuide.planet_banner(here))
+	# the green answer
+	v.add_child(_side("STRONG HERE", String(fam.weak), GREEN, hs))
+	# the hero on duty
+	var duty := Heroes.selected(hs)
+	var dv: Array = verdict(Heroes.element_mult(Heroes.element_of(duty), stage))
+	var dr := HBoxContainer.new()
+	dr.name = "OnDuty"
+	dr.alignment = BoxContainer.ALIGNMENT_CENTER
+	dr.add_theme_constant_override("separation", 7)
+	dr.add_child(UIKit.label("On duty:", 12, UIKit.SOFT))
+	dr.add_child(_icon(Heroes.element_of(duty), 18.0))
+	dr.add_child(UIKit.label(String(Heroes.ROSTER[duty].name), 13, UIKit.TEXT))
+	dr.add_child(UIKit.chip(String(dv[0]), dv[1]))
+	v.add_child(dr)
+	var guide := UIKit.ghost_button("Field Guide  ›", 13)
+	guide.name = "FieldGuideButton"
+	guide.custom_minimum_size = Vector2(0, 40)
+	guide.pressed.connect(func():
+		UIKit.close_sheet(layer)
+		FieldGuide.show(host))
 	var close := UIKit.ghost_button("Close", 13)
 	close.custom_minimum_size = Vector2(0, 40)
 	close.pressed.connect(func(): UIKit.close_sheet(layer))
-	(fr.foot as VBoxContainer).add_child(close)   # Close pinned at the foot, as on every house sheet
-	if first:   # the guide, once the sheet has slid up
-		# weak references: a lambda of a static function outlives a sheet closed within 0.45 s ("Lambda capture
-		# ... was freed"); the weakrefs come back empty instead
-		var wc: WeakRef = weakref(content)
-		var wl: WeakRef = weakref(layer)
-		layer.get_tree().create_timer(0.45).timeout.connect(func():
-			var c := wc.get_ref() as Control
-			var l := wl.get_ref() as Control
-			if c != null and l != null and c.get_child_count() > 0:
-				Hints.tour(l, "elements", _tour_targets(c)))
+	var foot := HBoxContainer.new()
+	foot.add_theme_constant_override("separation", 8)
+	for b in [guide, close]:
+		(b as Control).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		foot.add_child(b)
+	(fr.foot as VBoxContainer).add_child(foot)   # pinned at the foot, as on every house sheet
 
-# the controls the guide points at, found by name in the All elements list
+# the controls the first-time guide points at, found by name in the Field Guide's Elements list
 static func _tour_targets(content: Control) -> Dictionary:
 	var out := {}
 	var list := content.find_child("ElementList", true, false)
 	var key := content.find_child("ElementKey", true, false)
-	if key != null:   # (step 1 explains the +20% / -10% line: the guide points at it, not the whole six-row list)
+	if key != null:
 		out["list"] = key
 	elif list != null:
 		out["list"] = list
@@ -285,16 +276,10 @@ static func _tour_targets(content: Control) -> Dictionary:
 		out["essence"] = ess if ess != null else duty
 	return out
 
-# the planet that is weak to `el` (its bugs take more from it) / resists it: its index
+# the planet that is weak to `el` (its bugs take more from it): its index
 static func planet_weak_to(el: String) -> int:
 	for p in Heroes.FAMILIES.size():
 		if String(Heroes.FAMILIES[p].weak) == el:
-			return p
-	return -1
-
-static func planet_resisting(el: String) -> int:
-	for p in Heroes.FAMILIES.size():
-		if String(Heroes.FAMILIES[p].resist) == el:
 			return p
 	return -1
 
@@ -302,16 +287,16 @@ static func planet_resisting(el: String) -> int:
 static func _planet_name(p: int, save: Dictionary) -> String:
 	if p < 0:
 		return "-"
-	return String(StageData.AREAS[p].name) if (int(save.get("stage_unlocked", 1)) > p * 10 or DevTools.on) else "Planet %d" % (p + 1)
+	return String(StageData.AREAS[p].name) if reached(p, save) else "Planet %d" % (p + 1)
 
-# All elements: the six, one row each
+static func reached(p: int, save: Dictionary) -> bool:
+	return int(save.get("stage_unlocked", 1)) > p * 10 or DevTools.on
+
+# All elements (the Field Guide's Elements tab): the six, one row each: the element, the enemy kind it is strong
+# against, its essence (a tap: where it drops), its heroes
 static func _fill_all(v: VBoxContainer, _stage: int, save: Dictionary) -> void:
 	var hs := Heroes.read(save)
 	var duty_el := Heroes.element_of(Heroes.selected(hs))
-	# (2026-12-03, Rudy: too detailed: no percentages, no planet numbers; each row says the enemy kind instead)
-	var head := UIKit.label("Each element is strong vs one enemy kind", 13, UIKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
-	head.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	v.add_child(head)
 	var list := VBoxContainer.new()
 	list.name = "ElementList"
 	list.add_theme_constant_override("separation", 6)
@@ -342,12 +327,12 @@ static func _fill_all(v: VBoxContainer, _stage: int, save: Dictionary) -> void:
 		if mine:
 			top.add_child(UIKit.chip("YOUR HERO", UIKit.CYAN))
 		lv.add_child(top)
-		# strong vs / weak vs: the enemy kind (one a line: the names are longer than the old planet numbers)
-		for pair in [["Strong vs ", planet_weak_to(e), GREEN], ["Weak vs ", planet_resisting(e), RED]]:
-			if int(pair[1]) >= 0:
-				var ml := UIKit.label(String(pair[0]) + String(Heroes.FAMILIES[int(pair[1])].name), 11, pair[2])
-				ml.clip_text = true
-				lv.add_child(ml)
+		# strong vs: the enemy kind
+		var wp := planet_weak_to(e)
+		if wp >= 0:
+			var ml := UIKit.label("Strong vs " + String(Heroes.FAMILIES[wp].name), 11, GREEN)
+			ml.clip_text = true
+			lv.add_child(ml)
 		# its essence and where it comes from
 		var ess := Materials.essence_of(e)
 		var er := HBoxContainer.new()
@@ -373,70 +358,3 @@ static func _fill_all(v: VBoxContainer, _stage: int, save: Dictionary) -> void:
 		list.add_child(row)
 	var tip := UIKit.label("Tap an essence: every place it drops.", 11, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
 	v.add_child(tip)
-
-# This planet: what to bring, what to leave at home, the hero on duty, every planet small
-static func _fill_planet(v: VBoxContainer, stage: int, save: Dictionary) -> void:
-	var here := StageData.area_index(stage)
-	var fam: Dictionary = Heroes.family(stage)
-	var hs := Heroes.read(save)
-	# 1. this planet: what to bring, what to leave at home
-	v.add_child(UIKit.popup_title(String(StageData.AREAS[here].name)))
-	v.add_child(UIKit.label(String(fam.name), 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
-	v.add_child(_side("STRONG HERE", String(fam.weak), GREEN, "More damage", hs))
-	v.add_child(_side("WEAK HERE", String(fam.resist), RED, "Less damage", hs))
-	# 2. the hero on duty
-	var duty := Heroes.selected(hs)
-	var dv: Array = verdict(Heroes.element_mult(Heroes.element_of(duty), stage))
-	var dr := HBoxContainer.new()
-	dr.alignment = BoxContainer.ALIGNMENT_CENTER
-	dr.add_theme_constant_override("separation", 7)
-	dr.add_child(UIKit.label("On duty:", 12, UIKit.SOFT))
-	dr.add_child(_icon(Heroes.element_of(duty), 18.0))
-	dr.add_child(UIKit.label(String(Heroes.ROSTER[duty].name), 13, UIKit.TEXT))
-	dr.add_child(UIKit.chip(String(dv[0]), dv[1]))
-	v.add_child(dr)
-	# 3. every planet, small: weak to (green), resists (red)
-	var key := HBoxContainer.new()
-	key.alignment = BoxContainer.ALIGNMENT_CENTER
-	key.add_theme_constant_override("separation", 6)
-	key.add_child(UIKit.label("All planets  ·", 11, UIKit.SOFT))
-	key.add_child(UIKit.label("strong here", 11, GREEN))
-	key.add_child(UIKit.label("·", 11, UIKit.SOFT))
-	key.add_child(UIKit.label("weak here", 11, RED))
-	v.add_child(key)
-	var grid := GridContainer.new()
-	grid.columns = 2
-	grid.add_theme_constant_override("h_separation", 8)
-	grid.add_theme_constant_override("v_separation", 6)
-	var su := int(save.get("stage_unlocked", 1))
-	for p in Heroes.FAMILIES.size():
-		var f: Dictionary = Heroes.FAMILIES[p]
-		var reached: bool = su > p * 10 or DevTools.on
-		var row := PanelContainer.new()
-		row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var rb := UIKit.box(Color(UIKit.CARD_HI, 0.6 if p == here else 0.3), UIKit.CYAN if p == here else Color(1, 1, 1, 0.04), 12, 1)
-		rb.content_margin_left = 10
-		rb.content_margin_right = 6
-		rb.content_margin_top = 4
-		rb.content_margin_bottom = 4
-		row.add_theme_stylebox_override("panel", rb)
-		var h := HBoxContainer.new()
-		h.add_theme_constant_override("separation", 5)
-		var nl := UIKit.label(String(StageData.AREAS[p].name) if reached else "Planet %d" % (p + 1), 12, UIKit.TEXT if reached else UIKit.SOFT)
-		nl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		nl.clip_text = true
-		h.add_child(nl)
-		for pair in [[String(f.weak), GREEN], [String(f.resist), RED]]:
-			var chip := PanelContainer.new()
-			chip.add_theme_stylebox_override("panel", UIKit.box(Color(pair[1], 0.14), Color(pair[1], 0.7), 10, 1))
-			chip.custom_minimum_size = Vector2(30, 26)
-			var ic := _icon(String(pair[0]), 18.0)
-			ic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-			ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-			chip.add_child(ic)
-			if not reached:
-				chip.modulate = Color(1, 1, 1, 0.35)
-			h.add_child(chip)
-		row.add_child(h)
-		grid.add_child(row)
-	v.add_child(grid)

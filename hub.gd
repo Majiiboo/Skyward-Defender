@@ -972,6 +972,7 @@ func _menu_popup() -> void:
 		[WhatsNew.TITLE, func():
 			WhatsNew.show(self)
 			_on_energy_changed()],
+		["Field Guide", func(): FieldGuide.show(self)],   # planets and elements in full (2026-12-07, field_guide.gd)
 		["Settings", func(): _smooth_change_scene("res://settings.tscn")],
 	]
 	var news_due := WhatsNew.due(Progress.read())
@@ -2292,7 +2293,7 @@ func _on_power_tick() -> void:
 # and the Home buttons (Daily = Quests, Gifts = today's gift, Patrol = something to collect).
 # Called every 2 s with the energy counter and whenever Home comes back.
 # the weakness pill tells how the hero ON DUTY fares on this planet, with no words: a green edge = his
-# element is the one to bring, a red edge = the bugs resist him, no edge = neither (ElementsChart.verdict)
+# element is the one to bring, no edge = no bonus (ElementsChart.verdict; no red "weak here" since 2026-12-07)
 var _weak_painted := 0   # the pill and the edge it was painted with last (the 2-second tick repaints only a change:
 var _weak_edge := Color(-1, -1, -1, -1)   # five new boxes every tick re-ran its theme and surface, 2026-12-02 perf audit)
 
@@ -2300,7 +2301,7 @@ func _paint_weak(s: Dictionary) -> void:
 	if _weak_icon == null or not is_instance_valid(_weak_icon) or not (_weak_icon.get_parent() is Button):
 		return
 	var m := Heroes.element_mult(Heroes.element_of(Heroes.selected(Heroes.read(s))), stage)
-	var edge: Color = ElementsChart.GREEN if m > 1.0 else (ElementsChart.RED if m < 1.0 else Color(0, 0, 0, 0))
+	var edge: Color = ElementsChart.GREEN if m > 1.0 else Color(0, 0, 0, 0)
 	var eb: Button = _weak_icon.get_parent()
 	if eb.get_instance_id() == _weak_painted and edge == _weak_edge:
 		return
@@ -2656,7 +2657,7 @@ func _hero_gift_moment() -> void:
 	var next_planet := String(StageData.AREAS[1].name) if StageData.AREAS.size() > 1 else "the next planet"
 	Moment.show(self, {"title": String(hd.name), "chip": "A NEW HERO JOINS YOU", "col": Heroes.element_color(String(hd.element)), "big": true,
 		"tex": load(pp) if ResourceLoader.exists(pp) else null,
-		"text": "A scrap-belt robot with twin welders: every third pair of shots arcs to a second enemy. The machines of %s are weak to him. He is yours, free." % next_planet,
+		"text": "A scrap-belt robot with twin welders: every third pair of shots arcs to a second enemy. He is strong on %s. He is yours, free." % next_planet,
 		"go_text": "FLY WITH HIM", "go": func():
 			get_tree().root.set_meta("gear_page", 0)
 			get_tree().root.set_meta("gear_hero", id)
@@ -2725,10 +2726,14 @@ func _dbg_moment(id: String) -> void:
 func _dbg_elements(tab = 0) -> void:
 	ElementsChart.show(self, stage, int(tab))
 
-# capture hook: the Elements explainer's first-time guide at step `step` (0 = the first)
+# capture hook: the Field Guide on a tab (0 Planets, 1 Elements)
+func _dbg_field_guide(tab = 0) -> void:
+	FieldGuide.show(self, int(tab))
+
+# capture hook: the Field Guide's first-time elements guide at step `step` (0 = the first)
 func _dbg_elements_guide(step = 0) -> void:
-	ElementsChart.show(self, stage, 1)
-	var lay := get_node_or_null("ElementsSheet") as Control
+	FieldGuide.show(self, FieldGuide.TAB_ELEMENTS)
+	var lay := get_node_or_null("FieldGuide") as Control
 	if lay == null:
 		return
 	await get_tree().create_timer(0.4).timeout   # the sheet slides up first
