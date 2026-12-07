@@ -352,18 +352,22 @@ static func draw_crown(c: CanvasItem, tex: Texture2D, width: float, rim_y: float
 const HOME_R := 270.0      # the disc's radius on the 480-wide screen (tools/cut_planet_crowns.gd: keep them equal)
 const HOME_SHOW := 0.6     # how much of the radius shows under the top edge
 const HOME_HAZE := 22.0    # the baked haze around the rim
+const HOME_K_MAX := 1.2    # on a wide screen (a tablet) the disc grows with the width only this far: it never swallows the top (review)
 
 static func crown_home(key: String) -> Texture2D:
 	return _sky("crown_home_%s.webp" % planet_of(key))
 
+static func _home_k(width: float) -> float:
+	return minf(width / 480.0, HOME_K_MAX)
+
 # the rim's lowest point on screen (Home's own measure: where the disc ends, haze not counted)
 static func home_planet_rim(width: float) -> float:
-	return HOME_SHOW * HOME_R * width / 480.0
+	return HOME_SHOW * HOME_R * _home_k(width)
 
 static func draw_home_planet(c: CanvasItem, tex: Texture2D, width: float, alpha: float = 1.0) -> void:
 	if tex == null or alpha <= 0.0:
 		return
-	var k: float = width / 480.0
+	var k: float = _home_k(width)
 	var w: float = (HOME_R + HOME_HAZE) * 2.0 * k
 	var h: float = (HOME_SHOW * HOME_R + HOME_HAZE) * k
 	c.draw_texture_rect(tex, Rect2((width - w) * 0.5, 0.0, w, h), false, Color(1, 1, 1, alpha))

@@ -12,7 +12,7 @@ const DST := "res://whats_new_history.gd"
 const FROM := 442          # the first build kept (dev442: Starhold: Chibi Heroes)
 const MAX_LINES := 4
 const TEXT_MAX := 96       # a line's text is cut at a comma or a semicolon before this many letters
-const TITLE_MAX := 44
+const TITLE_MAX := 38      # about what fits a row beside "devNN ·" on a 480-wide screen
 # a line holding any of these is for us, not for the player
 const DEV_WORDS := ["REVIEW-", ".gd", ".md", "quick check", "long check", "not seen", "Not seen", "Details",
 	"Played on the PC", "on the PC", "captures_review", "luna/ folder", "BALANCE.md", "Checked through", "Nothing needed"]
@@ -175,8 +175,8 @@ func _title(t: String) -> String:
 	var dash := t.find(" - ")
 	if dash > 0:
 		t = t.substr(0, dash)
-	if t.length() > TITLE_MAX:
-		var at := t.rfind(", ", TITLE_MAX)
+	if t.length() > TITLE_MAX:   # (cut at a comma or an "and" so the row shows it whole, not with "...": review 7 Dec)
+		var at := maxi(t.rfind(", ", TITLE_MAX), t.rfind(" and ", TITLE_MAX))
 		if at > 12:
 			t = t.substr(0, at)
 	return t.substr(0, 1).to_upper() + t.substr(1)

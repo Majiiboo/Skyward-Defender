@@ -59,9 +59,29 @@ static func kind_of(head: String, text: String = "") -> String:
 			continue
 		for k in ["balance", "fix", "hero"]:
 			for w in KIND_WORDS[k]:
-				if String(part).contains(" " + String(w)):   # (at a word's start: "purpose" is not a pose)
+				if _has_word(String(part), String(w), k != "hero"):
 					return String(k)
 	return "world"
+
+# w at a word's start in s ("purpose" is not a pose); the hero words as whole words or plurals only, so "looked at"
+# is not a look while "fixed" is still a fix (review 7 Dec)
+static func _has_word(s: String, w: String, any_end: bool) -> bool:
+	var at := s.find(" " + w)
+	while at >= 0:
+		if any_end:
+			return true
+		var e := at + 1 + w.length()
+		if s.substr(e, 2) == "es":
+			e += 2
+		elif s.substr(e, 1) == "s":
+			e += 1
+		if e >= s.length() or not _is_letter(s[e]):
+			return true
+		at = s.find(" " + w, at + 1)
+	return false
+
+static func _is_letter(ch: String) -> bool:
+	return ch.to_lower() != ch.to_upper() or ch == "-"
 
 static func kind_icon(kind: String) -> Texture2D:
 	var p := String(KIND_ICON.get(kind, KIND_ICON.world))

@@ -57,3 +57,23 @@ block). Looked at on the PC in a 480 x 960 window (pictures in captures_review/h
 
 ## Art slots
 None: everything uses existing pictures.
+
+## Review (7 Dec, second pair of eyes)
+Checked: the whole diff against SETTLED "Home" (planet, rocks, pod still, Recruit glow, What's New timeline), null paths
+(missing crown picture, empty world, a stage change on the same planet), old saves (nothing new is saved), Back paths
+(none changed), the rules (no fight-screen text, one gold button on the sheet, Luna's art not redrawn, cards not flat).
+Looked at Home on stages 3, 20 and 26 and at the What's New sheet closed, opened and scrolled
+(captures_review/rv_homelook/). Quick check: SMOKE OK.
+Fixed:
+- Build titles ran out of their row ("The big code sweep, Luna's new bar ic..."): the tool now cuts a title over 38
+  letters at a comma or an "and" ("The big code sweep", "The balance pass (round 2)"); history re-generated.
+- A line's kind matched the start of any word, so "looked at" counted as a hero Look: hero words now match whole
+  words or plurals only ("fixed" still counts as a fix).
+- On a wide screen (a tablet) the planet grew with the width without a limit: capped at 1.2x (Backdrop.HOME_K_MAX).
+Still open:
+- On Scrap worlds the planet is nearly black: mostly its rim haze shows (a dark ring). Fits "not too bright"; Rudy to
+  judge on the phone.
+- dev459 / dev461 lines are review-round talk ("Every page was captured and looked at"): the history shows only in
+  test builds, so left as the README says it.
+- Not seen on a phone; the cross-fade on a planet change still not captured; make_whats_new.gd is not yet a step of
+  bump_build.sh.
