@@ -72,7 +72,8 @@ static func next(save: Dictionary, ids: Array) -> String:
 # show the first unseen hint of `ids` on this page; returns the id shown ("" = none)
 #   top >= 0: the card sits this far from the top of the page instead of at its foot (a page whose own action starts
 #   at the foot: the Expedition board, where the hero stands at the bottom; second look 2026-12-05)
-static func show(host: Control, ids: Array, top: float = -1.0) -> String:
+# `lift`: px to raise the card by, so it sits above a page's own foot button (a mode's page: its gold PLAY)
+static func show(host: Control, ids: Array, top: float = -1.0, lift: float = 0.0) -> String:
 	if host == null or not is_instance_valid(host) or not host.is_inside_tree():
 		return ""
 	if host.has_meta("hint_card") and is_instance_valid(host.get_meta("hint_card")):
@@ -92,6 +93,8 @@ static func show(host: Control, ids: Array, top: float = -1.0) -> String:
 		card.anchor_bottom = 0.0
 		card.offset_top = top
 		card.offset_bottom = top + ch
+	card.offset_top -= lift   # (before it enters the tree: its slide-in reads where it stands then)
+	card.offset_bottom -= lift
 	host.add_child(card)
 	host.set_meta("hint_card", card)
 	# a sheet or pop-up opened over the page (a new child of the page) sends the hint away, so the

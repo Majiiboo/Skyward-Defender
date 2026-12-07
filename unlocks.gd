@@ -56,19 +56,22 @@ const UNLOCKS := {
 	# (Hints.tour "hero_element"), and the badge opens the explainer (ElementsChart, with its own guide)
 	"elements":  {"stage": 6,  "name": "Elements",  "go": ["NavGear", "gear_page", 0], "pic": "el_fire", "where": "heroes",
 		"text": "Every hero has an element: a small boost on some planets, never a must. Ranking up needs essence of his element."},
-	# pilot Lv.5 is about stage 4, when a hero who is levelled sensibly reaches his cap: this is the one
-	# place that says where the shards and the essence for his Ascend come from (Modes > Trials)
-	# (2026-11-30: Trials named first and what it pays said in numbers. Measured with the kit of a player
-	# who has just cleared stage 4: the first Energy trial won 4 of 4, by hand and on AUTO, shield low 42-92%.)
-	"promotion": {"stage": 9,  "name": "Trials", "go": ["NavModes", "", 0], "pic": "ic_trial", "where": "modes",
-		"text": "New in Modes. Trials: collect shards to ascend your hero. Promotion: beat one hard fight to grow stronger for good."},
+	# ONE NEW MODE ABOUT EVERY FIVE STAGES, NEVER TWO AT ONCE (Rudy + Luna, SETTLED-2026-12-07.md Modes 3): Today's
+	# Mission 7, Element Trials 12, Expedition 15, Horde 20, Ranks 25, Weekly Event 30, Boss Rush 35, Elite 40. The old
+	# shared "promotion" gate (Trials and Promotion together at 9) is split in two; open(save, "promotion") still reads
+	# as "trials", and a save that had "promotion" open keeps BOTH (kept()).
+	"trials":    {"stage": 12, "name": "Element Trials", "go": ["NavModes", "", 0], "pic": "ic_trial", "where": "modes",
+		"text": "Win shards to ascend your heroes."},
 	# the Expedition before the drone: it opens with the Base (stage 5) and was announced three stages late
 	"run":       {"stage": 15, "name": "Expedition", "go": ["NavModes", "", 0], "pic": "modes_planet", "where": "modes",
 		"text": "A run of fights in a row. Your cards and health carry over; a boss waits at the end."},
 	# Horde and Boss Rush (2026-12-02, unlock pacing): they had no entry and opened with no word on Home
-	"horde":     {"stage": 12, "name": "Horde", "go": ["NavModes", "", 0], "pic": "ic_kills", "where": "modes",
-		"text": "Endless waves. See how far you get; prizes at every milestone."},
-	"bossrush":  {"stage": 21, "name": "Boss Rush", "go": ["NavModes", "", 0], "pic": "ic_elite", "where": "modes",
+	"horde":     {"stage": 20, "name": "Horde", "go": ["NavModes", "", 0], "pic": "ic_kills", "where": "modes",
+		"text": "Endless waves. See how far you get."},
+	# RANKS (was Promotion, 2026-12-07): ten hard fights, each won once = stronger for good
+	"ranks":     {"stage": 25, "name": "Ranks", "go": ["NavModes", "", 0], "pic": "ic_rank", "where": "modes",
+		"text": "Win a hard fight, rank up for good."},
+	"bossrush":  {"stage": 35, "name": "Boss Rush", "go": ["NavModes", "", 0], "pic": "ic_elite", "where": "modes",
 		"text": "Every boss you have beaten, one after the other."},
 	"drone":     {"level": 8,  "name": "Drone",     "go": ["NavGear", "gear_page", 2], "pic": "res://drone/body_scout.png", "where": "heroes",
 		"text": "A sidekick that flies and shoots with you."},
@@ -80,7 +83,7 @@ const UNLOCKS := {
 		"text": "A new twist every day. Keep the streak going."},
 	"season":    {"stage": 8,  "quiet": true, "name": "Season Pass", "go": [], "pic": "tab_trophies", "where": "home",
 		"text": "Every fight moves you up a track of rewards."},
-	"event":     {"stage": 18, "quiet": true, "name": "Weekly event", "go": ["NavModes", "", 0], "pic": "event", "where": "modes",
+	"event":     {"stage": 30, "quiet": true, "name": "Weekly event", "go": ["NavModes", "", 0], "pic": "event", "where": "modes",
 		"text": "A themed week with its own twists and rewards."},
 	"research":  {"stage": 12, "quiet": true, "name": "Research Lab", "go": ["NavGear", "gear_page", 1], "pic": "ic_lab", "where": "home",
 		"text": "Permanent upgrades that keep working while you are away."},
@@ -89,7 +92,7 @@ const UNLOCKS := {
 		"text": "Merge three parts into a better one, and craft what high levels need."},
 	"repeat":    {"stage": 3,  "quiet": true, "name": "Repeat quests", "go": ["NavQuests", "quests_tab", 1], "pic": "tab_repeat", "where": "quests",
 		"text": "Goals that come back bigger every time you claim them."},
-	"elite":     {"stage": 25, "name": "Elite",     "go": ["NavModes", "", 0], "pic": "ic_elite", "where": "modes",
+	"elite":     {"stage": 40, "name": "Elite",     "go": ["NavModes", "", 0], "pic": "ic_elite", "where": "modes",
 		"text": "Your stages again, much tougher. Better loot."},
 	# (unlock pacing 2026-12-02: 12 -> 13; stage 12 opens Research, Horde and Hull Plating)
 	"loadouts":  {"stage": 13, "quiet": true, "name": "Loadouts",  "go": ["NavGear", "gear_page", 0], "pic": "tab_hero", "where": "heroes",
@@ -98,7 +101,11 @@ const UNLOCKS := {
 
 # THE STAGES BEFORE THE 2026-12-02 PACING (only the ones that moved LATER). An old save that has not been
 # settled yet is judged by these, so nothing it had open is taken away (settle() then keeps them for good).
-const MOVED_LATER := {"workshop": 8, "loadouts": 12}
+const MOVED_LATER := {"workshop": 8, "loadouts": 12,
+	# the modes spread out on 2026-12-07 (SETTLED-2026-12-07.md Modes 3): their stages before it
+	"trials": 9, "ranks": 9, "horde": 12, "event": 18, "bossrush": 21, "elite": 25}
+# the gate split of 2026-12-07: what an old save calls "promotion" covers both
+const SPLIT := {"trials": "promotion", "ranks": "promotion"}
 
 # the stage that must be cleared for `id`: the system's own number when it has one (no drift), else the table's
 static func stage_of(id: String) -> int:
@@ -116,6 +123,8 @@ static func stage_of(id: String) -> int:
 static func open(save: Dictionary, id: String) -> bool:
 	if DevTools.on:
 		return true
+	if id == "promotion":
+		id = "trials"   # (the old shared gate's name, still asked by older callers: the Element Trials)
 	if not UNLOCKS.has(id):
 		return true
 	var u: Dictionary = UNLOCKS[id]
@@ -129,12 +138,19 @@ static func open(save: Dictionary, id: String) -> bool:
 	if u.has("level") and Turrets.pilot_level(int(save.get("pilot_xp", 0))) >= int(u.level):
 		return true
 	# ONCE OPEN, ALWAYS OPEN: what an old save (or an earlier table) had open stays open
-	if Array(save.get("unlocks_kept", [])).has(id) or _used(save, id):
+	if kept(save, id):
 		return true
 	# (the Workshop used to open as soon as three parts of a kind were held. That is the first fight, so
 	# WORKSHOP was the first thing the game ever announced, with a red dot on Heroes for a merge that
 	# eats the Alloy the first weapon levels need. It opens after its stage now: first-30-minutes review.)
 	return false
+
+# ONCE OPEN, ALWAYS OPEN: kept by an earlier visit (save "unlocks_kept", also under the old shared name SPLIT) or
+# used already. The modes with a gate of their own (Events.open, BossRush.open) ask this too, so a mode a save
+# already had never closes when its stage moves later (2026-12-07).
+static func kept(save: Dictionary, id: String) -> bool:
+	var k: Array = Array(save.get("unlocks_kept", []))
+	return k.has(id) or (SPLIT.has(id) and k.has(String(SPLIT[id]))) or _used(save, id)
 
 # a mode the player has already played stays on his page whatever its gate says now
 static func _used(save: Dictionary, id: String) -> bool:
@@ -143,6 +159,8 @@ static func _used(save: Dictionary, id: String) -> bool:
 		"horde":    return int(save.get("best_horde", 0)) > 0
 		"bossrush": return BossRush.played(save)
 		"run":      return Runs.done(save) > 0 or not Runs.active(save).is_empty()   # (an Expedition already under way stays reachable)
+		"ranks":    return Promotion.rank(save) > 0
+		"trials":   return typeof(save.get("etrials", {})) == TYPE_DICTIONARY and not Dictionary(save.get("etrials", {})).is_empty()
 	return false
 
 # "Unlocks after stage 5" / "Unlocks at pilot Lv.8" for a teaser
@@ -159,8 +177,8 @@ static func fresh(save: Dictionary) -> Array:
 	var seen: Array = save.get("seen_new", [])
 	var out: Array = []
 	for id in UNLOCKS:
-		if open(save, id) and not seen.has(id) and not bool(UNLOCKS[id].get("quiet", false)):
-			out.append(id)
+		if open(save, id) and not seen.has(id) and not (SPLIT.has(id) and seen.has(String(SPLIT[id]))) and not bool(UNLOCKS[id].get("quiet", false)):
+			out.append(id)   # (a save that was told about "promotion" is not told about the two halves again)
 	return out
 
 static func mark_seen(save: Dictionary, id: String) -> void:
@@ -372,7 +390,8 @@ static func avail(save: Dictionary, cat: String) -> Array:
 
 static func open_modes(save: Dictionary) -> Array:
 	var out: Array = ["standard"]
-	for pair in [["run", "run"], ["daily", "daily"], ["event", "event"], ["elite", "elite"], ["promotion", "promotion"], ["trials", "promotion"], ["bossrush", "bossrush"], ["horde", "horde"]]:
+	# (in unlock order; the Ranks card keeps its old id "promotion", so the NEW chips a save has seen still match)
+	for pair in [["daily", "daily"], ["trials", "trials"], ["run", "run"], ["horde", "horde"], ["promotion", "ranks"], ["event", "event"], ["bossrush", "bossrush"], ["elite", "elite"]]:
 		if open(save, String(pair[1])):
 			out.append(String(pair[0]))
 	return out

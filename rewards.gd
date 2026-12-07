@@ -654,6 +654,105 @@ static func card(host: Control, title: String, reward: Dictionary, opts: Diction
 		centre.call()
 	return layer
 
+# ------------------------------------------------------------------ ONE PICTURE PER PRIZE
+# REWARDS EVERYWHERE AS ONE PICTURE (Rudy's phone notes 7 Dec, SETTLED-2026-12-07.md Modes 6: "do not list every exact
+# prize ... show a pod / chest / one picture instead (not hidden, just not a long list)"). A prize is shown as ONE
+# token: the one item's own icon when it is one thing, else the tier chest Luna painted (icons/chest2_u / _e / _l
+# _closed.png, by the best item inside), with a small gold count (the amount of the one item; for a chest how many
+# things are inside). A tap opens a small sheet with everything in it, so nothing is hidden.
+#   Rewards.token(reward, 56.0)                      the picture, tappable
+#   Rewards.token(reward, 56.0, {"lead": "shards"})  one item of it stands for the prize (that hero's shards); the
+#                                                    sheet still lists it all
+#   {"done": true}                                   taken: dimmed with a tick
+const TOKEN_TIER := {"legendary": "l", "mythic": "l", "epic": "e"}
+
+static func token_tier(list: Array) -> String:
+	var best := 0
+	for it in list:
+		best = maxi(best, rank(String(Dictionary(it).get("rarity", "common"))))
+	return String(TOKEN_TIER.get(RANK[best], "u"))
+
+# [picture, count text] of a prize
+static func token_face(reward: Dictionary, lead: String = "") -> Array:
+	var list := items(reward)
+	if list.is_empty():
+		return [UIKit.ic("ic_gift", "ic_pack"), ""]
+	if lead != "":
+		for it in list:
+			if String(Dictionary(it).get("k", "")) == lead:
+				return [icon_of(it), "x" + UIKit.num(int(Dictionary(it).get("n", 1)))]
+	if list.size() == 1:
+		var one: Dictionary = list[0]
+		return [icon_of(one), "x" + UIKit.num(int(one.get("n", 1)))]
+	return [UIKit.ic("chest2_%s_closed" % token_tier(list), "ic_pack"), str(list.size())]
+
+static func token(reward: Dictionary, px: float = 56.0, o: Dictionary = {}) -> Button:
+	var face := token_face(reward, String(o.get("lead", "")))
+	var done: bool = bool(o.get("done", false))
+	var b := Button.new()
+	b.name = "RewardToken"
+	b.focus_mode = Control.FOCUS_NONE
+	b.custom_minimum_size = Vector2(px, px)
+	b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	b.set_meta("reward", reward)
+	for st in ["normal", "hover", "pressed", "disabled", "focus"]:
+		b.add_theme_stylebox_override(st, StyleBoxEmpty.new())
+	var tr := TextureRect.new()
+	tr.name = "Pic"
+	tr.texture = face[0]
+	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	tr.set_anchors_preset(Control.PRESET_FULL_RECT)
+	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(tr)
+	if String(face[1]) != "" and not done:
+		var c := PanelContainer.new()
+		c.name = "Count"
+		c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		c.add_theme_stylebox_override("panel", UIKit.pill(Color(0.05, 0.07, 0.12, 0.88), 8, Vector2(5, 0)))
+		c.add_child(UIKit.title(String(face[1]), clampi(int(px * 0.24), 11, 15), UIKit.GOLD))
+		c.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+		c.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+		c.grow_vertical = Control.GROW_DIRECTION_BEGIN
+		c.offset_right = 4.0
+		c.offset_bottom = 2.0
+		b.add_child(c)
+	if done:   # taken: the picture steps back, a green tick on it
+		tr.modulate = Color(1, 1, 1, 0.35)
+		var tk := Control.new()
+		tk.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		tk.set_anchors_preset(Control.PRESET_FULL_RECT)
+		tk.draw.connect(func() -> void:
+			var cc := tk.size * 0.5
+			var r := minf(tk.size.x, tk.size.y) * 0.2
+			tk.draw_circle(cc, r, Color(0.44, 0.94, 0.72))
+			tk.draw_polyline(PackedVector2Array([cc + Vector2(-r * 0.45, 0), cc + Vector2(-r * 0.1, r * 0.38), cc + Vector2(r * 0.5, -r * 0.38)]), Color(0.04, 0.1, 0.08), maxf(r * 0.22, 2.0), true))
+		b.add_child(tk)
+	b.pressed.connect(func() -> void: token_sheet(b, reward))
+	UIKit.press_fx(b)
+	return b
+
+# the small sheet a token opens: the picture, and every item in it as the house reward tiles
+static func token_sheet(from: Control, reward: Dictionary) -> Dictionary:
+	if from == null or not is_instance_valid(from) or not from.is_inside_tree():
+		return {}
+	var host: Control = from.get_tree().current_scene as Control
+	if host == null:
+		host = from
+	var list := items(reward)
+	var face := token_face(reward)
+	var r := UIKit.sheet(host, {"title": name_of(list[0]) if list.size() == 1 else "Inside", "pic": face[0], "pic_px": 72})
+	(r.layer as Control).name = "TokenSheet"
+	var flow := HFlowContainer.new()
+	flow.alignment = FlowContainer.ALIGNMENT_CENTER
+	flow.add_theme_constant_override("h_separation", 8)
+	flow.add_theme_constant_override("v_separation", 8)
+	for it in list:
+		flow.add_child(tile(it, Vector2(92, 108)))
+	(r.body as VBoxContainer).add_child(flow)
+	return r
+
 # turning rays of light (behind a pod or a card), or one outward burst (behind a tile as it flips)
 class Rays extends Control:
 	var col := Color.WHITE

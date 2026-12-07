@@ -21,7 +21,8 @@ extends RefCounted
 # number stays the true one, coins count the rounds you fought. A best from before this scale is kept as "n_old"
 # (it still counts as "played") and the board starts empty.
 
-const RUSH_FROM := 21   # (was 20; modes spaced out 2026-12-02)
+const RUSH_FROM := 35   # (was 20, then 21; one mode every five stages 2026-12-07, SETTLED-2026-12-07.md: enough bosses met by then)
+const PAY_FROM := 21    # the round pay's floor counts from here (the old RUSH_FROM: moving the door did not change the pay)
 # ---- GROWS WITH YOU (LONGEVITY-MAP.md item 5) ----
 const V := 2                  # the scale's version in the save ("bossrush".v)
 static var SCALE_STAGE := 21  # every rush is fought at this stage's bug health (RUSH_FROM: a new player meets the rush as before); SIM_RUSH_SCALE
@@ -46,7 +47,7 @@ const ROUND_SHARE := 0.6
 # rule over every stage from RUSH_FROM up to yours, so a full rush still pays more than a campaign win late on.
 static func round_coins(stage_n: int) -> int:
 	var best := _round_raw(stage_n)
-	for s in range(mini(RUSH_FROM, stage_n), stage_n):
+	for s in range(mini(PAY_FROM, stage_n), stage_n):
 		best = maxi(best, _round_raw(s))
 	return best
 
@@ -59,7 +60,7 @@ static func _round_raw(stage_n: int) -> int:
 	return maxi(roundi(ROUND_SHARE * floor_c * StageData.coin_pay(stage_n)), 1)
 
 static func open(save: Dictionary) -> bool:
-	return DevTools.on or int(save.get("stage_unlocked", 1)) > RUSH_FROM
+	return DevTools.on or int(save.get("stage_unlocked", 1)) > RUSH_FROM or Unlocks.kept(save, "bossrush")   # (a save that had it keeps it)
 
 static func stage(save: Dictionary) -> int:
 	return Promotion.daily_stage(save)

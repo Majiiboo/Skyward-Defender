@@ -4,14 +4,18 @@ extends RefCounted
 # stage of WAVES waves built from a boss stage's wave list, with bugs far tougher than Elite
 # and the boss at the end. Beat it and you are promoted for good: every rank gives PER_RANK
 # more bolt damage and PER_RANK more base shield and hull, stacking (GearData.stats applies
-# it). Not a stat you buy: a fight you have to win. A trial opens at a pilot level, costs
-# normal power tokens, and can be retried.
+# it). Not a stat you buy: a fight you have to win. A trial opens once its campaign stage is cleared
+# (open_stage, since 2026-12-07; it was a pilot level), costs normal power tokens, and can be retried.
 # Save: "promotion": ranks beaten (0-10). Modes starts a trial with start(); battle reads
 # "selected_mode" == "promotion" + "promotion_rank" once and clears the mode again.
 
+# RANKS (2026-12-07, SETTLED-2026-12-07.md Modes 4): "Promotion" is called Ranks everywhere, rank 2 is "Ensign" (it was
+# "Pilot", the word the old pilot-level gate used too). A rank opens when its "stage" is CLEARED (open_stage; the late
+# ones, all stage 60, also wait for the rank before them, as the ladder always did); no pilot level any more. Each rank
+# has an insignia slot icons/rank_<id>.png (Luna; insignia() falls back to ic_rank, its own gold).
 const RANKS := [
 	{"id": "cadet",       "name": "Cadet",       "level": 10, "stage": 15, "hp": 1.3,  "count": 1.3},
-	{"id": "pilot",       "name": "Pilot",       "level": 20, "stage": 30, "hp": 1.45, "count": 1.3},
+	{"id": "ensign",      "name": "Ensign",      "level": 20, "stage": 30, "hp": 1.45, "count": 1.3},
 	{"id": "ace",         "name": "Ace",         "level": 25, "stage": 40, "hp": 1.65, "count": 1.7},
 	{"id": "comet",       "name": "Comet",       "level": 30, "stage": 55, "hp": 1.6,  "count": 2.4},
 	{"id": "meteor",      "name": "Meteor",      "level": 35, "stage": 60, "hp": 1.7,  "count": 2.4},
@@ -26,8 +30,7 @@ const PER_RANK := 0.06        # +6% bolt damage and +6% base shield / hull per r
 # 30s, 40s, 50s); "stage" is the stage a player of that level is around (balance sweep: Lv.10
 # at stage 13-15, Lv.20 at 30, Lv.25 at 40, Lv.30 at 53-55, Lv.33 at 60), so the trial's bugs
 # are that stage's bugs. Ranks past Lv.33 are endgame: stage 60 bugs with the "hp" and "count"
-# rising. The trial is tuned for the recommended level, but a player a few levels under it
-# with better gear or turrets can still take it (OPEN_EARLY).
+# rising. The trial is tuned for the recommended level ("level" is no longer shown or used as a gate).
 # "hp" and "count" per rank: bug health and bug numbers on top of that stage's normal scaling.
 # 2026-12-02 MODES RE-CHECK (REVIEW-modes-2.md): trials have no campaign crowd (battle _crowd skips them), so after
 # difficulty pass 2 every rank was won 4 of 4 by the expected kit, the shield mostly above half, and raising "hp" to
@@ -42,7 +45,6 @@ const PER_RANK := 0.06        # +6% bolt damage and +6% base shield / hull per r
 # the real strategy is gear and turrets, not retries.
 # (Elite is x1.85 health).
 const GEM_XP_MULT := 1.25     # run XP comes faster in a trial: power cards sooner, a better run (Rudy)
-const OPEN_EARLY := 7         # a trial opens 7 levels under its recommended level (Rudy: beatable early with good gear)
 const WAVES := 10
 const XP_BONUS := 250         # pilot XP the first time a rank is won
 const NO_RANK := "Rookie"
@@ -77,24 +79,44 @@ static func next(save: Dictionary) -> int:
 	var r := rank(save)
 	return r if r < RANKS.size() else -1
 
-# "level" in RANKS is the RECOMMENDED pilot level (shown on the card); the trial opens a bit earlier
-static func open_level(i: int) -> int:
-	return maxi(int(RANKS[clampi(i, 0, RANKS.size() - 1)].level) - OPEN_EARLY, 5)
+# the campaign stage to CLEAR before rank `i` opens (its "stage"; no pilot level since 2026-12-07)
+static func open_stage(i: int) -> int:
+	return int(RANKS[clampi(i, 0, RANKS.size() - 1)].stage)
 
-static func unlocked(save: Dictionary, pilot_level: int) -> bool:
-	var n := next(save)
-	return n >= 0 and (pilot_level >= open_level(n) or DevTools.on)
+# rank `i` can be fought: it is the next one and its stage is cleared
+static func rank_open(save: Dictionary, i: int) -> bool:
+	return i >= 0 and i == next(save) and (DevTools.on or int(save.get("stage_unlocked", 1)) > open_stage(i))
+
+static func unlocked(save: Dictionary) -> bool:
+	return rank_open(save, next(save))
+
+# THE INSIGNIA of rank `i` (Luna's icons/rank_<id>.png; until she paints them, the gold rank chevron)
+static func insignia(i: int) -> Texture2D:
+	var p := "res://icons/rank_%s.png" % String(RANKS[clampi(i, 0, RANKS.size() - 1)].id)
+	return load(p) if ResourceLoader.exists(p) else UIKit.ic("ic_rank")
+
+static func insignia_painted(i: int) -> bool:
+	return ResourceLoader.exists("res://icons/rank_%s.png" % String(RANKS[clampi(i, 0, RANKS.size() - 1)].id))
+
+# the stand-in's tint (none: see below); Luna's insignia are shown as painted
+# (review 2026-12-07: the stand-in chevron is painted GOLD, so a tint over it turned muddy: a green Ace, brown
+# Meteor to Singularity. It stays its own gold until Luna's ten insignia bring the rising grandeur; `i` kept for them.)
+static func insignia_tint(_i: int) -> Color:
+	return Color.WHITE
 
 # damage and fortress multiplier for `ranks` ranks won
 static func bonus(ranks: int) -> float:
 	return 1.0 + PER_RANK * ranks
 
-# what ONE rank gives, for good, as a short list (Rudy 2026-12-02: "Permanent: +6% attack, ...")
+# what ONE rank gives, for good, printed under every insignia (fair play: no hidden stats, SETTLED-2026-12-07.md)
 static func rank_gives() -> Array:
-	return ["+%d%% attack" % roundi(PER_RANK * 100.0), "+%d%% base shield and hull" % roundi(PER_RANK * 100.0)]
+	return ["+%d%% attack" % roundi(PER_RANK * 100.0), "+%d%% base" % roundi(PER_RANK * 100.0)]
+
+static func rank_gives_line() -> String:
+	return "  ·  ".join(rank_gives())
 
 static func bonus_text(ranks: int) -> String:
-	return "+%d%% attack  ·  +%d%% shield and hull" % [roundi(PER_RANK * ranks * 100.0), roundi(PER_RANK * ranks * 100.0)]
+	return "+%d%% attack  ·  +%d%% base" % [roundi(PER_RANK * ranks * 100.0), roundi(PER_RANK * ranks * 100.0)]
 
 # The trial's waves: WAVES waves spread over that boss stage's wave list (the boss wave stays
 # last), every bug count x COUNT_MULT, bosses as they are. Same format as StageData.waves.
@@ -172,6 +194,18 @@ static func etrial_owned_hero(save: Dictionary, el: String) -> String:
 			return id
 	return ""
 
+# EVERY hero of this element he owns, the one on duty first (the Element Trials page lets him PICK, 2026-12-07)
+static func etrial_owned_heroes(save: Dictionary, el: String) -> Array:
+	var h := Heroes.read(save)
+	var out: Array = []
+	var first := etrial_owned_hero(save, el)
+	if first != "":
+		out.append(first)
+	for id in Heroes.ORDER:
+		if Heroes.element_of(id) == el and Heroes.owned(h, id) and not out.has(id):
+			out.append(id)
+	return out
+
 # "" when the next step can be fought, else why not
 static func etrial_why_not(save: Dictionary, el: String) -> String:
 	if etrial_steps(save, el) >= ETRIAL_STEPS:
@@ -218,8 +252,9 @@ static func etrial_hp(k: int) -> float:
 # Modes: start step `k` of the `el` ladder with that element's hero on duty. The hero he had on duty is noted
 # (save "etrial_back" {was, put}) and goes back on duty afterwards (etrial_restore): the trial borrows the hero,
 # it does not choose for him (sweep 2026-12-02: after an Ice trial every later stage was flown with Frost)
-static func start_etrial(save: Dictionary, el: String, k: int) -> void:
-	var hid := etrial_owned_hero(save, el)
+# `pick` = the hero he chose on the page (2026-12-07: no silent swap); "" or one not his / not of the element = the default
+static func start_etrial(save: Dictionary, el: String, k: int, pick: String = "") -> void:
+	var hid := pick if pick != "" and etrial_owned_heroes(save, el).has(pick) else etrial_owned_hero(save, el)
 	if hid != "":
 		var h := Heroes.read(save)
 		var was := Heroes.selected(h)
