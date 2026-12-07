@@ -96,3 +96,47 @@ The earlier slots (rail_talents, rail_stats, rail_cards, rail_loadout, rail_look
 - Still open from the heroes review:
   - a locked hero's card line is his short description, not a requirement;
   - Hollow's dark block at his feet.
+
+## Review (7 Dec 2026, a second pair of eyes before the merge)
+
+Checked against SETTLED-2026-12-07.md (THE PAGE GRAMMAR, the GRAMMAR ADDENDUM, THE BIG OUTSIDE REVIEW, HEROES PAGE and
+its CHANGE) on main + this branch. Pictures in captures_review/rv_column/ (not in git), own save folder, hints off:
+Home with its bottom bar at 480 x 800, 960 and 1100; the drawer at 800 and 1100; a peek at a locked hero at 800; two
+heroes only at 960; a link to a hero low in the column at 800; the drawer with a filter on.
+
+**Two things were wrong. Both are fixed.**
+1. **A hero put on duty from elsewhere could be out of sight in the column.** A link from Home or Quests (or a tap in
+   the drawer) to a hero low in the list, on a 480 x 800 phone, opened the page with the column at its top. The column
+   then showed nobody lit and nobody on duty (`deep_800.png` before the fix). Now the column scrolls to him and stops on
+   whole rows, so no face is cut through its Lv tab. The quick check has a new line for it (nine heroes owned, the
+   last one put on duty: his face must be in view, whole).
+2. **The drawer's Owned and Locked filters told "on" by colour only.** The rule says never by colour alone. A filter
+   that is on now carries a small tick (`lockfilter_960.png`). Element and Rarity already showed their pick by name or
+   picture.
+
+**Checked and fine**
+- Every point of HEROES PAGE, CHANGE is in: the column of owned heroes (76 wide, scrolls, Lv on each, the gold quest
+  mark), one right rail of six with a visible gap, the Looks hanger on the stage, All heroes at the column's foot with
+  the drawer (four filters, every hero, one requirement line, a peek on tap), the hero 290 px tall from 960 up.
+- SELECTED and IN USE never look alike: selected = a cool lit frame + a lift + a shadow; in use = a gold edge + the
+  gold tick. In a peek the column has no lit face, only the tick on the hero on duty (`peek_800.png`).
+- Idle motion: nothing in the column, the rail or the drawer moves by itself (no loops on faces, dots, marks or the
+  chevron). Only the hero lives.
+- One currency (coins) in the top bar; one gold action (LEVEL UP). The gold tick and gold edge are marks, not buttons.
+- Luna's art: her rarity frames and portraits are used as they are. Only the All heroes icon is a code stand-in, with
+  its art slot (`icons/rail_all_heroes.png`).
+- Old saves: nothing new is saved (the drawer's filters live only while the page is open).
+- Back: the drawer and the filter sheet are ordinary drawers, so the phone's Back closes them first, then leaves the
+  page. After a peek, Back leaves the page and the hero on duty comes back as before.
+- Touch: faces 76 x 72 or more, All heroes 76 x 54, rail buttons 60 x 57 at 800 (60 x 60 above), filter chips 44
+  tall, Close 44, the hanger 44.
+- Nothing under the bottom bar at 800, 960 or 1100; the page does not scroll.
+- Quick check: SMOKE OK. Long check (modes_check.gd): MODES OK, 78 of 78.
+
+**Not changed (for Rudy, small)**
+- At 480 x 1100 a band of about 30 px is left between the card and the bottom bar: the stage stops growing at 600 px.
+  It reads as air, not as a hole.
+- The rail's labels are 10 px (the old rail used 11). Readable in the pictures; worth a look on the phone.
+- On a short phone the "Spotlight" tag over a face touches the foot of the face above it.
+- Still open from before: a locked hero's card line is his short description, not a requirement; seven rail buttons
+  (the Wingmate) not seen in a picture; nothing tried by a real finger on a phone.
