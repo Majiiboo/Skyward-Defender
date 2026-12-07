@@ -254,6 +254,7 @@ func _hero_el() -> String:
 # ------------------------------------------------------------------ build
 
 func _build() -> void:
+	_wallet_page = _start_page
 	var scroll := KineticScroll.new()   # the house list: a drag that starts on a card or a button still scrolls the page (Rudy, dev271)
 	scroll.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(scroll)
@@ -284,6 +285,7 @@ func _build() -> void:
 	var sp := Control.new(); sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(sp)
 	_power_label = UIKit.label("", 13, UIKit.GOLD)
+	_power_label.visible = false   # (POWER left the page: one currency a page, SETTLED-2026-12-07.md)
 	top.add_child(_power_label)
 	_wallet_box = HBoxContainer.new()
 	top.add_child(_wallet_box)
@@ -326,38 +328,48 @@ func _build() -> void:
 	_paint_loadouts()
 	if UIKit.CLEAN:
 		_loadout_row.visible = false   # one Loadout button beside the hero instead (Rudy, dev209 playtest)
-	# the pilot (live rig) on his platform, three slots on each side (Luna's mockup)
+	# THE STAGE (SETTLED-2026-12-07.md, HEROES PAGE): about 45% of the screen, the hero about 290 px tall on Luna's
+	# platform, his name, element and stars just above him, one slim side rail on each side, the Looks hanger in the
+	# top corner; nothing else up here (the page grammar, rule 1)
 	var stage := Control.new()
-	stage.custom_minimum_size = Vector2(0, 350)   # the hero big, front and centre (Rudy)
+	stage.name = "HeroStage"
+	stage.custom_minimum_size = Vector2(0, _stage_h())
 	col.add_child(stage)
+	_stage = stage
 	var plat := HeroStand.new()   # the glowing hover disc (Rudy: no base look under the heroes)
+	plat.disc_w = STAND_W
 	plat.set_anchors_preset(Control.PRESET_FULL_RECT)
 	plat.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	stage.add_child(plat)
 	_plat = plat
 	var hero := PilotShowcase.new()
 	hero.plat = plat
+	hero.view_h = HERO_VIEW_H
 	hero.set_anchors_preset(Control.PRESET_FULL_RECT)
 	# (the showcase takes touches: drag to swivel him, dev172)
 	stage.add_child(hero)
 	_showcase = hero
+	# his element alive in code over Luna's still (HeroAura): crackle, frost motes, embers, glints, motes; the level-up burst
+	_aura = HeroAura.new()
+	_aura.plat = plat
+	_aura.fig_h = HERO_FIG_H
+	_aura.set_anchors_preset(Control.PRESET_FULL_RECT)
+	stage.add_child(_aura)
 	for i in 1:   # heroes (dev172): the weapon is the only gear slot left; armour is the hero himself
 		var s: String = GearData.SLOTS[i]
 		var b := Button.new()
-		b.size = Vector2(SLOT_PX, SLOT_PX)
-		var right := i >= 3
-		b.position = Vector2(-SLOT_PX if right else 0.0, (i % 3) * (SLOT_PX + 12.0) + 6.0)
+		b.name = "WeaponRail"
+		b.size = Vector2(RAIL_W, RAIL_H)
+		b.custom_minimum_size = Vector2(RAIL_W, RAIL_H)
 		for st in ["normal", "hover", "pressed", "focus", "disabled"]:
 			b.add_theme_stylebox_override(st, StyleBoxEmpty.new())
 		var slot: String = s
 		b.pressed.connect(func(): _select(slot); _weapons_screen())   # the tile opens the WEAPONS screen (Rudy, dev186)
 		b.draw.connect(func(): _draw_slot(b, slot))
+		UIKit.press_fx(b)
 		stage.add_child(b)
 		_slot_tiles[s] = b
-	stage.resized.connect(func():
-		for i in 1:
-			var tb: Button = _slot_tiles[GearData.SLOTS[i]]
-			tb.position.x = stage.size.x - SLOT_PX if i >= 3 else 0.0)
+	stage.resized.connect(_place_rail)
 	plat.tiles = {} if UIKit.CLEAN else _slot_tiles   # (clean: no line from the weapon tile to the hero)
 	# the suit switch (Rookie / Commander) on the platform steps
 	_suit_btn = UIKit.ghost_button("", 11)
@@ -378,24 +390,31 @@ func _build() -> void:
 	stage.add_child(_talent_btn)
 	stage.resized.connect(func(): _talent_btn.position = Vector2(stage.size.x - SLOT_PX - 156.0, 4.0))
 	if UIKit.CLEAN:
-		# the clean page (mock-up "Round 2 · Clean"): Talents and Stats as squares stacked on the right,
-		# the Loadout square under the weapon on the left (tap = the next kit, hold = rename / save)
+		# THE SIDE RAIL, ONE STYLE (SETTLED-2026-12-07.md): every button the same size, a picture over a short name.
+		# Left COMBAT: Weapon, Loadout, Ability. Right PROGRESSION: Talents, Stats, Cards. Looks = the hanger in the
+		# stage's top corner. A hero you do not own shows none of them (they would talk about the hero on duty).
 		stats_btn.visible = false
 		_talent_btn.visible = false
 		var tal := _side_square("Talents", "talents")
+		tal.name = "TalentsRail"
 		tal.pressed.connect(func():
 			get_tree().root.set_meta("hub_tab", "NavGear")   # Back returns to Home on the Heroes tab, as from the Forge and the Lab
 			UIKit.go(self, "res://star_chart.tscn"))
 		stage.add_child(tal)
 		_talent_btn = tal
 		var sts := _side_square("Stats", "stats")
+		sts.name = "StatsRail"
 		sts.pressed.connect(_show_stats)
 		stage.add_child(sts)
+		_stats_sq = sts
+		# LOADOUT: the home of his Hero Chips (and of the kits once they open); tap = the drawer, hold = save / rename a kit
 		_kit_btn = _side_square("Loadout", "loadout")
-		_kit_btn.visible = Unlocks.open(_read(), "loadouts")
+		_kit_btn.name = "LoadoutBtn"
 		var held := [false]
 		_kit_btn.button_down.connect(func():
 			held[0] = false
+			if not Unlocks.open(_read(), "loadouts"):
+				return
 			get_tree().create_timer(0.55).timeout.connect(func():
 				if is_instance_valid(_kit_btn) and _kit_btn.button_pressed:
 					held[0] = true
@@ -403,7 +422,7 @@ func _build() -> void:
 		_kit_btn.pressed.connect(func():
 			if held[0]:
 				return
-			_on_loadout((Loadouts.active(_read()) + 1) % Loadouts.SLOTS))
+			_hero_chip_sheet())
 		stage.add_child(_kit_btn)
 		# the wingmate (Heroes.wing): a second owned hero who lends half his passive and fires his ability by himself; tap = the next one, then none
 		_wing_btn = _side_square("Wingmate", "wing")
@@ -411,28 +430,37 @@ func _build() -> void:
 		stage.add_child(_wing_btn)
 		# the ability and its three upgrades (Heroes.ABILITY_UPS): a sheet
 		_abl_btn = _side_square("Ability", "ability")
+		_abl_btn.name = "AbilityRail"
 		_abl_btn.pressed.connect(func(): _ability_sheet())
 		stage.add_child(_abl_btn)
 		# his cards in tiers (HeroCards): the basic ones, then the evolutions, locked ones with their level
 		var crd := _side_square("Cards", "cards")
+		crd.name = "CardsRail"
 		crd.pressed.connect(_cards_book)
 		stage.add_child(crd)
 		_cards_btn = crd
-		# his LOOKS (skins.gd): the drawer of skins and colourways he can wear (cosmetic only)
-		_looks_btn = _side_square("Looks", "looks")
+		# the two group words over the rails, small
+		for k in 2:
+			var cap := UIKit.label("COMBAT" if k == 0 else "PROGRESSION", 9, Color(UIKit.SOFT, 0.8), HORIZONTAL_ALIGNMENT_CENTER)
+			cap.name = "RailCaption%d" % k
+			cap.size = Vector2(RAIL_W + 12.0, 14.0)
+			cap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			stage.add_child(cap)
+			_rail_caps.append(cap)
+		# his name, element and stars just above him (the page's first question: what am I looking at)
+		_name_box = VBoxContainer.new()
+		_name_box.name = "HeroNameBox"
+		_name_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_name_box.add_theme_constant_override("separation", 2)
+		_name_box.set_anchors_preset(Control.PRESET_TOP_WIDE)
+		_name_box.offset_top = 2.0
+		stage.add_child(_name_box)
+		# his LOOKS (skins.gd): the drawer of skins and colourways he can wear (cosmetic only): a hanger in the top corner
+		_looks_btn = _hanger_btn()
 		_looks_btn.name = "LooksBtn"
 		_looks_btn.pressed.connect(_looks_sheet)
 		stage.add_child(_looks_btn)
-		_place_looks.call_deferred()   # (after the Loadout square found out whether it shows)
-		stage.resized.connect(func():
-			tal.position = Vector2(stage.size.x - 56.0, 6.0)
-			sts.position = Vector2(stage.size.x - 56.0, 92.0)
-			_kit_btn.position = Vector2(0.0, SLOT_PX + 30.0)
-			_abl_btn.position = Vector2(stage.size.x - 56.0, 264.0)
-			crd.position = Vector2(stage.size.x - 56.0, 178.0)   # always there, so it sits above the Ability square (which opens at stage 2)
-			_wing_btn.position = Vector2(0.0, SLOT_PX + 30.0 + 84.0)
-			_looks_btn.position = Vector2(0.0, SLOT_PX + 30.0 + 162.0)
-			_place_looks())
+		_place_rail.call_deferred()
 	_paint_suit()
 	# the hero (heroes, dev172): name + element, passive and level, LEVEL UP, stars + EVOLVE
 	_hero_panel = UIKit.panel(10)
@@ -441,25 +469,46 @@ func _build() -> void:
 	if not UIKit.CLEAN:   # (made only where it is used: the clean page's own name label left this one out of the tree, kept on every visit)
 		_hero_name = UIKit.label("", 16, Color.WHITE)
 	if UIKit.CLEAN:
-		# centred: the name big, a tag row (element, stars, grade), the numbers as chips, the level bar
-		hv.add_theme_constant_override("separation", 8)
-		_hero_name = UIKit.title("", 30, UIKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
+		# THE INFO CARD (the page grammar, rule 2): "Lv.N" + the bar with its milestone ticks, three stat tiles, one
+		# "Next:" line, one gold LEVEL UP with its price. The name, element and stars sit on the stage above him.
+		hv.add_theme_constant_override("separation", 10)
+		_hero_name = UIKit.title("", 28, UIKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
+		_hero_name.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_hero_tags = HBoxContainer.new()
+		_hero_tags.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_hero_tags.alignment = BoxContainer.ALIGNMENT_CENTER
-		_hero_tags.add_theme_constant_override("separation", 8)
-		_hero_chips = HBoxContainer.new()
-		_hero_chips.alignment = BoxContainer.ALIGNMENT_CENTER
-		_hero_chips.add_theme_constant_override("separation", 10)
-		_hero_bar = HBoxContainer.new()
+		_hero_tags.add_theme_constant_override("separation", 10)
+		_hero_chips = HBoxContainer.new()   # (the three stat tiles: built once, so a level-up counts their numbers up)
+		_hero_chips.name = "StatTiles"
+		_hero_chips.add_theme_constant_override("separation", 8)
+		for i in 3:
+			_hero_chips.add_child(_stat_tile(i))
+		_hero_bar = HBoxContainer.new()   # (a hero you do not own: his shard bar)
 		_hero_bar.add_theme_constant_override("separation", 10)
-	hv.add_child(_hero_name)
+		_lv_row = HBoxContainer.new()
+		_lv_row.name = "LevelRow"
+		_lv_row.add_theme_constant_override("separation", 10)
+		_next_l = UIKit.label("", 14, GOOD, HORIZONTAL_ALIGNMENT_CENTER)
+		_next_l.name = "NextLine"
+		_next_l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		_needs_row = HBoxContainer.new()
+		_needs_row.name = "LevelNeeds"
+		_needs_row.alignment = BoxContainer.ALIGNMENT_CENTER
+		_needs_row.add_theme_constant_override("separation", 8)
+		_name_box.add_child(_hero_name)
+		_name_box.add_child(_hero_tags)
+	else:
+		hv.add_child(_hero_name)
 	if UIKit.CLEAN:
-		hv.add_child(_hero_tags)
+		hv.add_child(_lv_row)
 		hv.add_child(_hero_chips)
-		hv.add_child(_hero_bar)
+		hv.add_child(_next_l)
+		hv.add_child(_needs_row)
 	_hero_line = UIKit.label("", 12, Color(0.85, 0.92, 1.0), HORIZONTAL_ALIGNMENT_CENTER)
 	_hero_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hv.add_child(_hero_line)
+	if UIKit.CLEAN:
+		hv.add_child(_hero_bar)   # (under his one line: the shard count)
 	var hrow := HBoxContainer.new()
 	hrow.add_theme_constant_override("separation", 6)
 	hrow.alignment = BoxContainer.ALIGNMENT_END
@@ -519,6 +568,21 @@ func _build() -> void:
 		_level_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_level_btn.custom_minimum_size = Vector2(0, LEVEL_BTN_H)
 		_level_btn.add_theme_font_size_override("font_size", LEVEL_BTN_PX)
+		# LEVEL UP ON THE PAGE (SETTLED-2026-12-07.md): the press levels him at once, a hold keeps levelling (the old
+		# sheet's hold); ASCEND at the cap, or a level that is short of something, opens the LEVEL UP sheet
+		_level_btn.name = "LevelUpGo"
+		_level_btn.pressed.disconnect(_on_level_btn)
+		_level_btn.button_down.connect(_page_lvl_down)
+		_level_btn.button_up.connect(func(): _plv_token += 1)
+		_level_btn.pressed.connect(_page_lvl_pressed)
+		# a hero you do not own: Recruit (teal) or, once his shards are in, Unlock (gold), as wide as LEVEL UP; the card
+		# keeps its height between heroes (_hold_hero_panel), so the shorter locked card sits in its middle
+		for ub in [_recruit_btn, _unlock_btn]:
+			(ub as Button).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			(ub as Button).custom_minimum_size = Vector2(0, LEVEL_BTN_H)
+			(ub as Button).add_theme_font_size_override("font_size", 18)
+		hv.alignment = BoxContainer.ALIGNMENT_CENTER
+		_hero_line.add_theme_font_size_override("font_size", 14)
 		# the price rides inside the button, as on the LEVEL UP sheet: LEVEL UP, the coin, the number, centred
 		# together (the page's button said only LEVEL UP: the price waited behind it). The same builder makes the
 		# Base's LEVEL UP (_level_cost_box below).
@@ -601,39 +665,23 @@ func _paint_slot(s: String) -> void:
 	for c in b.get_children():
 		b.remove_child(c)   # out at once: its NEW chip is pinned again below by name (a queued one still answered to it)
 		c.queue_free()
-	var id: String = gear.equipped[s]
+	# HIS weapon from the side, fitted whole (twin pistols as a pair), drawn in the rail's square (_draw_slot); the
+	# button holds the picture (a picture nobody holds is freed before it is drawn). One rail style: no level here
+	# (the Weapon page says it), "Weapon" under the square like every other rail button.
+	b.set_meta("wpn_tex", _side_pic(_hero_id()))
+	b.set_meta("wpn_twin", _side_twice(_hero_id()))
 	b.queue_redraw()
-	var v := VBoxContainer.new()
-	v.set_anchors_preset(Control.PRESET_FULL_RECT)
-	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	v.alignment = BoxContainer.ALIGNMENT_CENTER
-	v.add_theme_constant_override("separation", 0)
-	# HIS weapon from the side, fitted whole (twin pistols as a pair), on a soft glow of his element
-	# (Rudy 2026-12-02: the tile was green whoever was on duty, a top view, on rings of light)
-	var pic := Control.new()
-	pic.custom_minimum_size = Vector2(0, 44)
-	pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var ptex := _side_pic(_hero_id())
-	var ptwin := _side_twice(_hero_id())
-	pic.draw.connect(func():
-		WeaponShow.draw_weapon(pic, ptex, Rect2(Vector2(9, 3), pic.size - Vector2(18, 6)), ptwin, 1.0))
-	v.add_child(pic)
-	v.add_child(UIKit.label(s, 10, UIKit.MUTED, HORIZONTAL_ALIGNMENT_CENTER))
-	# the level in the piece's rarity colour (Common grey ... Legendary gold)
-	v.add_child(UIKit.label("Lv.%d" % _lvl(id), 11, GearData.rarity_color(GearData.rarity(gear, id)), HORIZONTAL_ALIGNMENT_CENTER))
-	b.add_child(v)
-# the tile itself: a glass square, lit in its set's colour when selected
+# the tile itself: the rail's square with his weapon in it (SETTLED-2026-12-07.md: one rail style)
 func _draw_slot(b: Button, s: String) -> void:
 	if s == "Weapon":
-		# a neutral dark rounded card with a quiet white edge; his element only as a faint glow behind the weapon
-		# (Rudy 2026-12-02 "I don't like how the icon is green": Sparks is Energy, and Energy is green, so the
-		# frame itself stays neutral for every hero)
+		# a neutral square; his element only as a faint glow behind the weapon (Rudy 2026-12-02 "I don't like how the
+		# icon is green": the frame itself stays neutral for every hero)
+		var r := _rail_box(b, "Weapon")
 		var ec := Heroes.element_color(_hero_el())
-		var sb := UIKit.box(Color(0.035, 0.06, 0.115, 0.94), Color(1, 1, 1, 0.16), 16, 1)
-		UIKit.flat(sb)   # keep it neutral: no accent glow added by the surface hook
-		b.draw_style_box(sb, Rect2(Vector2.ZERO, b.size))
-		WeaponShow.draw_halo(b, Rect2(Vector2(4, 2), Vector2(b.size.x - 8, b.size.y * 0.72)), Color(ec, 0.12))
-		b.draw_line(Vector2(14, 1.5), Vector2(b.size.x - 14, 1.5), Color(1, 1, 1, 0.14), 1.0, true)
+		WeaponShow.draw_halo(b, r.grow(-4.0), Color(ec, 0.14))
+		var ptex: Texture2D = b.get_meta("wpn_tex", null)
+		if ptex != null:
+			WeaponShow.draw_weapon(b, ptex, r.grow(-5.0), bool(b.get_meta("wpn_twin", false)), 1.0)
 		return
 	var on := s == selected_slot
 	var col: Color = UIKit.RARITY[GearData.ITEMS[gear.equipped[s]].set]
@@ -707,9 +755,9 @@ to raise it" % cap   # the cap follows the hero s step (Arsenal)
 		_place_looks()
 	if _abl_btn:
 		_abl_btn.visible = Unlocks.open(_read(), "ability")
-		_abl_btn.modulate.a = 1.0 if (Heroes.ability_ups(hero, _view_id) > 0 or Heroes.shards(hero, _view_id) >= Heroes.ability_up_cost(hero, _view_id)) else 0.45   # dim until its first upgrade can be paid (it appears after stage 2, long before any shards)
-		_abl_btn.queue_redraw()
+		_abl_btn.queue_redraw()   # (no faded button any more: one rail style; the red dot says when an upgrade can be paid)
 		UIKit.dot(_abl_btn, Heroes.owned(hero, _view_id) and Heroes.ability_ups(hero, _view_id) < 3 and Heroes.why_not_ability_up(hero, _view_id) == "")
+	_place_rail()
 	_power_label.text = "POWER %d" % Heroes.power(_read())
 	if _talent_btn:
 		UIKit.dot(_talent_btn, Talents.affordable(_read()))   # a node is ready to buy (dev197)
@@ -836,6 +884,8 @@ func _show_page(i: int) -> void:
 	# (phase 2) the pager has slid to the page and filled it if it was new or out of date (_prep_page); this is
 	# what opening a tab MEANS: its word in the title row, its tips
 	_power_label.text = ("POWER %d" % Heroes.power(_read())) if i == 0 else ""
+	_wallet_page = i   # (the title row shows the one currency this page spends)
+	_paint_wallet()
 	call_deferred("_page_tips", i)
 
 # the TabPager's prepare: fill page i the first time it is seen (with its entrance), refresh it in place when the
@@ -1412,14 +1462,22 @@ func _paint_wallet() -> void:
 	if _wallet_box == null:
 		return
 	var cr := int(_read().get("crystals", 0))
-	var sig := "%d|%d" % [coins, cr]
+	var kinds := _wallet_kinds(_wallet_page)
+	var sig := "%d|%d|%s" % [coins, cr, ",".join(kinds)]
 	if String(_wallet_box.get_meta("sig", "")) == sig:
 		return   # nothing spent: the wallet stays as it is (it was made again on every tap)
 	_wallet_box.set_meta("sig", sig)
 	for c in _wallet_box.get_children():
 		_wallet_box.remove_child(c)
 		c.queue_free()
-	_wallet_box.add_child(UIKit.wallet(coins, cr))
+	if kinds == ["coins"]:
+		_wallet_box.add_child(UIKit.amount(UIKit.ic("ic_coin", "ui_coin"), coins, UIKit.GOLD))
+	else:
+		_wallet_box.add_child(UIKit.wallet(coins, cr))
+
+# ONE CURRENCY A PAGE (the page grammar, rule 4): what the title row shows on each tab. The Hero page spends coins only.
+func _wallet_kinds(page: int) -> Array:
+	return ["coins"] if page == 0 else ["coins", "crystals"]
 
 func _write_data(data: Dictionary) -> void:
 	SaveIO.write(data)   # the safe write (save_io.gd)
@@ -1578,9 +1636,11 @@ class PilotShowcase extends Control:
 	var _drag := false
 	var _idle := 0.0           # seconds since the finger left
 	var _hint := 1.0           # "drag to turn" fades once used
+	var view_h := 200.0        # his figure box (the Heroes page sets it bigger: SETTLED-2026-12-07.md, ~290 px tall)
+	var _pop := 0.0            # the level-up swell (pop): 1 -> 0
 	func _ready() -> void:
 		view = PilotRigView.new()
-		view.height = 200.0   # big on the platform (heroes, dev172)
+		view.height = view_h   # big on the platform (heroes, dev172)
 		view.front_only = true   # facing you, chunky and big-headed (Rudy)
 		view.rig.calm = true     # the showcase bobs him itself, slower and smaller (grounded, 2026-12-02)
 		view.face_override = 0.0
@@ -1601,8 +1661,18 @@ class PilotShowcase extends Control:
 				swivel = clampf(swivel - ev.relative.x * 0.011, -1.0, 1.0)
 			_hint = 0.0
 			queue_redraw()
+	# the level-up swell: he grows a little and settles (the energy burst, _level_burst)
+	func pop(k: float) -> void:
+		_pop = maxf(_pop, k)
+		queue_redraw()
+	# off the screen (another tab, the page scrolled away) nothing of him is worked out or drawn
+	func _on_screen() -> bool:
+		return is_visible_in_tree() and get_global_rect().intersects(get_viewport_rect())
 	func _process(delta: float) -> void:
+		if not _on_screen():
+			return
 		t += delta
+		_pop = maxf(_pop - delta * 2.4, 0.0)
 		if not _drag:
 			_idle += delta
 			if _idle > (1.2 if UIKit.CLEAN else 4.0):
@@ -1689,7 +1759,8 @@ class PilotShowcase extends Control:
 		var canvas_h: float = (_k_h * PilotRig.HERO_SCALE * POSE_SHARE) / maxf(_pose_span.y - _pose_span.x, 0.05)   # every pose the same height (Rook s old frames are a smaller part rig)
 		var cw: float = canvas_h * _pose.get_width() / _pose.get_height()
 		var feet := Vector2(size.x * 0.5, (plat.feet_y() if plat else size.y - 40.0) - LIFT_PX + canvas_h * (1.0 - _pose_span.y))
-		var br: float = 1.0 if Perf.lite() else 1.0 + 0.005 * (1.0 - cos(t * TAU / BOB_S))
+		# a slow breath (1.2% about his feet: his head rises 3 px over 3.5 s; none in battery saver) and the level-up swell
+		var br: float = (1.0 if Perf.lite() else 1.0 + 0.012 * (1.0 - cos(t * TAU / BOB_S))) + 0.05 * _pop * _pop
 		var rect := Rect2(-cw * 0.5, -canvas_h, cw, canvas_h)
 		var tier: int = PilotRig.hero_tier
 		if tier >= 2:
@@ -2202,22 +2273,18 @@ var _roster_faces: Array = []   # the round portraits of the clean roster, kept 
 # Epic ...), scrolling sideways, every hero a tile: name, "Lv.N · T2" when yours, else what
 # he needs (price, or the stage first); locked ones dimmed; the hero on duty lit.
 func _paint_roster() -> void:
-	if UIKit.CLEAN and not _roster_faces.is_empty() and is_instance_valid(_roster_faces[0]) and _roster_faces.size() == Heroes.list().size():
+	if UIKit.CLEAN and not _roster_faces.is_empty() and is_instance_valid(_roster_faces[0]) and _roster_faces.size() == _roster_ids.size() and _roster_ids == _roster_shown():
 		# SMOOTH (Rudy 2026-11-26): the row is built once. A tap only asks the portraits to draw themselves
 		# again (who is on duty, who you are looking at, who is yours): no button is made again, so the row
 		# keeps its place and the face you tapped springs back under your finger.
 		var rd := _read()
 		for i in _roster_faces.size():
 			var b: Control = _roster_faces[i]
-			var fid := String(Heroes.list()[i])
+			var fid := String(_roster_ids[i])
 			b.queue_redraw()
-			# the red "he can join" dot and the Spotlight tag follow the save too (a hero unlocked on the page
-			# loses his dot; shards that complete one while the page is open light it)
-			UIKit.dot(b, not Heroes.owned(hero, fid) and Heroes.can_afford(rd, fid))
-			# (review 2026-12-05) the ascend badge follows the save too: it stayed on his face after the ASCEND on this
-			# page, and a level that brought a hero to his cap with all in hand never lit it until the page was rebuilt
-			UIKit.ascend_badge(b, (hero.owned as Array).has(fid) and Heroes.ascend_ready(rd, hero, fid), 16.0, Vector2(0, 0))
-			_tag(b, "Spotlight", "Spotlight", Spotlight.COL, Spotlight.on(rd, fid), true)
+			# the red "he can join" dot, the ascend badge, the Spotlight tag and the quest mark follow the save too (a
+			# hero unlocked on the page loses his dot; the ascend badge went after an ASCEND on this page: review 2026-12-05)
+			_face_marks(b as Button, fid, rd)
 		return
 	for c in _roster_row.get_children():
 		_roster_row.remove_child(c)
@@ -2270,64 +2337,50 @@ func _paint_roster() -> void:
 		scroll.set_content(row)
 		_roster_row.add_child(scroll)
 
-# (clean) the roster as one row of round portraits: the hero on duty ringed in cyan, the one you are
-# looking at in white, locked ones dimmed with a padlock; the grade colour as a thin ring
+# (clean) the hero grid: the hero on duty edged in cyan, the one you are looking at in white, locked ones dark
 func _paint_roster_clean() -> void:
 	var nd := _read()
 	_new_heroes = Unlocks.news(nd, "hero", Array(Heroes.read(nd).owned))
-	# TWELVE HEROES (2026-11-27): a grid of two rows of six, no scrolling. The second six sit under the
-	# first six, each under the other hero of his element, so a column is an element. A little smaller
-	# than the single row was (52 px), so both rows take about the height one row and its gap took.
-	var rk := 0.9   # the faces, against the old 58 px row
-	var framed := Heroes.frame_tex("common") != null   # Luna's rarity frames (2026-12-04): square tiles, a little bigger
+	# THE HERO GRID (SETTLED-2026-12-07.md, HEROES PAGE): four filter chips on top (element, rarity, owned, locked),
+	# bigger faces four a row in Luna's rarity frames, "Lv.N" on a hero you own, a soft pulse on the one on duty,
+	# locked faces dark with one line ("Stage 10", "Recruit", "Unlock"), a small gold quest mark on a hero whose
+	# quest ladder has a step ready (a tap on it opens his ladder). With no filter on, the faces keep Heroes.list()'s order.
+	_roster_row.add_child(_filter_row())
+	_roster_ids = _roster_shown()
+	var px := _grid_px()
 	var row := GridContainer.new()
-	row.columns = 6
-	row.add_theme_constant_override("h_separation", 8 if framed else 14)
-	row.add_theme_constant_override("v_separation", 4)
+	row.name = "HeroGrid"
+	row.columns = GRID_COLS
+	row.add_theme_constant_override("h_separation", GRID_GAP)
+	row.add_theme_constant_override("v_separation", GRID_GAP)
 	row.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	for hid in Heroes.list():
+	for hid in _roster_ids:
 		var id := String(hid)
 		var b := Button.new()
-		b.custom_minimum_size = Vector2(FRAME_PX, FRAME_PX) if framed else Vector2(58, 58) * rk
+		b.custom_minimum_size = Vector2(px, px)
 		b.tooltip_text = String(Heroes.ROSTER[id].name)
 		for st in ["normal", "hover", "pressed", "focus"]:
 			b.add_theme_stylebox_override(st, StyleBoxEmpty.new())
-		if framed:
-			b.draw.connect(func(): _draw_framed_face(b, id))
-		else:
-			b.draw.connect(func():
-				# read at draw time, so the same button shows a change (on duty, looked at, unlocked, ascended)
-				var own: bool = Heroes.owned(hero, id)
-				var duty: bool = id == _hero_id()
-				var looking: bool = id == _view_id and not duty
-				var gc: Color = Heroes.rarity_color(id)   # his RARITY frame (how rare he is to find; not his stars)
-				var face: Texture2D = _hero_portrait(id)
-				b.set_meta("face", face)   # held by the button: a picture nobody holds is freed before it is drawn
-				var c := b.size * 0.5
-				b.draw_circle(c, 28.0 * rk, Color(0.086, 0.141, 0.239))
-				if face != null:
-					var g_locked: bool = (not own) and Heroes.gift_locked(_read(), id)   # (the save read once a face, not twice: night round 6)
-					_round_face(b, face, c, 25.5 * rk, 1.0 if own else (0.9 if g_locked else 0.35), Color(0.03, 0.05, 0.1) if g_locked else Heroes.tint(id))   # the hero the first boss gives stands as a dark shape until then
-				b.draw_arc(c, 27.0 * rk, 0.0, TAU, 48, UIKit.CYAN if duty else (Color.WHITE if looking else Color(gc, 0.9 if own else 0.4)), 3.0 if duty or looking else 2.2, true)
-				var fill: float = 0.0 if own else Heroes.unlock_fill(hero, id)
-				if fill > 0.0:   # THE SHARD BAR on his ring (plan section 7): gold, filling clockwise from the top
-					b.draw_arc(c, 27.0 * rk, -PI * 0.5, -PI * 0.5 + TAU * fill, maxi(int(48.0 * fill), 4), UIKit.GOLD, 3.0, true)
-				if not own:   # a padlock
-					b.draw_arc(c + Vector2(0, -4), 6.0, PI, TAU, 12, Color.WHITE, 2.4, true)
-					b.draw_rect(Rect2(c + Vector2(-8, -3), Vector2(16, 12)), Color.WHITE))
+		b.draw.connect(func(): _draw_framed_face(b, id))
 		var tap := id
 		b.pressed.connect(func(): _tap_hero(tap))
 		UIKit.press_fx(b)
 		row.add_child(b)
 		_roster_faces.append(b)
-		UIKit.dot(b, not Heroes.owned(hero, id) and Heroes.can_afford(nd, id))   # enough shards: he can join
-		UIKit.ascend_badge(b, (hero.owned as Array).has(id) and Heroes.ascend_ready(nd, hero, id), 16.0, Vector2(0, 0))   # READY TO ASCEND: the gold up-arrow, as on the Heroes button (Home tidy 2026-12-05)
 		if _new_heroes.has(id):   # a hero who has just joined: NEW until he is tapped (Unlocks.news, "hero")
 			_pin_new(b, Vector2(-14, -2))
-		_tag(b, "Spotlight", "Spotlight", Spotlight.COL, Spotlight.on(nd, id), true)   # THE WEEKLY SPOTLIGHT (LONGEVITY-MAP.md 4c)
+		_face_marks(b, id, nd)   # the red "he can join" dot, the ascend badge, the Spotlight tag, the quest mark
+	if _roster_ids.is_empty():
+		var none := UIKit.label("No hero fits these filters", 13, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
+		none.custom_minimum_size = Vector2(0, 60)
+		none.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		_roster_row.add_child(none)
 	var mid := CenterContainer.new()
 	mid.add_child(row)
 	_roster_row.add_child(mid)
+	# the hero on duty breathes (a soft glow round his face); an ambient loop: it parks when the page is still, in
+	# battery saver and off screen (Motion.ambient)
+	UIKit.mo().ambient(row, _grid_breath, _grid_rest)
 
 # A portrait cut to a circle (Rudy 2026-11-26: the faces went outside their circles, and Rook was only
 # a close-up of his helmet). The picture is laid on a round polygon: the widest square that fits, taken
@@ -2371,12 +2424,17 @@ func _draw_framed_face(b: Button, id: String) -> void:
 	var h0: float = s * FRAME_HOLE.x
 	var h1: float = s * FRAME_HOLE.y
 	var win := Rect2(o + Vector2(h0, h0) - Vector2(2, 2), Vector2(h1 - h0, h1 - h0) + Vector2(4, 4))
+	if duty:   # THE HERO ON DUTY BREATHES: a soft glow of his element round his frame (_grid_breath; still when parked)
+		var ec := Heroes.element_color(Heroes.element_of(id))
+		var k: float = 0.5 + 0.5 * sin(_grid_t * 2.2)
+		for i in 3:
+			var g := 3.0 + i * 2.5
+			b.draw_rect(Rect2(o - Vector2(g, g), Vector2(s, s) + Vector2(g, g) * 2.0), Color(ec, (0.2 - i * 0.055) * (0.55 + 0.45 * k)), false, 2.5)
 	b.draw_rect(win, Color(0.086, 0.141, 0.239))
-	if face != null:
-		var g_locked: bool = (not own) and Heroes.gift_locked(_read(), id)
-		_square_face(b, face, win, 1.0 if own else (0.9 if g_locked else 0.35), Color(0.03, 0.05, 0.1) if g_locked else Heroes.tint(id))
+	if face != null:   # a hero you do not own: his face dark (SETTLED-2026-12-07.md), his frame keeps its rarity colour
+		_square_face(b, face, win, 1.0, Color.WHITE if own else Heroes.tint(id) * Color(0.26, 0.29, 0.36))
 	var ft: Texture2D = Heroes.frame_tex(Heroes.rarity_key(id))
-	var dim := Color.WHITE if own else Color(0.62, 0.64, 0.7)
+	var dim := Color.WHITE if own else Color(0.86, 0.87, 0.9)
 	if ft != null:
 		b.draw_texture_rect(ft, Rect2(o, Vector2(s, s)), false, dim)
 	else:   # (not painted yet: a band of dark metal with her colour on its two edges)
@@ -2390,15 +2448,31 @@ func _draw_framed_face(b: Button, id: String) -> void:
 		b.draw_rect(Rect2(o + Vector2(h0, h0), Vector2(h1 - h0, h1 - h0)), Color(gc, 0.9), false, 1.5)
 	if duty or looking:
 		b.draw_rect(Rect2(o - Vector2(1, 1), Vector2(s + 2, s + 2)), UIKit.CYAN if duty else Color.WHITE, false, 2.5)
-	var fill: float = 0.0 if own else Heroes.unlock_fill(hero, id)
-	if fill > 0.0:   # THE SHARD BAR (plan section 7): gold, along the bottom of the window
-		var bar := Rect2(o + Vector2(h0 + 2, h1 - 6), Vector2(h1 - h0 - 4, 4))
-		b.draw_rect(bar, Color(0, 0, 0, 0.7))
-		b.draw_rect(Rect2(bar.position, Vector2(bar.size.x * fill, bar.size.y)), UIKit.GOLD)
-	if not own:   # a padlock
-		var c := o + Vector2(s, s) * 0.5 + Vector2(0, -2)
+	var band := Rect2(win.position.x, win.end.y - 18.0, win.size.x, 18.0)   # the bottom of the window: his level, or his one line
+	if own:   # "Lv.20" on a hero you own
+		var lt := "Lv.%d" % Heroes.level(hero, id)
+		var tf := UIKit.title_font()
+		var tw: float = tf.get_string_size(lt, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
+		var pr := Rect2(band.get_center().x - tw * 0.5 - 6.0, band.position.y + 1.0, tw + 12.0, 16.0)
+		b.draw_style_box(UIKit.pill(Color(0.02, 0.035, 0.07, 0.86), 8, Vector2.ZERO), pr)
+		b.draw_string(tf, Vector2(pr.position.x + 6.0, pr.position.y + 12.5), lt, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, UIKit.TEXT)
+		return
+	# A LOCKED FACE: a padlock in the middle, the shard bar, one line under it ("Stage 10", "Recruit", "Unlock")
+	var c := win.get_center() + Vector2(0, -7)
+	var pl: Texture2D = UIKit.ic("ui_padlock")
+	if pl != null:
+		b.draw_texture_rect(pl, Rect2(c - Vector2(11, 11), Vector2(22, 22)), false, Color(1, 1, 1, 0.9))
+	else:
 		b.draw_arc(c + Vector2(0, -4), 6.0, PI, TAU, 12, Color.WHITE, 2.4, true)
 		b.draw_rect(Rect2(c + Vector2(-8, -3), Vector2(16, 12)), Color.WHITE)
+	var fill: float = Heroes.unlock_fill(hero, id)
+	if fill > 0.0:   # THE SHARD BAR (plan section 7): gold, along the bottom of the window
+		var bar := Rect2(band.position + Vector2(3, -5), Vector2(band.size.x - 6.0, 3))
+		b.draw_rect(bar, Color(0, 0, 0, 0.7))
+		b.draw_rect(Rect2(bar.position, Vector2(bar.size.x * fill, bar.size.y)), UIKit.GOLD)
+	b.draw_rect(band, Color(0.01, 0.02, 0.05, 0.72))
+	var line := _locked_line(id)
+	b.draw_string(get_theme_default_font(), Vector2(band.position.x, band.position.y + 13.0), line, HORIZONTAL_ALIGNMENT_CENTER, band.size.x, 11, UIKit.GOLD if line == "Unlock" else UIKit.TEXT)
 
 # the same head-and-shoulders square as _round_face, laid in a square
 func _square_face(ci: CanvasItem, tex: Texture2D, r: Rect2, alpha: float, tint: Color = Color.WHITE) -> void:
@@ -2573,20 +2647,22 @@ func _paint_hero() -> void:
 		UIKit.dot(_talent_btn, Talents.affordable(_read()))   # a node is ready to buy (dev197)
 	_paint_wallet()
 	# the platform's buildings light up with the duty hero's tier, in his element colour
-	if _plat:
-		var dt := Heroes.tier(hero, _hero_id())
+	if _plat:   # (the hero IN VIEW: a locked hero's platform is his element's colour, never the hero on duty's)
+		var dt := Heroes.tier(hero, id) if own else 1
 		_plat.glow = clampf((dt - 1) / 4.0, 0.0, 1.0)   # brighter with every star (Gates)
-		_plat.glow_col = Heroes.element_color(Heroes.element_of(_hero_id()))
+		_plat.glow_col = Heroes.element_color(Heroes.element_of(id))
 
-# the clean panel (mock-up "Round 2 · Clean"): the name alone, a tag row (element icon, the stars
-# he earned, his grade), ATK and HP chips, the level bar to his cap, and LEVEL UP with its cost
+# THE CLEAN PAGE (SETTLED-2026-12-07.md, HEROES PAGE). On the stage: his name, the element chip and his stars just
+# above him. The card: "Lv.N" and the bar with its milestone ticks, ATTACK / HEALTH / DEFENCE, one "Next:" line, one
+# gold LEVEL UP with its price; his rarity is the card's border colour. A hero you do not own: one line, his shard
+# count, Recruit / Unlock, and no side rail (nothing on the page talks about the hero on duty instead).
 func _paint_hero_clean(id: String, own: bool) -> void:
 	var h: Dictionary = Heroes.ROSTER[id]
 	var el: String = h.element
-	UIKit.surface(_hero_panel, Color(Gates.step_color(Heroes.tier(hero, id)), 0.7 if Heroes.tier(hero, id) > 1 else 0.0))   # his card glows faintly in his rarity (rule 7)
+	_card_rarity(id)
 	_hero_name.text = String(h.name)
 	_hero_name.add_theme_color_override("font_color", UIKit.TEXT)
-	for box in [_hero_tags, _hero_chips, _hero_bar]:
+	for box in [_hero_tags, _hero_bar, _lv_row, _needs_row]:
 		for c in box.get_children():
 			box.remove_child(c)   # out at once, so the old and the new chips never share the row for a frame
 			c.queue_free()
@@ -2596,8 +2672,12 @@ func _paint_hero_clean(id: String, own: bool) -> void:
 	if _looks_btn != null and is_instance_valid(_looks_btn):
 		_looks_btn.visible = own   # (his looks: only a hero you have)
 		_looks_new_chip()
-		_place_looks.call_deferred()
 		_looks_btn.queue_redraw()
+	_place_rail()   # (a hero you do not own: no rail)
+	if _kit_btn != null and is_instance_valid(_kit_btn):   # his Hero Chips live in the Loadout: its dot when a chip could go in an open slot
+		UIKit.dot(_kit_btn, own and HeroChips.can_fill(_read(), id))
+	if _aura != null and is_instance_valid(_aura):
+		_aura.set_hero(el, own)
 	_cards_new_chip()   # a card opened in his book (NEW until tapped)
 	call_deferred("_hold_hero_panel")
 	# his element, by name, as a button: the Elements explainer (2026-12-02, Rudy: "There was no introduction to
@@ -2632,115 +2712,84 @@ func _paint_hero_clean(id: String, own: bool) -> void:
 	UIKit.tap_tall(ei, 44.0, 30.0)   # his element chip: a 44 px finger area, drawn 30 as before (size check 2026-12-03)
 	UIKit.press_fx(ei)
 	_hero_tags.add_child(ei)
-	# his stars (gold, then red; a locked hero shows the star he arrives at) and his rarity, apart
-	# (HERO-PROGRESSION-PLAN.md section 3): "Rare hero" in the rarity colour
+	# his stars (gold, then red; a locked hero shows the star he arrives at) beside the chip; his rarity is the card's
+	# border colour now (no "Rare hero" chip), the quest ladder lives in Quests > Career (a gold mark on his face)
 	var hs := Heroes.tier(hero, id)
-	_hero_tags.add_child(UIKit.chip(Gates.step_name(hs), Gates.step_color(hs)))
-	_hero_tags.add_child(UIKit.chip("%s hero" % Heroes.rarity_name(id), Heroes.rarity_color(id)))
-	if h.has("role"):   # the second six: what he is for, in one word
-		_hero_tags.add_child(UIKit.chip(String(h.role), Heroes.hero_color(id)))
+	var stl := UIKit.label(Gates.step_name(hs), 18, Gates.step_color(hs))
+	stl.name = "HeroStars"
+	stl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hero_tags.add_child(stl)
 	if Heroes.art_pending(id):   # a picture of his is borrowed until Luna paints him: say so
 		_hero_tags.add_child(UIKit.chip("ART COMING", UIKit.SOFT))
-	if own:   # HERO QUESTS (hero_quests.gd): how far up his ladder; a tap opens Quests on it
-		var qd := _read()
-		var qc := UIKit.chip("Quests %d/%d" % [HeroQuests.step(qd, id), HeroQuests.STEPS.size()], UIKit.GOLD if HeroQuests.claimable(qd, id) else UIKit.CYAN)
-		# the chip keeps its small look in the row, but its tap area is 44 px tall (the touch rule): the
-		# button reaches 12 px above and below the chip and 8 px either side (a parent does not clip it)
-		var qh := Control.new()
-		qh.name = "HeroQuestsChip"
-		qh.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var qs := qc.get_combined_minimum_size()
-		qh.custom_minimum_size = qs
-		qh.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		qc.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		qc.set_anchors_preset(Control.PRESET_FULL_RECT)
-		qh.add_child(qc)
-		var qb := TapButton.new()
-		qb.name = "HeroQuestsTap"
-		qb.flat = true
-		qb.focus_mode = Control.FOCUS_NONE
-		qb.set_anchors_preset(Control.PRESET_FULL_RECT)
-		var pad_y := maxf((44.0 - qs.y) * 0.5, 0.0)
-		qb.offset_left = -8.0
-		qb.offset_right = 8.0
-		qb.offset_top = -pad_y
-		qb.offset_bottom = pad_y
-		qb.pressed.connect(func():
-			get_tree().root.set_meta("quests_hero", id)
-			UIKit.to_tab(self, "NavQuests"))
-		qh.add_child(qb)
-		_hero_tags.add_child(qh)   # (gold = a step ready; no dot: on a chip this small it sat on the numbers)
 	for tc in _hero_tags.get_children():   # (the row is 44 tall for the element chip's finger area: the chips keep their own height)
 		if tc is Control:
 			(tc as Control).size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_hero_line.visible = not own   # a locked hero: his passive and price stay as text
+			(tc as Control).mouse_filter = Control.MOUSE_FILTER_STOP if tc is BaseButton else Control.MOUSE_FILTER_IGNORE
+	_hero_line.visible = not own   # a locked hero: one line, then his shard count
 	_evolve_btn.visible = false   # ASCEND lives in the LEVEL UP sheet
 	_hero_chips.visible = own
-	_hero_bar.visible = own
+	_lv_row.visible = own
+	_next_l.visible = own
+	_needs_row.visible = false
+	_hero_bar.visible = false
 	if not own:
+		# ONE LINE: the first boss brings Sparks; anyone else, who he is in a few words
+		_hero_line.text = ("Beat the first boss (stage %d): he joins you free" % Heroes.gate(id)) if Heroes.gift_locked(_read(), id) else String(h.get("blurb", ""))
+		_unlock_btn.visible = Heroes.can_afford(_read(), id)   # (one button: Recruit while his shards are short, Unlock once they are in)
 		_shard_bar(id)
 		return
 	var data := _read()
 	var lv := Heroes.level(hero, id)
 	var t := Heroes.tier(hero, id)
-	var gm: float = 1.0 + Heroes.edge(id, Heroes.tier(hero, id))   # his rarity edge
-	var atk := roundi(((gm * (1.0 + float(Heroes.PER_LEVEL.atk) * (lv - 1)) * Gates.power_mult(t)) - 1.0) * 100.0)
-	var ss := _stat_strs(_hero_preview(id, 0, 0))   # the same numbers the LEVEL UP sheet shows
-	for chip in [[UIKit.ic("st_atk"), "ATK " + String(ss[0])], [UIKit.ic("st_hp"), "HP " + String(ss[1])]]:
-		if chip.is_empty():
-			continue
-		var p := PanelContainer.new()
-		p.add_theme_stylebox_override("panel", UIKit.pill(UIKit.CARD_HI, 17, Vector2(12, 4)))
-		p.add_child(UIKit.iconed(chip[0], chip[1], 16, UIKit.TEXT, 22.0))
-		_hero_chips.add_child(p)
-	_hero_chips.add_child(_hero_chip_pill(id))   # HERO CHIPS: his slots, beside the numbers they change
 	var cap := Heroes.level_cap(hero, id)
-	_hero_bar.add_child(UIKit.title("Lv.%d" % lv, 14, UIKit.TEXT))
-	var bar := ProgressBar.new()
-	bar.max_value = maxi(cap, 1)
-	bar.value = mini(lv, maxi(cap, 1))
-	bar.show_percentage = false
-	bar.custom_minimum_size = Vector2(0, 6)
+	# "Lv.N", the bar with its milestone ticks, the cap
+	_lv_row.add_child(UIKit.title("Lv.%d" % lv, 20, UIKit.TEXT))
+	var bar := MilestoneBar.new()
+	bar.name = "LevelBar"
+	bar.custom_minimum_size = Vector2(0, 22)
 	bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	bar.add_theme_stylebox_override("background", UIKit.pill(Color(0.1, 0.153, 0.25), 3, Vector2.ZERO))
-	bar.add_theme_stylebox_override("fill", UIKit.pill(UIKit.CYAN, 3, Vector2.ZERO))
-	_hero_bar.add_child(bar)
+	bar.cap = maxi(cap, 1)
+	bar.lv = lv
+	bar.every = Heroes.MILESTONE_EVERY
+	_lv_row.add_child(bar)
 	# the bar glides: from where it stood for this hero (a level-up answers), or from 0 on arrival (motion pass)
 	var was: float = float(_lv_was.get(id, 0.0))
 	_lv_was[id] = float(lv)
-	UIKit.glide_bar(bar, was)
+	bar.glide(was, float(mini(lv, maxi(cap, 1))))
 	# (the right number is where the bar ends: never below his level. An old save brought over before stars can hold a
 	# level above his star's cap; "Lv.16 [full] 10" read as a bug: overnight UI review 2026-12-05)
-	_hero_bar.add_child(UIKit.title(str(maxi(cap, lv)), 14, UIKit.SOFT))
-	# LEVEL UP with the cost beside the coin, or what is in the way
-	# one gold button: it opens the LEVEL UP sheet (stats now -> next, the cost, hold to repeat); at
-	# his level cap it reads ASCEND, with a red dot when everything for the next rarity is in hand
+	_lv_row.add_child(UIKit.title(str(maxi(cap, lv)), 14, UIKit.SOFT))
+	# ATTACK, HEALTH, DEFENCE: the numbers the LEVEL UP sheet shows; after a level-up on the page they count up
+	_paint_tiles(id, _count_next)
+	var maxed := lv >= Heroes.MAX_LEVEL and t >= Gates.MAX_STAR
+	_next_l.text = _next_text(id)
+	_next_l.add_theme_color_override("font_color", UIKit.GOLD if lv >= cap and not maxed else GOOD)
+	# the hero parts this level asks for (from Lv.5): small have / need chips, told apart from the coins in the button
+	if lv < cap:
+		var pn := Heroes.level_parts(lv)
+		var have := Parts.read(data)
+		for k in pn:
+			var kk := String(k)
+			_needs_row.add_child(_need_chip(Materials.icon(kk), "%d/%d" % [int(have.get(kk, 0)), int(pn[k])], int(have.get(kk, 0)) >= int(pn[k]) or DevTools.on))
+			Sources.tap(_needs_row.get_child(_needs_row.get_child_count() - 1), kk)   # a tap: where to find it (sources.gd)
+		_needs_row.visible = not pn.is_empty()
+	# ONE GOLD LEVEL UP with the coin price: a press levels him at once, a hold keeps going (_page_lvl_down); at his
+	# level cap it reads ASCEND (the LEVEL UP sheet), with a red dot when everything for the next rarity is in hand
 	var can_ascend: bool = lv >= cap and Heroes.why_not_evolve(hero, id, data) == ""
 	_level_btn.icon = null
 	_level_btn.disabled = false
-	var maxed := lv >= Heroes.MAX_LEVEL and t >= Gates.MAX_STAR
 	_level_btn.text = "MAX" if maxed else ("ASCEND" if lv >= cap else "")
 	if _level_box != null:   # below his cap: LEVEL UP with its price, the same price the sheet asks
 		_level_box.visible = not maxed and lv < cap
 		_level_cost.text = UIKit.num(0 if DevTools.on else Heroes.level_price(hero, id))
 		_level_box.modulate.a = 0.85 if not Heroes.can_level(data, hero, id) else 1.0   # short of coins or hero parts: a touch paler, as on the sheet
+		_level_cost.add_theme_color_override("font_color", UIKit.GOLD_INK if DevTools.on or int(data.get("coins", 0)) >= Heroes.level_price(hero, id) else Color(0.55, 0.08, 0.04))   # short of coins: the number turns red
 	_tag(_level_btn, "CatchUp", "Catch-up", TAG_CATCHUP, _level_box != null and _level_box.visible and Heroes.owned(hero, id) and Heroes.catch_up(hero, id))   # his levels at the catch-up price (LONGEVITY-MAP.md 4b)
 	if _level_btn.text == "" and (_level_box == null or not _level_box.visible):
 		_level_btn.text = "LEVEL UP"
 	UIKit.dot(_level_btn, can_ascend)
-	# the shard line: only the next star's shards (the rest is in Stats / the Evolve button)
-	var need := Heroes.next_tier_cost(hero, id)
-	_stars_l.text = ("%d / %d shards to the next star" % [Heroes.shards(hero, id), need]) if t < Gates.MAX_STAR else "Max stars"
-	# SPARE SHARDS at red 5 turn into Star Dust by themselves (Beacons.settle_spare, 2026-12-05): the line says so once
-	if t >= Gates.MAX_STAR:
-		_stars_l.text += "  ·  extra shards become %s" % Beacons.DUST_NAME
 	_spare_btn.visible = false   # (the old turn-in button: spare shards are no longer turned in by hand)
-	# the next milestone, small, under the bar
-	var next_lv := ((lv / Heroes.MILESTONE_EVERY) + 1) * Heroes.MILESTONE_EVERY
-	var ms := Heroes.milestone_at(next_lv, id)
-	if not ms.is_empty():
-		_stars_l.text += "   ·   Lv.%d: %s" % [next_lv, ms.text]
 
 # THE SHARD BAR (HERO-PROGRESSION-PLAN.md section 7, build step 4): a hero you do not own, in the level bar's place:
 # his shard picture, a bar in gold, "32 / 75". Not for the hero the first boss gives (his line says so).
@@ -2778,67 +2827,554 @@ func _hold_hero_panel() -> void:
 	if is_instance_valid(_hero_panel):
 		_hero_panel.custom_minimum_size.y = maxf(_hero_panel.custom_minimum_size.y, _hero_panel.size.y)
 
-# a square side button on the hero page (Talents, Stats, Loadout): a dark rounded square with a
-# drawn icon (the loadout's number) and its name under it
+# A RAIL BUTTON on the hero page (SETTLED-2026-12-07.md: one style for all six): a 56 px lit square with a picture,
+# its name under it, the same size on both rails
 func _side_square(text: String, kind: String) -> Button:
 	var b := Button.new()
-	b.custom_minimum_size = Vector2(56, 74)
-	b.size = Vector2(56, 74)
+	b.custom_minimum_size = Vector2(RAIL_W, RAIL_H)
+	b.size = Vector2(RAIL_W, RAIL_H)
 	for st in ["normal", "hover", "pressed", "focus", "disabled"]:
 		b.add_theme_stylebox_override(st, StyleBoxEmpty.new())
-	UIKit.surface(b)   # the square it draws is lit like every card (rule 7)
 	b.draw.connect(func():
-		var r := Rect2(0, 0, 56, 56)
-		b.draw_style_box(UIKit.pill(Color(UIKit.CARD, 0.92), 18, Vector2.ZERO), r)
+		var r := _rail_box(b, text)
 		var c := r.get_center()
-		match kind:
-			"talents":
-				var pts := PackedVector2Array()
-				for i in 10:
-					var a := -PI / 2.0 + i * PI / 5.0
-					pts.append(c + Vector2(cos(a), sin(a)) * (14.0 if i % 2 == 0 else 6.0))
-				b.draw_colored_polygon(pts, UIKit.GOLD)
-			"stats":
-				for i in 4:
-					var hgt: float = [10.0, 18.0, 13.0, 22.0][i]
-					var x: float = c.x - 13.0 + i * 8.7
-					b.draw_line(Vector2(x, c.y + 11.0), Vector2(x, c.y + 11.0 - hgt), UIKit.CYAN, 4.0, true)
-			"wing":
-				var wid := Heroes.wing(hero)
-				if wid != "":
-					b.draw_texture_rect(_hero_portrait(wid), Rect2(c - Vector2(22, 22), Vector2(44, 44)), false)
-					b.draw_arc(c, 25.0, 0.0, TAU, 32, Heroes.element_color(Heroes.element_of(wid)), 2.0, true)
-				else:
-					b.draw_line(c + Vector2(-9, 0), c + Vector2(9, 0), UIKit.SOFT, 3.0, true)
-					b.draw_line(c + Vector2(0, -9), c + Vector2(0, 9), UIKit.SOFT, 3.0, true)
-			"ability":
-				b.draw_texture_rect(UIKit.element_icon(Heroes.element_of(_view_id)), Rect2(c - Vector2(15, 18), Vector2(30, 30)), false)
-				var ups := Heroes.ability_ups(hero, _view_id)
-				if ups == 0 and Heroes.owned(hero, _view_id) and Heroes.why_not_ability_up(hero, _view_id) != "":
-					# nothing bought and not payable yet: his shards against the first price, in place of three empty pips
-					b.draw_string(get_theme_default_font(), Vector2(0, c.y + 24.0), "%d/%d" % [Heroes.shards(hero, _view_id), Heroes.ability_up_cost(hero, _view_id)], HORIZONTAL_ALIGNMENT_CENTER, 56.0, 12, UIKit.TEXT)
-				else:
-					for i in 3:   # a pip per upgrade bought
-						b.draw_circle(Vector2(c.x - 9.0 + i * 9.0, c.y + 19.0), 2.6, UIKit.GOLD if i < ups else Color(1, 1, 1, 0.18))
-			"cards":   # two cards fanned: orange behind, gold-pink in front
-				for k in 2:
-					b.draw_set_transform(c + Vector2(-5.0 + k * 9.0, 1.0 - k * 1.0), -0.22 + k * 0.36, Vector2.ONE)
-					var cr := Rect2(-9, -13, 18, 26)
-					b.draw_style_box(UIKit.box((Cards.TYPE_COLOR.off if k == 0 else Cards.COLOR.fusion).darkened(0.25), Color(1, 1, 1, 0.85), 4.0, 1), cr)
-				b.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-			"looks":   # three swatches of his looks, fanned
-				var sw: Array = _looks_swatches(_view_id)
-				for i in 3:
-					var sc: Color = sw[i % sw.size()]
-					b.draw_circle(c + Vector2(-10.0 + i * 10.0, 2.0 - absf(i - 1.0) * -3.0), 9.0, Color(0.03, 0.05, 0.09))
-					b.draw_circle(c + Vector2(-10.0 + i * 10.0, 2.0 - absf(i - 1.0) * -3.0), 7.5, sc)
-			"loadout":
-				var act_kit := Loadouts.active(_read())
-				var n := str(act_kit + 1) if act_kit >= 0 else "-"   # no kit in use yet: a dash, not "0"
-				b.draw_string(UIKit.title_font(), Vector2(0, c.y + 9.0), n, HORIZONTAL_ALIGNMENT_CENTER, 56.0, 26, UIKit.CYAN)
-		b.draw_string(get_theme_default_font(), Vector2(0, 70.0), text, HORIZONTAL_ALIGNMENT_CENTER, 56.0, 11, UIKit.SOFT))
+		var art := _rail_art(kind)   # Luna's rail icon when she has painted it (icons/rail_<kind>.png), else the code shape
+		if art != null and kind != "ability" and kind != "wing":
+			b.draw_texture_rect(art, Rect2(c - Vector2(20, 20), Vector2(40, 40)), false)
+		else:
+			match kind:
+				"talents":
+					var pts := PackedVector2Array()
+					for i in 10:
+						var a := -PI / 2.0 + i * PI / 5.0
+						pts.append(c + Vector2(cos(a), sin(a)) * (15.0 if i % 2 == 0 else 6.5))
+					b.draw_colored_polygon(pts, UIKit.GOLD)
+				"stats":
+					for i in 4:
+						var hgt: float = [10.0, 18.0, 13.0, 22.0][i]
+						var x: float = c.x - 13.0 + i * 8.7
+						b.draw_line(Vector2(x, c.y + 11.0), Vector2(x, c.y + 11.0 - hgt), UIKit.CYAN, 4.0, true)
+				"wing":
+					var wid := Heroes.wing(hero)
+					if wid != "":
+						b.draw_texture_rect(_hero_portrait(wid), Rect2(c - Vector2(20, 20), Vector2(40, 40)), false)
+						b.draw_arc(c, 23.0, 0.0, TAU, 32, Heroes.element_color(Heroes.element_of(wid)), 2.0, true)
+					else:
+						b.draw_line(c + Vector2(-9, 0), c + Vector2(9, 0), UIKit.SOFT, 3.0, true)
+						b.draw_line(c + Vector2(0, -9), c + Vector2(0, 9), UIKit.SOFT, 3.0, true)
+				"ability":   # his element's picture (no count on the rail: the sheet says what an upgrade costs)
+					b.draw_texture_rect(UIKit.element_icon(Heroes.element_of(_view_id)), Rect2(c - Vector2(17, 17), Vector2(34, 34)), false)
+				"cards":   # two cards fanned: orange behind, gold-pink in front
+					for k in 2:
+						b.draw_set_transform(c + Vector2(-5.0 + k * 9.0, 1.0 - k * 1.0), -0.22 + k * 0.36, Vector2.ONE)
+						var cr := Rect2(-9, -13, 18, 26)
+						b.draw_style_box(UIKit.box((Cards.TYPE_COLOR.off if k == 0 else Cards.COLOR.fusion).darkened(0.25), Color(1, 1, 1, 0.85), 4.0, 1), cr)
+					b.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+				"loadout":   # his Hero Chips: a shield in the colour of his first chip, the kit number in it once kits are open
+					var d := _read()
+					var row: Array = HeroChips.fitted(d, _view_id)
+					var first := ""
+					for cid in row:
+						if String(cid) != "":
+							first = String(cid)
+							break
+					var pts := HeroChips.shield(c + Vector2(0, -1), 16.0)
+					var ring := PackedVector2Array(pts)
+					ring.append(pts[0])
+					var sc: Color = HeroChips.color(first) if first != "" else UIKit.CYAN
+					b.draw_colored_polygon(pts, Color(sc, 0.35))
+					b.draw_polyline(ring, sc.lerp(Color.WHITE, 0.3), 2.0, true)
+					if Unlocks.open(d, "loadouts"):
+						var act_kit := Loadouts.active(d)
+						b.draw_string(UIKit.title_font(), Vector2(r.position.x, c.y + 6.0), str(act_kit + 1) if act_kit >= 0 else "-", HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 16, UIKit.TEXT)
+		if kind == "loadout":   # "2/5" while one of his open chip slots is empty
+			var d2 := _read()
+			var n := HeroChips.slots(d2, _view_id)
+			var got := 0
+			for cid in HeroChips.fitted(d2, _view_id):
+				if String(cid) != "":
+					got += 1
+			if Heroes.owned(hero, _view_id) and got < n:
+				var tx := "%d/%d" % [got, n]
+				var tf := UIKit.title_font()
+				var tw: float = tf.get_string_size(tx, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
+				var pr := Rect2(r.end.x - tw - 9.0, r.position.y - 4.0, tw + 10.0, 15.0)
+				b.draw_style_box(UIKit.pill(UIKit.CYAN, 7, Vector2.ZERO), pr)
+				b.draw_string(tf, Vector2(pr.position.x + 5.0, pr.position.y + 11.5), tx, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, UIKit.INK))
 	UIKit.press_fx(b)
 	return b
+
+# ================================================================ THE HERO PAGE, 7 DEC (SETTLED-2026-12-07.md)
+const STAGE_SHARE := 0.45     # the stage's share of the screen's height
+const STAND_W := 340.0        # Luna's platform, drawn wider for the bigger hero
+const HERO_VIEW_H := 252.0    # the showcase figure box: his pose stands about 290 px tall (POSE_SHARE etc.)
+const HERO_FIG_H := 290.0
+const RAIL_W := 64.0          # one rail button: a 56 px square and its name under it
+const RAIL_H := 76.0
+const RAIL_SQ := 56.0
+const RAIL_TOP := 84.0        # the first rail button, under his name
+const RAIL_STEP := 90.0
+const HANGER_PX := 44.0
+const GRID_COLS := 4
+const GRID_GAP := 12
+var _stage: Control = null
+var _aura = null                 # HeroAura: his element's idle effect and the level-up burst
+var _stats_sq: Button = null
+var _rail_caps: Array = []
+var _name_box: VBoxContainer = null
+var _lv_row: HBoxContainer = null
+var _next_l: Label = null
+var _needs_row: HBoxContainer = null
+var _plv_token := 0              # the page's LEVEL UP hold (as the sheet's _lvl_token)
+var _plv_did := false
+var _count_next := false         # the next paint counts the stat tiles up (a level-up on the page)
+var _burst_ms := 0               # the last energy burst (a hold bursts every ~0.4 s, not every level)
+var _wallet_page := 0
+var _roster_ids: Array = []      # the heroes the grid shows, in order (the filters)
+var _flt := {"el": "", "rar": 0, "own": false, "lock": false}
+var _grid_t := 0.0
+static var _rail_tex := {}
+
+# the stage's height: about 45% of the screen (a tall phone gets a little more, never less than 380)
+func _stage_h() -> float:
+	var vh: float = get_viewport_rect().size.y if is_inside_tree() else 960.0
+	return clampf(roundf(vh * STAGE_SHARE), 380.0, 520.0)
+
+# Luna's rail icon (icons/rail_<kind>.png, 128 x 128 on black keyed away) once it exists; null = the code shape
+func _rail_art(kind: String) -> Texture2D:
+	if not _rail_tex.has(kind):
+		var p := "res://icons/rail_%s.png" % kind
+		_rail_tex[kind] = load(p) if ResourceLoader.exists(p) else null
+	return _rail_tex[kind]
+
+# the rail button's square (the same lit card for all six) and its name under it; returns the square
+func _rail_box(b: Control, text: String) -> Rect2:
+	var r := Rect2((b.size.x - RAIL_SQ) * 0.5, 0.0, RAIL_SQ, RAIL_SQ)
+	var sb := UIKit.box(Color(0.045, 0.075, 0.14, 0.94), Color(1, 1, 1, 0.12), 16, 1)
+	UIKit.flat(sb)
+	sb.shadow_color = Color(0, 0, 0, 0.3)
+	sb.shadow_size = 5
+	sb.shadow_offset = Vector2(0, 2)
+	b.draw_style_box(sb, r)
+	b.draw_line(Vector2(r.position.x + 12.0, 1.5), Vector2(r.end.x - 12.0, 1.5), Color(1, 1, 1, 0.16), 1.0, true)   # a lit top edge (no flat surfaces)
+	b.draw_string(get_theme_default_font(), Vector2(0, RAIL_H - 4.0), text, HORIZONTAL_ALIGNMENT_CENTER, b.size.x, 11, UIKit.SOFT)
+	return r
+
+# LOOKS: a small hanger in the stage's top corner (cosmetic: it belongs to neither group)
+func _hanger_btn() -> Button:
+	var b := Button.new()
+	b.custom_minimum_size = Vector2(HANGER_PX, HANGER_PX)
+	b.size = Vector2(HANGER_PX, HANGER_PX)
+	b.focus_mode = Control.FOCUS_NONE
+	for st in ["normal", "hover", "pressed", "focus", "disabled"]:
+		b.add_theme_stylebox_override(st, StyleBoxEmpty.new())
+	b.draw.connect(func():
+		var c := b.size * 0.5
+		b.draw_circle(c, 18.0, Color(0.045, 0.075, 0.14, 0.94))
+		b.draw_arc(c, 18.0, 0.0, TAU, 40, Color(1, 1, 1, 0.14), 1.0, true)
+		var art := _rail_art("looks")
+		if art != null:
+			b.draw_texture_rect(art, Rect2(c - Vector2(13, 13), Vector2(26, 26)), false)
+			return
+		# a coat hanger: the hook, the shoulders, the bar (his look's colour on the bar)
+		var sw: Array = _looks_swatches(_view_id) if Heroes.ROSTER.has(_view_id) else [UIKit.CYAN]
+		var hc := Color(0.9, 0.94, 1.0)
+		b.draw_arc(c + Vector2(0, -7), 3.5, PI * 1.05, PI * 2.6, 12, hc, 1.8, true)
+		b.draw_line(c + Vector2(0, -3.5), c + Vector2(-11, 5), hc, 1.8, true)
+		b.draw_line(c + Vector2(0, -3.5), c + Vector2(11, 5), hc, 1.8, true)
+		b.draw_line(c + Vector2(-11, 5), c + Vector2(11, 5), sw[0] as Color, 2.6, true))
+	UIKit.press_fx(b)
+	return b
+
+# where the rail buttons stand: left COMBAT (Weapon, Loadout, Ability, then the Wingmate if he is on), right
+# PROGRESSION (Talents, Stats, Cards), the same step down each side; the Looks hanger in the top-right corner.
+# A hero you do not own shows none of them.
+func _place_rail() -> void:
+	if _stage == null or not is_instance_valid(_stage):
+		return
+	var own := Heroes.ROSTER.has(_view_id) and Heroes.owned(hero, _view_id)
+	var w: float = _stage.size.x
+	var sv := _read()
+	var left: Array = [[_slot_tiles.get("Weapon", null), true], [_kit_btn, true], [_abl_btn, Unlocks.open(sv, "ability")],
+		[_wing_btn, not Heroes.wing_choices(hero).is_empty()]]
+	var right: Array = [[_talent_btn, true], [_stats_sq, true], [_cards_btn, true]]
+	for side in 2:
+		var list: Array = left if side == 0 else right
+		var i := 0
+		for e in list:
+			var b: Control = e[0]
+			if b == null or not is_instance_valid(b):
+				continue
+			b.visible = own and bool(e[1])
+			if b.visible:
+				b.position = Vector2(0.0 if side == 0 else w - RAIL_W, RAIL_TOP + i * RAIL_STEP)
+				i += 1
+	for k in _rail_caps.size():
+		var cap: Control = _rail_caps[k]
+		if is_instance_valid(cap):
+			cap.visible = own
+			var cw: float = maxf((cap as Control).get_combined_minimum_size().x, RAIL_W)   # (the word may be wider than the rail: kept inside the stage, the pager clips at its edge)
+			cap.size.x = cw
+			cap.position = Vector2(maxf(RAIL_W * 0.5 - cw * 0.5, 0.0) if k == 0 else minf(w - RAIL_W * 0.5 - cw * 0.5, w - cw), RAIL_TOP - 18.0)
+	if _looks_btn != null and is_instance_valid(_looks_btn):
+		_looks_btn.visible = own
+		_looks_btn.position = Vector2(w - HANGER_PX, 0.0)
+
+# the info card's border is his RARITY's colour (no rarity chip), a faint glow of it on the card
+func _card_rarity(id: String) -> void:
+	var rc := Heroes.rarity_color(id)
+	var sb := UIKit.glass(20.0)
+	sb.border_color = Color(rc, 0.85)
+	sb.set_border_width_all(2)
+	_hero_panel.add_theme_stylebox_override("panel", sb)
+	UIKit.surface(_hero_panel, Color(rc, 0.55))
+
+# one stat tile (ATTACK / HEALTH / DEFENCE): its picture and big number, the word under it; a tap opens Stats
+const TILE_NAMES := ["ATTACK", "HEALTH", "DEFENCE"]
+const TILE_ICONS := ["st_atk", "st_hp", "st_def"]
+func _stat_tile(i: int) -> Button:
+	var b := Button.new()
+	b.name = "StatTile%d" % i
+	b.focus_mode = Control.FOCUS_NONE
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.custom_minimum_size = Vector2(0, 60)
+	for st in ["normal", "hover", "pressed", "focus", "disabled"]:
+		b.add_theme_stylebox_override(st, StyleBoxEmpty.new())
+	b.draw.connect(func():
+		var sb := UIKit.box(Color(UIKit.CARD_HI, 0.72), Color(1, 1, 1, 0.07), 14, 1)
+		UIKit.flat(sb)
+		b.draw_style_box(sb, Rect2(Vector2.ZERO, b.size))
+		b.draw_line(Vector2(12, 1.0), Vector2(b.size.x - 12, 1.0), Color(1, 1, 1, 0.1), 1.0, true))
+	var v := VBoxContainer.new()
+	v.set_anchors_preset(Control.PRESET_FULL_RECT)
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.add_theme_constant_override("separation", 0)
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var top := UIKit.iconed(UIKit.ic(TILE_ICONS[i], "st_atk"), "", 20, UIKit.TEXT, 22.0)
+	top.alignment = BoxContainer.ALIGNMENT_CENTER
+	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var val: Label = top.get_child(top.get_child_count() - 1)
+	val.add_theme_font_override("font", UIKit.title_font())
+	val.add_theme_font_size_override("font_size", 20)
+	v.add_child(top)
+	v.add_child(UIKit.label(TILE_NAMES[i], 10, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
+	for c in v.get_children() + top.get_children():
+		(c as Control).mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(v)
+	b.set_meta("val", val)
+	b.pressed.connect(_show_stats)
+	UIKit.press_fx(b)
+	return b
+
+# the three tiles' numbers: Attack in whole %, Health, Defence in tenths of a % (as _stat_strs shows them); after a
+# level-up on the page they count up and the changed tile pulses
+func _paint_tiles(id: String, count: bool) -> void:
+	var st := _hero_preview(id, 0, 0)
+	var nums: Array = [roundi((float(st.damage) - 1.0) * 100.0), roundi(float(st.hp)), roundi(float(st.def) * 1000.0)]
+	for i in mini(3, _hero_chips.get_child_count()):
+		var b := _hero_chips.get_child(i) as Button
+		var l: Label = b.get_meta("val")
+		var was := int(b.get_meta("n", -1))
+		var same := String(b.get_meta("who", "")) == id
+		b.set_meta("n", int(nums[i]))
+		b.set_meta("who", id)
+		var k := i
+		var paint := func(n: int) -> void:
+			l.text = ("+%d%%" % n) if k == 0 else (str(n) if k == 1 else "%.1f%%" % (n / 10.0))
+		if count and same and was >= 0 and was != int(nums[i]):
+			UIKit.count_up(l, was, int(nums[i]), paint)
+			UIKit.pulse(b, 1.05)
+		else:
+			paint.call(int(nums[i]))
+
+# THE ONE "Next:" LINE: what the next level really gives ("+6% Attack · +20 Health at Lv.21"), the perk when the
+# next level is a milestone, the next star at the cap
+func _next_text(id: String) -> String:
+	var lv := Heroes.level(hero, id)
+	var t := Heroes.tier(hero, id)
+	var cap := Heroes.level_cap(hero, id)
+	if lv >= Heroes.MAX_LEVEL and t >= Gates.MAX_STAR:
+		return "Fully ascended"
+	if lv >= cap:
+		return "Next: ascend to %s, cap Lv.%d" % [Gates.step_name(t + 1), Gates.level_cap("hero", t + 1)]
+	var ms := Heroes.milestone_at(lv + 1, id)
+	if not ms.is_empty():
+		return "Next: %s at Lv.%d" % [String(ms.text), lv + 1]
+	var a := _hero_preview(id, 0, 0)
+	var b := _hero_preview(id, 1, 0)
+	var parts: Array = []
+	var da := roundi((float(b.damage) - 1.0) * 100.0) - roundi((float(a.damage) - 1.0) * 100.0)
+	if da > 0:
+		parts.append("+%d%% Attack" % da)
+	var dh := roundi(float(b.hp)) - roundi(float(a.hp))
+	if dh > 0:
+		parts.append("+%d Health" % dh)
+	var dd := roundi(float(b.def) * 1000.0) - roundi(float(a.def) * 1000.0)
+	if dd > 0 and parts.size() < 2:
+		parts.append("+%.1f%% Defence" % (dd / 10.0))
+	if parts.is_empty():
+		return "Next: Lv.%d" % (lv + 1)
+	return "Next: %s at Lv.%d" % [" · ".join(parts), lv + 1]
+
+# LEVEL UP ON THE PAGE: the press levels him at once (the gold button's price), then repeats faster while it is held
+# (the LEVEL UP sheet's hold, _lvl_press_down); each level an energy burst on him and the tiles count up
+func _page_lvl_down() -> void:
+	_plv_did = false
+	var id := _view_id
+	if not Heroes.owned(hero, id) or Heroes.level(hero, id) >= Heroes.level_cap(hero, id) or not Heroes.can_level(_read(), hero, id):
+		return   # ASCEND, MAX or a level that is short of something: the release opens the sheet (_page_lvl_pressed)
+	_plv_token += 1
+	var token := _plv_token
+	if not _page_lvl_step():
+		return
+	await get_tree().create_timer(0.4).timeout
+	var wait := 0.13
+	while token == _plv_token and is_instance_valid(_level_btn) and _level_btn.button_pressed:
+		if not _page_lvl_step():
+			break
+		await get_tree().create_timer(wait).timeout
+		wait = maxf(wait * 0.9, 0.045)
+
+func _page_lvl_step() -> bool:
+	var id := _view_id
+	var before := Heroes.level(hero, id)
+	_count_next = true
+	var ok := _on_level_up()
+	_count_next = false
+	if not ok:
+		return false
+	_plv_did = true
+	_level_burst(not Heroes.milestone_at(before + 1, id).is_empty())
+	return true
+
+func _page_lvl_pressed() -> void:
+	if _plv_did:   # the press that levelled him is not also a sheet (nor an ASCEND on reaching the cap)
+		_plv_did = false
+		return
+	var id := _view_id
+	if not Heroes.owned(hero, id):
+		return
+	if Heroes.level(hero, id) >= Heroes.MAX_LEVEL and Heroes.tier(hero, id) >= Gates.MAX_STAR:
+		return
+	_level_sheet()   # ASCEND, or what is in the way of this level (coins, hero parts: the sheet shows where to get them)
+
+# THE ENERGY BURST (Rudy's note 3.6): a ring of his element runs out from the platform, sparks rise, he swells a
+# little, the platform flares; a milestone level a bigger one. While a hold levels him fast, one burst every 0.4 s.
+func _level_burst(big: bool) -> void:
+	var now := Time.get_ticks_msec()
+	if not big and now - _burst_ms < 400:
+		return
+	_burst_ms = now
+	if _aura != null and is_instance_valid(_aura):
+		_aura.burst(big)
+	if _showcase != null and is_instance_valid(_showcase):
+		_showcase.pop(1.0 if big else 0.6)
+
+# ---- the grid
+func _grid_px() -> float:
+	var w: float = _roster_row.size.x if _roster_row != null and _roster_row.size.x > 100.0 else get_viewport_rect().size.x - UIKit.SIDE * 2.0
+	return clampf(floorf((w - GRID_GAP * (GRID_COLS - 1)) / GRID_COLS), 72.0, 96.0)
+
+func _grid_breath(dt: float) -> void:
+	_grid_t += dt
+	var f := _duty_face()
+	if f != null:
+		f.queue_redraw()
+
+func _grid_rest() -> void:
+	_grid_t = 0.0
+	var f := _duty_face()
+	if f != null:
+		f.queue_redraw()
+
+func _duty_face() -> Control:
+	var i := _roster_ids.find(_hero_id())
+	if i < 0 or i >= _roster_faces.size() or not is_instance_valid(_roster_faces[i]):
+		return null
+	return _roster_faces[i]
+
+# the heroes the grid shows: Heroes.list() in its order, less what the filters leave out
+func _roster_shown() -> Array:
+	var out: Array = []
+	for hid in Heroes.list():
+		var id := String(hid)
+		var own := Heroes.owned(hero, id)
+		if String(_flt.el) != "" and Heroes.element_of(id) != String(_flt.el):
+			continue
+		if int(_flt.rar) > 0 and Heroes.rarity(id) != int(_flt.rar):
+			continue
+		if bool(_flt.own) and not own:
+			continue
+		if bool(_flt.lock) and own:
+			continue
+		out.append(id)
+	return out
+
+# a locked face's one line: the stage that brings him, Unlock when his shards are in, else Recruit (the Beacons)
+func _locked_line(id: String) -> String:
+	var sv := _read()
+	if Heroes.gift_locked(sv, id):
+		return "Stage %d" % Heroes.gate(id)
+	return "Unlock" if Heroes.can_afford(sv, id) else "Recruit"
+
+func _face_marks(b: Button, id: String, nd: Dictionary) -> void:
+	var own := Heroes.owned(hero, id)
+	UIKit.dot(b, not own and Heroes.can_afford(nd, id))   # enough shards: he can join
+	UIKit.ascend_badge(b, own and Heroes.ascend_ready(nd, hero, id), 16.0, Vector2(0, 0))   # READY TO ASCEND (Home tidy 2026-12-05)
+	_tag(b, "Spotlight", "Spotlight", Spotlight.COL, Spotlight.on(nd, id), true)   # THE WEEKLY SPOTLIGHT (LONGEVITY-MAP.md 4c)
+	var sp := b.get_node_or_null("Spotlight") as Control
+	if sp != null:   # at the top of the face: the bottom of the window carries his level or his one line
+		sp.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP, Control.PRESET_MODE_MINSIZE, 2)
+		sp.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_quest_mark(b, id, own and HeroQuests.claimable(nd, id))
+
+# A STEP OF HIS QUEST LADDER IS READY: a small gold mark on his face (nothing when nothing is ready); a tap on it
+# opens his ladder in Quests > Career (the Quests chip left the hero card, SETTLED-2026-12-07.md)
+func _quest_mark(b: Button, id: String, on: bool) -> void:
+	var old := b.get_node_or_null("QuestMark")
+	if not on:
+		if old != null:
+			b.remove_child(old)
+			old.queue_free()
+		return
+	if old != null:
+		return
+	var q := Button.new()
+	q.name = "QuestMark"
+	q.focus_mode = Control.FOCUS_NONE
+	for st in ["normal", "hover", "pressed", "focus", "disabled"]:
+		q.add_theme_stylebox_override(st, StyleBoxEmpty.new())
+	q.position = Vector2(-10, -10)
+	q.size = Vector2(40, 40)
+	q.draw.connect(func():
+		var c := Vector2(17, 17)
+		var art := _rail_art("quest_mark")
+		if art != null:
+			q.draw_texture_rect(art, Rect2(c - Vector2(11, 11), Vector2(22, 22)), false)
+			return
+		q.draw_circle(c + Vector2(0, 1), 10.5, Color(0, 0, 0, 0.4))
+		q.draw_circle(c, 10.0, UIKit.GOLD)
+		q.draw_arc(c, 10.0, 0.0, TAU, 28, Color(1, 1, 1, 0.5), 1.2, true)
+		q.draw_string(UIKit.title_font(), Vector2(c.x - 10.0, c.y + 6.0), "!", HORIZONTAL_ALIGNMENT_CENTER, 20.0, 16, UIKit.GOLD_INK))
+	q.pressed.connect(func():
+		get_tree().root.set_meta("quests_hero", id)
+		UIKit.to_tab(self, "NavQuests"))
+	b.add_child(q)
+
+# ---- the four filter chips over the grid: Element and Rarity open a small sheet, Owned and Locked are toggles
+func _filter_row() -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.name = "HeroFilters"
+	row.add_theme_constant_override("separation", 8)
+	var el := String(_flt.el)
+	var rar := int(_flt.rar)
+	row.add_child(_filter_chip(Heroes.element_name(el) if el != "" else "Element", UIKit.element_icon(el) if el != "" else null, el != "",
+		Heroes.element_color(el) if el != "" else UIKit.CYAN, func(): _filter_sheet("el"), "FilterElement"))
+	row.add_child(_filter_chip(String(Heroes.RARITIES[rar - 1].name) if rar > 0 else "Rarity", null, rar > 0,
+		Heroes.RARITIES[rar - 1].color if rar > 0 else UIKit.CYAN, func(): _filter_sheet("rar"), "FilterRarity"))
+	row.add_child(_filter_chip("Owned", null, bool(_flt.own), UIKit.CYAN, func(): _set_filter("own", not bool(_flt.own)), "FilterOwned"))
+	row.add_child(_filter_chip("Locked", null, bool(_flt.lock), UIKit.CYAN, func(): _set_filter("lock", not bool(_flt.lock)), "FilterLocked"))
+	return row
+
+func _filter_chip(text: String, icon: Texture2D, on: bool, col: Color, cb: Callable, nm: String) -> Button:
+	var b := Button.new()
+	b.name = nm
+	b.focus_mode = Control.FOCUS_NONE
+	b.text = text
+	b.clip_text = true
+	b.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	if icon != null:
+		b.icon = icon
+		b.expand_icon = true
+		b.add_theme_constant_override("icon_max_width", 16)
+	b.add_theme_font_size_override("font_size", 12)
+	var sb := UIKit.pill(Color(col, 0.2) if on else Color(UIKit.CARD_HI, 0.85), 16, Vector2(8, 4))
+	sb.border_color = Color(col, 0.85) if on else Color(1, 1, 1, 0.08)
+	sb.set_border_width_all(1)
+	for st in ["normal", "hover", "pressed"]:
+		b.add_theme_stylebox_override(st, sb)
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	for cn in ["font_color", "font_hover_color", "font_pressed_color"]:
+		b.add_theme_color_override(cn, UIKit.TEXT if on else UIKit.SOFT)
+	b.custom_minimum_size = Vector2(0, 34)
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.pressed.connect(cb)
+	UIKit.tap_tall(b, 44.0, 34.0)
+	UIKit.press_fx(b)
+	return b
+
+func _set_filter(k: String, v: Variant) -> void:
+	_flt[k] = v
+	if k == "own" and bool(v):   # Owned and Locked: one or the other
+		_flt["lock"] = false
+	elif k == "lock" and bool(v):
+		_flt["own"] = false
+	_roster_faces = []   # (the grid is made again: other faces, the chips' own looks)
+	_paint_roster()
+
+# the Element / Rarity choice: "All" and one button an element (its picture) or a rarity (its colour)
+func _filter_sheet(kind: String) -> void:
+	var fr := UIKit.sheet_frame(self, Callable(), Color(UIKit.CYAN, 0.6), {"name": "FilterSheet"})
+	var body: VBoxContainer = fr.body
+	body.add_child(UIKit.popup_title("Element" if kind == "el" else "Rarity"))
+	var grid := GridContainer.new()
+	grid.columns = 3
+	grid.add_theme_constant_override("h_separation", 8)
+	grid.add_theme_constant_override("v_separation", 8)
+	var opts: Array = [""]
+	if kind == "el":
+		for e in Heroes.ELEMENTS:
+			opts.append(String(e))
+	else:
+		for r in Heroes.RARITIES.size():
+			opts.append(r + 1)
+	for o in opts:
+		var on: bool = (String(_flt.el) == String(o)) if kind == "el" else (int(_flt.rar) == (0 if typeof(o) == TYPE_STRING else int(o)))
+		var txt := "All"
+		var ic: Texture2D = null
+		var col := UIKit.CYAN
+		if kind == "el" and String(o) != "":
+			txt = Heroes.element_name(String(o))
+			ic = UIKit.element_icon(String(o))
+			col = Heroes.element_color(String(o))
+		elif kind == "rar" and typeof(o) != TYPE_STRING:
+			txt = String(Heroes.RARITIES[int(o) - 1].name)
+			col = Heroes.RARITIES[int(o) - 1].color
+		var val: Variant = o if kind == "el" else (0 if typeof(o) == TYPE_STRING else int(o))
+		var k := kind
+		var b := _filter_chip(txt, ic, on, col, func():
+			fr.close.call()
+			_set_filter(k, val), "Opt_%s" % txt)
+		b.custom_minimum_size = Vector2(0, 44)
+		if kind == "rar" and typeof(o) != TYPE_STRING:
+			for cn in ["font_color", "font_hover_color", "font_pressed_color"]:
+				b.add_theme_color_override(cn, col)
+		grid.add_child(b)
+	body.add_child(grid)
+	var x := UIKit.ghost_button("Close", 13)
+	x.custom_minimum_size = Vector2(0, 40)
+	x.pressed.connect(fr.close)
+	(fr.foot as VBoxContainer).add_child(x)
+
+# capture hooks: CAP_CALL="_dbg_filter|el|scavenger" (a filter on), "_dbg_filter|sheet|el" (the choice sheet open),
+# "_dbg_burst|1" (the level-up burst, a milestone one with 1)
+func _dbg_filter(k: String = "own", v: String = "1") -> void:
+	if k == "sheet":
+		_filter_sheet(v)
+	elif k == "el":
+		_set_filter("el", v)
+	elif k == "rar":
+		_set_filter("rar", int(v))
+	else:
+		_set_filter(k, v == "1")
+
+func _dbg_burst(big: String = "0") -> void:
+	_burst_ms = 0
+	_level_burst(big == "1")
+
+func _dbg_page_level(n: String = "1") -> void:
+	for i in int(n):
+		_page_lvl_step()
 
 func _on_level_up() -> bool:
 	var data := _read()
@@ -3178,6 +3714,8 @@ class HeroStand extends Control:
 	func flash() -> void:
 		_flash = 1.0
 	func _process(delta: float) -> void:
+		if not (is_visible_in_tree() and get_global_rect().intersects(get_viewport_rect())):
+			return   # off the screen (another tab, the page scrolled away): nothing moves, nothing is drawn again
 		t += delta
 		_flash = maxf(_flash - delta * 1.6, 0.0)
 		queue_redraw()
@@ -3201,8 +3739,9 @@ class HeroStand extends Control:
 		L.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	func _centre() -> Vector2:
 		return Vector2(size.x * 0.5, size.y - FLOOR_UP)
+	var disc_w := DISC_W          # how wide the platform may be drawn (the Heroes page: wider, for the bigger hero)
 	func _radii() -> Vector2:
-		var rx := minf(size.x * 0.36, DISC_W * 0.5)
+		var rx := minf(size.x * 0.38, disc_w * 0.5)
 		return Vector2(rx, rx * 0.36)
 	# where his soles stand: just behind the middle of the disc, so he is ON it (was 0.6 of the
 	# disc's depth up, plus a 33 px hover: he floated over it, Rudy 2026-12-02)
@@ -3328,6 +3867,269 @@ class HeroStand extends Control:
 			var px := sin(i * 2.1 + t * 0.7) * r.x * 0.5
 			_light_layer.draw_circle(Vector2(px, -ph * r.x * 2.4 / (r.y / r.x)), 1.6, Color(glow_col, (1.0 - ph) * 0.5 * k))
 		_light_layer.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+# HIS ELEMENT, ALIVE (SETTLED-2026-12-07.md, HEROES PAGE: "idle life in code over her stills"): small code-drawn
+# effects around Luna's pose, never a new painting. Electric: crackling arcs and sparks. Ice: frost motes drifting
+# down, a twinkle. Fire: embers rising from his feet. Laser: four-point glints on him. Void and Dark: slow motes
+# circling in. An ambient loop (Motion.ambient): it runs while the page is in use and parks (the motes go) when the
+# page is still, off the screen and in battery saver. burst() = the level-up energy burst: a ring of his element out
+# from the platform and sparks rising (in battery saver the ring only).
+class HeroAura extends Control:
+	var plat                       # HeroStand: where his feet are
+	var fig_h := 290.0             # how tall he stands
+	var el := "ion"
+	var col := Color(0.6, 0.9, 1.0)
+	var on := true                 # a hero you do not own stands as a dark shape: no element life
+	var t := 0.0
+	var _p: Array = []             # [pos, vel, age, life, size, kind]
+	var _spawn := 0.0
+	var _arc := 0.0                # Electric: the arc on show (seconds left) and its points
+	var _arc_pts := PackedVector2Array()
+	var _arc_next := 0.6
+	var _burst := 0.0              # 1 -> 0
+	var _burst_big := false
+	var _amb := false              # the ambient loop is stepping (else a burst steps itself)
+	var _rng := RandomNumberGenerator.new()
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var add := CanvasItemMaterial.new()
+		add.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+		material = add
+		set_process(false)
+		UIKit.mo().ambient(self, _run, _park)
+	func set_hero(e: String, own: bool) -> void:
+		if e != el:
+			_p.clear()
+			_arc = 0.0
+		el = e
+		on = own
+		col = Heroes.element_color(e)
+		if not on:
+			_p.clear()
+		queue_redraw()
+	func _feet() -> Vector2:
+		return Vector2(size.x * 0.5, plat.feet_y() if plat else size.y - 40.0)
+	func _run(dt: float) -> void:
+		_amb = true
+		_step(dt)
+	func _park() -> void:
+		_amb = false
+		_p.clear()   # a still page: no motes frozen in the air
+		_arc = 0.0
+		queue_redraw()
+	func burst(big: bool) -> void:
+		_burst = 1.0
+		_burst_big = big
+		if not Perf.lite():
+			var f := _feet()
+			for i in (22 if big else 12):
+				var a := _rng.randf_range(-PI, 0.0)
+				var sp := _rng.randf_range(60.0, 170.0) * (1.3 if big else 1.0)
+				_p.append([f + Vector2(_rng.randf_range(-60.0, 60.0), _rng.randf_range(-6.0, 6.0)), Vector2(cos(a) * sp * 0.5, -absf(sin(a)) * sp - 40.0),
+					0.0, _rng.randf_range(0.5, 0.9), _rng.randf_range(1.6, 3.0), "burst"])
+		UIKit.mo().hold(self)
+		set_process(true)
+		if plat:
+			plat.flash()
+	func _process(delta: float) -> void:
+		if not _amb:
+			_step(delta)   # (the loop is parked: the burst moves itself)
+		else:
+			_burst = maxf(_burst - delta * 1.5, 0.0)
+		if _burst <= 0.0 and (_amb or not _has_burst_sparks()):
+			set_process(false)
+			UIKit.mo().release(self)
+			queue_redraw()
+	func _has_burst_sparks() -> bool:
+		for q in _p:
+			if String(q[5]) == "burst":
+				return true
+		return false
+	func _step(dt: float) -> void:
+		t += dt
+		if not _amb:
+			_burst = maxf(_burst - dt * 1.5, 0.0)
+		var f := _feet()
+		var mid := f + Vector2(0, -fig_h * 0.5)
+		# new motes
+		if on and _amb:
+			_spawn -= dt
+			var every := 0.16
+			match el:
+				"solar": every = 0.12
+				"frost": every = 0.2
+				"ion": every = 0.45
+				"scavenger": every = 0.3
+				_: every = 0.18
+			while _spawn <= 0.0 and _p.size() < 40:
+				_spawn += every
+				_born(f, mid)
+		# Electric: a crackling arc now and then
+		if on and _amb and el == "scavenger":
+			_arc = maxf(_arc - dt, 0.0)
+			_arc_next -= dt
+			if _arc_next <= 0.0:
+				_arc_next = _rng.randf_range(0.5, 1.4)
+				_arc = 0.12
+				var a := _rng.randf_range(0.0, TAU)
+				var p0 := mid + Vector2(cos(a) * 60.0, sin(a) * fig_h * 0.36)
+				var p1 := p0 + Vector2(_rng.randf_range(-30.0, 30.0), _rng.randf_range(-36.0, 36.0))
+				_arc_pts = PackedVector2Array()
+				for k in 6:
+					var u := k / 5.0
+					var j := 0.0 if k == 0 or k == 5 else _rng.randf_range(-7.0, 7.0)
+					var dir := (p1 - p0).normalized()
+					_arc_pts.append(p0.lerp(p1, u) + Vector2(-dir.y, dir.x) * j)
+		# move them
+		var i := 0
+		while i < _p.size():
+			var q: Array = _p[i]
+			q[2] = float(q[2]) + dt
+			if float(q[2]) >= float(q[3]):
+				_p.remove_at(i)
+				continue
+			var v: Vector2 = q[1]
+			match String(q[5]):
+				"ember":
+					v.x += sin(t * 3.0 + float(q[4]) * 7.0) * 18.0 * dt
+				"orbit":
+					var rel: Vector2 = (q[0] as Vector2) - mid
+					v = Vector2(-rel.y, rel.x).normalized() * 26.0 - rel * 0.12
+				"burst":
+					v.y += 60.0 * dt
+			q[1] = v
+			q[0] = (q[0] as Vector2) + v * dt
+			i += 1
+		queue_redraw()
+	func _born(f: Vector2, mid: Vector2) -> void:
+		var w := 70.0
+		match el:
+			"solar":   # an ember from his feet, rising
+				_p.append([f + Vector2(_rng.randf_range(-w, w) * 0.7, _rng.randf_range(-10.0, 4.0)), Vector2(_rng.randf_range(-8.0, 8.0), _rng.randf_range(-70.0, -38.0)),
+					0.0, _rng.randf_range(1.6, 2.6), _rng.randf_range(1.4, 2.6), "ember"])
+			"frost":   # a frost mote drifting down round him
+				_p.append([mid + Vector2(_rng.randf_range(-w * 1.2, w * 1.2), _rng.randf_range(-fig_h * 0.55, -fig_h * 0.1)), Vector2(_rng.randf_range(-6.0, 6.0), _rng.randf_range(10.0, 22.0)),
+					0.0, _rng.randf_range(2.4, 3.6), _rng.randf_range(1.3, 2.4), "frost"])
+			"ion":   # a glint on him
+				_p.append([mid + Vector2(_rng.randf_range(-w * 0.8, w * 0.8), _rng.randf_range(-fig_h * 0.4, fig_h * 0.3)), Vector2.ZERO,
+					0.0, 0.55, _rng.randf_range(5.0, 8.0), "glint"])
+			"scavenger":   # a spark jumping off him
+				var a := _rng.randf_range(0.0, TAU)
+				_p.append([mid + Vector2(cos(a) * 46.0, sin(a) * fig_h * 0.34), Vector2(cos(a), sin(a)) * _rng.randf_range(30.0, 70.0),
+					0.0, _rng.randf_range(0.25, 0.45), _rng.randf_range(1.2, 2.0), "spark"])
+			_:   # Void, Dark: motes circling in
+				var a2 := _rng.randf_range(0.0, TAU)
+				_p.append([mid + Vector2(cos(a2) * _rng.randf_range(70.0, 100.0), sin(a2) * fig_h * 0.4), Vector2.ZERO,
+					0.0, _rng.randf_range(2.5, 3.5), _rng.randf_range(1.6, 2.8), "orbit"])
+	func _draw() -> void:
+		var f := _feet()
+		# the burst: a ring of his element running out over the platform, a soft column of light on him
+		if _burst > 0.0:
+			var u := 1.0 - _burst
+			var rr := lerpf(30.0, 210.0 if _burst_big else 170.0, 1.0 - pow(1.0 - u, 3.0))
+			draw_set_transform(f, 0.0, Vector2(1.0, 0.3))
+			draw_arc(Vector2.ZERO, rr, 0.0, TAU, 64, Color(col, 0.85 * _burst), 5.0 if _burst_big else 3.5, true)
+			draw_arc(Vector2.ZERO, rr * 0.8, 0.0, TAU, 56, Color(Color.WHITE, 0.4 * _burst), 2.0, true)
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+			if not Perf.lite():
+				Backdrop.soft_glow(self, f + Vector2(0, -fig_h * 0.45), fig_h * 0.55, Color(col, 0.32 * _burst))
+		for q in _p:
+			var p: Vector2 = q[0]
+			var k: float = float(q[2]) / float(q[3])
+			var a: float = sin(k * PI)   # in, then out
+			var s: float = q[4]
+			match String(q[5]):
+				"ember":
+					var ec := col.lerp(Color(1.0, 0.85, 0.4), 1.0 - k)
+					draw_circle(p, s * 2.4, Color(ec, 0.18 * a))
+					draw_circle(p, s * (1.0 - 0.5 * k), Color(ec, 0.9 * a))
+				"frost":
+					draw_circle(p, s * 2.2, Color(col, 0.16 * a))
+					draw_circle(p, s, Color(0.9, 0.97, 1.0, 0.75 * a * (0.7 + 0.3 * sin(t * 6.0 + s * 9.0))))
+				"glint":
+					var gl := s * a
+					draw_line(p - Vector2(gl, 0), p + Vector2(gl, 0), Color(1, 1, 1, 0.85 * a), 1.4, true)
+					draw_line(p - Vector2(0, gl * 1.3), p + Vector2(0, gl * 1.3), Color(1, 1, 1, 0.85 * a), 1.4, true)
+					draw_circle(p, 2.6 * a, Color(col, 0.6 * a))
+				"spark", "burst":
+					var v: Vector2 = q[1]
+					var tail := v.normalized() * minf(v.length() * 0.05, 9.0)
+					draw_line(p - tail, p, Color(col, 0.9 * (1.0 - k)), s, true)
+					draw_circle(p, s * 0.8, Color(1, 1, 1, 0.8 * (1.0 - k)))
+				_:
+					draw_circle(p, s * 2.6, Color(col, 0.14 * a))
+					draw_circle(p, s, Color(col.lerp(Color.WHITE, 0.4), 0.7 * a))
+		if _arc > 0.0 and _arc_pts.size() > 1:
+			var aa: float = _arc / 0.12
+			draw_polyline(_arc_pts, Color(col, 0.55 * aa), 4.0, true)
+			draw_polyline(_arc_pts, Color(1, 1, 1, 0.9 * aa), 1.5, true)
+
+# THE LEVEL BAR WITH MILESTONE TICKS (the page grammar, rule 2): the bar to his star's cap, a diamond at every
+# MILESTONE_EVERY levels; passed = lit gold, the next = a gold outline that pulses, later = faint. The fill glides
+# on a VALUE spring (Motion.drive); the next tick's pulse is an ambient loop (parks when still, battery saver).
+class MilestoneBar extends Control:
+	var lv := 1
+	var cap := 10
+	var every := 5
+	var shown := 0.0
+	var t := 0.0
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		UIKit.mo().ambient(self, _tick, _rest)
+	func _tick(dt: float) -> void:
+		t += dt
+		queue_redraw()
+	func _rest() -> void:
+		t = 0.0
+		queue_redraw()
+	func glide(from: float, to: float) -> void:
+		shown = to
+		if DisplayServer.get_name() == "headless" or absf(to - from) < 0.01:
+			queue_redraw()
+			return
+		shown = from
+		var go := func() -> void:
+			UIKit.mo().drive(self, &"fill", from, to, UIKit.MotionT.VALUE, func(x: float) -> void:
+				shown = x
+				queue_redraw())
+		if is_inside_tree():
+			go.call()
+		else:
+			tree_entered.connect(go, CONNECT_ONE_SHOT)
+	func _draw() -> void:
+		var h := 8.0
+		var y := size.y * 0.5
+		var r := Rect2(0, y - h * 0.5, size.x, h)
+		draw_style_box(UIKit.pill(Color(0.1, 0.153, 0.25), 4, Vector2.ZERO), r)
+		var fw: float = clampf(shown / float(maxi(cap, 1)), 0.0, 1.0) * size.x
+		if fw > 1.0:
+			draw_style_box(UIKit.pill(UIKit.CYAN, 4, Vector2.ZERO), Rect2(r.position, Vector2(maxf(fw, h), h)))
+			draw_line(Vector2(r.position.x + 4.0, y - 2.0), Vector2(r.position.x + maxf(fw, h) - 4.0, y - 2.0), Color(1, 1, 1, 0.28), 1.0, true)
+		var nxt := (lv / every + 1) * every
+		var m := every
+		while m <= cap:
+			var x: float = float(m) / float(cap) * size.x
+			x = clampf(x, 6.0, size.x - 6.0)
+			var c := Vector2(x, y)
+			var dsz := 5.5 if m == nxt else 4.5
+			var pts := PackedVector2Array([c + Vector2(0, -dsz), c + Vector2(dsz, 0), c + Vector2(0, dsz), c + Vector2(-dsz, 0)])
+			if m <= lv:
+				draw_circle(c, dsz * 1.9, Color(UIKit.GOLD, 0.22))
+				draw_colored_polygon(pts, UIKit.GOLD)
+			elif m == nxt:
+				var k: float = 0.5 + 0.5 * sin(t * 3.0)
+				draw_circle(c, dsz * (1.8 + 0.5 * k), Color(UIKit.GOLD, 0.16 + 0.16 * k))
+				draw_colored_polygon(pts, Color(0.08, 0.1, 0.16))
+				var ring := PackedVector2Array(pts)
+				ring.append(pts[0])
+				draw_polyline(ring, UIKit.GOLD, 1.6, true)
+			else:
+				draw_colored_polygon(pts, Color(0.08, 0.1, 0.16))
+				var ring2 := PackedVector2Array(pts)
+				ring2.append(pts[0])
+				draw_polyline(ring2, Color(UIKit.GOLD, 0.4), 1.2, true)
+			m += every
 
 # dev capture hook (tools/dev/capture.gd CAP_CALL="_dbg_swivel|0.8"): turn the showcase hero
 func _dbg_swivel(v: String) -> void:
@@ -5642,7 +6444,31 @@ func _hero_chip_sheet(slot: int = -1, pick: String = "-", slide: bool = true) ->
 		_hc_layer.set_meta("hc_foot", sfoot)
 		_hc_layer.set_meta("hc_close", close_cb)
 	v.add_theme_constant_override("separation", 10)
-	v.add_child(UIKit.popup_title("Hero chips"))
+	# THE LOADOUT (SETTLED-2026-12-07.md): the Loadout rail button opens this drawer, the home of his Hero Chips; once
+	# kits are open they sit on top (a tap puts a kit on, a tap on the one in use renames or saves over it)
+	v.add_child(UIKit.popup_title("Loadout"))
+	if Unlocks.open(d, "loadouts"):
+		var kits := HBoxContainer.new()
+		kits.name = "LoadoutKits"
+		kits.add_theme_constant_override("separation", 8)
+		var ks := Loadouts.read(d)
+		var act := Loadouts.active(d)
+		for ki in Loadouts.SLOTS:
+			var kd: Dictionary = ks[ki]
+			var kb := UIKit.ghost_button(String(kd.name) if kd.set else "+ Save", 12)
+			kb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			kb.custom_minimum_size = Vector2(0, 40)
+			if ki == act:
+				kb.add_theme_stylebox_override("normal", UIKit.box(Color(UIKit.CYAN, 0.18), UIKit.CYAN, 12))
+			var kidx := ki
+			kb.pressed.connect(func():
+				_on_loadout(kidx)
+				if Heroes.owned(hero, _view_id):
+					_hero_chip_sheet(-1, "-", false))
+			kits.add_child(kb)
+		v.add_child(kits)
+	var chl := UIKit.label("HERO CHIPS", 11, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
+	v.add_child(chl)
 	# his five sockets
 	var srow := HBoxContainer.new()
 	srow.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -6623,14 +7449,7 @@ func _dbg_looks(id: String = "rook", key: String = "", open: String = "1", pick:
 # Wingmate or the Loadout is not open yet). Worked out from the squares' fixed places (Loadout at
 # SLOT_PX+30, Wingmate 84 below it), never from positions read mid-layout.
 func _place_looks() -> void:
-	if _looks_btn == null or not is_instance_valid(_looks_btn):
-		return
-	var y := SLOT_PX + 30.0
-	if _kit_btn != null and is_instance_valid(_kit_btn) and _kit_btn.visible:
-		y = SLOT_PX + 30.0 + 84.0
-	if _wing_btn != null and is_instance_valid(_wing_btn) and _wing_btn.visible:
-		y = SLOT_PX + 30.0 + 168.0
-	_looks_btn.position = Vector2(0.0, y)
+	_place_rail()   # (the Looks hanger sits in the stage's top corner: _place_rail places it with the rail)
 
 # A LOOK HE HAS JUST GOT (2026-12-02): the gold NEW chip on the Looks square while one of his looks is new
 # (Unlocks.news, category "skin", key "<hero>:<look>"); the look's own tile carries it too (_looks_tile)
