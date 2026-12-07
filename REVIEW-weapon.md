@@ -79,3 +79,41 @@ No number, price or rule changed. Old saves work as before: nothing new is saved
 - The long modes check was not run. The fight only sees the new name "Storm Pylon".
 - Earning the Specialty by really ascending a hero and then opening the page. It was tested with a save that marks it
   as new.
+
+## Review (7 Dec, a second look before merging)
+
+I merged this work on top of main, ran the smoke check and took fresh pictures (480x800, 480x960 and 480x1100, a save
+with hints off, in captures_review/rv_weapon/). I compared them with the old page (captures_review/heroes_now/weapon_screen.png).
+
+**Settled points: all done.** The stage stays put and takes 40-45% of the screen. The weapon is bigger, with the shot
+name under it. The sockets are one row. The track shows Lv.5 to 30 and the Specialty, in the done / in use / next /
+locked looks, with the milestones bigger. The Specialty is a gold end node with Luna's picture, dark until earned, and
+it has its moment. Arc's Specialty is renamed Storm Pylon. Preview works on any locked step. Weapon looks and the final
+form picture load once Luna paints them. None of Luna's art is redrawn: the code draws only the track and a stand-in star.
+
+**Fixed in this review:**
+1. **Show the value before spending** (the grammar addendum). The gold button said only "UPGRADE", so you could not see
+   what the next level gives. It now says "UPGRADE · ATK +108%", with today's "ATK +102%" just above it. The smoke
+   check tests this.
+2. **The Specialty lighting up in Battery saver.** Its swell and gold ring only redrew while the idle pulse ran, so in
+   Battery saver nothing showed. The node now redraws itself while it lights up.
+3. **FIT on a Specialty with no slot.** A hero at Legendary whose weapon is still under Lv.10 has no open slot. His
+   Specialty panel offered FIT, which then failed in the chip drawer. It now says "Slot at Lv.10".
+4. Two comments in battle.gd still called Arc's Specialty "Tesla Coil". They now say Storm Pylon.
+
+**Checked and fine:** a Preview is a deep copy, so the real save is never changed. Old saves work, and the first look
+does not mark old steps as NEW. The Specialty moment plays once. Upgrading on the page never shows two moments at once.
+Back and the drawers work as before. The fight only gets the new name. The hover and the light band are an ambient
+loop, so they stop in Battery saver, off screen and when the screen is left alone.
+
+**The blurred Heroes page behind the drawers:** this only happens in the captures. I opened the Mastery drawer 0.6 s
+after the page (`mastery_late.png`), and the weapon page showed blurred behind it. Phones show no blur anyway.
+
+**Left as they are (small, for Rudy to judge):**
+- On a tall phone (1100) there is an empty band between the track and ATK. It looks fine, just airy.
+- The Mastery icon has a red dot in the stage's corner. The grammar keeps the top half clear except for one rail, but
+  the addendum says "secondary, never hidden", so I kept it.
+- A twin-pistol hero's final form picture (`_final`) will be drawn twice, like his side view. Luna should paint it as one pistol.
+- Locked track steps show a padlock, the level, and the step's name and Preview on a tap. The Specialty also shows a
+  dark silhouette.
+- Still not checked on a phone: how the hover and the pulse feel, the tap sizes, and the frame rate.

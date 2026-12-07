@@ -3223,7 +3223,12 @@ class WeaponTrack extends Control:
 	var sp_on := false           # the Specialty is earned
 	var sp_live := false         # ... and sits in a slot
 	var ghost: Texture2D         # gear/wpn_side_<id>_final.png
-	var pop := 0.0               # 1 -> 0: the Specialty node lights up (once, when earned)
+	# 1 -> 0: the Specialty node lights up (once, when earned). It redraws itself: an achievement plays even while
+	# the ambient pulse is parked (Battery saver, a still screen)
+	var pop := 0.0:
+		set(v):
+			pop = v
+			queue_redraw()
 	var t := 0.0
 	static var _lock: Texture2D
 
@@ -4080,7 +4085,8 @@ func _weapons_screen(old: Control = null) -> void:
 	foot.add_child(foot_sp)
 	var up_lv := _lvl(eq)
 	var up_cap := GearData.level_cap(GearData.rarity(gear, eq))
-	var up_text := "UPGRADE"
+	# value before spending (SETTLED 7 Dec, grammar addendum): ATK above is what he has, the button says what he gets
+	var up_text := "UPGRADE  ·  ATK %s" % _stat_text("Weapon", up_lv + 1)
 	if up_lv >= GearData.MAX_LEVEL:
 		up_text = "MAX LEVEL"
 	elif up_lv >= up_cap:
@@ -6311,7 +6317,9 @@ func _wt_panel(iv: VBoxContainer, wlayer: Control, hid: String, eq: String, cls:
 		"live":
 			right = UIKit.chip("IN USE", tc)
 		"done":
-			if own != "":   # reached, not in a slot: the drawer opens on it, ready to fit
+			if own != "" and Chips.slots(_lvl(eq)) == 0:   # (the Specialty earned before the weapon's first slot)
+				right = UIKit.chip("Slot at Lv.%d" % int(Chips.SLOT_LEVELS[0]), tc)
+			elif own != "":   # reached, not in a slot: the drawer opens on it, ready to fit
 				var fb := UIKit.teal_button("FIT", 13)
 				fb.name = "StepFit"
 				fb.custom_minimum_size = Vector2(76, 44)

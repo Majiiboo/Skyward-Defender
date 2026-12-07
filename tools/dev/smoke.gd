@@ -7101,6 +7101,7 @@ func _check_heroes_page() -> void:
 		var wl: Control = gp.get_child(gp.get_child_count() - 1)
 		var ub := wl.find_child("UpgradeGo", true, false) as Button
 		_expect(ub != null and not ub.disabled, "Weapons page: UPGRADE lit with the coins for it")
+		_expect(ub != null and ub.text.contains("ATK %s" % gp._stat_text("Weapon", gp._lvl(wid) + 1)), "Weapons page: UPGRADE says what the next level gives (value before spending)")
 		gp.coins = 0
 		gp._repaint_upgrade(wl)
 		_expect(ub != null and ub.disabled, "Weapons page: UPGRADE goes dark once a purchase on the page leaves him short")
