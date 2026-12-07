@@ -3268,10 +3268,8 @@ func _check_goals() -> void:
 	var pre := {"coins": 0, "stage_unlocked": 9, "pilot_xp": 0, "store_free": nofree}
 	var pre_t := String(Goals.next(pre).text)
 	_expect(pre_t == "Beat the Hive Mother: a new hero joins you" or not pre_t.begins_with("Clear stage"), "before the first boss the stage goal names the hero it gives (%s)" % pre_t)
-	var post := {"coins": 0, "stage_unlocked": 11, "pilot_xp": 0, "store_free": nofree, "boss_gift": 2, "hero": {"selected": "rook", "owned": ["rook", "sparks"], "levels": {"rook": 20, "sparks": 10}, "tiers": {"rook": 1}}}
-	_expect(Goals.next(post).text == "Sparks is strong on Scrap Belt: fly him", "planet 2 with the gift hero at Lv.10: fly him (%s)" % Goals.next(post).text)
 	var post := {"coins": 0, "stage_unlocked": 11, "pilot_xp": 0, "store_free": nofree, "campaign": {"seen_upto": 11}, "boss_gift": 2, "hero": {"selected": "rook", "owned": ["rook", "sparks"], "levels": {"rook": 20, "sparks": 10}, "tiers": {"rook": 1}}}
-	_expect(Goals.next(post).text == "Scrap Belt is weak to Sparks: fly him", "planet 2 with the gift hero at Lv.10: fly him (%s)" % Goals.next(post).text)
+	_expect(Goals.next(post).text == "Sparks is strong on Scrap Belt: fly him", "planet 2 with the gift hero at Lv.10: fly him (%s)" % Goals.next(post).text)
 	post.hero.levels["sparks"] = 1
 	post["coins"] = 200
 	_expect(Goals.next(post).text == "Sparks is strong on Scrap Belt: level him up", "the gift hero behind and coins in hand: level him up (%s)" % Goals.next(post).text)
@@ -7330,12 +7328,10 @@ func _check_night_round4() -> void:
 	_expect(hub_src.contains("stage = clampi(int(_stage_of.get(m, _top_stage())), 1, _top_stage())"), "round4: a peek at Elite must not cut the Standard stage")
 	_expect(not hub_src.contains("maxi(stage_unlocked - 1, 0), StageData.MAX_STAGE"), "round4: the profile must read the real stage count")
 	_expect(FileAccess.get_file_as_string("res://stage_map.gd").contains("var current := s == unlocked and not cleared"), "round4: stage 60 won must not show as the next stage")
-	_expect(FileAccess.get_file_as_string("res://modes.gd").contains("\"Win today: day %d  ·  +%d crystals\" % [pay_streak, pay_streak]"), "round4: the streak line must name what today's win pays")
 	var at4: Dictionary = Progress.attention({"stage_unlocked": 1})   # (the Home dots are one table since 2026-12-05: hub.gd home_marks)
 	at4["modes"] = true
 	_expect(hub_src.contains("UIKit.dot(_nav_btn(nav)") and Progress.attention({"stage_unlocked": 1}).has("modes") and bool((load("res://hub.gd") as GDScript).call("home_marks", {"stage_unlocked": 1}, at4).NavModes), "round4: the Modes tab must wear a dot for a waiting event reward")
 	_expect(FileAccess.get_file_as_string("res://mode_page.gd").contains("\"Win today: day %d  ·  +%d crystals\" % [pay_streak, pay_streak]"), "round4: the streak line must name what today's win pays")   # (Today's Mission has its own page since 2026-12-07)
-	_expect(hub_src.contains("UIKit.dot(_nav_btn(\"NavModes\")") and Progress.attention({"stage_unlocked": 1}).has("modes"), "round4: the Modes tab must wear a dot for a waiting event reward")
 	_expect(not hub_src.contains("load(\"res://icons/gear_on.png\") if kind == \"gear\""), "round4: the Patrol sheet must not show a weapon it never pays")
 	# 13. the phone's Back on a layer that names its own Back, and a sheet inside it first
 	var host := Control.new()
@@ -11904,8 +11900,8 @@ func _check_pn5_campaign_card() -> void:
 	for s in range(1, 11):
 		stars[str(s)] = 3
 	var cases := [
-		[{"stage_unlocked": 26, "selected_stage": 26, "hints_on": false, "campaign": {"read": [], "chests": {}}}, "Continue  ·  a new message"],
-		[{"stage_unlocked": 26, "selected_stage": 26, "hints_on": false, "stars": stars, "campaign": {"read": all_read, "chests": {}}}, "Continue  ·  a chest waits"],
+		[{"stage_unlocked": 26, "selected_stage": 26, "hints_on": false, "campaign": {"read": [], "chests": {}}}, ""],
+		[{"stage_unlocked": 26, "selected_stage": 26, "hints_on": false, "stars": stars, "campaign": {"read": all_read, "chests": {}}}, "Star chest ready"],
 		[{"stage_unlocked": 26, "selected_stage": 26, "hints_on": false, "stars": stars, "campaign": {"read": all_read, "chests": {"0": 3}}}, ""]]
 	for c in cases:
 		Progress.write(c[0])
@@ -11919,7 +11915,7 @@ func _check_pn5_campaign_card() -> void:
 		if card:
 			for l in card.find_children("*", "Label", true, false):
 				texts.append((l as Label).text)
-				if (l as Label).text.begins_with("Continue"):
+				if (l as Label).text == "Star chest ready":   # (the new Modes banner, 7 Dec: only a chest gets a line; a story note shows on the Map chip)
 					gold_line = l as Label
 		var want: String = c[1]
 		_expect(card != null and card.find_child("State", true, false) == null, "pn5 campaign card: no state tag in the corner (%s)" % str(texts))
@@ -12386,7 +12382,7 @@ func _check_rec_level() -> void:
 	_expect(brow.find_child("RecLv", true, false) == null, "a beaten one does not")
 	brow.free()
 	rm.free()
-	_expect(FileAccess.get_file_as_string("res://modes.gd").contains("line2_node = Runs.rec_tag(_save, Runs.open_n(_save), 15)"), "the Modes card shows it when the expedition can be started")
+	_expect(FileAccess.get_file_as_string("res://run_map.gd").contains("rec_tag"), "the Expedition planet picker shows the recommended level (the Modes tile keeps one short line since 7 Dec)")
 	print("expedition recommended level: checked")
 
 # ---- HOMELOOK (Rudy's phone notes 7 Dec, Home items 1, 2, 9, 15, 16; SETTLED-2026-12-07.md; REVIEW-homelook.md) ----
@@ -12515,6 +12511,7 @@ func _homelook_lines(n: Node) -> int:
 			k += 1
 	return k
 # ---- end HOMELOOK ----
+
 # ==== ELEMENTS 7 DEC (Rudy's phone notes 4-5, SETTLED-2026-12-07.md, REVIEW-elements.md "7 Dec"): an element is a bonus
 # or standard, never "weak here"; Home's pill opens one simple screen; the full table is the Field Guide in Home's menu ====
 func _el7_texts(n: Node, out: Array) -> void:
@@ -12598,6 +12595,7 @@ func _check_elements_7dec() -> void:
 	_expect(csrc.contains("FieldGuide.show(host, FieldGuide.TAB_ELEMENTS))"), "elements 7dec: All elements opens the Field Guide")
 	print("elements 7dec: checked (%d failures in all so far)" % fails)
 # ==== END ELEMENTS 7 DEC ====
+
 # ==== HOMEINFO (7 Dec phone notes 6, 7, 10-14, SETTLED-2026-12-07.md, REVIEW-homeinfo.md) ====
 # 6 the Next line names a building / slot with its picture and "beat this stage"; 7 the enemy list is "Enemies" with no
 # "Good against" and no element line; 10 the Patrol chips wrap; 11 "Claim again" and no crumb COLLECT after a fill;
@@ -12734,6 +12732,7 @@ func _check_homeinfo() -> void:
 	DevTools.on = dev0
 	print("homeinfo: checked")
 # ==== END HOMEINFO ====
+
 # ==== CAMPAIGN 7 DEC (Rudy's phone notes 7 Dec, Modes 6-10; SETTLED-2026-12-07.md Modes 7; REVIEW-campaign.md) ====
 # Home's Map chip with its gold dot, the story opens by itself only when fresh (once), the replay button, no hero on the
 # map, bosses centred, planet boxes without "weak to" (picture, tag, bigger faces, a sheet on tap), the bounty row
@@ -12865,7 +12864,7 @@ func _check_exped_picker() -> void:
 	var rsrc := FileAccess.get_file_as_string("res://run_map.gd")
 	_expect(not rsrc.contains("res://hub.tscn") and rsrc.count("UIKit.to_tab(self, \"NavModes\")") >= 3 and rsrc.contains("func app_back()"), "exped: both Back buttons and the phone's Back go to the Modes tab, never plain Home")
 	var bsrc := FileAccess.get_file_as_string("res://battle.gd")
-	_expect(bsrc.contains("UIKit.go(self, \"res://run_map.tscn\" if run_mode else \"res://hub.tscn\")"), "exped: Leave from an Expedition fight's pause menu goes back to the board")
+	_expect(bsrc.contains("if run_mode:\n\t\t\tUIKit.go(self, \"res://run_map.tscn\")\n\t\telse:\n\t\t\t_leave_fight())"), "exped: Leave from an Expedition fight's pause menu goes back to the board")
 	_expect(not rsrc.contains("func _ladder_open(") and not rsrc.contains("LADDER_BEHIND"), "exped: the ladder list is gone")
 	# the pictures: Luna's twelve planets cut in three layers, the ring planets in two arcs, planet 10 without an extra
 	var RM = load("res://run_map.gd")
@@ -12960,6 +12959,7 @@ func _check_exped_picker() -> void:
 	Progress.write(keep)
 	print("exped picker: checked (%d failures in all so far)" % fails)
 # ==== END EXPED 7 DEC ====
+
 # ==== MODES OVERHAUL (Rudy's phone notes 7 Dec, SETTLED-2026-12-07.md Modes 1-6; REVIEW-modes.md) ====
 # The unlock schedule (one mode every five stages, never two at once, saves keep what they have), Ranks by campaign
 # stage, the Element Trials' picked hero, the one-picture prize (Rewards.token), the Modes page (Campaign banner +
