@@ -1457,10 +1457,10 @@ func _tile_sq(o: Dictionary) -> Button:
 		var q := _peek_button(peek)
 		q.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 		q.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-		q.offset_left = -24.0
-		q.offset_right = 0.0
-		q.offset_top = 0.0
-		q.offset_bottom = 24.0
+		q.offset_left = -PEEK_HIT + 6.0   # (the touch square reaches 6 px past the picture into the tile's own margin)
+		q.offset_right = 6.0
+		q.offset_top = -6.0
+		q.offset_bottom = PEEK_HIT - 6.0
 		pic.add_child(q)
 	var count := String(o.get("count", ""))
 	if count != "":   # the count in the picture's corner, as the reward pictures carry theirs (Rewards.token)
@@ -1496,23 +1496,37 @@ func _tile_sq(o: Dictionary) -> Button:
 
 # the small "?" of a tile with contents: what is inside, on the shared reward sheet (Rewards.token_sheet). A button of
 # its own on top of the tile, so the tap peeks and never buys.
+# (review 2 of 7 Dec: the "?" is drawn 24 px wide but TOUCHED over PEEK_HIT px: a near miss on a 24 px dot landed on the
+# tile and bought the deal, with no question under CONFIRM_FROM crystals. The button is the bigger square, see-through,
+# with the small dot in its top-right corner.)
+const PEEK_HIT := 44.0
+const PEEK_DOT := 24.0
+
 func _peek_button(reward: Dictionary) -> Button:
 	var q := Button.new()
 	q.name = "Peek"
 	q.focus_mode = Control.FOCUS_NONE
-	q.custom_minimum_size = Vector2(22, 22)
-	q.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	q.custom_minimum_size = Vector2(PEEK_HIT, PEEK_HIT)
+	for stn in ["normal", "hover", "pressed", "disabled", "focus"]:
+		q.add_theme_stylebox_override(stn, StyleBoxEmpty.new())
+	var dot := Panel.new()
+	dot.name = "PeekDot"
+	dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var qs := UIKit.pill(Color(UIKit.CARD_HI, 0.95), 11, Vector2.ZERO)
 	qs.border_color = Color(UIKit.CYAN, 0.45)
 	qs.set_border_width_all(1)
-	for stn in ["normal", "hover", "pressed", "disabled"]:
-		q.add_theme_stylebox_override(stn, qs)
-	q.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	dot.add_theme_stylebox_override("panel", qs)
+	dot.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	dot.offset_left = -PEEK_DOT - 6.0   # (the dot stays in the picture's corner: _tile_sq puts the square 6 px past it)
+	dot.offset_right = -6.0
+	dot.offset_top = 6.0
+	dot.offset_bottom = PEEK_DOT + 6.0
+	q.add_child(dot)
 	var ql := UIKit.title("?", 13, UIKit.CYAN, HORIZONTAL_ALIGNMENT_CENTER)
 	ql.set_anchors_preset(Control.PRESET_FULL_RECT)
 	ql.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	ql.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	q.add_child(ql)
+	dot.add_child(ql)
 	q.pressed.connect(func(): Rewards.token_sheet(q, reward))
 	UIKit.press_fx(q)
 	return q
@@ -1961,8 +1975,11 @@ func _scroll_to_section(key: String, on: int = T_SUPPLIES) -> void:
 	# (review 7 Dec: the rows above still settle for about a third of a second after that, moving the header up by
 	# ~11 px, so the Coin packs link left "Coin packs" cut in half under the tab strip. The list follows the header
 	# until it stands still, and lets go at the first touch.)
+	# (review 2 of 7 Dec: "still for 10 frames" let go before the rows began to settle when the first frames came quickly
+	# (the Coins link left "Coins" cut in half again); it now follows for at least 40 frames AND 0.6 s, whichever is later)
 	var still := 0
-	for i in 60:
+	var t0 := Time.get_ticks_msec()
+	for i in 240:
 		await get_tree().process_frame
 		if not is_instance_valid(h) or not is_instance_valid(ks) or ks.is_catching() or tab != on:
 			return
@@ -1972,7 +1989,7 @@ func _scroll_to_section(key: String, on: int = T_SUPPLIES) -> void:
 			still = 0
 		else:
 			still += 1
-			if still >= 10:
+			if still >= 10 and i >= 40 and Time.get_ticks_msec() - t0 >= 600:
 				return
 
 # a free pack (Daily / Weekly / Monthly): FREE (the page's first ready FREE is gold), "Claimed" once taken this period;
@@ -2310,7 +2327,7 @@ func _chest_card(tier: String, mats: Dictionary) -> Button:
 			money.add_child(ml)
 		v.add_child(money)
 	if left_s > 0:
-		v.add_child(UIKit.label("Free again in %s" % left_text(left_s), 11, UIKit.SOFT))
+		v.add_child(UIKit.label("Free again in %s" % (left_text(left_s) if left_s >= LOCKED_S else dur_text(left_s)), 11, UIKit.SOFT))
 	b.pressed.connect(func(): _chest_sheet(tier))
 	return b
 

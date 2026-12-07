@@ -192,7 +192,7 @@ static func stage_goal(stage_unlocked: int) -> Dictionary:
 	return {"text": "Clear stage %d: %s" % [best, String(opens[best])], "go": [], "stage": best}
 
 # something free waiting in the Store, and where it is: a free pod -> the Pods tab; a free pack -> Offers on that
-# pack's own section (store.gd _fill_offers2: 0 Daily, 1 Weekly, 2 Monthly). {} = nothing free.
+# pack's own Supplies section (store.gd OLD_OFFERS: 1 This week, 2 This month; the Daily Pack heads Supplies). {} = nothing free.
 static func free_store_go(save: Dictionary) -> Dictionary:
 	var st: GDScript = load("res://store.gd")
 	for t in Array(st.CHEST_ORDER):

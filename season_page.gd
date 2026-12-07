@@ -204,7 +204,7 @@ func _fill(arrive: bool = false) -> void:
 		_scroll.scroll_to(maxf(_here.position.y - 60.0, 0.0), false)
 
 func _on_back() -> void:
-	if _from_store:   # back to the Store's Offers > Monthly, where the Season Pass tile was tapped
+	if _from_store:   # back to Store > Supplies > This month, where the Season Pass banner was tapped (old numbers: store.gd OLD_TAB, OLD_OFFERS)
 		get_tree().root.set_meta("store_tab", 1)
 		get_tree().root.set_meta("offers_tab", 2)
 		UIKit.to_tab(self, "NavStore")

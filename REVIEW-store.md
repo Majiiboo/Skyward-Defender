@@ -119,3 +119,52 @@ The Offers tab is gone. Its Weekly and Monthly packs moved into Supplies, and it
 ## Small taste questions for Rudy
 - The limit reads "1/1 today" (how many are left of how many). Clear enough, or "1 left today"?
 - A claimed free pack stays on the page, dimmed and saying "Claimed", until the section's clock runs out. Keep it, or hide it?
+
+## Review (7 Dec, second pair of eyes)
+Merged on top of main (5e70726 is in the history). Read against SETTLED-2026-12-07.md "Store". Pictures at 480 x 960
+in captures_review/rv_store/ (kept out of the repository): every tab, Supplies at four scroll places, the "?" sheet, a
+look's sheet, the old links (Monthly, Coins, Special parts, Stage), and, with real purchases switched on for the
+picture only (not committed), the stage bundles and the Crystals prices.
+
+**Every settled point is there:**
+- Five tabs. Event shows only while the event is live. Looks shows only with something on sale.
+- Pods is in the settled order.
+- Supplies is one page with three "Ends in" clocks. They match the event week and the season, all at 00:00 UTC.
+- One tile, 3 across, with the limit printed, one price pill, and a "?" on things with contents.
+- Wide cards only for the pods, the Season Pass and the Starter Pack.
+- "was" only where it is real. Checked by hand: 54, 48 and 45 are what the same parts cost in Supplies.
+- No % chips. The first-buy line shows.
+- The Speed Pack is sold in Crystals only.
+- Looks are bought in place.
+- Dots on Pods and Supplies.
+- "Power Cores" is gone.
+- One gold thing a screen held in every picture.
+- No new art: Luna's pictures are used as they are.
+
+**Fixed here:**
+- **The "?" was a 24 px touch target on top of a buy button.** A near miss landed on the tile and bought the deal at
+  once (deals under 100 crystals do not ask). The "?" now catches touches over a 44 px square; it looks the same.
+- **A link to Coins left "Coins" cut in half under the tabs again.** The builder's fix let go after 10 still frames,
+  before the rows above had settled when the first frames came quickly. It now follows for at least 40 frames and
+  0.6 s. Picture checked.
+- **economy_check.gd still read the removed keycard list** (STORE.KEY_DEALS): it would have stopped there. Removed.
+  A short run (ECON_DAYS=2) goes through and still says no Epic Keycard is sold.
+- **Home's Starter button opened Pods**, but the Starter Pack is sold on Crystals. This was already wrong before; the
+  button only shows once real purchases are on. It opens Crystals now.
+- The pod card said "Free again in 4h 57m" while Supplies says "4 h 57 m". One style now.
+- Old comments in hub.gd, mode_page.gd, season_page.gd and goals.gd named tabs that are gone. They point at the map now.
+
+**Checked and fine:**
+- Every sender of the old store_tab / offers_tab / supply_kind lands right: Home's coin and crystal taps, Gifts, the
+  stage-offer moment, goals, quests, sources, beacons, the event page, and the Season page's Back to This month.
+- A free pack, a deal or a look cannot be paid twice by a double tap: each re-reads the save and checks first.
+- A claim made before this change never waits longer.
+- The first-buy bonus pays once per pack.
+
+**Still open:**
+- When billing is built, it must call deliver_pack once per purchase: a purchase delivered twice would pay its crystals
+  again. Also, a cloud copy picked from before a purchase forgets that pack's first-buy bonus was used.
+- tools/dev/swipe_probe.gd still expects the old Supplies sub-tabs. Its store part will report FAIL; nothing else.
+- Seven stage bundles show at once for a player at stage 40 on the day real purchases open (one per fifth stage).
+- The Patrol page (SETTLED "Patrol page") was not part of this build.
+- Not run: modes_check. Nothing was checked on a phone.
