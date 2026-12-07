@@ -124,11 +124,11 @@ func _campaign_banner() -> Button:
 	b.focus_mode = Control.FOCUS_NONE
 	b.custom_minimum_size = Vector2(0, 150)
 	b.clip_contents = true
-	var nb := UIKit.glass(24.0)
+	var nb := UIStates.glass(24.0)   # (the shared kit's glass: one thin cyan edge)
 	nb.set_content_margin_all(0)
 	for st in ["normal", "hover", "disabled", "focus"]:
 		b.add_theme_stylebox_override(st, nb)
-	var pb := UIKit.glass(24.0)
+	var pb := UIStates.glass(24.0)
 	pb.bg_color = UIKit.CARD_HI
 	b.add_theme_stylebox_override("pressed", pb)
 	# the picture: Luna's banner when it is in, else the current planet's painted horizon, covering the card
@@ -266,10 +266,10 @@ func _tile(id: String, fresh: bool) -> Button:
 	b.resized.connect(func() -> void:   # a square: as tall as it is wide
 		if b.size.x > 40.0 and absf(b.custom_minimum_size.y - b.size.x) > 1.0:
 			b.custom_minimum_size.y = b.size.x)
-	var nb := UIKit.glass(22.0)
+	var nb := UIStates.glass(22.0)   # (the shared kit's glass: one thin cyan edge)
 	for st in ["normal", "hover", "disabled", "focus"]:
 		b.add_theme_stylebox_override(st, nb)
-	var pb := UIKit.glass(22.0)
+	var pb := UIStates.glass(22.0)
 	pb.bg_color = UIKit.CARD_HI
 	b.add_theme_stylebox_override("pressed", pb)
 	var v := VBoxContainer.new()

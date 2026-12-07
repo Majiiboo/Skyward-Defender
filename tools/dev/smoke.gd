@@ -228,6 +228,9 @@ func _initialize() -> void:
 	# ---- FORGE 7 DEC: one page, READY NOW / REFINE / CRAFT, the short wide stage (REVIEW-forge.md) ----
 	await _check_forge_7dec()
 	# ---- end FORGE 7 DEC ----
+	# ---- KIT: the shared kit pass (ui_states.gd, REVIEW-kit.md) ----
+	_check_kit()
+	# ---- end KIT ----
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
 
@@ -13736,7 +13739,7 @@ func _check_heroes_page_7dec() -> void:
 	# 9. idle life parks: the element effect and the duty face's pulse run through Motion.ambient (never in battery saver)
 	var src := FileAccess.get_file_as_string("res://gear.gd")
 	# (review 7 Dec) idle motion lives on the star only (GRAMMAR ADDENDUM): the grid's duty face glows, still
-	_expect(src.contains("UIKit.mo().ambient(self, _run, _park)") and not src.contains("_grid_breath"), "heroes 7dec: the hero's element life is an ambient loop (it parks); the grid does not breathe")
+	_expect(src.contains("UIStates.idle(self, _run, _park)") and not src.contains("_grid_breath"), "heroes 7dec: the hero's element life is an ambient loop (it parks; through the shared kit's idle tier since the KIT pass); the grid does not breathe")
 	gp.queue_free()
 	await process_frame
 	DevTools.on = dev0
@@ -14002,3 +14005,69 @@ func _check_forge_7dec() -> void:
 	Progress.write(keep)
 	print("forge 7 dec: checked (%d failures in all so far)" % fails)
 # ==== END FORGE 7 DEC ====
+
+# ==== KIT: the shared kit pass (ui_states.gd; SETTLED-2026-12-07.md THE BIG OUTSIDE REVIEW "Order" 1; REVIEW-kit.md) ====
+# One state language, one info card, one rail / socket, one glass, the motion tiers, the element medallion slot and the
+# currency test, and the redesigned pages on them. These checks only build controls and read sources: nothing is saved.
+func _check_kit() -> void:
+	# 1 the state language: the old words map to the states; SELECTED is cool and never the warm IN USE
+	_expect(UIStates.of("done") == UIStates.DONE and UIStates.of("live") == UIStates.IN_USE and UIStates.of("next") == UIStates.NEXT
+		and UIStates.of("locked") == UIStates.LOCKED and UIStates.of("final") == UIStates.FINAL and UIStates.of("?") == UIStates.OPEN, "kit: the track words map to the six states")
+	_expect(UIStates.to_go(3) == "3 to go" and UIStates.to_go(-2) == "0 to go", "kit: NEXT's progress text reads \"N to go\"")
+	_expect(UIStates.SEL.b > UIStates.SEL.r and UIStates.USE.r > UIStates.USE.b, "kit: SELECTED is cool light, IN USE warm")
+	var sel_sb := UIStates.frame_style(UIStates.glass(18.0), UIStates.SELECTED)
+	var use_sb := UIStates.frame_style(UIStates.glass(18.0), UIStates.IN_USE)
+	_expect(sel_sb.border_color.b > sel_sb.border_color.r and sel_sb.expand_margin_top > 0.0 and use_sb.border_color.r > use_sb.border_color.b,
+		"kit: a SELECTED card has the lit cool frame and a lift; an IN USE one a warm edge")
+	var ll := UIStates.lock_line("Stage 25")
+	_expect(ll.get_child_count() == 2 and (ll.get_child(1) as Label).text == "Stage 25", "kit: LOCKED is never a bare padlock (one requirement line beside it)")
+	ll.free()
+	var pc := TabKit.pick_card({"tex": null, "name": "A", "on": true})
+	_expect(pc.get_node_or_null("EquipMark") != null, "kit: a picked part that is in use wears the equipped mark (not colour alone)")
+	pc.free()
+	var pc2 := TabKit.pick_card({"tex": null, "name": "B", "badge": "2"})
+	var pb := pc2.get_node_or_null("PodBadge") as PanelContainer
+	_expect(pb != null and (pb.get_theme_stylebox("panel") as StyleBoxFlat).bg_color.r > 0.9, "kit: a building on a pod wears a warm pod number (in use)")
+	pc2.free()
+	var cs := TabKit.card_style(Color(0.2, 0.9, 0.4), true)
+	_expect(cs.border_color.b > cs.border_color.r, "kit: a picked card in a picker is SELECTED in cool light, not its own colour")
+	# 2 the info card pieces
+	var tile := UIStates.stat_tile(UIKit.ic("st_atk"), "12", "ATTACK")
+	_expect(tile.get_meta("val") is Label and (tile.get_meta("val") as Label).text == "12", "kit: a stat tile keeps its number's label (a level-up counts it up)")
+	tile.free()
+	var gb := UIKit.gold_button("LEVEL UP", 20)
+	var gl := UIStates.action_gets(gb, "ATK +10%", "+12%")
+	_expect(gl.visible and gl.text.contains("ATK +10%") and gl.text.contains("+12%"), "kit: the gold action shows have -> get")
+	UIStates.gold_corners(gb)
+	UIStates.gold_corners(gb)
+	var corners := 0
+	for c in gb.get_children():
+		if c.name == "GoldCorners":
+			corners += 1
+	_expect(corners == 1, "kit: the main action carries the small gold corners once")
+	gb.free()
+	var lr := UIStates.level_row(7, 20, {"every": 5})
+	var lb: Variant = lr.get_node("LevelBar")
+	_expect(lb is UIStates.LevelBar and (lb as UIStates.LevelBar).ticks() == [5, 10, 15, 20], "kit: the level bar has its milestone ticks")
+	lr.free()
+	# 4 glass: one thin cyan edge
+	var g := UIStates.glass()
+	_expect(g.border_color.b > 0.9 and g.border_color.a < 0.5 and g.border_width_left == 1, "kit: the glass has ONE thin cyan edge")
+	# 6 the element medallion slot: today's icons until Luna's medallions are in
+	for el in UIKit.ELEMENT_ICON:
+		var want: Texture2D = UIKit.ic(String(UIKit.ELEMENT_ICON[el]))
+		var medal: bool = ResourceLoader.exists("res://icons/el_medal_%s.png" % String(UIKit.ELEMENT_MEDAL[el])) or ResourceLoader.exists("res://icons/el_medal_%s.png" % String(el))
+		_expect(UIKit.element_icon(String(el)) != null and (medal or UIKit.element_icon(String(el)) == want), "kit: %s's element icon (the medallion once painted, else today's)" % String(el))
+	# 7 the currency test
+	_expect(UIStates.is_currency("coins") and UIStates.is_currency("fuel") and not UIStates.is_currency("alloy") and not UIStates.is_currency("shards"),
+		"kit: coins / Fuel are currencies, parts and shards materials")
+	var gsrc := FileAccess.get_file_as_string("res://gear.gd")
+	_expect(gsrc.contains("func _wallet_kinds(_page: int) -> Array:\n\treturn [\"coins\"]"), "kit: every Heroes tab's wallet shows its one spending currency (coins)")
+	# the pages are on the kit (their sources reach it)
+	for f in ["gear.gd", "base_tab.gd", "drone_tab.gd", "forge.gd", "tab_kit.gd", "base_deck.gd", "mode_page.gd", "modes.gd", "patrol_page.gd"]:
+		_expect(FileAccess.get_file_as_string("res://" + f).contains("UIStates."), "kit: %s is on the shared kit" % f)
+	_expect(not gsrc.contains("class MilestoneBar") and gsrc.contains("UIStates.node(self, p, r, st, col"), "kit: the hero bar and the weapon track draw their states through the kit")
+	var dsrc := FileAccess.get_file_as_string("res://drone_tab.gd")
+	_expect(dsrc.contains("UIStates.stat_tile(") and dsrc.contains("UIStates.node(c, p"), "kit: the drone card's tiles and track come from the kit")
+	print("kit: checked (%d failures in all so far)" % fails)
+# ==== END KIT ====

@@ -3899,7 +3899,7 @@ class WeaponShow extends Control:
 		add_child(_fxl)
 		set_process(_busy())
 		if idle:
-			Motion.ambient(self, _idle_step, Callable())
+			UIStates.idle(self, _idle_step, Callable())   # (the shared kit's idle tier: the star)
 
 	func _busy() -> bool:
 		return shot != "" or intro > 0.0 or sweep >= 0.0 or _kick > 0.0
@@ -4122,7 +4122,7 @@ class WeaponTrack extends Control:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 		if _lock == null:
 			_lock = load("res://icons/ui_padlock.png")
-		Motion.ambient(self, _tick, Callable())
+		UIStates.idle(self, _tick, Callable())   # (the shared kit's idle tier)
 
 	func _tick(delta: float) -> void:
 		t += delta
@@ -4170,24 +4170,6 @@ class WeaponTrack extends Control:
 			out.append(p + Vector2.RIGHT.rotated(PI / 6.0 + TAU * k / 6.0) * r)
 		return out
 
-	func _shape(p: Vector2, r: float, big: bool, c: Color) -> void:
-		if big:
-			draw_colored_polygon(_hex(p, r), c)
-		else:
-			draw_circle(p, r, c)
-
-	func _outline(p: Vector2, r: float, big: bool, c: Color, w: float) -> void:
-		if big:
-			var h := _hex(p, r)
-			h.append(h[0])
-			draw_polyline(h, c, w, true)
-		else:
-			draw_arc(p, r, 0.0, TAU, 40, c, w, true)
-
-	func _tick_mark(p: Vector2, r: float, c: Color) -> void:
-		var s := r * 0.5
-		draw_polyline(PackedVector2Array([p + Vector2(-s * 0.9, 0.0), p + Vector2(-s * 0.25, s * 0.65), p + Vector2(s, -s * 0.7)]), c, 2.4 if r > 12.0 else 2.0, true)
-
 	func _draw() -> void:
 		if nodes.is_empty():
 			return
@@ -4206,40 +4188,27 @@ class WeaponTrack extends Control:
 			gh = gw * gs.y / maxf(gs.x, 1.0)
 			var gx := node_x(last) + 20.0 - gw
 			draw_texture_rect(ghost, Rect2(gx, (GHOST_H - gh) * 0.5, gw, gh), false, Color(col.lerp(Color.WHITE, 0.5), 0.3 if lv < GearData.MAX_LEVEL else 0.7))
-		var pulse := 0.5 + 0.5 * sin(t * 3.4)
+		var pulse := UIStates.pulse(t) if t > 0.0 else UIStates.PARKED   # NEXT's outline (parked when the idle loop rests)
 		for i in nodes.size():
 			var nd: Dictionary = nodes[i]
 			var p := Vector2(node_x(i), y)
 			var r := radius(i)
-			if i == pick:   # the tapped node: a soft white ring, and a notch pointing at its panel below
-				draw_arc(p, r + 6.0, 0.0, TAU, 48, Color(1, 1, 1, 0.3), 1.5, true)
-				draw_colored_polygon(PackedVector2Array([Vector2(p.x - 7.0, ROW_H + (cy() - 26.0) - 2.0), Vector2(p.x + 7.0, ROW_H + (cy() - 26.0) - 2.0), Vector2(p.x, ROW_H + (cy() - 26.0) - 9.0)]), Color(1, 1, 1, 0.55))
+			if i == pick:   # the tapped node: SELECTED in the shared kit (a cool ring), and a notch pointing at its panel below
+				UIStates.node_selected(self, p, r, UIStates.HEX if (i != last and bool(nd.big)) else UIStates.CIRCLE)
+				draw_colored_polygon(PackedVector2Array([Vector2(p.x - 7.0, ROW_H + (cy() - 26.0) - 2.0), Vector2(p.x + 7.0, ROW_H + (cy() - 26.0) - 2.0), Vector2(p.x, ROW_H + (cy() - 26.0) - 9.0)]), Color(UIStates.SEL, 0.55))
 			if i == last:
 				_draw_sp(p, r, f)
 				continue
 			var big := bool(nd.big)
-			var st := String(nd.state)
+			var st := UIStates.of(String(nd.state))
+			# the shared kit's state language (ui_states.gd part 1): done = filled + a tick; in use = filled, a warm ring and
+			# the equipped mark; next = the pulsing outline ("N to go" under it); locked = dark + a padlock (its panel says why)
+			UIStates.node(self, p, r, st, col, UIStates.HEX if big else UIStates.CIRCLE, pulse)
 			var lc := Color(0.55, 0.6, 0.7)
 			match st:
-				"live":   # in use: filled, a glowing ring round it
-					WeaponShow.draw_halo(self, Rect2(p - Vector2(r, r) * 2.0, Vector2(r, r) * 4.0), Color(col, 0.42))
-					_shape(p, r, big, Color(col, 0.95))
-					_outline(p, r + 4.0, big, Color(col.lerp(Color.WHITE, 0.55), 0.95), 2.0)
-					_tick_mark(p, r, Color(0.03, 0.05, 0.09))
-					lc = col.lerp(Color.WHITE, 0.45)
-				"done":   # done: filled, a tick
-					_shape(p, r, big, Color(col, 0.78))
-					_tick_mark(p, r, Color(0.03, 0.05, 0.09))
-					lc = col.lerp(Color.WHITE, 0.3)
-				"next":   # next: an outline that pulses
-					_shape(p, r, big, Color(col, 0.12 + 0.08 * pulse))
-					_outline(p, r + 1.5 * pulse, big, Color(col, 0.55 + 0.45 * pulse), 2.0)
-					lc = col.lerp(Color.WHITE, 0.5)
-				_:   # locked: dark, a padlock
-					_shape(p, r, big, Color(0.05, 0.07, 0.11, 0.95))
-					_outline(p, r, big, Color(1, 1, 1, 0.16), 1.0)
-					var ls := 12.0 if big else 10.0
-					draw_texture_rect(_lock, Rect2(p - Vector2(ls, ls) * 0.5, Vector2(ls, ls)), false, Color(1, 1, 1, 0.5))
+				UIStates.IN_USE: lc = col.lerp(Color.WHITE, 0.45)
+				UIStates.DONE: lc = col.lerp(Color.WHITE, 0.3)
+				UIStates.NEXT: lc = col.lerp(Color.WHITE, 0.5)
 			var ly := y + LABEL_DY
 			draw_string(f, Vector2(p.x - 30.0, ly), "Lv.%d" % int(nd.at), HORIZONTAL_ALIGNMENT_CENTER, 60.0, 11, lc)
 			var sub := String(nd.get("sub", ""))
@@ -4504,7 +4473,7 @@ class HeroAura extends Control:
 		add.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
 		material = add
 		set_process(false)
-		UIKit.mo().ambient(self, _run, _park)
+		UIStates.idle(self, _run, _park)
 	func set_hero(e: String, own: bool) -> void:
 		if e != el:
 			_p.clear()
@@ -4671,72 +4640,6 @@ class HeroAura extends Control:
 			var aa: float = _arc / 0.12
 			draw_polyline(_arc_pts, Color(col, 0.55 * aa), 4.0, true)
 			draw_polyline(_arc_pts, Color(1, 1, 1, 0.9 * aa), 1.5, true)
-
-# THE LEVEL BAR WITH MILESTONE TICKS (the page grammar, rule 2): the bar to his star's cap, a diamond at every
-# MILESTONE_EVERY levels; passed = lit gold, the next = a gold outline that pulses, later = faint. The fill glides
-# on a VALUE spring (Motion.drive); the next tick's pulse is an ambient loop (parks when still, battery saver).
-class MilestoneBar extends Control:
-	var lv := 1
-	var cap := 10
-	var every := 5
-	var shown := 0.0
-	var t := 0.0
-	func _ready() -> void:
-		mouse_filter = Control.MOUSE_FILTER_IGNORE
-		UIKit.mo().ambient(self, _tick, _rest)
-	func _tick(dt: float) -> void:
-		t += dt
-		queue_redraw()
-	func _rest() -> void:
-		t = 0.0
-		queue_redraw()
-	func glide(from: float, to: float) -> void:
-		shown = to
-		if DisplayServer.get_name() == "headless" or absf(to - from) < 0.01:
-			queue_redraw()
-			return
-		shown = from
-		var go := func() -> void:
-			UIKit.mo().drive(self, &"fill", from, to, UIKit.MotionT.VALUE, func(x: float) -> void:
-				shown = x
-				queue_redraw())
-		if is_inside_tree():
-			go.call()
-		else:
-			tree_entered.connect(go, CONNECT_ONE_SHOT)
-	func _draw() -> void:
-		var h := 8.0
-		var y := size.y * 0.5
-		var r := Rect2(0, y - h * 0.5, size.x, h)
-		draw_style_box(UIKit.pill(Color(0.1, 0.153, 0.25), 4, Vector2.ZERO), r)
-		var fw: float = clampf(shown / float(maxi(cap, 1)), 0.0, 1.0) * size.x
-		if fw > 1.0:
-			draw_style_box(UIKit.pill(UIKit.CYAN, 4, Vector2.ZERO), Rect2(r.position, Vector2(maxf(fw, h), h)))
-			draw_line(Vector2(r.position.x + 4.0, y - 2.0), Vector2(r.position.x + maxf(fw, h) - 4.0, y - 2.0), Color(1, 1, 1, 0.28), 1.0, true)
-		var nxt := (lv / every + 1) * every
-		var m := every
-		while m <= cap:
-			var x: float = float(m) / float(cap) * size.x
-			x = clampf(x, 6.0, size.x - 6.0)
-			var c := Vector2(x, y)
-			var dsz := 5.5 if m == nxt else 4.5
-			var pts := PackedVector2Array([c + Vector2(0, -dsz), c + Vector2(dsz, 0), c + Vector2(0, dsz), c + Vector2(-dsz, 0)])
-			if m <= lv:
-				draw_circle(c, dsz * 1.9, Color(UIKit.GOLD, 0.22))
-				draw_colored_polygon(pts, UIKit.GOLD)
-			elif m == nxt:
-				var k: float = 0.5 + 0.5 * sin(t * 3.0)
-				draw_circle(c, dsz * (1.8 + 0.5 * k), Color(UIKit.GOLD, 0.16 + 0.16 * k))
-				draw_colored_polygon(pts, Color(0.08, 0.1, 0.16))
-				var ring := PackedVector2Array(pts)
-				ring.append(pts[0])
-				draw_polyline(ring, UIKit.GOLD, 1.6, true)
-			else:
-				draw_colored_polygon(pts, Color(0.08, 0.1, 0.16))
-				var ring2 := PackedVector2Array(pts)
-				ring2.append(pts[0])
-				draw_polyline(ring2, Color(UIKit.GOLD, 0.4), 1.2, true)
-			m += every
 
 # dev capture hook (tools/dev/capture.gd CAP_CALL="_dbg_swivel|0.8"): turn the showcase hero
 func _dbg_swivel(v: String) -> void:
@@ -5254,6 +5157,7 @@ func _weapons_screen(old: Control = null) -> void:
 	var ub := UIKit.gold_button(up_text, 16)
 	ub.name = "UpgradeGo"
 	ub.custom_minimum_size = Vector2(0, 56)
+	UIStates.gold_corners(ub)   # the page's ONE main action: the shared kit's gold corners
 	ub.disabled = _upgrade_off()   # from the wallet now (it copied the Heroes page's button, stale after a mastery step or a chip was bought)
 	_tag(ub, "CatchUp", "Catch-up", TAG_CATCHUP, up_lv < up_cap and Heroes.catch_up(hero, hid))   # its levels at the catch-up price (LONGEVITY-MAP.md 4b)
 	layer.set_meta("up_btn", ub)
@@ -5987,6 +5891,7 @@ func _level_up_btn(title_text: String, coin_cost: int, needs: Dictionary) -> But
 	b.custom_minimum_size = Vector2(0, LEVEL_BTN_H)
 	var box := _level_cost_box(title_text, coin_cost, needs)
 	b.add_child(box)
+	UIStates.gold_corners(b)   # the page's ONE main action wears the shared kit's small gold corners (ui_states.gd part 4)
 	b.draw.connect(func():
 		if bool(b.get_meta("short_red", false)) == b.disabled:
 			return
@@ -6579,11 +6484,19 @@ class ChipTile extends Button:
 		focus_mode = Control.FOCUS_NONE
 		for st in ["normal", "hover", "pressed", "focus", "disabled"]:
 			add_theme_stylebox_override(st, StyleBoxEmpty.new())
-		set_process(plus or burst >= 0.0)
+		set_process(burst >= 0.0)   # (the snap-in ring: an interaction, short)
+		if plus:   # an open socket's slow pulsing outline: the shared kit's idle tier (parks when still, in Battery saver)
+			UIStates.idle(self, func(dt: float) -> void:
+				t += dt
+				queue_redraw(), func() -> void:
+				t = 0.0
+				queue_redraw())
 
 	func _process(delta: float) -> void:
 		t += delta
 		queue_redraw()
+		if burst < 0.0:
+			set_process(false)
 
 	func _pts(c: Vector2, r: float) -> PackedVector2Array:
 		var out := PackedVector2Array()
@@ -6633,7 +6546,7 @@ class ChipTile extends Button:
 			draw_colored_polygon(pts, Color(col, 0.16))
 		var edge_a := 0.95 if lit else 0.3
 		if plus:
-			edge_a = 0.4 + 0.25 * sin(t * 3.0)
+			edge_a = 0.4 + 0.25 * (UIStates.pulse(t) * 2.0 - 1.0)
 		var ring := PackedVector2Array(pts)
 		ring.append(pts[0])
 		draw_polyline(ring, Color(col, edge_a), 2.0 if lit else 1.2, true)
@@ -6641,14 +6554,14 @@ class ChipTile extends Button:
 			var out := PackedVector2Array()
 			for p in ring:
 				out.append(c + (p - c) * 1.13)
-			draw_polyline(out, Color(1, 1, 1, 0.9), 1.2, true)
+			draw_polyline(out, Color(UIStates.SEL, 0.9), 1.4, true)   # SELECTED: the cool light (ui_states.gd)
 		var s := r * (0.82 if shape == "tri" else 1.0) * (1.45 if tint else 1.0)   # her symbols carry a black margin: drawn larger to fill the shape
 		var ic := c + (Vector2(0, r * 0.14) if shape == "tri" else Vector2.ZERO)
 		if tex != null:
 			var tc: Color = col.lerp(Color.WHITE, 0.45) if tint else Color.WHITE
 			draw_texture_rect(tex, Rect2(ic - Vector2(s, s) * 0.5, Vector2(s, s)), false, Color(tc, 1.0 if lit else 0.38))
 		elif plus:
-			var pc := Color(col, 0.55 + 0.25 * sin(t * 3.0))
+			var pc := Color(col, 0.55 + 0.25 * (UIStates.pulse(t) * 2.0 - 1.0))
 			draw_line(c - Vector2(8, 0), c + Vector2(8, 0), pc, 2.0, true)
 			draw_line(c - Vector2(0, 8), c + Vector2(0, 8), pc, 2.0, true)
 		_draw_note()
@@ -6679,7 +6592,7 @@ class ChipTile extends Button:
 		if lit:
 			tint.a = 1.0
 		elif plus:
-			tint = Color(col.lerp(Color.WHITE, 0.3), 0.55 + 0.2 * sin(t * 3.0))
+			tint = Color(col.lerp(Color.WHITE, 0.3), 0.55 + 0.2 * (UIStates.pulse(t) * 2.0 - 1.0))
 		elif lock:
 			tint = Color(0.55, 0.6, 0.7, 0.45)
 		else:   # not owned yet: her metal darker, still in its rarity
@@ -6690,14 +6603,14 @@ class ChipTile extends Button:
 			for p in outline:
 				out.append(c + (p - c) * 1.1)
 			out.append(out[0])
-			draw_polyline(out, Color(1, 1, 1, 0.9), 1.5, true)
+			draw_polyline(out, Color(UIStates.SEL, 0.9), 1.5, true)   # SELECTED: the cool light
 		var ec := c + Vector2(0.0, (HeroChips.FRAME_EMBLEM_Y - 0.5) * fh)
 		if tex != null:
 			var s := fw * HeroChips.FRAME_EMBLEM_W * (0.7 if lock else 1.0)
 			var a := 1.0 if lit else (0.8 if lock else 0.55)
 			draw_texture_rect(tex, Rect2(ec - Vector2(s, s) * 0.5, Vector2(s, s)), false, Color(1, 1, 1, a))
 		elif plus:
-			var pc := Color(col, 0.6 + 0.25 * sin(t * 3.0))
+			var pc := Color(col, 0.6 + 0.25 * (UIStates.pulse(t) * 2.0 - 1.0))
 			draw_line(ec - Vector2(8, 0), ec + Vector2(8, 0), pc, 2.0, true)
 			draw_line(ec - Vector2(0, 8), ec + Vector2(0, 8), pc, 2.0, true)
 
@@ -7354,7 +7267,7 @@ var _wt_pick := -1   # the track node whose panel shows (-1 = the next step); ke
 func _weapon_track(wlayer: Control, hid: String, eq: String, cls: String, c: Color, sdata: Dictionary) -> Control:
 	var card := PanelContainer.new()
 	card.name = "WeaponTrackCard"
-	var sb := UIKit.box(Color(UIKit.CARD, 0.94), Color(1, 1, 1, 0.06), 18)
+	var sb := UIStates.glass(18.0)   # the shared kit's glass (ui_states.gd part 4): dark, one thin cyan edge
 	sb.content_margin_left = 10
 	sb.content_margin_right = 10
 	sb.content_margin_top = 12
@@ -7490,7 +7403,7 @@ func _wt_panel(iv: VBoxContainer, wlayer: Control, hid: String, eq: String, cls:
 	var right: Control = null
 	match st:
 		"live":
-			right = UIKit.chip("IN USE", tc)
+			right = UIKit.chip("IN USE", UIStates.USE)   # in use = warm (the state language), never the element colour alone
 		"done":
 			if own != "" and Chips.slots(_lvl(eq)) == 0:   # (the Specialty earned before the weapon's first slot)
 				right = UIKit.chip("Slot at Lv.%d" % int(Chips.SLOT_LEVELS[0]), tc)

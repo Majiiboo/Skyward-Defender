@@ -93,9 +93,8 @@ static func node(ci: CanvasItem, p: Vector2, r: float, state: int, col: Color, s
 	var small := r < 7.0
 	match state:
 		DONE:
-			if not small:
-				_halo(ci, p, r * 1.6, Color(col, 0.16))
-			_fill(ci, p, r, shape, Color(col, 0.85))
+			_halo(ci, p, r * (1.9 if small else 1.6), Color(col, 0.22 if small else 0.16))   # lit (a small tick glows too)
+			_fill(ci, p, r, shape, Color(col, 1.0 if small else 0.85))
 			if not small:
 				tick(ci, p, r, INK)
 		IN_USE:
@@ -106,8 +105,7 @@ static func node(ci: CanvasItem, p: Vector2, r: float, state: int, col: Color, s
 				tick(ci, p, r, INK)
 				equip_mark(ci, p + Vector2(r * 0.8, r * 0.8), 6.0)
 		NEXT:
-			if not small:
-				_halo(ci, p, r * (1.6 + 0.3 * k), Color(col, 0.1 + 0.1 * k))
+			_halo(ci, p, r * ((1.8 + 0.5 * k) if small else (1.6 + 0.3 * k)), Color(col, (0.16 + 0.16 * k) if small else (0.1 + 0.1 * k)))
 			_fill(ci, p, r, shape, Color(0.06, 0.09, 0.15) if small else Color(col, 0.12 + 0.08 * k))
 			_ring(ci, p, r + 1.5 * k, shape, Color(col, 0.55 + 0.45 * k), 1.6 if small else 2.0)
 		LOCKED:

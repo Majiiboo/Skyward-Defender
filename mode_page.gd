@@ -217,6 +217,8 @@ func _main(text: String, fn: Callable, gold: bool = true) -> Button:
 	var b: Button = UIKit.gold_button(text, 18) if gold else UIKit.ghost_button(text, 15)
 	b.name = "Play"
 	b.custom_minimum_size = Vector2(0, 56)
+	if gold:
+		UIStates.gold_corners(b)   # the page's ONE main action (the shared kit, ui_states.gd part 4)
 	if fn.is_valid():
 		b.pressed.connect(fn)
 	else:
@@ -227,7 +229,7 @@ func _main(text: String, fn: Callable, gold: bool = true) -> Button:
 # a flat card with depth for a block of the page
 func _card() -> VBoxContainer:
 	var p := PanelContainer.new()
-	var cs := UIKit.box(UIKit.CARD_HI, Color(1, 1, 1, 0.06), 18, 1)
+	var cs := UIStates.glass(18.0)   # (the shared kit's glass: one thin cyan edge)
 	cs.set_content_margin_all(12)
 	p.add_theme_stylebox_override("panel", cs)
 	var v := VBoxContainer.new()

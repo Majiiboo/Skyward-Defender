@@ -223,7 +223,7 @@ func _fit() -> void:
 
 # not yet: the drone as a dark shape, a padlock, the one condition and how far along he is
 func _locked_view() -> void:
-	var p := UIKit.panel(22)
+	var p := UIStates.card()   # (the shared kit's info card)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 10)
 	p.add_child(v)
@@ -345,7 +345,7 @@ func _build_stage() -> void:
 	_shots = []
 	_fx = []
 	if UIKit.mo() != null:   # (UIKit.mo(): the Motion autoload, found at run time)
-		UIKit.mo().ambient(_stage, _run, _park, 12.0)
+		UIStates.idle(_stage, _run, _park, 12.0)   # (the shared kit's idle tier: the drone is the star)
 
 func _run(dt: float) -> void:
 	_step(dt)
@@ -984,7 +984,7 @@ func _socket(i: int, data: Dictionary) -> Button:
 			pl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			pl.draw.connect(func():
 				var c := pl.size * 0.5
-				var k: float = 0.55 + 0.4 * sin(_tm * 4.0) if _demo_on() else 0.8
+				var k: float = (0.15 + 0.8 * UIStates.pulse(_tm)) if _demo_on() else 0.8   # NEXT: the kit's slow pulse
 				pl.draw_arc(c, 17.0 + 2.0 * k, 0.0, TAU, 40, Color(UIKit.CYAN, 0.35 + 0.5 * k), 2.0, true)
 				pl.draw_line(c - Vector2(7, 0), c + Vector2(7, 0), Color(UIKit.CYAN, 0.9), 2.5, true)
 				pl.draw_line(c - Vector2(0, 7), c + Vector2(0, 7), Color(UIKit.CYAN, 0.9), 2.5, true))
@@ -1041,7 +1041,7 @@ func _paint_card(was: Dictionary, new_lvl: bool) -> void:
 	var lvl := int(dr.level)
 	var dstar := DroneData.star(dr)
 	var dcap := DroneData.level_cap(dr)
-	var p := UIKit.panel(22)
+	var p := UIStates.card()   # the shared kit's info card (ui_states.gd part 2)
 	p.name = "Card"
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 8)
@@ -1104,14 +1104,17 @@ func _paint_card(was: Dictionary, new_lvl: bool) -> void:
 	else:
 		var jc := DroneData.pod_chip(pod_id)
 		specs = [[UIKit.ic(String(jc[0])), String(jc[1])], [UIKit.ic(String(DroneData.BODY_JOB[body_id][0])), String(DroneData.BODY_JOB[body_id][1])]]
-	for s in specs:
-		var tc := TabKit.stat_chip(s[0], String(s[1]), "", 15)
-		tc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var words: Array = ["ATTACK", "FIRE RATE", "RANGE"] if bool(nums.gun) else ["", ""]
+	for si in specs.size():   # the shared kit's stat tiles (ui_states.gd part 2: the Hero card has the same)
+		var s: Array = specs[si]
+		var tc := UIStates.stat_tile(s[0], String(s[1]), String(words[si]), UIStates.TILE_H_SHORT)
+		tc.name = "Tile%d" % si
+		tc.pressed.connect(_ladder_sheet)   # (a tap goes one level deeper: the ladder, as the strip does)
 		tiles.add_child(tc)
 	v.add_child(tiles)
 	if new_lvl and bool(nums.gun) and not Perf.lite():   # the ATK counts up from the old level's
 		var old_n := DroneData.numbers(dr, body_id, pod_id, int(was.level))
-		var lab: Label = tiles.get_child(0).find_children("*", "Label", true, false)[0]
+		var lab: Label = tiles.get_child(0).get_meta("val")
 		UIKit.count_up(lab, roundi(float(old_n.dmg) * 10.0), roundi(float(nums.dmg) * 10.0), func(n: int): lab.text = "%.1f" % (n / 10.0), 0.4)
 	if new_lvl:
 		UIKit.pulse(tiles, 1.06)
@@ -1138,6 +1141,10 @@ func _paint_card(was: Dictionary, new_lvl: bool) -> void:
 		var up: Button = host._level_up_btn("LEVEL UP", cost, needs)   # the hero page's own LEVEL UP (phone note 7)
 		up.name = "LevelUp"
 		up.disabled = _coins() < cost and not DevTools.on
+		if bool(nums.gun):   # HAVE -> GET on the button (the grammar addendum; the shared kit's action, as the Hero card's)
+			var n1 := DroneData.numbers(dr, body_id, pod_id, lvl + 1)
+			if absf(float(n1.dmg) - float(nums.dmg)) > 0.04:
+				UIStates.action_gets(up, "ATK %.1f" % float(nums.dmg), "%.1f" % float(n1.dmg))
 		up.pressed.connect(_level_up)
 		Sources.tap_needs(up, needs, cost)
 		v.add_child(up)
@@ -1216,7 +1223,7 @@ func _draw_track(c: Control, lvl: int, cap: int) -> void:
 	c.draw_line(Vector2(x0, y), Vector2(x1, y), Color(1, 1, 1, 0.1), 3.0, true)
 	if lvl > 1:
 		c.draw_line(Vector2(x0, y), at.call(mini(lvl, n)), Color(UIKit.CYAN, 0.85), 3.0, true)
-	var pulse: float = 0.5 + 0.45 * sin(_tm * 4.0) if _demo_on() else 0.8
+	var pulse: float = UIStates.pulse(_tm) if _demo_on() else UIStates.PARKED   # NEXT: the kit's slow pulse (parks with the demo loop)
 	for i in range(1, n + 1):
 		var p: Vector2 = at.call(i)
 		if MILE_ICON.has(i):
@@ -1227,18 +1234,20 @@ func _draw_track(c: Control, lvl: int, cap: int) -> void:
 			if ic != null:
 				c.draw_texture_rect(ic, Rect2(p - Vector2(6.5, 6.5), Vector2(13, 13)), false, Color(1, 1, 1, 1.0 if reached else (0.45 if i <= cap else 0.22)))
 			continue
+		# the shared kit's state language (ui_states.gd part 1): done = lit and filled, the level it stands on brightest;
+		# next = the pulsing outline; later = a faint outline; past the star cap = dark behind the gate (its padlock)
 		if i > cap:
 			c.draw_circle(p, 2.4, Color(1, 1, 1, 0.12))
 		elif i < lvl:
-			c.draw_circle(p, 3.6, UIKit.CYAN)
+			UIStates.node(c, p, 3.6, UIStates.DONE, UIKit.CYAN)
 		elif i == lvl:
 			Backdrop.soft_glow(c, p, 12.0, Color(UIKit.CYAN, 0.6))
-			c.draw_circle(p, 5.0, UIKit.CYAN)
+			UIStates.node(c, p, 5.0, UIStates.DONE, UIKit.CYAN)
 			c.draw_arc(p, 7.5, 0.0, TAU, 24, Color(1, 1, 1, 0.9), 1.5, true)
 		elif i == lvl + 1:
-			c.draw_arc(p, 5.0, 0.0, TAU, 20, Color(UIKit.CYAN, pulse), 1.6, true)
+			UIStates.node(c, p, 5.0, UIStates.NEXT, UIKit.CYAN, UIStates.CIRCLE, pulse)
 		else:
-			c.draw_arc(p, 3.6, 0.0, TAU, 16, Color(1, 1, 1, 0.3), 1.2, true)
+			UIStates.node(c, p, 3.6, UIStates.OPEN, UIKit.CYAN)
 		if i == n:
 			c.draw_arc(p, 8.0, 0.0, TAU, 24, Color(UIKit.GOLD, 0.8 if lvl >= n else 0.35), 1.6, true)
 	if cap < n:   # the star cap: a gate with a padlock
