@@ -451,7 +451,7 @@ const SPECIALS := {
 	"cinder": {"name": "Mortar Nest", "text": "Lobs five bombs onto the thickest crowd, one after another", "cd": 10.0},
 	"tusk": {"name": "Ice Floe", "text": "A slab of ice slides up his lane, shoving enemies back and chilling them", "cd": 9.0},
 	"prism": {"name": "Crystal Shard", "text": "A crystal hovers beside him and splits its light onto three enemies", "cd": 11.0},
-	"arc": {"name": "Tesla Coil", "text": "A coil beside him zaps the two nearest enemies, and the lightning jumps on", "cd": 10.0},
+	"arc": {"name": "Storm Pylon", "text": "A pylon beside him zaps the two nearest enemies, and the lightning jumps on", "cd": 10.0},
 	"solstice": {"name": "Star Seed", "text": "Plants a small star in the thickest crowd; it pulses lightning five times", "cd": 11.0},
 	"berg": {"name": "Frost Bloom", "text": "Ice spikes burst round him three times, freezing what they catch", "cd": 9.0},
 }

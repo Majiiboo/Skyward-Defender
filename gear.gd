@@ -179,6 +179,13 @@ func _one_show_pic(hid: String, item: String) -> Array:
 const WPN_SIDE := "res://gear/wpn_side_%s.png"
 static var _side_pics := {}
 func _side_pic(hid: String) -> Texture2D:
+	# WEAPON LOOKS (SETTLED 7 Dec: they travel with the hero's look lines, not sold apart): the look he wears brings
+	# Luna's gear/wpn_side_<id>_<look>.png (a colourway first, "neon_red", then its line, "neon") once it is painted
+	var look := _wpn_look_path(hid)
+	if look != "":
+		if not _side_pics.has(look):
+			_side_pics[look] = load(look)
+		return _side_pics[look]
 	if _side_pics.has(hid):
 		return _side_pics[hid]
 	var tex: Texture2D = null
@@ -216,6 +223,32 @@ func _side_pic(hid: String) -> Texture2D:
 	var out := ImageTexture.create_from_image(img)
 	_side_pics[hid] = out
 	return out
+
+# the painted side view of the look he wears ("" = none painted, or his plain look)
+func _wpn_look_path(hid: String) -> String:
+	var k := Skins.worn(hid)
+	if k == "" or k == "basic":
+		return ""
+	for one in [k.replace("/", "_"), Skins.skin_of(k)]:
+		var p := "res://gear/wpn_side_%s_%s.png" % [hid, String(one)]
+		if ResourceLoader.exists(p):
+			return p
+	return ""
+
+# THE FINAL FORM (SETTLED 7 Dec, Luna's queue): the same weapon fully upgraded, gear/wpn_side_<id>_final.png (same size
+# and angle as wpn_side_<id>, muzzle right). A ghost at the end of the track until Lv.30, the stage picture after.
+# Nothing extra shows until it is painted. A worn look's own side view comes first.
+const WPN_FINAL := "res://gear/wpn_side_%s_final.png"
+func _final_pic(hid: String) -> Texture2D:
+	var p := WPN_FINAL % hid
+	return load(p) if ResourceLoader.exists(p) else null
+
+func _stage_pic(hid: String, lv: int) -> Texture2D:
+	if lv >= GearData.MAX_LEVEL and _wpn_look_path(hid) == "":
+		var fin := _final_pic(hid)
+		if fin != null:
+			return fin
+	return _side_pic(hid)
 
 # a twin weapon is drawn twice (one pistol picture, the pair made on screen); Luna's side view of twins is
 # painted as the pair already, so it is drawn once
@@ -2960,6 +2993,15 @@ class WeaponShow extends Control:
 	var intro := 0.0             # 1 -> 0: the gun slides in from the right after a switch
 	var sweep := -1.0            # 0 -> 1: a line of light runs stock to barrel after an upgrade
 	var _kick := 0.0             # 1 -> 0: the recoil of the last shot
+	# THE IDLE (SETTLED 7 Dec, weapon page): a gentle hover of a few px (kept inside the box) and a light sweep every
+	# few seconds. An ambient loop (Motion.ambient): it parks after the screen is left alone, off screen and in
+	# Battery saver, where the still picture is complete on its own. One-shot motions (fade-in, the upgrade sweep,
+	# recoil) run in _process and stop it when they are done.
+	var idle := false            # the weapon page's stage hovers (the old firing preview did not)
+	var hover := 0.0             # px, up and down
+	var _idle_t := 0.0
+	const SWEEP_EVERY := 5.5     # seconds between two idle sweeps
+	const HOVER_PX := 3.0
 
 	func _ready() -> void:
 		_fxl = Control.new()
@@ -2970,17 +3012,36 @@ class WeaponShow extends Control:
 		_fxl.material = mat
 		_fxl.draw.connect(_draw_fx)
 		add_child(_fxl)
+		set_process(_busy())
+		if idle:
+			Motion.ambient(self, _idle_step, Callable())
+
+	func _busy() -> bool:
+		return shot != "" or intro > 0.0 or sweep >= 0.0 or _kick > 0.0
+
+	func _idle_step(delta: float) -> void:
+		t += delta
+		hover = sin(t * 1.15) * HOVER_PX
+		_idle_t += delta
+		if _idle_t >= SWEEP_EVERY and sweep < 0.0 and intro <= 0.0:
+			_idle_t = 0.0
+			sweep = 0.0
+			set_process(true)
+		queue_redraw()
 
 	func _process(delta: float) -> void:
-		t += delta
+		if not idle:
+			t += delta
 		queue_redraw()
 		intro = maxf(intro - delta / 0.16, 0.0)
 		_kick = maxf(_kick - delta / 0.2, 0.0)
 		if sweep >= 0.0:
-			sweep += delta / 0.38
+			sweep += delta / (0.38 if not idle else 0.6)
 			if sweep > 1.0:
 				sweep = -1.0
 		if shot == "":
+			if not _busy():
+				set_process(false)
 			return
 		_cool -= delta
 		if _cool <= 0.0:
@@ -3073,17 +3134,20 @@ class WeaponShow extends Control:
 		var cx := size.x * (0.37 if live else 0.5)
 		# the light: a wide soft glow behind the gun, a pool on the floor under it (every edge fades to nothing)
 		draw_halo(self, Rect2(Vector2(size.x * 0.04, size.y * 0.04), Vector2(size.x * 0.92, size.y * 0.84)), Color(col, 0.34 * breathe))
-		var floor_y := size.y * 0.86
+		var floor_y := size.y * (0.76 if idle else 0.86)   # (the weapon page: its caption sits under the pool)
 		draw_halo(self, Rect2(Vector2(cx - size.x * 0.36, floor_y - size.y * 0.07), Vector2(size.x * 0.72, size.y * 0.14)), Color(col, 0.42 * breathe))
 		draw_halo(self, Rect2(Vector2(cx - size.x * 0.2, floor_y - size.y * 0.025), Vector2(size.x * 0.4, size.y * 0.05)), Color(col.lerp(Color.WHITE, 0.5), 0.35 * breathe))
 		if tex == null:
 			return
 		var box := Rect2(Vector2(size.x * (0.06 if live else 0.08), size.y * 0.1), Vector2(size.x * (0.6 if live else 0.84), size.y * 0.68))
+		if idle:   # the weapon page: the weapon larger, clear of the corner buttons and the caption under it
+			box = Rect2(Vector2(size.x * 0.05, size.y * 0.13), Vector2(size.x * 0.9, size.y * 0.56))
 		if sweep >= 0.0:   # it swells a touch as the light passes (still inside the box)
 			box = box.grow(-6.0 + 6.0 * sin(sweep * PI))
 		else:
 			box = box.grow(-6.0)
 		box.position.x += 10.0 * intro * intro - 6.0 * _kick * _kick
+		box.position.y += hover   # (6 px of room each side: the hover never leaves the box)
 		# its shadow on the floor, then the weapon
 		draw_halo(self, Rect2(Vector2(cx - size.x * 0.28, floor_y - size.y * 0.04), Vector2(size.x * 0.56, size.y * 0.08)), Color(0, 0, 0, 0.5))
 		var wr := draw_weapon(self, tex, box, twin, 1.0 - intro)
@@ -3138,6 +3202,195 @@ class WeaponShow extends Control:
 		else:
 			ci.draw_texture_rect(wtex, Rect2(o, w), false, Color(1, 1, 1, a))
 		return Rect2(o, whole)
+
+# THE WEAPON TRACK (SETTLED 7 Dec, weapon page): Lv.5, 10, 15, 20, 25, 30, then the Specialty, in the one state
+# language of every page: done = filled in the element colour with a tick; in use (its chip sits in a slot) = filled
+# with a glowing ring; next = a pulsing outline with "N Lv. to go"; locked = dark with a padlock. Lv.10 / 20 / 30 (the
+# chip steps) are bigger hexes; the Specialty is the gold end node with its own picture (Luna's fight art), a dark
+# silhouette until it is earned. The line fills up to the weapon's level. Drawn in code; a bare Button over each node
+# takes the tap (gear.gd _wt_*). The pulse and the gold shimmer are an ambient loop (parked off screen, in Battery
+# saver and when the screen is left alone: the still picture says everything).
+class WeaponTrack extends Control:
+	const ROW_H := 94.0          # the nodes and their labels
+	const GHOST_H := 30.0        # the final form's ghost over the end of the track, when painted
+	const LABEL_DY := 37.0       # the labels' baseline under the nodes' centre line
+	const GOLD := Color(1.0, 0.78, 0.27)
+	var col := Color(0.6, 0.9, 1.0)
+	var nodes: Array = []        # [{at, big, state "done" / "live" / "next" / "locked", sub}], then the Specialty {at 0}
+	var lv := 1
+	var pick := -1
+	var sp_tex: Texture2D
+	var sp_on := false           # the Specialty is earned
+	var sp_live := false         # ... and sits in a slot
+	var ghost: Texture2D         # gear/wpn_side_<id>_final.png
+	var pop := 0.0               # 1 -> 0: the Specialty node lights up (once, when earned)
+	var t := 0.0
+	static var _lock: Texture2D
+
+	func _ready() -> void:
+		custom_minimum_size.y = ROW_H + (GHOST_H if ghost != null else 0.0)
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		if _lock == null:
+			_lock = load("res://icons/ui_padlock.png")
+		Motion.ambient(self, _tick, Callable())
+
+	func _tick(delta: float) -> void:
+		t += delta
+		queue_redraw()
+
+	# the Specialty earned: its node swells and a gold ring flies out (after its moment closes)
+	func light_up() -> void:
+		if not is_inside_tree():
+			return
+		pop = 1.0
+		Motion.timed(self, "pop", 0.0, 0.9, Motion.EMPH_DECEL)
+		Sfx.play("claim")
+
+	func cy() -> float:
+		return 26.0 + (GHOST_H if ghost != null else 0.0)
+
+	func node_x(i: int) -> float:
+		var left := 26.0
+		var right := size.x - 34.0
+		return left + (right - left) * float(i) / float(maxi(nodes.size() - 1, 1))
+
+	func radius(i: int) -> float:
+		if i == nodes.size() - 1:
+			return 23.0
+		return 16.0 if bool(nodes[i].big) else 11.0
+
+	# how far along the line is lit: up to the weapon's level between two nodes, the whole way once the Specialty is earned
+	func _fill_x() -> float:
+		var last := nodes.size() - 1
+		if sp_on and lv >= int(nodes[last - 1].at):
+			return node_x(last)
+		var prev_x := 6.0
+		var prev_at := 1
+		for i in last:
+			var at := int(nodes[i].at)
+			if lv < at:
+				return lerpf(prev_x, node_x(i), clampf(float(lv - prev_at) / float(maxi(at - prev_at, 1)), 0.0, 1.0))
+			prev_x = node_x(i)
+			prev_at = at
+		return node_x(last - 1)
+
+	static func _hex(p: Vector2, r: float) -> PackedVector2Array:
+		var out := PackedVector2Array()
+		for k in 6:
+			out.append(p + Vector2.RIGHT.rotated(PI / 6.0 + TAU * k / 6.0) * r)
+		return out
+
+	func _shape(p: Vector2, r: float, big: bool, c: Color) -> void:
+		if big:
+			draw_colored_polygon(_hex(p, r), c)
+		else:
+			draw_circle(p, r, c)
+
+	func _outline(p: Vector2, r: float, big: bool, c: Color, w: float) -> void:
+		if big:
+			var h := _hex(p, r)
+			h.append(h[0])
+			draw_polyline(h, c, w, true)
+		else:
+			draw_arc(p, r, 0.0, TAU, 40, c, w, true)
+
+	func _tick_mark(p: Vector2, r: float, c: Color) -> void:
+		var s := r * 0.5
+		draw_polyline(PackedVector2Array([p + Vector2(-s * 0.9, 0.0), p + Vector2(-s * 0.25, s * 0.65), p + Vector2(s, -s * 0.7)]), c, 2.4 if r > 12.0 else 2.0, true)
+
+	func _draw() -> void:
+		if nodes.is_empty():
+			return
+		var f := get_theme_default_font()
+		var y := cy()
+		var last := nodes.size() - 1
+		# the line: dim all the way, lit up to his level (a soft glow under the lit part)
+		draw_line(Vector2(6.0, y), Vector2(node_x(last), y), Color(1, 1, 1, 0.09), 4.0, true)
+		var fx := _fill_x()
+		draw_line(Vector2(6.0, y), Vector2(fx, y), Color(col, 0.22), 10.0, true)
+		draw_line(Vector2(6.0, y), Vector2(fx, y), Color(col.lerp(Color.WHITE, 0.15), 0.9), 3.0, true)
+		if ghost != null:   # the final form, a ghost over the end of the track
+			var gs := ghost.get_size()
+			var gh := GHOST_H - 4.0
+			var gw := minf(gs.x * gh / maxf(gs.y, 1.0), 120.0)
+			gh = gw * gs.y / maxf(gs.x, 1.0)
+			var gx := node_x(last) + 20.0 - gw
+			draw_texture_rect(ghost, Rect2(gx, (GHOST_H - gh) * 0.5, gw, gh), false, Color(col.lerp(Color.WHITE, 0.5), 0.3 if lv < GearData.MAX_LEVEL else 0.7))
+		var pulse := 0.5 + 0.5 * sin(t * 3.4)
+		for i in nodes.size():
+			var nd: Dictionary = nodes[i]
+			var p := Vector2(node_x(i), y)
+			var r := radius(i)
+			if i == pick:   # the tapped node: a soft white ring, and a notch pointing at its panel below
+				draw_arc(p, r + 6.0, 0.0, TAU, 48, Color(1, 1, 1, 0.3), 1.5, true)
+				draw_colored_polygon(PackedVector2Array([Vector2(p.x - 7.0, ROW_H + (cy() - 26.0) - 2.0), Vector2(p.x + 7.0, ROW_H + (cy() - 26.0) - 2.0), Vector2(p.x, ROW_H + (cy() - 26.0) - 9.0)]), Color(1, 1, 1, 0.55))
+			if i == last:
+				_draw_sp(p, r, f)
+				continue
+			var big := bool(nd.big)
+			var st := String(nd.state)
+			var lc := Color(0.55, 0.6, 0.7)
+			match st:
+				"live":   # in use: filled, a glowing ring round it
+					WeaponShow.draw_halo(self, Rect2(p - Vector2(r, r) * 2.0, Vector2(r, r) * 4.0), Color(col, 0.42))
+					_shape(p, r, big, Color(col, 0.95))
+					_outline(p, r + 4.0, big, Color(col.lerp(Color.WHITE, 0.55), 0.95), 2.0)
+					_tick_mark(p, r, Color(0.03, 0.05, 0.09))
+					lc = col.lerp(Color.WHITE, 0.45)
+				"done":   # done: filled, a tick
+					_shape(p, r, big, Color(col, 0.78))
+					_tick_mark(p, r, Color(0.03, 0.05, 0.09))
+					lc = col.lerp(Color.WHITE, 0.3)
+				"next":   # next: an outline that pulses
+					_shape(p, r, big, Color(col, 0.12 + 0.08 * pulse))
+					_outline(p, r + 1.5 * pulse, big, Color(col, 0.55 + 0.45 * pulse), 2.0)
+					lc = col.lerp(Color.WHITE, 0.5)
+				_:   # locked: dark, a padlock
+					_shape(p, r, big, Color(0.05, 0.07, 0.11, 0.95))
+					_outline(p, r, big, Color(1, 1, 1, 0.16), 1.0)
+					var ls := 12.0 if big else 10.0
+					draw_texture_rect(_lock, Rect2(p - Vector2(ls, ls) * 0.5, Vector2(ls, ls)), false, Color(1, 1, 1, 0.5))
+			var ly := y + LABEL_DY
+			draw_string(f, Vector2(p.x - 30.0, ly), "Lv.%d" % int(nd.at), HORIZONTAL_ALIGNMENT_CENTER, 60.0, 11, lc)
+			var sub := String(nd.get("sub", ""))
+			if sub != "":
+				draw_string(f, Vector2(p.x - 34.0, ly + 14.0), sub, HORIZONTAL_ALIGNMENT_CENTER, 68.0, 10, Color(col.lerp(Color.WHITE, 0.25), 0.7 + 0.3 * pulse))
+
+	# the gold end node: his Specialty's own picture, dark until earned; a slow shimmer runs round its frame once it is his
+	func _draw_sp(p: Vector2, r0: float, f: Font) -> void:
+		var r := r0 * (1.0 + 0.25 * pop)
+		if sp_on:
+			WeaponShow.draw_halo(self, Rect2(p - Vector2(r, r) * 2.1, Vector2(r, r) * 4.2), Color(GOLD, 0.34 + (0.12 * sin(t * 1.6) if sp_live else 0.0)))
+			draw_circle(p, r, Color(0.1, 0.075, 0.03))
+			draw_circle(p, r, Color(GOLD, 0.16))
+		else:   # a dim gold disc, so the dark silhouette of the picture reads on it
+			draw_circle(p, r, Color(0.05, 0.05, 0.07))
+			WeaponShow.draw_halo(self, Rect2(p - Vector2(r, r), Vector2(r, r) * 2.0), Color(GOLD, 0.55))
+		if sp_tex != null:
+			var ts := sp_tex.get_size()
+			var s := r * 1.55 / maxf(maxf(ts.x, ts.y), 1.0)
+			# earned: in full colour; not yet: a dark silhouette of it on the dim gold
+			draw_texture_rect(sp_tex, Rect2(p - ts * s * 0.5, ts * s), false, Color.WHITE if sp_on else Color(0, 0, 0, 0.9))
+		else:   # no picture of it yet (Ember and the six newest): a gold star
+			var star := PackedVector2Array()
+			for k in 10:
+				star.append(p + Vector2.UP.rotated(TAU * k / 10.0) * (r * (0.62 if k % 2 == 0 else 0.27)))
+			draw_colored_polygon(star, Color(GOLD, 0.95) if sp_on else Color(0, 0, 0, 0.85))
+		draw_arc(p, r, 0.0, TAU, 56, Color(GOLD, 0.95 if sp_on else 0.45), 2.5 if sp_on else 1.5, true)
+		if sp_on:
+			var a := fmod(t * 1.3, TAU)   # the shimmer
+			draw_arc(p, r, a, a + 0.7, 16, Color(1.0, 0.97, 0.85, 0.75), 2.5, true)
+		if sp_live:
+			draw_arc(p, r + 5.0, 0.0, TAU, 56, Color(GOLD.lerp(Color.WHITE, 0.4), 0.85), 2.0, true)
+		if not sp_on:   # a small padlock on its rim
+			var lp := p + Vector2(r * 0.72, r * 0.72)
+			draw_circle(lp, 8.0, Color(0.06, 0.07, 0.1))
+			draw_arc(lp, 8.0, 0.0, TAU, 20, Color(GOLD, 0.5), 1.0, true)
+			draw_texture_rect(_lock, Rect2(lp - Vector2(5.5, 5.5), Vector2(11, 11)), false, Color(1, 1, 1, 0.7))
+		if pop > 0.0:   # earned just now: a gold ring flies out
+			draw_arc(p, r + 34.0 * (1.0 - pop), 0.0, TAU, 56, Color(GOLD, pop), 2.5, true)
+		var nd: Dictionary = nodes[nodes.size() - 1]
+		draw_string(f, Vector2(p.x - 40.0, cy() + LABEL_DY), String(nd.get("label", "Legendary")), HORIZONTAL_ALIGNMENT_CENTER, 80.0, 11, Color(GOLD, 1.0 if sp_on else 0.75))
 
 class HeroStand extends Control:
 	const FLOOR_UP := 40.0       # the disc's centre, up from the bottom of the stage
@@ -3625,20 +3878,24 @@ func _talents_screen() -> void:
 		sc.scroll_to(maxf(0.0, StarMap.node_pos(mini(nxt, Talents.SIZE), w).y - size.y * 0.38), false)
 
 func _weapons_screen(old: Control = null) -> void:
-	# THE WEAPON PAGE in three zones (Rudy s layout notes, 2026-11-16): the weapon big with its
-	# three chip sockets under it, then his four weapons, then ONE wide Upgrade button at the
-	# thumb. Everything else (mastery, how it fires, reset) waits behind the Mastery button.
+	# THE WEAPON PAGE in three bands, one subject each (SETTLED-2026-12-07.md "WEAPON PAGE"): the STAGE (about 40% of
+	# the screen, fixed, never scrolling: the weapon large and hovering, the shot name as its caption), the SOCKETS (his
+	# chip slots as one quiet row) and the TRACK (Lv.5 ... 30, then the Specialty, in the state language, with ONE panel
+	# under it for the tapped step). ATK and the price sit over the one gold UPGRADE at the thumb. Mastery waits behind a
+	# small icon in the stage's corner; how it fires behind the caption.
 	var layer := ColorRect.new()
 	layer.color = Color(0.027, 0.047, 0.094, 1.0)   # opaque: the Heroes page must not show through (review 2026-12-02)
 	layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(layer)
 	UIKit.surface(layer, Color(Heroes.element_color(_hero_el()), 0.6), "page", Vector2(0.5, 0.0))   # the page body is lit in his element (rule 7)
 	Hints.show(self, ["weapon"])
-	# NEW steps (WeaponSteps.news): opening the page is seeing them. Their rows keep the chip for this visit
+	# NEW steps (WeaponSteps.news): opening the page is seeing them. Their nodes keep the chip for this visit
 	# (the page is rebuilt after every upgrade); the Weapon tile's chip goes at once.
 	if old == null:
 		_ws_new = []
-	for k in _weapon_news():
+		_wt_pick = -1
+	var fresh: Array = _weapon_news()
+	for k in fresh:
 		if not _ws_new.has(k):
 			_ws_new.append(k)
 		Unlocks.opened({}, WeaponSteps.NEW_CAT, String(k))
@@ -3683,35 +3940,16 @@ func _weapons_screen(old: Control = null) -> void:
 	if _ws_fx == "upgrade":   # the new level punches in
 		lv_chip.pivot_offset = Vector2(24, 12)
 		lv_chip.scale = Vector2(1.35, 1.35)
-		lv_chip.create_tween().tween_property(lv_chip, "scale", Vector2.ONE, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		Motion.to(lv_chip, "scale", Vector2.ONE, Motion.POP)
 	v.add_child(head)
-	# zones 1 and 2 scroll; the cost row and UPGRADE stay put at the bottom (a 480x800 phone inside Home lost
-	# the UPGRADE button under the bottom bar: the page did not scroll). On a tall phone nothing scrolls and the
-	# weapon stage takes the spare height as before.
-	var mid := KineticScroll.new()
-	mid.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	v.add_child(mid)
-	layer.set_meta("mid", mid)
-	# a rebuild (after UPGRADE, a chip in or out, a mastery step) keeps where the player had scrolled to: the ladder
-	# row he was watching stays in view, and the cross-fade does not jump from a scrolled page to the top
-	var keep_y := 0.0
-	if old != null and is_instance_valid(old) and old.has_meta("mid"):
-		var om: Variant = old.get_meta("mid")
-		if is_instance_valid(om) and om is KineticScroll:
-			keep_y = (om as KineticScroll).scroll_y
-	if keep_y > 0.0:
-		mid.scroll_to(keep_y, false)   # (the place waits until the new page is tall enough to hold it)
-	var body := VBoxContainer.new()
-	body.add_theme_constant_override("separation", 10)
-	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	mid.set_content(body)
-	# ---- ZONE 1, the stage: HIS weapon big, from the side, still and whole (Rudy 2026-12-02)
+	# ---- BAND 1, THE STAGE: about 40% of the page, fixed (it never scrolls away); HIS weapon big, from the side
+	var page_h := size.y if size.y > 200.0 else 960.0
 	var ws := WeaponShow.new()
-	ws.custom_minimum_size = Vector2(0, 168)
-	ws.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	ws.name = "WeaponStage"
+	ws.idle = true   # a gentle hover and a light sweep every few seconds (an ambient loop: parks in Battery saver)
+	ws.custom_minimum_size = Vector2(0, roundf(clampf(page_h - 520.0, page_h * 0.4, page_h * 0.45)))
 	ws.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	ws.tex = _side_pic(hid)
+	ws.tex = _stage_pic(hid, _lvl(eq))
 	ws.twin = _side_twice(hid)
 	ws.col = el_col
 	if _ws_fx == "swap":   # a weapon just came to hand: it fades in
@@ -3733,23 +3971,68 @@ func _weapons_screen(old: Control = null) -> void:
 	try_b.position = Vector2(10, 10)
 	try_b.pressed.connect(func(): _try_window(layer, hid, eq, Chips.fitted(_read(), hid, eq_cls, _lvl(eq))))
 	ws.add_child(try_b)
-	body.add_child(ws)
-	# ---- HOW IT FIRES: one card in plain words (Rudy: "Ball lightning · Pairs · 3rd: Arc" said nothing); a tap opens the rest
-	body.add_child(_fire_card(layer, hid, eq, eq_cls, el_col))
-	# ---- its three chip sockets
+	# Mastery: a small icon in the stage's other corner (its drawer keeps mastery, the cap line and Reset)
+	var mkey := Arsenal.key(hid, eq_cls)
+	var mb := UIKit.ghost_button("%d/%d" % [Mastery.level(sdata, mkey), Mastery.track(mkey).size()], 12)
+	mb.name = "MasteryButton"
+	mb.icon = UIKit.ic("ic_rank", "st_atk")
+	mb.add_theme_constant_override("icon_max_width", 16)
+	mb.add_theme_constant_override("h_separation", 5)
+	mb.custom_minimum_size = Vector2(70, 34)
+	UIKit.tap_tall(mb, 44.0, 34.0)   # a 44 px finger area, drawn 34 like Preview
+	UIKit.dot(mb, Mastery.ready(sdata, mkey))
+	mb.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	mb.offset_left = -80.0
+	mb.offset_right = -10.0
+	mb.offset_top = 10.0
+	mb.offset_bottom = 54.0
+	mb.pressed.connect(func(): _weapon_info(layer, hid, eq))
+	ws.add_child(mb)
+	# the caption: what it fires (Rudy: plain words, not tags); a tap opens how it fires
+	var cap_row := HBoxContainer.new()
+	cap_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	cap_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cap_row.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	cap_row.offset_top = -60.0
+	cap_row.offset_bottom = -12.0
+	cap_row.add_child(_fire_caption(layer, hid, eq, eq_cls, el_col))
+	ws.add_child(cap_row)
+	v.add_child(ws)
+	# bands 2 and 3 scroll when the phone is short (the stage and UPGRADE stay put): a rebuild (after UPGRADE, a chip
+	# in or out, a mastery step) keeps where the player had scrolled to, so the cross-fade does not jump
+	var mid := KineticScroll.new()
+	mid.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	v.add_child(mid)
+	layer.set_meta("mid", mid)
+	var keep_y := 0.0
+	if old != null and is_instance_valid(old) and old.has_meta("mid"):
+		var om: Variant = old.get_meta("mid")
+		if is_instance_valid(om) and om is KineticScroll:
+			keep_y = (om as KineticScroll).scroll_y
+	if keep_y > 0.0:
+		mid.scroll_to(keep_y, false)   # (the place waits until the new page is tall enough to hold it)
+	var body := VBoxContainer.new()
+	body.add_theme_constant_override("separation", 12)
+	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	mid.set_content(body)
+	# ---- BAND 2, THE SOCKETS: his chip slots, one quiet row (the same sockets as before)
 	body.add_child(_chip_sockets(layer, hid, eq))
-	# ---- the one line of numbers, and the door to everything else
-	var bar := HBoxContainer.new()
-	bar.add_theme_constant_override("separation", 8)
+	# ---- BAND 3, THE TRACK: every level step and the Specialty, one panel under it for the tapped one
+	var track_card := _weapon_track(layer, hid, eq, eq_cls, el_col, sdata)
+	body.add_child(track_card)
+	# ---- the foot: how strong it is and what the next level costs, over the one gold button
+	var foot := HBoxContainer.new()
+	foot.name = "WeaponFoot"
+	foot.add_theme_constant_override("separation", 6)
 	var atk := UIKit.iconed(UIKit.ic("st_atk"), "ATK %s" % _stat_text("Weapon", _lvl(eq)), 14, UIKit.TEXT)
-	bar.add_child(atk)
+	atk.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	foot.add_child(atk)
 	if _ws_fx == "upgrade":
 		atk.pivot_offset = Vector2(40, 10)
 		atk.scale = Vector2(1.25, 1.25)
 		atk.modulate = Color(1.6, 1.6, 1.6)
-		var atw := atk.create_tween().set_parallel(true)
-		atw.tween_property(atk, "scale", Vector2.ONE, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-		atw.tween_property(atk, "modulate", Color.WHITE, 0.3)
+		Motion.to(atk, "scale", Vector2.ONE, Motion.POP)
+		Motion.to(atk, "modulate", Color.WHITE, Motion.FADE_SLOW)
 	# does his element help on the stage picked on Home (Heroes.element_mult): his element's icon and Strong here (no
 	# weak pill since 2026-12-07), a tap explains it in two lines (Rudy 2026-12-03: a plain "STRONG HERE" chip beside ATK read as part
 	# of the attack number and could not be tapped)
@@ -3761,24 +4044,26 @@ func _weapons_screen(old: Control = null) -> void:
 		var sp_col: Color = ElementsChart.GREEN
 		sp = ElementsChart.pill_button(eq_el, "Strong here", sp_col)
 		sp.name = "ElementHere"
+		sp.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		sp.pressed.connect(func(): ElementsChart.show_one(self, eq_el, st_stage))
-		bar.add_child(sp)
-		if _chip_note != "":   # while the chip note shows, the pill is just its icon, so the row stays inside the card
+		foot.add_child(sp)
+		if _chip_note != "":   # while the chip note shows, the pill is just its icon, so the row stays inside the page
 			sp_small = ElementsChart.pill_button(eq_el, "", sp_col)
 			sp_small.name = "ElementHereSmall"
+			sp_small.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			_hide_empty_labels(sp_small)   # the icon alone, centred
 			sp_small.pressed.connect(func(): ElementsChart.show_one(self, eq_el, st_stage))
-			bar.add_child(sp_small)
+			foot.add_child(sp_small)
 			sp.visible = false
 	if _chip_note != "":   # a chip just went in or came out: say so once, beside the numbers
 		var cn := UIKit.label(_chip_note, 13, Color(0.5, 1.0, 0.6) if _chip_note.begins_with("+") else UIKit.MUTED)
 		cn.name = "ChipNote"
-		# never wider than the room left: a long chip name ends in "..." instead of pushing Mastery off the screen
+		# never wider than the room left: a long chip name ends in "..." instead of pushing the price off the screen
 		cn.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		cn.custom_minimum_size.x = 0.0
 		cn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		cn.size_flags_stretch_ratio = 100.0
-		bar.add_child(cn)
+		foot.add_child(cn)
 		var ct := cn.create_tween()
 		ct.tween_interval(1.4)
 		ct.tween_property(cn, "modulate:a", 0.0, 0.6)
@@ -3790,23 +4075,9 @@ func _weapons_screen(old: Control = null) -> void:
 				sp.visible = true
 				UIKit.swap_in(sp))
 		_chip_note = ""
-	var bar_sp := Control.new()
-	bar_sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	bar.add_child(bar_sp)
-	var mkey := Arsenal.key(hid, eq_cls)
-	var mb := UIKit.ghost_button("Mastery %d / %d  ›" % [Mastery.level(sdata, mkey), Mastery.track(mkey).size()], 12)
-	mb.custom_minimum_size = Vector2(132, 36)
-	UIKit.tap_tall(mb, 44.0, 36.0)   # a 44 px finger area, drawn 36 as before (size check 2026-12-03)
-	UIKit.dot(mb, Mastery.ready(sdata, mkey))
-	mb.pressed.connect(func(): _weapon_info(layer, hid, eq))
-	bar.add_child(mb)
-	body.add_child(bar)
-	# ---- ZONE 2: HOW IT GROWS, as a ladder (one weapon a hero, 2026-11-30): its three evolutions at Lv.10 / 20 / 30
-	# (WeaponSteps; each is also the weapon s own chip), then his Specialty at Legendary as the special last step.
-	# A row a step: the level in a badge, a short name, one line of what it does; reached steps lit, the next one
-	# picked out with how far it is, later ones dimmed (Rudy 2026-12-02: "that section needs an overhaul")
-	body.add_child(_steps_ladder(hid, eq, eq_cls, el_col, sdata))
-	# ---- ZONE 3: the one big button, where the thumb rests
+	var foot_sp := Control.new()
+	foot_sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	foot.add_child(foot_sp)
 	var up_lv := _lvl(eq)
 	var up_cap := GearData.level_cap(GearData.rarity(gear, eq))
 	var up_text := "UPGRADE"
@@ -3815,17 +4086,14 @@ func _weapons_screen(old: Control = null) -> void:
 	elif up_lv >= up_cap:
 		up_text = "Lv.%d cap  ·  ascend %s" % [up_cap, String(Heroes.ROSTER[hid].name)]
 	else:   # what it costs: an icon and a number each, red when you are short of that one
-		var crow := HBoxContainer.new()
-		crow.alignment = BoxContainer.ALIGNMENT_CENTER
-		crow.add_theme_constant_override("separation", 6)
 		var coin_pill := _cost_pill(UIKit.ic("ic_coin"), _wpn_price(up_lv), coins)
 		layer.set_meta("coin_pill", coin_pill)   # (a chip bought on the page re-colours it: _repaint_upgrade)
-		crow.add_child(coin_pill)
+		foot.add_child(coin_pill)
 		var needs: Dictionary = Materials.weapon_need(up_lv, eq_el)   # (its line only since 2026-12-04)
 		var have_p: Dictionary = Parts.read(sdata)
 		for k in needs:
-			crow.add_child(_cost_pill(Parts.icon(String(k)), int(needs[k]), int(have_p.get(k, 0))))
-		v.add_child(crow)
+			foot.add_child(_cost_pill(Parts.icon(String(k)), int(needs[k]), int(have_p.get(k, 0))))
+	v.add_child(foot)
 	var ub := UIKit.gold_button(up_text, 16)
 	ub.name = "UpgradeGo"
 	ub.custom_minimum_size = Vector2(0, 56)
@@ -3839,6 +4107,7 @@ func _weapons_screen(old: Control = null) -> void:
 		await _on_upgrade_pressed()
 		if _lvl(item_was) > lv_was:
 			_ws_fx = "upgrade"
+			_wt_pick = -1   # the track's panel moves on to the new next step
 		_weapons_screen(layer)
 		var ms_is := Chips.slots(_lvl(item_was))
 		if ms_is > ms_was:   # a chip slot opened, and the weapon s own chip for it
@@ -3851,6 +4120,15 @@ func _weapons_screen(old: Control = null) -> void:
 	v.add_child(ub)
 	_ws_fx = ""
 	UIKit.cross_fade(old, layer)   # the rebuilt page fades in over the old one: what changed cross-fades, the rest never flickers
+	# THE SPECIALTY EARNED (once: its NEW key is fresh on this visit): a moment with its picture, then its node lights up
+	if fresh.has(WeaponSteps.new_key(hid, 0)) and not Arsenal.special(hid).is_empty():
+		var spd: Dictionary = Arsenal.special(hid)
+		var spt := _spec_pic(hid)
+		var mom := Moment.show(self, {"title": "SPECIALTY UNLOCKED", "text": "%s. %s." % [String(spd.get("name", "")), String(spd.get("text", ""))],
+			"tex": spt if spt != null else _side_pic(hid), "col": Chips.color(Chips.SPECIAL), "chip": "LEGENDARY", "go_text": "GOT IT"})
+		var tr: Variant = track_card.get_meta("track", null)
+		if mom != null and tr is WeaponTrack:
+			mom.tree_exited.connect((tr as WeaponTrack).light_up)
 
 # a sheet that slides over the lower part of the weapon page (a child of it, so it goes when the page does)
 # (phase 4) the house drawer, UIKit.sheet_frame, no longer a hand copy of it: the same springs, finger, frost and
@@ -3862,39 +4140,14 @@ func _weapon_sheet(wlayer: Control, slide: bool = true, replaces: Control = null
 	v.add_theme_constant_override("separation", 10)
 	return v
 
-# what the Mastery button opens: how it fires, its mastery, the level cap, the reset
+# what the Mastery icon opens: its mastery, the level cap, the reset (SETTLED 7 Dec: how it fires went behind the stage's
+# caption, the Lv.5 / 15 / 25 steps onto the track)
 func _weapon_info(wlayer: Control, hid: String, eq: String) -> void:
 	var v := _weapon_sheet(wlayer)
-	var eq_el := _hero_el()
 	var eq_cls := GearData.weapon_class(eq)
 	v.add_child(UIKit.popup_title("Weapon mastery  ·  %d / %d" % [Mastery.level(_read(), Arsenal.key(hid, eq_cls)), Mastery.STEPS]))
-	var est: Dictionary = {"style": Shots.text(Heroes.style_of(hid), eq_cls), "text": GearData.weapon_text(hid)}   # one weapon a hero: what it fires, and his own line about it
-	if not est.is_empty():
-		var now_fi: Dictionary = WeaponSteps.form(eq, Heroes.style_of(hid), int(Chips.live(_read(), hid, eq_cls, _lvl(eq)).form))
-		var sl := UIKit.label("%s: %s" % [String(est.style), String(now_fi.get("text", est.text))], 12, UIKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
-		sl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		var trait_box := PanelContainer.new()   # how the weapon fires right now, set apart from the steps
-		trait_box.add_theme_stylebox_override("panel", UIKit.pill(Color(UIKit.CARD_HI, 0.6), 12, Vector2(12, 7)))
-		trait_box.add_child(sl)
-		v.add_child(trait_box)
 	v.add_child(_mastery_card(Arsenal.key(hid, eq_cls), wlayer))
 	v.add_child(_mastery_track(Arsenal.key(hid, eq_cls)))
-	# the small steps at Lv.5, 15 and 25 (WeaponSteps rows 0, 2, 4): no chip, always on once reached. The fight has
-	# always given them; no page named them (night round 5). Here, not on the ladder: three more rows there squeezed
-	# the weapon picture at the top of the page.
-	var s_col := Heroes.element_color(Heroes.element_of(hid))
-	var s_lv_now := _lvl(eq)
-	var s_rows: Array = []
-	for si in [0, 2, 4]:
-		var sst: Dictionary = WeaponSteps.step(eq, Heroes.style_of(hid), si)
-		if sst.is_empty() or String(sst.get("name", "")) == "":
-			continue
-		var s_at: int = int(WeaponSteps.LEVELS[si])
-		s_rows.append(_step_row(str(s_at), String(sst.get("name", "")), String(sst.get("text", "")), "live" if s_lv_now >= s_at else "later", s_col, "IN USE" if s_lv_now >= s_at else ""))
-	if not s_rows.is_empty():
-		v.add_child(UIKit.header("Level steps"))
-		for r in s_rows:
-			v.add_child(r)
 	var cap := Arsenal.cap(_read(), hid)
 	if cap < GearData.MAX_LEVEL:
 		var cl := UIKit.label("Lv.%d is as far as it goes for now. Ascend %s to raise the cap." % [cap, String(Heroes.ROSTER[hid].name)], 11, UIKit.MUTED, HORIZONTAL_ALIGNMENT_CENTER)
@@ -5354,7 +5607,7 @@ func _chip_sockets(wlayer: Control, hid: String, item: String) -> Control:
 			row.add_child(gap)
 			var line := ColorRect.new()
 			line.color = Color(UIKit.CYAN, 0.25)
-			line.custom_minimum_size = Vector2(1, 56)
+			line.custom_minimum_size = Vector2(1, 46)
 			line.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			line.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			row.add_child(line)
@@ -5366,7 +5619,7 @@ func _chip_sockets(wlayer: Control, hid: String, item: String) -> Control:
 		var id := String(ids[i])
 		var s := ChipTile.new()
 		s.name = "ChipSlot" if chip_slot else "OwnSlot%d" % (i + 1)
-		s.custom_minimum_size = Vector2(74, 88)
+		s.custom_minimum_size = Vector2(78, 78)
 		s.shape = "circ" if chip_slot else "hex"
 		s.wire = false   # (no line up to the weapon: Rudy 2026-12-02, the "circles leading into the weapon")
 		s.lit = id != ""
@@ -5393,7 +5646,7 @@ func _chip_sockets(wlayer: Control, hid: String, item: String) -> Control:
 				_milestone_toast("This chip slot opens at weapon Lv.%d" % Chips.slot_level(slot)))
 		if i == _chip_pop:   # it snaps in
 			s.burst = 0.0
-			s.pivot_offset = Vector2(37, 44)
+			s.pivot_offset = Vector2(39, 39)
 			s.scale = Vector2(1.5, 1.5)
 			s.modulate = Color(2.2, 2.2, 2.2)
 			var tw := s.create_tween().set_parallel(true)
@@ -5405,7 +5658,8 @@ func _chip_sockets(wlayer: Control, hid: String, item: String) -> Control:
 
 func _chip_tex(id: String, hid: String) -> Texture2D:
 	if id == Chips.SPECIAL:
-		return UIKit.ic("ic_rank", "st_atk")
+		var spt := _spec_pic(hid)   # his Specialty's own picture (Luna's fight art), else the rank mark
+		return spt if spt != null else UIKit.ic("ic_rank", "st_atk")
 	if Chips.OWN.has(id):
 		return UIKit.ic("chip_core", "st_atk")   # Luna s core symbol for every weapon s own chips
 	return UIKit.ic(String(Chips.def(id).get("icon", "st_atk")), "st_atk")
@@ -5485,7 +5739,7 @@ func _chip_sheet(wlayer: Control, hid: String, item: String, slot: int, pick: St
 		row[slot] = pick
 		_try_window(wlayer, hid, item, row))
 	top.add_child(try_c)
-	top.add_child(UIKit.chip(String(Chips.RARITY[Chips.rarity_of(pick)].name), pcol))
+	top.add_child(UIKit.chip(Chips.rarity_name(pick), pcol))
 	iv.add_child(top)
 	var pt := UIKit.label(Chips.text(pick, hid, item), 12, UIKit.TEXT)
 	pt.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -5842,192 +6096,287 @@ func _fire_line(hid: String, cls: String, eq: String = "") -> String:
 			return "A slow, heavy shell with a wide blast; every hit heals you a little" if key == "void" else "A slow, heavy shell with a wide blast"
 	return ""
 
-# the HOW IT FIRES card under the weapon: his element, what it fires (big), one plain line; a tap opens the details
-func _fire_card(wlayer: Control, hid: String, eq: String, cls: String, c: Color) -> Control:
-	var card := PanelContainer.new()
-	var sb := UIKit.box(Color(UIKit.CARD, 0.94), Color(c, 0.4), 16)
-	sb.content_margin_left = 12
-	sb.content_margin_right = 12
-	sb.content_margin_top = 8
-	sb.content_margin_bottom = 8
-	card.add_theme_stylebox_override("panel", UIKit.accented(sb, Color(c, 0.5)))
-	var h := HBoxContainer.new()
-	h.add_theme_constant_override("separation", 10)
-	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+# THE STAGE'S CAPTION: his element and what it fires, in his colour; a tap opens how it fires (the old fire card's drawer)
+func _fire_caption(wlayer: Control, hid: String, eq: String, cls: String, c: Color) -> Button:
+	var b := Button.new()
+	b.name = "FireCaption"
+	b.text = "%s  ›" % Shots.text(Heroes.style_of(hid), cls)
+	b.icon = UIKit.element_icon(String(Heroes.ROSTER[hid].element))
+	b.add_theme_constant_override("icon_max_width", 22)
+	b.add_theme_constant_override("h_separation", 8)
+	b.add_theme_font_override("font", UIKit.title_font())
+	b.add_theme_font_size_override("font_size", 16)
+	var fc := c.lerp(Color.WHITE, 0.55)
+	for k in ["font_color", "font_hover_color", "font_focus_color", "font_hover_pressed_color"]:
+		b.add_theme_color_override(k, fc)
+	b.add_theme_color_override("font_pressed_color", Color.WHITE)
+	var n := UIKit.pill(Color(c, 0.1), 20, Vector2(16, 6))
+	n.border_color = Color(c, 0.34)
+	n.set_border_width_all(1)
+	var p := UIKit.pill(Color(c, 0.22), 20, Vector2(16, 6))
+	p.border_color = Color(c, 0.6)
+	p.set_border_width_all(1)
+	for st in ["normal", "hover", "focus"]:
+		b.add_theme_stylebox_override(st, n)
+	b.add_theme_stylebox_override("pressed", p)
+	b.focus_mode = Control.FOCUS_NONE
+	b.custom_minimum_size = Vector2(0, 44)
+	b.pressed.connect(func(): _fire_sheet(wlayer, hid, eq))
+	return b
+
+# HOW IT FIRES, the drawer behind the caption: what it fires (big), one plain line, and how it fires right now
+func _fire_sheet(wlayer: Control, hid: String, eq: String) -> void:
+	var v := _weapon_sheet(wlayer)
+	var cls := GearData.weapon_class(eq)
+	var c := Heroes.element_color(_hero_el())
+	var top := HBoxContainer.new()
+	top.alignment = BoxContainer.ALIGNMENT_CENTER
+	top.add_theme_constant_override("separation", 10)
 	var eic := TextureRect.new()
 	eic.texture = UIKit.element_icon(String(Heroes.ROSTER[hid].element))
 	eic.custom_minimum_size = Vector2(30, 30)
 	eic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	eic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	eic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	h.add_child(eic)
-	var tv := VBoxContainer.new()
-	tv.add_theme_constant_override("separation", 0)
-	tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	tv.add_child(UIKit.title(Shots.text(Heroes.style_of(hid), cls), 16, c.lerp(Color.WHITE, 0.55)))
-	var line := UIKit.label(_fire_line(hid, cls, eq), 12, UIKit.MUTED)
+	top.add_child(eic)
+	top.add_child(UIKit.title(Shots.text(Heroes.style_of(hid), cls), 20, c.lerp(Color.WHITE, 0.55)))
+	v.add_child(top)
+	var line := UIKit.label(_fire_line(hid, cls, eq), 13, UIKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
 	line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	tv.add_child(line)
-	h.add_child(tv)
-	var more := UIKit.title("›", 22, c)
-	more.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	h.add_child(more)
-	card.add_child(h)
-	var tap := Button.new()   # the whole card is the button
-	for st in ["normal", "hover", "pressed", "focus", "disabled"]:
-		tap.add_theme_stylebox_override(st, StyleBoxEmpty.new())
-	tap.focus_mode = Control.FOCUS_NONE
-	tap.pressed.connect(func(): _weapon_info(wlayer, hid, eq))
-	card.add_child(tap)
-	return card
+	v.add_child(line)
+	# how the weapon fires right now (its shape: a shape chip in a slot changes it), set apart
+	var now_fi: Dictionary = WeaponSteps.form(eq, Heroes.style_of(hid), int(Chips.live(_read(), hid, cls, _lvl(eq)).form))
+	var sl := UIKit.label("Now: %s" % String(now_fi.get("text", GearData.weapon_text(hid))), 12, UIKit.MUTED, HORIZONTAL_ALIGNMENT_CENTER)
+	sl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var trait_box := PanelContainer.new()
+	trait_box.add_theme_stylebox_override("panel", UIKit.pill(Color(UIKit.CARD_HI, 0.6), 12, Vector2(12, 7)))
+	trait_box.add_child(sl)
+	v.add_child(trait_box)
 
-# HOW IT GROWS: the ladder of his weapon's steps (Lv.10 / 20 / 30, then the Specialty at Legendary)
-func _steps_ladder(hid: String, eq: String, cls: String, c: Color, sdata: Dictionary) -> Control:
+# THE SPECIALTY'S PICTURE on the track and in its moment: Luna's fight art (fx/special/spec_*.png); a picture painted
+# for this page, fx/special/icon_<hero>.png, comes first once it exists. Ember and the six newest have none yet: their
+# node shows a gold star drawn in code until then.
+const SPEC_PIC := {"frost": "globe", "sparks": "coil", "rook": "mark", "hollow": "rift", "nyx": "glaive", "orbit": "moon",
+	"gizmo": "mine", "tundra": "icewall", "inkwell": "tentacle", "mirage": "foxfire", "blaze": "flare"}
+func _spec_pic(hid: String) -> Texture2D:
+	var own := "res://fx/special/icon_%s.png" % hid
+	if ResourceLoader.exists(own):
+		return load(own)
+	if SPEC_PIC.has(hid):
+		var p := "res://fx/special/spec_%s.png" % String(SPEC_PIC[hid])
+		if ResourceLoader.exists(p):
+			return load(p)
+	return null
+
+var _wt_pick := -1   # the track node whose panel shows (-1 = the next step); kept while the page is rebuilt
+
+# THE TRACK CARD: the WeaponTrack (every step as a node) and ONE panel under it that says what the tapped node does
+func _weapon_track(wlayer: Control, hid: String, eq: String, cls: String, c: Color, sdata: Dictionary) -> Control:
 	var card := PanelContainer.new()
+	card.name = "WeaponTrackCard"
 	var sb := UIKit.box(Color(UIKit.CARD, 0.94), Color(1, 1, 1, 0.06), 18)
-	sb.content_margin_left = 8
-	sb.content_margin_right = 8
-	sb.content_margin_top = 8
-	sb.content_margin_bottom = 8
+	sb.content_margin_left = 10
+	sb.content_margin_right = 10
+	sb.content_margin_top = 12
+	sb.content_margin_bottom = 10
 	card.add_theme_stylebox_override("panel", UIKit.accented(sb, Color(c, 0.45)))
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 4)
 	card.add_child(col)
 	var lv := _lvl(eq)
-	var key := Heroes.style_of(hid)
+	var cap_lv := GearData.level_cap(GearData.rarity(gear, eq))
 	var fit: Array = Chips.fitted(sdata, hid, cls, lv)
-	var next_i := -1
-	for ei in 3:
-		if lv < int(Chips.SLOT_LEVELS[ei]):
-			next_i = ei
-			break
-	# COOLDOWNS FROM LEVELLING: the weapon s Lv.15 milestone (Heroes.CD_WEAPON_LV) takes a little off the ability wait;
-	# its row sits between the Lv.10 and Lv.20 steps, and is the one picked out while it is the nearest
-	var cd_next := lv < Heroes.CD_WEAPON_LV and (next_i < 0 or int(Chips.SLOT_LEVELS[next_i]) > Heroes.CD_WEAPON_LV)
-	var cd_done := false
-	for ei in 3:
-		var at_lv: int = int(Chips.SLOT_LEVELS[ei])
-		if not cd_done and at_lv > Heroes.CD_WEAPON_LV:
-			cd_done = true
-			var cd_got := lv >= Heroes.CD_WEAPON_LV
-			col.add_child(_new_row(_step_row(str(Heroes.CD_WEAPON_LV), "Fast recharge", Heroes.cd_line(Heroes.CD_WEAPON), "live" if cd_got else ("next" if cd_next else "later"), c,
-				"IN USE" if cd_got else (("%d Lv. to go" % (Heroes.CD_WEAPON_LV - lv) if Heroes.CD_WEAPON_LV <= GearData.level_cap(GearData.rarity(gear, eq)) else "Ascend first") if cd_next else "")),
-				WeaponSteps.new_key(hid, Heroes.CD_WEAPON_LV)))
-		var est: Dictionary = WeaponSteps.step(eq, key, [1, 3, 5][ei])
-		var got := lv >= at_lv
-		var live: bool = got and fit.has(String(Chips.OWN[ei]))   # its chip sits in a slot: this is how it fires now
-		var state := "live" if live else ("got" if got else ("next" if ei == next_i and not cd_next else "later"))
-		var right := ""
-		match state:
-			"live":
-				right = "IN USE"
-			"got":
-				right = "Not fitted"
-			"next":
-				right = "%d Lv. to go" % (at_lv - lv) if at_lv <= GearData.level_cap(GearData.rarity(gear, eq)) else "Ascend first"
-		col.add_child(_new_row(_step_row(str(at_lv), String(est.get("name", "")), String(est.get("text", "")), state, c, right), WeaponSteps.new_key(hid, at_lv)))
-	var sp_def: Dictionary = Arsenal.special(hid)
-	if not sp_def.is_empty():   # his Specialty weapon: the special last step, in its own colour
-		var sp_ok := Arsenal.special_earned(sdata, hid) or bool(sdata.get("special_test", false))
-		col.add_child(_new_row(_step_row("", String(sp_def.get("name", "")), String(sp_def.get("text", "")), "special_on" if sp_ok else "special",
-			Chips.color(Chips.SPECIAL), "Fits a slot" if sp_ok else "Legendary"), WeaponSteps.new_key(hid, 0)))
+	var nodes: Array = []
+	var nxt := -1
+	for i in WeaponSteps.LEVELS.size():
+		var at := int(WeaponSteps.LEVELS[i])
+		var si := Chips.SLOT_LEVELS.find(at)
+		var own := String(Chips.OWN[si]) if si >= 0 else ""
+		var st := "locked"
+		var sub := ""
+		if lv >= at:
+			st = "live" if own != "" and fit.has(own) else "done"
+		elif nxt < 0:
+			nxt = i
+			st = "next"
+			sub = ("%d Lv. to go" % (at - lv)) if at <= cap_lv else "Ascend first"
+		nodes.append({"at": at, "big": si >= 0, "state": st, "sub": sub, "own": own})
+	var sp_ok := Arsenal.special_earned(sdata, hid) or bool(sdata.get("special_test", false))
+	nodes.append({"at": 0, "big": true, "state": ("live" if fit.has(Chips.SPECIAL) else "done") if sp_ok else "locked", "sub": "", "own": Chips.SPECIAL, "label": "Legendary"})
+	if _wt_pick < 0 or _wt_pick >= nodes.size():
+		_wt_pick = nxt if nxt >= 0 else nodes.size() - 1
+	var tr := WeaponTrack.new()
+	tr.name = "WeaponTrack"
+	tr.col = c
+	tr.nodes = nodes
+	tr.lv = lv
+	tr.pick = _wt_pick
+	tr.sp_tex = _spec_pic(hid)
+	tr.sp_on = sp_ok
+	tr.sp_live = sp_ok and fit.has(Chips.SPECIAL)
+	tr.ghost = _final_pic(hid) if _wpn_look_path(hid) == "" else null
+	tr.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	col.add_child(tr)
+	card.set_meta("track", tr)
+	# the panel under it (one, always the same shape)
+	var info := PanelContainer.new()
+	info.name = "StepPanel"
+	info.add_theme_stylebox_override("panel", UIKit.pill(Color(UIKit.CARD_HI, 0.6), 14, Vector2(12, 9)))
+	info.custom_minimum_size = Vector2(0, 78)
+	var iv := VBoxContainer.new()
+	iv.add_theme_constant_override("separation", 2)
+	info.add_child(iv)
+	col.add_child(info)
+	# a bare button over each node takes the tap (placed once the track knows its width)
+	var btns: Array = []
+	for i in nodes.size():
+		var nd: Dictionary = nodes[i]
+		var b := Button.new()
+		b.name = "StepSp" if int(nd.at) == 0 else "Step%d" % int(nd.at)
+		for st in ["normal", "hover", "pressed", "focus", "disabled"]:
+			b.add_theme_stylebox_override(st, StyleBoxEmpty.new())
+		b.focus_mode = Control.FOCUS_NONE
+		var ii := i
+		b.pressed.connect(func():
+			_wt_pick = ii
+			tr.pick = ii
+			tr.queue_redraw()
+			_wt_panel(iv, wlayer, hid, eq, cls, c, nodes[ii], true))
+		tr.add_child(b)
+		btns.append(b)
+		if _ws_new.has(WeaponSteps.new_key(hid, int(nd.at))):   # reached on this visit: the NEW chip rides on its node
+			var over := Control.new()
+			over.name = "NewOver"
+			over.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			over.set_anchors_preset(Control.PRESET_FULL_RECT)
+			b.add_child(over)
+			_pin_new(over, Vector2(-6, -2))
+	var place := func():
+		for i in btns.size():
+			var bb: Button = btns[i]
+			var w := 60.0
+			bb.position = Vector2(tr.node_x(i) - w * 0.5, tr.cy() - 30.0)
+			bb.size = Vector2(w, WeaponTrack.ROW_H - 10.0)
+	tr.resized.connect(place)
+	_wt_panel(iv, wlayer, hid, eq, cls, c, nodes[_wt_pick], false)
 	return card
 
-# a ladder row reached on this visit (_ws_new) wears the NEW chip at its top-right corner. The row is a
-# container, which would stretch a chip of its own over the whole row: the chip rides on a bare layer in it
-func _new_row(row: Control, key: String) -> Control:
-	if _ws_new.has(key):
-		var over := Control.new()
-		over.name = "NewOver"
-		over.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		row.add_child(over)
-		_pin_new(over, Vector2(-2, -8))
-	return row
-
-# one step of the ladder: a round badge (the level, or the Specialty mark), a short name, one line, its state
-func _step_row(badge: String, name_t: String, text_t: String, state: String, c: Color, right: String) -> Control:
-	var lit := state == "live" or state == "got" or state == "special_on"
-	var hi := state == "next"
-	var row := PanelContainer.new()
-	var rsb := StyleBoxFlat.new()
-	rsb.set_corner_radius_all(12)
-	rsb.bg_color = Color(c, 0.13) if hi else (Color(c, 0.06) if state == "live" else Color(0, 0, 0, 0))
-	if hi:
-		rsb.border_color = Color(c, 0.65)
-		rsb.set_border_width_all(1)
-	rsb.content_margin_left = 6
-	rsb.content_margin_right = 8
-	rsb.content_margin_top = 5
-	rsb.content_margin_bottom = 5
-	row.add_theme_stylebox_override("panel", rsb)
-	UIKit.flat(row)
+# the ONE panel under the track: the tapped step's name and line, and what can be done there (FIT a reached chip
+# step that is not in a slot; Preview any locked step: the fight window with that step in, to WATCH it fire)
+func _wt_panel(iv: VBoxContainer, wlayer: Control, hid: String, eq: String, cls: String, c: Color, nd: Dictionary, swap: bool) -> void:
+	for ch in iv.get_children():
+		ch.queue_free()
+	var at := int(nd.at)
+	var st := String(nd.state)
+	var own := String(nd.get("own", ""))
+	var is_sp := at == 0
+	var tc := Chips.color(Chips.SPECIAL) if is_sp else c
+	var name_t := ""
+	var text_t := ""
+	var extra := ""
+	if is_sp:
+		var spd: Dictionary = Arsenal.special(hid)
+		name_t = String(spd.get("name", Arsenal.SPECIALTY))
+		text_t = String(spd.get("text", ""))
+		if st == "locked":
+			extra = Arsenal.special_rule()
+	else:
+		var est: Dictionary = WeaponSteps.step(eq, Heroes.style_of(hid), WeaponSteps.LEVELS.find(at))
+		name_t = String(est.get("name", ""))
+		text_t = String(est.get("text", ""))
+		if at == Heroes.CD_WEAPON_LV:   # COOLDOWNS FROM LEVELLING: the weapon's Lv.15 takes a little off the ability wait
+			extra = "Also: " + Heroes.cd_line(Heroes.CD_WEAPON)
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 10)
-	row.add_child(h)
-	var bd := Control.new()
-	bd.custom_minimum_size = Vector2(34, 34)
-	bd.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	bd.draw.connect(func():
-		var o := bd.size * 0.5
-		if lit:
-			bd.draw_circle(o, 16.0, Color(c, 0.92 if state != "got" else 0.5))
-			bd.draw_arc(o, 16.0, 0.0, TAU, 40, Color(c.lerp(Color.WHITE, 0.5), 0.9), 1.5, true)
-		elif hi:
-			bd.draw_circle(o, 16.0, Color(c, 0.16))
-			bd.draw_arc(o, 15.5, 0.0, TAU, 40, Color(c, 0.95), 2.0, true)
-		else:
-			bd.draw_circle(o, 16.0, Color(1, 1, 1, 0.05))
-			bd.draw_arc(o, 15.5, 0.0, TAU, 40, Color(c, 0.35) if state == "special" else Color(1, 1, 1, 0.18), 1.0, true))
-	if badge != "":
-		var bl := UIKit.title(badge, 13, Color(0.04, 0.05, 0.09) if lit else (c.lerp(Color.WHITE, 0.3) if hi else UIKit.SOFT), HORIZONTAL_ALIGNMENT_CENTER)
-		bl.set_anchors_preset(Control.PRESET_FULL_RECT)
-		bl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		bd.add_child(bl)
-	else:   # the Specialty: his rank mark
-		var bi := TextureRect.new()
-		bi.texture = UIKit.ic("ic_rank", "st_atk")
-		bi.set_anchors_preset(Control.PRESET_FULL_RECT)
-		bi.offset_left = 8
-		bi.offset_top = 8
-		bi.offset_right = -8
-		bi.offset_bottom = -8
-		bi.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		bi.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		bi.modulate = Color(0.05, 0.05, 0.08) if lit else Color(c, 0.85)
-		bd.add_child(bi)
-	h.add_child(bd)
+	iv.add_child(h)
 	var tv := VBoxContainer.new()
-	tv.add_theme_constant_override("separation", 0)
+	tv.add_theme_constant_override("separation", 1)
 	tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tv.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	var nm := UIKit.title(name_t, 14, UIKit.TEXT if (lit or hi) else UIKit.SOFT)
-	nm.clip_text = true
-	tv.add_child(nm)
-	var tl := UIKit.label(text_t, 11, UIKit.MUTED if (lit or hi) else UIKit.SOFT)
+	var top := HBoxContainer.new()
+	top.add_theme_constant_override("separation", 6)
+	var nl := UIKit.title(name_t, 15, tc.lerp(Color.WHITE, 0.4) if st != "locked" else UIKit.TEXT)
+	nl.clip_text = true
+	nl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(nl)
+	top.add_child(UIKit.chip("Legendary" if is_sp else "Lv.%d" % at, tc))
+	tv.add_child(top)
+	var tl := UIKit.label(text_t, 12, UIKit.TEXT if st != "locked" else UIKit.MUTED)
 	tl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	tv.add_child(tl)
+	if extra != "":
+		tv.add_child(UIKit.label(extra, 11, UIKit.MUTED))
 	h.add_child(tv)
-	if right != "":
-		var rc: Control
-		if state == "live" or hi or state == "special_on":
-			rc = UIKit.chip(right, c)
-		elif state == "special":
-			rc = UIKit.iconed(UIKit.ic("ui_padlock"), right, 11, Color(c, 0.9), 13.0)
-		else:
-			rc = UIKit.label(right, 11, UIKit.SOFT)
-		rc.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		h.add_child(rc)
-	elif state == "later":
-		var lk := TextureRect.new()
-		lk.texture = UIKit.ic("ui_padlock")
-		lk.custom_minimum_size = Vector2(14, 14)
-		lk.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		lk.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		lk.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		lk.modulate = Color(1, 1, 1, 0.5)
-		h.add_child(lk)
-	if state == "later" or state == "special":
-		row.modulate = Color(1, 1, 1, 0.72)
+	var right: Control = null
+	match st:
+		"live":
+			right = UIKit.chip("IN USE", tc)
+		"done":
+			if own != "":   # reached, not in a slot: the drawer opens on it, ready to fit
+				var fb := UIKit.teal_button("FIT", 13)
+				fb.name = "StepFit"
+				fb.custom_minimum_size = Vector2(76, 44)
+				fb.pressed.connect(func(): _wt_fit(wlayer, hid, eq, own))
+				right = fb
+			else:
+				right = UIKit.chip("ON", tc)
+		_:   # locked or next: watch it fire before it is yours
+			var pb := _try_button()
+			pb.name = "StepPreview"
+			pb.pressed.connect(func(): _wt_preview(wlayer, hid, eq, at, own))
+			right = pb
+	right.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	h.add_child(right)
+	if swap:   # another node was tapped: its words fade up, the panel itself stays
+		UIKit.swap_in(h, 0, 0.0, 0.14)
+
+# FIT from the track: the chip drawer opens on that slot with the step's chip picked (its FIT button does the rest)
+func _wt_fit(wlayer: Control, hid: String, item: String, own: String) -> void:
+	var cls := GearData.weapon_class(item)
+	var lv := _lvl(item)
+	var now: Array = Chips.fitted(_read(), hid, cls, lv)
+	var slot := -1
+	if own == "shape2" or own == "shape3":   # one shape at a time: it takes the other shape's place
+		for i in 3:
+			if String(now[i]) == "shape2" or String(now[i]) == "shape3":
+				slot = i
+	if slot < 0:
+		for i in 3:
+			if slot < 0 and Chips.slot_open(lv, i) and String(now[i]) == "":
+				slot = i
+	if slot < 0:
+		slot = clampi(Chips.slots(lv) - 1, 0, 2)
+	_chip_sheet(wlayer, hid, item, slot, own)
+
+# PREVIEW from the track: the fight window with the weapon at that step's level (the Specialty: Lv.30, everything in),
+# the step's chip in its slot and the own chips that level brings. Nothing of it is saved.
+func _wt_preview(wlayer: Control, hid: String, item: String, at: int, own: String) -> void:
+	_try_window(wlayer, hid, item, _wt_preview_row(hid, item, at, own), _wt_preview_lv(item, at), own == Chips.SPECIAL)
+
+func _wt_preview_lv(item: String, at: int) -> int:
+	return GearData.MAX_LEVEL if at == 0 else maxi(at, _lvl(item))
+
+# the chips the preview of a track step fights with
+func _wt_preview_row(hid: String, item: String, at: int, own: String) -> Array:
+	var cls := GearData.weapon_class(item)
+	var lv := _lvl(item)
+	var to_lv := _wt_preview_lv(item, at)
+	var row: Array = Chips.fitted(_read(), hid, cls, lv).duplicate()
+	var want: Array = Chips.defaults(to_lv)
+	if at == 0:   # the Specialty: the final form, its best shape and capstone in (the round chip slot as he has it)
+		for i in 3:
+			row[i] = want[i]
+	for i in 3:
+		var w := String(want[i])
+		var shape_in := row.has("shape2") or row.has("shape3")
+		if String(row[i]) == "" and w != "" and not row.has(w) and not ((w == "shape2" or w == "shape3") and shape_in):
+			row[i] = w
+	if own != "":
+		var slot_of := {"shape2": 0, "shape3": 0, "cap": 1, Chips.SPECIAL: 2}
+		for ri in row.size():
+			var r := String(row[ri])
+			if r == own or ((own == "shape2" or own == "shape3") and (r == "shape2" or r == "shape3")):
+				row[ri] = ""
+		row[int(slot_of.get(own, 0))] = own
 	return row
 
 static func _hide_empty_labels(n: Node) -> void:
@@ -6049,6 +6398,26 @@ func _dbg_wupgrade() -> void:
 	_ws_fx = "upgrade"
 	_weapons_screen()
 
+# capture hooks for the weapon track: CAP_CALL="_dbg_wstep|0" taps the Specialty node ("|25" the Lv.25 one);
+# "_dbg_wfire" opens the caption's drawer; "_dbg_wpreview|20" a step's Preview (0 = the Specialty)
+func _dbg_wstep(at: String = "0") -> void:
+	_weapons_screen()
+	var wl := get_child(get_child_count() - 1)
+	var b := wl.find_child("StepSp" if at == "0" else "Step" + at, true, false) as Button
+	if b != null:
+		b.pressed.emit()
+
+func _dbg_wfire() -> void:
+	_weapons_screen()
+	_fire_sheet(get_child(get_child_count() - 1), _hero_id(), gear.equipped["Weapon"])
+
+func _dbg_wpreview(at: String = "0") -> void:
+	_weapons_screen()
+	var at_i := int(at)
+	var si := Chips.SLOT_LEVELS.find(at_i)
+	var own := String(Chips.OWN[si]) if si >= 0 else (Chips.SPECIAL if at_i == 0 else "")
+	_wt_preview(get_child(get_child_count() - 1), _hero_id(), gear.equipped["Weapon"], at_i, own)
+
 # ------------------------------------------------------------------ THE TRY WINDOW (FightPreview, 2026-11-16)
 # The real fight in a small window over the Weapon page: his hero, the weapon in hand and the
 # three `chips` given (owned or not), flying itself against the bugs of the stage picked on
@@ -6061,11 +6430,24 @@ func _try_button() -> Button:
 	UIKit.tap_tall(b, 44.0, 34.0)   # a 44 px finger area, drawn 34 as before (size check 2026-12-03)
 	return b
 
-func _try_window(wlayer: Control, hid: String, item: String, chips: Array) -> void:
+# the save the window fights with: a copy, the `chips` in, and for a step from the track (_wt_preview) the weapon at
+# that step's level and the Specialty let in
+func _preview_save(hid: String, item: String, chips: Array, at_lv: int = 0, sp_test: bool = false) -> Dictionary:
+	var d := FightPreview.make_save(_read(), hid, GearData.weapon_class(item), chips)
+	if at_lv > _lvl(item):
+		var pa := Arsenal.read(d)
+		if pa.has(hid):
+			pa[hid].levels[GearData.weapon_class(item)] = mini(at_lv, GearData.MAX_LEVEL)
+			Arsenal.write(d, pa)
+	if sp_test:
+		d["special_test"] = true
+	return d
+
+func _try_window(wlayer: Control, hid: String, item: String, chips: Array, at_lv: int = 0, sp_test: bool = false) -> void:
 	var old := wlayer.get_node_or_null("TryWindow")
 	if old != null:
 		return
-	FightPreview.save = FightPreview.make_save(_read(), hid, GearData.weapon_class(item), chips)
+	FightPreview.save = _preview_save(hid, item, chips, at_lv, sp_test)
 	var layer := Control.new()
 	layer.name = "TryWindow"
 	layer.z_index = 10
@@ -6098,7 +6480,7 @@ func _try_window(wlayer: Control, hid: String, item: String, chips: Array) -> vo
 	# the top line: the weapon, the chips in it, a way out
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 6)
-	head.add_child(UIKit.label(GearData.weapon_name(item, hid), 13, UIKit.TEXT))
+	head.add_child(UIKit.label(GearData.weapon_name(item, hid) + ("  Lv.%d" % mini(at_lv, GearData.MAX_LEVEL) if at_lv > _lvl(item) else ""), 13, UIKit.TEXT))
 	for cid in chips:
 		if String(cid) != "":
 			head.add_child(UIKit.chip(Chips.chip_name(String(cid), hid, item), Chips.color(String(cid))))
